@@ -51,7 +51,7 @@ export class Plants {
     const material = sp.skin === 'stone' ? this.stone : sp.skin === 'crystal' ? this.crystal : this.flora
     const lods: CrowdKind['lods'] = [0, 1, 2].map((l) => [{ geo: this.shape(sp, variant, l), material }]), radius = lods[0][0].geo.boundingSphere!.radius, k: CrowdKind = { lods, radius, shadow: sp.shadow, far: sp.far, detail: sp.detail, tinted: !!sp.vary, yields: !sp.skin }
     // From where on a tree is no higher than its photo a photo does as well: the simplest shape is only left for shadows.
-    if (name && !sp.skin && radius > 2.2) { k.mid = k.flat = flatFrom(this.g.render.quality, radius) * (sp.detail ?? 1); lods.push([flatPicture(this.g, `${name}/${variant}/${this.toy}`, lods[0], leafPictures(this.g))]) } return k
+    if (name && !sp.skin && radius > 2.2) { k.mid = k.flat = flatFrom(this.g.render.quality, radius) * (sp.detail ?? 1); lods.push([flatPicture(this.g, `${name}/${variant}/${this.toy}`, lods[this.toy ? 1 : 0] /* as a toy it has knobs only close by */, leafPictures(this.g))]) } return k
   }
   /** A library model as a crowd: its nodes flattened, its simpler versions as levels of detail. */
   model(name: string): CrowdKind {

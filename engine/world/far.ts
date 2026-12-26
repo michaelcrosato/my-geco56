@@ -1,14 +1,26 @@
 // Trees far away as one flat picture each: every shape is photographed from eight sides, from the ground and from above, colours and slopes apart, so that the picture takes the light, haze and snow of the moment
 // like the tree itself. That is done behind the first picture of a scene, one kind at a time: until then the tree stands there as it is.
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshLambertMaterial, NoBlending, OrthographicCamera, Scene, type Material } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshLambertMaterial, NoBlending, OrthographicCamera, Scene, Vector3, Vector4, type Material } from 'three'
 import type { Game } from '../game'
 import type { Sheet } from '../gpu/pictures'
 import { hook, Shader } from '../gpu/shader'
 import type { CrowdPart } from './crowd'
 
 const SIDES = 8, /** From so high it is seen, as an angle: from the ground, and from above. */ LIFT = 0.75, cam = new OrthographicCamera()
-/** Takes both pictures at once. Where nothing is they stay black and empty: so their smaller copies mix only what is there, and dividing by the last number gives its colour. grown: it has the leaves of flora.ts. */
-const shot = (m: any, grown: unknown, shaded: boolean) => new Shader({ name: 'tree from one side', side: DoubleSide, blending: NoBlending, uniforms: { tMap: { value: grown ?? m.map }, cut: { value: m.userData.leaf ? 0.4 : 0 } }, flags: { SHADED: shaded, GROWN: !!grown }, code: /* wgsl */`#include globals
+/** A crown keeps the light from itself. The room it takes up is cut into cells: how many leaves lie in each, and what they leave of the light that comes from above, from straight up and from five sides. */
+const CELLS = [12, 14, 12], ABOVE = [[0, 1, 0], ...Array.from({ length: 5 }, (_, i) => [Math.sin(i * 1.2566) * 0.7, 0.7, Math.cos(i * 1.2566) * 0.7])]
+function lightIn(parts: CrowdPart[], R: number, high: number) {
+  const [a, b, c] = CELLS, cell = new Vector3(2 * R / a, high / b, 2 * R / c), full = new Float32Array(a * b * c), open = Array.from({ length: full.length / 4 }, () => new Vector4()), P = [0, 1, 2].map(() => new Vector3()), in_ = (x: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor(x)))
+  for (const { geo: { attributes: { position }, index } } of parts) for (let i = 0, n = index?.count ?? position.count; i + 2 < n; i += 3) {
+    P.forEach((v, k) => v.fromBufferAttribute(position as BufferAttribute, index ? index.getX(i + k) : i + k)); const [p, q, r] = P, x = in_((p.x + q.x + r.x) / 3 / cell.x + a / 2, a), y = in_((p.y + q.y + r.y) / 3 / cell.y, b), z = in_((p.z + q.z + r.z) / 3 / cell.z + c / 2, c)
+    full[x + a * (y + b * z)] += q.sub(p).cross(r.sub(p)).length() * 0.15 // half of each triangle is leaf, and turned any way it stops half as much light
+  }
+  const step = Math.min(cell.x, cell.y, cell.z), much = step / (cell.x * cell.y * cell.z); for (let z = 0, j = 0; z < c; z++) for (let y = 0; y < b; y++) for (let x = 0; x < a; x++, j++) {
+    let sum = 0; for (const [u, v, w] of ABOVE) { let t = 0; for (let k = 1; ; k++) { const X = Math.floor(x + 0.5 + u * k * step / cell.x), Y = Math.floor(y + 0.5 + v * k * step / cell.y), Z = Math.floor(z + 0.5 + w * k * step / cell.z); if (X < 0 || X >= a || Y >= b || Z < 0 || Z >= c) break; t += full[X + a * (Y + b * Z)] } sum += Math.exp(-t * much) } open[j >> 2].setComponent(j & 3, sum / ABOVE.length)
+  } return { open: { value: open }, cell: { value: cell } }
+}
+/** Takes both pictures at once: colours, and behind the slopes how much light gets there. Where nothing is they stay black and empty: so their smaller copies mix only what is there, and dividing by the last number of the colours gives it. grown: it has the leaves of flora.ts. */
+const shot = (m: any, grown: unknown, shaded: boolean, light: ReturnType<typeof lightIn>) => new Shader({ name: 'tree from one side', side: DoubleSide, blending: NoBlending, uniforms: { tMap: { value: grown ?? m.map }, cut: { value: m.userData.leaf ? 0.4 : 0 }, ...light }, flags: { SHADED: shaded, GROWN: !!grown }, code: /* wgsl */`#include globals
 struct In { position: vec3f, normal: vec3f,
 #if GROWN
   aPic: vec4f,
@@ -19,10 +31,14 @@ struct In { position: vec3f, normal: vec3f,
   color: vec3f,
 #endif
 }
-struct Vary { pic: vec4f, color: vec3f, n: vec3f, at: vec3f }
+struct Vary { pic: vec4f, color: vec3f, n: vec3f, at: vec3f, open: f32 }
+fn openTo(p: vec3f) -> f32 {
+  let q = clamp(p / m.cell + vec3f(5.5, -0.5, 5.5), vec3f(0), vec3f(10.99, 12.99, 10.99)); let i = vec3u(q); let f = q - vec3f(i); var sum = 0.0;
+  for (var k = 0u; k < 8u; k++) { let d = vec3u(k & 1u, (k >> 1u) & 1u, k >> 2u); let c = i + d; let j = c.x + 12u * (c.y + 14u * c.z); let w = mix(1.0 - f, f, vec3f(d)); sum += m.open[j >> 2u][j & 3u] * w.x * w.y * w.z; } return sum;
+}
 struct Out { @location(0) color: vec4f, @location(1) slope: vec4f }
 @vertex fn corner(in: In) -> Vary {
-  var v: Vary; v.n = in.normal; v.color = vec3f(1); v.at = in.position; v.clip = g.viewProj * vec4f(in.position, 1);
+  var v: Vary; v.n = in.normal; v.color = vec3f(1); v.at = in.position; v.open = openTo(in.position); v.clip = g.viewProj * vec4f(in.position, 1);
 #if GROWN
   v.pic = in.aPic;
 #else
@@ -41,7 +57,7 @@ struct Out { @location(0) color: vec4f, @location(1) slope: vec4f }
 #else
   let t = textureSample(tMap, tMapS, v.pic.xy); if (t.a * 1.35 < m.cut) { discard; } if (m.cut <= 0.0 && dot(n, g.look) > 0.0) { n = -n; } let c = t.rgb * v.color;
 #endif
-  return Out(vec4f(sqrt(c), 1), vec4f(vec3f(dot(n, g.toWorld[0].xyz), dot(n, g.toWorld[1].xyz), -dot(n, g.look)) * 0.5 + 0.5, 1));
+  return Out(vec4f(sqrt(c), 1), vec4f(vec3f(dot(n, g.toWorld[0].xyz), dot(n, g.toWorld[1].xyz), -dot(n, g.look)) * 0.5 + 0.5, v.open));
 }` })
 /** So many pixels high a photo is: that of a tree which came as a model, or one that grew in flora.ts. */
 const high = (quality: { name: string }, grown: boolean) => (quality.name === 'low' ? 128 : 256) / (grown ? 2 : 1)
@@ -58,7 +74,7 @@ export function flatPicture(g: Game, name: string, parts: CrowdPart[], leaves?: 
   const { pipeline, gpu, quality } = g.render, half = hi / 2, H = Math.max(half, half * Math.cos(LIFT) + R * Math.sin(LIFT)), h = high(quality, !!leaves), w = Math.max(16, Math.min(h * 1.5, Math.round(h * R / H / 16) * 16)), mips = Math.floor(Math.log2(Math.max(w, h))) + 1
   const sheets = ['far tree', 'slopes of a far tree'].map((label) => gpu.pictures.sheet(label, w, h, 'rgba8unorm', { mips, layers: SIDES * 2 }))
   const take = (loose: boolean) => {
-    const scene = new Scene(), depth = gpu.pictures.sheet('depth of a far tree', w, h, 'depth32float'); let all = true; for (const p of parts) { const x = new Mesh(p.geo, shot(p.material, leaves, !!p.geo.attributes.color)); x.frustumCulled = false; scene.add(x) }
+    const light = lightIn(parts, R, hi), scene = new Scene(), depth = gpu.pictures.sheet('depth of a far tree', w, h, 'depth32float'); let all = true; for (const p of parts) { const x = new Mesh(p.geo, shot(p.material, leaves, !!p.geo.attributes.color, light)); x.frustumCulled = false; scene.add(x) }
     cam.left = -R; cam.right = R; cam.top = H; cam.bottom = -H; cam.near = 0; cam.far = 200; cam.updateProjectionMatrix()
     for (let i = 0; all && i < SIDES * 2; i++) { const a = i / SIDES * Math.PI * 2, up = i < SIDES ? 0 : LIFT; cam.position.set(Math.sin(a) * Math.cos(up) * 100, half + Math.sin(up) * 100, Math.cos(a) * Math.cos(up) * 100); cam.lookAt(0, half, 0); all = pipeline.picture(scene, cam, { w, h, colors: sheets.map((s) => s.faces[i]), fine: [], depth: depth.faces[0], formats: sheets.map((s) => s.made), depthFormat: depth.made, samples: 1 }, { loose }) }
     if (all) for (const s of sheets) gpu.pictures.halve(s.tex); for (const x of scene.children) ((x as Mesh).material as Material).dispose(); depth.dispose(); return all
@@ -74,7 +90,7 @@ export function develop(g: Game) {
 function picture([tFlat, tSlope]: Sheet[], half: number, R: number, grown: boolean) {
   const m = new MeshLambertMaterial({ side: DoubleSide, alphaTest: 0.4 }); m.name = 'far tree'; m.alphaToCoverage = true; m.userData.leaf = true
   return hook(m, {
-    name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope }, half: { value: half }, wide: { value: R } }, flags: { ONE_FACE: 1, CUTS: 1, GROWN: grown, SIDES, LIFT: LIFT.toFixed(2), KEEP_SNOW: '0.72', KEEP_WET: '0.35' /* as much as a tree that sways in the wind */ }, vary: 'out: vec3f, up: vec3f, @flat side: vec2i, @flat next: f32, @flat clear: f32',
+    name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope }, half: { value: half }, wide: { value: R } }, flags: { ONE_FACE: 1, CUTS: 1, GROWN: grown, SIDES, LIFT: LIFT.toFixed(2), KEEP_SNOW: '0.72', KEEP_WET: '0.35' /* as much as a tree that sways in the wind */ }, vary: 'out: vec3f, up: vec3f, @flat side: vec2i, @flat next: f32, @flat clear: f32', defs: 'var<private> open: f32;',
     world: /* wgsl */`
       let ex = vec3f(o.a.x, o.b.x, o.c.x); let ey = vec3f(o.a.y, o.b.y, o.c.y); let ez = vec3f(o.a.z, o.b.z, o.c.z); let mid = vec3f(o.a.w, o.b.w, o.c.w) + ey * m.half; let way = g.eye - mid + vec3f(1e-4, 0, 0); let to = normalize(vec3f(way.x, 0, way.z)); let high = atan2(way.y, length(way.xz)); let turned = atan2(dot(to, normalize(ex)), dot(to, normalize(ez))) / (2.0 * PI) * $SIDES.0; let i = floor(turned + 0.5);
       let row = step(0.5, high / $LIFT); let near = i32(wrap(i, $SIDES.0)); let above = 0.5 * smoothstep(0.12, 0.0, abs(high / $LIFT - 0.5)); let beside = 0.5 * smoothstep(0.4, 0.5, abs(turned - i)); v.next = max(above, beside);
@@ -86,13 +102,14 @@ function picture([tFlat, tSlope]: Sheet[], half: number, R: number, grown: boole
 #if A2C
       a = clamp((a - 0.4) / max(fwidth(a), 0.05) + 0.5, 0.0, 1.0); if (a < 0.02) { discard; }
 #endif
-      let c = t.rgb / max(t.a, 0.01); let n = e.xyz / max(e.a, 0.01) * 2.0 - 1.0; s.albedo *= c * c; s.alpha *= a; s.normal = normalize(cross(v.up, v.out) * n.x + v.up * n.y + v.out * n.z); spot.flat = s.normal;
+      let c = t.rgb / max(t.a, 0.01); let n = e.xyz / max(t.a, 0.01) * 2.0 - 1.0; open = e.a / max(t.a, 0.01); s.albedo *= c * c; s.alpha *= a; s.normal = normalize(cross(v.up, v.out) * n.x + v.up * n.y + v.out * n.z); spot.flat = s.normal;
       spot.shadeAt += g.sunDir * v.clear; // its own crown shades it by how it is turned to the sun: only what stands before that throws a shadow on it
 #if GROWN
       s.leaf = 0.4 + 0.4 * smoothstep(-0.2, 0.6, dot(s.normal, g.sunDir)); /* less light comes through where the crown shades itself */ s.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));
 #else
       s.leaf = 0.4; s.through = vec3f(1); // from afar a crown lets light through as a whole
 #endif`,
+    ready: 's.albedo *= 0.35 + 0.85 * open;', // also what snow lies on it
   })
 }
 /** @internal frees the pictures of a scene */
