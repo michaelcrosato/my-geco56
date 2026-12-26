@@ -1,6 +1,6 @@
 // Game controllers: any make, plugged in or out at any time, all read as if they were the same.
 import type { Devices, Mix } from './devices'
-import { PAD_EXTRAS, type PadButton } from './actions'
+import { LONG, PAD_EXTRAS, type PadButton } from './actions'
 
 export type PadFamily = 'xbox' | 'playstation' | 'nintendo'
 type Name = PadButton | 'start'
@@ -48,7 +48,7 @@ export interface Pad {
   /** 0..1 for each button, in PAD order. */ v: Float32Array
   /** When it was last used. */ usedAt: number
   /** Left stick, right stick: x right, y up. */ left: { x: number; y: number }; right: { x: number; y: number }
-  /** @internal */ was: Float32Array; mute: boolean[]; downAt: number[]; latch: boolean; /** Stick clicks switched on. */ flip: boolean[]; layout?: Layout; awake: boolean[]; shake: number; until: number
+  /** @internal */ was: Float32Array; mute: boolean[]; downAt: number[]; latch: boolean; /** Stick clicks switched on. */ flip: boolean[]; /** Steps for which one that crouches has been held. */ steady: number; layout?: Layout; awake: boolean[]; shake: number; until: number
 }
 
 export class Pads {
@@ -68,7 +68,7 @@ export class Pads {
       if (!p || p.id !== gp.id || !p.on) {
         p = this.all[i] = {
           index: i, id: gp.id, family: familyOf(gp.id), layout: gp.mapping === 'standard' ? undefined : layoutOf(gp), on: true, shakes: !!(gp.vibrationActuator ?? gp.hapticActuators?.length), usedAt: 0,
-          v: new Float32Array(ORDER.length), was: new Float32Array(ORDER.length), left: { x: 0, y: 0 }, right: { x: 0, y: 0 }, mute: [], downAt: [], latch: false, flip: [], awake: [], shake: 0, until: 0,
+          v: new Float32Array(ORDER.length), was: new Float32Array(ORDER.length), left: { x: 0, y: 0 }, right: { x: 0, y: 0 }, mute: [], downAt: [], latch: false, flip: [], steady: 0, awake: [], shake: 0, until: 0,
         }
         this.version++; this.d.padCame(p)
       }
@@ -104,7 +104,7 @@ export class Pads {
   is(p: Pad, k: number) { return p.v[k] > 0.5 && !p.mute[k] }
 
   /** Adds what this controller says to a player's step. */
-  step(m: Mix, p: Pad) {
+  step(m: Mix, p: Pad, /** Can a crouch that was only tapped go on? */ low = true) {
     const { actions, usesMove, usesPointer, stepping } = this.d.inputs; let dpad = true
     for (let i = 0; i < actions.length; i++) {
       const a = actions[i]; let v = 0
@@ -112,7 +112,7 @@ export class Pads {
         const k = PAD[b]; if (isWay(k)) dpad = false
         // With a cursor on the screen the bottom button clicks, and that is all it does.
         if (p.mute[k] || (k === PAD.a && usesPointer && !stepping)) continue
-        if (a.toggle && (k === PAD.l3 || k === PAD.r3)) { if (p.flip[k]) v = 1; continue }
+        if (a.toggle && (k === PAD.l3 || k === PAD.r3)) { const on = p.v[k] > 0.5; if (a.brief) { p.steady = on ? p.steady + 1 : 0; if (!low || p.steady > LONG) p.flip[k] = false } if (p.flip[k] || a.brief && on) v = 1; continue }
         const trigger = k === PAD.lt || k === PAD.rt
         v = Math.max(v, a.analog && trigger ? Math.max(0, (p.v[k] - 0.05) / 0.93) : p.v[k] > (trigger ? 0.35 : 0.5) ? 1 : 0)
       }

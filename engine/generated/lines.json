@@ -1778,6 +1778,7 @@
 "waiting_for.d65x": {"line":"Waiting for {name} …","of":[":players"]},
 "waiting_for_to_start.cqt4": {"line":"Waiting for {name} to start","of":[":players"]},
 "waiting_room.9f62": {"line":"Waiting room","max":14,"note":"a room, on the plan of a building; a sign over a door, painted in capitals","of":[".level&g.map",".level&map",".dungeon&g.map",".dungeon&map",".level",".dungeon"]},
+"walk.ag0t": {"line":"Walk","max":14,"note":"what a button does, also on a small round button of a phone","of":["walk&-controls"]},
 "walk_there.rf1a": {"line":"Walk there","note":"what a click or a tap on the ground does","of":["-menu"]},
 "walk_up_to_a.f9jk": {"line":"Walk up to a ladder, and on.","of":["moveNamed()"]},
 "walks_2_squares_further.uh68": {"line":"Walks 2 squares further.","note":"what has happened to a fighter for a few turns, or what that means","of":[".battle",".campaign",".encounter"]},
