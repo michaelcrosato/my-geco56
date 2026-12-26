@@ -18,11 +18,12 @@ const M: any = g.state.make = {
 /** A lawn, somebody on it who is played, and the keys he gets. */
 async function lawn(code = '', { who = 'adventurer_f', hero = '', slow = false } = {}) {
   const s = await bare(`g.plane({ size: [200, 0, 200], mat: 'olive' }); ${THINGS}; const hero: any = g.state.hero = g.character('${who}', { pos: [0, 0], control: true, skills: true, camera: { mode: 'third', yaw: 0 }, ${hero} }); ${code}`, { before: `import { guess } from 'geco/char/motion/knobs'`, config: `controls: ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact']`, tool: { quality: 'high' } })
-  const { g } = s, h = g.state.hero, b = h.skills.by.b, moves = []; h.on('move', (n) => { moves.push(n) })
+  const { g } = s, h = g.state.hero, b = h.skills.by.b, moves = [], bones = []; h.on('move', (n) => { moves.push(n) }); h.model.traverse((o) => { if (o.isBone) bones.push(o) })
+  const draw = () => { s.frame(STEP, 1); for (const o of bones) if (!Number.isFinite(o.quaternion.x + o.quaternion.w + o.position.y)) assert.fail(`${o.name} is nowhere in ${b.job.name || b.body.name}`) }
   return {
     s, g, h, b, moves, seen: h._look.seen, job: () => b.job.name, move: () => b.body.name,
     /** So many seconds with the stick there. pictures: every step is drawn too, and each hears of it. */
-    async go(seconds, { dir = V(0, 0), press = [], hold = [], each, pictures = slow } = {}) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { g.player.input.set({ dir, press: i ? [] : press, hold }); await s.tick(1); if (pictures || each) s.frame(STEP, 1); if (each?.(i) === false) return } },
+    async go(seconds, { dir = V(0, 0), press = [], hold = [], each, pictures = slow } = {}) { for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { g.player.input.set({ dir, press: i ? [] : press, hold }); await s.tick(1); if (pictures || each) draw(); if (each?.(i) === false) return } },
     async put(x, z, yaw = 0) { g.player.input.set({ dir: V(0, 0), press: [], hold: [] }); h.vel.set(0, 0, 0); h.pos.set(x, 0, z); h.yaw = yaw; h._snap(); moves.length = 0; await s.tick(20); s.frame(STEP, 1) },
     async close(said = []) { assert.deepEqual(s.errors(), said); await s.close() },
   }
@@ -117,9 +118,9 @@ test('he sits where the seat is, beside others, on what moves, and gets up by th
 })
 
 test('work strikes when the blade is there and goes on while the button is held; gestures and seats go by name', async () => {
-  const L = await lawn(`const tree = g.box({ pos: [0, 1.5, 1.6], size: [0.4, 3, 0.4], body: 'static', name: 'tree' }); g.state.n = 0; g.use(tree, { label: 'Chop', run: () => { g.state.n++ } }); g.state.pal = g.character('ranger_f', { pos: [10, 3] })`), { g, h, moves } = L; let hits = 0; h.on('work', () => { hits++ })
+  const L = await lawn(`const tree = g.box({ pos: [0, 1.5, 1.6], size: [0.4, 3, 0.4], body: 'static', name: 'tree' }); g.state.n = 0; g.use(tree, { label: 'Chop', run: () => { g.state.n++ } }); g.state.pal = g.character('ranger_f', { pos: [10, 3] })`, { slow: true }), { g, h, moves } = L; let hits = 0; h.on('work', () => { hits++ })
   await L.put(0, 0); await L.go(1.2, { press: ['interact'] }); assert.equal(g.state.n, 1, 'it answers once'); assert.equal(hits, 1, 'one blow'); await L.go(1); await L.go(2.4, { press: ['interact'], hold: ['interact'] }); assert.ok(hits >= 4, `${hits} blows`); await L.go(0.3, { dir: V(0, -1) }); assert.equal(L.job(), '', 'the stick ends it')
-  await L.put(10, 0); for (const n of ['wave', 'nod', 'shake', 'point', 'beckon', 'shrug', 'give', 'eat', 'drink', 'dig', 'sweep', 'plant', 'knock', 'kneel']) { let done; h.do(n, ['wave', 'point', 'beckon', 'give', 'knock'].includes(n) ? g.state.pal : undefined).then((ok) => { done = ok }); await L.go(4.2, { each: () => done === undefined }); assert.equal(done, true, `${n}: ${h.why?.(n) ?? ''}`); assert.ok(moves.includes(n), n) } await L.go(0.3, { dir: V(1, 0) }); await L.close()
+  await L.put(10, 0); for (const n of ['wave', 'nod', 'shake', 'point', 'beckon', 'shrug', 'give', 'eat', 'drink', 'dig', 'sweep', 'plant', 'pluck', 'pour', 'mine', 'hammer', 'knock', 'kneel']) { let done; h.do(n, ['wave', 'point', 'beckon', 'give', 'knock'].includes(n) ? g.state.pal : undefined).then((ok) => { done = ok }); await L.go(4.2, { each: () => done === undefined }); assert.equal(done, true, `${n}: ${h.why?.(n) ?? ''}`); assert.ok(moves.includes(n), n) } await L.go(0.3, { dir: V(1, 0) }); await L.close()
 })
 
 test('nothing begins unasked, and all of it is the same twice', async () => {

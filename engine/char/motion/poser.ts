@@ -262,7 +262,7 @@ export class Poser implements Look {
   /** The shape of a hand: around what it holds, as the clip has it, as his move says, or loose, and half closed at a run. */
   private palm(side: 0 | 1, dt: number) {
     const s = this.top[side ? 3 : 2], hold = this.at.holds[side ? 'handR' : 'handL'], T = s.palm === 'clip' && s.table?.fingers ? s.table : undefined, shape: Palm = hold ? hold.grip.palm : this.c.holding(side ? 'right' : 'left') ? 'bar' : T ? 'clip' : s.palm && s.palm !== 'clip' ? s.palm : 'loose'
-    this.hands.shape(side, shape, shape === 'loose' && s.kind === GOES ? clamp((this.v - 2) / 4) * 0.7 : 0, dt, T, s.x)
+    this.hands.shape(side, shape, shape === 'loose' && s.kind === GOES ? clamp((this.v - 2) / 4) * 0.7 : 0, dt, T, T && this.round(s.x, T.loop) /* a round that is cut may begin before its first moment */)
   }
 
   /** @internal A recording by itself, x of the way through it, in pose: tools show it. */
