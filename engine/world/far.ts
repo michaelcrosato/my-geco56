@@ -7,7 +7,7 @@ import { hook, Shader } from '../gpu/shader'
 import type { CrowdPart } from './crowd'
 
 const SIDES = 8, /** From so high it is seen, as an angle: from the ground, and from above. */ LIFT = 0.75, cam = new OrthographicCamera()
-/** A crown keeps the light from itself. The room it takes up is cut into cells: how many leaves lie in each, and what they leave of the light that comes from above, from straight up and from five sides. */
+/** A crown keeps the light from itself. The room it takes up is cut into cells: how many leaves lie in each, and what they leave of the light that comes from above, from straight up and from five sides. openTo() below reads them again, by the same numbers. */
 const CELLS = [12, 14, 12], ABOVE = [[0, 1, 0], ...Array.from({ length: 5 }, (_, i) => [Math.sin(i * 1.2566) * 0.7, 0.7, Math.cos(i * 1.2566) * 0.7])]
 function lightIn(parts: CrowdPart[], R: number, high: number) {
   const [a, b, c] = CELLS, cell = new Vector3(2 * R / a, high / b, 2 * R / c), full = new Float32Array(a * b * c), open = Array.from({ length: full.length / 4 }, () => new Vector4()), P = [0, 1, 2].map(() => new Vector3()), in_ = (x: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor(x)))
@@ -73,11 +73,11 @@ export function flatPicture(g: Game, name: string, parts: CrowdPart[], leaves?: 
   // The same frame for all of them: as high as the tree looks from above, where its width counts as well.
   const { pipeline, gpu, quality } = g.render, half = hi / 2, H = Math.max(half, half * Math.cos(LIFT) + R * Math.sin(LIFT)), h = high(quality, !!leaves), w = Math.max(16, Math.min(h * 1.5, Math.round(h * R / H / 16) * 16)), mips = Math.floor(Math.log2(Math.max(w, h))) + 1
   const sheets = ['far tree', 'slopes of a far tree'].map((label) => gpu.pictures.sheet(label, w, h, 'rgba8unorm', { mips, layers: SIDES * 2 }))
-  const take = (loose: boolean) => {
-    const light = lightIn(parts, R, hi), scene = new Scene(), depth = gpu.pictures.sheet('depth of a far tree', w, h, 'depth32float'); let all = true; for (const p of parts) { const x = new Mesh(p.geo, shot(p.material, leaves, !!p.geo.attributes.color, light)); x.frustumCulled = false; scene.add(x) }
+  let light: ReturnType<typeof lightIn> | undefined; const take = (loose: boolean) => {
+    light ??= lightIn(parts, R, hi); const scene = new Scene(), depth = gpu.pictures.sheet('depth of a far tree', w, h, 'depth32float'); let all = true; for (const p of parts) { const x = new Mesh(p.geo, shot(p.material, leaves, !!p.geo.attributes.color, light!)); x.frustumCulled = false; scene.add(x) }
     cam.left = -R; cam.right = R; cam.top = H; cam.bottom = -H; cam.near = 0; cam.far = 200; cam.updateProjectionMatrix()
     for (let i = 0; all && i < SIDES * 2; i++) { const a = i / SIDES * Math.PI * 2, up = i < SIDES ? 0 : LIFT; cam.position.set(Math.sin(a) * Math.cos(up) * 100, half + Math.sin(up) * 100, Math.cos(a) * Math.cos(up) * 100); cam.lookAt(0, half, 0); all = pipeline.picture(scene, cam, { w, h, colors: sheets.map((s) => s.faces[i]), fine: [], depth: depth.faces[0], formats: sheets.map((s) => s.made), depthFormat: depth.made, samples: 1 }, { loose }) }
-    if (all) for (const s of sheets) gpu.pictures.halve(s.tex); for (const x of scene.children) ((x as Mesh).material as Material).dispose(); depth.dispose(); return all
+    if (all) { light = undefined; for (const s of sheets) gpu.pictures.halve(s.tex) } for (const x of scene.children) ((x as Mesh).material as Material).dispose(); depth.dispose(); return all
   }
   const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(new Float32Array([-R, -H, 0, R, -H, 0, R, H, 0, -R, H, 0]), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); geo.setAttribute('uv', new BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]), 2)); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.computeBoundingSphere(); geo.computeBoundingBox()
   const f: Flat = { sheets, take, taken: false, shown: false, part: { geo, material: picture(sheets, half, R, !!leaves), ready: () => f.shown } }; known.set(name, f); sheets[0].again = () => { f.taken = f.shown = false }; if (g.tool.hold) f.taken = f.shown = take(false); return { ...f.part, geo: geo.clone() }
