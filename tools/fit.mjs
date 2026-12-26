@@ -25,7 +25,7 @@ export async function fit(built, ways, flags, plain, told) {
   const found = await pool(ways, (way) => twice(async () => {
     const s = await need(built, { ...opening(flags, built), sees: false, tool: { scene: String(way.scene ?? 'play'), lenient: true, quality: 'low', ...(way.params ? { params: way.params } : {}) } }), params = { ...way.params, ...plain }
     const go = async (who, seed, hp) => { const r = await s.pilot(RUN({ scene: way.scene, params: { ...params, seed }, hp, who }), { limit: 600 }), f = s.dead ? null : await s.page.evaluate(() => { const f = window.__found; window.__found = undefined; return f }); if (!f) throw Object.assign(new Error(r.error?.message ?? 'The round did not end.'), { crashed: s.dead }); return f }
-    await s.page.evaluate(() => { window.__geco.stride = 240 }); const all = (await s.page.evaluate(LEVELS)).map((r) => r.params?.level), i = all.indexOf(way.params?.level), place = i >= 0 && all.length > 1 ? i / (all.length - 1) : 0.5 /* a level is as hard as its place in the menu asks */; let hp, best, least = Infinity
+    const all = (await s.page.evaluate(LEVELS)).map((r) => r.params?.level), i = all.indexOf(way.params?.level), place = i >= 0 && all.length > 1 ? i / (all.length - 1) : 0.5 /* a level is as hard as its place in the menu asks */; let hp, best, least = Infinity
     for (let n = 0; n < ROUNDS; n++) {
       const both = [['careful', await go('careful', 1, hp)], ['casual', await go('casual', n % 2 + 1, hp)]]; hp ??= both[0][1].waves.map((w) => w.hp); const { k, off } = press(both, hp.length, place)
       if (off < least && both.every(([, f]) => f.far.length === hp.length)) { least = off; best = hp } best ??= hp; hp = next(hp, k)
