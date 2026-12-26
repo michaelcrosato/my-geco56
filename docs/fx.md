@@ -25,11 +25,11 @@ Options: `scale` `color` (the others follow) `dir` `on` `to` `amount` `seconds` 
 | Magic | magic heal levelup buff debuff holy frost teleport summon portal∞ aura∞ shield∞ charge∞ vortex∞ poison∞ freeze∞ |
 | Signs | alert question sleep∞ dizzy∞ glitch pickup appear vanish loot∞ |
 
-Cartoon looks draw them round and hard-edged, friendly ones show no blood.
+Cartoon looks draw them hard-edged, friendly ones without blood.
 
 **Around it**
 ```ts
-g.explode(pos, { r: 5, damage: 40, push: 12, from: hero })        // scorch mark, damage that falls off, push; returns who was hit
+g.explode(pos, { r: 5, damage: 40, push: 12, from: hero })        // effect with its scorch mark, damage that falls off, push; returns who was hit
 g.trail(arrow, { color: 'gold', width: 0.2 })                     // kinds: glow slash swing smoke tyre wind solid
 g.trail(sword, { from: [0, 0.2, 0], to: [0, 1.1, 0] })            // arc of a blade: strike() draws it by itself
 g.beam(tower, enemy, { kind: 'lightning' })                       // laser lightning flow tracer; seconds: 0 keeps it
@@ -61,11 +61,13 @@ g.fx.define('honey', {
 ```
 `count` is a burst, `rate` is per second: for half a second, or `seconds: 3`, or `loop: true` until `stop()`. `size`, `alpha`, `power`, `heat`, `wear` run over a particle's life: `2`, `[start, end]`, or `[[0, 1], [0.2, 3], [1, 0]]`. Without `power` clouds and drops take the light of the scene; with it they shine (1 paper in the sun, 3 a strong glow). Sprites: puff ball wisp flame · glow dot spark glint flare rays pillar bolt · burst ring wave slash arc cut swirl · drop splash bubble flake shard · star heart plus note skull zed arrow bang what rune hex square · orb cage, or a library flipbook (`./geco find --kind flipbook`). `mesh`: rock splinter metal glass ice gem coin leaf petal feather paper shell bone.
 
-**By the thousand**: say `swarm` instead of `sprite`, and the graphics card moves them. They bounce off, lie on or burst on whatever is seen, people too, and whirl up behind whoever runs by. Each kind flies right by itself: `spark drop rain dust shard snow leaf petal paper`, or any sprite as motes.
+**By the thousand**: `swarm` in place of `sprite` makes small bits that bounce off, lie on or burst on whatever is seen, people too, and whirl up behind whoever runs by; the graphics card moves them. Each kind flies its own way: `spark drop rain dust shard snow leaf petal paper`, or any sprite.
 ```ts
-{ swarm: 'spark', count: 400, go: 'dir', spread: 0.6 }      // a blade on steel
-{ swarm: 'leaf', rate: 40, shape: 'box', r: 6, h: 5 }
-{ swarm: 'dot', rate: 300, shape: 'ring', r: 1, swirl: 9 }  // magic
+g.fx.define('mix', { layers: [
+  { swarm: 'spark', count: 400, go: 'dir', spread: 0.6 },
+  { swarm: 'leaf', rate: 40, shape: 'box', r: 6, h: 5 },
+  { swarm: 'dot', rate: 300, shape: 'ring', r: 1, swirl: 9 },
+] })
 ```
 What changes them: `count` or `rate`, `bounce`, `land` ('lie' 'ring' 'stain' 'gone'), `swirl`, `wind`. Weak devices show a tenth. All fields: `./geco docs FxLayerOptions`.
 

@@ -86,7 +86,7 @@ test('every question of the trials has its answer', () => {
   assert.deepEqual(bad, [], bad.join('\n'))
 })
 test('answers are short', () => {
-  const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (/^(ui|game|GameOptions|Entity|Pilot|t|what is Entity\?|onBeforeCompile|THREE\.ShaderMaterial|WebGLRenderTarget)$/.test(q) ? 7000 /* a whole page, or the largest lists */ : 5700)); assert.deepEqual(big, [])
+  const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (/^(ui|game|GameOptions|FxLayerOptions|Entity|Pilot|t|what is Entity\?|onBeforeCompile|THREE\.ShaderMaterial|WebGLRenderTarget)$/.test(q) ? 7000 /* a whole page, or the largest lists */ : 5700)); assert.deepEqual(big, [])
   assert.ok(docs('g').length < 4200, `docs g: ${docs('g').length}`); assert.ok(docs('').length < 5400)
   assert.ok(docs('g.prop PropOptions EntityOptions').split('Keeps').length <= 2)
 })

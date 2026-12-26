@@ -19,7 +19,7 @@ export interface FxLayerOptions {
   sprite?: SpriteName | 'orb' | 'cage' | (string & {})
   /** Small solid pieces instead of a picture: rock splinter metal glass ice gem coin leaf petal feather paper shell bone. */
   mesh?: BitName
-  /** Tiny things by the hundred or the thousand, which the graphics card moves by itself; they meet all that is seen, not only the ground: spark drop dust shard snow leaf petal paper, each with a way of its own to fly and land, or any sprite. Weak devices show a tenth of them, a little larger. */
+  /** Small bits by the hundred or the thousand, moved by the graphics card: they bounce off, lie on or burst on whatever is seen. Kinds, each with a way of its own: spark drop rain dust shard snow leaf petal paper, or any sprite. Weak devices show a tenth of them, a little larger. */
   swarm?: SwarmName | SpriteName | (string & {})
   /** A mark on the ground instead: scorch crack splat ring wave blob … (docs: fx). */
   decal?: DecalName
@@ -123,7 +123,7 @@ export interface FxLayerOptions {
   trail?: FxLayerOptions | FxLayerOptions[]
   /** What it bursts into when its life ends: another layer or several, with a count. */
   end?: FxLayerOptions | FxLayerOptions[]
-  /** What appears where it meets the ground, in its place: another layer, often a decal. A swarm takes a word: 'lie' stays there, 'ring' splashes like rain, 'stain' sticks, also to walls, 'gone'. */
+  /** What appears where it meets the ground, in its place: another layer, often a decal. For a swarm a word: 'lie' stays there, 'ring' splashes like rain, 'stain' sticks, also to walls, 'gone'. */
   land?: FxLayerOptions | FxLayerOptions[] | 'lie' | 'ring' | 'stain' | 'gone'
 }
 /** A short light. */
