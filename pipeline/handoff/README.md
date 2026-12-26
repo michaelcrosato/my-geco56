@@ -12,6 +12,7 @@ All six lanes of moves are joined. What each builder left open, and what the nex
 - **Quick holds**: the list `OPEN` in `tests/motion-scenes.test.mjs` names fourteen scenes in which a hand goes at 26 to 42 m/s for a picture or two, where 25 is the limit. They have to be smoothed and taken out of the list, one by one.
 - **The camera** comes closer than 2 m at seven stations (ledges, lower, chest, drawers, startle, lift, bank).
 - **A phone** draws up to 147 things in the busiest corner of the yard (between `work` and `handles`); it was meant to be 120.
+- **The look of the hero who is played** costs 45 millionths of a second a picture, 27 before the join; that of all others is as it was (`what a frame costs` in `tests/motion-body.test.mjs`).
 - **Nobody has held a stick**: all of it was played by scripts, also through emulated controllers and thumbs. [look-at.md](look-at.md) says what to look at on a real card.
 
 After a change of the look: `RECORD=all node --test tests/motion-face.test.mjs`; `face` and `way` must stay as they were unless a rule was meant to change. Strips: `node tools/strip.mjs --yard <station>`.
