@@ -4743,7 +4743,7 @@
   },
   "Decal": {
    "file": "engine/fx/decals.ts",
-   "doc": "",
+   "doc": "A mark you can move, change or take away.",
    "members": [
     {
      "name": "alive",

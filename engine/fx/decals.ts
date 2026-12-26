@@ -63,9 +63,9 @@ export interface TelegraphOptions {
   from?: Entity
 }
 
-/** A mark you can move, change or take away. */
 /** Where somebody is in the world: of one who is carried, pos is only a place on board. */
 const standing = (e: Entity) => e.parent ? e.place : e.pos
+/** A mark you can move, change or take away. */
 export class Decal {
   readonly pos = new Vector3(); readonly normal = new Vector3(0, 1, 0); readonly color = new Color()
   /** Half its width and length, in metres. */ w = 0.75; l = 0.75
