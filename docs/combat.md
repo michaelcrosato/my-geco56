@@ -6,7 +6,7 @@
 g.character('knight_m', { control: true, hp: 100, hold: { right: 'sword_long', left: 'shield_round' },
   fight: { stamina: 100, damage: 1.2, combo: [{ move: 'attack' }, { move: 'spin', damage: 18, arc: 6.3 }], heavy: { damage: 40, push: 14 } } })
 ```
-Anyone can strike: `boss.strike({ move: 'heavy', damage: 30, range: 4, arc: 2.5, at: 0.7 })`. It hits everything with health in the arc that is not on the same team. `hit: (target, damage) => …` runs after the harm, also when that is 0 (`damage: 0` for rules of your own, a relic, a parry), never for whoever rolls or is `safe`. Order: `incoming` (change `info.amount`) → health → `hurt` → `death` → `hit`.
+Anyone can strike: `boss.strike({ move: 'heavy', damage: 30, range: 4, arc: 2.5, at: 0.7 })`. It hits everything with health in the arc that is not on the same team. `hit: (target, damage) => …` runs after the harm, also when that is 0 (`damage: 0` for rules of your own, a relic, a parry), never for whoever rolls or is `safe`. Order: `incoming` (change `info.amount`, `info.push`) → health → `hurt` → `death` → `hit`.
 
 **Locked on.** `lock` keeps the eyes on the foe ahead (`hero.target`, event `lock`); a flick of the stick or mouse, `next` or `prev` goes on to another. Two seconds out of sight and it lets go; tag `nolock`: never.
 

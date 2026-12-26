@@ -14,7 +14,7 @@ import { gripOf } from './aim'
 import { Line } from './line'
 import { CREAK } from './sounds'
 
-interface Shown { h: Grapple; line: Line; claw: Object3D; /** Where the claw is drawn, where it was when it let go, and the way it points. */ tip: Vector3; left: Vector3; way: Vector3; /** Seconds since it holds. */ held: number; was: Grapple['doing']; next: number; pin?: HTMLElement; hud?: Hud; on?: Entity; html: string; /** Gives the camera back what a swing has changed. */ lens?: () => void }
+interface Shown { h: Grapple; line: Line; claw: Object3D; /** Where the claw is drawn, where it was when it let go, and the way it points. */ tip: Vector3; left: Vector3; way: Vector3; /** Seconds since it holds. */ held: number; was: Grapple['doing']; next: number; pin?: HTMLElement; hud?: Hud; on?: Entity; /** In reach: else the sign is only a hint. */ near?: boolean; html: string; /** Gives the camera back what a swing has changed. */ lens?: () => void }
 const _h = new Vector3(), _v = new Vector3(), _q = new Quaternion(), AHEAD = new Vector3(0, 0, 1)
 /** Seconds in which rope and claw are home again. */
 const HOME = 0.2
@@ -30,6 +30,9 @@ const CSS = /* css */`/*world*/
 /* Eyes are on it already: their sign is enough, and the button. */
 .geco-hook.ui-on > :is(i,u) { display: none }
 .geco-hook > b { position: absolute; left: 50%; top: calc(100% + .1em); translate: -50%; font-size: 1.5em; white-space: nowrap }
+/* A few steps too far: only a hint. */
+.geco-hook.ui-far > i { opacity: .4; inset: .9em; animation: none }
+.geco-hook.ui-far > u { opacity: .6 }
 /* On a touch screen the sign is the button. */
 .geco-hook.ui-tap { width: 6.4em; height: 6.4em; pointer-events: auto; touch-action: none }
 .geco-hook.ui-tap > u { width: 3em; height: 3em; margin: -1.5em; background: rgba(8,11,18,.6); display: block }
@@ -48,7 +51,7 @@ export class HookShow {
   private lens(s: Shown) { const { e, doing } = s.h, p = e.player, on = doing === 'swing' && !!p?.local && !p.bot && p.camera.mode === 'third'; if (on === !!s.lens) return; s.lens?.(); s.lens = on ? p!.camera.hint({ at: [0, 0, 0], r: 1e5, distance: 3.4 + e.height * 2.3, fov: 66 }) : undefined }
   clear() { for (const s of this.list) { this.sign(s); s.line.dispose(); s.claw.removeFromParent() } this.list = [] }
   frame(dt: number, alpha: number) {
-    for (let i = this.list.length - 1; i >= 0; i--) { const s = this.list[i], { h } = s; if (!this.g.entities.includes(h.e) || h.e.skills.tow !== h) { this.sign(s); s.line.dispose(); s.claw.removeFromParent(); this.list.splice(i, 1); continue } this.rope(s, this.g.paused ? 0 : dt, alpha); this.lens(s); this.sign(s, this.wants(s) ? h.target : undefined) }
+    for (let i = this.list.length - 1; i >= 0; i--) { const s = this.list[i], { h } = s; if (!this.g.entities.includes(h.e) || h.e.skills.tow !== h) { this.sign(s); s.line.dispose(); s.claw.removeFromParent(); this.list.splice(i, 1); continue } this.rope(s, this.g.paused ? 0 : dt, alpha); this.lens(s); this.sign(s, this.wants(s) ? h.target ?? h.beyond : undefined) }
   }
   /** Where a thing has its grip, as it is drawn. */
   private grip(x: Entity, out: Vector3) { return gripOf(x, out).sub(x.parent ? x.place : x.pos).add(x.drawnAt) }
@@ -68,12 +71,13 @@ export class HookShow {
   /** Does somebody at this machine look through the eyes of its owner, and is he free to throw it? */
   private wants({ h }: Shown) { const { g } = this, p = h.e.player; return h.on && !!p?.local && !p.bot && !g.demo && !g.over && !g.paused && !(g as unknown as { filming?: boolean }).filming && !g.ui?.busy && h.e.steers !== false }
   private sign(s: Shown, on?: Entity) {
-    const { g } = this, p = s.h.e.player; if (s.on !== on) { if (s.on) s.on.data.$aimed = undefined; s.on = on; if (on) on.data.$aimed = true; s.pin?.remove(); s.pin = undefined; s.html = ''; if (p?.local && !p.bot) { const { touch, touch2 } = g.inputs.devices; (g.inputs.devices.seat(p).touch === 2 ? touch2 : touch).look(s.h.action, { glow: !!on }) } } if (!on || !p || !g.hud) return
+    const { g } = this, p = s.h.e.player, near = !!on && on === s.h.target; if (s.on !== on) { if (s.on) s.on.data.$aimed = undefined; s.on = on; s.near = false; s.pin?.remove(); s.pin = undefined; s.html = '' }
+    if (s.near !== near) { s.near = near; if (on) on.data.$aimed = near || undefined; if (p?.local && !p.bot) { const { touch, touch2 } = g.inputs.devices; (g.inputs.devices.seat(p).touch === 2 ? touch2 : touch).look(s.h.action, { glow: near }) } } if (!on || !p || !g.hud) return
     if (!s.pin) { s.hud = p.hud; const el = document.createElement('div'); el.className = 'ui-pin geco-hook'; el.dataset.world = el.dataset.off = ''; el.innerHTML = '<i></i><u></u><b></b>'; s.hud.float(s.pin = el)
       if (g.render.rigs.length < 2 && g.players.filter((x) => x.local && !x.bot).length > 1) el.style.setProperty('--g-hot', p.color) // several in one picture: whose it is
       const seat = g.inputs.devices.seat(p); el.addEventListener('pointerdown', (e) => { if (e.button) return; e.stopPropagation(); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId) /* it goes away while the finger stays */; seat.finger = e.pointerId; seat.clicks.set(s.h.action, true) }) }
-    const touch = p.device === 'touch', html = touch ? iconHtml(g, g.inputs.actions.find((a) => a.name === s.h.action)?.icon ?? 'hook') ?? '' : g.ui.glyph(s.h.action, p); if (html !== s.html) { s.pin.lastElementChild!.innerHTML = s.html = html; s.pin.classList.toggle('ui-tap', touch) }
-    s.pin.classList.toggle('ui-on', !touch && (p.entity as { target?: Entity }).target === on)
+    const touch = p.device === 'touch', html = !near ? '' : touch ? iconHtml(g, g.inputs.actions.find((a) => a.name === s.h.action)?.icon ?? 'hook') ?? '' : g.ui.glyph(s.h.action, p); if (html !== s.html) s.pin.lastElementChild!.innerHTML = s.html = html; const c = s.pin.classList; c.toggle('ui-tap', touch && near); c.toggle('ui-far', !near)
+    c.toggle('ui-on', near && !touch && (p.entity as { target?: Entity }).target === on)
     const { area } = s.hud!, q = g.render.toScreen(this.grip(on, _v), Math.min(p.view, g.render.rigs.length - 1)), rim = 30 * g.ui.u, w = area.r - area.l, h = area.b - area.t; let x = q.x - area.l, y = q.y - area.t; s.pin.style.visibility = q.front ? '' : 'hidden'
     // What hangs above the picture has its sign at the edge, and there it keeps out of the corners, where the display is.
     if (x < rim || x > w - rim || y < rim || y > h - rim) { x = clamp(x, rim, w - rim); y = clamp(y, Math.abs(x - w / 2) > w * 0.28 ? h * 0.2 : rim, h * 0.62) } s.pin.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`

@@ -8001,6 +8001,11 @@
      "doc": ""
     },
     {
+     "name": "beyond",
+     "sig": "beyond: Entity",
+     "doc": "The post ahead that is only just out of reach, while nothing is at hand: a few steps nearer, and it is the target."
+    },
+    {
      "name": "carries",
      "sig": "carries: boolean",
      "doc": "Has it got hold of its owner?"
@@ -8962,6 +8967,11 @@
      "name": "point",
      "sig": "point: Vector3",
      "doc": ""
+    },
+    {
+     "name": "push",
+     "sig": "push: number",
+     "doc": "How hard it pushes, in metres per second."
     },
     {
      "name": "soft",
@@ -36733,7 +36743,7 @@
     "blocks": {
      "type": "number",
      "optional": true,
-     "doc": "Share of all harm it keeps off. Default 0.8; 1 lets nothing through."
+     "doc": "Share of all harm that it keeps off, and of the push. Default 0.8; 1 lets nothing through."
     },
     "breaks": {
      "type": "string | string[]",

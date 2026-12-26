@@ -13,7 +13,7 @@ game({
     g.hook(hero); g.hook.post([0, 4, 21.5]); g.hook.post([9, 8, 9])      // a post on the cliff, a ring in the air
     g.rest([3, -3], { name: 'Mill Bridge', money: 'shards', upgrades: [
       { id: 'heart', label: 'Stout heart', icon: 'heart', text: '25 more health', cost: [4, 10], run: (who, level) => { who.maxHp = 100 + 25 * level } },
-      { id: 'sips', label: 'Larger flask', icon: 'flask', cost: 6, run: (who) => { who.flask.of = 4 } } ] })
+      { id: 'sips', label: 'Larger flask', icon: 'water_flask', cost: 6, run: (who) => { who.flask.of = 4 } } ] })
     const ogre = g.character('orc', { pos: [0, 9], hp: 80, tag: 'enemy', brain: 'melee' }); ogre.ward({ breaks: 'heavy', back: 12 })
     g.on('death', 'enemy', (e) => g.loot(e, { coin: 4 }, () => s.shards++)); hero.on('death', () => g.lose()); g.hud.bar('health', hero)
   },

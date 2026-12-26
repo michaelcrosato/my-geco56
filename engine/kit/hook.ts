@@ -54,6 +54,7 @@ export class Grapple implements Tow {
   /** False: nobody has it yet, and there is no button. */ on: boolean
   /** Metres it flies. */ reach: number
   /** What it would catch now. */ target?: Entity
+  /** The post ahead that is only just out of reach, while nothing is at hand: a few steps nearer, and it is the target. */ beyond?: Entity
   /** What it does: '' nothing, 'out' it flies, 'fly' it takes him along, 'swing' he hangs on it, 'pull' it brings something, 'back' it comes home. */ doing: '' | 'out' | 'fly' | 'swing' | 'pull' | 'back' = ''
   /** @internal seconds of that, and how long the way out takes */ t = 0; span = 0; /** @internal what it has caught, or flies to */ prey?: Prey; /** @internal where it is, or flies to */ readonly at = new Vector3(); /** @internal metres of rope he swings on */ long = 0
   /** @internal counts throws, for whoever draws them */ throws = 0
@@ -69,14 +70,14 @@ export class Grapple implements Tow {
 
   // ---- throwing ----
   /** What lies nearest to where he looks or runs, with a clear way to it. */
-  private look(a = aimOf(this.e), reach = this.reach): Prey | undefined {
+  private look(a = aimOf(this.e), reach = this.reach, pulls = true): Prey | undefined {
     const { g, e } = this, from = this.hand(new Vector3()), all: { x: Prey; s: number }[] = [], held = (e as { target?: Entity }).target
     const add = (tags: string[], post: boolean) => { for (const t of tags) for (const x of g.all(t) as Entity[]) {
       if (x === e || x.data.$off || !x.visible || all.some((q) => q.x.e === x) || this.doing !== '' && this.doing !== 'back' && x === this.prey?.e || !post && e.team && x.team === e.team) continue; const had = x === this.sight?.e, s = rate(a, from, gripOf(x, _g), reach * (had ? 1.08 : 1)); if (s === Infinity) continue
       // What it has just let go of lies behind him; what he keeps his eyes on comes first.
       all.push({ x: { e: x, post }, s: s - (had ? 0.14 : 0) + (post ? 0 : 0.1) + (x === this.was && g.time - this.wasAt < 0.9 ? 0.8 : 0) - (x === held ? 2 : 0) })
     } }
-    add(this.posts, true); add(this.pulls, false); all.sort((p, q) => p.s - q.s); for (const { x } of all.slice(0, 5)) if (g.physics.clear(from, gripOf(x.e, _g), [e, x.e, ...x.e.children])) return x
+    add(this.posts, true); if (pulls) add(this.pulls, false); all.sort((p, q) => p.s - q.s); for (const { x } of all.slice(0, 5)) if (g.physics.clear(from, gripOf(x.e, _g), [e, x.e, ...x.e.children])) return x
   }
   /** Throws it: at something, or where it goes by itself. False if it is not at hand. */
   throw(at?: Entity): boolean {
@@ -100,7 +101,9 @@ export class Grapple implements Tow {
     if (has('jump') && e.jumpHeight > 0 && i.pressed('jump', 0.13)) this.leap(); else if (has('crouch') && i.pressed('crouch') || this.doing === 'swing' && !i.down(this.action)) this.release(); return true
   }
   /** What it would catch. What was there a moment ago counts for a little longer: nobody presses to the split second. */
-  private see() { const x = this.on && (this.doing === '' || this.doing === 'back' || this.doing === 'fly') ? this.look() : undefined, now = this.g.time; if (x) { this.sight = x; this.seen = now } else if (this.sight && (now - this.seen > 0.18 || !this.sight.e.alive || this.doing === 'out')) this.sight = undefined; this.target = this.sight?.e }
+  private see() { const x = this.on && (this.doing === '' || this.doing === 'back' || this.doing === 'fly') ? this.look() : undefined, now = this.g.time; if (x) { this.sight = x; this.seen = now } else if (this.sight && (now - this.seen > 0.18 || !this.sight.e.alive || this.doing === 'out')) this.sight = undefined; this.target = this.sight?.e
+    if (this.target || !this.on || this.doing) this.beyond = undefined; else if (this.g.clock.tick % 10 === 0) this.beyond = this.look(undefined, this.reach * 1.4, false)?.e
+  }
   /** Off the rope with a jump. Right before he is there it carries highest. */
   private leap() {
     const { e } = this, near = this.doing === 'fly' && this.best < 3.2, v = e.vel, s = Math.hypot(v.x, v.z), up = v.y; this.let(2.4); e.jumpUp(e.jumpHeight * (near ? 1.15 : 0.85), 'hook'); e.vel.y = Math.max(e.vel.y, Math.min(up, e.vel.y * 1.25)); const k = Math.min(s * (near ? 1.05 : 1), this.speed) / Math.max(s, 0.01); v.x *= k; v.z *= k

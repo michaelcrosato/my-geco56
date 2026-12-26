@@ -11,7 +11,7 @@ import { BREAKS, RINGS, WAKES } from './ward/sounds'
 import { Shells } from './ward/shell'
 
 export interface WardOptions {
-  /** Share of all harm it keeps off. Default 0.8; 1 lets nothing through. */
+  /** Share of all harm that it keeps off, and of the push. Default 0.8; 1 lets nothing through. */
   blocks?: number
   /** What breaks it: the kind of a blow, or several. 'fire' (also what burns or explodes), 'ice', 'poison', 'heavy', 'blast', 'shot', 'stomp', 'pound', 'thrown', 'hook', 'parry', or a kind of your own. Left out: any blow, once it has taken enough. */
   breaks?: string | string[]
@@ -76,7 +76,7 @@ export class Ward {
   /** @internal A blow comes: what is left of it. */
   meet(i: Hurt) {
     const { e } = this, { g } = e, right = this.takes(i.kind) || !!this.breaks.length && (this.takes(i.move) || this.takes(i.leaves)); if (i.point) this.hit.subVectors(i.point, _v.copy(e.pos).setY(e.pos.y + ((e as any).height ?? 1.4) * 0.5)); else if (i.dir) this.hit.copy(i.dir).negate(); if (this.hit.lengthSq() > 1e-6) this.hit.normalize(); if (!i.soft || right) this.hitAt = g.time
-    if (right) { this.left -= Math.max(1, i.amount); if (this.left <= 0) { this.break(i.from); return } } const full = i.amount; i.amount *= 1 - this.blocks; if (i.soft) return
+    if (right) { this.left -= Math.max(1, i.amount); if (this.left <= 0) { this.break(i.from); return } } const full = i.amount; i.amount *= 1 - this.blocks; if (i.push) i.push *= 1 - this.blocks; if (i.soft) return
     g.sfx?.(RINGS, { at: e, volume: 0.8 }); g.fx?.('hit_spark', i.point ?? _v.copy(e.pos).setY(e.pos.y + 1), { color: `#${this.color.getHexString()}`, scale: 0.9, sfx: false }); const p = i.from instanceof Entity ? playerOf(i.from) : undefined, { say: own } = this.o
     if (p && full > 0 && own !== false && g.time - this.told > 2.5) { this.told = g.time; const k = this.breaks[0]; (p.local && !p.bot ? p.hud : g.hud)?.popup(e, own ?? say(!k ? SAYS.holds : k in SAYS ? SAYS[k as 'fire'] : SAYS.other), { icon: k && SIGNS[k], color: `#${this.color.getHexString()}` }) }
   }
