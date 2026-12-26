@@ -184,6 +184,8 @@ fn crosshair(v: Vary, p: vec2f) -> vec4f {
     if (v.shape.w < 0.0) { let t = textureSample(map, mapS, p * 0.5 + 0.5); base *= t.rgb; al = t.a; }
     else { let s = textureSample(atlas, atlasS, p * 0.5 + 0.5, i32(v.shape.w + 0.5)); let wear = mix(v.more.x, 1.0, v.more.y); core = s.b; al = smoothstep(wear, wear + mix(0.5, 0.12, m.crisp), s.a * (0.8 + 0.4 * textureSample(noisy, noisyS, at.xz * 0.35 + v.more.z * 7.0).b)); }
     if (glow > 0.0) { o = vec4f((base * (0.75 + 0.6 * core) + core * 0.1) * al, al * 0.72); } else { o = vec4f(base * 3.4 * (1.0 - 0.25 * core), al); }
+    // A crack is a gap one can see into, not a hole in the picture, and its edges have splintered.
+    if (glow <= 0.0 && i32(v.shape.w + 0.5) >= ${LAYER.crack} && i32(v.shape.w + 0.5) < ${LAYER.crack + SPRITES.crack.n} && v.shape.w >= 0.0) { let deep = smoothstep(0.35, 0.8, al); o = vec4f(mix(vec3f(1.22, 1.2, 1.16), max(base * 3.4, vec3f(0.15, 0.14, 0.13)), deep), smoothstep(0.02, 0.3, al)); }
     // Soot is darkest along its rim. In the middle the blast has swept the ground paler, in streaks.
     if (glow <= 0.0 && i32(v.shape.w + 0.5) == ${LAYER.scorch} && max3(base) < 0.2) { let n = textureSample(noisy, noisyS, at.xz * 0.8 + v.more.z * 3.0); let dust = textureSample(noisy, noisyS, at.xz * 2.9).b; o = vec4f(base * 3.4 * mix(1.25, 2.7, saturate(smoothstep(0.75, 0.1, r) * (0.25 + 0.9 * n.b) + dust * 0.35 - 0.12)), al); }
   }
