@@ -10,7 +10,7 @@ import type { CameraMode, CameraOptions } from '../render/camera'
 import { lend } from '../gpu/globals'
 import { Pane } from '../gpu/pane'
 import type { Player } from '../input/input'
-import { grow, type Plant } from './creature-grow'
+import { grow, spanOf, type Plant } from './creature-grow'
 import { mesh } from './creature-mesh'
 import { FURRY, Herd, SLOT, type Grown } from './creature-draw'
 import { blush, KINDS, resolve, shift, unknown, type CreatureKind, type CreatureLookOptions, type Resolved } from './creature-kinds'
@@ -211,6 +211,8 @@ export class Creature extends Entity {
   /** @internal shows it behind walls to its player */ _hide(herd: Herd, dt: number) { const k = this.veil.update(dt); if (!k || !herd.mesh.getVisibleAt(this._row)) return; herd.mesh.getMatrixAt(this._row, _m); _c.set(this.veil.color); herd.behind.copy1(this._row, this.grown.ids[1], _m, { tint: new Vector4(_c.r, _c.g, _c.b, k) }) }
   /** Middle of the body, for aiming and effects. */
   get center() { return new Vector3(this.pos.x, this.pos.y + this.height * 0.5, this.pos.z) }
+  /** Metres it takes up as it is drawn, with legs, wings and tail: how wide it is, and how far it reaches ahead and behind. */
+  get span() { const s = spanOf(this.plant), u = this.unit * this.scale.x; return { wide: s.half * 2 * u, ahead: s.ahead * u, behind: s.behind * u } }
   /** Where the eyes are. */
   get eyes() { return new Vector3(this.pos.x, this.pos.y + this.eye, this.pos.z) }
   /** The way it aims: along the camera for a player, ahead for others. */
@@ -531,6 +533,8 @@ function* body(g: Game, m: Resolved): Generator<void, { plant: Plant; id: string
   let made = bodies.get(id); if (!made) bodies.set(id, made = []); while (made.length < detail.length) { made.push(mesh(plant.shape, detail[made.length], made.length)); yield } return { plant, id, made }
 }
 const grownFor = (g: Game, m: Resolved) => { const it = body(g, m); let r = it.next(); while (!r.done) r = it.next(); const { plant, id, made } = r.value; return { plant, grown: g.herd.form(id, plant.rig.at.length, () => made) } }
+/** @internal Room that a creature of this look and height takes as it is drawn, before there is one. */
+export function spanFor(spec: CreatureKind | CreatureLookOptions, tall: number) { const m = resolve(both(typeof spec === 'string' ? { kind: spec } : spec, {})), key = JSON.stringify(m.look); let p = plants.get(key); if (!p) plants.set(key, p = grow(m.look)); const s = spanOf(p), u = tall / p.rig.top; return { wide: s.half * 2 * u, ahead: s.ahead * u, behind: s.behind * u } }
 /** @internal Grows the bodies of creatures that will come later, a few milliseconds of work with every step: a form that is grown when it is first seen stops the game for a moment. */
 export function* growAhead(g: Game, all: [CreatureKind | CreatureLookOptions, CreatureLookOptions][]): Generator<void> { for (const [spec, more] of all) { const { herd } = g, m = resolve(both(typeof spec === 'string' ? { kind: spec } : spec, more)), { plant, id, made } = yield* body(g, m); if (!herd.met) herd.form(id, plant.rig.at.length, () => made); herd.ahead(herd.mesh); if (m.look.material === 'fuzzy' && herd.furry) herd.ahead(herd.fur) } }
 

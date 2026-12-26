@@ -21,7 +21,16 @@ export interface Rig {
   /** Where things are worn or held: bone and point. */ sockets: Record<string, { bone: number; at: V3; turn?: V3 }>
   /** Numbers the face needs. */ face: { mouth: [number, number, number, number]; cheek: [number, number, number, number]; mid: V3; /** Colour of the skin round the eyes. */ under: 'main' | 'belly' | 'second'; /** Where the eyes are, for the brows: across, up, size. */ eyes: [number, number, number] }
 }
-export interface Plant { rig: Rig; shape: Shape }
+export interface Plant { rig: Rig; shape: Shape; /** Kept once it was asked for. */ span?: Span }
+/** Room a body takes as it is drawn, with legs, wings and tail: half its width, and how far it reaches ahead and behind. */
+export interface Span { half: number; ahead: number; behind: number }
+/** @internal The same at every quality: it reads the description, not the net of triangles. Arms are grown stretched out, and hang down in everything it does: they count as thick as they are. Legs that splay and wings are mostly air: they count for three quarters. */
+export function spanOf(p: Plant): Span {
+  if (p.span) return p.span; const { rig, shape } = p, s: Span = p.span = { half: 0, ahead: 0, behind: 0 }, arms = new Set(rig.arms.map((a) => a.up)), airy = new Set([...rig.legs.filter((l) => l.splay).map((l) => l.up), ...rig.wings.map((w) => w.bones[0])]), from = (b: number, of: Set<number>) => { for (; b >= 0; b = rig.parent[b]) if (of.has(b)) return b; return -1 }
+  const note = (bone: number, x: number, z: number, rx: number, rz = rx) => { const arm = from(bone, arms), k = from(bone, airy) < 0 ? 1 : 0.75; s.half = Math.max(s.half, arm < 0 ? (Math.abs(x) + rx) * k : Math.abs(rig.at[arm][0]) + rx * 1.5); s.ahead = Math.max(s.ahead, (z + rz) * k); s.behind = Math.max(s.behind, (rz - z) * k) }
+  for (const b of shape.blobs) { if (b.carve) continue; const [x, y, z] = b.r; if (b.form === 'limb') { note(b.bone, b.at[0], b.at[2], x); note(b.bone, b.to![0], b.to![2], y ?? x) } else if (b.form === 'ring') note(b.bone, b.at[0], b.at[2], x + y); else if (b.rot) note(b.bone, b.at[0], b.at[2], Math.max(x, y, z)); else note(b.bone, b.at[0], b.at[2], x, z) }
+  for (const q of shape.pieces(2)) for (let i = 0; i < q.pos.length; i += 3) note(q.bone, q.pos[i], q.pos[i + 2], 0); return s
+}
 
 class Maker {
   name: string[] = []; parent: number[] = []; at: V3[] = []; mirror: number[] = []; blobs: Blob[] = []; paint: Blob[][] = [[], [], [], []]; parts: ((level: number) => Piece[])[] = []
