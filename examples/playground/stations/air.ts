@@ -120,7 +120,7 @@ function springheads(y: Yard) {
   for (let i = 0; i < 4; i++) springhead(g, Object.assign(one.put({ pos: y.to(0, 0, -3.45 + 3.62 * i), name: 'springhead', hp: Infinity, body: 'kinematic' }), { height: 1.02, radius: 0.42 }), i)
 }
 function springhead(g: Game, e: Prop, i: number) {
-  let low = 0, speed = 0; e.on('hurt', () => { speed = -11 })
+  let low = 0, speed = 0; e.on('incoming', (blow) => { blow.amount = 0; speed = -11 }) // it does not hurt
   // Trodden on it goes flat and wide and comes up too high; left alone it sways.
   e.update = (dt) => { speed += (-560 * low - 9 * speed) * dt; low = Math.max(-0.62, low + speed * dt); e.quat.setFromAxisAngle(AHEAD, 0.045 * Math.sin(g.time * 1.7 + i * 2) * (1 + 3 * Math.abs(low))) }
   g.frame(() => { e._ob.scale.set(1 - low * 0.45, 1 + low, 1 - low * 0.45) })
