@@ -100,7 +100,8 @@ test('a person brings the whole set though no game names a clip, others when the
   const whole = Math.ceil(zlib.gzipSync(packed(set), { level: 9 }).length / 3) * 4 / KB; assert.ok(whole < 210, `${whole.toFixed(0)} KB in the file of a game`)
   const toys = chosen('toy_knight'); assert.ok(toys.length < 25 && !toys.includes('toy/roll'), 'toys bring what they brought'); assert.ok(chosen('toy_knight', 'roll').includes('toy/roll'))
   const out = path.join(ROOT, '.cache', 'tests', `motion-sets-${process.pid}.mjs`); buildSync({ stdin: { contents: `export { SETS } from './sets'`, resolveDir: path.join(ROOT, 'engine/char/motion'), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' }); const { SETS } = await import(out); fs.rmSync(out)
-  const missing = Object.values(SETS).flatMap((s) => Object.entries(s)).filter(([, m]) => typeof m.look?.clip === 'string' && !base('universal').includes(m.look.clip)).map(([n, m]) => `${n}: ${m.look.clip}`); assert.deepEqual(missing, [], 'a move shows a clip that no game brings: add it to BASE in pipeline/characters/moves-universal.mjs')
+  const made = new Set([...fs.readFileSync(path.join(ROOT, 'engine/char/poses.ts'), 'utf8').matchAll(/^ {2}(\w+): \{ dur/gm)].map((m) => m[1])) // poses by formula weigh nothing
+  const missing = Object.values(SETS).flatMap((s) => Object.entries(s)).filter(([, m]) => typeof m.look?.clip === 'string' && !base('universal').includes(m.look.clip) && !made.has(m.look.clip)).map(([n, m]) => `${n}: ${m.look.clip}`); assert.deepEqual(missing, [], 'a move shows a clip that no game brings: add it to BASE in pipeline/characters/moves-universal.mjs')
 })
 
 test('a name finds what a game has in its place, then what the model does instead, then what comes closest', async () => {
