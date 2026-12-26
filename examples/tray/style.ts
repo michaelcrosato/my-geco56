@@ -1,4 +1,4 @@
-/** All of it is ours: a picture book cut out of paper. `u` and `t` grow with the screen. */
+/** All of it is ours: a picture book cut out of paper. `u` and `t` grow with the screen; ui-tall, ui-short and ui-open are set by the engine. */
 export const CSS = `
 .cm{position:absolute;inset:0;pointer-events:none;color:#26315c;font-family:var(--g-font);font-size:16t;line-height:1.35}
 .cm button,.cm input,.cm select{font:inherit;color:inherit;pointer-events:auto}
@@ -30,6 +30,7 @@ export const CSS = `
 .cm-end .cm-suns i{width:44u;height:44u}
 .cm-end li{margin:4u 0}
 .cm-end ul{list-style:none;padding:0;margin:0}
+.ui-open .cm-play{visibility:hidden}
 .cm-hud{position:absolute;top:calc(var(--g-top) + 12u);left:calc(var(--g-left) + 14u);right:calc(var(--g-right) + 14u);display:flex;justify-content:space-between;align-items:flex-start;gap:12u}
 .cm-tag{background:#fff1d2;border-radius:14u;padding:8u 14u;display:flex;gap:10u;align-items:center;font-size:17t;min-height:28u}
 .cm-night{margin-inline-start:auto}
