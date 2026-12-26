@@ -453,14 +453,32 @@ export const STANCES: Record<string, Stance> = {
   // ---- hands ----
   /** The near hand against something ahead. */
   push_one: (s) => { s.armR(-0.12, -0.12, 0.86).palmR(0, 0, 1).elbowR(-0.6, -1, 0) },
+  /** A hand goes up beside the head, and moves a little: hello. */
+  hello: (s, _b, c) => { const t = c.job?.t ?? 0.5, T = c.job?.seconds ?? 1, k = smooth(t / 0.16) * smooth((T - t) / 0.16), w = 0.13 * wave(t, 0.36); s.share(k).armR(-0.44 + w, 0.4, 0.26).palmR(0, 0, 1).elbowR(-0.8, -1, 0) },
+  /** The arm goes out to what he looks at, else straight ahead. */
+  point: (s, b, c) => {
+    const t = c.job?.t ?? 0.5, L = c.look, k = smooth(t / 0.2) * smooth((1.1 - t) / 0.2); let x = 0, y = 0.02, z = 1; if (L) { const dx = L.x - c.pos.x, dz = L.z - c.pos.z, C = Math.cos(c.yaw), S = Math.sin(c.yaw); x = dx * C - dz * S; z = Math.max(0.1, dx * S + dz * C); y = L.y - c.pos.y - b.shoulder; const d = Math.hypot(x, y, z) || 1; x /= d; y /= d; z /= d }
+    s.share(k).handR(-0.9 * b.wide + 0.97 * b.handR * x, b.shoulder + 0.97 * b.handR * y, 0.97 * b.handR * z).elbowR(-0.7, -1, 0)
+  },
+  /** The forearm swings in twice: come here. */
+  beckon: (s, _b, c) => { const t = c.job?.t ?? 0.5, k = smooth(t / 0.2) * smooth((1.2 - t) / 0.2), w = 0.5 - 0.5 * Math.cos(t * 13); s.share(k).armR(-0.2 + 0.12 * w, 0.08 + 0.3 * w, 0.72 - 0.42 * w).palmR(0.25, 0.2, -1).elbowR(-0.6, -1, 0.2) },
+  /** Shoulders up, palms up, head aside. */
+  shrug: (s, _b, c) => { const t = c.job?.t ?? 0.5, k = smooth(t / 0.18) * smooth((0.9 - t) / 0.24); s.share(k).armL(0.34, -0.42, 0.42).armR(-0.34, -0.42, 0.42).palmL(0.2, 1, 0.1).palmR(-0.2, 1, 0.1).elbowL(0.7, -1, -0.2).elbowR(-0.7, -1, -0.2).head(0.04, 0, 0.16 * k) },
+  /** Something on a flat hand, held out. */
+  give: (s, _b, c) => { const t = c.job?.t ?? 0.5, k = smooth(t / 0.24) * smooth((0.73 - t) / 0.2); s.share(k).armR(0.04, -0.22, 0.84).palmR(0, 1, 0.1).elbowR(-0.5, -1, 0) },
+  /** Both hands on a broom, a rake, a mop: it goes from one side to the other, and his weight goes with it. */
+  sweep: (s, b, c) => {
+    const w = Math.cos((c.job?.u ?? 0) * Math.PI + (c.job?.beat === 'back' ? Math.PI : 0)), x = 0.34 * b.hip * w, h = b.hip
+    s.hips(0.04 * h * w, -0.07 * h, -0.05 * h).body(0.2, 0.24 * w).chest(0.36, 0.6 * w).head(0.55, 0.3 * w); s.handL(0.1 * h + x * 0.4, b.shoulder - 0.13 * h, 0.34 * h).handR(-0.05 * h + x, 0.95 * h, 0.5 * h).elbowL(1, -0.6, -0.2).elbowR(-1, -0.6, -0.2); s.footL(0.62 * b.wide, 0, 0.2 * h).footR(-0.7 * b.wide, 0, -0.16 * h).soleR(0, -0.35)
+  },
 }
 
 /** Radians that a finger is bent at each of its joints, from the palm outwards; how much more each finger has than the one before it; how far they are spread; and the thumb: down, and across the palm. */
-interface Hand { bend: readonly [number, number, number]; more?: number; spread?: number; thumb: readonly [number, number] }
+interface Hand { bend: readonly [number, number, number]; more?: number; spread?: number; thumb: readonly [number, number]; /** The first finger stays straight. */ but?: boolean }
 /** Shapes of a hand. They lie over the clips, which nearly all have fists. */
 export const PALMS: Record<Exclude<Palm, 'clip'>, Hand> = {
   loose: { bend: [0.28, 0.42, 0.26], more: 0.08, spread: 0.03, thumb: [0.25, 0.1] }, flat: { bend: [0.02, 0.05, 0.03], spread: 0.09, thumb: [0.05, -0.25] }, brush: { bend: [-0.24, 0.06, 0.04], more: 0.03, spread: 0.11, thumb: [-0.12, -0.2] },
-  hook: { bend: [0.35, 1.25, 0.75], thumb: [0.35, 0.15] }, bar: { bend: [1.05, 1.15, 0.7], thumb: [0.75, 0.55] }, fist: { bend: [1.35, 1.45, 0.95], thumb: [0.7, 0.7] },
+  hook: { bend: [0.35, 1.25, 0.75], thumb: [0.35, 0.15] }, bar: { bend: [1.05, 1.15, 0.7], thumb: [0.75, 0.55] }, fist: { bend: [1.35, 1.45, 0.95], thumb: [0.7, 0.7] }, point: { bend: [1.3, 1.4, 0.9], thumb: [0.6, 0.6], but: true },
 }
 const FIST = PALMS.fist, JOINTS = 15, _a = new Quaternion(), _b = new Quaternion()
 /** The fingers of both hands. They change their shape softly, and when they have it nobody touches them again. */
@@ -485,7 +503,7 @@ export class Hands {
   private bend(h: Hand, tight: number, side: 0 | 1) {
     const s = side ? 1 : -1, mix = (a: number, b: number) => a + (b - a) * tight
     for (let f = 0; f < 5; f++) for (let j = 0; j < 3; j++) {
-      const q = this.want[side * JOINTS + f * 3 + j]; if (f < 4) { q.setFromAxisAngle(Z, s * (mix(h.bend[j], FIST.bend[j]) + f * (h.more ?? 0) * (1 - tight))); if (!j) q.premultiply(_b.setFromAxisAngle(Y, s * (1.5 - f) * (h.spread ?? 0) * (1 - tight))) } else { q.setFromAxisAngle(X, mix(h.thumb[0], FIST.thumb[0]) * (j ? 0.8 : 0.5)); if (j < 2) q.premultiply(_b.setFromAxisAngle(Y, -s * mix(h.thumb[1], FIST.thumb[1]) * (j ? 0.5 : 1))) }
+      const q = this.want[side * JOINTS + f * 3 + j]; if (f < 4) { q.setFromAxisAngle(Z, s * (h.but && !f ? 0.04 : mix(h.bend[j], FIST.bend[j]) + f * (h.more ?? 0) * (1 - tight))); if (!j) q.premultiply(_b.setFromAxisAngle(Y, s * (1.5 - f) * (h.spread ?? 0) * (1 - tight))) } else { q.setFromAxisAngle(X, mix(h.thumb[0], FIST.thumb[0]) * (j ? 0.8 : 0.5)); if (j < 2) q.premultiply(_b.setFromAxisAngle(Y, -s * mix(h.thumb[1], FIST.thumb[1]) * (j ? 0.5 : 1))) }
     }
   }
 }

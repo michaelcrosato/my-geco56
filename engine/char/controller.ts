@@ -19,6 +19,7 @@ export class Mover {
   ground?: Entity
   /** Pressing against a wall now, and that wall's direction. */
   wall = false; readonly wallNormal = new Vector3()
+  /** @internal The loose thing it runs against on this step. */ loose?: Entity
   /** Height the model still has to catch up after a step, so stairs look smooth. */
   lift = 0
   /** Heaviest loose thing it can shove, in kilograms. */
@@ -69,7 +70,7 @@ export class Mover {
   /** Moves by e.vel for one step and corrects e.pos and e.vel for what was in the way. */
   move(dt: number) {
     const { e, s, g } = this, P = g.physics, R = P.R, w = P.world, r = s.radius, was = this.grounded, fresh = !was && !this.air, y0 = e.pos.y
-    P.flush(); this.wall = false; if (this.free > 0) this.free -= dt; if (this.drop > 0) this.drop -= dt; if (was && this.grip !== 1) this.grasp(dt)
+    P.flush(); this.wall = false; this.loose = undefined; if (this.free > 0) this.free -= dt; if (this.drop > 0) this.drop -= dt; if (was && this.grip !== 1) this.grasp(dt)
     const flat = this.plane, px = e.pos.x, pz = e.pos.z; if (flat) e.vel[flat === 'x' ? 'z' : 'x'] = 0
     _d.copy(e.vel).multiplyScalar(dt)
     const plat = was ? this.ground : undefined, x0 = _d.x, z0 = _d.z, y1 = _d.y
@@ -95,6 +96,7 @@ export class Mover {
           if (flat) { _n[flat === 'x' ? 'z' : 'x'] = 0; const l = _n.length(); if (l < 0.2) continue; _n.divideScalar(l) }
           let push = p.isInside ? dist + r : r - dist; hit = true
           const body = p.collider.parent(), loose = body?.isDynamic(), mass = loose ? body!.mass() : Infinity
+          if (loose && Math.abs(_n.y) < 0.5) this.loose = P.owners.get((p.collider as { handle: number }).handle)
           if (loose && mass < this.strength) {
             // Loose things give way: shove them and give a little ourselves.
             const into = -(e.vel.x * _n.x + e.vel.z * _n.z), bv = body!.linvel(), rel = into + bv.x * _n.x + bv.z * _n.z

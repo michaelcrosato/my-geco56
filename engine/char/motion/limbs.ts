@@ -11,6 +11,7 @@ import { clamp, damp, lerp, smooth, wrapAngle } from '../../core/math'
 import type { Cue, Hold } from './cue'
 import { stepsAt } from './drive'
 import { GAITS } from './gaits'
+import { knobDrawn } from './grips'
 import type { Care } from './halves'
 import type { Grip, LimbName, Rungs, V3 } from './move'
 import type { BodyPose } from './pose'
@@ -29,7 +30,7 @@ const put = (to: V3, v: V3) => { to.x = v.x; to.y = v.y; to.z = v.z }
 const _m = new Matrix4(), _n = new Matrix4(), _q = new Quaternion(), _r = new Quaternion(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _e = new Vector3(), _f = new Vector3(), _h = new Vector3()
 const by = (v: Vector3, m: Matrix4, place: boolean) => { const e = m.elements, { x, y, z } = v, w = place ? 1 : 0; return v.set(e[0] * x + e[4] * y + e[8] * z + e[12] * w, e[1] * x + e[5] * y + e[9] * z + e[13] * w, e[2] * x + e[6] * y + e[10] * z + e[14] * w) }
 /** From the space of what a grip is on to the world, as it is drawn on this frame. Nothing: it is in the world already. */
-function drawn(g: Grip): Matrix4 | null { const h = g.host; if (!h) return null; if ('matrix' in h) return _m.fromArray(h.matrix(true)); h._ob.updateWorldMatrix(true, false); return h._ob.matrixWorld }
+function drawn(g: Grip): Matrix4 | null { const h = g.host; if (!h) return null; if ('matrix' in h) return _m.fromArray(knobDrawn(h)); h._ob.updateWorldMatrix(true, false); return h._ob.matrixWorld }
 const out = (g: Grip, m: Matrix4 | null, v: Vector3, place: boolean) => { if (!m) return v; const h = g.host!; if (!('matrix' in h)) v.divide(h.scale); return by(v, m, place) }
 const into = (g: Grip, m: Matrix4 | null, v: Vector3, place: boolean) => { if (!m) return v; by(v, _n.copy(m).invert(), place); const h = g.host!; return 'matrix' in h ? v : v.multiply(h.scale) }
 /** Where a grip is in the world on this frame. For rules: gripPlace in knobs.ts. */
@@ -75,6 +76,7 @@ export class Limb {
     if (this.grip) this.t += dt
   }
 }
+/** Radians between two pictures that are no turning any more: he looks the other way at once. */ const ABOUT = 0.9
 /** How a foot is moved: by the pose alone, by the round of a gait, on its place while he stands, on a small step to where he stands now, by name on a rung or a wall, or over the ground with the pose while he rolls, slides or is pushed. */
 const FREE = 0, GAIT = 1, STAND = 2, STEP = 3, NAMED = 4, SLIDE = 5
 class Foot extends Limb {
@@ -108,15 +110,19 @@ class Foot extends Limb {
   clear() { this.mode = FREE; this.age = -1; this.had = null; this.held = this.on = this.stood = this.asks = this.told = this.early = this.gone = false; this.free = true; this.rest.clear(); this.off.set(0, 0, 0); this.twist = this.hover = this.due = this.far = this.room = this.moved = this.shift = this.picked = 0 }
 }
 class Hand extends Limb {
-  /** The place, which way the thing faces there (in the world), and which way it runs. All else is in the model, on this frame. */ readonly at = new Vector3(); /** Where it will be when it has come over to its next place: what helps it goes there at once. */ readonly goal = new Vector3(); readonly out = new Vector3(); readonly along = new Vector3()
-  /** Share of the way, eased, and how much of what helps it is called for: the body goes ahead of the hand. */ share = 0; lead = 0
+  /** The place, which way the thing faces there (in the world), and which way it runs. All else is in the model, on this frame. */ readonly at = new Vector3(); /** Where it will be when it has come over to its next place: what helps it goes there at once. */ readonly goal = new Vector3(); /** Where that was, and how fast it goes: a crank goes round. */ private readonly went = new Vector3(); private readonly goes = new Vector3(); readonly out = new Vector3(); readonly along = new Vector3()
+  /** Share of the way, eased, and how much of what helps it is called for: the body goes ahead of the hand. */ share = 0; lead = 0; /** Metres that the hand itself adds to the arm: all its palm towards a wall, less round a bar that points at him. */ gives = 0; /** Metres by which body and collarbone go further than that says, because the hand still lacked something: how it lies takes some of its reach. */ more = 0
   /** Wrist in the model: as it was drawn, its speed, and where the pose had it. */ readonly wrist = new Vector3(); readonly speed = new Vector3(); readonly asked = new Vector3(); readonly pace = new Vector3()
   /** What it is off the pose since it let go or took hold anew: place, turn, and how far the elbow is round. */ readonly rest = new Rest(); readonly turn = new Quaternion(); round = 0; /** Seconds until half of that is gone. */ half = 0.05; age = -1
   /** How far the collarbone has come along, as axis times radians. */ readonly shrug = new Vector3(); /** How far round the elbow was drawn. */ swung = 0
   /** What it held on the last frame, and how it was turned. */ had: Grip | null = null; readonly drawn = new Quaternion(); /** What of it is on the place, from the wrist and at rest. */ readonly felt = new Vector3(); /** What it found most at ease: turned on its place, tipped up on its fingers, elbow swung aside, in radians; and on a wall that he goes along metres ahead and up. */ readonly ease = [0, 0, 0, 0, 0]; /** Which way the thing faces, in the model, and which way round it counted as up on the last frame: he may go all the way round it. */ readonly face = new Vector3(); readonly up = new Vector3()
   /** It has just set out for this place. */ anew = false; /** Metres it lacks to its place, and seconds since it does. Too long: it has let go until it can reach again. */ lack = 0; short = 0; lost = false
   constructor(name: LimbName, readonly first: number, readonly side: 1 | -1, /** Middle of a closed hand from the wrist, at rest. */ readonly palm: Vector3) { super(name) }
-  clear() { this.held = this.lost = false; this.had = null; this.age = -1; this.share = this.lack = this.short = 0; this.round = this.swung = 0; this.ease.fill(0); this.rest.clear(); this.turn.identity(); this.shrug.set(0, 0, 0) }
+  /** The model has turned under it at once, by an angle to the left: in the world the hand is where it was. */
+  turned(by: Quaternion, back: Quaternion) { for (const v of [this.wrist, this.asked, this.speed, this.pace, this.rest.x, this.rest.v, this.shrug]) v.applyQuaternion(by); this.drawn.premultiply(by); this.turn.premultiply(by).multiply(back) }
+  /** While he stands: chest and knees are slower than a hand, so they go to where its place will be when they are there. */
+  soon(on: boolean, dt: number) { const { goal, goes, went } = this; if (on && this.t > 1.5 * dt) goes.lerp(went.subVectors(goal, went).divideScalar(dt).clampLength(0, 3), 1 - Math.exp(-40 * dt)); else goes.set(0, 0, 0); went.copy(goal); goal.addScaledVector(goes, 0.05) }
+  clear() { this.held = this.lost = false; this.had = null; this.age = -1; this.share = this.lack = this.short = 0; this.round = this.swung = this.more = 0; this.ease.fill(0); this.rest.clear(); this.turn.identity(); this.shrug.set(0, 0, 0) }
 }
 /** How much a limb is in the air on its way to its next hold, 0..1. */
 const airy = (t: Track) => t.done < 1 ? 4 * t.done * (1 - t.done) : 0
@@ -149,6 +155,7 @@ export class Limbs {
   /** How high he stood on the last two steps, and metres that he is drawn lower than that for a while: rules smooth the edges of steps, and on stairs and uphill at a sprint that lags behind. The hips make up for it. */ private stood = 0; private stands = 0; private sunk = 0; private sinks = 0; /** Where he is drawn, but as high as the ground is there. */ private readonly root = new Vector3()
   private tick = -1; private last = 0; /** Nothing is remembered. */ private blank = true
   /** Every few centimetres of the way behind him: metres gone by then, and how high the ground was, as it is and as a line through steps, seen from what carries him. */ private readonly way = new Float64Array(96); private marks = 0; private gone = 0; private carrier: Cue['floor']['host']; private readonly was = new Vector3()
+  /** He stands or walks: then his knees may bend for what his hands do, and those try longer. */ private slow = true
   /** Metres the hips are lowered, and how far they go along with hands, in the model. */ private low = 0; private readonly sway = new Vector3(); /** How far his weight has gone over, and how far round his chest is, while he hangs or climbs. */ private readonly shifts = new Vector3(); private readonly turns = new Vector3(); /** Metres that his hips are closer to what he climbs, because his legs are short. */ private near = 0
   /** Where the feet of the pose come down ahead of him, if it says so. */ private falls: readonly [number, number] | undefined
   /** Else learned from the last footfall, in the model: how far aside the ball comes down, and how far ahead of half the way that a foot stands. */ private wide: number; private fore: number
@@ -176,10 +183,10 @@ export class Limbs {
   /** Lowers the hips once for all four, then heel, reach, wrist. alpha: how far the picture is between the step before and this one; on: what he is on by then, for he may land only at the end of it. */
   solve(p: BodyPose, now: Cue, dt: number, care: Care, alpha = 1, on = now.on) {
     if (now.still && now.tick !== this.tick || care > 1) { if (!this.blank) this.clear(); if (care > 2 || care > 1 && (on !== 'ground' || now.floor.out.y > 0.996)) return } const { blank } = this; this.blank = false
-    const { m, turn, feet } = this; m.fromArray(p.at).decompose(this.at, turn, _a); this.s = _a.y; this.undo.copy(m).invert(); _a.copy(AHEAD).applyQuaternion(turn); this.yaw = Math.atan2(_a.x, _a.z); this.k = this.leg * this.s / 0.876
+    const { m, turn, feet } = this; m.fromArray(p.at).decompose(this.at, turn, _a); this.s = _a.y; this.undo.copy(m).invert(); _a.copy(AHEAD).applyQuaternion(turn); const old = this.yaw; this.yaw = Math.atan2(_a.x, _a.z); if (!blank && Math.abs(wrapAngle(this.yaw - old)) > ABOUT) { _q.setFromAxisAngle(UP, old - this.yaw); _r.copy(_q).invert(); for (const h of this.hands) h.turned(_q, _r); this.help.applyQuaternion(_q); this.sway.applyQuaternion(_q) } this.k = this.leg * this.s / 0.876
     if (care > 1) { this.blank = true; for (const f of feet) this.lie(f, p, now.floor.out); return }
     this.vel = now.vel; const v = flat(now.vel.x, now.vel.z), n = now.tick - this.tick; if (n) { const d = (now.phase - this.last + 1) % 1 * 60 / n; this.pace = n > 0 && n < 8 && d > 0 && d < 4 ? d : stepsAt(v, 1.78 * this.k) / 2; this.last = now.phase; this.tick = now.tick; this.stood = n === 1 && !blank ? this.stands : now.pos.y; this.stands = now.pos.y }
-    this.phase = (now.phase - (1 - alpha) * this.pace / 60 + 1) % 1; this.falls = p.gait?.ahead; this.both = p.gait?.stand ?? down(v / Math.sqrt(this.k)); this.lame = p.gait?.lame ?? 0
+    this.slow = on === 'ground' && v < 2 * this.k && !now.body.move.hands /* a move that needs them has bent down for it already */; this.phase = (now.phase - (1 - alpha) * this.pace / 60 + 1) % 1; this.falls = p.gait?.ahead; this.both = p.gait?.stand ?? down(v / Math.sqrt(this.k)); this.lame = p.gait?.lame ?? 0
     const mode = on !== 'ground' ? FREE : now.body.move.look.feet === 'free' ? SLIDE : now.going ? GAIT : v > (feet[0].mode === SLIDE ? 0.6 : 1.2) * this.k ? SLIDE : STAND, [L, R] = feet; { const y = lerp(this.stood, this.stands, alpha), low = on === 'ground' && Math.abs(y - this.at.y) < 0.5 * Math.max(1, this.k) ? y - this.at.y : 0; this.root.copy(this.at).setY(this.at.y + low); const w = 20, e = Math.exp(-w * dt), to = mode === GAIT ? low : 0, d = this.sunk - to, q = this.sinks + w * d; this.sunk = to + (d + q * dt) * e; this.sinks = (this.sinks - w * q * dt) * e }
     const n0 = now.floor.out; this.hill = -(n0.x * now.vel.x + n0.z * now.vel.z) / Math.max(0.3, n0.y); if (mode !== GAIT) this.steep = 0
     // Uphill his feet come down further ahead of him, downhill nearer: so both legs reach.
@@ -377,14 +384,14 @@ export class Limbs {
   /** Hips go with hands that arm, collarbone and chest together do not bring to their place; then they sink as far as the leg asks for that is stretched most, after its heel has given what comes easily. */
   private sink(p: BodyPose, dt: number, mode: number) {
     const { P } = p, { s, k, len } = this, go = _x.set(0, 0, 0); let need = 0, most = 0.11, n = 0, deep = 0
-    if (mode !== GAIT) for (const h of this.hands) if (h.share > 0) {
-      const i = h.first, S = _a.fromArray(P, i * 3), d = _b.copy(h.goal).sub(S), far = d.length() || 1e-6, L = len[i + 1] + len[i + 2], long = L + Math.abs(h.palm.x); d.divideScalar(far)
+    if (mode !== GAIT || this.slow) for (const h of this.hands) if (h.share > 0) {
+      const i = h.first, S = _a.fromArray(P, i * 3), d = _b.copy(h.goal).sub(S), far = (d.length() || 1e-6) + h.more, L = len[i + 1] + len[i + 2], long = L + h.gives; d.divideScalar(far)
       const gives = 0.3 * (_c.fromArray(P, B.middle * 3).sub(S).cross(d).length() + _d.fromArray(P, i * 3 - 3).sub(S).cross(d).length()), all = 0.985 * long + gives; if (far <= all) continue
       // Down to what is low his knees bend, to all else the hips go along.
       const y = S.y - h.goal.y, x = flat(S.x - h.goal.x, S.z - h.goal.z); if (mode !== FREE && y > 0.5 * long && x < all) deep = Math.max(deep, (y - Math.sqrt(all * all - x * x)) * h.lead); else { go.addScaledVector(d, (far - all) * h.lead); n++ }
     }
     // Who bends down that far sits back, so that he does not fall over his toes.
-    if (n > 1) go.divideScalar(n); if (mode !== FREE) go.y = 0; if (deep > 0) go.z -= 0.2 * deep; this.sway.lerp(go.clampLength(0, (mode === FREE ? 0.23 : 0.125) * this.leg), 1 - Math.exp(-14 * dt)); if (this.sway.lengthSq() > 1e-7) this.shift(P, this.sway); if (Math.abs(this.sunk) > 1e-4) this.shift(P, _a.set(0, this.sunk / s, 0))
+    if (n > 1) go.divideScalar(n); if (mode !== FREE) go.y = 0; if (deep > 0) go.z -= 0.2 * deep; this.sway.lerp(go.clampLength(0, (mode === FREE ? 0.23 : 0.125) * this.leg), 1 - Math.exp(-(this.slow ? 24 : 14) * dt)); if (this.sway.lengthSq() > 1e-7) this.shift(P, this.sway); if (Math.abs(this.sunk) > 1e-4) this.shift(P, _a.set(0, this.sunk / s, 0))
     if (deep > 0) { need = deep; most = 0.5 }
     if (mode !== FREE) for (const f of this.feet) if (f.mode !== NAMED) {
       _hip.fromArray(P, f.first * 3); by(_ankle.copy(f.ankle), this.undo, true); this.balls(f, _ball); const long = this.reachOf(f); raise(_ball, _ankle, _hip, long, f.on ? mode === GAIT ? 0.6 : 0.06 : 0.3)
@@ -480,15 +487,15 @@ export class Limbs {
   /** Where a hand is or goes on this frame, in the model. */
   private aim(h: Hand, p: BodyPose, now: Cue, dt: number) {
     h.heed(now.holds[h.name], now, dt); const g = h.grip; if (!g) { h.share = h.lead = 0; h.lost = h.held = false; return }
-    this.place(h, p, h.first, h.side, dt, h.at, h.out, h.along, h.goal); by(h.goal, this.undo, true); h.share = h.way > 0 ? smooth(0, h.way, h.t) : 1; h.lead = h.way > 0 ? smooth(0, h.way, h.t + 0.07) : 1; by(h.at, this.undo, true); by(h.face.copy(h.out), this.undo, false).normalize(); by(h.along, this.undo, false).normalize()
+    this.place(h, p, h.first, h.side, dt, h.at, h.out, h.along, h.goal); by(h.goal, this.undo, true); h.soon(this.slow, dt); h.gives = Math.abs(h.palm.x); h.share = h.way > 0 ? smooth(0, h.way, h.t) : 1; h.lead = h.way > 0 ? smooth(0, h.way, h.t + 0.07) : 1; by(h.at, this.undo, true); by(h.face.copy(h.out), this.undo, false).normalize(); by(h.along, this.undo, false).normalize(); if (g.palm === 'bar' || g.palm === 'hook') { const d = _a.copy(h.goal).sub(_b.fromArray(p.P, h.first * 3)).normalize().dot(h.along); h.gives *= Math.sqrt(Math.max(0.04, 1 - d * d)) }
     // Out of reach for too long: it has let go, until the place comes near again.
-    if (h.lost && _a.fromArray(p.P, h.first * 3).distanceTo(h.at) < 0.95 * (this.len[h.first + 1] + this.len[h.first + 2]) + Math.abs(h.palm.x)) { h.lost = false; h.t = 0; h.anew = true /* it looks anew how it can lie there */ } if (h.lost) h.share = h.lead = 0
+    if (h.lost && _a.fromArray(p.P, h.first * 3).distanceTo(h.at) < 0.95 * (this.len[h.first + 1] + this.len[h.first + 2]) + Math.abs(h.palm.x)) { h.lost = false; h.t = h.share = h.lead = 0; h.anew = true /* it looks anew how it can lie there */ } if (h.lost) h.share = h.lead = 0
   }
-  /** The chest goes with hands that do not reach their place: up to 20 degrees, further only down to the floor when his knees are bent already. The head keeps looking where it did. */
+  /** The chest goes with hands that do not reach their place: up to 20 degrees, further only for what is far off a short arm while he stands, and down to the floor when his knees are bent already. The head keeps looking where it did. */
   private lean(p: BodyPose, dt: number) {
-    const { P } = p, to = _x.set(0, 0, 0), c = _c.fromArray(P, B.middle * 3); let all = 0
-    for (const h of this.hands) if (h.share > 0) { const S = _a.fromArray(P, h.first * 3), d = _b.copy(h.goal).sub(S), far = d.length(), lack = far - 0.94 * (this.len[h.first + 1] + this.len[h.first + 2]) - Math.abs(h.palm.x); S.sub(c); all += S.lengthSq(); if (lack > 0) to.add(S.cross(d).multiplyScalar(lack * h.lead / far)) }
-    if (all) to.divideScalar(all).clampLength(0, 0.35 + 0.65 * smooth(0.1, 0.45, this.low / this.k)); this.help.lerp(to, 1 - Math.exp(-14 * dt)); const angle = this.help.length(); if (angle < 1e-4) return; const axis = _d.copy(this.help).divideScalar(angle)
+    const { P } = p, to = _x.set(0, 0, 0), c = _c.fromArray(P, B.middle * 3); let all = 0, most = 0
+    for (const h of this.hands) if (h.share > 0) { const S = _a.fromArray(P, h.first * 3), d = _b.copy(h.goal).sub(S), far = d.length() + h.more, lack = far - 0.94 * (this.len[h.first + 1] + this.len[h.first + 2]) - h.gives; S.sub(c); all += S.lengthSq(); if (lack > 0) { most = Math.max(most, lack * h.lead); to.add(S.cross(d).multiplyScalar(lack * h.lead / far)) } }
+    if (all) to.divideScalar(all).clampLength(0, 0.35 + 0.65 * smooth(0.1, 0.45, this.low / this.k) + 0.3 * smooth(0.07, 0.2, most / this.k) * +this.slow); this.help.lerp(to, 1 - Math.exp(-(this.slow ? 24 : 14) * dt)); const angle = this.help.length(); if (angle < 1e-4) return; const axis = _d.copy(this.help).divideScalar(angle)
     let n = 0; for (let i = B.spine; i <= B.chest; i++) if (this.len[i] > 1e-4) n++; for (let i = B.spine; i <= B.chest; i++) if (this.len[i] > 1e-4) turn(p, i, B.handR, _q.setFromAxisAngle(axis, angle / n), _a.fromArray(P, i * 3)); turn(p, B.neck, B.head, _q.setFromAxisAngle(axis, -0.6 * angle), _a.fromArray(P, B.neck * 3))
   }
   /** Collarbone, arm, wrist: first the way there on an arc clear of the chest, then exactly on its place. */
@@ -499,7 +506,7 @@ export class Limbs {
     else if (h.age === 1) h.rest.v.copy(h.speed).sub(h.pace).clampLength(0, 8); if (h.age > 0) { const { half } = h, e = Math.exp(-0.69 * dt / half); h.rest.fade(dt, half); h.turn.slerp(_q.identity(), 1 - e); h.round *= e } h.age = Math.max(1, h.age + 1)
     const free = !g || h.share <= 0; if (free && h.rest.x.lengthSq() < 1e-7 && h.shrug.lengthSq() < 1e-7) { h.wrist.copy(W); h.speed.copy(h.pace); h.drawn.fromArray(G, i * 4 + 8); h.held = false; h.lack = h.swung = 0; return }
     const from = _from.copy(W).add(h.rest.x), to = _ankle.copy(from), S = _hip.fromArray(P, i * 3), L = this.len[i + 1] + this.len[i + 2], pole = this.elbow(p, h), k = free ? 0 : h.share
-    _hand.copy(h.turn).multiply(_q.fromArray(G, i * 4 + 8)); if (this.len[i - 1] > 1e-4) this.collar(p, h, _x.copy(from).lerp(h.goal, h.lead), L + Math.abs(h.palm.x) * h.lead, h.lead, dt)
+    _hand.copy(h.turn).multiply(_q.fromArray(G, i * 4 + 8)); if (this.len[i - 1] > 1e-4) this.collar(p, h, _x.copy(from).lerp(h.goal, h.lead), L + (h.gives - h.more) * h.lead, h.lead, dt)
     const line = _line.copy(W).sub(S).normalize(), side = _side.fromArray(P, i * 3 + 3).sub(S).addScaledVector(_a.set(0, 0, -1).applyQuaternion(_q.fromArray(G, i * 4)), 0.02 * L); line.copy(_x.fromArray(P, i * 3 + 6).sub(S.fromArray(P, i * 3))).normalize(); side.addScaledVector(line, -side.dot(line))
     if (!free) { this.settle(h, g!.palm, S, pole, dt); to.copy(_wristTo); if (k < 1) { to.lerpVectors(from, to, k); this.around(p, h, to, 4 * k * (1 - k)) } }
     const lack = this.fold(i, S, to, line, side, pole, k, h.round); h.swung = _round; this.set(p, i)
@@ -508,7 +515,8 @@ export class Limbs {
     fore.premultiply(_r.setFromAxisAngle(f, (0.5 * wrapAngle(twist + has) - has) * (free ? clamp(h.rest.x.length() * 20) : k))).toArray(G, i * 4 + 4); hand.toArray(G, i * 4 + 8)
     W.fromArray(P, i * 3 + 6); h.speed.copy(W).sub(h.wrist).divideScalar(dt); h.wrist.copy(W); h.drawn.copy(hand); const nearer = lack * this.s < h.lack - 0.1 * dt; h.lack = lack * this.s
     // What it only just misses it still stretches for; from what is far off it lets go at once.
-    h.short = free || k < 1 || h.lack < 0.015 ? 0 : nearer ? h.short : h.short + dt * (1 + 20 * Math.max(0, h.lack / this.k - 0.05)); if (h.short > 0.2) { h.lost = true; h.short = 0 } h.held = !free && k >= 1 && h.lack < 0.015; if (!free && k >= 1) this.seen.short = Math.max(this.seen.short, h.lack)
+    h.more = free ? 0 : k > 0.85 ? clamp(h.more + (lack - 0.004) * 20 * dt, 0, 0.16) : h.more
+    h.short = free || k < 1 || h.lack < 0.015 ? 0 : nearer ? h.short : h.short + dt * (1 + 20 * Math.max(0, h.lack / this.k - (this.slow ? 0.4 : 0.13))); if (h.short > (this.slow ? 1 : 0.2)) { h.lost = true; h.short = 0 } h.held = !free && k >= 1 && h.lack < 0.015; if (!free && k >= 1) this.seen.short = Math.max(this.seen.short, h.lack)
   }
   /** The collarbone goes with an arm that does not reach a place: up to 20 degrees. */
   private collar(p: BodyPose, h: Hand, to: Vector3, long: number, share: number, dt: number) {

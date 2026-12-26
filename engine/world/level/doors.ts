@@ -1,12 +1,15 @@
-// Doors that open by themselves when somebody comes, or with a key, or when told to.
+// Doors that open when somebody comes, or with a key, or when told to. A leaf that swings is pushed: it keeps ahead of whoever goes through,
+// as fast as he comes, so nobody loses a step at it, and who creeps opens it a crack. All others are open by the time he is there.
 import { Box3, BufferGeometry, Color, Matrix4, Object3D, Quaternion, Vector3, type Material } from 'three'
 import type { Game } from '../../game'
 import { Entity } from '../../core/entity'
 import { pickNamed } from '../../core/errors'
-import { clamp, toColor, toVec, type Place, type Tint } from '../../core/math'
+import { clamp, lerp, smooth, toColor, toVec, type Place, type Tint } from '../../core/math'
+import type { Knob, Side } from '../../char/motion/move'
+import type { Maker } from '../../char/skills'
 import { Body } from '../../physics/physics'
 import { partsOf, type Part } from '../../render/batch'
-import { finishSculpt, Maker } from '../../render/sculpt'
+import { finishSculpt, Maker as Shaper } from '../../render/sculpt'
 import { boxGeometry } from '../props'
 import type { HoleTop } from './lattice'
 import { plain, Sheet } from './mesh'
@@ -31,8 +34,10 @@ export interface DoorOptions {
   color?: Tint
   /** Name of the key it needs, such as 'gold' or 'red'. It stays shut until door.unlock(). The name also colours the lock when it is a colour. */
   lock?: string
-  /** Opens for anybody who comes near. Default true. With false it waits for door.open(), or for the interact button if the game has one. */
+  /** Opens for anybody who comes. Default true. With false it waits for door.open(), or for the interact button if the game has one. */
   auto?: boolean
+  /** Which way a leaf swings. Default: away from whoever comes. 1: the way rot points, so that from there one has to pull it; -1: the other way. */
+  swing?: 1 | -1
   /** Seconds it takes to open. Default 0.45. */
   seconds?: number
   /** Stays open once opened. */
@@ -46,30 +51,56 @@ const KEY: Record<string, string> = { gold: '#ffc42e', silver: '#d4dbe4', bronze
 /** The colour a key's name stands for. */
 export const keyColor = (key: string): string => { const k = KEY[key]; if (k) return k; const c = new Color(); try { return key.toLowerCase() in Color.NAMES || key.startsWith('#') ? '#' + c.set(key as any).getHexString() : '#ffc42e' } catch { return '#ffc42e' } }
 
-const _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0)
+const _m = new Matrix4(), _n = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(), _v = new Vector3(), UP = new Vector3(0, 1, 0), ROUND = new Matrix4().makeRotationY(Math.PI)
+/** Radians that a leaf swings when it is all the way open. Metres that it keeps ahead of whoever pushes it: an arm's length at first, and out of his way when he is past it. */
+const WIDE = 1.72, AHEAD = [0.3, 0.07]
+/** What there is to take hold of: how high, in heights of the doorway or in metres, and how far out of the leaf. */
+const LATCH: Partial<Record<DoorLook, [high: number, out: number]>> = { wood: [0.4, 0.07], planks: [0.4, 0.07], panel: [1.02, 0.065], office: [1.02, 0.065], glass: [1.1, 0.04], rusty: [1.08, 0.075], blast: [1.05, 0.17], manor: [1.08, 0.08], steel: [1.02, 0.065], scifi: [1.1, 0.06], scifi_white: [1.1, 0.06] }
 interface Leaf { slot: PoolSlot; /** +1 or -1: which way it moves. */ side: number; x: number }
+type Walker = Entity & { radius?: number; mover?: object; skills?: { by?: Maker } }
+/** A place on a leaf for a hand: its origin is the latch, and z points to whoever stands on that side of it. */
+class Latch implements Knob {
+  private readonly m = new Matrix4()
+  constructor(readonly e: Door, readonly leaf: Leaf, readonly face: 1 | -1, private readonly at: Matrix4) {}
+  matrix(drawn: boolean) { return this.e._leaf(this.leaf, drawn, this.m).multiply(this.at).elements }
+}
+/** Where a palm lies on a leaf that he pushes: before his shoulder, so that it slides towards the hinge as he goes through. */
+class Palm implements Knob {
+  private readonly m = new Matrix4(); private readonly at = new Matrix4()
+  constructor(readonly e: Door, private readonly leaf: Leaf, private readonly face: 1 | -1, private readonly by: Walker & { height?: number }, private readonly hand: Side, private readonly high: number) {}
+  matrix(drawn: boolean) {
+    const { e, by, m } = this, h = by.height ?? 1.7, a = by.yaw, k = (this.hand ? -0.13 : 0.13) * h; e._leaf(this.leaf, drawn, m); const p = _v.copy(drawn ? by._ob.position : by.pos); p.x += Math.cos(a) * k + Math.sin(a) * 0.25; p.z += -Math.sin(a) * k + Math.cos(a) * 0.25; p.applyMatrix4(_n.copy(m).invert())
+    const [lo, hi] = e._span(this.leaf), x = hi > 0 ? clamp(p.x, lo + 0.2, hi - 0.1) : clamp(p.x, hi + 0.1, lo - 0.2); this.at.makeTranslation(x, Math.min(this.high, 0.8 * e.tall), this.face * 0.05); if (this.face < 0) this.at.multiply(ROUND); return m.multiply(this.at).elements
+  }
+}
 /** A door. Walkers find it by itself; door.open(), close(), lock and unlock() are yours. */
 export class Door extends Entity {
   /** Nobody gets through until it is unlocked. */ locked = false
   /** Name of the key it needs. */ key?: string
   /** 0 shut, 1 open. */ t = 0
   auto: boolean; readonly width: number; readonly tall: number; readonly look: DoorLook
+  /** Which way it swings, if that is not away from whoever comes. */ readonly swing?: 1 | -1
   private deep = 0; private want = 0; private stayT = 0; private side = 1; private leaves: Leaf[] = []; private seconds: number; private stay: boolean; private shakeT = 0; private told = 0
+  /** How far it is by the clock, 0 to 1, and how fast that goes; how open it was a step before, and is drawn. */ private k = 0; private rate = 0; private was = 0; private drew = NaN; /** What is left of the bump at the end of its way, in seconds, and how hard that was. */ private bumpT = 0; private bump = 0
+  /** Who pushes it on this step, who comes next, who has been offered it for his hand, and how long somebody has only been near. */ private pusher?: Walker; private comer?: Walker; private hand?: Walker; private waits = 0
   /** @internal lets the level shut the light out */ shade?: (open: number) => void
   constructor(g: Game, o: DoorOptions, surfaces: Surfaces) {
     const [w, h] = o.size ?? [1.2, 2.2]; super(g, { pos: o.at, rot: o.rot ?? 0, tag: [...(o.look === 'wall' ? [] : ['door']), ...(typeof o.tag === 'string' ? [o.tag] : o.tag ?? [])], name: 'door' }, new Object3D()); toVec(o.at, this.pos, (x, z) => g.groundAt(x, z), 'g.door at'); this._snap()
-    const look = this.look = o.look ?? 'wood'; pickNamed(SLIDES, look, 'door look', 'g.door'); this.width = w; this.tall = h; this.auto = o.auto ?? true; this.seconds = Math.max(0.05, o.seconds ?? 0.45); this.stay = !!o.stay
+    const look = this.look = o.look ?? 'wood'; pickNamed(SLIDES, look, 'door look', 'g.door'); this.width = w; this.tall = h; this.auto = o.auto ?? true; this.swing = o.swing; this.seconds = Math.max(0.05, o.seconds ?? 0.45); this.stay = !!o.stay
     const two = w >= 1.7 && SLIDES[look] !== 'rise', top = o.top ?? 'flat', lw = two ? w / 2 : w, hue = o.color ?? '', thick = look === 'wall' ? o.wall?.thick ?? 0.4 : look === 'stone' ? 0.32 : 0.09
     for (const side of two ? [-1, 1] : [1]) {
       const key = `door:${look},${lw.toFixed(2)},${h.toFixed(2)},${top},${two ? side : 0},${String(hue)},${o.lock ?? ''}${o.wall ? JSON.stringify(o.wall) : ''}`, x = two ? side * w / 2 : SLIDES[look] === 'swing' ? w / 2 : 0
       this.leaves.push({ slot: poolOf(g).add(key, () => leafParts(g, surfaces, look, h, w, top, two ? side : 0, o), _m.identity(), { far: 110 }), side, x })
     }
     const R = g.physics.R; this.body = new Body(g.physics, this, { body: 'static' }, [R.ColliderDesc.cuboid(w / 2, h / 2, thick / 2 + 0.02).setTranslation(0, h / 2, 0)]); this.data.surface = /wood|planks|panel|office/.test(look) ? 'wood' : look === 'stone' ? 'stone' : 'metal'
-    this.deep = thick; if (look === 'wall') { this.stay = true; this.seconds = o.seconds ?? 1.6 } if (o.lock) { this.locked = true; this.key = o.lock }
-    if (!this.auto && g.use && g.inputs?.index?.has('interact')) g.use(this, { label: t`Open` /* button: a door, max 14 */, run: (who: Entity) => { this.want ? this.close() : this.open(who) } }); else this.on('interact', (who) => { this.open(who) })
-    this.move()
+    this.deep = thick; this.data.$size = [w, h, thick]; if (look === 'wall') { this.stay = true; this.seconds = o.seconds ?? 1.6 } if (o.lock) { this.locked = true; this.key = o.lock }
+    if (!this.auto && g.use && g.inputs?.index?.has('interact')) g.use(this, { label: t`Open` /* button: a door, max 14 */, how: 'door', run: (who: Entity) => { this.want ? this.close() : this.open(who) } }); else this.on('interact', (who) => { this.open(who) })
+    this._place(1)
   }
   get isOpen() { return this.t > 0.5 }
+  /** @internal Is it open, or on its way there? */ get opens() { return this.want > 0 }
+  /** @internal Does it hang on hinges, so that one can push it? */ get swings() { return SLIDES[this.look] === 'swing' }
+  /** @internal Has it two leaves? */ get two() { return this.leaves.length > 1 }
   private beat = { from: -9, at: -9, blow: 0 }
   /** @internal somebody beats against it */ get beaten() { return this.g.time - this.beat.at < 0.3 }
   /** A hunter does not turn the handle: it throws itself against the door, which gives whoever flees a moment. */
@@ -79,39 +110,109 @@ export class Door extends Entity {
   }
   /** Opens it, away from whoever opens it. A locked door only rattles. */
   open(by?: Entity) {
-    if (this.locked) { if (this.g.time > this.told) { this.told = this.g.time + 1.2; this.shakeT = 0.35; (this.g as any).sfx?.(this.look === 'wood' || this.look === 'planks' ? 'impact_wood' : 'impact_metal', { at: this, volume: 0.5 }); this.emit('locked', by) } return false }
+    if (this.locked) { if (this.g.time > this.told) { this.told = this.g.time + 1.2; this.rattle(); this.emit('locked', by) } return false }
     if (by && this.holds(by)) return false
-    this.stayT = 1.4; if (this.want) return true; this.want = 1; if (by) { _p.copy(by.pos).sub(this.pos).applyQuaternion(_q.copy(this.quat).invert()); this.side = _p.z > 0 ? 1 : -1 }
+    this.stayT = 1.4; if (this.want) return true; this.want = 1; this.rate = 0; if (this.t < 0.05) this.side = this.swing ? -this.swing : by && this.own(_p.copy(by.pos).sub(this.pos)).z < 0 ? -1 : 1
     this.creak('door_open'); this.emit('open', by); return true
   }
-  close() { if (this.want) { this.want = 0; this.creak('door_close'); this.emit('close') } }
+  close() { if (this.want) { this.want = 0; this.rate = 0; this.creak('door_close'); this.emit('close') } }
+  /** @internal Somebody shakes it in vain. */ rattle(volume = 0.5) { this.shakeT = 0.35; (this.g as any).sfx?.(this.data.surface === 'wood' ? 'impact_wood' : 'impact_metal', { at: this, volume }) }
+  /** Somebody knocks: it is heard, and told as 'knock'. */
+  knock(by?: Entity) { (this.g as any).sfx?.(this.data.surface === 'wood' ? 'impact_wood' : 'impact_metal', { at: this, volume: 0.45, pitch: 1.25 }); this.emit('knock', by); return this }
   /** Hinges creak, gates clank, stone grinds, sliding doors hiss. */
-  private creak(name: string) { const heavy = this.look === 'stone' || this.look === 'wall', [sound, pitch] = SLIDES[this.look] === 'swing' ? [name, 1] : heavy ? ['impact_stone', 0.55] : this.look === 'bars' ? ['impact_metal', 0.7] : ['door_tech', 1]; (this.g as any).sfx?.(sound, { at: this, volume: name === 'door_open' ? 0.7 : 0.55, pitch }) }
+  private creak(name: string) { const heavy = this.look === 'stone' || this.look === 'wall', [sound, pitch] = this.swings ? [name, 1] : heavy ? ['impact_stone', 0.55] : this.look === 'bars' ? ['impact_metal', 0.7] : ['door_tech', 1]; (this.g as any).sfx?.(sound, { at: this, volume: name === 'door_open' ? 0.7 : 0.55, pitch }) }
   /** Takes the lock off. */
   unlock() { if (!this.locked) return this; this.locked = false; (this.g as any).sfx?.('unlock', { at: this }); this.emit('unlock'); return this }
   /** Locks it, with a key's name if you like. */
   lock(key?: string) { this.locked = true; if (key) this.key = key; this.close(); return this }
-  /** @internal */ _move(dt: number) {
-    if (this.auto && (this.g.clock.tick + this.id) % 3 === 0) {
-      const r = this.look === 'wall' ? this.width * 0.5 + 0.35 + this.deep / 2 : Math.max(1.5, this.width * 0.5 + 1); let near: Entity | undefined
-      for (const e of this.g.entities) { if (!(e as any).mover || !e.alive) continue; const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z; if (dx * dx + dz * dz < r * r && Math.abs(e.pos.y - this.pos.y) < 1.6) { near = e; if (!(e.brain as any)?.slow) break } }
-      if (near) { if (this.look === 'wall' && !(near as any).is('player')) return; if (!this.locked) this.open(near); else if (near.is('player')) this.open(near) }
-    }
-    if (this.want && !this.stay && this.auto && (this.stayT -= dt) <= 0) { const w = this.g.physics.overlap([this.pos.x, this.pos.y + 1, this.pos.z], this.width * 0.55).some((e) => e !== this && (e as any).mover); if (w) this.stayT = 0.5; else this.close() }
-    const was = this.t; this.t = clamp(this.t + Math.sign(this.want - this.t) * dt / this.seconds); if (Math.abs(this.want - this.t) < 1e-3) this.t = this.want
-    if (was !== this.t) { const solid = this.t < 0.45; for (const c of this.body!.colliders) if (c.isEnabled() !== solid) { c.setEnabled(solid); this.g.physics.dirty = true } this.move(); if (Math.floor(was * 6) !== Math.floor(this.t * 6) || this.t === this.want) this.shade?.(this.t) }
-    else if (this.shakeT > 0) { this.shakeT -= dt; this.move() }
+
+  // ---- who comes ----
+  /** A place or a way as the door has it: x along it, z through it. */ private own(v: Vector3) { return v.applyQuaternion(_q.copy(this.quat).invert()) }
+  /** @internal Metres that somebody's middle is past the doorway, the way the leaf swings. */ depth(e: Entity) { const z = this.own(_p.copy(e.pos).sub(this.pos)).z; return this.want || this.t > 0 ? -z * this.side : this.swing ? z * this.swing : -Math.abs(z) }
+  /** @internal Is he through, so that nothing of it is in his way any more? */ behind(e: Entity) { return this.depth(e) > 0.3 }
+  /** @internal Seconds until his front is at the leaf, if he goes on as he does and that leads through it. 0: he is there. */
+  due(e: Walker) {
+    const p = this.own(_p.copy(e.pos).sub(this.pos)), v = this.own(_v.copy(e.vel)), r = e.radius ?? 0.35, L = e.skills?.by?.carries, side = Math.sign(p.z) || 1, gap = Math.abs(p.z) - (L ? Math.max(r, L.ahead + L.half) : r) - this.deep / 2, comes = -v.z * side
+    if (gap < 0.08) return Math.abs(p.x) < this.width / 2 + r * 0.7 && comes > -0.1 ? 0 : Infinity
+    return comes > 0.15 && Math.abs(p.x + v.x * gap / comes) < this.width / 2 + r * 0.5 ? gap / comes : Infinity
   }
-  private move() {
-    const k = this.t * this.t * (3 - 2 * this.t), how = SLIDES[this.look], shake = this.shakeT > 0 ? Math.sin(this.shakeT * 70) * 0.02 * this.shakeT / 0.35 : 0
-    for (const l of this.leaves) {
-      const two = this.leaves.length > 1; _q.copy(this.quat); _p.set(l.x, 0, 0); _s.set(1, 1, 1)
-      if (how === 'swing') _q.multiply(new Quaternion().setFromAxisAngle(UP, (k * 1.72 * this.side + shake) * (two ? -l.side : -1))); else if (how === 'slide') _p.x += (two ? l.side * this.width / 2 : this.width) * k * 0.97 + shake; else if (this.look === 'shutter') { _p.y += this.tall * 0.96 * k + shake; _s.y = 1 - 0.96 * k } else _p.y -= this.tall * (this.look === 'bars' ? 0.985 : 1.01) * k + shake
-      _p.applyQuaternion(this.quat).add(this.pos); poolOf(this.g).move(l.slot, _m.compose(_p, _q, _s))
+  /** @internal Goes through on this step and has it open before him: by his hand, by his shoulder, by his nose. A locked one stays shut. */
+  pushedBy(e: Entity) { if (this.locked) return false; if (!this.want && !this.open(e)) return false; this.stayT = 1.4; this.pusher = e; return true }
+  /** @internal Would it fly open before somebody who runs into it? */ yields(e: Entity) { return !this.auto && this.swings && !this.locked && this.t < 0.3 && !this.want && !this.against(e as Walker) && this.due(e as Walker) < 0.2 }
+  /** @internal It does: told as 'burst'. */ bursts(e: Entity) { if (!this.pushedBy(e)) return; this.rattle(1); this.emit('burst', e) }
+  /** @internal Where one stands who pulls it open: beside the latch, out of the way of the leaf. */
+  aside(e: Entity, to: Vector3) { const p = this.own(_p.copy(e.pos).sub(this.pos)), l = this.leaves[0], x = this.leaves.length > 1 ? clamp(p.x, -0.2, 0.2) : -Math.sign(l.x) * (this.width / 2 + 0.22), z = Math.sign(p.z) * (this.leaves.length > 1 ? this.width / 2 + 0.25 : 0.5); return to.set(x, 0, z).applyQuaternion(this.quat).add(this.pos) }
+  /** Does it come towards him, so that he cannot push it? */ private against(e: Walker) { return this.t < 0.5 && (!!this.swing || this.t > 0.05) && this.depth(e) > 0 }
+  /** How far a leaf has to be open to keep clear of him and of what he carries before him, 0 to 1. */
+  private needs(e: Walker) {
+    const z = this.depth(e), most = this.clear(_p.x, z, e.radius ?? 0.35, lerp(AHEAD[0], AHEAD[1], smooth(-0.6, 0.15, z))), L = e.skills?.by?.carries; if (!L) return most
+    const x = _p.x, p = this.own(_v.set(Math.sin(e.yaw) * L.ahead, 0, Math.cos(e.yaw) * L.ahead)), k = this.want || this.t > 0 ? -this.side : this.swing ?? (_p.z > 0 ? -1 : 1); return Math.max(most, this.clear(x + p.x, z + p.z * k, 1.15 * L.half, AHEAD[1]))
+  }
+  /** The same for something round, so far along the doorway and so far through it, with so much room. */
+  private clear(px: number, z: number, r: number, room: number) {
+    const long = this.leaves.length > 1 ? this.width / 2 : this.width, m = room + this.deep / 2; let most = 0
+    for (const l of this.leaves) { const x = (l.x - px) * (this.leaves.length > 1 ? l.side : 1), R = Math.hypot(x, z); if (R < long + r * 0.8 && x > -r) most = Math.max(most, Math.atan2(z, x) + Math.asin(Math.min(1, (r + m) / Math.max(R, 1e-3)))) } return clamp(most / WIDE)
+  }
+  /**
+   * @internal The place on it for a hand of his, if there is anything to take hold of and this is the hand for it: of a door with two leaves each hand has its own, else it is the one that is nearer
+   * to the latch. high: how far that is over the floor, out: and out of the middle of the leaf.
+   */
+  latch(by: Entity, hand?: Side): (Knob & { readonly high: number; readonly out: number }) | undefined {
+    const L = LATCH[this.look]; if (!L) return; const p = this.own(_p.copy(by.pos).sub(this.pos)), face = p.z > 0 ? 1 : -1, two = this.leaves.length > 1, high = L[0] < 1 ? L[0] * this.tall : Math.min(L[0], this.tall * 0.55), W = two ? this.width / 2 : this.width
+    // Who looks along -z has x on his right.
+    const left = Math.cos(by.yaw - this.yaw) > 0 ? 1 : -1, leaf = two ? this.leaves.find((l) => l.side * left > 0 === (hand === undefined ? p.x * left < 0 : hand === 0))! : this.leaves[0], x = this.swings ? (leaf.side < 0 && two ? W - 0.13 : 0.13 - W) : two ? -leaf.side * (W - 0.13) : 0.13 - W / 2
+    if (!two && hand !== undefined && (((leaf.x + x) * 1 - p.x) * left > 0 ? 0 : 1) !== hand) return; const key = `${this.leaves.indexOf(leaf)}${face}`; let k = this.latches.get(key); if (!k) { const at = new Matrix4().makeTranslation(x, high, face * L[1]); if (face < 0) at.multiply(ROUND); this.latches.set(key, k = Object.assign(new Latch(this, leaf, face, at), { high, out: L[1] })) } return k
+  }
+  /** @internal A place for a hand, so high over the floor, that pushes a leaf open while he goes through. Of two leaves each hand has its own; undefined: this hand has none. */
+  palm(by: Entity, hand: Side, high: number): Knob | undefined {
+    const p = this.own(_p.copy(by.pos).sub(this.pos)), left = Math.cos(by.yaw - this.yaw) > 0 ? 1 : -1, leaf = this.leaves.length > 1 ? this.leaves.find((l) => l.side * left > 0 === (hand === 0)) : this.leaves[0]
+    return leaf && this.swings ? new Palm(this, leaf, p.z > 0 ? 1 : -1, by as Walker, hand, high) : undefined
+  }
+  /** @internal Where a leaf begins and ends along itself, its hinge first. */ _span(l: Leaf): [number, number] { return this.leaves.length > 1 ? [0, -l.side * this.width / 2] : [0, -this.width] }
+  private readonly latches = new Map<string, Latch & { high: number; out: number }>()
+
+  // ---- its way ----
+  /** Looks who is there: those who come through push it, for those who only stand near it opens by itself. */
+  private watch() {
+    const r = this.look === 'wall' ? this.width * 0.5 + 0.35 + this.deep / 2 : Math.max(1.5, this.width * 0.5 + 1), soon = this.swing ? 0.6 : 0.4; let near: Walker | undefined, first = Infinity; this.comer = undefined
+    for (const e of this.g.entities as Walker[]) {
+      if (!e.mover || !e.alive || e.parent) continue; const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z, d = dx * dx + dz * dz; if (d > 36 || Math.abs(e.pos.y - this.pos.y) > 1.6) continue; const due = this.due(e); if (due < first && (due < soon || d < r * r)) { first = due; this.comer = e }
+      if (d < r * r && (!near || (near.brain as any)?.slow)) near = e
     }
+    if (this.look === 'wall') { if (near?.is('player')) this.open(near); return } const who = this.comer ?? near; if (!who) { this.waits = 0; this.hand = undefined; return }
+    if (this.locked) { if (near?.is('player')) this.open(near); return } if ((who.brain as any)?.slow && !this.want) { if (near) this.open(near); return }
+    // A leaf on hinges waits for the hand of whoever comes. If he only stands there it opens by itself, as one that slides does at once.
+    if (!this.swings || this.against(who)) this.open(who); else if (this.comer) this.waits = 0; else if ((this.waits += 0.05) > 0.24 || this.want) this.open(who)
+  }
+  /** @internal */ _move(dt: number) {
+    if (this.auto && (this.g.clock.tick + this.id) % 3 === 0) this.watch()
+    const c = this.comer, due = c?.alive ? this.due(c) : Infinity, against = !!c && this.against(c)
+    // His hand sets out so that it is there when the leaf has to give way. A locked one it only tries.
+    if (c && this.hand !== c && due - (AHEAD[0] - 0.05) / Math.max(1, Math.hypot(c.vel.x, c.vel.z)) < 0.17 && (this.auto || this.locked) && !against) { this.hand = c; if (this.t < 0.6) c.skills?.by?.offers('door', this) }
+    if (this.auto && c && this.swings && due < Infinity && !against && !(c.brain as any)?.slow && this.needs(c) > 0) this.pushedBy(c)
+    if (this.want && !this.stay && this.auto && (this.stayT -= dt) <= 0) { const w = this.g.physics.overlap([this.pos.x, this.pos.y + 1, this.pos.z], this.width * 0.55).some((e) => e !== this && (e as any).mover); if (w) this.stayT = 0.5; else this.close() }
+    // By the clock; for who comes fast it hurries. Under a hand it goes as the hand does, and swings on as fast when that lets go.
+    const was = this.was = this.t, by = this.pusher; this.pusher = undefined; let to = this.want, least = 1 / this.seconds
+    if (by && this.swings) { const n = this.needs(by); if (n > this.t) { this.rate = Math.max(this.rate * 0.8, (n - this.t) / dt); this.t = n; this.k = clock(n) } to = this.k } else if (due < 0.6 && this.auto && (!this.swings || against)) least = Math.max(least, (0.85 - this.k) / Math.max(due - (against ? 0.2 : 0.05), 0.08))
+    if (to !== this.k || this.k !== this.want && !by) { const fast = Math.max(least, Math.min(this.rate * 0.7, 9)), k = this.k; this.k = clamp(k + Math.sign(to - k) * dt * fast); if (to > k ? this.k > to : this.k < to) this.k = to; this.t = smooth(0, 1, this.k); if (Math.abs(this.want - this.k) < 1e-3) { this.t = this.k = this.want; if (this.swings) { this.bump = Math.min(1, this.rate / 9 + (this.want ? 0 : 0.25)); this.bumpT = 0.6; if (this.want && this.bump > 0.5) (this.g as any).sfx?.(this.data.surface === 'wood' ? 'impact_wood' : 'impact_metal', { at: this, volume: 0.5 * this.bump, pitch: 0.9 }) } } }
+    const solid = !by && this.t < 0.45; for (const c of this.body!.colliders) if (c.isEnabled() !== solid) { c.setEnabled(solid); this.g.physics.dirty = true }
+    if (was !== this.t && (Math.floor(was * 6) !== Math.floor(this.t * 6) || this.t === this.want)) this.shade?.(this.t); if (this.shakeT > 0) this.shakeT -= dt; if (this.bumpT > 0) this.bumpT -= dt
+  }
+  /** @internal Where a leaf is: as it is drawn, or as the rules have it. */
+  _leaf(l: Leaf, drawn: boolean, out: Matrix4): Matrix4 {
+    const k = drawn ? this.drew : this.t, two = this.leaves.length > 1, shake = this.shakeT > 0 ? Math.sin(this.shakeT * 70) * 0.02 * this.shakeT / 0.35 : 0, b = this.bumpT > 0 ? this.bump * 0.13 * Math.sin((0.6 - this.bumpT) * 19) * (this.bumpT / 0.6) ** 2 * (this.want ? 1 : 0.4) : 0; _q.copy(this.quat); _p.set(l.x, 0, 0); _s.set(1, 1, 1)
+    if (this.swings) _q.multiply(_o.setFromAxisAngle(UP, ((k * WIDE + Math.abs(b)) * this.side + shake) * (two ? -l.side : -1))); else if (SLIDES[this.look] === 'slide') _p.x += (two ? l.side * this.width / 2 : this.width) * k * 0.97 + shake; else if (this.look === 'shutter') { _p.y += this.tall * 0.96 * k + shake; _s.y = 1 - 0.96 * k } else _p.y -= this.tall * (this.look === 'bars' ? 0.985 : 1.01) * k + shake
+    return out.compose(_p.applyQuaternion(this.quat).add(this.pos), _q, _s)
+  }
+  _place(alpha: number) {
+    super._place(alpha); const k = lerp(this.was, this.t, alpha); if (k === this.drew && !this._moved && this.shakeT <= 0 && this.bumpT <= 0) return
+    this.drew = k; for (const l of this.leaves) poolOf(this.g).move(l.slot, this._leaf(l, true, _m))
   }
   /** @internal */ _dispose() { for (const l of this.leaves) poolOf(this.g).remove(l.slot); this.leaves = [] }
 }
+const _o = new Quaternion()
+/** How far a leaf is by the clock when it is so far open. */
+const clock = (t: number) => { let a = 0, b = 1; for (let i = 0; i < 14; i++) { const m = (a + b) / 2; if (smooth(0, 1, m) < t) a = m; else b = m } return (a + b) / 2 }
 /** One leaf. Swinging leaves have their hinge at the origin, others stand where they close. */
 function leafParts(g: Game, surfaces: Surfaces, look: DoorLook, h: number, w: number, top: HoleTop, side: number, o: DoorOptions): Part[] {
   const swing = SLIDES[look] === 'swing', gap = look === 'wall' ? 0.002 : 0.012, out: Part[] = [], add = (geo: BufferGeometry, material: Material) => out.push({ lods: [geo], material, local: new Matrix4(), shadow: true })
@@ -120,7 +221,7 @@ function leafParts(g: Game, surfaces: Surfaces, look: DoorLook, h: number, w: nu
   const c = curve({ s0: -w / 2, s1: w / 2, y0: 0, y1: h, top }), yAt = (x: number) => { for (let i = 0; i + 1 < c.length; i++) if (x >= c[i][0] - 1e-6 && x <= c[i + 1][0] + 1e-6) { const d = c[i + 1][0] - c[i][0]; return d < 1e-6 ? Math.max(c[i][1], c[i + 1][1]) : c[i][1] + (c[i + 1][1] - c[i][1]) * (x - c[i][0]) / d } return h }, xs = [x0, ...c.map((p) => p[0]).filter((x) => x > x0 + 0.01 && x < x1 - 0.01), x1]
   const slab = (S: Sheet, t: number, z = 0) => { for (let i = 0; i + 1 < xs.length; i++) { const a = xs[i], b = xs[i + 1], ya = yAt(a) - gap, yb = yAt(b) - gap; for (const s of [1, -1]) { const p: [number, number, number][] = [[a + shift, 0.015, z + s * t / 2], [b + shift, 0.015, z + s * t / 2], [b + shift, yb, z + s * t / 2], [a + shift, ya, z + s * t / 2]], uv: [number, number][] = [[a * s, 0], [b * s, 0], [b * s, yb], [a * s, ya]]; if (s < 0) p.reverse(), uv.reverse(); S.quad(p[0], p[1], p[2], p[3], [0, 0, s], uv.flat() as any) } const l = Math.hypot(b - a, yb - ya); S.quad([a + shift, ya, z + t / 2], [b + shift, yb, z + t / 2], [b + shift, yb, z - t / 2], [a + shift, ya, z - t / 2], [-(yb - ya) / l, (b - a) / l, 0], [a, 0, b, 0, b, t, a, t]) } for (const s of [-1, 1]) { const x = s < 0 ? x0 : x1, y = yAt(x) - gap, z0 = z - s * t / 2, z1 = z + s * t / 2; S.quad([x + shift, 0.015, z1], [x + shift, 0.015, z0], [x + shift, y, z0], [x + shift, y, z1], [s, 0, 0], [0, 0, t, 0, t, y, 0, y]) } }
   const mid = (x0 + x1) / 2 + shift, free = side > 0 ? x0 + 0.13 : side < 0 ? x1 - 0.13 : x0 + 0.13, W = x1 - x0, low = Math.min(yAt(x0), yAt(x1)), lock = o.lock ? keyColor(o.lock) : '', rng = 3
-  const m = new Maker(rng), sculpt = () => { const root = finishSculpt(m, { shade: 0.7, fade: 0.1, seed: 2 }, 8); out.push(...partsOf(root)) }
+  const m = new Shaper(rng), sculpt = () => { const root = finishSculpt(m, { shade: 0.7, fade: 0.1, seed: 2 }, 8); out.push(...partsOf(root)) }
   const badge = (y: number, z: number) => { if (!lock) return; m.paint('#2b2723', 'metal'); for (const s of [-1, 1]) m.box(0.2, 0.26, 0.03, 0.012).at(free + shift, y, s * z); m.paint(lock, 'glow'); for (const s of [-1, 1]) { m.cylinder(0.055, 0.02, { bevel: 0.004 }).turn(Math.PI / 2, 0, 0).at(free + shift, y + 0.04, s * (z + 0.02)); m.box(0.03, 0.1, 0.02, 0.004).at(free + shift, y - 0.04, s * (z + 0.02)) } }
   if (look === 'wall') {
     // Looks like the wall it is in, but for a crack or two.
@@ -134,7 +235,7 @@ function leafParts(g: Game, surfaces: Surfaces, look: DoorLook, h: number, w: nu
     badge(h * 0.4 + 0.02, look === 'stone' ? 0.16 : 0.055); sculpt()
   } else if (look === 'rusty' || look === 'blast' || look === 'manor') {
     // Paint that flakes off steel, or dark panels: a scanned surface on the leaf, and what a hand would find on it.
-    const old = look === 'manor', S = new Sheet(old ? 1.6 : 1.5), t = look === 'blast' ? 0.1 : 0.05, hand = free + shift, in_ = hand > mid ? -1 : 1, s0 = surfaces.get(old ? { map: 'wood_dark', tint: o.color ?? '#6d472f', rough: 0.5 } : { map: look === 'blast' ? 'steel_grey_rusted' : 'steel_white_chipped', tint: o.color ?? '#aab5a3', tile: 1.5, plate: [9, 9] }), put = (w2: number, h2: number, d2: number, x: number, y: number, z: number, bevel = 0.008) => S.add(boxGeometry(w2, h2, d2, bevel, 1.5), new Matrix4().makeTranslation(x, y, z)), win = look === 'rusty', wy = h * 0.7, gw = 0.32, bare = surfaces.get({ map: 'steel_dark_worn', tint: '#9a9b95', tile: 0.8, plate: [9, 9] }), B = new Sheet(0.8), plate2 = (w2: number, h2: number, d2: number, x: number, y: number, z: number, bevel = 0.004) => B.add(boxGeometry(w2, h2, d2, bevel, 0.8), new Matrix4().makeTranslation(x, y, z))
+    const old = look === 'manor', S = new Sheet(old ? 1.6 : 1.5), t = look === 'blast' ? 0.1 : 0.05, hand = free + shift, in_ = hand > mid ? -1 : 1, s0 = surfaces.get(old ? { map: 'wood_dark', tint: o.color ?? '#6d472f', rough: 0.5 } : { map: look === 'blast' ? 'steel_grey_rusted' : 'steel_white_chipped', tint: o.color ?? '#aab5a3', tile: 1.5, plate: [9, 9] }), put = (w2: number, h2: number, d2: number, x: number, y: number, z: number, bevel = 0.008) => S.add(boxGeometry(w2, h2, d2, bevel, 1.5), new Matrix4().makeTranslation(x, y, z)), win = look === 'rusty', wy = h * 0.7, gw = 0.32, bare = old ? s0 : surfaces.get({ map: 'steel_dark_worn', tint: '#9a9b95', tile: 0.8, plate: [9, 9] }), B = new Sheet(0.8), plate2 = (w2: number, h2: number, d2: number, x: number, y: number, z: number, bevel = 0.004) => B.add(boxGeometry(w2, h2, d2, bevel, 0.8), new Matrix4().makeTranslation(x, y, z))
     if (!win) slab(S, t); else { put(W, wy - 0.28, t, mid, (wy - 0.28) / 2, 0); put(W, h - wy - 0.28, t, mid, (h + wy + 0.28) / 2, 0); for (const s of [-1, 1]) put(W * (0.5 - gw / 2), 0.56, t, mid + s * W * (0.25 + gw / 4), wy, 0, 0); const G = new Sheet(1), a = mid - W * gw / 2, b = mid + W * gw / 2; G.quad([a, wy - 0.28, 0], [b, wy - 0.28, 0], [b, wy + 0.28, 0], [a, wy + 0.28, 0], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1]); add(G.geometry(), surfaces.get({ tint: '#59625c', rough: 0.22, opacity: 0.42, both: true })) }
     for (const s of [-1, 1]) if (old) { for (const [y, ph] of [[h * 0.22, h * 0.24], [h * 0.68, h * 0.46]]) for (const k of [-1, 1]) { put(W * 0.36, ph, 0.012, mid + k * W * 0.21, y, s * (t / 2 + 0.003), 0.005); put(W * 0.27, ph - W * 0.09, 0.02, mid + k * W * 0.21, y, s * (t / 2 + 0.006), 0.009) } } else if (look === 'blast') { for (const y of [0.25, h * 0.5, h - 0.28]) put(W * 0.94, 0.09, 0.05, mid, y, s * 0.07); for (const x of [-0.4, 0.4]) put(0.08, h * 0.86, 0.04, mid + x * W, h / 2, s * 0.065) } else { // a pressed field below, bare steel where feet and hands push, and a steel frame round the glass
         put(W * 0.8, h * 0.24, 0.012, mid, h * 0.31, s * (t / 2 + 0.003), 0.006); plate2(W * 0.94, 0.26, 0.005, mid, 0.155, s * (t / 2 + 0.003)); plate2(0.12, 0.34, 0.005, hand + in_ * 0.02, 1.12, s * (t / 2 + 0.003)); for (const [a, b, c2, e] of [[W * gw + 0.09, 0.045, 0, 0.3], [W * gw + 0.09, 0.045, 0, -0.3], [0.045, 0.64, W * gw / 2 + 0.022, 0], [0.045, 0.64, -W * gw / 2 - 0.022, 0]]) plate2(a, b, 0.02, mid + c2, h * 0.7 + e, s * (t / 2 + 0.008)) }
