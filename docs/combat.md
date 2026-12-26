@@ -18,7 +18,7 @@ Anyone can strike: `boss.strike({ move: 'heavy', damage: 30, range: 4, arc: 2.5,
 
 **Loot**: `g.loot(enemy, { coin: 5, heart: 1 }, (what, who) => { if (what === 'heart') who.heal(15); else g.state.gold++ })` scatters shapes or models that land and fly to the player.
 
-**Using things** (needs the `interact` action): `g.use(chest, { label: 'Open', once: true, run: (who) => … })`. The prompt shows the right button for the device. `hold: 1` must be held, `when: () => hasKey` hides it. People go the last step and work it with their hands, as its label or name says: 'Pull the lever', 'Turn the valve', 'Open the drawer', 'Sit', 'Sleep', 'Lean', 'Chop', 'Dig', 'Talk' …. `how: 'lever'` says it outright; then the part of the model called `arm`, `wheel`, `lid`, `drawer` … moves by itself, else `run` moves it.
+**Using things** (needs the `interact` action): `g.use(chest, { label: 'Open', once: true, run: (who) => … })`. The prompt shows the right button for the device. `hold: 1` must be held, `when: () => hasKey` hides it. People put their hands on it, sit, chop … as the label says; `how: 'lever'` names it and moves its part `arm`.
 
 **Zones**: `g.zone({ pos: [0, 20], r: 4, enter: (who) => …, leave, stay, by: 'player' })` or `size: [w, h, d]`.
 

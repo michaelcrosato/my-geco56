@@ -61,7 +61,7 @@ export const hands: MoveSet = {
     const { out } = w.spot.left, k = b.beat === 'rest' ? 1 : Math.sin(Math.PI * b.u) * 0.09; if (b.at('one') || b.at('two') || b.at('three')) 'knock' in w.e ? (w.e as Door).knock(b.e) : b.e.g.sfx?.('impact_wood', { at: w.e, volume: 0.4, pitch: 1.25 }); for (const s of ['left', 'right'] as const) nudge(w.spot[s], w, s, out.x * k, out.y * k, out.z * k)
   }),
   // Nobody is touched: a hand goes up while he turns to whom he talks to.
-  talk: { of: 'go', like: 'stand', say: text`[use] at somebody.`, hands: 1, legs: 1, beats: { hi: 0.55 }, cut: LIGHT, when: finds('talk'), begin: (b: Body) => { takes(b); b.lead = undefined; b.work!.does() }, step: () => {}, end: leaves, look: { stance: 'hello', part: 'arm', side: 'hand', palm: 'loose' } },
+  talk: { of: 'go', like: 'stand', say: text`[use] beside somebody: he raises a hand to him.`, hands: 1, legs: 1, beats: { hi: 0.55 }, cut: LIGHT, when: finds('talk'), begin: (b: Body) => { takes(b); b.lead = undefined; b.work!.does() }, step: () => {}, end: leaves, look: { stance: 'hello', part: 'arm', side: 'hand', palm: 'loose' } },
 
   // ---- doors ----
   // By itself, or with the button: his hand is on the leaf as he comes, and that keeps ahead of him.
