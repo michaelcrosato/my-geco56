@@ -58,7 +58,7 @@ async function start(x) {
 function patient(b, flat) {
   const was = b.newContext.bind(b); b.newContext = async (o) => {
     const ctx = await was(o); if (flat) await ctx.addInitScript({ path: path.join(import.meta.dirname, 'flat.js') })
-    ctx.on('page', (p) => { p.on('console', (m) => { const t = m.text(); if (/The graphics card was lost/.test(t)) process.stderr.write(`# ${t.split('\n')[0]}\n`) }); const shot = p.screenshot.bind(p); p.screenshot = async (o) => { await p.evaluate(finished).catch(() => { /* a page without a game, or on its way to another */ }); return shot(o) } }); return ctx
+    ctx.on('page', (p) => { p.on('console', (m) => { const t = m.text(); if (!/The graphics card was lost/.test(t)) return; process.stderr.write(`# ${t.split('\n')[0]}\n`); if (!/was destroyed|browser took/.test(t)) globalThis.crashes = (globalThis.crashes ?? 0) + 1 /* tests ask */ }); const shot = p.screenshot.bind(p); p.screenshot = async (o) => { await p.evaluate(finished).catch(() => { /* a page without a game, or on its way to another */ }); return shot(o) } }); return ctx
   }
 }
 async function finished() {
@@ -67,8 +67,9 @@ async function finished() {
   for (let tries = 0; tries < 4; tries++) {
     if (R?.gone) { for (let i = 0; R.gone && i < 1500; i++) await wait(100); if (!R.gone) window.__geco.draw() }
     await window.__geco?.g?.ui?.studio?.stills.done(); if (window.__flat) return window.__flat(); const device = R?.gpu?.device, queue = device?.queue; if (!queue?.onSubmittedWorkDone) return
-    // The very first picture on a machine that has never seen the engine's shaders can take half a minute. A card may be lost over it, and that is told a moment later.
-    await first(queue.onSubmittedWorkDone(), 120000); await first(new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), 3000); if (!R.gone && R.gpu.device === device) return
+    // The very first picture on a machine that has never seen the engine's shaders can take half a minute. A card may be lost over it, and that is told a moment later: only one that still hands something out has drawn it.
+    await first(queue.onSubmittedWorkDone(), 120000); const slip = device.createBuffer({ size: 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), here = await slip.mapAsync(GPUMapMode.READ).then(() => true, () => false); slip.destroy()
+    await first(new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), 3000); for (let i = 0; !here && !R.gone && R.gpu.device === device && i < 100; i++) await wait(100); if (!R.gone && R.gpu.device === device) return
   }
 }
 /** GB of free memory below which the driver that keeps its shaders is not used: it takes a third of a gigabyte more for each game, and a system without memory stops whole games. */
