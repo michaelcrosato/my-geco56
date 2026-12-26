@@ -119,7 +119,7 @@ export class Body implements Moving {
   /** What hero.do was given with the move that he makes: the bench to sit on. */ target?: Entity
   /** Where he sits or lies, seen from the place of his feet: see Cue.seat; yaw: the way he looks there, in the world. */ readonly seat = { up: 0.5, back: 0.24, aside: 0, lies: 0.24, turn: 0, yaw: 0 }
   /** What his hands work on, and what they carry. */ work?: Work; load?: Load
-  /** Where he goes by himself while the stick rests: the last steps to a thing that he uses. Which way he looks there, and for how many seconds he tries. */ lead?: { x: number; z: number; yaw: number; t: number }
+  /** Where he goes by himself while the stick rests: the last steps to a thing that he uses. Which way he looks there, and for how many seconds he tries. */ lead?: { x: number; z: number; yaw: number; t: number; /** He goes there though the stick is still pushed, as long as that does not point away. */ sure?: boolean; /** The place moves with this, which was there on the step before. */ on?: Entity; was?: V3 }
 
   // ---- his feet ----
   /** Goes on them; through two steps: 0 the left foot comes down, .5 the right; and how many have come down. */ going = false; phase = 0; steps = 0; /** Where the last one is. */ readonly print: Print = { foot: 0, x: 0, y: 0, z: 0, yaw: 0 }

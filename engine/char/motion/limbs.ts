@@ -79,6 +79,7 @@ export class Limb {
     if (this.grip) this.t += dt
   }
 }
+/** Radians between two pictures that are no turning any more: he looks the other way at once. */ const ABOUT = 0.9
 /** How a foot is moved: by the pose alone, by the round of a gait, on its place while he stands, on a small step to where he stands now, by name on a rung or a wall, or over the ground with the pose while he rolls, slides or is pushed. */
 const FREE = 0, GAIT = 1, STAND = 2, STEP = 3, NAMED = 4, SLIDE = 5
 class Foot extends Limb {
@@ -120,6 +121,8 @@ class Hand extends Limb {
   /** What it held on the last frame, and how it was turned. */ had: Grip | null = null; readonly drawn = new Quaternion(); /** What of it is on the place, from the wrist and at rest. */ readonly felt = new Vector3(); /** What it found most at ease: turned on its place, tipped up on its fingers, elbow swung aside, in radians; and on a wall that he goes along metres ahead and up. */ readonly ease = [0, 0, 0, 0, 0]; /** Which way the thing faces, in the model. */ readonly face = new Vector3()
   /** It has just set out for this place. */ anew = false; /** Metres it lacks to its place, and seconds since it does. Too long: it has let go until it can reach again. */ lack = 0; short = 0; lost = false
   constructor(name: LimbName, readonly first: number, readonly side: 1 | -1, /** Middle of a closed hand from the wrist, at rest. */ readonly palm: Vector3) { super(name) }
+  /** The model has turned under it at once, by an angle to the left: in the world the hand is where it was. */
+  turned(by: Quaternion, back: Quaternion) { for (const v of [this.wrist, this.asked, this.speed, this.pace, this.rest.x, this.rest.v, this.shrug]) v.applyQuaternion(by); this.drawn.premultiply(by); this.turn.premultiply(by).multiply(back) }
   clear() { this.held = this.lost = false; this.had = null; this.age = -1; this.share = this.lack = this.short = 0; this.round = this.swung = this.more = 0; this.ease.fill(0); this.rest.clear(); this.turn.identity(); this.shrug.set(0, 0, 0) }
 }
 /** To the nearest rung, or the nearest hold of a wall. */
@@ -169,10 +172,10 @@ export class Limbs {
   /** Lowers the hips once for all four, then heel, reach, wrist. alpha: how far the picture is between the step before and this one; on: what he is on by then, for he may land only at the end of it. */
   solve(p: BodyPose, now: Cue, dt: number, care: Care, alpha = 1, on = now.on) {
     if (now.still && now.tick !== this.tick || care > 1) { if (!this.blank) this.clear(); if (care > 2 || care > 1 && (on !== 'ground' || now.floor.out.y > 0.996)) return } const { blank } = this; this.blank = false
-    const { m, turn, feet } = this; m.fromArray(p.at).decompose(this.at, turn, _a); this.s = _a.y; this.undo.copy(m).invert(); _a.copy(AHEAD).applyQuaternion(turn); this.yaw = Math.atan2(_a.x, _a.z); this.k = this.leg * this.s / 0.876
+    const { m, turn, feet } = this; m.fromArray(p.at).decompose(this.at, turn, _a); this.s = _a.y; this.undo.copy(m).invert(); _a.copy(AHEAD).applyQuaternion(turn); const old = this.yaw; this.yaw = Math.atan2(_a.x, _a.z); if (!blank && Math.abs(wrapAngle(this.yaw - old)) > ABOUT) { _q.setFromAxisAngle(UP, old - this.yaw); _r.copy(_q).invert(); for (const h of this.hands) h.turned(_q, _r); this.help.applyQuaternion(_q); this.sway.applyQuaternion(_q) } this.k = this.leg * this.s / 0.876
     if (care > 1) { this.blank = true; for (const f of feet) this.lie(f, p, now.floor.out); return }
     const v = flat(now.vel.x, now.vel.z), n = now.tick - this.tick; if (n) { const d = (now.phase - this.last + 1) % 1 * 60 / n; this.pace = n > 0 && n < 8 && d > 0 && d < 4 ? d : stepsAt(v, 1.78 * this.k) / 2; this.last = now.phase; this.tick = now.tick; this.stood = n === 1 && !blank ? this.stands : now.pos.y; this.stands = now.pos.y }
-    this.slow = v < 2 * this.k && !now.body.move.hands /* a move that needs them has bent down for it already */; this.phase = (now.phase - (1 - alpha) * this.pace / 60 + 1) % 1; this.falls = p.gait?.ahead; this.stand = p.gait?.stand ?? down(v / Math.sqrt(this.k))
+    this.slow = on === 'ground' && v < 2 * this.k && !now.body.move.hands /* a move that needs them has bent down for it already */; this.phase = (now.phase - (1 - alpha) * this.pace / 60 + 1) % 1; this.falls = p.gait?.ahead; this.stand = p.gait?.stand ?? down(v / Math.sqrt(this.k))
     const mode = on !== 'ground' ? FREE : now.body.move.look.feet === 'free' ? SLIDE : now.going ? GAIT : v > (feet[0].mode === SLIDE ? 0.6 : 1.2) * this.k ? SLIDE : STAND, [L, R] = feet; { const y = lerp(this.stood, this.stands, alpha), low = on === 'ground' && Math.abs(y - this.at.y) < 0.5 * Math.max(1, this.k) ? y - this.at.y : 0; this.root.copy(this.at).setY(this.at.y + low); const w = 20, e = Math.exp(-w * dt), to = mode === GAIT ? low : 0, d = this.sunk - to, q = this.sinks + w * d; this.sunk = to + (d + q * dt) * e; this.sinks = (this.sinks - w * q * dt) * e }
     const n0 = now.floor.out; this.hill = -(n0.x * now.vel.x + n0.z * now.vel.z) / Math.max(0.3, n0.y); if (mode !== GAIT) this.steep = 0
     // Uphill his feet come down further ahead of him, downhill nearer: so both legs reach.

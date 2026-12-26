@@ -36,15 +36,15 @@ const goes = (how: 'sit' | 'lie' | 'lean' | 'kneel', next: string, say: string):
   when: (b: Body) => { if (b.found instanceof Work) return; if (!b.target) return how === 'kneel' ? undefined : 'there is nothing for that within reach'; b.found = new Work(b.target, { how, run: runOf(b, b.target) }) },
   begin: (b: Body) => {
     const w = b.found instanceof Work ? b.found : undefined; if (!w) { b.becomes(next); return } b.work = w; if (b.host === w.e && b.body.name === next) { b.stick = -1; b.becomes('stand_up'); return }
-    if (how === 'lean' || how === 'kneel') { comes(b); return } if (!place(b, w.e, how === 'lie')) { b.stick = -1; return } b.stick = b.dust = 0; const { to } = b, d = Math.hypot(to.x - b.pos.x, to.z - b.pos.z); if (d > 0.06) b.lead = { x: to.x, z: to.z, yaw: b.yaw, t: TRY }
+    if (how === 'lean' || how === 'kneel') { comes(b); return } if (!place(b, w.e, how === 'lie')) { b.stick = -1; return } b.stick = b.dust = 0; const { to } = b, d = Math.hypot(to.x - b.pos.x, to.z - b.pos.z); if (d > 0.06) b.lead = { x: to.x, z: to.z, yaw: b.yaw, t: TRY, sure: true, on: w.e.parent && w.e }
   },
-  step: (b: Body) => { const w = b.work; if (!w || b.stick < 0) return ''; if (b.lead && (b.speed > 0.1 || (b.dust += STEP) < 0.2)) return; b.lead = undefined; if (how !== 'lean' && how !== 'kneel' && Math.hypot(b.to.x - b.pos.x, b.to.z - b.pos.z) > 0.5) return ''; b.host = w.e; b.becomes(next); w.does(); return '' },
+  step: (b: Body) => { const w = b.work; if (!w || b.stick < 0) return ''; if (b.lead && (b.speed > 0.1 || (b.dust += STEP) < 0.2)) return; b.lead = undefined; if (how !== 'lean' && how !== 'kneel' && (!place(b, w.e, how === 'lie') || Math.hypot(b.to.x - b.pos.x, b.to.z - b.pos.z) > 0.5)) return ''; b.host = w.e; b.becomes(next); w.does(); return '' },
   end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: {} })
 
-/** Stays where he is, and looks where he should: out of the seat. */
-const stays = (b: Body, turns = true) => { b.glide(30); if (turns) { const d = wrapAngle(b.seat.yaw - b.yaw), s = Math.min(Math.abs(d), 9 * STEP); b.yaw += Math.sign(d) * s } if (b.host && (!b.host.alive || b.host.place.distanceToSquared(b.pos as Vector3) > 16 /* somebody has put him elsewhere */)) return 'stand_up' }
-/** Any press or the stick gets him up; what is pressed then is done. */
-const DOWN = { stick: 'rest', jump: 'rest', roll: 'rest', dash: 'rest', crouch: 'rest', use: 'rest', attack: 'rest', hit: 0, world: false } as const
+/** Stays where he is, and looks where he should: out of the seat. The stick, pushed anew, gets him up. */
+const stays = (b: Body, next = 'stand_up', turns = true) => { b.glide(30); if (b.beat === 'rest' && b.pad.push > 0.3 && b.pad.fresh) return next; if (turns) { const d = wrapAngle(b.seat.yaw - b.yaw), s = Math.min(Math.abs(d), 9 * STEP); b.yaw += Math.sign(d) * s } if (b.host && (!b.host.alive || b.host.dist(b.pos as Vector3) > 4 /* somebody has put him elsewhere */)) return next }
+/** Any press gets him up, and is done. */
+const DOWN = { stick: false, jump: 'rest', roll: 'rest', dash: 'rest', crouch: 'rest', use: 'rest', attack: 'rest', hit: 0, world: false } as const
 const sits: Pick<HeroMove, 'begin' | 'step' | 'end'> = {
   begin: (b: Body) => { const { host: e } = b; if (e) { const l = taken.get(e) ?? []; if (!l.includes(b)) l.push(b); taken.set(e, l) } b.e.g.sfx?.('footstep_wood', { at: b.e, volume: 0.15, pitch: 0.7 }) }, step: (b: Body) => stays(b),
   end: (b: Body) => { const l = b.host && taken.get(b.host); if (l?.includes(b)) l.splice(l.indexOf(b), 1) },
@@ -55,16 +55,16 @@ export const seats: MoveSet = {
   lie: goes('lie', 'lying', text`[use] at a bed.`),
   lean: goes('lean', 'leaning', text`[use] at a rail or a counter.`),
   kneel: goes('kneel', 'kneeling', text`[use] at something low, or hero.do('kneel').`),
-  seated: { of: 'go', like: 'stand', say: text`Sits until the stick or a button gets him up.`, beats: { down: 0.85, rest: Infinity }, then: { time: 'stand_up', left: 'fall' }, cut: DOWN, ...sits, look: { clip: (c) => c.body.beat === 'down' ? 'sit' : 'sit_idle', cut: { down: [0, 0.95] }, hips: 'seat', feet: 'hold' } },
+  seated: { of: 'go', like: 'stand', say: text`Sits until the stick or a button gets him up.`, beats: { down: 0.85, rest: Infinity }, then: { time: 'stand_up', left: 'fall' }, cut: DOWN, ...sits, look: { clip: (c) => c.body.beat === 'down' ? 'sit' : 'sit_idle', cut: { down: [0, 0.95] }, as: [0, 1.3], hips: 'seat', feet: 'hold' } },
   lying: { of: 'go', like: 'stand', say: text`Lies until the stick or a button gets him up.`, beats: { down: 0.8, rest: Infinity }, then: { time: 'stand_up', left: 'fall' }, cut: DOWN, ...sits,
-    look: { clip: (c) => c.body.beat === 'down' ? 'sit' : 'sleep', cut: { down: [0, 0.95] }, hips: 'seat', feet: 'free', join: 0.55, tilt: (c, o) => { if (c.body.beat === 'rest') o.y = c.seat?.turn ?? 0 }, face: 'asleep' } },
-  stand_up: { of: 'go', like: 'stand', say: text`Sit or lie, and push the stick.`, beats: { up: 0.3, stand: 0.25 }, open: 'stand', step: (b: Body) => { stays(b) }, end: (b: Body) => { b.host = undefined }, look: { clip: 'stand_up', cut: { up: [0.15, 0.7], stand: [0.7, 1.03] }, hips: 'seat', feet: 'hold', join: 0.25 } },
-  kneeling: { of: 'go', like: 'crouch', say: text`On one knee, until the stick or a button gets him up.`, tall: 0.7, beats: { down: 0.55, rest: Infinity }, then: { time: 'rises', left: 'fall' }, cut: DOWN, step: (b: Body) => stays(b, false), look: { clip: 'kneel', by: (c) => c.body.beat === 'down' ? 0.1 + 0.57 * c.body.u : 0.67, feet: 'free' } },
-  rises: { of: 'go', like: 'stand', say: text`Kneel, and push the stick.`, beats: { up: 0.28, stand: 0.14 }, open: 'stand', step: (b: Body) => { stays(b, false) }, end: (b: Body) => { b.host = undefined }, look: { clip: 'kneel', by: (c) => 0.67 - 0.6 * Math.min(1, c.body.t / 0.42), feet: 'free' } },
+    look: { clip: (c) => c.body.beat === 'down' ? 'sit' : 'sleep', cut: { down: [0, 0.95] }, as: [0, 1.3], hips: 'seat', feet: 'free', join: 0.55, tilt: (c, o) => { if (c.body.beat === 'rest') o.y = c.seat?.turn ?? 0 }, face: 'asleep' } },
+  stand_up: { of: 'go', like: 'stand', say: text`Sit or lie, and push the stick.`, beats: { up: 0.3, stand: 0.25 }, open: 'stand', step: (b: Body) => { stays(b) }, end: (b: Body) => { b.host = undefined }, look: { clip: 'stand_up', cut: { up: [0.15, 0.7], stand: [0.7, 1.03] }, as: [0, 1.033], hips: 'seat', feet: 'hold', join: 0.25 } },
+  kneeling: { of: 'go', like: 'crouch', say: text`On one knee, until the stick or a button gets him up.`, tall: 0.7, beats: { down: 0.55, rest: Infinity }, then: { time: 'rises', left: 'fall' }, cut: DOWN, step: (b: Body) => stays(b, 'rises', false), look: { clip: 'kneel', by: (c) => c.body.beat === 'down' ? 0.1 + 0.57 * c.body.u : 0.67, feet: 'free' } },
+  rises: { of: 'go', like: 'stand', say: text`Kneel, and push the stick.`, beats: { up: 0.28, stand: 0.14 }, open: 'stand', step: (b: Body) => { stays(b, '', false) }, end: (b: Body) => { b.host = undefined }, look: { clip: 'kneel', by: (c) => 0.67 - 0.6 * Math.min(1, c.body.t / 0.42), feet: 'free' } },
   leaning: { of: 'go', like: 'stand', say: text`Leans until the stick or a button gets him up.`, hands: 2, beats: { down: 0.35, rest: Infinity }, then: { left: 'fall' }, cut: DOWN,
     begin: (b: Body) => {
       // His forearms lie on it, side by side: the hands are held a little beyond its edge.
       const e = b.host; if (!e) return; const { max } = boxOf(e), y = b.yaw, x = Math.sin(y), z = Math.cos(y), top = e.place.y + max.y - b.pos.y; if (top > 0.85 * b.shoulder || top < 0.4 * b.shoulder) return
       const far = 0.24 * b.h, at = (k: number) => ({ kind: 'point' as const, palm: 'loose' as const, at: { x: b.pos.x + x * far * 1.35 + z * k * 0.07 * b.h, y: b.pos.y + top + 0.02, z: b.pos.z + z * far * 1.35 - x * k * 0.07 * b.h }, out: { x: 0, y: 1, z: 0 } }); if (!e.parent && !e.vel.lengthSq()) { b.hold('handL', at(1), 0.3); b.hold('handR', at(-1), 0.3) }
-    }, step: (b: Body) => stays(b, false), end: (b: Body) => { b.host = undefined }, look: { clip: 'lean', feet: 'hold', join: 0.35 } },
+    }, step: (b: Body) => stays(b, '', false), end: (b: Body) => { b.host = undefined }, look: { clip: 'lean', feet: 'hold', join: 0.35 } },
 }

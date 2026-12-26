@@ -26,7 +26,7 @@ The same for characters, creatures and own models. Always there: a jump pressed 
 **Side-scrollers**: `camera: 'side'` keeps the hero on a line along x (`plane: false` gives depth). `camera: { mode: 'side', tall: 9 }` shows 9 m from top to bottom; the default suits the hero's size, and phones get closer by themselves. Dashes go eight ways, down and jump drops through thin platforms.
 **Jumps reach**: with `speed` 7, `jump` 2.2 a gap of 5 m, a ledge 3.2 m up with `ledge`; two walls 3 m apart can be climbed for ever.
 
-**To use them on** (more in docs: levels): `g.ladder({ at, h })` · `g.rope({ at: [x, y, z], h })` swings · `g.rail(points)` to grind, `{ hang: true }` a zip line · `g.updraft({ at, h })` lifts gliders · `g.platform({ through: true })`, `{ belt: 3 }`, `{ move }`, `{ falls: true }` · `g.spring` · `g.carry(crate, { damage: 20 })` lifts and throws loose things with interact.
+**To use them on** (more in docs: levels): `g.ladder({ at, h })` · `g.rope({ at: [x, y, z], h })` swings · `g.rail(points)` to grind, `{ hang: true }` a zip line · `g.updraft({ at, h })` lifts gliders · `g.platform({ through: true })`, `{ belt: 3 }`, `{ move }`, `{ falls: true }` · `g.spring` · `g.carry(crate, { damage: 20 })` lifts and throws loose things with interact, crouch sets them down. Loose crates (`body: 'dynamic'`, 9 to 900 kg) need no word: lean on one to push it, hold interact to pull it. `await hero.do('sit', bench)`, `'wave'`, `'point'`, `'give'`, `'chop'` …: any move by its name.
 
 ## Against the clock
 ```ts

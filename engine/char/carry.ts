@@ -69,7 +69,9 @@ export class Load {
   }
   /** Draws it where his chest takes it, before his hands go to it. breast: where that is when he stands. */
   bear(p: Pose, breast: Vector3, alpha: number) {
-    const { e, was, is, mid } = this, ob = e._ob, at = p.at, s = Math.hypot(at[0], at[1], at[2]), o = _v.lerpVectors(was, is, alpha).divideScalar(s), k = this.with, i = B.chest, turn = _q.set(p.G[i * 4], p.G[i * 4 + 1], p.G[i * 4 + 2], p.G[i * 4 + 3]).slerp(ONE, 1 - 0.45 * k); o.sub(breast).applyQuaternion(turn).add(breast)
+    const { e, was, is, mid } = this, ob = e._ob, at = p.at, s = Math.hypot(at[0], at[1], at[2]), o = _v.lerpVectors(was, is, alpha).divideScalar(s), k = this.with, i = B.chest, turn = _q.set(p.G[i * 4], p.G[i * 4 + 1], p.G[i * 4 + 2], p.G[i * 4 + 3])
+    // Not half as far as his chest turns with his steps; but all the way with him while he is drawn turning about.
+    const round = wrapAngle(2 * Math.atan2(turn.y, turn.w)), far = Math.abs(round), goes = far < 0.45 ? round * 0.45 * k : Math.sign(round) * (far - 0.45 + 0.2025 * k); turn.multiply(_r.setFromAxisAngle(UP, -round)).slerp(ONE, 1 - 0.45 * k).multiply(_r.setFromAxisAngle(UP, goes)); o.sub(breast).applyQuaternion(turn).add(breast)
     o.x += (p.P[i * 3] - breast.x) * k; o.y += (p.P[i * 3 + 1] - breast.y) * k; o.z += (p.P[i * 3 + 2] - breast.z) * k
     const x = at[0] * o.x + at[4] * o.y + at[8] * o.z + at[12], y = at[1] * o.x + at[5] * o.y + at[9] * o.z + at[13], z = at[2] * o.x + at[6] * o.y + at[10] * o.z + at[14]; turn.premultiply(_r.setFromAxisAngle(UP, Math.atan2(at[8], at[10]))).multiply(_r.setFromAxisAngle(UP, this.turned + wrapAngle(this.turn - this.turned) * alpha))
     ob.quaternion.copy(turn); ob.position.set(x, y, z).sub(_w.copy(mid).applyQuaternion(turn)); ob.updateMatrixWorld(true)

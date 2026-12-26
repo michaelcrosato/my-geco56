@@ -99,6 +99,8 @@ test('he sits where the seat is, beside others, on what moves, and gets up by th
     if (x === 20) { pal.do('sit', seats.bench); await L.go(3); assert.equal(pal.motion.name, 'seated'); assert.ok(Math.abs(pal.pos.x - h.pos.x) > 0.55, 'side by side') }
     if (x === 0) { await L.go(0.6, { dir: V(1, 0) }); assert.ok(h.pos.x > 0.8, 'the stick gets him up') } else if (x === 10) { await L.go(0.3, { press: ['jump'] }); assert.ok(h.pos.y > 0.3, 'so does a jump') } else { await L.go(0.9, { press: ['interact'] }); assert.equal(L.move(), 'go') } assert.ok(moves.includes('seated'))
   }
+  // Pressed at a run, with the stick still held: he sits all the same, and stays until it is pushed anew.
+  await L.put(0, -1.6); await L.go(0.35, { dir: V(0, 1) }); await L.go(2.2, { dir: V(0, 1), press: ['interact'] }); assert.equal(L.move(), 'seated', 'he sits though the stick is held'); await L.go(0.2); await L.go(0.7, { dir: V(1, 0) }); assert.equal(L.move(), 'go')
   await L.put(30, 0); await L.go(3.4, { press: ['interact'], pictures: true }); assert.equal(L.move(), 'lying'); const [hips, head] = ['hips', 'head'].map((n) => h.anim.bones[h.rig.bones[n]].getWorldPosition(h.pos.clone())); assert.ok(Math.abs(hips.y - 0.62) < 0.12 && Math.abs(head.y - hips.y) < 0.25 && Math.hypot(head.x - hips.x, head.z - hips.z) > 0.5, `${hips.toArray()} ${head.toArray()}`); await L.go(0.8, { dir: V(0, -1) }); assert.ok(h.pos.z < 0); await L.close()
 })
 

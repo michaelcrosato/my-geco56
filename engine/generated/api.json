@@ -11124,6 +11124,11 @@
    "doc": "How a move looks. Read in frames only.",
    "members": [
     {
+     "name": "as",
+     "sig": "as: readonly [hit: number, seconds: number]",
+     "doc": "The second of its blow, and the length, of the recording in which cut counts. Toys have others of that name: there the blow falls on theirs, and the rest goes as much slower or quicker as theirs is."
+    },
+    {
      "name": "by",
      "sig": "by: 'time' | 'way' | 'rise' | ((c: Cue, b: { readonly hip: number }) => number)",
      "doc": "What drives the clip. rise: his speed upwards. A function says how far through it is, 0..1; b: his measures in metres."

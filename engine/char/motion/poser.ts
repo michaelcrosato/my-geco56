@@ -209,7 +209,7 @@ export class Poser implements Look {
   private round(x: number, loop: boolean) { return loop ? x - Math.floor(x) : clamp(x) }
   /** Where a move is in its clip, 0..1. gone: metres he has gone by then. */
   private through(T: Table, m: Showing, look: MoveLook, q: Cue, gone: number): number {
-    const { cut, by } = look, all = !cut || Array.isArray(cut), part = all ? cut as [number, number] | undefined : (cut as Record<string, [number, number]>)[m.beat], a = part?.[0] ?? 0, b = part?.[1] ?? T.dur; let u: number
+    const { cut, by } = look, all = !cut || Array.isArray(cut), part = all ? cut as [number, number] | undefined : (cut as Record<string, [number, number]>)[m.beat], W = look.as, k = W ? T.dur / W[1] : 1, late = W ? (T.hit ?? W[0] * k) - W[0] * k : 0, a = part ? part[0] * k + late : 0, b = part ? part[1] * k + late : T.dur; let u: number
     if (by === 'way') return this.round(gone / Math.max(0.05, (T.speed || 1) * T.dur * this.body.size.hip / 0.917), true)
     if (typeof by === 'function') u = clamp(by(q, this.body.size)); else if (by === 'rise') u = clamp(0.5 - q.vel.y / (2 * this.up))
     else if (isFinite(m.seconds)) u = all ? clamp(m.t / m.seconds) : m.u
