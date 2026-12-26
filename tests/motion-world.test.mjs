@@ -35,12 +35,12 @@ test('blows: a light one is only felt, a hard one makes him stagger, a very hard
 })
 
 test('walls and kerbs: only who flies into a wall bounces off it, a jump at once kicks him away from it; a sill trips him at a run, and a landing between soft and hard', async () => {
-  const s = await lawn(`box(0, 0, 12, 8, 6, 1); box(40, 0, 6, 8, 0.12, 0.25, { tag: 'trips' }); box(60, 0, 6, 8, 0.12, 0.25); box(80, 0, -4, 6, 3.2, 8)`), r = await ask(s, `const out = {}
+  const s = await lawn(`box(0, 0, 12, 8, 6, 1); box(40, 0, 6, 8, 0.12, 0.25, { tag: 'trips' }); box(60, 0, 6, 8, 0.12, 0.25); box(80, 0, -4, 6, 3.4, 8)`), r = await ask(s, `const out = {}
     await put(0, 0, 0); out.run = await go(150, 0, 1, ['sprint']); out.still = speed()
     const dive = async (then) => { await put(0, 0, 4); await go(40, 0, 1, ['sprint']); const m = await go(20, 0, 1, ['sprint'], ['roll']); await until(() => name() === 'bonk', 60); out.wall = Math.max(out.wall ?? -9, h.pos.z); return [...m, ...await then()] }
     out.dive = await dive(() => go(140, 0, 0)); out.kick = await dive(async () => { await go(8, 0, 0); return go(20, 0, -1, [], ['jump']) })
     for (const [k, x, push, hold] of [['sill', 40, 1, ['sprint']], ['stroll', 40, 0.4, []], ['step', 60, 1, ['sprint']]]) { await put(x, 0, 0); out[k] = await go(push < 1 ? 260 : 110, 0, push, hold); if (k === 'sill') out.pace = speed() }
-    await put(80, 3.2, -2); out.drop = await go(70, 0, 1); return out`)
+    await put(80, 3.4, -2); out.drop = await go(70, 0, 1); return out`)
   assert.deepEqual(r.run, ['go'], 'against a wall he only leans'); assert.ok(r.dive.includes('bonk') && r.dive.includes('dazed') && r.dive.at(-1) === 'go', `${r.dive}`); assert.ok(r.wall < 11.5 - 0.3, `his middle is at ${r.wall}`); assert.ok(r.kick.includes('wall_kick'), `${r.kick}`)
   assert.ok(r.sill.includes('stumble') && r.pace > 7.5, `${r.sill}, ${r.pace}`); assert.deepEqual([r.stroll, r.step], [['go'], ['go']]); assert.ok(r.drop.includes('stumble'), `${r.drop}`); await clean(s)
 })
