@@ -103,7 +103,8 @@
     async picture(name, o = {}) {
       if (!/^[a-z0-9_]+$/.test(name ?? '')) throw new Error(`picture('${name}'): give it a name of small letters, digits and _, such as 'card_1'.`)
       const css = document.head.appendChild(document.createElement('style')); css.textContent = '#geco > :not(canvas), #geco > :not(canvas) * { visibility: hidden !important }'
-      try { await window.__gecoPicture('size', o.size ?? [512, 288]); await sleep(60); G()._frame(1 / 60, 1); G()._frame(1 / 60, 1); this.lines.push(await window.__gecoPicture('save', name)) } finally { css.remove(); await window.__gecoPicture('size'); await sleep(60); G()._frame(1 / 60, 1) }
+      const size = o.size ?? [512, 288] // where much else runs the page hears late of its new size, and a canvas that changes after the picture is black
+      try { await window.__gecoPicture('size', size); for (let i = 0; i < 200 && innerWidth !== size[0]; i++) await sleep(25); G().render.resize(); await sleep(60); G()._frame(1 / 60, 1); G()._frame(1 / 60, 1); this.lines.push(await window.__gecoPicture('save', name)) } finally { css.remove(); await window.__gecoPicture('size'); await sleep(60); G()._frame(1 / 60, 1) }
     }
     /** Puts on the display what may stand there at once: goal, timer, boss, hint, toast, say, prompt, popup, or those that are named. */
     async crowd(...kinds) { const no = kinds.find((k) => !CROWD.includes(k)); if (no) throw new Error(`crowd('${no}'): there is no such thing. Kinds: ${CROWD.join(', ')}.`); return crowd(kinds.length ? kinds : CROWD) }
@@ -115,12 +116,13 @@
     equal(a, b, message) { if (words(a) !== words(b)) throw new Error(`${message ? message + ': ' : ''}expected ${words(b)}, got ${words(a)}.`) }
     near(a, b, by = 0.1, message) { if (!(Math.abs(a - b) <= by)) throw new Error(`${message ? message + ': ' : ''}expected about ${b} (± ${by}), got ${a}.`) }
   }
-  // Buttons and errands: press, hold, release, move, look, jump, goTo, drive, fight, cast, use, explore, mission, command.
-  for (const k of ['press', 'hold', 'release', 'move', 'look', 'jump', 'goTo', 'drive', 'fight', 'cast', 'use', 'explore', 'mission', 'command']) Pilot.prototype[k] = function (...a) { return this.bot[k](...a) }
+  // Buttons and errands: press, hold, release, move, look, jump, goTo, drive, fight, cast, hook, use, explore, mission, command.
+  for (const k of ['press', 'hold', 'release', 'move', 'look', 'jump', 'goTo', 'drive', 'fight', 'cast', 'hook', 'use', 'explore', 'mission', 'command']) Pilot.prototype[k] = function (...a) { return this.bot[k](...a) }
   // Remembers where in the script the last call was made: an error that comes from the game's own code later does not know.
   const METHODS = Object.getOwnPropertyNames(Pilot.prototype).filter((k) => !['constructor', 'on', 'off', 'beat', 'alongside', 'stuck'].includes(k) && typeof Object.getOwnPropertyDescriptor(Pilot.prototype, k).value === 'function')
   // Whoever plays by themselves answers menus on the way.
-  for (const k of ['explore', 'command']) { const f = Pilot.prototype[k]; Pilot.prototype[k] = async function (...a) { this.roams = true; try { return await f.apply(this, a) } finally { this.roams = false } } }
+  // A siege that nobody looks at gets a picture every four seconds of play instead of thirty a second: rules never ask a frame, and most of the time went into them.
+  for (const k of ['explore', 'command']) { const f = Pilot.prototype[k]; Pilot.prototype[k] = async function (...a) { const geco = window.__geco, was = geco.stride; this.roams = true; if (k === 'command' && window.__blind && G().sieges?.length) geco.stride = 240; try { return await f.apply(this, a) } finally { this.roams = false; geco.stride = was } } }
   // No game has an action called pause: it is asked for as with Escape or Start.
   const { press } = Pilot.prototype; Pilot.prototype.press = function (...a) { const g = G(), stop = a.includes('pause') && !g.inputs.index.has('pause'); if (stop) { if (g.ui?.shell?.pausing) g.resume(); else if (g.pause) g.pause(this.p) } const rest = stop ? a.filter((x) => x !== 'pause') : a; if (rest.length || !stop) return press.apply(this, rest) }
   const told = (P, names, of) => { for (const k of names) { const f = P[k]; P[k] = function (...a) { const t = of(this); if (!t || t.inside) return f.apply(this, a); const e = {}; Error.captureStackTrace?.(e); t.at = e; t.inside = true; try { const r = f.apply(this, a); if (typeof r?.then !== 'function') return r; t.on(); return r.finally(() => t.off()) } finally { t.inside = false } } } }

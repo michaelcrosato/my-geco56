@@ -32,7 +32,7 @@ export class Seen {
   get deep() { const [w, h] = this.small; return this.pyramid ??= this.gpu.pictures.sheet('last depths', w, h, 'rg32float', { storage: true, hard: true, mips: Math.floor(Math.log2(Math.max(w, h))) + 1 }) }
   /** From here on what was written is the last picture. */ next() { this.turn ^= 1; this.kept = true }
   /** Its light meter: what it said last, and what it says now. Every eye gets used to the light by itself, and goes on with that in a picture of another size. */
-  meter(): [Sheet, Sheet] { while (this.lights.length < 2) this.lights.push(this.gpu.pictures.sheet('meter', 1, 1, 'rgba16float', { hard: true })); const [a, b] = this.lights; return (this.said ^= 1) ? [a, b] : [b, a] }
+  meter(): [Sheet, Sheet] { while (this.lights.length < 2) this.lights.push(this.gpu.pictures.sheet('meter', 1, 1, 'rgba16float', { hard: true, storage: this.gpu.card.kind === 'webgpu' })); const [a, b] = this.lights; return (this.said ^= 1) ? [a, b] : [b, a] }
   /** Forgets the last picture and gives the room back. */
   drop() { for (const s of [...this.pictures, this.metres, this.pyramid]) s?.dispose(); this.pictures = []; this.metres = this.pyramid = undefined; this.kept = false; this.deepened = -1; this.w = this.h = 0 }
   /** Nobody looks through this eye any more. */

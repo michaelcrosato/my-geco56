@@ -46,6 +46,8 @@ export function curve(h: { s0: number; s1: number; y0: number; y1: number; top: 
 }
 const at = (r: Run, s: number, y: number, d: number): P3 => [r.x + r.dx * s + r.nx * d, y, r.z + r.dz * s + r.nz * d]
 
+/** So deep do outer walls go into the ground: land beside a house is never quite level, and through the smallest slit one sees the lit floor inside. */
+const FOOT = 0.5
 export class Shell {
   readonly lattices: Lattice[]; readonly runs: Run[][] = []; readonly boxes: Box[] = []; readonly bays: Bay[] = []; readonly flights: Flight[] = []; readonly rects: Rect[][] = []; readonly pools: Rect[] = []; /** Stairwells that lead out of the top storey, and how high they reach. */ readonly exits: { x0: number; z0: number; x1: number; z1: number; top: number }[] = []
   /** Posts that stand against walls. */ readonly studs: { x: number; z: number; hx: number; hz: number; floor: number }[] = []
@@ -81,7 +83,7 @@ export class Shell {
   // ---- walls ----
   private wall(r: Run, y: number, tall: number, pool: boolean, f = 0) {
     // The foot of a house stands only on the ground; upper storeys are all wall.
-    const k = this.skin, up = f > 0 && r.kind === VOID && (r.room < 0 ? this.o.paint.find((p) => p?.ground) : undefined), paint = up || this.paint(r.room), all = (paint?.yard && !up && !this.behind(r)?.house ? paint.yard : paint?.wall) ?? k.wall, bands = up ? all.slice(-1) : all, bevel = 0.05; let from = pool ? -k.pool.depth : 0
+    const k = this.skin, up = f > 0 && r.kind === VOID && (r.room < 0 ? this.o.paint.find((p) => p?.ground) : undefined), paint = up || this.paint(r.room), all = (paint?.yard && !up && !this.behind(r)?.house ? paint.yard : paint?.wall) ?? k.wall, bands = up ? all.slice(-1) : all, bevel = 0.05; let from = pool ? -k.pool.depth : r.room < 0 && !f ? -FOOT : 0
     if (pool) { this.face(r, 0, r.len, y + from, y, 0, k.pool.s); from = 0 }
     for (const [i, b] of bands.entries()) {
       const to = i === bands.length - 1 ? tall : b.to!, d = b.out ?? 0, a = r.left === 'in' ? d : r.left === 'out' ? -d + bevel : 0, z = r.right === 'in' ? -d : r.right === 'out' ? d - bevel : 0

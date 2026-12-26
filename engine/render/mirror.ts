@@ -21,9 +21,11 @@ fn thrown(p: vec2i) -> u32 { let q = vec2u(clamp(p, vec2i(0), vec2i(m.mirror.xy)
   let uv = (vec2f(f32(f & 2047u), f32((f >> 11u) & 2047u)) + 0.5) / size; let e = smoothstep(vec2f(0), vec2f(0.03, 0.06), uv) * smoothstep(vec2f(0), vec2f(0.03, 0.02), 1.0 - uv); // beyond the rims of the picture nobody knows what there is
   textureStore(to, p, select(vec4f(0), vec4f(min(behindColor(uv), vec3f(8)), 1) * e.x * e.y, f != 0u));
 }`
+/** The next smaller copy of a picture. */
+const HALVE = /* wgsl */`@compute @workgroup_size(8, 8) fn half(@builtin(global_invocation_id) at: vec3u) { let n = textureDimensions(to); if (any(at.xy >= n)) { return; } textureStore(to, at.xy, textureSampleLevel(finer, finerS, (vec2f(at.xy) + 0.5) / vec2f(n), 0)); }`
 export class Mirror {
   /** What the water shows at each place of the screen: colour times share, and the share; the rest is sky. For the material of the water. */ readonly map: { value: Sheet | null } = { value: null }
-  private works: Work[] = []; private found?: GPUBuffer; private device?: GPUDevice; private readonly mirror = { value: new Vector3() }
+  private works: Work[] = []; private halves?: Work; private readonly finer: { value: Sheet | null; mip?: number } = { value: null }; private found?: GPUBuffer; private device?: GPUDevice; private readonly mirror = { value: new Vector3() }
   /** It asks for the height of the water in every view's picture; undefined where the water is not in sight. */
   constructor(readonly pipeline: Pipeline, readonly level: (view: View) => number | undefined) { pipeline.stages.late.push(this.take) }
   /** Has everything it needs to mirror a picture of about so many pixels: half of them each way do. It stays as it is while the size changes a little, as it does when the device cannot keep up. */
@@ -31,11 +33,13 @@ export class Mirror {
     const { gpu } = this.pipeline, k = Math.max(2, Math.ceil(w / 1024)), W = Math.ceil(w / k), H = Math.ceil(h / k), { map, mirror } = this, was = map.value, near = (a: number, b: number) => Math.abs(Math.log2(a / b)) < 0.35; if (was && near(was.w, W) && near(was.h, H) && this.device === gpu.device) return
     this.empty(); this.device = gpu.device; const sheet = map.value = gpu.pictures.sheet('mirror', W, H, 'rgba16float', { storage: true, mips: Math.min(6, 1 + Math.floor(Math.log2(Math.max(W, H)))) }), buffer = this.found = gpu.device.createBuffer({ label: 'mirror', size: W * H * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST })
     this.works = [new Work(gpu, { name: 'mirror', code: THROW, uniforms: { mirror }, lists: { found: { buffer, type: 'array<atomic<u32>>', write: true } } }), new Work(gpu, { name: 'mirror picture', code: GATHER, uniforms: { mirror }, lists: { found: { buffer, type: 'array<u32>' } }, onto: { to: { sheet } } })]
+    this.finer.value = sheet; this.finer.mip = 0; this.halves = new Work(gpu, { name: 'mirror, smaller', code: HALVE, uniforms: { finer: this.finer }, onto: { to: { sheet, mip: 1 } } })
   }
   private take = (p: Pipeline, view: View) => {
     const s = this.map.value, level = s ? this.level(view) : undefined, { gpu } = p; if (level === undefined || level >= p.eyes.eye.value.y) return; this.mirror.value.set(s!.w, s!.h, level)
-    gpu.encoder.clearBuffer(this.found!); for (const w of this.works) p.work(w, [Math.ceil(s!.w / 8), Math.ceil(s!.h / 8)]); gpu.pictures.halve(s!.tex, gpu.encoder) // not the recording from before: a shader's first run hands that over
+    const groups = (i: number): [number, number] => [Math.ceil(Math.max(1, s!.w >> i) / 8), Math.ceil(Math.max(1, s!.h >> i) / 8)]
+    gpu.encoder.clearBuffer(this.found!); for (const w of this.works) p.work(w, groups(0)); for (let i = 1; i < s!.tex.mipLevelCount; i++) { this.finer.mip = i - 1; this.halves!.onto.to.mip = i; p.work(this.halves!, groups(i)) }
   }
-  private empty() { this.map.value?.dispose(); this.map.value = null; if (this.found && this.device === this.pipeline.gpu.device) this.pipeline.gpu.pictures.later(this.found); for (const w of this.works) w.dispose(); this.works = []; this.found = undefined }
+  private empty() { this.map.value?.dispose(); this.map.value = null; if (this.found && this.device === this.pipeline.gpu.device) this.pipeline.gpu.pictures.later(this.found); for (const w of this.works) w.dispose(); this.halves?.dispose(); this.halves = undefined; this.works = []; this.found = undefined }
   dispose() { this.empty(); const l = this.pipeline.stages.late, i = l.indexOf(this.take); if (i >= 0) l.splice(i, 1) }
 }

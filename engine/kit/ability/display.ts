@@ -80,9 +80,9 @@ export class Display {
   }
   /** How a button looks just now. */
   private look(c: Caster, a: PlayerAbility): TouchButtonOptions {
-    const { o } = a, spent = a.stock < 1, every = o.every || 1, mine = c.now === a, cross = mine && !!c.aim && (c.aim.stays || c.aim.by === 'point' && c.p.device === 'touch')
-    return { show: a.on, ready: spent ? Math.round((1 - a.left / every) * 240) / 240 : a.can === true || mine ? undefined : 0, left: spent && a.left > 0.05 ? Math.ceil(a.left) : 0, count: a.most > 1 ? a.stock : undefined,
-      charge: mine && o.charge ? a.charge : !spent && a.stock < a.most ? Math.round((1 - a.left / every) * 120) / 120 * 0.99 : undefined, icon: cross ? 'close' : o.icon, label: cross ? this.word('cancel') : o.label, image: cross ? undefined : this.face(a) }
+    const { o } = a, spent = a.stock < 1, never = o.every === Infinity, every = never ? 1 : o.every || 1, mine = c.now === a, cross = mine && !!c.aim && (c.aim.stays || c.aim.by === 'point' && c.p.device === 'touch')
+    return { show: a.on, ready: spent ? never ? 0 : Math.round((1 - a.left / every) * 240) / 240 : a.can === true || mine ? undefined : 0, left: spent && !never && a.left > 0.05 ? Math.ceil(a.left) : 0, count: a.most > 1 ? a.stock : undefined,
+      charge: mine && o.charge ? a.charge : !spent && !never && a.stock < a.most ? Math.round((1 - a.left / every) * 120) / 120 * 0.99 : undefined, icon: cross ? 'close' : o.icon, label: cross ? this.word('cancel') : o.label, image: cross ? undefined : this.face(a) }
   }
   private face(a: PlayerAbility): string | undefined {
     const { face } = a.o; if (!face) return; const key = JSON.stringify(face); if (!this.faces.has(key)) this.faces.set(key, this.g.portrait(face as any, { size: 192, view: 'face', background: this.g.ui.current.stage })); return this.faces.get(key)

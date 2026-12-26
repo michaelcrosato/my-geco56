@@ -975,6 +975,11 @@
      "doc": "The nearest of those with a tag (or in a list) that it can get to, or nothing."
     },
     {
+     "name": "rope",
+     "sig": "rope(to: Place, dt: number, now?: boolean): boolean",
+     "doc": "Over what nobody can walk, on an errand and in a fight: with the hook of g.hook. True while it is on its way. now: looks for one at once."
+    },
+    {
      "name": "skill",
      "sig": "skill: number",
      "doc": ""
@@ -2106,7 +2111,7 @@
     {
      "name": "frame",
      "sig": "frame()",
-     "doc": "Shows all roads and plots as near as they fit, whatever the shape of the screen; upright phones see it turned, so that its long side runs up."
+     "doc": "Shows all roads and plots as near as they fit, whatever the shape of the screen, and none of them under the display; upright phones see it turned, so that its long side runs up."
     },
     {
      "name": "height",
@@ -2335,6 +2340,11 @@
      "name": "hold",
      "sig": "hold(...actions: string[])",
      "doc": "Holds actions down, also on the way somewhere, until release()."
+    },
+    {
+     "name": "hook",
+     "sig": "hook(at: Entity | string, hold?: number): Promise<void>",
+     "doc": "Throws the hook of g.hook at something in reach, by its tag, its name or itself. hold: so many seconds the button stays down, to swing on a ring. Waits until the hook is home again, and fails with the reason when it would not catch it."
     },
     {
      "name": "jump",
@@ -2748,8 +2758,8 @@
     },
     {
      "name": "next",
-     "sig": "next(b: Built): number",
-     "doc": "Price of the next step of a building, or undefined at the top."
+     "sig": "next(b: Built, path?: string): number",
+     "doc": "Price of the next step of a building, on a path if it has to choose one, or undefined at the top."
     },
     {
      "name": "o",
@@ -2767,6 +2777,11 @@
      "doc": "Opens the ring for a plot, a cell or a building. The picker does this by itself."
     },
     {
+     "name": "paths",
+     "sig": "paths(b: Built): string[]",
+     "doc": "The paths a building may take with its next step, by name; none before and after that."
+    },
+    {
      "name": "purse",
      "sig": "purse: string",
      "doc": ""
@@ -2782,9 +2797,14 @@
      "doc": "Takes it down and gives money back."
     },
     {
+     "name": "title",
+     "sig": "title(b: Built): string",
+     "doc": "What it is called: as its kind, or as the path it took."
+    },
+    {
      "name": "upgrade",
-     "sig": "upgrade(b: Built, player?: Player, free?: boolean): boolean",
-     "doc": "Raises a building by one stage and pays for it."
+     "sig": "upgrade(b: Built, player?: Player, free?: boolean, path?: string): boolean",
+     "doc": "Raises a building by one stage and pays for it. path: the one it takes, where it has to choose; the first one if you do not say."
     },
     {
      "name": "worth",
@@ -2815,14 +2835,34 @@
    "doc": "Something that was built.",
    "members": [
     {
+     "name": "free",
+     "sig": "free(): boolean",
+     "doc": "Ends that."
+    },
+    {
      "name": "gun",
      "sig": "gun: Turret",
      "doc": "What it shoots with, if it does."
     },
     {
+     "name": "held",
+     "sig": "held: '' | HoldLook",
+     "doc": "What holds it just now, or ''."
+    },
+    {
+     "name": "hold",
+     "sig": "hold(how?: HoldLook, o?: TowerHoldOptions): boolean",
+     "doc": "To freeze a tower, or web, burn or lull it: out of action until somebody presses it free or it is over by itself: tower.hold('ice', { seconds: 12, taps: 3 }). Ways: 'ice' 'web' 'vines' 'sleep' 'fire', or 'none' without a look. False if something holds it already."
+    },
+    {
      "name": "kind",
      "sig": "kind: string",
      "doc": "Which kind, by its name in kinds."
+    },
+    {
+     "name": "path",
+     "sig": "path: string",
+     "doc": "The path it took, or ''."
     },
     {
      "name": "ready",
@@ -3589,7 +3629,7 @@
     {
      "name": "doing",
      "sig": "doing: Doing",
-     "doc": "What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …."
+     "doc": "What it is doing: 'run', 'jump', 'wall', 'swing' …."
     },
     {
      "name": "draw",
@@ -3719,7 +3759,7 @@
     {
      "name": "play",
      "sig": "play(move: string, o?: PlayOptions): Promise<void> & { action: Action }",
-     "doc": "Plays a move once (or in a loop). Await it to do something after: await hero.play('wave')."
+     "doc": "Plays a move, once or in a loop: await hero.play('wave')."
     },
     {
      "name": "player",
@@ -3729,7 +3769,7 @@
     {
      "name": "playing",
      "sig": "playing(move?: string): string",
-     "doc": "What play() shows now. With a name: that one, if it still plays."
+     "doc": "What play() shows now, or that move if it still plays."
     },
     {
      "name": "possess",
@@ -3808,8 +3848,8 @@
     },
     {
      "name": "stop",
-     "sig": "stop(fade?: number)",
-     "doc": "Ends what play() shows."
+     "sig": "stop(move?: string | number, fade?: number)",
+     "doc": "Ends what play() shows, or only that move."
     },
     {
      "name": "strafe",
@@ -4504,7 +4544,7 @@
     {
      "name": "part",
      "sig": "part(name: string, out?: Vector3): Vector3",
-     "doc": "World position of a hand, the head, or a bone by name."
+     "doc": "World position of a hand, the head, the mouth, or a bone by name: g.fx('flame', dragon.part('mouth'))."
     },
     {
      "name": "play",
@@ -4590,6 +4630,11 @@
      "name": "socket",
      "sig": "socket(name: string): Object3D",
      "doc": "A place on its body that follows every move: 'hat', 'right', 'left', 'back', 'face', 'neck', or a bone such as 'head'. Add three.js objects to it."
+    },
+    {
+     "name": "span",
+     "sig": "span: { wide: number; ahead: number; behind: number; }",
+     "doc": "Metres it takes up as it is drawn, with legs, wings and tail: how wide it is, and how far it reaches ahead and behind."
     },
     {
      "name": "speed",
@@ -5597,6 +5642,11 @@
      "doc": "Lights it up for a moment, as when it is hit. Infinity holds it, null ends it."
     },
     {
+     "name": "flask",
+     "sig": "flask: Flask",
+     "doc": "A flask to drink from with the action 'flask': hero.flask = { of: 3, heals: 40 }. Then hero.flask.left, .of, .heals, .fill(). g.rest fills it. null takes it away."
+    },
+    {
      "name": "flee",
      "sig": "flee(from: Place, o?: FleeOptions): Trip",
      "doc": "Runs from something, and is done when it is far enough away."
@@ -5832,6 +5882,11 @@
      "doc": "Strolls about within some metres of where it stands."
     },
     {
+     "name": "ward",
+     "sig": "ward(o: WardOptions | null): Ward  or  ward(): Ward",
+     "doc": "Puts a shell round it that keeps blows off until the right kind breaks it: e.ward({ blocks: 0.8, breaks: 'fire' }). null takes it away. The shell it wears, broken or not."
+    },
+    {
      "name": "wear",
      "sig": "wear(amount: number): this",
      "doc": "How old and neglected it looks: 0 new, 0.5 weathered, 1 a ruin with flaking paint, dirt, moss, rust."
@@ -6023,6 +6078,47 @@
     {
      "name": "remove",
      "sig": "remove()",
+     "doc": ""
+    }
+   ]
+  },
+  "Flask": {
+   "file": "engine/kit/flask.ts",
+   "doc": "Somebody's flask, as hero.flask gives it.",
+   "members": [
+    {
+     "name": "drink",
+     "sig": "drink(): boolean",
+     "doc": "Takes a sip now. False when it is empty, or he is well, drinking or dead."
+    },
+    {
+     "name": "drinking",
+     "sig": "drinking: number",
+     "doc": "Seconds he has been drinking; 0 when he is not."
+    },
+    {
+     "name": "fill",
+     "sig": "fill(sips?: number)",
+     "doc": "Fills it, or gives so many sips back."
+    },
+    {
+     "name": "heals",
+     "sig": "heals: number",
+     "doc": "Health a sip gives."
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Sips left."
+    },
+    {
+     "name": "of",
+     "sig": "of: number",
+     "doc": "Sips it holds: hero.flask.of++ gives one more, a full one."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
      "doc": ""
     }
    ]
@@ -6638,8 +6734,8 @@
     },
     {
      "name": "builder",
-     "sig": "builder(o: BuilderOptions): Builder",
-     "doc": "Building, upgrading and selling at plots or on a grid, with prices and a ring of choices on every device: g.builder({ kinds: { archer: {}, cannon: { cost: 90 } } }). Ten towers with three stages come ready.",
+     "sig": "builder(o?: BuilderOptions): Builder",
+     "doc": "Building, upgrading and selling at plots or on a grid, with prices and a ring of choices on every device: g.builder({ kinds: { archer: {}, cannon: { cost: 90 } } }). Ten towers come ready, each with four stages, the last two on one of two paths; g.builder() alone offers six of them.",
      "file": "engine/kit/builder.ts"
     },
     {
@@ -6972,6 +7068,13 @@
      "sig": "hitstop(seconds?: number)",
      "doc": "Freezes the game for an instant, so that a hit lands: 0.05 light, 0.12 heavy.",
      "file": "engine/fx/fx.ts"
+    },
+    {
+     "name": "hook",
+     "sig": "hook(who: Entity, o?: HookOptions): Grapple",
+     "doc": "A hook on a rope that flies to posts, swings and pulls: g.hook(hero). g.hook.post([4, 6, 20]) hangs up a ring for it.",
+     "more": "HookCall",
+     "file": "engine/kit/hook.ts"
     },
     {
      "name": "hub",
@@ -7385,6 +7488,12 @@
      "sig": "respawn(e: any)",
      "doc": "Puts a character back at the last g.checkpoint with full health.",
      "file": "engine/kit/combat.ts"
+    },
+    {
+     "name": "rest",
+     "sig": "rest(at: Place | Entity, o?: RestOptions): Rest",
+     "doc": "A place to rest: g.rest([4, 2], { name: 'Mill Bridge' }) builds a fire there, g.rest(shrine) makes one of a thing. It heals, fills hero.flask, keeps what was reached, and foes come back. Events: 'lit' and 'rest' (who, place).",
+     "file": "engine/kit/rest.ts"
     },
     {
      "name": "restart",
@@ -7910,7 +8019,7 @@
     {
      "name": "encoder",
      "sig": "encoder: GPUCommandEncoder",
-     "doc": ""
+     "doc": "What the card is told to do, in its order."
     },
     {
      "name": "eye",
@@ -8121,6 +8230,97 @@
      "name": "wear",
      "sig": "wear(m: Material): Dress",
      "doc": "The same for things in a scene: a material that cannot be drawn is reported once, and whoever wears it stays unseen. The game goes on."
+    },
+    {
+     "name": "worker",
+     "sig": "worker: GPUComputePassEncoder",
+     "doc": "Where the card works something out. It stays open for whoever comes next, until something else is recorded: to open and to close it takes longer than many a small work."
+    }
+   ]
+  },
+  "Grapple": {
+   "file": "engine/kit/hook.ts",
+   "doc": "A hook on a rope, as g.hook gives it.",
+   "members": [
+    {
+     "name": "action",
+     "sig": "action: string",
+     "doc": ""
+    },
+    {
+     "name": "beyond",
+     "sig": "beyond: Entity",
+     "doc": "The post ahead that is only just out of reach, while nothing is at hand: a few steps nearer, and it is the target."
+    },
+    {
+     "name": "carries",
+     "sig": "carries: boolean",
+     "doc": "Has it got hold of its owner?"
+    },
+    {
+     "name": "doing",
+     "sig": "doing: '' | 'out' | 'fly' | 'swing' | 'pull' | 'back'",
+     "doc": "What it does: '' nothing, 'out' it flies, 'fly' it takes him along, 'swing' he hangs on it, 'pull' it brings something, 'back' it comes home."
+    },
+    {
+     "name": "drop",
+     "sig": "drop()",
+     "doc": "Lets go. Whatever speed he has stays."
+    },
+    {
+     "name": "e",
+     "sig": "e: Nimble",
+     "doc": ""
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "False: nobody has it yet, and there is no button."
+    },
+    {
+     "name": "posts",
+     "sig": "posts: string[]",
+     "doc": ""
+    },
+    {
+     "name": "pulls",
+     "sig": "pulls: string[]",
+     "doc": ""
+    },
+    {
+     "name": "reach",
+     "sig": "reach: number",
+     "doc": "Metres it flies."
+    },
+    {
+     "name": "read",
+     "sig": "read(p: Player): boolean",
+     "doc": "Hears the buttons of whoever plays. True while they are its own."
+    },
+    {
+     "name": "ready",
+     "sig": "ready: boolean",
+     "doc": "Could it be thrown now?"
+    },
+    {
+     "name": "span",
+     "sig": "span: number",
+     "doc": ""
+    },
+    {
+     "name": "step",
+     "sig": "step(dt: number): boolean",
+     "doc": "One step. True while it moves the body, false when that goes on its own feet or falls."
+    },
+    {
+     "name": "target",
+     "sig": "target: Entity",
+     "doc": "What it would catch now."
+    },
+    {
+     "name": "throw",
+     "sig": "throw(at?: Entity): boolean",
+     "doc": "Throws it: at something, or where it goes by itself. False if it is not at hand."
     }
    ]
   },
@@ -8987,6 +9187,22 @@
     }
    ]
   },
+  "HookCall": {
+   "file": "engine/kit/hook.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "of",
+     "sig": "of(who: Entity): Grapple",
+     "doc": "What somebody has."
+    },
+    {
+     "name": "post",
+     "sig": "post(at: Place, o?: HookPostOptions): Entity",
+     "doc": "Something it holds fast on: a post on the ground, [x, z], or a ring in the air, [x, y, z]."
+    }
+   ]
+  },
   "Hud": {
    "file": "engine/ui/hud.ts",
    "doc": "The heads-up display of one player, or of everybody.",
@@ -9178,9 +9394,24 @@
      "doc": ""
     },
     {
+     "name": "leaves",
+     "sig": "leaves: string",
+     "doc": "What it leaves behind, such as 'burn'."
+    },
+    {
+     "name": "move",
+     "sig": "move: string",
+     "doc": "The move of a blow, such as 'heavy'."
+    },
+    {
      "name": "point",
      "sig": "point: Vector3",
      "doc": ""
+    },
+    {
+     "name": "push",
+     "sig": "push: number",
+     "doc": "How hard it pushes, in metres per second."
     },
     {
      "name": "soft",
@@ -9745,6 +9976,11 @@
      "name": "goTo",
      "sig": "goTo(to: Place, o?: GoOptions): Trip",
      "doc": ""
+    },
+    {
+     "name": "ground",
+     "sig": "ground(x: number, z: number, most: number): number",
+     "doc": "Metres of ground this way, up to so many. A step down is ground as far as it drops; whoever flies or swims needs none."
     },
     {
      "name": "h",
@@ -14282,6 +14518,47 @@
     }
    ]
   },
+  "Rest": {
+   "file": "engine/kit/rest.ts",
+   "doc": "A place to rest, as g.rest() gives it.",
+   "members": [
+    {
+     "name": "entity",
+     "sig": "entity: Entity",
+     "doc": "What it stands on: the fire itself, or your thing."
+    },
+    {
+     "name": "light",
+     "sig": "light(who?: Entity, quiet?: boolean)",
+     "doc": "Lights it. quiet: as if it had always burnt."
+    },
+    {
+     "name": "lit",
+     "sig": "lit: boolean",
+     "doc": "Does it burn?"
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "out",
+     "sig": "out()",
+     "doc": "Puts it out: it can be lit again."
+    },
+    {
+     "name": "rest",
+     "sig": "rest(who: Entity): Promise<void>",
+     "doc": "Somebody rests here. Done when he is on his feet again."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": "Who sits there now."
+    }
+   ]
+  },
   "RhythmCall": {
    "file": "engine/kit/rhythm.ts",
    "doc": "",
@@ -15531,6 +15808,11 @@
    "doc": "The attack on one level.",
    "members": [
     {
+     "name": "advice",
+     "sig": "advice(): string",
+     "doc": "What the player might try: who got through and why, what helps against them, and what was left undone."
+    },
+    {
      "name": "beaten",
      "sig": "beaten: number",
      "doc": "Foes beaten, and foes that got through."
@@ -15569,6 +15851,11 @@
      "name": "leaked",
      "sig": "leaked: number",
      "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Foes of this wave that are still to be beaten, on their way or yet to come."
     },
     {
      "name": "level",
@@ -15622,13 +15909,18 @@
     },
     {
      "name": "spawn",
-     "sig": "spawn(kind: string, road?: number, along?: number, hp?: number): Entity",
-     "doc": "Puts a foe on a road, at some metres along it. The waves do this by themselves."
+     "sig": "spawn(kind: string, road?: number, along?: number, hp?: number, side?: number): Entity",
+     "doc": "Puts a foe on a road, at some metres along it. The waves do this by themselves. side: metres beside the middle of the road; by itself they take turns."
     },
     {
      "name": "storm",
      "sig": "storm(o?: StormOptions): Wonder",
      "doc": "A storm that moves the road to another place, foes and all: siege.storm(), siege.storm({ waves: [3, 6], look: 'sand' }). Towers that stood well may stand badly now."
+    },
+    {
+     "name": "summary",
+     "sig": "summary(): SiegeSummary",
+     "doc": "What has happened so far, or in the whole siege: { won, lives, list (wave by wave), towers (best first), foes (worst first), text (what to do better), stats, rows }. g.win({ stats: s.summary().stats }), await g.report({ title: 'The night', rows: s.summary().rows })."
     },
     {
      "name": "tally",
@@ -15644,6 +15936,184 @@
      "name": "waves",
      "sig": "waves: Wave[]",
      "doc": ""
+    }
+   ]
+  },
+  "SiegeNote": {
+   "file": "engine/kit/siege/why.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "beaten",
+     "sig": "beaten: number",
+     "doc": ""
+    },
+    {
+     "name": "foes",
+     "sig": "foes: Record<string, number>",
+     "doc": "Who came, by kind."
+    },
+    {
+     "name": "leaked",
+     "sig": "leaked: number",
+     "doc": ""
+    },
+    {
+     "name": "lost",
+     "sig": "lost: number",
+     "doc": "Lives it cost."
+    },
+    {
+     "name": "n",
+     "sig": "n: number",
+     "doc": "Which wave, from 1."
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": ""
+    },
+    {
+     "name": "title",
+     "sig": "title: string",
+     "doc": ""
+    },
+    {
+     "name": "why",
+     "sig": "why: SiegeWhy",
+     "doc": "Why it broke through, if it did."
+    }
+   ]
+  },
+  "SiegeSummary": {
+   "file": "engine/kit/siege/why.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "beaten",
+     "sig": "beaten: number",
+     "doc": ""
+    },
+    {
+     "name": "foes",
+     "sig": "foes: { kind: string; label: string; met: number; beaten: number; leaked: number; lost: number }[]",
+     "doc": "The foes, those that cost most first."
+    },
+    {
+     "name": "leaked",
+     "sig": "leaked: number",
+     "doc": ""
+    },
+    {
+     "name": "list",
+     "sig": "list: SiegeNote[]",
+     "doc": "Wave by wave."
+    },
+    {
+     "name": "lives",
+     "sig": "lives: number",
+     "doc": "Lives that are left, and those of the start."
+    },
+    {
+     "name": "most",
+     "sig": "most: number",
+     "doc": ""
+    },
+    {
+     "name": "row",
+     "sig": "row: number",
+     "doc": "Foes in the longest row, and how often elements worked together."
+    },
+    {
+     "name": "rows",
+     "sig": "rows: ReportRowOptions[]",
+     "doc": "Ready for g.report({ title, rows })."
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": ""
+    },
+    {
+     "name": "stars",
+     "sig": "stars: number",
+     "doc": "0 to 3, as the panel at the end shows them."
+    },
+    {
+     "name": "stats",
+     "sig": "stats: Record<string, string | number>",
+     "doc": "Ready for g.win({ stats })."
+    },
+    {
+     "name": "text",
+     "sig": "text: string",
+     "doc": "What to do better, in a sentence or two."
+    },
+    {
+     "name": "together",
+     "sig": "together: number",
+     "doc": ""
+    },
+    {
+     "name": "towers",
+     "sig": "towers: { kind: string; label: string; path: string; stage: number; dealt: number; beaten: number; spent: number }[]",
+     "doc": "The towers, best first: what each has done, and what was paid for it."
+    },
+    {
+     "name": "wave",
+     "sig": "wave: number",
+     "doc": "Waves that came, and all there are."
+    },
+    {
+     "name": "waves",
+     "sig": "waves: number",
+     "doc": ""
+    },
+    {
+     "name": "won",
+     "sig": "won: boolean",
+     "doc": ""
+    }
+   ]
+  },
+  "SiegeWhy": {
+   "file": "engine/kit/siege/why.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "count",
+     "sig": "count: number",
+     "doc": "How many of them got through, and the share of their health that they still had."
+    },
+    {
+     "name": "health",
+     "sig": "health: number",
+     "doc": ""
+    },
+    {
+     "name": "kind",
+     "sig": "kind: string",
+     "doc": "The kind of foe that cost most, and what it is called."
+    },
+    {
+     "name": "label",
+     "sig": "label: string",
+     "doc": ""
+    },
+    {
+     "name": "reason",
+     "sig": "reason: Reason",
+     "doc": ""
+    },
+    {
+     "name": "text",
+     "sig": "text: string",
+     "doc": "All of it in a sentence."
+    },
+    {
+     "name": "tower",
+     "sig": "tower: string",
+     "doc": "A tower of this game that helps against it, by its name in kinds."
     }
    ]
   },
@@ -18068,9 +18538,14 @@
    "doc": "",
    "members": [
     {
+     "name": "beaten",
+     "sig": "beaten: number",
+     "doc": ""
+    },
+    {
      "name": "boost",
      "sig": "boost: number",
-     "doc": "Times as fast, lent by war banners. Default 1."
+     "doc": "Times as fast, as far and as hard, lent by what stands beside it (docs strategy: helps). Default 1."
     },
     {
      "name": "cool",
@@ -18078,8 +18553,23 @@
      "doc": ""
     },
     {
+     "name": "lends",
+     "sig": "lends: Leaves",
+     "doc": "What its neighbours give to its shots, beside what it leaves behind itself."
+    },
+    {
+     "name": "might",
+     "sig": "might: number",
+     "doc": ""
+    },
+    {
      "name": "paused",
      "sig": "paused: boolean",
+     "doc": ""
+    },
+    {
+     "name": "reach",
+     "sig": "reach: number",
      "doc": ""
     },
     {
@@ -18090,7 +18580,7 @@
     {
      "name": "total",
      "sig": "total: number",
-     "doc": "Damage done so far."
+     "doc": "Damage done so far, and how many it has beaten."
     }
    ]
   },
@@ -18824,6 +19314,87 @@
      "name": "top",
      "sig": "top: number",
      "doc": "Height of its top over his feet."
+    }
+   ]
+  },
+  "Ward": {
+   "file": "engine/kit/ward.ts",
+   "doc": "A shell that somebody wears, as e.ward() gives it.",
+   "members": [
+    {
+     "name": "blocks",
+     "sig": "blocks: number",
+     "doc": "Share of harm it keeps off."
+    },
+    {
+     "name": "break",
+     "sig": "break(by?: Entity)",
+     "doc": "Breaks it now, as the right blow would."
+    },
+    {
+     "name": "breaks",
+     "sig": "breaks: string[]",
+     "doc": ""
+    },
+    {
+     "name": "came",
+     "sig": "came: number",
+     "doc": ""
+    },
+    {
+     "name": "e",
+     "sig": "e: Entity",
+     "doc": ""
+    },
+    {
+     "name": "end",
+     "sig": "end()",
+     "doc": "Takes it away for good, without a word."
+    },
+    {
+     "name": "gone",
+     "sig": "gone: number",
+     "doc": ""
+    },
+    {
+     "name": "hit",
+     "sig": "hit: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "hitAt",
+     "sig": "hitAt: number",
+     "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Harm of the right kind it can still take."
+    },
+    {
+     "name": "mend",
+     "sig": "mend()",
+     "doc": "Makes it whole again."
+    },
+    {
+     "name": "most",
+     "sig": "most: number",
+     "doc": "Harm of the right kind it can take when it is whole."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "Is it there, and whole?"
+    },
+    {
+     "name": "takes",
+     "sig": "takes(kind?: string): boolean",
+     "doc": "Does this kind of blow break it?"
+    },
+    {
+     "name": "told",
+     "sig": "told: number",
+     "doc": ""
     }
    ]
   },
@@ -21398,6 +21969,41 @@
     }
    }
   },
+  "BuildHelpOptions": {
+   "doc": "",
+   "props": {
+    "r": {
+     "type": "number",
+     "optional": false,
+     "doc": "Metres around it."
+    },
+    "rate": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times as fast its neighbours shoot."
+    },
+    "range": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times as far."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times as hard."
+    },
+    "leaves": {
+     "type": "Leaves",
+     "optional": true,
+     "doc": "What their shots leave behind as well: 'burn', or ['slow', { seconds: 1 }]."
+    },
+    "price": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times the price of raising them: 0.8 is a fifth less."
+    }
+   }
+  },
   "BuildKindOptions": {
    "doc": "",
    "props": {
@@ -21446,15 +22052,30 @@
      "optional": true,
      "doc": "The steps it can be raised by. [] for none."
     },
+    "paths": {
+     "type": "false | Record<string, BuildPathOptions>",
+     "optional": true,
+     "doc": "After these steps it takes one of several paths, for good: { sniper: { text: 'Far and strong.', cost: 120, turret: { range: 9 } }, … }. A ready tower has two of its own from its third stage on; false: none, but a plain third stage."
+    },
     "earns": {
      "type": "[number, number]",
      "optional": true,
      "doc": "Money it earns: [amount, seconds]."
     },
     "helps": {
+     "type": "[number, number] | BuildHelpOptions",
+     "optional": true,
+     "doc": "A support tower: what it lends to the towers around it: [metres, times as fast], or { r: 3, range: 1.2 }."
+    },
+    "tolls": {
      "type": "[number, number]",
      "optional": true,
-     "doc": "Turrets near it shoot faster: [metres, times]."
+     "doc": "Money that every foe pays who passes: [amount, metres]."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it is tall: shots leave from there. Default 1.4."
     },
     "needs": {
      "type": "() => string | false",
@@ -21470,6 +22091,83 @@
      "type": "Record<string, any>",
      "optional": true,
      "doc": "Your own values, copied to building.data."
+    }
+   }
+  },
+  "BuildPathOptions": {
+   "doc": "",
+   "props": {
+    "like": {
+     "type": "PathName",
+     "optional": true,
+     "doc": "One of the ready paths, with looks and numbers: hunters rain · shaker cluster · rift echo · glacier floe · harpoon lance · thunder coil · tar salvo · bearers furnace · toll yard · drums lookout. Default: the key, if it is one of these names."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "One line of what it does."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "Colour of its roofs, flags and shots."
+    },
+    "stages": {
+     "type": "BuildStageOptions[]",
+     "optional": true,
+     "doc": "Steps it can be raised by after that. Default for a ready one: one."
+    },
+    "cost": {
+     "type": "number",
+     "optional": true,
+     "doc": "Price of this step.",
+     "from": "BuildStageOptions"
+    },
+    "turret": {
+     "type": "Partial<TurretOptions>",
+     "optional": true,
+     "doc": "What changes about its turret.",
+     "from": "BuildStageOptions"
+    },
+    "earns": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Money it earns: [amount, seconds].",
+     "from": "BuildStageOptions"
+    },
+    "helps": {
+     "type": "[number, number] | BuildHelpOptions",
+     "optional": true,
+     "doc": "What it lends to the towers around it: [metres, times as fast], or { r: 3, damage: 1.2 }.",
+     "from": "BuildStageOptions"
+    },
+    "tolls": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Money that every foe pays who passes: [amount, metres].",
+     "from": "BuildStageOptions"
+    },
+    "model": {
+     "type": "BuildModel",
+     "optional": true,
+     "doc": "Its look from now on.",
+     "from": "BuildStageOptions"
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it is tall: shots leave from there.",
+     "from": "BuildStageOptions"
     }
    }
   },
@@ -21496,10 +22194,25 @@
      "optional": true,
      "doc": "Money it earns: [amount, seconds]."
     },
+    "helps": {
+     "type": "[number, number] | BuildHelpOptions",
+     "optional": true,
+     "doc": "What it lends to the towers around it: [metres, times as fast], or { r: 3, damage: 1.2 }."
+    },
+    "tolls": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Money that every foe pays who passes: [amount, metres]."
+    },
     "model": {
      "type": "BuildModel",
      "optional": true,
      "doc": "Its look from now on."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it is tall: shots leave from there."
     }
    }
   },
@@ -21513,8 +22226,8 @@
     },
     "kinds": {
      "type": "Record<string, BuildKindOptions>",
-     "optional": false,
-     "doc": "What can be built, by name: { archer: {}, wall: { label: 'Wall', model: 'fence', cost: 10 } }."
+     "optional": true,
+     "doc": "What can be built, by name: { archer: {}, wall: { label: 'Wall', model: 'fence', cost: 10 } }. Default: archer cannon mage frost ballista tesla."
     },
     "purse": {
      "type": "string",
@@ -21550,6 +22263,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "false: no counter for the money on the display."
+    },
+    "paths": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: the ready towers go straight on to a plain third stage, instead of taking one of two paths."
     }
    }
   },
@@ -22456,6 +23174,11 @@
      "type": "'fresh' | 'hurt'",
      "optional": true,
      "doc": "What foes who are still alive have when it goes on from here: 'fresh' health and the first phase of their fight (default), or what was left of them, 'hurt'. Each hears the event 'reset'."
+    },
+    "quiet": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Without a word, for what has changed at a place that was kept a moment ago: something bought there."
     }
    }
   },
@@ -22670,7 +23393,7 @@
     "casual": {
      "type": "boolean",
      "optional": true,
-     "doc": "Builds what it can pay near the road without much thought, and raises something now and then."
+     "doc": "Builds what it can pay near the road, follows the hints of the game, and raises something now and then."
     },
     "until": {
      "type": "string | (() => unknown)",
@@ -24808,6 +25531,51 @@
     }
    }
   },
+  "FlaskOptions": {
+   "doc": "",
+   "props": {
+    "of": {
+     "type": "number",
+     "optional": true,
+     "doc": "Sips it holds. Default 3."
+    },
+    "heals": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health a sip gives. Default 40."
+    },
+    "action": {
+     "type": "string",
+     "optional": true,
+     "doc": "The action that drinks. Default 'flask'."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a sip takes. Halfway through it works; until then a blow or a roll ends it and the sip is kept. Default 1."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is called on its button. Default that of the action."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the drink."
+    },
+    "drunk": {
+     "type": "(who: any) => void",
+     "optional": true,
+     "doc": "Runs when a sip has worked."
+    }
+   }
+  },
   "FlatOptions": {
    "doc": "",
    "props": {
@@ -25104,7 +25872,7 @@
     "tall": {
      "type": "number",
      "optional": true,
-     "doc": "Metres tall."
+     "doc": "Metres tall. Default for the ready ones: as large as their road allows, for they are seen from above."
     },
     "color": {
      "type": "string",
@@ -25126,6 +25894,11 @@
      "optional": true,
      "doc": "Heals those around it: [metres, health per second]."
     },
+    "phases": {
+     "type": "FoePhaseOptions[]",
+     "optional": true,
+     "doc": "What it does as its health goes down: [{ at: 0.5, title: 'To me!', calls: '4 grunt' }, { at: 0.25, speed: 1.8 }]. The ready bosses have some; [] takes them away."
+    },
     "boss": {
      "type": "boolean",
      "optional": true,
@@ -25135,6 +25908,71 @@
      "type": "Record<string, any>",
      "optional": true,
      "doc": "Your own values, copied to foe.data."
+    }
+   }
+  },
+  "FoePhaseOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "number",
+     "optional": false,
+     "doc": "Share of its health at which it begins: 0.5."
+    },
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": "Shown when it begins."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "calls": {
+     "type": "string",
+     "optional": true,
+     "doc": "Who comes to its side: '4 grunt', or '4' of those this siege has most of."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Times as fast as before: 1.8, or 0.5."
+    },
+    "armour": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of the damage it shrugs off from now on, 0 to 0.95: 0.9 hides in its shell."
+    },
+    "heals": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of its full health that it gets back: 0.2."
+    },
+    "holds": {
+     "type": "number | [number, HoldLook]",
+     "optional": true,
+     "doc": "Puts so many towers near it out of action, until the players press them free: 2, or [2, 'web']. Ways: ice web vines sleep fire."
+    },
+    "fly": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres above the road from now on: 0 lands a flier, where cannons reach it."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds speed and armour last. Default: until the next phase."
+    },
+    "rest": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it stands still when it begins. Default 1.1 for a boss, 0 for others."
+    },
+    "run": {
+     "type": "(foe: Entity, siege: Siege) => void",
+     "optional": true,
+     "doc": "Whatever else: (foe, siege) => …."
     }
    }
   },
@@ -26953,6 +27791,86 @@
     }
    }
   },
+  "HookOptions": {
+   "doc": "",
+   "props": {
+    "reach": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it flies. Default 14."
+    },
+    "posts": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "What it holds fast on, so that it takes whoever threw it there: a tag, or several. Default 'post'; g.hook.post() makes such things."
+    },
+    "pulls": {
+     "type": "string | false | string[]",
+     "optional": true,
+     "doc": "What comes to whoever threw it: a tag, or several. What is too heavy stays, and he goes there. Default ['crate', 'enemy', 'pickup']; false for nothing."
+    },
+    "action": {
+     "type": "string",
+     "optional": true,
+     "doc": "The action that throws it. Default 'hook'."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second at which it takes him along. Default 19."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health it takes from somebody it catches. Default 4."
+    },
+    "swing": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Swings on what hangs in the open for as long as the button is held. Default true; false always flies on."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between two throws. Default 0.15."
+    },
+    "on": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "False: they do not have it yet. Give it later with hook.on = true."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the rope."
+    },
+    "model": {
+     "type": "Held",
+     "optional": true,
+     "doc": "What flies at its end: a library model, or one of your own, with its point along +Z. Default an iron claw."
+    }
+   }
+  },
+  "HookPostOptions": {
+   "doc": "",
+   "props": {
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres tall, for one that stands on the ground. Default 2.4."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of its band, or of its light. Default a warm orange."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "HowtoCardOptions": {
    "doc": "",
    "props": {
@@ -27709,6 +28627,16 @@
      "type": "string",
      "optional": true,
      "doc": "A name such as 'fire', for your own rules."
+    },
+    "move": {
+     "type": "string",
+     "optional": true,
+     "doc": "The move it was struck with, such as 'heavy'."
+    },
+    "leaves": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the blow leaves behind, such as 'burn': shells that only fire breaks ask for it."
     },
     "crit": {
      "type": "boolean",
@@ -30544,7 +31472,7 @@
     "every": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds until it can be used again."
+     "doc": "Seconds until it can be used again. Infinity: what is used up does not come back by itself, only with kit.slam.reset()."
     },
     "stock": {
      "type": "number",
@@ -30565,6 +31493,11 @@
      "type": "() => boolean | string",
      "optional": true,
      "doc": "Can it be used now? False, or the reason why not, which is shown: () => s.mana >= 20 || 'Not enough mana'."
+    },
+    "spent": {
+     "type": "string",
+     "optional": true,
+     "doc": "Said when it is asked for and no use is left: 'Rest at a fire to fill it'."
     },
     "on": {
      "type": "boolean",
@@ -32365,6 +33298,126 @@
      "type": "'good' | 'warn' | 'bad' | 'total'",
      "optional": true,
      "doc": "Colours it and gives it a sound. 'total' is the big last line."
+    }
+   }
+  },
+  "RestFlameOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is a fire 1.3 m high. Default 0.8."
+    },
+    "up": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres over the foot of the thing. Default: on top of it."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb. Default the colour of a wood fire."
+    }
+   }
+  },
+  "RestOptions": {
+   "doc": "",
+   "props": {
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the place is called: shown when its fire is lit, in the list of places and beside Continue on the title."
+    },
+    "lit": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Does it burn already? Default false: whoever comes first lights it."
+    },
+    "heals": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Health it gives back: all of it (default), so much, or none (false)."
+    },
+    "foes": {
+     "type": "string | boolean | (() => void)",
+     "optional": true,
+     "doc": "Who comes back while somebody rests. Default true: all foes with a mind who have fallen, but no boss, nobody tagged 'once' and nobody from g.waves; the others go home. A tag: only those. A function: it sets them up itself. false: nobody."
+    },
+    "saves": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Everything is kept here, so that \"Try again\" goes on from this place. Default true."
+    },
+    "upgrades": {
+     "type": "RestUpgradeOptions[]",
+     "optional": true,
+     "doc": "What can be bought here."
+    },
+    "money": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is paid with, a number in g.state by its name: 'shards' is g.state.shards."
+    },
+    "travel": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "One can go from here to other places that burn. Default false."
+    },
+    "flame": {
+     "type": "false | RestFlameOptions",
+     "optional": true,
+     "doc": "Its flames, or false for a bed or a bench."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "On the button, once it burns. Default 'Rest'."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from which it can be used. Default 2.6."
+    },
+    "run": {
+     "type": "(who: any, rest: Rest) => void",
+     "optional": true,
+     "doc": "Runs after every rest."
+    }
+   }
+  },
+  "RestUpgradeOptions": {
+   "doc": "",
+   "props": {
+    "id": {
+     "type": "string",
+     "optional": false,
+     "doc": "Its level is kept as g.state.upgrades[id]."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Default: the id."
+    },
+    "text": {
+     "type": "string | ((level: number) => string)",
+     "optional": true,
+     "doc": "What the next level does, in one line, or (level) => a line."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "cost": {
+     "type": "number | number[]",
+     "optional": true,
+     "doc": "What it costs. A list makes as many levels: [10, 25, 60]."
+    },
+    "run": {
+     "type": "(who: any, level: number) => void",
+     "optional": false,
+     "doc": "Makes it so. level: how far it has come, from 1. It runs again when somebody goes on from a checkpoint, so set values and do not add to them: (who, level) => { who.maxHp = 100 + 25 * level }."
     }
    }
   },
@@ -34169,14 +35222,14 @@
      "doc": "'easy', 'normal' or 'hard'. Default: what g.option('difficulty') says."
     },
     "keep": {
-     "type": "boolean | Entity",
+     "type": "boolean | Entity | BuildModel",
      "optional": true,
-     "doc": "The thing they are after. Default a little castle at the end of the road; false for none; or an entity of yours."
+     "doc": "The thing they are after. Default a little castle at the end of the road; a model of yours (a g.model, a library name, or a function that gives one) is put in its place; an entity stays where you put it; false for none."
     },
     "gate": {
-     "type": "boolean",
+     "type": "boolean | BuildModel",
      "optional": true,
-     "doc": "Dark gates where they come from. Default true."
+     "doc": "What they come out of. Default a dark gate; a model of yours, looking along +Z; false for none."
     },
     "power": {
      "type": "SiegePowerOptions",
@@ -34198,6 +35251,21 @@
      "optional": true,
      "doc": "The light runs from morning to sunset with the waves. Default true on a g.board."
     },
+    "why": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: no line after a wave that broke through, saying who it was, why, and what would help. The event 'why' comes all the same."
+    },
+    "card": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: no card with who comes next, who is left and the buttons for calling and speed; for a display of your own there are siege.waves, left, next, call()."
+    },
+    "marks": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: no rings, signs and bars on the foes."
+    },
     "streaks": {
      "type": "false | string[]",
      "optional": true,
@@ -34209,9 +35277,9 @@
      "doc": ""
     },
     "onClear": {
-     "type": "(n: number) => void",
+     "type": "(n: number, note: SiegeNote) => void",
      "optional": true,
-     "doc": ""
+     "doc": "A wave is over: its number, and how it went: { beaten, leaked, lost, why }."
     },
     "onLeak": {
      "type": "(foe: Entity) => void",
@@ -34266,7 +35334,7 @@
     "every": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds between one and the next. Default 0.8."
+     "doc": "Seconds between one and the next. Default 0.8, less for small and quick ones; never so little that they would walk into each other."
     },
     "road": {
      "type": "number",
@@ -35873,6 +36941,31 @@
     }
    }
   },
+  "TowerHoldOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it is over by itself. Default 12."
+    },
+    "taps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Presses that free it. Default 3; 0: nothing but time does."
+    },
+    "press": {
+     "type": "(left: number) => void",
+     "optional": true,
+     "doc": "Runs with every press, with how many are still needed."
+    },
+    "end": {
+     "type": "(freed: boolean) => void",
+     "optional": true,
+     "doc": "Runs when it is over; freed is true if somebody has freed it."
+    }
+   }
+  },
   "TownAdviserOptions": {
    "doc": "",
    "props": {
@@ -36821,6 +37914,76 @@
      "optional": true,
      "doc": "Shuts out targets, for example fliers: (e) => !e.is('flying')."
     },
+    "kind": {
+     "type": "string",
+     "optional": true,
+     "doc": "What its blows are made of. 'magic', 'fire', 'frost' and 'lightning' go through armour; 'blast' and 'pierce' shatter whoever is chilled. Default 'shot'."
+    },
+    "shots": {
+     "type": "number",
+     "optional": true,
+     "doc": "Shoots at so many at once. Default 1."
+    },
+    "salvo": {
+     "type": "number",
+     "optional": true,
+     "doc": "So many shots, one right after the other. Default 1."
+    },
+    "splash": {
+     "type": "number",
+     "optional": true,
+     "doc": "Hurts everybody within so many metres of where it lands, a third as much at the rim."
+    },
+    "bursts": {
+     "type": "number",
+     "optional": true,
+     "doc": "That blast breaks into so many smaller ones around it, each a third as strong."
+    },
+    "round": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Strikes everybody within reach at once, instead of one."
+    },
+    "jumps": {
+     "type": "number",
+     "optional": true,
+     "doc": "Leaps on to so many more close by, each time a fifth weaker."
+    },
+    "leaves": {
+     "type": "Leaves",
+     "optional": true,
+     "doc": "What it leaves behind: 'slow', 'burn', 'freeze', 'stun', 'poison', or ['burn', { seconds: 3, damage: 6 }]."
+    },
+    "against": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": "Times the damage for whoever has a tag: { flying: 2, boss: 1.5 }."
+    },
+    "pushes": {
+     "type": "number",
+     "optional": true,
+     "doc": "Throws a foe so many metres back along its road, a boss a quarter of that."
+    },
+    "marks": {
+     "type": "number",
+     "optional": true,
+     "doc": "Whom it hits takes so many times the damage from everybody, for 4 s: 1.3."
+    },
+    "grows": {
+     "type": "number",
+     "optional": true,
+     "doc": "Grows up to so many times as strong while it stays on the same one, within 3 s."
+    },
+    "grounds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Drags fliers down to the road for so many seconds, where cannons reach them."
+    },
+    "spills": {
+     "type": "['ice' | 'fire' | 'tar', number]",
+     "optional": true,
+     "doc": "What lies on the road where it lands, and for how many seconds: ['ice', 4] makes slow, ['tar', 4] makes slow and burns well, ['fire', 4] burns."
+    },
     "shot": {
      "type": "ShootOptions",
      "optional": true,
@@ -37480,6 +38643,51 @@
     }
    }
   },
+  "WardOptions": {
+   "doc": "",
+   "props": {
+    "blocks": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of all harm that it keeps off, and of the push. Default 0.8; 1 lets nothing through."
+    },
+    "breaks": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "What breaks it: the kind of a blow, or several. 'fire' (also what burns or explodes), 'ice', 'poison', 'heavy', 'blast', 'shot', 'stomp', 'pound', 'thrown', 'hook', 'parry', or a kind of your own. Left out: any blow, once it has taken enough."
+    },
+    "holds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Harm of that kind it takes until it breaks. Default: the first such blow breaks it; 40 where any blow does."
+    },
+    "back": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds after which it is there again. Default: never."
+    },
+    "daze": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds for which whoever wore it stands dazed. Default 1.6."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Default goes by what breaks it: pale blue against fire, ember against ice, sand against heavy blows."
+    },
+    "say": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "What players read when a blow does nothing, false for nothing. Default says what breaks it, for a kind of your own that something else is needed."
+    },
+    "broken": {
+     "type": "(who: any, by?: any) => void",
+     "optional": true,
+     "doc": "Runs when it breaks. The event 'ward' comes as well, also when it is there again."
+    }
+   }
+  },
   "WaterOptions": {
    "doc": "",
    "props": {
@@ -37547,6 +38755,11 @@
      "type": "number",
      "optional": true,
      "doc": "Speed of the current in metres per second, for streams and rivers."
+    },
+    "sfx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "What a stream sounds like to whoever is near its banks: by itself 'river', and 'fire' for lava. false: nothing."
     }
    }
   },
@@ -37672,9 +38885,9 @@
      "doc": "One line of what it does, shown while it is highlighted."
     },
     "facts": {
-     "type": "{ label: string; now: string | number; next?: string | number }[]",
+     "type": "{ label: string; now: string | number; next?: string | number; worse?: boolean }[]",
      "optional": true,
-     "doc": "Two or three numbers, shown as a small table: what it is now, and what it would become: [{ label: 'Reach', now: '4.6 m', next: '5.1 m' }]."
+     "doc": "Two or three numbers, shown as a small table: what it is now, and what it would become: [{ label: 'Reach', now: '4.6 m', next: '5.1 m' }]. worse: true shows the new one in red."
     },
     "off": {
      "type": "string | boolean",
@@ -37735,6 +38948,11 @@
      "type": "number",
      "optional": true,
      "doc": "Metres the thing reaches now."
+    },
+    "lit": {
+     "type": "(id: string | null) => void",
+     "optional": true,
+     "doc": "Runs when another choice is lit, with its id; with null when none is any more."
     }
    }
   },
@@ -38107,7 +39325,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'wall' | 'glide' | 'pound' | 'slide' | 'swim' | 'rope' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
+   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'wall' | 'glide' | 'pound' | 'slide' | 'swing' | 'swim' | 'rope' | 'hook' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -38217,6 +39435,10 @@
   "Held": {
    "is": "string | Sculpture | Object3D",
    "doc": "A library model by its name, one of g.model, or a three.js object: its origin is the grip, a blade points up."
+  },
+  "HoldLook": {
+   "is": "'none' | 'vines' | 'web' | 'ice' | 'sleep' | 'fire'",
+   "doc": ""
   },
   "HoleTop": {
    "is": "'flat' | 'arch' | 'point' | 'cut'",
@@ -38354,6 +39576,10 @@
    "is": "'fist' | 'bar' | 'flat' | 'point' | 'hook' | 'clip' | 'loose'",
    "doc": ""
   },
+  "PathName": {
+   "is": "'echo' | 'rain' | 'thunder' | 'salvo' | 'hunters' | 'shaker' | 'cluster' | 'rift' | 'glacier' | 'floe' | 'harpoon' | 'lance' | 'coil' | 'tar' | 'bearers' | 'furnace' | 'toll' | 'yard' | 'drums' | 'lookout'",
+   "doc": ""
+  },
   "PerilKind": {
    "is": "'laser' | 'fan' | 'cannon' | 'hammer' | 'sweeper' | 'spinner'",
    "doc": ""
@@ -38373,6 +39599,10 @@
   "PuddleKind": {
    "is": "'water' | 'ice' | 'mud' | 'oil' | 'glue'",
    "doc": ""
+  },
+  "Reason": {
+   "is": "'fly' | 'none' | 'gap' | 'armour' | 'healed' | 'fast' | 'many' | 'tough'",
+   "doc": "Why somebody got through: there was no tower, none that reaches fliers or that road, their armour, whoever healed them, their speed, their number, their toughness."
   },
   "RhythmLevel": {
    "is": "'normal' | 'easy' | 'hard' | 'expert'",
@@ -38716,6 +39946,14 @@
    "sig": "letGo(s: Seat): void",
    "doc": "Whoever dies in it falls out beside it, and whoever is no longer in the world leaves it empty. Either way nobody steers it any more."
   },
+  "loose": {
+   "sig": "loose(e: Entity, foe: Entity): void",
+   "doc": "One shot of a turret: its own, or a bolt from its top."
+  },
+  "nameOf": {
+   "sig": "nameOf: (l: Leaves) => StatusName",
+   "doc": "What a blow leaves behind, by its name."
+  },
   "noise2": {
    "sig": "noise2(x: number, y: number, seed?: number): number",
    "doc": "Smooth noise, about -1..1."
@@ -38759,6 +39997,10 @@
   "soilAt": {
    "sig": "soilAt: (g: Game, surface: string) => SurfaceDef",
    "doc": "What flies up from there: a path through snow is trodden snow."
+  },
+  "spanFor": {
+   "sig": "spanFor(spec: CreatureKind | CreatureLookOptions, tall: number): { wide: number; ahead: number; behind: number; }",
+   "doc": ""
   },
   "spot": {
    "sig": "spot(L: Line, t: number, side: number): TrackSpot",

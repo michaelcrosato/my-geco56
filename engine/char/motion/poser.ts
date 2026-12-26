@@ -100,14 +100,20 @@ export class Poser implements Look {
   place(dt: number) {
     if (this.old) { this.old.place(dt); return } const { c } = this, P = c.pivot
     if (c.lifted > 9 || this.perch_) { const p = this.perch_ ??= new Perch(c, () => c.height, () => c.radius, () => c._reach), a = c.anim.actions.find((x) => !x.ending && x.upper < 0.5); p.update(dt, c.lifted > 9 && !c.skills.state && c.alive, a?.clip.name.replace(/^.*[/:]/, '')); c._ob.position.add(p.off); if (p.turn) c._ob.quaternion.multiply(_q.setFromAxisAngle(UP, p.turn)); if (!c.lifted && !p.off.lengthSq()) this.perch_ = undefined }
-    P.rotation.set(0, 0, 0); P.scale.setScalar(1); P.position.x = P.position.z = 0
+    P.rotation.set(0, 0, 0); P.scale.setScalar(1); P.position.x = P.position.z = 0; this.hangs(dt)
   }
+  /** On the rope of a hook he hangs by his hands, and leans with it. */
+  private hangs(dt: number) {
+    const { c, rope } = this, on = c.skills.state === 'swing', k = this.hung = damp(this.hung, on ? 1 : 0, 12, dt); this.high = 0; if (!on && k < 0.01) { rope.copy(UP); return } if (on) rope.lerp(c.skills._up(_v), 1 - Math.exp(-20 * dt)).normalize()
+    const h = c.height, P = c.pivot; P.quaternion.setFromUnitVectors(UP, _w.copy(rope).applyQuaternion(_q.copy(c._ob.quaternion).invert())).slerp(_q.identity(), 1 - k); _v.set(0, -h, 0).applyQuaternion(P.quaternion); P.position.x = _v.x; P.position.z = _v.z; this.high = _v.y + h
+  }
+  private hung = 0; private high = 0; private readonly rope = new Vector3(0, 1, 0)
   snap() { if (this.old) return; this.spun = 0; this.join.clear(); this.springs.clear(); this.limbs.clear() }
 
   frame(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
     if (this.old) { this.old.frame(before, now, alpha, dt); return }
     if (now.still && now.tick !== this.still) { this.still = now.tick; this.snap() }
-    this.c.pivot.position.y = this.climb.at(before, now, alpha)
+    this.c.pivot.position.y = this.climb.at(before, now, alpha) + this.high
     // Seconds of the game, not of the screen: in slow motion his joins and springs are slow too. Who has not been drawn for a while begins anew.
     const t = (now.tick + alpha) * STEP; dt = t - this.drawn; if (dt > 0.2) this.snap()
     const { c, pose: p, was, join, springs, limbs, body } = this, q = this.moment(before, now, alpha); this.find(before, now, q, this.lifted())

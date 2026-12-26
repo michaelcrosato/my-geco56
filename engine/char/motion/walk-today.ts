@@ -20,7 +20,7 @@ import './skills-today'
 
 const _v = new Vector3(), _n = new Vector3()
 /** What it looks like while it does something special. */
-export const POSES: Record<string, string> = { wall: 'wall_slide', hang: 'ledge_hang', pull: 'jump', climb: 'climb', rope: 'climb', rail: 'rail_stand', zip: 'rope_hang', glide: 'glide', pound: 'pound', slide: 'slide_loop' }
+export const POSES: Record<string, string> = { wall: 'wall_slide', hang: 'ledge_hang', pull: 'jump', climb: 'climb', rope: 'climb', rail: 'rail_stand', zip: 'rope_hang', hook: 'hook_fly', swing: 'swing_hang', glide: 'glide', pound: 'pound', slide: 'slide_loop' }
 const SLOW: Record<string, string> = { back: 'back_walk', strafe_left: 'strafe_left_walk', strafe_right: 'strafe_right_walk' }
 
 /** Loops by name and how much of each, in the order in which they came. It is emptied and filled on every step, so it keeps its room and makes nothing anew. */
