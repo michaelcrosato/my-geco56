@@ -35,9 +35,8 @@ export async function readConfig(entry) {
   return { files, config, why: config ? '' : why || 'game() is not called as soon as its files are read' }
 }
 /** The parts of it that are plain: texts, numbers, lists and tables. A place that only the running game knows is given to `gap` and left out. */
-export function plain(v, gap = () => {}, at = '') {
-  if (v === NOTHING) { gap(at); return }
-  if (Array.isArray(v)) return v.map((x, i) => plain(x, gap, `${at}[${i}]`)).filter((x) => x !== undefined)
-  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).flatMap(([k, x]) => { const p = plain(x, gap, at ? `${at}.${k}` : k); return p === undefined ? [] : [[k, p]] }))
-  return typeof v === 'function' || typeof v === 'symbol' ? undefined : v
+export function plain(v, gap = () => {}, at = '', done = new Map()) {
+  if (v === NOTHING) { gap(at); return } if (!v || typeof v !== 'object') return typeof v === 'function' || typeof v === 'symbol' ? undefined : v
+  if (done.has(v)) return done.get(v); done.set(v, undefined) // levels may know the next one and the one before: each is gone through once, and never in a circle
+  const out = Array.isArray(v) ? v.map((x, i) => plain(x, gap, `${at}[${i}]`, done)).filter((x) => x !== undefined) : Object.fromEntries(Object.entries(v).flatMap(([k, x]) => { const p = plain(x, gap, at ? `${at}.${k}` : k, done); return p === undefined ? [] : [[k, p]] })); done.set(v, out); return out
 }
