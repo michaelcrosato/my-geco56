@@ -138,6 +138,10 @@ export class Door extends Entity {
   }
   /** @internal Goes through on this step and has it open before him: by his hand, by his shoulder, by his nose. A locked one stays shut. */
   pushedBy(e: Entity) { if (this.locked) return false; if (!this.want && !this.open(e)) return false; this.stayT = 1.4; this.pusher = e; return true }
+  /** @internal Would it fly open before somebody who runs into it? */ yields(e: Entity) { return !this.auto && this.swings && !this.locked && this.t < 0.3 && !this.want && !this.against(e as Walker) && this.due(e as Walker) < 0.2 }
+  /** @internal It does: told as 'burst'. */ bursts(e: Entity) { if (!this.pushedBy(e)) return; this.rattle(1); this.emit('burst', e) }
+  /** @internal Where one stands who pulls it open: beside the latch, out of the way of the leaf. */
+  aside(e: Entity, to: Vector3) { const p = this.own(_p.copy(e.pos).sub(this.pos)), l = this.leaves[0], x = this.leaves.length > 1 ? clamp(p.x, -0.2, 0.2) : -Math.sign(l.x) * (this.width / 2 + 0.22), z = Math.sign(p.z) * (this.leaves.length > 1 ? this.width / 2 + 0.25 : 0.5); return to.set(x, 0, z).applyQuaternion(this.quat).add(this.pos) }
   /** Does it come towards him, so that he cannot push it? */ private against(e: Walker) { return this.t < 0.5 && (!!this.swing || this.t > 0.05) && this.depth(e) > 0 }
   /** How far a leaf has to be open to keep clear of him, 0 to 1. */
   private needs(e: Walker) {

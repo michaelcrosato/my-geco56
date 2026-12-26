@@ -11165,8 +11165,8 @@
     },
     {
      "name": "part",
-     "sig": "part: 'all' | 'arms' | 'arm' | 'legs' | 'head'",
-     "doc": ""
+     "sig": "part: 'all' | 'upper' | 'arms' | 'arm' | 'legs' | 'head'",
+     "doc": "upper: all but the legs."
     },
     {
      "name": "side",

@@ -117,7 +117,7 @@ export interface MoveLook {
   /** Seconds of the clip, for the whole move or for each beat: so hand, sound and picture meet. */ cut?: [number, number] | Record<string, [number, number]>
   /** What drives the clip. rise: his speed upwards. A function says how far through it is, 0..1; b: his measures in metres. */ by?: 'time' | 'way' | 'rise' | ((c: Cue, b: { readonly hip: number }) => number)
   /** A pose by hand from stances.ts, alone or over the clip for the parts it names. */ stance?: string
-  part?: 'all' | 'arms' | 'arm' | 'legs' | 'head'
+  /** upper: all but the legs. */ part?: 'all' | 'upper' | 'arms' | 'arm' | 'legs' | 'head'
   /** Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn. */ side?: 'foot' | 'hand' | 'wall' | 'turn'
   /** level: without the height and travel recorded in it. way: as high over the place where he ends up as they were then. A number: as recorded, but so many metres higher for somebody 1.78 m tall, or lower below 0. seat: down on what he sits or lies on (Cue.seat). */ hips?: 'clip' | 'level' | 'way' | 'seat' | number
   /** Whole turns by formula, done after a share of the flight. */ turn?: { axis: 'x' | 'y' | 'z'; rounds: number; by?: number }

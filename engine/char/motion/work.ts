@@ -7,7 +7,7 @@ import { STEP } from '../../core/time'
 import type { Door } from '../../world/level/doors'
 import { Prop } from '../../world/props'
 import { handsOf, type Body } from './body'
-import { clearOf, gripPlace, guess, spotOn, type How, type Spot } from './knobs'
+import { clearOf, gripPlace, guess, spotOn, TwistKnob, type How, type Spot } from './knobs'
 import type { Grip, LimbName, V3 } from './move'
 
 const _p = new Vector3(), _q = new Quaternion(), _v = new Vector3(), _w = new Vector3(), _r = new Quaternion()
@@ -45,7 +45,7 @@ const bends = (b: Body, d: number, y: number) => { const more = Math.hypot(d, y 
 /** Finds where his hands go, from where he is now. */
 export function seek(b: Body, w: Work) {
   const { e } = w; if (w.how === 'door' && 'latch' in e && latches(b, w, e as Door)) return; const at = e.parent ? e.place : e.pos; _r.identity(); for (let x: Entity | undefined = e; x; x = x.parent) _r.premultiply(x.quat); const him = _p.set(b.pos.x - at.x, b.pos.y + b.shoulder - at.y, b.pos.z - at.z).applyQuaternion(_q.copy(_r).invert())
-  w.spot = spotOn(e, w.how, him.clone(), b.pos.y - at.y, b.shoulder, w.o.grip)
+  w.spot = spotOn(e, w.how, him.clone(), b.pos.y - at.y, b.shoulder, w.o.grip); if (w.how === 'key') { const g = w.spot.left; w.spot.left = w.spot.right = { host: new TwistKnob(e, g), kind: 'point', palm: 'bar', at: { x: 0, y: 0, z: 0 }, out: { x: 0, y: 0, z: 1 }, along: { x: 1, y: 0, z: 0 } } }
 }
 /** A door offers its latches. Who comes at a run or a walk pushes the leaf beside it with his palm, who stands before it takes hold of it. */
 function latches(b: Body, w: Work, d: Door): boolean {
@@ -72,7 +72,7 @@ export function onIt(b: Body, first: string): boolean | '' {
   const w = b.work, l = b.now; if (!w || !w.e.alive && !w.over) return ''; w.t += STEP; if (w.t >= (w.o.own ? TRY : SOON) - 1e-6 || !b.flows) w.does()
   if (w.out < 0) {
     if (!w.e.alive) return ''; l.t = 0; if (w.t > STEP * 1.5 && b.speed > 0.5) seek(b, w); const d = off(b, w), far = Math.max(w.near, 0.94 * reachOf(b, _v.y, true)); w.way = clamp(WAY[0] + WAY[2] * Math.abs(_v.y - b.pos.y - 0.75 * b.shoulder) * 1.78 / b.h, WAY[0], WAY[1]); if (l.x.m.beats?.reach) l.stretch = 1
-    if (d > far + b.speed * w.way * 0.85) return w.t > TRY ? '' : false; w.out = w.t; grasp(b, w); return false
+    if (d > far + b.speed * w.way * 0.85) return w.t > TRY ? '' : false; w.out = w.t; grasp(b, w); if (b.speed > 1 && _v.y - b.pos.y < 0.5 * b.shoulder) b.jolt('scoop', clamp(1.3 - (_v.y - b.pos.y) / b.shoulder)); return false
   }
   if (b.beat === 'reach') {
     const d = off(b, w), y = _v.y, stands = !!b.lead || b.pad.push < 0.15; w.still = !b.lead && b.speed < 0.3 ? w.still + STEP : 0; if (w.t - w.out < w.way - STEP || w.t < TRY && (d > Math.max(w.near, reachOf(b, y, true)) || stands && (b.lead || w.still < bends(b, d, y)))) l.t = Math.min(l.t, l.x.ends[0] - 1.5 * STEP); return false
@@ -81,7 +81,8 @@ export function onIt(b: Body, first: string): boolean | '' {
 }
 /** His hands take hold: one, or both if it needs them and both are free. */
 export function grasp(b: Body, w: Work, way = w.way) {
-  const { left, right, both } = w.spot; w.limbs.length = 0; if (both && !b.load && handsOf(b.body.x.m) < 1) { b.hold('handL', left, way); b.hold('handR', right, way); w.limbs.push('handL', 'handR'); return }
+  const { left, right, both } = w.spot; w.limbs.length = 0; if (w.how === 'plate') { const foot = b.phase < 0.5 ? 'footL' : 'footR'; b.hold(foot, left, way); w.limbs.push(foot); return }
+  if (both && !b.load && handsOf(b.body.x.m) < 1) { b.hold('handL', left, way); b.hold('handR', right, way); w.limbs.push('handL', 'handR'); return }
   const l = both ? undefined : handFor(b, left), limb = l ?? handFor(b, right); if (!limb) return; b.hold(limb, limb === 'handL' ? left : right, way); w.limbs.push(limb); b.now.side = limb === 'handL' ? 0 : 1
 }
 /** Is it something of our own making, that opens and shuts by itself? */

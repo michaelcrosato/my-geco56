@@ -233,7 +233,7 @@ export class Runner implements Rules, Maker {
   private clocks() { (this.c as any).anim?.advance(STEP, 0) }
   /** His feet: half a round for each step, as many steps a second as his speed asks for. */
   private feet() {
-    const { b, c } = this, s = c.pacing, name = b.body.name, low = name in LOW; b.going = b.m.grounded && s > (low ? 0.05 : 0.25) && !c.burst && (low || name === 'go' || name === 'crouch'); if (!b.going) return
+    const { b, c } = this, s = c.pacing, name = b.body.name, low = name in LOW; b.going = b.m.grounded && s > (low ? 0.05 : 0.25) && !c.burst && (low || name in ON); if (!b.going) return
     const was = b.phase * 2 | 0, p = b.phase + stepsAt(s, c.height) * (low ? QUICK : 1) / 2 * STEP; b.phase = p >= 1 ? p - 1 : p; if ((p * 2 | 0) === was) return
     b.steps++; const P = b.print, foot = P.foot = p >= 1 ? 0 : 1, k = (foot ? -0.055 : 0.055) * c.height, y = P.yaw = c.yaw; P.x = c.pos.x + Math.cos(y) * k + c.vel.x * 0.05; P.y = c.pos.y; P.z = c.pos.z - Math.sin(y) * k + c.vel.z * 0.05; this.ways.trod(b)
   }
@@ -299,6 +299,6 @@ export class Runner implements Rules, Maker {
   }
 }
 /** Kilograms that somebody with hands runs out of his way; what is heavier he takes hold of and pushes. */ const EASY = 20
-/** Ways of going in which his feet push: they go round however slow he is. */ const LOW: Record<string, true> = { push: true, pull: true, drag: true }; /** And in short steps, so many times as quick. */ const QUICK = 1.45
+/** Ways of going in which his feet push: they go round however slow he is. */ const LOW: Record<string, true> = { push: true, pull: true, drag: true }; /** And in short steps, so many times as quick. */ const QUICK = 1.45, /** In these his legs go as he goes. */ ON: Record<string, true> = { go: true, crouch: true, burst: true }
 /** What he held on to is no more. */ const gone = (b: Body) => { const h = b.grip?.host, e = h && 'matrix' in h ? h.e : h; return !!e && !e.alive }
 const WHERE: Record<Stance, string> = { ground: 'on the ground', air: 'in the air', hold: 'holding on to something', water: 'in the water', down: 'down' }

@@ -13,8 +13,8 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
     water: ['climb_out', 'leap_out', 'kick_up'], down: ['roll_out', 'spring_up'],
   },
   roll: { ground: ['dive', 'roll'], air: ['breakfall', 'dive'], down: ['roll_aside', 'roll'] },
-  crouch: { ground: ['slide', 'lower', 'crouch'], air: ['pound'], hold: ['let_go'], water: ['sink'] },
-  use: { ground: ['set_down', 'door', 'use'], air: ['use' /* what he carries is thrown */], hold: ['use'], water: ['use'] },
+  crouch: { ground: ['set_down' /* what he carries */, 'slide', 'lower', 'crouch'], air: ['pound'], hold: ['let_go'], water: ['sink'] },
+  use: { ground: ['door', 'use'], air: ['use' /* what he carries is thrown */], hold: ['use'], water: ['use'] },
   attack: { ground: ['finish', 'charge', 'dash_cut', 'rising_cut', 'cut'], air: ['plunge', 'air_cut'] },
   // The world may start a move only if that is quicker than not doing it, or if the stick asks for it. All else it wants is a habit.
   world: {
@@ -24,7 +24,8 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   },
 }
 /** Moves that no list asks for: others lead to them, or a blow does. Sets may bring more such moves; one that says what starts it has to stand in a list above. */
-const FOLLOW = ['belly', 'stagger', 'knockdown'] as const
+const FOLLOW = ['belly', 'stagger', 'knockdown', 'touch', 'button', 'lever', 'valve', 'crank', 'pump', 'key', 'cord', 'plate', 'drawer', 'chest', 'take', 'put', 'work', 'read', 'knock', 'talk', 'lift', 'toss', 'pull', 'drag', 'sit', 'lie', 'lean', 'kneel',
+  'seated', 'lying', 'leaning', 'kneeling', 'stand_up', 'rises', 'chop', 'mine', 'hammer', 'dig', 'sweep', 'pour', 'plant', 'pluck', 'eat', 'drink', 'wave', 'nod', 'shake', 'point', 'beckon', 'shrug', 'give'] as const
 /** Every move of the plan. */
 export const NAMES: readonly string[] = [...new Set([...Object.values(LAW).flatMap((on) => Object.values(on).flat()), ...FOLLOW])]
 

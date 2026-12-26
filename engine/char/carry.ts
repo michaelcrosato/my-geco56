@@ -104,7 +104,7 @@ function lift(g: Game, e: Entity, who: any, o: CarryOptions) {
 /** By its size: in one hand, in both arms, or over the head what one would not see past. */
 export const holdOf = (e: Entity, o?: CarryOptions) => { if (o?.hold) return o.hold; const s = boxOf(e).getSize(_w), most = Math.max(s.x, s.y, s.z); return most < 0.36 ? 'one' : most < 0.78 ? 'front' : 'over' }
 /** What the button does with it now. */
-const saysOf = (l: Entry) => l.o.throw === 0 || l.load && l.who.pacing < 0.5 && l.who.grounded ? t`Put down` /* button: what somebody carries, max 14 */ : t`Throw` /* button: what somebody carries, max 14 */
+const saysOf = (l: Entry) => l.o.throw === 0 ? t`Put down` /* button: what somebody carries, max 14 */ : t`Throw` /* button: what somebody carries, max 14 */
 /** Holds what is carried where it belongs. Runs after everything has moved. */
 export function stepLoads(g: Game, dt: number) {
   const list = loadsOf(g); for (let i = list.length - 1; i >= 0; i--) {
