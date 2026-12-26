@@ -33,7 +33,7 @@ game({
 
     const golem = (b: Bowl, i: number, blue: boolean) => { const a = i * 0.9 + 0.4 /* away from the hearth and from where he comes up */, e = g.creature({ kind: 'golem', material: 'smooth', ...GLAZE[blue ? 'blue' : 'white'] }, { pos: [b.at[0] + Math.sin(a) * b.r * 0.55, b.at[1], b.at[2] + 1 + Math.cos(a) * b.r * 0.5], rot: Math.PI, tall: 1.8, hp: 45, tag: 'enemy', brain: { kind: 'melee', damage: 12, sight: 6, leash: 10, roam: 2 } }); if (blue) e.ward({ breaks: 'fire', color: '#4f8dff' }); return e }
     for (const b of BOWLS) for (let i = 0; i < b.blue + b.white; i++) golem(b, i, i < b.blue)
-    const lid = s.lid = g.creature({ kind: 'golem', material: 'smooth', ...GLAZE.blue, hat: 'crown' }, { pos: [0, 10, 102], rot: Math.PI, tall: 4, hp: 260, tag: ['enemy', 'boss'], name: 'The Lid', brain: { kind: 'boss', damage: 18 } }); lid.ward({ breaks: 'hook', blocks: 0.9, back: 16, daze: 5, color: '#ffd9a0' }); lid.on('incoming', (i) => { i.push = 0 }) /* nobody shoves him into the tea */; lid.on('death', () => hearth(BOWLS[3]))
+    const lid = s.lid = g.creature({ kind: 'golem', material: 'smooth', ...GLAZE.blue, hat: 'crown' }, { pos: [0, 10, 102], rot: Math.PI, tall: 4, hp: 260, tag: ['enemy', 'boss'], name: 'The Lid', brain: { kind: 'boss', damage: 18, sight: 22 } }); lid.ward({ breaks: 'hook', blocks: 0.9, back: 16, daze: 5, color: '#ffd9a0' }); lid.on('incoming', (i) => { i.push = 0 }) /* nobody shoves him into the tea */; lid.on('death', () => hearth(BOWLS[3]))
 
     g.on('death', 'enemy', (e: Creature) => { g.shatter(e, { from: hero.pos }); g.loot(e, { gem: e === lid ? 9 : 2 }, () => s.gems++) })
     hero.on('death', () => g.lose({ text: 'The tea has gone cold.' }))
