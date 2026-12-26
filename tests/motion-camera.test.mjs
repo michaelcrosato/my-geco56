@@ -85,11 +85,13 @@ test('in narrow places it stays with him: over the top out of a corner, round on
   } assert.deepEqual(bad, [])
 })
 
+/** The moves one after another, without a hop of less than a quarter of a second over the crest of a hill: whether he leaves the ground there hangs on a hand's breadth of his way. */
+const movesOf = (F) => { const l = []; for (const { move } of F) l.at(-1)?.[0] === move ? l.at(-1)[1]++ : l.push([move, 1]); return l.filter(([m, n]) => m !== 'fall' || n >= 15).map(([m]) => m).filter((m, i, k) => m !== k[i - 1]).join(' ') }
 test('a controller, two thumbs and keys do at every station of the yard what it shows, and the camera shows all of it', async () => {
   const seen = {}; for (const by of ['', 'pad', 'touch', 'keys']) {
     const { s } = await yard('ring'), { g } = s, Y = g.state.yard; for (const { id, show, face = 0 } of Y.stations) {
       // Eight ways are too few to run round a post by the numbers.
-      if (by === 'keys' && id === 'target') continue; Y.begin(Y.start(id)); await s.tick(24); s.frame(); const F = await watch(s, show, { by, ahead: face }), moves = F.map((f) => f.move).filter((m, i, l) => m !== l[i - 1]).join(' '), r = operator(F), end = F.at(-1).at; if (!by) g.player.input.free(); await s.tick(20)
+      if (by === 'keys' && id === 'target') continue; Y.begin(Y.start(id)); await s.tick(24); s.frame(); const F = await watch(s, show, { by, ahead: face }), moves = movesOf(F), r = operator(F), end = F.at(-1).at; if (!by) g.player.input.free(); await s.tick(20)
       if (!by) seen[id] = { moves, end }; else { assert.equal(moves, seen[id].moves, `${id} by ${by}`); assert.ok(by === 'keys' || Math.hypot(end[0] - seen[id].end[0], end[2] - seen[id].end[2]) < 0.8 /* alone each station ends at the same place; one after another it matters which foot was ahead at the end of the one before */, `${id} by ${by}: he ends at ${end} instead of ${seen[id].end}`); assert.equal(g.player.device, { pad: 'gamepad', touch: 'touch', keys: 'keyboard' }[by]) }
       assert.ok(!r.inside && !r.gone && r.hidden < 0.06 && r.off < 0.02 && r.far < 7.6 && r.near > 1.9 && (id === 'target' ? r.turn < 3.7 : r.turn < 1.5 && r.own < 10.5 && r.jerk < 120), `${id} by ${by || 'the book'}: ${told(r)}`)
     } await fine(s)
