@@ -1,0 +1,112 @@
+// What holds for every picture, whatever is in it: what a pass is drawn with, what each view keeps for itself, what ends with a scene, and what a device gives up that cannot keep up.
+import test from './part.mjs'
+import assert from 'node:assert/strict'
+import { play } from './harness.mjs'
+
+const YARD = `g.sky({ time: 9, weather: 'clear' }); g.plane({ size: 60 }); const hero = g.state.hero = g.character('ranger_f', { control: true, pos: [0, 0] })`
+
+test('every pass is drawn with the values and pictures it has now: the first picture, the next, two views, another quality', async () => {
+  const s = await play(`${YARD}; g.render.pipeline.post.rays = 1; g.render.over('own', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(tMap, tMapS, uv, 0); }')`, { tool: { quality: 'high' }, page: { width: 640, height: 360 } })
+  const bad = await s.eval((g) => {
+    const r = g.render, P = r.pipeline, { gpu } = r, { run } = P, bad = [], seen = new Set(); let when
+    P.run = function (x, ...a) { run.call(this, x, ...a); seen.add(x.name); const d = gpu.dress(x), was = d.block.data.slice(); if (d.block.fill(d.values)) bad.push(`${when}: numbers of ${x.name}`); d.block.data.set(was); for (const p of d.pics) if (gpu.picture(p.u.value, p.type).stamp !== p.stamp) bad.push(`${when}: ${p.name} of ${x.name}`) }
+    const look = (rig, a) => { const d = r.sun.position.clone().normalize().applyAxisAngle(g.scene.up, a); rig.look([0, 1.6, 0], [d.x * 20, 1.6 + d.y * 20, d.z * 20]) }
+    for (const [name, change] of [['one view', () => look(g.camera, 0.1)], ['turned', () => look(g.camera, 0.2)], ['two views', () => { r.split(2); look(r.rigs[0], 0.3); look(r.rigs[1], -0.3) }], ['two again', () => {}], ['low quality', () => { r.split(1); r.setQuality('low') }]]) { when = name; change(); __geco.draw() }
+    P.run = run; return { bad, seen: ['sun mask', 'sun rays', 'own', 'grade', 'light meter'].filter((n) => !seen.has(n)) }
+  })
+  assert.deepEqual(bad, { bad: [], seen: [] }); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+test('every eye gets used to the light by itself, also in a picture of another size', async () => {
+  const s = await play(YARD, { tool: { quality: 'medium' }, page: { width: 640, height: 360 } })
+  const r = await s.eval((g) => {
+    const r = g.render, P = r.pipeline, { run } = P, log = []; P.run = function (x, on, o) { if (x.name === 'light meter') log.push({ was: x.uniforms.tPrev.value, now: on.colors[0].of, speed: x.uniforms.speed.value }); return run.call(this, x, on, o) }
+    r.split(2); for (let i = 0; i < 3; i++) __geco.draw(1 / 60); r.scale = 0.7; r.resize(); __geco.draw(1 / 60); P.cut(); __geco.draw(1 / 60); P.run = run
+    return log.map((x, i) => ({ own: i < 2 ? null : x.was.tex === log[i - 2].now, other: i > 0 && x.was.tex === log[i - 1].now, speed: x.speed }))
+  })
+  assert.equal(r.length, 10); assert.ok(r.slice(2).every((x) => x.own && !x.other), JSON.stringify(r)); assert.deepEqual(r.map((x) => x.speed === 1), [false, true, ...Array(6).fill(false), true, true], 'at once when it opens and after a cut, slowly in between'); await s.close()
+})
+
+test('stages, effects and painted pictures end with their scene, those of a plugin stay, and a plugin may light a scene that begins', async () => {
+  const s = await play(`import { game, THREE, Work } from 'geco'
+const paint = 'fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(uv, 0, 1); }', same = 'fn paint(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(tMap, tMapS, uv, 0); }', kept: any = {}
+game({ title: 'Ends', plugins: [{ name: 'mine', install(g) { g.render.pipeline.stages.late.push(() => {}); g.render.over('always', same) }, sceneStart(g) { g.light({ pos: [0, 2, 0] }); g.render.over('begins', same) } }], play(g) {
+  const P = g.render.pipeline; g.plane({ size: 20 }); P.stages.solid.push(() => {}); P.keeps.picture++; P.needsCopy++; g.render.over('own', same)
+  const show = (map: THREE.Texture) => g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map })), { pos: [0, 1, 4] }); show(g.render.paint('mine', 64, paint)); show(kept.shown ??= g.render.paint('kept', 64, paint)); kept.later ??= g.render.paint('for later', 64, paint); g.state.show = () => show(kept.later); g.state.kept = kept
+} })`), r = []
+  const look = () => s.eval((g) => { const P = g.render.pipeline; return { stages: Object.values(P.stages).map((l) => l.length), after: P.after.map((x) => x.name), keeps: P.keeps.picture, needs: P.needsCopy, lamps: g.render.lamps.length, pictures: g.render.info.pictures } })
+  for (let i = 0; i < 5; i++) { await s.run(0.2); r.push(await look()); if (i < 4) await s.eval(async (g) => { g.go('play', {}, 0); await __geco.run(0.1) }) }
+  for (const x of r) { const { pictures, ...rest } = x; assert.deepEqual(rest, { stages: [0, 1, 1], after: ['always', 'begins', 'own'], keeps: 1, needs: 1, lamps: 1 }) } assert.ok(r[4].pictures <= r[1].pictures, r.map((x) => x.pictures).join())
+  const cards = () => s.eval((g) => [!!g.state.kept.shown.card, !!g.state.kept.later.card]); assert.deepEqual(await cards(), [true, false], 'what the next scene shows stays'); await s.eval((g) => { g.state.show() }); await s.run(0.1); assert.deepEqual(await cards(), [true, true], 'and what it shows later comes again'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+test('a level without power leaves no darkness behind for the scene after it', async () => {
+  const s = await play(`import { game } from 'geco'
+game({ title: 'Dark', play(g) { const l = g.level('#####\\n#S..#\\n#...#\\n#####', { legend: { S: 'mark' } }); l.power = 0 }, scenes: { hill(g) { g.sky(); g.plane({ size: 40 }) } } })`)
+  const at = () => s.eval((g) => { const P = g.render.pipeline; return [P.dim, P.room] }); await s.run(0.2); assert.equal((await at())[0], 0); await s.eval(async (g) => { g.go('hill', {}, 0); await __geco.run(0.2) }); assert.deepEqual(await at(), [1, 0]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('the picture fits its place on the page when only that changes, and a window that goes to a sharper display', async () => {
+  const s = await play(YARD, { tool: { quality: 'high' }, page: { width: 640, height: 360 } }), size = () => s.eval((g) => { __geco.draw(); const { width, height } = g.render.canvas; return [width, height, +g.camera.three.aspect.toFixed(3)] }); assert.deepEqual(await size(), [640, 360, 1.778])
+  await s.eval((g) => { g.root.style.width = '320px' }); await s.page.waitForFunction(() => __geco.g.render.stale, null, { timeout: 20000 }); assert.deepEqual(await size(), [320, 360, 0.889]); await s.eval((g) => { g.root.style.width = '' }); await s.page.waitForFunction(() => __geco.g.render.stale, null, { timeout: 20000 })
+  const cdp = await s.page.context().newCDPSession(s.page); await cdp.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 360, deviceScaleFactor: 2, mobile: false }); await s.page.waitForFunction(() => devicePixelRatio === 2); assert.deepEqual(await size(), [1280, 720, 1.778]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+/** What a device does in so many seconds whose card needs so many milliseconds for a picture: at full quality, after one step down, after two. clock: does it say so itself? cap: the browser shows a picture every so many milliseconds at best. */
+const budget = (s, cost, { seconds = 180, clock = false, cap = 1000 / 60 } = {}) => s.eval((g, [cost, seconds, clock, cap]) => {
+  const r = g.render, { hold } = g.tool, out = []; g.tool.hold = false; r.setQuality('high'); r.fps = 60; r.slow = 0; let was = '0 1'
+  for (let t = 0; t < seconds;) { const ms = cost[r.lean] * r.scale ** 2, dt = Math.max(cap, ms) / 1000; r.gpu.time = clock ? ms : 0; r.gpu.took = ms + 1; r.measure(Math.min(0.1, dt)); t += dt; const now = `${r.lean} ${+r.scale.toFixed(2)}`; if (now !== was) out.push([Math.round(t), was = now]) }
+  g.tool.hold = hold; r.setQuality('high'); return out
+}, [cost, seconds, clock, cap])
+test('a device that cannot keep up gives up what it must once, and does not try the same again and again; one that shows few pictures to save power gives up nothing', async () => {
+  const s = await play(YARD, { tool: { quality: 'high' }, page: { width: 1600, height: 900 } })
+  for (const clock of [false, true]) {
+    const poor = await budget(s, [22, 10, 6], { clock }), ends = poor.at(-1)[1]; assert.ok(poor.length > 0 && poor.length < 9 && ends === '1 1', `clock ${clock}: ${JSON.stringify(poor)}`)
+    assert.deepEqual(await budget(s, [9, 6, 4], { clock, cap: 1000 / 30 }), [], 'thirty pictures a second, and the card rests'); assert.deepEqual(await budget(s, [12, 8, 5], { clock }), [])
+    const slow = await budget(s, [60, 40, 30], { clock, seconds: 60 }); assert.ok(+slow.at(-1)[1].split(' ')[1] < 0.8, `${JSON.stringify(slow)}`)
+  }
+  // The first steps give up shadows and beams: the pictures they were drawn on go with them.
+  const mb = await s.eval((g) => { const r = g.render, out = []; for (const lean of [0, 1, 0]) { r.lean = lean; r.afford(); __geco.draw(); out.push([r.info.mb, r.pipeline.sets.size]) } return out }); assert.ok(mb[1][0] < mb[0][0] - 20 && mb.every((x) => x[1] === 1), JSON.stringify(mb)); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('what a picture was drawn on in another size is given back when nobody draws on it any more, and the wires of a fence stay wires at every quality', async () => {
+  const s = await play(`${YARD}; g.box({ pos: [3, 1], mat: 'fence_chainlink' })`, { tool: { quality: 'high' }, page: { width: 640, height: 360 } }), sizes = () => s.eval((g) => [...g.render.pipeline.sets.values()].map((t) => t.w))
+  await s.eval((g) => { const r = g.render; r.split(2); __geco.draw(); r.whole = true; __geco.draw(); r.whole = false; __geco.draw() }); assert.deepEqual(await sizes(), [640, 320]); await s.eval(() => { for (let i = 0; i < 310; i++) __geco.draw() }); assert.deepEqual(await sizes(), [320])
+  const m = await s.eval((g) => { const m = g.mat('fence_chainlink'); return [m.alphaToCoverage, m.alphaTest] }); assert.ok(m[0] && m[1] > 0, m.join()); await s.close()
+})
+test('a page that has no size yet does not decide how finely edges are drawn when it is large', async () => {
+  const s = await play(YARD, { tool: { quality: 'low' }, page: { width: 1280, height: 720 } })
+  const r = await s.eval(async (g) => { const r = g.render, { style } = g.root, was = style.cssText, all = []; for (const [w, h] of [[1, 1], [400, 300], [0, 0]]) { style.cssText = w ? `${was};width:${w}px;height:${h}px` : was; r.resize(); r.setQuality('low'); all.push(r.quality.msaa) } style.cssText = `${was};width:300px;height:200px`; r.setQuality('low'); style.cssText = was; r.resize(); await r.warm(); all.push(r.quality.msaa); return all })
+  assert.deepEqual(r, [0, 4, 0, 0]); await s.close()
+})
+
+test('of many lamps the nearest glow and throw shadows, for everybody at the screen; one that flickered shines as before', async () => {
+  const s = await play(`${YARD}; for (let i = 0; i < 60; i++) g.light({ pos: [30, 2, 60 - i], glow: true, power: 0.2 }); for (let i = 0; i < 6; i++) g.light({ pos: [i * 0.1, 3, 0], toward: [0, 0, 5], shadow: true }); g.state.far = g.light({ pos: [30, 3, 0], toward: [30, 0, 5], shadow: true }); g.state.lamp = g.light({ pos: [0, 2, 9], flicker: 1 })`, { page: { width: 640, height: 360 } })
+  const r = await s.eval(async (g) => {
+    const r = g.render, H = r.halos, nearest = () => { let z = Infinity; for (let i = 0; i < H.n; i++) z = Math.min(z, H.at.array[i * 4 + 2]); return z }, out = {}
+    r.split(2); r.rigs[0].look([0, 2, -4], [0, 1, 0]); r.rigs[1].look([30, 2, -4], [30, 1, 0]); for (let i = 0; i < 20; i++) __geco.draw(1 / 60); out.nearest = nearest(); out.shade = g.state.far._shine.shade
+    g.state.lamp.flicker = 0; for (let i = 0; i < 60; i++) __geco.draw(1 / 60); out.lamp = g.state.lamp._f; return out
+  })
+  assert.equal(r.nearest, 1); assert.ok(r.shade >= 0, 'the lamp before the second player has a shadow'); assert.ok(r.lamp > 0.99, `${r.lamp}`); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a lamp goes along with whoever is carried by somebody else', async () => {
+  const s = await play(`const ship = g.box({ pos: [10, 1, 5], rot: Math.PI / 2 }), gun = g.box({ size: 0.4 }); ship.attach(gun, [0, 2, 1]); g.state.l = g.light({ on: gun, pos: [0, 0, 1], toward: [0, 0, 5] })`)
+  await s.run(0.1); const r = await s.eval((g) => { __geco.draw(); const { _w, _d } = g.state.l; return [..._w.toArray(), ..._d.toArray()].map((v) => Math.round(v * 100) / 100 + 0) }); assert.deepEqual(r, [12, 3, 5, 1, 0, 0]); await s.close()
+})
+test('two views that look in different ways draw their shadows into the same maps', async () => {
+  const s = await play(YARD, { tool: { quality: 'low' }, page: { width: 640, height: 360 } })
+  const made = await s.eval((g) => { const r = g.render, P = r.gpu.pictures, { sheet } = P, made = []; r.split(2); r.rigs[0].follow(g.state.hero, 'top'); r.rigs[1].follow(g.state.hero, 'third'); __geco.draw(); P.sheet = function (name, ...a) { made.push(name); return sheet.call(this, name, ...a) }; for (let i = 0; i < 3; i++) __geco.draw(); P.sheet = sheet; return made })
+  assert.deepEqual(made, []); await s.close()
+})
+test('a portrait taken beside the game leaves its picture alone: the cones of its lamps, and what its view has kept', async () => {
+  const s = await play(`g.sky({ time: 'night' }); g.plane({ size: 60 }); const l = new THREE.SpotLight('#ffffff', 200, 30, 0.4); l.position.set(0, 6, 0); g.scene.add(l, l.target)`, { tool: { quality: 'high' }, page: { width: 640, height: 360 } })
+  await s.run(0.3); const r = await s.eval(async (g) => { const P = g.render.pipeline, seen = () => { const p = P.seens.get(g.camera.three); return p.kept && p.row }; for (let i = 0; i < 240; i++) { if (i % 40 < 6) g.portrait('panda', { turn: i / 1000, size: 64 + (i % 40) * 16 }); await __geco.tick(1); __geco.draw() } return { cones: g.render.gpu.turns.CONES, row: seen() } })
+  assert.equal(r.cones, true); assert.ok(r.row >= 240, `${r.row} pictures in a row`); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+test('in a pause the camera stands still, whatever the hero was doing', async () => {
+  const s = await play(YARD); const r = await s.eval(async (g) => {
+    const c = g.camera, h = g.state.hero, out = {}; for (const mode of ['first', 'third']) {
+      c.follow(h, mode); for (let i = 0; i < 40; i++) { await __geco.tick(1); __geco.draw() } c.yaw = 0; g.paused = true; h.vel.set(5, 0, 1); __geco.draw(); const at = c.three.position.clone(), q = c.three.quaternion.clone(); let far = 0; for (let i = 0; i < 240; i++) { __geco.draw(1 / 60); far = Math.max(far, at.distanceTo(c.three.position) + q.angleTo(c.three.quaternion)) } g.paused = false; out[mode] = far
+    } return out
+  })
+  assert.ok(r.first < 1e-3 && r.third < 1e-3, JSON.stringify(r)); await s.close()
+})
