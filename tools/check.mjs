@@ -106,7 +106,7 @@ export async function check(args, flags) {
     const dares = await s.page.evaluate(() => (window.__geco.g.challenges?.list ?? []).map((c) => c.id)), dare = dares.length && dares[['desktop', 'phone', 'portrait'].indexOf(device) % dares.length]; if (dare) { await step(`async (t) => { await t.start('challenge', '${dare}'); await t.wait(1) }`); await s.shoot(`${label}, challenge ${dare}`); await audit(s, label, 'challenge') }
     const x = { dares: dares.length, shots: s.shots, problems: await s.problems(), played, seen }; await s.close(); return x
   }
-  const FULL = / lies on | is cut: | column of single words/, own = codeFiles(b).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), kinds = /\bhud\b|\.(race|cup|match|siege|battle|encounter|rhythm|story|checkpoint|pickup|use)\s*\(/.test(own) ? undefined : /\.say\s*\(/.test(own) ? ['say'] : null // a game that draws a display of its own only shows what it uses
+  const FULL = / lies on | is cut: | column of single words/, own = codeFiles(b).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), kinds = /\bhud\s*\??\.\s*\w+\s*\(|\.(race|cup|match|siege|battle|encounter|rhythm|story|checkpoint|pickup|use)\s*\(/.test(own) ? undefined : /\.say\s*\(/.test(own) ? ['say'] : null // a game that draws a display of its own only shows what it uses
   /** Somebody who puts the phone down for a minute. */
   const lazy = async () => { // and who then plays round after round on it, to see what each leaves behind
     const s = await need(b, { ...opening(flags, b), device: b.config?.orientation === 'landscape' ? 'phone' : 'portrait', sees: false, tool: { lenient: true, quality: 'low', scene, params, ...(flags.seed ? { seed: flags.seed } : {}) } }); await s.page.evaluate((own) => { window.__gecoWatch({ idle: true }); window.__gecoOwn = own }, hands); await s.pilot('async (t) => { await t.wait(60) }', { limit: 60 })
@@ -114,7 +114,8 @@ export async function check(args, flags) {
   }
   // The computer goes first: a game that does not start there says so once, not three times.
   let begun; const ready = new Promise((r) => { begun = r }), one = visit(['desktop', [6, 14], 'computer'], begun); await Promise.race([ready, one])
-  const dared = one.then((x) => x.dares ? tryAll(b, flags.seed ? { seed: flags.seed } : {}) : undefined), [idle, ...seenAll] = await Promise.all([one.then(lazy), one, ...[['phone', [5], 'phone'], ['portrait', [5, 14], 'upright phone']].map((v) => visit(v))]); for (const v of seenAll) { shots.push(...v.shots); all.push(...v.problems) } all.push(...idle.problems); const dares = await dared; if (dares) all.push(...dares.problems)
+  const dared = one.then((x) => x.dares ? tryAll(b, flags.seed ? { seed: flags.seed } : {}) : undefined); dared.catch(() => {}) /* whoever waits for the others hears of it first */
+  const [idle, ...seenAll] = await Promise.all([one.then(lazy), one, ...[['phone', [5], 'phone'], ['portrait', [5, 14], 'upright phone']].map((v) => visit(v))]); for (const v of seenAll) { shots.push(...v.shots); all.push(...v.problems) } all.push(...idle.problems); const dares = await dared; if (dares) all.push(...dares.problems)
   const seen = new Set(); for (const [label, when, a] of audits) {
     for (const x of a.out) { const [what, fix] = x.split('|'); if (!seen.has(what)) { seen.add(what); note(`On the ${label} (${when}): ${what}`, fix) } }
     for (const x of a.faint.slice(0, 4)) if (!seen.has(x.text)) { seen.add(x.text); note(`On the ${label} (${when}): the text "${x.text}" can hardly be read, its contrast to what is behind it is ${x.contrast.toFixed(1)}.`, 'Use a lighter or darker colour, or put a panel behind it; 4.5 is comfortable.') }

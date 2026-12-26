@@ -17,7 +17,9 @@
       const n = m.log.length, still = g.paused && !g.ui?.asking, s = play(name, o, where), h = m.log[n] ?? m.log.at(-1); if (where !== undefined && where !== 'g.sfx' || !h || h.name !== s.name) return s
       const it = found.sounds.get(s.name) ?? { n: 0, heard: 0, held: 0, near: 0 }; found.sounds.set(s.name, it); it.n++; it.def = s.def; it.fades ||= !!o.fade || !!o.delay
       // While a menu holds the game the world is silent, and all that belongs to it.
-      if (still && s.bus !== 'ui' && s.bus !== 'music' && !h.lost) it.held++; else if (h.volume > 0.03) { it.heard++; it.most = Math.max(it.most ?? 0, h.volume) } else if (h.at && h.lost !== 'busy') { const d = Math.min(...g.players.map((p) => p.entity ? Math.hypot(p.entity.pos.x - h.at[0], p.entity.pos.y - h.at[1], p.entity.pos.z - h.at[2]) : Infinity)); if (d < 6) { it.near++; it.far = r1(d); it.range = o.range ?? s.def?.range ?? 45 } } else if (!h.lost) it.soft = o.volume
+      if (still && s.bus !== 'ui' && s.bus !== 'music' && !h.lost) it.held++; else if (h.volume > 0.03) { it.heard++; it.most = Math.max(it.most ?? 0, h.volume) } else if (h.at && h.lost !== 'busy') { const d = Math.min(...g.players.map((p) => p.entity ? Math.hypot(p.entity.pos.x - h.at[0], p.entity.pos.y - h.at[1], p.entity.pos.z - h.at[2]) : Infinity)); if (d < 6) { it.near++; it.far = r1(d); it.range = o.range ?? s.def?.range ?? 45 } } else if (!h.lost && !(o.loop || /_loop$/.test(name))) it.soft = o.volume
+      // Begun without a sound and raised later: the rolling of a ball, a motor, wind.
+      if (o.volume !== undefined && o.volume < 0.05 && s.set) { const set = s.set.bind(s); s.set = (x) => { if (x?.volume > 0.05) it.heard++; return set(x) } }
       return s
     }
   }
