@@ -3818,8 +3818,8 @@
     },
     {
      "name": "stop",
-     "sig": "stop(fade?: number)",
-     "doc": "Ends what play() shows."
+     "sig": "stop(move?: string | number, fade?: number)",
+     "doc": "Ends what play() shows: all of it, or only the move with that name, hero.stop('dance'). fade: seconds until it is gone; hero.stop(0.4) ends all in that time."
     },
     {
      "name": "strafe",
