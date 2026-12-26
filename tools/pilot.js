@@ -54,7 +54,7 @@
       for (;;) {
         if (this.busy) { await new Promise((r) => { this.wake = r }); await soon(); continue } if (this.naps) { await sleep(5); continue }
         await this.beat(); if (this.busy) continue; const g = G(), l = g.ui?.talk?.now, top = g.ui?.nav?.top, asks = l?.box.classList.contains('ui-asks')
-        if (l && !asks) { if (++shut > 40) { shut = 0; l.read() } } else if (asks || (g.paused && top)) { if (++shut > 120) throw new Error(`${asks ? `The question "${l.box.querySelector('.ui-words')?.textContent.trim()}"` : 'A menu'} is open, and the script waits for it to be answered. Start it without await, then answer: ${asks ? 'await t.read(0)' : "await t.click('…')"}.`) } else shut = 0
+        if (l && !asks) { if (++shut > 40) { shut = 0; l.read() } } else if (!window.__gecoMonkey?.on /* random play finds its own way out */ && (asks || (g.paused && top))) { if (++shut > 120) throw new Error(`${asks ? `The question "${l.box.querySelector('.ui-words')?.textContent.trim()}"` : 'A menu'} is open, and the script waits for it to be answered. Start it without await, then answer: ${asks ? 'await t.read(0)' : "await t.click('…')"}.`) } else shut = 0
       }
     }
     /** Lets some seconds of game time pass. */
