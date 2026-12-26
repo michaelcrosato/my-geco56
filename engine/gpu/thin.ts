@@ -30,13 +30,15 @@ export function* thin(w: Wish): Generator<number> {
   const balls = new Float32Array(S * 4), rise = w.ground ? new Float32Array(S * 4) : undefined; let r = 0; for (let s = 0; s < S; s++) { ball(first, starts[s], starts[s + 1], P, balls, s * 4); if (rise) slopes(first, starts[s], starts[s + 1], P, rise, s * 4); r = Math.max(r, balls[s * 4 + 3]) }
   const L: Ladder = { off: [0], at: [starts], balls, rise }, now: Uint32Array[] = Array.from({ length: S }, (_, s) => same(first.subarray(starts[s], starts[s + 1]))), more: Uint32Array[] = []; let had = w.count, total = 0, off = 0, turn = 0
   const of = (name: string) => parts.find((p) => p.name === name)?.d, eye = w.dark || S > 1 ? null : new Eye(first, { P, N: of('normal'), U: of('uv'), C: of('color'), c: (g.attributes.color as Any | undefined)?.itemSize ?? 3, per } satisfies Paints, balls, w.beside?.map((b) => ({ P: floats(b.attributes.position as Any), ix: b.index?.array ?? Uint32Array.from({ length: b.attributes.position.count }, (_, i) => i) })))
+  // What is worked on part by part: where two parts meet every corner stays, so that no gap opens; and pieces that hang together with nothing else, such as sills and rivets, go when they are smaller than what may be off.
+  const place = T > PART || S > 1 ? M.generatePositionRemap(P, 3) : undefined, broad = place && pieces(first, P, place), meet = place && S > 1 ? seams(now, place) : undefined
   // Each version comes from the one before. Their mistakes point here and there, so together they grow like the sides of a triangle, not like their sum.
-  for (let e = r * 0.004; e < r * 0.7 && L.off.length < 8 && had > FEW * 1.5; e *= 2) {
+  for (let e = w.dark ? Math.max(r * 0.0008, Math.min(r * 0.004, 0.008)) /* a pixel of the nearest map covers about a centimetre, however large the shape is */ : r * 0.004; e < r * 0.7 && L.off.length < 8 && had > FEW * 1.5; e *= 2) {
     if (slip >= 0) weights[slip] = weights[slip + 1] = per / (8 * e) /* one pixel of it is as bad as one of the shape where it slips over eight */;
-    let count = 0, worst = 0, part = 0; const next: Uint32Array[] = [], stay = keep && ((v: number) => keep[v + lo]), step = (ix: Uint32Array, edge: boolean, prune: boolean) => { const [j, x] = simpler(ix, P, A, k, weights, e, edge, prune, stay); worst = Math.max(worst, x); part += ix.length / 3; return j }
+    let count = 0, worst = 0, part = 0; const next: Uint32Array[] = [], step = (ix: Uint32Array, prune: boolean, meet?: Uint8Array) => { const [j, x] = simpler(ix, P, A, k, weights, e, w.joined, prune, keep || meet ? (v) => +!!(keep?.[v + lo] || meet?.[place![v]]) : undefined); worst = Math.max(worst, x); part += ix.length / 3; return j }
     for (let s = 0; s < S; s++) {
-      let j: Uint32Array; if (now[s].length <= PART * 3) j = step(now[s], S > 1 || w.joined, S === 1)
-      else { const { order, starts } = squares(now[s], P, PART, turn++ % 2 ? 0.36 : 0.5), all = pick3(now[s], order), l: Uint32Array[] = []; for (let q = 0; q + 1 < starts.length; q++) { l.push(step(all.subarray(starts[q], starts[q + 1]), true, false)); yield part; part = 0 } j = join(l) } // what lies between two parts stays for the next version, for which it is cut elsewhere
+      let j = now[s]; if (broad) j = j.filter((_, i) => { const d = broad[now[s][i - i % 3]]; if (d >= e) return true; worst = Math.max(worst, d); return false }); if (j.length <= PART * 3) j = step(j, S === 1, meet)
+      else { const { order, starts } = squares(j, P, PART, turn++ % 2 ? 0.36 : 0.5), all = pick3(j, order), l = Array.from({ length: starts.length - 1 }, (_, q) => all.subarray(starts[q], starts[q + 1])), meet = seams(l, place!); for (let q = 0; q < l.length; q++) { l[q] = step(l[q], false, meet); yield part; part = 0 } j = join(l) } // where two parts meet is somewhere else for the next version
       next.push(j); count += j.length; if (part > PART) { yield part; part = 0 }
     } yield part
     if (count > had * 0.8 || !count) continue; off = Math.hypot(off, worst); had = count; const seen = eye ? Math.max(off, r / (yield* eye.same(next[0], r / off))) : off
@@ -54,16 +56,28 @@ const pick3 = (ix: Uint32Array, order?: Uint32Array) => { if (!order) return ix;
 
 const join = (l: Uint32Array[]) => { const all = new Uint32Array(l.reduce((n, x) => n + x.length, 0)); let q = 0; for (const x of l) { all.set(x, q); q += x.length } return all }
 /** Fewer triangles over the same corners, none farther off than e; and how far they are. Only the corners in use are handed over. */
-function simpler(ix: Uint32Array, P: Float32Array, A: Float32Array, k: number, weights: number[], e: number, border: boolean, prune: boolean, keep?: (v: number) => number): [Uint32Array, number] {
+function simpler(ix: Uint32Array, P: Float32Array, A: Float32Array, k: number, weights: number[], e: number, border: boolean, prune: boolean, keep?: (v: number) => number): [Uint32Array, number] { // border: its edges stay where they are
   if (ix.length < 12) return [ix, 0]; const { local, back } = compact(ix), n = back.length, p = new Float32Array(n * 3), a = new Float32Array(n * k)
   for (let i = 0; i < n; i++) { const b = back[i]; p[i * 3] = P[b * 3]; p[i * 3 + 1] = P[b * 3 + 1]; p[i * 3 + 2] = P[b * 3 + 2]; for (let q = 0; q < k; q++) a[i * k + q] = A[b * k + q] }
-  const flags = ['ErrorAbsolute', 'Permissive', ...(border ? ['LockBorder'] : []), ...(prune ? ['Prune'] : [])] as any, [out, off] = k ? M.simplifyWithAttributes(local, p, 3, a, k, weights, keep ? Uint8Array.from(back, keep) : null, 0, e, flags) : M.simplify(local, p, 3, 0, e, flags)
+  const flags = ['ErrorAbsolute', 'Permissive', ...(border ? ['LockBorder'] : []), ...(prune ? ['Prune'] : [])] as any, [out, off] = M.simplifyWithAttributes(local, p, 3, a, k, weights, keep ? Uint8Array.from(back, keep) : null, 0, e, flags)
   for (let i = 0; i < out.length; i++) out[i] = back[out[i]]; return [out, off]
 }
 let known = new Int32Array(0)
 /** Numbers for only those corners that a list uses. */
 function compact(ix: Uint32Array) { let top = 0; for (const v of ix) if (v > top) top = v; if (known.length <= top) known = new Int32Array(top * 2 + 1).fill(-1); const local = new Uint32Array(ix.length), back: number[] = []; for (let i = 0; i < ix.length; i++) { const v = ix[i]; if (known[v] < 0) { known[v] = back.length; back.push(v) } local[i] = known[v] } for (const v of back) known[v] = -1; return { local, back } }
 
+/** How wide the piece is that a corner belongs to: all that hangs together with it. place: the first corner that stands at the same place. */
+function pieces(ix: Uint32Array, P: Float32Array, place: Uint32Array): Float32Array {
+  const n = place.length, up = place.slice(), root = (v: number) => { while (up[v] !== v) v = up[v] = up[up[v]]; return v }, box = new Float32Array(n * 6).fill(-Infinity), broad = new Float32Array(n)
+  for (let i = 0; i < ix.length; i += 3) for (let k = 1; k < 3; k++) { const a = root(ix[i]), b = root(ix[i + k]); if (a !== b) up[b] = a }
+  for (const v of ix) { const r = root(v) * 6; for (let k = 0; k < 3; k++) { const x = P[v * 3 + k]; if (x > box[r + k]) box[r + k] = x; if (-x > box[r + 3 + k]) box[r + 3 + k] = -x } }
+  for (const v of ix) { const o = root(v), r = o * 6, p = v * 3; broad[o] = Math.max(broad[o], 2 * Math.hypot(P[p] - (box[r] - box[r + 3]) / 2, P[p + 1] - (box[r + 1] - box[r + 4]) / 2, P[p + 2] - (box[r + 2] - box[r + 5]) / 2)) }
+  for (const v of ix) broad[v] = broad[root(v)]; return broad
+}
+/** The places that belong to more than one of these lists. */
+function seams(lists: Uint32Array[], place: Uint32Array): Uint8Array {
+  const of = new Int32Array(place.length).fill(-1), meet = new Uint8Array(place.length); lists.forEach((l, q) => { for (const v of l) { const p = place[v]; if (of[p] < 0) of[p] = q; else if (of[p] !== q) meet[p] = 1 } }); return meet
+}
 /** Corners that are alike in everything count as one, or nothing could be joined across them. */
 function weld(index: Uint32Array, P: Float32Array, A: Float32Array, k: number, n: number) {
   const size = 1 << Math.ceil(Math.log2(n * 2 + 2)), table = new Int32Array(size).fill(-1), one = new Int32Array(n).fill(-1), p = new Int32Array(P.buffer), a = new Int32Array(A.buffer); for (let i = 0; i < P.length; i++) P[i] += 0; for (let i = 0; i < A.length; i++) A[i] += 0 // no number is less than nothing by a hair
