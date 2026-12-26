@@ -11,7 +11,7 @@ import { ROOT } from './build.mjs'
 const LOOKS = new RegExp(`^engine/(${[
   'gpu/', 'render/', 'audio/', 'ui/', 'input/', 'net/', 'generated/', 'fx/', 'core/(loading|device|save|assets|time)[.]ts',
   'kit/(cues|dread|view|arms|sheet|plan|inside)[.]ts', // marks and sounds of danger, dizziness, the hands before the eyes, paper, the inside of a hiding place
-  'kit/garage/', 'kit/hook/(show|line)[.]ts', 'kit/(ward/shell|flask/bottle)[.]ts', 'kit/(rhythm|race|battle)/hud[.]ts', 'kit/town/display[.]ts', 'char/(veil|perch)[.]ts', 'world/sky/(weather|heavens)[.]ts', 'world/level/(fit|mesh|doors)[.]ts',
+  'kit/garage/', 'kit/hook/(show|line)[.]ts', 'kit/(ward/shell|flask/bottle|rest/dusk)[.]ts', 'kit/(rhythm|race|battle)/hud[.]ts', 'kit/town/display[.]ts', 'char/(veil|perch)[.]ts', 'world/sky/(weather|heavens)[.]ts', 'world/level/(fit|mesh|doors)[.]ts',
 ].join('|')})`)
 /** Places that rules come to and that may look all the same, and why: a file with a function in it (and what it reads, if only that is harmless), or with * for all of it. */
 export const MAY = {
@@ -23,7 +23,7 @@ export const MAY = {
   'kit/combat.ts sceneStart': 'how red the picture gets', 'kit/combat.ts respawn': 'turns the own camera', 'kit/deeds.ts deedsStart': 'a count and a cross on the display, and a shake', 'kit/deeds.ts wounded': 'where a wound is painted', 'kit/falls.ts tick': 'whose camera cuts', 'kit/point.ts restore': 'turns the own camera',
   'kit/hide.ts run': 'turns the own camera, and remembers where it was for the picture', 'kit/hide.ts hide': 'holds the own camera to the slats', 'kit/hide.ts boxOf': 'measured from its own middle', 'kit/story.ts shatter': 'after _true()', 'kit/code.ts judge': 'starts an animation of the page again', 'kit/papers.ts *': 'the sheet on the screen',
   // games
-  'kit/challenge/screen.ts *': 'how long somebody has been reading, for whoever plays alone; in a session steps are counted', 'kit/challenge.ts pass': 'lets the page draw a breath; never in a session', 'kit/challenge.ts put': 'turns the own camera',
+  'kit/challenge/screen.ts *': 'how long somebody has been reading, for whoever plays alone; in a session steps are counted', 'kit/challenge.ts pass': 'lets the page draw a breath; never in a session', 'kit/challenge.ts put': 'turns the own camera', 'kit/rest.ts rest': 'turns the own camera',
   'world/board.ts land': 'how fine the ground is drawn; its height comes from a formula', 'world/board.ts site': 'how fine a plot is drawn; it is not solid', 'kit/siege.ts castle': 'how fine it is drawn; it is not solid', 'kit/siege.ts gate': 'how fine it is drawn; it is not solid', 'char/creature.ts body': 'how fine a body is grown; what others bump into has its own measures',
   'kit/floor/look.ts fell': 'the picture of a piece that the rules have let go already',
   'play/shots.ts *': 'a camera that films; nothing in the world asks it', 'kit/shade.ts new': 'where the view stands, to make shaders ready ahead', 'kit/shade.ts crewed': 'copies what is drawn, for a ghost', 'kit/actor.ts new': 'measures the model before anything moves; the mode is what its maker asked for', 'kit/actor.ts join': 'puts the rider onto the seat', 'char/creature.ts still': 'a copy for a ghost',

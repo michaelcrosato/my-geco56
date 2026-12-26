@@ -7,6 +7,7 @@ import { Entity } from '../core/entity'
 import { check, fail, guard, warn } from '../core/errors'
 import { yawOf, type Place } from '../core/math'
 import { t } from '../ui/lines'
+import { dusk } from './rest/dusk'
 import { Foes } from './rest/foes'
 import { campfire, Flame, RESTS } from './rest/fire'
 import { playerOf } from './status'
@@ -88,12 +89,12 @@ export class Rest {
 
   /** Somebody rests here. Done when he is on his feet again. */
   async rest(who: Entity): Promise<void> {
-    const { g, entity: at } = this, e = who as any; if (this.who || !who?.alive || g.over) return; const p = playerOf(who), fresh = !this.lit; this.who = who; const up = this.sit(who, p)
+    const { g, entity: at } = this, e = who as any; if (this.who || !who?.alive || g.over) return; const p = playerOf(who), fresh = !this.lit; this.who = who; const up = this.sit(who, p); let wake = () => {}
     try {
-      if (fresh) { this.light(who); await g.wait(0.9) } else await g.wait(0.45); g.sfx?.(RESTS, { at: who, volume: 0.8 }); g.emit('fade', 'out', DARK); await g.wait(DARK + 0.1); if (g.over) return
-      this.mend(who); if (this.o.saves !== false && p) g.checkpoint(this.name || t`By the fire` /* the name of a place where one goes on, when it has none of its own */, { at: who, yaw: yawOf(at.pos.x - who.pos.x, at.pos.z - who.pos.z) }); this.calls(); await g.wait(0.2); g.emit('fade', 'in', DARK); await g.wait(DARK * 0.7); if (g.over) return
+      if (fresh) { this.light(who); await g.wait(0.9) } else await g.wait(0.45); g.sfx?.(RESTS, { at: who, volume: 0.8 }); wake = dusk(g, p, DARK); await g.wait(DARK + 0.1); if (g.over) return
+      if (p?.input.view === 'first') { p.camera.yaw = yawOf(at.pos.x - who.pos.x, at.pos.z - who.pos.z); p.camera.pitch = 0.3 } this.mend(who); if (this.o.saves !== false && p) g.checkpoint(this.name || t`By the fire` /* the name of a place where one goes on, when it has none of its own */, { at: who, yaw: yawOf(at.pos.x - who.pos.x, at.pos.z - who.pos.z) }); this.calls(); await g.wait(0.2); wake(); await g.wait(DARK * 0.7); if (g.over) return
       if (this.o.run) guard('g.rest run', () => this.o.run!(who, this)); g.emit('rest', who, this); if (p && !p.bot && (this.o.upgrades?.length || this.others.length)) await this.trade(who, p); else if (p) await this.idle(p)
-    } finally { up(); this.who = undefined; if (e.alive) e.steers = true }
+    } finally { wake(); up(); this.who = undefined; if (e.alive) e.steers = true }
   }
   /** Down beside the fire, with his eyes on it. Gives back what puts him on his feet again. */
   private sit(who: Entity, p?: Player): () => void {
@@ -128,8 +129,8 @@ export class Rest {
   /** To another fire, in the dark between two pictures. */
   private async go(who: Entity, p: Player, alone: boolean): Promise<boolean> {
     const { g, others } = this, id = await g.menu({ title: t`Where to?` /* menu: a list of places with camp fires */, items: others.map((r) => ({ id: r.name, label: r.name, icon: 'campfire' })), ...(alone ? {} : { player: p }) }), to = others.find((r) => r.name === id); if (!to) return false
-    g.emit('fade', 'out', DARK); await g.wait(DARK + 0.1); for (const [i, q] of g.players.entries()) { const e = q.entity as any; if (!e?.alive || q !== p && !alone) continue; const a = i * 0.9 + 0.4, x = to.entity.pos.x + Math.sin(a) * 1.7, z = to.entity.pos.z + Math.cos(a) * 1.7; e.pos.set(x, (g.nav?.floor([x, to.entity.pos.y, z], 2)?.y ?? to.entity.pos.y) + 0.02, z); e.vel.set(0, 0, 0); e.face(to.entity); e._snap(); q.camera.cut() }
-    await g.wait(0.1); g.emit('fade', 'in', DARK); return true
+    const wake = dusk(g, p, DARK); await g.wait(DARK + 0.1); for (const [i, q] of g.players.entries()) { const e = q.entity as any; if (!e?.alive || q !== p && !alone) continue; const a = i * 0.9 + 0.4, x = to.entity.pos.x + Math.sin(a) * 1.7, z = to.entity.pos.z + Math.cos(a) * 1.7; e.pos.set(x, (g.nav?.floor([x, to.entity.pos.y, z], 2)?.y ?? to.entity.pos.y) + 0.02, z); e.vel.set(0, 0, 0); e.face(to.entity); e._snap(); q.camera.cut() }
+    await g.wait(0.1); wake(); return true
   }
 }
 

@@ -30,7 +30,7 @@ export interface Aim { yaw: number; /** Up is above 0. */ lift: number; /** How 
 export function aimOf(e: Nimble): Aim {
   const i = e.player?.input, w = e.wish, runs = w.lengthSq() > 0.06 ? yawOf(w.x, w.z) : undefined, plane = e.skills.plane
   if (plane) { const s = Math.sin(e.yaw), k = plane === 'x' ? Math.abs(w.x) > 0.2 ? Math.sign(w.x) : Math.sign(s) || 1 : Math.abs(w.z) > 0.2 ? Math.sign(w.z) : Math.sign(Math.cos(e.yaw)) || 1, up = i ? clamp(i.move.y, -1, 1) : 0; return { yaw: plane === 'x' ? k * Math.PI / 2 : k > 0 ? 0 : Math.PI, lift: 0, steep: 0, wide: 1.2, flat: runs === undefined && up > 0.4 ? [0, 1] : [k, up > 0.4 ? 1.2 : up < -0.4 ? -0.8 : 0.55] } }
-  if (i?.view === 'first') return { yaw: i.yaw, lift: -i.pitch, steep: 1, wide: 0.42 }
+  if (i?.view === 'first') return { yaw: i.yaw, lift: -i.pitch, steep: 1, wide: 0.62 }
   if (i?.view === 'third') return { yaw: i.yaw, lift: -i.pitch, steep: 0.22, wide: 0.95, run: runs }
   return { yaw: runs ?? e.yaw, lift: 0, steep: 0, wide: 1.15 }
 }
