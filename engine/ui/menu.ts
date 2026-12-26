@@ -174,5 +174,5 @@ export class MenuBox {
   seat(i: number) { return new SeatCard(this.ui, i) }
   /** @internal */ strip(pick: (i: number) => void) { return new Strip(this.ui, pick) }
   /** Everyone joins with their own device, chooses, and says when they are ready. */
-  lobby(o: LobbyOptions, go: () => void) { this.seatsLive = lobby(this.ui, o, () => { this.seatsLive = undefined; go() }) }
+  lobby(o: LobbyOptions, go: () => void) { const over = (then?: () => void) => () => { this.seatsLive = undefined; then?.() }; this.seatsLive = lobby(this.ui, { ...o, back: over(o.back) }, over(go)) }
 }

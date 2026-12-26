@@ -186,7 +186,7 @@ export class Attract {
       if (!g.ui.busy) this.asked = 0; else if ((this.asked += dt) > READS) { this.asked = 0; s.reads?.answer() }
     }
     // On the title, with nothing open over it. The tools hold time still: there nothing begins by itself.
-    if (g.sceneName !== 'title' || S.acting || g._leaving || this.next || top && !top.el.classList.contains('ui-home') || Object.keys(g.tool).length && !g.tool.attract) this.quiet = 0; else if ((this.quiet += dt) > QUIET) { this.quiet = 0; this.loop() }
+    if (g.sceneName !== 'title' || S.acting || g._leaving || this.next || top && !top.home && !top.el.classList.contains('ui-home') || Object.keys(g.tool).length && !g.tool.attract) this.quiet = 0; else if ((this.quiet += dt) > QUIET) { this.quiet = 0; this.loop() }
   }
   /** Goes over to the camera whose turn it is. */
   private film(s: Showing) { let c: Cut | undefined; while (s.cuts.length && s.t >= s.cuts[0].at) c = s.cuts.shift(); if (c) this.cut(s, s.now = c) }

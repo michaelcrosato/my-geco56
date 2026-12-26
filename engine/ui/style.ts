@@ -25,6 +25,11 @@ const BASE = /* css */`
 
 /* HTML of a game that is moved through like ours: any rule of its own on what is lit wins over this one. */
 :where(.ui-over .ui-on){outline:3u solid var(--g-accent);outline-offset:3u}:where(.ui-over){z-index:3}.ui-inside{visibility:visible}
+/* One of ours that was opened from it lies over it, and takes its place. */
+.ui-over.ui-below{z-index:1}.ui-over.ui-under:not(.ui-screen),.ui-over.ui-under:not(.ui-screen) *{visibility:hidden!important}
+/* A whole screen of a game (engine/ui/screen.ts): all of its look is the game's, or, without a class, like ours. */
+:where(.ui-over:not(.ui-screen)[data-layer]){position:absolute;inset:0;pointer-events:auto}.ui-screen.ui-over{overflow:auto;z-index:2}.ui-screen.ui-over>.ui-veil~*{position:relative}
+.ui-screen.ui-over>:is(h1,h2){font:400 54t/1 var(--g-title);margin:0;color:var(--g-hud);text-shadow:var(--g-lift);text-align:center;text-wrap:balance}.ui-screen.ui-over>h2{font-size:40t}.ui-screen.ui-over>p{color:var(--g-hud);text-shadow:var(--g-lift);text-align:center;max-width:34em;text-wrap:balance}
 
 /* ---- a divided screen: what all share lies above each player's own menus ---- */
 .ui-screen,.ui-talk{z-index:2}.ui-screen.ui-part{z-index:0}.ui-reportscreen.ui-part{z-index:1}.ui-hud.ui-all{z-index:1}

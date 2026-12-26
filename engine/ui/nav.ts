@@ -17,8 +17,8 @@ export interface OverOptions {
   start?: HTMLElement | string
   /** Only this player moves it, while the others play on. */
   player?: Player
-  /** Hears every press first: 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt'. Return true to keep it. */
-  press?: (key: MenuKey, player?: Player) => boolean | void
+  /** Hears every press first: 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt', who pressed it and on what: 'keys', 'pad:0', 'touch'. Return true to keep it. */
+  press?: (key: MenuKey, player: Player | undefined, device: string) => boolean | void
   /** True: none of the engine's sounds. */
   quiet?: boolean
 }
@@ -46,11 +46,13 @@ export interface Layer {
   /** Takes it away without an answer: the life it belongs to is over. */ drop?: () => void
   /** @internal ends the input module's menu */ stop?: () => void
   /** @internal the step it was opened on */ born?: number
+  /** The title of a game that made its own: left alone, clips begin. */ home?: boolean
+  /** Takes the place of the display, which steps back. */ full?: boolean
 }
 const DIR: Partial<Record<Move, [number, number]>> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
 const AROUND: Partial<Record<Move, Move>> = { left: 'right', right: 'left', prev: 'next', next: 'prev' }
 /** What can be used on a page that is not the engine's. */
-const FIELDS = '[data-f],button,a[href],input,select,textarea,[role=button],[tabindex]'
+const FIELDS = '[data-f],[data-do],button,a[href],input,select,textarea,[role=button],[tabindex]'
 
 /** Moves through menus: g.ui.nav. */
 export class MenuNav {
@@ -104,9 +106,13 @@ export class MenuNav {
   over(el: HTMLElement, o: OverOptions = {}): () => void {
     if (!(el instanceof HTMLElement)) fail('g.ui.nav.over() needs an element of the page.', "Example: const el = g.ui.el.appendChild(document.createElement('div')); el.innerHTML = '<button>Start</button>'; const close = g.ui.nav.over(el).")
     check(o, 'OverOptions', 'g.ui.nav.over'); if (!el.isConnected) fail('g.ui.nav.over(): the element is not on the page yet.', 'Add it first: g.ui.el.append(el).')
-    const first = typeof o.start === 'string' ? el.querySelector<HTMLElement>(o.start) ?? fail(`g.ui.nav.over(): nothing in it matches start: '${o.start}'.`, 'Give a selector of something in it, such as #play.') : o.start
-    const layer: Layer = { el, at: null, any: true, quiet: o.quiet, player: o.player, back: o.back, own: this.ui.shell.inside, press: o.press && ((m, from, p) => m === 'other' && from.key !== 'alt' ? false : guard('g.ui.nav.over press', () => o.press!(m === 'other' ? 'alt' : m, p))) }
-    this.lay(layer); this.open(layer, first); return () => this.close(layer)
+    if (typeof o.start === 'string' && !el.querySelector(o.start)) fail(`g.ui.nav.over(): nothing in it matches start: '${o.start}'.`, 'Give a selector of something in it, such as #play.')
+    const layer = this.own(el, o, {}); return () => this.close(layer)
+  }
+  /** @internal Opens HTML of a game as a layer of its own. gone: runs when it goes, however it goes. */
+  own(el: HTMLElement, o: OverOptions, { gone, ...more }: Partial<Layer> & { gone?: () => void }): Layer {
+    const layer: Layer = { el, at: null, any: true, quiet: o.quiet, player: o.player, back: o.back, own: this.ui.shell.inside, press: o.press && ((m, from, p) => m === 'other' && from.key !== 'alt' ? false : guard('g.ui.nav.over press', () => o.press!(m === 'other' ? 'alt' : m, p, from.id))), ...more }
+    this.lay(layer); const { undo } = layer; if (gone) layer.undo = () => { undo?.(); gone() }; return this.open(layer, typeof o.start === 'string' ? el.querySelector<HTMLElement>(o.start) : o.start)
   }
   /** HTML of a game becomes a screen. What was opened from the pause menu is seen over it. */
   private lay(l: Layer) { const { classList: C } = l.el; if (!this.ui.el.contains(l.el)) this.hear(l.el); C.add('ui-over'); C.toggle('ui-inside', !!l.own); l.undo = () => C.remove('ui-over', 'ui-inside') }
@@ -178,8 +184,8 @@ export class MenuNav {
     const open = this.active(), shell = this.ui.shell; if (!open.length || (this.top!.light && m === 'start')) { if (!repeat && (m === 'start' || m === 'back')) shell.pause(p); return }
     const l = open.length === 1 && (!open[0].player || this.ui.g.players.length === 1) ? open[0] : open.find((x) => x.player === p); if (!l) return
     const d = DIR[m]; if (l.calm! > 0 && !d) return
-    // The pause button works over whatever the game shows, and so does Back where there is no way back.
-    if (!repeat && !l.own && !l.light && !l.rest && (m === 'start' || m === 'back' && !l.back) && !this.ui.g.demo && !this.ui.g.over) { shell.pause(p); return }
+    // The pause button works over whatever the game shows, and so does Back where there is no way back. Without the engine's pause menu it closes what the game has opened: that may be the game's own.
+    if (!repeat && !l.own && !l.light && !l.rest && !l.home && (m === 'start' && !(l.any && l.back && this.ui.g.config.menu === false) || m === 'back' && !l.back) && !this.ui.g.demo && !this.ui.g.over) { shell.pause(p); return }
     // What is written from right to left begins on the right: there the key on the left goes on, not back. Only to what stands beside it a press goes by the eye.
     const around = t.rtl && !l.any && !l.eye; if (around) m = AROUND[m] ?? m; const dx = d && (around ? 0 - d[0] : d[0]); if (l.press?.(m, from, p, repeat)) return
     if (d) { const used = l.at && ((l.at as any)._adjust?.(dx, d[1], repeat) || l.any && this.turn(l.at, dx!)); if (used) { if (used !== 'quiet' && !l.quiet) this.ui.sound('ui_move'); return } this.move(l, d[0], d[1], repeat); return }
