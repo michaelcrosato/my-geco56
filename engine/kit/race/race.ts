@@ -253,7 +253,7 @@ export class Race {
   }
   /** Hits a racer: they spin unless protected. Returns whether it worked. Your own items can call it. */
   strike(r: Racer, o: { by?: Racer; kind?: string; toss?: number; seconds?: number } = {}): boolean {
-    const v = r.vehicle; if (r.done || r.star > 0) return false; if (r.shield > 0) { r.shield = 0; v.safe = Math.max(v.safe, 0.8); this.burst('charge', v, '#5ff5df', 24); this.sound('item_break', v); return false }
+    const v = r.vehicle; if (r.done || r.star > 0) return false; if (r.shield > 0) { r.shield = 0; v.safe = Math.max(v.safe, 0.8); (v as { shies?(s: number): void }).shies?.(0.8); this.burst('charge', v, '#5ff5df', 24); this.sound('item_break', v); return false }
     if (!v.spinOut(o.seconds ?? 1.15, { from: o.by?.vehicle, toss: o.toss })) return false; if (r.item && this.rng.chance(0.5)) r.item = null; r._calm = LEVELS[this.difficulty].mercy; this.g.emit('strike', r, o.by, o.kind); return true
   }
   private dangers: Danger[] = []; private made = 0; private shapes = new Map<string, BufferGeometry>()

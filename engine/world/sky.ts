@@ -125,7 +125,7 @@ export class Sky {
     this.settle(); return true
   }
   /** Says so when skies are started one after the other, as they are by a game that asks for other weather with every step. */
-  /** @internal */ often() { const { time } = this.g; if (time - this.since > 1) { this.since = time; this.begun = 0 } if (++this.begun === 20) warn('A new sky is started again and again, with every step: that is slow, and clouds, motes and lightning never get anywhere.', "Say once where it should go, and how many seconds that takes: g.sky.set({ weather: 'storm' }, 20). A whole day by itself: g.sky({ cycle: 12 }).") } private since = -9; private begun = 0
+  /** @internal */ often() { const { tick } = this.g.clock, gap = tick - this.since; if (!gap) return; this.since = tick; if (gap < 0 || gap > 3) this.begun = 0; if (++this.begun === 20) warn('A new sky is started again and again, with every step: that is slow, and clouds, motes and lightning never get anywhere.', "Say once where it should go, and how many seconds that takes: g.sky.set({ weather: 'storm' }, 20). A whole day by itself: g.sky({ cycle: 12 }).") } private since = -9; private begun = 0
   private throws(o: SkyOptions) { if (o.shadows !== undefined) this.g.render.reach = Math.max(0, o.shadows) }
   /** Changes the sky smoothly over some seconds. Give only what changes: g.sky.set({ weather: 'storm' }, 20). */
   set(o: SkyOptions, seconds = 0) {

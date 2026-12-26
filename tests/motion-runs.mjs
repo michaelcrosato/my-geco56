@@ -133,7 +133,8 @@ export const RUNS = {
 export const film = async (g, { keys, seconds, dry, full }) => {
   const F = new Float64Array(1), U = new Uint32Array(F.buffer), lane = () => ({ a: 0x51f15e, b: 0x2c1b3c6d, n: 0, rows: [] }), R = lane(), A = lane(), L = lane(), out = { rules: [], face: [], look: [], way: [] }, trace = []
   const mix = (l, x) => { l.a = Math.imul(l.a ^ x, 0x9e3779b1); l.a ^= l.a >>> 15; l.b = Math.imul((l.b ^ x) + l.a | 0, 0x85ebca6b); l.b ^= l.b >>> 13 }
-  const note = (l, k, v) => { if (full && l !== L) l.rows.push(k + '=' + v); if (typeof v === 'number') { F[0] = l === L ? Math.round(v * 1e6) / 1e6 + 0 : v; mix(l, U[0]); mix(l, U[1]) } else if (typeof v === 'string') { mix(l, v.length); for (let i = 0; i < v.length; i++) mix(l, v.charCodeAt(i)) } else mix(l, v === undefined ? 11 : v === null ? 12 : v === true ? 13 : v === false ? 14 : 15) }
+  let who = ''; const nans = []; // numbers that are none: in a sum they would go unseen, and their bits differ from processor to processor
+  const note = (l, k, v) => { if (v !== v && nans.length < 5) nans.push(`${who}${k} at ${g.time.toFixed(2)} s`); if (full && l !== L) l.rows.push(k + '=' + v); if (typeof v === 'number') { F[0] = l === L ? Math.round(v * 1e6) / 1e6 + 0 : v; mix(l, U[0]); mix(l, U[1]) } else if (typeof v === 'string') { mix(l, v.length); for (let i = 0; i < v.length; i++) mix(l, v.charCodeAt(i)) } else mix(l, v === undefined ? 11 : v === null ? 12 : v === true ? 13 : v === false ? 14 : 15) }
   const vec = (l, k, v) => { note(l, k + '.x', v.x); note(l, k + '.y', v.y); note(l, k + '.z', v.z) }, turn = (l, k, q) => { vec(l, k, q); note(l, k + '.w', q.w) }, sum = (l) => (l.a >>> 0).toString(16).padStart(8, '0') + (l.b >>> 0).toString(16).padStart(8, '0')
   /** What only the rules know, and what can be told from outside as well. */ const inner = (k, v) => note(R, k, v), both = (k, v) => { note(R, k, v); note(A, k, v) }
   // Without effects: they throw the same dice as breath, blinks and twitches, and with a new one every picture after it would be another.
@@ -143,7 +144,7 @@ export const film = async (g, { keys, seconds, dry, full }) => {
   const VALUES = ['rooted', 'pace', 'crouching', 'blocking', 'sprinting', 'swimming', 'strafe', 'speed', 'walkSpeed', 'sprintSpeed', 'jumpHeight', 'rest', 'doing', 'busy', 'acting', 'stamina', 'eye', 'height', 'radius', '_phase'], INNER = new Set(['rooted', 'busy', 'acting', '_phase'])
   const rules = () => {
     both('time', g.time); both('dice', g.rng.a); both('dice', g.rng.b); both('dice', g.rng.c)
-    for (const e of g.entities) {
+    for (const e of g.entities) { who = `${e.modelName ?? e.name} ${e.id}: `
       both('id', e.id); both('alive', e.alive); for (const l of [R, A]) { vec(l, 'pos', e.pos); vec(l, 'vel', e.vel); turn(l, 'quat', e.quat) } both('hp', e.hp); both('safe', e.safe); if (!e.actor) continue
       for (const k of VALUES) if (k in e) (INNER.has(k) ? inner : both)(k, e[k]); if (e.wish) vec(R, 'wish', e.wish)
       const m = e.mover, s = e.skills; if (m) { both('grounded', m.grounded); note(R, 'air', m.air); note(R, 'free', m.free); note(R, 'wall', m.wall); vec(R, 'wallNormal', m.wallNormal); vec(R, 'normal', m.normal); note(R, 'lift', m.lift); vec(R, 'carry', m.carry); note(R, 'on', m.ground?.id); note(R, 'tall', m.s.height); note(R, 'heavy', m.heavy) }
@@ -151,7 +152,7 @@ export const film = async (g, { keys, seconds, dry, full }) => {
       if (e.anim) for (const a of e.anim.actions) { note(R, 'plays', a.clip.name); for (const k of ['t', 'speed', 'loop', 'hold', 'upper', 'ending']) note(R, k, a[k]) }
     }
   }
-  const look = () => { for (const e of g.entities) if (e.actor) {
+  const look = () => { for (const e of g.entities) if (e.actor) { who = `${e.modelName ?? e.name} ${e.id}: `
     if (e.anim) { note(L, 'phase', e.anim.phase); for (const b of e.anim.base) { note(L, 'loop', b.clip.name); note(L, 'w', b.w) } for (const a of e.anim.actions) note(L, 'w', a.w) } if (full) L.rows.push(`${e.id} loops ${sum(L)}`)
     e._ob.traverse((o) => { note(L, 'node', o.name); note(L, 'seen', o.visible); vec(L, 'at', o.position); turn(L, 'turned', o.quaternion); vec(L, 'scale', o.scale); if (full) L.rows.push(`${e.id} ${o.name} ${sum(L)}`) }); if (e._pose?.out) for (const x of e._pose.out) note(L, 'out', x)
   } }
@@ -162,7 +163,7 @@ export const film = async (g, { keys, seconds, dry, full }) => {
     if (full) { trace.push({ rules: R.rows, face: A.rows, look: L.rows }); R.rows = []; A.rows = []; L.rows = [] }
     if (i % 30 === 29) { out.rules.push(sum(R)); out.face.push(sum(A)); if (!dry) out.look.push(sum(L)); const h = g.state.hero; out.way.push([...h.pos.toArray().map((x) => +x.toFixed(2)), h.doing ?? '']) }
   }
-  g._emit = say; return { ...out, trace }
+  g._emit = say; return { ...out, trace, none: nans }
 }
 
 /** Plays a run. dry: without a single picture. full: gives every value of every step as well, to find where two differ. tool: more for the page, as { motion: 'look' }. */
