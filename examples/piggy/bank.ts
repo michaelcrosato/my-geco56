@@ -114,5 +114,5 @@ export function bank(g: Game, pig: Creature, arena: () => Arena) {
     if (coin) return { to: coin }
     return b && !b.red ? { to: b.who ? b.who.entity! : b.to, dash: !!b.who } : null
   }
-  return { bombs, drop, give, redden, boom, mind, begin(match: Match) { m = match; while (bombs.length) lose(bombs[0]); for (const e of g.all('gold')) e.remove(); next = 0.6; two = false } }
+  return { bombs, drop, give, redden, boom, mind, pay, gold: (p: Player) => m.points(p), begin(match: Match) { m = match; while (bombs.length) lose(bombs[0]); for (const e of g.all('gold')) e.remove(); next = 0.6; two = false } }
 }
