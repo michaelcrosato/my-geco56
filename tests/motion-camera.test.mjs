@@ -74,8 +74,8 @@ const PLACES = {
   'a wall behind it': { code: wall(0, -3.2, 14, 0.4), keys: 'stop 0.3, back+run 0.9, stop 1.4, ahead+run 0.6, stop 0.5', turn: 1.9, own: 25, gone: 0.03 },
   'the same under a roof': { code: wall(0, -3.2, 14, 0.4) + roof(2.75, 14), keys: 'stop 0.3, back+run 0.9, stop 1.4, ahead+run 0.6, stop 0.5', turn: 1.9, own: 25, gone: 0.1 },
   room: { code: wall(0, 2.5, 5.4, 0.4, 2.8) + wall(0, -2.5, 5.4, 0.4, 2.8) + wall(2.5, 0, 0.4, 5, 2.8) + wall(-2.5, 0, 0.4, 5, 2.8) + roof(2.8, 5.4), keys: 'stop 0.4, run 0.3, left+run 0.35, back+run 0.7, right+run 0.7, ahead+run 0.7, stop 1, back+run 0.6, stop 1', turn: 1.9, own: 25, gone: 0.08 },
-  door: { code: wall(3.4, 6, 5.6, 0.3, 2.8) + wall(-3.4, 6, 5.6, 0.3, 2.8) + wall(0, 6, 1.2, 0.3, 0.7, 2.1) + wall(0, 13, 12.4, 0.3, 2.8) + wall(6.2, 9.5, 0.3, 7.3, 2.8) + wall(-6.2, 9.5, 0.3, 7.3, 2.8) + roof(2.8, 12.7, 9.5, 7.3), keys: 'run 1.55, left+run 0.8, stop 0.4, right+run 0.85, back+run 1.4, stop 0.6', turn: 1.5, own: 25, gone: 0.08 },
-  tunnel: { code: wall(1, 4.5, 0.6, 5, 1.4) + wall(-1, 4.5, 0.6, 5, 1.4) + roof(1, 2.6, 4.5, 5), keys: 'run 0.3, hold crouch, wait 4, drop crouch, run 0.5, stop 0.5', turn: 0.3, own: 32, gone: 0.01 },
+  door: { code: wall(3.4, 6, 5.6, 0.3, 2.8) + wall(-3.4, 6, 5.6, 0.3, 2.8) + wall(0, 6, 1.2, 0.3, 0.7, 2.1) + wall(0, 13, 12.4, 0.3, 2.8) + wall(6.2, 9.5, 0.3, 7.3, 2.8) + wall(-6.2, 9.5, 0.3, 7.3, 2.8) + roof(2.8, 12.7, 9.5, 7.3), keys: 'run 1.55, left+run 0.8, stop 0.4, right+run 0.85, back+run 1.4, stop 0.6', turn: 1.5, own: 31, gone: 0.08 },
+  tunnel: { code: wall(1, 4.5, 0.6, 5, 1.4) + wall(-1, 4.5, 0.6, 5, 1.4) + roof(1, 2.6, 4.5, 5), keys: 'run 0.3, hold crouch, wait 4, drop crouch, run 0.5, stop 0.5', turn: 0.3, own: 20, gone: 0 },
   tower: { code: wall(0, 0, 4, 8, 7), at: [0, 7, 0], keys: 'run 1.2, until land, run 0.8, stop 0.8', turn: 0.3, own: 25, gone: 0 },
 }
 test('in narrow places it stays with him: over the top out of a corner, round only where that does not help, never inside a wall and never off with a leap', async () => {

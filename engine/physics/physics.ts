@@ -233,11 +233,12 @@ export class Physics {
   /** Adds level geometry that belongs to no entity. */
   /** slim: a trunk or a post, which cameras look past. */
   addWorld(desc: RAPIER.ColliderDesc, slim = false) { desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }
-  private slim = new Set<number>(); private bulk = new WeakMap<RAPIER.Collider, boolean>(); private lens = new RAPIER.Ball(0.18); private hero?: Entity
-  /** What stops a camera: the level, landscapes, and whatever is as big as a gate or a roof, also while it moves. Not people and creatures, trees, posts and loose things. */
+  private slim = new Set<number>(); private bulk = new WeakMap<RAPIER.Collider, boolean | number>(); private lens = new RAPIER.Ball(0.18); private hero?: Entity
+  /** What stops a camera: the level, landscapes, and whatever is as big as a gate, also while it moves; a roof however thin, and the floor he stands on, but not a deck beside which he falls or swims. Not people and creatures, trees, posts and loose things. */
   private blocks = (c: RAPIER.Collider) => {
     const e = this.owners.get(c.handle); if (!e) return !this.slim.has(c.handle); if (e === this.hero || e.actor || (e as any).tree || e.body?.kind === 'sensor' || e.body?.kind === 'dynamic') return false; if (e.tags.has('level')) return true
-    let big = this.bulk.get(c); if (big === undefined) { const s: any = c.shape, h = s.halfExtents ? [s.halfExtents.x, s.halfExtents.y, s.halfExtents.z] : s.radius ? [s.radius, (s.halfHeight ?? 0) + s.radius, s.radius] : null; this.bulk.set(c, big = !h || h[1] > 0.3 && Math.max(h[0], h[2]) > 0.22 || Math.min(h[0], h[2]) > 0.7 /* however thin: a roof */) } return big
+    let big = this.bulk.get(c); if (big === undefined) { const s: any = c.shape, h = s.halfExtents ? [s.halfExtents.x, s.halfExtents.y, s.halfExtents.z] : s.radius ? [s.radius, (s.halfHeight ?? 0) + s.radius, s.radius] : null; this.bulk.set(c, big = !h || h[1] > 0.3 && Math.max(h[0], h[2]) > 0.22 || Math.min(h[0], h[2]) > 0.7 && c.translation().y - e.pos.y) }
+    if (typeof big === 'boolean') return big; const h = this.hero as any; return !!h && !h.swimming && (h.mover?.ground === e || e.pos.y + big > h.pos.y + (h.height ?? 1.8) * 0.4)
   }
   /** @internal How far a camera can move away from a place, up to max. Nothing is made: cameras ask several times a frame. */
   room(from: Vector3, dir: Vector3, thin: number, max: number, hero?: Entity): number {
