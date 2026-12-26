@@ -53,7 +53,7 @@ export class Crossing {
   tick(dt: number): 'there' | 'lost' | undefined {
     const { h, p, way } = this, { e } = h, f = way[this.i], next = way[this.i + 1]; this.t += dt; if (!f) return 'there'
     if (this.phase === 'walk') { if (!f.from) { this.phase = 'aim'; this.t = 0 } else { this.walk ??= this.go(f.from); if (!this.walk.done && this.t < 20) return; this.halt(); this.push(); this.phase = 'aim'; this.t = 0 } }
-    if (this.phase === 'aim') { this.aim(f.post); if (this.t < 0.1 && f.from) return; if (h.target === f.post && h.ready) p.input.set({ press: [h.action] }); else if (this.t > 0.9 && h.ready) h.throw(f.post); else if (this.t > 2) return 'lost'; else return; this.phase = 'fly'; this.t = 0; return }
+    if (this.phase === 'aim') { this.aim(f.post); if (this.t < 0.1 && f.from) return; if (h.target === f.post && h.ready) p.input.set({ press: [h.action] }); else if (this.t > 2) return 'lost' /* no person could throw it there from here */; else return; this.phase = 'fly'; this.t = 0; return }
     // On his way: on to the next as soon as that can be caught, else until he stands.
     if (f.to && !h.carries && h.doing !== 'out' && !e.grounded) this.steer(f.to); else this.push(f.to ?? (next ? gripOf(next.post, _w) : undefined)); if (next && !next.from && h.doing !== 'out' && this.t > 0.3) { this.aim(next.post); if (h.target === next.post && h.ready) { p.input.set({ press: [h.action] }); this.i++; this.t = 0; return } }
     if (e.grounded && !h.carries && h.doing !== 'out' && this.t > 0.4) { this.push(); this.i++; this.phase = 'walk'; this.walk = undefined; this.t = 0; if (f.to && f.to.distanceTo(e.pos) > 9) return 'lost'; return this.i >= way.length ? 'there' : undefined } return this.t > 5 ? 'lost' : undefined
