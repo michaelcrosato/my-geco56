@@ -174,7 +174,7 @@ export class Ui {
     if (own.accent) set('lit-ink', c.accentInk); else s.removeProperty('--g-lit-ink')
     s.setProperty('--spring', c.spring)
     for (const [k, f] of [['tex', c.texture], ['worn', c.worn]] as const) { if (!f) { set(k, 'none'); continue } const el = document.createElement('canvas'); el.width = el.height = 256; f(el.getContext('2d', { willReadFrequently: true })! /* painted by the processor: it is read back at once */, 256); set(k, `url(${el.toDataURL()})`) }
-    this.el.dataset.theme = base; this.g.root.classList.toggle('ui-grave', this.grave = GRAVE.has(base)); this.paint(); this.studio?.forget(() => true); this.measure(); this.shell.repaint()
+    this.el.dataset.theme = base; this.g.root.classList.toggle('ui-grave', this.grave = GRAVE.has(base)); this.paint(); this.studio?.forget(true); this.measure(); this.shell.repaint()
   }
   /** Writes the styles for the theme and the language. */
   private paint() { const c = this.current; this.el.dir = t.rtl ? 'rtl' : 'ltr'; this.css.textContent = directed(stylesheet(this.extra ? { ...c, css: (x) => c.css(x) + this.extra } : c)) }
@@ -202,8 +202,10 @@ export class Ui {
     s.setProperty('--g-u', u.toFixed(3)); s.setProperty('--g-vh', String(h)); s.setProperty('--g-min', `${phone ? 14 : Math.max(13, Math.round(Math.min(h / 45, w / (tall ? 45 : 80))))}px`); s.setProperty('--g-round', `${(this.current.round * u).toFixed(1)}px`)
     for (const [side, m] of [['top', edge[0] + this.inset], ['bottom', edge[0]], ['left', edge[1]], ['right', edge[1]]] as const) s.setProperty(`--g-${side}`, `calc(env(safe-area-inset-${side},0px) + ${m.toFixed(1)}px)`)
     this.el.classList.toggle('ui-tall', this.tall); this.el.classList.toggle('ui-short', this.short); this.el.classList.toggle('ui-phone', this.phone); this.el.classList.toggle('ui-plain', this.g.render.quality.name === 'low')
-    for (const f of [...this.fit]) f(); this.flow(); for (const x of this.huds) x.anew(); this.shell.checkTurn()
+    this.parts(); for (const f of [...this.fit]) f(); this.flow(); for (const x of this.huds) x.anew(); this.shell.checkTurn()
   }
+  /** What only one player reads goes along when the picture is divided anew, or is turned on its side. */
+  private parts() { for (const e of this.el.querySelectorAll<HTMLElement>('.ui-part')) this.boxes.part(e, this.g.players[+e.dataset.player!]); this.talk.part() }
   /** Runs fn now and whenever the size of the display changes, until the returned function is called. */
   onFit(fn: () => void) { this.fit.add(fn); fn(); return () => { this.fit.delete(fn) } }
 
@@ -317,10 +319,10 @@ export class Ui {
   }
   /** With the command-line tools time stands still between steps, so motion made with CSS is moved on by hand. */
   private step(dt: number) { for (const a of document.getAnimations?.() ?? []) { const end = Number(a.effect?.getComputedTiming().endTime ?? 0), t = Number(a.currentTime ?? 0) + (a.playState === 'paused' ? dt * 1000 : 0); try { if (t >= end) a.finish(); else { a.pause(); a.currentTime = t } } catch { /* it ended by itself */ } } }
-  /** @internal */ start() { this.holds.clear(); this.asks = 0; this.lane = false; for (const h of this.huds) h.dispose(); this.huds = []; this.room.clear(); this.glance = 0; this.g.hud = new Hud(this, null); this.huds.push(this.g.hud) }
+  /** @internal */ start() { if (this.holds.size) this.g.paused = false; this.holds.clear(); this.asks = 0; this.lane = false; for (const h of this.huds) h.dispose(); this.huds = []; this.room.clear(); this.glance = 0; this.g.hud = new Hud(this, null); this.huds.push(this.g.hud) }
   /** @internal lines between the parts of a divided screen, and something for the part nobody has */
   divide() {
-    for (const h of [...this.huds]) h.divided(); this.el.querySelector(':scope>.ui-cut')?.remove(); const n = this.g.render.rigs.length; if (n < 2 || this.g.demo) return
+    this.parts(); for (const h of [...this.huds]) h.divided(); this.el.querySelector(':scope>.ui-cut')?.remove(); const n = this.g.render.rigs.length; if (n < 2 || this.g.demo) return
     const wide = this.w >= this.h, cut = div('ui-cut', `${n > 2 || wide ? '<i class="ui-v"></i>' : ''}${n > 2 || !wide ? '<i class="ui-h"></i>' : ''}`); this.el.insertBefore(cut, this.el.firstChild)
     if (n === 3) { const rest = div('ui-rest'); rest.appendChild(this.shell.letters(this.g.config.title, this.w * 0.34, this.h * 0.22, { align: 'center', rows: 2 }, false).el); cut.appendChild(rest) }
   }
@@ -353,7 +355,7 @@ export const uiPlugin: Plugin = {
     Object.defineProperty(Player.prototype, 'hud', { configurable: true, get(this: Player) { return this.g.ui.hudOf(this) } })
     ui.start()
   },
-  sceneStart(g) { g.ui.studio.forget((k) => k instanceof Entity || typeof k === 'string' && k.startsWith('p:')); g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number, card?: CardOptions) => g.ui.shell.wipe(way, seconds, card)); g.on('split', () => g.ui.divide()); g.on('controls', () => g.ui.look()); g.on('device', () => { g.ui.room.turn++ /* other buttons in the words, wider or narrower */ }); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: { label: string; action: string; hold?: number; got?: () => number } | null) => { if (p.local && !p.bot && !g.ui.touch && !g.attract?.now) p.hud.prompt(u?.label ?? null, u?.action, u?.hold ? u.got ?? (() => p.input.held(u.action) / u.hold!) : undefined) }); g.on('death', (e: Entity) => { const p = g.players.find((x) => x.entity === e && !x.bot); if (p) g.ui.shell.old(g.players.some((x) => !x.bot && x.entity?.alive) ? p : undefined) }); g.on('resume', () => g.ui.shell.old()); g.on('hurt', (e: Entity, i: any) => { if (i?.amount > 0 && !i.soft) for (const p of g.players) if (p.entity === e && p.local && !p.bot) g.ui.shell.startle(p) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
+  sceneStart(g) { g.ui.studio.forget(); g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number, card?: CardOptions) => g.ui.shell.wipe(way, seconds, card)); g.on('split', () => g.ui.divide()); g.on('controls', () => g.ui.look()); g.on('device', () => { g.ui.room.turn++ /* other buttons in the words, wider or narrower */ }); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: { label: string; action: string; hold?: number; got?: () => number } | null) => { if (p.local && !p.bot && !g.ui.touch && !g.attract?.now) p.hud.prompt(u?.label ?? null, u?.action, u?.hold ? u.got ?? (() => p.input.held(u.action) / u.hold!) : undefined) }); g.on('death', (e: Entity) => { const p = g.players.find((x) => x.entity === e && !x.bot); if (p) g.ui.shell.old(g.players.some((x) => !x.bot && x.entity?.alive) ? p : undefined) }); g.on('resume', () => g.ui.shell.old()); g.on('hurt', (e: Entity, i: any) => { if (i?.amount > 0 && !i.soft) for (const p of g.players) if (p.entity === e && p.local && !p.bot) g.ui.shell.startle(p) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
   sceneReady(g) { g.ui.divide(); g.ui.shell.sceneReady() },
   tick(g, dt) { g.ui.shell.stepping = true; g.ui.nav.tick(); g.ui.talk.tick(dt); g.ui.boxes.tick(); if (!g.demo) for (const h of g.ui.huds) h.tick(dt) },
   frame(g, dt) { g.ui.frame(dt); (g.ui.captions ??= new Captions(g)).frame(dt) },

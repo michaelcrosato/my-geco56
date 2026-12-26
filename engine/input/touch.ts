@@ -165,7 +165,7 @@ export class Touch {
   }
   private get hasStick() { return this.d.inputs.usesMove }
   /** A new scene starts with every button there and ready. */
-  reset() { this.early = true; this.wait = 0; this.release(); this.unfold(false); this.offered = undefined; for (const b of this.buttons) { b.look = {}; this.draw(b) } }
+  reset() { this.early = true; this.wait = 0; this.release(); this.unfold(false); this.offered = undefined; this.counts.clear(); for (const b of this.buttons) { b.look = {}; this.draw(b) } }
   private draw(b: Button) { dress(this.d.g, b); if (b.look.show === false && b.on) this.let(b); if (b.fold) this.settle() }
   /** Writes the words of all buttons again, in the language of now. */
   reword() { for (const b of this.buttons) this.draw(b) }

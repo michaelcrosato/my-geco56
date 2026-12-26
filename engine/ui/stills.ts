@@ -6,7 +6,7 @@ import { Entity } from '../core/entity'
 import { check, fail, report, warn } from '../core/errors'
 import { toColor, type Tint } from '../core/math'
 import { Sculpture } from '../render/sculpt'
-import type { Studio } from './studio'
+import type { Model, Studio } from './studio'
 
 export interface PictureOptions {
   /** Its width and height in pixels, or [width, height]. Default 256: sharp on a card of 128 on a phone. */
@@ -35,7 +35,7 @@ export interface PictureOptions {
   again?: boolean
 }
 interface Still {
-  id: number; url: string; /** The address of nothing, for as long as it is not taken. */ hold: string; o: PictureOptions; /** What it is taken of. */ of: any
+  id: number; url: string; /** The address of nothing, for as long as it is not taken. */ hold: string; o: PictureOptions; key: string; /** It is of somebody who lives in a scene. */ lives: boolean
   /** Has the card draw it. */ take?: () => Promise<ImageData>; /** Its shaders are there. */ ready: boolean; tries: number
 }
 type Spot = [x: number, y: number, width: number, height: number]
@@ -46,6 +46,7 @@ const sizeOf = (o: PictureOptions): [number, number] => {
   const s = o.size ?? 256, l = (Array.isArray(s) ? s : [s, s]).map((n) => Math.round(n)) as [number, number]
   return l.length === 2 && l.every((n) => n >= 8 && n <= 2048) ? l : fail(`g.picture({ size: ${JSON.stringify(o.size)} }) is no size for a picture.`, 'Give pixels between 8 and 2048: { size: 256 } or { size: [320, 180] }.')
 }
+/** So many are kept; then those that nobody has asked for or shown for longest go. A game may make its things anew in every round, and their pictures with them. */ const MOST = 400
 /** Where something is to be seen on it, that covers more than so much. */
 function seen({ width: w, height: h, data: d }: ImageData, most: number): Spot | null { let l = w, r = -1, t = h, b = -1; for (let y = 0, i = 3; y < h; y++) for (let x = 0; x < w; x++, i += 4) if (d[i] > most) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; b = y } return r < 0 ? null : [l, t, r - l + 1, b - t + 1] }
 /** Lays it into a picture of the wanted size, as large as it goes, with what the game wants around and behind it. */
@@ -70,11 +71,17 @@ export class Stills {
     if (name !== undefined && !/^\w+$/.test(name)) fail(`g.picture({ name: '${name}' }): texts cannot show it by that name.`, `Use letters, digits and _ only: '${name.replace(/\W+/g, '_')}', and write it as :${name.replace(/\W+/g, '_')}:.`)
     const key = `${this.who(of, name)}|${JSON.stringify(look)}`; let s = again ? undefined : this.all.get(key)
     if (!s) {
-      const [w, h] = sizeOf(o), id = ++this.n, before = this.all.get(key)?.url; s = { id, url: '', hold: before || `data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22${w}%22%20height=%22${h}%22%20id=%22geco-still-${id}%22/%3E`, o: look, of, ready: false, tries: 0 }
-      this.prepare(s); this.all.set(key, s); this.byId.set(String(id), s); this.look(); if (this.patient) this.take(s); else this.line.push(s)
+      const [w, h] = sizeOf(o), id = ++this.n, before = this.all.get(key)?.url; s = { id, url: '', hold: before || `data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22${w}%22%20height=%22${h}%22%20id=%22geco-still-${id}%22/%3E`, o: look, key, lives: of instanceof Entity, ready: false, tries: 0 }
+      this.prepare(s, of); this.all.set(key, s); this.look(); if (this.patient) this.take(s); else this.line.push(s)
     }
-    if (name) this.named.set(name, s); return s.url || s.hold
+    if (name) this.named.set(name, s); this.keep(s); return s.url || s.hold
   }
+  /** Those that were used last stand at the end. */
+  private keep(s: Still) {
+    const { byId: L } = this, id = String(s.id); L.delete(id); L.set(id, s); if (L.size <= MOST) return
+    const named = new Set(this.named.values()); for (const x of L.values()) if (x.url && x !== s && !named.has(x)) { this.drop(x); return }
+  }
+  private drop(s: Still) { this.byId.delete(String(s.id)); if (this.all.get(s.key) === s) this.all.delete(s.key) }
   private get patient() { return this.studio.ui.g.render.gpu.patient }
   /** The same thing has the same picture. What a function makes is new every time, and only a name tells that it is the same. */
   private who(of: any, name?: string): string {
@@ -89,7 +96,7 @@ export class Stills {
   /** @internal For tools: waits until everything that was asked for is on the page. */
   async done() { if (!this.all.size) return; while (this.due.size) await Promise.all([...this.due]); await Promise.all([...document.querySelectorAll<HTMLImageElement>('img[src^="data:image/webp"]')].map((im) => im.decode().catch(() => {}))) }
   /** Forgets the pictures of who lived in the last scene. */
-  forget() { for (const [k, s] of [...this.all]) if (s.of instanceof Entity && ![...this.named.values()].includes(s)) { this.all.delete(k); this.byId.delete(String(s.id)) } }
+  forget() { const named = new Set(this.named.values()); this.line = this.line.filter((s) => !s.lives); for (const s of [...this.byId.values()]) if (s.lives && !named.has(s)) this.drop(s) }
 
   private take(s: Still) {
     let p: Promise<ImageData>; try { p = s.take!() } catch (e) { s.take = undefined; report(e, 'g.picture'); return }
@@ -98,7 +105,7 @@ export class Stills {
   }
   /** Puts it wherever its place is held. One that is taken again takes the place of the one before. */
   private show(s: Still) { if (s.hold.startsWith('data:image/svg')) for (const e of document.querySelectorAll(HELD)) this.put(e); else for (const im of document.images) if (im.src === s.hold) im.src = s.url }
-  private put(e: Element) { for (const k of ['src', 'style']) { const v = e.getAttribute(k), now = v?.replace(PLACE, (all, id) => this.byId.get(id)?.url || all); if (now !== undefined && now !== v) e.setAttribute(k, now!) } }
+  private put(e: Element) { for (const k of ['src', 'style']) { const v = e.getAttribute(k), now = v?.replace(PLACE, (all, id) => { const s = this.byId.get(id); if (s) this.keep(s); return s?.url || all }); if (now !== undefined && now !== v) e.setAttribute(k, now!) } }
   /** A game keeps the address, and writes it into its cards much later. */
   private look() {
     if (this.watch) return; const mend = (e: Element) => { if (e.nodeType !== 1) return; if (e.matches(HELD)) this.put(e); if (e.firstElementChild) for (const x of e.querySelectorAll(HELD)) this.put(x) }
@@ -106,13 +113,13 @@ export class Stills {
   }
 
   /** Works out who is to be seen from where, and has the shaders for that made. */
-  private prepare(s: Still) {
-    const { studio } = this, { g } = studio.ui, { o, of } = s, side = Math.min(1024, Math.ceil(Math.max(...sizeOf(o)) * 1.5)), ready = () => { s.ready = true }
+  private prepare(s: Still, of: any) {
+    const { studio } = this, { g } = studio.ui, { o } = s, side = Math.min(1024, Math.ceil(Math.max(...sizeOf(o)) * 1.5)), ready = () => { s.ready = true }
     if (studio.grown(of)) { // A creature is grown on a stage of its own, and knows best how it stands.
       if (typeof of === 'object' && !(of instanceof Entity)) check(of, 'CreatureLookOptions', 'g.picture'); const { body, fur } = g.herd.booth
       s.take = () => studio.lit('#000000', (cam) => g.herd.photo(of, { view: o.view === 'face' ? 'face' : 'body', expression: 'happy', turn: o.turn, move: o.move }, (stage, aim) => { aim(cam); studio.lights(-(o.turn ?? 0.42)); return studio.snap(stage, side, true) })); if (!this.patient) void studio.ahead([body, fur]).finally(ready); return
     }
-    const who = of instanceof Entity ? of as any : null, made = who ? null : studio.build(of, 'g.picture'), root: Object3D = who ? who._ob : made?.root ?? fail('g.picture() got something that is no model.', 'Give it a g.model(…), an entity, the name of a library model or a creature in quotes, or a function that gives a three.js object: g.picture(() => mesh).')
+    const copy = of instanceof Entity && (of as any).slot /* drawn together with others like it: nothing of it stands in the scene by itself */, who = of instanceof Entity && !copy ? of as any : null, made = who ? null : copy ? { root: (of as any).real() } as Model : studio.build(of, 'g.picture'), root: Object3D = who ? who._ob : made?.root ?? fail('g.picture() got something that is no model.', 'Give it a g.model(…), an entity, the name of a library model or a creature in quotes, or a function that gives a three.js object: g.picture(() => mesh).')
     if (made && o.move) { const rig = typeof of === 'string' ? g.assets.meta('model', of)?.rig : undefined, clip = rig && g.assets.clip(`${rig}/${o.move}`); if (!clip) fail(`g.picture(${typeof of === 'string' ? `'${of}'` : '…'}): there is no move '${o.move}' for it.`, `Look for one with: ./geco find move ${o.move}`); made.mixer?.stopAllAction(); const mixer = made.mixer = new AnimationMixer(root); mixer.clipAction(clip).play(); mixer.update(clip.duration * 0.4) }
     s.take = () => { const back = who && o.move ? studio.catch(who, o.move) : undefined; try { return studio.lit('#000000', (cam) => { this.aim(cam, root, o, !!who, !!who || !!made!.mixer); return studio.snap([root], side, !!who, o.shadow ? _box : undefined) }) } finally { back?.() } }
     if (!this.patient) void studio.ahead([root]).finally(ready)

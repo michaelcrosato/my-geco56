@@ -235,7 +235,7 @@ export class Shell {
   readonly items: TitleItem[] = []
   /** The mode and level being played. */
   run: { mode?: Mode; level?: Level; list: Level[] } = { list: [] }
-  private home?: HTMLElement; private homeLayer?: Layer; private motes?: MoteField; private unfit?: () => void; private paused?: { el: HTMLElement; layer: Layer; list: RowList }; private burst?: Confetti; private hint = div('ui-hints'); private fx: ((dt: number) => boolean)[] = []; private turned?: HTMLElement
+  private home?: HTMLElement; private homeLayer?: Layer; private motes?: MoteField; private unfit?: () => void; private paused?: { el: HTMLElement; layer: Layer; list: RowList }; private burst?: Confetti; private hint = div('ui-hints'); private fx: ((dt: number) => boolean)[] = []; private turned?: HTMLElement; private halt?: () => void
   private eye?: { yaw: number; pitch: number; dist: number; at: Vector3; mode: 'hero' | 'far' | 'still'; swing: number; t: number; h: number }
   private wiper = div('ui-wipe')
   constructor(readonly ui: Ui) { ui.el.appendChild(this.wiper) }
@@ -611,7 +611,7 @@ export class Shell {
   private free?: () => void
   resume() {
     const p = this.paused, { ui, g } = this; if (!p) return; for (const l of [...ui.nav.layers].reverse()) { if (l === p.layer) break; if (l.own) (l.drop ?? l.back)?.() }
-    this.paused = undefined; ui.nav.close(p.layer); p.el.classList.add('ui-out'); ui.later(0.16, () => p.el.remove()); this.free?.(); this.free = undefined; if (!ui.holds.size) g.paused = false; g.emit('unpause')
+    this.paused = undefined; ui.nav.close(p.layer); p.el.classList.add('ui-out'); ui.later(0.16, () => p.el.remove()); this.free?.(); this.free = undefined; if (!ui.holds.size && !ui.busy /* else a menu of the game's own was open before, and is again */) g.paused = false; g.emit('unpause')
   }
   /** Leaves the round for the title. */
   quit() { this.g.emit('quit'); this.go(this.hasTitle ? 'title' : 'play') }
@@ -619,14 +619,16 @@ export class Shell {
 
   // ---- winning and losing ----
   end(won: boolean, o: EndOptions) {
-    const { g } = this; if (g.over || g.demo || g.challenges?.ends(won, o)) return // a challenge has an end of its own
+    const { g, ui } = this; if (g.over || g.demo || g.challenges?.ends(won, o)) return // a challenge has an end of its own
     if (o.best) o = { ...o, best: Object.fromEntries(Object.entries(o.best).map(([k, v]) => [sourceOf(k), v])) } // the names in which they are kept
     for (const [name, value] of Object.entries(o.best ?? {})) if (typeof value !== 'number' || !Number.isFinite(value)) fail(`g.${won ? 'win' : 'lose'}({ best }): ${name} is ${JSON.stringify(value)}, which is not a number.`, 'Give times in seconds: best: { Time: g.time }.')
     this.old(undefined, true); g.over = true; g.won = won; g.emit(won ? 'win' : 'lose', o); for (const p of g.players) if (won && p.entity) p.entity.safe = 1e9; if (g.attract?.now) return // a clip keeps nothing and shows no panel: it ends a moment later
     // Who has turned numbers or cheated sees what came of it, but nothing of that is a record.
     this.counts = !g.dev.touched; const { level, mode } = this.run, id = level && this.name(level, mode); if (won && id && this.counts) { const was = g.save.$won?.[id]?.stars ?? 0; g.save.$won = { ...g.save.$won, [id]: { stars: Math.max(was, o.stars ?? 0) } } }
     this.keep(won, o.best ?? {})
-    const down = won ? undefined : fallen(g); if (down?.by?.name && o.by === undefined) o = { ...o, by: down.by as { name?: string } }; g.after(o.delay ?? (down ? 2.6 : 1.2), () => this.showEnd(won, o))
+    const down = won ? undefined : fallen(g); if (down?.by?.name && o.by === undefined) o = { ...o, by: down.by as { name?: string } }; let left = o.delay ?? (down ? 2.6 : 1.2), comes = true; const show = () => { comes = false; due.cancel(); this.showEnd(won, o) }, due = g.after(left, show)
+    // A game may have stopped its time for good by now: then it is the clock on the wall that counts.
+    this.fx.push((dt) => { if (comes && (g.paused ? !ui.holds.size : !g.speed) && (left -= dt) <= 0) show(); return comes })
   }
   /** Under which name the records of what is being played are kept. */
   private get place() { const { level, mode } = this.run; return level ? this.name(level, mode) : mode ? `mode:${mode.id}` : 'game' }
@@ -699,7 +701,7 @@ export class Shell {
   }
   private cardOf(o: CardOptions) { return `${o.picture ? `<div class="geco-pic">${/^\s*</.test(o.picture) ? o.picture : ''}</div>` : ''}${o.title ? `<h2>${esc(o.title)}</h2>` : ''}${o.text ? `<p>${this.ui.rich(o.text)}</p>` : ''}` }
   /** @internal */ sceneStart() { this.leaving = false; this.g.demo = false; this.covers = false; if (this.g.sceneName !== 'title' || this.g.config.scenes?.title) this.fill(false) }
-  /** @internal */ sceneReady() { this.checkTurn(); this.ui.gate(); if (!this.past) this.stock = this.goods }
+  /** @internal */ sceneReady() { this.turned?.remove(); this.turned = undefined; this.checkTurn() /* it holds this scene as well */; this.ui.gate(); if (!this.past) this.stock = this.goods }
   /** @internal takes every screen of the old scene away */
   sceneEnd() {
     // Going on into another scene of the same round adds up; a menu that led here, or the end of a round, starts afresh.
@@ -727,12 +729,12 @@ export class Shell {
   }
   /** @internal */ checkTurn() {
     const want = this.g.config.orientation ?? 'any', ui = this.ui, wrong = ui.touch && Math.min(ui.w, ui.h) < 560 && ((want === 'landscape' && ui.h > ui.w) || (want === 'portrait' && ui.w > ui.h))
-    if (wrong === !!this.turned) return
-    if (wrong) { this.turned = div('ui-turn', `${ui.icon('phone')}<div>${esc(this.word('turn'))}</div>`); ui.el.appendChild(this.turned) } else { this.turned!.remove(); this.turned = undefined }
+    if (wrong === !!this.turned) return; this.halt?.(); this.halt = undefined
+    if (wrong) { this.turned = div('ui-turn', `${ui.icon('phone')}<div>${esc(this.word('turn'))}</div>`); ui.el.appendChild(this.turned); if (!this.online && !this.hosted && !this.g.tool.hold) this.halt = ui.hold() /* nobody sees what goes on behind it */ } else { this.turned!.remove(); this.turned = undefined }
   }
 
   /** @internal */ frame(dt: number) {
-    const { ui, g } = this; this.stepping = false; this.fx = this.fx.filter((f) => f(dt)); if (this.errand) void this.done(this.errand)
+    const { ui, g } = this; this.stepping = false; const fx = this.fx; this.fx = []; this.fx = fx.filter((f) => f(dt)).concat(this.fx) /* one may begin another */; if (this.errand) void this.done(this.errand)
     if (this.lent && g.render.rigs.length === 1 && !g.demo) { const L = this.lent, r = g.render.rigs[0].three as PerspectiveCamera; L.k = damp(L.k, L.to, 5, dt); if (!L.to && Math.abs(L.k) < 0.01) { this.lent = undefined; r.clearViewOffset() } else r.setViewOffset(ui.w, ui.h, ui.tall ? 0 : 0.17 * ui.w * L.k, ui.tall ? 0.2 * ui.h * Math.abs(L.k) : 0, ui.w, ui.h) }
     if (g.demo && !g._bare && g.render.rigs[0]) { this.aim(g.render.rigs[0].three as PerspectiveCamera, dt); for (const p of g.players) if (p.entity) p.entity.safe = 1 }
     if (this.aside >= 0 && g.render.rigs.length === 1) { this.aside = damp(this.aside, 1, 3.2, dt); const k = this.aside, r = g.render.rigs[0].three as PerspectiveCamera; r.setViewOffset(ui.w, ui.h, ui.tall ? 0 : 0.21 * ui.w * k, ui.tall ? 0.2 * ui.h * k : 0, ui.w, ui.h) }

@@ -99,7 +99,7 @@ export const loading = {
   shaded(p: number) { board?.set(build + 1, p) },
   /** The next scene can be seen. A card stays for its time, or until somebody presses something. */
   async done() {
-    const left = until - performance.now(), held = () => [...navigator.getGamepads?.() ?? []].map((p) => p?.buttons.findIndex((b) => b.pressed) ?? -1).join(), before = held(); until = 0; board?.set(build + 1, 1); board?.el.classList.add('geco-done')
+    const left = until - performance.now(), held = () => { try { return [...navigator.getGamepads?.() ?? []].map((p) => p?.buttons.findIndex((b) => b.pressed) ?? -1).join() } catch { return '' /* not allowed in this frame */ } }, before = held(); until = 0; board?.set(build + 1, 1); board?.el.classList.add('geco-done')
     if (left > 0 && board) await new Promise<void>((go) => { const key = (e: Event) => { if (!(e as KeyboardEvent).repeat) end() }, pads = setInterval(() => { if (held() !== before) end() }, 50), late = setTimeout(() => end(), left), end = () => { clearInterval(pads); clearTimeout(late); removeEventListener('keydown', key, true); removeEventListener('pointerdown', key, true); go() }; addEventListener('keydown', key, true); addEventListener('pointerdown', key, true) })
     board = undefined
   },

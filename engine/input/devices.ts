@@ -152,6 +152,8 @@ export class Devices {
     // Whoever is left without a controller shares the keyboard, the first of them on W A S D.
     const halves = (['left', 'right'] as const).filter((h) => !seats.some((s) => s.keys === h || s.keys === 'keys')), typing = rest.slice(0, Math.min(halves.length, Math.max(0, rest.length - spare.length)))
     typing.forEach((s, i) => { s.keys = halves[i] }); rest = rest.filter((s) => !typing.includes(s)); rest.forEach((s, i) => { if (spare[i]) s.pads = [spare[i]] })
+    // Whose controller has died takes up one that nobody has.
+    seats.filter((s) => s.claim?.kind === 'gamepad' && !s.pads.length).forEach((s, i) => { const x = spare[rest.length + i]; if (x) s.pads = [x] })
     // Alone at the keyboard, someone has all of it.
     const keyed = seats.filter((s) => s.keys); if (keyed.length < 2) (keyed[0] ?? seats[0]).keys = 'keys'
     const mouse = seats.findIndex((s) => s.keys === 'keys' || s.keys === 'left'), touch = seats.findIndex((s) => s.touch === 1), second = seats.findIndex((s) => s.touch === 2)
@@ -225,8 +227,13 @@ export class Devices {
     this.settle(); this.fresh = true; if (!this.trapped) this.trap()
   }
   /** Menus and lobbies end with their scene. */
-  clear() { this.menus.clear(); this.joiners.length = 0; this.touch.reset(); this.touch2.reset(); this.extras.clear() }
-  settle() { this.keys.on.settle(); this.pads.settle(); this.touch.on.settle(); this.touch2.on.settle(); for (const s of this.list.values()) { s.point.clear(); s.clicks.settle() } }
+  clear() { this.forget(); this.joiners.length = 0; this.menus.clear(); this.touch.reset(); this.touch2.reset(); this.extras.clear() }
+  /** p: only what is in the hands of this one, and the others go on. */
+  settle(p?: Player) {
+    const s = p && this.people().length > 1 ? this.seat(p) : undefined, { keys, touch, touch2 } = this; this.pads.settle(s?.pads)
+    if (!s) keys.on.settle(); else if (s.keys || s.mouse) keys.on.settle((c) => /^(mouse|wheel)/.test(c) ? s.mouse : s.keys === 'keys' || s.keys === (onRight(c) ? 'right' : 'left'))
+    if (!s || s.touch === 1) touch.on.settle(); if (!s || s.touch === 2) touch2.on.settle(); for (const x of s ? [s] : this.list.values()) { x.point.clear(); x.clicks.settle() }
+  }
 
   // ---- what devices report ----
   /** A key or mouse button changed. 'taken' means nothing else on the page should see it, true that the game uses it. */
@@ -297,6 +304,7 @@ export class Devices {
     if (slot !== 'key' && slot !== 'pad') fail(`g.inputs.rebind(…, '${slot}'): there is no such slot.`, "Use 'key' or 'pad'.")
     this.waiting?.done(null); return new Promise((done) => { this.waiting = { slot, done } })
   }
+  /** @internal The screen that asked for a key has gone: nobody waits for one any more. */ forget() { if (this.waiting) this.caught(null) }
   private caught(b: string | null) { const w = this.waiting; this.waiting = null; this.settle(); w?.done(b) }
 
   // ---- every step ----

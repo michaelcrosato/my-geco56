@@ -18,7 +18,8 @@ import { Stills } from './stills'
 
 /** A picture that is being kept up to date. */
 export interface Shot { /** Moves, and is redrawn all the time. */ spin: boolean; stop(): void }
-interface Model { root: Object3D; mixer?: AnimationMixer }
+/** @internal */ export interface Model { root: Object3D; mixer?: AnimationMixer }
+/** A picture of a face, and who waits for it. */ interface Face { url?: string; wait: HTMLElement[] }
 /** What a picture is made of: a library name, a creature, a g.model, or a function that gives an object. */
 export type Subject = string | Sculpture | CreatureLookOptions | (() => any)
 interface Live extends Shot { /** A still from close by, for the album, of this size. */ near?: number; /** All of somebody, caught in this move. */ move?: string; taken?: () => void; pane: Pane; make?: () => Model | null; model?: Model; /** A creature on a stage. */ sitter?: Sitter; /** Its shaders are there. */ ready?: boolean; size?: Vector3; mid?: Vector3; way: number; tilt: number; rocks: boolean; t: number; drawn: number; face?: Entity; head?: Head | null; wait: number }
@@ -62,19 +63,20 @@ export class Studio {
   }
   /** Keeps the face of someone in the world in an element. */
   face(el: HTMLElement, who: Entity): Shot { const src = this.creature(who, 'face'); if (src) { el.innerHTML = `<img src="${src}" alt="">`; return { spin: false, stop: () => {} } } return this.open(el, { face: who, spin: true }) }
-  /** Pictures of faces that were taken once, and who is waiting for one. */ private album = new Map<unknown, { url?: string; wait: HTMLElement[] }>()
+  /** Pictures of faces that were taken once, and who is waiting for one. */ private album = new Map<string, Face>(); /** Those of things and functions go when they go. */ private faces = new WeakMap<object, Face>()
+  private leaf(key: unknown) { return (typeof key === 'string' ? this.album : this.faces) as Map<unknown, Face> }
   /** Puts a still of a face into an element: for lists, strips and signs. It is taken once and kept under its key, also when whoever it shows is gone. fresh takes it again. */
   portrait(el: HTMLElement | null, what: Subject | Entity | undefined, key: unknown = what, fresh = false) {
-    if (typeof key === 'string' && key === what && this.plush) key = `plush:${key}`; else if (key === what && !(what instanceof Entity) && typeof what === 'object' && this.grown(what)) key = JSON.stringify(what); let had = this.album.get(key); if (had && !fresh) { if (el) if (had.url) this.hang(el, had.url); else had.wait.push(el); return true }
-    if (what === undefined || what === '') return false; const url = typeof what === 'string' && /^(data|blob):/.test(what) ? what : this.creature(what, 'face'); had = { url, wait: had?.wait ?? [] }; this.album.set(key, had); if (el) had.wait.push(el)
+    if (typeof key === 'string' && key === what && this.plush) key = `plush:${key}`; else if (key === what && !(what instanceof Entity) && typeof what === 'object' && this.grown(what)) key = JSON.stringify(what); const album = this.leaf(key); let had = album.get(key); if (had && !fresh) { if (el) if (had.url) this.hang(el, had.url); else had.wait.push(el); return true }
+    if (what === undefined || what === '') return false; const url = typeof what === 'string' && /^(data|blob):/.test(what) ? what : this.creature(what, 'face'); had = { url, wait: had?.wait ?? [] }; album.set(key, had); if (el) had.wait.push(el)
     const mine = had, hang = () => { for (const e of mine.wait.splice(0)) this.hang(e, mine.url!) }; if (url) { hang(); return true }
-    const pane = this.tray ??= new Pane(this.ui.g.render.gpu), from = what instanceof Entity ? { face: what } : { make: () => this.build(what) }, live: Live = { pane, near: 176, spin: false, way: 0, tilt: 0, rocks: true, t: 0, drawn: 0, wait: 0, stop: () => { this.shots.delete(live); if (!mine.url) this.album.delete(key) }, taken: () => { mine.url = pane.canvas.toDataURL('image/webp', 0.9); live.stop(); hang() }, ...from }; this.shots.add(live); return true
+    const pane = this.tray ??= new Pane(this.ui.g.render.gpu), from = what instanceof Entity ? { face: what } : { make: () => this.build(what) }, live: Live = { pane, near: 176, spin: false, way: 0, tilt: 0, rocks: true, t: 0, drawn: 0, wait: 0, stop: () => { this.shots.delete(live); if (!mine.url) album.delete(key) }, taken: () => { mine.url = pane.canvas.toDataURL('image/webp', 0.9); live.stop(); hang() }, ...from }; this.shots.add(live); return true
   }
   private hang(el: HTMLElement, url: string) { el.innerHTML = `<img src="${url}" alt="">`; el.classList.add('ui-seen') }
   /** Is this the name of a library model or a kind of creature? */
   known(name: string) { return !!this.ui.g.assets.meta('model', name) || !!this.creature(name, 'face') }
-  /** Forgets the pictures of who played in the last scene. */
-  forget(test: (key: unknown) => boolean) { this.stills.forget(); for (const k of [...this.album.keys()]) if (test(k)) this.album.delete(k) }
+  /** Forgets the pictures of who played in the last scene, or all of them. */
+  forget(all = false) { this.stills.forget(); for (const k of [...this.album.keys()]) if (all || k.startsWith('p:')) this.album.delete(k); if (all) this.faces = new WeakMap() }
   /** A picture of somebody in the world in the middle of a move. Nothing of it is seen in the game. */
   act(el: HTMLElement, who: Entity, move: string) {
     const w = who as any, g = this.ui.g as any, key = `act:${who.name}|${move}`, had = this.album.get(key); if (had?.url) { this.hang(el, had.url); return }

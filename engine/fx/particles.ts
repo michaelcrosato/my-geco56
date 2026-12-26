@@ -206,6 +206,8 @@ export class Particles {
   /** Makes room for one more particle and says where it starts in d, or -1 when there is no room. */
   add(): number { if (this.n >= this.cap) return -1; return this.n++ * P }
   clear() { this.n = 0 }
+  /** Takes away all of one emitter. */
+  drop(em: number) { const { d } = this; for (let i = this.n - 1; i >= 0; i--) if (d[i * P + F.em] === em && i < --this.n) d.copyWithin(i * P, this.n * P, this.n * P + P) }
 
   /** Moves everything. */
   step(dt: number) {
