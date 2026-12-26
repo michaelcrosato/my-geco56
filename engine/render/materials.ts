@@ -74,7 +74,7 @@ export class Materials {
       m.map = tex('color'); m.normalMap = tex('normal'); const orm = tex('orm'); if (orm) { m.aoMap = m.roughnessMap = m.metalnessMap = orm; m.roughness = o.rough ?? 1; m.metalness = o.metal ?? (lib.metal ? 1 : 0) }
       m.normalScale = new Vector2(1, 1).multiplyScalar(lib.bump ?? 1); m.userData.tile = o.tile ?? lib.tile ?? 2; if (orm) m.userData.rough = lib.rough
       const glow = tex('glow'); if (glow) { m.emissiveMap = glow; m.emissive.set('#ffffff'); m.emissiveIntensity = o.power ?? lib.glow ?? 1.6 }
-      if (lib.cut) { const fine = this.g.render.quality.msaa > 0; m.alphaToCoverage = fine; m.alphaTest = fine ? 0 : lib.cut; m.side = DoubleSide }
+      if (lib.cut) { m.alphaToCoverage = true; m.alphaTest = lib.cut /* where a pixel has one sample only: the player may change the quality at any time */; m.side = DoubleSide }
     }
     if (o.map) { m.map = o.map; m.map.wrapS = m.map.wrapT = RepeatWrapping }
     if (o.tile) m.userData.tile = o.tile
