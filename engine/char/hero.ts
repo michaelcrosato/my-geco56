@@ -64,8 +64,8 @@ export class Hero extends Prop {
   get swimming() { return this.walker.swimming }
   /** Flat speed in metres per second. */ get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
   /** What it is doing: 'stand', 'walk', 'run', 'jump', 'fall', 'dash', 'wall', 'hang', 'climb', 'glide' …. Animate your model by it. */ get doing() { return this.skills.doing }
-  /** Middle of the body, for aiming and effects. */ get center() { return new Vector3(this.pos.x, this.pos.y + this.height * 0.5, this.pos.z) }
-  /** Where the eyes are. */ get eyes() { return new Vector3(this.pos.x, this.pos.y + this.eye, this.pos.z) }
+  /** Middle of the body, for aiming and effects. */ get center() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.height * 0.5, p.z) }
+  /** Where the eyes are. */ get eyes() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.eye, p.z) }
   get eye() { return this.height * 0.85 }
   /** The way it aims: along the camera for a player, ahead for others. */
   get aim() { if (this.player && !this.player.bot) { const { yaw, pitch } = this.player.input, c = Math.cos(pitch); return new Vector3(Math.sin(yaw) * c, -Math.sin(pitch), Math.cos(yaw) * c) } return this.forward }

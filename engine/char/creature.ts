@@ -210,9 +210,9 @@ export class Creature extends Entity {
   /** @internal */ _fur(herd: Herd, share: number) { herd.set(this._row, SLOT.extra, 0, this.coat * share); herd.touched(this._row, this.grown); herd.mesh.getMatrixAt(this._row, _m); herd.coat(this._row, this.grown.ids[this.furry > 330 ? 0 : 1], _m) }
   /** @internal shows it behind walls to its player */ _hide(herd: Herd, dt: number) { const k = this.veil.update(dt); if (!k || !herd.mesh.getVisibleAt(this._row)) return; herd.mesh.getMatrixAt(this._row, _m); _c.set(this.veil.color); herd.behind.copy1(this._row, this.grown.ids[1], _m, { tint: new Vector4(_c.r, _c.g, _c.b, k) }) }
   /** Middle of the body, for aiming and effects. */
-  get center() { return new Vector3(this.pos.x, this.pos.y + this.height * 0.5, this.pos.z) }
+  get center() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.height * 0.5, p.z) }
   /** Where the eyes are. */
-  get eyes() { return new Vector3(this.pos.x, this.pos.y + this.eye, this.pos.z) }
+  get eyes() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.eye, p.z) }
   /** The way it aims: along the camera for a player, ahead for others. */
   get aim() { if (this.player && !this.player.bot) { const { yaw, pitch } = this.player.input, c = Math.cos(pitch); return new Vector3(Math.sin(yaw) * c, -Math.sin(pitch), Math.cos(yaw) * c) } return this.forward }
   /** How it sounds when it has no recorded voice. */

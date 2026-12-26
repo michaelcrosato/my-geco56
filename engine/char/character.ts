@@ -331,8 +331,8 @@ export class Character extends Entity {
   /** Turns its head to a place or an entity. Pass nothing to look ahead again. */
   look(at?: Place) { this.watching = at }
   /** @internal */ _place(alpha: number) { super._place(alpha); this.pivot.position.y = this.mover.lift }
-  /** @internal draws the pose: often when close, rarely when far, never when out of sight */
-  _animate(dt: number, eye: Vector3, seen: boolean, frame: number) {
+  /** @internal draws the pose: often when d metres from the nearest eye are few, rarely when they are many, never when out of sight */
+  _animate(dt: number, d: number, seen: boolean, frame: number) {
     if (this.lifted > 9 || this.perch) { const p = this.perch ??= new Perch(this, () => this.height, () => this.radius, () => this._reach), a = this.anim.actions.find((x) => !x.ending && x.upper < 0.5); p.update(dt, this.lifted > 9 && !this.skills.state && this.alive, a?.clip.name.replace(/^.*[/:]/, '')); this._ob.position.add(p.off); if (p.turn) this._ob.quaternion.multiply(_q.setFromAxisAngle(UP, p.turn)); if (!this.lifted && !p.off.lengthSq()) this.perch = undefined }
     // Leaning into turns and squashing on landing
     const s = this.pacing, turn = angleTo(this.yaw, s > 0.5 ? yawOf(this.vel.x, this.vel.z) : this.yaw)
@@ -343,7 +343,7 @@ export class Character extends Entity {
     if (over) { const c = this.height * 0.5; P.rotation.x += over; P.position.y += c - Math.cos(over) * c; P.position.z = -Math.sin(over) * c } else P.position.x = P.position.z = 0
     this.behind = damp(this.behind, rope ? 1 : 0, 12, dt); if (rope || this.behind > 0.01) { if (rope) this.ropeUp.lerp(S._up(_v), 1 - Math.exp(-20 * dt)).normalize(); _q.setFromUnitVectors(UP, _w.copy(this.ropeUp).applyQuaternion(_q2.copy(this._ob.quaternion).invert())).slerp(_q2.identity(), 1 - this.behind); P.quaternion.premultiply(_q); const c = this.height * 0.62; _v.set(0, -c, -this.radius * 0.8 * this.behind).applyQuaternion(_q); P.position.x += _v.x; P.position.y += _v.y + c; P.position.z += _v.z } else this.ropeUp.copy(UP)
     this.nerves?.place(dt)
-    const Q = this.g.render.quality, d = this._ob.position.distanceTo(eye), near = d < (Q.view < 1 ? 26 : 55); this.far = d
+    const Q = this.g.render.quality, near = d < (Q.view < 1 ? 26 : 55); this.far = d
     // Nobody pays for those who cannot be seen. Their shadow may still fall into the picture when they stand close by.
     // Seen from above, a player who steps behind a wall stays visible as a soft shape.
     const veil = this.player ? this.veil.update(dt) : 0, from = this.shades[0] as SkinnedMesh | null
@@ -406,9 +406,9 @@ export class Character extends Entity {
   }
   private off = new Set<string>()
   /** Middle of the body, for aiming and effects. */
-  get center() { return new Vector3(this.pos.x, this.pos.y + this.height * 0.55, this.pos.z) }
+  get center() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.height * 0.55, p.z) }
   /** Where the eyes are. */
-  get eyes() { const L = (this.peek ?? 0) * 0.42; return new Vector3(this.pos.x - Math.cos(this.yaw) * L, this.pos.y + this.eye * (this.swimming ? 0.2 : this.crouching ? 0.65 : 1), this.pos.z + Math.sin(this.yaw) * L) }
+  get eyes() { const L = (this.peek ?? 0) * 0.42, p = this.parent ? this.place : this.pos; return new Vector3(p.x - Math.cos(this.yaw) * L, p.y + this.eye * (this.swimming ? 0.2 : this.crouching ? 0.65 : 1), p.z + Math.sin(this.yaw) * L) }
   /** The way it aims: along the camera for a player, ahead for others. */
   get aim() { if (this.player && !this.player.bot) { const { yaw, pitch } = this.player.input; return new Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)) } return this.forward }
 
@@ -463,7 +463,7 @@ export const characterPlugin: Plugin = {
     }
     ;(this as Plugin).frame = (gg, dt) => {
       frame++; const cams = gg.render.rigs.map((r) => { const c = r.three; return { f: _f.clone().setFromProjectionMatrix(_m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)), p: c.position } })
-      for (const e of gg.entities) if (e instanceof Character) { _s.center.copy(e._ob.position); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && cams.some((c) => c.f.intersectsSphere(_s) || c.p.distanceTo(_s.center) < 8); e._animate(dt, cams[0].p, seen, frame) }
+      for (const e of gg.entities) if (e instanceof Character) { const at = e.drawnAt /* also of one who sits in something */; let d = Infinity; for (const c of cams) d = Math.min(d, c.p.distanceTo(at)); _s.center.copy(at); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && cams.some((c) => c.f.intersectsSphere(_s) || c.p.distanceTo(_s.center) < 8); e._animate(dt, d, seen, frame) }
     }
   },
 }
