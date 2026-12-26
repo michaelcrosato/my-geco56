@@ -38024,6 +38024,11 @@
      "type": "number",
      "optional": true,
      "doc": "Speed of the current in metres per second, for streams and rivers."
+    },
+    "sfx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "What a stream sounds like to whoever is near its banks: by itself 'river', and 'fire' for lava. false: nothing."
     }
    }
   },
