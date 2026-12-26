@@ -60,7 +60,7 @@ export class Load {
   goes(to: Vector3, seconds: number, on = 1) { this.from.copy(this.is); this.to.copy(to); this.t = 0; this.lasts = seconds; this.wants = on; this.had = this.with }
   /** Sends it to the floor before him, or onto what stands there. */
   down(seconds: number) {
-    const { b, e, size } = this, g = b.e.g, far = b.r + 0.1 + Math.max(size.x, size.z) / 2, x = b.pos.x + Math.sin(b.yaw) * far, z = b.pos.z + Math.cos(b.yaw) * far, floor = g.physics.ground(x, z, b.pos.y + 0.8 * b.shoulder, b.e)?.y ?? b.pos.y; void e; this.goes(_v.set(0, Math.max(-0.5, floor - b.pos.y) + size.y / 2 + 0.01, far), seconds, 0); if (this.hold === 'over') this.regrip(this.sides)
+    const { b, size } = this, g = b.e.g, far = b.r + 0.1 + Math.max(size.x, size.z) / 2, x = b.pos.x + Math.sin(b.yaw) * far, z = b.pos.z + Math.cos(b.yaw) * far, floor = g.physics.ground(x, z, b.pos.y + 0.8 * b.shoulder, b.e)?.y ?? b.pos.y; this.goes(_v.set(0, Math.max(-0.5, floor - b.pos.y) + size.y / 2 + 0.01, far), seconds, 0); if (this.hold === 'over') this.regrip(this.sides)
   }
   /** One step, when he has gone his way. */
   step() {

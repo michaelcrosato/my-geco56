@@ -47,6 +47,6 @@ export const works: MoveSet = {
   shrug: says(text`Shrugs, who knows: hero.do('shrug').`, 0.9, { stance: 'shrug', part: 'arms', palm: 'loose' }, 2),
   // Held out to somebody: it is his when the hand is there.
   give: { ...says(text`[use] at somebody who gets something, or hero.do('give', who).`, 1, { stance: 'give', part: 'arm', side: 'hand', palm: 'loose' }), beats: { out: 0.28, there: 0.3, back: 0.15 }, when: (b: Body) => b.target ? undefined : 'there is nobody to give it to',
-    begin: (b: Body) => { const w = b.work = b.found instanceof Work ? b.found : new Work(b.target!, { how: 'give', run: runOf(b, b.target!) }); turns(b); b.now.side = 1; const p = b.target!.place, d = Math.hypot(p.x - b.pos.x, p.z - b.pos.z), near = 1.6 * reachOf(b, b.pos.y + b.shoulder); if (d > near && b.pad.push < 0.15) b.lead = { x: p.x - (p.x - b.pos.x) / d * near, z: p.z - (p.z - b.pos.z) / d * near, yaw: b.yaw, t: TRY }; void w },
+    begin: (b: Body) => { b.work = b.found instanceof Work ? b.found : new Work(b.target!, { how: 'give', run: runOf(b, b.target!) }); turns(b); b.now.side = 1; const p = b.target!.place, d = Math.hypot(p.x - b.pos.x, p.z - b.pos.z), near = 1.6 * reachOf(b, b.pos.y + b.shoulder); if (d > near && b.pad.push < 0.15) b.lead = { x: p.x - (p.x - b.pos.x) / d * near, z: p.z - (p.z - b.pos.z) / d * near, yaw: b.yaw, t: TRY } },
     step: (b: Body) => { const w = b.work!; w.t += STEP; if (b.lead && w.t < TRY) b.now.t = 0; if (b.at('there') || w.t > 0.6) w.does() }, end: (b: Body) => { b.work = undefined; b.lead = undefined } },
 }

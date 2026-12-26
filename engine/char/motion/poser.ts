@@ -237,12 +237,12 @@ export class Poser implements Look {
   }
   private clip(p: Pose, s: Source, M: number, ago: number) {
     const T = s.table!, { body, under } = this, x = this.round(s.x - s.rate * ago, T.loop); for (let r = 0; r < 5; r++) if (M >> r & 1) { sample(T, x, 1, p.q, PARTS[REGIONS[r]], true); norm(p.q, PARTS[REGIONS[r]]) }
-    if (M & LEGS) { sampleHip(T, x, body.unit, p.hip, true); const to = s.look?.hips; if (to === 'level' || to === 'way') { p.hip.x = p.hip.z = 0; const L = this.at.landing, end = T.hip[T.hip.length - 2], climbs = to === 'way' && (end - T.hip[1]) * body.unit > 0.4 * body.hip.y /* a toy's has no way up in it */; p.hip.y = body.hip.y * 0.98 + (climbs ? p.hip.y - end * body.unit + (L ? L.y - this.at.pos.y : 0) : 0) } else if (typeof to === 'number') p.hip.y += to * body.hip.y / 0.932; else if (to === 'seat') this.seat(p, s) } else if (M & TRUNK) { sample(T, x, 1, under, HIPS, true); norm(under, HIPS); bear(p, under) }
+    if (M & LEGS) { sampleHip(T, x, body.unit, p.hip, true); const to = s.look?.hips; if (to === 'level' || to === 'way') { p.hip.x = p.hip.z = 0; const L = this.at.landing, end = T.hip[T.hip.length - 2], climbs = to === 'way' && (end - T.hip[1]) * body.unit > 0.4 * body.hip.y /* a toy's has no way up in it */; p.hip.y = body.hip.y * 0.98 + (climbs ? p.hip.y - end * body.unit + (L ? L.y - this.at.pos.y : 0) : 0) } else if (typeof to === 'number') p.hip.y += to * body.hip.y / 0.932; else if (to === 'seat') this.seat(p) } else if (M & TRUNK) { sample(T, x, 1, under, HIPS, true); norm(under, HIPS); bear(p, under) }
   }
   /** Hips on the seat that is there: as far down as the clip has him on the one it was recorded on, so far he is on this one. */
-  private seat(p: Pose, s: Source) {
+  private seat(p: Pose) {
     const S = this.c.cues.now.seat, { body } = this, T = this.clips.get('sit_idle'); if (!S || !T) return; const y = T.hip[1] * body.unit, z = T.hip[2] * body.unit, lies = p.hip.y < 0.6 * y; if (lies) { p.hip.x = S.aside; p.hip.y = S.up; p.hip.z = -S.lies; return }
-    const k = clamp((body.hip.y - p.hip.y) / Math.max(0.05, body.hip.y - y)); void s; p.hip.x += S.aside * 0 * k; p.hip.y += (S.up - y) * k; p.hip.z += (-S.back - z) * k
+    const k = clamp((body.hip.y - p.hip.y) / Math.max(0.05, body.hip.y - y)); p.hip.y += (S.up - y) * k; p.hip.z += (-S.back - z) * k
   }
   /** Leans and turns the whole of him about his middle, as his move says. Who rolls or lies does it along the slope. */
   private tilt(p: Pose, s: Source, q: Cue, ago: number) {

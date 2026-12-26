@@ -32,7 +32,7 @@ export function signs(g: Game, place: Place, mason: Mason, letters: Letters) {
     mason.block('oak', [x, y + 0.62, z], [0.11, 1.24, 0.11], { turn: a }).block('oak', [bx, top, bz], [WIDE + 0.1, TALL + 0.1, 0.06], { turn: a, tip: 0.2 })
     // Its face looks at whoever comes, leaning back a little.
     letters.board(s.sign, WIDE, TALL, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.2, a, 0, 'YXZ')).setPosition(bx, top, bz).multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.036)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)))
-    g.use(g.add(new THREE.Object3D(), { pos: [x, y, z], name: s.sign, tag: 'sign' }), { label: 'Show me', how: 'read', r: 2.2, run: (e) => { if (e === g.player.entity) void double(g, place.start(s.id), keys(s.show, s.face)) } })
+    g.use(g.add(new THREE.Object3D(), { pos: [x, y, z], name: s.sign, tag: 'sign' }), { label: 'Show me', how: false, r: 3, run: (e) => { if (e === g.player.entity) void double(g, place.start(s.id), keys(s.show, s.face)) } })
   })
   for (const s of all) if (s.bell) bell(g, [s.at[0] + s.bell[0], s.bell[1], s.at[1] + s.bell[2]])
 
