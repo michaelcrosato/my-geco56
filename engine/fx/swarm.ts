@@ -159,8 +159,8 @@ fn tumble(a: vec3f) -> mat3x3f { let s = sin(a); let c = cos(a); return mat3x3f(
     let fast = select(length(b.vel), 0.0, does == LIES); let d = select(across(eye)[0], b.vel / max(fast, 1e-3), fast > 0.05); let tail = fast * select(min(shape.x, max(b.age, 0.004)), shape.x, high); let side = cross(d, eye); let l = length(side); X = select(g.toWorld[0].xyz, side / max(l, 1e-3), l > 0.02) * w; Y = d * (long + tail); at -= d * tail * 0.5;
   } else { let c = cos(b.turn); let s = sin(b.turn); let R = g.toWorld[0].xyz; let U = g.toWorld[1].xyz; X = (R * c + U * s) * w; Y = (U * c - R * s) * long; }
   if (shape.z > 0.0) { at += eye * min(shape.z, 0.5 * mid); }
-  // What is thinner than two pixels would come and go: it is drawn wider and fainter instead, with as much light in all.
-  let wide = length(X); let tall = length(Y); let least = px * select(select(2.4, 2.0, look == ${LOOKS.rain}u), 1.8, sheet); if (wide < least) { X *= least / wide; alpha *= wide / least; } if (tall < least) { Y *= least / tall; alpha *= tall / least; }
+  // What is thinner than two pixels would come and go: it is drawn wider and fainter instead, with as much light in all; but rain seen from high above stays rain.
+  let wide = length(X); let tall = length(Y); let least = px * select(select(2.4, 2.0, look == ${LOOKS.rain}u), 1.8, sheet); if (wide < least) { X *= least / wide; alpha *= max(wide / least, select(0.0, 0.2, high && E2.y > 16.0)); } if (tall < least) { Y *= least / tall; alpha *= tall / least; }
   // Right before the eye everything is too large: what falls around it begins some steps away, and near lamps and faces a leaf is only a leaf.
   alpha *= smoothstep(0.12, 0.3 + min(w, 1.0) * 0.6, mid); if (high && look != ${LOOKS.dot}u) { alpha *= smoothstep(0.7, 2.3, mid); } if (shape.z < 0.0) { alpha *= smoothstep(-0.4 * shape.z, -shape.z, mid); } if (high) { let q = abs(b.at.xz - E1.xz) / E2.xz; alpha *= smoothstep(0.5, 0.38, max(q.x, q.y)); } if (alpha < 0.004) { return; }
   var light = vec3f(1); if (takes.x + more.w > 0.0) {
