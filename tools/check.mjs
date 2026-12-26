@@ -41,7 +41,7 @@ async function runTests(game, files, b, flags, only, made, notes = []) {
   let failed = 0; const told = new Set(), done = await pool(pick, async (t, i) => {
     const x = await once(t, looks(t), i === plain ? first : undefined); if (x.sees || !x.r.error) return x
     // It stopped unseen: once more for the picture, if that is quickly done, or because a helper of the test wants to look at something.
-    if (x.time < 20 || /Nothing is drawn on this page/.test(x.r.error.message)) { console.log(`     "${t.name}" ${x.time < 20 ? 'stopped, and' : 'looks at something, and so'} is played once more, drawn this time …`); return once(t, true) }
+    if (x.time < 20 || /Nothing is drawn on this page/.test(x.r.error.message)) { console.log(`     "${t.name}" ${x.time < 20 ? `stopped (${x.r.error.message.split('\n')[0].slice(0, 200)}), and` : 'looks at something, and so'} is played once more, drawn this time …`); return once(t, true) }
     x.out.push(`It was played unseen. A picture of where it stopped: ./geco test ${game.name} '${t.name}' --shots`); return x
   }, ({ t, r, problems, time, out, ms }) => {
     const bad = r.error || problems.length; if (bad) failed++; console.log(`${bad ? 'FAIL' : 'ok  '} ${t.name}  (${time.toFixed(0)} s of play in ${(ms / 1000).toFixed(1)} s)`)
