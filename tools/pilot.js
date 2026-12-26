@@ -216,7 +216,7 @@
   /** For the check of contrast: every text with its colours, and a way to take the texts away for a moment, so that what is behind them can be seen. */
   window.__gecoInk = (on) => {
     const id = 'geco-no-ink'; document.getElementById(id)?.remove(); if (!on) return
-    const rgb = (c) => (c.match(/[\d.]+/g) ?? []).map(Number), whole = new Set(), top = G().ui?.nav?.top, over = top && !top.loose ? top.el : null, list = texts().filter((x) => (!over || over.contains(x.e)) && !x.e.closest('.ui-tl,.ui-off,.ui-wait,.ui-out,[disabled],[data-world]')).map((x) => {
+    const rgb = (c) => (c.match(/[\d.]+/g) ?? []).map(Number), whole = new Set(), top = G().ui?.nav?.top, over = top && !top.loose ? top.el : document.querySelector('.ui-cue:not(.ui-out)') /* a challenge says what to do, and all else waits behind it */, list = texts().filter((x) => (!over || over.contains(x.e)) && !x.e.closest('.ui-tl,.ui-off,.ui-wait,.ui-out,[disabled],[data-world]')).map((x) => {
       const p = x.e.parentElement; if (x.t.length > 1 || p.childElementCount < 3) return x // typed out letter by letter: what counts is the word
       const r = visible(p); if (whole.has(p) || !r) return null; whole.add(p); return { ...x, r, t: p.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) }
     }).filter(Boolean).map((x) => {
