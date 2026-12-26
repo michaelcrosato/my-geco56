@@ -67,4 +67,4 @@ Read `g.input` first: `move`, `dir`, `pointer`, `pressed('jump')` work on every 
 - Listen with `addEventListener`, end it in `g.onEnd`, ask `navigator.getGamepads()` in `g.update`, and keep still while `g.ui.busy`: a screen has the buttons.
 - Clips and tests steer through your own code: `play: (g) => …`, or a scene parameter such as `{ auto: true }`. Scripts press real keys: `t.key`, `t.pad`, `t.touch` (page `testing`).
 
-`examples/tray` does all of this.
+A whole game of this kind: `./geco new my-game --from tray`.

@@ -42,7 +42,7 @@ export function screen(ui: Ui, html: string | (() => string), o: ScreenOptions =
     if (!o.class) for (const [i, b] of [...el.querySelectorAll('button:not([class])')].entries()) b.className = i ? 'ui-btn' : 'ui-btn ui-main'
     if (o.fill) guard(`${where}, fill`, () => o.fill!(el))
   }
-  el.dataset.layer = ''; if (!o.class) ui.boxes.part(el, o.player); ui.put(el); write()
+  el.dataset.layer = ''; ui.boxes.part(el, o.player); ui.put(el); write()
   if (typeof o.start === 'string' && !el.querySelector(o.start)) { el.remove(); fail(`${where}: nothing in it matches start: '${o.start}'.`, 'Give a selector of something in your HTML, such as [data-do=play].') }
   // On a title the scene lives on, also behind what is opened from it; elsewhere the world waits, as it does for the engine's menus.
   const go = !o.title && !o.live && !o.player && !shell.online && g.config.waits !== false && !nav.layers.some((l) => l.home) ? ui.hold() : undefined
@@ -55,7 +55,7 @@ export function screen(ui: Ui, html: string | (() => string), o: ScreenOptions =
     if (isField(e) || !heard && name !== 'back') warn(`${at[0].toUpperCase()}${at.slice(1)} of a screen has nothing to do.`, `${o.do ? `${suggest(name, Object.keys(o.do))} ` : ''}Say what it does, do: { ${/^\w+$/.test(name) ? name : `'${name}'`}: (value) => … }${isField(e) ? '.' : ', or await the screen: const what = await g.ui.screen(…).'}`)
     if (!isField(e)) end(name)
   }
-  const hit = (e: Event, field: boolean) => { const b = (e.target as Element).closest<HTMLElement>('[data-do]'); if (b && el.contains(b) && isField(b) === field && !(b as HTMLButtonElement).disabled && nav.active().includes(layer)) act(b) }
+  const hit = (e: Event, field: boolean) => { const b = (e.target as Element).closest<HTMLElement>('[data-do]'); if (!b || !el.contains(b) || isField(b) !== field) return; if (b.localName === 'a') e.preventDefault(); if (!(b as HTMLButtonElement).disabled && nav.active().includes(layer)) act(b) }
   el.addEventListener('click', (e) => hit(e, false)); el.addEventListener('input', (e) => hit(e, true))
   const redraw = () => { if (!open) return; const all = nav.items(layer), i = layer.at ? all.indexOf(layer.at) : -1, had = layer.at?.dataset.do; write(); const now = nav.items(layer), next = (had !== undefined && now[i]?.dataset.do !== had ? now.find((e) => e.dataset.do === had) : undefined) ?? now[Math.max(0, i)]; if (next) nav.focus(next, true) }
   const layer: Layer = nav.own(el, { ...o, ...(can ? { back: () => end(null) } : { back: undefined }) }, { home: o.title, full: !o.live && !o.over, redraw: typeof html === 'function' ? redraw : undefined, gone: () => el.remove() })

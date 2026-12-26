@@ -1,3 +1,5 @@
+// All of its own: a title, menus, display and input in HTML and by hand, no hero, two people on one tray. tray.ts has the rules, view.ts the picture, pages.ts the menus,
+// hands.ts mouse, fingers, keys and controllers, pilot.ts plays it for the title, the clips and the tests. Words in German too, and a loading screen in page/.
 import { game, type Game } from 'geco'
 import { Display } from './display'
 import { Hands } from './hands'
