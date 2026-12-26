@@ -57,7 +57,7 @@ The files in `flows/` are scripts for the Workflow tool of Claude Code; without 
 - Nobody has tried a real phone, Safari, a real controller, or listened to the sound: see [../notes/NEXT.md](../notes/NEXT.md).
 
 ## The last commits
-- `6ba6e6a`: **green in all 17 jobs, and merged into `main`**. Fresh clones on GitHub: 12 without a graphics card, 4 on a Mac with one, 1 in Firefox. It has everything named as finished above, with all moves of the character joined.
-- After it: a script's tap on a thing waits until the view stands still, and a button that is missing after a tap says where the tap went.
-- **One test fails now and then, only with a real card**: `tests/challenge.test.mjs`, "towers: each of its challenges". Its first tap on a building plot, one second after the start, did not open the ring of towers in two of five runs. The commit after `6ba6e6a` may have mended it (a view that still glided would explain it); if it fails again, its message now says where the tap went and where the plot is.
+- `da5b930`: **green in all 17 jobs, and merged into `main`**. Fresh clones on GitHub: 12 without a graphics card, 4 on a Mac with one, 1 in Firefox. It has everything named as finished above, with all moves of the character joined.
+- What `main` and this branch have beyond it touches only this folder.
+- **One test failed now and then, only with a real card**: `tests/challenge.test.mjs`, "towers: each of its challenges". Its first tap on a building plot, one second after the start, did not open the ring of towers in two runs of six. `da5b930` may have mended it (a tap on a thing now waits until the view stands still) and passed; if it fails again, its message says where the tap went and where the plot is.
 - Commits with `[skip ci]` change nothing that is tested, or were steps on the way.
