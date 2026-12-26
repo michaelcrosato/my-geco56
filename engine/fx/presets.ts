@@ -204,6 +204,14 @@ export const PRESETS = {
   // ---- ground ----
   dust: { about: 'A small burst of dust', color: '#c2ad8e', where: 'feet', layers: [sweep('#c2ad8e', 9, 0.95, [1.2, 3], { r: 0.2, spread: 0.5 }), grit('#a89474', 40, 0.018, [1, 3.4], { shape: 'disc', r: 0.25, life: [0.6, 1.3] })] },
   land: { about: 'Someone lands from a jump', sfx: 'land', color: '#c2ad8e', where: 'feet', layers: [sweep('#c2ad8e', 14, 0.75, [2.6, 4.4], { r: 0.28, life: [0.35, 0.65] }), grit(['#8a7c68', '#c2ad8e'], 70, 0.022, [1, 3.6], { shape: 'ring', r: 0.28, life: [0.5, 1.2] })] },
+  push: {
+    about: 'Dust from feet that push off hard. dir: where it is thrown', color: '#c2ad8e', where: 'feet',
+    layers: [{ sprite: 'puff', count: 9, shape: 'disc', r: 0.16, go: 'dir', spread: 0.8, speed: [1.1, 3.6], drag: 4, gravity: -0.3, life: [0.35, 0.7], size: [0.14, 0.62], color: '#c2ad8e', alpha: [[0, 0.7], [0.4, 0.45], [1, 0]], wear: [0.05, 0.7], spin: 0.8 }, grit('#a89474', 50, 0.016, [1.2, 4.6], { go: 'dir', spread: 0.7, life: [0.5, 1.1] })],
+  },
+  spin: {
+    about: 'A ring of air around somebody who whirls', color: '#ffffff', where: 'middle', follow: true,
+    layers: [{ sprite: 'swirl', turn: 'flat', life: 0.42, size: [0.9, 2.5], power: 0.75, lit: 1, color: '#ffffff', alpha: [0.5, 0], spin: 15, stick: 1, vary: 0 }, ring('#ffffff', 2.3, 0.9, 0.34, { turn: 'flat', lit: 1, alpha: [0.45, 0], stick: 1 }), { sprite: 'puff', count: 7, h: -0.8, shape: 'ring', r: 0.35, go: 'flat', spread: 0.3, speed: [1.6, 3], drag: 4, life: [0.3, 0.6], size: [0.12, 0.5], color: '#d8ccb6', alpha: [0.4, 0], wear: [0.1, 0.8] }],
+  },
   step: { about: 'A footstep', color: '#c2ad8e', where: 'feet', layers: [{ sprite: 'puff', count: 3, shape: 'disc', r: 0.08, go: 'up', spread: 1.6, speed: [0.3, 0.8], drag: 3, life: [0.3, 0.55], size: [0.1, 0.36], color: '#c2ad8e', alpha: [0.5, 0], wear: [0.05, 0.7], spin: 0.8 }] },
   skid: {
     about: 'Tyre smoke while drifting. Follows its entity', color: '#e4e0dc', loop: true, follow: true, where: 'feet',

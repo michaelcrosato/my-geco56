@@ -31,6 +31,7 @@ export class Mover {
   /** How firmly feet hold where it stands: 1 is firm ground, below that they slide, above it they stick (kit/grip.ts). */ grip = 1
   /** What blows on it on this step, in metres per second: it is carried along, unless it leans against that. */ readonly blown = new Vector3(); /** And what blew on the last one, for its feet and for the picture. */ readonly gust = new Vector3()
   /** @internal It dashes: its feet hardly touch the ground, whatever that is. */ sure = false
+  /** @internal Whoever skims a slope in the air that it could stand on goes up it and keeps its speed. */ skims = false
   /** @internal */ ignore?: (e: Entity) => boolean
   private cosSlope: number; private ride = { on: undefined as Entity | undefined, at: new Vector3(), yaw: 0 }
   constructor(readonly g: Game, readonly e: Entity, readonly s: MoverShape) { this.cosSlope = Math.cos(s.slope) }
@@ -106,6 +107,7 @@ export class Mover {
             const flat = Math.hypot(_n.x, _n.z); _n.y = 0; _n.divideScalar(flat || 1); push = Math.min(push / Math.max(0.25, flat), r * 1.5); e.pos.addScaledVector(_n, push)
             if (!loose) { this.wall = true; this.wallNormal.copy(_n); if (!was && this.carry.x * _n.x + this.carry.z * _n.z < 0) this.carry.set(0, 0, 0) }
           }
+          if (this.skims && _n.y > this.cosSlope) continue
           const vn = e.vel.x * _n.x + e.vel.z * _n.z; if (vn < 0 && (!loose || mass >= this.strength)) { e.vel.x -= _n.x * vn; e.vel.z -= _n.z * vn }
         }
         if (!hit) break

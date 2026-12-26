@@ -23,7 +23,7 @@ export const handsOf = (m: HeroMove) => m.hands ?? 0
 /** A move while it lasts: that of the whole body, or that of the hands. */
 export class Lane {
   x = NOTHING; t = 0; u = 0; /** Its moment, by number, and whether that has begun on this step. */ i = 0; struck = false
-  /** The foot, the hand, the side of the wall or of the turn it goes by. */ side: Side = 0
+  /** The foot, the hand, the side of the wall or of the turn it goes by. */ side: Side = 0; /** The way he went as it began, in radians in the world. */ way = 0
   /** How much longer than written it takes: a pull over a low edge is quicker than over a high one. */ stretch = 1; private fresh = true
   get name() { return this.x.name }
   get beat() { return this.x.beats[this.i] ?? '' }
@@ -102,9 +102,10 @@ export class Body implements Moving {
   /** Until the next dash. */ cool = 0; /** Slides on after a push. */ slip = 0; /** Has just leapt out of the water. */ dry = 0
 
   // ---- what he has until he lands ----
-  /** Jumps, dashes and seconds under a cloth. */ jumps = 0; dashes = 1; sailed = 0
-  /** The jump button still holds him up. */ rising = false; /** It was pressed in the air. */ armed = false; /** The press of it that a Walker has been told of: that keeps it for the ground, and as long as nobody has used it up it counts at a wall too. */ told = -1
+  /** Jumps, dashes and seconds under a cloth; and how many heads he has trodden on. */ jumps = 0; dashes = 1; sailed = 0; trod = 0
+  /** The jump button still holds him up. */ rising = false; /** He is on a leap that is as high as it is, whatever the button does. */ whole = false; /** It was pressed in the air. */ armed = false; /** The press of it that a Walker has been told of: that keeps it for the ground, and as long as nobody has used it up it counts at a wall too. */ told = -1
   /** Seconds since he stood, fastest fall so far (below 0), and how hard he landed on the step before: 1 puts a hand to the ground. */ off = 0; fell = 0; hard = 0
+  /** The top of his leap is a round one. */ get held() { return this.rising || this.whole }
   /** Out of the wall he kicked off last, out of the one he slid along last, and when that was. */ readonly same = new Vector3(); readonly beside = new Vector3(); besideAt = -9
 
   // ---- what he holds on to ----
@@ -146,9 +147,9 @@ export class Body implements Moving {
     const to = Math.max(s.radius * 2.02, full * share); if (to > s.height + 1e-6 && this.around.low(to)) return true; this.shrinks(); s.height = to; return true
   }
   private shrinks() { const s = this.m.s; if (this.upright) return; this.upright = s.height; this.wide = s.radius; this.over = s.step }
-  /** Takes up this share of his height, if there is room to be so tall. Down on his belly he is narrower too, and climbs lower steps. */
+  /** Takes up this share of his height, if there is room to be so tall. Down on his belly he is narrower too, and climbs lower steps; whoever gets up close to a wall is pushed off it by what he was narrower. */
   fit(share: number) {
-    const s = this.m.s; if (share >= 1 && !this.upright) return; this.shrinks(); const to = this.upright * share, r = Math.min(this.wide, to / 2.02); if (to > s.height + 1e-6 && !this.around.room(to, r)) return
+    const s = this.m.s; if (share >= 1 && !this.upright) return; this.shrinks(); const to = this.upright * share, r = Math.min(this.wide, to / 2.02); if (to > s.height + 1e-6 && !this.around.room(to, Math.min(r, s.radius))) return
     if (share >= 1) this.stand(); else { s.height = to; s.radius = r; s.step = Math.min(this.over, to * 0.45) }
   }
   /** As narrow as that, and as tall as he is: sideways through a gap, or with his back to a wall. duck(1) ends it. */ thin(r: number) { this.shrinks(); this.m.s.radius = Math.min(this.wide, r) }

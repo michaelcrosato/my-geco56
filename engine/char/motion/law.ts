@@ -9,10 +9,10 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   dash: { ground: ['dash'], air: ['dash'], hold: ['dash'] },
   jump: {
     ground: ['through' /* a thin floor, in side views */, 'sideflip', 'backflip', 'long', 'pound_jump', 'triple', 'double', 'spin_jump', 'vault', 'hop_down', 'jump'],
-    air: ['jump' /* a moment after the edge */, 'spin_jump', 'wall_kick', 'air_jump', 'glide'], hold: ['kick_off', 'pull_up', 'leap_off'],
+    air: ['sideflip', 'long', 'triple', 'double', 'jump' /* these a moment after the edge */, 'spin_jump', 'wall_kick', 'air_jump', 'glide'], hold: ['kick_off', 'pull_up', 'leap_off'],
     water: ['climb_out', 'leap_out', 'kick_up'], down: ['roll_out', 'spring_up'],
   },
-  roll: { ground: ['dive', 'roll'], air: ['breakfall', 'dive'], down: ['roll_aside', 'roll'] },
+  roll: { ground: ['dive', 'roll'], air: ['breakfall', 'dive'], down: ['roll_aside', 'roll_on', 'roll'] },
   crouch: { ground: ['slide', 'lower', 'crouch'], air: ['pound'], hold: ['let_go'], water: ['sink'] },
   use: { ground: ['set_down', 'door', 'use'], hold: ['use'], water: ['use'] },
   attack: { ground: ['finish', 'charge', 'dash_cut', 'rising_cut', 'cut'], air: ['plunge', 'air_cut'] },
@@ -24,7 +24,7 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   },
 }
 /** Moves that no list asks for: others lead to them, a blow does, or the game itself (hero.do). Sets may bring more such moves; one that says what starts it has to stand in a list above. */
-const FOLLOW = ['belly', 'stagger', 'knockdown', 'hook', 'hook_swing', 'startle', 'look_back'] as const
+const FOLLOW = ['belly', 'belly_up', 'stagger', 'knockdown', 'hook', 'hook_swing', 'startle', 'look_back'] as const
 /** Every move of the plan. */
 export const NAMES: readonly string[] = [...new Set([...Object.values(LAW).flatMap((on) => Object.values(on).flat()), ...FOLLOW])]
 
@@ -40,7 +40,7 @@ export type Word = keyof typeof WORDS
 
 /** Help that nobody notices. Seconds, metres and shares; with two numbers the first lets something begin and the second lets it end, so that nothing flickers. */
 export const HELP = {
-  /** A press that comes too early still counts for so long. */ early: { dash: 0.12, jump: 0.13, roll: 0.15, crouch: 0.1, use: 0.3, attack: 0.22, world: 0 } as Record<Act, number>,
+  /** A press that comes too early still counts for so long. */ early: { dash: 0.12, jump: 0.18, roll: 0.15, crouch: 0.1, use: 0.3, attack: 0.22, world: 0 } as Record<Act, number>,
   /** And one in the middle of a move that lets nothing in, a roll, a dash, a crash, for so long. */ patient: 0.35,
   /** A jump after the edge is gone. */ coyote: 0.1,
   /** The next jump of a chain after landing. */ chain: 0.2,

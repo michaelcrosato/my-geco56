@@ -12,7 +12,7 @@ export interface Showing {
   /** A clip in place of the move's own: how he stands about, what a game chose. */ clip?: string
   /** Seconds it has lasted, and how many it takes in all: Infinity when something else ends it. */ t: number; seconds: number
   /** Its moment, and how far through that, 0..1. */ beat: string; u: number
-  /** The foot, the hand, the side of the wall or of the turn it goes by. */ side: Side
+  /** The foot, the hand, the side of the wall or of the turn it goes by. */ side: Side; /** The way he went as it began, in radians in the world. */ way: number
   /** Goes round and round. */ loop: boolean
 }
 /** A limb that is on something or on its way there. */
@@ -41,7 +41,7 @@ export interface Cue {
 }
 
 const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', look: {} }, xyz = (y = 0): V3 => ({ x: 0, y, z: 0 })
-/** A place for a move. */ export const showing = (): Showing => ({ move: NONE, name: '', t: 0, seconds: Infinity, beat: '', u: 0, side: 0, loop: true })
+/** A place for a move. */ export const showing = (): Showing => ({ move: NONE, name: '', t: 0, seconds: Infinity, beat: '', u: 0, side: 0, way: 0, loop: true })
 /** The record as rules write it: with room of its own for what is not always there, so that no step makes anything anew. */
 export class Note implements Cue {
   tick = -1; still = true; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; roof = Infinity; going = false; phase = 0; steps = 0

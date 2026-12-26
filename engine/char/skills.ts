@@ -173,10 +173,10 @@ export class Skills {
     else if (!ALL.includes(name) && !NAMES.includes(name) && !this.own.includes(name)) fail(`${where}: there is no skill "${name}".`, `${suggest(String(name), [...ALL, ...NAMES])} Jumping, dashing and rolling need no skill: list them in controls.`)
     this.said[name] = v as SkillValue; this.version++; return this
   }
-  /** @internal What was said of a word: "everything" is all of them, but in side views without what needs depth, and today's six for whoever goes by today's numbers. */
-  word(w: string): SkillValue { return this.said[w] ?? (this.every && (SIX.includes(w) || !this.crisp && !(this._plane && DEEP.has(w)))) }
+  /** @internal What was said of a word: "everything" is all of them, but in side views, and for whoever does not flow now, without what is made for open country, and today's six for whoever goes by today's numbers. */
+  word(w: string, flows = true): SkillValue { return this.said[w] ?? (this.every && (SIX.includes(w) || !this.crisp && !((this._plane || !flows) && DEEP.has(w)))) }
   /** @internal What was said of a move, by its own name or by the word it belongs to. */
-  tells(name: string, of: string): SkillValue { return this.said[name] ?? (of === 'go' ? true : this.word(of)) }
+  tells(name: string, of: string, flows = true): SkillValue { return this.said[name] ?? (of === 'go' ? true : this.word(of, flows)) }
   protected _plane?: 'x' | 'z'
   /** Moves only along this axis. */
   get plane() { return this._plane } set plane(p: 'x' | 'z' | undefined) { if (p !== this._plane) this.version++; this._plane = p; if (this.e.mover) this.e.mover.plane = p }

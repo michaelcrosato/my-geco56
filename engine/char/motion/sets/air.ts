@@ -1,6 +1,7 @@
-// Down on the ground and on heads, with today's numbers; package 5 goes on from here; row 14.
+// Down on the ground, and on heads. Package 5; row 14.
 import { Vector3 } from 'three'
 import { t as text } from '../../../ui/lines'
+import { push, sound } from '../airs'
 import type { Body } from '../body'
 import type { MoveSet } from '../move'
 
@@ -9,7 +10,7 @@ const _a = new Vector3()
 function headUnder(b: Body): any {
   const e = b.e; for (const o of e.g.entities as any[]) {
     if (o === e || o.parent || !o.alive || !(o.maxHp > 0) || o.safe > 0 || e.team && o.team === e.team || o.is('player') && !o.team || o.is('spiky')) continue
-    const h = o.height ?? 1, r = (o.radius ?? 0.4) + b.r * 0.75, y = e.pos.y - o.pos.y; if (y < h * 0.5 || y > h + 0.12 - e.vel.y / 60 || Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) > r) continue
+    const h = o.height ?? 1, r = (o.radius ?? 0.4) + b.r * 0.75, y = e.pos.y - o.pos.y; if (y < h * 0.5 || y > h + Math.max(0.12 - e.vel.y / 60, b.flows ? 0.06 - e.vel.y / 30 : 0) /* on a hard head he would stand at the end of this step */ || Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) > r) continue
     return o
   }
 }
@@ -31,13 +32,16 @@ export const air: MoveSet = {
       if (harm) for (const o of [...g.entities]) if (o !== e && o.alive && o.maxHp > 0 && !o.parent && !(e.team && o.team === e.team) && !(o.is('player') && !o.team) && Math.abs(o.pos.y - e.pos.y) < 1.2 && e.dist(o) < r + ((o as any).radius ?? 0.4)) o.hurt(harm, { from: e, push: 6, lift: 5, kind: 'pound' })
       b.ways.slam?.(b)
     },
-    look: { stance: 'pound' } },
-  pound_jump: { of: 'pound', like: 'jump', say: text`[jump] right after a pound.`, starts: { jump: 'ground' }, after: { pound: [0, 0.32] }, rise: 1.35, tap: true, air: 1, when: (b: Body) => b.e.jumpHeight > 0 ? undefined : 'he cannot jump', begin: (b: Body) => { b.jumps = b.e.jumps - 1 }, look: { stance: 'leap', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
+    look: { stance: 'pound', turn: { axis: 'x', rounds: 1, by: 1 } } },
+  pound_jump: { of: 'pound', like: 'jump', say: text`[jump] right after a pound.`, starts: { jump: 'ground' }, after: { pound: [0, 0.32] }, rise: 1.4, tap: true, air: 0.6, when: (b: Body) => b.e.jumpHeight > 0 ? undefined : 'he cannot jump', begin: (b: Body) => { b.jumps = b.e.jumps - 1; if (b.flows) { push(b, 1.6); sound(b, 'soar') } }, look: { stance: 'soar', side: 'foot', turn: { axis: 'y', rounds: -1, from: 0.05, by: 0.7 } } },
   stomp: { of: 'stomp', like: 'jump', say: text`Fall on somebody's head. Hold [jump] to go higher.`, starts: { world: 'air' }, air: 1, nums: { harm: 20 },
     when: (b: Body) => { if (b.vel.y >= -1) return 'he does not fall'; b.found = headUnder(b); return b.found ? undefined : 'nobody is under his feet' },
     begin: (b: Body) => {
       const e = b.e, g = e.g as any, o = b.found as any, h = o.height ?? 1; e.pos.y = Math.max(e.pos.y, o.pos.y + h); o.hurt(b.n.harm, { from: e, push: 1, kind: 'stomp' }); e._fresh(); b.dashes = e.skills.dashes; b.sailed = 0; b.how = 'stomp'; b.leap(b.pad.down('jump') ? 1 : 0.55); b.safe(0.12)
-      g.fx?.('hit_blunt', _a.set(o.pos.x, o.pos.y + h, o.pos.z), { scale: 0.8 }); g.hitstop?.(0.05); e.player?.camera.shake(0.15); e.emit('stomp', o)
+      // From head to head the sound climbs, until he stands again.
+      sound(b, 'bounce', 0.4, 1 + 0.12 * Math.min(b.trod++, 7)); g.fx?.('hit_blunt', _a.set(o.pos.x, o.pos.y + h, o.pos.z), { scale: 0.8 }); g.hitstop?.(0.05); e.player?.camera.shake(0.15); e.emit('stomp', o)
     },
+    // From one head to the next.
+    step: (b: Body) => { if (b.vel.y < -1 && (b.found = headUnder(b))) return 'stomp'; b.fly(1) },
     look: { stance: 'tread', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
 }

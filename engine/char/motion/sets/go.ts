@@ -6,6 +6,7 @@ import type { Body } from '../body'
 import type { Cue } from '../cue'
 import { HELP } from '../law'
 import type { HeroMove, MoveSet } from '../move'
+import { air } from './air'
 import { ledge } from './ledge'
 import { wallSoon } from './wall'
 import { SWIM } from './water'
@@ -22,7 +23,7 @@ export const go: MoveSet = {
   go: { of: 'go', like: 'walk', say: text`Push the stick: a little to tiptoe, halfway to walk, all the way to run. With [sprint] faster still.`, starts: { world: 'ground' }, step: (b) => b.go(), then: { left: 'fall' }, look: {} },
   crouch: { of: 'go', like: 'crouch', say: text`Hold [crouch].` /* tip: how one crouches */, starts: { crouch: 'ground' }, stride: (v) => 0.16 + 0.26 * v /* quicker steps than on straight legs */, step: (b) => b.go(), then: { left: 'fall' }, look: { clip: 'crouch', join: 0.24 } },
   // The stick thrown back at a run: he brakes on his heels, and the first step the new way comes on the step on which he stands.
-  skid: { of: 'go', like: 'run', say: text`Run, and throw the stick back.`, starts: { world: 'ground' }, cut: FREE, then: { left: 'fall' },
+  skid: { of: 'go', like: 'run', say: text`Run, and throw the stick back.`, starts: { world: 'ground' }, cut: { ...FREE, world: 0 }, then: { left: 'fall' },
     when: (b: Body) => !pushed(b) ? 'the stick is at rest' : b.speed < b.hand.skid[1] * b.e.speed ? 'too slow for it' : Math.abs(b.pad.turn) < b.hand.skid[0] ? 'the stick does not point back' : b.m.wall ? 'a wall is in the way' : undefined,
     begin: (b: Body) => { b.e.g.sfx?.('skid', { at: b.e, volume: clamp(b.speed / 28, 0.12, 0.35) }); b.dust = 0; b.jolt('skid', b.speed / b.sprint, b.vel) },
     step: (b: Body) => {
@@ -76,4 +77,4 @@ function slows(b: Body, speed: number) { const e = b.e, v = e.vel, d = b.along, 
 const carried = (say: string, clip: string): HeroMove => ({ of: 'go', like: 'run', say, beats: { over: 0.55 }, cut: { world: 0 }, step: (b) => b.go(), look: { clip } })
 export const CARRIED = { roll: carried('hero.dash({ move: \'roll\' })', 'roll'), dash: carried('hero.dash()', 'dodge') }
 /** What stands in for some of these where today's numbers rule; null: nothing does. */
-export const CRISP: Record<string, HeroMove | null> = { dash: { ...go.dash as HeroMove, cut: undefined }, pull_up: { ...ledge.pull_up as HeroMove, cut: { dash: false } }, skid: null, land_roll: null, land_hard: null, swim: SWIM, climb_out: null, dive_in: null, sink: null, kick_up: null, roll: { ...CARRIED.roll, say: text`[roll] on the ground.`, starts: { roll: 'ground' }, cut: { ...FREE, world: 0 }, when: (b: Body) => b.ways.tired?.(b) ? 'he has just rolled' : undefined, begin: (b: Body) => b.ways.roll(b) } }
+export const CRISP: Record<string, HeroMove | null> = { dash: { ...go.dash as HeroMove, cut: undefined }, pull_up: { ...ledge.pull_up as HeroMove, cut: { dash: false } }, pound_jump: { ...air.pound_jump as HeroMove, rise: 1.35, air: 1 }, skid: null, land_roll: null, land_hard: null, swim: SWIM, climb_out: null, dive_in: null, sink: null, kick_up: null, roll: { ...CARRIED.roll, say: text`[roll] on the ground.`, starts: { roll: 'ground' }, cut: { ...FREE, world: 0 }, when: (b: Body) => b.ways.tired?.(b) ? 'he has just rolled' : undefined, begin: (b: Body) => b.ways.roll(b) } }

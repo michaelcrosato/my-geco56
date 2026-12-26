@@ -47,7 +47,7 @@ export const world: Station[] = [
   station({ id: 'startle', at: [10.6, -25.6], face: BACK, from: [0, 4.2], post: [1.2, 3], sign: 'A red box', moves: ['startle'], say: 'Nobody knows what is in it.', show: 'walk 1.95, stop 1.2, right+walk 0.8, back+run 0.8, stop 0.4', build: surprise }),
   station({ id: 'kerb', at: [-2.4, -18], face: BACK, from: [0, 5.2], post: [1.9, 3.8], sign: 'Two sills', moves: ['stumble'], say: 'Sprint over them without looking.', show: 'sprint 0.95, stop 0.6',
     build(y) { small(y, y.model([0, 0, 0], (m) => { m.paint(RED, 'paint'); for (const z of [2.3, -2.1]) m.box(3, 0.15, 0.22, 0.04).at(0, 0.065, z) }, { name: 'sills', tag: 'trips', sculpt: { shape: 'mesh' } })) } }),
-  station({ id: 'bonk', at: [21.6, 3.3], from: [0, -8], post: [1.6, -6.6], sign: 'The wall', moves: ['bonk'], show: 'sprint 0.72, roll 0.1, wait 0.3, stop 1.6, back+run 0.7, stop 0.5',
+  station({ id: 'bonk', at: [-14.2, 24.4], from: [0, -8], post: [1.6, -6.6], sign: 'The wall', moves: ['bonk'], show: 'sprint 0.72, roll 0.1, wait 0.3, stop 1.6, back+run 0.7, stop 0.5',
     build(y) {
       // As high as nobody jumps, with a mark to dive at.
       y.block('rubble', [0, 2.3, 0.25], [2.1, 4.6, 0.5]).block('stone', [0, 4.67, 0.25], [2.3, 0.16, 0.7], { round: 0.03 }); for (const [r, c] of [[0.72, 0], [0.5, 1], [0.27, 0]]) y.block(c ? 'chalk' : 'push', [0, 1.15, -0.004 - (0.72 - r) * 0.02], [r * 2, r * 2, 0.02], { round: 0, air: true })

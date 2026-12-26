@@ -8955,7 +8955,7 @@
     {
      "name": "keep",
      "sig": "keep: number",
-     "doc": "Speed as he starts: max(own × keep + gain, least); gain and least in shares of his run. It ends at 1.2 sprint."
+     "doc": "Speed as he starts: max(own × keep + gain, least); gain and least in shares of his run. It ends at 1.15 of his sprint."
     },
     {
      "name": "least",
@@ -11335,13 +11335,18 @@
     },
     {
      "name": "tilt",
-     "sig": "tilt(c: Cue, out: V3)",
-     "doc": ""
+     "sig": "tilt(c: Cue, out: V3 & { round: number; up: number }, u: number)",
+     "doc": "Leans him ahead (x), round to his left (y) and to his right side (z), about his middle. round: first of all about his own long axis; up: that many heights of his hips higher. u: how far through his flight or his beat he is, 0..1."
     },
     {
      "name": "turn",
-     "sig": "turn: { axis: 'x' | 'y' | 'z'; rounds: number; by?: number }",
-     "doc": "Whole turns by formula, done after a share of the flight."
+     "sig": "turn: { axis: 'x' | 'y' | 'z'; rounds: number; from?: number; by?: number; even?: boolean }",
+     "doc": "Whole turns by formula: ahead about x, to his left about y. They begin and are done after a share of the flight, or of the first beat, 0 and .85 if not said: so he is upright when he comes down, and never turns back, whatever ground comes under him. even: as fast from the first moment to the last."
+    },
+    {
+     "name": "wind",
+     "sig": "wind: readonly LimbName[]",
+     "doc": "Hands and feet that draw a thin line in the air."
     }
    ]
   },
@@ -15663,6 +15668,11 @@
      "name": "u",
      "sig": "u: number",
      "doc": ""
+    },
+    {
+     "name": "way",
+     "sig": "way: number",
+     "doc": "The way he went as it began, in radians in the world."
     }
    ]
   },
@@ -19599,7 +19609,7 @@
     {
      "name": "whirl",
      "sig": "whirl: number",
-     "doc": "Turns of the stick in the last .55 s."
+     "doc": "Turns of the stick in the last .55 s, as far as they are not used up."
     }
    ]
   },
@@ -39371,7 +39381,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'swing' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'jet' | 'pulse' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'swing' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'jet' | 'pulse' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'push' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {

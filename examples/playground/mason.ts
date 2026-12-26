@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 /** What the yard is made of, and how a step on it sounds. Yellow takes hands, blue is run on, red pushes back; the rest keeps the colour it has by itself. */
 export const MAT = {
   rubble: { base: 'stone_wall', sound: 'stone' }, stone: { base: 'sandstone_blocks', sound: 'stone' }, plaster: { base: 'plaster_white', color: '#fff0d2', sound: 'stone' }, oak: { base: 'planks_oak', sound: 'wood' },
-  run: { base: 'stucco', color: '#2f86dd', tile: 1.4, rough: 0.9, sound: 'dirt' }, hands: { base: 'stucco', color: '#ffc020', tile: 1.4, rough: 0.6, sound: 'wood' }, push: { base: 'stucco', color: '#e23c28', tile: 1.4, rough: 0.7, sound: 'wood' }, chalk: { color: '#f6f3ea', rough: 1, sound: 'grass' },
+  run: { base: 'stucco', color: '#2f86dd', tile: 1.4, rough: 0.9, sound: 'dirt' }, hands: { base: 'stucco', color: '#ffc020', tile: 1.4, rough: 0.6, sound: 'wood' }, push: { base: 'stucco', color: '#e23c28', tile: 1.4, rough: 0.7, sound: 'wood' }, chalk: { color: '#f6f3ea', rough: 1, sound: 'grass' }, hedge: { base: 'hedge', sound: 'leaves' },
 } satisfies Record<string, MaterialOptions & { sound: string }>
 export type Mat = keyof typeof MAT
 export const matOf = (m: Mat): MaterialOptions => { const { sound: _, ...o } = MAT[m] as MaterialOptions & { sound: string }; return o }

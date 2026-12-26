@@ -76,7 +76,7 @@ export class Senses implements Around {
   /** At the wall he touches, or where the stick points; seconds: where he will be then. */
   lip(seconds = 0): Edge | null {
     const a = this.edge; if (this.known(a, seconds)) return a.yes ? a.is : null; const { b } = this, e = b.e, m = b.m, w = e.wish, k = a.is, n = k.by, out = k.out, H = b.h, p = _d.copy(e.pos)
-    if (seconds) { p.addScaledVector(e.vel, seconds); p.y -= m.pull(e.vel.y, b.rising) * seconds * seconds / 2 }
+    if (seconds) { p.addScaledVector(e.vel, seconds); p.y -= m.pull(e.vel.y, b.held) * seconds * seconds / 2 }
     if (m.wall) n.copy(m.wallNormal); else if (w.lengthSq() > 0.1) n.copy(w).normalize().negate(); else return null
     if (w.dot(n) > (b.body.x.m.like === 'wall' ? 0.3 : -0.25)) return null
     const top = this.top(n, H * 1.2, 0.75, p); if (top === undefined) return null; const rel = top - p.y; if (rel < H * HELP.lip[0] || rel > H * HELP.lip[1]) return null
@@ -141,7 +141,7 @@ export class Senses implements Around {
   /** If it ends within a second and a half: the fall of the mover worked out ahead, with a ray along each quarter of a second of the way down. Looked for anew on every third step, and at once when his speed is not the one that was expected. Nothing while a wall is in the way: against it he will fall straight down. */
   landing(): Landing | null {
     const a = this.end, { b } = this, m = b.m, v = b.e.vel, L = a.is, now = b.e.g.clock.tick; if (a.tick === now) { if (b.moved && !this.after) { this.after = true; L.t -= STEP } return a.yes ? L : null } this.after = b.moved
-    const same = a.tick === now - 1 && Math.abs(v.y - this.next) < 0.01; a.tick = now; this.next = v.y - m.pull(v.y, b.rising) * STEP; if (m.grounded) { a.yes = false; return null }
+    const same = a.tick === now - 1 && Math.abs(v.y - this.next) < 0.01; a.tick = now; this.next = v.y - m.pull(v.y, b.held) * STEP; if (m.grounded) { a.yes = false; return null }
     if (same && (now + b.e.id) % 3) { L.t -= STEP; a.yes &&= L.t > 0 } else a.yes = !b.e.g.physics.dirty && this.arc(L, 1, 0, 15); return a.yes ? L : null
   }
   private readonly further: Landing = { t: 0, at: v3(), out: v3(), speed: 0 }
@@ -153,7 +153,7 @@ export class Senses implements Around {
   /** Works out where the fall ends that he is on, with so much of his flat speed, for what is so far before his middle; along straight lines that take so many steps each. */
   private arc(L: Landing, share: number, toes: number, steps: number): boolean {
     const { b } = this, m = b.m, v = b.e.vel, p = b.e.pos, vx = v.x * share, vz = v.z * share, k = toes / Math.max(1e-6, Math.hypot(v.x, v.z)), x0 = p.x + v.x * k, z0 = p.z + v.z * k
-    const F = _f; F.n = 0; F.y = p.y; F.v = v.y; F.held = b.rising; while (F.v > 0 && F.n < 90) onward(m)
+    const F = _f; F.n = 0; F.y = p.y; F.v = v.y; F.held = b.held; while (F.v > 0 && F.n < 90) onward(m)
     while (F.n < 90) {
       const { n, y, v: f, held } = F; for (let i = 0; i < steps; i++) onward(m); const x = vx * steps * STEP, down = y - F.y, z = vz * steps * STEP, far = Math.hypot(x, down, z); if (far < 1e-6) return false
       const X = x0 + vx * n * STEP, Y = y + 0.05, Z = z0 + vz * n * STEP, h = this.cast(X, Y, Z, x / far, -down / far, z / far, far, true); if (!h) continue; if (h.timeOfImpact < 1e-3 || h.normal.y < 0.5) return false
