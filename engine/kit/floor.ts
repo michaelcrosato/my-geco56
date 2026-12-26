@@ -117,7 +117,7 @@ export class Floor extends Entity implements Ground {
     }
     plan.cuts.forEach((q, k) => { const X = q.poly.map((p) => p[0]), Z = q.poly.map((p) => p[1]), s = this.cell; for (let i = Math.floor(Math.min(...X) / s); i <= Math.floor(Math.max(...X) / s); i++) for (let j = Math.floor(Math.min(...Z) / s); j <= Math.floor(Math.max(...Z) / s); j++) { const id = i * 4096 + j, list = this.grid.get(id); list ? list.push(k) : this.grid.set(id, [k]) } })
     const grip = o.grip ?? base.grip ?? 1, rough = this.pieces.some((p) => p.o.grip !== undefined); this.slab = new Slab(plan.cuts, this.h); this.body = new Body(g.physics, this, { body: 'kinematic', friction: 0.7 * Math.min(1, grip) }, []); this.changed = Array(layers).fill(true); this.shape()
-    this.data.surface = base.sound; if (rough) this.data.grip = (x: number, z: number) => this.under(this._in(_v.set(x, this.pos.y, z)), 1e9)?.o.grip ?? grip; else if (grip !== 1) this.data.grip = grip; if (this.lean) this.data.belt = this.drag
+    this.data.surface = base.sound; if (rough) this.data.grip = (x: number, z: number) => this.under(this._in(_v.set(x, this.pos.y, z)), 1e9)?.o.grip ?? grip; else if (grip !== 1) this.data.grip = grip
     this.look = new FloorLook(this, plan, style, o); this.update = (dt) => this.run(dt)
   }
   /** Makes anew what has changed: one shape for each storey. */
@@ -151,7 +151,7 @@ export class Floor extends Entity implements Ground {
   }
   /** A place on a piece that stays for a while, a step or two away from any edge, on the storey where most people are: for what falls from the sky. */
   random(): Vector3 {
-    const n = Array(this.layers).fill(0); for (const e of this.layers > 1 ? this.g.all('player') : []) { const k = this.storey(e.pos.y); if (k < this.layers) n[k]++ } const layer = n.indexOf(Math.max(...n))
+    const n = Array(this.layers).fill(0); for (const e of this.layers > 1 ? this.people() : []) { const k = this.storey(e.pos.y); if (k < this.layers) n[k]++ } const layer = n.indexOf(Math.max(...n))
     const l = this.pieces.filter((p) => p.layer === layer && this.stays(p, 3)), inner = l.filter((p) => { const next = this.slab.next[p.place]; return next.length > 2 && next.every((q) => this.stays(this.pieces[layer * this.n + q], 3)) }), of = inner.length ? inner : l.length ? l : this.pieces; return of[this.g.int(0, of.length - 1)].pos
   }
 
@@ -166,7 +166,10 @@ export class Floor extends Entity implements Ground {
   /** Brings pieces back, all of them if none are named. */
   restore(what?: FloorPick) { for (const p of what === undefined ? this.pieces : this.picked(what, 'restore')) { if (p.none) continue; p.wear = 0; if (p.state === 'gone') { p.state = 'coming'; p.left = BACK } else if (p.state === 'shaking') { p.state = 'firm'; p.left = Infinity } } }
   /** Whole again at once, as at the start of a round. A match does that by itself. */
-  mend() { for (const p of this.pieces) { if (p.none) continue; if (!p.solid) { this.changed[p.layer] = true; this.look?.came(p) } p.state = 'firm'; p.left = Infinity; p.wear = 0 } this.empty = []; this.pause = this.crumble.every ?? 0; this.next = this.pause * 1.6; const t = this.tilt; t.x = t.z = t.u = t.w = 0; this.drag.x = this.drag.z = 0; if (this.lean) this.stand(); this.shape() }
+  mend() { for (const p of this.pieces) { if (p.none) continue; if (!p.solid) { this.changed[p.layer] = true; this.look?.came(p) } p.state = 'firm'; p.left = Infinity; p.wear = 0 } this.empty = []; this.pause = this.crumble.every ?? 0; this.next = this.pause * 1.6; this.level(); this.shape() }
+  /** Is it leaning, or on its way back? */ private sloping = false
+  /** Flat again at once. */
+  private level() { const t = this.tilt, was = t.x || t.z; t.x = t.z = t.u = t.w = 0; this.drag.x = this.drag.z = 0; if (was) this.stand() }
   private warn(p: FloorPiece, seconds: number, back?: number) { if (p.state !== 'firm' || p.o.stays) return; p.state = 'shaking'; p.left = Math.max(0, seconds); p.back = back ?? this.crumble.back ?? 0; this.look?.warned(p); this.emit('crumble', p) }
   private wearDown(p: FloorPiece, by: number, warn: number) { const was = Math.floor(p.wear * 3); p.wear = Math.min(1, p.wear + by); if (p.wear >= 1) this.warn(p, warn); else if (Math.floor(p.wear * 3) > was) this.look?.cracked(p) }
   /** The next one that goes by itself. */
@@ -178,7 +181,9 @@ export class Floor extends Entity implements Ground {
   private stand() { const t = this.tilt; this.quat.setFromAxisAngle(UP, this.angle); if (t.x || t.z) this.quat.premultiply(_t.setFromUnitVectors(UP, _n.set(t.x, 1, t.z).normalize())); this._yaw = null }
   private run(dt: number) {
     const F = footingOf(this.g), live = F.live(), c = this.crumble, on = this.load; on.length = 0; for (const e of this.g.entities as any[]) if (e.alive && e.mover?.ground === this && e.mover.grounded) on.push(e)
-    if (this.turning !== this.spin) this.turning += clamp(this.spin - this.turning, -1.2 * dt, 1.2 * dt); if (this.turning || this.lean) { this.angle = (this.angle + this.turning * dt) % (Math.PI * 2); if (this.lean) this.tip(dt); this.stand() }
+    if (this.turning !== this.spin) this.turning += clamp(this.spin - this.turning, -1.2 * dt, 1.2 * dt);
+    // It may begin to lean in play, and stop: until it is level again people still slide.
+    const t = this.tilt, leans = !!this.lean || Math.abs(t.x) + Math.abs(t.z) + Math.abs(t.u) + Math.abs(t.w) > 1e-3; if (leans !== this.sloping) { this.sloping = leans; this.data.belt = leans ? this.drag : undefined; if (!leans) this.level() } if (leans) this.tip(dt); if (this.turning || leans) { this.angle = (this.angle + this.turning * dt) % (Math.PI * 2); this.stand() }
     if (live && this.crumbling) {
       if (c.after !== undefined || c.wear) for (const e of on) { const p = this.under(this._in(_v.copy(e.pos))); if (!p || p.state !== 'firm') continue; if (c.after !== undefined) this.warn(p, c.after); else this.wearDown(p, dt / c.wear! * clamp(e.weight ?? 1, 0.4, 3), 0.6) }
       if (c.every && (this.next -= dt) <= 0) { this.next = this.pause; this.pause = Math.max(c.every * 0.22, this.pause * 0.94); const p = this.choose(); if (p) this.warn(p, c.warn ?? 1.6) }
@@ -191,9 +196,10 @@ export class Floor extends Entity implements Ground {
       else if (p.state === 'coming' && p.left <= 0 && !this.taken(p)) { p.state = 'firm'; p.left = Infinity; this.changed[p.layer] = true; this.emit('back', p) }
     } this.shape()
   }
+  /** Everybody who plays. Whoever is carried is where the carrier is. */ private people() { return this.g.all('player').filter((e) => !e.parent) }
   /** Takes away the storeys above everybody's heads, a moment after the last one has left. */
   private clear(dt: number) {
-    const people = this.g.all('player'), top = Math.min(...people.map((e) => this.storey(e.pos.y)), ...this.load.map((e) => this.storey(e.pos.y))); if (!people.length) return
+    const people = this.people(), top = Math.min(...people.map((e) => this.storey(e.pos.y)), ...this.load.map((e) => this.storey(e.pos.y))); if (!people.length) return
     for (let l = 0; l < this.layers - 1; l++) {
       const was = this.empty[l] ?? 0; this.empty[l] = l < top ? was + dt : 0; if (was >= 0.5 || this.empty[l] < 0.5) continue
       for (let k = 0; k < this.n; k++) { const p = this.pieces[l * this.n + k]; if (p.none || !p.solid) continue; p.state = 'gone'; p.left = Infinity; p.wear = 0; this.changed[l] = true; this.look?.left(p) }

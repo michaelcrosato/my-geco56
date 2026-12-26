@@ -5346,7 +5346,7 @@
     {
      "name": "forward",
      "sig": "forward: Vector3",
-     "doc": "The way it looks, as a unit vector."
+     "doc": "The way it looks in the world, as a unit vector."
     },
     {
      "name": "goTo",
@@ -27391,7 +27391,7 @@
     "points": {
      "type": "number",
      "optional": true,
-     "doc": "First to this many points wins the round. Give points with match.point(player)."
+     "doc": "First to this many points wins the round, in teams all of them together. Give points with match.point(player)."
     },
     "seconds": {
      "type": "number",
@@ -37262,6 +37262,10 @@
    "sig": "lerp: (a: number, b: number, t: number) => number",
    "doc": ""
   },
+  "letGo": {
+   "sig": "letGo(s: Seat): void",
+   "doc": "Whoever dies in it falls out beside it, and whoever is no longer in the world leaves it empty. Either way nobody steers it any more."
+  },
   "noise2": {
    "sig": "noise2(x: number, y: number, seed?: number): number",
    "doc": "Smooth noise, about -1..1."
@@ -37293,6 +37297,10 @@
   "ringOf": {
    "sig": "ringOf: (u: object, p: Player) => number",
    "doc": ""
+  },
+  "seatOf": {
+   "sig": "seatOf: (e: Entity) => Seat",
+   "doc": "What somebody sits in, if they do."
   },
   "smooth": {
    "sig": "smooth: (a: number, b: number, v: number) => number",

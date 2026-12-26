@@ -12,7 +12,7 @@ import { SKINS } from './town/land'
 import { grow, rule } from './town/mayor'
 import { TownSim, type Season, type TownHouse, type TownNews, type TownOrder, type TownPerson } from './town/sim'
 import { View } from './town/view'
-import { num, t as words, texts } from '../ui/lines'
+import { num, sourceOf, t as words, texts } from '../ui/lines'
 export type { TownFamily, TownGoodOptions, TownGroup, TownKindOptions, TownStageOptions } from './town/kinds'
 export type { TownChoiceOptions, TownEvent, TownEventOptions, TownGoalOptions, TownTaskOptions } from './town/fate'
 export type { TownLand } from './town/ground'
@@ -98,7 +98,7 @@ export class Town {
   /** Sends the view to a place. */ fly(at: Place | TownHouse, distance?: number, seconds = 1.4) { const v = (at as any).kind ? this.view.mid(at as TownHouse) : [toVec(at as Place).x, toVec(at as Place).z]; this.rig.fly(v[0], v[1], distance, seconds) }
   private obey(p: any, o: TownOrder) {
     const t = this.sim, mine = !p || p === this.hands.player, g = this.g; if (this.ending || t.over === 'lost') return; if (o.do === 'speed') { this.pace = o.n; return } if (o.do === 'choice') { if (this.fate.choose(o.id) && mine) g.ui.sound('ui_ok'); return }
-    const r = t.order(o); if (!mine) return; const D = this.display; if (r.done) { const at = (o as any).cells?.[0]; g.sfx(o.do === 'erase' ? 'wood_break_1' : o.do === 'undo' || o.do === 'redo' ? 'ui_back' : (o as any).kind === 'road' ? 'shovel_dig_1' : 'impact_wood', { volume: 0.5, pitch: 0.95 + (r.done % 5) * 0.04 }); if (at && r.cost) { const [x, y, z] = this.place({ c: at[0], r: at[1] }); g.hud.popup([x, y + 1.6, z], `${r.cost > 0 ? '−' : '+'}${Math.abs(r.cost)}`, { color: '#ffd84a' }) } if (at && o.do !== 'erase') g.fx('dust', this.place({ c: at[0], r: at[1] }), { scale: 0.8, sfx: false }); g.input.rumble?.(0.15, 0.05); if (r.why && /needed/.test(r.why)) D?.tell(r.why, 'coins', 'warn') } else { g.ui.sound('ui_error'); if (r.why) D?.tell(r.why, 'info', 'warn') } D?.refresh()
+    const r = t.order(o); if (!mine) return; const D = this.display; if (r.done) { const at = (o as any).cells?.[0]; g.sfx(o.do === 'erase' ? 'wood_break_1' : o.do === 'undo' || o.do === 'redo' ? 'ui_back' : (o as any).kind === 'road' ? 'shovel_dig_1' : 'impact_wood', { volume: 0.5, pitch: 0.95 + (r.done % 5) * 0.04 }); if (at && r.cost) { const [x, y, z] = this.place({ c: at[0], r: at[1] }); g.hud.popup([x, y + 1.6, z], `${r.cost > 0 ? '−' : '+'}${Math.abs(r.cost)}`, { color: '#ffd84a' }) } if (at && o.do !== 'erase') g.fx('dust', this.place({ c: at[0], r: at[1] }), { scale: 0.8, sfx: false }); g.input.rumble?.(0.15, 0.05); if (r.why && /needed/.test(sourceOf(r.why)) /* in whatever language it is said */) D?.tell(r.why, 'coins', 'warn') } else { g.ui.sound('ui_error'); if (r.why) D?.tell(r.why, 'info', 'warn') } D?.refresh()
   }
 
   // ---- choosing and maps ----

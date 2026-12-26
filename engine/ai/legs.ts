@@ -413,7 +413,7 @@ export class Legs {
     if (n % 5 === 2 || n % 5 === 3) { const a = (n % 5 === 2 ? 1 : -1) * (this.side || 1) * this.g.range(1.1, 1.8), c = Math.cos(a), k = Math.sin(a); this.dodge = { t: 0.35, x: sx * c + sz * k, z: -sx * k + sz * c }; return }
     if (n % 5 === 4) { if (this.pilot) { if (this.g.inputs.index.has('jump')) this.pilot.input.set({ press: ['jump'] }) } else if (this.walker && this.can.jump > 0 && x.grounded) spring(x, Math.min(1.1, jumpOf(x) || 1)); this.dodge = { t: 0.3, x: -sx, z: -sz }; return }
     // Something the map does not know is in the way: make everyone go round it for a while.
-    if (!queue) { const z = this.nav.zone([p.x + sx * (this.r + 0.5), p.y, p.z + sz * (this.r + 0.5)], 0.7, { cost: 9 }); this.g.after(6, () => z.remove()); this.route = null; this.redo = 0; this.goal.set(Infinity, 0, 0) }
+    if (!queue && this.nav.room) { const z = this.nav.zone([p.x + sx * (this.r + 0.5), p.y, p.z + sz * (this.r + 0.5)], 0.7, { cost: 9 }); this.g.after(6, () => z.remove()); this.route = null; this.redo = 0; this.goal.set(Infinity, 0, 0) }
     if (n > 14 && (this.order?.kind === 'goTo' || this.order?.kind === 'wander')) this.order.kind === 'goTo' ? this.finish(false) : this.forget()
   }
   private free() { if (this.pilot) { this.pilot.input.set({ dir: { x: 0, z: 0 } }); return } const x = this.e as any; this.strafing(false); if (this.walker && this.e.alive) x.move(ZERO, false) }
