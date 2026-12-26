@@ -49,11 +49,12 @@ export class View {
     if (h) { if (!h.far && Math.hypot(k.mx - h.x, k.my - h.y) > 5) h.far = true; if (h.far) this.drag(p, s.point.x, s.point.y, x, y, h.button !== 0) }
     s.point.move(x, y); s.point.slack = 3
   }
-  mouse(button: number, down: boolean) {
+  /** at: when the button went down or up, not when a busy page heard of it. */
+  mouse(button: number, down: boolean, at = performance.now()) {
     const d = this.d, p = d.mousePlayer; if (!p) return
     const s = d.seat(p), k = d.keys, h = this.held, centre = this.turns(p) && !d.inputs.usesPointer, [x, y] = centre ? [0.5, 0.5] : this.spot(p, k.mx, k.my)
-    if (down) { if (!d.playing(p)) return; if (!h) this.held = { button, x: k.mx, y: k.my, t: performance.now(), far: false }; if (button === 0) s.point.press(x, y); return }
-    const quick = !!h && !h.far && h.button === button && performance.now() - h.t < 500
+    if (down) { if (!d.playing(p)) return; if (!h) this.held = { button, x: k.mx, y: k.my, t: at, far: false }; if (button === 0) s.point.press(x, y); return }
+    const quick = !!h && !h.far && h.button === button && at - h.t < 500
     if (button === 0) s.point.release(quick); else if (button === 2 && quick) s.point.alt(x, y)
     if (h?.button === button) this.held = null
   }
