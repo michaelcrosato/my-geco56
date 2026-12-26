@@ -132,6 +132,12 @@ test('all items work, shields stop a hit, and a game adds its own', async () => 
   assert.deepEqual(r.used, r.names); assert.ok(r.names.length === 11 && r.label === 'Chilli' && r.art); assert.equal(r.shielded, false); assert.equal(r.left, 0); assert.ok(r.hit && r.spins); assert.equal(r.after, 0); await clean(s)
 })
 
+test('whoever drives is where the car is: for signs on the screen, for the map, and for a beast that strikes in the middle of the world', async () => {
+  const s = await play(`g.plane({ size: 300 }); const h = g.state.h = g.character('knight_m', { pos: [80, 40], control: true, hp: 100 }), v = g.state.v = g.vehicle('car', { pos: [82, 40] }); v.enter(h); g.state.bear = g.creature('bear', { pos: [0, -1.5], rot: 0, hp: 50 }); g.hud.marker([82, 60], { label: 'Mill', distance: true }); g.hud.minimap()`, { ...small, config: 'physics: true', sees: false })
+  await s.run(0.5); const r = await s.eval(async (g) => { const { h, v, bear } = g.state; for (let i = 0; i < 4; i++) { bear.strike(); await __geco.run(0.7) } return { off: h.drawnAt.distanceTo(v._ob.position), within: Math.hypot(h.pos.x, h.pos.z), hp: h.hp, far: document.querySelector('.ui-mark')?.textContent } })
+  assert.ok(r.within < 3 && r.off < 3, JSON.stringify(r)); assert.equal(r.hp, 100); assert.match(r.far, /(19|20|21) ?m/); await clean(s)
+})
+
 test('mistakes say how to fix them', async () => {
   const s = await play(`g.state.x = 1`, { ...small, config: 'physics: true' })
   const said = await s.eval((g) => { const say = (f) => { try { f(); return 'no error' } catch (e) { return e.message } }; return { kind: say(() => g.vehicle('kartt')), speed: say(() => g.vehicle('kart', { speeed: 3 })), style: say(() => g.vehicleModel({ kind: 'kart', style: 'bolted' })), points: say(() => g.track({ points: [[0, 0]] })), track: say(() => g.track({ style: 'asphallt' })), laps: say(() => g.race({ track: g.track({ seed: 1, scenery: 0 }), laps: 0 })), item: say(() => g.race({ track: g.track({ seed: 1, scenery: 0 }), items: { only: ['banana'] } })), cup: say(() => g.cup({ races: [] })) } })

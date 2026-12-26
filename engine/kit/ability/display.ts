@@ -12,7 +12,7 @@ import type { CameraRig } from '../../render/camera'
 import { clamp, damp, fxRng, toColor, yawOf } from '../../core/math'
 import { cue, dress, type Round, type TouchButtonOptions } from '../../input/touch'
 import { radiusOf } from '../../ai/body'
-import { seenAt, tallness } from '../../ui/hud'
+import { tallness } from '../../ui/hud'
 import { bearers, playerOf, WANE, type Power } from '../status'
 import type { Aiming } from './aim'
 import { veil } from './veil'
@@ -125,13 +125,13 @@ export class Display {
     }
     // It glides to where the rules have it: those take fewer steps while time goes slower.
     const { main, at } = s, k = 1 - Math.exp(-26 * dt), back = mine && g.inputs.devices.seat(p).back; if (at.distanceToSquared(aim.at) > 400) at.copy(aim.at); else at.lerp(aim.at, k); let turn = (yawOf(aim.way.x, aim.way.z) - s.yaw) % (Math.PI * 2); if (turn > Math.PI) turn -= Math.PI * 2; else if (turn < -Math.PI) turn += Math.PI * 2; s.yaw += turn * k
-    if (round) main.pos.copy(at); else { const from = aim.who ? seenAt(aim.who) : aim.start; main.pos.set(from.x + Math.sin(s.yaw) * aim.r / 2, from.y + 0.1, from.z + Math.cos(s.yaw) * aim.r / 2); main.rot = s.yaw }
+    if (round) main.pos.copy(at); else { const from = aim.who ? aim.who.drawnAt : aim.start; main.pos.set(from.x + Math.sin(s.yaw) * aim.r / 2, from.y + 0.1, from.z + Math.cos(s.yaw) * aim.r / 2); main.rot = s.yaw }
     main.pos.y += 0.25; main._deep = Math.max(1.4, aim.r * 0.4); g.fx.system.decals.settle(main); main._b = c.now?.o.charge ? c.now.charge : 0
     // Seen from above the camera leans over to it, so that a narrow picture shows it too. Not for a mouse: the place under it would run away.
     const lean = mine && !!aim.who && !back && /^(top|iso)$/.test(p.camera.mode) && (aim.by !== 'point' || p.device === 'touch'); if (lean !== !!s.lean) { s.lean?.(); s.lean = lean ? p.camera.hint({ at: [0, 0, 0], r: 1e5, look: at, share: 0.35 }) : undefined }
     if (mine && p.camera.mode === 'third') (s.over = p.camera).duel = 1
     if (s.wall) { s.wall.position.set(at.x, at.y - 0.15, at.z); s.wall.scale.set(aim.r, clamp(aim.r * 0.4, 0.6, 1.2), aim.r); s.k.value = damp(s.k.value, 1, 14, dt) * main.opacity }
-    if (s.reach) { s.reach.pos.copy(aim.who ? seenAt(aim.who) : aim.start); s.reach.pos.y += 0.25; s.reach._deep = 2.5; g.fx.system.decals.settle(s.reach) }
+    if (s.reach) { s.reach.pos.copy(aim.who ? aim.who.drawnAt : aim.start); s.reach.pos.y += 0.25; s.reach._deep = 2.5; g.fx.system.decals.settle(s.reach) }
     if (aim.ok !== s.ok) { s.ok = aim.ok; if (!aim.ok && mine) p.input.rumble(0.12, 0.05) } main.color.lerp(aim.ok ? s.color : NO, 1 - Math.exp(-18 * dt)); main.opacity = damp(main.opacity, back ? 0.2 : 1, 20, dt)
     if (!mine) return
     // Whom it would strike.
@@ -170,7 +170,7 @@ export class Display {
       const own = !!q?.local && !q.bot && (views > 1 || !this.many) && q.camera.mode !== 'group'; for (const hud of own ? [q!.hud] : g.hud.each()) {
         const key = `${e.id}|${g.ui.huds.indexOf(hud)}|${own}`; used.add(key); let b = this.bunches.get(key)
         if (!b) { const el = div(own ? 'geco-powers' : 'ui-pin geco-powers ui-over'); if (own) hud.html('$powers', '', { at: 'top-left', plate: false }).append(el); else { el.dataset.world = el.dataset.off = ''; hud.float(el) } this.bunches.set(key, b = { hud, el, over: !own, dials: new Map() }) }
-        this.fill(b, list); if (b.over) { const p = seenAt(e), view = hud.player ? Math.min(hud.player.view, views - 1) : 0, s = g.render.toScreen(_v.set(p.x, p.y + tallness(e) + 0.12, p.z), view); b.el.style.visibility = s.front ? '' : 'hidden'; b.el.style.transform = `translate3d(${(s.x - hud.area.l).toFixed(1)}px,${(s.y - hud.area.t).toFixed(1)}px,0)` }
+        this.fill(b, list); if (b.over) { const p = e.drawnAt, view = hud.player ? Math.min(hud.player.view, views - 1) : 0, s = g.render.toScreen(_v.set(p.x, p.y + tallness(e) + 0.12, p.z), view); b.el.style.visibility = s.front ? '' : 'hidden'; b.el.style.transform = `translate3d(${(s.x - hud.area.l).toFixed(1)}px,${(s.y - hud.area.t).toFixed(1)}px,0)` }
       }
     }
     for (const [k, b] of this.bunches) if (!used.has(k)) { this.fill(b, []); this.bunches.delete(k); this.due.push({ at: this.now + 0.3, go: () => { if (b.over) b.el.remove(); else if (!this.bunches.has(k)) b.hud.remove('$powers') } }) }

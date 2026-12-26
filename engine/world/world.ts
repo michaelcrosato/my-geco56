@@ -483,7 +483,7 @@ function overhead(g: Game) {
 /** Grass bends away from players and from characters near the camera. */
 function press(g: Game) {
   const P = GLOBALS.gPush.value, eye = eyes[0], T = trail(g.render.gpu), ground = live ?? fields[0]?.source, most = T?.who.length ?? 4; let n = 0; if (T) T.n = 0
-  const add = (e: any) => { if (n >= most || !e?.alive) return; const p = e._ob.position, r = clamp((e.radius ?? e.r ?? 0.4) + 0.5, 0.5, 2.4); if (n < 4) P[n].set(p.x, p.y, p.z, r); if (T && ground && Math.abs(ground.height(p.x, p.z) - p.y) < r + 1.2) T.add(p.x, p.y, p.z, r); n++ }
+  const add = (e: any) => { if (n >= most || !e?.alive) return; const p = e.drawnAt, r = clamp((e.radius ?? e.r ?? 0.4) + 0.5, 0.5, 2.4); if (n < 4) P[n].set(p.x, p.y, p.z, r); if (T && ground && Math.abs(ground.height(p.x, p.z) - p.y) < r + 1.2) T.add(p.x, p.y, p.z, r); n++ }
   for (const p of g.players ?? []) if (p.local || n < 2) add(p.entity)
   if (n < most && eye) { const near: [number, any][] = []; for (const e of g.entities) if ((e as any).mover || (e as any).grounded !== undefined || (e.body?.kind === 'dynamic' && e.vel.lengthSq() > 0.3)) { const d = e._ob.position.distanceToSquared(eye); if (d < 900 && !g.players?.some((p) => p.entity === e)) near.push([d, e]) } near.sort((a, b) => a[0] - b[0]); for (const [, e] of near) add(e) }
   for (; n < 4; n++) P[n].w = 0

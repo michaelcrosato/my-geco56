@@ -469,14 +469,14 @@ export class Level {
     if (!this.outdoors) { this.air(dt); g.render.pipeline.dust = g.render.pipeline.air.dust = this.dusty ? 0.007 + 0.007 * this.wear : 0.002; g.render.sunPower = 0; g.render.hemi.intensity = 0; if (this.env && PICTURES.envMap.value !== this.env) { PICTURES.envMap.value = this.env; GLOBALS.gEnv.value.y = this.steps; g.render.ambient = 1 } }
     this.light.lampData(this.power, GLOBALS.gTime.value); this.glow.follow(); this.slice(cams, high, dt);
     const B = LV.body.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[g.render.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { const d = e.pos.distanceToSquared(eye); if (d < 900) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)
-    for (let i = 0; i < n; i++) { const e = near[i].e, p = e._ob.position; B[i].set(p.x, p.y, p.z, e.radius) } LV.more.value.y = n; LV.much.value.x = 1; LV.much.value.y = this.light.strength(this.power) * this.shaded(dt); this.aged(); g.render.pipeline.dim = this.outdoors ? 1 : Math.min(1, this.power); if (this.outdoors) LV.more.value.w = dark; this.light.night = dark
+    for (let i = 0; i < n; i++) { const e = near[i].e, p = e.drawnAt; B[i].set(p.x, p.y, p.z, e.radius) } LV.more.value.y = n; LV.much.value.x = 1; LV.much.value.y = this.light.strength(this.power) * this.shaded(dt); this.aged(); g.render.pipeline.dim = this.outdoors ? 1 : Math.min(1, this.power); if (this.outdoors) LV.more.value.w = dark; this.light.night = dark
   }
   private cutter?: Cutaway
   /** Cuts walls low where the camera looks in from above. */
   private slice(cams: any[], high: boolean, dt: number) {
     const g = this.g, m = g.render.rigs[0].mode, inside = !this.style.town || this.above, on = high && inside && m !== 'third' && m !== 'first' && m !== 'chase' && this.o.cut !== false && cams.length === 1, C = this.cutter ??= on ? this.section() : undefined; if (!C) { LV.cut.value.x = 0; return }
-    const e = cams[0].matrixWorld.elements, x = -e[8], z = -e[10], down = Math.asin(clamp(e[9], -1, 1)), rig = g.render.rigs[0], T = rig.target, who = g.players.filter((p) => p.local && p.entity?.pos).map((p) => p.entity!._ob.position)
-    C.frame(dt, on, Math.hypot(x, z) > 0.02 ? Math.atan2(x, z) : rig.yaw, down, who.length ? who : T instanceof Entity ? [T._ob.position] : [], false)
+    const e = cams[0].matrixWorld.elements, x = -e[8], z = -e[10], down = Math.asin(clamp(e[9], -1, 1)), rig = g.render.rigs[0], T = rig.target, who = g.players.filter((p) => p.local && p.entity?.pos).map((p) => p.entity!.drawnAt)
+    C.frame(dt, on, Math.hypot(x, z) > 0.02 ? Math.atan2(x, z) : rig.yaw, down, who.length ? who : T instanceof Entity ? [T.drawnAt] : [], false)
   }
   /** What is cut through shows a dark, even face. */
   private section() { const C = new Cutaway(this), c = toColor(this.style.mood.air, new Color()); C.fill.copy(c); this.stills.bare(); return C }

@@ -171,6 +171,9 @@ export class Entity {
   // ---- distances ----
   /** Where it is in the world, also when carried: pos counts from its carrier then. A copy. */
   get place(): Vector3 { return this.local(0, 0, 0) }
+  /** @internal Where it is drawn now, in the world: between two steps, and also when it is carried. For whatever is drawn beside it, never for rules, and not to be kept or changed. */
+  get drawnAt(): Vector3 { return this.parent ? this._ob.getWorldPosition(this._drawnAt ??= new Vector3()) : this._ob.position }
+  private _drawnAt?: Vector3
   /** Metres to a place, ignoring height unless full is true. */
   dist(target: Place, full = false) { toVec(target, _v); const p = this.parent ? this.place : this.pos; return full ? _v.distanceTo(p) : Math.hypot(_v.x - p.x, _v.z - p.z) }
   /** Flat unit vector towards a place. */
