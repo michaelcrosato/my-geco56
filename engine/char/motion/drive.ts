@@ -34,6 +34,8 @@ export function stepsAt(v: number, height = 1.78) {
   const k = Math.sqrt(height / 1.78), s = v / k; let i = 1; while (i < CADENCE.length - 1 && s > CADENCE[i][0]) i++
   const lo = CADENCE[i - 1], hi = CADENCE[i]; return Math.max(0, lo[1] + (hi[1] - lo[1]) * (s - lo[0]) / (hi[0] - lo[0])) / k
 }
+/** Steps a second of a move that says how long its steps are, or that he goes in it as always. */
+export const paceOf = (stride: number | true | undefined, v: number, height: number) => stride && stride !== true ? v / (stride * height / 1.78) : stepsAt(v, height)
 
 // ---- what is asked of him ----
 /** From a push of the stick to m/s: one curve without a step in it, through nothing, his walk at half a push, his run at a whole one. */

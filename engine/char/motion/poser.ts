@@ -10,7 +10,7 @@ import type { Character } from '../character'
 import { Perch } from '../perch'
 import { FINGERS, Repertoire, type Table } from './clips'
 import { AT_ONCE, copy, Note, show, type Cue, type Showing } from './cue'
-import { stepsAt } from './drive'
+import { paceOf } from './drive'
 import { Legs, rowsFor, WAYS } from './gaits'
 import type { Care, Look } from './halves'
 import { Climb, Join, JOIN } from './join'
@@ -155,14 +155,14 @@ export class Poser implements Look {
   private moment(b: Cue, n: Cue, alpha: number): Note {
     const { at: q, c } = this, k = n.still ? 1 : alpha, late = this.late = (1 - k) * STEP
     // On the step that ends on the ground a flight goes on until it is over.
-    const falls = this.falls = k < 0.999 && lands(b, n); q.tick = n.tick; q.still = n.still; q.on = falls ? 'air' : n.on; q.going = n.going && !falls; q.steps = n.steps; between(q.pos, b.pos, n.pos, k); between(q.vel, b.vel, n.vel, k); between(q.push, b.push, n.push, k); const turn = angleTo(b.yaw, n.yaw); q.yaw = Math.abs(turn) > AT_ONCE ? n.yaw : b.yaw + turn * k; q.turn = lerp(b.turn, n.turn, k); q.asked = lerp(b.asked, n.asked, k); q.tall = lerp(b.tall, n.tall, k)
+    const falls = this.falls = k < 0.999 && lands(b, n); q.tick = n.tick; q.still = n.still; q.on = falls ? 'air' : n.on; q.going = n.going && !falls; q.steps = n.steps; between(q.pos, b.pos, n.pos, k); between(q.vel, b.vel, n.vel, k); between(q.push, b.push, n.push, k); const turn = angleTo(b.yaw, n.yaw); q.yaw = Math.abs(turn) > AT_ONCE ? n.yaw : b.yaw + turn * k; q.turn = lerp(b.turn, n.turn, k); q.asked = lerp(b.asked, n.asked, k); q.tall = lerp(b.tall, n.tall, k); q.roof = n.roof
     q.floor.host = n.floor.host; between(q.floor.out, b.floor.out, n.floor.out, k); between(q.floor.push, b.floor.push, n.floor.push, k); q.floor.grade = lerp(b.floor.grade, n.floor.grade, k); q.plays = n.plays; q.holds = n.holds; q.look = n.look
     const L = n.landing; if (L || falls) { q.landing = q.end; q.end.t = (L ? L.t : 0) + late; q.end.y = L ? L.y : n.pos.y; q.end.speed = L ? L.speed : -b.vel.y } else q.landing = null
     // A leap begins with all of its speed, a tap ends it at once, and so does the first step of a walk begin: nothing of him is on the way from the one to the other.
     if (begins(b, n) || cut(b, n)) q.vel.y = n.vel.y; if (n.going && !b.going) { q.vel.x = n.vel.x; q.vel.z = n.vel.z } const like = this.gather(b, n); const airs = this.carry(b, n), goes = b.going && n.going; this.like = goes ? lerp(this.liked, like, k) : like; this.airs = goes ? lerp(this.aired, airs, k) : airs
     if (falls) { const s = b.body; show(q.body, s.name, s.move, s.t + k * STEP, s.seconds, s.side); q.body.clip = s.clip; q.body.loop = s.loop } else this.earlier(q.body, n.body); q.job = n.job && this.earlier(q.hands, n.job); const v = this.v = Math.sqrt(q.vel.x * q.vel.x + q.vel.z * q.vel.z); this.way = v > 0.2 ? wrapAngle(yawOf(q.vel.x, q.vel.z) - q.yaw) : 0
     // How fast his feet go round is told by the rules. Where they set the round anew it is worked out.
-    const own = stepsAt(v, c.height), d = b.going && n.going ? (n.phase - b.phase + 1) % 1 * 120 : 0; this.pace = d > own * 0.5 && d < own * 2 ? d : own; q.phase = this.phase = (n.phase - late * this.pace / 2 + 1) % 1; return q
+    const own = paceOf(n.body.move.stride, v, c.height), d = b.going && n.going ? (n.phase - b.phase + 1) % 1 * 120 : 0; this.pace = d > own * 0.5 && d < own * 2 ? d : own; q.phase = this.phase = (n.phase - late * this.pace / 2 + 1) % 1; return q
   }
   private earlier(to: Showing, s: Showing) { show(to, s.name, s.move, Math.max(0, s.t - this.late), s.seconds, s.side); to.clip = s.clip; to.loop = s.loop; return to }
 
@@ -285,7 +285,7 @@ function lift(P: Float32Array, first: number, mid: number, last: number, up: num
 }
 /** How far a joint is under a floor that slopes, in metres. */
 const below = (floor: number, sx: number, sz: number, P: Float32Array, o: number) => floor - sx * P[o] - sz * P[o + 2] - P[o + 1]
-const _v = new Vector3(), _w = new Vector3(), _u = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = { x: new Vector3(1, 0, 0), y: UP, z: new Vector3(0, 0, 1) }, ONE: readonly (readonly Region[])[] = REGIONS.map((r) => [r]), PART: Record<string, number> = { all: ALL, arms: ARM_L | ARM_R, legs: LEGS, head: HEAD }
+const _v = new Vector3(), _w = new Vector3(), _u = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = { x: new Vector3(1, 0, 0), y: UP, z: new Vector3(0, 0, 1) }, ONE: readonly (readonly Region[])[] = REGIONS.map((r) => [r]), PART: Record<string, number> = { all: ALL, upper: UPPER, arms: ARM_L | ARM_R, legs: LEGS, head: HEAD }
 /** The ways to the camera of the eighteen nearest on this frame, nearest first, and up to where the last one gave everything, and a good deal. */
 const ways = new Float64Array(18).fill(1e9); let previous = Infinity, all = 9, much = 20
 /**

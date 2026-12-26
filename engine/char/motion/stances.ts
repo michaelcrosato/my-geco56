@@ -6,9 +6,9 @@ import { Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import type { Table } from './clips'
 import type { Cue } from './cue'
 import type { Palm } from './move'
-import { B, blend, reach, type BodyPose, type Pose } from './pose'
+import { B, blend, mul, reach, type BodyPose, type Pose } from './pose'
 
-const HIPS = 0, BODY = 1, CHEST = 2, HEAD = 3, HAND = 4, ARM = 6, FOOT = 8, SOLE = 10, ELBOW = 12, KNEE = 14, PALM = 16, FIELDS = 18
+const HIPS = 0, BODY = 1, CHEST = 2, HEAD = 3, HAND = 4, ARM = 6, FOOT = 8, SOLE = 10, ELBOW = 12, KNEE = 14, PALM = 16, WHOLE = 18, ABOUT = 19, FIELDS = 20
 /** What a stance says. It is filled in anew on every frame; what it leaves out stays as the clip under it has it, or at rest. */
 export class Posture {
   /** @internal */ readonly v = new Float32Array(FIELDS * 3); /** @internal */ readonly set = new Uint8Array(FIELDS); private side = 1; /** @internal */ part = 1
@@ -33,18 +33,29 @@ export class Posture {
   elbowR(x: number, y: number, z: number) { return this.place(ELBOW, false, x, y, z) }
   kneeL(x: number, y: number, z: number) { return this.place(KNEE, true, x, y, z) }
   kneeR(x: number, y: number, z: number) { return this.place(KNEE, false, x, y, z) }
-  /** Which way a palm looks, with its fingers up. Without it the hand goes on where the forearm points. */ palmL(x: number, y: number, z: number) { return this.place(PALM, true, x, y, z) }
+  /** Which way a palm looks, with its fingers up; if that is down, with its fingers ahead. Without it the hand goes on where the forearm points. */ palmL(x: number, y: number, z: number) { return this.place(PALM, true, x, y, z) }
   palmR(x: number, y: number, z: number) { return this.place(PALM, false, x, y, z) }
+  /** All of him turned as he is posed, forward, to his left, to his right side, about a place so high over the ground and so far ahead of his middle: over his head, or round and round on the ground. */
+  whole(ahead: number, left = 0, side = 0, high = 0, z = 0) { this.turn(WHOLE, ahead, left, side); return this.put(ABOUT, 0, high, z) }
+  /** Goes through postures one after the other, without a stop at any but the first and the last. Each has its share of the way, 0..1, and all of them say the same things. */
+  film(keys: Film, b: BodyPose['size'], c: Cue, u: number) {
+    const last = keys.length - 1, { v, set } = this; let i = 0; while (i < last - 1 && u > keys[i + 1][0]) i++
+    const from = keys[i][0], to = keys[i + 1][0], h = to - from, x = u < from ? 0 : u > to ? 1 : (u - from) / h, y = x * x * (3 - 2 * x), a = i > 0 ? x * (1 - x) * (1 - x) * h / (to - keys[i - 1][0]) : 0, z = i + 1 < last ? x * x * (x - 1) * h / (keys[i + 2][0] - from) : 0; v.fill(0)
+    for (let k = i - 1; k < i + 3; k++) { const w = k < i ? -a : k === i ? 1 - y - z : k === i + 1 ? y + a : z; if (!w) continue; keys[k][1](still.begin(this.side < 0), b, c, u); set.set(still.set); for (let j = 0; j < v.length; j++) v[j] += w * still.v[j] } return this
+  }
 }
+/** The posture of a film that is just being looked at. */ const still = new Posture()
+/** Postures one after the other, each at its share of the way. */
+export type Film = readonly (readonly [at: number, pose: Stance])[]
 /** b: measures of the body in metres. c: the record of the step, for what depends on his speed or the slope. u: how far through its beat, or through the move if that has none, 0..1; what goes round goes by c.body.t. */
 export type Stance = (s: Posture, b: BodyPose['size'], c: Cue, u: number) => void
 
 const q = new Float32Array(16), LEVEL = new Float32Array([0, 0, 0, 1]), _q = new Quaternion(), _m = new Matrix4(), _n = new Matrix4(), _x = new Vector3(), _y = new Vector3(), _z = new Vector3()
 /** forward, left, right side: turned to his left last. */
 function euler(v: Float32Array, k: number, o: number) { const a = v[k * 3] / 2, b = v[k * 3 + 1] / 2, c = v[k * 3 + 2] / 2, x = Math.sin(a), y = Math.sin(b), z = Math.sin(c), X = Math.cos(a), Y = Math.cos(b), Z = Math.cos(c); q[o] = x * Y * Z + X * y * z; q[o + 1] = X * y * Z - x * Y * z; q[o + 2] = X * Y * z - x * y * Z; q[o + 3] = X * Y * Z + x * y * z }
-/** The turn of a hand whose palm looks somewhere, fingers up and a little out. At rest arms are held out to the sides and palms look down. */
+/** The turn of a hand whose palm looks somewhere, fingers up and a little out, or ahead if it lies on the floor. At rest arms are held out to the sides and palms look down. */
 function palm(v: Float32Array, o: number, aside: number) {
-  _y.set(v[o], v[o + 1], v[o + 2]).normalize(); _x.set(0.3 * aside, 1, 0); _x.addScaledVector(_y, -_x.dot(_y)).normalize(); _m.makeBasis(_x, _y, _z.crossVectors(_x, _y))
+  _y.set(v[o], v[o + 1], v[o + 2]).normalize(); const flat = smooth(3 * Math.abs(_y.y) - 2); _x.set((0.3 - 0.1 * flat) * aside, 1 - flat, flat); _x.addScaledVector(_y, -_x.dot(_y)).normalize(); _m.makeBasis(_x, _y, _z.crossVectors(_x, _y))
   _x.set(aside, 0, 0); _y.set(0, -1, 0); _q.setFromRotationMatrix(_m.multiply(_n.makeBasis(_x, _y, _z.crossVectors(_x, _y)).transpose()))
 }
 /** Lays a posture over a pose. alone: over nobody, so what it leaves out is at rest. */
@@ -65,13 +76,87 @@ export function strike(p: Pose, s: Posture, alone: boolean) {
     if (set[FOOT + k]) { const o = (FOOT + k) * 3, e = (KNEE + k) * 3, foot = thigh + 2, own = set[KNEE + k]; if (!own) turned(G, 0, 0, 0, 1); reach(p, thigh, v[o], v[o + 1] + p.build.ankle, v[o + 2], own ? v[e] : _v[0], own ? v[e + 1] : _v[1], own ? v[e + 2] : _v[2], true); if (!set[SOLE + k]) four(LEVEL, 0, G, foot) }
     if (set[SOLE + k]) { euler(v, SOLE + k, 12); four(q, 3, G, thigh + 2) } if (set[FOOT + k] || set[SOLE + k]) four(G, thigh + 2, G, thigh + 3)
   }
-  p.settle(ALL); if (part < 1) { for (const i of ALL) blend(under, i, p.q, i, part, p.q, i); p.hip.x = x + (p.hip.x - x) * part; p.hip.y = y + (p.hip.y - y) * part; p.hip.z = z + (p.hip.z - z) * part }
+  p.settle(ALL); if (set[WHOLE]) { const o = ABOUT * 3; euler(v, WHOLE, 12); turned(q, 3, p.hip.x - v[o], p.hip.y - v[o + 1], p.hip.z - v[o + 2]); p.hip.x = v[o] + _v[0]; p.hip.y = v[o + 1] + _v[1]; p.hip.z = v[o + 2] + _v[2]; mul(q, 3, p.q, 0, p.q, 0) }
+  if (part < 1) { for (const i of ALL) blend(under, i, p.q, i, part, p.q, i); p.hip.x = x + (p.hip.x - x) * part; p.hip.y = y + (p.hip.y - y) * part; p.hip.z = z + (p.hip.z - z) * part }
 }
 const four = (a: Float32Array, i: number, b: Float32Array, j: number) => { i *= 4; j *= 4; const x = a[i], y = a[i + 1], z = a[i + 2], w = a[i + 3]; b[j] = x; b[j + 1] = y; b[j + 2] = z; b[j + 3] = w }
 const under = new Float32Array(88), SPINE = [0, 1, 2, 3, 4, 5], ALL = Array.from({ length: 22 }, (_, i) => i), _v = new Float32Array(3)
 function turned(G: Float32Array, i: number, x: number, y: number, z: number) { const o = i * 4, a = G[o], b = G[o + 1], c = G[o + 2], w = G[o + 3], tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x); _v[0] = x + w * tx + b * tz - c * ty; _v[1] = y + w * ty + c * tx - a * tz; _v[2] = z + w * tz + a * ty - b * tx }
 
 const TAU = Math.PI * 2, smooth = (x: number) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x) }, wave = (t: number, seconds: number, late = 0) => Math.sin((t / seconds + late) * TAU)
+/** How far through a flight he is, 0..1. */
+const flown = (c: Cue) => { const t = c.body.t, L = c.landing; return L ? t / Math.max(0.05, t + L.t) : Math.min(0.9, Math.max(0, 0.5 - c.vel.y / 14)) }
+/** Flat on his back with his head behind him, flat on his face with his head ahead, and on his seat. */
+const onBack: Stance = (s, b) => {
+  const T = b.shoulder - b.hip, h = 0.13 * b.hip; s.hips(0, h - b.hip, 0).body(-1.56, 0, 0).chest(-1.5, 0, 0).head(-1.3, 0, 0); s.handL(2.6 * b.wide, 0.04 * b.hip, -T + 0.55 * b.handL).handR(-2.9 * b.wide, 0.04 * b.hip, -T + 0.2 * b.handR).elbowL(1, 0.3, 0).elbowR(-1, 0.3, 0)
+  s.footL(0.75 * b.wide, 0, 0.93 * b.footL).soleL(-0.9, 0.2).kneeL(0.3, 1, 0.1).footR(-0.8 * b.wide, 0, 0.66 * b.footR).soleR(-0.25, -0.15).kneeR(-0.2, 1, 0.3)
+}, onFace: Stance = (s, b) => {
+  const T = b.shoulder - b.hip, h = 0.13 * b.hip; s.hips(0, h - b.hip, 0).body(1.58, 0, 0).chest(1.46, 0, 0).head(1.15, 0.5, 0); s.handL(2.3 * b.wide, 0.05 * b.hip, T + 0.3 * b.handL).handR(-2.5 * b.wide, 0.05 * b.hip, T + 0.1 * b.handR).elbowL(1, 0.25, -0.5).elbowR(-1, 0.25, -0.5)
+  s.footL(0.95 * b.wide, 0.1 * b.hip, -0.95 * b.footL).soleL(2.5, 0.15).kneeL(1, -0.2, 0).footR(-0.95 * b.wide, 0.12 * b.hip, -0.92 * b.footR).soleR(2.6, -0.15).kneeR(-1, -0.2, 0)
+}, sits: Stance = (s, b) => {
+  const T = b.shoulder - b.hip; s.hips(0, 0.12 * b.hip - b.hip, -0.1 * b.hip).body(-0.3, 0, 0).chest(-0.12, 0, 0).head(0.15, 0, 0); s.handL(1.9 * b.wide, 0.06 * b.hip, -0.1 * b.hip - 0.62 * T).handR(-1.9 * b.wide, 0.06 * b.hip, -0.1 * b.hip - 0.5 * T).elbowL(0.7, 0, -1).elbowR(-0.7, 0, -1).palmL(0, -1, 0).palmR(0, -1, 0)
+  s.footL(0.95 * b.wide, 0, 0.9 * b.footL).soleL(-0.75, 0.25).kneeL(0.3, 1, 0.1).footR(-1.05 * b.wide, 0, 0.7 * b.footR).soleR(-0.35, -0.3).kneeR(-0.3, 1, 0.2)
+}
+/** Doubled up over a blow in the belly; nearly down on his back; everything flung apart. */
+const doubled: Stance = (s, b) => {
+  s.hips(0, 0.02 * b.hip, -0.18 * b.hip).body(0.25, 0, 0).chest(0.75, 0, 0).head(0.75, 0, 0); s.handL(1.7 * b.wide, 0.92 * b.shoulder, 0.85 * b.handL).handR(-1.6 * b.wide, 0.84 * b.shoulder, 0.9 * b.handR).elbowL(1, 0, -0.3).elbowR(-1, 0, -0.3)
+  s.footL(0.75 * b.wide, 0.26 * b.hip, 0.42 * b.footL).soleL(0.1, 0.1).kneeL(0.2, 0.3, 1).footR(-0.8 * b.wide, 0.12 * b.hip, 0.5 * b.footR).soleR(0.1, -0.1).kneeR(-0.2, 0.3, 1)
+}, backs: Stance = (s, b) => {
+  const T = b.shoulder - b.hip; s.hips(0, 0.27 * b.hip - b.hip, -0.05 * b.hip).body(-1.3, 0, 0).chest(-1.1, 0, 0).head(-0.7, 0, 0); s.handL(2.6 * b.wide, 0.42 * b.hip, -0.6 * T).handR(-2.8 * b.wide, 0.36 * b.hip, -0.75 * T).elbowL(1, 0, 0.2).elbowR(-1, 0, 0.2)
+  s.footL(0.85 * b.wide, 0.52 * b.hip, 0.72 * b.footL).soleL(-0.6, 0.2).kneeL(0.3, 1, 0.3).footR(-0.9 * b.wide, 0.38 * b.hip, 0.8 * b.footR).soleR(-0.6, -0.2).kneeR(-0.3, 1, 0.3)
+}, apart: Stance = (s, b, c) => {
+  const w = 9 * c.body.t, x = 0.12 * Math.sin(w), y = 0.12 * Math.cos(w); s.hips(0, 0.02 * b.hip, 0).body(-0.15, 0, 0).chest(-0.3, 0, 0).head(-0.15, 0, 0); s.handL(b.wide + (0.78 + x) * b.handL, b.shoulder + (0.42 + y) * b.handL, -0.1 * b.handL).handR(-b.wide - (0.78 - y) * b.handR, b.shoulder + (0.42 - x) * b.handR, -0.1 * b.handR).elbowL(0.4, -1, -0.4).elbowR(-0.4, -1, -0.4)
+  s.footL((2 + 2 * y) * b.wide, (0.22 + x) * b.hip, (0.1 + x) * b.hip).soleL(0.5, 0.3).kneeL(0.6, 0.2, 1).footR((-2 + 2 * x) * b.wide, (0.2 - x) * b.hip, (0.05 - y) * b.hip).soleR(0.5, -0.3).kneeR(-0.6, 0.2, 1)
+}
+/** Falling on his face: chest first, his legs come up behind him. */
+const trips: Stance = (s, b) => {
+  s.hips(0, 0, -0.05 * b.hip).body(0.55, 0, 0).chest(0.35, 0, 0).head(-0.3, 0, 0); s.handL(b.wide + 0.6 * b.handL, b.shoulder + 0.25 * b.handL, 0.25 * b.handL).handR(-b.wide - 0.6 * b.handR, b.shoulder + 0.35 * b.handR, 0.15 * b.handR).elbowL(1, 0.2, -0.4).elbowR(-1, 0.2, -0.4)
+  s.footL(0.8 * b.wide, 0.3 * b.hip, -0.4 * b.footL).soleL(1.2, 0.1).kneeL(0.3, -0.6, 0.8).footR(-0.8 * b.wide, 0.14 * b.hip, -0.3 * b.footR).soleR(1, -0.1).kneeR(-0.3, -0.6, 0.8)
+}, sprawls: Stance = (s, b) => {
+  const T = b.shoulder - b.hip; s.hips(0, 0.33 * b.hip - b.hip, 0).body(1.5, 0, 0).chest(1.25, 0, 0).head(0.65, 0.1, 0); s.handL(1.9 * b.wide, 0.12 * b.hip, T + 0.7 * b.handL).handR(-1.9 * b.wide, 0.1 * b.hip, T + 0.62 * b.handR).elbowL(1, 0.1, -0.2).elbowR(-1, 0.1, -0.2)
+  s.footL(1.1 * b.wide, 0.55 * b.hip, -0.8 * b.footL).soleL(2.6, 0.15).kneeL(0.6, -1, 0).footR(-1.1 * b.wide, 0.42 * b.hip, -0.86 * b.footR).soleR(2.6, -0.15).kneeR(-0.6, -1, 0)
+}
+/** Rolled up on his shoulders; legs thrown ahead; bent like a bow over his feet; and down on them. */
+const curled: Stance = (s, b) => {
+  const T = b.shoulder - b.hip; s.hips(0, 0.42 * b.hip - b.hip, -0.12 * b.hip).body(-2.2, 0, 0).chest(-1.8, 0, 0).head(-1, 0, 0); s.handL(1.7 * b.wide, 0.06 * b.hip, -0.12 * b.hip - 1.2 * T).handR(-1.7 * b.wide, 0.06 * b.hip, -0.12 * b.hip - 1.2 * T).elbowL(0.8, 1, 0.2).elbowR(-0.8, 1, 0.2)
+  s.footL(0.6 * b.wide, 0.68 * b.hip, -0.36 * b.hip).soleL(-1.3, 0.05).kneeL(0.25, -0.2, -1).footR(-0.6 * b.wide, 0.64 * b.hip, -0.4 * b.hip).soleR(-1.3, -0.05).kneeR(-0.25, -0.2, -1)
+}, whips: Stance = (s, b) => {
+  const T = b.shoulder - b.hip; s.hips(0, 0.42 * b.hip - b.hip, 0.02 * b.hip).body(-1.25, 0, 0).chest(-1.5, 0, 0).head(-1.45, 0, 0); s.handL(1.8 * b.wide, 0.06 * b.hip, -1.25 * T).handR(-1.8 * b.wide, 0.06 * b.hip, -1.25 * T).elbowL(0.8, 1, 0).elbowR(-0.8, 1, 0)
+  s.footL(0.55 * b.wide, 0.5 * b.hip, 0.72 * b.footL).soleL(-0.35, 0.05).kneeL(0.2, 1, 0).footR(-0.55 * b.wide, 0.45 * b.hip, 0.74 * b.footR).soleR(-0.35, -0.05).kneeR(-0.2, 1, 0)
+}, arches: Stance = (s, b) => {
+  s.hips(0, -0.26 * b.hip, 0.1 * b.hip).body(-0.62, 0, 0).chest(-0.95, 0, 0).head(-0.75, 0, 0); s.handL(2 * b.wide, 0.95 * b.hip, -0.75 * b.handL).handR(-2 * b.wide, 0.95 * b.hip, -0.75 * b.handR).elbowL(0.8, 0.6, -0.3).elbowR(-0.8, 0.6, -0.3)
+  s.footL(0.75 * b.wide, 0.02 * b.hip, 0.1 * b.hip).soleL(0.25, 0.1).kneeL(0.25, 0, 1).footR(-0.75 * b.wide, 0.02 * b.hip, 0.06 * b.hip).soleR(0.25, -0.1).kneeR(-0.25, 0, 1)
+}, crouches: Stance = (s, b) => {
+  s.hips(0, -0.3 * b.hip, -0.14 * b.hip).body(0.35, 0, 0).chest(0.4, 0, 0).head(0.1, 0, 0); s.handL(2.1 * b.wide, 0.85 * b.hip, 0.5 * b.handL).handR(-2.1 * b.wide, 0.8 * b.hip, 0.45 * b.handR).elbowL(1, -0.3, -0.4).elbowR(-1, -0.3, -0.4)
+  s.footL(0.85 * b.wide, 0, 0.08 * b.hip).soleL(0, 0.15).kneeL(0.3, 0, 1).footR(-0.85 * b.wide, 0, -0.04 * b.hip).soleR(0.05, -0.15).kneeR(-0.3, 0, 1)
+}
+/** Hands under his shoulders, a knee drawn up. */
+const kneels: Stance = (s, b) => {
+  const T = b.shoulder - b.hip, thigh = 0.468 * b.footL; s.hips(0, 1.05 * thigh - b.hip, 0.02 * b.hip).body(1.15, 0, 0).chest(1, 0, 0).head(0.45, 0, 0); s.handL(1.3 * b.wide, 0.06 * b.hip, 0.95 * T).handR(-1.3 * b.wide, 0.06 * b.hip, 0.85 * T).elbowL(0.8, 0, -0.7).elbowR(-0.8, 0, -0.7)
+  s.footL(0.8 * b.wide, 0.03 * b.hip, 0.2 * b.hip).soleL(0.2, 0.1).kneeL(0.3, 0.3, 1).footR(-0.9 * b.wide, 0.05 * b.hip, -0.42 * b.footR).soleR(1.1, -0.1).kneeR(-0.1, -1, 0.5)
+}, stands: Stance = (s, b) => {
+  s.hips(0, -0.05 * b.hip, -0.03 * b.hip).body(0.12, 0, 0).chest(0.16, 0, 0).head(0.06, 0, 0); s.handL(1.7 * b.wide, 0.86 * b.hip, 0.12 * b.hip).handR(-1.7 * b.wide, 0.86 * b.hip, 0.1 * b.hip).elbowL(0.6, -0.2, -1).elbowR(-0.6, -0.2, -1)
+  s.footL(0.75 * b.wide, 0, 0.1 * b.hip).soleL(0, 0.12).kneeL(0.2, 0, 1).footR(-0.75 * b.wide, 0, -0.08 * b.hip).soleR(0, -0.12).kneeR(-0.2, 0, 1)
+}
+/** Face, belly and palms on a wall ahead; his back and all else against one behind him; off it again. */
+const splats: Stance = (s, b) => {
+  const d = b.round; s.hips(0, -0.08 * b.hip, d - 0.13 * b.hip).body(0, 0, 0).chest(0.02, 0, 0.05).head(-0.05, 1.1, 0); s.handL(b.wide + 0.72 * b.handL, b.shoulder + 0.42 * b.handL, d - 0.05).handR(-b.wide - 0.78 * b.handR, b.shoulder + 0.12 * b.handR, d - 0.05).elbowL(0.4, -1, -0.3).elbowR(-0.4, -1, -0.3).palmL(0, 0, 1).palmR(0, 0, 1)
+  s.footL(2.6 * b.wide, 0.12 * b.hip, d - 0.16 * b.hip).soleL(0.5, 1.1).kneeL(1, 0, 0.5).footR(-2.2 * b.wide, 0.04 * b.hip, d - 0.16 * b.hip).soleR(0.5, -1.1).kneeR(-1, 0, 0.5)
+}, peels: Stance = (s, b) => {
+  s.hips(0, -0.3 * b.hip, 0).body(-0.42, 0, 0).chest(-0.3, 0, 0).head(0.1, 0.2, 0); s.handL(b.wide + 0.5 * b.handL, b.shoulder - 0.1 * b.handL, 0.55 * b.handL).handR(-b.wide - 0.5 * b.handR, b.shoulder - 0.05 * b.handR, 0.6 * b.handR).elbowL(1, -0.4, -0.2).elbowR(-1, -0.4, -0.2).palmL(0, -0.4, 1).palmR(0, -0.4, 1)
+  s.footL(1.5 * b.wide, 0.2 * b.hip, 0.55 * b.footL).soleL(-0.3, 0.3).kneeL(0.4, 0.4, 1).footR(-1.5 * b.wide, 0.14 * b.hip, 0.45 * b.footR).soleR(-0.2, -0.3).kneeR(-0.4, 0.4, 1)
+}, slams: Stance = (s, b) => {
+  const d = b.round; s.hips(0, -0.1 * b.hip, 0.14 * b.hip - d).body(-0.02, 0, 0).chest(-0.12, 0, 0).head(-0.35, 0, 0.1); s.handL(b.wide + 0.8 * b.handL, b.shoulder + 0.25 * b.handL, 0.06 - d).handR(-b.wide - 0.8 * b.handR, b.shoulder + 0.1 * b.handR, 0.06 - d).elbowL(0.3, -1, 0.3).elbowR(-0.3, -1, 0.3).palmL(0, 0, -1).palmR(0, 0, -1)
+  s.footL(1.6 * b.wide, 0.14 * b.hip, 0.2 * b.footL - d).soleL(0.3, 0.4).kneeL(0.6, 0.2, 1).footR(-1.6 * b.wide, 0.06 * b.hip, 0.3 * b.footR - d).soleR(0.2, -0.4).kneeR(-0.6, 0.2, 1)
+}, slides: Stance = (s, b) => {
+  const d = b.round; s.hips(0, -0.45 * b.hip, 0.14 * b.hip - d).body(-0.06, 0, 0).chest(0.1, 0, 0).head(0.35, 0, 0.15); s.handL(2.6 * b.wide, 0.62 * b.hip, 0.12 - d).handR(-2.6 * b.wide, 0.55 * b.hip, 0.12 - d).elbowL(1, -0.4, 0.1).elbowR(-1, -0.4, 0.1).palmL(0, -0.2, -1).palmR(0, -0.2, -1)
+  s.footL(1.2 * b.wide, 0.06 * b.hip, 0.55 * b.footL - d).soleL(-0.2, 0.3).kneeL(0.4, 0.6, 1).footR(-1.2 * b.wide, 0.02 * b.hip, 0.7 * b.footR - d).soleR(-0.3, -0.3).kneeR(-0.4, 0.6, 1)
+}
+const KNOCKED: Film = [[0, doubled], [0.55, backs], [1, backs]], PITCHED: Film = [[0, trips], [0.6, sprawls], [1, sprawls]], FLUNG: Film = [[0, doubled], [0.25, apart], [0.75, apart], [1, backs]], PUSHED: Film = [[0, onFace], [0.38, kneels], [0.72, crouches], [1, stands]]
+const KIP: Film = [[0, curled], [0.2, whips], [0.52, arches], [0.9, crouches]], BONKED: Film = [[0, splats], [0.42, splats], [0.72, peels], [1, sits]], SLUMPED: Film = [[0, slams], [0.4, slams], [0.75, slides], [1, sits]]
+/** Where a limb is that goes over the ground by turns with others: rounds ahead of its middle, and how far it is lifted, 0..1. stand: share of the round it is down. */
+let gone = 0, lifted = 0
+const tread = (phase: number, stand: number) => { const t = phase - Math.floor(phase), u = (t - stand) / (1 - stand); gone = t < stand ? stand / 2 - t : stand * (smooth(u) - 0.5) - (1 - stand) * u * (1 - u) * (1 - 2 * u) /* it leaves as fast as the ground goes, and comes so */; lifted = t < stand ? 0 : Math.sin(Math.PI * u) }
 export const STANCES: Record<string, Stance> = {
   // ---- on the ground ----
   /** Leans back against his own speed: hips low and behind, one leg stretched ahead, the free arm out. */
@@ -84,6 +169,15 @@ export const STANCES: Record<string, Stance> = {
   ready: (s, b, c) => { const v = Math.min(8, Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z)); s.share(c.landing ? smooth(1.1 - c.landing.t / 0.17) : 0); s.footL(0.55 * b.wide, 0.05 * b.hip, (0.07 + 0.045 * v) * b.hip).soleL(-0.1 - 0.02 * v).footR(-0.55 * b.wide, 0.03 * b.hip, (0.012 * v - 0.07) * b.hip).soleR(0.3) },
   /** Out of breath: bent over, with his hands on his knees. */
   winded: (s, b, c) => { const v = 0.05 * wave(c.tick / 60, 1.5); s.hips(0, -0.09 * b.hip, -0.17 * b.hip).body(0.42).chest(0.95 + v).head(0.55 + v); s.handL(0.95 * b.wide, 0.62 * b.hip, 0.13 * b.hip).handR(-0.95 * b.wide, 0.62 * b.hip, 0.13 * b.hip).elbowL(1, -0.1, -0.5).elbowR(-1, -0.1, -0.5); s.footL(0.75 * b.wide, 0, -0.02 * b.hip).soleL(0, 0.2).kneeL(0.25, 0, 1).footR(-0.75 * b.wide, 0, -0.02 * b.hip).soleR(0, -0.2).kneeR(-0.25, 0, 1) },
+  // ---- low and narrow ----
+  /** On hands and knees: a hand and the knee across from it come on together, the chest rolls with them. */
+  on_knees: (s, b, c) => {
+    // Under a very low roof he goes down on his elbows, with his chin on the floor.
+    const m = b.hip / 0.932, low = smooth((0.98 - c.roof / m) / 0.18), L = 0.72 * m, thigh = 0.468 * b.footL, calf = 0.532 * b.footL, trunk = b.shoulder - b.hip, sway = Math.sin((c.phase - 0.1) * TAU), y = 0.055 * m, z = (0.96 + 0.3 * low) * trunk
+    s.hips(0.03 * sway * m, thigh + 0.03 * m - b.hip, 0).body(1.32 + 0.24 * low, -0.07 * sway, 0.08 * sway).chest(1.22 + 0.44 * low, 0.12 * sway, -0.06 * sway).head(0.42 + 0.35 * low, 0.05 * sway)
+    tread(c.phase, 0.62); s.footL(1.05 * b.wide, (0.02 + 0.05 * lifted) * m, L * gone - 0.98 * calf).soleL(1.5, 0.12).kneeL(0.08, -1, 0.35); tread(c.phase + 0.54, 0.6); s.handR(-1.15 * b.wide, y + 0.07 * m * lifted, z + L * gone).palmR(0, -1, 0.25 * lifted).elbowR(-0.35 - low, -0.2, -1)
+    tread(c.phase + 0.5, 0.62); s.footR(-1.05 * b.wide, (0.02 + 0.05 * lifted) * m, L * gone - 0.98 * calf).soleR(1.5, -0.12).kneeR(-0.08, -1, 0.35); tread(c.phase + 0.04, 0.6); s.handL(1.15 * b.wide, y + 0.07 * m * lifted, z + L * gone).palmL(0, -1, 0.25 * lifted).elbowL(0.35 + low, -0.2, -1)
+  },
   // ---- in the air ----
   /** Rolled up, hands at his shins. */
   tuck: (s, b) => { s.hips(0, 0.04 * b.hip, -0.12 * b.hip).body(0.15).chest(0.9).head(1.1); s.handL(1.05 * b.wide, 0.84 * b.hip, 0.36 * b.hip).handR(-1.05 * b.wide, 0.84 * b.hip, 0.36 * b.hip).elbowL(1, -0.2, -0.3).elbowR(-1, -0.2, -0.3); s.footL(0.6 * b.wide, 0.66 * b.hip, 0.06 * b.hip).soleL(0.8).kneeL(0.25, 1, 0.8).footR(-0.6 * b.wide, 0.62 * b.hip, 0.04 * b.hip).soleR(0.9).kneeR(-0.25, 1, 0.8) },
@@ -99,6 +193,40 @@ export const STANCES: Record<string, Stance> = {
   // ---- on his belly ----
   /** Flat on the ground, both hands ahead: a dive ends in it. */
   belly: (s, b) => { const z = b.shoulder - b.hip; s.hips(0, 0.13 * b.hip - b.hip, 0).body(1.6).chest(1.3).head(0.65); s.handL(1.25 * b.wide, 0.04 * b.hip, z + 0.88 * b.handL).handR(-1.25 * b.wide, 0.04 * b.hip, z + 0.88 * b.handR).elbowL(1, 0.35, 0).elbowR(-1, 0.35, 0); s.footL(0.95 * b.wide, 0.1 * b.hip, -0.97 * b.footL).soleL(2.5, 0.15).kneeL(1, -0.2, 0).footR(-0.95 * b.wide, 0.16 * b.hip, -0.95 * b.footR).soleR(2.6, -0.15).kneeR(-1, -0.2, 0) },
+  // ---- thrown, floored, up again ----
+  /** A hard blow: his chest goes first, his arms fly up and go round until his feet have caught him. */
+  stagger: (s, b, c) => {
+    const t = c.body.t, e = Math.exp(-6 * t), back = c.vel.x * Math.sin(c.yaw) + c.vel.z * Math.cos(c.yaw) < 0, w = 11 * t, x = Math.cos(w), y = Math.sin(w), k = 0.45 + 0.5 * e
+    if (back) s.chest(-0.5 * e - 0.12, 0.25 * y * e).head(0.3 * e + 0.12); else s.chest(0.45 + 0.45 * e, 0.25 * y * e).head(-0.1 - 0.2 * e)
+    const z = back ? 0.3 : 0.45; s.armL(0.62, 0.1 + 0.75 * k * y, z + 0.6 * k * x).armR(-0.62, 0.1 + 0.75 * k * x, z - 0.6 * k * y).elbowL(1, -0.5, -0.4).elbowR(-1, -0.5, -0.4)
+  },
+  /** Something has caught his toes: he bends over ahead of his feet, and his arms reach for what is not there. */
+  stumble: (s, _b, c) => { const t = c.body.t, k = smooth(t / 0.07) * (1 - smooth((t - 0.22) / 0.26)), w = Math.sin(17 * t); s.chest(0.2 + 1.15 * k, 0.22 * w * k).head(0.1 - 0.1 * k); s.armL(0.5, -0.25 + 0.45 * w * k, 0.35 + 0.5 * k).armR(-0.5, -0.25 - 0.45 * w * k, 0.35 + 0.5 * k).elbowL(1, -0.6, -0.4).elbowR(-1, -0.6, -0.4) },
+  /** Thrown backwards: doubled up over the blow at first, flat on his back at the end. */
+  knocked: (s, b, c) => { s.film(KNOCKED, b, c, flown(c)) },
+  pitched: (s, b, c) => { s.film(PITCHED, b, c, flown(c)) },
+  /** High up everything that he has flies apart; he turns over meanwhile by formula. */
+  flung: (s, b, c) => { s.film(FLUNG, b, c, flown(c)) },
+  /** On his back: arms slap the ground, his legs swing up once more and come down. */
+  floored: (s, b, c) => { const t = c.body.t, up = Math.exp(-7 * t) * Math.abs(Math.cos(9 * t)); onBack(s, b, c, 0); s.footL(0.75 * b.wide, 0.55 * up * b.footL, 0.93 * b.footL * (1 - 0.35 * up)).footR((-0.8 - 0.25 * wave(t, 1.3)) * b.wide, 0.7 * up * b.footL, (0.66 + 0.2 * up) * b.footL).chest(-1.5 + 0.06 * wave(t, 0.9)).head(-1.3 + 0.35 * up + 0.12 * wave(t, 0.7), 0.45 * wave(t, 0.8)) },
+  face_down: (s, b, c) => { const t = c.body.t, up = Math.exp(-7 * t) * Math.abs(Math.cos(9 * t)); onFace(s, b, c, 0); s.footL(0.95 * b.wide, 0.1 * b.hip + 0.45 * up * b.footL, -0.95 * b.footL * (1 - 0.3 * up)).footR(-0.95 * b.wide, 0.12 * b.hip + 0.6 * up * b.footL, -0.92 * b.footL * (1 - 0.35 * up)) },
+  push_up: (s, b, c) => { s.film(PUSHED, b, c, c.body.t / c.body.seconds) },
+  /** Knees to his face, hands beside his ears: then he throws his legs ahead and lands on them. */
+  spring_load: (s, b, c) => curled(s, b, c, 0),
+  kip_up: (s, b, c) => { s.film(KIP, b, c, flown(c)) },
+  /** Round and round over the ground, as long as he is. */
+  log_roll: (s, b, _c, u) => {
+    const x = u * (2 - u), h = 0.13 * b.hip, T = b.shoulder - b.hip; s.hips(0, h - b.hip, 0).body(-1.55).chest(-1.55).head(-1.35); s.handL(0.3 * b.wide, 1.6 * h, -0.55 * T).handR(-0.3 * b.wide, 1.6 * h, -0.6 * T).elbowL(1, 0.2, 0.3).elbowR(-1, 0.2, 0.3)
+    s.footL(0.45 * b.wide, 0.02 * b.hip, 0.96 * b.footL).soleL(-1).kneeL(0.1, 1, 0).footR(-0.45 * b.wide, 0.05 * b.hip, 0.94 * b.footR).soleR(-1).kneeR(-0.1, 1, 0).whole(0, 0, TAU * x, h)
+  },
+  /** Flat against a wall like a fly on a window, then he comes off it. */
+  bonk: (s, b, c) => { s.film(BONKED, b, c, c.body.t / 0.55) },
+  slumped: (s, b, c) => { s.film(SLUMPED, b, c, c.body.t / 0.6) },
+  /** On his seat, legs stretched out: his head goes round, and so do the stars. */
+  dazed: (s, b, c) => {
+    const t = c.body.t, up = Math.exp(-8 * t) * Math.abs(Math.cos(10 * t)), w = 7.5 * t, k = smooth(4 * t) * (1 - 0.7 * smooth(2.5 * t - 1.2)), x = k * Math.cos(w), y = k * Math.sin(w); sits(s, b, c, 0)
+    s.body(-0.3 + 0.06 * x, 0, 0.08 * y).chest(-0.1 + 0.14 * x, 0, 0.18 * y).head(0.2 + 0.42 * x, 0.25 * y, 0.5 * y); s.footL(0.95 * b.wide, 0.35 * up * b.footL, 0.9 * b.footL).footR(-1.05 * b.wide, 0.45 * up * b.footL, 0.7 * b.footL)
+  },
   // ---- walls, edges, rails ----
   /** His side to the wall that is ahead of him: one hand high on it, one low, both feet against it. */
   wall_slide: (s, b, c) => {

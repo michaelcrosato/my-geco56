@@ -80,8 +80,8 @@ export function dashed(c: Character, o: Dash) {
 }
 /** Somebody threw him. */
 export function thrown(b: Body, v: Vector3) { const c = b.e as Character; c.burst = undefined; c.vel.add(v); b.slip = Math.min(0.7, 0.18 + v.length() * 0.035); if (v.y > 1) { b.m.free = 0.1; b.m.grounded = false } }
-/** A blow that he outlived. */
-export function struck(c: Character, info: Hurt) {
-  const d = info.dir, k = d && d.lengthSq() < 1.01 ? 4 : 1 /* a blow that pushes has its speed in it */; c.cues.jolt('hit', clamp(info.amount / Math.max(1, c.maxHp)), d ? d.x * k : 0, 0, d ? d.z * k : 0); if (c.busy && info.amount < c.maxHp * 0.25) return
+/** A blow that he outlived, of so much weight. thrown: a move of his shows what it does to him. */
+export function struck(c: Character, info: Hurt, weight: number, thrown: boolean) {
+  const d = info.dir, k = d && d.lengthSq() < 1.01 ? 4 : 1 /* a blow that pushes has its speed in it */; c.cues.jolt('hit', clamp(Math.max(weight, info.amount / Math.max(1, c.maxHp))), d ? d.x * k : 0, 0, d ? d.z * k : 0); if (thrown || c.busy && info.amount < c.maxHp * 0.25) return
   if (c.can('hit')) c.play(info.amount > c.maxHp * 0.3 && c.can('hit_big') ? 'hit_big' : 'hit', { upper: c.pacing > 1 ? 0.8 : 0, speed: 1.25, fade: 0.05 })
 }

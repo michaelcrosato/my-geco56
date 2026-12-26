@@ -10,10 +10,10 @@ import type { Character } from '../character'
 import { PRESSED, type Doing, type HandlingOptions, type Maker, type Nimble } from '../skills'
 import { Body, entry, handsOf, type Entry, type Lane, type Ways } from './body'
 import { AT_ONCE, copy, show, type Note } from './cue'
-import { ask, DRIVE, stepsAt, tuned } from './drive'
+import { ask, DRIVE, paceOf, tuned } from './drive'
 import type { Dash, Rules } from './halves'
 import { HELP, LAW, NAMES } from './law'
-import { moveNamed, movesToCome, stanceOf, type Act, type End, type HeroMove, type LimbName, type Side, type Stance } from './move'
+import { allMoves, moveNamed, movesToCome, stanceOf, type Act, type End, type HeroMove, type LimbName, type Side, type Stance } from './move'
 import { dashed, PEOPLE, struck, thrown } from './people'
 import './sets'
 import { CARRIED, CRISP } from './sets/go'
@@ -31,7 +31,7 @@ const RESTS = new Set(['go', 'crouch', 'fall', 'swim'])
 /** The flight that begins when somebody else throws him up, and what on('jump') hears of moves that have another name there. */
 const FLIGHTS: Record<string, string> = { air: 'air_jump', wall: 'wall_kick', slide: 'long', rail: 'leap_off', rope: 'leap_off', ladder: 'leap_off', stomp: 'stomp' }, HOW: Record<string, string> = { jump: 'ground', pound_jump: 'ground', air_jump: 'air' }
 const plain = (like: Doing, more: Partial<HeroMove> = {}): HeroMove => ({ of: 'go', say: '', like, look: {}, ...more }), DEAD = plain('dead', { on: 'down', look: { feet: 'free' } }), SEATED = plain('stand', { on: 'hold' }), GUARD = plain('stand', { look: { clip: 'block', part: 'arms' } })
-/** Where it is too low to walk: on hands and feet, and on his belly. */ const FOURS = plain('crouch', { look: { clip: 'fours_walk', by: 'way', hips: -0.15, palm: 'flat', feet: 'free' } }), BELLY = plain('crouch', { look: { clip: 'crawl', by: 'way', palm: 'flat', feet: 'free' } })
+/** Where it is too low to walk: on hands and knees, and on his belly. */ const FOURS = plain('crouch', { stride: 0.36, look: { stance: 'on_knees', palm: 'flat', feet: 'free' } }), BELLY = plain('crouch', { stride: 0.34, look: { clip: 'crawl', by: 'way', palm: 'flat', feet: 'free' } })
 /** Jumps that a Walker makes by itself: always, and where today's numbers rule. */ const WET = new Set(['leap_out']), LEGS = new Set(['pound_jump', 'jump', 'air_jump'])
 const ROLLS = entry('roll', CARRIED.roll), DASHES = entry('dash', CARRIED.dash), AFTER = 'only right after another move'
 /** Runs into a wall at this share of his run: that ends a dive, and hurts. */ const HEAD_ON = 1.27
@@ -55,7 +55,7 @@ export class Runner implements Rules, Maker {
     const lists = this.both[b.flows ? 1 : 0] ??= this.make(b.flows); if (lists === this.lists) return; this.lists = lists; const l = b.body; if (RESTS.has(l.name)) l.x = this.find(l.name)!
   }
   private make(flows: boolean): Lists {
-    const S = this.c.skills, names = [...S.own, ...NAMES.filter((n) => !S.own.includes(n))], moves = new Map<string, HeroMove>()
+    const S = this.c.skills, names = new Set([...S.own, ...NAMES, ...allMoves().keys()]), moves = new Map<string, HeroMove>()
     for (const n of names) { const m = !flows && n in CRISP ? CRISP[n] : moveNamed(n); if (m) moves.set(n, m) }
     // Whoever has no tricks still leaps out of a slide.
     const long = moves.get('long'); if (!flows || !long || !S.tells('long', long.of)) moves.set('long', LEAP)
@@ -91,7 +91,7 @@ export class Runner implements Rules, Maker {
   }
   /** What a blow does to his moves: a light one is only seen, a hard one makes him stagger or knocks him down. */
   private blows() {
-    const w = this.blow, l = this.b.body; this.blow = 0; if (!(w > STAGGER)) return; const x = this.find(w > DOWN ? 'knockdown' : 'stagger'); if (!x || l.x.m.cut?.hit !== undefined && !this.open(l, 'hit')) return
+    const w = this.blow, l = this.b.body; this.blow = 0; if (!(w > STAGGER) || w <= DOWN && this.b.off > 0.05 /* in the air there is nothing to stagger on */) return; const x = this.find(w > DOWN ? 'knockdown' : 'stagger'); if (!x || !this.c.skills.tells(x.name, x.m.of) || l.x.m.cut?.hit !== undefined && !this.open(l, 'hit')) return
     copy(this.b.from, this.from); this.to(x, true)
   }
   /** hero.do: a move that is asked for by name begins with the next step, as if every button were pressed just now. */
@@ -180,9 +180,14 @@ export class Runner implements Rules, Maker {
     const { b, c } = this, l = b.body, m = l.x.m, T = m.then, on = stanceOf(m), M = b.m; let why: End | undefined
     if ((on === 'water') !== this.ways.afloat(b)) why = 'water'; else if (on === 'hold' && T?.gone && gone(b)) why = 'gone'
     else if (on === 'air' && M.grounded && (T?.land || !c.skills.state)) why = 'land'; else if ((on === 'ground' || on === 'down') && T?.left && !M.grounded && M.air > 0.05) why = 'left'
-    else if (T?.wall && b.met > HEAD_ON * c.speed && this.find(T.wall)) why = 'wall'; else if (over) why = 'time'
+    else if (T?.wall && (b.met > HEAD_ON * c.speed || on === 'air' && this.headlong(T.wall)) && this.find(T.wall)) why = 'wall'; else if (over) why = 'time'
     else if (on === 'ground' && (m.open !== undefined || m.cut?.stick !== undefined) && b.pad.push > 0.3 && this.open(l, 'stick')) why = 'time'
     if (!why) return; const next = T?.[why], x = next && !RESTS.has(next) ? this.find(next) : undefined; this.to(x && c.skills.tells(x.name, x.m.of) ? x : undefined)
+  }
+  /** Is there a wall on the next metre of a flight at full tilt, and a move that knows what to do there? Whoever flies head first has it in his face before his middle is anywhere near it. */
+  private headlong(next: string): boolean {
+    const { b, c } = this, x = this.find(next), v = c.vel, most = HEAD_ON * c.speed; if (!x || b.speed < most || !c.skills.tells(next, x.m.of)) return false
+    const w = b.around.ahead(0.02); return !!w && w.gap < b.r + 0.45 + b.speed * STEP && w.top > 0.8 * b.h && -(v.x * w.out.x + v.z * w.out.z) > most
   }
   /** Ends what he does and begins this: his speed, his height and how tall he is are as the move says. Without a move he rests: on his feet, in the air, in the water. cut: something else came in between. bare: he is in that move already, somebody else has brought him there. */
   private to(x: Entry | undefined, cut = false, bare = false) {
@@ -222,10 +227,12 @@ export class Runner implements Rules, Maker {
   private puts(x?: Entry, cut = !!x) { const { b } = this, l = b.job, was = l.x; b.now = l; if (b.busy) { was.m.end?.(b); b.noted(was.name, true); b.drop('hands'); this.done(was, !cut) } if (x) { l.set(x); b.noted(x.name, false); x.m.begin?.(b) } else b.idle(); b.now = b.body }
   /** Time goes on in all that plays. Blows hang on it, so it is counted here and not where it is drawn. */
   private clocks() { (this.c as any).anim?.advance(STEP, 0) }
+  /** Too low to walk where he goes on his feet: then he does it on these. */
+  private low(): HeroMove | undefined { const { b } = this, { name } = b.body; return (name === 'go' || name === 'crouch') && b.crawl < Infinity ? b.m.s.height / b.full < HELP.roof[2] - 0.01 ? BELLY : FOURS : undefined }
   /** His feet: half a round for each step, as many steps a second as his speed asks for. */
   private feet() {
-    const { b, c } = this, s = c.pacing, name = b.body.name; b.going = b.m.grounded && s > 0.25 && !c.burst && (name === 'go' || name === 'crouch'); if (!b.going) return
-    const was = b.phase * 2 | 0, p = b.phase + stepsAt(s, c.height) / 2 * STEP; b.phase = p >= 1 ? p - 1 : p; if ((p * 2 | 0) === was) return
+    const { b, c } = this, s = c.pacing, { name } = b.body, stride = (this.low() ?? b.body.x.m).stride; b.going = b.m.grounded && s > 0.25 && !c.burst && (name === 'go' || name === 'crouch' || !!stride); if (!b.going) return
+    const was = b.phase * 2 | 0, p = b.phase + paceOf(stride, s, c.height) / 2 * STEP; b.phase = p >= 1 ? p - 1 : p; if ((p * 2 | 0) === was) return
     b.steps++; const P = b.print, foot = P.foot = p >= 1 ? 0 : 1, k = (foot ? -0.055 : 0.055) * c.height, y = P.yaw = c.yaw; P.x = c.pos.x + Math.cos(y) * k + c.vel.x * 0.05; P.y = c.pos.y; P.z = c.pos.z - Math.sin(y) * k + c.vel.z * 0.05; this.ways.trod(b)
   }
 
@@ -234,8 +241,8 @@ export class Runner implements Rules, Maker {
   tell(q: Note) {
     const { b, c } = this, l = b.body, m = b.m, s = c.pacing, on = (m.grounded || !m.air /* he has not made a step yet: he stands */) && !c.parent, gone = !c.alive, move = gone ? DEAD : c.parent ? SEATED : l.x.m, where = stanceOf(move)
     if ((c as any)._route) this.feet(); q.on = where === 'ground' && !on ? 'air' : where; q.going = b.going && on; q.phase = b.phase; q.steps = b.steps; q.tall = m.s.height / b.full; q.roof = on && b.m.grounded ? b.roof : Infinity; q.asked = c.parent || c._ice || gone ? 0 : c.skills.state || (c as any)._route ? s : b.asked
-    const goes = l.name === 'go' || l.name === 'crouch', low = goes && on && move === l.x.m && b.crawl < Infinity ? q.tall < HELP.roof[2] - 0.01 ? BELLY : FOURS : undefined
-    show(q.body, gone ? 'dead' : c.parent ? 'carried' : low ? low === BELLY ? 'belly_down' : 'on_fours' : l.name, low ?? move, l.t, move === l.x.m ? l.seconds : Infinity, goes ? b.phase < 0.5 ? 0 : 1 : l.side); const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest; else if (l.name === 'land_hard' && b.since('pound') < l.t + 1.5 * STEP) q.body.clip = 'pound_land'
+    const goes = l.name === 'go' || l.name === 'crouch', low = on && move === l.x.m ? this.low() : undefined
+    show(q.body, gone ? 'dead' : c.parent ? 'carried' : low ? low === BELLY ? 'belly_down' : 'on_knees' : l.name, low ?? move, l.t, move === l.x.m ? l.seconds : Infinity, goes ? b.phase < 0.5 ? 0 : 1 : l.side); const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest; else if (l.name === 'land_hard' && b.since('pound') < l.t + 1.5 * STEP) q.body.clip = 'pound_land'
     if (b.busy) show(q.job = q.hands, b.job.name, b.job.x.m, b.job.t, b.job.seconds, b.holds.handR ? 1 : 0); else if (c.blocking) show(q.job = q.hands, 'guard', GUARD, this.guard += STEP, Infinity, 0); else { this.guard = 0; q.job = undefined }
     this.floor(q, on, s); const L = q.on === 'air' && !c.skills.state && !gone ? b.around.landing() : null; if (L) { q.landing = q.end; q.end.t = L.t; q.end.y = L.at.y; q.end.speed = L.speed } else if (l.name === 'pull_up' && !gone) { q.landing = q.end; q.end.t = Math.max(0, b.span - l.t); q.end.y = b.to.y; q.end.speed = 0 } else q.landing = null
     for (const k of LIMBS) q.holds[k] = b.holds[k]
@@ -262,7 +269,11 @@ export class Runner implements Rules, Maker {
   }
   darts() { this.sort(); const x = this.find('dash')!; if (!this.c.alive || this.against(x)) return false; this.to(x, true); return true }
   thrown(v: Vector3) { thrown(this.b, v) }
-  struck(info: Hurt) { struck(this.c as unknown as Character, info); this.blow = Math.max(this.blow, info.amount / Math.max(1, this.c.maxHp)); if (info.dir) copy(this.from, info.dir) }
+  struck(info: Hurt) {
+    // A shield takes half of it.
+    const { maxHp } = this.c, w = (info.weight ?? (maxHp > 0 ? info.amount / maxHp : 0)) * (info.blocked ? 0.5 : 1); struck(this.c as unknown as Character, info, w, w > STAGGER && !!this.c.skills.tells('stagger', 'falls'))
+    if (w <= this.blow) return; this.blow = w; if (info.dir) copy(this.from, info.dir); else this.from.x = this.from.y = this.from.z = 0
+  }
   fresh() { const { b } = this; b.jumps = this.c.jumps - 1; b.rising = false; b.fell = 0; b.touched = this.c.g.clock.tick }
   stop() { if (this.c.skills.state) this.to(undefined, true) }
   /** Seconds in which his hands take hold of nothing. */ get again() { return this.b.again } set again(s: number) { this.b.again = s }
