@@ -59,7 +59,7 @@ export const typeErrors = (types, max) => { if (!types.length) return; console.l
 /** Checks the types of a game, tells what is wrong as soon as it is known, and keeps new lines from being recorded before all is right: that takes a second for each of them. */
 export const typed = (game, max) => { const types = typecheck(game).then((t) => { typeErrors(t, max); return t }, unchecked); voices.later = async () => (await types).length ? 'the types are right' : undefined; return types }
 /** TypeScript itself does not run here: no reason to stop, but nobody should take it for a game without wrong types. */
-const unchecked = (e) => { const unknown = `The types were not checked, because TypeScript does not run here: ${String(e?.message ?? e).split('\n')[0]}\n  Fix: run ./setup, which puts back what is missing. Wrong options are still named while the game runs.`; console.log('warning: ' + unknown); return Object.assign([], { unknown }) }
+const unchecked = (e) => { console.log(`warning: The types were not checked, because TypeScript does not run here: ${String(e?.message ?? e).split('\n')[0]}\n  Fix: run ./setup, which puts back what is missing. Wrong options are still named while the game runs.`); return Object.assign([], { unknown: true }) }
 /** Builds a game and checks its types at the same time. Type errors come first: they usually explain whatever goes wrong afterwards. ships: a file for players, in which every line is spoken. */
 export async function prepare(game, o, ships = false) {
   if (game.html) return buildGame(game)
