@@ -16,7 +16,7 @@ The sun suits a camera looking along +Z: it rises ahead on the right, passes beh
 |---|---|
 | `clear` `fair` `cloudy` | sun with few, some, many clouds and their moving shadows |
 | `overcast` `fog` | soft light, no hard shadows. Fog in one place: `g.mist` (page `looks`) |
-| `rain` `storm` | streaks, splashes, wet ground and puddles that mirror signs, people and sky; storms add wind and lightning |
+| `rain` `storm` | drops that burst on whatever they hit, dry places under roofs, wet ground and puddles that mirror signs, people and sky; storms add wind and lightning |
 | `snow` `blizzard` | flakes, and snow that settles on everything facing up: ground, roofs, tree crowns, grass |
 | `dust` `ash` | sand storm; grey fall with glowing specks |
 
@@ -49,7 +49,7 @@ g.sky({ space: { gas: ['#0a5c78', '#1fd1b0', '#fff0c2'], density: 0.6, dust: 0.7
 `gas` keeps the hues you give: wide clouds, their other half, hot folds. `star` is a near sun and lights everything; turn it to the side of your ships. `hole` bends the sky around it. Specks rush past to show speed. `name` and any of these mix. For a painted sky without air: `{ picture: 'my_sky', space: true }`. Rocks to fly between: `g.asteroids`.
 
 ## Motes
-`motes: 'fireflies' | 'pollen' | 'leaves' | 'petals' | 'embers' | 'dust' | 'snowflakes' | 'spores' | 'ash'` (or a list), with `moteAmount` and `moteColor`. They cost almost nothing and make a scene feel alive: pollen in a sunny meadow, fireflies at night, embers near lava, dust in an old hall.
+`motes: 'fireflies' | 'pollen' | 'leaves' | 'petals' | 'embers' | 'dust' | 'snowflakes' | 'spores' | 'ash'` (or a list), with `moteAmount` and `moteColor`. Leaves and petals lie where they fell and whirl up behind whoever runs or drives by. They cost almost nothing and make a scene feel alive: pollen in a sunny meadow, fireflies at night, embers near lava, dust in an old hall.
 
 ## A night that matters
 ```ts

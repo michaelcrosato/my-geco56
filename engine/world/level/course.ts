@@ -90,7 +90,7 @@ export class Platform extends Drawn {
     if (points.length > 1 || o.spin || o.falls) this.update = (dt) => this.run(dt)
   }
   /** Is somebody standing on it? */
-  get ridden() { return (this.g.entities as any[]).some((e) => e.mover?.ground === this && e.mover.grounded) }
+  get ridden() { return (this.g.entities as any[]).some((e) => e.mover?.ground === this && e.mover.grounded && !e.parent) }
   private travel() { const { points: p, len } = this; let i = 1; while (i < p.length - 1 && this.s > len[i]) i++; const a = len[i - 1], b = len[i], t = b > a ? clamp((this.s - a) / (b - a)) : 0; this.pos.lerpVectors(p[i - 1], p[i], t * t * (3 - 2 * t) * 0.6 + t * 0.4) }
   _place(alpha: number) { const k = this._ob.userData.shake; if (k) { const x = this.pos.x, z = this.pos.z; this.pos.x += Math.sin(this.g.time * 61) * k; this.pos.z += Math.cos(this.g.time * 53) * k; super._place(alpha); this.pos.x = x; this.pos.z = z } else super._place(alpha) }
   private run(dt: number) {

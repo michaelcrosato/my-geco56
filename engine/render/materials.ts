@@ -116,7 +116,7 @@ export class Materials {
   /** @internal */ clear() { this.before = this.cache; this.cache = new Map(); this.lit.clear(); this.worn.clear() }
 }
 /** Is it as it was made? A game may have painted it, faded it out or hung a hook on it: whoever starts again wants none of that. */
-const untouched = (a: any, b: any): boolean => !a.hooks && Object.keys(b).every((k) => k === 'uuid' || k === 'defines' || a[k] === b[k] || (k === 'userData' ? untouched(a[k], b[k]) : !!a[k]?.equals?.(b[k])))
+const untouched = (a: any, b: any): boolean => !a.hooks && Object.keys(b).every((k) => k === 'uuid' || k === 'defines' || a[k] === b[k] || (k === 'userData' ? Object.keys(a[k]).length === Object.keys(b[k]).length && untouched(a[k], b[k]) : !!a[k]?.equals?.(b[k])))
 const ANY = new BoxGeometry()
 declare module '../game' { interface Game { materials: Materials; /** Makes a material from a colour, a library name or options. */ mat(m: MaterialLike): Material } }
 export const materialsPlugin: Plugin = {

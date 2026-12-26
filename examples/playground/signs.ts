@@ -1,0 +1,59 @@
+// The signs: a board with a name at each station, and within six metres what one can do there, in the words of the moves themselves and
+// with the keys of the device in use. Whoever presses use there is shown it by a double. Also the bells, and the name of a move as it happens.
+import { THREE, type Character, type Game } from 'geco'
+import { HABITS } from 'geco/char/motion/habits'
+import { moveNamed } from 'geco/char/motion/move'
+import 'geco/char/motion/sets/index'
+import { double } from './double'
+import { keys, type Body } from './keys'
+import type { Letters } from './letters'
+import type { Mason } from './mason'
+import type { Place, Station } from './yard'
+
+const NEAR = 6, WIDE = 1.36, TALL = 0.57
+/** 'wall_kick' → 'Wall kick' */
+const nice = (name: string) => name[0].toUpperCase() + name.slice(1).replace(/_/g, ' ')
+/**
+ * What a station says: its own line, or else that of walking, then the words of its other moves and habits as far as they are written, each
+ * with its name. At most four lines, and none about a button that this game does not have.
+ */
+export function linesOf(g: Game, s: Station) {
+  const words = s.moves.filter((m) => m !== 'go' || !s.say).map((m) => { const say = moveNamed(m)?.say, h = HABITS[m]; return say ? `*${nice(m)}*: ${say}` : typeof h === 'object' ? h.say : '' })
+  return [s.say ?? '', ...new Set(words)].filter((x) => x && [...x.matchAll(/\[(\w+)\]/g)].every(([, a]) => a === 'use' || g.inputs.index.has(a))).slice(0, 4)
+}
+
+/** Where the sign of a station stands: to the right of where he begins and two steps ahead, if it does not say so itself. */
+function post({ at, from, face: a = 0, post: own }: Station) { const side = -1.75, on = 1.5; return own ? { x: at[0] + own[0], z: at[1] + own[1], a } : { x: at[0] + from[0] + Math.cos(a) * side + Math.sin(a) * on, z: at[1] + from[1] - Math.sin(a) * side + Math.cos(a) * on, a } }
+
+export function signs(g: Game, place: Place, mason: Mason, letters: Letters) {
+  const all = place.stations; if (!all.length) return; const spots = all.map(post)
+  all.forEach((s, i) => {
+    const { x, z, a } = spots[i], y = g.groundAt(x, z), top = y + 1.36, bx = x - Math.sin(a) * 0.02, bz = z - Math.cos(a) * 0.02
+    mason.block('oak', [x, y + 0.62, z], [0.11, 1.24, 0.11], { turn: a }).block('oak', [bx, top, bz], [WIDE + 0.1, TALL + 0.1, 0.06], { turn: a, tip: 0.2 })
+    // Its face looks at whoever comes, leaning back a little.
+    letters.board(s.sign, WIDE, TALL, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.2, a, 0, 'YXZ')).setPosition(bx, top, bz).multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.036)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)))
+    g.use(g.add(new THREE.Object3D(), { pos: [x, y, z], name: s.sign, tag: 'sign' }), { label: 'Show me', r: 3, run: (e) => { if (e === g.player.entity) void double(g, place.start(s.id), keys(s.show, s.face)) } })
+  })
+  for (const s of all) if (s.bell) bell(g, [s.at[0] + s.bell[0], s.bell[1], s.at[1] + s.bell[2]])
+
+  // The card of the nearest one, for whoever stands or strolls there; it makes way for whoever runs.
+  const card = g.hud.html('sign', '', { at: 'top-left' }), move = g.hud.html('move', '', { at: 'bottom', plate: false }); let shown = -1, last = '', until = 0, calm = 0
+  card.style.cssText = 'max-width:min(23em,44vw);transition:opacity .25s,transform .25s;opacity:0'; move.style.cssText = 'font:800 calc(26*var(--g-u,1px)) var(--g-title);transition:opacity .3s;opacity:0'
+  g.frame((dt) => {
+    const me = g.player.entity as Body | undefined; if (!me) return; let best = -1, d = Infinity; const fx = Math.sin(me.yaw), fz = Math.cos(me.yaw); calm = Math.max(0, Math.min(0.5, calm + (me.pacing < 2.5 ? dt : -dt)))
+    // The nearest, and of two the one he looks at.
+    if (calm > 0.1) spots.forEach((p, i) => { const x = p.x - me.pos.x, z = p.z - me.pos.z, far = Math.hypot(x, z), e = far - 2 * (x * fx + z * fz) / (far + 0.1); if (far < NEAR && e < d) { d = e; best = i } })
+    if (best !== shown) { shown = best; card.style.opacity = best < 0 ? '0' : '1'; card.style.transform = best < 0 ? 'translateX(-1em)' : 'none'; if (best >= 0) card.innerHTML = `<b style="font:800 1.2em var(--g-title)">${g.ui.rich(all[best].sign)}</b>${linesOf(g, all[best]).map((l) => `<div style="margin-top:.35em;line-height:1.35">${g.ui.rich(l.replaceAll('[use]', '[interact]'))}</div>`).join('')}` }
+    // What he does just now, by its name.
+    const now = me.motion?.name ?? me.doing; if (now !== last) { last = now; if (!/^(go|stand|walk|run|fall|dead|carried)$/.test(now)) { move.textContent = nice(now); move.style.opacity = '1'; until = g.time + 1 } } if (until && g.time > until) { until = 0; move.style.opacity = '0' }
+  })
+}
+/** Hangs from a post beside it. Whoever comes up to its rim with his head rings it. */
+function bell(g: Game, [x, y, z]: [number, number, number]) {
+  const e = g.model((m) => {
+    m.paint('#8a5f38', 'wood'); m.box(0.16, y + 0.6, 0.16).at(1.5, (y + 0.6) / 2); m.box(1.7, 0.12, 0.12).at(0.75, y + 0.5); m.box(0.7, 0.09, 0.09).turn(0, 0, 0.78).at(1.22, y + 0.24)
+    m.part('bell', [0, y + 0.44, 0], () => { m.paint('gold'); m.lathe([[0.02, 0.3], [0.1, 0.29], [0.13, 0.2], [0.16, 0.06], [0.23, 0], [0.21, 0], [0.13, 0.08]]).at(0, y + 0.1); m.ball(0.05).at(0, y + 0.09); m.cylinder(0.015, 0.1).at(0, y + 0.42) })
+  }, { shape: 'none' }).put({ pos: [x, 0, z] }), hang = e.part('bell'); let swing = 0, rest = 0
+  g.update((dt) => { rest -= dt; const h = g.player.entity as (Character & Body) | undefined; if (!h || rest > 0) return; const up = h.pos.y + h.height, near = Math.hypot(h.pos.x - x, h.pos.z - z); if (near < 0.55 && up > y - 0.35 && h.pos.y < y + 0.2) { rest = 0.8; swing = 1; g.sfx('bell_ding', { at: [x, y, z] }); g.fx('sparkle', [x, y + 0.2, z]); g.emit('bell', [x, y, z]) } })
+  g.frame((dt) => { if (swing < 0.01) return; swing *= Math.exp(-1.4 * dt); hang.rotation.x = Math.sin(g.time * 9) * swing * 0.7 })
+}

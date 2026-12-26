@@ -1,0 +1,23 @@
+// The numbers of the feel on the page Developer (F2, or from the pause menu): a slider each, beside the running game. What was turned stays on
+// this machine for days of trying; "Copy what was changed" gives it as text, to be sent back and put into engine/char/motion/drive.ts and law.ts.
+import { tune, type Game } from 'geco'
+import { DRIVE } from 'geco/char/motion/drive'
+import { HELP } from 'geco/char/motion/law'
+
+type Table = Record<string, unknown>
+const TABLES: Record<string, Table> = { DRIVE, HELP }
+/** What each number of a list says. */
+const PARTS: Record<string, string[]> = {
+  sprint: ['begins', 'full'], turn: ['standing', 'running', 'sprinting'], tight: ['costs', 'from'], skid: ['from', 'above', 'brakes'], cap: ['level', 'downhill'], grade: ['uphill', 'downhill'],
+  wall: ['before', 'after'], toes: ['metres', 'share'], short: ['metres', 'faster'], use: ['metres', 'seconds', 'keeps'], lip: ['lowest', 'highest'], roof: ['ducks', 'knees', 'belly', 'least'], into: ['begins', 'ends'], straight: ['begins', 'ends'], beam: ['begins', 'ends'], teeter: ['deep', 'near'], trail: ['begins', 'ends', 'least'], hill: ['grade', 'seconds'], brace: ['floor', 'wind'],
+}
+/** Every number with its slider and the place it belongs to: one of a list is called after both, turnRunning. */
+const spots: { of: Table; key: string; read: () => unknown }[] = []
+const dials = (t: Table, read: () => Table, before = '', parts?: string[]): Table => Object.fromEntries(Object.entries(t).flatMap(([k, v]): [string, unknown][] => {
+  const word = parts?.[+k] ?? (parts || Array.isArray(t) ? `n${+k + 1}` : k), name = before ? before + word[0].toUpperCase() + word.slice(1) : word
+  if (typeof v === 'number') { spots.push({ of: t, key: k, read: () => read()[name] }); return [[name, v]] }
+  return v && typeof v === 'object' ? Object.entries(dials(v as Table, read, name, PARTS[name])) : []
+}))
+const T: Table = tune(Object.fromEntries(Object.entries(TABLES).map(([name, t]) => [name, dials(t, () => T[name] as Table)])))
+/** Puts what the sliders say where the rules read it, on every step: so each works at once. */
+export function feel(g: Game) { const put = () => { for (const { of, key, read } of spots) of[key] = read() }; put(); g.update(put) }

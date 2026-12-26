@@ -22,7 +22,7 @@ export class Veil {
   /** Once per drawn frame. */
   update(dt: number): number {
     const e = this.e, g = e.g, p = e.player, rig = p && g.render.rigs[Math.min(p.view, g.render.rigs.length - 1)]
-    if (!rig || p.bot || !e.alive || !e.visible || g.filming || rig.inShot || g.demo || g.sceneName === 'title' || !ABOVE.has(rig.mode)) { this.out = this.wait = this.k = 0; this.covered = false; return 0 }
+    if (!rig || p.bot || !e.alive || !e.visible || e.parent /* whoever sits in something is hidden by that, and it is what one looks for */ || g.filming || rig.inShot || g.demo || g.sceneName === 'title' || !ABOVE.has(rig.mode)) { this.out = this.wait = this.k = 0; this.covered = false; return 0 }
     if ((this.wait -= dt) <= 0) { this.wait = 0.05; this.covered = this.hidden(rig.three.position) }
     this.out = this.covered ? this.out + dt : 0; this.k = damp(this.k, this.out > AFTER ? g.players.length > 1 ? MANY : ONE : 0, this.covered ? 9 : 14, dt); if (this.k < 0.01 && !this.covered) this.k = 0
     return this.k

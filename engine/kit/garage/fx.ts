@@ -3,6 +3,7 @@ import { BufferAttribute, BufferGeometry, Color, CustomBlending, DynamicDrawUsag
 import type { Game } from '../../game'
 import { clamp, fxRng, lerp, smooth, toColor } from '../../core/math'
 import '../../fx/particles' // its shader part afloat
+import type { FxRecipeOptions } from '../../fx/recipe'
 import { GLOBALS } from '../../gpu/globals'
 import { hook, Shader, type Hook } from '../../gpu/shader'
 import type { Lamp } from '../../render/renderer'
@@ -13,9 +14,16 @@ export const DRIFT_COLORS = ['#49b6ff', '#ff9326', '#d765ff']
 const rnd = () => fxRng.next(), rr = (a: number, b: number) => a + (b - a) * fxRng.next()
 const PUFF = 0, SPARK = 1, GLOW = 2, DROP = 3
 type Kind = 0 | 1 | 2 | 3
-const N = 19, _a = new Vector3(), _b = new Vector3(), _u = new Vector3(), _r = new Vector3(), _f = new Vector3(), _v = new Vector3()
+const N = 19, _a = new Vector3(), _b = new Vector3(), _u = new Vector3(), _r = new Vector3(), _f = new Vector3(), _v = new Vector3(), _t = new Vector3(), _w = new Vector3()
 const LINEAR = new Map<string, Color>(), hue = (c: string) => { let x = LINEAR.get(c); if (!x) LINEAR.set(c, x = toColor(c, new Color())); return x }
 
+/** What the graphics card throws where it can (fx/swarm.ts): crumbs of soft ground, sparks of a drift and of metal, drops. They skip over the road and bounce off whoever is in the way. */
+const THROWN: Record<string, FxRecipeOptions> = {
+  _wheel_grit: { color: '#b08a62', layers: [{ swarm: 'shard', colors: ['#7a5e40', '#57422c', '#a8845c'], shape: 'disc', r: 0.1, go: 'dir', spread: 0.9, speed: [1, 6], size: 0.028, life: [0.7, 1.8] }] },
+  _wheel_drift: { color: '#49b6ff', layers: [{ swarm: 'spark', go: 'dir', spread: 1, speed: [1.2, 6], drag: 1, gravity: 13, size: [0.012, 0.006], life: [0.12, 0.45] }] },
+  _wheel_sparks: { color: '#ffc46b', layers: [{ swarm: 'spark', go: 'dir', spread: 1.5, speed: [1, 9], size: [0.015, 0.008], life: [0.2, 0.9] }] },
+  _wheel_drops: { color: '#f3fbff', layers: [{ swarm: 'drop', shape: 'disc', r: 0.15, go: 'dir', spread: 0.8, speed: [1, 5], size: 0.024, life: [0.7, 1.2] }] },
+}
 const SPECKS = /* wgsl */`#include afloat, behind, noise
 struct In { position: vec3f, iPos: vec4f, iVel: vec4f, iCol: vec4f, iKind: f32 }
 struct Vary {
@@ -94,7 +102,9 @@ interface Strip { l: Vector3; r: Vector3; s: number; on: boolean }
 
 export class WheelFx {
   specks?: Specks; private marks?: Marks; private strips = new WeakMap<Vehicle, Strip[]>(); private due = new WeakMap<Vehicle, number>(); private lamps = new WeakMap<Vehicle, Lamp>()
-  constructor(readonly g: Game) {}
+  constructor(readonly g: Game) { const fx = g.fx?.system; for (const k in THROWN) if (fx && !fx.recipes.has(k)) fx.define(k, THROWN[k], true) }
+  /** Has the card throw some. False where it cannot: then a few of our own specks have to do. */
+  private toss(name: keyof typeof THROWN, n: number, at: Vector3, dir: Vector3 | undefined, vel: Vector3, color: Color, scale = 1) { return !!this.g.fx?.system.toss(name, n, at, { dir, vel, color, scale, floor: at.y - 0.1 }) }
   dispose() { for (const x of [this.specks, this.marks]) if (x) { x.mesh.removeFromParent(); x.mesh.geometry.dispose(); (x.mesh.material as Material).dispose() } }
   /** Its shaders are made with the scene, not with the first spark. */ ready() {
     const low = this.g.render.quality.name === 'low', mid = this.g.render.quality.name === 'medium'; this.specks ??= new Specks(low ? 260 : mid ? 520 : 900); this.marks ??= new Marks(low ? 500 : 1500)
@@ -103,6 +113,8 @@ export class WheelFx {
   /** A burst at a place: sparks from a scrape, dust from a landing. */
   burst(kind: 'sparks' | 'dust' | 'spray' | 'charge', at: Vector3, o: { color?: string; n?: number; size?: number; dir?: Vector3; vel?: Vector3 } = {}) {
     this.ready(); const s = this.specks!, n = o.n ?? 12, c = hue(o.color ?? (kind === 'sparks' ? '#ffc46b' : '#c9c2b8')), v = o.vel ?? _v.set(0, 0, 0), d = o.dir, z = o.size ?? 1
+    if ((kind === 'sparks' || kind === 'charge') && this.toss('_wheel_sparks', n * 9, at, d ? _t.copy(d).setY(d.y + 0.5).normalize() : undefined, _w.copy(v).multiplyScalar(0.6), c, z)) { if (kind === 'charge') s.add(GLOW, at, v.x, v.y, v.z, 0.22, 1.1 * z, 0.3, c, 1); return }
+    if (kind === 'dust' || kind === 'spray') this.toss(kind === 'dust' ? '_wheel_grit' : '_wheel_drops', n * 6, at, d, _w.copy(v).multiplyScalar(0.4), c, z)
     for (let i = 0; i < n; i++) {
       const a = rnd() * 6.283, q = rr(1.5, 6) * z, x = Math.cos(a) * q + (d ? d.x * q * 1.4 : 0), y = rr(0.4, 1) * q + (d ? d.y * q : 0), w = Math.sin(a) * q + (d ? d.z * q * 1.4 : 0)
       if (kind === 'sparks' || kind === 'charge') s.add(SPARK, at, v.x * 0.6 + x, v.y + y, v.z * 0.6 + w, rr(0.18, 0.5), 0.035 * z, 0.01, c, 1, 14, 1.5); else if (kind === 'dust') s.add(PUFF, _b.set(at.x + Math.cos(a) * 0.4 * z, at.y + 0.1, at.z + Math.sin(a) * 0.4 * z), v.x * 0.35 + x * 0.55, rr(0.3, 1.6) * z, v.z * 0.35 + w * 0.55, rr(0.45, 0.95), 0.25 * z, rr(0.9, 1.5) * z, c, 0.5, -0.4, 3); else s.add(DROP, at, v.x * 0.5 + x * 0.6, y * 0.9, v.z * 0.5 + w * 0.6, rr(0.4, 0.8), 0.2 * z, 0.75 * z, c, 0.75, 12, 0.6)
@@ -132,13 +144,16 @@ export class WheelFx {
         if (!strip.on || d2 > 9) { strip.on = true; strip.s = 0; strip.l.set(_a.x - L, _a.y - M, _a.z - W); strip.r.set(_a.x + L, _a.y + M, _a.z + W) } else if (d2 > 0.09) { _b.set(_a.x - L, _a.y - M, _a.z - W); _v.set(_a.x + L, _a.y + M, _a.z + W); this.marks!.add(strip.l, strip.r, _b, _v, strip.s, want, mark, now); strip.l.copy(_b); strip.r.copy(_v); strip.s = want }
       } else if (strip.on) strip.on = false
       if (!rear || !v.grounded) continue
-      _a.addScaledVector(_u, 0.06)
+      _a.addScaledVector(_u, 0.06); const back = _t.copy(_f).multiplyScalar(-Math.sign(speed || 1)).addScaledVector(_u, 0.75).normalize(), along = _w.copy(v.vel).multiplyScalar(0.4)
+      if (soft && !far && beats && fast > 3) this.toss('_wheel_grit', beats * (5 + 15 * slide) * smooth(3, 16, fast), _a, back, along, dust, 0.8 + 0.4 * k)
+      if (wet && !far && beats && fast > 3) this.toss('_wheel_drops', beats * 7 * smooth(3, 18, fast), _a, back, along, hue('#f3fbff'), k)
+      const fine = v.level > 0 && !far && beats > 0 && this.toss('_wheel_drift', beats * (12 + v.level * 5), _a, back, _w.copy(v.vel).multiplyScalar(0.62), hue(DRIFT_COLORS[v.level - 1]), 1 + v.level * 0.12)
       for (let j = 0; j < beats; j++) {
         if (slide > 0.15 && !soft && rnd() < slide * 0.62) s.add(PUFF, _b.copy(_a).addScaledVector(_r, rr(-0.1, 0.1)), v.vel.x * 0.22 + rr(-0.7, 0.7), rr(0.3, 1.1), v.vel.z * 0.22 + rr(-0.7, 0.7), rr(0.45, 0.95), 0.16 * k, rr(0.6, 1.15) * k, dust, 0.34, -0.7, 2.4)
         if (soft && fast > 3 && rnd() < (0.22 + slide * 0.5) * smooth(3, 16, fast)) s.add(PUFF, _b.copy(_a).addScaledVector(_r, rr(-0.15, 0.15)), v.vel.x * 0.3 + rr(-0.9, 0.9), rr(0.5, 1.9), v.vel.z * 0.3 + rr(-0.9, 0.9), rr(0.5, 1.15), 0.2 * k, rr(0.8, 1.6) * k, dust, 0.5, -0.1, 2)
         if (wet && fast > 3 && rnd() < smooth(3, 18, fast) * 0.7) { const side = i ? -1 : 1; s.add(DROP, _b.copy(_a).addScaledVector(_f, rr(0, 0.6)), v.vel.x * 0.55 - _r.x * side * rr(1, 3.4), rr(1.4, 3.8) * smooth(3, 20, fast) + 0.4, v.vel.z * 0.55 - _r.z * side * rr(1, 3.4), rr(0.35, 0.8), 0.14 * k, rr(0.4, 0.8) * k, hue('#f3fbff'), 0.8, 11, 0.8) }
         if (v.level > 0 && !far) {
-          const c = hue(DRIFT_COLORS[v.level - 1]), m = 1 + v.level * 0.18; for (let e = 0; e < 3; e++) s.add(SPARK, _a, v.vel.x * 0.62 - _f.x * rr(1, 6) + _r.x * rr(-2.4, 2.4), rr(1.2, 5.2) * m, v.vel.z * 0.62 - _f.z * rr(1, 6) + _r.z * rr(-2.4, 2.4), rr(0.14, 0.36), 0.019 * m, 0.006, c, 1, 15, 1)
+          const c = hue(DRIFT_COLORS[v.level - 1]), m = 1 + v.level * 0.18; for (let e = 0; e < (fine ? 1 : 3); e++) s.add(SPARK, _a, v.vel.x * 0.62 - _f.x * rr(1, 6) + _r.x * rr(-2.4, 2.4), rr(1.2, 5.2) * m, v.vel.z * 0.62 - _f.z * rr(1, 6) + _r.z * rr(-2.4, 2.4), rr(0.14, 0.36), 0.019 * m, 0.006, c, 1, 15, 1)
           if (j === 0) s.add(GLOW, _b.copy(_a).addScaledVector(_u, 0.12).addScaledVector(_f, -0.12), v.vel.x, v.vel.y, v.vel.z, 0.045, (0.5 + v.level * 0.1) * rr(0.8, 1.2), 0.4, c, 0.9)
         } else if (v.drifting && v.charge > 0.25 && rnd() < 0.3) s.add(SPARK, _a, v.vel.x * 0.62 - _f.x * rr(1, 5), rr(1, 3.4), v.vel.z * 0.62 - _f.z * rr(1, 5), rr(0.1, 0.26), 0.018, 0.006, hue('#ffe9bf'), 0.8, 15, 1)
       }

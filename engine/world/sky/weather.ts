@@ -1,5 +1,6 @@
 // Everything that falls, drifts and flashes: rain with splashes, snow, ash, dust, lightning, and the small things that make air feel alive.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NormalBlending, Object3D, OrthographicCamera, Vector3, Vector4 } from 'three'
+import type { Fall } from '../../fx/swarm'
 import type { Game } from '../../game'
 import { clamp, fxRng, Rng } from '../../core/math'
 import { GLOBALS, PICTURES } from '../../gpu/globals'
@@ -20,12 +21,13 @@ interface Recipe {
   colors: [string, string]
   /** 1 adds light, 0 covers what is behind. */ glow: number
   /** Metres ahead of the camera where the crowd is centred, at most. */ ahead: number
+  /** So many on 'high' where the graphics card moves them (fx/swarm.ts): then they land on roofs, cars and shoulders, lie there and whirl up behind whoever comes by. How they do that says AIRS in fx/presets.ts. */ card?: number; /** And as wide as this, for what lies on the ground is seen from afar. */ wide?: number
 }
 const RECIPES: Record<Kind, Recipe> = {
-  rain: { n: 6500, box: [24, 13, 24], size: 0.0035, px: 0.5, fall: -11, wind: 1.6, colors: ['#cfe0f0', '#ffffff'], glow: 0, ahead: 8 },
+  rain: { n: 6500, box: [24, 13, 24], size: 0.0035, px: 0.5, fall: -11, wind: 1.6, colors: ['#cfe0f0', '#ffffff'], glow: 0, ahead: 8, card: 12000 },
   splash: { n: 1100, box: [22, 1, 22], size: 0.05, px: 0.5, fall: 0, wind: 0, colors: ['#dfeaf5', '#ffffff'], glow: 0, ahead: 11 },
-  snow: { n: 6500, box: [30, 15, 30], size: 0.021, px: 0.95, fall: -1.5, wind: 1.5, colors: ['#ffffff', '#eef4ff'], glow: 0, ahead: 10 },
-  snowflakes: { n: 2000, box: [24, 12, 24], size: 0.024, px: 1, fall: -0.8, wind: 0.6, colors: ['#ffffff', '#e6f0ff'], glow: 0, ahead: 9 },
+  snow: { n: 6500, box: [30, 15, 30], size: 0.021, px: 0.95, fall: -1.5, wind: 1.5, colors: ['#ffffff', '#eef4ff'], glow: 0, ahead: 10, card: 15000 },
+  snowflakes: { n: 2000, box: [24, 12, 24], size: 0.024, px: 1, fall: -0.8, wind: 0.6, colors: ['#ffffff', '#e6f0ff'], glow: 0, ahead: 9, card: 2400 },
   ash: { n: 2600, box: [26, 13, 26], size: 0.022, px: 0.9, fall: -0.7, wind: 0.9, colors: ['#4a4644', '#8d8682'], glow: 0, ahead: 9 },
   grit: { n: 2600, box: [26, 11, 26], size: 0.009, px: 0.6, fall: -0.4, wind: 3.4, colors: ['#f0c890', '#c89a62'], glow: 0, ahead: 9 },
   sheet: { n: 34, box: [90, 14, 90], size: 9, px: 0, fall: 0, wind: 3.2, colors: ['#ffffff', '#ffffff'], glow: 0, ahead: 20 },
@@ -34,8 +36,8 @@ const RECIPES: Record<Kind, Recipe> = {
   fireflies: { n: 420, box: [30, 4.5, 30], size: 0.13, px: 3, fall: 0, wind: 0, colors: ['#d8ff6a', '#ffe27a'], glow: 1, ahead: 11 },
   spores: { n: 800, box: [24, 10, 24], size: 0.06, px: 2, fall: 0.14, wind: 0.15, colors: ['#6affd8', '#8fb0ff'], glow: 1, ahead: 9 },
   embers: { n: 620, box: [24, 11, 24], size: 0.018, px: 1.1, fall: 1.1, wind: 0.8, colors: ['#ff5a14', '#ffc04a'], glow: 1, ahead: 9 },
-  leaves: { n: 420, box: [28, 12, 28], size: 0.1, px: 0, fall: -0.9, wind: 1, colors: ['#c4552a', '#e6a93a'], glow: 0, ahead: 10 },
-  petals: { n: 900, box: [24, 11, 24], size: 0.05, px: 0, fall: -0.6, wind: 0.9, colors: ['#ffb7d2', '#fff0f5'], glow: 0, ahead: 9 },
+  leaves: { n: 420, box: [28, 12, 28], size: 0.1, px: 0, fall: -0.9, wind: 1, colors: ['#c4552a', '#e6a93a'], glow: 0, ahead: 10, card: 4200, wide: 40 },
+  petals: { n: 900, box: [24, 11, 24], size: 0.05, px: 0, fall: -0.6, wind: 0.9, colors: ['#ffb7d2', '#fff0f5'], glow: 0, ahead: 9, card: 2600 },
 }
 /** uLook: size, least pixels, ahead, metres per pixel at 1 m. */
 const SWARM = /* wgsl */`#include air, behind, open, maths
@@ -121,29 +123,40 @@ const FLAGS: Record<Kind, Flags> = {
 let crowd: { corners: BufferAttribute; index: BufferAttribute; seeds: InstancedBufferAttribute } | undefined
 /** One kind of small thing filling the air around every camera. */
 class Swarm {
-  readonly mesh: Mesh<InstancedBufferGeometry, Shader>; private move = new Vector3(); amount = 0; /** Where a mote's amount is heading. */ want = -1; readonly r: Recipe
-  constructor(readonly g: Game, readonly kind: Kind, share: number) {
+  private mesh?: Mesh<InstancedBufferGeometry, Shader>; private fall?: Fall; private tint: Color | null = null; private move = new Vector3(); amount = 0; /** Where a mote's amount is heading. */ want = -1; readonly r: Recipe
+  constructor(readonly g: Game, readonly kind: Kind, private readonly share: number) { this.r = RECIPES[kind] }
+  /** Does the card do it by itself? */ get carded() { return !!this.fall }
+  private make() {
+    const { g, kind, share, r } = this
     if (!crowd) { const r = new Rng('swarm'), s = new Float32Array(6500 * 4); for (let i = 0; i < s.length; i++) s[i] = r.next(); crowd = { corners: new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3), index: new BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1), seeds: new InstancedBufferAttribute(s, 4) } }
-    const r = this.r = RECIPES[kind], geo = new InstancedBufferGeometry(); geo.setAttribute('position', crowd.corners); geo.setIndex(crowd.index); geo.setAttribute('seed', crowd.seeds); geo.instanceCount = Math.ceil(r.n * share)
+    const geo = new InstancedBufferGeometry(); geo.setAttribute('position', crowd.corners); geo.setIndex(crowd.index); geo.setAttribute('seed', crowd.seeds); geo.instanceCount = Math.ceil(r.n * share)
     const m = new Shader({ name: kind, code: SWARM.replace('//!tint', TINTS[kind]), flags: { LIT: r.glow ? '0.0' : '1.0', ...FLAGS[kind] }, transparent: true, depthWrite: false, blending: r.glow ? AdditiveBlending : NormalBlending, side: 2,
       uniforms: { uBox: u(new Vector3(...r.box)), uMove: u(this.move), uVel: u(new Vector3()), uA: u(new Color(r.colors[0])), uB: u(new Color(r.colors[1])), uLook: u(new Vector4(r.size, r.px, r.ahead, 0.001)), uAmount: u(0) } })
-    this.mesh = new Mesh(geo, m); this.mesh.frustumCulled = false; this.mesh.name = kind; this.mesh.renderOrder = kind === 'sheet' ? 40 : 50; this.mesh.userData.noCollide = true; g.render.pipeline.late.add(this.mesh)
+    const mesh = this.mesh = new Mesh(geo, m); mesh.frustumCulled = false; mesh.name = kind; mesh.renderOrder = kind === 'sheet' ? 40 : 50; mesh.userData.noCollide = true; g.render.pipeline.late.add(mesh); this.paint(); return mesh
   }
-  color(c: Color | null) { const x = this.mesh.material.uniforms; if (c) { x.uA.value.copy(c); x.uB.value.copy(c).lerp(new Color(1, 1, 1), 0.35) } else { x.uA.value.set(this.r.colors[0]); x.uB.value.set(this.r.colors[1]) } }
+  color(c: Color | null) { if (this.tint?.getHex() !== c?.getHex()) this.dry(); this.tint = c; this.paint() }
+  private paint() { const c = this.tint, x = this.mesh?.material.uniforms; if (!x) return; if (c) { x.uA.value.copy(c); x.uB.value.copy(c).lerp(new Color(1, 1, 1), 0.35) } else { x.uA.value.set(this.r.colors[0]); x.uB.value.set(this.r.colors[1]) } }
   frame(dt: number, wind: Vector3, pull = 1) {
-    const x = this.mesh.material.uniforms, v = x.uVel.value as Vector3, rig = this.g.render.rigs[0], cam = rig.three; if (this.want >= 0) this.amount += clamp(this.want - this.amount, -dt * 0.4, dt * 0.4); this.mesh.visible = this.amount > 0.002; if (!this.mesh.visible) return
+    const rig = this.g.render.rigs[0], cam = rig.three; if (this.want >= 0) this.amount += clamp(this.want - this.amount, -dt * 0.4, dt * 0.4); const on = this.amount > 0.002, far = rig.focus > 18; if (!on && !this.mesh && !this.fall) return
+    if (this.r.card) { // near the eye the card moves them, as soon as it can
+      const fx = this.g.fx?.system, ready = on && !!fx?.swarm.ready; if (!ready && on) this.dry(); if (ready) this.fall ??= fx.fall(`_${this.kind}`, { n: this.r.card, box: new Vector3(), ahead: 0, amount: 0 }, this.tint)
+      const f = this.fall; if (f) { const k = far ? rig.focus / 14 : 1; f.amount = on ? this.amount : 0; const { box, wide = box[0], ahead } = this.r; f.box.set(wide, box[1], wide).multiplyScalar(k); f.grow = k; f.ahead = far ? rig.focus * 0.8 : Math.min(ahead + (wide - box[0]) / 3, Math.max(1, rig.focus * 1.4)); if (this.mesh) this.mesh.visible = false; return }
+    }
+    const mesh = this.mesh ?? this.make(), x = mesh.material.uniforms, v = x.uVel.value as Vector3; mesh.visible = on; if (!on) return
     v.copy(wind).multiplyScalar(this.r.wind); v.y = this.r.fall * pull; this.move.addScaledVector(v, dt); x.uAmount.value = this.amount
-    x.uLook.value.z = Math.min(this.r.ahead, Math.max(1, rig.focus)); if (rig.focus > 18) { const k = rig.focus / 14; x.uBox.value.set(this.r.box[0] * k, this.r.box[1] * k, this.r.box[2] * k); x.uLook.value.z = rig.focus * 0.8 } else x.uBox.value.set(...this.r.box)
+    x.uLook.value.z = Math.min(this.r.ahead, Math.max(1, rig.focus)); if (far) { const k = rig.focus / 14; x.uBox.value.set(this.r.box[0] * k, this.r.box[1] * k, this.r.box[2] * k); x.uLook.value.z = rig.focus * 0.8 } else x.uBox.value.set(...this.r.box)
     x.uLook.value.w = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(300, this.g.render.height * this.g.render.density)
   }
-  dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose() }
+  /** Lets the card go on with other things. */ private dry() { if (this.fall) this.g.fx.system.dry(this.fall); this.fall = undefined }
+  dispose() { this.dry(); const { mesh } = this; if (!mesh) return; mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); this.mesh = undefined }
 }
 
 const REACH = 96
-/** Looks straight down on the land around the camera and remembers how high everything reaches: roofs keep things dry, and trees and walls keep out light from the sky. */
+/** Looks straight down on the land around a camera and remembers how high everything reaches: roofs keep things dry, and trees and walls keep out light from the sky. In split screen each eye has its own. */
 export class Roof {
   private top: Sheet; private hard: Sheet; private soft: Sheet[]; private cam = new OrthographicCamera(-REACH / 2, REACH / 2, REACH / 2, -REACH / 2, 0, 200); private at = new Vector3(1e9, 0, 0); private age = 9; private runs = 0; private blur: Shader[]
-  constructor(readonly g: Game, size = 256) {
+  /** The square it shows: middle x and z, one over its width, height of its zero. */ private box = new Vector4()
+  constructor(readonly g: Game, readonly eye = 0, size = 256) {
     const P = g.render.gpu.pictures; this.top = P.sheet('heights', size, size, 'depth16unorm'); this.hard = P.sheet('heights without leaves', size, size, 'depth16unorm') /* steps of three millimetres, and the shaders are those of the sun's shadows */; this.cam.up.set(0, 0, -1); this.soft = [0, 1].map(() => P.sheet('roof', size, size, 'rgba16float')); this.top.again = () => { this.age = 9; this.runs = 0 }
     const tail = 'fn paint(uv: vec2f, px: vec2f) -> vec4f { var s = at(px, 0); var w = 1.0; for (var i = 1; i < 8; i++) { let k = exp(-f32(i * i) / 26.0); s += (at(px, i) + at(px, -i)) * k; w += 2.0 * k; } return vec4f(s / w, roof(px), 1); }'
     this.blur = [effect('roof', /* wgsl */`
@@ -164,9 +177,9 @@ ${tail}`, { tMap: u<any>(this.soft[0]) })]
   }
   /** Can it be painted yet? Nobody misses it in the first picture. */ private ready = false
   frame(dt: number) {
-    if (!this.ready) return; this.age += dt; const rig = this.g.render.rigs[0], down = Math.max(0, -rig.three.getWorldDirection(_b).y - 0.3), p = _a.copy(rig.three.position).addScaledVector(_b, Math.min(24 + 100 * down /* from high above the land below counts, not the air before the eye */, rig.focus)); p.x = Math.round(p.x / 6) * 6; p.z = Math.round(p.z / 6) * 6
+    if (!this.ready) return; this.age += dt; const rig = this.g.render.rigs[this.eye], down = Math.max(0, -rig.three.getWorldDirection(_b).y - 0.3), p = _a.copy(rig.three.position).addScaledVector(_b, Math.min(24 + 100 * down /* from high above the land below counts, not the air before the eye */, rig.focus)); p.x = Math.round(p.x / 6) * 6; p.z = Math.round(p.z / 6) * 6
     if (this.age < 0.35 || (this.age < 3 && this.runs > 3 && Math.hypot(p.x - this.at.x, p.z - this.at.z) < 11 && Math.abs(p.y - this.at.y) < 25)) return
-    this.age = 0; this.runs++; this.at.copy(p); const { pipeline } = this.g.render, scene = this.g.scene, cam = this.cam; cam.position.set(p.x, p.y + 90, p.z); cam.lookAt(p.x, p.y, p.z); cam.updateMatrixWorld()
+    this.age = this.eye * 0.1 /* not all in one picture */; this.runs++; this.at.copy(p); const { pipeline } = this.g.render, scene = this.g.scene, cam = this.cam; cam.position.set(p.x, p.y + 90, p.z); cam.lookAt(p.x, p.y, p.z); cam.updateMatrixWorld()
     // Only what stands still: things that move would leave a dark patch behind. Leaves darken the ground below them but let rain and snow through.
     const hidden: Object3D[] = [], leaves: Object3D[] = [], hide = (o: Object3D) => { if (o.visible) { o.visible = false; hidden.push(o) } }
     for (const e of this.g.entities) if ((e.body && e.body.kind !== 'static') || e.vel.lengthSq() > 0) hide(e._ob)
@@ -177,8 +190,10 @@ ${tail}`, { tMap: u<any>(this.soft[0]) })]
     for (const o of leaves) o.visible = false; let there = pipeline.heights(scene, cam, this.hard); for (const o of leaves) o.visible = true; if (leaves.length) there = pipeline.heights(scene, cam, this.top) && there; for (const o of hidden) o.visible = true
     if (!there) { this.age = 0.3; this.runs--; return } // some of it has no shader yet
     this.blur[0].uniforms.tMap.value = leaves.length ? this.top : this.hard; pipeline.paint(this.blur[0], this.soft[0]); pipeline.paint(this.blur[1], this.soft[1])
-    PICTURES.roofMap.value = this.soft[1]; GLOBALS.gRoofBox.value.set(p.x, p.z, 1 / REACH, p.y); GLOBALS.gShade.value.x = 1
+    this.box.set(p.x, p.z, 1 / REACH, p.y)
   }
+  /** From now on shaders look into this one. */
+  show() { const { box } = this; GLOBALS.gShade.value.x = box.z ? 1 : 0; if (box.z) { PICTURES.roofMap.value = this.soft[1]; GLOBALS.gRoofBox.value.copy(box) } }
   dispose() { for (const t of [this.top, this.hard, ...this.soft]) t.dispose(); for (const b of this.blur) b.dispose(); GLOBALS.gShade.value.x = 0; if (PICTURES.roofMap.value === this.soft[1]) PICTURES.roofMap.value = null as any }
 }
 
@@ -216,7 +231,7 @@ const _a = new Vector3(), _b = new Vector3()
 /** What is in the air now, 0..1 each. */
 export interface Falling { rain: number; snow: number; ash: number; dust: number; mist: number }
 export class WeatherView {
-  private swarms = new Map<Kind, Swarm>(); private roof?: Roof; private bolt?: Bolt; private wind = new Vector3(); /** Brightness of a flash right now. */ flash = 0; private flicker = 0
+  private swarms = new Map<Kind, Swarm>(); private roofs: Roof[] = []; private bolt?: Bolt; private wind = new Vector3(); /** Brightness of a flash right now. */ flash = 0; private flicker = 0
   constructor(readonly g: Game) {}
   private swarm(k: Kind) { let s = this.swarms.get(k); if (!s) this.swarms.set(k, s = new Swarm(this.g, k, clamp(0.35 + 0.65 * this.g.render.quality.grass, 0.3, 1.3) * (this.g.render.quality.name === 'low' ? 0.6 : 1))); return s }
   /** Small drifting things. They appear at once in a new scene and slowly later on. */
@@ -225,13 +240,15 @@ export class WeatherView {
     for (const m of list) { const s = this.swarm(m.kind); s.want = Math.min(1, m.amount); if (now) s.amount = s.want; s.color(m.color) }
   }
   strike(at: Vector3, high: number) { (this.bolt ??= new Bolt(this.g)).strike(at, high); this.flash = 1; this.flicker = 0 }
+  /** Before the picture of an eye: the roofs around that one. */
+  look(eye: number) { this.roofs[eye]?.show() }
   frame(dt: number, f: Falling, roofs: boolean) {
     const w = GLOBALS.gWind.value; this.wind.set(w.x * w.z * 2.2, 0, w.y * w.z * 2.2)
-    if (roofs) (this.roof ??= new Roof(this.g)).frame(dt); else if (this.roof) { this.roof.dispose(); this.roof = undefined }
+    const eyes = roofs ? this.g.render.rigs.length : 0, R = this.roofs; while (R.length > eyes) R.pop()!.dispose(); while (R.length < eyes) R.push(new Roof(this.g, R.length)); for (const r of R) r.frame(dt); this.look(0)
     const set = (k: Kind, a: number) => { if (a > 0.002 || this.swarms.has(k)) this.swarm(k).amount = a }
-    set('rain', f.rain); set('splash', f.rain); set('snow', f.snow); if (f.ash > 0.002 && !(this.swarms.get('ash')?.want! >= 0)) set('ash', f.ash); set('sheet', Math.max(f.dust, f.mist)); set('grit', f.dust); GLOBALS.gRain.value = clamp(f.rain * 1.5)
+    set('rain', f.rain); set('splash', this.swarms.get('rain')?.carded ? 0 : f.rain) /* else every drop makes its own */; set('snow', f.snow); if (f.ash > 0.002 && !(this.swarms.get('ash')?.want! >= 0)) set('ash', f.ash); set('sheet', Math.max(f.dust, f.mist)); set('grit', f.dust); GLOBALS.gRain.value = clamp(f.rain * 1.5)
     for (const s of this.swarms.values()) s.frame(dt, this.wind, s.kind === 'rain' ? 0.8 + 0.4 * f.rain : 1)
     this.bolt?.frame(dt); this.flicker += dt; if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 2.6) * (Math.sin(this.flicker * 70) > -0.4 ? 1 : 0.86)
   }
-  dispose() { for (const s of this.swarms.values()) s.dispose(); this.roof?.dispose(); this.bolt?.dispose(); GLOBALS.gRain.value = 0 }
+  dispose() { for (const s of this.swarms.values()) s.dispose(); for (const r of this.roofs) r.dispose(); this.bolt?.dispose(); GLOBALS.gRain.value = 0 }
 }

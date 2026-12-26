@@ -130,7 +130,7 @@ export class Render {
   private full!: Quality; /** The focus as the camera has set it last. */ private sharp = POST_DEFAULTS.focus
   /** Quality, less what a device that cannot keep up gives up for a sharp picture: finer shadows and light in the air first, then their reach, contact shadows and blur. */
   private afford() {
-    const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, bounce: f.bounce && n < 1, mirrors: f.mirrors && n < 1, air: n > 1 ? [0, 0] : n ? [Math.min(f.air[0], 5184), Math.min(f.air[1], 48)] : f.air, swell: n > 1 ? [0, 0] : n ? [Math.min(f.swell[0], 128), Math.min(f.swell[1], 2)] : f.swell, ao: f.ao && n < 2, dof: f.dof && n < 2 } : f
+    const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, bounce: f.bounce && n < 1, mirrors: f.mirrors && n < 1, air: n > 1 ? [0, 0] : n ? [Math.min(f.air[0], 5184), Math.min(f.air[1], 48)] : f.air, swell: n > 1 ? [0, 0] : n ? [Math.min(f.swell[0], 128), Math.min(f.swell[1], 2)] : f.swell, ao: f.ao && n < 2, dof: f.dof && n < 2, swarm: f.swarm >> n } : f
     this.fitSun(); this.sun.count = q.parts; this.sun.far = this.reach || q.shadowFar; this.resize()
   }
   /** Puts every number of the picture back to what the look says, with changes on top. */
@@ -187,7 +187,7 @@ export class Render {
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = null; s.environment = null; s.environmentIntensity = 1; this.around.from(null)
     this.better = undefined; this.gpu.clockNow = 0 /* what is painted while the scene is built does not come late */; this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = 0; turned(); this.pipeline.coming.clear(); this.pipeline.cut(); this.pipeline.leave(); this.gpu.turnOver()
-    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.reach = 0; this.sunPower = 0; this.ambient = 1; this.pipeline.dim = 1; this.pipeline.room = 0
+    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.reach = 0; this.sunPower = 0; this.ambient = 1; this.lent = undefined; this.pipeline.dim = 1; this.pipeline.room = 0
     s.add(this.sun)
     this.repaint(this.g.config.post) // what a scene did to the picture ends with it
     this.rigs.length = 0; this.rigs.push(new CameraRig(this.g)); this.split(1)
@@ -267,6 +267,7 @@ export class Render {
     const small = this.rigs.some((r) => r.play > 0) // seen from above or from the side
     GLOBALS.gStyle.value.w = damp(GLOBALS.gStyle.value.w, small ? this.g.boards?.length ? 2.8 : 1.7 : 1, 5, dt)
   }
+  /** @internal In split screen one may sit in a house and another stand in front of it: gives the eye of a view the air and the light of where it is, before its picture is made. -1 is nobody: it takes them back. */ lent?: (view: number) => void
   private last: Partial<Record<keyof Gpu['turns'], number>> = {}
   /** Tells all shaders what there is in the scene: what it lacks they leave out. What goes away may come back in a moment, as the light does between sunset and moonrise. */
   private switches() {
@@ -286,7 +287,7 @@ export class Render {
     if (this.gpu.turns.NEAR || this.gpu.turns.SHINE) pipeline.moved.look(this.g.entities)
     const seen = this.whole ? this.rigs.slice(0, 1) : this.rigs, single = this.quality.name === 'low' && seen.every((r) => /top|iso|side|chase|group/.test(r.mode)); if (single !== this.sun.single) { this.sun.single = single; this.fitSun() } // all views draw their shadows into the same maps
     pipeline.lazy = !this.g.tool.hold && seen.length === 1; const cost = this.cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }, views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
-      const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
+      const rig = this.rigs[i], cam = rig.three; fog.w = start; this.lent?.(i); this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       cam.updateProjectionMatrix(); cam.updateMatrixWorld(); if (Number.isNaN(cam.matrixWorld.determinant() + cam.position.x + cam.position.y + cam.position.z)) warn('The camera is nowhere: one of its numbers is NaN, so there is no picture.', 'Look for 0 / 0 or a missing number in what it was given last, or in the place of what it follows (g.camera.target.pos).'); GLOBALS.gGap.value.copy(rig.gap)
       { const first = rig.mode === 'first', on = first || rig.mode === 'third' ? 3.4 * post.eyes : 0, hero = (this.g.players[i] as any)?.entity ?? this.g.player; GLOBALS.gEyeLight.value.set(on * 0.78, on * 0.87, on * 0.95, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeLightAt.value.copy(cam.position); else GLOBALS.gEyeLightAt.value.copy(hero.drawnAt).y += (hero.height ?? 1.7) * 0.8 }
@@ -294,9 +295,9 @@ export class Render {
       const back = pipeline.backdrop = post.backdrop >= 0 ? post.backdrop : Math.max(rig.mode === 'side' ? 0.5 : 0, pipeline.quality.dof ? 0 : Math.min(0.9, post.dof * 1.2))
       if ((post.dof > 0 || back > 0) && post.focus === this.sharp) post.focus = this.sharp = rig.focus; this.sun.focus = rig.focus // a game that says how far away it is to be sharp has its way
       // A long lens far away, as in views from above, shows things as large as a near one: the air before them counts as little.
-      fog.w = Math.max(rig.play, start + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)) // and there is none before the last of those who play
+      fog.w = Math.max(rig.play, fog.w + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)) // and there is none before the last of those who play
       pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0); const s = this.gpu.shown; cost.calls += s.calls; cost.triangles += s.triangles; cost.things += s.things; cost.passes += s.passes; cost.waits += s.waits
-    }); fog.w = start
+    }); fog.w = start; this.lent?.(-1)
     this.gpu.shapes.think(now ? Infinity : 1.5, now ? 6e4 : Infinity, now ? 8000 : 0); if (!now) this.gpu.sent()
     if (this.asked.length) { const p = this.gpu.pictures.read(this.gpu.card.context.getCurrentTexture()); for (const f of this.asked.splice(0)) f(p) }
   }

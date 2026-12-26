@@ -1,6 +1,6 @@
 import { Object3D, Raycaster, Scene, Vector3 } from 'three'
 import { Clock, HZ, STEP, type Handle, type TweenOptions } from './core/time'
-import { Entity, misheard, type EntityEvent, type EntityOptions, type Shows } from './core/entity'
+import { Entity, misheard, unnumbered, type EntityEvent, type EntityOptions, type Shows } from './core/entity'
 import { check, fail, guard, report, reports, setReportClock, suggest, warn, legless } from './core/errors'
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
@@ -164,7 +164,7 @@ export class Game {
     const g = this as any, n = this.entities.length, there = new Set(this.scene.children), dice = this.rng.state, forget = this.clock.mark(), lists = [this.updates, this.frames, this.ends, this.render?.lamps ?? []] as unknown[][], long = lists.map((l) => l.length), { sfx, fx } = g
     if (sfx) g.sfx = () => sfx(false); if (fx) g.fx = Object.assign((name: string, _: unknown, o?: object) => fx(name, [0, -9e3, 0], { ...o, sfx: false, light: false, shake: false }), fx)
     try {
-      const given = make(), own = [given].flat(3).map((x: any) => x?._ob ?? x).filter((x) => x?.isObject3D) as Object3D[]
+      const given = unnumbered(make), own = [given].flat(3).map((x: any) => x?._ob ?? x).filter((x) => x?.isObject3D) as Object3D[]
       return this.render?.pipeline.foresee([...new Set([...this.entities.slice(n).filter((e) => !e.parent).map((e) => e._ob), ...this.scene.children.filter((o) => !there.has(o)), ...own, ...g.batches?.unseen() ?? [], ...g.herd?.unseen() ?? []])], this.render.rigs[0].three) ?? Promise.resolve()
     } finally {
       for (const e of this.entities.slice(n)) this._remove(e, true); for (const o of [...this.scene.children]) if (!there.has(o)) this.scene.remove(o)
@@ -208,7 +208,7 @@ export class Game {
   }
   /** Sends an event of your own: g.emit('wave', 3). Listen with g.on('wave', (n) => …). */
   emit(event: string, ...data: any[]) { for (const l of [...this.listeners.get(event) ?? []]) this.tell(event, undefined, l.fn, data) }
-  private tell(event: string, who: Entity | undefined, fn: (...a: any[]) => void, data: any[]) { const run = () => guard(`g.on('${event}')`, () => fn(...data)), { _echo: echo } = this; if (echo) echo(event, who, !!(fn as Shows).shows, run); else run() }
+  private tell(event: string, who: Entity | undefined, fn: (...a: any[]) => void, data: any[]) { const run = () => this.clock.own(() => guard(`g.on('${event}')`, () => fn(...data)), false), { _echo: echo } = this; if (echo) echo(event, who, !!(fn as Shows).shows, run); else run() }
   /** @internal Set while somebody is played on ahead of the world, and while the world comes to what was seen already (net/hub/ahead.ts): decides who hears of an event. */ _echo?: (event: string, who: Entity | undefined, shows: boolean, run: () => void) => void
   /** @internal Somebody is played on ahead of the world: nobody is hurt or healed by it. */ _alone = false
   /** @internal */ _emit(event: string, e: Entity, a: any) {
@@ -313,13 +313,15 @@ export class Game {
     if (this.next?.still) { await this._follow(); return } const dt = STEP
     if (this._still > 0) { await this.stand(); return }
     this.inTick = true
+    // Before anything moves: what timers, tweens and g.update() move is drawn between two steps as well.
+    for (const e of this.entities) e._keep()
     this.hook('tick', dt)
     this.clock.advance(dt)
     for (const f of [...this.updates]) guard('g.update()', () => f(dt))
     if (this.config.update) guard('update', () => this.config.update!(this, dt))
     for (const e of [...this.entities]) {
       if (!e.alive && !e.tags.has('corpse')) continue
-      e._keep(); e.age += dt; if (e.safe > 0) e.safe -= dt
+      e._v0.copy(e.vel); e._jump = false; e.age += dt; if (e.safe > 0) e.safe -= dt
       this._step(e, dt)
       if (e.update) guard(`${e.label} update`, () => e.update!(dt, e))
       if (e.age >= e.life) e.remove()
@@ -335,7 +337,7 @@ export class Game {
   /** A step in which the world stands. */
   private async stand() {
     this._still--; this.inTick = true; for (const p of this.byOrder!) if (STANDING.has(p.name) && p.tick) guard(`${p.name} tick`, () => p.tick!(this, STEP))
-    for (const e of this.entities) e._keep(); this.inTick = false; if (this.next && (this.next.at -= STEP) <= this.clock.time) await this._follow()
+    for (const e of this.entities) { e._keep(); e._jump = false } this.inTick = false; if (this.next && (this.next.at -= STEP) <= this.clock.time) await this._follow()
   }
   /** @internal movement for entities without their own controller */
   _step(e: Entity, dt: number) { const x = e as any; if (x._route && !x._move) return; if (x._move) { const i = x.player?.input; if (i) i._own = true /* what the engine asks for is no button of the game's own */; guard(`${e.label} move`, () => x._move(dt)); if (i) i._own = false } else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }

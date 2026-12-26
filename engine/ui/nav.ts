@@ -73,6 +73,8 @@ export class MenuNav {
     }, { capture: true })
     this.page.add(window, 'pointerdown', () => this.top?.ears?.(), { capture: true })
     const root = ui.el; this.hear(root)
+    // A form that is sent has the browser load the page anew, and the round with it. Whoever listens hears of it all the same, and one with an address of its own goes there.
+    addEventListener('submit', (e) => { const f = e.target as HTMLFormElement; if (!f.hasAttribute('action') && f.getAttribute('method') !== 'dialog') e.preventDefault() })
     // Someone speaks: a tap or click anywhere reads on, not only on the box.
     ui.g.root.addEventListener('pointerdown', (e) => {
       const t = e.target as Element; if (!e.isPrimary || e.button > 0 || !this.top?.light || this.top.ears || t.closest?.('[data-f],.ui-pause,.ui-box,.ui-screen')) return

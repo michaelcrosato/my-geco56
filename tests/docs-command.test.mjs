@@ -65,6 +65,8 @@ const ASKED = {
   tutorial: ['g.lessons'], 'teach the controls': ['g.lessons'], 'time limit': ['Mission.limit'], 'how do I let the player try a mission again': ['MissionOptions.retry'], 'g.guide': ['GuideOptions:', 'Gives back Guide', 'Also g.guide has'], 'g.lessons': ['LessonOptions:', 'LessonsOptions:', 'skip()'], 'g.roads': ['route(', 'add('], Mission: ['near(', 'use(', 'own('], 'g.missions': ['follow(', 'won('], LessonOptions: ['times?'], 'g.hud.waypoint': ['GuideOptions:'], 'g.water': ['WaterOptions:', 'Also g.water has'],
   // the sea
   ocean: ['g.water', "kind: 'ocean'"], sea: ['docs water', 'waves'], 'rough sea': ['waves'], 'storm at sea': ['sea.waves', 'g.tween(sea'], caustics: ['docs water'], underwater: ['docs water'], foam: ['docs water'], whitecaps: ['docs water'], tide: ['world.sea.level'], 'how do I make waves higher': ['Water.waves'], 'a boat that rocks on the waves': ['settle(dt)'], 'water waves height': ['g.water'],
+  // small bits by the thousand
+  swarm: ['FxLayerOptions.swarm'], 'thousands of particles': ['docs fx', '`swarm`'], 'gpu particles': ['docs fx'], 'sparks that bounce': ['docs fx', '`swarm`'], 'FxLayerOptions.swarm': ['SwarmName', "'leaf'"], 'rain on a roof': ['docs sky', 'under roofs'], FxLayerOptions: ['swarm?', 'bounce?', 'land?'],
   // sneaking
   stealth: ['g.guard(', 'g.lit('], sneak: ['AutopilotOptions.sneak', 'g.guard'], shadow: ['BrainOptions.shadows'], alarm: ['raise(', 'level'], patrol: ['BrainOptions.patrol', 'g.guard'], guard: ['g.guard(', 'GuardOptions:'], takedown: ['Brain.takedown', 'docs stealth'], visibility: ['docs stealth', 'exposure'],
   'g.lit': ['0 dark to 1 bright'], 'light level': ['g.lit'], 'how do guards call for help': ['alarm'], 'a monster that is afraid of light': ['light'], 'g.hud.eye': ['docs stealth'], 'g.guard': ['GuardOptions:', 'takedown', 'Gives back Brain'], 'how do I sneak past a guard': ['g.guard'],
@@ -88,7 +90,7 @@ test('every question of the trials has its answer', () => {
   assert.deepEqual(bad, [], bad.join('\n'))
 })
 test('answers are short', () => {
-  const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (/^(ui|html|game|GameOptions|Entity|Pilot|t|what is Entity\?|onBeforeCompile|THREE\.ShaderMaterial|WebGLRenderTarget)$/.test(q) ? 7000 /* a whole page, or the largest lists */ : 5700)); assert.deepEqual(big, [])
+  const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (/^(ui|html|game|GameOptions|FxLayerOptions|Entity|Pilot|t|what is Entity\?|onBeforeCompile|THREE\.ShaderMaterial|WebGLRenderTarget)$/.test(q) ? 7000 /* a whole page, or the largest lists */ : 5700)); assert.deepEqual(big, [])
   assert.ok(docs('g').length < 4200, `docs g: ${docs('g').length}`); assert.ok(docs('').length < 5400)
   assert.ok(docs('g.prop PropOptions EntityOptions').split('Keeps').length <= 2)
 })

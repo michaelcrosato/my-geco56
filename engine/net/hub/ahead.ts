@@ -57,7 +57,7 @@ export class Ahead {
   /** The world comes later to what was seen and heard already: there the hero's steps are silent, but for what nobody has foreseen and for what the game itself makes of them. */
   private once(e: Entity | undefined, fn: () => void) {
     const { g } = this; if (e !== this.e || !this.then || g._alone) { fn(); return } let loud = mute(g, SHOWS)
-    g._echo = (event, who, shows, run) => { if (shows && who === e && this.told.some((s) => Math.abs(s.seq - this.used) < LATE && s.told!.has(event))) return; loud(); try { run() } finally { loud = mute(g, SHOWS) } }; try { fn() } finally { loud(); g._echo = undefined }
+    g._echo = (event, who, shows, run) => { if (shows && who === e && this.told.some((s) => Math.abs(s.seq - this.used) < LATE && s.told!.has(event))) return; loud(); try { run() } finally { loud = mute(g, SHOWS) } }; const c = e as unknown as Character; c._dark = true; try { fn() } finally { loud(); g._echo = undefined; c._dark = false }
   }
 
   // ---- from step to step ----
@@ -107,11 +107,12 @@ export class Ahead {
 
   /** One input more, on top of what it is now; n: so many steps after the world. */
   private run(s: Step, n: number) {
-    const { g, at } = this, e = this.e!, who: Entity = e, p = g.player; this.now = s; g.clock.time = at.time + n * STEP; g.clock.tick = at.tick + n; e._keep(); e.age += STEP; if (e.safe > 0) e.safe -= STEP; p.input._apply(new DataView(s.f.buffer, s.f.byteOffset))
+    const { g, at } = this, e = this.e!, who: Entity = e, p = g.player, clock = (n: number) => { g.clock.time = at.time + n * STEP; g.clock.tick = at.tick + n }; this.now = s; e._keep(); clock(n - 1) /* a step takes in the buttons before its time begins */; p.input._apply(new DataView(s.f.buffer, s.f.byteOffset))
     const c = this.caster; if (c?.aim) { for (const n of c.list.keys()) if (p.input.pressed(n)) p.input.pressed(n, 1) /* the mark in the world takes them */ } else if (c) g._casts(c, STEP); g._rein(p)
     if (e.mover?.blown) for (const x of footingOf(g).perils) { const w = x.carries?.(e.pos.x, e.pos.y, e.pos.z); if (w) { e.mover.blown.x += w.x; e.mover.blown.z += w.z } }
-    if (e._move && !e._blind) { if (who instanceof Character) { g._fight(who, STEP); g._arms(p, who, STEP); for (const x of who.guns ?? []) x.tick(STEP) } e._move(STEP) } else this.habit.go(e, p.input.dir); if (this.real?.kind === 'dynamic') { for (const { o, hard } of carry(g.physics, e, this.real.rb, this.real.colliders, this.turn)) if (hard > 1.5) e._met?.({ other: g.physics.owners.get(o.handle), speed: hard }); e._yaw = null }
-    if (who instanceof Character) for (const o of this.others) { const { x, z } = o.pos; who._apart(o); o.pos.x = x; o.pos.z = z } if (!e._blind) this.after?.call(e, STEP); s.there = placeOf(e)
+    if (who instanceof Character && !e._blind) { g._fight(who, STEP); g._arms(p, who, STEP); for (const x of who.guns ?? []) x.tick(STEP) } clock(n); e._v0.copy(e.vel); e._jump = false; e.age += STEP; if (e.safe > 0) e.safe -= STEP
+    if (e._move && !e._blind) e._move(STEP); else this.habit.go(e, p.input.dir); if (this.real?.kind === 'dynamic') { for (const { o, hard } of carry(g.physics, e, this.real.rb, this.real.colliders, this.turn)) if (hard > 1.5) e._met?.({ other: g.physics.owners.get(o.handle), speed: hard }); e._yaw = null }
+    if (who instanceof Character) for (const o of this.others) { const { x, z } = o.pos; who._apart(o); o.pos.x = x; o.pos.z = z } if (!e._blind) this.after?.call(e, STEP); if (who instanceof Character) who._tell(); s.there = placeOf(e)
   }
   private at = { time: 0, tick: 0 }; private now?: Step
   /** Whatever asks the physics library where the ground is hears how it is going to be: a piece of a floor that will have fallen by then holds nobody up any more. */
@@ -127,7 +128,7 @@ export class Ahead {
   private aside(loud: boolean, fn: () => void) {
     const { g } = this, e = this.e!, c = g.clock, m = e.mover, dice = g.rng.state, forget = c.mark(), n = g.entities.length, skip = m?.ignore, { time, tick } = this.at = { time: c.time, tick: c.tick }, back = mute(g, loud ? REACHES : [...REACHES, ...SHOWS]), now = this.later()
     this.real = e.body; if (this.hollow) e.body = this.hollow; g._alone = true; g._echo = (event, _, shows, run) => { if (!loud || !shows) return; const s = this.now!; if (!s.told) { s.told = new Set(); this.told.push(s) } s.told.add(event); run() }; if (m) m.ignore = (o) => skip?.(o) || o.body?.kind === 'dynamic' && o.body.mass < m.strength // what it would shove is not shoved twice
-    try { unnumbered(fn) } finally { now(); back(); g._alone = false; g._echo = undefined; e.body = this.real; if (m) m.ignore = skip; c.time = time; c.tick = tick; forget(); g.rng.state = dice; for (const x of g.entities.slice(n)) g._remove(x, true) }
+    const who = e as unknown as Character; who._dark = !loud; try { unnumbered(fn) } finally { who._dark = false; now(); back(); g._alone = false; g._echo = undefined; e.body = this.real; if (m) m.ignore = skip; c.time = time; c.tick = tick; forget(); g.rng.state = dice; for (const x of g.entities.slice(n)) g._remove(x, true) }
   }
 
   // ---- what is seen ----

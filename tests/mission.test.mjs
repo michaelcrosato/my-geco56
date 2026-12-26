@@ -94,6 +94,14 @@ test('nobody goes with a boat of the mission they sit on, and whom its script ha
   await s.eval((g) => { void g.state.run().then((won) => g.state.log.push(won)) }); await s.run(4)
   assert.deepEqual(await s.eval((g) => { const { hero: h, foe, on, log } = g.state; return [on, log, g.entities.includes(h), g.player.entity === h, !!h.parent, g.entities.includes(foe)] }), [true, [true], true, true, false, false]); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('what its script begins when it hears that something is gone ends with it too; how a body goes away does not', async () => {
+  const s = await play(`${YARD} S.n = { early: 0, late: 0 }; const foe = S.foe = g.creature('crab', { pos: [8, 0], hp: 10 }), begin = () => { g.after(0.2, () => { S.n.early++ }); g.after(3, () => { S.n.late++ }) }
+    S.run = () => g.mission('Crates', async (m) => {
+      const box = g.box({ pos: [4, 0.5, 0], size: 1, hp: 5 }), van = g.vehicle('car', { pos: [0, 6], hp: 5 }), hull = g.box({ pos: [-9, 1, 0], size: 2, hp: 50, body: 'static' }), gun = g.mount(hull, { at: [0, 2, 0], hp: 5 }); box.on('remove', begin); van.on('remove', begin); hull.on('lost', begin); g.on('remove', (e: any) => { if (e === box) begin() })
+      await m.wait(0.1); for (const e of [box, van, gun, foe]) e.die(); await m.wait(0.5)
+    })`, CONFIG)
+  await s.eval((g) => { void g.state.run().then((won) => g.state.log.push(won)) }); await s.run(7); assert.deepEqual(await s.eval((g) => [g.state.log, g.state.n, g.entities.includes(g.state.foe)]), [[true], { early: 4, late: 0 }, false]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('two who share a mission: it fails when both are down, and both stand up at their own place', async () => {
   const s = await play(`g.plane({ size: 200, mat: 'olive' }); S = g.state; S.two = g.players.map((p, i) => g.character('ranger_f', { pos: [i * 4, 0], control: p, hp: 50 })); S.run = g.mission('Both', async (m) => { m.goal('Go', { at: [0, 40] }); S.who = await m.near([0, 40], 3) })`.replace('S = g.state', 'const S: any = g.state'), { config: `controls: ['jump'], players: { min: 2, max: 2, split: true }` })
   await s.run(0.4); await s.eval((g) => { g.state.two[0].pos.set(20, 0, 20); g.state.two[0].die() }); await s.run(2); assert.equal(await s.eval((g) => g.missions.now.now.on), true, 'one goes on alone'); await s.eval((g) => { g.state.two[1].die() }); await s.run(1.8); await answer(s, 'again')
