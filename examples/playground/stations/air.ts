@@ -1,10 +1,11 @@
 // Stations: three, long, hoop, flips, spin, pound, heads, hedges: what one can do with one's legs in the air.
-import { clamp, t, THREE, type Game, type Prop } from 'geco'
+import { t, THREE, type Game, type Maker, type Prop } from 'geco'
 import type { Body } from '../keys'
 import type { V3 } from '../mason'
 import { BODY, height, lasts, rise } from '../sizes'
 import { station, type Station, type Yard } from '../yard'
 
+const ACROSS = new THREE.Vector3(1, 0, 0), AHEAD = new THREE.Vector3(0, 0, 1), ABOUT = new THREE.Quaternion(0, 1, 0, 0)
 const LEFT = Math.PI / 2, BACK = Math.PI, RUN = 5.5, SPRINT = 8.25, MID = 0.52 * BODY.tall
 /** Leaps one after the other, each on the step on which he has landed: so many jump heights, and so many notes along each. From a place and a height, the way he goes, m/s. */
 function chain([x, y, z]: V3, [dx, dz]: readonly [number, number], speed: number, leaps: readonly (readonly [number, number])[]): V3[] {
@@ -72,23 +73,25 @@ function ditch(y: Yard) {
 
 /** Paper in a hoop that hangs from a beam. A dive goes through it; whoever only runs at it swings the hoop, and tears it too. */
 function hoop(y: Yard) {
-  const { g } = y, top = 2.42, r = 0.8, mid = 1.32
+  const { g } = y, top = 2.42, r = 0.8, mid = 1.32, low = mid - top, at = (make: (m: Maker) => void) => y.model([0, top, 0], make, { sculpt: { shape: 'none' } })
   for (const s of [-1, 1]) y.block('oak', [s * 1.5, top / 2, 0], [0.17, top, 0.17]).block('oak', [s * 1.5, 0.1, 0], [0.2, 0.2, 1.1]); y.block('oak', [0, top, 0], [3.5, 0.17, 0.2], { round: 0.03 })
-  const e = y.model([0, 0, 0], (m) => m.part('hoop', [0, top, 0], () => {
-    for (let i = 0; i < 12; i++) { m.paint(i % 2 ? '#f6f3ea' : '#e23c28', 'gloss'); const a = i * Math.PI / 6, b = a + Math.PI / 6 + 0.01; m.tube(Array.from({ length: 5 }, (_, k): [number, number, number] => { const c = a + (b - a) * k / 4; return [Math.sin(c) * r, mid + Math.cos(c) * r, 0] }), 0.055) }
-    m.paint('#8a5f38', 'cloth'); for (const s of [-1, 1]) m.tube([[s * 0.55, top - 0.05, 0], [s * 0.5, mid + 0.64, 0]], 0.018)
-    m.part('torn', [0, mid, 0], () => { m.paint('#f3ead2', 'cloth'); for (let i = 0; i < 11; i++) { const a = i * Math.PI * 2 / 11, l = 0.26 + 0.16 * ((i * 7) % 5) / 4; m.plate([[-0.2, 0], [0.2, 0], [0.05, -l]], 0.006).turn(0.5).at(0, r - 0.03, 0).turn(0, 0, -a).at(0, mid, 0) } })
-  }), { sculpt: { shape: 'none' } }), sheet = y.model([0, 0, 0], (m) => { m.paint('#f3ead2', 'cloth'); m.cylinder(r - 0.02, 0.012, { sides: 40, bevel: 0 }).turn(LEFT).at(0, mid - top, 0); m.paint('#2f86dd', 'matte'); m.plate(Array.from({ length: 10 }, (_, i): [number, number] => { const a = i * Math.PI / 5, l = i % 2 ? 0.2 : 0.48; return [Math.sin(a) * l, Math.cos(a) * l] }), 0.03).at(0, mid - top, 0) }, { sculpt: { shape: 'none' } })
-  const hang = e.part('hoop'), torn = e.part('torn'); hang.add(sheet._ob); torn.visible = false; let swing = 0, fast = 0, gone = -9, was = 0
+  // Three things that swing together, seen from the beam: the ring on its ropes, the paper in it, and what is left of that.
+  const ring = at((m) => {
+    for (let i = 0; i < 12; i++) { m.paint(i % 2 ? '#f6f3ea' : '#e23c28', 'gloss'); m.geometry(new THREE.TorusGeometry(r, 0.055, 8, 5, Math.PI / 6 + 0.01).rotateZ(i * Math.PI / 6)).at(0, low, 0) }
+    m.paint('#8a5f38', 'cloth'); for (const s of [-1, 1]) m.tube([[s * 0.55, -0.05, 0], [s * 0.5, low + 0.64, 0]], 0.018)
+  }), torn = at((m) => { m.paint('#f3ead2', 'cloth'); for (let i = 0; i < 11; i++) { const a = i * Math.PI * 2 / 11, l = 0.26 + 0.16 * ((i * 7) % 5) / 4; m.plate([[-0.2, 0], [0.2, 0], [0.05, -l]], 0.006).turn(0.5).at(0, r - 0.03, 0).turn(0, 0, -a).at(0, low, 0) } }), sheet = at((m) => {
+    m.paint('#f3ead2', 'cloth'); m.cylinder(r - 0.02, 0.012, { sides: 40, bevel: 0 }).turn(LEFT).at(0, low, 0); m.paint('#2f86dd', 'matte'); m.plate(Array.from({ length: 10 }, (_, i): [number, number] => { const a = i * Math.PI / 5, l = i % 2 ? 0.2 : 0.48; return [Math.sin(a) * l, Math.cos(a) * l] }), 0.03).at(0, low, 0)
+  }); torn.visible = false; let swing = 0, fast = 0, gone = -9, way = 1, was = 0
   g.update((dt) => {
-    fast -= (13 * Math.sin(swing) + 1.6 * fast) * dt; swing += fast * dt; if (torn.visible && g.time - gone > 2.6 && Math.abs(swing) < 0.12) { torn.visible = false; sheet._ob.visible = true; gone = g.time; g.sfx('paper_slide', { at: e, volume: 0.5 }) }
+    fast -= (13 * Math.sin(swing) + 1.6 * fast) * dt; swing += fast * dt; if (Math.abs(swing) + Math.abs(fast) > 1e-4) for (const e of [ring, torn, sheet]) e.quat.setFromAxisAngle(ACROSS, swing)
+    if (way < 0) torn.quat.multiply(ABOUT) // the shreds hang the way he went
+    if (torn.visible && g.time - gone > 2.6 && Math.abs(swing) < 0.12) { torn.visible = false; sheet.visible = true; fast += 0.35; g.sfx('paper_slide', { at: ring, volume: 0.5 }) }
     const me = g.player.entity as Body | undefined; if (!me) return; const z = me.pos.z - y.at[1], v = me.vel.z, before = was; was = z; if (Math.abs(me.pos.x - y.at[0]) > 0.95 || Math.abs(z) > 0.45 && Math.sign(z) === Math.sign(before) || Math.abs(v) < 1) return
     // Stretched out he fits through. Upright he pushes the hoop before him.
     const flat = me.motion?.name === 'dive' || me.motion?.name === 'roll_out'; if (!flat) { if (z * v < 0 && Math.abs(fast) < 1) fast = Math.sign(-v) * Math.min(4.6, Math.abs(v)) } else if (Math.sign(z) === Math.sign(before)) return; else fast -= Math.sign(v) * 0.7
-    if (torn.visible) return; torn.visible = true; sheet._ob.visible = false; gone = g.time; torn.rotation.y = v > 0 ? 0 : BACK
-    g.sfx('paper_tear', { at: e }); g.fx('confetti', y.to(0, mid, 0), { dir: [0, 0.25, Math.sign(v)], amount: 0.45, scale: 0.8 }); if (flat) g.emit('paper', me)
+    if (torn.visible) return; torn.visible = true; sheet.visible = false; gone = g.time; way = Math.sign(v)
+    g.sfx('paper_tear', { at: ring }); g.fx('confetti', y.to(0, mid, 0), { dir: [0, 0.25, way], amount: 0.45, scale: 0.8 }); if (flat) g.emit('paper', me)
   })
-  g.frame(() => { hang.rotation.x = swing; if (!torn.visible) sheet._ob.scale.setScalar(clamp((g.time - gone) / 0.25)) })
 }
 
 /** Posts that a pound drives in by a third. One that is all the way in comes up again after a while, and throws whoever still stands on it. */
@@ -109,16 +112,16 @@ function stake({ g }: Yard, e: Prop, tall: number, pitch: number) {
 /** Fellows made of a spring and a head, who like to be trodden on. */
 function springheads(y: Yard) {
   const { g } = y, one = g.model((m) => {
-    m.paint('#6b4a2c', 'wood'); m.cylinder(0.34, 0.12, { sides: 18 }).at(0, 0.06, 0); m.part('coil', [0, 0.1, 0], () => { m.paint('#b9c2c9', 'metal'); m.tube(Array.from({ length: 41 }, (_, k): [number, number, number] => [Math.sin(k * 0.63) * 0.15, 0.12 + k * 0.0078, Math.cos(k * 0.63) * 0.15]), 0.02) })
-    m.part('head', [0, 0.42, 0], () => {
-      m.paint('#e2783c', 'cloth'); m.ball(0.36).scale(1.12, 0.84, 1.08).at(0, 0.7, 0); m.paint('#ffc020', 'cloth'); m.cylinder(0.2, 0.05, { sides: 18, bevel: 0.02 }).at(0, 1, 0)
-      m.paint('#ffffff', 'gloss'); m.both(() => m.ball(0.09).scale(1, 1.15, 0.6).at(0.14, 0.76, -0.33)); m.paint('#1c2430', 'gloss'); m.both(() => m.ball(0.042).at(0.13, 0.775, -0.385)); m.capsule(0.022, 0.16).turn(0, 0, LEFT).at(0, 0.6, -0.375)
-    })
+    m.paint('#6b4a2c', 'wood'); m.cylinder(0.34, 0.12, { sides: 18 }).at(0, 0.06, 0); m.paint('#b9c2c9', 'metal'); m.geometry(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 25 }, (_, k) => new THREE.Vector3(Math.sin(k * 1.05) * 0.15, 0.12 + k * 0.013, Math.cos(k * 1.05) * 0.15))), 40, 0.02, 5))
+    m.paint('#e2783c', 'cloth'); m.ball(0.36).scale(1.12, 0.84, 1.08).at(0, 0.7, 0); m.paint('#ffc020', 'cloth'); m.cylinder(0.2, 0.05, { sides: 18, bevel: 0.02 }).at(0, 1, 0)
+    m.paint('#ffffff', 'gloss'); m.both(() => m.ball(0.09).scale(1, 1.15, 0.6).at(0.14, 0.76, -0.33)); m.paint('#1c2430', 'gloss'); m.both(() => m.ball(0.042).at(0.13, 0.775, -0.385)); m.capsule(0.022, 0.16).turn(0, 0, LEFT).at(0, 0.6, -0.375)
   }, { shape: 'cylinder' })
   // As far from each other as a leap goes at a run. Feet ask how tall somebody is, and how wide.
-  for (let i = 0; i < 4; i++) springhead(g, Object.assign(one.put({ pos: y.to(0, 0, -3.45 + 3.62 * i), name: 'springhead', hp: Infinity, body: 'static' }), { height: 1.02, radius: 0.42 }), i)
+  for (let i = 0; i < 4; i++) springhead(g, Object.assign(one.put({ pos: y.to(0, 0, -3.45 + 3.62 * i), name: 'springhead', hp: Infinity, body: 'kinematic' }), { height: 1.02, radius: 0.42 }), i)
 }
 function springhead(g: Game, e: Prop, i: number) {
-  const head = e.part('head'), coil = e.part('coil'); let low = 0, speed = 0; e.on('hurt', () => { speed = -9 })
-  g.frame((dt) => { const n = Math.min(4, Math.ceil(dt * 120)); for (let k = 0; k < n; k++) { speed += (-520 * low - 9 * speed) * dt / n; low = Math.max(-0.3, low + speed * dt / n) } head.position.y = 0.42 + low; head.scale.set(1 - low * 0.5, 1 + low * 0.9, 1 - low * 0.5); coil.scale.y = Math.max(0.12, 1 + low / 0.32); head.rotation.z = 0.05 * Math.sin(g.time * 1.7 + i * 2) })
+  let low = 0, speed = 0; e.on('hurt', () => { speed = -11 })
+  // Trodden on it goes flat and wide and comes up too high; left alone it sways.
+  e.update = (dt) => { speed += (-560 * low - 9 * speed) * dt; low = Math.max(-0.62, low + speed * dt); e.quat.setFromAxisAngle(AHEAD, 0.045 * Math.sin(g.time * 1.7 + i * 2) * (1 + 3 * Math.abs(low))) }
+  g.frame(() => { e._ob.scale.set(1 - low * 0.45, 1 + low, 1 - low * 0.45) })
 }
