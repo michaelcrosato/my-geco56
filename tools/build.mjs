@@ -131,7 +131,9 @@ function guess(text) {
   const main = text.slice(Math.max(0, text.search(/\bgame\s*(<[^>]*>)?\(\s*\{/))), word = (k, t = main) => new RegExp(`\\b${k}:\\s*(['"\`])((?:\\\\.|(?!\\1).)*)\\1`).exec(t)?.[2], own = /\btheme:\s*(\{[^}]*|'[^']*'|"[^"]*")/.exec(main)?.[1] ?? ''
   return { title: word('title'), look: word('look'), theme: own[0] === '{' ? Object.fromEntries(['base', 'accent', 'title', 'hud'].map((k) => [k, word(k, own)])) : own.slice(1, -1) || undefined }
 }
-let unpacker
+let unpacker, aside
+/** The thread beside the game: a small program of its own. */
+const thread = () => aside ??= esbuild({ entryPoints: [path.join(ROOT, 'engine', 'audio', 'thread.ts')], bundle: true, write: false, minify: true, format: 'iife', target: TARGET, legalComments: 'none', logLevel: 'silent' }).then((r) => Buffer.from(r.outputFiles[0].contents))
 /** Unpacks the code, which is a quarter as large that way, and starts it, while what comes behind it in the file is still on its way. Browsers that cannot unpack by themselves (Safari before 16.4) get a few lines more. */
 const starter = () => unpacker ??= esbuild({ stdin: { contents: `import { gunzipSync, strFromU8 } from 'fflate'
 const run = (code) => { const s = document.createElement('script'), on = (e) => { if (!window.__gecoLoad.told /* game() has not been reached */) bad(e.message) }; s.textContent = code + '\\n//# sourceURL=game.html'; addEventListener('error', on); document.head.append(s) /* in the body a part of the file may just be arriving */; removeEventListener('error', on) }, bad = (e) => document.getElementById('geco').dispatchEvent(new CustomEvent('geco-fatal', { cancelable: true, detail: String(e?.message ?? e) }))
@@ -185,8 +187,8 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   const parts = [], manifest = {}
   const put = (key, buf, meta, label = key) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf, px = /^(texture|flipbook):/.test(key) && buf.length > 30 && pixels(buf, meta.t); manifest[key] = px ? { ...pub, px } : pub; parts.push({ key, label, bytes: data.length, later: LATER(key, meta), tags: scripts(`type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}`, data.toString('base64')) }) }
   // What only the engine asks for is not told to the game. The first turns shaders into those of WebGL where a browser has no WebGPU.
-  const inner = (key, file, w) => { put(key, fs.readFileSync(file), { t: 'wasm' }); delete manifest[key]; why.set(key, w) }
-  inner('data:wgsl', path.join(ROOT, 'engine', 'gpu', 'wgsl.wasm'), 'the engine, for browsers without WebGPU'); if (solid) inner('data:rapier', path.join(ROOT, '.cache', 'rapier.wasm'), `physics, for ${solid[0]}${solid[1] ? ` in ${place(solid[1])}` : ''}`)
+  const inner = (key, buf, w) => { put(key, buf, { t: 'wasm' }); delete manifest[key]; why.set(key, w) }
+  inner('data:thread', await thread(), 'the engine, to work out sounds beside the game'); inner('data:wgsl', fs.readFileSync(path.join(ROOT, 'engine', 'gpu', 'wgsl.wasm')), 'the engine, for browsers without WebGPU'); if (solid) inner('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), `physics, for ${solid[0]}${solid[1] ? ` in ${place(solid[1])}` : ''}`)
   for (const [k, m] of chosen) if (!own.has(k)) { if (!m.f) { manifest[k] = m; continue } put(k, fs.readFileSync(path.join(ASSETS, m.f)), { ...m, t: m.t ?? path.extname(m.f).slice(1) }) }
   for (const [k, m] of own) { put(k, fs.readFileSync(m.abs), m); why.set(k, `${path.relative(game.dir, m.abs)}, a file of the game`) }
   if (voice) { for (const a of voice.assets) { put(...a); why.set(a[0], 'said in the game') } manifest['data:voices'] = { inline: voice.about } }

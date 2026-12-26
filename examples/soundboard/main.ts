@@ -2,7 +2,7 @@
 import { game, type EngineKind, type VoiceKind } from 'geco'
 import { RECIPES } from 'geco/audio/recipes'
 import { STYLES } from 'geco/audio/styles'
-import { MOTORS } from 'geco/audio/engines'
+import { MOTORS } from 'geco/audio/motors'
 import { VOICES } from 'geco/audio/voice'
 import { PLACES } from 'geco/audio/ambience'
 game({

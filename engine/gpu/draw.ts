@@ -263,14 +263,14 @@ export class Drawer {
       if (few) { wear(index, format); if (index) pass.drawIndexed(Math.min(3, r.wire ? r.wire.count : s.count)); else pass.draw(o.isPoints ? 4 : Math.min(3, s.count)); continue }
       const C = r.choice, F = r.form; if (C && F) {
         const L = F.rungs, v = r.step; if (L) wear(s.thin, s.thinFormat); else wear(index, format); count.calls++; count.triangles += F.tris * C.about[v] * (C.card ? gpu.chooser.share : 1)
-        if (C.card) { const at = (C.args + ((v - C.lo) * t.copies!.parts.length + t.part) * 5) * 4; if (index) pass.drawIndexedIndirect(gpu.chooser.answers.args, at); else pass.drawIndirect(gpu.chooser.answers.args, at); continue }
-        const from = L ? L.base + L.at[F.v][0] : 0; if (index) pass.drawIndexed(F.tris * 3, C.many[v], from, 0, C.first[v]); else pass.draw(F.tris * 3, C.many[v], from, C.first[v]); continue
+        if (C.card) { const at = (C.args + ((v - C.lo) * t.copies!.parts.length + t.part) * 5) * 4; if (index || L /* a simpler version always has one of its own */) pass.drawIndexedIndirect(gpu.chooser.answers.args, at); else pass.drawIndirect(gpu.chooser.answers.args, at); continue }
+        const from = L ? L.base + L.at[F.v][0] : 0; if (index || L) pass.drawIndexed(F.tris * 3, C.many[v], from, 0, C.first[v]); else pass.draw(F.tris * 3, C.many[v], from, C.first[v]); continue
       }
       if (o.isBatchedMesh) {
         const { runs, rungs } = this.flock(t, o, sight, r.way); for (let j = 0; j < runs.length; j += 4) {
           const q = o._geometryInfo[runs[j]], v = runs[j + 1], L = v ? rungs[runs[j]]! : null, from = L ? L.base + L.at[v][0] : q.start, n = L ? L.at[v][1] - L.at[v][0] : q.count, many = runs[j + 3]; if (L) wear(s.thin, s.thinFormat); else wear(index, format)
-          count.triangles += n / 3 * many; count.pieces++; if (n * many > HEAVY && r.way === 'solid') gpu.chooser.need(); if (veiled && index && n * many > HEAVY && slotAt >= 0) { o.getBoundingSphereAt(runs[j], _s); _s.radius += t.reach; o.getBoundingBoxAt(runs[j], _b).expandByScalar(t.reach); const a = gpu.chooser.sift(sight, gpu.copies, runs[j + 2], many, _s, _b, false, n, from); if (a) { sifted(slotAt, a[1]); pass.drawIndexedIndirect(gpu.chooser.answers.args, a[0]); continue } }
-          if (slotAt >= 0 && vb[slotAt] !== gpu.copiesOn) pass.setVertexBuffer(slotAt, vb[slotAt] = gpu.copiesOn, vo[slotAt] = 0); if (index) pass.drawIndexed(n, many, from, 0, runs[j + 2]); else pass.draw(n, many, from, runs[j + 2]) } if (runs.length) count.calls++ /* its pieces share everything, so that each costs next to nothing more */; continue
+          count.triangles += n / 3 * many; count.pieces++; if (n * many > HEAVY && r.way === 'solid') gpu.chooser.need(); if (veiled && (index || L) && n * many > HEAVY && slotAt >= 0) { o.getBoundingSphereAt(runs[j], _s); _s.radius += t.reach; o.getBoundingBoxAt(runs[j], _b).expandByScalar(t.reach); const a = gpu.chooser.sift(sight, gpu.copies, runs[j + 2], many, _s, _b, false, n, from); if (a) { sifted(slotAt, a[1]); pass.drawIndexedIndirect(gpu.chooser.answers.args, a[0]); continue } }
+          if (slotAt >= 0 && vb[slotAt] !== gpu.copiesOn) pass.setVertexBuffer(slotAt, vb[slotAt] = gpu.copiesOn, vo[slotAt] = 0); if (index || L) pass.drawIndexed(n, many, from, 0, runs[j + 2]); else pass.draw(n, many, from, runs[j + 2]) } if (runs.length) count.calls++ /* its pieces share everything, so that each costs next to nothing more */; continue
       }
       const by = (o.geometry as DrawnBy).drawnBy; if (by && index) { wear(index, format); pass.drawIndexedIndirect(gpu.here(by.buffer), by.at); count.calls++; count.triangles += s.count / 3 * by.about; continue }
       const g = r.geo, [from, n] = this.span(r); if (n <= 0) continue
