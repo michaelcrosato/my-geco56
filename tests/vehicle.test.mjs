@@ -60,7 +60,7 @@ test('whoever drives sits in one thing at a time, is put out of a wreck, and sta
     a.enter(hero); b.enter(hero); out.push(who()); crab.enter(hero); out.push(who()); a.enter(hero); await T(20); a.hurt(80); await T(5); out.push(who(), g.entities.includes(hero), !!hero.parent, hero.dist([2, 4]) < 4, [...log])
     g.checkpoint([20, 20]); b.enter(hero); await T(5); hero.die(); await T(20); out.push(who()); g.respawn(hero); await T(2); out.push(hero.alive, !!hero.parent, hero.dist([20, 20]) < 0.5); c.enter(hero); await T(5); hero.remove(); await T(2); out.push(who()); return out
   })
-  assert.deepEqual(r, ['|rp||', '|||rp', '||| hero', true, false, true, [], '||| hero', true, false, true, '||| hero']); await clean(s)
+  assert.deepEqual(r, ['|rp||', '|||rp', '||| hero', true, false, true, [], '||| hero', true, false, true, '|||']); await clean(s)
 })
 
 test('what drives between a chase camera and its own vehicle is seen through, whatever it is made of and with whoever sits in it', async () => {
