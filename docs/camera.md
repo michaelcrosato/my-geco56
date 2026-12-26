@@ -23,7 +23,7 @@ g.camera.look([12, 8, 12], [0, 1, 0], 40)                                    // 
 - **Parts of a level**: `g.camera.hint({ at: [40, 3, 0], r: 8, distance: 20, look: gate, share: 0.4 })` changes the view while the hero is there: `distance height pitch yaw fov`, or towards something. It glides there and back.
 - **Changing**: `follow` with another mode glides over (`blend: 0.7` seconds, 0 cuts).
 - **Cutscenes**: `await g.camera.shot(from, to, lookFrom, lookTo, seconds)` (docs: story). An entrance: `await g.camera.portrait(boss, { seconds: 3 })` films a face, or the whole of anything big, from a free place in front of it, without walls or ceilings between.
-- **Focus**: `g.render.pipeline.post.dof = 0.7` blurs what is nearer or farther than the target.
+- **Focus**: `g.render.pipeline.post.dof = 0.7` blurs what is nearer or farther than the target; `post.focus = 4` is sharp at four metres instead.
 - **Split screen**: `players: { max: 2, split: true }`, then `player.camera` for each.
 - **Left and right**: looking along +Z (yaw 0) +X is on the LEFT of the picture; `side` looks along -Z, there +X is on the right. Yaw grows to the left.
 - **Your own**: call `g.camera.look(from, at, fov)` in `g.frame` every time; the title keeps such a camera too. With steering, and how far it sees: docs engine.

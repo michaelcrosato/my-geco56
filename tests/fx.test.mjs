@@ -111,3 +111,28 @@ test('the first shot, chip and streak of a scene need no shader that was not mad
     const t = g.time; await new Promise((r) => { const f = () => g.time > t + 0.6 ? r() : requestAnimationFrame(f); f() }); return made().slice(was.length)
   }); assert.deepEqual(late, []); await s.close()
 })
+test('an effect goes out once, also where time stands still, and takes its light and its sparks along when it is put out', async () => {
+  const s = await play(`g.plane({ size: 60 }); g.camera.look([0, 4, -12], [0, 1, 0])`, { tool: { quality: 'high' } }); await s.run(0.2)
+  const r = await s.eval(async (g) => {
+    const { particles: P } = g.fx.system, seen = (n) => { for (let i = 0; i < n; i++) __geco.draw(1 / 60); return P.n }, ball = (x) => g.ball({ pos: [x, 0.3, 0], r: 0.3, body: 'none' }), r = {}
+    g.paused = true; g.fx('explosion', [0, 0.5, 0]); r.paused = [seen(1), seen(20)]; g.paused = false; await __geco.run(8)
+    g.speed = 0; g.fx('explosion', [0, 0.5, 0]); r.still = [seen(1), seen(20)]; g.speed = 1; await __geco.run(8)
+    const a = g.fx('fire', [0, 0, 0]); await __geco.run(1); const lit = a._lamp.power; a.stop(); await __geco.run(0.8); r.lamp = (a._lamp?.power ?? 0) / lit; await __geco.run(8)
+    const b = g.fx('fire', ball(0)); await __geco.run(1); b.stop(0.2); await __geco.run(0.4); const c = g.fx('fire', ball(9)); __geco.draw(1 / 60)
+    r.place = b._slot === c._slot && !b.alive; r.old = [...Array(P.n).keys()].filter((i) => P.d[i * 20] < 5).length; return r
+  })
+  assert.ok(r.paused[0] > 20 && r.still[0] > 20, JSON.stringify(r)); assert.equal(r.paused[1], r.paused[0]); assert.equal(r.still[1], r.still[0]); assert.ok(r.lamp < 0.1, `the light of a fire that is out: ${r.lamp}`); assert.deepEqual([r.place, r.old], [true, 0], 'sparks of the fire before'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a fire is heard by whoever comes near, goes on where it is carried, and a blow far from the first player looks and sounds the same to the second', async () => {
+  const s = await play(`g.plane({ size: 900 }); for (const p of g.players) { const h: any = p.entity = g.add(new THREE.Object3D(), { pos: [p.index * 300, 0, 0] }); p.camera.follow(h, 'third') } g.state.fire = g.fx('fire', [0, 0, 160])`, { config: `controls: ['jump'], players: { min: 2, max: 2, split: true }`, tool: { quality: 'high' } }); await s.run(0.5)
+  const r = await s.eval(async (g) => {
+    const { fire } = g.state, on = () => (fire._sound?.emitter?.heard ?? 0) > 0, r = { far: on() }, [one, two] = g.players, blow = (x) => { const n = g.audio.log.length, was = g.fx.system.particles.n; g.fx('hit', [x, 1, 2]); __geco.draw(1 / 60); return [g.audio.log.length > n, g.fx.system.particles.n - was] }
+    one.entity.pos.z = 158; await __geco.run(1.5); r.near = on(); fire.pos.x = 7; await __geco.run(0.1); r.carried = fire._sound?.emitter.pos.x; one.entity.pos.z = -60; await __geco.run(2.5); r.left = on(); one.entity.pos.z = 158; await __geco.run(1.5); r.back = on(); fire.stop(); await __geco.run(1); r.out = on(); r.first = blow(one.entity.pos.x); await __geco.run(2); r.second = blow(two.entity.pos.x); return r
+  })
+  assert.deepEqual([r.far, r.near, Math.round(r.carried), r.left, r.back, r.out], [false, true, 7, false, true, false], JSON.stringify(r)); assert.ok(r.second[0] && r.second[1] >= 5, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('what happens to somebody who rides is seen and heard where they sit', async () => {
+  const s = await play(`g.plane({ size: 300 }); const cart = g.box({ pos: [90, 1, 40] }); cart.attach(g.capsule({ h: 1.8, body: 'none', tag: 'man' }), [0, 1, 0]); g.camera.look([90, 4, 30], [90, 1, 40])`); await s.run(0.2)
+  const r = await s.eval((g) => { const man = g.find('man'), { particles: P } = g.fx.system, off = (x, z) => Math.hypot(x - 90, z - 40); g.fx('hit', man); g.sfx('coin', { at: man }); __geco.draw(1 / 60); const h = g.audio.log.find((x) => x.name === 'coin'); return { seen: P.n, far: Math.max(...[...Array(P.n).keys()].map((i) => off(P.d[i * 20], P.d[i * 20 + 2]))), lost: h.lost ?? '', at: off(h.at[0], h.at[2]) } })
+  assert.ok(r.seen > 3 && r.far < 4 && r.at < 0.5 && !r.lost, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
+})

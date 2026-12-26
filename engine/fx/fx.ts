@@ -129,6 +129,6 @@ export const fxPlugin: Plugin = {
     const step = sys.frame(dt, screen.stopped); decals.frame(step); ribbons.frame(step); ghosts.frame(step); bends.frame(step)
   },
   /** Another graphics card has taken the place of a lost one: it has none of the pictures. */
-  async card(g) { atlas.paint((await flipbooks(g)).books) },
+  async card(g) { atlas?.paint((await flipbooks(g)).books) /* it may be lost before there is any */ },
   sceneEnd() { sys.clear(); decals.clear(); ribbons.clear(); ghosts.clear(); bends.clear() },
 }

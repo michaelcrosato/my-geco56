@@ -240,7 +240,7 @@ export class Hud {
   /** @internal its size or contents changed */ dirty = true; /** @internal its part of the picture, in pixels of all of it */ area: Box = { l: 0, t: 0, r: 1, b: 1 }
   private world = div('ui-world'); private stacks = new Map<Spot, HTMLElement>(); private items = new Map<string, Item>(); private toasts = div('ui-toasts'); private marks: Mark[] = []; private signs: Sign[] = []; private lives = new Map<Entity, Life>(); private pops: Pop[] = []; private banners: (() => void)[] = []; private banned = false; private lessons: Lesson[] = []; private asked = new Map<string, number>()
   /** What it says goes by these names with the keeper of space: the warning, the messages, big lettering. */ private words = [{}, {}, {}] as const; private busyTill = 0; private now = 0; private check = 0; /** Whose health stands in the big bar. */ private chief?: Entity
-  private pv = new Matrix4(); private aimEl?: HTMLElement; private watch: ResizeObserver; private spare: Life[] = []
+  private pv = new Matrix4(); private aimEl?: HTMLElement; private aimed?: [Crosshair, HudCrosshairOptions]; private watch: ResizeObserver; private spare: Life[] = []
   constructor(readonly ui: Ui, readonly player: Player | null) {
     this.el.dataset.layer = this.world.dataset.world = this.world.dataset.off = ''; this.el.append(this.world, this.toasts); ui.el.insertBefore(this.el, ui.el.querySelector(':scope>.ui-talk,:scope>.ui-screen,:scope>.ui-wipe'))
     // The figures of a clock are not all as wide: a little less room than the widest needed so far moves nobody.
@@ -320,13 +320,13 @@ export class Hud {
     el.style.setProperty('--c', col); if (o.width) el.style.setProperty('--w', String(o.width)); if (o.segments) el.style.setProperty('--s', String(o.segments))
     let now = -1, want = 0, late = 0, hold = 0, fa = '', ta = '', tx = '', low = false; const min = o.low ?? 0.25, way = text.rtl ? -100 : 100 /* it empties towards the end of a line */
     const item: Item = { stir: o.keep ? undefined : 6, el, want: o.at ?? 'top-left', update: (dt) => {
-      const v = this.read(id, opt.value), max = opt.max === undefined ? 1 : this.read(id, () => call(opt.max!)), k = max > 0 ? clamp(v / max) : 0
+      const v = this.read(id, opt.value), max = opt.max === undefined ? 1 : this.read(id, () => call(opt.max!)), k = max > 0 ? v >= max ? 1 : clamp(v / max) || 0 /* not a number yet */ : 0
       if (now < 0) now = late = want = k
       if (item.stir !== undefined && k !== want && (Math.abs(k - want) > 0.015 || Math.floor(k * 4) !== Math.floor(want * 4)) || low && k > 0) item.stir = Math.max(item.stir ?? 0, 3.5); if (o.keep) item.stir = undefined
       if (k !== want) { if (k < want) hold = 0.4; want = k; const l = min > 0 && k <= min; if (l !== low) { el.classList.toggle('ui-low', low = l); if (l && k > 0 && opt.icon === 'heart' && late > 0 && !this.g.over && !this.calm) this.warning(this.ui.shell.word('lowhealth'), { icon: 'heart' }) } }
       now = Math.abs(now - want) < 0.002 ? want : damp(now, want, 18, dt); if (hold > 0) hold -= dt; else late = late > now ? Math.max(now, late - dt * 0.8) : now; if (late < now) late = now
       const a = `translateX(${((now - 1) * way).toFixed(1)}%)`, b = `translateX(${((late - 1) * way).toFixed(1)}%)`; if (a !== fa) fill.style.transform = fa = a; if (b !== ta) trail.style.transform = ta = b
-      if (number) { const s = num(Math.ceil(v)); if (s !== tx) number.textContent = tx = s }
+      if (number) { const s = num(Math.ceil(v) || 0); if (s !== tx) number.textContent = tx = s }
     } }; return this.put(id, item)
   }
   /** A number with an icon: coins, kills, ammunition. It hops when it changes. */
@@ -337,7 +337,7 @@ export class Hud {
     const item: Item = { stir: o.keep ? undefined : 6, el, want: o.at ?? 'top-right', update: (dt) => {
       const n = this.read(id, o.value), max = o.max === undefined ? undefined : this.read(id, () => call(o.max!))
       if (n !== was) { if (item.stir !== undefined && was !== undefined) item.stir = 4; if (was === undefined || typeof n !== 'number') shown = +n || 0; else v.animate?.([{ transform: 'none' }, { transform: `scale(${n > was ? 1.28 : 0.84})` }, { transform: 'none' }], { duration: 260, easing: 'ease-out' }); was = n }
-      if (typeof n === 'number') shown = Math.abs(shown - n) < 0.6 ? n : damp(shown, n, 14, dt)
+      if (typeof n === 'number') shown = Math.abs(shown - n) < 0.6 || !isFinite(shown - n) ? n : damp(shown, n, 14, dt)
       const t = typeof n !== 'number' ? String(n ?? '') : o.format ? String(this.read(id, () => o.format!(shown === n ? n : Math.round(shown)))) : num(shown === n ? n : Math.round(shown)); if (t !== s) text.data = s = t
       const x = max === undefined ? '' : ` / ${typeof max === 'number' ? num(max) : max}`; if (x !== m) more.textContent = m = x
     } }; return this.put(id, item)
@@ -353,7 +353,7 @@ export class Hud {
     return this.put(id, { el, want: o.at ?? 'top', gone: () => end?.cancel(), update: () => {
       if (word) { const l = typeof o.label === 'function' ? this.read(id, o.label) : o.label!; if (l !== w) { word.textContent = w = l; word.hidden = !l } }
       const down = o.from !== undefined, t = Math.max(0, o.value ? this.read(id, o.value) : down ? o.from! - (g.time - t0) : g.time - t0), whole = down ? Math.ceil(t) : Math.floor(t), last = down && t <= (o.warn ?? 10) && t > 0
-      const x = clock(whole); if (x !== s) v.textContent = s = x; if (last !== late) el.classList.toggle('ui-late', late = last); if (last && whole !== tick) { tick = whole; this.ui.sound('tick'); if (whole <= 5 && !this.g.over) this.warning(num(whole), { seconds: 1.05 /* until the next: else messages that wait would flash in between */ }) }
+      const x = clock(whole); if (x !== s) v.textContent = s = x; if (last !== late) el.classList.toggle('ui-late', late = last); if (last && whole !== tick && !this.g.over) { tick = whole; this.ui.sound('tick'); if (whole <= 5) this.warning(num(whole), { seconds: 1.05 /* until the next: else messages that wait would flash in between */ }) }
     } })
   }
   /**
@@ -459,7 +459,7 @@ export class Hud {
   }
   /** @internal Shows a lesson once more that has gone after a while without being done. False: there is none. */
   remind(text: string): boolean { const l = this.lessons.find((x) => x.text === text); if (!l) return false; if (l.quiet || l.away) { l.quiet = l.away = undefined; l.t = 0; this.teach() } return true }
-  /** @internal the picture was divided, or is whole again */ divided() { this.dirty = true; this.teach(); for (const s of this.signs) this.stick(s) }
+  /** @internal the picture was divided, or is whole again */ divided() { this.dirty = true; if (this.aimed && !this.player) this.crosshair(...this.aimed); this.teach(); for (const s of this.signs) this.stick(s) }
   /** Shows the lesson of now, never more than one. What everybody shall learn is counted here and shown in each part of a divided picture. */
   private teach() {
     if (!this.player && this.each()[0] !== this) { this.remove('$hint'); for (const h of this.each()) h.teach(); return }
@@ -589,14 +589,18 @@ export class Hud {
   /** The mark in the middle that shows where shots go. 'none' takes it away. */
   crosshair(kind: Crosshair = 'dot', o: HudCrosshairOptions = {}): void {
     const kinds: Crosshair[] = ['dot', 'cross', 'circle', 'brackets', 'none']; if (!kinds.includes(kind)) fail(`g.hud.crosshair('${kind}'): there is no such crosshair.`, suggest(kind, kinds)); check(o, 'HudCrosshairOptions', 'g.hud.crosshair')
-    this.aimEl?.remove(); this.aimEl = undefined; this.items.delete('crosshair'); if (kind === 'none') return
+    this.aimed = [kind, o]; this.aimEl?.remove(); this.aimEl = undefined; this.items.delete('crosshair')
+    // In a divided picture the middle is the seam: everybody has one in their own part.
+    const parts = this.parts(); for (const h of parts) h.crosshair(kind, o); if (kind === 'none' || parts.length) return
     const u = this.u, el = this.aimEl = div('ui-aim'), arm = (a: number) => `<div style="position:absolute;transform:rotate(${a}deg)"><i style="left:${7 * u}px;top:${-u}px;width:${9 * u}px;height:${2 * u}px"></i></div>`, hit = (a: number) => `<i style="left:${9 * u}px;top:${-1.25 * u}px;width:${11 * u}px;height:${2.5 * u}px;transform-origin:${-9 * u}px 50%;transform:rotate(${a}deg)"></i>`
     el.innerHTML = (kind === 'dot' ? `<i style="left:${-2.5 * u}px;top:${-2.5 * u}px;width:${5 * u}px;height:${5 * u}px;border-radius:50%"></i>` : kind === 'cross' ? [0, 90, 180, 270].map(arm).join('') + `<i style="left:${-u}px;top:${-u}px;width:${2 * u}px;height:${2 * u}px"></i>` : `<div class="ui-o" style="position:absolute;left:${-15 * u}px;top:${-15 * u}px;width:${30 * u}px;height:${30 * u}px;border:${2 * u}px solid currentColor;border-radius:${kind === 'circle' ? '50%' : 0};${kind === 'brackets' ? `border-left-color:transparent;border-right-color:transparent;clip-path:polygon(0 0,30% 0,30% 100%,70% 100%,70% 0,100% 0,100% 100%,0 100%)` : ''}"></div><i style="left:${-1.5 * u}px;top:${-1.5 * u}px;width:${3 * u}px;height:${3 * u}px;border-radius:50%"></i>`) + `<div class="ui-hit">${[45, 135, 225, 315].map(hit).join('')}</div>`
     if (o.color) el.style.color = o.color; this.el.appendChild(el); const arms = [...el.querySelectorAll<HTMLElement>(':scope>div>i')].filter((x) => !x.closest('.ui-hit')), ring = el.querySelector<HTMLElement>('.ui-o'); let was = -1
     if (o.spread) this.items.set('crosshair', { el, update: () => { const s = Math.round(clamp(this.read('crosshair', o.spread!)) * 40) / 40; if (s === was) return; was = s; for (const a of arms) a.style.transform = `translateX(${s * 22 * u}px)`; if (ring) ring.style.transform = `scale(${1 + s * 0.9})` } })
   }
+  /** The displays of everybody in a divided picture, when this one is for all. */
+  private parts(): Hud[] { const { g, ui } = this; return this.player || g.render.rigs.length < 2 ? [] : g.players.filter((p) => p.local && !p.bot).map((p) => ui.hudOf(p)) }
   /** Shows on the crosshair that a shot hit, in red when it killed. */
-  hit(kill = false): void { const h = this.aimEl?.querySelector<HTMLElement>('.ui-hit'); if (!h) return; h.style.color = kill ? 'var(--g-bad)' : ''; h.animate?.([{ opacity: 1, transform: `scale(${kill ? 1.7 : 1.35})` }, { opacity: 1, transform: 'none', offset: 0.35 }, { opacity: 0, transform: 'none' }], { duration: kill ? 420 : 240 }) }
+  hit(kill = false): void { for (const p of this.parts()) p.hit(kill); const h = this.aimEl?.querySelector<HTMLElement>('.ui-hit'); if (!h) return; h.style.color = kill ? 'var(--g-bad)' : ''; h.animate?.([{ opacity: 1, transform: `scale(${kill ? 1.7 : 1.35})` }, { opacity: 1, transform: 'none', offset: 0.35 }, { opacity: 0, transform: 'none' }], { duration: kill ? 420 : 240 }) }
   /** A row of slots: items, weapons, skills. */
   slots(id: string, o: HudSlotsOptions): HTMLElement {
     check(o, 'HudSlotsOptions', `g.hud.slots('${id}')`); const el = div('ui-it ui-slots'), list: { el: HTMLElement; icon?: string; n?: number; cd: number; sel: boolean; off?: boolean; q: HTMLElement; d: HTMLElement; pic: HTMLElement; k: HTMLElement; key?: string }[] = []
@@ -781,7 +785,7 @@ export class Hud {
     this.fly(dt)
   }
   /** How large popups are, by their words: numbers of as many figures are as wide. */ private sizes = new Map<string, [number, number]>()
-  /** @internal another size of the screen, or other letters */ anew() { this.dirty = true; this.sat = []; this.sizes.clear(); for (const p of this.pops) p.w = 0 }
+  /** @internal another size of the screen, or other letters */ anew() { this.dirty = true; if (this.aimed) this.crosshair(...this.aimed); this.sat = []; this.sizes.clear(); for (const p of this.pops) p.w = 0 }
   /** Words that jump up stay on the screen and beside messages and the display. Where several start at one place the older ones climb. */
   private fly(dt: number) {
     const { u, W, H } = this, { room } = this.ui, signs = this.marks.filter((m) => m.shown).map((m) => { const say = (m.o.label && !m.edge ? 16 : 0) + (m.far && m.text ? 15 : 0); return { l: m.x - 22 * u, t: m.y - (22 + (m.up ? say : 0)) * u, r: m.x + 22 * u, b: m.y + (22 + (m.up ? 0 : say)) * u } }), walls = this.titles.length || signs.length ? [...this.walls, ...this.titles, ...signs] : this.walls, live = this.pops.filter((p) => p.live).sort((a, b) => a.t - b.t)

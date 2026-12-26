@@ -10,7 +10,7 @@ struct Vary { uv: vec2f }
 `)
 /** A shader for the whole picture. Its code is a function: fn paint(uv: vec2f, px: vec2f) -> vec4f { … }. */
 export function effect(name: string, code: string, uniforms: Uniforms = {}, o: Partial<ShaderOptions> & { flags?: Flags } = {}) {
-  return new Shader({ blending: 0, depthTest: false, depthWrite: false, ...o, name, uniforms, code: `#include screen\n//!material\n${code}\n@fragment fn pixel(v: Vary) -> @location(0) vec4f { return paint(v.uv, v.clip.xy); }` })
+  return new Shader({ blending: 0, depthTest: false, depthWrite: false, ...o, name, uniforms, code: `#include screen\n//!material\n${code}\n@fragment fn pixelOfAll(v: Vary) -> @location(0) vec4f { return paint(v.uv, v.clip.xy); }` })
 }
 const u = <T>(value: T) => ({ value }), pic = () => u<any>(null), v2 = () => u(new Vector2()), v3 = () => u(new Vector3()), v4 = () => u(new Vector4())
 

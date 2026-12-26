@@ -28,14 +28,14 @@ async function unpack(blob: Blob, w: number, h: number, k: number): Promise<Imag
 export class Picture extends Texture {
   /** Pixels as it is drawn. */ wide = 0; high = 0; /** @internal */ k = 1; /** @internal */ file!: () => Promise<Blob>; /** @internal */ tiny?: ImageBitmap; /** @internal The pixels, until they are uploaded. */ full?: ImageBitmap; /** @internal */ spent = false; /** @internal */ home?: Pictures
   override set needsUpdate(v: boolean) { if (v && this.spent && this.home) void this.home.again(this); else super.needsUpdate = v }
-  override clone(): this { const c = super.clone(); if (this.home) { c.home = this.home; c.k = this.k; c.wide = this.wide; c.high = this.high; c.file = this.file; c.tiny = this.tiny; c.source = new Source(this.tiny ?? null); if (!this.tiny) (c as any).version = 0; c.onUpdate = this.onUpdate; c.spent = true; void this.home.again(c) } return c }
+  override clone(): this { const c = super.clone(); if (this.home) { c.home = this.home; c.k = this.k; c.wide = this.wide; c.high = this.high; c.file = this.file; c.tiny = this.tiny; c.source = new Source(this.tiny ?? null); if (!this.tiny) (c as any).version = 0; c.onUpdate = this.onUpdate && (() => c.spend()); c.spent = true; this.home.copies.push(new WeakRef<Picture>(c)); void this.home.again(c) } return c }
   /** @internal */ fill(b: ImageBitmap) { this.dispose(); this.full = b; this.spent = false; this.source.data = b; super.needsUpdate = true }
   /** @internal */ spend() { const b = this.full; if (!b) return; this.full = undefined; this.spent = true; if (this.tiny) this.source.data = this.tiny; b.close() }
 }
 
 export class Pictures {
   private all: Picture[] = []; private gpu?: Gpu; private open = 0; private busy = new Set<Promise<void>>(); private ready: Picture[] = []; private readonly quality: string
-  /** Those that a model or a material brings go to the graphics card ahead; the others may never get there. */ private ahead = new Set<Picture>()
+  /** @internal Copies with other settings, for as long as somebody has them. */ copies: WeakRef<Picture>[] = []; /** Those that a model or a material brings go to the graphics card ahead; the others may never get there. */ private ahead = new Set<Picture>()
   constructor(readonly manifest: Record<string, AssetMeta>, quality?: string) { this.quality = quality && quality in ROOM ? quality : machine().name }
   /** Decides how large each picture will be. Its size in the file is in the list of assets: the file itself may not be here yet. */
   plan(names: string[], file: (name: string) => Promise<Blob>): Map<string, Picture> {
@@ -71,7 +71,7 @@ export class Pictures {
   /** Once more from the file. What is drawn meanwhile shows the tiny copy, or what the graphics card still has. */
   again(p: Picture) { return this.track(this.load(p)) }
   /** All that the graphics card had, for another one. */
-  resend(): Promise<unknown> { return Promise.all(this.all.filter((p) => p.spent).map((p) => this.again(p))) }
+  resend(): Promise<unknown> { this.copies = this.copies.filter((x) => x.deref()); return Promise.all([...this.all, ...this.copies.flatMap((x) => x.deref() ?? [])].filter((p) => p.spent).map((p) => this.again(p))) }
   private track(p: Promise<void>): Promise<void> { const w = p.catch(() => {}).finally(() => { this.busy.delete(w) }); this.busy.add(w); return w }
   /** Is one being unpacked? */ get working() { return this.open > 0 || this.busy.size > 0 }
   /** Resolves when nothing is being unpacked. */ async settled() { while (this.busy.size) await Promise.all(this.busy) }

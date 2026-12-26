@@ -158,5 +158,5 @@ export const recordPlugin: Plugin = {
   },
   postTick(g) { const l = pens.get(g)!; for (let i = l.length - 1; i >= 0; i--) { const p = l[i]; if (!p.run.on || !g.entities.includes(p.e)) { p.run.on = false; l.splice(i, 1) } else if (--p.wait <= 0) { p.wait = HZ / RATE; p.run.note(p.e, p.own(), p.keep) } } },
   frame(g, dt) { const l = shades.get(g)!; for (let i = l.length - 1; i >= 0; i--) if (!l[i].frame(g.paused ? 0 : dt)) l.splice(i, 1) },
-  sceneEnd(g) { pens.set(g, []); shades.set(g, []) },
+  sceneEnd(g) { for (const p of pens.get(g)!) p.run.on = false; pens.set(g, []); shades.set(g, []) },
 }

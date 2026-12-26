@@ -3983,6 +3983,11 @@
    "doc": "",
    "members": [
     {
+     "name": "dispose",
+     "sig": "dispose()",
+     "doc": "The scene is over."
+    },
+    {
      "name": "flags",
      "sig": "flags: Flags",
      "doc": "Switches for the shaders of everything that takes light."
@@ -5523,7 +5528,7 @@
     {
      "name": "forward",
      "sig": "forward: Vector3",
-     "doc": "The way it looks, as a unit vector."
+     "doc": "The way it looks in the world, as a unit vector."
     },
     {
      "name": "goTo",
@@ -7852,6 +7857,11 @@
      "doc": "Asks for the shaders that make smaller copies of pictures of these makes. Whoever waits for shaders waits for these as well."
     },
     {
+     "name": "here",
+     "sig": "here(b: GPUBuffer): GPUBuffer",
+     "doc": "A buffer that a game or a part of the engine has made by itself, as it is on this card: another one, empty, if the card that had it was lost. Whoever asks for the same one gets the same one."
+    },
+    {
      "name": "lampGrid",
      "sig": "lampGrid: GPUBuffer",
      "doc": ""
@@ -7957,6 +7967,11 @@
      "doc": "Room for a thing, or for so many side by side."
     },
     {
+     "name": "spare",
+     "sig": "spare()",
+     "doc": "Is there room for the eyes of one more picture in this recording? If not, what there is of it goes to the card now: these pictures would see through the eyes of later ones. Not within a pass."
+    },
+    {
      "name": "split",
      "sig": "split()",
      "doc": "Hands over what is recorded so far and goes on with a new recording."
@@ -7975,6 +7990,11 @@
      "name": "time",
      "sig": "time: number",
      "doc": "Milliseconds the card needed for the last picture it told us about; 0 where it cannot say."
+    },
+    {
+     "name": "took",
+     "sig": "took: number",
+     "doc": "Milliseconds until a picture is finished that was handed over, on the mean of some: the card works no longer than that on one."
     },
     {
      "name": "touched",
@@ -12484,7 +12504,7 @@
     {
      "name": "cut",
      "sig": "cut()",
-     "doc": "Forget brightness adaptation, for a hard cut."
+     "doc": "Forget the last picture and what the eye was used to, for a hard cut."
     },
     {
      "name": "dust",
@@ -12598,8 +12618,8 @@
     },
     {
      "name": "stages",
-     "sig": "stages: Record<'lit' | 'solid' | 'late', ((p: Pipeline, view: View) => void)[]>",
-     "doc": "Steps of a view's picture that others add, called for every view while it is recorded. lit: its shadows and lamps are on the card, nothing is drawn yet. solid: everything solid is drawn, its depth can be read. late: what is seen through comes next, if there is any; where needsCopy says so, the picture of all that is solid can be read too. There they run compute shaders with work(), or paint with pass()."
+     "sig": "stages: Record<'lit' | 'solid' | 'late', (((p: Pipeline, view: View) => void) & { stays?: boolean })[]>",
+     "doc": "Steps of a view's picture that others add, called for every view while it is recorded. lit: its shadows and lamps are on the card, nothing is drawn yet. solid: everything solid is drawn, its depth can be read. late: what is seen through comes next, if there is any; where needsCopy says so, the picture of all that is solid can be read too. There they run compute shaders with work(), or paint with pass(). They end with the scene; stays: this one does not. Nor do those that a plugin adds when it is installed."
     },
     {
      "name": "sun",
@@ -13864,7 +13884,7 @@
     {
      "name": "gone",
      "sig": "gone: boolean",
-     "doc": "The card is lost, and another has not taken its place yet."
+     "doc": "The card is lost, and no other shows the game yet: time stands still."
     },
     {
      "name": "gpu",
@@ -13909,7 +13929,7 @@
     {
      "name": "paint",
      "sig": "paint(name: string, size: number | [number, number], code: string, uniforms?: Uniforms, o?: PaintOptions): Sheet & { again(): void }",
-     "doc": "Lets the graphics card paint a picture from a few lines of WGSL, for any material to wear: map: g.render.paint('tiles', 256, 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … }'). uv runs from 0 to 1 from the top left. Values come along as { heat: { value: 1 } } and are read as m.heat; after a change picture.again() paints it anew."
+     "doc": "Lets the graphics card paint a picture from a few lines of WGSL, for any material to wear: map: g.render.paint('tiles', 256, 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … }'). uv runs from 0 to 1 from the top left. Values come along as { heat: { value: 1 } } and are read as m.heat; after a change picture.again() paints it anew. It ends with the scene, unless the next one shows it too."
     },
     {
      "name": "pipeline",
@@ -14719,7 +14739,12 @@
     {
      "name": "drop",
      "sig": "drop()",
-     "doc": "Forgets it all and gives the room back."
+     "doc": "Forgets the last picture and gives the room back."
+    },
+    {
+     "name": "end",
+     "sig": "end()",
+     "doc": "Nobody looks through this eye any more."
     },
     {
      "name": "from",
@@ -14745,6 +14770,16 @@
      "name": "kept",
      "sig": "kept: boolean",
      "doc": "Is there a last picture?"
+    },
+    {
+     "name": "meter",
+     "sig": "meter(): [Sheet, Sheet]",
+     "doc": "Its light meter: what it said last, and what it says now. Every eye gets used to the light by itself, and goes on with that in a picture of another size."
+    },
+    {
+     "name": "metered",
+     "sig": "metered: number",
+     "doc": "After which cut its light meter began."
     },
     {
      "name": "next",
@@ -18797,7 +18832,7 @@
     {
      "name": "dispose",
      "sig": "dispose()",
-     "doc": "Gives back the buffer of its values. The lists belong to whoever made them."
+     "doc": "Gives back the buffer of its values, and does nothing any more, not even what it was last asked for: the sheets it writes may be gone too. The lists belong to whoever made them."
     },
     {
      "name": "gpu",
@@ -28434,7 +28469,7 @@
     "points": {
      "type": "number",
      "optional": true,
-     "doc": "First to this many points wins the round. Give points with match.point(player)."
+     "doc": "First to this many points wins the round, in teams all of them together. Give points with match.point(player)."
     },
     "seconds": {
      "type": "number",
@@ -38401,6 +38436,10 @@
    "sig": "lerp: (a: number, b: number, t: number) => number",
    "doc": ""
   },
+  "letGo": {
+   "sig": "letGo(s: Seat): void",
+   "doc": "Whoever dies in it falls out beside it, and whoever is no longer in the world leaves it empty. Either way nobody steers it any more."
+  },
   "noise2": {
    "sig": "noise2(x: number, y: number, seed?: number): number",
    "doc": "Smooth noise, about -1..1."
@@ -38432,6 +38471,10 @@
   "ringOf": {
    "sig": "ringOf: (u: object, p: Player) => number",
    "doc": ""
+  },
+  "seatOf": {
+   "sig": "seatOf: (e: Entity) => Seat",
+   "doc": "What somebody sits in, if they do."
   },
   "smooth": {
    "sig": "smooth: (a: number, b: number, v: number) => number",

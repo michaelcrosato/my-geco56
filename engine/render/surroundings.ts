@@ -52,7 +52,7 @@ export class Surroundings {
       deep.dispose(); many?.dispose()
     }
     gpu.begin()
-    if (!(source as Scene).isScene) for (let i = 0; i < 6; i++) { const x = this.rolls[i] ??= unroll(); x.uniforms.tSky.value = source; x.uniforms.side.value = i; x.uniforms.flip.value = (source as Texture).flipY ? 0 : 0; this.pipeline.pass(x, on(raw, i)) }
+    if (!(source as Scene).isScene) for (let i = 0; i < 6; i++) { const x = this.rolls[i] ??= unroll(); x.uniforms.tSky.value = source; x.uniforms.side.value = i; x.uniforms.flip.value = (source as Texture).flipY ? 1 : 0 /* its first row on the card is the lowest */; this.pipeline.pass(x, on(raw, i)) }
     P.halve(raw.tex, gpu.encoder); let k = 0
     for (let mip = 0; mip < steps; mip++) for (let i = 0; i < 6; i++) { const x = this.blurs[k++] ??= blur(), u = x.uniforms; u.tSky.value = raw; u.side.value = i; u.rough.value = 1 - Math.sqrt(1 - mip / (steps - 1)); u.taps.value = mip === steps - 1 ? taps * 2 : taps; u.width.value = n; this.pipeline.pass(x, on(env, i, mip)) }
     gpu.submit(); PICTURES.envMap.value = env; GLOBALS.gEnv.value.y = steps - 1; return env

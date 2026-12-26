@@ -32,7 +32,7 @@ export class Captions {
   private hear(name: string, o: any) {
     const { g } = this, at = o.at, e = at instanceof Entity ? at : undefined, text = wordFor(name.toLowerCase()), base = sourceOf(text); if (!base) return; const word = (g.config.menu || undefined)?.words?.[base] ?? text
     for (const p of g.players) {
-      const me = p.entity; if (!p.local || p.bot || !me || e === me || (e as any)?.parent === me) continue; const where = () => { if (e) return e.pos; return Array.isArray(at) ? _v.set(at[0], at.length > 2 ? at[1] : me.pos.y, at[at.length - 1]) : at?.x !== undefined ? _v.copy(at) : undefined }, q = where(); if (!q) continue
+      const me = p.entity; if (!p.local || p.bot || !me || e === me || (e as any)?.parent === me) continue; const where = () => { if (e) return e.place; return Array.isArray(at) ? _v.set(at[0], at.length > 2 ? at[1] : me.pos.y, at[at.length - 1]) : at?.x !== undefined ? _v.copy(at) : undefined }, q = where(); if (!q) continue
       const hunter = !!e?.brain && e.brain.hostile(me), rank = hunter ? 4 : WEIGHT[base] ?? 0; if (!rank) continue
       const d = q.distanceTo(me.pos), far = base === 'steps' ? 11 : /shot|explosion|scream|roar|alarm/.test(base) ? 60 : 17; if (d > far * Math.min(1.5, Math.max(0.6, o.volume ?? 1)) || d < (rank === 2 ? 2.4 : 0.7)) continue
       // The door one opens oneself is no news.
