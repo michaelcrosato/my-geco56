@@ -46,7 +46,9 @@ const shown = (on) => on === 'Game' ? 'g' : on === 'Pilot' || on === 'Translate'
 function memberText(m, done) {
   const refs = [...new Set([...m.sig.matchAll(/\b[A-Z]\w+\b/g)].map((x) => x[0]))].filter((n) => api().options[n]), call = /^\w+\(|=>/.test(m.sig)
   let out = `${shown(m.on)}.${inPlace(m.sig)}${m.doc ? '\n  ' + m.doc : ''}`
-  for (const r of refs) out += '\n' + optionList(r, done)
+  // A long list that only stands in for a name, as the recipe of a sound does, is told by its words: whoever wants it asks for it.
+  const long = (r) => refs.length > 1 && Object.values(api().options[r].props).filter((p) => !p.from).length > 24
+  for (const r of refs) out += '\n' + (long(r) && !done.has(r) ? `${r} (./geco docs ${r}): ${Object.keys(api().options[r].props).join(', ')}` : optionList(r, done))
   for (const n of new Set(kinds(m.sig))) {
     if (['Game', m.on].includes(n) || call && n === 'Entity') continue
     if (['Entity', 'Player'].includes(n)) { out += `\n  (./geco docs ${n})`; continue }
@@ -120,9 +122,11 @@ const VAGUE = /^(add|give|show|change|let|put|have|has|way|happens?|me|that|this
 /** And those that make a question of it. */
 const ASKS = /^(how|to|do|does|an?|the|i|my|your|of|in|on|for|and|with|what|which|when|where|why|is|are|can)$/i
 const root = (w) => { const r = w.replace(/(ings?|ies|ed|es|s|y)$/, ''); return r.length > 3 ? r : w }
+/** The page that shows a little of many others: a question is answered by those. */
+const TOUR = 'finish'
 /** Classes of the renderer that a game works with. The others stand behind everything else in a search. */
 const DRAWS = new Set(['CameraRig', 'Lamp', 'Maker', 'Piece', 'Sculpture', 'Materials', 'Quality', 'Render', 'Shader', 'Work'])
-const rows = () => { const a = api(), out = []; for (const t of topics()) for (const l of text(t.name).split('\n')) if (l.length > 8 && !/^[-|\s]+$|^```|^> |^import /.test(l)) out.push({ at: `docs ${t.name}`, l: l.replace(/^[-|]\s*/, '').trim(), k: 1.15 })
+const rows = () => { const a = api(), out = []; for (const t of topics()) for (const l of text(t.name).split('\n')) if (l.length > 8 && !/^[-|\s]+$|^```|^> |^import /.test(l)) out.push({ at: `docs ${t.name}`, l: l.replace(/^[-|]\s*/, '').trim(), k: t.name === TOUR ? 0.7 : 1.15 })
   for (const [c, x] of Object.entries(a.classes)) for (const m of x.members) if (m.doc || c === 'Game') out.push({ at: `${shown(c)}.${m.name}`, l: m.doc || m.sig, name: [c, m.name], k: c === 'Game' ? 1.2 : /^engine\/(gpu|render)\//.test(x.file) && !DRAWS.has(c) ? 0.45 : 1 })
   for (const [n, x] of Object.entries(a.exports)) if (x.doc) out.push({ at: `import { ${n} } from 'geco'`, l: `${x.sig.replace(/^(\w+): (\(.*?\)) => .*$/, '$1$2').replace(/\): .*$/, ')')}   ${x.doc}`, name: ['', n], k: 0.75 })
   for (const [n, o] of Object.entries(a.options)) for (const [k, p] of Object.entries(o.props)) if (!p.from) out.push({ at: `${n === 'GameConfig' ? 'game()' : n}.${k}`, l: p.doc || p.type, name: [n, k], k: 1 })
@@ -138,7 +142,7 @@ function search(what) {
   }
   list.sort((a, b) => b.score - a.score); const best = list[0].score, told = new Set(); if (!(best > 0)) return []
   // The page that has most of these words, and the rare ones above all; what stands in its title counts double. One line may answer, a page explains.
-  const page = topics().map((t) => { const low = ` ${text(t.name).toLowerCase()}`, top = low.slice(0, low.indexOf('\n', low.indexOf('\n> ') + 1) + 1); return { t, score: like.reduce((n, re, i) => n + rare[i] * (re.test(top) ? 2 : Math.min(1, (low.match(new RegExp(re, 'g'))?.length ?? 0) / 4)), 0) } }).sort((a, b) => b.score - a.score)[0]
+  const page = topics().filter((t) => t.name !== TOUR).map((t) => { const low = ` ${text(t.name).toLowerCase()}`, top = low.slice(0, low.indexOf('\n', low.indexOf('\n> ') + 1) + 1); return { t, score: like.reduce((n, re, i) => n + rare[i] * (re.test(top) ? 2 : Math.min(1, (low.match(new RegExp(re, 'g'))?.length ?? 0) / 4)), 0) } }).sort((a, b) => b.score - a.score)[0]
   const lines = list.filter((r) => r.score > best * 0.55 && !told.has(r.l) && told.add(r.l)).slice(0, 8).map((r) => {
     const low = r.l.toLowerCase(), i = Math.min(...words.map((w) => low.indexOf(w)).filter((x) => x >= 0), 9999), from = r.l.length < 280 || i > 9000 ? 0 : Math.max(0, r.l.lastIndexOf('. ', i) + 1)
     return `  ${r.at}: ${(from ? '…' : '') + r.l.slice(from, from + 280).trim()}${r.l.length > from + 280 ? '…' : ''}`
