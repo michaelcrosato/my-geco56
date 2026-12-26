@@ -44,7 +44,7 @@ export interface HookOptions {
 const FLIES = 62
 /** How hard it takes somebody along, m/s²; and what a rope makes of gravity, for a swing that goes by the book is a slow one. */
 const TAKES = 105, HEAVY = 1.5
-/** Somebody has hung up posts on purpose: what could be pulled counts as so much farther beside the aim, unless eyes are locked on it. */
+/** Somebody has hung up posts on purpose: what could be pulled counts as so much farther beside the aim, unless eyes are locked on it. With a crosshair one aims better than that. */
 const BEHIND = 0.3
 /** Nobody hauls more than this many kilograms, or anybody so many times as tall as he is. */
 const KILOS = 130, GIANT = 1.45
@@ -77,7 +77,7 @@ export class Grapple implements Tow {
     const add = (tags: string[], post: boolean) => { for (const t of tags) for (const x of g.all(t) as Entity[]) {
       if (x === e || x.data.$off || !x.visible || all.some((q) => q.x.e === x) || this.doing !== '' && this.doing !== 'back' && x === this.prey?.e || !post && e.team && x.team === e.team) continue; const had = x === this.sight?.e, s = rate(a, from, gripOf(x, _g), reach * (had ? 1.08 : 1)); if (s === Infinity) continue
       // What it has just let go of lies behind him; what he keeps his eyes on comes first.
-      all.push({ x: { e: x, post }, s: s - (had ? 0.14 : 0) + (post ? 0 : BEHIND) + (x === this.was && g.time - this.wasAt < 0.9 ? 0.8 : 0) - (x === held ? 2 : 0) })
+      all.push({ x: { e: x, post }, s: s - (had ? 0.14 : 0) + (post ? 0 : a.steep === 1 ? 0.08 : BEHIND) + (x === this.was && g.time - this.wasAt < 0.9 ? 0.8 : 0) - (x === held ? 2 : 0) })
     } }
     add(this.posts, true); if (pulls) add(this.pulls, false); all.sort((p, q) => p.s - q.s); for (const { x } of all.slice(0, 5)) if (g.physics.clear(from, gripOf(x.e, _g), [e, x.e, ...x.e.children])) return x
   }

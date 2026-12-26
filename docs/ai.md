@@ -22,7 +22,7 @@ The ground shows where the blow will land; whoever steps out, or has a wall betw
 ```ts
 g.brain(orc, { kind: 'melee', damage: 12, attacks: ['cone', 'charge', { kind: 'ring', r: 6, windup: 1.2, afflict: 'slow' }] })
 ```
-`cone` wide swing · `slam` heavy blow in front · `ring` wave with a safe middle · `charge` down a lane, stunned by walls · `leap` · `volley` several places in turn · `shot` aims along a line · `fan` spreads bolts · `burst` runs up and explodes. Sizes: `./geco docs AttackOptions`. From a state: `b.use('leap')`. At most `g.ai.most` attack one target at once.
+`cone` wide swing · `slam` heavy blow in front · `ring` wave with a safe middle · `charge` down a lane, stunned by walls, ends at edges · `leap` · `volley` several places in turn · `shot` aims along a line · `fan` spreads bolts · `burst` runs up and explodes. Sizes: `./geco docs AttackOptions`. From a state: `b.use('leap')`. At most `g.ai.most` attack one target at once.
 
 **To show players**: `signs: true` puts ? and ! over its head, `cone: true` draws what it sees.
 **Shooting**: someone with `e.arm('rifle')` aims and fires that gun, at a third of its damage unless you set `damage`; otherwise `shot: { model: 'arrow', speed: 30 }`.

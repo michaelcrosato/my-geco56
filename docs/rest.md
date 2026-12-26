@@ -36,10 +36,10 @@ A whole game of it: `./geco new my-game --from tea`.
 | The hook has a sign on what it would catch, a faint one on a post only just out of reach. On phones the sign is the button | `hook.on = false`: he has no hook yet |
 
 ## Shells
-`e.ward({ blocks: 0.8, breaks: 'fire' })` on anything with health, heroes too. `breaks`: `fire` (also what burns or explodes), `ice`, `poison`, `heavy`, `blast`, `shot`, `stomp`, `pound`, `thrown`, `hook`, `parry`, several in a list, or a kind of your own: `e.hurt(5, { from, kind: 'bell' })`. An attack that leaves something behind counts as well: `strike({ afflict: 'burn' })`. `holds: 60` takes that much of it first; without `breaks` any blow counts. `back: 12` is seconds until it is there again. `e.ward()` is the shell: `on`, `left`, `break()`, `mend()`; `e.ward(null)` takes it away.
+`e.ward({ blocks: 0.8, breaks: 'fire' })` on anything with health, heroes too. `breaks`: `fire` (also what burns or explodes), `ice`, `poison`, `heavy`, `blast`, `shot`, `stomp`, `pound`, `thrown`, `hook`, `parry`, several in a list, or a kind of your own: `e.hurt(5, { from, kind: 'bell' })`. What leaves something behind counts too: `strike({ afflict: 'burn' })`. `holds: 60` takes that much of it first; without `breaks` any blow counts. `back: 12` is seconds until it is there again. `e.ward()` is the shell: `on`, `left`, `break()`, `mend()`; `e.ward(null)` takes it away.
 
 ## The hook
-A press throws it at the best thing near where one looks; a little early or beside it counts too.
+A press throws it at whom one is locked on, else near where one looks, posts before foes; a little early or beside it counts too.
 - **Posts** (tag `post`, or `posts: ['branch', 'lamp']`): with a floor beside them he lands there, and runs on with the stick held; `jump` just before leaps higher. What hangs in the open flings him past; with the button held he swings on it, and letting go on the way up carries farthest. In the air the next one is in reach.
 - **`g.hook.post(at)`** makes one: `[x, z]` or a point on the ground a post, `[x, y, z]` in the air a ring. Any entity will do; `data.hook = [0, 2, 0]` is where it takes hold.
 - **Light things and foes** (`pulls: ['crate', 'enemy', 'pickup']`) come to him: crates of `g.carry` into his hands, pickups at once, foes dazed. Giants, bosses and what stands fast draw him to them. Tagged `nohook` it slips off.
