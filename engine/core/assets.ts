@@ -2,6 +2,7 @@ import { AnimationClip, DataTexture, LinearSRGBColorSpace, Object3D, RepeatWrapp
 import type { Gpu } from '../gpu/gpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
+import { library } from '../char/motion/clips'
 import type { Game } from '../game'
 import { closest, fail } from './errors'
 import type { First } from './first'
@@ -137,6 +138,7 @@ export class Assets {
     this.textures = this.pictures.plan(tex.map((k) => k.slice(8)), (name) => this.blob('texture', name))
     this.painting = Promise.all([...this.textures.values()].map((p) => this.pictures.load(p).then(step))); this.painting.catch(() => {}) // painted() says it
     const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder as any)
+    this.clips = library; for (const k of keys) if (k.startsWith('data:clips/')) Object.assign(this.manifest, library.open(await this.bytes('data', k.slice(5)))) // those of people come in one piece
     await Promise.all([...fonts.filter((k) => !first.includes(k)).map(face), ...glb.map(async (k) => {
       const [kind, name] = [k.slice(0, k.indexOf(':')) as AssetKind, k.slice(k.indexOf(':') + 1)], bytes = await this.take(kind, name, false)
       const gltf = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '')

@@ -313,13 +313,15 @@ export class Game {
     if (this.next?.still) { await this._follow(); return } const dt = STEP
     if (this._still > 0) { await this.stand(); return }
     this.inTick = true
+    // Before anything moves: what timers, tweens and g.update() move is drawn between two steps as well.
+    for (const e of this.entities) e._keep()
     this.hook('tick', dt)
     this.clock.advance(dt)
     for (const f of [...this.updates]) guard('g.update()', () => f(dt))
     if (this.config.update) guard('update', () => this.config.update!(this, dt))
     for (const e of [...this.entities]) {
       if (!e.alive && !e.tags.has('corpse')) continue
-      e._keep(); e.age += dt; if (e.safe > 0) e.safe -= dt
+      e._v0.copy(e.vel); e._jump = false; e.age += dt; if (e.safe > 0) e.safe -= dt
       this._step(e, dt)
       if (e.update) guard(`${e.label} update`, () => e.update!(dt, e))
       if (e.age >= e.life) e.remove()
@@ -335,7 +337,7 @@ export class Game {
   /** A step in which the world stands. */
   private async stand() {
     this._still--; this.inTick = true; for (const p of this.byOrder!) if (STANDING.has(p.name) && p.tick) guard(`${p.name} tick`, () => p.tick!(this, STEP))
-    for (const e of this.entities) e._keep(); this.inTick = false; if (this.next && (this.next.at -= STEP) <= this.clock.time) await this._follow()
+    for (const e of this.entities) { e._keep(); e._jump = false } this.inTick = false; if (this.next && (this.next.at -= STEP) <= this.clock.time) await this._follow()
   }
   /** @internal movement for entities without their own controller */
   _step(e: Entity, dt: number) { const x = e as any; if (x._route && !x._move) return; if (x._move) { const i = x.player?.input; if (i) i._own = true /* what the engine asks for is no button of the game's own */; guard(`${e.label} move`, () => x._move(dt)); if (i) i._own = false } else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }

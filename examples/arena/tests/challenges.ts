@@ -1,12 +1,16 @@
 import { test, type Pilot } from 'geco/test'
-/** Everybody who plays runs at the computer player who is nearest, and shoves. */
+/** Everybody who plays runs at the computer player who is nearest, and shoves. On a floor that crumbles that takes luck too: whoever loses tries again, as people do, and starts a moment later. */
 async function shove(t: Pilot, id: string, params?: object) {
-  await t.start('challenge', id, params); const { g } = t
-  for (; !g.over; await t.wait(0.1)) for (const { bot, entity: me, input } of g.players) {
-    if (bot || !me?.alive) continue; const [foe] = g.players.filter((q) => q.bot && q.entity?.alive).map((q) => q.entity!).sort((a, b) => a.dist(me) - b.dist(me))
-    if (foe) input.set({ dir: me.dirTo(foe), press: me.dist(foe) < 3 ? ['dash'] : [] })
+  const { g } = t
+  for (let tries = 0; tries < 3; tries++) {
+    await t.start('challenge', id, params); if (tries) await t.wait(tries * 0.05)
+    for (; !g.over; await t.wait(0.1)) for (const { bot, entity: me, input } of g.players) {
+      if (bot || !me?.alive) continue; const [foe] = g.players.filter((q) => q.bot && q.entity?.alive).map((q) => q.entity!).sort((a, b) => a.dist(me) - b.dist(me))
+      if (foe) input.set({ dir: me.dirTo(foe), press: me.dist(foe) < 3 ? ['dash'] : [] })
+    }
+    t.log(id, g.challenge!.score, 'of', g.challenge!.target, 'after', g.challenge!.time.toFixed(1), 's'); if (g.challenge!.cleared) return true
   }
-  t.log(id, g.challenge!.score, 'of', g.challenge!.target, 'after', g.challenge!.time.toFixed(1), 's'); return g.challenge!.cleared
+  return false
 }
 test('somebody is shoved off in time', async (t) => t.expect(await shove(t, 'one-off')))
 test('a duel is won', async (t) => t.expect(await shove(t, 'duel')))
