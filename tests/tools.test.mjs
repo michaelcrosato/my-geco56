@@ -98,6 +98,8 @@ test('t.picture saves a card for the menus', async () => {
 test('sheets: as few as can be read, upright pictures beside wide ones', async () => {
   const pic = (w, h) => sharp({ create: { width: w, height: h, channels: 3, background: '#88a' } }).png().toBuffer(), wide = await pic(640, 360), tall = await pic(195, 422), file = path.join(make(''), 's.jpg'), of = (x, k) => Array.from({ length: k }, (_, i) => ({ png: x, label: `${i}` }))
   assert.equal((await sheets([...of(wide, 12), ...of(tall, 3)], file)).length, 1); const many = await sheets(of(wide, 60), file); assert.ok(many.length > 1 && many.length < 4); for (const f of many) assert.ok((await sharp(f).metadata()).height <= 1500)
+  for (const [w, n] of [[1100, 2], [1200, 3], [1500, 2]]) await sheets(of(await pic(w, 400), n), file) // a picture alone in its row once came out a pixel wider than the sheet
+  const [three] = await sheets([await pic(1524, 957), await pic(1524, 462), await pic(1524, 462)].map((png, i) => ({ png, label: `three play, ${i}` })), file, { columns: 2 }); assert.equal((await sharp(three).metadata()).width, 1160)
 })
 test('balance adds up what the explorer found', () => {
   const foe = (met, beaten, seconds, taken) => ({ met, beaten, seconds, dealt: 0, taken }), out = balance([{ end: 'won', seconds: 60, foes: { goblin: foe(4, 4, 20, 8) } }, { end: 'lost', seconds: 30, killedBy: 'orc', foes: { goblin: foe(2, 1, 10, 4), orc: foe(1, 0, 12, 40) } }]).join('\n')
