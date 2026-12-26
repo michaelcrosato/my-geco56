@@ -81,11 +81,13 @@ export class Limb {
 /** How a foot is moved: by the pose alone, by the round of a gait, on its place while he stands, on a small step to where he stands now, by name on a rung or a wall, or over the ground with the pose while he rolls, slides or is pushed. */
 const FREE = 0, GAIT = 1, STAND = 2, STEP = 3, NAMED = 4, SLIDE = 5
 class Foot extends Limb {
+  // Its own shape at rest: toys and cartoon figures splay their feet, and not both alike.
+  /** Its ball and its heel, from the ankle. */ readonly toe = new Vector3(); readonly heel = new Vector3(); /** Metres from the heel to the ball, and from the ball to the ground. */ readonly size: number; readonly sole: number; /** How far round it points from straight ahead, in radians. */ readonly splay: number
   mode = FREE; /** Frames in this mode. Below 0: nothing is known of it. */ age = -1; /** It has a place on the ground, and is on it or a moment from it. */ on = false
 
   // As the pose has it on this frame, in the world.
   /** Ball of the foot over the ground, and its speed. */ readonly asked = new Vector3(); readonly pace = new Vector3()
-  /** Its heading, and how high its ball and its lowest point are over the floor of the model. */ head = 0; high = 0; low = 0
+  /** Which way it points, from heel to ball, and how high its ball and its lowest point are over the floor of the model. */ head = 0; high = 0; low = 0
   /** In the model: the way from hip to ankle, its length, and on which side of it the knee is. */ readonly line = new Vector3(); long = 0; readonly knee = new Vector3()
 
   // As it is drawn, in the world.
@@ -103,7 +105,9 @@ class Foot extends Limb {
   /** It came down before its turn. */ early = false; /** The leg ran out: it catches up in the air, and comes down again if its turn lasts long enough. */ gone = false; /** He has just landed: it has to come down within so many seconds. */ due = 0; /** The pose has had it on the ground since: from then on it may lift it. */ down = false; /** Metres the leg is too short. */ lack = 0
   /** How far it is off where he stands now: from 1 on it steps after. */ far = 0; /** The way from its place to where the pose has it. */ readonly apart = new Vector2()
   /** How high the recording let it hover when it came down last. */ hover = 0
-  constructor(name: LimbName, readonly first: number, readonly side: 0 | 1) { super(name) }
+  constructor(name: LimbName, readonly first: number, readonly side: 0 | 1, { off, hip }: Measures) {
+    super(name); const y = (i: number) => off[(first + i) * 3 + 1], ankle = hip.y + y(0) + y(1) + y(2), { toe } = this, i = first * 3 + 9; toe.set(off[i], off[i + 1], off[i + 2]); this.heel.set(-0.36 * toe.x, -ankle, -0.36 * toe.z); this.size = 1.36 * Math.hypot(toe.x, toe.z); this.sole = ankle + toe.y; this.splay = Math.atan2(toe.x, toe.z)
+  }
   clear() { this.mode = FREE; this.age = -1; this.held = this.on = this.stood = this.asks = this.told = this.early = this.gone = false; this.free = true; this.rest.clear(); this.off.set(0, 0, 0); this.twist = this.hover = this.due = this.far = this.room = this.moved = this.shift = this.picked = 0 }
 }
 class Hand extends Limb {
@@ -146,15 +150,15 @@ export class Limbs {
   /** Metres the hips are lowered, and how far they go along with hands, in the model. */ private low = 0; private readonly sway = new Vector3()
   /** Where the feet of the pose come down ahead of him, if it says so. */ private falls: readonly [number, number] | undefined
   /** Else learned from the last footfall, in the model: how far aside the ball comes down, and how far ahead of half the way that a foot stands. */ private wide: number; private fore: number
-  /** Lengths of the bones; left shoulder and hip at rest; the length of a leg, and of a foot from heel to ball; the ball over the ground at rest; the heel from the ankle. */
-  private readonly len: Float32Array; private readonly shoulder: Vector3; private readonly hip: Vector3; private readonly leg: number; private readonly foot: number; private readonly sole: number; private readonly heel: Vector3
+  /** Lengths of the bones, and of a leg; left shoulder and hip at rest. */
+  private readonly len: Float32Array; private readonly shoulder: Vector3; private readonly hip: Vector3; private readonly leg: number
   /** palms: the middle of each closed hand from its wrist, at rest (palmsOf). Without it they are guessed from the forearm, which is up to 6 cm out. */
   constructor(private readonly body: Measures, private readonly below: Below, palms?: readonly [V3, V3]) {
-    const { off, hip } = body, ankle = hip.y + off[B.thighL * 3 + 1] + off[B.thighL * 3 + 4] + off[B.footL * 3 + 1], toe = Math.hypot(off[B.toeL * 3], off[B.toeL * 3 + 2])
-    this.len = Float32Array.from({ length: 22 }, (_, i) => i ? Math.hypot(off[i * 3], off[i * 3 + 1], off[i * 3 + 2]) : 0); this.leg = this.len[B.footL] + this.len[B.footL - 1]; this.sole = ankle + off[B.toeL * 3 + 1]; this.heel = new Vector3(0, -ankle, -0.36 * toe); this.foot = 1.36 * toe
+    const { off, hip } = body
+    this.len = Float32Array.from({ length: 22 }, (_, i) => i ? Math.hypot(off[i * 3], off[i * 3 + 1], off[i * 3 + 2]) : 0); this.leg = this.len[B.footL] + this.len[B.footL - 1]
     const up = (to: Vector3, ...l: number[]) => { for (const i of l) to.add(_a.set(off[i * 3], off[i * 3 + 1], off[i * 3 + 2])); return to }; this.shoulder = up(new Vector3(hip.x, hip.y, hip.z), B.spine, B.middle, B.chest, B.shoulderL, B.armL); this.hip = up(new Vector3(hip.x, hip.y, hip.z), B.thighL)
     this.wide = Math.abs(off[B.thighL * 3]); this.fore = 0.15 * this.leg
-    this.feet = [new Foot('footL', B.thighL, 0), new Foot('footR', B.thighR, 1)]; const palm = (i: 0 | 1) => { const g = palms?.[i], f = this.len[B.handL]; return g ? new Vector3(g.x, g.y, g.z) : new Vector3(i ? -0.36 * f : 0.36 * f, -0.14 * f, 0) }
+    this.feet = [new Foot('footL', B.thighL, 0, body), new Foot('footR', B.thighR, 1, body)]; const palm = (i: 0 | 1) => { const g = palms?.[i], f = this.len[B.handL]; return g ? new Vector3(g.x, g.y, g.z) : new Vector3(i ? -0.36 * f : 0.36 * f, -0.14 * f, 0) }
     this.hands = [new Hand('handL', B.armL, 1, palm(0)), new Hand('handR', B.armR, -1, palm(1))]; this.all = { handL: this.hands[0], handR: this.hands[1], footL: this.feet[0], footR: this.feet[1] }
   }
   /** Forgets where everything was. */
@@ -190,9 +194,9 @@ export class Limbs {
     knee.set(off[i + 3], off[i + 4], off[i + 5]).applyQuaternion(_q.fromArray(G, b * 4)); const l = _b.set(off[i + 6], off[i + 7], off[i + 8]).applyQuaternion(_r.fromArray(G, b * 4 + 4)), wrong = _d.crossVectors(knee, l).dot(_e.set(1, 0, 0).applyQuaternion(_q)) < 0; l.add(knee).normalize()
     // The front of the thigh says it for a leg that is nearly straight. In a deep fold it points along the line itself, and there the place of the knee is enough.
     const front = _c.copy(AHEAD).applyQuaternion(_q); front.addScaledVector(l, -front.dot(l)).normalize(); knee.addScaledVector(l, -knee.dot(l)); knee.addScaledVector(front, 0.015 * this.leg * (1 - smooth(0.05, 0.15, knee.length() / this.leg)) - (wrong ? Math.min(0, knee.dot(front)) : 0)).applyQuaternion(_q.setFromUnitVectors(l, line)); knee.addScaledVector(line, -knee.dot(line))
-    turn.fromArray(G, f.first * 4 + 8); f.high = P[i + 10] * s; f.low = Math.min(f.high - this.sole * s, (P[i + 7] + _a.copy(this.heel).applyQuaternion(turn).y) * s)
+    turn.fromArray(G, f.first * 4 + 8); f.high = P[i + 10] * s; f.low = Math.min(f.high - f.sole * s, (P[i + 7] + _a.copy(f.heel).applyQuaternion(turn).y) * s)
     // Where it points its side tells: the toes of a foot that is thrown up behind him in a run point back.
-    turn.premultiply(this.turn); _a.set(1, 0, 0).applyQuaternion(turn); f.head = flat(_a.x, _a.z) > 0.2 ? Math.atan2(-_a.z, _a.x) : this.yaw
+    turn.premultiply(this.turn); _a.set(1, 0, 0).applyQuaternion(turn); f.head = (flat(_a.x, _a.z) > 0.2 ? Math.atan2(-_a.z, _a.x) : this.yaw) + f.splay
   }
   /** Where a foot goes on this frame: with the pose, or on its place. */
   private plan(f: Foot, p: BodyPose, now: Cue, dt: number, mode: number) {
@@ -213,14 +217,14 @@ export class Limbs {
     } f.age++
     if (mode === STEP) this.pass(f, S); else { _b.copy(S).add(f.rest.x); _b.y += this.under(f, _b, mode); this.lay(f, mode === FREE ? UP : f.lie, f.twist) } if (mode === FREE) return
     // It does not graze the ground on its way: until shortly before its turn it stays clear of it. Then it stands as soon as it is there, and the pose does not take it further.
-    const calm = flat(f.pace.x, f.pace.z) < 1 + 0.3 * flat(now.vel.x, now.vel.z), heel = _c.copy(this.heel).applyQuaternion(f.turn).multiplyScalar(s).add(f.ankle), gone = flat(_b.x - f.at.x, _b.z - f.at.z), soon = mode === STEP ? f.since > 0.6 * f.last && flat(_b.x - S.x, _b.z - S.z) < 0.04 * k : mode === GAIT ? turn ? f.rest.x.lengthSq() < 0.005 * k * k && (!f.gone || round < this.stand - 0.15) && (calm || round > 0.3 * this.stand) : !f.gone && calm && left < 0.07 && (gone > 0.06 * k || f.since > 0.1) : flat(f.rest.x.x, f.rest.x.z) < 0.06 * k, least = soon ? 0 : (f.gone ? 0.05 : f.rough ? 0.03 : 0.03) * Math.max(1, k) * clamp(gone / 0.025); if (f.rough || f.picked > 0 || f.gone && this.feet[1 - f.side].rough) this.pick(f, heel, least, soon, dt); let over = Math.min(_b.y - this.sole * s - this.under(f, _b, mode), heel.y - this.under(f, heel, mode)); if (over < least) { _b.y += least - over; f.ankle.y += least - over; over = least } if (mode === SLIDE) return
+    const calm = flat(f.pace.x, f.pace.z) < 1 + 0.3 * flat(now.vel.x, now.vel.z), heel = _c.copy(f.heel).applyQuaternion(f.turn).multiplyScalar(s).add(f.ankle), gone = flat(_b.x - f.at.x, _b.z - f.at.z), soon = mode === STEP ? f.since > 0.6 * f.last && flat(_b.x - S.x, _b.z - S.z) < 0.04 * k : mode === GAIT ? turn ? f.rest.x.lengthSq() < 0.005 * k * k && (!f.gone || round < this.stand - 0.15) && (calm || round > 0.3 * this.stand) : !f.gone && calm && left < 0.07 && (gone > 0.06 * k || f.since > 0.1) : flat(f.rest.x.x, f.rest.x.z) < 0.06 * k, least = soon ? 0 : (f.gone ? 0.05 : f.rough ? 0.03 : 0.03) * Math.max(1, k) * clamp(gone / 0.025); if (f.rough || f.picked > 0 || f.gone && this.feet[1 - f.side].rough) this.pick(f, heel, least, soon, dt); let over = Math.min(_b.y - f.sole * s - this.under(f, _b, mode), heel.y - this.under(f, heel, mode)); if (over < least) { _b.y += least - over; f.ankle.y += least - over; over = least } if (mode === SLIDE) return
     if (soon && (turn && over < 0.35 * k || over < 0.026 * k || mode === STEP && f.since >= f.last) && (f.lack < 0.04 * k || mode !== GAIT) || f.due > 0 && mode !== STEP && f.low < 0.4 * k && (mode !== GAIT || round > 0.7)) {
       if (mode === GAIT) { f.early = !turn; /* Not of one that came down too soon: it would come down sooner and sooner. */ if (turn) f.hover = clamp(f.low, -0.1 * k, 0.12 * k); this.learn(f, p, now) } this.land(f, now); if (mode !== GAIT) f.mode = STAND
     }
   }
   /** On steps and stones it is picked up over what is really there: under its ball, a little ahead of that, and under its heel. */
   private pick(f: Foot, heel: Vector3, least: number, soon: boolean, dt: number) {
-    const ball = _b.y - this.sole * this.s, x = _b.x, z = _b.z, v = flat(f.speed.x, f.speed.z), far = soon || v < 0.5 ? 0 : 0.16 * this.k / v; let need = 0, now = 0
+    const ball = _b.y - f.sole * this.s, x = _b.x, z = _b.z, v = flat(f.speed.x, f.speed.z), far = soon || v < 0.5 ? 0 : 0.16 * this.k / v; let need = 0, now = 0
     for (let i = 0; i < 3; i++) { const y = i > 1 ? heel.y : ball; if (!i && !far) continue; if (i > 1) _d.copy(heel); else _d.set(x + (i ? 0 : f.speed.x * far), y, z + (i ? 0 : f.speed.z * far)); if (!this.below(_d, 0.5 * this.k, 0.1, _way)) continue; const n = gripDrawn(_way, _d).y + least - y; need = Math.max(need, n); if (i) now = Math.max(now, n) }
     f.picked = Math.max(damp(f.picked, need, need > f.picked ? 55 : 14, dt), now); if (f.picked < 1e-4) f.picked = 0; _b.y += f.picked; heel.y += f.picked; f.ankle.y += f.picked
   }
@@ -279,7 +283,7 @@ export class Limbs {
     const top = gripDrawn(f.next, f.to).y; wayDrawn(f.next, f.next.out, f.then); f.ridge = Math.abs(level(f.to, f.then, this.root.x, this.root.z) - this.root.y) > 0.05 * k
     // On steps the whole foot needs room: a heel that would be in the step behind it goes further on, toes that would be in the next one stay back, and the ball does not stand on the very edge.
     if (f.mode === GAIT && !f.rough && !this.feet[1 - f.side].rough && Math.abs(top - y) < 0.03 * k && (!f.stood || Math.abs(top - level(f.at, f.up, at.x, at.z)) < 0.03 * k)) return
-    const long = this.foot * this.s, heel = this.edge(f, at, -long, 1), toes = heel ? 0 : this.edge(f, at, 0.4 * long, 1); let room = heel ? long + heel + 0.015 * k : toes ? toes - 0.4 * long - 0.01 * k : 0; if (!room) { const from = this.edge(f, at, -0.3 * long, -1), to = from ? 0 : this.edge(f, at, 0.15 * long, -1); room = from ? 0.3 * long + from : to ? to - 0.15 * long : 0 }
+    const long = f.size * this.s, heel = this.edge(f, at, -long, 1), toes = heel ? 0 : this.edge(f, at, 0.4 * long, 1); let room = heel ? long + heel + 0.015 * k : toes ? toes - 0.4 * long - 0.01 * k : 0; if (!room) { const from = this.edge(f, at, -0.3 * long, -1), to = from ? 0 : this.edge(f, at, 0.15 * long, -1); room = from ? 0.3 * long + from : to ? to - 0.15 * long : 0 }
     if (room && Math.abs(this.over(f, at, room)) < 0.03 * k) f.room = room
   }
   private walk(at: Vector3, g: Grip) {
@@ -292,8 +296,8 @@ export class Limbs {
   private edge(f: Foot, at: Vector3, far: number, way: 1 | -1) { if (way * this.over(f, at, far) < 0.03 * this.k) return 0; let a = 0, b = far; for (let i = 0; i < 4; i++) { const c = (a + b) / 2; if (way * this.over(f, at, c) < 0.03 * this.k) a = c; else b = c } return a || 1e-3 * Math.sign(far) }
   /** Lays a turn about the ground, and its slope, over that of the pose, and puts the ankle over the ball that stands in _b. pitch: heel up. */
   private lay(f: Foot, n: V3, twist: number, pitch = 0) {
-    const { off } = this.body, i = B.toeL * 3; f.over.setFromUnitVectors(UP, n as Vector3).multiply(_q.setFromAxisAngle(UP, twist)); f.turn.premultiply(f.over); if (pitch) f.turn.multiply(_q.setFromAxisAngle(_e.set(1, 0, 0), pitch))
-    f.ankle.set(off[i], off[i + 1], off[i + 2]).applyQuaternion(f.turn).multiplyScalar(-this.s).add(_b)
+    f.over.setFromUnitVectors(UP, n as Vector3).multiply(_q.setFromAxisAngle(UP, twist)); f.turn.premultiply(f.over); if (pitch) f.turn.multiply(_q.setFromAxisAngle(_e.set(1, 0, 0), pitch))
+    f.ankle.copy(f.toe).applyQuaternion(f.turn).multiplyScalar(-this.s).add(_b)
   }
   /** On its place. It rolls over the heel while the toes are up, and over the ball when the heel comes up. Leaves the ball in _b; returns how far it is turned against the pose. */
   private stay(f: Foot, mode: number, dt: number) {
@@ -303,8 +307,8 @@ export class Limbs {
     if (Math.abs(twist) > 0.9) { twist = 0.9 * Math.sign(twist); this.head(f, m, f.head + twist) } { const o = f.off, far = flat(o.x, o.z), e = Math.exp(-45 * dt); o.x *= e; o.z *= e; o.y *= Math.exp(-45 * dt * (1 - smooth(0.01, 0.04, far))) }
     // As long as the pose still moves its foot there is no use in stepping after, unless that is far by now.
     const x = f.asked.x + Math.sin(f.head) * f.shift - f.at.x, z = f.asked.z + Math.cos(f.head) * f.shift - f.at.z, calm = flat(x - f.apart.x, z - f.apart.y) < 0.4 * k * dt; f.apart.set(x, z); f.far = mode === STAND ? (calm ? 1 : 0.45) * (flat(x, z) / (0.09 * k) + Math.abs(twist) / 0.61 + (twist * (f.side ? 1 : -1) > 0.1 ? 0.05 : 0)) : 0
-    _b.copy(f.at).addScaledVector(f.up, this.sole * s).add(f.off); this.lay(f, f.up, twist); const toes = _a.copy(AHEAD).applyQuaternion(f.turn).dot(f.up)
-    if (toes > 0) { _c.copy(this.heel).applyQuaternion(f.turn).multiplyScalar(s).add(f.ankle); _d.set(Math.sin(f.head + twist), 0, Math.cos(f.head + twist)).applyQuaternion(_r.setFromUnitVectors(UP, f.up)).multiplyScalar(-this.foot * s).add(f.at).add(f.off).sub(_c); f.ankle.add(_d); _b.add(_d) } return twist
+    _b.copy(f.at).addScaledVector(f.up, f.sole * s).add(f.off); this.lay(f, f.up, twist); const toes = _a.copy(AHEAD).applyQuaternion(f.turn).dot(f.up)
+    if (toes > 0) { _c.copy(f.heel).applyQuaternion(f.turn).multiplyScalar(s).add(f.ankle); _d.set(Math.sin(f.head + twist), 0, Math.cos(f.head + twist)).applyQuaternion(_r.setFromUnitVectors(UP, f.up)).multiplyScalar(-f.size * s).add(f.at).add(f.off).sub(_c); f.ankle.add(_d); _b.add(_d) } return twist
   }
   private head(f: Foot, m: Matrix4 | null, way: number) { put(f.toes, into(f.here, m, _a.set(Math.sin(way), 0, Math.cos(way)), false)) }
   /** On a rung, on a wall, on an edge: with the ball on the place, the sole against it, and the knee up on the way there. */
@@ -314,8 +318,8 @@ export class Limbs {
     // On a bar the sole stands on it, toes to what it belongs to; on a wall they go up.
     const N = bar ? _w.copy(UP).addScaledVector(n, 0.25).normalize() : _w.copy(n), F = _u.copy(AHEAD).applyQuaternion(was); if (bar) F.copy(n).negate(); F.addScaledVector(UP, bar ? 0 : 0.3).addScaledVector(N, -F.dot(N)); if (F.lengthSq() < 0.02) F.copy(UP).addScaledVector(N, -N.y); F.normalize()
     _m.makeBasis(_c.crossVectors(N, F), N, F); f.turn.slerp(_q.setFromRotationMatrix(_m), e); f.over.copy(f.turn).multiply(was.invert())
-    _b.copy(S).add(f.rest.x).lerp(_a.copy(f.to).addScaledVector(N, this.sole * s + (bar ? 0.02 * k : 0)), e).addScaledVector(n, 0.08 * k * arc); _b.y += 0.06 * k * arc
-    const { off } = this.body, i = B.toeL * 3; f.ankle.set(off[i], off[i + 1], off[i + 2]).applyQuaternion(f.turn).multiplyScalar(-s).add(_b); f.on = false; f.twist = 0
+    _b.copy(S).add(f.rest.x).lerp(_a.copy(f.to).addScaledVector(N, f.sole * s + (bar ? 0.02 * k : 0)), e).addScaledVector(n, 0.08 * k * arc); _b.y += 0.06 * k * arc
+    f.ankle.copy(f.toe).applyQuaternion(f.turn).multiplyScalar(-s).add(_b); f.on = false; f.twist = 0
   }
   /** A small step from its old place to where he stands now. That is found once, with room for the whole foot. */
   private pass(f: Foot, S: Vector3) {
@@ -324,8 +328,8 @@ export class Limbs {
   }
   /** Comes down where it is drawn: on its heel if the toes are up, else on the ball. */
   private land(f: Foot, now: Cue) {
-    const { s, k } = this, h = f.head + f.twist, sin = Math.sin(h), cos = Math.cos(h), n = _d.copy((f.told ? f.then : now.floor.out) as Vector3), heel = _a.copy(AHEAD).applyQuaternion(f.turn).dot(n) > 0.03, low = _e; if (heel) low.copy(this.heel).applyQuaternion(f.turn).multiplyScalar(s).add(f.ankle); else low.copy(_b).addScaledVector(n, -this.sole * s)
-    const at = _x.copy(low); if (heel) at.addScaledVector(_a.set(sin, 0, cos).applyQuaternion(_r.setFromUnitVectors(UP, n)), this.foot * s); const went = f.mode === STEP ? f.room : f.moved; if (!f.asks /* a leg that ran out comes down again */ || this.astray(f, at.x - sin * went, at.z - cos * went) > (f.told && !f.rough ? 0.15 : 0.02) * k) this.look(f, at, now.floor.out); else f.room -= went
+    const { s, k } = this, h = f.head + f.twist, sin = Math.sin(h), cos = Math.cos(h), n = _d.copy((f.told ? f.then : now.floor.out) as Vector3), heel = _a.copy(AHEAD).applyQuaternion(f.turn).dot(n) > 0.03, low = _e; if (heel) low.copy(f.heel).applyQuaternion(f.turn).multiplyScalar(s).add(f.ankle); else low.copy(_b).addScaledVector(n, -f.sole * s)
+    const at = _x.copy(low); if (heel) at.addScaledVector(_a.set(sin, 0, cos).applyQuaternion(_r.setFromUnitVectors(UP, n)), f.size * s); const went = f.mode === STEP ? f.room : f.moved; if (!f.asks /* a leg that ran out comes down again */ || this.astray(f, at.x - sin * went, at.z - cos * went) > (f.told && !f.rough ? 0.15 : 0.02) * k) this.look(f, at, now.floor.out); else f.room -= went
     // Over an edge there is nothing: it stands as if the ground went on.
     if (!f.told) { const g = f.next, on = now.floor; g.host = on.host; const m = drawn(g); put(g.at, into(g, m, _a.copy(this.root), true)); put(g.out, into(g, m, _a.set(on.out.x, on.out.y, on.out.z), false)) }
     const g = f.next; f.next = f.here; f.here = g; const m = drawn(g); out(g, m, f.at.set(g.at.x, g.at.y, g.at.z), true); out(g, m, f.up.set(g.out.x, g.out.y, g.out.z), false)
@@ -334,7 +338,7 @@ export class Limbs {
     f.at.copy(at); put(g.at, into(g, m, at, true)); this.head(f, m, h)
     // Where the ground bends under a foot, as at the foot of a ramp, it lies on its ball and on what is under its heel.
     if (f.up.y < 0.998 || Math.abs(level(this.root, now.floor.out, f.at.x, f.at.z) - f.at.y) > 0.01 * k) {
-      const long = this.foot * s, F = _u.set(sin, 0, cos).applyQuaternion(_r.setFromUnitVectors(UP, f.up)), H = _d.copy(f.at).addScaledVector(F, -long), y = H.y; if (this.below(H, 0.3 * k, 0.05 * k, _way)) { const up = gripDrawn(_way, _f).y - y; if (up > 0.01 * k && up < 0.6 * long) { F.copy(f.at).sub(H.setY(y + up)).normalize(); f.up.crossVectors(F, _a.crossVectors(f.up, F)).normalize(); put(g.out, into(g, m, _a.copy(f.up), false)) } }
+      const long = f.size * s, F = _u.set(sin, 0, cos).applyQuaternion(_r.setFromUnitVectors(UP, f.up)), H = _d.copy(f.at).addScaledVector(F, -long), y = H.y; if (this.below(H, 0.3 * k, 0.05 * k, _way)) { const up = gripDrawn(_way, _f).y - y; if (up > 0.01 * k && up < 0.6 * long) { F.copy(f.at).sub(H.setY(y + up)).normalize(); f.up.crossVectors(F, _a.crossVectors(f.up, F)).normalize(); put(g.out, into(g, m, _a.copy(f.up), false)) } }
     }
     f.on = f.stood = true; f.free = f.down = f.gone = false; f.lack = Infinity; f.told = f.asks = false; f.far = f.room = f.moved = f.picked = 0
   }
@@ -360,21 +364,21 @@ export class Limbs {
   /** Takes hips, trunk, arms and head along, and the hip joints. */
   private shift(P: Float32Array, v: V3) { for (let i = 0; i <= B.thighL; i++) { P[i * 3] += v.x; P[i * 3 + 1] += v.y; P[i * 3 + 2] += v.z } const i = B.thighR * 3; P[i] += v.x; P[i + 1] += v.y; P[i + 2] += v.z }
   /** The ball in the space of the model, under the ankle that stands in _ankle. */
-  private balls(f: Foot, to: Vector3) { const { off } = this.body, i = B.toeL * 3; return to.set(off[i], off[i + 1], off[i + 2]).applyQuaternion(_q.copy(this.turn).invert().multiply(f.turn)).add(_ankle) }
+  private balls(f: Foot, to: Vector3) { return to.copy(f.toe).applyQuaternion(_q.copy(this.turn).invert().multiply(f.turn)).add(_ankle) }
   /** How long a leg may get: nearly straight, or as straight as the pose has it. */
   private reachOf(f: Foot) { return Math.max(0.985 * this.leg, Math.min(f.long, 0.998 * this.leg)) }
   /** Turns thigh, shin and foot so that the foot is on its place. */
   private bend(f: Foot, p: BodyPose, dt: number) {
     const { G, P } = p, { off } = this.body, { s } = this, i = f.first, a = i + 2, b = i + 3; _hip.fromArray(P, i * 3); by(_ankle.copy(f.ankle), this.undo, true); this.balls(f, _ball)
     // However high a step is that he runs up, his heels stay clear of his seat: lower, but no further ahead or behind, else a foot that passes under him would be thrown from one side of him to the other. Whoever rolls or climbs may be upside down: there they go straight away from it. Not into the ground: whoever gets up from a slide has it close below him.
-    if (!f.on) { const d = _a.copy(_ankle).sub(_hip), least = Math.min(f.long, (f.rough ? 0.36 : 0.45) * this.leg); if (d.length() < least) { const low = _c.set(0, -1, 0); if ((f.mode === FREE || f.mode === SLIDE) && d.lengthSq() > 1e-4) low.copy(d).normalize(); const has = d.dot(low), room = f.mode === FREE || f.mode === NAMED || low.y >= 0 ? 9 : Math.max(0, (by(_d.copy(_ball), this.m, true).y - this.under(f, _d, f.mode)) / s - this.sole) / -low.y, more = Math.min(room, Math.sqrt(Math.max(0, least * least - d.lengthSq() + has * has)) - has); _ankle.addScaledVector(low, more); _ball.addScaledVector(low, more) } }
+    if (!f.on) { const d = _a.copy(_ankle).sub(_hip), least = Math.min(f.long, (f.rough ? 0.36 : 0.45) * this.leg); if (d.length() < least) { const low = _c.set(0, -1, 0); if ((f.mode === FREE || f.mode === SLIDE) && d.lengthSq() > 1e-4) low.copy(d).normalize(); const has = d.dot(low), room = f.mode === FREE || f.mode === NAMED || low.y >= 0 ? 9 : Math.max(0, (by(_d.copy(_ball), this.m, true).y - this.under(f, _d, f.mode)) / s - f.sole) / -low.y, more = Math.min(room, Math.sqrt(Math.max(0, least * least - d.lengthSq() + has * has)) - has); _ankle.addScaledVector(low, more); _ball.addScaledVector(low, more) } }
     const turn = _t.copy(this.turn).invert(), foot = _s.copy(turn).multiply(f.turn), up = raise(_ball, _ankle, _hip, this.reachOf(f), f.on ? 1.05 : 0.3); if (up) foot.premultiply(_q.setFromAxisAngle(_axis, up))
     const lack = this.fold(i, _hip, _ankle, f.line, f.knee, _side.copy(f.knee).applyAxisAngle(UP, f.on ? 0.4 * f.twist : 0), 1) * s; this.set(p, i); foot.toArray(G, a * 4)
     _a.set(off[b * 3], off[b * 3 + 1], off[b * 3 + 2]).applyQuaternion(foot); for (let j = 0; j < 3; j++) P[b * 3 + j] = P[a * 3 + j] + _a.getComponent(j)
     _q.copy(turn).multiply(f.over).multiply(this.turn).multiply(_r.fromArray(G, b * 4)).toArray(G, b * 4)
     by(_b.fromArray(P, b * 3), this.m, true); f.speed.copy(_b).sub(f.ball).divideScalar(dt); f.ball.copy(_b)
-    const nearer = lack < f.lack; f.lack = lack; f.held = lack < 0.01 && (f.mode === NAMED ? f.t >= f.way && f.track.done >= 1 : f.on && f.off.lengthSq() < 1e-4); if (f.mode !== FREE && f.mode !== NAMED) this.seen.under = Math.max(this.seen.under, this.under(f, _b, f.mode) + this.sole * s - _b.y); if (!f.on) return
-    if (lack < 0.006 * this.k) { if (_a.copy(AHEAD).applyQuaternion(f.turn).dot(f.up) <= 0) this.seen.slip = Math.max(this.seen.slip, flat(_b.x - f.at.x - f.up.x * this.sole * s - f.off.x, _b.z - f.at.z - f.up.z * this.sole * s - f.off.z)); return }
+    const nearer = lack < f.lack; f.lack = lack; f.held = lack < 0.01 && (f.mode === NAMED ? f.t >= f.way && f.track.done >= 1 : f.on && f.off.lengthSq() < 1e-4); if (f.mode !== FREE && f.mode !== NAMED) this.seen.under = Math.max(this.seen.under, this.under(f, _b, f.mode) + f.sole * s - _b.y); if (!f.on) return
+    if (lack < 0.006 * this.k) { if (_a.copy(AHEAD).applyQuaternion(f.turn).dot(f.up) <= 0) this.seen.slip = Math.max(this.seen.slip, flat(_b.x - f.at.x - f.up.x * f.sole * s - f.off.x, _b.z - f.at.z - f.up.z * f.sole * s - f.off.z)); return }
     // He has just stepped on to it, and it is a little too far or too low still.
     if (nearer) return
     // The leg has run out: it lets go. Who goes on catches up in the air, who stands takes a step.
