@@ -121,7 +121,7 @@ export class Dress {
     const taken = [...hooks.map((h) => h.flags), this.own && m.flags].flatMap((x) => Object.keys(x || {})).find((k) => k in gpu.turns); if (taken) fail(`${where}: ${taken} is a switch that the engine turns for all shaders.`, 'Give your flag another name.')
     const values: Uniforms = this.own ? {} : valuesOf(m), pics: Uniforms = {}, f: Flags = this.flags = { ...(this.own ? m.flags : {}) }
     if (!this.own) {
-      Object.assign(f, { LIT: LIT.test(m.type), MATT: DULL.test(m.type) ? '1.0' : '0.0', FACETS: !!m.flatShading, BOTH: m.side === DoubleSide, OPAQUE: !m.transparent, ADD: m.blending === AdditiveBlending, NO_AIR: m.fog === false })
+      Object.assign(f, { LIT: LIT.test(m.type), MATT: DULL.test(m.type) ? '1.0' : '0.0', FACETS: !!m.flatShading, BOTH: m.side !== FrontSide /* seen from behind, it faces whoever sees it: a room is a box turned inside out */, OPAQUE: !m.transparent, ADD: m.blending === AdditiveBlending, NO_AIR: m.fog === false })
       if (m.map) { f.MAP = 1; pics.map = ref(() => m.map); f.UVMAT = moved(m.map) } if (m.alphaMap) { f.ALPHAMAP = 1; pics.alphaMap = ref(() => m.alphaMap) } if (m.normalMap && f.LIT) { f.NMAP = m.normalMap.format === 1030 ? 2 : 1; pics.normalMap = ref(() => m.normalMap) }
       if (f.LIT) { const { roughnessMap: r, metalnessMap: e, aoMap: a } = m; if (r && r === e && (a === r || !a)) { f.ORM = 1; pics.ormMap = ref(() => m.roughnessMap); if (!a) values.aoPower = { value: 0 } } else { if (a) { f.AOMAP = 1; pics.aoMap = ref(() => m.aoMap) } if (r) { f.ROUGHMAP = 1; pics.roughMap = ref(() => m.roughnessMap) } if (e) { f.METALMAP = 1; pics.metalMap = ref(() => m.metalnessMap) } } }
       if (m.emissiveMap) { f.GLOWMAP = 1; pics.emissiveMap = ref(() => m.emissiveMap) }
