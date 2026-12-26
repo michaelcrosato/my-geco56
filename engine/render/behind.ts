@@ -1,0 +1,242 @@
+// The view from behind somebody on foot, as a careful operator with a crane would lead it. He knows what comes next, and goes by that. A hop
+// that ends where it began he lets pass; a landing higher up or further down he meets in time. Whoever runs fast is given room, and down a
+// slope he looks down it. Before a wall comes between the two he has closed up; out of a corner he goes over the top, and turns only where
+// that does not help, for as the view turns, the stick in the player's hand means another way. So he never turns by himself while somebody
+// flies, holds on to something or skids, nor just after. All of it runs in frames and is seen on this machine only: rules hear of a camera
+// by nothing but its yaw and its pitch.
+import { Vector3 } from 'three'
+import type { Entity } from '../core/entity'
+import { angleTo, clamp, damp, lerp, wrapAngle } from '../core/math'
+import type { CameraRig } from './camera'
+
+/** Metres, seconds, radians; rates are 1/s. It is read on every frame, so it may be changed while playing. */
+export const OPERATOR = {
+  /** Share of a hop that the picture goes along with, and how many metres above and below the ground he left it goes along with all of it. */ hop: [0.35, 2.2, 0.8],
+  /** A landing so much higher or lower is another one: the picture sets out for it so many seconds before. */ landing: [0.6, 0.25],
+  /** How soon it is as high as it wants to be, and down with somebody who has ducked for so many seconds. */ high: 8, duck: [5, 0.25],
+  /** Radians a second it comes round behind him at a run: for keys and controllers, and for thumbs on glass, which have more to do. */ turn: [0.9, 1.4],
+  /** That needs so many seconds on his feet, and since the player looked about himself. Whoever has used the mouse in the last so many seconds turns the view alone. */ after: [0.5, 1.2, 8],
+  /** How soon it has turned to whom he faces, and radians a second at most: he may run past right beside them. */ lock: [7, 3.6],
+  /** At a sprint: degrees wider, share further off, share further ahead of him; and how soon. */ sprint: [5, 0.08, 0.64, 1.5],
+  /** Share of a slope that it looks down, and up; and radians it looks down in a deep fall. */ slope: [0.5, 0.3], fall: 0.3,
+  /** Closes up on him at m/s at most, and moves off again. */ close: 24, open: 3.4,
+  /** Metres that it wants behind what it looks at. */ past: 0.8,
+  /** Seconds that a post may stand between the two, or a wall that it is about to look over. */ patience: [0.5, 0.35],
+  /** Radians a second it turns out of a corner, with some room and with next to none, once it has found nothing better for so many seconds. */ corner: [1, 1.8, 0.35],
+}
+/** What the view needs from somebody, whoever he is: a character, a creature, a model of a game's own. */
+type Walks = Entity & { eye?: number; height?: number; radius?: number; speed?: number; sprintSpeed?: number; swimming?: boolean; crouching?: boolean; model?: { visible: boolean }; mover?: { grounded: boolean; s: { height: number } }; player?: any; motion?: { name: string }; skills?: { state: string }; cues?: any; pivot?: any; runner?: any }
+/** Where he is, as far as the view minds. rides: somebody or something else moves him. */
+type Where = 'ground' | 'down' | 'air' | 'hold' | 'water' | 'rides'
+/** Moves in which he has a hold on something: the view goes up and down with him. */
+const HOLDS = new Set(['wall', 'hang', 'pull', 'climb', 'rope', 'rail', 'zip', 'glide'])
+/** Where it looks for room: so many radians higher, one beside the other, and the place among them of where it would like to be; and so many round, at a few heights. The steepest it ever looks down. */
+const RISE = [-0.36, -0.24, -0.12, 0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.05, 1.2], N = RISE.length, HOME = 3, ROUND = [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1, 2.7, -2.7], AT = [0, 0.3, 0.7], STEEP = 1.38
+const ALWAYS = () => true, NEVER = () => false
+/** Metres a second to go so many metres in so many seconds, or as fast as it can still brake. */
+const hurry = (far: number, time: number, brake: number) => far > 0 ? Math.max(far / time, Math.sqrt(2 * brake * far)) : 0
+const _a = new Vector3(), _b = new Vector3(), _d = new Vector3(), _k = new Vector3()
+
+/** A spring that does not swing: goes to a place that may move itself, by so much a second, and is as fast as that when it is there. */
+export class Ease {
+  x = 0; v = 0
+  set(x: number) { this.v = 0; return this.x = x }
+  to(at: number, rate: number, dt: number, going = 0) { const e = this.x - at + going * dt, w = this.v - going, c = w + rate * e, k = Math.exp(-rate * dt); this.v = (w - c * rate * dt) * k + going; return this.x = at + (e + c * dt) * k }
+}
+
+/** Carries on over a leap: what is left of it dies away. */
+class Glide {
+  private readonly was = new Vector3(); private readonly left = new Vector3()
+  /** p has come here by its own ways; seen from a place that goes along with him it may have leapt. fast: m/s that it means to go. free: is there nothing in the way from where it was? */
+  over(p: Vector3, at: Vector3, dt: number, fresh: boolean, fast: number, free: (from: Vector3, to: Vector3) => boolean, within: (p: Vector3) => boolean) {
+    const { was, left } = this, x = p.x - at.x, y = p.y - at.y, z = p.z - at.z, d = Math.hypot(x - was.x, y - was.y, z - was.z); if (fresh) left.set(0, 0, 0); else if (d > 0.1 + (11 + fast) * dt) { _k.copy(p).add(left); if (free(_b.set(at.x + was.x, at.y + was.y, at.z + was.z).add(left), _k)) left.add(_b.set(was.x - x, was.y - y, was.z - z)); else left.set(0, 0, 0) }
+    was.set(x, y, z); left.multiplyScalar(Math.exp(-14 * dt)); if (left.lengthSq() < 1e-4) return; p.add(left); if (within(p)) { p.sub(left); left.set(0, 0, 0) }
+  }
+}
+
+export class Behind {
+  // What he does.
+  private on: Where = 'ground'; private y = 0; private tall = 1; private end: { t: number; y: number } | null = null
+  // How high it looks: the feet it goes by, the ground he left, metres a second he goes up on foot, and its own place over his feet.
+  private readonly feet = new Ease(); private level = 0; private climb = 0; private was = 0; private readonly head = new Ease(); private ducked = 0
+  private readonly lead = new Vector3(); private quick = 0; private slope = 0; private readonly tilt = new Ease(); private toward = 0
+  /** Seconds on his feet; radians a second it turns by itself. */ private free = 0; private spin = 0
+  // Room: share of the distance it has and m/s it changes; radians higher for more of it, and where that shall go; the yaw it turns to; how long something has been between.
+  private share = 1; private pull = 0; private readonly over = new Ease(); private up = 0; private goal = NaN; private wait = 0; private calm = 0; private kept = 1; /** Metres it looks past him, where a wall is right behind his back. */ private past = 0
+  /** How far it can go at each height, where he is and where he will be in a moment; whose turn it is to be looked at again. */ private readonly now = new Float64Array(N); private readonly then = new Float64Array(N); private turnOf = 0
+  // The search round about, a few looks on each picture: which come next, the best so far; what the best without turning is worth, and for how long that has been little.
+  private j = 0; private other = -9; private otherWay = 0; private worth = 1; private poor = 0
+  private who?: Entity; private thin = 0.18; private dist = 5; private readonly seat = new Vector3(); /** The middle of his chest. */ private readonly chest = new Vector3(); private readonly soon = new Vector3(); private readonly later = new Vector3(); /** His chest then. */ private readonly mid = new Vector3(); private readonly next = new Vector3()
+  /** What is left of a leap of the eye, and of what it looks at, and where both were on the last picture, seen from his chest. */ private readonly eyes = new Glide(); private readonly looks = new Glide()
+  // Two who fight: which shoulder it looks over, eased from -1 (left) to 1, how long the other one has been better, radians beside the line between them, and what lies between.
+  /** 1 while its hero fights at close quarters. */ brawl = 0; private hand = 1; private handTo = 1; private narrow = 0; private open = 0; private readonly apart = new Vector3()
+  constructor(private readonly rig: CameraRig) {}
+
+  /** Places the eye for this picture. Gives degrees from top to bottom. */
+  frame(dt: number, T: Walks, height: number | undefined, base: { distance: number; pitch: number; lag: number; lead: number }, fov: number): number {
+    const { rig } = this, { g, o, aim, fresh, three: cam } = rig, at = T.drawnAt, v = T.vel, speed = Math.hypot(v.x, v.z), run = Math.max(2, T.speed ?? 5); this.read(T)
+    const h = height ?? 1.5, quick = T.sprintSpeed ? clamp((speed - run) / Math.max(0.5, T.sprintSpeed - run), 0, 1.3) : 0; this.quick = fresh ? quick : damp(this.quick, quick, OPERATOR.sprint[3], dt)
+    this.rise(dt, T, h); this.slopes(dt, v, speed)
+    const long = (o.lead ?? base.lead) * (1 + OPERATOR.sprint[2] * this.quick) * Math.min(1, speed / run) / Math.max(0.3, speed); if (fresh) this.lead.set(0, 0, 0); else { const k = 1 - Math.exp(-2.5 * dt), s = speed > 0.3 ? long : 0; this.lead.x += (v.x * s - this.lead.x) * k; this.lead.z += (v.z * s - this.lead.z) * k }
+    const to = _a.set(at.x + this.lead.x, this.feet.x + this.head.x, at.z + this.lead.z), A = rig.asks(to, _b.copy(at), fov, dt); fov = A.fov
+    if (fresh) aim.copy(to); else { const k = 1 - Math.exp(-(o.lag ?? base.lag) * dt); aim.x += (to.x - aim.x) * k; aim.z += (to.z - aim.z) * k; aim.y = to.y } if (o.bounds) { aim.x = clamp(aim.x, o.bounds[0], o.bounds[2]); aim.z = clamp(aim.z, o.bounds[1], o.bounds[3]) }
+    this.turn(dt, T, speed, run)
+
+    const locked = rig.locked?.alive ? rig.locked : undefined, foe = (locked ?? (rig.rival?.alive ? rig.rival : undefined)) as Walks | undefined; this.brawl = damp(this.brawl, locked ? 1 : rig.duel, 2.6, dt)
+    // Whoever runs towards the view needs more room before them, and so does whoever is fast.
+    const way = rig.yaw + A.swing, tilt = A.tilt + this.tilt.x * (1 - A.firm), pitch = clamp(rig.pitch + tilt + 0.11 * this.brawl, -1.4, 1.3); this.toward = damp(this.toward, speed > 1 ? clamp(-(v.x * Math.sin(way) + v.z * Math.cos(way)) / Math.max(3, run)) : 0, 1.8, dt)
+    let dist = rig.distance * A.far * (1 + 0.16 * this.toward) * (1 + OPERATOR.sprint[1] * this.quick * (1 - this.brawl)) * (locked ? 1.2 : 1 + 0.14 * this.brawl), side = o.shoulder ?? 0, lift = 0
+    if (foe && this.brawl > 0.01) { side = this.face(foe, o.shoulder, dist, way, dt); const giant = clamp((foe.height ?? 1.8) / 1.8 - 1, 0, 1.6) * this.brawl; dist *= 1 + 0.2 * giant; lift = 0.07 * giant } else { this.apart.multiplyScalar(fresh ? 0 : Math.exp(-4 * dt)); this.open = 0; if (o.shoulder === undefined) side = 0.62 * this.brawl * this.hand }
+    const S = this.seat.copy(aim); if (side) { S.x -= Math.cos(rig.yaw) * side; S.z += Math.sin(rig.yaw) * side }
+
+    let up = Math.min(1.3, pitch + lift), d = dist; if (o.collide !== false) { d = this.room(dt, T, way, up, dist); up = Math.min(STEEP, up + this.over.x) } fov += OPERATOR.sprint[0] * this.quick * (1 - this.brawl)
+    if (o.collide !== false && fov < 75) fov += 20 * clamp((Math.min(2.3, rig.distance * 0.6) - d) / 1.2) // close up, a wider view keeps all of him in the picture
+    const w = fresh ? rig.yaw + A.swing : way, c = Math.cos(up); cam.position.set(S.x - Math.sin(w) * c * d, S.y + Math.sin(up) * d, S.z - Math.cos(w) * c * d)
+    if (o.collide !== false) { _a.set(at.x, this.feet.x, at.z); this.eyes.over(cam.position, _a, dt, fresh, Math.abs(this.pull), this.open_, this.within); this.looks.over(S, _a, dt, fresh, 0, ALWAYS, NEVER) }
+    // Too close to a wall behind it: look past the character instead of into its head.
+    if (T.model) { const p = cam.position, r = T.radius ?? 0.4, high = clamp(p.y, this.y + r, this.y + (T.height ?? 1.8) * this.tall - 0.1); T.model.visible = (p.x - at.x) ** 2 + (p.y - high) ** 2 + (p.z - at.z) ** 2 > (r + 0.3) ** 2 }
+    const floor = g.terrainHeight?.(cam.position.x, cam.position.z); if (floor !== undefined && cam.position.y < floor + 0.35) cam.position.y = floor + 0.35
+    cam.lookAt(_k.copy(S).add(this.apart))
+    // Close above him it looks down at him, not past him.
+    if (d < 2.4) { const q = this.chest, e = cam.position, on = (q.x - e.x) * Math.sin(w) + (q.z - e.z) * Math.cos(w), dip = (Math.atan2(e.y - q.y, Math.max(0.1, on)) - up) * Math.min(1, 2.4 - d) * 0.7; if (dip > 0) cam.rotateX(-dip) }
+    rig.focus = d; return fov
+  }
+
+  /** Where he is, and what comes next. People say so in their cue, others are asked what stands in them. */
+  private read(T: Walks) {
+    const q = T.cues?.now, M = T.mover, S = T.skills?.state ?? ''; this.y = T.drawnAt.y + (q && !T.parent ? T.pivot.position.y : 0)
+    this.on = T.parent || !M ? 'rides' : T.swimming ? 'water' : HOLDS.has(S) || q?.on === 'hold' ? 'hold' : M.grounded ? q?.on === 'down' ? 'down' : 'ground' : 'air'
+    this.tall = this.on === 'water' ? 0.4 : q ? q.tall : T.runner ? M!.s.height / T.runner.b.full : 1; this.end = this.on === 'air' && !S && q ? q.landing : null
+  }
+
+  // ---- how high it looks ----
+  private rise(dt: number, T: Walks, h: number) {
+    const { feet, y, on } = this, [part, over, under] = OPERATOR.hop, [other, before] = OPERATOR.landing, { fresh } = this.rig, vy = T.vel.y; let want = y, going = 0
+    if (fresh || Math.abs(y - feet.x) > 14) { feet.set(this.level = y); this.climb = 0 }
+    else if (on === 'air') {
+      const L = this.end; if (L && L.t < before && Math.abs(L.y - this.level) > other) this.level = L.y
+      // In the middle of its zone he may move about in the picture; at its rim he takes it along.
+      const u = y - this.level, out = u > over ? u - over : u < -under ? u + under : 0; want = this.level + part * (u - out) + out; going = vy * (out ? 1 : part)
+    } else {
+      const s = dt > 0 ? (y - this.was) / dt : 0; if (Math.abs(y - this.was) < 0.35) this.climb = damp(this.climb, clamp(s, -12, 12), 10, dt); going = this.climb; this.level = y
+    }
+    if (on === 'air') this.climb = 0; this.was = y; if (dt > 0) feet.to(want, OPERATOR.high, dt, going)
+    // Down with whoever ducks: at once with a crouch and a slide, for they go under something; a roll is over before the view could follow.
+    const H = T.height ?? 1.8, low = this.tall < 0.95, tall = low && (this.ducked += dt) < OPERATOR.duck[1] && !T.crouching && T.skills?.state !== 'slide' ? 1 : this.tall; if (!low) this.ducked = 0; const to = Math.min(h * tall, Math.max(0.2, H * tall - 0.2)); if (fresh) this.head.set(h); else if (dt > 0) this.head.to(to, T.skills?.state === 'slide' ? 9 : OPERATOR.duck[0], dt)
+  }
+  /** Down a slope it looks down, up a slope a little up; in a deep fall to where he will land. */
+  private slopes(dt: number, v: Vector3, speed: number) {
+    const { rig, on } = this; if (rig.fresh) this.slope = this.tilt.set(0)
+    if ((on === 'ground' || on === 'down') && speed > 1.2) this.slope = damp(this.slope, clamp(this.climb / speed, -1.2, 1.2) * (v.x * Math.sin(rig.yaw) + v.z * Math.cos(rig.yaw)) / speed, 4, dt); else if (on !== 'air') this.slope = damp(this.slope, 0, 0.7, dt)
+    const a = Math.atan(-this.slope), deep = on === 'air' && v.y < -5 ? this.end ? this.y - this.end.y : v.y < -13 ? 7 : 0 : 0; if (dt > 0) this.tilt.to(a * OPERATOR.slope[a > 0 ? 0 : 1] + OPERATOR.fall * clamp((deep - 2) / 5), 4, dt)
+  }
+
+  // ---- turning ----
+  private turn(dt: number, T: Walks, speed: number, run: number) {
+    const { rig, on } = this, { o, locked } = rig, v = T.vel, steady = on !== 'air' && on !== 'hold' && on !== 'down' && T.motion?.name !== 'skid'; this.free = steady ? this.free + dt : 0
+    if (locked?.alive) {
+      const p = locked.drawnAt, x = p.x - rig.aim.x, z = p.z - rig.aim.z, to = Math.atan2(x, z) + this.hand * this.open, [soon, most] = OPERATOR.lock, off = -angleTo(rig.yaw, to), c = this.spin + soon * off, k = Math.exp(-soon * dt)
+      if (rig.fresh) { rig.yaw = wrapAngle(to); this.spin = 0 } else { rig.yaw = wrapAngle(rig.yaw + clamp((off + c * dt) * k - off, -most * dt, most * dt)); this.spin = clamp((this.spin - c * soon * dt) * k, -most, most) }
+      rig.pitch = damp(rig.pitch, clamp(0.3 - (p.y - rig.aim.y) * 0.05, 0.05, 0.7), 3, dt); return
+    }
+    const [ground, look] = OPERATOR.after, may = o.turn === false ? 0 : clamp((this.free - ground) / 0.3); let want = 0
+    // The further he runs to the side, the more: straight away from it and straight towards it there is nothing to turn.
+    if (speed > 1.5) want = Math.sin(angleTo(rig.yaw, Math.atan2(v.x, v.z))) * this.own(T) * Math.min(1.2, speed / run) * clamp(rig.idle - look)
+    if (this.goal === this.goal) { const [some, none] = OPERATOR.corner; want += clamp(angleTo(rig.yaw, this.goal) * 2.5, -1, 1) * lerp(some, none, clamp((1.9 - this.dist * this.share) / 1.2)) * clamp((rig.idle - 0.5) * 2) }
+    // It sets out softly, and stops at once where he leaves the ground.
+    this.spin = rig.fresh ? 0 : damp(this.spin, want * may, may ? 4 : 20, dt); rig.yaw = wrapAngle(rig.yaw + this.spin * dt)
+  }
+  /** How fast it comes round by itself for what this player has in the hands. */
+  private own(T: Walks): number { const p = T.player, [keys, glass] = OPERATOR.turn; if (!p || !p.local || p.bot) return keys; return p.device === 'touch' ? glass : p.device === 'keyboard' && performance.now() - this.rig.g.inputs.devices.keys.movedAt < OPERATOR.after[2] * 1000 ? 0 : keys }
+
+  // ---- room ----
+  /** Metres that the eye can go away from a place, round to a yaw and up by so many radians. */
+  private clear(from: Vector3, way: number, up: number): number { const c = Math.cos(up); return this.rig.g.physics.room(from, _d.set(-Math.sin(way) * c, Math.sin(up), -Math.cos(way) * c), this.thin, this.dist, this.who) }
+  /** The same, if from there it shall see him too: what it looks at may lie before him, and a wall between the two. */
+  private sees(from: Vector3, him: Vector3, way: number, up: number): number {
+    const f = this.clear(from, way, up), x = from.x - him.x, z = from.z - him.z; if (x * x + z * z < 0.06) return f
+    const p = this.towards(way, up), k = this.shown(from, him, p, f); return k > 0.999 ? f : f > 1.3 && this.shown(from, him, p, 1.3) > 0.999 ? 1.3 : f * k
+  }
+  /** How much of the way to him is free, from so far along a line. */
+  private shown(from: Vector3, him: Vector3, p: Vector3, f: number): number { const l = _k.copy(from).addScaledVector(p, f).sub(him).length(); return l < 0.2 ? 1 : Math.min(1, this.rig.g.physics.room(him, _k.divideScalar(l), this.thin, l, this.who) / (l - 0.02)) }
+  /** Metres that something may go from a place, and still stand clear there: what touches a wall cannot be moved away from it. */
+  private reach(from: Vector3, dir: Vector3, max: number): number { return max > 0 ? Math.min(max, Math.max(0, this.rig.g.physics.room(from, dir, this.thin, max + 0.04, this.who) - 0.04)) : 0 }
+  /** Metres that it lacks behind a place. */ private short(at: Vector3, way: number) { return OPERATOR.past - this.reach(at, _k.set(-Math.sin(way), 0, -Math.cos(way)), OPERATOR.past) }
+  /** Moves a place on, the way the view looks. */ private shift(at: Vector3, way: number, by: number) { if (by > 0.01) { _k.set(Math.sin(way), 0, Math.cos(way)); at.addScaledVector(_k, this.reach(at, _k, by)) } }
+  /** Is it only a post, a sign, a beam? Then he is seen close beside it on both sides, or over and under it. */
+  private slight(from: Vector3, way: number, up: number, near: number): boolean {
+    if (near < 1.1) return false; const a = Math.asin(1 / near), far = Math.min(this.dist, near + 1) - 0.02; return this.clear(from, way + a, up) >= far && this.clear(from, way - a, up) >= far || this.clear(from, way, up + a) >= far && this.clear(from, way, up - a) >= far
+  }
+  private room(dt: number, T: Walks, way: number, base: number, dist: number): number {
+    const { rig, seat: S, over } = this, { fresh, o } = rig, P = rig.g.physics, v = T.vel, p = T.drawnAt; this.who = T; this.thin = Math.min(0.18, (T.radius ?? 0.4) * 0.8); this.dist = dist
+    // What it looks at may lag behind him or lie beside him: it must not be on the other side of a wall, nor so close to one that the eye cannot leave it.
+    const own = this.chest.set(p.x, this.y + Math.min(this.head.x, Math.max(0.2, (T.height ?? 1.8) * this.tall - 0.2)), p.z); if (P.room(own, _k.set(0, 1, 0), this.thin, 0.02, T) < 0.02) this.thin = 0.07 /* in a crack */
+    const x0 = S.x - own.x, y0 = S.y - own.y, z0 = S.z - own.z, gap = Math.hypot(x0, z0); S.copy(own); if (gap > 1e-4) { const k = this.reach(own, _k.set(x0 / gap, 0, z0 / gap), gap) / gap; this.kept = fresh || k < this.kept ? k : damp(this.kept, k, 5, dt); S.addScaledVector(_k.set(x0, 0, z0), this.kept) }
+    S.y += Math.sign(y0) * this.reach(S, _k.set(0, Math.sign(y0), 0), Math.abs(y0))
+    // With a wall right at his back it looks a little past him: the eye has to stand somewhere, and he is seen in the lower half.
+    const tightly = this.short(S, way); this.past = fresh ? tightly : damp(this.past, tightly, tightly > this.past ? 12 : 5, dt); this.shift(S, way, this.past)
+    // Where he will be in a moment counts as well, so that it is on its way before a wall comes between: half of that, and all of it.
+    const { soon, later, mid, next } = this, x = v.x, y = this.feet.v, z = v.z, speed = Math.hypot(x, z), fast = Math.hypot(speed, y), moves = fast > 0.2; later.copy(own); if (moves) later.addScaledVector(_k.set(x / fast, y / fast, z / fast), this.reach(own, _k, fast * 0.3)); else later.copy(S); next.copy(moves ? later : own); mid.copy(own).add(next).multiplyScalar(0.5); if (moves) this.shift(later, way, this.short(later, way)); soon.copy(S).add(later).multiplyScalar(0.5)
+    let up = Math.min(STEEP, base + over.x), d = this.share * dist; const f0 = this.sees(S, own, way, up), turns = o.turn !== false && !rig.locked
+
+    // ---- squeezed, it looks for a better place: higher up, and where that is not enough round to the side, while the player does not turn the view ----
+    const tight = Math.min(Math.abs(over.x) < 0.02 ? f0 : this.clear(S, way, base), moves ? this.clear(later, way, base) : dist) <= Math.min(dist * 0.7, 3), first = this.calm > 0 || fresh; this.calm = tight ? 0 : this.calm + dt
+    if (tight) { if (first || !this.turnOf) this.look(S, own, way, base, this.now); if (first || this.turnOf) this.look(moves ? later : S, next, way, base, this.then); this.turnOf ^= 1; this.higher(way, base) }
+    if (fresh) {
+      this.poor = this.wait = this.pull = 0; this.goal = NaN; if (!tight) this.up = 0; else if (turns && o.yaw === undefined && this.worth < 0.45) { this.j = 0; while (!this.rounder(S, way, base, T, 0)); if (this.goal === this.goal) { rig.yaw = wrapAngle(rig.yaw + angleTo(way, this.goal)); way = this.goal; this.goal = NaN; this.look(S, own, way, base, this.now); this.then.set(this.now); this.higher(way, base) } }
+      over.set(this.up); up = Math.min(STEEP, base + over.x); return (this.share = Math.max(0.12, this.sees(S, own, way, up) - 0.05) / dist) * dist
+    }
+    // Back to where it was, if nothing stands in that way: the roof of a tunnel that he has just left.
+    if (this.calm > 0.35 && this.up) { if (this.clear(S, way, base + over.x * 0.3) < d - 0.05 || this.clear(S, way, base + over.x * 0.65) < d - 0.05) this.calm = 0.2; else { this.up = 0; this.worth = 1 } }
+    this.poor = tight && this.worth < 0.45 ? this.poor + dt : tight && this.up > 0.7 ? this.poor + dt * 0.3 /* from straight above one sees little */ : 0; if (!this.poor) { this.goal = NaN; this.j = 0 } else if (turns && rig.idle > 0.5 && this.poor > OPERATOR.corner[2]) for (let n = 0; n < 5 && !this.rounder(soon, way, base, T, speed); n++);
+    const go = this.up - over.x, f1 = moves ? this.sees(soon, mid, way + this.spin * 0.15, Math.min(STEEP, up + go * 0.4)) : f0, f2 = moves ? this.sees(later, next, way + this.spin * 0.3, Math.min(STEEP, up + go * 0.8)) : f0
+    if (dt > 0) over.to(this.up, this.calm ? 3 : clamp(4.5 / Math.abs(go), 5, 12), dt)
+
+    // ---- how close ----
+    const close = clamp((1.7 - d) / 0.7) /* on top of him it sees nothing: away from there it goes faster */, near = f0 < d ? f0 : f1 < d ? f1 : f2, brief = near < d && this.slight(f0 < d ? S : f1 < d ? soon : later, way, up, near); let need = 0
+    this.wait = f0 < d - 0.05 ? this.wait + dt : Math.max(0, this.wait - dt)
+    if (f0 < d && this.wait > (brief ? OPERATOR.patience[0] : Math.abs(this.up - over.x) > 0.05 ? OPERATOR.patience[1] : 0)) need = (d - f0 + 0.05) / 0.07
+    // In time, and braking late: whoever goes the slower the nearer he is comes too late.
+    if (!brief) need = Math.max(need, hurry(d - f1, 0.15, 90), hurry(d - f2, 0.3, 35))
+    this.pull = need > 0 ? damp(this.pull, -Math.min(need, OPERATOR.close), 30, dt) : damp(this.pull, clamp((Math.min(f0, f1, f2) - d) * lerp(2.4, 6, close), 0, OPERATOR.open * (1 + 1.5 * close)), this.pull < 0 ? 16 : lerp(4, 14, close), dt)
+    d = clamp(d + this.pull * dt, 0.12, dist); if (need <= 0 && d > dist - 0.02 && Math.min(f0, f1, f2) >= dist) { d = dist; this.pull = Math.min(0, this.pull) }
+    // What stands in the way pushes it along; and never does it go by way of the inside of a wall.
+    if (!brief && d > f0 - 0.05 && d < f0 + 0.35) d = Math.max(0.12, f0 - 0.05); else if (f0 < d && this.within(_k.copy(S).addScaledVector(this.towards(way, up), d))) { d = Math.max(0.12, f0 - 0.05); this.pull = 0 }
+    this.share = d / dist; return d
+  }
+  private readonly within = (p: Vector3): boolean => this.rig.g.physics.overlap(p, 0.12).some((e: any) => e !== this.who && e.body?.kind !== 'dynamic' && !e.mover)
+  private readonly open_ = (from: Vector3, to: Vector3) => { const l = _d.copy(to).sub(from).length(); return l < 1e-4 || this.rig.g.physics.room(from, _d.divideScalar(l), this.thin * 0.8, l, this.who) >= l - 0.01 }
+  private towards(way: number, up: number) { const c = Math.cos(up); return _d.set(-Math.sin(way) * c, Math.sin(up), -Math.cos(way) * c) }
+  /** How far the eye can go at each height. */
+  private look(from: Vector3, him: Vector3, way: number, base: number, out: Float64Array) { for (let i = 0; i < N; i++) { const p = base + RISE[i]; out[i] = p > -0.5 && p < STEEP + 0.1 ? this.sees(from, him, way, Math.min(STEEP, p)) : 0 } }
+  /** What it is worth to look from there, if it has to go so many radians up and round for it: it counts how far the eye is from him then, and right at his body it sees nothing. */
+  private value(far: number, way: number, pitch: number, up: number, round: number) { const p = this.towards(way, pitch), q = this.chest, S = this.seat, s = Math.hypot(S.x + p.x * far - q.x, S.y + p.y * far - q.y, S.z + p.z * far - q.z); return Math.min(1, s / Math.min(this.dist, 4.2)) - Math.max(0, 1.3 - s) * 0.5 - Math.abs(up) * 0.3 - Math.abs(round) * 0.2 }
+  /** Takes the best height, both for now and for then. What stands in the way there counts against it. */
+  private higher(way: number, base: number) {
+    const { now, then } = this, far = (i: number) => Math.min(now[i], then[i]); let at = 0, best = -9, to = HOME; for (let i = 1; i < N; i++) if (Math.abs(RISE[i] - this.over.x) < Math.abs(RISE[at] - this.over.x)) at = i
+    for (const step of [1, -1]) for (let i = at + (step < 0 ? step : 0), least = Infinity; i >= 0 && i < N; i += step) {
+      const f = far(i), u = RISE[i]; if (f > 0) { const q = this.value(f, way, Math.min(STEEP, base + u), u, 0) + (u === this.up ? 0.04 : 0) - (least < 0.8 * Math.min(f, far(at)) ? 0.2 : 0); if (q > best) { best = q; to = i } } if (i !== at) least = Math.min(least, f)
+    } this.up = RISE[to]; this.worth = best
+  }
+  /** Tries one more place beside him. Where it is much better there than here it turns to it. */
+  private rounder(from: Vector3, way: number, base: number, T: Walks, speed: number): boolean {
+    const y = ROUND[Math.floor(this.j / AT.length)], u = AT[this.j % AT.length]; if (!this.j) this.other = -9
+    if (base + u < STEEP) { const go = speed > 1.5 ? Math.abs(angleTo(way + y, Math.atan2(T.vel.x, T.vel.z))) * 0.05 : 0, same = this.goal === this.goal && Math.abs(angleTo(way + y, this.goal)) < 0.35, q = this.value(this.clear(from, way + y, base + u), way + y, base + u, u, y) - go + (same ? 0.1 : 0); if (q > this.other) { this.other = q; this.otherWay = way + y } }
+    if (++this.j < ROUND.length * AT.length) return false; this.j = 0; this.goal = this.other > Math.min(this.worth, 0.6) + 0.12 ? wrapAngle(this.otherWay) : NaN; return true
+  }
+
+  // ---- two who fight ----
+  /**
+   * Neither may hide the other. The eye goes so far to the side that their outlines part, and looks at a place between them, higher the taller the foe is.
+   * Gives the metres to the side, to the right above 0.
+   */
+  private face(foe: Walks, own: number | undefined, dist: number, way: number, dt: number): number {
+    const { rig } = this, { aim, fresh, locked } = rig, at = foe.drawnAt, tall = foe.height ?? 1.8, wide = Math.max(foe.radius ?? 0.45, tall * 0.2), ahead = Math.max(1.4, (at.x - aim.x) * Math.sin(way) + (at.z - aim.z) * Math.cos(way)), ease = (l: number) => fresh ? 1 : 1 - Math.exp(-l * dt)
+    // Seen from the eye, the middle of the hero and that of the foe must lie as far apart as half of the one and most of the half of the other. A step to the side does it while there is room between the two; at arm's length a locked view turns round them as well.
+    const gap = 0.42 / dist + 0.75 * wide / (dist + ahead), most = (dist * (dist + ahead)) / ahead, need = clamp(gap * most, 0.62, 1.7), P = rig.g.physics, room = (k: number) => P.room(aim, _k.set(-Math.cos(way) * k, 0, Math.sin(way) * k), 0.2, need, rig.target as Entity)
+    this.open += ((locked ? Math.asin(clamp((gap - need / most) * (dist + ahead) / ahead, 0, 0.6)) : 0) - this.open) * ease(2.2)
+    if (own === undefined && (fresh || (this.narrow += room(this.handTo) < need * 0.6 && room(-this.handTo) > need * 0.8 ? dt : -this.narrow) > 0.5)) { if (room(this.handTo) < need * 0.6 && room(-this.handTo) > need * 0.8) this.handTo = -this.handTo; this.narrow = 0 } // a wall at this shoulder: over the other one
+    this.hand += (this.handTo - this.hand) * ease(2.4); const between = _k.set(at.x - aim.x, Math.max(0, tall * 0.55 - 1.1), at.z - aim.z).multiplyScalar(0.3 * this.brawl); if (between.length() > 2.6) between.setLength(2.6); this.apart.lerp(between, ease(3.5))
+    return own ?? need * this.hand * this.brawl
+  }
+}

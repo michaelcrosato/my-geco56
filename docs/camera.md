@@ -8,7 +8,7 @@ g.camera.look([12, 8, 12], [0, 1, 0], 40)                                    // 
 ```
 | Mode | For | Notable options |
 |---|---|---|
-| third | action, adventure | `distance 5.2, height, pitch, shoulder: 0.6` over the shoulder; stays out of walls |
+| third | action, adventure | `distance 5.2, height, pitch, shoulder: 0.6` over the shoulder, `turn: false` never comes round by itself |
 | first | shooters, horror | `height` of the eyes, `fov 74` |
 | top, iso | twin-stick, strategy, puzzles | `tall 11` metres seen from top to bottom (suits the hero, less on phones) or `distance`, `pitch, yaw`, `pan: true` lets the player drag it, `zoom: [near, far]`, `bounds` |
 | side | side-scrollers | `tall` as above; looks ahead by speed (`lead 2.4`), stays calm in jumps up to `slack 1.9` m, `bounds: [left, bottom, right, top]` of what may be seen |
@@ -18,6 +18,7 @@ g.camera.look([12, 8, 12], [0, 1, 0], 40)                                    // 
 | orbit | menus, showpieces | `spin 0.12` |
 | fixed | security cameras | stays, turns to the target |
 
+- **From behind** it goes by what comes next: small hops stay in the picture while the picture stays, a landing elsewhere is met before it, at a sprint it steps back, down a slope it looks down. Before a wall it has closed up; out of a corner it goes over the top, and only then round. By itself it comes round on foot alone, never in the air, on a hold or in a skid, nor for whoever holds a mouse. Its numbers: `OPERATOR` in engine/render/behind.ts.
 - **Feel**: `g.camera.shake(0.4)`, `punch(8)` widens for a moment, `kick(0.02)` recoil, `lock(enemy)` keeps both in view, `cut()` jumps instead of gliding, `lag` how tightly it follows.
 - **Seen from above or from the side** heroes and bosses (`tag: 'boss'`) stand out by themselves: a soft edge of light, or of shade on pale ground, where their colours are close to those around them, and behind a wall their player sees them as a pale shape. No rings or lamps needed for that.
 - **Parts of a level**: `g.camera.hint({ at: [40, 3, 0], r: 8, distance: 20, look: gate, share: 0.4 })` changes the view while the hero is there: `distance height pitch yaw fov`, or towards something. It glides there and back.
