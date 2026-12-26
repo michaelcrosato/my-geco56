@@ -25,12 +25,15 @@ export const dive: MoveSet = {
   belly: { of: 'dive', like: 'slide', on: 'down', say: text`A dive ends in it. Hold the stick: you roll out of it running.`,
     tall: 0.35, beats: { down: 0.12, on: Infinity }, open: 'on', nums: { grip: 15 }, cut: { jump: 0, roll: 0, world: false },
     begin: (b: Body) => { sound(b, 'skim', clamp(b.speed / 14, 0.2, 0.65)); b.e.player?.input.rumble(0.3, 0.09) },
-    step: (b: Body) => { b.glide(b.n.grip, 0.3); if (every(b, 0.05) && b.speed > 2) b.e.g.fx?.('step', b.pos, { amount: 0.9 }); return b.beat === 'on' && b.pad.push > 0.3 ? 'roll_on' : b.speed < 0.8 ? 'go' : undefined }, then: { left: 'fall' },
+    step: (b: Body) => { b.glide(b.n.grip, 0.3); if (every(b, 0.05) && b.speed > 2) b.e.g.fx?.('step', b.pos, { amount: 0.9 }); return b.beat === 'on' && b.pad.push > 0.3 ? 'roll_on' : b.speed < 0.8 ? 'push_up' : undefined }, then: { left: 'fall' },
     look: { stance: 'belly', palm: 'flat', feet: 'free' } },
-  roll_on: { of: 'dive', like: 'dash', say: text`A dive ends in it if you hold the stick.`, starts: { roll: 'down' }, after: { belly: [9, 0] }, least: 1.15, tall: 0.5, safe: [0, 0.3], beats: { over: 0.34, up: 0.09 }, open: 'up', cut: { jump: 0.26, roll: 0.26 },
+  // Nobody hurries him: on his hands, one foot under him, and up.
+  push_up: { of: 'dive', like: 'crouch', on: 'down', say: text`A dive that has come to rest: he gets on his feet.`, tall: 0.5, beats: { hands: 0.17, foot: 0.37 }, open: 'foot', cut: { jump: 0, roll: 0, world: false },
+    step: (b) => { b.glide(30, 0.3); return b.beat === 'hands' && b.pad.push > 0.3 ? 'roll_on' : undefined }, then: { left: 'fall' }, look: { stance: 'push_up', palm: 'flat', feet: 'free' } },
+  roll_on: { of: 'dive', like: 'dash', say: text`A dive ends in it if you hold the stick.`, starts: { roll: 'down' }, after: { belly: [9, 0], push_up: [9, 0] }, least: 1.15, tall: 0.5, safe: [0, 0.3], beats: { over: 0.34, up: 0.09 }, open: 'up', cut: { jump: 0.26, roll: 0.26 },
     begin: (b: Body) => b.ways.rolls?.(b), step: (b) => b.glide(b.pad.push > 0.3 ? 0 : 12, 0.4), then: { left: 'fall' },
     look: { stance: 'ball', turn: { axis: 'x', rounds: 0.75, by: 0.94 }, tilt: (c, o) => { const x = Math.min(1, c.body.t / c.body.seconds); o.x = Math.PI / 2; o.up = (-0.94 + 0.14 * smooth(0, 0.15, x)) * (1 - smooth(0.52, 0.86, x)) }, feet: 'free' } },
   // Both hands push, and one turn brings him on his feet at the speed he has.
-  roll_out: { of: 'dive', like: 'jump', say: text`[jump] while he slides on his belly.`, starts: { jump: 'down' }, after: { belly: [9, 0] }, rise: 0.4, air: 0.6, tall: 0.6, then: { land: 'go' }, begin: (b: Body) => { b.e.skills.flips++; push(b); sound(b, 'flip', 0.35, 1.25) },
+  roll_out: { of: 'dive', like: 'jump', say: text`[jump] while he slides on his belly.`, starts: { jump: 'down' }, after: { belly: [9, 0], push_up: [9, 0] }, rise: 0.4, air: 0.6, tall: 0.6, then: { land: 'go' }, begin: (b: Body) => { b.e.skills.flips++; push(b); sound(b, 'flip', 0.35, 1.25) },
     look: { stance: 'flip', turn: { axis: 'x', rounds: 0.75, by: 0.84 }, tilt: (_c, o, u) => { o.x = Math.PI / 2; o.up = -0.8 * (1 - smooth(0, 0.42, u)) } } },
 }

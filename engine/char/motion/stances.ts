@@ -169,6 +169,15 @@ export const STANCES: Record<string, Stance> = {
   // ---- on his belly ----
   /** Flat on the ground, both hands ahead: a dive ends in it. */
   belly: (s, b) => { const z = b.shoulder - b.hip; s.hips(0, 0.13 * b.hip - b.hip, 0).body(1.6).chest(1.3).head(0.65); s.handL(1.25 * b.wide, 0.04 * b.hip, z + 0.88 * b.handL).handR(-1.25 * b.wide, 0.04 * b.hip, z + 0.88 * b.handR).elbowL(1, 0.35, 0).elbowR(-1, 0.35, 0); s.footL(0.95 * b.wide, 0.1 * b.hip, -0.97 * b.footL).soleL(2.5, 0.15).kneeL(1, -0.2, 0).footR(-0.95 * b.wide, 0.16 * b.hip, -0.95 * b.footR).soleR(2.6, -0.15).kneeR(-1, -0.2, 0) },
+  /** Up from there without haste, by the time it takes: his hands lift his chest, a foot comes under him, and he straightens on it. */
+  push_up: (s, b, c) => {
+    const h = b.hip, x = Math.min(1, c.body.t / c.body.seconds), i = part(x, 0, 0.4), j = part(x, 0.34, 0.74), k = part(x, 0.68, 1), of = (a: number, b: number, c: number, d: number) => mix(mix(mix(a, b, i), c, j), d, k), z = b.shoulder - h
+    s.hips(0, of(-0.87, -0.52, -0.24, -0.03) * h, of(0, -0.04, 0.04, 0) * h).body(of(1.6, 0.95, 0.5, 0.06)).chest(of(1.3, 0.7, 0.55, 0.08)).head(of(0.65, 0.1, 0.05, 0))
+    s.handL(of(1.3, 1.35, 1.45, 1.35) * b.wide, of(0.04, 0.04, 0.36, 0.84) * h, mix(mix(z + 0.7 * b.handL, z, i), 0.1 * h, Math.max(j, k))).elbowL(1, 0.2, -0.6)
+    s.handR(-of(1.3, 1.35, 1.15, 1.35) * b.wide, of(0.04, 0.04, 0.5, 0.84) * h, mix(mix(z + 0.7 * b.handR, z, i), mix(0.3, 0.05, k) * h, Math.max(j, k))).elbowR(-1, 0.2, -0.6)
+    s.footR(-of(0.95, 0.6, 0.6, 0.6) * b.wide, of(0.14, 0.03, 0, 0) * h + 0.1 * h * Math.sin(Math.PI * i), mix(-0.9 * b.footR, 0.16 * h, i)).soleR(of(2.5, 0.1, 0, 0)).kneeR(-0.5, 0.2, 1)
+    s.footL(of(0.95, 0.7, 0.6, 0.6) * b.wide, of(0.1, 0.13, 0.12, 0) * h + 0.05 * h * Math.sin(Math.PI * k), mix(mix(-0.97, -0.78, i) * b.footL, -0.02 * h, k)).soleL(of(2.5, 1.25, 1.0, 0.05)).kneeL(0.3, -0.3 + k, 1)
+  },
   /** Out of that over his shoulders, by the time it takes: he folds into a ball, and out of it onto one foot. The turn itself is made by formula. */
   ball: (s, b, c) => {
     const h = b.hip, x = Math.min(1, c.body.t / c.body.seconds), k = part(x, 0, 0.42) * (1 - part(x, 0.56, 0.86)), o = part(x, 0.45, 0.85), out = 0.24 * h * Math.sin(Math.PI * k)
