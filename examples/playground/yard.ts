@@ -30,7 +30,7 @@ export const station = (s: Station): Station => s
 export const PLACES = {
   green: [0, 0, 24, 24], trail: [19, -17, 16, 4], house: [35.5, -25, 17, 20], handwork: [20, -28, 14, 12], beams: [35, -9, 7, 7], vault: [35, -3, 7, 5], ditch: [35, 4, 7, 9], hoop: [35, 15, 7, 13],
   wallrun: [24, -4, 7, 16], gaps: [16.5, -9, 7, 8], narrow: [16.5, 0, 7, 8], jumps: [22, 12.5, 16, 13], shaft: [35, 29, 7, 12], roof: [10, 32.5, 42, 7], ledges: [24, 26, 14, 5], ladders: [9.5, 26, 14, 5], cliff: [-5, 26, 14, 5], swing: [1, 18.5, 24, 9],
-  hill: [-29, 23, 24, 22], lip: [-29, 8.5, 10, 7], hedges: [-29, -5, 8, 20], ice: [-18, 7, 10, 9], drops: [-18, -3, 9, 9], pond: [-28.5, -26.5, 30, 19], moving: [-6, -26.5, 13, 19], racks: [6.5, -28, 11, 14],
+  hill: [-29, 23, 24, 22], lip: [-29, 8.5, 10, 7], hedges: [-29, -5, 8, 20], beam: [29.5, -3.4, 3.8, 13.4], quiet: [-17.5, -9.8, 9.6, 4.2], ice: [-18, 7, 10, 9], drops: [-18, -3, 9, 9], pond: [-28.5, -26.5, 30, 19], moving: [-6, -26.5, 13, 19], racks: [6.5, -28, 11, 14],
 } as const satisfies Record<string, Plot>
 /** The place a station stands in. */
 export const placeOf = (s: Station) => Object.values(PLACES).find((p) => beyond(p, s.at[0], s.at[1]) <= 0)

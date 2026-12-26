@@ -32,12 +32,12 @@ export const air: MoveSet = {
       b.ways.slam?.(b)
     },
     look: { stance: 'pound' } },
-  pound_jump: { of: 'pound', like: 'jump', say: text`[jump] right after a pound.`, starts: { jump: 'ground' }, after: { pound: [0, 0.32] }, rise: 1.35, tap: true, air: 1, when: (b: Body) => b.e.jumpHeight > 0 ? undefined : 'he cannot jump', begin: (b: Body) => { b.jumps = b.e.jumps - 1 }, look: { clip: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
+  pound_jump: { of: 'pound', like: 'jump', say: text`[jump] right after a pound.`, starts: { jump: 'ground' }, after: { pound: [0, 0.32] }, rise: 1.35, tap: true, air: 1, when: (b: Body) => b.e.jumpHeight > 0 ? undefined : 'he cannot jump', begin: (b: Body) => { b.jumps = b.e.jumps - 1 }, look: { stance: 'leap', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   stomp: { of: 'stomp', like: 'jump', say: text`Fall on somebody's head. Hold [jump] to go higher.`, starts: { world: 'air' }, air: 1, nums: { harm: 20 },
     when: (b: Body) => { if (b.vel.y >= -1) return 'he does not fall'; b.found = headUnder(b); return b.found ? undefined : 'nobody is under his feet' },
     begin: (b: Body) => {
       const e = b.e, g = e.g as any, o = b.found as any, h = o.height ?? 1; e.pos.y = Math.max(e.pos.y, o.pos.y + h); o.hurt(b.n.harm, { from: e, push: 1, kind: 'stomp' }); e._fresh(); b.dashes = e.skills.dashes; b.sailed = 0; b.how = 'stomp'; b.leap(b.pad.down('jump') ? 1 : 0.55); b.safe(0.12)
       g.fx?.('hit_blunt', _a.set(o.pos.x, o.pos.y + h, o.pos.z), { scale: 0.8 }); g.hitstop?.(0.05); e.player?.camera.shake(0.15); e.emit('stomp', o)
     },
-    look: { clip: 'jump', by: 'rise', hips: 'level' } },
+    look: { stance: 'tread', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
 }

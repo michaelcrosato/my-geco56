@@ -71,6 +71,13 @@ const four = (a: Float32Array, i: number, b: Float32Array, j: number) => { i *= 
 const under = new Float32Array(88), SPINE = [0, 1, 2, 3, 4, 5], ALL = Array.from({ length: 22 }, (_, i) => i), _v = new Float32Array(3)
 function turned(G: Float32Array, i: number, x: number, y: number, z: number) { const o = i * 4, a = G[o], b = G[o + 1], c = G[o + 2], w = G[o + 3], tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x); _v[0] = x + w * tx + b * tz - c * ty; _v[1] = y + w * ty + c * tx - a * tz; _v[2] = z + w * tz + a * ty - b * tx }
 
+/** From one number to another; and how far a stretch of the way through a move is done, softly. */
+const mix = (a: number, b: number, k: number) => a + (b - a) * k, part = (u: number, from: number, to: number) => smooth((u - from) / (to - from))
+/** An arm by angles: how far it is swung ahead from hanging down, half a turn is straight up, how far out to its side, and how long it is, 1 stretched. */
+const armL = (s: Posture, ahead: number, out: number, long = 0.95) => s.armL(Math.sin(out) * long, -Math.cos(ahead) * Math.cos(out) * long, Math.sin(ahead) * Math.cos(out) * long)
+const armR = (s: Posture, ahead: number, out: number, long = 0.95) => s.armR(-Math.sin(out) * long, -Math.cos(ahead) * Math.cos(out) * long, Math.sin(ahead) * Math.cos(out) * long)
+/** His pace: 0 on the spot, 1 at a run, more at a sprint. */
+const pace = (b: BodyPose['size'], c: Cue) => Math.min(1.5, Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z) / (5.7 * Math.sqrt(b.hip)))
 const TAU = Math.PI * 2, smooth = (x: number) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x) }, wave = (t: number, seconds: number, late = 0) => Math.sin((t / seconds + late) * TAU)
 export const STANCES: Record<string, Stance> = {
   // ---- on the ground ----
@@ -81,12 +88,31 @@ export const STANCES: Record<string, Stance> = {
     s.footL(0.45 * b.wide, 0.02, 0.44 * b.hip).soleL(-0.16 * (1 - k), 0.35 + 0.7 * k).footR(-0.75 * b.wide, 0, -0.02 * b.hip).soleR(0.02, -0.55 + k).kneeR(-0.7 + 1.2 * k, 0, 1); s.armL(0.4, -0.5, 0.5).elbowL(0.6, -1, 0).armR(-0.85, 0.02, -0.25).elbowR(-0.3, -1, -0.4)
   },
   /** The legs reach for the ground as soon as it is near, one of them ahead, the further the faster he comes. The poser lays it over every flight that ends on his feet. */
-  ready: (s, b, c) => { const v = Math.min(8, Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z)); s.share(c.landing ? smooth(1.1 - c.landing.t / 0.17) : 0); s.footL(0.55 * b.wide, 0.05 * b.hip, (0.07 + 0.045 * v) * b.hip).soleL(-0.1 - 0.02 * v).footR(-0.55 * b.wide, 0.03 * b.hip, (0.012 * v - 0.07) * b.hip).soleR(0.3) },
+  ready: (s, b, c) => { const v = Math.min(8, Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z)), k = smooth(v / 3); s.share(c.landing ? smooth(1.1 - c.landing.t / 0.17) : 0); s.footL(0.55 * b.wide, 0.004 * b.hip, (0.07 + 0.045 * v) * b.hip).soleL(mix(0.16, -0.06, k)).footR(-0.55 * b.wide, mix(0.004, 0.05, k) * b.hip, (0.012 * v - 0.07) * b.hip).soleR(mix(0.16, 0.5, k)) },
+  /** Hurt: his weight on the good leg, a hand on his side, breathing hard. */
+  sore: (s, b, c) => { const v = 0.03 * wave(c.tick / 60, 1.9); s.hips(0.3 * b.wide, -0.025 * b.hip, -0.03 * b.hip).body(0.06, 0, 0.05).chest(0.24 + v, 0, 0.13).head(0.25 + v, 0.08); s.handR(-1.12 * b.wide, (1.05 + v) * b.hip, -0.01 * b.hip).elbowR(-1, 0.1, -0.25).palmR(1, 0, 0); s.footL(0.6 * b.wide, 0, -0.03 * b.hip).soleL(0, 0.1).footR(-0.75 * b.wide, 0, 0.13 * b.hip).soleR(0, -0.25).kneeR(-0.25, 0, 1) },
   /** Out of breath: bent over, with his hands on his knees. */
   winded: (s, b, c) => { const v = 0.05 * wave(c.tick / 60, 1.5); s.hips(0, -0.09 * b.hip, -0.17 * b.hip).body(0.42).chest(0.95 + v).head(0.55 + v); s.handL(0.95 * b.wide, 0.62 * b.hip, 0.13 * b.hip).handR(-0.95 * b.wide, 0.62 * b.hip, 0.13 * b.hip).elbowL(1, -0.1, -0.5).elbowR(-1, -0.1, -0.5); s.footL(0.75 * b.wide, 0, -0.02 * b.hip).soleL(0, 0.2).kneeL(0.25, 0, 1).footR(-0.75 * b.wide, 0, -0.02 * b.hip).soleR(0, -0.2).kneeR(-0.25, 0, 1) },
   // ---- in the air ----
   /** Rolled up, hands at his shins. */
   tuck: (s, b) => { s.hips(0, 0.04 * b.hip, -0.12 * b.hip).body(0.15).chest(0.9).head(1.1); s.handL(1.05 * b.wide, 0.84 * b.hip, 0.36 * b.hip).handR(-1.05 * b.wide, 0.84 * b.hip, 0.36 * b.hip).elbowL(1, -0.2, -0.3).elbowR(-1, -0.2, -0.3); s.footL(0.6 * b.wide, 0.66 * b.hip, 0.06 * b.hip).soleL(0.8).kneeL(0.25, 1, 0.8).footR(-0.6 * b.wide, 0.62 * b.hip, 0.04 * b.hip).soleR(0.9).kneeR(-0.25, 1, 0.8) },
+  /** A jump, by u. He goes off his right foot: the left knee is thrown up and the right arm with it, the other leg follows. At a run it is a stride through the air, on the spot both arms swing up. */
+  leap: (s, b, c, u) => {
+    const h = b.hip, v = Math.min(1, pace(b, c)), up = part(u, -0.12, 0.26), top = part(u, 0.18, 0.55), down = part(u, 0.5, 0.95), w = 0.05 * wave(c.body.t, 0.5)
+    s.hips(0, 0, 0).body(mix(0.02, 0.1, v) + 0.04 * down, 0, 0).chest(mix(-0.06, 0.02, v) + 0.1 * down, mix(0.32 * v, 0.05, top), 0).head(0.1 * down)
+    armR(s, mix(mix(-0.5, 2.5, up), mix(1.7, 1.45, v), top) + w, mix(0.25, mix(1.05, 0.75, v), top) + 0.15 * down, mix(0.8, 0.9, top)).elbowR(-0.8, -0.8, -0.3)
+    armL(s, mix(mix(-0.5, mix(2.4, -0.9, v), up), mix(1.6, -0.15, v), top) - w, mix(0.25, 1.0, top) + 0.2 * down, mix(0.8, 0.9, top)).elbowL(0.8, -0.8, -0.3)
+    s.footL(0.5 * b.wide, mix(mix(0.08, mix(0.3, 0.46, v), up), mix(0.16, 0.28, v), down) * h, mix(mix(-0.05, mix(0.1, 0.16, v), up), mix(0.06, 0.34, v), down) * h).soleL(mix(0.5, 0.15, up)).kneeL(0.2, 0.3, 1)
+    s.footR(-0.5 * b.wide, mix(mix(0.03, mix(0.2, 0.34, v), top), 0.2, down) * h, mix(mix(mix(-0.05, -0.36, v), mix(-0.1, -0.46, v), top), mix(-0.04, -0.2, v), down) * h).soleR(mix(0.95, 0.7, down)).kneeR(-0.2, 0, 1)
+  },
+  /** Off an edge without a leap: his arms come up by themselves, one leg is still where it stepped into nothing. The faster he falls the more they row and kick for a hold that is not there, until the ground is near. */
+  drop: (s, b, c) => {
+    const h = b.hip, t = c.body.t, v = Math.min(1, pace(b, c)), k = smooth(t / 0.3), w = 0.12 * wave(t, 0.62), y = 0.12 * wave(t, 0.62, 0.3), f = part(-c.vel.y, 8, 13) * (c.landing ? part(c.landing.t, 0.05, 0.24) : 1), x = wave(t, 0.56), z = wave(t, 0.56, 0.25), n = c.landing ? 1 - part(c.landing.t, 0, 0.14) : 0 /* the air lifts his arms just before he is down */
+    s.hips(0, 0, 0).body(0.05 * v + 0.03, 0, 0.05 * f * x).chest(0.1, 0.06 * v + 0.14 * f * z).head(mix(0.22, 0.34, f)); armR(s, mix(1.35 + w, 1.75 + 0.9 * x, f) + 0.3 * n, mix(mix(0.5, 1.12, k) + y, 1.02 + 0.42 * z, f) + 0.1 * n, 0.86).elbowR(-0.6, -0.9, -0.4); armL(s, mix(mix(0.4, 1.0, k) - w, 1.75 - 0.9 * z, f) + 0.9 * n, mix(mix(0.5, 1.2, k) - y, 1.02 + 0.42 * x, f) + 0.15 * n, 0.86).elbowL(0.6, -0.9, -0.4)
+    s.footL(0.6 * b.wide, mix(mix(0.14, 0.26, k), 0.3 + 0.13 * z, f) * h, mix(mix(0.12, 0.2, v), 0.06 + 0.3 * x, f) * h).soleL(mix(0.25, 0.6, f)).kneeL(0.25, 0.2, 1).footR(-0.6 * b.wide, mix(mix(0.06, 0.16, k), 0.3 - 0.13 * z, f) * h, mix(mix(-0.08, -0.26, v), 0.02 - 0.3 * x, f) * h).soleR(0.75).kneeR(-0.25, 0, 1)
+  },
+  /** Off somebody's head, by u: his knees give way on it, then he is thrown up. */
+  tread: (s, b, c, u) => { STANCES.leap(s, b, c, u); const k = 1 - part(u, 0.02, 0.2), h = b.hip; if (k > 0) { s.footL(0.55 * b.wide, mix(0.3, 0.52, k) * h, 0.14 * h).soleL(mix(0.2, 0, k)).kneeL(0.5, 0.2, 1).footR(-0.55 * b.wide, mix(0.2, 0.52, k) * h, mix(-0.1, 0.02, k) * h).soleR(mix(0.7, 0, k)).kneeR(-0.5, 0.2, 1) } },
   /** From behind him up to ahead of him, by how far the flight is. */
   arms_back_to_ahead: (s, _b, c) => { const k = smooth(0.5 - c.vel.y / 12), x = 0.35 - 0.1 * k; s.armL(x, -0.55 + 0.75 * k, -0.7 + 1.45 * k).armR(-x, -0.45 + 0.7 * k, -0.75 + 1.5 * k) },
   /** Seat first, knees up, fists out: the turn over his head before it is done by formula. */
@@ -123,7 +149,7 @@ export const STANCES: Record<string, Stance> = {
 interface Hand { bend: readonly [number, number, number]; more?: number; spread?: number; thumb: readonly [number, number] }
 /** Shapes of a hand. They lie over the clips, which nearly all have fists. */
 export const PALMS: Record<Exclude<Palm, 'clip'>, Hand> = {
-  loose: { bend: [0.28, 0.42, 0.26], more: 0.08, spread: 0.03, thumb: [0.25, 0.1] }, flat: { bend: [0.02, 0.05, 0.03], spread: 0.09, thumb: [0.05, -0.25] },
+  loose: { bend: [0.28, 0.42, 0.26], more: 0.08, spread: 0.03, thumb: [0.25, 0.1] }, flat: { bend: [0.02, 0.05, 0.03], spread: 0.09, thumb: [0.05, -0.25] }, brush: { bend: [-0.24, 0.06, 0.04], more: 0.03, spread: 0.11, thumb: [-0.12, -0.2] },
   hook: { bend: [0.35, 1.25, 0.75], thumb: [0.35, 0.15] }, bar: { bend: [1.05, 1.15, 0.7], thumb: [0.75, 0.55] }, fist: { bend: [1.35, 1.45, 0.95], thumb: [0.7, 0.7] },
 }
 const FIST = PALMS.fist, JOINTS = 15, _a = new Quaternion(), _b = new Quaternion()

@@ -1,7 +1,7 @@
 // The signs: a board with a name at each station, and within six metres what one can do there, in the words of the moves themselves and
 // with the keys of the device in use. Whoever presses use there is shown it by a double. Also the bells, and the name of a move as it happens.
 import { THREE, type Character, type Game } from 'geco'
-import { HABITS } from 'geco/char/motion/habits'
+import { habitNamed, HABITS, type Habit } from 'geco/char/motion/habits'
 import { moveNamed } from 'geco/char/motion/move'
 import 'geco/char/motion/sets/index'
 import { double } from './double'
@@ -18,7 +18,7 @@ const nice = (name: string) => name[0].toUpperCase() + name.slice(1).replace(/_/
  * with its name. At most four lines, and none about a button that this game does not have.
  */
 export function linesOf(g: Game, s: Station) {
-  const words = s.moves.filter((m) => m !== 'go' || !s.say).map((m) => { const say = moveNamed(m)?.say, h = HABITS[m]; return say ? `*${nice(m)}*: ${say}` : typeof h === 'object' ? h.say : '' })
+  const words = s.moves.filter((m) => m !== 'go' || !s.say).map((m) => { const say = moveNamed(m)?.say ?? (m in HABITS ? habitNamed(m as Habit).say : ''); return say && `*${nice(m)}*: ${say}` })
   return [s.say ?? '', ...new Set(words)].filter((x) => x && [...x.matchAll(/\[(\w+)\]/g)].every(([, a]) => a === 'use' || g.inputs.index.has(a))).slice(0, 4)
 }
 

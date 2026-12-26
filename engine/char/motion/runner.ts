@@ -10,7 +10,7 @@ import type { Character } from '../character'
 import { PRESSED, type Doing, type HandlingOptions, type Maker, type Nimble } from '../skills'
 import { Body, entry, handsOf, type Entry, type Lane, type Ways } from './body'
 import { AT_ONCE, copy, show, type Note } from './cue'
-import { ask, DRIVE, stepsAt, tuned } from './drive'
+import { ask, DRIVE, hurry, LAME, limpOf, onTreads, paceOf, tuned } from './drive'
 import type { Dash, Rules } from './halves'
 import { HELP, LAW, NAMES } from './law'
 import { moveNamed, movesToCome, stanceOf, type Act, type End, type HeroMove, type LimbName, type Side, type Stance } from './move'
@@ -227,8 +227,9 @@ export class Runner implements Rules, Maker {
   private clocks() { (this.c as any).anim?.advance(STEP, 0) }
   /** His feet: half a round for each step, as many steps a second as his speed asks for. */
   private feet() {
-    const { b, c } = this, s = c.pacing, name = b.body.name; b.going = b.m.grounded && s > 0.25 && !c.burst && (name === 'go' || name === 'crouch'); if (!b.going) return
-    const was = b.phase * 2 | 0, p = b.phase + stepsAt(s, c.height) / 2 * STEP; b.phase = p >= 1 ? p - 1 : p; if ((p * 2 | 0) === was) return
+    const { b, c } = this, s = c.pacing, name = b.body.name; b.going = b.m.grounded && s > 0.25 && !c.burst && (name === 'go' || name === 'crouch'); if (b.flows) b.limp += (limpOf(c) - b.limp) * 0.07; if (!b.going) { b.quick = 0; return }
+    // Who limps takes shorter and quicker steps, and his bad foot, the right one, comes down later.
+    const { stride } = b.body.x.m, half = 0.5 + b.limp * LAME[s < 2.2 ? 0 : 1], was = b.phase < half ? 0 : 1, steps = paceOf(stride, b.flows && !stride ? hurry(b, s) : s, c.height), p = b.phase + (b.flows ? onTreads(b, s, steps) * (1 + 0.3 * b.limp) : steps) / 2 * STEP; b.phase = p >= 1 ? p - 1 : p; if (p < 1 && (p < half ? 0 : 1) === was) return
     b.steps++; const P = b.print, foot = P.foot = p >= 1 ? 0 : 1, k = (foot ? -0.055 : 0.055) * c.height, y = P.yaw = c.yaw; P.x = c.pos.x + Math.cos(y) * k + c.vel.x * 0.05; P.y = c.pos.y; P.z = c.pos.z - Math.sin(y) * k + c.vel.z * 0.05; this.ways.trod(b)
   }
 
@@ -246,7 +247,7 @@ export class Runner implements Rules, Maker {
   private guard = 0
   private floor(q: Note, on: boolean, s: number) {
     const { c } = this, m = this.b.m, f = q.floor, n = m.normal, was = this.carry, before = (c as unknown as Character).cues.before; f.host = on ? m.ground : undefined; copy(f.out, on ? n : UP); f.push.x = f.push.y = f.push.z = f.grade = 0
-    if (on) { const x = s > 0.3 ? c.vel.x / s : Math.sin(c.yaw), z = s > 0.3 ? c.vel.z / s : Math.cos(c.yaw); f.grade = -(n.x * x + n.z * z) / Math.max(0.2, n.y) }
+    if (on) { const x = s > 0.3 ? c.vel.x / s : Math.sin(c.yaw), z = s > 0.3 ? c.vel.z / s : Math.cos(c.yaw); f.grade = -(n.x * x + n.z * z) / Math.max(0.2, n.y); if (this.b.flows && n.y > 0.996) f.grade = this.b.grade }
     // Stepping onto something that moves is no push of the floor.
     if (on && before.on === 'ground' && before.floor.host === f.host) { f.push.x = (m.carry.x - was.x) / STEP; f.push.y = (m.carry.y - was.y) / STEP; f.push.z = (m.carry.z - was.z) / STEP } copy(was, m.carry)
   }
