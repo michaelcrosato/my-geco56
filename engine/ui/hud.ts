@@ -12,7 +12,7 @@ import { clamp, damp, fxRng, toVec, type Place } from '../core/math'
 import { contrast } from './tint'
 import { around, meet, RANK, shift, spots, tall, wide, type Box, type FreeRect } from './room'
 import { cls, div, esc } from './ui'
-import { clock, num, sourceOf, t as text } from './lines'
+import { clock, num, shown as inTheirs, sourceOf, t as text } from './lines'
 
 export type HudAnchor = 'top-left' | 'top' | 'top-right' | 'left' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right' | 'center'
 export type Crosshair = 'dot' | 'cross' | 'circle' | 'brackets' | 'none'
@@ -304,7 +304,7 @@ export class Hud {
   /** Puts something into the stack where it belongs just now. */
   private lodge(i: Item) {
     const c = this.corner(i.want!), seam = !this.player && this.g.render.rigs.length > 1, at: Spot = i.el.matches('.ui-goal') && !seam ? 'goal' : seam && i.el.matches('.ui-map') && this.g.render.rigs.length > 2 ? 'center' /* where all four meet */ : c; if (at === i.at) return
-    i.at = at; const s = this.stack(at); if (at.startsWith('bottom')) s.insertBefore(i.el, s.firstChild); else s.appendChild(i.el); i.el.classList.toggle('ui-flip', c.endsWith('right'))
+    i.at = at; const s = this.stack(at), P = this.player, whose = P && this.g.render.rigs.length < 2 && this.g.players.length > 1 ? P : undefined; s.classList.toggle('ui-whose', !!whose); if (whose) { s.dataset.who = inTheirs(whose.name); s.style.setProperty('--own', whose.color) } /* several people on one picture: whose corner is it? */ if (at.startsWith('bottom')) s.insertBefore(i.el, s.firstChild); else s.appendChild(i.el); i.el.classList.toggle('ui-flip', c.endsWith('right'))
   }
   /** What can be done without where there is no room for all: the map first, the health and the boss last. */ private weight(i: Item) { const at = ['ui-map', 'ui-text', 'ui-count', 'ui-html', 'ui-slots', 'ui-goal', 'ui-timer', 'ui-bar'].findIndex((c) => i.el.classList.contains(c)); return at < 0 || i.el.classList.contains('ui-boss') ? 9 : at }
   /** @internal what this display has no room for, by name */ get left(): string[] { return [...this.items].filter(([, i]) => i.el.classList.contains('ui-thin')).map(([id]) => id) }
@@ -412,6 +412,7 @@ export class Hud {
   // ---- messages ----
   private line: Note[] = []; /** Those of them that can be seen. */ private on: Note[] = []; private muted = 0
   /** Tells it in every part of a divided picture, not across the seam. */
+  /** Whose display this is sits nowhere near it: a computer player, or somebody at another machine. What is said to them alone would only mislead whoever does look. */ private get unread() { const p = this.player; return !!p && (p.bot || !p.local) }
   private halves(tell: (h: Hud) => void) { const all = this.each().filter((h) => h !== this); all.forEach(tell); return all.length > 0 }
   /** @internal Nothing is said for some seconds: something large stands there. */ mute(seconds: number) { this.muted = seconds; this.pick() }
   /** @internal rank: 1 news, 2 what happened to me, 3 laps, 4 what decides the race */
@@ -490,12 +491,12 @@ export class Hud {
   private alarm?: { el: HTMLElement; text: string; until: number }
   /** Something the player must know now: g.hud.warning('Wrong way!'). It has a place of its own that nothing else covers, and hints step aside for it. Call it on every step for as long as it is true, or once. null takes it away. Low health and the last seconds of a clock warn by themselves. */
   warning(text: string | null, o: HudWarningOptions = {}): void {
-    check(o, 'HudWarningOptions', 'g.hud.warning'); if (this.g.demo || this.halves((h) => h.warning(text, o))) return; const old = this.alarm, until = this.now + (o.seconds ?? (old?.text === text ? 0.35 : 1.6)); if (old && old.text === text) { old.until = Math.max(old.until, until); return }
+    check(o, 'HudWarningOptions', 'g.hud.warning'); if (this.g.demo || this.unread && text !== null || this.halves((h) => h.warning(text, o))) return; const old = this.alarm, until = this.now + (o.seconds ?? (old?.text === text ? 0.35 : 1.6)); if (old && old.text === text) { old.until = Math.max(old.until, until); return }
     old?.el.remove(); this.alarm = undefined; if (text) { const el = div(`ui-alarm ${text.length < 3 ? 'geco-count' : ''}`, `${text.length < 3 && !o.icon ? '' : this.ui.icon(o.icon ?? 'warning')}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); this.el.appendChild(el); this.alarm = { el, text, until } } this.pick()
   }
   /** A short message at the top that goes away by itself. */
   toast(text: string, o: HudToastOptions = {}): void {
-    check(o, 'HudToastOptions', 'g.hud.toast'); if (this.g.demo || this.g.challenge?.state === 'ready' || this.halves((h) => h.toast(text, o))) return; const { one } = this
+    check(o, 'HudToastOptions', 'g.hud.toast'); if (this.g.demo || this.unread || this.g.challenge?.state === 'ready' || this.halves((h) => h.toast(text, o))) return; const { one } = this
     const icon = o.icon ?? { good: 'check', warn: 'warning', bad: 'warning', info: undefined }[o.kind ?? 'info']; this.queue(div(`ui-toast ${cls(o.kind)}`, `${this.ui.icon(icon)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`), o.kind === 'bad' || o.kind === 'warn' ? 2 : 1, one ? Math.min(2.4, o.seconds ?? 2.2) : o.seconds ?? 2.8)
   }
   /** Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). It soon becomes a line at the top, in a fight, race or hunt at once; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after. */
@@ -505,7 +506,7 @@ export class Hud {
     // Who waits for it does so in game time, which is the same on every machine.
     const read = stop ? new Promise<void>((r) => { told = r }) : g.wait((this.busyTill = Math.max(g.time, this.busyTill) + seconds) - g.time)
     if (hold && !stop) for (const p of g.players) { const e: any = p.entity; if (!e || e.steers === false) continue; e.steers = false; e.move?.({ x: 0, z: 0 }); e.safe = Math.max(e.safe ?? 0, seconds); g.after(seconds, () => { e.steers = true }) }
-    if (hold || (g as any).filming) this.large(title, text, seconds, true, stop ? told : undefined); else { const all = this.each(); for (const h of all) h.letter(title, text, seconds, all.length > 1) } return read
+    if (this.unread) return read; if (hold || (g as any).filming) this.large(title, text, seconds, true, stop ? told : undefined); else { const all = this.each(); for (const h of all) h.letter(title, text, seconds, all.length > 1) } return read
   }
   /** Large for a second where nobody is in a hurry and there is room for it, else a line at once. A word for a second, as in a countdown, is meant to be large. */
   private letter(title: string, text: string, seconds: number, part: boolean) {
@@ -545,8 +546,8 @@ export class Hud {
   /** @internal Gives its words their place: a warning first, then the messages, then big lettering. They stand at the top in the middle, or as near to it as nothing is covered. */
   tell() {
     const { ui, u, area, toasts, el, W, H } = this, { room } = ui, gap = 8 * u, [alarm, news, title] = this.words, mid = area.l + W / 2, base = this.safe.t
-    // Displays that lie over the same picture: each keeps clear of those before it.
-    const later = ui.huds.slice(ui.huds.indexOf(this) + 1).flatMap((h) => [...h.words]), away = el.matches('.ui-away') ? ['hands', 'pause', 'own', 'guests', ...ui.huds.flatMap((h) => [h, h.world])] : [], walls = (rank: number, me: object) => room.near(area, rank, me, ...later, ...away), put = (e: HTMLElement, x: number, y: number) => { e.style.left = `${(x - area.l).toFixed(0)}px`; e.style.top = `${(y - area.t).toFixed(0)}px` }
+    // Displays that lie over the same picture: each keeps clear of those before it, and of whatever matters more in those after it, such as the warning of one player.
+    const after = ui.huds.slice(ui.huds.indexOf(this) + 1), later = (rank: number) => after.flatMap((h) => h.words.filter((_, i) => [RANK.alarm, RANK.news, RANK.title][i] <= rank)), away = el.matches('.ui-away') ? ['hands', 'pause', 'own', 'guests', ...ui.huds.flatMap((h) => [h, h.world])] : [], walls = (rank: number, me: object) => room.near(area, rank, me, ...later(rank), ...away), put = (e: HTMLElement, x: number, y: number) => { e.style.left = `${(x - area.l).toFixed(0)}px`; e.style.top = `${(y - area.t).toFixed(0)}px` }
     room.hold(this.toasts, RANK.part, this.board ? [ui.boxOf(this.board)] : [])
     // Whoever finds all as it was stands as they stood.
     const till = area.t + H * 0.6, sat = (k: number, e: HTMLElement, l: Box[]) => { const now = `${e.outerHTML} ${this.one} ${spots([this.safe, ...l])}`; return this.sat[k] === now || (this.sat[k] = now, false) }, A = this.alarm?.el, before = walls(RANK.alarm, alarm); if (A && !sat(0, A, before)) {

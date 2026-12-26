@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { closeBrowser } from '../tools/browser.mjs'
 import { buildGame, findGame, ROOT } from '../tools/build.mjs'
-import { bareCode, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, unkept } from '../tools/critic.mjs'
+import { bareCode, drawing, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, unkept } from '../tools/critic.mjs'
 import { compile, openPlay } from '../tools/session.mjs'
 
 const dirs = []; test.after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
@@ -32,6 +32,7 @@ test('actions, choices, numbers and listeners that nothing reads or sends; and w
   const f = page({ actions: ['zap', 'whistle', 'attack', 'strum' /* a kit has brought it */], options: ['pace', 'two'], picks: ['car', 'hat'], numbers: ['gravity', 'guard.sight'], ears: ['boss_ded', 'hurt', 'won'] }), config = { controls: ['zap', 'jump', 'whistle', 'attack'] }
   const out = idleThings([f, f], code(src), config); assert.equal(out.length, 5, said(out).join('\n')); assert.match(out[0][0], /^Nothing listens to the actions "zap", "whistle", "attack", but they have a key/); assert.match(out[1][0], /The choice "pace"/); assert.match(out[2][0], /choose as "car"/); assert.match(out[3][0], /Nobody reads "gravity" of tune\(\): its slider does nothing/); assert.match(out[4][0], /main\.ts:4 listens to "boss_ded", which nobody sends/)
   assert.deepEqual(idleThings([{ ...f, picks: ['hat'] }, page({ picks: ['hat'] })], code(src.replace("g.on('boss_ded', end); ", '')), config), [], 'somebody asked in another run')
+  assert.match(idleThings([page({ options: ['pace'] })], code("game({ menu: { options: { pace: ['Slow'] } }, *play(g, { level, pace = 'Slow' }) { run(pace) } })"))[0][1], /does not get options.*const pace = g\.option\('pace'\)/)
   // A sword that comes later, a name put together, a listener for what is sent under a name made up while the game runs.
   assert.deepEqual(idleThings([page({ actions: ['attack', 'reload', 'drift'] })], code("game({ controls: ['attack', 'reload', 'drift'] }); if (level > 3) { hero.fight = {}; hero.arm('pistol') }"), { controls: ['attack', 'reload', 'drift'] }), [])
   assert.deepEqual(idleThings([page({ ears: ['wave_3'] })], code("g.on('wave_3', x); g.emit('wave_' + n)")), []); assert.deepEqual(idleThings([page({ ears: ['won'] })], code("hub.on('time-up', x)")), [], 'an object of the game\'s own'); assert.deepEqual(idleThings([page({ ears: ['found'] })], code("const E = ['found']; g.on('found', x); for (const e of E) g.hero.emit(e)")), [])
@@ -42,6 +43,20 @@ test('rounds: only what grows with every one of them is told, and where it comes
   assert.match(grows(rounds((i) => ({ shapes: 40 + i * 2 })), {})[0][0], /The graphics card keeps more with every round: shapes 40, 42, 44/); assert.match(grows(rounds((i) => ({ page: { '<p class="score">': i + 1 } })), {})[0][0], /leaves <p class="score"> behind on the page \(1, 2, 3, 4, 5, 6 in 6 rounds\)/); assert.match(grows(rounds((i) => ({ heap: 60 + i * 5 })), {})[0][0], /more memory with every round: 60, 65/)
 })
 test('a goal that names somebody far away is told how to point there', () => { const [[what, fix]] = goals([page({ goals: [{ text: 'Talk to the *harbourmaster*', of: 'harbourmaster', who: 'Harbourmaster', far: 40 }] })]); assert.match(what, /40 m away and not on the screen/); assert.match(fix, /\{ of: 'harbourmaster' \}/) })
+test('what g.frame changes of a world that several machines share is told with its line; the picture of a thing may move, and a game for one machine may do as it likes', async () => {
+  const look = async (players) => {
+    const b = await buildGame(findGame(path.dirname(file(`import { game } from 'geco'
+game({ title: 'Frames', controls: ['jump'], players: ${players}, play(g) {
+  const crate = g.box({ name: 'Crate', pos: [2, 1, 2], body: 'none' }), lamp = g.box({ name: 'Lamp', pos: [-2, 1, 2], body: 'none' }); g.update(() => { lamp.pos.y = 1 + Math.sin(g.time) })
+  g.frame(() => { lamp.object.rotation.y = g.time })
+  g.frame(() => { crate.yaw = g.time })
+  g.frame(() => { if (g.range(0, 1) > 2) g.win() })
+} })`)))), s = await openPlay(b, { sees: false, tool: { scene: 'play', quality: 'low', lenient: true } }); assert.equal(s.state, 'ready', JSON.stringify(await s.problems())); await s.page.evaluate(() => { window.__gecoWatch(); window.__gecoCritic() })
+    const r = await s.pilot(await compile('await t.wait(1)', 'x.js')); assert.equal(r.error, undefined, JSON.stringify(r.error)); const found = await s.page.evaluate(() => window.__gecoFound()); await s.close(); return drawing([found], b)
+  }
+  const [[what, fix], ...rest] = await look('{ max: 2, online: true }'); assert.equal(rest.length, 0); assert.match(what, /main\.ts:5 turns "Crate"/); assert.match(what, /main\.ts:6 rolls the dice of the game/); assert.doesNotMatch(what, /Lamp/); assert.match(fix, /g\.update.*e\.object.*Math\.random/)
+  assert.deepEqual(await look('{ max: 2 }'), [])
+})
 test('all of it in a running game: what is wrong is found where it happens, and the same game without its faults is left in peace', async () => {
   const look = async (src) => {
     const b = await buildGame(findGame(path.dirname(file(src)))), s = await openPlay(b, { sees: false, tool: { scene: 'play', quality: 'low', lenient: true } }); assert.equal(s.state, 'ready', JSON.stringify(await s.problems())); await s.page.evaluate(() => { window.__gecoWatch(); window.__gecoCritic() })

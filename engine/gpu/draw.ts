@@ -157,7 +157,7 @@ export class Drawer {
     // Where copies share a list, one of their kind that stands alone brings a list of one.
     if (t.copies) { if (t.extra.length) { t.extra = []; t.wearOf = '' } } else if (o.isInstancedMesh) { shape.copied = true; this.copies(t, o) } else if (t.extra.length || shape.copied && !t.recs.length && o.isMesh && !o.isSkinnedMesh && !o.isBatchedMesh && !geo.isInstancedBufferGeometry) { const one = gpu.shapes.own('im', LONE).stream; if (t.extra[0] !== one) { t.extra = [one]; t.wearOf = '' } }
     const mirrored = insideOut(o), partly = o.paint?.there !== undefined, shaded = o.receiveShadow as boolean
-    if (r && (r.pipe.made || !gpu.patient) && r.ds === dress.stamp && r.ss === shape.stamp && r.shape === shape && r.geo === geo && r.partly === partly && r.shaded === shaded && r.mirrored === mirrored && r.extra === t.extra && r.vb.length) return r
+    if (r && (r.pipe.made || !gpu.patient) && r.ds === dress.stamp && r.ss === shape.stamp && r.shape === shape && r.geo === geo && r.partly === partly && r.shaded === shaded && r.mirrored === mirrored && r.extra === t.extra && r.vb.length) { if (!gpu.idle) r.pipe.start?.() /* it stands in the line of those that somebody may need some day, and now somebody does */; return r }
     const sign = `${dress.stamp} ${shape.stamp}`; if (t.bad?.get(m) === sign || empty(geo)) return; const streams = t.extra.length ? [...shape.streams, ...t.extra] : shape.streams; let w: Wearer, p: Program, layout: Layout
     try { w = this.wearer(t, shape, geo); p = dress.program(w, way, on.samples); layout = layoutOf(streams, p.attrs, `"${o.name || m.name || m.type}"`, !!o.isPoints, this.apart(t)) } catch (e) { (t.bad ??= new Map()).set(m, sign); report(e); return } // it stays unseen until it is mended; whatever else there is can be drawn
     const wire = (m as any).wireframe && o.isMesh ? gpu.shapes.wires(geo) : o.isLine && !o.isLineSegments && (geo.index || o.isLineLoop) ? gpu.shapes.strip(geo, !!o.isLineLoop) : undefined
@@ -183,8 +183,8 @@ export class Drawer {
   /** Whatever throws its shadow and is in here has its shape drawn for whoever wants its outline: see near(). */ readonly shapes = new Set<Object3D>()
   /** What draws the depth, and nothing else, of bodies one looks through (material.userData.glass), and of those in shapes. */
   near(late: Rec[], sight: Sight): [Rec[], Rec[]] {
-    const on = this.on(DEPTH), glass: Rec[] = [], at = (l: Rec[]) => { if (!this.gpu.idle) for (const r of l) r.pipe.start?.(); return l } /* whoever is in sight does not wait in line */; for (const r of late) { const m = r.m.userData.glass as Material | undefined, d = m && this.rec(r.of, m, r.group, 'shadow', on); if (d) glass.push(d) } if (!this.shapes.size) return [at(glass), []]
-    const { mask } = sight, { list } = this; sight.mask = -1; this.list = []; const shapes = this.pick('shadow', sight, on, (o) => this.shapes.has(o)); sight.mask = mask; this.list = list; return [at(glass), at(shapes)]
+    const on = this.on(DEPTH), glass: Rec[] = []; for (const r of late) { const m = r.m.userData.glass as Material | undefined, d = m && this.rec(r.of, m, r.group, 'shadow', on); if (d) glass.push(d) } if (!this.shapes.size) return [glass, []]
+    const { mask } = sight, { list } = this; sight.mask = -1; this.list = []; const shapes = this.pick('shadow', sight, on, (o) => this.shapes.has(o)); sight.mask = mask; this.list = list; return [glass, shapes]
   }
   private list: Rec[] = []
   /** Everything of one way that an eye sees, in the order in which it is best drawn. */

@@ -1,7 +1,7 @@
 // Type-checks one game against the engine and tells only what the game's author can mend: mistakes in its own files, also those outside its folder, each with the way it goes right.
 import fs from 'node:fs'
 import path from 'node:path'
-import { API, flattenDiagnosticMessage, isStringLiteralType, isUnionType, SignatureKind } from 'typescript/async'
+import { API, flattenDiagnosticMessage, isStringLiteralType, isUnionType, SignatureKind, SymbolFlags } from 'typescript/async'
 import { isBinaryExpression, isCallExpression, isFunctionLike, isIdentifier, isNewExpression, isObjectLiteralExpression, isPropertyAccessExpression, isPropertyAssignment, isVariableDeclaration } from 'typescript/ast'
 import { ROOT } from './build.mjs'
 import { answer, lacking, spelt, whole } from './instead.mjs'
@@ -18,12 +18,14 @@ export function toldLater(text) {
   const end = text.trim().split('\n').at(-1).trim(); if (/^Target requires \d+ element\(s\) but source may have fewer\.$/.test(end)) return true
   const m = /^(?:Type|Argument of type) 'string' is not assignable to (?:type|parameter of type) '(.+)'\.$/.exec(end); return !!m && m[1].split('|').some((t) => isWords(t.trim().replace(/\[\]$/, '')))
 }
+/** TypeScript's words for a wrong option or a wrong word, in ours. A call with several forms tells of the last one only what matters. */
+const plainly = (text) => text.replace(/^No overload matches this call\.\s+The last overload gave the following error\.\s+/, '').replace(/^(?:Type .*\n\s*)?Object literal may only specify known properties, (?:and|but) '(\w+)' does not exist in type '([^']+)'\.?/, '"$1" is no option here ($2).').replace(/^Type '"([^"]*)"' is not assignable to type '([A-Z]\w+)'\.$/, '"$1" is no $2.')
 /** The words a type is made of: 'natural' | 'storybook' | … */
 const wordsOf = async (t) => !t ? [] : isStringLiteralType(t) ? [t.value] : isUnionType(t) ? (await t.getTypes()).filter(isStringLiteralType).map((x) => x.value) : []
 /** What the checker knows of the place itself: the words there are, what an option is, how the call goes. */
 async function advice(c, sf, d) {
   const text = (n) => sf.text.slice(n.pos, n.end).trim(), way = []; const down = (n) => { if (n.pos <= d.pos && d.pos < n.end) { way.unshift(n); n.forEachChild(down) } }; down(sf); const [here] = way; if (!here) return
-  const ours = async (n) => { const s = await c.getSymbolAtLocation(n); return s?.declarations.some((h) => engines(h.path)) ? s : undefined }, doc = async (s) => s ? whole(await c.getDocumentationCommentOfSymbol(s)) : ''
+  const ours = async (n) => { let s = await c.getSymbolAtLocation(n); if (s && isIdentifier(n) && s.flags & SymbolFlags.Alias) s = await c.getAliasedSymbol(s) /* imported by its name */; return s?.declarations.some((h) => engines(h.path)) ? s : undefined }, doc = async (s) => s ? whole(await c.getDocumentationCommentOfSymbol(s)) : ''
   // A value that does not fit is told at the name it is given to.
   const holder = [2322, 2345, 2559, 2739, 2740, 2741, 2769].includes(d.code) && way.slice(0, 4).find((n) => isPropertyAssignment(n) || isVariableDeclaration(n) || isBinaryExpression(n)), value = !holder ? here : isBinaryExpression(holder) ? holder.right : holder.initializer
   if (value) { const words = await wordsOf(await c.getContextualType(value).catch(() => undefined)); if (words.length > 1 && !words.includes(text(value).replace(/^['"`]|['"`]$/g, ''))) { const near = closest(text(value).replace(/^['"`]|['"`]$/g, ''), words); return `${near.length ? `Did you mean ${near.map((w) => `'${w}'`).join(' or ')}? ` : ''}There are: ${words.slice(0, 60).join(', ')}${words.length > 60 ? ` and ${words.length - 60} more` : ''}.` } }
@@ -51,7 +53,7 @@ export async function typecheck(game) {
     const found = [...await p.getSyntacticDiagnostics(files), ...await p.getSemanticDiagnostics(files)].filter((d) => d.fileName && d.category === 1).sort((a, b) => a.fileName.localeCompare(b.fileName) || a.pos - b.pos)
     for (const d of found) {
       let text = flattenDiagnosticMessage(d, '\n   '); if (toldLater(text)) continue; const { line, character } = d.startPosition, row = (d.sourceLines[0]?.text ?? '').trimEnd(), src = row.trim(), far = character - (row.length - row.trimStart().length), from = far < 120 ? 0 : far - 50 /* a long line is shown where it is wrong */
-      const ours = answer(text, src) ?? await advice(c, await p.getSourceFile(d.fileName), d).catch(() => undefined) ?? lacking(text); if (ours) text = text.replace(/ Did you mean( to write)? '\w+'\?$/, '') /* it knows neither the other list nor other people's words */
+      const ours = answer(text, src) ?? await advice(c, await p.getSourceFile(d.fileName), d).catch(() => undefined) ?? lacking(text); if (ours) text = text.replace(/ Did you mean( to write)? '\w+'\?$/, '') /* it knows neither the other list nor other people's words */; text = plainly(text)
       // The same mistake in several places is told once.
       const file = path.relative(process.cwd(), d.fileName), what = `${text.length > 420 ? text.slice(0, 420) + ' …' : text}${ours ? `\n  Fix: ${ours}` : ''}`, one = told.get(file + what), at = `${line + 1}:${character + 1}`; if (one) one.at.push(at); else told.set(file + what, { file, at: [at], rest: `  ${what}\n    ${from ? '… ' : ''}${src.slice(from, from + 160)}` })
     } return [...told.values()].map((x) => `${x.file}:${x.at.slice(0, 8).join(', ')}${x.at.length > 8 ? ' …' : ''}${x.rest}`)
