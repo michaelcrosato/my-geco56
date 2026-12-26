@@ -24,7 +24,7 @@ interface Mind {
   age: number; beat: number; foe?: Entity; side: number; think: number; item?: Entity; rest: number; wound: number; want: number; err: number; errT: number
   hop?: { lead: number; miss: boolean; wise: boolean }; hopped: number; seen: Map<object, number>; to?: Vector3; toT: number; roam?: { x: number; z: number; t: number }; fell: number; duck: number; /** Where a leap is to end. */ land?: { x: number; z: number }; dir: { x: number; z: number }; hold: string[]; panic: number
 }
-const _mid = new Vector3(), _w = new Vector3()
+const _mid = new Vector3(), _w = new Vector3(), _to = new Vector3()
 
 export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind>, all: Entity[]) {
   const g = a.g, e = a.e, k = a.skill, i = a.player.input, F = footingOf(g), { x, y, z } = e.pos as Vector3, v = e.vel as Vector3, R = radiusOf(e), now = g.time, has = (n: string) => g.inputs.index.has(n), dice = (p: number) => g.rng.next() < p
@@ -86,7 +86,7 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
     const list = Array.isArray(wish.to) && typeof wish.to[0] !== 'number' ? (wish.to as Entity[]).filter((q) => q.alive && q !== e) : undefined, again = m.think <= now; if (again) { m.think = now + g.range(0.7, 1.6); m.side = dice(0.5) ? 1 : -1 }
     if (list && (again || !m.foe || !list.includes(m.foe))) m.foe = list.map((q) => [e.dist(q) - (q === m.foe ? 1.5 : 0) + manners(q, e, k, m.age, now), q] as const).sort((p, q) => p[0] - q[0])[0]?.[1]; if (list && m.foe) hunted.set(m.foe, { by: e, t: now })
     const to = (list ? list.length ? m.foe : undefined : wish.to) as Place | undefined; let gx = 0, gz = 0, far = Infinity; const off = Math.hypot(x - mid.x, z - mid.z)
-    if (to) { const T = to as Partial<Entity>, d = toVec(to, _w).distanceTo(e.pos), soon = T.vel ? Math.min(0.7, d / 9) * k : 0; gx = _w.x + (T.vel?.x ?? 0) * soon - x; gz = _w.z + (T.vel?.z ?? 0) * soon - z; const l = Math.hypot(gx, gz) || 1; gx /= l; gz /= l; far = d }
+    if (to) { const T = to as Partial<Entity>, d = toVec(to, _to).distanceTo(e.pos), soon = T.vel ? Math.min(0.7, d / 9) * k : 0; gx = _to.x + (T.vel?.x ?? 0) * soon - x; gz = _to.z + (T.vel?.z ?? 0) * soon - z; const l = Math.hypot(gx, gz) || 1; gx /= l; gz /= l; far = d }
     for (const q of [wish.from ?? []].flat()) { const X = x - q.pos.x, Z = z - q.pos.z, d = Math.hypot(X, Z) || 0.1, s = Math.min(4, 9 / (d * d)); gx += X / d * s; gz += Z / d * s; if (!to) far = Math.min(far, d) }
     if (!to && far > 6.5) { roam(); return }
     // Driven to the edge it runs along it, and back inside.
