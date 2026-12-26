@@ -1,0 +1,130 @@
+// The view from behind somebody on foot (engine/render/behind.ts) and his buttons (controls: ['hero']): how far and how fast the camera moves,
+// what it lets pass and what it foresees, how it gets along in narrow places, and that a controller, two thumbs and keys reach every move.
+// Everything runs in this process, without a browser (tools/bare.mjs). To see what the camera sees: ./geco play, or any picture of ./geco check.
+import test from './part.mjs'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { buildSync } from 'esbuild'
+import { ROOT } from '../tools/build.mjs'
+import { bare } from '../tools/bare.mjs'
+import { parse, yard } from '../tools/strip.mjs'
+import { thumbs } from '../tools/thumbs.mjs'
+
+const STEP = 1 / 60, turned = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), most = (l) => l.reduce((a, b) => Math.max(a, b), 0), share = (l, k = 0.95) => [...l].sort((a, b) => a - b)[Math.floor((l.length - 1) * k)] ?? 0
+const wall = (x, z, w, d, h = 3, y = 0) => `g.box({ pos: [${x}, ${y + h / 2}, ${z}], size: [${w}, ${h}, ${d}], mat: 'stone_wall' });`
+/** A lawn with a hero on it, and what else stands there. */
+const lawn = async (code = '', { who = 'adventurer_f', hero = 'skills: true', controls = ['hero'], at = [0, 0, 0] } = {}) => {
+  const s = await bare(`g.plane({ size: [400, 0, 400], mat: 'olive' }); const hero: any = g.state.hero = g.character('${who}', { pos: ${JSON.stringify(at)}, control: true, camera: { mode: 'third', yaw: 0 }, ${hero} })\n${code}`, { config: `controls: ${JSON.stringify(controls)}` }); await s.tick(20); s.frame(); s.g.camera.cut(); s.frame(); return s
+}
+/** Plays keys (tools/strip.mjs) and writes down every picture: where the eye is and looks, where he is and what he does. */
+async function watch(s, text, { by, ahead = 0 } = {}) {
+  const { g } = s, h = g.state.hero ?? g.player.entity, i = g.player.input, rig = g.player.camera, cam = rig.three, P = g.physics, V = h.pos.constructor, hand = by ? await thumbs(s, by) : null, held = new Set(), out = []; let push = 0, way = 0, sprint = false
+  const shoot = () => {
+    s.frame(); cam.updateMatrixWorld(); const at = h.drawnAt, q = h.cues.now, F = cam.getWorldDirection(new V()), tall = h.height * q.tall, eye = cam.position, sees = (y) => { const d = new V(at.x, at.y + y, at.z).sub(eye), l = d.length(), hit = P.ray(eye, d, { max: l, ignore: h }); return !hit }
+    const spot = new V(at.x, at.y + tall * 0.6, at.z).project(cam); out.push({ t: g.time, p: eye.toArray(), at: at.toArray(), aim: rig.aim.toArray(), yaw: Math.atan2(F.x, F.z), way: rig.yaw, pitch: -Math.asin(F.y), fov: cam.fov, far: eye.distanceTo(new V(at.x, at.y + tall * 0.55, at.z)), on: q.on, move: h.motion.name, v: h.vel.toArray(), shown: h.model.visible, seen: sees(tall * 0.9) || sees(tall * 0.5), inside: P.overlap(eye, 0.06).some((e) => e !== h && e.body?.kind !== 'dynamic'), framed: Math.abs(spot.x) < 1 && Math.abs(spot.y) < 1 })
+  }; shoot()
+  for (const p of parse(text)) {
+    if (p.push !== undefined) { push = p.push; sprint = p.sprint } if (p.way !== undefined) way = p.way; for (const k of p.hold) held.add(k); for (const k of p.drop) held.delete(k)
+    const done = () => p.until && (p.until === 'land' ? h.grounded : h.doing === p.until || h.motion.name === p.until)
+    for (let n = Math.round(p.seconds * 60), first = true; n > 0 && !(!first && done()); n--, first = false) { const o = { dir: { x: Math.sin(ahead + way) * push, z: Math.cos(ahead + way) * push }, hold: [...held, ...p.press, ...(sprint ? ['sprint'] : [])], press: first ? p.press : [] }; hand ? hand.press(o) : i.set(o); await s.tick(1); shoot() }
+  } hand?.press(null); return out
+}
+/** What one would ask an operator about: how fast he turns, moves against whom he films, and jerks; how much of the time that one is hidden, off the picture, or so near that he is left out. */
+function operator(F) {
+  const turn = [], own = [], jerk = [], rel = (f, k) => f.p[k] - f.at[k], n = F.length, part = (f) => F.filter(f).length / n
+  for (let i = 1; i < n; i++) { turn.push(Math.abs(turned(F[i - 1].yaw, F[i].yaw)) / STEP); own.push(Math.hypot(...[0, 1, 2].map((k) => rel(F[i], k) - rel(F[i - 1], k))) / STEP); if (i > 1) jerk.push(Math.hypot(...[0, 1, 2].map((k) => F[i].p[k] - 2 * F[i - 1].p[k] + F[i - 2].p[k])) / STEP / STEP) }
+  return { turn: share(turn), turnMost: most(turn), own: share(own), ownMost: most(own), jerk: share(jerk), gone: part((f) => !f.shown), hidden: part((f) => f.shown && !f.seen), off: part((f) => f.shown && !f.framed), inside: F.filter((f) => f.inside).length, near: Math.min(...F.map((f) => f.far)), far: most(F.map((f) => f.far)) }
+}
+const told = (r) => JSON.stringify(r, (_, v) => typeof v === 'number' ? +v.toFixed(3) : v)
+const fine = async (s) => { assert.deepEqual(s.errors(true).filter((t) => !/fonts that are not in this build/.test(t)), []); await s.close() }
+
+test('small hops stay in the picture and the picture stays where it is; a landing further up is met before he is there', async () => {
+  const s = await lawn(wall(0, 40, 6, 3, 1.4)), start = s.g.camera.aim.y, F = await watch(s, 'run 0.8, jump 0.35, until land, jump 0.35, until land, jump 0.35, until land, run 0.5, stop 0.6'), rise = most(F.map((f) => f.aim[1])) - start, sink = start - Math.min(...F.map((f) => f.aim[1])), high = most(F.map((f) => f.at[1]))
+  assert.ok(high > 1.3 && rise < 0.6 && sink < 0.25, `he jumps ${high.toFixed(2)} m, it goes ${rise.toFixed(2)} m up and ${sink.toFixed(2)} m down`); assert.ok(F.every((f) => f.framed && f.shown)); const r = operator(F); assert.ok(r.own < 7.5 && r.jerk < 60, told(r)); await fine(s)
+  // Onto a wall: when he touches down it has made more than half of the way, and there is nothing left half a second later.
+  const up = await lawn(wall(0, 6, 6, 4, 1.4)), G = await watch(up, 'run 0.5, jump 0.4, until land, stop 1'), k = G.findIndex((f, i) => i > 40 && f.on === 'ground' && f.at[1] > 1.3), low = G[0].aim[1], share = (G[k].aim[1] - low) / 1.4; assert.ok(k > 0 && share > 0.5 && share < 1.25, `${share} of the way`); assert.ok(Math.abs(G[k + 30].aim[1] - low - 1.4) < 0.05); await fine(up)
+})
+
+test('it never turns by itself in the air, on a hold or in a skid, nor just after; on foot it comes round, for thumbs faster, for a mouse not at all', async () => {
+  // Radians it has turned while he was not on his feet, but for what is left of a turn in the first moment.
+  const still = (F) => { let sum = 0, off = 1e9, since = 0; F.forEach((f, i) => { const feet = f.on === 'ground' && f.move !== 'skid'; since = feet ? since + STEP : 0; off = feet && since > 0.48 ? 0 : off + STEP; if (i && off > 0.15) sum += Math.abs(turned(F[i - 1].way, f.way)) }); return sum }
+  const s = await lawn(wall(12, 0, 4, 60)), F = await watch(s, 'left+run 0.5, jump 0.35, until land, left+run 0.3, jump 0.4, until hang, stop 0.8, right+run 0.2, jump 0.2, until land, right+sprint 1.2, left+sprint 1, stop 0.3', { by: 'pad' })
+  for (const what of ['air', 'hold', 'skid']) assert.ok(F.some((f) => f.on === what || f.move === what), `there is no ${what} in it: ${[...new Set(F.map((f) => f.move))]}`); assert.ok(still(F) < 5e-3, `turned by ${still(F)}`); await fine(s)
+  const rate = async (by) => { const s = await lawn(), F = await watch(s, 'left+run 3.5', { by }), r = most(F.map((f, i) => i ? Math.abs(turned(F[i - 1].way, f.way)) / STEP : 0)); await fine(s); return r }
+  const [pad, glass] = [await rate('pad'), await rate('touch')]; assert.ok(pad > 0.6 && pad < 1.1 && glass > pad * 1.3 && glass < 1.7, `${pad}, ${glass}`)
+  // Whoever has a mouse in the hand turns the view alone.
+  const m = await lawn(); m.g.inputs.devices.keys.movedAt = performance.now(); const M = await watch(m, 'left+run 1.8', { by: 'keys' }); assert.equal(turned(M[0].way, M.at(-1).way), 0); assert.ok(M.at(-1).at[0] > 6 || M.at(-1).at[0] < -6); await fine(m)
+})
+
+test('a sprint has more to see and more before it, a crouch and a slope are followed, and nothing of it leaps', async () => {
+  const s = await lawn(), F = await watch(s, 'run 1.5, sprint 2.5, stop 1.5'), [run, sprint, rest] = [F[88], F[235], F.at(-1)], ahead = (f) => f.aim[2] - f.at[2]
+  assert.ok(sprint.fov - run.fov > 4 && sprint.fov - run.fov < 5.5 && Math.abs(rest.fov - run.fov) < 1.5, `${run.fov}, ${sprint.fov}, ${rest.fov}`); assert.ok(ahead(sprint) > ahead(run) + 0.1, `${ahead(run)}, ${ahead(sprint)}`); assert.ok(sprint.far > run.far + 0.15, `${run.far}, ${sprint.far}`)
+  const C = await watch(s, 'hold crouch, wait 1.2, drop crouch, wait 1'), y = (f) => f.aim[1] - f.at[1]; assert.ok(y(C[70]) < y(C[0]) - 0.35 && Math.abs(y(C.at(-1)) - y(C[0])) < 0.03, `${y(C[0])}, ${y(C[70])}, ${y(C.at(-1))}`); const r = operator([...F, ...C]); assert.ok(r.jerk < 60, told(r)); await fine(s)
+  // Down a slope of 27 degrees it looks half as steeply down as that, and up it a little up.
+  const hill = await lawn(`g.box({ pos: [0, 2.2, 10], size: [6, 0.4, 12], rot: [-0.46, 0, 0], mat: 'stone_wall' });` + wall(0, 18.2, 6, 6, 4.86)), U = await watch(hill, 'run 3, stop 0.6'), top = U.find((f) => f.at[1] > 2.4), { pitch } = U[0]
+  assert.ok(U.at(-1).at[1] > 4.7, `he is at ${U.at(-1).at[1]}`); hill.g.state.hero.yaw = Math.PI; hill.g.camera.yaw = Math.PI; hill.g.camera.cut(); hill.frame(); const D = await watch(hill, 'back+run 2.4, stop 0.5'), down = most(D.map((f) => f.pitch)); assert.ok(top.pitch < pitch - 0.05 && down > pitch + 0.15 && down < pitch + 0.35, `level ${pitch}, up ${top.pitch}, down ${down}`); await fine(hill)
+})
+
+/** Narrow and uneven places, what he does there, and how much of an operator's care that may cost. */
+const roof = (y, w, z = 0, d = w) => `g.box({ pos: [0, ${y + 0.1}, ${z}], size: [${w}, 0.2, ${d}], mat: 'stone_wall' });`
+const PLACES = {
+  corner: { code: wall(0, 5, 12, 0.4) + wall(-3, 0, 0.4, 10), keys: 'run 0.9, left+run 0.2, back+run 0.25, stop 1.2, back+run 1.4, stop 0.6', turn: 0.3, own: 4, gone: 0 },
+  alley: { code: wall(1.4, 0, 0.4, 30, 5) + wall(-1.4, 0, 0.4, 30, 5), keys: 'run 0.6, back+run 1.6, stop 0.6, left+run 0.3, stop 1', turn: 0.5, own: 4, gone: 0 },
+  'a wall behind it': { code: wall(0, -3.2, 14, 0.4), keys: 'stop 0.3, back+run 0.9, stop 1.4, ahead+run 0.6, stop 0.5', turn: 1.9, own: 25, gone: 0.03 },
+  'the same under a roof': { code: wall(0, -3.2, 14, 0.4) + roof(2.75, 14), keys: 'stop 0.3, back+run 0.9, stop 1.4, ahead+run 0.6, stop 0.5', turn: 1.9, own: 25, gone: 0.1 },
+  room: { code: wall(0, 2.5, 5.4, 0.4, 2.8) + wall(0, -2.5, 5.4, 0.4, 2.8) + wall(2.5, 0, 0.4, 5, 2.8) + wall(-2.5, 0, 0.4, 5, 2.8) + roof(2.8, 5.4), keys: 'stop 0.4, run 0.3, left+run 0.35, back+run 0.7, right+run 0.7, ahead+run 0.7, stop 1, back+run 0.6, stop 1', turn: 1.9, own: 25, gone: 0.08 },
+  door: { code: wall(3.4, 6, 5.6, 0.3, 2.8) + wall(-3.4, 6, 5.6, 0.3, 2.8) + wall(0, 6, 1.2, 0.3, 0.7, 2.1) + wall(0, 13, 12.4, 0.3, 2.8) + wall(6.2, 9.5, 0.3, 7.3, 2.8) + wall(-6.2, 9.5, 0.3, 7.3, 2.8) + roof(2.8, 12.7, 9.5, 7.3), keys: 'run 1.55, left+run 0.8, stop 0.4, right+run 0.85, back+run 1.4, stop 0.6', turn: 1.5, own: 25, gone: 0.08 },
+  tunnel: { code: wall(1, 4.5, 0.6, 5, 1.4) + wall(-1, 4.5, 0.6, 5, 1.4) + roof(1, 2.6, 4.5, 5), keys: 'run 0.3, hold crouch, wait 4, drop crouch, run 0.5, stop 0.5', turn: 0.3, own: 32, gone: 0.01 },
+  tower: { code: wall(0, 0, 4, 8, 7), at: [0, 7, 0], keys: 'run 1.2, until land, run 0.8, stop 0.8', turn: 0.3, own: 25, gone: 0 },
+}
+test('in narrow places it stays with him: over the top out of a corner, round only where that does not help, never inside a wall and never off with a leap', async () => {
+  const bad = []; for (const [name, { code, keys, at, turn, own, gone }] of Object.entries(PLACES)) {
+    const s = await lawn(code, { at }), r = operator(await watch(s, keys)); await fine(s)
+    if (r.inside || r.turn > turn || r.ownMost > own || r.gone > gone || r.hidden > 0.07 || r.off > 0.06) bad.push(`${name}: ${told(r)}`)
+  } assert.deepEqual(bad, [])
+})
+
+test('a controller, two thumbs and keys do at every station of the yard what it shows, and the camera shows all of it', async () => {
+  const seen = {}; for (const by of ['', 'pad', 'touch', 'keys']) {
+    const { s } = await yard('ring'), { g } = s, Y = g.state.yard; for (const { id, show, face = 0 } of Y.stations) {
+      // Eight ways are too few to run round a post by the numbers.
+      if (by === 'keys' && id === 'target') continue; Y.begin(Y.start(id)); await s.tick(24); s.frame(); const F = await watch(s, show, { by, ahead: face }), moves = F.map((f) => f.move).filter((m, i, l) => m !== l[i - 1]).join(' '), r = operator(F), end = F.at(-1).at; if (!by) g.player.input.free(); await s.tick(20)
+      if (!by) seen[id] = { moves, end }; else { assert.equal(moves, seen[id].moves, `${id} by ${by}`); assert.ok(by === 'keys' || Math.hypot(end[0] - seen[id].end[0], end[2] - seen[id].end[2]) < 0.6, `${id} by ${by}: he ends at ${end} instead of ${seen[id].end}`); assert.equal(g.player.device, { pad: 'gamepad', touch: 'touch', keys: 'keyboard' }[by]) }
+      assert.ok(!r.inside && !r.gone && r.hidden < 0.06 && r.off < 0.02 && r.far < 7.6 && r.near > 1.9 && (id === 'target' ? r.turn < 3.7 : r.turn < 1.5 && r.own < 10.5 && r.jerk < 120), `${id} by ${by || 'the book'}: ${told(r)}`)
+    } await fine(s)
+  }
+})
+
+// ---- the buttons of a hero ----
+/** Which button and key each action has, touch place in brackets where there is one. */
+const layout = async (o, uses = { move: true, pointer: false }) => { const out = path.join(ROOT, '.cache', 'tests', `motion-camera-${process.pid}.mjs`); if (!fs.existsSync(out)) { fs.mkdirSync(path.dirname(out), { recursive: true }); buildSync({ entryPoints: [path.join(ROOT, 'engine/input/actions.ts')], bundle: true, format: 'esm', outfile: out, logLevel: 'error' }) } const { resolveActions } = await import(out); return Object.fromEntries(resolveActions(o, uses).map((a) => [a.name, `${a.pads.join('+') || '-'} ${a.keys.join('+')}${a.touch ? ` ${a.touch}` : ''}`])) }
+const SET = { jump: 'a Space big', roll: 'b KeyQ+mouse2 big', crouch: 'lt KeyC small', interact: 'x KeyE small', sprint: 'rt ShiftLeft stick', walk: '- KeyZ' }
+test("controls: ['hero'] is a whole pad, keys and mouse; aim, fire and attack keep their places, and a game may change or leave out any of it", async () => {
+  assert.deepEqual(await layout({ hero: true }), SET); assert.deepEqual(await layout({ hero: false, jump: true }), { jump: 'a Space big' })
+  assert.deepEqual(await layout({ hero: true, aim: true, fire: true }), { ...SET, roll: 'b KeyQ big', crouch: 'r3 KeyC small', sprint: 'l3 ShiftLeft stick', aim: 'lt mouse2+KeyK small', fire: 'rt mouse0+KeyJ big' })
+  const fight = await layout({ hero: true, attack: true, heavy: true, block: true }); assert.deepEqual([fight.attack, fight.heavy, fight.block, fight.interact, fight.crouch, fight.jump, fight.roll], ['x mouse0+KeyJ big', 'y mouse2+KeyK small', 'lb KeyF+KeyL small', 'rb KeyE small', 'lt KeyC small', 'a Space big', 'b KeyQ big'])
+  assert.deepEqual(await layout({ dash: { key: 'KeyV', pad: 'y' }, hero: true, roll: 'rb', crouch: false }), { dash: 'y KeyV small', jump: SET.jump, roll: 'rb KeyQ+mouse2 big', interact: SET.interact, sprint: SET.sprint, walk: SET.walk })
+  await assert.rejects(layout({ hero: 'x' }), /controls\.hero is "x"[^]*hero: true, roll: 'rb'/)
+  const s = await lawn(); assert.deepEqual(s.g.inputs.help().map((r) => r.label), ['Move', 'Look', 'Jump', 'Roll', 'Crouch', 'Use', 'Sprint', 'Walk', 'Pause']); (await thumbs(s, 'pad')).press({ press: ['jump'] }); await s.tick(3); assert.ok(!s.g.inputs.help().some((r) => r.label === 'Walk'), 'a stick walks as it is pushed'); await fine(s)
+})
+
+test('on glass a tap crouches until he does something else, a held thumb as long as it is held; the button for using is there with something to use', async () => {
+  const s = await lawn(`g.use(g.box({ name: 'chest', pos: [0, 0.4, 7], size: [0.8, 0.8, 0.8] }), { label: 'Open', run() { g.state.opened = true } })`), { g } = s, h = g.state.hero, hand = await thumbs(s, 'touch'), T = hand.touch, there = (n) => T.there(T.buttons.find((b) => b.a.name === n)), press = async (o, steps) => { hand.press(o); for (let i = 0; i < steps; i++) { await s.tick(1); s.frame() } }, on = { x: 0, z: 1 }
+  await press({}, 20); assert.deepEqual(['jump', 'roll', 'crouch', 'interact'].map(there), [true, true, true, false]); assert.equal(T.rects().length, 4)
+  await press({ press: ['crouch'] }, 5); await press({}, 40); assert.ok(h.crouching, 'a tap keeps him down'); await press({ press: ['jump'] }, 5); await press({}, 90); assert.ok(h.grounded && !h.crouching, 'a leap ends it')
+  await press({ press: ['crouch'] }, 5); await press({}, 30); assert.ok(h.crouching); await press({ press: ['crouch'] }, 5); await press({}, 30); assert.ok(!h.crouching, 'a second tap ends it')
+  await press({ press: ['crouch'] }, 40); assert.ok(h.crouching); await press({}, 10); assert.ok(!h.crouching, 'held long, it lets go like any button')
+  // Pushed over the rim he sprints; a tap there makes him slide, and after that he is up again.
+  h.pos.set(0, 0, -40); h._snap(); await press({ dir: on, hold: ['sprint'] }, 60); assert.ok(h.vel.z > 7.8, `${h.vel.z} m/s`); await press({ dir: on, hold: ['sprint', 'crouch'] }, 6); assert.equal(h.motion.name, 'slide'); await press({ dir: on }, 100); assert.ok(h.motion.name === 'go' && !h.crouching, h.motion.name)
+  h.pos.set(0, 0, 5.4); h.yaw = 0; h._snap(); await press({}, 30); assert.ok(there('interact')); await press({ press: ['interact'] }, 4); await press({}, 60); assert.ok(g.state.opened); await fine(s)
+})
+
+test('half a pull of the trigger is half a sprint, a stick that crouches lets go in the air; keys walk, and on tiptoe', async () => {
+  const speed = async (hold, trigger) => { const s = await lawn(), pad = await thumbs(s, 'pad'), on = { dir: { x: 0, z: 1 }, hold }; for (let i = 0; i < 110; i++) { pad.press(on); if (trigger) navigator.getGamepads()[0].buttons[7] = { pressed: true, touched: true, value: trigger }; await s.tick(1); s.frame() } const v = s.g.state.hero.vel.z; await fine(s); return v }
+  const [run, half, sprint] = [await speed([]), await speed([], 0.5), await speed(['sprint'])]; assert.ok(run > 5.3 && run < 5.7 && sprint > 8 && half > run + 0.8 && half < sprint - 0.8, `${run}, ${half}, ${sprint}`)
+  const s = await lawn('', { controls: ['hero', 'aim', 'fire'], hero: 'skills: true' }), h = s.g.state.hero, pad = await thumbs(s, 'pad'), press = async (o, n) => { pad.press(o); for (let i = 0; i < n; i++) { await s.tick(1); s.frame() } }
+  await press({ press: ['crouch'] }, 5); await press({}, 30); assert.ok(h.crouching, 'a click keeps him down'); await press({ press: ['jump'] }, 5); await press({}, 90); assert.ok(h.grounded && !h.crouching); await press({ press: ['crouch'] }, 40); await press({}, 10); assert.ok(!h.crouching); await fine(s)
+  const k = await lawn(), man = k.g.state.hero, keys = await thumbs(k, 'keys'), go = async (push, n) => { const l = []; keys.press({ dir: { x: 0, z: push } }); for (let i = 0; i < n; i++) { await k.tick(1); k.frame(); l.push(man.vel.z) } return l }
+  const toes = most(await go(0.5, 12)); await go(0, 20); const walk = (await go(0.5, 120)).at(-1), ran = (await go(1, 60)).at(-1), slows = Math.min(...(await go(0.5, 60))); assert.ok(toes < 0.9 && walk > 1.7 && walk < 2.3 && ran > 5.3 && slows > 1.6, `${toes}, ${walk}, ${ran}, ${slows}`); await fine(k)
+})
