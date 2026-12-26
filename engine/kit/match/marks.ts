@@ -1,10 +1,9 @@
-// Whose is whose: a ring in everybody's colour on the ground below them, a small name over those played by people, and effects that keep out of their way.
+// Whose is whose: a ring in everybody's colour on the ground below them, and a small name over those played by people.
 import { Color, Mesh, PlaneGeometry, Quaternion, Vector3, Vector4 } from 'three'
 import type { Game } from '../../game'
 import type { Player } from '../../input/input'
 import { clamp, damp, toColor } from '../../core/math'
 import type { Paint } from '../../gpu/draw'
-import { GLOBALS } from '../../gpu/globals'
 import { Shader } from '../../gpu/shader'
 import { styles } from '../../ui/mirror'
 import { shown, t } from '../../ui/lines'
@@ -40,20 +39,19 @@ export class Marks {
   private list = new Map<Player, Mark>(); private names: Names; private geo = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2).rotateY(Math.PI); private look = ring()
   constructor(readonly g: Game, /** Is this one still in? */ readonly inside: (p: Player) => boolean) { this.names = new Names(g) }
   frame(dt: number, on: boolean) {
-    const { g } = this, clear = GLOBALS.gClear.value; let n = 0; if (!g.render) return; const people = g.players.filter((p) => !p.bot).length, one = g.render.rigs.length === 1, away = !!g.replay?.playing
+    const { g } = this; if (!g.render) return; const people = g.players.filter((p) => !p.bot).length, one = g.render.rigs.length === 1, away = !!g.replay?.playing
     for (const p of g.players) {
       const e = p.entity as any; let m = this.list.get(p); if (!m) { if (!e?._ob) continue; const r = Object.assign(new Mesh(this.geo, this.look), { paint: { tint: new Vector4() } }); r.scale.setScalar(0); r.userData.noCollide = true; r.frustumCulled = false; r.name = 'player ring'; r.renderOrder = 3; g.scene.add(r); this.list.set(p, m = { p, ring: r, k: 0, tall: e.height ?? 1.4 }) }
       const live = on && !!e?.alive && e.visible !== false && !away && this.inside(p); m.k = damp(m.k, live ? 1 : 0, live ? 8 : 14, dt)
       if (e?._ob && live) {
         const at = e.drawnAt, h = m.tall = e.height ?? 1.4, r = Math.max(e.radius ?? 0.4, h * 0.32) * 1.95, under = g.physics.ground(at.x, at.z, at.y + 0.4, e), sea = g.water?.height(at.x, at.z) ?? -1e9, on = sea > (under?.y ?? -1e9) && sea < at.y + h ? undefined : under, y = on?.y ?? (sea > -1e9 ? sea : at.y - 50), up = clamp((at.y - y) / 5)
-        m.ring.position.set(at.x, y + 0.03, at.z); m.ring.quaternion.setFromAxisAngle(UP, e.yaw ?? 0); if (on && on.normal.y < 0.9995) m.ring.quaternion.premultiply(_q.setFromUnitVectors(UP, on.normal)) /* flat on a floor that leans */; m.ring.scale.setScalar(r * (1 + up * 0.25)); if (n < 8) clear[n++].set(at.x, at.y + h * 0.5, at.z, h * 0.62)
+        m.ring.position.set(at.x, y + 0.03, at.z); m.ring.quaternion.setFromAxisAngle(UP, e.yaw ?? 0); if (on && on.normal.y < 0.9995) m.ring.quaternion.premultiply(_q.setFromUnitVectors(UP, on.normal)) /* flat on a floor that leans */; m.ring.scale.setScalar(r * (1 + up * 0.25))
       }
       const k = m.k > 0.02 && e ? m.k * 0.95 : 0; if (!k) m.ring.scale.setScalar(0); toColor(p.color, _c); m.ring.paint.tint.set(_c.r, _c.g, _c.b, k); this.tag(m, live && one && !p.bot && (people > 1 || g.time < 9e9), people)
     }
-    for (; n < 8; n++) clear[n].w = 0
   }
   /** Names hang over people only: whoever has none is played by the computer. */
   private tag(m: Mark, on: boolean, people: number) { const { g } = this, online = (g.net?.status ?? 'off') !== 'off'; this.names.show(m.p, people < 2 ? '' : online ? shown(m.p.name).slice(0, 12) : t`P${m.p.index + 1}` /* player 1, player 2: very short, over their heads */, m.p.color, on ? (m.p.entity as any)._ob.position : undefined, m.tall) }
-  end() { this.names.end(); for (const m of this.list.values()) m.ring.removeFromParent(); this.list.clear(); this.geo.dispose(); this.look.dispose(); for (const v of GLOBALS.gClear.value) v.w = 0 }
+  end() { this.names.end(); for (const m of this.list.values()) m.ring.removeFromParent(); this.list.clear(); this.geo.dispose(); this.look.dispose() }
 }
 const css = () => styles('geco-marks', `/*world*/.ui-mt-tags{--k:max(calc(1px*var(--g-u,1)),.8px);position:absolute;inset:0;overflow:hidden;pointer-events:none;transition:opacity .2s}.ui-mt-tags>div{position:absolute;left:0;top:0;opacity:0;display:flex;flex-direction:column;align-items:center;will-change:transform;filter:drop-shadow(0 calc(1.5*var(--k)) calc(1*var(--k)) #0009)}.ui-mt-tags>.ui-on{opacity:1}.ui-mt-tags b{padding:calc(4*var(--k)) calc(9*var(--k));border-radius:99px;background:var(--c);color:#fff;font:800 calc(17*var(--k))/1 var(--g-font,system-ui);text-shadow:0 1px 2px #000a}.ui-mt-tags i{margin-top:-1px;border:calc(9*var(--k)) solid transparent;border-top:calc(11*var(--k)) solid var(--c);border-bottom:0}`)

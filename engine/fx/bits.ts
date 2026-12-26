@@ -73,7 +73,9 @@ export class Bits {
     h.mesh.instanceColor!.setXYZ(i, 1, 1, 1); _c.copy(l.colors[Math.floor(R.next() * l.colors.length)]).multiplyScalar(R.range(0.82, 1.12)); h.mesh.setColorAt(i, _c); h.mesh.instanceColor!.needsUpdate = true
   }
   step(dt: number, wx: number, wz: number, em: Float32Array, EM: number) {
-    const ink = this.g.render.pipeline.post.ink > 0
+    const { rigs, pipeline } = this.g.render, ink = pipeline.post.ink > 0
+    /** What flies into an eye shrinks before it fills the picture. */
+    const clear = (x: number, y: number, z: number, size: number) => { let k = 1; for (const r of rigs) { const p = r.three.position, d = Math.hypot(p.x - x, p.y - y, p.z - z); if (d < size * 3 + 0.3) k = Math.min(k, Math.max(0, (d - size * 0.5) / (size * 2.5 + 0.3))) } return k }
     for (const h of this.heaps.values()) {
       // Ink lines are drawn around everything in the depth picture, and would swallow such small things. Thin ones never need to be in it.
       const m = h.mesh.material as MeshStandardMaterial, out = ink || !!h.kind.flutter; if (m.transparent !== out) { m.transparent = out; m.depthWrite = !out }
@@ -106,7 +108,7 @@ export class Bits {
           let nx = qx + ax * qw + ay * qz - az * qy, ny = qy + ay * qw + az * qx - ax * qz, nz = qz + az * qw + ax * qy - ay * qx, nw = qw - ax * qx - ay * qy - az * qz; const len = 1 / Math.hypot(nx, ny, nz, nw)
           nx *= len; ny *= len; nz *= len; nw *= len; d[k + 6] = nx; d[k + 7] = ny; d[k + 8] = nz; d[k + 9] = nw
         }
-        const t = age / life, size = age < 0 ? 0 : d[k + B.size] * Math.min(1, age * 22 + 0.3) * (t > 0.82 ? (1 - t) / 0.18 : 1)
+        const t = age / life, size = age < 0 ? 0 : d[k + B.size] * Math.min(1, age * 22 + 0.3) * (t > 0.82 ? (1 - t) / 0.18 : 1) * clear(d[k], d[k + 1], d[k + 2], d[k + B.size])
         _m.compose(_v.set(d[k], d[k + 1], d[k + 2]), _q.set(d[k + 6], d[k + 7], d[k + 8], d[k + 9]), _s.setScalar(size)); _m.toArray(mat, i * 16)
         i++; k += S
       }

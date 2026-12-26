@@ -3,16 +3,17 @@ import { Box3, Color, Object3D, Quaternion, SkinnedMesh, Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { STEP } from '../core/time'
-import { check, fail, guard, pickNamed, warn } from '../core/errors'
-import { clamp, fxRng, toColor, toVec, type Place, type Tint } from '../core/math'
+import { check, fail, guard, pickNamed, warn, warnHere } from '../core/errors'
+import { clamp, fxRng, smooth, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS } from '../gpu/globals'
 import type { Lamp } from '../render/renderer'
 import { SPRITES } from './atlas'
 import { Bits } from './bits'
 import { EM, F, M, MAX_EMITTERS, MAX_ROWS, P, PH, Particles, type FxUniforms } from './particles'
-import { compile, type BookInfo, type FxLayerOptions, type FxRecipeOptions, type Layer } from './recipe'
+import { compile, nearly, type BookInfo, type FxLayerOptions, type FxRecipeOptions, type Layer } from './recipe'
 import type { Decals } from './decals'
 import type { Bends } from './bend'
+import type { Clear } from './clear'
 import type { Ribbons, Trail } from './ribbons'
 import { FALLS, Swarm, type Fall, type Throw } from './swarm'
 import type { Sound } from '../audio/mixer'
@@ -54,7 +55,7 @@ export class Effect {
   alive = true
   scale = 1; amount = 1
   /** @internal */ _from?: Entity; _local?: Vector3; _tails?: Trail[]; _sound?: Sound; _on?: Entity | Object3D; _to?: any; _offset = new Vector3(); _last = new Vector3()
-  _t = 0; _until = 0; _tail = 0; _stopped = false; _born = false; _loop = false; _slot = 0; _owed: number[] = []; _lamp?: Lamp; _floor = NaN; _layers: Layer[] = []; _o: FxOptions = {}; _r!: FxRecipeOptions; _turn = false; _fade = 1; _lit = 0; _lightColor = new Color(); _body?: Shape; _again = false; _beat = 0; _next = 0; _edition = 0; _start = new Vector3(); _calls = 0; /** When the game asked for it, in its own time. */ _since = 0; /** Its first particles are out. */ _sent = false
+  _t = 0; _until = 0; _tail = 0; _stopped = false; _born = false; _loop = false; _slot = 0; _owed: number[] = []; _lamp?: Lamp; _floor = NaN; _layers: Layer[] = []; _o: FxOptions = {}; _r!: FxRecipeOptions; _turn = false; _fade = 1; _lit = 0; _lightColor = new Color(); _body?: Shape; _again = false; _beat = 0; _next = 0; _edition = 0; _start = new Vector3(); _calls = 0; /** When the game asked for it, in its own time. */ _since = 0; /** Its first particles are out. */ _sent = false; /** The line of code that asked for it, if it is endless and nobody's. */ _line?: string; /** Which flame stands for it from afar. */ _dice?: number
   constructor(readonly name: string) {}
   /** Lets it end: no new particles, and what is in the air dies out. Give seconds to fade it all away in that time. */
   stop(seconds?: number) { if (this._stopped) return; this._stopped = true; this._sound?.stop(0.4); this._sound = undefined; this._until = Math.min(this._until, this._t); if (seconds !== undefined) this._fade = -Math.max(0.01, seconds) }
@@ -62,7 +63,7 @@ export class Effect {
 /** The size of a thing, and its bones. */
 interface Shape { box: Box3; bones?: Object3D[] }
 
-const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _u = new Vector3(), _w = new Vector3(), _q = new Quaternion(), UP = new Vector3(0, 1, 0)
+const _n = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _u = new Vector3(), _w = new Vector3(), _q = new Quaternion(), UP = new Vector3(0, 1, 0)
 /** Two directions across a third. */
 const across = (n: Vector3) => { _u.set(0, 0, 1); if (Math.abs(n.y) <= 0.5) _u.set(0, 1, 0); _u.addScaledVector(n, -n.dot(_u)).normalize(); _w.crossVectors(n, _u) }
 /** So many times a second a particle leaves some of a swarm behind, all that are due at once. */ const OFTEN = 30
@@ -74,7 +75,7 @@ const SMALL = /finger|thumb|index|middle|ring|pinky|toe|eye|jaw|_end|tongue|ik|p
 const ALSO: Record<string, string> = { ice: 'frost', freeze_burst: 'frost', electric: 'lightning', zap: 'lightning', thunder: 'lightning', shock: 'lightning', die: 'puff', death: 'puff', poof: 'puff', smoke_puff: 'puff', dirt: 'dig', rock: 'debris', rubble: 'debris', bones: 'debris', break: 'debris', water: 'splash', blast: 'explosion', boom: 'explosion', explode: 'explosion', nova: 'explosion_magic', spell: 'magic', cast: 'magic', spark: 'sparks', star: 'stars', heart: 'hearts', coin: 'coins', gem: 'gems', spawn: 'summon', warp: 'teleport', blink: 'teleport', slash: 'hit_slash', punch: 'hit_blunt', crit: 'hit_crit', level_up: 'levelup', firework: 'fireworks', stun: 'dizzy', flame: 'fire', ember: 'embers', bubble: 'bubbles', leaf: 'leaves', ghost: 'vanish' }
 export class Effects {
   readonly recipes = new Map<string, FxRecipeOptions>(); readonly live: Effect[] = []
-  readonly particles: Particles; readonly bits: Bits; readonly swarm: Swarm; decals!: Decals; bends!: Bends; ribbons!: Ribbons
+  readonly particles: Particles; readonly bits: Bits; readonly swarm: Swarm; decals!: Decals; bends!: Bends; ribbons!: Ribbons; /** Who is seen through all of it. */ sight!: Clear
   /** Effects the game defined, until their length was checked. */ private mine = new Set<string>(); private ready = new Map<string, { layers: Layer[]; color: Color }>(); private slots: boolean[] = []; private shapes = new WeakMap<object, Shape>(); private last = 0; private owe = 0; private edition = 0; readonly books = new Map<string, BookInfo>()
   constructor(readonly g: Game, shared: FxUniforms, cap: number) {
     this.particles = new Particles(cap, shared)
@@ -141,7 +142,12 @@ export class Effects {
     if (!e._loop && o.seconds === undefined && r.seconds === undefined && this.mine.has(name) && r.layers.every((l) => l.rate !== undefined)) { this.mine.delete(name); warn(`g.fx('${name}') ends after half a second: all its layers have a rate, and nothing says how long.`, `g.fx.define('${name}', { loop: true, … }) runs until stop(), seconds: 3 that long.`) }
     if (this.live.length > 400) { const old = this.live.find((x) => !x._loop); if (old) this.end(old); else warn('More than 400 lasting effects are running.', 'Keep what g.fx() returns and call stop() on it, or give seconds.') }
     const twin = e._loop || o.on || o.to || o.dir ? undefined : this.twin(e); if (twin) return twin
-    this.live.push(e); return e
+    this.live.push(e); if (e._loop && o.loop === undefined && !e._on) this.forgotten(e); return e
+  }
+  /** One line of the game that starts something endless again and again and never stops it: all of them burn on, where nobody may see it, until the game is slow. */
+  private forgotten(e: Effect) {
+    const { stack = '' } = new Error(), line = e._line = stack.split('\n').filter((l) => /:\d+:\d+/.test(l))[3] ?? ''; if (!line) return; const all = this.live.filter((x) => x._line === line && x.name === e.name && !x._stopped), times = new Set(all.map((x) => Math.round(x._since * 4))).size
+    if (times === 11) warnHere(`g.fx('${e.name}') runs until it is stopped, and the same line has started it ${times} times: all of them are still running.`, `Keep what it returns and stop it: const f = g.fx('${e.name}', at), later f.stop(). Or give it an end: { seconds: 3 }, or somebody to go with: { on: enemy }. If all of them are to stay: { loop: true }.`)
   }
   /** The same effect at the same place while the last one still runs would only pile up: that one goes on instead. A few short ones, such as blows, may overlap. */
   private twin(e: Effect): Effect | undefined {
@@ -211,7 +217,8 @@ export class Effects {
 
   frame(real: number, freeze: boolean) { return this.advance(Math.max(this.clockwork(), freeze ? real * 0.35 : 0)) }
   private advance(dt: number) {
-    const g = this.g, em = this.particles.em, { swarm } = this, card = this.wanted && swarm.ready; if (card !== this.card) { this.card = card; this.edition++ } swarm.frame(dt)
+    const g = this.g, em = this.particles.em, { swarm } = this, day = 1 - 0.45 * smooth(0.6, 1, GLOBALS.gWhite.value) // in the sun a flash lights up less of what is round it, or people and ground turn white together
+    const card = this.wanted && swarm.ready; if (card !== this.card) { this.card = card; this.edition++ } swarm.frame(dt)
     for (const x of this.falls) if (x.edition !== this.edition) { const { layers: [L] } = this.make(x.name, x.color); x.edition = this.edition; if (L.swarm && L !== x.f.L) { x.f.L = L; swarm.stop(x.f, true) } }
     for (let n = 0; n < this.live.length; n++) {
       const e = this.live[n]; if (!e._born) this.begin(e); else if (e._edition !== this.edition) this.styled(e)
@@ -248,10 +255,10 @@ export class Effects {
       e._again = false; if (e._loop && !e._stopped && e._beat > 0 && (e._next -= dt) <= 0) { e._next = e._beat; e._again = true }
       if (e._lamp) {
         const l = e._lamp, r = e._r.light || {}, lasts = e._until > 0.5; l.pos.set(e.pos.x, e.pos.y + (r.h ?? 0.4) * e.scale, e.pos.z)
-        if (!e._stopped && (e._loop || lasts && e._t < e._until)) l.power = e._lit * Math.min(1, e._t * 5)
+        if (!e._stopped && (e._loop || lasts && e._t < e._until)) l.power = e._lit * day * Math.min(1, e._t * 5)
         else {
           if (e._stopped) e._lit = Math.max(0, e._lit - dt * e._lit * 5 - dt * 0.2)
-          const t = lasts ? Math.max(0, e._t - e._until) : e._t; l.power = e._lit * Math.max(0, 1 - t / ((r.seconds ?? 0.3) * e.scale ** 0.3)) ** 2; if (l.power <= 0.001) { l.remove(); e._lamp = undefined }
+          const t = lasts ? Math.max(0, e._t - e._until) : e._t; l.power = e._lit * day * Math.max(0, 1 - t / ((r.seconds ?? 0.3) * e.scale ** 0.3)) ** 2 * clamp(0.15 + far / 3.5) /* a blast at arm's length must not turn the picture white */; if (l.power <= 0.001) { l.remove(); e._lamp = undefined }
         }
       }
       e._last.copy(e.pos); if (e._sound && e._t > e._until) { e._sound.stop(0.6); e._sound = undefined }
@@ -266,7 +273,7 @@ export class Effects {
   private single(e: Effect, L: Layer) { if (L.o.decal) this.mark(e, L); else { const s = e.scale, b = this.ribbons.beam(e.pos.clone().addScaledVector(e.dir, (L.h || 10) * s), e.pos.clone(), { kind: L.o.beam, color: L.colors[0], width: L.big * s, power: L.powers[0], seconds: fxRng.range(L.life[0], L.life[1]) }); b._age = -L.delay[0] } }
   private mark(e: Effect, L: Layer) {
     const o = L.o, y = Number.isNaN(e._floor) ? e.pos.y : e._floor, s = e.scale * (1 + (fxRng.next() - 0.5) * L.vary); if (e.pos.y - y > 2.5 * e.scale + 0.5) return
-    this.decals.grow(o.decal!, _a.set(e.pos.x, y, e.pos.z), { sizes: L.sizes, alphas: L.alphas, powers: L.powers, scale: s, seconds: fxRng.range(L.life[0], L.life[1]), delay: L.delay[0], color: L.colors[Math.floor(fxRng.next() * L.colors.length)], rot: L.level ? Math.atan2(e.dir.x, e.dir.z) : fxRng.range(L.rot[0], L.rot[1]), glow: o.power !== undefined, on: (o.stick ?? 0) > 0.5 ? e._on : undefined, spin: L.spin[1] })
+    this.decals.grow(o.decal!, _a.set(e.pos.x, y, e.pos.z), { sizes: L.sizes, alphas: L.alphas, powers: L.powers, scale: s, seconds: fxRng.range(L.life[0], L.life[1]), delay: L.delay[0], color: L.colors[Math.floor(fxRng.next() * L.colors.length)], rot: L.level ? Math.atan2(e.dir.x, e.dir.z) : fxRng.range(L.rot[0], L.rot[1]), glow: o.power !== undefined, on: (o.stick ?? 0) > 0.5 ? e._on : undefined, spin: L.spin[1], hot: e._lightColor })
   }
 
   /** Has the card send out so many bits of a layer. wide: seconds over which they are spread. */
@@ -315,10 +322,12 @@ export class Effects {
   private put(L: Layer, p: Vector3, v: Vector3, scale: number, life: number, floor: number, delay: number, em: number, dir: Vector3, row?: number, roll?: number) {
     const R = fxRng, size = scale * (1 - L.vary + 2 * L.vary * R.next())
     if (L.o.mesh) { this.bits.add(L, p.x, p.y, p.z, v.x, v.y, v.z, size * L.sizes[0], life, floor, delay, em); return }
-    const k = this.particles.add(); if (k < 0) return
+    const k = this.particles.add(); if (k < 0) return; let gain = 1; const near = L.o.near ?? 0
+    // A burst behind a body is sent out behind it, as whoever is nearest sees it; and a flash right before an eye must not blind it.
+    if (near) { const eye = this.eye(p), far = eye.distanceTo(p), full = nearly(L.big * size); if (near < 0) p = _n.copy(p).sub(eye).setLength(far - near).add(eye); else if (far < full) gain = smooth(full * 0.3, full, far) }
     const d = this.particles.d, spin = R.range(L.spin[0], L.spin[1]) * (typeof L.o.spin === 'number' && R.next() < 0.5 ? -1 : 1), n = L.level ? roll ? _w.copy(UP).applyAxisAngle(dir, roll) : UP : dir
     d[k] = p.x; d[k + 1] = p.y; d[k + 2] = p.z; d[k + F.vx] = v.x; d[k + F.vy] = v.y; d[k + F.vz] = v.z; d[k + F.nx] = n.x; d[k + F.ny] = n.y; d[k + F.nz] = n.z; d[k + F.age] = -delay; d[k + F.life] = life; d[k + F.size] = size
-    d[k + F.rot] = L.level ? R.range(L.rot[0], L.rot[1]) + this.heading(n, dir) : roll !== undefined && L.o.sprite === 'cut' ? roll + R.range(-0.12, 0.12) : R.range(L.rot[0], L.rot[1]); d[k + F.spin] = spin; d[k + F.seed] = R.next(); d[k + F.floor] = floor; d[k + F.gain] = 1; d[k + F.row] = row ?? L.rows[Math.floor(R.next() * L.rows.length)]; d[k + F.em] = em; d[k + F.r] = L.big * size * 0.3
+    d[k + F.rot] = L.level ? R.range(L.rot[0], L.rot[1]) + this.heading(n, dir) : roll !== undefined && L.o.sprite === 'cut' ? roll + R.range(-0.12, 0.12) : R.range(L.rot[0], L.rot[1]); d[k + F.spin] = spin; d[k + F.seed] = R.next(); d[k + F.floor] = floor; d[k + F.gain] = gain; d[k + F.row] = row ?? L.rows[Math.floor(R.next() * L.rows.length)]; d[k + F.em] = em; d[k + F.r] = L.big * size * 0.3
   }
   /** The turn that makes a flat picture on a surface point along a direction. Matches the shader. */
   private heading(n: Vector3, dir: Vector3) { _u.set(0, Math.abs(n.y) > 0.5 ? 0 : 1, Math.abs(n.y) > 0.5 ? 1 : 0); _u.addScaledVector(n, -n.dot(_u)).normalize(); _c.crossVectors(n, _u); return Math.atan2(dir.dot(_c), dir.dot(_u)) }

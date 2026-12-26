@@ -121,7 +121,7 @@ export const PRESETS = {
   },
   // ---- fire and smoke ----
   fire: {
-    about: 'A steady fire about 1.3 m high', sfx: 'fire', color: '#ff8a2a', loop: true, light: { color: '#ffb066', power: 1.1, range: 9, h: 0.8 }, where: 'feet',
+    about: 'A steady fire about 1.3 m high', sfx: 'fire', color: '#ff8a2a', loop: true, far: 1.4, light: { color: '#ffb066', power: 1.1, range: 9, h: 0.8 }, where: 'feet',
     layers: [
       { sprite: 'glow', rate: 7, life: 0.5, size: [2.1, 2.5], power: 0.3, color: '#ff5e14', alpha: [0, 1, 0], h: 0.55, core: '#ff6a1a', stick: 1 },
       ...flames(17, 0.95, 0.28),
@@ -130,11 +130,11 @@ export const PRESETS = {
     ],
   },
   torch: {
-    about: 'A small flame for torches, candles (scale 0.3) and lamps', color: '#ff8a2a', loop: true, light: { color: '#ffb066', power: 0.7, range: 7, h: 0.25 }, where: 'head',
+    about: 'A small flame for torches, candles (scale 0.3) and lamps', color: '#ff8a2a', loop: true, far: 0.55, light: { color: '#ffb066', power: 0.7, range: 7, h: 0.25 }, where: 'head',
     layers: [{ sprite: 'glow', rate: 7, life: 0.5, size: [0.8, 1], power: 0.3, color: '#ff5e14', alpha: [0, 1, 0], h: 0.18, core: '#ff6a1a', stick: 1 }, ...flames(16, 0.36, 0.05), embers(16, 0.05, { h: 0.15, size: [0.014, 0.006], speed: [0.5, 1.6] })],
   },
   bonfire: {
-    about: 'A roaring fire 3 m high', sfx: 'fire', color: '#ff8a2a', loop: true, light: { color: '#ffb066', power: 2.6, range: 17, h: 1.6 }, where: 'feet',
+    about: 'A roaring fire 3 m high', sfx: 'fire', color: '#ff8a2a', loop: true, far: 3.2, light: { color: '#ffb066', power: 2.6, range: 17, h: 1.6 }, where: 'feet',
     layers: [
       { sprite: 'glow', rate: 6, life: 0.6, size: [5, 5.8], power: 0.3, color: '#ff5e14', alpha: [0, 1, 0], h: 1.4, core: '#ff6a1a', stick: 1 },
       ...flames(24, 2, 0.75),
@@ -552,7 +552,7 @@ export const PRESETS = {
     ],
   },
   levelup: {
-    about: 'A column of golden light: a new level, a new skill', sfx: 'levelup', color: '#ffc83d', follow: true, where: 'feet', seconds: 0.9, light: { power: 3, range: 10, seconds: 0.9, h: 1.4 }, layers: [
+    about: 'A column of golden light: a new level, a new skill', sfx: 'levelup', color: '#ffc83d', follow: true, where: 'feet', seconds: 0.9, light: { power: 2, range: 10, seconds: 0.9, h: 1.4 }, layers: [
       { decal: 'circle', size: [2.4, 3.4], life: 1.5, power: 1.5, alpha: [[0, 1], [0.6, 1], [1, 0]], color: '#ffa81c' }, { decal: 'wave', size: [0.6, 6], life: 0.5, power: [1.8, 0], alpha: [1, 0], color: '#ffe08a' }, { sprite: 'pillar', life: 1.2, turn: 'up', size: [[0, 0.5], [0.15, 2.2], [1, 1.2]], tall: 2.6, power: [[0, 2], [1, 1]], color: '#ffb81c', core: '#fff6d8', alpha: [[0, 1], [0.5, 0.85], [1, 0]], stick: 1, vary: 0 },
       flash('#ffc83d', 3.6, 1.6, 0.3, { h: 1 }), { swarm: 'spark', rate: 240, shape: 'ring', r: 0.85, go: 'up', speed: [3, 8.5], gravity: 0, drag: 0.8, land: 'gone', life: [0.4, 0.85], size: 0.016, stretch: 0.05, power: 3, color: ['#ffe27a', '#ffae12'], stick: 1 }, ring('#ffe08a', 3, 2, 0.5, { turn: 'flat', h: 0.6, stick: 1 }), ring('#ffe08a', 2.6, 2, 0.5, { turn: 'flat', h: 1.5, delay: 0.18, stick: 1 }), glints('#fff4c8', 18, 1.1, 0.5, { h: 1.2, delay: [0.1, 1.2], stick: 1 }), { sprite: 'star', count: 7, delay: 0.1, go: 'up', spread: 1.4, speed: [3.4, 5.4], gravity: 5, drag: 1, life: [0.9, 1.3], size: [[0, 0.1], [0.2, 0.32], [1, 0]], power: 1.4, color: '#ffb81c', alpha: 1, spin: 4, h: 1 },
     ],
@@ -638,7 +638,7 @@ export const PRESETS = {
     ],
   },
   holy: {
-    about: 'Light from above: a blessing, a revival', sfx: 'heal', color: '#ffe08a', where: 'feet', follow: true, seconds: 1, light: { power: 3.4, range: 11, seconds: 0.9, h: 2 }, layers: [
+    about: 'Light from above: a blessing, a revival', sfx: 'heal', color: '#ffe08a', where: 'feet', follow: true, seconds: 1, light: { power: 2.2, range: 11, seconds: 0.9, h: 2 }, layers: [
       { decal: 'halo', size: [1, 3.4], life: 1.5, power: 1.8, alpha: [[0, 1], [0.6, 1], [1, 0]], color: '#ffe08a' }, { sprite: 'pillar', life: 1.5, turn: 'up', size: [[0, 0.4], [0.12, 2.2], [1, 1.8]], tall: 4, power: 1.3, color: '#ffd76a', core: '#fffbe8', alpha: [[0, 0], [0.12, 0.9], [0.6, 0.7], [1, 0]], vary: 0, stick: 1 }, { sprite: 'rays', life: 1.3, h: 1.6, size: [2.6, 4.4], power: 1.1, color: '#ffe9a8', alpha: [0, 0.8, 0], spin: 0.4, stick: 1, near: 0.4 },
       motes(['#fff0b8', '#ffc848'], { rate: 220, shape: 'box', r: 0.8, h: 3.4, go: 'any', speed: 0.1, lift: [-1.8, -0.6], life: [0.9, 1.5], swirl: 2, drag: 0.2 }), glints('#ffffff', 14, 1, 0.5, { h: 1.4, delay: [0, 1.3] }), { mesh: 'feather', count: 5, size: 0.24, color: '#fffaf0', keep: true, shape: 'disc', r: 0.7, h: 2.8, speed: [0.2, 0.6], life: [2, 3] },
     ],

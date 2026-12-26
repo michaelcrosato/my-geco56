@@ -12,7 +12,7 @@ const ASKED = {
   'compose my own music': ['MusicStyleOptions'], 'own music arrangement': ['MusicStyleOptions'], 'change the instruments of the music': ['MusicStyleOptions'], 'picture of my model for a card': ['g.picture('], 'thumbnail of a model': ['g.picture('], 'inventory icons from my models': ['g.picture('], 'character with several choices in the lobby': ['figure'],
   'how do scenes change': ['scenes'], 'what is kept between scenes': ['g.session'], 'g.demo': ['title'], 'pause the game': ['g.pause'], 'scene transition': ['fade'],
   'g.settings': ['volume', 'quality'], brightness: ['g.settings'], 'master volume': ['volume'],
-  'compute shader': ['compute'],
+  'compute shader': ['compute'], beacon: ['g.fx.beacon('], 'pillar of light': ['beacon('], 'light seen from far away': ['beacon('], 'smoke hides the hero': ['post.clear'], 'explosion covers the enemy': ['post.clear'], 'how strong is an attack': ['damage'], 'attack warning': ['g.telegraph('], BeaconOptions: ['tall?'],
   'fog bank': ['g.mist'], 'smoke bomb': ['g.mist'], smokescreen: ['g.mist'], 'low fog': ['g.mist'], 'fog on the floor': ['mist'], 'steam from a pipe': ['g.mist'], 'god rays': ['rays'], 'light shafts': ['rays'], 'volumetric light': ['rays'], 'volumetric fog': ['g.mist'], 'how do I hide in smoke': ['g.mist'], 'g.mist': ['MistOptions:', 'density'],
   'save game': ['checkpoint('], 'try again after death': ['checkpoint('], 'damage indicator': ['arc'],
   'guitar hero': ['rhythm'], beatmap: ['chart'], calibration: ['RhythmCall.timing'], 'shoot on the beat': ['onBeat('], 'g.song': ['SongOptions:', 'track'], ChartNote: ['avoid'], RhythmOptions: ['part?', 'rate?'],

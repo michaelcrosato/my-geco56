@@ -75,6 +75,6 @@ test('what stands on a mark covers it, bumps of the ground do not, and soot on s
 })
 test('a level seen from above draws everything in it: the hero behind walls, unlit things, effects, marks', async () => {
   const s = await play(`const l = g.level(['#########', '#...#...#', '#...+...#', '#...#...#', '#########'], { style: 'cave' }); const h = g.character('toy_knight', { pos: l.at(2, 2), control: true, camera: 'top', tag: 'h' }); g.character('orc', { pos: l.at(6, 2), tag: 'enemy', brain: { attacks: ['ring'] } }); g.creature('slime', { pos: l.at(2, 3) })
-    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#fff' })); m.position.copy(l.at(3, 1)); g.scene.add(m); g.fx('fire', l.at(1, 1)); g.ghost?.(h); h.wear?.(0.2)`, { sees: true, page: { width: 320, height: 200 } })
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#fff' })); m.position.copy(l.at(3, 1)); g.scene.add(m); g.fx('fire', l.at(1, 1)); g.fx.beacon(l.at(2, 1), { tall: 3 }); g.telegraph({ at: l.at(1, 2), size: 1, seconds: 5, damage: 400 }); g.ghost?.(h); h.wear?.(0.2)`, { sees: true, page: { width: 320, height: 200 } })
   for (let i = 0; i < 4; i++) { await s.run(0.4); await s.eval(() => window.__geco.draw()) } assert.deepEqual(s.complaints.slice(0, 2), []); await s.close()
 })
