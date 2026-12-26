@@ -79,7 +79,7 @@ export async function room({ games = 1, mb = 5, most = 240, hands = false, more 
     if (got) { let done = false; return () => { if (!done) { done = true; mine.delete(file); fs.rmSync(file, { force: true }) } } }
     const waited = (Date.now() - t0) / 1000, now = `${all.length} other game${all.length > 1 ? 's are' : ' is'} open on this machine${m.ram === null && m.card === null ? '' : `, ${[m.ram !== null && `${m.ram.toFixed(1)} GB of memory`, m.card !== null && `${m.card.toFixed(1)} GB on the graphics card`].filter(Boolean).join(' and ')} are free`}`
     if (!told && waited > 4) { told = true; say(`Waiting for room: ${now}.`) }
-    if (waited > most * 1.5) throw Object.assign(new Error(`There is no room for another game: ${now}.\n  Fix: Close games that are still open, or run fewer things at the same time. GECO_ROOM=off opens it all the same.`), { usage: true })
+    if (waited > most * 1.5) throw Object.assign(new Error(`There is no room for another game: ${now}.\n  Fix: Close games that are still open, or run fewer things at the same time. GECO_ROOM=off opens it all the same.`), { name: 'UsageError' })
     await wait(300 + Math.random() * 500)
   }
 }

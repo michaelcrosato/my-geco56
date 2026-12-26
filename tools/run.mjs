@@ -2,7 +2,7 @@
 import os from 'node:os'
 import path from 'node:path'
 import fs from 'node:fs'
-import { buildGame, UsageError } from './build.mjs'
+import { buildGame, ROOT, UsageError } from './build.mjs'
 import { browser } from './browser.mjs'
 import { size } from './parts.mjs'
 import { fits } from './room.mjs'
@@ -12,6 +12,14 @@ import { typecheck } from './typecheck.mjs'
 export { size }
 export const rel = (f) => path.relative(process.cwd(), f) || '.'
 export const json = (text, flag, example) => { try { return JSON.parse(text) } catch { throw new UsageError(`${flag} is not JSON: ${String(text).slice(0, 80)}`, `Example: ${flag} '${example}'`) } }
+
+/** What the system refuses says nothing about the game: a line about this machine, or nothing for any other error. */
+export function refused({ code, syscall, path: at, dest }) {
+  const f = dest ?? at, what = f ? ` (${rel(String(f))})` : '', no = (why, fix) => `${why}${what}.\n  Fix: ${fix}`
+  if (code === 'ENOSPC' || code === 'EDQUOT') return no('The disk is full', `Make room, then run the command again. What the tools keep and can make anew: ${rel(path.join(ROOT, '.cache', 'maps'))}, ${rel(path.join(ROOT, '.cache', 'tests'))} and the folders dist of the games.`)
+  if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM' || code === 'ENOENT' && syscall === 'mkdir' /* Node's word for the same, below a folder that is not there */) return no('This may not be written', 'The tools write into the folder of the engine (.cache) and of the game (dist): work in a copy that belongs to you.')
+  if (code === 'EMFILE' || code === 'ENFILE' || code === 'ENOMEM' || code === 'EAGAIN') return no(`This machine has no ${code === 'ENOMEM' ? 'memory' : code === 'EAGAIN' ? 'room for another program' : 'more files to open'} left`, 'Close other programs, or run fewer commands at the same time.')
+}
 
 /** 'false' becomes false, '7' a number, anything else stays a word. */
 export const value = (s) => s === 'true' || s === 'false' ? s === 'true' : s.trim() && !Number.isNaN(+s) ? +s : s.trim()
@@ -39,11 +47,13 @@ export function opening(flags, b) {
 /** Where the pictures of a game go: into its folder, or beside a finished file. */
 export const shotsOf = (game) => game.html ? path.join(game.dir, `${game.name}-shots`) : path.join(game.dir, 'dist', 'shots')
 
+/** Where --out says: a file, or a folder in which it gets its usual name. */
+export const outOf = (out, name) => { const f = path.resolve(String(out)); return /[\\/]$/.test(out) || fs.existsSync(f) && fs.statSync(f).isDirectory() ? path.join(f, name) : f }
 /** The sheet of a command: where --out says, else beside the others, with the language in its name. */
-export const sheetOf = (game, flags, name) => flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(game), `${name}${flags.lang ? '-' + flags.lang : ''}.jpg`)
+export const sheetOf = (game, flags, name, file = `${name}${flags.lang ? '-' + flags.lang : ''}.jpg`) => flags.out ? outOf(flags.out, file) : path.join(shotsOf(game), file)
 
 /** Tells why pictures take a while where the processor has to draw them. */
-export const hint = async () => { if ((await browser()).gpu === 'software') console.log('No graphics card was found, so the processor draws: each picture takes seconds and is in low quality. With --quality high it looks as it does for most players, and takes three times as long.') }
+export const hint = async () => { if ((await browser()).gpu === 'software') console.log('No graphics card was found, so the processor draws: each picture takes seconds and is in low quality. With --quality high it looks as it does for most players, and takes three times as long. Give check and tour a limit of ten minutes.') }
 export const typeErrors = (types, max) => { if (!types.length) return; console.log(`${types.length} type error${types.length > 1 ? 's' : ''}${types.length > max ? `, the first ${max}` : ''}:`); for (const e of types.slice(0, max)) console.log(e) }
 /** Builds a game and checks its types at the same time. Type errors come first: they usually explain whatever goes wrong afterwards. */
 export async function prepare(game, o) {
@@ -62,6 +72,10 @@ export async function pool(jobs, fn, told, most) {
 }
 /** Does a job, and once more if its page has died: that is the machine's fault, not the game's. fn gives { r } with what the pilot said. */
 export async function again(fn) { const x = await fn(); return x.r?.crashed ? fn() : x }
+/** The same for a job that throws. If it dies again, either the machine or the game is to blame, and nobody can say which. */
+export async function twice(fn, fix = 'Close other games and run the command again. If the page dies once more, look for a loop that fills a list, or for something large that is made in every step.') {
+  for (let n = 0; ; n++) try { return await fn() } catch (e) { if (!e.crashed && !/crashed|has been closed/i.test(e.message)) throw e; if (n) throw new UsageError('The page died twice: this machine has run out of memory, or the game takes more and more of it.', fix) }
+}
 /** Opens a game, or says why it did not start. */
 export async function need(built, o) {
   const s = await openPlay(built, o); if (s.state === 'ready') return s

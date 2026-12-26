@@ -21,13 +21,13 @@ else
   get "$base/$f" ".tools/tmp/$f"; get "$base/SHASUMS256.txt" .tools/tmp/sums
   want=$(grep " $f\$" .tools/tmp/sums | cut -d' ' -f1); have=$( (sha256sum ".tools/tmp/$f" 2>/dev/null || shasum -a 256 ".tools/tmp/$f") | cut -d' ' -f1)
   [ -n "$want" ] && [ "$want" = "$have" ] || die "the Node download does not match its checksum" "run ./setup again; if it repeats, the network changes downloads"
-  rm -rf .tools/node; mkdir -p .tools/node; tar -xzf ".tools/tmp/$f" -C .tools/node --strip-components=1; rm -rf .tools/tmp
+  rm -rf .tools/node .tools/tmp/node; mkdir -p .tools/tmp/node; tar -xzf ".tools/tmp/$f" -C .tools/tmp/node --strip-components=1; mv .tools/tmp/node .tools/node; rm -rf .tools/tmp # whole or not at all: this may be stopped halfway
   export PATH="$PWD/.tools/node/bin:$PATH"
 fi
 
-# 2. Libraries, exactly as locked. A linked folder belongs to another checkout: npm ci would empty it there.
+# 2. Libraries, exactly as locked, and for this system: a folder may have been filled on another one. A linked folder belongs to another checkout: npm ci would empty it there.
 if [ -L node_modules ] && [ -d node_modules ]; then :
-elif [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then say "Installing libraries …"; npm ci --no-audit --no-fund --loglevel=error || die "npm could not install the libraries" "check the network, then run ./setup again"; fi
+elif [ package-lock.json -nt node_modules/.package-lock.json ] || [ ! -d "node_modules/@esbuild/$(node -p 'process.platform + "-" + process.arch')" ]; then say "Installing libraries …"; npm ci --no-audit --no-fund --loglevel=error || die "npm could not install the libraries" "check the network, then run ./setup again"; fi
 
 # 3. A browser that can draw: one that is here already, or a private copy in .tools
 if ! node tools/doctor.mjs --quiet; then

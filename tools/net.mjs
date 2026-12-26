@@ -21,7 +21,7 @@ const FIXES = [
 /** The game's variables outside its scenes that change while it is played: they still have their value in the next round, but not on the machine of someone who joins later. */
 async function leftovers(dir) {
   const { transform } = await import('esbuild'), list = { let: [], const: [] }
-  for (const f of fs.readdirSync(dir, { recursive: true })) {
+  for (const f of fs.readdirSync(dir, { recursive: true }).map((f) => f.split(path.sep).join('/'))) {
     if (!/(?<!\.d)\.ts$/.test(f) || /(^|\/)(dist|tests|node_modules)\//.test(f)) continue
     const src = fs.readFileSync(path.join(dir, f), 'utf8').split('\n'), js = (await transform(src.join('\n'), { loader: 'ts', format: 'esm', target: 'esnext' })).code // now everything outside of functions begins at the edge
     for (const m of js.matchAll(/^(?:export )?(let|var|const) /gm)) {
