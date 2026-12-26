@@ -25,9 +25,9 @@ Options: `scale` `color` (the others follow) `dir` `on` `to` `amount` `seconds` 
 | Magic | magic heal levelup buff debuff holy frost teleport summon portal∞ aura∞ shield∞ charge∞ vortex∞ poison∞ freeze∞ |
 | Signs | alert question sleep∞ dizzy∞ glitch pickup appear vanish loot∞ |
 
-Cartoon looks get hard-edged versions by themselves, friendly ones show stars instead of blood.
+Cartoon looks draw them hard-edged, friendly ones without blood.
 
-**Nobody gets lost in them**: no smoke or explosion hides the hero, nor an enemy near him. Both are seen through every effect; `g.render.pipeline.post.clear` says how much (0.6; 0 lets it hide them). What comes close to an eye fades. Smoke meant to hide is `g.mist`: guards and bots know it too.
+**Nobody gets lost in them**: no smoke or explosion hides the hero, nor an enemy near him. Both are seen through every effect; `g.render.pipeline.post.clear` says how much (0.6; 0 lets it hide them). Near an eye they fade. Smoke meant to hide is `g.mist`: guards and bots know it too.
 
 **Around it**
 ```ts
@@ -38,11 +38,11 @@ g.beam(tower, enemy, { kind: 'lightning' })                       // laser light
 g.decal('scorch', pos, { size: 3, seconds: 20 })                  // scorch crack splat pool foot paw claw hole blob · glowing: ring circle target halo rune arrow … · any texture
 g.ghost(hero, { color: 'cyan', count: 5 })                        // after-images for a dash
 g.shockwave(pos, { r: 6 })                                        // bends the air
-const light = g.fx.beacon(shrine, { color: 'gold', tall: 120 })   // a pillar of light, seen from far away until light.stop(). Fires carry far by themselves
+const light = g.fx.beacon(shrine, { color: 'gold', tall: 120 })   // a pillar of light, seen from far away until light.stop()
 g.shake(0.4, pos); g.flash('white', 0.5, 0.2); g.hitstop(0.08) /* above 0.12 it stutters */; g.slowmo(0.3, 0.8); g.rush(0.7, 1)
 ```
 
-**Warn before a big attack**, then strike whoever stayed. The rim says where, the front that runs to it when, and with `damage` its weight how much: amber, red, teeth, a skull on what would kill. The attacks of brains do it by themselves.
+**Warn before a big attack**, then strike whoever stayed. Its rim says where, the front in it when, and `damage` how much: amber, red, teeth, a skull on what would kill. Brains do it by themselves.
 ```ts
 async function pound(boss: any) {
   const t = g.telegraph({ shape: 'circle', at: boss.pos, size: 4, seconds: 1.1, damage: 25 })   // from: boss lets bots step out of it · cone: size, angle, dir · line: size [w, length], dir · ring: size, hole
@@ -67,7 +67,7 @@ g.fx.define('honey', {
 `count` is a burst, `rate` is per second: for half a second, or `seconds: 3`, or `loop: true` until `stop()`. `size`, `alpha`, `power`, `heat`, `wear` run over a particle's life: `2`, `[start, end]`, or `[[0, 1], [0.2, 3], [1, 0]]`. Without `power` clouds and drops take the light of the scene; with it they shine (1 paper in the sun, 3 a strong glow). Sprites: puff ball wisp flame · glow dot spark glint flare rays pillar bolt · burst ring wave slash arc cut swirl · drop splash bubble flake shard · star heart plus note skull zed arrow bang what rune hex square · orb cage, or a library flipbook (`./geco find --kind flipbook`). `mesh`: rock splinter metal glass ice gem coin leaf petal feather paper shell bone. All fields: `./geco docs FxLayerOptions`.
 
 **Pitfalls**
-- Start lasting effects once and keep what you get back.
+- Start lasting effects once, not on every step.
 - Blasts leave their own scorch mark: add none.
 - For a wall, give `dir` (effects) or `normal` (decals): `const h = g.ray(from, dir); g.fx('hit_wall', h.point, { dir: h.normal })`.
 - Each texture of your own in `g.decal` is a draw call more.

@@ -67,8 +67,8 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   let round = (held(px + vec2f(e, 0)) + held(px - vec2f(e, 0)) + held(px + vec2f(0, e)) + held(px - vec2f(0, e)) + held(px + vec2f(d, d)) + held(px - vec2f(d, d)) + held(px + vec2f(d, -d)) + held(px - vec2f(d, -d))) / 8.0; let k = one * smoothstep(0.45, 0.95, round);
   let was = textureSampleLevel(tWas, tWasS, uv, 0); let now = textureSampleLevel(tNow, tNowS, uv, 0); let shows = saturate(now.a / max(was.a, 1e-3)); let least = max(shows, k * m.least);
   let left = select(1.0, (1.0 - least) / (1.0 - shows), shows < 0.999); let over = max3(max(now.rgb - was.rgb * shows, vec3f(0))) * left; let most = g.white * m.glare; let dim = mix(1.0, most / max(most, over), k);
-  // A blast lights up whoever stands in it until they are as white as the fire: they are held darker than that, and so stand out from it.
-  let bright = g.white * 0.5; let body = was.rgb * mix(1.0, bright / max(bright, max3(was.rgb)), k * smoothstep(0.2, 0.7, 1.0 - shows));
+  // A blast lights up whoever stands in it until they are as white as the fire: before such glare they are held darker, and so stand out from it. Before smoke a white coat stays white.
+  let bright = g.white * 0.5; let body = was.rgb * mix(1.0, bright / max(bright, max3(was.rgb)), k * smoothstep(0.2, 0.7, 1.0 - shows) * smoothstep(0.5, 1.4, over / max(left, 0.05) / g.white));
   // A breath of light along the rim, or somebody dark in dark smoke would still be lost.
   return vec4f(max(body * least - was.rgb * dim * left * shows, vec3f(0)) + g.white * 0.14 * one * (1.0 - k) * smoothstep(0.3, 0.8, 1.0 - shows), dim * left);
 }`, { tWas: pic(), tNow: pic(), who: u(Array.from({ length: 8 }, () => new Vector4())), how: u(Array.from({ length: 8 }, () => new Vector4())), least: u(0.6), glare: u(0.32) }, { blending: 5, blendSrc: 201, blendDst: 204, blendSrcAlpha: 200, blendDstAlpha: 201 }),
