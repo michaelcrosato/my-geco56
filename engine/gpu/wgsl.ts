@@ -103,12 +103,13 @@ export const lent = (code: string) => ours(everything(code).slice(code.length)),
 const handed = (text = '') => [...text.replace(/\/\/.*/g, '').matchAll(/(\w+)\s*:/g)].map((m) => m[1])
 /**
  * Whoever writes shaders has a turn, a lum, a PI and a Lamp of their own. Where one of these names is taken, theirs gets a tail, and in their pieces theirs is meant. The same goes for what a hook hands from
- * the corners to the pixels: v.color is taken.
+ * the corners to the pixels: v.color is taken. What a struct holds keeps its name, whatever else is called like that: v.turn stands for it everywhere.
  */
 export function apart<T extends { code?: string; defs?: string; vary?: string }>(pieces: T, taken: Set<string>, tail: string): T {
   const mine = declared(pieces.code ?? pieces.defs ?? ''), handing = handed(pieces.vary), twice = [...new Set(mine.filter((n) => taken.has(n)))], again = handing.filter((n) => taken.has(`v.${n}`)); for (const n of mine) taken.add(n); for (const n of handing) taken.add(`v.${n}`); if (!twice.length && !again.length) return pieces
-  const own = twice.length && new RegExp(`(?<![\\w.])(${twice.join('|')})\\b`, 'g'), v = again.length && new RegExp(`(?<![\\w.])v\\.(${again.join('|')})\\b`, 'g'), out: any = { ...pieces }
-  for (const [k, t] of Object.entries(pieces)) if (typeof t === 'string') { let x: string = t; if (own) x = x.replace(own, `$1${tail}`); if (v) x = k === 'vary' ? x.replace(new RegExp(`\\b(${again.join('|')})(?=\\s*:)`, 'g'), `$1${tail}`) : x.replace(v, `v.$1${tail}`); out[k] = x } return out
+  const own = (more = '') => new RegExp(`(?<![\\w.])(${twice.join('|')})\\b${more}`, 'g'), all = own(), held = own('(?!\\s*:)'), v = again.length && new RegExp(`(?<![\\w.])v\\.(${again.join('|')})\\b`, 'g'), out: any = { ...pieces }
+  const mean = (t: string) => t.split(/(\bstruct\s+\w+\s*\{[^}]*\}|^[ \t]*#.*$)/m).map((s, i) => i % 2 && /^\s*#/.test(s) ? s /* #include shade means the part */ : s.replace(i % 2 ? held : all, `$1${tail}`)).join('')
+  for (const [k, t] of Object.entries(pieces)) if (typeof t === 'string') { let x: string = t; if (twice.length) x = k === 'vary' || k === 'attrs' ? x.replace(held, `$1${tail}`) : mean(x); if (v) x = k === 'vary' ? x.replace(new RegExp(`\\b(${again.join('|')})(?=\\s*:)`, 'g'), `$1${tail}`) : x.replace(v, `v.$1${tail}`); out[k] = x } return out
 }
 
 // ---- values ----
