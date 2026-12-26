@@ -161,6 +161,7 @@ export class Limbs {
     this.feet = [new Foot('footL', B.thighL, 0, body), new Foot('footR', B.thighR, 1, body)]; const palm = (i: 0 | 1) => { const g = palms?.[i], f = this.len[B.handL]; return g ? new Vector3(g.x, g.y, g.z) : new Vector3(i ? -0.36 * f : 0.36 * f, -0.14 * f, 0) }
     this.hands = [new Hand('handL', B.armL, 1, palm(0)), new Hand('handR', B.armR, -1, palm(1))]; this.all = { handL: this.hands[0], handR: this.hands[1], footL: this.feet[0], footR: this.feet[1] }
   }
+  /** Where a hand lies on its place, in the model, as it was drawn last. */ palm(side: 0 | 1): V3 { return this.hands[side].at }
   /** Forgets where everything was. */
   clear() { for (const f of this.feet) f.clear(); for (const h of this.hands) h.clear(); this.help.set(0, 0, 0); this.sway.set(0, 0, 0); this.low = this.sunk = this.sinks = this.ahead = this.steep = 0; this.marks = 0; this.tick = -1; this.blank = true }
 
@@ -516,17 +517,19 @@ export class Limbs {
     const [spin, tip, swing, ahead, up] = h.ease, n = h.face, c = Math.cos(spin), s = Math.sin(spin), F = _fingers.copy(_f0).multiplyScalar(c).addScaledVector(_f1, s), N = _inner, i = h.first, l1 = this.len[i + 1], l2 = this.len[i + 2]; let x = Math.abs(h.palm.x), y = -h.palm.y, cost = 0
     if (palm === 'bar' || palm === 'hook') { N.crossVectors(F, _t0).multiplyScalar(h.side); if (palm === 'hook') { x *= lerp(1.45, 0.9, clamp(spin / 1.5)); y *= 0.5 } else cost += 0.05 * spin * spin }
     else if (palm === 'fist') { F.copy(n).negate(); N.copy(UP).negate().addScaledVector(F, F.y).normalize(); x *= 1.1; y = 0 }
-    else { const k = clamp(tip / 0.4); N.copy(n).negate(); _v.copy(F); F.multiplyScalar(Math.cos(tip)).addScaledVector(N, Math.sin(tip)); N.multiplyScalar(Math.cos(tip)).addScaledVector(_v, -Math.sin(tip)); x *= 0.95 + 0.9 * k; y *= 0.5 - 0.3 * k; cost += 0.08 * spin * spin + 0.8 * tip * tip }
+    else { const k = clamp(tip / 0.4); N.copy(n).negate(); _v.copy(F); F.multiplyScalar(Math.cos(tip)).addScaledVector(N, Math.sin(tip)); N.multiplyScalar(Math.cos(tip)).addScaledVector(_v, -Math.sin(tip)); x *= 0.95 + 0.9 * k; y *= 0.5 - 0.3 * k; cost += 0.08 * spin * spin + 0.8 * (tip - (palm === 'brush' ? BRUSH : 0)) ** 2 }
     h.felt.set(x * h.side, -y, 0); const W = _wristTo.copy(h.at).addScaledVector(h.along, ahead).addScaledVector(UP, up).addScaledVector(F, -x).addScaledVector(N, -y), d = _v.copy(W).sub(S), far = d.length() || 1e-6, D = clamp(far, Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.999); d.divideScalar(far)
     const p = _elbowTo.copy(_pole0).addScaledVector(d, -_pole0.dot(d)).normalize().applyAxisAngle(d, swing), cos = clamp((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1), sin = Math.sqrt(1 - cos * cos)
     // The forearm goes from the elbow to the wrist. At ease the thumb is on the inside of the elbow; from there a forearm turns by a quarter to either side, not more.
     const a = (D - cos * l1) / l2, b = sin * l1 / l2, f = _e.copy(d).multiplyScalar(a).addScaledVector(p, -b), inner = _u.copy(d).multiplyScalar(-b).addScaledVector(p, -a), T = _d.crossVectors(N, F).multiplyScalar(h.side), along = F.dot(f), turned = Math.acos(clamp(T.dot(inner) - T.dot(f) * F.dot(inner) / Math.max(0.05, 1 + along), -1, 1)), twist = Math.max(0, turned - 1)
     const bend = Math.acos(clamp(along, -1, 1)), over = Math.max(0, bend - 1.05), much = Math.max(0, bend - 1.3), lack = Math.max(0, far - 0.99 * (l1 + l2)) / (l1 + l2)
+    // An elbow does not go into what his palm lies on.
+    if (palm === 'flat' || palm === 'brush') { const in_ = Math.max(0, 0.22 - ((S.x + (d.x * cos + p.x * sin) * l1 - h.at.x) * n.x + (S.y + (d.y * cos + p.y * sin) * l1 - h.at.y) * n.y + (S.z + (d.z * cos + p.z * sin) * l1 - h.at.z) * n.z) / l1); cost += 6 * in_ * in_ }
     return cost + 12 * (ahead * ahead + up * up) + 0.35 * swing * swing + 1.5 * over * over + 6 * much * much + TWIST * twist * twist + 200 * lack * lack
   }
 }
 let _round = 0
-const TWIST = 1
+const TWIST = 1, /** How far a hand is tipped up of which only the fingers touch, in radians. */ BRUSH = 0.32
 const LEAST = [-2.4, 0, -1.2, -0.25, -0.25], MOST = [2.4, 1, 1.2, 0.25, 0.25], _step = [0, 0, 0, 0, 0]
 /** Turns the bones from a to b, a limb with all that hangs on it, about a place. */
 export function turn({ G, P }: BodyPose, a: number, b: number, q: Quaternion, at: Vector3) {

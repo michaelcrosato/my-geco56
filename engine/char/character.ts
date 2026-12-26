@@ -20,6 +20,7 @@ import { Veil } from './veil'
 import { heldObject, isHeld, type Held, type HeldOptions } from './held'
 import { Cues } from './motion/cue'
 import { renewed, type Look, type Rules } from './motion/halves'
+import { chosen, type Habit, type HabitsOptions } from './motion/habits'
 import { careFor, Poser } from './motion/poser'
 import { Runner } from './motion/runner'
 import { ShowToday } from './motion/show-today'
@@ -46,6 +47,8 @@ export interface CharacterOptions extends EntityOptions, HeroOptions {
   corpse?: number
   /** Metres per second a fall may reach without harm; faster falls hurt. Default never. */
   fallSafe?: number
+  /** What it does by itself near the camera, and nobody asked for: a hand along the wall as it runs past, arms out on a beam, a look round, a stretch. Default true: all of it. false for nothing, words for only these: ['trail', 'look'], or { idle: false }. While playing: hero.habits = false, hero.habits.idle = false. */
+  habits?: Habit[] | HabitsOptions | boolean
 }
 export interface PlayOptions {
   /** 1 is as recorded. */
@@ -94,6 +97,9 @@ export class Character extends Entity {
   modelName: string
   /** @internal */ pivot = new Object3D(); model: Object3D
   /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach: number; readonly _strap?: number;
+  private _habits?: Record<Habit, boolean>
+  /** What it does by itself: hero.habits.idle = false ends one of it, hero.habits = false all. Docs: characters. */ get habits(): Record<Habit, boolean> { return this._habits ??= chosen(this.opts.habits, `${this.label}: habits`) }
+  set habits(o: Habit[] | HabitsOptions | boolean) { this._habits = chosen(o, `${this.label}.habits`) }
   private clipOf = new Map<string, Baked | null>(); private held = new Map<string, Object3D>()
   /** @internal */ readonly opts: CharacterOptions; /** @internal What carries it for a moment: a dash, a roll, the step of a blow. Others write it too. */ burst?: { v: Vector3; t: number; total: number; drag: number }
   /** @internal Its two halves, rules in steps and a look in frames: motion/halves.ts. */ readonly _rules: Rules; _look: Look; /** @internal What lies between them. */ readonly cues = new Cues()

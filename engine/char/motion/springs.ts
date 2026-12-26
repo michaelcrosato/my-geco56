@@ -41,6 +41,9 @@ export class Springs {
   /** How high the pose had his hips on the last frame, seconds since he went, and metres that they have yet to come up since he stopped. */ private high = NaN; private stopped = 9; private sits = 0
   /** Bones of the spine that this body has. */ private spine: number[] = []
   /** Share of what weight does that is not in the recording already. */ private own = 1
+  /** Where habits have him look on this frame, and how much of the way there he turns: used once and then forgotten, and only if the rules name nothing. */ readonly eyes = new Vector3(); heed = 0
+  /** Radians that his eyes are ahead of his head, to his left and down. */ readonly glance = { left: 0, down: 0 }
+  /** Is his breath to be seen? */ breathes = true
   private look = 0; private pitch = 0; private breath = fxRng.next() * 6.283; private effort = 0
 
   /** A knock of some kind. from: the speed it met him with, m/s, in the world. */
@@ -114,11 +117,11 @@ export class Springs {
   /** Who stops stands up by and by, however soon the pose has him upright: metres that his hips have yet to come up. */
   private rise(y: number, now: Cue, dt: number) { const up = y - this.high; this.high = y; this.stopped = now.going ? 0 : this.stopped + dt; if (up > 0 && this.stopped > 0 && this.stopped < 0.4 && now.body.name === 'go') this.sits += up; return this.sits *= Math.exp(-9 * dt) }
   /** Radians the chest is lifted by a breath: deeper and quicker after twelve seconds of running. */
-  private breathe(pace: number, tall: number, dt: number) { this.effort = damp(this.effort, clamp((pace / (6 * Math.sqrt(tall))) ** 2), 1 / 6, dt); this.breath = (this.breath + (1.6 + 2.4 * this.effort) * dt) % 6.2831853; return -(0.012 + 0.03 * this.effort) * Math.sin(this.breath) }
+  private breathe(pace: number, tall: number, dt: number) { this.effort = damp(this.effort, clamp((pace / (6 * Math.sqrt(tall))) ** 2), 1 / 6, dt); this.breath = (this.breath + (1.6 + 2.4 * this.effort) * dt) % 6.2831853; return this.breathes ? -(0.012 + 0.03 * this.effort) * Math.sin(this.breath) : 0 }
   /** Chest, neck and head turn to what he looks at, unless that is behind him. */
   private gaze(p: BodyPose, now: Cue, yaw: number, dt: number) {
-    let to = 0, up = 0; const at = now.look; if (at) { const e = p.at, i = B.head * 3, x = p.P[i], y = p.P[i + 1] + 0.08 * p.size.hip, z = p.P[i + 2]; _v.set(at.x - (e[0] * x + e[4] * y + e[8] * z + e[12]), at.y - (e[1] * x + e[5] * y + e[9] * z + e[13]), at.z - (e[2] * x + e[6] * y + e[10] * z + e[14])); const a = wrapAngle(Math.atan2(_v.x, _v.z) - yaw); if (Math.abs(a) < 2.2) { to = clamp(a, -1.25, 1.25); up = clamp(-Math.atan2(_v.y, flat(_v.x, _v.z)), -0.6, 0.6) } }
-    this.look = damp(this.look, to, 7, dt); this.pitch = damp(this.pitch, up, 10, dt)
+    let to = 0, up = 0; const at = now.look ?? (this.heed > 0 ? this.eyes : undefined), much = now.look ? 1 : this.heed; this.heed = 0; if (at) { const e = p.at, i = B.head * 3, x = p.P[i], y = p.P[i + 1] + 0.08 * p.size.hip, z = p.P[i + 2]; _v.set(at.x - (e[0] * x + e[4] * y + e[8] * z + e[12]), at.y - (e[1] * x + e[5] * y + e[9] * z + e[13]), at.z - (e[2] * x + e[6] * y + e[10] * z + e[14])); const a = wrapAngle(Math.atan2(_v.x, _v.z) - yaw); if (Math.abs(a) < 2.2) { to = clamp(a, -1.25, 1.25) * much; up = clamp(-Math.atan2(_v.y, flat(_v.x, _v.z)), -0.6, 0.6) * much } }
+    this.look = damp(this.look, to, 7, dt); this.pitch = damp(this.pitch, up, 10, dt); this.glance.left = clamp(to - this.look, -0.5, 0.5); this.glance.down = clamp(up - this.pitch, -0.35, 0.35)
   }
 }
 const _o = new Vector3(), _v = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1)
