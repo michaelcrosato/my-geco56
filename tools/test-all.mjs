@@ -6,8 +6,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { browser, closeBrowser } from './browser.mjs'
 import { fits } from './room.mjs'
+import { closest } from './words.mjs'
 const ROOT = path.resolve(import.meta.dirname, '..'), t0 = Date.now(), given = process.argv.slice(2), take = (name, n) => { const i = given.indexOf(name); return i < 0 ? [] : given.splice(i, n) }
 const [part, parts] = (take('--shard', 2)[1] ?? '1/1').split('/').map(Number), log = take('--log', 1).length > 0, only = given
+const all = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.mjs')).sort(), files = all.filter((f) => !only.length || only.some((o) => f.includes(o)))
+{ // nothing tested is not everything passed
+  const names = all.map((f) => f.slice(0, -9)), o = only.find((o) => !all.some((f) => f.includes(o))), near = o && closest(o, names)
+  if (o || !(part >= 1 && part <= parts)) { console.error(o ? `There are no tests called "${o}".\n  Fix: ${near.length ? `Did you mean ${near.join(' or ')}?` : `Use ${names.join(', ')}, or --log and --shard 2/10.`}` : 'Nobody knows which share of the tests that is.\n  Fix: --shard 2/10 does the second of ten.'); process.exit(1) }
+}
 /** Seconds each group takes on four cores without a graphics card; anything else counts as five. */
 const COST = { runs: 305, hub: 200, sky: 245, critic: 240, commands: 60, light: 240, draw: 230, tools: 210, net: 190, rooms: 155, level: 150, fx: 135, challenge: 130, dark: 130, strategy: 125, look: 115, town: 110, deeds: 100, attract: 90, input: 85, hero: 80, creature: 80, hands: 80, pace: 75, vehicle: 70, world: 70, race: 70, combat: 65, ui: 65, panels: 60, crowd: 60, rhythm: 50, docs: 50, fair: 45, rounds: 45, mission: 45, guide: 45, flight: 40, ai: 40, eyes: 35, audio: 35, versus: 35, screens: 35, notes: 35, flesh: 30, battle: 30, aims: 30, woods: 25, water: 25, character: 20, lessons: 20, story: 19, voice: 19, core: 16, motors: 14, point: 14, cast: 13, 'engine-page': 8 }
 /** Groups that play in real time. With few cores to go round they run by themselves, after the others. */
@@ -25,7 +31,6 @@ const run = ({ name, args, env }) => new Promise((res) => {
   const hear = (d) => { out += d; clearTimeout(end); end = setTimeout(() => { out += `\n✖ stopped: it had said nothing for ${SILENCE} seconds, so something it waits for never happens\n`; stop(p) }, SILENCE * 1000) }; hear(''); running.add(p); p.stdout.on('data', hear); p.stderr.on('data', hear)
   p.on('close', (code) => { clearTimeout(end); running.delete(p); const ok = code === 0; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}  (${((Date.now() - t) / 1000).toFixed(1)} s)`); if (log || !ok) console.log(out.split('\n').filter((l) => l && !(log ? /^ℹ/ : /^ℹ|^✔/).test(l)).slice(0, log ? undefined : 60).map((l) => '     ' + l).join('\n')); res(ok) })
 })
-const files = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.mjs') && (!only.length || only.some((o) => f.includes(o)))).sort()
 /** No more parts than tests: one without any would open its browser and never end. */
 const count = (f) => fs.readFileSync(path.join(ROOT, 'tests', f), 'utf8').match(/^test\(/gm)?.length ?? 1
 const every = [...(only.length ? [] : [{ name: 'generated files', args: ['tools/gen-schemas.mjs', '--check'] }, { name: 'types', args: ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.json'] }]), ...files.flatMap((f) => { const group = f.slice(0, -9), n = cores >= 12 ? Math.min(5, count(f), Math.ceil((COST[group] ?? 5) / 45)) : 1; return Array.from({ length: n }, (_, i) => ({ name: `tests/${f}${n > 1 ? ` ${i + 1}/${n}` : ''}`, group, share: n, args: ['--test', `tests/${f}`], env: { PART: `${i + 1}/${n}` } })) })]
