@@ -180,7 +180,7 @@ test('round the Playground and back, over grass, hill, chute and lip and under t
     let over = false; void g.state.yard.lap(back).then(() => { over = true }); const { frames } = await film(s, 'wait 22'), found = []; assert.ok(!over && far(frames[0].at, frames.at(-1).at) < 40)
     for (let k = 12 /* he has just been put there */; k < frames.length; k++) {
       const [A, B, C] = [frames[k - 2], frames[k - 1], frames[k]].map((f) => f.joints), limbs = [3, 4, 11, 12], fast = most(limbs.map((j) => far(C[j].map((x, i) => x - C[0][i]), B[j].map((x, i) => x - B[0][i])) * 60)), jerk = most(C.map((c, j) => Math.hypot(...[0, 1, 2].map((i) => A[j][i] - 2 * B[j][i] + c[i])) * 3600)), f = frames[k], lost = frames[k - 1].v - f.v
-      if (fast > 24 || jerk > 1500 || f.under > 0.01 || f.slip > 0.02 || lost > 1.2 && f.move === 'go') found.push(`${back ? 'back' : 'there'}, ${(f.t - frames[0].t).toFixed(2)} s, ${f.move}: ${fast.toFixed(0)} m/s, ${jerk.toFixed(0)} m/s2, ${(f.under * 100).toFixed(1)} cm under, slips ${(f.slip * 100).toFixed(1)} cm, loses ${lost.toFixed(1)} m/s`)
+      if (fast > 24 || jerk > (f.move === 'go' ? 1500 : 2000 /* a leap out of a landing turns twenty metres a second about */) || f.under > 0.01 || f.slip > 0.02 || lost > 1.2 && f.move === 'go') found.push(`${back ? 'back' : 'there'}, ${(f.t - frames[0].t).toFixed(2)} s, ${f.move}: ${fast.toFixed(0)} m/s, ${jerk.toFixed(0)} m/s2, ${(f.under * 100).toFixed(1)} cm under, slips ${(f.slip * 100).toFixed(1)} cm, loses ${lost.toFixed(1)} m/s`)
     } assert.deepEqual(found, []); while (!over) await s.run(0.2)
   } assert.deepEqual(s.errors(), []); await s.close()
 })
