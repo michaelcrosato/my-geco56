@@ -1,12 +1,14 @@
-// Things to climb, swing on, grind along and rise in: ladders, ropes, rails and updrafts; and things to lift and throw.
-import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Mesh, Vector3 } from 'three'
+// Things to climb, swing on, grind along and rise in: ladders, ropes, poles, bars, rails and updrafts; and things to lift and throw.
+import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Matrix4, Mesh, Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { fail, pickNamed } from '../core/errors'
 import { clamp, toVec, type Place, type Tint } from '../core/math'
+import { Body } from '../physics/physics'
 import { finishSculpt, Maker } from '../render/sculpt'
 import { Drawn } from '../world/level/pool'
-import { gearOf, type Climbable, type Track } from './skills'
+import type { Knob } from './motion/move'
+import { gearOf, type Bar, type Climbable, type Track } from './skills'
 import { t } from '../ui/lines'
 
 let serial = 0
@@ -37,8 +39,77 @@ export function makeLadder(g: Game, o: LadderOptions): Entity {
     return finishSculpt(m, {}, 6)
   }
   const e = new Drawn(g, { pos: o.at, rot: o.rot ?? 0, tag: tags(o.tag, 'ladder'), name: 'ladder' }, `ladder:${style},${h},${w},${o.color ?? ''}`, draw); e.data.surface = sound
-  const c: Climbable = { e, kind: 'climb', h, out: new Vector3(Math.sin(o.rot ?? 0), 0, Math.cos(o.rot ?? 0)), w, at: (s, out) => out.copy(e.pos).setY(e.pos.y + s) }; gearOf(g).climb.push(c); return e
+  const every = h / rungs(h), c: Climbable = { e, kind: 'climb', h, out: new Vector3(Math.sin(o.rot ?? 0), 0, Math.cos(o.rot ?? 0)), w, at: (s, out) => out.copy(e.pos).setY(e.pos.y + s), every, first: every / 2 }; gearOf(g).climb.push(c); return e
 }
+/** How many a ladder of that height has. */
+const rungs = (h: number) => Math.max(2, Math.round(h / 0.36))
+
+export interface PoleOptions {
+  /** Its foot. */
+  at: Place
+  /** Metres it reaches up. */
+  h: number
+  /** How thick it is, from its middle, in metres. Default 0.05. */
+  r?: number
+  color?: Tint
+  tag?: string | string[]
+}
+/** An upright pole: jump at it, climb, go round it, slide down, stand on its top. */
+export function makePole(g: Game, o: PoleOptions): Entity {
+  const { h, r = 0.05 } = o; if (!(h > 1)) fail(`g.pole: h is ${h}.`, 'Give the metres it reaches up, at least 1: g.pole({ at: [4, 0], h: 5 }).'); if (!(r > 0.01 && r < 0.4)) fail(`g.pole: r is ${r}.`, 'Give the metres from its middle to its side: 0.05 is a pole for hands, 0.2 a trunk.')
+  const e = new Drawn(g, { pos: o.at, tag: tags(o.tag, 'pole'), name: 'pole' }, `pole:${h},${r},${o.color ?? ''}`, () => {
+    const m = new Maker(5); m.paint(o.color ?? '#ffc23d', 'paint'); m.cylinder(r, h, { sides: 14, bevel: 0.01 }).at(0, h / 2); m.paint('#4a5260', 'metal'); m.cylinder(r * 1.7, 0.07, { sides: 14 }).at(0, h - 0.035); m.cylinder(r + 0.14, 0.09, { top: r + 0.09, sides: 16 }).at(0, 0.045); return finishSculpt(m, { shade: 0.2 }, 6)
+  }); solid(g, e, [[0, h / 2, 0, h / 2, r]]); hold(g, { e, kind: 'pole', long: h, half: r, rise: 0, every: 0 }); return e
+}
+
+export interface BarsOptions {
+  /** Metres wide. Default 0.9. */
+  w?: number
+  /** Metres from one bar to the next. Default 0.45. */
+  every?: number
+  /** Posts down to the ground. Default true. */
+  posts?: boolean
+  color?: Tint
+  tag?: string | string[]
+}
+/** A ladder overhead: jump up to it, and go along it hand over hand. */
+export function makeBars(g: Game, from: Place, to: Place, o: BarsOptions): Entity {
+  const a = over(from, 'g.bars from'), b = over(to, 'g.bars to'), x = b.x - a.x, z = b.z - a.z, long = Math.hypot(x, z), w = o.w ?? 0.9; if (!(long > 0.6)) fail(`g.bars: it is ${long.toFixed(2)} metres long.`, 'Give both ends: g.bars([0, 2.6, 0], [0, 2.6, 6]).')
+  const n = Math.max(2, Math.round(long / clamp(o.every ?? 0.45, 0.2, 0.8))), rise = b.y - a.y, tip = Math.atan2(rise, long), full = Math.hypot(long, rise), rot = Math.atan2(x, z), legs = o.posts === false ? [] : [0, 1].flatMap((k) => posts(g, a, rot, w / 2, rise * k, long * k))
+  const e = new Drawn(g, { pos: [a.x, a.y, a.z], rot, tag: tags(o.tag, 'bars'), name: 'bars' }, `bars:${++serial}`, () => {
+    const m = new Maker(5); m.paint(o.color ?? '#ffc23d', 'paint'); for (let i = 0; i <= n; i++) m.cylinder(0.02, w, { sides: 9, bevel: 0 }).turn(0, 0, Math.PI / 2).at(0, rise * i / n, long * i / n)
+    m.paint('#4a5260', 'metal'); for (const s of [-1, 1]) m.box(0.06, 0.08, full + 0.12, 0.012).turn(-tip).at(s * w / 2, rise / 2, long / 2); for (const [px, y, pz, deep] of legs) m.cylinder(0.045, deep, { sides: 9, bevel: 0 }).at(px, y - deep / 2, pz); return finishSculpt(m, { shade: 0.2 }, 6)
+  }); solid(g, e, legs.map(([px, y, pz, deep]) => [px, y - deep / 2, pz, deep / 2, 0.045])); hold(g, { e, kind: 'bars', long, half: w / 2, rise, every: long / n }); return e
+}
+
+export interface BarOptions {
+  /** Its middle: [x, y, z]. A little higher than hands reach from the ground makes him jump for it. */
+  at: Place
+  /** Metres wide. Default 2. */
+  w?: number
+  /** The way he looks who swings on it, in radians. Default 0: towards +Z, and back. */
+  rot?: number
+  /** Posts down to the ground. Default true. */
+  posts?: boolean
+  color?: Tint
+  tag?: string | string[]
+}
+/** One bar to swing round: jump at it, push with the swing, and let go with a jump at the right moment. */
+export function makeBar(g: Game, o: BarOptions): Entity {
+  const at = over(o.at, 'g.bar at'), w = o.w ?? 2; if (!(w > 0.5)) fail(`g.bar: w is ${w}.`, 'Give the metres it is wide, at least 0.6: g.bar({ at: [0, 3, 6], w: 2 }).'); const legs = o.posts === false ? [] : posts(g, at, o.rot ?? 0, w / 2, 0, 0)
+  const e = new Drawn(g, { pos: [at.x, at.y, at.z], rot: o.rot ?? 0, tag: tags(o.tag, 'bar'), name: 'bar' }, `bar:${++serial}`, () => {
+    const m = new Maker(5); m.paint(o.color ?? '#ffc23d', 'paint'); m.cylinder(0.024, w, { sides: 12, bevel: 0 }).turn(0, 0, Math.PI / 2); m.paint('#4a5260', 'metal'); for (const s of [-1, 1]) m.ball(0.06).at(s * w / 2, 0, 0); for (const [px, y, pz, deep] of legs) { m.cylinder(0.05, deep, { sides: 10, bevel: 0 }).at(px, y - deep / 2, pz); m.cylinder(0.16, 0.07, { sides: 12 }).at(px, y - deep + 0.035, pz) } return finishSculpt(m, { shade: 0.2 }, 6)
+  }); solid(g, e, legs.map(([px, y, pz, deep]) => [px, y - deep / 2, pz, deep / 2, 0.05])); hold(g, { e, kind: 'bar', long: 0, half: w / 2, rise: 0, every: 0 }); return e
+}
+const hold = (g: Game, b: Bar) => { b.e.data.surface = 'metal'; gearOf(g).bars.push(b) }
+/** What hangs over people needs to be told how high. */
+function over(p: Place, where: string) { if (Array.isArray(p) && p.length === 2) fail(`${where}: how high does it hang?`, 'Give [x, y, z], with y its height: 2.6 makes a grown person jump for it.'); return toVec(p, new Vector3(), undefined, where) }
+/** Where posts go down to the ground, on both sides of something that stands at a place and is turned: x, y and z of their tops as it has them, and how long they are. */
+function posts(g: Game, at: Vector3, rot: number, side: number, y: number, z: number): [number, number, number, number][] {
+  g.physics.flush(); const c = Math.cos(rot), s = Math.sin(rot); return [-side, side].flatMap((x) => { const top = at.y + y, floor = g.physics.ground(at.x + x * c + z * s, at.z + z * c - x * s, top - 0.3)?.y; return floor === undefined || top - floor > 14 ? [] : [[x, y, z, top - floor] as [number, number, number, number]] })
+}
+/** Gives e a body of upright posts: x, y and z of the middle of each, half its length and half its width. Cameras look past them. */
+function solid(g: Game, e: Entity, list: readonly (readonly [number, number, number, number, number])[]) { if (list.length) e.body = new Body(g.physics, e, { body: 'static' }, list.map(([x, y, z, half, r]) => g.physics.R.ColliderDesc.cylinder(half, r).setTranslation(x, y, z))) }
 
 export interface RopeOptions {
   /** Where it hangs from: [x, y, z]. */
@@ -53,8 +124,12 @@ export interface RopeOptions {
 }
 /** A rope that hangs, swings and carries one at a time. */
 export class Rope extends Entity {
-  /** How far it leans to x and z, in radians, and how fast that changes. */ readonly swing = { x: 0, z: 0, vx: 0, vz: 0, rider: undefined as Entity | undefined, pushX: 0, pushZ: 0 }
-  private geo = new BufferGeometry(); private drawn = [NaN, 0, 0, 0]
+  /** How far it leans to x and z, in radians, and how fast that changes. */ readonly swing = { x: 0, z: 0, vx: 0, vz: 0, rider: undefined as Entity | undefined, pushX: 0, pushZ: 0, held: 0 }
+  private geo = new BufferGeometry(); private drawn = [NaN, 0, 0, 0, 0]; private readonly up = new Matrix4()
+  /** @internal A place for hands and feet: where it hangs from, and y up along it. */ readonly line: Knob = { e: this, matrix: (drawn) => {
+    const { swing: s, drawn: d } = this, x = Math.sin(drawn ? d[0] : s.x), z = Math.sin(drawn ? d[1] : s.z), y = Math.sqrt(Math.max(0.05, 1 - x * x - z * z)), l = Math.hypot(x, y, z), a = -x / l, b = y / l, c = -z / l, k = Math.hypot(a, b) || 1, p = drawn ? this._ob.position : this.pos
+    return this.up.set(b / k, a, -a * c / k, p.x, -a / k, b, -b * c / k, p.y, 0, c, k, p.z, 0, 0, 0, 1).elements
+  } }
   constructor(g: Game, readonly o: RopeOptions, readonly h: number) {
     if (!(h > 0.5)) fail(`g.rope: h is ${h}.`, 'Give the metres it hangs down, at least 1.'); if (Array.isArray(o.at) && o.at.length === 2) fail('g.rope was not told how high it hangs.', 'Give at: [x, y, z], with y the height of its upper end: g.rope({ at: [5, 9, 0], h: 5 }).'); const at = toVec(o.at, new Vector3(), undefined, 'g.rope at'); super(g, { pos: [at.x, at.y, at.z], tag: tags(o.tag, 'rope'), name: 'rope' }); const style = pickNamed({ rope: '#c9a06a', vine: '#5d9440', chain: '#8b96a3' } as Record<string, string>, o.style ?? 'rope', 'style', 'g.rope')
     const n = 18, k = 7, idx: number[] = []; for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) { const a = i * k + j, b = i * k + (j + 1) % k; idx.push(a, b, a + k, b, b + k, a + k) } this.geo.setIndex(idx); this.geo.setAttribute('position', new Float32BufferAttribute(new Float32Array((n + 1) * k * 3), 3)); this.geo.setAttribute('normal', new Float32BufferAttribute(new Float32Array((n + 1) * k * 3), 3))
@@ -69,9 +144,9 @@ export class Rope extends Entity {
   }
   at(d: number, out: Vector3) { const s = this.swing, x = Math.sin(s.x), z = Math.sin(s.z); return out.set(this.pos.x + x * d, this.pos.y - d * Math.sqrt(Math.max(0.05, 1 - x * x - z * z)), this.pos.z + z * d) }
   /** @internal */ _place(alpha: number) {
-    super._place(alpha); if (!this.geo) return; const s = this.swing, t = this.g.time, idle = s.rider ? 0 : 0.02, sx = s.x + s.vx * (alpha - 1) / 60 + Math.sin(t * 0.9 + this.id) * idle, sz = s.z + s.vz * (alpha - 1) / 60, bx = clamp(-s.vx * 0.1, -0.2, 0.2), bz = clamp(-s.vz * 0.1, -0.2, 0.2), d = this.drawn; if (Math.abs(d[0] - sx) + Math.abs(d[1] - sz) + Math.abs(d[2] - bx) + Math.abs(d[3] - bz) < 1e-4) return; d[0] = sx; d[1] = sz; d[2] = bx; d[3] = bz
+    super._place(alpha); if (!this.geo) return; const s = this.swing, t = this.g.time, idle = s.rider ? 0 : 0.02, sx = s.x + s.vx * (alpha - 1) / 60 + Math.sin(t * 0.9 + this.id) * idle, sz = s.z + s.vz * (alpha - 1) / 60, bx = clamp(-s.vx * 0.1, -0.2, 0.2), bz = clamp(-s.vz * 0.1, -0.2, 0.2), d = this.drawn, tight = s.rider ? Math.min(this.h - 0.05, s.held + 1.2) : 0; if (Math.abs(d[0] - sx) + Math.abs(d[1] - sz) + Math.abs(d[2] - bx) + Math.abs(d[3] - bz) + Math.abs(d[4] - tight) < 1e-4) return; d[0] = sx; d[1] = sz; d[2] = bx; d[3] = bz; d[4] = tight
     const P = this.geo.attributes.position.array as Float32Array, N = this.geo.attributes.normal.array as Float32Array, H = this.h, x = Math.sin(sx), z = Math.sin(sz), y = Math.sqrt(Math.max(0.05, 1 - x * x - z * z)), vine = this.o.style === 'vine', chain = this.o.style === 'chain'; let q = 0, ex = 0, ey = 0, ez = 0
-    for (let i = 0; i <= 18; i++) { const u = i / 18, r = (vine ? 0.045 + 0.02 * Math.sin(i * 2.7) : chain ? 0.035 + 0.03 * (i % 2) : 0.045), b = 4 * u * (1 - u) * H * 0.5 + (u > 0.9 ? (u - 0.9) * H * -2 : 0), cx = x * u * H + bx * b, cy = -y * u * H, cz = z * u * H + bz * b; ex = cx; ey = cy; ez = cz; for (let j = 0; j < 7; j++) { const a = j / 7 * 6.2832 + i * 0.5, nx = Math.cos(a), nz = Math.sin(a); P[q] = cx + nx * r; P[q + 1] = cy; P[q + 2] = cz + nz * r; N[q] = nx; N[q + 1] = 0; N[q + 2] = nz; q += 3 } }
+    for (let i = 0; i <= 18; i++) { const u = i / 18, r = (vine ? 0.045 + 0.02 * Math.sin(i * 2.7) : chain ? 0.035 + 0.03 * (i % 2) : 0.045), loose = Math.max(0, u * H - tight), b = tight ? 1.6 * loose * loose / (H - tight) /* tight down to his feet, and what is below them comes after */ : 4 * u * (1 - u) * H * 0.5 + (u > 0.9 ? (u - 0.9) * H * -2 : 0), cx = x * u * H + bx * b, cy = -y * u * H, cz = z * u * H + bz * b; ex = cx; ey = cy; ez = cz; for (let j = 0; j < 7; j++) { const a = j / 7 * 6.2832 + i * 0.5, nx = Math.cos(a), nz = Math.sin(a); P[q] = cx + nx * r; P[q + 1] = cy; P[q + 2] = cz + nz * r; N[q] = nx; N[q + 1] = 0; N[q + 2] = nz; q += 3 } }
     this.geo.attributes.position.needsUpdate = this.geo.attributes.normal.needsUpdate = true; this._ob.children[1].position.set(ex, ey, ez)
   }
   /** @internal */ _dispose() { this.geo.dispose() }
@@ -132,30 +207,33 @@ export function makeUpdraft(g: Game, o: UpdraftOptions): Entity {
 }
 
 let canopy: BufferGeometry | undefined
-/** The cloth people glide under: seven bowed panels, 1 metre wide, held by its ends. */
+/** The cloth people glide under: seven bowed panels, 1 metre wide. */
 function cloth() {
   if (canopy) return canopy; const pos: number[] = [], col: number[] = [], idx: number[] = [], n = 14, m = 4
   for (let i = 0; i < n; i++) { const light = (i >> 1) % 2, base = pos.length / 3; for (const u of [i / n, (i + 1) / n]) for (let j = 0; j <= m; j++) { const x = u * 2 - 1, v = j / m - 0.5, y = 0.3 * (1 - x * x) - 0.32 * v * v * (1 + x * x) - 0.05 * v - (Math.abs(x) > 0.99 ? 0.03 : 0); pos.push(x * 0.5, y, v * 0.5 * (1 - 0.35 * x * x)); col.push(light ? 1 : 0.0, light ? 1 : 0, light ? 1 : 0) } for (let j = 0; j < m; j++) { const a = base + j, b = base + m + 1 + j; idx.push(a, b, a + 1, b, b + 1, a + 1) } }
   canopy = new BufferGeometry(); canopy.setAttribute('position', new Float32BufferAttribute(pos, 3)); canopy.setAttribute('color', new Float32BufferAttribute(col, 3)); canopy.setIndex(idx); canopy.computeVertexNormals(); return canopy
 }
-interface Glider { mesh: Mesh; open: number }
+interface Glider { mesh: Mesh; bar: Mesh; open: number }
 const gliders = new WeakMap<Entity, Glider>()
 /** Opens and folds the glider of a person. Only for looks. */
 export function showGlider(g: Game, e: any, dt: number) {
   const on = e.skills.state === 'glide' && e.skills.glider !== false; let x = gliders.get(e); if (!on && !x) return
   if (!x) {
     const geo = cloth().clone(), c = new Color(e.skills.glider ?? e.player?.color ?? '#ff8a4c'), w = new Color('#fff6e2'), a = geo.attributes.color; for (let i = 0; i < a.count; i++) { const k = a.getX(i) > 0.5 ? w : c; a.setXYZ(i, k.r, k.g, k.b) }
-    const mat = (g.mat({ color: '#ffffff', rough: 0.85 }) as any).clone(); mat.vertexColors = true; mat.side = 2; const mesh = new Mesh(geo, mat); mesh.castShadow = true; mesh.frustumCulled = false; mesh.userData.noCollide = true; mesh.name = 'glider'; e.pivot.add(mesh); gliders.set(e, x = { mesh, open: 0 })
+    const mat = (g.mat({ color: '#ffffff', rough: 0.85 }) as any).clone(); mat.vertexColors = true; mat.side = 2; const mesh = new Mesh(geo, mat); mesh.castShadow = true; mesh.frustumCulled = false; mesh.userData.noCollide = true; mesh.name = 'glider'; const bar = made(3, (k) => { k.paint('#4a3a2c', 'cloth'); for (const s of [-1, 1]) for (const z of [-0.13, 0.13]) k.tube([[s * 0.2, 0, 0], [s * 0.42, 0.24, z]], 0.004, 4); k.paint('#d8b04a', 'metal'); k.cylinder(0.011, 0.46, { sides: 9 }).turn(0, 0, Math.PI / 2) }); e.pivot.add(mesh, bar); gliders.set(e, x = { mesh, bar, open: 0 })
   }
-  x.open += ((on ? 1 : 0) - x.open) * (1 - Math.exp(-(on ? 13 : 20) * dt)); const k = x.open, H = e.height, t = g.time; x.mesh.visible = k > 0.03; x.mesh.scale.set(H * 1.35 * k, H * (1.1 + Math.sin(t * 9) * 0.03) * (0.4 + 0.6 * k), H * 1.5 * k); x.mesh.position.set(0, H * e._reach * 0.99, 0.08 * H); x.mesh.rotation.set(-0.12 + Math.sin(t * 2.6) * 0.03, 0, Math.sin(t * 1.9) * 0.04)
+  x.open += ((on ? 1 : 0) - x.open) * (1 - Math.exp(-(on ? 13 : 20) * dt)); const k = x.open, H = e.height, t = g.time; x.mesh.visible = k > 0.03; x.mesh.scale.set(H * 1.35 * k, H * (1.1 + Math.sin(t * 9) * 0.03) * (0.4 + 0.6 * k), H * 1.5 * k); x.mesh.position.set(0, H * (e._reach + 0.02), 0.08 * H); x.bar.visible = x.mesh.visible; x.bar.scale.setScalar(H * k); x.bar.position.set(0, H * (e._reach - GLIDES), 0.08 * H); const roll = on ? e.skills.tilt : 0; x.bar.rotation.z = roll; x.mesh.rotation.set(-0.12 + Math.sin(t * 2.6) * 0.03, 0, roll + Math.sin(t * 1.9) * 0.02)
 }
 
-const straps = new WeakMap<Entity, Mesh>()
-/** Somebody whose arms are shorter than its head hangs from a line by a strap with a wheel on it, which it holds before its face. */
-export function showStrap(g: Game, e: any) {
-  const on = e._strap !== undefined && e.skills.state === 'zip' && e.alive; let m = straps.get(e); if (!on) { if (m) m.visible = false; return }
-  if (!m) { const k = new Maker(3); k.paint('#4a3a2c', 'cloth'); for (const s of [-1, 1]) k.tube([[s * 0.012, 0, 0], [s * 0.05, -0.5, 0], [s * 0.012, -1, 0]], 0.02, 6); k.paint('#d8b04a', 'metal'); k.cylinder(0.075, 0.05, { sides: 14 }).turn(0, 0, Math.PI / 2).at(0, 0, 0); m = finishSculpt(k, {}, 4) as unknown as Mesh; m.name = 'strap'; m.userData.noCollide = true; e.pivot.add(m); straps.set(e, m) }
-  const a = e.pivot.worldToLocal(e.part('left', _v)), up = e.height * e._strap; m.visible = true; m.position.set(0, up, a.z); m.scale.set(1, Math.max(0.05, up - a.y + 0.1), 1)
+/** So much lower than he reaches is the bar under a cloth, and the one under the wheel on a line: shares of his height, and metres. */
+export const GLIDES = 0.075, HANGS = 0.12
+const made = (soft: number, build: (k: Maker) => void) => { const k = new Maker(soft); build(k); const m = finishSculpt(k, {}, 4) as unknown as Mesh; m.userData.noCollide = true; return m }
+const lines = new WeakMap<Entity, Mesh>()
+/** What he hangs on under a line: a wheel with a bar for both hands. Somebody whose arms are shorter than its head has a strap, which it holds before its face. */
+export function showWheel(g: Game, e: any) {
+  const on = e.skills?.state === 'zip' && e.alive, S = e._strap; let m = lines.get(e); if (!on) { if (m) m.visible = false; return }
+  if (!m) { m = made(3, (k) => { if (S) { k.paint('#4a3a2c', 'cloth'); for (const s of [-1, 1]) k.tube([[s * 0.012, 0, 0], [s * 0.05, -0.5, 0], [s * 0.012, -1, 0]], 0.02, 6) } else { k.paint('#ffc23d', 'paint'); k.cylinder(0.014, 0.56, { sides: 9 }).turn(0, 0, Math.PI / 2).at(0, -HANGS, 0); k.box(0.03, HANGS + 0.05, 0.05, 0.01).at(0, -HANGS / 2, 0) } k.paint('#d8b04a', 'metal'); k.cylinder(0.075, 0.05, { sides: 14 }).turn(0, 0, Math.PI / 2).at(0, 0.04, 0) }); m.name = 'wheel'; e.pivot.add(m); lines.set(e, m) }
+  m.visible = true; if (!S) { m.position.set(0, e.height * e._reach, 0); return } const a = e.pivot.worldToLocal(e.part('left', _v)), up = e.height * S; m.position.set(0, up, a.z); m.scale.set(1, Math.max(0.05, up - a.y + 0.1), 1)
 }
 
 export interface CarryOptions {

@@ -17,7 +17,7 @@ const open = async (o = {}) => {
       const { g } = window.__geco, out = { moves: [], on: [], path: [], top: -9, fast: 0, still: 0, way: 0, bells: 0 }, off = g.on('bell', () => { out.bells++ }), t0 = g.clock.tick; let over = false, rest = 0, was; script.then(() => { over = true })
       while (!over && g.clock.tick - t0 < limit * 60) {
         await window.__geco.tick(1); const h = g.player.entity, v = Math.hypot(h.vel.x, h.vel.z), name = h.motion?.name ?? h.doing, on = h.mover?.ground?.name; if (out.moves.at(-1) !== name) out.moves.push(name); if (on && !out.on.includes(on)) out.on.push(on)
-        out.top = Math.max(out.top, h.pos.y); out.fast = Math.max(out.fast, v); rest = v < 1 && g.clock.tick - t0 > 20 ? rest + 1 / 60 : 0; out.still = Math.max(out.still, rest); if (was) out.way += Math.hypot(h.pos.x - was.x, h.pos.z - was.z); was = h.pos.clone(); out.end = h.pos.toArray(); out.path.push(out.end)
+        out.top = Math.max(out.top, h.pos.y); out.fast = Math.max(out.fast, v); rest = (was ? was.distanceTo(h.pos) * 60 : 9) < 1 && g.clock.tick - t0 > 20 ? rest + 1 / 60 : 0 /* who climbs is not still */; out.still = Math.max(out.still, rest); if (was) out.way += Math.hypot(h.pos.x - was.x, h.pos.z - was.z); was = h.pos.clone(); out.end = h.pos.toArray(); out.path.push(out.end)
       }
       off(); return { ...out, over, seconds: (g.clock.tick - t0) / 60 }
     }
@@ -53,6 +53,10 @@ test('every station does what it shows', async () => {
   did(r.ring, 'jump', 'roll'); assert.ok(r.ring.fast > 8.1); assert.ok(r.trail.way > 14 && r.trail.moves.join() === 'go' && r.trail.still < 0.6 && r.trail.end[2] < -14.4, told(r.trail))
   assert.ok(r.drops.top > 2.69 && r.drops.top < 3.1); did(r.beams, 'slide'); assert.ok(r.beams.end[2] > -5, 'under all three beams'); assert.ok(r.stairs.top > 1.3 && r.stairs.moves.join() === 'go' && r.slopes.top > 1.3 && r.slopes.moves.join() === 'go')
   assert.ok(r.hill.top > 4 && r.hill.end[1] < 0.3 && r.hill.end[2] < 8, told(r.hill)); assert.equal(r.lip.bells, 1, 'the bell'); assert.ok(r.raft.on.includes('raft') && r.raft.end[2] < -31.2, told(r.raft))
+  // Up, along and over with hands and feet: each ends where it is meant to end.
+  const high = { shaft: 5, twosteps: 3.9, pole: 5, cliff: 5, rope: 3, zip: 4 }; for (const [id, y] of Object.entries(high)) assert.ok(Math.abs(r[id].end[1] - y) < 0.1, `${id}: ${told(r[id])}`); for (const id of ['ledges', 'terrace', 'lower', 'ladders', 'bars', 'highbar', 'rail', 'glide', 'vault', 'wallrun']) assert.ok(r[id].end[1] < 3.45, `${id}: ${told(r[id])}`)
+  did(r.shaft, 'wall_kick'); did(r.ledges, 'hang', 'pull_up'); did(r.terrace, 'scramble', 'hop_down'); did(r.twosteps, 'two_steps', 'hang', 'pull_up'); did(r.lower, 'lower', 'hang', 'let_go'); did(r.ladders, 'ladder', 'pull_up', 'lower'); did(r.pole, 'pole', 'pole_top', 'leap_off'); did(r.cliff, 'climb', 'climb_leap', 'pull_up')
+  did(r.rope, 'rope', 'leap_off'); did(r.bars, 'bars', 'leap_off'); did(r.highbar, 'high_bar', 'leap_off'); assert.equal(r.highbar.bells, 1, 'the bell behind the high bar'); did(r.rail, 'rail', 'leap_off'); did(r.zip, 'zip'); assert.ok(r.zip.end[0] < -26, told(r.zip)); did(r.glide, 'glide'); assert.ok(r.glide.way > 14, told(r.glide)); did(r.vault, 'vault'); did(r.wallrun, 'wall_run')
   // The bell is for those who jump off the lip: walking past it is not enough.
   const past = await s.eval(async (g) => { const { drive, keys } = g.state.T, h = g.player.entity; h.pos.set(-29, 0, 2); h._snap(); return window.watch(drive(g, keys('back+run 1, jump 0.3, until land, stop 0.2'))) }); assert.equal(past.bells, 0)
   // While he looks at the target he keeps his face to it, and the camera does so too; a second press ends it.
@@ -66,16 +70,18 @@ test('the heights of sizes.ts are true for the body the yard is built for', asyn
     /** Runs at a block of this height and tells how high he ends, and what he did. */
     const at = async (tall, text) => { const b = g.box({ pos: [0, tall / 2, 4], size: [8, tall, 4], mat: 'stone_wall' }); h.pos.set(0, 0, -2); h.vel.set(0, 0, 0); h.yaw = 0; h._snap(); await window.__geco.tick(2); const r = await window.watch(drive(g, keys(text)), 20); b.remove(); return [r.end[1], r.moves] }
     const jump = 'run 0.35, jump 0.35, until land, run 0.2, stop 0.4', hang = 'run 0.45, jump 0.4, until hang, stop 0.2, jump, wait 1.2, stop 0.4'
-    out.stair = await at(SIZE.stair, 'run 1, stop 0.4'); out.step = await at(SIZE.step, 'run 1, stop 0.4'); out.vault = await at(SIZE.vault[0], 'run 1, stop 0.4'); out.onto = await at(SIZE.onto, jump); out.scramble = await at(SIZE.scramble, hang); out.hang = await at(SIZE.hang, hang)
-    out.never = []; for (const t of [hang, 'sprint 0.35, jump 0.4, until fall, jump 0.4, ahead+run 1, jump 0.3, run 1, stop 0.4', 'run 0.5, jump 0.3, wait 0.15, jump 0.3, run 0.3, jump 0.3, run 0.3, jump 0.3, run 1']) out.never.push(await at(SIZE.never, t)); return { SIZE, out }
+    out.stair = await at(SIZE.stair, 'run 1, stop 0.4'); out.step = await at(SIZE.step, 'run 1, stop 0.4'); out.vault = await at(SIZE.vault[0], 'run 1, stop 0.4'); out.onto = await at(SIZE.onto, jump); out.scramble = await at(SIZE.scramble, jump); out.hang = await at(SIZE.hang, hang); out.two = await at(SIZE.two, 'run 0.35, jump 0.4, until hang, stop 0.2, jump, wait 1.2, stop 0.4')
+    out.never = []; for (const t of [hang, 'sprint 0.35, jump 0.4, until fall, jump 0.4, ahead+run 1, jump 0.3, run 1, stop 0.4', 'run 0.5, jump 0.3, wait 0.15, jump 0.3, run 0.3, jump 0.3, run 0.3, jump 0.3, run 1']) out.never.push(await at(SIZE.never, t + ', stop 1')); return { SIZE, out }
   }); const { SIZE, out } = r, up = (what, h, ...no) => { assert.ok(Math.abs(out[what][0] - h) < 0.05, `${what}: he ends at ${out[what][0]} instead of ${h}: ${out[what][1]}`); for (const n of no) assert.ok(!out[what][1].includes(n), `${what}: ${out[what][1]}`) }
   up('stair', SIZE.stair, 'jump', 'fall'); up('step', SIZE.step, 'jump'); up('vault', 0); up('onto', SIZE.onto, 'hang', 'pull_up')
-  up('scramble', SIZE.scramble); up('hang', SIZE.hang); for (const w of ['scramble', 'hang']) assert.ok(out[w][1].includes('hang'), `${w}: ${out[w]}`); for (const [y, moves] of out.never) assert.ok(y < 0.1 && !moves.includes('hang'), `${SIZE.never} m is not to be climbed: ${y}, ${moves}`); await fine(s)
+  up('scramble', SIZE.scramble, 'hang'); up('hang', SIZE.hang, 'two_steps'); up('two', SIZE.two); for (const [w, m] of [['scramble', 'scramble'], ['hang', 'hang'], ['two', 'two_steps']]) assert.ok(out[w][1].includes(m), `${w}: ${out[w]}`); for (const [y, moves] of out.never) assert.ok(y < 0.1 && !moves.includes('hang'), `${SIZE.never} m is not to be climbed: ${y}, ${moves}`); await fine(s)
 })
 
 test('the lap: once round without a stop, and back, and every body can run it', async () => {
   const s = await open(), lap = (back) => s.eval((g, back) => window.watch(g.state.yard.lap(back), 45), back), there = await lap(false), back = await lap(true)
-  for (const [r, how] of [[there, 'there'], [back, 'back']]) { assert.ok(r.over && r.seconds <= 30, `${how}: ${r.seconds} s`); assert.ok(r.still <= 0.25, `${how}: still for ${r.still} s`); assert.ok(r.way > 160 && r.top > 4 && r.moves.includes('slide'), told(r)) } assert.equal(there.bells, 1, 'the bell over the lip')
+  for (const [r, how] of [[there, 'there'], [back, 'back']]) { assert.ok(r.over && r.seconds <= 30, `${how}: ${r.seconds} s`); assert.ok(r.still <= 0.25, `${how}: still for ${r.still} s`); assert.ok(r.way > 160 && r.top > 4 && r.moves.includes('slide') && r.moves.includes('vault'), told(r)) } assert.equal(there.bells, 1, 'the bell over the lip')
+  // Out he goes up the shaft and over the roof, back round the house.
+  for (const m of ['wall_kick', 'wall_run', 'zip']) assert.ok(there.moves.includes(m) && !back.moves.includes(m), `${m}: ${told(there)}`); assert.ok(there.top > 5)
   // Near enough for a hand on the long wall on the way out, and on the fence on the way home.
   const beside = (r, x0, x1, gap) => { const l = r.path.filter(([x, , z]) => x > x0 && x < x1 && z < -11).map(([, , z]) => gap(z)); return l.filter((d) => d > 0.34 && d < 0.62).length / l.length }; for (const r of [there, back]) { const wall = beside(r, 15, 26, (z) => z + 15.64), fence = beside(r, -21, -10, (z) => -12.28 - z); assert.ok(wall > 0.8 && fence > 0.9, `a hand reaches the wall for ${wall}, the fence for ${fence} of the way`) }
   for (const [i, name] of (await s.eval((g) => g.state.T.BODIES.map(([n]) => n))).entries()) { if (!i) continue; await s.eval(async (g) => { g.player.input.set({ press: ['body'] }); await window.__geco.tick(5) }); assert.equal(await s.eval((g) => g.state.body), i); const r = await lap(false); assert.ok(r.over && r.still < 0.4, `${name}: ${told(r)}`) }
@@ -85,7 +91,7 @@ test('the lap: once round without a stop, and back, and every body can run it', 
 /** Runs in the page: real devices do what a script asks for, a step later: a controller, or two thumbs on the glass. every: steps between two pictures, on which devices are read. */
 const HANDS = async (g, { by, id, every }) => {
   const h = g.player.entity, cam = g.player.camera, I = g.inputs, act = (a) => I.actions.find((x) => x.name === a), held = new Set(), out = { over: false, still: 0, bells: 0, lines: 0, top: 0, moves: [] }, offs = [g.on('bell', () => { out.bells++ }), g.on('line', () => { out.lines++ })]
-  let o = null, rest = 0, n = 0; const real = g.player.input.set; g.player.input.set = (x) => { o = x }; (id ? g.state.yard.show(id) : g.state.yard.lap()).then(() => { out.over = true })
+  const was = g.player.entity.pos.clone(); let o = null, rest = 0, n = 0; const real = g.player.input.set; g.player.input.set = (x) => { o = x }; (id ? g.state.yard.show(id) : g.state.yard.lap()).then(() => { out.over = true })
   const names = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt'], pad = { index: 0, id: 'Test pad (STANDARD GAMEPAD)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: [] }, press = () => { const on = [...held].map((a) => names.indexOf(act(a).pads[0])); pad.buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: on.includes(i), touched: on.includes(i), value: +on.includes(i) })) }; press(); if (by === 'pad') navigator.getGamepads = () => [pad]
   const point = (type, id, x, y) => (type === 'down' ? document.elementFromPoint(x, y) ?? g.root : window).dispatchEvent(new PointerEvent('pointer' + type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true })), mid = (r) => [r.x + r.w / 2, r.y + r.h / 2]
   const thumb = (type, a) => { const i = I.devices.order.filter((x) => x.touch && x.touch !== 'stick').findIndex((x) => x.name === a); point(type, 10 + i, ...mid(I.touchRects()[i + 1])) }
@@ -97,7 +103,7 @@ const HANDS = async (g, { by, id, every }) => {
       const k = R * (o.hold.includes('sprint') ? 1.5 : 1); point('move', 1, x0 + mx * k, y0 - my * k); for (const a of [...held]) if (!want.includes(a)) { thumb('up', a); held.delete(a) }
       for (const a of want) if (!held.has(a)) { thumb('down', a); held.add(a) }
     }
-    await window.__geco.tick(1); if (n % every === 0) window.__geco.draw(); rest = Math.hypot(h.vel.x, h.vel.z) < 1 && n > 20 ? rest + 1 / 60 : 0; out.still = Math.max(out.still, rest); out.top = Math.max(out.top, h.pos.y); const m = h.motion.name; if (m !== 'go' && m !== out.moves.at(-1)) out.moves.push(m)
+    await window.__geco.tick(1); if (n % every === 0) window.__geco.draw(); rest = was.distanceTo(h.pos) * 60 < 1 && n > 20 ? rest + 1 / 60 : 0 /* who climbs is not still */; was.copy(h.pos); out.still = Math.max(out.still, rest); out.top = Math.max(out.top, h.pos.y); const m = h.motion.name; if (m !== 'go' && m !== out.moves.at(-1)) out.moves.push(m)
   }
   if (R) { for (const a of held) if (a[0] !== '-') thumb('up', a); point('up', 1, x0, y0) } held.clear(); press(); for (const off of offs) off(); g.player.input.set = real; g.player.input.free(); return { ...out, seconds: n / 60, device: g.player.device, end: h.pos.toArray() }
 }
@@ -139,7 +145,9 @@ test('a double shows it: he begins where the station begins, does it and goes, a
       if (id === 'ring') continue; const at = y.start(id); y.begin(at); await window.__geco.tick(20); const h = g.player.entity, was = h.pos.clone(), doing = []; g.player.input.set({ press: ['interact'] }); await window.__geco.tick(4); g.player.input.free(); const d = g.state.double, from = d?.pos.distanceTo(was); let far = 0
       for (let i = 0; i < 900 && g.state.double; i++) { await window.__geco.tick(1); if (d.alive) { far = Math.max(far, d.pos.distanceTo(was)); const n = d.motion.name; if (doing.at(-1) !== n) doing.push(n) } } out.push([id, from, far, h.pos.distanceTo(was), g.players.length, !!g.state.double, g.player.entity === h, doing.join(' ')])
     } return out
-  }); for (const [id, from, far, moved, players, still, same, doing] of r) assert.ok((from < 0.7 /* he makes room for the player */ || id === 'target') && (far > 3 || id === 'target') && moved < 0.1 && players === 1 && !still && same, `${id}: ${JSON.stringify([from, far, moved, players, still, same, doing])}`)
+  }); for (const [id, from, far, moved, players, still, same, doing] of r) assert.ok((from < 0.05 /* the player stands there too, and is not in his way */ || id === 'target') && (far > 3 || id === 'target') && moved < 0.1 && players === 1 && !still && same, `${id}: ${JSON.stringify([from, far, moved, players, still, same, doing])}`)
+  // Who shows a thing has to come to it: a pole, a bar and an edge are narrow.
+  const KEY = { shaft: 'wall_kick', ledges: 'pull_up', terrace: 'hop_down', twosteps: 'two_steps', lower: 'lower', ladders: 'pull_up', pole: 'pole_top', cliff: 'climb_leap', rope: 'rope', bars: 'bars', highbar: 'high_bar', rail: 'rail', zip: 'zip', glide: 'glide', vault: 'vault', wallrun: 'wall_run' }; for (const [id, ...x] of r) if (KEY[id]) assert.ok(x.at(-1).split(' ').includes(KEY[id]), `${id}: he does ${x.at(-1)}`)
   await fine(s)
 })
 

@@ -7,8 +7,9 @@ import type { Cue } from '../cue'
 import { HELP } from '../law'
 import type { HeroMove, MoveSet } from '../move'
 import { air } from './air'
-import { ledge } from './ledge'
-import { wallSoon } from './wall'
+import { TODAY as GEAR } from './climb'
+import { TODAY as EDGES } from './ledge'
+import { TODAY as WALLS, wallSoon } from './wall'
 import { SWIM } from './water'
 
 /** As free as on the ground, from the first moment. */
@@ -77,4 +78,4 @@ function slows(b: Body, speed: number) { const e = b.e, v = e.vel, d = b.along, 
 const carried = (say: string, clip: string): HeroMove => ({ of: 'go', like: 'run', say, beats: { over: 0.55 }, cut: { world: 0 }, step: (b) => b.go(), look: { clip } })
 export const CARRIED = { roll: carried('hero.dash({ move: \'roll\' })', 'roll'), dash: carried('hero.dash()', 'dodge') }
 /** What stands in for some of these where today's numbers rule; null: nothing does. */
-export const CRISP: Record<string, HeroMove | null> = { dash: { ...go.dash as HeroMove, cut: undefined }, pull_up: { ...ledge.pull_up as HeroMove, cut: { dash: false } }, pound_jump: { ...air.pound_jump as HeroMove, rise: 1.35, air: 1 }, skid: null, land_roll: null, land_hard: null, swim: SWIM, climb_out: null, dive_in: null, sink: null, kick_up: null, roll: { ...CARRIED.roll, say: text`[roll] on the ground.`, starts: { roll: 'ground' }, cut: { ...FREE, world: 0 }, when: (b: Body) => b.ways.tired?.(b) ? 'he has just rolled' : undefined, begin: (b: Body) => b.ways.roll(b) } }
+export const CRISP: Record<string, HeroMove | null> = { ...WALLS.moves, ...EDGES, ...GEAR, dash: { ...go.dash as HeroMove, cut: undefined }, pound_jump: { ...air.pound_jump as HeroMove, rise: 1.35, air: 1 }, skid: null, land_roll: null, land_hard: null, swim: SWIM, climb_out: null, dive_in: null, sink: null, kick_up: null, roll: { ...CARRIED.roll, say: text`[roll] on the ground.`, starts: { roll: 'ground' }, cut: { ...FREE, world: 0 }, when: (b: Body) => b.ways.tired?.(b) ? 'he has just rolled' : undefined, begin: (b: Body) => b.ways.roll(b) } }

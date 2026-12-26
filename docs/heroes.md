@@ -21,6 +21,12 @@ The same for characters, creatures and own models. Always there: a jump pressed 
 | `pound` | crouch in the air; what it lands on hears `pounded` |
 | `slide` | crouch while running: under low things, or jump for a long leap |
 | `stomp` | treads on enemies, not on those tagged `spiky` |
+| `vault` | jump or sprint at low things: over them with a hand on top; a hop down from high edges |
+| `wallrun` | along a wall he jumps beside, two steps up one he jumps at |
+| `climb` | up poles, and up whatever has `climb: true`: ivy, nets, rock |
+| `swing` | hand over hand under bars, round a high bar |
+
+People (`g.character`) in third person do more: round corners, over the edge backwards with crouch, off a ladder by sliding. Hands and feet hold on, also to what moves.
 
 `skills: true` is all. Learn one later: `hero.skills.glide = true`; numbers limit or arm it: `glide: 1.4` seconds, `pound: 30` damage. `dashes: 2` in the air. Events carry the names: `on('wall')`, `on('glide')`, `on('dash')`, `on('stomp', (foe) => …)`, `on('jump', (how) => …)` with ground air wall ladder rope rail slide stomp hook.
 **Side-scrollers**: `camera: 'side'` keeps the hero on a line along x (`plane: false` gives depth). `camera: { mode: 'side', tall: 9 }` shows 9 m from top to bottom; the default suits the hero's size, and phones get closer by themselves. Dashes go eight ways, down and jump drops through thin platforms.
@@ -28,7 +34,7 @@ The same for characters, creatures and own models. Always there: a jump pressed 
 
 **What characters do by themselves** near the camera, without a line from you and without a rule knowing of it, so an online game stays the same. Off with one word: `habits: false`; or `habits: ['trail', 'look']`, `habits: { idle: false }`, and while playing `hero.habits.idle = false`: `trail` a hand runs along walls, fences and crates and is heard on them · `palms` on a wall they run into · `reach` for an edge · `beam` arms out · `teeter` at a brink · `flail` in a long fall · `ready` for the ground · `look` where they will turn and land, at people and things · `nod` under low beams · `shoulder` past people · `hill` leaning · `breath` · `idle` something to do when left alone, by mood (`hero.feel('sad', 0)`), health and weather; whoever is played sits down after a while and nods off.
 
-**To use them on** (more in docs: levels): `g.ladder({ at, h })` · `g.rope({ at: [x, y, z], h })` swings · `g.rail(points)` to grind, `{ hang: true }` a zip line · `g.updraft({ at, h })` lifts gliders · `g.platform({ through: true })`, `{ belt: 3 }`, `{ move }`, `{ falls: true }` · `g.spring` · `g.hook(hero)` flies to posts and swings on rings (docs: rest) · `g.carry(crate, { damage: 20 })` lifts and throws loose things with interact.
+**To use them on** (more in docs: levels): `g.ladder({ at, h })` · `g.rope({ at: [x, y, z], h })` swings · `g.pole({ at, h })` · `g.bars([x, y, z], [x, y, z])` · `g.bar({ at: [x, y, z] })` · `climb: true` on a body · `g.rail(points)` to grind, `{ hang: true }` a zip line · `g.updraft({ at, h })` lifts gliders · `g.platform({ through: true })`, `{ belt: 3 }`, `{ move }`, `{ falls: true }` · `g.spring` · `g.hook(hero)` flies to posts and swings on rings (docs: rest) · `g.carry(crate, { damage: 20 })` lifts and throws loose things with interact.
 
 ## Against the clock
 ```ts

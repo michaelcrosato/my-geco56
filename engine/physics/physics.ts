@@ -22,6 +22,8 @@ export interface BodyOptions {
   friction?: number
   /** How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue. */
   grip?: number
+  /** Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. false: something to jump onto, nobody vaults over it. */
+  climb?: boolean
   /** 0 does not bounce, 1 keeps all its speed. Default 0.1. */
   bounce?: number
   /** Slows movement, like thick air. Default 0.05. */
@@ -83,7 +85,7 @@ export class Body {
       desc.setLinearDamping(o.drag ?? 0.05).setAngularDamping(o.spinDrag ?? 0.3).setGravityScale(o.gravity ?? 1).setCcdEnabled(!!o.fast).setLinvel(e.vel.x, e.vel.y, e.vel.z)
       if (o.upright) desc.lockRotations()
     }
-    this.rb = w.createRigidBody(desc); if (o.grip !== undefined) e.data.grip = o.grip; this.dress(shapes)
+    this.rb = w.createRigidBody(desc); if (o.grip !== undefined) e.data.grip = o.grip; if (o.climb !== undefined) e.data.climb = o.climb; this.dress(shapes)
     if (kind === 'dynamic') {
       const natural = this.rb.mass(), want = o.mass ?? Math.min(400, Math.max(0.2, natural * 0.25))
       if (natural > 0) for (const c of this.colliders) c.setMass(c.mass() * want / natural)

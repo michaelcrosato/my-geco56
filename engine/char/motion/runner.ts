@@ -36,7 +36,7 @@ const plain = (like: Doing, more: Partial<HeroMove> = {}): HeroMove => ({ of: 'g
 /** Jumps that a Walker makes by itself: always, and where today's numbers rule. */ const WET = new Set(['leap_out']), LEGS = new Set(['pound_jump', 'jump', 'air_jump'])
 const ROLLS = entry('roll', CARRIED.roll), DASHES = entry('dash', CARRIED.dash), AFTER = 'only right after another move'
 /** Runs into a wall at this share of his run: that ends a dive, and hurts. */ const HEAD_ON = 1.27
-/** How hard a blow has to be to make him stagger, and to knock him down: shares of all his health. */ const STAGGER = 0.45, DOWN = 0.85
+/** How hard a blow has to be to loosen a hand of his, to make him stagger, and to knock him down: shares of all his health. */ const SHAKE = 0.08, STAGGER = 0.45, DOWN = 0.85
 /** The rope of a hook has him. */ const ROPED = new Set<string>(['hook', 'swing'])
 interface Order { x: Entry; at?: Entity; done(ok: boolean): void; on: boolean }
 const UP = { x: 0, y: 1, z: 0 }
@@ -95,7 +95,7 @@ export class Runner implements Rules, Maker {
   }
   /** What a blow does to his moves: a light one is only seen, a hard one makes him stagger or knocks him down. */
   private blows() {
-    const w = this.blow, l = this.b.body; this.blow = 0; if (!(w > STAGGER) || w <= DOWN && this.b.off > 0.05 /* in the air there is nothing to stagger on */) return; const x = this.find(w > DOWN ? 'knockdown' : 'stagger'); if (!x || !this.c.skills.tells(x.name, x.m.of) || l.x.m.cut?.hit !== undefined && !this.open(l, 'hit')) return
+    const w = this.blow, l = this.b.body; this.blow = 0; const holds = this.b.flows && this.b.on === 'hold'; if (!(w > STAGGER) || !holds && w <= DOWN && this.b.off > 0.05 /* in the air there is nothing to stagger on */) { if (w > SHAKE) this.b.hitAt = this.c.g.time; return } const x = this.find(holds ? 'let_go' : w > DOWN ? 'knockdown' : 'stagger'); if (!x || !holds && !this.c.skills.tells(x.name, x.m.of) || l.x.m.cut?.hit !== undefined && !this.open(l, 'hit')) return
     copy(this.b.from, this.from); this.to(x, true)
   }
   /** hero.do: a move that is asked for by name begins with the next step, as if every button were pressed just now. */
@@ -144,7 +144,7 @@ export class Runner implements Rules, Maker {
   private settle(now: number) {
     const { b, c } = this, S = c.skills, m = b.m; b.still = b.again; b.cool -= STEP; b.again -= STEP; b.lock -= STEP; b.dry -= STEP; if (S.plane !== m.plane) m.plane = S.plane
     const wet = this.ways.afloat(b); if (!c.alive || wet || S.floats) { if (S.state) this.to(undefined, true); b.stand(); b.touched = now; if (wet && b.flows && !S.floats && c.alive) this.world(); return }
-    if (m.grounded) { b.dashes = S.dashes; b.sailed = b.trod = 0; b.armed = false; b.same.set(0, 0, 0); b.touched = now }
+    if (m.grounded) { b.dashes = S.dashes; b.sailed = b.trod = b.toil = 0; b.armed = false; b.same.set(0, 0, 0); b.ran.set(0, 0, 0); b.touched = now }
     if (S.state && S.state !== 'dash' && S.state !== 'pull' && c.rooted > 0.3 && c.player) this.to(undefined, true)
     if (!S.state) {
       const low = c.crouching; if (b.flows) { if (b.body.x.m.tall === undefined) this.bends() } else if (low) { if (!b.duck(0.52)) c.crouching = false } else if (b.small && b.duck(1)) c.crouching = true; if (c.crouching !== low) ask(b); if (b.body.name === (c.crouching ? 'go' : 'crouch')) this.to(undefined)
@@ -199,7 +199,7 @@ export class Runner implements Rules, Maker {
     const S = c.skills, m = x.m, word = STATES[m.like] ? m.like : '', kept = b.kept; b.now = l; b.clung = S.state; S.state = word
     // Whoever hears of an end or a beginning may send him somewhere else at once, a trampoline as he crashes on it: then this one is off.
     if (this.ending !== was) { this.ending = was; was.m.end?.(b); this.ending = undefined; if (l.x !== was) return } b.noted(was.name, true); this.done(was, !cut)
-    for (const k of LIMBS) { kept[k] = b.holds[k]; b.holds[k] = null } l.set(x); b.noted(x.name, false); b.pad.begun(); S.rate = 0; if (word || b.clung) S.t = 0; l.side = b.phase < 0.5 ? 0 : 1
+    for (const k of LIMBS) { kept[k] = b.holds[k]; b.holds[k] = null } l.set(x); b.noted(x.name, false); b.pad.begun(); S.rate = b.due = 0; if (word || b.clung) S.t = 0; l.side = b.phase < 0.5 ? 0 : 1
     if (word) { M.carry.set(0, 0, 0); this.ways.seized?.(b); if (word !== 'pull' && word !== 'hook' /* that tells what it has caught */) c.emit(word, word === 'glide' ? true : undefined); if (l.x !== x) return }
     if (!bare) {
       if (m.tall !== undefined) b.duck(m.tall); else if (was.m.tall !== undefined && !(b.flows && c.crouching)) b.duck(1) // with crouch held he stays down
@@ -252,7 +252,7 @@ export class Runner implements Rules, Maker {
     const goes = l.name === 'go' || l.name === 'crouch', low = on && move === l.x.m ? this.low() : undefined
     show(q.body, gone ? 'dead' : c.parent ? 'carried' : low ? low === BELLY ? 'belly_down' : 'on_knees' : l.name, low ?? move, l.t, move === l.x.m ? l.seconds : Infinity, goes ? b.phase < 0.5 ? 0 : 1 : l.side); q.body.way = l.way; const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest; else if (l.name === 'land_hard' && b.since('pound') < l.t + 1.5 * STEP) q.body.clip = 'pound_land'
     if (b.busy) show(q.job = q.hands, b.job.name, b.job.x.m, b.job.t, b.job.seconds, b.holds.handR ? 1 : 0); else if (c.blocking) show(q.job = q.hands, 'guard', GUARD, this.guard += STEP, Infinity, 0); else { this.guard = 0; q.job = undefined }
-    this.floor(q, on, s); const L = q.on === 'air' && !c.skills.state && !gone ? b.around.landing() : null; if (L) { q.landing = q.end; q.end.t = L.t; q.end.y = L.at.y; q.end.speed = L.speed } else if ((l.name === 'pull_up' || l.name === 'climb_out') && !gone) { q.landing = q.end; q.end.t = Math.max(0, b.span - l.t); q.end.y = b.to.y; q.end.speed = 0 } else q.landing = null
+    this.floor(q, on, s); const due = !gone && b.due > 0, L = q.on === 'air' && !c.skills.state && !gone && !due ? b.around.landing() : null; if (L) { q.landing = q.end; q.end.t = L.t; q.end.y = L.at.y; q.end.speed = L.speed } else if (due) { q.landing = q.end; q.end.t = b.due; q.end.y = b.brim; q.end.speed = 0 } else if (l.name === 'climb_out' && !gone) { q.landing = q.end; q.end.t = Math.max(0, b.span - l.t); q.end.y = b.to.y; q.end.speed = 0 } else q.landing = null
     for (const k of LIMBS) q.holds[k] = b.holds[k]
     q.wet = on ? b.sunk : 0; const w = m.gust; q.wind.x = on ? w.x : 0; q.wind.z = on ? w.z : 0; if (on && (w.x || w.z)) { q.vel.x += w.x; q.vel.z += w.z; q.asked = Math.min(q.asked, Math.hypot(q.vel.x, q.vel.z) + 0.5) }
   }
@@ -280,7 +280,7 @@ export class Runner implements Rules, Maker {
   thrown(v: Vector3) { thrown(this.b, v) }
   struck(info: Hurt) {
     // A shield takes half of it.
-    const { maxHp } = this.c, w = (info.weight ?? (maxHp > 0 ? info.amount / maxHp : 0)) * (info.blocked ? 0.5 : 1); struck(this.c as unknown as Character, info, w, w > STAGGER && !!this.c.skills.tells('stagger', 'falls'))
+    const { maxHp } = this.c, w = (info.weight ?? (maxHp > 0 ? info.amount / maxHp : 0)) * (info.blocked ? 0.5 : 1); struck(this.c as unknown as Character, info, w, w > STAGGER && !!this.c.skills.tells('stagger', 'falls'), this.b.flows && this.b.on === 'hold')
     // Under a light one he keeps his feet on the ground.
     const { b } = this, v = this.c.vel, m = b.m; if (b.flows && w <= STAGGER && b.off < 0.05 && v.y > 0 && v.y < 3.5) { v.y = 0; m.free = 0; m.grounded = true }
     if (w <= this.blow) return; this.blow = w; if (info.dir) copy(this.from, info.dir); else this.from.x = this.from.y = this.from.z = 0

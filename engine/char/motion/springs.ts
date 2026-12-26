@@ -19,6 +19,8 @@ const BEND = 0, ASIDE = 1, TWIST = 2, DOWN = 3, TUCK = 4, ARMS = 5, N = 6, row =
 const TURNS = 2 * Math.PI * 3.2, LOSS = 0.55, ROUND = TURNS * Math.sqrt(1 - LOSS * LOSS), PEAK = Math.exp(-LOSS * Math.acos(LOSS) / Math.sqrt(1 - LOSS * LOSS)) / TURNS
 /** As far as they may go, all knocks together. */
 const LEAST = row({ bend: -0.45, aside: -0.45, twist: -0.6, down: -0.05, tuck: 0, arms: 0 }), MOST = row({ bend: 0.8, aside: 0.45, twist: 0.6, down: 0.4, tuck: 1, arms: 1 })
+/** Who hangs by his hands alone is a pendulum under them: so fast, in radians a second, and so soon at rest. His legs go on by this share beyond the rest of him. */
+const HANGS = 4.4, CALMS = 0.22, WHIP = 0.4
 /** How far each kind of knock carries them. ahead, aside: the way it pushes him, 0..1; speed: how fast he fell. */
 const KNOCKS: Record<string, (power: number, ahead: number, aside: number, speed: number, to: Six) => void> = {
   jump: (_p, _a, _s, _v, o) => { o.bend = -0.1; o.arms = 0.35 },
@@ -36,6 +38,7 @@ const KNOCKS: Record<string, (power: number, ahead: number, aside: number, speed
 }
 
 export class Springs {
+  /** Radians that he hangs back, and to his right, under his hands, and how fast that changes. */ private readonly sway = new Float64Array(4)
   /** What habits lay over them on this frame. It is used once and then forgotten. */ readonly laid = six()
   /** Where the six are, how fast they go, where head and arms have them, a moment later, and what is drawn of them. */ private readonly x = row(six()); private readonly v = row(six()); private readonly late = row(six()); private readonly drawn = row(six())
   private readonly kick = six(); private readonly kicks = row(six()); private heard = -1
@@ -59,21 +62,21 @@ export class Springs {
     KNOCKS[kind]?.(power, (from.x * s + from.z * c) * far2, (from.x * c - from.z * s) * far2, Math.abs(from.y), o); row(o, this.kicks); for (let i = 0; i < N; i++) this.v[i] += (i === DOWN && this.own < 1 ? 0 /* how low it goes is recorded */ : this.own) * this.kicks[i] / PEAK
   }
   /** Where the six are. */ get six(): Six { const x = this.x; return { bend: x[BEND], aside: x[ASIDE], twist: x[TWIST], down: x[DOWN], tuck: x[TUCK], arms: x[ARMS] } }
-  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.led = this.look = this.pitch = this.effort = this.sits = this.stoops = this.rests = this.hill = 0; this.yaw = this.high = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
+  clear() { this.sway.fill(0); this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.led = this.look = this.pitch = this.effort = this.sits = this.stoops = this.rests = this.hill = 0; this.yaw = this.high = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
 
   /** He has another heading at once, so many radians to his left. join.ts turns him there; how he leans in the world stays. */
   turned(turn: number) {
-    const s = Math.sin(turn), c = Math.cos(turn), a = this.ahead; this.yaw = wrapAngle(this.yaw + turn); this.ahead = a * c + this.side * s; this.side = this.side * c - a * s
+    const s = Math.sin(turn), c = Math.cos(turn), a = this.ahead; this.yaw = wrapAngle(this.yaw + turn); this.ahead = a * c + this.side * s; this.side = this.side * c - a * s; const w = this.sway; for (let i = 0; i < 4; i += 2) { const b = w[i]; w[i] = b * c + w[i + 1] * s; w[i + 1] = w[i + 1] * c - b * s }
     for (let k = 0; k < 3; k++) { const l = k ? k > 1 ? this.late : this.v : this.x, b = l[BEND]; l[BEND] = b * c + l[ASIDE] * s; l[ASIDE] = l[ASIDE] * c - b * s }
   }
   /** Before the limbs. on: what he is on by the moment that is drawn: a landing is felt when he is down. since: seconds for which he has been that, if he was not on the last picture. round: radians that he has yet to come round to a heading he has at once. */
   apply(p: BodyPose, now: Cue, dt: number, care: Care, on = now.on, since = Infinity, round = 0) {
     if (care > 1) { if (this.yaw === this.yaw) this.clear(); return }
-    const { x, late, laid, drawn: o } = this, { at, P } = p, yaw = Math.atan2(at[8], at[10]), tall = p.size.hip / 0.932, pace = flat(now.vel.x, now.vel.z), stands = now.on === 'ground'
+    const { x, late, laid, drawn: o } = this, { at, P } = p, yaw = Math.atan2(at[8], at[10]), tall = p.size.hip / 0.932, pace = flat(now.vel.x, now.vel.z), { holds: h } = now, rides = now.on === 'hold' && !!h.footL && !!h.footR && !h.handL && !h.handR /* a rail */, stands = now.on === 'ground' || rides
     // A recording of all of him, a blow or a hard landing say, has his weight in it already.
-    const { clip, stance } = now.body.move.look; this.own = stands && (clip || stance) && !now.going && now.body.name !== 'crouch' ? 0.35 : 1; for (const a of now.plays) if (!a.ending && a.upper < 0.5) this.own = 0.35
+    const { clip, stance } = now.body.move.look; this.own = stands && !rides && (clip || stance) && !now.going && now.body.name !== 'crouch' ? 0.35 : 1; for (const a of now.plays) if (!a.ending && a.upper < 0.5) this.own = 0.35
     this.follow(now, yaw, pace, dt); if (this.heard < 0) for (const j of now.jolts) this.heard = Math.max(this.heard, j.n); let left = dt; if (on === now.on) for (let j; (j = after(now, this.heard)); this.heard = j.n) { if (since < left) { this.swing(left - since); left = since } this.push(j.kind, j.power, j.from) }
-    this.weigh(now, pace, stands, dt); const sits = this.rise(P[1], now, dt)
+    this.weigh(now, pace, stands, dt); this.hangs(p, now, dt); const sits = this.rise(P[1], now, dt)
 
     const soon = 1 - Math.exp(-dt / 0.05), held = now.holds.handL || now.holds.handR ? 0.5 : 1; this.swing(left)
     // Uphill he leans into it, downhill he sits back, unless a habit has him do so already.
@@ -123,6 +126,12 @@ export class Springs {
     const jx = f.x - this.floor.x, jz = f.z - this.floor.z, jerk = flat(jx, jz); if (jerk > 3) this.push('brace', Math.min(0.3, 0.015 * jerk), _v.set(jx, 0, jz)); if (Math.abs(f.y - this.floor.y) > 2) this.push('rise', clamp(0.05 * (f.y - this.floor.y), -0.3, 0.9), _v.set(0, 0, 0)); this.floor.copy(f as Vector3)
     // His feet stop, his chest goes on: from the last two fifths of the braking, so that it is furthest when he stands.
     if (!stands || now.asked > pace - 0.3 && pace > 0.3 || pace > this.top) this.top = pace; else if (this.top > 2) { const lost = Math.min(this.paced, 0.4 * this.top) - pace; if (lost > 0) { this.v[BEND] += 0.18 * own * lost / PEAK; this.v[DOWN] += 0.018 * own * lost / PEAK } } this.paced = pace
+  }
+  /** Hands that take hold of something stop him, and the rest of him goes on. */
+  private hangs(p: BodyPose, now: Cue, dt: number) {
+    const w = this.sway, h = now.holds, { like, look } = now.body.move, on = (now.on === 'hold' || like === 'glide') && (h.handL || h.handR) && !h.footL && !h.footR && look.about === undefined; if (!on) { const e = Math.exp(-14 * dt); for (let i = 0; i < 4; i++) w[i] *= e; if (Math.abs(w[0]) + Math.abs(w[1]) < 1e-3) return }
+    else { const s = Math.sin(this.yaw), c = Math.cos(this.yaw), ax = now.push.x, az = now.push.z, { x: vx, z: vz } = now.vel, e = Math.exp(-CALMS * HANGS * dt), r = HANGS * Math.sqrt(1 - CALMS * CALMS), k = Math.cos(r * dt), l = Math.sin(r * dt) / r; for (let i = 0; i < 2; i++) { const to = (i ? ax * c - az * s : ax * s + az * c) / 28 + 0.04 * (i ? vx * c - vz * s : vx * s + vz * c) /* the wind */, a = w[i] - to, b = w[i + 2]; w[i] = clamp(to + e * (a * k + (b + CALMS * HANGS * a) * l), -0.65, 0.65); w[i + 2] = e * (b * k - (CALMS * HANGS * b + HANGS * HANGS * a) * l) } }
+    turn(p, 0, 21, bow(_q, w[0], w[1], 0), _o.set(0, p.size.shoulder + 0.95 * p.size.handL, 0)); bow(_q, WHIP * w[0], WHIP * w[1], 0); for (let i = B.thighL; i <= B.thighR; i += B.thighR - B.thighL) turn(p, i, i + 3, _q, _o.fromArray(p.P, i * 3))
   }
   /** Who stops stands up by and by, however soon the pose has him upright: metres that his hips have yet to come up. */
   private rise(y: number, now: Cue, dt: number) { const up = y - this.high; this.high = y; this.stopped = now.going ? 0 : this.stopped + dt; if (up > 0 && this.stopped > 0 && this.stopped < 0.4 && now.body.name === 'go') this.sits += up; return this.sits *= Math.exp(-9 * dt) }
