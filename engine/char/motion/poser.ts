@@ -51,7 +51,7 @@ export class Poser implements Look {
   private readonly was: Pose; private readonly hands: Hands; private readonly posture = new Posture(); private readonly under = new Float32Array(4)
   /** The record at the moment that is drawn, and how many seconds that is before the end of its step. */ private readonly at = new Note([]); private late = 0; private phase = 0; private pace = 2; private v = 0; private way = 0; /** The speed by whose rows he goes, now and by the end of the step before; and that by which he carries himself: his trunk and arms take a quarter of a second for what his legs do at once. */ private like = 0; private liked = 0; private airs = 0; private aired = 0
   /** Going or standing, his move, the work of his hands, and what is played over them. */ private readonly all = [0, 1, 2, 3, 4].map(() => new Source()); private n = 0; private readonly top: Source[] = []
-  /** What drove each part on the last frame. */ private readonly last = REGIONS.map(() => ({ owner: null as unknown, since: 0, beat: '', what: null as unknown, x: 0, rate: 0, goes: 0 }))
+  /** What drove each part on the last frame. */ private readonly last = REGIONS.map(() => ({ owner: null as unknown, since: 0, beat: '', what: null as unknown, x: 0, rate: 0, goes: 0, borne: false }))
   private readonly ways = new Map<string, Legs>(); private readonly named: unknown[] = []; /** Clips to be unpacked. */ private readonly soon: string[] = []
   /** How hurt and how out of breath he is, 0..1, seconds since he went, and whether he stands bent to get his breath back: counted in steps too, for rules may ask where his hands are. */ private hurt = 0; private tired = 0; private rests = 0; private winded = false
   /** Seconds he has been there and metres he has gone, counted in steps: what turns round by itself goes by them. */ private age = 0; private gone = 0; private went = 0; private readonly from = new Vector3()
@@ -121,7 +121,7 @@ export class Poser implements Look {
     if (dt < 1e-6 && !join.fresh) { if (!this.leaps(0)) return; this.snap() } this.drawn = t; if (join.fresh) dt = STEP
     // A heading that leaps is there at once, and his body comes round to it the shorter way.
     if (this.spins(before, now)) { const o = c._ob.quaternion; c.pivot.rotation.y = angleTo(Math.atan2(2 * (o.x * o.z + o.w * o.y), 1 - 2 * (o.x * o.x + o.y * o.y)), now.yaw) } const { spun } = this; if (spun) { this.spun = 0; join.turned(spun); springs.turned(spun) }
-    c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at); const turned = this.lay(p, q, 0), leapt = this.leaps(dt) | (turned ? this.all[0].mine : 0) | this.placed(p, before, now, dt) | (spun ? ALL : 0)
+    c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at); const turned = this.lay(p, q, 0); let leapt = this.leaps(dt) | (turned ? this.all[0].mine : 0) | this.placed(p, before, now, dt) | (spun ? ALL : 0); if (leapt & LEGS && this.borne(1)) leapt |= TRUNK
     if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || (spun ? JOIN.round * Math.abs(spun) : undefined)) } } for (let r = 0; r < 5; r++) this.keep(r)
     // What begins with a landing begins at the end of a step, however long ago the last picture was.
     const ago = now.tick + alpha - this.down; join.apply(p, leapt && ago >= 1 && ago < 3 ? Math.min(dt, ago * STEP) : dt); p.stand()
@@ -224,9 +224,11 @@ export class Poser implements Look {
   }
   /** Parts whose source is not what it was, or does not go on from where it was. */
   private leaps(dt: number): number {
-    let out = 0; for (let r = 0; r < 5; r++) { const s = this.top[r], l = this.last[r]; if (s.owner !== l.owner || s.beat !== l.beat || Math.abs(s.since - l.since) > 1 || (s.kind === GOES ? s.legs : s.table ?? s.stance) !== l.what) out |= 1 << r; else if (s.kind !== STANDS) { let d = s.x - l.x - l.rate * dt; if (s.kind === GOES || s.table!.loop) d -= Math.round(d); if (Math.abs(d) * (s.kind === GOES ? 1 : s.table!.dur) > (dt && !(s.cut && Math.abs(d) > 0.02) ? 0.12 : 1e-4)) out |= 1 << r } } return out
+    let out = 0; for (let r = 0; r < 5; r++) { const s = this.top[r], l = this.last[r]; if (s.owner !== l.owner || s.beat !== l.beat || Math.abs(s.since - l.since) > 1 || (s.kind === GOES ? s.legs : s.table ?? s.stance) !== l.what || this.borne(r) !== l.borne) out |= 1 << r; else if (s.kind !== STANDS) { let d = s.x - l.x - l.rate * dt; if (s.kind === GOES || s.table!.loop) d -= Math.round(d); if (Math.abs(d) * (s.kind === GOES ? 1 : s.table!.dur) > (dt && !(s.cut && Math.abs(d) > 0.02) ? 0.12 : 1e-4)) out |= 1 << r } } return out
   }
-  private keep(r: number) { const s = this.top[r], l = this.last[r]; l.owner = s.owner; l.since = s.since; l.beat = s.beat; l.what = s.kind === GOES ? s.legs : s.table ?? s.stance; l.x = s.x; l.rate = s.rate; l.goes = s.goes }
+  /** A trunk on hips of another source is turned to make up for them: when his legs join it, or leave it, that ends or begins at once, and when those hips leap it leaps with them. */
+  private borne(r: number) { const s = this.top[r]; return r === 1 && s.kind === PLAYS && !(s.mine & LEGS) }
+  private keep(r: number) { const s = this.top[r], l = this.last[r]; l.borne = this.borne(r); l.owner = s.owner; l.since = s.since; l.beat = s.beat; l.what = s.kind === GOES ? s.legs : s.table ?? s.stance; l.x = s.x; l.rate = s.rate; l.goes = s.goes }
 
   // ---- the pose of it ----
   /** Lays every source over the parts that are its own, as it is now or was some seconds ago. True when the legs have changed from one way of going to another. */
