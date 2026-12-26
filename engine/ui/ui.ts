@@ -15,6 +15,8 @@ import { MenuBox, type MenuOptions, type ShopOptions } from './menu'
 import { MenuNav } from './nav'
 import { RANK, Room, together, type Box } from './room'
 import type { OpenSheet, SheetOptions } from './rows'
+import { screen, type OpenScreen, type ScreenOptions } from './screen'
+import type { SeatsOptions } from './seats'
 import { Shell, tidy, type EndOptions, type ShellOptions } from './shell'
 import { Standings } from './standings'
 import { Studio } from './studio'
@@ -36,10 +38,12 @@ export { Hud } from './hud'
 export type { HudAnchor, HudBarOptions, HudCountOptions, HudTextOptions, HudTimerOptions, HudToastOptions, HudHealthOptions, HudMarkerOptions, HudMinimapOptions, HudPopupOptions, HudSlotsOptions, HudHtmlOptions, HudCrosshairOptions, HudHintOptions, HudWarningOptions, HudGoalOptions, HudBannerOptions, SlotOptions, Crosshair } from './hud'
 export type { MenuOptions, MenuItemOptions, ShopOptions } from './menu'
 export type { OpenSheet, RowOptions, Rows, SheetOptions } from './rows'
+export type { OpenScreen, ScreenOptions } from './screen'
+export type { SeatsOptions } from './seats'
 export type { OverOptions } from './nav'
 export type { StandingOptions } from './standings'
 export type { ReportOptions, ReportRowOptions } from './tally'
-export type { ChoiceOptions, EndOptions, LevelOptions, ModeOptions, PickOptions, SettingOptions, ShellOptions, TitleItem, TitleItemOptions } from './shell'
+export type { ChoiceOptions, EndOptions, EndResult, LevelOptions, ModeOptions, PickOptions, SettingOptions, ShellOptions, TitleItem, TitleItemOptions } from './shell'
 export type { HowtoCardOptions } from './howto'
 export type { SayOptions, SpeakOptions, AskOptions } from './talk'
 export type { ThemeName } from './themes'
@@ -99,7 +103,7 @@ declare module '../game' {
     option(id: string): any
     /** What players set for themselves on the settings page: g.settings.volume, .quality, .shake … Read it, or write it from a menu of your own: it takes effect at once and is kept. g.on('setting', (name, value) => …) hears of every change. */
     readonly settings: PlayerSettings
-    /** The round is won: shows the winning panel with stars, stats and what comes next. */
+    /** The round is won: shows the winning panel with stars, stats and what comes next; with done your own end screen instead of the panel. */
     win(o?: EndOptions): void
     /** The round is lost: shows the losing panel with another try. */
     lose(o?: EndOptions): void
@@ -132,7 +136,7 @@ export const cls = (word?: string | false) => word ? `ui-${word}` : ''
 export const esc = (s: any) => shown(String(s ?? '')).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 export class Ui {
-  /** The element everything of the interface is in. Style it, or add your own to it. */
+  /** The element everything of the interface is in. Style it, or add your own to it: that goes with the scene. */
   readonly el: HTMLDivElement
   /** Goes through menus with every device. g.ui.nav.over(el) does so with HTML of your own. */ readonly nav: MenuNav; readonly shell: Shell; readonly talk: Talk; readonly boxes: MenuBox; readonly studio: Studio; /** @internal */ readonly swipes: Swipes; /** @internal */ readonly standings = new Standings(this)
   /** The theme in use, with its colours. */
@@ -211,7 +215,7 @@ export class Ui {
 
   // ---- small services ----
   /** The screen that one put now will lie over. What is only for one player lies over their own, not over the others'. */
-  under(own = this.shell.inside, player?: Player) { const l = this.nav.layers, p = this.shell.pausing; let i = p && !own ? l.indexOf(p.layer) - 1 : l.length - 1; if (player) while (i >= 0 && l[i].player && l[i].player !== player) i--; return l[i]?.el.closest<HTMLElement>('.ui-screen') ?? undefined }
+  under(own = this.shell.inside, player?: Player) { const l = this.nav.layers, p = this.shell.pausing; let i = p && !own ? l.indexOf(p.layer) - 1 : l.length - 1; if (player) while (i >= 0 && l[i].player && l[i].player !== player) i--; return l[i]?.any ? l[i].el : l[i]?.el.closest<HTMLElement>('.ui-screen') ?? undefined }
   /** Puts a screen over the others. What the game opens while it is paused waits under the pause menu; own says that the pause menu opened it. */
   put(el: HTMLElement, own = this.shell.inside) { const p = this.shell.pausing; this.el.insertBefore(el, p && !own && p.el.isConnected ? p.el : this.el.querySelector(':scope>.ui-wipe')) }
   icon(name: string | undefined, cls = '') { return name ? `<span class="ui-ic ${t.rtl && /^(chevron_left|chevron_right|back|next|exit|sign_in)$/.test(name) ? 'ui-around ' : ''}${cls}">${/^\s*</.test(name) ? name : iconSvg(this.g, name)}</span>` : '' }
@@ -288,7 +292,7 @@ export class Ui {
   // ---- who gets the buttons ----
   /** True while a screen or a conversation takes the players' buttons. */
   get busy() { return this.g.demo || this.nav.layers.some((l) => !l.loose) }
-  /** @internal called when a layer opens or closes */ gate() { const b = this.busy, film = !!(this.g as any).filming, still = this.nav.layers.some((l) => l.el.matches('.ui-screen:not(.ui-part,.ui-live)')), part = (p: Player | null) => !!p && this.nav.layers.some((l) => l.player === p && l.el.matches('.ui-screen.ui-part:not(.ui-live)')); this.g.root.classList.toggle('ui-open', b); this.g.root.classList.toggle('ui-paused', !!this.shell.pausing); this.el.classList.toggle('geco-paused', !!this.shell.pausing); this.el.classList.toggle('ui-film', film); this.el.classList.toggle('ui-covered', this.shell.covers && !this.g.demo); for (const h of this.huds) h.el.classList.toggle('ui-away', this.g.demo || this.shell.covers || film || still || part(h.player)); this.room.turn++; this.glance = 0; this.clear() }
+  /** @internal called when a layer opens or closes */ gate() { const b = this.busy, film = !!(this.g as any).filming, still = this.nav.layers.some((l) => l.full || l.el.matches('.ui-screen:not(.ui-part,.ui-live)')), part = (p: Player | null) => !!p && this.nav.layers.some((l) => l.player === p && l.el.matches('.ui-screen.ui-part:not(.ui-live)')); this.g.root.classList.toggle('ui-open', b); this.g.root.classList.toggle('ui-paused', !!this.shell.pausing); this.el.classList.toggle('geco-paused', !!this.shell.pausing); this.el.classList.toggle('ui-film', film); this.el.classList.toggle('ui-covered', this.shell.covers && !this.g.demo); for (const h of this.huds) h.el.classList.toggle('ui-away', this.g.demo || this.shell.covers || film || still || part(h.player)); this.room.turn++; this.glance = 0; this.clear() }
   /** What all share steps back where it would lie on what one player reads in their part. */
   private clear() {
     const read = this.nav.layers.flatMap((l) => l.el.matches('.ui-screen.ui-part') ? [...l.el.children].filter((e) => !e.matches('.ui-veil')).map((e) => e.getBoundingClientRect()) : [])
@@ -296,6 +300,21 @@ export class Ui {
   }
   /** A screen made of rows, for every device: sliders, choices, switches, buttons, keys, words. Await it for the id of the row that was chosen, or null when they went back: const id = await g.ui.sheet({ title: 'Garage', rows: [{ label: 'Grip', slide: [5, 1, 9], set: (v) => { car.grip = v } }, { id: 'drive', label: 'Drive' }] }). */
   sheet(o: SheetOptions): OpenSheet { return this.shell.rows(o) }
+  /**
+   * A whole screen of your own HTML: a title, a pause menu, a map. Keys, controllers, fingers and the mouse go through its buttons, sliders and links; what they do stands in do, by data-do.
+   * It goes with the scene, hides your screen below it, and is written anew in another language where the HTML is a function. Await it for the button that closed it, or null when they went
+   * back: const what = await g.ui.screen(`<h1>Paused</h1><button data-do="on">Go on</button>`).
+   */
+  screen(html: string | (() => string), o?: ScreenOptions): OpenScreen { return screen(this, html, o) }
+  /**
+   * Who is playing? Opens the lobby, the screen on which a second player joins: everybody takes a place with a controller, half of the keyboard or half of a touch screen; whoever pressed the
+   * button has the first. Where the engine has the title it comes by itself. For a menu of your own: if (await g.ui.seats()) g.go('play'). False: they went back.
+   */
+  seats(o: SeatsOptions = {}): Promise<boolean> {
+    check(o, 'SeatsOptions', 'g.ui.seats'); const { g, shell } = this, p = g.config.players, set = typeof p === 'number' ? { max: p } : p ?? {} as Exclude<typeof p, number | undefined>, max = o.max ?? (set.max! > 1 ? set.max! : 2), was = g.paused
+    if (!(max >= 2 && max <= 8)) fail(`g.ui.seats({ max: ${max} }) has no seats to give out.`, 'From 2 to 8 people can play at one machine.'); if (g.demo && !shell.acting) return shell.nobody('g.ui.seats()')
+    return new Promise((done) => { const end = (yes: boolean) => { g.paused = was; this.boxes.answer(() => done(yes)) }; this.boxes.lobby({ max, min: o.min ?? set.min ?? 1, bots: o.bots ?? !!set.bots, picks: shell.picks, first: this.nav.from, back: () => end(false) }, () => end(true)) })
+  }
   /** Writes every open menu anew, in the words of now. */
   redraw() { this.shell.redraw() }
   /** Shows a panel of your own HTML over the game, which waits. Anything in it with data-f can be chosen with every device and sends a 'pick' event. */
@@ -319,7 +338,10 @@ export class Ui {
   }
   /** With the command-line tools time stands still between steps, so motion made with CSS is moved on by hand. */
   private step(dt: number) { for (const a of document.getAnimations?.() ?? []) { const end = Number(a.effect?.getComputedTiming().endTime ?? 0), t = Number(a.currentTime ?? 0) + (a.playState === 'paused' ? dt * 1000 : 0); try { if (t >= end) a.finish(); else { a.pause(); a.currentTime = t } } catch { /* it ended by itself */ } } }
-  /** @internal */ start() { if (this.holds.size) this.g.paused = false; this.holds.clear(); this.asks = 0; this.lane = false; for (const h of this.huds) h.dispose(); this.huds = []; this.room.clear(); this.glance = 0; this.g.hud = new Hud(this, null); this.huds.push(this.g.hud) }
+  /** What was on the page before the scene began. */ private had = new Set<Element>()
+  /** @internal HTML that a scene has put on the display goes with it, as everything else does: into g.ui.el, or beside it into g.root. What is there before the first scene, such as that of a plugin, stays. */
+  sweep() { for (const e of [...this.el.children, ...this.g.root.children]) if (!this.had.has(e) && !/(^|\s)(ui|geco)-/.test(e.getAttribute('class') ?? '') && !e.id.startsWith('geco') && !/^(canvas|style|script|link)$/.test(e.localName)) e.remove() }
+  /** @internal */ start() { this.had = new Set([...this.el.children, ...this.g.root.children]); if (this.holds.size) this.g.paused = false; this.holds.clear(); this.asks = 0; this.lane = false; for (const h of this.huds) h.dispose(); this.huds = []; this.room.clear(); this.glance = 0; this.g.hud = new Hud(this, null); this.huds.push(this.g.hud) }
   /** @internal lines between the parts of a divided screen, and something for the part nobody has */
   divide() {
     this.parts(); for (const h of [...this.huds]) h.divided(); this.el.querySelector(':scope>.ui-cut')?.remove(); const n = this.g.render.rigs.length; if (n < 2 || this.g.demo) return
@@ -359,5 +381,5 @@ export const uiPlugin: Plugin = {
   sceneReady(g) { g.ui.divide(); g.ui.shell.sceneReady() },
   tick(g, dt) { g.ui.shell.stepping = true; g.ui.nav.tick(); g.ui.talk.tick(dt); g.ui.boxes.tick(); if (!g.demo) for (const h of g.ui.huds) h.tick(dt) },
   frame(g, dt) { g.ui.frame(dt); (g.ui.captions ??= new Captions(g)).frame(dt) },
-  sceneEnd(g) { g.ui.shell.sceneEnd(); g.ui.studio.clear() },
+  sceneEnd(g) { g.ui.shell.sceneEnd(); g.ui.studio.clear(); g.ui.sweep() },
 }

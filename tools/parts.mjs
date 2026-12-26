@@ -40,7 +40,7 @@ export function unused(b) {
 const sum = (l) => l.reduce((n, p) => n + p.bytes, 0)
 /** The note of a build whose file carries much that nobody has seen. */
 export function idle(b) {
-  const l = unused(b), n = sum(l); if (n < 2 ** 20) return
+  const l = unused(b), n = sum(l); if (n < Math.min(2 ** 20, Math.max(4e5, sum(b.parts) / 10))) return // a megabyte, or a tenth of a small game
   return `${size(n)} of it were never used by check, tour, play or tests: ${l.slice(0, 5).map((p) => `${p.key} ${size(p.bytes)} (${reason(b, p.key)})`).join(', ')}${l.length > 5 ? ` and ${l.length - 5} more, which --assets lists` : ''}.\n  Fix: if the game does not need them, take them out: game({ assets: [${l.slice(0, 3).map((p) => `'!${p.key}'`).join(', ')}${l.length > 3 ? ', …' : ''}] }). If it does, reach the place in a test.`
 }
 /** What is packed, for ./geco build --assets: how much of each kind, then what each word of the code brings along, then what nobody used. every: one line for each part. */

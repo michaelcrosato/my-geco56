@@ -12,7 +12,7 @@ import { voiceSummary } from './voice.mjs'
 import { tryAll, verdict } from './dares.mjs'
 import { PLAY_SCREENS, TITLE_SCREENS } from './screens.mjs'
 import { again, codeFiles, hint, json, LEVELS, LOOKS, need, opening, pool, prepare, rel, say, sheetOf, shotsOf, tuned, twice, typed } from './run.mjs'
-import { bareCode, drawing, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, strange, unkept } from './critic.mjs'
+import { bareCode, drawing, fills, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, strange, unkept } from './critic.mjs'
 
 export const testFiles = (game) => { const dir = path.join(game.dir, 'tests'); return !game.html && fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(ts|js|mjs)$/.test(f)).sort().map((f) => path.join(dir, f)) : [] }
 /** A test that gives itself health, things or a place near the end says nothing about how fast the game can be won. */
@@ -35,8 +35,8 @@ async function runTests(game, files, b, flags, only, made, notes = []) {
   const looks = (t) => !!flags.shots || LOOKS.test(t.src), plain = pick.findIndex((t) => !Object.keys(t.o).some((k) => k !== 'limit') && looks(t) === !!flags.shots), t0 = Date.now(); if (plain < 0) { await first.close(); first = undefined }
   for (const t of list) t.helped = HELPED.test(t.src)
   const once = (t, sees, ready) => again(async () => {
-    const t1 = Date.now(), s = ready ?? await begin(t.o, sees); ready = undefined /* one that has died is not ready again */; await s.page.evaluate(() => window.__gecoWatch()); const r = await s.pilot(`window.__gecoTests[${t.i}].fn`, { limit: +(flags.limit ?? t.o.limit ?? 150) }), time = await s.played(), problems = (await s.problems()).filter((p) => p.level === 'error')
-    if (r.error && s.sees) await s.shoot('failed here'); const seen = s.dead ? undefined : await s.page.evaluate(() => window.__gecoSeen()).catch(() => undefined), x = { sees: s.sees || s.dead /* there is no picture of a page that is caught in a loop */, wins: t.helped ? [] : seen?.wins ?? [], dares: t.helped ? [] : seen?.dares ?? [], ways: seen?.ways, t, r, time, problems, out: lines(r, s, 25), shots: s.shots.map((k) => ({ ...k, label: `${t.name}: ${k.label}` })), ms: Date.now() - t1 }; await s.close(); return x
+    const t1 = Date.now(), had = !!ready, s = ready ?? await begin(t.o, sees); ready = undefined /* one that has died is not ready again */; await s.page.evaluate(() => window.__gecoWatch()); const r = await s.pilot(`window.__gecoTests[${t.i}].fn`, { limit: +(flags.limit ?? t.o.limit ?? 150) }), time = await s.played(), problems = (await s.problems()).filter((p) => p.level === 'error')
+    if (r.error && s.sees) await s.shoot('failed here'); const seen = s.dead ? undefined : await s.page.evaluate(() => window.__gecoSeen()).catch(() => undefined), x = { sees: s.sees || s.dead /* there is no picture of a page that is caught in a loop */, wins: t.helped ? [] : seen?.wins ?? [], dares: t.helped ? [] : seen?.dares ?? [], ways: seen?.ways, t, r, time, problems, out: lines(r, s, 25), shots: s.shots.map((k) => ({ ...k, label: `${t.name}: ${k.label}` })), ms: Date.now() - t1 - (had ? 0 : s.ctx.waited) }; await s.close(); return x
   })
   let failed = 0; const told = new Set(), done = await pool(pick, async (t, i) => {
     const x = await once(t, looks(t), i === plain ? first : undefined); if (x.sees || !x.r.error) return x
@@ -135,7 +135,7 @@ export async function check(args, flags) {
     const dares = await s.page.evaluate(() => (window.__geco.g.challenges?.list ?? []).map((c) => c.id)), dare = dares.length && dares[['desktop', 'phone', 'portrait'].indexOf(device) % dares.length]; if (dare) { await step(`async (t) => { await t.start('challenge', '${dare}'); await t.wait(1) }`); await s.shoot(`${label}, challenge ${dare}`); await audit(s, label, 'challenge') }
     return { dares: dares.length, shots: s.shots, problems: await s.problems(), played, seen }
   }
-  const FULL = / lies on | is cut: | column of single words/, own = codeFiles(b).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), kinds = /\bhud\b|\.(race|cup|match|siege|battle|encounter|rhythm|story|checkpoint|pickup|use)\s*\(/.test(own) ? undefined : /\.say\s*\(/.test(own) ? ['say'] : null // a game that draws a display of its own only shows what it uses
+  const FULL = / lies on | is cut: | column of single words/, own = codeFiles(b).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), kinds = fills(own)
   // The computer goes first: a game that does not start there says so once, not three times.
   let begun; const ready = new Promise((r) => { begun = r }), one = visit(['desktop', [6, 14], 'computer'], begun); await Promise.race([ready, one])
   const [idle, dares, ...seenAll] = await Promise.all([one.then(() => twice(() => unseenPlay(b, flags, { scene, params, hands }))), one.then((x) => x.dares ? tryAll(b, flags.seed ? { seed: flags.seed } : {}) : undefined), one, ...[['phone', [5], 'phone'], ['portrait', [5, 14], 'upright phone']].map((v) => visit(v))])

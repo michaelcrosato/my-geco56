@@ -115,7 +115,7 @@ export async function textsIn(files, ours) {
         const c = n.expression, a = n.arguments; if (isT(c)) { const id = quoted(ts, a[0]); if (id !== undefined) asked.push({ id, file: f, at: n.getStart() }) } else if (ts.isIdentifier(c) && own.texts.has(c.text)) table(a[0])
         else if (ts.isPropertyAccessExpression(c)) {
           if (isT(c.expression)) { if (c.name.text === 'n') { const forms = formsOf(ts, a[1]); if (forms) add(n, forms); else fault(n, `${short(n.getText())}: the build cannot read the forms of this text.`, "Write them right there, in quotes: t.n(coins, { one: '{count} coin', other: '{count} coins' }).", true) } }
-          else if (game && Object.hasOwn(CALLS, c.name.text)) { for (const i of CALLS[c.name.text]) shown(a[i]); if (/^(say|speak)$/.test(c.name.text) && a[0]) called(a[0], true) }
+          else if (game && Object.hasOwn(CALLS, c.name.text) && c.expression.kind !== ts.SyntaxKind.ThisKeyword /* a method of the game's own */) { for (const i of CALLS[c.name.text]) shown(a[i]); if (/^(say|speak)$/.test(c.name.text) && a[0]) called(a[0], true) }
         }
       } ts.forEachChild(n, visit)
     }; visit(tree)
@@ -130,7 +130,7 @@ export async function engineTexts() {
   const { idOf } = await tongue(), files = fs.readdirSync(ENGINE, { recursive: true }).filter((f) => f.endsWith('.ts') && !f.startsWith('generated')).sort().map((f) => path.join(ENGINE, f)), { lines: needs, notes } = json(path.join(ENGINE, 'needs/lines.json')), out = {}, missing = new Set()
   for (const x of (await textsIn(files, (m) => /(^|\/)(lines|tongue)$/.test(m))).texts) {
     const f = path.relative(ENGINE, x.file).split(path.sep).join('/').replace(/\.ts$/, ''), n = needs[f]; if (!n) { missing.add(f); continue } const by = Array.isArray(n) ? n : Object.entries(n).find(([k]) => k.split(' ').includes(x.key))?.[1] ?? n['*'] ?? ['always']; if (!by.length) continue
-    const id = idOf(x.line), was = out[id] ??= { line: x.line, note: [], of: [] }, note = x.note || brief(x.line) && notes[Object.keys(notes).filter((k) => f === k || f.startsWith(k + '/')).sort((a, b) => b.length - a.length)[0]]; if (note && !was.note.includes(note)) was.note.push(note); if (x.max) was.max = Math.min(was.max ?? 99, x.max); for (const b of by.map((b) => b === '=' ? x.key : b === '~' ? '~' + x.key : b)) if (b && !was.of.includes(b)) was.of.push(b)
+    const id = idOf(x.line), was = out[id] ??= { line: x.line, note: [], of: [] }, note = x.note || brief(x.line) && notes[Object.keys(notes).filter((k) => f === k || f.startsWith(k + '/')).sort((a, b) => b.length - a.length)[0]]; if (note && !was.note.includes(note)) was.note.push(note); if (x.max) was.max = Math.min(was.max ?? 99, x.max); for (const b of by.map((b) => b[0] === '=' ? x.key + b.slice(1) : b === '~' ? '~' + x.key : b)) if (b && !was.of.includes(b)) was.of.push(b)
   }
   if (missing.size) throw new Error(`${[...missing].join(', ')}: these parts of the engine have texts for players, and nobody knows which games show them.\n  Fix: write them into engine/needs/lines.json with the calls that bring them.`)
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a < b ? -1 : 1).map(([id, { note, of, ...x }]) => [id, { ...x, ...(note.length ? { note: note.join('; ') } : {}), of: of.includes('always') ? undefined : of }]))
@@ -138,7 +138,7 @@ export async function engineTexts() {
 /** Those a game can show. sounds: the names of what is packed. */
 function ofEngine(files, words, sounds) {
   const code = files.filter((f) => /\.[tj]sx?$/.test(f)).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), asked = askedOf(files), known = new Map()
-  const brings = (b) => b[0] === '.' ? words.calls.has(b) : b[0] === ':' ? new RegExp(`\\b${b.slice(1)}\\s*[:,}]`).test(code) : b[0] === '~' ? sounds.some((s) => new RegExp(b.slice(1)).test(s)) : b.startsWith('g.') ? asked.has(b.slice(2)) : b.endsWith('()') ? code.includes(b.slice(0, -1)) : words.has(b) || new RegExp(`\\b${b}\\s*:`).test(code)
+  const brings = (b) => b.includes('&') ? b.split('&').every(brings) : b[0] === '-' ? !new RegExp(`\\b${b.slice(1)}\\s*:\\s*false\\b`).test(code) : b[0] === '.' ? words.calls.has(b) : b[0] === ':' ? new RegExp(`\\b${b.slice(1)}\\s*[:,}]`).test(code) : b[0] === '~' ? sounds.some((s) => new RegExp(b.slice(1)).test(s)) : b.startsWith('g.') ? asked.has(b.slice(2)) : b.endsWith('()') ? code.includes(b.slice(0, -1)) : words.has(b) || new RegExp(`\\b${b}\\s*:`).test(code)
   return Object.entries(json(path.join(ENGINE, 'generated/lines.json'))).filter(([, x]) => !x.of || x.of.some((b) => { if (!known.has(b)) known.set(b, brings(b)); return known.get(b) }))
 }
 

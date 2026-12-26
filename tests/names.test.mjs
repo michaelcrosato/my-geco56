@@ -27,6 +27,10 @@ test('whoever drives or stands on a podium may be somebody of the library', () =
   assert.deepEqual(people(`g.race({ racers: [{ driver: 'barbarian' }, { driver: 'fox' }, { driver: 'racer' }] }); g.say({ who: 'king', text: 'Go!' })`), ['model:barbarian'], 'a fox is a creature, a speaker is a name')
   assert.deepEqual(people(`g.ceremony({ standings: [{ name: 'Ada', who: 'king' }, { name: 'Bo', who: 'bear' }, { name: 'Cy', racer: { driver: 'monk' } }] })`), ['model:king', 'model:monk'])
 })
+test('states of somebody are no things, a list of things is', () => {
+  const people = (code) => packed(code).filter((k) => /^model:(swat|barrel)$/.test(k)), does = "interface Cat { does: 'sleep' | 'walk' | 'swat' | 'purr' }\ncat.does = 'swat'"
+  assert.deepEqual(people(does), []); assert.deepEqual(people(does + "; g.prop('swat')"), ['model:swat'], 'here it is asked for'); assert.deepEqual(people("type Load = 'barrel' | 'crate_wood'\nconst load: Load = 'barrel'"), ['model:barrel']); assert.deepEqual(people("cat.does = 'swat'"), ['model:swat'], 'nobody says what it is')
+})
 test('a word that is only a word can be left out', () => {
   // What a call brings along for the words beside it: the furniture of a room called 'lab'.
   const all = (code) => { const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, code); return [...chooseAssets(Object.assign(namesIn([f]), { calls: callsIn([f]) }), cat).chosen.keys()].sort() }

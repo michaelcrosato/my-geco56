@@ -54,7 +54,7 @@ All three are made of your texts. `play` and `shot` take it too.
 A finished page can be translated as well: https://52in1.com/lib/hub/languages.md describes the block `game-translations` in its head.
 
 ## What players see
-The game opens in the language of the address (`?lang=de`), else in the one they chose, else in the browser's. With more than one, *Language* stands on the title and in the settings, and changes everything at once. By code: `g.ui.language('de')`, `t.lang`, `t.rtl`, and `g.on('language', () => …)` to write your own HTML anew.
+The game opens in the language of the address (`?lang=de`), else in the one they chose, else in the browser's. With more than one, *Language* stands on the title and in the settings, and changes everything at once. By code: `g.ui.language('de')`, `t.lang`, `t.langs` (all of them, for a menu of your own), `t.rtl`, and `g.on('language', () => …)` to write your own HTML anew.
 
 Right to left, menus and display are mirrored, the world never. Letters that a font lacks come from the device; spacing and capitals follow the script; talk takes as long as in the source, and recorded voices stay as they are. On your own canvas: `ctx.direction = t.rtl ? 'rtl' : 'ltr'`.
 

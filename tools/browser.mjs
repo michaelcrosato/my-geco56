@@ -125,9 +125,9 @@ export function newWindow(ctx) {
 export const patience = async (time) => time * ((await browser()).gpu === 'software' ? 3 : 1) * busy()
 const busy = () => Math.min(3, Math.max(1, os.loadavg()[0] / os.availableParallelism()))
 
-/** A context for some games at once, as soon as this machine has room for them (room.mjs); closing it makes the room free again. unseen: nothing is drawn, so they need memory but no hands. */
+/** A context for some games at once, as soon as this machine has room for them (room.mjs); closing it makes the room free again. unseen: nothing is drawn, so they need memory but no hands. waited: the milliseconds they stood in line, which say nothing about the game. */
 export async function roomy(b, games, file, o, unseen = false) {
-  const free = await room({ games, mb: fs.statSync(file).size / 1e6, hands: b.gpu === 'software' && !unseen, more: b.keeps && !unseen ? 0.35 : 0 }); try { const ctx = await b.newContext(o); ctx.on('close', free); return ctx } catch (e) { free(); throw e }
+  const t0 = Date.now(), free = await room({ games, mb: fs.statSync(file).size / 1e6, hands: b.gpu === 'software' && !unseen, more: b.keeps && !unseen ? 0.35 : 0 }); const waited = Date.now() - t0; try { const ctx = await b.newContext(o); ctx.on('close', free); return Object.assign(ctx, { waited }) } catch (e) { free(); throw e }
 }
 /** Closes the games opened since a moment (performance.now()): a test that fails leaves its games behind, and all others wait for their places. */
 export const closeSince = (t) => Promise.all([...opened].filter(([, at]) => at >= t).map(([ctx]) => ctx.close().catch(() => {})))
