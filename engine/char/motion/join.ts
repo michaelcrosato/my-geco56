@@ -88,18 +88,18 @@ const climbs = ({ floor: { out }, vel }: Cue) => -(out.x * vel.x + out.z * vel.z
  * a body gets there by and by. Counted in steps and drawn between two of them like his place, else he would drop by a whole stair for one picture.
  */
 export class Climb {
-  /** Metres that he is off his place because of stairs, and because of bends of the ground, each with its speed, and how far he went up in that step: by the end of the last step that was counted, and of the one after it. */
-  private readonly was = new Float64Array(6); private readonly is = new Float64Array(6); private tick = -1; /** Gravity, m/s². */ pull = 22; /** On this picture he has nothing under his feet: off a deep step he falls like anybody, though by the rules he is down at once. */ drops = false
+  /** Metres that he is off his place because of stairs, and because of bends of the ground, each with its speed, how far he went up in that step, whether he falls, and steps since the last stair: by the end of the last step that was counted, and of the one after it. */
+  private readonly was = new Float64Array(7); private readonly is = new Float64Array(7); private tick = -1; /** Gravity, m/s². */ pull = 22; /** On this picture he has nothing under his feet: off a deep step he falls like anybody, though by the rules he is down at once. */ drops = false
   constructor(private readonly tall: number) {}
   /** A step has been written down, and another one is over. */
   count(before: Cue, now: Cue) { this.go(before, now); this.was.set(this.is); this.tick = now.tick }
   /** How far he is off between the last two steps. */
   at(before: Cue, now: Cue, alpha: number) { const { was, is } = this; if (now.tick - this.tick > 1) was.fill(0); this.go(before, now); this.drops = is[5] > 0 || was[5] > 0 && lerp(was[0], is[0], alpha) > 0.01; return lerp(was[0] + was[2], is[0] + is[2], alpha) }
   private go(b: Cue, n: Cue) {
-    const { was, is, tall } = this; if (n.still) was.fill(0); is.set(was); is[4] = NaN; if (n.on !== 'ground') is[5] = 0
+    const { was, is, tall } = this; if (n.still) was.fill(0); is.set(was); is[4] = NaN; is[6]++; if (n.on !== 'ground') is[5] = 0
     if (!n.still && b.on === 'ground' && n.on === 'ground') {
       const all = n.pos.y - b.pos.y, off = all - (climbs(b) + climbs(n)) / 2, stair = Math.abs(off) > 0.04 && (n.floor.host?.body?.kind ?? 'static') === 'static' ? off : 0
-      is[0] = hold(is[0] - stair, 0.45); if (stair < -DEEP * Math.max(1, tall) /* stairs are made for us, not for goblins */) { is[1] = 0; is[5] = 1 } is[4] = all - stair; if (was[4] === was[4]) is[3] -= (is[4] - was[4]) / STEP
+      is[0] = hold(is[0] - stair, 0.45); if (stair < -DEEP * Math.max(1, tall) && was[6] > 20 /* one alone: stairs are no deep steps, not for a goblin either */) { is[1] = 0; is[5] = 1 } if (stair) is[6] = 0; is[4] = all - stair; if (was[4] === was[4]) is[3] -= (is[4] - was[4]) / STEP
     }
     if (is[5]) { is[1] -= this.pull * STEP; is[0] += is[1] * STEP; if (is[0] <= 0) is[0] = is[1] = is[5] = 0 }
     for (let i = is[5] ? 2 : 0; i < 4; i += 2) { const w = (i ? BEND : STAIR) / Math.sqrt(tall), e = Math.exp(-w * STEP), q = is[i + 1] + w * is[i]; is[i] = (is[i] + q * STEP) * e; is[i + 1] = (is[i + 1] - w * q * STEP) * e }
