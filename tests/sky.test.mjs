@@ -116,6 +116,11 @@ test('roofs keep the ground dry and the height map knows how high they are', asy
   assert.ok(Math.abs(open) < 0.3, `open ground at ${open}`); assert.ok(Math.abs(roof - 4.2) < 0.3, `roof at ${roof}`)
   assert.ok(await s.eval((g) => g.sky.now.wet) > 0.8); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('in split screen each eye looks into a map of the roofs around itself, and it is the first one again when only one is left', async () => {
+  const s = await play(`g.sky({ weather: 'rain' }); g.plane({ size: 400 }); Object.assign(window, { GLOBALS, PICTURES })`, { blind: true, imports: 'GLOBALS, PICTURES', config: `controls: ['jump'], players: { min: 1, max: 2, split: true }` }), look = (...z) => s.eval(async (g, z) => { z.forEach((z, i) => g.players[i].camera.look([0, 2, z - 4], [0, 1, z + 6])); await __geco.run(1); __geco.draw(); const P = g.render.pipeline, { render } = P, out = []; P.render = function (...a) { const G = GLOBALS; out.push([Math.round(G.gRoofBox.value.y / 60), G.gShade.value.x, PICTURES.roofMap.value]); return render.apply(this, a) }; __geco.draw(); delete P.render; return [out.map((x) => x.slice(0, 2)), new Set(out.map((x) => x[2])).size] }, z)
+  await s.eval((g) => { g.inputs.setPlayers(2); return g.restart(0) }); await s.run(0.2); assert.deepEqual(await look(0, 120), [[[0, 1], [2, 1]], 2]); assert.deepEqual(await look(240, 0), [[[4, 1], [0, 1]], 2])
+  await s.eval((g) => { g.inputs.setPlayers(1); return g.restart(0) }); await s.run(0.2); assert.deepEqual(await look(60), [[[1, 1]], 1]); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+})
 test('snow settles on every lit material, and stays off where a material says so', async () => {
   const s = await see(`g.box({ pos: [0, -0.5, 0], size: [60, 1, 60], mat: '#a02020' }); const own: any = new THREE.MeshLambertMaterial({ color: '#a02020' }); hook(own, { name: 'dry', flags: { NO_COVER: 1 } })
     const kinds = [new THREE.MeshStandardMaterial({ color: '#a02020' }), new THREE.MeshLambertMaterial({ color: '#a02020' }), new THREE.MeshPhongMaterial({ color: '#a02020' }), new THREE.MeshToonMaterial({ color: '#a02020' }), own]

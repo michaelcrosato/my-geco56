@@ -63,6 +63,8 @@ export interface TelegraphOptions {
   from?: Entity
 }
 
+/** Where somebody is in the world: of one who is carried, pos is only a place on board. */
+const standing = (e: Entity) => e.parent ? e.place : e.pos
 /** A mark you can move, change or take away. */
 export class Decal {
   readonly pos = new Vector3(); readonly normal = new Vector3(0, 1, 0); readonly color = new Color()
@@ -72,6 +74,7 @@ export class Decal {
   /** Takes it away, fading over some seconds. */
   remove(seconds = 0.3) { if (seconds <= 0) this.alive = false; else { this._curve = undefined; this._life = Math.min(this._life, this._age + seconds); this._fadeFrom = this._life - seconds } }
   /** @internal */ _fadeFrom = Infinity
+  /** @internal Goes along with somebody from here on. */ _stick(e: Entity) { this._on = e; this._off.copy(this.pos).sub(standing(e)) }
 }
 /** A warning on the ground. Wait for it, then strike whoever is still inside. */
 export class Telegraph implements PromiseLike<void> {
@@ -86,7 +89,7 @@ export class Telegraph implements PromiseLike<void> {
   cancel() { this.cancelled = true; this._decal.remove(0.15) }
   /** Is a place inside the marked area? */
   has(p: Place, extra = 0): boolean {
-    const c = this._on ? this._on.pos : this.pos, v = toVec(p), x = v.x - c.x, z = v.z - c.z, d = Math.hypot(x, z)
+    const c = this._on ? standing(this._on) : this.pos, v = toVec(p), x = v.x - c.x, z = v.z - c.z, d = Math.hypot(x, z)
     if (this.shape === 'circle') return d <= this._r + extra
     if (this.shape === 'ring') return d <= this._r + extra && d >= this._hole - extra
     const along = x * this.dir.x + z * this.dir.z, side = Math.abs(x * this.dir.z - z * this.dir.x)
@@ -228,12 +231,12 @@ export class Decals {
     toVec(at as Place, d.pos, (x, z) => g.groundAt(x, z), 'g.decal'); const s = o.size ?? 1.5; if (typeof s === 'number') d.w = d.l = s / 2; else { d.w = s[0] / 2; d.l = s[1] / 2 }
     if (o.normal) { toVec(o.normal, d.normal, undefined, 'g.decal normal').normalize(); d._own = true }
     toColor(o.color ?? COLORS[name] ?? '#ffffff', d.color); d.rot = o.rot ?? fxRng.next() * 6.283; d.opacity = o.opacity ?? 1; d._glow = o.glow ?? ((MARKS as any)[name] ? 1.6 : 0); d._life = o.seconds === 0 ? Infinity : o.seconds ?? 15; d._spin = o.spin ?? 0; d._a = d._tex || d._kind ? 0 : SPRITES[name as SpriteName].cut
-    if (o.on) { d._on = o.on; d._off.copy(d.pos).sub(o.on.pos) } else if (at instanceof Entity) d._on = o.seconds === 0 ? at : undefined
+    if (o.on) d._stick(o.on); else if (at instanceof Entity) d._on = o.seconds === 0 ? at : undefined
     return this.push(d)
   }
   /** @internal a mark that is a layer of an effect */
   grow(name: string, at: Vector3, o: { sizes: Float32Array; alphas: Float32Array; powers: Float32Array; scale: number; seconds: number; delay: number; color: Color; rot: number; glow: boolean; on?: any; spin: number; /** The colour of the fire that left it. */ hot?: Color }) {
-    const d = this.add(name, at, { rot: o.rot, spin: o.spin }); d.color.copy(o.color); d._glow = o.glow ? 1 : 0; d._life = o.seconds; d._age = -o.delay; d._curve = { sizes: o.sizes, alphas: o.alphas, powers: o.powers, w: o.scale / 2, l: o.scale / 2 }; if (o.hot && !o.glow && name === 'scorch' && Math.max(o.color.r, o.color.g, o.color.b) < 0.2) { d._hot = 2.2 * Math.max(0.6, o.scale) ** 0.4; d._ember = o.hot.clone() } if (o.on instanceof Entity) { d._on = o.on; d._off.copy(at).sub(o.on._ob.position) } return d
+    const d = this.add(name, at, { rot: o.rot, spin: o.spin }); d.color.copy(o.color); d._glow = o.glow ? 1 : 0; d._life = o.seconds; d._age = -o.delay; d._curve = { sizes: o.sizes, alphas: o.alphas, powers: o.powers, w: o.scale / 2, l: o.scale / 2 }; if (o.hot && !o.glow && name === 'scorch' && Math.max(o.color.r, o.color.g, o.color.b) < 0.2) { d._hot = 2.2 * Math.max(0.6, o.scale) ** 0.4; d._ember = o.hot.clone() } if (o.on instanceof Entity) { d._on = o.on; d._off.copy(at).sub(o.on.drawnAt) } return d
   }
   telegraph(o: TelegraphOptions): Telegraph {
     const g = this.g; check(o, 'TelegraphOptions', 'g.telegraph'); const shape = o.shape ?? 'circle', at = o.at ?? o.on; if (!at) fail('g.telegraph() was not told where.', "Example: await g.telegraph({ shape: 'circle', at: hero, size: 3, seconds: 1.2 }).")
@@ -242,7 +245,7 @@ export class Decals {
     if (o.dir) { if (o.dir instanceof Entity) t.dir.copy(o.dir.pos).sub(t.pos); else toVec(o.dir, t.dir); t.dir.y = 0; if (t.dir.lengthSq() < 1e-8) t.dir.set(0, 0, 1); t.dir.normalize() } else if (o.on) { t.dir.copy(o.on.forward).setY(0).normalize() }
     const d = t._decal = new Decal(), long = shape === 'line' || shape === 'cone' && t._half <= 1.5, wide = shape === 'line' ? t._w / 2 : long ? t._r * Math.sin(t._half) : t._r
     d._kind = SHAPES[`warn_${shape}` as keyof typeof SHAPES]; d.w = wide + RIM_ROOM; d.l = (long ? t._r / 2 : t._r) + RIM_ROOM; d.pos.copy(t.pos); if (long) d.pos.addScaledVector(t.dir, t._r / 2); d.rot = yawOf(t.dir.x, t.dir.z); d._glow = 1; d._life = t.seconds + 0.16; d._fadeFrom = t.seconds; d._a = shape === 'cone' ? t._half : t._hole; d._fill = t.seconds; d._deep = Math.max(1.2, t._r * 0.35); d._warns = { r: t._r, damage: t.damage = o.damage, hue: o.color === undefined, coat: 0 }; toColor(o.color ?? RED, d.color)
-    if (o.on) { d._on = o.on; d._off.copy(d.pos).sub(o.on.pos) } this.push(d); return t
+    if (o.on) d._stick(o.on); this.push(d); return t
   }
   frame(dt: number) {
     // Warnings that lie on each other share one coat between them.

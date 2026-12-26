@@ -45,7 +45,7 @@ function small(name: string, a: Any): GPUVertexFormat {
 function write(name: string, a: Any, f: GPUVertexFormat, to: ArrayBuffer, offset: number, stride: number, from = 0, count = a.count) {
   const n = a.itemSize, wide = /32/.test(f) ? 4 : /16/.test(f) ? 2 : 1, full = +(/x(\d)$/.exec(f)?.[1] ?? 1), scale = f.startsWith('unorm') ? wide === 2 ? 65535 : 255 : f.startsWith('snorm') ? wide === 2 ? 32767 : 127 : 0, step = stride / wide, at = offset / wide
   const T: any = f.startsWith('float') ? Float32Array : (f.startsWith('s') ? [Int8Array, Int16Array, 0, Int32Array] : [Uint8Array, Uint16Array, 0, Uint32Array])[wide - 1], d = new T(to)
-  const src = (a as any).isInterleavedBufferAttribute ? undefined : (a as BufferAttribute).array, raw = src && !a.normalized && src instanceof Float32Array, way = f.startsWith('snorm') && n > 2
+  const src = (a as any).isInterleavedBufferAttribute ? undefined : (a as BufferAttribute).array, raw = src && !a.normalized && src instanceof Float32Array, way = f.startsWith('snorm') && (name === 'normal' || name === 'tangent')
   for (let i = from, m = from + count, o = at; i < m; i++, o += step) {
     const l = way ? 1 / (Math.hypot(a.getX(i), a.getY(i), a.getZ(i)) || 1) : 1 // of a normal only its direction counts, and here is no room for one that is longer than 1
     for (let k = 0; k < full; k++) { const v = k < n ? raw ? src[i * n + k] : a.getComponent(i, k) : k === 3 ? 1 : 0; d[o + k] = scale ? Math.round((k < 3 ? v * l : v) * scale) : v }

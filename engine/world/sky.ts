@@ -227,6 +227,7 @@ export class Sky {
     this.bakery = new Bakery(g.render.pipeline, g.render.software ? BAKES.sketch : BAKES[q] ?? BAKES.high, this.u, (shaders, run) => g.render.soon(shaders, run)); this.heavens = new Heavens(this.u, () => this.bakery.volume, q === 'low' ? 1400 : 2800); if (early) this.bakery.early()
   }
   /** @internal Paints everything once more: the graphics card is another one. */ renew() { this.quality = '' }
+  /** @internal The picture of an eye comes next. */ next(eye: number) { this.view.look(eye) }
   /** @internal */ frame(dt: number) {
     if (!this.live) return; const { g, s, now, u } = this, r = g.render, G = GLOBALS, out = this.open
     // Under a lamp the scene may be a table top: follow how far the camera has ever been from what it looks at.
@@ -338,7 +339,7 @@ export const skyPlugin: Plugin = {
     f.ofLand = (o: SkyOptions) => { const { ground, motes, moteAmount, moteColor } = o; s.land = { ground, motes, moteAmount, moteColor }; return f(o) }
     f.set = (o: SkyOptions, seconds?: number) => { s.set(o, seconds); asked = true; f.said = { ...f.said, ...o } }; f.strike = (at?: Place) => s.strike(at); f.falls = (to: Vector3) => s.falls(to); f.again = () => s.again(); f.room = (air: Tint) => { asked = true; return s.room(air) }; Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f
   },
-  sceneStart(g) { asked = false; (g.sky as any).said = undefined; GLOBALS.gFog.value.set(0, 0.008, 0, 0); GLOBALS.gFogMix.value.z = 0 },
+  sceneStart(g) { asked = false; (g.sky as any).said = undefined; GLOBALS.gFog.value.set(0, 0.008, 0, 0); GLOBALS.gFogMix.value.z = 0; g.on('view', (rig: (typeof g.render.rigs)[number]) => sky?.next(g.render.rigs.indexOf(rig))) },
   sceneReady(g) { if (!asked) g.sky() },
   tick(_g, dt) { sky?.tick(dt) },
   frame(_g, dt) { sky?.frame(dt) },

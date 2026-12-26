@@ -208,7 +208,7 @@ export class Game {
   }
   /** Sends an event of your own: g.emit('wave', 3). Listen with g.on('wave', (n) => …). */
   emit(event: string, ...data: any[]) { for (const l of [...this.listeners.get(event) ?? []]) this.tell(event, undefined, l.fn, data) }
-  private tell(event: string, who: Entity | undefined, fn: (...a: any[]) => void, data: any[]) { const run = () => guard(`g.on('${event}')`, () => fn(...data)), { _echo: echo } = this; if (echo) echo(event, who, !!(fn as Shows).shows, run); else run() }
+  private tell(event: string, who: Entity | undefined, fn: (...a: any[]) => void, data: any[]) { const run = () => this.clock.own(() => guard(`g.on('${event}')`, () => fn(...data)), false), { _echo: echo } = this; if (echo) echo(event, who, !!(fn as Shows).shows, run); else run() }
   /** @internal Set while somebody is played on ahead of the world, and while the world comes to what was seen already (net/hub/ahead.ts): decides who hears of an event. */ _echo?: (event: string, who: Entity | undefined, shows: boolean, run: () => void) => void
   /** @internal Somebody is played on ahead of the world: nobody is hurt or healed by it. */ _alone = false
   /** @internal */ _emit(event: string, e: Entity, a: any) {

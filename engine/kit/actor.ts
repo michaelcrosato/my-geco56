@@ -184,10 +184,11 @@ export class Actor extends Entity {
   /** @internal how far aside it slides, in radians */ get slip() { return Math.hypot(this.vel.x, this.vel.z) < 2 ? 0 : clamp(wrapAngle(yawOf(this.vel.x, this.vel.z) - this.yaw), -1.2, 1.2) }
 
   // ---- what others do with it ----
+  /** The game itself has given it the tag 'player': it keeps that, whoever steers. */ private named?: boolean
   /** Hands it to a player (true for the one at this device), or takes it away (false). */
   control(p: Player | boolean, camera?: CameraMode | CameraOptions | false) {
     const old = this.player; this.player = p === true ? this.g.player : p || undefined; if (old && old !== this.player && old.entity === this) old.entity = undefined; this.eased = undefined
-    if (this.player) { this.player.entity = this; this.addTag('player'); if (camera !== false && this.player.local && !this.player.bot) this.view(camera) } else this.removeTag('player'); return this
+    if (this.player) { this.player.entity = this; this.named ??= this.is('player'); this.addTag('player'); if (camera !== false && this.player.local && !this.player.bot) this.view(camera) } else if (!this.named) this.removeTag('player'); return this
   }
   /** Points its player's camera at it. */
   view(camera?: CameraMode | CameraOptions) {

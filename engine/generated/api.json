@@ -7816,6 +7816,11 @@
      "doc": "Reports what the browser finds wrong in a shader, with its lines."
     },
     {
+     "name": "record",
+     "sig": "record(fn: () => T): T",
+     "doc": "A recording from its beginning to its end. Whatever goes wrong in between costs only this one: it is not handed over, and the next begins anew."
+    },
+    {
      "name": "scrap",
      "sig": "scrap(on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }): GPURenderPassDescriptor",
      "doc": "A scrap of canvas like a target, to try a shader on."
