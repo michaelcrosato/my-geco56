@@ -24,6 +24,7 @@ test('when the graphics card is lost, or quality changes, there are swarms again
   const s = await play(`g.sky({ weather: 'storm' }); g.plane({ size: 40 }); g.camera.look([0, 3, -8], [0, 1, 0]); g.fx.define('many', { layers: [{ swarm: 'spark', count: 1000, life: 3 }] })`, { tool: { quality: 'high' } }), count = () => s.eval((g) => [g.fx.system.swarm.count, g.fx.system.swarm.mesh.geometry.instanceCount]); await s.run(0.3); const [rain] = await count(); assert.ok(rain > 5000, `${rain} drops`)
   for (let i = 0; i < 2; i++) { await s.eval((g, x) => { g.fx('many', [x, 1, 0]) }, i * 3); await s.run(0.1); const all = await count(); assert.ok(all[0] >= rain + 1000 && all[1] === all[0], `${all}, and ${rain} before`); await s.eval(async (g) => { await g.render.lose(); await g.assets.settled() }); await s.run(0.3); assert.deepEqual(await count(), [rain, rain]) }
   for (const [q, n] of [['low', 0], ['high', rain]]) { await s.eval((g, q) => g.render.setQuality(q), q); await s.run(0.3); assert.equal((await count())[0], n, `rain of the card on ${q}`) }
+  await s.eval((g) => { g.restart(0) }); await s.run(0.5); assert.deepEqual(await count(), [rain, rain], 'in a new scene it rains once, not twice')
   assert.deepEqual((await s.errors(true)).filter((e) => !/card was lost/.test(e)), []); await s.close()
 })
 test('mistakes in a swarm say how to mend them', async () => {

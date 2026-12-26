@@ -166,7 +166,7 @@ fn tumble(a: vec3f) -> mat3x3f { let s = sin(a); let c = cos(a); return mat3x3f(
   var light = vec3f(1); if (takes.x + more.w > 0.0) {
     if (dot(N, eye) < 0.0) { N = -N; } var ways: mat3x3f; let lamps = lampsOn(b.at, w, clip, mid, &ways); let sun = g.sunColor * sunOn(b.at, mid);
     if (sheet) { let l = dot(N, g.sunDir); let toLamps = vec3f(dot(N, ways[0]), dot(N, ways[1]), dot(N, ways[2])); light = skyUnder(skyOn(N), b.at) + sun * (max(l, 0.0) + 0.45 * max(-l, 0.0)) + lamps * 0.3 + max(toLamps, vec3f(0)) + 0.45 * max(-toLamps, vec3f(0)); }
-    else { light = skyUnder((skyOn(vec3f(0, 1, 0)) + skyOn(vec3f(eye.x, 1e-3, eye.z))) * 0.5, b.at) + sun * (0.45 + 1.4 * more.z * pow4(saturate(-dot(eye, g.sunDir)))) + lamps * (0.8 + 1.6 * more.z); } // what is clear shines against the sun
+    else { light = skyUnder((skyOn(vec3f(0, 1, 0)) + skyOn(vec3f(eye.x, 1e-3, eye.z))) * 0.5, b.at) + sun * (0.45 + 1.4 * more.z * pow4(saturate(-dot(eye, g.sunDir)))) + lamps * (0.8 + more.z); } // what is clear shines against the sun
   }
   let c = color.rgb * (0.88 + 0.24 * lot.x) * (light * takes.x + now.z * mix(vec3f(1), light, more.w));
   shown[to] = bitcast<u32>(at.x); shown[to + 1u] = bitcast<u32>(at.y); shown[to + 2u] = bitcast<u32>(at.z); shown[to + 3u] = pack2x16float(X.xy); shown[to + 4u] = pack2x16float(vec2f(X.z, Y.x)); shown[to + 5u] = pack2x16float(Y.yz); shown[to + 6u] = pack2x16float(c.rg); shown[to + 7u] = pack2x16float(vec2f(c.b, min(alpha, 1.0)));
