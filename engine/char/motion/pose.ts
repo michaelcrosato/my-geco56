@@ -87,8 +87,10 @@ export class Build {
     this.bones = ROLES.map((r) => find(rig.index.get(own[r]) ?? rig.bones[r] ?? -1)).map((b, i, all) => b && all.indexOf(b) < i ? undefined : b); this.over = UP.map((on) => { while (on > 0 && !this.bones[on]) on = UP[on]; return on })
     this.bones.forEach((b, i) => {
       if (!b) { this.rest[i * 4 + 3] = this.undo[i * 4 + 3] = 1; if (i) at[i].copy(at[UP[i]]); return }
-      within(b.parent).decompose(_v, _q, _w); _q.invert().toArray(this.undo, i * 4); within(b).decompose(at[i], _q, _w); _q.toArray(this.rest, i * 4); if (i) _v.copy(at[i]).sub(at[UP[i]]).toArray(this.off, i * 3)
+      within(b.parent).decompose(_v, _q, _w); _q.invert().toArray(this.undo, i * 4); within(b).decompose(at[i], _q, _w); _q.toArray(this.rest, i * 4)
     })
+    // What has no bone turns about the place of the next one that has: so the pose stands where the bones do.
+    for (let i = 1; i < N - 1; i++) if (!this.bones[i] && UP[i + 1] === i) at[i].copy(at[i + 1]); for (let i = 1; i < N; i++) _v.copy(at[i]).sub(at[UP[i]]).toArray(this.off, i * 3)
     this.hip.copy(at[0]); this.into.copy(within(this.bones[0]?.parent ?? null)).invert()
     this.toe = at[B.toeL].y; this.ankle = at[B.footL].y; let high = rig.info?.hips ?? 0; if (!high) { const p = new Vector3(), line: number[] = []; for (let i = rig.index.get(own.hips) ?? rig.bones.hips; i >= 0; i = rig.parent[i]) line.push(i); for (const i of line) p.applyQuaternion(_q.fromArray(rig.restQ, i * 4)).add(_v.fromArray(rig.restP, i * 3)); high = p.applyQuaternion(rig.baseQ).add(rig.baseP).y } this.unit = 1e-4 * this.hip.y / (high || 1)
     const far = (a: number, b: number, c: number) => at[a].distanceTo(at[b]) + at[b].distanceTo(at[c]), leg = (a: number) => far(a, a + 1, a + 2)

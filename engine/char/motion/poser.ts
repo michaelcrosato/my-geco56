@@ -269,7 +269,7 @@ export class Poser implements Look {
   plain(now: Cue, bone: string, out: Vector3): Vector3 {
     const { c } = this, i = this.old ? -1 : this.body.bones.findIndex((b) => b?.name === bone); if (i < 0) { const b = c.anim.bones[c.rig.index.get(bone) ?? -1]; return b ? b.getWorldPosition(out) : out.copy(c.pos) }
     // Nothing that frames have left behind may count here: not whether he was seen walking or running.
-    const p = this.was; this.find(c.cues.before, now, this.moment(c.cues.before, now, 1)); const L = this.all[0].legs, gait = L?.gait ?? 0; if (L) L.gait = 0; this.lay(p, this.at, 0); if (L) L.gait = gait
+    const p = this.was; this.falling(c.cues.before, now); this.find(c.cues.before, now, this.moment(c.cues.before, now, 1)); const L = this.all[0].legs, gait = L?.gait ?? 0; if (L) L.gait = 0; this.lay(p, this.at, 0); if (L) L.gait = gait
     p.stand(); return out.fromArray(p.P, i * 3).applyAxisAngle(UP, now.yaw).multiply(c.scale).add(_v.set(now.pos.x, now.pos.y, now.pos.z))
   }
 }

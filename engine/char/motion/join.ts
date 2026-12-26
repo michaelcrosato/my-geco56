@@ -99,7 +99,7 @@ export class Climb {
     const { was, is, tall } = this; if (n.still) was.fill(0); is.set(was); is[4] = NaN; if (n.on !== 'ground') is[5] = 0
     if (!n.still && b.on === 'ground' && n.on === 'ground') {
       const all = n.pos.y - b.pos.y, off = all - (climbs(b) + climbs(n)) / 2, stair = Math.abs(off) > 0.04 && (n.floor.host?.body?.kind ?? 'static') === 'static' ? off : 0
-      is[0] = hold(is[0] - stair, 0.45); if (stair < -DEEP * tall) { is[1] = 0; is[5] = 1 } is[4] = all - stair; if (was[4] === was[4]) is[3] -= (is[4] - was[4]) / STEP
+      is[0] = hold(is[0] - stair, 0.45); if (stair < -DEEP * Math.max(1, tall) /* stairs are made for us, not for goblins */) { is[1] = 0; is[5] = 1 } is[4] = all - stair; if (was[4] === was[4]) is[3] -= (is[4] - was[4]) / STEP
     }
     if (is[5]) { is[1] -= this.pull * STEP; is[0] += is[1] * STEP; if (is[0] <= 0) is[0] = is[1] = is[5] = 0 }
     for (let i = is[5] ? 2 : 0; i < 4; i += 2) { const w = (i ? BEND : STAIR) / Math.sqrt(tall), e = Math.exp(-w * STEP), q = is[i + 1] + w * is[i]; is[i] = (is[i] + q * STEP) * e; is[i + 1] = (is[i + 1] - w * q * STEP) * e }
