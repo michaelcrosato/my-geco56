@@ -12,7 +12,7 @@ import { typecheck } from './typecheck.mjs'
 import { voiceSummary } from './voice.mjs'
 import { tryAll, verdict } from './dares.mjs'
 import { PLAY_SCREENS, TITLE_SCREENS } from './screens.mjs'
-import { codeFiles, hint, json, need, opening, pool, prepare, rel, sheetOf, shotsOf, tuned, typeErrors } from './run.mjs'
+import { codeFiles, hint, json, LOOKS, need, opening, pool, prepare, rel, sheetOf, shotsOf, tuned, typeErrors } from './run.mjs'
 import { bareCode, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, strange } from './critic.mjs'
 
 export const testFiles = (game) => { const dir = path.join(game.dir, 'tests'); return !game.html && fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(ts|js|mjs)$/.test(f)).sort().map((f) => path.join(dir, f)) : [] }
@@ -23,21 +23,26 @@ const OWN = ['device', 'seed', 'scene', 'params', 'tune', 'quality', 'limit']
 
 /** ./geco test. Returns how many failed. */
 export async function test(args, flags) {
-  const game = findGame(args[0]); await hint(); return runTests(game, testFiles(game), await prepare(game, { tests: testFiles(game) }), flags, args[1])
+  const game = findGame(args[0]); await hint(!flags.shots); return runTests(game, testFiles(game), await prepare(game, { tests: testFiles(game) }), flags, args[1])
 }
 /** made hears which challenges the tests have cleared. */
 async function runTests(game, files, b, flags, only, made) {
   if (!files.length) throw new UsageError(`${game.name} has no tests.`, `Write ${rel(path.join(game.dir, 'tests', 'play.ts'))}:\n    import { test } from 'geco/test'\n    test('can be won', async (t, g) => { await t.goTo('exit'); t.expect(g.won) })\n  Methods: ./geco docs testing`)
   const file = path.join(shotsOf(game), 'test.jpg'); forget(file)
-  const begin = (o = {}) => { const wrong = Object.keys(o).find((k) => !OWN.includes(k)); if (wrong) throw new UsageError(`A test has the option "${wrong}", which does not exist.`, `Options: ${OWN.join(', ')}. Example: test('…', fn, { device: 'phone' }).`); if (o.device && !DEVICES[o.device]) throw new UsageError(`A test asks for the device "${o.device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`); return need(b, { device: o.device ?? 'desktop', tool: { scene: o.scene ?? 'play', quality: o.quality ?? 'low', ...(o.seed !== undefined ? { seed: o.seed } : {}), ...(o.params ? { params: o.params } : {}), ...tuned(flags.tune, o.tune) } }) }
+  const begin = (o = {}, sees = !!flags.shots) => { const wrong = Object.keys(o).find((k) => !OWN.includes(k)); if (wrong) throw new UsageError(`A test has the option "${wrong}", which does not exist.`, `Options: ${OWN.join(', ')}. Example: test('…', fn, { device: 'phone' }).`); if (o.device && !DEVICES[o.device]) throw new UsageError(`A test asks for the device "${o.device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`); return need(b, { device: o.device ?? 'desktop', sees, tool: { scene: o.scene ?? 'play', quality: o.quality ?? 'low', ...(o.seed !== undefined ? { seed: o.seed } : {}), ...(o.params ? { params: o.params } : {}), ...tuned(flags.tune, o.tune) } }) }
   // The page that lists the tests also plays the first one.
   let first = await begin(); const list = await first.page.evaluate(() => (window.__gecoTests ?? []).map((t, i) => ({ name: t.name, o: t.o, i, src: String(t.fn) }))), pick = list.filter((t) => !only || t.name.toLowerCase().includes(String(only).toLowerCase()))
   if (!pick.length) { const p = await first.problems(); await first.close(); printProblems(p); throw new UsageError(list.length ? `No test is called "${only}".` : 'The test files hold no tests.', list.length ? `Tests: ${list.map((t) => t.name).join(' | ')}` : "Each file calls test('what holds', async (t, g) => { … }), with test from 'geco/test'.") }
-  const plain = pick.findIndex((t) => !Object.keys(t.o).some((k) => k !== 'limit')), t0 = Date.now(); if (plain < 0) { await first.close(); first = undefined }
+  const looks = (t) => !!flags.shots || LOOKS.test(t.src), plain = pick.findIndex((t) => !Object.keys(t.o).some((k) => k !== 'limit') && looks(t) === !!flags.shots), t0 = Date.now(); if (plain < 0) { await first.close(); first = undefined }
   for (const t of list) t.helped = HELPED.test(t.src)
+  const once = async (t, sees, ready) => {
+    const t1 = Date.now(), s = ready ?? await begin(t.o, sees); await s.page.evaluate(() => window.__gecoWatch()); const r = await s.pilot(`window.__gecoTests[${t.i}].fn`, { limit: +(flags.limit ?? t.o.limit ?? 150) }), time = await s.played(), problems = (await s.problems()).filter((p) => p.level === 'error')
+    if (r.error && s.sees) await s.shoot('failed here'); const seen = s.dead ? undefined : await s.page.evaluate(() => window.__gecoSeen()).catch(() => undefined), x = { sees: s.sees, wins: t.helped ? [] : seen?.wins ?? [], dares: t.helped ? [] : seen?.dares ?? [], ways: seen?.ways, t, r, time, problems, out: lines(r, s, 25), shots: s.shots.map((k) => ({ ...k, label: `${t.name}: ${k.label}` })), ms: Date.now() - t1 }; await s.close(); return x
+  }
   let failed = 0; const told = new Set(), done = await pool(pick, async (t, i) => {
-    const t1 = Date.now(), s = i === plain ? first : await begin(t.o); await s.page.evaluate(() => window.__gecoWatch()); const r = await s.pilot(`window.__gecoTests[${t.i}].fn`, { limit: +(flags.limit ?? t.o.limit ?? 150) }), time = await s.played(), problems = (await s.problems()).filter((p) => p.level === 'error')
-    if (r.error) await s.shoot('failed here'); const seen = s.dead ? undefined : await s.page.evaluate(() => window.__gecoSeen()).catch(() => undefined), x = { wins: t.helped ? [] : seen?.wins ?? [], dares: t.helped ? [] : seen?.dares ?? [], ways: seen?.ways, t, r, time, problems, out: lines(r, s, 25), shots: s.shots.map((k) => ({ ...k, label: `${t.name}: ${k.label}` })), ms: Date.now() - t1 }; await s.close(); return x
+    const x = await once(t, looks(t), i === plain ? first : undefined); if (x.sees || !x.r.error) return x
+    // It stopped unseen: once more for the picture, if that is quickly done, or if a helper of the test wants to look at something.
+    if (x.time < 40 || /Nothing is drawn on this page/.test(x.r.error.message)) return once(t, true); x.out.push(`It was played unseen. A picture of where it stopped: ./geco test ${game.name} '${t.name}' --shots`); return x
   }, ({ t, r, problems, time, out, ms }) => {
     const bad = r.error || problems.length; if (bad) failed++; console.log(`${bad ? 'FAIL' : 'ok  '} ${t.name}  (${time.toFixed(0)} s of play in ${(ms / 1000).toFixed(1)} s)`)
     const fresh = out.filter((l) => !told.has(l)); for (const l of out) told.add(l) // what several tests say is said once
