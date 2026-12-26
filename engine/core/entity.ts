@@ -148,20 +148,26 @@ export class Entity {
     else { this._yaw = null; this.quat.setFromEuler(_e.set(r[0], r[1], r[2], 'YXZ')) }
     return this
   }
-  /** The way it looks, as a unit vector. */
-  get forward() { return new Vector3(0, 0, 1).applyQuaternion(this.quat) }
-  get right() { return new Vector3(-1, 0, 0).applyQuaternion(this.quat) }
+  /** The way it looks in the world, as a unit vector. */
+  get forward() { return this._abroad(new Vector3(0, 0, 1)) }
+  get right() { return this._abroad(new Vector3(-1, 0, 0)) }
+  /** @internal its own direction as the world sees it: whatever carries it turns it as well */
+  _abroad(v: Vector3) { v.applyQuaternion(this.quat); for (let p = this.parent; p; p = p.parent) v.applyQuaternion(p.quat); return v }
+  /** @internal The yaw with which it looks at a place, also when carried; null where there is no telling. */
+  _yawTo(target: Place) {
+    toVec(target, _v); const at = this.parent ? this.place : this.pos, dx = _v.x - at.x, dz = _v.z - at.z; if (dx * dx + dz * dz < 1e-8) return null
+    let a = yawOf(dx, dz); for (let p = this.parent; p; p = p.parent) a -= p.yaw; return a
+  }
   /** Turns to look at a place. With a rate it turns smoothly; call it every step (10 is quick, 3 is slow). */
   face(target: Place, rate = 0, dt = 1 / 60) {
-    toVec(target, _v); const dx = _v.x - this.pos.x, dz = _v.z - this.pos.z
-    if (dx * dx + dz * dz < 1e-8) return this
-    const want = yawOf(dx, dz); this.yaw = rate ? dampAngle(this.yaw, want, rate, dt) : want
+    const want = this._yawTo(target); if (want === null) return this
+    this.yaw = rate ? dampAngle(this.yaw, want, rate, dt) : want
     return this
   }
 
   // ---- distances ----
   /** Where it is in the world, also when carried: pos counts from its carrier then. A copy. */
-  get place(): Vector3 { const v = this.pos.clone(); for (let p = this.parent; p; p = p.parent) v.multiply(p.scale).applyQuaternion(p.quat).add(p.pos); return v }
+  get place(): Vector3 { return this.local(0, 0, 0) }
   /** Metres to a place, ignoring height unless full is true. */
   dist(target: Place, full = false) { toVec(target, _v); const p = this.parent ? this.place : this.pos; return full ? _v.distanceTo(p) : Math.hypot(_v.x - p.x, _v.z - p.z) }
   /** Flat unit vector towards a place. */
@@ -206,7 +212,7 @@ export class Entity {
   /** @internal what a hit looks like */ _afterHurt(info: Hurt) { this.g.flashEntity?.(this, info) }
   heal(amount: number) { if (!this.alive) return; this.hp = clamp(this.hp + amount, 0, this.maxHp); if (this.hp > 1) this._beaten = false; this.emit('heal', amount) }
   /** Ends its life: runs death handlers, then removes it. Characters fall first. */
-  die(info: Hurt = { amount: 0 }) { if (!this.alive) return; this.alive = false; this.deaths++; this.emit('death', info); this._afterDeath() }
+  die(info: Hurt = { amount: 0 }) { if (!this.alive) return; this.alive = false; this.deaths++; this.emit('death', info); this.g.clock.own(() => this._afterDeath()) }
   /** @internal */ _afterDeath() { this.remove() }
   /** Adds speed: e.push([0, 8, 0]). */
   push(v: Vector3 | [number, number, number]) { this.vel.add(toSpeed(v, `${this.label}.push`, _v)) }
@@ -232,7 +238,7 @@ export class Entity {
   /** Takes it out of the world at once. */
   remove() { this.g._remove(this) }
   /** World position of a point given relative to it. */
-  local(x: number, y: number, z: number) { return new Vector3(x, y, z).applyQuaternion(this.quat).add(this.pos) }
+  local(x: number, y: number, z: number) { const v = new Vector3(x, y, z).applyQuaternion(this.quat).add(this.pos); for (let p = this.parent; p; p = p.parent) v.multiply(p.scale).applyQuaternion(p.quat).add(p.pos); return v }
   get label() { return `${this.constructor.name} "${this.name || [...this.tags][0] || '#' + this.id}"` }
 
   /** @internal the ground it rests on lies higher by so much */

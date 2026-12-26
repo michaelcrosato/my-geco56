@@ -85,7 +85,7 @@ declare module '../core/entity' {
     /** Metres travelled along its route. */ along: number
     /** Multiplies its speed on a route: 0.5 is slowed, 0 is held. */ haste: number
     /** Shoots at what comes near. */ turret(o: TurretOptions): Turret
-    /** @internal */ _route?: { r: Route; o: FollowOptions }; _turret?: Turret; _reel?: number
+    /** @internal */ _route?: { r: Route; o: FollowOptions; /** Did its player steer it before? */ steers?: boolean }; _turret?: Turret; _reel?: number
   }
 }
 declare module '../game' {
@@ -102,7 +102,7 @@ export const defensePlugin: Plugin = {
   install(g) {
     g.route = (places, o = {}) => new Route(g, places, !!o.closed)
     Object.assign(Entity.prototype, { along: 0, haste: 1 })
-    Entity.prototype.follow = function (this: Entity, r: Route, o: FollowOptions = {}) { check(o, 'FollowOptions', 'entity.follow'); if (!(r instanceof Route)) fail(`${this.label}.follow() needs a route.`, 'Make one: const way = g.route([[0, 0], [10, 4]]); enemy.follow(way, { speed: 2 }).'); this._route = { r, o }; this.along = o.from ?? 0; this.haste = 1; r.at(this.along, _at); this.pos.copy(_at.pos).setY(_at.pos.y + (o.height ?? 0)); this.yaw = yawOf(_at.dir.x, _at.dir.z); this._snap(); (this as any).steers = false; return this }
+    Entity.prototype.follow = function (this: Entity, r: Route, o: FollowOptions = {}) { check(o, 'FollowOptions', 'entity.follow'); if (!(r instanceof Route)) fail(`${this.label}.follow() needs a route.`, 'Make one: const way = g.route([[0, 0], [10, 4]]); enemy.follow(way, { speed: 2 }).'); const me = this as { steers?: boolean }; this._route = { r, o, steers: this._route ? this._route.steers : me.steers }; this.along = o.from ?? 0; this.haste = 1; r.at(this.along, _at); this.pos.copy(_at.pos).setY(_at.pos.y + (o.height ?? 0)); this.yaw = yawOf(_at.dir.x, _at.dir.z); this._snap(); me.steers = false; return this }
     Entity.prototype.turret = function (this: Entity, o: TurretOptions) { check(o, 'TurretOptions', 'entity.turret'); return this._turret = { o: { rate: 1, damage: 10, pick: 'first', ...o }, cool: 0.2, total: 0, paused: false, boost: 1 } }
 
     installChoose(g); installBuilder(g); installSiege(g)
@@ -113,13 +113,13 @@ export const defensePlugin: Plugin = {
       const f = e._route
       if (f?.r && e.alive) {
         const v = (f.o.speed ?? 2) * e.haste * e._slow * (g.time < (e._reel ?? 0) ? 0.12 : 1) /* a hard blow holds it for a moment */; e.along += v * dt; const end = !f.r.closed && e.along >= f.r.length, a = f.r.at(e.along, _at); const s = f.o.side ?? 0, x = a.pos.x - a.dir.z * s, z = a.pos.z + a.dir.x * s
-        e.pos.set(x, a.pos.y + (f.o.height ?? 0), z); e.vel.set(a.dir.x * v, 0, a.dir.z * v); if (v > 0.01) e.yaw = dampAngle(e.yaw, yawOf(a.dir.x, a.dir.z), 9, dt); if (end) { e._route = undefined; e.vel.set(0, 0, 0); f.o.done?.(e) }
+        e.pos.set(x, a.pos.y + (f.o.height ?? 0), z); e.vel.set(a.dir.x * v, 0, a.dir.z * v); if (v > 0.01) e.yaw = dampAngle(e.yaw, yawOf(a.dir.x, a.dir.z), 9, dt); if (end) { e._route = undefined; (e as { steers?: boolean }).steers = f.steers; e.vel.set(0, 0, 0); f.o.done?.(e) }
       }
       const t = e._turret; if (!t || !e.alive || t.paused) continue; t.cool -= dt
-      const o = t.o, tag = o.at ?? 'enemy', ok = (x: Entity) => x.alive && (!o.can || o.can(x)) && Math.hypot(x.pos.x - e.pos.x, x.pos.z - e.pos.z) <= o.range
-      if (!t.target || !ok(t.target) || o.pick === 'first') { let best: Entity | undefined, bs = -Infinity; let all = prey.get(tag); if (!all) prey.set(tag, all = g.all(tag)); for (const x of all) { if (!ok(x)) continue; const s = o.pick === 'near' ? -e.dist(x) : o.pick === 'strong' ? x.hp : o.pick === 'weak' ? -x.hp : x.along; if (s > bs) { bs = s; best = x } } t.target = best }
-      const x = t.target; if (!x) continue; const yaw = yawOf(x.pos.x - e.pos.x, x.pos.z - e.pos.z)
-      if (o.turns !== false) { if (typeof o.turns === 'string') { const p = (e as any).part(o.turns) as Object3D; p.rotation.y = dampAngle(p.rotation.y, yaw - e.yaw, 12, dt) } else e.yaw = dampAngle(e.yaw, yaw, 12, dt) }
+      const o = t.o, tag = o.at ?? 'enemy', ok = (x: Entity) => x.alive && (!o.can || o.can(x)) && e.dist(x) <= o.range
+      if (!t.target || !ok(t.target) || o.pick === 'first') { let best: Entity | undefined, bs = -Infinity; let all = prey.get(tag); if (!all) prey.set(tag, all = g.all(tag).filter((x) => (x.parent as { rider?: Entity } | undefined)?.rider !== x) /* whoever sits in something is hit in there */); for (const x of all) { if (!ok(x)) continue; const s = o.pick === 'near' ? -e.dist(x) : o.pick === 'strong' ? x.hp : o.pick === 'weak' ? -x.hp : x.along; if (s > bs) { bs = s; best = x } } t.target = best }
+      const x = t.target; if (!x) continue; const yaw = e._yawTo(x)
+      if (o.turns !== false && yaw !== null) { if (typeof o.turns === 'string') { const p = (e as any).part(o.turns) as Object3D; p.rotation.y = dampAngle(p.rotation.y, yaw - e.yaw, 12, dt) } else e.yaw = dampAngle(e.yaw, yaw, 12, dt) }
       if (t.cool > 0) continue; t.cool = 1 / (o.rate * t.boost)
       ;(e as any)._tower = true; if (o.fire) o.fire(x, e); else { const m = o.muzzle ?? [0, ((e as any).height ?? e.data.height ?? 1.6), 0]; g.shoot({ from: e, pos: e.local(m[0], m[1], m[2]), at: x, damage: o.damage, tag, lead: true, speed: 16, homing: 6, push: 0, ...o.shot, hit: (target, p, s) => { if (target) t.total += o.damage; o.shot?.hit?.(target, p, s) } }) } e.emit('fire', x)
     }

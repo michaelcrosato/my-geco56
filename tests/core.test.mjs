@@ -58,6 +58,11 @@ game({ title: 'Stays', plugins: [mine], play(g) { g.on('ring', () => { heard.pus
   await s.eval(async (g) => { g.emit('ring'); await g._enter('play', {}); g.emit('ring'); window.steps = 0 }); await s.run(0.5)
   assert.deepEqual(await s.eval(() => window.heard), ['plugin', 'scene', 'plugin', 'scene']); assert.equal(await s.eval(() => window.steps), 30); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('what stands on something looks, points and turns as the world sees it, wherever that goes', async () => {
+  const s = await play(`const boat = g.box({ size: [3, 1, 6], pos: [40, 0.5, 40], rot: Math.PI / 2, body: 'none' }), gun = g.state.gun = g.box({ size: 0.5, body: 'none' }); boat.attach(gun, [0, 1, 2])`)
+  const r = await s.eval((g) => { const { gun } = g.state, l = (v) => [v.x, v.y, v.z].map((n) => Math.round(n * 100) / 100 + 0), out = [l(gun.place), l(gun.local(0, 0, 1)), l(gun.forward), l(gun.right), gun.sees([50, 40]), gun.sees([40, 50])]; gun.face([42, 60]); return [...out, l(gun.forward), l(gun.dirTo([42, 60]))] })
+  assert.deepEqual(r, [[42, 1.5, 40], [43, 1.5, 40], [1, 0, 0], [0, 0, 1], true, false, [0, 0, 1], [0, 0, 1]]); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('a boat that has turned round can still roll', async () => {
   const s = await play(`const boat = g.box({ pos: [0, 1, 0], size: [1, 1, 3], rot: 2.6 }); g.frame(() => { boat.object.rotation.z = 0.2 }); g.state.up = () => new THREE.Vector3(0, 1, 0).applyQuaternion(boat.object.quaternion).y; g.state.yaw = () => boat.object.rotation.y`)
   await s.run(0.3); assert.ok(await s.eval((g) => g.state.up()) > 0.95); assert.ok(Math.abs(await s.eval((g) => g.state.yaw()) - 2.6) < 1e-3); await s.close()
