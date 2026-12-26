@@ -39,11 +39,9 @@
       const words = document.body.innerText; if (!navigator.maxTouchPoints) { await H().mouse(b.at[0] / innerWidth, b.at[1] / innerHeight); await run(0.1) } const chose = document.body.innerText !== words, was = look()
       await H().press(b.at); out.pressed++; await calm(was); return errors(path) || chose || look() !== was
     }
-    /** Presses all there is on the open screen, and on what that opens. way: how one gets here. again: comes here once more from the beginning. */
-    const visit = async (way, again, deep) => {
-      const here = screen(); if (done.has(here.mark)) return; const tried = new Set(); done.set(here.mark, tried); if (here.list.length || here.top) { out.screens.push(here.name); await each?.(here.name) }
-      // In play of a game with menus of its own: Escape opens its pause, if it has one.
-      if (!here.list.length && !here.top && deep < 3 && !late()) { const pause = async () => { await H().key('Escape', 0.05); await calm() }; await pause(); if (screen().list.length && screen().mark !== here.mark) { const { mark } = screen(); await visit([...way, 'Escape'], async () => { if (!await again()) return false; await pause(); return screen().mark === mark }, deep + 1) } return }
+    /** Presses all there is on the open screen, and on what that opens. way: how one gets here. again: comes here once more from the beginning. name: what it is called, if it is no menu. */
+    const visit = async (way, again, deep, name) => {
+      const here = screen(); if (name) here.name = name; if (done.has(here.mark)) return; const tried = new Set(); done.set(here.mark, tried); if (here.list.length || here.top) { out.screens.push(here.name); await each?.(here.name) }
       const some = here.list.length > cards * 2 ? new Set([...here.list.slice(0, cards - 1), here.list.at(-1)].map((b) => b.text)) : undefined, doubt = [], stays = []
       /** A button as it is now: itself, one with its words, or the one in its place, whose words have changed. */
       const find = ({ e, text }) => { const l = screen().list; return l.find((x) => x.e === e) ?? l.find((x) => x.text === text) ?? l.find((x) => bare(x.text) === bare(text)) ?? (l.length === here.list.length ? l[here.list.findIndex((x) => x.text === text)] : undefined) }
@@ -55,7 +53,7 @@
         const at = [...way, name], path = at.join(' → '), scene = G().sceneName, n = G().clock.tick, row = b.e.parentElement, did = await press(b, path)
         const next = screen(), g = G(), gone = g.sceneName !== scene || g.clock.tick < n; if (gone) { if (!g.demo) out.starts++; await run(0.6); errors(path) } else if (!did) { doubt.push({ one, name, row }); continue } else if (next.mark === here.mark) stays.push({ one, row })
         /* a menu of the game's own that is gone: the round has begun */ if (!gone && !next.top && !next.list.length && next.mark !== here.mark) out.starts++
-        if (next.mark !== here.mark && !gone && deep < 3) await visit(at, async () => { if (!await again()) return false; const x = find(one); if (!x?.at) return false; await H().press(x.at); await calm(); return screen().mark === next.mark }, deep + 1)
+        if (next.mark !== here.mark && !gone && deep < 3) await visit(at, async () => { if (!await again()) return false; const x = find(one); if (!x?.at) return false; await H().press(x.at); await calm(); return screen().mark === next.mark }, deep + 1, next.list.length === here.list.length && next.list.every((x, i) => x.e === here.list[i].e) ? here.name /* the same buttons with other words */ : undefined)
         if (screen().mark !== here.mark && (gone || !await back(here.mark)) && !late()) { if (!gone && next.top && next.mark !== here.mark && !next.list.length && !next.back.length) fault(`${path}: there is no way back; Escape does nothing there, and no button.`); await again() }
       }
       // Of several to choose from, the one that is chosen already does nothing: it does once another is.
@@ -63,12 +61,17 @@
         const other = stays.find((x) => x.row === row || x.row.className === row.className)?.one, is = async (x) => { const b = (screen().mark === here.mark || await again()) && find(x); return !!b?.at && await press(b, name) }
         if (late()) { out.left.push(`"${name}" on ${here.name}`); continue } if (!other || !await is(other) || !await is(one)) fault(`"${name}" on ${here.name} does nothing that one could see.`)
       }
+      // In play of a game with menus of its own: Escape opens its pause, if it has one, also where the display has buttons.
+      if (here.top || deep > (here.list.length ? 1 : 2) || late() || screen().mark !== here.mark && !await again()) return
+      const pause = async () => { await H().key('Escape', 0.05); await calm() }; await pause(); const { list, mark } = screen(); if (list.length && mark !== here.mark) await visit([...way, 'Escape'], async () => { if (!await again()) return false; await pause(); return screen().mark === mark }, deep + 1)
     }
     await home(); const first = screen().mark; await visit([titled ? 'Title' : 'Start'], async () => { await home(); return screen().mark === first }, 0)
     // In a round: the pause menu, and what stands at its end.
     const g0 = G(), engine = g0.config.menu !== false; if (engine && !late()) for (const [name, go] of [['Pause', async () => { await run(0.5); await H().key('Escape', 0.05) }], ['Won', async () => { G().win({ stars: 2 }); await run(5) }], ['Lost', async () => { G().lose(); await run(5) }]]) {
       const open = async () => { await window.__gecoStart('play', {}); await calm(); await go(); await calm(); const { top } = screen(); return !!top }; if (late()) { out.left.push(name); continue } if (!await open()) { errors(name); continue } errors(name); const { mark } = screen(); await visit([name], async () => await open() && screen().mark === mark, 1)
     }
+    // With menus of its own that begin on a title of its own: the buttons of its display, and its pause.
+    if (!engine && titled) if (late()) out.left.push('the display and the pause of a round'); else { const begin = async () => { await window.__gecoStart('play', {}); await calm() }; await begin(); const { mark } = screen(); await visit(['Play'], async () => { await begin(); return screen().mark === mark }, 1, 'the display') }
     await H().free(); return { ...out, screens: [...new Set(out.screens)], left: [...new Set(out.left)], bad: out.bad.sort((a, b) => +b.error - +a.error), seconds: (performance.now() - t0) / 1000 }
   }
 })()

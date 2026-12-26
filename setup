@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up everything a game agent needs, in this folder only. Safe to run again.
+# Sets up everything a game agent needs, in this folder; only what the browser itself needs of the system goes there, where that is allowed without asking. Safe to run again.
 set -euo pipefail
 cd "$(dirname "$0")"
 say() { printf '%s\n' "$*"; }
@@ -38,6 +38,15 @@ if ! node tools/doctor.mjs --quiet; then
     say "The browser needs some system libraries …"
     if [ "$(id -u)" = 0 ]; then node node_modules/playwright-core/cli.js install-deps chromium >/dev/null 2>&1 || true
     elif sudo -n true 2>/dev/null; then sudo -n env "PATH=$PATH" node node_modules/playwright-core/cli.js install-deps chromium >/dev/null 2>&1 || true; fi
+  fi
+fi
+# Where there is no graphics card the processor draws. Mesa's driver for that keeps the shaders it has translated: with it a check takes a fraction of the time. GECO_LAVAPIPE=off leaves it out.
+if command -v apt-get >/dev/null && node tools/doctor.mjs --slow; then
+  may=no; if [ "$(id -u)" = 0 ]; then may=; elif sudo -n true 2>/dev/null; then may='sudo -n'; fi
+  if [ "$may" != no ]; then
+    say "No graphics card: installing mesa-vulkan-drivers, which draws much faster with the processor …"
+    get_it() { $may env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends mesa-vulkan-drivers gcc libc6-dev; }
+    { get_it || { $may apt-get update -qq && get_it; }; } >/dev/null 2>&1 || true
   fi
 fi
 node tools/doctor.mjs || exit 1

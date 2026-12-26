@@ -11,7 +11,7 @@ import { change, faint, forget, light, sheets, stand } from './sheet.mjs'
 import { voiceSummary } from './voice.mjs'
 import { tryAll, verdict } from './dares.mjs'
 import { PLAY_SCREENS, TITLE_SCREENS } from './screens.mjs'
-import { again, codeFiles, hint, json, LEVELS, LOOKS, need, opening, pool, prepare, rel, say, sheetOf, shotsOf, tuned, twice, typed } from './run.mjs'
+import { again, codeFiles, hint, json, lanes, LEVELS, LOOKS, need, opening, pool, prepare, rel, say, sheetOf, shotsOf, tuned, twice, typed } from './run.mjs'
 import { bareCode, drawing, fills, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, strange, unkept } from './critic.mjs'
 
 export const testFiles = (game) => { const dir = path.join(game.dir, 'tests'); return !game.html && fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(ts|js|mjs)$/.test(f)).sort().map((f) => path.join(dir, f)) : [] }
@@ -25,8 +25,8 @@ export async function test(args, flags) {
   const game = findGame(args[0]), files = testFiles(game); if (!files.length) throw none(game); await hint(!flags.shots); return runTests(game, files, await prepare(game, { tests: files }), flags, args[1])
 }
 const none = (game) => new UsageError(`${game.name} has no tests.`, `Write ${rel(path.join(game.dir, 'tests', 'play.ts'))}:\n    import { test } from 'geco/test'\n    test('can be won', async (t, g) => { await t.goTo('exit'); t.expect(g.won) })\n  Methods: ./geco docs testing`)
-/** made hears which challenges the tests have cleared, notes what a critic would say of them. */
-async function runTests(game, files, b, flags, only, made, notes = []) {
+/** made hears which challenges the tests have cleared, notes what a critic would say of them, tell every line. most: so many at once. */
+async function runTests(game, files, b, flags, only, made, notes = [], tell = console.log, most) {
   const file = path.join(shotsOf(game), 'test.jpg'); forget(file)
   const begin = (o = {}, sees = !!flags.shots) => { const wrong = Object.keys(o).find((k) => !OWN.includes(k)); if (wrong) throw new UsageError(`A test has the option "${wrong}", which does not exist.`, `Options: ${OWN.join(', ')}. Example: test('…', fn, { device: 'phone' }).`); if (o.device && !DEVICES[o.device]) throw new UsageError(`A test asks for the device "${o.device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`); return need(b, { device: o.device ?? 'desktop', sees, tool: { scene: o.scene ?? 'play', quality: o.quality ?? 'low', ...(o.seed !== undefined ? { seed: o.seed } : {}), ...(o.params ? { params: o.params } : {}), ...tuned(flags.tune, o.tune) } }) }
   // The page that lists the tests also plays the first one.
@@ -41,17 +41,17 @@ async function runTests(game, files, b, flags, only, made, notes = []) {
   let failed = 0; const told = new Set(), done = await pool(pick, async (t, i) => {
     const x = await once(t, looks(t), i === plain ? first : undefined); if (x.sees || !x.r.error) return x
     // It stopped unseen: once more for the picture, if that is quickly done, or because a helper of the test wants to look at something.
-    if (x.time < 20 || /Nothing is drawn on this page/.test(x.r.error.message)) { console.log(`     "${t.name}" ${x.time < 20 ? `stopped (${x.r.error.message.split('\n')[0].slice(0, 200)}), and` : 'looks at something, and so'} is played once more, drawn this time …`); return once(t, true) }
+    if (x.time < 20 || /Nothing is drawn on this page/.test(x.r.error.message)) { tell(`     "${t.name}" ${x.time < 20 ? `stopped (${x.r.error.message.split('\n')[0].slice(0, 200)}), and` : 'looks at something, and so'} is played once more, drawn this time …`); return once(t, true) }
     x.out.push(`It was played unseen. A picture of where it stopped: ./geco test ${game.name} '${t.name}' --shots`); return x
   }, ({ t, r, problems, time, out, ms }) => {
-    const bad = r.error || problems.length; if (bad) failed++; console.log(`${bad ? 'FAIL' : 'ok  '} ${t.name}  (${time.toFixed(0)} s of play in ${(ms / 1000).toFixed(1)} s)`)
+    const bad = r.error || problems.length; if (bad) failed++; tell(`${bad ? 'FAIL' : 'ok  '} ${t.name}  (${time.toFixed(0)} s of play in ${(ms / 1000).toFixed(1)} s)`)
     const fresh = out.filter((l) => !told.has(l)); for (const l of out) told.add(l) // what several tests say is said once
-    for (const l of [...fresh, ...(r.error ? stopped(r.error) : []), ...problems.slice(0, 4).flatMap((p) => `ERROR: ${p.text}`.split('\n'))]) console.log('     ' + l)
-  })
-  console.log(`${pick.length - failed} of ${pick.length} tests passed, ${done.reduce((a, d) => a + d.time, 0).toFixed(0)} s of play in ${((Date.now() - t0) / 1000).toFixed(0)} s.`)
-  for (const n of [...easyStars(done.flatMap((d) => d.wins)), ...signs(done.map((d) => d.ways))]) { console.log('note: ' + n); notes.push(n) }
+    for (const l of [...fresh, ...(r.error ? stopped(r.error) : []), ...problems.slice(0, 4).flatMap((p) => `ERROR: ${p.text}`.split('\n'))]) tell('     ' + l)
+  }, most ?? await lanes(!flags.shots))
+  tell(`${pick.length - failed} of ${pick.length} tests passed, ${done.reduce((a, d) => a + d.time, 0).toFixed(0)} s of play in ${((Date.now() - t0) / 1000).toFixed(0)} s.`)
+  for (const n of [...easyStars(done.flatMap((d) => d.wins)), ...signs(done.map((d) => d.ways))]) { tell('note: ' + n); notes.push(n) }
   if (made) for (const id of done.flatMap((d) => d.dares)) made.add(id)
-  const shots = done.flatMap((d) => d.shots); for (const f of shots.length ? await sheets(shots, file) : []) console.log(rel(f)); return failed
+  const shots = done.flatMap((d) => d.shots); for (const f of shots.length ? await sheets(shots, file) : []) tell(rel(f)); return failed
 }
 const seconds = (t) => { const m = /(?:(\d+):)?(\d+(?:\.\d+)?)/.exec(t ?? ''); return m ? (+m[1] || 0) * 60 + +m[2] : 0 }, clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 /** Star times that ask for nothing compared with the best run of the tests. wins: what the page saw when g.win() was called. */
@@ -115,30 +115,34 @@ export async function check(args, flags) {
   const testing = files.length ? buildGame(game, { tests: files }).catch((e) => e) : undefined, [b] = await Promise.all([buildGame(game), hint()])
   if (types.unknown) notes.push('The types were not checked: see the warning at the top.'); for (const w of b.warnings) notes.push(w)
   let hands = ownHands(b); const found = [], shots = [], all = [], audits = [], note = (what, fix) => { if (!(b.finished || hands) || !/never calls g\.win|There is no music/.test(what) && !(b.config?.controls === false && /uses its own listeners/.test(what))) notes.push(fix ? `${what}\n  Fix: ${fix}` : what) }, scene = String(flags.scene ?? 'play')
-  const audit = async (s, label, when, more = {}) => { audits.push([label, when, { ...await s.page.evaluate(() => window.__gecoAudit()), faint: await faint(s.page), stand: when === 'title' ? null : await stand(s.page), ...more }]) }
-  /** One device. A page that the system has ended is opened once more. */ const visit = (v, started) => twice(async () => { const open = []; try { return await look(v, started, open) } finally { for (const s of open) await s.close() } })
-  const look = async ([device, secs, label], started, open) => {
-    const s = await need(b, { ...opening(flags, b), device, tool: { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) } }); open.push(s); started?.()
-    if (device === 'desktop') { const l = await s.page.evaluate(unknownOf, namedIn(codeFiles(b))); if (l.length) { const names = told(l, loadCatalog(), await s.page.evaluate(() => window.__geco.g.fx?.names?.() ?? [])); process.exitCode = 1; console.log(`Unknown names, ${names.length}:\n${names.slice(0, 20).join('\n')}\n  Search: ./geco find old lantern, wolf howl`) } }
+  /** body: how the hero stands out is measured as well, which takes one more picture. */ const audit = async (s, label, when, body = false, more = {}) => { audits.push([label, when, { ...await s.page.evaluate(() => window.__gecoAudit()), faint: await faint(s.page), stand: body ? await stand(s.page) : null, ...more }]) }
+  /** One device: a computer, or a phone that is held sideways first and then upright, which has to translate its shaders only once. A page that the system has ended is opened once more. */ const visit = (ways, started) => twice(async () => { const open = []; try { return await look(ways, started, open) } finally { for (const s of open) await s.close() } })
+  const look = async (ways, started, open) => {
+    const s = await need(b, { ...opening(flags, b), device: ways[0][0], tool: { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) } }); open.push(s)
+    if (ways[0][0] === 'desktop') { const l = await s.page.evaluate(unknownOf, namedIn(codeFiles(b))); if (l.length) { const names = told(l, loadCatalog(), await s.page.evaluate(() => window.__geco.g.fx?.names?.() ?? [])); process.exitCode = 1; console.log(`Unknown names, ${names.length}:\n${names.slice(0, 20).join('\n')}\n  Search: ./geco find old lantern, wolf howl`) } }
     await s.page.evaluate((own) => { window.__gecoWatch(); window.__gecoCritic(); const { controls, menu } = window.__geco.g.config; return window.__gecoOwn = own ?? (controls === false || menu === false ? { why: controls === false ? 'controls: false' : 'menu: false', codes: [] } : null) }, hands).then((h) => { hands = h ?? undefined }); const step = async (js) => { const r = await s.pilot(js, { limit: 60 }); if (r.error) throw Object.assign(new UsageError(`On the ${label}, ${stopped(r.error).slice(1).join('\n').trim()}`, 'Correct this first.'), { told: true, crashed: r.crashed }) }
-    const name = await s.page.evaluate(() => window.__geco.g.sceneName); await step('async (t) => { await t.wait(1) }'); if (name !== 'play') { await s.shoot(`${label} title`); await audit(s, label, 'title'); await step(TITLE_SCREENS) }
-    await step(`async (t) => { await t.start(${JSON.stringify(scene)}, ${JSON.stringify(params)}); await t.wait(1.5) }`); await s.shoot(`${label} 1.5 s`); if (scene !== 'title' && await s.page.evaluate(() => window.__geco.g.sceneName) === 'title') note('Whoever presses Play is back on the title a moment later.', `Something leaves the scene "${scene}" as soon as it has begun: look for g.go('title').`); await audit(s, label, 'start'); if (device === 'desktop') await step(PLAY_SCREENS)
+    let label = ways[0][2]; const name = await s.page.evaluate(() => window.__geco.g.sceneName), dares = await s.page.evaluate(() => (window.__geco.g.challenges?.list ?? []).map((c) => c.id)); started?.(dares.length); for (const way of ways) {
+    const [device, secs] = way; label = way[2]; if (way !== ways[0]) { if (!flags.size) await s.page.setViewportSize({ width: DEVICES[device].width, height: DEVICES[device].height }); await step(`async (t) => { await t.start(${JSON.stringify(name)}) }`) }
+    await step('async (t) => { await t.wait(1) }'); if (name !== 'play') { await s.shoot(`${label} title`); await audit(s, label, 'title'); await step(TITLE_SCREENS) }
+    await step(`async (t) => { await t.start(${JSON.stringify(scene)}, ${JSON.stringify(params)}); await t.wait(1.5) }`); await s.shoot(`${label} 1.5 s`); if (scene !== 'title' && await s.page.evaluate(() => window.__geco.g.sceneName) === 'title') note('Whoever presses Play is back on the title a moment later.', `Something leaves the scene "${scene}" as soon as it has begun: look for g.go('title').`); await audit(s, label, 'start', true); if (device === 'desktop') await step(PLAY_SCREENS)
     let still = s.shots.at(-1).png
-    for (const at of secs) { const w = await s.worked(), n = await s.played(); await step(`async (t) => { window.__ms = await window.__gecoMonkey(${at}) }`); const ms = (await s.worked() - w) * 1000 / Math.max(1, (await s.played() - n) * 60); await s.shoot(`${label} after ${at} s of random play`); const png = s.shots.at(-1).png; await audit(s, label, 'play', { ms: Math.min(ms || Infinity, await s.page.evaluate(() => window.__ms)) /* what it works, or what the clock says where that is less */ }); if (device === 'desktop' && await change(still, png) < 0.004) note('The picture hardly changed during play.', 'Check that the player can move, and that something moves by itself.'); still = png }
+    for (const at of secs) { const w = await s.worked(), n = await s.played(); await step(`async (t) => { window.__ms = await window.__gecoMonkey(${at}) }`); const ms = (await s.worked() - w) * 1000 / Math.max(1, (await s.played() - n) * 60); await s.shoot(`${label} after ${at} s of random play`); const png = s.shots.at(-1).png; await audit(s, label, 'play', at === secs.at(-1), { ms: Math.min(ms || Infinity, await s.page.evaluate(() => window.__ms)) /* what it works, or what the clock says where that is less */ }); if (device === 'desktop' && await change(still, png) < 0.004) note('The picture hardly changed during play.', 'Check that the player can move, and that something moves by itself.'); still = png }
     found.push({ ...await s.page.evaluate(() => window.__gecoFound()), label })
     if (device === 'desktop') { const l = await light(still); if (l.mean < 0.09) note(`The picture is very dark (average brightness ${(l.mean * 100).toFixed(0)}%).`, "Add lamps with g.light, choose an earlier hour in g.sky, or raise post: { exposure }."); if (l.bright > 0.3) note(`${(l.bright * 100).toFixed(0)}% of the picture is burnt out to white.`, 'Lower post: { exposure } or bloom, or use darker materials.') }
-    const played = await s.played(), seen = await s.page.evaluate(() => window.__gecoSeen())
     // Everything the display may hold at once, as it comes about sooner or later: what lies on what?
     const fill = () => s.page.evaluate((k) => window.__gecoCrowd(k ?? undefined), kinds)
-    if (kinds !== null) { if (await fill() || (await step(`async (t) => { await t.start(${JSON.stringify(scene)}, ${JSON.stringify(params)}); await t.wait(1) }`), await fill())) { const a = await s.page.evaluate(() => window.__gecoAudit()); a.out = a.out.filter((x) => FULL.test(x)); audits.push([label, 'with everything on the display at once', { ...a, faint: [], stand: null }]); if (a.out.length) await s.shoot(`${label}: everything at once`) } }
+    if (kinds !== null) { if (await fill() || (await step(`async (t) => { await t.start(${JSON.stringify(scene)}, ${JSON.stringify(params)}); await t.wait(1) }`), await fill())) { const a = await s.page.evaluate(() => window.__gecoAudit()); a.out = a.out.filter((x) => FULL.test(x)); audits.push([label, 'with everything on the display at once', { ...a, faint: [], stand: null }]); if (a.out.length) { await s.page.evaluate(() => window.__geco.draw(0)); await s.shoot(`${label}: everything at once`) } } }
     // One of its challenges, another one on every device.
-    const dares = await s.page.evaluate(() => (window.__geco.g.challenges?.list ?? []).map((c) => c.id)), dare = dares.length && dares[['desktop', 'phone', 'portrait'].indexOf(device) % dares.length]; if (dare) { await step(`async (t) => { await t.start('challenge', '${dare}'); await t.wait(1) }`); await s.shoot(`${label}, challenge ${dare}`); await audit(s, label, 'challenge') }
-    return { dares: dares.length, shots: s.shots, problems: await s.problems(), played, seen }
+    const dare = dares.length && dares[['desktop', 'phone', 'portrait'].indexOf(device) % dares.length]; if (dare) { await step(`async (t) => { await t.start('challenge', '${dare}'); await t.wait(1) }`); await s.shoot(`${label}, challenge ${dare}`); await audit(s, label, 'challenge') }
+    }
+    return { shots: s.shots, problems: await s.problems(), played: await s.played(), seen: await s.page.evaluate(() => window.__gecoSeen()) }
   }
   const FULL = / lies on | is cut: | column of single words/, own = codeFiles(b).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), kinds = fills(own)
   // The computer goes first: a game that does not start there says so once, not three times.
-  let begun; const ready = new Promise((r) => { begun = r }), one = visit(['desktop', [6, 14], 'computer'], begun); await Promise.race([ready, one])
-  const [idle, dares, ...seenAll] = await Promise.all([one.then(() => twice(() => unseenPlay(b, flags, { scene, params, hands }))), one.then((x) => x.dares ? tryAll(b, flags.seed ? { seed: flags.seed } : {}) : undefined), one, ...[['phone', [5], 'phone'], ['portrait', [5, 14], 'upright phone']].map((v) => visit(v))])
+  let begun; const ready = new Promise((r) => { begun = r }), one = visit([['desktop', [6, 14], 'computer']], begun); await Promise.race([ready, one]); const cleared = new Set(), said = []
+  // From here on everything goes on at once: what draws waits for the card most of the time, and what does not is done meanwhile.
+  const tests = testing?.then((t) => { if (t instanceof Error) throw t; return runTests(game, files, t, flags, undefined, cleared, notes, (l) => said.push(l), 2) }); tests?.catch(() => {}) /* it is waited for below */
+  const [idle, dares, ...seenAll] = await Promise.all([twice(() => unseenPlay(b, flags, { scene, params, hands })), await ready ? tryAll(b, flags.seed ? { seed: flags.seed } : {}) : undefined, one, visit([['phone', [5], 'phone'], ['portrait', [5, 14], 'upright phone']])])
   for (const v of seenAll) { shots.push(...v.shots); all.push(...v.problems) } if (idle.found) found.push(idle.found); all.push(...idle.problems, ...dares?.problems ?? [])
   const seen = new Set(); for (const [label, when, a] of audits) {
     for (const x of a.out) { const [what, fix] = x.split('|'); if (!seen.has(what)) { seen.add(what); note(`On the ${label} (${when}): ${what}`, fix) } }
@@ -172,7 +176,7 @@ export async function check(args, flags) {
   if (hands) console.log(`Played with real keys, mouse and fingers, because of ${hands.why}. In scripts: t.key('KeyJ'), t.pad(0), t.touch(x, y), t.click('…').`)
   console.log(rel(b.file)); console.log(`Played ${seenAll.reduce((a, v) => a + v.played, 0).toFixed(0)} s in all. On the computer: ${desk.entities} entities, ${desk.ms?.toFixed(2)} ms per step, ${desk.calls} draw calls, ${(desk.tris / 1000).toFixed(0)}k triangles; on a phone ${pocket.calls} and ${(pocket.tris / 1000).toFixed(0)}k.${slow.length ? ` Who does nothing for a minute ${slow.join(', ')}.` : ''}${idle.levels.of ? ` ${idle.levels.begun} of the ${idle.levels.of} levels and modes of the menu ${idle.levels.begun === 1 ? 'was' : 'were'} begun${idle.levels.begun < idle.levels.of ? `, for more there was no time: ./geco tour ${args[0]}` : ''}.` : ''}`); if (b.voice?.lines) console.log(voiceSummary(b.voice))
   for (const f of await sheets(shots, file)) console.log(`${rel(f)}   (look at it)`)
-  const cleared = new Set(); if (testing) { console.log(`Your tests, in ${files.length > 1 ? `${files.length} files` : rel(files[0])}:`); const t = await testing; if (t instanceof Error) throw t; if (await runTests(game, files, t, flags, undefined, cleared, notes)) process.exitCode = 1 } else if (!game.html) console.log('No tests yet. Write one that plays the game through: ./geco docs testing')
+  if (tests) { const failed = await tests; console.log([`Your tests, in ${files.length > 1 ? `${files.length} files` : rel(files[0])}:`, ...said].join('\n')); if (failed) process.exitCode = 1 } else if (!game.html) console.log('No tests yet. Write one that plays the game through: ./geco docs testing')
   if (dares) { const v = verdict(dares, cleared, game.name); notes.push(...v.notes); console.log(v.line); for (const n of v.notes) console.log('note: ' + n) }
   if (errors || types.length) process.exitCode = 1; const open = [all.some((p) => p.level !== 'error') && 'warnings', notes.length && 'notes'].filter(Boolean).join(' and ')
   console.log(`${process.exitCode ? 'NOT READY: correct the errors above.' : open ? `No errors. Consider the ${open} above.` : 'All good.'}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`)

@@ -1951,6 +1951,47 @@
     }
    ]
   },
+  "Beacon": {
+   "file": "engine/fx/beacon.ts",
+   "doc": "A pillar of light that is seen from far away.",
+   "members": [
+    {
+     "name": "alive",
+     "sig": "alive: boolean",
+     "doc": ""
+    },
+    {
+     "name": "color",
+     "sig": "color: Color",
+     "doc": ""
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": "Where it stands. Write to it to move it."
+    },
+    {
+     "name": "power",
+     "sig": "power: number",
+     "doc": ""
+    },
+    {
+     "name": "stop",
+     "sig": "stop(seconds?: number)",
+     "doc": "Lets it fade away over some seconds."
+    },
+    {
+     "name": "tall",
+     "sig": "tall: number",
+     "doc": ""
+    },
+    {
+     "name": "wide",
+     "sig": "wide: number",
+     "doc": ""
+    }
+   ]
+  },
   "Beam": {
    "file": "engine/fx/ribbons.ts",
    "doc": "A line of light between two places.",
@@ -6653,8 +6694,8 @@
     },
     {
      "name": "fx",
-     "sig": "fx: ((name: FxName | (string & {}), at: Place | Entity, o?: FxOptions) => Effect) & { define(name: string, recipe: FxRecipeOptions): void; recipe(name: string): FxRecipeOptions; names(): string[]; system: Effects }",
-     "doc": "Plays an effect at a place or on an entity: g.fx('explosion', pos, { scale: 2 }). Lasting ones run until stop(). All names: ./geco docs fx. g.fx.define(name, recipe) makes your own, g.fx.recipe(name) gives a copy of one to change, g.fx.names() lists them.",
+     "sig": "fx: ((name: FxName | (string & {}), at: Place | Entity, o?: FxOptions) => Effect) & { define(name: string, recipe: FxRecipeOptions): void; recipe(name: string): FxRecipeOptions; names(): string[]; beacon(at: Place | Entity, o?: BeaconOptions): Beacon; system: Effects }",
+     "doc": "Plays an effect at a place or on an entity: g.fx('explosion', pos, { scale: 2 }). Lasting ones run until stop(). All names: ./geco docs fx. g.fx.define(name, recipe) makes your own, g.fx.recipe(name) gives a copy of one to change, g.fx.names() lists them. g.fx.beacon(place, { color, tall }) sets up a pillar of light that is seen from far away, until stop().",
      "file": "engine/fx/fx.ts"
     },
     {
@@ -7773,6 +7814,11 @@
      "name": "proofread",
      "sig": "proofread(module: GPUShaderModule, text: string, where: string)",
      "doc": "Reports what the browser finds wrong in a shader, with its lines."
+    },
+    {
+     "name": "record",
+     "sig": "record(fn: () => T): T",
+     "doc": "A recording from its beginning to its end. Whatever goes wrong in between costs only this one: it is not handed over, and the next begins anew."
     },
     {
      "name": "scrap",
@@ -15341,6 +15387,11 @@
      "doc": ""
     },
     {
+     "name": "damage",
+     "sig": "damage: number",
+     "doc": "Health it is going to take, if that was said."
+    },
+    {
      "name": "dir",
      "sig": "dir: Vector3",
      "doc": ""
@@ -19542,6 +19593,41 @@
      "type": "'normal' | 'easy' | 'hard'",
      "optional": true,
      "doc": "'easy' 'normal' 'hard'. Default: the 'difficulty' option of the menu."
+    }
+   }
+  },
+  "BeaconOptions": {
+   "doc": "",
+   "props": {
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Default a warm gold."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres. Default 120."
+    },
+    "wide": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across at its foot. Default 1.6."
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "Brightness. Default 1."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it goes out. Default: it stands until stop(), or until its entity is gone."
+    },
+    "foot": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "False leaves out the ring and the light on the ground."
     }
    }
   },
@@ -24179,12 +24265,12 @@
     "near": {
      "type": "number",
      "optional": true,
-     "doc": "Metres it is drawn closer to the camera than it is."
+     "doc": "Metres it is drawn closer to the camera than it is. Below 0: so far behind the body it happens to."
     },
     "away": {
      "type": "number",
      "optional": true,
-     "doc": "Instead of near: it fades for an eye that is nearer than this many metres, so that spray never fills the picture."
+     "doc": "Everything fades for an eye that comes close, the larger the sooner. This says from how many metres on, instead of near."
     },
     "clear": {
      "type": "number",
@@ -24375,6 +24461,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "The air is already full of it when it starts, as with falling leaves."
+    },
+    "far": {
+     "type": "number",
+     "optional": true,
+     "doc": "For fires: metres high. From so far away that its sparks are lost, one bright flame stands for it, which shrinks more slowly than other things do and so is seen across a valley."
     },
     "about": {
      "type": "string",
@@ -29592,7 +29683,7 @@
    }
   },
   "PostSettings": {
-   "doc": "Every knob of the final picture. Looks set these; games may change any of them at any time through g.look.post.",
+   "doc": "Every knob of the final picture. Looks set these; games may change any of them at any time: game({ post: { bloom: 0.9 } }), or g.render.pipeline.post.bloom = 0.9 while playing.",
    "props": {
     "exposure": {
      "type": "number",
@@ -29773,6 +29864,11 @@
      "type": "[number, number, number, number]",
      "optional": false,
      "doc": "Colour laid over the picture, and how much."
+    },
+    "clear": {
+     "type": "number",
+     "optional": false,
+     "doc": "So much of heroes and foes is seen at least through smoke, fire, splashes and flashes, however thick. 0 lets effects hide them."
     }
    }
   },
@@ -33077,7 +33173,7 @@
      "doc": "An hour from 0 to 24, or a name. Default 'afternoon'."
     },
     "weather": {
-     "type": "'snow' | 'dust' | 'clear' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'blizzard' | 'ash'",
+     "type": "'clear' | 'snow' | 'dust' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'blizzard' | 'ash'",
      "optional": true,
      "doc": "Default 'fair': sun and some big clouds."
     },
@@ -34082,7 +34178,12 @@
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": "Default a warning red."
+     "doc": "Default by damage: amber for a scratch, red, crimson for the worst."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health it is going to take. The mark shows how much that is: what takes more has a wider rim with teeth, what would kill the hero a skull."
     },
     "on": {
      "type": "Entity",
@@ -37092,7 +37193,7 @@
    "doc": "Which way a thing is drawn. skin: only its depth, once more after all that is late: see Pipeline.render()."
   },
   "WeatherName": {
-   "is": "'snow' | 'dust' | 'clear' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'blizzard' | 'ash'",
+   "is": "'clear' | 'snow' | 'dust' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'blizzard' | 'ash'",
    "doc": ""
   },
   "XZ": {

@@ -333,7 +333,7 @@ export class Creature extends Entity {
   reach(place: Place, o: CreatureReachOptions = {}): Promise<Entity[]> | false {
     check(o, 'CreatureReachOptions', `${this.label}.reach`); if (place === undefined) fail(`${this.label}.reach() was not told where.`, 'Pass an entity or a place: await boss.reach(hero, { warn: 1 }).'); if (!this.alive || this.grab || this._ice) return false
     const to = toVec(place, new Vector3(), (x, z) => this.g.groundAt(x, z), 'creature.reach'), limb = this.limbFor(o.limb, to), g = this.g, floor = g.physics.ground(to.x, to.z, to.y + 0.6, place instanceof Entity ? place : this); if (floor && to.y - floor.y < 2.5) to.y = floor.y
-    const warn = Math.max(0.05, o.warn ?? 1), size = o.size ?? clamp(this.height * 0.2, 0.5, 4), mark = o.mark === false ? undefined : g.telegraph({ shape: 'circle', at: to, size, seconds: warn + FALL, from: this, ...(o.mark ? { color: o.mark } : {}) })
+    const warn = Math.max(0.05, o.warn ?? 1), size = o.size ?? clamp(this.height * 0.2, 0.5, 4), mark = o.mark === false ? undefined : g.telegraph({ shape: 'circle', at: to, size, seconds: warn + FALL, from: this, damage: o.damage, ...(o.mark ? { color: o.mark } : {}) })
     this.rooted = Math.max(this.rooted, warn + FALL + (o.seconds ?? 0.6)); this.ready = Math.max(this.ready, g.time + warn + FALL + (o.seconds ?? 0.6)); if (this.walker && !this.strafe && Math.abs(angleTo(this.yaw, yawOf(to.x - this.pos.x, to.z - this.pos.z))) > 0.9) this.face(to)
     this.sound(this.cry, 0.4); return new Promise((done) => { this.grab = { limb, to, t: 0, warn, stay: o.seconds ?? 0.6, landed: false, back: 0, size, o, mark, hits: [], done, now: { limb, x: 0, y: 0, z: 0, up: 0, hit: 0, back: 0 } } })
   }

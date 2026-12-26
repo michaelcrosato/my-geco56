@@ -100,7 +100,7 @@ export async function closeBrowser(end) { if (end) over = true; const b = shared
 /** For pages whose pictures nobody looks at. Where there is no graphics card nothing is drawn in them, and a game starts ten times faster; elsewhere this changes nothing. */
 export async function unseen(page, always = false) {
   if (!always && (await browser()).gpu !== 'software') return; await page.addInitScript({ path: path.join(import.meta.dirname, 'blind.js') })
-  page.screenshot = async () => { throw new UsageError('Nothing is drawn on this page, because nobody said that they would look at it, and there is no graphics card.', 'In a test: play(code, { sees: true }).') }
+  page.screenshot = async () => { throw new UsageError('Nothing is drawn on this page, because nobody said that they would look at it.', 'In a test: play(code, { sees: true }).') }
 }
 /** Where nothing is drawn, the shaders that the game has put together are checked here all the same. */
 async function untranslated(page) {

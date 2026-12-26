@@ -86,7 +86,7 @@ export abstract class Peril extends Rigged implements Threat {
     const w = g.range(0, TAU), d = reach * Math.sqrt(g.rng.next()) * 0.85; return new Vector3(m.x + Math.sin(w) * d, m.y, m.z + Math.cos(w) * d)
   }
   /** Marks what is about to be struck. */
-  protected mark(shape: 'circle' | 'line', at: Vector3, size: number | [number, number], seconds: number, dir?: Vector3): Telegraph | undefined { return this.g.telegraph?.({ shape, at: [at.x, at.y + 0.02, at.z], size, seconds, color: this.o.color ?? RED, ...(dir ? { dir: [dir.x, 0, dir.z] } : {}) }) }
+  protected mark(shape: 'circle' | 'line', at: Vector3, size: number | [number, number], seconds: number, dir?: Vector3): Telegraph | undefined { return this.g.telegraph?.({ shape, at: [at.x, at.y + 0.02, at.z], size, seconds, color: this.o.color ?? RED, damage: this.o.damage, ...(dir ? { dir: [dir.x, 0, dir.z] } : {}) }) }
 }
 const build = (make: (m: Maker) => void) => { const m = new Maker(1); make(m); return finishSculpt(m, {}, 8) }
 const lying = (m: Maker, r: number, l: number, o = {}) => m.cylinder(r, l, o).turn(Math.PI / 2, 0, 0)

@@ -98,8 +98,8 @@
     const px = H / (2 * Math.tan(c.fov * Math.PI / 360) * Math.max(0.1, h.pos.distanceTo(c.position))), up = Math.min(1, Math.hypot(a.x - b.x, a.y - b.y) / (tall * px)), long = tall * px * (up + 0.4 * Math.sqrt(1 - up * up)), wide = tall * px * 0.3, box = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - long * 0.35, w: wide * 1.1, h: Math.max(wide, long * 0.7) }
     return { size: long / H, tall: r1(tall), away: r1(h.pos.distanceTo(c.position)), mode: g.camera.mode, box, name: called(h) }
   }
-  /** Takes the hero out of the picture, or puts it back. */
-  window.__gecoHide = (on) => { const g = G(), h = hero(g); if (!h) return; if (on) { h.$was = h.visible; h.visible = false } else h.visible = h.$was ?? true; g._frame(0, 1) }
+  /** Takes the hero out of the picture; or puts it back, for the next one that is drawn. */
+  window.__gecoHide = (on) => { const g = G(), h = hero(g); if (!h) return; if (on) { h.$was = h.visible; h.visible = false; g._frame(0, 1) } else h.visible = h.$was ?? true }
   window.__gecoBody = body
   window.__gecoSeen = () => ({ floats: [...seen.floats].map(([who, x]) => ({ who, ...x })), wins: seen.wins, dares: seen.dares, first: seen.first, alone: seen.alone, resting: resting(), ways: { bare: [...ways.bare], led: ways.led } })
 })()
