@@ -51,6 +51,7 @@ export const hands: MoveSet = {
   plate: on('plate', text`[use] at a plate in the floor: with his foot.`, { press: 0.16, back: 0.1 }, (b, w) => { if (b.at('press')) heave(b, 'press', 0.8); w.moves(b.beat === 'press' ? b.u : 1 - b.u) }, { hands: 0 }),
   drawer: on('drawer', text`[use] at a drawer or a cupboard.`, { pull: 0.32, rest: 0.1 }, (b, w) => { if (b.at('pull')) heave(b, 'pull', 0.35); w.moves(b.beat === 'pull' ? smooth(0, 1, b.u) : 1) }),
   chest: on('chest', text`[use] at a chest: both hands on its lid.`, { lift: 0.5, rest: 0.05 }, (b, w) => { const k = b.beat === 'lift' ? smooth(0, 1, b.u) : 1; if (b.at('lift')) heave(b, 'heave', 0.6); w.moves(k); if (k > 0.55) w.lets(b) /* it falls open by itself */ }),
+  gate: on('gate', text`[use] at a gate that goes up: both hands under it.`, { lift: 0.8, rest: 0.05 }, (b, w) => { const k = b.beat === 'lift' ? long(b, w, 'lift') : 1; if (b.at('lift')) heave(b, 'heave', 1); w.moves(w.o.long ? k : smooth(0, 1, k)); if (k > 0.68) w.lets(b) /* over his head it flies on by itself */ }),
   take: on('take', text`[use] at something small.`, { grab: 0.07, home: 0.16 }),
   put: on('put', text`[use] where something belongs.`, { set: 0.12, home: 0.1 }),
   work: on('work', text`[use] where there is work: both hands are busy.`, { do: 0.5, rest: 0.05 }, (b, w) => {

@@ -29,17 +29,17 @@ function inside(e: Entity | undefined, v: Vector3, place: boolean) { if (!e) ret
 
 // ---- how a thing is worked ----
 /** How hands work a thing; each is a move of that name (sets/hands.ts). What a game does not say is guessed from the thing and from the words on its prompt. */
-export type How = 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'key' | 'cord' | 'plate' | 'door' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'look' | 'knock' | 'touch' | 'talk' | 'sit' | 'push' | 'lift' | 'lie' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give'
+export type How = 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'key' | 'cord' | 'plate' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'look' | 'knock' | 'touch' | 'talk' | 'sit' | 'push' | 'lift' | 'lie' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give'
 /** What the words on a prompt say, the first that fits. 'open' depends on the thing. */
 const SAYS: readonly (readonly [RegExp, How | 'open'])[] = [
   [/\b(talk|speak|ask|greet|chat|trade|buy|sell|shop|hire|pay|bribe)\b/, 'talk'], [/\bknock\b/, 'knock'], [/\b(unlock|key)\b/, 'key'], [/\b(valve|tap|wheel)\b/, 'valve'], [/\b(crank|winch|wind)\b/, 'crank'], [/\bpump\b/, 'pump'], [/\b(bell|cord|rope|chain|curtain)\b/, 'cord'], [/\b(lever|pull)\b/, 'lever'],
-  [/\b(drawer|cupboard|cabinet|locker|fridge|wardrobe)\b/, 'drawer'], [/\b(chest|lid|coffin|safe)\b/, 'chest'], [/\b(door|gate|hatch|enter|leave|exit)\b/, 'door'], [/\b(press|button|call|ring|start|activate|switch|power|turn (on|off)|code|play)\b/, 'button'], [/\b(sleep|lie|nap|to bed)\b/, 'lie'], [/\b(sit|rest)\b/, 'sit'], [/\b(kneel|pray)\b/, 'kneel'], [/\blean\b/, 'lean'],
+  [/\b(drawer|cupboard|cabinet|locker|fridge|wardrobe)\b/, 'drawer'], [/\b(chest|lid|coffin|safe)\b/, 'chest'], [/\b(lift|raise|heave)\b.*\b(gate|grate|shutter|portcullis|barrier)\b/, 'gate'], [/\b(door|gate|hatch|enter|leave|exit)\b/, 'door'], [/\b(press|button|call|ring|start|activate|switch|power|turn (on|off)|code|play)\b/, 'button'], [/\b(sleep|lie|nap|to bed)\b/, 'lie'], [/\b(sit|rest)\b/, 'sit'], [/\b(kneel|pray)\b/, 'kneel'], [/\blean\b/, 'lean'],
   [/\b(read|note|letter|book|map|sign)\b/, 'read'], [/\b(look|see|watch|examine|inspect|study)\b/, 'look'], [/\b(take|pick|grab|collect|loot|gather|get|steal|catch)\b/, 'take'], [/\b(harvest|pluck|reap)\b/, 'pluck'], [/\b(chop|fell|split)\b/, 'chop'], [/\bmine\b/, 'mine'], [/\b(dig|bury|shovel)\b/, 'dig'], [/\b(hammer|forge|nail)\b/, 'hammer'], [/\b(sweep|mop|rake)\b/, 'sweep'], [/\bwater\b/, 'pour'], [/\b(plant|sow)\b/, 'plant'], [/\b(eat|bite)\b/, 'eat'], [/\bdrink\b/, 'drink'],
   [/\b(put|place|drop|insert|fit|plug|load|hang|set|give|feed|fill|pour)\b/, 'put'], [/\bopen\b/, 'open'],
   [/\b(cook|stir|work|repair|fix|mend|build|forge|brew|craft|mix|clean|wash|search|dig|chop|mine|plant|water|heal|help|free|untie|tie|cut|saw|light|kindle|relight|burn|charge)\b/, 'work'],
 ]
 /** Parts of a model by the names that they have, for each way of working it, and the way they speak for by themselves. */
-const PARTS: Partial<Record<How, RegExp>> = { valve: /wheel|valve|tap/, crank: /crank/, pump: /pump/, button: /button|knob|cap/, chest: /^lid|cover/, drawer: /drawer|tray/, door: /^door|leaf|gate/, cord: /cord|rope|chain|bell/, key: /key|lock/, lever: /lever|arm|handle|stick|switch/ }
+const PARTS: Partial<Record<How, RegExp>> = { valve: /wheel|valve|tap/, crank: /crank/, pump: /pump/, button: /button|knob|cap/, chest: /^lid|cover/, drawer: /drawer|tray/, door: /^door|leaf|gate/, gate: /gate|grate|shutter|portcullis/, cord: /cord|rope|chain|bell/, key: /key|lock/, lever: /lever|arm|handle|stick|switch/ }
 /** Where such a part has another name, it is one of these. */
 const ALSO: Partial<Record<How, RegExp>> = { valve: PARTS.lever, crank: /wheel|handle|arm/, pump: PARTS.lever, button: PARTS.lever, chest: /door|top/, drawer: /door|lid/, door: /lid/, cord: PARTS.lever, lever: /crank|pump/ }
 
@@ -128,9 +128,9 @@ const grip = (host: Grip['host'], palm: Grip['palm'], at: Vector3, out: Vector3,
 /** The axis along which a box is thinnest, and the ends of it. */
 const thin = (b: Box3) => { const s = b.getSize(_s); return s.x < s.y && s.x < s.z ? 'x' : s.z <= s.y ? 'z' : 'y' }
 /**
- * Finds where his hands go. him: the place of his shoulders, seen from the thing in its own axes, in metres; feet: how high it is on; tall: how high his shoulders are over that. mark: the place that the game names.
+ * Finds where his hands go. him: the place of his shoulders, seen from the thing in its own axes, in metres; feet: how high it is on; tall: how high his shoulders are over that. mark: the place that the game names. least: how low over his feet he can heave at something.
  */
-export function spotOn(e: Entity, how: How, him: Vector3, feet: number, tall: number, mark?: readonly number[]): Spot {
+export function spotOn(e: Entity, how: How, him: Vector3, feet: number, tall: number, mark?: readonly number[], least = 0.2 * tall): Spot {
   const s = shapeOf(e), { box } = s, name = mark ? undefined : pieceFor(s, how), piece = name !== undefined ? s.pieces.get(name)! : undefined, part = piece && new PartKnob(e, name!, piece.rest), size = box.getSize(new Vector3()), mid = box.getCenter(new Vector3()), high = feet + 0.8 * tall
   const side = () => { const d = new Vector3(him.x - mid.x, 0, him.z - mid.z); return Math.abs(d.x) / Math.max(0.1, size.x) > Math.abs(d.z) / Math.max(0.1, size.z) ? new Vector3(Math.sign(d.x) || 1, 0, 0) : new Vector3(0, 0, Math.sign(d.z) || 1) }
   /** Which way he is, seen from the part, and that along one of its own axes. */
@@ -154,6 +154,13 @@ export function spotOn(e: Entity, how: How, him: Vector3, feet: number, tall: nu
     // The edge across from the hinge, one hand near each corner.
     const b = piece.box, w = b.getSize(new Vector3()), far = Math.abs(b.max.z) > Math.abs(b.min.z) ? 1 : -1, z = far > 0 ? b.max.z : b.min.z, x = Math.min(0.24, 0.32 * w.x), y = b.min.y + 0.35 * w.y, at = (k: number) => grip(part, 'hook', new Vector3(b.min.x + w.x / 2 + k * x, y, z), new Vector3(0, -0.5, far), new Vector3(1, 0, 0)), left = seen!.z * far > 0 ? 1 : -1 // whoever stands before it has +x on his right
     return { left: at(-far * left), right: at(far * left), both: w.x > 0.3, part, axis: new Vector3(1, 0, 0).transformDirection(piece.rest), by: -1.7 * far }
+  }
+  if (how === 'gate') {
+    // By its lower edge, a hand on either side of him. It goes up until he can walk through below it.
+    const b = piece?.box ?? box, w = b.getSize(new Vector3()), c = b.getCenter(new Vector3()), z = w.x < w.z ? 'x' : 'z', k = z === 'x' ? 'z' : 'x', at = seen ?? him, far = Math.min(0.28, 0.36 * w[k]), x = Math.min(b.max[k] - far, Math.max(b.min[k] + far, at[k])), face = Math.sign(at[z] - c[z]) || 1, left = z === 'z' ? -face : face
+    const edge = c.clone().setY(b.min.y); if (piece) edge.applyMatrix4(piece.rest); const y = b.min.y + Math.min(0.3 * w.y, Math.max(0, feet + least - edge.y))
+    const place = (s: number) => { const p = c.clone(), out = new Vector3(0, -1, 0); p[k] = x + s * far; p[z] += 0.4 * face * w[z]; p.y = y; out[z] = 0.5 * face; return grip(part ?? e, 'hook', p, out, new Vector3().setComponent('xyz'.indexOf(k), 1)) }
+    return { left: place(left), right: place(-left), both: true, part, slides: true, axis: UP, by: feet + 1.5 * tall - edge.y }
   }
   if (piece && (how === 'button' || how === 'drawer' || how === 'door' || how === 'key')) {
     const b = piece.box, w = b.getSize(new Vector3()), c = b.getCenter(new Vector3()), a = how === 'door' || how === 'drawer' && w.x < 0.8 * w.y ? (w.x < w.z ? 'x' : 'z') : how === 'drawer' ? 'z' : thin(b), out = new Vector3().setComponent('xyz'.indexOf(a), 1); if (out.dot(seen!.clone().sub(c)) < 0) out.negate(); const at = c.clone(); at[a] = out[a] > 0 ? b.max[a] : b.min[a]

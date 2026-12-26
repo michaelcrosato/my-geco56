@@ -20,9 +20,10 @@ export class Work {
   readonly how: How; /** Where his hands go: found anew from where he is until they set out. A seat has none. */ spot!: Spot
   /** The way he still has to turn to. */ turn?: number; /** Seconds since the press, and when his hands set out for it. */ t = 0; out = -1; /** How long they are on their way. */ way = 0.16; /** Metres over the ground from which they get there: how near one comes to it. */ near = 0; /** Seconds that he has stood before it. */ still = 0; /** Did the stick rest when he set out for it? */ rests = false
   /** Of what takes a while: how far it has come, 0 to 1, and the step on which the button was last held. */ got = 0; held = -1
+  /** So many seconds after the press he gives it up, and what it does happens if the game has said how: what is heavy and lies on the ground takes longer. */ readonly last: number
   /** Has it done what it does? */ over = false; /** Share of his speed that it leaves to his legs, if that is not what its move says. */ legs?: number; /** The hands that he has on it. */ readonly limbs: LimbName[] = []
   /** The part that moves under his hands, if the game says how it is worked, and how it stood. */ private part?: { ob: Object3D; q: Quaternion; p: Vector3 }; private readonly turned = new Quaternion()
-  constructor(readonly e: Entity, readonly o: Use = {}) { this.how = o.how ?? guess(e, o.label) }
+  constructor(readonly e: Entity, readonly o: Use = {}) { this.how = o.how ?? guess(e, o.label); this.last = this.how === 'gate' ? 1.1 : TRY }
   does() { if (!this.over) { this.over = true; this.o.run?.() } }
   /** Is the button still held? */ get on() { return this.held >= this.e.g.clock.tick - 1 }
   /** Moves the part under his hands, 0 to 1 of its way; a lever that is down goes up again. */
@@ -45,7 +46,7 @@ const bends = (b: Body, d: number, y: number) => { const more = Math.hypot(d, y 
 /** Finds where his hands go, from where he is now. */
 export function seek(b: Body, w: Work) {
   const { e } = w; if (w.how === 'door' && 'latch' in e && latches(b, w, e as Door)) return; const at = e.parent ? e.place : e.pos; _r.identity(); for (let x: Entity | undefined = e; x; x = x.parent) _r.premultiply(x.quat); const him = _p.set(b.pos.x - at.x, b.pos.y + b.shoulder - at.y, b.pos.z - at.z).applyQuaternion(_q.copy(_r).invert())
-  w.spot = spotOn(e, w.how, him.clone(), b.pos.y - at.y, b.shoulder, w.o.grip); if (w.how === 'key') { const g = w.spot.left; w.spot.left = w.spot.right = { host: new TwistKnob(e, g), kind: 'point', palm: 'bar', at: { x: 0, y: 0, z: 0 }, out: { x: 0, y: 0, z: 1 }, along: { x: 1, y: 0, z: 0 } } }
+  w.spot = spotOn(e, w.how, him.clone(), b.pos.y - at.y, b.shoulder, w.o.grip, (b.arm > 0.3 * b.h ? 0.2 : 0.55 /* short legs come with short arms */) * b.shoulder); if (w.how === 'key') { const g = w.spot.left; w.spot.left = w.spot.right = { host: new TwistKnob(e, g), kind: 'point', palm: 'bar', at: { x: 0, y: 0, z: 0 }, out: { x: 0, y: 0, z: 1 }, along: { x: 1, y: 0, z: 0 } } }
 }
 /** A door offers its latches. Who comes at a run or a walk pushes the leaf beside it with his palm, who stands before it takes hold of it. */
 function latches(b: Body, w: Work, d: Door): boolean {
@@ -76,13 +77,13 @@ export const calms = (b: Body) => { const w = b.work!; if (!w.rests && !b.lead &
  * first: the beat in which they take hold, when what it does begins.
  */
 export function onIt(b: Body, first: string): boolean | '' {
-  const w = b.work, l = b.now; if (!w || !w.e.alive && !w.over) return ''; w.t += STEP; calms(b); if (w.turn !== undefined && !b.lead && b.pad.push < 0.15) { const a = wrapAngle(w.turn - b.yaw), s = 14 * STEP; b.yaw += clamp(a, -s, s); if (Math.abs(a) <= s) w.turn = undefined } if (w.t >= (w.o.own ? TRY : SOON) - 1e-6 || !b.flows) w.does()
+  const w = b.work, l = b.now; if (!w || !w.e.alive && !w.over) return ''; w.t += STEP; calms(b); if (w.turn !== undefined && !b.lead && b.pad.push < 0.15) { const a = wrapAngle(w.turn - b.yaw), s = 14 * STEP; b.yaw += clamp(a, -s, s); if (Math.abs(a) <= s) w.turn = undefined } if (w.t >= (w.o.own ? w.last : SOON) - 1e-6 || !b.flows) w.does()
   if (w.out < 0) {
     if (!w.e.alive) return ''; l.t = 0; if (w.t > STEP * 1.5 && b.speed > 0.5) seek(b, w); const d = off(b, w), far = Math.max(w.near, 0.94 * reachOf(b, _v.y, true)); w.way = clamp(WAY[0] + WAY[2] * Math.abs(_v.y - b.pos.y - 0.75 * b.shoulder) * 1.78 / b.h, WAY[0], WAY[1]); if (l.x.m.beats?.reach) l.stretch = 1
-    if (d > far + b.speed * w.way * 0.85) return w.t > TRY ? '' : false; w.out = w.t; grasp(b, w); if (b.speed > 1 && _v.y - b.pos.y < 0.5 * b.shoulder) b.jolt('scoop', clamp(1.3 - (_v.y - b.pos.y) / b.shoulder)); return false
+    if (d > far + b.speed * w.way * 0.85) return w.t > w.last ? '' : false; w.out = w.t; grasp(b, w); if (b.speed > 1 && _v.y - b.pos.y < 0.5 * b.shoulder) b.jolt('scoop', clamp(1.3 - (_v.y - b.pos.y) / b.shoulder)); return false
   }
   if (b.beat === 'reach') {
-    const d = off(b, w), y = _v.y, stands = !!b.lead || b.pad.push < 0.15; w.still = !b.lead && b.speed < 0.3 ? w.still + STEP : 0; if (w.t - w.out < w.way - STEP || w.t < TRY && (d > Math.max(w.near, reachOf(b, y, true)) || stands && (b.lead || w.still < bends(b, d, y)))) l.t = Math.min(l.t, l.x.ends[0] - 1.5 * STEP); return false
+    const d = off(b, w), y = _v.y, stands = !!b.lead || b.pad.push < 0.15; w.still = !b.lead && b.speed < 0.3 ? w.still + STEP : 0; if (w.t - w.out < w.way - STEP || w.t < w.last && (d > Math.max(w.near, reachOf(b, y, true)) || stands && (b.lead || w.still < bends(b, d, y)))) l.t = Math.min(l.t, l.x.ends[0] - 1.5 * STEP); return false
   }
   if (b.at(first)) w.does(); if (w.e.alive && b.t > l.x.ends[0] && (off(b, w) > Math.max(w.near, reachOf(b, _v.y, true)) + 0.3)) return ''; return true
 }

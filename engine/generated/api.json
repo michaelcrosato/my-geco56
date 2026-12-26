@@ -39459,7 +39459,7 @@
    "doc": ""
   },
   "How": {
-   "is": "'key' | 'plate' | 'plant' | 'mine' | 'button' | 'lie' | 'touch' | 'look' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'pluck' | 'eat' | 'drink' | 'give'",
+   "is": "'key' | 'plate' | 'plant' | 'mine' | 'button' | 'lie' | 'touch' | 'look' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'pluck' | 'eat' | 'drink' | 'give'",
    "doc": "How hands work a thing; each is a move of that name (sets/hands.ts). What a game does not say is guessed from the thing and from the words on its prompt."
   },
   "HubGenre": {

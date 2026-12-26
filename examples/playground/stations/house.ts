@@ -80,6 +80,7 @@ export const house: Station[] = [
     } }),
   station({ id: 'carry', at: [17, -24.4], face: BACK, from: [2.4, 3.2], post: [4.2, 4.2], sign: 'Pick it up', moves: ['lift', 'toss', 'set_down'], say: 'One hand, two hands, over your head. Then knock down the tins.', show: 'run 0.26, stop 0.05, use, wait 1, run 0.2, use, stop 0.5, left+run 0.24, stop 0.05, use, wait 1.2, back+run 0.6, use, stop 0.6', build: tins }),
   station({ id: 'crates', at: [24.6, -25.4], face: BACK, from: [0, 3], post: [-1, 2], sign: 'Crates', moves: ['push', 'pull', 'drag'], say: 'Push the crate onto the red plate, and the gate stays open. Hold [use] to pull it back.', show: 'run 3.4, stop 0.4, use+back+run 1.7, stop 0.5', build: crates }),
+  station({ id: 'gate', at: [22.7, -28.6], face: -LEFT, from: [3, 0], post: [2.6, -1.5], sign: 'Heave ho', moves: ['gate'], say: 'Lift it and run through: it comes down again.', show: 'run 0.26, stop 0.05, use, wait 1.1, run 0.9, stop 0.6' }),
   station({ id: 'work', at: [18.6, -29.8], face: BACK, from: [0, 2.2], post: [-1.25, 2.7], sign: 'Odd jobs', moves: ['chop', 'mine', 'dig', 'hammer', 'sweep'], say: 'Hold [use] and go on.', show: 'run 0.2, stop 0.05, use 2.2, wait 0.7, left+run 0.42, stop 0.05, use, wait 1.1, right+run 0.78, stop 0.05, use, wait 1.2, back+run 0.4', build: jobs }),
 
   // ---- all of it in one run ----
@@ -128,10 +129,16 @@ function tins(y: Yard) {
 /** A crate, a sack, and a gate that a weight on the plate holds open. */
 function crates(y: Yard) {
   const { g } = y, crate = g.box({ pos: y.to(0, 0.5, 0.6), size: 1, mat: 'planks_oak', body: 'dynamic', mass: 60, ...SMALL }); thing(y, [1.9, 0, -0.4], (m) => { m.paint('#c9a873', 'paint'); m.box(0.7, 0.4, 1, 0.16).at(0, 0.2, 0); m.box(0.24, 0.14, 0.2, 0.05).at(0, 0.24, 0.56) }, { body: 'dynamic', mass: 45, name: 'sack' })
-  y.block('stone', [0, 0.02, -3.2], [1.5, 0.04, 1.5]).block('push', [0, 0.045, -3.2], [1.2, 0.05, 1.2]); const [px, , pz] = y.to(0, 0, -3.2), gate = thing(y, [-1.9, 0, -3.2], (m) => { m.paint('#4a4d55', 'paint'); for (let i = -3; i <= 3; i++) m.cylinder(0.028, 2).at(0, 1, i * 0.24); for (const up of [0.4, 1.7]) m.box(0.07, 0.08, 1.6).at(0, up, 0) }, { name: 'gate', body: 'kinematic' }); for (const s of [-1, 1]) y.block('rubble', [-1.9, 1.1, -3.2 + s * 1.1], [0.4, 2.2, 0.5])
-  // The gate sinks while the crate is on its plate. Pushed away for good the crate comes back.
-  const at = crate.pos.clone(); let on = false, far = 0
-  crate.update = (dt) => { const c = crate.pos, is = Math.abs(c.x - px) < 0.7 && Math.abs(c.z - pz) < 0.7; if (is !== on) { on = is; g.sfx('impact_metal', { at: gate, volume: 0.5, pitch: 0.7 }); if (on) ding(y, gate) } gate.pos.y += clamp((on ? -1.9 : 0) - gate.pos.y, -3 * dt, 2 * dt); far = c.distanceTo(at) > 6 ? far + dt : 0; if (far > 3) { far = 0; crate.vel.set(0, 0, 0); c.copy(at); crate.quat.identity(); crate._snap() } }
+  y.block('stone', [0, 0.02, -3.2], [1.5, 0.04, 1.5]).block('push', [0, 0.045, -3.2], [1.2, 0.05, 1.2]); const [px, , pz] = y.to(0, 0, -3.2), [gx] = y.to(-1.9, 0, 0)
+  const gate = thing(y, [-1.9, 0, -3.2], (m) => { m.paint('#4a4d55', 'paint'); for (let i = -3; i <= 3; i++) m.cylinder(0.028, 1.94).at(0, 1.12, i * 0.24); for (const up of [0.16, 1.1, 2.05]) m.box(0.07, 0.08, 1.6).at(0, up, 0) }, { name: 'gate', body: 'kinematic' })
+  for (const s of [-1, 1]) y.block('rubble', [-1.9, 2.05, -3.2 + s * 1.1], [0.4, 4.1, 0.5]); y.block('stone', [-1.9, 4.22, -3.2], [0.54, 0.26, 2.9])
+  // Up it goes by hand, for as long as somebody is under it and a little longer, and for good while the crate is on its plate. Pushed away for good the crate comes back.
+  const at = crate.pos.clone(); let on = false, far = 0, up = 0, falls = 0; g.use(gate, { label: 'Lift', how: 'gate', when: () => gate.pos.y < 0.3, run: () => { up = 1.6 } })
+  const under = (e: Entity | undefined) => !!e && Math.abs(e.pos.x - gx) < 0.6 && Math.abs(e.pos.z - pz) < 1
+  crate.update = (dt) => {
+    const c = crate.pos, is = Math.abs(c.x - px) < 0.7 && Math.abs(c.z - pz) < 0.7; if (is !== on) { on = is; if (on) ding(y, gate) } far = c.distanceTo(at) > 6 ? far + dt : 0; if (far > 3) { far = 0; crate.vel.set(0, 0, 0); c.copy(at); crate.quat.identity(); crate._snap() }
+    up -= dt; const was = gate.pos.y, open = on || up > 0 || was > 0.5 && (under(g.player.entity) || under(g.state.double)); falls = open ? 0 : falls + 14 * dt; gate.pos.y = open ? Math.min(1.95, was + 2.5 * dt) : Math.max(0, was - falls * dt); if (was > 0 && gate.pos.y === 0) g.sfx('impact_metal', { at: gate, volume: 0.6, pitch: 0.7 })
+  }
 }
 
 /** A log, a rock and an anvil. */

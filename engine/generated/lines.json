@@ -1887,6 +1887,7 @@
 "use_at_a_chest.yl7q": {"line":"[use] at a chest: both hands on its lid.","of":["moveNamed()"]},
 "use_at_a_crank.2b7q": {"line":"[use] at a crank.","of":["moveNamed()"]},
 "use_at_a_drawer.rwqm": {"line":"[use] at a drawer or a cupboard.","of":["moveNamed()"]},
+"use_at_a_gate.xw2k": {"line":"[use] at a gate that goes up: both hands under it.","of":["moveNamed()"]},
 "use_at_a_lever.0t4d": {"line":"[use] at a lever.","of":["moveNamed()"]},
 "use_at_a_lock.2jbr": {"line":"[use] at a lock.","of":["moveNamed()"]},
 "use_at_a_plate.a8oc": {"line":"[use] at a plate in the floor: with his foot.","of":["moveNamed()"]},
