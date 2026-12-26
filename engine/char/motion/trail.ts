@@ -5,6 +5,7 @@
 import { Vector3 } from 'three'
 import type { Entity } from '../../core/entity'
 import { clamp, damp, fxRng, lerp, smooth } from '../../core/math'
+import type { Game } from '../../game'
 import { t as text } from '../../ui/lines'
 import { copy } from './cue'
 import type { Feels, HeroHabit, Met } from './habits'
@@ -26,7 +27,7 @@ export const moves = (e?: Entity) => !!e?.body && e.body.kind !== 'static'
 const _p = new Vector3()
 /** What is heard of a hand that runs along something, by what that is made of, and how much of it a controller lets one feel. */
 const RUBS: Record<string, readonly [string, number]> = { stone: ['rub_stone', 0.07], wood: ['rub_wood', 0.05], metal: ['rub_metal', 0.025], glass: ['rub_glass', 0.015], grass: ['rub_leaves', 0.045], leaves: ['rub_leaves', 0.045], carpet: ['rub_cloth', 0.02], snow: ['rub_cloth', 0.02] }, made = new WeakMap<Entity, readonly [string, number]>()
-function rubOf(f: Feels, e?: Entity) { let r = e && made.get(e); if (!r) { r = RUBS[e && f.who.g.audio?.madeOf(e) || 'stone'] ?? RUBS.stone; if (e) made.set(e, r) } return r }
+function rubOf(g: Game, e?: Entity) { let r = e && made.get(e); if (!r) { r = RUBS[e && g.audio?.madeOf(e) || 'stone'] ?? RUBS.stone; if (e) made.set(e, r) } return r }
 
 /** What one hand knows of what it runs along. */
 class Trail {
@@ -47,8 +48,10 @@ class Trail {
     if (on) return w || !this.met && f.t < SEES + 0.12 ? this : undefined
     // Not for a post, nor for the last yard of a wall.
     const again = f.side(s, this.low ? this.last.y - at.y - 0.05 * k : high, LASTS * speed + 0.1, 0.9 * k); if (!again || again.out.dot(n) < 0.8) return
-    this.off = this.gone = this.rest = this.spot.y = 0; this.met = false; this.up = (0.915 + fxRng.range(-0.03, 0.02)) * size.shoulder; this.patient = fxRng.range(1.4, 3.2); return this
+    this.off = this.gone = this.rest = this.spot.y = 0; this.met = false; this.up = (0.915 + fxRng.range(-0.03, 0.02)) * size.shoulder; this.patient = fxRng.range(1.4, 3.2); this.order(f); return this
   }
+  /** Has its sounds made while the hand is on its way there: the first time that takes a moment. */
+  private order({ who }: Feels) { const bank = who.player && who.g.audio?.mixer.bank; if (!bank) return; for (const n of ['pat', rubOf(who.g, this.host)[0]]) for (const t of bank.def(n)?.takes ?? []) void bank.load(t, false, true) }
   /** Rails and crates: two of the sloping lines at a time until one meets something, and then its side. */ private line = 0
   private below(f: Feels, s: Side) {
     const { at, on, left, reach: k, size, speed } = f, side = s ? -1 : 1, x = 0.2 * k, a = SEES * speed; for (let n = 0; n < 2; n++) {
@@ -90,7 +93,7 @@ class Trail {
   /** The loop of its sound, as it is set now, and when a controller shook last. */ private sound?: ReturnType<Feels['who']['g']['sfx']>; private readonly how = { volume: 0, pitch: 1 }; private rub = RUBS.stone; private shook = 0
   /** A brushing that rises with his speed, of what he runs along; and in a controller a little of it. Only for whom somebody plays. */
   hear(f: Feels, share: number) {
-    const { g, player } = f.who, { how } = this; if (!player || !g.sfx) return; const lies = f.lasts && share >= 1 && this.met && !this.gone && !this.rest, k = clamp(f.speed / 8), rub = lies ? rubOf(f, this.host) : this.rub
+    const { g, player } = f.who, { how } = this; if (!player || !g.sfx) return; const lies = f.lasts && share >= 1 && this.met && !this.gone && !this.rest, k = clamp(f.speed / 8), rub = lies ? rubOf(g, this.host) : this.rub
     if (this.sound && (!lies || rub !== this.rub)) this.hush(); if (!lies) return; const volume = 0.25 + 0.85 * k, pitch = 0.7 + 0.5 * k
     if (!this.sound) { this.rub = rub; how.volume = volume; how.pitch = pitch; g.sfx('pat', { at: f.who, volume: 0.5 + k }); this.sound = g.sfx(rub[0], { at: f.who, loop: true, volume, pitch, fade: 0.06 }) }
     else if (Math.abs(volume - how.volume) > 0.04 || Math.abs(pitch - how.pitch) > 0.02) { how.volume = volume; how.pitch = pitch; this.sound.set(how) }

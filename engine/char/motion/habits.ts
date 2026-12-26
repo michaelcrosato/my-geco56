@@ -82,7 +82,7 @@ const palms: HeroHabit = {
     // Steps are no wall: the lowest of them stands nearer than what is higher up.
     if (!on) { const low = f.ray(at.x, at.y + 0.2 * k, at.z, d.x, 0, d.z, gap / face + 0.1); if (low && (at.x - low.at.x) * m.out.x + (at.z - low.at.z) * m.out.z < gap - 0.12) return }
     // A low wall takes the hands on its edge.
-    if (!on) { const h = 1.05 * size.shoulder, t = f.ray(w.at.x - out.x * 0.05, at.y + h, w.at.z - out.z * 0.05, 0, -1, 0, h - y); m.high = t && t.out.y > 0.8 ? t.at.y - at.y : 0 } return m
+    if (!on) { const h = 1.05 * size.shoulder, t = f.ray(m.at.x - m.out.x * 0.05, at.y + h, m.at.z - m.out.z * 0.05, 0, -1, 0, h - y); m.high = t && t.out.y > 0.8 ? t.at.y - at.y : 0 } return m
   },
   at: (f, s, m, g) => { const { at, reach: k, size } = f, n = m.out, gap = (at.x - m.at.x) * n.x + (at.z - m.at.z) * n.z, low = m.high > 0, x = (s ? -1 : 1) * (size.wide + 0.05 * k), y = low ? m.high : (0.9 + (s ? 0.03 : 0)) * size.shoulder, z = low ? gap + 0.05 * k : gap; g.kind = 'point'; g.palm = 'flat'; if (low) { g.out.x = g.out.z = 0; g.out.y = 1 } else copy(g.out, n); g.at.x = at.x - n.x * z - n.z * x; g.at.y = at.y + y; g.at.z = at.z - n.z * z + n.x * x },
   lay: (f, _s, share, add) => { const push = f.speed < 1 ? 1 : 0.4; add.bend += 0.16 * push * share; add.down += 0.05 * push * share },
@@ -113,13 +113,13 @@ const beam: HeroHabit = {
 }
 /** With his toes over an edge: his arms go round, his chest pulls back, and he looks down. After a while he has his balance. */
 const teeter: HeroHabit = {
-  say: text`Stop on the very edge.`, limb: 'arms', after: 0.05, out: 0.12, back: 0.35, mind: () => ({ way: 0, turn: 0, had: false, late: 0, hand: 1 }),
+  say: text`Stop on the very edge.`, limb: 'arms', after: 0.05, out: 0.12, back: 0.35, mind: () => ({ way: 0, turn: 0, had: false, hand: 1 }),
   want: (f, _s, on) => {
-    const { cue, at, stood, mind: m, who } = f; if (cue.on !== 'ground' || cue.going || cue.asked > 0.1) { m.had = false; return false } if (m.had || stood > 2.4) return false
+    const { cue, at, stood, mind: m } = f; if (cue.on !== 'ground' || cue.going || cue.asked > 0.1) { m.had = false; return false } if (m.had || stood > 2.4) return false
     // One of eight ways a time: is there nothing where the next step would be?
     const w = on ? m.way : m.turn++ * Math.PI / 4; if (!on && Math.abs(Math.sin(w) * f.left.x + Math.cos(w) * f.left.z) > 0.6 && f.senses.width() < HELP.beam[0] * f.k) return // beside a beam there is nothing anyway
     const d = HELP.teeter[1] * 1.3 * f.k, y = 0.3 * f.k; if (f.ray(at.x + Math.sin(w) * d, at.y + y, at.z + Math.cos(w) * d, 0, -1, 0, y + HELP.teeter[0] * f.k)) { if (!on && stood < 0.6) return; m.had = !on; return false }
-    if (!on) { m.way = w; m.late = who.g.time; m.hand = fxRng.next() < 0.5 ? 1 : -1 } if (f.t > 1.5) { m.had = true; return false } return m
+    if (!on) { m.way = w; m.hand = fxRng.next() < 0.5 ? 1 : -1 } if (f.t > 1.5) { m.had = true; return false } return m
   },
   pose: (f, p) => {
     const { mind: m, on, left } = f, t = f.t * (1 + 0.25 * f.t), k = clamp(1.25 - f.t / 1.5), ahead = Math.sin(m.way) * on.x + Math.cos(m.way) * on.z, aside = Math.sin(m.way) * left.x + Math.cos(m.way) * left.z, a = -9.5 * t * (ahead < -0.3 ? -1 : 1), b = a + 2.6 * m.hand
@@ -180,7 +180,7 @@ class Doing {
   on = false; /** Seconds since it took hold, for which it has had a reason, and since it had the last one. */ t = 0; ripe = 0; lost = 0; share = 0; found: unknown; readonly mind: object
   /** For each hand. */ readonly grips = [0, 1].map((): Grip => ({ host: undefined, kind: 'point', at: { x: 0, y: 0, z: 0 }, out: { x: 0, y: 0, z: 1 }, palm: 'flat' }))
   /** The arms it needs: 1 the left one, 2 the right one. */ readonly arms: number; /** The same for his other hand. */ twin?: Doing
-  /** Grows with each time that was hardly worth it, and goes by and by: whoever comes past crate after crate leaves his hands down. */ shy = 0
+  /** Grows with each time that was hardly worth lifting one hand for, and goes by and by: whoever comes past crate after crate leaves it down. */ shy = 0
   constructor(readonly name: Habit, readonly h: HeroHabit & Required<Pick<HeroHabit, 'want'>>, readonly s: Side) { this.mind = h.mind?.() ?? {}; this.arms = h.limb === 'arms' ? 3 : h.limb === 'arm' ? 1 << s : 0 }
 }
 export class Habits implements Feels {
@@ -196,7 +196,7 @@ export class Habits implements Feels {
     for (const x of this.all) {
       // What does not last yet is looked for in every second picture, first for the one hand, then for the other.
       const { h, s } = x, may = has[x.name] && ((h.air ? arms | waved : arms) & x.arms) === x.arms, looks = x.on || (this.turn + s & 1) === 0; this.lasts = x.on; this.t = x.t; this.lost = x.lost; this.share = x.share; this.mind = x.mind; this.other = !!x.twin?.on; this.arms = arms; x.shy = Math.max(0, x.shy - dt / 9); if (!x.on && !looks && !x.share) continue
-      const found = may && looks ? h.want(this, s, x.on) : undefined
+      this.dt = x.on ? dt : 2 * dt; const found = may && looks ? h.want(this, s, x.on) : undefined; this.dt = dt
       if (x.on) { x.t += dt; x.lost = found ? 0 : x.lost + dt; if (found) x.found = found; if (!may || found === false || x.lost > (h.patience ?? 0)) this.ends(x) }
       else if (looks) { x.ripe = found ? x.ripe + 2 * dt : 0; if (found && x.ripe >= (h.after ?? 0) + 0.3 * x.shy) { x.on = true; x.t = x.lost = x.ripe = 0; x.found = found } }
       x.share = x.on ? Math.min(1, x.share + dt / h.out) : Math.max(0, x.share - dt / (h.back * ((x.mind as { heavy?: number }).heavy ?? 1))); this.lasts = x.on; this.t = x.t; this.lost = x.lost; this.share = x.share
@@ -204,7 +204,7 @@ export class Habits implements Feels {
       if (!x.share) continue; const share = smooth(0, 1, x.share); h.lay?.(this, s, share, this.springs.laid); if (h.pose) { const much = h.pose(this, this.posture, this.size) ?? 1; if (much > 0) { strike(p, this.posture.share(share * much), false); p.stand() } if (this.moved || this.heels || this.line) this.over(p) }
     }
   }
-  private ends(x: Doing) { x.on = false; if (x.t < 0.8) x.shy = Math.min(4, x.shy + 1); if (x.h.at) for (let i = 0; i < 2; i++) if (x.arms >> i & 1) { const l = this.limbs.all[HANDS[i]]; if (l.grip === x.grips[i] && !this.cue.holds[HANDS[i]] /* a rule takes over from there */) l.drop(x.h.back) } x.h.hush?.(x.mind) }
+  private ends(x: Doing) { x.on = false; if (x.t < 0.8 && x.h.limb === 'arm') x.shy = Math.min(4, x.shy + 1); if (x.h.at) for (let i = 0; i < 2; i++) if (x.arms >> i & 1) { const l = this.limbs.all[HANDS[i]]; if (l.grip === x.grips[i] && !this.cue.holds[HANDS[i]] /* a rule takes over from there */) l.drop(x.h.back) } x.h.hush?.(x.mind) }
   /** Does any of them last? */ get busy() { for (const x of this.all) if (x.on) return true; return false }
   clear() { for (const x of this.all) { if (x.on) this.ends(x); x.share = x.ripe = 0 } }
 

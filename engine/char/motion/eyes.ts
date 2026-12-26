@@ -39,4 +39,4 @@ class Eyes {
     if (best) { this.what = best; this.long = (best.actor ? fxRng.range(1.3, 2.8) : fxRng.range(0.7, 1.4)) * (f.speed > 4 ? 0.5 : 1); this.seen.set(best, now + this.long + fxRng.range(7, 16)) }
   }
 }
-export const look: HeroHabit = { say: text`Turn, or go past somebody.`, limb: 'head', out: 0.1, back: 0.1, mind: () => new Eyes(), want: (f) => { if (!f.gazing) (f.mind as Eyes).find(f); return undefined } }
+export const look: HeroHabit = { say: text`Turn, or go past somebody.`, limb: 'head', out: 0.1, back: 0.1, mind: () => new Eyes(), want: (f) => { if (!f.gazing) (f.mind as Eyes).find(f); return f.gazing } }

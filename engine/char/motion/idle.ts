@@ -16,7 +16,7 @@ export type Mood = 'calm' | 'merry' | 'stern' | 'sad' | 'afraid' | 'tired' | 'hu
 interface Fidget {
   /** How long it takes, and the arms it needs: 1 the left one, 2 the right one. */ seconds: number; arms: 0 | 2 | 3
   /** How much he likes it in each mood; 1 in those that are not named, or 0 if only is set. */ likes?: Partial<Record<Mood, number>>; only?: true
-  /** A hand goes to his face: not for big heads. */ face?: true
+  /** His hands go to places of his body: only for those who are built like a person, not for toys with round bodies and big heads. */ person?: true
   /** t: seconds since it began. k: how far he goes this time, about 1. */ pose(p: Posture, b: Size, t: number, k: number): void
   lay?(t: number, add: Six): void
   /** What he looks at meanwhile: to the side of his free hand, up and ahead of his feet, in heights of the hips. */ eyes?: readonly [number, number, number]
@@ -32,37 +32,41 @@ const HANDS_X = [0, 1.6, 0.45, 0.75, 1, 0.42, 2.35, 0.42, 2.75, 3.7, 3.25, 1.7] 
 const SIGH = [0, 0, 0.9, -1, 1.9, 1, 3.6, 0.6] as const, SWEEP = [0.35, 0, 0.75, 1, 0.95, 0, 1.35, 1, 1.55, 0.6] as const, KICK = [0, 0, 0.35, -1, 0.58, 1, 0.75, 0.75, 1.15, 0] as const, TIPTOE = (t: number) => 0.5 - 0.5 * Math.cos(t * TAU / 1.4), YAWN = (t: number) => smooth(0.4, 1.1, t) * smooth(2.5, 1.9, t)
 export const FIDGETS: Record<string, Fidget> = {
   // Hands up before his chest and over his head, on his toes, to one side and to the other; then his arms fall apart.
-  stretch: { seconds: 3.4, arms: 3, likes: { stern: 0.3, afraid: 0, hurt: 0, tired: 2 }, pose: (p, b, t, k) => {
+  stretch: { seconds: 3.4, arms: 3, person: true, likes: { stern: 0.3, afraid: 0, hurt: 0, tired: 2 }, pose: (p, b, t, k) => {
     const x = key(t, HANDS_X) * b.wide, y = key(t, HANDS_Y) * b.shoulder, z = key(t, HANDS_Z) * b.hip, high = key(t, HIGH), s = key(t, SWAY) * k, j = 0.008 * high * wave(t, 0.11), way = 0.09 * s * b.hip
     p.handL(x + way, y + j + 0.03 * b.hip * high, z).handR(-x + way, y - j, z).elbowL(1, -0.2, -0.3 - 0.4 * high).elbowR(-1, -0.2, -0.3 - 0.4 * high).palmL(-0.7 * high, 0.6 * high, 1 - high).palmR(0.7 * high, 0.6 * high, 1 - high)
     p.chest(-0.17 * high * k, 0.05 * s, 0.17 * s).head(-0.2 * high * k, 0, 0.1 * s)
   }, heels: (t) => 0.3 * key(t, HIGH), lay: (t, add) => { add.down -= 0.045 * key(t, HIGH) }, eyes: [0, 3.2, 2] },
   // One foot forward, and it taps.
-  tap: { seconds: 3.4, arms: 3, likes: { merry: 2, stern: 2, sad: 0, afraid: 0.5, tired: 0.2 }, pose: (p, b, t) => { const on = smooth(0.4, 0.7, t) * smooth(3.1, 2.8, t); akimbo(p, b, 1); p.footR(-1.05 * b.wide, 0, 0.13 * b.hip * smooth(0, 0.3, t) * smooth(3.4, 3.1, t)).soleR(-0.34 * on * Math.max(0, wave(t, 0.42)), -0.25) } },
+  tap: { seconds: 3.4, arms: 3, person: true, likes: { merry: 2, stern: 2, sad: 0, afraid: 0.5, tired: 0.2 }, pose: (p, b, t) => { const on = smooth(0.4, 0.7, t) * smooth(3.1, 2.8, t); akimbo(p, b, 1); p.footR(-1.05 * b.wide, 0, 0.13 * b.hip * smooth(0, 0.3, t) * smooth(3.4, 3.1, t)).soleR(-0.34 * on * Math.max(0, wave(t, 0.42)), -0.25) } },
   // Scratches his head.
-  scratch: { seconds: 2.3, arms: 2, face: true, likes: { stern: 0.4, afraid: 0 }, pose: (p, b, t) => { const on = smooth(0.35, 0.5, t) * smooth(2, 1.8, t), j = 0.017 * on * wave(t, 0.19); p.handR(-0.55 * b.wide + j, 1.175 * b.shoulder + 0.6 * j, -0.05 * b.hip).elbowR(-1, 0.35, 0.15).palmR(0.6, -0.8, 0.1).head(0.12, 0.18, -0.16) }, eyes: [-1, 0.2, 2.2] },
+  scratch: { seconds: 2.3, arms: 2, person: true, likes: { stern: 0.4, afraid: 0 }, pose: (p, b, t) => { const on = smooth(0.35, 0.5, t) * smooth(2, 1.8, t), j = 0.017 * on * wave(t, 0.19); p.handR(-0.55 * b.wide + j, 1.175 * b.shoulder + 0.6 * j, -0.05 * b.hip).elbowR(-1, 0.35, 0.15).palmR(0.6, -0.8, 0.1).head(0.12, 0.18, -0.16) }, eyes: [-1, 0.2, 2.2] },
   // Looks at the palm of his hand, and at the back of it.
-  hand: { seconds: 3, arms: 2, likes: { merry: 0.6, stern: 0.6 }, pose: (p, b, t) => { const over = smooth(1.4, 1.75, t), w = wave(t, 1.9); p.handR((0.12 * w - 0.35) * b.wide, (0.9 + 0.012 * w) * b.shoulder, 0.32 * b.hip).elbowR(-0.7, -1, 0).palmR(0.35 + 0.15 * w, -0.1, lerp(-1, 1, over)).head(0.12, -0.05).chest(0.06) }, eyes: [0.1, 1.35, 0.42] },
+  hand: { seconds: 3, arms: 2, person: true, likes: { merry: 0.6, stern: 0.6 }, pose: (p, b, t) => { const over = smooth(1.4, 1.75, t), w = wave(t, 1.9); p.handR((0.12 * w - 0.35) * b.wide, (0.9 + 0.012 * w) * b.shoulder, 0.32 * b.hip).elbowR(-0.7, -1, 0).palmR(0.35 + 0.15 * w, -0.1, lerp(-1, 1, over)).head(0.12, -0.05).chest(0.06) }, eyes: [0.1, 1.35, 0.42] },
   // Brushes something off his sleeve.
-  brush: { seconds: 2, arms: 3, likes: { afraid: 0, sad: 0.4 }, pose: (p, b, t) => { const s = key(t, SWEEP); p.handL(0.5 * b.wide, 0.83 * b.shoulder, 0.33 * b.hip).elbowL(0.9, -1, 0).handR(lerp(1.15, 0.45, s) * b.wide, lerp(0.93, 0.87, s) * b.shoulder, lerp(0.14, 0.37, s) * b.hip).elbowR(-0.6, -0.8, 0.3).palmR(0.5, -0.9, 0).head(0.12, 0.08) }, eyes: [-0.2, 1.2, 0.36] },
+  brush: { seconds: 2, arms: 3, person: true, likes: { afraid: 0, sad: 0.4 }, pose: (p, b, t) => { const s = key(t, SWEEP); p.handL(0.5 * b.wide, 0.83 * b.shoulder, 0.33 * b.hip).elbowL(0.9, -1, 0).handR(lerp(1.15, 0.45, s) * b.wide, lerp(0.93, 0.87, s) * b.shoulder, lerp(0.14, 0.37, s) * b.hip).elbowR(-0.6, -0.8, 0.3).palmR(0.5, -0.9, 0).head(0.12, 0.08) }, eyes: [-0.2, 1.2, 0.36] },
   // Kicks a stone that only he sees.
   kick: { seconds: 1.5, arms: 0, likes: { merry: 1.5, sad: 1.6, afraid: 0, tired: 0.2, hurt: 0 }, pose: (p, b, t) => { const s = key(t, KICK); p.footR(-0.75 * b.wide, 0.05 * b.hip * smooth(0.05, 0.25, t) * smooth(1.2, 1, t), (s > 0 ? 0.36 : 0.26) * s * b.hip).soleR(s < 0 ? -0.5 * s : 0.12 * s).head(0.1).chest(0.06 - 0.05 * s, -0.16 * s) }, eyes: [0.1, 0, 0.9] },
+  // Turns to one side and to the other, and his arms swing after him.
+  swing: { seconds: 3, arms: 3, likes: { calm: 0.6, merry: 2, stern: 0.3, sad: 0, afraid: 0, tired: 0.3, hurt: 0, cold: 2 }, pose: (p, _b, t, k) => { const on = smooth(0, 0.5, t) * smooth(3, 2.4, t) * k, s = on * wave(t, 1.4), l = on * wave(t, 1.4, -0.11); p.chest(0.03, 0.42 * s).head(0, -0.3 * s).armL(0.42 + 0.12 * on, -0.85, -0.75 * l).armR(-0.42 - 0.12 * on, -0.85, 0.75 * l) } },
+  // Something is in his shoe.
+  shake: { seconds: 2, arms: 0, likes: { afraid: 0, hurt: 0, wet: 2 }, pose: (p, b, t) => { const on = smooth(0.1, 0.4, t) * smooth(1.8, 1.5, t); p.footR(-0.9 * b.wide, 0.1 * b.hip * on, 0.2 * b.hip * on).soleR(0.24 * on * wave(t, 0.17)).chest(0.02, 0, 0.05 * on) }, eyes: [0.2, 0, 0.7] },
   // A hand before his mouth, and all of him goes back.
-  yawn: { seconds: 2.8, arms: 2, face: true, likes: { calm: 0.4, merry: 0.2, stern: 0, sad: 0.6, afraid: 0, tired: 5, hurt: 0, cold: 0 }, pose: (p, b, t) => { const o = YAWN(t); p.handR(-0.1 * b.wide, (1.035 + 0.02 * o) * b.shoulder, (0.2 - 0.05 * o) * b.hip).elbowR(-1, -0.7, 0.2).palmR(0.2, 0, -1).head(-0.34 * o, 0.1).chest(-0.16 * o) }, gape: (t) => YAWN(t) },
+  yawn: { seconds: 2.8, arms: 2, person: true, likes: { calm: 0.4, merry: 0.2, stern: 0, sad: 0.6, afraid: 0, tired: 5, hurt: 0, cold: 0 }, pose: (p, b, t) => { const o = YAWN(t); p.handR(-0.1 * b.wide, (1.035 + 0.02 * o) * b.shoulder, (0.2 - 0.05 * o) * b.hip).elbowR(-1, -0.7, 0.2).palmR(0.2, 0, -1).head(-0.34 * o, 0.1).chest(-0.16 * o) }, gape: (t) => YAWN(t) },
   // Hands behind his back, up and down on his toes.
-  rock: { seconds: 4.2, arms: 3, likes: { merry: 3, calm: 0.6, sad: 0, stern: 0.5, afraid: 0, tired: 0, hurt: 0 }, pose: (p, b, t) => { p.handL(0.35 * b.wide, 0.98 * b.hip, -0.17 * b.hip).handR(-0.35 * b.wide, 1.02 * b.hip, -0.19 * b.hip).elbowL(1, -0.4, -0.7).elbowR(-1, -0.4, -0.7).palmL(0, 0, -1).palmR(0, 0, -1).head(-0.05, 0, 0.13 * wave(t, 2.8)).chest(-0.08) }, heels: (t) => 0.42 * TIPTOE(t), lay: (t, add) => { add.down -= 0.062 * TIPTOE(t) } },
+  rock: { seconds: 4.2, arms: 3, person: true, likes: { merry: 3, calm: 0.6, sad: 0, stern: 0.5, afraid: 0, tired: 0, hurt: 0 }, pose: (p, b, t) => { p.handL(0.35 * b.wide, 0.98 * b.hip, -0.17 * b.hip).handR(-0.35 * b.wide, 1.02 * b.hip, -0.19 * b.hip).elbowL(1, -0.4, -0.7).elbowR(-1, -0.4, -0.7).palmL(0, 0, -1).palmR(0, 0, -1).head(-0.05, 0, 0.13 * wave(t, 2.8)).chest(-0.08) }, heels: (t) => 0.42 * TIPTOE(t), lay: (t, add) => { add.down -= 0.062 * TIPTOE(t) } },
   // Arms crossed.
-  crossed: { seconds: 6.5, arms: 3, likes: { calm: 0.5, merry: 0, stern: 5, sad: 0.3, afraid: 0, tired: 0.4, cold: 0.6 }, pose: (p, b, t) => { p.handL(-0.85 * b.wide, 0.855 * b.shoulder, 0.2 * b.hip).elbowL(1, -0.75, 0.25).palmL(-0.3, -0.2, -1).handR(0.75 * b.wide, 0.81 * b.shoulder, 0.24 * b.hip).elbowR(-1, -0.75, 0.25).palmR(0.3, 0.2, -1).chest(-0.05).head(0.04 + 0.03 * wave(t, 3.1)) } },
+  crossed: { seconds: 6.5, arms: 3, person: true, likes: { calm: 0.5, merry: 0, stern: 5, sad: 0.3, afraid: 0, tired: 0.4, cold: 0.6 }, pose: (p, b, t) => { p.handL(-0.85 * b.wide, 0.855 * b.shoulder, 0.2 * b.hip).elbowL(1, -0.75, 0.25).palmL(-0.3, -0.2, -1).handR(0.75 * b.wide, 0.81 * b.shoulder, 0.24 * b.hip).elbowR(-1, -0.75, 0.25).palmR(0.3, 0.2, -1).chest(-0.05).head(0.04 + 0.03 * wave(t, 3.1)) } },
   // Holds himself, and shivers.
-  hug: { seconds: 4, arms: 3, only: true, likes: { cold: 3, afraid: 4, wet: 1 }, pose: (p, b, t) => { const j = 0.012 * wave(t, 0.13); p.handL(-0.95 * b.wide + j, 0.93 * b.shoulder, 0.16 * b.hip).elbowL(0.9, -1, 0.3).palmL(-0.6, 0, -0.8).handR(0.9 * b.wide + j, 0.89 * b.shoulder, 0.2 * b.hip).elbowR(-0.9, -1, 0.3).palmR(0.6, 0, -0.8).chest(0.2, j * 2).head(0.22, j * 4) }, lay: (_t, add) => { add.down += 0.035 } },
+  hug: { seconds: 4, arms: 3, person: true, only: true, likes: { cold: 3, afraid: 4, wet: 1 }, pose: (p, b, t) => { const j = 0.012 * wave(t, 0.13); p.handL(-0.95 * b.wide + j, 0.93 * b.shoulder, 0.16 * b.hip).elbowL(0.9, -1, 0.3).palmL(-0.6, 0, -0.8).handR(0.9 * b.wide + j, 0.89 * b.shoulder, 0.2 * b.hip).elbowR(-0.9, -1, 0.3).palmR(0.6, 0, -0.8).chest(0.2, j * 2).head(0.22, j * 4) }, lay: (_t, add) => { add.down += 0.035 } },
   // Rubs his hands, and breathes into them.
-  rub: { seconds: 3.2, arms: 3, only: true, likes: { cold: 4 }, pose: (p, b, t) => { const blow = smooth(1.5, 1.8, t) * smooth(3, 2.7, t), j = 0.035 * (1 - blow) * wave(t, 0.2), y = lerp(0.84, 1.02, blow) * b.shoulder, z = lerp(0.3, 0.23, blow) * b.hip; p.handL(0.03 * b.hip, y + j, z).handR(-0.03 * b.hip, y - j, z).elbowL(1, -0.9, 0).elbowR(-1, -0.9, 0).palmL(-1, 0, 0).palmR(1, 0, 0).head(0.12 + 0.18 * blow).chest(0.12) } },
+  rub: { seconds: 3.2, arms: 3, person: true, only: true, likes: { cold: 4 }, pose: (p, b, t) => { const blow = smooth(1.5, 1.8, t) * smooth(3, 2.7, t), j = 0.035 * (1 - blow) * wave(t, 0.2), y = lerp(0.84, 1.02, blow) * b.shoulder, z = lerp(0.3, 0.23, blow) * b.hip; p.handL(0.03 * b.hip, y + j, z).handR(-0.03 * b.hip, y - j, z).elbowL(1, -0.9, 0).elbowR(-1, -0.9, 0).palmL(-1, 0, 0).palmR(1, 0, 0).head(0.12 + 0.18 * blow).chest(0.12) } },
   // Drops his shoulders and lets his head hang.
   sigh: { seconds: 3.6, arms: 0, only: true, likes: { sad: 4, tired: 1, hurt: 1 }, pose: (p, _b, t) => { const o = key(t, SIGH); p.chest(0.1 + 0.13 * o).head(0.22 + 0.24 * o, 0.12) }, lay: (t, add) => { add.down += 0.02 * smooth(1, 1.9, t) }, eyes: [0.1, 0, 1.1] },
   // One palm up, and a look at the sky.
   sky: { seconds: 3, arms: 2, only: true, likes: { wet: 5 }, pose: (p, b, t) => { p.handR(-1.7 * b.wide, 0.8 * b.shoulder, 0.36 * b.hip).elbowR(-0.5, -1, -0.4).palmR(0, 1, 0).head(-0.2 + 0.03 * wave(t, 1.7)).chest(-0.1) }, eyes: [0.6, 4, 2.6] },
   // Holds his side.
-  side: { seconds: 5, arms: 2, only: true, likes: { hurt: 6 }, pose: (p, b, t) => { p.handR(-0.2 * b.wide, 0.76 * b.shoulder, 0.15 * b.hip).elbowR(-1, -0.8, 0).palmR(0.2, 0, -1).chest(0.24 + 0.02 * wave(t, 1.4), 0, -0.12).head(0.2) }, lay: (_t, add) => { add.down += 0.03 } },
+  side: { seconds: 5, arms: 2, person: true, only: true, likes: { hurt: 6 }, pose: (p, b, t) => { p.handR(-0.2 * b.wide, 0.76 * b.shoulder, 0.15 * b.hip).elbowR(-1, -0.8, 0).palmR(0.2, 0, -1).chest(0.24 + 0.02 * wave(t, 1.4), 0, -0.12).head(0.2) }, lay: (_t, add) => { add.down += 0.03 } },
 }
 const NAMES = Object.keys(FIDGETS), MOODS: Record<string, Mood> = { smile: 'merry', joy: 'merry', laugh: 'merry', stern: 'stern', rage: 'stern', effort: 'stern', sad: 'sad', cry: 'sad', pain: 'hurt', shock: 'afraid', asleep: 'tired', dazed: 'tired' }
 
@@ -86,7 +90,7 @@ class Life {
   /** Something else has begun: what he shows stays as it is while it goes, and then he begins anew. */ private gone = false; /** How much of it still shows once somebody else needs his arms. */ private keep = 1
   get heavy() { return this.sat > 0 ? 2.2 : 1 }
   find(f: Feels): this | false {
-    const { cue, who, stood, dt } = f; if (cue.on !== 'ground' || cue.going || cue.tall < 0.9 || cue.asked > 0.05 || cue.body.name !== 'go' || cue.body.clip || cue.plays.length || cue.job || stood < 0.7 || who.rest !== 'idle' || who.crouching || who.blocking || cue.look && who.brain) { this.gone = true; return false }
+    const { cue, who, stood, dt } = f; if (cue.on !== 'ground' || cue.going || cue.tall < 0.9 || cue.asked > 0.05 || cue.body.name !== 'go' || cue.body.clip || cue.plays.length || cue.job || stood < 0.7 || who.rest !== 'idle' || who.strafe || who.crouching || who.blocking || cue.look && who.brain) { this.gone = true; return false }
     if (this.gone) { if (f.share > 0) return false; this.stops(who); this.sat = -1; this.leg = this.on = 0; this.wait = fxRng.range(4, 7) * (who.player ? 1 : 2); this.gone = false }
     if ((this.until -= dt) < 0) { this.until = fxRng.range(4, 9); this.on = this.on > 0 ? -1 : 1 } this.leg = damp(this.leg, this.on, 2.5, dt)
     if (this.sat >= 0) { this.sat += dt; const deep = this.sat > 13; if (deep && !this.sleeps) { this.face = who.mood.lasting; who.mood.show('asleep', 0) } this.sleeps = deep ? Math.min(1, this.sleeps + dt / 2.5) : 0; return this }
@@ -105,7 +109,7 @@ class Life {
     return MOODS[who.mood.lasting] ?? (s && s.dark > 0.7 && fxRng.next() < 0.3 ? 'tired' : 'calm')
   }
   private pick(mood: Mood, person: boolean, arms: boolean): string {
-    let all = 0, name = ''; for (const n of NAMES) { const x = FIDGETS[n], w = n === this.last || x.arms && !arms || x.face && !person ? 0 : x.likes?.[mood] ?? (x.only ? 0 : 1); if (w && fxRng.next() * (all += w) < w) name = n } return name
+    let all = 0, name = ''; for (const n of NAMES) { const x = FIDGETS[n], w = n === this.last || x.arms && !arms || x.person && !person ? 0 : x.likes?.[mood] ?? (x.only ? 0 : 1); if (w && fxRng.next() * (all += w) < w) name = n } return name
   }
   private begins(name: string) { this.next = ''; this.keep = 1; const x = FIDGETS[name]; if (!x) { this.wait = 3; return } this.now = x; this.name = this.last = name; this.t = 0; this.pace = fxRng.range(0.88, 1.12); this.much = fxRng.range(0.8, 1.15); this.mirrored = fxRng.next() < 0.5 }
   private stops(who: Feels['who']) { if (this.sleeps) { who.mood.show(this.face, 0); this.sleeps = 0; this.tires = fxRng.range(17, 26) } who.mood.yawn = 0; this.now = undefined }
