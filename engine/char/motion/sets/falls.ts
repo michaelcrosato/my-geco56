@@ -114,11 +114,11 @@ export const falls: MoveSet = {
     step: (b: Body) => { if (burns(b)) return 'ablaze'; if (!b.m.ground?.is('hot')) return 'go'; b.go() }, look: { face: 'pain', clip: 'idle_calm', stance: 'hot_foot', part: 'upper' } },
   // On fire. A roll puts it out, and so does water.
   ablaze: { of: 'falls', like: 'run', say: text`On fire: [roll], or run into the water.`, stride: quick, treads: 1.1, cut: FREE, then: { left: 'fall' }, step: (b: Body) => { if (!burns(b)) return 'go'; const w = b.around.water(); if (w && w.top > b.pos.y + 0.3 * b.h) { quench(b); return 'go' } b.go() }, look: { face: 'shout', clip: 'idle_calm', stance: 'ablaze', part: 'upper' } },
-  // ---- by name only ----
-  startle: { of: 'falls', like: 'jump', say: text`hero.do('startle', what): he jumps back from it.`, beats: { jump: 0.2, stare: 0.4 }, open: 'stare', cut: { ...FREE, world: false }, 
+  // ---- by name only: hero.do('startle', what), hero.do('look_back') ----
+  startle: { of: 'falls', like: 'jump', say: text`Something jumps out at you, and you jump back.`, beats: { jump: 0.2, stare: 0.4 }, open: 'stare', cut: { ...FREE, world: false }, 
     begin: (b: Body) => { const to = b.target, d = b.from; if (to) d.copy(to.pos).sub(b.pos); else d.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)); d.y = 0; d.normalize(); b.vel.set(d.x * -2.2, 1.9, d.z * -2.2); b.m.grounded = false; b.m.free = 0.08; if (!b.e.strafe) b.yaw = yawOf(d.x, d.z); b.e.g.sfx?.(GASP, { at: b.e, volume: 0.5 }) },
     step: (b) => { if (b.on === 'ground') b.glide(14); else b.fly(0) }, look: { face: 'shock', stance: 'startle' } },
-  look_back: { of: 'falls', like: 'run', legs: 1, say: text`hero.do('look_back'): a glance over his shoulder while he runs on.`, beats: { turn: 0.2, see: 0.45, back: 0.25 }, look: { stance: 'look_back', part: 'head', side: 'foot' } } as HeroJob,
+  look_back: { of: 'falls', like: 'run', legs: 1, say: text`A glance over your shoulder while you run on.`, beats: { turn: 0.2, see: 0.45, back: 0.25 }, look: { stance: 'look_back', part: 'head', side: 'foot' } } as HeroJob,
 }
 const GASP: RecipeOptions = { volume: 0.4, layers: [{ wave: 'noise', seconds: 0.16, attack: 0.03, filter: 'band', cutoff: 900, cutoffTo: 2600, q: 1.2, fade: 2, volume: 1.1 }, { wave: 'tri', freq: 520, to: 880, seconds: 0.11, fade: 2, volume: 0.35 }] }
 /** Does he go another way than the stick points, by more than so many radians, or on without it? */
