@@ -76,7 +76,7 @@ export function chooseAssets(words, catalog, { only } = {}) {
   if (only) { for (const x of only) if (!every(x, `assets: { only: '${x}' }`)) missing.push([x, 'only']) } else {
     for (const w of words) {
       for (const kind of catalog.kinds) if (catalog.has(kind, w) && (kind === 'ambience' ? heard(words, w) : may(words, w, kind))) add(`${kind}:${w}`, { word: w })
-      if (needs.words[w]) for (const k of needs.words[w]) if (k.startsWith('ambience:') ? heard(words, w) || words.weather.has(w) : may(words, w, k.startsWith('font:') ? 'fonts' : 'needs') || (k.startsWith('font:') && may(words, w, 'needs'))) add(k, { word: w })
+      if (needs.words[w]) for (const k of needs.words[w]) if (words.spare?.has(w) && k.startsWith('font:')) continue; else if (k.startsWith('ambience:') ? heard(words, w) || words.weather.has(w) : may(words, w, k.startsWith('font:') ? 'fonts' : 'needs') || (k.startsWith('font:') && may(words, w, 'needs'))) add(k, { word: w })
     }
     addByCalls(needs.words, words.calls ?? new Set(), (w) => words.has(w) && may(words, w, 'needs'), (k, key) => add(k, { word: key.slice(1, -1) }))
     for (const w of words) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) every(w, { word: w })
@@ -146,6 +146,8 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   const about = await readConfig(game.entry).catch(() => ({ files: [game.entry], why: 'its files do not build' })), files = about.files, unknown = [], config = about.config ? plain(about.config, (at) => unknown.push(at)) : guess(fs.readFileSync(game.entry, 'utf8')), names = (k) => k.map((x) => `game({ ${x.split('.').slice(0, 2).join(': { ')}${x.includes('.') ? ' }' : ''} })`).join(' and ')
   { const lost = about.config ? unknown.filter((x) => /^(page|loading|assets|physics|title|look|theme|hub)\b/.test(x)) : ['page', 'loading', 'hub', 'assets: { only'].filter((k) => new RegExp(`^\\s*${k.replace('{', '\\{')}\\b`, 'm').test(fs.readFileSync(game.entry, 'utf8'))); if (lost.length && about.why !== 'its files do not build') warnings.push(`The build cannot tell what ${names(lost)} will be: ${about.why || 'it is worked out while the game runs'}.\n  Fix: write it down as plain texts, numbers and lists, and leave to play(g) what needs the engine or the browser.`) }
   const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), solid = config.physics === true ? ['physics: true in game()'] : config.physics === false ? undefined : solidIn(files, words.calls, catalog.needs)
+  // A theme of its own takes the place of the look's, and fonts of its own that of the theme's: whoever says such a word only there never sees the letters it stands for.
+  { const T = config.theme, own = T?.font && T.title, base = typeof T === 'string' ? T : T?.base, text = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n'), once = (w) => text.split(new RegExp(`['"\`]${w}['"\`]`)).length === 2; words.spare = new Set([T && (base || own) && config.look, own && base].filter((w) => typeof w === 'string' && once(w))) }
   let out
   try {
     out = await esbuild({
