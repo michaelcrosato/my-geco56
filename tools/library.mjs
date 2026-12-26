@@ -13,10 +13,10 @@ export function searchLibrary(query, { kind, style, kit } = {}) {
   for (const [key, m] of c.map) {
     const i = key.indexOf(':'), k = key.slice(0, i), name = key.slice(i + 1); if (k === 'texture' && kind !== 'texture') continue
     if (want ? !want(m, k) : false) continue; if (style && m.style !== style) continue; if (kit && m.kit !== kit && !(m.src ?? '').includes(kit)) continue
-    const nameWords = name.toLowerCase().split(/[_/\d]+/).filter(Boolean).map(stem), tags = `${m.tags ?? ''} ${m.type ?? ''} ${m.kit ?? ''} ${m.style ?? ''} ${m.mood ?? ''} ${k}`.toLowerCase().split(/[\s,]+/).map(stem); let score = 0, all = true
-    for (const w of words) { let s = 0; if (name === query.replace(/\s+/g, '_')) s = 12; if (nameWords[0] === w) s = Math.max(s, 8); else if (nameWords.includes(w)) s = Math.max(s, 6); else if (nameWords.some((x) => x.startsWith(w) || (x.length > 3 && w.startsWith(x)))) s = Math.max(s, 4); if (tags.includes(w)) s = Math.max(s, 4); else if (tags.some((x) => x.startsWith(w))) s = Math.max(s, 2.5); if (!s) for (const a of (SAME[w] ?? '').split(' ')) if (a && (nameWords.includes(a) || tags.includes(a))) s = 2; if (!s) all = false; score += s }
+    const nameWords = name.toLowerCase().split(/[_/\d]+/).filter(Boolean).map(stem), tags = `${m.tags ?? ''} ${m.type ?? ''} ${m.kit ?? ''} ${m.style ?? ''} ${m.mood ?? ''} ${k}`.toLowerCase().split(/[\s,]+/).map(stem); let score = 0, all = true, sure = true
+    for (const w of words) { let s = 0; if (name === query.replace(/\s+/g, '_')) s = 12; if (nameWords[0] === w) s = Math.max(s, 8); else if (nameWords.includes(w)) s = Math.max(s, 6); else if (nameWords.some((x) => x.startsWith(w))) s = Math.max(s, 4); const part = !s && nameWords.some((x) => x.length > 3 && w.startsWith(x)) /* a traffic light is no lighthouse */; if (tags.includes(w)) s = Math.max(s, 4); else if (tags.some((x) => x.startsWith(w))) s = Math.max(s, 2.5); if (!s) for (const a of (SAME[w] ?? '').split(' ')) if (a && (nameWords.includes(a) || tags.includes(a))) s = 2; if (!s) { sure = false; if (part) s = 1.5; else all = false } score += s }
     if (words.length && !score) continue
-    out.push({ key, kind: k, name, m, score: score * (all ? 2 : 1) + (m.style === 'hero' ? 0.3 : 0) + (m.best ? 1.2 : 0) })
+    out.push({ key, kind: k, name, m, sure, score: score * (all ? 2 : 1) + (m.style === 'hero' ? 0.3 : 0) + (m.best ? 1.2 : 0) })
   }
   const top = Math.max(0, ...out.map((x) => x.score)); return out.filter((x) => !words.length || x.score >= top * 0.34).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'en', { numeric: true }))
 }
@@ -53,9 +53,14 @@ export function find(text, flags) {
   const asks = text.split(',').map((x) => x.trim()).filter(Boolean).map((q) => { const [first, ...rest] = q.split(/\s+/), lead = !flags.kind && rest.length ? LEAD[first.toLowerCase()] : undefined; if (lead) { kind = lead; q = rest.join(' ').replace(/^of /, '') } return { q, kind } }); if (!asks.length) asks.push({ q: '', kind })
   const hitsOf = ({ q, kind }) => kind === 'icon' ? [] : foldVariants(searchLibrary(q, { kind, style, kit }))
   if (many) { // one line each
-    for (const a of asks) { const by = new Map(); for (const h of hitsOf(a)) { const l = by.get(h.kind) ?? []; if (l.length < 6) l.push(h.name + (h.more?.length ? ` (${h.more.slice(0, 5).join(' ')}${h.more.length > 5 ? ' …' : ''})` : '')); by.set(h.kind, l) } if (!a.kind || a.kind === 'icon') { const l = iconsFor(a.q).slice(0, a.kind ? 8 : 5); if (l.length) by.set('icon', l) } console.log(`${a.q}: ${[...by].slice(0, 6).map(([k, l]) => `${k} ${l.join(', ')}`).join(' · ') || 'nothing'}`) } return
+    for (const a of asks) {
+      const all = hitsOf(a), real = all.filter((h) => h.sure), rows = (list, n) => { const by = new Map(); for (const h of list) { const l = by.get(h.kind) ?? []; if (l.length < n) l.push(h.name + (h.more?.length ? ` (${h.more.slice(0, 5).join(' ')}${h.more.length > 5 ? ' …' : ''})` : '')); by.set(h.kind, l) } return [...by].slice(0, 6).map(([k, l]) => `${k} ${l.join(', ')}`) }
+      const out = rows(real, 6), icons = !a.kind || a.kind === 'icon' ? iconsFor(a.q).slice(0, a.kind ? 8 : 5) : [], near = real.length ? [] : rows(all, 3)
+      if (icons.length) (a.q.toLowerCase().split(/[\s_]+/).every((w) => icons[0].includes(w)) || real.length ? out : near).push(`icon ${icons.join(', ')}`); console.log(`${a.q}: ${out.join(' · ') || 'nothing'}${near.length ? `${out.length ? ', nothing else' : ''} by that name; near it: ${near.join(' · ')}` : ''}`)
+    } return
   }
   const a = asks[0], hits = hitsOf(a), max = +(flags.max ?? 24), kinds = [...new Set(hits.slice(0, max).map((h) => h.kind))], icons = a.q && (!a.kind || a.kind === 'icon') ? iconsFor(a.q).slice(0, a.kind ? 40 : 12) : []
+  if (hits.length && a.q && !hits.some((h) => h.sure)) console.log(`Nothing goes by the name "${a.q}". These have a part of it; or build your own: ./geco docs models`)
   for (const k of kinds) { console.log(`${k}:`); for (const h of hits.slice(0, max)) if (h.kind === k) console.log('  ' + describeAsset(h)) } if (icons.length) console.log(`icon:\n  ${icons.join(' ')}`)
   if (!hits.length && !icons.length) throw new UsageError(`The library has no${a.kind ? ` ${a.kind}` : 'thing'} for "${a.q}".`, 'Try a broader word, or build it: ./geco docs shapes, ./geco docs creatures.'); if (hits.length > max) console.log(`… ${hits.length - max} more; narrow it with --kind or --style, or --max 60`)
 }

@@ -132,12 +132,16 @@ export class Input {
   }
   /** @internal actions the game itself has asked about */ readonly _asked = new Set<string>(); /** @internal the engine is asking */ _own = false
   private bit(name: string, where: string) {
-    if (!this._own && where !== 'released') this._asked.add(name)
+    if (!this._own && where !== 'released' && where !== 'set') this._asked.add(name) // whoever presses one does not ask for it
     const i = this.g.inputs.index.get(name); if (i !== undefined) return i
     fail(`input.${where}('${name}'): the game has no action called "${name}".`, `${suggest(name, this.g.inputs.index.keys())} Add it in game({ controls: { ${name}: true } }).`)
   }
   /** Held now? */
   down(action: string) { return (this._now >>> this.bit(action, 'down') & 1) === 1 }
+  /** @internal Any button at all on this step? Whoever wants to go on presses what they like: that makes none of them a button of the game's. */
+  _any(but?: { has(name: string): boolean }) { const on = this._now & ~this._was; if (on) for (const [name, i] of this.g.inputs.index) if (on >>> i & 1 && !but?.has(name)) return true; return false }
+  /** @internal down(), asked by the engine: that makes it no button of the game's. */
+  _does(action: string) { const was = this._own; this._own = true; try { return this.down(action) } finally { this._own = was } }
   /** Pressed on this step? With within, also true if it was pressed up to that many seconds ago and not used yet: good for jumps pressed a little early. */
   pressed(action: string, within = 0) {
     const i = this.bit(action, 'pressed'); if (!within) return ((this._now & ~this._was) >>> i & 1) === 1

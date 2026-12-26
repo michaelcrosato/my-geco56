@@ -48,7 +48,7 @@ g.race({ gates, width: 8, craft: (who) => g.creature(who.kind, { pos: who.pos })
 g.race({ gates, craft: (who) => g.vehicle('real_boat', { kind: 'boat', pos: who.pos }) })                          // a boat of the library
 g.race({ gates: [[0, 40, 0], [170, 55, 30], [280, 70, 170], [60, 45, 210]], width: 26, laps: 1 })                   // planes through rings
 ```
-Drivers steer all of them. In your own step take `me.top` for the top speed: the race slows drivers down with it to keep the field together. The camera, places, ghosts, `t.drive({ skill: 0.4 })` and split screen need nothing more.
+In a round of `g.match` it is a race of everybody who plays (docs: match). Drivers steer all of them. In your own step take `me.top` for the top speed: the race slows drivers down with it to keep the field together. The camera, places, ghosts, `t.drive({ skill: 0.4 })` and split screen need nothing more.
 
 ## The best run
 `ghost: 'name'` keeps the best run and lets it go along, see-through. `race.run` is what the person here has done, as a recording: `g.replay({ of: race.run })` films it, `g.save.last = race.run.text()` keeps it (docs: actors).

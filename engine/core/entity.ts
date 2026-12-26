@@ -65,8 +65,8 @@ export type EntityEvent = 'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact'
 
 /** Events people often expect under another name. Events of your own may be called anything else. */
 const EVENT_ALSO: Record<string, string> = { dead: 'death', die: 'death', died: 'death', dying: 'death', kill: 'death', killed: 'death', destroyed: 'remove', destroy: 'remove', removed: 'remove', hit: 'hurt', damage: 'hurt', damaged: 'hurt', hitted: 'hurt', collide: 'touch', collision: 'touch', collisionstart: 'touch', contact: 'touch', overlap: 'touch', trigger: 'touch', enter: 'touch', touchend: 'untouch', leave: 'untouch', tap: 'click', press: 'click', landed: 'land', jumped: 'jump', use: 'interact', used: 'interact', healed: 'heal' }
-/** @internal says so when an event will never come under this name */
-export function misheard(event: string, where: string) { const to = EVENT_ALSO[String(event).toLowerCase()]; if (to) warn(`${where}('${event}'): the engine sends no event called "${event}".`, `It is called "${to}". (If it is an event of your own, give it another name.)`) }
+/** @internal says so when an event will never come under this name. two: it is about two things that meet. */
+export function misheard(event: string, where: string, two = false) { let to = EVENT_ALSO[String(event).toLowerCase()]; if (two && to === 'hurt') to = 'touch'; if (to) warn(`${where}('${event}'): the engine sends no event called "${event}".`, `It is called "${to}". (If it is an event of your own, give it another name.)`) }
 /** @internal A listener that only shows or sounds what has happened says so: el.on('land', shows(() => …)). Online such things come at once, and the rules when the world has come to it. */
 export interface Shows { shows?: boolean }
 /** @internal */ export const shows = <T extends (...a: any[]) => unknown>(fn: T): T => Object.assign(fn, { shows: true })

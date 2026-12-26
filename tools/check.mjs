@@ -8,11 +8,10 @@ import { DEVICES } from './browser.mjs'
 import { lines, openPlay, printProblems, stopped } from './session.mjs'
 import { place } from './names.mjs'
 import { change, faint, forget, light, sheets, stand } from './sheet.mjs'
-import { typecheck } from './typecheck.mjs'
 import { voiceSummary } from './voice.mjs'
 import { tryAll, verdict } from './dares.mjs'
 import { PLAY_SCREENS, TITLE_SCREENS } from './screens.mjs'
-import { again, codeFiles, hint, json, LEVELS, need, opening, pool, prepare, rel, say, sheetOf, shotsOf, tuned, twice, typeErrors } from './run.mjs'
+import { again, codeFiles, hint, json, LEVELS, need, opening, pool, prepare, rel, say, sheetOf, shotsOf, tuned, twice, typed } from './run.mjs'
 import { bareCode, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, strange, unkept } from './critic.mjs'
 
 export const testFiles = (game) => { const dir = path.join(game.dir, 'tests'); return !game.html && fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(ts|js|mjs)$/.test(f)).sort().map((f) => path.join(dir, f)) : [] }
@@ -105,7 +104,9 @@ export async function unseenPlay(b, flags = {}, { scene = 'play', params = {}, h
 /** ./geco check: everything at once. */
 export async function check(args, flags) {
   const game = findGame(args[0]), t0 = Date.now(), notes = [], file = sheetOf(game, flags, 'check'), files = testFiles(game), params = flags.params ? json(flags.params, '--params', '{"level":3}') : {}; forget(file)
-  const testing = files.length ? buildGame(game, { tests: files }).catch((e) => e) : undefined, [types, b] = await Promise.all([game.html ? [] : typecheck(game), buildGame(game), hint()]); typeErrors(types, 12)
+  // Types take two seconds, a run minutes, and a wrong call mostly stops it: nobody waits for that.
+  const types = game.html ? [] : await typed(game, flags.anyway ? 12 : 25); if (types.length && !flags.anyway) { process.exitCode = 1; console.log(`NOT READY: the game was not run, because wrong types mostly stop it sooner or later. Correct them and check again; with --anyway it runs as it is.`); return }
+  const testing = files.length ? buildGame(game, { tests: files }).catch((e) => e) : undefined, [b] = await Promise.all([buildGame(game), hint()])
   for (const w of b.warnings) notes.push(w)
   let hands = ownHands(b); const found = [], shots = [], all = [], audits = [], note = (what, fix) => { if (!(b.finished || hands) || !/never calls g\.win|There is no music/.test(what) && !(b.config?.controls === false && /uses its own listeners/.test(what))) notes.push(fix ? `${what}\n  Fix: ${fix}` : what) }, scene = String(flags.scene ?? 'play')
   const audit = async (s, label, when, more = {}) => { audits.push([label, when, { ...await s.page.evaluate(() => window.__gecoAudit()), faint: await faint(s.page), stand: when === 'title' ? null : await stand(s.page), ...more }]) }
