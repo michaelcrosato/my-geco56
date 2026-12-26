@@ -324,6 +324,7 @@ struct Surface {
   sheen: f32,      // the soft edge of velvet and fur
   matt: f32,       // 1: nothing glances off it at all
   env: f32,        // how strongly the surroundings mirror in it
+  free: f32,       // how far something thin stands out of what grows around it, 0..1: the tips of grass are not in the dark between the blades
   again: vec3f,    // what it sends back of light that bounced within its own roughness; shade() works it out
 }
 /// Where the light arrives and who looks.
@@ -429,12 +430,17 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
   var left = vec3f(1); var lent = vec3f(0);
 #if NEAR
   { // what stands close by keeps light away, mostly that from all around, and gives some of its own
-#if A2C
-    let deep = 1.0; // the map of the sun's shadow does not know single leaves and hairs: little light of any kind gets in between them
+#if THIN
+    var l = nearRound(p.at); l.a = mix(l.a, 1.0, s.free);
 #else
-    let deep = 0.3;
+    let l = nearAt(p.at, 2.0 * fwidth(p.depth));
 #endif
-    let l = nearAt(p.at, 2.0 * fwidth(p.depth)); let direct = dimmed(mix(1.0, l.a, deep)); dull *= direct; shiny *= direct; left = dimmed(l.a); around = max(around * left + l.rgb, around * left * 0.3); lent = l.rgb * smoothstep(0.2, 0.7, s.rough);
+#if A2C
+    let direct = dimmed(mix(1.0, l.a, 0.6)); // the map of the sun's shadow does not know single leaves and hairs: less of its light gets in between them than it says
+#else
+    let direct = dimmed(mix(1.0, l.a, 0.3));
+#endif
+    dull *= direct; shiny *= direct; left = dimmed(l.a); around = max(around * left + l.rgb, around * left * 0.3); lent = l.rgb * smoothstep(0.2, 0.7, s.rough);
   }
 #endif
 #if SHINE // of a lacquered thing the lacquer mirrors
@@ -536,14 +542,24 @@ fn nearFound(at: vec3f, loose: f32, fits: ptr<function, f32>) -> vec4f {
 /// The same for what is drawn: where something moved out of the way, whatever lies beside it at the same distance says what it may be like.
 fn nearAt(at: vec3f, loose: f32) -> vec4f {
   var fits = 0.0; var l = nearFound(at, loose, &fits);
-#if !WIND
   if (g.seen > 0.0 && fits < 0.5) {
     let c = g.before * vec4f(wasAt(at), 1); let size = vec2i(smallSize()); let q = vec2i((vec2f(c.x, -c.y) / max(c.w, 1e-3) * 0.25 + 0.25) * g.size); var least = 1e9; var u = q;
     for (var k = 0; k < 8; k++) { let far = select(5, 13, k > 3); let t = clamp(q + select(vec2i(0, far), vec2i(far, 0), (k & 2) == 0) * select(1, -1, (k & 1) == 0), vec2i(0), size - 1); let off = abs(textureLoad(sceneColor, t, 0).a - c.w); if (off < least) { least = off; u = t; } }
     let other = saturate(2.0 - least / (0.05 * c.w + 0.1 * g.soft.w + 4.0 * loose)); if (other > fits) { fits = other; l = textureLoad(sceneColor, u + vec2i(0, i32(textureDimensions(sceneColor).y) / 2), 0); }
   }
+  return vec4f(l.rgb * fits, pow(l.a, max(g.seen, 1e-3)));
+}
+/// The same for what is thin: leaves, hair, blades of grass. Such a thing hardly ever finds its own pixel in the last picture, and beside its edge another one at every step, which would make a saw of it.
+/// So it gets what was found around it on the whole, whatever that belongs to, and not all of the darkness: how leaves lie to each other a picture tells only roughly.
+fn nearRound(at: vec3f) -> vec4f {
+#if PEOPLE
+  let c = g.before * vec4f(wasAt(at), 1);
+#else
+  let c = g.before * vec4f(at, 1);
 #endif
-  return vec4f(l.rgb * fits, pow(l.a, max(g.seen, 1e-3))); // blades of grass and leaves hardly ever find their own pixel: they are as dark as what stands around them
+  if (g.seen <= 0.0 || c.w <= 0.0) { return vec4f(0, 0, 0, 1); } let all = vec2f(textureDimensions(sceneColor)); let size = smallSize(); let p = (vec2f(c.x, -c.y) / c.w * 0.25 + 0.25) * g.size - 0.25; var l = vec4f(0);
+  for (var i = 0; i < 4; i++) { let o = select(vec2f(1.6, 0.6), vec2f(-0.6, 1.6), (i & 1) == 1) * select(1.0, -1.0, i > 1); l += 0.25 * textureSampleLevel(sceneColor, soft, clamp(p + o, vec2f(0.5), size - 0.51) / all + vec2f(0, 0.5), 0); }
+  return vec4f(l.rgb, pow(l.a, max(g.seen * 0.75, 1e-3)));
 }
 /// For what lies behind everything, such as the sky: how much of its light comes through in one direction. Between leaves that stand close together it is as dark as they are, or a crown before a bright sky would look like frost.
 /// Leaves are told from walls and people by how much they are apart in depth from pixel to pixel. ray: the way from the eye to one metre ahead.
