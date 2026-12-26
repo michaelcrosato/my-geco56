@@ -2,9 +2,9 @@
 import type { AssetMeta } from '../core/assets'
 import { clamp, smooth } from '../core/math'
 import { compose, type Note, type Part, type Song } from './compose'
-import { cook, Dice, midiHz, polish } from './dsp'
+import { Dice, midiHz } from './dsp'
 import { INSTRUMENTS } from './instruments'
-import { Bank, impulse, samples } from './mixer'
+import { Bank, samples } from './mixer'
 import { STYLES, type PartDef, type Style } from './styles'
 
 /** One note that can be played: where it lies in a buffer and how to hold it. */
@@ -36,7 +36,7 @@ export class Kit {
     const every = I.every ?? 3, root = I.drum ? 60 : 60 + Math.round((midi - 60) / every) * every, soft = I.soft && v < 0.55 ? 1 : 0, key = `${inst}/${root}/${soft}`; let x = this.voices.get(key)
     if (!x) {
       this.voices.set(key, x = { root: I.drum ? midi : root, from: 0, length: 0, gain: 1 }); const voice = x, sr = this.bank.rate(); this.waiting++
-      this.bank.queue((function* () { const s = yield* polish(yield* cook(I.make(midiHz(root), soft ? 0.4 : 0.85), sr, root + 1), sr, I.level - (soft ? 5 : 0)); yield; if (I.hold) round(s, sr, I.hold); return s })(), (s) => {
+      this.bank.queue(['recipe', I.make(midiHz(root), soft ? 0.4 : 0.85), sr, root + 1, I.level - (soft ? 5 : 0), false, I.hold], (s) => {
         const b = samples(this.ctx, s, sr); voice.buffer = b; voice.length = b.duration; if (I.hold) voice.hold = [I.hold[0], Math.min(I.hold[1], b.duration - 0.01)]; this.waiting--
       }, first)
     }
@@ -52,14 +52,8 @@ export class Kit {
     s.start(at, x.from); s.stop(Math.max(at + 0.02, end)); s.onended = () => { s.disconnect(); g.disconnect() }; return s
   }
   /** The echo of a room, given to `use` at once or as soon as it is made. */
-  room(kind: Style['space'][0], use: (b: AudioBuffer) => void) { const had = this.rooms.get(kind); if (had) { use(had); return } this.waiting++; this.bank.queue(impulse(kind, this.ctx.sampleRate, 3.4), (s) => { const b = samples(this.ctx, s); this.rooms.set(kind, b); this.waiting--; use(b) }, true) }
+  room(kind: Style['space'][0], use: (b: AudioBuffer) => void) { const had = this.rooms.get(kind); if (had) { use(had); return } this.waiting++; this.bank.queue(['room', kind, this.ctx.sampleRate, 3.4], (s) => { const b = samples(this.ctx, s); this.rooms.set(kind, b); this.waiting--; use(b) }, true) }
 }
-/** Makes the end of a held stretch flow into its beginning. */
-function round(ch: Float32Array[], sr: number, [a, b]: [number, number]) {
-  const e = Math.min(ch[0].length - 1, Math.round(b * sr)), n = e - Math.round(a * sr), f = Math.min(Math.round(0.35 * sr), n >> 1, e - n)
-  for (const x of ch) for (let i = 0; i < f; i++) { const t = (i + 1) / f, k = e - f + i; x[k] = x[k] * Math.cos(t * Math.PI / 2) + x[k - n] * Math.sin(t * Math.PI / 2) }
-}
-
 /** Beats on paper to beats as they are played, with the swing of the style. */
 export const swung = (t: number, [u, s]: [number, number]) => { const w = u * 2, k = Math.floor(t / w + 1e-6), x = t / w - k; return (k + (x < 0.5 ? x * 2 * s : s + (x - 0.5) * 2 * (1 - s))) * w }
 /** How loud a part is at a mood; below 0.004 it is not played. */

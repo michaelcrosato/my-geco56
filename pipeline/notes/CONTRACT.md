@@ -107,6 +107,7 @@ Do not commit; the integrator commits.
 - Clips: one GLB per move and skeleton family, `clip:<rig>/<name>`. `rigs.<rig>` = `{ base: ["idle", "walk", …], moves: { "<shared move name>": "<clip name>" } }`, so `play('attack')` works on every human skeleton.
 - Materials: `texture:<name>/color`, `/normal`, `/orm` (R occlusion, G roughness, B metal) + `material:<name>` meta with `needs`, `tile` (metres per repeat), `metal`, `tags`.
 - Sounds: MP3, trimmed, levelled. Music: MP3 with `loopStart`/`loopEnd`.
+- A sound that is worked out is an order, a name and plain data: `bank.queue(['recipe', recipe, rate, seed, level], (samples) => …)`. A new kind of it is one function more in `audio/makers.ts`, without anything of the page in it: it then runs in the thread beside the game (`audio/thread.ts`), and in slices in tools and where a page gets no thread.
 
 ### Style families and names
 - `hero`: painterly, realistic proportions, metre scale (Quaternius MegaKits, universal characters). Plain names: `tree_oak_1`, `barrel`, `ranger_f`.
