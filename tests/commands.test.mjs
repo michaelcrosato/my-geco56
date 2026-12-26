@@ -10,7 +10,7 @@ import { browser, candidates, closeBrowser, openGame, unwilling } from '../tools
 import { unseenPlay } from '../tools/check.mjs'
 import { plain } from '../tools/config.mjs'
 import { refused } from '../tools/run.mjs'
-import { printProblems } from '../tools/session.mjs'
+import { openPlay, printProblems } from '../tools/session.mjs'
 
 const dirs = []; let n = 0
 test.after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
@@ -71,6 +71,13 @@ test('what a game says of itself may go in circles: levels that know the next on
 })
 test('shot answers a question about g, and ends when the game does not', async () => {
   const { out, code } = await geco('shot', make(game('  g.after(3, () => { for (let i = 1; i > 0; i = i % 9 + 1); })')), '--at', '1,5', '--eval', 'g.time.toFixed(1)', '--quality', 'low', '--limit', '2'); assert.equal(code, 1, out); assert.match(out, /^1\.0$/m); assert.match(out, /ERROR: Between 1 and 5 s it stopped at .*main\.ts:4[\s\S]*an endless loop/); assert.match(out, /shot\.jpg/)
+})
+test('a loop is stopped also on a machine so busy that the browser does not say in time where it is', async () => {
+  const b = await browser(), was = b.newContext; b.newContext = async (x) => { const ctx = await was.call(b, x), own = ctx.newCDPSession; ctx.newCDPSession = async (p) => { const c = await own.call(ctx, p), { send } = c; c.send = (what, o) => what === 'Debugger.pause' ? new Promise(() => {}) : send.call(c, what, o); return c }; return ctx }
+  try {
+    const s = await openPlay(await buildGame(findGame(make(game('  g.after(1, () => { for (let i = 1; i > 0; i = i % 9 + 1); })')))), { sees: false, tool: { scene: 'play' } }), r = await s.pilot('async (t) => { await t.wait(5) }', { limit: 1 }); assert.match(r.error.message, /^an endless loop/)
+    assert.notEqual(await Promise.race([s.problems(), new Promise((r) => setTimeout(() => r('no answer'), 30000).unref())]), 'no answer', 'the page can be asked again'); await s.close()
+  } finally { b.newContext = was }
 })
 test('a page that dies at its start is opened once more while the others play on; if it dies again nobody takes the machine for the game, nor the game for the machine', async () => {
   const b = await browser(), was = b.newContext, game1 = await buildGame(findGame(make(game('')))), o = { sees: false, tool: { scene: 'play' } }, a = await openGame(game1, o), crash = async (page) => (await page.context().newCDPSession(page)).send('Page.crash').catch(() => {}); let dies = 1, opened = 0
