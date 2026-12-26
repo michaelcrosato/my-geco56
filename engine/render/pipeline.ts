@@ -98,6 +98,8 @@ export class Pipeline {
    * late: what is seen through comes next, if there is any; where needsCopy says so, the picture of all that is solid can be read too. There they run compute shaders with work(), or paint with pass().
    */
   readonly stages: Record<'lit' | 'solid' | 'late', ((p: Pipeline, view: View) => void)[]> = { lit: [], solid: [], late: [] }
+  /** Whom an eye sees. They stand in line no longer: the shaders that they still wait for are translated now, before those of whoever may come some time. */
+  private seen(way: 'solid' | 'late' | 'shadow' | 'skin', sight: Sight, on: Canvas) { const { drawer } = this, list = drawer.pick(way, sight, drawer.on(on)); if (!this.gpu.idle) for (const r of list) r.pipe.start?.(); return list }
   private stage(k: keyof Pipeline['stages'], view: View) { for (const f of [...this.stages[k]]) { const { group, at0 } = this; guard(`pipeline.stages.${k}`, () => f(this, view)); this.group = group; this.at0 = at0 /* one that has painted looked through another eye */ } }
   /** Set by water and glass that need the picture behind them. */
   needsCopy = 0
@@ -157,7 +159,7 @@ export class Pipeline {
   private shadows(scene: Object3D, cam: Camera) {
     const { gpu, quality: Q, drawer, sun, casting: C, eyes: E } = this, format = SUN; E.sunParts.value.set(0, -1, 0, 0)
     const draw = (map: Sheet, layer: number, screen: Matrix4, sight: Sight) => {
-      const on: Canvas = { w: map.w, h: map.h, colors: [], fine: [], depth: map.faces[layer], formats: [], depthFormat: map.made, samples: 1 }; C.viewProj.value.copy(screen); C.eye.value.copy(sight.at); C.look.value.copy(sight.dir); C.casting.value = 1; const list = drawer.pick('shadow', sight, drawer.on(on))
+      const on: Canvas = { w: map.w, h: map.h, colors: [], fine: [], depth: map.faces[layer], formats: [], depthFormat: map.made, samples: 1 }; C.viewProj.value.copy(screen); C.eye.value.copy(sight.at); C.look.value.copy(sight.dir); C.casting.value = 1; const list = this.seen('shadow', sight, on)
       const pass = gpu.encoder.beginRenderPass({ label: 'shadow', colorAttachments: [], depthStencilAttachment: { view: map.faces[layer], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, timestampWrites: gpu.count.passes++ ? undefined : gpu.clock(false) }); drawer.draw(pass, list, sight, gpu.group0({}, false, 'shadow'), gpu.eye(C)); pass.end()
     }
     if (sun && sun.castShadow && sun.intensity > 0 && Q.shadow > 0) {
@@ -191,7 +193,7 @@ export class Pipeline {
     const lit = !out && this.air.lay(E, cam, w, h, W * H / (gpu.card.canvas.width * gpu.card.canvas.height)); let at = this.at0 = this.sendEye(), taken = false; if (lit) { this.with(maps); maps.airGrid = this.air.fill(cam) }
     if (this.stages.lit.length && !out) { this.with(last()); this.stage('lit', view) }
     // 1. everything solid
-    const bg = scene.background as any; if (bg && !bg.isColor) warn('scene.background takes only a colour here.', "A panorama all around: g.sky({ picture: 'my_sky' }) or g.sky({ hdri: 'env_forest' })."); const back = bg?.isColor ? _c.copy(bg) : _c.set(0, 0, 0), solid = drawer.pick('solid', this.sight, drawer.on(T.solid)), here = { ...maps, sceneDepth: T.depth.card.view }
+    const bg = scene.background as any; if (bg && !bg.isColor) warn('scene.background takes only a colour here.', "A panorama all around: g.sky({ picture: 'my_sky' }) or g.sky({ hdri: 'env_forest' })."); const back = bg?.isColor ? _c.copy(bg) : _c.set(0, 0, 0), solid = this.seen('solid', this.sight, T.solid), here = { ...maps, sceneDepth: T.depth.card.view }
     const paint = () => { const pass = gpu.pass(T.solid, { label: 'solid', clear: [back.r, back.g, back.b, 1], first: gpu.count.passes === 0 }); drawer.draw(pass, solid, this.sight, gpu.group0(last(), false, 'solid'), at); pass.end() }
     paint(); if (T.fineDepth) { const x = this.fx('depth'); x.uniforms.fine.value = T.fineDepth; this.with(maps); this.run(x, T.onDepth, { depth: true }) } // from here on the depth can be read
     // 2. what the next picture wants to know of this one. A picture without a last one looks around at once and is painted again with what that found; while a tool waits for it, until light has bounced some times.
@@ -207,7 +209,7 @@ export class Pipeline {
     // From here on the alpha says how much of the solid scene still shows. Effects cover it, and ink lines and the faded backdrop with it.
     const blank = P.ink > 0 || this.backdrop > 0; if (blank) this.run(this.fx('blank'), face(T.color))
     // 3. water, glass, particles
-    const on: Canvas = { ...face(T.color), depth: T.depth.faces[0] && T.depthFace, depthFormat: T.depth.made }, late = drawer.pick('late', this.sight, drawer.on(on)), covered = late.length > 0; let firm = T.depth /* what ink lines take for solid */
+    const on: Canvas = { ...face(T.color), depth: T.depth.faces[0] && T.depthFace, depthFormat: T.depth.made }, late = this.seen('late', this.sight, on), covered = late.length > 0; let firm = T.depth /* what ink lines take for solid */
     if (covered) {
       // what lies behind: the picture that was just kept for the next one, or a copy
       if (!taken && this.needsCopy > 0) { const x = this.fx('copy'); x.uniforms.tMap.value = T.color; this.run(x, face(T.copy)) }
@@ -218,7 +220,7 @@ export class Pipeline {
       const wet = P.ink > 0 && late.some((r) => r.m.userData.skin), deep = wet || late.some((r) => r.pipe.deep) ? T.needDeep() : undefined; if (deep) { this.run(this.second(T), deep.on, { depth: true }); if (!wet) firm = deep.sheet }
       const pass = gpu.pass(deep ? { ...on, depth: deep.on.depth } : on, { label: 'late', clear: null, depth: deep ? 'load' : 'read' }); drawer.draw(pass, late, this.sight, gpu.group0(behind, false, 'late'), at); pass.end(); if (deep) this.group = gpu.group0({ ...maps, sceneDepth: deep.sheet.card.view })
       // Water is seen through and yet a surface: focus, beams, ink lines and the backdrop go by it, not by what lies under it. Its material says so: userData.skin.
-      if (blank || Q.dof && P.dof > 0 || Q.rays && P.rays > 0 && sunVisible > 0) { const skins = drawer.pick('skin', this.sight, drawer.on(T.onDepth)); if (skins.length) { const pass = gpu.pass(deep?.on ?? T.onDepth, { label: 'skins', depth: 'load' }); drawer.draw(pass, skins, this.sight, gpu.group0(maps, false, 'skin'), at); pass.end() } }
+      if (blank || Q.dof && P.dof > 0 || Q.rays && P.rays > 0 && sunVisible > 0) { const skins = this.seen('skin', this.sight, T.onDepth); if (skins.length) { const pass = gpu.pass(deep?.on ?? T.onDepth, { label: 'skins', depth: 'load' }); drawer.draw(pass, skins, this.sight, gpu.group0(maps, false, 'skin'), at); pass.end() } }
     }
     const src = T.color, final = this.fx('grade'), F = final.uniforms; let part: Sheet | undefined
     // 4. glow

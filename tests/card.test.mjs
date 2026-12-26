@@ -117,6 +117,10 @@ test('who is seen through and no longer hides what is behind it goes on as befor
   const k = await strict({ patient: false, slow: 30 }), { THREE } = k, m = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 }), some = async (n) => { for (let i = 0; i < n; i++) { k.draw(); await new Promise((r) => setTimeout(r, 5)) } }; k.mesh(undefined, m)
   do await some(5); while (k.gpu.pending().length); for (const on of [false, true]) { m.depthWrite = on; await some(12); assert.deepEqual(await k.said(), []) }
 })
+test('who comes into sight does not stand in line behind those who may come some time: its shader is translated at once', async () => {
+  const k = await strict({ patient: false, slow: 30 }), { THREE, P, gpu, hook } = k, all = Array.from({ length: 40 }, (_, i) => { const m = k.mesh(undefined, hook(new THREE.MeshStandardMaterial(), { name: `own${i}`, surface: `s.albedo *= 0.${100 + i};` })); m.position.z = i && 50 + i; return m })
+  await P.warm(() => k.draw(), k.scene, { camera: k.camera, x: 0, y: 0, w: 320, h: 180 }); assert.ok(gpu.pending(true).length > 35); all[39].position.z = 0; do { k.draw(); await new Promise((r) => setTimeout(r, 5)) } while (gpu.shown.waits); assert.ok(gpu.pending(true).length > 20, `${gpu.pending(true).length} are left in line`); assert.deepEqual(await k.said(), [])
+})
 test('whatever is done to a scene, in whatever order, the card refuses nothing: things that come, change, grow and go, textures, materials, sizes, qualities, photographs, scenes that end and cards that are lost', async () => {
   for (let seed = 1; seed <= 8; seed++) {
     let a = seed * 2654435761 >>> 0; const next = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }, int = (n) => Math.floor(next() * n), pick = (l) => l[int(l.length)], maybe = (p, f) => next() < p ? f() : undefined
