@@ -42,3 +42,6 @@ game({ title: 'Closing time', play(g) {
 ## Pitfalls
 - A dynamic body cannot be a hollow mesh; it gets a hull. Build hollow things from several static boxes.
 - `e.object` gives the three.js object to change by hand, but takes that copy out of the shared batch.
+
+## What it costs
+**Level of detail (LOD), instancing and culling are done for you**, also for models and shapes of your own: thousands of `g.prop`, `g.box` or copies in an `InstancedMesh` are a few draw calls, only what is in sight is drawn, and what is small in the picture or in a shadow gets fewer triangles, so few that nobody sees it change. Never build simpler versions by hand. `g.render.info` counts what is really drawn. What costs then is many different models, many people, and see-through things that lie over each other.

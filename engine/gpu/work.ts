@@ -5,7 +5,7 @@ import { fail, report } from '../core/errors'
 import { eyeValues } from './globals'
 import { cardGone } from './card'
 import type { Gpu } from './gpu'
-import type { Sheet } from './pictures'
+import { stamp, type Sheet } from './pictures'
 import { apart, Block, everything, finish, kindOf, KINDS, lent, type Field, type Flags, type Uniform, type Uniforms } from './wgsl'
 
 /** A buffer in a shader: what it is in WGSL ('array<vec4f>'), and whether the shader writes to it. */
@@ -17,7 +17,7 @@ export interface WorkSpec {
   /** It reads what the scene has in common (gpu.common): #include level. */ common?: boolean
   /** Pictures it writes with textureStore(name, place, colour): sheets made with storage: true. Another sheet of the same kind may take a place between two runs. */ onto?: Record<string, { sheet: Sheet; /** Which of its smaller copies. */ mip?: number }>
 }
-const EYE = eyeValues()
+const EYE = eyeValues(), numbers = new WeakMap<GPUBuffer, number>(), numberOf = (b: GPUBuffer) => { let n = numbers.get(b); if (!n) numbers.set(b, n = stamp()); return n }
 /** A sheet that the card lets a shader write on: with any other it would throw the whole picture away. */
 const writable = (s: Sheet, where: string) => !s.card ? fail(`${where} writes on the sheet "${s.name}", which has been disposed of.`, 'Give it another one: work.onto.to.sheet = …') : s.tex.usage & GPUTextureUsage.STORAGE_BINDING ? s : fail(`${where} writes on the sheet "${s.name}", which was not made for that.`, `gpu.pictures.sheet('${s.name}', ${s.w}, ${s.h}, '${s.made}', { storage: true })`)
 export class Work {
@@ -41,13 +41,14 @@ export class Work {
     if (gpu.patient) { device.pushErrorScope?.('validation'); this.pipe = device.createComputePipeline(d); void device.popErrorScope?.()?.then((e) => { if (e) bad(e.message) }, () => {}) } else { const asked = device.createComputePipelineAsync(d).then((p) => { if (this.block === block && !this.gone) this.pipe = p }, (e) => { if (!cardGone(e)) bad(e.message) }).finally(() => gpu.asked.delete(asked)); gpu.asked.add(asked) }
   }
   /** Does it, in x times y times z groups, before the next thing is drawn, which finds what it wrote. Once per picture, however often it is asked: the last word counts, and the values are taken as they are then. Nothing happens until its shader is translated. */
-  run(x: number, y = 1, z = 1) { if (!this.ready) return; if (!this.groups) this.gpu.todo.push(Object.assign((pass: GPUComputePassEncoder) => this.into(pass, ...this.groups!), { of: this })); this.groups = [x, y, z] } /** @internal see Gpu.fresh() */ used?: boolean
-  private into(pass: GPUComputePassEncoder, x: number, y: number, z: number) { this.groups = undefined; this.now(pass, this.gpu.group0({}, true), this.gpu.eye(EYE), x, y, z) }
+  run(x: number, y = 1, z = 1) { if (!this.ready) return; if (!this.groups) this.gpu.todo.push(Object.assign((pass: GPUComputePassEncoder) => { const g = this.groups!; this.groups = undefined; this.into(pass, ...g) }, { of: this })); this.groups = [x, y, z] } /** @internal see Gpu.fresh() */ used?: boolean
+  /** @internal Records it for no eye in particular. */ into(pass: GPUComputePassEncoder, x: number, y = 1, z = 1) { this.now(pass, this.gpu.group0({}, true), this.gpu.eye(EYE), x, y, z) }
+  /** Other buffers in the place of some of its lists, because these have grown. */ lend(l: Record<string, GPUBuffer>) { for (const k in l) this.lists[k].buffer = l[k] }
   /** @internal Is its shader translated? */ get ready() { if (!this.gone && this.on !== this.gpu.device) this.make(); return !!this.pipe }
   /** @internal Records it. Its values are those of the last run in a picture; what differs from run to run belongs into the eye. */
   now(pass: GPUComputePassEncoder, shared: GPUBindGroup, eye: number, x: number, y = 1, z = 1) {
     const { gpu, o } = this; const onto = Object.values(this.onto); try { if (this.pics.some((p) => gpu.picture(p.u.value, p.type).sample !== p.sample) || onto.some((x, i) => x.sheet.made !== this.made[i])) { this.make(); if (!this.pipe) return } for (const x of onto) writable(x.sheet, `The shader of "${o.name}"`); if (this.block.fill(this.uniforms)) gpu.device.queue.writeBuffer(this.buffer!, 0, this.block.data) } catch (e) { this.pipe = null; report(e); return } // it runs no more, and the picture goes on
-    let key = ''; for (const p of this.pics) key += `${p.stamp = gpu.picture(p.u.value, p.type).stamp}/${p.u.mip ?? ''} `; for (const s of onto) key += `${s.sheet.card.stamp}/${s.mip ?? 0} `
+    let key = ''; for (const p of this.pics) key += `${p.stamp = gpu.picture(p.u.value, p.type).stamp}/${p.u.mip ?? ''} `; for (const s of onto) key += `${s.sheet.card.stamp}/${s.mip ?? 0} `; for (const l of Object.values(this.lists)) key += `${numberOf(l.buffer)} `
     let group = this.groups0.get(key); if (!group) { let at = 1; const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: this.buffer! } }]; for (const p of this.pics) { const pic = gpu.picture(p.u.value, p.type); entries.push({ binding: at++, resource: p.u.mip === undefined ? pic.view : pic.tex.createView({ dimension: pic.dim, baseMipLevel: p.u.mip, mipLevelCount: 1 }) }); if (p.soft) entries.push({ binding: at++, resource: pic.sampler }) } for (const { sheet, mip = 0 } of onto) entries.push({ binding: at++, resource: sheet.tex.createView({ dimension: sheet.card.dim, baseMipLevel: mip, mipLevelCount: 1 }) }); for (const l of Object.values(this.lists)) entries.push({ binding: at++, resource: { buffer: l.buffer } }); if (this.groups0.size > 31) this.groups0.clear(); this.groups0.set(key, group = gpu.device.createBindGroup({ label: o.name, layout: this.layout, entries })) }
     pass.setPipeline(this.pipe!); pass.setBindGroup(0, shared, [eye]); pass.setBindGroup(1, group); pass.dispatchWorkgroups(x, y, z)
   }
