@@ -38,7 +38,7 @@ test('a campaign goes from battle to camp to battle, a party battle ends, turns 
   const e = await play(`(g as any).e = g.encounter({ heroes: ['knight', 'mage', 'priest'], foes: '2 raider', music: false, onEnd() {} })`, { config: CONTROLS }); await e.run(1); const x = await e.eval((g) => g.e.auto()); assert.ok(x.won, JSON.stringify(x)); assert.equal(Object.keys(x.health).length, 3); assert.deepEqual(await e.errors(), []); await e.close()
 })
 test('two of a kind in a campaign are two people: each goes to battle, learns and is hurt for themselves', async () => {
-  const s = await play(`(g as any).c = g.campaign({ heroes: ['knight', { like: 'knight', hp: 19 }, 'archer'], missions: { a: { name: 'A', place: 'forest', foes: '1 raider' } } })`, { config: CONTROLS })
+  const s = await play(`(g as any).c = g.campaign({ heroes: ['knight', { like: 'knight', hp: 19 }, 'archer'], missions: { a: { name: 'A', place: 'forest', foes: '1 raider', reward: { join: 'archer' } } } })`, { config: CONTROLS }); assert.match((await s.errors(true)).join(), /"archer", who is there from the beginning: nobody joins/)
   assert.deepEqual(await s.eval((g) => { const { c } = g, t = c.run.team; t[1].learnt.push('crash'); return [t.map((m) => m.key), c.choice('a').map((k) => t.find((m) => m.key === k)).map((m) => { const h = c.armed(m); return [c.nameOf(m), h.hp ?? 0, h.learnt.length] })] }), [['knight', 'knight 2', 'archer'], [['Knight', 0, 0], ['Knight 2', 19, 1], ['Archer', 0, 0]]]); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('a party battle: whoever is called takes part, whoever is raised waits for their turn, healing counts in the same tens as blows', async () => {
