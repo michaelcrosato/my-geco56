@@ -7890,7 +7890,7 @@
     {
      "name": "encoder",
      "sig": "encoder: GPUCommandEncoder",
-     "doc": ""
+     "doc": "What the card is told to do, in its order."
     },
     {
      "name": "eye",
@@ -8101,6 +8101,11 @@
      "name": "wear",
      "sig": "wear(m: Material): Dress",
      "doc": "The same for things in a scene: a material that cannot be drawn is reported once, and whoever wears it stays unseen. The game goes on."
+    },
+    {
+     "name": "worker",
+     "sig": "worker: GPUComputePassEncoder",
+     "doc": "Where the card works something out. It stays open for whoever comes next, until something else is recorded: to open and to close it takes longer than many a small work."
     }
    ]
   },
