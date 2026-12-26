@@ -190,7 +190,7 @@ export class Entity {
   }
   emit(event: EntityEvent, a?: any, b: any = this, c?: any) {
     const l = this.handlers.get(event), { _echo: echo } = this.g
-    if (l) for (const fn of [...l]) { const run = () => guard(`${this.label} on '${event}'`, () => fn(a, b, c)); if (echo) echo(event, this, !!(fn as Shows).shows, run); else run() }
+    if (l) for (const fn of [...l]) { const run = () => this.g.clock.own(() => guard(`${this.label} on '${event}'`, () => fn(a, b, c)), false); if (echo) echo(event, this, !!(fn as Shows).shows, run); else run() }
     this.g._emit(event, this, a)
   }
   /** @internal */ _has(event: string) { return this.handlers.has(event) }
@@ -202,7 +202,7 @@ export class Entity {
     if (typeof amount !== 'number' || Number.isNaN(amount)) fail(`${this.label}.hurt(${amount}) needs a number.`, 'Example: enemy.hurt(10, { from: hero, push: 6 }).')
     if (!this.alive || this.maxHp <= 0 && !this._has('hurt') || this.g._alone) return 0
     if (!o.force && (this.safe > 0 || (o.from?.team && o.from.team === this.team))) return 0
-    const dir = o.from ? _v.copy(this.pos).sub(toVec(o.from)).setY(0).clone().normalize() : undefined
+    const dir = o.from ? _v.copy(this.parent ? this.place : this.pos).sub(toVec(o.from)).setY(0).clone().normalize() : undefined
     const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, crit: o.crit, soft: o.soft }
     this._beforeHurt(info); this.emit('incoming', info)
     if (info.amount <= 0 && !info.blocked) return 0

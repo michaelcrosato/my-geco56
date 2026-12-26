@@ -127,6 +127,7 @@ test('where shaders take long the menu comes before its picture: one can use it,
 test('a game starts and goes from scene to scene in an older browser, and in a frame that allows it nothing', async () => {
   const s = await play(`g.plane({ size: 20 }); g.on('fade', (way: string) => { (window as any).fades = [...(window as any).fades ?? [], way] })`, { live: true }); await s.page.addInitScript(() => {
     for (const [on, ...names] of [[Object, 'hasOwn'], [Array.prototype, 'at', 'findLast'], [String.prototype, 'at'], [Object.getPrototypeOf(Int8Array).prototype, 'at', 'findLast'], [window, 'structuredClone', 'AudioContext', 'webkitAudioContext']]) for (const n of names) delete on[n]
+    const R = RegExp; window.RegExp = new Proxy(R, { construct: (_, a, to) => { if (/\(\?<[=!]/.test(a[0]?.source ?? a[0])) throw new SyntaxError('Invalid regular expression: invalid group specifier name'); return Reflect.construct(R, a, to === window.RegExp ? R : to) } }) // Safari before 16.4 does not know what stands before
     const no = () => { throw new DOMException('Access is denied for this document.', 'SecurityError') }; Navigator.prototype.getGamepads = no; for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { get: no })
   })
   await s.page.reload(); await s.page.waitForFunction(() => window.__geco?.ready || window.__geco?.failed); assert.deepEqual(await s.page.evaluate(() => [!!window.__geco.ready, 'structuredClone' in Object.getOwnPropertyDescriptors(window), typeof window.AudioContext]), [true, true, 'undefined'])

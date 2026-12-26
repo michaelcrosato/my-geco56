@@ -50,9 +50,10 @@ function settle(code: string, flags: Flags, where: string, wants: string[]): str
 interface Piece { name: string; text: string; words: string[]; /** The card begins here. */ start: boolean }
 interface Made { text: string; wants: string[]; pieces: Piece[] }
 /** Parts with their switches set, taken apart. Most shaders set them alike, so nearly all of this is done once. */ const made = new Map<string, Made>()
+const COMMENTS = /\/\/.*|\/\*[\s\S]*?\*\//g
 /** Words that nobody can give to something of their own. */ const PLAIN = /^(let|var|const|return|if|else|for|while|loop|break|continue|discard|switch|case|default|fn|struct|true|false)$/
 function takeApart(text: string): Piece[] {
-  const l: Piece[] = [], t = text.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '\n'), end = /[{};]/g, words = (x: string) => [...new Set(x.match(/[A-Za-z_]\w*/g))].filter((w) => !PLAIN.test(w)); let deep = 0, from = 0
+  const l: Piece[] = [], t = text.replace(COMMENTS, '').replace(/\s*\n\s*/g, '\n'), end = /[{};]/g, words = (x: string) => [...new Set(x.match(/[A-Za-z_]\w*/g))].filter((w) => !PLAIN.test(w)); let deep = 0, from = 0
   for (let m; (m = end.exec(t));) {
     if (m[0] === '{') { deep++; continue } if (m[0] === '}') deep--; if (deep) continue; const one = t.slice(from, m.index + 1).trim(); from = m.index + 1; if (one === ';') continue
     l.push({ name: /^(?:@\w+(?:\([^)]*\))?\s*)*(?:fn|struct|alias|const|override|var(?:<[^>]*>)?)\s+(\w+)/.exec(one)?.[1] ?? '', text: one, words: words(one), start: /^(@\w+(\([^)]*\))?\s*)*@(vertex|fragment|compute)\b/.test(one) })
@@ -72,7 +73,7 @@ export function resolve(code: string, flags: Flags, where: string): string { con
  * picture. So the base of every power is taken without its sign, for cards do that for nothing. The innermost comes first: they may stand in each other.
  */
 export function powers(text: string): string {
-  for (const m of [...text.matchAll(/(?<![\w.])pow\(/g)].reverse()) {
+  for (const m of [...text.matchAll(/\bpow\(/g)].reverse()) if (text[m.index - 1] !== '.') {
     const from = m.index + 4; let deep = 0; for (let i = from; i < text.length; i++) { const c = text[i]; if (c === '(' || c === '[') deep++; else if (c === ')' || c === ']') { if (!deep--) break } else if (c === ',' && !deep) { text = `${text.slice(0, from)}abs(${text.slice(from, i)})${text.slice(i)}`; break } }
   } return text
 }
@@ -93,7 +94,7 @@ export function everything(code: string, seen = new Set<string>()): string {
 }
 
 /** What a text declares outside of its functions: them, its structs and its values. */
-const declared = (text: string) => [...functions(text), ...takeApart(text.replace(/^\s*#.*$/gm, '')).map((p) => p.name).filter(Boolean)], functions = (text: string) => [...text.matchAll(/\bfn\s+(\w+)\s*\(/g)].map((m) => m[1])
+const declared = (text: string) => [...functions(text.replace(COMMENTS, '')), ...takeApart(text.replace(/^\s*#.*$/gm, '')).map((p) => p.name).filter(Boolean)], functions = (text: string) => [...text.matchAll(/\bfn\s+(\w+)\s*\(/g)].map((m) => m[1])
 /** The same of the library, where these stand at the beginning of a line; there a brace may open once in each branch of an #if. */
 const known = new Map<string, string[]>(), LIBRARY = /\bfn\s+(\w+)\s*\(|(?:\bstruct|\balias|\boverride|\bvar<[^>]*>|@binding\(\d+\)\s*var)\s+(\w+)|^const\s+(\w+)/gm
 const ours = (text: string) => { let l = known.get(text); if (!l) known.set(text, l = [...text.replace(/\/\/.*/g, '').matchAll(LIBRARY)].map((m) => m[1] ?? m[2] ?? m[3])); return l }
@@ -101,13 +102,15 @@ const ours = (text: string) => { let l = known.get(text); if (!l) known.set(text
 export const lent = (code: string) => ours(everything(code).slice(code.length)), names = (code: string) => ours(everything(code))
 /** Names in struct Vary. */
 const handed = (text = '') => [...text.replace(/\/\/.*/g, '').matchAll(/(\w+)\s*:/g)].map((m) => m[1])
+/** What stands before a word that means itself: no letter, and no point, behind which it would be what a struct holds. (?<!…) says the same, but Safari before 16.4 does not even start a program in which that stands. */
+const FREE = '(^|[^\\w.])'
 /**
  * Gives words of a text other names. What a struct holds keeps its own, whatever else is called like that: v.turn stands for it everywhere; and #include shade means the part.
  * holds: the text is the inside of a struct, as what a hook writes for vary and attrs.
  */
 export function rename(t: string, words: string, to: (word: string) => string, holds = false): string {
-  if (holds) return t.replace(new RegExp(`(?<![\\w.])(${words})\\b(?!\\s*:)`, 'g'), to)
-  return t.split(/(\bstruct\s+\w+\s*\{[^}]*\}|^[ \t]*#.*$)/m).map((s, i) => !(i % 2) ? s.replace(new RegExp(`(?<![\\w.])(${words})\\b`, 'g'), to) : /^\s*#/.test(s) ? s : rename(s, words, to, true)).join('')
+  const all = (s: string, more = '') => s.replace(new RegExp(`${FREE}(${words})\\b${more}`, 'g'), (_, before, w) => before + to(w)); if (holds) return all(t, '(?!\\s*:)')
+  return t.split(/(\bstruct\s+\w+\s*\{[^}]*\}|^[ \t]*#.*$)/m).map((s, i) => !(i % 2) ? all(s) : /^\s*#/.test(s) ? s : rename(s, words, to, true)).join('')
 }
 export const HOLDS = /^(vary|attrs)$/
 /**
@@ -117,7 +120,7 @@ export const HOLDS = /^(vary|attrs)$/
 export function apart<T extends { code?: string; defs?: string; vary?: string }>(pieces: T, taken: Set<string>, tail: string): T {
   const mine = declared(pieces.code ?? pieces.defs ?? ''), handing = handed(pieces.vary), twice = [...new Set(mine.filter((n) => taken.has(n)))], again = handing.filter((n) => taken.has(`v.${n}`)); for (const n of mine) taken.add(n); for (const n of handing) taken.add(`v.${n}`); if (!twice.length && !again.length) return pieces
   const out: any = { ...pieces }, v = again.join('|')
-  for (const [k, t] of Object.entries(pieces)) if (typeof t === 'string') { let x: string = t; if (twice.length) x = rename(x, twice.join('|'), (w) => w + tail, HOLDS.test(k)); if (v) x = k === 'vary' ? x.replace(new RegExp(`\\b(${v})(?=\\s*:)`, 'g'), `$1${tail}`) : x.replace(new RegExp(`(?<![\\w.])v\\.(${v})\\b`, 'g'), `v.$1${tail}`); out[k] = x } return out
+  for (const [k, t] of Object.entries(pieces)) if (typeof t === 'string') { let x: string = t; if (twice.length) x = rename(x, twice.join('|'), (w) => w + tail, HOLDS.test(k)); if (v) x = k === 'vary' ? x.replace(new RegExp(`\\b(${v})(?=\\s*:)`, 'g'), `$1${tail}`) : x.replace(new RegExp(`${FREE}v\\.(${v})\\b`, 'g'), `$1v.$2${tail}`); out[k] = x } return out
 }
 
 // ---- values ----
