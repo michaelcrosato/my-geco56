@@ -1,5 +1,5 @@
 // Stations: three, long, hoop, flips, spin, pound, heads, hedges: what one can do with one's legs in the air.
-import { clamp, t, THREE } from 'geco'
+import { clamp, t, THREE, type Game, type Prop } from 'geco'
 import type { Body } from '../keys'
 import type { V3 } from '../mason'
 import { BODY, height, lasts, rise } from '../sizes'
@@ -42,10 +42,10 @@ export const air: Station[] = [
     } }),
 
   station({ id: 'pound', at: [27.4, 15], from: [-2, -2.7], post: [-0.9, -2.3], sign: 'Knock them in', moves: ['pound', 'pound_jump'], show: 'run 0.26, jump 0.3, crouch 0.1, until land, stop 0, jump 0.3, wait 0.1, crouch 0.1, until land, jump 0.3, wait 0.1, crouch 0.1, until land, left+run 0, jump 0.3, wait 0.32, crouch 0.1, until land, stop 0.3, ahead+run 0.4, stop 0.4',
-    build(y) { [-2, 0, 2].forEach((x, i) => stake(y, x, 0, i)) } }),
+    build: stakes }),
 
   station({ id: 'heads', at: [21.8, -4], from: [0, -8.2], post: [1.7, -7.6], sign: 'Head to head', moves: ['stomp'], bell: [0, 1.22 + rise() + BODY.tall - 0.1, 9.2], show: 'run 0.42, jump 2.95, until land, stop 0.5',
-    build(y) { for (let i = 0; i < 4; i++) springhead(y, -3.45 + 3.62 * i, i) } }),
+    build: springheads }),
 
   station({ id: 'hedges', at: [-29, -5], face: BACK, from: [0, 8.5], post: [2.4, 7.6], sign: 'Over the hedges', moves: ['double', 'triple'], say: 'Come off the lip and go on, over both of them, without a stop.', show: 'run 0.52, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, run 0.3, stop 0.4',
     build(y) {
@@ -91,11 +91,14 @@ function hoop(y: Yard) {
   g.frame(() => { hang.rotation.x = swing; if (!torn.visible) sheet._ob.scale.setScalar(clamp((g.time - gone) / 0.25)) })
 }
 
-/** A post that a pound drives in by a third. When it is all the way in it comes up again after a while, and throws whoever still stands on it. */
-function stake(y: Yard, x: number, z: number, i: number) {
-  const { g } = y, tall = 0.96, e = y.model([x, 0, z], (m) => { m.paint('#8a5f38', 'wood'); m.cylinder(0.4, 1.5, { top: 0.44, sides: 14 }).at(0, tall - 0.89, 0); m.paint('#e23c28', 'paint'); m.cylinder(0.47, 0.2, { sides: 20, bevel: 0.05 }).at(0, tall - 0.1, 0); m.paint('#f6f3ea', 'paint'); m.cylinder(0.3, 0.02, { sides: 20 }).at(0, tall + 0.004, 0); for (const h of [tall / 3, tall * 2 / 3]) { m.paint('#f6f3ea', 'paint'); m.cylinder(0.436, 0.05, { sides: 14 }).at(0, h - 0.02, 0) } }, { name: 'stake', body: 'kinematic', sculpt: { shape: 'cylinder' }, data: { surface: 'wood' } })
-  let knocks = 0, down = 0, speed = 0, since = 0
-  e.on('pounded', () => { if (knocks === 3) return; since = g.time; knocks++; g.sfx('impact_wood', { at: e, pitch: 0.8 + 0.2 * knocks }); g.fx('dust', y.to(x, 0.05, z), { scale: 1.1 }); if (knocks === 3) { g.sfx('checkpoint', { at: e, pitch: 0.9 + i * 0.12, volume: 0.6 }); g.fx('stars', y.to(x, 0.5, z), { scale: 0.7 }) } })
+/** Posts that a pound drives in by a third. One that is all the way in comes up again after a while, and throws whoever still stands on it. */
+function stakes(y: Yard) {
+  const { g } = y, tall = 0.96, post = g.model((m) => { m.paint('#8a5f38', 'wood'); m.cylinder(0.4, 1.5, { top: 0.44, sides: 14 }).at(0, tall - 0.89, 0); m.paint('#e23c28', 'paint'); m.cylinder(0.47, 0.2, { sides: 20, bevel: 0.05 }).at(0, tall - 0.1, 0); m.paint('#f6f3ea', 'paint'); m.cylinder(0.3, 0.02, { sides: 20 }).at(0, tall + 0.004, 0); for (const h of [tall / 3, tall * 2 / 3]) { m.paint('#f6f3ea', 'paint'); m.cylinder(0.436, 0.05, { sides: 14 }).at(0, h - 0.02, 0) } }, { shape: 'cylinder' })
+  for (const [i, x] of [-2, 0, 2].entries()) stake(y, post.put({ pos: y.to(x, 0, 0), name: 'stake', body: 'kinematic', data: { surface: 'wood' } }), tall, 0.9 + i * 0.12)
+}
+function stake({ g }: Yard, e: Prop, tall: number, pitch: number) {
+  let knocks = 0, down = 0, speed = 0, since = 0; const at = (up: number): [number, number, number] => [e.pos.x, up, e.pos.z]
+  e.on('pounded', () => { if (knocks === 3) return; since = g.time; knocks++; g.sfx('impact_wood', { at: e, pitch: 0.8 + 0.2 * knocks }); g.fx('dust', at(0.05), { scale: 1.1 }); if (knocks === 3) { g.sfx('checkpoint', { at: e, pitch, volume: 0.6 }); g.fx('stars', at(0.5), { scale: 0.7 }) } })
   e.update = (dt) => {
     // In it goes at once, up it comes like a spring that is let go.
     const to = -knocks * (tall - 0.06) / 3; if (knocks === 3 && g.time - since > 3) { knocks = 0; speed = 9; g.sfx('bounce', { at: e }); for (const o of g.entities) { const b = o as Body & { jumpUp?(height: number): void }; if (b.grounded && b.jumpUp && Math.hypot(b.pos.x - e.pos.x, b.pos.z - e.pos.z) < 0.6 && b.pos.y < 0.3) b.jumpUp(rise(2)) } }
@@ -103,15 +106,19 @@ function stake(y: Yard, x: number, z: number, i: number) {
   }
 }
 
-/** Somebody made of a spring and a head, who likes to be trodden on. */
-function springhead(y: Yard, z: number, i: number) {
-  const { g } = y, tall = 1.02, e = Object.assign(y.model([0, 0, z], (m) => {
+/** Fellows made of a spring and a head, who like to be trodden on. */
+function springheads(y: Yard) {
+  const { g } = y, one = g.model((m) => {
     m.paint('#6b4a2c', 'wood'); m.cylinder(0.34, 0.12, { sides: 18 }).at(0, 0.06, 0); m.part('coil', [0, 0.1, 0], () => { m.paint('#b9c2c9', 'metal'); m.tube(Array.from({ length: 41 }, (_, k): [number, number, number] => [Math.sin(k * 0.63) * 0.15, 0.12 + k * 0.0078, Math.cos(k * 0.63) * 0.15]), 0.02) })
     m.part('head', [0, 0.42, 0], () => {
-      m.paint(['#2f86dd', '#e2783c', '#4aa564', '#b45fc4'][i], 'cloth'); m.ball(0.36).scale(1.12, 0.84, 1.08).at(0, 0.7, 0); m.paint('#ffc020', 'cloth'); m.cylinder(0.2, 0.05, { sides: 18, bevel: 0.02 }).at(0, 1, 0)
+      m.paint('#e2783c', 'cloth'); m.ball(0.36).scale(1.12, 0.84, 1.08).at(0, 0.7, 0); m.paint('#ffc020', 'cloth'); m.cylinder(0.2, 0.05, { sides: 18, bevel: 0.02 }).at(0, 1, 0)
       m.paint('#ffffff', 'gloss'); m.both(() => m.ball(0.09).scale(1, 1.15, 0.6).at(0.14, 0.76, -0.33)); m.paint('#1c2430', 'gloss'); m.both(() => m.ball(0.042).at(0.13, 0.775, -0.385)); m.capsule(0.022, 0.16).turn(0, 0, LEFT).at(0, 0.6, -0.375)
     })
-  }, { name: 'springhead', hp: Infinity, body: 'static', sculpt: { shape: 'cylinder' } }), { height: tall, radius: 0.42 }) /* what feet look for */
+  }, { shape: 'cylinder' })
+  // As far from each other as a leap goes at a run. Feet ask how tall somebody is, and how wide.
+  for (let i = 0; i < 4; i++) springhead(g, Object.assign(one.put({ pos: y.to(0, 0, -3.45 + 3.62 * i), name: 'springhead', hp: Infinity, body: 'static' }), { height: 1.02, radius: 0.42 }), i)
+}
+function springhead(g: Game, e: Prop, i: number) {
   const head = e.part('head'), coil = e.part('coil'); let low = 0, speed = 0; e.on('hurt', () => { speed = -9 })
   g.frame((dt) => { const n = Math.min(4, Math.ceil(dt * 120)); for (let k = 0; k < n; k++) { speed += (-520 * low - 9 * speed) * dt / n; low = Math.max(-0.3, low + speed * dt / n) } head.position.y = 0.42 + low; head.scale.set(1 - low * 0.5, 1 + low * 0.9, 1 - low * 0.5); coil.scale.y = Math.max(0.12, 1 + low / 0.32); head.rotation.z = 0.05 * Math.sin(g.time * 1.7 + i * 2) })
 }
