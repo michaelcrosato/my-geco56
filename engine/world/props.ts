@@ -165,7 +165,7 @@ export const propsPlugin: Plugin = {
       return finish(o, geometry, `${geometry.uuid}|${mat.uuid}`, mat, o.shape ?? 'auto', -geometry.boundingBox!.min.y, 'g.mesh')
     }
     g.prop = ((name: string, o: PropOptions = {}) => {
-      if (typeof name !== 'string') fail('g.prop() needs a model name first.', "Example: g.prop('barrel', { pos: [2, 3] }). Search names with: ./geco find barrel")
+      if (typeof name !== 'string') fail('g.prop() needs a model name first.', name && typeof name === 'object' ? 'What g.model made is placed by its own call: tower.put({ pos: [2, 3] }).' : "Example: g.prop('barrel', { pos: [2, 3] }). Search names with: ./geco find barrel")
       check(o, 'PropOptions', `g.prop('${name}')`); const md = g.assets.model(name, 'g.prop'), opt = { ...standing(o) }
       if (md.meta.motor && o.control === undefined && o.mat === undefined) { legless(o, `g.prop('${name}')`); return g._park!(name, o.tall ? { ...o, tall: undefined, scale: o.tall / md.meta.size![1] } : o) }
       for (const k of ['color', 'accent', 'wear', 'lights', 'wreck'] as const) if (o[k] !== undefined && !md.meta.motor) fail(`g.prop('${name}'): only the realistic vehicles (real_sedan, real_pickup …) take ${k}.`, k === 'color' || k === 'accent' ? "For other models: { mat: '#a03020' }, or e.tint('#a03020')." : k === 'wear' ? 'For other models: e.wear(0.5).' : k === 'lights' ? 'A lamp is lit with { lit: true }.' : 'Leave it out.')

@@ -140,6 +140,7 @@ export class Items {
     for (const o of this.race.racers) { const d = o.vehicle.pos.distanceTo(e.pos); if (d < r && !o.done && o !== by) this.race.strike(o, { by, kind: 'bomb', toss: lerp(7, 3.5, d / r) }) }
   }
 
+  /** @internal nothing flies or lies about any longer */ clear() { for (const f of this.flying.splice(0)) f.e.remove(); while (this.goo.length) this.forget(0) }
   /** @internal gives back what this race used on the graphics card */ _free() { for (const m of this.mats.values()) m.dispose(); if (this.mesh) { this.mesh.dispose(); (this.mesh.material as Material).dispose(); this.race.g.render.pipeline.needsCopy-- } }
 
   // ---- every step ----

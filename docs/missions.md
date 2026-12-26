@@ -28,7 +28,7 @@ Three errands, one at the wheel: `examples/errands`.
 | | |
 |---|---|
 | `m.goal('Get into the *van*', { at: van })` | says what to do and leads there; `{ of: 'crate' }` marks and counts what is left; `{ at: null }`: to find it is the game |
-| `await m.near(pier, 6)` | a player is so near, on foot or at the wheel. Gives back who |
+| `await m.near(pier, 6)` | a player is so near, also at the wheel; gives back who |
 | `await m.use(bell, 'Ring')` | offers the button until somebody has used it |
 | `await m.until(() => van.rider, 20)` | something is true; after 20 seconds `false` |
 | `await m.wait(2)` `await m.wait(g.say(ann, 'Here!'))` | seconds, or anything else |
@@ -36,18 +36,18 @@ Three errands, one at the wheel: `examples/errands`.
 | `m.limit(90, 'Too late.')` `m.left` | a clock |
 | `m.fail(() => van.hp <= 0, 'The van is wrecked.')` | from now on. At once: `m.fail('Seen!')` |
 | `m.own(g.prop('crate'))` | gone when it ends. `m.own(() => gate.open())` runs then |
-| `m.pay(200)` | adds to `g.save.money` or `g.state.money` |
+| `m.pay(200)` | adds to `g.save.money` if there is one, else to `g.state.money` |
 
-**The end of the script is success.** `return false` or `m.quit()` leaves it; `m.tries` counts. Whatever listens, repeats or is shown since it began ends with it; what it has built stays, unless `m.own` has it. What goes on for good begins after it: `if (await g.mission(…)) millTurns()`.
+**The end of the script is success.** `return false` or `m.quit()` leaves it; `m.tries` counts. Whatever listens, repeats, can be used or is shown since it began ends with it; what it has built stays, unless `m.own` has it. What goes on for good begins after it: `if (await g.mission(…)) millTurns()`.
 
-**Whoever fails is asked once.** Then all that the try has made is gone, everybody stands at its start with what they had, cars and loose things too, and the script begins from the top, in the same world. So make in it what can get lost. A long job is several missions in a row.
+**Whoever fails is asked once.** Then all that the try has made is gone, everybody stands at its start with what they had, cars and loose things too, and the script begins from the top, in the same world. So make in it what can get lost, and cut a long job into several.
 
 **Side by side**: `const run = g.mission(…)` goes on beside others. One is shown: `run.follow()`, or the pause menu. `g.missions.won('The hens')` counts for good.
 
 ## The way there
-`g.guide(target, { route: true })` is what a goal does by itself. The target is a thing, a place, a tag for the nearest one, a list, or a function that says so at any time: `g.guide(() => crates.find((c) => !c.data.home))`. It follows what moves and goes with whoever dies. A new one takes the place of the old, `g.guide(null)` ends it, `{ player }` leads one alone. `G.there()`, `G.far()`, `G.way()` tell more.
+`g.guide(target, { route: true })` is what a goal does by itself. The target is a thing, a place, a tag for the nearest one, a list, or a function that says so at any time: `g.guide(() => crates.find((c) => !c.data.home))`. It follows what moves; a new one takes the place of the old, `g.guide(null)` ends it, `{ player }` leads one alone. It gives back `there()`, `far()`, `way()`.
 
-Roads are known: paths of `g.world`, streets of `g.city`, a `g.track`. Your own: `g.roads.add([[0, 0], [60, 0], [60, 40]], 8)`. `g.roads.route(car, shop, { wide: 3 })` is the way as a list of places.
+Known roads: paths of `g.world`, streets of `g.city`, a `g.track`; your own: `g.roads.add([[0, 0], [60, 0], [60, 40]], 8)`. `g.roads.route(car, shop, { wide: 3 })` is the way as a list of places.
 
 ## Lessons
 ```ts

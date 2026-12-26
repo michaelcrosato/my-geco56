@@ -97,6 +97,12 @@ test('an arena is the same whether it is drawn or not', async () => {
   const end = async (drawn) => { const s = await play(ROUNDS(3), { config: CONFIG, tool: { seed: 11 } }); if (drawn) await s.run(24); else await s.eval(async () => { await window.__geco.tick(24 * 60) }); const r = await s.eval((g) => [g.players.map((p) => p.entity && [p.entity.pos.x, p.entity.pos.y, p.entity.pos.z]), g.state.rec, g.rng.next()]); assert.deepEqual(await s.errors(), []); await s.close(); return r }
   assert.deepEqual(await end(true), await end(false))
 })
+test('a raft in the water: [x, z] rests on it, whoever swims beside it is out, and rings float', async () => {
+  const s = await play(`g.water({ level: 0, dig: false }); g.box({ pos: [0, -7, 0], size: [80, 1, 80] }); g.floor({ r: 6, at: [0, 1.4, 0] }); g.state.m = g.match({ to: 3, countdown: 0, replay: false, gentle: false, out: false, round(n, m) { m.place([[-3, -3], [3, 3], [3, -3]], (p, at) => g.creature('pig', { pos: at, physics: 'ball', control: p, camera: false })); g.state.y = g.players.map((p) => p.entity!.pos.y) } })
+    g.state.log = []; g.on('out', (p) => g.state.log.push([p.index, +g.state.m.time.toFixed(1)]))`, { config: `controls: ['jump'], players: { max: 3, bots: true }` })
+  await s.run(1); assert.ok((await s.eval((g) => g.state.y)).every((y) => Math.abs(y - 1.4) < 0.05)); await s.eval((g) => { g.players[1].entity.teleport ? g.players[1].entity.teleport([9, 1.5, 0]) : g.players[1].entity.pos.set(9, 1.5, 0); g.state.t = g.state.m.time }); await s.run(3)
+  const r = await s.eval((g) => ({ log: g.state.log, t: g.state.t })); assert.equal(r.log.length, 1, JSON.stringify(r)); assert.equal(r.log[0][0], 1); assert.ok(r.log[0][1] - r.t < 2.4, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('mistakes say how to mend them', async () => {
   const s = await play(`g.state.said = [() => g.floor({ r: 0.2 }), () => g.floor({ shape: 'hexagon' }), () => g.floor({ r: 5, hole: 6 }), () => g.floor({ map: ['#x#'] }), () => g.floor({ crumble: { afer: 1 } }), () => g.hazard('sweper', {}), () => g.hazard('cannon', { evry: 3 }), () => g.puddle('ise', { at: [0, 0] }), () => g.floor({ layers: 9 })].map((f) => { try { f(); return 'nothing' } catch (e) { return e.message } })`)
   const said = await s.eval((g) => g.state.said), want = [/r is 0\.2[\s\S]*Fix:.*metres/, /hexagons/, /hole[\s\S]*Fix/, /"x"[\s\S]*cells/, /afer[\s\S]*after/, /sweeper/, /evry[\s\S]*every/, /ice/, /1 to 6/]; want.forEach((re, i) => assert.match(said[i], re, `${i}: ${said[i]}`))

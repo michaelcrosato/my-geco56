@@ -19,15 +19,16 @@ import { plantFeet, type FootState } from './ik'
 import { PRESSED, Skills, type HeroOptions } from './skills'
 import { Veil } from './veil'
 import { Perch } from './perch'
+import { heldObject, isHeld, type Held, type HeldOptions } from './held'
 
-export interface HoldOptions { /** Library model in the right hand. */ right?: string; /** In the left hand, such as a shield or a torch. */ left?: string; /** On the back. */ back?: string; /** On the head. */ head?: string }
+export interface HoldOptions { /** In the right hand: a library model, one of your own from g.model, or a three.js object. */ right?: Held; /** In the left hand, such as a shield or a torch. */ left?: Held; /** On the back. */ back?: Held; /** On the head. */ head?: Held }
 export interface CharacterOptions extends EntityOptions, HeroOptions {
   /** Control in the air, 0..1. Default 0.55. */
   air?: number
   /** Metres tall. Default is the model's own height: people 1.7 to 1.9 m, toys 1.6 to 1.9 with their hats. */
   tall?: number
-  /** Library models to carry: a name for the right hand, or { right, left, back, head }. */
-  hold?: string | HoldOptions
+  /** What to carry: a library model or one of your own for the right hand, or { right, left, back, head }. */
+  hold?: Held | HoldOptions
   /** Recolours the whole body: a colour, a material name or options. */
   mat?: MaterialLike
   /** Tints clothes and skin towards a colour, keeping the texture. */
@@ -108,7 +109,7 @@ export class Character extends Entity {
     // Plumes, ears and pointed hats do not keep anybody out of a door.
     this.mover = new Mover(g, this, { radius: this.radius, height: Math.max(this.radius * 2.02, Math.min(this.height, o.control ? 9 : 2.02 /* those who are not played stoop under a door */, this.eye * (fam?.startsWith('toy') ? 1.36 : 1.13))), step: o.step ?? Math.min(0.42, this.height * 0.24), slope: 0.87 })
     this.addBody(); this.skills = new Skills(this, o, `g.character('${model}')`); this._reach = this.hands(); if (this.clip('rope_hang')?.name.startsWith('made:')) this._strap = Math.min(1, this.eye * 1.36 / this.height) + 0.1
-    if (o.hold) { const h = typeof o.hold === 'string' ? { right: o.hold } : check(o.hold, 'HoldOptions', 'g.character hold'); for (const [slot, name] of Object.entries(h)) if (name) this.hold(slot as any, name) }
+    if (o.hold) { const h = isHeld(o.hold) ? { right: o.hold } : check(o.hold, 'HoldOptions', 'g.character hold'); for (const [slot, what] of Object.entries(h)) if (what) this.hold(slot as any, what) }
     if (o.control) this.possess(o.control === true ? g.player : o.control, o.camera)
     this.layer(0); this.anim.pose()
   }
@@ -370,12 +371,13 @@ export class Character extends Entity {
   }
 
   // ---- hands ----
-  /** Puts a library model in a hand, on the back or on the head: hero.hold('right', 'sword_long'). Pass nothing to empty it. */
-  hold(slot: 'right' | 'left' | 'back' | 'head', name?: string): Object3D | undefined {
+  /** Puts something in a hand, on the back or on the head: hero.hold('right', 'sword_long'). Nothing empties it. */
+  hold(slot: 'right' | 'left' | 'back' | 'head', what?: Held | null, o: HeldOptions = {}): Object3D | undefined {
     if (!['right', 'left', 'back', 'head'].includes(slot)) fail(`${this.label}.hold('${slot}'): there is no such place.`, "Use 'right', 'left', 'back' or 'head'.")
-    const old = this.held.get(slot); if (old) { old.removeFromParent(); this.held.delete(slot) } if (!name) return
-    const md = this.g.assets.model(name, 'hold'), mesh = md.root.clone(true); for (const c of [...mesh.children]) if (/_lod\d$/.test(c.name)) mesh.remove(c)
-    return this._grip(slot, mesh, md.meta.hold, name)
+    if (!what) { this.held.get(slot)?.removeFromParent(); this.held.delete(slot); return }
+    let mesh: Object3D, how: string | undefined; if (typeof what === 'string') { const md = this.g.assets.model(what, 'hold'); mesh = md.root.clone(true); how = md.meta.hold; for (const c of [...mesh.children]) if (/_lod\d$/.test(c.name)) mesh.remove(c) } else mesh = heldObject(what, `${this.label}.hold('${slot}')`)
+    if (o.pos) mesh.position.fromArray(o.pos); if (o.rot) mesh.rotation.set(...o.rot); if (o.scale) mesh.scale.multiplyScalar(o.scale)
+    return this._grip(slot, mesh, how, typeof what === 'string' ? what : mesh.name || 'something of its own')
   }
   /** @internal Puts any object in a hand. how says how it is held: gun, long, bow, shield, one, two. */
   _grip(slot: 'right' | 'left' | 'back' | 'head', mesh: Object3D, how: string | undefined, name: string): Object3D | undefined {
@@ -449,7 +451,7 @@ export const characterPlugin: Plugin = {
   install(g) {
     let frame = 0
     g.character = (model, o = {}) => {
-      if (typeof model !== 'string') fail('g.character() needs a model name first.', "Example: g.character('ranger_f', { pos: [0, 0], control: true }). Search names with: ./geco find --kind character")
+      if (typeof model !== 'string') fail('g.character() needs a model name first.', model && typeof model === 'object' ? 'What g.model made plays by its own call: robot.put({ pos: [0, 0], control: true }). A creature by its description: g.creature({ … }).' : "Example: g.character('ranger_f', { pos: [0, 0], control: true }). Search names with: ./geco find --kind character")
       check(o, 'CharacterOptions', `g.character('${model}')`); return g._make(() => new Character(g, model, o))
     }
     ;(this as Plugin).postTick = (gg) => {

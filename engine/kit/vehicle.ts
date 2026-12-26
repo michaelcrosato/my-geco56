@@ -19,7 +19,6 @@ import { trackOf, type Track, type TrackNear } from '../world/track'
 
 export * from './garage/model'
 import { Beams, hullOf, kinds, lightsOf, MotorModel, motorsEnd, motorsFrame, motorsLater, parkMotor, type MotorLights } from './garage/motor'
-import { t } from '../ui/lines'
 export { Motor, MotorModel, type MotorLights } from './garage/motor'
 
 export type VehicleKind = 'kart' | 'car' | 'racer' | 'truck' | 'buggy' | 'bike' | 'hover' | 'board' | 'tank' | 'boat' | 'plane' | 'heli' | 'ship'
@@ -262,7 +261,7 @@ export class Vehicle extends Entity {
     this.setModel(model)
     this.aimYaw = this.yaw; this.tags.add('vehicle'); g._retag(this)
     const list = vehiclesOf(g); list.push(this); this.on('remove', () => { if ((this.rider as any)?.player) this.leave() /* a wreck takes no player with it */; const i = list.indexOf(this); if (i >= 0) list.splice(i, 1); this._free() })
-    this.on('impact', (i: any) => { this.hit = i.other }); if (this._fx) this._juice = new Juice(this, () => (g as any)._wheelFx)
+    if (this._fx) this._juice = new Juice(this, () => (g as any)._wheelFx)
     if (kind !== 'plane' && kind !== 'heli' && kind !== 'ship') this.track = trackOf(g)
     if (kind === 'plane' && this.pos.y > g.groundAt(this.pos.x, this.pos.z) + 8) { this.grounded = false; axes(this.quat); this.vel.copy(F).multiplyScalar(this.tune.speed * 0.6) }
     if (kind === 'ship' || kind === 'heli') this.grounded = false
@@ -628,6 +627,7 @@ export class Vehicle extends Entity {
   }
 
   // ---- after the physics has had its say ----
+  /** @internal */ _met(i: { other?: Entity }) { this.hit = i.other }
   /** @internal reacts to walls and to other vehicles */
   _after(dt: number) {
     const v = this.vel, dv = A.copy(v).sub(this.sent), jolt = dv.length()
@@ -754,32 +754,7 @@ export function rigOf(model: Object3D, kind: VehicleKind): VehicleRig {
   return { chassis, wheels, size, ride: 0, seat, pose: kind === 'bike' ? 'ride' : 'drive', mid: kind === 'ship' || kind === 'plane' || kind === 'heli' ? mid.clone() : undefined, exhausts: [new Vector3(size.x * 0.2, size.y * 0.25, box.min.z)], flames: [], rotors: [], squash: true, barrelZ: 0 }
 }
 
-/** Which actions a game with this kind of vehicle needs: game({ controls: vehicleControls('kart') }). */
-export function vehicleControls(kind: VehicleKind = 'kart', more: Record<string, any> = {}) {
-  const drive = { gas: { touch: false }, brake: true, lookback: { touch: false } }, fly = { up: { key: 'Space', pad: 'a', label: t`Climb` /* a control of a helicopter or a ship: upwards, max 14 */, icon: 'up', touch: 'big' }, down: { key: 'KeyC', pad: 'b', label: t`Descend` /* a control of a helicopter or a ship: downwards, max 14 */, icon: 'down' }, boost: true }
-  const table: Record<VehicleKind, any> = {
-    kart: { ...drive, look: false, drift: true }, car: { ...drive, look: false, drift: true, boost: true }, racer: { ...drive, look: false, drift: true, boost: true }, truck: { ...drive, look: false, drift: true, boost: true }, buggy: { ...drive, look: false, drift: true }, bike: { ...drive, look: false, drift: true }, hover: { ...drive, look: false, drift: true }, boat: { ...drive, look: false, drift: true },
-    board: { ...drive, look: false, drift: { key: 'Space', pad: 'a', label: t`Jump, drift` /* a control, max 14 */, icon: 'jump', touch: 'big' } },
-    tank: { gas: { touch: false }, brake: { touch: false }, fire: true }, heli: { ...fly },
-    plane: { look: false, gas: { key: 'ShiftLeft', pad: 'rt', label: t`Faster` /* a control of a plane, max 14 */ }, brake: { key: 'KeyX', pad: 'lt', label: t`Slower` /* a control of a plane, max 14 */ }, boost: { key: 'Space', pad: 'a' }, lookback: { touch: false } },
-    ship: { gas: { key: 'KeyR', pad: 'rt', label: t`Thrust` /* a control of a spaceship: forwards, max 14 */, touch: false }, brake: { key: 'KeyX', pad: 'lt', label: t`Stop` /* a control of a spaceship: brakes, max 14 */ }, ...fly },
-  }
-  return { ...pickNamed(table, kind, 'kind of vehicle', 'vehicleControls'), ...more }
-}
-
-/**
- * Everything a fight in the air needs: game({ controls: flightControls('ship') }). Mouse, right stick or thumb point the nose; fire, missile, next weapon, target, drift, roll, boost.
- * flightControls('ship', { order: true }) adds the button for wingmen.
- */
-export function flightControls(kind: 'ship' | 'plane' = 'ship', more: Record<string, any> = {}): Record<string, any> {
-  if (kind !== 'ship' && kind !== 'plane') fail(`flightControls('${kind}'): only 'ship' and 'plane' fight in the air.`, `For the rest: vehicleControls('${kind}', { fire: true }).`)
-  const { order, ...rest } = more
-  return {
-    fire: true, boost: { key: 'ShiftLeft', pad: 'a' }, missile: { key: ['mouse2', 'KeyF'], pad: 'rb', label: t`Missile` /* a control: fires one, max 14 */, icon: 'missile', aim: false }, roll: { key: ['KeyQ', 'KeyR'], pad: 'b', label: t`Roll aside` /* a control, max 14 */ },
-    drift: { key: 'Space', pad: 'lt', label: kind === 'plane' ? t`Hard turn` /* a control, max 14 */ : t`Drift` /* a control of a spaceship: slides on while it turns, max 14 */, icon: 'wind', touch: 'small' }, next: { key: ['KeyE', 'wheeldown'], pad: 'x', label: t`Next weapon` /* a control, max 14 */ }, target: { key: ['KeyT', 'Tab'], pad: 'y', label: t`Next target` /* a control, max 14 */, icon: 'scan', touch: false },
-    lookback: { key: 'KeyC', pad: 'r3', touch: false }, ...(order === true ? { order: { key: 'KeyG', pad: 'up', label: t`Wingmen` /* a control: orders those who fly with you, max 14 */, icon: 'wings' } } : order ? { order } : {}), ...rest,
-  }
-}
+export { flightControls, vehicleControls } from '../input/sets'
 
 declare module '../game' {
   interface Game {

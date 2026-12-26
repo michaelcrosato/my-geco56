@@ -1,6 +1,6 @@
 // Missions: plain code that waits. Each is one async function that reads from top to bottom: a goal, what has to happen, the next goal. What it owns goes
 // when it ends. Whoever fails is asked once, and begins again from its start in the same world, as if the try had never been.
-import { Object3D, type Quaternion, Vector3 } from 'three'
+import { type Quaternion, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import type { Character } from '../char/character'
 import type { Player } from '../input/input'
@@ -11,6 +11,7 @@ import { toVec, yawOf, type Place } from '../core/math'
 import type { UseOptions } from './combat'
 import { guides } from './guide'
 import { holdings, restore, type Who } from './point'
+import { away, craft, people, type Owned } from './owned'
 import { seatOf, type Vehicle } from './vehicle'
 import type { Lamp } from '../render/renderer'
 import { say, signed, t, texts } from '../ui/lines'
@@ -29,8 +30,7 @@ export interface MissionOptions {
   /** The number that pay() adds to, by its name in g.save or g.state. Default 'money'. */
   money?: string
 }
-/** What can go with a mission: a thing, whatever has remove(), cancel() or stop(), a three.js object, a function that runs at its end, or a list of these. */
-export type Owned = Entity | Object3D | Element | { remove(): unknown } | { cancel(): unknown } | { stop(): unknown } | (() => unknown) | readonly Owned[]
+export type { Owned } from './owned'
 type Script = (m: Mission, g: Game) => unknown
 const WORDS = texts({ mission: 'Mission' /* what somebody has to do for somebody else, in a large town for example */, missions: 'Missions' /* heading over several of them */, done: 'Done' /* large: a mission has been done */, late: 'Time is up.', fell: 'You did not make it.', leave: 'Leave it' /* button: does not try the mission again */, giveup: 'Give up this mission' /* in the pause menu */ })
 type MissionWord = keyof typeof WORDS
@@ -60,8 +60,8 @@ export class Mission {
   }
   /** Goes on once somebody has used it, and gives back who: await m.use(mira, 'Talk'), await m.use(safe, { label: 'Crack it', hold: 3 }). Its button is offered until then, as with g.use. */
   async use(thing: Entity, o: string | Partial<UseOptions> = {}): Promise<Entity> {
-    if (!this.on) await NEVER; const { g } = this, p = typeof o === 'string' ? { label: o } : o; let who: Entity | undefined; g.use(thing, { ...p, run: (x, self) => { who = x; p.run?.(x, self) } })
-    const all = (g as unknown as { _usable: object[] })._usable, mine = all.at(-1)!, off = () => { const i = all.indexOf(mine); if (i >= 0) all.splice(i, 1) }; this.bag.push(off); await this.pause(() => who); off(); return who!
+    if (!this.on) await NEVER; const { g } = this, p = typeof o === 'string' ? { label: o } : o; let who: Entity | undefined
+    const offer = g.use(thing, { ...p, run: (x, self) => { who = x; p.run?.(x, self) } }); this.bag.push(offer); await this.pause(() => who); offer.remove(); return who!
   }
   /** Goes on after some seconds, or when something else is done, and gives back what came of it: await m.wait(2), await m.wait(hero.play('cheer')), await m.wait(g.ask('Deal?', ['Yes', 'No'])). */
   async wait<T = void>(what: number | PromiseLike<T>): Promise<T> {
@@ -75,7 +75,7 @@ export class Mission {
   /** From now on so many seconds are left, shown on a clock; after that it has failed. null stops the clock. */
   limit(seconds: number | null, why?: string): void {
     if (!this.on) return; if (seconds !== null && !(seconds > 0)) fail(`${this.at}: m.limit(${seconds}) is not possible.`, 'Give seconds: m.limit(90). m.limit(null) stops the clock.')
-    const { g, run } = this, id = `$mission${run.id}`; if (this.clock) g.hud.remove(id); this.clock = undefined; if (seconds === null) return; this.clock = { end: g.time + seconds, why: why ?? run.word('late') }; if (!(g as { challenge?: unknown }).challenge /* that shows a clock of its own */) g.hud.timer(id, { from: seconds, label: () => g.missions.now === run ? '' : this.name })
+    const { g, run } = this, id = `$mission${run.id}`; if (this.clock) g.hud.remove(id); this.clock = undefined; if (seconds === null) return; this.clock = { end: g.time + seconds, why: why ?? run.word('late') }; if (!g.challenge || g.challenge.round /* a challenge shows a clock of its own */) g.hud.timer(id, { from: seconds, label: () => g.missions.now === run ? '' : this.name })
   }
   /** It has failed as soon as test() is true: m.fail(() => van.hp <= 0, 'The van is wrecked.'). Gives back a function that ends this rule. Or at once, for a reason: m.fail('They have seen you.'). When everybody who plays is dead it fails by itself. */
   fail(test: () => unknown, why: string): () => void
@@ -128,18 +128,7 @@ export class Mission {
 const alike = (a: unknown, b: unknown) => a === b || Array.isArray(a) && Array.isArray(b) && a.join() === b.join()
 const _v = new Vector3(), NEVER = new Promise<never>(() => { /* nobody wakes */ })
 const displays = (g: Game): [object, () => void][] => [...g.ui.huds.flatMap((h) => [...h.shown()]), ...guides(g).map((x): [object, () => void] => [x, () => x.remove()])]
-/** Everybody who plays: the people themselves, also those who sit in something, or what they steer. */
-const people = (g: Game): { p: Player; e: Entity }[] => g.players.filter((p) => !p.bot || g.players.every((q) => q.bot)).flatMap((p) => p.entity ? [{ p, e: craft(p.entity) && (p.entity.rider as Character | undefined)?.player ? p.entity.rider! : p.entity }] : [])
-/** A vehicle, or what moves by rules of the game's own (kit/actor): somebody may sit in it. */
-const craft = (e: any): e is Vehicle => typeof e?.drive === 'function' && typeof e.leave === 'function'
 const fallen = (g: Game) => { const all = people(g); return all.length > 0 && all.every((x) => !x.e.alive) }
-/** Takes something away, whatever it is. */
-function away(g: Game, x: Owned, unseen = false): void {
-  if (typeof x === 'function') { guard('m.own()', x as () => unknown); return } if (Array.isArray(x)) { for (const y of [...x].reverse()) away(g, y, unseen); return }
-  if (x instanceof Entity) { if (!g.entities.includes(x)) return; if (!unseen && x.visible && !x.is('corpse')) { const at = x.place; at.y += 0.5; g.fx?.('vanish', at, { sfx: false }) } x.remove(); return }
-  if (x instanceof Element) { if (!g.ui.huds.some((h) => h.away(x))) x.remove(); return } if (x instanceof Object3D) { x.removeFromParent(); return }
-  const o = x as Record<string, (() => void) | undefined>; for (const k of ['remove', 'cancel', 'stop']) if (typeof o[k] === 'function') { guard('m.own()', () => o[k]!()); return }
-}
 /** Money goes where the game keeps it already: into g.save, else into g.state. */
 const pay = (g: Game, name = 'money', n: number) => { const at = typeof g.save[name] === 'number' ? g.save : g.state; at[name] = (typeof at[name] === 'number' ? at[name] : 0) + n }
 

@@ -61,6 +61,8 @@ export interface ActorOptions extends EntityOptions {
   pose?: string
   /** Hums like this kind of motor, by its speed. */
   sound?: EngineKind
+  /** Says that step remembers nothing but me.n and me.data, and changes nobody else. In a round of 52in1 with one world for all it then answers its own player at once, not when the host has heard of it. */
+  ahead?: boolean
   /** Tracks, dust, snow or a wake behind it, by what it goes over, as vehicles have them. Default true for what me.settle() keeps on the ground. */
   tracks?: boolean
 }
@@ -122,7 +124,7 @@ export class Actor extends Entity {
     this.floats = o.floats ?? (!o.flies && this.deep(this.pos.x, this.pos.z) > 0.4)
     this.learns = o.speed === undefined; this.learnsTurn = o.turn === undefined; if (o.speed !== undefined && !(o.speed > 0)) fail(`g.actor: speed is ${o.speed}.`, 'Its top speed in metres per second, such as 25.'); const speed = o.speed ?? 12; this.tune = { speed, turn: o.turn ?? 1.4, accel: 2.5, brake: speed * 0.8, circle: 0, drift: 0, nitro: 0, boost: 0.35, charge: 0 }
     if (rot !== undefined) { this.setRot(rot); this._turned = true } this.turned(); this.yawWas = this.yaw; if (o.solid !== false && g.config.physics !== false) this.harden(o); this._snap()
-    this.on('impact', (i: { other?: Entity }) => { this.hit = i.other }); actorsOf(g).push(this); this.on('remove', () => { if ((this.rider as any)?.player) this.leave() /* it takes no player with it */ }); this.input = this.rest
+    actorsOf(g).push(this); this.on('remove', () => { if ((this.rider as any)?.player) this.leave() /* it takes no player with it */ }); this.input = this.rest
     g.materials.paint(this._ob).there = 1 // its shaders know from the start how to be seen through
     if (o.rider !== undefined) { const r = figure(g, o.rider, 'g.actor rider', { pos: [this.pos.x, this.pos.y, this.pos.z], tall: clamp(this.half.z * 1.05, 0.7, 1.7) }); this.enter(r, false) }
     if (o.control) this.control(o.control, o.camera)
@@ -233,12 +235,13 @@ export class Actor extends Entity {
     if (p && this.steers) { if (!this.automatic) return p.input; if (!this.eased) { const i = p.input, stop = () => g.inputs.index.has('brake') && i.down('brake') || i.move.y < -0.6, e = this.eased = Object.create(i) as Input; e.down = (a) => a === 'gas' ? !stop() : i.down(a); e.value = (a) => a === 'gas' ? +!stop() : i.value(a) } return this.eased }
     bytes.fill(0); hands.set({ yaw: this.yaw }); hands._force(view); hands._apply(view); return hands
   }
+  /** @internal Its step is code of the game that may remember things elsewhere, so it runs once for every step of the world and never ahead of it. */ get _blind() { return !!this.rules && !this.asked.ahead }
   /** @internal its rules run, and what they did to its place or its speed is handed to the physics */
   _move(dt: number) {
     const { pos, vel, was, own, sent, hand, g } = this; if (this.boosting > 0) this.boosting = Math.max(0, this.boosting - dt); if (this.spinning > 0) this.spinning = Math.max(0, this.spinning - dt); if (this.calm > 0) this.calm -= dt; this.airTime = this.grounded ? 0 : this.airTime + dt; this.inside += dt; if (this.rider && !this.rider.alive) letGo(this)
     const input = this.input = this.listen(), before = _b.copy(vel), P = this.player; was.copy(pos); this.lookBack = !!P && g.inputs.index.has('lookback') && P.input.down('lookback'); if (P) this.pressed(P.input)
     if (this.rider && P && this.inside > 0.4 && g.inputs.index.has('interact') && !this.asked.rider && P.input.pressed('interact', 0.05)) { this.leave(); return }
-    if (this.rules) guard(`${this.label} step`, () => this.rules!(dt, input, this)); this.steer = input.move.x; if (Number.isNaN(pos.x + pos.y + pos.z + vel.x + vel.y + vel.z)) { pos.copy(was); vel.set(0, 0, 0); warn(`${this.label}: its step made its place or its speed NaN.`, 'A calculation in step went wrong, often undefined + number or 0 / 0. It was put back.') }
+    if (this.rules) { if (P) P.input._own = false; guard(`${this.label} step`, () => this.rules!(dt, input, this)); if (P) P.input._own = true } this.steer = input.move.x; if (Number.isNaN(pos.x + pos.y + pos.z + vel.x + vel.y + vel.z)) { pos.copy(was); vel.set(0, 0, 0); warn(`${this.label}: its step made its place or its speed NaN.`, 'A calculation in step went wrong, often undefined + number or 0 / 0. It was put back.') }
     if (this.held) { pos.x = was.x; pos.z = was.z; vel.x = vel.z = 0; if (this.flies) { pos.y = was.y; vel.y = 0 } }
     // It goes as fast as the game says, or as far as the game has moved it: each way by itself. Whoever moves it by hand and stops doing so has stopped it.
     for (let i = 0; i < 3; i++) { const k = AXES[i], by = pos[k] !== was[k], wrote = vel[k] !== before[k]; if (!by && hand[i] && !wrote) vel[k] = 0; sent[k] = by ? (pos[k] - was[k]) / dt : vel[k]; own[k] = by && !wrote ? sent[k] : vel[k]; hand[i] = by }
@@ -254,6 +257,7 @@ export class Actor extends Entity {
     const { pos, sent, own } = this, x = pos.x + sent.x * dt * 3, z = pos.z + sent.z * dt * 3, d = this.deep(x, z); if (d > 0.3) return; _a.set(this.deep(x + 1.5, z) - this.deep(x - 1.5, z), 0, this.deep(x, z + 1.5) - this.deep(x, z - 1.5)); if (_a.lengthSq() < 1e-8) _a.copy(this.was).sub(pos).setY(0); if (_a.lengthSq() < 1e-8) return; _a.normalize()
     const into = -(sent.x * _a.x + sent.z * _a.z), add = Math.max(0, into) * 1.15 + (d < 0.05 ? 2 : 0); sent.addScaledVector(_a, add); own.addScaledVector(_a, add); if (into > 2.5 && this.calm <= 0) { this.calm = 0.3; this.emit('bump', { speed: into, normal: _a.clone() }) }
   }
+  /** @internal */ _met(i: { other?: Entity }) { this.hit = i.other }
   /** @internal after the physics: what others did to it is added to the speed its rules gave it */
   _after() {
     const { vel, own, sent, body } = this; if (!body || this.parent) return; _a.copy(vel).sub(sent); const hard = _a.length(); vel.copy(own); this.quat.copy(this.made); this._yaw = null; if (hard < 1e-3) return; vel.add(_a)

@@ -138,6 +138,8 @@ export class Floor extends Entity implements Ground {
   /** Is there floor at a place, and will it still be there in so many seconds? */
   holds(place: Place, soon = 0) { const p = this.at(place); return !!p && this.stays(p, soon) }
   private stays(p: FloorPiece, soon: number) { return p.state === 'firm' || p.state === 'shaking' && p.left > soon }
+  /** @internal There now, and not any more in so many seconds? Asked of the place where somebody is going to be then: until then the floor turns on. */
+  goes(x: number, y: number, z: number, soon: number) { const v = this._in(_v.set(x, y, z)); if (this.turning) v.applyAxisAngle(UP, -this.turning * soon); const p = this.under(v); return p?.state === 'shaking' && p.left <= soon + 1e-6 }
   /** @internal */ firm(x: number, y: number, z: number, soon: number) { const p = this.under(this._in(_v.set(x, y, z))); return !!p && this.stays(p, soon) }
   /** Height of its lowest storey. */ get lowest() { return this.pos.y - (this.layers - 1) * this.gap }
   /** How many pieces are there. */ get count() { let n = 0; for (const p of this.pieces) if (p.solid) n++; return n }

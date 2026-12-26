@@ -285,10 +285,11 @@ class Fan extends Peril {
     const { g, o, ahead: d, pos: p, site, wide } = this, warn = o.warn ?? 0.9, long = o.on ?? 2.6, y = site.middle.y; if (on) this.left -= STEP
     if (on && this.left <= 0) { this.blows = !this.blows; this.left = this.blows ? warn + long : Math.max(0.8, (o.every ?? 6) / this.quick - warn - long); if (this.blows) { this.say('wind', this, 0.9); this.g.telegraph?.({ shape: 'line', at: [p.x, y + 0.02, p.z], dir: [d.x, 0, d.z], size: [wide * 2, site.reach * 2 + 2], seconds: warn, color: o.color ?? '#8ff2de' }) } }
     const full = on && this.blows && this.left < long; this.strong = damp(this.strong, full ? 1 : 0, full ? 7 : 5, STEP); this.whirl += (this.blows ? 6 + 26 * this.strong : 1.5) * STEP; if (this.strong < 0.05) return
-    const v = this.speed * this.strong; for (const e of g.all(o.by ?? 'player')) if (e.mover && this.inside(e.pos.x, e.pos.y, e.pos.z)) { e.mover.blown.x += d.x * v; e.mover.blown.z += d.z * v }
+    for (const e of g.all(o.by ?? 'player')) { const w = e.mover && this.carries(e.pos.x, e.pos.y, e.pos.z); if (w) { e.mover.blown.x += w.x; e.mover.blown.z += w.z } }
     if (this.strong > 0.4 && (this.puff -= STEP) < 0) { this.puff = 0.07; const s = fxRng.range(-1, 1) * wide * 0.9, k = fxRng.range(1, site.reach * 1.4); g.fx?.('gust', [p.x + d.x * k + d.z * s, y + fxRng.range(0.25, 1.5), p.z + d.z * k - d.x * s], { dir: d, sfx: false }) }
   }
   private inside(x: number, y: number, z: number) { const d = this.ahead, dx = x - this.pos.x, dz = z - this.pos.z, along = dx * d.x + dz * d.z; return along > 0 && along < this.site.reach * 2 + 3 && Math.abs(dx * d.z - dz * d.x) < this.wide && Math.abs(y - this.site.middle.y) < 4 }
+  carries(x: number, y: number, z: number) { const v = this.speed * this.strong; return this.strong >= 0.05 && this.inside(x, y, z) ? { x: this.ahead.x * v, z: this.ahead.z * v } : undefined }
   wind(x: number, y: number, z: number) { return (this.blows || this.strong > 0.1) && this.inside(x, y, z) ? { x: this.ahead.x * this.speed, z: this.ahead.z * this.speed } : undefined }
   _place(alpha: number) { if (this.moving) this.moving[1].rotation.z = this.whirl; super._place(alpha) }
 }

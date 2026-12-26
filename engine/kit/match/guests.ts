@@ -20,11 +20,11 @@ export class Guests {
   /** A round is over: who was the first out, or never near winning? */
   over(first: Player | undefined, by: Player | undefined) { for (const p of this.g.players) if (!p.bot) this.bad.set(p, p === by ? 0 : p === first || this.g.players.length === 2 ? (this.bad.get(p) ?? 0) + 1 : Math.max(0, (this.bad.get(p) ?? 0) - 1)) }
   /** Nobody new walks over the edge by themselves: their steps end there. A blow or a jump still carries them over. */
-  edge(struck: (p: Player) => number) {
-    const { g } = this; for (const p of g.players) { const e = p.entity as any; if (p.bot || !e?.alive || !(e.data.$guest > 0.3) || e.grounded === false || g.time - struck(p) < 0.7) continue; const d = p.input.dir, v = Math.hypot(e.vel.x, e.vel.z), l = Math.hypot(d.x, d.z), x = v > 0.8 ? e.vel.x / v : l > 0.1 ? d.x / l : 0, z = v > 0.8 ? e.vel.z / v : l > 0.1 ? d.z / l : 0; if (!x && !z) continue
-      const far = 0.35 + (e.radius ?? 0.4) + v * 0.13, free = (a: number, b: number) => { const h = g.physics.ground(e.pos.x + a * far, e.pos.z + b * far, e.pos.y + 0.8, e); return !!h && h.y > e.pos.y - 1.2 }; if (free(x, z)) continue
-      // Along the edge they may go on.
-      const side = free(z, -x) ? [z, -x] : free(-z, x) ? [-z, x] : [0, 0], k = d.x * side[0] + d.z * side[1]; if (d.x * x + d.z * z > 0) d.set(side[0] * k, 0, side[1] * k); const w = e.vel.x * side[0] + e.vel.z * side[1]; e.vel.x = side[0] * w * 0.9; e.vel.z = side[1] * w * 0.9 }
+  edge(p: Player, struck: number) {
+    const { g } = this, e = p.entity as any; if (p.bot || !e?.alive || !(e.data.$guest > 0.3) || e.grounded === false || g.time - struck < 0.7) return; const d = p.input.dir, v = Math.hypot(e.vel.x, e.vel.z), l = Math.hypot(d.x, d.z), x = v > 0.8 ? e.vel.x / v : l > 0.1 ? d.x / l : 0, z = v > 0.8 ? e.vel.z / v : l > 0.1 ? d.z / l : 0; if (!x && !z) return
+    const far = 0.35 + (e.radius ?? 0.4) + v * 0.13, free = (a: number, b: number) => { const h = g.physics.ground(e.pos.x + a * far, e.pos.z + b * far, e.pos.y + 0.8, e); return !!h && h.y > e.pos.y - 1.2 }; if (free(x, z)) return
+    // Along the edge they may go on.
+    const side = free(z, -x) ? [z, -x] : free(-z, x) ? [-z, x] : [0, 0], k = d.x * side[0] + d.z * side[1]; if (d.x * x + d.z * z > 0) d.set(side[0] * k, 0, side[1] * k); const w = e.vel.x * side[0] + e.vel.z * side[1]; e.vel.x = side[0] * w * 0.9; e.vel.z = side[1] * w * 0.9
   }
   private tame(b: Player) { const think = b.think; if (!think || (think as any).$tame) return; const f = (p: Player, dt: number) => { think(p, dt); if (!p.bot || p.think !== f) return; this.hold(p) }; (f as any).$tame = true; b.think = f }
   private hold(b: Player) {

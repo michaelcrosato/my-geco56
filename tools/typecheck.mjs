@@ -1,9 +1,12 @@
-// Type-checks one game against the engine and prints only what the game's author can fix: mistakes in its own files, also those outside its folder.
-import { execFile } from 'node:child_process'
+// Type-checks one game against the engine and tells only what the game's author can mend: mistakes in its own files, also those outside its folder, each with the way it goes right.
 import fs from 'node:fs'
 import path from 'node:path'
+import { API, flattenDiagnosticMessage, isStringLiteralType, isUnionType, SignatureKind } from 'typescript/async'
+import { isBinaryExpression, isCallExpression, isFunctionLike, isIdentifier, isNewExpression, isObjectLiteralExpression, isPropertyAccessExpression, isPropertyAssignment, isVariableDeclaration } from 'typescript/ast'
 import { ROOT } from './build.mjs'
-import { answer } from './instead.mjs'
+import { answer, lacking, spelt, whole } from './instead.mjs'
+import { closest } from './words.mjs'
+const ENGINE = path.join(ROOT, 'engine') + path.sep, same = (f) => f.split(/[\\/]/).join('/').toLowerCase(), engines = (f) => same(f).startsWith(same(ENGINE))
 let lists
 /** Is this type of the engine a list of words, as CreatureKind is 'cat' | 'dog' | …? */
 const isWords = (t) => (lists ??= new Set(Object.entries(JSON.parse(fs.readFileSync(path.join(ROOT, 'engine', 'generated', 'api.json'), 'utf8')).types).filter(([, v]) => /^\s*'/.test(v.is)).map(([k]) => k))).has(t) || /^["']/.test(t)
@@ -15,14 +18,42 @@ export function toldLater(text) {
   const end = text.trim().split('\n').at(-1).trim(); if (/^Target requires \d+ element\(s\) but source may have fewer\.$/.test(end)) return true
   const m = /^(?:Type|Argument of type) 'string' is not assignable to (?:type|parameter of type) '(.+)'\.$/.exec(end); return !!m && m[1].split('|').some((t) => isWords(t.trim().replace(/\[\]$/, '')))
 }
-export function typecheck(game) {
-  const dir = path.join(ROOT, '.cache', 'tsc'); fs.mkdirSync(dir, { recursive: true }); const cfg = path.join(dir, `${game.name}-${process.pid}.json`), seen = path.join(dir, `${game.name}.known`), mine = `${cfg}.known`
-  try { fs.copyFileSync(seen, mine) } catch {} // what it found out the last time about files that have not changed since: a quarter of the time. Two checks at once each write their own.
-  fs.writeFileSync(cfg, JSON.stringify({ extends: path.join(ROOT, 'tsconfig.json'), compilerOptions: { incremental: true, tsBuildInfoFile: mine, strictNullChecks: false, noImplicitAny: false, checkJs: false, paths: { geco: [path.join(ROOT, 'engine/index.ts')], 'geco/test': [path.join(ROOT, 'engine/test.d.ts')], 'geco/*': [path.join(ROOT, 'engine/*')], three: [path.join(ROOT, 'node_modules/@types/three')], 'three/addons/*': [path.join(ROOT, 'node_modules/@types/three/examples/jsm/*')], 'three/*': [path.join(ROOT, 'node_modules/@types/three/*')] }, typeRoots: [] }, include: [path.join(game.dir, '**/*.ts')], exclude: [path.join(game.dir, 'dist')] }))
-  const bin = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc'), engine = path.join(ROOT, 'engine') + path.sep
-  return new Promise((res) => execFile(process.execPath, [bin, '-p', cfg, '--pretty', 'false'], { cwd: ROOT, maxBuffer: 1 << 24 }, (_e, out) => {
-    fs.rmSync(cfg, { force: true }); try { fs.renameSync(mine, seen) } catch {} const errors = []
-    for (const line of String(out).split('\n')) { const m = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(line); if (m) { const f = path.resolve(ROOT, m[1]); if (!f.startsWith(engine) && !f.includes('node_modules')) errors.push({ file: f, line: +m[2], col: +m[3], code: m[4], text: m[5] }); else errors.push(null) } else if (line.startsWith('  ') && errors.at(-1)) errors.at(-1).text += '\n   ' + line }
-    res(errors.filter((e) => e && !toldLater(e.text)).map((e) => { const src = fs.readFileSync(e.file, 'utf8').split('\n')[e.line - 1]?.trim() ?? ''; const ours = answer(e.text); return `${path.relative(process.cwd(), e.file)}:${e.line}:${e.col}  ${e.text.length > 420 ? e.text.slice(0, 420) + ' …' : e.text}${ours ? `\n  Fix: ${ours}` : ''}\n    ${src.slice(0, 160)}` }))
-  }))
+/** The words a type is made of: 'natural' | 'storybook' | … */
+const wordsOf = async (t) => !t ? [] : isStringLiteralType(t) ? [t.value] : isUnionType(t) ? (await t.getTypes()).filter(isStringLiteralType).map((x) => x.value) : []
+/** What the checker knows of the place itself: the words there are, what an option is, how the call goes. */
+async function advice(c, sf, d) {
+  const text = (n) => sf.text.slice(n.pos, n.end).trim(), way = []; const down = (n) => { if (n.pos <= d.pos && d.pos < n.end) { way.unshift(n); n.forEachChild(down) } }; down(sf); const [here] = way; if (!here) return
+  const ours = async (n) => { const s = await c.getSymbolAtLocation(n); return s?.declarations.some((h) => engines(h.path)) ? s : undefined }, doc = async (s) => s ? whole(await c.getDocumentationCommentOfSymbol(s)) : ''
+  // A value that does not fit is told at the name it is given to.
+  const holder = [2322, 2345, 2559, 2739, 2740, 2741, 2769].includes(d.code) && way.slice(0, 4).find((n) => isPropertyAssignment(n) || isVariableDeclaration(n) || isBinaryExpression(n)), value = !holder ? here : isBinaryExpression(holder) ? holder.right : holder.initializer
+  if (value) { const words = await wordsOf(await c.getContextualType(value).catch(() => undefined)); if (words.length > 1 && !words.includes(text(value).replace(/^['"`]|['"`]$/g, ''))) { const near = closest(text(value).replace(/^['"`]|['"`]$/g, ''), words); return `${near.length ? `Did you mean ${near.map((w) => `'${w}'`).join(' or ')}? ` : ''}There are: ${words.slice(0, 60).join(', ')}${words.length > 60 ? ` and ${words.length - 60} more` : ''}.` } }
+  if (d.code !== 2345 && holder && isPropertyAssignment(holder) && isObjectLiteralExpression(way[way.indexOf(holder) + 1])) {
+    const t = await c.getContextualType(way[way.indexOf(holder) + 1]).catch(() => undefined), s = t && await c.getPropertyOfType(t, text(holder.name)), told = await doc(s); if (told && s.declarations.some((h) => engines(h.path))) return `${text(holder.name)}: ${told}`
+  }
+  // What goes into the call, without what comes out; of several forms all, if they are few.
+  const goesIn = (t) => { let i = t.indexOf('('), k = i, n = 0; do { n += t[k] === '(' ? 1 : t[k] === ')' ? -1 : 0; k++ } while (n && k < t.length); return t.slice(i, k) }
+  const form = async (n, sig, s) => { const all = await c.getSignaturesOfType(await c.getTypeOfSymbol(s), SignatureKind.Call), l = []; for (const x of all.length > 1 && all.length < 4 ? all : [sig]) l.push(`${text(n)}${spelt(goesIn(await c.signatureToString(x)))}`); return `${l.join('\n       or ')}. ${await doc(s)}` }, member = way.find((n) => isPropertyAccessExpression(n))
+  if (d.code === 2540 || d.code === 2349) { const s = member && await ours(member); if (s) return `${text(member)} is ${d.code === 2349 ? 'a value and no call' : 'changed in place'}: ${spelt(await c.typeToString(await c.getTypeOfSymbol(s)))}. ${await doc(s)}` }
+  if (d.code === 2540 && member) return `It is changed in place: ${text(member)}.set(…).`
+  // hero.speed.set(3): a plain value. g.sfx.play('jump') and g.level = 2: it is a call itself.
+  const plain = d.code === 2339 && /on type '(number|string|boolean)'/.exec(d.text)?.[1], held = plain && isPropertyAccessExpression(member?.expression) && await ours(member.expression); if (held) { const told = await doc(held), name = text(member.expression); return `${name} is a ${plain}${told ? `: ${told}` : `: ${name} = …`}` }
+  const call = d.code === 2339 ? member?.expression : d.code === 2322 && isBinaryExpression(holder ?? here) ? (holder ?? here).left : undefined; if (call && isPropertyAccessExpression(call)) { const s = await ours(call), [sig] = s ? await c.getSignaturesOfType(await c.getTypeOfSymbol(s), SignatureKind.Call) : []; if (sig) return `It is a call: ${await form(call, sig, s)}` }
+  if (![2322, 2345, 2353, 2554, 2555, 2559, 2739, 2740, 2741, 2769].includes(d.code)) return
+  // Up to the call it is in, but not out of a function that was handed to one.
+  for (const n of way) { if (isFunctionLike(n) && n.pos + /^\s*/.exec(sf.text.slice(n.pos, n.end))[0].length !== d.pos) return; if (!isCallExpression(n) && !isNewExpression(n)) continue
+    const s = isNewExpression(n) ? undefined : await ours(n.expression); return s && form(n.expression, await c.getResolvedSignature(n), s) }
+}
+export async function typecheck(game) {
+  const dir = path.join(ROOT, '.cache', 'tsc'), cfg = path.join(dir, `${game.name}-${process.pid}.json`), lib = (p) => [path.join(ROOT, p)]; fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(cfg, JSON.stringify({ extends: path.join(ROOT, 'tsconfig.json'), compilerOptions: { strictNullChecks: false, noImplicitAny: false, checkJs: false, paths: { geco: lib('engine/index.ts'), 'geco/test': lib('engine/test.d.ts'), 'geco/*': lib('engine/*'), three: lib('node_modules/@types/three'), 'three/addons/*': lib('node_modules/@types/three/examples/jsm/*'), 'three/*': lib('node_modules/@types/three/*') }, typeRoots: [] }, include: [path.join(game.dir, '**/*.ts')], exclude: [path.join(game.dir, 'dist')] }))
+  const api = new API({ cwd: ROOT }); try {
+    const { options, fileNames } = await api.parseConfigFile(cfg), p = await api.createProgram(fileNames, options), files = (await p.getSourceFileNames()).filter((f) => !engines(f) && !same(f).includes('/node_modules/')), c = p.getProject().checker, told = new Map()
+    const found = [...await p.getSyntacticDiagnostics(files), ...await p.getSemanticDiagnostics(files)].filter((d) => d.fileName && d.category === 1).sort((a, b) => a.fileName.localeCompare(b.fileName) || a.pos - b.pos)
+    for (const d of found) {
+      let text = flattenDiagnosticMessage(d, '\n   '); if (toldLater(text)) continue; const { line, character } = d.startPosition, row = (d.sourceLines[0]?.text ?? '').trimEnd(), src = row.trim(), far = character - (row.length - row.trimStart().length), from = far < 120 ? 0 : far - 50 /* a long line is shown where it is wrong */
+      const ours = answer(text, src) ?? await advice(c, await p.getSourceFile(d.fileName), d).catch(() => undefined) ?? lacking(text); if (ours) text = text.replace(/ Did you mean( to write)? '\w+'\?$/, '') /* it knows neither the other list nor other people's words */
+      // The same mistake in several places is told once.
+      const file = path.relative(process.cwd(), d.fileName), what = `${text.length > 420 ? text.slice(0, 420) + ' …' : text}${ours ? `\n  Fix: ${ours}` : ''}`, one = told.get(file + what), at = `${line + 1}:${character + 1}`; if (one) one.at.push(at); else told.set(file + what, { file, at: [at], rest: `  ${what}\n    ${from ? '… ' : ''}${src.slice(from, from + 160)}` })
+    } return [...told.values()].map((x) => `${x.file}:${x.at.slice(0, 8).join(', ')}${x.at.length > 8 ? ' …' : ''}${x.rest}`)
+  } finally { fs.rmSync(cfg, { force: true }); await api.close() }
 }

@@ -65,8 +65,11 @@ export type EntityEvent = 'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact'
 
 /** Events people often expect under another name. Events of your own may be called anything else. */
 const EVENT_ALSO: Record<string, string> = { dead: 'death', die: 'death', died: 'death', dying: 'death', kill: 'death', killed: 'death', destroyed: 'remove', destroy: 'remove', removed: 'remove', hit: 'hurt', damage: 'hurt', damaged: 'hurt', hitted: 'hurt', collide: 'touch', collision: 'touch', collisionstart: 'touch', contact: 'touch', overlap: 'touch', trigger: 'touch', enter: 'touch', touchend: 'untouch', leave: 'untouch', tap: 'click', press: 'click', landed: 'land', jumped: 'jump', use: 'interact', used: 'interact', healed: 'heal' }
-/** @internal says so when an event will never come under this name */
-export function misheard(event: string, where: string) { const to = EVENT_ALSO[String(event).toLowerCase()]; if (to) warn(`${where}('${event}'): the engine sends no event called "${event}".`, `It is called "${to}". (If it is an event of your own, give it another name.)`) }
+/** @internal says so when an event will never come under this name. two: it is about two things that meet. */
+export function misheard(event: string, where: string, two = false) { let to = EVENT_ALSO[String(event).toLowerCase()]; if (two && to === 'hurt') to = 'touch'; if (to) warn(`${where}('${event}'): the engine sends no event called "${event}".`, `It is called "${to}". (If it is an event of your own, give it another name.)`) }
+/** @internal A listener that only shows or sounds what has happened says so: el.on('land', shows(() => …)). Online such things come at once, and the rules when the world has come to it. */
+export interface Shows { shows?: boolean }
+/** @internal */ export const shows = <T extends (...a: any[]) => unknown>(fn: T): T => Object.assign(fn, { shows: true })
 let nextId = 1
 /** @internal Every scene counts from 1, so that the same thing has the same number on every machine. */
 export const resetIds = () => { nextId = 1 }
@@ -183,8 +186,8 @@ export class Entity {
     return () => { const i = l!.indexOf(fn); if (i >= 0) l!.splice(i, 1) }
   }
   emit(event: EntityEvent, a?: any) {
-    const l = this.handlers.get(event)
-    if (l) for (const fn of [...l]) guard(`${this.label} on '${event}'`, () => fn(a, this))
+    const l = this.handlers.get(event), { _echo: echo } = this.g
+    if (l) for (const fn of [...l]) { const run = () => guard(`${this.label} on '${event}'`, () => fn(a, this)); if (echo) echo(event, this, !!(fn as Shows).shows, run); else run() }
     this.g._emit(event, this, a)
   }
   /** @internal */ _has(event: string) { return this.handlers.has(event) }
@@ -194,7 +197,7 @@ export class Entity {
   /** Takes health away, with knock-back and effects. Returns the damage done. */
   hurt(amount: number, o: HurtOptions = {}): number {
     if (typeof amount !== 'number' || Number.isNaN(amount)) fail(`${this.label}.hurt(${amount}) needs a number.`, 'Example: enemy.hurt(10, { from: hero, push: 6 }).')
-    if (!this.alive || this.maxHp <= 0 && !this._has('hurt')) return 0
+    if (!this.alive || this.maxHp <= 0 && !this._has('hurt') || this.g._alone) return 0
     if (!o.force && (this.safe > 0 || (o.from?.team && o.from.team === this.team))) return 0
     const dir = o.from ? _v.copy(this.pos).sub(toVec(o.from)).setY(0).clone().normalize() : undefined
     const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, crit: o.crit, soft: o.soft }
@@ -210,9 +213,9 @@ export class Entity {
   }
   /** @internal overridden by characters for blocking */ _beforeHurt(_info: Hurt) {}
   /** @internal what a hit looks like */ _afterHurt(info: Hurt) { this.g.flashEntity?.(this, info) }
-  heal(amount: number) { if (!this.alive) return; this.hp = clamp(this.hp + amount, 0, this.maxHp); if (this.hp > 1) this._beaten = false; this.emit('heal', amount) }
+  heal(amount: number) { if (!this.alive || this.g._alone) return; this.hp = clamp(this.hp + amount, 0, this.maxHp); if (this.hp > 1) this._beaten = false; this.emit('heal', amount) }
   /** Ends its life: runs death handlers, then removes it. Characters fall first. */
-  die(info: Hurt = { amount: 0 }) { if (!this.alive) return; this.alive = false; this.deaths++; this.emit('death', info); this.g.clock.own(() => this._afterDeath()) }
+  die(info: Hurt = { amount: 0 }) { if (!this.alive || this.g._alone) return; this.alive = false; this.deaths++; this.emit('death', info); this.g.clock.own(() => this._afterDeath()) }
   /** @internal */ _afterDeath() { this.remove() }
   /** Adds speed: e.push([0, 8, 0]). */
   push(v: Vector3 | [number, number, number]) { this.vel.add(toSpeed(v, `${this.label}.push`, _v)) }
@@ -245,6 +248,7 @@ export class Entity {
   _raise(by: number) { this.pos.y += by; this._snap() }
   /** @internal jump to the current place without smoothing */
   _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true }
+  /** @internal What a blow against something does to its own body, whoever listens to 'impact': speed in metres per second. */ _met?(i: { other?: Entity; speed: number }): void
   /** @internal */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._v0.copy(this.vel); this._jump = false }
   /** @internal draws between the last two steps */
   _place(alpha: number) {

@@ -37,6 +37,12 @@ test('whoever drives takes and enters what the car comes to, not what lies in th
   await s.eval((g) => { const { hero } = g.state; g.player.entity = hero; hero.pos.set(40, 0.1, 40) }); await s.run(0.2); assert.equal(await s.eval((g) => !!g.player.data.$use), true); await s.eval((g) => { g.state.hero.die() }); await s.run(0.1); assert.equal(await s.eval((g) => !!g.player.data.$use), false, 'the dead are asked nothing')
   await s.run(6); assert.match(await s.eval((g) => { try { g.respawn(g.state.hero); return 'no word' } catch (e) { return e.message } }), /no longer in the world.*sooner/s); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('what is thrown with gravity comes down where it was aimed at, near or far, up or down; a model of your own flies as well', async () => {
+  const s = await play(`g.plane({ size: 200 }); g.box({ pos: [30, 3, 0], size: [6, 6, 6] }); const flask = g.model((m) => { m.paint('#5bd06a', 'glow'); m.ball(0.2) }), l: any[] = g.state.hits = []
+    for (const [x, y, z, speed, gravity] of [[6, 0, 0, 20, 1], [17, 0, 4, 20, 1], [0, 0, 60, 20, 1], [30, 6, 0, 25, 1], [0, 0, 1.5, 8, 0.5], [40, 0, 40, 60, 0.3]]) { const i = l.length; l.push(null); const shot = g.shoot({ pos: [0, 1.6, 0], at: [x, y, z], speed, gravity, damage: 0, model: flask, life: 12, hit: (_who, p) => { l[i] = +Math.hypot(p.x - x, p.y - y, p.z - z).toFixed(2) } }); g.state.own ??= shot.object.children.length }
+    g.shoot({ pos: [0, 2, 0], at: [0, 0, 9], gravity: 9.8 })`)
+  await s.run(9); const r = await s.eval((g) => [g.state.hits, g.state.own]); assert.ok(r[0].every((d) => d !== null && d < 0.9), JSON.stringify(r)); assert.equal(r[1], 1); assert.match((await s.errors(true)).join('\n'), /gravity: 9\.8 pulls 9\.8 times as hard[\s\S]*Fix: It is a factor/); await s.close()
+})
 test('loot scatters, lands inside the room and flies to the player', async () => {
   const s = await play(`const l = g.level(['#####', '#...#', '#...#', '#####'], { style: 'dungeon', dress: 0 }); g.state.l = l; const hero = g.character('knight_m', { pos: l.at(1, 1), control: true, hp: 10 }); g.state.got = []; g.loot(l.at(3, 2), { coin: 9, heart: 1 }, (what) => g.state.got.push(what), { magnet: 0.1 }); void hero`)
   await s.run(1.2); assert.equal(await s.eval((g) => g.all('pickup').length), 10); assert.ok(await s.eval((g) => g.all('pickup').every((p) => g.state.l.inside([p.pos.x, 0, p.pos.z])))); await s.eval((g) => { const p = g.state.l.at(3, 2); g.player.entity.pos.set(p.x, 0, p.z) }); await s.run(0.2)

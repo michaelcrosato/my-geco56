@@ -41,6 +41,8 @@ export interface PlayerAbilityOptions {
   pace?: number
   /** A move the body makes while it is aimed or wound up: 'cast_loop', 'bow_aim'. Default: people bend their knees and clench their fists, creatures that wind up crouch and tremble. false: nothing. */
   pose?: string | false
+  /** In one world with others over the internet: run does no more than move who, as a dash or a leap does, so that whoever plays may see it at once (docs: 52in1). */
+  ahead?: boolean
   /** When a computer player uses it: false for never, or (me, foes) => true, a place to aim at, or how far to wind it up. Default: when it catches somebody, and what heals or shields when hurt. */
   bot?: false | ((me: any, foes: Entity[]) => boolean | number | Place | undefined)
 }
@@ -110,12 +112,12 @@ export class Caster {
     }
   }
   private begin(a: PlayerAbility) {
-    const { o } = a; if (!o.aim && !o.charge) { this.fire(a, this.here, 1, false); return }
+    const { o } = a; if (o.aim && this.g._alone) return /* its mark waits for the world */; if (!o.aim && !o.charge) { this.fire(a, this.here, 1, false); return }
     this.now = a; this.t = 0; a.charge = 0; if (o.aim) this.mark(new Aiming(this.g, this.p, aimOf(o.aim, a.name), a.name, a.name)); else this.seat(); this.g.emit('aim', this.p, a.name)
   }
   /** Fingers, stick and mouse buttons are for the mark from now on, and nothing else is chosen meanwhile. */
   mark(aim: Aiming) { this.aim = aim.begin(); this.t = 0; const { p } = this; p.data.$aims = true; if (this.g.inputs.usesPointer) engage(p, this); this.seat() }
-  private seat() { const { p, aim } = this; if (p.local && !p.bot) { const s = this.g.inputs.devices.seat(p); s.aims = aim ? { own: aim.own, stays: aim.stays } : this.now && { own: this.now.name, stays: false, winds: true } } }
+  /** @internal Tells the devices what their buttons are for. */ seat() { const { p, aim } = this; if (p.local && !p.bot) { const s = this.g.inputs.devices.seat(p); s.aims = aim ? { own: aim.own, stays: aim.stays } : this.now && { own: this.now.name, stays: false, winds: true } } }
   /** Aims, winds up, and lets go. */
   private hold(real: number) {
     const { g, p, now: a, aim, who } = this, e = who as any, i = p.input; this.t += real
@@ -150,10 +152,10 @@ export class Caster {
   /** It happens. */
   fire(a: PlayerAbility, at: Vector3, power: number, face: boolean) {
     const { g } = this, e = this.who as any, { o } = a; if (o.every) { if (a.stock === a.most) a.left = o.every; a.stock-- } a.uses++; if (o.charge && power > 0.3 && this.mine) this.p.camera.punch(7 * power); if (face && e && !e.strafe && at.distanceToSquared(e.pos) > 0.05) e.face?.(at)
-    guard(`ability "${a.name}"`, () => { const r = o.run(at, power, e ?? this.p) as Promise<unknown> | undefined; if (typeof r?.then === 'function') r.then(undefined, (x) => guard(`ability "${a.name}"`, () => { throw x })) }); g.emit('ability', this.p, a.name, at, power)
+    if (!g._alone || o.ahead) guard(`ability "${a.name}"`, () => { const r = o.run(at, power, e ?? this.p) as Promise<unknown> | undefined; if (typeof r?.then === 'function') r.then(undefined, (x) => guard(`ability "${a.name}"`, () => { throw x })) }); g.emit('ability', this.p, a.name, at, power)
   }
   /** Not now. It is said once, not on every press of somebody who hammers the button. */
-  refuse(a: PlayerAbility, why: string) { a.why = why; if (this.mine) display(this.g).refuse(this, a, why) }
+  refuse(a: PlayerAbility, why: string) { a.why = why; if (this.mine && !this.g._alone) display(this.g).refuse(this, a, why) }
 }
 
 interface Abilities {
@@ -169,6 +171,7 @@ declare module '../game' {
     /** Lets a player choose a place in the world, with mouse, finger or stick: const at = await g.aim({ size: 3, slow: 0.3, text: 'Where shall it rain?' }). null when they think better of it. For something on a button use g.abilities. */
     aim(o?: AimAskOptions): Promise<Vector3 | null>
     /** @internal Slows the game down while somebody aims, until it is told 1. */ _lag(speed: number): void
+    /** @internal What a player's buttons do with the abilities of their body on a step. */ _casts(c: Caster, dt: number): void
   }
 }
 const casters = new Set<Caster>(), displays = new WeakMap<Game, Display>(), display = (g: Game) => displays.get(g)!
@@ -178,7 +181,7 @@ const ownerOf = (g: Game, who: unknown, where: string): Player => { const p = wh
 export const abilityPlugin: Plugin = {
   name: 'abilities', order: 2,
   install(g) {
-    displays.set(g, new Display(g, casters, casterOf)); g.plugins.push({ name: 'marks', order: 79, frame: (g, dt) => display(g).frame(dt) }) // after the camera has moved, and before the display is laid out
+    g._casts = (c, dt) => c.tick(dt); displays.set(g, new Display(g, casters, casterOf)); g.plugins.push({ name: 'marks', order: 79, frame: (g, dt) => display(g).frame(dt) }) // after the camera has moved, and before the display is laid out
     g.inputs.helps = (p) => { const c = casterOf(p); if (c) think(c) }
     const give = (p: Player, body?: Entity) => { for (const c of casters) if (c.p === p && c.body === body) return c; const c = new Caster(g, p, body); casters.add(c); return c }
     const of = (who: unknown) => { const p = ownerOf(g, who, 'g.abilities.of()'); return Object.fromEntries((who instanceof Entity ? [...casters].find((c) => c.body === who) : casterOf(p))?.list ?? []) }
@@ -196,6 +199,6 @@ export const abilityPlugin: Plugin = {
     // Whoever is stunned or thrown lets go of everything.
     const lose = (e: Entity) => { for (const c of casters) if (c.who === e && (c.now || c.aim)) c.stop() }; g.on('stun', lose); g.on('blow', (e: Entity, _by: Entity, power: number) => { if (power > 0.25) lose(e) })
   },
-  tick(g, dt) { for (const c of casters) { c.tick(dt); if (!c.p.bot && g.time - (c.p.data.$fights ?? -9) < 0.05) think(c) /* a script that fights for a person */ } },
+  tick(g, dt) { for (const c of casters) { g._casts(c, dt); if (!c.p.bot && g.time - (c.p.data.$fights ?? -9) < 0.05) think(c) /* a script that fights for a person */ } },
   sceneEnd(g) { for (const c of casters) { c.ask = undefined /* no answer, as with all that waits: a script of this scene must not go on in the next */; c.stop() } casters.clear(); display(g).clear() },
 }
