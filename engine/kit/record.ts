@@ -75,6 +75,8 @@ export class Recording {
     rows.push(Math.round(_p.x * GRID), Math.round(_p.y * GRID), Math.round(_p.z * GRID), near(_e.y, 3), near(-_e.x, 4), near(_e.z, 5), (put ? PUT : 0) + (e.visible ? 0 : HIDDEN)); for (let i = 0; i < this.names.length; i++) rows.push(Math.round((own[i] || 0) * FINE))
     this.forget(keep)
   }
+  /** @internal One number more goes along; until now it was 0. */
+  learn(name: string) { const { rows: r, wide: w } = this, all: number[] = []; for (let i = 0; i < r.length; i += w) all.push(...r.slice(i, i + w), 0); this.names.push(name); this.rows = all }
   /** Lets go of what is older, a good piece at a time. */
   private forget(keep: number) { const n = this.rows.length / this.wide, most = Math.ceil(keep * RATE); if (n > most * 1.2 + 20) { this.rows.splice(0, (n - most) * this.wide); this.from += n - most } }
   /** Ends it. The last moment stays. */
@@ -108,20 +110,23 @@ export class Recording {
   /** Adds what more() gave on another machine, or all of a text. What it has already is left out, and what got lost on the way is filled in. */
   take(text: string) {
     const bad = (): never => fail(`This is no recording: ${JSON.stringify(String(text).slice(0, 40))}.`, 'Give the text that run.text() or run.more() gave, whole and unchanged.'), [head, names, first, many, code] = typeof text === 'string' ? text.split(';') : []; if (head !== 'g1' || code === undefined) bad()
-    const list = names ? names.split(',') : [], from = +first, n = +many, m = misses(code, n * (FIRST + list.length)); if (!m || !(from >= 0)) return bad(); if (!this.rows.length) { this.names = list; this.from = from } else if (list.join() !== this.names.join()) fail(`This text has other numbers (${names || 'none'}) than the recording it is added to (${this.names.join() || 'none'}).`, 'Record both with the same numbers.')
-    const { rows: r, wide: w } = this, all: number[] = []; for (let i = 0; i < n * w; i++) { const a = i >= w ? all[i - w] : 0, b = i >= 2 * w && i % w < 6 ? all[i - 2 * w] : a; all.push(m[i] + 2 * a - b) }
-    for (let i = 0; i < n; i++) { const gap = from + i - this.count; if (gap < 0) continue; const now = all.slice(i * w, (i + 1) * w), was = r.slice(-w); for (let k = 1; k <= gap; k++) r.push(...now.map((x, c) => c === 6 || !was.length ? x : Math.round(lerp(was[c], x, k / (gap + 1))))); r.push(...now) } return this
+    const list = names ? names.split(',') : [], from = +first, n = +many, m = misses(code, n * (FIRST + list.length)); if (!m || !(from >= 0)) return bad(); if (!this.rows.length) { this.names = list; this.from = from } else if (this.names.every((x, i) => x === (list[i] ?? x))) for (const x of list.slice(this.names.length)) this.learn(x); else fail(`This text has other numbers (${names || 'none'}) than the recording it is added to (${this.names.join() || 'none'}).`, 'Record both with the same numbers.')
+    const { rows: r, wide } = this, w = FIRST + list.length, more = new Array(wide - w).fill(0), all: number[] = []; for (let i = 0; i < n * w; i++) { const a = i >= w ? all[i - w] : 0, b = i >= 2 * w && i % w < 6 ? all[i - 2 * w] : a; all.push(m[i] + 2 * a - b) }
+    for (let i = 0; i < n; i++) { const gap = from + i - this.count; if (gap < 0) continue; const now = [...all.slice(i * w, (i + 1) * w), ...more], was = r.slice(-wide); for (let k = 1; k <= gap; k++) r.push(...now.map((x, c) => c === 6 || !was.length ? x : Math.round(lerp(was[c], x, k / (gap + 1))))); r.push(...now) } return this
   }
   /** Kept in g.save as it is, it becomes its text. */ toJSON() { return this.text() }
 }
 
-interface Pen { run: Recording; e: Entity; own: (e: any) => number[]; keep: number; wait: number }
-/** The numbers of its own that somebody wants to have written down, as names and what gives them. */
-function own(e: Entity, o: RecordOptions): [string[], (e: any) => number[]] {
-  const x = e as any, given = o.numbers ?? Object.keys(x.n ?? {}), get = (k: string) => x[k] ?? x.n?.[k] ?? x.data[k], names = typeof given === 'function' ? Object.keys(given(e)) : given, read = typeof given === 'function' ? (q: any) => { const all = given(q); return names.map((k) => all[k]) } : () => names.map(get), now = read(e)
-  names.forEach((k, i) => { if (!Number.isFinite(now[i])) fail(`g.record(): ${e.label} has no number called "${k}": it is ${now[i]}.`, `Name what it has (['speed']) or keeps in data, or give a function: numbers: (e) => ({ ${k}: … }).`); if (/[;,]/.test(k)) fail(`g.record(): a number cannot be called "${k}".`, 'Use a plain word.') })
+interface Pen { run: Recording; e: Entity; own: () => number[]; keep: number; wait: number }
+/** What is written down of somebody beside their way: gives the numbers of now, in the order of the names in the recording. */
+function own(run: Recording, e: Entity, { numbers }: RecordOptions): () => number[] {
+  const x = e as any, given = typeof numbers === 'function' ? numbers as (e: any) => Record<string, number> : undefined, read = (k: string, all?: Record<string, number>) => k === '$doing' ? Math.max(0, DOING.indexOf(x.doing)) : all ? all[k] : x[k] ?? x.n?.[k] ?? x.data[k]
+  const add = (k: string) => { if (/[;,]/.test(k)) fail(`g.record(): a number cannot be called "${k}".`, 'Use a plain word.'); run.learn(k) }, first = given?.(e)
+  for (const k of Array.isArray(numbers) ? numbers : Object.keys(first ?? x.n ?? {})) { const v = read(k, first); if (!Number.isFinite(v)) fail(`g.record(): ${e.label} has no number called "${k}": it is ${v}.`, `Name what it has (['speed']) or keeps in data, or give a function: numbers: (e) => ({ ${k}: … }).`); add(k) }
   // How it moves is told in a word: a ghost with legs needs that one too.
-  if (typeof x.doing !== 'string') return [names, read]; return [[...names, '$doing'], (q) => [...read(q), Math.max(0, DOING.indexOf(q.doing))]]
+  if (typeof x.doing === 'string') add('$doing')
+  // Its rules may think of a number later: from then on that goes along as well.
+  return () => { if (!numbers) for (const k in x.n) if (!run.names.includes(k)) add(k); const all = given?.(e); return run.names.map((k) => read(k, all)) }
 }
 /** What those who walk can be doing. */
 export const DOING = ['stand', 'walk', 'run', 'crouch', 'jump', 'fall', 'swim', 'dash', 'wall', 'hang', 'pull', 'climb', 'rope', 'rail', 'zip', 'glide', 'pound', 'slide', 'dead']
@@ -147,11 +152,11 @@ export const recordPlugin: Plugin = {
     pens.set(g, []); shades.set(g, [])
     g.record = Object.assign((e: Entity, o: RecordOptions = {}) => {
       if (!(e instanceof Entity)) fail('g.record() needs the one whose way it writes down.', 'Example: const run = g.record(hero).'); check(o, 'RecordOptions', 'g.record'); const keep = o.seconds ?? 900; if (!(keep > 0)) fail(`g.record: seconds is ${o.seconds}.`, 'How many it keeps, such as 120.')
-      const run = new Recording(), [names, get] = own(e, o); run.names = names; run.who = e; run.on = true; run.note(e, get(e), keep); pens.get(g)!.push({ run, e, own: get, keep, wait: HZ / RATE }); return run
+      const run = new Recording(), get = own(run, e, o); run.who = e; run.on = true; run.note(e, get(), keep); pens.get(g)!.push({ run, e, own: get, keep, wait: HZ / RATE }); return run
     }, { read: (text: string) => new Recording(text || ' ') })
     const flash = g.ghost; g.ghost = ((x: Entity | Recording | string, o?: any) => { if (x instanceof Entity || !(x instanceof Recording || typeof x === 'string')) return flash?.(x, o); const s = new Shade(g, typeof x === 'string' ? new Recording(x || ' ') : x, check(o, 'ShadeOptions', 'g.ghost') ?? {}); shades.get(g)!.push(s); return s }) as Game['ghost']
   },
-  postTick(g) { const l = pens.get(g)!; for (let i = l.length - 1; i >= 0; i--) { const p = l[i]; if (!p.run.on || !g.entities.includes(p.e)) { p.run.on = false; l.splice(i, 1) } else if (--p.wait <= 0) { p.wait = HZ / RATE; p.run.note(p.e, p.own(p.e), p.keep) } } },
+  postTick(g) { const l = pens.get(g)!; for (let i = l.length - 1; i >= 0; i--) { const p = l[i]; if (!p.run.on || !g.entities.includes(p.e)) { p.run.on = false; l.splice(i, 1) } else if (--p.wait <= 0) { p.wait = HZ / RATE; p.run.note(p.e, p.own(), p.keep) } } },
   frame(g, dt) { const l = shades.get(g)!; for (let i = l.length - 1; i >= 0; i--) if (!l[i].frame(g.paused ? 0 : dt)) l.splice(i, 1) },
   sceneEnd(g) { pens.set(g, []); shades.set(g, []) },
 }

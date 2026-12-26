@@ -5,7 +5,7 @@ A minute of play takes a second or two, the same way every time. All pictures of
 
 | | |
 |---|---|
-| `./geco check game` | types, crashes, shaders, random play on every device on one sheet, your tests, and a critic |
+| `./geco check game` | types (while some are wrong it stops there, after seconds), crashes, shaders, random play on every device on one sheet, your tests, and a critic |
 | `./geco tour game --device desktop,phone` | every menu, level and mode at its start and after 5 s, along a long level, two players, pause, lose, win, cutscenes; texts that are cut, covered or faint. `--clips`: page `attract` |
 | `./geco play game a.js b.js --device desktop,phone,portrait` | every script on every device at the same time |
 | `./geco play game '<script>' --each '[{"level":1},{"level":2}]' --seeds 1-3` | once for each entry and seed. The scene gets the entry as params, the script as `t.arg`. `--each levels`: the whole menu; `--each challenges`; `--each tune.run=4,5,6`: a number (page `dev`) |
@@ -27,7 +27,7 @@ await t.fight('enemy'); t.view([0, 12, 10], t.hero.pos); await t.shot('after the
 ```
 - **Time** passes in `await t.wait(s)`, `await t.until(() => cond, timeout)`, and while you await the game: `await g.camera.portrait(boss)`.
 - **Buttons**: `press('jump', …)` one step, `hold` / `release`, `move(x, y)` the stick, `look(yaw, pitch | entity)`.
-- **Errands**: `await goTo(tag | entity | place)`, `await fight(tag)` (false: the hero died), `await cast('slam', tag)` an ability, `await use(tag)`, `await solve()` a safe, `await read()` a conversation or paper to its end or to a question, `await read(0, 'Later')` answers two; `t.hero` is the player's character.
+- **Errands**: `await goTo(tag | name | entity | place)`, `await fight(tag)` (false: the hero died), `await cast('slam', tag)` an ability, `await use('Maud')`, `await solve()` a safe, `await read()` a conversation or paper to its end or to a question, `await read(0, 'Later')` answers two; `t.hero` is the player's character.
 - **Screen**: `await click('Settings')` any button by its text, `await tap(tag | place | x, y)`, `await drag(x0, y0, x1, y1)`, 0..1 across the screen.
 - **Real hands** test menus and controls of your own with keys, controllers, fingers: `await key('KeyJ', 0.2)`, `await pad(0).press('cross')`, `pad(1).move(0, 1)`, `await touch(0.2, 0.8, 0.5)`, `await mouse(0.5, 0.5, 0.1)`, for seconds of the game; `true` holds on, `false` lets go. `await menus()` presses every button once. With `controls: false`, `menu: false` or own listeners random play has these hands too.
 - **Scenes**: `await t.start('play', { level: 3, difficulty: 'Hard' })` as if chosen in the menu: winning unlocks the next level. `t.start('title')`; `t.start('challenge', 'three-coins')`; `{ players: 2 }` seats two, `t.who = 1` steers the second.

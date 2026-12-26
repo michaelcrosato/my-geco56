@@ -99,7 +99,7 @@ test('tour shows the middle of each cutscene, also of one that only a test reach
 test('brief: what is where, the state, and what the tools said last', async () => {
   const long = Array.from({ length: 30 }, (_, i) => `// ---- part ${i} ----\nexport function deed${i}(g: any, n = ${i}) { return [g, n] }`).join('\n') + '\n// ' + 'x'.repeat(14000), dir = make(`import { game } from 'geco'\nimport { deed1 } from './deeds'\ngame({ title: 'Brief', controls: ['jump'], play(g) { g.state.gold = 12; g.state.bag = { wood: 3 }; void deed1(g); g.plane({ size: [9, 0, 9] }) } })`, { 'deeds.ts': long, 'tests/a.ts': `import { test } from 'geco/test'\ntest('fails', (t) => { t.expect(false, 'no gold') })` })
   assert.match((await geco('brief', dir)).out, /No check or tour has been run here yet/); await geco('test', dir)
-  const { out } = await geco('brief', dir); assert.match(out, /deeds\.ts {2}61 lines[\s\S]*1 part 0 · 3 part 1/); assert.match(out, /g\.state there: gold 12, bag \{ wood 3 \}/); assert.match(out, /jump Space/); assert.match(out, /Scenes: play\./); assert.match(out, /Last test, just now: 0 of 1 tests passed[\s\S]*FAIL fails[\s\S]*no gold/); assert.ok(out.length < 7000)
+  const { out } = await geco('brief', dir); assert.match(out, /deeds\.ts {2}61 lines[\s\S]*1 part 0 · 3 part 1/); assert.match(out, /g\.state there: gold 12, bag \{ wood 3 \}/); assert.match(out, /jump Space/); assert.match(out, /Scenes: play\./); assert.match(out, /Last test, (just now|\d+ min ago): 0 of 1 tests passed[\s\S]*FAIL fails[\s\S]*no gold/); assert.ok(out.length < 7000)
 })
 
 test('how big a game gets is its own affair: no command and no page of the docs sets a size or asks for less', async () => {

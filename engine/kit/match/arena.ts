@@ -63,13 +63,13 @@ export class Arena {
   /** Whoever touched them in the last five seconds. */
   culprit(p: Player) { const x = this.touch.get(p); return x && this.g.time - x.t < 5 ? x.by : undefined }
   /** When that was. */ since(p: Player) { return this.touch.get(p)?.t }
-  /** Has this player left the floor for good? Falling below it counts, and so does standing on anything that is not part of it. */
+  /** Has this player left the floor for good? Falling below it counts, and so does standing on anything that is not part of it, or swimming beside it. */
   left(p: Player, dt: number): boolean {
     const e = p.entity; if (!e?.alive) return false; const y = e.pos.y; if (y < this.low - (this.sure ? this.drop : 9)) return true
     if (this.ring < 1e6 && Math.hypot(e.pos.x - this.at.x, e.pos.z - this.at.z) > this.ring + 0.3) { const t = (this.rest.get(p) ?? 0) + dt; this.rest.set(p, t); return t > 0.9 }
     if (!this.sure || y > this.low - 0.4 && this.shape && this.over(e.pos.x, e.pos.z, 0.8)) { this.rest.set(p, 0); return false }
-    // Something is under their feet: is it the floor, or a thing that stands on it?
-    const h = this.g.physics.ground(e.pos.x, e.pos.z, y + 0.5, e), stands = !!h && y - h.y < 0.45 && Math.abs(e.vel.y) < 2, fine = !stands || (this.shape ? this.began.includes(h!.entity!) && this.over(e.pos.x, e.pos.z, 0.8) : this.floors.includes(h!.entity!) || (h!.y > this.low - 0.5 && this.over(e.pos.x, e.pos.z, 1)))
+    // Something is under their feet: is it the floor, or a thing that stands on it? Or do they swim beside it?
+    const h = this.g.physics.ground(e.pos.x, e.pos.z, y + 0.5, e), stands = !!h && y - h.y < 0.45 && Math.abs(e.vel.y) < 2, swims = y < this.low - 0.15 && (this.g.water?.height(e.pos.x, e.pos.z) ?? -1e9) > y + 0.05, fine = !swims && (!stands || (this.shape ? this.began.includes(h!.entity!) && this.over(e.pos.x, e.pos.z, 0.8) : this.floors.includes(h!.entity!) || (h!.y > this.low - 0.5 && this.over(e.pos.x, e.pos.z, 1))))
     const t = fine ? 0 : (this.rest.get(p) ?? 0) + dt; this.rest.set(p, t); return t > 0.45
   }
   /** Begins to close the ring: it takes about this many seconds to the middle, faster and faster. */
@@ -87,5 +87,5 @@ export class Arena {
   get closed() { return this.ring <= 1.11 }
   private draw() { const m = this.wall, f = this.floor; if (!m || !f) return; m.position.copy(this.at); m.scale.set(this.ring, clamp(this.ring * 0.3, 1.5, 3), this.ring); f.position.copy(this.at).y += 0.13; f.scale.setScalar(this.ring); for (const x of [m, f]) x.material.uniforms.r.value = this.ring; f.material.uniforms.far.value = this.reach }
   /** The lost ground glows as far as there is ground: what lies around the arena keeps its colours. */ private get reach() { const s = this.shape; return s?.w ? Math.max(s.w, s.d!) : this.r }
-  private open() { this.ring = Infinity; this.speed = 0; for (const x of [this.wall, this.floor]) if (x) { x.removeFromParent(); x.geometry.dispose(); x.material.dispose() } this.wall = this.floor = undefined }
+  /** Without a ring again. */ open() { this.ring = Infinity; this.speed = 0; for (const x of [this.wall, this.floor]) if (x) { x.removeFromParent(); x.geometry.dispose(); x.material.dispose() } this.wall = this.floor = undefined }
 }

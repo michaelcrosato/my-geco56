@@ -7,7 +7,7 @@ You write `games/<name>/main.ts`. The engine brings pictures, physics, animated 
 ## Commands
 ```
 ./geco new my-game                    a small working game to change
-./geco check my-game                  after every change: types, crashes, problems, random play, your tests; writes ONE picture of computer and phone. Look at it.
+./geco check my-game                  after every change: types at once, crashes, problems, random play, your tests; writes ONE picture of computer and phone. Look at it.
 ./geco play my-game '<script>'        play it yourself: t.goTo('chest'); await t.fight('enemy'); await t.shot('boss')
                                       many at once: a.js b.js --each levels --device desktop,phone --seeds 1-3; all shots on one sheet
 ./geco tour my-game --device desktop,phone   every menu, level, win and loss on one sheet
@@ -86,7 +86,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | farm, life, story | world characters story |
 | your own rules | actors engine controls |
 
-More pages: `abilities` cooldowns, power-ups · `missions` jobs, lessons · `menus` settings, own screens · `heroes` own model, wall jumps · `looks` art direction, fog · `sky` · `water` · `shapes` props, lamps, mirrors · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` title clips · `challenges` minigames · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins · `page` icon, size · `words` languages.
+More pages: `abilities` cooldowns, power-ups · `missions` jobs, lessons · `menus` settings, screens · `heroes` own model, wall jumps · `looks` style, fog · `sky` · `water` · `shapes` props, lamps, mirrors · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` title clips · `challenges` minigames · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins · `page` icon, size · `52in1` rounds · `words` languages.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
@@ -96,8 +96,8 @@ More pages: `abilities` cooldowns, power-ups · `missions` jobs, lessons · `men
 - **State**: `g.state` this round, `g.session` this visit, `g.save` for good. Not in variables outside `play`: they survive a restart.
 - **Real voices**: `voice: 'nova'` on a character, or `cast: { Mira: 'nova', Radio: { voice: 'fenrir', as: 'radio' } }` in `game()`, and the build records every line they say in `g.say` (box) and `g.speak` (only heard). Twenty voices: **story**.
 - **On the screen**: teach with `g.hud.hint('[jump] twice to glide')`, say where to go with `g.hud.goal('Find Mira', { at: mira })`, end a day or a wave with `g.report`, keep records with `g.win({ best: { Time: g.time } })`. `theme: { accent, paper }` recolours all of it. From above, `controls: { tapToWalk: true }` adds walking by tap.
-- **Library names pack themselves** when they stand in quotes in your code. Names put together while running go into `assets: ['tree_*']`.
-- **More files**: `import { THREE, type Game } from 'geco'` and `export function town(g: Game) { … }`. Never write `as any`, not for tables of levels either: then one check names every wrong option in all files, with the right ones. So do not look option lists up in advance; guess.
+- **The library**: `g.prop('barrel', { pos: [2, 4] })`. Names in quotes pack themselves, names put together while running go into `assets: ['tree_*']`.
+- **More files**: `import { THREE, vec, type Game } from 'geco'` and `export function town(g: Game) { … }`. Never write `as any`, not for tables of levels either: then one check names every wrong option, with the right one. So do not look option lists up in advance; guess.
 - What your own code moves: `g.actor`. Any part can be bypassed: `g.scene`, `THREE` (page `engine`).
 
 ## What makes it good
@@ -117,7 +117,7 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 
 1. Read the pages for your kind of game in one go, no more. Decide idea, look, levels and finale before you type.
 2. Write the whole game in a few files, its numbers in `tune({ run: 5.2 })`: they become sliders (page `dev`). `./geco check` until it says "All good".
-3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again. Two or three such rounds make the difference.
+3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again; two or three times over.
 4. Tests that win and lose the whole game (`./geco docs testing`), `play --auto` for the balance.
 5. `./geco build my-game --out game.html` proves the file with real hands, all menus too. No browser scripts: `play` has `t.key`, `t.pad`, `t.touch`. Done when a test wins the whole game and you would be proud of every picture: title, play, phone.
 

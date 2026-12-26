@@ -3224,6 +3224,11 @@
      "doc": "Everything the table says about it, defaults too."
     },
     {
+     "name": "round",
+     "sig": "round: boolean",
+     "doc": "A round of the whole game, as 52in1 plays it with others: its own g.win and g.lose decide, and it stands in no table."
+    },
+    {
      "name": "score",
      "sig": "score: number",
      "doc": "The furthest anybody got so far, from 0."
@@ -3324,6 +3329,11 @@
      "name": "players",
      "sig": "players: number",
      "doc": "How many people may play it together at one machine. What all of them do is one score. Default 1."
+    },
+    {
+     "name": "round",
+     "sig": "round: boolean",
+     "doc": "A round of the whole game, sent by 52in1: its own g.win and g.lose decide, the score only says how far one got, and there is no number to reach."
     },
     {
      "name": "scene",
@@ -3536,8 +3546,8 @@
     },
     {
      "name": "hold",
-     "sig": "hold(slot: 'right' | 'left' | 'back' | 'head', name?: string): Object3D",
-     "doc": "Puts a library model in a hand, on the back or on the head: hero.hold('right', 'sword_long'). Pass nothing to empty it."
+     "sig": "hold(slot: 'right' | 'left' | 'back' | 'head', what?: Held | null, o?: HeldOptions): Object3D",
+     "doc": "Puts something in a hand, on the back or on the head: hero.hold('right', 'sword_long'). Nothing empties it."
     },
     {
      "name": "holding",
@@ -4316,8 +4326,8 @@
     },
     {
      "name": "hold",
-     "sig": "hold(slot: 'right' | 'left' | 'back' | 'head' | (string & {}), what?: string | Object3D | Entity | null, o?: { scale?: number; rot?: [number, number, number]; pos?: [number, number, number] }): Object3D",
-     "doc": "Puts a library model, an entity or a three.js object in its hand, on its 'back' or on its 'head': creature.hold('right', 'sword_bronze'). Pass nothing to empty it. Library models are sized to fit it. Returns the three.js object, which you may move and turn."
+     "sig": "hold(slot: 'right' | 'left' | 'back' | 'head' | (string & {}), what?: Held | Entity | null, o?: HeldOptions): Object3D",
+     "doc": "Puts a library model, one of your own from g.model, an entity or a three.js object in its hand, on its 'back' or on its 'head': creature.hold('right', 'sword_bronze'). Pass nothing to empty it. Library models are sized to fit it. Returns the three.js object, which you may move and turn."
     },
     {
      "name": "holding",
@@ -6716,6 +6726,12 @@
      "file": "engine/fx/fx.ts"
     },
     {
+     "name": "hub",
+     "sig": "hub: Hub",
+     "doc": "The round that 52in1 plays with this game: g.hub.mode is undefined where the game was opened by itself.",
+     "file": "engine/net/hub.ts"
+    },
+    {
      "name": "hud",
      "sig": "hud: Hud",
      "doc": "Health bars, counters, goals, markers: everything shown while playing. With split screen this one covers the whole display; each player also has player.hud.",
@@ -7443,8 +7459,8 @@
     },
     {
      "name": "use",
-     "sig": "use(e: Entity | LevelThing, o: UseOptions)",
-     "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }).",
+     "sig": "use(e: Entity | LevelThing, o: UseOptions): { remove(): void }",
+     "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). remove() of what it gives back takes the offer away again.",
      "file": "engine/kit/combat.ts"
     },
     {
@@ -7975,6 +7991,11 @@
      "name": "firm",
      "sig": "firm(x: number, y: number, z: number, soon: number): boolean",
      "doc": "Is it there, at this height, and will it still be in so many seconds?"
+    },
+    {
+     "name": "goes",
+     "sig": "goes(x: number, y: number, z: number, soon: number): boolean",
+     "doc": "There now, and not any more in so many seconds, for whoever is there then?"
     },
     {
      "name": "lowest",
@@ -9972,8 +9993,8 @@
     },
     {
      "name": "end",
-     "sig": "end(by?: Player)",
-     "doc": "Ends the round now, by rules of your own. Without a player it is a draw."
+     "sig": "end(by?: Player | Player[])",
+     "doc": "Ends the round now, by rules of your own: m.end(player), or with everybody by their places, m.end([first, second, third]). Without a player it is a draw."
     },
     {
      "name": "knocks",
@@ -10001,9 +10022,14 @@
      "doc": ""
     },
     {
+     "name": "own",
+     "sig": "own(what: T): T",
+     "doc": "Gone when the next round begins: m.own(g.hazard('sweeper')). Floors, dangers and props of one round only; what is built outside round stays."
+    },
+    {
      "name": "place",
-     "sig": "place(spots: Place[], make: (p: Player, at: Place) => Entity)",
-     "doc": "Puts everybody in place for a round, once round the list of places. make builds a player's body and is called every round, so nobody needs to be mended; whoever has no rot of their own looks at the middle: m.place(spots, (p, at) => g.creature(p.data.kind ?? 'panda', { pos: at, control: p, camera: false }))."
+     "sig": "place(spots: Place[], make?: (p: Player, at: Place) => Entity)",
+     "doc": "Puts everybody in place for a round, once round the list of places. make builds a player's body and is called every round, so nobody needs to be mended; whoever has no rot of their own looks at the middle: m.place(spots, (p, at) => g.creature(p.data.kind ?? 'panda', { pos: at, control: p, camera: false })). Without make it makes whom who names, as balls that shove each other, and computer players fight."
     },
     {
      "name": "point",
@@ -10019,6 +10045,11 @@
      "name": "running",
      "sig": "running: boolean",
      "doc": "True while people may move and score: not in the countdown and not after the round."
+    },
+    {
+     "name": "score",
+     "sig": "score(p: Player): number",
+     "doc": "What counts in the end: rounds won, or with places the points of all rounds so far."
     },
     {
      "name": "time",
@@ -11112,7 +11143,7 @@
     {
      "name": "floor",
      "sig": "floor(x: number, z: number, room?: number): number",
-     "doc": "The lowest surface at x, z where somebody could stand: the floor of a room rather than its roof, the top of a rock rather than its inside."
+     "doc": "The lowest surface at x, z where somebody could stand: the floor of a room rather than its roof, the top of a rock rather than its inside. A g.floor is there to be stood on, whatever lies below it: its top storey comes first."
     },
     {
      "name": "gravity",
@@ -11158,6 +11189,11 @@
      "name": "sweep",
      "sig": "sweep(from: Place, dir: { x: number; y: number; z: number }, radius: number, o?: RayOptions): RayHit",
      "doc": "Like ray, but as thick as a ball."
+    },
+    {
+     "name": "within",
+     "sig": "within(e: Entity, at: Place): boolean",
+     "doc": "Does a place lie inside the shape of this thing?"
     },
     {
      "name": "world",
@@ -12489,6 +12525,11 @@
      "doc": "Where the finish is along the way, 0..1."
     },
     {
+     "name": "gone",
+     "sig": "gone: boolean",
+     "doc": "Is it over and gone?"
+    },
+    {
      "name": "hazard",
      "sig": "hazard(o: RoadHazardOptions): Danger",
      "doc": "A danger on the road, announced by a mark, seen and avoided by computer drivers: race.hazard({ t: 0.3 }) drops a rock there, race.hazard({ ahead: race.of() }) just where somebody will be, race.hazard({ t: 0.6, from: 'ground', every: 5 }) bursts out of the road again and again, race.hazard({ t: 0.4, model: 'crab', path: 'across', r: 1.6 }) walks from edge to edge. remove() takes it away."
@@ -12527,6 +12568,11 @@
      "name": "racers",
      "sig": "racers: Racer[]",
      "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes the race away: field, gates, dangers, display and rules, so that something else can begin in its place. The road of g.track stays, and cameras stand still until they are given somebody to follow. In a round of g.match it goes by itself."
     },
     {
      "name": "results",
@@ -12711,6 +12757,11 @@
      "name": "best",
      "sig": "best: number",
      "doc": ""
+    },
+    {
+     "name": "bot",
+     "sig": "bot: Player",
+     "doc": "The computer player of g.players who drives, if it is one."
     },
     {
      "name": "color",
@@ -15482,6 +15533,11 @@
      "doc": ""
     },
     {
+     "name": "carries",
+     "sig": "carries(x: number, y: number, z: number): { x: number; z: number }",
+     "doc": "Carries along whoever is here now, in metres per second."
+    },
+    {
      "name": "hot",
      "sig": "hot(x: number, y: number, z: number, r: number, soon: number): boolean",
      "doc": "Will a body as wide as r be struck at this place within so many seconds, if it stays? For what one has to keep out of."
@@ -17963,7 +18019,7 @@
     {
      "name": "random",
      "sig": "random(o?: SpotOptions): Vector3",
-     "doc": "A free, walkable place, picked with the game's own chance."
+     "doc": "A free, walkable place, picked with the game's own chance: world = g.world(), then world.random({ near: hero, r: 12 })."
     },
     {
      "name": "real",
@@ -18003,7 +18059,7 @@
     {
      "name": "spots",
      "sig": "spots(n: number, o?: SpotOptions): Vector3[]",
-     "doc": "Several free, walkable places, well apart: for coins, camps, enemies."
+     "doc": "Several free, walkable places, well apart, for coins, camps, enemies: world.spots(9, { r: 80 })."
     },
     {
      "name": "surface",
@@ -18433,6 +18489,11 @@
      "type": "EngineKind",
      "optional": true,
      "doc": "Hums like this kind of motor, by its speed."
+    },
+    "ahead": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Says that step remembers nothing but me.n and me.data, and changes nobody else. In a round of 52in1 with one world for all it then answers its own player at once, not when the host has heard of it."
     },
     "tracks": {
      "type": "boolean",
@@ -20807,9 +20868,9 @@
      "doc": "Metres tall. Default is the model's own height: people 1.7 to 1.9 m, toys 1.6 to 1.9 with their hats."
     },
     "hold": {
-     "type": "string | HoldOptions",
+     "type": "Held | HoldOptions",
      "optional": true,
-     "doc": "Library models to carry: a name for the right hand, or { right, left, back, head }."
+     "doc": "What to carry: a library model or one of your own for the right hand, or { right, left, back, head }."
     },
     "mat": {
      "type": "MaterialLike",
@@ -21382,22 +21443,22 @@
    "doc": "",
    "props": {
     "right": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     },
     "left": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     },
     "back": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     },
     "head": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     }
@@ -21617,9 +21678,9 @@
      "doc": "Attack, heavy and block do something when a player presses them. Default true."
     },
     "hold": {
-     "type": "string | CreatureHoldOptions",
+     "type": "CreatureHoldOptions | Held",
      "optional": true,
-     "doc": "Library models to carry: a name for the right hand, or { right, left, back, head }."
+     "doc": "What to carry: a library model or one of your own for the right hand, or { right, left, back, head }."
     },
     "physics": {
      "type": "'none' | 'ball' | 'walk'",
@@ -24307,7 +24368,7 @@
     "assets": {
      "type": "string[] | AssetsOptions",
      "optional": true,
-     "doc": "Library assets whose names your code puts together while running, so the build cannot see them: 'tree_*'. With ! in front they stay out: '!music:*'. { only: ['fox', 'sfx:ui_*'] } packs nothing but these and what they need."
+     "doc": "Library assets whose names your code puts together while running: 'tree_*'. With ! in front they stay out: '!music:*'. { only: ['fox', 'sfx:ui_*'] } packs nothing but these and what they need."
     },
     "plugins": {
      "type": "Plugin[]",
@@ -24337,7 +24398,7 @@
     "page": {
      "type": "PageOptions",
      "optional": true,
-     "doc": "The page around the game, in plain texts, because the build reads it. More in files of the folder page: ./geco docs page"
+     "doc": "The page around the game, in plain texts, because the build reads it (docs: page)."
     },
     "loading": {
      "type": "LoadingOptions",
@@ -24347,12 +24408,12 @@
     "physics": {
      "type": "boolean",
      "optional": true,
-     "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where nothing has a body; true keeps it, for bodies that the build cannot see coming."
+     "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where it sees nothing with a body; true keeps it."
     },
     "look": {
      "type": "LookName",
      "optional": true,
-     "doc": "Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks"
+     "doc": "Art direction: the picture, the light and the style of the interface together (docs: looks)."
     },
     "post": {
      "type": "Partial<PostSettings>",
@@ -24363,6 +24424,11 @@
      "type": "string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>",
      "optional": true,
      "doc": "Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }."
+    },
+    "styles": {
+     "type": "Record<string, MusicStyleOptions>",
+     "optional": true,
+     "doc": "Arrangements of your own by name: { lane: { like: 'folk', bpm: 96, parts: […] } }, then g.music({ style: 'lane' })."
     },
     "sounds": {
      "type": "Record<string, string | string[] | RecipeOptions | null>",
@@ -24382,17 +24448,17 @@
     "pain": {
      "type": "boolean",
      "optional": true,
-     "doc": "Whether low health shows at the edges of the picture and is heard. Default: in first person and in the look 'horror'."
+     "doc": "Low health shows at the edges of the picture and is heard. Default: in first person and in the look 'horror'."
     },
     "dread": {
      "type": "boolean",
      "optional": true,
-     "doc": "Fear and the music follow whoever hunts the players, by themselves: quiet while nobody does, tense while somebody looks for them, all out while they are seen. A game that calls g.music.mood itself keeps the music. Default: in scenes with g.guard."
+     "doc": "Fear and the music follow whoever hunts the players: quiet, tense while somebody looks for them, all out while they are seen. A game that calls g.music.mood itself keeps the music. Default: in scenes with g.guard."
     },
     "checkpoints": {
      "type": "boolean",
      "optional": true,
-     "doc": "Whether checkpoints come by themselves: when an aim is reached, a new room is entered or two minutes are near, and nothing hunts. After a death \"Try again\" goes on from there. Default: in the look horror."
+     "doc": "Checkpoints come by themselves: when an aim is reached, a new room is entered or two minutes are near, and nothing hunts. After a death \"Try again\" goes on from there. Default: in the look horror."
     },
     "menu": {
      "type": "false | ShellOptions",
@@ -24402,7 +24468,7 @@
     "waits": {
      "type": "boolean",
      "optional": true,
-     "doc": "False: the world goes on while somebody reads a paper, answers a question or listens in a box. Default: in a game for one person it waits (for a talk only while something is after them); with several or online it goes on, nobody is hurt over a question, and a paper is put away by the first blow. One call: { live: true }."
+     "doc": "False: the world goes on while somebody reads, answers or listens. Default: for one person it waits (for a talk only while something is after them); with several or online it goes on, nobody is hurt over a question, and the first blow puts a paper away. One call: { live: true }."
     },
     "theme": {
      "type": "ThemeName | ThemeOptions",
@@ -24417,7 +24483,7 @@
     "controls": {
      "type": "false | string[] | ControlsOptions",
      "optional": true,
-     "doc": "What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']. false: the game reads its devices itself, and the engine listens only while a screen of its own is open."
+     "doc": "What the player can do: ['jump', 'attack'], or { jump: true }. Names such as jump, attack, interact, fire, dash need no more. false: the game reads its devices itself, and the engine listens only while a screen of its own is open."
     },
     "players": {
      "type": "number | PlayersOptions",
@@ -24432,12 +24498,12 @@
     "challenges": {
      "type": "ChallengeOptions[]",
      "optional": true,
-     "doc": "Little games of their own out of the parts of this one, each with a goal and a clock: [{ id: 'three-coins', verb: 'collect', goal: 'Collect three coins', of: 'coin', target: 3, label: 'coins' }]. The title offers them by itself."
+     "doc": "Little games out of the parts of this one, each with a goal and a clock: [{ id: 'three-coins', verb: 'collect', goal: 'Take three coins', of: 'coin', target: 3 }]."
     },
     "rhythm": {
      "type": "boolean | RhythmConfig",
      "optional": true,
-     "doc": "Makes it a rhythm game: buttons for the lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }."
+     "doc": "Makes it a rhythm game: lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }."
     },
     "dev": {
      "type": "boolean | Record<string, RowOptions | ((g: Game) => unknown)>",
@@ -24448,6 +24514,11 @@
      "type": "false | ClipOptions[]",
      "optional": true,
      "doc": "Clips shown on a title left alone: [{ name: 'boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }]. Without a list: levels and modes. false: none."
+    },
+    "hub": {
+     "type": "HubOptions",
+     "optional": true,
+     "doc": "Rounds on 52in1.com, and its package: { genre: 'Racing', goal: 'Cross the line first' } (docs: 52in1)."
     }
    }
   },
@@ -25301,6 +25372,26 @@
     }
    }
   },
+  "HeldOptions": {
+   "doc": "",
+   "props": {
+    "scale": {
+     "type": "number",
+     "optional": true,
+     "doc": "2 is twice as big."
+    },
+    "rot": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Turns it in the hand: [x, y, z] in radians."
+    },
+    "pos": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Moves it in the hand, in metres."
+    }
+   }
+  },
   "HeroOptions": {
    "doc": "Whatever a player can steer.",
    "props": {
@@ -25420,22 +25511,22 @@
    "doc": "",
    "props": {
     "right": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     },
     "left": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     },
     "back": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     },
     "head": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
      "doc": ""
     }
@@ -25548,6 +25639,195 @@
      "type": "string",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "HubOptions": {
+   "doc": "",
+   "props": {
+    "type": {
+     "type": "'Game' | 'Tech demo' | 'Tool'",
+     "optional": true,
+     "doc": "'Game' (default), 'Tech demo' or 'Tool'. Only games are played together."
+    },
+    "genre": {
+     "type": "HubGenre",
+     "optional": false,
+     "doc": "The shelf it stands on: 'Racing', 'Puzzle', 'Sports'."
+    },
+    "tags": {
+     "type": "string",
+     "optional": true,
+     "doc": "Tags of 52in1 that fit: 'arcade, vehicles'. 3d, touch, gamepad, race, co-op and versus come by themselves; with ! in front one stays out: '!touch'."
+    },
+    "about": {
+     "type": "string",
+     "optional": true,
+     "doc": "One or two plain sentences, 200 letters at most. Default: page.about."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "Colour of the game as #rrggbb. Default: page.color, or that of its loading screen."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its sign: a library icon, an <svg> or a picture. Default: page.icon."
+    },
+    "controls": {
+     "type": "string",
+     "optional": true,
+     "doc": "All controls, keys first, 160 letters at most: 'WASD or left stick to steer; Space or Cross to hop'. Default: written from controls in game()."
+    },
+    "goal": {
+     "type": "string",
+     "optional": false,
+     "doc": "How to win a round, in 60 letters at most."
+    },
+    "play": {
+     "type": "HubPlay[]",
+     "optional": true,
+     "doc": "Every way it is played by several: 'parallel' (each alone, the scores count), 'ghost 2-4' (the same, and one sees the others), 'shared-world versus 2-4' or 'shared-world co-op 2' (one world for all), and at one machine 'split-screen versus 2', 'same-screen co-op 2-4', 'hot-seat versus 2'. Default: ['parallel']. Challenges come by themselves. [] for none."
+    },
+    "rounds": {
+     "type": "{ parallel?: HubRoundOptions; ghost?: HubRoundOptions; 'co-op'?: HubRoundOptions; versus?: HubRoundOptions; other?: HubRoundOptions }",
+     "optional": true,
+     "doc": "What is different in one of the ways: { versus: { scene: 'arena', goal: 'Last one standing' } }. The names are parallel, ghost, co-op, versus and other."
+    },
+    "source": {
+     "type": "string",
+     "optional": true,
+     "doc": "The work it is based on: 'Mario Kart 64'. Leave it out for a game of your own."
+    },
+    "series": {
+     "type": "string",
+     "optional": true,
+     "doc": "The series of that work, if it has another name."
+    },
+    "model": {
+     "type": "string",
+     "optional": true,
+     "doc": "The model that wrote the game, by the name its maker gives it: 'Claude Opus 5.5'."
+    },
+    "effort": {
+     "type": "'medium' | 'low' | 'high' | 'xhigh' | 'max' | 'ultra'",
+     "optional": true,
+     "doc": "How hard it thought: 'low', 'medium', 'high', 'xhigh', 'max' or 'ultra'."
+    },
+    "harness": {
+     "type": "string",
+     "optional": true,
+     "doc": "The tool that ran the model: 'Claude Code'."
+    },
+    "howto": {
+     "type": "string",
+     "optional": true,
+     "doc": "The controls on that card, 80 letters at most, keys first: 'WASD to steer; Space to hop'. Default: the first of hub.controls.",
+     "from": "HubRoundOptions"
+    },
+    "minutes": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many minutes a round usually takes. The hub calls time after one and a half times as long; without it, after 15.",
+     "from": "HubRoundOptions"
+    },
+    "scene": {
+     "type": "string",
+     "optional": true,
+     "doc": "Scene to play. Default 'play'.",
+     "from": "HubRoundOptions"
+    },
+    "params": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What the scene gets. A level or mode of the menu, and values for menu.options and menu.picks, count as if chosen there. In place of a value a list: one of them, another each round, and the same for everybody in it.",
+     "from": "HubRoundOptions"
+    },
+    "kind": {
+     "type": "ChallengeKind",
+     "optional": true,
+     "doc": "'reach' (default): whoever gets to g.win() first is ahead, and those who do not are ranked by score. 'most': the highest score is ahead, whenever the game ends. 'hold': whoever lasts longest.",
+     "from": "HubRoundOptions"
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Gives the round a clock of so many seconds, with a display of its own. Default: none, the hub calls time.",
+     "from": "HubRoundOptions"
+    },
+    "score": {
+     "type": "(g: Game, p: Player) => number",
+     "optional": true,
+     "doc": "What counts of somebody, higher is better: (g, p) => g.state.coins. Default: how far they are in a race, wins of a match, player.score or g.state.score.",
+     "from": "HubRoundOptions"
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the score counts, in a word or two: 'coins'.",
+     "from": "HubRoundOptions"
+    },
+    "start": {
+     "type": "(g: Game) => unknown",
+     "optional": true,
+     "doc": "Sets the round up once the scene stands, before anybody sees it.",
+     "from": "HubRoundOptions"
+    }
+   }
+  },
+  "HubRoundOptions": {
+   "doc": "",
+   "props": {
+    "goal": {
+     "type": "string",
+     "optional": true,
+     "doc": "How to win it, in 60 letters at most: 'Cross the line first'. The card before the round shows it."
+    },
+    "howto": {
+     "type": "string",
+     "optional": true,
+     "doc": "The controls on that card, 80 letters at most, keys first: 'WASD to steer; Space to hop'. Default: the first of hub.controls."
+    },
+    "minutes": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many minutes a round usually takes. The hub calls time after one and a half times as long; without it, after 15."
+    },
+    "scene": {
+     "type": "string",
+     "optional": true,
+     "doc": "Scene to play. Default 'play'."
+    },
+    "params": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What the scene gets. A level or mode of the menu, and values for menu.options and menu.picks, count as if chosen there. In place of a value a list: one of them, another each round, and the same for everybody in it."
+    },
+    "kind": {
+     "type": "ChallengeKind",
+     "optional": true,
+     "doc": "'reach' (default): whoever gets to g.win() first is ahead, and those who do not are ranked by score. 'most': the highest score is ahead, whenever the game ends. 'hold': whoever lasts longest."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Gives the round a clock of so many seconds, with a display of its own. Default: none, the hub calls time."
+    },
+    "score": {
+     "type": "(g: Game, p: Player) => number",
+     "optional": true,
+     "doc": "What counts of somebody, higher is better: (g, p) => g.state.coins. Default: how far they are in a race, wins of a match, player.score or g.state.score."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the score counts, in a word or two: 'coins'."
+    },
+    "start": {
+     "type": "(g: Game) => unknown",
+     "optional": true,
+     "doc": "Sets the round up once the scene stands, before anybody sees it."
     }
    }
   },
@@ -27137,12 +27417,22 @@
     "rounds": {
      "type": "number",
      "optional": true,
-     "doc": "Plays exactly this many rounds instead; whoever won most of them wins."
+     "doc": "Plays exactly this many rounds instead; whoever won most of them wins. With places and nothing else said: 4."
+    },
+    "places": {
+     "type": "number[]",
+     "optional": true,
+     "doc": "Points for the places of every round, the first one first: [5, 3, 2, 1]. Then the most points win, not the most rounds, and the match ends on the podium. With to, whoever has that many points first."
     },
     "round": {
      "type": "(n: number, match: Match) => void",
      "optional": false,
-     "doc": "Sets a round up: put everybody in place, reset the arena. Runs before the countdown. n counts from 1."
+     "doc": "Sets a round up: put everybody in place, reset the arena. Runs before the countdown. n counts from 1. A g.race called in it makes the round a race of everybody who plays."
+    },
+    "who": {
+     "type": "(p: Player) => Figure",
+     "optional": true,
+     "doc": "Who everybody is: a kind of creature, a look, somebody of the library: who: (p) => p.data.animal. They sit at the wheel when a round is a race, stand on the podium, and m.place(spots) makes them. Default: whom m.place made last."
     },
     "still": {
      "type": "false | ((p: Player, match: Match) => boolean)",
@@ -27217,7 +27507,7 @@
     "done": {
      "type": "(winner: Player, match: Match) => void",
      "optional": true,
-     "doc": "Runs at the end instead of the winner's circle and the result panel."
+     "doc": "Runs at the end instead of the winner's circle and the result panel, or the podium."
     }
    }
   },
@@ -27686,6 +27976,96 @@
     }
    }
   },
+  "MusicPartOptions": {
+   "doc": "",
+   "props": {
+    "inst": {
+     "type": "string | string[]",
+     "optional": false,
+     "doc": "Who plays, or several of whom each piece takes one: strings cello pizzicato spiccato tremolo choir oohs, horn brass trumpet sax flute whistle clarinet accordion organ fiddle harmonica, harp guitar steel lute banjo koto piano felt rhodes celesta musicbox glock marimba vibes, upright bass twang power, pad lead pluck synthbass chip, kick snare hat brush march taiko frame djembe conga shaker tamb bells clap block crash swell … A wrong name gets the whole list."
+    },
+    "role": {
+     "type": "'drone' | 'pad' | 'bass' | 'walk' | 'arp' | 'comp' | 'melody' | 'harmony' | 'counter' | 'drum' | 'riff' | 'event' | 'start' | 'leadin'",
+     "optional": false,
+     "doc": "What they play: 'melody', 'harmony' (just below it), 'counter' (a slow second voice), 'bass', 'walk' (a jazz bass), 'pad' (held chords), 'comp' (chords in rhythm), 'arp' (broken chords), 'riff', 'drone', 'drum', 'event' (now and then), 'start' (where a section begins), 'leadin' (into the next)."
+    },
+    "play": {
+     "type": "string | Record<string, string>",
+     "optional": true,
+     "doc": "The rhythm of a bar, split evenly; '|' stands between bars that take turns; or one for each section: { A: 'x..x', fill: 'xxxx' }. A dot rests, a dash holds. Drums: X loud, x, o soft, r two quick ones, t three. Bass: 1 root, 8 octave, 5 3 7. Arp: 0 1 2 … up the chord. Comp: x, X loud, d u strummed. Riff: 0 to 9, a b c semitones above the root."
+    },
+    "on": {
+     "type": "string",
+     "optional": true,
+     "doc": "Sections it plays in, such as 'AB'. Default all."
+    },
+    "mood": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Between which moods it is heard, 0 calm to 1 fierce: [0.5, 1] joins in when things get hot. Default always."
+    },
+    "gain": {
+     "type": "number",
+     "optional": true,
+     "doc": "Loudness: 0.3 behind, 0.6 among the others, 0.9 in front. Default 0.6."
+    },
+    "pan": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where it stands: -1 left to 1 right."
+    },
+    "room": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of it that goes round the room, 0 to 1."
+    },
+    "echo": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of it that comes back as an echo, 0 to 1. The style needs an echo for that."
+    },
+    "lo": {
+     "type": "number",
+     "optional": true,
+     "doc": "Lowest note: 60 is the C in the middle of a piano, 12 an octave."
+    },
+    "hi": {
+     "type": "number",
+     "optional": true,
+     "doc": "Highest note."
+    },
+    "oct": {
+     "type": "number",
+     "optional": true,
+     "doc": "Octaves up or down, for melody and harmony."
+    },
+    "voices": {
+     "type": "number",
+     "optional": true,
+     "doc": "Notes in each chord. Default 4."
+    },
+    "legato": {
+     "type": "number",
+     "optional": true,
+     "doc": "Length of its notes: 0.5 cut short, 1 up to the next."
+    },
+    "strum": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between the strings of a chord that is strummed."
+    },
+    "late": {
+     "type": "number",
+     "optional": true,
+     "doc": "Joins in when a section comes round for the second (1) or third (2) time."
+    },
+    "pump": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Ducks under the kick drum."
+    }
+   }
+  },
   "MusicPlayOptions": {
    "doc": "",
    "props": {
@@ -27703,6 +28083,131 @@
      "type": "number",
      "optional": true,
      "doc": "Starts this many seconds into a library track."
+    }
+   }
+  },
+  "MusicStyleOptions": {
+   "doc": "",
+   "props": {
+    "like": {
+     "type": "string",
+     "optional": true,
+     "doc": "The style it starts from: whatever you leave out is as there."
+    },
+    "bpm": {
+     "type": "number | [number, number]",
+     "optional": true,
+     "doc": "Beats a minute: 96, or [92, 104] from which each piece takes one."
+    },
+    "keys": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Keynotes to choose from: ['D', 'G']."
+    },
+    "scale": {
+     "type": "string",
+     "optional": true,
+     "doc": "Notes the tunes are made of: major minor dorian phrygian lydian mixolydian harmonic pentatonic minpent blues hirajoshi insen gypsy."
+    },
+    "meter": {
+     "type": "3 | 4",
+     "optional": true,
+     "doc": "Beats in a bar: 4, or 3 for a waltz."
+    },
+    "swing": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where the off-beats fall: 0.5 straight, 0.66 swinging."
+    },
+    "form": {
+     "type": "string",
+     "optional": true,
+     "doc": "The order of its sections: 'iABACB'. i is the opening; A, B and C have harmony and tunes of their own."
+    },
+    "bars": {
+     "type": "number",
+     "optional": true,
+     "doc": "Bars in a section. Default 8."
+    },
+    "chords": {
+     "type": "Record<string, string | string[]>",
+     "optional": true,
+     "doc": "Harmony of each section, bar by bar, one or several to choose from: { A: ['I|V/3|vi|IV'], B: 'IV|V|iii|vi' }. Large letters are major, small ones minor; b or # before, 7 maj7 9 sus4 sus2 6 dim aug 5 after, /3 /5 for another bass; two in a bar with a space."
+    },
+    "tune": {
+     "type": "MusicTuneOptions",
+     "optional": true,
+     "doc": "How its tunes go."
+    },
+    "parts": {
+     "type": "MusicPartOptions[]",
+     "optional": true,
+     "doc": "Players that join those of the style it starts from. The same instrument in the same role takes its place."
+    },
+    "without": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Instruments of that style that stay at home: ['banjo', 'clap'], or ['*'] for all, so that only parts play."
+    },
+    "space": {
+     "type": "['hall' | 'room' | 'cathedral' | 'cave', number]",
+     "optional": true,
+     "doc": "Where it sounds, and how much of that is heard: ['hall', 0.35]."
+    },
+    "echo": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "An echo: [beats until it comes, how much of it comes again]."
+    },
+    "gain": {
+     "type": "number",
+     "optional": true,
+     "doc": "Loudness beside the other music: 1.4 lifts a thin arrangement. Default as the style it starts from."
+    }
+   }
+  },
+  "MusicTuneOptions": {
+   "doc": "",
+   "props": {
+    "cells": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Rhythms of a bar that tunes are made of: x begins a note, - holds it, a dot rests: ['x--xx-x-', 'x---x-xx']."
+    },
+    "cellsB": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Others for section B."
+    },
+    "lo": {
+     "type": "number",
+     "optional": true,
+     "doc": "Lowest note of the tune: 60 is the C in the middle of a piano."
+    },
+    "hi": {
+     "type": "number",
+     "optional": true,
+     "doc": "Highest note of the tune."
+    },
+    "on": {
+     "type": "string",
+     "optional": true,
+     "doc": "Sections with a tune. Default 'AB'."
+    },
+    "leap": {
+     "type": "number",
+     "optional": true,
+     "doc": "How often it leaps: 0.5 mostly steps, 1.3 bold."
+    },
+    "ornament": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of notes with a small decoration when the tune comes back."
+    },
+    "hook": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The third phrase says the first again, so that it sticks."
     }
    }
   },
@@ -28321,9 +28826,9 @@
      "doc": ""
     },
     "model": {
-     "type": "string | Object3D",
+     "type": "Held",
      "optional": true,
-     "doc": "Library model, or your own three.js object."
+     "doc": "Library model, one of your own from g.model, or a three.js object."
     },
     "shape": {
      "type": "PickupShape",
@@ -28804,6 +29309,11 @@
      "type": "string | false",
      "optional": true,
      "doc": "A move the body makes while it is aimed or wound up: 'cast_loop', 'bow_aim'. Default: people bend their knees and clench their fists, creatures that wind up crouch and tremble. false: nothing."
+    },
+    "ahead": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "In one world with others over the internet: run does no more than move who, as a dash or a leap does, so that whoever plays may see it at once (docs: 52in1)."
     },
     "bot": {
      "type": "false | ((me: any, foes: Entity[]) => boolean | number | Place)",
@@ -29921,7 +30431,7 @@
     "player": {
      "type": "boolean | Player",
      "optional": true,
-     "doc": "Who plays them: true for the person at this device, or a Player. Without it, people take the last places in the list."
+     "doc": "Who plays them: true for the person at this device, or one of g.players; a computer player among them drives by itself. Without it, people take the last places in the list."
     },
     "skill": {
      "type": "number",
@@ -32022,14 +32532,14 @@
      "doc": "Where it starts. Default: the shooter's hand or chest."
     },
     "dir": {
-     "type": "{ x: number; y: number; z: number }",
+     "type": "Place",
      "optional": true,
      "doc": "Which way it flies."
     },
     "at": {
      "type": "Place",
      "optional": true,
-     "doc": "Fly towards this place or entity instead of dir. Leads moving targets when lead is set."
+     "doc": "Fly towards this place or entity instead of dir; with gravity it is thrown in an arc that comes down there. Leads moving targets when lead is set."
     },
     "lead": {
      "type": "boolean",
@@ -32054,7 +32564,7 @@
     "gravity": {
      "type": "number",
      "optional": true,
-     "doc": "Pull of gravity: 0 flies straight, 1 falls like a stone."
+     "doc": "Pull of gravity, as a factor: 0 flies straight, 1 falls like a stone. For flasks, bombs and arrows."
     },
     "r": {
      "type": "number",
@@ -32067,9 +32577,9 @@
      "doc": "Knock-back, in metres per second. Default 3."
     },
     "model": {
-     "type": "string",
+     "type": "Held",
      "optional": true,
-     "doc": "Library model that flies. Leave out for a glowing bolt."
+     "doc": "What flies: a library model, or one of your own from g.model, with its tip along +Z. Leave out for a glowing bolt."
     },
     "scale": {
      "type": "number",
@@ -36176,7 +36686,7 @@
    "doc": ""
   },
   "Bus": {
-   "is": "'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'outside' | 'aside' | 'pad'",
+   "is": "'sfx' | 'ui' | 'voice' | 'ambience' | 'music' | 'pad' | 'outside' | 'aside'",
    "doc": ""
   },
   "CameraMode": {
@@ -36184,7 +36694,7 @@
    "doc": ""
   },
   "CellKind": {
-   "is": "'wall' | 'pillar' | 'pool' | 'hole' | 'arch' | 'door' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
+   "is": "'pillar' | 'pool' | 'hole' | 'wall' | 'arch' | 'door' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
   },
   "ChallengeKind": {
@@ -36236,7 +36746,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'climb' | 'jump' | 'stand' | 'rail' | 'wall' | 'glide' | 'pound' | 'slide' | 'rope' | 'swim' | 'walk' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
+   "is": "'climb' | 'jump' | 'stand' | 'rail' | 'walk' | 'rope' | 'swim' | 'wall' | 'glide' | 'pound' | 'slide' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -36256,7 +36766,7 @@
    "doc": ""
   },
   "EngineKind": {
-   "is": "'car' | 'kart' | 'sport' | 'truck' | 'bike' | 'boat' | 'tank' | 'prop' | 'heli' | 'jet' | 'hover' | 'electric' | 'spaceship'",
+   "is": "'car' | 'kart' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'sport' | 'prop' | 'jet' | 'electric' | 'spaceship'",
    "doc": ""
   },
   "EntityEvent": {
@@ -36304,7 +36814,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'jet' | 'pulse' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'dust' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'jet' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'dust' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -36339,6 +36849,10 @@
    "is": "'saw' | 'laser' | 'roller' | 'fire' | 'spikes' | 'crusher' | 'blade'",
    "doc": ""
   },
+  "Held": {
+   "is": "string | Sculpture | Object3D",
+   "doc": "A library model by its name, one of g.model, or a three.js object: its origin is the grip, a blade points up."
+  },
   "HoleTop": {
    "is": "'flat' | 'cut' | 'arch' | 'point'",
    "doc": ""
@@ -36346,6 +36860,18 @@
   "Horizon": {
    "is": "'plain' | 'sea' | 'peaks' | 'hills' | 'mesas' | 'dunes' | 'islands' | 'spires' | 'craters'",
    "doc": ""
+  },
+  "HubGenre": {
+   "is": "'Action' | 'Adventure' | 'Fighting' | 'Flight' | 'Horror' | 'Kids & Learning' | 'Life Sim' | 'Platformer' | 'Puzzle' | 'Racing' | 'RPG' | 'Shooter' | 'Simulation' | 'Sports' | 'Stealth' | 'Strategy' | 'Graphics' | 'Tech Demo'",
+   "doc": ""
+  },
+  "HubMode": {
+   "is": "'ghost' | 'parallel' | 'shared-world' | 'moments'",
+   "doc": ""
+  },
+  "HubPlay": {
+   "is": "HubMode | Local | `${HubMode | Local} ${string}`",
+   "doc": "One way to play together: where, how, and for how many."
   },
   "HudAnchor": {
    "is": "'top' | 'left' | 'right' | 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right'",
@@ -36376,7 +36902,11 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'blocks' | 'toy' | 'spaceship' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'cave' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'blocks' | 'toy' | 'spaceship' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "doc": ""
+  },
+  "Local": {
+   "is": "'same-screen' | 'split-screen' | 'hot-seat'",
    "doc": ""
   },
   "LookName": {
@@ -36396,7 +36926,7 @@
    "doc": "again: the key or stick is only held."
   },
   "MenuKey": {
-   "is": "'back' | 'left' | 'right' | 'up' | 'down' | 'ok' | 'start' | 'prev' | 'next' | 'alt'",
+   "is": "'back' | 'left' | 'right' | 'up' | 'down' | 'start' | 'ok' | 'prev' | 'next' | 'alt'",
    "doc": "'ok' chooses, 'back' closes, 'start' is the pause button, 'prev' and 'next' are the shoulder buttons (for tabs), 'alt' is a second choice."
   },
   "Mood": {
@@ -36433,7 +36963,7 @@
   },
   "Owned": {
    "is": "Entity | Object3D | Element | { remove(): unknown } | { cancel(): unknown } | { stop(): unknown } | (() => unknown) | readonly Owned[]",
-   "doc": "What can go with a mission: a thing, whatever has remove(), cancel() or stop(), a three.js object, a function that runs at its end, or a list of these."
+   "doc": "What can go again: a thing, whatever has remove(), cancel() or stop(), a three.js object, a function that runs at the end, or a list of these."
   },
   "PadButton": {
    "is": "'back' | 'left' | 'right' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'up' | 'down' | 'l3' | 'r3' | 'select' | 'touchpad' | 'swipe_left' | 'swipe_right' | 'swipe_up' | 'swipe_down' | 'shake'",
@@ -36476,7 +37006,7 @@
    "doc": ""
   },
   "RoomKind": {
-   "is": "'auto' | 'none' | 'hall' | 'cave' | 'room' | 'outdoor' | 'cathedral' | 'tunnel'",
+   "is": "'auto' | 'none' | 'hall' | 'room' | 'cathedral' | 'cave' | 'outdoor' | 'tunnel'",
    "doc": ""
   },
   "Rows": {
@@ -36484,8 +37014,12 @@
    "doc": "Rows as a game writes them: with options, or only words. What is false is left out: [a, stars > 3 && b]."
   },
   "SceneFn": {
-   "is": "(g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void | SceneHooks | ((dt: number) => void)> | Generator<string | number | void, any, any> | AsyncGenerator<string | number | void, any, any>",
-   "doc": "Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks. One that takes long may be a generator: *play(g) { yield 'Carving the island'; … }. Each yield says what comes next, or how far it is (0..1), and lets the loading screen show it. An async scene is waited for as well, until it waits itself for time or for the player."
+   "is": "(g: Game, params: any) => SceneRuns | Promise<SceneRuns> | Generator<string | number | void, any, any> | AsyncGenerator<string | number | void, any, any>",
+   "doc": "Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks. One that takes long may be a generator: *play(g) { yield 'Carving the island'; … }. Each yield tells the loading screen what comes next, or how far it is (0..1). An async scene is waited for as well, until it waits itself for time or for the player."
+  },
+  "SceneRuns": {
+   "is": "void | ((dt: number) => void) | SceneHooks",
+   "doc": "What a scene gives back: a function to run on every step, or hooks."
   },
   "Season": {
    "is": "'spring' | 'summer' | 'autumn' | 'winter'",
@@ -36580,7 +37114,7 @@
    "doc": ""
   },
   "VehicleKind": {
-   "is": "'car' | 'kart' | 'truck' | 'bike' | 'boat' | 'tank' | 'heli' | 'hover' | 'racer' | 'buggy' | 'board' | 'plane' | 'ship'",
+   "is": "'car' | 'kart' | 'racer' | 'truck' | 'buggy' | 'bike' | 'hover' | 'board' | 'tank' | 'boat' | 'plane' | 'heli' | 'ship'",
    "doc": ""
   },
   "VoiceEffect": {

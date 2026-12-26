@@ -47,7 +47,7 @@ class Pupil {
   constructor(readonly p: Player) {}
   /** Another lesson begins. What is held just now counts once it was let go. */
   begin(acts: readonly string[]) { this.n.clear(); this.done = false; this.at = 0; for (const a of acts) if (!SOFT.test(a) && this.down(a)) this.held.add(a) }
-  private down(a: string) { const i = this.p.input; return a === 'move' ? i.dir.lengthSq() > 0.1 : a === 'look' ? Math.abs(i.look.x) + Math.abs(i.look.y) > 1e-4 : i.down(a) }
+  private down(a: string) { const i = this.p.input; return a === 'move' ? i.dir.lengthSq() > 0.1 : a === 'look' ? Math.abs(i.look.x) + Math.abs(i.look.y) > 1e-4 : i._does(a) }
   use(acts: readonly string[], times: number, seconds: number | undefined, dt: number) {
     const { n, held } = this; for (const a of acts) { const soft = SOFT.test(a), on = this.down(a), more = !on ? 0 : seconds !== undefined || soft ? dt : held.has(a) ? 0 : 1; if (more) n.set(a, (n.get(a) ?? 0) + more); if (on && !soft) held.add(a); else held.delete(a) }
     return acts.every((a) => (n.get(a) ?? 0) >= (seconds ?? (SOFT.test(a) ? 0.35 : times)) - 1e-6)

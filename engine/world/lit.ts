@@ -47,8 +47,12 @@ export class Light {
 
   /** The middle of somebody's body, or a metre above a place. */
   private spot(what: Place): Vector3 { const x = what as any, tall = what instanceof Entity ? x.height ?? x._legs?.h ?? 0.6 : 1.7; toVec(what, _p, (a, b) => this.g.groundAt(a, b), 'g.lit()'); _p.y += tall * (x.crouching ? 0.36 : 0.6) - (what instanceof Entity ? x._legs?.foot ?? 0 : 0); return _p }
-  /** Nothing solid between two places. The housing of the lamp does not count. */
-  private free(a: Vector3, b: Vector3, short = 0.45) { _d.copy(b).sub(a); const far = _d.length() - short; return far <= 0.05 || !this.g.physics.ray(a, _d, { max: far, tag: NONE }) }
+  /** Nothing solid between two places. What the lamp stands in, hangs on or belongs to does not count: a street lamp would leave the foot of its own post dark. */
+  private free(a: Vector3, b: Vector3, short = 0.45, on?: Entity) {
+    _d.copy(b).sub(a); const far = _d.length() - short, P = this.g.physics; if (far <= 0.05) return true
+    const own: Entity[] = []; for (let e = on; e; e = e.parent) own.push(e)
+    for (;;) { const h = P.ray(a, _d, { max: far, tag: NONE, ignore: own }); if (!h) return true; if (!h.entity || own.length > 6 || far - h.dist > 1.2 || !P.within(h.entity, b)) return false; own.push(h.entity) } // a house around a lamp is thicker, and keeps its light
+  }
 
   at(what: Place): number {
     const { g } = this, p = this.spot(what), e = what instanceof Entity ? what : undefined, now = g._inTick, m = e && now ? this.memo.get(e) : undefined; if (m && m.tick === g.clock.tick && m.at.equals(p)) return m.v
@@ -57,7 +61,7 @@ export class Light {
       const c = at.y > l.origin.y - 1 && at.y < l.origin.y + l.size.h + 0.6 ? l.under(at) : undefined, inside = !!c && c.kind !== 'void'
       if (inside && !l.outdoors && !c.room?.outside) roofed = true; if (inside || l.outdoors) sum += this.lamps(l, at, c?.floor ?? 0, c?.room?.id ?? -1, inside)
     }
-    if (!roofed) sky = this.sky(at); if (sky < 0.97) for (const s of this.sources()) { const v = this.gives(s, at); if (v > 0.012 && this.free(at, s.at)) sum += v }
+    if (!roofed) sky = this.sky(at); if (sky < 0.97) for (const s of this.sources()) { const v = this.gives(s, at); if (v > 0.012 && this.free(at, s.at, 0.45, s.on)) sum += v }
     const v = clamp(1 - (1 - sky) * (1 - curve(sum))); if (e && now) this.memo.set(e, { tick: g.clock.tick, at, v }); return v
   }
   /** Sun, moon and sky, as far as roofs, walls and hills let them through. */
@@ -119,7 +123,7 @@ export class Light {
     return s.torch ? s.power * f * (k + (c > 0.35 ? 0.02 : 0)) / (d + 1.2) ** 1.85 + (d < 0.9 ? 1.1 : 0) : s.power * f * k / (d ** 1.6 + 1)
   }
   /** How strongly something shines for eyes that look for light, 0..1, from a place that nothing hides it from; else 0. */
-  glare(s: Source, p: Vector3): number { const d2 = s.at.distanceToSquared(p), v = curve(s.power * (s.dir ? 0.5 : 1) / (d2 * 0.12 + 1)); return v > 0.05 && this.free(p, s.at) ? v : 0 }
+  glare(s: Source, p: Vector3): number { const d2 = s.at.distanceToSquared(p), v = curve(s.power * (s.dir ? 0.5 : 1) / (d2 * 0.12 + 1)); return v > 0.05 && this.free(p, s.at, 0.45, s.on) ? v : 0 }
 }
 /** @internal */
 export const lightOf = (g: Game): Light => (g as any)._light

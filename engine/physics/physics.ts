@@ -49,8 +49,10 @@ export interface RayOptions {
   solid?: boolean
 }
 
+/** How deep the stone lies that nobody ever meets. */
+const DEEP = -9000
 // membership << 16 | filter
-const L = { world: 1, body: 2, character: 4, sensor: 8, ghost: 16, fence: 32, /** a landscape */ land: 64, /** ribs, hanging lamps: nobody touches them, but cameras keep out */ eye: 128 }
+const L = { world: 1, body: 2, character: 4, sensor: 8, ghost: 16, fence: 32, /** a landscape */ land: 64, /** ribs, hanging lamps: nobody touches them, but cameras keep out */ eye: 128, /** see Physics.sees */ stone: 256 }
 const groups = (m: number, f: number) => ((m << 16) | f) >>> 0
 export const GROUPS = {
   world: groups(L.world, 0xffff), body: groups(L.body, 0xffff), character: groups(L.character, 0xffff & ~L.ghost),
@@ -161,7 +163,10 @@ export class Physics {
     this.events?.free(); this.world?.free()
     this.world = new RAPIER.World({ x: 0, y: -this.gravityValue, z: 0 }); this.world.timestep = 1 / 60
     this.events = new RAPIER.EventQueue(true); this.world.step(this.events) /* While it is empty: if the first step of a world were the one of no length in flush(), the library would break as soon as somebody new is removed or switched off (0.21). */; this.early = []; this.owners.clear(); this.bodies.clear(); this.fresh.clear(); this.touching.clear(); this.dirty = false; this.land = undefined
+    this.world.createCollider(RAPIER.ColliderDesc.ball(1).setTranslation(0, DEEP, 0).setCollisionGroups(groups(L.stone, L.stone))); this.down = new RAPIER.Ray({ x: 0, y: DEEP + 9, z: 0 }, { x: 0, y: -1, z: 0 })
   }
+  /** Does the library see anything just now? After a step of no length it is blind now and then, for all there is and until the next one (0.21). A stone far below everything tells. */
+  private get sees() { return !!this.world.castRay(this.down, 20, true) } private down!: RAPIER.Ray
   private gravityValue = 20
   /** Metres per second squared, downwards. 20 by default, which feels better in games than the real 9.8. */
   get gravity() { return this.gravityValue }
@@ -175,8 +180,8 @@ export class Physics {
     if (!this.dirty || !this.g._inTick && !this.g.tool.hold) return
     for (const b of this.fresh) b._flush()
     this.dirty = false
-    // Twice: when something was moved by hand, one step of no length makes the library lose sight of much that stands still. After the second it sees everything again (0.21).
-    const t = this.world.timestep; this.world.timestep = 0; for (let i = 0; i < 2; i++) { this.world.step(this.events); this.events.drainCollisionEvents((a, b, started) => { if (started || !this.over(a, b)) this.early.push([a, b, started]) }) } this.world.timestep = t
+    // Twice, because after the first step of no length it mostly sees again what it has lost; and as often as it takes.
+    const t = this.world.timestep; this.world.timestep = 0; for (let i = 0; i < 2 || i < 9 && !this.sees; i++) { this.world.step(this.events); this.events.drainCollisionEvents((a, b, started) => { if (started || !this.over(a, b)) this.early.push([a, b, started]) }) } this.world.timestep = t
   }
   /** Touches that began in flush(), told with those of the next step. */ private early: [number, number, boolean][] = []
   /** Forgets one that is over before anybody was told of it: something was made in one place and then put in another. */
@@ -269,16 +274,21 @@ export class Physics {
     const p = toVec(a), d = toVec(b).sub(p), len = d.length()
     return len < 1e-6 || !this.ray(p, d, { max: len - 0.05, ignore, tag: '\u0000none' })
   }
+  /** Does a place lie inside the shape of this thing? */
+  within(e: Entity, at: Place): boolean {
+    this.flush(); const p = toVec(at); let on = false
+    this.world.intersectionsWithPoint(p, () => { on = true; return false }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.anyQuery, undefined, undefined, (c) => this.owners.get(c.handle) === e); return on
+  }
   /** Height of the ground at x, z, looking down from fromY. */
   ground(x: number, z: number, fromY = 500, ignore?: Entity): { y: number; normal: Vector3; entity?: Entity } | undefined {
     this.flush()
     const h = this.world.castRayAndGetNormal(new RAPIER.Ray({ x, y: fromY, z }, { x: 0, y: -1, z: 0 }), 2000, true, undefined, GROUPS.solidQuery, undefined, undefined, (c) => { const e = this.owners.get(c.handle); return !e || (e !== ignore && e.body?.kind !== 'dynamic') })
     if (h) return { y: fromY - h.timeOfImpact, normal: new Vector3(h.normal.x, h.normal.y, h.normal.z), entity: this.owners.get(h.collider.handle) }
   }
-  /** The lowest surface at x, z where somebody could stand: the floor of a room rather than its roof, the top of a rock rather than its inside. */
+  /** The lowest surface at x, z where somebody could stand: the floor of a room rather than its roof, the top of a rock rather than its inside. A g.floor is there to be stood on, whatever lies below it: its top storey comes first. */
   floor(x: number, z: number, room = 1.2): number | undefined {
     this.flush(); const tops: number[] = [], bottoms: number[] = [], R = RAPIER, skip = (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); return !e || (e.body?.kind !== 'dynamic' && !e.is('player')) }
-    for (let y = 500, i = 0; i < 24 && y > -500; i++) { const h = this.world.castRayAndGetNormal(new R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, skip); if (!h) break; const at = y - h.timeOfImpact; (h.normal.y > 0.02 && !h.collider.containsPoint({ x, y: at + 0.003, z }) ? tops : bottoms).push(at); y = at - 0.004 } // leaving a thick thing at its underside is no floor
+    for (let y = 500, i = 0; i < 24 && y > -500; i++) { const h = this.world.castRayAndGetNormal(new R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, skip); if (!h) break; const at = y - h.timeOfImpact; if (h.normal.y > 0.02 && typeof (this.owners.get(h.collider.handle) as { firm?: unknown } | undefined)?.firm === 'function') return at; (h.normal.y > 0.02 && !h.collider.containsPoint({ x, y: at + 0.003, z }) ? tops : bottoms).push(at); y = at - 0.004 } // leaving a thick thing at its underside is no floor
     // A surface counts when nothing hangs too low above it.
     const buried = (y: number) => { let on = false; this.world.intersectionsWithPoint({ x, y: y + 0.25, z }, () => { on = true; return false }, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, undefined, skip); return on }
     for (const t of [...tops].sort((a, b) => a - b)) if (!buried(t) && !tops.some((o) => o > t + 0.01 && o < t + room) && !bottoms.some((o) => o > t + 0.01 && o < t + room)) return t
@@ -310,7 +320,7 @@ export class Physics {
     for (const m of [...this.early.splice(0), ...later]) met(...m)
     this.events.drainContactForceEvents((ev) => {
       const a = this.owners.get(ev.collider1()), b = this.owners.get(ev.collider2()), f = ev.totalForceMagnitude()
-      for (const [x, y] of [[a, b], [b, a]] as const) if (x?.alive && x.body?.kind === 'dynamic') { const speed = f / 60 / Math.max(0.01, x.body.mass); if (speed > 1.5) x.emit('impact', { other: y, speed }) }
+      for (const [x, y] of [[a, b], [b, a]] as const) if (x?.alive && x.body?.kind === 'dynamic') { const speed = f / 60 / Math.max(0.01, x.body.mass); if (speed > 1.5) { const i = { other: y, speed }; x._met?.(i); x.emit('impact', i) } }
     })
   }
   /** @internal */ _touch(a: Entity, b: Entity, started: boolean) {
@@ -328,7 +338,7 @@ void _q; void _m; void _s
 
 declare module '../game' {
   interface GameConfig {
-    /** false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where nothing has a body; true keeps it, for bodies that the build cannot see coming. */
+    /** false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where it sees nothing with a body; true keeps it. */
     physics?: boolean
   }
   interface Game {

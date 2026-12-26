@@ -40,6 +40,7 @@ Calls: `boost(1, 0.4)`, `spinOut()`, `reset([0, 5], 0)`, `drive({ move: [0.4, 1]
 | `rider` `seat` `pose` | somebody on it, on the part called `seat` or at `[x, y, z]` |
 | `solid` `r` `weight` | `false` goes through everything; a ball of that radius in place of a box; kilograms in a shove |
 | `floats` `flies` | shores stop it (by itself where it begins on water); height counts in races |
+| `ahead` | `true` promises that `step` remembers nothing outside `me.n` and `me.data`, and changes nobody else. Then it answers its player at once in one world over the internet (page `52in1`) |
 | `sound` `tracks` | hums like a `'boat'`, `'kart'` …; `false` leaves no tracks or wake |
 
 `g.actor('crab', …)` moves a creature that way: it walks as fast as it is moved. People who walk by themselves are `g.character`, ready cars and planes `g.vehicle`.

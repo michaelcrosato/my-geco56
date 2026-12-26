@@ -314,7 +314,7 @@ export class Render {
 
 declare module '../game' {
   interface GameConfig {
-    /** Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks */
+    /** Art direction: the picture, the light and the style of the interface together (docs: looks). */
     look?: LookName
     /** Fine changes to the look's picture, e.g. { bloom: 0.8 }. */
     post?: Partial<PostSettings>
