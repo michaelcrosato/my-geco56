@@ -101,7 +101,7 @@ export class Audio {
     if (mus !== this.vol[1]) G.bus.music.gain.setTargetAtTime(mus, now, 0.05), this.vol[1] = mus
     if (sfx !== this.vol[2]) { for (const b of ['sfx', 'ui', 'ambience', 'pad'] as Bus[]) G.bus[b].gain.setTargetAtTime(sfx, now, 0.03); this.vol[2] = sfx }
     if (say !== this.vol[3]) { for (const b of ['voice', 'aside'] as Bus[]) G.bus[b].gain.setTargetAtTime(say, now, 0.03); this.vol[3] = say }
-    const still = mixer.held; if (still !== this.wasPaused) { this.wasPaused = still; G.worldGain.gain.setTargetAtTime(still ? 0 : 1, now, 0.06); this.filters(0.08) }
+    const still = mixer.held || g.demo && !g.ui?.shell.acting /* nobody plays behind the title: steps, motors and wind of the scene there are not heard either */; if (still !== this.wasPaused) { this.wasPaused = still; G.worldGain.gain.setTargetAtTime(still ? 0 : 1, now, 0.06); this.filters(0.08) }
     const slow = g.speed < 0.75; if (slow !== this.wasSlow) { this.wasSlow = slow; this.filters(0.12) }
     mixer.rich = g.render.quality.name !== 'low'; const rig = g.render.rigs[0]; mixer.hrtf = /high|ultra/.test(g.render.quality.name) && rig?.mode === 'first'
     if (mixer.time > this.probeAt) { this.probeAt = mixer.time + 0.5; this.probe() }
@@ -111,7 +111,7 @@ export class Audio {
   /** @internal the volume of the player's setting, after everything */ master!: GainNode
   /** Feels its way around with a few rays to find out what kind of place this is. */
   private probe() {
-    const g = this.g, r = g.render.rigs[0], phys = g.physics; if (phys.dirty || g.render.rigs.length > 1) return
+    const g = this.g, { rigs } = g.render, r = rigs.length > 1 ? undefined /* each of them would be somewhere else */ : rigs[0], phys = g.physics; if (phys.dirty) return
     let kind: Exclude<RoomKind, 'auto'> = 'none'; this.mixer.cover = 0
     if (r && (r.mode === 'third' || r.mode === 'first' || r.mode === 'chase')) {
       const p = this.mixer.earAt.clone(), a = this.mixer.time * 0.7, look = (x: number, y: number, z: number, max: number) => phys.ray(p, { x, y, z }, { max, tag: '\u0000none' }), up = look(0.05, 1, 0.03, 26); this.mixer.cover = up ? 1 : 0; if (!this.mixer.rich) return
@@ -128,7 +128,7 @@ export class Audio {
     if (!this.pending.length) return
     const now = +this.g.time.toFixed(3), log = this.log
     for (const p of this.pending) {
-      let own = false; for (let i = log.length - 1; i >= 0 && log[i].time >= now - 0.034; i--) { const h = log[i]; if (h.bus === 'ambience' || h.bus === 'music' || h.bus === 'outside') continue; if (!h.at || Math.hypot(h.at[0] - p.e.pos.x, h.at[1] - p.e.pos.y, h.at[2] - p.e.pos.z) < 2.2) { own = true; break } }
+      const at = p.e.place; let own = false; for (let i = log.length - 1; i >= 0 && log[i].time >= now - 0.034; i--) { const h = log[i]; if (h.bus === 'ambience' || h.bus === 'music' || h.bus === 'outside') continue; if (!h.at || Math.hypot(h.at[0] - at.x, h.at[1] - at.y, h.at[2] - at.z) < 2.2) { own = true; break } }
       if (!own) this.mixer.play(p.name, { at: p.e, volume: p.volume, pitch: p.pitch }, 'sound of an event')
     }
     this.pending.length = 0
@@ -194,5 +194,5 @@ export const audioPlugin: Plugin = {
   sceneReady(g) { g.audio.music._scene() },
   postTick(g) { g.audio.settle() },
   frame(g, dt) { g.audio.frame(dt); g.audio.music._frame() },
-  sceneEnd(g) { const a = g.audio; a.mixer.stopWorld(0.25); a.ambience.clear(); a.mixer.cover = 0; a.muffle(0); a.reverb('auto') },
+  sceneEnd(g) { const a = g.audio; a.music._left(); a.mixer.stopWorld(0.25); a.ambience.clear(); a.mixer.cover = 0; a.muffle(0); a.reverb('auto') },
 }

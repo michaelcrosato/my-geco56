@@ -121,14 +121,14 @@ export class Music {
     if (style && typeof style.mood === 'number') { style.intensity ??= style.mood; delete style.mood } // as in g.music.mood(0.3)
     if (style) {
       check(style, 'MusicOptions', 'g.music'); const s = STYLES[style.style] ? style.style : STYLE_ALSO[style.style]; if (!s) return report(new Error(`g.music({ style: '${style.style}' }): there is no such style.\n  Fix: ${suggest(style.style, Object.keys(STYLES)) || `Choose one of: ${Object.keys(STYLES).join(', ')}.`}`))
-      id = `${s}${style.seed !== undefined ? '#' + style.seed : ''}`; if (this.cur?.id === id) return
+      id = `${s}${style.seed !== undefined ? '#' + style.seed : ''}`; if (this.cur?.id === id) { if (style.intensity !== undefined) this.player.mood(style.intensity); return this.louder(o.volume ?? 1, fade) }
       const packs: string[] = g.tool.catalog?.data ?? [], gone = STYLES[s].parts.flatMap((p) => p.inst).filter((i) => packs.includes(`band_${i}`) && !g.assets.has('data', `band_${i}`)); if (gone.length) warn(`g.music({ style: '${style.style}' }) plays without its recorded instruments (${[...new Set(gone)].slice(0, 4).join(', ')} …), which sound far better.`, s !== style.style ? `Call the style by its own name: '${s}'.` : `Add the name of the style to your game: game({ assets: ['${s}'], … }).`)
       let key: number | undefined; if (style.key !== undefined) { const f = hz(style.key + '4'); if (Number.isNaN(f)) return report(new Error(`g.music({ key: '${style.key}' }) is not a note.\n  Fix: use a letter from A to G, with # or b if you like: 'D', 'F#', 'Bb'.`)); key = Math.round(69 + 12 * Math.log2(f / 440)) % 12 }
       if (style.intensity !== undefined) this.want = clamp(style.intensity)
       const bo: BandOptions = { seed: style.seed ?? STYLES[s].first ?? 1, key, bpm: style.tempo && Math.min(220, Math.max(40, style.tempo)), shade: style.mood as 'bright' | 'dark' | undefined, mood: this.want }
       this.swap(id, { kind: 'band', band: new Band(this.kit, s, bo, m.graph.bus.music) }, fade, o.volume ?? 1)
     } else {
-      id = name as string; if (this.cur?.id === id) return
+      id = name as string; if (this.cur?.id === id) return this.louder(o.volume ?? 1, fade)
       if (!g.assets.has('music', id)) {
         const s = STYLES[id] ? id : STYLE_ALSO[id]; if (s) return this.set({ style: s }, o)
         const lib: string[] = g.tool.catalog?.music ?? []; if (lib.includes(id)) return report(new Error(`g.music('${id}'): that track is in the library but not in this build, because your code puts its name together while running.\n  Fix: add it to your game: game({ assets: ['${id}'], … }).`))
@@ -138,6 +138,8 @@ export class Music {
     }
     m.note({ name: id, time: +g.time.toFixed(3), volume: o.volume ?? 1, bus: 'music', from: style ? 'synth' : 'library' })
   }
+  /** What plays already goes on, louder or softer. */
+  private louder(volume: number, fade: number) { const c = this.cur!; if (c.volume === volume) return; c.volume = volume; if (c.on) for (const x of [c.kind === 'band' ? c.band : c.track, this.drums]) x?.out.gain.setTargetAtTime(volume, Math.max(this.m.ctx.currentTime, c.t0 + 0.01), fade / 4) }
   private old: (Playing & { fade: number })[] = []
   private swap(id: string, p: Playing, fade: number, volume: number) { if (this.cur?.on) this.old.push(this.cur); else if (this.cur) this.kill(this.cur, 0, 0.05); this.cur = { ...p, id, volume, fade, t0: 0, m0: 0, on: false } }
   private kill(p: Playing, at: number, fade: number) { p.kind === 'band' ? p.band.stop(at, fade) : p.track.stop(at, fade) }
@@ -180,10 +182,11 @@ export class Music {
     d.play(until)
   }
 
+  /** @internal What the game asked for in the scene that ends says nothing about the next. */ _left() { this.asked = false }
   /** @internal the music the game's description asks for in this scene */
   _scene() {
-    const want = this.g.config.music, asked = this.asked; this.asked = false; if (asked || want === undefined) return
-    const one = typeof want === 'string' || (want && typeof (want as any).style === 'string'), n = one ? want as any : (want as any)[this.g.sceneName]; if (n !== undefined) { this.want = 0.5; this.set(n, {}) }
+    const want = this.g.config.music, { asked } = this; if (asked || want === undefined) return
+    const one = typeof want === 'string' || (want && typeof (want as any).style === 'string'), n = one ? want as any : (want as any)[this.g.sceneName]; if (n !== undefined) { this.player.mood(0.5) /* what goes on from the round before calms down */; this.set(n, {}) }
   }
   /** @internal */ _frame() {
     const c = this.m.ctx, now = c.currentTime, p = this.cur; if (!p) { return }
