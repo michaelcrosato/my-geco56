@@ -53,6 +53,19 @@ test('a replay shows those who are gone, gives everybody back and can be left ou
   const off = await play(MATCH(`replay: false,`, STILL), { config: CONFIG }); assert.equal(await off.eval(async (g, src) => { const G = window.__geco; for (let i = 0; i < 600 && !g.state.m.running; i++) await G.tick(1); eval(`(${src})`)(g); let any = false; for (let i = 0; i < 600; i++) { await G.tick(1); any ||= g.replay.playing } return any }, String(finish)), false)
 })
 
+test('one round that nobody has won is not won by whoever comes first in the list: another one is played', async () => {
+  const s = await play(`g.plane({ size: [40, 0, 40] }); const S = g.state, m = S.m = g.match({ rounds: 1, still: false, seconds: 2, arena: false, countdown: 0, replay: false, done: (w: any) => { S.won = w?.index ?? 'nobody' }, round(_n, m) { m.place([[-4, 0], [4, 0], [0, 4], [0, -4]], (p, at) => g.creature('panda', { pos: at, control: p, camera: false })) } })`, { config: CONFIG }); await s.run(1)
+  const r = await s.eval(async (g) => { const { m } = g.state; for (let i = 0; i < 80 && m.n < 2 && g.state.won === undefined; i++) await window.__geco.run(0.5); const again = [m.n, g.state.won ?? null]; m.point(g.players[2]); for (let i = 0; i < 80 && g.state.won === undefined; i++) await window.__geco.run(0.5); return [...again, g.state.won] }); assert.deepEqual(r, [2, null, 2]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('somebody alone who falls begins again', async () => {
+  const s = await play(`g.plane({ size: [40, 0, 40] }); g.state.m = g.match({ countdown: 0, replay: false, round(_n, m) { m.place([[0, 0]], (p, at) => g.creature('panda', { pos: at, control: p, camera: false, hp: 10 })) } })`, { config: `controls: ['jump']` })
+  await s.run(1); await s.eval((g) => { g.player.entity.die() }); assert.deepEqual(await s.eval(async (g) => { for (let i = 0; i < 24 && g.state.m.n < 2; i++) await window.__geco.run(0.5); const p = g.player; return [g.state.m.n, p.entity.alive, g.state.m.wins(p)] }), [2, true, 0]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('in teams the points of all count: for the lead when time is up, and for the round', async () => {
+  const s = await play(`g.plane({ size: [40, 0, 40] }); const S = g.state; S.by = []; g.on('roundover', (p: any) => S.by.push(p?.index ?? null)); S.m = g.match({ to: 9, still: false, points: 4, seconds: 2, arena: false, countdown: 0, replay: false, team: (p) => p.index % 2 ? 'Blue' : 'Red', round(_n, m) { m.place([[-4, 0], [4, 0], [0, 4], [0, -4]], (p, at) => g.creature('panda', { pos: at, control: p, camera: false })) } })`, { config: CONFIG })
+  assert.deepEqual(await s.eval(async (g) => { const { m, by } = g.state, T = window.__geco, on = async (n) => { for (let i = 0; i < 300 && !(m.n === n && m.running); i++) await T.run(0.1) }, [a, b, c] = g.players; await on(1); for (const p of [a, c, b]) m.point(p); await on(2); for (const p of [a, c, a, c]) m.point(p); await T.run(0.2); return [...by] }), [0, 2]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
 test('nobody lays hands on a newcomer at first, then one at a time, and steps end at the edge', async () => {
   const s = await play(MATCH(), { config: CONFIG, tool: { seed: 3 } }); const r = await s.eval(async (g) => {
     const G = window.__geco, me = () => g.players[0].entity; for (let i = 0; i < 600 && !g.state.m.running; i++) await G.tick(1); let first = Infinity, hits = []; g.on('blow', (e, by) => { if (e === me()) { first = Math.min(first, g.state.m.time); hits.push([g.time, by?.player?.index]) } })

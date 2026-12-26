@@ -11,7 +11,7 @@ const FLY = 3.2, LINE = 2.7
 export const INTRO = FLY + LINE
 const _a = new Vector3(), _b = new Vector3()
 
-/** A camera beside the road: metres along, how many before it, where. */ interface Cut { s: number; n: number; at: Vector3 }
+/** A camera beside the road: metres along, how many before it, where, and how often the view had been placed when it last looked. */ interface Cut { s: number; n: number; at: Vector3; looks?: number }
 export class Show {
   /** Seconds since the race was called; the countdown comes when it is over. */ t = 0
   private el?: HTMLElement; private shots: number[] = []; private faces: [HTMLElement, Racer][] = []; private photo?: { r: Racer; t: number; done: boolean }; private cut = new Map<Racer, Cut>()
@@ -46,7 +46,7 @@ export class Show {
     const { race } = this, { track: T, g } = race; if (this.el && race.state === 'grid') { for (const rig of this.rigs()) this.fly(rig); return }
     if (this.photo && this.photo.r.player?.local) { const a = T.at(0), s = T.widthAt(0) / 2 + 1.6, rig = this.photo.r.player.camera; _a.copy(a.pos).addScaledVector(a.right, s).addScaledVector(a.dir, 4.5); _a.y += 1.25; _b.copy(a.pos).addScaledVector(a.dir, -1.5); _b.y += 0.7; rig.look(_a, _b, 50) }
     // The lap of honour, as television shows it: from cameras beside the road, each until they are past it.
-    for (const [r, c] of this.cut) { const rig = r.player?.camera; if (!rig || (g as any).replay?.playing) continue; const v = r.vehicle, s = v.near.t * T.length, past = c.s < 0 ? 99 : race.gapS(c.s / T.length, v.near.t), rest = r.driver?.rest; if (rest ? c.s < 0 : past > 16 || past < -75) { c.n++; c.s = (s + 34) % T.length; this.stand(c, rest); rig.cut() } _b.copy(v._ob.position); _b.y += 0.6; const d = c.at.distanceTo(_b); rig.look(c.at, _b, clamp(Math.atan2(5.2, d) * 114.6, 17, 58)) }
+    for (const [r, c] of this.cut) { const rig = r.player?.camera; if (!rig || (g as any).replay?.playing) continue; if (c.looks !== undefined && (rig.looks !== c.looks || rig.mode !== 'free')) { this.cut.delete(r); continue } /* the game has turned it elsewhere: an ending of its own */ const v = r.vehicle, s = v.near.t * T.length, past = c.s < 0 ? 99 : race.gapS(c.s / T.length, v.near.t), rest = r.driver?.rest; if (rest ? c.s < 0 : past > 16 || past < -75) { c.n++; c.s = (s + 34) % T.length; this.stand(c, rest); rig.cut() } _b.copy(v._ob.position); _b.y += 0.6; const d = c.at.distanceTo(_b); rig.look(c.at, _b, clamp(Math.atan2(5.2, d) * 114.6, 17, 58)); c.looks = rig.looks }
   }
   /** A place for a camera beside the road: outside of the bend, now low, now high, and never inside a hill. Where they come to rest it stands in front of them, and looks over the rows before. */
   private stand(c: Cut, rest?: { s: number; side: number }) {

@@ -26,7 +26,7 @@ const CSS = `
 /** Puts the style of races into the page, once. */
 export const styled = () => styles('geco-race', CSS)
 const PLACE = ['#ffd23f', '#e3e9f2', '#ff9d5c', '#ffffff']
-const PLACES = texts(['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'] /* the place in a race, very large, max 5 */)
+const PLACES = texts(['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th', '13th', '14th', '15th', '16th'] /* the place in a race, very large, max 5 */)
 /** The place in a race, as every language writes it: 3rd. */
 export const inPlace = (n: number) => PLACES[n - 1] ? say(PLACES[n - 1]) : num(n)
 /** The same large, with what belongs to the number small beside it. */

@@ -32,7 +32,7 @@ export interface MatchOptions {
   arena?: Entity | MatchArenaOptions | false
   /** What those who are out do meanwhile: 'cloud' drifts over the fight and blows people about, 'ghost' runs among them and spooks, 'bet' guesses the winner for a safe start into the next round. Default 'cloud' with more than two players; false lets them watch. */
   out?: OutKind | false
-  /** First to this many points wins the round. Give points with match.point(player). */
+  /** First to this many points wins the round, in teams all of them together. Give points with match.point(player). */
   points?: number
   /** Longest a round may take, default 75. Then late() runs once; without it the leader on points takes the round, and if nobody leads, a ring of fire closes in until one is left. */
   seconds?: number
@@ -94,11 +94,12 @@ export class Match {
   private side(p: Player) { return this.o.team?.(p) ?? 'p' + p.index }
   /** Rounds won by a player, or by their team. */ wins(p: Player) { return this.won.get(this.side(p)) ?? 0 }
   /** Points a player has in this round. */ points(p: Player) { return this.got.get(p) ?? 0 }
+  /** What wins a round: their own points, in teams those of all of them. */ private tally(p: Player) { return this.g.players.reduce((n, q) => n + (this.side(q) === this.side(p) ? this.points(q) : 0), 0) }
   /** How many this player has knocked out so far. */ knocks(p: Player) { return this.kos.get(p) ?? 0 }
   /** Who last touched this player, if that was a moment ago. */ culprit(p: Player) { return this.arena.culprit(p) }
   /** Everybody who is still in. */ get left(): Player[] { const s = this.o.still; return this.g.players.filter((p) => s === false ? true : s ? s(p, this) : !!p.entity?.alive) }
   /** Gives a point. */
-  point(p: Player, n = 1) { if (!this.running) return; const v = this.points(p) + n; this.got.set(p, v); this.g.emit('point', p, v); if (this.o.points && v >= this.o.points) this.end(p) }
+  point(p: Player, n = 1) { if (!this.running) return; const v = this.points(p) + n; this.got.set(p, v); this.g.emit('point', p, v); if (this.o.points && this.tally(p) >= this.o.points) this.end(p) }
   /** Ends the round now, by rules of your own. Without a player it is a draw. */
   end(by?: Player) { if (this.running && !this.ended) this.ended = { by } }
   /**
@@ -121,14 +122,15 @@ export class Match {
     // Whoever has just gone out, for whatever reason, is told about and gets something to do.
     if (o.still !== false) { const left = this.left; for (const p of this.ins) if (!left.includes(p)) { this.ins.delete(p); this.gone(p) } if (left.length) this.final = left }
     if (o.still !== false && g.players.length > 1) { const left = this.left, sides = new Set(left.map((p) => this.side(p))); if (sides.size <= 1) this.end(left[0] ?? this.final.sort((a, b) => this.knocks(b) - this.knocks(a))[0]); else if (!this.two && left.length === 2 && g.players.length > 2) { this.two = true; g.music?.mood?.(1); g.sfx?.('horn', { volume: 0.35, pitch: 1.3 }) } }
+    else if (o.still !== false && !this.left.length) this.end() // somebody alone tries again, without having won
     // People who are out need not watch computers dance round each other: a few seconds later the ring closes in.
     if (this.strict && this.ins.size > 1 && A.ring > 1e6 && g.players.some((p) => !p.bot) && [...this.ins].every((p) => p.bot)) { this.alone += dt; if (this.alone > 6) { A.close(9); g.sfx?.('alarm', { volume: 0.35 }) } }
     if (this.time >= (o.seconds ?? 75) && this.lateAt < 0 && (o.seconds || o.still !== false)) {
-      this.lateAt = this.time; const top = [...g.players].sort((a, b) => this.points(b) - this.points(a)), lead = this.points(top[0]) > this.points(top[1] ?? top[0]) || top.length === 1
+      this.lateAt = this.time; const top = [...g.players].sort((a, b) => this.tally(b) - this.tally(a) || this.points(b) - this.points(a)), lead = top.every((p) => this.tally(p) < this.tally(top[0]) || this.side(p) === this.side(top[0]))
       if (!o.late && (lead || o.still === false)) this.end(lead ? top[0] : undefined); else { g.hud?.banner(t`Sudden death!` /* large: time is up, and whoever falls now has lost */, undefined, 1.6); g.sfx?.('alarm', { volume: 0.5 }); g.music?.mood?.(1); if (o.late) o.late(this); else A.close() }
     }
     if (o.late && this.lateAt >= 0 && this.time - this.lateAt > 25 && A.ring > 1e6 && o.still !== false) A.close(12)
-    if (A.closed) { if (this.shut < 0) this.shut = this.time; else if (this.time - this.shut > 4) { const l = this.left, dist = (p: Player) => p.entity?.dist(A.at) ?? 1e9; this.end([...l].sort((a, b) => this.points(b) - this.points(a) || this.knocks(b) - this.knocks(a) || dist(a) - dist(b))[0]) } }
+    if (A.closed) { if (this.shut < 0) this.shut = this.time; else if (this.time - this.shut > 4) { const l = this.left, dist = (p: Player) => p.entity?.dist(A.at) ?? 1e9; this.end([...l].sort((a, b) => this.tally(b) - this.tally(a) || this.knocks(b) - this.knocks(a) || dist(a) - dist(b))[0]) } }
   }
   /** Off the floor: out, or back to the start where only points count. */
   private fell(p: Player) {
@@ -222,7 +224,7 @@ export class Match {
       this.hold(false); this.running = true; if (g.ui) g.ui.lane = true // while they fight, messages are small and come one at a time
       await g.until(() => this.ended); this.running = false; if (g.ui) g.ui.lane = false; this.outAt = g.time; this.hold(true); this.card(); this.arena.stop()
       const by = this.ended!.by; this.last = by; if (by) this.won.set(this.side(by), this.wins(by) + 1); for (const p of g.players) p.score = this.wins(p); for (const [p, s] of this.spirits) if (s.choice && s.choice === by) this.lucky.add(p); this.guests?.over(this.first, by); this.board(); g.emit('roundover', by, this.n)
-      const best = Math.max(0, ...this.won.values()), over = o.rounds ? this.n >= o.rounds && [...this.won.values()].filter((v) => v === best).length < 2 : best >= to
+      const best = Math.max(0, ...this.won.values()), ahead = new Set(g.players.filter((p) => this.wins(p) === best).map((p) => this.side(p))), over = o.rounds ? this.n >= o.rounds && ahead.size < 2 /* else one round more, also where nobody has won any */ : best >= to
       if (over && g.challenge) { const w = [...g.players].sort((a, b) => this.wins(b) - this.wins(a))[0]; (g.players.some((p) => !p.bot && this.side(p) === this.side(w)) ? g.win : g.lose)(); return }
       const e: any = by?.entity; if (e?.alive) e.safe = 99; g.slowmo?.(0.3, 0.7); await g.wait((this.lost as { here: boolean } | undefined)?.here ? 0.95 : 0.5) /* whoever was struck down is still falling */; await this.again(over)
       // Whoever won with their last step over the edge is fetched back.
