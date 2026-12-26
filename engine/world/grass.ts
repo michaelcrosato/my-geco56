@@ -167,7 +167,9 @@ export class GrassField {
   /** Triangles drawn: with WebGPU about so many, only the card knows. */
   get triangles() { return this.rings.reduce((t, r) => t + r.n * r.mesh.geometry.index!.count / 3, 0) }
   /** @internal the graphics card is another one, and only the old one had the lists */ renew() { if (this.beds) this.sow(undefined, this.views) }
-  dispose() { this.drop(); this.material.dispose(); this.root.removeFromParent() }
+  /** @internal */ dispose() { this.drop(); this.material.dispose(); this.root.removeFromParent() }
+  /** @internal Strikes it from the list of what is drawn. */ gone?: () => void
+  /** Takes the whole patch away. */ remove() { this.gone?.(); this.dispose() }
 }
 /** Which way round the plants of a square lie: eight ways, so that no two neighbours look alike. */
 const wayOf = (i: number, j: number) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & 7

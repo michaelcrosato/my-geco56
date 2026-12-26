@@ -94,8 +94,8 @@ export class Terrain {
   }
 
   /** Water that lay at one height within a square lies at another now. Land that is lower, but where it does not reach, stays dry to the eye. */
-  soak(x0: number, z0: number, x1: number, z1: number, was: number, now: number, reaches: (x: number, z: number) => boolean) {
-    const { N, h, sea, normals } = this, old = Math.fround(was); let a = N, b = 0; this.each(x0, z0, x1, z1, (k, x, z) => { if (sea[k] !== old) return; sea[k] = now; normals[k * 4 + 3] = DataUtils.toHalfFloat(h[k] < now && !reaches(x, z) ? -1000 : now); const j = (k / N) | 0; if (j < a) a = j; if (j > b) b = j })
+  soak(x0: number, z0: number, x1: number, z1: number, was: number | ((k: number, x: number, z: number) => boolean), now: number, reaches: (x: number, z: number) => boolean) {
+    const { N, h, sea, normals } = this, old = typeof was === 'number' ? Math.fround(was) : 0, mine = typeof was === 'number' ? (k: number) => sea[k] === old : was; let a = N, b = 0; this.each(x0, z0, x1, z1, (k, x, z) => { if (!mine(k, x, z)) return; sea[k] = now; normals[k * 4 + 3] = DataUtils.toHalfFloat(h[k] < now && !reaches(x, z) ? -1000 : now); const j = (k / N) | 0; if (j < a) a = j; if (j > b) b = j })
     if (b >= a) { this.tNormal.addUpdateRange(a * N * 4, (b - a + 1) * N * 4); this.tNormal.needsUpdate = true }
   }
   /** Rounds the heights and builds the collider from them: enough for the game's rules. */
