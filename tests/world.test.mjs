@@ -134,6 +134,11 @@ test('nobody walks off the end of a landscape', async () => {
   for (const move of [[0, 1], [1, 1]]) { await s.eval((g, m) => { g.player.input.set({ move: m, hold: ['sprint'] }) }, move); await s.run(8); const p = await s.eval((g) => g.player.entity.pos.toArray()); assert.ok(Math.abs(p[0]) < 41 && Math.abs(p[2]) < 41 && p[1] > -5, `stands at ${p}`) }
   await s.close()
 })
+test('a minimap shows its land in the first picture that somebody takes', async () => {
+  const s = await play(`g.world({ biome: 'meadow', size: 90, trees: 4, landmarks: false }); g.hud.minimap({ range: 30 })`, { sees: true, page: { width: 320, height: 180 }, tool: { quality: 'low' } }); await s.run(0.1)
+  const green = await s.page.evaluate(() => { const c = document.querySelector('.ui-map canvas'), d = c.getContext('2d').getImageData(c.width * 0.3, c.height * 0.3, 20, 20).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 60 && d[i + 1] > d[i + 2] * 1.2) n++; return n / 400 }); assert.ok(green > 0.5, `${(green * 100).toFixed(0)} % of it are land`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
 test('what stands far away can be chosen, so that a low sun is seen over snow', async () => {
   const high = async (more) => { const s = await play(`g.world({ biome: 'snow', size: 120, trees: 0, landmarks: false, ${more} })`), r = await s.eval((g) => { let most = 0; g.scene.traverse((o) => { if (o.name !== 'horizon') return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) most = Math.max(most, Math.atan2(p.getY(i) - 2, Math.hypot(p.getX(i), p.getZ(i)))) }); return most * 180 / Math.PI }); await s.close(); return r }
   const peaks = await high(''), plain = await high(`edge: 'none', horizon: 'plain'`); assert.ok(peaks > 8, `peaks reach ${peaks.toFixed(1)} degrees up`); assert.ok(plain < 3.5, `a plain ${plain.toFixed(1)}`)
