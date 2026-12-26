@@ -111,7 +111,7 @@ export class GrassField {
     })
     const four = (l: number[], or = 0) => ({ value: new Vector4(...[...l, or, or, or, or].slice(0, 4)) }), many = (n: number) => ({ value: Array.from({ length: n }, () => new Vector4()) })
     const sow = new Work(gpu, {
-      name: `sow ${this.o.kind}`, code: SOW, flags: { ...flags, LAND: 'tShine' in this.uniforms }, uniforms: { ...this.uniforms, /** Seeds per square, eyes, is there light on the ground. */ uSow: four([this.per, 1]), uEyes: many(4), uSides: many(16), uTurns: four(kinds.slice(1).map((r) => r.from), 1e9), uFirst: four(from), uMost: four(most) },
+      name: `sow ${this.o.kind}`, code: SOW, flags: { ...flags, LAND: 'uShine' in this.uniforms }, uniforms: { ...this.uniforms, /** Seeds per square, eyes, is there light on the ground. */ uSow: four([this.per, 1]), uEyes: many(4), uSides: many(16), uTurns: four(kinds.slice(1).map((r) => r.from), 1e9), uFirst: four(from), uMost: four(most) },
       lists: { seeds: { buffer: seedsOn, type: 'array<vec4f>' }, jobs: { buffer: jobsOn, type: 'array<vec4f>' }, trail: trail(gpu)!.list, plants: { buffer: plants, type: 'array<u32>', write: true }, args: { buffer: argsOn, type: 'array<Args>', write: true } },
     })
     this.beds = { sow, jobs: new Float32Array(jobs * 4), jobsOn, args, argsOn, buffers: [plants, seedsOn, jobsOn, argsOn] }
@@ -160,7 +160,7 @@ export class GrassField {
       for (let first = 0; first < want && k * 4 < jobs.length; first += 64) { const a = k++ * 4; jobs[a] = i * CELL; jobs[a + 1] = j * CELL; jobs[a + 2] = wayOf(i, j); jobs[a + 3] = first }
     }
     for (const r of this.rings) { r.mesh.visible = k > 0; (r.mesh.geometry as DrawnBy).drawnBy!.about = r.n } if (!k) return
-    cams.forEach((c, i) => { if (i > 3) return; u.uEyes.value[i].set(c.position.x, c.position.y, c.position.z, Math.tan(c.fov * Math.PI / 360) / 0.57735); for (let s = 0; s < 4; s++) { const p = frustums[i].planes[s]; u.uSides.value[i * 4 + s].set(p.normal.x, p.normal.y, p.normal.z, p.constant) } }); u.uSow.value.y = Math.min(4, cams.length); u.uSow.value.z = u.tShine?.value ? 1 : 0
+    cams.forEach((c, i) => { if (i > 3) return; u.uEyes.value[i].set(c.position.x, c.position.y, c.position.z, Math.tan(c.fov * Math.PI / 360) / 0.57735); for (let s = 0; s < 4; s++) { const p = frustums[i].planes[s]; u.uSides.value[i * 4 + s].set(p.normal.x, p.normal.y, p.normal.z, p.constant) } }); u.uSow.value.y = Math.min(4, cams.length); u.uSow.value.z = u.uShine?.value ?? 0
     queue.writeBuffer(B.jobsOn, 0, jobs, 0, k * 4); queue.writeBuffer(B.argsOn, 0, B.args); sow.run(k)
   }
   private drop() { for (const r of this.rings.splice(0)) { r.mesh.removeFromParent(); r.mesh.geometry.dispose() } if (this.beds) { this.beds.sow.dispose(); for (const b of this.beds.buffers) this.g.render.gpu.pictures.later(b) } }
@@ -186,7 +186,7 @@ fn rootOf(seed: vec4f, cell: vec3f) -> vec3f { let way = i32(cell.z); var q = se
 /// Grows it. seed.zw: two numbers of its own. rank: how soon it goes as the eye moves away. dist: how far away it looks, whatever the lens. trodden: which way and how far something presses it down, 0..1.
 fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f, trodden: vec2f) -> Plant {
   var P: Plant; P.root = root; let xz = root.xz; let uv = gridUv(xz); let below = textureSampleLevel(tColor, tColorS, uv, 0); let spots = textureSampleLevel(tNoise, tNoiseS, xz * 0.017 + m.uThin.w * vec2f(0.37, 0.71), 0); let k = seed.z; let r1 = fract(k * 7.31 + way * 0.37); let r2 = fract(seed.w * 5.7 + k * 3.1);
-  let want = select(below.a, textureSampleLevel(tMask, tMaskS, uv, 0).b * 1.4 - 0.25, m.uLeaf.z > 0.5) * mix(1.0, smoothstep(0.5, 0.62, spots.g * 0.6 + spots.r * 0.4), m.uBlade.w);
+  let want = select(below.a, textureSampleLevel(tMask, tMaskS, uv, 0, 0).b * 1.4 - 0.25, m.uLeaf.z > 0.5) * mix(1.0, smoothstep(0.5, 0.62, spots.g * 0.6 + spots.r * 0.4), m.uBlade.w);
   // fewer, wider blades further off
   var few = mix(m.uThin.z, m.uThin.z * 0.6, (dist - m.uRing.y) / (m.uRing.z - m.uRing.y)); if (dist < m.uRing.x) { few = mix(m.uThin.x, m.uThin.y, dist / m.uRing.x); } else if (dist < m.uRing.y) { few = mix(m.uThin.y, m.uThin.z, (dist - m.uRing.x) / (m.uRing.y - m.uRing.x)); }
   var here = smoothstep(rank, rank + 0.1 * few, few * 1.1) * (1.0 - smoothstep(m.uRing.z * 0.62, m.uRing.z * 0.98, dist + (k - 0.5) * 9.0));

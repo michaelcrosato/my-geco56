@@ -187,8 +187,8 @@ export class Ground {
     }
     this.material = new MeshStandardMaterial({ roughness: 1, metalness: 0 }); this.material.name = 'ground'
     hook(this.material, {
-      name: 'ground', uniforms: this.uniforms, corners: 'tHeight tShine', flags: { LEAN: low, OWN_SHORE: 1 }, attrs: 'iPatch: vec3f', vary: 'ij: vec2f\n#if GLEAM\nshine: vec3f\n#endif', defs: SOIL, vertex: 'v.ij = in.iPatch.xy + in.position.xz * in.iPatch.z; p = terrainAt(v.ij, in.iPatch.z);\n#if GLEAM\nv.shine = shineRoot((v.ij + 0.5) / m.uGrid.w);\n#endif',
-      surface: 'let soil = soilAt(v.at, v.ij); s.albedo = soil.color; s.glow = soil.glow; s.rough = soil.rough; s.ao = soil.ao; s.normal = soil.n; spot.flat = soil.flat;\n#if GLEAM\ns.glow += (soil.color + 0.016) * shineFrom(v.shine) * (0.93 + 0.07 * sin(g.time * 1.7 + v.at.x * 0.21 + v.at.z * 0.17));\n#endif',
+      name: 'ground', uniforms: this.uniforms, corners: 'tHeight', flags: { LEAN: low, OWN_SHORE: 1 }, attrs: 'iPatch: vec3f', vary: 'ij: vec2f', defs: SOIL, vertex: 'v.ij = in.iPatch.xy + in.position.xz * in.iPatch.z; p = terrainAt(v.ij, in.iPatch.z);',
+      surface: 'let soil = soilAt(v.at, v.ij); s.albedo = soil.color; s.glow = soil.glow; s.rough = soil.rough; s.ao = soil.ao; s.normal = soil.n; spot.flat = soil.flat;',
     })
   }
   /** Paints the picture from above again, after paths or heights changed. */
@@ -199,7 +199,7 @@ export class Ground {
 }
 const FROM_ABOVE = /* wgsl */`#include grid, rules
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
-  let q = uv * m.uGrid.w - 0.5; var p = vec3f(gridX(q.x), 0, gridX(q.y)); p.y = groundY(p.xz); let n = groundN(uv); let mask = textureSampleLevel(tMask, tMaskS, uv, 0); let s = lookAround(p.xz); let w = layerWeights(p, sqrt(1.0 - n.y * n.y) / max(n.y, 0.05), mask, s);
+  let q = uv * m.uGrid.w - 0.5; var p = vec3f(gridX(q.x), 0, gridX(q.y)); p.y = groundY(p.xz); let n = groundN(uv); let mask = textureSampleLevel(tMask, tMaskS, uv, 0, 0); let s = lookAround(p.xz); let w = layerWeights(p, sqrt(1.0 - n.y * n.y) / max(n.y, 0.05), mask, s);
   var c = vec3f(0); for (var i = 0; i < 6; i++) { var a = textureSampleLevel(tGroundA, tGroundAS, vec2f(0.5), i, 12.0).rgb; a *= a; if (i == 2) { a *= rockBands(p.y, s); } c += a * w[i]; }
   let grass = mask.a * (1.0 - w[2]) * (1.0 - w[3]) * m.uGrassFar.w; c = mix(c, m.uGrassFar.rgb * (0.8 + 0.2 * dot(c, vec3f(0.3, 0.6, 0.1)) / max(0.02, dot(m.uGrassFar.rgb, vec3f(0.3, 0.6, 0.1)))), smoothstep(0.1, 0.75, grass) * 0.8);
   return vec4f(c * bigTint(s, textureSampleLevel(tNormal, tNormalS, uv, 0).z), grass);
@@ -241,7 +241,7 @@ fn sodAt(i: i32, at: vec3f, dx: vec3f, dy: vec3f, N: vec3f, s: Around) -> Sod {
 /// Light of its own: the accent of a layer, where its colour comes near to it.
 fn emberOf(i: i32, color: vec3f, s: Around) -> vec3f { let p = m.uGlow[i].x; if (p <= 0.0) { return vec3f(0); } let c = m.uAccent[i].xyz; return c * (p * smoothstep(0.55, 0.9, dot(color, c) / max(0.01, dot(c, c))) * (0.7 + 0.3 * sin(g.time * 1.3 + s.b.r * 20.0))); }
 fn soilAt(at: vec3f, ij: vec2f) -> Soil {
-  let uv = (ij + 0.5) / m.uGrid.w; let nm = textureSample(tNormal, tNormalS, uv); let N = vec3f(nm.x, sqrt(max(0.02, 1.0 - dot(nm.xy, nm.xy))), nm.y); let mask = textureSample(tMask, tMaskS, uv); let far = textureSample(tColor, tColorS, uv);
+  let uv = (ij + 0.5) / m.uGrid.w; let nm = textureSample(tNormal, tNormalS, uv); let N = vec3f(nm.x, sqrt(max(0.02, 1.0 - dot(nm.xy, nm.xy))), nm.y); let mask = textureSample(tMask, tMaskS, uv, 0); let far = textureSample(tColor, tColorS, uv);
   let s = lookAround(at.xz); let all6 = layerWeights(at, sqrt(1.0 - N.y * N.y) / max(N.y, 0.05), mask, s); let dist = distance(at, g.eye) * 1.7320508 / g.proj[1][1]; let fade = smoothstep(m.uFade.x, m.uFade.y, dist); let dx = dpdx(at); let dy = dpdy(at);
   // The three layers that count most. Where a fourth is as strong as the third neither shows, so there is no line where they change places.
   var i = vec3i(0); var w = vec4f(-1); for (var k = 0; k < 6; k++) { let x = all6[k]; if (x > w.x) { w = vec4f(x, w.xyz); i = vec3i(k, i.xy); } else if (x > w.y) { w = vec4f(w.x, x, w.yz); i = vec3i(i.x, k, i.y); } else if (x > w.z) { w = vec4f(w.xy, x, w.z); i.z = k; } else if (x > w.w) { w.w = x; } }
@@ -259,6 +259,9 @@ fn soilAt(at: vec3f, ij: vec2f) -> Soil {
     let damp = deep + (s.b.r - 0.5) * 0.22; let soaked = smoothstep(-m.uCaustic.y - 0.03, 0.02 - m.uCaustic.y * 0.6, damp); r.color *= mix(1.0, 0.78, smoothstep(-m.uCaustic.y - 0.34, -m.uCaustic.y - 0.06, damp)) * mix(1.0, 0.6, soaked); r.rough = mix(r.rough, 0.3, soaked * (1.0 - 0.5 * fade));
     if (deep > 0.0 && m.uCaustic.z < 0.5) { let q = at.xz * 0.11; let k = textureSample(tNoise, tNoiseS, q + m.uSeaTime * vec2f(0.013, 0.009)).b + textureSample(tNoise, tNoiseS, q * 1.37 - m.uSeaTime * vec2f(0.011, -0.012) + 0.31).b; r.color *= 1.0 + pow(clamp(1.0 - k * 0.9, 0.0, 1.0), 3.0) * 2.0 * smoothstep(0.1, 0.9, deep) * exp(-deep * 0.3); }
   }
+#if GLEAM
+  r.glow += (r.color + 0.016) * shineAt(uv) * (0.93 + 0.07 * sin(g.time * 1.7 + at.x * 0.21 + at.z * 0.17));
+#endif
   return r;
 }
 `

@@ -4,6 +4,7 @@ import type { Game } from '../game'
 import { Rng, clamp, smooth, toColor, type Tint } from '../core/math'
 import { worldNoise } from './bake'
 import type { GroundSource } from './grass'
+import { masks } from './terrain'
 
 /** @internal heights, colour and a round mask for a circle of ground */
 export function patchSource(g: Game, x: number, z: number, r: number, color?: Tint): GroundSource {
@@ -14,7 +15,7 @@ export function patchSource(g: Game, x: number, z: number, r: number, color?: Ti
     const gx = (h[j * N + Math.min(T, i + 1)] - h[j * N + Math.max(0, i - 1)]) / (2 * step), gz = (h[Math.min(T, j + 1) * N + i] - h[Math.max(0, j - 1) * N + i]) / (2 * step), q = 1 / Math.sqrt(1 + gx * gx + gz * gz), d = Math.hypot(i * step - half, j * step - half), a = Math.round(255 * (1 - smooth(r - 1, r, d)) * (Math.abs(gx) + Math.abs(gz) > 2.4 ? 0 : 1)); nor[k * 4] = H(-gx * q); nor[k * 4 + 1] = H(-gz * q); nor[k * 4 + 3] = 0x3c00; mask[k * 4 + 3] = a; mask[k * 4 + 2] = a; const v = 0.86 + 0.28 * rng.next(); col[k * 4] = clamp(c.r * v) * 255; col[k * 4 + 1] = clamp(c.g * v) * 255; col[k * 4 + 2] = clamp(c.b * v) * 255; col[k * 4 + 3] = a
   }
   const tex = (d: any, f: any, t: any, filter: any) => { const m = new DataTexture(d, N, N, f, t); m.magFilter = m.minFilter = filter; m.needsUpdate = true; return { value: m } }
-  return { x, z, half, height: (a, b) => { const i = clamp(Math.round((a - x + half) / step), 0, T), j = clamp(Math.round((b - z + half) / step), 0, T); return h[j * N + i] }, uniforms: { tHeight: tex(h, RedFormat, FloatType, NearestFilter), tNormal: tex(nor, RGBAFormat, HalfFloatType, LinearFilter), tMask: tex(mask, RGBAFormat, undefined, LinearFilter), tColor: tex(col, RGBAFormat, undefined, LinearFilter), tNoise: { value: worldNoise(g) }, uGrid: { value: new Vector4(half, 1 / step, 0, N) }, uGrow: { value: new Vector4(step, 1.1, Math.log(1.1), T) }, uGridAt: { value: new Vector2(x, z) } } }
+  return { x, z, half, height: (a, b) => { const i = clamp(Math.round((a - x + half) / step), 0, T), j = clamp(Math.round((b - z + half) / step), 0, T); return h[j * N + i] }, uniforms: { tHeight: tex(h, RedFormat, FloatType, NearestFilter), tNormal: tex(nor, RGBAFormat, HalfFloatType, LinearFilter), tMask: { value: masks(mask, N) }, tColor: tex(col, RGBAFormat, undefined, LinearFilter), tNoise: { value: worldNoise(g) }, uGrid: { value: new Vector4(half, 1 / step, 0, N) }, uGrow: { value: new Vector4(step, 1.1, Math.log(1.1), T) }, uGridAt: { value: new Vector2(x, z) } } }
 }
 
 /** @internal the same for a whole board: blades keep off its roads, plots, houses and water */
@@ -26,5 +27,5 @@ export function boardSource(g: Game, b: { size: [number, number]; height(x: numb
     nor[k * 4] = H(-gx * q); nor[k * 4 + 1] = H(-gz * q); nor[k * 4 + 3] = 0x3c00; mask[k * 4 + 2] = mask[k * 4 + 3] = a; col[k * 4] = c.r * 255; col[k * 4 + 1] = c.g * 255; col[k * 4 + 2] = c.b * 255; col[k * 4 + 3] = a
   }
   const tex = (d: any, f: any, t: any, filter: any) => { const m = new DataTexture(d, N, N, f, t); m.magFilter = m.minFilter = filter; m.needsUpdate = true; return { value: m } }
-  return { x: 0, z: 0, half, height: (x, z) => b.height(x, z), uniforms: { tHeight: tex(h, RedFormat, FloatType, NearestFilter), tNormal: tex(nor, RGBAFormat, HalfFloatType, LinearFilter), tMask: tex(mask, RGBAFormat, undefined, LinearFilter), tColor: tex(col, RGBAFormat, undefined, LinearFilter), tNoise: { value: worldNoise(g) }, uGrid: { value: new Vector4(half, 1 / step, 0, N) }, uGrow: { value: new Vector4(step, 1.1, Math.log(1.1), T) }, uGridAt: { value: new Vector2(0, 0) } } }
+  return { x: 0, z: 0, half, height: (x, z) => b.height(x, z), uniforms: { tHeight: tex(h, RedFormat, FloatType, NearestFilter), tNormal: tex(nor, RGBAFormat, HalfFloatType, LinearFilter), tMask: { value: masks(mask, N) }, tColor: tex(col, RGBAFormat, undefined, LinearFilter), tNoise: { value: worldNoise(g) }, uGrid: { value: new Vector4(half, 1 / step, 0, N) }, uGrow: { value: new Vector4(step, 1.1, Math.log(1.1), T) }, uGridAt: { value: new Vector2(0, 0) } } }
 }
