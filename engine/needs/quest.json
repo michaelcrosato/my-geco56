@@ -4,13 +4,13 @@
    "flame",
    "snowflake",
    "potion",
-   "mallet",
+   "hammer",
    "bomb",
-   "boot",
-   "throw",
+   "boot_stomp",
+   "thrown_charcoal",
    "crosshair",
    "grapple",
-   "shield"
+   "broken_shield"
   ],
   ".rest": [
    "campfire"
@@ -18,9 +18,7 @@
  },
  "moves": {
   ".hook": [
-   "throw",
-   "rope_hang",
-   "glide"
+   "throw"
   ],
   ".rest": [
    "sit_ground"

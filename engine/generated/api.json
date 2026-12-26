@@ -924,6 +924,11 @@
      "doc": "The nearest of those with a tag (or in a list) that it can get to, or nothing."
     },
     {
+     "name": "rope",
+     "sig": "rope(to: Place, dt: number, now?: boolean): boolean",
+     "doc": "Over what nobody can walk, on an errand and in a fight: with the hook of g.hook. True while it is on its way. now: looks for one at once."
+    },
+    {
      "name": "skill",
      "sig": "skill: number",
      "doc": ""

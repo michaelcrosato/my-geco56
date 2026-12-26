@@ -1,0 +1,79 @@
+// A hook on a rope: that it catches what one meant, that a flight, a swing and a landing keep their speed, that light things come and heavy ones do not, for every kind of body, and that the computer gets over gaps by it.
+import test from './part.mjs'
+import assert from 'node:assert/strict'
+import { pilotCode } from '../tools/session.mjs'
+import { play } from './harness.mjs'
+
+const near = (a, b, by, what = '') => assert.ok(Math.abs(a - b) <= by, `${what} ${a} is not about ${b}`)
+/** Runs a script with the pilot, as ./geco play does. */
+const pilot = (s, fn, arg) => pilotCode().then((code) => s.page.evaluate(code)).then(() => s.page.evaluate(async ([code, arg]) => { let out; const r = await window.__gecoPilot(async (t, g) => { out = await (0, eval)(`(${code})`)(t, g, arg) }); if (r.error) throw new Error(r.error.message); return out }, [String(fn), arg]))
+const CONFIG = { config: `controls: ['jump', 'hook', 'crouch', 'interact', 'attack', 'lock']` }
+const HERO = `const put = (z: number, y: number, x = 0, d = 12) => g.box({ pos: [x, y - 0.5, z], size: [12, 1, d], body: 'static' }), dot = (x: number, y: number, z: number) => g.box({ pos: [x, y, z], size: 0.3, tag: 'post', body: 'none' })
+  const hero = g.character('knight_m', { pos: [0, 0, 3], control: true, hp: 100, team: 'us' }), h = g.hook(hero), S = g.state; Object.assign(S, { hero, h, log: [] }); hero.on('hook', (x: any) => S.log.push([+g.time.toFixed(2), x.name || [...x.tags][0]])); hero.on('jump', (how) => S.log.push(how)); hero.on('fell', () => S.log.push('fell'))
+  g.update(() => { S.high = Math.max(S.high ?? 0, hero.pos.y); S.fast = Math.max(S.fast ?? 0, hero.pacing) })\n`
+const begin = (g) => { const { hero } = g.state; g.player.input.set({ dir: null, hold: [], yaw: 0, pitch: 0 }); hero.pos.set(0, 0.02, 3); hero.vel.set(0, 0, 0); hero.yaw = 0; hero._snap(); g.state.log.length = 0; g.state.high = g.state.fast = 0 }
+
+test('a flight ends on the ledge at a run, a ring in the open is flown past, held it is swung on, and whatever speed there was stays', async () => {
+  const s = await play(HERO + `put(0, 0); S.far = put(22, 2); S.post = dot(0, 2.6, 16.2); S.ring = dot(0, 7, 13); S.ring.data.$off = true`, CONFIG); await s.run(0.4)
+  // Onto a ledge two metres up, with the stick held: on his feet, and running on.
+  await s.eval((g) => { g.player.input.set({ press: ['hook'], dir: { x: 0, z: 1 } }) }); await s.run(1.35); let r = await s.eval((g) => ({ y: g.state.hero.pos.y, z: g.state.hero.pos.z, v: g.state.hero.pacing, on: g.state.hero.grounded, log: g.state.log, doing: g.state.h.doing })); assert.ok(r.on && r.y > 1.98 && r.z > 16.5 && r.v > 5.4, JSON.stringify(r)); assert.equal(r.log[0][1], 'post')
+  // Without the stick he stands where he comes down.
+  await s.eval(begin); await s.run(0.2); await s.eval((g) => { g.player.input.set({ press: ['hook'] }) }); await s.run(1.8); r = await s.eval((g) => ({ z: g.state.hero.pos.z, v: g.state.hero.pacing, y: g.state.hero.pos.y })); assert.ok(r.z > 16 && r.z < 18.6 && r.v < 0.1 && r.y > 1.98, JSON.stringify(r))
+  // A jump just before he is there carries him higher than any from the ground.
+  await s.eval(begin); await s.run(0.2); await s.eval((g) => { g.player.input.set({ press: ['hook'], dir: { x: 0, z: 1 } }) }); await s.run(0.85); await s.eval((g) => { g.player.input.set({ press: ['jump'] }) }); await s.run(0.9); r = await s.eval((g) => [g.state.high, g.state.log]); assert.ok(r[0] > 3.6 && r[1].includes('hook'), JSON.stringify(r))
+  // The ring: a tap takes him past it, over a gap of twelve metres.
+  await s.eval((g) => { g.state.post.data.$off = true; g.state.ring.data.$off = undefined; g.state.far.remove(); g.box({ pos: [0, -0.5, 28], size: [12, 1, 12], body: 'static' }) }); await s.eval(begin); await s.run(0.2); await s.eval((g) => { g.player.input.set({ press: ['hook'], dir: { x: 0, z: 1 } }) }); await s.run(2)
+  r = await s.eval((g) => ({ z: g.state.hero.pos.z, y: g.state.hero.pos.y, fast: g.state.fast, log: g.state.log })); assert.ok(r.z > 22 && r.y > -0.1 && r.fast > 14 && !r.log.includes('fell'), JSON.stringify(r))
+  // Held: he hangs on it, lower than it, and lets go on the way up as fast as he swung.
+  await s.eval(begin); await s.run(0.2); await s.eval((g) => { g.player.input.set({ hold: ['hook'], dir: { x: 0, z: 1 } }) }); await s.run(0.5); assert.equal(await s.eval((g) => g.state.hero.doing), 'swing'); await s.run(0.5); const at = await s.eval((g) => ({ v: g.state.hero.vel.length(), up: g.state.hero.vel.y, off: Math.hypot(g.state.hero.pos.z - 13, g.state.hero.pos.y + 1.8 - 7) })); assert.ok(at.v > 11 && at.off < 9, JSON.stringify(at))
+  await s.eval((g) => { g.player.input.set({ hold: [], dir: { x: 0, z: 1 } }) }); await s.run(0.2); r = await s.eval((g) => ({ v: g.state.hero.pacing, doing: g.state.hero.doing })); assert.ok(r.v > at.v * 0.85, JSON.stringify([at, r])); assert.notEqual(r.doing, 'swing'); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('it forgives: a press before he is in reach, a throw at nothing that passes something; and it never goes through a wall, to somebody of his own, or where nothing is', async () => {
+  const s = await play(HERO + `g.box({ pos: [0, -0.5, 10], size: [40, 1, 60], body: 'static' }); S.ring = dot(0, 4, 19); S.wall = g.box({ pos: [0, 3, 12], size: [12, 6, 0.4], body: 'static' }); S.friend = g.creature('fox', { pos: [2, 0, 9], hp: 50, tag: 'enemy', team: 'us' })`, CONFIG); await s.run(0.3)
+  assert.equal(await s.eval((g) => { g.state.friend.data.x = 1; return g.state.h.target?.name ?? 'none' }), 'none'); await s.eval((g) => { g.player.input.set({ press: ['hook'] }) }); await s.run(0.6); assert.deepEqual(await s.eval((g) => [g.state.log, g.state.h.doing]), [[], ''])
+  // He runs towards it and presses when it is still a metre and a half out of reach: the claw takes it on the way.
+  await s.eval((g) => { g.state.wall.remove() }); await s.eval(begin); await s.eval((g) => { g.state.hero.pos.z = 1.2; g.player.input.set({ dir: { x: 0, z: 1 } }) }); await s.run(0.35); const gap = await s.eval((g) => { const { hero, h, ring } = g.state; h.reach = Math.hypot(ring.pos.z - hero.pos.z, ring.pos.y - hero.pos.y - 1.2) - 1; g.player.input.set({ press: ['hook'] }); return h.target?.name ?? 'none' }); assert.equal(gap, 'none')
+  await s.run(0.5); assert.equal(await s.eval((g) => g.state.log.length), 1); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('light things and foes come to him, dazed or into his hands; giants and what stands fast draw him to them; what cannot be hurt lets it slip', async () => {
+  const s = await play(HERO + `g.box({ pos: [0, -0.5, 10], size: [100, 1, 60], body: 'static' }); const foe = (x: number, z: number, o: any) => g.character('orc', { pos: [x, 0, z], hp: 60, tag: 'enemy', ...o })
+    Object.assign(S, { orc: foe(0, 12, { name: 'orc', brain: 'melee' }), giant: foe(0, 13, { name: 'giant', tall: 3.4, hp: 300 }), crate: g.box({ pos: [0, 0.4, 11], size: 0.7, tag: 'crate', name: 'crate', body: 'dynamic', mass: 20 }), coin: g.pickup({ shape: 'coin', pos: [0, 2.5, 11], get: () => S.log.push('coin') }), safe: foe(0, 12, { name: 'safe' }) }); g.carry(S.crate); S.safe.safe = 1e9
+    S.only = (k: string) => { for (const n of ['orc', 'giant', 'crate', 'coin', 'safe']) if (S[n].alive) { S[n].data.$off = n !== k; if (n !== k) S[n].pos.x = 20 + n.length * 3; else S[n].pos.x = 0; S[n]._snap() } }`, CONFIG); await s.run(0.1)
+  const go = async (k, sec = 1.6) => { await s.eval((g, k) => { g.state.only(k) }, k); await s.eval(begin); await s.run(0.15); await s.eval((g) => { g.player.input.set({ press: ['hook'] }) }); await s.run(sec); return s.eval((g, k) => { const { hero, [k]: x } = g.state; return { gap: Math.hypot(x.pos.x - hero.pos.x, x.pos.z - hero.pos.z), z: hero.pos.z, hp: x.hp, dazed: x.brain?.dazed > 0, log: [...g.state.log] } }, k) }
+  let r = await go('orc', 0.9); assert.ok(r.gap < 1.9 && r.z < 4 && r.hp === 56 && r.dazed, JSON.stringify(r)); r = await go('crate'); assert.ok(r.gap < 1.3, JSON.stringify(r)); assert.ok(await s.eval((g) => g.state.crate.pos.y > 0.7), 'he holds it'); r = await go('coin'); assert.ok(r.log.includes('coin'), JSON.stringify(r))
+  r = await go('giant'); assert.ok(r.z > 9.5 && r.gap < 2.6 && r.hp === 296, JSON.stringify(r)); r = await go('safe'); assert.ok(r.gap > 8 && !r.log.length, JSON.stringify(r))
+  // A shell keeps it off, unless the hook is what tears it off.
+  await s.eval((g) => { g.state.safe.safe = 0; g.state.safe.ward({ breaks: 'fire', blocks: 1 }) }); r = await go('safe'); assert.ok(r.gap > 8 && r.hp === 60, JSON.stringify(r)); await s.eval((g) => { g.state.safe.ward({ breaks: 'hook', blocks: 1 }) }); r = await go('safe'); assert.ok(r.gap < 2 && r.hp === 56, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('creatures and models of a game throw it too, also in a side view and on a ring that moves', async () => {
+  const s = await play(`const put = (x: number, y: number, z: number) => g.box({ pos: [x, y - 0.5, z], size: [10, 1, 10], body: 'static' }), S = g.state; put(0, 0, 0); put(0, 0, 22); put(0, 0, 30); put(20, 0, 0); put(42, 0, 0); put(50, 0, 0); put(200, 0, 0); g.box({ pos: [0, 5, 11], size: 0.3, tag: 'post', body: 'none' }); g.box({ pos: [31, 5, 0.4], size: 0.3, tag: 'post', body: 'none' }); S.lift = g.box({ pos: [200, 4, 12], size: 0.3, tag: 'post', body: 'none' }); g.tween(S.lift.pos, { x: 206 }, 3)
+    S.fox = g.creature('fox', { pos: [0, 0, 2], control: g.players[0], camera: { mode: 'third', yaw: 0 }, hp: 10 }); S.h = g.hook(S.fox)`, CONFIG); await s.run(0.4)
+  await s.eval((g) => { g.player.input.set({ yaw: 0, press: ['hook'], dir: { x: 0, z: 1 } }) }); await s.run(0.45); assert.equal(await s.eval((g) => g.state.fox.doing), 'hook'); await s.run(1.5); assert.ok(await s.eval((g) => g.state.fox.pos.z > 17 && g.state.fox.pos.y > -0.1), 'the fox is over')
+  await s.eval((g) => { g.player.input.set({ dir: null }); const m = g.state.pip = g.model((m) => { m.ball(0.4).at(0, 0.6, 0) }).put({ pos: [22, 0, 0], control: true, camera: 'side' }); g.state.h = g.hook(m) }); await s.run(0.4); await s.eval((g) => { g.player.input.set({ dir: { x: 1, z: 0 }, press: ['hook'] }) }); await s.run(2.1); const r = await s.eval((g) => [g.state.pip.pos.x, g.state.pip.pos.y, g.state.pip.pos.z]); assert.ok(r[0] > 37 && r[1] > -0.1, JSON.stringify(r)); near(r[2], 0, 0.02, 'on his line')
+  // The ring goes on while he hangs there: he goes along.
+  await s.eval((g) => { g.player.input.set({ dir: null, hold: [] }); const e = g.state.man = g.creature('fox', { pos: [200, 0, 2], control: true, camera: { mode: 'third', yaw: 0 }, hp: 10 }); g.state.h = g.hook(e); g.state.lift.pos.x = 200; g.tween(g.state.lift.pos, { x: 212 }, 4) }); await s.run(0.3); await s.eval((g) => { g.player.input.set({ yaw: 0, hold: ['hook'] }) }); await s.run(1.6); const x = await s.eval((g) => [g.state.man.pos.x, g.state.lift.pos.x, g.state.man.doing]); assert.ok(x[0] > 201.5 && Math.abs(x[0] - x[1]) < 5 && x[2] === 'swing', JSON.stringify(x)); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('the computer finds the way over gaps, ring after ring, and knows where none leads', async () => {
+  const s = await play(HERO + `put(0, 0); put(48, 2); for (const [x, y, z] of [[0, 7, 14], [2, 9, 26], [0, 9, 37]]) g.hook.post([x, y, z]); g.box({ pos: [2, 2.5, 50], size: 0.6, tag: 'chest' }); g.box({ pos: [90, 9, 90], size: 6, tag: 'moon' })`, CONFIG); await s.run(0.2)
+  const r = await pilot(s, async (t, g) => { const can = [g.autopilot().can(g.all('chest')[0]), g.autopilot().can(g.all('moon')[0])]; await t.goTo('chest'); return [can, g.state.hero.pos.z, g.state.log.filter((x) => Array.isArray(x)).length, g.time] }); assert.deepEqual(r[0], [true, false]); assert.ok(r[1] > 48 && r[2] === 3 && r[3] < 12, JSON.stringify(r)); assert.ok(!(await s.eval((g) => g.state.log)).includes('fell')); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('the computer fights across gaps too, breaks shells with what breaks them, and says which one it could not break', async () => {
+  const s = await play(HERO + `put(0, 0); put(24, 0, 0, 16); g.hook.post([0, 6, 11.5]); const foe = (n: string, x: number, z: number, breaks: string) => { const e = S[n] = g.creature('slime', { pos: [x, z], hp: 30, tag: 'enemy' }); e.ward({ blocks: 1, breaks }); return e }; foe('far', 0, 22, 'heavy'); `, { config: `controls: ['jump', 'hook', 'attack', 'heavy', 'lock']` }); await s.run(0.2)
+  const r = await pilot(s, async (t, g) => {
+    const { far, hero } = g.state, out = {}, foe = (breaks) => { const e = g.creature('slime', { pos: [0, 26], hp: 30, tag: 'enemy' }); e.ward({ blocks: 1, breaks }); return e }; await t.fight(far); out.far = [far.alive, hero.pos.z > 17]
+    const torn = foe('hook'); await t.fight(torn); out.torn = torn.alive; const never = foe('fire'); try { await g.autopilot().attack(never, { timeout: 6 }) } catch (x) { out.says = x.message } never.remove(); return out
+  }); assert.deepEqual(r.far, [false, true]); assert.equal(r.torn, false); assert.match(r.says, /shell is whole: only fire breaks it/); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('eyes on somebody: the one before him, the next by a flick, let go behind a wall after a while; for creatures too', async () => {
+  for (const body of [`g.character('knight_m', { pos: [0, 0], control: true, hp: 100, fight: true })`, `g.creature('fox', { pos: [0, 0], control: true, camera: 'third', hp: 100 })`]) {
+    const s = await play(`g.plane({ size: 60, mat: 'olive' }); const S = g.state; S.hero = ${body}; S.log = []; S.hero.on('lock', (e: any) => S.log.push(e?.name ?? null)); for (const [x, z, n] of [[0, 6, 'mid'], [4, 6, 'left'], [-4, 7, 'right']] as const) g.creature('slime', { pos: [x, z], hp: 50, tag: 'enemy', name: n })`, CONFIG); await s.run(0.2)
+    const flick = (x) => s.eval(async (g, x) => { const i = g.player.input, real = Object.getPrototypeOf(i)._apply; i._apply = function (v) { real.call(this, v); this.look.x = x }; for (let k = 0; k < 4; k++) await window.__geco.tick(1); delete i._apply; for (let k = 0; k < 24; k++) await window.__geco.tick(1) }, x)
+    await s.eval((g) => { g.player.input.set({ yaw: 0, press: ['lock'] }) }); await s.run(0.2); await flick(0.12); await flick(-0.12); await flick(-0.12); assert.deepEqual(await s.eval((g) => g.state.log), ['mid', 'right', 'mid', 'left'], body)
+    await s.eval((g) => { g.box({ pos: [0, 2, 3], size: [16, 4, 0.4], body: 'static' }) }); await s.run(1); assert.equal(await s.eval((g) => g.state.hero.target?.name), 'left'); await s.run(1.8); assert.equal(await s.eval((g) => g.state.hero.target), undefined); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+})
+test('whoever asks for something impossible hears what to do', async () => {
+  const s = await play(`g.plane({ size: 20, mat: 'olive' }); const say = g.state.say = [] as string[], wrong = (fn: () => void) => { try { fn(); say.push('') } catch (x: any) { say.push(x.message) } }, hero = g.character('knight_m', { pos: [0, 0], control: true, hp: 5 })
+    wrong(() => g.hook(hero)); wrong(() => g.hook(g.box({ pos: [3, 1] }))); wrong(() => g.hook(g.creature('pig', { pos: [2, 2], physics: 'ball' }))); wrong(() => g.hook(hero, { reach: 0, action: 'jump' })); wrong(() => g.hook(hero, { range: 9 } as any)); wrong(() => g.hook.post(undefined as any)); wrong(() => (g as any).hook())`, { config: `controls: ['jump']` })
+  const say = await s.eval((g) => g.state.say); [/no action called "hook"[\s\S]*controls/, /no legs[\s\S]*control: true/, /rolls or hovers[\s\S]*legs/, /reach is 0[\s\S]*metres/, /"range"[\s\S]*"reach"/, /not told where[\s\S]*g\.hook\.post\(\[4, 12\]\)/, /needs somebody[\s\S]*g\.hook\(hero/].forEach((r, i) => assert.match(say[i], r)); await s.close()
+})

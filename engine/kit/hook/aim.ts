@@ -49,8 +49,8 @@ export function rate(a: Aim, from: Vector3, at: Vector3, reach: number): number 
  * Floor to come down on at a thing: on top of it, where that is broad enough, else beside it; the highest of all, for that is what one goes there for. Where all are alike, a little past it on the side
  * one comes by, so that whoever runs goes on running. Undefined: nothing but air.
  */
-export function floorBy(g: Game, e: Nimble, post: Entity, grip: Vector3, out: Vector3): Vector3 | undefined {
-  const x = grip.x - e.pos.x, z = grip.z - e.pos.z, l = Math.hypot(x, z), fx = l > 0.3 ? x / l : Math.sin(e.yaw), fz = l > 0.3 ? z / l : Math.cos(e.yaw), at = post.parent ? post.place : post.pos, low = Math.max(2.4, grip.y - at.y + 0.5), top = grip.y + 2.3, wide = wideOf(post) + e.radius + 0.25
+export function floorBy(g: Game, e: Nimble, post: Entity, grip: Vector3, out: Vector3, from: Vector3 = e.pos): Vector3 | undefined {
+  const x = grip.x - from.x, z = grip.z - from.z, l = Math.hypot(x, z), fx = l > 0.3 ? x / l : Math.sin(e.yaw), fz = l > 0.3 ? z / l : Math.cos(e.yaw), at = post.parent ? post.place : post.pos, low = Math.max(2.4, grip.y - at.y + 0.5), top = grip.y + 2.3, wide = wideOf(post) + e.radius + 0.25
   const floor = (X: number, Z: number, but?: Entity) => { const y = floorAt(g, X, Z, top, but); return y !== undefined && y > grip.y - low && y < grip.y + 1.3 && !drowned(g, X, y, Z, e.height) ? y : undefined }, steady = (X: number, Z: number, y: number, but?: Entity) => { for (const [a, b] of RING) { const q = floorAt(g, X + a * e.radius * 0.8, Z + b * e.radius * 0.8, y + 0.8, but); if (q === undefined || Math.abs(q - y) > 0.5) return false } return true }
   const room = (X: number, y: number, Z: number) => g.physics.clear(_v.set(X, y + 0.4, Z), _w.set(X, y + e.height, Z), [e, post]), plane = e.skills.plane, y0 = floor(grip.x, grip.z); if (y0 !== undefined && y0 > grip.y - 0.7 && steady(grip.x, grip.z, y0) && room(grip.x, y0, grip.z)) return out.set(grip.x, y0, grip.z)
   const w = e.wish, turn = w.x * fz - w.z * fx > 0.05 ? 1 : w.x * fz - w.z * fx < -0.05 ? -1 : 0; let best = -Infinity, found: Vector3 | undefined

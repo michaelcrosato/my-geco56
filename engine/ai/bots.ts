@@ -4,6 +4,7 @@ import { gapTo, walled } from '../kit/combat'
 import { Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
+import { Crossing } from '../kit/hook/way'
 import type { Player } from '../input/input'
 import { GecoError, check, fail, guard, suggest } from '../core/errors'
 import { clamp, toVec, type Place } from '../core/math'
@@ -79,7 +80,7 @@ export class Autopilot {
   private first(...names: string[]) { return names.find((n) => this.has(n)) }
   /** Is it doing something? */ get busy() { return !!this.task }
   private begin(tick: (dt: number) => void, seconds: number, what: () => string): Promise<void> {
-    this.stop(); return new Promise((yes, no) => { this.task = { tick, until: this.g.time + seconds, done: (ok, why) => { this.task = null; this.release(); this.g.clock.woke = true; ok ? yes() : no(new GecoError(`${what()}: ${why ?? `it took longer than ${seconds} seconds`}.`, 'Look at the way with g.nav.show(), or give it more time: { timeout: 120 }.')) } } })
+    this.stop(); this.over = null; this.lost = 0; return new Promise((yes, no) => { this.task = { tick, until: this.g.time + seconds, done: (ok, why) => { this.task = null; this.release(); this.g.clock.woke = true; ok ? yes() : no(new GecoError(`${what()}: ${why ?? `it took longer than ${seconds} seconds`}.`, 'Look at the way with g.nav.show(), or give it more time: { timeout: 120 }.')) } } })
   }
   private release() { const l = this.player.entity?._legs; if (l?.pilot) l.stop(); this.hands = []; this.player.input.set({ hold: [], dir: { x: 0, z: 0 } }) }
   /** Lets go of everything. */
@@ -92,7 +93,18 @@ export class Autopilot {
     for (const [x] of l.slice(0, 24)) if (this.can(x)) return x
   }
   /** Can it get to somebody or something, or hit it from afar? */
-  can(x: Entity) { return !this.e.flies && !(x as any).flies && !x._legs?.floating ? this.ai.nav.reachable(this.e, x, { as: this.e }) || (!!this.legs.can.jump && this.ai.nav.reachable(this.e, x, { as: this.e, jump: this.legs.can.jump, drop: 3 })) || this.near(x) : true }
+  can(x: Entity): boolean { return this.walks(x) || this.ropes(x) }
+  /** By hook, where there is no way on foot. It is asked anew when it has got somewhere else. */
+  private ropes(x: Entity) { const { e, g } = this, h = g.hook.of(e); if (!h?.on) return false; const k = this.tried.get(x); if (k && k.at.distanceTo(e.pos) < 3 && g.time - k.t < 6) return k.ok; const ok = !!g.hook.way(e, x); this.tried.set(x, { ok, at: e.pos.clone(), t: g.time }); return ok }
+  private tried = new Map<Entity, { ok: boolean; at: Vector3; t: number }>()
+  /** Over what nobody can walk, on an errand and in a fight: with the hook of g.hook. True while it is on its way. now: looks for one at once. */
+  rope(to: Place, dt: number, now = this.g.clock.tick % 20 === 0): boolean {
+    const { e, g } = this; if (this.over) { const r = this.over.tick(dt); if (!r) return true; this.over = null; this.lost = r === 'there' ? 0 : this.lost + 1; this.player.input.set({ dir: { x: 0, z: 0 } }); return false }
+    const h = now && e.grounded && this.lost < 3 ? g.hook.of(e) : undefined; if (!h?.on || this.ai.nav.reachable(e, to, { as: e, jump: this.legs.can.jump, drop: 7 })) return false
+    const way = g.hook.way(e, to); if (!way) return false; this.legs.stop(); this.over = new Crossing(h, this.player, way, (at) => this.legs.goTo(at, { near: 0.45 }) as Trip, () => this.legs.stop()); return true
+  }
+  private over: Crossing | null = null; private lost = 0
+  private walks(x: Entity) { return !this.e.flies && !(x as any).flies && !x._legs?.floating ? this.ai.nav.reachable(this.e, x, { as: this.e }) || (!!this.legs.can.jump && this.ai.nav.reachable(this.e, x, { as: this.e, jump: this.legs.can.jump, drop: 3 })) || this.near(x) : true }
   /** Does a way end where a hand reaches it: in a safe, on a table, on a wall? */
   private near(x: Entity) { const u = (this.g as any)._usable?.find((q: any) => q.e === x), p = u && this.ai.nav.path(this.e, x, { as: this.e, partial: true })?.at(-1); return !!p && Math.hypot(p.x - x.pos.x, p.z - x.pos.z) < (u.o.r ?? 2.2) - 0.15 }
   /** Why there is no way: the locked door in between, if that is it. */
@@ -137,6 +149,7 @@ export class Autopilot {
       if (this.driving(e, to)) { if (e.dist(to, !!e.flies) <= Math.max(near, e.flies ? 14 : 2.5) + (to instanceof Entity ? (to as any).half?.length?.() ?? 0 : 0)) t.done(true); return }
       const d = Math.hypot(toVec(to, _v, (x, z) => this.g.groundAt(x, z)).x - e.pos.x, _v.z - e.pos.z); if ((use ? Math.min(d, gapTo(e, to as Entity)) /* a car is used from its side */ : d) <= near && Math.abs(_v.y - e.pos.y) < 2.2 && !(use && walled(this.g, e, to as Entity))) return t.done(true)
       if (wait > 0) { wait -= dt; return }
+      if (this.rope(to, dt, !trip || trip.done)) { trip = null; return }
       if (!trip || trip.done) {
         if (trip) { if (trip.ok || (this.legs.short && d < near + 1.6)) { const up = _v.y - e.pos.y; return to instanceof Entity || Math.abs(up) < 3 ? t.done(true) : t.done(false, `it stands ${up > 0 ? 'under' : 'over'} it, ${Math.abs(up).toFixed(1)} m too ${up > 0 ? 'low' : 'high'}, and there is no way ${up > 0 ? 'up' : 'down'}`) } if (d < best - 1) { best = d; tries = 0 } if (tries === 0 && !this.ai.nav.reachable(e, to, { as: e, jump: this.legs.can.jump, drop: 7 }) && this.ai.nav.doors.some((q) => q.locked())) { const why = this.why(to); if (/locked/.test(why)) return t.done(false, why) } if (++tries > 4) return use && d < (use.o.r ?? 2.2) && !walled(this.g, e, to as Entity) ? t.done(true) /* it stands or lies where a hand reaches it */ : t.done(false, `there is no way on. It got as far as ${this.at()}, ${d.toFixed(1)} m short`); wait = 0.5 }
         trip = this.legs.goTo(to, { near })
@@ -151,7 +164,7 @@ export class Autopilot {
     return this.begin((dt) => {
       const t = this.task!; if (!target.alive) return t.done(true); if (!this.e.alive) return t.done(false, 'the player died first')
       if (this.g.clock.tick % 30 === 0) { cut = this.can(target) || !far() ? 0 : cut + 1; if (cut > 2) return t.done(false, this.why(target)) } this.fight(target, dt)
-    }, o.timeout ?? 60, () => `The autopilot could not beat ${target.label}`)
+    }, o.timeout ?? 60, () => `The autopilot could not beat ${target.label}${target._ward?.on ? `, whose shell is whole: ${target._ward.breaks.length ? `only ${target._ward.breaks.join(' or ')} breaks it` : `it takes ${target._ward.most} harm`}` : ''}`)
   }
   /** Goes up to a thing, looks at it and presses the use button. */
   async use(e: Entity, o: AutopilotOptions = {}): Promise<void> {
@@ -205,8 +218,10 @@ export class Autopilot {
   fight(T: any, dt: number) {
     this.player.data.$fights = this.g.time; this.player.data.$hands = HANDS
     if (this.e.flies && this.e.arms?.length) { this.e._buttons(T, true, this.skill, dt); return }
-    if (this.dodge()) return
+    if (this.dodge() || this.rope(T, dt)) return
     const e = this.e, l = this.legs, k = this.skill, gun = this.first('fire', 'shoot', 'throw'), blade = this.first('attack', 'heavy', 'kick', 'shove', 'push'), size = radiusOf(e) + radiusOf(T), high = Math.abs(T.pos.y - e.pos.y), d = e.dist(T) - size + (high > 1.3 ? high * 2 : 0), sees = this.g.physics.clear([e.pos.x, e.pos.y + (e.eye ?? 1.5), e.pos.z], [T.pos.x, T.pos.y + (T.height ?? 1) * 0.6, T.pos.z]) && this.g.mist.clear(e, T) > LEAST
+    // A shell that one kind of blow breaks: that one, if there is a button for it.
+    const shell = (T as Entity)._ward?.on ? (T as Entity)._ward : undefined, rope = shell?.breaks.includes('hook') ? this.g.hook.of(e) : undefined; if (rope?.ready && sees && this.e.dist(T) < rope.reach * 0.9 && this.g.clock.tick % 30 === 0) { rope.throw(T); return }
     this.guard -= dt; const med = e.hp < e.maxHp * 0.4 && this.g.clock.tick % 90 === 0 ? this.first('heal', 'potion', 'drink') : undefined; if (med) this.tap(med); // The blow that lands first, whoever strikes it. A sharp player raises the shield at the last moment, which parries.
     let from: any, soon = 0.8; for (const b of this.ai.brains) if (b.on && b.act && !b.run && b.target === e && b.act.hit - this.g.time < soon && b.act.hit > this.g.time && this.e.dist(b.e) < (b.o.range ?? 2) + 2.6) { soon = b.act.hit - this.g.time; from = b.e } const threat = from && soon < 0.15 + (1 - k) * 0.3, wait = !!from && k > 0.6 && this.has('block')
     if (gun && (!blade || d > 3)) {
@@ -225,7 +240,7 @@ export class Autopilot {
     // Not into a mark that is about to land: wait at its edge.
     const go = e.dirTo(T); if (d > 0.4 && this.marks(e.pos.x + go.x * 0.9, e.pos.z + go.z * 0.9, 0.3)) { l.stop(); this.player.input.set({ dir: { x: 0, z: 0 } }); this.turnTo(T, 0.2, dt); if (d < 1.5 && this.g.clock.tick % 16 === 0) this.tap(blade); return }
     const near = 1.15; if (this.has('sprint')) this.hold(d > 6 ? ['sprint'] : []); if (d > near) l.chase(T, { near: near * 0.7 + size }); else { l.stop(); this.player.input.set({ dir: { x: (T.pos.x - e.pos.x) / (d + size) * 0.3, z: (T.pos.z - e.pos.z) / (d + size) * 0.3 } }) }
-    if (this.g.inputs.usesLook) this.turnTo(T, 0.12, dt); if (!wait && d < near + 0.35 && (this.g.clock.tick % Math.round(14 + (1 - k) * 26)) === 0) this.tap(this.has('heavy') && this.g.rng.next() < 0.15 ? 'heavy' : blade)
+    if (this.g.inputs.usesLook) this.turnTo(T, 0.12, dt); if (!wait && d < near + 0.35 && (this.g.clock.tick % Math.round(14 + (1 - k) * 26)) === 0) this.tap(this.has('heavy') && this.g.rng.next() < (shell?.takes('heavy') && !shell.takes('strike') ? 1 : 0.15) ? 'heavy' : blade)
   }
   /** @internal */ tick(dt: number) {
     const t = this.task; if (!t) return; if (this.g.time > t.until) return t.done(false); guard('autopilot', () => t.tick(dt))
@@ -244,7 +259,7 @@ const BOTS: Partial<Record<BotKind, Think>> & Pick<Record<BotKind, Think>, 'figh
   shooter(a, o, dt, m) { BOTS.fighter(a, o, dt, m) },
   collector(a, o, dt, m) {
     const g = a.g, tag = typeof o.collect === 'string' ? o.collect : 'pickup'; if (!m.item?.alive || m.item.visible === false || a.legs.short) { const skip = a.legs.short ? m.item : undefined; m.item = nearest(a, g.all(tag).filter((x) => x !== skip && x.visible !== false)) }
-    if (m.item) a.legs.goTo(m.item, { near: 0.25 }); else a.legs.wander(12, { walk: false, rest: [0.2, 1] }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt)
+    if (m.item && a.rope(m.item, dt)) return; if (m.item) a.legs.goTo(m.item, { near: 0.25 }); else a.legs.wander(12, { walk: false, rest: [0.2, 1] }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt)
   },
   follower(a, _o, dt) { const p = a.g.players.find((q) => q !== a.player && !q.bot && q.entity?.alive); if (p) a.legs.chase(p.entity!, { near: 2.6 }); else a.legs.wander(8); if (a.g.inputs.usesLook) a.turnTo(undefined, 0.06, dt) },
   // Runs ahead, jumps over what is low and what is missing, steps round the rest.

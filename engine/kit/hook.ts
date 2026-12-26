@@ -13,6 +13,7 @@ import { aimOf, floorBy, gripOf, rate, wideOf, type Prey } from './hook/aim'
 import { postOf, type HookPostOptions } from './hook/post'
 import { BITE, HOLDS, SLIPS, THROWN, TUG } from './hook/sounds'
 import { HookShow } from './hook/show'
+import { wayBy, type Flight } from './hook/way'
 export type { HookPostOptions } from './hook/post'
 
 export interface HookOptions {
@@ -94,7 +95,7 @@ export class Grapple implements Tow {
 
   // ---- the player's buttons ----
   read(p: Player): boolean {
-    const i = p.input, { g, e } = this, has = (a: string) => g.inputs.index.has(a); if (!this.on || !has(this.action)) return false
+    const i = p.input, { g, e } = this, has = (a: string) => g.inputs.index.has(a); if (!this.on || p.entity !== e || !has(this.action)) return false
     if (g.clock.tick % 2 === 0 || !this.sight?.e.alive) this.see(); if (this.ready && i.pressed(this.action, 0.2)) this.throw(); if (!this.carries) return false
     if (has('jump') && e.jumpHeight > 0 && i.pressed('jump', 0.13)) this.leap(); else if (has('crouch') && i.pressed('crouch') || this.doing === 'swing' && !i.down(this.action)) this.release(); return true
   }
@@ -202,6 +203,7 @@ interface Hooks {
   /** A hook on a rope for whoever is played: g.hook(hero, { reach: 14, posts: 'post', pulls: ['crate', 'enemy'] }). The action 'hook' throws it at the best thing near where they look. It takes them to posts, held they swing; light things and foes come to them. */
   (who: Entity, o?: HookOptions): Grapple
   /** What somebody has. */ of(who: Entity): Grapple | undefined
+  /** @internal Which flights lead somewhere, where nobody can walk. */ way(who: Entity, to: Place): Flight[] | undefined
   /** Something it holds fast on: a post on the ground, [x, z], or a ring in the air, [x, y, z]. */ post(at: Place, o?: HookPostOptions): Entity
 }
 declare module '../game' {
@@ -222,7 +224,7 @@ export const hookPlugin: Plugin = {
       for (const k of ['reach', 'speed'] as const) if (o[k] !== undefined && !(o[k]! > 1)) fail(`g.hook(): ${k} is ${o[k]}.`, k === 'reach' ? 'It is how far it flies, in metres: 14.' : 'It is metres per second: 19.')
       const h = new Grapple(g, e, o); if (e.player && !e.player.bot && !g.inputs.index.has(h.action)) fail(`g.hook(): the game has no action called "${h.action}", so no button could throw it.`, `${suggest(h.action, g.inputs.index.keys())} Add it: game({ controls: ['jump', 'hook'] }).`.trim())
       of(e)?.drop(); e.skills.tow = h; e.mover.ignore = h.past; shows.get(g)!.add(h); return h
-    }, { of, post: (at: Place, o: HookPostOptions = {}) => postOf(g, at, check(o, 'HookPostOptions', 'g.hook.post')) }) as Hooks
+    }, { of, way: (who: Entity, to: Place) => { const h = of(who); return h && wayBy(h, to) }, post: (at: Place, o: HookPostOptions = {}) => postOf(g, at, check(o, 'HookPostOptions', 'g.hook.post')) }) as Hooks
   },
   sceneStart(g) { shows.get(g)!.clear() },
   sceneEnd(g) { shows.get(g)!.clear() },

@@ -358,8 +358,8 @@ export class Skills implements SkillsOptions {
   /** Flies on as fast as it was: what it wants is where it goes, turned towards the stick. Against its way the stick does brake. On its feet it runs out, as long as it wants to go that way. */
   private sail(dt: number, ground: boolean) {
     const e = this.e, v = e.vel, w = e.wish, now = Math.hypot(v.x, v.z), l = Math.hypot(w.x, w.z), top = (e.crouching ? e.walkSpeed * 0.85 : (e as { sprinting?: boolean }).sprinting ? e.sprintSpeed : l > 0.55 || (e as { gait?: number }).gait ? e.speed : e.walkSpeed) * e.pace * e._slow
-    const off = l > 0.1 ? wrapAngle(yawOf(w.x, w.z) - yawOf(v.x, v.z)) : 0, back = Math.abs(off) > 2, turn = (ground ? 6 : 2.4) * dt; this.keep = Math.min(this.keep, ground ? 0.8 : 9) - dt; if (now < e.speed || !(top > 0.1) || ground && (l < 0.5 || Math.abs(off) > 1)) { this.keep = 0; return }
-    const a = yawOf(v.x, v.z) + (back ? 0 : clamp(off, -turn, turn)), s = now - (back ? 18 : ground ? 9 : 1.2) * dt
+    const off = l > 0.1 ? wrapAngle(yawOf(w.x, w.z) - yawOf(v.x, v.z)) : 0, back = Math.abs(off) > 2, turn = (ground ? 6 : 2.4) * dt; this.keep = Math.min(this.keep, ground ? 0.5 : 9) - dt; if (now < e.speed || !(top > 0.1) || ground && (l < 0.5 || Math.abs(off) > 1)) { this.keep = 0; if (ground && l < 0.5 && now > e.speed) { v.x *= e.speed * 0.6 / now; v.z *= e.speed * 0.6 / now } /* who lets go of the stick stands where he comes down */; return }
+    const a = yawOf(v.x, v.z) + (back ? 0 : clamp(off, -turn, turn)), s = now - (back ? 18 : ground ? 15 : 1.2) * dt
     w.set(Math.sin(a) * s / top, 0, Math.cos(a) * s / top); v.x = Math.sin(a) * s; v.z = Math.cos(a) * s
   }
   private settle(dt: number) { const m = this.e.mover!; m.lift *= Math.exp(-14 * dt) }

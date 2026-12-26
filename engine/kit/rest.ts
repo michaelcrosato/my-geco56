@@ -98,7 +98,7 @@ export class Rest {
   /** Down beside the fire, with his eyes on it. Gives back what puts him on his feet again. */
   private sit(who: Entity, p?: Player): () => void {
     const { entity: at } = this, e = who as any, was = e.rest, low = e.can?.('sit_ground') ? 'sit_ground' : e.moves?.includes?.('sit') ? 'sit' : undefined; e.steers = false; e.move?.({ x: 0, z: 0 }); e.blocking = false; if (e.target) { e.target = undefined; p?.camera.lock() } who.vel.set(0, 0, 0); who.face(at); if (low) e.rest = low; e.look?.(at)
-    const { mode } = p?.camera ?? {}, back = p && (mode === 'third') ? p.camera.hint({ at, r: 40, distance: 3.4 + (e.height ?? 1.7) * 0.5, pitch: 0.2, look: at, share: 0.5, yaw: yawOf(at.pos.x - who.pos.x, at.pos.z - who.pos.z) + 0.95 }) : undefined
+    const back = p?.input.view === 'third' ? p.camera.hint({ at, r: 40, distance: 3.4 + (e.height ?? 1.7) * 0.5, pitch: 0.2, look: at, share: 0.5, yaw: yawOf(at.pos.x - who.pos.x, at.pos.z - who.pos.z) + 0.95 }) : undefined
     return () => { back?.(); if (low) e.rest = was; e.look?.() }
   }
   /** Everybody who plays is whole again, and whoever lay on the ground stands beside him. */
@@ -117,18 +117,18 @@ export class Rest {
   /** Other places that burn, and can be gone to from here. */
   private get others() { return this.o.travel ? all.get(this.g)!.list.filter((r) => r !== this && r.lit && r.name) : [] }
   private async trade(who: Entity, p: Player) {
-    const { g, o } = this, S = g.state, up: Record<string, number> = S.upgrades ??= {}, money = o.money, alone = g.players.filter((q) => q.local && !q.bot).length < 2; let start: string | undefined
+    const { g, o } = this, S = g.state, up: Record<string, number> = S.upgrades ??= {}, money = o.money, alone = g.players.filter((q) => !q.bot).length < 2; let start: string | undefined
     for (;;) {
       const items = (o.upgrades ?? []).map((u) => { const n = up[u.id] ?? 0, costs = [u.cost ?? 0].flat(), full = n >= costs.length; return { id: u.id, label: u.label ?? u.id, icon: u.icon, text: typeof u.text === 'function' ? u.text(Math.min(n + 1, costs.length)) : u.text, note: costs.length > 1 ? `${n} / ${costs.length}` : undefined, cost: full || !costs[n] ? undefined : costs[n], locked: full ? t`Complete` /* an upgrade that cannot go any further, max 16 */ : false } })
       if (this.others.length) items.push({ id: '$go', label: t`Go to another fire` /* menu at a camp fire: travels to one that was lit before */, icon: 'campfire', text: undefined, note: undefined, cost: undefined, locked: false })
-      const id = await g.menu({ title: this.name || t`By the fire`, items, start, ...(money ? { money: +(S[money] ?? 0), coin: money } : {}), ...(alone ? {} : { player: p }) }); if (!id || g.over) return; start = id; if (id === '$go') { if (await this.go(who, p, alone)) return; continue }
+      const id = await g.menu({ title: this.name || t`By the fire`, items, start, ...(money ? { money: +(S[money] ?? 0), coin: [money, money.replace(/s$/, '')].find((n) => g.ui.has(n)) ?? 'coin' } : {}), ...(alone ? {} : { player: p }) }); if (!id || g.over) return; start = id; if (id === '$go') { if (await this.go(who, p, alone)) return; continue }
       const u = o.upgrades!.find((x) => x.id === id)!, n = up[id] ?? 0, cost = [u.cost ?? 0].flat()[n] ?? 0; if (money) S[money] = (S[money] ?? 0) - cost; up[id] = n + 1; guard(`g.rest upgrade "${id}"`, () => u.run(who, n + 1)); g.fx?.('levelup', who, { scale: 0.8 })
     }
   }
   /** To another fire, in the dark between two pictures. */
   private async go(who: Entity, p: Player, alone: boolean): Promise<boolean> {
     const { g, others } = this, id = await g.menu({ title: t`Where to?` /* menu: a list of places with camp fires */, items: others.map((r) => ({ id: r.name, label: r.name, icon: 'campfire' })), ...(alone ? {} : { player: p }) }), to = others.find((r) => r.name === id); if (!to) return false
-    g.emit('fade', 'out', DARK); await g.wait(DARK + 0.1); for (const q of g.players) { const e = q.entity as any; if (!e?.alive || q !== p && !alone) continue; const a = q.view * 0.9 + 0.4, x = to.entity.pos.x + Math.sin(a) * 1.7, z = to.entity.pos.z + Math.cos(a) * 1.7; e.pos.set(x, (g.nav?.floor([x, to.entity.pos.y, z], 2)?.y ?? to.entity.pos.y) + 0.02, z); e.vel.set(0, 0, 0); e.face(to.entity); e._snap(); q.camera.cut() }
+    g.emit('fade', 'out', DARK); await g.wait(DARK + 0.1); for (const [i, q] of g.players.entries()) { const e = q.entity as any; if (!e?.alive || q !== p && !alone) continue; const a = i * 0.9 + 0.4, x = to.entity.pos.x + Math.sin(a) * 1.7, z = to.entity.pos.z + Math.cos(a) * 1.7; e.pos.set(x, (g.nav?.floor([x, to.entity.pos.y, z], 2)?.y ?? to.entity.pos.y) + 0.02, z); e.vel.set(0, 0, 0); e.face(to.entity); e._snap(); q.camera.cut() }
     await g.wait(0.1); g.emit('fade', 'in', DARK); return true
   }
 }

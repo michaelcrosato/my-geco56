@@ -40,7 +40,7 @@ declare module '../core/entity' {
 /** What counts as fire, and so on. */
 const SAME: Record<string, string[]> = { fire: ['burn', 'explosion', 'blast', 'lava', 'flame'], ice: ['freeze', 'frost', 'slow'], blast: ['explosion'], heavy: ['pound', 'stomp', 'slam', 'charge', 'explosion'], shot: ['bullet', 'arrow'], thrown: ['throw'], strike: ['heavy'] }
 const HUES: Record<string, string> = { fire: '#8fdcff', ice: '#ff8b45', poison: '#ffe27a', heavy: '#e2c08c', blast: '#e2c08c', stomp: '#e2c08c', pound: '#e2c08c', thrown: '#e2c08c', shot: '#c9a2ff', hook: '#a4ec7c', parry: '#ffdf7a' }, PLAIN = '#7fb4ff'
-/** @internal Icons over somebody whose shell only this breaks. */ export const SIGNS: Record<string, string> = { fire: 'flame', ice: 'snowflake', poison: 'potion', heavy: 'mallet', blast: 'bomb', stomp: 'boot', pound: 'boot', thrown: 'throw', shot: 'crosshair', hook: 'grapple', parry: 'shield' }
+/** @internal Icons over somebody whose shell only this breaks. */ export const SIGNS: Record<string, string> = { fire: 'flame', ice: 'snowflake', poison: 'potion', heavy: 'hammer', blast: 'bomb', stomp: 'boot_stomp', pound: 'boot_stomp', thrown: 'thrown_charcoal', shot: 'crosshair', hook: 'grapple', parry: 'broken_shield' }
 /** Said over a shell on which a blow has done nothing. */
 const SAYS = texts({
   fire: 'Only fire breaks it' /* a foe's magic shell keeps blows off: what is needed */, ice: 'Only ice breaks it' /* the same */, poison: 'Only poison breaks it' /* the same */, heavy: 'Only a heavy blow breaks it' /* the same */, blast: 'Only a blast breaks it' /* the same: an explosion */, stomp: 'Jump on it to break it' /* the same */, pound: 'Crash down on it to break it' /* the same: from above, out of a jump */,
@@ -61,6 +61,8 @@ export class Ward {
   /** Harm of the right kind it can take when it is whole. */ get most() { return this.o.holds ?? (this.breaks.length ? 1 : 40) }
   /** Does this kind of blow break it? */
   takes(kind?: string): boolean { return !this.breaks.length || !!kind && this.breaks.some((b) => b === kind || SAME[b]?.includes(kind)) }
+  /** @internal Does this sound like something that breaks it? For computer players, who have to guess like everybody else. */
+  named(what: string): boolean { return this.breaks.some((b) => [b, ...SAME[b] ?? []].some((k) => what.toLowerCase().includes(k))) }
   /** Breaks it now, as the right blow would. */
   break(by?: Entity) {
     if (!this.on) return; const { e, o } = this, { g } = e, who = e as any, daze = o.daze ?? 1.6; this.on = false; this.left = 0; this.gone = g.time; this.due = o.back ?? 0; const at = who.center ?? e.pos, tall = who.height ?? 1.4
