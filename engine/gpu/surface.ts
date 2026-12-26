@@ -29,7 +29,7 @@ struct In {
   im2: vec4f,
   im3: vec4f,
 #endif
-#if COPIES || BATCH
+#if COPIES || LISTED
   slot: u32,
 #endif
 #if WIND
@@ -37,7 +37,7 @@ struct In {
 #endif
 }
 @vertex fn corner(in: In, @builtin(instance_index) copy: u32) -> @builtin(position) vec4f {
-#if COPIES || BATCH
+#if COPIES || LISTED
   let o = thing(in.slot);
 #else
   let o = thing(copy);
@@ -89,7 +89,7 @@ struct In {
 #if COPY_COLOR
   instanceColor: vec3f,
 #endif
-#if COPIES || POINTS || MANY || BATCH
+#if COPIES || POINTS || MANY || LISTED
   slot: u32,
 #endif
 #if WIND
@@ -115,7 +115,7 @@ struct Vary {
 
 @vertex fn corner(in: In, @builtin(instance_index) copy: u32, @builtin(vertex_index) vertex: u32) -> Vary {
   var v: Vary;
-#if COPIES || POINTS || MANY || BATCH
+#if COPIES || POINTS || MANY || LISTED
   let id = in.slot;
 #else
   let id = copy;
@@ -167,6 +167,9 @@ struct Vary {
 #endif
 #if POINTS // every point is a small square that faces the eye
   { let k = vec2f(f32(vertex & 1u), f32((vertex >> 1u) & 1u)); let wide = m.size * select(1.0, g.proj[1][1] * g.size.y * 0.5 / max(v.clip.w, 1e-4), m.shrink > 0.5 && g.persp > 0.5); v.clip += vec4f((k - 0.5) * wide * 2.0 * g.texel * v.clip.w, 0, 0); v.uv = vec2f(k.x, 1.0 - k.y); }
+#if UVMAT
+  v.uv = (m.uvMat * vec3f(v.uv, 1)).xy;
+#endif
 #endif
   //!clip
   return v;
@@ -180,7 +183,7 @@ struct Vary {
   s.alpha *= textureSample(map, mapS, uv).a;
 #endif
 #if ALPHAMAP
-  s.alpha *= textureSample(alphaMap, alphaMapS, uv).g;
+  s.alpha *= textureSample(alphaMap, alphaMapS, $UV_ALPHA).g;
 #endif
   //!holes
 #if CUT
@@ -220,30 +223,30 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
   { let t = textureSample(map, mapS, uv); s.albedo *= t.rgb; s.alpha *= t.a; }
 #endif
 #if ALPHAMAP
-  s.alpha *= textureSample(alphaMap, alphaMapS, uv).g;
+  s.alpha *= textureSample(alphaMap, alphaMapS, $UV_ALPHA).g;
 #endif
 #if ORM && !OWN_ORM
-  { let t = textureSample(ormMap, ormMapS, uv).rgb; s.ao = mix(1.0, t.r, m.aoPower); s.rough *= t.g; s.metal *= t.b; }
+  { let t = textureSample(ormMap, ormMapS, $UV_ROUGH).rgb; s.ao = mix(1.0, t.r, m.aoPower); s.rough *= t.g; s.metal *= t.b; }
 #endif
 #if AOMAP
-  s.ao = mix(1.0, textureSample(aoMap, aoMapS, uv).r, m.aoPower);
+  s.ao = mix(1.0, textureSample(aoMap, aoMapS, $UV_AO).r, m.aoPower);
 #endif
 #if ROUGHMAP
-  s.rough *= textureSample(roughMap, roughMapS, uv).g;
+  s.rough *= textureSample(roughMap, roughMapS, $UV_ROUGH).g;
 #endif
 #if METALMAP
-  s.metal *= textureSample(metalMap, metalMapS, uv).b;
+  s.metal *= textureSample(metalMap, metalMapS, $UV_METAL).b;
 #endif
 #if GLOWMAP
-  s.glow *= textureSample(emissiveMap, emissiveMapS, uv).rgb;
+  s.glow *= textureSample(emissiveMap, emissiveMapS, $UV_GLOW).rgb;
 #endif
 #if NMAP && !OWN_NMAP
   { // the picture's own axes on the surface, from how it changes between neighbours
-    let e = textureSample(normalMap, normalMapS, uv).xyz * 2.0 - 1.0; var d = e;
+    let lies = $UV_BUMP; let e = textureSample(normalMap, normalMapS, lies).xyz * 2.0 - 1.0; var d = e;
 #if NMAP == 2
     d.z = sqrt(max(0.0, 1.0 - dot(e.xy, e.xy)));
 #endif
-    s.normal = dented(flat, ax, ay, dpdx(uv), dpdy(uv) * $UP, vec3f(d.xy * m.bump * side, d.z));
+    s.normal = dented(flat, ax, ay, dpdx(lies), dpdy(lies) * $UP, vec3f(d.xy * m.bump * side, d.z));
   }
 #endif
   //!surface

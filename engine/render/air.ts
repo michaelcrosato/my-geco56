@@ -216,7 +216,7 @@ export class Air {
     const { p } = this, at = E.air.value, G = GLOBALS, light = G.gSunColor.value, haze = G.gFog.value; if (!this.wanted || !E.persp.value || !this.there) return false
     // In space, or in a room with nothing but the even light of a studio, there is nothing to see.
     if (!this.banks.length && !this.murk.x && !this.sea && (haze.x + G.gFogMix.value.z + Math.max(0, p.dust) < 1e-6 || light.x + light.y + light.z <= 0 && !p.lights.n && !p.gpu.common)) return false
-    const [cells, layers] = p.quality.air, size = Math.max(0.05, p.size), room = Math.max(4, 4 * Math.round(Math.sqrt(Math.min(cells * share, w * h / 9) * h / w) / 4)), across = Math.max(4, 4 * Math.round(room * w / h / 4)); let q = this.grids.get(cam)
+    const [cells, layers] = p.quality.air, size = Math.max(0.05, p.size), room = Math.max(4, 4 * Math.round(Math.sqrt(Math.min(cells * share, w * h / 9) * h / w) / 4)), across = Math.min(2048 /* a window as flat as a line */, Math.max(4, 4 * Math.round(room * w / h / 4))); let q = this.grids.get(cam)
     // A screen that grows or shrinks a little keeps what its cells know.
     if (!q || Math.abs(q.w - across) > 4 || Math.abs(q.h - room) > 4 || q.d !== layers) { q?.dispose(); this.grids.set(cam, q = new Grid(p.gpu, across, room, layers)); E.fresh.value = 1 } q.used = p.gpu.frame
     // It begins where the haze does, and reaches as far as shadows of the sun do; at night as far as lamps are seen.

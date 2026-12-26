@@ -250,27 +250,19 @@ export interface PaintUniforms { uPaint: { value: Color }; uPaint2: { value: Col
 export const EDGE = 'color += vec3f(0.6, 0.7, 0.9) * more.x * pow(1.0 - saturate(dot(spot.view, s.normal)), 3.5);'
 /** Reads what each point is made of. surf: roughness, metal, lacquer, glow. */
 const BODY: Hook = {
-  name: 'vehicle', attrs: 'aSurf: vec4f', vary: `surf: vec4f
+  name: 'vehicle', alike: true, attrs: 'aSurf: vec4f', vary: `surf: vec4f
 #if !PLAIN
 rest: vec3f, @flat belt: f32
 #endif`,
   vertex: /* wgsl */`
     let slot = u32(in.color.a * 6.375 + 0.5); var coat = in.color.rgb * in.color.rgb; v.surf = vec4f(in.aSurf.xyz, in.aSurf.w * 4.0);
     if (slot == 1u) { coat *= m.uPaint; } else if (slot == 2u) { coat *= m.uPaint2; } else if (slot == 3u) { v.surf.w *= 1.0 + m.uBrake * 9.0; }
-#if COPY_COLOR
-    if (slot == 5u) { coat *= in.instanceColor; }
-#elif BATCH
     if (slot == 5u) { coat *= o.color.rgb; }
-#endif
     c = vec4f(coat, 1);
 #if !PLAIN
     v.rest = p; v.belt = select(0.0, 1.0, slot == 4u);
 #endif
-#if COPIES
-    let foot = in.im3.xz;
-#else
     let foot = vec2f(o.a.w, o.c.w);
-#endif
 #if HOP
     { let k = foot.x * 1.7 + foot.y * 2.3; let t = g.time * (5.0 + fract(k) * 3.0) + k * 6.0; p.y += abs(sin(t)) * 0.16 * smoothstep(-0.2, 0.6, sin(g.time * 0.7 + foot.x * 0.05)); p.x += in.position.y * sin(t * 0.5) * 0.06; }
 #endif
@@ -296,7 +288,7 @@ export function paintMaterial(g: Game, paint: Tint, accent: Tint, o: { /** Copie
   const rich = !o.plain && g.render.quality.name !== 'low', m = (rich ? new MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.04 }) : new MeshStandardMaterial()) as MeshStandardMaterial
   m.vertexColors = true; m.map = pictures(); m.name = 'vehicle'
   const uniforms: PaintUniforms = { uPaint: { value: toColor(paint, new Color()) }, uPaint2: { value: toColor(accent, new Color()) }, uBrake: { value: 0 }, uBelt: { value: 0 }, uShine: { value: 0 } }
-  Object.assign(m.userData, uniforms); return hook(m, { ...BODY, uniforms: { ...uniforms }, flags: { RICH: rich, PLAIN: !!o.plain, HOP: !!o.hop, WAVE: !!o.wave } }) as any
+  Object.assign(m.userData, uniforms); return hook(m, { ...BODY, uniforms: { ...uniforms }, alike: !o.wave, flags: { RICH: rich, PLAIN: !!o.plain, HOP: !!o.hop, WAVE: !!o.wave } }) as any
 }
 /** Turns a shop's bones and geometry into a mesh with its own skeleton. */
 export function weld(geometry: BufferGeometry, bones: Shop['bones'], material: Material) {

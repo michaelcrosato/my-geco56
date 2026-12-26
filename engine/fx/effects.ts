@@ -14,6 +14,7 @@ import { compile, type BookInfo, type FxRecipeOptions, type Layer } from './reci
 import type { Decals } from './decals'
 import type { Bends } from './bend'
 import type { Ribbons, Trail } from './ribbons'
+import type { Sound } from '../audio/mixer'
 
 export interface FxOptions {
   /** 1 is the usual size. 2 is twice as big. */
@@ -51,8 +52,8 @@ export class Effect {
   /** True until its last particle is gone. */
   alive = true
   scale = 1; amount = 1
-  /** @internal */ _from?: Entity; _local?: Vector3; _tails?: Trail[]; _sound?: { stop(fade?: number): void }; _on?: Entity | Object3D; _to?: any; _offset = new Vector3(); _last = new Vector3()
-  _t = 0; _until = 0; _tail = 0; _stopped = false; _born = false; _loop = false; _slot = 0; _owed: number[] = []; _lamp?: Lamp; _floor = NaN; _layers: Layer[] = []; _o: FxOptions = {}; _r!: FxRecipeOptions; _turn = false; _fade = 1; _lit = 0; _lightColor = new Color(); _body?: Shape; _again = false; _beat = 0; _next = 0; _edition = 0; _start = new Vector3(); _calls = 0; /** When the game asked for it, in its own time. */ _since = 0
+  /** @internal */ _from?: Entity; _local?: Vector3; _tails?: Trail[]; _sound?: Sound; _on?: Entity | Object3D; _to?: any; _offset = new Vector3(); _last = new Vector3()
+  _t = 0; _until = 0; _tail = 0; _stopped = false; _born = false; _loop = false; _slot = 0; _owed: number[] = []; _lamp?: Lamp; _floor = NaN; _layers: Layer[] = []; _o: FxOptions = {}; _r!: FxRecipeOptions; _turn = false; _fade = 1; _lit = 0; _lightColor = new Color(); _body?: Shape; _again = false; _beat = 0; _next = 0; _edition = 0; _start = new Vector3(); _calls = 0; /** When the game asked for it, in its own time. */ _since = 0; /** Its first particles are out. */ _sent = false
   constructor(readonly name: string) {}
   /** Lets it end: no new particles, and what is in the air dies out. Give seconds to fade it all away in that time. */
   stop(seconds?: number) { if (this._stopped) return; this._stopped = true; this._sound?.stop(0.4); this._sound = undefined; this._until = Math.min(this._until, this._t); if (seconds !== undefined) this._fade = -Math.max(0.01, seconds) }
@@ -114,10 +115,10 @@ export class Effects {
     if (name === 'blood' && this.gentle && o.color === undefined) name = 'hit'
     const e = new Effect(name), g = this.g; e._since = g.time; const usual = this.recipes.get(name)!.dir; if (usual) e.dir.fromArray(usual).normalize(); e._r = r; e._o = o; e.scale = o.scale ?? 1; e.amount = o.amount ?? 1; e._loop = o.loop ?? (!!r.loop && o.seconds === undefined)
     if (at instanceof Entity && (!o.on || o.on === at)) {
-      e._from = at; e.pos.copy(at.pos); if (usual && !o.dir) e.dir.applyQuaternion(at.quat); if (r.follow || r.loop || o.on) e._on = at
+      e._from = at; e.pos.copy(at.place); if (usual && !o.dir) e.dir.applyQuaternion(at.quat); if (r.follow || r.loop || o.on) e._on = at
     } else if (o.on) {
       if (!(o.on instanceof Entity) && !(o.on as any).isObject3D) fail(`g.fx('${name}'): "on" must be an entity.`, `Example: const torch = g.prop('torch', { pos: [2, 0] }); g.fx('${name}', [0, 1.2, 0], { on: torch }).`)
-      e._on = o.on; toVec(at as Place, e._offset, undefined, `g.fx('${name}')`); e._turn = true; if (o.on instanceof Entity) e.pos.copy(o.on.pos).add(e._offset); else o.on.getWorldPosition(e.pos)
+      e._on = o.on; toVec(at as Place, e._offset, undefined, `g.fx('${name}')`); e._turn = true; if (o.on instanceof Entity) e.pos.copy(o.on.place).add(e._offset); else o.on.getWorldPosition(e.pos)
     } else toVec(at as Place, e.pos, (x, z) => g.groundAt(x, z), `g.fx('${name}')`)
     if (r.h && !(at instanceof Entity)) { e.pos.y += r.h * e.scale; e._offset.y += r.h * e.scale }
     if (o.dir) { toVec(o.dir, e.dir, undefined, `g.fx('${name}') dir`); if (e.dir.lengthSq() < 1e-8) e.dir.set(0, 1, 0); else e.dir.normalize() }
@@ -137,6 +138,9 @@ export class Effects {
     e._start.copy(e.pos); if (!last) return; const life = last._until + (last._tail || 0.5); if (life > 1.2 ? last._t > life * 0.5 : n < 3) return
     if (++last._calls === 15) warn(`g.fx('${e.name}') was started ${last._calls} times at the same place while it was still running.`, 'Call it on the change, not on every step. One that should last: const fire = g.fx(name, at, { loop: true }), later fire.stop().'); return last
   }
+
+  /** The eye that is nearest: in a divided picture everybody has one. */
+  eye(p: Vector3): Vector3 { const { rigs } = this.g.render; let best = rigs[0].three.position; for (const r of rigs) if (r.three.position.distanceToSquared(p) < best.distanceToSquared(p)) best = r.three.position; return best }
 
   /** How big a thing is, measured once. */
   shapeOf(e: Entity): Shape {
@@ -163,12 +167,12 @@ export class Effects {
     if (e._on || e._to || x.layers.some((l) => l.o.orbit || l.o.stick)) { let i = 1; while (i < MAX_EMITTERS && this.slots[i]) i++; if (i < MAX_EMITTERS) { this.slots[i] = true; e._slot = i; const m = this.particles.em, k = i * EM; m.fill(0, k, k + EM); m[k + 3] = 1; m[k + 4] = e.pos.x; m[k + 5] = e.pos.y; m[k + 6] = e.pos.z; m[k + 11] = e.dir.x; m[k + 12] = e.dir.y; m[k + 13] = e.dir.z } }
     if (e._loop && !x.layers.some((l) => l.rate)) e._next = e._beat = Math.max(0.3, ...x.layers.map((l) => l.o.decal ? 0 : l.delay[1] + l.life[1])) // a burst that is kept going comes again and again
     // A blow lands on the side of a body that the camera sees, not inside it.
-    if (e._from && !e._on && r.where !== 'feet' && r.where !== 'head') { const b = e._body!.box, wide = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * 0.5; _a.copy(g.camera.three.position).sub(e.pos); _a.y *= 0.4; const l = _a.length(); if (l > wide * 2) e.pos.addScaledVector(_a, wide * 0.95 / l); e._last.copy(e.pos) }
+    if (e._from && !e._on && r.where !== 'feet' && r.where !== 'head') { const b = e._body!.box, wide = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * 0.5; _a.copy(this.eye(e.pos)).sub(e.pos); _a.y *= 0.4; const l = _a.length(); if (l > wide * 2) e.pos.addScaledVector(_a, wide * 0.95 / l); e._last.copy(e.pos) }
     for (const l of x.layers) if (l.o.tail) (e._tails ??= []).push(this.ribbons.trail(() => e.pos, { kind: l.o.tail, width: l.big * e.scale, seconds: l.life[1], power: l.powers[0] || undefined, color: l.colors[0] }))
-    e._floor = this.floorAt(e.pos); const away = g.camera.three.position.distanceTo(e.pos)
+    e._floor = this.floorAt(e.pos); const away = this.eye(e.pos).distanceTo(e.pos)
     const li = r.light; if (li && e._o.light !== false) { const l = e._lamp = g.light({ pos: [e.pos.x, e.pos.y + (li.h ?? 0.4) * e.scale, e.pos.z], color: e._o.color ?? li.color ?? r.color ?? '#ffffff', power: 0, range: (li.range ?? 8) * e.scale ** 0.6, flicker: e._loop ? 0.5 : 0 }); l._level = 1; l._looks = true; e._lit = (li.power ?? 2) * Math.min(3, e.scale ** 0.8) }
     const shake = e._o.shake === false ? 0 : e._o.shake ?? (r.shake || 0) * Math.min(1.6, e.scale ** 0.5); if (shake) this.shake(shake, e.pos)
-    const sound = e._o.sfx === false ? undefined : e._o.sfx ?? r.sfx; if (sound && away < 90) this.sound(sound, e)
+    const sound = e._o.sfx === false ? undefined : e._o.sfx ?? r.sfx; if (sound && (away < 90 || this.goes(sound, e) /* somebody may come near */)) this.sound(sound, e)
     if (r.bend) this.bends.add(e.pos, r.bend * e.scale, 0.42 * e.scale ** 0.3)
   }
   /** Lines of rushing air around the edge of the view. */
@@ -182,7 +186,8 @@ export class Effects {
   /** Shakes the cameras that are close enough to feel it. */
   shake(amount: number, at?: Vector3) { for (const rig of this.g.render.rigs) { const d = at ? rig.three.position.distanceTo(at) - Math.min(20, rig.focus) : 0, k = clamp(1 - Math.max(0, d) / (18 + amount * 40)); if (k > 0) rig.shake(amount * k * k) } }
   /** The sound of flames, water or wind goes on for as long as the effect does. */
-  private sound(name: string, e: Effect) { const goes = (e._loop || e._until > 2) && /^(fire|river|wind|rain|hum|bubbles)/.test(name), s = guard(`g.fx('${e.name}') sound`, () => (this.g as any).sfx?.(name, { at: e._on instanceof Entity ? e._on : e.pos.clone(), ...(goes ? { loop: true, fade: 0.4 } : name === 'fire' ? { loop: false } : {}) })) as any; if (e._loop || goes) e._sound = s }
+  private goes(name: string, e: Effect) { return (e._loop || e._until > 2) && /^(fire|river|wind|rain|hum|bubbles)/.test(name) }
+  private sound(name: string, e: Effect) { const goes = this.goes(name, e), s = guard(`g.fx('${e.name}') sound`, () => this.g.sfx?.(name, { at: e._on instanceof Entity ? e._on : e.pos.clone(), ...(goes ? { loop: true, fade: 0.4 } : name === 'fire' ? { loop: false } : {}) })); if (e._loop || goes) e._sound = s }
 
   private end(e: Effect) { const i = this.live.indexOf(e); if (i >= 0) this.live.splice(i, 1); e.alive = false; if (e._slot) this.slots[e._slot] = false; e._lamp?.remove(); e._tails?.forEach((t) => t.stop()); e._sound?.stop(0.2) }
 
@@ -207,16 +212,17 @@ export class Effects {
       }
       if (e._slot) {
         em[k] = e.pos.x - e._last.x; em[k + 1] = e.pos.y - e._last.y; em[k + 2] = e.pos.z - e._last.z; em[k + 4] = e.pos.x; em[k + 5] = e.pos.y; em[k + 6] = e.pos.z; em[k + 11] = e.dir.x; em[k + 12] = e.dir.y; em[k + 13] = e.dir.z
-        if (e._to) { const t = e._to instanceof Entity ? e._to : null; if (t) _a.copy(t._ob.position); else _a.copy(e._to); if (t) { const b = this.shapeOf(t).box; _a.y += (b.min.y + b.max.y) * 0.5 } em[k + 7] = 1; em[k + 8] = _a.x; em[k + 9] = _a.y; em[k + 10] = _a.z }
+        if (e._to) { const t = e._to instanceof Entity ? e._to : null; if (!t) _a.copy(e._to); else if (t.parent) t._ob.getWorldPosition(_a); else _a.copy(t._ob.position); if (t) { const b = this.shapeOf(t).box; _a.y += (b.min.y + b.max.y) * 0.5 } em[k + 7] = 1; em[k + 8] = _a.x; em[k + 9] = _a.y; em[k + 10] = _a.z }
       }
-      if (e._fade < 0) { em[k + 3] = e._slot ? Math.max(0, em[k + 3] + dt / e._fade) : 1; if (em[k + 3] <= 0) { this.end(e); n--; continue } }
-      const from = e._t; e._t += dt
+      if (e._fade < 0) { em[k + 3] = e._slot ? Math.max(0, em[k + 3] + dt / e._fade) : 1; if (em[k + 3] <= 0) { this.particles.drop(e._slot) /* whoever gets the place next would show them again */; this.end(e); n--; continue } }
+      const from = e._t, first = !e._sent /* time may stand still when it begins, and then this comes by in every picture */; e._sent = true; e._t += dt
+      if (e._sound?.playing && !(on instanceof Entity) && e.pos.distanceToSquared(e._last) > 1e-4) e._sound.set({ at: e.pos })
       if (on || e._loop) { if (Number.isNaN(e._floor) || e.pos.distanceToSquared(e._last) > 1e-4) e._floor = this.floorAt(e.pos) } else if (Number.isNaN(e._floor)) e._floor = this.floorAt(e.pos)
-      const far = g.camera.three.position.distanceTo(e.pos), thin = far > 200 ? 0.15 : far > 100 ? 0.35 : far > 50 ? 0.65 : 1, plenty = this.plenty * e.amount * thin
+      const far = this.eye(e.pos).distanceTo(e.pos), thin = far > 200 ? 0.15 : far > 100 ? 0.35 : far > 50 ? 0.65 : 1, plenty = this.plenty * e.amount * thin
       for (let i = 0; i < e._layers.length; i++) {
         const L = e._layers[i]; if (L.o.tail) { if (e._stopped) e._tails?.forEach((t) => t.stop()); continue } const one = !!(L.o.decal || L.o.beam), many = one || L.count <= 2 ? 1 : plenty
-        if ((from === 0 || e._again) && L.count) { if (one) this.single(e, L); else { const c = L.count * many, whole = Math.max(1, Math.floor(c) + (fxRng.next() < c % 1 ? 1 : 0)); for (let j = 0; j < whole; j++) this.spawn(L, e, j / whole, 1, 0) } }
-        if (from === 0 && L.rate && e._r.warm && !one) for (let j = Math.ceil(L.rate * (L.o.even ? 1 : plenty) * (L.life[0] + L.life[1]) / 2) - 1; j > 0; j--) this.spawn(L, e, fxRng.next(), 1, L.o.even ? j / L.rate : fxRng.next() * L.life[0])
+        if ((first || e._again) && L.count) { if (one) this.single(e, L); else { const c = L.count * many, whole = Math.max(1, Math.floor(c) + (fxRng.next() < c % 1 ? 1 : 0)); for (let j = 0; j < whole; j++) this.spawn(L, e, j / whole, 1, 0) } }
+        if (first && L.rate && e._r.warm && !one) for (let j = Math.ceil(L.rate * (L.o.even ? 1 : plenty) * (L.life[0] + L.life[1]) / 2) - 1; j > 0; j--) this.spawn(L, e, fxRng.next(), 1, L.o.even ? j / L.rate : fxRng.next() * L.life[0])
         if (L.rate && !e._stopped && from < e._until) {
           const w = Math.max(0, dt - Math.max(0, from + dt - e._until)); e._owed[i] += L.rate * w * (one || L.o.even ? 1 : plenty)
           const c = Math.floor(e._owed[i]); if (c > 0) { e._owed[i] -= c; if (one) this.single(e, L); else for (let j = 0; j < c; j++) { const f = (j + fxRng.next()) / c; this.spawn(L, e, fxRng.next(), f, (1 - f) * w) } }
@@ -225,7 +231,7 @@ export class Effects {
       e._again = false; if (e._loop && !e._stopped && e._beat > 0 && (e._next -= dt) <= 0) { e._next = e._beat; e._again = true }
       if (e._lamp) {
         const l = e._lamp, r = e._r.light || {}, lasts = e._until > 0.5; l.pos.set(e.pos.x, e.pos.y + (r.h ?? 0.4) * e.scale, e.pos.z)
-        if (e._loop || (lasts && !e._stopped && e._t < e._until)) l.power = e._lit * Math.min(1, e._t * 5)
+        if (!e._stopped && (e._loop || lasts && e._t < e._until)) l.power = e._lit * Math.min(1, e._t * 5)
         else {
           if (e._stopped) e._lit = Math.max(0, e._lit - dt * e._lit * 5 - dt * 0.2)
           const t = lasts ? Math.max(0, e._t - e._until) : e._t; l.power = e._lit * Math.max(0, 1 - t / ((r.seconds ?? 0.3) * e.scale ** 0.3)) ** 2; if (l.power <= 0.001) { l.remove(); e._lamp = undefined }

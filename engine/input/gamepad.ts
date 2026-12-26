@@ -100,7 +100,7 @@ export class Pads {
     shapeStick(ax[lx] ?? 0, -(ax[ly] ?? 0), 0.16, 1.15, p.left); shapeStick(ax[rx] ?? 0, -(ax[ry] ?? 0), 0.13, 1.9, p.right)
   }
   /** A button pressed just now chose something in a menu: it counts again once it is let go. */
-  settle() { const now = performance.now(); for (const p of this.all) if (p) { p.latch = false; p.flip = []; for (let k = 0; k < ORDER.length; k++) if (p.v[k] > 0.3 && now - (p.downAt[k] ?? 0) < 600) p.mute[k] = true } }
+  settle(which: (Pad | null | undefined)[] = this.all) { const now = performance.now(); for (const p of which) if (p) { p.latch = false; p.flip = []; for (let k = 0; k < ORDER.length; k++) if (p.v[k] > 0.3 && now - (p.downAt[k] ?? 0) < 600) p.mute[k] = true } }
   is(p: Pad, k: number) { return p.v[k] > 0.5 && !p.mute[k] }
 
   /** Adds what this controller says to a player's step. */

@@ -7,7 +7,7 @@ import type { Strewn } from '../gpu/draw'
 import { part } from '../gpu/wgsl'
 import { GROUPS, type Touch } from '../physics/physics'
 
-const Q = 8, TOP = 16, MARGIN = 28, GROW = 1.085
+const Q = 8, TOP = 16, MARGIN = 28, GROW = 1.085, /** Numbers for each square: see spans. */ SPAN = 6
 const NEAR = new Vector3()
 /** The point of a triangle nearest to p, into NEAR. Returns the square of the distance. */
 function closest(px: number, py: number, pz: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number): number {
@@ -38,7 +38,7 @@ export class Terrain {
   readonly uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 }; /** 1 once something glows. */ uShine: { value: number } }
   mesh?: Mesh
   private patches!: InstancedBufferAttribute; private geo!: InstancedBufferGeometry
-  private normals: Uint16Array; private body?: any; private stale = true; private key = ''; /** Lowest and highest place of every square that can become a patch, the finest level first. */ private spans: Float32Array[] = []
+  private normals: Uint16Array; private body?: any; private stale = true; private key = ''; /** Of every square that can become a patch, the finest level first: its lowest and highest place, and how much it rises towards x and towards z, at least and at most. */ private spans: Float32Array[] = []
 
   constructor(readonly g: Game, readonly size: number) {
     const T = this.T = size <= 84 ? 128 : size <= 220 ? 256 : size <= 360 ? 384 : 512, N = this.N = T + 1
@@ -133,14 +133,13 @@ export class Terrain {
     this.tNormal.clearUpdateRanges(); this.tHeight.needsUpdate = this.tNormal.needsUpdate = this.tMask.needsUpdate = true; this.stale = true; this.measure()
   }
   private measure() {
-    const { T, N, h } = this; this.spans = []
+    const { T, N, h, xs } = this; this.spans = []
     for (let w = T / Q, s = 1; s <= TOP; s *= 2, w /= 2) {
-      const fine = this.spans.at(-1), to = new Float32Array(w * w * 2); this.spans.push(to)
-      for (let j = 0, k = 0; j < w; j++) for (let i = 0; i < w; i++, k += 2) {
-        let lo = Infinity, hi = -Infinity
-        if (fine) for (let c = 0; c < 4; c++) { const q = ((j * 2 + (c >> 1)) * w * 2 + i * 2 + (c & 1)) * 2; lo = Math.min(lo, fine[q]); hi = Math.max(hi, fine[q + 1]) }
-        else for (let b = 0; b <= Q; b++) for (let a = 0, q = (j * Q + b) * N + i * Q; a <= Q; a++, q++) { if (h[q] < lo) lo = h[q]; if (h[q] > hi) hi = h[q] }
-        to[k] = lo; to[k + 1] = hi
+      const fine = this.spans.at(-1), to = new Float32Array(w * w * SPAN); this.spans.push(to)
+      for (let j = 0, k = 0; j < w; j++) for (let i = 0; i < w; i++, k += SPAN) {
+        for (let q = 0; q < SPAN; q += 2) { to[k + q] = Infinity; to[k + q + 1] = -Infinity } const take = (q: number, lo: number, hi = lo) => { if (lo < to[k + q]) to[k + q] = lo; if (hi > to[k + q + 1]) to[k + q + 1] = hi }
+        if (fine) for (let c = 0; c < 4; c++) { const o = ((j * 2 + (c >> 1)) * w * 2 + i * 2 + (c & 1)) * SPAN; for (let q = 0; q < SPAN; q += 2) take(q, fine[o + q], fine[o + q + 1]) }
+        else for (let b = 0; b <= Q; b++) for (let a = 0, x = i * Q, z = j * Q + b, q = z * N + x; a <= Q; a++, q++) { take(0, h[q]); if (a < Q) take(2, (h[q + 1] - h[q]) / (xs[x + a + 1] - xs[x + a])); if (b < Q) take(4, (h[q + N] - h[q]) / (xs[z + 1] - xs[z])) }
       }
     }
   }
@@ -151,7 +150,7 @@ export class Terrain {
     for (let j = 0, k = 0; j <= Q; j++) for (let i = 0; i <= Q; i++) { p[k++] = i; p[k++] = 0; p[k++] = j }
     for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) { const a = j * (Q + 1) + i, b = a + 1, c = a + Q + 1, d = c + 1; idx.push(a, c, b, b, c, d) }
     const geo = this.geo = new InstancedBufferGeometry(); geo.setAttribute('position', new BufferAttribute(p, 3)); geo.setIndex(idx)
-    this.patches = new InstancedBufferAttribute(new Float32Array((this.T / Q) ** 2 * 3), 3); this.patches.setUsage(DynamicDrawUsage); geo.setAttribute('iPatch', this.patches); geo.instanceCount = 0; (geo as Strewn).balls = new Float32Array((this.T / Q) ** 2 * 4)
+    this.patches = new InstancedBufferAttribute(new Float32Array((this.T / Q) ** 2 * 3), 3); this.patches.setUsage(DynamicDrawUsage); geo.setAttribute('iPatch', this.patches); geo.instanceCount = 0; const most = (this.T / Q) ** 2 * 4; Object.assign(geo, { balls: new Float32Array(most), rise: new Float32Array(most) } satisfies Partial<Strewn>)
     const m = this.mesh = new Mesh(geo, material); m.name = 'terrain'; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = this.g.render.quality.name !== 'low'; m.userData.noCollide = m.userData.noRoof = true
     m.renderOrder = 800; return m // no pixel costs more than one of the ground: so it comes after all that stands on it and hides it, and before the sky
   }
@@ -164,12 +163,12 @@ export class Terrain {
     this.uniforms.uLod.value.set(fine, fine / 2 + Q * Math.SQRT2 + 0.1, 0, 0)
     if (key === this.key && !this.stale) return
     this.key = key; this.stale = false
-    const a = this.patches.array as Float32Array, B = (this.geo as Strewn).balls!, { xs, T } = this; let n = 0
+    const a = this.patches.array as Float32Array, { balls, rise } = this.geo as Strewn, B = balls!, { xs, T } = this; let n = 0
     const near = (i: number, j: number, s: number, r: number) => { const w = Q * s; for (let q = 0; q < eyes.length && q < 4; q++) { const x = E[q].x, y = E[q].y, dx = x < i ? i - x : x > i + w ? x - i - w : 0, dy = y < j ? j - y : y > j + w ? y - j - w : 0; if (dx * dx + dy * dy < r * r) return true } return false }
     const pick = (i: number, j: number, s: number, level: number) => {
       const w = Q * s; if (s > 1 && near(i, j, s, fine * s / 2)) { const k = w / 2; pick(i, j, s / 2, level - 1); pick(i + k, j, s / 2, level - 1); pick(i, j + k, s / 2, level - 1); pick(i + k, j + k, s / 2, level - 1); return }
-      const k = n / 3 * 4, q = (j / w * (T / w) + i / w) * 2, lo = this.spans[level][q], hi = this.spans[level][q + 1], x = xs[i], z = xs[j], X = xs[i + w], Z = xs[j + w]
-      B[k] = (x + X) / 2; B[k + 1] = (lo + hi) / 2; B[k + 2] = (z + Z) / 2; B[k + 3] = Math.hypot(X - x, hi - lo, Z - z) / 2; a[n++] = i; a[n++] = j; a[n++] = s
+      const k = n / 3 * 4, q = (j / w * (T / w) + i / w) * SPAN, S = this.spans[level], lo = S[q], hi = S[q + 1], x = xs[i], z = xs[j], X = xs[i + w], Z = xs[j + w]
+      B[k] = (x + X) / 2; B[k + 1] = (lo + hi) / 2; B[k + 2] = (z + Z) / 2; B[k + 3] = Math.hypot(X - x, hi - lo, Z - z) / 2; for (let c = 0; c < 4; c++) rise![k + c] = S[q + 2 + c]; a[n++] = i; a[n++] = j; a[n++] = s
     }
     for (let j = 0; j < T; j += Q * TOP) for (let i = 0; i < T; i += Q * TOP) pick(i, j, TOP, Math.log2(TOP))
     this.geo.instanceCount = n / 3; this.patches.clearUpdateRanges(); this.patches.addUpdateRange(0, n); this.patches.needsUpdate = true

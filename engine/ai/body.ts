@@ -11,7 +11,7 @@ const beast = (e: any): boolean => typeof e.charge === 'function' && typeof e.ex
 export const radiusOf = (e: any): number => e.radius ?? e._legs?.r ?? e.data?.radius ?? 0.4
 /** Where it can be struck from this place, and how wide it is there: its body, or a limb that lies stretched out nearer (creature.reach). */
 export function openAt(e: any, from: Vector3, out: Vector3): number {
-  const l = e.reaching, r = e.radius ?? 0.5; out.copy(e.pos); if (!l?.down || Math.hypot(l.at.x - from.x, l.at.z - from.z) - l.r > Math.hypot(out.x - from.x, out.z - from.z) - r) return r
+  const l = e.reaching, r = e.radius ?? 0.5; out.copy(e.parent ? e.place : e.pos); if (!l?.down || Math.hypot(l.at.x - from.x, l.at.z - from.z) - l.r > Math.hypot(out.x - from.x, out.z - from.z) - r) return r
   out.copy(l.at); return l.r
 }
 export const walkOf = (e: any): number | undefined => e.walkSpeed

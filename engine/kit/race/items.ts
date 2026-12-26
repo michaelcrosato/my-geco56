@@ -85,12 +85,12 @@ const THINGS: Record<'shot' | 'homing' | 'bomb' | 'goo', [string, string, (s: Sh
 export class Items {
   readonly defs: Record<string, Def> = {}; readonly boxes: { pos: Vector3; s: number; side: number; up: boolean; back: number; size: number }[] = []
   /** What lies on the road. */ readonly goo: Goo[] = []; /** What drivers can see lying there. */ readonly hazards: Hazard[] = []; private flying: Flying[] = []; private mesh?: BatchedMesh; private rng: Rng; private every: number; private bubbles = new Map<Racer, Mesh>(); private mats = new Map<string, any>()
-  constructor(readonly race: Race, o: ItemsOptions) {
+  constructor(readonly race: Race, o: ItemsOptions, /** Do their boxes lie on the road? */ lie = true) {
     const g = race.g; this.rng = new Rng(`items/${g.seed}`); this.every = o.every ?? 1.8; check(o, 'ItemsOptions', 'g.race → items')
     for (const n of o.only ?? Object.keys(ITEMS)) if (n in ITEMS) this.defs[n] = { ...ITEMS[n], art: ART[n] }; else if (!o.add?.[n]) fail(`g.race → items: there is no item called "${n}".`, `${suggest(n, Object.keys(ITEMS))} Or describe it yourself in add: { ${n}: { label, use(race, racer) { … } } }.`)
     for (const [n, x] of Object.entries(o.add ?? {})) { const base = this.defs[n] ?? ITEMS[n]; if (!base) check(x, 'ItemOptions', `g.race → items.add.${n}`); this.defs[n] = { color: '#5a6b86', odds: [1, 1, 1], uses: 1, ...(base ? { art: ART[n], ...base } : {}), ...x } as Def; if (typeof this.defs[n].use !== 'function') fail(`g.race → items.add.${n}: "use" must be a function.`, 'Example: use(race, racer) { racer.vehicle.jump(9) }.') }
     if (!Object.keys(this.defs).length) fail('g.race → items: there are no items left.', 'Leave out only, or name at least one.')
-    for (const b of race.track.boxes) this.boxes.push({ pos: b.pos.clone(), s: b.t * race.track.length, side: b.side, up: true, back: 0, size: 1 })
+    if (lie) for (const b of race.track.boxes) this.boxes.push({ pos: b.pos.clone(), s: b.t * race.track.length, side: b.side, up: true, back: 0, size: 1 })
     if (this.boxes.length) for (const [n, d] of Object.entries(this.defs)) (g as any).ui?.lore.set(`item:${n}`, { title: d.label, text: d.text, icon: d.icon, art: d.art, color: d.color })
     if (this.boxes.length) { const cube = this.shape('box', (s) => { s.put(rbox(1.15, 1.15, 1.15, 0.16, 2), 'white') }), n = this.boxes.length, m = this.mesh = new BatchedMesh(n, cube.attributes.position.count, cube.index!.count, boxMaterial()), id = m.addGeometry(cube); for (let i = 0; i < n; i++) m.addInstance(id); m.renderOrder = 3; m.castShadow = g.render.quality.name !== 'low'; m.userData.noCollide = true; m.name = 'item boxes'; race.root.add(m); g.render.pipeline.needsCopy++; this.draw(0); void g.prepare(() => [this.bubble(), ...Object.keys(THINGS).map((k) => this.thing(k as keyof typeof THINGS))]) }
   }

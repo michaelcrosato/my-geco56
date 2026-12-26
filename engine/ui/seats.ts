@@ -87,8 +87,10 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   // ---- coming and going ----
   const typists = () => people.filter((x) => x.from.id.startsWith('keys'))
   const claim = () => { for (const p of [...g.players].reverse()) I.leave(p); I.setPlayers(Math.max(1, people.length)); people.forEach((p, i) => I.join(D.controller(p.from.id), g.players[i])) }
+  /** Whoever comes sits down where a controller is gone. */
+  const relieve = (from: From) => { const p = people.find((x) => x.from.hand === 'gamepad' && !D.pads.connected.some((c) => x.from.id === `pad:${c.index}`)); if (!open || !p || people.some((x) => x.from.id === from.id)) return; p.from = from; claim(); draw(); return p }
   const join = (from: From) => {
-    if (!open || people.length >= o.max || people.some((p) => p.from.id === from.id)) return
+    if (relieve(from) || !open || people.length >= o.max || people.some((p) => p.from.id === from.id)) return
     const p: Person = { from, pick: {}, row: 0, ready: false }; for (const k of keys) { const own = people.length ? -1 : o.picks[k].items.findIndex((x) => x.id === g.save.$picks?.[k] && !x.locked); p.pick[k] = own >= 0 ? own : Math.max(0, o.picks[k].items.findIndex((x, i) => !x.locked && free(k, i, p))) }
     people.push(p); for (const x of people) if (!keys.length) x.ready = false; if (o.bots) bots = Math.max(bots, people.length); soon = 0; claim(); if (people.length > 1) { ui.sound('ui_ok'); eye = people.length - 1 } draw()
   }
@@ -136,8 +138,8 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   const to = (z: typeof zone) => { zone = z; ui.sound('ui_move'); if (z === 'rules') light(begin); else { light(null); eye = z === 'cpu' ? people.length : 0 } draw() }
   layer.press = (m: Move, from: From) => {
     if (from.key === 'KeyJ' && from.hand === 'keyboard') { const right = people.find((x) => x.from.id === 'keys:right'); /* the key that let them in also says that they are ready */ if (!right) share(); else if (right.ready) { right.ready = false; soon = 0; ui.sound('ui_back'); draw() } else ready(right); return true } if (m === 'other') return true
-    const t = typists(), p = people.find((x) => x.from.id === from.id) ?? (from.hand === 'keyboard' && t.length === 1 ? t[0] : from.hand === 'mouse' || from.hand === 'touch' ? people[0] : undefined)
-    if (!p) { if (m === 'ok' || m === 'start') join(from.hand === 'keyboard' ? { hand: 'keyboard', id: 'keys' } : from); return true }
+    const t = typists(), own: From = from.hand === 'keyboard' ? { hand: 'keyboard', id: 'keys' } : from, p = people.find((x) => x.from.id === from.id) ?? (from.hand === 'keyboard' && t.length === 1 ? t[0] : solo || from.hand === 'mouse' || from.hand === 'touch' ? people[0] : undefined) ?? relieve(own)
+    if (!p) { if (m === 'ok' || m === 'start') join(own); return true }
     if (m === 'start') { ready(p); return true } if (m === 'back') { if (p === people[0] && zone !== 'me' && keys.length) to('me'); else leave(p); return true }
     // The first player goes on down: to the computer players, and to the rules.
     if (p === people[0] && zone === 'rules') { const l = below(), i = l.indexOf(layer.at!); if (m === 'up') to(keys.length && cpus() ? 'cpu' : keys.length ? 'me' : 'rules'); else if (m === 'left' || m === 'right') { const e = l[i + (m === 'left' ? -1 : 1)]; if (e) { ui.nav.focus(e) } } else if (m === 'ok') { if (layer.at === begin || i < 0) { if (people.length > 1) ready(p); else start() } else { ui.sound('ui_ok'); layer.at!.dispatchEvent(new CustomEvent('pick')) } } return true }
@@ -149,7 +151,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
     return true
   }
   layer.back = () => { close(); g.paused = false }; ui.put(el); under?.classList.add('ui-under'); ui.nav.open(layer, begin); light(null); if (!keys.length) { zone = 'rules'; light(begin) } S.hints()
-  const stop: (() => void) | undefined = I.joining((c) => c.id.startsWith('keys:') && typists().length ? share() : join({ id: c.id.startsWith('keys') ? 'keys' : c.id, hand: c.id.startsWith('pad') ? 'gamepad' : c.id.startsWith('keys') ? 'keyboard' : 'touch' }))
+  const stop = solo ? undefined /* every device is theirs */ : I.joining((c) => c.id.startsWith('keys:') && typists().length ? share() : join({ id: c.id.startsWith('keys') ? 'keys' : c.id, hand: c.id.startsWith('pad') ? 'gamepad' : c.id.startsWith('keys') ? 'keyboard' : 'touch' }))
   // Whoever pressed Play is in.
   const f = o.first; join(f.hand === 'mouse' ? { hand: 'mouse', id: 'keys' } : f.id.startsWith('keys') ? { hand: 'keyboard', id: 'keys' } : f); ticks = (dt) => { if (soon > 0 && (soon -= dt) <= 0) start() }
   return (dt) => ticks(dt)

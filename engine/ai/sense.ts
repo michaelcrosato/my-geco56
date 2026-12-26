@@ -92,7 +92,7 @@ export class Senses {
     if ((g.clock.tick + this.turn) % 6) return
     const step = dt * 6, e = this.e, S = this.s, hush = S.shadows ? 1 - 0.45 * Math.max(g.sky.now.rain, g.sky.now.wind > 2 ? 0.7 : 0) /* rain and storm cover steps */ : 1; let best: Entity | undefined, bs = Infinity, plain = 0
     for (const t of this.foes()) {
-      if (t === e || !t.alive) continue; const d = Math.hypot(t.pos.x - e.pos.x, t.pos.z - e.pos.z) + Math.abs(t.pos.y - e.pos.y) * 0.5 - (t === this.target ? 3.5 : 0)
+      if (t === e || !t.alive || t.parent) continue; const d = Math.hypot(t.pos.x - e.pos.x, t.pos.z - e.pos.z) + Math.abs(t.pos.y - e.pos.y) * 0.5 - (t === this.target ? 3.5 : 0)
       const view = S.shadows || d < bs ? this.view(t) : 0; if (view) { g.ai.seen(t, view, e); if (d < bs) { bs = d; best = t; plain = view } }
       const loud = S.hearing > 0 && t !== best ? stepNoise(t) * (S.shadows ? under(g, t) * hush : 1) : 0; if (loud && d < loud * S.hearing && (!this.sees || t !== this.target) && !(this.heard && g.time - this.heard.time < 0.45)) this.hear(t.pos, loud, t, 'step')
     }

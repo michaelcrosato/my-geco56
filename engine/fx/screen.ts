@@ -65,7 +65,7 @@ export function explode(g: Game, at: Place, o: ExplodeOptions = {}): Entity[] {
   check(o, 'ExplodeOptions', 'g.explode'); const p = toVec(at, new Vector3(), (x, z) => g.groundAt(x, z), 'g.explode'), r = o.r ?? 4, tags = o.tag === undefined ? null : Array.isArray(o.tag) ? o.tag : [o.tag], found = new Map<Entity, number>()
   const wanted = (e: Entity) => e.alive && e !== o.from && !(o.from?.team && e.team === o.from.team) && (!tags || tags.some((t) => e.is(t)))
   for (const e of g.physics.overlap(p, r)) if (wanted(e) && e.body && (e.body.kind !== 'static' || e.maxHp > 0)) { let d = r; for (const c of e.body.colliders) { const q = c.projectPoint(p, true); if (q) d = q.isInside ? 0 : Math.min(d, Math.hypot(q.point.x - p.x, q.point.y - p.y, q.point.z - p.z)) } found.set(e, d) }
-  for (const e of g.entities) if (!e.body && e.maxHp > 0 && wanted(e) && !found.has(e)) { const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z, Math.max(0, Math.abs(e.pos.y - p.y) - 1.5)); if (d <= r) found.set(e, d) }
+  for (const e of g.entities) if (!e.body && !e.parent && e.maxHp > 0 && wanted(e) && !found.has(e)) { const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z, Math.max(0, Math.abs(e.pos.y - p.y) - 1.5)); if (d <= r) found.set(e, d) }
   const list = [...found].sort((a, b) => a[0].id - b[0].id), hit: Entity[] = [], push = o.push ?? 11
   for (const [e, d] of list) {
     if (o.cover && !g.physics.clear(_v.copy(p).setY(p.y + 0.4).clone(), { x: e.pos.x, y: e.pos.y + 0.6, z: e.pos.z }, [e, ...(o.from ? [o.from] : [])])) continue

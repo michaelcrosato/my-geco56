@@ -155,7 +155,7 @@ export class Bounce {
   ask(seen: Seen, on: Finds): [Work, Work] {
     const { u, s, p } = this, { gpu, quality: Q, post: P } = p, first = seen.picture(true), light = Q.bounce && P.bounce > 0, flags: Flags = { WAYS: Q.taps > 16 ? 2 : 1, CLOSE: 5, WIDE: 3, LIGHT: light, LEVEL: !!gpu.common }; u.depth.value = s.depth.value = seen.depth; u.picture.value = first; s.raw.value = on.around; s.news.value = on.news
     const gather = this.work(Object.values(flags).join(), () => new Work(gpu, { name: 'near things', code: GATHER, common: !!gpu.common, uniforms: u, onto: { raw: { sheet: on.around }, ...(light ? { news: { sheet: on.news } } : {}) }, flags })), settle = this.work(`settled ${light}`, () => new Work(gpu, { name: 'near things, settled', code: SETTLE, uniforms: s, onto: { picture: { sheet: first } }, flags: { LIGHT: light } }))
-    if (gather.ready) this.good = gather; return [gather.ready ? gather : this.good ?? gather, settle] // while another kind of it is being translated the last one goes on
+    if (gather.ready) this.good = gather; const { good } = this; return [good && (!good.o.common || gpu.common) ? good : gather, settle] // while another kind of it is being translated the last one goes on, but not one for rooms where there are none any more
   }
   /** Looks around in what the keeper has just taken. alone: there is no last picture, so all is gathered now. False while the shaders are not there yet. */
   run(seen: Seen, on: Finds, maps: Shared, alone: boolean) {

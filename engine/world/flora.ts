@@ -439,16 +439,10 @@ const STONE: Hook = {
 /// A picture laid on a stone from three sides: w is how much each side counts.
 fn around(t: texture_2d_array<f32>, smp: sampler, q: vec3f, w: vec3f) -> vec4f { return textureSample(t, smp, q.zy, $LAYER) * w.x + textureSample(t, smp, q.xz + 0.3, $LAYER) * w.y + textureSample(t, smp, q.xy + 0.6, $LAYER) * w.z; }`,
   // The colours of a stone are no colours: they say how worn it is, how sheltered, and how high on it.
-  vertex: /* wgsl */`
-    v.wear = in.color; c = o.color;
-#if COPY_COLOR
-    c *= vec4f(in.instanceColor, 1);
-#endif`,
+  vertex: 'v.wear = in.color; c = o.color;',
   world: /* wgsl */`
 #if !LOOSE
     v.over = w.y - groundY(w.xz);
-#elif COPIES
-    v.over = w.y - in.im3.y;
 #else
     v.over = w.y - o.b.w;
 #endif`,

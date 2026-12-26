@@ -35,7 +35,7 @@ export const flightPlugin: Plugin = {
   },
   sceneStart(g) { wakes = new Wakes(g) },
   tick(g, dt) {
-    for (const v of g.vehicles) { if (!v.arms?.length) continue; if (v.player && !v.is('player')) v.addTag('player'); armsTick(g, v, dt); if (v.player && g.inputs.index.has('order') && v.player.input.pressed('order')) order(g, v) }
+    for (const v of g.vehicles) { if (!v.arms?.length) continue; armsTick(g, v, dt); if (v.player && g.inputs.index.has('order') && v.player.input.pressed('order')) order(g, v) }
   },
   frame(g, dt) {
     wakes?.frame(dt)

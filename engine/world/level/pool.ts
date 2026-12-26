@@ -53,9 +53,9 @@ export class Rig {
 }
 /** An entity that is one thing in the pool. Reading its object takes it out, so it can be changed freely. */
 export class Drawn extends Entity {
-  private slot?: PoolSlot
-  constructor(g: Game, o: EntityOptions, key: string, private readonly make: () => Object3D, far = 400, shadow = true) { super(g, o, new Object3D()); this._ob.position.copy(this.pos); this._ob.quaternion.copy(this.quat); this._ob.scale.copy(this.scale); this._ob.updateMatrix(); this.slot = poolOf(g).add(key, make, this._ob.matrix, { far, shadow }) }
-  get object(): Object3D { if (this.slot) { poolOf(this.g).remove(this.slot); this.slot = undefined; for (const c of [...this.make().children]) { c.traverse((x) => { x.castShadow = x.receiveShadow = true }); this._ob.add(c) } } return this._ob }
-  _place(alpha: number) { super._place(alpha); if (this.slot) { this._ob.updateMatrix(); poolOf(this.g).move(this.slot, this._ob.matrix, this._ob.visible) } }
+  private slot?: PoolSlot; private shown = true
+  constructor(g: Game, o: EntityOptions, key: string, private readonly make: () => Object3D, far = 400, shadow = true) { super(g, o, new Object3D()); this._ob.position.copy(this.pos); this._ob.quaternion.copy(this.quat); this._ob.scale.copy(this.scale); this._ob.updateMatrix(); this.slot = poolOf(g).add(key, make, this._ob.matrix, { far, shadow }); this._aside() }
+  get object(): Object3D { if (this.slot) { poolOf(this.g).remove(this.slot); this.slot = undefined; this._back(); for (const c of [...this.make().children]) { c.traverse((x) => { x.castShadow = x.receiveShadow = true }); this._ob.add(c) } } return this._ob }
+  _place(alpha: number) { super._place(alpha); if (this.slot && (this._moved || this.shown !== this._ob.visible)) { this._ob.updateMatrix(); this._ob.matrixWorld.copy(this._ob.matrix); poolOf(this.g).move(this.slot, this._ob.matrix, this.shown = this._ob.visible) } }
   /** @internal */ _dispose() { if (this.slot) { poolOf(this.g).remove(this.slot); this.slot = undefined } }
 }

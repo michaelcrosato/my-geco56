@@ -62,7 +62,7 @@ function shapeOf(md: ModelData): Shape {
 // ---- its surface
 /** What body and glass share. The corners bring color: light that gets there, which lamp it is, how much an edge is worn, which bone. It has bones, but is nobody: black stays black at night. */
 const SHEET: Hook = {
-  name: 'motor', flags: { PEOPLE: 0, GREY: '0.8' }, attrs: 'color: vec4f', vary: 'rest: vec3f, side: vec3f, mark: vec4f',
+  name: 'motor', alike: true, flags: { PEOPLE: 0, GREY: '0.8' }, attrs: 'color: vec4f', vary: 'rest: vec3f, side: vec3f, mark: vec4f',
   defs: /* wgsl */`
 fn grain(q: vec2f) -> vec2f { return (textureSample(uNoise, uNoiseS, q).rg - 0.5) * 1.8 + 0.5; }
 fn spread(p: vec3f, n: vec3f) -> vec2f { let a = abs(n); return select(select(p.xy + 3.7, p.zy, a.x > a.z), p.xz, a.y > 0.62) + m.uSeed; }

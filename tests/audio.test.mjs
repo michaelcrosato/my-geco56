@@ -139,7 +139,33 @@ test('recordings begin with their sound, not with the room before it', async () 
 test('while the game is held a screen of its own can be heard, and the world cannot', async () => {
   const s = await play(`g.box({ pos: [0, 0, 0] })`); const r = await s.eval((g) => { const before = g.sfx('coin').bus; g.ui.hold(); return [before, g.sfx('gem').bus, g.sfx('hit', { at: [0, 1, 2] }).bus, g.audio.mixer.held] }); assert.deepEqual(r, ['sfx', 'ui', 'sfx', true]); assert.deepEqual(await s.errors(true), []); await s.close()
 })
-
+test('loops step back while nobody hears them: forty torches leave room for steps, and each is heard by whoever comes near', async () => {
+  const s = await play(`g.plane({ size: 200 }); const hero: any = g.player.entity = g.add(new THREE.Object3D(), { pos: [0, 0, 0] }); g.camera.follow(hero, 'third'); g.state.torches = Array.from({ length: 40 }, (_, i) => g.sfx('campfire', { at: [Math.sin(i) * (24 + i), 0, Math.cos(i) * (24 + i)], loop: true, range: 50 }))`, { tool: { quality: 'low' } }); await s.run(0.5)
+  const r = await s.eval(async (g) => {
+    const { torches } = g.state, { sounds } = g.audio.mixer, heard = (t) => (t.emitter?.heard ?? 0) > 0.5, last = torches[39], loops = () => [...sounds].filter((x) => x._loop).length, out = { loops: loops() }
+    for (let i = 0; i < 20; i++) { g.sfx(i % 5 ? 'footstep_stone' : 'explosion', { at: g.player.entity }); await __geco.run(0.2) } out.lost = g.audio.log.filter((h) => h.name === 'footstep_stone' && h.lost).length; out.on = torches.every((t) => t.playing); out.far = heard(last)
+    g.player.entity.pos.set(Math.sin(39) * 63, 0, Math.cos(39) * 63); await __geco.run(1.5); out.near = heard(last); last.stop(); await __geco.run(1); out.out = [last.playing, sounds.has(last)]; return out
+  })
+  assert.ok(r.loops > 3 && r.loops <= 9 && r.lost < 3, JSON.stringify(r)); assert.deepEqual({ ...r, loops: 0, lost: 0 }, { loops: 0, lost: 0, on: true, far: false, near: true, out: [false, false] }); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('the echo of a place goes with it, and so do the loops of its screens', async () => {
+  const s = await play(`g.plane({ size: 60 }); for (const p of g.players) { const h: any = p.entity = g.add(new THREE.Object3D(), { pos: [p.index * 4, 0, 0] }); p.camera.follow(h, 'third') }
+    if (g.players.length < 2) { g.box({ pos: [0, 4, 0], size: [30, 1, 30], name: 'roof' }); for (const [x, z] of [[8, 0], [-8, 0], [0, 8], [0, -8]]) g.box({ pos: [x, 2, z], size: [x ? 1 : 17, 4, z ? 1 : 17], name: 'wall' }) }`, { config: `controls: ['jump'], players: { min: 1, max: 2, split: true }`, tool: { quality: 'medium' } }), now = () => s.eval((g) => [g.audio.roomNow, [...g.audio.mixer.sounds].filter((x) => x._loop && x.playing).map((x) => x.name)])
+  await s.run(3); await s.eval((g) => { g.paused = true; g.sfx('hum', { loop: true }); g.paused = false }); await s.run(0.1); const [room, on] = await now(); assert.notEqual(room, 'none'); assert.deepEqual(on, ['hum'])
+  await s.eval((g) => { g.inputs.setPlayers(2); return g.restart(0) }); await s.run(3); assert.deepEqual(await now(), ['none', []], 'two people under the sky')
+  // However often it changes, only the last one is still wired up.
+  assert.equal(await s.eval(async (g) => { const { graph, bank } = g.audio.mixer, { roomIn } = graph, on = new Set(), { connect, disconnect } = roomIn; roomIn.connect = (n) => { on.add(n); return connect.call(roomIn, n) }; roomIn.disconnect = (n) => { on.delete(n); disconnect.call(roomIn, n) }
+    for (const kind of ['room', 'tunnel', 'room']) { g.audio.reverb(kind); while (bank.busy) bank.work(50); await new Promise((r) => setTimeout(r, 700)) } return on.size }), 1); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('every round begins with its own music, calm; what plays gets softer when it is asked to', async () => {
+  const s = await play(`g.state.on = true`, { config: `music: { style: 'folk' }` }), now = () => s.eval((g) => { const c = g.audio.music.cur; return [c.id, c.volume, c.band.level] }), again = async () => { await s.eval((g) => g.restart(0)); await s.run(0.5) }; await s.run(0.5); assert.deepEqual(await now(), ['folk', 1, 0.5])
+  await s.eval((g) => { g.music.mood(1); g.music({ style: 'folk' }, { volume: 0.3 }) }); assert.deepEqual(await now(), ['folk', 0.3, 1]); await again(); assert.deepEqual(await now(), ['folk', 1, 0.5])
+  await s.eval((g) => { g.music({ style: 'chiptune' }) }); await s.run(0.2); assert.equal((await now())[0], 'chiptune'); await again(); assert.equal((await now())[0], 'folk', 'the music of the last fight does not go on'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('behind the title only its menu is heard', async () => {
+  const s = await play(`g.plane({ size: 60 }); g.camera.follow([0, 0, 0], 'third'); const b = g.box({ pos: [0, 3, 0], tag: 'b' }); g.ambience('forest'); g.audio.engine('kart', { at: b }); g.sfx('skid', { at: b, loop: true }).set({ volume: 1 }); g.every(0.2, () => g.emit('jump', b))`, { live: true, tool: { scene: undefined } }), world = () => s.page.waitForFunction(() => { const { audio: a, sceneName } = window.__geco.g; return a.ctx.state === 'running' && a.mixer.time > 1.5 && [sceneName, Math.round(a.mixer.graph.worldGain.gain.value * 10) / 10] }, null, { timeout: 60000 }).then((x) => x.jsonValue())
+  await s.page.waitForFunction(() => window.__geco?.g?.sceneName === 'title'); await s.page.mouse.click(5, 5); assert.deepEqual(await world(), ['title', 0]); await s.eval((g) => { g.ui.shell.start() }); await s.page.waitForFunction(() => window.__geco.g.sceneName === 'play' && window.__geco.g.time > 1); assert.deepEqual(await world(), ['play', 1]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('an arrangement of a game\'s own: from one of ours, with other players, in three, as loud as the rest, and its players are packed', async () => {
   const s = await play(`g.music({ style: 'lane' })`, { config: `styles: { lane: { like: 'folk', bpm: 96, keys: ['D'], without: ['banjo', 'clap'], parts: [{ inst: 'celesta', role: 'melody', on: 'A', gain: 0.7 }, { inst: 'musicbox', role: 'arp', play: '0.2.4.', mood: [0, 0.6] }] }, quay: { like: 'lane', meter: 3, form: 'iAB', chords: { A: ['I|bVII|IV|I'], B: 'vi|IV|V7sus4|V' }, tune: { cells: ['x---xx', 'x-x-x-'], cellsB: ['x---x-'] } } }` })
   await s.run(0.2); const r = await s.eval(async (g) => {

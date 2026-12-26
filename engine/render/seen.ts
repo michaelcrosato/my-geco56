@@ -22,8 +22,8 @@ export const squares = (w: number, h: number): [number, number] => [Math.ceil(w 
 
 export class Seen {
   /** Where the eye stood, where it looked, and when. */ readonly from = new Matrix4(); readonly at = new Vector3(); readonly dir = new Vector3(); /** The ground as it was seen: E.ground in gpu/globals.ts. */ readonly ground = new Vector3(); w = 0; h = 0; time = -1; cuts = -1; /** @internal the recording it was last used in */ frame = 0
-  /** Pictures in a row since the first one or the last cut, and since the eye moved. */ row = 0; still = 0; /** Is there a last picture? */ kept = false
-  private pictures: Sheet[] = []; private metres?: Sheet; private pyramid?: Sheet; private turn = 0
+  /** How far the eye has gone since the last picture. */ gone = 0; /** Pictures in a row since the first one or the last cut, and since the eye moved. */ row = 0; still = 0; /** Is there a last picture? */ kept = false; /** In which picture of the row its nearest and farthest depths were found out, and how wide and high a metre was then, one metre away. */ deepened = -1; readonly scale: [number, number] = [1, 1]
+  private pictures: Sheet[] = []; private metres?: Sheet; private pyramid?: Sheet; private turn = 0; private lights: Sheet[] = []; private said = 0; /** After which cut its light meter began. */ metered = -1
   constructor(readonly gpu: Gpu) {}
   /** The width and height of what is half as wide and high. */ get small(): [number, number] { return [half(this.w), half(this.h)] }
   /** Two take turns. made: the one that is written now, not that of the last picture. It has some room to spare to the right of what is in it and below each of its halves. */
@@ -31,8 +31,12 @@ export class Seen {
   get depth() { const [w, h] = this.small; return this.metres ??= this.gpu.pictures.sheet('last depth', w, h, 'rg32float', { storage: true, hard: true }) }
   get deep() { const [w, h] = this.small; return this.pyramid ??= this.gpu.pictures.sheet('last depths', w, h, 'rg32float', { storage: true, hard: true, mips: Math.floor(Math.log2(Math.max(w, h))) + 1 }) }
   /** From here on what was written is the last picture. */ next() { this.turn ^= 1; this.kept = true }
-  /** Forgets it all and gives the room back. */
-  drop() { for (const s of [...this.pictures, this.metres, this.pyramid]) s?.dispose(); this.pictures = []; this.metres = this.pyramid = undefined; this.kept = false }
+  /** Its light meter: what it said last, and what it says now. Every eye gets used to the light by itself, and goes on with that in a picture of another size. */
+  meter(): [Sheet, Sheet] { while (this.lights.length < 2) this.lights.push(this.gpu.pictures.sheet('meter', 1, 1, 'rgba16float', { hard: true })); const [a, b] = this.lights; return (this.said ^= 1) ? [a, b] : [b, a] }
+  /** Forgets the last picture and gives the room back. */
+  drop() { for (const s of [...this.pictures, this.metres, this.pyramid]) s?.dispose(); this.pictures = []; this.metres = this.pyramid = undefined; this.kept = false; this.deepened = -1; this.w = this.h = 0 }
+  /** Nobody looks through this eye any more. */
+  end() { this.drop(); for (const s of this.lights) s.dispose(); this.lights = [] }
 }
 
 part('rooms', /* wgsl */`
@@ -104,6 +108,6 @@ export class Keeper {
   /** The nearest and farthest depths, copy by copy. */
   deepen(s: Seen) {
     const sheet = s.deep, [w, h] = s.small, { finer } = this; finer.value = sheet; const [first, more] = this.reducing ??= [true, false].map((FIRST) => new Work(this.p.gpu, { name: 'last depths', code: REDUCE, uniforms: FIRST ? {} : { finer }, onto: { deep: { sheet, mip: 0 } }, flags: { FIRST } }))
-    first.onto.deep.sheet = more.onto.deep.sheet = sheet; this.p.work(first, squares(w, h)); for (let i = 1; i < sheet.tex.mipLevelCount; i++) { finer.mip = i - 1; more.onto.deep.mip = i; this.p.work(more, squares(Math.max(1, w >> i), Math.max(1, h >> i))) }
+    s.deepened = first.ready && more.ready ? s.row : -1; first.onto.deep.sheet = more.onto.deep.sheet = sheet; this.p.work(first, squares(w, h)); for (let i = 1; i < sheet.tex.mipLevelCount; i++) { finer.mip = i - 1; more.onto.deep.mip = i; this.p.work(more, squares(Math.max(1, w >> i), Math.max(1, h >> i))) }
   }
 }

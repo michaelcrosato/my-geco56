@@ -51,6 +51,9 @@ export class Clock {
   /** @internal Gives back what forgets every timer and tween made from now on. */
   mark() { const n = this.seq, old = new Set(this.tweens); return () => { for (const j of this.jobs) if (j.seq >= n) j.dead = true; for (const t of this.tweens) if (!old.has(t)) t.dead = true } }
 
+  /** @internal Timers that fn begins are the engine's own, whichever way it does so: how a body goes away is no part of a mission that ends meanwhile. */
+  own(fn: () => void) { const n = this.seq; fn(); for (const j of this.jobs) if (j.seq >= n) j.open = false }
+
   /** Calls fn once after some seconds. */
   after(seconds: number, fn: () => void, open = false): Handle { return this.add(seconds, 0, fn, open) }
   /** Calls fn again and again, first after one interval. */

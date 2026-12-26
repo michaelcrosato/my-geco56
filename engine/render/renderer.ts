@@ -1,4 +1,4 @@
-import { Box3, type BufferGeometry, Color, DataUtils, HemisphereLight, Matrix4, type Mesh, PerspectiveCamera, type Scene, type Texture, Vector3 } from 'three'
+import { Box3, type BufferGeometry, Color, DataUtils, HemisphereLight, Matrix4, type Mesh, PerspectiveCamera, Quaternion, type Scene, type Texture, Vector3 } from 'three'
 import { card, reopen } from '../gpu/card'
 import { Gpu } from '../gpu/gpu'
 import { Sight } from '../gpu/draw'
@@ -13,10 +13,11 @@ import { clamp, damp, fxRng, toColor, toVec, type Place, type Tint } from '../co
 import { GLOBALS, setColor } from '../gpu/globals'
 import { LOOKS, type LookDef } from './looks'
 import { effect } from './passes'
+import { lent, turned } from './spent'
 import { face, Pipeline, POST_DEFAULTS, QUALITIES, type PostSettings, type Quality, type View } from './pipeline'
 import type { Shine } from './lights'
-import { CameraRig } from './camera'
-import { Halos } from './halos'
+import { CameraRig, drawnAt } from './camera'
+import { Halos, HALOS } from './halos'
 import { cone, CONES, placeCone, Sun, type ConeShadow } from './sun'
 import { Surroundings } from './surroundings'
 import { t } from '../ui/lines'
@@ -53,6 +54,7 @@ export class Lamp {
   remove() { this.alive = false }
 }
 
+const _at = new Vector3(), _turn = new Quaternion()
 /** Up to so many page pixels a screen counts as small: phones and small windows. */
 const SMALL = 1.05e6
 export interface PaintOptions {
@@ -96,34 +98,36 @@ export class Render {
   /** Sun strength and sky light as the sky set them, before the look changes them. */
   sunPower = 3; ambient = 1
   private halos!: Halos; private around: Surroundings
-  private slow = 0; private scale = 1; private lean = 0; /** The picture is as coarse as it may get. */ private tight = false; private least = 1; private _v = new Vector3()
+  private slow = 0; private scale = 1; private lean = 0; /** So long it has to run well before something comes back, and how many seconds ago that was. */ private trust = 4; private back = Infinity; /** The picture is as coarse as it may get. */ private tight = false; private least = 1; private _v = new Vector3()
   constructor(readonly g: Game) {
     const c = card(); this.canvas = c.canvas; this.canvas.className = 'geco-canvas'; g.root.prepend(this.canvas)
     this.gpu = new Gpu(c); this.gpu.patient = !!g.tool.hold; this.pipeline = new Pipeline(this.gpu); this.pipeline.sun = this.sun; this.pipeline.shades = this.shades; this.halos = new Halos(); this.around = new Surroundings(this.gpu, this.pipeline)
     this.software = c.software; this.pipeline.look = () => this.switches(); this.setQuality(g.tool.quality ?? g.save.$quality ?? c.name)
-    addEventListener('resize', () => this.resize()); this.resize()
+    addEventListener('resize', () => this.resize()); new ResizeObserver(() => { this.stale = true }).observe(g.root); this.resize()
     this.watch(); this.gpu.early()
   }
-  /** The card is lost, and another has not taken its place yet. */ gone = false; private taken = false
+  /** The card is lost, and no other shows the game yet: time stands still. */ gone = false; /** @internal There is none to draw on. */ off = false; private taken = false; private losses = 0
   private watch() { void this.gpu.device.lost.then((i) => { if (i.reason !== 'destroyed' || this.taken) void this.repair(i.message) }) }
   /** Drivers crash, laptops change to their other card, and phones take the memory of pages that nobody looks at. The game stands still, asks for a card again, sends it what it needs and goes on. */
   private async repair(why: string) {
-    const { g } = this; this.gone = true; this.taken = false; warn(`The graphics card was lost (${why || 'no reason given'}). The game asks for it again.`, 'If that happens often, it is usually too much memory: fewer or smaller textures.')
+    const { g } = this, turn = ++this.losses, late = () => { if (turn === this.losses) return false; sign.remove(); return true } /* the next one is lost as well: whoever asks for another goes on */; this.gone = this.off = true; this.taken = false; warn(`The graphics card was lost (${why || 'no reason given'}). The game asks for it again.`, 'If that happens often, it is usually too much memory: fewer or smaller textures.')
     const sign = document.createElement('div'); sign.className = 'geco-lost'; sign.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#0008;color:#fff;font:500 18px system-ui,sans-serif;opacity:0;transition:opacity .3s 1s;z-index:9'; sign.textContent = t`The picture stopped. It comes back in a moment.`; g.root.append(sign); void sign.offsetWidth; sign.style.opacity = '1'
     this.pipeline.rest(); if (!await reopen()) { sign.innerHTML = `<div style="text-align:center"><p>${t`The graphics card did not come back.`}</p><button style="font:inherit;padding:10px 24px;border:0;border-radius:99px">${t`Load the game again`}</button></div>`; sign.querySelector('button')!.onclick = () => location.reload()
       while (!await reopen(5)) await new Promise((r) => setTimeout(r, 5000)) } // a browser that has seen two crashes gives a page no card for some minutes: then the game goes on all the same
-    this.gpu.start(); this.watch(); this.setQuality(g.tool.quality ?? g.save.$quality ?? this.gpu.card.name); await g.assets.resend(); this.gpu.pictures.repaint(); g.hook('card'); this.gone = false; sign.remove(); g.emit('card')
+    this.gpu.start(); this.watch(); this.software = this.gpu.card.software; this.setQuality(g.tool.quality ?? g.save.$quality ?? this.gpu.card.name); await g.assets.resend(); if (late()) return; this.gpu.pictures.repaint(); g.hook('card'); this.off = false
+    if (!g.tool.hold && !this.pipeline.unseen) await this.warm() /* or a player would go on among foes whose shaders are not there yet */; if (late()) return; this.gone = false; sign.remove(); g.emit('card')
   }
   /** @internal Takes the card away, as a crash would, and resolves when the game has another one: for tests. */
   async lose() { this.taken = true; const was = this.gpu.device; was.destroy(); while (this.gone || this.gpu.device === was) await new Promise((r) => setTimeout(r, 20)) }
   get quality() { return this.pipeline.quality }
   /** 'low', 'medium', 'high' or 'ultra'. Chosen for the device unless the player sets it. */
   setQuality(name: string) {
-    const q = pickNamed(QUALITIES, name, 'quality', 'setQuality'); this.full = this.pipeline.quality = this.gpu.card.kind === 'webgl2' ? { ...q, msaa: 0 } : this.software ? { ...q, air: [Math.min(q.air[0], 7000), Math.min(q.air[1], 56)] } : q; this.lean = 0; this.scale = 1; this.pipeline.turn('SOFT', q.taps > 6); this.resize()
-    if (!q.msaa && !this.software && this.gpu.card.kind === 'webgpu' && this.canvas.width * this.canvas.height < 4.5e5) this.full = { ...this.full, msaa: 4 } // so few pixels that any device can take several samples of each
-    this.afford()
+    const q = pickNamed(QUALITIES, name, 'quality', 'setQuality'); this.full = this.pipeline.quality = this.gpu.card.kind === 'webgl2' ? { ...q, msaa: 0 } : this.software ? { ...q, air: [Math.min(q.air[0], 7000), Math.min(q.air[1], 56)] } : q; this.lean = 0; this.scale = 1; this.trust = 4; this.back = Infinity; this.pipeline.turn('SOFT', q.taps > 6); this.resize()
+    this.fine(); this.afford()
   }
-  private full!: Quality
+  /** Where there are so few pixels that any device can take several samples of each, it does. All shaders hang on that: so it is only looked at before a scene is shown, and a page that has no size yet says nothing. */
+  private fine() { const n = this.canvas.width * this.canvas.height / this.scale ** 2, msaa = n > 1e4 && n < 4.5e5 ? 4 : 0; if (!QUALITIES[this.full.name].msaa && !this.software && this.gpu.card.kind === 'webgpu' && msaa !== this.full.msaa) this.full = { ...this.full, msaa } }
+  private full!: Quality; /** The focus as the camera has set it last. */ private sharp = POST_DEFAULTS.focus
   /** Quality, less what a device that cannot keep up gives up for a sharp picture: finer shadows and light in the air first, then their reach, contact shadows and blur. */
   private afford() {
     const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, bounce: f.bounce && n < 1, mirrors: f.mirrors && n < 1, air: n > 1 ? [0, 0] : n ? [Math.min(f.air[0], 5184), Math.min(f.air[1], 48)] : f.air, swell: n > 1 ? [0, 0] : n ? [Math.min(f.swell[0], 128), Math.min(f.swell[1], 2)] : f.swell, ao: f.ao && n < 2, dof: f.dof && n < 2 } : f
@@ -131,7 +135,7 @@ export class Render {
   }
   /** Puts every number of the picture back to what the look says, with changes on top. */
   private repaint(post: Partial<PostSettings> = {}) {
-    const P = this.pipeline, l = this.look; Object.assign(P.post, structuredClone(POST_DEFAULTS), structuredClone(l.post), structuredClone(post))
+    const P = this.pipeline, l = this.look; this.sharp = POST_DEFAULTS.focus; Object.assign(P.post, structuredClone(POST_DEFAULTS), structuredClone(l.post), structuredClone(post))
     P.lamplight = l.lamplight && { to: Object.fromEntries(Object.entries(l.lamplight).filter(([k]) => !(k in post))), from: structuredClone(P.post) }
   }
   /** The art direction. Pass a name, and changes on top if you like. */
@@ -143,15 +147,15 @@ export class Render {
   }
   resize() {
     const r = this.g.root.getBoundingClientRect(), w = this.width = Math.max(1, Math.round(r.width || innerWidth)), h = this.height = Math.max(1, Math.round(r.height || innerHeight)), q = this.pipeline.quality
-    const own = devicePixelRatio || 1; let pr = Math.min(own, 2) * q.scale * this.scale; pr = Math.min(pr, Math.sqrt((this.software ? Math.min(q.maxPixels, 3.7e5) : q.maxPixels) / (w * h))) // where the processor draws, half a million take it a second
+    const own = this.own = devicePixelRatio || 1; this.stale = false; let pr = Math.min(own, 2) * q.scale * this.scale; pr = Math.min(pr, Math.sqrt((this.software ? Math.min(q.maxPixels, 3.7e5) : q.maxPixels) / (w * h))) // where the processor draws, half a million take it a second
     // Less than a pixel for each pixel of the page shows as stairs next to the sharp text: small screens never get less, whatever has to be saved elsewhere.
     this.least = Math.min(1, own); this.tight = !this.software && w * h <= SMALL && pr <= this.least + 1e-3; if (this.tight || this.software && w * h <= 3.7e5) pr = Math.max(pr, this.least)
     // A device that cannot keep up must not get a second set of pictures to draw on beside the first.
-    const now = [pr, w, h, q.msaa].join(); if (now !== this.sized) { this.sized = now; this.pipeline.drop(); this.canvas.width = Math.max(1, Math.floor(w * pr)); this.canvas.height = Math.max(1, Math.floor(h * pr)) }
+    const now = [pr, w, h, q.msaa, q.rays].join(); if (now !== this.sized) { this.sized = now; this.pipeline.drop(); this.canvas.width = Math.max(1, Math.floor(w * pr)); this.canvas.height = Math.max(1, Math.floor(h * pr)) }
     this.pipeline.across = w; this.canvas.style.width = '100%'; this.canvas.style.height = '100%'
     this.g.emit('resize', w, h)
   }
-  private sized = ''; private missed = 0
+  private sized = ''; private missed = 0; /** The page has laid it out anew, and pixels of the page for each of its own: a window that goes to another display says nothing of that. */ private stale = false; private own = 1
   /** Picture pixels per page pixel. */ get density() { return this.canvas.width / Math.max(1, this.width) }
   /** One map for the sun on a weak device, where the eye is far from what throws the shadows. Without the second one there is room for more pixels in it. */
   private fitSun() { const q = this.pipeline.quality; this.sun.size = q.shadow * (this.sun.single ? 1.5 : 1) }
@@ -162,25 +166,28 @@ export class Render {
    */
   soon(shaders: [Shader, Canvas][] | null, run: () => void) {
     const { pipeline } = this, there = () => shaders ? pipeline.there(...shaders) : !this.warming
-    if (shaders && (this.g.tool.hold || this.gone || there() && !this.due.length)) run(); else this.due.push({ there, run, scene: !shaders })
+    if (shaders && (this.g.tool.hold || this.off || there() && !this.due.length)) run(); else this.due.push({ there, run, scene: !shaders })
   }
   /** @internal A scene is made ready and nothing of it has been shown. */ warming = false
   /** all: also what still has to wait for its shaders. */
   settle(all = false) { while (this.due.length && (all || this.due[0].there())) guard('render', this.due.shift()!.run) }
-  /** @internal Gets the shaders of a scene ready before it is shown. For players only: tools wait for each shader where it is needed. */
-  async warm(first = false) {
+  private rehearsed = Promise.resolve()
+  /** @internal Gets the shaders of a scene ready before it is shown. For players only: tools wait for each shader where it is needed. One after the other: a scene may be left while it is made ready for a new card. */
+  warm(first = false): Promise<void> { return this.rehearsed = this.rehearsed.then(() => this.rehearse(first)) }
+  private async rehearse(first: boolean) {
     if (this.software) { this.pipeline.release(); return } this.warming = true; const most = first ? 15000 : 6000
-    try {
-      this.resize(); await Promise.race([Promise.all(this.gpu.pending()), new Promise((r) => setTimeout(r, most))]) /* what paints the sky was asked for long ago */; mark('painters')
+    try { for (let on: GPUDevice | undefined; this.off || on !== this.gpu.device;) { // once more for another card, if this one is lost meanwhile
+      while (this.off) await new Promise((r) => setTimeout(r, 50)); on = this.gpu.device
+      this.fine(); this.afford(); await Promise.race([Promise.all(this.gpu.pending()), new Promise((r) => setTimeout(r, most))]) /* what paints the sky was asked for long ago */; mark('painters')
       this.g._frame(1 / 60, 1, false) /* the sky, the plants, the lamps and the cameras take their places */; this.g._frame(1 / 60, 1, false) /* and only now rooms and people know who can see them */; this.settle(); this.last = {}; const cam = this.rigs[0].three; cam.updateMatrixWorld()
       await this.pipeline.warm(() => { this.draw(0, true); for (const d of this.due) if (d.scene) guard('render', d.run) /* it is done once more when all is there */ }, this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as View, loading.shaded, most)
-    } catch { /* then they are translated when first drawn */ } finally { this.warming = false; this.settle() }
+    } } catch { /* then they are translated when first drawn */ } finally { this.warming = false; this.settle() }
   }
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = null; s.environment = null; s.environmentIntensity = 1; this.around.from(null)
-    this.better = undefined; this.gpu.clockNow = 0 /* what is painted while the scene is built does not come late */; this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = this.pipeline.after.length = 0; this.pipeline.coming.clear(); this.pipeline.cut(); this.pipeline.leave(); this.gpu.turnOver()
-    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.reach = 0; this.sunPower = 0; this.ambient = 1
+    this.better = undefined; this.gpu.clockNow = 0 /* what is painted while the scene is built does not come late */; this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = 0; turned(); this.pipeline.coming.clear(); this.pipeline.cut(); this.pipeline.leave(); this.gpu.turnOver()
+    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.reach = 0; this.sunPower = 0; this.ambient = 1; this.pipeline.dim = 1; this.pipeline.room = 0
     s.add(this.sun)
     this.repaint(this.g.config.post) // what a scene did to the picture ends with it
     this.rigs.length = 0; this.rigs.push(new CameraRig(this.g)); this.split(1)
@@ -203,11 +210,12 @@ export class Render {
   }
   /**
    * Lets the graphics card paint a picture from a few lines of WGSL, for any material to wear: map: g.render.paint('tiles', 256, 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … }').
-   * uv runs from 0 to 1 from the top left. Values come along as { heat: { value: 1 } } and are read as m.heat; after a change picture.again() paints it anew.
+   * uv runs from 0 to 1 from the top left. Values come along as { heat: { value: 1 } } and are read as m.heat; after a change picture.again() paints it anew. It ends with the scene, unless the next one shows it too.
    */
   paint(name: string, size: number | [number, number], code: string, uniforms: Uniforms = {}, o: PaintOptions = {}): Sheet & { again(): void } {
     check(o, 'PaintOptions', 'g.render.paint'); const [w, h] = typeof size === 'number' ? [size, size] : size, x = effect(name, code, uniforms), s = this.gpu.pictures.sheet(name, w, h, o.hdr ? 'rgba16float' : o.data ? 'rgba8unorm' : 'rgba8unorm-srgb', { mips: Math.floor(Math.log2(Math.max(w, h))) + 1, repeat: o.repeat ?? true, aniso: this.quality.anisotropy })
-    s.again = () => { this.pipeline.paint(x, s); this.gpu.pictures.halve(s.tex) }; this.soon([[x, face(s)]], s.again); return s as Sheet & { again(): void }
+    s.again = () => { if (!s.card) return; this.pipeline.paint(x, s); this.gpu.pictures.halve(s.tex) }; s.missed = () => { s.anew(); lent(s); this.due.push({ there: () => this.pipeline.there([x, face(s)]), run: s.again!, scene: false }) } /* a picture is being recorded just now */
+    lent(s); this.soon([[x, face(s)]], s.again); return s as Sheet & { again(): void }
   }
   /** An effect of your own over the finished picture, in WGSL: g.render.over('heat', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { … textureSampleLevel(tMap, tMapS, uv, 0) … }', { k }). tMap is the picture so far. visible = false switches it off; it ends with the scene. */
   over(name: string, code: string, uniforms: Uniforms = {}): Shader { const x = effect(name, code, { tMap: { value: null }, ...uniforms }); this.pipeline.after.push(x); return x }
@@ -231,18 +239,20 @@ export class Render {
     this.lamps.push(l); return l
   }
   private updateLamps(dt: number) {
-    const eye = this.rigs[0].three.position, list = this.lamps, P = this.pipeline, S = P.shines, C = P.cones; S.length = C.length = 0
+    const list = this.lamps, P = this.pipeline, S = P.shines, C = P.cones, near = (l: Lamp) => { let d = Infinity; for (const r of this.rigs) d = Math.min(d, r.three.position.distanceToSquared(l._w)); return d } /* to whoever stands nearest: everybody's view counts */, nearest = (a: Lamp, b: Lamp) => near(a) - near(b); S.length = C.length = 0
     for (let i = list.length - 1; i >= 0; i--) if (!list[i].alive || (list[i].on && !list[i].on!.alive)) list.splice(i, 1)
-    this.halos.begin(); const dark: Lamp[] = []
+    const dark: Lamp[] = [], glow: Lamp[] = []
     for (const l of list) {
-      if (l.on) l._w.copy(l.pos).applyQuaternion(l.on._ob.quaternion).add(l.on._ob.position); else l._w.copy(l.pos)
-      if (l.flicker) l._f += (1 - l.flicker * 0.5 * fxRng.next() - l._f) * Math.min(1, dt * 14); const lit = l.enabled && l.power > 0; l._level = clamp(l._level + (lit ? dt * 12 : -1)); if (!lit) continue
-      if (l.glow) this.halos.add(l._w, l.color, Math.min(4, 1.3 * l.power * l._f), 0.35 + l.range * 0.11)
+      if (l.on) { const { _ob: o, parent } = l.on; if (parent) { o.getWorldPosition(_at); o.getWorldQuaternion(_turn) } else { _at.copy(o.position); _turn.copy(o.quaternion) } l._w.copy(l.pos).applyQuaternion(_turn).add(_at) } else l._w.copy(l.pos)
+      l._d.copy(l.dir).normalize(); if (Number.isNaN(l._w.x + l._w.y + l._w.z + l._d.x + l._d.y + l._d.z + l.range + l.color.r + l.color.g + l.color.b)) { warn('A lamp is nowhere: one of its numbers (pos, dir, range, color) is NaN, so it does not shine.', 'Look for 0 / 0 or a missing number in what moves it.'); continue }
+      if (l.flicker || l._f < 1) l._f += ((l.flicker ? 1 - l.flicker * 0.5 * fxRng.next() : 1) - l._f) * Math.min(1, dt * 14); const lit = l.enabled && l.power > 0; l._level = clamp(l._level + (lit ? dt * 12 : -1)); if (!lit) continue
+      if (l.glow) glow.push(l)
       const s = l._shine; s.power = l.power * (l.cone ? 60 : 14) * l._f * l._level; s.range = l.range; s.box = l.room; s.shade = -1; s.dir = undefined; s.decay = 2
-      if (l.cone) { l._d.copy(l.dir); if (l.on) l._d.applyQuaternion(l.on._ob.quaternion); s.dir = l._d; s.outer = Math.min(1.5, l.cone / 2); s.inner = s.outer * 0.4; s.torch = l.beam; s.decay = 1.6; if (l.shadow) dark.push(l) }
+      if (l.cone) { if (l.on) l._d.applyQuaternion(_turn); s.dir = l._d; s.outer = Math.min(1.5, l.cone / 2); s.inner = s.outer * 0.4; s.torch = l.beam; s.decay = 1.6; if (l.shadow) dark.push(l) }
       S.push(s)
     }
-    this.halos.end(); dark.sort((a, b) => a._w.distanceToSquared(eye) - b._w.distanceToSquared(eye)) // a street full of headlamps: the nearest ones cast shadows
+    if (glow.length > HALOS) glow.sort(nearest); this.halos.begin(); for (const l of glow.slice(0, HALOS)) this.halos.add(l._w, l.color, Math.min(4, 1.3 * l.power * l._f), 0.35 + l.range * 0.11); this.halos.end()
+    if (dark.length > CONES) dark.sort(nearest) // a street full of headlamps: the nearest ones cast shadows
     dark.slice(0, CONES).forEach((l, i) => { const c = l._cone ??= cone(); placeCone(l._w, l._d, l._shine.outer!, l.range, c); l._shine.shade = i; C.push(c) })
   }
   /** Metres up to which the sun throws shadows. 0: as far as the device affords. The sky sets it: g.sky({ shadows: 600 }). */ reach = 0
@@ -265,27 +275,29 @@ export class Render {
   }
   /** @internal */ draw(dt: number, now = !!this.g.tool.hold) {
     // The card is behind: one more picture would only make all of them later, and the hands of the player with them.
-    if (this.gone || !now && this.gpu.waiting > 2) { this.missed += dt; return } dt += this.missed; this.missed = 0
+    if (this.off || !now && this.gpu.waiting > 2) { this.missed += dt; return } dt += this.missed; this.missed = 0
     this.gpu.clockNow = this.g.time; if (this.due.length && !this.warming) this.settle(); if (this.better && !this.gpu.pending(true).length) { const f = this.better; this.better = undefined; guard('render', f) }
-    this.measure(dt) // before drawing: changing the size empties the canvas
+    this.measure(dt); if (this.stale || this.own !== (devicePixelRatio || 1)) this.resize() // before drawing: changing the size empties the canvas
     this.switches()
-    const { pipeline } = this; pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1); pipeline.glow = this.g.save.$hdr ?? true
+    const { fog: mist, environment, overrideMaterial } = this.g.scene; if (mist) warn('scene.fog is not drawn.', 'Haze over all of the land: g.sky({ haze: 2 }). A bank of fog: g.mist({ at, size }).'); if (environment) warn('scene.environment is not looked at.', 'Give that picture to g.render.setEnvironment(texture), after g.sky().'); if (overrideMaterial) warn('scene.overrideMaterial is not drawn.', 'Give the things themselves another material, or e.tint(colour).')
+    const { pipeline } = this, given = pipeline.post as any; for (const k in given) { const v = given[k]; if (!(Array.isArray(v) ? v.some(Number.isNaN) : Number.isNaN(v ?? NaN))) continue; warn(`post.${k} is ${v}, which would leave nothing of the picture.`, 'Look for 0 / 0 or a missing number in what sets it. It was put back to what is usual.'); given[k] = structuredClone((POST_DEFAULTS as any)[k]) }
+    pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1); pipeline.glow = this.g.save.$hdr ?? true
     const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
     if (this.gpu.turns.NEAR || this.gpu.turns.SHINE) pipeline.moved.look(this.g.entities)
-    pipeline.lazy = !this.g.tool.hold && (this.whole || this.rigs.length === 1); const cost = this.cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }, views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
+    const seen = this.whole ? this.rigs.slice(0, 1) : this.rigs, single = this.quality.name === 'low' && seen.every((r) => /top|iso|side|chase|group/.test(r.mode)); if (single !== this.sun.single) { this.sun.single = single; this.fitSun() } // all views draw their shadows into the same maps
+    pipeline.lazy = !this.g.tool.hold && seen.length === 1; const cost = this.cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }, views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
       const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
-      const single = this.quality.name === 'low' && /top|iso|side|chase|group/.test(rig.mode); if (single !== this.sun.single) { this.sun.single = single; this.fitSun() }
       cam.updateProjectionMatrix(); cam.updateMatrixWorld(); if (Number.isNaN(cam.matrixWorld.determinant() + cam.position.x + cam.position.y + cam.position.z)) warn('The camera is nowhere: one of its numbers is NaN, so there is no picture.', 'Look for 0 / 0 or a missing number in what it was given last, or in the place of what it follows (g.camera.target.pos).'); GLOBALS.gGap.value.copy(rig.gap)
-      { const first = rig.mode === 'first', on = first || rig.mode === 'third' ? 3.4 * post.eyes : 0, hero = (this.g.players[i] as any)?.entity ?? this.g.player; GLOBALS.gEyeLight.value.set(on * 0.78, on * 0.87, on * 0.95, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeLightAt.value.copy(cam.position); else GLOBALS.gEyeLightAt.value.copy(hero._ob.position).y += (hero.height ?? 1.7) * 0.8 }
-      { const T = [rig.target].flat()[0], who: any = T instanceof Entity ? T : (this.g.players[i] as any)?.entity; if (who?._ob) { if (who.grounded !== false) pipeline.ground = who._ob.position.y } else pipeline.ground = T instanceof Vector3 ? T.y : this.g.terrainHeight?.(cam.position.x, cam.position.z) ?? 0 }
+      { const first = rig.mode === 'first', on = first || rig.mode === 'third' ? 3.4 * post.eyes : 0, hero = (this.g.players[i] as any)?.entity ?? this.g.player; GLOBALS.gEyeLight.value.set(on * 0.78, on * 0.87, on * 0.95, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeLightAt.value.copy(cam.position); else drawnAt(hero, GLOBALS.gEyeLightAt.value).y += (hero.height ?? 1.7) * 0.8 }
+      { const T = [rig.target].flat()[0], who: any = T instanceof Entity ? T : (this.g.players[i] as any)?.entity; if (who?._ob) { if (who.grounded !== false) pipeline.ground = drawnAt(who, this._v).y } else pipeline.ground = T instanceof Vector3 ? T.y : this.g.terrainHeight?.(cam.position.x, cam.position.z) ?? 0 }
       const back = pipeline.backdrop = post.backdrop >= 0 ? post.backdrop : Math.max(rig.mode === 'side' ? 0.5 : 0, pipeline.quality.dof ? 0 : Math.min(0.9, post.dof * 1.2))
-      if (post.dof > 0 || back > 0) post.focus = rig.focus; this.sun.focus = rig.focus
+      if ((post.dof > 0 || back > 0) && post.focus === this.sharp) post.focus = this.sharp = rig.focus; this.sun.focus = rig.focus // a game that says how far away it is to be sharp has its way
       // A long lens far away, as in views from above, shows things as large as a near one: the air before them counts as little.
       fog.w = Math.max(rig.play, start + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)) // and there is none before the last of those who play
       pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0); const s = this.gpu.shown; cost.calls += s.calls; cost.triangles += s.triangles; cost.things += s.things; cost.passes += s.passes; cost.waits += s.waits
     }); fog.w = start
-    if (!now) this.gpu.sent()
+    this.gpu.shapes.think(now ? Infinity : 1.5, now ? 6e4 : Infinity, now ? 8000 : 0); if (!now) this.gpu.sent()
     if (this.asked.length) { const p = this.gpu.pictures.read(this.gpu.card.context.getCurrentTexture()); for (const f of this.asked.splice(0)) f(p) }
   }
   /** @internal The picture as it is now, small enough to be taken in a moment: what stays on the screen while the next scene is built. */
@@ -295,13 +307,14 @@ export class Render {
   private measure(dt: number) {
     if (dt <= 0 || this.g.tool.hold) return
     this.fps += (1 / dt - this.fps) * 0.05
-    // What cannot be kept up is saved on light and shadow first, then on pixels; both come back when there is time for them. Where the card says how long it works, its word counts:
-    // if it is idle half of the time, the game is slow for another reason, and a poorer picture would not help it; and it gets more to do only if that will fit.
-    const work = this.gpu.time * (this.whole ? 1 : this.rigs.length), idle = work > 0 && work < 500 / this.fps, room = work * 1.25 < 13
-    this.slow = clamp(this.slow + (this.fps < 48 && !idle ? dt : this.fps > 57 && room ? -dt * 0.4 : 0), -4, 2); const last = this.scale <= 0.55 || this.tight
-    if (this.slow >= 2) { if (!this.lean || last && this.lean < 2) { this.slow = 0; this.lean++; this.afford() } else if (!last) { this.slow = 0; this.scale *= 0.85; this.resize() } }
-    else if (this.slow <= -4 && this.scale < 1) { this.scale = Math.min(1, this.scale / 0.92); this.slow = 0; this.resize() }
-    else if (this.slow <= -4 && this.lean) { this.slow = 0; this.lean--; this.afford() }
+    // What cannot be kept up is saved on light and shadow first, then on pixels; both come back when there is time for them. Where the card says how long it works, its word counts, else how long a picture is under way:
+    // if it is idle half of the time, the game is slow for another reason, or the browser shows no more pictures than that to save power, and a poorer picture would not help. It gets more to do only if that will fit.
+    const { time, took } = this.gpu, work = time * (this.whole ? 1 : this.rigs.length), ms = work || (took > 1 ? took : 0), idle = ms > 0 && ms < 500 / this.fps, room = work * 1.25 < 13; this.back += dt
+    this.slow = clamp(this.slow + (idle || this.fps > 57 && room ? -dt * 0.4 : this.fps < 48 ? dt : 0), -this.trust, 2); const last = this.scale <= 0.55 || this.tight, up = this.slow <= -this.trust
+    if (this.slow >= 2) {
+      if (this.back < 20) this.trust = Math.min(128, this.trust * 3) /* it had only just come back: a picture that changes to and fro is worse than a plain one */; this.back = Infinity
+      if (!this.lean || last && this.lean < 2) { this.slow = 0; this.lean++; this.afford() } else if (!last) { this.slow = 0; this.scale *= 0.85; this.resize() }
+    } else if (up && (this.scale < 1 || this.lean)) { this.slow = this.back = 0; if (this.scale < 1) { this.scale = Math.min(1, this.scale / 0.92); this.resize() } else { this.lean--; this.afford() } }
   }
   /** Is a place on the screen? Gives page pixels, and whether it is in front of the camera. */
   toScreen(p: Vector3, view = 0) {
@@ -338,8 +351,9 @@ export const renderPlugin: Plugin = {
     g.look = (name, post) => r.setLook(name, post)
     g.light = (o) => r.addLamp(check(o, 'LightOptions', 'g.light') ?? {})
     r.setLook(g.config.look ?? 'natural', g.config.post); r.pipeline.early()
+    // Before all other parts begin a scene: whatever they add then, a lamp or an effect, belongs to it.
+    g.plugins.push({ name: 'stage', order: -1e3, sceneStart(g) { r.prepare(); if (r.lookName !== (g.config.look ?? 'natural')) g.look(g.config.look ?? 'natural', g.config.post) } })
   },
-  sceneStart(g) { g.render.prepare(); if (g.render.lookName !== (g.config.look ?? 'natural')) g.look(g.config.look ?? 'natural', g.config.post) },
   sceneReady(g) { for (const r of g.render.rigs) r.opening() },
   frame(g, dt) { g.render.frame(dt) },
   draw(g, dt) { g.render.draw(dt) },

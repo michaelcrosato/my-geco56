@@ -156,6 +156,7 @@ const phaseOf = (b: Brain) => { const l = b.o.phases ?? PHASES, h = b.e.hp / Mat
 
 /** Friends of the same team, near first. */
 const friends = (b: Brain, r: number) => (b.g.entities as any[]).filter((x) => x !== b.e && x.alive && x.maxHp > 0 && x.team && x.team === b.e.team && x.dist(b.e) < r)
+const scared = (b: Brain) => { b.e.emit('scared', b.target) }
 const runAway = (b: Brain, far: number, from: any = b.target ?? b.last) => b.e.flee(from, { far })
 
 export const KINDS: Record<string, KindDef> = {
@@ -299,7 +300,7 @@ export const KINDS: Record<string, KindDef> = {
       },
       look(b) { if (b.level === 'calm') return 'idle'; if (b.g.time - (b.mem.hurtAt ?? -9) < 1 || (b.level === 'alert' && b.dist < 7.5) || (b.heard && b.heard.loud > 0.75)) return 'fight'; b.e.legs.stop(); b.face(b.last, 6); if (b.level === 'alert' && b.t > 3 && b.dist > 11) { b.senses.set('calm'); return 'idle' } },
       search: () => 'idle',
-      fight(b) { if (b.t === 0) b.e.emit('scared', b.target); const t = runAway(b, 19); if (t.done || b.t > 7) { b.senses.set('calm'); return 'idle' } },
+      fight: { enter: scared, tick(b) { const t = runAway(b, 19); if (t.done || b.t > 7) { b.senses.set('calm'); return 'idle' } } },
     },
   },
   villager: {
@@ -313,7 +314,7 @@ export const KINDS: Record<string, KindDef> = {
         if (b.mem.to === undefined) { b.mem.to = b.g.int(0, l.length - 1); b.mem.rest = b.g.range(3, 9) } if (e.legs.order?.kind !== 'goTo') { if (e.dist(l[b.mem.to]) < 1.6 || e.legs.short) { if ((b.mem.rest -= 1 / 60) < 0) b.mem.to = undefined } else e.goTo(l[b.mem.to], { walk: true, near: 1.1 }) }
       },
       look(b) { if (b.level === 'calm') return 'idle'; if (b.level === 'alert') return 'fight'; b.face(b.last, 4) }, search: () => 'idle',
-      fight(b) { if (b.level === 'calm') return 'idle'; if (b.t === 0) b.e.emit('scared', b.target); if (b.target && b.dist < 6) runAway(b, 12); else b.e.goTo(b.home, { near: 1 }); if (b.t > 8 && !b.sees) b.senses.set('calm') },
+      fight: { enter: scared, tick(b) { if (b.level === 'calm') return 'idle'; if (b.target && b.dist < 6) runAway(b, 12); else b.e.goTo(b.home, { near: 1 }); if (b.t > 8 && !b.sees) b.senses.set('calm') } },
     },
   },
   companion: {
