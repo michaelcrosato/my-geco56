@@ -89,8 +89,8 @@ export const STANCES: Record<string, Stance> = {
   },
   /** The legs reach for the ground as soon as it is near, one of them ahead, the further the faster he comes. The poser lays it over every flight that ends on his feet. */
   ready: (s, b, c) => { const v = Math.min(8, Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z)), k = smooth(v / 3); s.share(c.landing ? smooth(1.1 - c.landing.t / 0.17) : 0); s.footL(0.55 * b.wide, 0.004 * b.hip, (0.07 + 0.045 * v) * b.hip).soleL(mix(0.16, -0.06, k)).footR(-0.55 * b.wide, mix(0.004, 0.05, k) * b.hip, (0.012 * v - 0.07) * b.hip).soleR(mix(0.16, 0.5, k)) },
-  /** Hurt: his weight on the good leg, a hand on his side, breathing hard. u: how much. */
-  sore: (s, b, c, u) => { const v = 0.03 * wave(c.tick / 60, 1.9); s.hips(0.3 * b.wide, -0.025 * b.hip, -0.03 * b.hip).body(0.06, 0, 0.05).chest(0.24 + v, 0, 0.13).head(0.25 + v, 0.08); s.handR(-1.12 * b.wide, (1.05 + v) * b.hip, -0.01 * b.hip).elbowR(-1, 0.1, -0.25).palmR(1, 0, 0); s.footL(0.6 * b.wide, 0, -0.03 * b.hip).soleL(0, 0.1).footR(-0.75 * b.wide, 0, 0.13 * b.hip).soleR(0, -0.25).kneeR(-0.25, 0, 1); s.share(u) },
+  /** Hurt: his weight on the good leg, a hand on his side, breathing hard. */
+  sore: (s, b, c) => { const v = 0.03 * wave(c.tick / 60, 1.9); s.hips(0.3 * b.wide, -0.025 * b.hip, -0.03 * b.hip).body(0.06, 0, 0.05).chest(0.24 + v, 0, 0.13).head(0.25 + v, 0.08); s.handR(-1.12 * b.wide, (1.05 + v) * b.hip, -0.01 * b.hip).elbowR(-1, 0.1, -0.25).palmR(1, 0, 0); s.footL(0.6 * b.wide, 0, -0.03 * b.hip).soleL(0, 0.1).footR(-0.75 * b.wide, 0, 0.13 * b.hip).soleR(0, -0.25).kneeR(-0.25, 0, 1) },
   /** Out of breath: bent over, with his hands on his knees. */
   winded: (s, b, c) => { const v = 0.05 * wave(c.tick / 60, 1.5); s.hips(0, -0.09 * b.hip, -0.17 * b.hip).body(0.42).chest(0.95 + v).head(0.55 + v); s.handL(0.95 * b.wide, 0.62 * b.hip, 0.13 * b.hip).handR(-0.95 * b.wide, 0.62 * b.hip, 0.13 * b.hip).elbowL(1, -0.1, -0.5).elbowR(-1, -0.1, -0.5); s.footL(0.75 * b.wide, 0, -0.02 * b.hip).soleL(0, 0.2).kneeL(0.25, 0, 1).footR(-0.75 * b.wide, 0, -0.02 * b.hip).soleR(0, -0.2).kneeR(-0.25, 0, 1) },
   // ---- in the air ----
