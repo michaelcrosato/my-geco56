@@ -3917,6 +3917,11 @@
    "doc": "",
    "members": [
     {
+     "name": "dispose",
+     "sig": "dispose()",
+     "doc": "The scene is over."
+    },
+    {
      "name": "flags",
      "sig": "flags: Flags",
      "doc": "Switches for the shaders of everything that takes light."
@@ -7654,6 +7659,11 @@
      "doc": "Asks for the shaders that make smaller copies of pictures of these makes. Whoever waits for shaders waits for these as well."
     },
     {
+     "name": "here",
+     "sig": "here(b: GPUBuffer): GPUBuffer",
+     "doc": "A buffer that a game or a part of the engine has made by itself, as it is on this card: another one, empty, if the card that had it was lost. Whoever asks for the same one gets the same one."
+    },
+    {
      "name": "lampGrid",
      "sig": "lampGrid: GPUBuffer",
      "doc": ""
@@ -7757,6 +7767,11 @@
      "name": "slot",
      "sig": "slot(n?: number): number",
      "doc": "Room for a thing, or for so many side by side."
+    },
+    {
+     "name": "spare",
+     "sig": "spare()",
+     "doc": "Is there room for the eyes of one more picture in this recording? If not, what there is of it goes to the card now: these pictures would see through the eyes of later ones. Not within a pass."
     },
     {
      "name": "split",

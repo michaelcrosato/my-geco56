@@ -49,7 +49,7 @@ function names() {
 /** Opens a canvas with WebGL2 and returns what looks like a WebGPU device. hold: the picture stays readable. bytes: the translator. Nothing if the browser has no WebGL2 either. */
 export async function standIn(canvas: HTMLCanvasElement, hold: boolean, bytes: () => Promise<Uint8Array>): Promise<{ device: GPUDevice; context: GPUCanvasContext; about: string } | null> {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: hold }) as GL | null; if (!gl || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) return null
-  names(); const naga = (await WebAssembly.instantiate(await bytes() as BufferSource, {})).instance.exports as unknown as Translator, te = new TextEncoder(), td = new TextDecoder()
+  let over = false; canvas.addEventListener('webglcontextlost', () => { over = true }, { once: true }); names(); const naga = (await WebAssembly.instantiate(await bytes() as BufferSource, {})).instance.exports as unknown as Translator; if (over) return null; const te = new TextEncoder(), td = new TextDecoder()
   const give = (s: string): [number, number] => { const b = te.encode(s), at = naga.room(b.length); new Uint8Array(naga.memory.buffer, at, b.length).set(b); return [at, b.length] }, said = () => td.decode(new Uint8Array(naga.memory.buffer, naga.out_at(), naga.out_size()))
   const has = (n: string) => gl.getExtension(n), P = (n: number) => gl.getParameter(n), aniso = has('EXT_texture_filter_anisotropic'), side = has('KHR_parallel_shader_compile'), clip = has('EXT_clip_control'), away = has('WEBGL_lose_context'), info = has('WEBGL_debug_renderer_info'), about = String(P(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), UNITS = min(48, P(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS)), SPARE = UNITS - 1
   if (clip) clip.clipControlEXT(clip.LOWER_LEFT_EXT, clip.ZERO_TO_ONE_EXT)
@@ -140,7 +140,7 @@ export async function standIn(canvas: HTMLCanvasElement, hold: boolean, bytes: (
     p.asked = []; p.first = gl.getUniformLocation(p.program, 'naga_vs_first_instance'); return p
   }
   const createRenderPipeline = (d: any) => { const p = finish(make(d)); if (p.error) fault(`The shader "${d.label}" does not work with WebGL2: ${p.error}`); return p }
-  const createRenderPipelineAsync = (d: any) => new Promise((done, bad) => { const p = make(d), look = () => { if (side && !p.error && !gl.isContextLost() && !gl.getProgramParameter(p.program, side.COMPLETION_STATUS_KHR)) return void setTimeout(look, 12); finish(p); if (p.error) bad(new Error(`with WebGL2, ${p.error}`)); else done(p) }; setTimeout(look, 0) })
+  const createRenderPipelineAsync = (d: any) => new Promise((done, bad) => { const p = make(d), look = () => { if (over) return void done(p) /* nobody will draw with it */; if (side && !p.error && !gl.getProgramParameter(p.program, side.COMPLETION_STATUS_KHR)) return void setTimeout(look, 12); finish(p); if (p.error) bad(new Error(`with WebGL2, ${p.error}`)); else done(p) }; setTimeout(look, 0) })
   const use = (p: Program) => { if (program !== p) { gl.useProgram(p.program); program = p } }
   /** How a program mixes, tests and writes. */
   const wear = (p: Program, ref: number) => {
