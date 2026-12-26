@@ -15,9 +15,9 @@ A 3D game engine whose users are AI agents. An agent writes `games/<name>/main.t
 `./setup` works on a clean machine: it brings its own Node and browser if there are none. Everything stays inside this folder. No graphics card is needed: without one the processor draws the pictures, and a check takes a minute or two instead of seconds.
 
 - **Agents start with [GUIDE.md](GUIDE.md)**: one short page. `./geco docs` answers the rest: pages, every call with its options, questions in plain words.
-- **What is inside**: landscapes in 22 biomes, rooms, dungeons and cities from letters, 380 animated people and creatures, more creatures grown from a word, vehicles and races, minds and crowds, combat and guns, grids and tower defence, cutscenes, 100 effects, music that follows the action, 1,600 sounds, 14 interface themes, online play without a server, and 4,700 free models, all searchable with `./geco find`.
+- **What is inside**: landscapes in 22 biomes, rooms, dungeons and cities from letters, 380 animated people and creatures, more creatures grown from a word, vehicles and races, minds and crowds, combat, guns and stealth, missions, arenas, sieges and towns, cutscenes, more than 100 effects, music that follows the action, 1,600 sounds, 14 interface themes, online play without a server, and 4,700 free models, all searchable with `./geco find`.
 - **An agent sees and plays its own game**: `./geco check` puts computer and phone on one picture and lists every problem with its fix; `./geco play` plays by script; `./geco test` proves the game can be finished.
-- **Its own renderer on WebGPU**: every thing in one buffer on the card, lamps by the hundred, grass that the card grows and draws by itself, textures packed while the game loads. Browsers without WebGPU get the same shaders through WebGL2.
+- **Its own renderer on WebGPU**: every thing in one buffer on the card, which picks by itself what is seen and how finely; lamps by the hundred, light that bounces, mirrors, a sea of real waves, grass and sparks that the card grows and moves. On the same Mac it draws most of the example games faster than the engine did with three.js. Browsers without WebGPU get a plainer picture through WebGL2.
 - **Open underneath**: three.js, Rapier physics, the graphics card and the page itself are all within reach, and any part can be replaced by a plugin (`./geco docs engine`).
 
 ## Is it better than no engine?
@@ -55,7 +55,7 @@ How to read this:
 - The games of round f2 were not judged blind. The agent that made the engine played and looked at all five, on every kind of screen.
 - The two games judged in round f1, and the pictures above, were built once more from the agents' unchanged sources after small repairs to the engine. Since then the engine has got a renderer of its own; the shaders that three of the games in `eval/results/f2/source` had written themselves were translated for it, with a few lines around them. In round f1 two of the three tower defence judges were stopped before they had finished.
 - There is one game without the engine for each brief.
-- Everything ran in Chrome on one computer. Nobody has tried a game on a real phone, in Safari or with a real controller, nor online between two homes. Sound was measured, never heard.
+- These games ran in Chrome on one computer. The tests of the engine also run on GitHub: without a graphics card, with that of a Mac, and in Firefox. Nobody has tried a game on a real phone, in Safari or with a real controller, nor online between two homes. Sound was measured, never heard.
 
 Every number, verdict and reply is in [eval/results](eval/results), with the source of the last five games: `./geco build eval/results/f2/source/turbo-tides --out racer.html` makes the file. [eval/run.mjs](eval/run.mjs) and [eval/judge.mjs](eval/judge.mjs) repeat the whole thing. What is still open: [pipeline/notes/NEXT.md](pipeline/notes/NEXT.md).
 
