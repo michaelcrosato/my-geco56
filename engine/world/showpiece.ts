@@ -32,9 +32,10 @@ export function plate(b: Board, name: string): (turned: boolean) => void {
   const size = () => { mesh.scale.set(tall * W / H, tall, 1) }; size(); void document.fonts?.load(font, text).then(() => { if (mesh.parent) { draw(); size() } }).catch(() => {}); g.onEnd(() => { m.dispose(); map.dispose() })
   const outs = mouths(b, (b as any).streams)
   return (turned) => {
-    const y = TABLE_Y + 0.42, long = turned ? d : w, half = mesh.scale.x / 2, fall = outs.filter((o) => (turned ? o.dx : o.dz) < -0.5).map((o) => turned ? o.z : o.x); let at = 0
-    // Beside the waterfall, not behind it: the free place nearest to the middle.
-    for (let k = 0; k < long; k += 0.25) { const free = [k, -k].find((q) => Math.abs(q) + half < long / 2 - 0.8 && fall.every((f) => Math.abs(q - f) > half + (b.o.stream ?? 1.7) / 2 + 0.35)); if (free !== undefined) { at = free; break } }
+    // On the left as one looks at it, like a painter's name: in the middle lie the buttons of abilities, on the right those of a phone.
+    const y = TABLE_Y + 0.42, long = turned ? d : w, half = mesh.scale.x / 2, like = (turned ? -1 : 1) * Math.max(0, long / 2 - 1.6 - half) * 0.86, fall = outs.filter((o) => (turned ? o.dx : o.dz) < -0.5).map((o) => turned ? o.z : o.x); let at = like
+    // Beside the waterfall, not behind it: the free place nearest to that.
+    for (let k = 0; k < long; k += 0.25) { const free = [like + k, like - k].find((q) => Math.abs(q) + half < long / 2 - 0.8 && fall.every((f) => Math.abs(q - f) > half + (b.o.stream ?? 1.7) / 2 + 0.35)); if (free !== undefined) { at = free; break } }
     mesh.rotation.set(-0.62, turned ? -Math.PI / 2 : Math.PI, 0, 'YXZ'); if (turned) mesh.position.set(-w / 2 - 0.52, y, at); else mesh.position.set(at, y, -d / 2 - 0.52)
   }
 }
