@@ -5,7 +5,8 @@ import type { Entity, Hurt } from '../core/entity'
 import type { RecipeOptions } from '../audio/dsp'
 import type { Built } from './builder'
 import type { TurretOptions } from './defense'
-import type { TowerName } from './towers'
+import type { PathName, TowerName } from './towers'
+import { land, sweep, tarred, type Show } from './strike'
 import { clamp, fxRng, type Place } from '../core/math'
 import { t, t as text } from '../ui/lines'
 
@@ -36,30 +37,51 @@ export function voice(g: Game, name: string, at: Place | Entity, o: { volume?: n
 // ---- how the ready towers shoot ----
 /** Looks quiet enough that foes stay in sight behind them, at the size of a board. */
 const spark = (g: Game, name: string, at: Place | Entity, scale: number, color?: string, dir?: Vector3) => { g.fx(name as any, at as any, { scale, sfx: false, shake: false, light: false, ...(name === 'embers' ? { seconds: 0.5 } : {}) /* they would fly for ever */, ...(color ? { color } : {}), ...(dir ? { dir } : {}) }) }
-export function arsenal(g: Game, like: TowerName | undefined, color: string, tall: number, b: Built): Partial<TurretOptions> {
-  if (!like) return {}; const ground = (e: any) => !e.is('flying'), S = b.stage, T = () => b.gun!, from = () => b.local(0, tall, 0), tag = () => T().o.at ?? 'enemy'
-  /** One bolt: what flies, how it leaves and what it does where it lands. */
-  const bolt = (shot: NonNullable<TurretOptions['shot']>, land: (p: Vector3, foe?: any) => void, muzzle: (at: Vector3, dir: Vector3) => void): Partial<TurretOptions> => ({ fire: (foe: any) => {
-    const at = from(), dir = foe.pos.clone().sub(at).normalize(), mine = T().o.shot; voice(g, like, b, { pitch: 1.06 - S * 0.06 }); muzzle(at, dir)
-    g.shoot({ from: b, pos: at, at: foe, damage: T().o.damage, tag: tag(), lead: true, push: 0, sfx: false, fx: false, ...shot, ...mine, hit: (x: any, p: Vector3, s: any) => { if (x) T().total += T().o.damage; voice(g, like + '_hit', p, { pitch: 1.06 - S * 0.05 }); land(p, x); mine?.hit?.(x, p, s) } } as any)
+export function arsenal(g: Game, like: TowerName | undefined, path: PathName | undefined, color: string, b: Built): Partial<TurretOptions> {
+  if (!like) return {}; const S = b.stage, T = () => b.gun!, from = () => b.local(0, b.tallNow, 0), tag = () => T().o.at ?? 'enemy', deep = 1.06 - S * 0.06
+  /** One bolt: what flies, how it leaves and what it looks like where it lands. */
+  const bolt = (shot: NonNullable<TurretOptions['shot']>, lands: (p: Vector3, foe?: any) => void, muzzle: (at: Vector3, dir: Vector3, foe: any) => void, o: { voice?: string; pitch?: number; show?: Show } = {}): Partial<TurretOptions> => ({ fire: (foe: any) => {
+    const at = from(), dir = foe.pos.clone().sub(at).normalize(), mine = T().o.shot, name = o.voice ?? like; voice(g, name, b, { pitch: (o.pitch ?? 1) * deep }); muzzle(at, dir, foe)
+    g.shoot({ from: b, pos: at, at: foe, tag: tag(), lead: true, push: 0, sfx: false, fx: false, kind: T().o.kind, ...shot, ...mine, damage: 0, hit: (x: any, p: Vector3, s: any) => { voice(g, name + '_hit', p, { pitch: (o.pitch ?? 1) * deep }); lands(p, x); land(b, p, x, o.show); mine?.hit?.(x, p, s) } } as any)
   } })
-  switch (like) {
+  /** A shell in an arc, and what is seen where it comes down. */
+  const shell = (o: { high: number; slow: number; r: number; pitch?: number; puff?: number; down: (to: Vector3) => void; show?: Show }): Partial<TurretOptions> => ({ fire: (foe: any) => {
+    const far = like === 'mortar', at = from(), sec = Math.max(0.35, b.dist(foe) / o.slow); g.fx('muzzle', at, { dir: foe.pos.clone().sub(at).normalize(), scale: far ? 1.1 : 0.9, sfx: false }); spark(g, 'puff', at, o.puff ?? (far ? 0.9 : 0.5)); voice(g, like, b, { pitch: (o.pitch ?? 1) * (1.1 - S * 0.07) })
+    lob(g, at, foe, sec, o.high, o.r, (to) => { voice(g, like + '_hit', to, { pitch: (o.pitch ?? 1) * (1.08 - S * 0.06) }); o.down(to); land(b, to, undefined, o.show) })
+  } })
+  /** A blow all around the tower. */
+  const around = (name: string, look: () => void, show?: Show, pitch = 1): Partial<TurretOptions> => ({ fire: () => { look(); voice(g, name, b, { gap: 0.2, pitch }); sweep(b, show) } }), foot = (): [number, number, number] => [b.pos.x, b.pos.y + 0.25, b.pos.z], wide = () => T().o.range * T().reach
+  const strikes = (o: { width: number }): Show => ({ hit: (e, k, last) => { g.beam(k ? last! : from(), e, { kind: 'lightning', color, seconds: 0.2, width: o.width }); spark(g, 'sparks', e, 0.5, color) } })
+  switch (path ?? like) {
     case 'archer': return bolt({ speed: 21, r: 0.055, length: 1, color: '#fff0c0', homing: 14 }, (p) => spark(g, 'hit_spark', p, 0.55), (at, dir) => spark(g, 'puff', at, 0.14, '#ffffff', dir))
-    case 'mage': return bolt({ speed: 12, r: 0.17, length: 0.9, color, kind: 'magic', homing: 14 }, (p) => { spark(g, 'hit_magic', p, 0.6 + S * 0.08, color); if (S > 2) spark(g, 'pulse', p, 0.3, color) }, (at) => spark(g, 'sparkle', at, 0.4, color))
-    case 'frost': return bolt({ speed: 14, r: 0.13, length: 0.7, color, kind: 'frost', homing: 14, afflict: ['slow', { seconds: 1.4 + S * 0.4 }] }, (p) => spark(g, 'frost', p, 0.34 + S * 0.05), (at, dir) => spark(g, 'puff', at, 0.2, '#d8f6ff', dir))
-    case 'ballista': return { pick: 'strong', ...bolt({ speed: 34, r: 0.1, length: 2, color: '#ffe9b0', kind: 'pierce', pierce: S - 1, homing: 20 }, (p) => { spark(g, 'hit_crit', p, 0.7); spark(g, 'debris', p, 0.2) }, (at, dir) => { spark(g, 'muzzle', at, 0.5, '#fff0d0', dir) }) }
-    case 'cannon': case 'mortar': return { can: ground, fire: (foe: any) => {
-      const far = like === 'mortar', at = from(), sec = Math.max(0.35, b.dist(foe) / (far ? 7 : 10)); g.fx('muzzle', at, { dir: foe.pos.clone().sub(at).normalize(), scale: far ? 1.1 : 0.9, sfx: false }); spark(g, 'puff', at, far ? 0.9 : 0.5); voice(g, like, b, { pitch: 1.1 - S * 0.07 })
-      lob(g, at, foe, sec, far ? 3.4 : 1.1, 0.12 + S * 0.03, (to) => { voice(g, like + '_hit', to, { pitch: 1.08 - S * 0.06 }); const hit = g.explode(to, { r: far ? 1.7 + S * 0.2 : 1.15 + S * 0.2, damage: T().o.damage, push: 0, from: b, tag: tag(), fx: false, shake: far ? 0.12 : 0.05, sfx: false } as any) as any[]; T().total += T().o.damage * Math.max(0.5, hit?.length ?? 1) * 0.7; g.fx('explosion_small', to, { scale: far ? 1 : 0.62 + S * 0.08, sfx: false, shake: false, light: S > 1 }); if (far) g.decal('scorch', to, { size: 1.5, seconds: 5 }); spark(g, 'dust', to, far ? 0.8 : 0.5) })
-    } }
-    case 'tesla': return { fire: (foe: any) => { voice(g, 'tesla', b, { pitch: 1.1 - S * 0.06 }); let at: any = from(); spark(g, 'sparks', at, 0.4, color); const hit = new Set<any>(); for (let i = 0, e = foe; e && i < 2 + S + (e.afflicted('slow') ? 1 : 0); i++) { g.beam(at, e, { kind: 'lightning', color, seconds: 0.2, width: 0.17 }); spark(g, 'sparks', e, 0.5, color); hit.add(e); const d = T().o.damage * 0.8 ** i; T().total += d; e.hurt(d, { from: b, kind: 'lightning' }); at = e; e = g.near(e, 2.4, tag()).find((x: any) => !hit.has(x)) } } }
-    case 'fire': return { can: ground, fire: () => { g.fx('pulse', [b.pos.x, b.pos.y + 0.25, b.pos.z], { color, scale: T().o.range / 3.4, shake: false, sfx: false }); voice(g, 'fire', b, { gap: 0.2 }); for (const e of g.near(b, T().o.range, tag())) if (ground(e)) { spark(g, 'embers', e, 0.3); T().total += T().o.damage; e.hurt(T().o.damage, { from: b, kind: 'fire' }); e.afflict('burn', { seconds: 2, damage: 2 + S * 2, from: b }) } } }
+    case 'hunters': return bolt({ speed: 31, r: 0.08, length: 2.2, color: '#e8ffd0', homing: 20 }, (p, foe) => { spark(g, 'hit_crit', p, 0.5); if (foe) spark(g, 'pulse', foe, 0.2, '#ff7a5a') }, (at, dir) => spark(g, 'puff', at, 0.24, '#ffffff', dir), { pitch: 0.82 })
+    case 'rain': return bolt({ speed: 19, r: 0.055, length: 1.1, color: '#cfe0ff', homing: 14 }, (p) => spark(g, 'hit_spark', p, 0.5), (at, dir) => spark(g, 'puff', at, 0.12, '#ffffff', dir), { pitch: 1.12 })
+    case 'mage': return bolt({ speed: 12, r: 0.17, length: 0.9, color, homing: 14 }, (p) => { spark(g, 'hit_magic', p, 0.6 + S * 0.08, color); if (S > 2) spark(g, 'pulse', p, 0.3, color) }, (at) => spark(g, 'sparkle', at, 0.4, color))
+    case 'rift': return bolt({ speed: 15, r: 0.22, length: 0.7, color, homing: 16 }, (p, foe) => { spark(g, 'hit_magic', p, 0.8, color); if (foe) { g.fx('teleport', foe.pos, { scale: 0.7, color, sfx: false }); g.after(0.04, () => { if (foe.alive) g.fx('teleport', foe.pos, { scale: 0.7, color, sfx: false }) }) } }, (at) => spark(g, 'sparkle', at, 0.7, color), { pitch: 0.7 })
+    case 'echo': return bolt({ speed: 14, r: 0.16, length: 1, color, homing: 14 }, (p) => spark(g, 'hit_magic', p, 0.7, color), (at) => spark(g, 'sparkle', at, 0.5, color), { pitch: 1.25, show: { hit: (e, k, last) => { if (k) { g.beam(last!, e, { kind: 'flow', color, seconds: 0.28, width: 0.12 }); spark(g, 'hit_magic', e, 0.5, color) } } } })
+    case 'frost': return bolt({ speed: 14, r: 0.13, length: 0.7, color, homing: 14 }, (p) => spark(g, 'frost', p, 0.34 + S * 0.05), (at, dir) => spark(g, 'puff', at, 0.2, '#d8f6ff', dir))
+    case 'floe': return bolt({ speed: 15, r: 0.19, length: 0.8, color: '#9fd8ff', homing: 14 }, (p) => { spark(g, 'frost', p, 0.7); spark(g, 'debris', p, 0.3, '#d4f4ff') }, (at, dir) => spark(g, 'puff', at, 0.3, '#d8f6ff', dir), { pitch: 0.85 })
+    case 'glacier': return around('frost', () => { g.fx('pulse', foot(), { color: '#d8f6ff', scale: wide() / 3.2, shake: false, sfx: false }); for (let i = 0; i < 5; i++) { const a = i * 1.26 + b.id; spark(g, 'frost', [b.pos.x + Math.cos(a) * wide() * 0.62, b.pos.y + 0.3, b.pos.z + Math.sin(a) * wide() * 0.62], 0.28) } }, undefined, 0.6)
+    case 'ballista': return bolt({ speed: 34, r: 0.1, length: 2, color: '#ffe9b0', pierce: S - 1, homing: 20 }, (p) => { spark(g, 'hit_crit', p, 0.7); spark(g, 'debris', p, 0.2) }, (at, dir) => { spark(g, 'muzzle', at, 0.5, '#fff0d0', dir) })
+    case 'harpoon': return bolt({ speed: 34, r: 0.11, length: 1.8, color: '#d8fff8', homing: 22 }, (p, foe) => { spark(g, 'hit_crit', p, 0.8); if (foe) g.beam(b, foe, { kind: 'tracer', color: '#e8d4a0', seconds: 0.5, width: 0.06 }) }, (at, dir) => spark(g, 'muzzle', at, 0.6, '#fff0d0', dir), { pitch: 0.86 })
+    case 'lance': return bolt({ speed: 40, r: 0.2, length: 3.6, color: '#ffd8c0', pierce: 12, homing: 6 }, (p) => { spark(g, 'hit_crit', p, 1); spark(g, 'debris', p, 0.35) }, (at, dir) => { spark(g, 'muzzle', at, 0.9, '#fff0d0', dir); g.camera.shake(0.04) }, { pitch: 0.7 })
+    case 'cannon': return shell({ slow: 10, high: 1.1, r: 0.12 + S * 0.03, down: (to) => { g.fx('explosion_small', to, { scale: 0.62 + S * 0.08, sfx: false, shake: false, light: S > 1 }); g.camera.shake(0.05); spark(g, 'dust', to, 0.5) } })
+    case 'cluster': return shell({ slow: 10, high: 1.6, r: 0.2, pitch: 0.9, down: (to) => { g.fx('explosion_small', to, { scale: 0.7, sfx: false, shake: false }); g.camera.shake(0.05); spark(g, 'dust', to, 0.6) }, show: { burst: (at, to, seconds) => lob(g, at.clone().setY(at.y + 0.2), to, seconds, 0.9, 0.08, (p) => { voice(g, 'cannon_hit', p, { pitch: 1.5, volume: 0.5 }); g.fx('explosion_small', p, { scale: 0.4, sfx: false, shake: false, light: false }) }) } })
+    case 'shaker': return around('mortar', () => { const r = wide(); g.fx('pulse', foot(), { color: '#e8c89a', scale: r / 3.2, shake: false, sfx: false }); for (let i = 0; i < 6; i++) { const a = i * 1.05 + b.id; spark(g, 'dust', [b.pos.x + Math.cos(a) * r * 0.55, b.pos.y + 0.1, b.pos.z + Math.sin(a) * r * 0.55], 0.55) } spark(g, 'debris', foot(), 0.7); g.camera.shake(0.12) }, { hit: (e) => spark(g, 'dust', e, 0.4) }, 0.8)
+    case 'mortar': return shell({ slow: 7, high: 3.4, r: 0.12 + S * 0.03, down: (to) => { g.fx('explosion_small', to, { sfx: false, shake: false, light: S > 1 }); g.camera.shake(0.12); g.decal('scorch', to, { size: 1.5, seconds: 5 }); spark(g, 'dust', to, 0.8) } })
+    case 'tar': return shell({ slow: 7, high: 3.6, r: 0.22, pitch: 0.8, down: (to) => { spark(g, 'goo', to, 1.1, '#241c2c'); spark(g, 'dust', to, 0.5); g.camera.shake(0.06) } })
+    case 'salvo': return shell({ slow: 7.6, high: 3.2, r: 0.15, pitch: 1.12, puff: 0.6, down: (to) => { g.fx('explosion_small', to, { scale: 0.85, sfx: false, shake: false }); g.camera.shake(0.07); spark(g, 'dust', to, 0.6) } })
+    case 'tesla': return { fire: (foe: any) => { voice(g, 'tesla', b, { pitch: 1.1 - S * 0.06 }); spark(g, 'sparks', from(), 0.4, color); land(b, foe.pos, foe, strikes({ width: 0.17 })) } }
+    case 'coil': return { fire: (foe: any) => { voice(g, 'tesla', b, { pitch: 1.2 }); spark(g, 'sparks', from(), 0.7, color); land(b, foe.pos, foe, strikes({ width: 0.14 })) } }
+    case 'thunder': return { fire: (foe: any) => { voice(g, 'tesla', b, { pitch: 0.62, volume: 1.3 }); spark(g, 'sparks', from(), 0.8, '#fff3a0'); g.beam([foe.pos.x + 0.6, foe.pos.y + 9, foe.pos.z + 1.2], foe, { kind: 'lightning', color: '#d8dcff', seconds: 0.22, width: 0.26 }); g.fx('lightning', foe.pos, { scale: 0.4, sfx: false }); g.camera.shake(0.06); land(b, foe.pos, foe) } }
+    case 'fire': case 'bearers': return around('fire', () => g.fx('pulse', foot(), { color, scale: wide() / 3.4, shake: false, sfx: false }), { hit: (e) => spark(g, 'embers', e, 0.3) })
+    case 'furnace': return around('fire', () => g.fx('pulse', foot(), { color: '#ff5a1f', scale: wide() / 3.4, shake: false, sfx: false }), { hit: (e) => spark(g, 'embers', e, 0.35) }, 0.8)
   } return {}
 }
 let ball: SphereGeometry | undefined
 /** A shell in a high arc. It lands where the foe will be. */
 export function lob(g: Game, from: Vector3, foe: any, seconds: number, high: number, r: number, land: (at: Vector3) => void) {
-  const to = foe.pos.clone() as Vector3; if (foe._route) { const f = foe._route, a = f.r.at(foe.along + (f.o.speed ?? 2) * foe.haste * foe._slow * seconds); to.copy(a.pos) } else to.addScaledVector(foe.vel, seconds)
+  const to = (foe instanceof Vector3 ? foe : foe.pos).clone() as Vector3; if (foe instanceof Vector3) { /* a place stays where it is */ } else if (foe._route) { const f = foe._route, a = f.r.at(foe.along + (f.o.speed ?? 2) * foe.haste * foe._slow * seconds); to.copy(a.pos) } else to.addScaledVector(foe.vel, seconds)
   const m = new Mesh(ball ??= new SphereGeometry(1, 14, 10), g.mat({ color: '#2f3238', rough: 0.5 })), start = g.time; m.scale.setScalar(r); m.castShadow = true; m.userData.noCollide = true; g.scene.add(m); m.position.copy(from)
   const off = g.frame(() => { const k = clamp((g.time + g.alpha / 60 - start) / seconds); m.position.lerpVectors(from, to, k); m.position.y += Math.sin(k * Math.PI) * high; if (fxRng.next() < 0.55) g.fx('puff', m.position, { scale: 0.13 + r * 0.3, sfx: false, light: false }) }); g.after(seconds, () => { off(); m.removeFromParent(); land(to) })
 }
@@ -68,8 +90,8 @@ export function lob(g: Game, from: Vector3, foe: any, seconds: number, high: num
 /** What a blow is made of. */
 const element = (kind = '') => /blast|explo/.test(kind) ? 'blast' : /frost|ice|cold/.test(kind) ? 'frost' : /fire|burn/.test(kind) ? 'fire' : /lightning|zap|electric/.test(kind) ? 'lightning' : /magic|holy/.test(kind) ? 'magic' : /pierce|bolt/.test(kind) ? 'pierce' : 'shot'
 export interface Together { /** What it is called over the foe. */ name: string; color: string; /** Times the damage. */ times: number }
-/** Chilled and then hit hard, chilled and then struck by lightning, burning and then blown up, burning and then struck by magic. */
-export const TOGETHER: Record<string, Together> = { 'slow/blast': { name: t`Shatter` /* a word over a foe that was frozen and then struck hard */, color: '#bff0ff', times: 1.4 }, 'slow/pierce': { name: t`Shatter`, color: '#bff0ff', times: 1.3 }, 'slow/lightning': { name: t`Conduct` /* a word over a foe that was wet or frozen when lightning struck */, color: '#ffe96a', times: 1.3 }, 'burn/blast': { name: t`Flashfire` /* a word over a foe that burned and then was blown up */, color: '#ffa24a', times: 1.25 }, 'burn/magic': { name: t`Meltdown` /* a word over a foe that burned and then was struck by magic */, color: '#ff8ae0', times: 1.3 } }
+/** In tar and then set on fire, chilled and then hit hard, chilled and then struck by lightning, burning and then blown up, burning and then struck by magic. */
+export const TOGETHER: Record<string, Together> = { 'slow/blast': { name: t`Shatter` /* a word over a foe that was frozen and then struck hard */, color: '#bff0ff', times: 1.4 }, 'slow/pierce': { name: t`Shatter`, color: '#bff0ff', times: 1.3 }, 'slow/lightning': { name: t`Conduct` /* a word over a foe that was wet or frozen when lightning struck */, color: '#ffe96a', times: 1.3 }, 'burn/blast': { name: t`Flashfire` /* a word over a foe that burned and then was blown up */, color: '#ffa24a', times: 1.25 }, 'tar/fire': { name: t`Blaze` /* a word over a foe that waded through tar when fire struck */, color: '#ffb04a', times: 1.5 }, 'burn/magic': { name: t`Meltdown` /* a word over a foe that burned and then was struck by magic */, color: '#ff8ae0', times: 1.3 } }
 export const STREAKS = [t`Triple` /* three foes fell one right after the other */, t`Rampage` /* five foes fell one right after the other */, t`Avalanche` /* eight foes fell one right after the other */, t`Unstoppable` /* twelve foes fell one right after the other */]
 const LEAST = [3, 5, 8, 12], WITHIN = 1.7
 type Fall = { e: Entity; how: string; t: number; seconds: number; dir: Vector3; turn: number; y: number }
@@ -84,15 +106,15 @@ export class Fray {
   /** Listens to what is done to a foe. */
   meet(e: Entity, boss: boolean) {
     const g = this.g
-    e.on('incoming', (i: Hurt) => { if (i.soft || !(i.amount > 0)) return; const el = element(i.kind), on = e.afflicted('slow') || e.afflicted('freeze') ? 'slow' : e.afflicted('burn') ? 'burn' : '', t = TOGETHER[`${on}/${el}`]; if (!t) return; i.amount *= t.times; if (this.names === false) return; this.joined++
+    e.on('incoming', (i: Hurt) => { if (i.soft || !(i.amount > 0)) return; const el = element(i.kind), on = el === 'fire' && tarred(e) ? 'tar' : e.afflicted('slow') || e.afflicted('freeze') ? 'slow' : e.afflicted('burn') ? 'burn' : '', t = TOGETHER[`${on}/${el}`]; if (!t) return; i.amount *= t.times; if (this.names === false) return; this.joined++
       if (on === 'burn' && el === 'blast') for (const x of g.near(e, 1.5, 'enemy') as Entity[]) if (x !== e) x.afflict('burn', { seconds: 1.6, damage: 4 }); const now = g.time; if (now - (this.said.get(t.name) ?? -9) < 1.3 || now - (this.said.get('row') ?? -9) < 0.5) return; this.said.set(t.name, now); g.hud.popup(e, t.name, { color: t.color, size: 0.9 }); voice(g, 'together', e, { gap: 0.4 }); spark(g, 'pulse', e, 0.24, t.color) })
     // A blow worth a fifth of its health stops it for a moment; blasts throw it back.
-    e.on('hurt', (i: Hurt) => { if (i.soft || boss || !e.alive || g.time < (e._reel ?? -1) + 0.7 || i.amount < e.maxHp * 0.2) return; e._reel = g.time + 0.28; if (element(i.kind) === 'blast') e.along = Math.max(0, e.along - 0.22) })
+    e.on('hurt', (i: Hurt) => { const T = i.soft ? (i.from as Entity | undefined)?._turret : undefined; if (T) { T.total += i.amount; if (e.hp <= 0) T.beaten++ } /* what burns on counts for whoever set the fire */; if (i.soft || boss || !e.alive || g.time < (e._reel ?? -1) + 0.7 || i.amount < e.maxHp * 0.2) return; e._reel = g.time + 0.28; if (element(i.kind) === 'blast') e.along = Math.max(0, e.along - 0.22) })
     e.on('death', (i: Hurt) => { this.fall(e, i, boss); this.count(e) })
   }
   private count(e: Entity) {
     const g = this.g, now = g.time; this.row = now - this.at <= WITHIN ? this.row + 1 : 1; this.at = now; this.best = Math.max(this.best, this.row); const k = LEAST.indexOf(this.row); if (k < 0 || g.demo || this.names === false || !this.names[k]) return
-    const n = this.row; this.pay(n, e.pos); this.said.set('row', now); g.hud.popup([e.pos.x, e.pos.y + ((e as any).height ?? 1) + 0.6, e.pos.z], text`${this.names[k]}! +${n}` /* Triple! and so many coins for it */, { color: '#ffd84a', crit: true, size: 1.1 + k * 0.12 }); voice(g, 'streak', e, { pitch: 1 + k * 0.12, gap: 0 }); g.fx('stars', e.pos, { scale: 0.6 + k * 0.15, sfx: false }); g.emit('streak', n)
+    const n = this.row; this.pay(n, e.pos); this.said.set('row', now); g.hud.popup([e.pos.x, e.pos.y + ((e as any).height ?? 1) + 0.6, e.pos.z], text`${this.names[k]}! +${n}` /* Triple! and so many coins for it */, { color: '#ffd84a', crit: true, size: 0.7 + k * 0.08 }); voice(g, 'streak', e, { pitch: 1 + k * 0.12, gap: 0 }); g.fx('stars', e.pos, { scale: 0.6 + k * 0.15, sfx: false }); g.emit('streak', n)
   }
   /** Everybody goes down by what hit them last. Only looks. */
   private fall(e: Entity, i: Hurt, boss: boolean) {

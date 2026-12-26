@@ -429,14 +429,14 @@ async function start(g: Game) {
   await g.assets.painted(g.render?.gpu); g.assets.begin()
   /** Seconds that were played and not shown yet. */ let owed = 0
   const api = (window as any).__geco = {
-    g, reports, ready: false, rested: 0, /** Seconds played so far, in all scenes together. */ played: 0, /** Set by the tools to stop a script that does not end. */ halt: '',
+    g, reports, ready: false, rested: 0, /** Seconds played so far, in all scenes together. */ played: 0, /** Set by the tools to stop a script that does not end. */ halt: '', /** Steps from one frame to the next while time runs fast. The tools take more where nobody looks: rules never ask a frame. */ stride: 2,
     /** Runs some seconds of game time as fast as possible, then draws once. */
     async run(seconds: number, draw = true) {
       const n = Math.round(seconds * HZ)
       for (let i = 1; i <= n; i++) {
         if (performance.now() - api.rested > 200) { await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }); api.rested = performance.now() } // let the tools get a word in, also between many short runs
         if (api.halt) throw new Error(api.halt); if (g._leaving) g.paused = false; if (g.paused) { for (let k = Math.min(6, Math.ceil((n - i) / 12)); k > 0; k--) g._frame(STEP * 2, 1, false); break } // time stands still, but menus come and go
-        await g._tick(); api.played += STEP; owed += STEP; if (owed > STEP * 1.5) { g._frame(owed, 1, false); owed = 0 }
+        await g._tick(); api.played += STEP; owed += STEP; if (owed > STEP * (api.stride - 0.5)) { g._frame(owed, 1, false); owed = 0 }
       }
       if (draw) { await g.assets.settled(); g._frame(owed || 1e-3, 1); owed = 0; await (g as Partial<Game>).ui?.studio.stills.done() } // the display's time is the time that was played, however short the runs are
     },
