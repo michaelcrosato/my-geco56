@@ -33,6 +33,8 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - three.js r188 for scene tree, maths, geometries and material classes (never its renderers), Rapier 0.21, TypeScript 7, esbuild. No new dependencies without saying why.
 
 ## The tools that play
+- Where there is no graphics card, whatever takes no picture is played unseen (`sees: false`, `tools/blind.js`): the tests of a game, `play --auto`, the tries of challenges. It takes a tenth of the time and no hands, so it waits only for memory. `LOOKS` in `tools/run.mjs` says who looks; a test that stops unseen is drawn once more, for its picture.
+- A wrong word has one answer, wherever it is met: options `inPlaceOf` in `engine/core/errors.ts` (words of other engines in `ALSO`), which the type check asks as well; members of classes and things to import `tools/instead.mjs`; questions `ALIKE` in `tools/docs.mjs`.
 - What runs in the page: `tools/pilot.js` (`t`), `hands.js` (real devices: `session.mjs` moves the browser's keyboard, mouse and fingers through `__gecoHand`, controllers are made in the page), `through.js` (`t.menus`, the way through every menu), `critic.js` (what `check` notes while it plays). `critic.mjs` makes sentences of that. All time passes through `window.__gecoRun(seconds)`: steps as fast as they go, or real time with `--real`.
 - What a player would complain about belongs into the critic, if it can be known for sure. A new note gets a fact in `critic.js`, a sentence with its remedy in `critic.mjs`, and two lines in `tests/notes.test.mjs`: one game that deserves it, one like it that does not. Then `./geco check` on every example: a note that is wrong anywhere stays out.
 - A kit with an action, a sound or an event of its own needs nothing here: what the engine asks for (`input.pressed('…')`) and sends is found by itself.
@@ -80,6 +82,10 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - There is one form for what somebody did: `Recording` (`engine/kit/record.ts`), place, turn and a few numbers, twenty times a second, as text a few letters each. Ghosts of races and of `g.run`, films (`film.ts`) and pictures of people far away all read it through a `Shade` (`shade.ts`). That copies anybody and is no entity: it takes no number, no dice and no step, so one machine may show it and another not. Only replays of the last seconds (`replay.ts`) keep every bone instead. For sending while it goes on: `run.more(0.3)` here, `far.take(text)` there, `g.ghost(far, { late: 0.25 })` to look at.
 - A race talks to whoever takes part in the words of a `Vehicle`: an `Actor` knows them, `race/craft.ts` teaches them to those with legs. `racer.vehicle` is what speaks, `racer.who` the entity: sounds, faces and cameras take that one. A `Course` answers what a `Track` answers (`Way` in `race/course.ts`).
 - What there is to tell of a race waits in `race._news` until all gates, laps and places of the step are right, and only then goes out.
+
+## Matches, arenas and computer players in them
+- A match whose points decide (`points`, or `still: false`) shows them on its board, with a clock; only a named arena (`arena: true` will do) sends somebody back who falls.
+- `BotOptions.wants` is the door by which the rules of a game steer a brawler: it says where to and away from whom, the brawler keeps its feet. A new danger signs up with `footingOf(g)` and is known to all of them.
 
 ## Missions, the way there, computer players
 - A mission ends what its script has begun: before and after each piece of the script it compares entities, lamps, the display and `g._going()` (loops, listeners, timers, what can be used). A loop by which the engine keeps a thing going says whose it is, else it would stop with the mission in which the thing was made: `const live = (dt) => { … }; live.of = e; g.update(live)`. A timer that ends something the engine has begun itself is made with `g.clock.after`, not with `g.after`.

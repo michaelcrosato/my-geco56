@@ -86,7 +86,7 @@ export class Match {
     this.arena = new Arena(g, typeof o.arena === 'object' ? o.arena : undefined); if (o.marks !== false) this.marks = new Marks(g, (p) => !this.running || this.o.still === false || this.ins.has(p)); if (o.gentle !== false) { this.guests = new Guests(g, () => this.time, o.strikes); g._rein = (p) => { if (this.running && this.strict && this.arena.ring > 1e6) this.guests!.edge(p, this.struck.get(p) ?? -9) } } if (o.replay !== false) g.replay?.keep(4.5); if (this.outs) spiritsReady(g, this.outs); footingOf(g).live = () => this.running // floors and dangers rest between rounds
     g.update((dt) => this.tick(dt)); g.frame((dt: number) => { for (const s of this.spirits.values()) s.frame(dt); this.marks?.frame(dt, true); this.room(dt); this.seat(); if (this.wounds) this.health(); if (this.counts) this.tell() }); g.onEnd(() => { this.told?.remove(); this.put?.remove(); this.marks?.end(); for (const s of this.spirits.values()) s.end() }); g.on('blow', (e: Entity, by?: Entity) => { const p = (e as any)?.player, q = (by as any)?.player; if (p && q) { this.arena.blame(p, q); this.struck.set(p, g.time) } }); g.on('hurt', (e: any, h?: { from?: any; amount: number }) => { const p = e?.player as Player | undefined, q = (h?.from?.player ?? h?.from?.owner?.player) as Player | undefined; if (p && h!.amount > 0 && !this.wounds) { this.wounds = true; this.board() } if (p && q && p !== q && h!.amount > 0) { this.arena.blame(p, q); this.struck.set(p, g.time) } })
     g.on('struck', (e: any, by: string) => { const p = e?.player as Player | undefined; if (p) { this.hurled.set(p, { by, t: g.time }); this.struck.set(p, g.time) } })
-    this.board(); fresh.push(this); g.after(0, () => this.begin())
+    this.board(); fresh.push(this); g._match = this; g.after(0, () => this.begin())
   }
   /** @internal The first round is built as soon as the rest of its scene is there: so it stands complete before anybody sees it, also where all wait for a common start. */
   begin() { if (!this.n) void this.play() }
@@ -296,13 +296,14 @@ declare module '../game' {
     /** Steps forward and gives everybody in front a blow: g.shove(p.entity, { power: 0.5 }). Gives those it reached. */
     shove(me: Entity, o?: ShoveOptions): Entity[]
     /** @internal Holds back what a player does on a step, whatever they press: at the edge of the floor, for newcomers. */ _rein(p: Player): void
+    /** @internal The match of this scene. */ _match?: Match
   }
 }
 /** Matches whose scene is still being built. */
 const fresh: Match[] = []
 export const matchPlugin: Plugin = {
   name: 'match',
-  sceneStart(g) { fresh.length = 0; g._rein = () => {} }, sceneReady() { for (const m of fresh.splice(0)) m.begin() },
+  sceneStart(g) { fresh.length = 0; g._match = undefined; g._rein = () => {} }, sceneReady() { for (const m of fresh.splice(0)) m.begin() },
   install(g) {
     g._rein = () => {}; g.blow = (who, o) => blow(g, who, o); g.shove = (me, o) => shove(g, me, o)
     g.match = (o) => { check(o, 'MatchOptions', 'g.match'); if (typeof o?.round !== 'function') fail('g.match() needs a round function that puts everybody in place.', "Example: g.match({ to: 3, round: (n, m) => m.place([[-4, 0], [4, 0]], (p, at) => g.creature('panda', { pos: at, control: p, camera: false })) })."); return new Match(g, o) }

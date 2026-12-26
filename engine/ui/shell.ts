@@ -418,10 +418,11 @@ export class Shell {
     this.run = { mode, level, list }; this.solo = !!mode?.alone; this.g.save.$last = { mode: mode?.id, level: level?.id }
     this.go(level?.scene ?? mode?.scene ?? 'play', { ...mode?.params, ...level?.params, ...(mode ? { mode: mode.id } : {}), ...(level ? { level: level.id } : {}) })
   }
-  /** @internal A scene started by a script begins as if chosen in the menus, so stars, unlocking and Next work: params.mode and params.level name the entries, a value for one of menu.options sets that option, one for menu.picks is what the first player chose, and players says how many people play at this machine. Returns what the scene gets. */
+  /** @internal A scene started by a script begins as if chosen in the menus, so stars, unlocking and Next work: params.mode and params.level name the entries, a value for one of menu.options sets that option, one for menu.picks is what the first player chose, and players says how many people play at this machine; 0: the computer players of the game have all seats. Returns what the scene gets. */
   chosen(scene: string, params: any = {}) {
     const { g } = this, { players: n } = params, p = g.config.players, most = typeof p === 'number' ? p : p?.max ?? 1
-    if (typeof n === 'number') { if (!(n >= 1 && n <= most)) fail(`players: ${n} is not possible, ${most} can play at one machine.`, `Set players: { max: ${Math.max(2, Math.round(n) || 2)} } in game().`); this.acted = false; g.inputs.setPlayers(n); for (const x of g.players) { x.bot = false; x.name = this.called(x.index + 1) } }
+    if (n === 0 && typeof p === 'object' && p.bots) this.cast(0) // nobody: the computer players of the game have all seats, as behind the title
+    else if (typeof n === 'number') { if (!(n >= 1 && n <= most)) fail(`players: ${n} is not possible, ${most} can play at one machine.`, `Set players: { max: ${Math.max(2, Math.round(n) || 2)} } in game().`); this.acted = false; if (!this.online) this.seated = false; g.inputs.setPlayers(n); for (const x of g.players) { x.bot = false; x.name = this.called(x.index + 1) } }
     const people = g.players.filter((x) => !x.bot).length; for (const x of g.players) if (x.bot) x.name = `CPU ${x.index + 1 - people}`
     if (g.config.menu === false) return params
     { const all = [this.o.levels, ...this.o.modes.map((m) => m.levels || [])].flat(), n = params.level; if (typeof n === 'number' && all.length && !all.some((l) => String(l.id) === String(n)) && all[n - 1]) params = { ...params, level: all[n - 1].id } } // the third level, by whatever name
