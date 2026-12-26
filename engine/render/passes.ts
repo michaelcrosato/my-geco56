@@ -51,6 +51,27 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   copy: () => effect('copy', /* wgsl */`fn paint(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(tMap, tMapS, uv, 0); }`, { tMap: pic() }),
   /** Alpha becomes 1: from here on it says how much of the solid scene still shows. */
   blank: () => effect('blank', /* wgsl */`fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0, 0, 0, 1); }`, {}, { blending: 5, blendSrc: 200, blendDst: 201, blendSrcAlpha: 201, blendDstAlpha: 200 }),
+  /**
+   * Whoever fights is seen through every effect, however many of its clouds lie one over the other. tWas: the picture without effects, tNow: with them, both half as fine; its alpha tells how much of what lies behind still shows.
+   * Where that is less than it has to be, a share of all that covers goes, and glare is held down so far that dark and light on a body stay apart. The picture is multiplied by the alpha of what this gives, which is then added.
+   */
+  clear: () => effect('clear', /* wgsl */`#include eyespace
+/// How much a pixel belongs to one of them: to a body in its place, and not to the ground under it.
+fn held(px: vec2f) -> f32 {
+  let uv = px * g.texel; let at = (g.toWorld * vec4f(eyeAt(uv, behindDepth(uv)), 1)).xyz; var most = 0.0;
+  for (var i = 0; i < 8; i++) { let w = m.who[i]; if (w.w <= 0.0) { break; } let h = m.how[i]; let d = at - w.xyz; most = max(most, h.y * smoothstep(1.2, 0.85, length(d / vec3f(h.x, w.w, h.x))) * smoothstep(0.0, 0.1, d.y + h.z)); } return most;
+}
+fn paint(uv: vec2f, px: vec2f) -> vec4f {
+  // A little within its rim: there the coarse pictures still have something of what lies beside it.
+  let one = held(px); if (one < 0.004) { discard; } let e = 1.5; let d = 1.1;
+  let round = (held(px + vec2f(e, 0)) + held(px - vec2f(e, 0)) + held(px + vec2f(0, e)) + held(px - vec2f(0, e)) + held(px + vec2f(d, d)) + held(px - vec2f(d, d)) + held(px + vec2f(d, -d)) + held(px - vec2f(d, -d))) / 8.0; let k = one * smoothstep(0.45, 0.95, round);
+  let was = textureSampleLevel(tWas, tWasS, uv, 0); let now = textureSampleLevel(tNow, tNowS, uv, 0); let shows = saturate(now.a / max(was.a, 1e-3)); let least = max(shows, k * m.least);
+  let left = select(1.0, (1.0 - least) / (1.0 - shows), shows < 0.999); let over = max3(max(now.rgb - was.rgb * shows, vec3f(0))) * left; let most = g.white * m.glare; let dim = mix(1.0, most / max(most, over), k);
+  // A blast lights up whoever stands in it until they are as white as the fire: before such glare they are held darker, and so stand out from it. Before smoke a white coat stays white.
+  let bright = g.white * 0.5; let body = was.rgb * mix(1.0, bright / max(bright, max3(was.rgb)), k * smoothstep(0.2, 0.7, 1.0 - shows) * smoothstep(0.5, 1.4, over / max(left, 0.05) / g.white));
+  // A breath of light along the rim, or somebody dark in dark smoke would still be lost.
+  return vec4f(max(body * least - was.rgb * dim * left * shows, vec3f(0)) + g.white * 0.14 * one * (1.0 - k) * smoothstep(0.3, 0.8, 1.0 - shows), dim * left);
+}`, { tWas: pic(), tNow: pic(), who: u(Array.from({ length: 8 }, () => new Vector4())), how: u(Array.from({ length: 8 }, () => new Vector4())), least: u(0.6), glare: u(0.32) }, { blending: 5, blendSrc: 201, blendDst: 204, blendSrcAlpha: 200, blendDstAlpha: 201 }),
   down: () => effect('half', /* wgsl */`
 fn s(uv: vec2f, x: f32, y: f32) -> vec3f { return min(sound(textureSampleLevel(tMap, tMapS, uv + vec2f(x, y) * m.step, 0)).rgb, vec3f(60)); }
 fn k(c: vec3f) -> f32 { return 1.0 / (1.0 + max3(c)); }

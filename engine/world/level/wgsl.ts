@@ -17,7 +17,7 @@ export const LV = {
   /** texels across, texels down (one storey), storeys, metres from storey to storey */ grid: { value: new Vector4(1, 1, 1, 4) },
   /** first row of the lists, cells across, cells down, metres per cell */ data: { value: new Vector4() },
   /** strength of the lamps, strength of the soft light, lamps per place, height of the ceiling */ much: { value: new Vector4(1, 1, 0, 4) },
-  /** steps of a shadow, people that cast shadows, brightness reflections were taken at, how dark it is outside or -1 where nothing is */ more: { value: new Vector4(8, 0, 1, 0) },
+  /** steps of a shadow, people that cast shadows, brightness reflections were taken at, how dark it is outside, -1 where nothing is, -2 for rooms with a roof on a land */ more: { value: new Vector4(8, 0, 1, 0) },
   /** Towards the sun, 1 while it shines through windows; and its light */ sun: { value: new Vector4(0, 1, 0, 0) }, sunColor: { value: new Color() },
   /** The space the soft light fills, and its points across, up and down. */ softLo: { value: new Vector3() }, softHi: { value: new Vector3() }, softSize: { value: new Vector3(1, 1, 1) },
   /** 1 when seen from above, how far the change is, height of the floor in view, metres at the top of the scale */ cut: { value: new Vector4() }, /** Colour of what is cut through; metres above the floor where the next storey begins. */ cutTop: { value: new Vector4(0, 0, 0, 1e6) },
@@ -25,9 +25,8 @@ export const LV = {
   /** Colour that light leans to where no lamp reaches, and how far. */ lean: { value: new Vector4(1, 1, 1, 0) },
   /** How worn the place is, how mouldy, how much power is on. */ wear: { value: new Vector4(0, 0, 1, 0) },
   /** The people nearest to the camera: feet x, y, z and radius. */ body: { value: Array.from({ length: 8 }, () => new Vector4()) },
-  /** One texture for everything flat. For each storey a plan: distance to walls, distance to low things, their height, 1 indoors and a half under the sky. Below that the lamps of each cell, then the lamps. */ planMap: { value: one() as Texture },
+  /** One texture for everything flat. For each storey a plan: distance to walls, distance to low things, their height, 1 indoors and a half under the sky. Below that the lamps of each cell, then the lamps; last the plan seen from above, once somebody looks from there (cut.ts). */ planMap: { value: one() as Texture },
   /** The light that has bounced: for red, green and blue how much there is and where it comes from, one block above the other. */ softMap: { value: null as Data3DTexture | null, as: 'block' as const },
-  /** Seen from above: how high things may stand and how bright they are, square by square, before and after a change (cut.ts). */ cutMap: { value: one() as Texture },
 }
 
 const v4 = (l: number[]) => `vec4f(${l.slice(0, 4).join(', ')})`
@@ -59,6 +58,8 @@ fn lvStorey(y: f32) -> f32 { return clamp(floor((y - lv.box.w + 0.05) / lv.grid.
 fn lvFloor(f: f32) -> f32 { return lv.box.w + f * lv.grid.w; }
 /// The plan at a place: metres to the next wall, metres to the next low thing, how high that is, 1 + height of the ceiling (a half under the sky).
 fn lvAt(p: vec2f, f: f32) -> vec4f { let t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + f * lv.grid.y) / vec2f(textureDimensions(planMap)), 0); }
+/// Seen from above: how high things may stand there and how bright they are, before a change and after it.
+fn lvCut(p: vec2f) -> vec4f { let size = vec2f(textureDimensions(planMap)); let t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + size.y - lv.grid.y) / size, 0); }
 fn lvTall(p: vec2f, f: f32) -> f32 { let a = lvAt(p, f).a; return select(lv.much.w, a - 1.0, a > 1.0); }
 fn lvList(i: i32, row: i32) -> vec4f { let w = i32(textureDimensions(planMap).x); return textureLoad(planMap, vec2i(i % w, row + i / w), 0); }
 /// Lamps in a ceiling shine down, and what is round them makes the pool of light smaller.
@@ -67,13 +68,14 @@ fn lvHood(y: f32, h: i32) -> f32 { let k = LV_LEAK[h]; return k + (1.0 - k) * sm
 /// How much of a lamp of some size a point sees: walks towards it in steps as long as the way is surely free. What a lamp stands in does not hide it. Walls may be a little thinner than the plan says.
 fn lvClear(p: vec3f, d: vec3f, D: f32, f: f32, size: f32, px: vec2f) -> f32 {
   let run = length(d.xz); let base = lvFloor(f); if (run * D < 0.25) { return select(1.0, smoothstep(0.0, 0.4, lvAt(p.xz, f).g), p.y < base + 0.12); }
-  let grain = dots(px); let wide = 0.88 + 0.24 * grain; // steps of one length would draw rings round whatever stands under a lamp
+  let grain = dots(px); let wide = 0.88 + 0.24 * grain; /* steps of one length would draw rings round whatever stands under a lamp */ let foot = lvAt(p.xz, f).r;
   var t = 0.07 + 0.08 * grain; var r = 1.0; var left = p.y - base <= 0.12; var end = D - 0.32; var own = 0.3 + size * 1.7; var out = false; let n = min(i32(lv.more.x), 16);
   { let l = p + d * D; let m = lvAt(l.xz, f); if (m.g > 0.05 || l.y - base > m.b + 0.15) { own = 0.06; end = D - 0.06; } } // a lamp beside a cupboard throws its shadow, one that stands on or in a thing does not
   for (var i = 0; i < n && t <= end; i++) {
     let q = p + d * t; let m = lvAt(q.xz, f); let w = (0.012 + size * t / D) * max(run, 0.3); let over = max(q.y - base - m.b, 0.0); let low = select(select(m.g, over, over > 0.0), length(vec2f(m.g, over)), m.g > 0.0);
     left = left || low > 0.05; // a thing does not shade itself, only the floor it stands on
-    if (out) { r = min(r, m.r / w); } else { out = m.r > 0.1 || t > 0.45; } if (left && t < D - own) { r = min(r, 0.5 + low / w * 0.5); }
+    if (out) { r = min(r, m.r / w); } else { if (foot < 0.1 && m.r < foot - 0.04) { return 0.0; } out = m.r > 0.1 || t > 0.45; } // from the foot of a wall on into it: the lamp is behind that wall
+    if (left && t < D - own) { r = min(r, 0.5 + low / w * 0.5); }
     if (r < 0.03) { return 0.0; }
     t += max(clamp(select(min(m.r, 0.2), min(m.r, max(low, 0.06)), left), 0.07 + t * 0.05, 1.6) / max(run, 0.25), (end - t) / f32(n - i)) * wide; // the last step always arrives: who gives up on the way takes shade for light
   }
@@ -144,15 +146,15 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
   let plan = lvAt(at.xz + n.xz * 0.3, f).a; r.tall = select(lv.much.w, plan - 1.0, plan > 1.0);
 #if LV_CUT
   if (lv.cut.x > 0.5) {
-    let h = at.y - lv.cut.z; r.gone = h > lv.cutTop.w; let u = (at.xz - lv.box.xy) * lv.box.z / lv.grid.xy;
+    let h = at.y - lv.cut.z; r.gone = h > lv.cutTop.w; let u = (at.xz - lv.box.xy) * lv.box.z / lv.grid.xy; var wall = false;
     if (all(u > vec2f(0)) && all(u < vec2f(1))) {
-      let c = textureSampleLevel(cutMap, cutMapS, u, 0); let top = mix(c.r, c.b, lv.cut.y); let free = lvAt(at.xz, f).r; r.shown = mix(c.g, c.a, lv.cut.y);
+      let c = lvCut(at.xz); let top = mix(c.r, c.b, lv.cut.y); let free = lvAt(at.xz, f).r; wall = free < -0.03; r.shown = mix(c.g, c.a, lv.cut.y);
       if (top < 0.99) { r.gone = r.gone || h > top * lv.cut.w || (!p.front && free > 0.35 && h > 1.2); r.solid = h > -0.3 && (!p.front || (h < 0.06 && free < -0.03)); }
 #if LV_BARE
       else { r.gone = r.gone || !p.front || (h > r.tall * 0.78 && free > 0.3); } // the undersides of ceilings, beams and what hangs from them
 #endif
     }
-    if (r.gone) { discard; return r; } if ((h > r.tall - 0.03 && n.y > 0.5) || (lv.more.w < 0.0 && plan < 0.25)) { r.solid = true; }
+    if (r.gone) { discard; return r; } if (plan >= 0.25 || wall) { r.solid = r.solid || (h > r.tall - 0.03 && n.y > 0.5); } else if (lv.more.w < 0.0 && lv.more.w > -1.5) { r.solid = true; } else { r.shown = 1.0; } // around it is rock, or a land that nobody cuts
   }
 #endif
   let e = at + n * 0.1; if (any(e < lv.softLo - 0.05) || any(e > lv.softHi + 0.05)) { return r; }
@@ -217,7 +219,7 @@ fn lvSees(p: vec3f, d: vec3f, D: f32, f: f32, size: f32, grain: f32) -> f32 {
 /// Light of the level's lamps at a place in the air, as much of it as is thrown on towards an eye that looks along way. It fades a little slower than on surfaces, so that a cone can be seen down to the floor. cell: square metres that the place stands for. around gets the light that comes from everywhere, sun how much of the sun shines there through a window.
 fn lvInAir(at: vec3f, way: vec3f, grain: f32, cell: f32, around: ptr<function, vec3f>, sun: ptr<function, f32>) -> vec3f {
   var sum = vec3f(0); *around = vec3f(0); *sun = 0.0; if (any(at < lv.softLo) || any(at > lv.softHi)) { return sum; } let f = lvStorey(at.y); let h = at.y - lvFloor(f); let plan = lvAt(at.xz, f); if (plan.a < 0.25 || plan.r < 0.02 || h > select(lv.much.w, plan.a - 1.0, plan.a > 1.0)) { return sum; }
-  var shown = 1.0; if (lv.cut.x > 0.5) { let c = textureSampleLevel(cutMap, cutMapS, (at.xz - lv.box.xy) * lv.box.z / lv.grid.xy, 0); shown = mix(c.g, c.a, lv.cut.y) * smoothstep(1.2, 0.0, at.y - lv.cut.z - lv.cut.w); if (shown <= 0.0) { return sum; } } // seen from above: only what is left of the rooms
+  var shown = 1.0; if (lv.cut.x > 0.5) { let c = lvCut(at.xz); shown = mix(c.g, c.a, lv.cut.y) * smoothstep(1.2, 0.0, at.y - lv.cut.z - lv.cut.w); if (shown <= 0.0) { return sum; } } // seen from above: only what is left of the rooms
   { let res = lv.softSize; let q = clamp((at - lv.softLo) / (lv.softHi - lv.softLo), 0.5 / res, 1.0 - 0.5 / res); let pad = res.y + 2.0; let D = 3.0 * pad; let z = q.y * res.y + 1.0;
     *around = (vec3f(textureSampleLevel(softMap, softMapS, vec3f(q.x, q.z, z / D), 0).x, textureSampleLevel(softMap, softMapS, vec3f(q.x, q.z, (z + pad) / D), 0).x, textureSampleLevel(softMap, softMapS, vec3f(q.x, q.z, (z + 2.0 * pad) / D), 0).x) * lv.much.y + lv.night * 0.6) * (shown / PI); }
   let u = (at.xz - lv.box.xy) / lv.data.w; let c = clamp(floor(u), vec2f(0), lv.data.yz - 1.0); let q = saturate(u - c); let id = 3 * i32(c.x + (c.y + f * lv.data.z) * lv.data.y); let row = i32(lv.data.x); let wide = i32(textureDimensions(planMap).x);
@@ -237,7 +239,10 @@ fn lvInAir(at: vec3f, way: vec3f, grain: f32, cell: f32, around: ptr<function, v
 /// Light from all around. tone: what becomes of the picture that shiny things mirror, which is as bright as the place they are seen in.
 fn lvAround(r: LvRoom, s: Surface, p: Spot, nv: f32, tone: ptr<function, vec3f>) -> vec3f {
   if (!r.inside) { return ambient(s.normal); } let n = r.n; let night = dot(lv.night, LV_GREY); let roof = select(0.0, 1.0, r.roof);
-  let bounced = lvSoft(p.at, p.flat, n) * lv.much.y * r.crease * select(max(lv.more.w, 0.0), 1.0, r.roof); let l = dot(bounced, LV_GREY);
+  var at = p.at; if (!r.roof && lv.more.w > 0.0 && p.flat.y > 0.5) { // a street by night: the light of a house does not come through under its walls, so the ground at their foot looks a little further off
+    let far = 0.5 * (lv.softHi.x - lv.softLo.x) / lv.softSize.x; let m = lvAt(at.xz, r.storey).r; if (m < far) { let away = vec2f(lvAt(at.xz + vec2f(0.2, 0), r.storey).r, lvAt(at.xz + vec2f(0, 0.2), r.storey).r) - m; at += vec3f(away.x, 0, away.y) * (far - m) / max(length(away), 1e-4); }
+  }
+  let bounced = lvSoft(at, p.flat, n) * lv.much.y * r.crease * select(max(lv.more.w, 0.0), 1.0, r.roof); let l = dot(bounced, LV_GREY);
   var sum = mix(g.hemiGround, g.hemiSky, n.y * 0.5 + 0.5) + mix(bounced, lv.lean.rgb * l, lv.lean.a * (1.0 - 0.9 * l / (l + lv.more.z * 0.45))); // what is thrown back close to a lamp keeps its colour
   var dark = 1.0; if (s.matt < 0.5) { dark = 0.3 + 0.42 / (0.035 + 2.4 * dot(s.albedo * (1.0 - s.metal), lv.night * LV_GREY) / max(night, 1e-4)); } // dark wood and brick need more of the night light than pale walls
   sum += lv.night * roof * (dark * (0.4 + 0.6 * r.crease) * (0.62 + 0.18 * n.y + 0.38 * dot(n, vec3f(0.55, 0, 0.83))));

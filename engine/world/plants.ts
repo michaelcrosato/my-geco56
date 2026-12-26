@@ -29,7 +29,7 @@ export interface PlantRule {
   /** Lies on the water instead of the ground. */ float?: boolean
 }
 /** A circle of ground that is taken. */
-export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?: boolean; item?: CrowdItem; body?: any; entity?: Entity; /** How far below the ground it stands. */ sink?: number; /** Kept free for a building: only what the game itself puts there may stand on it. */ site?: boolean; /** Grew by itself; nobody placed it. */ wild?: boolean; /** Light it throws on the ground. */ ember?: Ember }
+export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?: boolean; item?: CrowdItem; body?: any; entity?: Entity; /** How far below the ground it stands. */ sink?: number; /** Kept free for a building: only what the game itself puts there may stand on it. */ site?: boolean; /** Grew by itself; nobody placed it. */ wild?: boolean; /** Has a height of its own, whatever the ground under it does. */ high?: boolean; /** Lies on water, and rises and falls with it. */ afloat?: boolean; /** An entity: how high the ground was where it was set down. */ foot?: number; /** Is not there any more. */ gone?: boolean; /** Light it throws on the ground. */ ember?: Ember }
 const NONE: Taken[] = [], weed = (t: Taken) => !!t.wild && !t.tree && t.r < 1.3
 const _m = new Matrix4(), _q = new Quaternion(), _q2 = new Quaternion(), _p = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0), _n = new Vector3()
 
@@ -68,24 +68,24 @@ export class Plants {
     this.looks.set(name, sp); return sp
   }
   private key(x: number, z: number) { return (Math.floor(x / 8) + 4096) * 8192 + Math.floor(z / 8) + 4096 }
-  /** Marks ground as taken. */
-  take(t: Taken) { this.taken.push(t); const k = this.key(t.x, t.z); let c = this.grid.get(k); if (!c) this.grid.set(k, c = []); c.push(t); return t }
+  /** Marks ground as taken: by a thing of the game for as long as that is there. */
+  take(t: Taken) { if (t.entity) { t.foot = this.terrain.height(t.x, t.z); t.entity.on('remove', () => this.untake(t)) } this.taken.push(t); const k = this.key(t.x, t.z); let c = this.grid.get(k); if (!c) this.grid.set(k, c = []); c.push(t); return t }
   /** Gives a glowing one its light. */
   private kindle(t: Taken, sp: Species, scale: number) { const e = sp.glow; if (e) this.embers.push(t.ember = { x: t.x, y: this.terrain.height(t.x, t.z), z: t.z, r: e[0] * scale, power: e[1], color: e[2] ? new Color(e[2]) : this.crystalLight }); return t }
-  private untake(t: Taken) { if (t.ember) { const i = this.embers.indexOf(t.ember); if (i >= 0) this.embers.splice(i, 1); t.ember = undefined } const i = this.taken.indexOf(t); if (i >= 0) this.taken.splice(i, 1); const c = this.grid.get(this.key(t.x, t.z)); if (c) { const j = c.indexOf(t); if (j >= 0) c.splice(j, 1) } }
+  private untake(t: Taken) { t.gone = true; if (t.ember) { const i = this.embers.indexOf(t.ember); if (i >= 0) this.embers.splice(i, 1); t.ember = undefined } const i = this.taken.indexOf(t); if (i >= 0) this.taken.splice(i, 1); const c = this.grid.get(this.key(t.x, t.z)); if (c) { const j = c.indexOf(t); if (j >= 0) c.splice(j, 1) } }
   /** Is a circle of ground free? Building sites count as taken unless sites is false, and small wild plants unless weeds is false. */
   free(x: number, z: number, r: number, sites = true, weeds = true) { const n = Math.ceil((r + 7) / 8); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const c = this.grid.get(this.key(x + i * 8, z + j * 8)); if (c) for (const t of c) { if (t.site && !sites || !weeds && weed(t)) continue; const d = r + t.r, dx = t.x - x, dz = t.z - z; if (dx * dx + dz * dz < d * d) return false } } return true }
   /** Takes away the small wild plants in a circle, for something the game itself puts there. */
   weed(x: number, z: number, r: number) { const n = Math.ceil((r + 7) / 8), gone: Taken[] = []; for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (const t of this.grid.get(this.key(x + i * 8, z + j * 8)) ?? NONE) if (weed(t) && (t.x - x) ** 2 + (t.z - z) ** 2 < (r + t.r) ** 2) gone.push(t); for (const t of gone) this.remove(t) }
 
   /** Sets down one of the plants, or a library model. With a tag it becomes an entity. */
-  set(name: string, x: number, z: number, rng: Rng, o: { scale?: number; solid?: boolean; tilt?: number; tag?: string; hp?: number } = {}): Taken {
+  set(name: string, x: number, z: number, rng: Rng, o: { scale?: number; solid?: boolean; tilt?: number; tag?: string; hp?: number; y?: number } = {}): Taken {
     const sp = SPECIES[name]; if (sp && !o.tag) return this.put(name, x, z, rng, o)
     if (sp) {
       const v = rng.int(0, (sp.variants ?? 1) - 1), k = this.kind(sp, v), p = k.lods[0][0], parts = (): Part[] => [{ lods: k.lods.map((l) => l[0].geo), material: p.material, local: new Matrix4(), shadow: sp.shadow !== false }], real = () => { const h = new Object3D(), m = new Mesh(p.geo, p.material); m.castShadow = m.receiveShadow = true; h.add(m); return h }
-      const e = new Prop(this.g, { pos: [x, this.terrain.height(x, z) - (sp.sink ?? 0), z], rot: Math.round(rng.next() * 6283) / 1000, scale: o.scale, tag: o.tag, hp: o.hp, name }, `flora:${name}/${v}/${p.material.uuid}`, parts, real)
+      const e = new Prop(this.g, { pos: [x, (o.y ?? this.terrain.height(x, z)) - (sp.sink ?? 0), z], rot: Math.round(rng.next() * 6283) / 1000, scale: o.scale, tag: o.tag, hp: o.hp, name }, `flora:${name}/${v}/${p.material.uuid}`, parts, real)
       if (o.solid !== false && (sp.solid || sp.hull)) { const s = (o.scale ?? 1), h = (sp.high ?? 1.5) * s, body = new Mesh(sp.hull ? this.shape(sp, v, 2) : new CylinderGeometry(sp.solid!, sp.solid!, h / s, 8).translate(0, h / s / 2, 0)); const hold = new Object3D(); hold.add(body); this.g.physics.add(e, { body: 'static', shape: sp.hull ? 'hull' : 'cylinder' }, hold) }
-      e.tree = !sp.skin; e._batch(); const t = this.kindle({ x, z, r: (sp.room ?? 0.4) * (o.scale ?? 1), entity: e, tree: !!sp.solid }, sp, o.scale ?? 1); if (t.ember) e.on('remove', () => { const i = this.embers.indexOf(t.ember!); if (i >= 0) this.embers.splice(i, 1) }); return this.take(t)
+      e.tree = !sp.skin; e._batch(); return this.take(this.kindle({ x, z, r: (sp.room ?? 0.4) * (o.scale ?? 1), entity: e, high: o.y !== undefined, tree: !!sp.solid }, sp, o.scale ?? 1))
     }
     const md = this.g.assets.model(name, 'g.scatter'), s = o.scale ?? 1, y = this.terrain.height(x, z), size = md.meta.size ?? [1, 1, 1], col = md.meta.col ?? 'hull', yaw = Math.round(rng.next() * 6283) / 1000, tilt = o.tilt ?? (col === 'trunk' || size[1] > 2.5 ? 0 : 0.5)
     _q.setFromAxisAngle(UP, yaw); if (tilt) { const g = this.terrain.gradient(x, z); _n.set(-g.x, 1, -g.z).normalize().lerp(UP, 1 - tilt).normalize(); _q.premultiply(_q2.setFromUnitVectors(UP, _n)) } _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s))
@@ -100,7 +100,7 @@ export class Plants {
     _q.setFromAxisAngle(UP, yaw); if (sp.tilt) { const g = this.terrain.gradient(x, z); _n.set(-g.x, 1, -g.z).normalize().lerp(UP, 1 - sp.tilt).normalize(); _q.premultiply(_q2.setFromUnitVectors(UP, _n)) }
     const w = scale * (1 + (rng.next() - 0.5) * 0.12); _m.compose(_p.set(x, y - (sp.sink ?? 0) * scale, z), _q, _s.set(w, scale, w))
     const k = sp.vary ?? 0, a = rng.next() - 0.5, b = rng.next() - 0.5, tint: [number, number, number] = [1 + (a * 2 + b * 0.8) * k, 1 + a * 1.6 * k, 1 + (a - b * 1.2) * k]
-    const item = this.crowd.add(`${name}/${v}`, () => this.kind(sp, v, name), _m, tint), t: Taken = { x, z, r: (sp.room ?? 0.4) * scale, item, sink: (sp.sink ?? 0) * scale, tree: !!sp.solid && !sp.hull && sp.skin === undefined, rock: sp.skin === 'stone' }
+    const item = this.crowd.add(`${name}/${v}`, () => this.kind(sp, v, name), _m, tint), t: Taken = { x, z, r: (sp.room ?? 0.4) * scale, item, sink: (sp.sink ?? 0) * scale, high: o.y !== undefined, tree: !!sp.solid && !sp.hull && sp.skin === undefined, rock: sp.skin === 'stone' }
     if (o.solid !== false && (sp.solid || sp.hull)) t.body = this.collide(sp, name, v, scale, w, y)
     return this.take(this.kindle(t, sp, scale))
   }
@@ -111,13 +111,20 @@ export class Plants {
     else { const h = (sp.high ?? 2) * scale / 2; d = R.ColliderDesc.cylinder(h, sp.solid! * scale).setTranslation(_p.x, y + h - 0.2, _p.z) }
     return this.g.physics.addWorld(d, !sp.hull)
   }
-  remove(t: Taken) { if (t.item) this.crowd.remove(t.item); t.entity?.remove(); if (t.body) { this.g.physics.world.removeCollider(t.body, false); this.g.physics.dirty = true; t.body = undefined } this.untake(t) }
+  remove(t: Taken) { if (t.gone) return; if (t.item) this.crowd.remove(t.item); t.entity?.remove(); if (t.body) { this.g.physics.world.removeCollider(t.body, false); this.g.physics.dirty = true; t.body = undefined } this.untake(t) }
   /** Takes away everything in a circle. */
   clear(x: number, z: number, r: number) { for (const t of this.taken.filter((t) => (t.item || t.entity) && (t.x - x) ** 2 + (t.z - z) ** 2 < (r + t.r * 0.6) ** 2)) this.remove(t) }
   /** Takes away whatever the test picks. */
   cut(test: (t: Taken) => boolean) { for (const t of this.taken.filter((t) => (t.item || t.entity) && test(t))) this.remove(t) }
   /** Brings what stands in a circle back onto the ground after it changed. */
-  settle(x: number, z: number, r: number) { for (const t of this.taken) if (t.item && (t.x - x) ** 2 + (t.z - z) ** 2 < r * r) { const y = this.terrain.height(t.x, t.z) - (t.sink ?? 0), was = this.crowd.where(t.item, _p).y; if (Math.abs(was - y) < 0.01) continue; this.crowd.lift(t.item, y); if (t.body) { const p = t.body.translation(); t.body.setTranslation({ x: p.x, y: p.y + y - was, z: p.z }); this.g.physics.dirty = true } } }
+  settle(x: number, z: number, r: number) {
+    for (const t of this.taken) if ((t.item || t.entity) && !t.high && (t.x - x) ** 2 + (t.z - z) ** 2 < r * r) {
+      const h = this.terrain.height(t.x, t.z), e = t.entity; if (e) { if (Math.abs(h - t.foot!) > 0.01 && e.pos.x === t.x && e.pos.z === t.z) e.pos.y += h - t.foot!; t.foot = h } else this.lift(t, h - (t.sink ?? 0) - this.lies(t))
+    }
+  }
+  /** @internal At which height it stands. */ lies(t: Taken) { return t.entity?.pos.y ?? this.crowd.where(t.item!, _p).y }
+  /** @internal Moves it up or down. */
+  lift(t: Taken, by: number) { if (t.entity) { t.entity.pos.y += by; return } if (Math.abs(by) < 0.01) return; this.crowd.lift(t.item!, this.lies(t) + by); if (t.body) { const p = t.body.translation(); t.body.setTranslation({ x: p.x, y: p.y + by, z: p.z }); this.g.physics.dirty = true } }
 
   private trodden(x: number, z: number, p: number) { const t = this.terrain as Terrain; return t.read(1, x, z) > 0.12 || (p > 1.5 && (t.read(1, x + p, z) > 0.2 || t.read(1, x - p, z) > 0.2 || t.read(1, x, z + p) > 0.2 || t.read(1, x, z - p) > 0.2)) }
   /** A few tall ones around the middle, so the first view has something to look past. */
@@ -144,7 +151,7 @@ export class Plants {
         const sp = this.look(name)!; if (!sp) fail(`There is no plant called "${name}".`, 'Check the biome table.')
         const p = (r.path ?? 1.2) === 0 ? 0 : Math.max(r.path ?? 1.2, sp.skin === 'stone' ? (sp.room ?? 0) * size * 0.8 : 0); if (p > 0 && out < 4 && this.trodden(x, z, p)) continue
         if (!this.free(x, z, (sp.room ?? 0.4) * size * 0.9)) continue
-        this.put(name, x, z, rng, { scale: Math.round(size * 256) / 256, solid: out < 12, y: r.float ? low + 0.035 : undefined }).wild = true
+        Object.assign(this.put(name, x, z, rng, { scale: Math.round(size * 256) / 256, solid: out < 12, y: r.float ? low + 0.035 : undefined }), { wild: true, afloat: r.float })
       }
     })
   }

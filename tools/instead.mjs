@@ -48,7 +48,7 @@ const SAID = {
     'inventory gold money coins cash lives xp': "Values of your own go into g.state, for good into g.save. On the display: g.hud.count('gold', () => g.state.gold).", 'button addbutton panel window dialogbox': PAGES,
   },
   Entity: { 'inventory xp experience gold money coins state status stats score': 'Values of your own go into data: hero.data.gold = 5. What belongs to the round goes into g.state, what stays for good into g.save.', 'shield armor armour': "hero.mod('armour', { taken: 0.5 }) halves what hits it." },
-  Hud: { 'button panel window modal dialog menu shop': PAGES }, Net: { 'on onmessage listen subscribe': "g.on('buy', (player, what) => …) hears what g.net.send('buy', 'sword') sends, on every machine in the same step." }, Ui: { 'show open menu screen dialog alert confirm button window': PAGES },
+  Hud: { 'button panel window modal dialog menu shop': PAGES }, Net: { 'on onmessage listen subscribe': "g.on('buy', (player, what) => …) hears what g.net.send('buy', 'sword') sends, on every machine in the same step." }, Ui: { 'show open menu dialog alert confirm button window': PAGES },
   CameraRig: { 'set setoptions offset': "g.camera.follow(hero, { mode: 'top', distance: 12 }) says how it follows, g.camera.look([0, 8, 8], [0, 0, 0]) stands somewhere." },
   Input: { 'on addeventlistener onkeydown onkeyup': "Ask on every step: g.update(() => { if (g.input.pressed('jump')) … })." },
 }
@@ -112,6 +112,7 @@ const APART = {
 function option(name, type) {
   const lists = [...type.matchAll(/\b\w+\b/g)].map((m) => m[0]).filter((n) => n in schemas()), props = Object.assign({}, ...lists.map((n) => schemas()[n].props)), names = Object.keys(props); if (!names.length) return
   const beside = { CreatureLookOptions: ['CreatureOptions', `the second list, beside pos: g.creature({ kind: 'cat' }, { pos: [0, 3], ${name}: … })`], CreatureOptions: ['CreatureLookOptions', `the first list, with the kind: g.creature({ kind: 'cat', ${name}: … }, { pos: [0, 3] })`] }
+  const shown = lists.map((n) => /^Hud(\w+)Options$/.exec(n)?.[1]).find(Boolean); if (name === 'player' && shown) return `Every player has a display: write p.hud.${shown.toLowerCase()}(…), with p out of g.players.`
   const low = name.toLowerCase(); for (const n of [...lists, ...(names.includes('touch') && names.includes('tag') ? ['EntityOptions'] : [])]) for (const [l, s] of Object.entries(APART[n] ?? {})) if (l.split(' ').includes(low)) return s
   for (const n of lists) if (beside[n] && schemas()[beside[n][0]]?.props[name]) return `${name} belongs to ${beside[n][1]}.`
   const ours = (theirs()[name] ?? theirs()[low] ?? []).find((n) => names.includes(n) && (n !== 'body' || /'static'/.test(props[n].d)) /* that of a creature is its figure */); if (ours) return `Here it is ${ours}${props[ours].d ? `: ${whole(props[ours].d)}` : '.'}`
@@ -122,6 +123,7 @@ const GIVEN = [
   [/\bg\.model\(\s*['"`](\w+)/, /'string' is not assignable to parameter of type '\(m: Maker\) =>/, (m) => `g.model((m) => …) draws a model of your own. One of the library is placed by its name: g.prop('${m[1]}', { pos: [4, 2] }).`],
   [/\.(goal|toast|hint|banner)\(/, /'\(\w*\) => \w+' is not assignable to parameter of type 'string/, (m) => m[1] === 'goal' ? 'The words are given as they are. For other words call it again, on every step if you like; what is counted goes behind them: g.hud.goal(\'Find the *keys*\', () => `${n} / 3`).' : 'It takes the words themselves. For other words call it again.'],
   [/./, /'number\[\]' is (?:missing the following properties from|not assignable to) (?:type|parameter of type) '(?:Readonly<)?Vector3(?:Like)?>?'/, () => "A Vector3 is wanted here: vec(1, 0, 2), from 'geco'."],
+  [/./, /(?:Type|Argument of type) '[^']*' is not assignable to (?:type|parameter of type) '\(\) => [^']*'\.$/m, () => 'Give a function, not what it returns: () => …'], // value: g.state.coins, and g.after(1, g.win())
   [/\.(\w+)\.push\(/, /on type 'Set</, (m) => m[1] === 'tags' ? "addTag('red') gives it one more, is('red') asks for it." : 'It is a Set: add(x), has(x), delete(x).'],
   [/\btime\.(\w*[sS]cale)/, /does not exist on type 'number'/, () => 'g.time only counts the seconds. Slower for a moment: g.slowmo(0.3, 1). For good: g.speed = 0.5.'],
   [/\bown\(/, /'void' is not assignable to parameter of type/, () => 'That call gives nothing back, so there is nothing to own. What listens, repeats or is shown goes by itself.'],

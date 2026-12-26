@@ -75,7 +75,7 @@ test('five thousand particles stay within a handful of draw calls', async () => 
     const names = ['fire', 'smoke', 'aura', 'snow', 'fountain', 'portal'], P = g.fx.system.particles; for (let k = 0; P.n < 5000 && k < 200; k++) { g.fx(names[k % 6], [(k % 9) * 3 - 12, 0, Math.floor(k / 9) * 3], { amount: 2 }); if (k % 3 === 2) await __geco.run(0.4) }
     g.fx('explosion', [0, 0, 0]); g.trail(() => [Math.sin(g.time * 5), 2, 0]); await __geco.run(0.2); const late = g.render.pipeline.late, count = () => { __geco.draw(); return g.render.info.calls }, all = count(); late.visible = false; const calls = all - count(); late.visible = true; return { live: P.n, calls }
   })
-  assert.ok(r.live >= 4500 && r.calls >= 2 && r.calls <= 6, JSON.stringify(r)); assert.deepEqual(s.complaints, []); await s.close()
+  assert.ok(r.live >= 4500 && r.calls >= 2 && r.calls <= 7 /* one of them the flames of all fires that are far off */, JSON.stringify(r)); assert.deepEqual(s.complaints, []); await s.close()
 })
 test('smoke, fire, marks and beams are drawn with WebGL2 as with WebGPU', async () => {
   const out = [], apart = (a, b) => a.reduce((n, x, i) => n + Math.abs(x - b[i]), 0) / a.length; for (const webgl of [false, true]) {

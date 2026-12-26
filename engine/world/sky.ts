@@ -3,7 +3,7 @@ import { ClampToEdgeWrapping, Color, Vector3, type Texture } from 'three'
 import type { Game, Plugin } from '../game'
 import { check, fail, pickNamed } from '../core/errors'
 import type { AssetMeta } from '../core/assets'
-import { clamp, lerp, Rng, smooth, TAU, toColor, toVec, type Place, type Tint } from '../core/math'
+import { angleTo, clamp, lerp, Rng, smooth, TAU, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS, PICTURES } from '../gpu/globals'
 import { Bakery, BAKES, skyUniforms, type CloudLook } from './sky/bake'
 import { Heavens, type PlanetOptions } from './sky/heavens'
@@ -72,20 +72,24 @@ export interface SkyNow {
 }
 interface Picture { name: string; light: Texture; back: Texture; meta: AssetMeta; mood: Mood }
 /** Everything that moves smoothly from one sky to the next. */
-interface State { w: Weather; haze: number; turn: number; tint: RGB; tinted: number; ground: RGB; stars: number; moon: number; full: number; space: number; room: number; wall: RGB; picture: number }
+interface State { w: Weather; haze: number; turn: number; yaw: number; tint: RGB; tinted: number; ground: RGB; stars: number; moon: number; full: number; space: number; room: number; wall: RGB; picture: number }
 
 type Clouds = CloudLook & { /** Where the wind had carried them when they were painted. */ at: Vector3; fade: number; ready: boolean; /** Painted coarsely, for the first moments of a game. */ draft?: boolean }
-const _v = new Vector3(), _w = new Vector3(), _c = new Color(), UP = new Vector3(0, 1, 0), GRASS: RGB = [0.115, 0.15, 0.06], BREEZE = 0.93
+const _v = new Vector3(), _w = new Vector3(), _c = new Color(), UP = new Vector3(0, 1, 0), GRASS: RGB = [0.115, 0.15, 0.06]
+/** What is there instead of the open sky. */
+const PLACES = ['space', 'indoor', 'hdri', 'picture'] as const
+/** A sky nobody has asked for yet. */
+const FAIR: SkyNow = { hour: 15, dark: 0, weather: 'fair', rain: 0, snow: 0, wind: 1, windYaw: 0.93, wet: 0, white: 0 }
 const set = (x: { value: Vector3 }, c: RGB) => x.value.set(c[0], c[1], c[2]), each = (f: (i: number) => number): RGB => [f(0), f(1), f(2)], rgb = (t: Tint): RGB => { toColor(t, _c); return [_c.r, _c.g, _c.b] }
 
 export class Sky {
   /** Hour, darkness, wind and what is falling. Rules may read it. */
-  readonly now: SkyNow = { hour: 15, dark: 0, weather: 'fair', rain: 0, snow: 0, wind: 1, windYaw: BREEZE, wet: 0, white: 0 }
+  readonly now: SkyNow = { ...FAIR }
   /** Direction towards the sun, also when it is below the horizon, and towards the moon. */
   readonly sun = new Vector3(); readonly moon = new Vector3()
   /** @internal */ live = false
   // What was asked for, the two states it moves between, and the one in force.
-  private o: SkyOptions = {}; private a!: State; private b!: State; private s!: State; private t = 1; private dur = 0; private hourA = 15; private hourB = 15; private cycle = 0
+  private o: SkyOptions = {}; private a!: State; private b!: State; private s!: State; private t = 1; private dur = 0; private cycle = 0; /** On its way to another hour. It goes on by itself, so that the weather may change while night falls. */ private way?: { from: number; to: number; t: number; dur: number }
   private rng = new Rng('bolts'); private nextBolt = 0; private picture?: Picture
   // What draws it.
   private u = skyUniforms(); private bakery!: Bakery; private heavens!: Heavens; private deep = new Deep(); private look?: SpaceLook; private readonly star = STAR.clone(); private view: WeatherView; private quality = ''; private mood!: Mood; private key = new Vector3()
@@ -102,7 +106,7 @@ export class Sky {
     this.throws(o)
     const { g, now } = this; this.ready(); this.o = o; this.live = true
     this.rng.seed(`${g.seed}/sky`); this.offset.set(this.rng.range(-40, 40), 0, this.rng.range(-40, 40)); this.nextBolt = 2.5
-    this.hourA = this.hourB = now.hour = this.hour(o.time ?? 15, 'g.sky'); this.cycle = o.cycle ?? 0; this.a = this.b = this.s = this.read(o); this.t = 1; this.dur = 0
+    this.way = undefined; now.hour = this.hour(o.time ?? 15, 'g.sky'); this.cycle = o.cycle ?? 0; this.a = this.b = this.s = this.read(o, now.hour); this.t = 1; this.dur = 0
     now.wet = this.s.w.wet; now.white = this.s.w.cover; this.settle()
     g.scene.add(this.heavens.root); this.extras(o, true)
     this.shown = this.coming = undefined; this.shade = -1; this.spaced = false; this.widest = 0; this.fresh = true; g.emit('weather', now.weather, 0)
@@ -111,18 +115,26 @@ export class Sky {
   /** Changes the sky smoothly over some seconds. Give only what changes: g.sky.set({ weather: 'storm' }, 20). */
   set(o: SkyOptions, seconds = 0) {
     check(o, 'SkyOptions', 'g.sky.set'); if (typeof seconds !== 'number' || !(seconds >= 0)) fail(`g.sky.set() was given ${seconds} as its time.`, "Pass seconds second: g.sky.set({ weather: 'rain' }, 8).")
-    if (!this.live) { this.start(o); return } this.throws(o)
-    if (!seconds) { this.start({ ...this.o, time: this.now.hour, ...o }); return }
+    if (!this.live) this.start(this.land); this.throws(o)
     // A new weather brings its own clouds and wind, unless they are given again.
-    const old = { ...this.o }; if (o.weather && o.weather !== old.weather) { delete old.clouds; delete old.wind; delete old.amount }
-    if (['space', 'indoor', 'hdri', 'picture', 'time', 'weather'].some((k) => (o as any)[k] !== undefined)) for (const k of ['space', 'indoor', 'hdri', 'picture'] as const) if (o[k] === undefined) delete old[k]
+    const old = { ...this.o }, { now } = this, way = o.time === undefined ? this.way : undefined; delete old.time; if (o.weather && o.weather !== old.weather) { delete old.clouds; delete old.wind; delete old.amount }
+    const more = this.t === 1 || Object.keys(o).some((k) => k !== 'time' && k !== 'cycle') || PLACES.some((k) => old[k] !== undefined) // the hour alone leaves everything else its pace
+    if (['time', 'weather', ...PLACES].some((k) => (o as any)[k] !== undefined)) for (const k of PLACES) if (o[k] === undefined) delete old[k]
+    if (!seconds) { this.start({ ...old, ...o, time: o.time ?? now.hour }); this.way = way; return }
     if (o.space !== undefined) this.spaced = false
-    this.a = structuredClone(this.s); this.hourA = this.now.hour; let to = this.hourA + (this.cycle ? seconds / 60 / this.cycle * 24 : 0)
-    if (o.time !== undefined) { to = this.hourA + ((this.hour(o.time, 'g.sky.set') - this.hourA) % 24 + 24) % 24; if (to - this.hourA > 21) to -= 24 } // forwards in time, except for small steps back
-    this.o = { ...old, ...o }; if (o.time === undefined) delete this.o.time; if (o.cycle !== undefined) this.cycle = o.cycle
-    this.hourB = to; this.b = this.read(this.o); this.t = 0; this.dur = seconds
+    this.o = { ...old, ...o }; if (o.cycle !== undefined) this.cycle = o.cycle
+    if (o.time !== undefined) { let to = now.hour + ((this.hour(o.time, 'g.sky.set') - now.hour) % 24 + 24) % 24; if (to - now.hour > 21) to -= 24; this.way = { from: now.hour, to, t: 0, dur: seconds } } // forwards in time, except for small steps back
+    const b = this.b = this.read(this.o, this.way?.to ?? now.hour + (this.cycle ? seconds / 60 / this.cycle * 24 : 0)); if (more) { this.a = structuredClone(this.s); this.t = 0; this.dur = seconds }
+    for (const k of ['turn', 'yaw'] as const) this.a[k] = b[k] - angleTo(this.a[k], b[k]) // sun and wind turn the short way
     if (['motes', 'moteAmount', 'moteColor', 'planets', 'space'].some((k) => (o as any)[k] !== undefined)) this.extras(this.o)
     if (o.weather) this.g.emit('weather', this.now.weather, seconds)
+  }
+  /** @internal Somebody else had the picture for a while: sets all that follows from this moment once more. */ again() { if (this.live) this.paint() }
+  /** @internal */ rooms: SkyOptions[] = []; private before: SkyOptions = {}
+  /** @internal A place with a roof makes a room of the sky for as long as it stands. Gives back what ends it: then what was there before comes back, unless the game has asked for something else since. */
+  room(air: Tint) {
+    if (!this.rooms.length) this.before = this.live ? this.o : this.land; const mine = { ...this.land, indoor: air }; this.rooms.push(mine); this.stop(); this.start(mine)
+    return () => { this.rooms = this.rooms.filter((r) => r !== mine); if (this.o === mine && this.live) { this.stop(); this.start(this.rooms.at(-1) ?? this.before) } }
   }
   /** Lightning strikes: at a place, or somewhere in the distance. */
   strike(at?: Place) {
@@ -134,11 +146,11 @@ export class Sky {
 
   // ---- reading options ----
   private hour(t: SkyTime | number, where: string) { return typeof t === 'number' ? ((t % 24) + 24) % 24 : pickNamed(TIMES as Record<string, number>, t, 'time', where) }
-  private read(o: SkyOptions): State {
+  private read(o: SkyOptions, hour: number): State {
     const name = this.now.weather = o.weather ?? 'fair', full: Weather = pickNamed(WEATHER, name, 'weather', 'g.sky'), w = o.amount !== undefined && name !== 'fair' ? blend<Weather>(WEATHER.fair, full, clamp(o.amount)) : { ...full }
     if (o.clouds !== undefined) { w.clouds = clamp(o.clouds); if (w.clouds < 0.05) w.high = 0; if (w.grey < 0.3) w.shade = w.clouds > 0.05 && w.clouds < 0.95 ? 0.6 : 0 }
     if (o.wind !== undefined) w.wind = Math.max(0, o.wind)
-    let turn = 0; if (o.sunYaw !== undefined) { (moonlit(this.hourB) ? moonAt : sunAt)(this.hourB, 0, _v); turn = o.sunYaw - Math.atan2(_v.x, _v.z) }
+    let turn = 0; if (o.sunYaw !== undefined) { hour = (hour + 24) % 24; (moonlit(hour) ? moonAt : sunAt)(hour, 0, _v); turn = o.sunYaw - Math.atan2(_v.x, _v.z) }
     if (o.hdri) {
       this.g.assets.need('hdri', o.hdri, 'g.sky hdri'); this.picture = this.pictures.get(o.hdri) ?? fail(`g.sky(): "${o.hdri}" is not a sky by itself.`, `Use "${o.hdri.split('/')[0]}".`)
       const d = this.picture.meta.sunDir as RGB; turn = (o.sunYaw ?? (d[1] < 0.35 ? 0.9 : 2.2)) - Math.atan2(d[0], d[2]) // a low sun ahead to the left, a high one behind to the left
@@ -152,7 +164,7 @@ export class Sky {
     this.look = o.space ? spaceLook(o.space, o.tint, this.g.seed) : undefined
     if (this.look) { const s = this.look.star, y = s?.yaw ?? o.sunYaw ?? Math.atan2(STAR.x, STAR.z), p = s?.pitch ?? Math.asin(STAR.y); this.star.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); if (!airless) turn = 0; else this.look = { ...this.look, star: undefined, hole: undefined, belt: false } }
     return {
-      w, turn, haze: airless ? 0 : Math.max(0, o.haze ?? 1), tint: o.tint !== undefined ? rgb(o.tint) : [1, 1, 1], tinted: o.tint !== undefined ? 1 : 0, ground: o.ground !== undefined ? rgb(o.ground) : GRASS, stars: o.stars ?? 1,
+      w, turn, yaw: o.windYaw ?? FAIR.windYaw, haze: airless ? 0 : Math.max(0, o.haze ?? 1), tint: o.tint !== undefined ? rgb(o.tint) : [1, 1, 1], tinted: o.tint !== undefined ? 1 : 0, ground: o.ground !== undefined ? rgb(o.ground) : GRASS, stars: o.stars ?? 1,
       moon: o.moon === false ? 0 : 1, full: typeof o.moon === 'number' ? clamp(o.moon) : 0.86, space: o.space && !airless ? 1 : 0, room: room ? 1 : 0, wall: room && o.indoor !== true ? rgb(o.indoor as Tint) : [0.36, 0.33, 0.3], picture: o.hdri || o.picture ? 1 : 0,
     }
   }
@@ -176,17 +188,15 @@ export class Sky {
   // ---- rules: the same steps on every machine ----
   /** @internal */ tick(dt: number) {
     if (!this.live) return; const n = this.now
-    if (this.t < 1) {
-      this.t = Math.min(1, this.t + dt / this.dur); const k = this.t * this.t * (3 - 2 * this.t)
-      n.hour = ((lerp(this.hourA, this.hourB, this.cycle && this.o.time === undefined ? this.t : k) % 24) + 24) % 24; this.s = this.t < 1 ? this.mix(this.a, this.b, k) : this.b
-    } else if (this.cycle > 0) n.hour = (n.hour + dt / 60 / this.cycle * 24) % 24
+    const { way } = this; if (way) { way.t = Math.min(1, way.t + dt / way.dur); n.hour = (lerp(way.from, way.to, smooth(0, 1, way.t)) + 24) % 24; if (way.t === 1) this.way = undefined } else if (this.cycle > 0) n.hour = (n.hour + dt / 60 / this.cycle * 24) % 24
+    if (this.t < 1) { this.t = Math.min(1, this.t + dt / this.dur); this.s = this.t < 1 ? this.mix(this.a, this.b, smooth(0, 1, this.t)) : this.b }
     const w = this.s.w, go = (a: number, b: number, up: number, down: number) => a < b ? Math.min(b, a + dt / up) : Math.max(b, a - dt / down)
     n.wet = go(n.wet, w.wet, 14, 50); n.white = go(n.white, w.cover, 45, 60); this.settle()
     if (w.bolts > 0.5 && (this.nextBolt -= dt * w.bolts / 9) <= 0) { this.nextBolt = this.rng.range(2, 11); this.strike() }
   }
   private settle() {
     const n = this.now, h = n.hour, w = this.s.w, out = this.open
-    n.dark = clamp(Math.max(h < 12 ? 1 - smooth(4.7, 6.4, h) : smooth(18.4, 20.2, h), w.dark * 0.7) * out); n.rain = w.rain * out; n.snow = w.snow * out; n.wind = w.wind * out; n.windYaw = this.o.windYaw ?? BREEZE
+    n.dark = clamp(Math.max(h < 12 ? 1 - smooth(4.7, 6.4, h) : smooth(18.4, 20.2, h), w.dark * 0.7) * out); n.rain = w.rain * out; n.snow = w.snow * out; n.wind = w.wind * out; n.windYaw = this.s.yaw
   }
   /** How much of a real sky there is: 0 in space and in rooms. */
   private get open() { return (1 - this.s.space) * (1 - this.s.room) }
@@ -305,7 +315,7 @@ export class Sky {
     this.u.tSpace.value = this.bakery.space(new Vector3(r.next(), r.next(), r.next()), [col(base, 0.85, 0.3), col(base + r.range(0.05, 0.1), 0.75, 0.42), col(base + r.pick([0.45, 0.32, -0.12]), 0.6, 0.68)])
   }
   /** @internal */ stop() {
-    if (!this.live) return; this.live = false; for (const x of this.g.render.rigs) if (x.three.far === 6000 && x.three.near === 0.25) { x.three.far = 1200; x.three.near = 0.1; x.three.updateProjectionMatrix() } this.view.dispose(); this.view = new WeatherView(this.g); this.heavens.root.removeFromParent(); this.deep.dispose(); this.coming = undefined
+    if (!this.live) return; this.live = false; Object.assign(this.now, FAIR); for (const x of this.g.render.rigs) if (x.three.far === 6000 && x.three.near === 0.25) { x.three.far = 1200; x.three.near = 0.1; x.three.updateProjectionMatrix() } this.view.dispose(); this.view = new WeatherView(this.g); this.heavens.root.removeFromParent(); this.deep.dispose(); this.coming = undefined
     this.g.render.pipeline.room = 0; this.g.render.pipeline.air.murk.x = 0; const G = GLOBALS; G.gFog.value.set(0, 0.008, 0, 0); G.gFogMix.value.z = 0; G.gCover.value.set(0, 0, 0, 0.0042); G.gRain.value = 0
   }
 }
@@ -324,14 +334,14 @@ export const skyPlugin: Plugin = {
   name: 'sky',
   async install(g) {
     const s = sky = new Sky(g); s.ready(true); await s.decode()
-    const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; s.stop(); s.start({ ...s.land, ...o }); return s }
+    const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; f.said = o; s.stop(); s.start({ ...s.land, ...o }); return s }
     f.ofLand = (o: SkyOptions) => { const { ground, motes, moteAmount, moteColor } = o; s.land = { ground, motes, moteAmount, moteColor }; return f(o) }
-    f.set = (o: SkyOptions, seconds?: number) => s.set(o, seconds); f.strike = (at?: Place) => s.strike(at); f.falls = (to: Vector3) => s.falls(to); Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f
+    f.set = (o: SkyOptions, seconds?: number) => { s.set(o, seconds); asked = true; f.said = { ...f.said, ...o } }; f.strike = (at?: Place) => s.strike(at); f.falls = (to: Vector3) => s.falls(to); f.again = () => s.again(); f.room = (air: Tint) => { asked = true; return s.room(air) }; Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f
   },
-  sceneStart() { asked = false; GLOBALS.gFog.value.set(0, 0.008, 0, 0); GLOBALS.gFogMix.value.z = 0 },
+  sceneStart(g) { asked = false; (g.sky as any).said = undefined; GLOBALS.gFog.value.set(0, 0.008, 0, 0); GLOBALS.gFogMix.value.z = 0 },
   sceneReady(g) { if (!asked) g.sky() },
   tick(_g, dt) { sky?.tick(dt) },
   frame(_g, dt) { sky?.frame(dt) },
-  sceneEnd() { if (sky) { sky.stop(); sky.land = {} } },
+  sceneEnd() { if (sky) { sky.stop(); sky.land = {}; sky.rooms = [] } },
   card() { sky?.renew() },
 }

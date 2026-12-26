@@ -82,7 +82,19 @@ test('scatter, grass and water also work without a world, and mistakes say how t
   const s = await play(`g.sky(); g.plane({ size: [60, 0, 60], mat: '#6a8f4a' }); const a = g.scatter(['oak', 'rock', 'fern'], { count: 24, r: 24, avoid: [[0, 0, 5]] }); const b = g.scatter('pine', { count: 5, r: 20, tag: 'tree', hp: 20 }); g.grass({ at: [0, 0], r: 6 }); g.water({ level: 0.2, area: { at: [15, 15], r: 4 } }); g.water({ kind: 'river', path: [[-20, 1, -20], [-10, 0.5, 0], [-20, 0.2, 20]] }); a.remove([10, 10], 3); g.state.n = [a.count, b.count, g.count('tree')]
     const say = (f: () => void) => { try { f(); return 'no error' } catch (e: any) { return e.message } }; g.state.says = [say(() => g.scatter('oka', { count: 3 })), say(() => g.world({ biome: 'medow' as any })), say(() => g.water({ kind: 'lav' as any })), say(() => g.world({ size: 5000 }))]`)
   await s.run(0.3); const r = await s.eval((g) => ({ n: g.state.n, says: g.state.says, river: g.water.height(-10, 0), pool: g.water.height(15, 15), none: g.water.height(0, 0) === -Infinity }))
-  assert.ok(r.n[0] >= 18 && r.n[1] === 5 && r.n[2] === 5); assert.match(r.says[0], /oak/); assert.match(r.says[1], /meadow/); assert.match(r.says[2], /lava/); assert.match(r.says[3], /40 to 1200/); assert.ok(Math.abs(r.river - 0.5) < 0.2 && Math.abs(r.pool - 0.2) < 0.2 && r.none); assert.deepEqual(await s.errors(), []); await s.close()
+  assert.ok(r.n[0] >= 18 && r.n[1] === 5 && r.n[2] === 5); assert.match(r.says[0], /oak/); assert.match(r.says[1], /meadow/); assert.match(r.says[2], /lava/); assert.match(r.says[3], /40 to 1200/); assert.ok(Math.abs(r.river - 0.5) < 0.2 && Math.abs(r.pool - 0.2) < 0.2 && r.none); assert.deepEqual(await s.errors(), [])
+  await s.eval((g) => { g.world({ biome: 'desert', size: 60, trees: 0, details: 0, landmarks: false }) }); assert.match((await s.errors(true)).join(), /g\.world\(\) came after g\.scatter\(\)[\s\S]*Fix: Call g\.world\(\) first/); await s.close()
+})
+
+test('what is scattered with a tag is counted, taken away and set down like all the rest, and gives its place back; a lawn can be taken away; no flowers stay none', async () => {
+  const s = await play(`const w = g.state.w = g.world({ biome: 'meadow', size: 120, landmarks: false, trees: 0, details: 0, hills: 1.6 }); g.state.crates = g.scatter('barrel', { count: 9, from: [20, 10], r: 9, tag: 'crate', steep: 2 }); g.state.oaks = g.scatter('oak', { count: 9, from: [-24, 0], r: 12, tag: 'oak', steep: 2 }); g.state.lawn = g.grass({ at: [0, -20], r: 6 })`, { blind: true })
+  const r = await s.eval(async (g) => {
+    const { w, crates, oaks, lawn } = g.state, out = { first: [crates.count, oaks.count], fields: w.fields.length }, off = (tag) => Math.max(...g.all(tag).map((e) => Math.abs(e.pos.y - g.land.height(e.pos.x, e.pos.z)))), was = g.all('crate').map((e) => e.pos.y)
+    w.flatten([20, 10], 2, w.height(20, 10) + 3); w.flatten([-24, 0], 2, w.height(-24, 0) + 3); await __geco.run(0.1); out.moved = g.all('crate').some((e, i) => Math.abs(e.pos.y - was[i]) > 0.5); out.off = [off('crate'), off('oak')]
+    const one = g.all('crate')[0], x = one.pos.x, z = one.pos.z, free = () => w.plants.free(x, z, 0.1, false); out.free = [free()]; one.remove(); out.free.push(free()); out.count = crates.count - g.count('crate'); crates.remove(); oaks.remove(); await __geco.run(0.1); out.left = [crates.count, oaks.count, g.count('crate'), g.count('oak')]
+    lawn.remove(); g.render.setQuality('medium'); await __geco.run(0.1); out.grown = w.fields.length; return out
+  })
+  assert.deepEqual(r.first, [9, 9]); assert.ok(r.moved && r.off[0] < 0.02 && r.off[1] < 0.3, `they stand ${r.off} m off the ground that was raised`); assert.deepEqual(r.free, [false, true]); assert.equal(r.count, 0); assert.deepEqual(r.left, [0, 0, 0, 0]); assert.equal(r.grown, r.fields); assert.deepEqual([...await s.errors(), ...s.complaints], []); await s.close()
 })
 
 test('everything the guide names exists, in both styles', async () => {

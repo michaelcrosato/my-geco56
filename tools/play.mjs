@@ -28,7 +28,7 @@ const open = (b, run, flags, sees = !run.blind, scene = String(flags.scene ?? ru
 /** The scripts of a command line: files and text, in any mixture. */
 async function scripts(given, flags) {
   const list = [...String(flags.file ?? '').split(',').filter(Boolean), ...given].map((x, i, all) => {
-    if (/^\S+\.(m?js|ts)$/.test(x)) { if (!fs.existsSync(x)) throw new UsageError(`There is no script file ${x}.`, 'Give a path from the folder you are in, or the script itself in quotes.'); return { name: path.basename(x), src: fs.readFileSync(x, 'utf8') } }
+    if (/^\S+\.(m?js|ts)$/.test(x) || /\.(m?js|ts)$/.test(x) && fs.existsSync(x) /* a folder may have a space in its name */) { if (!fs.existsSync(x)) throw new UsageError(`There is no script file ${x}.`, 'Give a path from the folder you are in, or the script itself in quotes.'); return { name: path.basename(x), src: fs.readFileSync(x, 'utf8') } }
     return { name: all.length > 1 ? `script ${i + 1}` : 'script', src: x }
   }); return Promise.all(list.map((x) => compile(x.src, x.name)))
 }
@@ -42,7 +42,7 @@ export async function play(args, flags) {
   const jobs = list.flatMap((script) => ways.map((run) => ({ ...run, script, blind: blind(script), name: [list.length > 1 && script.name, run.name].filter(Boolean).join(' · ') }))), many = jobs.length > 1, told = new Map(); let bad = 0
   const done = await pool(jobs, (job) => again(async () => {
     const t0 = Date.now(), s = await open(b, job, flags), r = await s.pilot(job.script, { limit, arg: job.params }); if (job.blind); else if (r.error) await s.shoot(many ? 'stopped here' : 'where it stopped'); else if (!s.shots.length) await s.shoot(many ? '' : 'end')
-    const x = { r, text: await summary(s, many), out: lines(r, s, many ? 25 : 60), problems: await s.problems(), shots: s.shots, ms: Date.now() - t0 }; await s.close(); return x
+    const x = { r, text: await summary(s, many), out: lines(r, s, many ? 25 : 60), problems: await s.problems(), shots: s.shots, ms: Date.now() - t0 - s.ctx.waited }; await s.close(); return x
   }), ({ r, text, out, ms }, job) => {
     if (r.error) bad++; if (many) console.log(`${r.error ? 'STOP' : 'ok  '} ${job.name}  ${text}  (${(ms / 1000).toFixed(1)} s)`); const pad = many ? '     ' : ''
     const all = [...out, ...(r.error ? stopped(r.error).map((l, i) => i || many ? l : `The script ${l}`) : [])], key = all.join('\n'), was = told.get(key)
@@ -163,15 +163,15 @@ export async function shot(args, flags) {
   const game = findGame(args[0]), file = sheetOf(game, flags, flags.name ?? 'shot'); forget(file)
   const times = String(flags.at ?? '2').split(',').map(Number); if (times.some((t) => !(t >= 0))) throw new UsageError(`--at ${flags.at} is no list of seconds.`, 'Example: --at 1,8,20')
   const view = flags.view ? String(flags.view).split(':').map((v) => v.split(',').map(Number)) : undefined; if (view?.flat().some(Number.isNaN)) throw new UsageError(`--view ${flags.view} is no place.`, 'Give where the camera stands and what it looks at: --view 0,20,18:0,0,0')
-  const unseen = !!flags.auto && !flags.shots && !flags.quality && !flags.real && !list.some((x) => LOOKS.test(x.src)), [, b] = await Promise.all([hint(unseen), prepare(game)]), jobs = await runs(b, flags)
+  const ask = flags.eval && await compile(`t.log(${flags.eval})`, '--eval'), limit = +(flags.limit ?? 90), [, b] = await Promise.all([hint(), prepare(game)]), jobs = await runs(b, flags)
   const done = await pool(jobs, async (job) => {
-    const s = await open(b, job, flags), said = []; let t = 0
+    const s = await open(b, job, flags), said = [], bad = [], go = async (what, how) => { const r = await s.pilot(how, { limit }); said.push(...r.lines); if (r.error) bad.push({ level: 'error', text: `${what} ${stopped(r.error).join('\n')}` }); return !r.error }; let t = 0
     for (const at of [...times].sort((x, y) => x - y)) {
-      await s.page.evaluate((n) => window.__geco.run(n), at - t); t = at; if (view) await s.page.evaluate(([a, c]) => { window.__geco.g.camera.look(a, c ?? [0, 1, 0]); window.__geco.draw() }, view)
-      if (flags.eval) said.push(JSON.stringify(await s.page.evaluate((code) => { const { g } = window.__geco, v = new Function('g', `return (${code})`)(g); g._frame(1e-3, 1, false) /* what it has put on the display finds its place */; return v }, String(flags.eval))) ?? 'undefined'); s.shots.push({ png: await s.page.screenshot(), label: [job.name, `${at} s`].filter(Boolean).join(': ') })
+      if (!await go(`Between ${t} and ${at} s it`, `(t) => t.wait(${at - t})`)) break; t = at; if (view) await s.page.evaluate(([a, c]) => { window.__geco.g.camera.look(a, c ?? [0, 1, 0]); window.__geco.draw() }, view)
+      if (ask) await go(`After ${at} s --eval`, ask); s.shots.push({ png: await s.page.screenshot(), label: [job.name, `${at} s`].filter(Boolean).join(': ') })
     }
-    const x = { shots: s.shots, out: [...said, ...lines({ lines: [] }, s, 25)], problems: await s.problems() }; await s.close(); return x
+    const x = { shots: s.shots, out: [...said, ...lines({ lines: [] }, s, 25)], problems: [...await s.problems(), ...bad] }; await s.close(); return x
   }, (x, job) => { for (const l of x.out) console.log(job.name ? `${job.name}: ${l}` : l) })
   if (printProblems(done.flatMap((d, i) => d.problems.map((p) => ({ ...p, run: jobs[i].name }))), 8, jobs.length)) process.exitCode = 1
-  for (const f of await sheets(done.flatMap((d) => d.shots), file)) console.log(rel(f))
+  const all = done.flatMap((d) => d.shots); for (const f of all.length ? await sheets(all, file) : []) console.log(rel(f))
 }

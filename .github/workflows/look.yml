@@ -9,9 +9,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['fluid kart arena@medium', 'fluid starter town@medium']
-        mac: ['macos-26']
-    env: { GECO_VOICE: 'off', GECO_GPU: card, GECO_ROOM: 'off' }
+        games: ['pages']
+        mac: ['ubuntu-latest']
+    env: { GECO_VOICE: 'off', GECO_GPU: "${{ matrix.mac != 'ubuntu-latest' && 'card' || '' }}", GECO_ROOM: 'off' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
@@ -20,6 +20,9 @@ jobs:
       - run: |
           ln -s "$PWD/node_modules" old/node_modules; [ -d .tools ] && ln -s "$PWD/.tools" old/.tools; mkdir -p out
           case '${{ matrix.games }}' in 'shaders shapes') node .github/look-shaders.mjs old:shapes new:shapes new:kart 2>&1 | tee out/shaders.txt; exit 0;; 'shaders starter') node .github/look-shaders.mjs old:starter new:starter new:dungeon 2>&1 | tee out/shaders.txt; exit 0;; esac
+          if [ '${{ matrix.games }}' = times ]; then .github/look-times.sh; exit 0; fi
+          if [ '${{ matrix.games }}' = pages ]; then node .github/look-mesa.mjs 2>&1 | tee out/mesa.txt; bash .github/look-times.sh pages; exit 0; fi
+          if [ '${{ matrix.games }}' = waves ]; then node .github/look-sea.mjs 8 2>&1 | tee out/waves.txt; exit 0; fi
           if [ '${{ matrix.games }}' = pace ]; then for i in 1 2; do node .github/look-pace.mjs . 150; done 2>&1 | tee out/pace.txt; exit 0; fi
           case '${{ matrix.games }}' in others*) node tools/others.mjs $(echo '${{ matrix.games }}' | cut -d' ' -f2-) --out out 2>&1 | tee out/others.txt; exit 0;; esac
           case '${{ matrix.games }}' in resize*) node .github/look-resize.mjs $(echo '${{ matrix.games }}' | cut -d' ' -f2-) 2>&1 | tee out/resize.txt; exit 0;; esac

@@ -53,7 +53,7 @@ const ghost = g.ghost(g.save.best, { like: hero, time: () => clock })  // goes t
 await g.replay({ of: run, seconds: 20 })                         // as a film; behind the panel of g.win it goes on for ever
 run.at(3.5)                                                      // { pos, quat, vel, yaw, n, visible } at any moment
 ```
-`g.ghost`: `color: false` shows it solid, `loop: true` over and over; `ghost.now` is where it is, `remove()` ends it. `g.replay`: `camera: 'film'` changes every few seconds, `'low'`, `'high'`, `'front'` or a place stay; `like` for a text. Without `of` a recording it shows the last seconds of everybody (docs: matches).
+`g.ghost`: `color: false` shows it solid, `loop: true` over and over; `ghost.now` is where it is, `remove()` ends it. `g.replay`: `camera: 'film'` changes every few seconds, `'low'`, `'high'`, `'front'` or a place stay; `like` for a text. Without `of` a recording it shows the last seconds of everybody (docs: match).
 
 Races keep their ghosts by themselves (`ghost: 'name'`), and so does the timed run of a hero, `g.run`.
 

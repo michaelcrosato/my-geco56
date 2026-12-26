@@ -2,8 +2,8 @@
 import os from 'node:os'
 import path from 'node:path'
 import fs from 'node:fs'
-import { buildGame, UsageError } from './build.mjs'
-import { browser } from './browser.mjs'
+import { buildGame, ROOT, UsageError } from './build.mjs'
+import { browser, died } from './browser.mjs'
 import { size } from './parts.mjs'
 import { fits } from './room.mjs'
 import { openPlay, printProblems } from './session.mjs'
@@ -13,6 +13,15 @@ import { voices } from './voice.mjs'
 export { size }
 export const rel = (f) => path.relative(process.cwd(), f) || '.'
 export const json = (text, flag, example) => { try { return JSON.parse(text) } catch { throw new UsageError(`${flag} is not JSON: ${String(text).slice(0, 80)}`, `Example: ${flag} '${example}'`) } }
+
+/** What the system refuses says nothing about the game: a line about this machine, or nothing for any other error. */
+export function refused({ code, syscall, path: at, dest, message }) {
+  if (/(target|page) crashed|has been closed/i.test(message)) return died(undefined, 'A page died').message
+  const f = dest ?? at, what = f ? ` (${rel(String(f))})` : '', no = (why, fix) => `${why}${what}.\n  Fix: ${fix}`
+  if (code === 'ENOSPC' || code === 'EDQUOT') return no('The disk is full', `Make room, then run the command again. What the tools keep and can make anew: ${rel(path.join(ROOT, '.cache', 'maps'))}, ${rel(path.join(ROOT, '.cache', 'tests'))} and the folders dist of the games.`)
+  if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM' || code === 'ENOENT' && syscall === 'mkdir' /* Node's word for the same, below a folder that is not there */) return no('This may not be written', 'The tools write into the folder of the engine (.cache) and of the game (dist): work in a copy that belongs to you.')
+  if (code === 'EMFILE' || code === 'ENFILE' || code === 'ENOMEM' || code === 'EAGAIN') return no(`This machine has no ${code === 'ENOMEM' ? 'memory' : code === 'EAGAIN' ? 'room for another program' : 'more files to open'} left`, 'Close other programs, or run fewer commands at the same time.')
+}
 
 /** 'false' becomes false, '7' a number, anything else stays a word. */
 export const value = (s) => s === 'true' || s === 'false' ? s === 'true' : s.trim() && !Number.isNaN(+s) ? +s : s.trim()
@@ -40,16 +49,20 @@ export function opening(flags, b) {
 /** Where the pictures of a game go: into its folder, or beside a finished file. */
 export const shotsOf = (game) => game.html ? path.join(game.dir, `${game.name}-shots`) : path.join(game.dir, 'dist', 'shots')
 
+/** Where --out says: a file, or a folder in which it gets its usual name. */
+export const outOf = (out, name) => { const f = path.resolve(String(out)); return /[\\/]$/.test(out) || fs.existsSync(f) && fs.statSync(f).isDirectory() ? path.join(f, name) : f }
 /** The sheet of a command: where --out says, else beside the others, with the language in its name. */
-export const sheetOf = (game, flags, name) => flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(game), `${name}${flags.lang ? '-' + flags.lang : ''}.jpg`)
+export const sheetOf = (game, flags, name, file = `${name}${flags.lang ? '-' + flags.lang : ''}.jpg`) => flags.out ? outOf(flags.out, file) : path.join(shotsOf(game), file)
 
 /** Does a script or a test look at anything? Where the processor draws, whatever does not is played unseen (blind.js), which takes a tenth of the time. */
 export const LOOKS = /\.(shot|picture)\s*\(/
 /** Tells why pictures take a while where the processor has to draw them. unseen: nobody has asked for any. */
-export const hint = async (unseen = false) => { if ((await browser()).gpu === 'software') console.log(unseen ? 'No graphics card was found: whatever takes no picture is played unseen, which is quick. --shots lets the processor draw how each ends.' : 'No graphics card was found, so the processor draws: each picture takes seconds and is in low quality. With --quality high it looks as it does for most players, and takes three times as long.') }
+export const hint = async (unseen = false) => { if ((await browser()).gpu === 'software') console.log(unseen ? 'No graphics card was found: whatever takes no picture is played unseen, which is quick. --shots lets the processor draw how each ends.' : 'No graphics card was found, so the processor draws: each picture takes seconds and is in low quality. With --quality high it looks as it does for most players, and takes three times as long. Give check and tour a limit of ten minutes.') }
 export const typeErrors = (types, max) => { if (!types.length) return; console.log(`${types.length} type error${types.length > 1 ? 's' : ''}${types.length > max ? `, the first ${max}` : ''}:`); for (const e of types.slice(0, max)) console.log(e) }
 /** Checks the types of a game, tells what is wrong as soon as it is known, and keeps new lines from being recorded before all is right: that takes a second for each of them. */
-export const typed = (game, max) => { const types = typecheck(game).then((t) => { typeErrors(t, max); return t }); voices.later = async () => (await types.catch(() => [])).length ? 'the types are right' : undefined; return types }
+export const typed = (game, max) => { const types = typecheck(game).then((t) => { typeErrors(t, max); return t }, unchecked); voices.later = async () => (await types).length ? 'the types are right' : undefined; return types }
+/** TypeScript itself does not run here: no reason to stop, but nobody should take it for a game without wrong types. */
+const unchecked = (e) => { console.log(`warning: The types were not checked, because TypeScript does not run here: ${String(e?.message ?? e).split('\n')[0]}\n  Fix: run ./setup, which puts back what is missing. Wrong options are still named while the game runs.`); return Object.assign([], { unknown: true }) }
 /** Builds a game and checks its types at the same time. Type errors come first: they usually explain whatever goes wrong afterwards. ships: a file for players, in which every line is spoken. */
 export async function prepare(game, o, ships = false) {
   if (game.html) return buildGame(game)
@@ -57,8 +70,8 @@ export async function prepare(game, o, ships = false) {
   const [b] = await Promise.allSettled([buildGame(game, o), types]); if (b.status === 'rejected') throw b.reason; return b.value
 }
 
-/** How many pages this machine can play at once without them slowing each other down or filling its memory. */
-export async function lanes() { const n = os.cpus().length; return fits((await browser()).gpu === 'software' ? Math.max(1, Math.min(4, Math.floor(n / 4))) : Math.max(2, Math.min(6, Math.floor(n / 4))), 12) }
+/** How many pages this machine can play at once without them slowing each other down or filling its memory. unseen: they draw nothing, and need one processor each. */
+export async function lanes(unseen = false) { const n = os.cpus().length; return fits(unseen ? Math.max(1, Math.min(6, n - 1)) : (await browser()).gpu === 'software' ? Math.max(1, Math.min(4, Math.floor(n / 4))) : Math.max(2, Math.min(6, Math.floor(n / 4))), 12) }
 /** Runs fn for every job, several at a time. Results keep the order of the jobs; told hears each as soon as all before it are there. */
 export async function pool(jobs, fn, told, most) {
   const out = [], n = Math.min(jobs.length, most ?? await lanes()); let next = 0, said = 0
@@ -67,9 +80,11 @@ export async function pool(jobs, fn, told, most) {
 }
 /** Does a job, and once more if its page has died: that is the machine's fault, not the game's. fn gives { r } with what the pilot said. */
 export async function again(fn) { const x = await fn(); return x.r?.crashed ? fn() : x }
+/** The same for a job that throws. */
+export async function twice(fn, fix) { for (let n = 0; ; n++) try { return await fn() } catch (e) { if (!e.crashed && !/crashed|has been closed/i.test(e.message)) throw e; if (n) throw died(fix) } }
 /** Opens a game, or says why it did not start. */
 export async function need(built, o) {
-  const s = await openPlay(built, o); if (s.state === 'ready') return s
+  const s = await openPlay(built, o.sees === false ? { ...o, blind: true } /* nobody looks at it: then it is quicker not to draw at all, also where there is a card */ : o); if (s.state === 'ready') return s
   const p = await s.problems(); await s.close(); if (p.length) printProblems(p); else console.log(s.state); throw Object.assign(new UsageError('The game did not start.', p.length || /endless/.test(s.state) ? 'Correct the error above.' : 'See above.'), { told: true })
 }
 

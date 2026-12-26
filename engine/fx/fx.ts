@@ -8,7 +8,9 @@ import { PICTURES } from '../gpu/globals'
 import { face } from '../render/pipeline'
 import type { CameraRig } from '../render/camera'
 import { Atlas, LAYERS, type Book } from './atlas'
+import { Beacons, type Beacon, type BeaconOptions } from './beacon'
 import { Bends } from './bend'
+import { Clear } from './clear'
 import { Decals, type Decal, type DecalName, type DecalOptions, type Telegraph, type TelegraphOptions } from './decals'
 import { Effects, type Effect, type FxOptions } from './effects'
 import { Ghosts, type GhostOptions } from './ghosts'
@@ -23,6 +25,8 @@ export type FxName = keyof typeof PRESETS
 export { Effect } from './effects'
 export { Decal, Telegraph } from './decals'
 export { Beam, Trail } from './ribbons'
+export { Beacon } from './beacon'
+export type { BeaconOptions } from './beacon'
 export type { FxOptions } from './effects'
 export type { DecalName, DecalOptions, TelegraphOptions } from './decals'
 export type { BeamOptions, TrailOptions } from './ribbons'
@@ -55,8 +59,8 @@ export interface ShockwaveOptions {
 }
 declare module '../game' {
   interface Game {
-    /** Plays an effect at a place or on an entity: g.fx('explosion', pos, { scale: 2 }). Lasting ones run until stop(). All names: ./geco docs fx. g.fx.define(name, recipe) makes your own, g.fx.recipe(name) gives a copy of one to change, g.fx.names() lists them. */
-    fx: ((name: FxName | (string & {}), at: Place | Entity, o?: FxOptions) => Effect) & { define(name: string, recipe: FxRecipeOptions): void; recipe(name: string): FxRecipeOptions; names(): string[]; system: Effects }
+    /** Plays an effect at a place or on an entity: g.fx('explosion', pos, { scale: 2 }). Lasting ones run until stop(). All names: ./geco docs fx. g.fx.define(name, recipe) makes your own, g.fx.recipe(name) gives a copy of one to change, g.fx.names() lists them. g.fx.beacon(place, { color, tall }) sets up a pillar of light that is seen from far away, until stop(). */
+    fx: ((name: FxName | (string & {}), at: Place | Entity, o?: FxOptions) => Effect) & { define(name: string, recipe: FxRecipeOptions): void; recipe(name: string): FxRecipeOptions; names(): string[]; beacon(at: Place | Entity, o?: BeaconOptions): Beacon; system: Effects }
     /** A tail behind something that moves: a projectile, a dash, tyres, or a blade (give from and to). */
     trail(what: Entity | Object3D | (() => Place), o?: TrailOptions): Trail
     /** A laser, a lightning bolt or a stream between two places or entities. */
@@ -84,7 +88,7 @@ declare module '../game' {
   }
 }
 
-let sys: Effects, atlas: Atlas, decals: Decals, ribbons: Ribbons, ghosts: Ghosts, bends: Bends, screen: Screen, opening = true
+let sys: Effects, atlas: Atlas, decals: Decals, ribbons: Ribbons, ghosts: Ghosts, bends: Bends, beacons: Beacons, clear: Clear, screen: Screen, opening = true
 /** What all of them share, and how hard cartoon looks draw their edges. */
 const shared = fxUniforms(), CRISP: Record<string, number> = { toon: 1, retro: 0.6, blueprint: 1, candy: 0.55, clay: 0.75 }
 
@@ -102,13 +106,13 @@ export const fxPlugin: Plugin = {
   name: 'fx', order: 20,
   async install(g) {
     const pipe = g.render.pipeline, q = g.render.quality.name, floor = (p: Vector3, up?: number) => sys.floorAt(p, up)
-    sys = new Effects(g, shared, { low: 1500, medium: 3500, high: 7000, ultra: 10000 }[q] ?? 7000); decals = sys.decals = new Decals(g, shared, floor); ribbons = sys.ribbons = new Ribbons(g, shared, floor); bends = sys.bends = new Bends(g); ghosts = new Ghosts(g, pipe.late); screen = new Screen(g)
+    sys = new Effects(g, shared, { low: 1500, medium: 3500, high: 7000, ultra: 10000 }[q] ?? 7000); decals = sys.decals = new Decals(g, shared, floor); ribbons = sys.ribbons = new Ribbons(g, shared, floor); bends = sys.bends = new Bends(g); ghosts = new Ghosts(g, pipe.late); beacons = new Beacons(g, shared, sys, decals); clear = sys.sight = new Clear(g, sys); screen = new Screen(g); for (const m of [sys.particles.mesh, ribbons.mesh]) m.userData.effect = true // heroes and foes are seen through them: see clear.ts
     for (const k in PRESETS) sys.define(k, (PRESETS as any)[k], true); sys.define('_rush', RUSH, true)
     const { books, places } = await flipbooks(g); for (const [k, x] of places) sys.books.set(k, x)
     // The pictures are painted as soon as the shaders for that are there; until then they are empty, and nobody waits: the first picture of a game needs none of them.
     atlas = new Atlas(pipe, q === 'low' ? 96 : q === 'medium' ? 128 : 256, books); shared.atlas.value = atlas.pictures; shared.noisy.value = atlas.noise
     pipe.later(() => g.render.soon(atlas.shaders.map((x) => [x, face(atlas.pictures)]), () => atlas.paint(books)))
-    g.fx = Object.assign((name: string, at: Place | Entity, o?: FxOptions) => sys.play(name, at, o), { define: (n: string, r: FxRecipeOptions) => sys.define(n, r), names: () => [...sys.recipes.keys()].filter((k) => k[0] !== '_'), recipe: (n: string) => structuredClone(pickNamed(Object.fromEntries(sys.recipes), n, 'effect', 'g.fx.recipe')), system: sys }) as Game['fx']
+    g.fx = Object.assign((name: string, at: Place | Entity, o?: FxOptions) => sys.play(name, at, o), { define: (n: string, r: FxRecipeOptions) => sys.define(n, r), names: () => [...sys.recipes.keys()].filter((k) => k[0] !== '_'), recipe: (n: string) => structuredClone(pickNamed(Object.fromEntries(sys.recipes), n, 'effect', 'g.fx.recipe')), beacon: (at: Place | Entity, o?: BeaconOptions) => beacons.add(at, o), system: sys }) as Game['fx']
     g.trail = (what, o) => ribbons.trail(what, o); g.beam = (from, to, o) => ribbons.beam(from, to, o); g.decal = (name, at, o) => decals.add(name, at, o); g.telegraph = (o) => decals.telegraph(o ?? {}); g.ghost = ((e: Entity, o?: GhostOptions) => ghosts.ask(e, o)) as Game['ghost']
     g.shockwave = (at, o = {}) => { check(o, 'ShockwaveOptions', 'g.shockwave'); const p = toVec(at as Place, new Vector3(), (x, z) => g.groundAt(x, z), 'g.shockwave'), r = o.r ?? 5; if (o.power !== undefined || o.damage) { const seconds = o.seconds ?? r / 9; new Ring(g, p, { r, speed: r / seconds, power: o.power ?? 0.4, damage: o.damage, jump: o.jump !== false, from: o.from, by: o.by ?? 'player', color: o.color ?? '#ffb347', hit: o.hit }); g.fx('land', p, { scale: 1.6 }); if (o.bend !== 0) bends.add(p, r, seconds, (o.bend ?? 1) * 0.6); return } g.fx(o.dust === false ? 'pulse' : 'shockwave', p, { scale: r / 5, color: o.color }); if (o.bend !== 0) bends.add(p, r, o.seconds ?? 0.5, o.bend ?? 1) }
     g.explode = (at, o) => explode(g, at, o)
@@ -120,15 +124,15 @@ export const fxPlugin: Plugin = {
     g.on('view', (rig: CameraRig) => { const cam = rig.three; cam.updateMatrixWorld(); sys.particles.view(cam); decals.view(cam); ribbons.mesh.visible = ribbons.busy; bends.mesh.visible = bends.busy })
   },
   /** All of them take their places, seen or not, while the scene is made ready: so their shaders are there before the first shot. */
-  sceneReady(g) { ghosts.ready(); const P = g.render.pipeline, all = [bends.mesh, ...[...decals.groups.values()].flatMap((x) => x.meshes), ribbons.mesh, sys.particles.mesh]; P.late.add(...all); void P.foresee([...all, ...sys.bits.ready()], g.camera.three) },
+  sceneReady(g) { ghosts.ready(); const P = g.render.pipeline, all = [bends.mesh, ...[...decals.groups.values()].flatMap((x) => x.meshes), ribbons.mesh, beacons.mesh, sys.particles.mesh]; P.late.add(...all); void P.foresee([...all, ...sys.bits.ready()], g.camera.three) },
   tick() { screen.tick() },
   frame(g, dt) {
     if (opening) { opening = false; sys.warmUp() }
     const r = g.render, ink = r.pipeline.post.inkColor; shared.crisp.value = CRISP[r.lookName] ?? 0; shared.ink.value.set(ink[0] ** 2.2, ink[1] ** 2.2, ink[2] ** 2.2, r.lookName === 'toon' ? 1 : 0); shared.bare.value = PICTURES.envMap.value || r.hemi.intensity > 0 ? 0 : 1
     const rush = screen.frame(dt); if (rush > 0.25 && !g.paused) sys.streaks(dt, rush)
-    const step = sys.frame(dt, screen.stopped); decals.frame(step); ribbons.frame(step); ghosts.frame(step); bends.frame(step)
+    const step = sys.frame(dt, screen.stopped); decals.frame(step); ribbons.frame(step); ghosts.frame(step); bends.frame(step); beacons.frame(step); clear.frame(dt)
   },
   /** Another graphics card has taken the place of a lost one: it has none of the pictures. */
   async card(g) { atlas?.paint((await flipbooks(g)).books) /* it may be lost before there is any */ },
-  sceneEnd() { sys.clear(); decals.clear(); ribbons.clear(); ghosts.clear(); bends.clear() },
+  sceneEnd() { sys.clear(); decals.clear(); ribbons.clear(); ghosts.clear(); bends.clear(); beacons.clear(); clear.clear() },
 }

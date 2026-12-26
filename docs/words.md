@@ -47,16 +47,16 @@ All three are made of your texts. `play` and `shot` take it too.
   "the_basket_is_full.q2vr": { "zero": "Корзина полна", "one": "Остался {count} плод", "few": "Осталось {count} плода", "many": "Осталось {count} плодов", "other": "Осталось {count} плода" } } }
 ```
 - Every `{tag}` as it stands, also `{key:jump}`; it may move. Plural lines have the forms that the language needs.
-- `build` and `check` tell what is missing or does not fit. A text that is changed gets a new id. Without a translation the original is shown.
+- `build` and `check` tell what is missing or does not fit. A changed text gets a new id. Without a translation the original is shown.
 - Codes: `de fr es-419 pt-BR ja zh-Hans zh-Hant ar …`; a wrong one is told the right one.
 - A game written in another language says `page: { lang: 'de' }`, and gives the engine's words in `translations/de.json`.
 
 A finished page can be translated as well: https://52in1.com/lib/hub/languages.md describes the block `game-translations` in its head.
 
 ## What players see
-The game opens in the language of the address (`?lang=de`), else in the one they chose, else in the browser's. With more than one, *Language* stands on the title and in the settings, and changes everything at once. By code: `g.ui.language('de')`, `t.lang`, `t.rtl`, and `g.on('language', () => …)` to write your own HTML anew.
+The game opens in the language of the address (`?lang=de`), else in the one they chose, else in the browser's. With more than one, *Language* stands on the title and in the settings, and changes everything at once. By code: `g.ui.language('de')`, `t.lang`, `t.langs` (for a menu of your own), `t.rtl`, and `g.on('language', () => …)` to write your own HTML anew.
 
-Right to left, menus and display are mirrored, the world never. Letters that a font lacks come from the device; spacing and capitals follow the script; talk takes as long as in the source, and recorded voices stay as they are. On your own canvas: `ctx.direction = t.rtl ? 'rtl' : 'ltr'`.
+Right to left, menus and display are mirrored, the world never. Letters that a font lacks come from the device; spacing and capitals follow the script; talk takes as long as in the source, and recorded voices stay. On your own canvas: `ctx.direction = t.rtl ? 'rtl' : 'ltr'`.
 
 ## Pitfalls
 - Compare and save ids, never texts, which change with the language. `g.menu` and `g.option` give the id, or the text of the source.

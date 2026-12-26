@@ -5,7 +5,7 @@
 g.sky()                                        // a sunny afternoon with big clouds
 g.sky({ time: 'sunset', weather: 'clear' })
 ```
-Without a call you get `g.sky()`. `g.world()` calls it for you: give `time` and `weather` there. A later `g.sky({ … })` in the same scene starts a new sky but keeps the ground colour and motes of the land; `motes: false` clears them.
+Without a call you get `g.sky()`. `g.world()` calls it for you: give `time` and `weather` there. What you ask of `g.sky({ … })` before or after it holds, with the ground colour and motes of the land; `motes: false` clears them.
 
 ## Times
 `dawn` 5.9 · `morning` 8.5 · `noon` · `afternoon` 15 · `golden` 17.6 · `sunset` 18.5 · `dusk` 19.4 · `night` 22 · `midnight` 0, or any hour with decimals.

@@ -79,6 +79,40 @@ test('a tide takes its wet shore and the free places along; pools spread as they
   assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
+test('a sea has the same waves for whoever comes in late: they run with the wind of its own scene, whatever was drawn before and whichever was made first', async () => {
+  const s = await play(`import { game } from 'geco'
+const sea = (first: boolean) => (g: any) => { if (first) g.water({ kind: 'ocean' }); g.sky({ windYaw: 2.5 }); if (!first) g.water({ kind: 'ocean' }) }
+game({ title: 'Seas', play: sea(false), scenes: { again: sea(false), late: sea(true), plain(g: any) { g.water({ kind: 'ocean' }) } } })`, { blind: true })
+  const at = () => s.eval((g) => [[3, 9], [40, -12], [-31, 77]].map(([x, z]) => g.water.height(x, z, 5))), go = async (name) => { await s.eval(async (g, name) => { g.go(name, {}, 0); await __geco.run(0.2) }, name); return at() }
+  await s.run(0.2); const first = await at(), plain = await go('plain'); for (const name of ['again', 'late']) assert.deepEqual(await go(name), first, name); assert.notDeepEqual(plain, first); assert.deepEqual(await go('plain'), plain); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+test('water that is taken away is gone: no murk, no lamp, no wet sand, dry ground for the rules, and nothing that floated on it; a sea can be poured in its place', async () => {
+  const s = await play(`const w = g.state.w = g.world({ biome: 'jungle', size: 140, water: -1.2, landmarks: false, trees: 0, height: (x: number, z: number, n: number) => n * 0.2 - Math.max(0, x - 14) * 0.25 }); g.state.lava = g.water({ kind: 'lava', area: { at: [-30, 0], r: 4 } }); g.state.pool = g.water({ area: { at: [-10, 24], r: 6 } }); g.state.pads = g.scatter(['lily', 'reeds'], { count: 30, from: [-10, 24], r: 9 }); g.state.trees = g.scatter('bush', { count: 12, from: [-10, 24], r: 11 }); g.state.brook = g.water({ path: [[-30, -40], [-20, -36], [-6, -42]], width: 3 })
+    g.character('ranger_f', { pos: [-24, 0], control: true, camera: false }); g.camera.look([50, -3, 0], [60, -3, 0])`, { blind: true, tool: { quality: 'medium' }, imports: 'GLOBALS', before: 'Object.assign(globalThis, { GLOBALS })' })
+  const look = () => s.eval((g) => { const { w } = g.state, { pipeline: P } = g.render; return { murk: !!P.air.sea, lamps: g.render.lamps.filter((l) => l.power > 0).length, copies: P.needsCopy, wet: GLOBALS.gTide.value.y > 0, level: w.level, at: [[50, 0], [-10, 24], [-20, -36], [-30, 0]].map(([x, z]) => g.surfaceAt(x, z) === 'water'), afloat: w.plants.taken.filter((t) => t.afloat).length, deep: w.ground.uniforms.uTide.value.y, all: g.water.all.length } })
+  await s.run(0.3); const a = await look(); assert.deepEqual([a.murk, a.lamps, a.copies, a.wet, a.level, a.all], [true, 1, 3, true, -1.2, 4]); assert.deepEqual(a.at, [true, true, true, true]); assert.ok(a.afloat > 0, 'lilies float on the pool')
+  assert.deepEqual(await s.eval((g) => { const { w, pool, trees, pads } = g.state, deep = (t) => pool.covers(t.x, t.z) ? pool.level - w.height(t.x, t.z) : 0; return [trees.count > 6, trees.items.some((t) => deep(t) > 0), pads.items.some((t) => !t.afloat && deep(t) > 0.42), pads.items.some((t) => t.afloat && deep(t) < 0.1)] }), [true, false, false, false], 'bushes keep to dry land, reeds to the edge, lilies to the water')
+  // They rise with it, and flat ground beside it does not drown them.
+  const lily = () => s.eval((g) => { const { w, pool } = g.state, { plants: p } = w, l = p.taken.filter((t) => t.afloat && pool.covers(t.x, t.z)).map((t) => p.lies(t) - pool.level); return [Math.min(...l), Math.max(...l)] })
+  await s.eval((g) => { g.state.pool.level += 0.3; g.state.w.flatten([2, 26], 4) }); await s.run(0.1); for (const d of await lily()) assert.ok(Math.abs(d - 0.02) < 1e-3, `a lily lies ${d} m over its pool`)
+  await s.eval((g) => { const { w, lava, pool, brook } = g.state; for (const x of [lava, pool, brook, w.sea]) x.remove() }); await s.run(0.3)
+  const b = await look(); assert.deepEqual([b.murk, b.lamps, b.copies, b.wet, b.level, b.afloat, b.all], [false, 0, 0, false, null, 0, 0]); assert.deepEqual(b.at, [false, false, false, false]); assert.ok(b.deep < -999)
+  await s.eval((g) => { g.render.setQuality('low'); g.state.new = g.water({ level: -2, kind: 'ocean' }) }); await s.run(0.1); await s.eval((g) => g.render.setQuality('medium')); await s.run(0.1)
+  const c = await look(); assert.deepEqual([c.murk, c.copies, c.level, c.deep, c.at[0], c.at[1]], [true, 1, -2, -2, true, false]); assert.deepEqual([...await s.errors(true), ...s.complaints], [])
+  await s.eval((g) => { g.water({ level: -2 }) }); assert.match((await s.errors(true)).join(), /water at that height already[\s\S]*Fix: Change the one that is there, world\.sea/); await s.close()
+})
+
+test('of two people on one screen only the one who has dived sees murk', async () => {
+  const s = await play(`g.sky(); const w = g.state.w = g.water({ level: 0, kind: 'ocean', waves: 0 }); g.camera.look([0, -2, 0], [0, -2, 9])`, { blind: true }), under = () => s.eval((g) => g.state.w.veil.material.uniforms.uEyes.value.map((q) => q.w))
+  await s.run(0.1); assert.deepEqual(await under(), [1, 0, 0, 0]); await s.eval((g) => { g.render.split(2); g.render.rigs[1].look([9, 0.2, 0], [9, 0, 9]) }); await s.run(0.1); assert.deepEqual(await under(), [1, 0, 0, 0]); await s.eval((g) => { g.render.rigs[1].look([9, -0.2, 0], [9, 0, 9]) }); await s.run(0.1); assert.deepEqual(await under(), [1, 1, 0, 0]); assert.deepEqual([...await s.errors(), ...s.complaints], []); await s.close()
+})
+
+test('ways follow the water: a flood cuts the valley off, the ebb opens it again', async () => {
+  const s = await play(`g.world({ biome: 'meadow', size: 100, water: false, landmarks: false, paths: false, trees: 0, height: (x: number) => 2 - 3.4 * Math.max(0, 1 - Math.abs(x) / 14) })`, { blind: true }), way = async (fn) => { if (fn) await s.eval(fn); await s.run(0.1); return s.eval((g) => g.nav.reachable([-25, 0], [25, 0])) }
+  assert.deepEqual([await way(), await way((g) => { g.state.sea = g.water({ level: 0.6 }) }), await way((g) => { g.state.sea.level = -0.8 }), await way((g) => { g.state.sea.level = 0.6 }), await way((g) => { g.state.sea.remove() })], [true, false, true, false, true]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
 test('a frozen river draws and carries people', async () => {
   const s = await play(`g.world({ biome: 'snow', size: 120, landmarks: false, trees: 0.2, water: false }); const r = g.state.r = g.water({ kind: 'ice', path: [[-24, 4], [-6, 8], [10, 4], [24, 9]], width: 5 }); const at = r.line[Math.floor(r.line.length / 2)]; g.state.at = at; g.camera.look([at.x, at.y + 6, at.z - 9], [at.x, at.y, at.z])`, SMALL)
   await s.run(0.2); await s.eval(() => window.__geco.draw()); const r = await s.eval((g) => { const { at } = g.state; return { on: g.surfaceAt(at.x, at.z), deep: at.y - g.groundAt(at.x, at.z), wet: g.water.depth(at.x, at.z) } }); assert.equal(r.on, 'ice'); assert.ok(r.deep > 0 && r.deep < 0.08, `${r.deep} m above its bed`); assert.equal(r.wet, 0); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()

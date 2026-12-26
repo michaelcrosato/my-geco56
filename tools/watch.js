@@ -48,7 +48,7 @@
   }
   /** What becomes of somebody who does nothing. */
   const idle = (g) => {
-    const f = seen.first = { hurt: null, over: null, bad: [] }; g.on('hurt', (e, i) => { if (!f.hurt && g.players.some((p) => p.entity === e)) f.hurt = { time: r1(g.time), by: i.from ? called(i.from) : i.kind || '' } })
+    const f = seen.first = { hurt: null, over: g.over && !g.won ? r1(g.time) : null, won: g.over && g.won ? r1(g.time) : undefined /* it was over before anybody looked */, bad: [] }; g.on('hurt', (e, i) => { if (!f.hurt && g.players.some((p) => p.entity === e)) f.hurt = { time: r1(g.time), by: i.from ? called(i.from) : i.kind || '' } })
     const toast = g.hud?.toast; if (toast) g.hud.toast = function (t, o) { if (/^(bad|warn)$/.test(o?.kind) && f.bad.length < 3) f.bad.push({ time: r1(g.time), text: String(t).replace(/[*_]/g, '').slice(0, 70) }); return toast.apply(this, arguments) }
   }
   /** Pictures from a cutscene: at 1, 2, 4, 8 … seconds; the one nearest to its middle is kept. */
@@ -64,8 +64,8 @@
       const h = hero(g); if (h && h === was && h.pos.distanceTo(stood) > 3) h.$put = true // by the script: nobody can run that fast
       await tick(); was = hero(g); if (was) stood = was.pos.clone(); if (!g.demo && ++n % EVERY === 0) { look(g); way(g) } if (g.$watched.films) await roll(g)
     }
-    const { win, lose, cutscene } = g; g.win = (x = {}) => { if (!g.over && !hero(g)?.$put) seen.wins.push({ card: card(g), params: { level: g.sceneParams?.level, mode: g.sceneParams?.mode }, time: r1(g.time), stars: x.stars, facts: Object.fromEntries([...Object.entries(x.best ?? {}), ...Object.entries(x.stats ?? {})].map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)])) }); return win.call(g, x) }
-    g.lose = (x) => { if (!g.over && seen.first && !seen.first.over) seen.first.over = r1(g.time); return lose.call(g, x) }
+    const { win, lose, cutscene } = g; g.win = (x = {}) => { if (!g.over && seen.first && !(x.stars <= 0)) seen.first.won ??= r1(g.time); if (!g.over && !hero(g)?.$put) seen.wins.push({ card: card(g), params: { level: g.sceneParams?.level, mode: g.sceneParams?.mode }, time: r1(g.time), stars: x.stars, facts: Object.fromEntries([...Object.entries(x.best ?? {}), ...Object.entries(x.stats ?? {})].map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)])) }); return win.call(g, x) }
+    g.lose = (x) => { if (!g.over && seen.first) seen.first.over ??= r1(g.time); return lose.call(g, x) }
     const { emit } = g; g.emit = (what, ...x) => { if (what === 'challenge' && x[0]?.cleared && !hero(g)?.$put) seen.dares.push(x[0].id); return emit.call(g, what, ...x) }
     if (cutscene) g.cutscene = (fn, x) => { if (!g.filming) g.$film = String(fn); return cutscene.call(g, fn, x) }
   }
@@ -98,8 +98,8 @@
     const px = H / (2 * Math.tan(c.fov * Math.PI / 360) * Math.max(0.1, h.pos.distanceTo(c.position))), up = Math.min(1, Math.hypot(a.x - b.x, a.y - b.y) / (tall * px)), long = tall * px * (up + 0.4 * Math.sqrt(1 - up * up)), wide = tall * px * 0.3, box = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - long * 0.35, w: wide * 1.1, h: Math.max(wide, long * 0.7) }
     return { size: long / H, tall: r1(tall), away: r1(h.pos.distanceTo(c.position)), mode: g.camera.mode, box, name: called(h) }
   }
-  /** Takes the hero out of the picture, or puts it back. */
-  window.__gecoHide = (on) => { const g = G(), h = hero(g); if (!h) return; if (on) { h.$was = h.visible; h.visible = false } else h.visible = h.$was ?? true; g._frame(0, 1) }
+  /** Takes the hero out of the picture; or puts it back, for the next one that is drawn. */
+  window.__gecoHide = (on) => { const g = G(), h = hero(g); if (!h) return; if (on) { h.$was = h.visible; h.visible = false; g._frame(0, 1) } else h.visible = h.$was ?? true }
   window.__gecoBody = body
   window.__gecoSeen = () => ({ floats: [...seen.floats].map(([who, x]) => ({ who, ...x })), wins: seen.wins, dares: seen.dares, first: seen.first, alone: seen.alone, resting: resting(), ways: { bare: [...ways.bare], led: ways.led } })
 })()

@@ -2,10 +2,10 @@
 > A title over the live game, settings, pause and end panels come by themselves. You add `g.hud`, `g.say`, `g.menu`, `g.report`, `g.win`.
 
 ```ts
-g.hud.bar('health', hero)                                  // or { value, max, icon, color, segments }
-g.hud.count('coins', { value: () => coins, icon: 'coin' })
-g.hud.goal('Find the *miller*', { at: miller })             // leads there: docs missions; { of: 'mill', done: (m) => m.data.turns } marks what is left, 1 / 3
-g.hud.hint('[jump] twice to glide')                         // a lesson: goes once jump was used, or { done: () => glided }
+g.hud.bar('health', hero)            // or { value, max, icon, color, segments }
+g.hud.count('coins', () => coins)    // its icon goes by the name; or { value, max, icon }
+g.hud.goal('Find the *miller*', { at: miller })  // leads there: docs missions; { of: 'mill', done: (m) => m.data.turns } marks what is left, 1 / 3
+g.hud.hint('[jump] twice to glide')  // a lesson: goes once jump was used, or { done: () => glided }
 g.win({ stars: 3, stats: { Coins: 40 }, best: { Time: g.time } })   // or g.lose({ text })
 ```
 
@@ -14,7 +14,7 @@ g.win({ stars: 3, stats: { Coins: 40 }, best: { Time: g.time } })   // or g.lose
 game({ title: 'Hollowmere: The Last Lamplighter', tagline: 'One night.', look: 'storybook',
   menu: { levels: 12, inOrder: true, options: { difficulty: ['Easy', 'Hard'] }, howto: 'Press [dash] to slip past a blow.' }, play(g, { level }) { } })
 ```
-Levels, modes, a lobby, buttons, sliders, screens of rows, menus all of your own: docs menus.
+Levels, modes, a lobby, buttons, sliders, screens of rows: docs menus.
 
 ## Themes
 The look picks one; `theme: 'candy'` another (`clean storybook cinematic comic candy craft neon horror noir western scifi soft pixel tech`); `theme: { base: 'scifi', accent: '#2f8f6b', paper: '#10231f', title: 'bangers' }` makes one your own (`./geco find font`).
@@ -57,7 +57,7 @@ if (await g.ask('Open the gate?', ['Yes', 'No']) === 0) gate.open()
 const id = await g.menu({ title: 'Blacksmith', money: coins, items: [
   { id: 'sword', label: 'Bronze sword', model: 'sword_bronze', cost: 40, stats: { Power: 0.8 } },
   { id: 'tonic', label: 'Red tonic', icon: 'potion', cost: 15 } ] })
-if (id === 'tonic') { coins -= 15; hero.heal(40) }                  // null: they went back
+if (id === 'tonic') { coins -= 15; hero.heal(40) }  // null: they went back
 await g.shop({ keep: 'coat', money: 'gems', items: [{ id: 'red', model: 'fox' }, { id: 'gold', model: () => fox('gold'), cost: 20 }] })   // worn: g.save.coat ?? 'red'
 await g.report({ title: 'Spring 3', next: 'Good morning', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }, { label: 'Earned', value: 140, kind: 'total' }] })
 ```
@@ -68,4 +68,4 @@ The game waits (`live: true`: it goes on). `items: ['North', 'South']` will do. 
 ## Mind
 - `hint`, `goal`, `warning` may be called on every step, `popup`, `toast` not.
 - `12u` in your CSS grows with the screen.
-- `g.ui.panel(html, { title })`: your HTML; what has `data-f` can be chosen, sends `'pick'`. `theme: { css }` adds rules.
+- `g.ui.panel(html, { title })`: your HTML; what has `data-f` can be chosen, sends `'pick'`. Whole screens: page `html`. `theme: { css }` adds rules.

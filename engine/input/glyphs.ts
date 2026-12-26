@@ -7,7 +7,7 @@ import type { PadFamily } from './gamepad'
 import { hasIcon, iconSvg } from '../ui/icons'
 import { fail, suggest } from '../core/errors'
 import { ICONS } from './icons'
-import { shown, t } from '../ui/lines'
+import { say, shown, t, texts } from '../ui/lines'
 
 const INK = '#1a202c', DARK = '#232a36'
 const svg = (box: string, body: string, cls = '') => `<svg viewBox="${box}"${cls && ` class="${cls}"`} aria-hidden="true">${body}</svg>`
@@ -118,13 +118,17 @@ export interface HelpRow {
   /** HTML chip for the device in use. */ glyph: string
   /** How, in words, where the picture alone does not say it. */ how?: string
 }
+/** What a thumb does in a vehicle. Only games that drive have these in the list for translators. */
+const DRIVING = texts({
+  steer: 'Steer' /* what the keys or the stick do: in a vehicle */, aloneleft: 'It drives by itself: slide on the left side to steer, pull back to brake', aloneright: 'It drives by itself: slide on the right side to steer, pull back to brake',
+  holdleft: 'Hold the left side to drive, slide to steer, pull back to brake', holdright: 'Hold the right side to drive, slide to steer, pull back to brake',
+})
 export function help(d: Devices, p: Player): HelpRow[] {
   const { usesMove, usesPointer, usesLook, aimed, actions, settings } = d.inputs, { kind, keys } = d.seat(p), cam = p.camera, turns = d.view.turns(p), touch = kind === 'touch', drives = d.drives && usesMove
   const rows: HelpRow[] = [], { lefty } = settings, add = (action: string, label: string, how?: string) => { rows.push({ action, label, glyph: glyph(d, action, p, true), how: touch ? how : undefined }) }
   // Under a thumb a vehicle holds the pedal itself, unless it flies or was told not to. The title does not know it yet.
   const v = p.entity as any, alone = v?.flies ? false : v?.automatic ?? true
-  if (usesMove) add('move', drives ? t`Steer` /* what the keys or the stick do: in a vehicle */ : t`Move` /* what the keys or the stick do: walk about */, !drives ? lefty ? t`Drag on the right side` /* with a finger, on a phone */ : t`Drag on the left side` /* with a finger, on a phone */
-    : alone ? lefty ? t`It drives by itself: slide on the right side to steer, pull back to brake` : t`It drives by itself: slide on the left side to steer, pull back to brake` : lefty ? t`Hold the right side to drive, slide to steer, pull back to brake` : t`Hold the left side to drive, slide to steer, pull back to brake`)
+  if (usesMove) add('move', drives ? say(DRIVING.steer) : t`Move` /* what the keys or the stick do: walk about */, drives ? say(DRIVING[`${alone ? 'alone' : 'hold'}${lefty ? 'right' : 'left'}`]) : lefty ? t`Drag on the right side` /* with a finger, on a phone */ : t`Drag on the left side` /* with a finger, on a phone */)
   if (d.inputs.taps) add('tap', t`Walk there` /* what a click or a tap on the ground does */, t`Tap the ground`)
   if (usesPointer) {
     add('tap', t`Select` /* what a click or a tap on a thing does */, t`Tap` /* with a finger */)

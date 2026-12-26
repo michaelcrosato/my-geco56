@@ -17,7 +17,9 @@
       const n = m.log.length, still = g.paused && !g.ui?.asking, s = play(name, o, where), h = m.log[n] ?? m.log.at(-1); if (where !== undefined && where !== 'g.sfx' || !h || h.name !== s.name) return s
       const it = found.sounds.get(s.name) ?? { n: 0, heard: 0, held: 0, near: 0 }; found.sounds.set(s.name, it); it.n++; it.def = s.def; it.fades ||= !!o.fade || !!o.delay
       // While a menu holds the game the world is silent, and all that belongs to it.
-      if (still && s.bus !== 'ui' && s.bus !== 'music' && !h.lost) it.held++; else if (h.volume > 0.03) { it.heard++; it.most = Math.max(it.most ?? 0, h.volume) } else if (h.at && h.lost !== 'busy') { const d = Math.min(...g.players.map((p) => p.entity ? Math.hypot(p.entity.pos.x - h.at[0], p.entity.pos.y - h.at[1], p.entity.pos.z - h.at[2]) : Infinity)); if (d < 6) { it.near++; it.far = r1(d); it.range = o.range ?? s.def?.range ?? 45 } } else if (!h.lost) it.soft = o.volume
+      if (still && s.bus !== 'ui' && s.bus !== 'music' && !h.lost) it.held++; else if (h.volume > 0.03) { it.heard++; it.most = Math.max(it.most ?? 0, h.volume) } else if (h.at && h.lost !== 'busy') { const d = Math.min(...g.players.map((p) => p.entity ? Math.hypot(p.entity.pos.x - h.at[0], p.entity.pos.y - h.at[1], p.entity.pos.z - h.at[2]) : Infinity)); if (d < 6) { it.near++; it.far = r1(d); it.range = o.range ?? s.def?.range ?? 45 } } else if (!h.lost && !(o.loop || /_loop$/.test(name))) it.soft = o.volume
+      // Begun without a sound and raised later: the rolling of a ball, a motor, wind.
+      if (o.volume !== undefined && o.volume < 0.05 && s.set) { const set = s.set.bind(s); s.set = (x) => { if (x?.volume > 0.05) it.heard++; return set(x) } }
       return s
     }
   }
@@ -84,12 +86,19 @@
     const I = Object.getPrototypeOf(g.player.input), bit = I.bit; I.bit = function (name, where) { if (where !== 'set') found.asked.add(name); return bit.call(this, name, where) }
     const option = g.option; if (option) g.option = (id) => { found.options.add(id); return option(id) }
   }
+  /** What stands in g.save and does not come back when the page is opened again: texts, numbers, lists and plain objects do. */
+  const lost = (o, at = 'g.save', out = []) => {
+    for (const [k, v] of Object.entries(o)) {
+      if (out.length > 2 || at === 'g.save' && k[0] === '$' || v === null) continue; const here = Array.isArray(o) ? `${at}[${k}]` : `${at}.${k}`, own = typeof v === 'object' && !Array.isArray(v) ? Object.getPrototypeOf(v) : Object.prototype
+      if (typeof v === 'function') out.push({ at: here, what: 'a function' }); else if (typeof v === 'number' && !Number.isFinite(v)) out.push({ at: here, what: String(v) }); else if (own !== Object.prototype && own !== null) out.push({ at: here, what: `a ${v.label ?? v.constructor?.name ?? 'thing'}` }); else if (typeof v === 'object' && at.length < 200 /* no circles */) lost(v, here, out)
+    } return out
+  }
   /** What was found so far, as plain data. */
   window.__gecoFound = () => {
     const g = G(); if (!g.$judged) return null; lately(g); hears(g); strangers(); const S = g.ui?.shell?.o
     return {
       sounds: [...found.sounds].map(([name, { def, ...x }]) => ({ name, ...x, loops: !!def?.loops, takes: (def?.takes ?? []).map((t) => ({ key: t.key, ...measure(t) })).filter((t) => t.top !== undefined) })), late: [...found.late.values()], goals: [...found.goals].map(([text, x]) => ({ text, ...x })),
-      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], ears: [...found.ears], words: [...found.words.values()], strange: [...found.strange.values()], drawn: [...found.drawn.values()],
+      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], ears: [...found.ears], words: [...found.words.values()], strange: [...found.strange.values()], lost: lost(g.save), drawn: [...found.drawn.values()],
     }
   }
 

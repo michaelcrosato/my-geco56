@@ -46,7 +46,7 @@ test('real keys, mouse and controllers are held for seconds of the game', async 
 })
 test('fingers stay, wander and leave one by one; buttons of the game itself are pressed where they are, or it says why they cannot be', async () => {
   const s = await open(OWN, { device: 'phone' })
-  const out = await run(s, `await t.click('Start'); t.expect(g.state.on); log.length = 0; const f = await t.touch(0.25, 0.8, true); await t.wait(0.5); await t.touch(0.9, 0.5); await f.to(0.5, 0.8, 0.3); await f.up(); t.log(log.filter((x) => !/^at/.test(x)).map((x) => x.replace(/ [\\d.]+$/, '')).join(' | '), log.filter((x) => /^at/.test(x)).at(-1))
+  const out = await run(s, `await t.click('Start'); t.expect(g.state.on); log.length = 0; const f = await t.touch(0.25, 0.8, true); await t.wait(0.5); await t.touch(0.9, 0.5); t.expect(log.some((x) => x.startsWith('left 1')), 'the second finger is off the glass before the first one moves'); for (let i = 0; i < 18; i++) await t.touch(0.9, 0.5); log.splice(3); await f.to(0.5, 0.8, 0.3); await f.up(); t.log(log.filter((x) => !/^at/.test(x)).map((x) => x.replace(/ [\\d.]+$/, '')).join(' | '), log.filter((x) => /^at/.test(x)).at(-1))
     document.getElementById('own').style.display = 'block'; document.getElementById('own').innerHTML = '<button style="width:120px;height:40px">Buy</button>'; const lid = document.body.appendChild(document.createElement('p')); lid.textContent = 'Lid'; lid.style.cssText = 'position:fixed;left:0;top:0;width:300px;height:200px;margin:0;z-index:99;background:#000'`)
   assert.equal(out[0], 'fingers 1 | fingers 2 | left 1 | left 0 at 422'); assert.match(await stop(s, "await t.click('Buy')"), /click\('Buy'\): it is there, but no player can press it: "Lid" lies over it/); assert.match(await stop(s, "await t.click('Sell')"), /no such button\. Buttons on screen: Buy/); await s.close()
 })
@@ -84,6 +84,20 @@ test('every menu is gone through once, and what breaks, does nothing or cannot b
 test('menus of the game itself are gone through as well, also when only a press of the mouse is heard', async () => {
   const s = await open(OWN.replace("['Start', 'Shop']", "['Start', 'Shop', 'Nothing']").replace("else if (x !== 'Sword')", "else if (x !== 'Sword' && x !== 'Nothing')"), { tool: {} }), [json] = await run(s, 't.log(JSON.stringify(await t.menus({ seconds: 600 })))', { limit: 600 }), r = JSON.parse(json)
   assert.deepEqual(r.bad.map((x) => x.text).sort(), ['"Nothing" on Own hands does nothing that one could see.', '"Sword" on Shop does nothing that one could see.'], json); assert.deepEqual([...r.screens].sort(), ['Own hands', 'Paused', 'Shop']); assert.ok(r.starts >= 1, json); await s.close()
+})
+/** Menus of its own with g.ui.screen: a title with one page behind it, a button on the display, and a pause that only Escape opens. */
+const HALT = `import { game } from 'geco'
+game({ title: 'Own', menu: false, scenes: { title(g) { g.ui.screen('<h1>Own</h1><button data-do="go">Go</button><button data-do="help">Help</button>', { title: true, do: { go: () => g.go('play'), help: () => g.ui.screen('<h2>Help</h2>') } }) } },
+  play(g) {
+    g.plane({ size: 20, mat: 'olive' }); g.box({ pos: [0, 0.5, 0], mat: 'red' }); g.on('pause', async () => { if (await g.ui.screen('<h2>Halt</h2><button data-do="out">Out</button><button data-do="on">On</button>') === 'out') g.go('title') })
+    const b = g.ui.el.appendChild(document.createElement('button')); b.textContent = 'Turn it'; b.style.cssText = 'position:absolute;left:20px;top:200px;pointer-events:auto'; b.onclick = () => { b.textContent = b.textContent === 'Turn it' ? 'Turn back' : 'Turn it' }
+  } })`
+test('behind a title of its own a round is gone through as well: the buttons of its display, and a pause that only Escape opens', async () => {
+  const s = await open(HALT, { tool: { scene: undefined } }), [json] = await run(s, 't.log(JSON.stringify(await t.menus({ seconds: 600 })))', { limit: 600 }), r = JSON.parse(json)
+  assert.deepEqual([r.bad, r.left], [[], []], json); assert.deepEqual([...r.screens].sort(), ['Halt', 'Help', 'Own', 'the display'], json); await s.close()
+})
+test('tour: every screen that a game has made itself is on the sheet, its pause too', async () => {
+  const { out, code } = await geco('tour', make(HALT), '--quality', 'low'); assert.equal(code, 0, out); assert.match(out, / 6 pictures/, out) // loading, title, Help, Halt, the start of the round and five seconds later
 })
 test('a page that dies ends the script with the reason, and scene and players of a script begin anew', async () => {
   const s = await open(PLAY(`g.plane({ size: [9, 0, 9] })`, `menu: false, players: { max: 2, split: true }`)); assert.deepEqual(await run(s, `await t.start('play', { players: 2 }); t.log(g.players.length); await t.start('title'); t.log(g.players.length, g.sceneName)`), ['2', '1 play'])

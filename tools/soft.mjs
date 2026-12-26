@@ -13,6 +13,8 @@ import { ROOT } from './build.mjs'
 
 const NAME = 'libvk_swiftshader.so', SHIM = path.join(import.meta.dirname, 'lavapipe.c'), short = (x) => createHash('sha1').update(x).digest('hex').slice(0, 8), info = () => { try { return fs.readFileSync('/proc/cpuinfo', 'utf8') } catch { return '' } }
 const MESA = ['/opt/lavapipe', '/usr/lib/x86_64-linux-gnu', '/usr/lib/aarch64-linux-gnu', '/usr/lib64', '/usr/lib'].map((d) => path.join(d, 'libvulkan_lvp.so'))
+/** One more name for a large file; a copy where that is not allowed, as for the browser that the system has installed, or not possible, from one disk to another. */
+const twin = (from, at) => { try { fs.linkSync(from, at) } catch { fs.copyFileSync(from, at, fs.constants.COPYFILE_FICLONE) } }
 /** The browser in a folder of its own, where put(folder) lays the driver. The program looks for its driver where it really lies itself, so that one file is no symbolic link. Undefined if it cannot be done here. */
 function folder(exe, name, put) {
   const dir = path.dirname(exe), to = path.join(ROOT, '.cache', name), made = path.join(to, path.basename(exe)); if (fs.existsSync(made)) return made; if (!fs.existsSync(path.join(dir, NAME))) return
@@ -20,7 +22,7 @@ function folder(exe, name, put) {
     const all = fs.readdirSync(dir), whole = (f) => { const x = fs.lstatSync(path.join(dir, f)); return x.isFile() && x.size > 5e7 }; if (!all.some(whole)) return // the program itself lies elsewhere
     fs.mkdirSync(half, { recursive: true }); for (const f of all) {
       const from = path.join(dir, f), at = path.join(half, f), x = fs.statSync(from); if (f === NAME || f === 'vk_swiftshader_icd.json') continue; if (!whole(f) && !(x.isFile() && x.mode & 0o111 && x.size < 1e6 && !/\.\w+$/.test(f))) { fs.symlinkSync(fs.realpathSync(from), at); continue }
-      const script = x.size < 1e6 && fs.readFileSync(from, 'latin1'); if (script && script.startsWith('#!')) fs.writeFileSync(at, script.replaceAll(dir, to), { encoding: 'latin1', mode: 0o755 }); else fs.linkSync(from, at) // what starts the program may be a script that names its folder
+      const script = x.size < 1e6 && fs.readFileSync(from, 'latin1'); if (script && script.startsWith('#!')) fs.writeFileSync(at, script.replaceAll(dir, to), { encoding: 'latin1', mode: 0o755 }); else twin(from, at) // what starts the program may be a script that names its folder
     }
     put(half, (lib) => fs.writeFileSync(path.join(half, 'vk_swiftshader_icd.json'), JSON.stringify({ file_format_version: '1.0.0', ICD: { library_path: lib, api_version: '1.0.5' } }))); fs.renameSync(half, to); return made
   } catch { fs.rmSync(half, { recursive: true, force: true }); return fs.existsSync(made) ? made : undefined }
@@ -33,16 +35,19 @@ function swift() {
 /** Mesa's driver on this machine, or nothing. */
 export const mesa = () => { const own = process.env.GECO_LAVAPIPE, f = own ?? MESA.find((f) => fs.existsSync(f)); return process.platform === 'linux' && f && f !== 'off' && fs.existsSync(f) ? f : '' }
 /** Ways to start this browser so that the processor draws, the quickest first: the program, what its environment needs, whether it keeps what it has translated, and whether its pictures have to be laid onto the page by hand (flat.js). */
-export function drivers(exe) {
-  const out = [], usual = path.join(path.dirname(exe), NAME); if (process.platform !== 'linux') return [{ exe }]
-  const version = path.basename(path.dirname(path.dirname(exe))), fast = swift(), lib = mesa(), cc = lib && ['cc', 'gcc', 'clang'].find((c) => { try { execFileSync(c, ['--version'], { stdio: 'ignore' }); return true } catch { return false } })
+export function drivers(given) {
+  if (process.platform !== 'linux') return [{ exe: given }]; let exe = given; try { exe = fs.realpathSync(given) /* what the system installs is mostly a link to a script, and the driver lies beside that */ } catch { /* it says so itself */ }
+  const out = [], usual = path.join(path.dirname(exe), NAME)
+  let own = ''; try { own = fs.readdirSync(path.dirname(exe)).map((f) => fs.statSync(path.join(path.dirname(exe), f))).filter((x) => x.isFile()).sort((a, b) => b.size - a.size).slice(0, 1).map((x) => `${x.size} ${x.mtimeMs}`)[0] } catch { /* it says so itself */ }
+  const kind = `browser-${path.basename(path.dirname(path.dirname(exe)))}-`, version = kind + short(own) /* the system may bring a newer one at any time */, all = path.join(ROOT, '.cache'); try { for (const f of fs.readdirSync(all)) if (f.startsWith(kind) && !f.startsWith(version)) fs.rmSync(path.join(all, f), { recursive: true, force: true }) /* of an older one */ } catch { /* none yet */ }
+  const fast = swift(), lib = mesa(), cc = lib && ['cc', 'gcc', 'clang'].find((c) => { try { execFileSync(c, ['--version'], { stdio: 'ignore' }); return true } catch { return false } })
   if (cc) {
-    const made = folder(exe, `browser-${version}-${short(lib + fs.readFileSync(SHIM, 'utf8'))}`, (dir, webgl) => { execFileSync(cc, ['-shared', '-fPIC', '-O2', `-DLAVAPIPE="${lib}"`, '-o', path.join(dir, NAME), SHIM, '-ldl'], { stdio: 'ignore' }); webgl(fast ?? usual) })
+    const made = folder(exe, `${version}-${short(lib + fs.readFileSync(SHIM, 'utf8'))}`, (dir, webgl) => { execFileSync(cc, ['-shared', '-fPIC', '-O2', `-DLAVAPIPE="${lib}"`, '-o', path.join(dir, NAME), SHIM, '-ldl'], { stdio: 'ignore' }); webgl(fast ?? usual) })
     // What was translated holds for one kind of processor, and a disk can move to another machine.
     const cpu = ['cpu family', 'model', 'stepping'].map((k) => new RegExp(`^${k}\\s*: (\\d+)`, 'm').exec(info())?.[1]).join('-'), kept = path.join(process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), '.cache'), 'geco-shaders', cpu)
     if (made) try { fs.mkdirSync(kept, { recursive: true }); out.push({ exe: made, flat: true, keeps: true, env: { MESA_SHADER_CACHE_DIR: kept, MESA_SHADER_CACHE_MAX_SIZE: '1G', LP_NUM_THREADS: String(Math.max(1, Math.min(4, os.availableParallelism() >> 1))), GALLIVM_PERF: 'no_aos_sampling,no_lod_ellipse' /* pictures are filtered as exactly as elsewhere */ } }) } catch { /* nowhere to keep them */ }
   }
-  if (fast) { const made = folder(exe, `browser-${version}-${short(fast)}`, (dir, webgl) => { fs.symlinkSync(fast, path.join(dir, NAME)); webgl(fast) }); if (made) out.push({ exe: made }) }
+  if (fast) { const made = folder(exe, `${version}-${short(fast)}`, (dir, webgl) => { fs.symlinkSync(fast, path.join(dir, NAME)); webgl(fast) }); if (made) out.push({ exe: made }) }
   return [...out, { exe }]
 }
 /** Runs in a page: does this driver draw and count as it should? */

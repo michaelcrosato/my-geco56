@@ -1,5 +1,5 @@
 # The game shows itself: attract mode, clips, films
-> After ten quiet seconds on the title the computer plays short clips of the game, one after the other, until somebody touches something. Without a line from you it shows the levels and modes of the menu, with a list the best of the game. Whoever films it asks for the clips by name.
+> After ten quiet seconds on the title the computer plays short clips of the game until somebody touches something. Without a line from you it shows the menu's levels and modes, with a list the best of the game. Whoever films it asks for the clips by name.
 
 ```ts
 import { game } from 'geco'
@@ -27,7 +27,7 @@ game({
 | `params` | what to play, as a card of the menu says it: a level (name or number), a mode, values for `menu.options` and `menu.picks`, `players: 2` for two at one machine |
 | `play` | what the player does. Return the promise, or write `async` and await each step. Afterwards, and without it, the computer plays by itself |
 | `skip` | seconds at the beginning that nobody sees: begin a moment before something happens |
-| `seconds` | how long it is shown, 12 by default. 8 to 15 show one thing well |
+| `seconds` | 12 by default; 8 to 15 show one thing well |
 | `shots` | cameras one after the other. Those without seconds share the rest |
 | `caption` | one line at the bottom, for what a picture cannot say |
 | `save` `seed` `scene` | what `g.save` holds in it; another run of luck; another scene than `play` |
@@ -49,7 +49,7 @@ The same calls work in scripts and tests (`./geco docs testing`).
 - The hero is hit but does not die, and heals. `g.win()` and `g.lose()` show no panel: the clip ends a moment later.
 - There are no goals, hints, button signs or touch buttons. Lines of `g.say` pass by themselves, menus are answered.
 - `g.attract.now` is its name, or `''`. Leave out what only a player needs: `if (!g.attract.now) await intro()`.
-- Any key, button, finger or movement of the mouse ends it, and does nothing else.
+- Any key, button, finger or mouse ends it, and does nothing else.
 
 The scene *behind* the title is something else: there `g.demo` is true (`./geco docs menus`).
 
@@ -58,11 +58,11 @@ The scene *behind* the title is something else: there `g.demo` is true (`./geco 
 ./geco tour my-game --clips                 three moments of every clip on one sheet, and what is wrong
 ./geco tour my-game --clips 'first blow'    eight moments of one
 ```
-In the finished page `window.attract.clips` has the names, and `await window.attract.play('first blow')` plays one from its beginning, whatever is on the screen. The promise ends with it; its picture stays for some seconds more. `game.html?noui` hides the display and all words. The mouse does not disturb a clip that was asked for.
+In the finished page `window.attract.clips` has the names, and `await window.attract.play('first blow')` plays one from its beginning, whatever is on the screen. The promise ends with it; its picture stays a while. `game.html?noui` hides the display and all words. The mouse does not disturb a clip that was asked for.
 
-`attract: false` switches it all off. `g.attract.loop()` starts the round from a menu of your own.
+`attract: false` switches it all off. A title of your own (`g.ui.screen(html, { title: true })`, page `html`) starts it after ten seconds as well, `g.attract.loop()` at once.
 
 ## Good clips
 - Four to six, each about one thing: the first blow, the finest view, a boss.
 - Something moves in the first second: skip further, or give the bot more to do.
-- The same seed plays the same clip: it stays good until you change the rules.
+- The same seed plays the same clip until you change the rules.

@@ -15,7 +15,7 @@ function even(items, n) {
 /** Rows that fill the width. */
 function lay(rows, width, x0 = 0, y0 = 0) {
   const full = Math.max(...rows.map(sum)), out = []; let y = y0
-  for (const row of rows) { const h = Math.round(Math.min(width / sum(row), width / full * 1.5)); let x = x0; for (const s of row) { const w = Math.floor(h * s.a); out.push({ s, x, y, w, h }); x += w } y += h + STRIP - 2 }
+  for (const row of rows) { const h = Math.floor(Math.min(width / sum(row), width / full * 1.5)) /* rounded up, a picture by itself would be wider than the sheet */; let x = x0; for (const s of row) { const w = Math.floor(h * s.a); out.push({ s, x, y, w, h }); x += w } y += h + STRIP - 2 }
   return { places: out, bottom: y }
 }
 /** Where every picture goes: wide screens in rows, upright ones in a column of their own beside them, where they are tall enough to be read. */
@@ -39,7 +39,7 @@ export async function sheet(shots, file, o = {}) {
   const { width, height, places } = plan(items, o), comp = []
   for (const { s, x, y, w, h } of places) {
     comp.push((async () => ({ input: await sharp(s.png).resize(w - 4, h - 4, { fit: 'fill' }).toBuffer(), left: x + 2, top: y + STRIP }))())
-    const all = String(s.label ?? ''), room = Math.max(3, Math.floor((w - 6) / 7.2)), bare = all.length > room ? all.replace(/\b(portrait|upright phone)\b(: | · | )?/, '') : all /* an upright picture shows that it is one */, t = esc(bare.length > room ? bare.slice(0, Math.floor(room / 2) - 1) + '…' + bare.slice(-Math.ceil(room / 2)) : bare); if (t) comp.push({ input: Buffer.from(`<svg width="${w}" height="${STRIP}"><text x="4" y="15" font-family="sans-serif" font-size="13" font-weight="600" fill="#e9edf5">${t}</text></svg>`), left: x, top: y })
+    const all = String(s.label ?? ''), room = Math.max(3, Math.floor((w - 6) / 7.2)), bare = all.length > room ? all.replace(/\b(portrait|upright phone)\b(: | · |, | )?/, '') : all /* an upright picture shows that it is one */, t = esc(bare.length > room ? bare.slice(0, Math.floor(room / 2) - 1) + '…' + bare.slice(-Math.ceil(room / 2)) : bare); if (t) comp.push({ input: Buffer.from(`<svg width="${w}" height="${STRIP}"><text x="4" y="15" font-family="sans-serif" font-size="13" font-weight="600" fill="#e9edf5">${t}</text></svg>`), left: x, top: y })
   }
   await sharp({ create: { width, height, channels: 3, background: '#16181d' } }).composite(await Promise.all(comp)).jpeg({ quality: 84 }).toFile(file); return file
 }
@@ -75,12 +75,12 @@ export async function faint(page, min = 2.5) {
 }
 const lab = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }, h = (t) => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116; r = f(r); g = f(g); b = f(b); const x = h((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505), y = h(0.2126 * r + 0.7152 * g + 0.0722 * b), z = h((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089); return [116 * y - 16, 500 * (x - y), 200 * (y - z)] }
 /**
- * How the hero stands in the picture: { size: 0..1 of its height, stands: how far its colours are from those behind it }. The picture is taken twice, with and without the hero.
+ * How the hero stands in the picture: { size: 0..1 of its height, stands: how far its colours are from those behind it }. The picture as it was drawn last is taken without the display, and once more without the hero.
  * 100 is black on white; under about 10 a figure is hard to find while it moves. null when there is no hero to see.
  */
 export async function stand(page) {
   const h = await page.evaluate(() => window.__gecoBody()); if (!h) return null; const { width: W, height: H } = page.viewportSize(), x0 = Math.max(0, h.box.x - h.box.w / 2), y0 = Math.max(0, h.box.y), clip = { x: x0, y: y0, width: Math.min(W - x0, h.box.w), height: Math.min(H - y0, h.box.h) }; if (clip.width < 4 || clip.height < 6) return h
-  await page.evaluate(() => { document.head.appendChild(Object.assign(document.createElement('style'), { id: 'geco-bare', textContent: '#geco > :not(canvas) { visibility: hidden !important }' })); window.__geco.g._frame(0, 1) }); const a = await page.screenshot({ clip }); await page.evaluate(() => window.__gecoHide(true)); const b = await page.screenshot({ clip }); await page.evaluate(() => { window.__gecoHide(false); document.getElementById('geco-bare')?.remove() })
+  await page.evaluate(() => { document.head.appendChild(Object.assign(document.createElement('style'), { id: 'geco-bare', textContent: '#geco > :not(canvas) { visibility: hidden !important }' })) }); const a = await page.screenshot({ clip }); await page.evaluate(() => window.__gecoHide(true)); const b = await page.screenshot({ clip }); await page.evaluate(() => { window.__gecoHide(false); document.getElementById('geco-bare')?.remove() })
   const raw = (p) => sharp(p).resize(24, 48, { fit: 'fill' }).removeAlpha().raw().toBuffer(), [p, q] = await Promise.all([raw(a), raw(b)]), far = []
   for (let i = 0; i < p.length; i += 3) { const [l, m, n] = lab(p[i], p[i + 1], p[i + 2]), [u, v, w] = lab(q[i], q[i + 1], q[i + 2]); far.push(Math.hypot(l - u, m - v, n - w)) }
   far.sort((x, y) => y - x); const stands = far.slice(0, far.length >> 1).reduce((s, v) => s + v, 0) / (far.length >> 1) // the better half: the box holds some of the background too
