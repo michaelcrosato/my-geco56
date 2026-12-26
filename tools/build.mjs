@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { addByCalls, callsIn, solidIn } from './calls.mjs'
 import { ASSETS, loadCatalog } from './catalog.mjs'
 import { plain, readConfig } from './config.mjs'
-import { heard, may, namesIn, place } from './names.mjs'
+import { heard, may, namesIn, place, played } from './names.mjs'
 import { block, pageOf } from './page.mjs'
 import { like, reason } from './parts.mjs'
 import { speaks, textsOf } from './lines.mjs'
@@ -77,7 +77,7 @@ export function chooseAssets(words, catalog, { only } = {}) {
   if (only) { for (const x of only) if (!every(x, `assets: { only: '${x}' }`)) missing.push([x, 'only']) } else {
     for (const w of words) {
       for (const kind of catalog.kinds) if (catalog.has(kind, w) && (kind === 'ambience' ? heard(words, w) : may(words, w, kind))) add(`${kind}:${w}`, { word: w })
-      if (needs.words[w]) for (const k of needs.words[w]) if (k.startsWith('ambience:') ? heard(words, w) || words.weather.has(w) : may(words, w, k.startsWith('font:') ? 'fonts' : 'needs') || (k.startsWith('font:') && may(words, w, 'needs'))) add(k, { word: w })
+      if (needs.words[w]) for (const k of needs.words[w]) if (k.startsWith('ambience:') ? heard(words, w) || words.weather.has(w) : k.startsWith('data:band_') && !played(words, w) ? false : may(words, w, k.startsWith('font:') ? 'fonts' : 'needs') || (k.startsWith('font:') && may(words, w, 'needs'))) add(k, { word: w })
     }
     addByCalls(needs.words, words.calls ?? new Set(), (w) => words.has(w) && may(words, w, 'needs'), (k, key) => add(k, { word: key.slice(1, -1) }))
     for (const w of words) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) every(w, { word: w })
