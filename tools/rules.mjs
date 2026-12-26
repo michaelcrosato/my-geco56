@@ -33,7 +33,7 @@ export const MAY = {
   'kit/vehicle.ts turnView': 'the own camera, for scripts that steer; the way it looks travels with the input', 'kit/vehicle.ts rigOf': 'measures the model before anything moves', 'kit/vehicle.ts enter': 'how a rider fits under the roof', 'kit/flight/rocks.ts asteroids': 'how fine rocks are drawn; what is solid are balls', 'kit/flight/mounts.ts shape': 'how fine it is drawn',
   // land and places: how fine it is drawn and how much of what nobody can touch
   'world/level/level.ts tick': 'the roof opens for a view from above; online the view that travels decides', 'world/level/level.ts lightUp': 'light', 'world/level/level.ts air': 'the colour of the air', 'world/level/level.ts T': 'measures how long building takes', 'world/level/level.ts new performance.now': 'the same', 'world/level/level.ts furniture': 'measures a model of its own that stands nowhere', 'world/level/glow.ts *': 'light in the air', 'world/level/pool.ts *': 'draws what the rules have', 'world/level/pieces.ts *': 'measures models of the library',
-  'world/world.ts new': 'light and grass', 'world/water.ts suit': 'how finely it is drawn', 'world/world.ts clock': 'measures how long the land takes', 'world/plants.ts shape': 'leaves', 'world/flora.ts *': 'pictures of leaves', 'world/grass.ts *': 'blades', 'world/ground.ts *': 'paint', 'world/terrain.ts build': 'shadows', 'world/horizon.ts *': 'what lies beyond the land', 'world/water.ts new': 'how fine it is drawn',
+  'world/world.ts new quality': 'light and grass', 'world/water.ts suit': 'how finely it is drawn', 'world/world.ts clock': 'measures how long the land takes', 'world/plants.ts shape': 'leaves', 'world/flora.ts *': 'pictures of leaves', 'world/grass.ts *': 'blades', 'world/ground.ts *': 'paint', 'world/terrain.ts build': 'shadows', 'world/horizon.ts *': 'what lies beyond the land', 'world/water.ts new quality': 'how fine it is drawn',
   'world/sky.ts extras': 'stars and dust', 'world/sky.ts ready': 'light', 'world/puppets.ts *': 'small folk that only live in the picture', 'world/showpiece.ts *': 'the table round a board', 'world/life.ts *': 'smoke, and how fine its folk is drawn',
   'world/board.ts new': 'the table round it', 'world/board.ts posts': 'light', 'world/board.ts rim': 'stones on the edge; as many dice on every device', 'world/board.ts strew': 'small things, after everything that rules know', 'world/board.ts bloom': 'flowers, after everything that rules know', 'world/board.ts fuse': 'how fine it is drawn',
   'world/track.ts decorate': 'people at the road, with dice of their own', 'world/track/furniture.ts *': 'how fine it is drawn', 'world/track/life.ts *': 'a splash that only the near hear',
@@ -55,6 +55,10 @@ function own(ts, n) {
     if (/^(free|busy)$/.test(k) && /\bhud$/.test(of) && !(ts.isBinaryExpression(up) && up.left === n)) return 'hud.' + k
     if (k === 'now' && /^(performance|Date)$/.test(of)) return of + '.now'
     if (/^(innerWidth|innerHeight|devicePixelRatio)$/.test(k)) return k
+    if (of === 'GLOBALS') { // numbers for the shaders, as the last picture left them. Whoever writes one may
+      let q = n; while (ts.isPropertyAccessExpression(q.parent) && q.parent.expression === q || ts.isElementAccessExpression(q.parent) && q.parent.expression === q) q = q.parent
+      if (!(ts.isBinaryExpression(q.parent) && q.parent.left === q || ts.isCallExpression(q.parent) && (q.parent.expression === q ? /^(set|copy|fromArray)/.test(q.name.text) : q.parent.arguments[0] === q && /^set/.test(q.parent.expression.getText())))) return 'GLOBALS.' + k
+    }
     if (/^(getBoundingClientRect|offsetWidth|offsetHeight|clientWidth|clientHeight)$/.test(k)) return k
     if (k === 'setFromObject') return /_true\(\)$/.test(up.arguments?.[0]?.getText() ?? '') ? undefined : 'drawn:' + k
     if (/^(getWorldPosition|getWorldQuaternion|matrixWorld|localToWorld)$/.test(k)) return 'drawn:' + k
