@@ -15,13 +15,13 @@ test('a real mouse tips the tray, on its side of the screen', async (t, g) => {
 })
 
 test('the morning is kept, and the last page leads on', async (t, g) => {
-  await t.start('play', { valley: 'dell', pilot: true }); await t.until(() => g.state.home, 60); await t.wait(4); t.equal(g.save.suns.dell & 3, 3); await t.shot('morning')
+  await t.start('play', { valley: 'dell', pilot: true }); await t.until(() => g.state.home, 60); await t.wait(4); t.equal(g.save.suns.dell & 3, 3)
   await t.click('Next valley'); await t.wait(1); t.equal(g.sceneParams.valley, 'pond')
 })
 
 test('two people carry it with two controllers', async (t, g) => {
   await t.start('title'); await t.wait(0.5); await t.click('Carry it together')
-  await t.pad(0).press('cross'); await t.wait(0.2); await t.pad(1).press('cross'); await t.wait(0.3); await t.shot('both are here')
+  await t.pad(0).press('cross'); await t.wait(0.2); await t.pad(1).press('cross'); await t.wait(0.3);
   await t.click('Lift it'); await t.wait(1); t.equal(g.sceneParams.two, true)
   const tray = g.state.tray as Tray, { x, z } = tray.sun
   t.pad(0).move(1, 1); await t.wait(0.5); t.pad(0).move(0, 0); t.expect(tray.sun.x > x + 0.1); t.near(tray.sun.z, z, 0.05)
