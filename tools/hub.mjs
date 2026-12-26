@@ -37,14 +37,15 @@ const WHY = [
 /** What a round can miss by a little because of the keys that the harness presses: heroes who are shoved about cannot be foreseen. Then it is played again, up to three times. */
 const CHANCE = /other players keep moving|do not jump/
 const list = (n, all) => all.filter((x) => x >= n[0] && x <= n[1])
-/** The rounds that the hub's own test plays with a game: every way at each number of players, a host who leaves, another host, a host without a player, each size of challenge, and every challenge. */
+/** The rounds that the hub's own test plays with a game: every way at each number of players, a host who leaves, another host, a host without a player, each size of challenge, and every challenge. only.film: one of each way is enough, for two if nothing else was asked for. */
 export function roundsOf(table, sizes, only = {}) {
   const out = []; for (const w of table.online) {
     const most = w.seats[1], add = (n, more = {}) => { if (n >= w.seats[0] && n <= most && !out.some((r) => r.way === w && r.n === n && JSON.stringify(r.more) === JSON.stringify(more))) out.push({ way: w, n, more }) }, last = Math.min(most, w.where === 'ghost' || w.where === 'shared-world' ? 3 : 2)
     if (w.where === 'moments') { for (const n of list(w.seats, [1, 2])) add(n); add(last, { scenario: 'host-leave' }); for (const k of sizes) if (k !== 'moment') add(last, { kind: k }); add(1, { scenario: 'every' }); continue }
     for (const n of list(w.seats, w.where === 'parallel' ? [1, 2] : [2, 3, 4])) add(n); add(last, { scenario: 'host-leave' }); if (w.where === 'shared-world') { add(last, { host: '1' }); add(2, { scenario: 'server' }) }
   }
-  return out.filter((r) => (!only.mode || r.way.where === only.mode || r.way.word === only.mode) && (!only.players || r.n === +only.players) && (!only.run || only.run === (r.more.scenario ?? (r.more.host ? 'host' : r.more.kind ?? 'round'))))
+  const fit = out.filter((r) => (!only.mode || r.way.where === only.mode || r.way.word === only.mode) && (!only.players || r.n === +only.players) && (!only.run || only.run === (r.more.scenario ?? (r.more.host ? 'host' : r.more.kind ?? 'round'))))
+  return only.film ? table.online.flatMap((w) => fit.filter((r) => r.way === w && (only.run || r.more.scenario !== 'every')).sort((a, b) => Math.abs(a.n - 2) - Math.abs(b.n - 2)).slice(0, 1)) : fit
 }
 const nameOf = ({ way, n, more }) => `${way.where}${way.how ? ` ${way.how}` : ''}, ${n} player${n > 1 ? 's' : ''}${more.scenario ? { 'host-leave': ', the first one leaves', server: ', hosted by a copy without a player', every: ', every challenge' }[more.scenario] : more.host ? ', the second one hosts' : more.kind ? `, a ${more.kind} challenge` : ''}`
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript' }
@@ -87,9 +88,9 @@ export async function hub(game, flags = {}) {
   const { browser, roomy, mapStack } = await import('./browser.mjs'), { language, prepare, rel, shotsOf } = await import('./run.mjs'), b = await prepare(game), t = game.html ? undefined : b.page.hub; for (const w of b.warnings) console.log('warning: ' + w)
   if (!t) throw new UsageError(`${game.name} says nothing of 52in1.`, "Add it: game({ hub: { genre: 'Racing', goal: 'Cross the line first', play: ['parallel', 'ghost 2-4'] } }). ./geco docs 52in1")
   if (!t.table.session) throw new UsageError(`${game.name} is not played in sessions of 52in1: hub.play is empty.`, "Name a way: play: ['parallel'].")
-  const sizes = t.tags.filter(([k]) => /^hub:(moment|short|medium|long)$/.test(k)).map(([k]) => k.slice(4)); let rounds = roundsOf(t.table, sizes, { mode: flags.mode, players: flags.players, run: flags.run }); if (!rounds.length) throw new UsageError('No round is played like that.', `Ways: ${t.table.online.map((w) => w.word).join(', ')}, at ${t.table.online.map((w) => w.seats.join('-')).join(', ')} players.`)
+  const sizes = t.tags.filter(([k]) => /^hub:(moment|short|medium|long)$/.test(k)).map(([k]) => k.slice(4)), rounds = roundsOf(t.table, sizes, { mode: flags.mode, players: flags.players, run: flags.run, film: !!flags.shots }); if (!rounds.length) throw new UsageError('No round is played like that.', `Ways: ${t.table.online.map((w) => w.word).join(', ')}, at ${t.table.online.map((w) => w.seats.join('-')).join(', ')} players.`)
   const langs = flags.lang ? String(flags.lang).split(',') : []; for (const lang of langs) language({ lang }, b)
-  const film = flags.shots ? (flags.shots === true ? [-1, 2, 5] : String(flags.shots).split(',').map(Number)) : undefined; if (film?.some(Number.isNaN)) throw new UsageError(`--shots ${flags.shots} are no seconds.`, 'Seconds of play, below 0 while everybody waits for the start: --shots -1,2,5'); if (film) rounds = t.table.online.map((w) => rounds.filter((r) => r.way === w && r.more.scenario !== 'every' && r.n === Math.min(2, w.seats[1]))[0]).filter(Boolean)
+  const film = flags.shots ? (flags.shots === true ? [-1, 2, 5] : String(flags.shots).split(',').map(Number)) : undefined; if (film?.some(Number.isNaN)) throw new UsageError(`--shots ${flags.shots} are no seconds.`, 'Seconds of play, below 0 while everybody waits for the start: --shots -1,2,5')
   const ctx = await roomy(await browser(), 1, b.file) /* all of them share one page, and so one processor */, { server, port } = await serve(b.file), shots = []; let bad = 0
   console.log(`${game.name} in the harness of 52in1: ${rounds.length} round${rounds.length > 1 ? 's' : ''}${flags.clean ? '' : ', messages take 100 to 200 ms and one in twenty is lost'}.`)
   try {
