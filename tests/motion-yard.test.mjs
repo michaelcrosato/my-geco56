@@ -14,9 +14,9 @@ const open = async (o = {}) => {
   const s = await play(main, { files, ...o }); await s.eval(() => {
     window.hud = () => [...window.__geco.g.root.querySelectorAll('.ui-it')].map((e) => e.textContent).join(' | ')
     window.watch = async (script, limit = 40) => {
-      const { g } = window.__geco, out = { moves: [], on: [], path: [], top: -9, fast: 0, still: 0, way: 0, bells: 0 }, off = g.on('bell', () => { out.bells++ }), t0 = g.clock.tick; let over = false, rest = 0, was; script.then(() => { over = true })
+      const { g } = window.__geco, out = { moves: [], hands: [], on: [], path: [], top: -9, fast: 0, still: 0, way: 0, bells: 0 }, off = g.on('bell', () => { out.bells++ }), t0 = g.clock.tick; let over = false, rest = 0, was; script.then(() => { over = true })
       while (!over && g.clock.tick - t0 < limit * 60) {
-        await window.__geco.tick(1); const h = g.player.entity, v = Math.hypot(h.vel.x, h.vel.z), name = h.motion?.name ?? h.doing, on = h.mover?.ground?.name; if (out.moves.at(-1) !== name) out.moves.push(name); if (on && !out.on.includes(on)) out.on.push(on)
+        await window.__geco.tick(1); const h = g.player.entity, v = Math.hypot(h.vel.x, h.vel.z), name = h.motion?.name ?? h.doing, on = h.mover?.ground?.name; job = h.skills?.by?.b?.job.name; if (out.moves.at(-1) !== name) out.moves.push(name); if (job && out.hands.at(-1) !== job) out.hands.push(job); if (on && !out.on.includes(on)) out.on.push(on)
         out.top = Math.max(out.top, h.pos.y); out.fast = Math.max(out.fast, v); rest = v < 1 && g.clock.tick - t0 > 20 ? rest + 1 / 60 : 0; out.still = Math.max(out.still, rest); if (was) out.way += Math.hypot(h.pos.x - was.x, h.pos.z - was.z); was = h.pos.clone(); out.end = h.pos.toArray(); out.path.push(out.end)
       }
       off(); return { ...out, over, seconds: (g.clock.tick - t0) / 60 }
@@ -53,6 +53,9 @@ test('every station does what it shows', async () => {
   did(r.ring, 'jump', 'roll'); assert.ok(r.ring.fast > 8.1); assert.ok(r.trail.way > 14 && r.trail.moves.join() === 'go' && r.trail.still < 0.6 && r.trail.end[2] < -14.4, told(r.trail))
   assert.ok(r.drops.top > 2.69 && r.drops.top < 3.1); did(r.beams, 'slide'); assert.ok(r.beams.end[2] > -5, 'under all three beams'); assert.ok(r.stairs.top > 1.3 && r.stairs.moves.join() === 'go' && r.slopes.top > 1.3 && r.slopes.moves.join() === 'go')
   assert.ok(r.hill.top > 4 && r.hill.end[1] < 0.3 && r.hill.end[2] < 8, told(r.hill)); assert.equal(r.lip.bells, 1, 'the bell'); assert.ok(r.raft.on.includes('raft') && r.raft.end[2] < -31.2, told(r.raft))
+  // Whatever a station of the house is for, his hands or his body do it; through four doors nobody slows down, and at the end of the run lies the last one behind him.
+  for (const [id, names] of Object.entries({ door: 'door', pull: 'door', locked: 'door key', burst: 'burst', chair: 'sit seated', bed: 'lie lying', drawers: 'drawer', counter: 'lean leaning', talk: 'talk', handles: 'pump crank lever button valve cord', chest: 'chest', carry: 'lift toss', crates: 'push pull', work: 'chop hammer mine', proof: 'jump lever' })) for (const n of names.split(' ')) assert.ok(r[id].hands.includes(n) || r[id].moves.includes(n), `${id}: no ${n} in ${r[id].hands} and ${r[id].moves}`)
+  assert.ok(r.door.fast > 8.1 && r.door.end[2] < -34, told(r.door)); assert.ok(r.burst.end[2] < -23 && r.proof.end[0] > -0.9, told(r.proof))
   // The bell is for those who jump off the lip: walking past it is not enough.
   const past = await s.eval(async (g) => { const { drive, keys } = g.state.T, h = g.player.entity; h.pos.set(-29, 0, 2); h._snap(); return window.watch(drive(g, keys('back+run 1, jump 0.3, until land, stop 0.2'))) }); assert.equal(past.bells, 0)
   // While he looks at the target he keeps his face to it, and the camera does so too; a second press ends it.

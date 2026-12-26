@@ -17,7 +17,7 @@ const use = (y: Yard, e: Entity, label: string, how: 'button' | 'lever' | 'valve
 const ding = (y: Yard, at: Entity, pitch = 1) => y.g.sfx('bell_ding', { at, pitch, volume: 0.6 })
 
 export const house: Station[] = [
-  station({ id: 'door', at: [41, -25], face: BACK, from: [0, 9.3], post: [-2.4, 10.6], sign: 'Four doors', moves: ['door'], say: 'Do not slow down. Then come back.', show: 'sprint 2.4, stop 0.5',
+  station({ id: 'door', at: [41, -25], face: BACK, from: [0, 9.3], post: [-1, 8.3], sign: 'Four doors', moves: ['door'], say: 'Do not slow down. Then come back.', show: 'sprint 2.4, stop 0.5',
     build(y) {
       wall(y, [-2.2, -9], [-2.2, 9]); wall(y, [2.2, -9], [2.2, 9]); const doors = [[6, 'wood', 1.2], [2, 'manor', 2.2], [-2, 'glass', 1.8], [-6, 'office', 1.2]] as const
       for (const [z, look, w] of doors) { wall(y, [-2.2, z], [2.2, z], [[0, w]]); y.g.door({ at: y.to(0, 0, z), look, size: [w, 2.2] }) }
@@ -25,53 +25,53 @@ export const house: Station[] = [
     } }),
 
   // The front of the house: three doors that wait, and behind them one room.
-  station({ id: 'pull', at: [29, -20], face: BACK, from: [0, 1.9], post: [-1.6, 4.4], sign: 'Pull', moves: ['door'], say: 'This one opens towards you.', show: 'use, wait 0.9, run 1.1, stop 0.4',
+  station({ id: 'pull', at: [29, -20], face: BACK, from: [0, 1.9], post: [-1.5, 1.65], sign: 'Pull', moves: ['door'], say: 'This one opens towards you.', show: 'use, wait 0.9, run 1.1, stop 0.4',
     build(y) {
       wall(y, [-1.7, 0], [9.6, 0], [[0, 1.2], [3.4, 1.2], [6.8, 1.2]]); wall(y, [-1.7, 0], [-1.7, -14.4]); wall(y, [-1.7, -14.4], [9.6, -14.4]); wall(y, [9.6, 0], [9.6, -14.4]); y.block('oak', [3.95, 0.015, -7.2], [11.1, 0.03, 14.2], { round: 0 })
       shuts(y, y.g.door({ at: y.to(0, 0, 0), look: 'planks', swing: 1, auto: false }), 4); y.g.camera.hint({ at: y.to(4, 1, -7), size: [11, 4, 14], pitch: 0.5, distance: 5.6 })
     } }),
-  station({ id: 'locked', at: [32.4, -20], face: BACK, from: [0, 1.9], post: [-1.6, 4.4], sign: 'Locked', moves: ['door', 'take'], say: 'It rattles. The key hangs beside it.', show: 'use, wait 0.8, left+walk 0.5, stop 0.05, use, wait 0.7, right+walk 0.5, stop 0.05, use, wait 0.6, ahead+run 1.2, stop 0.4',
+  station({ id: 'locked', at: [32.4, -20], face: BACK, from: [0, 1.9], post: [1.5, 1.65], sign: 'Locked', moves: ['door', 'take'], say: 'It rattles. The key hangs beside it.', show: 'use, wait 0.8, left+walk 0.5, stop 0.05, use, wait 0.7, right+walk 0.5, stop 0.05, use, wait 0.6, ahead+run 1.2, stop 0.4',
     build(y) {
       const d = y.g.door({ at: y.to(0, 0, 0), look: 'rusty', lock: 'gold', auto: false }), key = y.model([-1.15, 1.3, 0.2], (m) => { m.paint('#ffc42e', 'gloss'); m.ring(0.05, 0.014).turn(Math.PI / 2).at(0, 0.05, 0); m.cylinder(0.012, 0.16).at(0, -0.06, 0); m.box(0.05, 0.02, 0.012).at(0.02, -0.12, 0); m.box(0.035, 0.02, 0.012).at(0.016, -0.085, 0) }, { name: 'key', body: 'none' })
       y.g.use(key, { label: 'Take the key', when: () => d.locked, run: () => { key.object.visible = false; d.unlock(); y.g.after(9, () => { key.object.visible = true; d.close(); d.lock() }) } }); shuts(y, d, 3)
     } }),
-  station({ id: 'burst', at: [35.8, -20], face: BACK, from: [0, 6.4], post: [2, 6.2], sign: 'Burst in', moves: ['burst'], say: 'No time for the latch: sprint.', show: 'sprint 1.5, stop 0.6', build(y) { shuts(y, y.g.door({ at: y.to(0, 0, 0), look: 'wood', color: '#c8503a', swing: -1, auto: false }), 2.5) } }),
+  station({ id: 'burst', at: [35.8, -20], face: BACK, from: [0, 6.4], post: [-1, 5.4], sign: 'Burst in', moves: ['burst'], say: 'No time for the latch: sprint.', show: 'sprint 1.5, stop 0.6', build(y) { shuts(y, y.g.door({ at: y.to(0, 0, 0), look: 'wood', color: '#c8503a', swing: -1, auto: false }), 2.5) } }),
 
-  station({ id: 'chair', at: [30, -25.4], face: BACK, from: [2.6, 3], post: [4.2, 3.6], sign: 'Sit down', moves: ['sit', 'seated', 'stand_up'], say: 'A chair, a bench, a stool: press [use]. The stick gets you up.', show: 'run 0.45, stop 0.05, use, wait 2.4, right+run 0.8, stop 0.3',
+  station({ id: 'chair', at: [30, -25.4], face: BACK, from: [2.6, 3], post: [1.35, 2], sign: 'Sit down', moves: ['sit', 'seated', 'stand_up'], say: 'A chair, a bench, a stool: press [use]. The stick gets you up.', show: 'run 0.45, stop 0.05, use, wait 2.4, right+run 0.8, stop 0.3',
     build(y) {
       y.g.prop('real_table_plain', { pos: y.to(0, 0.03, 0), body: 'static' })
       const sit = (name: string, x: number, z: number, rot: number) => y.g.use(y.g.prop(name, { pos: y.to(x, 0.03, z), rot, body: 'static' }), { label: 'Sit', run: () => {} })
       sit('chair', 1.5, 0, LEFT); sit('chair', -0.2, 1.25, 0); sit('bench', 0, -1.6, 0)
     } }),
-  station({ id: 'bed', at: [30, -31.6], face: BACK, from: [2.4, 2.8], post: [4, 3.4], sign: 'A bed', moves: ['lie', 'lying'], show: 'run 0.5, stop 0.05, use, wait 3, right+run 0.9, stop 0.3', build(y) { y.g.use(y.g.prop('bed_1', { pos: y.to(0, 0.03, -0.6), body: 'static' }), { label: 'Lie down', run: () => {} }) } }),
-  station({ id: 'drawers', at: [37.6, -30.4], face: LEFT, from: [-3, 0], post: [-3.4, 1.9], sign: 'Drawers', moves: ['drawer'], show: 'run 0.35, stop 0.05, use, wait 1, back+run 1, stop 0.3',
+  station({ id: 'bed', at: [30, -31.6], face: BACK, from: [2.4, 2.8], post: [1.15, 1.8], sign: 'A bed', moves: ['lie', 'lying'], show: 'run 0.5, stop 0.05, use, wait 3, right+run 0.9, stop 0.3', build(y) { y.g.use(y.g.prop('bed_1', { pos: y.to(0, 0.03, -0.6), body: 'static' }), { label: 'Lie down', run: () => {} }) } }),
+  station({ id: 'drawers', at: [37.6, -30.4], face: LEFT, from: [-3, 0], post: [-2, 1.25], sign: 'Drawers', moves: ['drawer'], show: 'run 0.35, stop 0.05, use, wait 1, back+run 1, stop 0.3',
     build(y) {
       const e = y.model([0.5, 0.03, 0], (m) => {
         m.paint('#8a5a34', 'wood'); m.box(0.5, 1.02, 1.3).at(0, 0.51, 0); m.paint('#6d472f', 'wood'); m.box(0.56, 0.05, 1.38).at(0, 1.045, 0)
         ;[0.84, 0.56, 0.28].forEach((up, i) => m.part(i ? `tray_${i}` : 'drawer', [-0.25, up, 0], () => { m.paint('#b98250', 'wood'); m.box(0.04, 0.24, 1.16).at(-0.26, up, 0); m.paint('#e8c46a', 'metal'); m.cylinder(0.013, 0.24).turn(Math.PI / 2).at(-0.305, up, 0) }))
       }, { name: 'drawers' }); use(y, e, 'Open', 'drawer', () => y.g.sfx('door_open', { at: e, volume: 0.3, pitch: 1.5 }))
     } }),
-  station({ id: 'counter', at: [37.4, -24.4], face: LEFT, from: [-3, 0], post: [-3.4, 1.9], sign: 'The counter', moves: ['lean', 'leaning'], show: 'run 0.35, stop 0.05, use, wait 1.8, back+run 1, stop 0.3',
+  station({ id: 'counter', at: [37.4, -24.4], face: LEFT, from: [-3, 0], post: [-2.75, 1.5], sign: 'The counter', moves: ['lean', 'leaning'], show: 'run 0.35, stop 0.05, use, wait 1.8, back+run 1, stop 0.3',
     build(y) { const e = y.model([0, 0.03, 0], (m) => { m.paint('#9a6a40', 'wood'); m.box(0.44, 0.98, 2.4).at(0, 0.49, 0); m.paint('#5d3c26', 'wood'); m.box(0.6, 0.06, 2.6).at(0, 1.01, 0); m.paint('#e9f2ff', 'gloss'); for (const z of [-0.8, 0.7, 0.9]) m.cylinder(0.04, 0.13).at(0.12, 1.1, z) }, { name: 'counter' }); y.g.use(e, { label: 'Lean', how: 'lean', run: () => {} }) } }),
-  station({ id: 'talk', at: [34.3, -33.4], face: BACK, from: [0, 3.4], post: [1.9, 1.2], sign: 'Say hello', moves: ['talk', 'wave', 'give'], show: 'run 0.3, stop 0.05, use, wait 1.4, use, wait 1.2, back+run 0.9, stop 0.3',
+  station({ id: 'talk', at: [34.3, -33.4], face: BACK, from: [0, 3.4], post: [2, 1.15], sign: 'Say hello', moves: ['talk', 'wave', 'give'], show: 'run 0.3, stop 0.05, use, wait 1.4, use, wait 1.2, back+run 0.9, stop 0.3',
     build(y) {
       const { g } = y, who = g.character('ranger_m', { pos: y.to(0, 0.03, 0), skills: true }), lines = ['wave', 'nod', 'shrug', 'point'] as const; let n = 0
       g.use(who, { label: 'Talk', run: (by: any) => { who.look(by); g.after(0.35, () => { who.do(lines[n++ % lines.length], by) }) } })
     } }),
 
   // ---- beside the house: what hands do ----
-  station({ id: 'handles', at: [20, -31.4], face: BACK, from: [4.4, 0.7], post: [6.4, 1.4], sign: 'Six handles', moves: ['pump', 'crank', 'lever', 'button', 'valve', 'cord'], say: 'Try them all. Hold [use] at the wheel, the crank and the pump.',
-    show: 'run 0.15, stop 0.05, use, wait 1.3, left+run 0.38, stop 0.05, use, wait 1.5, left+run 0.38, stop 0.05, use, wait 0.8, left+run 0.38, stop 0.05, use, wait 0.6, left+run 0.32, stop 0.05, use, wait 1.4, left+run 0.2, stop 0.05, use, wait 0.8', build: handles }),
-  station({ id: 'chest', at: [14.6, -30], face: RIGHT, from: [3, 1.2], post: [1.2, 3.4], sign: 'Chests', moves: ['chest'], show: 'run 0.35, stop 0.05, use, wait 1.2, right+run 0.36, stop 0.05, use, wait 1.2, back+run 0.6, stop 0.3',
+  station({ id: 'handles', at: [20, -31.4], face: BACK, from: [4.4, 0.7], post: [5.65, -0.05], sign: 'Six handles', moves: ['pump', 'crank', 'lever', 'button', 'valve', 'cord'], say: 'Try them all. Hold [use] at the wheel, the crank and the pump.',
+    show: 'run 0.15, stop 0.05, use, wait 1.3, left+run 0.38, stop 0.05, use, wait 1.5, left+run 0.38, stop 0.05, use, wait 0.8, left+run 0.29, stop 0.05, use, wait 0.6, left+run 0.33, stop 0.05, use, wait 1.4, left+run 0.16, stop 0.05, use, wait 0.8', build: handles }),
+  station({ id: 'chest', at: [14.6, -30], face: RIGHT, from: [3, 1.2], post: [0.5, 3.2], sign: 'Chests', moves: ['chest'], show: 'run 0.35, stop 0.05, use, wait 1.2, right+run 0.36, stop 0.05, use, wait 1.2, back+run 0.6, stop 0.3',
     build(y) {
       for (const [z, tint] of [[1.2, '#8a5f38'], [-1.4, '#3f6f8f']] as const) {
         const e = y.model([-0.6, 0, z], (m) => { m.paint(tint, 'wood'); m.box(0.56, 0.44, 0.96).at(0, 0.22, 0); m.paint('#ffc42e', 'gloss'); m.box(0.4, 0.06, 0.8).at(0, 0.42, 0); m.part('lid', [-0.28, 0.45, 0], () => { m.paint(tint, 'wood'); m.box(0.6, 0.2, 1).at(0, 0.55, 0); m.paint('#d8b04a', 'metal'); for (const s of [-1, 1]) m.box(0.62, 0.22, 0.06).at(0, 0.55, s * 0.34) }) }, { name: 'chest', rot: 0 })
         use(y, e, 'Open', 'chest', () => { y.g.fx('confetti', [e.pos.x, 0.7, e.pos.z], { amount: 0.5 }); ding(y, e, 1.4) })
       }
     } }),
-  station({ id: 'carry', at: [17, -24.4], face: BACK, from: [2.4, 2.4], post: [5.2, 2.6], sign: 'Pick it up', moves: ['lift', 'toss', 'set_down'], say: 'One hand, two hands, over your head. Then knock down the tins.', show: 'run 0.12, stop 0.05, use, wait 1, run 0.2, use, stop 0.5, left+run 0.24, stop 0.05, use, wait 1.2, back+run 0.6, use, stop 0.6', build: tins }),
-  station({ id: 'crates', at: [24.6, -25.4], face: BACK, from: [0, 3], post: [2, 3.6], sign: 'Crates', moves: ['push', 'pull', 'drag'], say: 'Push the crate onto the red plate, and the gate stays open. Hold [use] to pull it back.', show: 'run 3.4, stop 0.4, use+back+run 1.7, stop 0.5', build: crates }),
-  station({ id: 'work', at: [18.6, -29.4], face: BACK, from: [0, 3], post: [2.6, 2.5], sign: 'Odd jobs', moves: ['chop', 'mine', 'dig', 'hammer', 'sweep'], say: 'Hold [use] and go on.', show: 'run 0.42, stop 0.05, use 2.2, wait 0.7, left+run 0.42, stop 0.05, use, wait 1.1, right+run 0.78, stop 0.05, use, wait 1.2, back+run 0.4', build: jobs }),
+  station({ id: 'carry', at: [17, -24.4], face: BACK, from: [2.4, 2.4], post: [4.9, 2.1], sign: 'Pick it up', moves: ['lift', 'toss', 'set_down'], say: 'One hand, two hands, over your head. Then knock down the tins.', show: 'run 0.12, stop 0.05, use, wait 1, run 0.2, use, stop 0.5, left+run 0.24, stop 0.05, use, wait 1.2, back+run 0.6, use, stop 0.6', build: tins }),
+  station({ id: 'crates', at: [24.6, -25.4], face: BACK, from: [0, 3], post: [-1, 2], sign: 'Crates', moves: ['push', 'pull', 'drag'], say: 'Push the crate onto the red plate, and the gate stays open. Hold [use] to pull it back.', show: 'run 3.4, stop 0.4, use+back+run 1.7, stop 0.5', build: crates }),
+  station({ id: 'work', at: [18.6, -29.4], face: BACK, from: [0, 1.8], post: [-1.25, 2.55], sign: 'Odd jobs', moves: ['chop', 'mine', 'dig', 'hammer', 'sweep'], say: 'Hold [use] and go on.', show: 'run 0.15, stop 0.05, use 2.2, wait 0.7, left+run 0.42, stop 0.05, use, wait 1.1, right+run 0.78, stop 0.05, use, wait 1.2, back+run 0.4', build: jobs }),
 
   // ---- all of it in one run ----
   station({ id: 'proof', at: [-6.5, -26.5], face: BACK, from: [0.8, 7.2], post: [2.9, 5.5], sign: 'Do not stop', moves: ['jump', 'lever', 'door'], say: 'Over the raft, pull the lever in passing, and through the door before it shuts.', show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, right+run 0.2, use, right+run 1.4, stop 0.5',
