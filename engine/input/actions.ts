@@ -42,6 +42,9 @@ export interface Action {
   /** Pressed all the time: gets the corner under the thumb. */ lead: boolean
   /** The game chose the icon itself. */ ownIcon: boolean
   /** One of g.abilities in this scene: a large button that is never folded away. */ skill?: boolean
+  /** On touch its button is there only while there is something to use. */ shy?: boolean
+  /** Switched on with a tap, it goes off by itself when he does something else. */ brief?: boolean
+  /** Held, it makes keys walk, which know only all or nothing. */ slow?: boolean
 }
 
 /** Controller buttons, keys, label, icon, touch place, extras. Buttons after a slash are only used when those before it are taken. */
@@ -114,6 +117,18 @@ export const KNOWN: Record<string, Row> = { /* what a button does, also on a sma
   ready: ['a / y x', 'Enter Space', t`Ready`, 'check', 'big'],
   restart: ['select / up', 'KeyR / KeyT', t`Restart`, 'restart', 'small', 'quiet'],
   pass: ['a / x', 'Space / KeyE', t`Pass`, 'pass', 'big'],
+  walk: ['', 'KeyZ / KeyX', t`Walk`, 'run'],
+}
+/** What hero stands for: all that a character does by itself. Controller buttons, keys, touch place and extras where it wants others than those above. */
+const HERO: Record<string, [pads: string, keys: string, touch: Action['touch'], extra: string]> = {
+  jump: ['a', 'Space', 'big', ''], roll: ['b / rb', 'KeyQ mouse2 / KeyX', 'big', ''], crouch: ['lt / r3 lb', 'KeyC / KeyX', 'small', 'toggle brief'],
+  interact: ['x / y rb up', 'KeyE / KeyF KeyG', 'small', 'shy'], sprint: ['rt / l3 lb', 'ShiftLeft', 'stick', 'analog'], walk: ['', 'KeyZ / KeyX', false, 'slow'],
+}
+/** hero written out: its actions stand where it stood in the list, each as the game says if the game says something of it. */
+function heroic(o: Record<string, any>): Record<string, any> {
+  if (typeof o.hero !== 'boolean') fail(`controls.hero is ${JSON.stringify(o.hero)}.`, "It is the word for all that a character does by itself: hero: true. Change a button of it by its name beside it: { hero: true, roll: 'rb' }, or leave one out: { hero: true, crouch: false }.")
+  const out: Record<string, any> = {}; for (const n in o) if (n !== 'hero') out[n] ??= o[n]; else if (o.hero) for (const a in HERO) out[a] = o[a] ?? true
+  return out
 }
 // Other words for the same things: what they are like, and what is said of them.
 const SAME: Record<string, [string, string]> = { /* what a button does, also on a small round button of a phone, max 14 */
@@ -144,6 +159,8 @@ const WORDS: Record<string, string> = {
   click: 'mouse0', mouse: 'mouse0', lmb: 'mouse0', leftmouse: 'mouse0', leftclick: 'mouse0', rmb: 'mouse2', rightmouse: 'mouse2', rightclick: 'mouse2', mmb: 'mouse1', middlemouse: 'mouse1', middleclick: 'mouse1',
   ' ': 'Space', ',': 'Comma', '.': 'Period', '/': 'Slash', ';': 'Semicolon', "'": 'Quote', '[': 'BracketLeft', ']': 'BracketRight', '\\': 'Backslash', '-': 'Minus', '=': 'Equal', '`': 'Backquote',
 }
+/** Steps after which a button that a tap switches on has been held: then it lets go like any other. */
+export const LONG = 18
 /** Reads 'E', 'space' or 'KeyE' into the code the browser uses. */
 export function keyCode(name: string, where: string, free = false): string {
   if (CODES.has(name)) return name
@@ -183,14 +200,15 @@ const wish = (said: string[], row = ''): Wish => { const [wanted, other = ''] = 
 
 /** Turns the controls option into a full list in which no two actions share a button, unless the game asked for that. */
 export function resolveActions(o: Record<string, any>, uses: { move: boolean; pointer: boolean; taps?: boolean; /** The game has menus of its own: Escape is free. */ free?: boolean }, mine: Bindings = {}): Action[] {
-  const out: Action[] = [], pads = new Map<Action, Wish>(), keys = new Map<Action, Wish>()
+  const out: Action[] = [], pads = new Map<Action, Wish>(), keys = new Map<Action, Wish>(), hero = !!o.hero; if (o.hero !== undefined) o = heroic(o)
   for (const n of Object.keys(o)) {
     const v = o[n], where = `controls.${n}`; if (n === 'move' || n === 'look' || n === 'pointer' || n === 'tapToWalk' || v === false || v === undefined) continue
     if (n === 'pause' || n === 'menu') { warn(`${where} is not needed.`, uses.free ? "With menu: false listen for it: g.on('pause', (player) => …) hears Escape, P and Start." : 'Every game has a pause menu already: Escape, Start or the pause button opens it.'); continue }
     const opt: ActionOptions = v === true ? {} : typeof v === 'string' ? (PAD_BUTTONS.includes(v as PadButton) ? { pad: v as PadButton } : { key: v }) : check(v, 'ActionOptions', where)
     if (typeof opt !== 'object') fail(`${where} is ${JSON.stringify(v)}.`, `Use true, a button such as 'x', a key such as 'KeyE', or { key, pad, label, icon, touch }.`)
     if (opt.charge !== undefined && !(opt.charge > 0)) fail(`${where}: charge is ${opt.charge}.`, 'It is the seconds until it is wound up all the way: { charge: 0.75 }.')
-    const [padRow, keyRow, label, icon, touch, extra = ''] = KNOWN[n] ?? [], changed = { pads: mine.pads?.[n]?.filter((b) => PAD_BUTTONS.includes(b)) ?? [], keys: mine.keys?.[n]?.filter((c) => CODES.has(c)) ?? [] }
+    let [padRow, keyRow, label, icon, touch, extra = ''] = (KNOWN[n] ?? []) as [string, string, string, string, Action['touch'], string?]; if (hero && HERO[n]) [padRow, keyRow, touch, extra] = HERO[n]
+    const changed = { pads: mine.pads?.[n]?.filter((b) => PAD_BUTTONS.includes(b)) ?? [], keys: mine.keys?.[n]?.filter((c) => CODES.has(c)) ?? [] }
     const saidKeys = many(opt.key).map((x) => keyCode(x, where, uses.free)), saidPads = many(opt.pad).map((b) => b === 'back' ? 'select' : b) /* the button left of Start has had many names */
     for (const p of saidPads) if (!PAD_BUTTONS.includes(p)) fail(`${where}: there is no controller button "${p}".`, `Use one of: ${PAD_BUTTONS.join(', ')}. Start always opens the pause menu.`)
     if (saidPads.length && saidPads.every(isExtra)) fail(`${where}: only a DualSense has "${saidPads[0]}".`, `Give it a button that every controller has as well: pad: ['b', '${saidPads[0]}'].`); saidPads.sort((x, y) => +isExtra(x) - +isExtra(y)) // the one that everybody has is shown
@@ -202,22 +220,26 @@ export function resolveActions(o: Record<string, any>, uses: { move: boolean; po
       name: n, label: opt.label ?? label ?? n[0].toUpperCase() + n.slice(1).replace(/([A-Z\d]+)/g, ' $1').toLowerCase(), icon: opt.icon ?? icon ?? n, ownIcon: !!opt.icon,
       pads: [], keys: [], left: [], right: [], touch: opt.touch ?? touch ?? 'small',
       analog: opt.analog ?? extra.includes('analog'), aim: opt.aim ?? extra.includes('aim'), toggle: opt.toggle ?? extra.includes('toggle'), charge: opt.charge ?? 0.75, quiet: extra.includes('quiet'), lead: extra.includes('lead'),
+      ...(extra.includes('shy') && { shy: true }), ...(extra.includes('brief') && { brief: true }), ...(extra.includes('slow') && { slow: true }),
     }
-    out.push(a); pads.set(a, wish(changed.pads.length ? changed.pads : saidPads, padRow)); keys.set(a, wish(changed.keys.length ? changed.keys : saidKeys, keyRow))
+    out.push(a); pads.set(a, wish(changed.pads.length ? changed.pads : saidPads, padRow)); if (a.slow) pads.get(a)!.asked = true /* a stick walks as it is pushed */; keys.set(a, wish(changed.keys.length ? changed.keys : saidKeys, keyRow))
   }
   // keep: buttons that mean something else in this game, so nothing gets them by itself. Only confirm may, for it means the same as a click.
-  const assign = (field: 'pads' | 'keys', wishes: Map<Action, Wish>, spare: string[], keep: string[]) => {
-    const owner: Owners = new Map(), open = (a: Action, l: string[]) => l.filter((k) => a.name === 'confirm' || !keep.includes(k)), free = out.filter((a) => !wishes.get(a)!.asked), likes = (a: Action) => { const w = wishes.get(a)!; return open(a, [...w.wanted, ...w.other]) }
+  // yields: names out of hero that choose after the game's own ones, so that aim, fire and attack have their usual places beside it.
+  const assign = (field: 'pads' | 'keys', wishes: Map<Action, Wish>, spare: string[], keep: string[], yields: string[]) => {
+    const owner: Owners = new Map(), open = (a: Action, l: string[]) => l.filter((k) => a.name === 'confirm' || !keep.includes(k)), turn = (a: Action) => !hero || !HERO[a.name] ? 1 : yields.includes(a.name) ? 2 : 0, free = out.filter((a) => !wishes.get(a)!.asked).sort((a, b) => turn(a) - turn(b)), likes = (a: Action) => { const w = wishes.get(a)!; return open(a, [...w.wanted, ...w.other]) }
     for (const a of out) if (!free.includes(a)) { a[field] = wishes.get(a)!.wanted as any; for (const k of a[field]) if (!owner.has(k)) owner.set(k, a) }
     share(free, likes, owner); share(free.filter((a) => !owned(a, owner).length), (a) => open(a, spare), owner)
     for (const a of free) for (const k of open(a, wishes.get(a)!.wanted)) if (!owner.has(k)) owner.set(k, a)
     for (const a of free) a[field] = owned(a, owner, likes(a)) as any
   }
   // In pointer games the bottom button and the left mouse button point and click, and the wheel zooms.
-  assign('pads', pads, SPARE_PADS, uses.pointer ? ['a'] : []); assign('keys', keys, SPARE_KEYS, uses.pointer ? ['mouse0', 'wheelup', 'wheeldown'] : uses.taps ? ['mouse0'] : [])
-  const bare = out.filter((a) => !a.pads.length).map((a) => a.name)
+  assign('pads', pads, SPARE_PADS, uses.pointer ? ['a'] : [], ['crouch', 'interact', 'sprint']); assign('keys', keys, SPARE_KEYS, uses.pointer ? ['mouse0', 'wheelup', 'wheeldown'] : uses.taps ? ['mouse0'] : [], ['walk'])
+  const bare = out.filter((a) => !a.pads.length && !a.slow).map((a) => a.name)
   if (bare.length) warn(`There is no controller button left for ${bare.join(', ')}.`, 'A controller has 15 buttons. Combine some actions: one interact action can do different things in different places.')
   for (const a of out) a.pad = a.pads[0]
+  // Only four can be pressed part way: beside aim, fire and two pedals a sprint is all or nothing.
+  if (hero && out.filter((a) => a.analog).length > 4) for (const a of out) if (a.name === 'sprint') a.analog = false
   // On touch, next goes round and round, so previous would only be in the way.
   const back = out.find((a) => a.name === 'prev'); if (back && o.next && o.prev === true) back.touch = false
   halve(out)

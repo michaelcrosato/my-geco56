@@ -95,9 +95,8 @@ test('the same lap with a controller and with two thumbs', async () => {
       while (!out.over && n++ < 2700) {
         const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), mx = -c * o.dir.x + s * o.dir.z, my = s * o.dir.x + c * o.dir.z, want = o.hold.filter((a) => by === 'pad' || a !== 'sprint')
         if (by === 'pad') { pad.axes = [mx, -my, 0, 0]; held.clear(); for (const a of want) held.add(a); press() } else {
-          // Pushed over its rim the stick is a sprint. A button that stays down by itself is tapped once more to let it go.
-          const k = R * (o.hold.includes('sprint') ? 1.5 : 1); point('move', 1, x0 + mx * k, y0 - my * k); for (const a of [...held]) if (a[0] === '-') { thumb('up', a.slice(1)); held.delete(a) }
-          for (const a of want) if (!held.has(a)) { thumb('down', a); held.add(a); if (act(a).toggle) held.add('-' + a) } for (const a of [...held]) if (a[0] !== '-' && !want.includes(a)) { if (act(a).toggle) { thumb('down', a); held.add('-' + a) } else thumb('up', a); held.delete(a) }
+          // Pushed over its rim the stick is a sprint, and a thumb stays on a button for as long as that is wanted.
+          const k = R * (o.hold.includes('sprint') ? 1.5 : 1); point('move', 1, x0 + mx * k, y0 - my * k); for (const a of [...held]) if (!want.includes(a)) { thumb('up', a); held.delete(a) } for (const a of want) if (!held.has(a)) { thumb('down', a); held.add(a) }
         }
         await window.__geco.tick(1); if (n % 6 === 0) window.__geco.draw(); rest = Math.hypot(h.vel.x, h.vel.z) < 1 && n > 20 ? rest + 1 / 60 : 0; out.still = Math.max(out.still, rest); out.top = Math.max(out.top, h.pos.y); out.slid ||= h.motion.name === 'slide'
       } off(); return { ...out, seconds: n / 60, device: g.player.device, end: h.pos.toArray() }

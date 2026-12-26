@@ -2,7 +2,8 @@ import { Box3, CatmullRomCurve3, PerspectiveCamera, Quaternion, Vector3, Vector4
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
-import { angleTo, clamp, damp, dampAngle, fxRng, noise2, toVec, wrapAngle, type Place } from '../core/math'
+import { angleTo, clamp, damp, fxRng, noise2, toVec, wrapAngle, type Place } from '../core/math'
+import { Behind } from './behind'
 
 export type CameraMode = 'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 'orbit' | 'group' | 'rail' | 'fixed' | 'free'
 export interface CameraOptions {
@@ -95,7 +96,7 @@ const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'he
 }
 /** Metres of view for a hero of some height: a grown person fills 12 to 18 % of the picture, small ones are seen closer, but with room to jump. */
 const VIEW: Partial<Record<CameraMode, (h: number) => number>> = { side: (h) => 4.9 + 3.3 * h, iso: (h) => 5 + 3.6 * h, top: (h) => 4.7 + 3.5 * h }
-const _box = new Box3(), _at = new Vector3(), _first = new Vector3(), _d = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0), ROUND = [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, 2.5, -2.5], ONWARD = [0], RISE = [0, -0.24, 0.3, 0.6, 0.9]
+const _box = new Box3(), _at = new Vector3(), _first = new Vector3(), _d = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0)
 
 /** Bones of heads. */
 const heads = new WeakMap<object, any>()
@@ -117,30 +118,18 @@ export class CameraRig {
   /** Radians the view leans to one side. */
   roll = 0
   /** @internal places that a view of a group keeps in the picture as well */ also: Vector3[] = []
-  /** @internal 1 while its hero fights at close quarters, and with whom: it steps back and to the side, so that neither hides the other. */ duel = 0; rival?: Entity; private brawl = 0; /** Which shoulder it looks over, eased from -1 (left) to 1, and how long the other side has been the better one. */ private hand = 1; private handTo = 1; private narrow = 0; /** Radians that a locked view stands beside the line between the two, and what lies between them. */ private open = 0; private apart = new Vector3()
+  /** @internal 1 while its hero fights at close quarters, and with whom: it steps back and to the side, so that neither hides the other. */ duel = 0; rival?: Entity
+  /** Leads the view from behind. */ private readonly behind = new Behind(this)
   /** The view is given in metres, so small screens may see less of it. */ private fits = false
-  private aim = new Vector3(); private seat = new Vector3(); private fresh = true; private near = 1; private dolly = 1
-  /** Seconds since the last picture, also in a pause. */ private real = 0; private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private idle = 0; private bob = 0; private lead = new Vector3()
-  private hints: { o: CameraHintOptions; at: Vector3; k: number }[] = []; private level = 0; private look1 = 0; /** Where it looks for room when it is squeezed: radians higher, radians round. */ private over = 0; private up = 0; private round = 0; private hunt = 0; private was = 0; private swing = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
+  /** @internal What it looks at. */ readonly aim = new Vector3(); /** @internal Seconds since the player looked about himself. */ idle = 0; /** @internal Nothing has been seen yet of this view. */ fresh = true; private seat = new Vector3(); private near = 1; private dolly = 1
+  /** Seconds since the last picture, also in a pause. */ private real = 0; private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private bob = 0; private lead = new Vector3()
+  private hints: { o: CameraHintOptions; at: Vector3; k: number }[] = []; private level = 0; private look1 = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
   private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place; /** Metres above the feet it looks at, and degrees. */ up?: number; fov?: number; /** Goes along with somebody, from where they stood. */ on?: Entity; x?: number; z?: number }
   /** @internal Films from outside instead of the game's own view, as the clips of attract mode do: places the camera and what it looks at on every frame, and gives its degrees. */ director?: (cam: PerspectiveCamera, aim: Vector3, dt: number) => number
   /** Is a cutscene shot running? */
   get inShot() { return !!this.film || !!this.director }
   constructor(readonly g: Game) { this.three.position.set(0, 6, -12); this.three.lookAt(0, 0, 0) }
 
-  /**
-   * Two who fight: neither may hide the other. The eye goes so far to the side that their outlines part, and looks at a place between them, higher the taller the foe is.
-   * Gives the metres to the side, to the right above 0.
-   */
-  private face(foe: Entity & { height?: number; radius?: number }, own: number | undefined, dist: number, way: number, dt: number): number {
-    const at = _at.copy(foe.drawnAt), tall = foe.height ?? 1.8, wide = Math.max(foe.radius ?? 0.45, tall * 0.2), ahead = Math.max(1.4, (at.x - this.aim.x) * Math.sin(way) + (at.z - this.aim.z) * Math.cos(way)), ease = (l: number) => this.fresh ? 1 : 1 - Math.exp(-l * dt)
-    // Seen from the eye, the middle of the hero and that of the foe must lie as far apart as half of the one and most of the half of the other. A step to the side does it while there is room between the two; at arm's length a locked view turns round them as well.
-    const gap = 0.42 / dist + 0.75 * wide / (dist + ahead), most = (dist * (dist + ahead)) / ahead, need = clamp(gap * most, 0.62, 1.7), P = this.g.physics, room = (k: number) => P.room(this.aim, _k.set(-Math.cos(way) * k, 0, Math.sin(way) * k), 0.2, need, this.target as Entity)
-    this.open += ((this.locked ? Math.asin(clamp((gap - need / most) * (dist + ahead) / ahead, 0, 0.6)) : 0) - this.open) * ease(2.2)
-    if (own === undefined && (this.fresh || (this.narrow += room(this.handTo) < need * 0.6 && room(-this.handTo) > need * 0.8 ? dt : -this.narrow) > 0.5)) { if (room(this.handTo) < need * 0.6 && room(-this.handTo) > need * 0.8) this.handTo = -this.handTo; this.narrow = 0 } // a wall at this shoulder: over the other one
-    this.hand += (this.handTo - this.hand) * ease(2.4); const between = _k.set(at.x - this.aim.x, Math.max(0, tall * 0.55 - 1.1), at.z - this.aim.z).multiplyScalar(0.3 * this.brawl); if (between.length() > 2.6) between.setLength(2.6); this.apart.lerp(between, ease(3.5))
-    return own ?? need * this.hand * this.brawl
-  }
   /** Follows an entity (or several, or a place) in one of the camera modes. */
   follow(target: Entity | Entity[] | Place, o: CameraOptions | CameraMode = {}) {
     const opt = check(typeof o === 'string' ? { mode: o } : o, 'CameraOptions', 'g.camera.follow')
@@ -265,6 +254,15 @@ export class CameraRig {
   private wake = -1
   private syncAngles() { this.three.getWorldDirection(_c); this.yaw = Math.atan2(_c.x, _c.z); this.pitch = -Math.asin(clamp(_c.y, -1, 1)) }
 
+  private readonly asked = { far: 1, tilt: 0, /** How much of the pitch is theirs, 0 to 1. */ firm: 0, swing: 0, fov: 0 }
+  /** @internal Parts of the level may ask for another view while its target is there, at p: that moves what it aims at, and says how much further off, higher, further round and how wide it shall be. */
+  asks(at: Vector3, p: Vector3, fov: number, dt: number) {
+    const A = this.asked; A.far = 1; A.tilt = A.firm = A.swing = 0; A.fov = fov
+    for (const x of this.hints) {
+      const q = x.o, s = q.size, inside = s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!; x.k = this.fresh ? +inside : damp(x.k, +inside, 2.3, dt); const k = x.k * x.k * (3 - 2 * x.k); if (k < 0.001) continue
+      if (q.look !== undefined) { toVec(q.look, _k, (a, b) => this.g.groundAt(a, b)); if ((q.look as any).pos) _k.y += ((q.look as any).height ?? 1) * 0.5; at.lerp(_k, (q.share ?? 0.4) * k) } if (q.height) at.y += q.height * k; if (q.distance) A.far *= 1 + (q.distance / Math.max(0.1, this.distance) - 1) * k; if (q.pitch !== undefined) { A.tilt += (q.pitch - this.pitch) * k; A.firm = Math.max(A.firm, k) } if (q.yaw !== undefined) A.swing += angleTo(this.yaw, q.yaw) * k; if (q.fov) A.fov += (q.fov - A.fov) * k
+    } return A
+  }
   /** @internal */
   update(dt: number) {
     const cam = this.three, D = DEFAULTS[this.mode], o = this.o, lag = o.lag ?? D.lag
@@ -282,6 +280,7 @@ export class CameraRig {
     // A craft with a view of its own places the eye itself, and says how much wider it wants to see.
     const own = this.target && !this.locked ? (this.target as any)._eye?.(this, dt, this.fresh) as number | false | undefined : undefined; if (typeof own === 'number') { if (this.kickP) cam.rotateX(this.kickP); this.finish(dt, fov + own); this.fresh = false; return }
     const T = this.target; let speed = 0
+    if (this.mode === 'third' && T instanceof Entity) { fov = this.behind.frame(dt, T, o.height ?? ((T as any).eye ? (T as any).eye * 0.92 : D.height), D, fov); if (this.kickP) cam.rotateX(this.kickP); this.finish(dt, fov); this.fresh = false; return }
     const at = _a
     if (T instanceof Entity) { at.copy(T.drawnAt); speed = Math.hypot(T.vel.x, T.vel.z); if ((T as any).pivot && !T.parent) at.y += (T as any).mover?.lift ?? 0 }
     else if (Array.isArray(T)) {
@@ -299,11 +298,7 @@ export class CameraRig {
       this.look1 = damp(this.look1, !on && T.vel.y < -9 ? clamp((T.vel.y + 9) * 0.16, -2.4, 0) : 0, 3, dt); at.y = this.level + this.look1
     }
     if (this.mode !== 'group') at.y += h; else at.y += o.height ?? 0
-    // Parts of the level may ask for another view.
-    let far = cam.aspect < 1 ? this.mode === 'side' ? 1.2 : 1 : this.fits && this.g.render.height < 500 ? 0.82 : 1, tilt = 0, swing = 0; if (this.hints.length) { const p = T instanceof Entity ? _at.copy(T.drawnAt) : at; for (const x of this.hints) {
-      const q = x.o, s = q.size, inside = s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!; x.k = this.fresh ? +inside : damp(x.k, +inside, 2.3, dt); const k = x.k * x.k * (3 - 2 * x.k); if (k < 0.001) continue
-      if (q.look !== undefined) { toVec(q.look, _k, (a, b) => this.g.groundAt(a, b)); if ((q.look as any).pos) _k.y += ((q.look as any).height ?? 1) * 0.5; at.lerp(_k, (q.share ?? 0.4) * k) } if (q.height) at.y += q.height * k; if (q.distance) far *= 1 + (q.distance / Math.max(0.1, this.distance) - 1) * k; if (q.pitch !== undefined) tilt += (q.pitch - this.pitch) * k; if (q.yaw !== undefined) swing += angleTo(this.yaw, q.yaw) * k; if (q.fov) fov += (q.fov - fov) * k
-    } }
+    const A = this.asks(at, T instanceof Entity ? _at.copy(T.drawnAt) : at, fov, dt), far = A.far * (cam.aspect < 1 ? this.mode === 'side' ? 1.2 : 1 : this.fits && this.g.render.height < 500 ? 0.82 : 1); fov = A.fov
     if (this.fresh) this.aim.copy(at)
     else { const k = 1 - Math.exp(-lag * dt); this.aim.x += (at.x - this.aim.x) * k; this.aim.z += (at.z - this.aim.z) * k; this.aim.y = damp(this.aim.y, at.y, this.mode === 'first' ? 30 : this.mode === 'side' ? 14 : 7 + 8 * clamp(Math.abs(at.y - this.aim.y) - 0.8), dt) }
     if (o.bounds && this.mode === 'side') { const b = o.bounds, z = Math.abs(Math.cos(this.yaw)) > 0.7 ? 'x' : 'z', hh = Math.tan(fov * Math.PI / 360) * this.distance * far, hw = hh * cam.aspect, fit = (v: number, a: number, c: number, r: number) => c - a < 2 * r ? (a + c) / 2 : clamp(v, a + r, c - r); this.aim[z] = fit(this.aim[z], b[0], b[2], hw); this.aim.y = fit(this.aim.y, b[1], b[3], hh) }
@@ -316,53 +311,20 @@ export class CameraRig {
     }
     if (this.mode === 'fixed') { cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim); this.finish(dt, fov); this.fresh = false; return }
     if (this.mode === 'orbit') this.yaw += (o.spin ?? 0.12) * real
-    if (this.mode === 'third' && T instanceof Entity) {
-      if (this.locked?.alive) { const d = _b.copy(this.locked.drawnAt).sub(at); this.yaw = dampAngle(this.yaw, Math.atan2(d.x, d.z) + this.hand * this.open, 6, dt); this.pitch = damp(this.pitch, clamp(0.3 - d.y * 0.05, 0.05, 0.7), 3, dt) }
-      else if (this.idle > 1.2 && speed > 1.5 && o.turn !== false) { const go = Math.atan2(T.vel.x, T.vel.z), off = angleTo(this.yaw, go); if (Math.abs(off) < 2.4) this.yaw += off * (1 - Math.exp(-0.9 * dt * Math.min(1, this.idle - 1.2))) }
-    }
-    this.brawl = this.mode === 'third' ? damp(this.brawl, this.locked?.alive ? 1 : this.duel, 2.6, dt) : 0; let rise = Math.min(1.45, this.pitch + tilt + this.over + 0.11 * this.brawl), way = this.yaw + swing
-    const dir = _d.set(-Math.sin(way) * Math.cos(rise), Math.sin(rise), -Math.cos(way) * Math.cos(rise))
-    let dist = (this.mode === 'group' ? this.near : this.distance) * far
-    // Whoever runs towards the view needs more room before them.
-    if (this.mode === 'third' && T instanceof Entity) { const to = speed > 1 ? clamp((T.vel.x * dir.x + T.vel.z * dir.z) / Math.max(3, (T as any).speed ?? 5)) : 0; this.look1 = damp(this.look1, to, 1.8, dt); dist *= 1 + 0.16 * this.look1 }
-    if (this.mode === 'third') dist *= this.locked?.alive ? 1.2 : 1 + 0.14 * this.brawl
-    const foe = this.mode === 'third' ? this.locked?.alive ? this.locked : this.rival?.alive ? this.rival : undefined : undefined; let side = o.shoulder ?? 0
-    if (foe && this.brawl > 0.01) side = this.face(foe as Entity & { height?: number; radius?: number }, o.shoulder, dist, way, dt); else { this.apart.multiplyScalar(this.fresh ? 0 : Math.exp(-4 * dt)); this.open = 0; if (o.shoulder === undefined) side = 0.62 * this.brawl * this.hand }
-    const giant = foe ? clamp(((foe as any).height ?? 1.8) / 1.8 - 1, 0, 1.6) * this.brawl : 0; if (giant) { dist *= 1 + 0.2 * giant; rise = Math.min(1.3, rise + 0.07 * giant); dir.set(-Math.sin(way) * Math.cos(rise), Math.sin(rise), -Math.cos(way) * Math.cos(rise)) }
+    const rise = Math.min(1.45, this.pitch + A.tilt), way = this.yaw + A.swing, dir = _d.set(-Math.sin(way) * Math.cos(rise), Math.sin(rise), -Math.cos(way) * Math.cos(rise)), side = o.shoulder ?? 0; let dist = (this.mode === 'group' ? this.near : this.distance) * far
     if (side) this.seat.set(-Math.cos(this.yaw) * side, 0, Math.sin(this.yaw) * side).add(this.aim); else this.seat.copy(this.aim)
     if (o.collide ?? D.collide) {
-      // What it aims at may lag behind or lie beside the hero: it must not be on the other side of a wall.
-      const P = this.g.physics, hero = T instanceof Entity ? T : undefined, thin = Math.min(0.18, ((T as any)?.radius ?? 0.4) * 0.8)
-      if (hero) { _h.copy(hero.drawnAt).y += h; _k.copy(this.seat).sub(_h); const gap = _k.length(); if (gap > 0.05) { _k.divideScalar(gap); const w = P.room(_h, _k, 0.24, gap, hero); if (w < gap) this.seat.copy(_h).addScaledVector(_k, Math.max(0, w - 0.03)) } }
-      const free = (yaw: number, tilt: number, from = this.seat) => P.room(from, _k.set(-Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), -Math.cos(yaw) * Math.cos(tilt)), thin, dist, hero), room = free(way, rise); let want = Math.max(0.12, room - (room < dist ? 0.05 : 0)) / dist, soon = 1
-      if (this.mode === 'third' && hero) {
-        // Where it will be in a moment decides as well, so that it is on its way before a wall comes between.
-        if (dt > 0) this.swing = damp(this.swing, clamp(wrapAngle(way - this.was) / dt, -4, 4), 8, dt); this.was = way; const ahead = _c.copy(hero.vel).setY(0).multiplyScalar(0.28), run = ahead.length(); if (run > 0.05) { ahead.divideScalar(run); const m = P.room(this.seat, ahead, thin, run, hero); ahead.multiplyScalar(m).add(this.seat) } else ahead.copy(this.seat)
-        const near = free(way + this.swing * 0.25, rise, ahead) / dist; soon = near + (1 - near) * 0.4
-        // Squeezed between the hero and a wall, it looks for a better place: higher up, and round to the side while the player does not turn the view.
-        const base = rise - this.over; if (this.fresh) this.up = this.round = 0
-        if (this.fresh || --this.hunt <= 0) {
-          this.hunt = 5; const low = this.up ? free(way, base) : room
-          if (low > Math.min(dist * 0.7, 3)) this.up = this.round = 0
-          else {
-            const turns = o.turn !== false && !this.locked && this.idle > 0.5 ? ROUND : ONWARD; let best = -9, up = 0, round = 0
-            for (const y of turns) for (const u of RISE) { if (base + u > 1.38) continue; const q = Math.min(1, free(way + y, base + u) / Math.min(dist, 4.2)) - Math.abs(u) * 0.34 - Math.abs(y) * 0.16 + (u === this.up && Math.sign(y) === Math.sign(this.round) ? 0.1 : 0); if (q > best) { best = q; up = u; round = y } } this.up = up; this.round = round
-          }
-        }
-        if (this.round && this.idle > 0.5) this.yaw = wrapAngle(this.yaw + clamp(this.round * 3, -1, 1) * (1.7 + 3.4 * clamp(1.9 - dist * this.dolly)) * Math.min(1, (this.idle - 0.5) * 2) * dt)
-        if (this.fresh && this.up !== this.over) { rise = base + this.up; dir.set(-Math.sin(way) * Math.cos(rise), Math.sin(rise), -Math.cos(way) * Math.cos(rise)); want = Math.max(0.12, free(way, rise) - 0.05) / dist }
-        this.over = this.fresh ? this.up : damp(this.over, this.up, this.up > this.over ? 5 : 1.6, dt)
-      }
-      this.dolly = this.fresh ? want : want < this.dolly ? damp(this.dolly, want, 14, dt) : soon < this.dolly ? damp(this.dolly, soon, 6, dt) : damp(this.dolly, Math.min(want, soon), 2.2, dt)
+      const P = this.g.physics, hero = T instanceof Entity ? T : undefined, room = P.room(this.seat, dir, Math.min(0.18, ((T as any)?.radius ?? 0.4) * 0.8), dist, hero), want = Math.max(0.12, room - (room < dist ? 0.05 : 0)) / dist
+      this.dolly = this.fresh ? want : damp(this.dolly, want, want < this.dolly ? 14 : 2.2, dt)
       // Smoothly, but never by way of the inside of a wall.
       if (want < this.dolly && P.overlap(_c.copy(this.seat).addScaledVector(dir, dist * this.dolly), 0.12).some((e) => e !== hero && e.body?.kind !== 'dynamic' && !(e as any).mover)) this.dolly = want
-      dist *= this.dolly; if (this.mode === 'third') fov += (fov < 75 ? 20 : 0) * clamp((Math.min(2.3, this.distance * 0.6) - dist) / 1.2) // close up, a wider view keeps all of him in the picture
+      dist *= this.dolly
     }
     cam.position.copy(this.seat).addScaledVector(dir, dist)
     // Too close to a wall behind it: look past the character instead of into its head.
     const body = (T as any)?.model; if (body && this.mode !== 'group') body.visible = dist > ((T as any).radius ?? 0.4) + 0.42
     const floor = this.g.terrainHeight?.(cam.position.x, cam.position.z); if (floor !== undefined && cam.position.y < floor + 0.35) cam.position.y = floor + 0.35
-    cam.lookAt(_c.copy(this.seat).add(this.apart)); if (this.kickP) cam.rotateX(this.kickP)
+    cam.lookAt(this.seat); if (this.kickP) cam.rotateX(this.kickP)
     this.focus = dist; this.finish(dt, fov); this.fresh = false
   }
   // What several fight on: a platform, a ring, a deck.

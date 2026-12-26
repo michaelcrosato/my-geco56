@@ -7,19 +7,21 @@
 //     --view side,front,back,top                                   --turn                looks at him from his own side, however he turns
 //     --code "g.box({ pos: [0, 0.5, 6], size: [4, 1, 1] })"        what stands there; the hero is hero
 //     --hero "skills: true"   --clips "vault, wave"                his options, and clips that no word of the code brings along
+//     --by pad         a controller presses it, or two thumbs (touch), or keys and mouse (keys): all that lies between hand and rules is in it
 //     --motion look    only this half is the new one ('before': none)   --out strip.png
 //   node tools/strip.mjs --yard drops --from 1.2 --to 2.4         a station of examples/playground: its show, or keys of yours behind the name
 //   node tools/strip.mjs adventurer_f --clip roll,jump             recordings as they are, ten pictures of each
 //   node tools/strip.mjs goblin --stance skid,belly               poses by hand (stances.ts), through their beat; --beat turn names it
 //   node tools/strip.mjs adventurer_f --gaits 0.44,2,5.5 --way 45  a round of his steps at so many m/s, so many degrees to his left; without numbers nine speeds
 // Keys as in tests/motion-kit.mjs: sprint run jog walk stroll creep stop, ahead left right back, turn 45, jump crouch roll dash use attack,
-// hold crouch, drop crouch, wait 0.3, until land, until hang; + joins what begins together.
+// hold crouch, drop crouch, wait 0.3, until land, until hang; + joins what begins together. face 90: from now on that is ahead.
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import sharp from 'sharp'
 import { bare } from './bare.mjs'
 import { ROOT, UsageError } from './build.mjs'
+import { thumbs } from './thumbs.mjs'
 
 // ---- drawing ----
 const FINE = 2, LIGHT = [-0.42, 0.72, 0.55], BLUE = [92, 134, 214], RED = [222, 98, 78], CLAY = [176, 172, 164], SKIN = [232, 196, 164], THING = [120, 116, 110], INK = { footL: '#2a62d8', footR: '#d8452a', handL: '#8fb0f0', handR: '#f0a08f' }
@@ -87,25 +89,25 @@ export function parse(text) {
   return text.split(',').map((part) => part.trim()).filter(Boolean).map((part) => {
     const o = { press: [], hold: [], drop: [] }, [, body, time] = /^(.*?)(?:\s+(-?[\d.]+))?$/.exec(part)
     for (const word of body.split('+').map((w) => w.trim())) {
-      const [first, second] = word.split(/\s+/), two = /^(until|hold|drop)$/.test(first), known = two || first in PUSH || first in WAY || first === 'wait' || first === 'turn' || BUTTONS.includes(ALSO[first] ?? first); if (!known || two !== !!second) throw new UsageError(`"${part}" is no part of a script.`, "Example: 'sprint 1, jump 0.2, until land, left+run 0.5, hold crouch, stop 0.4'.")
-      if (first === 'until') { o.until = second; o.seconds = 3 } else if (two) o[first].push(ALSO[second] ?? second); else if (first === 'turn') { o.way = time * Math.PI / 180; o.seconds = 0; return o } else if (first in PUSH) { o.push = PUSH[first]; o.sprint = first === 'sprint' } else if (first in WAY) o.way = WAY[first]; else if (first !== 'wait') o.press.push(ALSO[first] ?? first)
+      const [first, second] = word.split(/\s+/), two = /^(until|hold|drop)$/.test(first), known = two || first in PUSH || first in WAY || /^(wait|turn|face)$/.test(first) || BUTTONS.includes(ALSO[first] ?? first); if (!known || two !== !!second) throw new UsageError(`"${part}" is no part of a script.`, "Example: 'sprint 1, jump 0.2, until land, left+run 0.5, hold crouch, stop 0.4'.")
+      if (first === 'until') { o.until = second; o.seconds = 3 } else if (two) o[first].push(ALSO[second] ?? second); else if (first === 'turn' || first === 'face') { o[first === 'turn' ? 'way' : 'ahead'] = time * Math.PI / 180; o.seconds = 0; return o } else if (first in PUSH) { o.push = PUSH[first]; o.sprint = first === 'sprint' } else if (first in WAY) o.way = WAY[first]; else if (first !== 'wait') o.press.push(ALSO[first] ?? first)
     } o.seconds ??= time === undefined ? 0.1 : +time; return o
   })
 }
 const JOINTS = ['pelvis', 'spine_03', 'head', 'hand_l', 'hand_r', 'lowerarm_l', 'lowerarm_r', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'ball_l', 'ball_r'], TOYS = { pelvis: 'hips', spine_03: 'chest', hand_l: 'wrist_l', hand_r: 'wrist_r', thigh_l: 'upperleg_l', thigh_r: 'upperleg_r', calf_l: 'lowerleg_l', calf_r: 'lowerleg_r', ball_l: 'toes_l', ball_r: 'toes_r' }
 /** Plays keys on hero (g.state.hero) and writes down every picture: joints, what is held, what he does, and for those that take(frame) asks for the whole body. */
-export async function film(s, text, { fps = 60, slow = 1, take = () => false, near, phase = 0 /* so far into a step of the rules, 0..1, the first picture falls */ } = {}) {
+export async function film(s, text, { fps = 60, slow = 1, take = () => false, near, by, phase = 0 /* so far into a step of the rules, 0..1, the first picture falls */ } = {}) {
   const { g, api } = s, h = g.state.hero, i = g.player.input, STEP = 1 / 60, frames = [], held = new Set(), bones = JOINTS.map((n) => h.anim.bones[h.rig.index.get(n) ?? h.rig.index.get(TOYS[n]) ?? 0]), events = [], say = g._emit; g._emit = function (what, e, a) { if (e === h) events.push([g.time, what]); return say.call(this, what, e, a) }
-  let push = 0, way = 0, sprint = false, late = phase / 60, first = true
+  let push = 0, ahead = 0, way = 0, sprint = false, late = phase / 60, first = true; const hand = by && await thumbs(s, by), says = (o) => hand ? hand.press(o) : i.set(o)
   const shoot = () => {
     s.frame(1 / fps, late / STEP); h._ob.updateWorldMatrix(true, true); const q = h.cues.now, L = h._look.seen, at = h._ob.position.toArray(), f = { t: g.time + late - (first ? 0 : STEP), at, yaw: Math.atan2(2 * (h._ob.quaternion.x * h._ob.quaternion.z + h._ob.quaternion.w * h._ob.quaternion.y), 1 - 2 * (h._ob.quaternion.x ** 2 + h._ob.quaternion.y ** 2)), v: Math.hypot(h.vel.x, h.vel.z), on: q.on, move: h.motion.name, beat: h.motion.beat, plays: h.anim.actions.filter((a) => !a.ending).map((a) => a.clip.name.replace(/.*\//, '')).join(' '), joints: bones.map((b) => { const m = b.matrixWorld.elements; return [m[12], m[13], m[14]] }), held: L ? { ...L.held } : {}, slip: L?.slip ?? 0, under: L?.under ?? 0, /* How high the place is where he is drawn, and what he is on there: a fall goes on in the picture until he is down. */ high: h.pivot.matrixWorld.elements[13], shows: h._look.at?.on ?? q.on }; first = false
     if (take(f, frames.length)) { f.body = bodyOf(h); f.near = near?.(f) } frames.push(f)
   }; shoot()
   for (const p of parse(text)) {
-    if (p.push !== undefined) { push = p.push; sprint = p.sprint } if (p.way !== undefined) way = p.way; for (const k of p.hold) held.add(k); for (const k of p.drop) held.delete(k)
+    if (p.push !== undefined) { push = p.push; sprint = p.sprint } if (p.way !== undefined) way = p.way; if (p.ahead !== undefined) ahead = p.ahead; for (const k of p.hold) held.add(k); for (const k of p.drop) held.delete(k)
     let left = Math.round(p.seconds * 60), begins = true; const done = () => p.until && (p.until === 'land' ? h.grounded : h.doing === p.until || h.motion.name === p.until)
     while (left > 0 && !(p.until && !begins && done())) {
-      late += slow / fps; while (late >= STEP - 1e-9 && left > 0) { i.set({ dir: { x: Math.sin(way) * push, z: Math.cos(way) * push }, hold: [...held, ...p.press, ...(sprint ? ['sprint'] : [])], press: begins ? p.press : [] }); begins = false; late -= STEP; left--; await api.tick(1); if (p.until && done()) left = 0 }
+      late += slow / fps; while (late >= STEP - 1e-9 && left > 0) { says({ dir: { x: Math.sin(ahead + way) * push, z: Math.cos(ahead + way) * push }, hold: [...held, ...p.press, ...(sprint ? ['sprint'] : [])], press: begins ? p.press : [] }); begins = false; late -= STEP; left--; await api.tick(1); if (p.until && done()) left = 0 }
       late = Math.max(0, late); shoot()
     }
   } g._emit = say; return { frames, events, fps: fps / slow }
@@ -128,7 +130,7 @@ const ground = "g.plane({ size: [400, 0, 400], mat: 'olive' }); "
 export async function yard(id, text, tool) {
   const dir = path.join(ROOT, 'examples/playground'), files = Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.ts') && f !== 'main.ts' && !/^(tests|dist)\b/.test(f)).map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]))
   const s = await bare(fs.readFileSync(path.join(dir, 'main.ts'), 'utf8'), { files, tool: { quality: 'high', ...tool } }), { g } = s, Y = g.state.yard, at = Y.stations.find((x) => x.id === id); if (!at) throw new UsageError(`There is no station "${id}".`, `Stations: ${Y.stations.map((x) => x.id).join(', ')}.`)
-  Y.begin(Y.start(id)); await s.run(0.4); g.state.hero = g.player.entity; return { s, text: `turn ${((at.face ?? 0) * 180 / Math.PI).toFixed(2)}, ${text ?? at.show}` }
+  Y.begin(Y.start(id)); await s.run(0.4); g.state.hero = g.player.entity; return { s, text: `face ${((at.face ?? 0) * 180 / Math.PI).toFixed(2)}, ${text ?? at.show}` }
 }
 /** The keys as a strip. */
 async function strip(who, text, o) {
@@ -143,7 +145,7 @@ async function strip(who, text, o) {
     for (const view of views) { const [x, z] = turned(VIEWS[view][0], o.turn !== undefined ? yaw : 0), cut = cuts[view] = []; if (view !== 'top') for (let d = -cw / 2 / px; d <= cw / 2 / px; d += 0.02) { const g = P.ground(at[0] + x * d, at[2] + z * d, at[1] + 2.6 * h.height / 1.8, h); cut.push([d, g ? g.y - at[1] : -Infinity]) } }
     return { lines, cuts }
   }
-  let next = from; const f = await film(s, text, { fps, slow, near, take: (x) => { const t = x.t - start; if (t < next - 1e-6 || t > to + 1e-6) return false; next = Math.max(next + every, t + every * 0.5); return true } }); for (const x of f.frames) x.t -= start; for (const e of f.events) e[0] -= start; const all = f.frames.filter((x) => x.t >= from - 1e-6 && x.t <= to + 1e-6), pick = all.filter((x) => x.body)
+  let next = from; const f = await film(s, text, { fps, slow, near, by: o.by, take: (x) => { const t = x.t - start; if (t < next - 1e-6 || t > to + 1e-6) return false; next = Math.max(next + every, t + every * 0.5); return true } }); for (const x of f.frames) x.t -= start; for (const e of f.events) e[0] -= start; const all = f.frames.filter((x) => x.t >= from - 1e-6 && x.t <= to + 1e-6), pick = all.filter((x) => x.body)
   const per = Math.max(1, Math.floor((WIDTH - 20) / cw)), rows = Math.ceil(pick.length / per), LANES = ['footL', 'footR', 'handL', 'handR'], lines = numbers(f), tall = []
   // As high as he is drawn, not as his joints are: the head of a toy is half of him.
   for (let r = 0; r < rows; r++) { const l = pick.slice(r * per, r * per + per), floor = Math.min(...l.map((x) => x.at[1])); let low = floor, top = floor; for (const x of l) for (const { P } of x.body) for (let i = 1; i < P.length; i += 3) { low = Math.min(low, x.at[1] + P[i]); top = Math.max(top, x.at[1] + P[i]) } tall.push({ l, floor, high: (top - floor) * px + 16, deep: (floor - low) * px + 6 }) }

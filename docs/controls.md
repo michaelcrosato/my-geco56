@@ -12,6 +12,8 @@ game({ title: 'Duel', controls: { attack: true, jump: true, dash: true }, play(g
 
 **Names that need only `true`:** attack heavy punch kick shove slam melee · fire aim shoot throw grenade cast reload · jump roll dash slide sprint crouch rise dive up down · block hide heal lock light · interact grab drop place item special next prev swap skill1 … skill4 · gas brake drift boost honk lookback · build sell upgrade rotate undo speed skip · map inventory view taunt hint · confirm cancel ready restart pass. Synonyms (dodge, use, run …) work too. Each brings its buttons and label. Clashes sort themselves out.
 
+**`controls: ['hero']`** is all that a character does by itself, on every device: `jump` (A · Space · a button) `roll`, dive (B · Q, right mouse · a button) `crouch`, slide (LT · C · a tap, or a held thumb) `interact` (X · E · a button while there is something) `sprint` (RT as far as it is pulled · Shift · the stick over its rim) `walk`, tiptoe (half a stick · Z). `['hero', 'attack', 'aim', 'fire']`: these keep their places. `{ hero: true, roll: 'rb', crouch: false }` changes one and leaves one out.
+
 **Your own, or a change:** `controls: { fireball: { label: 'Fireball', icon: 'fireball', key: 'Q', pad: 'y' }, attack: { label: 'Bite' } }`. Fields: `./geco docs ActionOptions`. Escape and Start always pause.
 
 ## Reading
@@ -69,7 +71,7 @@ The lobby hands out controllers, halves of the keyboard (J joins) and of a touch
 
 ## Touch buttons
 
-Five buttons stand round the thumb, two above the stick; the rest opens behind *More*. List what is needed most first. What does nothing just now is not there: jump and roll at the wheel, drift on foot, unless your code asks for them.
+Five buttons stand round the thumb, two above the stick; the rest opens behind *More*. List what is needed most first. What does nothing just now is not there: jump and roll at the wheel, drift on foot, unless your code asks for them. With `hero` a tapped crouch ends by itself with a leap, a slide or a sprint.
 
 - `g.inputs.button('interact', { show: near, label: 'Open' })`, `g.inputs.button('skill1', { ready: 0.4, count: 3 })`.
 - `controls: { potion: { touch: false } }`: no button.

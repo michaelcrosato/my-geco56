@@ -35,7 +35,7 @@ test('pictures are taken of it, danced with it and frozen: actions set in frames
     const sword = h.holding('right'), hand = h.part('right'), w = new V().setFromMatrixPosition(sword.matrixWorld); must(sword.parent.isBone && w.distanceTo(hand) < 0.2, 'what he holds hangs on his hand: ' + w.distanceTo(hand)); must(Math.abs(h.part('head').y - h.pos.y - 1.55) < 0.25, 'part tells where the head is'); must(h.part('foot_l').distanceTo(h.pos) < 0.5, 'and any bone')
     const real = g.find('real'), n0 = real._ob.children.length; real.hurt(10, { from: h, point: real.pos.clone().setY(1.2) }); await T(2); F(); must(real.nerves && real.alive, 'realistic ones have nerves')`)
   const files = fs.readdirSync(new URL('../engine', import.meta.url), { recursive: true }).filter((f) => f.endsWith('.ts') && /\bmodel\.visible\s*=|\bbody\.visible\s*=\s*dist/.test(fs.readFileSync(new URL('../engine/' + f, import.meta.url), 'utf8'))).map((f) => f.replaceAll(path.sep, '/')).sort()
-  assert.deepEqual(files, ['char/character.ts', 'render/camera.ts', 'world/level/level.ts'], 'nobody else shows and hides the whole model'); await clean(s)
+  assert.deepEqual(files, ['char/character.ts', 'render/behind.ts', 'render/camera.ts', 'world/level/level.ts'], 'nobody else shows and hides the whole model'); await clean(s)
 })
 test('seats take it along, a way walks it, a film and a hiding place hold it, a match freezes it', async () => {
   const s = await play(LAWN() + `g.state.car = g.vehicle('kart', { pos: [6, 0], driver: false })`, { config: `controls: ['jump', 'interact', 'gas', 'brake'], assets: ['drive']` })

@@ -26,6 +26,8 @@ export interface ControlsOptions {
   look?: boolean
   /** Point, tap, drag and pinch at things instead of steering: strategy, puzzles, board games. */
   pointer?: boolean
+  /** All that a character does by itself, in one word: jump, roll and dive, crouch, use (interact), sprint and, for keys, walk, each where a thumb or a finger finds it; a sprint goes as far as the trigger is pulled. aim, fire and attack keep their usual places beside it. An entry of the same name changes one of them, false leaves it out. */
+  hero?: boolean
   /** Beside stick and keys, a tap or click on the ground sends the hero there, round what stands in the way; on something usable it goes and uses it, on a foe it goes and attacks, if the game has attack. The stick takes over at once. For views from above or from the side; in third person for fingers only. The left mouse button then belongs to this. */
   tapToWalk?: boolean
   [action: string]: boolean | string | ActionOptions | undefined
@@ -44,7 +46,7 @@ export interface PlayersOptions {
 }
 declare module '../game' {
   interface GameConfig {
-    /** What the player can do: ['jump', 'attack'], or { jump: true }. Names such as jump, attack, interact, fire, dash need no more. false: the game reads its devices itself, and the engine listens only while a screen of its own is open. */
+    /** What the player can do: ['jump', 'attack'], or { jump: true }. Names such as jump, attack, fire, dash need no more; hero is all of getting about. false: the game reads its devices itself, and the engine listens only while a screen of its own is open. */
     controls?: ControlsOptions | string[] | false
     /** One player if left out. */
     players?: number | PlayersOptions
@@ -263,6 +265,7 @@ export class Inputs {
   /** Moving is only ever left and right. */ readonly level: boolean
   /** Is moving drawn as left and right for this player? */ sideways(p: Player) { return this.level || this.usesMove && p.camera?.mode === 'side' }
   /** The game has something to aim: fire, shoot, throw … */ readonly aimed: boolean
+  /** @internal which action makes keys walk, or -1 */ slow = -1
   /** @internal the step on which game code last read the stick */ readAt = -1e9
   /** A pointer game whose code steps from thing to thing with the stick, as g.grid, g.picker and g.wheel do. Otherwise controllers get a cursor. */
   get stepping() { return this.usesPointer && !this.usesMove && this.g.clock.tick - this.readAt < 20 }
@@ -289,7 +292,7 @@ export class Inputs {
   }
   private resolve() {
     const mine: Bindings | undefined = this.g.save.$controls, skills = this.actions.filter((a) => a.skill).map((a) => a.name); this.actions = resolveActions(this.wanted, { move: this.usesMove, pointer: this.usesPointer, taps: this.taps, free: this.g.config.menu === false }, mine); for (const a of this.actions) a.skill = skills.includes(a.name)
-    this.actions.forEach((a, i) => this.index.set(a.name, i))
+    this.actions.forEach((a, i) => this.index.set(a.name, i)); this.slow = this.actions.findIndex((a) => a.slow)
   }
   /** Changes who plays. Usually the lobby does this. */
   setPlayers(n: number) {
