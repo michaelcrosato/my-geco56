@@ -2,10 +2,10 @@
 > A title over the live game, settings, pause and end panels come by themselves. You add `g.hud`, `g.say`, `g.menu`, `g.report`, `g.win`.
 
 ```ts
-g.hud.bar('health', hero)                                  // or { value, max, icon, color, segments }
-g.hud.count('coins', () => coins)                          // its icon goes by its name; or { value, max, icon, label }
-g.hud.goal('Find the *miller*', { at: miller })             // leads there: docs missions; { of: 'mill', done: (m) => m.data.turns } marks what is left, 1 / 3
-g.hud.hint('[jump] twice to glide')                         // a lesson: goes once jump was used, or { done: () => glided }
+g.hud.bar('health', hero)            // or { value, max, icon, color, segments }
+g.hud.count('coins', () => coins)    // its icon goes by the name; or { value, max, icon }
+g.hud.goal('Find the *miller*', { at: miller })  // leads there: docs missions; { of: 'mill', done: (m) => m.data.turns } marks what is left, 1 / 3
+g.hud.hint('[jump] twice to glide')  // a lesson: goes once jump was used, or { done: () => glided }
 g.win({ stars: 3, stats: { Coins: 40 }, best: { Time: g.time } })   // or g.lose({ text })
 ```
 
@@ -57,7 +57,7 @@ if (await g.ask('Open the gate?', ['Yes', 'No']) === 0) gate.open()
 const id = await g.menu({ title: 'Blacksmith', money: coins, items: [
   { id: 'sword', label: 'Bronze sword', model: 'sword_bronze', cost: 40, stats: { Power: 0.8 } },
   { id: 'tonic', label: 'Red tonic', icon: 'potion', cost: 15 } ] })
-if (id === 'tonic') { coins -= 15; hero.heal(40) }                  // null: they went back
+if (id === 'tonic') { coins -= 15; hero.heal(40) }  // null: they went back
 await g.shop({ keep: 'coat', money: 'gems', items: [{ id: 'red', model: 'fox' }, { id: 'gold', model: () => fox('gold'), cost: 20 }] })   // worn: g.save.coat ?? 'red'
 await g.report({ title: 'Spring 3', next: 'Good morning', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }, { label: 'Earned', value: 140, kind: 'total' }] })
 ```
