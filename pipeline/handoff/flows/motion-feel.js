@@ -1,8 +1,7 @@
 export const meta = {
-  name: 'motion-join',
-  description: 'Flagship character, from the join on: air, walls, hands, a world that pushes back, habits, camera and controls joined, criticised and mended twice; then the whole yard with its lap, other bodies, sets to swap in, docs and tools',
+  name: 'motion-feel',
+  description: 'Flagship character, after the join, criticised and mended twice; then the whole yard with its lap, other bodies, sets to swap in, docs and tools',
   phases: [
-    { title: 'Join', detail: 'merge, tests, second playable file' },
     { title: 'Feel', detail: 'a critic plays and looks, a builder mends, twice' },
     { title: 'Breadth', detail: 'packages 11 to 14: the lap, docs and tools, other bodies, sets' },
     { title: 'Whole', detail: 'joined, played through, polished, brought home' },
@@ -76,9 +75,8 @@ ${JSON.stringify(seen, null, 1)}`, { label: `mend ${round}`, phase: where })
   return last
 }
 
-phase('Join')
-const second = await join('the moves of stage 2', 'wt/motion-air, wt/motion-walls, wt/motion-hands, wt/motion-world, wt/motion-habits and wt/motion-camera', moves.map((p, i) => `${['5 air', '6 walls', '7 hands', '8 world', '9 habits', '10 camera'][i]}\n${p}`), 'playground-moves', 'integrate moves')
-log('Moves joined')
+// The six lanes are joined (26 December). This is what the lead says of the joined state.
+const second = `All lanes are in the branch; begin with a worktree wt/motion from it. All motion tests pass. What is known to be rough: the list OPEN in tests/motion-scenes.test.mjs names the holds in which a hand goes faster than 25 m/s for a picture or two (over an edge backwards, off an edge with a jump, along a ledge, up a low edge): smooth them and take them out of it. The camera comes closer than 2 m at ledges, lower, chest, drawers, startle, lift and bank. pipeline/handoff/reports holds what each builder left open.`
 
 phase('Feel')
 let last = await polish(second, [3, 4], 'playground-moves', 'Do every move and every station, chain moves that nobody planned together, run at things badly, stand still, run along the walls and fences with the hand up, go through the doors at a sprint, fall from everything, swim, slide, get knocked over.', 'Feel')
