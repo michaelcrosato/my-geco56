@@ -82,7 +82,7 @@ export const PRESETS = {
     layers: [
       scorch(8.5, 20), flash('#ff8a34', 16, 2.4, 0.3, { core: '#ffe0b0' }), flare('#ffa94a', 12, 4, 0.18), blast(18, 4.6, [6, 15], { life: [0.8, 1.6] }), blast(6, 3, [2, 5], { delay: [0.12, 0.4], shape: 'shell', r: 2.6, life: [0.6, 1.1] }), blast(10, 3.4, [1, 3], { delay: [0.1, 0.35], go: 'up', spread: 0.5, speed: [6, 13], drag: 2.4, life: [1, 1.7] }),
       smoke(16, 6.5, [2, 6], { life: [2.4, 4.2], delay: [0.15, 0.5], lift: [1, 5] }), sweep('#a08c74', 22, 4, [13, 21], { r: 1.2, life: [0.9, 1.8], keep: true }), sparks(HOT, 700, [9, 34], { life: [0.6, 2], gravity: 16, drag: 1, size: [0.05, 0.02], bounce: 0.35 }),
-      pieces('rock', '#4a4440', 16, 0.34, [9, 18], { life: [1.6, 3], trail: { sprite: 'puff', rate: 22, life: [0.6, 1.2], size: [0.3, 0.9], color: '#5a5350', alpha: [0.7, 0], keep: true } }), grit(['#4a4440', '#6b5f52', '#39322e'], 700, 0.06, [8, 24], { gravity: 18, life: [2, 4.5], keep: true }), motes(['#ff9a2a', '#ff3b0a'], { ...EMBER, count: 300, delay: [0.2, 1], shape: 'ball', r: 2.6, speed: [0.5, 3], gravity: -1.4, swirl: 9, life: [1.4, 3] }),
+      pieces('rock', '#4a4440', 16, 0.34, [9, 18], { life: [1.6, 3], trail: { sprite: 'puff', rate: 22, life: [0.6, 1.2], size: [0.3, 0.9], color: '#5a5350', alpha: [0.7, 0], keep: true } }), grit(['#4a4440', '#6b5f52', '#39322e'], 600, 0.06, [8, 24], { gravity: 18, life: [1.6, 3.2], keep: true }), motes(['#ff9a2a', '#ff3b0a'], { ...EMBER, count: 300, delay: [0.2, 1], shape: 'ball', r: 2.6, speed: [0.5, 3], gravity: -1.4, swirl: 9, life: [1.4, 3] }),
     ],
   },
   explosion_magic: {
