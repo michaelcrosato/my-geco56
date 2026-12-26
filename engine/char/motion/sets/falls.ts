@@ -108,7 +108,7 @@ export const falls: MoveSet = {
       const most = e.sprintSpeed * DRIVE.cap[1], over = Math.min(1, most / Math.max(b.speed, 0.1)); v.x *= over; v.z *= over; b.glide((b.stick ? 6 : b.n.grip) + (back ? 12 : 0), back ? 0 : 0.5)
       if ((b.dust -= STEP) < 0 && m.grounded) { b.dust = 0.07; e.g.fx?.('step', e.pos, { amount: 0.8 }) }
     },
-    look: { face: 'joy', stance: 'hill_slide', feet: 'free' } },
+    look: { face: 'joy', stance: 'hill_slide', feet: 'free', join: 0.3 } },
   // Whatever is tagged 'hot' cannot be stood on: knees high, and from one foot to the other even on the spot.
   hot_foot: { of: 'falls', like: 'run', say: text`Tread on hot coals.`, starts: { world: 'ground' }, stride: quick, treads: 1.1, cut: FREE, then: { left: 'fall' }, when: (b: Body) => burns(b) || b.m.ground?.is('hot') ? undefined : 'the ground is not hot', begin: (b: Body) => { if (burns(b)) b.becomes('ablaze') },
     step: (b: Body) => { if (burns(b)) return 'ablaze'; if (!b.m.ground?.is('hot')) return 'go'; b.go() }, look: { face: 'pain', clip: 'idle_calm', stance: 'hot_foot', part: 'upper' } },
