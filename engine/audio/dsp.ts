@@ -375,4 +375,4 @@ export function* polish(ch: Float32Array[], sr: number, level: number, loop = fa
 export function* amplify(x: Float32Array, sr: number, drive: number): Work<Float32Array> { yield* filter(x, { filter: 'high', cutoff: 120 }, sr); yield* distort([x], drive); yield* filter(x, { filter: 'low', cutoff: 4300, q: 1.1 }, sr); return yield* filter(x, { filter: 'high', cutoff: 85 }, sr) }
 export const lowpass = (x: Float32Array, sr: number, cutoff: number) => run(filter(x, { filter: 'low', cutoff }, sr))
 /** Runs a generator to its end at once. */
-export function run<T>(it: Generator<void, T>): T { for (;;) { const r = it.next(); if (r.done) return r.value } }
+export function run<T>(it: Generator<unknown, T>): T { for (;;) { const r = it.next(); if (r.done) return r.value } }
