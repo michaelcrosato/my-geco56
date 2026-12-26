@@ -121,8 +121,8 @@ function handles(y: Yard) {
 function tins(y: Yard) {
   const { g } = y, home = (e: Prop, seconds = 9) => { const at = e.pos.clone(); let t = 0; e.update = (dt) => { t = e.pos.distanceTo(at) > 0.4 ? t + dt : 0; if (t > seconds && e.body?.colliders[0]?.isEnabled()) { t = 0; e.vel.set(0, 0, 0); e.pos.copy(at); e.quat.identity(); e._snap() } }; return e }, loose = { body: 'dynamic', ...SMALL } as const
   const ball = home(g.ball({ pos: y.to(2.4, 0.15, 0.8), r: 0.15, mat: '#ffc020', mass: 3, ...loose })), box = home(g.box({ pos: y.to(0.7, 0.26, 0.8), size: 1, scale: 0.5, mat: 'planks_oak', mass: 12, ...loose })), big = home(g.box({ pos: y.to(-1.2, 0.45, 0.8), size: 1, scale: 0.88, mat: 'planks_oak', mass: 24, ...loose })); for (const e of [ball, box, big]) g.carry(e, { throw: 9 })
-  y.block('oak', [2.4, 0.92, -2.4], [2, 0.1, 0.6]); for (const s of [-1, 1]) y.block('oak', [2.4 + s * 0.85, 0.44, -2.4], [0.12, 0.88, 0.5])
-  for (const [x, up] of [[-0.34, 0], [0, 0], [0.34, 0], [-0.17, 1], [0.17, 1], [0, 2]]) home(g.cylinder({ pos: y.to(2.4 + x, 1.12 + up * 0.302, -2.4), size: [0.26, 0.3, 0.26], mat: '#e23c28', mass: 0.4, ...loose }), 4)
+  y.block('oak', [2.4, 1.2, -2.4], [2, 0.1, 0.6]); for (const s of [-1, 1]) y.block('oak', [2.4 + s * 0.85, 0.58, -2.4], [0.12, 1.16, 0.5]) // as high as a ball flies from three steps away
+  for (const [x, up] of [[-0.34, 0], [0, 0], [0.34, 0], [-0.17, 1], [0.17, 1], [0, 2]]) home(g.cylinder({ pos: y.to(2.4 + x, 1.402 + up * 0.302, -2.4), r: 0.13, h: 0.3, mat: '#e23c28', mass: 0.4, ...loose }), 4)
 }
 
 /** A crate, a sack, and a gate that a weight on the plate holds open. */
