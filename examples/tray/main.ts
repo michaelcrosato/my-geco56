@@ -62,7 +62,7 @@ game({
   title: 'Carry the Morning', tagline: 'A small sun, a sleeping valley, and a tray to tip.', look: 'diorama',
   theme: { base: 'storybook', accent: '#f08a2c', paper: '#fff1d2', title: 'lilita', font: 'nunito', css: CSS },
   brief: 'A calm, warm puzzle game for all ages. The player tips a wooden tray with a snowy toy valley on it; a small round sun rolls over it, melts the snow and wakes the houses. The tone is that of a picture book.',
-  menu: false, controls: false, physics: false, assets: ['!swat', '!storm', '!ice', '!snow', '!break', '!crack', '!gate', '!thud'],
+  menu: false, controls: false, physics: false, assets: ['!storm', '!ice', '!gate'] /* names of small trays */,
   save: { suns: {} as Record<string, number>, last: 'dell' },
   page: { about: 'Tip a tray, roll a small sun, wake a valley.', icon: 'sun', color: '#141a38' },
   loading: { tips: ['Ice melts where the sun leans on it.', 'Cats love what is warm.', 'A weathercock turns *before* the wind comes.'] },
