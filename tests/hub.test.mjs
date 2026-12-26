@@ -86,7 +86,7 @@ test('one world, run by a copy that nobody plays on', async () => { await plays(
 
 const VOLLEY = `import { game } from 'geco'
 game({
-  title: 'Volley', tagline: 'Two rifles', controls: { fire: { key: 'ArrowUp' /* the harness presses arrows here, and no space bar */ } }, players: { max: 2 }, page: { about: 'Two riflemen.' }, hub: { genre: 'Shooter', goal: 'Hit the other', play: ['shared-world versus 2'], kind: 'most', seconds: 60, model: 'Claude Opus 5.6' },
+  title: 'Volley', tagline: 'Two rifles', controls: { fire: { key: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] /* the harness presses arrows, w, a and d at random; were it one of them, a slow machine would hardly shoot */ } }, players: { max: 2 }, page: { about: 'Two riflemen.' }, hub: { genre: 'Shooter', goal: 'Hit the other', play: ['shared-world versus 2'], kind: 'most', seconds: 60, model: 'Claude Opus 5.6' },
   play(g) {
     g.plane({ size: 80, mat: 'olive' }); const n = g.session.n = { fired: [0, 0], shown: [0, 0] }, fx = g.fx, near = (at) => g.players.map((p) => p.entity).sort((a, b) => a.pos.distanceTo(at) - b.pos.distanceTo(at))[0].player.index
     g.fx = Object.assign((name, at, o) => { if (name === 'muzzle') n.shown[near(at)]++; return fx(name, at, o) }, fx); g.on('fire', (c) => { n.fired[c.player.index]++ })
