@@ -129,6 +129,7 @@ export class Poser implements Look {
   frame(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
     if (this.old) { this.old.frame(before, now, alpha, dt); return }
     if (now.still && now.tick !== this.still) { this.still = now.tick; this.snap() }
+    { const v = Math.sqrt(now.vel.x * now.vel.x + now.vel.z * now.vel.z), { posture } = this; posture.swift = Math.max(v, posture.swift - 24 * dt) }
     this.falling(before, now)
     // Whoever goes gives at the knees where the ground bends up; whoever slides on his seat cannot sink into it.
     const lift = this.climb.at(before, now, alpha), free = now.body.move.look.feet === 'free' && now.on !== 'air'; this.c.pivot.position.y = (free ? Math.max(-this.sags, lift) : lift) + this.fall.over(before, now, alpha) + this.high

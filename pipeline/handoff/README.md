@@ -9,7 +9,7 @@ The last session stopped because its allowance ran out, not because the work was
 
 ## The flagship character: joined, now it wants an eye
 All six lanes of moves are joined. What each builder left open, and what the next one has to know, is in [reports/](reports/): `motion.md`, `motion-air.md`, `motion-walls.md`, `motion-hands.md`, `motion-world.md`, `motion-habits.md`, `motion-camera.md`. What the join itself left:
-- **Quick holds**: the list `OPEN` in `tests/motion-scenes.test.mjs` names fourteen scenes in which a hand goes at 26 to 42 m/s for a picture or two, where 25 is the limit. They have to be smoothed and taken out of the list, one by one.
+- **Quick holds**: the list `OPEN` in `tests/motion-scenes.test.mjs` names thirteen scenes in which a hand goes at 26 to 41 m/s for a picture or two, where 25 is the limit. They have to be smoothed and taken out of the list, one by one.
 - **The camera** comes closer than 2 m at seven stations (ledges, lower, chest, drawers, startle, lift, bank).
 - **A phone** draws up to 147 things in the busiest corner of the yard (between `work` and `handles`); it was meant to be 120.
 - **The look of the hero who is played** costs 45 millionths of a second a picture, 27 before the join; that of all others is as it was (`what a frame costs` in `tests/motion-body.test.mjs`).

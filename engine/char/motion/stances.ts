@@ -13,6 +13,7 @@ const HIPS = 0, BODY = 1, CHEST = 2, HEAD = 3, HAND = 4, ARM = 6, FOOT = 8, SOLE
 /** What a stance says. It is filled in anew on every frame; what it leaves out stays as the clip under it has it, or at rest. */
 export class Posture {
   /** @internal */ readonly v = new Float32Array(FIELDS * 3); /** @internal */ readonly set = new Uint8Array(FIELDS); private side = 1; /** @internal */ part = 1
+  /** @internal His speed over the ground in m/s, as far as arms and legs know of it: a wall stops him at once, but not them. */ swift = 0
   /** @internal All of him together: radians ahead, and to his right side. */ readonly tips = { x: 0, z: 0 }
   /** @internal */ begin(mirrored: boolean) { this.set.fill(0); this.side = mirrored ? -1 : 1; this.part = 1; this.tips.x = this.tips.z = 0; return this }
   /** How much of it shows over the clip, 0..1. */ share(k: number) { this.part = k < 0 ? 0 : k > 1 ? 1 : k; return this }
@@ -92,7 +93,7 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k, part = (u: num
 const armL = (s: Posture, ahead: number, out: number, long = 0.95) => s.armL(Math.sin(out) * long, -Math.cos(ahead) * Math.cos(out) * long, Math.sin(ahead) * Math.cos(out) * long)
 const armR = (s: Posture, ahead: number, out: number, long = 0.95) => s.armR(-Math.sin(out) * long, -Math.cos(ahead) * Math.cos(out) * long, Math.sin(ahead) * Math.cos(out) * long)
 /** His pace: 0 on the spot, 1 at a run, more at a sprint. */
-const pace = (b: BodyPose['size'], c: Cue) => Math.min(1.5, Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z) / (5.7 * Math.sqrt(b.hip)))
+const pace = (s: Posture, b: BodyPose['size']) => Math.min(1.5, s.swift / (5.7 * Math.sqrt(b.hip)))
 const TAU = Math.PI * 2, clamp = (x: number) => within(x, -1, 1), smooth = (x: number) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x) }, wave = (t: number, seconds: number, late = 0) => Math.sin((t / seconds + late) * TAU)
 /** How far through a flight he is, 0..1. */
 const flown = (c: Cue) => { const t = c.body.t, L = c.landing; return L ? t / Math.max(0.05, t + L.t) : Math.min(0.9, Math.max(0, 0.5 - c.vel.y / 14)) }
@@ -223,7 +224,7 @@ export const STANCES: Record<string, Stance> = {
   tuck: (s, b) => { s.hips(0, 0.04 * b.hip, -0.12 * b.hip).body(0.15).chest(0.9).head(1.1); s.handL(1.05 * b.wide, 0.84 * b.hip, 0.36 * b.hip).handR(-1.05 * b.wide, 0.84 * b.hip, 0.36 * b.hip).elbowL(1, -0.2, -0.3).elbowR(-1, -0.2, -0.3); s.footL(0.6 * b.wide, 0.66 * b.hip, 0.06 * b.hip).soleL(0.8).kneeL(0.25, 1, 0.8).footR(-0.6 * b.wide, 0.62 * b.hip, 0.04 * b.hip).soleR(0.9).kneeR(-0.25, 1, 0.8) },
   /** A jump, by u. He goes off his right foot: the left knee is thrown up and the right arm with it, the other leg follows. At a run it is a stride through the air, on the spot both arms swing up. */
   leap: (s, b, c, u) => {
-    const h = b.hip, v = Math.min(1, pace(b, c)), up = part(u, -0.12, 0.26), top = part(u, 0.18, 0.55), down = part(u, 0.5, 0.95), w = 0.05 * wave(c.body.t, 0.5)
+    const h = b.hip, v = Math.min(1, pace(s, b)), up = part(u, -0.12, 0.26), top = part(u, 0.18, 0.55), down = part(u, 0.5, 0.95), w = 0.05 * wave(c.body.t, 0.5)
     s.hips(0, 0, 0).body(mix(0.02, 0.1, v) + 0.04 * down, 0, 0).chest(mix(-0.06, 0.02, v) + 0.1 * down, mix(0.32 * v, 0.05, top), 0).head(0.1 * down)
     armR(s, mix(mix(-0.5, 2.5, up), mix(1.7, 1.45, v), top) + w, mix(0.25, mix(1.05, 0.75, v), top) + 0.15 * down, mix(0.8, 0.9, top)).elbowR(-0.8, -0.8, -0.3)
     armL(s, mix(mix(-0.5, mix(2.4, -0.9, v), up), mix(1.6, -0.15, v), top) - w, mix(0.25, 1.0, top) + 0.2 * down, mix(0.8, 0.9, top)).elbowL(0.8, -0.8, -0.3)
@@ -232,13 +233,13 @@ export const STANCES: Record<string, Stance> = {
   },
   /** Off an edge without a leap: his arms come up by themselves, one leg is still where it stepped into nothing. The faster he falls the more they row and kick for a hold that is not there, until the ground is near. */
   drop: (s, b, c) => {
-    const h = b.hip, t = c.body.t, v = Math.min(1, pace(b, c)), k = smooth(t / 0.3), w = 0.12 * wave(t, 0.62), y = 0.12 * wave(t, 0.62, 0.3), f = part(-c.vel.y, 8, 13) * (c.landing ? part(c.landing.t, 0.05, 0.24) : 1), x = wave(t, 0.56), z = wave(t, 0.56, 0.25), n = c.landing ? 1 - part(c.landing.t, 0, 0.14) : 0 /* the air lifts his arms just before he is down */
+    const h = b.hip, t = c.body.t, v = Math.min(1, pace(s, b)), k = smooth(t / 0.3), w = 0.12 * wave(t, 0.62), y = 0.12 * wave(t, 0.62, 0.3), f = part(-c.vel.y, 8, 13) * (c.landing ? part(c.landing.t, 0.05, 0.24) : 1), x = wave(t, 0.56), z = wave(t, 0.56, 0.25), n = c.landing ? 1 - part(c.landing.t, 0, 0.14) : 0 /* the air lifts his arms just before he is down */
     s.hips(0, 0, 0).body(0.05 * v + 0.03, 0, 0.05 * f * x).chest(0.1, 0.06 * v + 0.14 * f * z).head(mix(0.22, 0.34, f)); armR(s, mix(1.35 + w, 1.75 + 0.9 * x, f) + 0.3 * n, mix(mix(0.5, 1.12, k) + y, 1.02 + 0.42 * z, f) + 0.1 * n, 0.86).elbowR(-0.6, -0.9, -0.4); armL(s, mix(mix(0.4, 1.0, k) - w, 1.75 - 0.9 * z, f) + 0.9 * n, mix(mix(0.5, 1.2, k) - y, 1.02 + 0.42 * x, f) + 0.15 * n, 0.86).elbowL(0.6, -0.9, -0.4)
     s.footL(0.6 * b.wide, mix(mix(0.14, 0.26, k), 0.3 + 0.13 * z, f) * h, mix(mix(0.12, 0.2, v), 0.06 + 0.3 * x, f) * h).soleL(mix(0.25, 0.6, f)).kneeL(0.25, 0.2, 1).footR(-0.6 * b.wide, mix(mix(0.06, 0.16, k), 0.3 - 0.13 * z, f) * h, mix(mix(-0.08, -0.26, v), 0.02 - 0.3 * x, f) * h).soleR(0.75).kneeR(-0.25, 0, 1)
   },
   /** The second jump of a chain: one fist to the sky and the knee under it, stretched all the way, then both arms wide. */
   bound: (s, b, c, u) => {
-    const h = b.hip, v = Math.min(1, pace(b, c)), up = part(u, -0.05, 0.22), top = part(u, 0.4, 0.66), down = part(u, 0.6, 0.95), w = 0.06 * wave(c.body.t, 0.45)
+    const h = b.hip, v = Math.min(1, pace(s, b)), up = part(u, -0.05, 0.22), top = part(u, 0.4, 0.66), down = part(u, 0.6, 0.95), w = 0.06 * wave(c.body.t, 0.45)
     s.hips(0, 0.02 * h, 0).body(0.06 * v - 0.05 * up, -0.1 * up, 0).chest(mix(-0.18, 0.1, top), mix(-0.4, 0.05, top), 0.1 * (up - top)).head(mix(-0.3, 0.15, top), 0.1 * up)
     armR(s, mix(mix(0.3, 2.95, up), 1.75, top) + w, mix(0.12, 1.05, top) + 0.1 * down, mix(1, 0.92, top)).elbowR(-1, 0, 0.2)
     armL(s, mix(mix(0.2, -0.75, up), 1.3, top) - w, mix(0.45, 1.1, top) + 0.1 * down, 0.9).elbowL(1, -0.4, -0.4)
