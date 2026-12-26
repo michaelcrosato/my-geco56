@@ -8,6 +8,7 @@ import { beyond, land, type Pit, type Plot } from './land'
 import { LAP, run } from './lap'
 import { Letters } from './letters'
 import { Mason, type BlockOptions, type Mat, type V3 } from './mason'
+import { Notes } from './notes'
 import { signs } from './signs'
 
 export interface Station {
@@ -37,7 +38,7 @@ export const placeOf = (s: Station) => Object.values(PLACES).find((p) => beyond(
 
 /** What a station builds with. All places are seen from its middle; heights count from the lawn. */
 export class Yard {
-  constructor(readonly g: Game, private readonly mason: Mason, private readonly letters: Letters, readonly at: readonly [number, number]) {}
+  constructor(readonly g: Game, private readonly mason: Mason, private readonly letters: Letters, private readonly air: Notes, readonly at: readonly [number, number]) {}
   /** The same place in the world, for everything of g. */
   to(x: number, y: number, z: number): [number, number, number] { return [this.at[0] + x, y, this.at[1] + z] }
   /** A block that stands still, by its middle and its size: stone, rubble, plaster, oak; run (blue), hands (yellow), push (red), chalk. */
@@ -48,6 +49,8 @@ export class Yard {
   shape(mat: Mat, geo: THREE.BufferGeometry, o?: { air?: boolean }) { this.mason.shape(mat, geo.translate(this.at[0], 0, this.at[1]), o); return this }
   /** Words in chalk on a wall, or flat on the ground: '1.4 m'. face: the way one looks who reads it. */
   paint(text: string, [x, y, z]: V3, o?: { tall?: number; face?: number; flat?: boolean }) { this.letters.paint(text, this.to(x, y, z), o); return this }
+  /** Notes in the air, in the order in which a good leap passes them. whole: when he has taken all of them in one go. */
+  notes(at: readonly V3[], whole?: () => void) { this.air.add(at.map((p) => this.to(...p)), whole); return this }
   /** A sculpted thing (docs: models) at a place. */
   model([x, y, z]: V3, make: (m: Maker) => void, o: PropOptions & { sculpt?: SculptOptions } = {}): Prop { const { sculpt, ...put } = o; return this.g.model(make, sculpt).put({ pos: this.to(x, y, z), ...put }) }
 }
@@ -71,12 +74,12 @@ export function yard(g: Game, stations: readonly Station[]): Place {
   // The trodden way from the green to the gate, and on to the town.
   const way = (x: number, z: number) => Math.abs(x + 14.5 + Math.sin(z / 6) * 0.5 + Math.max(0, z - 40) * 0.17) - 1.05 + Math.max(0, 11 - z) * 9 + Math.max(0, z - 70) * 9
   land(g, { mown, way, pits: stations.flatMap((s) => (s.pits ?? []).map((p) => ({ deep: p.deep, at: [p.at[0] + s.at[0], p.at[1] + s.at[1], p.at[2], p.at[3]] as Plot }))) })
-  const mason = new Mason(g), letters = new Letters(g); garden(g, new Yard(g, mason, letters, [0, 0]), mason); for (const s of stations) s.build?.(new Yard(g, mason, letters, s.at))
+  const mason = new Mason(g), letters = new Letters(g), notes = new Notes(g); garden(g, new Yard(g, mason, letters, notes, [0, 0]), mason); for (const s of stations) s.build?.(new Yard(g, mason, letters, notes, s.at))
   const start = (id = location.hash.slice(1)): Start => { const s = stations.find((x) => x.id === id); if (!s) return HOME; const x = s.at[0] + s.from[0], z = s.at[1] + s.from[1]; return { id, pos: [x, g.groundAt(x, z), z], yaw: s.face ?? 0 } }
   const begin = ({ pos, yaw }: Start) => { const e = g.player.entity as Body, cam = g.player.camera; release(g.player); e.pos.set(...pos); e.vel.set(0, 0, 0); e.yaw = yaw; e._snap(); cam.yaw = yaw; cam.cut() }
   const show = (id: string) => { const s = stations.find((x) => x.id === id) ?? fail(`There is no station "${id}".`, `Stations: ${stations.map((x) => x.id).join(', ')}.`); begin(start(id)); return drive(g, keys(s.show, s.face)) }
   const lap = (back = false) => { const [a, b] = back ? [LAP.at(-1)!.to, LAP.at(-2)!.to] : [HOME.pos.filter((_, i) => i !== 1), LAP[0].to]; begin({ id: '', pos: [a[0], g.groundAt(a[0], a[1]), a[1]], yaw: Math.atan2(b[0] - a[0], b[1] - a[1]) }); return drive(g, run(LAP, back ? 'back' : 'once')) }
-  const place: Place = { stations, start, begin, show, lap }; signs(g, place, mason, letters); mason.done(); letters.done()
+  const place: Place = { stations, start, begin, show, lap }; signs(g, place, mason, letters); mason.done(); letters.done(); notes.done()
   // The address can change while one plays: #hill brings him there.
   const hear = () => begin(start()); addEventListener('hashchange', hear); g.onEnd(() => removeEventListener('hashchange', hear)); return g.state.yard = place
 }

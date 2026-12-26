@@ -10,7 +10,7 @@ const _a = new Vector3()
 function headUnder(b: Body): any {
   const e = b.e; for (const o of e.g.entities as any[]) {
     if (o === e || o.parent || !o.alive || !(o.maxHp > 0) || o.safe > 0 || e.team && o.team === e.team || o.is('player') && !o.team || o.is('spiky')) continue
-    const h = o.height ?? 1, r = (o.radius ?? 0.4) + b.r * 0.75, y = e.pos.y - o.pos.y; if (y < h * 0.5 || y > h + 0.12 - e.vel.y / 60 || Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) > r) continue
+    const h = o.height ?? 1, r = (o.radius ?? 0.4) + b.r * 0.75, y = e.pos.y - o.pos.y; if (y < h * 0.5 || y > h + Math.max(0.12 - e.vel.y / 60, b.flows ? 0.06 - e.vel.y / 30 : 0) /* on a hard head he would stand at the end of this step */ || Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) > r) continue
     return o
   }
 }
@@ -41,5 +41,7 @@ export const air: MoveSet = {
       // From head to head the sound climbs, until he stands again.
       sound(b, 'bounce', 0.4, 1 + 0.12 * Math.min(b.trod++, 7)); g.fx?.('hit_blunt', _a.set(o.pos.x, o.pos.y + h, o.pos.z), { scale: 0.8 }); g.hitstop?.(0.05); e.player?.camera.shake(0.15); e.emit('stomp', o)
     },
+    // From one head to the next.
+    step: (b: Body) => { if (b.vel.y < -1 && (b.found = headUnder(b))) return 'stomp'; b.fly(1) },
     look: { stance: 'tread', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
 }

@@ -208,7 +208,7 @@ export const PRESETS = {
     about: 'Dust from feet that push off hard. dir: where it is thrown', color: '#c2ad8e', where: 'feet',
     layers: [{ sprite: 'puff', count: 9, shape: 'disc', r: 0.16, go: 'dir', spread: 0.8, speed: [1.1, 3.6], drag: 4, gravity: -0.3, life: [0.35, 0.7], size: [0.14, 0.62], color: '#c2ad8e', alpha: [[0, 0.7], [0.4, 0.45], [1, 0]], wear: [0.05, 0.7], spin: 0.8 }, grit('#a89474', 50, 0.016, [1.2, 4.6], { go: 'dir', spread: 0.7, life: [0.5, 1.1] })],
   },
-  gust: {
+  spin: {
     about: 'A ring of air around somebody who whirls', color: '#ffffff', where: 'middle', follow: true,
     layers: [{ sprite: 'swirl', turn: 'flat', life: 0.42, size: [0.9, 2.5], power: 0.75, lit: 1, color: '#ffffff', alpha: [0.5, 0], spin: 15, stick: 1, vary: 0 }, ring('#ffffff', 2.3, 0.9, 0.34, { turn: 'flat', lit: 1, alpha: [0.45, 0], stick: 1 }), { sprite: 'puff', count: 7, h: -0.8, shape: 'ring', r: 0.35, go: 'flat', spread: 0.3, speed: [1.6, 3], drag: 4, life: [0.3, 0.6], size: [0.12, 0.5], color: '#d8ccb6', alpha: [0.4, 0], wear: [0.1, 0.8] }],
   },

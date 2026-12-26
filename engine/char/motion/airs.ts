@@ -8,6 +8,6 @@ export function sound(b: Body, name: string, volume = 0.5, pitch = 1) { b.e.g.sf
 /** Dust from feet that push off, thrown back from the way he goes. */
 export function push(b: Body, amount = 1) { const v = b.vel, s = 0.25 * b.speed + 1; b.e.g.fx?.('push', b.pos, { amount, scale: b.h / 1.78, dir: [-v.x / s, 1, -v.z / s], sfx: false }) }
 /** A ring of air about him. */
-export function gust(b: Body) { b.e.g.fx?.('gust', b.e, { scale: b.h / 1.78, sfx: false }) }
+export function gust(b: Body) { b.e.g.fx?.('spin', b.e, { scale: b.h / 1.78, sfx: false }) }
 /** True once in so many seconds of a move. */
 export const every = (b: Body, seconds: number) => Math.floor(b.t / seconds) !== Math.floor((b.t - STEP) / seconds)

@@ -34,7 +34,7 @@ export function signs(g: Game, place: Place, mason: Mason, letters: Letters) {
     letters.board(s.sign, WIDE, TALL, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.2, a, 0, 'YXZ')).setPosition(bx, top, bz).multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.036)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)))
     g.use(g.add(new THREE.Object3D(), { pos: [x, y, z], name: s.sign, tag: 'sign' }), { label: 'Show me', r: 3, run: (e) => { if (e === g.player.entity) void double(g, place.start(s.id), keys(s.show, s.face)) } })
   })
-  for (const s of all) if (s.bell) bell(g, [s.at[0] + s.bell[0], s.bell[1], s.at[1] + s.bell[2]])
+  for (const s of all) if (s.bell) bell(g, [s.at[0] + s.bell[0], s.bell[1], s.at[1] + s.bell[2]], s.face)
 
   // The card of the nearest one, for whoever stands or strolls there; it makes way for whoever runs.
   const card = g.hud.html('sign', '', { at: 'top-left' }), move = g.hud.html('move', '', { at: 'bottom', plate: false }); let shown = -1, last = '', until = 0, calm = 0
@@ -48,12 +48,12 @@ export function signs(g: Game, place: Place, mason: Mason, letters: Letters) {
     const now = me.motion?.name ?? me.doing; if (now !== last) { last = now; if (!/^(go|stand|walk|run|fall|dead|carried)$/.test(now)) { move.textContent = nice(now); move.style.opacity = '1'; until = g.time + 1 } } if (until && g.time > until) { until = 0; move.style.opacity = '0' }
   })
 }
-/** Hangs from a post beside it. Whoever comes up to its rim with his head rings it. */
-function bell(g: Game, [x, y, z]: [number, number, number]) {
+/** Hangs from a post beside the way he comes. Whoever comes up to its rim with his head rings it. */
+function bell(g: Game, [x, y, z]: [number, number, number], rot = 0) {
   const e = g.model((m) => {
     m.paint('#8a5f38', 'wood'); m.box(0.16, y + 0.6, 0.16).at(1.5, (y + 0.6) / 2); m.box(1.7, 0.12, 0.12).at(0.75, y + 0.5); m.box(0.7, 0.09, 0.09).turn(0, 0, 0.78).at(1.22, y + 0.24)
     m.part('bell', [0, y + 0.44, 0], () => { m.paint('gold'); m.lathe([[0.02, 0.3], [0.1, 0.29], [0.13, 0.2], [0.16, 0.06], [0.23, 0], [0.21, 0], [0.13, 0.08]]).at(0, y + 0.1); m.ball(0.05).at(0, y + 0.09); m.cylinder(0.015, 0.1).at(0, y + 0.42) })
-  }, { shape: 'none' }).put({ pos: [x, 0, z] }), hang = e.part('bell'); let swing = 0, rest = 0
+  }, { shape: 'none' }).put({ pos: [x, 0, z], rot }), hang = e.part('bell'); let swing = 0, rest = 0
   g.update((dt) => { rest -= dt; const h = g.player.entity as (Character & Body) | undefined; if (!h || rest > 0) return; const up = h.pos.y + h.height, near = Math.hypot(h.pos.x - x, h.pos.z - z); if (near < 0.55 && up > y - 0.35 && h.pos.y < y + 0.2) { rest = 0.8; swing = 1; g.sfx('bell_ding', { at: [x, y, z] }); g.fx('sparkle', [x, y + 0.2, z]); g.emit('bell', [x, y, z]) } })
   g.frame((dt) => { if (swing < 0.01) return; swing *= Math.exp(-1.4 * dt); hang.rotation.x = Math.sin(g.time * 9) * swing * 0.7 })
 }
