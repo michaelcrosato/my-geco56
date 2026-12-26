@@ -69,7 +69,7 @@ export async function lookAt(names, file, { moves = [] } = {}) {
   const c = loadCatalog(), items = []
   for (const n of names) { const k = ['model', 'material', 'hdri', 'flipbook'].find((x) => c.has(x, n)); if (!k) { const near = searchLibrary(n.replace(/_/g, ' ')).filter((h) => h.kind === 'model' || h.kind === 'material').slice(0, 4).map((h) => h.name); console.log(`Nothing is called "${n}"${near.length ? `; there is ${near.join(', ')}` : ''}.`); continue } items.push({ n, k, m: c.get(`${k}:${n}`) }) }
   if (!items.length) throw new UsageError('None of these can be looked at.', 'Search first: ./geco find old door, lantern')
-  const dir = path.join(ROOT, '.cache', 'look', String(process.pid)); fs.mkdirSync(dir, { recursive: true })
+  const dir = path.join(ROOT, '.cache', 'tests', `look-${process.pid}`) /* swept there if this is stopped */; fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, 'main.ts'), `import { game, THREE } from 'geco'
 const items: any[] = ${JSON.stringify(items.map(({ n, k, m }) => ({ n, k, t: m.type, size: m.size && sizeOf(m), rig: m.rig })))}, moves: string[] = ${JSON.stringify(moves)}
 game({ title: 'Library', assets: items.map((x) => x.n).concat(moves), play(g) {

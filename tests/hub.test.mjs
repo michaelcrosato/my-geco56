@@ -66,11 +66,20 @@ test('outside 52in1 the game opens as always, and tells the page around it when 
   } finally { await s.close() }
 })
 
+test('--shots films one round of each way, out of those that were asked for', () => {
+  const online = [['parallel', [1, 8]], ['ghost', [2, 6]], ['moments', [1, 8]]].map(([where, seats]) => ({ where, word: where, seats })), film = (only) => roundsOf({ online }, ['moment'], { ...only, film: true }).map((r) => `${r.way.word} ${r.n}${r.more.scenario ? ' ' + r.more.scenario : ''}`)
+  assert.deepEqual(film({}), ['parallel 2', 'ghost 2', 'moments 2']); assert.deepEqual(film({ players: '3' }), ['ghost 3']); assert.deepEqual(film({ mode: 'moments', run: 'every' }), ['moments 1 every']); assert.deepEqual(film({ players: '9' }), [])
+})
 /** One round of the coin game in the harness, over its poor network. */
 async function plays(b, only, o) {
   const [r] = roundsOf(b.page.hub.table, ['moment', 'short'], only), ctx = await roomy(await browser(), 1, b.file), { server, port } = await serve(b.file)
   try { const x = await round(ctx, port, r, o); assert.ok(x.pass, x.checks.filter((c) => !c.pass).map((c) => `${c.name}: ${c.detail}`).join('\n') + '\n' + x.log.slice(-30).join('\n')); assert.deepEqual(x.errors.filter((e) => !/pointer-lock/.test(e)), []); assert.equal(x.apart, 0, 'the worlds are not the same any more'); return x } finally { server.close(); await ctx.close() }
 }
+test('a page that the system ends is no round that the game has lost', async () => {
+  const b = await game(), [r] = roundsOf(b.page.hub.table, ['moment', 'short'], { mode: 'parallel' }), ctx = await roomy(await browser(), 1, b.file), { server, port } = await serve(b.file)
+  ctx.on('page', (p) => p.on('framenavigated', (f) => { if (/harness/.test(f.url())) void ctx.newCDPSession(p).then((c) => c.send('Page.crash')).catch(() => {}) }))
+  try { await assert.rejects(round(ctx, port, r), /crashed/) } finally { server.close(); await ctx.close() }
+})
 const worst = (x, f) => Math.max(...x.smooth.pictures.filter((p) => p.judged).map(f))
 test('parallel: two play for themselves, the first who leaves ends nothing, and once it is over nothing moves, is heard or answers', async () => {
   const { told } = await plays(await game(), { mode: 'parallel', run: 'host-leave' }, { tell: `new Promise((r) => { const { g } = window.__geco, { tick } = g.clock; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' })); setTimeout(() => r([g.clock.tick - tick, g.input.move.y, g.audio.ctx?.state === 'running' && !g.audio.hushed]), 400) })` })

@@ -2,10 +2,9 @@
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { browser, DEVICES, mapStack, patience, roomy } from './browser.mjs'
+import { browser, DEVICES, elsewhere, line, mapStack, patience, roomy } from './browser.mjs'
 import { sheets } from './sheet.mjs'
-import { UsageError } from './build.mjs'
-import { rel } from './run.mjs'
+import { rel, twice } from './run.mjs'
 import { openPlay } from './session.mjs'
 
 /** What the page shows just now. at: where to press next, in page pixels. film: one runs; skip: the button that ends it. */
@@ -18,13 +17,13 @@ const STATE = `(() => {
 /** A controller that the script can press, there from the start (hands.js). */
 const PAD = "__gecoHands.plug(0); addEventListener('load', () => { const e = new Event('gamepadconnected'); e.gamepad = navigator.getGamepads()[0]; dispatchEvent(e) })"
 async function one(built, file, device, gamepad) {
-  const b = await browser(), d = DEVICES[device], slow = b.gpu === 'software' ? 3 : 1, ctx = await roomy(b, 1, file, { viewport: { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, offline: true }), page = await ctx.newPage(), asked = new Set(), broken = [], shots = [], did = []; page.setDefaultTimeout(await patience(30000))
-  page.on('request', (r) => { if (!/^(file|data|blob|about):/.test(r.url())) asked.add(r.url().slice(0, 100)) }); page.on('pageerror', (e) => broken.push({ level: 'error', text: e.message, stack: e.stack })); page.on('crash', () => broken.push({ level: 'error', text: 'The page crashed.' }))
-  const state = () => page.evaluate(STATE), sleep = (s) => page.waitForTimeout(s * 1000), t0 = Date.now(), finger = d.touch ? await ctx.newCDPSession(page) : undefined, name = gamepad ? 'controller' : device, button = async (i) => { await page.evaluate((i) => window.__pad.hold(i), i); await sleep(0.12); await page.evaluate((i) => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { window.__pad.release(i); r() }))), i) /* a game looks once per picture, and without a graphics card those are slow */ }, press = ([x, y]) => gamepad ? button('a') : d.touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y, { delay: 60 })
+  const b = await browser(), d = DEVICES[device], slow = b.gpu === 'software' ? 3 : 1, ctx = await roomy(b, 1, file, { viewport: { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, offline: true }), page = await ctx.newPage(), asked = new Set(), broken = [], shots = [], did = [], long = await patience(60000); page.setDefaultTimeout(long / 2)
+  elsewhere(page, file, (u) => asked.add(u.startsWith('file:') ? `${decodeURIComponent(u.split('/').pop())} beside it` : u.slice(0, 100))); page.on('pageerror', (e) => broken.push({ level: 'error', text: e.message, stack: e.stack })); page.on('crash', () => broken.push({ level: 'error', text: 'The page crashed.' }))
+  const state = () => page.evaluate(STATE), sleep = (s) => page.waitForTimeout(s * 1000), t0 = Date.now(), finger = d.touch ? await line(page) : undefined, name = gamepad ? 'controller' : device, button = async (i) => { await page.evaluate((i) => window.__pad.hold(i), i); await sleep(0.12); await page.evaluate((i) => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { window.__pad.release(i); r() }))), i) /* a game looks once per picture, and without a graphics card those are slow */ }, press = ([x, y]) => gamepad ? button('a') : d.touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y, { delay: 60 })
   if (gamepad) { await page.addInitScript({ path: path.join(import.meta.dirname, 'hands.js') }); await page.addInitScript(PAD + '; window.__pad = new __gecoHands.Pad(null, 0)') }
   try {
-    await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' }); const ready = await page.waitForFunction(() => window.__geco?.ready || window.__geco?.failed, null, { timeout: 60000 * slow }).then(() => true, () => false), start = (Date.now() - t0) / 1000
-    if (!ready) broken.push({ level: 'error', text: 'It did not start within a minute.' }); await sleep(1.5); shots.push({ png: await page.screenshot(), label: `${name}: ${start.toFixed(1)} s after opening` }); if (!ready) return { start, broken, asked, shots, did }
+    await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' }); const ready = await page.waitForFunction(() => window.__geco?.ready || window.__geco?.failed, null, { timeout: long }).then(() => true, () => false), start = (Date.now() - t0) / 1000
+    if (!ready) broken.push({ level: 'error', text: `It did not start within ${Math.round(long / 1000)} s.` }); await sleep(1.5); shots.push({ png: await page.screenshot(), label: `${name}: ${start.toFixed(1)} s after opening` }); if (!ready) return { start, broken, asked, shots, did }
     let s = await state(), taps = 0; for (; taps < 10 && s.home; taps++) { if (s.at && !s.leaving) await press(s.at); await sleep(0.9 * slow); s = await state() }
     if (s.home) did.push(taps ? 'NOT past the title' : ''); else { did.push(`Play ${gamepad ? 'pressed with the controller' : d.touch ? 'tapped' : 'clicked'}`); await sleep(1); s = await state() }
     // A game may begin with words or with a film: it goes on as a player does, with what the screen offers or a button held down, and watches what cannot be skipped.
@@ -55,14 +54,12 @@ async function menus(built, file) {
   const s = await openPlay({ ...built, file, parts: undefined }, { sees: false, blind: true, tool: { lenient: true, quality: 'low' } }); if (s.state !== 'ready') { await s.close(); return { error: s.state } }
   const most = Math.round(await patience(40000) / 1000), r = await s.pilot(`async (t) => { window.__went = await t.menus({ seconds: ${most} }) }`, { limit: most + 40 }), went = s.dead ? null : await s.page.evaluate(() => window.__went); await s.close(); return r.error ? { error: r.error.message, crashed: r.crashed } : went
 }
-/** A page that the system ends for want of memory says nothing about the file: it is opened once more. */
-async function twice(fn) { for (let n = 0; ; n++) try { return await fn() } catch (e) { if (!/crashed|has been closed/i.test(e.message)) throw e; if (n) throw new UsageError('The page died twice while the file was proven: this machine has run out of memory.', 'Close other games, then prove the file that is there now: ./geco build <file.html>') } }
 /** Opens the file on a computer, on a phone, and on a computer with nothing but a controller, one after the other so that the frame rate is honest, and goes through its menus. Returns whether all is well. */
 export async function prove(built, file, picture) {
   const shots = [], told = new Set(); let fine = true
   for (const [device, name, gamepad] of [['desktop', 'computer'], ['phone', 'phone'], ['desktop', 'computer, controller only', true]]) {
-    const r = await twice(() => one(built, file, device, gamepad)), errors = [...new Set(r.broken.filter((p) => p.level === 'error').map((p) => mapStack(built, p)))], lost = r.did.some((x) => /NOT|does not end/.test(x)); if (errors.length || r.asked.size || lost) fine = false; shots.push(...r.shots)
-    console.log(`Opened offline (${name}): title after ${r.start.toFixed(1)} s, ${r.fps ? r.soft ? 'no graphics card here to measure speed, ' : `${r.fps.toFixed(0)} fps${r.fps < 45 && os.loadavg()[0] > os.cpus().length * 0.6 ? ' (this machine is busy with other things)' : ''}, ` : ''}${errors.length ? `${errors.length} error${errors.length > 1 ? 's' : ''}` : 'no errors'}, ${r.asked.size ? `${r.asked.size} request${r.asked.size > 1 ? 's' : ''} to the network: ${[...r.asked].slice(0, 3).join(' ')}` : 'no requests'}. ${r.did.filter(Boolean).join(', ')}.`)
+    const r = await twice(() => one(built, file, device, gamepad), 'Close other games, then prove the file that is there now: ./geco build <file.html>'), errors = [...new Set(r.broken.filter((p) => p.level === 'error').map((p) => mapStack(built, p)))], lost = r.did.some((x) => /NOT|does not end/.test(x)); if (errors.length || r.asked.size || lost) fine = false; shots.push(...r.shots)
+    console.log(`Opened offline (${name}): title after ${r.start.toFixed(1)} s, ${r.fps ? r.soft ? 'no graphics card here to measure speed, ' : `${r.fps.toFixed(0)} fps${r.fps < 45 && os.loadavg()[0] > os.cpus().length * 0.6 ? ' (this machine is busy with other things)' : ''}, ` : ''}${errors.length ? `${errors.length} error${errors.length > 1 ? 's' : ''}` : 'no errors'}, ${r.asked.size ? `${r.asked.size} request${r.asked.size > 1 ? 's' : ''} for what is not in the file: ${[...r.asked].slice(0, 3).join(', ')}` : 'no requests'}. ${r.did.filter(Boolean).join(', ')}.`)
     for (const e of errors.slice(0, 4)) { const same = e.replace(/^scene "[^"]*": /, ''); if (!told.has(same)) console.log('ERROR: ' + e); told.add(same) }
   }
   let went = await menus(built, file); if (went.crashed) went = await menus(built, file); const some = (l, n) => `${l.slice(0, n).join(', ')}${l.length > n ? ` and ${l.length - n} more` : ''}`; if (went.error) { fine = false; console.log(`ERROR: the menus could not be clicked through: ${went.error}`) } else {

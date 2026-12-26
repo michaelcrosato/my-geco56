@@ -50,20 +50,22 @@ function roleOf(before) {
   if ((m = /([\w$]+)\??\.?\($/.exec(b))) return Object.hasOwn(CALLS, m[1]) ? CALLS[m[1]] : ANY                   // the first thing passed to a function
   return ANY
 }
+/** 'horror' is a look and 'dungeon' the style of a place, and both are styles of music as well: here they are only looked at, and need none of its instruments. */
+const SIGHT = /\blook\s*:[^,{}]*$|\.(?:level|dungeon|arena)\s*\((?:[^()]|\([^()]*\))*$/
 /** 'file:line' of a place in a file, as an editor opens it. */
 export const place = ([file, at]) => `${path.relative(process.cwd(), file)}:${fs.readFileSync(file, 'utf8').slice(0, at).split('\n').length}`
 /** The words of a game: a set of strings with the kinds each may stand for in .roles (null: any), the place of each in .at, and what it does not want to be packed in .off. */
 export function namesIn(files, known = () => false) {
-  const words = new Set(); words.roles = new Map(); /** The first place where a word stands, better one where it can mean an asset. */ words.at = new Map(); const sure = new Set(); /** Words that stand where a background sound is asked for. */ words.heard = new Set(); /** Kinds of weather. */ words.weather = new Set()
+  const words = new Set(); words.roles = new Map(); /** The first place where a word stands, better one where it can mean an asset. */ words.at = new Map(); const sure = new Set(); /** Words that stand where a background sound is asked for. */ words.heard = new Set(); /** Words that may name a style of music. */ words.tunes = new Set(); /** Kinds of weather. */ words.weather = new Set()
   // bandit_m and rock_1 can only be library names, wherever they stand
   const add = (w, role, at) => { if (at && (!words.at.has(w) || role !== none && !sure.has(w))) { words.at.set(w, at); if (role !== none) sure.add(w) } for (const k of role ?? []) if (k === 'ambience' || k === 'sfx') words.heard.add(w); else if (k === 'weather') words.weather.add(w)
     if (role !== ANY && /^[a-z]+(_[a-z\d]+)+$/.test(w)) role = ANY; words.add(w); if (role === ANY) words.roles.set(w, ANY); else if (words.roles.get(w) !== ANY) { const r = words.roles.get(w) ?? new Set(); for (const k of role) r.add(k); words.roles.set(w, r) } }
   const stage = files.some((f) => /\.ceremony\(/.test(fs.readFileSync(f, 'utf8'))) // elsewhere who is somebody's name
   for (const f of files) for (const { s, before, at } of stringsIn(fs.readFileSync(f, 'utf8'))) {
     if (!s || s.length > 400) continue
-    const role = roleOf(before); add(s, role === GUEST && !stage || (role === GUEST || role === DRIVER) && isCreature(s) ? none : role, [f, at])
+    const role = roleOf(before), sight = SIGHT.test(before); if (!sight) words.tunes.add(s); add(s, role === GUEST && !stage || (role === GUEST || role === DRIVER) && isCreature(s) ? none : role, [f, at])
     // Lists in one string: '4 bandit_m, 2 orc' and 'oak birch rock'. A sentence is not a list.
-    if (/[\s,]/.test(s) && /^[\w*/:,\s-]+$/.test(s)) { const parts = s.split(/[\s,]+/).filter(Boolean), real = parts.filter((w) => !/^\d+$/.test(w)); if (/^\s*\d+\s+\w+(\s*,\s*\d+\s+\w+)*\s*$/.test(s) || real.every((w) => w.includes('*') || known(w))) for (const w of real) add(w, ANY, [f, at]) }
+    if (/[\s,]/.test(s) && /^[\w*/:,\s-]+$/.test(s)) { const parts = s.split(/[\s,]+/).filter(Boolean), real = parts.filter((w) => !/^\d+$/.test(w)); if (/^\s*\d+\s+\w+(\s*,\s*\d+\s+\w+)*\s*$/.test(s) || real.every((w) => w.includes('*') || known(w))) for (const w of real) { if (!sight) words.tunes.add(w); add(w, ANY, [f, at]) } }
   }
   // A word in a table is a background sound only in a game that takes its places from tables: 'lava' may also be a planet.
   words.places = files.some((f) => /\b(?:biome|ambience|weather)\??\s*:\s*(?!['"`\s]|false|true|null|string|any|undefined)|\{[^{}:]*\b(?:biome|weather)\s*[,}]|\.ambience\(\s*(?!['"`)]|null)|\.world\(\s*(?![{)'"`])/.test(fs.readFileSync(f, 'utf8')))
@@ -86,3 +88,5 @@ export function namesIn(files, known = () => false) {
 export const may = (words, w, kind) => { const r = words.roles?.get(w); return r === undefined || r === ANY || r.has(kind) }
 /** May it stand for the background sound of a place? */
 export const heard = (words, w) => !words.heard || words.heard.has(w) || (words.places && may(words, w, 'ambience'))
+/** May it name a style of music, whose recorded instruments are needed? */
+export const played = (words, w) => !words.tunes || words.tunes.has(w)

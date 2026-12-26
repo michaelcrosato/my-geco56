@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { addByCalls, callsIn, solidIn } from './calls.mjs'
 import { ASSETS, loadCatalog } from './catalog.mjs'
 import { plain, readConfig } from './config.mjs'
-import { heard, may, namesIn, place } from './names.mjs'
+import { heard, may, namesIn, place, played } from './names.mjs'
 import { block, pageOf } from './page.mjs'
 import { like, reason } from './parts.mjs'
 import { speaks, textsOf } from './lines.mjs'
@@ -59,6 +59,7 @@ const engine = {
     // a ** b becomes Math.pow, and Math.pow goes through a detour that online play can send to its exact version.
     Object.assign(b.initialOptions, { supported: { 'exponent-operator': false }, banner: { js: 'var __gecoPow=Math.pow;Math.pow=function(a,b){return __gecoPow(a,b)};' } })
     b.onResolve({ filter: /^geco\/test$/ }, () => ({ path: 'geco/test', namespace: 'test' })); b.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const test = (name, fn, o = {}) => { (window.__gecoTests ??= []).push({ name, fn, o }) }' }))
+    b.onResolve({ filter: /^(https?:)?\/\// }, (a) => a.kind === 'import-statement' ? { errors: [{ text: `A finished game is one file and takes no code from the network. Install the library in the game's folder (npm install --prefix ${path.relative(process.cwd(), a.resolveDir) || '.'} …) and import it by its name, or do without: physics, sound and all of three.js are there` }] } : undefined)
     b.onResolve({ filter: /^geco(\/.*)?$/ }, (a) => ({ path: path.join(ROOT, 'engine', a.path === 'geco' ? 'index.ts' : a.path.slice(5) + '.ts') }))
     b.onResolve({ filter: /^(three|three\/.*|@dimforge\/.*|meshoptimizer.*|fflate)$/ }, async (a) => a.pluginData === 'x' ? undefined : b.resolve(a.path, { resolveDir: ROOT, kind: a.kind, pluginData: 'x' }))
   },
@@ -75,7 +76,7 @@ export function chooseAssets(words, catalog, { only } = {}) {
   if (only) { for (const x of only) if (!every(x, `assets: { only: '${x}' }`)) missing.push([x, 'only']) } else {
     for (const w of words) {
       for (const kind of catalog.kinds) if (catalog.has(kind, w) && (kind === 'ambience' ? heard(words, w) : may(words, w, kind))) add(`${kind}:${w}`, { word: w })
-      if (needs.words[w]) for (const k of needs.words[w]) if (k.startsWith('ambience:') ? heard(words, w) || words.weather.has(w) : may(words, w, k.startsWith('font:') ? 'fonts' : 'needs') || (k.startsWith('font:') && may(words, w, 'needs'))) add(k, { word: w })
+      if (needs.words[w]) for (const k of needs.words[w]) if (k.startsWith('ambience:') ? heard(words, w) || words.weather.has(w) : k.startsWith('data:band_') && !played(words, w) ? false : may(words, w, k.startsWith('font:') ? 'fonts' : 'needs') || (k.startsWith('font:') && may(words, w, 'needs'))) add(k, { word: w })
     }
     addByCalls(needs.words, words.calls ?? new Set(), (w) => words.has(w) && may(words, w, 'needs'), (k, key) => add(k, { word: key.slice(1, -1) }))
     for (const w of words) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) every(w, { word: w })
@@ -100,12 +101,19 @@ function pixels(b, type) {
   if (type === 'webp') { const kind = b.toString('latin1', 12, 16); if (kind === 'VP8 ') return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff]; if (kind === 'VP8L') { const n = b.readUInt32LE(21); return [(n & 0x3fff) + 1, (n >>> 14 & 0x3fff) + 1] } if (kind === 'VP8X') return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1] }
   if (type === 'jpg') for (let i = 2; i + 9 < b.length && b[i] === 0xff;) { if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(b[i + 1])) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; i += 2 + b.readUInt16BE(i + 2) }
 }
-/** Files a game keeps in its own assets folder become assets named after the file. music/ and ambience/ inside it set the kind. */
-export function ownAssets(dir) {
+/** Files a game keeps in its own assets folder become assets named after the file. music/ and ambience/ inside it set the kind. told hears of those that do not go into the page. */
+export function ownAssets(dir, told = () => {}) {
   const root = path.join(dir, 'assets'), out = new Map(); if (!fs.existsSync(root)) return out
-  for (const f of fs.readdirSync(root, { recursive: true })) { const ext = path.extname(f).slice(1).toLowerCase(), abs = path.join(root, f); if (!TYPES[ext] || !fs.statSync(abs).isFile()) continue; const folder = f.split(path.sep)[0], kind = ['music', 'ambience', 'sfx', 'texture', 'model', 'font', 'data', 'hdri'].includes(folder) ? folder : KIND[ext]; out.set(`${kind}:${path.basename(f, path.extname(f))}`, { t: TYPES[ext], abs, b: fs.statSync(abs).size, src: 'this game', type: kind === 'model' ? 'prop' : undefined }) }
+  for (const f of fs.readdirSync(root, { recursive: true }).sort()) {
+    const ext = path.extname(f).slice(1).toLowerCase(), abs = path.join(root, f), name = path.basename(f, path.extname(f)); if (!fs.statSync(abs).isFile()) continue
+    if (!TYPES[ext]) { if (ext && !/^(url|html?|db|ini)$/.test(ext) && !/^\.|licen[cs]e|readme|credits|copying|attribution/i.test(name)) told(`${path.join('assets', f)} is not packed: nothing in the engine reads .${ext}.\n  Fix: ${INTO[ext] ?? `Kinds that are: ${Object.keys(TYPES).join(' ')}. Anything else goes into a .json, or lies in the folder page`}.`); continue }
+    const folder = f.split(path.sep)[0], kind = ['music', 'ambience', 'sfx', 'texture', 'model', 'font', 'data', 'hdri'].includes(folder) ? folder : KIND[ext], key = `${kind}:${name}`, was = out.get(key); if (was) told(`${path.relative(dir, was.abs)} and ${path.join('assets', f)} have one name, so only the second is packed.\n  Fix: call one of them something else: folders do not count.`)
+    out.set(key, { t: TYPES[ext], abs, b: fs.statSync(abs).size, src: 'this game', type: kind === 'model' ? 'prop' : undefined })
+  }
   return out
 }
+/** What people have instead of a kind that is packed. */
+const INTO = Object.fromEntries([['fbx obj dae blend stl 3ds usdz', 'Save it as .glb (Blender: File, Export, glTF 2.0)'], ['gif bmp tif tiff avif tga psd ktx2 heic', 'Save it as .webp, .png or .jpg'], ['flac aac opus aif aiff wma mid midi webm', 'Save it as .mp3 or .ogg'], ['otf woff', 'Save it as .woff2 or .ttf'], ['bin', 'What belongs to a .gltf is saved with it as one .glb'], ['txt md', 'Read it in your code instead: import text from \'./assets/name.md\''], ['csv tsv yaml yml xml toml tmx', 'Save it as .json: await g.assets.json(\'data\', name)']].flatMap(([l, fix]) => l.split(' ').map((e) => [e, fix])))
 
 const TESTS = path.join(ROOT, '.cache', 'tests'); let swept = false
 /** Games of test runs that were stopped lie about, some megabytes each: after two hours nobody needs them. */
@@ -116,7 +124,7 @@ function tidy(dir, keep = 24) {
   const all = names.flatMap((f) => { try { return [[path.join(dir, f), fs.statSync(path.join(dir, f)).mtimeMs]] } catch { return [] } }).sort((a, b) => b[1] - a[1]); for (const [f, t] of all.slice(keep)) if (t < old) fs.rmSync(f, { force: true })
 }
 /** Writes a file in one go, so that another run that is reading it never sees half of it. */
-const whole = (file, data) => { const own = `${file}.${process.pid}`; fs.writeFileSync(own, data); fs.renameSync(own, file) }
+export const whole = (file, data) => { const own = `${file}.${process.pid}`; try { fs.writeFileSync(own, data); fs.renameSync(own, file) } catch (e) { fs.rmSync(own, { force: true }) /* on a full disk half a file is what keeps it full */; throw e } }
 /** What every game has in it, and what never changes, is packed once. */
 const packedOnce = (buf) => { const f = path.join(ROOT, '.cache', `${createHash('sha1').update(buf).digest('hex').slice(0, 16)}.gz`); try { return fs.readFileSync(f) } catch { const z = zlib.gzipSync(buf, { level: 9 }); fs.mkdirSync(path.dirname(f), { recursive: true }); whole(f, z); return z } }
 /** How code is bundled, the engine's and a game's alike. */
@@ -163,7 +171,7 @@ const finished = (game) => ({ game, file: game.html, finished: true, get html() 
  * quick: for the engine's own tests, whose games are a few lines: the engine is taken as it was bundled last. What goes to players is always built as one.
  */
 export async function buildGame(game, { minify = true, write = true, tests, quick = false } = {}) {
-  if (game.html) return finished(game); const t0 = performance.now(), catalog = loadCatalog(), warnings = [], own = ownAssets(game.dir)
+  if (game.html) return finished(game); const t0 = performance.now(), catalog = loadCatalog(), warnings = [], own = ownAssets(game.dir, (w) => warnings.push(w))
   // What the game says about itself, and the files it is made of. If they do not fit together, the build below tells it better.
   const about = await readConfig(game.entry).catch(() => ({ files: [game.entry], why: 'its files do not build' })), files = about.files, unknown = [], config = about.config ? plain(about.config, (at) => unknown.push(at)) : guess(fs.readFileSync(game.entry, 'utf8')), names = (k) => k.map((x) => `game({ ${x.split('.').slice(0, 2).join(': { ')}${x.includes('.') ? ' }' : ''} })`).join(' and ')
   { const lost = about.config ? unknown.filter((x) => /^(page|loading|assets|physics|title|look|theme|hub)\b/.test(x)) : ['page', 'loading', 'hub', 'assets: { only'].filter((k) => new RegExp(`^\\s*${k.replace('{', '\\{')}\\b`, 'm').test(fs.readFileSync(game.entry, 'utf8'))); if (lost.length && about.why !== 'its files do not build') warnings.push(`The build cannot tell what ${names(lost)} will be: ${about.why || 'it is worked out while the game runs'}.\n  Fix: write it down as plain texts, numbers and lists, and leave to play(g) what needs the engine or the browser.`) }
@@ -174,10 +182,14 @@ export async function buildGame(game, { minify = true, write = true, tests, quic
       ...(tests ? { stdin: { contents: [game.entry, ...tests].map((f) => `import ${JSON.stringify('./' + path.relative(game.dir, f).split(path.sep).join('/'))}`).join('\n'), resolveDir: game.dir } } : { entryPoints: [game.entry] }), ...bundled(minify), plugins: [solid ? rapier : air, engine, ids],
     })
   } catch (e) {
+    if (!e.errors) throw new UsageError(`esbuild, which puts games together, does not run here: ${String(e?.message ?? e).trim().split('\n')[0]}`, 'Run ./setup, which installs it for this system. If it has run before, this machine may be out of memory: close other programs.')
     const { answer } = await import('./instead.mjs'), lines = (e.errors ?? []).slice(0, 8).map((x) => { const ours = answer(x.text); return `${x.location ? `${path.relative(process.cwd(), path.resolve(x.location.file))}:${x.location.line}:${x.location.column + 1}  ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}${ours ? `\n    ${ours}` : ''}` })
     throw new UsageError(`The ${tests ? 'tests do' : 'code does'} not build.\n${lines.join('\n') || e.message}`, 'Correct the lines above.')
   }
-  if (!apart && !NAMER.test(out.outputFiles.find((f) => f.path.endsWith('.js')).text)) throw new Error('esbuild changed: its helper for names was not found.'); const { js, map } = named(out)
+  if (!apart) { const { text } = out.outputFiles.find((f) => f.path.endsWith('.js'))
+    if (!text.includes('geco-fatal')) throw new UsageError(`${path.relative(process.cwd(), game.entry)} begins no game: it never calls game() of 'geco'.`, "import { game } from 'geco', and then call it: game({ title: 'My game', play(g) { … } }).")
+    if (!NAMER.test(text)) throw new Error('esbuild changed: its helper for names was not found.') }
+  const { js, map } = named(out)
   const code = apart ? shared.code : new Promise((done, bad) => zlib.gzip(js, { level: 9 }, (e, b) => e ? bad(e) : done(b.toString('base64')))); if (!apart) code.catch(() => {})
   const only = Array.isArray(config.assets) ? undefined : config.assets?.only, { chosen, missing, icons, why } = chooseAssets(words, catalog, { only: only?.filter((x) => x[0] !== '!' && ![...own.keys()].some(like(x))) }), res = { game, why, words, chosen, own }
   for (const [k, w] of missing) if (w === 'only') { const near = closest(k.replace(/^\w+:/, ''), catalog.kinds.flatMap((kind) => catalog.names(kind))); warnings.push(`assets: { only } names "${k}", which the library does not have.${near.length ? ` Did you mean ${near.map((n) => `"${n}"`).join(' or ')}?` : ''}`) } else { why.set(k, w); warnings.push(`The library has no ${k}, needed by ${reason(res, k)}.`) }

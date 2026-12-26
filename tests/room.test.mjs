@@ -15,7 +15,7 @@ test('a place is kept while a game is open, given back once, and never outlives 
 
 test('a game that cannot fit waits, says so, and in the end tells what to do', async () => {
   const m = await memory(); if (m.ram === null) return
-  const free = await room({ mb: 1 }), said = [], t = Date.now(); try { await assert.rejects(room({ games: 1000, mb: 50, most: 4, say: (x) => said.push(x) }), /no room for another game[\s\S]*Fix: Close games/); assert.ok(Date.now() - t >= 5500); assert.match(said.join(), /Waiting for room: \d+ other game/) } finally { free() }
+  const free = await room({ mb: 1 }), said = [], t = Date.now(); try { await assert.rejects(room({ games: 1000, mb: 50, most: 4, say: (x) => said.push(x) }), /no room for another game[\s\S]*Fix: Close games/); assert.ok(Date.now() - t >= 5500); assert.match(said.join(), /^Waiting for room: 1 game of this run( and \d+ games? of others)? (is|are) open/) } finally { free() }
   assert.equal(await fits(3, 1e6), 1, 'one always may'); assert.equal(await fits(1, 1), 1)
 })
 
