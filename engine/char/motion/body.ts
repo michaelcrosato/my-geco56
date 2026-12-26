@@ -99,7 +99,7 @@ export class Body implements Moving {
 
   // ---- what he has until he lands ----
   /** Jumps, dashes and seconds under a cloth. */ jumps = 0; dashes = 1; sailed = 0
-  /** The jump button still holds him up. */ rising = false; /** It was pressed in the air. */ armed = false
+  /** The jump button still holds him up. */ rising = false; /** It was pressed in the air. */ armed = false; /** The press of it that a Walker has been told of: that keeps it for the ground, and as long as nobody has used it up it counts at a wall too. */ told = -1
   /** Seconds since he stood, fastest fall so far (below 0), and how hard he landed on the step before: 1 puts a hand to the ground. */ off = 0; fell = 0; hard = 0
   /** Out of the wall he kicked off last, out of the one he slid along last, and when that was. */ readonly same = new Vector3(); readonly beside = new Vector3(); besideAt = -9
 

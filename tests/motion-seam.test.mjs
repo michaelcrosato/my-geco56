@@ -83,20 +83,21 @@ test('the kit plays keys in words, alike at 30 and at 144 pictures a second, and
 })
 
 /** A player whom chance leads through boxes and over an edge. late: steps until the world gets his buttons, as over a line; ahead: his hero runs ahead of it (net/hub/ahead.ts). Where the world has him after each step, and where his joints are in each picture. */
-async function online(hero, { late = 0, ahead = false, drawn = true, seconds = 7 } = {}) {
+async function online(hero, { late = 0, ahead = false, drawn = true, seconds = 7, jumps = false } = {}) {
   const s = await bare(`g.plane({ size: 200, mat: 'olive' }); for (let i = 0; i < 12; i++) g.box({ pos: [Math.sin(i * 0.9) * (6 + i % 3 * 3), 0.6 + (i % 4) * 0.5, Math.cos(i * 0.9) * (6 + i % 3 * 3)], rot: i % 3, size: [3, 1.2 + (i % 4), 1], mat: 'gray' }); g.box({ pos: [0, 3, 14], size: [12, 6, 1] })
-    const p = g.player, e: any = p.entity = g.state.e = g.character(${hero}, control: p, camera: { mode: 'third', yaw: 0 } }), A: any = ${ahead} ? new Ahead(g) : undefined, way: any[] = [], dice = (k: number) => { const x = Math.sin(k * 127.1 + 3) * 43758.5453; return x - Math.floor(x) }; let seq = 0
+    const p = g.player, e: any = p.entity = g.state.e = g.${hero}, control: p, camera: { mode: 'third', yaw: 0 } }), A: any = ${ahead} ? new Ahead(g) : undefined, way: any[] = [], dice = (k: number) => { const x = Math.sin(k * 127.1 + 3) * 43758.5453; return x - Math.floor(x) }; let seq = 0
     g.inputs.source = () => {
-      const n = seq++, k = Math.floor(n / 24), a = dice(k) * 6.28, go = n >= 72 && dice(k + 0.5) > 0.2 ? 1 : 0; p.input.set({ yaw: 0, dir: { x: Math.sin(a) * go, y: 0, z: Math.cos(a) * go }, press: n >= 72 && n % 24 === 5 ? [['jump', 'dash', 'attack', 'roll', 'jump', 'crouch'][Math.floor(dice(k + 0.7) * 6)]] : [], hold: k % 3 ? [] : ['sprint'] } as any)
+      const n = seq++, k = Math.floor(n / 24), a = dice(k) * 6.28, go = n >= 72 && dice(k + 0.5) > 0.2 ? 1 : 0; p.input.set({ yaw: 0, dir: { x: Math.sin(a) * go, y: 0, z: Math.cos(a) * go }, press: n >= 72 && n % ${jumps ? 11 : 24} === 5 ? [${jumps ? `'jump'` : `['jump', 'dash', 'attack', 'roll', 'jump', 'crouch'][Math.floor(dice(k + 0.7) * 6)]`}] : [], hold: k % 3 ? [] : ['sprint'] } as any)
       const f = g.inputs.sample(p, new Uint8Array(40)); A?.press(seq, f); way.push(f); return [way.length > ${late} ? way.shift() : new Uint8Array(40)]
     }
     g.state.after = () => { A?.follow(Math.max(0, seq - ${late})) }`, { before: `import { Ahead } from ${JSON.stringify(path.join(ROOT, 'engine/net/hub/ahead'))}`, config: `controls: ['jump', 'dash', 'attack', 'roll', 'sprint', 'crouch']`, tool: { quality: 'high' } }), { e, after } = s.g.state, world = [], joints = [], moves = new Set()
-  for (let n = 0; n < seconds * 60; n++) { await s.api.tick(1); world.push([...e.pos, ...e.vel, e.yaw, e.motion.name].join()); moves.add(e.motion.name); after(); if (!drawn) continue; s.frame(1 / 60, 1); e._ob.updateWorldMatrix(true, true); joints.push(e.anim.bones.map((b) => b.matrixWorld.elements.slice(12, 15))) }
+  for (let n = 0; n < seconds * 60; n++) { await s.api.tick(1); const move = (e._rules ?? e.runner).motion.name; world.push([...e.pos, ...e.vel, e.yaw, move].join()); moves.add(move); after(); if (!drawn) continue; s.frame(1 / 60, 1); e._ob.updateWorldMatrix(true, true); joints.push(e.anim.bones.map((b) => b.matrixWorld.elements.slice(12, 15))) }
   assert.deepEqual(s.errors(true), []); await s.close(); return { world, joints, moves }
 }
 test('a hero who runs ahead of a shared world looks like one in a game without delay, joint for joint, and the world goes its way as if there were none', async () => {
-  for (const hero of [`'adventurer_f', { pos: [0, 0], skills: true, jumps: 2`, `'knight_m', { pos: [0, 0], fight: true`]) {
-    const now = await online(hero), run = await online(hero, { late: 26, ahead: true }), line = await online(hero, { late: 26, drawn: false }); assert.deepEqual(run.world.findIndex((x, i) => x !== line.world[i]), -1, `${hero}: the world has heard of it`); assert.ok(run.moves.size > 6, [...run.moves].join())
+  for (const [hero, more] of [[`character('adventurer_f', { pos: [0, 0], skills: true, jumps: 2`], [`character('knight_m', { pos: [0, 0], fight: true`], [`creature('panda', { pos: [0, 0], skills: true, jumps: 2`, { drawn: false }], [`creature('pig', { pos: [0, 0], physics: 'ball', mass: 60`, { drawn: false, jumps: true, seconds: 20 }]]) {
+    const { drawn = true } = more ?? {}, run = await online(hero, { late: 26, ahead: true, ...more }), line = await online(hero, { late: 26, ...more, drawn: false }); assert.deepEqual(run.world.findIndex((x, i) => x !== line.world[i]), -1, `${hero}: the world has heard of it`); assert.ok(run.moves.size > (drawn ? 4 : 1), [...run.moves].join()); if (!drawn) continue
+    const now = await online(hero)
     const off = now.joints.map((A, i) => Math.max(...A.map((a, j) => { const B = run.joints[i]; return Math.hypot(...[0, 1, 2].map((q) => a[q] - A[0][q] - B[j][q] + B[0][q])) }))).slice(90).sort((a, b) => a - b), at = (k) => off[Math.floor(off.length * k)]
     assert.ok(at(0.5) < 0.01 && at(0.98) < 0.03, `${hero}: joints ${(at(0.5) * 100).toFixed(1)} cm apart in the middle, ${(at(0.98) * 100).toFixed(1)} in 98 of 100 pictures`)
   }

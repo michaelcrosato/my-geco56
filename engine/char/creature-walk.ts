@@ -118,7 +118,6 @@ export interface Manner {
 }
 /** The ways of walkers, for the runner. */
 export function waysOf(e: Walks, own: Manner): Ways {
-  let tried = -1 // the press that the walker has been told of: it keeps it for the ground, and as long as nobody has used it up it counts at a wall too
   const land = (b: Body, hard: number) => { b.jumps = e.jumps - 1; b.hard = Math.max(0, (hard * hard / 58 - 0.17) / 3.4); own.landed(hard) }
   return {
     crisp(b, share) {
@@ -129,7 +128,7 @@ export function waysOf(e: Walks, own: Manner): Ways {
     eager: own.eager, trod: (b) => own.trod?.(b.print), roll: () => own.roll(), rolls: () => own.rolls?.(), slam: () => own.slam?.(), leapt: () => own.leapt?.(), acts: (_b, busy) => own.acts?.(busy), jolt() {},
     jump(b) {
       const w = e.walker!, p = b.pad; if (!e.g.inputs.index.has('jump')) return; w.held = p.down('jump'); w.boost = b.since('pound') <= 0.32 ? 1.35 : 1
-      const asked = p.waits('jump') && p.pressed('jump') !== tried; if (asked) { tried = p.pressed('jump'); if (e.jump()) { p.eat('jump'); own.leapt?.() } } if (own.eases(asked)) w.ease()
+      const asked = p.waits('jump') && p.pressed('jump') !== b.told; if (asked) { b.told = p.pressed('jump'); if (e.jump()) { p.eat('jump'); own.leapt?.() } } if (own.eases(asked)) w.ease()
     },
   }
 }
