@@ -534,6 +534,57 @@
     }
    ]
   },
+  "Around": {
+   "file": "engine/char/motion/move.ts",
+   "doc": "What is near and ahead. Each answer is found when the first move asks for it and kept for the step. It looks ahead by time, never by metres.",
+   "members": [
+    {
+     "name": "ahead",
+     "sig": "ahead(seconds?: number): Wall | null",
+     "doc": ""
+    },
+    {
+     "name": "drop",
+     "sig": "drop(): { y: number; far: number } | null",
+     "doc": "The drop in .12 s, and how far it is to its edge."
+    },
+    {
+     "name": "landing",
+     "sig": "landing(): { t: number; at: V3; out: V3; speed: number; host?: Entity } | null",
+     "doc": "Where this flight ends."
+    },
+    {
+     "name": "lip",
+     "sig": "lip(seconds?: number): Lip | null",
+     "doc": ""
+    },
+    {
+     "name": "roof",
+     "sig": "roof(): number",
+     "doc": "Free height over him in .1 s."
+    },
+    {
+     "name": "side",
+     "sig": "side(s: 0 | 1): Wall | null",
+     "doc": ""
+    },
+    {
+     "name": "thing",
+     "sig": "thing(kind: string): Knob | null",
+     "doc": "The nearest thing of a kind he can reach: 'ladder' 'rope' 'rail' 'pole' 'bar' 'climb' 'use' 'door' …."
+    },
+    {
+     "name": "water",
+     "sig": "water(): { depth: number; top: number } | null",
+     "doc": ""
+    },
+    {
+     "name": "width",
+     "sig": "width(): number",
+     "doc": "Of what he stands on, across his way."
+    }
+   ]
+  },
   "AssetMeta": {
    "file": "engine/core/assets.ts",
    "doc": "What the catalogue says about an asset. Fields that do not apply are left out.",
@@ -2186,7 +2237,7 @@
     },
     {
      "name": "kind",
-     "sig": "kind: BodyKind",
+     "sig": "kind: 'none' | 'static' | 'dynamic' | 'kinematic' | 'sensor'",
      "doc": ""
     },
     {
@@ -3618,7 +3669,7 @@
     {
      "name": "look",
      "sig": "look(at?: Place)",
-     "doc": "Turns its head to a place or an entity. Pass nothing to look ahead again."
+     "doc": "Turns its head to a place or an entity, or ahead again."
     },
     {
      "name": "maxStamina",
@@ -3643,7 +3694,7 @@
     {
      "name": "move",
      "sig": "move(dir: { x: number; z: number }, run?: boolean)",
-     "doc": "Walks or runs in a direction for this step. Call it on every step; length 0..1 sets how fast."
+     "doc": "Walks or runs that way for this step: call it on every one. Length 0..1 sets how fast."
     },
     {
      "name": "pace",
@@ -3676,13 +3727,18 @@
      "doc": "Who steers it."
     },
     {
+     "name": "playing",
+     "sig": "playing(move?: string): string",
+     "doc": "What play() shows now. With a name: that one, if it still plays."
+    },
+    {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
      "doc": "Lets a player steer it, and points their camera at it."
     },
     {
      "name": "push",
-     "sig": "push(v: Vector3)",
+     "sig": "push(v: Vector3 | [number, number, number])",
      "doc": "Adds speed, whatever moves it."
     },
     {
@@ -3698,7 +3754,7 @@
     {
      "name": "rest",
      "sig": "rest: string",
-     "doc": "Move used when standing still, such as 'guard' or 'sit_idle'."
+     "doc": "How it stands about: 'guard', 'sit_idle'."
     },
     {
      "name": "revive",
@@ -3753,7 +3809,7 @@
     {
      "name": "stop",
      "sig": "stop(fade?: number)",
-     "doc": "Ends the move being played."
+     "doc": "Ends what play() shows."
     },
     {
      "name": "strafe",
@@ -3773,12 +3829,12 @@
     {
      "name": "swimming",
      "sig": "swimming: boolean",
-     "doc": "Is it swimming? Deep water carries it with its head out; pressing jump leaps out of it."
+     "doc": "Does deep water carry it? Jump leaps out of it."
     },
     {
      "name": "talk",
      "sig": "talk(seconds?: number, level?: () => number): this",
-     "doc": "Moves its mouth for some seconds, as if talking, and its hands if they are free. level tells how far the mouth is open, 0 to 1."
+     "doc": "Moves its mouth as if talking, and its hands if they are free. level: how far that is open, 0 to 1."
     },
     {
      "name": "target",
@@ -4381,6 +4437,11 @@
      "doc": "What it holds in a place, as a three.js object."
     },
     {
+     "name": "hover",
+     "sig": "hover: number",
+     "doc": "Metres above the ground at which it flies or floats. It may change while it plays: 3 lets it rise, 0 lets it down."
+    },
+    {
      "name": "jump",
      "sig": "jump(): boolean",
      "doc": "Jumps if it stands, or as soon as it lands within a moment. Returns true if it left the ground."
@@ -4456,13 +4517,18 @@
      "doc": "The person who plays it."
     },
     {
+     "name": "playing",
+     "sig": "playing(move?: string): string",
+     "doc": "The move that play() shows now, or nothing. With a name: that one, if it is still playing."
+    },
+    {
      "name": "possess",
      "sig": "possess(p: Player, camera?: CameraMode | CameraOptions | false): this",
      "doc": "Lets a player steer it, and points their camera at it."
     },
     {
      "name": "push",
-     "sig": "push(v: Vector3)",
+     "sig": "push(way: Vector3 | [number, number, number])",
      "doc": "Nothing for physics: 'none': the game moves it, and nothing would stop it again."
     },
     {
@@ -4607,6 +4673,122 @@
     }
    ],
    "up": "Entity"
+  },
+  "Cue": {
+   "file": "engine/char/motion/cue.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "asked",
+     "sig": "asked: number",
+     "doc": "Metres a second he wants to go."
+    },
+    {
+     "name": "body",
+     "sig": "body: Showing",
+     "doc": ""
+    },
+    {
+     "name": "floor",
+     "sig": "floor: { host?: Entity; out: V3; push: V3; grade: number }",
+     "doc": "What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far)."
+    },
+    {
+     "name": "going",
+     "sig": "going: boolean",
+     "doc": "Goes on his own feet."
+    },
+    {
+     "name": "holds",
+     "sig": "holds: Record<LimbName, Hold | null>",
+     "doc": "Holds that matter to play."
+    },
+    {
+     "name": "job",
+     "sig": "job: Showing",
+     "doc": ""
+    },
+    {
+     "name": "jolts",
+     "sig": "jolts: readonly Jolt[]",
+     "doc": "The last four, in no order: see after()."
+    },
+    {
+     "name": "landing",
+     "sig": "landing: { t: number; y: number; speed: number } | null",
+     "doc": "Where this flight ends, or the pull over an edge: in how many seconds, how high, how fast he falls then."
+    },
+    {
+     "name": "look",
+     "sig": "look: V3",
+     "doc": "What he looks at."
+    },
+    {
+     "name": "on",
+     "sig": "on: Stance",
+     "doc": ""
+    },
+    {
+     "name": "phase",
+     "sig": "phase: number",
+     "doc": "Through two steps: 0 the left foot comes down, .5 the right."
+    },
+    {
+     "name": "plays",
+     "sig": "plays: readonly Action[]",
+     "doc": "What play() shows over it."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: V3",
+     "doc": ""
+    },
+    {
+     "name": "push",
+     "sig": "push: V3",
+     "doc": "What changes his speed, m/s²."
+    },
+    {
+     "name": "roof",
+     "sig": "roof: number",
+     "doc": "How low it is over him and just ahead: metres over his feet. Infinity where he does not have to mind his head."
+    },
+    {
+     "name": "steps",
+     "sig": "steps: number",
+     "doc": "Feet that have come down so far."
+    },
+    {
+     "name": "still",
+     "sig": "still: boolean",
+     "doc": "Put there by hand: joins and holds are dropped."
+    },
+    {
+     "name": "tall",
+     "sig": "tall: number",
+     "doc": "Share of his height he takes up."
+    },
+    {
+     "name": "tick",
+     "sig": "tick: number",
+     "doc": ""
+    },
+    {
+     "name": "turn",
+     "sig": "turn: number",
+     "doc": "Radians a second he turns."
+    },
+    {
+     "name": "vel",
+     "sig": "vel: V3",
+     "doc": ""
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": ""
+    }
+   ]
   },
   "Cup": {
    "file": "engine/kit/race/race.ts",
@@ -5376,7 +5558,7 @@
     },
     {
      "name": "emit",
-     "sig": "emit(event: EntityEvent, a?: any)",
+     "sig": "emit(event: EntityEvent, a?: any, b?: any, c?: any)",
      "doc": ""
     },
     {
@@ -5496,7 +5678,7 @@
     },
     {
      "name": "on",
-     "sig": "on(event: EntityEvent, fn: (a: any, b: any) => void): () => void",
+     "sig": "on(event: EntityEvent, fn: (a: any, b: any, c?: any) => void): () => void",
      "doc": "Runs fn whenever the event happens to this entity. Returns a function that stops it."
     },
     {
@@ -7816,6 +7998,11 @@
      "doc": "Reports what the browser finds wrong in a shader, with its lines."
     },
     {
+     "name": "record",
+     "sig": "record(fn: () => T): T",
+     "doc": "A recording from its beginning to its end. Whatever goes wrong in between costs only this one: it is not handed over, and the next begins anew."
+    },
+    {
      "name": "scrap",
      "sig": "scrap(on: { formats: GPUTextureFormat[]; depthFormat?: GPUTextureFormat; samples: number }): GPURenderPassDescriptor",
      "doc": "A scrap of canvas like a target, to try a shader on."
@@ -8041,6 +8228,42 @@
      "name": "under",
      "sig": "under(p: Place): Cell",
      "doc": "The cell a place lies in."
+    }
+   ]
+  },
+  "Grip": {
+   "file": "engine/char/motion/move.ts",
+   "doc": "A place a limb can be on, in the space of its host (metres, whatever its scale), so that it moves with it. Along a line the limb takes the nearest place.",
+   "members": [
+    {
+     "name": "along",
+     "sig": "along: V3",
+     "doc": "The way a line runs."
+    },
+    {
+     "name": "at",
+     "sig": "at: V3",
+     "doc": "Of a plane, which he goes along, it is seen from him instead: x metres from his middle to it, y over his feet, z ahead. So the point slides with him."
+    },
+    {
+     "name": "host",
+     "sig": "host: Entity | Knob",
+     "doc": ""
+    },
+    {
+     "name": "kind",
+     "sig": "kind: 'point' | 'line' | 'plane'",
+     "doc": ""
+    },
+    {
+     "name": "out",
+     "sig": "out: V3",
+     "doc": "Away from the surface."
+    },
+    {
+     "name": "palm",
+     "sig": "palm: Palm",
+     "doc": ""
     }
    ]
   },
@@ -8404,7 +8627,7 @@
     },
     {
      "name": "push",
-     "sig": "push(v: Vector3)",
+     "sig": "push(way: Vector3 | [number, number, number])",
      "doc": "Adds speed: e.push([0, 8, 0])."
     },
     {
@@ -8475,6 +8698,137 @@
    ],
    "up": "Prop"
   },
+  "HeroMove": {
+   "file": "engine/char/motion/move.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "after",
+     "sig": "after: Record<string, [a: number, b: number]>",
+     "doc": "Only in the first a seconds of that move, or b seconds after it."
+    },
+    {
+     "name": "air",
+     "sig": "air: number",
+     "doc": "Share of steering. Its presence makes the move a flight."
+    },
+    {
+     "name": "beats",
+     "sig": "beats: Record<string, number>",
+     "doc": "Its moments in order, in seconds. The last may be Infinity."
+    },
+    {
+     "name": "begin",
+     "sig": "begin(b: Moving)",
+     "doc": ""
+    },
+    {
+     "name": "cut",
+     "sig": "cut: Partial<Record<Act | 'stick' | 'hit', string | number | false>>",
+     "doc": "Exceptions: who may cut in from which beat or second. false: never."
+    },
+    {
+     "name": "end",
+     "sig": "end(b: Moving)",
+     "doc": ""
+    },
+    {
+     "name": "gain",
+     "sig": "gain: number",
+     "doc": ""
+    },
+    {
+     "name": "hands",
+     "sig": "hands: 0 | 1 | 2",
+     "doc": "Hands it needs."
+    },
+    {
+     "name": "keep",
+     "sig": "keep: number",
+     "doc": "Speed as he starts: max(own × keep + gain, least); gain and least in shares of his run. It ends at 1.2 sprint."
+    },
+    {
+     "name": "least",
+     "sig": "least: number",
+     "doc": ""
+    },
+    {
+     "name": "like",
+     "sig": "like: Doing",
+     "doc": "What doing says, and what bodies without this look show."
+    },
+    {
+     "name": "look",
+     "sig": "look: MoveLook",
+     "doc": ""
+    },
+    {
+     "name": "nums",
+     "sig": "nums: Record<string, number>",
+     "doc": "Its numbers, tuned with skills: { slide: { grip: 4 } }; a plain number sets the first."
+    },
+    {
+     "name": "of",
+     "sig": "of: string",
+     "doc": "The word in skills that switches it on."
+    },
+    {
+     "name": "on",
+     "sig": "on: Stance",
+     "doc": "Where he is while it lasts. Left out: on the ground, in the air for a flight. Holding on and lying say so."
+    },
+    {
+     "name": "open",
+     "sig": "open: string",
+     "doc": "From this beat on he is as free as on the ground; with the stick held he is running. Left out: a flight at once, others at their end."
+    },
+    {
+     "name": "rise",
+     "sig": "rise: number",
+     "doc": "Leaves the ground, in jump heights."
+    },
+    {
+     "name": "safe",
+     "sig": "safe: [from: number, to: number]",
+     "doc": "Seconds in which blows miss."
+    },
+    {
+     "name": "say",
+     "sig": "say: string",
+     "doc": "How to do it, in one line with [keys]: docs, sign, How to play."
+    },
+    {
+     "name": "starts",
+     "sig": "starts: Partial<Record<Act, Stance | Stance[]>>",
+     "doc": "Which press starts it where. LAW says who is asked first."
+    },
+    {
+     "name": "step",
+     "sig": "step(b: Moving, dt: number): string | void",
+     "doc": "The name of what follows, or nothing."
+    },
+    {
+     "name": "tall",
+     "sig": "tall: number",
+     "doc": "Share of his height he takes up."
+    },
+    {
+     "name": "tap",
+     "sig": "tap: boolean",
+     "doc": "Let go early: lower."
+    },
+    {
+     "name": "then",
+     "sig": "then: Partial<Record<End, string>>",
+     "doc": "What follows."
+    },
+    {
+     "name": "when",
+     "sig": "when(b: Moving): string | void",
+     "doc": "Nothing: go. A few words: why not."
+    }
+   ]
+  },
   "Hideout": {
    "file": "engine/kit/hide.ts",
    "doc": "A place to hide in.",
@@ -8498,6 +8852,27 @@
      "name": "who",
      "sig": "who: Character",
      "doc": "Who is inside."
+    }
+   ]
+  },
+  "Hold": {
+   "file": "engine/char/motion/cue.ts",
+   "doc": "A limb that is on something or on its way there.",
+   "members": [
+    {
+     "name": "from",
+     "sig": "from: number",
+     "doc": "The step on which it set out."
+    },
+    {
+     "name": "grip",
+     "sig": "grip: Grip",
+     "doc": ""
+    },
+    {
+     "name": "way",
+     "sig": "way: number",
+     "doc": "Seconds the way takes."
     }
    ]
   },
@@ -9033,6 +9408,48 @@
      "name": "usesPointer",
      "sig": "usesPointer: boolean",
      "doc": ""
+    }
+   ]
+  },
+  "Jolt": {
+   "file": "engine/char/motion/cue.ts",
+   "doc": "A knock, which the body answers with its springs.",
+   "members": [
+    {
+     "name": "from",
+     "sig": "from: V3",
+     "doc": "The speed it met him with, m/s."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: string",
+     "doc": "'jump' 'land' 'pound' 'rise' 'hit' …."
+    },
+    {
+     "name": "n",
+     "sig": "n: number",
+     "doc": "They are counted: a look has seen those up to a number."
+    },
+    {
+     "name": "power",
+     "sig": "power: number",
+     "doc": "For a landing 1 is what puts a hand to the ground, for a blow all of his health."
+    }
+   ]
+  },
+  "Knob": {
+   "file": "engine/char/motion/move.ts",
+   "doc": "Something with a place of its own on a pooled thing: the latch of a door leaf, a lever.",
+   "members": [
+    {
+     "name": "e",
+     "sig": "e: Entity",
+     "doc": ""
+    },
+    {
+     "name": "matrix",
+     "sig": "matrix(drawn: boolean): ArrayLike<number>",
+     "doc": "From its own space to the world, 16 numbers: where the picture has it (drawn, in frames), else where the rules have it (in steps)."
     }
    ]
   },
@@ -9838,6 +10255,37 @@
     }
    ]
   },
+  "Lip": {
+   "file": "engine/char/motion/move.ts",
+   "doc": "An edge he could hang on.",
+   "members": [
+    {
+     "name": "along",
+     "sig": "along: V3",
+     "doc": ""
+    },
+    {
+     "name": "at",
+     "sig": "at: V3",
+     "doc": ""
+    },
+    {
+     "name": "host",
+     "sig": "host: Entity",
+     "doc": ""
+    },
+    {
+     "name": "out",
+     "sig": "out: V3",
+     "doc": ""
+    },
+    {
+     "name": "y",
+     "sig": "y: number",
+     "doc": "Height of the edge in the world."
+    }
+   ]
+  },
   "List": {
    "file": "engine/gpu/work.ts",
    "doc": "A buffer in a shader: what it is in WGSL ('array<vec4f>'), and whether the shader writes to it.",
@@ -10560,6 +11008,77 @@
    ],
    "up": "Entity"
   },
+  "MoveLook": {
+   "file": "engine/char/motion/move.ts",
+   "doc": "How a move looks. Read in frames only.",
+   "members": [
+    {
+     "name": "by",
+     "sig": "by: 'time' | 'way' | 'rise' | ((c: Cue, b: { readonly hip: number }) => number)",
+     "doc": "What drives the clip. rise: his speed upwards. A function says how far through it is, 0..1; b: his measures in metres."
+    },
+    {
+     "name": "clip",
+     "sig": "clip: string | ((c: Cue) => string)",
+     "doc": ""
+    },
+    {
+     "name": "cut",
+     "sig": "cut: [number, number] | Record<string, [number, number]>",
+     "doc": "Seconds of the clip, for the whole move or for each beat: so hand, sound and picture meet."
+    },
+    {
+     "name": "face",
+     "sig": "face: string",
+     "doc": ""
+    },
+    {
+     "name": "feet",
+     "sig": "feet: 'hold' | 'free'",
+     "doc": ""
+    },
+    {
+     "name": "hips",
+     "sig": "hips: 'clip' | 'level' | 'way' | number",
+     "doc": "level: without the height and travel recorded in it. way: as high over the place where he ends up as they were then. A number: as recorded, but so many metres higher for somebody 1.78 m tall, or lower below 0."
+    },
+    {
+     "name": "join",
+     "sig": "join: number",
+     "doc": "Seconds the join takes, instead of .2 for each metre."
+    },
+    {
+     "name": "palm",
+     "sig": "palm: Palm",
+     "doc": ""
+    },
+    {
+     "name": "part",
+     "sig": "part: 'all' | 'arms' | 'arm' | 'legs' | 'head'",
+     "doc": ""
+    },
+    {
+     "name": "side",
+     "sig": "side: 'foot' | 'hand' | 'wall' | 'turn'",
+     "doc": "Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn."
+    },
+    {
+     "name": "stance",
+     "sig": "stance: string",
+     "doc": "A pose by hand from stances.ts, alone or over the clip for the parts it names."
+    },
+    {
+     "name": "tilt",
+     "sig": "tilt(c: Cue, out: V3)",
+     "doc": ""
+    },
+    {
+     "name": "turn",
+     "sig": "turn: { axis: 'x' | 'y' | 'z'; rounds: number; by?: number }",
+     "doc": "Whole turns by formula, done after a share of the flight."
+    }
+   ]
+  },
   "Moved": {
    "file": "engine/render/moved.ts",
    "doc": "",
@@ -10573,6 +11092,177 @@
      "name": "tell",
      "sig": "tell(eye: Vector3, to: Vector4[])",
      "doc": "Writes down the nearest of them for an eye: the middle and half the width, how far it came and half the height. A width of 0 ends the list."
+    }
+   ]
+  },
+  "Moving": {
+   "file": "engine/char/motion/move.ts",
+   "doc": "All that the rule of a move may see and do. It knows no camera, bone, picture quality or clock, so a move cannot read one by accident.",
+   "members": [
+    {
+     "name": "around",
+     "sig": "around: Around",
+     "doc": ""
+    },
+    {
+     "name": "at",
+     "sig": "at(beat: string): boolean",
+     "doc": "True on the one step on which that beat begins."
+    },
+    {
+     "name": "beat",
+     "sig": "beat: string",
+     "doc": ""
+    },
+    {
+     "name": "drop",
+     "sig": "drop(limb?: LimbName | 'hands')",
+     "doc": ""
+    },
+    {
+     "name": "e",
+     "sig": "e: Nimble",
+     "doc": "For what is not here."
+    },
+    {
+     "name": "fly",
+     "sig": "fly(steer: number)",
+     "doc": ""
+    },
+    {
+     "name": "free",
+     "sig": "free: number",
+     "doc": "Free hands."
+    },
+    {
+     "name": "glide",
+     "sig": "glide(grip: number, steer?: number)",
+     "doc": "Loses grip m/s each second, bent by a share of the stick."
+    },
+    {
+     "name": "go",
+     "sig": "go(share?: number)",
+     "doc": "By the stick, as on open ground."
+    },
+    {
+     "name": "grip",
+     "sig": "grip: Grip",
+     "doc": "What he took hold of. The next move has it too: never look for a thing twice."
+    },
+    {
+     "name": "h",
+     "sig": "h: number",
+     "doc": "His height, and half his width."
+    },
+    {
+     "name": "hold",
+     "sig": "hold(limb: LimbName | 'hands' | 'near', at: Grip, seconds: number)",
+     "doc": "near: the hand that is closer."
+    },
+    {
+     "name": "jolt",
+     "sig": "jolt(kind: string, power: number, from?: V3)",
+     "doc": ""
+    },
+    {
+     "name": "leap",
+     "sig": "leap(rise: number, speed?: number, yaw?: number)",
+     "doc": "Up by so many jump heights, on at a speed."
+    },
+    {
+     "name": "n",
+     "sig": "n: Record<string, number>",
+     "doc": "This move's numbers, as the game set them."
+    },
+    {
+     "name": "on",
+     "sig": "on: Stance",
+     "doc": ""
+    },
+    {
+     "name": "once",
+     "sig": "once(): boolean",
+     "doc": "Not yet on this flight."
+    },
+    {
+     "name": "pad",
+     "sig": "pad: Wishes",
+     "doc": ""
+    },
+    {
+     "name": "pos",
+     "sig": "pos: V3",
+     "doc": ""
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": ""
+    },
+    {
+     "name": "run",
+     "sig": "run: number",
+     "doc": ""
+    },
+    {
+     "name": "safe",
+     "sig": "safe(seconds: number)",
+     "doc": "Blows miss him for so long."
+    },
+    {
+     "name": "since",
+     "sig": "since(move: string): number",
+     "doc": "Seconds since that move ended; 0 while it lasts."
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": "Flat, m/s."
+    },
+    {
+     "name": "sprint",
+     "sig": "sprint: number",
+     "doc": ""
+    },
+    {
+     "name": "stay",
+     "sig": "stay(to: V3, u?: number)",
+     "doc": "Put there, past Mover; follows the host of his grip."
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": "Seconds in this move, its beat, and how far through that, 0..1."
+    },
+    {
+     "name": "tall",
+     "sig": "tall(share: number)",
+     "doc": "Share of his height he takes up."
+    },
+    {
+     "name": "tell",
+     "sig": "tell(event: string, x?: unknown)",
+     "doc": "An event that games hear."
+    },
+    {
+     "name": "u",
+     "sig": "u: number",
+     "doc": ""
+    },
+    {
+     "name": "vel",
+     "sig": "vel: V3",
+     "doc": ""
+    },
+    {
+     "name": "walk",
+     "sig": "walk: number",
+     "doc": "His own numbers: moves are shares of them."
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": ""
     }
    ]
   },
@@ -10903,6 +11593,138 @@
      "doc": "Why the last attempt failed or the room closed, in words for the player."
     }
    ]
+  },
+  "Nimble": {
+   "file": "engine/char/skills.ts",
+   "doc": "What the moves need to know about a body. Characters, creatures and heroes have it.",
+   "members": [
+    {
+     "name": "airControl",
+     "sig": "airControl: number",
+     "doc": ""
+    },
+    {
+     "name": "blocking",
+     "sig": "blocking: boolean",
+     "doc": ""
+    },
+    {
+     "name": "burst",
+     "sig": "burst: { v: Vector3; t: number; total: number; drag: number }",
+     "doc": "What carries it for a moment: a dash, the step of a blow."
+    },
+    {
+     "name": "charging",
+     "sig": "charging: number",
+     "doc": ""
+    },
+    {
+     "name": "crouching",
+     "sig": "crouching: boolean",
+     "doc": ""
+    },
+    {
+     "name": "grounded",
+     "sig": "grounded: boolean",
+     "doc": ""
+    },
+    {
+     "name": "height",
+     "sig": "height: number",
+     "doc": ""
+    },
+    {
+     "name": "jumpHeight",
+     "sig": "jumpHeight: number",
+     "doc": ""
+    },
+    {
+     "name": "jumpUp",
+     "sig": "jumpUp(height?: number, how?: string): boolean",
+     "doc": "Leaves the ground."
+    },
+    {
+     "name": "jumps",
+     "sig": "jumps: number",
+     "doc": ""
+    },
+    {
+     "name": "pace",
+     "sig": "pace: number",
+     "doc": ""
+    },
+    {
+     "name": "pacing",
+     "sig": "pacing: number",
+     "doc": ""
+    },
+    {
+     "name": "player",
+     "sig": "player: Player",
+     "doc": ""
+    },
+    {
+     "name": "radius",
+     "sig": "radius: number",
+     "doc": ""
+    },
+    {
+     "name": "rooted",
+     "sig": "rooted: number",
+     "doc": ""
+    },
+    {
+     "name": "skills",
+     "sig": "skills: Skills",
+     "doc": ""
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": ""
+    },
+    {
+     "name": "sprintSpeed",
+     "sig": "sprintSpeed: number",
+     "doc": ""
+    },
+    {
+     "name": "sprinting",
+     "sig": "sprinting: boolean",
+     "doc": ""
+    },
+    {
+     "name": "steers",
+     "sig": "steers: boolean",
+     "doc": ""
+    },
+    {
+     "name": "strafe",
+     "sig": "strafe: boolean",
+     "doc": ""
+    },
+    {
+     "name": "swimming",
+     "sig": "swimming: boolean",
+     "doc": ""
+    },
+    {
+     "name": "turnRate",
+     "sig": "turnRate: number",
+     "doc": ""
+    },
+    {
+     "name": "walkSpeed",
+     "sig": "walkSpeed: number",
+     "doc": ""
+    },
+    {
+     "name": "wish",
+     "sig": "wish: Vector3",
+     "doc": "Where it wants to go, length 0..1."
+    }
+   ],
+   "up": "Entity"
   },
   "OpenScreen": {
    "file": "engine/ui/screen.ts",
@@ -14486,6 +15308,57 @@
    ],
    "up": "Entity"
   },
+  "Showing": {
+   "file": "engine/char/motion/cue.ts",
+   "doc": "A move as it stands now.",
+   "members": [
+    {
+     "name": "beat",
+     "sig": "beat: string",
+     "doc": "Its moment, and how far through that, 0..1."
+    },
+    {
+     "name": "clip",
+     "sig": "clip: string",
+     "doc": "A clip in place of the move's own: how he stands about, what a game chose."
+    },
+    {
+     "name": "loop",
+     "sig": "loop: boolean",
+     "doc": "Goes round and round."
+    },
+    {
+     "name": "move",
+     "sig": "move: HeroMove",
+     "doc": ""
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "seconds",
+     "sig": "seconds: number",
+     "doc": ""
+    },
+    {
+     "name": "side",
+     "sig": "side: 0 | 1",
+     "doc": "The foot, the hand, the side of the wall or of the turn it goes by."
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": "Seconds it has lasted, and how many it takes in all: Infinity when something else ends it."
+    },
+    {
+     "name": "u",
+     "sig": "u: number",
+     "doc": ""
+    }
+   ]
+  },
   "Shown": {
    "file": "engine/kit/actor.ts",
    "doc": "What a frame function sees: the actor itself, or its ghost with what was written down.",
@@ -14663,6 +15536,16 @@
    "doc": "",
    "members": [
     {
+     "name": "attack",
+     "sig": "attack: SkillValue",
+     "doc": ""
+    },
+    {
+     "name": "climb",
+     "sig": "climb: SkillValue",
+     "doc": ""
+    },
+    {
      "name": "dash",
      "sig": "dash(): boolean",
      "doc": "Dashes: along the ground, or in the air; in side-scrollers eight ways."
@@ -14673,19 +15556,29 @@
      "doc": "Dashes before it must land again."
     },
     {
+     "name": "dive",
+     "sig": "dive: SkillValue",
+     "doc": ""
+    },
+    {
      "name": "doing",
      "sig": "doing: Doing",
      "doc": ""
     },
     {
-     "name": "duck",
-     "sig": "duck(on: boolean): boolean",
-     "doc": "Makes itself small, or stands up again if there is room. Returns whether it is small."
+     "name": "e",
+     "sig": "e: Nimble",
+     "doc": ""
+    },
+    {
+     "name": "falls",
+     "sig": "falls: SkillValue",
+     "doc": ""
     },
     {
      "name": "glide",
-     "sig": "glide: boolean | number",
-     "doc": "Press jump again in the air and hold it: sails down slowly. A number is the most seconds for each flight."
+     "sig": "glide: SkillValue",
+     "doc": ""
     },
     {
      "name": "glider",
@@ -14693,14 +15586,29 @@
      "doc": "Colour of the cloth it glides under. People have one by themselves (false: none); your own models get one when you set a colour."
     },
     {
+     "name": "hands",
+     "sig": "hands: SkillValue",
+     "doc": ""
+    },
+    {
+     "name": "learn",
+     "sig": "learn(name: string, v?: SkillValue | HeroMove, where?: string): this",
+     "doc": "Switches a word or a move on or off, gives it numbers, or brings a move of your own: hero.skills.learn('cartwheel', { say, like, starts, beats, look }). For words, hero.skills.glide = true does the same."
+    },
+    {
      "name": "ledge",
-     "sig": "ledge: boolean",
-     "doc": "Hangs on edges, pulls itself up, moves along them."
+     "sig": "ledge: SkillValue",
+     "doc": ""
     },
     {
      "name": "lift",
      "sig": "lift: number",
      "doc": "Set on a step by a rising wind: metres per second a glider goes up."
+    },
+    {
+     "name": "low",
+     "sig": "low: SkillValue",
+     "doc": ""
     },
     {
      "name": "plane",
@@ -14709,8 +15617,8 @@
     },
     {
      "name": "pound",
-     "sig": "pound: boolean | number",
-     "doc": "Crouch in the air: crashes down. A number is the damage it does around it (true: 20)."
+     "sig": "pound: SkillValue",
+     "doc": ""
     },
     {
      "name": "rate",
@@ -14718,14 +15626,9 @@
      "doc": "How fast it climbs or slides along."
     },
     {
-     "name": "read",
-     "sig": "read(p: Player): boolean",
-     "doc": "Reads the player's wishes for this step. Returns true if jumping, rolling and dashing are taken care of."
-    },
-    {
      "name": "slide",
-     "sig": "slide: boolean",
-     "doc": "Crouch while running: slides under low things and on into a long jump."
+     "sig": "slide: SkillValue",
+     "doc": ""
     },
     {
      "name": "span",
@@ -14738,29 +15641,29 @@
      "doc": "Is it in the middle of a move that is not plain walking, jumping or falling?"
     },
     {
-     "name": "spring",
-     "sig": "spring: 1 | 1.35",
-     "doc": "A jump right after a pound goes higher."
-    },
-    {
      "name": "state",
      "sig": "state: Doing | ''",
      "doc": "The special move it is making, or nothing."
     },
     {
-     "name": "step",
-     "sig": "step(dt: number): boolean",
-     "doc": "One step. Returns true when the body has been moved here, false when it walks, jumps and falls as usual."
-    },
-    {
      "name": "stomp",
-     "sig": "stomp: boolean | number",
-     "doc": "Landing on enemies hurts them and bounces it up. A number is the damage (true: 20)."
+     "sig": "stomp: SkillValue",
+     "doc": ""
     },
     {
      "name": "stop",
      "sig": "stop()",
      "doc": "Lets go of whatever it holds on to."
+    },
+    {
+     "name": "swim",
+     "sig": "swim: SkillValue",
+     "doc": ""
+    },
+    {
+     "name": "swing",
+     "sig": "swing: SkillValue",
+     "doc": ""
     },
     {
      "name": "t",
@@ -14773,14 +15676,29 @@
      "doc": "Which way it leans on a rail or a wall: -1 to 1."
     },
     {
+     "name": "tricks",
+     "sig": "tricks: SkillValue",
+     "doc": ""
+    },
+    {
      "name": "turn",
      "sig": "turn(x: number, z: number, dt: number, rate?: number)",
      "doc": "Turns the body to a direction. In side-scrollers it turns past the player's eyes, not away from them."
     },
     {
+     "name": "vault",
+     "sig": "vault: SkillValue",
+     "doc": ""
+    },
+    {
      "name": "wall",
-     "sig": "wall: boolean",
-     "doc": "Slides down walls it leans on, and jumps off them."
+     "sig": "wall: SkillValue",
+     "doc": ""
+    },
+    {
+     "name": "wallrun",
+     "sig": "wallrun: SkillValue",
+     "doc": ""
     }
    ]
   },
@@ -17302,6 +18220,27 @@
     }
    ]
   },
+  "V3": {
+   "file": "engine/char/motion/move.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "x",
+     "sig": "x: number",
+     "doc": ""
+    },
+    {
+     "name": "y",
+     "sig": "y: number",
+     "doc": ""
+    },
+    {
+     "name": "z",
+     "sig": "z: number",
+     "doc": ""
+    }
+   ]
+  },
   "Vehicle": {
    "file": "engine/kit/vehicle.ts",
    "doc": "Something to drive, ride, sail or fly.",
@@ -17736,6 +18675,42 @@
     }
    ]
   },
+  "Wall": {
+   "file": "engine/char/motion/move.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: V3",
+     "doc": ""
+    },
+    {
+     "name": "gap",
+     "sig": "gap: number",
+     "doc": "Metres to it."
+    },
+    {
+     "name": "host",
+     "sig": "host: Entity",
+     "doc": ""
+    },
+    {
+     "name": "out",
+     "sig": "out: V3",
+     "doc": ""
+    },
+    {
+     "name": "room",
+     "sig": "room: number",
+     "doc": "Free height over that."
+    },
+    {
+     "name": "top",
+     "sig": "top: number",
+     "doc": "Height of its top over his feet."
+    }
+   ]
+  },
   "Water": {
    "file": "engine/world/water.ts",
    "doc": "One body of water.",
@@ -17963,6 +18938,67 @@
      "name": "rows",
      "sig": "rows: [string, number][]",
      "doc": "Numbers that each copy has for itself, by name, and how many: they lie in rows of its own, and a shader reads them like any attribute."
+    }
+   ]
+  },
+  "Wishes": {
+   "file": "engine/char/motion/move.ts",
+   "doc": "What he is asked to do. Read on every step, whatever he does, so that no press is ever stale.",
+   "members": [
+    {
+     "name": "down",
+     "sig": "down(a: Act): boolean",
+     "doc": ""
+    },
+    {
+     "name": "eat",
+     "sig": "eat(a: Act)",
+     "doc": ""
+    },
+    {
+     "name": "fresh",
+     "sig": "fresh: boolean",
+     "doc": "Pushed anew since the move began."
+    },
+    {
+     "name": "press",
+     "sig": "press(a: Act)",
+     "doc": "Presses it for him: brains, stories, tests."
+    },
+    {
+     "name": "push",
+     "sig": "push: number",
+     "doc": "How far the stick is pushed, 0..1."
+    },
+    {
+     "name": "since",
+     "sig": "since(a: Act): number",
+     "doc": "Seconds since it went down."
+    },
+    {
+     "name": "sprint",
+     "sig": "sprint: number",
+     "doc": "0..1, by the travel of the trigger."
+    },
+    {
+     "name": "turn",
+     "sig": "turn: number",
+     "doc": "Radians from his course to the stick."
+    },
+    {
+     "name": "waits",
+     "sig": "waits(a: Act): boolean",
+     "doc": "Pressed, young enough and not used up. Asking does not eat."
+    },
+    {
+     "name": "way",
+     "sig": "way: V3",
+     "doc": "Where it points in the world."
+    },
+    {
+     "name": "whirl",
+     "sig": "whirl: number",
+     "doc": "Turns of the stick in the last .55 s."
     }
    ]
   },
@@ -18298,7 +19334,7 @@
      "doc": "Length of a line or cone, radius of a blast, jumps of a chain."
     },
     "at": {
-     "type": "'any' | 'free' | 'foe' | 'friend' | 'self' | 'fallen'",
+     "type": "'free' | 'any' | 'foe' | 'friend' | 'self' | 'fallen'",
      "optional": true,
      "doc": "Who or what may be chosen. Default 'foe', or 'friend' for heal, shield, cure, again, 'fallen' for raise, 'free' squares for leap, put and summon, 'self' with reach 0."
     },
@@ -18503,7 +19539,7 @@
      "doc": "Icon for the touch button."
     },
     "touch": {
-     "type": "false | 'small' | 'big' | 'stick'",
+     "type": "false | 'big' | 'small' | 'stick'",
      "optional": true,
      "doc": "On touch: 'big' for a main thumb button, 'small' for the others, 'stick' to do it with the move stick (drive, sprint), false for no button."
     },
@@ -18779,7 +19815,7 @@
      "doc": "Icon over the mark."
     },
     "shape": {
-     "type": "'cone' | 'circle' | 'line'",
+     "type": "'circle' | 'cone' | 'line'",
      "optional": true,
      "doc": "'circle' a round place, 'line' a lane that begins at whoever aims, 'cone' a fan before them. Default 'circle'.",
      "from": "AimOptions"
@@ -18803,7 +19839,7 @@
      "from": "AimOptions"
     },
     "from": {
-     "type": "Place | Entity",
+     "type": "Entity | Place",
      "optional": true,
      "doc": "Where it starts: somebody, or a place. Default whoever aims.",
      "from": "AimOptions"
@@ -18856,7 +19892,7 @@
    "doc": "",
    "props": {
     "shape": {
-     "type": "'cone' | 'circle' | 'line'",
+     "type": "'circle' | 'cone' | 'line'",
      "optional": true,
      "doc": "'circle' a round place, 'line' a lane that begins at whoever aims, 'cone' a fan before them. Default 'circle'."
     },
@@ -18876,7 +19912,7 @@
      "doc": "Metres from whoever aims to the middle of a circle, at most. Default 12; on a board, where nobody stands, as far as it goes."
     },
     "from": {
-     "type": "Place | Entity",
+     "type": "Entity | Place",
      "optional": true,
      "doc": "Where it starts: somebody, or a place. Default whoever aims."
     },
@@ -19477,7 +20513,7 @@
      "from": "BattleRulesOptions"
     },
     "wind": {
-     "type": "'none' | 'left' | 'right' | 'near' | 'far'",
+     "type": "'left' | 'right' | 'none' | 'near' | 'far'",
      "optional": true,
      "doc": "Where the wind blows to: 'far' 'near' 'left' 'right', or 'none'. Fire and smoke go with it.",
      "from": "BattleRulesOptions"
@@ -19580,7 +20616,7 @@
      "doc": "What the ready fighters look like: 'fantasy' 'modern' 'space' 'animals'."
     },
     "wind": {
-     "type": "'none' | 'left' | 'right' | 'near' | 'far'",
+     "type": "'left' | 'right' | 'none' | 'near' | 'far'",
      "optional": true,
      "doc": "Where the wind blows to: 'far' 'near' 'left' 'right', or 'none'. Fire and smoke go with it."
     },
@@ -19805,7 +20841,7 @@
    "doc": "How something takes part in physics.",
    "props": {
     "body": {
-     "type": "BodyKind",
+     "type": "'none' | 'static' | 'dynamic' | 'kinematic' | 'sensor'",
      "optional": true,
      "doc": "'static' never moves, 'dynamic' falls and gets pushed, 'kinematic' is moved by your code and pushes others, 'sensor' only reports touches, 'none' is not there at all."
     },
@@ -21204,10 +22240,16 @@
      "doc": "Always faces where the camera looks and steps sideways, as in shooters.",
      "from": "HeroOptions"
     },
-    "skills": {
-     "type": "boolean | Skill[] | SkillsOptions",
+    "handling": {
+     "type": "HandlingOptions | 'flow' | 'crisp'",
      "optional": true,
-     "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true.",
+     "doc": "How it answers the stick. 'flow': gathers speed, turns in arcs, skids when it is thrown about, keeps its speed in the air; the default for whoever a player steers in third person. 'crisp': there at once; the default for all others: strafing, first person, seen from the side or from above, not played. Numbers tune 'flow': { gather: 30, turn: 10 }.",
+     "from": "HeroOptions"
+    },
+    "skills": {
+     "type": "boolean | SkillsOptions | Skill[]",
+     "optional": true,
+     "doc": "What it can do: true for everything, or words: ['wall', 'tricks', 'dive'], or an object: { all: true, glide: false, slide: { grip: 4 } }. Change it while playing: hero.skills.glide = true.",
      "from": "HeroOptions"
     },
     "plane": {
@@ -21625,7 +22667,7 @@
      "doc": "Form of the body."
     },
     "plan": {
-     "type": "'fly' | 'biped' | 'quadruped' | 'float' | 'hop' | 'swim' | 'crawl'",
+     "type": "'fly' | 'swim' | 'biped' | 'quadruped' | 'float' | 'hop' | 'crawl'",
      "optional": true,
      "doc": "How it stands and gets about."
     },
@@ -21675,7 +22717,7 @@
      "doc": ""
     },
     "antennae": {
-     "type": "'none' | 'ball' | 'thin' | 'glow' | 'single'",
+     "type": "'none' | 'thin' | 'ball' | 'glow' | 'single'",
      "optional": true,
      "doc": ""
     },
@@ -21760,7 +22802,7 @@
      "doc": "What it seems to be made of."
     },
     "hat": {
-     "type": "'none' | 'top' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
+     "type": "'top' | 'none' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
      "optional": true,
      "doc": ""
     },
@@ -21830,7 +22872,7 @@
      "doc": "What to carry: a library model or one of your own for the right hand, or { right, left, back, head }."
     },
     "physics": {
-     "type": "'none' | 'ball' | 'walk'",
+     "type": "'none' | 'walk' | 'ball'",
      "optional": true,
      "doc": "'walk' keeps to the ground and slides along walls. 'ball' has weight and momentum and bounces off others, for bumping games. 'none' is a model you move yourself."
     },
@@ -21984,10 +23026,16 @@
      "doc": "Always faces where the camera looks and steps sideways, as in shooters.",
      "from": "HeroOptions"
     },
-    "skills": {
-     "type": "boolean | Skill[] | SkillsOptions",
+    "handling": {
+     "type": "HandlingOptions | 'flow' | 'crisp'",
      "optional": true,
-     "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true.",
+     "doc": "How it answers the stick. 'flow': gathers speed, turns in arcs, skids when it is thrown about, keeps its speed in the air; the default for whoever a player steers in third person. 'crisp': there at once; the default for all others: strafing, first person, seen from the side or from above, not played. Numbers tune 'flow': { gather: 30, turn: 10 }.",
+     "from": "HeroOptions"
+    },
+    "skills": {
+     "type": "boolean | SkillsOptions | Skill[]",
+     "optional": true,
+     "doc": "What it can do: true for everything, or words: ['wall', 'tricks', 'dive'], or an object: { all: true, glide: false, slide: { grip: 4 } }. Change it while playing: hero.skills.glide = true.",
      "from": "HeroOptions"
     },
     "plane": {
@@ -22027,7 +23075,7 @@
      "from": "CreatureLookOptions"
     },
     "plan": {
-     "type": "'fly' | 'biped' | 'quadruped' | 'float' | 'hop' | 'swim' | 'crawl'",
+     "type": "'fly' | 'swim' | 'biped' | 'quadruped' | 'float' | 'hop' | 'crawl'",
      "optional": true,
      "doc": "How it stands and gets about.",
      "from": "CreatureLookOptions"
@@ -22087,7 +23135,7 @@
      "from": "CreatureLookOptions"
     },
     "antennae": {
-     "type": "'none' | 'ball' | 'thin' | 'glow' | 'single'",
+     "type": "'none' | 'thin' | 'ball' | 'glow' | 'single'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -22189,7 +23237,7 @@
      "from": "CreatureLookOptions"
     },
     "hat": {
-     "type": "'none' | 'top' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
+     "type": "'top' | 'none' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -23148,7 +24196,7 @@
    "doc": "",
    "props": {
     "at": {
-     "type": "Place | Entity",
+     "type": "Entity | Place",
      "optional": true,
      "doc": "The vehicle it belongs to, or a place."
     },
@@ -24043,7 +25091,7 @@
      "doc": "A mark on the ground instead: scorch crack splat ring wave blob … (docs: fx)."
     },
     "beam": {
-     "type": "'lightning' | 'laser' | 'flow'",
+     "type": "'flow' | 'lightning' | 'laser'",
      "optional": true,
      "doc": "A beam instead, h metres long, coming down the effect's direction. size is its width."
     },
@@ -24138,7 +25186,7 @@
      "doc": "Eats its shape away, over its life, 0..1."
     },
     "shape": {
-     "type": "'box' | 'ball' | 'ring' | 'body' | 'line' | 'shell' | 'disc'",
+     "type": "'body' | 'box' | 'ring' | 'line' | 'ball' | 'shell' | 'disc'",
      "optional": true,
      "doc": "Where they start: in a ball, on its shell, on a disc or ring around the direction, along a line, in a box, or on the body it follows."
     },
@@ -24373,7 +25421,7 @@
      "doc": "Keep it running. Default: only effects made to last do."
     },
     "to": {
-     "type": "Place | Entity",
+     "type": "Entity | Place",
      "optional": true,
      "doc": "Where the particles fly to in the end: coins to a player, energy to a sword."
     },
@@ -24547,21 +25595,6 @@
      "optional": true,
      "doc": "The loading screen: tips, a logo, other words, CSS, in plain texts."
     },
-    "physics": {
-     "type": "boolean",
-     "optional": true,
-     "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where it sees nothing with a body; true keeps it."
-    },
-    "look": {
-     "type": "LookName",
-     "optional": true,
-     "doc": "Art direction: the picture, the light and the style of the interface together (docs: looks)."
-    },
-    "post": {
-     "type": "Partial<PostSettings>",
-     "optional": true,
-     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
-    },
     "music": {
      "type": "string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>",
      "optional": true,
@@ -24581,6 +25614,16 @@
      "type": "Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>",
      "optional": true,
      "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
+    },
+    "look": {
+     "type": "LookName",
+     "optional": true,
+     "doc": "Art direction: the picture, the light and the style of the interface together (docs: looks)."
+    },
+    "post": {
+     "type": "Partial<PostSettings>",
+     "optional": true,
+     "doc": "Fine changes to the look's picture, e.g. { bloom: 0.8 }."
     },
     "fair": {
      "type": "boolean | FairOptions",
@@ -24631,6 +25674,11 @@
      "type": "number | PlayersOptions",
      "optional": true,
      "doc": "One player if left out."
+    },
+    "physics": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where it sees nothing with a body; true keeps it."
     },
     "town": {
      "type": "true | TownOptions",
@@ -25439,6 +26487,36 @@
     }
    }
   },
+  "HandlingOptions": {
+   "doc": "Numbers of the way he answers the stick. m/s² are those of somebody who runs 5.5 m/s; whoever runs faster gets more.",
+   "props": {
+    "gather": {
+     "type": "number",
+     "optional": true,
+     "doc": "m/s² with which he gathers speed. Default 22: he runs after a quarter of a second."
+    },
+    "stop": {
+     "type": "number",
+     "optional": true,
+     "doc": "m/s² with which he stops when the stick is let go. Default 24."
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radians a second he turns at a run. Default 8; standing it is more, at a sprint less."
+    },
+    "skid": {
+     "type": "number",
+     "optional": true,
+     "doc": "m/s² with which he brakes when the stick is thrown about. Default 26."
+    },
+    "air": {
+     "type": "number",
+     "optional": true,
+     "doc": "m/s² the stick adds in the air. Default 16."
+    }
+   }
+  },
   "HazardOptions": {
    "doc": "",
    "props": {
@@ -25582,10 +26660,15 @@
      "optional": true,
      "doc": "Always faces where the camera looks and steps sideways, as in shooters."
     },
-    "skills": {
-     "type": "boolean | Skill[] | SkillsOptions",
+    "handling": {
+     "type": "HandlingOptions | 'flow' | 'crisp'",
      "optional": true,
-     "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true."
+     "doc": "How it answers the stick. 'flow': gathers speed, turns in arcs, skids when it is thrown about, keeps its speed in the air; the default for whoever a player steers in third person. 'crisp': there at once; the default for all others: strafing, first person, seen from the side or from above, not played. Numbers tune 'flow': { gather: 30, turn: 10 }."
+    },
+    "skills": {
+     "type": "boolean | SkillsOptions | Skill[]",
+     "optional": true,
+     "doc": "What it can do: true for everything, or words: ['wall', 'tricks', 'dive'], or an object: { all: true, glide: false, slide: { grip: 4 } }. Change it while playing: hero.skills.glide = true."
     },
     "plane": {
      "type": "false | 'x' | 'z'",
@@ -26117,7 +27200,7 @@
      "doc": "Where it is to be done: a thing, somebody, a place, a tag for the nearest one, or a function that says so at any time. g.guide leads there until the goal is another. null: to find it is the game."
     },
     "of": {
-     "type": "string | (Place | Entity)[]",
+     "type": "string | (Entity | Place)[]",
      "optional": true,
      "doc": "What it is about, if that is several: a tag, a list of entities or a list of places. What is left gets a sign, the nearest one also from the edge of the screen, and the goal counts them."
     },
@@ -26382,7 +27465,7 @@
      "doc": "Default 'top'."
     },
     "size": {
-     "type": "'small' | 'big' | 'normal' | 'huge'",
+     "type": "'big' | 'small' | 'normal' | 'huge'",
      "optional": true,
      "doc": "Default 'normal'."
     },
@@ -28067,7 +29150,7 @@
      "doc": "Who plays, or several of whom each piece takes one: strings cello pizzicato spiccato tremolo choir oohs, horn brass trumpet sax flute whistle clarinet accordion organ fiddle harmonica, harp guitar steel lute banjo koto piano felt rhodes celesta musicbox glock marimba vibes, upright bass twang power, pad lead pluck synthbass chip, kick snare hat brush march taiko frame djembe conga shaker tamb bells clap block crash swell … A wrong name gets the whole list."
     },
     "role": {
-     "type": "'drone' | 'pad' | 'bass' | 'walk' | 'arp' | 'comp' | 'melody' | 'harmony' | 'counter' | 'drum' | 'riff' | 'event' | 'start' | 'leadin'",
+     "type": "'pad' | 'bass' | 'walk' | 'arp' | 'comp' | 'melody' | 'harmony' | 'counter' | 'drum' | 'riff' | 'drone' | 'event' | 'start' | 'leadin'",
      "optional": false,
      "doc": "What they play: 'melody', 'harmony' (just below it), 'counter' (a slow second voice), 'bass', 'walk' (a jazz bass), 'pad' (held chords), 'comp' (chords in rhythm), 'arp' (broken chords), 'riff', 'drone', 'drum', 'event' (now and then), 'start' (where a section begins), 'leadin' (into the next)."
     },
@@ -28192,7 +29275,7 @@
      "doc": "Notes the tunes are made of: major minor dorian phrygian lydian mixolydian harmonic pentatonic minpent blues hirajoshi insen gypsy."
     },
     "meter": {
-     "type": "3 | 4",
+     "type": "4 | 3",
      "optional": true,
      "doc": "Beats in a bar: 4, or 3 for a waltz."
     },
@@ -28232,7 +29315,7 @@
      "doc": "Instruments of that style that stay at home: ['banjo', 'clap'], or ['*'] for all, so that only parts play."
     },
     "space": {
-     "type": "['hall' | 'room' | 'cathedral' | 'cave', number]",
+     "type": "['room' | 'hall' | 'cathedral' | 'cave', number]",
      "optional": true,
      "doc": "Where it sounds, and how much of that is heard: ['hall', 0.35]."
     },
@@ -28798,7 +29881,7 @@
      "doc": "Health it takes. Default none: it only throws."
     },
     "aim": {
-     "type": "Place | Entity | 'anywhere' | 'people'",
+     "type": "Entity | Place | 'anywhere' | 'people'",
      "optional": true,
      "doc": "Hammer, spinner, cannon: what they aim at. 'people' (default), 'anywhere', an entity or a place."
     },
@@ -29233,7 +30316,7 @@
      "doc": "Where in its journey it starts, 0 to 1."
     },
     "size": {
-     "type": "[number, number, number] | [number, number]",
+     "type": "[number, number] | [number, number, number]",
      "optional": true,
      "doc": "[width, depth] or [width, thickness, depth] in metres. Default [3, 0.6, 3]."
     },
@@ -29500,7 +30583,7 @@
      "from": "CreatureLookOptions"
     },
     "plan": {
-     "type": "'fly' | 'biped' | 'quadruped' | 'float' | 'hop' | 'swim' | 'crawl'",
+     "type": "'fly' | 'swim' | 'biped' | 'quadruped' | 'float' | 'hop' | 'crawl'",
      "optional": true,
      "doc": "How it stands and gets about.",
      "from": "CreatureLookOptions"
@@ -29560,7 +30643,7 @@
      "from": "CreatureLookOptions"
     },
     "antennae": {
-     "type": "'none' | 'ball' | 'thin' | 'glow' | 'single'",
+     "type": "'none' | 'thin' | 'ball' | 'glow' | 'single'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -29662,7 +30745,7 @@
      "from": "CreatureLookOptions"
     },
     "hat": {
-     "type": "'none' | 'top' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
+     "type": "'top' | 'none' | 'flower' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'halo' | 'bow' | 'chef' | 'helmet' | 'headphones'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -30095,7 +31178,7 @@
      "from": "EntityOptions"
     },
     "body": {
-     "type": "BodyKind",
+     "type": "'none' | 'static' | 'dynamic' | 'kinematic' | 'sensor'",
      "optional": true,
      "doc": "'static' never moves, 'dynamic' falls and gets pushed, 'kinematic' is moved by your code and pushes others, 'sensor' only reports touches, 'none' is not there at all.",
      "from": "BodyOptions"
@@ -30220,10 +31303,16 @@
      "doc": "Always faces where the camera looks and steps sideways, as in shooters.",
      "from": "HeroOptions"
     },
-    "skills": {
-     "type": "boolean | Skill[] | SkillsOptions",
+    "handling": {
+     "type": "HandlingOptions | 'flow' | 'crisp'",
      "optional": true,
-     "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true.",
+     "doc": "How it answers the stick. 'flow': gathers speed, turns in arcs, skids when it is thrown about, keeps its speed in the air; the default for whoever a player steers in third person. 'crisp': there at once; the default for all others: strafing, first person, seen from the side or from above, not played. Numbers tune 'flow': { gather: 30, turn: 10 }.",
+     "from": "HeroOptions"
+    },
+    "skills": {
+     "type": "boolean | SkillsOptions | Skill[]",
+     "optional": true,
+     "doc": "What it can do: true for everything, or words: ['wall', 'tricks', 'dive'], or an object: { all: true, glide: false, slide: { grip: 4 } }. Change it while playing: hero.skills.glide = true.",
      "from": "HeroOptions"
     },
     "plane": {
@@ -30807,7 +31896,7 @@
      "doc": "Slow random swelling, as of wind: [changes per second, 0..1]."
     },
     "fm": {
-     "type": "[number, number, number] | [number, number]",
+     "type": "[number, number] | [number, number, number]",
      "optional": true,
      "doc": "Rings like a bell or growls: [pitch ratio, amount, amount at the end]. Try [3.5, 4, 0]."
     },
@@ -30857,7 +31946,7 @@
      "doc": "Resonance of the filter: 0.7 is plain, 4 whistles, 12 screams."
     },
     "body": {
-     "type": "'box' | 'metal' | 'wood' | 'plate' | 'tin' | 'glass' | 'stone' | 'plastic' | 'skin' | 'bell' | 'bar' | 'vibes' | 'glock' | 'coin' | 'piano'",
+     "type": "BodyKind",
      "optional": true,
      "doc": "Something solid that rings when struck; freq is its lowest tone. Around layers, it rings with whatever they do."
     },
@@ -31916,7 +33005,7 @@
    "doc": "",
    "props": {
     "at": {
-     "type": "Place | Entity",
+     "type": "Entity | Place",
      "optional": true,
      "doc": "Where it sounds: a place, or an entity it then follows. Without it, it is heard the same everywhere."
     },
@@ -32252,7 +33341,7 @@
      "from": "EntityOptions"
     },
     "body": {
-     "type": "BodyKind",
+     "type": "'none' | 'static' | 'dynamic' | 'kinematic' | 'sensor'",
      "optional": true,
      "doc": "'static' never moves, 'dynamic' falls and gets pushed, 'kinematic' is moved by your code and pushes others, 'sensor' only reports touches, 'none' is not there at all.",
      "from": "BodyOptions"
@@ -32377,10 +33466,16 @@
      "doc": "Always faces where the camera looks and steps sideways, as in shooters.",
      "from": "HeroOptions"
     },
-    "skills": {
-     "type": "boolean | Skill[] | SkillsOptions",
+    "handling": {
+     "type": "HandlingOptions | 'flow' | 'crisp'",
      "optional": true,
-     "doc": "Moves of platform games: ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], or true for all. Change them while playing: hero.skills.glide = true.",
+     "doc": "How it answers the stick. 'flow': gathers speed, turns in arcs, skids when it is thrown about, keeps its speed in the air; the default for whoever a player steers in third person. 'crisp': there at once; the default for all others: strafing, first person, seen from the side or from above, not played. Numbers tune 'flow': { gather: 30, turn: 10 }.",
+     "from": "HeroOptions"
+    },
+    "skills": {
+     "type": "boolean | SkillsOptions | Skill[]",
+     "optional": true,
+     "doc": "What it can do: true for everything, or words: ['wall', 'tricks', 'dive'], or an object: { all: true, glide: false, slide: { grip: 4 } }. Change it while playing: hero.skills.glide = true.",
      "from": "HeroOptions"
     },
     "plane": {
@@ -33137,35 +34232,95 @@
   "SkillsOptions": {
    "doc": "",
    "props": {
-    "wall": {
+    "all": {
      "type": "boolean",
+     "optional": true,
+     "doc": "Everything there is; then say only what not: { all: true, glide: false }."
+    },
+    "wall": {
+     "type": "SkillValue",
      "optional": true,
      "doc": "Slides down walls it leans on, and jumps off them."
     },
     "ledge": {
-     "type": "boolean",
+     "type": "SkillValue",
      "optional": true,
      "doc": "Hangs on edges, pulls itself up, moves along them."
     },
     "glide": {
-     "type": "number | boolean",
+     "type": "SkillValue",
      "optional": true,
      "doc": "Press jump again in the air and hold it: sails down slowly. A number is the most seconds for each flight."
     },
     "pound": {
-     "type": "number | boolean",
+     "type": "SkillValue",
      "optional": true,
      "doc": "Crouch in the air: crashes down. A number is the damage it does around it (true: 20)."
     },
     "slide": {
-     "type": "boolean",
+     "type": "SkillValue",
      "optional": true,
      "doc": "Crouch while running: slides under low things and on into a long jump."
     },
     "stomp": {
-     "type": "number | boolean",
+     "type": "SkillValue",
      "optional": true,
      "doc": "Landing on enemies hurts them and bounces it up. A number is the damage (true: 20)."
+    },
+    "tricks": {
+     "type": "SkillValue",
+     "optional": true,
+     "doc": "Double, triple and long jump, flips, a whirl."
+    },
+    "dive": {
+     "type": "SkillValue",
+     "optional": true,
+     "doc": "Roll in the air, or at a sprint: dives, slides on its belly and rolls on."
+    },
+    "vault": {
+     "type": "SkillValue",
+     "optional": true,
+     "doc": "Over low things with a hand on top, and down from high ones."
+    },
+    "wallrun": {
+     "type": "SkillValue",
+     "optional": true,
+     "doc": "Runs along walls, and two steps up them."
+    },
+    "climb": {
+     "type": "SkillValue",
+     "optional": true,
+     "doc": "Climbs what is marked for it, and poles."
+    },
+    "swing": {
+     "type": "SkillValue",
+     "optional": true,
+     "doc": "Swings on monkey bars and high bars."
+    },
+    "low": {
+     "type": "SkillValue",
+     "optional": true,
+     "doc": "Crawls, squeezes and sidles where it is narrow."
+    },
+    "falls": {
+     "type": "SkillValue",
+     "optional": true,
+     "doc": "Stumbles, slips, is knocked down and gets up."
+    },
+    "swim": {
+     "type": "SkillValue",
+     "optional": true,
+     "doc": "Dives in and swims under water."
+    },
+    "hands": {
+     "type": "SkillValue",
+     "optional": true,
+     "doc": "Uses, carries, pushes and sits with its hands on the thing."
+    },
+    "attack": {
+     "type": "SkillValue",
+     "optional": true,
+     "doc": "Blows of what it holds."
     }
    }
   },
@@ -34146,7 +35301,7 @@
    "doc": "",
    "props": {
     "shape": {
-     "type": "'cone' | 'ring' | 'circle' | 'line'",
+     "type": "'circle' | 'ring' | 'cone' | 'line'",
      "optional": true,
      "doc": "Default 'circle'."
     },
@@ -34156,7 +35311,7 @@
      "doc": "The middle of a circle or ring, the tip of a cone, the start of a line."
     },
     "dir": {
-     "type": "Place | Entity",
+     "type": "Entity | Place",
      "optional": true,
      "doc": "Where a cone or line points: a direction, or an entity to aim at."
     },
@@ -36123,7 +37278,7 @@
      "doc": "1 is natural."
     },
     "at": {
-     "type": "Place | Entity",
+     "type": "Entity | Place",
      "optional": true,
      "doc": "Where the speaker is. Without it, the voice is close to the player."
     },
@@ -36629,6 +37784,10 @@
   }
  },
  "types": {
+  "Act": {
+   "is": "'jump' | 'attack' | 'dash' | 'crouch' | 'use' | 'world' | 'roll'",
+   "doc": "world: nobody pressed anything."
+  },
   "Aim": {
    "is": "'reach' | 'hold' | 'boss' | 'escort' | 'last' | 'break' | 'beat' | 'protect'",
    "doc": ""
@@ -36654,15 +37813,15 @@
    "doc": ""
   },
   "AttackKind": {
-   "is": "'cone' | 'slam' | 'ring' | 'charge' | 'leap' | 'volley' | 'shot' | 'fan' | 'burst'",
+   "is": "'ring' | 'cone' | 'burst' | 'slam' | 'charge' | 'leap' | 'volley' | 'shot' | 'fan'",
    "doc": ""
   },
   "Barrier": {
-   "is": "'none' | 'rail' | 'wall' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
+   "is": "'rail' | 'none' | 'wall' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
    "doc": ""
   },
   "BattleElement": {
-   "is": "'poison' | 'dark' | 'ice' | 'wind' | 'fire' | 'holy' | 'shock'",
+   "is": "'dark' | 'ice' | 'wind' | 'poison' | 'fire' | 'holy' | 'shock'",
    "doc": ""
   },
   "BattlePlace": {
@@ -36670,7 +37829,7 @@
    "doc": ""
   },
   "BattleShape": {
-   "is": "'cone' | 'chain' | 'line' | 'blast' | 'around' | 'one'",
+   "is": "'chain' | 'cone' | 'line' | 'blast' | 'around' | 'one'",
    "doc": ""
   },
   "BattleSide": {
@@ -36714,11 +37873,11 @@
    "doc": ""
   },
   "BodyKind": {
-   "is": "'none' | 'static' | 'dynamic' | 'kinematic' | 'sensor'",
+   "is": "'metal' | 'wood' | 'box' | 'plate' | 'tin' | 'glass' | 'stone' | 'plastic' | 'skin' | 'bell' | 'bar' | 'vibes' | 'glock' | 'coin' | 'piano'",
    "doc": ""
   },
   "BodyShape": {
-   "is": "'auto' | 'none' | 'box' | 'ball' | 'capsule' | 'cylinder' | 'cone' | 'hull' | 'mesh'",
+   "is": "'auto' | 'none' | 'box' | 'cone' | 'ball' | 'capsule' | 'cylinder' | 'hull' | 'mesh'",
    "doc": ""
   },
   "BossAttack": {
@@ -36730,7 +37889,7 @@
    "doc": ""
   },
   "BrainKind": {
-   "is": "'melee' | 'ranged' | 'charger' | 'swarm' | 'zombie' | 'ambusher' | 'guard' | 'sniper' | 'healer' | 'coward' | 'flyer' | 'hunter' | 'stalker' | 'turret' | 'animal' | 'villager' | 'companion' | 'boss' | 'wander' | 'flee' | 'fighter' | 'bomber' | 'drone' | 'wingman' | 'escort' | 'cruiser'",
+   "is": "'drone' | 'stalker' | 'melee' | 'ranged' | 'charger' | 'swarm' | 'zombie' | 'ambusher' | 'guard' | 'sniper' | 'healer' | 'coward' | 'flyer' | 'hunter' | 'turret' | 'animal' | 'villager' | 'companion' | 'boss' | 'wander' | 'flee' | 'fighter' | 'bomber' | 'wingman' | 'escort' | 'cruiser'",
    "doc": ""
   },
   "BrainState": {
@@ -36746,11 +37905,11 @@
    "doc": ""
   },
   "CameraMode": {
-   "is": "'side' | 'third' | 'first' | 'top' | 'iso' | 'chase' | 'orbit' | 'group' | 'rail' | 'fixed' | 'free'",
+   "is": "'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 'orbit' | 'group' | 'rail' | 'fixed' | 'free'",
    "doc": ""
   },
   "CellKind": {
-   "is": "'pillar' | 'pool' | 'hole' | 'wall' | 'arch' | 'door' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
+   "is": "'wall' | 'pillar' | 'pool' | 'hole' | 'arch' | 'door' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
   },
   "ChallengeKind": {
@@ -36770,7 +37929,7 @@
    "doc": "A camera of a clip: its view, or [view, seconds], or [view, seconds, whom it films: a tag]."
   },
   "ClipView": {
-   "is": "'play' | 'front' | 'side' | 'behind' | 'low' | 'high' | 'turn' | 'stand' | 'face'",
+   "is": "'side' | 'behind' | 'face' | 'play' | 'front' | 'low' | 'high' | 'turn' | 'stand'",
    "doc": "'play' is the player's own view. The others film from outside: 'front' ahead of them, 'side' beside them, 'behind', 'low' from the ground up, 'high' from far above, 'turn' round them, 'stand' from one spot that they pass, 'face' close up."
   },
   "CourseStyle": {
@@ -36778,7 +37937,7 @@
    "doc": ""
   },
   "CreatureKind": {
-   "is": "'robot' | 'ghost' | 'alien' | 'stalker' | 'panda' | 'pig' | 'cat' | 'dog' | 'bear' | 'rabbit' | 'frog' | 'penguin' | 'chick' | 'cow' | 'fox' | 'koala' | 'tiger' | 'elephant' | 'sheep' | 'mouse' | 'monkey' | 'duck' | 'owl' | 'slime' | 'monster' | 'mushroom' | 'cactus' | 'bee' | 'crab' | 'dragon' | 'fish' | 'octopus' | 'snowman' | 'pumpkin' | 'dinosaur' | 'unicorn' | 'lion' | 'wolf' | 'horse' | 'deer' | 'raccoon' | 'squirrel' | 'hedgehog' | 'turtle' | 'giraffe' | 'shark' | 'bat' | 'spider' | 'ladybug' | 'imp' | 'golem' | 'shade' | 'lurker' | 'strawberry' | 'carrot' | 'egg'",
+   "is": "'robot' | 'ghost' | 'alien' | 'panda' | 'pig' | 'cat' | 'dog' | 'bear' | 'rabbit' | 'frog' | 'penguin' | 'chick' | 'cow' | 'fox' | 'koala' | 'tiger' | 'elephant' | 'sheep' | 'mouse' | 'monkey' | 'duck' | 'owl' | 'slime' | 'monster' | 'mushroom' | 'cactus' | 'bee' | 'crab' | 'dragon' | 'fish' | 'octopus' | 'snowman' | 'pumpkin' | 'dinosaur' | 'unicorn' | 'lion' | 'wolf' | 'horse' | 'deer' | 'raccoon' | 'squirrel' | 'hedgehog' | 'turtle' | 'giraffe' | 'shark' | 'bat' | 'spider' | 'ladybug' | 'imp' | 'golem' | 'shade' | 'stalker' | 'lurker' | 'strawberry' | 'carrot' | 'egg'",
    "doc": ""
   },
   "Crosshair": {
@@ -36786,7 +37945,7 @@
    "doc": ""
   },
   "DecalName": {
-   "is": "'rays' | 'heart' | 'star' | 'target' | 'square' | 'ring' | 'burst' | 'circle' | 'paw' | 'claw' | 'glow' | 'halo' | 'wave' | 'swirl' | 'flake' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
+   "is": "'heart' | 'rays' | 'star' | 'target' | 'square' | 'circle' | 'ring' | 'paw' | 'claw' | 'glow' | 'halo' | 'burst' | 'wave' | 'swirl' | 'flake' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
    "doc": ""
   },
   "DeviceKind": {
@@ -36802,7 +37961,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'climb' | 'jump' | 'stand' | 'rail' | 'walk' | 'rope' | 'swim' | 'wall' | 'glide' | 'pound' | 'slide' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
+   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'wall' | 'glide' | 'pound' | 'slide' | 'swim' | 'rope' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -36821,8 +37980,12 @@
    "is": "'none' | 'water' | 'forest' | 'mountains' | 'cliffs'",
    "doc": ""
   },
+  "End": {
+   "is": "'left' | 'hit' | 'land' | 'wall' | 'gone' | 'water' | 'time'",
+   "doc": "Why a move ends."
+  },
   "EngineKind": {
-   "is": "'car' | 'kart' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'sport' | 'prop' | 'jet' | 'electric' | 'spaceship'",
+   "is": "'car' | 'kart' | 'sport' | 'truck' | 'bike' | 'boat' | 'tank' | 'prop' | 'heli' | 'jet' | 'hover' | 'electric' | 'spaceship'",
    "doc": ""
   },
   "EntityEvent": {
@@ -36862,7 +38025,7 @@
    "doc": ""
   },
   "FoeName": {
-   "is": "'ghost' | 'swarm' | 'healer' | 'slime' | 'bat' | 'shell' | 'grunt' | 'runner' | 'brute' | 'warlord' | 'drake'",
+   "is": "'ghost' | 'slime' | 'bat' | 'shell' | 'swarm' | 'healer' | 'grunt' | 'runner' | 'brute' | 'warlord' | 'drake'",
    "doc": ""
   },
   "FxCurve": {
@@ -36870,7 +38033,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'jet' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'swing' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'jet' | 'pulse' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -36894,7 +38057,7 @@
    "doc": "What can be led to: a thing, somebody, a place, a tag or a list for the nearest one of several, or a function that says so at any time."
   },
   "GunKind": {
-   "is": "'melee' | 'sniper' | 'flame' | 'laser' | 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun' | 'launcher' | 'plasma' | 'crossbow'",
+   "is": "'flame' | 'laser' | 'melee' | 'sniper' | 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun' | 'launcher' | 'plasma' | 'crossbow'",
    "doc": ""
   },
   "Hand": {
@@ -36961,6 +38124,10 @@
    "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'blocks' | 'toy' | 'spaceship' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
+  "LimbName": {
+   "is": "'handL' | 'handR' | 'footL' | 'footR'",
+   "doc": ""
+  },
   "Local": {
    "is": "'same-screen' | 'split-screen' | 'hot-seat'",
    "doc": ""
@@ -37002,7 +38169,7 @@
    "doc": ""
   },
   "NetNews": {
-   "is": "'in' | 'out' | 'stop' | 'left' | 'start' | 'join' | 'change' | 'leave' | 'wait' | 'host' | 'live' | 'differ' | 'over'",
+   "is": "'in' | 'out' | 'left' | 'stop' | 'start' | 'join' | 'change' | 'leave' | 'wait' | 'host' | 'live' | 'differ' | 'over'",
    "doc": "News: 'change' something to show, 'in' and 'out' the room, 'join' and 'leave' the game, 'wait' for the next scene, 'host' has changed, 'start', 'stop', 'live' after catching up, 'differ', 'over' with a reason in g.net.why, 'left'."
   },
   "NetStatus": {
@@ -37010,7 +38177,7 @@
    "doc": ""
   },
   "Notice": {
-   "is": "'noise' | 'body' | 'light' | 'touch' | 'step' | 'blow' | 'sight' | 'door' | 'lamp' | 'call'",
+   "is": "'body' | 'noise' | 'light' | 'touch' | 'step' | 'blow' | 'sight' | 'door' | 'lamp' | 'call'",
    "doc": "What made somebody look up."
   },
   "OutKind": {
@@ -37033,8 +38200,12 @@
    "is": "'xbox' | 'playstation' | 'nintendo'",
    "doc": ""
   },
+  "Palm": {
+   "is": "'fist' | 'bar' | 'hook' | 'flat' | 'clip' | 'loose'",
+   "doc": ""
+  },
   "PerilKind": {
-   "is": "'fan' | 'laser' | 'cannon' | 'sweeper' | 'hammer' | 'spinner'",
+   "is": "'laser' | 'fan' | 'cannon' | 'sweeper' | 'hammer' | 'spinner'",
    "doc": ""
   },
   "PickupShape": {
@@ -37062,7 +38233,7 @@
    "doc": ""
   },
   "RoomKind": {
-   "is": "'auto' | 'none' | 'hall' | 'room' | 'cathedral' | 'cave' | 'outdoor' | 'tunnel'",
+   "is": "'auto' | 'none' | 'room' | 'hall' | 'cathedral' | 'cave' | 'outdoor' | 'tunnel'",
    "doc": ""
   },
   "Rows": {
@@ -37086,8 +38257,12 @@
    "doc": ""
   },
   "Skill": {
-   "is": "'wall' | 'ledge' | 'glide' | 'pound' | 'slide' | 'stomp'",
-   "doc": ""
+   "is": "'wall' | 'ledge' | 'glide' | 'pound' | 'slide' | 'stomp' | 'tricks' | 'dive' | 'vault' | 'wallrun' | 'climb' | 'swing' | 'low' | 'falls' | 'swim' | 'hands' | 'attack' | (string & {})",
+   "doc": "A word for some moves that belong together, or the name of a single one."
+  },
+  "SkillValue": {
+   "is": "boolean | number | Record<string, number>",
+   "doc": "On, off, on with a first number of its own, or with several by name: { grip: 4 }."
   },
   "SkyTime": {
    "is": "'dusk' | 'dawn' | 'morning' | 'noon' | 'afternoon' | 'golden' | 'sunset' | 'night' | 'midnight'",
@@ -37102,7 +38277,11 @@
    "doc": ""
   },
   "SpriteName": {
-   "is": "'rays' | 'heart' | 'star' | 'ball' | 'square' | 'ring' | 'burst' | 'drop' | 'paw' | 'claw' | 'dot' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
+   "is": "'heart' | 'rays' | 'star' | 'square' | 'ring' | 'drop' | 'paw' | 'claw' | 'dot' | 'ball' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'burst' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
+   "doc": ""
+  },
+  "Stance": {
+   "is": "'hold' | 'down' | 'water' | 'ground' | 'air'",
    "doc": ""
   },
   "StatusName": {
@@ -37174,11 +38353,11 @@
    "doc": ""
   },
   "VehicleKind": {
-   "is": "'car' | 'kart' | 'racer' | 'truck' | 'buggy' | 'bike' | 'hover' | 'board' | 'tank' | 'boat' | 'plane' | 'heli' | 'ship'",
+   "is": "'car' | 'kart' | 'truck' | 'bike' | 'boat' | 'tank' | 'heli' | 'hover' | 'racer' | 'buggy' | 'board' | 'plane' | 'ship'",
    "doc": ""
   },
   "VoiceEffect": {
-   "is": "'giant' | 'robot' | 'ghost' | 'radio' | 'hall' | 'small'",
+   "is": "'giant' | 'robot' | 'ghost' | 'small' | 'hall' | 'radio'",
    "doc": "What a voice sounds through, or what kind of being it belongs to."
   },
   "VoiceKind": {

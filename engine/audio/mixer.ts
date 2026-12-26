@@ -4,7 +4,7 @@ import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { closest, report, warn } from '../core/errors'
 import { clamp, damp, fxRng, toVec, type Place } from '../core/math'
-import { aside } from './aside'
+import { aside } from '../core/aside'
 import { seamless, type RecipeOptions } from './dsp'
 import { make, ROOMS, type Made, type Order } from './makers'
 import { ALSO, LIBRARY, traitsOf, type Traits } from './names'
@@ -170,7 +170,7 @@ export class Bank {
   /** Lets the thread beside the game do it, two at a time: so what is wanted soon still comes before the rest. False if it has to be done here: in tools, step by step and always alike, and where a page gets no thread. */
   hand(): boolean {
     if (this.g.tool.hold) return false
-    for (let out = this.jobs.filter((x) => x.away).length; out < 2; out++) { this.next(); const j = this.jobs.find((x) => !x.away); if (!j) return true; j.away = aside(j.order, (got) => { if (got) this.made(j, got); else j.away = false }); if (!j.away) return false }
+    for (let out = this.jobs.filter((x) => x.away).length; out < 2; out++) { this.next(); const j = this.jobs.find((x) => !x.away); if (!j) return true; j.away = aside('sound', j.order, (got) => { if (got) this.made(j, got); else j.away = false }); if (!j.away) return false }
     return true
   }
   /** Samples a second for what is synthesised. A weak device works out no more than its speaker lets through, least for what sounds all the time. */
@@ -289,7 +289,7 @@ export class Sound {
   /** @internal */ get _gone() { const a = this._at; return a instanceof Entity && !a.alive && !a.tags.has('corpse') }
   /** @internal A loop steps back: nobody hears it just now, or something else needs its place. */
   _rest() {
-    const { src, vol, emitter, m } = this, now = m.ctx.currentTime; if (!src) return
+    const { src, vol, emitter, m } = this, now = m.ctx.currentTime; if (!src || this._over /* it fades out, and then it is gone */) return
     this.src = this.vol = this.emitter = undefined; m.sounds.delete(this); m.resting.add(this)
     src.onended = () => { src.disconnect(); vol!.disconnect(); emitter!.free() }; vol!.gain.cancelScheduledValues(now); vol!.gain.setTargetAtTime(0, now, 0.01); src.stop(now + 0.06)
   }

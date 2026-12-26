@@ -84,7 +84,7 @@ function valuesOf(m: any): Uniforms {
 /** Smooth enough in some places to mirror things, as far as anybody knows: userData.rough is the mean of its picture of roughness. What has none shares one shader with all that are like it, polished or not. */
 const smooth = (m: any) => !m.roughnessMap || m.roughness * (m.userData.rough ?? 0) * 0.8 < 0.52 || m.clearcoat > 0
 /** Lines of a hook that give a corner another place. */
-const MOVES = { vertex: /(?<![\w.])p\s*(\.\w+|\[[^\]]*\])?\s*[-+*\/]?=(?!=)|&p\b/, world: /(?<![\w.])w\s*(\.\w+|\[[^\]]*\])?\s*[-+*\/]?=(?!=)|&w\b/ }, PICS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap']
+const MOVES = { vertex: /(^|[^\w.])p\s*(\.\w+|\[[^\]]*\])?\s*[-+*\/]?=(?!=)|&p\b/, world: /(^|[^\w.])w\s*(\.\w+|\[[^\]]*\])?\s*[-+*\/]?=(?!=)|&w\b/ }, PICS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap']
 const moved = (t: any) => !!t && (t.offset.x !== 0 || t.offset.y !== 0 || t.repeat.x !== 1 || t.repeat.y !== 1 || t.rotation !== 0 || !t.matrixAutoUpdate)
 /** The pictures of a material beside its map, and by which switch its shader knows where each lies. Whoever says nothing about that lies where the map does. */
 const LIES = { alphaMap: 'UV_ALPHA', normalMap: 'UV_BUMP', roughnessMap: 'UV_ROUGH', metalnessMap: 'UV_METAL', aoMap: 'UV_AO', emissiveMap: 'UV_GLOW' }

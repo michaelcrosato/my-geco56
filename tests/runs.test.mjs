@@ -43,7 +43,7 @@ test('a stopped script tells its own line and the line of the game', async () =>
   const loop = await stop('await t.wait(0.1)\ng.after(0.1, g.state.spin); await t.wait(1)', { limit: 1 }); assert.match(loop.message, /endless loop/); assert.match(loop.script, /main\.ts:6/); await s.close()
 })
 test('tour shows the loading screen, the title, the panels, every level, a full display, pause, win and lose', async () => {
-  const dir = make(LEVELS, DATA), { out, code } = await geco('tour', dir, '--quality', 'low'); assert.equal(code, 0, out); assert.match(out, /14 pictures/, out); assert.match(out, /Not shown: scene shop/); assert.ok(await pictures(path.join(dir, 'dist/shots/tour.jpg')) > 5e5)
+  const dir = make(LEVELS.replace('g.state.goal = GOAL;', "g.state.goal = GOAL; g.hud.goal('Walk to the north');") /* only what has a display of its own is seen with a full one */, DATA), { out, code } = await geco('tour', dir, '--quality', 'low'); assert.equal(code, 0, out); assert.match(out, /14 pictures/, out); assert.match(out, /Not shown: scene shop/); assert.ok(await pictures(path.join(dir, 'dist/shots/tour.jpg')) > 5e5)
 })
 test('build proves the file: offline, with a real click, keys and a finger, after the film it begins with', async () => {
   const dir = make(LEVELS.replace('p.far &&', '30 &&').replace("hero.on('death'", "void g.cutscene(async () => { await g.say('Ada', 'Long ago.'); await g.wait(40) }); hero.on('death'"), DATA), file = path.join(dir, 'out', 'game.html'), { out, code } = await geco('build', dir, '--out', file); assert.equal(code, 0, out)

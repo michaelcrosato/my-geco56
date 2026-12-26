@@ -145,9 +145,9 @@ test('loops step back while nobody hears them: forty torches leave room for step
   const r = await s.eval(async (g) => {
     const { torches } = g.state, { sounds } = g.audio.mixer, heard = (t) => (t.emitter?.heard ?? 0) > 0.5, last = torches[39], loops = () => [...sounds].filter((x) => x._loop).length, out = { loops: loops() }
     for (let i = 0; i < 20; i++) { g.sfx(i % 5 ? 'footstep_stone' : 'explosion', { at: g.player.entity }); await __geco.run(0.2) } out.lost = g.audio.log.filter((h) => h.name === 'footstep_stone' && h.lost).length; out.on = torches.every((t) => t.playing); out.far = heard(last)
-    g.player.entity.pos.set(Math.sin(39) * 63, 0, Math.cos(39) * 63); await __geco.run(1.5); out.near = heard(last); last.stop(); await __geco.run(1); out.out = [last.playing, sounds.has(last)]; return out
+    g.player.entity.pos.set(Math.sin(39) * 63, 0, Math.cos(39) * 63); await __geco.run(1.5); out.near = heard(last); last.stop(2); g.player.entity.pos.set(500, 0, 0); await __geco.run(4); out.out = [last.playing, sounds.has(last), g.audio.mixer.resting.has(last)] /* it was still fading out when nobody could hear it any more */; return out
   })
-  assert.ok(r.loops > 3 && r.loops <= 9 && r.lost < 3, JSON.stringify(r)); assert.deepEqual({ ...r, loops: 0, lost: 0 }, { loops: 0, lost: 0, on: true, far: false, near: true, out: [false, false] }); assert.deepEqual(await s.errors(true), []); await s.close()
+  assert.ok(r.loops > 3 && r.loops <= 9 && r.lost < 3, JSON.stringify(r)); assert.deepEqual({ ...r, loops: 0, lost: 0 }, { loops: 0, lost: 0, on: true, far: false, near: true, out: [false, false, false] }); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('the echo of a place goes with it, and so do the loops of its screens', async () => {
   const s = await play(`g.plane({ size: 60 }); for (const p of g.players) { const h: any = p.entity = g.add(new THREE.Object3D(), { pos: [p.index * 4, 0, 0] }); p.camera.follow(h, 'third') }
@@ -162,6 +162,7 @@ test('every round begins with its own music, calm; what plays gets softer when i
   const s = await play(`g.state.on = true`, { config: `music: { style: 'folk' }` }), now = () => s.eval((g) => { const c = g.audio.music.cur; return [c.id, c.volume, c.band.level] }), again = async () => { await s.eval((g) => g.restart(0)); await s.run(0.5) }; await s.run(0.5); assert.deepEqual(await now(), ['folk', 1, 0.5])
   await s.eval((g) => { g.music.mood(1); g.music({ style: 'folk' }, { volume: 0.3 }) }); assert.deepEqual(await now(), ['folk', 0.3, 1]); await again(); assert.deepEqual(await now(), ['folk', 1, 0.5])
   await s.eval((g) => { g.music({ style: 'chiptune' }) }); await s.run(0.2); assert.equal((await now())[0], 'chiptune'); await again(); assert.equal((await now())[0], 'folk', 'the music of the last fight does not go on'); assert.deepEqual(await s.errors(true), []); await s.close()
+  const own = await play(`g.music({ style: 'folk' })`), level = () => own.eval((g) => g.audio.music.cur.band.level); await own.run(0.5); await own.eval((g) => { g.music.mood(1) }); assert.equal(await level(), 1); await own.eval((g) => g.restart(0)); await own.run(0.5); assert.equal(await level(), 0.5, 'also where the game asks for it itself'); await own.close()
 })
 test('behind the title only its menu is heard', async () => {
   const s = await play(`g.plane({ size: 60 }); g.camera.follow([0, 0, 0], 'third'); const b = g.box({ pos: [0, 3, 0], tag: 'b' }); g.ambience('forest'); g.audio.engine('kart', { at: b }); g.sfx('skid', { at: b, loop: true }).set({ volume: 1 }); g.every(0.2, () => g.emit('jump', b))`, { live: true, tool: { scene: undefined } }), world = () => s.page.waitForFunction(() => { const { audio: a, sceneName } = window.__geco.g; return a.ctx.state === 'running' && a.mixer.time > 1.5 && [sceneName, Math.round(a.mixer.graph.worldGain.gain.value * 10) / 10] }, null, { timeout: 60000 }).then((x) => x.jsonValue())

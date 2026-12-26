@@ -2,9 +2,10 @@
 // hangs on the names alone, never on the numbers: a card has to translate a shader anew for every way in which corners can lie, and what a player sees of that is a longer first start.
 // Whatever a game changes while it runs keeps a buffer to itself.
 import { DynamicDrawUsage, IntType, UnsignedIntType, type BufferAttribute, type BufferGeometry, type InterleavedBuffer, type InterleavedBufferAttribute } from 'three'
+import { aside, helped } from '../core/aside'
 import { fail, warn } from '../core/errors'
 import { stamp } from './pictures'
-import { canThin, ready, remeasure, thin, worth, type Ladder } from './thin'
+import { canThin, gather, parcels, ready, remeasure, thin, worth, type Job, type Ladder, type Made, type Wish } from './thin'
 import type { Attr } from './wgsl'
 
 type Any = BufferAttribute | InterleavedBufferAttribute
@@ -13,7 +14,7 @@ interface Field { format: GPUVertexFormat; offset: number }
 export interface Stream { buffer: GPUBuffer; stride: number; step: GPUVertexStepMode; fields: Map<string, Field>; /** Where in it the first copy lies, in bytes. */ start: number }
 export interface Shape { streams: Stream[]; index?: GPUBuffer; indexFormat: GPUIndexFormat; /** Corners to draw: of the index, or of the places. */ count: number; /** Another number whenever its buffers are others. */ stamp: number; /** Is it drawn in batches? */ copied?: boolean; /** The triangles of its simpler versions. */ thin?: GPUBuffer; thinFormat: GPUIndexFormat }
 /** The simpler versions of a shape or of a part of it, and where in its two lists of triangles they begin. */
-export interface Rungs extends Ladder { from: number; base: number; /** Its corners lie between these two. */ lo: number; hi: number; /** Its triangles square by square, if it was cut. */ first?: Uint32Array; /** Its squares have been measured since somebody last asked. */ fresh?: boolean; textured: boolean; facets?: boolean }
+export interface Rungs extends Ladder { from: number; base: number; /** Its corners lie between these two. */ lo: number; hi: number; /** Its triangles square by square, if it was cut. */ first?: Uint16Array | Uint32Array; /** Its squares have been measured since somebody last asked. */ fresh?: boolean; textured: boolean; facets?: boolean }
 /** What thin.ts wants to know of it: see Wish there. */
 export interface Thinned { textured: boolean; /** Each triangle has one shade, whatever its corners say. */ facets?: boolean; ground?: boolean; /** It is one of the shapes in a batch: nothing cuts it, or joins it to what lies beside it. */ whole?: boolean; /** For the maps of shadows. */ dark?: boolean; beside?: BufferGeometry[] }
 interface Asked extends Thinned { from: number; count: number; /** How many triangles have been drawn that a simpler version might have saved, in how many pictures, and which was the last. */ load: number; times: number; last: number }
@@ -45,7 +46,7 @@ function small(name: string, a: Any): GPUVertexFormat {
 function write(name: string, a: Any, f: GPUVertexFormat, to: ArrayBuffer, offset: number, stride: number, from = 0, count = a.count) {
   const n = a.itemSize, wide = /32/.test(f) ? 4 : /16/.test(f) ? 2 : 1, full = +(/x(\d)$/.exec(f)?.[1] ?? 1), scale = f.startsWith('unorm') ? wide === 2 ? 65535 : 255 : f.startsWith('snorm') ? wide === 2 ? 32767 : 127 : 0, step = stride / wide, at = offset / wide
   const T: any = f.startsWith('float') ? Float32Array : (f.startsWith('s') ? [Int8Array, Int16Array, 0, Int32Array] : [Uint8Array, Uint16Array, 0, Uint32Array])[wide - 1], d = new T(to)
-  const src = (a as any).isInterleavedBufferAttribute ? undefined : (a as BufferAttribute).array, raw = src && !a.normalized && src instanceof Float32Array, way = f.startsWith('snorm') && n > 2
+  const src = (a as any).isInterleavedBufferAttribute ? undefined : (a as BufferAttribute).array, raw = src && !a.normalized && src instanceof Float32Array, way = f.startsWith('snorm') && (name === 'normal' || name === 'tangent')
   for (let i = from, m = from + count, o = at; i < m; i++, o += step) {
     const l = way ? 1 / (Math.hypot(a.getX(i), a.getY(i), a.getZ(i)) || 1) : 1 // of a normal only its direction counts, and here is no room for one that is longer than 1
     for (let k = 0; k < full; k++) { const v = k < n ? raw ? src[i * n + k] : a.getComponent(i, k) : k === 3 ? 1 : 0; d[o + k] = scale ? Math.round((k < 3 ? v * l : v) * scale) : v }
@@ -61,7 +62,7 @@ export class Shapes {
   /** 0, 1, 2, 3 …: a number per copy that is the same for all copies of a thing, taken with a stride of nothing. */ private count?: GPUBuffer; private counted = 0
   constructor(public device: GPUDevice, private later: (x: { destroy(): void }) => void, private here: (b: GPUBuffer) => GPUBuffer) {}
   /** Begins anew on another device: every geometry is sent when it is next drawn. */
-  start(device: GPUDevice) { this.device = device; this.held = new WeakMap(); this.owns = new WeakMap(); this.count = undefined; this.counted = this.kept = 0; this.wanted.clear(); this.task = undefined; this.loose.clear() }
+  start(device: GPUDevice) { this.device = device; this.held = new WeakMap(); this.owns = new WeakMap(); this.count = undefined; this.counted = this.kept = 0; this.wanted.clear(); this.away.clear(); this.task = undefined; this.loose.clear() }
   private buffer(size: number, usage: number, label: string) { return this.device.createBuffer({ label, size: Math.max(16, Math.ceil(size / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }) }
   private put(b: GPUBuffer, at: number, d: ArrayBufferView, from = 0, n = d.byteLength) {
     const whole = Math.floor(n / 4) * 4; if (whole) this.device.queue.writeBuffer(b, at, d.buffer as ArrayBuffer, d.byteOffset + from, whole)
@@ -150,27 +151,38 @@ export class Shapes {
    * least: only those of which so many are drawn in a picture. A tool that takes three pictures has no use for the rest.
    */
   think(ms: number, most = Infinity, least = 0) {
-    if (!canThin() || !this.able) return; const end = performance.now() + ms; let n = 0; while (n < most && performance.now() < end) {
-      if (!this.task) {
-        let best: BufferGeometry | undefined, what: [number, Asked] | undefined, load = 0; for (const g of this.wanted) {
-          const k = this.held.get(g); if (!k || !k.wishes.size) { this.wanted.delete(g); continue } if (this.frame - k.quiet > 90) for (const e of k.wishes) if (e[1].load > load && e[1].load >= least * e[1].times) { best = g; what = e; load = e[1].load }
-        } if (!best) return; this.task = { g: best, run: this.make(best, ...what!) }
-      }
+    if (!canThin() || !this.able) return; const help = helped('shape'), waits = help === true || help && this.frame - (this.hoped ??= this.frame) < 600, end = performance.now() + ms; let n = 0; while (n < most && performance.now() < end) {
+      if (!this.task) { if (waits) { if (help === true) this.lend(); return } const x = this.next(least); if (!x) return; this.task = { g: x[0], run: this.make(...x) } }
       const { g, run } = this.task, r = run.next(); n += (r.value ?? 0) + 50; if (r.done && this.task?.g === g) this.task = undefined
     }
   }
+  /** What costs most without simpler versions: a shape, which part of it, and what is asked. */
+  private next(least: number): [BufferGeometry, number, Asked] | undefined {
+    let best: [BufferGeometry, number, Asked] | undefined, load = 0; for (const g of this.wanted) {
+      const k = this.held.get(g); if (!k || !k.wishes.size) { this.wanted.delete(g); continue } if (this.frame - k.quiet > 90) for (const [key, w] of k.wishes) if (w.load > load && w.load >= least * w.times && !this.away.has(w)) { best = [g, key, w]; load = w.load }
+    } return best
+  }
   /** Is there anything left to do? */ get thinking() { return !!this.task || this.wanted.size > 0 }
   private able = false; private readonly made = ready.then(() => { this.able = true })
-  private *make(g: BufferGeometry, key: number, w: Asked): Generator<number> {
-    const k = this.held.get(g)!, quiet = k.quiet; let out: [Ladder, Uint32Array, Uint32Array?] | undefined; yield* thin({ geo: g, ...w, facets: !!w.facets, whole: !!w.whole, ground: !!w.ground, dark: !!w.dark, joined: key >= 0 && !w.whole, done: (...a) => { out = a } })
-    const now = this.held.get(g); if (!now || now.quiet !== quiet) return // it has changed meanwhile: once more when it rests again
-    now.wishes.delete(key); const [l, more, first] = out!, wide = many(g) > 65535, d = wide ? more : new Uint16Array(more), each = d.BYTES_PER_ELEMENT, base = now.used, old = now.thin
+  private wish(geo: BufferGeometry, key: number, w: Asked): Wish { return { geo, ...w, facets: !!w.facets, whole: !!w.whole, ground: !!w.ground, dark: !!w.dark, joined: key >= 0 && !w.whole } }
+  private *make(g: BufferGeometry, key: number, w: Asked): Generator<number> { const { quiet } = this.held.get(g)!, as = { ...w }, job = gather(this.wish(g, key, as)); this.take(g, key, as, job, quiet, yield* thin(job)) }
+  /** Since which recording it has been waiting for a thread that does not answer. */ private hoped?: number
+  /** What the thread beside the game works on just now. */ private readonly away = new Set<Asked>()
+  /** Gives the thread one more, but never more than two at a time: what is wanted most may be another one in a moment. */
+  private lend() {
+    if (this.away.size > 1) return; const x = this.next(0); if (!x) return; const [g, key, w] = x, { quiet } = this.held.get(g)!, as = { ...w }, job = gather(this.wish(g, key, as), true)
+    if (aside('shape', job, (got?: Made) => { this.away.delete(w); if (got) this.take(g, key, as, job, quiet, got) }, parcels(job))) this.away.add(w)
+  }
+  /** Puts them on the card; not if the shape has changed meanwhile: then they are made once more when it rests again. */
+  private take(g: BufferGeometry, key: number, w: Asked, { lo, n }: Job, quiet: number, { l, more, first }: Made) {
+    const now = this.held.get(g); if (!now || now.quiet !== quiet) return
+    now.wishes.delete(key); const each = more.BYTES_PER_ELEMENT, wide = each > 2, base = now.used, old = now.thin
     if (more.length) {
       if (!old || old.size < (base + more.length) * each) { const b = this.buffer((base + more.length) * each * (key < 0 ? 1 : 2), GPUBufferUsage.INDEX | GPUBufferUsage.COPY_SRC, 'simpler versions'); if (old) { if (base) this.copy(old, b, base * each); this.later(old) } now.thin = b; now.thinFormat = wide ? 'uint32' : 'uint16' }
-      this.put(now.thin!, base * each, d); now.used += more.length + (wide ? 0 : more.length & 1) // buffers are written by fours
+      this.put(now.thin!, base * each, more); now.used += more.length + (wide ? 0 : more.length & 1) // buffers are written by fours
     }
-    if (first && !now.cut) { const f = wide ? first : new Uint16Array(first); if (!now.index || now.index.size < f.byteLength) { if (now.index) this.later(now.index); now.index = this.buffer(f.byteLength, GPUBufferUsage.INDEX, 'index') } this.put(now.index, 0, f); now.indexFormat = wide ? 'uint32' : 'uint16'; now.count = first.length; now.cut = true }
-    let lo = Infinity, hi = 0; const ix = g.index?.array; for (let i = w.from; i < w.from + w.count; i++) { const v = ix ? ix[i] : i; if (v < lo) lo = v; if (v > hi) hi = v } this.turn++; (now.rungs ??= new Map()).set(key, { ...l, from: w.from, base, lo, hi, first, textured: w.textured, facets: w.facets })
+    if (first && !now.cut) { if (!now.index || now.index.size < first.byteLength) { if (now.index) this.later(now.index); now.index = this.buffer(first.byteLength, GPUBufferUsage.INDEX, 'index') } this.put(now.index, 0, first); now.indexFormat = wide ? 'uint32' : 'uint16'; now.count = first.length; now.cut = true }
+    this.turn++; (now.rungs ??= new Map()).set(key, { ...l, from: w.from, base, lo, hi: lo + n - 1, first, textured: w.textured, facets: w.facets })
   }
   private copy(from: GPUBuffer, to: GPUBuffer, bytes: number) { const e = this.device.createCommandEncoder(); e.copyBufferToBuffer(from, 0, to, 0, Math.ceil(bytes / 4) * 4); this.device.queue.submit([e.finish()]) }
   /** Places have changed: whatever was made of the old ones is wrong there. The squares of a large shape stay, and are measured anew. */

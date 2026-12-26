@@ -394,10 +394,11 @@ export class Vehicle extends Entity {
     if (p) { this.control(false); if (typeof x.possess === 'function') x.possess(p); else { p.entity = who; if (p.local && !p.bot) p.camera.follow(who) } }
     this.controls.brake = 1; this.parked = true; this.emit('exit', who); return who
   }
+  /** The game itself has given it the tag 'player': it keeps that, whoever drives. */ private named?: boolean
   /** Hands the controls to a player (true for the one at this device), or takes them away (false). */
   control(p: Player | boolean, camera?: CameraMode | CameraOptions | false) {
     const old = this.player; this.player = p === true ? this.g.player : p || undefined; if (old && old !== this.player && old.entity === this) old.entity = undefined
-    if (this.player) { this.parked = false; this.player.entity = this; this.addTag('player'); if (camera !== false && this.player.local && !this.player.bot) this.view(camera) } else { this.removeTag('player'); Object.assign(this.controls, { gas: 0, brake: 0, steer: 0, drift: false, boost: false, pitch: 0, lift: 0, roll: 0 }) }
+    if (this.player) { this.parked = false; this.player.entity = this; this.named ??= this.is('player'); this.addTag('player'); if (camera !== false && this.player.local && !this.player.bot) this.view(camera) } else { if (!this.named) this.removeTag('player'); Object.assign(this.controls, { gas: 0, brake: 0, steer: 0, drift: false, boost: false, pitch: 0, lift: 0, roll: 0 }) }
     return this
   }
   /** Points its player's camera at it. */
