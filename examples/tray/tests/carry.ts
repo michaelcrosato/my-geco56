@@ -1,5 +1,4 @@
 import { test } from 'geco/test'
-import { pilot } from '../pilot'
 import type { Tray } from '../tray'
 import { VALLEYS } from '../valleys'
 
@@ -10,11 +9,14 @@ test('in every valley the sun can be brought home before the rooster', async (t,
   }
 })
 
-test('a real mouse carries the sun through the first valley, and the morning is kept', async (t, g) => {
-  await t.start('play', { valley: 'dell' })
-  const tray = g.state.tray as Tray, hand = pilot(tray, { speed: 2.4 }), r = Math.min(innerWidth, innerHeight) * 0.36
-  for (let i = 0; i < 500 && !g.state.home; i++) { const [x, z] = hand(); await t.mouse(0.5 + x * r / innerWidth, 0.5 + z * r / innerHeight); await t.wait(0.1) }
-  t.expect(g.state.home); await t.wait(4); t.equal(g.save.suns.dell & 1, 1); await t.shot('morning'); await t.click('Next valley'); await t.wait(1); t.equal(g.sceneParams.valley, 'pond')
+test('a real mouse tips the tray, on its side of the screen', async (t, g) => {
+  await t.start('play', { valley: 'dell' }); const { sun } = g.state.tray as Tray, { x, z } = sun
+  await t.mouse(0.5, 0.75); await t.wait(1.2); t.expect(sun.z > z + 0.5, 'below the middle: it rolls towards us'); t.near(sun.x, x, 0.05); await t.mouse(0.8, 0.5); await t.wait(1); t.expect(sun.x > x + 0.5, 'right of it: to the right')
+})
+
+test('the morning is kept, and the last page leads on', async (t, g) => {
+  await t.start('play', { valley: 'dell', pilot: true }); await t.until(() => g.state.home, 60); await t.wait(4); t.equal(g.save.suns.dell & 3, 3); await t.shot('morning')
+  await t.click('Next valley'); await t.wait(1); t.equal(g.sceneParams.valley, 'pond')
 })
 
 test('two people carry it with two controllers', async (t, g) => {
