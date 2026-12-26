@@ -65,7 +65,7 @@ export function makePole(g: Game, o: PoleOptions): Entity {
 export interface BarsOptions {
   /** Metres wide. Default 0.9. */
   w?: number
-  /** Metres from one bar to the next. Default 0.36. */
+  /** Metres from one bar to the next. Default 0.45. */
   every?: number
   /** Posts down to the ground. Default true. */
   posts?: boolean
@@ -75,7 +75,7 @@ export interface BarsOptions {
 /** A ladder overhead: jump up to it, and go along it hand over hand. */
 export function makeBars(g: Game, from: Place, to: Place, o: BarsOptions): Entity {
   const a = over(from, 'g.bars from'), b = over(to, 'g.bars to'), x = b.x - a.x, z = b.z - a.z, long = Math.hypot(x, z), w = o.w ?? 0.9; if (!(long > 0.6)) fail(`g.bars: it is ${long.toFixed(2)} metres long.`, 'Give both ends: g.bars([0, 2.6, 0], [0, 2.6, 6]).')
-  const n = Math.max(2, Math.round(long / clamp(o.every ?? 0.36, 0.2, 0.8))), rise = b.y - a.y, tip = Math.atan2(rise, long), full = Math.hypot(long, rise), rot = Math.atan2(x, z), legs = o.posts === false ? [] : [0, 1].flatMap((k) => posts(g, a, rot, w / 2, rise * k, long * k))
+  const n = Math.max(2, Math.round(long / clamp(o.every ?? 0.45, 0.2, 0.8))), rise = b.y - a.y, tip = Math.atan2(rise, long), full = Math.hypot(long, rise), rot = Math.atan2(x, z), legs = o.posts === false ? [] : [0, 1].flatMap((k) => posts(g, a, rot, w / 2, rise * k, long * k))
   const e = new Drawn(g, { pos: [a.x, a.y, a.z], rot, tag: tags(o.tag, 'bars'), name: 'bars' }, `bars:${++serial}`, () => {
     const m = new Maker(5); m.paint(o.color ?? '#ffc23d', 'paint'); for (let i = 0; i <= n; i++) m.cylinder(0.02, w, { sides: 9, bevel: 0 }).turn(0, 0, Math.PI / 2).at(0, rise * i / n, long * i / n)
     m.paint('#4a5260', 'metal'); for (const s of [-1, 1]) m.box(0.06, 0.08, full + 0.12, 0.012).turn(-tip).at(s * w / 2, rise / 2, long / 2); for (const [px, y, pz, deep] of legs) m.cylinder(0.045, deep, { sides: 9, bevel: 0 }).at(px, y - deep / 2, pz); return finishSculpt(m, { shade: 0.2 }, 6)
@@ -207,30 +207,33 @@ export function makeUpdraft(g: Game, o: UpdraftOptions): Entity {
 }
 
 let canopy: BufferGeometry | undefined
-/** The cloth people glide under: seven bowed panels, 1 metre wide, held by its ends. */
+/** The cloth people glide under: seven bowed panels, 1 metre wide. */
 function cloth() {
   if (canopy) return canopy; const pos: number[] = [], col: number[] = [], idx: number[] = [], n = 14, m = 4
   for (let i = 0; i < n; i++) { const light = (i >> 1) % 2, base = pos.length / 3; for (const u of [i / n, (i + 1) / n]) for (let j = 0; j <= m; j++) { const x = u * 2 - 1, v = j / m - 0.5, y = 0.3 * (1 - x * x) - 0.32 * v * v * (1 + x * x) - 0.05 * v - (Math.abs(x) > 0.99 ? 0.03 : 0); pos.push(x * 0.5, y, v * 0.5 * (1 - 0.35 * x * x)); col.push(light ? 1 : 0.0, light ? 1 : 0, light ? 1 : 0) } for (let j = 0; j < m; j++) { const a = base + j, b = base + m + 1 + j; idx.push(a, b, a + 1, b, b + 1, a + 1) } }
   canopy = new BufferGeometry(); canopy.setAttribute('position', new Float32BufferAttribute(pos, 3)); canopy.setAttribute('color', new Float32BufferAttribute(col, 3)); canopy.setIndex(idx); canopy.computeVertexNormals(); return canopy
 }
-interface Glider { mesh: Mesh; open: number }
+interface Glider { mesh: Mesh; bar: Mesh; open: number }
 const gliders = new WeakMap<Entity, Glider>()
 /** Opens and folds the glider of a person. Only for looks. */
 export function showGlider(g: Game, e: any, dt: number) {
   const on = e.skills.state === 'glide' && e.skills.glider !== false; let x = gliders.get(e); if (!on && !x) return
   if (!x) {
     const geo = cloth().clone(), c = new Color(e.skills.glider ?? e.player?.color ?? '#ff8a4c'), w = new Color('#fff6e2'), a = geo.attributes.color; for (let i = 0; i < a.count; i++) { const k = a.getX(i) > 0.5 ? w : c; a.setXYZ(i, k.r, k.g, k.b) }
-    const mat = (g.mat({ color: '#ffffff', rough: 0.85 }) as any).clone(); mat.vertexColors = true; mat.side = 2; const mesh = new Mesh(geo, mat); mesh.castShadow = true; mesh.frustumCulled = false; mesh.userData.noCollide = true; mesh.name = 'glider'; e.pivot.add(mesh); gliders.set(e, x = { mesh, open: 0 })
+    const mat = (g.mat({ color: '#ffffff', rough: 0.85 }) as any).clone(); mat.vertexColors = true; mat.side = 2; const mesh = new Mesh(geo, mat); mesh.castShadow = true; mesh.frustumCulled = false; mesh.userData.noCollide = true; mesh.name = 'glider'; const bar = made(3, (k) => { k.paint('#4a3a2c', 'cloth'); for (const s of [-1, 1]) for (const z of [-0.13, 0.13]) k.tube([[s * 0.2, 0, 0], [s * 0.42, 0.24, z]], 0.004, 4); k.paint('#d8b04a', 'metal'); k.cylinder(0.011, 0.46, { sides: 9 }).turn(0, 0, Math.PI / 2) }); e.pivot.add(mesh, bar); gliders.set(e, x = { mesh, bar, open: 0 })
   }
-  x.open += ((on ? 1 : 0) - x.open) * (1 - Math.exp(-(on ? 13 : 20) * dt)); const k = x.open, H = e.height, t = g.time; x.mesh.visible = k > 0.03; x.mesh.scale.set(H * 1.35 * k, H * (1.1 + Math.sin(t * 9) * 0.03) * (0.4 + 0.6 * k), H * 1.5 * k); x.mesh.position.set(0, H * e._reach * 0.99, 0.08 * H); x.mesh.rotation.set(-0.12 + Math.sin(t * 2.6) * 0.03, 0, Math.sin(t * 1.9) * 0.04)
+  x.open += ((on ? 1 : 0) - x.open) * (1 - Math.exp(-(on ? 13 : 20) * dt)); const k = x.open, H = e.height, t = g.time; x.mesh.visible = k > 0.03; x.mesh.scale.set(H * 1.35 * k, H * (1.1 + Math.sin(t * 9) * 0.03) * (0.4 + 0.6 * k), H * 1.5 * k); x.mesh.position.set(0, H * (e._reach + 0.02), 0.08 * H); x.bar.visible = x.mesh.visible; x.bar.scale.setScalar(H * k); x.bar.position.set(0, H * (e._reach - GLIDES), 0.08 * H); const roll = on ? e.skills.tilt : 0; x.bar.rotation.z = roll; x.mesh.rotation.set(-0.12 + Math.sin(t * 2.6) * 0.03, 0, roll + Math.sin(t * 1.9) * 0.02)
 }
 
-const straps = new WeakMap<Entity, Mesh>()
-/** Somebody whose arms are shorter than its head hangs from a line by a strap with a wheel on it, which it holds before its face. */
-export function showStrap(g: Game, e: any) {
-  const on = e._strap !== undefined && e.skills.state === 'zip' && e.alive; let m = straps.get(e); if (!on) { if (m) m.visible = false; return }
-  if (!m) { const k = new Maker(3); k.paint('#4a3a2c', 'cloth'); for (const s of [-1, 1]) k.tube([[s * 0.012, 0, 0], [s * 0.05, -0.5, 0], [s * 0.012, -1, 0]], 0.02, 6); k.paint('#d8b04a', 'metal'); k.cylinder(0.075, 0.05, { sides: 14 }).turn(0, 0, Math.PI / 2).at(0, 0, 0); m = finishSculpt(k, {}, 4) as unknown as Mesh; m.name = 'strap'; m.userData.noCollide = true; e.pivot.add(m); straps.set(e, m) }
-  const a = e.pivot.worldToLocal(e.part('left', _v)), up = e.height * e._strap; m.visible = true; m.position.set(0, up, a.z); m.scale.set(1, Math.max(0.05, up - a.y + 0.1), 1)
+/** So much lower than he reaches is the bar under a cloth, and the one under the wheel on a line: shares of his height, and metres. */
+export const GLIDES = 0.075, HANGS = 0.12
+const made = (soft: number, build: (k: Maker) => void) => { const k = new Maker(soft); build(k); const m = finishSculpt(k, {}, 4) as unknown as Mesh; m.userData.noCollide = true; return m }
+const lines = new WeakMap<Entity, Mesh>()
+/** What he hangs on under a line: a wheel with a bar for both hands. Somebody whose arms are shorter than its head has a strap, which it holds before its face. */
+export function showWheel(g: Game, e: any) {
+  const on = e.skills?.state === 'zip' && e.alive, S = e._strap; let m = lines.get(e); if (!on) { if (m) m.visible = false; return }
+  if (!m) { m = made(3, (k) => { if (S) { k.paint('#4a3a2c', 'cloth'); for (const s of [-1, 1]) k.tube([[s * 0.012, 0, 0], [s * 0.05, -0.5, 0], [s * 0.012, -1, 0]], 0.02, 6) } else { k.paint('#ffc23d', 'paint'); k.cylinder(0.014, 0.56, { sides: 9 }).turn(0, 0, Math.PI / 2).at(0, -HANGS, 0); k.box(0.03, HANGS + 0.05, 0.05, 0.01).at(0, -HANGS / 2, 0) } k.paint('#d8b04a', 'metal'); k.cylinder(0.075, 0.05, { sides: 14 }).turn(0, 0, Math.PI / 2).at(0, 0.04, 0) }); m.name = 'wheel'; e.pivot.add(m); lines.set(e, m) }
+  m.visible = true; if (!S) { m.position.set(0, e.height * e._reach, 0); return } const a = e.pivot.worldToLocal(e.part('left', _v)), up = e.height * S; m.position.set(0, up, a.z); m.scale.set(1, Math.max(0.05, up - a.y + 0.1), 1)
 }
 
 export interface CarryOptions {

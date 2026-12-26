@@ -3,7 +3,7 @@
 import { Vector3 } from 'three'
 import type { Entity } from '../../core/entity'
 import { STEP } from '../../core/time'
-import type { Climbable, Nimble, Track } from '../skills'
+import type { Bar, Climbable, Nimble, Track } from '../skills'
 import { Senses } from './around'
 import type { Hold } from './cue'
 import { Grasp } from './holding'
@@ -96,10 +96,10 @@ export class Body implements Moving {
   // ---- what is left of what he did: seconds that run out ----
   /** His hands take hold of nothing: now, and as it was before this step; what a move that ends adds to it. */ again = 0; still = 0; credit = 0
   /** Just after a leap the way he goes counts more than the stick. */ lock = 0
-  /** Until the next dash. */ cool = 0; /** Slides on after a push. */ slip = 0; /** Has just leapt out of the water. */ dry = 0
+  /** Until the next dash. */ cool = 0; /** Slides on after a push. */ slip = 0; /** When a blow met him that did not make him stagger. */ hitAt = -9; /** Has just leapt out of the water. */ dry = 0
 
   // ---- what he has until he lands ----
-  /** Jumps, dashes and seconds under a cloth. */ jumps = 0; dashes = 1; sailed = 0
+  /** Jumps, dashes and seconds under a cloth. */ jumps = 0; dashes = 1; sailed = 0; /** Seconds that he has climbed. */ toil = 0
   /** The jump button still holds him up. */ rising = false; /** It was pressed in the air. */ armed = false; /** The press of it that a Walker has been told of: that keeps it for the ground, and as long as nobody has used it up it counts at a wall too. */ told = -1
   /** Seconds since he stood, fastest fall so far (below 0), and how hard he landed on the step before: 1 puts a hand to the ground. */ off = 0; fell = 0; hard = 0
   /** Out of the wall he kicked off last, out of the one he slid along last, and when that was. */ readonly same = new Vector3(); readonly beside = new Vector3(); besideAt = -9; /** Out of the wall that he has run along on this flight: no wall twice. */ readonly ran = new Vector3()
@@ -108,7 +108,7 @@ export class Body implements Moving {
   /** Out of the wall, where he comes from and where he goes over an edge, the way along a rail or of a dash. */ readonly out = new Vector3(); readonly from = new Vector3(); readonly to = new Vector3(); readonly along = new Vector3()
   /** What it belongs to, and where that was. */ host?: Entity; readonly hostAt = new Vector3(); hostYaw = 0; /** Where he is on it, with hands and feet. */ readonly grasp = new Grasp()
   /** Metres along it, or how high it is; seconds the stick asks for something; seconds until the next dust. */ mark = 0; stick = 0; dust = 0
-  /** Seconds that a pull up takes, how high the edge is over which he goes, and seconds until he is over it: above 0 the picture knows of it. */ span = 0; brim = 0; due = 0; climbs?: Climbable; rail?: Track; /** What he did before this move, in today's words: 'wall', 'hang' …. */ clung = ''
+  /** Seconds that a pull up takes, how high the edge is over which he goes, and seconds until he is over it: above 0 the picture knows of it. */ span = 0; brim = 0; due = 0; climbs?: Climbable; rail?: Track; bar?: Bar; /** What he did before this move, in today's words: 'wall', 'hang' …. */ clung = ''
   /** Limbs that hold, for the cue; and those of the move before, while the next begins: what goes on holding is no new hold. */ readonly holds: Record<LimbName, Hold | null> = { handL: null, handR: null, footL: null, footR: null }; readonly kept: Record<LimbName, Hold | null> = { handL: null, handR: null, footL: null, footR: null }
 
   /** What a move has found when it was asked, for its begin: never look for a thing twice. */ found?: unknown

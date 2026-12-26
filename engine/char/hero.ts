@@ -18,7 +18,7 @@ import { Round } from './motion/join'
 import { Runner } from './motion/runner'
 import type { SkillsToday } from './motion/skills-today'
 import { gearOf, ruled, Skills, type HeroOptions } from './skills'
-import { loadsOf, makeBar, makeBars, makeCarry, makeLadder, makePole, makeRail, makeUpdraft, Rope, showGlider, showStrap, stepLoads, type BarOptions, type BarsOptions, type CarryOptions, type LadderOptions, type PoleOptions, type RailOptions, type RopeOptions, type UpdraftOptions } from './gear'
+import { loadsOf, makeBar, makeBars, makeCarry, makeLadder, makePole, makeRail, makeUpdraft, Rope, showGlider, showWheel, stepLoads, type BarOptions, type BarsOptions, type CarryOptions, type LadderOptions, type PoleOptions, type RailOptions, type RopeOptions, type UpdraftOptions } from './gear'
 import { clearDrops, dropShadows } from './drop'
 import { makeRun, runsOf, type Run, type RunOptions } from './run'
 export { Rope } from './gear'
@@ -161,5 +161,5 @@ export const heroPlugin: Plugin = {
   },
   sceneStart(g) { clearDrops(g); const x = gearOf(g); x.climb.length = x.rails.length = x.bars.length = 0; loadsOf(g).length = runsOf(g).length = 0 },
   postTick(g, dt) { if (loadsOf(g).length) stepLoads(g, dt); for (const r of runsOf(g)) r.tick(dt) },
-  frame(g, dt) { if (!g.paused) dropShadows(g); for (const p of g.players) if (p.entity && (p.entity as any).skills?.glide && (p.entity instanceof Character || (p.entity as Hero).skills.glider && p.entity instanceof Hero)) showGlider(g, p.entity, g.paused ? 0 : dt); for (const p of g.players) if ((p.entity as any)?._strap) showStrap(g, p.entity); for (const r of runsOf(g)) r.frame(g.paused ? 0 : dt) },
+  frame(g, dt) { if (!g.paused) dropShadows(g); for (const p of g.players) if (p.entity && (p.entity as any).skills?.glide && (p.entity instanceof Character || (p.entity as Hero).skills.glider && p.entity instanceof Hero)) showGlider(g, p.entity, g.paused ? 0 : dt); for (const p of g.players) if (p.entity instanceof Character) showWheel(g, p.entity); for (const r of runsOf(g)) r.frame(g.paused ? 0 : dt) },
 }

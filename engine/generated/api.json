@@ -3874,7 +3874,7 @@
     {
      "name": "weight",
      "sig": "weight: number",
-     "doc": "How hard it is to push aside."
+     "doc": "How hard it is to push aside. 0: it is in nobody's way, and nobody is in its."
     }
    ],
    "up": "Entity"
@@ -11030,6 +11030,11 @@
    "file": "engine/char/motion/move.ts",
    "doc": "How a move looks. Read in frames only.",
    "members": [
+    {
+     "name": "about",
+     "sig": "about: number",
+     "doc": "Share of his height about which tilt, or the lean of his stance, turns him. Default: his middle, wherever that is in him."
+    },
     {
      "name": "by",
      "sig": "by: 'time' | 'way' | 'rise' | ((c: Cue, b: { readonly hip: number }) => number)",
@@ -20407,7 +20412,7 @@
     "every": {
      "type": "number",
      "optional": true,
-     "doc": "Metres from one bar to the next. Default 0.36."
+     "doc": "Metres from one bar to the next. Default 0.45."
     },
     "posts": {
      "type": "boolean",

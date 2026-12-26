@@ -10,7 +10,7 @@ import type { Palm, Rungs, Side, V3 } from './move'
 
 const _a = new Vector3(), _b = new Vector3(), _n = new Vector3(), _p = new Vector3(), UP = { x: 0, y: 1, z: 0 }; let _host: Entity | undefined
 
-/** Where somebody is on the walls that he goes along. Body has the rest: out of the wall (out), what it belongs to (host), and how high its edge is (mark). */
+/** Where somebody is on the walls that he goes along. Body has the rest: out of the wall (out), what it belongs to (host), and how high its edge is (brim). */
 export class Grasp {
   /** The corner that he goes round: its edge, out of the face he comes from and out of the one he goes to, how far round that is, in radians, and how much of it he has done. 0 radians: he is on none. */
   readonly edge = new Vector3(); readonly from = new Vector3(); readonly to = new Vector3(); all = 0; done = 0
@@ -21,16 +21,18 @@ export class Grasp {
   /** Metres he has gone along this face since his hands took it, to his right above 0; and how far he may go on to either side, as far as he knows. */ s = 0
   /** What his hands and feet are on. Nothing: the move has to find that on the face that is new to him, which begins at edge, or goes on there if the wall is only bent. */ hands?: Rungs; feet?: Rungs; bent = false
   /** The same before the corner. */ hands0?: Rungs; feet0?: Rungs; host0?: Entity; s0 = 0
-  clear() { this.all = this.done = this.way = this.swap = this.s = 0; this.bent = true; this.hands = this.feet = this.hands0 = this.feet0 = this.host0 = undefined }
+  /** What the stick goes on to mean as he held it when he came here, 1 up, -1 down, 0 nothing; undefined: he has let it go since, or turned it. And where it pointed. */ meant?: number; px = 0; pz = 0
+  /** What he lacked to his place when he took hold, how much faster than that place he was, and how quickly both go. */ readonly off = new Vector3(); readonly speed = new Vector3(); quick = 0; fresh = false
+  clear() { this.meant = undefined; this.all = this.done = this.way = this.swap = this.s = 0; this.bent = true; this.hands = this.feet = this.hands0 = this.feet0 = this.host0 = undefined }
 }
 
 // ---- things that move ----
-/** He goes with what he holds on to, also when that turns. False when it is gone. */
+/** He goes with what he holds on to, also when that turns: his place, the way he looks, the edge he hangs on or goes over (brim). False when it is gone. */
 export function rides(b: Body): boolean {
   const h = b.host; if (!h) return true; if (!h.alive) return false; const { grasp: G, hostAt: at } = b, turn = angleTo(b.hostYaw, h.yaw), y = h.pos.y - at.y
-  if (turn || !at.equals(h.pos)) {
-    for (const v of [b.pos, b.from, b.to, G.edge]) round(v.sub(at), turn).add(h.pos); for (const v of [b.out, b.along, G.from, G.to]) round(v, turn); b.yaw += turn; b.mark += y; at.copy(h.pos); b.hostYaw = h.yaw
-  } return true
+  if (!turn && at.equals(h.pos)) return true
+  const to = h.pos, { edge: q, from: f, to: t } = G; round(b.pos.sub(at), turn).add(to); round(b.from.sub(at), turn).add(to); round(b.to.sub(at), turn).add(to); round(q.sub(at), turn).add(to); if (turn) { round(b.out, turn); round(b.along, turn); round(f, turn); round(t, turn); round(G.face, turn); round(G.off, turn); b.yaw += turn }
+  b.brim += y; at.copy(to); b.hostYaw = h.yaw; return true
 }
 const round = (v: Vector3, a: number) => { if (!a) return v; const c = Math.cos(a), s = Math.sin(a), x = v.x; v.x = x * c + v.z * s; v.z = v.z * c - x * s; return v }
 /** From now on he goes with this. */
@@ -46,8 +48,12 @@ export function asideOf(b: Body): number {
   const { x, z } = b.e.wish, { grasp: G, out: n } = b, l = Math.sqrt(x * x + z * z), r = x * n.z - z * n.x
   if (G.way) { if (l > 0.3 && (x * G.x + z * G.z) / l > 0.75) return G.way * Math.min(1, l); G.way = 0 } return Math.abs(r) > 0.4 ? r : 0
 }
-/** The stick goes on to mean what it means now. */
-function keeps(b: Body, way: number) { const { x, z } = b.e.wish, G = b.grasp, l = Math.sqrt(x * x + z * z); if (!l || G.way) return; G.way = way; G.x = x / l; G.z = z / l }
+/** The stick goes on to mean what it means now, also when he has another face before him. */
+export function keeps(b: Body, way: number) { const { x, z } = b.e.wish, G = b.grasp, l = Math.sqrt(x * x + z * z); if (!l || G.way) return; G.way = way; G.x = x / l; G.z = z / l }
+/** Whoever comes down over an edge has the stick out over it, and that would mean up as soon as he has turned to the wall: as long as he holds it there it means this. */
+export function means(b: Body, what: number) { const { grasp: G, pad } = b; if (pad.push < 0.3) return; G.meant = what; G.px = pad.way.x; G.pz = pad.way.z }
+/** That, while it lasts. */
+export function meant(b: Body): number | undefined { const { grasp: G, pad } = b; if (G.meant !== undefined && (pad.push < 0.3 || pad.way.x * G.px + pad.way.z * G.pz < 0.75)) G.meant = undefined; return G.meant }
 /** What has come of it: he could not, he went, or he has another face before him now, which his hands and feet have to take. */
 export const STAYS = 0, GOES = 1, TURNS = 2
 /** Goes d metres along the face he is on, to his right above 0, so many metres off it, and round its corners. y: how high he feels for the wall. */

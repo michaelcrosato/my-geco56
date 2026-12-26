@@ -35,7 +35,7 @@ const plain = (like: Doing, more: Partial<HeroMove> = {}): HeroMove => ({ of: 'g
 /** Jumps that a Walker makes by itself: always, and where today's numbers rule. */ const WET = new Set(['leap_out']), LEGS = new Set(['pound_jump', 'jump', 'air_jump'])
 const ROLLS = entry('roll', CARRIED.roll), DASHES = entry('dash', CARRIED.dash), AFTER = 'only right after another move'
 /** Runs into a wall at this share of his run: that ends a dive, and hurts. */ const HEAD_ON = 1.27
-/** How hard a blow has to be to make him stagger, and to knock him down: shares of all his health. */ const STAGGER = 0.45, DOWN = 0.85
+/** How hard a blow has to be to loosen a hand of his, to make him stagger, and to knock him down: shares of all his health. */ const SHAKE = 0.08, STAGGER = 0.45, DOWN = 0.85
 interface Order { x: Entry; at?: Entity; done(ok: boolean): void; on: boolean }
 const UP = { x: 0, y: 1, z: 0 }
 
@@ -91,7 +91,7 @@ export class Runner implements Rules, Maker {
   }
   /** What a blow does to his moves: a light one is only seen, a hard one makes him stagger or knocks him down. */
   private blows() {
-    const w = this.blow, l = this.b.body; this.blow = 0; if (!(w > STAGGER)) return; const x = this.find(w > DOWN ? 'knockdown' : 'stagger'); if (!x || l.x.m.cut?.hit !== undefined && !this.open(l, 'hit')) return
+    const w = this.blow, l = this.b.body; this.blow = 0; if (!(w > STAGGER)) { if (w > SHAKE) this.b.hitAt = this.c.g.time; return } const x = this.find(this.b.flows && this.b.on === 'hold' ? 'let_go' : w > DOWN ? 'knockdown' : 'stagger'); if (!x || l.x.m.cut?.hit !== undefined && !this.open(l, 'hit')) return
     copy(this.b.from, this.from); this.to(x, true)
   }
   /** hero.do: a move that is asked for by name begins with the next step, as if every button were pressed just now. */
@@ -140,7 +140,7 @@ export class Runner implements Rules, Maker {
   private settle(now: number) {
     const { b, c } = this, S = c.skills, m = b.m; b.still = b.again; b.cool -= STEP; b.again -= STEP; b.lock -= STEP; if (S.plane !== m.plane) m.plane = S.plane
     if (!c.alive || this.ways.afloat(b) || S.floats) { if (S.state) this.to(undefined, true); b.stand(); b.touched = now; return }
-    if (m.grounded) { b.dashes = S.dashes; b.sailed = 0; b.armed = false; b.same.set(0, 0, 0); b.ran.set(0, 0, 0); b.touched = now }
+    if (m.grounded) { b.dashes = S.dashes; b.sailed = b.toil = 0; b.armed = false; b.same.set(0, 0, 0); b.ran.set(0, 0, 0); b.touched = now }
     if (S.state && S.state !== 'dash' && S.state !== 'pull' && c.rooted > 0.3 && c.player) this.to(undefined, true)
     if (!S.state) {
       const low = c.crouching; if (b.flows) { if (b.body.x.m.tall === undefined) this.bends() } else if (low) { if (!b.duck(0.52)) c.crouching = false } else if (b.small && b.duck(1)) c.crouching = true; if (c.crouching !== low) ask(b); if (b.body.name === (c.crouching ? 'go' : 'crouch')) this.to(undefined)
@@ -262,7 +262,7 @@ export class Runner implements Rules, Maker {
   }
   darts() { this.sort(); const x = this.find('dash')!; if (!this.c.alive || this.against(x)) return false; this.to(x, true); return true }
   thrown(v: Vector3) { thrown(this.b, v) }
-  struck(info: Hurt) { struck(this.c as unknown as Character, info); this.blow = Math.max(this.blow, info.amount / Math.max(1, this.c.maxHp)); if (info.dir) copy(this.from, info.dir) }
+  struck(info: Hurt) { struck(this.c as unknown as Character, info, this.b.flows && this.b.on === 'hold'); this.blow = Math.max(this.blow, info.amount / Math.max(1, this.c.maxHp)); if (info.dir) copy(this.from, info.dir) }
   fresh() { const { b } = this; b.jumps = this.c.jumps - 1; b.rising = false; b.fell = 0; b.touched = this.c.g.clock.tick }
   stop() { if (this.c.skills.state) this.to(undefined, true) }
   /** Seconds in which his hands take hold of nothing. */ get again() { return this.b.again } set again(s: number) { this.b.again = s }

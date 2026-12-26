@@ -9,14 +9,14 @@ import type { Action, Rig } from '../anim'
 import type { Character } from '../character'
 import { Perch } from '../perch'
 import { FINGERS, Repertoire, type Table } from './clips'
-import { AT_ONCE, copy, Note, show, type Cue, type Showing } from './cue'
+import { AT_ONCE, copy, Note, show, type Cue, type Hold, type Showing } from './cue'
 import { stepsAt } from './drive'
 import { Legs, rowsFor, WAYS } from './gaits'
 import type { Care, Look } from './halves'
 import { Climb, Join, JOIN } from './join'
 import { gripOn } from './knobs'
-import { gripDrawn, Limbs, palmsOf, wayDrawn } from './limbs'
-import { allMoves, stanceOf, type LimbName, type MoveLook, type Palm, type V3 } from './move'
+import { gripDrawn, Limbs, palmsOf, turn, wayDrawn } from './limbs'
+import { allMoves, stanceOf, type Grip, type LimbName, type MoveLook, type Palm, type V3 } from './move'
 import { B, bear, Build, flatten, norm, PARTS, Pose, reach, sample, sampleHip, type Region } from './pose'
 import { ShowToday } from './show-today'
 import { Springs } from './springs'
@@ -151,15 +151,22 @@ export class Poser implements Look {
     } if (lies) this.limbs.seen.under = deep * this.c.scale.y
   }
 
-  /** Where a hand or a foot is on a wall, no knee and no foot of his goes into it: his legs are led out in front of it. */
+  /** Where a hand or a foot is on a wall, no knee and no foot of his goes into it: a foot that is free is led out before it, and a knee goes round outwards until it only touches. */
   private beside(p: Pose, q: Cue) {
-    const { P, G, at: e } = p, h = q.holds, g = (h.handL?.grip.kind === 'plane' && h.handL || h.handR?.grip.kind === 'plane' && h.handR || h.footL?.grip.kind === 'plane' && h.footL || h.footR?.grip.kind === 'plane' && h.footR || null)?.grip; if (!g) return
-    // Out of the wall and how far it is, as the model has it.
-    const n = wayDrawn(g, g.out, _n), size = this.body.size.hip; let off = g.at.x; if (g.along) { gripDrawn(g, _v); off = n.x * (e[12] - _v.x) + n.y * (e[13] - _v.y) + n.z * (e[14] - _v.z) } const k = e[0] * e[0] + e[1] * e[1] + e[2] * e[2], x = (n.x * e[0] + n.y * e[1] + n.z * e[2]) / k, y = (n.x * e[4] + n.y * e[5] + n.z * e[6]) / k, z = (n.x * e[8] + n.y * e[9] + n.z * e[10]) / k, l = Math.sqrt(x * x + y * y + z * z) || 1, nx = x / l, ny = y / l, nz = z / l, far = off / Math.sqrt(k)
-    const into = (o: number, r: number) => r * size - far - nx * P[o] - ny * P[o + 1] - nz * P[o + 2]
-    for (const [a, f] of LEGS_) {
-      const o = a * 3, j = o + 3, c = o + 6, held = this.limbs.all[f].grip, deep = held ? 0 : Math.max(0, into(c, 0.09), into(c + 3, 0.05)), knee = into(j, 0.07); if (deep <= 0 && knee <= 0) continue
-      _v.set(P[j] - (P[o] + P[c]) / 2 + nx * (Math.max(0, knee) * 2 + 0.02), P[j + 1] - (P[o + 1] + P[c + 1]) / 2 + ny * Math.max(0, knee) * 2, P[j + 2] - (P[o + 2] + P[c + 2]) / 2 + nz * (Math.max(0, knee) * 2 + 0.02)); reach(p, a, P[c] + nx * deep, P[c + 1] + ny * deep, P[c + 2] + nz * deep, _v.x, _v.y, _v.z, true); p.hang(a + 3); void G
+    const { P, at: e } = p, h = q.holds, size = this.body.size.hip, hand = planeOf(h.handL) ?? planeOf(h.handR); let g: Grip | undefined, nx = 0, ny = 0, nz = 0, far = 0
+    for (const [a, foot, other, side] of LEGS_) {
+      // Round a corner each leg has the wall that its own foot is on.
+      const on = planeOf(h[foot]) ?? hand ?? planeOf(h[other]); if (!on) continue
+      if (on !== g) { // Out of the wall and how far it is, as the model has it.
+        g = on; const n = wayDrawn(on, on.out, _n); let off = on.at.x; if (on.along) { gripDrawn(on, _v); off = n.x * (e[12] - _v.x) + n.y * (e[13] - _v.y) + n.z * (e[14] - _v.z) }
+        const k = e[0] * e[0] + e[1] * e[1] + e[2] * e[2], x = (n.x * e[0] + n.y * e[1] + n.z * e[2]) / k, y = (n.x * e[4] + n.y * e[5] + n.z * e[6]) / k, z = (n.x * e[8] + n.y * e[9] + n.z * e[10]) / k, l = Math.sqrt(x * x + y * y + z * z) || 1; nx = x / l; ny = y / l; nz = z / l; far = off / Math.sqrt(k)
+      }
+      const o = a * 3, j = o + 3, c = o + 6, deep = this.limbs.all[foot].grip ? 0 : Math.max(0, 0.09 * size - far - nx * P[c] - ny * P[c + 1] - nz * P[c + 2], 0.05 * size - far - nx * P[c + 3] - ny * P[c + 4] - nz * P[c + 5])
+      if (deep > 0) { reach(p, a, P[c] + nx * deep, P[c + 1] + ny * deep, P[c + 2] + nz * deep, P[j] - (P[o] + P[c]) / 2, P[j + 1] - (P[o + 1] + P[c + 1]) / 2, P[j + 2] - (P[o + 2] + P[c + 2]) / 2, true); p.hang(a + 3) }
+      // The knee goes on a circle about the line from hip to foot. u: where it is on that, v: where it would be a quarter of the way on.
+      const at = _v.set(P[o], P[o + 1], P[o + 2]), d = _n.set(P[c], P[c + 1], P[c + 2]).sub(at).normalize(), u = _w.set(P[j], P[j + 1], P[j + 2]).sub(at), t = u.dot(d), v = _u.crossVectors(d, u.addScaledVector(d, -t)), mid = 0.07 * size - far - nx * (at.x + d.x * t) - ny * (at.y + d.y * t) - nz * (at.z + d.z * t)
+      const A = nx * u.x + ny * u.y + nz * u.z, B = nx * v.x + ny * v.y + nz * v.z, S = Math.sqrt(A * A + B * B); if (mid <= A || S < 1e-4) continue
+      let way = Math.atan2(B, A); if (Math.abs(way) > 2.6 && way * v.x * side < 0) way -= 2 * Math.PI * Math.sign(way); turn(p, a, a + 1, _q.setFromAxisAngle(d, way - Math.sign(way) * Math.acos(clamp(mid / S, -1, 1))), at)
     }
   }
 
@@ -237,11 +244,11 @@ export class Poser implements Look {
     let turned = false; p.gait = undefined; for (let i = 0; i < this.n; i++) {
       const s = this.all[i], M = s.mine; if (!M) continue
       if (s.kind === GOES) { turned = s.legs!.lay(p, this.v, this.like, this.pace, (this.phase - ago * this.pace / 2 + 1) % 1, this.way, !!(M & UPPER), this.airs); continue }
-      if (s.table) this.clip(p, s, M, ago); if (s.stance) { STANCES[s.stance](this.posture.begin(s.mirrored), p.size, q, s.u); strike(p, this.posture, !s.table && M === ALL) }
+      if (s.table) this.clip(p, s, M, ago); if (s.stance) { STANCES[s.stance](this.posture.begin(s.mirrored), p.size, q, s.u, this.c.height); strike(p, this.posture, !s.table && M === ALL) }
       if (M & LEGS && s.look) this.tilt(p, s, q, ago)
     }
     // Every flight that ends on his feet: the next foot that comes down goes ahead.
-    const to = q.body.move.then?.land; if (q.on === 'air' && q.landing && q.landing.t < 0.2 && (!to || to === 'go')) { const r = this.posture.begin(q.phase < 0.5); STANCES.ready(r, p.size, q, 0); strike(p, r.share(r.part * this.top[0].done), false) }
+    const to = q.body.move.then?.land; if (q.on === 'air' && q.landing && q.landing.t < 0.2 && (!to || to === 'go')) { const r = this.posture.begin(q.phase < 0.5); STANCES.ready(r, p.size, q, 0, this.c.height); strike(p, r.share(r.part * this.top[0].done), false) }
     return turned
   }
   private clip(p: Pose, s: Source, M: number, ago: number) {
@@ -252,8 +259,8 @@ export class Poser implements Look {
   private tilt(p: Pose, s: Source, q: Cue, ago: number) {
     const { look } = s, low = look!.feet === 'free' && (q.on === 'ground' || q.on === 'down') ? clamp((0.7 - q.tall) / 0.1) : 0
     if (low && q.floor.out.y < 0.999) { const n = q.floor.out, C = Math.cos(q.yaw), S = Math.sin(q.yaw); _q.setFromUnitVectors(UP, _v.set((n.x * C - n.z * S) * low, n.y, (n.x * S + n.z * C) * low).normalize()); _v.set(p.hip.x, p.hip.y, p.hip.z).applyQuaternion(_q); p.hip.x = _v.x; p.hip.y = _v.y; p.hip.z = _v.z; _r.fromArray(p.q, 0).premultiply(_q).toArray(p.q, 0) }
-    if (!look!.tilt && !look!.turn) return; _w.set(0, 0, 0); look!.tilt?.(q, _w); const over = s.over - s.spin * ago, turn = look!.turn; _q.setFromAxisAngle(AXES.y, _w.y).multiply(_r.setFromAxisAngle(AXES.x, _w.x)).multiply(_r.setFromAxisAngle(AXES.z, _w.z)); if (turn) _q.multiply(_r.setFromAxisAngle(AXES[turn.axis], over))
-    const y = this.body.hip.y * 1.08; _v.set(p.hip.x, p.hip.y - y, p.hip.z).applyQuaternion(_q); p.hip.x = _v.x; p.hip.y = _v.y + y; p.hip.z = _v.z; _r.fromArray(p.q, 0).premultiply(_q).toArray(p.q, 0)
+    const { tips } = this.posture, leans = !!s.stance && !!(tips.x || tips.z); if (!look!.tilt && !look!.turn && !leans) return; _w.set(0, 0, 0); look!.tilt?.(q, _w); if (leans) { _w.x += tips.x; _w.z += tips.z } const over = s.over - s.spin * ago, turn = look!.turn; _q.setFromAxisAngle(AXES.y, _w.y).multiply(_r.setFromAxisAngle(AXES.x, _w.x)).multiply(_r.setFromAxisAngle(AXES.z, _w.z)); if (turn) _q.multiply(_r.setFromAxisAngle(AXES[turn.axis], over))
+    const y = look!.about !== undefined ? look!.about * this.c.height : this.body.hip.y * 1.08; _v.set(p.hip.x, p.hip.y - y, p.hip.z).applyQuaternion(_q); p.hip.x = _v.x; p.hip.y = _v.y + y; p.hip.z = _v.z; _r.fromArray(p.q, 0).premultiply(_q).toArray(p.q, 0)
   }
   /** The shape of a hand: around what it holds, as the clip has it, as his move says, or loose, and half closed at a run. */
   private palm(side: 0 | 1, dt: number) {
@@ -297,7 +304,7 @@ function lift(P: Float32Array, first: number, mid: number, last: number, up: num
 }
 /** How far a joint is under a floor that slopes, in metres. */
 const below = (floor: number, sx: number, sz: number, P: Float32Array, o: number) => floor - sx * P[o] - sz * P[o + 2] - P[o + 1]
-const LEGS_ = [[B.thighL, 'footL'], [B.thighR, 'footR']] as const, _n = new Vector3(), _v = new Vector3(), _w = new Vector3(), _u = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = { x: new Vector3(1, 0, 0), y: UP, z: new Vector3(0, 0, 1) }, ONE: readonly (readonly Region[])[] = REGIONS.map((r) => [r]), PART: Record<string, number> = { all: ALL, arms: ARM_L | ARM_R, legs: LEGS, head: HEAD }
+const LEGS_ = [[B.thighL, 'footL', 'footR', 1], [B.thighR, 'footR', 'footL', -1]] as const, planeOf = (h: Hold | null) => h?.grip.kind === 'plane' ? h.grip : undefined, _n = new Vector3(), _v = new Vector3(), _w = new Vector3(), _u = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = { x: new Vector3(1, 0, 0), y: UP, z: new Vector3(0, 0, 1) }, ONE: readonly (readonly Region[])[] = REGIONS.map((r) => [r]), PART: Record<string, number> = { all: ALL, arms: ARM_L | ARM_R, legs: LEGS, head: HEAD }
 /** The ways to the camera of the eighteen nearest on this frame, nearest first, and up to where the last one gave everything, and a good deal. */
 const ways = new Float64Array(18).fill(1e9); let previous = Infinity, all = 9, much = 20
 /**
