@@ -12,6 +12,7 @@ import type { Work } from '../gpu/work'
 import type { Layout } from '../gpu/shapes'
 import { Air } from './air'
 import { Bounce } from './bounce'
+import { Glow } from './glow'
 import { Lights, type Shine } from './lights'
 import { PASSES } from './passes'
 import { Moved } from './moved'
@@ -149,10 +150,11 @@ export class Pipeline {
   /** Runs a compute shader in the middle of a view's picture, in x times y times z groups. round: the so many-th time within this picture, for those that gather: g.frame is another number each time. */
   work(x: Work, groups: [x: number, y?: number, z?: number], round = 0) {
     if (!x.ready) return; const { gpu, eyes: { frame }, bout: B } = this; let at = this.at0; if (round) { if (B.round !== round || B.of !== at || B.frame !== gpu.frame) { const was = frame.value; frame.value = was + round * 1024; Object.assign(B, { round, of: at, frame: gpu.frame, at: this.sendEye() }); frame.value = was } at = B.at }
-    const fresh = gpu.fresh(x); if (fresh) gpu.split(); const pass = gpu.encoder.beginComputePass({ label: x.o.name }); if (x.o.common) pass.setBindGroup(2, gpu.common!.use(this.scene!)); x.now(pass, this.group, at, ...groups); pass.end(); if (fresh) gpu.split()
+    const fresh = gpu.fresh(x); if (fresh) gpu.split(); const pass = gpu.worker; if (x.o.common) pass.setBindGroup(2, gpu.common!.use(this.scene!)); x.now(pass, this.group, at, ...groups); if (fresh) gpu.split()
   }
   /** Is there no last picture of this view that anything could be taken from? Then whatever gathers over several pictures does it all in this one. */ get anew() { return this.eyes.fresh.value > 0 }
   /** @internal Seconds the game has played: tools let it play on without drawing. */ now = 0
+  private glowing?: Glow
   /** What each camera's view keeps of its last picture: see seen.ts. past is that of the view which is drawn just now. */ past!: Seen; private readonly seens = new Map<Camera, Seen>(); private drawn = 0; private cuts = 0
   /** How many ask that every view keeps its last picture (its light and its depth, half as wide and high), and the nearest and farthest depths of ever larger squares of it. */ readonly keeps = { picture: 0, deep: 0 }
   /** Tells an eye what it saw last. Tools draw one picture after minutes without any, cameras jump, windows change, and whoever has their picture taken stands alone: then it starts anew. */
@@ -242,9 +244,14 @@ export class Pipeline {
     const src = T.color, final = this.fx('grade'), F = final.uniforms; let part: Sheet | undefined
     // 4. glow
     if (Q.bloom && (P.bloom > 0 || P.auto > 0) && T.bloom.length) {
-      let from: Sheet = src; T.bloom.forEach((b, i) => { const x = this.fx('down', i); x.uniforms.first.value = i ? 0 : 1; x.uniforms.tMap.value = from; x.uniforms.step.value.set(1 / from.w, 1 / from.h); x.uniforms.from0.value = P.bloomFrom; this.run(x, face(b)); from = b })
-      const last = T.bloom.length - 1; if (P.bloom > 0) for (let i = last - 1; i >= 0; i--) { const a = i === last - 1 ? T.bloom[i + 1] : T.glow[i + 1], x = this.fx('up', i); x.uniforms.tMap.value = a; x.uniforms.tBase.value = T.bloom[i]; x.uniforms.step.value.set(1 / a.w, 1 / a.h); this.run(x, face(T.glow[i])) }
-      F.tBloom.value = T.glow[0] ?? null; part = T.bloom[Math.min(3, last)]; const x = this.fx('meter'), [was, now] = past.meter(); x.uniforms.tMap.value = part; x.uniforms.tPrev.value = was; x.uniforms.speed.value = out || past.metered !== this.cuts ? 1 : 1 - Math.exp(-dt * 2.2); past.metered = this.cuts; this.run(x, face(now)); F.tLum.value = now; F.tPart.value = part; F.part0.value.set(P.local, this.room, 1 / part.w, 1 / part.h)
+      const last = T.bloom.length - 1, [was, now] = past.meter(), speed = out || past.metered !== this.cuts ? 1 : 1 - Math.exp(-dt * 2.2), bit = T.bloom[Math.min(3, last)]; let there = true; past.metered = this.cuts
+      if (gpu.card.kind === 'webgpu') { const G = this.glowing ??= new Glow(this); there = G.ready; if (there) G.run(src, T.bloom, T.glow, { from0: P.bloomFrom, glow: P.bloom > 0, part: bit, was, now, speed }) }
+      else {
+        let from: Sheet = src; T.bloom.forEach((b, i) => { const x = this.fx('down', i); x.uniforms.first.value = i ? 0 : 1; x.uniforms.tMap.value = from; x.uniforms.step.value.set(1 / from.w, 1 / from.h); x.uniforms.from0.value = P.bloomFrom; this.run(x, face(b)); from = b })
+        if (P.bloom > 0) for (let i = last - 1; i >= 0; i--) { const a = i === last - 1 ? T.bloom[i + 1] : T.glow[i + 1], x = this.fx('up', i); x.uniforms.tMap.value = a; x.uniforms.tBase.value = T.bloom[i]; x.uniforms.step.value.set(1 / a.w, 1 / a.h); this.run(x, face(T.glow[i])) }
+        const x = this.fx('meter'); x.uniforms.tMap.value = bit; x.uniforms.tPrev.value = was; x.uniforms.speed.value = speed; this.run(x, face(now))
+      }
+      F.tBloom.value = there ? T.glow[0] ?? null : null; F.tLum.value = there ? now : null; if (there) { F.tPart.value = part = bit; F.part0.value.set(P.local, this.room, 1 / bit.w, 1 / bit.h) } else F.part0.value.x = 0
     } else F.part0.value.x = 0
     // 5. shafts of light
     let rays = 0
@@ -357,7 +364,7 @@ export class Pipeline {
   early() {
     const { gpu, quality: Q, post: P } = this, { canvas } = gpu.card, px = Math.max(1, P.pixel); if (gpu.patient || gpu.card.software) return
     const T = this.targets(Math.max(2, Math.round(canvas.width / px)), Math.max(2, Math.round(canvas.height / px))), ask = (x: Shader, on: Canvas, depth = false) => { this.pipeOf(x, on, depth) }, was = gpu.turns.AIR, airy = gpu.turns.AIR = Q.air[0] > 0 && gpu.card.kind === 'webgpu' // hardly a sky is without any haze
-    if (T.fineDepth) { const x = this.fx('depth'); x.uniforms.fine.value = T.fineDepth; ask(x, T.onDepth, true) } if (Q.bloom && (P.bloom > 0 || P.auto > 0) && T.bloom.length) { ask(this.fx('down', 0), face(T.bloom[0])); if (P.bloom > 0) ask(this.fx('up', 0), face(T.glow[0])); ask(this.fx('meter'), { w: 1, h: 1, colors: [], fine: [], formats: [HDR], samples: 1 }) }
+    if (T.fineDepth) { const x = this.fx('depth'); x.uniforms.fine.value = T.fineDepth; ask(x, T.onDepth, true) } if (Q.bloom && (P.bloom > 0 || P.auto > 0) && T.bloom.length) { if (gpu.card.kind === 'webgpu') void (this.glowing ??= new Glow(this)).ready; else { ask(this.fx('down', 0), face(T.bloom[0])); if (P.bloom > 0) ask(this.fx('up', 0), face(T.glow[0])); ask(this.fx('meter'), { w: 1, h: 1, colors: [], fine: [], formats: [HDR], samples: 1 }) } }
     const screen: Canvas = { w: 1, h: 1, colors: [], fine: [], formats: [gpu.card.format], samples: 1 }; if (this.smooths) { ask(this.fx('grade'), face(T.needLast(0))); ask(this.fx('smooth'), screen) } else ask(this.fx('grade'), screen); if (airy) this.air.ready(true); gpu.turns.AIR = was
   }
   /** Asks for all that the first picture has not asked for. */
@@ -420,7 +427,7 @@ class Targets {
     if (q.msaa) { this.fine = this.sheet('scene, four samples', w, h, HDR, { samples: 4 }); this.fineDepth = this.sheet('depth, four samples', w, h, 'depth32float', { samples: 4 }); this.solid = { w, h, colors: [this.color.faces[0]], fine: [this.fine.faces[0]], depth: this.fineDepth.faces[0], formats: [HDR], depthFormat: 'depth32float', samples: 4 } }
     else this.solid = { ...face(this.color), depth: this.depthFace, depthFormat: stencil }
     this.a = half(w, 2); this.b = half(h, 2); if (q.rays) { this.beams = [0, 1].map(() => this.sheet('beams', half(w, 2), half(h, 2), 'rg16float')); this.rays = [0, 1].map(() => hdr('rays', half(w, 4), half(h, 4))) }
-    for (let i = 0, a = half(w, 2), b = half(h, 2); i < 6 && Math.min(a, b) > 3; i++, a = half(a, 2), b = half(b, 2)) { this.bloom.push(hdr('half', a, b)); this.glow.push(hdr('glow', a, b)) }
+    for (let i = 0, a = half(w, 2), b = half(h, 2); i < 6 && Math.min(a, b) > 3; i++, a = half(a, 2), b = half(b, 2)) { const o = { storage: gpu.card.kind === 'webgpu' }; this.bloom.push(this.sheet('half', a, b, HDR, o)); this.glow.push(this.sheet('glow', a, b, HDR, o)) }
   }
   /** What lies behind water and glass, where the view does not keep it anyway. */ get copy() { return this.behind ??= this.sheet('behind', this.a, this.b, HDR) }
   /** What every second pixel finds around it, before neighbours share it, and what each square of 8 by 8 of these has to tell: see bounce.ts. */ get around() { return this.near ??= this.sheet('around', Math.max(1, this.w >> 1), Math.max(1, this.h >> 1), HDR, { storage: true }) }

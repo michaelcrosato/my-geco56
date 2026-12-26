@@ -72,25 +72,10 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   // A breath of light along the rim, or somebody dark in dark smoke would still be lost.
   return vec4f(max(body * least - was.rgb * dim * left * shows, vec3f(0)) + g.white * 0.14 * one * (1.0 - k) * smoothstep(0.3, 0.8, 1.0 - shows), dim * left);
 }`, { tWas: pic(), tNow: pic(), who: u(Array.from({ length: 8 }, () => new Vector4())), how: u(Array.from({ length: 8 }, () => new Vector4())), least: u(0.6), glare: u(0.32) }, { blending: 5, blendSrc: 201, blendDst: 204, blendSrcAlpha: 200, blendDstAlpha: 201 }),
-  down: () => effect('half', /* wgsl */`
-fn s(uv: vec2f, x: f32, y: f32) -> vec3f { return min(sound(textureSampleLevel(tMap, tMapS, uv + vec2f(x, y) * m.step, 0)).rgb, vec3f(60)); }
-fn k(c: vec3f) -> f32 { return 1.0 / (1.0 + max3(c)); }
-fn paint(uv: vec2f, px: vec2f) -> vec4f {
-  let a = s(uv, -2, 2); let b = s(uv, 0, 2); let c = s(uv, 2, 2); let d = s(uv, -2, 0); let e = s(uv, 0, 0); let f = s(uv, 2, 0); let g1 = s(uv, -2, -2); let h = s(uv, 0, -2); let i = s(uv, 2, -2); let j = s(uv, -1, 1); let l = s(uv, 1, 1); let m1 = s(uv, -1, -1); let n = s(uv, 1, -1); var r: vec3f; var mean: f32; // alpha carries the logarithm of the brightness down to the light meter
-  if (m.first > 0.5) { let q0 = (j + l + m1 + n) * 0.25; let q1 = (a + b + d + e) * 0.25; let q2 = (b + c + e + f) * 0.25; let q3 = (d + e + g1 + h) * 0.25; let q4 = (e + f + h + i) * 0.25; let w = vec4f(k(q1), k(q2), k(q3), k(q4)) * 0.125; let w0 = k(q0) * 0.5; r = (q0 * w0 + q1 * w.x + q2 * w.y + q3 * w.z + q4 * w.w) / (w0 + dot(w, vec4f(1)));
-  let y = lum(q0); mean = log(select(0.0, y, y > 0.0 && y < 1e4) + 0.002); r *= smoothstep(m.from0 * 0.6, m.from0 * 1.6, max3(r)) * 0.92 + 0.08; // one pixel that is no number must not spoil the measure
-  } else { r = e * 0.125 + (a + c + g1 + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + l + m1 + n) * 0.125; let t = m.step; mean = 0.25 * (textureSampleLevel(tMap, tMapS, uv + t, 0).a + textureSampleLevel(tMap, tMapS, uv - t, 0).a + textureSampleLevel(tMap, tMapS, uv + vec2f(t.x, -t.y), 0).a + textureSampleLevel(tMap, tMapS, uv + vec2f(-t.x, t.y), 0).a); }
-  return vec4f(max(r, vec3f(0)), mean);
-}`, { tMap: pic(), step: v2(), from0: u(1), first: u(0) }),
-  up: () => effect('glow', /* wgsl */`
-fn paint(uv: vec2f, px: vec2f) -> vec4f { var r = vec3f(0); for (var x = -1; x <= 1; x++) { for (var y = -1; y <= 1; y++) { r += textureSampleLevel(tMap, tMapS, uv + vec2f(f32(x), f32(y)) * m.step, 0).rgb * f32((2 - abs(x)) * (2 - abs(y))) / 16.0; } } return vec4f(textureSampleLevel(tBase, tBaseS, uv, 0).rgb + r * m.share, 1); }`, { tMap: pic(), tBase: pic(), step: v2(), share: u(0.85) }),
-  /** The light meter: how bright the picture is, and its bright parts. It follows as an eye does. */
-  meter: () => effect('light meter', /* wgsl */`
-fn paint(uv: vec2f, px: vec2f) -> vec4f {
-  var s = 0.0; var w = 0.0; for (var x = 0; x < 5; x++) { for (var y = 0; y < 5; y++) { let q = (vec2f(f32(x), f32(y)) + 0.5) / 5.0; let k = 1.2 - length(q - vec2f(0.5, 0.58)); s += textureSampleLevel(tMap, tMapS, q, 0).a * k; w += k; } } let l = clamp(exp(s / w), 0.004, 20.0);
-  var p = 0.0; var v = 0.0; for (var x = 0; x < 9; x++) { for (var y = 0; y < 9; y++) { let q = (vec2f(f32(x), f32(y)) + 0.5) / 9.0; let k = 1.0 - length((q - 0.5) * vec2f(1.3, 1)); let e = min(exp(textureSampleLevel(tMap, tMapS, q, 0).a), 0.8); p += e * e * e * e * k; v += k; } } p = pow(p / v, 0.25);
-  let was = max(textureLoad(tPrev, vec2i(0), 0).rg, vec2f(1e-4)); return vec4f(exp(mix(log(was), log(max(vec2f(l, p), vec2f(1e-4))), m.speed)), 0, 1);
-}`, { tMap: pic(), tPrev: pic(), speed: u(1) }),
+  // The stand-in on WebGL2 paints these one after the other: see glow.ts.
+  down: () => effect('half', '#include halves\nfn paint(uv: vec2f, px: vec2f) -> vec4f { return halved(uv, m.step, m.first > 0.5, m.from0); }', { tMap: pic(), step: v2(), from0: u(1), first: u(0) }),
+  up: () => effect('glow', '#include joins\nfn paint(uv: vec2f, px: vec2f) -> vec4f { return joined(uv, m.step, m.share); }', { tMap: pic(), tBase: pic(), step: v2(), share: u(0.85) }),
+  meter: () => effect('light meter', '#include metering\nfn paint(uv: vec2f, px: vec2f) -> vec4f { return metered(m.speed); }', { tMap: pic(), tPrev: pic(), speed: u(1) }),
   rayMask: () => effect('sun mask', /* wgsl */`#include eyespace
 fn paint(uv: vec2f, px: vec2f) -> vec4f { let q = (uv - m.sunAt) * vec2f(m.aspect, 1); return vec4f(select(vec3f(0), min(sound(textureSampleLevel(tMap, tMapS, uv, 0)).rgb, vec3f(6)) * exp(-dot(q, q) * 5.0), isSky(behindDepth(uv))), 1); }`, { tMap: pic(), sunAt: v2(), aspect: u(1) }),
   rayBlur: () => effect('sun rays', /* wgsl */`
