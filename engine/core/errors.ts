@@ -91,7 +91,7 @@ export type Schema = { props: Record<string, { t: TypeSpec; o?: 1; d?: string }>
 // Words other engines use for the same thing.
 const ALSO: Record<string, string[]> = {
   color: ['mat', 'tint'], colour: ['color', 'mat'], material: ['mat'], texture: ['mat', 'map'], position: ['pos', 'at'], location: ['pos', 'at'], at: ['pos'], where: ['pos', 'at'], x: ['pos'], y: ['pos'], z: ['pos'], rotation: ['rot', 'yaw'], angle: ['rot', 'yaw', 'cone'], heading: ['yaw', 'rot'],
-  radius: ['r', 'range'], width: ['size'], height: ['h', 'size', 'tall'], depth: ['size'], dimensions: ['size'], length: ['h', 'size'], health: ['hp'], maxHealth: ['hp'], life: ['hp', 'seconds'], tags: ['tag'], type: ['body', 'kind', 'mode'], physics: ['body'], dynamic: ['body'], static: ['body'], rigid: ['body'], collider: ['shape'], collision: ['shape', 'body'], onHit: ['touch', 'hit'], onTouch: ['touch'], onDeath: ['death'], onUpdate: ['update'], onCollide: ['touch'], lifetime: ['life'], duration: ['seconds', 'life'], time: ['seconds'],
+  radius: ['r', 'range'], width: ['size'], height: ['h', 'size', 'tall'], depth: ['size'], dimensions: ['size'], length: ['h', 'size'], health: ['hp'], maxHealth: ['hp'], life: ['hp', 'seconds'], tags: ['tag'], type: ['body', 'kind', 'mode'], physics: ['body'], dynamic: ['body'], static: ['body'], rigid: ['body'], solid: ['body'], collide: ['body'], collides: ['body'], collisions: ['body'], noclip: ['body'], collider: ['shape'], collision: ['shape', 'body'], onHit: ['touch', 'hit'], onTouch: ['touch'], onDeath: ['death'], onUpdate: ['update'], onCollide: ['touch'], lifetime: ['life'], duration: ['seconds', 'life'], time: ['seconds'],
   intensity: ['power', 'amount'], distance: ['range', 'far'], emissive: ['glow'], roughness: ['rough'], metalness: ['metal'], restitution: ['bounce'], damping: ['drag'], weight: ['mass'], follow: ['target', 'on'], speed: ['speed', 'spin', 'pace'], pace: ['speed'], voice: ['kind'], effect: ['as'], filter: ['as'], volume: ['volume', 'gain'], name: ['title', 'label'], text: ['label', 'title'], anim: ['play'], animation: ['play'], model: ['model', 'look'], sound: ['sfx'], count: ['count', 'amount'], amount: ['count'], icon: ['icon'],
   min: ['slide'], max: ['slide'], step: ['slide'], slider: ['slide'], options: ['pick', 'items', 'choices'], choices: ['pick', 'items'], select: ['pick'], checkbox: ['toggle'], switch: ['toggle'], checked: ['toggle'], default: ['value'], onClick: ['run', 'set'], click: ['run'], action: ['run'], onSelect: ['run'], onChange: ['set', 'change'], disabled: ['locked'], enabled: ['locked'], items: ['rows'], pages: ['tabs'], section: ['group'], title: ['label'], description: ['note', 'text'], subtitle: ['note', 'text'], side: ['at'],
 }
@@ -127,14 +127,20 @@ function refIn(t: TypeSpec, v: any): string | undefined {
 const refOf = (t: TypeSpec): string | undefined => typeof t === 'string' ? undefined : 'arr' in t ? (typeof t.arr === 'object' && 'ref' in t.arr ? t.arr.ref : undefined) : 'any' in t ? t.any.map(refOf).find(Boolean) : undefined
 const literals = (t: TypeSpec): any[] => typeof t === 'string' ? [] : 'lit' in t ? t.lit : 'any' in t ? t.any.flatMap(literals) : []
 
-/**
- * Checks an options object against the interface it is typed with, by name.
- * Unknown options, wrong types and NaN stop with a message that names the option and the fix.
- */
 /** g.creature takes two lists of options. What stands in the wrong one is told where it belongs. */
 const BESIDE: Record<string, [type: string, where: string]> = { CreatureLookOptions: ['CreatureOptions', "the second list, beside pos: g.creature({ kind: 'cat' }, { pos: [0, 3], #: … })"], CreatureOptions: ['CreatureLookOptions', "the first list, with the kind: g.creature({ kind: 'cat', #: … }, { pos: [0, 3] })"] }
 /** In check, shot and play a wrong option is reported and left out, so that one run finds them all. Everywhere else it stops the game. */
 const wrong = (what: string, fix: string) => { if ((globalThis as any).__GECO_TOOL?.lenient) report(new GecoError(what, fix)); else fail(what, fix) }
+/** What to write for an option that a list does not have: the word of another engine in ours, the closest names, or all there are. The type check answers with it as well (tools/typecheck.mjs). */
+export function inPlaceOf(type: string, key: string): string {
+  const props = (SCHEMAS as Record<string, Schema>)[type]?.props; if (!props) return ''
+  const names = Object.keys(props), also = (ALSO[key] ?? ALSO[key.toLowerCase()] ?? []).find((n) => names.includes(n))
+  return also ? `Use "${also}"${props[also].d ? `: ${props[also].d}` : '.'}` : suggest(key, names) || `Options are: ${names.join(', ')}.`
+}
+/**
+ * Checks an options object against the interface it is typed with, by name.
+ * Unknown options, wrong types and NaN stop with a message that names the option and the fix.
+ */
 export function check<T>(value: T, type: string, where: string): T {
   const schema = (SCHEMAS as Record<string, Schema>)[type]
   if (!schema) return value
@@ -142,27 +148,30 @@ export function check<T>(value: T, type: string, where: string): T {
   if (typeof value !== 'object' || Array.isArray(value)) fail(`${where} expects an options object, but got ${JSON.stringify(value)}.`, `Pass { ${Object.keys(schema.props).slice(0, 6).join(', ')}, … }.`)
   const proto = Object.getPrototypeOf(value)
   if (proto !== Object.prototype && proto !== null) return value
+  const told = new Set<string>(), bad = (key: string, what: string, fix: string) => { wrong(`${where}: ${what}`, fix); told.add(key); delete (value as any)[key] }
   for (const key of Object.keys(value as any)) {
     const v = (value as any)[key], p = schema.props[key]
     if (v === undefined) continue
     if (!p) {
       if (schema.open) continue
-      const pair = where.startsWith('g.creature') ? BESIDE[type] : undefined; if (pair && (SCHEMAS as Record<string, Schema>)[pair[0]]?.props[key]) { wrong(`${where}: "${key}" stands in the wrong list.`, `It belongs to ${pair[1].replace('#', key)}.`); delete (value as any)[key]; continue }
-      const names = Object.keys(schema.props), also = (ALSO[key] ?? ALSO[key.toLowerCase()] ?? []).find((n) => names.includes(n))
-      { wrong(`${where}: unknown option "${key}".`, also ? `Use "${also}"${schema.props[also].d ? `: ${schema.props[also].d}` : '.'}` : suggest(key, names) || `Options are: ${names.join(', ')}.`); delete (value as any)[key]; continue }
+      const pair = where.startsWith('g.creature') ? BESIDE[type] : undefined
+      if (pair && (SCHEMAS as Record<string, Schema>)[pair[0]]?.props[key]) bad(key, `"${key}" stands in the wrong list.`, `It belongs to ${pair[1].replace('#', key)}.`)
+      else bad(key, `unknown option "${key}".`, inPlaceOf(type, key))
+      continue
     }
     if (!matches(v, p.t)) {
-      if (typeof v === 'number' && Number.isNaN(v)) { wrong(`${where}: option "${key}" is NaN.`, 'A calculation before this call went wrong, often undefined + number or 0 / 0. Log the values that feed it.'); delete (value as any)[key]; continue }
       const lits = literals(p.t).filter((x) => typeof x === 'string') as string[]
-      if (typeof v === 'string' && lits.length) { wrong(`${where}: "${key}" cannot be "${v}".`, (suggest(v, lits) || `Use one of: ${lits.join(', ')}.`) + (matches(1, p.t) ? ' Or give a number.' : '')); delete (value as any)[key]; continue }
-      { wrong(`${where}: option "${key}" should be ${describe(p.t)}, but got ${kindOf(v)} ${short(v)}.`, p.d ? `${key}: ${p.d}` : `Pass ${describe(p.t)}.`); delete (value as any)[key]; continue }
+      if (typeof v === 'number' && Number.isNaN(v)) bad(key, `option "${key}" is NaN.`, 'A calculation before this call went wrong, often undefined + number or 0 / 0. Log the values that feed it.')
+      else if (typeof v === 'string' && lits.length) bad(key, `"${key}" cannot be "${v}".`, (suggest(v, lits) || `Use one of: ${lits.join(', ')}.`) + (matches(1, p.t) ? ' Or give a number.' : ''))
+      else bad(key, `option "${key}" should be ${describe(p.t)}, but got ${kindOf(v)} ${short(v)}.`, p.d ? `${key}: ${p.d}` : `Pass ${describe(p.t)}.`)
+      continue
     }
     if (p.d && /\bradians\b(?! per)/.test(p.d)) for (const x of [v].flat()) if (Number.isInteger(x) && Math.abs(x) > 6) warn(`${where}: "${key}" is ${short(v)}, which looks like degrees.`, `Angles are in radians: deg(${x}) from 'geco', or ${+(x * Math.PI / 180).toFixed(2)}. A full turn is TAU.`)
     const ref = refIn(p.t, v)
     if (ref) check(v, ref, `${where} → ${key}`)
     else if (Array.isArray(v)) { const each = refOf(p.t); if (each) v.forEach((x, i) => { if (x && typeof x === 'object' && !Array.isArray(x)) check(x, each, `${where} → ${key}[${i}]`) }) }
   }
-  for (const [key, p] of Object.entries(schema.props)) if (!p.o && (value as any)[key] === undefined) fail(`${where}: "${key}" is missing.`, p.d ? `${key}: ${p.d}` : `Add ${key}: ${describe(p.t)}.`)
+  for (const [key, p] of Object.entries(schema.props)) if (!p.o && !told.has(key) && (value as any)[key] === undefined) fail(`${where}: "${key}" is missing.`, p.d ? `${key}: ${p.d}` : `Add ${key}: ${describe(p.t)}.`)
   return value
 }
 function short(v: any) { try { const s = JSON.stringify(v); return s && s.length < 60 ? s : '' } catch { return '' } }

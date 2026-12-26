@@ -134,3 +134,30 @@ test('a gentle computer player does not let go of a blow it winds up, and holds 
   const near = await step((g) => { g.players[0].entity.pos.x = -1.5 }, 0.6); assert.equal(near.held, 1, 'the blow stays wound up'); assert.ok(near.slaps < 3, `${near.slaps} slaps at somebody new`)
   await step((g) => { g.state.wind = false }, 0.1); const anew = await step((g) => { g.state.wind = true }, 0.4); assert.equal(anew.held, 0, 'a new one does not begin'); await s.close()
 })
+
+test('where points count they stand beside the names with the time, a team counts together, and arena: true puts whoever falls back', async () => {
+  const s = await play(`
+    const m = g.state.m = g.match({ to: 2, points: 6, seconds: 9, countdown: 0, still: false, arena: true, team: (p) => p.index % 2 ? 'Blue' : 'Red', round(n, m) { m.place([[-3, 0], [3, 0]], (p, at) => g.creature('pig', { pos: at, control: p, camera: false })) } })
+    g.floor({ r: 6 }); for (const p of g.players) p.think = () => {}; g.state.log = []; g.on('fell', (p, by) => { g.state.log.push(['fell', p.index]); m.point(p, -1) }); g.on('roundover', (p, n) => g.state.log.push(['over', n, p?.index ?? null, +m.time.toFixed(1)]))`, { config: CONFIG })
+  await s.run(0.5); const seen = () => s.eval((g) => ({ points: [...g.root.querySelectorAll('.ui-mt-pts')].map((e) => [e.textContent, e.classList.contains('ui-lead')]), clock: g.root.querySelector('.ui-timer')?.textContent ?? null }))
+  assert.deepEqual(await seen(), { points: [['0', false], ['0', false]], clock: '0:09' })
+  await s.eval((g) => { const m = g.state.m, [a, b, c] = g.players; m.point(a, 2); m.point(b); m.point(c); b.entity.pos.set(9, 0, 0) }); await s.run(1.5); assert.deepEqual(await seen(), { points: [['3', true], ['0', false]], clock: '0:08' })
+  assert.deepEqual(await s.eval((g) => [g.state.log, g.players[1].entity.alive, g.players[1].entity.dist([0, 0]) < 4]), [[['fell', 1]], true, true], 'back where they began')
+  await s.eval((g) => { g.state.m.point(g.players[2], 3) }); await s.run(0.2); assert.deepEqual((await s.eval((g) => g.state.log)).at(-1).slice(0, 3), ['over', 1, 2], 'two and four make six'); assert.equal((await seen()).clock, null)
+  await s.page.waitForFunction(() => { const g = window.__geco.g; void window.__geco.tick(30); return g.state.m.n === 2 && g.state.m.running }); await s.eval((g) => { g.state.m.point(g.players[1]) }); await s.run(9.5); const last = (await s.eval((g) => g.state.log)).at(-1); assert.deepEqual(last.slice(0, 3), ['over', 2, 1], 'the lead decides when time is up'); assert.ok(Math.abs(last[3] - 9) < 0.2); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('computer players follow the rules of a game and keep their feet on the floor', async () => {
+  const s = await play(`
+    const st = g.state, m = g.match({ to: 9, seconds: 40, countdown: 0, still: false, arena: true, replay: false, round(n, m) { m.place([[-4, -4], [4, 4], [4, -4], [-4, 4]], (p, at) => g.creature('fox', { pos: at, physics: 'ball', mass: 60, control: p, camera: false })) } })
+    g.floor({ r: 7, shape: 'disc' }); g.hazard('sweeper', { arms: 1, starts: 1 }); g.on('fell', () => st.falls++); Object.assign(st, { falls: 0, tags: 0, it: g.players[0] })
+    // Tag: whoever is it wants to touch somebody, all others want to be elsewhere.
+    for (const p of g.players) g.bot(p, 'brawler', { skill: 0.8, wants: (p) => { const others = g.players.filter((q) => q !== p).map((q) => q.entity!); return st.it === p ? { to: others, dash: true } : { from: st.it.entity!, dash: true } } }); let rest = 0
+    g.update((dt) => { rest -= dt; if (!m.running) return; const it = st.it.entity as any; for (const p of g.players) (p.entity as any).pace = p === st.it ? 1.25 : 1; for (const p of g.players) if (p !== st.it) { const d = p.entity!.dist(it); if (rest <= 0 && d < 1.2) { st.it = p; st.tags++; rest = 1.2; break } } })`, { config: `controls: ['dash', 'jump'], players: { max: 4, bots: true }`, tool: { seed: 3 } })
+  await s.run(38); const r = await s.eval((g) => ({ falls: g.state.falls, tags: g.state.tags })); assert.ok(r.tags >= 12, `touched ${r.tags} times`); assert.ok(r.falls <= 9, `${r.falls} falls: brawlers who shove each other have 13`); assert.deepEqual(await s.errors(true), []); await s.close()
+  const straight = await play(`g.floor({ r: 8, shape: 'disc', spin: 0.4 }); const [a, b] = g.players, me = g.creature('pig', { pos: [-4.5, -4], control: a, physics: 'ball' }), it = g.creature('fox', { pos: [4.5, 4], control: b, physics: 'ball' }); g.bot(b, 'brawler', { skill: 0.6, wants: () => ({ to: me }) }); g.state.at = 0; g.update(() => { if (!g.state.at && it.dist(me) < 1.5) g.state.at = g.time })`, { config: `controls: ['dash', 'jump'], players: { min: 2, max: 2 }` })
+  await straight.run(4); const at = await straight.eval((g) => g.state.at); assert.ok(at > 0 && at < 3, `there after ${at} s`); await straight.close()
+  // In a match computer players keep off a newcomer at first; one that follows a rule of the game does not.
+  const guest = await play(`g.floor({ r: 8, shape: 'disc' }); g.state.at = 0; g.match({ countdown: 0, seconds: 60, still: false, arena: true, round(n, m) { m.place([[-4, 0], [4, 0]], (p, at) => { if (p.bot) g.bot(p, 'brawler', { skill: 0.5, wants: () => ({ to: g.player.entity! }) }); return g.creature('pig', { pos: at, control: p, camera: false, physics: 'ball' }) }) } }); g.update(() => { if (!g.state.at && g.players[1].entity!.dist(g.player.entity!) < 1.5) g.state.at = g.time })`, { config: `controls: ['dash', 'jump'], players: { max: 2, bots: true }` })
+  await guest.run(5); const met = await guest.eval((g) => [g.players[1].bot, g.state.at]); assert.ok(met[0] && met[1] > 0 && met[1] < 4, `the newcomer is met after ${met[1]} s`); await guest.close()
+  const wrong = await play(`g.floor({ r: 7 }); g.creature('pig', { control: true }); g.bot(g.player, 'brawler', { wants: () => ({ too: [1, 2] }) as any })`, { config: CONFIG }); await wrong.run(1); assert.match((await wrong.errors()).join(), /unknown option "too"[\s\S]*Did you mean "to"/); await wrong.close()
+})

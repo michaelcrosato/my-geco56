@@ -117,9 +117,9 @@ export function newWindow(ctx) {
 export const patience = async (time) => time * ((await browser()).gpu === 'software' ? 3 : 1) * busy()
 const busy = () => Math.min(3, Math.max(1, os.loadavg()[0] / os.availableParallelism()))
 
-/** A context for some games at once, as soon as this machine has room for them (room.mjs); closing it makes the room free again. */
-export async function roomy(b, games, file, o) {
-  const free = await room({ games, mb: fs.statSync(file).size / 1e6, hands: b.gpu === 'software', more: b.keeps ? 0.35 : 0 }); try { const ctx = await b.newContext(o); ctx.on('close', free); return ctx } catch (e) { free(); throw e }
+/** A context for some games at once, as soon as this machine has room for them (room.mjs); closing it makes the room free again. unseen: nothing is drawn, so they need memory but no hands. */
+export async function roomy(b, games, file, o, unseen = false) {
+  const free = await room({ games, mb: fs.statSync(file).size / 1e6, hands: b.gpu === 'software' && !unseen, more: b.keeps && !unseen ? 0.35 : 0 }); try { const ctx = await b.newContext(o); ctx.on('close', free); return ctx } catch (e) { free(); throw e }
 }
 /** Closes the games opened since a moment (performance.now()): a test that fails leaves its games behind, and all others wait for their places. */
 export const closeSince = (t) => Promise.all([...opened].filter(([, at]) => at >= t).map(([ctx]) => ctx.close().catch(() => {})))
@@ -127,7 +127,7 @@ export const closeSince = (t) => Promise.all([...opened].filter(([, at]) => at >
 export async function openGame(built, o = {}) { try { return await open(built, o) } catch (e) { if (over || !/closed|crashed|disconnected/i.test(String(e?.message))) throw e; await closeBrowser().catch(() => {}); return open(built, o) } }
 async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false, sees = true, blind = false } = {}) {
   const d = DEVICES[device]; if (!d) throw new UsageError(`There is no device "${device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`)
-  const b = await browser(), ctx = await roomy(b, 1, built.file, { viewport: { width: size?.width ?? d.width, height: size?.height ?? d.height }, deviceScaleFactor: size?.dpr ?? d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, reducedMotion: 'no-preference' })
+  const b = await browser(), ctx = await roomy(b, 1, built.file, { viewport: { width: size?.width ?? d.width, height: size?.height ?? d.height }, deviceScaleFactor: size?.dpr ?? d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, reducedMotion: 'no-preference' }, blind || !sees)
   opened.set(ctx, performance.now()); ctx.on('close', () => opened.delete(ctx)); const page = await ctx.newPage(), log = [], complaints = []; page.setDefaultTimeout(await patience(30000)); if (blind || !sees) await unseen(page, blind)
   const spy = live ? null : await ctx.newCDPSession(page), files = new Map(); spy?.on('Debugger.scriptParsed', (e) => { files.set(e.scriptId, e.url) }); await spy?.send('Debugger.enable', { maxScriptsCacheSize: 0 }) // so that an endless loop can be stopped and found
   page.on('console', (m) => { const t = m.type(); if (t === 'log' || t === 'info') log.push(m.text()); else if ((t === 'error' || t === 'warning') && !/GL Driver Message \(OpenGL, Performance|extension not supported/.test(m.text())) complaints.push(m.text().slice(0, 600)) }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + (e.stack ?? e.message)))

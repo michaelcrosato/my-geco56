@@ -54,6 +54,20 @@ game({ title: 'T', play(g) { const l = L[g.sceneParams.n ?? 0]\n${play}\n} })\n`
     for (const [code, says] of [["g.creature('kat')", /kat/], ["g.box({ posn: [1, 2] })", /posn/], ["g.sky({ time: 'dask' })", /dask/], ["g.box({ pos: 'here' })", /pos/], ["g.add(l.look)", /string/]]) { const t = await look(code); assert.equal(t.length, 1, code); assert.match(t[0], says) }
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
+test('a mistake in ten places is told once, with the right option; and what stops the build hides no other mistake', async () => {
+  const dir = make(`import { game } from 'geco'
+game({ title: 'Wrong', hub: { genre: 'Party', tags: 'arcade, bombs', goal: 'Win' }, play(g) {
+  const m = g.model((m) => { m.box(1, 1, 1) }); m.put({ solid: false }); m.put({ pos: [1, 0], solid: false })
+  g.box({ pos: [0, 1], bouncy: 2 }); const v = g.vector3([1, 2]); g.light({ pos: [0, 3], type: 'spot' }); void v
+} })\n`), all = await typecheck(findGame(dir)); assert.equal(all.length, 5, all.join('\n'))
+  const [genre, solid, bouncy, vector, light] = all; assert.match(genre, /main\.ts:2:\d+ {2}"Party" is no HubGenre\.\n {2}Fix: Choose one of: Action, /); assert.match(solid, /main\.ts:3:\d+ {2}"solid" is no option here \(PropOptions\)\.\n {2}Fix: Use "body": .*'none' is not there at all[\s\S]*The same: \S*main\.ts:3:/)
+  assert.match(bouncy, /"bouncy" is no option here[\s\S]*Did you mean "bounce"\?/); assert.match(vector, /Property 'vector3' does not exist[\s\S]*import \{ toVec \} from 'geco', then toVec\(p: Place/); assert.match(light, /"type" is no option here[\s\S]*Choose one of: pos, on, color/)
+  const { out, code } = await geco('check', dir); assert.equal(code, 1); assert.match(out, /5 type errors:[\s\S]*"solid" is no option[\s\S]*no tag 'bombs'/)
+})
+test('without a graphics card what takes no picture is played unseen; whoever looks, and whatever stops, is drawn', async () => {
+  const dir = make(LEVELS, { ...DATA, 'tests/play.ts': `import { test } from 'geco/test'\nconst look = (t: any) => t.shot('by a helper')\ntest('plain', async (t) => { await t.wait(1); t.log('GPU ' + !!(window as any).__blind) })\ntest('looks', async (t) => { t.log('SHOT ' + !!(window as any).__blind); await t.shot('here') })\ntest('helped', async (t) => { await look(t) })\ntest('stops', async (t) => { await t.wait(0.5); t.expect(false, 'on purpose') })\n` })
+  const soft = (await browser()).gpu === 'software', { out } = await geco('test', dir); assert.match(out, new RegExp(`GPU ${soft}`)); assert.match(out, /SHOT false/); assert.match(out, /3 of 4 tests passed/); assert.match(out, /FAIL stops[\s\S]*on purpose/); assert.match(out, /test\.jpg/); assert.equal(/played unseen/.test(out), soft)
+})
 test('shaders and other texts may lie in files of their own: they are checked, packed and there', async () => {
   const dir = make(`import { game, hook, THREE } from 'geco'\nimport glow from './glow.wgsl'\nimport rules from './rules.md'\ngame({ title: 'Texts', play(g) { g.state.rules = rules; g.add(new THREE.Mesh(new THREE.BoxGeometry(), hook(new THREE.MeshStandardMaterial(), { name: 'glow', surface: glow })), { pos: [0, 1, 0] }) } })\n`, { 'glow.wgsl': "// The sun's own colour.\ns.glow += vec3f(1.0, 0.8, 0.3);\n", 'rules.md': '# Rules\n' })
   assert.deepEqual(await typecheck(findGame(dir)), []); const s = await open(dir); await run(s, `t.equal(g.state.rules, '# Rules\\n'); await t.wait(0.2)`); assert.deepEqual(await s.problems(), []); await s.close()

@@ -95,6 +95,7 @@ export class FloorPiece {
   /** @internal The number of its place, the same in every storey. */ get place() { return this.i % (this.floor.pieces.length / this.floor.layers) }
 }
 export type FloorPick = FloorPiece | FloorPiece[] | Place | ((p: FloorPiece) => boolean)
+const ROUND = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6].map((k) => k * Math.PI / 6)
 const UP = new Vector3(0, 1, 0), _v = new Vector3(), _n = new Vector3(), _q = new Quaternion(), _t = new Quaternion(), BACK = 0.5, HOLD = 0.8, /** Metres per second it carries people downhill for each radian it leans. */ DOWN = 8
 
 /** A floor of pieces. */
@@ -147,7 +148,10 @@ export class Floor extends Entity implements Ground {
   refuge(place: Place, soon = 1.6, care = 1, bad?: (x: number, z: number) => boolean): Vector3 {
     toVec(place, _v, () => this.pos.y, 'floor.refuge'); this._in(_v); const { x, y, z } = _v, layer = Math.max(0, Math.min(this.layers - 1, Math.ceil((-y - 0.7) / this.gap))), there = (k: number) => this.stays(this.pieces[layer * this.n + k], soon), { next } = this.slab, list: { p: FloorPiece; cost: number }[] = []
     for (let k = 0; k < this.n; k++) { if (!there(k)) continue; const p = this.pieces[layer * this.n + k]; let room = 0; if (care) for (const q of next[k]) if (there(q)) { room++; for (const w of next[q]) if (w !== k && there(w)) room += 0.3 } list.push({ p, cost: Math.hypot(p.x - x, p.z - z) + care * (Math.max(0, 10 - room) * 0.3 + Math.hypot(p.x, p.z) * 0.08) }) }
-    list.sort((a, b) => a.cost - b.cost || a.p.i - b.p.i); for (const { p } of list.slice(0, 8)) { const at = p.pos; if (!bad?.(at.x, at.z)) return at } return (list[0]?.p ?? this.pieces[layer * this.n]).pos
+    list.sort((a, b) => a.cost - b.cost || a.p.i - b.p.i); for (const { p } of list.slice(0, 8)) { const at = p.pos; if (!bad?.(at.x, at.z)) return at }
+    // A disc is one piece, and an arm may turn in its very middle: then round about, the nearest first, rather outwards.
+    const a0 = Math.atan2(x, z), Y = -layer * this.gap; for (const d of [1, 2, 3, 4.2, 5.6, 7.2]) for (const w of ROUND) { const s = Math.sin(a0 + w), c = Math.cos(a0 + w), on = (r: number) => { const p = this.under(_v.set(x + s * r, Y, z + c * r)); return !!p && this.stays(p, soon) }; if (!on(d) || !on(d + 0.8)) continue; const at = this._out(x + s * d, Y, z + c * d); if (!bad?.(at.x, at.z)) return at }
+    return (list[0]?.p ?? this.pieces[layer * this.n]).pos
   }
   /** A place on a piece that stays for a while, a step or two away from any edge, on the storey where most people are: for what falls from the sky. */
   random(): Vector3 {

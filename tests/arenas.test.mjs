@@ -57,6 +57,11 @@ test('every danger strikes who stands still, says so before, and leaves alone wh
   }); const say = JSON.stringify(r); for (const k of ['sweeper', 'laser', 'hammer', 'spinner', 'cannon', 'fan']) { assert.ok(r.out[k]?.told, `${k}: ${say}`); if (!/sweeper|laser/.test(k)) assert.ok(r.out[k].marked, `${k} is not marked on the ground: ${say}`) } assert.ok(r.low && !r.high && r.y > 0.5, say); assert.deepEqual(await s.errors(), [])
 })
 
+test('a floor in one piece knows a way out of its middle, where an arm turns', async () => {
+  const s = await play(`const f = g.state.f = g.floor({ r: 8, shape: 'disc' }); g.state.h = g.hazard('sweeper', { starts: 0 }); g.creature('pig', { pos: [0.4, 1.2], control: true, physics: 'ball' }); g.bot(g.player, 'brawler', { skill: 0.9 }); void f`)
+  await s.run(2); const r = await s.eval((g) => { const F = g.state.f, hot = (x, z) => Math.hypot(x, z) < 2.5, at = [[0, 0], [1, 0.5], [6, 0], [-1, -2]].map((p) => F.refuge(p, 1, 1, hot)); return { free: at.map((p) => !hot(p.x, p.z) && F.holds(p, 1)), near: at[1].distanceTo({ x: 1, y: 0, z: 0.5 }), plain: F.refuge([5, 0]).length() } }); assert.deepEqual(r.free, [true, true, true, true]); assert.ok(r.near < 3.2, `${r.near} m to run`); assert.ok(r.plain < 0.1, 'without a danger the middle is the best place')
+  await s.run(4); assert.ok(await s.eval((g) => g.player.entity.dist([0, 0]) > 1.5), 'and nobody stays at the post'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('traps of courses are known to computer players too, and so is where the ground ends', async () => {
   const s = await play(`g.box({ pos: [0, -0.5, 0], size: [40, 1, 40] }); g.hazard('spikes', { at: [0, 0], on: 1, off: 1 }); g.hazard('saw', { at: [10, 0], move: [[10, 8]], seconds: 4 }); g.state.F = footingOf(g)`, { imports: 'footingOf' })
   const r = await s.eval(async (g) => { const F = g.state.F, G = window.__geco, on = [], saw = []; for (let i = 0; i < 240; i++) { await G.tick(1); on.push(F.hot(0, 0, 0, 0.4, 0.4)); saw.push(F.hot(10, 0, 4, 0.4, 0.4)) } return { spikes: on.filter(Boolean).length / 240, saw: saw.filter(Boolean).length / 240, beside: F.hot(4, 0, 0, 0.4, 1), firm: F.firm(0, 0, 0), pit: F.firm(30, 0, 0) } })
