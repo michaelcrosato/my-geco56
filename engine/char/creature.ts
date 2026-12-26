@@ -333,7 +333,7 @@ export class Creature extends Entity {
       for (const e of [...this.g.entities]) {
         if (!foe(this, e, o.tag)) continue; const er = openAt(e, this.pos, _at); if (Math.abs(_at.y - this.pos.y) > this.height + 0.6) continue
         const dx = _at.x - this.pos.x, dz = _at.z - this.pos.z, d = Math.hypot(dx, dz) || 1e-3; if (d - er > range || d > er + this.radius && (dx * fx + dz * fz) / d < cos) continue
-        const safe = e.safe > 0, did = e.hurt(o.damage ?? 10, { from: this, push: o.push ?? 5, lift: o.lift, kind: o.kind ?? 'strike', point: new Vector3(_at.x - dx / d * er, _at.y + Math.min(this.height, (e as any).height ?? 1) * 0.6, _at.z - dz / d * er) }); if (did > 0) hits.push(e); if (!safe) { o.hit?.(e, did); if (o.afflict && (did > 0 || o.damage === 0) && !(e as any).blocking) leave(e, o.afflict, this) }
+        const safe = e.safe > 0, did = e.hurt(o.damage ?? 10, { from: this, push: o.push ?? 5, lift: o.lift, kind: o.kind ?? 'strike', move: name, leaves: typeof o.afflict === 'object' ? o.afflict[0] : o.afflict, point: new Vector3(_at.x - dx / d * er, _at.y + Math.min(this.height, (e as any).height ?? 1) * 0.6, _at.z - dz / d * er) }); if (did > 0) hits.push(e); if (!safe) { o.hit?.(e, did); if (o.afflict && (did > 0 || o.damage === 0) && !(e as any).blocking) leave(e, o.afflict, this) }
       }
       if (hits.length && this.player) { const big = (o.damage ?? 10) >= 16; g.hitstop?.(big ? 0.09 : 0.05); this.player.camera.shake(big ? 0.35 : 0.2); this.player.input.rumble(big ? 0.8 : 0.4, 0.12) }
       this.emit('strike', hits.length > 0)
@@ -416,7 +416,7 @@ export class Creature extends Entity {
   socket(name: string): Object3D {
     let o = this.sockets.get(name); if (!o) { const R = this.plant.rig; if (!R.sockets[name] && !R.name.includes(name)) fail(`${this.label}.socket('${name}'): it has no such place.`, suggest(name, [...Object.keys(R.sockets), ...R.name])); o = new Object3D(); o.name = name; this.sockets.set(name, o); this._ob.add(o) } return o
   }
-  /** World position of a hand, the head, or a bone by name. */
+  /** World position of a hand, the head, the mouth, or a bone by name: g.fx('flame', dragon.part('mouth')). */
   part(name: string, out = new Vector3()) { return this.socket(name).getWorldPosition(out) }
   /** Puts on a hat: creature.wear('crown'). wear('crown', false) or wear('none') takes it off. */
   wear(hat: NonNullable<CreatureLookOptions['hat']> | number, on = true) { if (typeof hat !== 'number') return this.restyle({ hat: on ? hat : 'none' }); warn(`${this.label}.wear(${hat}): creatures do not weather as things do.`, "Dull its colour instead: creature.tint('#7a6a55', 0.4)."); return this }
@@ -523,6 +523,8 @@ export class Creature extends Entity {
     if (look) { toVec(look, _a); if ((look as any).eye) _a.y += (look as any).eye; _a.sub(ob.position); _a.y -= this.eye; const e = this.gaze; e.x = _a.x * c - _a.z * s; e.y = _a.y; e.z = _a.x * s + _a.z * c; d.gaze = e } else d.gaze = null
     for (const a of this.acts) a.play.t = a.t + alpha * STEP * a.play.speed * (this.g.paused ? 0 : 1)
     P.update(this._ice && this.alive ? 0 : dt, d); if (this.tumble > 0) { const r = P.root, a = (1 - this.tumble) * 9; _q.setFromAxisAngle(_a.set(this.spin.x * c - this.spin.z * s, 0, this.spin.x * s + this.spin.z * c).normalize(), a); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w; const H = R.top * 0.5; _a.set(0, H, 0).applyQuaternion(_q); r.x = -_a.x; r.y = H - _a.y; r.z = -_a.z }
+    // On the rope of a hook it hangs by its hands, and leans with it.
+    if (this.skills.state === 'swing') { const r = P.root, H = this.height / u, up = this.skills._up(_a); _q.setFromUnitVectors(_up, _p.set(up.x * c - up.z * s, up.y, up.x * s + up.z * c)); _a.set(0, H, 0).applyQuaternion(_q); r.x -= _a.x; r.y += H - _a.y; r.z -= _a.z; _q.multiply(_t.set(r.qx, r.qy, r.qz, r.qw)); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w }
     if (P.paint.blush > 0 || this.made.look.cheeks > 0) herd.set(this._row, SLOT.cheekColor, 3, Math.min(0.9, this.rosy + P.paint.blush)); herd.mesh.each[this._row].reach = this.grab ? this.grab.to.distanceTo(ob.position) : 0
     const k = this.g.render.quality.view, l = this.level; this.level = px * k > (l ? 126 : 112) ? 0 : px * k > (l > 1 ? 46 : 39) ? 1 : 2; herd.level(this._row, this.grown, this.level); this.put(herd, P, true); this.furry = inView && this.made.look.material === 'fuzzy' ? px : 0
   }
@@ -545,7 +547,7 @@ export class Creature extends Entity {
   }
 }
 /** Moves that go with what it does. */
-const SHOWN: Record<string, string> = { wall: 'cling', hang: 'hang', pull: 'climb', climb: 'climb', rope: 'climb', rail: 'surf', zip: 'hang', glide: 'glide', pound: 'tuck', slide: 'skid', dash: 'dash' }
+const SHOWN: Record<string, string> = { wall: 'cling', hang: 'hang', pull: 'climb', climb: 'climb', rope: 'climb', rail: 'surf', zip: 'hang', hook: 'reel', swing: 'hang', glide: 'glide', pound: 'tuck', slide: 'skid', dash: 'dash' }
 const _c = new Color(), _at = new Vector3(), frusta: Frustum[] = []
 /** Writes colours, materials and face into a creature's row. */
 function dress(h: Herd, r: number, made: Resolved, plant: Plant, height: number) {

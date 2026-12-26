@@ -52,7 +52,7 @@ export class Seat {
   /** They set a mark just now; by which buttons they can; how far a finger pulls it: x to the right, y away from the eye, 0..1; and what they said since the last step: do it, never mind. */
   aims?: Aims; readonly pulls = new Map<string, Pull>(); pull?: { x: number; y: number }; go = false; off = false; /** The finger is back on its button: letting go means never mind. */ back = false
   /** Pulled to the rim of a view that turns, a mark takes it along: to the right above 0. */ swing = 0
-  /** Buttons of the display that they click, by action. */ readonly clicks = new Switches()
+  /** Buttons of the display that they click, by action, and the finger that holds one: only it lets go. */ readonly clicks = new Switches(); finger?: number
   /** What aiming is helped towards, and where it was. */ assisted?: Entity; assistYaw = 0; assistPitch = 0
   constructor(kind: InputDevice) { this.kind = kind }
 }
@@ -94,7 +94,7 @@ export class Devices {
     this.view = new View(this); this.menus = new Menus(this); this.extras = new Extras(this); this.pads = new Pads(this); this.touch = new Touch(this); this.touch2 = new Touch(this, 1); this.keys = new Keyboard(this)
     const size = () => { this.measure(); this.touch.place(); this.touch2.place() }; addEventListener('resize', size); addEventListener('orientationchange', () => setTimeout(size, 250))
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.drop(); this.keys.on.release(); this.touch.release(); this.touch2.release() } this.lamp = null })
-    this.ears.add(window, 'pointerup pointercancel', () => { for (const s of this.list.values()) s.clicks.release() }); this.ears.add(window, 'blur', () => { this.drop(); for (const s of this.list.values()) s.clicks.release() })
+    this.ears.add(window, 'pointerup pointercancel', (e: PointerEvent) => { for (const s of this.list.values()) if (s.finger === undefined || s.finger === e.pointerId) { s.finger = undefined; s.clicks.release() } }); this.ears.add(window, 'blur', () => { this.drop(); for (const s of this.list.values()) s.clicks.release() })
     // Phones leave the page when the player goes back. While a game is on, one step of history in between opens the pause menu instead.
     if (this.engineMenus) addEventListener('popstate', () => {
       const had = this.trapped; this.trapped = false; if (!had || g.sceneName === 'title') return

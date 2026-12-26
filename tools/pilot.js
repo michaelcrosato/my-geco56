@@ -116,8 +116,8 @@
     equal(a, b, message) { if (words(a) !== words(b)) throw new Error(`${message ? message + ': ' : ''}expected ${words(b)}, got ${words(a)}.`) }
     near(a, b, by = 0.1, message) { if (!(Math.abs(a - b) <= by)) throw new Error(`${message ? message + ': ' : ''}expected about ${b} (± ${by}), got ${a}.`) }
   }
-  // Buttons and errands: press, hold, release, move, look, jump, goTo, drive, fight, cast, use, explore, mission, command.
-  for (const k of ['press', 'hold', 'release', 'move', 'look', 'jump', 'goTo', 'drive', 'fight', 'cast', 'use', 'explore', 'mission', 'command']) Pilot.prototype[k] = function (...a) { return this.bot[k](...a) }
+  // Buttons and errands: press, hold, release, move, look, jump, goTo, drive, fight, cast, hook, use, explore, mission, command.
+  for (const k of ['press', 'hold', 'release', 'move', 'look', 'jump', 'goTo', 'drive', 'fight', 'cast', 'hook', 'use', 'explore', 'mission', 'command']) Pilot.prototype[k] = function (...a) { return this.bot[k](...a) }
   // Remembers where in the script the last call was made: an error that comes from the game's own code later does not know.
   const METHODS = Object.getOwnPropertyNames(Pilot.prototype).filter((k) => !['constructor', 'on', 'off', 'beat', 'alongside', 'stuck'].includes(k) && typeof Object.getOwnPropertyDescriptor(Pilot.prototype, k).value === 'function')
   // Whoever plays by themselves answers menus on the way.
