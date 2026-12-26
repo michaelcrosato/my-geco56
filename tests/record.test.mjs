@@ -34,6 +34,10 @@ test('a thing of its own rules belongs to the player: camera, walls, bumps, trac
   // A computer player drives it with the same buttons, round what stands there.
   await at((g) => { g.player.input.free(); g.state.sled.reset([0, 0], 0) }); const there = await s.eval(async (g) => { let ok; g.autopilot().goTo([-40, -30], { near: 3, timeout: 30 }).then(() => { ok = true }, (e) => { ok = String(e) }); await __geco.run(14); return [ok, g.state.sled.pos.x, g.state.sled.pos.z] }); assert.equal(there[0], true, `${there}`); await clean(s)
 })
+test('the computer gets past what it has run into, also with rules nobody told it and without a way back', async () => {
+  const s = await play(`${SLED} g.plane({ size: 300 }); g.box({ pos: [0.4, 1, 12], size: [6, 3, 1] }); g.state.sled = g.actor(model, { control: true, speed: 12, numbers: { steer: 0 }, step })`, { ...small, config: KEYS })
+  const out = await s.eval(async (g) => { let ok; g.autopilot().goTo([0, 34], { near: 3, timeout: 30 }).then(() => { ok = true }, (e) => { ok = String(e) }); await __geco.run(16); const p = g.state.sled.pos; return [ok, p.x, p.z] }); assert.equal(out[0], true, `${out}`); await clean(s)
+})
 test('one moves by speed or by place, each way for itself; others push it, a boost and a blow count', async () => {
   const s = await play(`${SLED} g.plane({ size: 300 }); const a = g.state.a = g.actor(model, { pos: [0, 0], step(dt, input, me) { me.vel.x = 4; me.pos.y = 1 + Math.sin(g.time * 3) * 0.5 } }), b = g.state.b = g.actor(model, { pos: [40, 0], solid: false, step(dt, input, me) { me.pos.z += 6 * dt } })
     const c = g.state.c = g.actor(model, { pos: [-40, 0], numbers: { steer: 0 }, speed: 10, step }), d = g.state.d = g.actor('crab', { pos: [-60, 0], step(dt, input, me) { me.vel.z = 2 } }); c.drive({ hold: ['gas'] })`, { ...small, config: KEYS })
@@ -62,6 +66,14 @@ test('a ghost looks like the one it copies: as large, and whoever sits on it sit
     }) })`, { ...small, config: KEYS })
   await s.run(0.7); const all = await s.eval((g) => g.state.look); assert.equal(all.length, 5)
   for (const x of all) { assert.ok(x.off < 0.05, `${x.name}: its rider is ${x.off} m off`); assert.ok(x.shapes > 0, `${x.name} is to be seen`); for (const i of [0, 1, 2]) near(x.sizes[0][i], x.sizes[1][i], 0.05, `${x.name} size ${i}`) } assert.ok(all[4].height > 0.3, `a crab of ${all[4].height} m`); await clean(s)
+})
+test('a number that the rules think of later goes along from then on, and a copy never lacks it: not in a film, not in a ghost from before', async () => {
+  const s = await play(`const model = g.model((m) => { m.box(1.2, 0.5, 2.4).at(0, 0.25); m.part('mast', [0, 0.5, 0], () => m.box(0.1, 2, 0.1).at(0, 1.5)) }); g.plane({ size: 300 }); let t = 0
+    const sled = g.state.sled = g.actor(model, { control: true, speed: 12, step(dt, _i, me) { me.settle(dt); me.go(6); if ((t += dt) > 1) me.n.lean = Math.min(1, t - 1); if (t > 1.5) me.n.heat = 5 }, frame(_dt, me) { me.part('mast').rotation.z = (t > 1 || g.over ? me.n.lean : 0) * 0.3 } }); const run = g.state.run = g.record(sled), far = g.state.far = g.record.read(run.more()); g.every(0.2, () => { far.take(run.more(0.4)) })`, { ...small, config: KEYS }); await s.run(3)
+  const r = await s.eval((g) => { const { run, far } = g.state, back = g.record.read(run.text()), of = (x) => [0.5, 1.5, 2.6].map((t) => { const { n, pos } = x.at(t); return [n.lean, n.heat, pos.z] }); return { names: back.names, a: of(run), b: of(back), c: of(far) } })
+  assert.deepEqual(r.names, ['lean', 'heat']); near(r.a[0][0], 0, 1e-9, 'before'); near(r.a[1][0], 0.5, 0.03, 'then'); near(r.a[2][1], 5, 1e-9, 'the other one'); assert.deepEqual(r.b, r.a); r.c.forEach((x, i) => x.forEach((v, k) => near(v, r.a[i][k], 0.02, 'far away')))
+  const seen = await s.eval(async (g) => { const { sled, run } = g.state, plain = new run.constructor(); for (let i = 0; i < 3; i++) plain.note(sled); const ghost = g.ghost(plain, { like: g.state.sled, time: () => 0.05 }); await __geco.run(0.2); const lean = ghost.part('mast').rotation.z; g.win(); void g.replay({ of: run }); await __geco.run(2); return [lean, g.render.rigs[0].three.position.toArray().every(Number.isFinite), !!g.render.rigs[0].director] })
+  assert.deepEqual(seen, [0, true, true]); await clean(s)
 })
 test('a recording runs as a film; the living wait out of sight, and behind a panel it begins again', async () => {
   const s = await play(`${SLED} g.plane({ size: 300 }); const sled = g.state.sled = g.actor(model, { control: true, numbers: { steer: 0 }, step }); g.state.run = g.record(sled); g.player.input.set({ hold: ['gas'], move: [0.2, 0] })`, { ...small, config: KEYS })

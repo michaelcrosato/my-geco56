@@ -64,7 +64,6 @@ interface Shape { box: Box3; bones?: Object3D[] }
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _u = new Vector3(), _w = new Vector3(), _q = new Quaternion(), UP = new Vector3(0, 1, 0)
 /** Two directions across a third. */
 const across = (n: Vector3) => { _u.set(0, 0, 1); if (Math.abs(n.y) <= 0.5) _u.set(0, 1, 0); _u.addScaledVector(n, -n.dot(_u)).normalize(); _w.crossVectors(n, _u) }
-/** Sounds that go on. */ const HUMS = /^(fire|river|wind|rain|hum|bubbles)/
 const SMALL = /finger|thumb|index|middle|ring|pinky|toe|eye|jaw|_end|tongue|ik|pole/i
 
 /** Other words people use for the same effect. */
@@ -173,7 +172,7 @@ export class Effects {
     e._floor = this.floorAt(e.pos); const away = this.eye(e.pos).distanceTo(e.pos)
     const li = r.light; if (li && e._o.light !== false) { const l = e._lamp = g.light({ pos: [e.pos.x, e.pos.y + (li.h ?? 0.4) * e.scale, e.pos.z], color: e._o.color ?? li.color ?? r.color ?? '#ffffff', power: 0, range: (li.range ?? 8) * e.scale ** 0.6, flicker: e._loop ? 0.5 : 0 }); l._level = 1; l._looks = true; e._lit = (li.power ?? 2) * Math.min(3, e.scale ** 0.8) }
     const shake = e._o.shake === false ? 0 : e._o.shake ?? (r.shake || 0) * Math.min(1.6, e.scale ** 0.5); if (shake) this.shake(shake, e.pos)
-    const sound = e._o.sfx === false ? undefined : e._o.sfx ?? r.sfx; if (sound && (away < 90 || e._loop && HUMS.test(sound) /* somebody may come near */)) this.sound(sound, e)
+    const sound = e._o.sfx === false ? undefined : e._o.sfx ?? r.sfx; if (sound && (away < 90 || this.goes(sound, e) /* somebody may come near */)) this.sound(sound, e)
     if (r.bend) this.bends.add(e.pos, r.bend * e.scale, 0.42 * e.scale ** 0.3)
   }
   /** Lines of rushing air around the edge of the view. */
@@ -186,7 +185,9 @@ export class Effects {
   }
   /** Shakes the cameras that are close enough to feel it. */
   shake(amount: number, at?: Vector3) { for (const rig of this.g.render.rigs) { const d = at ? rig.three.position.distanceTo(at) - Math.min(20, rig.focus) : 0, k = clamp(1 - Math.max(0, d) / (18 + amount * 40)); if (k > 0) rig.shake(amount * k * k) } }
-  private sound(name: string, e: Effect) { const s = guard(`g.fx('${e.name}') sound`, () => this.g.sfx?.(name, { at: e._on instanceof Entity ? e._on : e.pos.clone(), ...(e._loop && HUMS.test(name) ? { loop: true, fade: 0.4 } : {}) })); if (e._loop) e._sound = s }
+  /** The sound of flames, water or wind goes on for as long as the effect does. */
+  private goes(name: string, e: Effect) { return (e._loop || e._until > 2) && /^(fire|river|wind|rain|hum|bubbles)/.test(name) }
+  private sound(name: string, e: Effect) { const goes = this.goes(name, e), s = guard(`g.fx('${e.name}') sound`, () => this.g.sfx?.(name, { at: e._on instanceof Entity ? e._on : e.pos.clone(), ...(goes ? { loop: true, fade: 0.4 } : name === 'fire' ? { loop: false } : {}) })); if (e._loop || goes) e._sound = s }
 
   private end(e: Effect) { const i = this.live.indexOf(e); if (i >= 0) this.live.splice(i, 1); e.alive = false; if (e._slot) this.slots[e._slot] = false; e._lamp?.remove(); e._tails?.forEach((t) => t.stop()); e._sound?.stop(0.2) }
 
@@ -236,7 +237,7 @@ export class Effects {
           const t = lasts ? Math.max(0, e._t - e._until) : e._t; l.power = e._lit * Math.max(0, 1 - t / ((r.seconds ?? 0.3) * e.scale ** 0.3)) ** 2; if (l.power <= 0.001) { l.remove(); e._lamp = undefined }
         }
       }
-      e._last.copy(e.pos)
+      e._last.copy(e.pos); if (e._sound && e._t > e._until) { e._sound.stop(0.6); e._sound = undefined }
       if ((e._stopped || !e._loop) && e._t > e._until + e._tail) { this.end(e); n-- }
     }
     this.particles.step(dt); const w = GLOBALS.gWind.value; this.bits.step(dt, w.x * w.z * 2.4, w.y * w.z * 2.4, em, EM)

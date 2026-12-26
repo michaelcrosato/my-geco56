@@ -1,5 +1,5 @@
 import type { Game, Plugin } from '../game'
-import { Entity } from '../core/entity'
+import { Entity, shows } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
 import { hubSettings } from '../core/hub'
 import { clamp } from '../core/math'
@@ -13,6 +13,7 @@ import { Music, type MusicOptions, type MusicPlayer, type MusicPlayOptions } fro
 import { surfaceFrom } from './names'
 import { Song } from './songs'
 import { STYLES } from './styles'
+import { ownStyle, type MusicStyleOptions } from './own'
 import type { VoiceName } from './lines'
 import { utter, voiced, type CastOptions, type Speech, type VoiceKind, type VoiceOptions } from './voice'
 
@@ -22,6 +23,7 @@ export type { EngineKind, EngineOptions } from './engines'
 export type { VoiceKind, VoiceOptions, CastOptions, Speech } from './voice'
 export type { VoiceName, VoiceEffect } from './lines'
 export type { MusicOptions, MusicStyle, MusicPlayOptions } from './music'
+export type { MusicStyleOptions, MusicPartOptions, MusicTuneOptions } from './own'
 export { Sound } from './mixer'
 export { surfaceFrom } from './names'
 
@@ -29,6 +31,8 @@ declare module '../game' {
   interface GameConfig {
     /** Music for every scene: a track from the library ('./geco find music'), { style: 'dungeon' } to have it composed, or one for each scene: { title: 'x', play: { style: 'western' } }. */
     music?: string | Pick<MusicOptions, keyof MusicOptions> | Record<string, string | MusicOptions | null>
+    /** Arrangements of your own by name: { lane: { like: 'folk', bpm: 96, parts: […] } }, then g.music({ style: 'lane' }). */
+    styles?: Record<string, MusicStyleOptions>
     /** Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }. */
     sounds?: Record<string, string | string[] | RecipeOptions | null>
     /** Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story). */
@@ -109,6 +113,8 @@ export class Audio {
     const at = performance.now(), gone = Math.min(100, at - this.worked); this.worked = at; if (mixer.bank.busy || mixer.bank.idle) mixer.bank.work(g.time < 1.5 || g.paused ? Math.max(7, gone * 0.4) : gone * (g.render.fps > 56 ? 0.24 : 0.12))
   }
   /** @internal the volume of the player's setting, after everything */ master!: GainNode
+  /** @internal Nothing is heard any more, whoever touches what. */ hushed = false
+  /** @internal */ hush() { this.hushed = true; const now = this.ctx.currentTime, { gain } = this.master; gain.cancelScheduledValues(now); gain.setTargetAtTime(0, now, 0.03); setTimeout(() => { void this.live?.suspend().catch(() => {}) }, 200) }
   /** Feels its way around with a few rays to find out what kind of place this is. */
   private probe() {
     const g = this.g, { rigs } = g.render, r = rigs.length > 1 ? undefined /* each of them would be somewhere else */ : rigs[0], phys = g.physics; if (phys.dirty) return
@@ -153,8 +159,8 @@ export class Audio {
 }
 
 /** Browsers stay silent until the player touches something; phones also after a call or a lock screen. */
-function unlock(ctx: AudioContext) {
-  const wake = () => { if (ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}) }
+function unlock(ctx: AudioContext, a: Audio) {
+  const wake = () => { if (ctx.state !== 'running' && !document.hidden && !a.hushed) ctx.resume().catch(() => {}) }
   for (const e of ['pointerdown', 'pointerup', 'touchend', 'mousedown', 'keydown', 'click', 'gamepadconnected']) addEventListener(e, wake, { capture: true, passive: true })
   document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend().catch(() => {}); else wake() })
   addEventListener('pageshow', wake); wake(); return wake
@@ -166,8 +172,8 @@ export const audioPlugin: Plugin = {
     let live: AudioContext | undefined; try { live = new ((globalThis as any).AudioContext ?? (globalThis as any).webkitAudioContext)({ latencyHint: 'interactive' }) } catch { /* no sound card, or too many pages */ }
     const ctx = live ?? new OfflineAudioContext(2, 256, 44100), a = g.audio = new Audio(g, live, ctx), G = a.mixer.graph
     G.end.disconnect(); a.master = ctx.createGain(); a.master.gain.value = 0; G.end.connect(a.master).connect(ctx.destination)
-    if (live) unlock(live); else warn('This browser gave the game no sound output.', 'Nothing to change in the game; it runs silently here.')
-    a.mixer.bank.custom = g.config.sounds ?? {}
+    if (live) unlock(live, a); else warn('This browser gave the game no sound output.', 'Nothing to change in the game; it runs silently here.')
+    a.mixer.bank.custom = g.config.sounds ?? {}; for (const [k, v] of Object.entries(g.config.styles ?? {})) STYLES[k] = ownStyle(k, v)
     for (const [k, v] of Object.entries(a.mixer.bank.custom)) if (v && typeof v === 'object' && !Array.isArray(v)) check(v, 'RecipeOptions', `game({ sounds: { ${k} } })`)
     for (const [k, v] of Object.entries(g.config.cast ?? {})) { const where = `game({ cast: { ${JSON.stringify(k)} } })`; if (v && typeof v === 'object') check(v, 'CastOptions', where); voiced(g, k, {}, where) }
     const m = g.config.music as any; if (m && typeof m === 'object') { if (typeof m.style === 'string') check(m, 'MusicOptions', 'game({ music })'); else for (const [scene, v] of Object.entries(m)) { if (v && typeof v === 'object') check(v, 'MusicOptions', `game({ music: { ${scene} } })`); if (!g.sceneTable()[scene] && scene !== 'title') warn(`game({ music }) names a scene "${scene}" that does not exist.`, `${suggest(scene, ['title', ...Object.keys(g.sceneTable())])} For one kind of music everywhere: music: { style: 'folk' }.`) } }
@@ -184,8 +190,8 @@ export const audioPlugin: Plugin = {
   sceneStart(g) {
     const a = g.audio; a.pending.length = 0; a.dress()
     const speed = (e: Entity) => Math.hypot(e.vel.x, e.vel.z)
-    g.on('step', (e: Entity, i: any) => e._route ? undefined /* a column of foes would be nothing but steps */ : a.auto(`footstep_${(typeof i === 'string' ? i : i?.surface) ?? a.surfaceAt(e)}`, e, clamp(0.45 + speed(e) * 0.1, 0.4, 1.2) * (i?.volume ?? 1)))
-    g.on('jump', (e: Entity) => a.auto('jump', e, 0.9)); g.on('land', (e: Entity, i: any) => { const v = typeof i === 'number' ? i : i?.speed ?? 6; a.auto(v > 13 ? 'impact_soft' : `footstep_${a.surfaceAt(e)}`, e, clamp(v / 8, 0.5, 1.8), 0.85) })
+    g.on('step', shows((e: Entity, i: any) => e._route ? undefined /* a column of foes would be nothing but steps */ : a.auto(`footstep_${(typeof i === 'string' ? i : i?.surface) ?? a.surfaceAt(e)}`, e, clamp(0.45 + speed(e) * 0.1, 0.4, 1.2) * (i?.volume ?? 1))))
+    g.on('jump', shows((e: Entity) => a.auto('jump', e, 0.9))); g.on('land', shows((e: Entity, i: any) => { const v = typeof i === 'number' ? i : i?.speed ?? 6; a.auto(v > 13 ? 'impact_soft' : `footstep_${a.surfaceAt(e)}`, e, clamp(v / 8, 0.5, 1.8), 0.85) }))
     g.on('hurt', (e: Entity, i: any) => i?.soft || a.auto(i?.blocked ? 'block' : e === g.player?.entity ? 'hurt' : i?.crit ? 'hit_heavy' : 'hit', e))
     g.on('death', (e: Entity) => { if ((e as any).nerves && e !== g.player?.entity) return /* it has a voice of its own */; const m = a.madeOf(e); a.auto(e.team || !m || (e as any).play ? 'die' : m === 'glass' ? 'break_glass' : m === 'wood' ? 'break_wood' : 'break_stone', e) })
     g.on('impact', (e: Entity, i: any) => { const v = i?.speed ?? 0; if (v < 1.8 || g.time < 0.4) return; const m = a.madeOf(e) ?? 'soft', big = clamp((e.body?.mass ?? 5) / 40, 0, 1); a.auto(m === 'glass' ? 'impact_stone' : ['wood', 'metal', 'stone'].includes(m) ? `impact_${m}` : 'impact_soft', e, clamp((v - 1) / 9, 0.12, 1), 1.25 - big * 0.5) })

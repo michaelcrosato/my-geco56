@@ -6,12 +6,12 @@ game({ title: 'Hollowmere', music: { title: 'heroic_adventure', play: { style: '
 g.sfx('sword_hit', { at: enemy });  g.ambience('forest');  g.music.mood(fighting ? 1 : 0.2)
 ```
 
-**Free:** interface sounds that match the look, rain and wind with the weather, footsteps by ground, jump, land, hit, hurt, death, things knocking together (unless your code plays something), echo from walls, muffling behind them, volume settings, silence while paused.
+**Free:** interface sounds that match the look, rain and wind with the weather, footsteps by ground, jump, land, hit, hurt, death, things knocking together, echo from walls, muffling behind them, volume settings, silence while paused.
 
 ## g.sfx(name, options)
-`{ at, volume, pitch, vary, loop, range, delay, fade }`. Keep the result to `stop(fade?)` or `set({ volume, pitch, at })`. With `at: entity` the sound follows it; a loop ends with it, and rests out of earshot. Without `at` it is heard everywhere, also in menus of your own. Give the real place: the ear is near what the camera looks at, so a high camera changes nothing, and a sound at the camera itself is far away. Loudness is right already: leave `volume` out. A gun heard at 900 m needs `range: 3000`. `g.sfx(false)` plays nothing.
+`{ at, volume, pitch, vary, loop, range, delay, fade }`. It gives `stop(fade?)`, `set({ volume, pitch, at })`. With `at: entity` the sound follows it; a loop ends with it, and rests out of earshot. Without `at` it is heard everywhere. Give the real place: the ear is near what the camera looks at. Loudness is right already: leave `volume` out. A gun heard at 900 m needs `range: 3000`. `g.sfx(false)` plays nothing.
 
-- **These always work:** `coin gem pickup powerup levelup heal jump land dash whoosh swing hit hit_heavy hit_metal parry block hurt die explosion explosion_small explosion_big shot shot_rifle shot_shotgun bow reload empty laser laser_big plasma rocket flame charge magic fireball ice lightning teleport shield curse door_open door_close door_tech chest unlock switch bell gong horn alarm sonar tick heartbeat splash bubbles drip break_glass break_wood break_stone impact_wood impact_metal impact_stone boost skid bounce pop growl roar moan chirp cheer applause countdown go lap checkpoint win lose`, and everyday words for them (`gunshot`, `victory`, `punch`, `zap` …).
+- **These always work:** `coin gem pickup powerup levelup heal jump land dash whoosh swing hit hit_heavy hit_metal parry block hurt die explosion explosion_small explosion_big shot shot_rifle shot_shotgun bow reload empty laser laser_big plasma rocket flame charge magic fireball ice lightning teleport shield curse door_open door_close door_tech chest unlock switch bell gong horn alarm sonar tick heartbeat splash bubbles drip break_glass break_wood break_stone impact_wood impact_metal impact_stone boost skid bounce pop growl roar moan chirp cheer applause countdown go lap checkpoint win lose`, and everyday words (`gunshot`, `victory`, `punch` …).
 - **1,600 recordings:** `./geco find wolf`. A family name picks one of its takes: `g.sfx('footstep_snow')` plays `footstep_snow_1…5`. Names in quotes in your code are packed; for names put together while running add `assets: ['footstep_*']` to game().
 - **Your own**, at no size: `g.sfx({ like: 'laser', freq: 300, seconds: 0.6 })` changes a built-in one, `g.sfx({ wave: 'saw', freq: 900, to: 80, seconds: 0.3, drive: 0.3, room: 0.2 })` starts fresh. Knocks need a `body` (`'wood' 'metal' 'glass' 'stone' 'skin' 'bell'`), creatures a `vowel`; stack `layers`.
 - Replace sounds once: `game({ sounds: { zap: { like: 'laser', freq: 500 }, jump: 'cartoon_boing', land: null } })`.
@@ -38,19 +38,22 @@ g.sfx('sword_hit', { at: enemy });  g.ambience('forest');  g.music.mood(fighting
 | space, underwater | ambient | space_wonder mysterious_lights |
 | snow, holidays | winter | ice_and_snow carol_of_the_bells |
 
-`g.music.mood(0…1)` makes a game feel alive: layers come and go with danger or speed, recordings gain drums. Call it as often as you like. `seed: 2, 3 …` gives other pieces in a style. `g.music.stinger('discovery' | 'danger' | 'win' | 'lose')` plays a flourish in key. To the beat: `g.on('beat', fn)`, `g.beat`, `g.onBeat()`, `g.dance(who)`; whole rhythm games: page `rhythm`.
+**Arrangements of your own**, with other instruments, start from one of these (docs MusicStyleOptions MusicPartOptions):
+```ts
+game({ title: 'Lane', styles: { lane: { like: 'folk', bpm: 96, without: ['banjo'], chords: { A: 'I|V/3|vi|IV' }, parts: [{ inst: 'celesta', role: 'melody', on: 'A' }] } }, play(g) { g.music({ style: 'lane' }) } })
+```
+`g.music.mood(0…1)` makes a game feel alive: layers come and go with danger or speed, recordings gain drums. `seed: 2, 3 …` gives other pieces in a style. `g.music.stinger('discovery' | 'danger' | 'win' | 'lose')` plays a flourish in key. To the beat: `g.on('beat', fn)`, `g.beat`, `g.onBeat()`, `g.dance(who)`; whole rhythm games: page `rhythm`.
 
 ## Places, motors, voices
 - `g.ambience('forest')` or `['cave', 'rain']`: meadow forest jungle swamp desert beach ocean river waterfall mountain tundra blizzard wind rain storm night cave dungeon crypt lava campfire fireplace village tavern crowd city spaceship underwater horror war … (`./geco find ambience`).
 - `const m = g.audio.engine('kart', { at: car })`, then every step `m.set(speed / topSpeed, throttle)`. Kinds: kart car sport truck bike boat tank prop heli jet hover electric spaceship.
 - Voices: `./geco docs story`, or `g.audio.voice('Halt!', { kind: 'george', at: npc })`. Babble: man woman child elder giant robot ghost critter alien blip.
-- `g.audio.reverb('cave')` fixes the echo, `g.audio.muffle(1)` is under water, `g.audio.duck(2)` makes room for speech.
+- `g.audio.reverb('cave')` fixes the echo, `g.audio.muffle(1)` is under water, `g.audio.duck(2)` for speech.
 
 ## Examples
 ```ts
-// A torch found by ear; music that fears the monster
+// A torch found by ear
 g.sfx('campfire', { at: torch, loop: true, range: 14 })
-g.update(() => g.music.mood(1 - Math.min(1, hero.dist(monster) / 25)))
 ```
 ```ts
 // Pitch climbs with a combo; lights pulse on the beat

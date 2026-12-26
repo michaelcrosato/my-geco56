@@ -69,7 +69,7 @@ The lobby hands out controllers, halves of the keyboard (J joins) and of a touch
 
 ## Touch buttons
 
-Five buttons stand round the thumb, two above the stick; the rest opens behind *More*. List what is needed most first.
+Five buttons stand round the thumb, two above the stick; the rest opens behind *More*. List what is needed most first. What does nothing just now is not there: jump and roll at the wheel, drift on foot, unless your code asks for them.
 
 - `g.inputs.button('interact', { show: near, label: 'Open' })`, `g.inputs.button('skill1', { ready: 0.4, count: 3 })`.
 - `controls: { potion: { touch: false } }`: no button.

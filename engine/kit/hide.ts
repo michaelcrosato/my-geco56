@@ -77,7 +77,7 @@ export const hidePlugin: Plugin = {
       g.update((dt) => {
         const c = H.who; wait -= dt; if (!c) return; if (!c.alive || !e.alive) { leave(true); return } const p = c.player, i = p?.input; c.vel.set(0, 0, 0); c.eye = eyes + mid.y - e.pos.y; c.pos.copy(e.pos); if (wait < INTO - 0.4) c.visible = false
         if (p && (p.camera.mode === 'first' || p.camera.mode === 'third')) { const d = wrapAngle(p.camera.yaw - yaw); if (Math.abs(d) > L.turn) p.camera.yaw = yaw + Math.sign(d) * L.turn; p.camera.pitch = clamp(p.camera.pitch, -L.down, L.down) }
-        const holds = !!i && g.inputs.index.has('sprint') && i.down('sprint') && H.breath > 0; if (limp) limp.hold = holds ? 1 : 0; H.breath = clamp(H.breath + (holds ? -dt / (o.breath ?? 7) : dt / 9))
+        const holds = !!i && g.inputs.index.has('sprint') && i._does('sprint') && H.breath > 0; if (limp) limp.hold = holds ? 1 : 0; H.breath = clamp(H.breath + (holds ? -dt / (o.breath ?? 7) : dt / 9))
         if (holds && H.breath <= 0) { g.sfx?.('gasp', { at: c }); g.noise(c.pos, 7, c); air = 2; near += 2 } else if (!holds && (air -= dt) <= 0) { air = 2.8; g.noise(c.pos, 1.7, c); if (g.ai?.brains.some((b) => b.on && b.e.alive && b.hostile(c) && b.e.pos.distanceTo(at) < 1.9)) near++; else near = Math.max(0, near - 0.5) }
         if (H.seen > 0 && (H.seen -= dt) <= 0 || near >= 3) { near = 0; found((g.ai?.brains.find((b) => b.e.alive && b.e.pos.distanceTo(at) < 2.4) ?? g.ai?.brains.find((b) => b.on && b.e.alive && b.target === c))?.e); return }
         if (i) i._own = true; if (wait <= INTO - 0.5 && i?.pressed('interact')) leave(); if (i) i._own = false

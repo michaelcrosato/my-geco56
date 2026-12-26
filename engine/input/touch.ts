@@ -380,9 +380,17 @@ export class Touch {
     }
   }
 }
-/** In first person: which buttons have nothing to do. What the game itself asks for (g.input.pressed('fire') without a gun of the engine) is always there. */
+/** What only somebody on their feet does, and what only wheels, wings and keels do. */
+const FEET = ['jump', 'dash', 'roll', 'crouch', 'sprint', 'attack', 'heavy', 'block', 'lock'], WHEELS = ['gas', 'brake', 'drift', 'boost', 'lookback', 'honk', 'item', 'up', 'down']
+/**
+ * Which buttons have nothing to do just now: those of the wheel for whoever walks, those of the feet for whoever drives, and in first person what is not at hand. What the game itself asks for
+ * (g.input.pressed('fire') without a gun of the engine), and abilities, are always there.
+ */
 function idleOf(g: any, p: Player, c: any): Set<string> {
-  const out = new Set<string>(); if (p.camera?.mode !== 'first' || g.inputs.usesPointer) return out; const asked = p.input._asked, gun = c.gun, shoots = gun && gun.o?.kind !== 'melee', no = (a: string, idle: boolean) => { if (idle && !asked.has(a)) out.add(a) }
+  const out = new Set<string>(); if (g.inputs.usesPointer) return out; const asked = p.input._asked, has = g.inputs.index as Map<string, number>, no = (a: string, idle: boolean) => { if (idle && !asked.has(a)) out.add(a) }
+  const drives = !!c.controls && !!c.tune, flies = /^(plane|heli|ship)$/.test(c.kind), skill = (a: string) => !!g.inputs.devices.order.find((x: Action) => x.name === a)?.skill
+  if (drives || c.actor) for (const a of drives ? FEET : WHEELS) if (has.has(a) && !skill(a)) no(a, !drives || !(flies && /^(jump|crouch|roll)$/.test(a) || a === 'jump' && !has.has('drift')))
+  if (p.camera?.mode !== 'first') return out; const gun = c.gun, shoots = gun && gun.o?.kind !== 'melee'
   no('fire', !gun); no('aim', !shoots); no('reload', !shoots); for (const a of ['next', 'prev']) no(a, !((c.guns?.length ?? 0) > 1)); no('inspect', !gun); no('light', !g.torches?.get(c))
   no('journal', !papers(g).length); no('map', !Object.values((g.state.$seen ?? {}) as Record<string, number[]>).some((l) => l.length > 1))
   // Nothing to throw: the display counts it, and says none.
