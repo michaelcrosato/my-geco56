@@ -295,6 +295,17 @@ test('a card that is lost while a game is being unpacked, and the next one while
   const r = await s.page.evaluate(async () => { const { g } = __geco, R = g.render, next = () => new Promise(requestAnimationFrame), had = R.info.things; __blind.lose(); while (!R.gone) await next(); const t = g.time, from = performance.now(); while (R.gone) await next(); const still = g.time - t < 0.2, gone = performance.now() - from; await next(); await next(); return { still, gone, had, things: R.info.things, waits: R.info.waits } })
   assert.ok(r.still && r.gone > 300 && r.waits === 0 && r.things > r.had * 0.7, JSON.stringify(r)); await s.close()
 })
+test('a card that can do no more than it must, as many phones, draws all the same: a level with water, a land with grass and a sea', async () => {
+  const tool = { quality: 'high', lacks: ['float32-filterable', 'float32-blendable', 'rg11b10ufloat-renderable', 'depth32float-stencil8', 'indirect-first-instance'] }
+  for (const it of [`const l = g.level(['#######', '#..~~.#', '#.*..o#', '#######'], { style: 'dungeon' }); g.character('knight_m', { pos: l.at(1, 1), control: true, camera: 'third' })`, `g.world({ biome: 'island', size: 160 }); g.camera.look([0, 12, -30], [0, 2, 20])`]) {
+    const s = await play(it, { blind: true, tool }); await s.run(0.3); assert.ok(await s.eval((g) => g.render.info.calls) > 10); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+})
+test('a copy of a texture of the library is as sharp as the texture itself, whichever is worn first, and on the next card too', async () => {
+  const s = await play(`g.sky(); const own = g.assets.texture('brick_old/color'), copy = own.clone(); copy.repeat.set(4, 1); g.state.wear = (k: string) => g.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial({ map: k === 'own' ? own : copy })), { pos: [k === 'own' ? 2 : -2, 1, 6] }); g.state.wide = () => [own, copy].map((t) => (g.render.gpu.pictures.use(t) as any)?.tex.width)`, { blind: true })
+  const wide = (k) => s.eval(async (g, k) => { if (k) g.state.wear(k); await __geco.run(0.2); await g.assets.settled(); await __geco.run(0.2); return g.state.wide() }, k)
+  const [, first] = await wide('copy'), both = await wide('own'); assert.ok(first >= 512, String(first)); assert.deepEqual(both, [first, first]); await s.eval((g) => g.render.lose()); assert.deepEqual(await wide(), both); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('nothing is drawn with what has been thrown away: copies that grow in number are renewed in the picture and in its shadows, and a shader that comes late is not tried out on somebody who has gone', async () => {
   const s = await play(`g.sky({ time: 10 }); g.plane({ size: 40 }); g.camera.look([0, 2, -6], [0, 0, 4]); const S = g.state as any, many = (at: number, n: number) => { const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ name: 'copies ' + at, flatShading: at > 0 }), n); for (let i = 0; i < n; i++) m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i - n / 2, at * 2, 6)); m.castShadow = true; g.scene.add(m); return m }; S.a = many(0, 6); S.b = many(1, 6); S.more = () => new THREE.InstancedBufferAttribute(new Float32Array(16 * 40), 16)`, { live: true, blind: true, tool: { slow: 400, mute: true, quality: 'high' } })
   const all = await s.page.evaluate(async () => {
