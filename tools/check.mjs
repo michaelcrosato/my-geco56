@@ -84,7 +84,8 @@ export function brieflyOnce(notes) {
 /** ./geco check: everything at once. */
 export async function check(args, flags) {
   const game = findGame(args[0]), t0 = Date.now(), notes = [], file = sheetOf(game, flags, 'check'), files = testFiles(game), params = flags.params ? json(flags.params, '--params', '{"level":3}') : {}; forget(file)
-  const testing = files.length ? buildGame(game, { tests: files }).catch((e) => e) : undefined, [types, b] = await Promise.all([game.html ? [] : typecheck(game), buildGame(game), hint()]); typeErrors(types, 12)
+  const testing = files.length ? buildGame(game, { tests: files }).catch((e) => e) : undefined, [t, made] = await Promise.allSettled([game.html ? [] : typecheck(game), buildGame(game), hint()]), types = t.value ?? []; typeErrors(types, 12); if (made.status === 'rejected') throw made.reason
+  const b = made.value
   for (const w of b.warnings) notes.push(w)
   let hands = ownHands(b); const found = [], shots = [], all = [], audits = [], note = (what, fix) => { if (!(b.finished || hands) || !/never calls g\.win|There is no music/.test(what) && !(b.config?.controls === false && /uses its own listeners/.test(what))) notes.push(fix ? `${what}\n  Fix: ${fix}` : what) }, scene = String(flags.scene ?? 'play')
   const audit = async (s, label, when, more = {}) => { audits.push([label, when, { ...await s.page.evaluate(() => window.__gecoAudit()), faint: await faint(s.page), stand: when === 'title' ? null : await stand(s.page), ...more }]) }
@@ -146,8 +147,8 @@ export async function check(args, flags) {
   if (hands) console.log(`Played with real keys, mouse and fingers, because of ${hands.why}. In scripts: t.key('KeyJ'), t.pad(0), t.touch(x, y), t.click('…').`)
   console.log(rel(b.file)); console.log(`Played ${seenAll.reduce((a, v) => a + v.played, 0).toFixed(0)} s in all. On the computer: ${desk.entities} entities, ${desk.ms?.toFixed(2)} ms per step, ${desk.calls} draw calls, ${(desk.tris / 1000).toFixed(0)}k triangles; on a phone ${pocket.calls} and ${(pocket.tris / 1000).toFixed(0)}k.${slow.length ? ` Who does nothing for a minute ${slow.join(', ')}.` : ''}`); if (b.voice?.lines) console.log(voiceSummary(b.voice))
   for (const f of await sheets(shots, file)) console.log(`${rel(f)}   (look at it)`)
-  const made = new Set(); if (testing) { const t = await testing; if (t instanceof Error) throw t; if (await runTests(game, files, t, flags, undefined, made)) process.exitCode = 1 } else if (!game.html) console.log('No tests yet. Write one that plays the game through: ./geco docs testing')
-  if (dares) { const v = verdict(dares, made); notes.push(...v.notes); console.log(v.line); for (const n of v.notes) console.log('note: ' + n) }
+  const cleared = new Set(); if (testing) { console.log(`Your tests, in ${files.length > 1 ? `${files.length} files` : rel(files[0])}:`); const t = await testing; if (t instanceof Error) throw t; if (await runTests(game, files, t, flags, undefined, cleared)) process.exitCode = 1 } else if (!game.html) console.log('No tests yet. Write one that plays the game through: ./geco docs testing')
+  if (dares) { const v = verdict(dares, cleared); notes.push(...v.notes); console.log(v.line); for (const n of v.notes) console.log('note: ' + n) }
   if (errors || types.length) process.exitCode = 1
   console.log(`${process.exitCode ? 'NOT READY: correct the errors above.' : notes.length ? 'No errors. Consider the notes above.' : 'All good.'}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
 }

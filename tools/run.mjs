@@ -48,8 +48,8 @@ export const typeErrors = (types, max) => { if (!types.length) return; console.l
 /** Builds a game and checks its types at the same time. Type errors come first: they usually explain whatever goes wrong afterwards. */
 export async function prepare(game, o) {
   if (game.html) return buildGame(game)
-  const types = typecheck(game), [b, t] = await Promise.allSettled([buildGame(game, o), types]); if (b.status === 'rejected') throw b.reason
-  if (t.status === 'fulfilled') typeErrors(t.value, 3); return b.value
+  const types = typecheck(game), [b, t] = await Promise.allSettled([buildGame(game, o), types]); if (t.status === 'fulfilled') typeErrors(t.value, 3)
+  if (b.status === 'rejected') throw b.reason; return b.value
 }
 
 /** How many pages this machine can play at once without them slowing each other down or filling its memory. */
