@@ -57,7 +57,7 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
   if (now > m.errT) { m.errT = now + g.range(0.5, 1.2); m.err = g.rng.bell() * (1 - k) * 0.75 }
 
   const mid = middle(), wind = F.wind(x, y, z, _w), grip = (e.mover?.grip as number | undefined) ?? 1, slide = 0.24 + (1 - Math.min(1, grip)) * 0.55
-  const wish = o.wants?.(a.player); if (wish) check(wish, 'BotWishOptions', 'g.bot → wants')
+  const wish = o.wants?.(a.player); if (wish) { check(wish, 'BotWishOptions', 'g.bot → wants'); a.player.data.$wish = now }
   /** Goes that way as far as the ground is good, else past what is not. True if it is the straight way. */
   const steer = (dx: number, dz: number, list: string[] = [], hold: string[] = []): boolean => {
     let l = Math.hypot(dx, dz); if (l < 0.05) { go(-wind.x, -wind.z, list, hold); return true } dx = dx / l - wind.x * 0.22; dz = dz / l - wind.z * 0.22; l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const far = 1.7 - 0.5 * (1 - k)

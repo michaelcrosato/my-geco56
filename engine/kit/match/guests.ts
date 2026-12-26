@@ -28,7 +28,7 @@ export class Guests {
   }
   private tame(b: Player) { const think = b.think; if (!think || (think as any).$tame) return; const f = (p: Player, dt: number) => { think(p, dt); if (!p.bot || p.think !== f) return; this.hold(p) }; (f as any).$tame = true; b.think = f }
   private hold(b: Player) {
-    const { g } = this, e = b.entity, now = g.time; if (!e?.alive) return; const skill = g.autopilot(b).skill, f = (b.input as any).forced as { hold: Set<string>; press: Set<string>; dir?: Vector3; move?: [number, number] } | null; if (!f) return
+    const { g } = this, e = b.entity, now = g.time; if (!e?.alive || now - (b.data.$wish ?? -9) < 0.2 /* it follows a rule of the game's own, which decides whom it may come near */) return; const skill = g.autopilot(b).skill, f = (b.input as any).forced as { hold: Set<string>; press: Set<string>; dir?: Vector3; move?: [number, number] } | null; if (!f) return
     let who: Player | undefined, near = 6.5; for (const p of g.players) if (!p.bot && p.entity?.alive && !(e.team && p.entity.team === e.team)) { const d = p.entity.dist(e); if (d < near) { near = d; who = p } } if (!who) return
     // It wears off while a round goes on, so that it comes to an end.
     const m = this.mercy(who, skill) * clamp(1.15 - (this.age() - 12) / 24, skill < 0.4 ? 0.3 : 0, 1); if (m < 0.04) return; const T = who.entity!, young = this.age() < 2 + 4 * m; let t = this.turn.get(who)
