@@ -125,9 +125,9 @@ export function newWindow(ctx) {
 export const patience = async (time) => time * ((await browser()).gpu === 'software' ? 3 : 1) * busy()
 const busy = () => Math.min(3, Math.max(1, os.loadavg()[0] / os.availableParallelism()))
 
-/** A context for some games at once, as soon as this machine has room for them (room.mjs); closing it makes the room free again. unseen: nothing is drawn, so they need memory but no hands. */
+/** A context for some games at once, as soon as this machine has room for them (room.mjs); closing it makes the room free again. unseen: nothing is drawn, so they need memory but no hands. waited: the milliseconds they stood in line, which say nothing about the game. */
 export async function roomy(b, games, file, o, unseen = false) {
-  const free = await room({ games, mb: fs.statSync(file).size / 1e6, hands: b.gpu === 'software' && !unseen, more: b.keeps && !unseen ? 0.35 : 0 }); try { const ctx = await b.newContext(o); ctx.on('close', free); return ctx } catch (e) { free(); throw e }
+  const t0 = Date.now(), free = await room({ games, mb: fs.statSync(file).size / 1e6, hands: b.gpu === 'software' && !unseen, more: b.keeps && !unseen ? 0.35 : 0 }); const waited = Date.now() - t0; try { const ctx = await b.newContext(o); ctx.on('close', free); return Object.assign(ctx, { waited }) } catch (e) { free(); throw e }
 }
 /** Closes the games opened since a moment (performance.now()): a test that fails leaves its games behind, and all others wait for their places. */
 export const closeSince = (t) => Promise.all([...opened].filter(([, at]) => at >= t).map(([ctx]) => ctx.close().catch(() => {})))
@@ -191,7 +191,7 @@ let last
 /** Reads a source map: its text, or a file. Its lines are read only when somebody asks for one: all of them would fill more than a hundred megabytes. */
 export function readMap(given, file = false) {
   if (file && last?.file === given) return last
-  const { sources, mappings } = JSON.parse(file ? fs.readFileSync(given, 'utf8') : given), m = { file: file && given, sources, text: mappings, /** Where every 256th line begins, and what has been counted up to there. */ marks: [[0, 0, 0, 0]] }; if (file) last = m; return m
+  const { sources, mappings, parts } = JSON.parse(file ? fs.readFileSync(given, 'utf8') : given); if (parts) return last = { file: given, parts: parts.map(([row, f]) => ({ row, f })) } /* one behind the other, each with a map of its own: see buildGame, quick */; const m = { file: file && given, sources, text: mappings, /** Where every 256th line begins, and what has been counted up to there. */ marks: [[0, 0, 0, 0]] }; if (file) last = m; return m
 }
 function lineOf(m, row) {
   const t = m.text, k = Math.min(m.marks.length - 1, row >> 8); let [at, src, sl, sc] = m.marks[k]
@@ -207,7 +207,7 @@ function lineOf(m, row) {
   }
 }
 /** [source, line, column] of a place in the generated code; row counts from 0, column from 1. */
-export function findPlace(m, row, column) { let hit; for (const s of row < 0 ? [] : lineOf(m, row)) { if (s[0] > column - 1) break; hit = s } return hit && [m.sources[hit[1]], hit[2] + 1, hit[3] + 1] }
+export function findPlace(m, row, column) { if (m.parts) { const p = m.parts.findLast((x) => x.row <= row); return p && findPlace(p.map ??= readMap(fs.readFileSync(p.f, 'utf8')), row - p.row, column) } let hit; for (const s of row < 0 ? [] : lineOf(m, row)) { if (s[0] > column - 1) break; hit = s } return hit && [m.sources[hit[1]], hit[2] + 1, hit[3] + 1] }
 /** Adds "main.ts:42:7" to an error that came from the game's code. */
 /** What to call instead of something that is not a function, unless the message says so itself. */
 const cured = (text) => { const m = !/\n\s*Fix: /.test(text) && /\b([\w$]+)\.(\w+) is not a function/.exec(text); return m ? `${text}\n  Fix: ${answer(text) ?? `./geco docs ${m[1]}.${m[2]} tells what there is.`}` : text }

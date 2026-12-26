@@ -5,7 +5,8 @@
   if (!navigator.gpu || window.__blind) return
   const real = HTMLCanvasElement.prototype.getContext, read = HTMLCanvasElement.prototype.toDataURL, made = new WeakMap(), under = new Set(), owed = new Map(), MARK = 9
   navigator.gpu.getPreferredCanvasFormat = () => 'rgba8unorm'
-  window.__flat = async () => { while (under.size) await Promise.allSettled([...under]); await Promise.allSettled([...document.images].map((im) => { const url = owed.get(im.src.slice(-MARK)); if (url) { im.src = url; return im.decode() } })) }
+  // Twice: for those under way, and for the newest, which waited behind them. Not until none is under way: where a game runs in real time, the next one always is.
+  window.__flat = async () => { for (let i = 0; i < 2; i++) await Promise.allSettled([...under]); await Promise.allSettled([...document.images].map((im) => { const url = owed.get(im.src.slice(-MARK)); if (url) { im.src = url; return im.decode() } })) }
   class Flat {
     constructor(canvas) { this.canvas = canvas; this.on = real.call(canvas, '2d', { alpha: false }); this.free = []; this.many = 0 }
     configure(o) { this.o = o; this.leave() }

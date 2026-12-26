@@ -122,6 +122,18 @@ test('a driver that crashes again and again takes the card from no other game', 
 test('t.picture saves a card for the menus', async () => {
   const dir = make(LEVELS, DATA), s = await open(dir); const out = await run(s, `await t.wait(0.2); await t.picture('card_one', { size: [320, 180] }); await t.wait(0.1)`); assert.match(out[0], /image: 'card_one'/); const m = await sharp(path.join(dir, 'assets/card_one.jpg')).metadata(); assert.deepEqual([m.width, m.height], [320, 180]); assert.equal(s.page.viewportSize().width, 1280); await s.close()
 })
+test('a picture of a game that runs on is taken soon: it waits for what is under way and for the newest behind that, not until nothing comes any more', async () => {
+  // What lays pictures onto the page (flat.js), with a make-believe card: each picture is there when the game has drawn three more, so one is always on its way.
+  const tick = () => new Promise((r) => setImmediate(r)), code = fs.readFileSync(path.join(ROOT, 'tools/flat.js'), 'utf8'), shown = [], window = {}; let drawn = 0, due = []
+  class Canvas { width = 4; height = 2; getContext() { return { putImageData: (im) => shown.push(new Uint32Array(im.data.buffer)[0] & 0xffffff) } } toDataURL() { return '' } }
+  class Picture { constructor(width, height) { Object.assign(this, { width, height, data: new Uint8ClampedArray(width * height * 4) }) } }
+  const buffer = ({ size }) => { const all = new Uint32Array(size / 4); return { take: () => { all[0] = drawn }, mapAsync: () => new Promise((there) => due.push({ at: drawn + 3, there })), getMappedRange: () => all.buffer, unmap() {}, destroy() {} } }
+  const device = { createTexture: ({ size: [width, height], format }) => ({ width, height, format, destroy() {} }), createBuffer: buffer, createCommandEncoder: () => ({ copyTextureToBuffer: (_, to) => to.buffer.take(), finish() {} }), queue: { submit() {} } }
+  new Function('window', 'navigator', 'HTMLCanvasElement', 'ImageData', 'document', 'GPUTextureUsage', 'GPUBufferUsage', 'GPUMapMode', code)(window, { gpu: {} }, Canvas, Picture, { images: [] }, {}, {}, {})
+  const c = new Canvas().getContext('webgpu'); c.configure({ device, format: 'rgba8unorm' }); const draw = async () => { drawn++; c.getCurrentTexture(); await tick(); due = due.filter((x) => x.at > drawn || x.there()); await tick() }
+  for (let i = 0; i < 20; i++) await draw(); const at = drawn; let back = 0; void window.__flat().then(() => { back = drawn }); while (!back && drawn < at + 200) await draw()
+  assert.ok(back && back - at < 12, `it came back ${back ? `after ${back - at} pictures` : 'never'}`); assert.ok(shown.at(-1) >= at, `picture ${shown.at(-1)} is older than ${at}`)
+})
 test('sheets: as few as can be read, upright pictures beside wide ones', async () => {
   const pic = (w, h) => sharp({ create: { width: w, height: h, channels: 3, background: '#88a' } }).png().toBuffer(), wide = await pic(640, 360), tall = await pic(195, 422), file = path.join(make(''), 's.jpg'), of = (x, k) => Array.from({ length: k }, (_, i) => ({ png: x, label: `${i}` }))
   assert.equal((await sheets([...of(wide, 12), ...of(tall, 3)], file)).length, 1); const many = await sheets(of(wide, 60), file); assert.ok(many.length > 1 && many.length < 4); for (const f of many) assert.ok((await sharp(f).metadata()).height <= 1500)

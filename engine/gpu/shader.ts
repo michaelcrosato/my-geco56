@@ -38,6 +38,7 @@ export interface Hook {
   /** Changes color after the light. */ lit?: string
   /** Changes color after the air. */ end?: string
   /** What the shadow of a thing with holes needs of surface: lines that set s.alpha. */ holes?: string
+  /** For a surface of many pictures: the names of those that only corners read; all others are for pixels alone. Some cards allow each of the two no more than 16, and the engine needs 8 of them, in a level 10. */ corners?: string
   /** vertex and world move corners that lie beside each other alike: so what is small in the picture may be drawn with fewer of them. Say it of whatever sways, bends or grows as a whole, and not of waves on a flat sheet. */ alike?: boolean
 }
 /** Adds a hook to a material, also to one that many things share. Give the same hook object to several materials and they share the shader. */
@@ -114,9 +115,9 @@ export class Dress {
   }
   /** @internal nobody asks for it any more */ leave() { this.m.removeEventListener('dispose', this.gone) }
   private gone = () => { this.leave(); for (const b of [this.buffer, ...this.olds.map((o) => o.buffer)]) if (b) this.gpu.pictures.later(b); this.gpu.forget(this) }
-  /** What it was before, three times back: it may change again before the shaders of the last change are there. */ private readonly olds: { stamp: number; m: Material; group: GPUBindGroup; again(): void; buffer: GPUBuffer; pics: Dress['pics']; within?: Common }[] = []; /** What the scene had in common when it was made. */ private within?: Common
+  /** What it was before: it may change time and again before the shaders of the first change are there, as when a device gives something up and takes it back. The one that is still worn is never forgotten. */ private readonly olds: { stamp: number; m: Material; group: GPUBindGroup; again(): void; buffer: GPUBuffer; pics: Dress['pics']; within?: Common; /** The last picture somebody wore it in. */ worn: number }[] = []; /** What the scene had in common when it was made. */ private within?: Common
   /** @internal As it was when it had this stamp, if the scene is the same and none of its pictures has gone. Whoever wore it goes on like that until the shaders of the changed material are there. */
-  before(stamp: number): Dress | undefined { const o = this.olds.find((x) => x.stamp === stamp); return o && o.within === this.common && o.pics.every((p) => this.gpu.picture(p.u.value, p.type).stamp === p.stamp) ? o as unknown as Dress : undefined }
+  before(stamp: number): Dress | undefined { const o = this.olds.find((x) => x.stamp === stamp); if (o) o.worn = this.gpu.frame; return o && o.within === this.common && o.pics.every((p) => this.gpu.picture(p.u.value, p.type).stamp === p.stamp) ? o as unknown as Dress : undefined }
   /** The state that may be changed without telling anybody, as one number. */
   private sign(): number {
     const m = this.m as any; let s = m.side * 8 + m.blending; const b = (v: unknown) => { s = s * 2 + (v ? 1 : 0) }
@@ -133,7 +134,7 @@ export class Dress {
     return this
   }
   private rebuild() {
-    if (this.buffer) { this.olds.push({ stamp: this.stamp, m: this.m, group: this.group, again() {}, buffer: this.buffer, pics: this.pics, within: this.within }); if (this.olds.length > 3) this.gpu.pictures.later(this.olds.shift()!.buffer) } this.within = this.common
+    if (this.buffer) { this.olds.push({ stamp: this.stamp, m: this.m, group: this.group, again() {}, buffer: this.buffer, pics: this.pics, within: this.within, worn: this.gpu.frame }); if (this.olds.length > 6) { let i = 0; this.olds.forEach((o, k) => { if (o.worn < this.olds[i].worn) i = k }); this.gpu.pictures.later(this.olds.splice(i, 1)[0].buffer) } } this.within = this.common
     const { gpu } = this, m = this.m as any, hooks: Hook[] = this.own ? [] : hooksOf(m), where = `The shader of "${m.name || m.type}"`; this.stamp = gpu.next(); this.programs.clear(); this.late = m.transparent || !!m.userData.late
     if (!this.own) for (const k in UNSEEN) if (Array.isArray(m[k]) ? m[k].length : m[k]) warn(`The material "${m.name || m.type}" has ${k}, which is not drawn.`, UNSEEN[k])
     this.lists = this.own || hooks.some((h) => /\bim[0-3]\b|\binstanceColor\b/.test(Object.values(h).filter((x) => typeof x === 'string').join('\n')))
@@ -156,10 +157,11 @@ export class Dress {
     this.values = values; this.block = new Block('Values', Object.entries(values).map(([k, u]): Field => ({ name: k, ...kindOf(u.value, k, where)! })), where)
     this.buffer = gpu.device.createBuffer({ label: m.name || m.type, size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.block.fill(values); gpu.device.queue.writeBuffer(this.buffer, 0, this.block.data)
     // Every picture gets its place and, where the code asks for it by name, its sampler.
+    const who = (name: string) => { const h = hooks.find((h) => h.corners !== undefined && h.uniforms?.[name]); return !h ? BOTH_STAGES : h.corners!.split(' ').includes(name) ? 1 : 2 }
     let at = 1; const lines = [this.block.wgsl, '@group(1) @binding(0) var<uniform> m: Values;'], entries: GPUBindGroupLayoutEntry[] = [{ binding: 0, visibility: BOTH_STAGES, buffer: {} }]
     this.pics = Object.entries(pics).map(([name, u]) => {
-      const pic = gpu.picture(u.value, u.as && (u.as === 'depth' && gpu.card.kind === 'webgl2' ? 'texture_2d<f32>' : KINDS[u.as])), soft = !this.own && !given[name] || new RegExp(`\\b${name}S\\b`).test(code); lines.push(`@group(1) @binding(${at}) var ${name}: ${pic.type};`); entries.push({ binding: at++, visibility: BOTH_STAGES, texture: { sampleType: pic.sample, viewDimension: pic.dim, multisampled: !!pic.multi } })
-      if (soft) { lines.push(`@group(1) @binding(${at}) var ${name}S: ${pic.compare ? 'sampler_comparison' : 'sampler'};`); entries.push({ binding: at++, visibility: BOTH_STAGES, sampler: { type: pic.compare ? 'comparison' : pic.sample === 'float' ? 'filtering' : 'non-filtering' } }) }
+      const pic = gpu.picture(u.value, u.as && (u.as === 'depth' && gpu.card.kind === 'webgl2' ? 'texture_2d<f32>' : KINDS[u.as])), soft = !this.own && !given[name] || new RegExp(`\\b${name}S\\b`).test(code), visibility = who(name); lines.push(`@group(1) @binding(${at}) var ${name}: ${pic.type};`); entries.push({ binding: at++, visibility, texture: { sampleType: pic.sample, viewDimension: pic.dim, multisampled: !!pic.multi } })
+      if (soft) { lines.push(`@group(1) @binding(${at}) var ${name}S: ${pic.compare ? 'sampler_comparison' : 'sampler'};`); entries.push({ binding: at++, visibility, sampler: { type: pic.compare ? 'comparison' : pic.sample === 'float' ? 'filtering' : 'non-filtering' } }) }
       return { name, u, stamp: pic.stamp, type: pic.type, sample: pic.sample, soft }
     })
     this.decl = lines.join('\n'); this.layout = gpu.layout(entries); this.bind()

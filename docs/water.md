@@ -19,14 +19,14 @@ Kinds: `lake river ocean swamp toxic slime lava ice`; ice carries people, lava l
 - It goes on to the horizon from any height, a beach or a plane, and never repeats. An eye underwater sees murk, shafts of light and the bright window above. On weak devices the finer waves are painted.
 
 ## Asking and floating
-- `g.water.height(x, z)`: `-Infinity` where it is dry. `g.water.depth(x, z)`: metres to the ground. `g.water.at(x, z)`: which water.
+- `g.water.depth(x, z)`: metres to the ground, 0 where it is dry. `g.water.height(x, z)`: its surface, also inside an island; `-Infinity` where no water reaches. `g.water.at(x, z)`: which water.
 - Dynamic bodies float, unless tagged `'sinks'`. Boats: `g.vehicle('boat')`, page `vehicles`. For something of your own that rides the waves: `g.actor(model, { step() { me.settle(dt) } })`, page `actors`.
 - `g.water.splash(at, power)`: rings, spray and sound; 0.2 a pebble, 1 a person, 2 a boulder.
 - Falling in is an event; so lava burns:
 ```ts
 g.on('splash', 'player', (hero, { kind, speed }) => { if (kind === 'lava') hero.hurt(1000) })
 ```
-- **Tides and floods**: `water.level` may change in play. Wet sand, free places and whatever floats follow. `world.sea.level` is the tide.
+- **Tides and floods**: `water.level` may change in play. Wet sand, free places and whatever floats follow. `world.sea.level` is the tide. `water.remove()` leaves a dry bed.
 
 ## Example: out before the storm
 ```ts

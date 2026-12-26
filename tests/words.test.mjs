@@ -44,6 +44,10 @@ test('mistakes with t are told, with the way to put them right', async () => {
 test('only the texts of the engine that a game can show are listed, and every short one says what it is', async () => {
   const has = async (body, o) => { const l = listOf(await build(G(body, o))); return (s) => Object.hasOwn(l.lines, 'geco.' + id(s)) }, plain = await has(`g.hud.goal(t\`Go\`)`, `controls: ['jump'],`), race = await has(`g.race({ track: 'asphalt' }); g.sfx('door_creak_1')`, `players: 4,`)
   for (const x of ['Play', 'Settings', 'Reading the file', 'Jump']) assert.ok(plain(x), x); for (const x of ['Final lap!', 'Hut', 'Open a room', 'Take down', 'Attack', 'a door', 'Developer', 'Choose a level']) assert.ok(!plain(x), x); for (const x of ['Final lap!', 'Open a room', 'a door']) assert.ok(race(x), x); assert.ok(!race('Hut'))
+  // A table with a map of its own is no level, menus of one's own need none of ours, and a class may call its methods as it likes.
+  const own = await build(G(`g.hud.goal(t\`Go\`); void [new Hands(), { map: ['#S#'] }]`, `menu: false, controls: false,`, `class Hands { heard = this.ask('left thumb'); ask(d: string) { return d } }`)), l = listOf(own).lines, lists = (s) => Object.hasOwn(l, 'geco.' + id(s))
+  for (const x of ['Armoury', 'Quality', 'Resume', 'Restart', 'Microphone', 'Jump']) assert.ok(!lists(x), x); for (const x of ['Try again', 'Reading the file', 'Select']) assert.ok(lists(x), x); assert.deepEqual(Object.values(mine(listOf(own))).filter((x) => /thumb/.test(x)), [])
+  const castle = await has(`g.level('#S.#', { style: 'castle' }); g.map()`, `controls: ['jump'],`); assert.ok(castle('Armoury')); assert.ok(castle('Quality'))
   const all = await engineTexts(), words = (s) => s.replace(/\{\w+\}|\[\w+\]|\*/g, ' ').trim().split(/\s+/).length; assert.deepEqual(Object.values(all).filter((x) => words(x.line.other ?? x.line) < 3 && !x.note).map((x) => x.line), []); assert.ok(Object.keys(all).length > 1500)
   assert.deepEqual(Object.values(all).filter((x) => typeof x.line === 'object' && !/\{count\}/.test(x.line.other)).map((x) => x.line), [])
 })

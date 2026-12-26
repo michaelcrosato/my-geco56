@@ -35,12 +35,11 @@ export class UsageError extends Error { constructor(what, fix) { super(fix ? `${
 const rapier = {
   name: 'rapier-wasm', setup(b) {
     b.onLoad({ filter: /rapier3d-compat[\\/]dist[\\/]rapier\.mjs$/ }, async (a) => {
-      const src = fs.readFileSync(a.path, 'utf8'), m = /[\w$]+\.toByteArray\((["'`])([A-Za-z0-9+/=]{100000,})\1\)/.exec(src)
-      if (!m) throw new Error('The physics library changed: its WebAssembly was not found.')
-      const file = path.join(ROOT, '.cache', 'rapier.wasm'), wasm = Buffer.from(m[2], 'base64'); fs.mkdirSync(path.dirname(file), { recursive: true })
-      // several builds may run at once: never let one read a half-written file
-      if (!fs.existsSync(file) || fs.statSync(file).size !== wasm.length) { const own = `${file}.${process.pid}`; fs.writeFileSync(own, wasm); fs.renameSync(own, file) }
-      return { contents: src.slice(0, m.index) + 'globalThis.__gecoWasm' + src.slice(m.index + m[0].length), loader: 'js' }
+      const { size } = fs.statSync(a.path), file = path.join(ROOT, '.cache', 'rapier.wasm'), rest = path.join(ROOT, '.cache', `rapier-${size}.mjs`)
+      if (!fs.existsSync(rest) || !fs.existsSync(file)) { // once: its three megabytes take half a second
+        const src = fs.readFileSync(a.path, 'utf8'), m = /[\w$]+\.toByteArray\((["'`])([A-Za-z0-9+/=]{100000,})\1\)/.exec(src); if (!m) throw new Error('The physics library changed: its WebAssembly was not found.')
+        fs.mkdirSync(path.dirname(file), { recursive: true }); whole(file, Buffer.from(m[2], 'base64')); whole(rest, src.slice(0, m.index) + 'globalThis.__gecoWasm' + src.slice(m.index + m[0].length))
+      } return { contents: fs.readFileSync(rest, 'utf8'), loader: 'js' }
     })
   },
 }
@@ -77,7 +76,7 @@ export function chooseAssets(words, catalog, { only } = {}) {
   if (only) { for (const x of only) if (!every(x, `assets: { only: '${x}' }`)) missing.push([x, 'only']) } else {
     for (const w of words) {
       for (const kind of catalog.kinds) if (catalog.has(kind, w) && (kind === 'ambience' ? heard(words, w) : may(words, w, kind))) add(`${kind}:${w}`, { word: w })
-      if (needs.words[w]) for (const k of needs.words[w]) if (k.startsWith('ambience:') ? heard(words, w) || words.weather.has(w) : k.startsWith('data:band_') && !played(words, w) ? false : may(words, w, k.startsWith('font:') ? 'fonts' : 'needs') || (k.startsWith('font:') && may(words, w, 'needs'))) add(k, { word: w })
+      if (needs.words[w]) for (const k of needs.words[w]) if (words.spare?.has(w) && k.startsWith('font:')) continue; else if (k.startsWith('ambience:') ? heard(words, w) || words.weather.has(w) : k.startsWith('data:band_') && !played(words, w) ? false : may(words, w, k.startsWith('font:') ? 'fonts' : 'needs') || (k.startsWith('font:') && may(words, w, 'needs'))) add(k, { word: w })
     }
     addByCalls(needs.words, words.calls ?? new Set(), (w) => words.has(w) && may(words, w, 'needs'), (k, key) => add(k, { word: key.slice(1, -1) }))
     for (const w of words) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) every(w, { word: w })
@@ -126,6 +125,23 @@ function tidy(dir, keep = 24) {
 }
 /** Writes a file in one go, so that another run that is reading it never sees half of it. */
 export const whole = (file, data) => { const own = `${file}.${process.pid}`; try { fs.writeFileSync(own, data); fs.renameSync(own, file) } catch (e) { fs.rmSync(own, { force: true }) /* on a full disk half a file is what keeps it full */; throw e } }
+/** What every game has in it, and what never changes, is packed once. */
+const packedOnce = (buf) => { const f = path.join(ROOT, '.cache', `${createHash('sha1').update(buf).digest('hex').slice(0, 16)}.gz`); try { return fs.readFileSync(f) } catch { const z = zlib.gzipSync(buf, { level: 9 }); fs.mkdirSync(path.dirname(f), { recursive: true }); whole(f, z); return z } }
+/** How code is bundled, the engine's and a game's alike. */
+const bundled = (minify) => ({ bundle: true, write: false, format: 'iife', target: TARGET, minify, keepNames: true, sourcemap: 'external', sourcesContent: false, outfile: 'game.js', legalComments: 'none', logLevel: 'silent', loader: { '.glsl': 'text', '.wgsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } } })
+/** Only the names of classes are ever read (Entity.label). esbuild names every little function again each time it is made, thousands of times a second. */
+const NAMER = /(=\s*\((\w+|\$),\s*\w+\)\s*=>\s*)([\w$]+\(\2,\s*"name",\s*\{)/, named = (out) => ({ js: out.outputFiles.find((f) => f.path.endsWith('.js')).text.replace(NAMER, (_, head, it, call) => `${head}${it}.prototype===void 0?${it}:${call}`), map: out.outputFiles.find((f) => f.path.endsWith('.map')).text })
+/** For tests: the engine by itself, bundled once for all of them until one of its files changes. A game's own few lines then take a tenth of a second in place of four. */
+const alones = {}, alone = (solid) => alones[!!solid] ??= (async () => {
+  const dir = path.join(ROOT, '.cache', 'engine'), all = createHash('sha1'), add = (f) => { const s = fs.statSync(f); all.update(`${f} ${s.size} ${s.mtimeMs}\n`) }, walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) if (f.isDirectory()) walk(path.join(d, f.name)); else add(path.join(d, f.name)) }
+  walk(path.join(ROOT, 'engine')); for (const f of ['tools/build.mjs', 'node_modules/three/package.json', 'node_modules/@dimforge/rapier3d-compat/package.json']) add(path.join(ROOT, f)); const base = path.join(dir, all.digest('hex').slice(0, 16) + (solid ? '' : '-air')), code = base + '.b64', map = base + '.map', about = base + '.json'
+  if (!fs.existsSync(about)) {
+    const x = named(await esbuild({ stdin: { contents: "export * from './engine/index.ts'", resolveDir: ROOT, loader: 'ts' }, ...bundled(true), absWorkingDir: ROOT, globalName: '__gecoEngine', plugins: [solid ? rapier : air, engine, ids] })), m = JSON.parse(x.map); m.sources = m.sources.map((f) => path.resolve(ROOT, f))
+    fs.mkdirSync(dir, { recursive: true }); for (const f of fs.readdirSync(dir)) { const old = path.join(dir, f); try { if (Date.now() - fs.statSync(old).mtimeMs > 36e5) fs.rmSync(old) } catch { /* somebody else was quicker */ } }
+    whole(code, zlib.gzipSync(x.js, { level: 6 }).toString('base64')); whole(map, JSON.stringify(m)); whole(about, JSON.stringify({ lines: x.js.split('\n').length }))
+  } return { code: fs.readFileSync(code, 'utf8'), map, ...JSON.parse(fs.readFileSync(about, 'utf8')) }
+})()
+const more = () => ({ errors: [{ text: 'more than the engine itself' }] }), given = { name: 'given', setup(b) { b.onResolve({ filter: /^geco$/ }, () => ({ path: 'geco', namespace: 'given' })); b.onLoad({ filter: /.*/, namespace: 'given' }, () => ({ contents: 'module.exports = __gecoEngine', loader: 'js' })); b.onResolve({ filter: /^(geco\/|three|@dimforge|meshoptimizer|fflate)/ }, more); b.onLoad({ filter: /[\\/]engine[\\/]/ }, (a) => a.path.startsWith(path.join(ROOT, 'engine') + path.sep) ? more() : undefined) } }
 /** What a main file says of itself in plain words: for the page, when the file itself cannot be run while it is built. */
 function guess(text) {
   const main = text.slice(Math.max(0, text.search(/\bgame\s*(<[^>]*>)?\(\s*\{/))), word = (k, t = main) => new RegExp(`\\b${k}:\\s*(['"\`])((?:\\\\.|(?!\\1).)*)\\1`).exec(t)?.[2], own = /\btheme:\s*(\{[^}]*|'[^']*'|"[^"]*")/.exec(main)?.[1] ?? ''
@@ -139,7 +155,8 @@ const starter = () => unpacker ??= esbuild({ stdin: { contents: `import { gunzip
 const run = (code) => { const s = document.createElement('script'), on = (e) => { if (!window.__gecoLoad.told /* game() has not been reached */) bad(e.message) }; s.textContent = code + '\\n//# sourceURL=game.html'; addEventListener('error', on); document.head.append(s) /* in the body a part of the file may just be arriving */; removeEventListener('error', on) }, bad = (e) => document.getElementById('geco').dispatchEvent(new CustomEvent('geco-fatal', { cancelable: true, detail: String(e?.message ?? e) }))
 if (!window.__gecoLoad.still /* only the screen */) try {
   const all = [document.getElementById('geco-code'), ...document.querySelectorAll('script[type="geco/more"]')], text = atob(all.map((x) => x.textContent).join('')), b = new Uint8Array(text.length); for (let i = 0; i < b.length; i++) b[i] = text.charCodeAt(i); for (const x of all) x.remove()
-  if (typeof DecompressionStream === 'function') new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(run).catch(bad); else setTimeout(() => { try { run(strFromU8(gunzipSync(b))) } catch (e) { bad(e) } })
+  const own = document.getElementById('geco-own') /* in tests, where the engine is packed by itself */, go = (code) => run(own ? code + '\\n' + own.textContent : code)
+  if (typeof DecompressionStream === 'function') new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(go).catch(bad); else setTimeout(() => { try { go(strFromU8(gunzipSync(b))) } catch (e) { bad(e) } })
 } catch (e) { bad(e) }`, resolveDir: ROOT }, bundle: true, write: false, minify: true, format: 'iife', target: TARGET, logLevel: 'silent' }).then((r) => r.outputFiles[0].text.trim().replace(/<\/script/gi, '<\\/script'))
 /** Sounds are heard after the first picture is seen. They come last in the file: on a slow line the game begins while they are still on their way. A song that somebody plays to has to be there. */
 const LATER = (key, m) => /^(sfx|voice|ambience|music):|^data:band_/.test(key) && !m.rhythm
@@ -149,29 +166,33 @@ const PIECE = 2 ** 19, scripts = (kind, text) => Array.from({ length: Math.max(1
 const told = (tags, from, every) => { const out = []; let n = from, last = from; for (const t of tags) { out.push(t); n += t.length; if (n - last > every) { last = n; out.push(`<script>__gecoLoad.got(${n})</script>`) } } return out.join('\n') }
 /** A file that is done already, as buildGame would give it. What it says about itself has to be asked of the page. */
 const finished = (game) => ({ game, file: game.html, finished: true, get html() { return fs.readFileSync(game.html, 'utf8') }, files: [], warnings: [], config: {}, cwd: process.cwd(), lineOffset: 0, mine: () => false })
-/** tests: the game's test files, bundled into the same program, so that they can import the game's own files and see the very values the running game uses. */
-export async function buildGame(game, { minify = true, write = true, tests } = {}) {
+/**
+ * tests: the game's test files, bundled into the same program, so that they can import the game's own files and see the very values the running game uses.
+ * quick: for the engine's own tests, whose games are a few lines: the engine is taken as it was bundled last. What goes to players is always built as one.
+ */
+export async function buildGame(game, { minify = true, write = true, tests, quick = false } = {}) {
   if (game.html) return finished(game); const t0 = performance.now(), catalog = loadCatalog(), warnings = [], own = ownAssets(game.dir, (w) => warnings.push(w))
   // What the game says about itself, and the files it is made of. If they do not fit together, the build below tells it better.
   const about = await readConfig(game.entry).catch(() => ({ files: [game.entry], why: 'its files do not build' })), files = about.files, unknown = [], config = about.config ? plain(about.config, (at) => unknown.push(at)) : guess(fs.readFileSync(game.entry, 'utf8')), names = (k) => k.map((x) => `game({ ${x.split('.').slice(0, 2).join(': { ')}${x.includes('.') ? ' }' : ''} })`).join(' and ')
   { const lost = about.config ? unknown.filter((x) => /^(page|loading|assets|physics|title|look|theme|hub)\b/.test(x)) : ['page', 'loading', 'hub', 'assets: { only'].filter((k) => new RegExp(`^\\s*${k.replace('{', '\\{')}\\b`, 'm').test(fs.readFileSync(game.entry, 'utf8'))); if (lost.length && about.why !== 'its files do not build') warnings.push(`The build cannot tell what ${names(lost)} will be: ${about.why || 'it is worked out while the game runs'}.\n  Fix: write it down as plain texts, numbers and lists, and leave to play(g) what needs the engine or the browser.`) }
-  const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w))), { calls: callsIn(files) }), solid = config.physics === true ? ['physics: true in game()'] : config.physics === false ? undefined : solidIn(files, words.calls, catalog.needs)
-  let out
-  try {
+  const words = Object.assign(namesIn(files, (w) => catalog.kinds.some((k) => catalog.has(k, w)), (w) => Object.hasOwn(catalog.needs.words, w)), { calls: callsIn(files) }), solid = config.physics === true ? ['physics: true in game()'] : config.physics === false ? undefined : solidIn(files, words.calls, catalog.needs)
+  // A theme of its own takes the place of the look's, and fonts of its own that of the theme's: whoever says such a word only there never sees the letters it stands for.
+  { const T = config.theme, own = T?.font && T.title, base = typeof T === 'string' ? T : T?.base, text = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n'), once = (w) => text.split(new RegExp(`['"\`]${w}['"\`]`)).length === 2; words.spare = new Set([T && (base || own) && config.look, own && base].filter((w) => typeof w === 'string' && once(w))) }
+  let out; const shared = quick && !tests ? await alone(solid).catch(() => undefined) : undefined; if (shared) try { out = await esbuild({ entryPoints: [game.entry], ...bundled(minify), supported: { 'exponent-operator': false }, plugins: [given] }) } catch { /* it takes more than the engine itself, or does not build: that is told below */ }
+  const apart = shared && out; if (!apart) try {
     out = await esbuild({
-      ...(tests ? { stdin: { contents: [game.entry, ...tests].map((f) => `import ${JSON.stringify('./' + path.relative(game.dir, f).split(path.sep).join('/'))}`).join('\n'), resolveDir: game.dir } } : { entryPoints: [game.entry] }), bundle: true, write: false, format: 'iife', target: TARGET, minify, keepNames: true, sourcemap: 'external', sourcesContent: false, outfile: 'game.js', legalComments: 'none', logLevel: 'silent',
-      plugins: [solid ? rapier : air, engine, ids], loader: { '.glsl': 'text', '.wgsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } },
+      ...(tests ? { stdin: { contents: [game.entry, ...tests].map((f) => `import ${JSON.stringify('./' + path.relative(game.dir, f).split(path.sep).join('/'))}`).join('\n'), resolveDir: game.dir } } : { entryPoints: [game.entry] }), ...bundled(minify), plugins: [solid ? rapier : air, engine, ids],
     })
   } catch (e) {
     if (!e.errors) throw new UsageError(`esbuild, which puts games together, does not run here: ${String(e?.message ?? e).trim().split('\n')[0]}`, 'Run ./setup, which installs it for this system. If it has run before, this machine may be out of memory: close other programs.')
     const { answer } = await import('./instead.mjs'), lines = (e.errors ?? []).slice(0, 8).map((x) => { const ours = answer(x.text); return `${x.location ? `${path.relative(process.cwd(), path.resolve(x.location.file))}:${x.location.line}:${x.location.column + 1}  ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}${ours ? `\n    ${ours}` : ''}` })
     throw new UsageError(`The ${tests ? 'tests do' : 'code does'} not build.\n${lines.join('\n') || e.message}`, 'Correct the lines above.')
   }
-  // Only the names of classes are ever read (Entity.label). esbuild names every little function again each time it is made, thousands of times a second.
-  const NAMER = /(=\s*\((\w+|\$),\s*\w+\)\s*=>\s*)([\w$]+\(\2,\s*"name",\s*\{)/, bundle = out.outputFiles.find((f) => f.path.endsWith('.js')).text; if (!bundle.includes('geco-fatal')) throw new UsageError(`${path.relative(process.cwd(), game.entry)} begins no game: it never calls game() of 'geco'.`, "import { game } from 'geco', and then call it: game({ title: 'My game', play(g) { … } }).")
-  if (!NAMER.test(bundle)) throw new Error('esbuild changed: its helper for names was not found.')
-  const js = bundle.replace(NAMER, (_, head, it, call) => `${head}${it}.prototype===void 0?${it}:${call}`), map = out.outputFiles.find((f) => f.path.endsWith('.map')).text
-  const code = new Promise((done, bad) => zlib.gzip(js, { level: 9 }, (e, b) => e ? bad(e) : done(b))); code.catch(() => {})
+  if (!apart) { const { text } = out.outputFiles.find((f) => f.path.endsWith('.js'))
+    if (!text.includes('geco-fatal')) throw new UsageError(`${path.relative(process.cwd(), game.entry)} begins no game: it never calls game() of 'geco'.`, "import { game } from 'geco', and then call it: game({ title: 'My game', play(g) { … } }).")
+    if (!NAMER.test(text)) throw new Error('esbuild changed: its helper for names was not found.') }
+  const { js, map } = named(out)
+  const code = apart ? shared.code : new Promise((done, bad) => zlib.gzip(js, { level: 9 }, (e, b) => e ? bad(e) : done(b.toString('base64')))); if (!apart) code.catch(() => {})
   const only = Array.isArray(config.assets) ? undefined : config.assets?.only, { chosen, missing, icons, why } = chooseAssets(words, catalog, { only: only?.filter((x) => x[0] !== '!' && ![...own.keys()].some(like(x))) }), res = { game, why, words, chosen, own }
   for (const [k, w] of missing) if (w === 'only') { const near = closest(k.replace(/^\w+:/, ''), catalog.kinds.flatMap((kind) => catalog.names(kind))); warnings.push(`assets: { only } names "${k}", which the library does not have.${near.length ? ` Did you mean ${near.map((n) => `"${n}"`).join(' or ')}?` : ''}`) } else { why.set(k, w); warnings.push(`The library has no ${k}, needed by ${reason(res, k)}.`) }
   // A game that lets itself be translated lists what it says, and may offer languages.
@@ -185,9 +206,9 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
     for (const [k, r] of found) { const to = own.has(k) ? own : chosen, m = to.get(k); to.set(k, { ...m, rhythm: r, bpm: m.bpm ?? r.bpm, beat: r.beat, meter: m.meter ?? r.meter, dur: m.dur ?? r.dur }) }
   }
   const parts = [], manifest = {}
-  const put = (key, buf, meta, label = key) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = z ? zlib.gzipSync(buf, { level: 9 }) : buf, px = /^(texture|flipbook):/.test(key) && buf.length > 30 && pixels(buf, meta.t); manifest[key] = px ? { ...pub, px } : pub; parts.push({ key, label, bytes: data.length, later: LATER(key, meta), tags: scripts(`type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}`, data.toString('base64')) }) }
+  const put = (key, buf, meta, label = key, packed) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav)$/.test(meta.t ?? ''), data = packed ?? (z ? zlib.gzipSync(buf, { level: 9 }) : buf), px = /^(texture|flipbook):/.test(key) && buf.length > 30 && pixels(buf, meta.t); manifest[key] = px ? { ...pub, px } : pub; parts.push({ key, label, bytes: data.length, later: LATER(key, meta), tags: scripts(`type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}`, data.toString('base64')) }) }
   // What only the engine asks for is not told to the game. The first turns shaders into those of WebGL where a browser has no WebGPU.
-  const inner = (key, buf, w) => { put(key, buf, { t: 'wasm' }); delete manifest[key]; why.set(key, w) }
+  const inner = (key, buf, w) => { put(key, buf, { t: 'wasm' }, key, packedOnce(buf)); delete manifest[key]; why.set(key, w) }
   inner('data:thread', await thread(), 'the engine, to work out sounds beside the game'); inner('data:wgsl', fs.readFileSync(path.join(ROOT, 'engine', 'gpu', 'wgsl.wasm')), 'the engine, for browsers without WebGPU'); if (solid) inner('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), `physics, for ${solid[0]}${solid[1] ? ` in ${place(solid[1])}` : ''}`)
   for (const [k, m] of chosen) if (!own.has(k)) { if (!m.f) { manifest[k] = m; continue } put(k, fs.readFileSync(path.join(ASSETS, m.f)), { ...m, t: m.t ?? path.extname(m.f).slice(1) }) }
   for (const [k, m] of own) { put(k, fs.readFileSync(m.abs), m); why.set(k, `${path.relative(game.dir, m.abs)}, a file of the game`) }
@@ -199,7 +220,7 @@ export async function buildGame(game, { minify = true, write = true, tests } = {
   // Who made what is in the file, for the credits screen.
   manifest['data:credits'] = { inline: { ...Object.fromEntries([...new Set([...chosen.values()].flatMap((m) => m.src ?? []))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])), ...voice?.credits } }
   // The program goes first and unpacks the rest as it comes; the letters of the title next, so that the loading screen can wear them.
-  const packed = await code, title = `font:${page.L.font}`, lead = [`<script type="application/json" id="geco-manifest">${block(manifest)}</script>`, ...scripts('type="geco/code" id="geco-code"', packed.toString('base64')), `<script>${await starter()}</script>`]
+  const packed = await code, title = `font:${page.L.font}`, lead = [`<script type="application/json" id="geco-manifest">${block(manifest)}</script>`, ...scripts('type="geco/code" id="geco-code"', packed), ...(apart ? [`<script type="geco/own" id="geco-own">${js.replace(/<\/script/gi, '<\\/script')}</script>`] : []), `<script>${await starter()}</script>`]
   const soon = [...lead, ...parts.filter((p) => !p.later).sort((a, b) => (b.key === title) - (a.key === title)).flatMap((p) => p.tags)], later = parts.filter((p) => p.later).flatMap((p) => p.tags), bytes = long(soon)
   const html = `<!doctype html>
 <html lang="${page.lang}"><head>${page.head}</head>
@@ -210,11 +231,11 @@ ${told(later, bytes, PIECE)}
 ${page.end}
 <script>__gecoLoad.got(${bytes},true)</script></body></html>
 `
-  Object.assign(res, { html, warnings, config, page, cwd: process.cwd(), code: packed.length, parts, sizes: parts.map((p) => [p.label, p.bytes]).sort((a, b) => b[1] - a[1]), files, lineOffset: 0, ms: Math.round(performance.now() - t0), voice, texts, /** Is a file one of the game's own? */ mine: (f) => files.includes(f) || f.startsWith(game.dir + path.sep) })
+  Object.assign(res, { html, warnings, config, page, cwd: process.cwd(), code: Buffer.byteLength(packed, 'base64'), parts, sizes: parts.map((p) => [p.label, p.bytes]).sort((a, b) => b[1] - a[1]), files, lineOffset: 0, ms: Math.round(performance.now() - t0), voice, texts, /** Is a file one of the game's own? */ mine: (f) => files.includes(f) || f.startsWith(game.dir + path.sep) })
   if (write) {
     const id = `${game.name}-${createHash('sha1').update(game.dir).digest('hex').slice(0, 8)}${tests ? '.test' : ''}`, dir = tests ? path.join(ROOT, '.cache', 'test-builds') : path.join(game.dir, 'dist'); fs.mkdirSync(dir, { recursive: true }); res.file = path.join(dir, `${tests ? id : game.name}.html`); whole(res.file, html)
     // Maps for the lines in error messages: eight megabytes each. Those of a test's game go when it goes.
-    const own = game.dir.startsWith(TESTS + path.sep), cache = own ? dir : path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${id}.map`); whole(res.map, map); if (own) sweep(); else tidy(cache)
+    const own = game.dir.startsWith(TESTS + path.sep), cache = own ? dir : path.join(ROOT, '.cache', 'maps'); fs.mkdirSync(cache, { recursive: true }); res.map = path.join(cache, `${id}.map`); if (apart) { whole(`${res.map}.own`, map); whole(res.map, JSON.stringify({ parts: [[0, shared.map], [shared.lines, `${res.map}.own`]] })) } else whole(res.map, map); if (own) sweep(); else tidy(cache)
   }
   return res
 }

@@ -48,7 +48,7 @@ const SAID = {
     'inventory gold money coins cash lives xp': "Values of your own go into g.state, for good into g.save. On the display: g.hud.count('gold', () => g.state.gold).", 'button addbutton panel window dialogbox': PAGES,
   },
   Entity: { 'inventory xp experience gold money coins state status stats score': 'Values of your own go into data: hero.data.gold = 5. What belongs to the round goes into g.state, what stays for good into g.save.', 'shield armor armour': "hero.mod('armour', { taken: 0.5 }) halves what hits it." },
-  Hud: { 'button panel window modal dialog menu shop': PAGES }, Net: { 'on onmessage listen subscribe': "g.on('buy', (player, what) => …) hears what g.net.send('buy', 'sword') sends, on every machine in the same step." }, Ui: { 'show open menu screen dialog alert confirm button window': PAGES },
+  Hud: { 'button panel window modal dialog menu shop': PAGES }, Net: { 'on onmessage listen subscribe': "g.on('buy', (player, what) => …) hears what g.net.send('buy', 'sword') sends, on every machine in the same step." }, Ui: { 'show open menu dialog alert confirm button window': PAGES },
   CameraRig: { 'set setoptions offset': "g.camera.follow(hero, { mode: 'top', distance: 12 }) says how it follows, g.camera.look([0, 8, 8], [0, 0, 0]) stands somewhere." },
   Input: { 'on addeventlistener onkeydown onkeyup': "Ask on every step: g.update(() => { if (g.input.pressed('jump')) … })." },
 }

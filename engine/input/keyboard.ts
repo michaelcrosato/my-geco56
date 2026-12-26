@@ -99,12 +99,12 @@ export class Keyboard {
   private button(e: MouseEvent, down: boolean) {
     const d = this.d; if (d.touch.recent()) return
     const ours = this.locked || e.target === d.canvas; this.place(e, ours)
-    if (!down) { d.key('mouse' + e.button, false, false, false); d.view.mouse(e.button, false); return }
+    if (!down) { d.key('mouse' + e.button, false, false, false); d.view.mouse(e.button, false, e.timeStamp || undefined); return }
     if (!ours) return
     try { window.focus() } catch { /* in a frame we may not */ }
     if (e.button !== 0 || document.activeElement !== document.body) { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.() }
     if (d.wantsMouse() && !this.locked && !this.free) { this.lock(); d.heard(d.mousePlayer, 'keyboard'); return }
-    if (d.key('mouse' + e.button, true, false, false) !== 'taken') d.view.mouse(e.button, true)
+    if (d.key('mouse' + e.button, true, false, false) !== 'taken') d.view.mouse(e.button, true, e.timeStamp || undefined)
   }
   private place(e: MouseEvent, ours: boolean) { const r = this.d.box; this.mx = e.clientX - r.left; this.my = e.clientY - r.top; this.inside = ours }
   /** When the mouse was taken or let go. */ private heldAt = -1e4

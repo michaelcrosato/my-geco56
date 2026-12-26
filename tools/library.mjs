@@ -2,8 +2,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT, UsageError, buildGame } from './build.mjs'
-import { loadCatalog } from './catalog.mjs'
-import { openGame } from './browser.mjs'
+import { ASSETS, loadCatalog } from './catalog.mjs'
+import { browser, openGame } from './browser.mjs'
 import { sheet } from './sheet.mjs'
 const SAME = { person: 'human people character man woman', people: 'person human character', man: 'male', woman: 'female', soldier: 'guard trooper', enemy: 'monster creature skeleton zombie', monster: 'creature enemy', gun: 'pistol rifle weapon', weapon: 'sword axe gun bow', car: 'vehicle', house: 'building home', stone: 'rock', rock: 'stone boulder', wood: 'plank log', plant: 'bush fern flower', sofa: 'couch', couch: 'sofa', monitor: 'screen computer', screen: 'monitor computer', computer: 'terminal screen', box: 'crate', crate: 'box', light: 'lamp lantern torch', lamp: 'light lantern', scary: 'horror', spooky: 'horror halloween', robot: 'mech drone', spaceship: 'ship rocket', boat: 'ship', road: 'street asphalt', street: 'road', grass: 'meadow lawn', money: 'coin gold', bang: 'explosion', boom: 'explosion', punch: 'hit', steps: 'footstep stairs', tune: 'music', song: 'music' }
 const stem = (w) => w.replace(/(ies)$/, 'y').replace(/([^s])s$/, '$1')
@@ -35,6 +35,7 @@ export function describeAsset({ kind, name, m, more = [], who }) {
   const s = []
   if (m.size) s.push(sizeOf(m).map((v) => +v.toFixed(v < 10 ? 1 : 0)).join('×') + ' m'); if (m.about) s.push(m.about); if (m.tris) s.push(m.tris + ' tris'); if (m.dur) s.push(m.dur.toFixed(1) + ' s'); if (m.bpm) s.push(m.bpm + ' bpm'); if (m.loop) s.push('loops')
   if (m.type && m.type !== 'prop') s.push(m.type); if (m.style && m.style !== 'hero') s.push(m.style); if (m.parts?.length) s.push('parts: ' + m.parts.join(' ')); if (kind === 'model' && m.type === 'creature' && m.clips?.length) s.push('moves: ' + m.clips.join(' ')); if (m.kit) s.push('kit ' + m.kit); if (m.mood || m.genre) s.push([m.mood, m.genre].filter(Boolean).join(', '))
+  if (kind === 'font') s.push(m.tags)
   if (who) s.push('for ' + who.join(', '))
   return `${name.padEnd(24)} ${s.join(', ')}${more.length ? `   also ${more.slice(0, 14).join(' ')}${more.length > 14 ? ' …' : ''}` : ''}`
 }
@@ -64,11 +65,23 @@ export function find(text, flags) {
   for (const k of kinds) { console.log(`${k}:`); for (const h of hits.slice(0, max)) if (h.kind === k) console.log('  ' + describeAsset(h)) } if (icons.length) console.log(`icon:\n  ${icons.join(' ')}`)
   if (!hits.length && !icons.length) throw new UsageError(`The library has no${a.kind ? ` ${a.kind}` : 'thing'} for "${a.q}".`, 'Try a broader word, or build it: ./geco docs shapes, ./geco docs creatures.'); if (hits.length > max) console.log(`… ${hits.length - max} more; narrow it with --kind or --style, or --max 60`)
 }
+/** Fonts and icons as they stand on a page: nothing of the engine is needed for that. */
+async function flat(items) {
+  if (!items.length) return []
+  const ctx = await (await browser()).newContext({ viewport: { width: 512, height: 230 } }), page = await ctx.newPage(), shots = [], c = loadCatalog()
+  for (const { n, k, m } of items) {
+    const face = k === 'font' && `data:font/${m.t};base64,${fs.readFileSync(path.join(ASSETS, m.f)).toString('base64')}`, icon = k === 'icon' && c.icons[n], heavy = m && /\s/.test(m.weight ?? '')
+    await page.setContent(k === 'font' ? `<style>@font-face{font-family:x;src:url(${face});font-weight:${m.weight ?? 'normal'}}body{margin:0;padding:14px 20px;background:#fbf6ea;color:#1f2233;font:400 21px/1.35 x}h1{font:400 50px/1.1 x;margin:0 0 6px;white-space:nowrap}</style><h1>The Quiet Harbour</h1>A lamp burns low, and nobody asks why. 0123456789 &amp; ?!<br>ABCDEFGHIJKLMNOPQRSTUVWXYZ ÄÉÑ${heavy ? '<br><b>In bold as well: Go on · Settings</b>' : ''}` : `<style>body{margin:0;display:flex;gap:26px;align-items:center;padding:16px 24px;background:#fbf6ea;color:#1f2233}svg{height:1em;width:1em}</style>${[170, 64, 28].map((s) => `<span style="font-size:${s}px;line-height:1"><svg viewBox="${icon.v ?? '0 0 512 512'}"><path fill="currentColor" d="${icon.d}"/></svg></span>`).join('')}`)
+    await page.evaluate(() => document.fonts.ready); shots.push({ png: await page.screenshot(), label: `${n}  ${k}` })
+  }
+  await ctx.close(); return shots
+}
 /** Renders assets side by side with their names. */
 export async function lookAt(names, file, { moves = [] } = {}) {
   const c = loadCatalog(), items = []
-  for (const n of names) { const k = ['model', 'material', 'hdri', 'flipbook'].find((x) => c.has(x, n)); if (!k) { const near = searchLibrary(n.replace(/_/g, ' ')).filter((h) => h.kind === 'model' || h.kind === 'material').slice(0, 4).map((h) => h.name); console.log(`Nothing is called "${n}"${near.length ? `; there is ${near.join(', ')}` : ''}.`); continue } items.push({ n, k, m: c.get(`${k}:${n}`) }) }
+  for (const n of names) { const k = ['model', 'material', 'hdri', 'flipbook', 'font'].find((x) => c.has(x, n)) ?? (Object.hasOwn(c.icons, n) ? 'icon' : undefined); if (!k) { const near = searchLibrary(n.replace(/_/g, ' ')).filter((h) => h.kind === 'model' || h.kind === 'material').slice(0, 4).map((h) => h.name); console.log(`Nothing is called "${n}"${near.length ? `; there is ${near.join(', ')}` : ''}.`); continue } items.push({ n, k, m: c.get(`${k}:${n}`) }) }
   if (!items.length) throw new UsageError('None of these can be looked at.', 'Search first: ./geco find old door, lantern')
+  const signs = await flat(items.filter((x) => /^(font|icon)$/.test(x.k))); items.splice(0, items.length, ...items.filter((x) => !/^(font|icon)$/.test(x.k))); if (!items.length) return sheet(signs, file, { columns: Math.min(4, Math.max(2, Math.ceil(Math.sqrt(signs.length)))) })
   const dir = path.join(ROOT, '.cache', 'tests', `look-${process.pid}`) /* swept there if this is stopped */; fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, 'main.ts'), `import { game, THREE } from 'geco'
 const items: any[] = ${JSON.stringify(items.map(({ n, k, m }) => ({ n, k, t: m.type, size: m.size && sizeOf(m), rig: m.rig })))}, moves: string[] = ${JSON.stringify(moves)}
@@ -84,6 +97,6 @@ game({ title: 'Library', assets: items.map((x) => x.n).concat(moves), play(g) {
   items.forEach((it, i) => { if (moves.length && it.m.rig) for (const mv of moves) for (const t of [0.15, 0.4, 0.7]) jobs.push({ i, mv, t, label: `${it.n} ${mv} ${t}s` }); else jobs.push({ i, t: 0.4, label: `${it.n}${it.m.size ? '  ' + sizeOf(it.m).map((v) => +v.toFixed(1)).join('×') + ' m' : ''}` }) })
   const run = async (job) => { const s = await openGame(built, { page: { width: 512, height: 420 }, tool: { params: { i: job.i, move: job.mv }, scene: 'play', quality: 'medium' } }); if (s.state === 'ready') await s.page.evaluate((t) => window.__geco.run(t), job.t); const png = await s.page.screenshot(), bad = (await s.problems()).filter((p) => p.level === 'error'); await s.close(); if (bad.length) console.log(bad[0].text); return { png, label: job.label } }
   for (let i = 0; i < jobs.length; i += 6) shots.push(...await Promise.all(jobs.slice(i, i + 6).map(run)))
-  fs.rmSync(dir, { recursive: true, force: true })
+  shots.push(...signs); fs.rmSync(dir, { recursive: true, force: true })
   return sheet(shots, file, { columns: moves.length ? 6 : Math.min(5, Math.max(2, Math.ceil(Math.sqrt(shots.length * 1.4)))) })
 }

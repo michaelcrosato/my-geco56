@@ -19,7 +19,7 @@ export class Ripples {
   /** The square it covers: middle x, z, 1 / size, on. */
   readonly box = new Vector4()
   frame(waters: Water[], dt: number) {
-    const g = this.g, { pipeline, gpu } = g.render; if (g.render.quality.name === 'low' || !waters.some((w) => w.alive && w.look.ripple > 0)) return
+    const g = this.g, { pipeline, gpu } = g.render; if (g.render.quality.name === 'low' || !waters.some((w) => w.alive && w.look.ripple > 0)) return this.clear()
     const at = this.at ??= [0, 1].map(() => gpu.pictures.sheet('rings', N, N, 'rgba16float')) as [Sheet, Sheet]; let rings = this.fx; if (!rings) { rings = this.fx = effect('rings', WAVE, { tWas: { value: at[0] }, uDrop: { value: this.drops }, uShift: { value: new Vector2() }, uMid: { value: new Vector4() } }); void pipeline.ahead([rings], face(at[0])) /* ready before anybody falls in */ }
     const eye = g.render.rigs[0].three.position, who = g.players?.find((p) => p.local && p.entity?.alive)?.entity, fx = who?.drawnAt.x ?? eye.x, fz = who?.drawnAt.z ?? eye.z; let n = 0
     for (const d of this.drops) d.w = 0

@@ -187,7 +187,7 @@ export class Ground {
     }
     this.material = new MeshStandardMaterial({ roughness: 1, metalness: 0 }); this.material.name = 'ground'
     hook(this.material, {
-      name: 'ground', uniforms: this.uniforms, flags: { LEAN: low, OWN_SHORE: 1 }, attrs: 'iPatch: vec3f', vary: 'ij: vec2f', defs: SOIL, vertex: 'v.ij = in.iPatch.xy + in.position.xz * in.iPatch.z; p = terrainAt(v.ij, in.iPatch.z);',
+      name: 'ground', uniforms: this.uniforms, corners: 'tHeight', flags: { LEAN: low, OWN_SHORE: 1 }, attrs: 'iPatch: vec3f', vary: 'ij: vec2f', defs: SOIL, vertex: 'v.ij = in.iPatch.xy + in.position.xz * in.iPatch.z; p = terrainAt(v.ij, in.iPatch.z);',
       surface: 'let soil = soilAt(v.at, v.ij); s.albedo = soil.color; s.glow = soil.glow; s.rough = soil.rough; s.ao = soil.ao; s.normal = soil.n; spot.flat = soil.flat;',
     })
   }
@@ -199,7 +199,7 @@ export class Ground {
 }
 const FROM_ABOVE = /* wgsl */`#include grid, rules
 fn paint(uv: vec2f, px: vec2f) -> vec4f {
-  let q = uv * m.uGrid.w - 0.5; var p = vec3f(gridX(q.x), 0, gridX(q.y)); p.y = groundY(p.xz); let n = groundN(uv); let mask = textureSampleLevel(tMask, tMaskS, uv, 0); let s = lookAround(p.xz); let w = layerWeights(p, sqrt(1.0 - n.y * n.y) / max(n.y, 0.05), mask, s);
+  let q = uv * m.uGrid.w - 0.5; var p = vec3f(gridX(q.x), 0, gridX(q.y)); p.y = groundY(p.xz); let n = groundN(uv); let mask = textureSampleLevel(tMask, tMaskS, uv, 0, 0); let s = lookAround(p.xz); let w = layerWeights(p, sqrt(1.0 - n.y * n.y) / max(n.y, 0.05), mask, s);
   var c = vec3f(0); for (var i = 0; i < 6; i++) { var a = textureSampleLevel(tGroundA, tGroundAS, vec2f(0.5), i, 12.0).rgb; a *= a; if (i == 2) { a *= rockBands(p.y, s); } c += a * w[i]; }
   let grass = mask.a * (1.0 - w[2]) * (1.0 - w[3]) * m.uGrassFar.w; c = mix(c, m.uGrassFar.rgb * (0.8 + 0.2 * dot(c, vec3f(0.3, 0.6, 0.1)) / max(0.02, dot(m.uGrassFar.rgb, vec3f(0.3, 0.6, 0.1)))), smoothstep(0.1, 0.75, grass) * 0.8);
   return vec4f(c * bigTint(s, textureSampleLevel(tNormal, tNormalS, uv, 0).z), grass);
@@ -241,7 +241,7 @@ fn sodAt(i: i32, at: vec3f, dx: vec3f, dy: vec3f, N: vec3f, s: Around) -> Sod {
 /// Light of its own: the accent of a layer, where its colour comes near to it.
 fn emberOf(i: i32, color: vec3f, s: Around) -> vec3f { let p = m.uGlow[i].x; if (p <= 0.0) { return vec3f(0); } let c = m.uAccent[i].xyz; return c * (p * smoothstep(0.55, 0.9, dot(color, c) / max(0.01, dot(c, c))) * (0.7 + 0.3 * sin(g.time * 1.3 + s.b.r * 20.0))); }
 fn soilAt(at: vec3f, ij: vec2f) -> Soil {
-  let uv = (ij + 0.5) / m.uGrid.w; let nm = textureSample(tNormal, tNormalS, uv); let N = vec3f(nm.x, sqrt(max(0.02, 1.0 - dot(nm.xy, nm.xy))), nm.y); let mask = textureSample(tMask, tMaskS, uv); let far = textureSample(tColor, tColorS, uv);
+  let uv = (ij + 0.5) / m.uGrid.w; let nm = textureSample(tNormal, tNormalS, uv); let N = vec3f(nm.x, sqrt(max(0.02, 1.0 - dot(nm.xy, nm.xy))), nm.y); let mask = textureSample(tMask, tMaskS, uv, 0); let far = textureSample(tColor, tColorS, uv);
   let s = lookAround(at.xz); let all6 = layerWeights(at, sqrt(1.0 - N.y * N.y) / max(N.y, 0.05), mask, s); let dist = distance(at, g.eye) * 1.7320508 / g.proj[1][1]; let fade = smoothstep(m.uFade.x, m.uFade.y, dist); let dx = dpdx(at); let dy = dpdy(at);
   // The three layers that count most. Where a fourth is as strong as the third neither shows, so there is no line where they change places.
   var i = vec3i(0); var w = vec4f(-1); for (var k = 0; k < 6; k++) { let x = all6[k]; if (x > w.x) { w = vec4f(x, w.xyz); i = vec3i(k, i.xy); } else if (x > w.y) { w = vec4f(w.x, x, w.yz); i = vec3i(i.x, k, i.y); } else if (x > w.z) { w = vec4f(w.xy, x, w.z); i.z = k; } else if (x > w.w) { w.w = x; } }
