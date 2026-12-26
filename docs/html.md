@@ -17,7 +17,7 @@ game({
   title: 'Two Moons', menu: false, controls: { move: true, look: false }, players: { max: 2 },
   theme: { css: `.page{display:flex;flex-direction:column;gap:14u;align-items:center;justify-content:center;background:#0d1433cc;color:#fff;font-size:20t}
     .page h1{font:400 64t/1 var(--g-title);margin:0} .page button{font:inherit;color:#0d1433;background:#ffd76a;border:0;border-radius:12u;padding:12u 26u} .ui-short .page{flex-flow:row wrap}
-    .count{position:absolute;left:var(--g-left);top:var(--g-top);font-size:26t;color:#fff}` },
+    .top{position:absolute;left:var(--g-left);right:var(--g-right);top:var(--g-top);display:flex;justify-content:space-between;font-size:26t;color:#fff} .top button{pointer-events:auto;min-width:46u;min-height:46u}` },
   scenes: {
     title(g) {                                                                            // with menu: false the page opens here
       plate(g)
@@ -27,13 +27,14 @@ game({
   },
   play(g) {
     plate(g); g.on('pause', () => { void pause(g) })
-    const count = g.ui.el.appendChild(document.createElement('div')); count.className = 'count'; count.dataset.solid = ''     // a display of your own
+    const top = g.ui.el.appendChild(document.createElement('div')); top.className = 'top'; top.dataset.solid = ''             // a display of your own
+    top.innerHTML = '<b></b><button aria-label="Pause">II</button>'; top.querySelector('button')!.onclick = () => g.pause()    // for fingers, who have no Escape
     for (const p of g.players) p.entity = g.ball({ pos: [p.index * 4 - 2, 1, 0], r: 0.9, mat: { color: p.color, glow: p.color }, body: 'dynamic', tag: 'moon' })
     g.update(() => {
       for (const p of g.players) p.entity!.vel.addScaledVector(p.input.dir, 0.3)
       if (g.all('moon').some((m) => m.pos.y < -3)) g.win({ done: async () => { if (await g.ui.screen('<h2>Off the plate!</h2><button data-do="again">Again</button>', page)) g.restart(); else g.go('title') } })
     })
-    g.frame(() => { count.textContent = `${Math.floor(g.time)} s` })
+    g.frame(() => { top.firstChild!.textContent = `${Math.floor(g.time)} s` })
   },
 })
 ```
@@ -54,7 +55,7 @@ One opened from another lies over it and hides it, the engine's too: `g.menu`, `
 An element that is there already: `const close = g.ui.nav.over(el, { back })`.
 
 ## What the engine still does
-- **Pause**: `g.on('pause', (player) => …)` for Escape, P and Start. Your screen stops the world by itself.
+- **Pause**: `g.on('pause', (player) => …)` hears Escape, P, Start and `g.pause()`, for a button on phones. Your screen stops the world by itself.
 - **Seats**: `await g.ui.seats({ max: 2 })` lets people take their places with controllers, halves of the keyboard or of a touch screen; then everybody has `p.input`. False: they went back.
 - **The end**: `g.win({ best: { Time: g.time }, done: (r) => … })` keeps records and shows your screen in place of the panel. Without `done` the panel comes.
 - **Settings**: read and write `g.settings.volume`, `music`, `effects`, `textSize`, `quality` …; languages: `t.langs`, `g.ui.language(id)`.

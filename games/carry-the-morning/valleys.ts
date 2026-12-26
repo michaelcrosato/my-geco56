@@ -25,7 +25,7 @@ export const VALLEYS: Valley[] = [
     '..oo...##..H',
     '.......H#...',
     '....T......G'] },
-  { id: 'frostgate', name: t`Frostgate` /* a valley */, rooster: 34, hint: t`Ice melts where the sun leans on it.`, map: [
+  { id: 'frostgate', name: t`Frostgate` /* a valley */, rooster: 44, hint: t`Ice melts where the sun leans on it.`, map: [
     'S..I...H#..H',
     '...#....#...',
     '##H#....I...',
