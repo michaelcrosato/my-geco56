@@ -130,7 +130,7 @@ export class Render {
   private full!: Quality; /** The focus as the camera has set it last. */ private sharp = POST_DEFAULTS.focus
   /** Quality, less what a device that cannot keep up gives up for a sharp picture: finer shadows and light in the air first, then their reach, contact shadows and blur. */
   private afford() {
-    const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, bounce: f.bounce && n < 1, mirrors: f.mirrors && n < 1, air: n > 1 ? [0, 0] : n ? [Math.min(f.air[0], 5184), Math.min(f.air[1], 48)] : f.air, swell: n > 1 ? [0, 0] : n ? [Math.min(f.swell[0], 128), Math.min(f.swell[1], 2)] : f.swell, ao: f.ao && n < 2, dof: f.dof && n < 2 } : f
+    const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, bounce: f.bounce && n < 1, mirrors: f.mirrors && n < 1, air: n > 1 ? [0, 0] : n ? [Math.min(f.air[0], 5184), Math.min(f.air[1], 48)] : f.air, swell: n > 1 ? [0, 0] : n ? [Math.min(f.swell[0], 128), Math.min(f.swell[1], 2)] : f.swell, ao: f.ao && n < 2, dof: f.dof && n < 2, swarm: f.swarm >> n } : f
     this.fitSun(); this.sun.count = q.parts; this.sun.far = this.reach || q.shadowFar; this.resize()
   }
   /** Puts every number of the picture back to what the look says, with changes on top. */
