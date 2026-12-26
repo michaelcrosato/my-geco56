@@ -27,7 +27,7 @@ test('help is there whatever somebody types for it, and a word too many is named
   assert.match(await wrong('build', 'starter', '--out', 'game'), /without \.html[\s\S]*--out game\.html/)
 })
 test('what the system refuses is told as that and not as a fault of the game, and nothing half done stays', async () => {
-  assert.match(refused({ code: 'ENOSPC' }), /^The disk is full[\s\S]*Fix: Make room/); assert.match(refused({ code: 'EROFS', path: path.join(process.cwd(), 'a/b.html') }), /^This may not be written \(a[\\/]b\.html\)/); assert.equal(refused(new Error('mine')), undefined)
+  assert.match(refused({ code: 'ENOSPC' }), /^The disk is full[\s\S]*Fix: Make room/); assert.match(refused({ code: 'EROFS', path: path.join(process.cwd(), 'a/b.html') }), /^This may not be written \(a[\\/]b\.html\)/); assert.equal(refused(new Error('mine')), undefined); assert.match(refused(new Error('page.evaluate: Target crashed ')), /^A page died: this machine has run out of memory, or the game[\s\S]*Fix: Close other games/)
   const dir = make(''), file = path.join(dir, 'taken'); fs.mkdirSync(path.join(file, 'full'), { recursive: true }); assert.throws(() => whole(file, 'x'.repeat(1000))); assert.deepEqual(fs.readdirSync(dir).sort(), ['main.ts', 'taken'], 'half a file is gone again')
   const server = http.createServer(() => {}); await new Promise((r) => server.listen(0, r)); const { port } = server.address(), { out, code } = await geco('serve', 'starter', '--port', String(port)); server.close(); assert.equal(code, 1); assert.match(out, new RegExp(`^Port ${port} is taken\\.\\n {2}Fix: .*--port ${port + 1}`))
 })

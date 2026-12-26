@@ -149,8 +149,8 @@ export async function openGame(built, o = {}) {
     await mine.ctx?.close().catch(() => {}); if (over || !/closed|crashed|disconnected/i.test(String(e?.message))) throw e; if (n) throw died(); if (!(await browser().catch(() => undefined))?.isConnected()) await closeBrowser().catch(() => {})
   } }
 }
-/** What to say when a page has died and was tried once more: either the machine or the game is to blame, and nobody can tell which. */
-export const died = (fix = 'Close other games and run the command again. If the page dies once more, look for a loop that fills a list, or for something large that is made in every step.') => new UsageError('The page died twice: this machine has run out of memory, or the game takes more and more of it.', fix)
+/** What to say when a page has died, mostly after it was tried once more: either the machine or the game is to blame, and nobody can tell which. */
+export const died = (fix = 'Close other games and run the command again. If the page dies once more, look for a loop that fills a list, or for something large that is made in every step.', what = 'The page died twice') => new UsageError(`${what}: this machine has run out of memory, or the game takes more and more of it.`, fix)
 async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false, sees = true, blind = false }, mine) {
   const d = DEVICES[device]; if (!d) throw new UsageError(`There is no device "${device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`)
   const b = await browser(), ctx = await roomy(b, 1, built.file, { viewport: { width: size?.width ?? d.width, height: size?.height ?? d.height }, deviceScaleFactor: size?.dpr ?? d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, reducedMotion: 'no-preference' })

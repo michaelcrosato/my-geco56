@@ -15,7 +15,8 @@ export const rel = (f) => path.relative(process.cwd(), f) || '.'
 export const json = (text, flag, example) => { try { return JSON.parse(text) } catch { throw new UsageError(`${flag} is not JSON: ${String(text).slice(0, 80)}`, `Example: ${flag} '${example}'`) } }
 
 /** What the system refuses says nothing about the game: a line about this machine, or nothing for any other error. */
-export function refused({ code, syscall, path: at, dest }) {
+export function refused({ code, syscall, path: at, dest, message }) {
+  if (/(target|page) crashed|has been closed/i.test(message)) return died(undefined, 'A page died').message
   const f = dest ?? at, what = f ? ` (${rel(String(f))})` : '', no = (why, fix) => `${why}${what}.\n  Fix: ${fix}`
   if (code === 'ENOSPC' || code === 'EDQUOT') return no('The disk is full', `Make room, then run the command again. What the tools keep and can make anew: ${rel(path.join(ROOT, '.cache', 'maps'))}, ${rel(path.join(ROOT, '.cache', 'tests'))} and the folders dist of the games.`)
   if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM' || code === 'ENOENT' && syscall === 'mkdir' /* Node's word for the same, below a folder that is not there */) return no('This may not be written', 'The tools write into the folder of the engine (.cache) and of the game (dist): work in a copy that belongs to you.')
