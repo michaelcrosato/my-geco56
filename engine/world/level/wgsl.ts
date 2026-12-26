@@ -74,7 +74,7 @@ fn lvClear(p: vec3f, d: vec3f, D: f32, f: f32, size: f32, px: vec2f) -> f32 {
   for (var i = 0; i < n && t <= end; i++) {
     let q = p + d * t; let m = lvAt(q.xz, f); let w = (0.012 + size * t / D) * max(run, 0.3); let over = max(q.y - base - m.b, 0.0); let low = select(select(m.g, over, over > 0.0), length(vec2f(m.g, over)), m.g > 0.0);
     left = left || low > 0.05; // a thing does not shade itself, only the floor it stands on
-    if (out) { r = min(r, m.r / w); } else { if (m.r < foot - 0.04) { return 0.0; } out = m.r > 0.1 || t > 0.45; } // at the foot of a wall, and on into it: the lamp is behind that wall
+    if (out) { r = min(r, m.r / w); } else { if (foot < 0.1 && m.r < foot - 0.04) { return 0.0; } out = m.r > 0.1 || t > 0.45; } // from the foot of a wall on into it: the lamp is behind that wall
     if (left && t < D - own) { r = min(r, 0.5 + low / w * 0.5); }
     if (r < 0.03) { return 0.0; }
     t += max(clamp(select(min(m.r, 0.2), min(m.r, max(low, 0.06)), left), 0.07 + t * 0.05, 1.6) / max(run, 0.25), (end - t) / f32(n - i)) * wide; // the last step always arrives: who gives up on the way takes shade for light
