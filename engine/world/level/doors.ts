@@ -132,7 +132,7 @@ export class Door extends Entity {
   /** @internal Is he through, so that nothing of it is in his way any more? */ behind(e: Entity) { return this.depth(e) > 0.3 }
   /** @internal Seconds until his front is at the leaf, if he goes on as he does and that leads through it. 0: he is there. */
   due(e: Walker) {
-    const p = this.own(_p.copy(e.pos).sub(this.pos)), v = this.own(_v.copy(e.vel)), r = e.radius ?? 0.35, side = Math.sign(p.z) || 1, gap = Math.abs(p.z) - r - this.deep / 2, comes = -v.z * side
+    const p = this.own(_p.copy(e.pos).sub(this.pos)), v = this.own(_v.copy(e.vel)), r = e.radius ?? 0.35, L = e.skills?.by?.carries, side = Math.sign(p.z) || 1, gap = Math.abs(p.z) - (L ? Math.max(r, L.ahead + L.half) : r) - this.deep / 2, comes = -v.z * side
     if (gap < 0.08) return Math.abs(p.x) < this.width / 2 + r * 0.7 && comes > -0.1 ? 0 : Infinity
     return comes > 0.15 && Math.abs(p.x + v.x * gap / comes) < this.width / 2 + r * 0.5 ? gap / comes : Infinity
   }
@@ -143,10 +143,15 @@ export class Door extends Entity {
   /** @internal Where one stands who pulls it open: beside the latch, out of the way of the leaf. */
   aside(e: Entity, to: Vector3) { const p = this.own(_p.copy(e.pos).sub(this.pos)), l = this.leaves[0], x = this.leaves.length > 1 ? clamp(p.x, -0.2, 0.2) : -Math.sign(l.x) * (this.width / 2 + 0.22), z = Math.sign(p.z) * (this.leaves.length > 1 ? this.width / 2 + 0.25 : 0.5); return to.set(x, 0, z).applyQuaternion(this.quat).add(this.pos) }
   /** Does it come towards him, so that he cannot push it? */ private against(e: Walker) { return this.t < 0.5 && (!!this.swing || this.t > 0.05) && this.depth(e) > 0 }
-  /** How far a leaf has to be open to keep clear of him, 0 to 1. */
+  /** How far a leaf has to be open to keep clear of him and of what he carries before him, 0 to 1. */
   private needs(e: Walker) {
-    const r = e.radius ?? 0.35, z = this.depth(e), p = _p, long = this.leaves.length > 1 ? this.width / 2 : this.width, m = lerp(AHEAD[0], AHEAD[1], smooth(-0.6, 0.15, z)) + this.deep / 2; let most = 0
-    for (const l of this.leaves) { const x = (l.x - p.x) * (this.leaves.length > 1 ? l.side : 1), R = Math.hypot(x, z); if (R < long + r * 0.8 && x > -r) most = Math.max(most, Math.atan2(z, x) + Math.asin(Math.min(1, (r + m) / Math.max(R, 1e-3)))) } return clamp(most / WIDE)
+    const z = this.depth(e), most = this.clear(_p.x, z, e.radius ?? 0.35, lerp(AHEAD[0], AHEAD[1], smooth(-0.6, 0.15, z))), L = e.skills?.by?.carries; if (!L) return most
+    const x = _p.x, p = this.own(_v.set(Math.sin(e.yaw) * L.ahead, 0, Math.cos(e.yaw) * L.ahead)), k = this.want || this.t > 0 ? -this.side : this.swing ?? (_p.z > 0 ? -1 : 1); return Math.max(most, this.clear(x + p.x, z + p.z * k, 1.15 * L.half, AHEAD[1]))
+  }
+  /** The same for something round, so far along the doorway and so far through it, with so much room. */
+  private clear(px: number, z: number, r: number, room: number) {
+    const long = this.leaves.length > 1 ? this.width / 2 : this.width, m = room + this.deep / 2; let most = 0
+    for (const l of this.leaves) { const x = (l.x - px) * (this.leaves.length > 1 ? l.side : 1), R = Math.hypot(x, z); if (R < long + r * 0.8 && x > -r) most = Math.max(most, Math.atan2(z, x) + Math.asin(Math.min(1, (r + m) / Math.max(R, 1e-3)))) } return clamp(most / WIDE)
   }
   /**
    * @internal The place on it for a hand of his, if there is anything to take hold of and this is the hand for it: of a door with two leaves each hand has its own, else it is the one that is nearer

@@ -3914,7 +3914,7 @@
     {
      "name": "weight",
      "sig": "weight: number",
-     "doc": "How hard it is to push aside."
+     "doc": "How hard it is to push aside. 0: it passes through everybody, as a ghost does."
     }
    ],
    "up": "Entity"
@@ -10600,6 +10600,11 @@
    "doc": "What somebody has in his hands, or in one of them.",
    "members": [
     {
+     "name": "ahead",
+     "sig": "ahead: number",
+     "doc": "Metres that its middle is ahead of his."
+    },
+    {
      "name": "b",
      "sig": "b: Body",
      "doc": ""
@@ -10623,6 +10628,11 @@
      "name": "goes",
      "sig": "goes(to: Vector3, seconds: number, on?: number)",
      "doc": "Sends it on its way there; seconds. on: how much it goes along with him then."
+    },
+    {
+     "name": "half",
+     "sig": "half: number",
+     "doc": ""
     },
     {
      "name": "hold",

@@ -97,7 +97,7 @@ export class Runner implements Rules, Maker {
   /** The last steps to a thing he goes by himself, until the stick is pushed. */
   private leads(L: NonNullable<Body['lead']>) {
     const { b, c } = this; if (L.on) { const p = L.on.place, q = L.was ??= { x: p.x, y: p.y, z: p.z }; L.x += p.x - q.x; L.z += p.z - q.z; copy(q, p) } const x = L.x - c.pos.x, z = L.z - c.pos.z, d = Math.hypot(x, z); if (b.pad.push > 0.15 && b.steered && !(L.sure && b.pad.way.x * x + b.pad.way.z * z > -0.2 * d) || (L.t -= STEP) <= 0 || b.on !== 'ground' || c.rooted > 0) { b.lead = undefined; if (!b.steered) c.wish.set(0, 0, 0); return }
-    if (d < 0.03 || d < b.speed * STEP) { b.lead = undefined; c.yaw = L.yaw; if (!b.steered) c.wish.set(0, 0, 0); return } const v = Math.min(1.9, 0.4 + Math.sqrt(9 * d)) /* no faster than one walks: from a run back to a walk takes more room */, k = pushFor(v, c.speed, c.walkSpeed) / d; c.wish.set(x * k, 0, z * k); b.pad.aim(); b.runs = true; ask(b)
+    if (d < 0.03 || d < b.speed * STEP) { b.lead = undefined; c.yaw = L.yaw; if (!b.steered) c.wish.set(0, 0, 0); return } const v = Math.min(Math.max(1.9 + 1.4 * clamp(d - 0.6), b.speed), 0.4 + Math.sqrt(9 * d)) /* the last steps no faster than one walks, or than he comes: from a run back to a walk takes more room */, k = pushFor(v, c.speed, c.walkSpeed) / d; c.wish.set(x * k, 0, z * k); b.pad.aim(); b.runs = true; ask(b)
   }
   /** What a blow does to his moves: a light one is only seen, a hard one makes him stagger or knocks him down. */
   private blows() {
@@ -278,6 +278,7 @@ export class Runner implements Rules, Maker {
     this.sort(); const { b } = this, x = this.find(move); if (!x || this.c.parent || !this.c.skills.tells(move, x.m.of)) return false; b.found = new Work(at, { how: move as Use['how'], ...o }); const no = this.against(x); if (!no) this.begins(x); b.found = undefined; return !no
   }
   get work() { return this.b.work }
+  get carries() { return this.b.load }
   darts() { this.sort(); const x = this.find('dash')!; if (!this.c.alive || this.against(x)) return false; this.to(x, true); return true }
   thrown(v: Vector3) { thrown(this.b, v) }
   struck(info: Hurt) { struck(this.c as unknown as Character, info); this.blow = Math.max(this.blow, info.amount / Math.max(1, this.c.maxHp)); if (info.dir) copy(this.from, info.dir) }

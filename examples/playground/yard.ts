@@ -3,7 +3,7 @@
 // No move lives here: the engine brings them, and the signs say what the moves say about themselves.
 import { fail, type Game, type Maker, type Prop, type PropOptions, type SculptOptions, type THREE } from 'geco'
 import { along, garden } from './garden'
-import { drive, keys, release, type Body } from './keys'
+import { drive, release, showing, type Body } from './keys'
 import { beyond, land, type Pit, type Plot } from './land'
 import { LAP, run } from './lap'
 import { Letters } from './letters'
@@ -22,6 +22,7 @@ export interface Station {
   /** Holes in the ground, seen from the middle. */ pits?: readonly Pit[]
   build?(y: Yard): void
   /** The presses that do it, for the test, the film and the double: 'sprint 1, jump, until land' (keys.ts). */ show: string
+  /** Is what moves there on its way as those presses need it? They wait for that. */ ready?(g: Game): boolean
 }
 /** One station. What it builds stands in the yard as soon as its file is in stations/index.ts. */
 export const station = (s: Station): Station => s
@@ -74,7 +75,7 @@ export function yard(g: Game, stations: readonly Station[]): Place {
   const mason = new Mason(g), letters = new Letters(g); garden(g, new Yard(g, mason, letters, [0, 0]), mason); for (const s of stations) s.build?.(new Yard(g, mason, letters, s.at))
   const start = (id = location.hash.slice(1)): Start => { const s = stations.find((x) => x.id === id); if (!s) return HOME; const x = s.at[0] + s.from[0], z = s.at[1] + s.from[1]; return { id, pos: [x, g.groundAt(x, z), z], yaw: s.face ?? 0 } }
   const begin = ({ pos, yaw }: Start) => { const e = g.player.entity as Body, cam = g.player.camera; release(g.player); e.pos.set(...pos); e.vel.set(0, 0, 0); e.yaw = yaw; e._snap(); cam.yaw = yaw; cam.cut() }
-  const show = (id: string) => { const s = stations.find((x) => x.id === id) ?? fail(`There is no station "${id}".`, `Stations: ${stations.map((x) => x.id).join(', ')}.`); begin(start(id)); return drive(g, keys(s.show, s.face)) }
+  const show = (id: string) => { const s = stations.find((x) => x.id === id) ?? fail(`There is no station "${id}".`, `Stations: ${stations.map((x) => x.id).join(', ')}.`); begin(start(id)); return drive(g, showing(g, s)) }
   const lap = (back = false) => { const [a, b] = back ? [LAP.at(-1)!.to, LAP.at(-2)!.to] : [HOME.pos.filter((_, i) => i !== 1), LAP[0].to]; begin({ id: '', pos: [a[0], g.groundAt(a[0], a[1]), a[1]], yaw: Math.atan2(b[0] - a[0], b[1] - a[1]) }); return drive(g, run(LAP, back ? 'back' : 'once')) }
   const place: Place = { stations, start, begin, show, lap }; signs(g, place, mason, letters); mason.done(); letters.done()
   // The address can change while one plays: #hill brings him there.

@@ -236,11 +236,11 @@ export class Character extends Entity {
   /** Does deep water carry it? Jump leaps out of it. */ swimming = false
   /** @internal keeps bodies from standing inside each other */ _apart(o: Character) {
     const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, foes = !this.player && !o.player && this.alive && o.alive && !!(this as any).brain && !!(o as any).brain && /^real_/.test(this.modelName), r = (this.radius + o.radius) * (foes ? 1.5 : 0.94) /* long arms need room */, d2 = dx * dx + dz * dz
-    if (d2 >= r * r || Math.abs(this.pos.y - o.pos.y) > Math.max(this.height, o.height) * 0.8) return
+    if (d2 >= r * r || !this.weight || !o.weight || Math.abs(this.pos.y - o.pos.y) > Math.max(this.height, o.height) * 0.8) return
     const d = Math.sqrt(d2) || 1e-3, push = (r - d) * (foes ? 0.08 : 0.35), a = this.weight, b = o.weight, k = b / (a + b), x = d2 < 1e-8 ? 1 : dx / d, z = d2 < 1e-8 ? 0 : dz / d
     this.pos.x += x * push * k; this.pos.z += z * push * k; o.pos.x -= x * push * (1 - k); o.pos.z -= z * push * (1 - k)
   }
-  /** How hard it is to push aside. */ weight = 1
+  /** How hard it is to push aside. 0: it passes through everybody, as a ghost does. */ weight = 1
   /** Turns its head to a place or an entity, or ahead again. */
   look(at?: Place) { this.watching = at }
   /** @internal What it does while a game moves it by hand. */ get perch() { return this._look.perch }

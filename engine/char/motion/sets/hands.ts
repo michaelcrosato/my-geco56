@@ -42,7 +42,7 @@ export const hands: MoveSet = {
   button: on('button', text`[use] at a button.`, { press: 0.1, back: 0.12 }, (b, w) => { if (b.at('press')) heave(b, 'press', 0.6); w.moves(b.beat === 'press' ? b.u : 1 - b.u) }),
   lever: on('lever', text`[use] at a lever.`, { pull: 0.26, rest: 0.08 }, (b, w) => { if (b.at('pull')) heave(b, 'pull', 0.8); w.moves(b.beat === 'pull' ? smooth(0, 1, b.u) : 1) }),
   valve: on('valve', text`[use] at a wheel: both hands, one after the other.`, { turn: 0.9, rest: 0.08 }, (b, w) => { const k = long(b, w, 'turn'); w.moves(w.o.long ? 2 * k : smooth(0, 1, k)) }, { hands: 1 }),
-  crank: on('crank', text`[use] at a crank.`, { turn: 1.1, rest: 0.08 }, (b, w) => { const k = long(b, w, 'turn'); w.moves(w.o.long ? w.t * 1.2 : 1.5 * smooth(0, 1, k)) }),
+  crank: on('crank', text`[use] at a crank.`, { turn: 1.2, rest: 0.08 }, (b, w) => { const k = long(b, w, 'turn'); w.moves(w.o.long ? w.t : smooth(0, 1, k)) /* once round: with his weight in it nobody is quicker */ }),
   pump: on('pump', text`[use] at a pump: up and down.`, { down: 0.26, up: 0.26, again: 0.26, rest: 0.26 }, (b, w) => {
     if (w.o.long && w.on && b.beat === 'again') b.now.t -= 0.52; if (b.at('down') || b.at('again')) heave(b, 'pull', 0.8); const k = smooth(0, 1, b.u); w.moves(b.beat === 'down' || b.beat === 'again' ? k : 1 - k)
   }),

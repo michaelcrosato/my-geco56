@@ -43,19 +43,21 @@ export class Load {
   private readonly is = new Vector3(); private readonly was = new Vector3(); private readonly from = new Vector3(); private readonly to = new Vector3(); private turn = 0; private turned = 0; private turns = 0; private t = 0; private lasts = 0
   /** Over his head his palms are under it: by its sides he takes it up and sets it down. */ private readonly under: Partial<Record<LimbName, Hold>> = {}; private readonly sides: Partial<Record<LimbName, Hold>> = {}
   /** How much it goes along with his chest: not at all on the ground. */ private with = 0; private had = 0; private wants = 1
-  /** Its middle, seen from its own origin, and its size. */ private readonly mid: Vector3; readonly size: Vector3
+  /** Its middle, seen from its own origin, its size, and half its width. */ private readonly mid: Vector3; readonly size: Vector3; readonly half: number
+  /** Under a lintel: what he carries over his head he has before his chest there. */ private low = false; private readonly beam = new Vector3()
   constructor(readonly e: Entity, readonly b: Body, readonly hold: 'one' | 'front' | 'over') {
-    const box = boxOf(e), { is } = this; this.mid = box.getCenter(new Vector3()); this.size = box.getSize(new Vector3()); if (e instanceof Prop) void e.object // from here on it is drawn by itself
+    const box = boxOf(e), { is } = this; this.mid = box.getCenter(new Vector3()); this.size = box.getSize(new Vector3()); this.half = Math.max(this.size.x, this.size.z) / 2; if (e instanceof Prop) void e.object // from here on it is drawn by itself
     this.own(_v.copy(this.mid).applyQuaternion(e.quat).add(e.pos), is); this.was.copy(is); this.turn = this.turned = wrapAngle(e.yaw - b.yaw); this.turns = Math.round(this.turn / (Math.PI / 2)) * Math.PI / 2
     for (const l of ['handL', 'handR'] as const) if (b.holds[l]) { this.limbs.push(l); this.holds[l] = this.sides[l] = b.holds[l]! }
     if (hold === 'over') { const s = Math.sin(e.yaw - b.yaw), c = Math.cos(e.yaw - b.yaw); for (const [l, k] of [['handL', 1], ['handR', -1]] as const) { const x = k * Math.min(0.2, 0.36 * (Math.abs(s) > 0.7 ? this.size.z : this.size.x)); this.under[l] = { grip: { host: e, kind: 'point', palm: 'flat', at: { x: this.mid.x + x * c, y: box.min.y, z: this.mid.z + x * s }, out: { x: 0, y: -1, z: 0 } }, from: 0, way: 0.15 } } }
   }
   /** His hands go over to other places on it. */ private regrip(to: Partial<Record<LimbName, Hold>>) { for (const l of this.limbs) { const h = to[l]; if (!h || this.holds[l] === h) continue; h.from = this.b.e.g.clock.tick; h.way = 0.15; this.holds[l] = h } }
   private own(v: Vector3, to: Vector3) { const { b } = this, x = v.x - b.pos.x, z = v.z - b.pos.z, c = Math.cos(b.yaw), s = Math.sin(b.yaw); return to.set(x * c - z * s, v.y - b.pos.y, x * s + z * c) }
+  /** Metres that its middle is ahead of his. */ get ahead() { return this.is.z }
   /** Where it is carried, seen from him. */
   home(to = _w): Vector3 {
-    const { b, size } = this, up = b.shoulder, turned = Math.abs(Math.sin(this.turns)) > 0.7, deep = turned ? size.x : size.z, right = this.limbs[0] === 'handR' ? -1 : 1
-    if (this.hold === 'one') return to.set(right * 0.13 * b.h, 0.86 * up + size.y / 2, 0.2 * b.h + deep * 0.3); if (this.hold === 'over') return to.set(0, Math.max(b.h + 0.04, up + 0.21 * b.h) + size.y / 2, 0.02 * b.h)
+    const { b, size } = this, hold = this.low ? 'front' : this.hold, up = b.shoulder, turned = Math.abs(Math.sin(this.turns)) > 0.7, deep = turned ? size.x : size.z, right = this.limbs[0] === 'handR' ? -1 : 1
+    if (hold === 'one') return to.set(right * 0.13 * b.h, 0.86 * up + size.y / 2, 0.2 * b.h + deep * 0.3); if (hold === 'over') return to.set(0, Math.max(b.h + 0.04, up + 0.21 * b.h) + size.y / 2, 0.02 * b.h)
     return to.set(0, 0.74 * up + size.y * 0.16, b.r * 0.62 + 0.05 + deep / 2)
   }
   /** Sends it on its way there; seconds. on: how much it goes along with him then. */
@@ -64,9 +66,17 @@ export class Load {
   down(seconds: number) {
     const { b, size } = this, g = b.e.g, far = b.r + 0.1 + Math.max(size.x, size.z) / 2, x = b.pos.x + Math.sin(b.yaw) * far, z = b.pos.z + Math.cos(b.yaw) * far, floor = g.physics.ground(x, z, b.pos.y + 0.8 * b.shoulder, b.e)?.y ?? b.pos.y; this.goes(_v.set(0, Math.max(-0.5, floor - b.pos.y) + size.y / 2 + 0.01, far), seconds, 0); if (this.hold === 'over') this.regrip(this.sides)
   }
+  /** Would it meet a lintel or a low ceiling over his head, here or as soon as he could take it down? What it has seen counts until that is behind him. */
+  private stoops() {
+    const { b, half, beam } = this, { pos } = b, up = 0.6 * b.shoulder, high = Math.max(b.h + 0.04, b.shoulder + 0.21 * b.h) + this.size.y + 0.05 - up, x = Math.sin(b.yaw), z = Math.cos(b.yaw), far = half + 0.1 + b.speed * 0.32; let low = false
+    for (let i = 2; i >= 0 && !low; i--) { const d = far * i / 2; if (b.around.cast(pos.x + x * d, pos.y + up, pos.z + z * d, 0, 1, 0, high)) { low = true; beam.set(pos.x + x * d, 0, pos.z + z * d) } }
+    if (!low && this.low) { const dx = beam.x - pos.x, dz = beam.z - pos.z, on = dx * x + dz * z; low = on > -half - 0.2 && on < far + 0.2 && Math.abs(dx * z - dz * x) < half + 0.3 }
+    if (low === this.low) return; this.low = low; this.goes(this.home(), low ? 0.22 : 0.32); if (low) this.regrip(this.sides)
+  }
   /** One step, when he has gone his way. */
   step() {
-    const { b, e, is } = this, k = this.lasts ? smooth(0, 1, (this.t += STEP) / this.lasts) : 1; this.was.copy(is); this.turned = this.turn; if (this.t <= this.lasts + STEP) is.lerpVectors(this.from, this.to, k); if (this.hold === 'over' && this.wants && k > 0.55) this.regrip(this.under); this.with = this.had + (this.wants - this.had) * k; this.turn += wrapAngle(this.turns - this.turn) * 0.25
+    if (this.hold === 'over' && this.wants && this.t > this.lasts && this.b.e.g.clock.tick % 2 === 0) this.stoops()
+    const { b, e, is } = this, k = this.lasts ? smooth(0, 1, (this.t += STEP) / this.lasts) : 1; this.was.copy(is); this.turned = this.turn; if (this.t <= this.lasts + STEP) is.lerpVectors(this.from, this.to, k); if (this.hold === 'over' && this.wants && !this.low && k > 0.55) this.regrip(this.under); this.with = this.had + (this.wants - this.had) * k; this.turn += wrapAngle(this.turns - this.turn) * 0.25
     const a = b.yaw, c = Math.cos(a), s = Math.sin(a); e.yaw = a + this.turn; _v.copy(this.mid).applyQuaternion(e.quat); e.pos.set(b.pos.x + is.x * c + is.z * s - _v.x, b.pos.y + is.y - _v.y, b.pos.z - is.x * s + is.z * c - _v.z); e.vel.set(0, 0, 0); e.body?.spin.set(0, 0, 0)
   }
   /** Draws it where his chest takes it, before his hands go to it. breast: where that is when he stands. */
