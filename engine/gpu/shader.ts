@@ -5,7 +5,7 @@ import type { Common } from './common'
 import type { Gpu } from './gpu'
 import type { Pic } from './pictures'
 import { DARK, SURFACE } from './surface'
-import { apart, Block, everything, finish, KINDS, kindOf, lent, names, number, resolve, type Attr, type Field, type Flags, type Uniforms } from './wgsl'
+import { apart, Block, everything, finish, HOLDS, KINDS, kindOf, lent, names, number, rename, resolve, type Attr, type Field, type Flags, type Uniforms } from './wgsl'
 
 /**
  * WGSL that changes how a built-in material looks or moves. Each piece is some lines that run at one place and may use the names given there.
@@ -65,8 +65,8 @@ const OURS = /^(color|opacity|glow|rough|metal|bump|cut|aoPower|coat|coatRough|e
 /** A hook whose own values or pictures are called like some of these: they get a tail, and in its lines they are meant. */
 const own = (h: Hook): Hook => {
   let x = told.get(h); if (x) return x; const twice = Object.keys(h.uniforms ?? {}).filter((k) => OURS.test(k)); told.set(h, x = h); if (!twice.length) return x
-  const at = (k: string) => kindOf(h.uniforms![k].value, k, h.name) ? `m\\.${k}` : `${k}S?`, all = new RegExp(`(?<![\\w.])(${twice.map(at).join('|')})\\b`, 'g'), to = (t: string) => t.replace(all, (w) => /[a-z]S$/.test(w) ? `${w.slice(0, -1)}_ownS` : `${w}_own`)
-  x = { ...h, uniforms: Object.fromEntries(Object.entries(h.uniforms!).map(([k, u]) => [twice.includes(k) ? `${k}_own` : k, u])) }; for (const k in h) if (k !== 'name' && typeof (h as any)[k] === 'string') (x as any)[k] = to((h as any)[k]); told.set(h, x); return x
+  const at = (k: string) => kindOf(h.uniforms![k].value, k, h.name) ? `m\\.${k}` : `${k}S?`, to = (w: string) => /[a-z]S$/.test(w) ? `${w.slice(0, -1)}_ownS` : `${w}_own`
+  x = { ...h, uniforms: Object.fromEntries(Object.entries(h.uniforms!).map(([k, u]) => [twice.includes(k) ? `${k}_own` : k, u])) }; for (const k in h) if (k !== 'name' && typeof (h as any)[k] === 'string') (x as any)[k] = rename((h as any)[k], twice.map(at).join('|'), to, HOLDS.test(k)); told.set(h, x); return x
 }
 const hooksOf = (m: any): Hook[] => (m.hooks ?? []).map(own)
 const WHITE = new Color(1, 1, 1), ref = (get: () => any) => ({ get value() { return get() } })

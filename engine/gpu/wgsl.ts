@@ -102,14 +102,22 @@ export const lent = (code: string) => ours(everything(code).slice(code.length)),
 /** Names in struct Vary. */
 const handed = (text = '') => [...text.replace(/\/\/.*/g, '').matchAll(/(\w+)\s*:/g)].map((m) => m[1])
 /**
+ * Gives words of a text other names. What a struct holds keeps its own, whatever else is called like that: v.turn stands for it everywhere; and #include shade means the part.
+ * holds: the text is the inside of a struct, as what a hook writes for vary and attrs.
+ */
+export function rename(t: string, words: string, to: (word: string) => string, holds = false): string {
+  if (holds) return t.replace(new RegExp(`(?<![\\w.])(${words})\\b(?!\\s*:)`, 'g'), to)
+  return t.split(/(\bstruct\s+\w+\s*\{[^}]*\}|^[ \t]*#.*$)/m).map((s, i) => !(i % 2) ? s.replace(new RegExp(`(?<![\\w.])(${words})\\b`, 'g'), to) : /^\s*#/.test(s) ? s : rename(s, words, to, true)).join('')
+}
+export const HOLDS = /^(vary|attrs)$/
+/**
  * Whoever writes shaders has a turn, a lum, a PI and a Lamp of their own. Where one of these names is taken, theirs gets a tail, and in their pieces theirs is meant. The same goes for what a hook hands from
- * the corners to the pixels: v.color is taken. What a struct holds keeps its name, whatever else is called like that: v.turn stands for it everywhere.
+ * the corners to the pixels: v.color is taken.
  */
 export function apart<T extends { code?: string; defs?: string; vary?: string }>(pieces: T, taken: Set<string>, tail: string): T {
   const mine = declared(pieces.code ?? pieces.defs ?? ''), handing = handed(pieces.vary), twice = [...new Set(mine.filter((n) => taken.has(n)))], again = handing.filter((n) => taken.has(`v.${n}`)); for (const n of mine) taken.add(n); for (const n of handing) taken.add(`v.${n}`); if (!twice.length && !again.length) return pieces
-  const own = (more = '') => new RegExp(`(?<![\\w.])(${twice.join('|')})\\b${more}`, 'g'), all = own(), held = own('(?!\\s*:)'), v = again.length && new RegExp(`(?<![\\w.])v\\.(${again.join('|')})\\b`, 'g'), out: any = { ...pieces }
-  const mean = (t: string) => t.split(/(\bstruct\s+\w+\s*\{[^}]*\}|^[ \t]*#.*$)/m).map((s, i) => i % 2 && /^\s*#/.test(s) ? s /* #include shade means the part */ : s.replace(i % 2 ? held : all, `$1${tail}`)).join('')
-  for (const [k, t] of Object.entries(pieces)) if (typeof t === 'string') { let x: string = t; if (twice.length) x = k === 'vary' || k === 'attrs' ? x.replace(held, `$1${tail}`) : mean(x); if (v) x = k === 'vary' ? x.replace(new RegExp(`\\b(${again.join('|')})(?=\\s*:)`, 'g'), `$1${tail}`) : x.replace(v, `v.$1${tail}`); out[k] = x } return out
+  const out: any = { ...pieces }, v = again.join('|')
+  for (const [k, t] of Object.entries(pieces)) if (typeof t === 'string') { let x: string = t; if (twice.length) x = rename(x, twice.join('|'), (w) => w + tail, HOLDS.test(k)); if (v) x = k === 'vary' ? x.replace(new RegExp(`\\b(${v})(?=\\s*:)`, 'g'), `$1${tail}`) : x.replace(new RegExp(`(?<![\\w.])v\\.(${v})\\b`, 'g'), `v.$1${tail}`); out[k] = x } return out
 }
 
 // ---- values ----

@@ -44,6 +44,7 @@ test('whatever a game calls its functions, values and structs, and whatever a ho
   // What a struct holds may be called like a function beside it, and a parameter too: v.turn is what it holds.
   await text(new Shader({ name: 'members', code: OWN('struct Pose { turn: f32, /* which way */ PI: f32 }\nconst PI = 3.0;\nfn turn(a: f32) -> f32 { return a * PI; }\nfn twice(turn: f32) -> Pose { return Pose(turn * 2.0, turn); }', 'vec4f(turn(twice(v.turn).turn) + twice(1.0).PI)', 'turn: f32, q: f32') }))
   await text(std('held', { defs: '#include noise\nfn hash21(p: vec2f) -> f32 { return p.x; }', vary: 'hash21: f32', vertex: 'v.hash21 = hash21(p.xy);', surface: 's.rough = v.hash21 * hash21(v.at.xz);' }))
+  await text(std('mapped', { uniforms: { map: { value: t } }, defs: 'struct Spot { map: vec2f }', vary: 'map: vec2f', vertex: 'v.map = p.xy;', surface: 'let at = Spot(v.map); s.glow += textureSample(map, mapS, at.map).rgb;' }))
   // A part may be called like a function that somebody has too, and a list of corners like one of theirs.
   await text(new Shader({ name: 'parts', code: OWN('#include shade, ambient\nfn shade(x: f32) -> f32 { return x; }\nfn ambient(x: f32) -> f32 { return shade(x); }', 'vec4f(ambient(v.q))') })); await text(std('lists', { defs: '#include shade\nfn shade(x: f32) -> f32 { return x; }', attrs: 'shade: f32', vertex: 'p.y += shade(in.shade);' }), new THREE.BoxGeometry().setAttribute('shade', new THREE.Float32BufferAttribute(24, 1)))
   // Whoever knows WGSL writes down the place on the screen, and what is not to be mixed between corners.
