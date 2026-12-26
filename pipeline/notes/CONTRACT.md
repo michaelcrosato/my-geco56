@@ -97,6 +97,13 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - A match whose points decide (`points`, or `still: false`) shows them on its board, with a clock; only a named arena (`arena: true` will do) sends somebody back who falls.
 - `BotOptions.wants` is the door by which the rules of a game steer a brawler: it says where to and away from whom, the brawler keeps its feet. A new danger signs up with `footingOf(g)` and is known to all of them.
 
+## Sieges and builders
+- Who walks where on a road is `kit/siege/ranks.ts` alone: it knows how much room each takes as he is drawn (`spanFor` in `char/creature-grow.ts`), and gives rows, files and the gap to whoever walks ahead. Nothing else writes `_route.o.side` or `along` of a foe who marches; who pushes one back calls `strike.ts`.
+- What a shot does is numbers of the `turret` (`kit/strike.ts`), so towers of a game's own, the ring, the summary and the computer player all know them. `fray.ts` only gives it a look and a sound. A new power is a new number there, and a word for it in `facts()` of the builder.
+- Whatever puts a tower out of action says so by name: `b.pause('ride', true)`, never `gun.paused`. It shoots again when no name is left. `b.hold()` is the one players see.
+- `node tools/towers.mjs` writes the table of all towers into docs/strategy.md. Their worth against each other was measured, not guessed: one tower of each path beside the same three neighbours, and how much more health of each kind of wave they stop for 100 coins. All paths lie between 30 and 70 percent, each is best at something.
+- Roads part from their land in lightness: `parted()` in `world/board.ts` works out how much from the colours of both, for every biome; tests/siege.test.mjs measures it in pictures. The view of a board keeps plots, gates and castle clear of what stays on the display (`world/overlook.ts` is sums alone, `ui.room.stays()` says what stays).
+
 ## Missions, the way there, computer players
 - A mission ends what its script has begun: before and after each piece of the script it compares entities, lamps, the display and `g._going()` (loops, listeners, timers, what can be used). A loop by which the engine keeps a thing going says whose it is, else it would stop with the mission in which the thing was made: `const live = (dt) => { … }; live.of = e; g.update(live)`. A timer that ends something the engine has begun itself is made with `g.clock.after`, not with `g.after`.
 - Only `g.guide` (`engine/kit/guide.ts`) shows where to go. A kit that leads players somewhere says `g.hud.goal(text, { at })` or `g.guide(…)`: the newest leads, and the one before it comes back when it is gone.
