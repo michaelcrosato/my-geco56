@@ -46,7 +46,7 @@ export class Rigged extends Entity {
   /** @internal */ _dispose() { this.rig.dispose() }
 }
 /** Everybody a thing can carry, throw or hurt. */
-const people = (g: Game, tag: string) => { const out: any[] = []; for (const e of g.entities as any[]) if (e.alive && e.maxHp !== undefined && e.is(tag)) out.push(e); return out }
+const people = (g: Game, tag: string) => { const out: any[] = []; for (const e of g.entities as any[]) if (e.alive && !e.parent /* carried: a trap meets its carrier */ && e.maxHp !== undefined && e.is(tag)) out.push(e); return out }
 
 // ---- platforms ----
 export interface PlatformOptions {
