@@ -5,7 +5,7 @@ The last session stopped because its allowance ran out, not because the work was
 ## Where things stand
 - **Finished and in this branch**: the engine's own renderer on WebGPU with WebGL2 as the way out; TV support removed; challenges, sessions for 52in1, words in many languages, sliders, clips, controllers; missions, abilities, arenas, races without a road, stealth, actors and recordings, rest places, shells and grappling hooks, sieges; the new motion system, stage 1 (standing, walking, running, jumping, stairs). How it is all put together: [../notes/CONTRACT.md](../notes/CONTRACT.md).
 - **Unfinished**: the ten lanes below, each a branch of its own, packed into `lanes.bundle`.
-- **Tests**: GitHub runs all of them for every push: 12 jobs without a graphics card, 4 on a Mac with one, 1 in Firefox. Commit `0fb6857` was green in all 17. What came later is named in the last section.
+- **Tests**: GitHub runs all of them for every push: 12 jobs without a graphics card, 4 on a Mac with one, 1 in Firefox. Commit `0fb6857` was green in all 17. The newest state that passed everything is named in the last section, and is what `main` holds.
 
 ## Take up a lane
 ```bash
@@ -14,11 +14,11 @@ git fetch --unshallow origin 2>/dev/null; git fetch pipeline/handoff/lanes.bundl
 ```bash
 git worktree add ../motion-air handoff/motion-air
 ```
-`lanes.txt` lists commit, base and size of each. A last commit called "Handoff: what was not committed yet" is work in progress.
+`lanes.txt` lists commit, base and size of each; `reports/` holds what the builders of finished lanes wrote for whoever comes next, including whose version to take where two lanes changed the same lines: read it before you join. A last commit called "Handoff: what was not committed yet" is work in progress.
 
 | Lane | What it is | State |
 |---|---|---|
-| `motion` | mends of the first critic's list ([plans/motion-critic.md](plans/motion-critic.md)): jumps that all look like one squat, landings without contact, first steps by chance, stairs taken like a giant | most of the list is worked in; a second critic was to follow |
+| `motion` | mends of the first critic's list ([plans/motion-critic.md](plans/motion-critic.md)): jumps that all look like one squat, landings without contact, first steps by chance, stairs taken like a giant | done: 19 of the 21 points fully, two in part (sprinting over a hill, the roll); a second critic was to follow |
 | `motion-air` | jumps in chains, flips, dives, rolls, landings, with their stations in the Playground | nearly done, tests written |
 | `motion-walls` | wall runs and jumps, ledges, ladders, cliffs, bars, ropes, rails, vaults | nearly done |
 | `motion-hands` | hands on what one uses: doors, levers, chests, carrying, tools and work, sitting, lying | nearly done |
@@ -49,5 +49,5 @@ The files in `flows/` are scripts for the Workflow tool of Claude Code. They nam
 - Nobody has tried a real phone, Safari, a real controller, or listened to the sound: see [../notes/NEXT.md](../notes/NEXT.md).
 
 ## The last commits
-- `0fb6857`: green in all 17 jobs.
-- `6185094`: rest places, hooks and sieges joined; green but for one recorded fight, in which locking on to a foe is an event now (recorded anew in `2f34e2d`…`b258cd4`).
+- `5637980`: **green in all 17 jobs, and merged into `main`**. Fresh clones on GitHub: 12 without a graphics card, 4 on a Mac with one, 1 in Firefox. It has everything named as finished above.
+- What this branch has beyond it touches only this folder, unless a commit says otherwise.
