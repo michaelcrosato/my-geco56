@@ -171,12 +171,6 @@ export class Limbs {
     this.hands = [new Hand('handL', B.armL, 1, palm(0)), new Hand('handR', B.armR, -1, palm(1))]; this.all = { handL: this.hands[0], handR: this.hands[1], footL: this.feet[0], footR: this.feet[1] }
   }
   /** Where a hand lies on its place, in the model, as it was drawn last. */ palm(side: 0 | 1): V3 { return this.hands[side].at }
-  /** He has another heading at once, so many radians to his left. What hands remember stays where it was in the world. */
-  turned(turn: number) {
-    _q.setFromAxisAngle(UP, -turn); _r.copy(_q).invert()
-    this.help.applyQuaternion(_q); this.sway.applyQuaternion(_q); this.shifts.applyQuaternion(_q)
-    for (const h of this.hands) { for (const v of [h.wrist, h.asked, h.speed, h.pace, h.rest.x, h.rest.v, h.shrug, h.up]) v.applyQuaternion(_q); h.drawn.premultiply(_q); h.turn.premultiply(_q).multiply(_r) }
-  }
   /** Forgets where everything was. */
   clear() { for (const f of this.feet) f.clear(); for (const h of this.hands) h.clear(); this.help.set(0, 0, 0); this.sway.set(0, 0, 0); this.shifts.set(0, 0, 0); this.turns.set(0, 0, 0); this.near = this.low = this.sunk = this.sinks = this.ahead = this.steep = 0; this.marks = 0; this.tick = -1; this.blank = true }
 

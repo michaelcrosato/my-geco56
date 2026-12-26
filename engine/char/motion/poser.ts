@@ -95,6 +95,7 @@ export class Poser implements Look {
   count(dt: number) {
     if (this.old) { this.old.count(dt); return } const { c, from } = this; this.spins(c.cues.before, c.cues.now); if (!c._ice) this.age += dt; if (this.soon.length) this.clips.get(this.soon.pop()!, true)
     const x = c.pos.x - from.x, y = c.pos.y - from.y, z = c.pos.z - from.z, flat = Math.sqrt(x * x + z * z); from.copy(c.pos); this.went = flat + Math.abs(y) > 1 ? 0 : c.cues.now.on === 'hold' && Math.abs(y) > flat ? y : flat; this.gone += this.went; const { before, now } = c.cues; this.falling(before, now); this.rose = this.rise(before, now); this.flown = this.flight(before, now); this.aired = this.carry(before, now); this.liked = this.gather(before, now); this.stops(now); this.climb.pull = c.mover.pull(-1, false); this.climb.count(before, now)
+    { const { swift } = this, { vel: v } = c.cues.now; swift[0] = swift[1]; swift[1] = Math.max(Math.sqrt(v.x * v.x + v.z * v.z), swift[1] - 0.4) }
     this.hurt += (limpOf(c) - this.hurt) * 0.07; const pace = this.went / STEP / (6 * Math.sqrt(this.body.size.hip / 0.932)); this.tired = damp(this.tired, now.on === 'ground' ? clamp(pace * pace) : this.tired, 1 / 6, dt)
     if (lands(before, now)) this.proud = before.body.move.look.turn && before.vel.y < -6 ? 0 : 9; else this.proud += dt
     this.rests = now.going || now.body.name !== 'go' || now.floor.host?.actor ? 0 : this.rests + dt; this.winded = this.rests > 0.05 && c.habits.breath && this.tired > (this.winded ? 0.5 : 0.72) && !c.anim.actions.length
@@ -104,6 +105,7 @@ export class Poser implements Look {
   private spins(b: Cue, n: Cue): number { const a = angleTo(b.yaw, n.yaw), by = Math.abs(a) > AT_ONCE ? a : 0; if (n.tick !== this.asked) { this.asked = n.tick; this.spun += by } return by }
   /** Metres a second upwards with which the move of a record began. */
   private rise(b: Cue, n: Cue) { return begins(b, n) ? Math.max(1, n.vel.y) : this.rose }
+  /** His speed over the ground at the last two steps, as far as his arms and legs know of it (Posture.swift): counted in steps, for rules may ask where his hands are. */ private readonly swift: [number, number] = [0, 0]
   /** The share of his flight that is behind him at the end of a step. What is left of it goes by evenly in the time that is left: until the ground is there, or until he is as low as he began. So whoever turns over does it at the pace of his leap, quicker if something comes up to meet him, and never backwards. 2: he falls on, further than he had leapt. */
   private flight(b: Cue, n: Cue) {
     if (n.on !== 'air') return 0; const { mover: m } = this.c, was = begins(b, n) ? 0 : this.flown, v = n.vel.y; if (was >= 1) return was > 1 || !(n.landing && n.landing.t < 0.3) ? 2 : 1; const g = m.pull(9, false), G = m.pull(-9, false), fall = this.rise(b, n) / Math.sqrt(g * G), left = Math.max(0, Math.min(v > 0 ? v / g + fall : fall + v / G, n.landing ? n.landing.t : Infinity)); return clamp(was + (1 - was) * STEP / (left + STEP))
@@ -114,7 +116,7 @@ export class Poser implements Look {
   private stops(n: Cue) { const v = Math.sqrt(n.vel.x * n.vel.x + n.vel.z * n.vel.z) / Math.sqrt(this.body.size.hip / 0.932), on = n.going && n.asked < 0.1; this.fast = on ? Math.max(this.fast, v) : 0; this.brakes = n.going ? this.brakes + ((on ? clamp((this.fast - 2.2) / 5) : 0) - this.brakes) * 0.2 : 0 }
   private carry(b: Cue, n: Cue) { const to = this.gather(b, n), was = this.aired, most = Math.max(was, to) > 3 ? 0.25 : 0.1; return !b.going || !n.going ? to : was + clamp(to - was, -most, most) }
   place(dt: number) {
-    if (this.old) { this.old.place(dt); return } const { c } = this, P = c.pivot; if (this.habits?.busy && c.g.time - this.drawn > 0.2) this.habits.clear() /* nobody sees him any more */
+    if (this.old) { this.old.place(dt); return } const { c } = this, P = c.pivot; this.posture.swift = this.swift[1]; if (this.habits?.busy && c.g.time - this.drawn > 0.2) this.habits.clear() /* nobody sees him any more */
     if (c.lifted > 9 || this.perch_) { const p = this.perch_ ??= new Perch(c, () => c.height, () => c.radius, () => c._reach), a = c.anim.actions.find((x) => !x.ending && x.upper < 0.5); p.update(dt, c.lifted > 9 && !c.skills.state && c.alive, a?.clip.name.replace(/^.*[/:]/, '')); c._ob.position.add(p.off); if (p.turn) c._ob.quaternion.multiply(_q.setFromAxisAngle(UP, p.turn)); if (!c.lifted && !p.off.lengthSq()) this.perch_ = undefined }
     P.rotation.set(0, 0, 0); P.scale.setScalar(1); P.position.x = P.position.z = 0; this.hangs(dt)
   }
@@ -129,7 +131,7 @@ export class Poser implements Look {
   frame(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
     if (this.old) { this.old.frame(before, now, alpha, dt); return }
     if (now.still && now.tick !== this.still) { this.still = now.tick; this.snap() }
-    { const v = Math.sqrt(now.vel.x * now.vel.x + now.vel.z * now.vel.z), { posture } = this; posture.swift = Math.max(v, posture.swift - 24 * dt) }
+    this.posture.swift = this.swift[0] + (this.swift[1] - this.swift[0]) * alpha
     this.falling(before, now)
     // Whoever goes gives at the knees where the ground bends up; whoever slides on his seat cannot sink into it.
     const lift = this.climb.at(before, now, alpha), free = now.body.move.look.feet === 'free' && now.on !== 'air'; this.c.pivot.position.y = (free ? Math.max(-this.sags, lift) : lift) + this.fall.over(before, now, alpha) + this.high
@@ -140,7 +142,7 @@ export class Poser implements Look {
     // Where no time has passed nothing has changed, unless a hand has set the moment of a move: that is shown at once.
     if (dt < 1e-6 && !join.fresh) { if (!this.leaps(0)) return; this.snap() } this.drawn = t; if (join.fresh) dt = STEP
     // A heading that leaps is there at once, and his body comes round to it the shorter way.
-    if (this.spins(before, now)) { const o = c._ob.quaternion; c.pivot.rotation.y = angleTo(Math.atan2(2 * (o.x * o.z + o.w * o.y), 1 - 2 * (o.x * o.x + o.y * o.y)), now.yaw) } const { spun } = this; if (spun) { this.spun = 0; join.round.turned(spun, roundIn(wrapAngle(spun - join.round.off), clamp(now.asked / c.speed))); springs.turned(spun); limbs.turned(spun) }
+    if (this.spins(before, now)) { const o = c._ob.quaternion; c.pivot.rotation.y = angleTo(Math.atan2(2 * (o.x * o.z + o.w * o.y), 1 - 2 * (o.x * o.x + o.y * o.y)), now.yaw) } const { spun } = this; if (spun) { this.spun = 0; join.round.turned(spun, roundIn(wrapAngle(spun - join.round.off), clamp(now.asked / c.speed))); springs.turned(spun) }
     this.wet = damp(this.wet, now.wet, 9, dt); this.gale = damp(this.gale, now.wet > 0.1 /* that is a stream */ ? 0 : clamp((-(now.wind.x * Math.sin(now.yaw) + now.wind.z * Math.cos(now.yaw)) - HELP.brace[1] + 0.8) / 1.6), 5, dt); if (this.wet < 1e-3) this.wet = 0
     { const n = q.floor.out, { lies } = this, f = q.floor; if (join.fresh || q.on === 'air') lies.set(n.x, n.y, n.z); else lies.lerp(n as Vector3, 1 - Math.exp(-13 * dt)).normalize(); if (now.body.move.look.feet === 'free') f.grade = -(lies.x * Math.sin(q.yaw) + lies.z * Math.cos(q.yaw)) / Math.max(0.2, lies.y) }
     c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at); const turned = this.lay(p, q, 0); let leapt = this.leaps(dt) | (turned ? this.all[0].mine : 0) | this.placed(p, before, now, dt) | this.shoved(q, dt); if (leapt & LEGS && this.borne(1)) leapt |= TRUNK

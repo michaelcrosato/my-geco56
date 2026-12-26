@@ -76,7 +76,7 @@ ${JSON.stringify(seen, null, 1)}`, { label: `mend ${round}`, phase: where })
 }
 
 // The six lanes are joined (26 December). This is what the lead says of the joined state.
-const second = `All lanes are in the branch; begin with a worktree wt/motion from it. All motion tests pass. What is known to be rough: the list OPEN in tests/motion-scenes.test.mjs names the holds in which a hand goes faster than 25 m/s for a picture or two (over an edge backwards, off an edge with a jump, along a ledge, up a low edge): smooth them and take them out of it. The camera comes closer than 2 m at ledges, lower, chest, drawers, startle, lift and bank. pipeline/handoff/reports holds what each builder left open.`
+const second = `All lanes are in the branch; begin with a worktree wt/motion from it. All motion tests pass. What is known to be rough: the list OPEN in tests/motion-scenes.test.mjs names nine scenes that go a little over their limits (a foot onto a rail at 30 m/s, a vault at 26): smooth them and take them out of it. The camera comes closer than 2 m at ledges, lower, chest, drawers, startle, lift and bank. pipeline/handoff/reports holds what each builder left open.`
 
 phase('Feel')
 let last = await polish(second, [3, 4], 'playground-moves', 'Do every move and every station, chain moves that nobody planned together, run at things badly, stand still, run along the walls and fences with the hand up, go through the doors at a sprint, fall from everything, swim, slide, get knocked over.', 'Feel')
