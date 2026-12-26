@@ -9923,6 +9923,11 @@
      "doc": ""
     },
     {
+     "name": "ground",
+     "sig": "ground(x: number, z: number, most: number): number",
+     "doc": "Metres of ground this way, up to so many. A step down is ground as far as it drops; whoever flies or swims needs none."
+    },
+    {
      "name": "h",
      "sig": "h: number",
      "doc": ""
