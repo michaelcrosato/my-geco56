@@ -103,6 +103,8 @@ export const fxPlugin: Plugin = {
   async install(g) {
     const pipe = g.render.pipeline, q = g.render.quality.name, floor = (p: Vector3, up?: number) => sys.floorAt(p, up)
     sys = new Effects(g, shared, { low: 1500, medium: 3500, high: 7000, ultra: 10000 }[q] ?? 7000); decals = sys.decals = new Decals(g, shared, floor); ribbons = sys.ribbons = new Ribbons(g, shared, floor); bends = sys.bends = new Bends(g); ghosts = new Ghosts(g, pipe.late); screen = new Screen(g)
+    // Swarms move when everything solid is drawn: what is seen then is what they bounce off. Nobody waits for their shaders: until they are there the processor shows a few.
+    pipe.stages.solid.push((p) => sys.swarm.run(p, g.entities)); pipe.later(() => { if (!g.tool.hold) sys.swarm.make() })
     for (const k in PRESETS) sys.define(k, (PRESETS as any)[k], true); sys.define('_rush', RUSH, true)
     const { books, places } = await flipbooks(g); for (const [k, x] of places) sys.books.set(k, x)
     // The pictures are painted as soon as the shaders for that are there; until then they are empty, and nobody waits: the first picture of a game needs none of them.
@@ -117,10 +119,10 @@ export const fxPlugin: Plugin = {
   sceneStart(g) {
     screen.reset(); opening = true
     // Every eye sees the particles from far to near, and only the marks before it.
-    g.on('view', (rig: CameraRig) => { const cam = rig.three; cam.updateMatrixWorld(); sys.particles.view(cam); decals.view(cam); ribbons.mesh.visible = ribbons.busy; bends.mesh.visible = bends.busy })
+    g.on('view', (rig: CameraRig) => { const cam = rig.three; cam.updateMatrixWorld(); sys.particles.view(cam); sys.swarm.mesh.visible = sys.swarm.busy; decals.view(cam); ribbons.mesh.visible = ribbons.busy; bends.mesh.visible = bends.busy })
   },
   /** All of them take their places, seen or not, while the scene is made ready: so their shaders are there before the first shot. */
-  sceneReady(g) { ghosts.ready(); const P = g.render.pipeline, all = [bends.mesh, ...[...decals.groups.values()].flatMap((x) => x.meshes), ribbons.mesh, sys.particles.mesh]; P.late.add(...all); void P.foresee([...all, ...sys.bits.ready()], g.camera.three) },
+  sceneReady(g) { ghosts.ready(); const P = g.render.pipeline, all = [bends.mesh, ...[...decals.groups.values()].flatMap((x) => x.meshes), ribbons.mesh, sys.particles.mesh, ...(sys.swarm.able ? [sys.swarm.mesh] : [])]; P.late.add(...all); void P.foresee([...all, ...sys.bits.ready()], g.camera.three) },
   tick() { screen.tick() },
   frame(g, dt) {
     if (opening) { opening = false; sys.warmUp() }
@@ -129,6 +131,6 @@ export const fxPlugin: Plugin = {
     const step = sys.frame(dt, screen.stopped); decals.frame(step); ribbons.frame(step); ghosts.frame(step); bends.frame(step)
   },
   /** Another graphics card has taken the place of a lost one: it has none of the pictures. */
-  async card(g) { atlas?.paint((await flipbooks(g)).books) /* it may be lost before there is any */ },
+  async card(g) { sys?.swarm.renew(); atlas?.paint((await flipbooks(g)).books) /* it may be lost before there is any */ },
   sceneEnd() { sys.clear(); decals.clear(); ribbons.clear(); ghosts.clear(); bends.clear() },
 }

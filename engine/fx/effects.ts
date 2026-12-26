@@ -10,10 +10,11 @@ import type { Lamp } from '../render/renderer'
 import { SPRITES } from './atlas'
 import { Bits } from './bits'
 import { EM, F, M, MAX_EMITTERS, MAX_ROWS, P, PH, Particles, type FxUniforms } from './particles'
-import { compile, type BookInfo, type FxRecipeOptions, type Layer } from './recipe'
+import { compile, type BookInfo, type FxLayerOptions, type FxRecipeOptions, type Layer } from './recipe'
 import type { Decals } from './decals'
 import type { Bends } from './bend'
 import type { Ribbons, Trail } from './ribbons'
+import { Swarm, type Throw } from './swarm'
 import type { Sound } from '../audio/mixer'
 
 export interface FxOptions {
@@ -64,20 +65,26 @@ interface Shape { box: Box3; bones?: Object3D[] }
 const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _u = new Vector3(), _w = new Vector3(), _q = new Quaternion(), UP = new Vector3(0, 1, 0)
 /** Two directions across a third. */
 const across = (n: Vector3) => { _u.set(0, 0, 1); if (Math.abs(n.y) <= 0.5) _u.set(0, 1, 0); _u.addScaledVector(n, -n.dot(_u)).normalize(); _w.crossVectors(n, _u) }
+/** So many times a second a particle leaves some of a swarm behind, all that are due at once. */ const OFTEN = 30
+/** Is one of these layers a swarm, or what comes out of them? */
+const swarms = (l: FxLayerOptions[]): boolean => l.some((o) => o.swarm !== undefined || [o.trail, o.end, o.land].some((x) => x && typeof x === 'object' && swarms([x].flat())))
 const SMALL = /finger|thumb|index|middle|ring|pinky|toe|eye|jaw|_end|tongue|ik|pole/i
 
 /** Other words people use for the same effect. */
 const ALSO: Record<string, string> = { ice: 'frost', freeze_burst: 'frost', electric: 'lightning', zap: 'lightning', thunder: 'lightning', shock: 'lightning', die: 'puff', death: 'puff', poof: 'puff', smoke_puff: 'puff', dirt: 'dig', rock: 'debris', rubble: 'debris', bones: 'debris', break: 'debris', water: 'splash', blast: 'explosion', boom: 'explosion', explode: 'explosion', nova: 'explosion_magic', spell: 'magic', cast: 'magic', spark: 'sparks', star: 'stars', heart: 'hearts', coin: 'coins', gem: 'gems', spawn: 'summon', warp: 'teleport', blink: 'teleport', slash: 'hit_slash', punch: 'hit_blunt', crit: 'hit_crit', level_up: 'levelup', firework: 'fireworks', stun: 'dizzy', flame: 'fire', ember: 'embers', bubble: 'bubbles', leaf: 'leaves', ghost: 'vanish' }
 export class Effects {
   readonly recipes = new Map<string, FxRecipeOptions>(); readonly live: Effect[] = []
-  readonly particles: Particles; readonly bits: Bits; decals!: Decals; bends!: Bends; ribbons!: Ribbons
+  readonly particles: Particles; readonly bits: Bits; readonly swarm: Swarm; decals!: Decals; bends!: Bends; ribbons!: Ribbons
   /** Effects the game defined, until their length was checked. */ private mine = new Set<string>(); private ready = new Map<string, { layers: Layer[]; color: Color }>(); private slots: boolean[] = []; private shapes = new WeakMap<object, Shape>(); private last = 0; private owe = 0; private edition = 0; readonly books = new Map<string, BookInfo>()
   constructor(readonly g: Game, shared: FxUniforms, cap: number) {
     this.particles = new Particles(cap, shared)
-    this.bits = new Bits(g, (...a) => this.scatter(...a))
+    this.bits = new Bits(g, (...a) => this.scatter(...a)); this.swarm = new Swarm(g.render.gpu, shared, this.particles.tab, () => g.render.quality.swarm)
   }
   /** Multiplies how many particles there are. */
   get plenty() { return { low: 0.45, medium: 0.7, high: 1, ultra: 1.2 }[this.g.render.quality.name] ?? 1 }
+  /** The same for swarms: a gaming PC shows more of them than a laptop, a phone a third. */
+  get many() { return clamp(Math.sqrt(this.g.render.quality.swarm / 60000), 0.3, 1.7) }
+  /** Does the card move swarms just now? Asked since one was first wanted: what goes on takes its layers anew when that changes. */ private card = false; private wanted = false
   get cartoon() { return /^(toon|candy|clay|retro|blueprint)$/.test(this.g.render.lookName) }
   /** Looks where blood would be out of place. */
   get gentle() { return /^(storybook|candy|clay|diorama|dream|toon)$/.test(this.g.render.lookName) }
@@ -91,14 +98,14 @@ export class Effects {
   }
   /** The layers of an effect in a colour, made once. */
   private make(name: string, color: Color | null) {
-    const r = this.recipes.get(name)!, cartoon = this.cartoon, toon = !!r.toon && cartoon, hex = color ? color.getHexString().replace(/(.)./g, '$1') : ''
-    const key = `${name}|${cartoon ? 't' : ''}|${hex}`; let x = this.ready.get(key)
+    const r = this.recipes.get(name)!, cartoon = this.cartoon, toon = !!r.toon && cartoon, card = swarms(toon ? r.toon! : r.layers) && (this.wanted = true) && this.swarm.ready, hex = color ? color.getHexString().replace(/(.)./g, '$1') : ''
+    const key = `${name}|${cartoon ? 't' : ''}${card ? 'c' : ''}|${hex}`; let x = this.ready.get(key)
     if (!x) {
       // Endless new colours would fill the table: then everything in the air goes, and the table is filled afresh by what still runs.
       if (this.particles.rows > MAX_ROWS - 80) { this.particles.clear(); this.particles.rows = 0; this.particles.sheds.length = 0; this.ready.clear(); this.edition++ }
       const main = toColor(r.color ?? '#ffffff', new Color()), parts = this.particles
-      const layers = (toon ? r.toon! : r.layers).map((o, i) => compile(o, main, color, { addRow: (v, m) => parts.addRow(v, m), flipbook: (n) => this.books.get(n), flipbooks: () => [...new Set([...this.books.keys(), ...(this.g.tool.catalog?.flipbook ?? [])])], cartoon }, `effect "${name}" layer ${i + 1}`))
-      const link = (l: Layer) => { for (const [k, subs] of [[M.trail, l.trail], [M.end, l.end], [M.land, l.land]] as const) if (subs) { subs.forEach(link); const n = parts.sheds.push({ rate: (subs[0].o.rate ?? 12) * this.plenty, fn: (px, py, pz, vx, vy, vz, em, scale) => { for (const s of subs) this.scatter(s, px, py, pz, vx, vy, vz, em, scale, k !== M.trail) } }); for (const row of l.rows) parts.motion[row * PH + k] = n } }
+      const layers = (toon ? r.toon! : r.layers).map((o, i) => compile(o, main, color, { addRow: (v, m) => parts.addRow(v, m), flipbook: (n) => this.books.get(n), flipbooks: () => [...new Set([...this.books.keys(), ...(this.g.tool.catalog?.flipbook ?? [])])], cartoon, card }, `effect "${name}" layer ${i + 1}`))
+      const link = (l: Layer) => { for (const [k, subs] of [[M.trail, l.trail], [M.end, l.end], [M.land, l.land]] as const) if (subs) { subs.forEach(link); const n = parts.sheds.push({ rate: subs[0].swarm ? Math.min(OFTEN, subs[0].rate) : (subs[0].o.rate ?? 12) * this.plenty, fn: (px, py, pz, vx, vy, vz, em, scale) => { for (const s of subs) this.scatter(s, px, py, pz, vx, vy, vz, em, scale, k !== M.trail) } }); for (const row of l.rows) parts.motion[row * PH + k] = n } }
       layers.forEach(link); this.ready.set(key, x = { layers, color: color ?? main })
     }
     return x
@@ -189,7 +196,7 @@ export class Effects {
   private goes(name: string, e: Effect) { return (e._loop || e._until > 2) && /^(fire|river|wind|rain|hum|bubbles)/.test(name) }
   private sound(name: string, e: Effect) { const goes = this.goes(name, e), s = guard(`g.fx('${e.name}') sound`, () => this.g.sfx?.(name, { at: e._on instanceof Entity ? e._on : e.pos.clone(), ...(goes ? { loop: true, fade: 0.4 } : name === 'fire' ? { loop: false } : {}) })); if (e._loop || goes) e._sound = s }
 
-  private end(e: Effect) { const i = this.live.indexOf(e); if (i >= 0) this.live.splice(i, 1); e.alive = false; if (e._slot) this.slots[e._slot] = false; e._lamp?.remove(); e._tails?.forEach((t) => t.stop()); e._sound?.stop(0.2) }
+  private end(e: Effect) { const i = this.live.indexOf(e); if (i >= 0) this.live.splice(i, 1); e.alive = false; if (e._slot) { this.slots[e._slot] = false; this.swarm.gone(e._slot) } e._lamp?.remove(); e._tails?.forEach((t) => t.stop()); e._sound?.stop(0.2) }
 
   /** Lets lasting effects burn for a while unseen, so a scene opens on a fire and not on a spark. */
   warmUp() { const rest = this.live.filter((e) => !e._loop); if (rest.length === this.live.length) return; const loops = this.live.filter((e) => e._loop); this.live.length = 0; this.live.push(...loops); for (let i = 0; i < 60; i++) this.advance(0.05); this.live.push(...rest) }
@@ -199,7 +206,7 @@ export class Effects {
 
   frame(real: number, freeze: boolean) { return this.advance(Math.max(this.clockwork(), freeze ? real * 0.35 : 0)) }
   private advance(dt: number) {
-    const g = this.g, em = this.particles.em
+    const g = this.g, em = this.particles.em, { swarm } = this, card = this.wanted && swarm.ready; if (card !== this.card) { this.card = card; this.edition++ } swarm.frame(dt)
     for (let n = 0; n < this.live.length; n++) {
       const e = this.live[n]; if (!e._born) this.begin(e); else if (e._edition !== this.edition) this.styled(e)
       const on = e._on, k = e._slot * EM
@@ -218,10 +225,14 @@ export class Effects {
       const from = e._t, first = !e._sent /* time may stand still when it begins, and then this comes by in every picture */; e._sent = true; e._t += dt
       if (e._sound?.playing && !(on instanceof Entity) && e.pos.distanceToSquared(e._last) > 1e-4) e._sound.set({ at: e.pos })
       if (on || e._loop) { if (Number.isNaN(e._floor) || e.pos.distanceToSquared(e._last) > 1e-4) e._floor = this.floorAt(e.pos) } else if (Number.isNaN(e._floor)) e._floor = this.floorAt(e.pos)
-      const far = this.eye(e.pos).distanceTo(e.pos), thin = far > 200 ? 0.15 : far > 100 ? 0.35 : far > 50 ? 0.65 : 1, plenty = this.plenty * e.amount * thin
+      const far = this.eye(e.pos).distanceTo(e.pos), thin = far > 200 ? 0.15 : far > 100 ? 0.35 : far > 50 ? 0.65 : 1, plenty = this.plenty * e.amount * thin, many = this.many * e.amount * thin
       for (let i = 0; i < e._layers.length; i++) {
-        const L = e._layers[i]; if (L.o.tail) { if (e._stopped) e._tails?.forEach((t) => t.stop()); continue } const one = !!(L.o.decal || L.o.beam), many = one || L.count <= 2 ? 1 : plenty
-        if ((first || e._again) && L.count) { if (one) this.single(e, L); else { const c = L.count * many, whole = Math.max(1, Math.floor(c) + (fxRng.next() < c % 1 ? 1 : 0)); for (let j = 0; j < whole; j++) this.spawn(L, e, j / whole, 1, 0) } }
+        const L = e._layers[i]; if (L.o.tail) { if (e._stopped) e._tails?.forEach((t) => t.stop()); continue } const one = !!(L.o.decal || L.o.beam), times = one || L.count <= 2 ? 1 : plenty
+        if (L.swarm) { // the card gets one order for all of them
+          if ((first || e._again) && L.count) this.hurl(L, e, Math.max(1, L.count * many)); if (first && L.rate && e._r.warm) this.hurl(L, e, L.rate * many * (L.life[0] + L.life[1]) / 2, 0, true)
+          if (L.rate && !e._stopped && from < e._until) { const w = Math.max(0, dt - Math.max(0, from + dt - e._until)), c = e._owed[i] + L.rate * w * many; e._owed[i] = c % 1; if (c >= 1) this.hurl(L, e, Math.floor(c), w) } continue
+        }
+        if ((first || e._again) && L.count) { if (one) this.single(e, L); else { const c = L.count * times, whole = Math.max(1, Math.floor(c) + (fxRng.next() < c % 1 ? 1 : 0)); for (let j = 0; j < whole; j++) this.spawn(L, e, j / whole, 1, 0) } }
         if (first && L.rate && e._r.warm && !one) for (let j = Math.ceil(L.rate * (L.o.even ? 1 : plenty) * (L.life[0] + L.life[1]) / 2) - 1; j > 0; j--) this.spawn(L, e, fxRng.next(), 1, L.o.even ? j / L.rate : fxRng.next() * L.life[0])
         if (L.rate && !e._stopped && from < e._until) {
           const w = Math.max(0, dt - Math.max(0, from + dt - e._until)); e._owed[i] += L.rate * w * (one || L.o.even ? 1 : plenty)
@@ -241,7 +252,7 @@ export class Effects {
       if ((e._stopped || !e._loop) && e._t > e._until + e._tail) { this.end(e); n-- }
     }
     this.particles.step(dt); const w = GLOBALS.gWind.value; this.bits.step(dt, w.x * w.z * 2.4, w.y * w.z * 2.4, em, EM)
-    for (let i = 1; i < MAX_EMITTERS; i++) if (this.slots[i]) { const k = i * EM; em[k] = em[k + 1] = em[k + 2] = 0 }
+    for (let i = 1; i < MAX_EMITTERS; i++) if (this.slots[i]) { const k = i * EM; if (this.wanted) swarm.tell(i, em, k); em[k] = em[k + 1] = em[k + 2] = 0 }
     return dt
   }
 
@@ -252,6 +263,13 @@ export class Effects {
     this.decals.grow(o.decal!, _a.set(e.pos.x, y, e.pos.z), { sizes: L.sizes, alphas: L.alphas, powers: L.powers, scale: s, seconds: fxRng.range(L.life[0], L.life[1]), delay: L.delay[0], color: L.colors[Math.floor(fxRng.next() * L.colors.length)], rot: L.level ? Math.atan2(e.dir.x, e.dir.z) : fxRng.range(L.rot[0], L.rot[1]), glow: o.power !== undefined, on: (o.stick ?? 0) > 0.5 ? e._on : undefined, spin: L.spin[1] })
   }
 
+  /** Has the card send out so many bits of a layer. wide: seconds over which they are spread. */
+  private hurl(L: Layer, e: Effect, n: number, wide = 0, warm = false) {
+    const s = e.scale, box = L.o.shape === 'body' ? e._body?.box : undefined, ground = Number.isNaN(e._floor) ? -1e5 : e._floor, water = this.waterAt(e.pos), wet = water > ground, t: Throw = { L, n, from: wide ? e._last : e.pos, to: e.pos, dir: e.dir, scale: s, floor: wet ? water : ground, wet, em: e._slot, wide, warm }
+    if (box) { const low = box.min.y - e._offset.y; t.from = _c.copy(t.from); t.to = _d.copy(t.to); t.from.y += low; t.to.y += low; t.r = Math.min(box.max.x - box.min.x, box.max.z - box.min.z) * 0.5 / s; t.h = (box.max.y - box.min.y) / s } this.swarm.throw(t)
+  }
+  /** The height of water just above or below a place, or nothing. */
+  private waterAt(p: Vector3) { const y = this.g.water?.height(p.x, p.z) ?? NaN; return Math.abs(p.y - y) < 3 ? y : -Infinity }
   /** Sends out one particle of a layer. turn is 0..1 around the shape, along 0..1 from the last place to this one, early the seconds it has already lived. */
   private spawn(L: Layer, e: Effect, turn: number, along: number, early: number) {
     const R = fxRng, o = L.o, s = e.scale, r = L.r * s; _a.lerpVectors(e._last, e.pos, along); _d.set(0, 0, 0)
@@ -304,7 +322,8 @@ export class Effects {
       })
       return
     }
-    const n = many ? Math.max(1, Math.round(L.count * (L.count > 2 ? this.plenty : 1))) : 1, one = many && L.rows.length > 1 ? L.rows[Math.floor(Math.abs(x * 12.99 + y * 78.23 + z * 37.72) * 43.76 % 1 * L.rows.length)] : undefined, fast = many ? scale : 1, keep = many ? 0.15 : 0.2
+    const n = L.swarm ? many ? Math.max(1, L.count * this.many) : Math.max(1, Math.round(L.rate * this.many / OFTEN)) : many ? Math.max(1, Math.round(L.count * (L.count > 2 ? this.plenty : 1))) : 1, one = many && L.rows.length > 1 ? L.rows[Math.floor(Math.abs(x * 12.99 + y * 78.23 + z * 37.72) * 43.76 % 1 * L.rows.length)] : undefined, fast = many ? scale : 1, keep = many ? 0.15 : 0.2
+    if (L.swarm) { const at = _a.set(x, y, z); return this.swarm.throw({ L, n, from: at, to: at, dir: UP, vel: _b.set(vx, vy, vz).multiplyScalar(keep), scale, floor: Number.isNaN(floor) ? -1e5 : floor, row: one }) }
     for (let i = 0; i < n; i++) {
       const q = R.next() * 2 - 1, w = Math.sqrt(1 - q * q), b = R.next() * 6.28318, r = L.r * scale * (o.shape === 'shell' ? 1 : Math.cbrt(R.next()))
       _b.set(Math.cos(b) * w, q, Math.sin(b) * w); _a.set(x, y, z).addScaledVector(_b, r); if (o.go === 'up') { _b.y = Math.abs(q) + 1; _b.normalize() }
@@ -312,6 +331,6 @@ export class Effects {
       this.put(L, _a, _b, scale, R.range(L.life[0], L.life[1]) * scale ** 0.3, Number.isNaN(floor) ? -1e5 : floor, R.range(L.delay[0], L.delay[1]), em, UP, one)
     }
   }
-  clear() { for (const e of this.live) { e.alive = false; e._lamp?.remove(); e._sound?.stop(0.1) } this.live.length = 0; this.slots.length = 0; this.particles.clear(); this.bits.clear(); this.last = 0 }
+  clear() { for (const e of this.live) { e.alive = false; e._lamp?.remove(); e._sound?.stop(0.1) } this.live.length = 0; this.slots.length = 0; this.particles.clear(); this.bits.clear(); this.swarm.clear(); this.last = 0 }
 }
 

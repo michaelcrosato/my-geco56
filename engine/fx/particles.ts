@@ -8,7 +8,7 @@ import { part, type Uniforms } from '../gpu/wgsl'
 
 /** Numbers kept for each particle, for each row's motion, and for each emitter; and how many whole numbers of 4 bytes the graphics card gets for a particle. */
 export const P = 20, PH = 13, EM = 14
-const INST = 8, WIDE = 41, STEPS = 16
+const INST = 8, WIDE = 45, STEPS = 16
 export const MAX_ROWS = 1024, MAX_EMITTERS = 256
 
 /** Where things are in a particle. */
@@ -28,6 +28,7 @@ export interface Visual {
   stretch: number; aspect: number; bias: number; wipe: number
   core: [number, number, number, number]; deep: [number, number, number]; flip: number; /** Part of its height it is moved along its own upright: 0.5 stands it on its place. */ anchor: number; /** 1 for liquids: shiny. 2 for little pictures: a darker rim. 3 for flipbooks with fire in them. */ wet: number; /** How clear a liquid is. */ clear: number; /** For flat pictures: how much of their brightness comes from the light around them. */ shine: number
   /** The part of the picture that is drawn: left, bottom, right, top, -1 to 1. */ box: readonly number[]
+  /** Of what the card moves by itself (swarm.ts): how it flies and lands, 16 numbers. */ swarm?: readonly number[]
 }
 
 /** What all shaders of effects share: their pictures and their noise, how hard the edges of cartoon looks are, the ink around their clouds and how much of it, and whether the scene gives no light from all around at all. */
@@ -57,7 +58,7 @@ fn lampsOn(at: vec3f, size: f32, clip: vec4f, depth: f32, ways: ptr<function, ma
   let k = 1.0 / (PI + max3(sum) * 0.12); *ways = all * k; return sum * k;
 }
 `)
-/** Columns of the table: 0 to 15 colour and opacity over life, 16 to 31 size, wear, brightness and heat, then what never changes. */
+/** Columns of the table: 0 to 15 colour and opacity over life, 16 to 31 size, wear, brightness and heat, 32 to 40 what never changes, 41 to 44 how a swarm moves. */
 const CODE = /* wgsl */`#include afloat, behind
 struct In { a: vec4u, b: vec4u }
 struct Vary {
@@ -153,6 +154,8 @@ fn cage(on: vec3f) -> f32 { let n = vec3f(-0.5, -0.809017, 0.309017); var p = on
   let k = a * (1.0 - v.mixes.z); return vec4f(mix(c * a, v.air.rgb * k, v.air.a), k);
 }`
 
+const NO_SWARM = new Array(16).fill(0)
+
 /** Swirling air: a small block of curling directions that repeats. */
 function swirls() {
   const N = 32, W = N - 1, r = new Rng('swirl'), at = (x: number, y: number, z: number) => ((z & W) * N + (y & W)) * N + (x & W), pot = [0, 1, 2].map(() => Float32Array.from({ length: N * N * N }, () => r.next() - 0.5))
@@ -181,7 +184,7 @@ export class Particles {
   readonly em = new Float32Array(MAX_EMITTERS * EM)
   /** Functions called while particles live or when they end. Rows point at them by number + 1. */
   readonly sheds: { rate: number; fn: Shed }[] = []
-  private readonly table: Float32Array; private readonly tab: DataTexture; private readonly inst: InstancedInterleavedBuffer; /** The same bytes as fractions. */ private readonly fine: Float32Array
+  private readonly table: Float32Array; readonly tab: DataTexture; private readonly inst: InstancedInterleavedBuffer; /** The same bytes as fractions. */ private readonly fine: Float32Array
   private readonly bucket: Uint16Array; private readonly heads = new Uint32Array(4097); /** Made with the rest, not when the first spark flies: that is when the picture must not wait. */ private readonly field = swirls(); private time = 0
   /** How many were drawn in the last view. */
   drawn = 0
@@ -200,7 +203,7 @@ export class Particles {
   /** Writes one row of the table and gives its number. */
   addRow(v: Visual, motion: ArrayLike<number>, row = this.rows < MAX_ROWS ? this.rows++ : this.rows++ % MAX_ROWS): number {
     row %= MAX_ROWS; const t = this.table, o = row * WIDE * 4; t.set(v.color, o); t.set(v.shape, o + 64)
-    t.set([v.layer, v.layers, v.frames, v.turn, v.lit, v.add, v.depth, v.orb, v.cut, v.soft, v.noise, v.noiseScale, v.driftX, v.driftY, v.warp, v.crisp, v.stretch, v.aspect, v.bias, v.wipe, ...v.core, ...v.deep, v.flip, v.anchor, v.wet, v.clear, v.shine, ...v.box], o + 128)
+    t.set([v.layer, v.layers, v.frames, v.turn, v.lit, v.add, v.depth, v.orb, v.cut, v.soft, v.noise, v.noiseScale, v.driftX, v.driftY, v.warp, v.crisp, v.stretch, v.aspect, v.bias, v.wipe, ...v.core, ...v.deep, v.flip, v.anchor, v.wet, v.clear, v.shine, ...v.box, ...(v.swarm ?? NO_SWARM)], o + 128)
     this.motion.set(motion, row * PH); this.tab.addUpdateRange(o, WIDE * 4); this.tab.needsUpdate = true; return row
   }
   /** Makes room for one more particle and says where it starts in d, or -1 when there is no room. */
