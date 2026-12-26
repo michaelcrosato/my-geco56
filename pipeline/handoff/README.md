@@ -5,7 +5,7 @@ The last session stopped because its allowance ran out, not because the work was
 ## Where things stand
 - **Finished and in this branch**: the engine's own renderer on WebGPU with WebGL2 as the way out; TV support removed; challenges, sessions for 52in1, words in many languages, sliders, clips, controllers; missions, abilities, arenas, races without a road, stealth, actors and recordings, rest places, shells and grappling hooks, sieges; the new motion system with all its moves: running, stairs, jumps in chains, flips, dives, walls, ledges, ladders, ropes, bars, rails, doors, levers, carrying, sitting, work, blows, falls, ice, wind, water, and what he does by himself; the camera from behind and `controls: ['hero']`; the Playground with 66 stations and its lap. How it is all put together: [../notes/CONTRACT.md](../notes/CONTRACT.md).
 - **Unfinished**: two lanes that had only begun, each a branch of its own, packed into `lanes.bundle`; and what the plans below say.
-- **Tests**: GitHub runs all of them for every push: 12 jobs without a graphics card, 4 on a Mac with one, 1 in Firefox. Commit `0fb6857` was green in all 17. The newest state that passed everything is named in the last section, and is what `main` holds.
+- **Tests**: GitHub runs all of them for every push: 12 jobs without a graphics card, 4 on a Mac with one, 1 in Firefox. The newest state that passed everything is named in the last section, and is what `main` holds.
 
 ## The flagship character: joined, now it wants an eye
 All six lanes of moves are joined. What each builder left open, and what the next one has to know, is in [reports/](reports/): `motion.md`, `motion-air.md`, `motion-walls.md`, `motion-hands.md`, `motion-world.md`, `motion-habits.md`, `motion-camera.md`. What the join itself left:
@@ -50,6 +50,7 @@ The files in `flows/` are scripts for the Workflow tool of Claude Code. They nam
 - Nobody has tried a real phone, Safari, a real controller, or listened to the sound: see [../notes/NEXT.md](../notes/NEXT.md).
 
 ## The last commits
-- `198e1f8`: **green in all 17 jobs, and merged into `main`**. Fresh clones on GitHub: 12 without a graphics card, 4 on a Mac with one, 1 in Firefox. It has everything but the joined moves of the character.
-- `df9e614`: all six lanes of the character joined; the whole suite passed but for one line of the yard's test, which was mended in the commit after it. The last run of `test` on this branch says whether the state now passes everything; if it does, `main` holds it.
+- `6ba6e6a`: **green in all 17 jobs, and merged into `main`**. Fresh clones on GitHub: 12 without a graphics card, 4 on a Mac with one, 1 in Firefox. It has everything named as finished above, with all moves of the character joined.
+- After it: a script's tap on a thing waits until the view stands still, and a button that is missing after a tap says where the tap went.
+- **One test fails now and then, only with a real card**: `tests/challenge.test.mjs`, "towers: each of its challenges". Its first tap on a building plot, one second after the start, did not open the ring of towers in two of five runs. The commit after `6ba6e6a` may have mended it (a view that still glided would explain it); if it fails again, its message now says where the tap went and where the plot is.
 - Commits with `[skip ci]` change nothing that is tested, or were steps on the way.
