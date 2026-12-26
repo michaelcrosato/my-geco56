@@ -158,7 +158,7 @@ export class Shapes {
     now.wishes.delete(key); const [l, more, first] = out!, wide = many(g) > 65535, d = wide ? more : new Uint16Array(more), each = d.BYTES_PER_ELEMENT, base = now.used, old = now.thin
     if (more.length) {
       if (!old || old.size < (base + more.length) * each) { const b = this.buffer((base + more.length) * each * (key < 0 ? 1 : 2), GPUBufferUsage.INDEX | GPUBufferUsage.COPY_SRC, 'simpler versions'); if (old) { if (base) this.copy(old, b, base * each); this.later(old) } now.thin = b; now.thinFormat = wide ? 'uint32' : 'uint16' }
-      this.put(now.thin!, base * each, d); now.used += more.length + (more.length & 1)
+      this.put(now.thin!, base * each, d); now.used += more.length + (wide ? 0 : more.length & 1) // buffers are written by fours
     }
     if (first && !now.cut) { const f = wide ? first : new Uint16Array(first); if (!now.index || now.index.size < f.byteLength) { if (now.index) this.later(now.index); now.index = this.buffer(f.byteLength, GPUBufferUsage.INDEX, 'index') } this.put(now.index, 0, f); now.indexFormat = wide ? 'uint32' : 'uint16'; now.count = first.length; now.cut = true }
     let lo = Infinity, hi = 0; const ix = g.index?.array; for (let i = w.from; i < w.from + w.count; i++) { const v = ix ? ix[i] : i; if (v < lo) lo = v; if (v > hi) hi = v } this.turn++; (now.rungs ??= new Map()).set(key, { ...l, from: w.from, base, lo, hi, first, textured: w.textured, facets: w.facets })
