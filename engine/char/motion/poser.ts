@@ -56,6 +56,7 @@ export class Poser implements Look {
   /** How hurt and how out of breath he is, 0..1, seconds since he went, and whether he stands bent to get his breath back: counted in steps too, for rules may ask where his hands are. */ private hurt = 0; private tired = 0; private rests = 0; private winded = false
   /** Seconds he has been there and metres he has gone, counted in steps: what turns round by itself goes by them. */ private age = 0; private gone = 0; private went = 0; private readonly from = new Vector3()
   /** Speed upwards at which his move began, counted in steps too. */ private rose = 1; /** That of what is drawn. */ private up = 1; private still = -1; /** When he was drawn last, in seconds of the game. */ private drawn = 0; private perch_?: Perch
+  /** Out of the ground as somebody lies or slides on it: where that bends he comes round by and by. */ private readonly lies = new Vector3(0, 1, 0)
   /** He lands at the end of the step that is drawn. */ private falls = false; /** Radians that he aims down. */ private pitch = 0; /** Metres from the joint of his head to the top of it. */ private readonly crown: number
   /** Where he was drawn last, in the world; the move he was in, and the step on which that began. */ private readonly root = new Vector3(); private shown = ''; private began = -1; /** Metres a second that he was moved then beyond his own speed. */ private readonly drift = new Vector3()
   /** Radians that rules turned him by at once, which no picture has shown yet; the step at whose end he landed; and the last one that was asked. */ private spun = 0; private down = -9; private asked = -1
@@ -105,7 +106,8 @@ export class Poser implements Look {
   frame(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
     if (this.old) { this.old.frame(before, now, alpha, dt); return }
     if (now.still && now.tick !== this.still) { this.still = now.tick; this.snap() }
-    this.c.pivot.position.y = this.climb.at(before, now, alpha)
+    // Whoever goes gives at the knees where the ground bends up; whoever slides on his seat cannot sink into it.
+    const lift = this.climb.at(before, now, alpha); this.c.pivot.position.y = now.body.move.look.feet === 'free' && now.on !== 'air' ? Math.max(-0.02, lift) : lift
     // Seconds of the game, not of the screen: in slow motion his joins and springs are slow too. Who has not been drawn for a while begins anew.
     const t = (now.tick + alpha) * STEP; dt = t - this.drawn; if (dt > 0.2) this.snap()
     const { c, pose: p, was, join, springs, limbs, body } = this, q = this.moment(before, now, alpha); this.find(before, now, q, this.lifted())
@@ -113,6 +115,7 @@ export class Poser implements Look {
     if (dt < 1e-6 && !join.fresh) { if (!this.leaps(0)) return; this.snap() } this.drawn = t; if (join.fresh) dt = STEP
     // A heading that leaps is there at once, and his body comes round to it the shorter way.
     if (this.spins(before, now)) { const o = c._ob.quaternion; c.pivot.rotation.y = angleTo(Math.atan2(2 * (o.x * o.z + o.w * o.y), 1 - 2 * (o.x * o.x + o.y * o.y)), now.yaw) } const { spun } = this; if (spun) { this.spun = 0; join.turned(spun); springs.turned(spun) }
+    { const n = q.floor.out, { lies } = this, f = q.floor; if (join.fresh || q.on === 'air') lies.set(n.x, n.y, n.z); else lies.lerp(n as Vector3, 1 - Math.exp(-13 * dt)).normalize(); if (now.body.move.look.feet === 'free') f.grade = -(lies.x * Math.sin(q.yaw) + lies.z * Math.cos(q.yaw)) / Math.max(0.2, lies.y) }
     c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at); const turned = this.lay(p, q, 0), leapt = this.leaps(dt) | (turned ? this.all[0].mine : 0) | this.placed(p, before, now, dt) | (spun ? ALL : 0)
     if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || (spun ? JOIN.round * Math.abs(spun) : undefined)) } } for (let r = 0; r < 5; r++) this.keep(r)
     // What begins with a landing begins at the end of a step, however long ago the last picture was.
@@ -239,7 +242,7 @@ export class Poser implements Look {
   /** Leans and turns the whole of him about his middle, as his move says. Who rolls or lies does it along the slope. */
   private tilt(p: Pose, s: Source, q: Cue, ago: number) {
     const { look } = s, low = look!.feet === 'free' && (q.on === 'ground' || q.on === 'down') ? clamp((0.7 - q.tall) / 0.1) : 0
-    if (low && q.floor.out.y < 0.999) { const n = q.floor.out, C = Math.cos(q.yaw), S = Math.sin(q.yaw); _q.setFromUnitVectors(UP, _v.set((n.x * C - n.z * S) * low, n.y, (n.x * S + n.z * C) * low).normalize()); _v.set(p.hip.x, p.hip.y, p.hip.z).applyQuaternion(_q); p.hip.x = _v.x; p.hip.y = _v.y; p.hip.z = _v.z; _r.fromArray(p.q, 0).premultiply(_q).toArray(p.q, 0) }
+    if (low && this.lies.y < 0.999) { const n = this.lies, C = Math.cos(q.yaw), S = Math.sin(q.yaw); _q.setFromUnitVectors(UP, _v.set((n.x * C - n.z * S) * low, n.y, (n.x * S + n.z * C) * low).normalize()); _v.set(p.hip.x, p.hip.y, p.hip.z).applyQuaternion(_q); p.hip.x = _v.x; p.hip.y = _v.y; p.hip.z = _v.z; _r.fromArray(p.q, 0).premultiply(_q).toArray(p.q, 0) }
     if (!look!.tilt && !look!.turn) return; _w.set(0, 0, 0); look!.tilt?.(q, _w); const over = s.over - s.spin * ago, turn = look!.turn; _q.setFromAxisAngle(AXES.y, _w.y).multiply(_r.setFromAxisAngle(AXES.x, _w.x)).multiply(_r.setFromAxisAngle(AXES.z, _w.z)); if (turn) _q.multiply(_r.setFromAxisAngle(AXES[turn.axis], over))
     const y = this.body.hip.y * 1.08; _v.set(p.hip.x, p.hip.y - y, p.hip.z).applyQuaternion(_q); p.hip.x = _v.x; p.hip.y = _v.y + y; p.hip.z = _v.z; _r.fromArray(p.q, 0).premultiply(_q).toArray(p.q, 0)
   }

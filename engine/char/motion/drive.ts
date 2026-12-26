@@ -6,6 +6,7 @@ import { clamp, lerp, smooth, wrapAngle } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { HandlingOptions } from '../skills'
 import type { Body } from './body'
+import type { HeroMove } from './move'
 
 /** Metres, seconds, radians. Speeds in shares of his run unless it says m/s; m/s² are those of somebody who runs 5.5 m/s, and grow with his run. */
 export const DRIVE = {
@@ -35,7 +36,7 @@ export function stepsAt(v: number, height = 1.78) {
   const lo = CADENCE[i - 1], hi = CADENCE[i]; return Math.max(0, lo[1] + (hi[1] - lo[1]) * (s - lo[0]) / (hi[0] - lo[0])) / k
 }
 /** Steps a second of a move that says how long its steps are, or that he goes in it as always. */
-export const paceOf = (stride: number | true | undefined, v: number, height: number) => stride && stride !== true ? v / (stride * height / 1.78) : stepsAt(v, height)
+export const paceOf = (stride: HeroMove['stride'], v: number, height: number) => !stride || stride === true ? stepsAt(v, height) : v / ((typeof stride === 'number' ? stride : stride(v)) * height / 1.78)
 
 // ---- what is asked of him ----
 /** From a push of the stick to m/s: one curve without a step in it, through nothing, his walk at half a push, his run at a whole one. */

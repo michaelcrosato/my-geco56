@@ -1,9 +1,11 @@
 // Where it is low or narrow. The slide with today's numbers; package 8 goes on from here; rows 26 and 27.
-import { clamp } from '../../../core/math'
+import { Vector3 } from 'three'
+import { clamp, yawOf } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
 import type { Body } from '../body'
-import { later, type HeroMove, type MoveSet } from '../move'
+import { wayOn } from '../knobs'
+import type { HeroMove, MoveSet, V3 } from '../move'
 
 export const low: MoveSet = {
   slide: { of: 'slide', like: 'slide', say: text`Run, and hold [crouch].`, starts: { crouch: 'ground' }, cut: { dash: 0, jump: 0, roll: false, crouch: false, world: false }, tall: 0.52, nums: { grip: 6.5 },
@@ -15,8 +17,40 @@ export const low: MoveSet = {
       if (!m.grounded) m.fall(STEP); b.shift(); if (e.g.clock.tick % 5 === 0 && m.grounded) e.g.fx?.('step', e.pos, { amount: 0.7 })
       if (!roof && (k < e.walkSpeed * 1.1 || b.t > 0.75 && hill < 0.1 || !b.pad.down('crouch') && b.t > 0.18 || m.air > 0.12)) { if (!b.flows) b.stand(); return '' }
     },
-    look: { clip: 'slide_loop', feet: 'free' } },
-  squeeze: later, sidle: later,
+    // Down on his seat at once, then it hardly goes on: the recording waits for him.
+    look: { clip: 'slide', cut: [0.02, 0.9], by: (c) => { const t = c.body.t; return t < 0.16 ? 0.36 * t / 0.16 : 1 - 0.64 * Math.exp(-1.6 * (t - 0.16)) }, side: 'foot', feet: 'free' } },
+  // Sideways between two walls: the stick takes him on and back again, and at either end he is himself.
+  squeeze: { of: 'low', like: 'walk', say: text`Push into a gap that is too narrow for your shoulders.`, starts: { world: 'ground' }, tall: 1, hands: 2, stride: 0.27, nums: { pace: 1.5 }, cut: { dash: false, jump: false, roll: false, crouch: false, world: false }, then: { left: 'fall' },
+    when: (b: Body) => {
+      if (b.pad.push < 0.3 || !b.m.wall || b.speed > 0.4 * b.e.speed) return 'nothing is in his way'; if (b.since('squeeze') < 0.4) return 'he has just come out'; b.span = b.around.slot(b.pad.way, _a, b.to); return b.span ? undefined : 'there is no gap'
+    },
+    begin: (b: Body) => { b.along.copy(_a); b.thin(b.span / 2 - 0.03); if (!b.e.strafe) b.yaw = yawOf(_a.x, _a.z) + (b.phase < 0.5 ? -1 : 1) * Math.PI / 2; b.grip = undefined; b.mark = 0 },
+    step: (b: Body) => {
+      const { along: d, vel: v, pos: p, pad } = b, y = p.y + 0.55 * b.h, x = d.z, z = -d.x, L = b.around.cast(p.x, y, p.z, x, 0, z, 0.9), l = L?.timeOfImpact ?? 9; if (L) { b.out.set(L.normal.x, 0, L.normal.z).normalize(); b.host = b.around.owner(L) } const R = b.around.cast(p.x, y, p.z, -x, 0, -z, 0.9), r = R?.timeOfImpact ?? 9, wide = l + r, a = (pad.way.x * d.x + pad.way.z * d.z) * pad.push, on = Math.abs(a) > 0.15 ? a * b.n.pace * b.e.speed / 5.5 : 0
+      // Room for his shoulders again: he turns into the way he goes. Else he follows the wall, in the middle of the gap.
+      if (wide > 2 * b.broad + 0.02 && (b.mark /* he has been in there */ || on <= 0 || b.t > 0.8) && b.around.wide(b.broad)) { if (on && !b.e.strafe) b.yaw = yawOf(d.x * on, d.z * on); return 'go' }
+      if (wide < 2 * b.broad + 0.3) { b.mark = 1; b.thin(wide / 2 - 0.03); const s = Math.sign(-b.out.z * d.x + b.out.x * d.z) || 1; d.x += (-b.out.z * s - d.x) * 0.2; d.z += (b.out.x * s - d.z) * 0.2; d.normalize() } const c = wide < 9 ? (l - r) / 2 : b.mark ? 0 : (b.to.x - p.x) * x + (b.to.z - p.z) * z
+      v.x = d.x * on + x * c * 9; v.z = d.z * on + z * c * 9; b.shift(); feels(b, wide < 9 ? (Math.sin(b.yaw) * x + Math.cos(b.yaw) * z > 0 ? l : r) - Math.abs(c) : 0.3, 0.7, 0.13)
+    },
+    look: { stance: 'squeeze', palm: 'flat', feet: 'free', join: 0.22 } },
+  // With his back to the wall along a ledge on which nobody can walk. Pull away from the wall and he steps off it.
+  sidle: { of: 'low', like: 'walk', say: text`Along a wall, over a drop, where the ground is too narrow to walk on. [jump], or pull away from the wall, and you are off it.`, starts: { world: 'ground' }, tall: 1, hands: 2, stride: 0.27, nums: { pace: 1.35, wide: 0.5 }, cut: { dash: 0, jump: 0, crouch: 0, roll: false, world: false }, then: { left: 'fall' },
+    when: (b: Body) => { if (b.since('sidle') < 0.5) return 'he has just left it'; const w = b.around.shelf(b.n.wide); return !w ? 'the ground is wide enough' : off(b, w.out) > 0.4 ? 'the stick points away from the wall' : undefined },
+    begin: (b: Body) => { const { out } = b.around.shelf(b.n.wide)!, v = b.vel; b.out.set(out.x, 0, out.z); const s = Math.sign(v.x * out.z - v.z * out.x) || 1; b.along.set(out.z * s, 0, -out.x * s); b.thin(0.085 * b.h); if (!b.e.strafe) b.yaw = yawOf(out.x, out.z); b.stick = 0 },
+    step: (b: Body) => {
+      const { vel: v, pos: p, pad, out: n } = b, w = b.around.shelf(b.n.wide + 0.14); if (!w && b.around.wide(b.broad)) return 'go'; if (w) n.set(w.out.x, 0, w.out.z); b.stick = off(b, n) > 0.55 ? b.stick + STEP : 0; if (b.stick > 0.2) { v.x = n.x * 1.6; v.z = n.z * 1.6; return 'go' }
+      const x = n.z, z = -n.x, a = (pad.way.x * x + pad.way.z * z) * pad.push, s = Math.sign(a) || 1, on = Math.abs(a) > 0.15 && b.around.below(x * s * 0.22, z * s * 0.22) < 0.45 ? a * b.n.pace * b.e.speed / 5.5 : 0; if (on) b.along.set(x * s, 0, z * s)
+      const h = b.around.cast(p.x, p.y + 0.5 * b.h, p.z, -n.x, 0, -n.z, 0.8), gap = h ? h.timeOfImpact : 0.3, to = w ? Math.min(0.1 * b.h, w.room / 2) : 0.1 * b.h; b.host = h ? b.around.owner(h) : undefined; v.x = x * on + n.x * (to - gap) * 8; v.z = z * on + n.z * (to - gap) * 8; if (!b.e.strafe) b.yaw = yawOf(n.x, n.z); b.shift(); feels(b, gap, 0.6, 0.3)
+    },
+    look: { stance: 'sidle', palm: 'flat', feet: 'free', join: 0.22 } },
+}
+const _a = new Vector3()
+/** How far the stick points away from a wall: 1 is straight away. */
+const off = (b: Body, out: V3) => (b.pad.way.x * out.x + b.pad.way.z * out.z) * b.pad.push
+/** Both palms lie on the wall that is so far off, and go along with him: so high, in heights of his, and so many metres out from his shoulders. */
+function feels(b: Body, gap: number, high: number, out: number) {
+  let g = b.grip; if (!g || g.host !== b.host || g.kind !== 'plane') b.grip = g = { host: b.host, kind: 'plane', palm: 'flat', at: { x: 0, y: 0, z: 0 }, out: { x: 0, y: 0, z: 0 } }
+  g.at.x = gap; g.at.y = high * b.h; g.at.z = out; wayOn(b.host, b.out, g.out); if (b.holds.handL?.grip !== g) b.hold('hands', g, 0.22)
 }
 /** Out of a slide on into a long jump: what a jump is there for whoever has no tricks, and where today's numbers rule. */
 export const LEAP: HeroMove = { of: 'slide', like: 'jump', say: text`[jump] while he slides.`, starts: { jump: 'ground' }, tap: true, air: 1, when: (b: Body) => b.body.name !== 'slide' ? 'he does not slide' : b.around.low() ? 'there is something above him' : undefined,

@@ -1,9 +1,13 @@
 // The world pushes back: blows, kerbs, walls, ice, steep hills, hot ground. He answers at once, and the player keeps the say: nearly every one
 // of these lets a press or the stick lead on, and none begins unless he was hit, flew into something or stands on it. Rows 37 to 42 of the plan.
+import type { RecipeOptions } from '../../../audio/dsp'
 import { angleTo, clamp, yawOf } from '../../../core/math'
+import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
 import type { Body } from '../body'
-import { later, type MoveSet } from '../move'
+import { DRIVE } from '../drive'
+import { HELP } from '../law'
+import type { HeroJob, MoveSet } from '../move'
 import { FREE } from './go'
 
 const pushed = (b: Body) => b.pad.push > 0.3
@@ -26,6 +30,7 @@ const TUMBLES = new Set(['knockdown', 'pitched', 'flung', 'bonk', 'slumped']), L
 /** As free as somebody is whom others have thrown. */
 const THROWN = { dash: 0.15, jump: 0.15, roll: 0, crouch: false, use: false, attack: false, world: false, hit: false } as const
 const thud = (b: Body) => { const { e } = b, g = e.g; g.sfx?.('land', { at: e, volume: 0.6, pitch: 0.8 }); g.fx?.('land', e.pos, { scale: 0.9, sfx: false }); e.player?.camera.shake(0.18); b.vel.y = 0 }
+/** Metres of a step of somebody whose feet are in a hurry. */ const quick = (v: number) => Math.max(0.22, v / 4.8)
 const quicker = (b: Body) => { b.body.stretch = pushed(b) ? 0.72 : 1 }
 /** On his last metre before a wall he comes upright. There it shakes him, he sticks to it for a moment, and comes off it again. front: with his face to it. */
 function nears(b: Body, front: boolean) { b.stick = 0; b.off = 1; b.rising = false; b.noted('dive', false); b.mark = 0; if (b.m.wall) smacks(b, front) }
@@ -82,5 +87,47 @@ export const falls: MoveSet = {
   stumble: { of: 'falls', like: 'run', say: text`Run over something that trips you, or land hard with the stick held.`, starts: { world: 'ground' }, stride: 1.1, beats: { trip: 0.2, catch: 0.28 }, open: 'trip', cut: { ...FREE, stick: false }, then: { left: 'fall' },
     when: (b: Body) => !pushed(b) || b.speed < 0.6 * b.e.speed ? 'too slow for it' : b.hard > 0.7 && b.hard < 1 ? undefined : b.m.ground?.is('trips') ? b.since('stumble') < 0.8 ? 'he has just stumbled' : undefined : 'nothing trips him',
     begin: (b: Body) => { b.e.g.sfx?.('skid', { at: b.e, volume: 0.25 }); b.e.g.fx?.('step', b.pos, { amount: 1.2 }); b.jolt('trip', 1, b.vel) }, step: (b) => b.go(0.85), look: { clip: 'idle_calm', stance: 'stumble', part: 'upper' } },
-  slip: later, hill_slide: later, hot_foot: later,
+  // ---- ice, steep hills, hot ground ----
+  // Ice takes him where he was going, whatever the stick says: he stands on it like somebody on a tray, and may leave at any time.
+  slip: { of: 'falls', like: 'run', say: text`On ice, turn or let go of the stick: you slide on. On oil, at a sprint, better not.`, starts: { world: 'ground' }, stride: 0.5, cut: FREE, then: { left: 'fall' },
+    when: (b: Body) => b.m.grip >= 0.7 ? 'the ground is firm' : b.speed < 0.25 * b.e.speed ? 'too slow for it' : astray(b, 0.8) ? undefined : 'he goes where the stick points',
+    begin: (b: Body) => { if (b.m.grip < 0.1 && b.speed > 0.95 * b.e.speed && pushed(b) && Math.abs(b.pad.turn) > 1.2) b.becomes('whoops') },
+    step: (b: Body) => {
+      if (b.m.grip >= 0.7) return b.speed > 0.6 * b.e.speed && Math.abs(angleTo(b.yaw, b.course)) > 0.9 ? 'stumble' : 'go'; if (b.speed < 0.15 * b.e.speed || !astray(b, 0.5)) return 'go'
+      const y = b.yaw; b.go(); if (!b.e.strafe) b.yaw = y + (pushed(b) ? clamp(angleTo(y, yawOf(b.pad.way.x, b.pad.way.z)), -5 * STEP, 5 * STEP) : 0)
+    },
+    look: { stance: 'slip', feet: 'free' } },
+  // Both feet overtake him.
+  whoops: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.7, say: text`Turn on oil at a sprint.`, cut: { ...THROWN, jump: 0 }, then: { land: 'dazed' }, begin: (b: Body) => lost(b, 2.4), step: (b) => flight(b as Body), look: { stance: 'whoops', feet: 'free' } },
+  // Too steep to stand: down on his seat, faster and faster. Whoever wants to go up still can.
+  hill_slide: { of: 'falls', like: 'slide', say: text`Run down where it is too steep to walk: you slide. Steer with the stick, pull it back to brake, [jump] off the end.`, starts: { world: 'ground' }, tall: 0.6, nums: { grip: 3.5 }, cut: { jump: 0, dash: 0, roll: 0, crouch: false, world: false }, then: { left: 'fall' },
+    when: (b: Body) => { const now = b.e.g.clock.tick; if (!steep(b)) { b.level = now; return 'it is not steep, or he does not go down' } return (now - b.level) * STEP < HELP.hill[1] ? 'not for long enough yet' : undefined }, begin: (b: Body) => { b.stick = b.dust = 0; b.e.g.sfx?.('skid', { at: b.e, volume: 0.25 }) },
+    step: (b: Body) => {
+      const { e, m, vel: v } = b, n = m.normal, s = b.speed, hill = (n.x * v.x + n.z * v.z) / Math.max(s, 0.1), back = pushed(b) && Math.abs(b.pad.turn) > 2; v.x += n.x * 22 * STEP; v.z += n.z * 22 * STEP
+      b.stick = hill < 0.15 ? b.stick + STEP : 0; if (b.stick > (pushed(b) && !back ? 0.16 : 0.6) || hill < 0.3 && b.speed < 0.4 * e.speed) return ''
+      const most = e.sprintSpeed * DRIVE.cap[1], over = Math.min(1, most / Math.max(b.speed, 0.1)); v.x *= over; v.z *= over; b.glide((b.stick ? 6 : b.n.grip) + (back ? 12 : 0), back ? 0 : 0.5)
+      if ((b.dust -= STEP) < 0 && m.grounded) { b.dust = 0.07; e.g.fx?.('step', e.pos, { amount: 0.8 }) }
+    },
+    look: { stance: 'hill_slide', feet: 'free' } },
+  // Whatever is tagged 'hot' cannot be stood on: knees high, and from one foot to the other even on the spot.
+  hot_foot: { of: 'falls', like: 'run', say: text`Tread on hot coals.`, starts: { world: 'ground' }, stride: quick, cut: FREE, then: { left: 'fall' }, when: (b: Body) => burns(b) || b.m.ground?.is('hot') ? undefined : 'the ground is not hot', begin: (b: Body) => { if (burns(b)) b.becomes('ablaze') },
+    step: (b: Body) => { if (burns(b)) return 'ablaze'; if (!b.m.ground?.is('hot')) return 'go'; b.go() }, look: { clip: 'idle_calm', stance: 'hot_foot', part: 'upper' } },
+  // On fire. A roll puts it out, and so does water.
+  ablaze: { of: 'falls', like: 'run', say: text`On fire: [roll], or run into the water.`, stride: quick, cut: FREE, then: { left: 'fall' }, step: (b: Body) => { if (!burns(b)) return 'go'; const w = b.around.water(); if (w && w.top > b.pos.y + 0.3 * b.h) { quench(b); return 'go' } b.go() }, look: { clip: 'idle_calm', stance: 'ablaze', part: 'upper' } },
+  // ---- by name only ----
+  startle: { of: 'falls', like: 'jump', say: text`hero.do('startle', what): he jumps back from it.`, beats: { jump: 0.2, stare: 0.4 }, open: 'stare', cut: { ...FREE, world: false }, 
+    begin: (b: Body) => { const to = b.target, d = b.from; if (to) d.copy(to.pos).sub(b.pos); else d.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)); d.y = 0; d.normalize(); b.vel.set(d.x * -2.2, 1.9, d.z * -2.2); b.m.grounded = false; b.m.free = 0.08; if (!b.e.strafe) b.yaw = yawOf(d.x, d.z); b.e.g.sfx?.(GASP, { at: b.e, volume: 0.5 }) },
+    step: (b) => { if (b.on === 'ground') b.glide(14); else b.fly(0) }, look: { stance: 'startle' } },
+  look_back: { of: 'falls', like: 'run', legs: 1, say: text`hero.do('look_back'): a glance over his shoulder while he runs on.`, beats: { turn: 0.2, see: 0.45, back: 0.25 }, look: { stance: 'look_back', part: 'head', side: 'foot' } } as HeroJob,
 }
+const GASP: RecipeOptions = { volume: 0.4, layers: [{ wave: 'noise', seconds: 0.16, attack: 0.03, filter: 'band', cutoff: 900, cutoffTo: 2600, q: 1.2, fade: 2, volume: 1.1 }, { wave: 'tri', freq: 520, to: 880, seconds: 0.11, fade: 2, volume: 0.35 }] }
+/** Does he go another way than the stick points, by more than so many radians, or on without it? */
+const astray = (b: Body, by: number) => b.pad.push < 0.2 || Math.abs(b.pad.turn) > by
+/** Ground that he cannot stand on, while he goes down it or wants to. */
+function steep(b: Body): boolean {
+  const n = b.m.normal, l = Math.hypot(n.x, n.z); if (!b.m.grounded || l < HELP.hill[0] * n.y) return false; const { way } = b.pad, v = b.vel, to = pushed(b) ? (way.x * n.x + way.z * n.z) / l : 0, down = (v.x * n.x + v.z * n.z) / l
+  return to > 0.3 || to > -0.3 && down > 1 && down > 0.5 * b.speed
+}
+/** Is he on fire? Whoever has just rolled is not any more. */
+const burns = (b: Body): boolean => !!b.e._ill?.has('burn') && !(['roll', 'roll_off', 'land_roll', 'roll_aside'].some((m) => b.since(m) < 0.3) && quench(b))
+const quench = (b: Body) => { b.e.cure('burn'); b.e.g.fx?.('puff', b.e.pos, { scale: 0.8 }); return true }
