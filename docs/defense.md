@@ -1,5 +1,5 @@
 # Tower defence
-> `g.board()` makes the living land (docs boards), `g.builder()` lets the players build on it (docs strategy), `g.siege()` sends the waves. Three calls are a whole game, on every device.
+> `g.board()` makes the living land (docs boards), `g.builder()` lets the players build on it (docs strategy: all towers with their numbers), `g.siege()` sends the waves. Three calls are a whole game, on every device.
 
 ```ts
 import { game } from 'geco'
@@ -8,44 +8,55 @@ game({
   menu: { options: { difficulty: ['Easy', 'Normal', 'Hard'] } },
   play(g) {
     g.state.gold = 160
-    g.board({ paths: [[[-13, -4], [-4, -4], [-2, 2], [4, 4], [6, -3], [13, -2]]], plots: 9 })              // docs boards
-    g.builder({ kinds: { archer: {}, cannon: {}, mage: {}, frost: { cost: 60 }, ballista: {}, tesla: {} } })
-    const s = g.siege({ lives: 15, waves: ['7 grunt', '6 grunt, 5 runner', { foes: '7 bat', text: 'Cannons cannot reach them.' }, '5 shell, 3 healer', { foes: '8 grunt, 1 warlord', title: 'King Grumble' }] })
-    s.ride(); s.train(); s.storm({ waves: 3 })                                                            // set pieces, below
+    g.board({ paths: [[[-13, -4], [-4, -4], [-2, 2], [4, 4], [6, -3], [13, -2]]], plots: 9 })
+    g.builder()                                                // six towers; or { kinds: { archer: {}, mortar: { cost: 120 } } }
+    const s = g.siege({ waves: ['7 grunt', '6 grunt, 5 runner', { foes: '7 bat', text: 'Cannons cannot reach them.' }, '5 shell, 3 healer', { foes: '8 grunt, 1 warlord', title: 'King Grumble' }] })
+    s.ride(); s.train(); s.storm({ waves: 3 })                 // set pieces, below
   },
 })
 ```
-By itself: a ring of choices round the plot (on phones a tray at the thumb) with names, prices, damage a second and reach, before and after for each stage; selling; pictures of who comes next; calling them early for coins; speed ×2; a boss with a bar; a view that comes as near as the crowd allows, leans in for the boss and the last foe, and leaves the player alone for 7 s after he moved it; a castle, stars, and at the end what to do better. Keys: N next wave, F speed, B power, 1 to 9 choose, also while a ring is open; they stand on the buttons.
+Foes march in ranks as wide as the road; quicker ones pass beside; a heap of them shares one bar with its number. Keys stand on the buttons: N next wave, F speed, B power, 1 to 9 choose.
+
+## What happens by itself
+| | Off, or another way |
+|---|---|
+| Card: who comes, who is left, a red ! on whom nothing that stands can hit, buttons | `card: false` |
+| Rings, signs, bars on the foes | `marks: false` |
+| After a wave that broke through: who, why, what would help | `why: false` |
+| Castle and gate; the castle smokes, burns, falls | `keep` `gate`: `false`, or a model of yours |
+| Bosses call others, run, burn towers as their health goes | foe `phases: []` |
+| Towers take one of two paths | builder `paths: false` |
+| The view leans in for a boss and the last foe, until the player moves it | `lean: false` |
+| The hours run from morning to sunset | `day: false` |
+| 8 coins back for each life a wave cost (easy 12, hard 0) | `relief: 0` |
+| Rows of 3, 5, 8, 12 beaten foes have names and pay as many coins | `streaks: false`, or your names |
 
 ## g.siege
-**Ready foes**: `grunt` · `runner` fast · `swarm` many · `brute` tough · `shell` armoured · `bat` flies · `healer` · `ghost` cannot be slowed · `slime` bursts into three · bosses `warlord` `drake`. Yours: `wasp: { like: 'bat', hp: 60, color: '#ffb020' }`, or `{ model: 'crab', hp: 80, speed: 1, armour: 0.5, pay: 9 }` with any creature or library character. Signs over their heads come from the numbers; hurt ones show a bar. They walk two by two and pass a slowed one beside him.
-
-- `waves: 12` invents them: somebody new every wave or two, a boss at the end, later levels of the menu harder. With `foes` only those listed come: `{ grunt: {}, wasp: {…}, warlord: {} }`.
-- **Fights**: every tower has a shot, an impact and a sound of its own; the music steps back. A hard blow stops a foe for a moment. Together: chilled + blast or bolt `Shatter`, chilled + lightning `Conduct`, burning + blast `Flashfire`, burning + magic `Meltdown` (25 to 40 % more). Rows of 3, 5, 8, 12 foes pay as many coins; `streaks: ['Nice', …]` names them, `false` ends both names. Event `'streak'`, `(n)`.
-- `relief: 8` coins for every life a wave cost (easy 12, hard 0), so that one bad wave is not the end. `lean: false` keeps the view still.
-- `power: { label: 'Ring the bell', icon: 'bell', every: 45, run: (s) => { for (const f of s.foes) f.afflict('freeze') } }` gives the castle something to do. More of them, or one that is aimed at the road: `g.abilities(g.player, { star: { every: 24, aim: { size: 2 }, run: (at) => … } })`, page `abilities`.
-- `level` follows `g.option('difficulty')`: health, speed, lives and pay change with it.
-- `onWave onClear onLeak onWin onLose`; `onWin` replaces the panel. Read `siege.n`, `siege.foes`, `g.state.lives`; events `'wave'`, `'wave_clear'`, `'boss'`, `'leak'`.
-- Two roads: two `paths` on the board. `road: 1` in a wave takes the second only.
+**Ready foes**: `grunt` · `runner` fast · `swarm` many · `brute` tough · `shell` armoured · `bat` flies · `healer` · `ghost` cannot be slowed · `slime` bursts into three · bosses `warlord` `drake`. Yours are like one of them, or any creature or library character:
+```ts
+g.siege({ foes: { wasp: { like: 'bat', hp: 60 }, crab: { model: { kind: 'crab' }, hp: 900, speed: 0.8, armour: 0.5, pay: 90, harm: 5, boss: true, phases: [
+  { at: 0.6, title: 'To me!', calls: '4 wasp' }, { at: 0.4, armour: 0.9, seconds: 6 }, { at: 0.2, speed: 1.8, holds: [2, 'web'] },
+] } }, waves: ['8 grunt', { foes: '6 wasp, 1 crab', hp: 1.3 }], keep: well, gate: arch, power: { label: 'Ring the bell', icon: 'bell', every: 45, run: (s) => { for (const f of s.foes) f.afflict('freeze') } } })
+```
+- `waves: 12` invents them: somebody new every wave or two, a boss at the end, later levels of the menu harder.
+- More powers, or one aimed at the road: `g.abilities`, page `abilities`.
+- `level` follows `g.option('difficulty')`. Two roads: two `paths` on the board; `road: 1` in a wave takes the second only.
+- `onWave onClear onLeak onWin onLose`; `onWin` replaces the panel. Events `'wave' 'wave_clear' 'boss' 'phase' 'leak' 'why'`. Read `s.n s.foes s.left g.state.lives`.
+- `s.summary()` tells all: `won stars list` (wave by wave) `towers foes text` (what to do better) `stats rows`. `await g.report({ title: 'The night', rows: s.summary().rows })`.
 
 ## Set pieces
-One call each, on what `g.siege` gives. Without options they come at good moments; for storm and giant `waves: 4` or `[3, 6]` says when, `waves: []` never by itself; `.now()` starts one, `.stop()` ends them.
-- `s.storm()` **moves the road** to another place, foes and all: towers that stood well may stand badly now. `look: 'rain' | 'sand' | 'snow' | 'quake' | 'magic'`, `to: [[x, z], …]` a road of your own. It needs free ground beside a bend (`far: 3.4` metres); free plots change places with the road.
-- `s.giant()` **reaches in** and grips the best tower until the players tap it away. `side: 'friend'` smashes the thickest crowd: a fine power, `run: () => help.now()`. `look: 'hand' | 'claw' | 'tentacle' | 'foot'`, `color`, `cloth`, or a `model` of yours.
-- `s.train()` **crosses** on rails and runs over every foe on the line, `every: 32` seconds (0: only with `.now()`). `look: 'train' | 'carts' | 'boulder' | 'herd'`, `line`, `cars`, `model`.
-- `s.ride()`, called after `g.builder`, adds **Ride** to the ring of a tower: a player aims it from right behind for 14 s.
-```ts
-const help = s.giant({ side: 'friend', look: 'foot', cloth: '#c0392b', label: 'Grandpa helps' }); s.giant({ look: 'tentacle', waves: [5, 9], label: 'Something from the pond' })
-```
+One call each. They come at good moments; storm and giant take `waves: 4` or `[3, 6]`, `[]` for never by themselves; `.now()` starts one, `.stop()` ends them.
+- `s.storm()` **moves the road**, foes and all: towers that stood well may stand badly now. `look: 'rain' | 'sand' | 'snow' | 'quake' | 'magic'`, `to: [[x, z], …]`. It needs free ground beside a bend; free plots change places with the road.
+- `s.giant()` **reaches in** and grips the best tower until it is tapped away; `side: 'friend'` smashes the thickest crowd: `run: () => help.now()`. `look: 'hand' | 'claw' | 'tentacle' | 'foot'`, `color`, `cloth`, or a `model`.
+- `s.train()` **runs over** every foe on its line, `every: 32` seconds (0: only with `.now()`). `look: 'train' | 'carts' | 'boulder' | 'herd'`, `line`, `cars`, `model`.
+- `s.ride()`, after `g.builder`, adds **Ride** to the ring of a tower: a player aims it from right behind for 14 s.
 
 ## Balance
-`./geco play my-game --auto --each levels` plays every level on every difficulty with a careful, a casual and a clumsy builder and says `Fits`, `Too easy` or `Too hard: jump from level 1 to 2`, with the numbers to change. Go on until it fits:
-- **Level one** on Normal: the casual builder keeps half the lives or more, the clumsy one a third. **Level two**: the casual one wins just so. **Each later level** costs a little more. **The last one** on Normal leaves the careful builder about a third of the lives; Hard may beat both.
-- `waves: 10` follows that curve by itself through `menu.levels` (six towers, 150 gold and 30 more a level, five seeds: careful keeps 100, 77, 87, 31 %, casual 96, 68, 72, 63 %, clumsy 79, 33, 49, 17 %). Your own lists: raise `hp` on late waves (1.2 to 1.6 in level one, up to 2.5 in the last), give 20 to 40 more gold per level.
-- One new thing per wave, the tower against it before.
-- Set pieces that help weigh as much as two towers: with a train or a friendly giant put `hp` 1.2 higher. A boss costs 10 lives: his `hp` decides the last wave alone, change it in steps of 0.2.
+`./geco play my-game --auto --each levels --fit` finds the health of every wave: a careful and a casual builder play each level until it presses them as one at its place should; copy the lists it prints. You write who comes: something new in every wave. Without `--fit` three builders play what is there on every difficulty: `Fits`, `Too easy` or `Too hard: jump from level 1 to 2`.
+- **Level one** on Normal: the casual builder keeps half the lives or more, the clumsy one a third. **Level two**: the casual one wins just so. **Each later one** costs a little more; **the last** leaves the careful builder about a third.
+- Proof: `examples/towers`, four maps fitted this way, three games each. Lives kept on Normal: careful 100 100 100 33 %, casual 73 78 78 2 %, clumsy 87 9 49 0 %; on Easy everybody wins everything. `waves: 10` with `menu.levels`: careful 100 80 100 60 %, casual 93 63 83 0 %.
+- By hand: `hp` 1.2 to 2 late in level one, up to 4 in the last, beyond that more foes; 40 to 80 gold more per level. A boss costs 10 lives: his `hp` decides the last wave. A train weighs as much as two towers.
 
 ## Pitfalls
-- `g.siege` ends the round itself: do not call `g.win` as well.
-- `controls` needs `pointer`, `confirm` and `cancel`.
-- Foes stand out by themselves (thin ring, shade behind the body, light of their own by night, larger than life). A `make` of your own keeps that; give it a colour that differs from the ground.
+- `g.siege` ends the round itself: do not call `g.win` as well. `controls` needs `pointer`, `confirm` and `cancel`.
+- A `make` of your own keeps ring and bar; give it a colour that differs from the ground.

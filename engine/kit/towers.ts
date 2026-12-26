@@ -3,28 +3,32 @@ import type { Maker } from '../render/sculpt'
 import type { TurretOptions } from './defense'
 import { shade } from '../world/hamlet'
 import { t } from '../ui/lines'
+import { PATHS, TOPS, type Help, type PathName } from './towers/paths'
+export { PATHS, PATH_STEPS, pathsOf, type Help, type PathName, type PathPreset } from './towers/paths'
 
 export type TowerName = 'archer' | 'cannon' | 'mage' | 'frost' | 'ballista' | 'tesla' | 'mortar' | 'fire' | 'mint' | 'banner'
 export interface TowerPreset {
   label: string; text: string; icon: string; color: string; cost: number
   /** For each stage: what the turret does. */ turret?: [Partial<TurretOptions>, Partial<TurretOptions>, Partial<TurretOptions>]
   /** Money each stage earns: [amount, seconds]. */ earns?: [[number, number], [number, number], [number, number]]
-  /** What each stage lends to towers around it: [metres, times faster]. */ helps?: [[number, number], [number, number], [number, number]]
+  /** What each stage lends to the towers around it. */ helps?: [Help, Help, Help]
   /** Height its shots leave from, for each stage. */ tall: [number, number, number]
 }
 /** Prices of the second and third stage, as parts of the first. */
 export const STEPS = [1, 1.2, 2.2]
+/** For what cannot reach fliers. */
+const ground = (e: { is(tag: string): boolean }) => !e.is('flying')
 export const TOWERS: Record<TowerName, TowerPreset> = {
   archer: { label: t`Archers`, text: t`Quick arrows. Hits fliers.`, icon: 'bow_arrow', color: '#4f8fd6', cost: 50, tall: [1.45, 1.85, 2.25], turret: [{ range: 4.6, rate: 1.5, damage: 9 }, { range: 5.1, rate: 2, damage: 13 }, { range: 5.7, rate: 3, damage: 18 }] },
-  cannon: { label: t`Cannon`, text: t`Slow blasts for crowds. Ground only.`, icon: 'cannon', color: '#d9583a', cost: 80, tall: [1.2, 1.5, 1.8], turret: [{ range: 4.1, rate: 0.6, damage: 22 }, { range: 4.4, rate: 0.7, damage: 40 }, { range: 4.8, rate: 0.95, damage: 62 }] },
-  mage: { label: t`Mage`, text: t`Magic goes through armour.`, icon: 'magic_wand', color: '#9a5fe0', cost: 90, tall: [1.75, 2.15, 2.6], turret: [{ range: 4.4, rate: 0.8, damage: 22 }, { range: 4.8, rate: 0.95, damage: 38 }, { range: 5.3, rate: 1.2, damage: 60 }] },
-  frost: { label: t`Frost`, text: t`Little harm, but slows them down.`, icon: 'snowflake', color: '#58c8ee', cost: 70, tall: [1.5, 1.85, 2.25], turret: [{ range: 3.9, rate: 1, damage: 5 }, { range: 4.3, rate: 1.3, damage: 9 }, { range: 4.8, rate: 1.7, damage: 15 }] },
-  ballista: { label: t`Ballista`, text: t`Far, strong bolts for the toughest.`, icon: 'crossbow', color: '#c9973a', cost: 110, tall: [1.35, 1.7, 2.1], turret: [{ range: 6.6, rate: 0.42, damage: 55 }, { range: 7.2, rate: 0.5, damage: 95 }, { range: 8, rate: 0.62, damage: 150 }] },
-  tesla: { label: t`Tesla`, text: t`Lightning that jumps to three.`, icon: 'lightning', color: '#ffd23f', cost: 120, tall: [1.75, 2.15, 2.6], turret: [{ range: 3.7, rate: 1.1, damage: 14 }, { range: 4, rate: 1.4, damage: 22 }, { range: 4.4, rate: 1.8, damage: 34 }] },
-  mortar: { label: t`Mortar`, text: t`Lobs shells over everything, far off.`, icon: 'bomb', color: '#7d8794', cost: 130, tall: [1.1, 1.4, 1.7], turret: [{ range: 7.4, rate: 0.32, damage: 45 }, { range: 8, rate: 0.38, damage: 75 }, { range: 8.8, rate: 0.46, damage: 115 }] },
-  fire: { label: t`Brazier`, text: t`Sets all close by on fire.`, icon: 'fire', color: '#ff8a2a', cost: 85, tall: [1.35, 1.7, 2.1], turret: [{ range: 2.9, rate: 1.6, damage: 6 }, { range: 3.2, rate: 1.9, damage: 10 }, { range: 3.6, rate: 2.3, damage: 16 }] },
+  cannon: { label: t`Cannon`, text: t`Slow blasts for crowds. Ground only.`, icon: 'cannon', color: '#d9583a', cost: 80, tall: [1.2, 1.5, 1.8], turret: [{ range: 4.1, rate: 0.6, damage: 26, splash: 1.4, kind: 'blast', can: ground }, { range: 4.5, rate: 0.72, damage: 46, splash: 1.6 }, { range: 4.9, rate: 0.95, damage: 68, splash: 1.8 }] },
+  mage: { label: t`Mage`, text: t`Magic goes through armour.`, icon: 'magic_wand', color: '#9a5fe0', cost: 90, tall: [1.75, 2.15, 2.6], turret: [{ range: 4.4, rate: 0.8, damage: 22, kind: 'magic' }, { range: 4.8, rate: 0.95, damage: 38 }, { range: 5.3, rate: 1.2, damage: 60 }] },
+  frost: { label: t`Frost`, text: t`Little harm, but slows them down.`, icon: 'snowflake', color: '#58c8ee', cost: 70, tall: [1.5, 1.85, 2.25], turret: [{ range: 3.9, rate: 1, damage: 5, kind: 'frost', leaves: ['slow', { seconds: 1.8 }] }, { range: 4.3, rate: 1.3, damage: 9, leaves: ['slow', { seconds: 2.2 }] }, { range: 4.8, rate: 1.7, damage: 15, leaves: ['slow', { seconds: 2.6 }] }] },
+  ballista: { label: t`Ballista`, text: t`Far, strong bolts for the toughest.`, icon: 'crossbow', color: '#c9973a', cost: 110, tall: [1.35, 1.7, 2.1], turret: [{ range: 6.6, rate: 0.42, damage: 55, kind: 'pierce', pick: 'strong' }, { range: 7.2, rate: 0.5, damage: 95 }, { range: 8, rate: 0.62, damage: 150 }] },
+  tesla: { label: t`Tesla`, text: t`Lightning that jumps to three.`, icon: 'lightning', color: '#ffd23f', cost: 120, tall: [1.75, 2.15, 2.6], turret: [{ range: 3.7, rate: 1.1, damage: 14, kind: 'lightning', jumps: 2 }, { range: 4, rate: 1.4, damage: 22, jumps: 3 }, { range: 4.4, rate: 1.8, damage: 34, jumps: 4 }] },
+  mortar: { label: t`Mortar`, text: t`Lobs shells over everything, far off.`, icon: 'bomb', color: '#7d8794', cost: 130, tall: [1.1, 1.4, 1.7], turret: [{ range: 7.4, rate: 0.32, damage: 45, splash: 1.9, kind: 'blast', can: ground }, { range: 8, rate: 0.38, damage: 75, splash: 2.1 }, { range: 8.8, rate: 0.46, damage: 115, splash: 2.3 }] },
+  fire: { label: t`Brazier`, text: t`Sets all close by on fire.`, icon: 'fire', color: '#ff8a2a', cost: 85, tall: [1.35, 1.7, 2.1], turret: [{ range: 2.9, rate: 1.6, damage: 6, round: true, kind: 'fire', can: ground, leaves: ['burn', { seconds: 2, damage: 4 }] }, { range: 3.2, rate: 1.9, damage: 10, leaves: ['burn', { seconds: 2, damage: 6 }] }, { range: 3.6, rate: 2.3, damage: 16, leaves: ['burn', { seconds: 2, damage: 8 }] }] },
   mint: { label: t`Mint`, text: t`Earns coins while you fight.`, icon: 'coins', color: '#f2b632', cost: 75, tall: [1.4, 1.7, 2], earns: [[5, 6], [9, 6], [16, 6]] },
-  banner: { label: t`War banner`, text: t`Towers beside it shoot faster.`, icon: 'flag', color: '#e0457a', cost: 65, tall: [1.9, 2.3, 2.7], helps: [[2.9, 1.2], [3.2, 1.32], [3.6, 1.5]] },
+  banner: { label: t`War banner`, text: t`Towers beside it shoot faster.`, icon: 'flag', color: '#e0457a', cost: 65, tall: [1.9, 2.3, 2.7], helps: [{ r: 2.9, rate: 1.2 }, { r: 3.2, rate: 1.32 }, { r: 3.6, rate: 1.5 }] },
 }
 
 type M = Maker
@@ -47,9 +51,16 @@ function deck(m: M, s: number, c: string, h: number, r: number) {
   if (s > 1) m.around(s === 3 ? 4 : 2, r + 0.14, () => { m.paint(c, 'cloth'); m.plate([[-0.11, 0], [0.11, 0], [0.11, -0.34], [0, -0.45], [-0.11, -0.34]], 0.025, 0).at(0, h + 0.04); m.paint(s === 3 ? 'gold' : '#f5ead2'); m.ball(0.04, 8).scale(1, 1, 0.5).at(0, h - 0.16, 0.02) })
   if (s === 3) { m.paint('gold'); m.ring(r + 0.135, 0.028).at(0, h + 0.08) }
 }
+/** The height of a tower without what stands on it. */
+const trunk = (name: TowerName, s: number) => TOWERS[name].tall[s - 1] - (name === 'mage' || name === 'tesla' ? 0.75 : name === 'banner' ? 1.05 : 0.45)
+/** A tower that took one of its two roads. q: 0 for its third stage, 1 for its fourth. */
+export function pathModel(m: M, name: PathName, q: number, c: string) {
+  const of = PATHS[name].of, h = trunk(of, 3) + q * 0.14, r = of === 'mortar' || of === 'cannon' ? 0.54 : 0.48; body(m, 3, c, h, r); TOPS[name](m, q, c, h + 0.12, crew); if (!q) return
+  m.paint('#d9d4ca', 'stone'); m.cylinder(r + 0.34, 0.12, { top: r + 0.27, sides: 20 }).at(0, 0.05); m.paint('gold'); m.ring(r + 0.3, 0.028).at(0, 0.12); m.around(4, r + 0.24, () => { m.paint('#6b4526', 'wood'); m.cylinder(0.022, 0.78).at(0, 0.5); m.paint('gold'); m.ball(0.045, 8).at(0, 0.9); m.paint(c, 'cloth'); m.plate([[0, 0], [0.3, -0.09], [0, -0.2]], 0.02, 0).at(0.02, 0.86) }).turn(0, 0.785)
+}
 /** Named parts: head turns to the foe, barrel slides back with a shot, spin turns all the time, float hovers. */
 export function towerModel(m: M, name: TowerName, s: number, c: string) {
-  const T = TOWERS[name], h = T.tall[s - 1] - (name === 'mage' || name === 'tesla' ? 0.75 : name === 'banner' ? 1.05 : 0.45), top = h + 0.12, k = 0.85 + s * 0.1; body(m, s, c, h, name === 'mortar' || name === 'cannon' ? 0.54 : 0.48)
+  const h = trunk(name, s), top = h + 0.12, k = 0.85 + s * 0.1; body(m, s, c, h, name === 'mortar' || name === 'cannon' ? 0.54 : 0.48)
   if (name === 'archer') {
     m.part('head', [0, top, 0], () => { const spots = s === 1 ? [[0, 0]] : s === 2 ? [[0.19, 0.02], [-0.19, 0.02]] : [[0, 0.2], [0.22, -0.06], [-0.22, -0.06]]; for (const [x, z] of spots) m.group(() => { m.paint(c, 'cloth'); m.cylinder(0.14, 0.3, { top: 0.09, sides: 10 }).at(0, 0.16); m.paint('#f0c09a'); m.ball(0.1, 12).at(0, 0.4, 0.015); m.paint(['#5f9a3c', '#4c8a34', '#e8c24a'][s - 1], 'cloth'); m.ball(0.118, 12).scale(1, 1, 0.9).at(0, 0.425, -0.025); m.cone(0.09, 0.17, 8).turn(-0.7).at(0, 0.5, -0.07); m.paint('#6b4526', 'wood'); m.tube([[0.02, 0.02, 0.17], [0.02, 0.13, 0.26], [0.02, 0.24, 0.28], [0.02, 0.35, 0.26], [0.02, 0.46, 0.17]], 0.018, 6); m.paint('#f2e8d0'); m.cylinder(0.006, 0.44, { sides: 4 }).at(0.02, 0.24, 0.17); m.paint(s === 3 ? 'gold' : '#d9c49a'); m.cylinder(0.01, 0.3, { sides: 5 }).turn(Math.PI / 2).at(0.02, 0.24, 0.2) }).at(x, top, z) })
     if (s === 3) flagOn(m, c, 0, top, -0.42, 0.95)

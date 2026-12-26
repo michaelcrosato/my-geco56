@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { findGame, UsageError } from './build.mjs'
 import { browser, DEVICES } from './browser.mjs'
+import { fit } from './fit.mjs'
 import { compile, lines, printProblems, stopped } from './session.mjs'
 import { forget, sheets } from './sheet.mjs'
 import { CHALLENGES, again, hint, json, LEVELS, LOOKS, need, opening, pool, prepare, rel, say, sheetOf, summary, tuned, value } from './run.mjs'
@@ -62,6 +63,10 @@ async function auto(b, ways, script, flags, file, sees) {
   // A match whose computer players have a mind that the game gave them: they know its rules, whoever explores does not. So all seats are theirs.
   const party = !board && !race && await first.page.evaluate(() => { const g = window.__geco.g, p = g.config.players; return !!g._match && !!p?.bots && g.players.length > 1 && g.players.slice(1).every((x) => x.bot && x.think) }); await first.close()
   if (race && !ways.some((w) => w.params?.challenge) /* these have a goal of their own */) return drivers(b, ways, race, script, flags, file, sees)
+  if (flags.fit) {
+    if (!board?.siege) throw new UsageError('--fit is for tower defences: this game has no g.siege.', './geco play my-game --auto --each levels says for any game whether it is too easy or too hard.')
+    const plain = board.list.find((x) => /normal|medium/i.test(x)) ?? board.list[board.list.length >> 1]; for (const l of balance(await fit(b, ways, flags, plain && !ways[0].params?.[board.key] ? { [board.key]: plain } : {}, console.log))) console.log(l); return
+  }
   if (board) { const set = board.key && ways.some((w) => w.params?.[board.key]) ? [] : board.list; ways = ways.flatMap((w) => (set.length ? set : [null]).flatMap((d) => (board.siege ? ['plain', 'casual', 'clumsy'] : ['plain', 'clumsy']).map((who) => ({ ...w, clumsy: who === 'clumsy', casual: who === 'casual', params: d ? { ...w.params, [board.key]: d } : w.params, name: [w.name, d, who].filter(Boolean).join(' · ') })))) }
   const body = (run) => party && !run.params?.challenge ? `async (t, g) => { await t.start(${JSON.stringify(run.scene ?? 'play')}, { ...${JSON.stringify(run.params ?? {})}, players: 0 }); ${script ? 'await window.__body(t, g); ' : ''}await t.until(() => g.over, ${seconds}).catch(() => {}); window.__found = { end: g.over ? 'done' : 'time', seconds: g.time, party: g.players.map((p) => [p.name, p.score]) } }`
     : `async (t, g) => { ${script ? 'await window.__body(t, g); ' : ''}if (!t.explore) return; const r = await ${board ? `t.command({ seconds: ${flags.seconds ?? (board.town ? 4800 : 900)}, clumsy: ${run.clumsy}${run.casual ? ', casual: true' : ''} })` : `t.explore({ seconds: ${seconds} })`}; const c = g.challenge; if (c) { for (let i = c.left * 10 + 5; c.state !== 'over' && i > 0; i--) await t.wait(0.1); r.end = c.state !== 'over' ? 'stuck' : c.cleared ? 'won' : 'lost'; r.dare = g.challenges.screen.told(c) } t.found = r; window.__found = r }`
