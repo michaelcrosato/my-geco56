@@ -19,7 +19,7 @@ const LINEAR = new Map<string, Color>(), hue = (c: string) => { let x = LINEAR.g
 
 /** What the graphics card throws where it can (fx/swarm.ts): crumbs of soft ground, sparks of a drift and of metal, drops. They skip over the road and bounce off whoever is in the way. */
 const THROWN: Record<string, FxRecipeOptions> = {
-  _wheel_grit: { color: '#b08a62', layers: [{ swarm: 'shard', shape: 'disc', r: 0.1, go: 'dir', spread: 0.9, speed: [1, 6], size: 0.02, life: [0.7, 1.8] }] },
+  _wheel_grit: { color: '#b08a62', layers: [{ swarm: 'shard', colors: ['#7a5e40', '#57422c', '#a8845c'], shape: 'disc', r: 0.1, go: 'dir', spread: 0.9, speed: [1, 6], size: 0.028, life: [0.7, 1.8] }] },
   _wheel_drift: { color: '#49b6ff', layers: [{ swarm: 'spark', go: 'dir', spread: 1, speed: [1.2, 6], drag: 1, gravity: 13, size: [0.012, 0.006], life: [0.12, 0.45] }] },
   _wheel_sparks: { color: '#ffc46b', layers: [{ swarm: 'spark', go: 'dir', spread: 1.5, speed: [1, 9], size: [0.015, 0.008], life: [0.2, 0.9] }] },
   _wheel_drops: { color: '#f3fbff', layers: [{ swarm: 'drop', shape: 'disc', r: 0.15, go: 'dir', spread: 0.8, speed: [1, 5], size: 0.024, life: [0.7, 1.2] }] },
@@ -145,7 +145,7 @@ export class WheelFx {
       } else if (strip.on) strip.on = false
       if (!rear || !v.grounded) continue
       _a.addScaledVector(_u, 0.06); const back = _t.copy(_f).multiplyScalar(-Math.sign(speed || 1)).addScaledVector(_u, 0.75).normalize(), along = _w.copy(v.vel).multiplyScalar(0.4)
-      if (soft && !far && beats && fast > 3) this.toss('_wheel_grit', beats * (3 + 9 * slide) * smooth(3, 16, fast), _a, back, along, dust, 0.8 + 0.4 * k)
+      if (soft && !far && beats && fast > 3) this.toss('_wheel_grit', beats * (5 + 15 * slide) * smooth(3, 16, fast), _a, back, along, dust, 0.8 + 0.4 * k)
       if (wet && !far && beats && fast > 3) this.toss('_wheel_drops', beats * 7 * smooth(3, 18, fast), _a, back, along, hue('#f3fbff'), k)
       const fine = v.level > 0 && !far && beats > 0 && this.toss('_wheel_drift', beats * (12 + v.level * 5), _a, back, _w.copy(v.vel).multiplyScalar(0.62), hue(DRIFT_COLORS[v.level - 1]), 1 + v.level * 0.12)
       for (let j = 0; j < beats; j++) {
