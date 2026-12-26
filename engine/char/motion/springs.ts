@@ -41,6 +41,7 @@ export class Springs {
   /** How high the pose had his hips on the last frame, seconds since he went, and metres that they have yet to come up since he stopped. */ private high = NaN; private stopped = 9; private sits = 0
   /** Bones of the spine that this body has. */ private spine: number[] = []
   /** Share of what weight does that is not in the recording already. */ private own = 1
+  /** How steep it is where he goes, as he leans into it. */ private hill = 0
   private look = 0; private pitch = 0; private breath = fxRng.next() * 6.283; private effort = 0
   /** Does he shift his weight and look about him while he stands? Whoever has a habit for that in its place says no. */ lives = true; /** Seconds, other ones for everybody; how much of it shows; and the leg he rests on, -1 to 1 his left one. */ private age = this.breath * 17; private rests = 0; private leg = 0
 
@@ -50,7 +51,7 @@ export class Springs {
     KNOCKS[kind]?.(power, (from.x * s + from.z * c) * far2, (from.x * c - from.z * s) * far2, Math.abs(from.y), o); row(o, this.kicks); for (let i = 0; i < N; i++) this.v[i] += (i === DOWN && this.own < 1 ? 0 /* how low it goes is recorded */ : this.own) * this.kicks[i] / PEAK
   }
   /** Where the six are. */ get six(): Six { const x = this.x; return { bend: x[BEND], aside: x[ASIDE], twist: x[TWIST], down: x[DOWN], tuck: x[TUCK], arms: x[ARMS] } }
-  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.led = this.look = this.pitch = this.effort = this.sits = this.stoops = this.rests = 0; this.yaw = this.high = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
+  clear() { this.x.fill(0); this.v.fill(0); this.late.fill(0); this.ahead = this.side = this.top = this.behind = this.turning = this.led = this.look = this.pitch = this.effort = this.sits = this.stoops = this.rests = this.hill = 0; this.yaw = this.high = NaN; this.heard = -1; this.floor.set(0, 0, 0) }
 
   /** He has another heading at once, so many radians to his left. join.ts turns him there; how he leans in the world stays. */
   turned(turn: number) {
@@ -67,6 +68,8 @@ export class Springs {
     this.weigh(now, pace, stands, dt); const sits = this.rise(P[1], now, dt)
 
     const soon = 1 - Math.exp(-dt / 0.05), held = now.holds.handL || now.holds.handR ? 0.5 : 1; this.swing(left)
+    // Uphill he leans into it, downhill he sits back, unless a habit has him do so already.
+    this.hill = damp(this.hill, stands && now.going && !laid.bend ? clamp(now.floor.grade, -0.9, 0.9) * clamp(pace / 2.4, 0.4, 1) : 0, 6, dt); if (Math.abs(this.hill) > 1e-3) laid.bend += (this.hill > 0 ? 0.22 : 0.18) * this.hill
     row(laid, o); laid.bend = laid.aside = laid.twist = laid.down = laid.tuck = laid.arms = 0; for (let i = 0; i < N; i++) { late[i] += (x[i] - late[i]) * soon; o[i] = clamp(x[i] * held + o[i], LEAST[i], MOST[i]) }
 
     // Hips and all above them: behind his heading, leaning about the feet, sinking. The feet stay.
@@ -104,9 +107,10 @@ export class Springs {
   }
   /** Leaning into what pushes him, and the chest that goes on when he stops. */
   private weigh(now: Cue, pace: number, stands: boolean, dt: number) {
-    const { own } = this, s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, ax = now.push.x + f.x, az = now.push.z + f.z, ahead = ax * s + az * c, aside = ax * c - az * s, k = 1 - Math.exp(-10 * dt), to = stands ? own * clamp(Math.atan(ahead / 20), -0.21, 0.297) : 0
+    // Whoever sets off on tiptoe has nothing to lean into, though he is as fast as that at once.
+    const { own } = this, s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, u = now.push, soft = u.x * now.vel.x + u.z * now.vel.z > 0 ? clamp(pace / 1.6) : 1, k = 1 - Math.exp(-10 * dt), to = stands ? own * clamp(tips(u.x * s + u.z * c, soft, f.x * s + f.z * c), -0.21, 0.297 * soft) : 0
     // He comes up again faster than he leans back.
-    this.ahead += (to - this.ahead) * (this.ahead < Math.min(0, to) ? 1 - Math.exp(-16 * dt) : k); this.side += ((stands ? own * clamp(Math.atan(aside / 20), -0.35, 0.35) : 0) - this.side) * k
+    this.ahead += (to - this.ahead) * (this.ahead < Math.min(0, to) ? 1 - Math.exp(-16 * dt) : k); this.side += ((stands ? own * clamp(tips(u.x * c - u.z * s, soft, f.x * c - f.z * s), -0.35, 0.35) : 0) - this.side) * k
     // A floor that starts or stops under him takes the feet first.
     const jx = f.x - this.floor.x, jz = f.z - this.floor.z, jerk = flat(jx, jz); if (jerk > 3) this.push('brace', Math.min(0.3, 0.015 * jerk), _v.set(jx, 0, jz)); this.floor.set(f.x, 0, f.z)
     // His feet stop, his chest goes on: from the last two fifths of the braking, so that it is furthest when he stands.
@@ -129,6 +133,7 @@ export class Springs {
     this.look = damp(this.look, to, 7, dt); this.pitch = damp(this.pitch, up, 10, dt)
   }
 }
+/** How far what pushes him tips him over, in radians: his own legs, a share of them, and the floor. */ const tips = (own: number, share: number, floor: number) => share * Math.atan(own / 20) + Math.atan(floor / 20)
 /** A number from 0 to 1 that looks like chance and is the same for the same n. */ const dice = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x) }
 const _o = new Vector3(), _v = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1)
 /** A turn ahead, to his left, and round to his left. */

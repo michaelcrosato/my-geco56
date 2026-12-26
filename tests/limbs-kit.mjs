@@ -140,7 +140,7 @@ class Figure {
   }
   clip(n) { return clip(this.b.rig, n) }
   gait(o, v, phase, leg) {
-    const s = v / Math.sqrt(leg), R = this.rows; let i = 1; while (i < R.length - 1 && s > R[i].at) i++; let a = R[i - 1], b = R[i], k = clamp((s - a.at) / (b.at - a.at)); if (b.change) { k = s > b.change[0] ? 1 : 0; if (k === 1) a = b } let sum = 0, own = 0, first = true
+    const s = v / Math.sqrt(leg), R = this.rows; let i = 1; while (i < R.length - 1 && s > R[i].at) i++; let a = R[i - 1], b = R[i], k = clamp((s - a.at) / (b.at - a.at)); if (b.change) { k = s > b.change[this.runs ? 1 : 0] ? 1 : 0; this.runs = k === 1; if (k === 1) a = b } else this.runs = s > 2.5; let sum = 0, own = 0, first = true
     const add = (names, share, part) => { for (const n of [names].flat()) { const w = share / [names].flat().length; if (w < 0.004) continue; const c = this.clip(n), m = marks(c, this.b), u = phase < 0.5 ? phase * 2 * m.half : m.half + (phase - 0.5) * 2 * (1 - m.half); if (part) mix(c, (u + m.on) % 1 * c.dur, 1, this.spare, true, this.size); else { sum += w; mix(c, (u + m.on) % 1 * c.dur, first ? 1 : w / sum, o, first, this.size); first = false; own += w * m.round } if (part) for (let j = I.clavicle_l; j < I.thigh_l; j++) for (let e = 0; e < 4; e++) o.q[j * 4 + e] = this.spare.q[j * 4 + e] } }
     add(a.legs, 1 - k); add(b.legs, k); const arms = (k > 0.5 ? b : a).arms; if (arms) add(arms, 1, true); return own / sum
   }

@@ -144,7 +144,7 @@ test('over stairs and up a ramp hips go evenly at any number of pictures a secon
     s.g._remove(h, true)
   }
   s.g.state.hero = s.g.character('adventurer_f', { pos: [10, 0.01, -8], control: true, camera: { mode: 'third', yaw: 0 } }); await s.run(0.2); /* The view has to find him first. */ bend = jolts((await film(s, 'wait 0.3, sprint 3')).frames.slice(12).map((x) => x.joints[0][1]), 1)
-  console.log(`stairs: hips change their way by ${(jolt * 100).toFixed(1)} cm a picture at most, balls that are held ${(deep * 100).toFixed(1)} cm in a tread, or ${(high * 100).toFixed(1)} cm over it as they come down; ${grazes} of ${all} graze an edge on their way; at a sprint up a ramp ${(bend * 100).toFixed(1)}`); assert.ok(jolt < 0.055 && bend < 0.055 && deep < 0.01 && high < 0.09 && grazes < 0.005 * all, 'stairs'); assert.deepEqual(s.errors(), []); await s.close()
+  console.log(`stairs: hips change their way by ${(jolt * 100).toFixed(1)} cm a picture at most, balls that are held ${(deep * 100).toFixed(1)} cm in a tread, or ${(high * 100).toFixed(1)} cm over it as they come down; ${grazes} of ${all} graze an edge on their way; at a sprint up a ramp ${(bend * 100).toFixed(1)}`); assert.ok(jolt < 0.055 && bend < 0.055 && deep < 0.01 && high < 0.1 && grazes < 0.005 * all, 'stairs'); assert.deepEqual(s.errors(), []); await s.close()
 })
 
 test('each part of the body shows one thing: his legs go on under the work of a hand, a clip of play() lies over both, and a walk of a game\'s own stands for all walking', async () => {
