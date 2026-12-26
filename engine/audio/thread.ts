@@ -5,3 +5,4 @@ import { run } from './dsp'
 const lists = (x: unknown): ArrayBuffer[] => x instanceof Float32Array ? [x.buffer as ArrayBuffer] : x && typeof x === 'object' ? Object.values(x).flatMap(lists) : []
 const page = self as unknown as Worker
 page.onmessage = ({ data: [id, order] }: MessageEvent<[number, Order]>) => { const got = run(make(order)); page.postMessage([id, got], [...new Set(lists(got))]) }
+page.postMessage([0]) // it is there

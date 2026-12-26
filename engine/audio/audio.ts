@@ -7,6 +7,7 @@ import { LOOKS } from '../render/looks'
 import { Ambience } from './ambience'
 import type { RecipeOptions } from './dsp'
 import { renderBand } from './band'
+import { open } from './aside'
 import { Engine, type EngineKind, type EngineOptions } from './engines'
 import { Mixer, type Bus, type Heard, type RoomKind, type SfxOptions, type Sound } from './mixer'
 import { Music, type MusicOptions, type MusicPlayer, type MusicPlayOptions } from './music'
@@ -171,7 +172,7 @@ export const audioPlugin: Plugin = {
   install(g) {
     let live: AudioContext | undefined; try { live = new ((globalThis as any).AudioContext ?? (globalThis as any).webkitAudioContext)({ latencyHint: 'interactive' }) } catch { /* no sound card, or too many pages */ }
     const ctx = live ?? new OfflineAudioContext(2, 256, 44100), a = g.audio = new Audio(g, live, ctx), G = a.mixer.graph
-    G.end.disconnect(); a.master = ctx.createGain(); a.master.gain.value = 0; G.end.connect(a.master).connect(ctx.destination)
+    void open(g); G.end.disconnect(); a.master = ctx.createGain(); a.master.gain.value = 0; G.end.connect(a.master).connect(ctx.destination)
     if (live) unlock(live, a); else warn('This browser gave the game no sound output.', 'Nothing to change in the game; it runs silently here.')
     a.mixer.bank.custom = g.config.sounds ?? {}; for (const [k, v] of Object.entries(g.config.styles ?? {})) STYLES[k] = ownStyle(k, v)
     for (const [k, v] of Object.entries(a.mixer.bank.custom)) if (v && typeof v === 'object' && !Array.isArray(v)) check(v, 'RecipeOptions', `game({ sounds: { ${k} } })`)
