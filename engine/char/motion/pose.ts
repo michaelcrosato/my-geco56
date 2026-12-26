@@ -2,7 +2,7 @@
 // out here and written into the three.js bones once a frame. All turns are against the resting body and in its axes (x to his left, y up,
 // z ahead), whatever way the bones of a file point: so a clip fits everybody, its mirror is a change of signs, and a hand at rest points
 // to the side with its palm down in every model.
-import { Matrix4, Quaternion, Vector3, type Object3D } from 'three'
+import { Matrix4, Quaternion, Vector3, type Object3D, type SkinnedMesh } from 'three'
 import type { Rig } from '../anim'
 import type { Table } from './clips'
 import type { LimbName, V3 } from './move'
@@ -48,20 +48,43 @@ export function blend(a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: 
 /** Unit length again. */
 export function norm(q: Float32Array, bones: readonly number[]) { for (let k = 0; k < bones.length; k++) { const o = bones[k] * 4, l = 1 / Math.sqrt(q[o] * q[o] + q[o + 1] * q[o + 1] + q[o + 2] * q[o + 2] + q[o + 3] * q[o + 3] || 1); q[o] *= l; q[o + 1] *= l; q[o + 2] *= l; q[o + 3] *= l } }
 
+// ---- how thick he is ----
+/** The joints that count here: those of the trunk, and that of the head with all that hangs on it. */
+export const THICK: readonly number[] = [B.hips, B.spine, B.middle, B.chest, B.head]
+const eggs = new WeakMap<Rig, Float32Array>()
+/**
+ * An egg about each of these joints, round what the model has there, hair, armour and hat included, but for the outermost fiftieth: its middle and its half axes, seen from the joint, at rest.
+ * Cloth that hangs loose gives way and does not count, so nothing reaches lower than he is thick. skin: the model as it was stored; bone: the bone of him that has a name.
+ */
+function eggsOf(skin: Object3D | undefined, bone: (name: string) => Object3D | undefined, bones: readonly (Object3D | undefined)[], at: readonly Vector3[], within: (o: Object3D) => Matrix4): Float32Array {
+  const out = new Float32Array(N * 6), spots = THICK.map((): [number[], number[], number[]] => [[], [], []]), head = bones[B.head], owner = (b?: Object3D) => { for (let o: Object3D | null | undefined = b; o; o = o.parent) if (o === head) return THICK.length - 1; return b ? THICK.findIndex((i) => bones[i] === b) : -1 }
+  skin?.traverse((o) => {
+    const m = o as SkinnedMesh; if (!m.isSkinnedMesh || /_lod[1-9]|cape|cloak|skirt|robe|coat|scarf/i.test(`${m.parent?.name} ${m.name}`)) return
+    const { position: p, skinIndex: of, skinWeight: by } = m.geometry.attributes, { boneInverses } = m.skeleton, own = m.skeleton.bones.map((b) => bone(b.name)), to = own.map(owner), turn = own.map((b, i) => to[i] < 0 ? _m : within(b!).clone().multiply(boneInverses[i]).multiply(m.bindMatrix))
+    for (let i = 0; i < p.count; i++) { let most = 0, b = 0; for (let k = 0; k < 4; k++) { const w = by.getComponent(i, k); if (w > most) { most = w; b = of.getComponent(i, k) } } if (to[b] < 0) continue; _v.fromBufferAttribute(p, i).applyMatrix4(turn[b]).sub(at[THICK[to[b]]]); spots[to[b]].forEach((l, a) => l.push(_v.getComponent(a))) }
+  })
+  THICK.forEach((i, k) => {
+    const o = i * 6, few = spots[k][0].length < 20; spots[k].forEach((l, a) => { const s = Float32Array.from(l).sort(), n = s.length, lo = few ? -0.1 * at[0].y : s[Math.floor(0.02 * n)], hi = few ? -lo : s[Math.ceil(0.98 * n) - 1]; out[o + a] = (lo + hi) / 2; out[o + 3 + a] = (hi - lo) / 2 })
+    const low = out[o + 1] - out[o + 4], more = -(out[o + 3] + out[o + 5]) / 2 - low; if (more > 0) { out[o + 1] += more / 2; out[o + 4] -= more / 2 }
+  }); return out
+}
+
 /** A body at rest, and the bones of the model that belong to it. Made while the model still stands as it was stored. */
 export class Build {
-  readonly bones: readonly (Object3D | undefined)[]
+  readonly bones: readonly (Object3D | undefined)[]; /** What each really hangs on: the next one above it that has a bone. */ private readonly over: readonly number[]
   /** Each joint from the one it hangs on, in metres. */ readonly off = new Float32Array(N * 3)
   readonly hip = new Vector3(); readonly size: BodyPose['size']; /** How high the balls of the feet are when he stands, and the ankles. */ readonly toe: number; readonly ankle: number
   /** Bodies of the same build have the same one. */ readonly kind: string
   /** Metres that 1 in a table is worth for the hips of this body: clips tell tenths of a millimetre for one of the family's own size. */ readonly unit: number
+  private readonly egg: Float32Array
   /** How each bone is turned at rest, and the turn of what carries it, undone. */ private readonly rest = new Float32Array(N * 4); private readonly undo = new Float32Array(N * 4)
   /** From metres to the numbers of what carries the hips. */ private readonly into = new Matrix4()
-  constructor(rig: Rig, find: (bone: number) => Object3D | undefined, root: Object3D, round: number) {
+  constructor(rig: Rig, find: (bone: number) => Object3D | undefined, root: Object3D, round: number, skin?: Object3D) {
     const own: Record<string, string> = rig.info?.bones ?? {}, at = ROLES.map(() => new Vector3())
     // Worked out from the root on, not from the world: so it is the same to the bit for all who have this model, wherever they are made.
     const within = (o: Object3D | null) => { _m.identity(); for (; o && o !== root; o = o.parent) { o.updateMatrix(); _m.premultiply(o.matrix) } return _m }
-    this.bones = ROLES.map((r) => find(rig.index.get(own[r]) ?? rig.bones[r] ?? -1))
+    // Toys have fewer bones than we count: one that stands for two belongs to the first of them.
+    this.bones = ROLES.map((r) => find(rig.index.get(own[r]) ?? rig.bones[r] ?? -1)).map((b, i, all) => b && all.indexOf(b) < i ? undefined : b); this.over = UP.map((on) => { while (on > 0 && !this.bones[on]) on = UP[on]; return on })
     this.bones.forEach((b, i) => {
       if (!b) { this.rest[i * 4 + 3] = this.undo[i * 4 + 3] = 1; if (i) at[i].copy(at[UP[i]]); return }
       within(b.parent).decompose(_v, _q, _w); _q.invert().toArray(this.undo, i * 4); within(b).decompose(at[i], _q, _w); _q.toArray(this.rest, i * 4); if (i) _v.copy(at[i]).sub(at[UP[i]]).toArray(this.off, i * 3)
@@ -70,14 +93,20 @@ export class Build {
     this.toe = at[B.toeL].y; this.ankle = at[B.footL].y; let high = rig.info?.hips ?? 0; if (!high) { const p = new Vector3(), line: number[] = []; for (let i = rig.index.get(own.hips) ?? rig.bones.hips; i >= 0; i = rig.parent[i]) line.push(i); for (const i of line) p.applyQuaternion(_q.fromArray(rig.restQ, i * 4)).add(_v.fromArray(rig.restP, i * 3)); high = p.applyQuaternion(rig.baseQ).add(rig.baseP).y } this.unit = 1e-4 * this.hip.y / (high || 1)
     const far = (a: number, b: number, c: number) => at[a].distanceTo(at[b]) + at[b].distanceTo(at[c]), leg = (a: number) => far(a, a + 1, a + 2)
     this.size = { handL: leg(B.armL), handR: leg(B.armR), footL: leg(B.thighL), footR: leg(B.thighR), hip: this.hip.y, shoulder: at[B.armL].y, wide: Math.abs(at[B.armL].x), round }; this.kind = [...this.off, this.hip.y].join()
+    let e = eggs.get(rig); if (!e) eggs.set(rig, e = eggsOf(skin, (n) => find(rig.index.get(n) ?? -1), this.bones, at, within)); this.egg = e
+  }
+  /** Metres that he reaches from one of the joints of THICK in a direction, as he is turned there (G of a pose). */
+  thick(G: Float32Array, i: number, x: number, y: number, z: number) {
+    const e = this.egg, o = i * 6, q = i * 4, a = -G[q], b = -G[q + 1], c = -G[q + 2], w = G[q + 3], k = 2 * (b * z - c * y), l = 2 * (c * x - a * z), m = 2 * (a * y - b * x), X = x + w * k + b * m - c * l, Y = y + w * l + c * k - a * m, Z = z + w * m + a * l - b * k, u = e[o + 3] * X, v = e[o + 4] * Y, t = e[o + 5] * Z
+    return e[o] * X + e[o + 1] * Y + e[o + 2] * Z + Math.sqrt(u * u + v * v + t * t)
   }
   /** Is there everything that this kind of pose needs? */
   get whole() { return [B.hips, B.chest, B.head, B.armL, B.forearmL, B.handL, B.armR, B.forearmR, B.handR, B.thighL, B.calfL, B.footL, B.thighR, B.calfR, B.footR].every((i) => this.bones[i]) }
   /** Writes a pose into the bones, by its turns in the space of the model. */
   write(p: Pose) {
-    const { q } = p; p.settle(ALL)
+    const { G } = p
     // Straight into the numbers of each turn: else three.js would work out the three angles of every bone as well, and nobody reads those.
-    for (let i = 0; i < N; i++) { const b = this.bones[i]; if (!b) continue; mul(this.undo, i, q, i, _t, 0); mul(_t, 0, this.rest, i, _t, 0); const t = b.quaternion as unknown as { _x: number; _y: number; _z: number; _w: number }; t._x = _t[0]; t._y = _t[1]; t._z = _t[2]; t._w = _t[3] }
+    for (let i = 0; i < N; i++) { const b = this.bones[i]; if (!b) continue; if (i) { from(G, this.over[i], G, i, _t, 0); mul(this.undo, i, _t, 0, _t, 0) } else mul(this.undo, 0, G, 0, _t, 0); mul(_t, 0, this.rest, i, _t, 0); const t = b.quaternion as unknown as { _x: number; _y: number; _z: number; _w: number }; t._x = _t[0]; t._y = _t[1]; t._z = _t[2]; t._w = _t[3] }
     this.bones[0]!.position.set(p.P[0], p.P[1], p.P[2]).applyMatrix4(this.into)
   }
 }

@@ -17,7 +17,7 @@ import { Climb, Fall, Join, roundIn } from './join'
 import { gripOn } from './knobs'
 import { Limbs, palmsOf } from './limbs'
 import { allMoves, stanceOf, type LimbName, type MoveLook, type Palm, type V3 } from './move'
-import { B, bear, Build, flatten, norm, PARTS, Pose, reach, sample, sampleHip, type Region } from './pose'
+import { B, bear, Build, flatten, norm, PARTS, Pose, reach, sample, sampleHip, type Region, THICK } from './pose'
 import { ShowToday } from './show-today'
 import { Springs } from './springs'
 import { Hands, Posture, STANCES, strike } from './stances'
@@ -62,7 +62,7 @@ export class Poser implements Look {
   /** Radians that rules turned him by at once, which no picture has shown yet; and the last step that was asked. */ private spun = 0; private asked = -1
 
   constructor(readonly c: Character) {
-    const { anim, rig } = c; this.clips = new Repertoire(c); this.body = new Build(rig, (i) => anim.bones[i], c.pivot, c.radius); this.pose = new Pose(this.body); this.was = new Pose(this.body); this.join = new Join(this.body); this.climb = new Climb(this.body.size.hip / 0.932); this.hands = new Hands(FINGERS, (n) => { const i = rig.index.get(n); return i === undefined ? undefined : anim.bones[i] }, c.pivot)
+    const { anim, rig } = c; this.clips = new Repertoire(c); this.body = new Build(rig, (i) => anim.bones[i], c.pivot, c.radius, c.g.assets.model(c.modelName).root); this.pose = new Pose(this.body); this.was = new Pose(this.body); this.join = new Join(this.body); this.climb = new Climb(this.body.size.hip / 0.932); this.hands = new Hands(FINGERS, (n) => { const i = rig.index.get(n); return i === undefined ? undefined : anim.bones[i] }, c.pivot)
     this.limbs = new Limbs(this.body, (at, up, down, g) => { const P = c.g.physics, h = P.ground(at.x, at.z, at.y + up, c); if (!h || h.y < at.y - down) return false; const on = gripOn(h.entity, 'point', 'flat', _v.set(at.x, h.y, at.z), h.normal); g.host = on.host; copy(g.at, on.at); copy(g.out, on.out); return true }, palmsOf(c.pivot, c.g.assets.meta('model', c.modelName)?.sockets, [this.body.bones[B.handL], this.body.bones[B.handR]], (n) => { const i = rig.index.get(n); return i === undefined ? undefined : anim.bones[i] }))
     let neck = this.body.hip.y; for (const i of [B.spine, B.middle, B.chest, B.neck, B.head]) neck += this.body.off[i * 3 + 1]; this.crown = (this.springs.upright = c.mover.s.height) - neck
     this.age = c.id * 1.37 % 7; const pose = anim.pose.bind(anim); if (c.nerves || !this.body.whole || !this.clips.get('idle') || !this.clips.get('walk')) this.old = new ShowToday(c)
@@ -152,8 +152,9 @@ export class Poser implements Look {
   private clear(p: Pose, q: Cue) {
     const { G, P } = p, { size, toe } = this.body, h = size.hip, n = q.floor.out, c = Math.cos(q.yaw), s = Math.sin(q.yaw), lies = q.on === 'ground' || q.on === 'down', nx = lies ? n.x * c - n.z * s : 0, ny = lies ? n.y : 1, nz = lies ? n.x * s + n.z * c : 0
     if (q.on === 'ground') for (const [i, f] of TOES) flatten(G, i, nx, ny, nz, this.limbs.all[f].held ? 0 : (P[i * 3 + 1] - toe) / (0.1 * h))
-    const floor = q.on === 'air' ? q.landing && q.landing.y < q.pos.y + 0.02 ? q.landing.y - q.pos.y : -9 : lies ? 0 : -9, sx = nx / ny, sz = nz / ny; if (floor < -h || Math.min(P[10], P[16] - 0.1 * h) > floor + 0.5 * h && (q.going || Math.min(P[KNEES[0]], P[KNEES[1]]) > floor + 0.2 * h)) return
-    let up = 0; for (const [i, r] of BALLS) up = Math.max(up, below(floor, sx, sz, P, i * 3) + r * h); const over = 2 * (G[20] * G[20] + G[22] * G[22]) - 1 /* 1: he stands on his head, 0: he lies; on toys that is a big one */; up = Math.max(up, below(floor, sx, sz, P, 15) + 0.1 * h + 0.09 * h * over + (0.5 + 0.5 * over) * Math.max(0, this.crown - 0.27 * h)); if (up > 0) for (let i = 1; i < P.length; i += 3) P[i] += up
+    const floor = q.on === 'air' ? q.landing && q.landing.y < q.pos.y + 0.02 ? q.landing.y - q.pos.y : -9 : lies ? 0 : -9, sx = nx / ny, sz = nz / ny; if (floor < -h) return
+    let up = 0; for (const i of THICK) up = Math.max(up, below(floor, sx, sz, P, i * 3) + this.body.thick(G, i, -nx, -ny, -nz)); if (up > 0) for (let i = 1; i < P.length; i += 3) P[i] += up
+    else if (Math.min(P[10], P[16] - 0.1 * h) > floor + 0.5 * h && (q.going || Math.min(P[KNEES[0]], P[KNEES[1]]) > floor + 0.2 * h)) return
     let deep = 0; for (const [a, r, aside] of LIMBS) {
       const j = (a + 1) * 3, e = (a + 2) * 3, arm = a < B.thighL, ball = arm ? -h : below(floor, sx, sz, P, e + 3) + toe /* heel up, that is the lowest */, short = Math.max(below(floor, sx, sz, P, e) + r * h, (ball + Math.sqrt(ball * ball + 2.5e-3 * h * h)) / 2 - 0.01 * h), sag = below(floor, sx, sz, P, j) + 0.05 * h
       if (short > 0 || sag > 0) { const o = a * 3, up = Math.max(0, short); if (sag > 0) lift(P, o, j, e, up, sag, Math.sign(aside)); else _v.set(P[j] - P[o], P[j + 1] - P[o + 1], P[j + 2] - P[o + 2]); reach(p, a, P[e], P[e + 1] + up, P[e + 2], _v.x, _v.y, _v.z, true); if (!arm) p.hang(a + 3) }
@@ -274,8 +275,8 @@ export class Poser implements Look {
 }
 /** How high his knees are, in the places of a pose. */
 const KNEES = [(B.thighL + 1) * 3 + 1, (B.thighR + 1) * 3 + 1]
-/** The trunk as balls about its joints, and the limbs with their sides: how thick each is, in heights of the hips. */
-const AIMS = [B.spine, B.chest, B.head], TOES = [[B.toeL, 'footL'], [B.toeR, 'footR']] as const, BALLS = [[B.hips, 0.11], [B.middle, 0.1], [B.chest, 0.1]] as const, LIMBS = [[B.armL, 0.035, 1], [B.armR, 0.035, -1], [B.thighL, 0.075, 0.5], [B.thighR, 0.075, -0.5]] as const
+/** The limbs with their sides: how thick each is, in heights of the hips. */
+const AIMS = [B.spine, B.chest, B.head], TOES = [[B.toeL, 'footL'], [B.toeR, 'footR']] as const, LIMBS = [[B.armL, 0.035, 1], [B.armR, 0.035, -1], [B.thighL, 0.075, 0.5], [B.thighR, 0.075, -0.5]] as const
 const standing = new WeakMap<Table, boolean>()
 /** Is this a clip for somebody who stands: does he neither go in it, nor kneel, fall or turn over? high: how high the hips of this family are at rest, in the numbers of a table. */
 function stays(T: Table, high: number): boolean {
