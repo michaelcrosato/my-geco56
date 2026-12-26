@@ -22,14 +22,14 @@ git worktree add ../motion-air handoff/motion-air
 | `motion-air` | jumps in chains, flips, dives, rolls, landings, with their stations in the Playground | nearly done, tests written |
 | `motion-walls` | wall runs and jumps, ledges, ladders, cliffs, bars, ropes, rails, vaults | nearly done |
 | `motion-hands` | hands on what one uses: doors, levers, chests, carrying, tools and work, sitting, lying | nearly done |
-| `motion-world` | what the world does to him: wind, ice, mud, coals, blows, water, squeezing through | nearly done |
+| `motion-world` | what the world does to him: wind, ice, mud, coals, blows, water, squeezing through | done, reported finished by its builder |
 | `motion-habits` | what he does by himself: looks, breath, a hand along the wall, signs of cold and of tiredness | nearly done |
 | `motion-camera` | the camera from behind (tunnels, walls, falls) and `controls: ['hero']`, the whole set of buttons on every device | nearly done |
 | `n-eyes` | an art director's comparison of every example with the old engine, small mends of looks | nearly done |
 | `k-city` | cities that live: traffic that gives way, walkers, police | only begun |
 | `w-houses` | houses with an outside: roofs, fronts, windows that glow ([picture of what is wrong](plans/house-from-outside.jpg)) | begun, first roofs |
 
-**Join the motion lanes first, and in this order**: `motion`, `motion-camera`, `motion-world`, `motion-air`, `motion-walls`, `motion-hands`, `motion-habits`. They all touch `engine/char/motion/` (`limbs.ts`, `poser.ts`, `stances.ts`, `knobs.ts`), the lists of stations in `examples/playground` and `engine/needs/lines.json`. After each: `npm run gen`, `npx tsc -p tsconfig.json --noEmit`, then the `tests/motion-*.test.mjs`. When the look has changed on purpose: `RECORD=all node --test tests/motion-face.test.mjs`, and `face` and `rules` must stay as they were unless a rule was meant to change. Then look at strips (`node tools/strip.mjs --yard <station>`) and play the Playground.
+**Join the motion lanes first, and in this order**: `motion`, `motion-camera`, `motion-world`, `motion-air`, `motion-walls`, `motion-hands`, `motion-habits`. They all touch `engine/char/motion/` (`limbs.ts`, `poser.ts`, `stances.ts`, `knobs.ts`), the lists of stations in `examples/playground` and `engine/needs/lines.json`. Tried against this branch on 26 December, one by one: `motion-hands`, `n-eyes`, `k-city` and `w-houses` join without a clash; the others clash in a few places of `poser.ts`, `law.ts`, `drive.ts`, `runner.ts`, `entity.ts`, `lively.ts`, `docs/heroes.md`, `tests/motion-runs.json` (record it anew) and in `engine/generated/` (make it anew with `npm run gen`). After each: `npm run gen`, `npx tsc -p tsconfig.json --noEmit`, then the `tests/motion-*.test.mjs`. When the look has changed on purpose: `RECORD=all node --test tests/motion-face.test.mjs`, and `face` and `rules` must stay as they were unless a rule was meant to change. Then look at strips (`node tools/strip.mjs --yard <station>`) and play the Playground.
 
 ## What was planned next
 | Plan | Brief for an agent |
