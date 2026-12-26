@@ -9,7 +9,7 @@ const RIGHT = -Math.PI / 2, LEFT = Math.PI / 2, BACK = Math.PI
 
 export const lawn: Station[] = [
   station({ id: 'ring', at: [0, 0], from: [0, -9], post: [-3.6, -8], sign: 'The lawn', moves: ['go', 'roll', 'jump', 'dash', 'skid', 'air_jump', 'breath'],
-    say: 'A little push and you tiptoe, a full one and you run. Hold [sprint] and throw yourself round.', show: 'creep 1.2, walk 0.8, run 0.7, sprint 0.8, back+sprint 0.9, left+sprint 0.6, jump 0.25, until land, roll, run 0.7, stop 0.6' }),
+    say: 'A little push and you tiptoe, a full one and you run. Hold [sprint] and throw yourself round.', show: 'creep 1.2, walk 0.8, run 0.7, sprint 0.8, back+sprint 0.9, left+sprint 0.6, jump 0.25, until land, run 0.45, roll, run 0.7, stop 0.6' }),
 
   station({ id: 'trail', at: [19, -17], face: LEFT, from: [-10, 1.88], post: [-9.4, -0.3], sign: 'The long wall', moves: ['trail'], show: 'sprint 2.6, stop 0.5',
     build(y) {
@@ -30,7 +30,7 @@ export const lawn: Station[] = [
       watch(y, e)
     } }),
 
-  station({ id: 'drops', at: [-18, -3], face: RIGHT, from: [6.4, -3], post: [5.4, -5.6], sign: 'Drops', moves: ['land_roll', 'land_hard', 'fall'], say: 'Five heights to come down from, with the stick and without.', show: 'run 0.2, jump 0.3, until land, jump 0.3, until land, jump 0.4, until land, left+run 0.6, until land, run 0.3, stop 0.7',
+  station({ id: 'drops', at: [-18, -3], face: RIGHT, from: [6.4, -3], post: [5.4, -5.6], sign: 'Drops', moves: ['land_roll', 'land_hard', 'fall'], say: 'Five heights to come down from, with the stick and without.', show: 'run 0.2, jump 0.3, until land, stop 0.1, run 0.14, jump 0.3, until land, stop 0.1, run 0.14, jump 0.4, until land, left+run 0.5, ahead+run 0.7, until land, run 0.3, stop 0.7',
     build(y) {
       // Five blocks round a corner, each a jump higher than the last: .7, 1.4, 2.7, 3.8 and the tower in the middle.
       const at = [[3, -3], [0, -3], [-3, -1.5], [-1.5, 3], [0, 0]] as const, size = [[3, 3], [3, 3], [3, 6], [6, 3], [3, 3]] as const
