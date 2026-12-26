@@ -228,8 +228,9 @@ export class Chooser {
   /** On another card: everything is sent again. */
   start() {
     const { gpu } = this, U = GPUBufferUsage; if (gpu.card.kind !== 'webgpu') return; const make = (label: string, size: number, usage: number) => gpu.device.createBuffer({ label, size, usage: usage | U.STORAGE | U.COPY_DST })
-    this.blank = gpu.pictures.sheet('nothing is hidden', 1, 1, 'rg32float', { hard: true }); this.deep.value = this.blank; this.on = { ranks: make('neighbours', this.ranks.byteLength, 0), plan: make('plan', this.plan.byteLength, 0), args: make('how many to draw', this.args.byteLength, U.INDIRECT | U.COPY_SRC), picked: make('whom to draw', 65536 * 4, U.VERTEX) }; this.news = [0, this.ranked]; this.back = undefined; this.asking = false; if (this.work) this.make()
+    this.blank = gpu.pictures.sheet('nothing is hidden', 1, 1, 'rg32float', { hard: true }); this.deep.value = this.blank; this.on = { ranks: make('neighbours', this.ranks.byteLength, 0), plan: make('plan', this.plan.byteLength, 0), args: make('how many to draw', this.args.byteLength, U.INDIRECT | U.COPY_SRC), picked: make('whom to draw', 65536 * 4, U.VERTEX) }; this.news = [0, this.ranked]; this.back = this.ear(this.args.byteLength); this.asking = false; if (this.work) this.make()
   }
+  /** Where the card tells how much it drew. */ private ear(size: number) { return this.gpu.device.createBuffer({ label: 'what the card said', size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) }
   /** Can the card be asked now? */ get able() { return !!this.work?.ready }
   /** Room for the numbers of so many copies. */
   space(n: number): number { const f = this.spare.get(n)?.pop(); if (f !== undefined) return f; const at = this.ranked; this.ranked += n; if (this.ranked > this.ranks.length) { const b = new Uint32Array(this.ranked * 2); b.set(this.ranks); this.ranks = b } return at }
@@ -282,7 +283,7 @@ export class Chooser {
   }
   /** Asks the card now and then how much it drew and how much of it was hidden. */
   listen(e: GPUCommandEncoder): (() => void) | undefined {
-    if (!this.work || this.asking || this.calls === HEAD) return; const { gpu, on, past, guess } = this, size = this.calls * 4; if (!this.back || this.back.size < size) { if (this.back) gpu.pictures.later(this.back); this.back = gpu.device.createBuffer({ label: 'what the card said', size: size * 2, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) } const { back } = this; e.copyBufferToBuffer(on.args, 0, back, 0, size); this.asking = true
+    if (!this.work || this.asking || this.calls === HEAD) return; const { gpu, on, past, guess } = this, size = this.calls * 4; if (this.back!.size < size) { gpu.pictures.later(this.back!); this.back = this.ear(size * 2) } const back = this.back!; e.copyBufferToBuffer(on.args, 0, back, 0, size); this.asking = true
     return () => void back.mapAsync(GPUMapMode.READ, 0, size).then(() => { const d = new Uint32Array(back.getMappedRange(0, size)); let n = 0; const known = !!past; for (let i = HEAD; i < d.length; i += CALL) n += d[i] / 3 * d[i + 1]; this.said.drawn = n; this.said.hidden = d[0]; if (n && guess) this.share = Math.min(2, n / guess); if (known) this.pays = d[0] > 4e4 || d[0] > n * 0.2; back.unmap(); this.asking = false }, () => { this.asking = false })
   }
 }
