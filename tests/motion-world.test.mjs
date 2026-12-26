@@ -82,7 +82,7 @@ test('water: he wades slower the deeper it is, swims, is carried off by a curren
     // Against the edge, and up; at the edge with a press.
     await put(0, 3.5, 17); await top(); out.out = await go(140, 0, 1); out.stands = [h.pos.y, h.pos.z]; await put(0, 3.5, 18.9); await top(); h.yaw = 0; out.press = await go(4, 0, 0, [], ['jump'])
     // Crashing down he is caught by it as well.
-    await put(0, 9, 10); h.mover.grounded = false; await go(40, 0, 0, [], []); await go(1, 0, 0, ['crouch'], ['crouch']); out.crash = await go(90, 0, 0); out.held = h.pos.y > 0.5
+    await put(0, 16, 10); out.crash = [...await go(3, 0, 0, ['crouch'], ['crouch']), ...await go(90, 0, 0)]; out.held = h.pos.y > 0.5
     await put(120, 2.9, 0); await top(); const z = h.pos.z; await go(60, 0, 0); out.drift = h.pos.z - z; await go(60, 0, -1, ['sprint']); const w = h.pos.z; await go(60, 0, -1, ['sprint']); out.against = h.pos.z - w; return out`)
   assert.deepEqual(r.wade, ['go']); assert.ok(r.slow > 2.4 && r.slow < 4.2, `wading at ${r.slow}`); assert.ok(r.feet.includes('plunge_in') && r.feet.includes('sink'), `${r.feet}`); near(r.floats, 3.54, 0.04, 'at the surface'); near(r.swims, 2.86, 0.1, 'breast stroke'); near(r.crawls, 4.12, 0.15, 'crawl')
   assert.ok(r.head.includes('dive') && r.head.includes('dive_in'), `${r.head}`); assert.ok(r.flat.includes('belly_flop'), `${r.flat}`); assert.ok(r.down.includes('sink') && r.deep < 0.7, `down to ${r.deep}`); assert.ok(r.up > r.deep + 1, `up to ${r.up}`); assert.ok(r.kick.includes('kick_up') && r.kick.includes('breach'), `${r.kick} from ${r.from}`)

@@ -9,7 +9,7 @@ const RIGHT = -Math.PI / 2, LEFT = Math.PI / 2, BACK = Math.PI
 
 export const lawn: Station[] = [
   station({ id: 'ring', at: [0, 0], from: [0, -9], post: [-3.6, -8], sign: 'The lawn', moves: ['go', 'roll', 'jump', 'dash', 'skid', 'air_jump', 'breath'],
-    say: 'A little push and you tiptoe, a full one and you run. Hold [sprint] and throw yourself round.', show: 'creep 1.2, walk 0.8, run 0.7, sprint 0.8, back+sprint 0.9, left+sprint 0.6, jump 0.25, until land, roll, run 0.7, stop 0.6' }),
+    say: 'A little push and you tiptoe, a full one and you run. Hold [sprint] and throw yourself round.', show: 'creep 1.2, walk 0.8, run 0.7, sprint 0.8, back+sprint 0.9, left+sprint 0.2, jump 0.25, until land, roll, run 0.5, stop 0.6' }),
 
   station({ id: 'trail', at: [19, -17], face: LEFT, from: [-10, 1.88], post: [-9.4, -0.3], sign: 'The long wall', moves: ['trail'], show: 'sprint 2.6, stop 0.5',
     build(y) {

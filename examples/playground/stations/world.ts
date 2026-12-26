@@ -6,8 +6,11 @@ import { station, type Station, type Yard } from '../yard'
 
 const RIGHT = -Math.PI / 2, LEFT = Math.PI / 2, BACK = Math.PI, RED = '#e23c28', CREAM = '#f6f3ea', STEEL = '#aab2ba', WOOD = '#8a5f38', GOLD = '#ffb400'
 type Place = readonly [number, number, number]
-/** Whoever is played, and where he is, seen from a place of the yard. */
-const near = (y: Yard, [x, h, z]: Place) => { const e = y.g.player.entity as Character | undefined, o = y.to(x, h, z); return e?.alive ? { e, x: e.pos.x - o[0], y: e.pos.y - o[1], z: e.pos.z - o[2] } : undefined }
+/** Whoever is played, or his double if that one is nearer, and where he is, seen from a place of the yard. */
+function near(y: Yard, [x, h, z]: Place) {
+  const o = y.to(x, h, z), far = (e?: Character) => e?.alive ? Math.hypot(e.pos.x - o[0], e.pos.z - o[2]) : Infinity, a = y.g.player.entity as Character | undefined, b = y.g.state.double as Character | undefined, e = far(b) < far(a) ? b : a
+  return e?.alive ? { e, x: e.pos.x - o[0], y: e.pos.y - o[1], z: e.pos.z - o[2] } : undefined
+}
 
 export const world: Station[] = [
   // ---- narrow places ----
