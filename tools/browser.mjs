@@ -84,9 +84,14 @@ async function launch() {
     const name = await p.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null), i = a?.info; return i ? i.isFallbackAdapter ? 'software' : [i.vendor, i.architecture, i.description].filter(Boolean).join(' ') || 'graphics card' : '' }), soft = /software|swiftshader|llvmpipe/i.test(name)
     const good = name && !(soft && args !== SOFT) && (!x.flat || await Promise.race([p.evaluate(proof).catch(() => false), new Promise((r) => setTimeout(() => r(false), 20000 * busy()).unref())])); await p.close(); if (!good) { await b.close(); continue }
     b.gpu = soft ? 'software' : name; if (!own) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify({ ...x, args, gpu: b.gpu, mesa: soft ? mesa() : undefined, lean: x.keeps ? drivers(exe)[i + 1]?.exe : undefined })) } return b
-  } catch (e) { last = String(e).split('\n')[0]; await b?.close().catch(() => {}) } }
+  } catch (e) { last = /shared libraries/.test(last) ? last : String(e?.message ?? e); await b?.close().catch(() => {}) } }
   if (exes.length && !last && process.env.GECO_GPU === 'card') throw new UsageError('No browser here reaches a graphics card.', 'Leave out GECO_GPU=card: then the processor draws.')
-  throw new UsageError(exes.length ? `A browser was found but did not start: ${last}` : 'No browser was found.', 'Run ./setup once; it installs one.')
+  throw exes.length ? new UsageError(...unwilling(last)) : new UsageError('No browser was found.', 'Run ./setup once; it installs one.')
+}
+/** Why a browser did not start, and what helps. The first line of what Playwright tells never says it; what the program said on its way out does. */
+export function unwilling(text) {
+  const lib = /loading shared libraries: ([^:\s]+)/.exec(text)?.[1], said = /^\[pid=\d+\]\[err\] (.*)/m.exec(text)?.[1] ?? text.split('\n')[0]
+  return lib ? [`A browser is here, but this system lacks what it needs: ${lib} and perhaps more.`, `As root: node ${path.relative(process.cwd(), path.join(ROOT, 'node_modules/playwright-core/cli.js'))} install-deps chromium. Then ./setup again.`] : [`A browser was found but did not start: ${said.slice(0, 300)}`, 'Run ./setup once; it installs one that fits this system. GECO_BROWSER=/path/to/chrome takes another one.']
 }
 let over = false
 export async function closeBrowser(end) { if (end) over = true; const b = shared; shared = undefined; await (await b?.catch(() => null))?.close() }

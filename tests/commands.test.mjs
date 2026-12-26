@@ -6,7 +6,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { buildGame, findGame, ROOT, whole } from '../tools/build.mjs'
-import { candidates, closeBrowser, openGame } from '../tools/browser.mjs'
+import { candidates, closeBrowser, openGame, unwilling } from '../tools/browser.mjs'
 import { unseenPlay } from '../tools/check.mjs'
 import { plain } from '../tools/config.mjs'
 import { refused } from '../tools/run.mjs'
@@ -30,6 +30,10 @@ test('what the system refuses is told as that and not as a fault of the game, an
   assert.match(refused({ code: 'ENOSPC' }), /^The disk is full[\s\S]*Fix: Make room/); assert.match(refused({ code: 'EROFS', path: path.join(process.cwd(), 'a/b.html') }), /^This may not be written \(a[\\/]b\.html\)/); assert.equal(refused(new Error('mine')), undefined)
   const dir = make(''), file = path.join(dir, 'taken'); fs.mkdirSync(path.join(file, 'full'), { recursive: true }); assert.throws(() => whole(file, 'x'.repeat(1000))); assert.deepEqual(fs.readdirSync(dir).sort(), ['main.ts', 'taken'], 'half a file is gone again')
   const server = http.createServer(() => {}); await new Promise((r) => server.listen(0, r)); const { port } = server.address(), { out, code } = await geco('serve', 'starter', '--port', String(port)); server.close(); assert.equal(code, 1); assert.match(out, new RegExp(`^Port ${port} is taken\\.\\n {2}Fix: .*--port ${port + 1}`))
+})
+test('a browser that does not start says why, and what helps', () => {
+  const log = (err) => `browserType.launch: Target page, context or browser has been closed\nBrowser logs:\n\n<launching> /x/chrome --headless\n<launched> pid=7\n[pid=7][err] ${err}\nCall log:\n`
+  assert.match(unwilling(log('/x/chrome: error while loading shared libraries: libnss3.so: cannot open shared object file: No such file or directory')).join('\n'), /lacks what it needs: libnss3\.so[\s\S]*install-deps chromium/); assert.match(unwilling(log('/x/chrome: cannot execute binary file'))[0], /did not start: \/x\/chrome: cannot execute binary file/); assert.match(unwilling('EROFS: read-only file system')[0], /EROFS/)
 })
 test("the browser that ./setup has fetched is found on every system", () => {
   const dir = path.join(make(''), 'browsers'), was = process.env.PLAYWRIGHT_BROWSERS_PATH, all = ['chrome-linux64/chrome', 'chrome-linux-arm64/chrome', 'chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing', 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing', 'chrome-win64/chrome.exe', 'chrome-headless-shell-linux-arm64/chrome-headless-shell']

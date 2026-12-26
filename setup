@@ -26,8 +26,9 @@ else
 fi
 
 # 2. Libraries, exactly as locked, and for this system: a folder may have been filled on another one. A linked folder belongs to another checkout: npm ci would empty it there.
+whole() { local s; s=$(node -p 'process.platform + "-" + process.arch'); [ ! package-lock.json -nt node_modules/.package-lock.json ] && [ -d "node_modules/@esbuild/$s" ] && [ -d "node_modules/@typescript/typescript-$s" ]; }
 if [ -L node_modules ] && [ -d node_modules ]; then :
-elif [ package-lock.json -nt node_modules/.package-lock.json ] || [ ! -d "node_modules/@esbuild/$(node -p 'process.platform + "-" + process.arch')" ]; then say "Installing libraries …"; npm ci --no-audit --no-fund --loglevel=error || die "npm could not install the libraries" "check the network, then run ./setup again"; fi
+elif ! whole; then say "Installing libraries …"; npm ci --no-audit --no-fund --loglevel=error || die "npm could not install the libraries" "check the network, then run ./setup again"; fi
 
 # 3. A browser that can draw: one that is here already, or a private copy in .tools
 if ! node tools/doctor.mjs --quiet; then

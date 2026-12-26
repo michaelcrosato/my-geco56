@@ -107,7 +107,7 @@ export async function check(args, flags) {
   // Types take two seconds, a run minutes, and a wrong call mostly stops it: nobody waits for that.
   const types = game.html ? [] : await typed(game, flags.anyway ? 12 : 25); if (types.length && !flags.anyway) { process.exitCode = 1; console.log(`NOT READY: the game was not run, because wrong types mostly stop it sooner or later. Correct them and check again; with --anyway it runs as it is.`); return }
   const testing = files.length ? buildGame(game, { tests: files }).catch((e) => e) : undefined, [b] = await Promise.all([buildGame(game), hint()])
-  for (const w of b.warnings) notes.push(w)
+  if (types.unknown) notes.push(types.unknown); for (const w of b.warnings) notes.push(w)
   let hands = ownHands(b); const found = [], shots = [], all = [], audits = [], note = (what, fix) => { if (!(b.finished || hands) || !/never calls g\.win|There is no music/.test(what) && !(b.config?.controls === false && /uses its own listeners/.test(what))) notes.push(fix ? `${what}\n  Fix: ${fix}` : what) }, scene = String(flags.scene ?? 'play')
   const audit = async (s, label, when, more = {}) => { audits.push([label, when, { ...await s.page.evaluate(() => window.__gecoAudit()), faint: await faint(s.page), stand: when === 'title' ? null : await stand(s.page), ...more }]) }
   /** One device. A page that the system has ended is opened once more. */ const visit = (v, started) => twice(async () => { const open = []; try { return await look(v, started, open) } finally { for (const s of open) await s.close() } })
