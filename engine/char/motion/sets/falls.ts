@@ -78,15 +78,15 @@ export const falls: MoveSet = {
   // ---- walls and kerbs ----
   // Flat against it for a moment, then down on his seat.
   bonk: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.8, say: text`Dive or leap into a wall. [jump] at once kicks you off it.`, cut: { ...THROWN, jump: 0.1 }, then: { land: 'dazed' },
-    begin: (b: Body) => nears(b, true), step: (b) => sticks(b as Body, true, 1.7), look: { face: 'pain', stance: 'bonk', palm: 'flat', feet: 'free', join: 0.12 } },
+    begin: (b: Body) => nears(b, true), step: (b) => sticks(b as Body, true, 1.7), look: { face: 'pain', stance: 'bonk', palm: 'flat', feet: 'free', join: 0.15 } },
   slumped: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.8, say: text`Thrown against a wall.`, cut: { ...THROWN, jump: 0.1 }, then: { land: 'dazed' },
-    begin: (b: Body) => nears(b, false), step: (b) => sticks(b as Body, false, 0.2), look: { face: 'pain', stance: 'slumped', palm: 'flat', feet: 'free', join: 0.12 } },
+    begin: (b: Body) => nears(b, false), step: (b) => sticks(b as Body, false, 0.2), look: { face: 'pain', stance: 'slumped', palm: 'flat', feet: 'free', join: 0.15 } },
   dazed: { of: 'falls', like: 'crouch', on: 'down', tall: 0.5, say: text`Stars round your head. [jump] and you are up again.`, beats: { sit: 0.16, see: 0.7 }, safe: [0, 0.5], cut: { jump: 0.04, roll: 0.04, hit: false, world: false }, then: { time: 'get_up', left: 'fall' },
     begin: thud, step: (b) => { b.glide(13); return b.t > 0.3 && b.pad.push > 0.3 ? 'get_up' : undefined }, look: { face: 'dazed', stance: 'dazed', palm: 'flat', feet: 'free' } },
   // His legs go on and catch him: it costs a little speed and no say.
   stumble: { of: 'falls', like: 'run', say: text`Run over something that trips you, or land hard with the stick held.`, starts: { world: 'ground' }, stride: 1.1, beats: { trip: 0.2, catch: 0.28 }, open: 'trip', cut: { ...FREE, stick: false }, then: { left: 'fall' },
     when: (b: Body) => !pushed(b) || b.speed < 0.6 * b.e.speed ? 'too slow for it' : b.hard > 0.7 && b.hard < 1 ? undefined : b.m.ground?.is('trips') ? b.since('stumble') < 0.1 ? 'he has just stumbled' : undefined : 'nothing trips him',
-    begin: (b: Body) => { b.e.g.sfx?.('skid', { at: b.e, volume: 0.25 }); b.e.g.fx?.('step', b.pos, { amount: 1.2 }); b.jolt('trip', 1, b.vel) }, step: (b) => b.go(0.85), look: { face: 'shock', clip: 'idle_calm', stance: 'stumble', part: 'upper' } },
+    begin: (b: Body) => { b.e.g.sfx?.('skid', { at: b.e, volume: 0.25 }); b.e.g.fx?.('step', b.pos, { amount: 1.2 }); b.jolt('trip', 1, b.vel) }, step: (b) => b.go(0.85), look: { face: 'shock', clip: 'idle_calm', stance: 'stumble', part: 'upper', join: 0.2 } },
   // ---- ice, steep hills, hot ground ----
   // Ice takes him where he was going, whatever the stick says: he stands on it like somebody on a tray, and may leave at any time.
   slip: { of: 'falls', like: 'run', say: text`On ice, turn or let go of the stick: you slide on. On oil, at a sprint, better not.`, starts: { world: 'ground' }, stride: 0.5, cut: FREE, then: { left: 'fall' },

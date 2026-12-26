@@ -162,6 +162,11 @@ export class Limbs {
     this.hands = [new Hand('handL', B.armL, 1, palm(0)), new Hand('handR', B.armR, -1, palm(1))]; this.all = { handL: this.hands[0], handR: this.hands[1], footL: this.feet[0], footR: this.feet[1] }
   }
   /** Forgets where everything was. */
+  /** He has another heading at once, so many radians to his left. What hands remember stays where it was in the world. */
+  turned(turn: number) {
+    _q.setFromAxisAngle(UP, -turn); _r.copy(_q).invert()
+    for (const h of this.hands) { h.wrist.applyQuaternion(_q); h.asked.applyQuaternion(_q); h.speed.applyQuaternion(_q); h.pace.applyQuaternion(_q); h.rest.x.applyQuaternion(_q); h.rest.v.applyQuaternion(_q); h.drawn.premultiply(_q); h.turn.premultiply(_q).multiply(_r) }
+  }
   clear() { for (const f of this.feet) f.clear(); for (const h of this.hands) h.clear(); this.help.set(0, 0, 0); this.sway.set(0, 0, 0); this.low = this.sunk = this.sinks = this.ahead = this.steep = 0; this.marks = 0; this.tick = -1; this.blank = true }
 
   /** Lowers the hips once for all four, then heel, reach, wrist. alpha: how far the picture is between the step before and this one; on: what he is on by then, for he may land only at the end of it. */
@@ -224,8 +229,10 @@ export class Limbs {
   }
   /** On steps and stones it is picked up over what is really there: under its ball, a little ahead of that, and under its heel. */
   private pick(f: Foot, heel: Vector3, least: number, soon: boolean, dt: number) {
+    // Who slides down a slope has his feet far ahead of him: they lie on it as long as it goes on, and then on what comes.
+    const slides = f.mode === SLIDE, sunk = slides ? Math.max(0, this.under(f, _b, SLIDE) + f.sole * this.s - _b.y) : 0; _b.y += sunk; heel.y += sunk; f.ankle.y += sunk
     const ball = _b.y - f.sole * this.s, x = _b.x, z = _b.z, v = flat(f.speed.x, f.speed.z), far = soon || v < 0.5 ? 0 : 0.16 * this.k / v; let need = 0, now = 0
-    for (let i = 0; i < 3; i++) { const y = i > 1 ? heel.y : ball; if (!i && !far) continue; if (i > 1) _d.copy(heel); else _d.set(x + (i ? 0 : f.speed.x * far), y, z + (i ? 0 : f.speed.z * far)); if (!this.below(_d, 0.5 * this.k, 0.1, _way)) continue; const n = gripDrawn(_way, _d).y + least - y; need = Math.max(need, n); if (i) now = Math.max(now, n) }
+    for (let i = 0; i < 3; i++) { const y = i > 1 ? heel.y : ball; if (!i && !far) continue; if (i > 1) _d.copy(heel); else _d.set(x + (i ? 0 : f.speed.x * far), y, z + (i ? 0 : f.speed.z * far)); if (!this.below(_d, slides ? Math.max(0.5 * this.k, this.root.y - y + 0.1 * this.k) : 0.5 * this.k, 0.1, _way)) continue; const n = gripDrawn(_way, _d).y + least - y; need = Math.max(need, n); if (i) now = Math.max(now, n) }
     f.picked = Math.max(damp(f.picked, need, need > f.picked ? 55 : 14, dt), now); if (f.picked < 1e-4) f.picked = 0; _b.y += f.picked; heel.y += f.picked; f.ankle.y += f.picked
   }
   /** Where it came down, for the next. */
@@ -243,7 +250,7 @@ export class Limbs {
       const g = f.here, m = drawn(g), h = g.host, belt = (f.on || mode === STEP) && h && !('matrix' in h) ? h.data.belt as { x: number; z: number } | undefined : undefined; out(g, m, f.at.set(g.at.x, g.at.y, g.at.z), true); out(g, m, f.up.set(g.out.x, g.out.y, g.out.z), false)
       if (belt) { f.at.x += belt.x * dt; f.at.z += belt.z * dt; put(g.at, into(g, m, _a.copy(f.at), true)) }
     } else { f.at.copy(this.root); f.up.set(floor.x, floor.y, floor.z) }
-    if (f.on) { f.mid.copy(f.at); f.lie.copy(f.up); return } if (mode === SLIDE) { f.mid.copy(this.root); f.lie.set(floor.x, floor.y, floor.z); return }
+    if (f.on) { f.mid.copy(f.at); f.lie.copy(f.up); return } if (mode === SLIDE) { /* The slope that he lies along, which bends by and by; what comes up out of that lifts his feet. */ f.mid.copy(this.root); _d.set(floor.x, floor.y, floor.z); if (f.age > 0) f.lie.lerp(_d, 1 - Math.exp(-13 * dt)).normalize(); else f.lie.copy(_d); f.rough = true; return }
     // Where it comes down is known from its last footfall and his speed. One ray there; another only if he goes elsewhere.
     if (mode === GAIT) { const half = this.stand / Math.max(0.5, this.pace) / 2, go = half + left; by(_a.set(this.wide * (f.side ? -1 : 1), 0, 0), this.m, true); _a.x += now.vel.x * go; _a.z += now.vel.z * go; const v = flat(now.vel.x, now.vel.z) || 1, fore = this.falls ? this.falls[f.side] * this.s - v * half : this.fore * this.s; _a.x += now.vel.x / v * fore; _a.z += now.vel.z / v * fore; _a.x += now.vel.x / v * this.ahead; _a.z += now.vel.z / v * this.ahead } else _a.copy(S)
     if (f.gone) { f.free = true; f.mid.copy(f.at); f.lie.copy(f.up); return } const looks = u > 0.05 && (!f.asks || mode !== STEP && (!f.told && f.since > f.again || this.astray(f, _a.x, _a.z) > (f.rough || mode !== GAIT ? 0.05 : 0.15) * k)); if (f.free) { f.free = false; if (f.stood) f.from.copy(f.at); else f.from.set(S.x, level(f.at, f.up, S.x, S.z), S.z); const v = flat(now.vel.x, now.vel.z), d = v ? Math.max(0, (at.x - f.from.x) * now.vel.x + (at.z - f.from.z) * now.vel.z) / v : 0; for (let i = 0; i < 2; i++) f.lag[i] = f.from.y - this.behind(d, i > 0, v); f.from.sub(at) } this.plane(f, now, mode, left, S); if (!looks) return
