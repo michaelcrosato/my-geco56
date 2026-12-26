@@ -3,7 +3,7 @@
 The last session stopped because its allowance ran out, not because the work was done. This folder holds what it had in its hands. Delete it when nothing in it is needed any more.
 
 ## Where things stand
-- **Finished and in this branch**: the engine's own renderer on WebGPU with WebGL2 as the way out; TV support removed; challenges, sessions for 52in1, words in many languages, sliders, clips, controllers; missions, abilities, arenas, races without a road, stealth, actors and recordings, rest places, shells and grappling hooks, sieges; the new motion system with all its moves: running, stairs, jumps in chains, flips, dives, walls, ledges, ladders, ropes, bars, rails, doors, levers, carrying, sitting, work, blows, falls, ice, wind, water, and what he does by himself; the camera from behind and `controls: ['hero']`; the Playground with 66 stations and its lap. How it is all put together: [../notes/CONTRACT.md](../notes/CONTRACT.md).
+- **Finished, on this branch and in `main`**: the engine's own renderer on WebGPU with WebGL2 as the way out; TV support removed; challenges, sessions for 52in1, words in many languages, sliders, clips, controllers; missions, abilities, arenas, races without a road, stealth, actors and recordings, rest places, shells and grappling hooks, sieges; the new motion system with all its moves: running, stairs, jumps in chains, flips, dives, walls, ledges, ladders, ropes, bars, rails, doors, levers, carrying, sitting, work, blows, falls, ice, wind, water, and what he does by himself; the camera from behind and `controls: ['hero']`; the Playground with 66 stations and its lap. How it is all put together: [../notes/CONTRACT.md](../notes/CONTRACT.md).
 - **Unfinished**: two lanes that had only begun, each a branch of its own, packed into `lanes.bundle`; and what the plans below say.
 - **Tests**: GitHub runs all of them for every push: 12 jobs without a graphics card, 4 on a Mac with one, 1 in Firefox. The newest state that passed everything is named in the last section, and is what `main` holds.
 
@@ -31,16 +31,23 @@ git worktree add ../w-houses handoff/w-houses
 
 Both joined without a clash on 26 December, before the character's moves were in.
 
-## What was planned next
-| Plan | Brief for an agent |
-|---|---|
-| Flagship character, all of it: [plans/motion.md](plans/motion.md), and the first critic's list: [plans/motion-critic.md](plans/motion-critic.md) | `flows/motion-feel.js`: two critics with their menders, then the lap, docs, other bodies and sets one can swap in (`motion-stage-2-now.js` is how the six packages of moves were briefed) |
-| The wide world: [plans/wide.md](plans/wide.md) | `flows/wide-water.js` (water that carries, worlds of eight kilometres with maps, regions that burn and grow back), `wide-views.js` (mirrors, portals, light of hand-built rooms), `wide-cameras.js`, `wide-levels.js`, `wide-houses.js`, then `wide-fresh.js` |
-| Kits: [plans/kits.md](plans/kits.md), [plans/kits-three.md](plans/kits-three.md) | `flows/kits-two.js` (its last part, the cities), `kit-run.js` (endless runners), `kit-garden.js` (farms, fishing, days, a bag, placing), `kit-street.js` (belt brawlers) |
-| Bodies from code, `g.body` | `flows/flesh.js`, after the motion lanes are joined |
-| Doubters who prove and mend what tests do not ask | `flows/sceptics-two.js`, last of all |
+## What is left, in this order
+| | Plan | Brief |
+|---|---|---|
+| 1 | **The flagship character feels right.** Critics play him, menders smooth what they find; then the lap, his docs, other bodies, sets of moves one can swap in: [plans/motion.md](plans/motion.md), [plans/motion-critic.md](plans/motion-critic.md) | `flows/motion-feel.js` (`motion-stage-2-now.js` is how the moves were briefed) |
+| 2 | **The two lanes that had begun**: houses with an outside, cities that live | `flows/wide-houses.js`; `flows/kits-two.js`, its last part |
+| 3 | **The wide world**: water that carries, worlds of eight kilometres with maps, regions that burn and grow back; mirrors, portals, light of hand-built rooms; cameras; levels: [plans/wide.md](plans/wide.md) | `flows/wide-water.js`, `wide-views.js`, `wide-cameras.js`, `wide-levels.js`, then `wide-fresh.js`, which looks at all of it with fresh eyes |
+| 4 | **Kits for kinds of games without one**: endless runners, farms and life, belt brawlers: [plans/kits-three.md](plans/kits-three.md), rules for all kits in [plans/kits.md](plans/kits.md) | `flows/kit-run.js`, `kit-garden.js`, `kit-street.js` |
+| 5 | **Bodies from code**, `g.body`, on the skeleton of the flagship | `flows/flesh.js` |
+| 6 | **Doubters** prove and mend what tests do not ask; then the small faults below, names nobody uses, README and notes | `flows/sceptics-two.js` |
 
-The files in `flows/` are scripts for the Workflow tool of Claude Code. They name folders of the old machine (`/tmp/claude-0/…/scratchpad`, `/home/user/wt`): the first lines, `S`, `M` and `WT`, have to point to folders of yours, and `wt.sh` in this folder makes the worktrees they speak of. `MOTION.md`, `WIDE.md` and `KITS.md` are `plans/motion.md`, `wide.md` and `kits.md`. The plans they mention are in `plans/`; the reviews of the twenty finished games are private and were given to the owner as a file.
+What the renderer was built by: [plans/native.md](plans/native.md).
+
+The files in `flows/` are scripts for the Workflow tool of Claude Code; without it each is a good brief for single agents. Their first line names four places: `H` this folder, `P` the owner's private notes (unpack the zip there; nothing of it may get into this public repository), `S` a folder for pictures and trials, `WT` the worktrees. They were written one after the other during one day: what they call news is built by now, and where they and reality disagree, reality wins. Before the first one:
+```bash
+./setup && mkdir -p /tmp/geco/mac /tmp/geco/ci && pipeline/handoff/flows/wt.sh all
+```
+`tools/` holds small helpers; their first lines say how they are called. `why.sh <run> "<job>"`: why a job on GitHub failed. `verify.sh <commit> <tests…>`: proves a commit in a worktree of its own and records the runs anew. `clash.py <files…>`: what each side of a merge really changed, word by word, and `solve.py` to put both together. `compare.mjs`: old engine against new. `late.mjs`: shaders that come too late. `say.mjs`, `blindlive.mjs`: what goes wrong in an example. `cost.mjs`: what a picture costs. `sheet.py`: many pictures on one sheet.
 
 ## Worth knowing
 - **One machine with four cores is the limit, not the number of agents.** More than about six agents that test at once make each other wait and run out of memory. Let GitHub run the suite.
