@@ -136,8 +136,9 @@ fn tumble(a: vec3f) -> mat3x3f { let s = sin(a); let c = cos(a); return mat3x3f(
     if (B.w != 0.0) { let a = B.w * dt; let c = cos(a); let s = sin(a); let n = E3.xyz; let d = b.at - E1.xyz; b.at = E1.xyz + d * c + cross(n, d) * s + n * (dot(n, d) * (1.0 - c)); v = v * c + cross(n, v) * s + n * (dot(n, v) * (1.0 - c)); }
     if (E1.w == 1.0 && C.x > 0.0) { let t = b.age / b.life; let h = 1.0 - exp(-C.x * t * t * dt / max(0.04, 1.0 - t)); b.at = mix(b.at, E2.xyz, h); v *= 1.0 - h; }
     b.vel = v; if (ends == 0u) { continue; } let S = stopped(was, b.at, r, select(b.floor, -1e9, only), high, wet && !only); if (S.deep <= 0.0) { continue; } b.at += S.n * S.deep; let into = dot(v, S.n); if (into >= 0.0) { continue; }
-    let up = S.n.y > 0.45; if (ends == ${LANDS.gone}u || (ends == ${LANDS.ring}u && !up)) { b.age = b.life; } else if (ends == ${LANDS.ring}u) { b.what = doing(b.what, RINGS); b.vel = S.n; b.age = 0.0; b.life = 0.2 + 0.12 * q.x; }
-    else if (ends == ${LANDS.stain}u || (ends == ${LANDS.lie}u && up)) { b.what = doing(b.what, LIES); b.vel = S.n; }
+    let sea = select(b.floor, g.tide.x, high); let drowns = D.y <= 0.0 && (wet || (high && g.tide.y > 0.0)) && abs(b.at.y - sea - r) < 0.01; let lands = select(ends, select(${LANDS.gone}u, ${LANDS.ring}u, into < -2.0), drowns); // only what flutters floats
+    let up = S.n.y > 0.45; if (lands == ${LANDS.gone}u || (lands == ${LANDS.ring}u && !up)) { b.age = b.life; } else if (lands == ${LANDS.ring}u) { b.what = doing(b.what, RINGS); b.vel = S.n; b.age = 0.0; b.life = 0.2 + 0.12 * q.x; }
+    else if (lands == ${LANDS.stain}u || (lands == ${LANDS.lie}u && up)) { b.what = doing(b.what, LIES); b.vel = S.n; }
     else { // rough ground throws every one of them another way; what hardly jumps any more lies down
       let n = normalize(S.n + anyway(q.x, q.y) * 0.3); v = (v - S.n * into) * 0.8 + n * (-into * B.x * (0.6 + 0.8 * q.z)); b.turn += q.w * 3.0; b.vel = v; if (up && dot(v, v) < 0.35 * g.soft.w && -into < 1.2) { b.what = doing(b.what, LIES); b.vel = S.n; }
     }
