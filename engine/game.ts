@@ -1,6 +1,6 @@
 import { Object3D, Raycaster, Scene, Vector3 } from 'three'
 import { Clock, HZ, STEP, type Handle, type TweenOptions } from './core/time'
-import { Entity, misheard, type EntityEvent, type EntityOptions, type Shows } from './core/entity'
+import { Entity, misheard, unnumbered, type EntityEvent, type EntityOptions, type Shows } from './core/entity'
 import { check, fail, guard, report, reports, setReportClock, suggest, warn, legless } from './core/errors'
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
@@ -164,7 +164,7 @@ export class Game {
     const g = this as any, n = this.entities.length, there = new Set(this.scene.children), dice = this.rng.state, forget = this.clock.mark(), lists = [this.updates, this.frames, this.ends, this.render?.lamps ?? []] as unknown[][], long = lists.map((l) => l.length), { sfx, fx } = g
     if (sfx) g.sfx = () => sfx(false); if (fx) g.fx = Object.assign((name: string, _: unknown, o?: object) => fx(name, [0, -9e3, 0], { ...o, sfx: false, light: false, shake: false }), fx)
     try {
-      const given = make(), own = [given].flat(3).map((x: any) => x?._ob ?? x).filter((x) => x?.isObject3D) as Object3D[]
+      const given = unnumbered(make), own = [given].flat(3).map((x: any) => x?._ob ?? x).filter((x) => x?.isObject3D) as Object3D[]
       return this.render?.pipeline.foresee([...new Set([...this.entities.slice(n).filter((e) => !e.parent).map((e) => e._ob), ...this.scene.children.filter((o) => !there.has(o)), ...own, ...g.batches?.unseen() ?? [], ...g.herd?.unseen() ?? []])], this.render.rigs[0].three) ?? Promise.resolve()
     } finally {
       for (const e of this.entities.slice(n)) this._remove(e, true); for (const o of [...this.scene.children]) if (!there.has(o)) this.scene.remove(o)
