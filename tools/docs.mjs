@@ -23,15 +23,15 @@ function feet(body, done) {
 }
 
 // ---- Option lists and classes
-const optionLine = ([k, p]) => `  ${k}${p.optional ? '?' : ''}: ${inPlace(p.type)}${p.doc ? `   ${p.doc}` : ''}`
+/** What a call or an option takes, by name, where the list is short: whoever reads it need not ask again. */
+const takes = (sig, most = 10) => [...new Set([...sig.matchAll(/\b[A-Z]\w+(?:Options|Opts)\b/g)].map((m) => m[0]))].flatMap((n) => { const own = Object.entries(api().options[n]?.props ?? {}).filter(([, p]) => !p.from).map(([k]) => k); return own.length && own.length <= most ? [` { ${own.join(', ')} }`] : [] }).join('')
+const optionLine = ([k, p]) => `  ${k}${p.optional ? '?' : ''}: ${inPlace(p.type)}${takes(p.type, 6)}${p.doc ? `   ${p.doc}` : ''}`
 function optionList(name, done) {
   const o = api().options[name], title = name === 'GameConfig' ? 'game({ … })' : name; if (done.has(name)) return `${title}: above`
   done.add(name); const all = Object.entries(o.props), own = all.filter(([, p]) => !p.from), more = {}
   for (const [k, p] of all) if (p.from) (more[p.from] ??= []).push(k)
   return [`${title}:${o.doc && name !== 'GameConfig' ? ' ' + o.doc : ''}`, ...own.map(optionLine), ...Object.entries(more).map(([n, l]) => `  + ${n}${done.has(n) ? ' (above)' : ` (./geco docs ${n})`}: ${l.join(', ')}`)].join('\n')
 }
-/** What a call of a class takes, by name, where the list is short: whoever reads it need not ask again. */
-const takes = (sig) => [...new Set([...sig.matchAll(/\b[A-Z]\w+(?:Options|Opts)\b/g)].map((m) => m[0]))].flatMap((n) => { const own = Object.entries(api().options[n]?.props ?? {}).filter(([, p]) => !p.from).map(([k]) => k); return own.length && own.length < 11 ? [` { ${own.join(', ')} }`] : [] }).join('')
 const memberLine = (m, wide) => `  ${inPlace(m.sig)}${wide === true ? takes(m.sig) : ''}${m.doc ? `   ${m.doc}` : ''}`
 const alsoLine = (l) => l.length ? `\n  Also: ${l.map((m) => inPlace(m.sig)).join('; ')}` : ''
 function classBody(name) {
