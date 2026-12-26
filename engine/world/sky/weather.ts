@@ -140,7 +140,7 @@ class Swarm {
     const rig = this.g.render.rigs[0], cam = rig.three; if (this.want >= 0) this.amount += clamp(this.want - this.amount, -dt * 0.4, dt * 0.4); const on = this.amount > 0.002, far = rig.focus > 18; if (!on && !this.mesh && !this.fall) return
     if (this.r.card) { // near the eye the card moves them, as soon as it can
       const fx = this.g.fx?.system, ready = on && !!fx?.swarm.ready; if (!ready && on) this.dry(); if (ready) this.fall ??= fx.fall(`_${this.kind}`, { n: this.r.card, box: new Vector3(), ahead: 0, amount: 0 }, this.tint)
-      const f = this.fall; if (f) { const k = far ? rig.focus / 14 : 1; f.amount = on ? this.amount : 0; const { box, wide = box[0], ahead } = this.r; f.box.set(wide, box[1], wide).multiplyScalar(k); f.ahead = far ? rig.focus * 0.8 : Math.min(ahead + (wide - box[0]) / 3, Math.max(1, rig.focus * 1.4)); if (this.mesh) this.mesh.visible = false; return }
+      const f = this.fall; if (f) { const k = far ? rig.focus / 14 : 1; f.amount = on ? this.amount : 0; const { box, wide = box[0], ahead } = this.r; f.box.set(wide, box[1], wide).multiplyScalar(k); f.grow = k; f.ahead = far ? rig.focus * 0.8 : Math.min(ahead + (wide - box[0]) / 3, Math.max(1, rig.focus * 1.4)); if (this.mesh) this.mesh.visible = false; return }
     }
     const mesh = this.mesh ?? this.make(), x = mesh.material.uniforms, v = x.uVel.value as Vector3; mesh.visible = on; if (!on) return
     v.copy(wind).multiplyScalar(this.r.wind); v.y = this.r.fall * pull; this.move.addScaledVector(v, dt); x.uAmount.value = this.amount
