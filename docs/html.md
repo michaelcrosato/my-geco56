@@ -50,7 +50,7 @@ game({
 | `() => html` | written anew in another language and by `screen.redraw()`; `fill: (el) => …` runs each time, for a canvas |
 | `press: (key, player, device) => …` | hears every press first; true keeps it |
 
-One opened from another lies over it and hides it, the engine's too: `g.menu`, `g.ui.sheet` (rows: page `menus`), `g.ask`, `g.challenges.open()`. What is lit has the class `ui-on`. On upright, low and small screens the display has the classes `ui-tall`, `ui-short`, `ui-phone`.
+One opened from another lies over it and hides it until it closes, the engine's too: `g.menu`, `g.ui.sheet` (rows: page `menus`), `g.challenges.open()`. A question of `g.ask` leaves it in sight. What is lit has the class `ui-on`. On upright, low and small screens the display has the classes `ui-tall`, `ui-short`, `ui-phone`.
 
 An element that is there already: `const close = g.ui.nav.over(el, { back })`.
 
