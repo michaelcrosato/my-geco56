@@ -3,7 +3,7 @@
 import { Vector3 } from 'three'
 import type { Entity } from '../core/entity'
 import { check } from '../core/errors'
-import { clamp, TAU, toVec } from '../core/math'
+import { clamp, TAU, toVec, type Place } from '../core/math'
 import type { Telegraph } from '../fx/decals'
 import type { Autopilot, BotOptions } from './bots'
 import { radiusOf } from './body'
@@ -57,10 +57,11 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
   if (now > m.errT) { m.errT = now + g.range(0.5, 1.2); m.err = g.rng.bell() * (1 - k) * 0.75 }
 
   const mid = middle(), wind = F.wind(x, y, z, _w), grip = (e.mover?.grip as number | undefined) ?? 1, slide = 0.24 + (1 - Math.min(1, grip)) * 0.55
+  const wish = o.wants?.(a.player); if (wish) check(wish, 'BotWishOptions', 'g.bot → wants')
   /** Goes that way as far as the ground is good, else past what is not. True if it is the straight way. */
   const steer = (dx: number, dz: number, list: string[] = [], hold: string[] = []): boolean => {
     let l = Math.hypot(dx, dz); if (l < 0.05) { go(-wind.x, -wind.z, list, hold); return true } dx = dx / l - wind.x * 0.22; dz = dz / l - wind.z * 0.22; l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const far = 1.7 - 0.5 * (1 - k)
-    for (const t of TURNS) { const s = Math.sin(t), c = Math.cos(t), X = dx * c + dz * s, Z = dz * c - dx * s, nx = x + X * 0.9 + v.x * slide, nz = z + Z * 0.9 + v.z * slide; if (!firm(nx, nz, 0.45) || !firm(x + X * far, z + Z * far, 0.35) || k > 0.25 && hot(nx, nz, 0.4)) continue; go(X, Z, t ? list.filter((n) => n !== 'dash') : list, hold); return !t }
+    for (const t of TURNS) { const s = Math.sin(t), c = Math.cos(t), X = dx * c + dz * s, Z = dz * c - dx * s, nx = x + X * 0.9 + v.x * slide, nz = z + Z * 0.9 + v.z * slide; if (!firm(nx, nz, 0.45) || !firm(x + X * far, z + Z * far, 0.35) || k > 0.25 && (hot(nx, nz, 0.4) || wish && hot(x + X * far, z + Z * far, 0.5) /* whoever is on the way somewhere gives the post of an arm a wide berth */)) continue; go(X, Z, t ? list.filter((n) => n !== 'dash') : list, hold); return !t }
     // Over a gap, if there is ground behind it.
     if (has('jump') && grounded && now - m.hopped > 0.6) for (const t of TURNS) { const s = Math.sin(t), c = Math.cos(t), X = dx * c + dz * s, Z = dz * c - dx * s; if (firm(x + X * 2.7, z + Z * 2.7, 0.8) && firm(x + X * 3.3, z + Z * 3.3, 0.8)) { m.hopped = now; m.land = { x: x + X * 3, z: z + Z * 3 }; go(X, Z, ['jump'], ['jump']); return false } }
     const to = refuge(); go(to.x - x, to.z - z, [], hold); return false
@@ -81,15 +82,16 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
   }
 
   // ---- what the game's own rules ask of it ----
-  const wish = o.wants?.(a.player); if (wish) {
-    check(wish, 'BotWishOptions', 'g.bot → wants'); if (m.think <= now) { m.think = now + g.range(0.7, 1.6); m.side = dice(0.5) ? 1 : -1 }
-    let gx = 0, gz = 0, far = Infinity; const off = Math.hypot(x - mid.x, z - mid.z)
-    if (wish.to) { const T = wish.to as Partial<Entity>, d = toVec(wish.to, _w).distanceTo(e.pos), soon = T.vel ? Math.min(0.7, d / 9) * k : 0; gx = _w.x + (T.vel?.x ?? 0) * soon - x; gz = _w.z + (T.vel?.z ?? 0) * soon - z; const l = Math.hypot(gx, gz) || 1; gx /= l; gz /= l; far = d }
-    for (const q of [wish.from ?? []].flat()) { const X = x - q.pos.x, Z = z - q.pos.z, d = Math.hypot(X, Z) || 0.1, s = Math.min(4, 9 / (d * d)); gx += X / d * s; gz += Z / d * s; if (!wish.to) far = Math.min(far, d) }
-    if (!wish.to && far > 6.5) { roam(); return }
+  if (wish) {
+    const list = Array.isArray(wish.to) && typeof wish.to[0] !== 'number' ? (wish.to as Entity[]).filter((q) => q.alive && q !== e) : undefined, again = m.think <= now; if (again) { m.think = now + g.range(0.7, 1.6); m.side = dice(0.5) ? 1 : -1 }
+    if (list && (again || !m.foe || !list.includes(m.foe))) m.foe = list.map((q) => [e.dist(q) - (q === m.foe ? 1.5 : 0) + manners(q, e, k, m.age, now), q] as const).sort((p, q) => p[0] - q[0])[0]?.[1]; if (list && m.foe) hunted.set(m.foe, { by: e, t: now })
+    const to = (list ? list.length ? m.foe : undefined : wish.to) as Place | undefined; let gx = 0, gz = 0, far = Infinity; const off = Math.hypot(x - mid.x, z - mid.z)
+    if (to) { const T = to as Partial<Entity>, d = toVec(to, _w).distanceTo(e.pos), soon = T.vel ? Math.min(0.7, d / 9) * k : 0; gx = _w.x + (T.vel?.x ?? 0) * soon - x; gz = _w.z + (T.vel?.z ?? 0) * soon - z; const l = Math.hypot(gx, gz) || 1; gx /= l; gz /= l; far = d }
+    for (const q of [wish.from ?? []].flat()) { const X = x - q.pos.x, Z = z - q.pos.z, d = Math.hypot(X, Z) || 0.1, s = Math.min(4, 9 / (d * d)); gx += X / d * s; gz += Z / d * s; if (!to) far = Math.min(far, d) }
+    if (!to && far > 6.5) { roam(); return }
     // Driven to the edge it runs along it, and back inside.
-    if (!wish.to && off > 2 && !firm(x + (x - mid.x) / off * 2.4, z + (z - mid.z) / off * 2.4, 0.3)) { const s = Math.hypot(gx, gz); gx += ((mid.x - x) * 0.8 - (z - mid.z) * m.side) / off * s; gz += ((mid.z - z) * 0.8 + (x - mid.x) * m.side) / off * s }
-    const l = Math.hypot(gx, gz) || 1, long = 3.4 + 1.2 * k, room = (r: number) => firm(x + gx / l * r, z + gz / l * r, 0.3), quick = wish.dash && has('dash') && grounded && m.rest <= 0 && (wish.to ? far > R + 0.8 : far < 3) && room(long) && room(long * 0.55) && dice(0.2 + 0.7 * k)
+    if (!to && off > 2 && !firm(x + (x - mid.x) / off * 2.4, z + (z - mid.z) / off * 2.4, 0.3)) { const s = Math.hypot(gx, gz); gx += ((mid.x - x) * 0.8 - (z - mid.z) * m.side) / off * s; gz += ((mid.z - z) * 0.8 + (x - mid.x) * m.side) / off * s }
+    const l = Math.hypot(gx, gz) || 1, long = 3.4 + 1.2 * k, room = (r: number) => firm(x + gx / l * r, z + gz / l * r, 0.3), quick = wish.dash && has('dash') && grounded && m.rest <= 0 && (to ? far > R + 0.8 : far < 3) && room(long) && room(long * 0.55) && dice(0.2 + 0.7 * k)
     if (quick) m.rest = 2.4 - k + g.range(0, 0.8); steer(gx, gz, quick ? ['dash'] : []); return
   }
 
