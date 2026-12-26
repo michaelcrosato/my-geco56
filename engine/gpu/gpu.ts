@@ -84,6 +84,8 @@ export class Gpu {
   begin() { if (this.open) fail('A picture is asked for in the middle of another one.', 'Ask for it in g.frame(() => …), which comes before the picture is drawn. In pipeline.stages and in onBeforeRender only p.work(…) and p.pass(…) go: they belong to the picture that is being made.'); this.open = true; this.eyed = 0; this.pace(); this.frame++; this.copied = 0; this.chooser.begin(); this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0, waits: 0 })
     let pass: GPUComputePassEncoder | undefined; const close = () => { pass?.end(); pass = undefined }; for (const f of this.todo.splice(0)) { const fresh = !!f.of && this.fresh(f.of), apart = () => { if (fresh) { close(); this.split() } }; apart(); f(pass ??= this.encoder.beginComputePass({ label: 'work' })); apart() } close()
   }
+  /** A recording from its beginning to its end. Whatever goes wrong in between costs only this one: it is not handed over, and the next begins anew. */
+  record<T>(fn: () => T): T { this.begin(); try { const got = fn(); this.submit(); return got } finally { this.open = false } }
   /** Hands over what is recorded so far and goes on with a new recording. */
   split() { this.eyed = 0; this.device.queue.submit([...this.send(), this.encoder.finish()]); this.encoder = this.device.createCommandEncoder({ label: 'picture' }) }
   /**

@@ -4,20 +4,20 @@ import fs from 'node:fs'
 import { play } from './harness.mjs'
 
 for (const look of ['natural', 'toon']) test(`every effect plays without a complaint in the ${look} look, and leaves nothing behind but what lies on the floor for a minute`, async () => {
-  const s = await play(`g.plane({ size: 60 }); g.capsule({ pos: [0, 0.9, 0], h: 1.8, tag: 'dummy', body: 'none' }); g.camera.look([0, 4, -12], [0, 1, 0])`, { sees: true, config: `look: '${look}'` })
+  const s = await play(`g.plane({ size: 60 }); g.capsule({ pos: [0, 0.9, 0], h: 1.8, tag: 'dummy', body: 'none' }); g.camera.look([0, 4, -12], [0, 1, 0])`, { sees: true, config: `look: '${look}'`, tool: { quality: look === 'toon' ? 'low' : 'medium' /* where the card moves what is small */ } })
   const out = await s.eval(async (g) => {
     const quiet = [], sys = g.fx.system; await __geco.run(0.2)
     for (const n of g.fx.names()) {
       const a = g.fx(n, [0, 0.5, 0]), b = g.fx(n, g.find('dummy'), { scale: 1.4, color: '#40a0ff', amount: 0.5 }); await __geco.run(0.12)
-      if (!sys.particles.n && !sys.bits.count && !sys.decals.list.length && !sys.ribbons.beams.length) quiet.push(n)
+      if (!sys.particles.n && !sys.bits.count && !sys.decals.list.length && !sys.ribbons.beams.length && !sys.swarm.count) quiet.push(n)
       a.stop(); b.stop(0.1)
     }
     await __geco.run(14)
     // Chips and stains of realistic bodies stay a while: they lie still, cost no light, and go by themselves.
     const lies = sys.live.map((e) => e.name ?? '').filter((n) => !/^(wound_\w+|blood|pool)$/.test(n)), air = sys.particles.n; await __geco.run(50)
-    return { quiet, lies: [...new Set(lies)], air, names: g.fx.names().length, live: sys.live.length, particles: sys.particles.n, bits: sys.bits.count, ribbons: sys.ribbons.trails.length + sys.ribbons.beams.length, lamps: g.render.lamps.length }
+    return { quiet, lies: [...new Set(lies)], air, names: g.fx.names().length, live: sys.live.length, particles: sys.particles.n, bits: sys.bits.count, swarm: sys.swarm.count, ribbons: sys.ribbons.trails.length + sys.ribbons.beams.length, lamps: g.render.lamps.length }
   })
-  assert.deepEqual(out.quiet, []); assert.ok(out.names >= 60); assert.deepEqual({ ...out, quiet: 0, names: 0 }, { quiet: 0, lies: [], air: 0, names: 0, live: 0, particles: 0, bits: 0, ribbons: 0, lamps: 0 })
+  assert.deepEqual(out.quiet, []); assert.ok(out.names >= 60); assert.deepEqual({ ...out, quiet: 0, names: 0 }, { quiet: 0, lies: [], air: 0, names: 0, live: 0, particles: 0, bits: 0, swarm: 0, ribbons: 0, lamps: 0 })
   assert.deepEqual(await s.errors(true), []); assert.deepEqual(s.complaints, []); await s.close()
 })
 test('effects never touch the rules: the same game with and without them ends the same', async () => {
@@ -69,13 +69,13 @@ test('the guide names every effect and marks the lasting ones', async () => {
   const table = fs.readFileSync(new URL('../docs/fx.md', import.meta.url), 'utf8').split('|---|---|\n')[1].split('\n\n')[0].split('\n').flatMap((row) => row.split('|')[2].trim().split(' '))
   assert.deepEqual(table.sort(), Object.entries(all).map(([n, lasts]) => n + (lasts ? '∞' : '')).sort(), 'Correct the table in docs/fx.md.')
 })
-test('five thousand particles stay within a handful of draw calls', async () => {
+test('five thousand particles and as many small bits stay within a handful of draw calls', async () => {
   const s = await play(`g.plane({ size: 60 }); g.camera.look([0, 8, -22], [0, 1, 6])`, { sees: true, tool: { quality: 'high' } })
   const r = await s.eval(async (g) => {
-    const names = ['fire', 'smoke', 'aura', 'snow', 'fountain', 'portal'], P = g.fx.system.particles; for (let k = 0; P.n < 5000 && k < 200; k++) { g.fx(names[k % 6], [(k % 9) * 3 - 12, 0, Math.floor(k / 9) * 3], { amount: 2 }); if (k % 3 === 2) await __geco.run(0.4) }
-    g.fx('explosion', [0, 0, 0]); g.trail(() => [Math.sin(g.time * 5), 2, 0]); await __geco.run(0.2); const late = g.render.pipeline.late, count = () => { __geco.draw(); return g.render.info.calls }, all = count(); late.visible = false; const calls = all - count(); late.visible = true; return { live: P.n, calls }
+    const names = ['fire', 'smoke', 'steam', 'snow', 'fountain', 'poison'], P = g.fx.system.particles; for (let k = 0; P.n < 5000 && k < 260; k++) { g.fx(names[k % 6], [(k % 9) * 3 - 12, 0, Math.floor(k / 9) * 3], { amount: 2, loop: true /* all of them are to stay */ }); if (k % 3 === 2) await __geco.run(0.4) }
+    g.fx('explosion', [0, 0, 0]); g.trail(() => [Math.sin(g.time * 5), 2, 0]); await __geco.run(0.2); const late = g.render.pipeline.late, count = () => { __geco.draw(); return g.render.info.calls }, all = count(); late.visible = false; const calls = all - count(); late.visible = true; return { live: P.n, bits: g.fx.system.swarm.count, calls }
   })
-  assert.ok(r.live >= 4500 && r.calls >= 2 && r.calls <= 7 /* one of them the flames of all fires that are far off */, JSON.stringify(r)); assert.deepEqual(s.complaints, []); await s.close()
+  assert.ok(r.live >= 4500 && r.bits >= 5000 && r.calls >= 2 && r.calls <= 8 /* one of them the flames of all fires that are far off */, JSON.stringify(r)); assert.deepEqual(s.complaints, []); await s.close()
 })
 test('smoke, fire, marks and beams are drawn with WebGL2 as with WebGPU', async () => {
   const out = [], apart = (a, b) => a.reduce((n, x, i) => n + Math.abs(x - b[i]), 0) / a.length; for (const webgl of [false, true]) {
@@ -135,4 +135,7 @@ test('what happens to somebody who rides is seen and heard where they sit', asyn
   const s = await play(`g.plane({ size: 300 }); const cart = g.box({ pos: [90, 1, 40] }); cart.attach(g.capsule({ h: 1.8, body: 'none', tag: 'man' }), [0, 1, 0]); g.camera.look([90, 4, 30], [90, 1, 40])`); await s.run(0.2)
   const r = await s.eval((g) => { const man = g.find('man'), { particles: P } = g.fx.system, off = (x, z) => Math.hypot(x - 90, z - 40); g.fx('hit', man); g.sfx('coin', { at: man }); __geco.draw(1 / 60); const h = g.audio.log.find((x) => x.name === 'coin'); return { seen: P.n, far: Math.max(...[...Array(P.n).keys()].map((i) => off(P.d[i * 20], P.d[i * 20 + 2]))), lost: h.lost ?? '', at: off(h.at[0], h.at[2]) } })
   assert.ok(r.seen > 3 && r.far < 4 && r.at < 0.5 && !r.lost, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
+  // Marks go along with them, and a warning round them means the ground they are over.
+  const m = await play(`g.plane({ size: 300 }); const cart = g.state.cart = g.box({ pos: [90, 1, 40] }), man: any = g.capsule({ h: 1.8, body: 'none', tag: 'man' }); cart.attach(man, [0, 1, 0]); g.state.d = [g.decal('scorch', man, { on: man }), g.decal('scorch', [92, 40], { on: man })]; g.state.t = g.telegraph({ shape: 'circle', on: man, size: 3, seconds: 9 })`)
+  assert.deepEqual(await m.eval(async (g) => { const { cart, d, t } = g.state, at = (p) => [Math.round(p.x), Math.round(p.z)]; await __geco.run(0.1); __geco.draw(); const was = [...d, t._decal].map((x) => at(x.pos)); cart.pos.x = 60; await __geco.run(0.1); __geco.draw(); return [was, [...d, t._decal].map((x) => at(x.pos)), t.has([61, 40]), t.has([0, 0])] }), [[[90, 40], [92, 40], [90, 40]], [[60, 40], [62, 40], [60, 40]], true, false]); await m.close()
 })

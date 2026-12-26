@@ -90,3 +90,5 @@ const ABOUT = { gaunt: 'starved, eyeless, arms to the knees', screamer: 'a jaw t
 for (const [k, m] of Object.entries(cat.assets)) { if (!k.startsWith('model:')) continue; const beast = /monster/.test(m.tags), way = m.instead?.walk ?? ''; if (ABOUT[k.slice(11)]) m.about = ABOUT[k.slice(11)]; m.falls = way === 'fours_walk' ? OWN_FALLS.fours : way === 'stilt_walk' ? OWN_FALLS.stilt : way === 'doll_walk' ? ['fall_heap', 'fall_side', 'fall_face'] : FALLS; m.needs = [...new Set([...m.needs.filter((n) => !/^sfx:|\/fall_/.test(n)), ...m.falls.map((f) => 'clip:universal/' + f), ...heardFrom(k.slice(6), beast, m.sex)])] }
 cat.assets = Object.fromEntries(Object.entries(cat.assets).sort(([a], [b]) => a < b ? -1 : 1))
 fs.writeFileSync(file, '{\n"sources": ' + JSON.stringify(SOURCES) + ',\n"rigs": {},\n"assets": {\n' + Object.entries(cat.assets).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n}\n}\n')
+// Their moves belong to everybody of the family: measured, and into its pack.
+for (const f of ['marks', 'pack']) execFileSync(process.execPath, [path.join(import.meta.dirname, f + '.mjs')], { stdio: 'inherit' })

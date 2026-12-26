@@ -180,6 +180,8 @@ export class Shot extends Entity {
 }
 /** Where something is in the world: of what is carried, pos is only its place on board. */
 const standing = (e: Entity) => e.parent ? e.place : e.pos
+/** Which way somebody looks in the world: of one who is carried, yaw is only how they are turned on board. */
+const heading = (e: Entity) => { if (!e.parent) return e.yaw; const f = e.forward; return yawOf(f.x, f.z) }
 /** Does it sit in something? Then that is what gets hit: its own pos is a place in there. */
 const seated = (e: Entity) => (e.parent as { rider?: Entity } | undefined)?.rider === e
 /** Everybody with a tag who takes things and enters places. Whoever drives does so for the car, wherever that goes, and stays who he is when he gets in or out. */
@@ -347,19 +349,19 @@ export const combatPlugin: Plugin = {
       if (o.cost) { this.stamina = Math.max(0, this.stamina - o.cost); T.rest = 0.7 }
       T.next = g.time + recover; this.rooted = Math.max(this.rooted, recover); this.blocking = false
       const near = this.target?.alive ? this.target : F?.assist ? closestFoe(this, F.assist, o.tag) : undefined
-      const wide = near ? openAt(near, this.pos, _at) : 0; if (near) this.face(_at); else if (this.player && !this.strafe && this.player.input.dir.lengthSq() > 0.1) this.yaw = yawOf(this.player.input.dir.x, this.player.input.dir.z)
-      const lunge = o.lunge ?? 0.8, gap = near ? Math.hypot(_at.x - this.pos.x, _at.z - this.pos.z) - wide - this.radius - 0.35 : Infinity, go = Math.min(lunge, Math.max(0, gap)); if (go > 0.05) { const f = this.forward, v = go / Math.max(0.12, lands) * 1.2; this.vel.x = f.x * v; this.vel.z = f.z * v; (this as any).burst = { v: new Vector3(f.x * v, 0, f.z * v), t: 0, total: lands + 0.06, drag: 3 } }
+      const here = standing(this), wide = near ? openAt(near, here, _at) : 0; if (near) this.face(_at); else if (this.player && !this.strafe && this.player.input.dir.lengthSq() > 0.1) this.yaw = yawOf(this.player.input.dir.x, this.player.input.dir.z)
+      const lunge = o.lunge ?? 0.8, gap = near ? Math.hypot(_at.x - here.x, _at.z - here.z) - wide - this.radius - 0.35 : Infinity, go = Math.min(lunge, Math.max(0, gap)); if (go > 0.05) { const f = this.forward, v = go / Math.max(0.12, lands) * 1.2; this.vel.x = f.x * v; this.vel.z = f.z * v; (this as any).burst = { v: new Vector3(f.x * v, 0, f.z * v), t: 0, total: lands + 0.06, drag: 3 } }
       if (this.can(move)) this.play(move, { speed, fade: 0.07 })
       g.sfx?.(o.sfx ?? 'whoosh', { at: this, volume: 0.45 }); if (o.trail !== false && (o.trail || !this.nerves?.beast)) (g as any).trail?.(this, { color: o.trail ?? '#ffffff', kind: 'swing', seconds: 0.22, reach: o.range ?? 2.1, delay: Math.max(0, lands - 0.12) })
       if (!this.player) (g as any)._strikes?.(this, near, lands)
       const broke = T.broke
       g.after(lands, () => {
         if (!this.alive || T.broke !== broke) return
-        const range = o.range ?? 2.1, half = (o.arc ?? 2) / 2; let any = false, fell = false
+        const range = o.range ?? 2.1, half = (o.arc ?? 2) / 2, me = standing(this), yaw = heading(this); let any = false, fell = false
         for (const e of g.entities) {
-          if (!foe(this, e, o.tag)) continue; const r = openAt(e, this.pos, _at), d = Math.hypot(_at.x - this.pos.x, _at.z - this.pos.z); if (d - r > range || Math.abs(_at.y - this.pos.y) > Math.max(this.height, 2)) continue
-          if (d > r + 0.4 && Math.abs(angleTo(this.yaw, yawOf(_at.x - this.pos.x, _at.z - this.pos.z))) > half + Math.asin(clamp(r / Math.max(d, r)))) continue
-          const p = new Vector3(_at.x, this.pos.y + this.height * 0.6, _at.z).lerp(_v.set(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z), clamp(r / Math.max(d, 0.1)))
+          if (!foe(this, e, o.tag)) continue; const r = openAt(e, me, _at), d = Math.hypot(_at.x - me.x, _at.z - me.z); if (d - r > range || Math.abs(_at.y - me.y) > Math.max(this.height, 2)) continue
+          if (d > r + 0.4 && Math.abs(angleTo(yaw, yawOf(_at.x - me.x, _at.z - me.z))) > half + Math.asin(clamp(r / Math.max(d, r)))) continue
+          const p = new Vector3(_at.x, me.y + this.height * 0.6, _at.z).lerp(_v.set(me.x, me.y + this.height * 0.6, me.z), clamp(r / Math.max(d, 0.1)))
           const safe = e.safe > 0, dmg = e.hurt((o.damage ?? 10) * (F?.damage ?? 1), { from: this, push: o.push ?? 5, lift: o.lift, point: p, kind: o.kind ?? 'strike', move, leaves: nameOf(o.afflict) }); if (dmg > 0) { any = true; if (!e.alive) fell = true; if (o.fx !== false && !((e as any).player?.local && (e as any).player.camera?.mode === 'first')) g.fx?.(o.fx ?? bleeds(e) ?? (dmg >= 16 ? 'hit_crit' : this.holding('right') ? 'hit_slash' : 'hit_blunt'), p, { dir: this.forward }) }
           if (safe) continue; o.hit?.(e, dmg); if (o.afflict && (dmg > 0 || o.damage === 0) && !(e as any).blocking) leave(e, o.afflict, this)
         }
@@ -371,13 +373,13 @@ export const combatPlugin: Plugin = {
     C.stun = function (this: Character, seconds = 1) { if (!this.alive) return; this.rooted = Math.max(this.rooted, seconds); if (this._fightT) { this._fightT.next = Math.max(this._fightT.next, this.g.time + seconds); this._fightT.broke++ } this.blocking = false; this.emit('stun', seconds); if (!this.nerves) this.g.fx?.('dizzy', this, { on: this, seconds }); if (this.can('stun')) this.play('stun', { seconds }) }
     // Blocking and parrying
     C._beforeHurt = function (this: Character, info: Hurt) {
-      const F = this.fight; if (!F || !this.blocking || !info.from) return
-      if (Math.abs(angleTo(this.yaw, yawOf(info.from.pos.x - this.pos.x, info.from.pos.z - this.pos.z))) > 1.4) return
+      const F = this.fight; if (!F || !this.blocking || !info.from) return; const at = standing(info.from), me = standing(this)
+      if (Math.abs(angleTo(heading(this), yawOf(at.x - me.x, at.z - me.z))) > 1.4) return
       info.blocked = true; const T = this._fightT
       if (this.g.time - T.blockAt <= F.parry) { info.amount = 0; (info.from as Character).stun?.(1.4); this.emit('parry', info.from); this.g.fx?.('parry', this.center.addScaledVector(this.forward, 0.6)); this.g.sfx?.('parry', { at: this }); (this.g as any).slowmo?.(0.3, 0.25); this.player?.camera.punch(8) }
       else { if (this.maxStamina) { this.stamina -= info.amount * 1.1; T.rest = 0.6; if (this.stamina <= 0) { this.stamina = 0; this.blocking = false; this.stun(0.9); return } } info.amount *= 1 - F.block; this.g.fx?.('block', this.center.addScaledVector(this.forward, 0.6)); this.g.sfx?.('block', { at: this }); if (this.can('block_hit')) this.play('block_hit', { speed: 1.4 }) }
     }
-    const closestFoe = (c: Character, r: number, tag?: string) => { let best: Entity | undefined, bd = r; for (const e of g.entities) { if (!foe(c, e, tag)) continue; const wide = openAt(e, c.pos, _at), d = Math.hypot(_at.x - c.pos.x, _at.z - c.pos.z) - wide, off = Math.abs(angleTo(c.yaw, yawOf(_at.x - c.pos.x, _at.z - c.pos.z))); const s = d + off * 0.6; if (s < bd) { bd = s; best = e } } return best }
+    const closestFoe = (c: Character, r: number, tag?: string) => { let best: Entity | undefined, bd = r; for (const e of g.entities) { if (!foe(c, e, tag)) continue; const at = standing(c), wide = openAt(e, at, _at), d = Math.hypot(_at.x - at.x, _at.z - at.z) - wide, off = Math.abs(angleTo(heading(c), yawOf(_at.x - at.x, _at.z - at.z))); const s = d + off * 0.6; if (s < bd) { bd = s; best = e } } return best }
     // What every hit looks like
     g.flashEntity = (e, info) => { if (info.amount > 0) (e as any).player ? e.flash('#ff3a26', 0.55) : bleeds(e) ? undefined : e.flash() }
     const make = g.character
@@ -388,7 +390,7 @@ export const combatPlugin: Plugin = {
     }
 
     g.shoot = (o) => {
-      check(o, 'ShootOptions', 'g.shoot'); const f = o.from as Character | undefined, start = o.pos !== undefined ? toVec(o.pos, new Vector3(), (x, z) => g.groundAt(x, z)) : f?.actor ? f.eyes.setY(f.pos.y + f.height * 0.68).addScaledVector(f.forward, f.radius + 0.25) : o.from ? toVec(o.from).setY(o.from.pos.y + 1) : fail('g.shoot() does not know where to start.', 'Give it from: an entity, or pos: a place.')
+      check(o, 'ShootOptions', 'g.shoot'); const f = o.from as Character | undefined, start = o.pos !== undefined ? toVec(o.pos, new Vector3(), (x, z) => g.groundAt(x, z)) : f?.actor ? f.eyes.setY(standing(f).y + f.height * 0.68).addScaledVector(f.forward, f.radius + 0.25) : o.from ? toVec(o.from).setY(standing(o.from).y + 1) : fail('g.shoot() does not know where to start.', 'Give it from: an entity, or pos: a place.')
       const dir = new Vector3(); let speed = o.speed ?? 28; if (o.gravity! > 4) warn(`g.shoot: gravity: ${o.gravity} pulls ${o.gravity} times as hard as usual.`, 'It is a factor: 1 falls like a stone.')
       if (o.at !== undefined) { const t: any = o.at; toVec(o.at, dir); if (t.pos) dir.y += (t.height ?? 1) * 0.55; if (o.lead && t.vel && isFinite(speed) && speed > 0) dir.addScaledVector(t.vel, dir.distanceTo(start!) / speed); dir.sub(start!); if (o.gravity! > 0 && isFinite(speed) && speed > 0) speed = lob(dir, speed, g.physics.gravity * o.gravity!) }
       else if (o.dir) toVec(o.dir, dir, undefined, 'g.shoot dir')
@@ -487,7 +489,7 @@ export const combatPlugin: Plugin = {
 function fights(g: Game, e: Character, dt: number) {
   const T = e._fightT; if (!T) return
   if (e.maxStamina) { T.rest -= dt; if (T.rest <= 0) e.stamina = Math.min(e.maxStamina, e.stamina + (e.fight?.regain ?? 28) * dt * (e.blocking ? 0.3 : 1)) }
-  const p = e.player; if (!p || !e.fight || !e.alive || !e.steers) return
+  const p = e.player; if (!p || !e.fight || !e.alive || !e.steers) return; if (seated(e)) { p.camera.duel = 0; p.camera.rival = undefined; return } // at the wheel, or in a saddle, these buttons are not for his fists: a game that wants that calls strike() itself
   if ((g.clock.tick + e.id) % 12 === 0) { let near = Infinity, who: any; for (const x of g.entities as any[]) { if (!foe(e, x) || Math.abs(x.pos.y - e.pos.y) > 3) continue; const d = e.dist(x) - Math.max(0, (x.height ?? 1.8) - 1.8) * 1.5 /* a giant matters from further away */; if (d < 6.5 && d < near) { near = d; who = x } } p.camera.duel = who ? 1 : 0; p.camera.rival = who }
   const i = p.input, has = (a: string) => g.inputs.index.has(a); i._own = true
   locks(g, p, e, dt)

@@ -51,8 +51,9 @@ export class Clock {
   /** @internal Gives back what forgets every timer and tween made from now on. */
   mark() { const n = this.seq, old = new Set(this.tweens); return () => { for (const j of this.jobs) if (j.seq >= n) j.dead = true; for (const t of this.tweens) if (!old.has(t)) t.dead = true } }
 
-  /** @internal Timers that fn begins are the engine's own, whichever way it does so: how a body goes away is no part of a mission that ends meanwhile. */
-  own(fn: () => void) { const n = this.seq; fn(); for (const j of this.jobs) if (j.seq >= n) j.open = false }
+  private ours = false
+  /** @internal Timers that fn begins are the engine's own, whichever way it does so: how a body goes away is no part of a mission that ends meanwhile. ours: false for what somebody does in the middle of that because they hear of it: that is theirs. */
+  own(fn: () => void, ours = true) { const was = this.ours; this.ours = ours; try { fn() } finally { this.ours = was } }
 
   /** Calls fn once after some seconds. */
   after(seconds: number, fn: () => void, open = false): Handle { return this.add(seconds, 0, fn, open) }
@@ -64,7 +65,7 @@ export class Clock {
   private add(delay: number, every: number, fn: () => void, open: boolean): Handle {
     if (typeof delay !== 'number' || Number.isNaN(delay)) fail(`A timer was given ${delay} as its time.`, 'Pass seconds first, then the function: g.after(1.5, () => …).')
     if (typeof fn !== 'function') fail('A timer was given no function.', 'Pass seconds first, then the function: g.after(1.5, () => …).')
-    const job: Job = { at: this.time + Math.max(0, delay), every, fn, dead: false, seq: this.seq++, open }
+    const job: Job = { at: this.time + Math.max(0, delay), every, fn, dead: false, seq: this.seq++, open: open && !this.ours }
     this.jobs.push(job)
     return { cancel() { job.dead = true }, get done() { return job.dead } }
   }

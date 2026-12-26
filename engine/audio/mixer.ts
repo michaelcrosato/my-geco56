@@ -289,7 +289,7 @@ export class Sound {
   /** @internal */ get _gone() { const a = this._at; return a instanceof Entity && !a.alive && !a.tags.has('corpse') }
   /** @internal A loop steps back: nobody hears it just now, or something else needs its place. */
   _rest() {
-    const { src, vol, emitter, m } = this, now = m.ctx.currentTime; if (!src) return
+    const { src, vol, emitter, m } = this, now = m.ctx.currentTime; if (!src || this._over /* it fades out, and then it is gone */) return
     this.src = this.vol = this.emitter = undefined; m.sounds.delete(this); m.resting.add(this)
     src.onended = () => { src.disconnect(); vol!.disconnect(); emitter!.free() }; vol!.gain.cancelScheduledValues(now); vol!.gain.setTargetAtTime(0, now, 0.01); src.stop(now + 0.06)
   }

@@ -1,0 +1,113 @@
+// Motion carried over a leap: when what drives a part of the body changes, only the new move runs from then on. The difference of place and
+// speed of every joint to what was shown is kept and dies away like a spring that does not swing. So nothing is ever shown that lies
+// between two moves, a cut in the middle of a cut is as clean as the first, and a tenth of the answer to a press is on the next picture.
+// Climb does the same for his height over the ground, which leaps on every stair, and Round for a heading alone.
+import { Quaternion, Vector3 } from 'three'
+import type { Entity } from '../../core/entity'
+import { lerp, wrapAngle } from '../../core/math'
+import { STEP } from '../../core/time'
+import type { Cue } from './cue'
+import { PARTS, Pose, swivel, type Build, type Region } from './pose'
+
+/** How sharp a join is: seconds for each metre the furthest joint has to go, and the least and the most of them; how many more for each metre that his hips have to be lifted, beyond a quarter: getting up is work; and seconds for each radian that he has turned at once. */
+export const JOIN = { metre: 0.2, least: 0.08, most: 0.25, rise: 0.4, round: 0.07 }
+/** Faster than this nothing is carried on: radians and metres a second. */
+const SPIN = 15, DRIFT = 4
+/** A spring that does not swing has lost all but a fiftieth of its way after 5.83 of its own times. */
+const GONE = 5.83
+const REGIONS: readonly Region[] = ['legs', 'trunk', 'armL', 'armR', 'head'], N = 22, _x = new Float32Array(3), _w = new Float32Array(3)
+/** Which way and how far b has to be turned to become a, as one vector. */
+function gap(a: Float32Array, b: Float32Array, i: number, out: Float32Array) {
+  const o = i * 4, ax = a[o], ay = a[o + 1], az = a[o + 2], aw = a[o + 3], bx = -b[o], by = -b[o + 1], bz = -b[o + 2], bw = b[o + 3]; let x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz
+  if (w < 0) { x = -x; y = -y; z = -z; w = -w } const s = Math.sqrt(x * x + y * y + z * z), k = s < 1e-6 ? 2 : 2 * Math.atan2(s, w) / s; out[0] = x * k; out[1] = y * k; out[2] = z * k
+}
+const hold = (v: number, most: number) => v < -most ? -most : v > most ? most : v
+
+export class Join {
+  /** What is left of the difference, and its speed: a turn for each bone, and the place of the hips. */ private readonly x = new Float32Array(N * 3 + 3); private readonly v = new Float32Array(N * 3 + 3)
+  /** How fast it dies in each part; 0 when nothing is left. */ private readonly rate = new Float32Array(REGIONS.length)
+  /** What was shown on the last frame and on the one before it, and how long that took. */ private last: Pose; private older: Pose; private took = 0; private shown = 0; /** Places of what was shown and of the source are worked out for this frame. */ private stood = false
+  /** Size of the body against that of a grown person. */ private readonly tall: number
+  constructor(body: Build) { this.last = new Pose(body); this.older = new Pose(body); this.tall = body.size.hip / 0.932 }
+  /** Nothing has been shown yet, or it was forgotten. */ get fresh() { return !this.shown }
+  /** Metres a second that the joins add to the fastest joint now. */ get speed() { let s = 0; for (let i = 0; i < N * 3; i += 3) s = Math.max(s, Math.abs(this.v[i]) + Math.abs(this.v[i + 1]) + Math.abs(this.v[i + 2])); return s }
+  /**
+   * What drives these parts has leapt. now: the new source on this frame. was: the same source as it would have been on the last one, dt ago.
+   * seconds: until the difference is gone, else .2 for each metre the furthest joint of the part has to go. Call it before apply().
+   */
+  cut(parts: readonly Region[], now: Pose, was: Pose, dt: number, seconds?: number) {
+    const { last, older, x, v } = this; if (!this.shown || !parts.length) return; if (!this.stood) { last.stand(); was.stand(); this.stood = true }
+    for (const part of parts) {
+      let far = 0; const bones = PARTS[part]
+      for (const i of bones) {
+        gap(last.q, was.q, i, _x); const o = i * 3; x[o] = _x[0]; x[o + 1] = _x[1]; x[o + 2] = _x[2]; if (seconds === undefined) { const a = last.P[o] - was.P[o], b = last.P[o + 1] - was.P[o + 1], c = last.P[o + 2] - was.P[o + 2]; far = Math.max(far, Math.sqrt(a * a + b * b + c * c)) }
+        if (this.shown > 1 && dt > 0) { gap(last.q, older.q, i, _x); gap(now.q, was.q, i, _w); for (let j = 0; j < 3; j++) v[o + j] = hold(_x[j] / this.took - _w[j] / dt, SPIN) } else v[o] = v[o + 1] = v[o + 2] = 0
+      }
+      if (part === 'legs') { const o = N * 3, L = last.hip, W = was.hip, O = older.hip, H = now.hip, go = this.shown > 1 && dt > 0; x[o] = L.x - W.x; x[o + 1] = L.y - W.y; x[o + 2] = L.z - W.z; v[o] = go ? hold((L.x - O.x) / this.took - (H.x - W.x) / dt, DRIFT) : 0; v[o + 1] = go ? hold((L.y - O.y) / this.took - (H.y - W.y) / dt, DRIFT) : 0; v[o + 2] = go ? hold((L.z - O.z) / this.took - (H.z - W.z) / dt, DRIFT) : 0 }
+      const rise = part === 'legs' ? Math.max(0, (was.hip.y - last.hip.y) / this.tall - 0.25) : 0
+      this.rate[REGIONS.indexOf(part)] = GONE / Math.max(0.01, seconds ?? Math.min(JOIN.most, Math.max(JOIN.least, far * JOIN.metre)) + rise * JOIN.rise)
+    }
+  }
+  /** The model has leapt in the world, by so many metres in its own axes: what was shown stays where it was. Before cut(), with the legs among the parts. */
+  moved(x: number, y: number, z: number) { const a = this.last.hip, b = this.older.hip; a.x -= x; a.y -= y; a.z -= z; b.x -= x; b.y -= y; b.z -= z; this.stood = false }
+  /** He has another heading at once, so many radians to his left: what was shown stays as it stood. Before moved(), with all parts in the cut. */
+  turned(turn: number) { swivel(this.last.q, this.last.hip, -turn); swivel(this.older.q, this.older.hip, -turn); this.stood = false }
+  /** Lays what is left of the differences over the new source, and remembers what comes out. */
+  apply(p: Pose, dt: number) {
+    const { x, v } = this, q = p.q
+    for (let r = 0; r < REGIONS.length; r++) {
+      const y = this.rate[r]; if (!y) continue; const bones = PARTS[REGIONS[r]], e = Math.exp(-y * dt); let left = 0
+      for (let k = 0; k < bones.length + (r ? 0 : 1); k++) {
+        const o = (k < bones.length ? bones[k] : N) * 3; for (let j = o; j < o + 3; j++) { const c = v[j] + x[j] * y; x[j] = e * (x[j] + c * dt); v[j] = e * (v[j] - c * y * dt); left = Math.max(left, Math.abs(x[j]) + Math.abs(v[j]) * 0.02) }
+        if (k === bones.length) { p.hip.x += x[o]; p.hip.y += x[o + 1]; p.hip.z += x[o + 2]; continue }
+        const a = x[o], b = x[o + 1], c = x[o + 2], l = Math.sqrt(a * a + b * b + c * c), s = l < 1e-6 ? 0.5 : Math.sin(l / 2) / l, X = a * s, Y = b * s, Z = c * s, W = Math.cos(l / 2), i = bones[k] * 4, qx = q[i], qy = q[i + 1], qz = q[i + 2], qw = q[i + 3]
+        q[i] = W * qx + X * qw + Y * qz - Z * qy; q[i + 1] = W * qy - X * qz + Y * qw + Z * qx; q[i + 2] = W * qz + X * qy - Y * qx + Z * qw; q[i + 3] = W * qw - X * qx - Y * qy - Z * qz
+      }
+      if (left < 2e-4) this.rate[r] = 0
+    }
+    const o = this.older; this.older = this.last; this.last = o.copy(p); this.took = dt; this.shown = Math.min(2, this.shown + 1); this.stood = false
+  }
+  clear() { this.shown = 0; this.rate.fill(0); this.x.fill(0); this.v.fill(0) }
+}
+
+/** How soon he is as high as the ground after a stair, and after the foot or the top of a ramp, 1/s. */
+const STAIR = 32, BEND = 12
+/** Metres that the ground he is on takes him up in a step of the rules. */
+const climbs = ({ floor: { out }, vel }: Cue) => -(out.x * vel.x + out.z * vel.z) / Math.max(0.3, out.y) * STEP
+/**
+ * The same for the way he goes up and down. Rules are on a stair at once, and go up a ramp from its first step on as fast as from there on;
+ * a body gets there by and by. Counted in steps and drawn between two of them like his place, else he would drop by a whole stair for one picture.
+ */
+export class Climb {
+  /** Metres that he is off his place because of stairs, and because of bends of the ground, each with its speed, and how far he went up in that step: by the end of the last step that was counted, and of the one after it. */
+  private readonly was = new Float64Array(5); private readonly is = new Float64Array(5); private tick = -1
+  constructor(private readonly tall: number) {}
+  /** A step has been written down, and another one is over. */
+  count(before: Cue, now: Cue) { this.go(before, now); this.was.set(this.is); this.tick = now.tick }
+  /** How far he is off between the last two steps. */
+  at(before: Cue, now: Cue, alpha: number) { const { was, is } = this; if (now.tick - this.tick > 1) was.fill(0); this.go(before, now); return lerp(was[0] + was[2], is[0] + is[2], alpha) }
+  private go(b: Cue, n: Cue) {
+    const { was, is } = this; if (n.still) was.fill(0); is.set(was); is[4] = NaN
+    if (!n.still && b.on === 'ground' && n.on === 'ground') {
+      const all = n.pos.y - b.pos.y, off = all - (climbs(b) + climbs(n)) / 2, stair = Math.abs(off) > 0.04 && (n.floor.host?.body?.kind ?? 'static') === 'static' ? off : 0
+      is[0] = hold(is[0] - stair, 0.45); is[4] = all - stair; if (was[4] === was[4]) is[3] -= (is[4] - was[4]) / STEP
+    }
+    for (let i = 0; i < 4; i += 2) { const w = (i ? BEND : STAIR) / Math.sqrt(this.tall), e = Math.exp(-w * STEP), q = is[i + 1] + w * is[i]; is[i] = (is[i] + q * STEP) * e; is[i + 1] = (is[i + 1] - w * q * STEP) * e }
+  }
+}
+
+const _q = new Quaternion(), UP = new Vector3(0, 1, 0)
+/**
+ * And for his heading alone, where a look has no joins of its own: creatures, models of a game's own, realistic people until poser.ts draws them. By the new rules whoever goes slowly turns
+ * at once; in the picture he goes round by and by.
+ */
+export class Round {
+  /** Radians that the picture is off his heading. */ off = 0; private v = 0; private rate = 0; /** What the rules had turned him at once by the last picture, and the step in which that was. */ private known = 0; private at = -1
+  /** Turns the body that is drawn, once it has been put between the last two steps. spun: what the rules have turned him at once, all together; tall: his size against that of a grown person, for long arms take longer. */
+  lay(e: Entity, spun: number, tall: number, dt: number) {
+    const turn = spun - this.known, { tick } = e.g.clock, q = e._ob.quaternion; this.known = spun; if (e._jump || e.parent /* who rides is not put there anew for each picture */) this.off = this.v = this.rate = 0
+    else if (turn) { this.at = tick; this.off = wrapAngle(this.off - turn); this.rate = GONE / Math.max(0.03, JOIN.round * Math.abs(this.off) * Math.max(1, tall)) }
+    const { rate: y } = this; if (!y) return; const k = Math.exp(-y * dt), c = this.v + this.off * y; if (this.at === tick) q.copy(e.quat)
+    this.off = k * (this.off + c * dt); this.v = k * (this.v - c * y * dt); if (Math.abs(this.off) < 1e-3) this.off = this.v = this.rate = 0; q.multiply(_q.setFromAxisAngle(UP, this.off))
+  }
+}

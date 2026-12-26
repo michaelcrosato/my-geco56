@@ -5,6 +5,8 @@ import { after, afterEach, beforeEach } from 'node:test'
 import { buildGame, ROOT } from '../tools/build.mjs'
 import { browser, closeBrowser, closeSince, openGame } from '../tools/browser.mjs'
 let n = 0
+/** MOTION=rules node --test tests/hero.test.mjs plays any test with the look from before the motion system, MOTION=look with the rules of before, MOTION=before with both of them. */
+const HALVES = process.env.MOTION ? { motion: process.env.MOTION } : {}
 const dirs = []
 after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
 /** What a test has opened is closed with it: whoever else has work on this machine waits for the place of every game that is left open. */
@@ -21,6 +23,7 @@ export async function play(body, { config = '', imports = '', before = '', devic
   const dir = path.join(ROOT, '.cache', 'tests', `${process.pid}-${++n}`); fs.mkdirSync(dir, { recursive: true }); dirs.push(dir)
   fs.writeFileSync(path.join(dir, 'main.ts'), /\bgame\s*\(/.test(body) ? body : `import { game, vec, deg, THREE, Entity${imports ? ', ' + imports : ''} } from 'geco'\n${before && before + '\n'}game({ title: 'Test ${n}', ${config ? config + ',' : ''} play(g) {\n${body}\n} })\nvoid vec; void deg; void THREE; void Entity\n`)
   for (const [f, data] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), data) }
+  tool = { ...HALVES, ...tool }
   const slow = sees && (await browser()).gpu === 'software' // the processor draws: in a small window, if any will do
   const built = await buildGame({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }, { quick: true }), s = await openGame(built, { device, page: page ?? (slow && !device ? { width: 480, height: 270 } : undefined), query, live, sees, blind, tool: { quality: 'low', scene: 'play', ...tool } })
   // A game that did not start says why as soon as a test wants something of it. Tests about mistakes only read errors().

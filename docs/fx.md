@@ -2,7 +2,7 @@
 > `g.fx('explosion', pos)` plays an effect with its sparks, smoke, light, sound and camera shake. `{ scale, color }` changes it. Only `g.explode` touches the rules.
 
 ```ts
-g.fx('hit', enemy)                                   // on an entity: lands on the side the camera sees
+g.fx('hit', enemy)                                   // on the side of it that the camera sees
 g.fx('explosion', [4, 0, 2], { scale: 2 })
 g.fx('muzzle', gunTip, { dir: hero.forward })        // the way it goes
 const fire = g.fx('fire', [0, 1, 0], { on: torch })  // follows it
@@ -52,19 +52,21 @@ async function pound(boss: any) {
 }
 ```
 
-**Your own effect** is a list of layers.:
+**Your own effect** is a list of layers:
 ```ts
-const blue = g.fx.recipe('explosion'); blue.color = '#3aa8ff'; blue.shake = 0.2; g.fx.define('plasma', blue)
+const blue = g.fx.recipe('explosion'); blue.color = '#3aa8ff'; g.fx.define('plasma', blue)
 g.fx.define('honey', {
   color: '#ffb01c', sfx: 'splat', light: { power: 1, seconds: 0.2 },
   layers: [
     { sprite: 'splash', count: 4, life: 0.25, size: [0.3, 1.2], wear: [0, 1] },
-    { sprite: 'drop', count: 18, turn: 'along', speed: [2, 5], lift: 2, gravity: 15, size: 0.09, land: { decal: 'splat', size: 0.4, life: 8 } },
-    { sprite: 'glint', rate: 12, shape: 'ball', r: 0.6, life: 0.3, size: [0, 0.4, 0], power: 3 },
+    { sprite: 'drop', count: 9, turn: 'along', speed: [2, 5], lift: 2, gravity: 15, size: 0.09, land: { decal: 'splat', size: 0.4, life: 8 } },
+    { swarm: 'drop', count: 200, speed: [1, 5], land: 'stain', life: [4, 8] },
   ],
 })
 ```
-`count` is a burst, `rate` is per second: for half a second, or `seconds: 3`, or `loop: true` until `stop()`. `size`, `alpha`, `power`, `heat`, `wear` run over a particle's life: `2`, `[start, end]`, or `[[0, 1], [0.2, 3], [1, 0]]`. Without `power` clouds and drops take the light of the scene; with it they shine (1 paper in the sun, 3 a strong glow). Sprites: puff ball wisp flame · glow dot spark glint flare rays pillar bolt · burst ring wave slash arc cut swirl · drop splash bubble flake shard · star heart plus note skull zed arrow bang what rune hex square · orb cage, or a library flipbook (`./geco find --kind flipbook`). `mesh`: rock splinter metal glass ice gem coin leaf petal feather paper shell bone. All fields: `./geco docs FxLayerOptions`.
+`count` is a burst, `rate` is per second: for half a second, or `seconds: 3`, or `loop: true` until `stop()`. `size`, `alpha`, `power`, `heat`, `wear` run over a particle's life: `2`, `[start, end]`, or `[[0, 1], [0.2, 3], [1, 0]]`. Without `power` clouds and drops take the light of the scene; with it they shine (1 paper in the sun, 3 a strong glow). All pictures, pieces and fields: `./geco docs FxLayerOptions`.
+
+**By the thousand**: `swarm` in place of `sprite` makes small bits that bounce off, lie on or burst on whatever is seen and whirl up behind whoever runs by; the graphics card moves them: `{ swarm: 'leaf', rate: 40, shape: 'box', r: 6, h: 5 }`. Kinds: `spark drop rain dust shard snow leaf petal paper`, or any sprite. Say `count` or `rate`, `bounce`, `land` ('lie' 'ring' 'stain' 'gone'), `swirl`, `wind`. Weak devices show a tenth.
 
 **Pitfalls**
 - Start lasting effects once, not on every step.

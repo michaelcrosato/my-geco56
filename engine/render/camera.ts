@@ -120,7 +120,7 @@ export class CameraRig {
   /** @internal 1 while its hero fights at close quarters, and with whom: it steps back and to the side, so that neither hides the other. */ duel = 0; rival?: Entity; private brawl = 0; /** Which shoulder it looks over, eased from -1 (left) to 1, and how long the other side has been the better one. */ private hand = 1; private handTo = 1; private narrow = 0; /** Radians that a locked view stands beside the line between the two, and what lies between them. */ private open = 0; private apart = new Vector3()
   /** The view is given in metres, so small screens may see less of it. */ private fits = false
   private aim = new Vector3(); private seat = new Vector3(); private fresh = true; private near = 1; private dolly = 1
-  private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private idle = 0; private bob = 0; private lead = new Vector3()
+  /** Seconds since the last picture, also in a pause. */ private real = 0; private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private idle = 0; private bob = 0; private lead = new Vector3()
   private hints: { o: CameraHintOptions; at: Vector3; k: number }[] = []; private level = 0; private look1 = 0; /** Where it looks for room when it is squeezed: radians higher, radians round. */ private over = 0; private up = 0; private round = 0; private hunt = 0; private was = 0; private swing = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
   private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place; /** Metres above the feet it looks at, and degrees. */ up?: number; fov?: number; /** Goes along with somebody, from where they stood. */ on?: Entity; x?: number; z?: number }
   /** @internal Films from outside instead of the game's own view, as the clips of attract mode do: places the camera and what it looks at on every frame, and gives its degrees. */ director?: (cam: PerspectiveCamera, aim: Vector3, dt: number) => number
@@ -268,7 +268,7 @@ export class CameraRig {
   /** @internal */
   update(dt: number) {
     const cam = this.three, D = DEFAULTS[this.mode], o = this.o, lag = o.lag ?? D.lag
-    const real = dt; if (this.g.paused) dt = 0 // or it would go on after somebody who stands still in the middle of a step: come round behind him, and nod with his head
+    const real = this.real = dt; if (this.g.paused) dt = 0 // or it would go on after somebody who stands still in the middle of a step: come round behind him, and nod with his head. Its own way it goes on: a menu of the game's may have sent it to another view
     this.t += dt; this.idle += dt
     let fov = o.fov ?? D.fov
     if (this.film) {
@@ -315,7 +315,7 @@ export class CameraRig {
       cam.quaternion.setFromEuler(_e.set(-(this.pitch - this.kickP), this.yaw + Math.PI, 0, 'YXZ')); this.finish(dt, fov); this.fresh = false; return
     }
     if (this.mode === 'fixed') { cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim); this.finish(dt, fov); this.fresh = false; return }
-    if (this.mode === 'orbit') this.yaw += (o.spin ?? 0.12) * dt
+    if (this.mode === 'orbit') this.yaw += (o.spin ?? 0.12) * real
     if (this.mode === 'third' && T instanceof Entity) {
       if (this.locked?.alive) { const d = _b.copy(this.locked.drawnAt).sub(at); this.yaw = dampAngle(this.yaw, Math.atan2(d.x, d.z) + this.hand * this.open, 6, dt); this.pitch = damp(this.pitch, clamp(0.3 - d.y * 0.05, 0.05, 0.7), 3, dt) }
       else if (this.idle > 1.2 && speed > 1.5 && o.turn !== false) { const go = Math.atan2(T.vel.x, T.vel.z), off = angleTo(this.yaw, go); if (Math.abs(off) < 2.4) this.yaw += off * (1 - Math.exp(-0.9 * dt * Math.min(1, this.idle - 1.2))) }
@@ -438,14 +438,14 @@ export class CameraRig {
   private finish(dt: number, fov: number) {
     const cam = this.three, f = this.from; this.part(dt)
     if (f) { // gliding over from the view before, which goes along with what is looked at
-      f.t += dt; const u = clamp(f.t / f.s), k = u * u * u * (u * (u * 6 - 15) + 10); f.p.add(_g.copy(this.aim).sub(f.at).multiplyScalar(f.t > dt * 1.5 ? 1 : 0)); f.at.copy(this.aim); cam.position.lerp(f.p, 1 - k); cam.quaternion.slerp(f.q, 1 - k); fov = f.fov + (fov - f.fov) * k; cam.fov = fov; if (u >= 1) this.from = undefined
+      const { real } = this; f.t += real; const u = clamp(f.t / f.s), k = u * u * u * (u * (u * 6 - 15) + 10); f.p.add(_g.copy(this.aim).sub(f.at).multiplyScalar(f.t > real * 1.5 ? 1 : 0)); f.at.copy(this.aim); cam.position.lerp(f.p, 1 - k); cam.quaternion.slerp(f.q, 1 - k); fov = f.fov + (fov - f.fov) * k; cam.fov = fov; if (u >= 1) this.from = undefined
     }
     if (this.trauma > 0) { const k = this.trauma * this.trauma, t = this.t * 22; _e.set(noise2(t, 1.3) * 0.07 * k, noise2(t, 7.7) * 0.07 * k, noise2(t, 13.1) * 0.09 * k); cam.quaternion.multiply(_q.setFromEuler(_e)); cam.position.add(_c.set(noise2(t, 21) * 0.25 * k, noise2(t, 29) * 0.25 * k, 0).applyQuaternion(cam.quaternion)); this.trauma = Math.max(0, this.trauma - dt * 1.5) }
     if (this.roll) cam.rotateZ(this.roll)
     this.kickP = damp(this.kickP, 0, 9, dt); this.punchFov = damp(this.punchFov, 0, 5, dt)
     // Portrait screens see too little to the sides, so they get a taller view.
     const tall = this.mode === 'free' ? 1 : cam.aspect < 1 && this.mode !== 'first' ? Math.min(1.45, 1 + (1 - cam.aspect) * 0.75) : cam.aspect < 1 ? 1.12 : 1
-    const want = Math.min(105, (fov + this.punchFov) * tall); if (Math.abs(cam.fov - want) > 0.01) cam.fov = this.fresh ? want : damp(cam.fov, want, 10, dt)
+    const want = Math.min(105, (fov + this.punchFov) * tall); if (Math.abs(cam.fov - want) > 0.01) cam.fov = this.fresh ? want : damp(cam.fov, want, 10, this.real)
   }
 }
 void fxRng

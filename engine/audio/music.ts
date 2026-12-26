@@ -182,11 +182,11 @@ export class Music {
     d.play(until)
   }
 
-  /** @internal What the game asked for in the scene that ends says nothing about the next. */ _left() { this.asked = false }
+  /** @internal What the game asked for in the scene that ends says nothing about the next: what goes on playing calms down. */ _left() { this.asked = false; this.player.mood(0.5) }
   /** @internal the music the game's description asks for in this scene */
   _scene() {
     const want = this.g.config.music, { asked } = this; if (asked || want === undefined) return
-    const one = typeof want === 'string' || (want && typeof (want as any).style === 'string'), n = one ? want as any : (want as any)[this.g.sceneName]; if (n !== undefined) { this.player.mood(0.5) /* what goes on from the round before calms down */; this.set(n, {}) }
+    const one = typeof want === 'string' || (want && typeof (want as any).style === 'string'), n = one ? want as any : (want as any)[this.g.sceneName]; if (n !== undefined) this.set(n, {})
   }
   /** @internal */ _frame() {
     const c = this.m.ctx, now = c.currentTime, p = this.cur; if (!p) { return }

@@ -34,7 +34,7 @@ game({ title: 'Ends', plugins: [{ name: 'mine', install(g) { g.render.pipeline.s
   const P = g.render.pipeline; g.plane({ size: 20 }); P.stages.solid.push(() => {}); P.keeps.picture++; P.needsCopy++; g.render.over('own', same)
   const show = (map: THREE.Texture) => g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map })), { pos: [0, 1, 4] }); show(g.render.paint('mine', 64, paint)); show(kept.shown ??= g.render.paint('kept', 64, paint)); kept.later ??= g.render.paint('for later', 64, paint); g.state.show = () => show(kept.later); g.state.kept = kept
 } })`), r = []
-  const look = () => s.eval((g) => { const P = g.render.pipeline; return { stages: Object.values(P.stages).map((l) => l.length), after: P.after.map((x) => x.name), keeps: P.keeps.picture, needs: P.needsCopy, lamps: g.render.lamps.length, pictures: g.render.info.pictures } })
+  const look = () => s.eval((g) => { const P = g.render.pipeline; return { stages: Object.values(P.stages).map((l) => l.filter((f) => !f.stays /* the engine's own */).length), after: P.after.map((x) => x.name), keeps: P.keeps.picture, needs: P.needsCopy, lamps: g.render.lamps.length, pictures: g.render.info.pictures } })
   for (let i = 0; i < 5; i++) { await s.run(0.2); r.push(await look()); if (i < 4) await s.eval(async (g) => { g.go('play', {}, 0); await __geco.run(0.1) }) }
   for (const x of r) { const { pictures, ...rest } = x; assert.deepEqual(rest, { stages: [0, 1, 1], after: ['always', 'begins', 'own'], keeps: 1, needs: 1, lamps: 1 }) } assert.ok(r[4].pictures <= r[1].pictures, r.map((x) => x.pictures).join())
   const cards = () => s.eval((g) => [!!g.state.kept.shown.card, !!g.state.kept.later.card]); assert.deepEqual(await cards(), [true, false], 'what the next scene shows stays'); await s.eval((g) => { g.state.show() }); await s.run(0.1); assert.deepEqual(await cards(), [true, true], 'and what it shows later comes again'); assert.deepEqual(await s.errors(true), []); await s.close()
@@ -46,8 +46,8 @@ game({ title: 'Work', play(g) { g.plane({ size: 20 }); const { gpu } = g.render,
   await s.eval(async (g) => { for (let i = 0; i < 6; i++) { await __geco.tick(1); __geco.draw() } g.go('next', {}, 0); for (let i = 0; i < 4; i++) await __geco.tick(1); __geco.draw() }); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('materials with pictures and colours of their own go with the scene that asked for them, those that come again stay the same', async () => {
-  const s = await play(`g.plane({ size: 20 }); const map = new THREE.CanvasTexture(document.createElement('canvas')); ((window as any).maps ??= []).push(new WeakRef(map)); g.box({ pos: [0, 1], mat: { map } }); g.box({ pos: [2, 1], mat: g.pick(['#111111', '#222222']) + g.int(16, 99) }); g.state.red = g.mat('#cc3322'); g.state.wood = g.mat('brick_old'); const blue = g.mat('#2233cc') as any; g.state.blue = [blue.opacity, blue.color.getHexString(), blue.hooks?.length ?? 0]; blue.opacity = 0.2; blue.color.set('red'); hook(blue, { name: 'hot', uniforms: { heat: { value: 1 } }, surface: 's.glow += m.heat;' })`, { imports: 'hook' })
-  const same = await s.eval(async (g) => { const out = []; for (let i = 0; i < 6; i++) { const { red, wood } = g.state; g.go('play', {}, 0); await __geco.run(0.2); out.push(g.state.red === red && g.state.wood === wood, `${g.state.blue}` === '1,2233cc,0') } return out }); assert.ok(same.every(Boolean), `the same description, the same material, as it was made: ${same}`)
+  const s = await play(`g.plane({ size: 20 }); const map = new THREE.CanvasTexture(document.createElement('canvas')); ((window as any).maps ??= []).push(new WeakRef(map)); g.box({ pos: [0, 1], mat: { map } }); g.box({ pos: [2, 1], mat: g.pick(['#111111', '#222222']) + g.int(16, 99) }); g.state.red = g.mat('#cc3322'); g.state.wood = g.mat('brick_old'); const blue = g.mat('#2233cc') as any; g.state.blue = [blue.opacity, blue.color.getHexString(), blue.hooks?.length ?? 0]; blue.opacity = 0.2; blue.color.set('red'); hook(blue, { name: 'hot', uniforms: { heat: { value: 1 } }, surface: 's.glow += m.heat;' }); const green = g.mat('#22cc33') as any; g.state.green = Object.keys(green.userData).join(); green.userData.late = true`, { imports: 'hook' })
+  const same = await s.eval(async (g) => { const out = []; for (let i = 0; i < 6; i++) { const { red, wood } = g.state; g.go('play', {}, 0); await __geco.run(0.2); out.push(g.state.red === red && g.state.wood === wood, `${g.state.blue}` === '1,2233cc,0', !g.state.green.includes('late')) } return out }); assert.ok(same.every(Boolean), `the same description, the same material, as it was made: ${same}`)
   const cdp = await s.page.context().newCDPSession(s.page); let left; for (let i = 0; i < 6 && (!left || left.slice(0, 4).includes(true)); i++) { await cdp.send('HeapProfiler.collectGarbage'); left = await s.eval(async () => { await new Promise((r) => setTimeout(r, 60)); return window.maps.map((r) => !!r.deref()) }) }
   assert.equal(left.length, 7); assert.deepEqual(left.slice(0, 4), [false, false, false, false], left.join()); assert.deepEqual(await s.errors(), []); await s.close()
 })
@@ -144,6 +144,12 @@ test('in a pause the camera stands still, whatever the hero was doing', async ()
     } return out
   })
   assert.ok(r.first < 1e-3 && r.third < 1e-3, JSON.stringify(r)); await s.close()
+})
+test('in a pause a game may still send the camera to another view, as a shop or a menu of its own does: it glides there and turns round it', async () => {
+  const s = await play(YARD); const [far, near, turned] = await s.eval(async (g) => {
+    const c = g.camera, shop = g.box({ pos: [30, 0] }), away = () => c.three.position.distanceTo(shop.pos), show = (n) => { for (let i = 0; i < n; i++) __geco.draw(1 / 60) }; c.follow(g.state.hero, 'third'); await __geco.run(0.5); show(5); const time = g.time, far = away(); g.paused = true; c.follow(shop, 'orbit'); show(120); const near = away(), was = c.yaw; show(60); const turned = c.yaw - was; g.paused = false; if (g.time !== time) throw new Error('the world went on'); return [far, near, turned]
+  })
+  assert.ok(far > 20 && near < 15, `it stands ${near} m away, and stood ${far} m away`); assert.ok(turned > 0.05, `it turned by ${turned}`); await s.close()
 })
 
 test('whoever comes too close to a pair of eyes is drawn as far off in split screen as alone', async () => {

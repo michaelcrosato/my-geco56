@@ -25,7 +25,7 @@ function twist(E: Map<number, Quaternion>, bones: Bone[], i: number | undefined,
   if (i === undefined || i < 0 || Math.abs(a) < 1e-4) return; const par = bones[i].parent; if (!par) return; par.matrixWorld.decompose(_v, _q, _s); _q.setFromAxisAngle(_w.copy(axis).applyQuaternion(_q.invert()), a); const e = E.get(i); e ? e.premultiply(_q) : E.set(i, _q.clone())
 }
 export class Nerves {
-  /** Metres it hangs above the place where it stands for the rules. */ clung = 0
+  /** Metres it hangs above the place where it stands for the rules, and how many on the step before. */ clung = 0; private hung = 0
   private t = fxRng.next() * 40; private wait = 1 + fxRng.next() * 3; private who = 0; private jolt = { x: 0, y: 0, z: 0, k: 0 }; private pant = 0
   private chest = { a: { x: 0, v: 0 }, b: { x: 0, v: 0 } }; private head = { a: { x: 0, v: 0 }, b: { x: 0, v: 0 } }; private arm = { l: { x: 0, v: 0 }, r: { x: 0, v: 0 } }; private dip = { x: 0, v: 0 }
   private at = new Map<string, number>(); private twins: { b: Bone; a: Bone; rest: Quaternion; un: Quaternion; free: boolean; now: Quaternion }[] = []
@@ -81,6 +81,8 @@ export class Nerves {
   // ---- rules ----
   step(dt: number) {
     const c = this.c, S = this.statue; if (this.ceiling && c.alive) { const t = (c as any).brain?.target as Entity | undefined; if (t?.alive && Math.hypot(t.pos.x - c.pos.x, t.pos.z - c.pos.z) < 2.1) this.ceiling = 0 }
+    // Up to the ceiling and down again. A shot asks how high it hangs, so this is counted in steps and not where it is drawn.
+    this.hung = this.clung; if (this.ceiling && c.alive) this.clung = damp(this.clung, this.ceiling, 7, dt); else if (this.clung > 0) { this.fallV += 19 * dt; this.clung = Math.max(0, this.clung - this.fallV * dt); if (!this.clung) { this.fallV = 0; this.landed() } }
     if (!S || !c.alive || c.player) return; const g = c.g; let near: Entity | undefined, d = S.range ?? 18, seen = false
     for (const p of g.players) { const e = p.entity; if (!e?.alive) continue; const q = e.dist(c); if (q < d && !(e as Character).hiding) { d = q; near = e } if (!seen && q < 40 && g.ai.inView(e, c)) seen = true }
     S.ready = Math.max(0, S.ready - dt); if (seen || !near) { if (!S.seen) { S.seen = true; (c as any).stopGoing?.(); (c as any)._route = undefined; c.move({ x: 0, z: 0 }); if (near && d < 9) S.n = d < 3 ? [1, 9, 2][S.n % 3] : 1 + (S.n + 2) % FREEZES; c.rest = pose(c, S.n) } c.rooted = Math.max(c.rooted, 0.05); return }
@@ -132,8 +134,8 @@ export class Nerves {
   }
   /** Where its body is drawn: hanging head down under the ceiling, or on the ground. */
   place(dt: number) {
-    const c = this.c, P = c.pivot, was = this.turn; if (this.ceiling && c.alive) { this.clung = damp(this.clung, this.ceiling, 7, dt); this.turn = damp(this.turn, 1, 7, dt) } else if (this.clung > 0) { this.fallV += 19 * dt; this.clung = Math.max(0, this.clung - this.fallV * dt); this.turn = damp(this.turn, 0, 16, dt); if (!this.clung) { this.fallV = 0; this.turn = 0; this.landed() } }
-    if (this.turn > 0.002 || was > 0.002) { P.rotation.z += Math.PI * smooth(0, 1, this.turn); P.position.y += this.clung } else if (this.clung) P.position.y += this.clung; if (!this.fallen && this.dip.x > 0) P.position.y -= Math.min(0.12, this.dip.x * 0.12)
+    const c = this.c, P = c.pivot; this.turn = this.ceiling && c.alive ? damp(this.turn, 1, 7, dt) : this.clung > 0 ? damp(this.turn, 0, 16, dt) : 0
+    if (this.turn) P.rotation.z += Math.PI * smooth(0, 1, this.turn); P.position.y += this.hung + (this.clung - this.hung) * c.g.alpha; if (!this.fallen && this.dip.x > 0) P.position.y -= Math.min(0.12, this.dip.x * 0.12)
   }
   private fallV = 0; private drawn = -9
   private landed() { const c = this.c, g = c.g; this.thud(); if (c.alive) { const way = (c as any)._clip('walk')?.name ?? '', m = /fours/.test(way) ? 'fours_lunge' : /stilt/.test(way) ? 'stilt_hit' : 'pall_drop'; if (c.can(m)) void c.play(m, { fade: 0.05 }) } }

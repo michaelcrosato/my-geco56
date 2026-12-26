@@ -1,0 +1,26 @@
+// All sets of moves. Every file that is planned stands here from the first day, so that whoever writes moves edits only the file they are in.
+import { defineMoves, type MoveSet } from '../move'
+import { go } from './go'
+import { tricks } from './tricks'
+import { dive } from './dive'
+import { air } from './air'
+import { wall } from './wall'
+import { ledge } from './ledge'
+import { climb } from './climb'
+import { hook } from './hook'
+import { low } from './low'
+import { falls } from './falls'
+import { water } from './water'
+import { hands } from './hands'
+import { blade } from './blade'
+import { fists } from './fists'
+import { guard } from './guard'
+import { aim } from './aim'
+import { stealth } from './stealth'
+import { two } from './two'
+import { feelings } from './feelings'
+import { ails } from './ails'
+import { toys } from './toys'
+
+export const SETS: Record<string, MoveSet> = { go, tricks, dive, air, wall, ledge, climb, hook, low, falls, water, hands, blade, fists, guard, aim, stealth, two, feelings, ails, toys }
+for (const set of Object.values(SETS)) defineMoves(set)

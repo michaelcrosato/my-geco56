@@ -18,7 +18,7 @@ test('a game that listens itself is noticed, with the keys that its code names; 
   assert.equal(own('game({ menu: false })', { menu: false }).why, 'menu: false'); assert.equal(own('game({})', { controls: ['jump'] }), undefined); assert.equal(own('// keydown: "keydown" is a word\ngame({})'), undefined)
 })
 test('only a display that a game uses is filled to the brim', () => {
-  assert.equal(fills('<div class="my-hud"> .hud{color:red} .hud.on:not(.x){} this.hud'), null, 'the word alone is nothing'); assert.equal(fills("g.hud.goal('Go')"), undefined); assert.equal(fills("const { hud } = g; hud.bar('health', hero)"), undefined); assert.equal(fills("p.hud?.toast('x')"), undefined); assert.deepEqual(fills("g.say(owl, 'Hoo')"), ['say'])
+  const usual = ['goal', 'timer', 'hint', 'toast', 'say', 'prompt', 'popup']; assert.equal(fills('<div class="my-hud"> .hud{color:red} .hud.on:not(.x){} this.hud'), null, 'the word alone is nothing'); assert.deepEqual(fills("g.hud.goal('Go')"), usual); assert.deepEqual(fills("const { hud } = g; hud.bar('health', hero)"), usual); assert.deepEqual(fills("p.hud?.toast('x')"), usual); assert.deepEqual(fills("g.say(owl, 'Hoo')"), ['say']); assert.equal(fills("g.hud.goal('Go'); g.hud.boss(dragon)"), undefined, 'a boss has a bar, and only then is one tried')
 })
 test('sounds: silent, late, out of reach and swallowed by a menu; not those that grow, loop, fade or are heard after all', () => {
   const take = (top, after = 0, swells = false) => ({ key: 'sfx:x', top, after, long: 5, swells }), s = (name, o) => ({ name, n: 3, heard: 3, held: 0, near: 0, loops: false, takes: [take(0.3)], ...o })

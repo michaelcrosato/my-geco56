@@ -58,7 +58,7 @@ export class Rig {
   }
 }
 /** A move being played over the walking and running. */
-export interface Action { clip: Baked; t: number; speed: number; loop: boolean; upper: number; w: number; fadeIn: number; fadeOut: number; ending: boolean; hold: boolean; done?: () => void; marks: { t: number; fn: () => void; hit: boolean }[] }
+export interface Action { clip: Baked; /** What play() was asked for. */ name?: string; t: number; speed: number; loop: boolean; upper: number; w: number; fadeIn: number; fadeOut: number; ending: boolean; hold: boolean; done?: () => void; marks: { t: number; fn: () => void; hit: boolean }[] }
 
 /** Poses one character's bones each frame. */
 export class Animator {

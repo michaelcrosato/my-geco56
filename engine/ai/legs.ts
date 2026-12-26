@@ -8,6 +8,8 @@ import type { Player } from '../input/input'
 import { check, fail } from '../core/errors'
 import { clamp, dampAngle, toVec, yawOf, type Place } from '../core/math'
 import { GROUPS } from '../physics/physics'
+import { pushFor } from '../char/motion/drive'
+import { ruled } from '../char/skills'
 import { burst, float, floats, heft, jumpOf, radiusOf, runOf, spring, walkOf } from './body'
 import { Spot, WALK, type Ask, type Can, type Hop, type Layer, type Nav, type Route } from './nav'
 import { solidsOf, type Solid } from './solids'
@@ -423,10 +425,10 @@ export class Legs {
     if (on && this.strafed === undefined) { this.strafed = x.strafe ?? false; x.strafe = true } else if (!on && this.strafed !== undefined) { x.strafe = this.strafed; this.strafed = undefined }
   }
   private turn(dt: number, rate: number) { const l = this.look; if (!l) return false; const p = toVec(l, _v), dx = p.x - this.e.pos.x, dz = p.z - this.e.pos.z; if (dx * dx + dz * dz > 0.01) this.e.yaw = dampAngle(this.e.yaw, yawOf(dx, dz), rate, dt); return true }
-  /** The autopilot: pushes the stick the way it wants to go. */
+  /** The autopilot: pushes the stick the way it wants to go, and as far as its speed asks for. */
   private press() {
     const i = this.pilot!.input, st = this.steer, s = Math.hypot(st.x, st.z); if (s < 0.05) { if (this.pushed) i.set({ dir: { x: 0, z: 0 } }); this.pushed = false; return }
-    const k = s < this.top * 0.5 && !this.air ? 0.5 : 1; i.set({ dir: { x: st.x / s * k, z: st.z / s * k } }); this.pushed = true
+    const k = this.air ? 1 : this.walker && ruled(this.g) ? pushFor(s, runOf(this.e) ?? this.speed, walkOf(this.e) ?? this.walkSpeed) : s < this.top * 0.5 ? 0.5 : 1; i.set({ dir: { x: st.x / s * k, z: st.z / s * k } }); this.pushed = true
   }
   private pushed = false
   /** Characters: tells them which way and how fast. */

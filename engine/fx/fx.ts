@@ -15,7 +15,7 @@ import { Decals, type Decal, type DecalName, type DecalOptions, type Telegraph, 
 import { Effects, type Effect, type FxOptions } from './effects'
 import { Ghosts, type GhostOptions } from './ghosts'
 import { fxUniforms } from './particles'
-import { PRESETS, RUSH } from './presets'
+import { AIRS, PRESETS, RUSH } from './presets'
 import type { BookInfo, FxRecipeOptions } from './recipe'
 import { Ribbons, type Beam, type BeamOptions, type Trail, type TrailOptions } from './ribbons'
 import { explode, Screen, type ExplodeOptions } from './screen'
@@ -106,25 +106,27 @@ export const fxPlugin: Plugin = {
   name: 'fx', order: 20,
   async install(g) {
     const pipe = g.render.pipeline, q = g.render.quality.name, floor = (p: Vector3, up?: number) => sys.floorAt(p, up)
-    sys = new Effects(g, shared, { low: 1500, medium: 3500, high: 7000, ultra: 10000 }[q] ?? 7000); decals = sys.decals = new Decals(g, shared, floor); ribbons = sys.ribbons = new Ribbons(g, shared, floor); bends = sys.bends = new Bends(g); ghosts = new Ghosts(g, pipe.late); beacons = new Beacons(g, shared, sys, decals); clear = sys.sight = new Clear(g, sys); screen = new Screen(g); for (const m of [sys.particles.mesh, ribbons.mesh]) m.userData.effect = true // heroes and foes are seen through them: see clear.ts
-    for (const k in PRESETS) sys.define(k, (PRESETS as any)[k], true); sys.define('_rush', RUSH, true)
+    sys = new Effects(g, shared, { low: 1500, medium: 3500, high: 7000, ultra: 10000 }[q] ?? 7000); decals = sys.decals = new Decals(g, shared, floor); ribbons = sys.ribbons = new Ribbons(g, shared, floor); bends = sys.bends = new Bends(g); ghosts = new Ghosts(g, pipe.late); beacons = new Beacons(g, shared, sys, decals); clear = sys.sight = new Clear(g, sys); screen = new Screen(g); for (const m of [sys.particles.mesh, sys.swarm.mesh, ribbons.mesh]) m.userData.effect = true // heroes and foes are seen through them: see clear.ts
+    // Swarms move when everything solid is drawn: what is seen then is what they bounce off. Nobody waits for their shaders: until they are there the processor shows a few.
+    pipe.stages.solid.push(Object.assign((p: typeof pipe) => sys.swarm.run(p, g.entities, (g.render.whole ? g.render.rigs.slice(0, 1) : g.render.rigs).map((r) => r.three)), { stays: true })); pipe.later(() => { sys.swarm.waits = false; if (!g.tool.hold) sys.swarm.make() })
+    for (const k in PRESETS) sys.define(k, (PRESETS as any)[k], true); for (const k in AIRS) sys.define(k, AIRS[k], true); sys.define('_rush', RUSH, true)
     const { books, places } = await flipbooks(g); for (const [k, x] of places) sys.books.set(k, x)
     // The pictures are painted as soon as the shaders for that are there; until then they are empty, and nobody waits: the first picture of a game needs none of them.
     atlas = new Atlas(pipe, q === 'low' ? 96 : q === 'medium' ? 128 : 256, books); shared.atlas.value = atlas.pictures; shared.noisy.value = atlas.noise
     pipe.later(() => g.render.soon(atlas.shaders.map((x) => [x, face(atlas.pictures)]), () => atlas.paint(books)))
     g.fx = Object.assign((name: string, at: Place | Entity, o?: FxOptions) => sys.play(name, at, o), { define: (n: string, r: FxRecipeOptions) => sys.define(n, r), names: () => [...sys.recipes.keys()].filter((k) => k[0] !== '_'), recipe: (n: string) => structuredClone(pickNamed(Object.fromEntries(sys.recipes), n, 'effect', 'g.fx.recipe')), beacon: (at: Place | Entity, o?: BeaconOptions) => beacons.add(at, o), system: sys }) as Game['fx']
     g.trail = (what, o) => ribbons.trail(what, o); g.beam = (from, to, o) => ribbons.beam(from, to, o); g.decal = (name, at, o) => decals.add(name, at, o); g.telegraph = (o) => decals.telegraph(o ?? {}); g.ghost = ((e: Entity, o?: GhostOptions) => ghosts.ask(e, o)) as Game['ghost']
-    g.shockwave = (at, o = {}) => { check(o, 'ShockwaveOptions', 'g.shockwave'); const p = toVec(at as Place, new Vector3(), (x, z) => g.groundAt(x, z), 'g.shockwave'), r = o.r ?? 5; if (o.power !== undefined || o.damage) { const seconds = o.seconds ?? r / 9; new Ring(g, p, { r, speed: r / seconds, power: o.power ?? 0.4, damage: o.damage, jump: o.jump !== false, from: o.from, by: o.by ?? 'player', color: o.color ?? '#ffb347', hit: o.hit }); g.fx('land', p, { scale: 1.6 }); if (o.bend !== 0) bends.add(p, r, seconds, (o.bend ?? 1) * 0.6); return } g.fx(o.dust === false ? 'pulse' : 'shockwave', p, { scale: r / 5, color: o.color }); if (o.bend !== 0) bends.add(p, r, o.seconds ?? 0.5, o.bend ?? 1) }
+    g.shockwave = (at, o = {}) => { check(o, 'ShockwaveOptions', 'g.shockwave'); const p = toVec(at as Place, new Vector3(), (x, z) => g.groundAt(x, z), 'g.shockwave'), r = o.r ?? 5; sys.swarm.blast(p, r); if (o.power !== undefined || o.damage) { const seconds = o.seconds ?? r / 9; new Ring(g, p, { r, speed: r / seconds, power: o.power ?? 0.4, damage: o.damage, jump: o.jump !== false, from: o.from, by: o.by ?? 'player', color: o.color ?? '#ffb347', hit: o.hit }); g.fx('land', p, { scale: 1.6 }); if (o.bend !== 0) bends.add(p, r, seconds, (o.bend ?? 1) * 0.6); return } g.fx(o.dust === false ? 'pulse' : 'shockwave', p, { scale: r / 5, color: o.color }); if (o.bend !== 0) bends.add(p, r, o.seconds ?? 0.5, o.bend ?? 1) }
     g.explode = (at, o) => explode(g, at, o)
     g.shake = (amount = 0.5, at) => sys.shake(amount, at ? toVec(at) : undefined); g.flash = (c, a, s) => screen.flash(c, a, s); g.slowmo = (k, s) => screen.slowmo(k, s); g.hitstop = (s) => screen.hitstop(s); g._lag = (k) => screen.lag(k); g.rush = (a, s) => screen.speed(a, s)
   },
   sceneStart(g) {
     screen.reset(); opening = true
     // Every eye sees the particles from far to near, and only the marks before it.
-    g.on('view', (rig: CameraRig) => { const cam = rig.three; cam.updateMatrixWorld(); sys.particles.view(cam); decals.view(cam); ribbons.mesh.visible = ribbons.busy; bends.mesh.visible = bends.busy })
+    g.on('view', (rig: CameraRig) => { const cam = rig.three; cam.updateMatrixWorld(); sys.particles.view(cam); sys.swarm.mesh.visible = sys.swarm.busy; decals.view(cam); ribbons.mesh.visible = ribbons.busy; bends.mesh.visible = bends.busy })
   },
   /** All of them take their places, seen or not, while the scene is made ready: so their shaders are there before the first shot. */
-  sceneReady(g) { ghosts.ready(); const P = g.render.pipeline, all = [bends.mesh, ...[...decals.groups.values()].flatMap((x) => x.meshes), ribbons.mesh, beacons.mesh, sys.particles.mesh]; P.late.add(...all); void P.foresee([...all, ...sys.bits.ready()], g.camera.three) },
+  sceneReady(g) { ghosts.ready(); const P = g.render.pipeline, all = [bends.mesh, ...[...decals.groups.values()].flatMap((x) => x.meshes), ribbons.mesh, beacons.mesh, sys.particles.mesh, ...(sys.swarm.able ? [sys.swarm.mesh] : [])]; P.late.add(...all); void P.foresee([...all, ...sys.bits.ready()], g.camera.three) },
   tick() { screen.tick() },
   frame(g, dt) {
     if (opening) { opening = false; sys.warmUp() }
@@ -133,6 +135,6 @@ export const fxPlugin: Plugin = {
     const step = sys.frame(dt, screen.stopped); decals.frame(step); ribbons.frame(step); ghosts.frame(step); bends.frame(step); beacons.frame(step); clear.frame(dt)
   },
   /** Another graphics card has taken the place of a lost one: it has none of the pictures. */
-  async card(g) { atlas?.paint((await flipbooks(g)).books) /* it may be lost before there is any */ },
+  async card(g) { sys?.swarm.renew(); atlas?.paint((await flipbooks(g)).books) /* it may be lost before there is any */ },
   sceneEnd() { sys.clear(); decals.clear(); ribbons.clear(); ghosts.clear(); bends.clear(); beacons.clear(); clear.clear() },
 }

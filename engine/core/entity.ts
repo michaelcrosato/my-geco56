@@ -117,7 +117,7 @@ export class Entity {
   readonly _p0 = new Vector3(); readonly _q0 = new Quaternion(); _jump = true; _yaw: number | null = null
   /** @internal its speed before it does anything on this step: what has changed since is its own doing, the rest was done to it */ readonly _v0 = new Vector3()
   /** @internal the colour the game gave it, share of its speed that cold and frost leave it, and whether it is frozen stiff */ _hue?: [Tint, number]; _slow = 1; _ice = false
-  private handlers = new Map<string, ((a: any, b: any) => void)[]>()
+  private handlers = new Map<string, ((a: any, b: any, c?: any) => void)[]>()
   /** @internal The game has said which way it looks at first. */ _turned = false
   /** @internal Its height came from the ground, so land that is made later lifts it. */ _rests = false
 
@@ -187,14 +187,14 @@ export class Entity {
 
   // ---- events ----
   /** Runs fn whenever the event happens to this entity. Returns a function that stops it. */
-  on(event: EntityEvent, fn: (a: any, b: any) => void) {
+  on(event: EntityEvent, fn: (a: any, b: any, c?: any) => void) {
     if (typeof fn !== 'function') fail(`${this.label}.on('${event}') was given no function.`, `Example: e.on('${event}', (info) => …).`)
     misheard(event, `${this.label}.on`); let l = this.handlers.get(event); if (!l) this.handlers.set(event, l = []); l.push(fn)
     return () => { const i = l!.indexOf(fn); if (i >= 0) l!.splice(i, 1) }
   }
-  emit(event: EntityEvent, a?: any) {
+  emit(event: EntityEvent, a?: any, b: any = this, c?: any) {
     const l = this.handlers.get(event), { _echo: echo } = this.g
-    if (l) for (const fn of [...l]) { const run = () => guard(`${this.label} on '${event}'`, () => fn(a, this)); if (echo) echo(event, this, !!(fn as Shows).shows, run); else run() }
+    if (l) for (const fn of [...l]) { const run = () => this.g.clock.own(() => guard(`${this.label} on '${event}'`, () => fn(a, b, c)), false); if (echo) echo(event, this, !!(fn as Shows).shows, run); else run() }
     this.g._emit(event, this, a)
   }
   /** @internal */ _has(event: string) { return this.handlers.has(event) }
@@ -206,7 +206,7 @@ export class Entity {
     if (typeof amount !== 'number' || Number.isNaN(amount)) fail(`${this.label}.hurt(${amount}) needs a number.`, 'Example: enemy.hurt(10, { from: hero, push: 6 }).')
     if (!this.alive || this.maxHp <= 0 && !this._has('hurt') || this.g._alone) return 0
     if (!o.force && (this.safe > 0 || (o.from?.team && o.from.team === this.team))) return 0
-    const dir = o.from ? _v.copy(this.pos).sub(toVec(o.from)).setY(0).clone().normalize() : undefined
+    const dir = o.from ? _v.copy(this.parent ? this.place : this.pos).sub(toVec(o.from)).setY(0).clone().normalize() : undefined
     const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, move: o.move, leaves: o.leaves, push: o.push, crit: o.crit, soft: o.soft }
     this._beforeHurt(info); this.emit('incoming', info)
     if (info.amount <= 0 && !info.blocked) return 0
@@ -256,7 +256,7 @@ export class Entity {
   /** @internal jump to the current place without smoothing */
   _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true }
   /** @internal What a blow against something does to its own body, whoever listens to 'impact': speed in metres per second. */ _met?(i: { other?: Entity; speed: number }): void
-  /** @internal */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._v0.copy(this.vel); this._jump = false }
+  /** @internal A step begins: from here to where it is at the end of it it is drawn. */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat) }
   /** @internal Was it put somewhere else for this picture than for the last one? What rests costs nothing. */ _moved = true
   /** @internal A batch draws it, so its own object is empty: nobody walks past that in the scene until something hangs on it, or until it has its shape back. */
   _aside() { const ob = this._ob, all = this.g.scene.children; ob.matrixAutoUpdate = false; if (all[all.length - 1] !== ob) return; all.pop(); ob.addEventListener('childadded', this._back) }
