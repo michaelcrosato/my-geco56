@@ -8,7 +8,7 @@ You write `games/<name>/main.ts`. The engine brings pictures, physics, animated 
 ```
 ./geco new my-game                    a small working game to change
 ./geco check my-game                  after every change: types, crashes, problems, random play, your tests; writes ONE picture of computer and phone. Look at it.
-./geco play my-game '<script>'        play it yourself: t.goTo('chest'); await t.fight('enemy'); await t.shot('boss')
+./geco play my-game '<script>'        play it: await t.goTo('chest'); await t.fight('enemy'); await t.shot('boss')
                                       many at once: a.js b.js --each levels --device desktop,phone --seeds 1-3; all shots on one sheet
 ./geco tour my-game --device desktop,phone   every menu, level, win and loss on one sheet
 ./geco play my-game --auto --each levels     the computer plays: who wins, what kills, where it gets stuck

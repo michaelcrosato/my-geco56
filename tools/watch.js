@@ -48,7 +48,7 @@
   }
   /** What becomes of somebody who does nothing. */
   const idle = (g) => {
-    const f = seen.first = { hurt: null, over: null, bad: [] }; g.on('hurt', (e, i) => { if (!f.hurt && g.players.some((p) => p.entity === e)) f.hurt = { time: r1(g.time), by: i.from ? called(i.from) : i.kind || '' } })
+    const f = seen.first = { hurt: null, over: null, won: undefined, bad: [] }; g.on('hurt', (e, i) => { if (!f.hurt && g.players.some((p) => p.entity === e)) f.hurt = { time: r1(g.time), by: i.from ? called(i.from) : i.kind || '' } })
     const toast = g.hud?.toast; if (toast) g.hud.toast = function (t, o) { if (/^(bad|warn)$/.test(o?.kind) && f.bad.length < 3) f.bad.push({ time: r1(g.time), text: String(t).replace(/[*_]/g, '').slice(0, 70) }); return toast.apply(this, arguments) }
   }
   /** Pictures from a cutscene: at 1, 2, 4, 8 … seconds; the one nearest to its middle is kept. */
@@ -64,7 +64,7 @@
       const h = hero(g); if (h && h === was && h.pos.distanceTo(stood) > 3) h.$put = true // by the script: nobody can run that fast
       await tick(); was = hero(g); if (was) stood = was.pos.clone(); if (!g.demo && ++n % EVERY === 0) { look(g); way(g) } if (g.$watched.films) await roll(g)
     }
-    const { win, lose, cutscene } = g; g.win = (x = {}) => { if (!g.over && !hero(g)?.$put) seen.wins.push({ card: card(g), params: { level: g.sceneParams?.level, mode: g.sceneParams?.mode }, time: r1(g.time), stars: x.stars, facts: Object.fromEntries([...Object.entries(x.best ?? {}), ...Object.entries(x.stats ?? {})].map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)])) }); return win.call(g, x) }
+    const { win, lose, cutscene } = g; g.win = (x = {}) => { if (!g.over && seen.first && !(x.stars <= 0)) seen.first.won ??= r1(g.time); if (!g.over && !hero(g)?.$put) seen.wins.push({ card: card(g), params: { level: g.sceneParams?.level, mode: g.sceneParams?.mode }, time: r1(g.time), stars: x.stars, facts: Object.fromEntries([...Object.entries(x.best ?? {}), ...Object.entries(x.stats ?? {})].map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)])) }); return win.call(g, x) }
     g.lose = (x) => { if (!g.over && seen.first && !seen.first.over) seen.first.over = r1(g.time); return lose.call(g, x) }
     const { emit } = g; g.emit = (what, ...x) => { if (what === 'challenge' && x[0]?.cleared && !hero(g)?.$put) seen.dares.push(x[0].id); return emit.call(g, what, ...x) }
     if (cutscene) g.cutscene = (fn, x) => { if (!g.filming) g.$film = String(fn); return cutscene.call(g, fn, x) }

@@ -98,9 +98,9 @@ export function lines(r, s, max = 60) {
 /** Prints problems, errors first, each with its place in the game's code. runs: how many there were; a problem names the runs that had it (p.run) if not all did. */
 export function printProblems(given, max = 8, runs = 1) {
   // The same mistake turns up on every device and in every scene: say it once.
-  const once = new Map(); for (const p of given) { const key = p.level + p.text.replace(/^scene "[^"]*": /, '').split('\n  At:')[0], was = once.get(key) ?? { ...p, runs: new Set() }; was.count = Math.max(was.count ?? 1, p.count ?? 1); if (p.run) was.runs.add(p.run); once.set(key, was) }
+  const once = new Map(); for (const p of given) { const key = p.level + p.text.replace(/^scene "[^"]*": /, '').split('\n  At:')[0], was = once.get(key) ?? { ...p, runs: new Set() }; was.count = Math.max(was.count ?? 1, p.count ?? 1); if (p.run) was.runs.add(p.run); else was.always = true; once.set(key, was) }
   const list = [...once.values()], errors = list.filter((p) => p.level === 'error'), warns = list.filter((p) => p.level !== 'error')
-  for (const p of [...errors, ...warns].slice(0, max)) console.log(`${p.level === 'error' ? 'ERROR' : 'warning'}${p.count > 1 ? ` (${p.count} times)` : ''}${p.runs.size && p.runs.size < runs ? ` in ${[...p.runs].slice(0, 3).join('; ')}${p.runs.size > 3 ? ` and ${p.runs.size - 3} more` : ''}` : ''}: ${p.text}`)
+  for (const p of [...errors, ...warns].slice(0, max)) console.log(`${p.level === 'error' ? 'ERROR' : 'warning'}${p.count > 1 ? ` (${p.count} times)` : ''}${p.runs.size && !p.always && p.runs.size < runs ? ` in ${[...p.runs].slice(0, 3).join('; ')}${p.runs.size > 3 ? ` and ${p.runs.size - 3} more` : ''}` : ''}: ${p.text}`)
   if (list.length > max) console.log(`… and ${list.length - max} more; the first ones usually cause the rest`)
   return errors.length
 }

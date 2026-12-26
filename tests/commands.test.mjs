@@ -1,0 +1,64 @@
+// What the commands say when they are used wrongly, or when the machine is at fault and not the game; and what they must not call good.
+import test from './part.mjs'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { buildGame, findGame, ROOT, whole } from '../tools/build.mjs'
+import { candidates, closeBrowser, openGame } from '../tools/browser.mjs'
+import { unseenPlay } from '../tools/check.mjs'
+import { plain } from '../tools/config.mjs'
+import { refused } from '../tools/run.mjs'
+import { printProblems } from '../tools/session.mjs'
+
+const dirs = []; let n = 0
+test.after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
+/** Writes a game into a folder of its own. */
+function make(main, files = {}) { const dir = path.join(ROOT, '.cache', 'tests', `commands-${process.pid}-${++n}`); dirs.push(dir); for (const [f, text] of Object.entries({ 'main.ts': main, ...files })) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text) } return dir }
+const geco = (...args) => new Promise((res) => { const p = spawn(process.execPath, ['tools/cli.mjs', ...args], { cwd: ROOT }); let out = ''; p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { out += d }); p.on('close', (code) => res({ out, code })) })
+const game = (play, config = '') => `import { game } from 'geco'\ngame({ title: 'Commands', ${config} play(g) {\n  g.plane({ size: 40 }); g.player.entity = g.box({ pos: [0, 1], name: 'hero' })\n${play}\n} })\n`
+
+test('help is there whatever somebody types for it, and a word too many is named instead of dropped', async () => {
+  for (const args of [['--help'], ['-h'], ['help'], [], ['check', '--help'], ['check', '-h']]) { const { out, code } = await geco(...args); assert.equal(code, 0, `${args}: ${out}`); assert.match(out, /\.\/geco new <name>[\s\S]*\.\/geco check <game/) }
+  const wrong = async (...args) => { const { out, code } = await geco(...args); assert.equal(code, 1, out); assert.doesNotMatch(out, /\n {4}at /); return out }
+  assert.match(await wrong('build', 'starter', 'mine.html'), /"mine\.html"[\s\S]*\.\/geco build starter --out mine\.html/); assert.match(await wrong('check', 'starter', 'kart'), /takes one game[\s\S]*\.\/geco check starter; \.\/geco check kart/)
+  assert.match(await wrong('tour', 'starter', 'phone'), /--device phone/); assert.match(await wrong('test', 'starter', 'can', 'be', 'won'), /'can be won'/); assert.match(await wrong('new', 'My', 'Game'), /\.\/geco new my-game/)
+  assert.match(await wrong('build', 'starter', '--out', 'game'), /without \.html[\s\S]*--out game\.html/)
+})
+test('what the system refuses is told as that and not as a fault of the game, and nothing half done stays', async () => {
+  assert.match(refused({ code: 'ENOSPC' }), /^The disk is full[\s\S]*Fix: Make room/); assert.match(refused({ code: 'EROFS', path: path.join(process.cwd(), 'a/b.html') }), /^This may not be written \(a[\\/]b\.html\)/); assert.equal(refused(new Error('mine')), undefined)
+  const dir = make(''), file = path.join(dir, 'taken'); fs.mkdirSync(path.join(file, 'full'), { recursive: true }); assert.throws(() => whole(file, 'x'.repeat(1000))); assert.deepEqual(fs.readdirSync(dir).sort(), ['main.ts', 'taken'], 'half a file is gone again')
+  const server = http.createServer(() => {}); await new Promise((r) => server.listen(0, r)); const { port } = server.address(), { out, code } = await geco('serve', 'starter', '--port', String(port)); server.close(); assert.equal(code, 1); assert.match(out, new RegExp(`^Port ${port} is taken\\.\\n {2}Fix: .*--port ${port + 1}`))
+})
+test("the browser that ./setup has fetched is found on every system", () => {
+  const dir = path.join(make(''), 'browsers'), was = process.env.PLAYWRIGHT_BROWSERS_PATH, all = ['chrome-linux64/chrome', 'chrome-linux-arm64/chrome', 'chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing', 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing', 'chrome-win64/chrome.exe', 'chrome-headless-shell-linux-arm64/chrome-headless-shell']
+  for (const [i, f] of all.entries()) { const at = path.join(dir, `chromium-${i + 1}`, f); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, '') }
+  process.env.PLAYWRIGHT_BROWSERS_PATH = dir; try { const found = candidates().filter((f) => f.startsWith(dir)); assert.equal(found.length, all.length, found.join('\n')) } finally { if (was === undefined) delete process.env.PLAYWRIGHT_BROWSERS_PATH; else process.env.PLAYWRIGHT_BROWSERS_PATH = was }
+})
+test('a game that never begins says so at once, and why', async () => {
+  const start = async (main) => { const s = await openGame(await buildGame(findGame(make(main))), { sees: false }), said = [s.state, ...(await s.problems()).map((p) => p.text)].join('\n'); await s.close(); return said }
+  await assert.rejects(start("export const config = { title: 'Mine' }\n"), /main\.ts begins no game: it never calls game\(\)[\s\S]*import \{ game \} from 'geco'/)
+  assert.match(await start("import { game } from 'geco'\nconst LEVELS: any = {}\nconst first = LEVELS.one.name\ngame({ title: first, play() {} })\n"), /^failed\nTypeError: Cannot read properties of undefined \(reading 'name'\)\n {2}At: .*main\.ts:3/)
+  assert.match(await start("import { game, vec } from 'geco'\nexport const at = vec(1, 2, 3), begin = () => game({ title: 'Later', play() {} })\n"), /^Nobody has called game\(\)[\s\S]*Fix:/)
+})
+test('what breaks while nobody plays, in a later round or in another level is an error, and tells where', async () => {
+  const look = async (play, config, o) => unseenPlay(await buildGame(findGame(make(game(play, config)))), {}, o), errors = (x) => x.problems.filter((p) => p.level === 'error')
+  const LEVELS = "menu: { levels: [{ id: 'mill' }, { id: 'pier' }, { id: 'tower' }] },", l = await look("  if (g.sceneParams.level === 'pier') { const boats: any = undefined; boats.push(1) }\n  g.after(9, () => g.win())", LEVELS)
+  assert.deepEqual(l.levels, { of: 3, begun: 3 }); assert.deepEqual(errors(l).map((p) => p.run), ['level pier']); assert.match(errors(l)[0].text, /reading 'push'[\s\S]*main\.ts:4/); assert.ok(Math.abs(l.first.won - 9) < 0.5, 'it is won by doing nothing')
+  const said = [], { log } = console; console.log = (t) => said.push(t); try { printProblems(l.problems, 8, Infinity) } finally { console.log = log } assert.match(said.join('\n'), /^ERROR in level pier: scene "play": TypeError/)
+  // Rounds of a moment: a loop is told from slow work by the clock.
+  const idle = errors(await look('  g.after(5, () => { for (let i = 1; i > 0; i = i % 9 + 1); })', '', { limit: 2 })); assert.equal(idle.length, 1); assert.match(idle[0].text, /^While nobody touches anything, the game stopped at .*main\.ts:4 [\s\S]*an endless loop/)
+})
+test('what a game loads from beside its page or from the network is named, with the way to pack it', async () => {
+  await assert.rejects(buildGame(findGame(make("import { game } from 'geco'\nimport * as C from 'https://geco.invalid/cannon.js'\ngame({ title: 'Far', play() { void C } })\n"))), /main\.ts:2.*takes no code from the network/)
+  const s = await openGame(await buildGame(findGame(make(game("  new THREE.TextureLoader().load('textures/old wood.png'); new Image().src = 'https://geco.invalid/a.png?x=1'").replace('{ game }', '{ game, THREE }')))), { sees: false, tool: { scene: 'play' } }); let l = []
+  for (let i = 0; i < 40 && l.length < 2; i++) { await new Promise((r) => setTimeout(r, 100)); l = await s.problems() } await s.close(); assert.deepEqual(l.map((p) => p.level).sort(), ['error', 'warn'], JSON.stringify(l))
+  assert.match(l.find((p) => p.level === 'error').text, /^The game loads old wood\.png from beside its page[\s\S]*Fix: .*g\.assets\.texture\('old wood'\)/); assert.match(l.find((p) => p.level === 'warn').text, /^The game loads https:\/\/geco\.invalid\/a\.png/)
+})
+test('what a game says of itself may go in circles: levels that know the next one and the one before', () => {
+  const a = { id: 'a' }, b = { id: 'b', before: a, run: () => {} }; a.next = b; assert.deepEqual(plain({ levels: [a, b] }), { levels: [{ id: 'a', next: { id: 'b' } }, { id: 'b' }] })
+})
+test('shot answers a question about g, and ends when the game does not', async () => {
+  const { out, code } = await geco('shot', make(game('  g.after(3, () => { for (let i = 1; i > 0; i = i % 9 + 1); })')), '--at', '1,5', '--eval', 'g.time.toFixed(1)', '--quality', 'low', '--limit', '2'); assert.equal(code, 1, out); assert.match(out, /^1\.0$/m); assert.match(out, /ERROR: Between 1 and 5 s it stopped at .*main\.ts:4[\s\S]*an endless loop/); assert.match(out, /shot\.jpg/)
+})

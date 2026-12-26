@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { closeBrowser } from '../tools/browser.mjs'
 import { buildGame, findGame, ROOT } from '../tools/build.mjs'
-import { bareCode, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds } from '../tools/critic.mjs'
+import { bareCode, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, unkept } from '../tools/critic.mjs'
 import { compile, openPlay } from '../tools/session.mjs'
 
 const dirs = []; test.after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
@@ -46,7 +46,7 @@ test('all of it in a running game: what is wrong is found where it happens, and 
   const look = async (src) => {
     const b = await buildGame(findGame(path.dirname(file(src)))), s = await openPlay(b, { sees: false, tool: { scene: 'play', quality: 'low', lenient: true } }); assert.equal(s.state, 'ready', JSON.stringify(await s.problems())); await s.page.evaluate(() => { window.__gecoWatch(); window.__gecoCritic() })
     const r = await s.pilot(await compile('await t.wait(0.5); await t.mash(13)', 'x.js')); assert.equal(r.error, undefined, JSON.stringify(r.error)); const found = await s.page.evaluate(() => window.__gecoFound()), rounds = await playRounds(s, 'play', {}); assert.equal(rounds.error, undefined, JSON.stringify(rounds.error)); await s.close()
-    const code = bareCode(b.files), out = [...lateThings([found], code), ...sounds([found], code), ...goals([found]), ...idleThings([found], code, b.config), ...grows(rounds.out, b)]; return { words: found.words, notes: out.map(([a, fix]) => `${a} | ${fix}`) }
+    const code = bareCode(b.files), out = [...lateThings([found], code), ...sounds([found], code), ...goals([found]), ...idleThings([found], code, b.config), ...unkept([found]), ...grows(rounds.out, b)]; return { words: found.words, notes: out.map(([a, fix]) => `${a} | ${fix}`) }
   }
   const bad = `import { game, THREE, tune } from 'geco'
 const T = tune({ pace: 1, weight: 3 })
@@ -58,11 +58,11 @@ play(g) {
   addEventListener('keydown', () => { g.state.keys = 1 }); const p = document.body.appendChild(document.createElement('p')); p.className = 'score'; p.textContent = 'Points'
   g.after(6, () => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshPhysicalMaterial({ name: 'jelly', color: '#f0f', transmission: 0.4, transparent: true, opacity: 0.5 })); g.add(m, { name: 'Jelly', pos: [2, 1, 2] })
     for (const t of ['Low on water', 'Night falls']) { const e = document.createElement('div'); e.textContent = t; e.style.cssText = 'position:absolute;left:300px;top:200px;font-size:22px;color:#fff'; g.root.append(e); g.onEnd(() => e.remove()) } })
-  g.on('boss_ded', () => g.win()); hero.on('jump', () => {})
+  g.on('boss_ded', () => g.win()); hero.on('jump', () => {}); g.save.met = { days: [1, 2], who: new Set(['Ann']) }
 } })
 `, r = await look(bad), has = (re) => assert.ok(r.notes.some((x) => re.test(x)), `${re} in\n${r.notes.join('\n')}`)
   has(/drawn for the first time in the middle of play.*"Jelly" \(jelly\) at [67] s/); has(/"hush" \(.*main\.ts:6\) is silent/); has(/"gong".*heard 0\.[789] s after it is called/); has(/"tick".*cannot be heard, though the player stands 0 m from it: its range of 2 m/); has(/"Talk to the \*harbourmaster\*" names "Harbourmaster", which is \d+ m away.*of: 'harbourmaster'/)
-  has(/Nothing listens to the action "zap"/); has(/choice "fog"/); has(/Nobody reads "weight"/); has(/main\.ts:11 listens to "boss_ded"/); has(/Every round adds a listener for 'keydown' \(.*main\.ts:8\)/); has(/leaves <p class="score"> behind/); assert.equal(r.notes.length, 11, r.notes.join('\n')); assert.ok(r.words.some((w) => /Low on water.*Night falls/.test(w.text) && /s into play/.test(w.state)), JSON.stringify(r.words))
-  const good = bad.replace('volume: 0.002', 'volume: 0.3').replace(', delay: 0.8', '').replace(', range: 2', '').replace("'zap'", "'interact'").replace(', weight: 3', '').replace('hero.speed =', "if (g.option('fog') === 'Thick') g.sky({ weather: 'fog' }); g.use(hero, { run: () => {} }); hero.speed =").replace("'Talk to the *harbourmaster*'", "'Talk to the *harbourmaster*', { of: 'harbourmaster' }").replace(/  addEventListener[^\n]*\n/, '').replace(/  g\.after\(6[\s\S]*?remove\(\)\) \} \}\)\n/, '').replace("g.on('boss_ded', () => g.win()); ", '')
+  has(/Nothing listens to the action "zap"/); has(/choice "fog"/); has(/Nobody reads "weight"/); has(/main\.ts:11 listens to "boss_ded"/); has(/Every round adds a listener for 'keydown' \(.*main\.ts:8\)/); has(/leaves <p class="score"> behind/); has(/^g\.save\.met\.who holds a Set, which cannot be kept.*g\.save\.met\.who = \[\.\.\.seen\]/); assert.equal(r.notes.length, 12, r.notes.join('\n')); assert.ok(r.words.some((w) => /Low on water.*Night falls/.test(w.text) && /s into play/.test(w.state)), JSON.stringify(r.words))
+  const good = bad.replace('volume: 0.002', 'volume: 0.3').replace(', delay: 0.8', '').replace(', range: 2', '').replace("'zap'", "'interact'").replace(', weight: 3', '').replace('hero.speed =', "if (g.option('fog') === 'Thick') g.sky({ weather: 'fog' }); g.use(hero, { run: () => {} }); hero.speed =").replace("'Talk to the *harbourmaster*'", "'Talk to the *harbourmaster*', { of: 'harbourmaster' }").replace(/  addEventListener[^\n]*\n/, '').replace(/  g\.after\(6[\s\S]*?remove\(\)\) \} \}\)\n/, '').replace("g.on('boss_ded', () => g.win()); ", '').replace("new Set(['Ann'])", "['Ann']")
   assert.doesNotMatch(good, /Jelly|keydown|boss_ded|hush.*0\.002/); assert.deepEqual(await look(good), { words: [], notes: [] })
 })

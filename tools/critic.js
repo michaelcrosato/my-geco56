@@ -67,12 +67,19 @@
     const I = Object.getPrototypeOf(g.player.input), bit = I.bit; I.bit = function (name, where) { if (where !== 'set') found.asked.add(name); return bit.call(this, name, where) }
     const option = g.option; if (option) g.option = (id) => { found.options.add(id); return option(id) }
   }
+  /** What stands in g.save and does not come back when the page is opened again: texts, numbers, lists and plain objects do. */
+  const lost = (o, at = 'g.save', out = []) => {
+    for (const [k, v] of Object.entries(o)) {
+      if (out.length > 2 || at === 'g.save' && k[0] === '$' || v === null) continue; const here = Array.isArray(o) ? `${at}[${k}]` : `${at}.${k}`, own = typeof v === 'object' && !Array.isArray(v) ? Object.getPrototypeOf(v) : Object.prototype
+      if (typeof v === 'function') out.push({ at: here, what: 'a function' }); else if (typeof v === 'number' && !Number.isFinite(v)) out.push({ at: here, what: String(v) }); else if (own !== Object.prototype && own !== null) out.push({ at: here, what: `a ${v.label ?? v.constructor?.name ?? 'thing'}` }); else if (typeof v === 'object' && at.length < 200 /* no circles */) lost(v, here, out)
+    } return out
+  }
   /** What was found so far, as plain data. */
   window.__gecoFound = () => {
     const g = G(); if (!g.$judged) return null; lately(g); hears(g); strangers(); const S = g.ui?.shell?.o
     return {
       sounds: [...found.sounds].map(([name, { def, ...x }]) => ({ name, ...x, loops: !!def?.loops, takes: (def?.takes ?? []).map((t) => ({ key: t.key, ...measure(t) })).filter((t) => t.top !== undefined) })), late: [...found.late.values()], goals: [...found.goals].map(([text, x]) => ({ text, ...x })),
-      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], ears: [...found.ears], words: [...found.words.values()], strange: [...found.strange.values()],
+      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], ears: [...found.ears], words: [...found.words.values()], strange: [...found.strange.values()], lost: lost(g.save),
     }
   }
 
