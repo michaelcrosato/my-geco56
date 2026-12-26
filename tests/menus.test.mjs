@@ -147,6 +147,16 @@ test('what a scene puts on the display goes with it, what a plugin puts there st
   const there = () => s.eval((g) => [g.sceneName, ...['kept', 'front', 'home', 'sign'].map((c) => document.querySelectorAll('.' + c).length)]); assert.deepEqual(await there(), ['title', 2, 2, 1, 0]); await key(s, 'Enter'); await settle(s, 1); assert.deepEqual(await there(), ['play', 2, 0, 0, 2]); await s.eval((g) => { g.restart() }); await settle(s, 1); assert.deepEqual(await there(), ['play', 2, 0, 0, 2]); await fine(s)
 })
 
+test('a second player joins from a menu of the game itself, and a round ends with its own screen', async () => {
+  const s = await play(FLOOR, { before: '(window as any).log = []', config: `controls: ['jump'], menu: false, players: { max: 2 }, scenes: { title(g) { g.ui.screen('<button data-do="two">Two</button>', { class: 'mine', title: true, do: { two: async () => { const yes = await g.ui.seats(); (window as any).log.push(yes); if (yes) g.go('play') } } }) } }`, tool: { scene: undefined } })
+  await s.page.evaluate(fakePads, 2); await s.run(0.3); await pad(s, 0, A); await settle(s); const here = () => s.eval((g) => [document.querySelectorAll('.ui-lobby:not(.ui-out)').length, g.players.length, g.paused]); assert.deepEqual([await here(), await sight(s, '.mine button')], [[1, 1, true], 'hidden'])
+  await pad(s, 0, B); await settle(s); assert.deepEqual([await log(s), await here(), await sight(s, '.mine button')], [[false], [0, 1, false], 'visible'], 'back to the title, which lives on')
+  await pad(s, 0, A); await settle(s); await pad(s, 1, A); await settle(s); assert.deepEqual(await here(), [1, 2, true]); await pad(s, 0, A); await pad(s, 1, A); await settle(s, 2); assert.deepEqual([await log(s), await s.eval((g) => [g.sceneName, g.players.map((p) => p.bot)])], [[true], ['play', [false, false]]])
+  await s.page.evaluate(() => { window.__pads[1].axes = [1, 0, 0, 0] }); await s.run(0.2); assert.deepEqual(await s.eval((g) => g.players.map((p) => Math.round(p.input.move.x))), [0, 1], 'everybody has their own controller')
+  // The end is a screen of the game's own; records are kept, and no panel comes.
+  await s.eval((g) => { g.win({ best: { Time: 12 }, delay: 0.1, done: (r) => { window.log.push(r) } }) }); await settle(s, 2); assert.deepEqual([await log(s), await s.eval((g) => [g.over, g.best('Time'), document.querySelectorAll('.ui-end').length])], [[{ won: true, records: [{ name: 'Time', value: 12, best: 12, fresh: false }] }], [true, 12, 0]]); await fine(s)
+})
+
 test('a finger sends messages, lessons, remarks and panels away; sliders and lists stay under it', async () => {
   const s = await play(GARAGE, { device: 'phone', config: `controls: ['jump']` }); await s.run(0.3); const F = await fingers(s), n = (q) => s.eval((g, q) => document.querySelectorAll(q).length, q)
   await s.eval((g) => { g.hud.toast('You found a rusty key', { seconds: 60 }); g.hud.hint('[jump] to fly'); g.say('Old man', 'It does not wait.', { seconds: 60 }) }); await settle(s); await F.drag(await rect(s, '.ui-toast'), 24, 0); await settle(s); assert.equal(await n('.ui-toast'), 1, 'too short: it comes back'); assert.equal(await s.eval(() => document.querySelector('.ui-toast').style.translate), '')
