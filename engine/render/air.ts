@@ -121,7 +121,7 @@ fn shaft(to: f32) -> f32 { return (0.36 + 0.36 * to * to + 0.8 * pow(to, 9.0)) *
   // the light from all around, which only fog shows
   var around = vec3f(0); var room = false;
 #if LEVEL
-  room = lv.here > 0.5; if (room) { var pane = 0.0; lamps += lvInAir(at, dir, grain, cell, &around, &pane); if (pane > 0.0) { let to = max(dot(dir, lv.sun.xyz), 0.0); direct += lv.sunColor * (pane * m.power.x * shaft(to) * (0.7 + 0.3 * wisps)); beam += lv.sunColor * (pane * (0.17 + 0.3 * pow(to, 6.0))); } }
+  room = lv.here > 0.5; if (room) { var pane = 0.0; lamps += lvInAir(at, dir, grain, cell, &around, &pane); room = max3(around) > 0.0; if (room && lv.more.w < 0.0) { direct = vec3f(0); beam = vec3f(0); } if (pane > 0.0) { let to = max(dot(dir, lv.sun.xyz), 0.0); direct += lv.sunColor * (pane * m.power.x * shaft(to) * (0.7 + 0.3 * wisps)); beam += lv.sunColor * (pane * (0.17 + 0.3 * pow(to, 6.0))); } }
 #endif
   if (!room && m.many > 0.0) { around = (textureSampleLevel(envMap, soft, vec3f(0, 1, 0), g.env.y).rgb + textureSampleLevel(envMap, soft, vec3f(0, -1, 0), g.env.y).rgb) * (0.5 * g.env.x) + (g.hemiSky + g.hemiGround) * (0.5 / PI); }
   lamps *= smoothstep(0.15, 1.1, far); // not right before the eye
