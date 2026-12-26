@@ -2,13 +2,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { findGame, UsageError } from './build.mjs'
-import { DEVICES } from './browser.mjs'
+import { DEVICES, patience } from './browser.mjs'
 import { loadingShots } from './page.mjs'
 import { printProblems, stopped } from './session.mjs'
 import { change, empty, faint, forget, sheets } from './sheet.mjs'
 import { devices } from './play.mjs'
 import { testFiles } from './check.mjs'
-import { fills } from './critic.mjs'
+import { fills, ownHands } from './critic.mjs'
 import { CHALLENGES, codeFiles, hint, LEVELS, need, opening, pool, prepare, rel, say, sheetOf, shotsOf, tuned, twice } from './run.mjs'
 
 /** What can be opened from the title. */
@@ -58,6 +58,8 @@ export async function tour(args, flags) {
   const tests = testFiles(game), [, b] = await Promise.all([hint(), prepare(game, tests.length ? { tests } : undefined)]), tool = { lenient: true, ...(flags.seed ? { seed: flags.seed } : {}), ...(flags.quality ? { quality: String(flags.quality) } : {}), ...tuned(flags.tune) }
   const first = await need(b, { ...opening(flags, b), device: list[0], tool }), menu = await first.page.evaluate(MENU), levels = await first.page.evaluate(LEVELS), dares = await first.page.evaluate(CHALLENGES), own = codeFiles(b).some((f) => /\bcutscene\s*\(/.test(fs.readFileSync(f, 'utf8'))) ? await first.page.evaluate(() => (window.__gecoTests ?? []).map((t) => t.o)) : [], notes = new Map(), all = []; let kept = first
   if (!levels.length) levels.push({ scene: 'play', params: {} }); const begin = levels[0], brief = levels.length > 8, kinds = fills(codeFiles(b).map((f) => fs.readFileSync(f, 'utf8')).join('\n'))
+  // Five seconds of play: exploring, with the engine's buttons, or where a game reads its devices itself real hands at random, and what they have opened is closed.
+  const hands = ownHands(b), five = hands && hands.why !== 'menu: false' ? `window.__gecoOwn = ${JSON.stringify(hands)}; await t.mash(5); for (let i = 0; i < 4 && g.ui.nav.top && !g.ui.nav.top.loose; i++) { g.ui.nav.top.back?.(); await t.wait(0.3) }` : 't.films = true; await t.explore({ seconds: 5 }).catch(() => {}); for (let i = 0; g.filming && i < 60; i++) await t.wait(0.5)'
   const look = async (s, job, what) => { const a = await s.page.evaluate(() => window.__gecoAudit()), f = await faint(s.page), at = `${what}${list.length > 1 ? ` on ${job.device}` : ''}`; for (const x of a.out) { const [t, fix] = x.split('|'); if (!notes.has(t)) notes.set(t, `${at}: ${t}\n  Fix: ${fix}`) } for (const x of f.slice(0, 3)) if (!notes.has(x.text)) notes.set(x.text, `${at}: the text "${x.text}" can hardly be read, its contrast to what is behind it is ${x.contrast.toFixed(1)}.`) }
   const go = async (s, js, quiet) => { if (s.dead) return false /* caught in a loop: said once, and every further try would take minutes */; const r = await s.pilot(js, { limit: 60 }); if (r.crashed) throw Object.assign(new Error(r.error.message), { crashed: true }); if (r.error && !quiet) all.push({ level: 'error', text: stopped(r.error).join('\n') }); return !r.error }
   const jobs = list.flatMap((device) => [
@@ -69,12 +71,13 @@ export async function tour(args, flags) {
     } },
     // Menus that the game has made itself: every screen that somebody finds who presses all there is.
     ...(menu.own ? [{ device, async run(s) {
-      const r = await s.pilot(`async (t, g) => { const seen = new Set(), found = window.__own = []; let first = ${menu.title}; await window.__gecoThrough({ seconds: 80, cards: 2, each: async (name) => { if (first || seen.has(name) || seen.size > 11) { first = false; return } seen.add(name); await t.shot('menu: ' + name); found.push([name, window.__gecoAudit().out]) } }) }`, { limit: 100 })
-      if (r.error) all.push({ level: 'error', text: stopped(r.error).join('\n') }); for (const [name, out] of await s.page.evaluate(() => window.__own ?? []).catch(() => [])) for (const x of out) { const [t, fix] = x.split('|'); if (!notes.has(t)) notes.set(t, `the screen "${name}"${list.length > 1 ? ` on ${device}` : ''}: ${t}\n  Fix: ${fix}`) }
+      const most = Math.round(await patience(40000) / 1000), r = await s.pilot(`async (t, g) => { const seen = new Set(), found = window.__own = []; let first = ${menu.title}; const { left } = await t.menus({ seconds: ${most}, cards: 3, each: async (name) => { if (first || name === 'the display' || seen.has(name) || seen.size > 11) { first = false; return } seen.add(name); await t.shot('menu: ' + name); found.push([name, window.__gecoAudit().out]) } }); window.__late = left }`, { limit: most + 40 })
+      if (r.error) all.push({ level: 'error', text: stopped(r.error).join('\n') }); const [own, late] = await s.page.evaluate(() => [window.__own ?? [], window.__late ?? []]).catch(() => [[], []]); for (const [name, out] of own) for (const x of out) { const [t, fix] = x.split('|'); if (!notes.has(t)) notes.set(t, `the screen "${name}"${list.length > 1 ? ` on ${device}` : ''}: ${t}\n  Fix: ${fix}`) }
+      if (late.length) notes.set('late', `there was no time for ${late.slice(0, 4).join(', ')}${late.length > 4 ? ` and ${late.length - 4} more` : ''}${list.length > 1 ? ` on ${device}` : ''}: what is behind it is not on the sheet.\n  Fix: one device at a time takes less: --device ${device}.`)
     } }] : []),
     ...levels.map(({ scene, params }) => ({ device, tool: { scene, params }, async run(s) {
       const name = say(params) || 'play'; await go(s, `async (t) => { await t.wait(1); ${brief ? '' : `await t.shot(${JSON.stringify(`${name}: start`)})`} }`); if (!brief) await look(s, this, name)
-      await go(s, `async (t, g) => { if (t.explore) { t.films = true; await t.explore({ seconds: 5 }).catch(() => {}); for (let i = 0; g.filming && i < 60; i++) await t.wait(0.5) } else await t.mash(5); await t.shot(${JSON.stringify(`${name}: after 5 s`)}) }`); await look(s, this, `${name} after 5 s`)
+      await go(s, `async (t, g) => { ${five}; await t.shot(${JSON.stringify(`${name}: after 5 s`)}) }`); await look(s, this, `${name} after 5 s`)
       if (!brief && device === list[0]) await go(s, `async (t, g) => { if (g.over) { await t.start(${JSON.stringify(scene)}, ${JSON.stringify(params)}); await t.wait(1) } if (g.sceneName !== ${JSON.stringify(scene)}) return; const all = window.__gecoAlong(); if (!all.length) return; const fov = g.camera.three.fov, css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '#geco > :not(canvas) { visibility: hidden !important }' })); for (const [eye, at, share] of all) { t.view(eye, at); for (let i = 0; i < 12; i++) g._frame(0.1, 1, false); const c = g.camera.three; c.position.set(...eye); c.lookAt(...at); c.fov = fov; c.updateProjectionMatrix(); c.updateMatrixWorld(); g.render.draw(0); await window.__gecoShot(${JSON.stringify(name)} + ': ' + share + ' % along') } css.remove(); t.view() }`, true)
       for (const x of s.shots.filter((x) => / % along$/.test(x.label))) if (await empty(x.png)) s.shots.splice(s.shots.indexOf(x), 1)
       if (kinds !== null && scene === begin.scene && params === begin.params) { await go(s, `async (t) => { const all = ${JSON.stringify(kinds ?? [])}; if (!await t.crowd(...all)) { await t.start(${JSON.stringify(scene)}, ${JSON.stringify(params)}); await t.wait(1); if (!await t.crowd(...all)) return } await t.shot('everything at once') }`, true); await look(s, this, 'with everything on the display at once') }

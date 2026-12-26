@@ -108,7 +108,7 @@ test('in real time, with the sound running, a key pressed when a note is heard i
 test('road, ring and wall are drawn on a phone, for one and for two', async () => {
   for (const [look, lanes, players] of [['road', 4, 1], ['ring', `'arrows'`, 1], ['fall', 5, 2]]) {
     const s = await play(`const r = g.rhythm({ look: '${look}' }); r.play(1); r.skip(40)`, { sees: true, page: { width: 480, height: 270 }, config: `rhythm: { songs: ['Neon Harbour'], lanes: ${lanes} }, players: { max: 2 }`, tool: { params: { players } } }); await s.run(4)
-    const seen = await s.eval((g) => { const c = document.createElement('canvas'); c.width = 48; c.height = 27; __geco.draw(); const x = c.getContext('2d'); x.drawImage(g.render.canvas, 0, 0, 48, 27); const d = x.getImageData(0, 0, 48, 27).data; let lit = 0, all = new Set(); for (let i = 0; i < d.length; i += 4) { if (d[i] + d[i + 1] + d[i + 2] > 300) lit++; all.add((d[i] >> 5) * 64 + (d[i + 1] >> 5) * 8 + (d[i + 2] >> 5)) } return [lit, all.size] })
+    const seen = await s.eval(async (g) => { const c = document.createElement('canvas'); c.width = 48; c.height = 27; __geco.draw(); await window.__flat?.(); const x = c.getContext('2d'); x.drawImage(g.render.canvas, 0, 0, 48, 27); const d = x.getImageData(0, 0, 48, 27).data; let lit = 0, all = new Set(); for (let i = 0; i < d.length; i += 4) { if (d[i] + d[i + 1] + d[i + 2] > 300) lit++; all.add((d[i] >> 5) * 64 + (d[i + 1] >> 5) * 8 + (d[i + 2] >> 5)) } return [lit, all.size] })
     assert.ok(seen[0] > 25 && seen[1] > 20, `${look}: ${seen}`); assert.deepEqual(await s.errors(true), []); await s.close()
   }
 })

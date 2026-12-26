@@ -1,5 +1,5 @@
 // Trails and beams: smooth strips rebuilt every frame and drawn together in one call.
-import { Box3, BufferGeometry, Color, CustomBlending, DynamicDrawUsage, InterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, Object3D, OneFactor, OneMinusSrcAlphaFactor, Uint16BufferAttribute, Vector3 } from 'three'
+import { Box3, BufferGeometry, Color, CustomBlending, DynamicDrawUsage, InterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, Object3D, OneFactor, OneMinusSrcAlphaFactor, Uint16BufferAttribute, Vector3, ZeroFactor } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail } from '../core/errors'
@@ -71,13 +71,14 @@ struct Vary {
   color: vec4f,
   on: vec4f,          // across it -1..1; along it, 0 at the head and 1 at the tail; brightness; metres along it
   light: vec4f,       // and metres straight ahead
+  @flat near: f32,    // so many metres before an eye it begins to fade, the wider the sooner
   air: vec4f,
   kind: u32,
 }
 @vertex fn corner(in: In) -> Vary {
   var v: Vary; var p = in.r0.xyz; let to = g.eye - p; v.color = in.r2; if (in.r0.w != 0.0) { let s = cross(in.r1.xyz, to); let l = length(s); let k = max(1.0, pixelAt(-dot(to, g.look)) * 2.5 / abs(in.r0.w)); v.color.a /= k; p += select(vec3f(0, 1, 0), s / max(l, 1e-4), l > 1e-4) * in.r0.w * k; }
   v.kind = u32(in.r3.y + 0.5); var z = dot(p - g.eye, g.look); if (v.kind == 3u) { let k = 1.0 - 0.07 / max(z, 0.2); p = g.eye + (p - g.eye) * k; z *= k; }
-  v.clip = g.viewProj * vec4f(p, 1); v.on = vec4f(in.r3.x, in.r1.w, in.r3.zw); v.light = vec4f(1, 1, 1, z);
+  v.clip = g.viewProj * vec4f(p, 1); v.on = vec4f(in.r3.x, in.r1.w, in.r3.zw); v.light = vec4f(1, 1, 1, z); v.near = min(0.5 + abs(in.r0.w) * 2.4, 3.0);
   if (v.kind == 2u || v.kind == 3u || v.kind == 7u) { var ways: mat3x3f; let lamps = lampsOn(p, 0.5, v.clip, z, &ways); v.light = vec4f(skyUnder((skyOn(vec3f(0, 1, 0)) + skyOn(vec3f(0, -1, 0))) * 0.5, p) + g.sunColor * (sunOn(p, z) * 0.6) + lamps * 0.7, z); }
   if (airThere()) { v.air = airAt(p, g.eye); } return v;
 }
@@ -97,7 +98,7 @@ struct Vary {
     case 7u: { al = smoothstep(1.0, 0.94, a) * smoothstep(1.0, 0.92, t); c = hot * (v.light.rgb * (0.85 + 0.3 * u) + max(power - 1.0, 0.0)); add = 0.0; }
     default: { let n = textureSample(noisy, noisyS, vec2f(far * 0.3 - g.time * 1.6, u * 0.3)).r; let s = 0.5 + 0.5 * sin((far * 1.1 - g.time * 2.4) * 2.0 * PI); let body = pow(1.0 - a, 1.4) * (0.45 + 0.6 * n + 0.35 * s); let core = smoothstep(0.35, 0.05, a) * (0.4 + 0.8 * s); al = max(body, core); c = (hot * body + mix(hot, white, 0.65) * core) / max(al, 0.05) * power; }
   }
-  al = clamp(al, 0.0, 1.0) * v.color.a; if (v.kind != 3u) { al *= clamp((behindDepth(screenUv(v.clip)) - v.light.w) / 0.12, 0.0, 1.0) * smoothstep(0.1, 0.5, v.light.w); } if (al < 0.003) { discard; }
+  al = clamp(al, 0.0, 1.0) * v.color.a; if (v.kind != 3u) { al *= clamp((behindDepth(screenUv(v.clip)) - v.light.w) / 0.12, 0.0, 1.0) * smoothstep(v.near * 0.25, v.near, v.light.w); } if (al < 0.003) { discard; }
   let k = al * (1.0 - add); return vec4f(mix(c * al, v.air.rgb * k, v.air.a), k);
 }`
 
@@ -112,7 +113,7 @@ export class Ribbons {
   constructor(readonly g: Game, shared: Uniforms, readonly floorAt: (p: Vector3, up?: number) => number) {
     this.buf = new InterleavedBuffer(new Float32Array(MAXV * F), F); this.buf.setUsage(DynamicDrawUsage); for (let i = 0; i < 4; i++) this.geo.setAttribute('r' + i, new InterleavedBufferAttribute(this.buf, 4, i * 4))
     this.index = new Uint16BufferAttribute(new Uint16Array(MAXV * 3), 1); this.index.setUsage(DynamicDrawUsage); this.geo.setIndex(this.index); this.geo.setDrawRange(0, 0)
-    this.mesh = new Mesh(this.geo, new Shader({ name: 'ribbons', code: CODE, uniforms: { ...shared }, side: 2, depthWrite: false, transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor })); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = 50; this.mesh.name = 'ribbons'
+    this.mesh = new Mesh(this.geo, new Shader({ name: 'ribbons', code: CODE, uniforms: { ...shared }, side: 2, depthWrite: false, transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneMinusSrcAlphaFactor })); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = 50; this.mesh.name = 'ribbons'
   }
   trail(what: Entity | Object3D | (() => Place), o: TrailOptions = {}): Trail {
     check(o, 'TrailOptions', 'g.trail'); if (!(what instanceof Entity) && !(what as any)?.isObject3D && typeof what !== 'function') fail('g.trail() needs something that moves first.', "An entity, a three.js object, or a function that gives a place: g.trail(arrow, { color: 'gold', width: 0.2 }).")

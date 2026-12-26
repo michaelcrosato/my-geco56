@@ -70,8 +70,8 @@ export async function prepare(game, o, ships = false) {
   const [b] = await Promise.allSettled([buildGame(game, o), types]); if (b.status === 'rejected') throw b.reason; return b.value
 }
 
-/** How many pages this machine can play at once without them slowing each other down or filling its memory. */
-export async function lanes() { const n = os.cpus().length; return fits((await browser()).gpu === 'software' ? Math.max(1, Math.min(4, Math.floor(n / 4))) : Math.max(2, Math.min(6, Math.floor(n / 4))), 12) }
+/** How many pages this machine can play at once without them slowing each other down or filling its memory. unseen: they draw nothing, and need one processor each. */
+export async function lanes(unseen = false) { const n = os.cpus().length; return fits(unseen ? Math.max(1, Math.min(6, n - 1)) : (await browser()).gpu === 'software' ? Math.max(1, Math.min(4, Math.floor(n / 4))) : Math.max(2, Math.min(6, Math.floor(n / 4))), 12) }
 /** Runs fn for every job, several at a time. Results keep the order of the jobs; told hears each as soon as all before it are there. */
 export async function pool(jobs, fn, told, most) {
   const out = [], n = Math.min(jobs.length, most ?? await lanes()); let next = 0, said = 0
@@ -84,7 +84,7 @@ export async function again(fn) { const x = await fn(); return x.r?.crashed ? fn
 export async function twice(fn, fix) { for (let n = 0; ; n++) try { return await fn() } catch (e) { if (!e.crashed && !/crashed|has been closed/i.test(e.message)) throw e; if (n) throw died(fix) } }
 /** Opens a game, or says why it did not start. */
 export async function need(built, o) {
-  const s = await openPlay(built, o); if (s.state === 'ready') return s
+  const s = await openPlay(built, o.sees === false ? { ...o, blind: true } /* nobody looks at it: then it is quicker not to draw at all, also where there is a card */ : o); if (s.state === 'ready') return s
   const p = await s.problems(); await s.close(); if (p.length) printProblems(p); else console.log(s.state); throw Object.assign(new UsageError('The game did not start.', p.length || /endless/.test(s.state) ? 'Correct the error above.' : 'See above.'), { told: true })
 }
 
