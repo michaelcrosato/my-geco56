@@ -140,10 +140,11 @@ class Swarm {
 }
 
 const REACH = 96
-/** Looks straight down on the land around the camera and remembers how high everything reaches: roofs keep things dry, and trees and walls keep out light from the sky. */
+/** Looks straight down on the land around a camera and remembers how high everything reaches: roofs keep things dry, and trees and walls keep out light from the sky. In split screen each eye has its own. */
 export class Roof {
   private top: Sheet; private hard: Sheet; private soft: Sheet[]; private cam = new OrthographicCamera(-REACH / 2, REACH / 2, REACH / 2, -REACH / 2, 0, 200); private at = new Vector3(1e9, 0, 0); private age = 9; private runs = 0; private blur: Shader[]
-  constructor(readonly g: Game, size = 256) {
+  /** The square it shows: middle x and z, one over its width, height of its zero. */ private box = new Vector4()
+  constructor(readonly g: Game, readonly eye = 0, size = 256) {
     const P = g.render.gpu.pictures; this.top = P.sheet('heights', size, size, 'depth16unorm'); this.hard = P.sheet('heights without leaves', size, size, 'depth16unorm') /* steps of three millimetres, and the shaders are those of the sun's shadows */; this.cam.up.set(0, 0, -1); this.soft = [0, 1].map(() => P.sheet('roof', size, size, 'rgba16float')); this.top.again = () => { this.age = 9; this.runs = 0 }
     const tail = 'fn paint(uv: vec2f, px: vec2f) -> vec4f { var s = at(px, 0); var w = 1.0; for (var i = 1; i < 8; i++) { let k = exp(-f32(i * i) / 26.0); s += (at(px, i) + at(px, -i)) * k; w += 2.0 * k; } return vec4f(s / w, roof(px), 1); }'
     this.blur = [effect('roof', /* wgsl */`
@@ -164,9 +165,9 @@ ${tail}`, { tMap: u<any>(this.soft[0]) })]
   }
   /** Can it be painted yet? Nobody misses it in the first picture. */ private ready = false
   frame(dt: number) {
-    if (!this.ready) return; this.age += dt; const rig = this.g.render.rigs[0], down = Math.max(0, -rig.three.getWorldDirection(_b).y - 0.3), p = _a.copy(rig.three.position).addScaledVector(_b, Math.min(24 + 100 * down /* from high above the land below counts, not the air before the eye */, rig.focus)); p.x = Math.round(p.x / 6) * 6; p.z = Math.round(p.z / 6) * 6
+    if (!this.ready) return; this.age += dt; const rig = this.g.render.rigs[this.eye], down = Math.max(0, -rig.three.getWorldDirection(_b).y - 0.3), p = _a.copy(rig.three.position).addScaledVector(_b, Math.min(24 + 100 * down /* from high above the land below counts, not the air before the eye */, rig.focus)); p.x = Math.round(p.x / 6) * 6; p.z = Math.round(p.z / 6) * 6
     if (this.age < 0.35 || (this.age < 3 && this.runs > 3 && Math.hypot(p.x - this.at.x, p.z - this.at.z) < 11 && Math.abs(p.y - this.at.y) < 25)) return
-    this.age = 0; this.runs++; this.at.copy(p); const { pipeline } = this.g.render, scene = this.g.scene, cam = this.cam; cam.position.set(p.x, p.y + 90, p.z); cam.lookAt(p.x, p.y, p.z); cam.updateMatrixWorld()
+    this.age = this.eye * 0.1 /* not all in one picture */; this.runs++; this.at.copy(p); const { pipeline } = this.g.render, scene = this.g.scene, cam = this.cam; cam.position.set(p.x, p.y + 90, p.z); cam.lookAt(p.x, p.y, p.z); cam.updateMatrixWorld()
     // Only what stands still: things that move would leave a dark patch behind. Leaves darken the ground below them but let rain and snow through.
     const hidden: Object3D[] = [], leaves: Object3D[] = [], hide = (o: Object3D) => { if (o.visible) { o.visible = false; hidden.push(o) } }
     for (const e of this.g.entities) if ((e.body && e.body.kind !== 'static') || e.vel.lengthSq() > 0) hide(e._ob)
@@ -177,8 +178,10 @@ ${tail}`, { tMap: u<any>(this.soft[0]) })]
     for (const o of leaves) o.visible = false; let there = pipeline.heights(scene, cam, this.hard); for (const o of leaves) o.visible = true; if (leaves.length) there = pipeline.heights(scene, cam, this.top) && there; for (const o of hidden) o.visible = true
     if (!there) { this.age = 0.3; this.runs--; return } // some of it has no shader yet
     this.blur[0].uniforms.tMap.value = leaves.length ? this.top : this.hard; pipeline.paint(this.blur[0], this.soft[0]); pipeline.paint(this.blur[1], this.soft[1])
-    PICTURES.roofMap.value = this.soft[1]; GLOBALS.gRoofBox.value.set(p.x, p.z, 1 / REACH, p.y); GLOBALS.gShade.value.x = 1
+    this.box.set(p.x, p.z, 1 / REACH, p.y)
   }
+  /** From now on shaders look into this one. */
+  show() { const { box } = this; GLOBALS.gShade.value.x = box.z ? 1 : 0; if (box.z) { PICTURES.roofMap.value = this.soft[1]; GLOBALS.gRoofBox.value.copy(box) } }
   dispose() { for (const t of [this.top, this.hard, ...this.soft]) t.dispose(); for (const b of this.blur) b.dispose(); GLOBALS.gShade.value.x = 0; if (PICTURES.roofMap.value === this.soft[1]) PICTURES.roofMap.value = null as any }
 }
 
@@ -216,7 +219,7 @@ const _a = new Vector3(), _b = new Vector3()
 /** What is in the air now, 0..1 each. */
 export interface Falling { rain: number; snow: number; ash: number; dust: number; mist: number }
 export class WeatherView {
-  private swarms = new Map<Kind, Swarm>(); private roof?: Roof; private bolt?: Bolt; private wind = new Vector3(); /** Brightness of a flash right now. */ flash = 0; private flicker = 0
+  private swarms = new Map<Kind, Swarm>(); private roofs: Roof[] = []; private bolt?: Bolt; private wind = new Vector3(); /** Brightness of a flash right now. */ flash = 0; private flicker = 0
   constructor(readonly g: Game) {}
   private swarm(k: Kind) { let s = this.swarms.get(k); if (!s) this.swarms.set(k, s = new Swarm(this.g, k, clamp(0.35 + 0.65 * this.g.render.quality.grass, 0.3, 1.3) * (this.g.render.quality.name === 'low' ? 0.6 : 1))); return s }
   /** Small drifting things. They appear at once in a new scene and slowly later on. */
@@ -225,13 +228,15 @@ export class WeatherView {
     for (const m of list) { const s = this.swarm(m.kind); s.want = Math.min(1, m.amount); if (now) s.amount = s.want; s.color(m.color) }
   }
   strike(at: Vector3, high: number) { (this.bolt ??= new Bolt(this.g)).strike(at, high); this.flash = 1; this.flicker = 0 }
+  /** Before the picture of an eye: the roofs around that one. */
+  look(eye: number) { this.roofs[eye]?.show() }
   frame(dt: number, f: Falling, roofs: boolean) {
     const w = GLOBALS.gWind.value; this.wind.set(w.x * w.z * 2.2, 0, w.y * w.z * 2.2)
-    if (roofs) (this.roof ??= new Roof(this.g)).frame(dt); else if (this.roof) { this.roof.dispose(); this.roof = undefined }
+    const eyes = roofs ? this.g.render.rigs.length : 0, R = this.roofs; while (R.length > eyes) R.pop()!.dispose(); while (R.length < eyes) R.push(new Roof(this.g, R.length)); for (const r of R) r.frame(dt); this.look(0)
     const set = (k: Kind, a: number) => { if (a > 0.002 || this.swarms.has(k)) this.swarm(k).amount = a }
     set('rain', f.rain); set('splash', f.rain); set('snow', f.snow); if (f.ash > 0.002 && !(this.swarms.get('ash')?.want! >= 0)) set('ash', f.ash); set('sheet', Math.max(f.dust, f.mist)); set('grit', f.dust); GLOBALS.gRain.value = clamp(f.rain * 1.5)
     for (const s of this.swarms.values()) s.frame(dt, this.wind, s.kind === 'rain' ? 0.8 + 0.4 * f.rain : 1)
     this.bolt?.frame(dt); this.flicker += dt; if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 2.6) * (Math.sin(this.flicker * 70) > -0.4 ? 1 : 0.86)
   }
-  dispose() { for (const s of this.swarms.values()) s.dispose(); this.roof?.dispose(); this.bolt?.dispose(); GLOBALS.gRain.value = 0 }
+  dispose() { for (const s of this.swarms.values()) s.dispose(); for (const r of this.roofs) r.dispose(); this.bolt?.dispose(); GLOBALS.gRain.value = 0 }
 }
