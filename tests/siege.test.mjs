@@ -52,7 +52,9 @@ test('plots, gate and castle never lie under the display, whatever the device; r
       const see = (name, p, r, tall) => { const [x, y] = at(p.x, p.y, p.z), [a] = at(p.x + r, p.y, p.z), [, t] = at(p.x, p.y + tall, p.z), w = Math.abs(a - x), b = { l: x - w, r: x + w, t: Math.min(y - w * 0.5, t), b: y + w * 0.5 }; for (const q of boxes) if (b.l < q.r && b.r > q.l && b.t < q.b && b.b > q.t) out.push(`${name} lies under the display`); if (b.l < 0 || b.r > W || b.t < 0 || b.b > H) out.push(`${name} leaves the picture`) }
       g.boards[0].plots.forEach((p, i) => see('plot ' + i, p.pos, 0.8, 0)); see('the gate', S.gates[0].pos, 0.9, 1.7); see('the castle', S.keep.pos, 1, 1.8)
       const blur = (p) => { const z = (p.x - eye.x) * look.x + (p.y - eye.y) * look.y + (p.z - eye.z) * look.z; return (Math.abs(z - P.focus) - P.focusRange * 0.35) / (P.focusRange + z * 0.35) }; for (let d = 1.5; d < S.roads[0].length - 1.5; d += 0.5) { const p = S.roads[0].at(d).pos; if (blur(p) > 0.02) out.push(`the road is blurred ${blur(p).toFixed(2)} at ${d}`) } if (blur(S.gates[0].pos) > 0.02) out.push('the gate is blurred'); return [boxes.length, out]
-    }); assert.ok(r[0] >= 3, `${r[0]} parts of the display`); assert.deepEqual(r[1], [], device ?? `${width} × ${height}`); assert.deepEqual(await s.errors(true), []); await s.close()
+    }); assert.ok(r[0] >= 3, `${r[0]} parts of the display`); assert.deepEqual(r[1], [], device ?? `${width} × ${height}`)
+    // A card that is as large as the screen for a moment, while its faces load, moves nothing for good.
+    const far = await s.eval(async (g) => { const was = g.camera.distance, all = { l: 0, t: 0, r: g.render.width, b: g.render.height * 0.8 }; g.ui.room.hold('flicker', 5, [all], true); await __geco.run(0.1); g.ui.room.hold('flicker', 5, [], true); await __geco.run(1); return g.camera.distance / was }); assert.ok(Math.abs(far - 1) < 0.06, `the view went ${far.toFixed(2)} times as far`); assert.deepEqual(await s.errors(true), []); await s.close()
   }
 })
 
