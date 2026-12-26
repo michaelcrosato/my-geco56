@@ -46,6 +46,8 @@ export function hurry(b: Body, v: number) { const { asked: a, quick } = b; retur
 
 /** How much somebody limps, 0..1: from half of his health down. */
 export const limpOf = (c: { alive: boolean; hp: number; maxHp: number }) => c.alive && c.maxHp > 0 && c.hp < Infinity ? clamp((0.5 - c.hp / c.maxHp) / 0.35) : 0
+/** Shares of a round by which the good leg of somebody who limps, the left one, stands longer than on sound legs, and the bad one comes down later and stands shorter: at a walk, at a run. */
+export const LAME = [0.1, 0.05]
 /** Steps a second on stairs: a third more than on the level, and each of them so many whole treads long that every foot comes down on the middle of one. */
 export const onTreads = (b: Body, v: number, steps: number) => b.tread > 0 && b.asked > 0 ? v / (b.tread * Math.max(1, Math.round(v / (1.35 * steps * b.tread) - 0.2 /* sooner one than two */))) : steps
 /** Counts the stairs that he goes up or down, when his way has taken him so many metres on and so much higher than the ground is steep. */

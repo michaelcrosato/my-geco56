@@ -5,6 +5,7 @@
 // everything else.
 import { Vector3 } from 'three'
 import type { Table } from './clips'
+import { LAME } from './drive'
 import { B, bear, flatten, norm, roll, swing, PARTS, Pose, reach, sample, sampleHip, swivel, type Build } from './pose'
 
 export interface Gait {
@@ -24,8 +25,6 @@ export const GAITS: readonly Gait[] = [
 
 /** Whoever is hurt walks more and more like this, and holds his side when he runs. */
 const LIMP = 'walk_hurt'
-/** Shares of a round by which the good leg, the left one, then stands longer than on sound legs and the bad one comes down later and stands shorter: at a walk, at a run. Rules hear him by it. */
-export const LAME = [0.1, 0.05]
 /** Rows for other ways of going, by the move that he is in. */
 export const WAYS: Record<string, readonly Gait[]> = {
   go: GAITS, crouch: [{ at: 1.1, legs: 'stalk', stand: 0.55 }],
