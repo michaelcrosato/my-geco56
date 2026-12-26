@@ -18,3 +18,4 @@ what small shapes cost with four samples, and the parts of a race on medium 11:0
 seats, and fewer openings 11:00
 where the processor's time goes on medium 11:30
 the same with readable names 11:50
+live play second by second with threads 12:05
