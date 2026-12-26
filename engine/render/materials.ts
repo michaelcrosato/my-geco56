@@ -62,7 +62,7 @@ export class Materials {
       return this.build({ color: m as Tint }, where)
     })
   }
-  private cached(key: string, make: () => Material) { let m = this.cache.get(key); if (!m) this.cache.set(key, m = this.before.get(key) ?? make()); return m }
+  private cached(key: string, make: () => Material) { let m = this.cache.get(key); if (!m) { const was = this.before.get(key), fresh = make(); this.cache.set(key, m = was && untouched(was, fresh) ? was : fresh) } return m }
   private build(o: MaterialOptions, where: string): Material {
     const color = toColor(o.color ?? '#ffffff', new Color()), side = o.both ? DoubleSide : FrontSide
     if (o.flat) return new MeshBasicMaterial({ color, map: o.map ?? null, transparent: (o.opacity ?? 1) < 1, opacity: o.opacity ?? 1, side })
@@ -115,6 +115,8 @@ export class Materials {
   }
   /** @internal */ clear() { this.before = this.cache; this.cache = new Map(); this.lit.clear(); this.worn.clear() }
 }
+/** Is it as it was made? A game may have painted it, faded it out or hung a hook on it: whoever starts again wants none of that. */
+const untouched = (a: any, b: any): boolean => !a.hooks && Object.keys(b).every((k) => k === 'uuid' || k === 'defines' || a[k] === b[k] || (k === 'userData' ? untouched(a[k], b[k]) : !!a[k]?.equals?.(b[k])))
 const ANY = new BoxGeometry()
 declare module '../game' { interface Game { materials: Materials; /** Makes a material from a colour, a library name or options. */ mat(m: MaterialLike): Material } }
 export const materialsPlugin: Plugin = {

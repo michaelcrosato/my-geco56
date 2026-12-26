@@ -40,9 +40,14 @@ game({ title: 'Ends', plugins: [{ name: 'mine', install(g) { g.render.pipeline.s
   const cards = () => s.eval((g) => [!!g.state.kept.shown.card, !!g.state.kept.later.card]); assert.deepEqual(await cards(), [true, false], 'what the next scene shows stays'); await s.eval((g) => { g.state.show() }); await s.run(0.1); assert.deepEqual(await cards(), [true, true], 'and what it shows later comes again'); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
+test('what a compute shader was asked for last does not hold up the next scene when it is gone with its sheets', async () => {
+  const s = await play(`import { game, Work } from 'geco'
+game({ title: 'Work', play(g) { g.plane({ size: 20 }); const { gpu } = g.render, sheet = gpu.pictures.sheet('heat', 32, 32, 'rgba16float', { storage: true }), w = new Work(gpu, { name: 'heat', onto: { to: { sheet } }, code: '@compute @workgroup_size(8, 8) fn go(@builtin(global_invocation_id) id: vec3u) { textureStore(to, id.xy, vec4f(1)); }' }); g.update(() => w.run(4, 4)); g.onEnd(() => { w.dispose(); sheet.dispose() }) }, scenes: { next(g) { g.plane({ size: 20 }) } } })`)
+  await s.eval(async (g) => { for (let i = 0; i < 6; i++) { await __geco.tick(1); __geco.draw() } g.go('next', {}, 0); for (let i = 0; i < 4; i++) await __geco.tick(1); __geco.draw() }); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('materials with pictures and colours of their own go with the scene that asked for them, those that come again stay the same', async () => {
-  const s = await play(`g.plane({ size: 20 }); const map = new THREE.CanvasTexture(document.createElement('canvas')); ((window as any).maps ??= []).push(new WeakRef(map)); g.box({ pos: [0, 1], mat: { map } }); g.box({ pos: [2, 1], mat: g.pick(['#111111', '#222222']) + g.int(16, 99) }); g.state.red = g.mat('#cc3322')`)
-  const same = await s.eval(async (g) => { const out = []; for (let i = 0; i < 6; i++) { const was = g.state.red; g.go('play', {}, 0); await __geco.run(0.2); out.push(g.state.red === was) } return out }); assert.ok(same.every(Boolean), 'the same description, the same material')
+  const s = await play(`g.plane({ size: 20 }); const map = new THREE.CanvasTexture(document.createElement('canvas')); ((window as any).maps ??= []).push(new WeakRef(map)); g.box({ pos: [0, 1], mat: { map } }); g.box({ pos: [2, 1], mat: g.pick(['#111111', '#222222']) + g.int(16, 99) }); g.state.red = g.mat('#cc3322'); g.state.wood = g.mat('brick_old'); const blue = g.mat('#2233cc') as any; g.state.blue = [blue.opacity, blue.color.getHexString(), blue.hooks?.length ?? 0]; blue.opacity = 0.2; blue.color.set('red'); hook(blue, { name: 'hot', uniforms: { heat: { value: 1 } }, surface: 's.glow += m.heat;' })`, { imports: 'hook' })
+  const same = await s.eval(async (g) => { const out = []; for (let i = 0; i < 6; i++) { const { red, wood } = g.state; g.go('play', {}, 0); await __geco.run(0.2); out.push(g.state.red === red && g.state.wood === wood, `${g.state.blue}` === '1,2233cc,0') } return out }); assert.ok(same.every(Boolean), `the same description, the same material, as it was made: ${same}`)
   const cdp = await s.page.context().newCDPSession(s.page); let left; for (let i = 0; i < 6 && (!left || left.slice(0, 4).includes(true)); i++) { await cdp.send('HeapProfiler.collectGarbage'); left = await s.eval(async () => { await new Promise((r) => setTimeout(r, 60)); return window.maps.map((r) => !!r.deref()) }) }
   assert.equal(left.length, 7); assert.deepEqual(left.slice(0, 4), [false, false, false, false], left.join()); assert.deepEqual(await s.errors(), []); await s.close()
 })
@@ -104,14 +109,16 @@ test('of many lamps the nearest glow and throw shadows, for everybody at the scr
   })
   assert.equal(r.nearest, 1); assert.ok(r.shade >= 0, 'the lamp before the second player has a shadow'); assert.ok(r.lamp > 0.99, `${r.lamp}`); assert.deepEqual(await s.errors(true), []); await s.close()
 })
-test('a lamp goes along with whoever is carried by somebody else', async () => {
-  const s = await play(`const ship = g.box({ pos: [10, 1, 5], rot: Math.PI / 2 }), gun = g.box({ size: 0.4 }); ship.attach(gun, [0, 2, 1]); g.state.l = g.light({ on: gun, pos: [0, 0, 1], toward: [0, 0, 5] })`)
-  await s.run(0.1); const r = await s.eval((g) => { __geco.draw(); const { _w, _d } = g.state.l; return [..._w.toArray(), ..._d.toArray()].map((v) => Math.round(v * 100) / 100 + 0) }); assert.deepEqual(r, [12, 3, 5, 1, 0, 0]); await s.close()
+test('a lamp and the camera go along with whoever is carried by somebody else', async () => {
+  const s = await play(`const ship = g.box({ pos: [10, 1, 5], rot: Math.PI / 2 }), gun = g.box({ size: 0.4 }); ship.attach(gun, [0, 2, 1]); g.state.l = g.light({ on: gun, pos: [0, 0, 1], toward: [0, 0, 5] })
+    g.state.b = g.box({ pos: [40, 1, 42] }); g.state.cart = g.box({ pos: [40, 1, 40], body: 'none' }); g.camera.follow([g.box({ pos: [38, 1, 38] }), g.state.b], 'group')`)
+  await s.run(0.1); const r = await s.eval((g) => { __geco.draw(); const { _w, _d } = g.state.l; return [..._w.toArray(), ..._d.toArray()].map((v) => Math.round(v * 100) / 100 + 0) }); assert.deepEqual(r, [12, 3, 5, 1, 0, 0])
+  const far = () => s.eval((g) => { for (let i = 0; i < 60; i++) g._frame(1 / 60, 1, false); return g.camera.focus }), was = await far(); await s.eval((g) => { g.state.cart.attach(g.state.b, [0, 1, 0]) }); const now = await far(); assert.ok(Math.abs(now - was) < 2, `both in view from ${was} m, and once the one is carried from ${now} m`); await s.close()
 })
 test('no number that is none gets into the picture, and whoever let it in is told: lamps, settings of the picture; a lamp that is turned by hand keeps its width', async () => {
   const s = await play(`${YARD}; g.state.l = [0, 1].map((i) => g.light({ pos: [i, 3, 0], toward: [i, 0, 5] }))`), at = (fn) => s.eval(fn)
-  assert.deepEqual(await at((g) => { const [a, b] = g.state.l; a.dir.set(3, -4, 0); b.pos.x = NaN; g.render.pipeline.post.exposure = 0 / 0; g.render.pipeline.post.bloom = undefined; __geco.draw(); const { post, shines } = g.render.pipeline; return [shines.length, shines[0].dir.toArray().map((v) => +v.toFixed(3)), post.exposure, post.bloom] }), [1, [0.6, -0.8, 0], 1, 0.35])
-  const said = (await s.errors(true)).join('\n'); assert.match(said, /lamp is nowhere[^]*post\.exposure is NaN[^]*post\.bloom is undefined/); await s.close()
+  assert.deepEqual(await at((g) => { const [a, b] = g.state.l; a.dir.set(3, -4, 0); b.pos.x = NaN; g.render.pipeline.post.exposure = 0 / 0; g.render.pipeline.post.bloom = undefined; g.render.pipeline.post.flash = [1, 0, 0, 0 / 0]; __geco.draw(); const { post, shines } = g.render.pipeline; return [shines.length, shines[0].dir.toArray().map((v) => +v.toFixed(3)), post.exposure, post.bloom, post.flash[3]] }), [1, [0.6, -0.8, 0], 1, 0.35, 0])
+  const said = (await s.errors(true)).join('\n'); assert.match(said, /lamp is nowhere[^]*post\.exposure is NaN[^]*post\.bloom is undefined[^]*post\.flash/); await s.close()
 })
 test('the picture is sharp where the camera looks, or where the game says', async () => {
   const s = await play(`import { game } from 'geco'

@@ -16,7 +16,7 @@ import { effect } from './passes'
 import { lent, turned } from './spent'
 import { face, Pipeline, POST_DEFAULTS, QUALITIES, type PostSettings, type Quality, type View } from './pipeline'
 import type { Shine } from './lights'
-import { CameraRig } from './camera'
+import { CameraRig, drawnAt } from './camera'
 import { Halos, HALOS } from './halos'
 import { cone, CONES, placeCone, Sun, type ConeShadow } from './sun'
 import { Surroundings } from './surroundings'
@@ -276,8 +276,8 @@ export class Render {
     this.measure(dt); if (this.stale || this.own !== (devicePixelRatio || 1)) this.resize() // before drawing: changing the size empties the canvas
     this.switches()
     const { fog: mist, environment, overrideMaterial } = this.g.scene; if (mist) warn('scene.fog is not drawn.', 'Haze over all of the land: g.sky({ haze: 2 }). A bank of fog: g.mist({ at, size }).'); if (environment) warn('scene.environment is not looked at.', 'Give that picture to g.render.setEnvironment(texture), after g.sky().'); if (overrideMaterial) warn('scene.overrideMaterial is not drawn.', 'Give the things themselves another material, or e.tint(colour).')
-    for (const k in this.pipeline.post) if (Number.isNaN((this.pipeline.post as any)[k] ?? NaN)) { warn(`post.${k} is ${(this.pipeline.post as any)[k]}, which would leave nothing of the picture.`, 'Look for 0 / 0 or a missing number in what sets it. It was put back to what is usual.'); (this.pipeline.post as any)[k] = structuredClone((POST_DEFAULTS as any)[k]) }
-    const { pipeline } = this; pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1); pipeline.glow = this.g.save.$hdr ?? true
+    const { pipeline } = this, given = pipeline.post as any; for (const k in given) { const v = given[k]; if (!(Array.isArray(v) ? v.some(Number.isNaN) : Number.isNaN(v ?? NaN))) continue; warn(`post.${k} is ${v}, which would leave nothing of the picture.`, 'Look for 0 / 0 or a missing number in what sets it. It was put back to what is usual.'); given[k] = structuredClone((POST_DEFAULTS as any)[k]) }
+    pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1); pipeline.glow = this.g.save.$hdr ?? true
     const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
     if (this.gpu.turns.NEAR || this.gpu.turns.SHINE) pipeline.moved.look(this.g.entities)
     const seen = this.whole ? this.rigs.slice(0, 1) : this.rigs, single = this.quality.name === 'low' && seen.every((r) => /top|iso|side|chase|group/.test(r.mode)); if (single !== this.sun.single) { this.sun.single = single; this.fitSun() } // all views draw their shadows into the same maps
@@ -285,8 +285,8 @@ export class Render {
       const rig = this.rigs[i], cam = rig.three; this.g.emit('view', rig) // show or hide what only one player may see
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       cam.updateProjectionMatrix(); cam.updateMatrixWorld(); if (Number.isNaN(cam.matrixWorld.determinant() + cam.position.x + cam.position.y + cam.position.z)) warn('The camera is nowhere: one of its numbers is NaN, so there is no picture.', 'Look for 0 / 0 or a missing number in what it was given last, or in the place of what it follows (g.camera.target.pos).'); GLOBALS.gGap.value.copy(rig.gap)
-      { const first = rig.mode === 'first', on = first || rig.mode === 'third' ? 3.4 * post.eyes : 0, hero = (this.g.players[i] as any)?.entity ?? this.g.player; GLOBALS.gEyeLight.value.set(on * 0.78, on * 0.87, on * 0.95, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeLightAt.value.copy(cam.position); else GLOBALS.gEyeLightAt.value.copy(hero._ob.position).y += (hero.height ?? 1.7) * 0.8 }
-      { const T = [rig.target].flat()[0], who: any = T instanceof Entity ? T : (this.g.players[i] as any)?.entity; if (who?._ob) { if (who.grounded !== false) pipeline.ground = who._ob.position.y } else pipeline.ground = T instanceof Vector3 ? T.y : this.g.terrainHeight?.(cam.position.x, cam.position.z) ?? 0 }
+      { const first = rig.mode === 'first', on = first || rig.mode === 'third' ? 3.4 * post.eyes : 0, hero = (this.g.players[i] as any)?.entity ?? this.g.player; GLOBALS.gEyeLight.value.set(on * 0.78, on * 0.87, on * 0.95, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeLightAt.value.copy(cam.position); else drawnAt(hero, GLOBALS.gEyeLightAt.value).y += (hero.height ?? 1.7) * 0.8 }
+      { const T = [rig.target].flat()[0], who: any = T instanceof Entity ? T : (this.g.players[i] as any)?.entity; if (who?._ob) { if (who.grounded !== false) pipeline.ground = drawnAt(who, this._v).y } else pipeline.ground = T instanceof Vector3 ? T.y : this.g.terrainHeight?.(cam.position.x, cam.position.z) ?? 0 }
       const back = pipeline.backdrop = post.backdrop >= 0 ? post.backdrop : Math.max(rig.mode === 'side' ? 0.5 : 0, pipeline.quality.dof ? 0 : Math.min(0.9, post.dof * 1.2))
       if ((post.dof > 0 || back > 0) && post.focus === this.sharp) post.focus = this.sharp = rig.focus; this.sun.focus = rig.focus // a game that says how far away it is to be sharp has its way
       // A long lens far away, as in views from above, shows things as large as a near one: the air before them counts as little.
