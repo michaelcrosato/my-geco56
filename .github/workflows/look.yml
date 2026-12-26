@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['moments']
+        games: ['against starter arena kart walk', 'against dungeon town towers biomes', 'against brawl battle guns levels', 'against flight dogfight vehicles course']
         mac: ['macos-26']
     env: { GECO_VOICE: 'off', GECO_GPU: "${{ matrix.mac != 'ubuntu-latest' && 'card' || '' }}", GECO_ROOM: 'off' }
     steps:
@@ -20,6 +20,7 @@ jobs:
       - run: |
           ln -s "$PWD/node_modules" old/node_modules; [ -d .tools ] && ln -s "$PWD/.tools" old/.tools; mkdir -p out
           case '${{ matrix.games }}' in 'shaders shapes') node .github/look-shaders.mjs old:shapes new:shapes new:kart 2>&1 | tee out/shaders.txt; exit 0;; 'shaders starter') node .github/look-shaders.mjs old:starter new:starter new:dungeon 2>&1 | tee out/shaders.txt; exit 0;; esac
+          case '${{ matrix.games }}' in against*) for q in '1920x1080 --quality high' '1280x720 --quality medium'; do node tools/bench.mjs $(echo '${{ matrix.games }}' | cut -d' ' -f2-) --size $q --seconds 3 --against old 2>&1 | tee -a out/against.txt; done; exit 0;; esac
           if [ '${{ matrix.games }}' = moments ]; then node .github/look-moments.mjs out 2>&1 | tee out/moments.txt; exit 0; fi
           if [ '${{ matrix.games }}' = times ]; then .github/look-times.sh; exit 0; fi
           if [ '${{ matrix.games }}' = pages ]; then node .github/look-mesa.mjs 2>&1 | tee out/mesa.txt; bash .github/look-times.sh pages; exit 0; fi
