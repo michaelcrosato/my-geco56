@@ -114,6 +114,7 @@ export class Body implements Moving {
   /** What hero.do was given with the move that he makes: the bench to sit on. */ target?: Entity
 
   // ---- his feet ----
+  /** The speed by which they go, m/s: hurry() in drive.ts. */ quick = 0
   /** Goes on them; through two steps: 0 the left foot comes down, .5 the right; and how many have come down. */ going = false; phase = 0; steps = 0; /** Where the last one is. */ readonly print: Print = { foot: 0, x: 0, y: 0, z: 0, yaw: 0 }
 
   // ---- what moves do ----

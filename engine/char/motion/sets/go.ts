@@ -19,7 +19,7 @@ const pushed = (b: Body) => b.pad.push > 0.3
 
 export const go: MoveSet = {
   go: { of: 'go', like: 'walk', say: text`Push the stick: a little to tiptoe, halfway to walk, all the way to run. With [sprint] faster still.`, starts: { world: 'ground' }, step: (b) => b.go(), then: { left: 'fall' }, look: {} },
-  crouch: { of: 'go', like: 'crouch', say: text`Hold [crouch].` /* tip: how one crouches */, starts: { crouch: 'ground' }, step: (b) => b.go(), then: { left: 'fall' }, look: { clip: 'crouch' } },
+  crouch: { of: 'go', like: 'crouch', say: text`Hold [crouch].` /* tip: how one crouches */, starts: { crouch: 'ground' }, stride: (v) => 0.16 + 0.26 * v /* quicker steps than on straight legs */, step: (b) => b.go(), then: { left: 'fall' }, look: { clip: 'crouch', join: 0.24 } },
   // The stick thrown back at a run: he brakes on his heels, and the first step the new way comes on the step on which he stands.
   skid: { of: 'go', like: 'run', say: text`Run, and throw the stick back.`, starts: { world: 'ground' }, cut: FREE, then: { left: 'fall' },
     when: (b: Body) => !pushed(b) ? 'the stick is at rest' : b.speed < b.hand.skid[1] * b.e.speed ? 'too slow for it' : Math.abs(b.pad.turn) < b.hand.skid[0] ? 'the stick does not point back' : b.m.wall ? 'a wall is in the way' : undefined,
@@ -30,12 +30,12 @@ export const go: MoveSet = {
     },
     look: { clip: 'slide', cut: [0, 0.2], stance: 'skid', feet: 'free' } },
   jump: { of: 'go', like: 'jump', say: text`[jump]. Hold it to go higher.`, starts: { jump: ['ground', 'air'] }, rise: 1, tap: true, air: 1,
-    when: (b: Body) => !(b.e.jumpHeight > 0) ? 'he cannot jump' : b.on === 'ground' || b.off < HELP.coyote ? undefined : 'he is in the air', begin: (b: Body) => { b.jumps = b.e.jumps - 1 }, look: { clip: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
+    when: (b: Body) => !(b.e.jumpHeight > 0) ? 'he cannot jump' : b.on === 'ground' || b.off < HELP.coyote ? undefined : 'he is in the air', begin: (b: Body) => { b.jumps = b.e.jumps - 1 }, look: { stance: 'leap', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   air_jump: { of: 'go', like: 'jump', say: text`[jump] again in the air.`, starts: { jump: 'air' }, rise: 1, tap: true, air: 1,
     when: (b: Body) => b.jumps > 0 ? b.flows ? wallSoon(b) ? 'a wall is near' : undefined : b.pad.since('jump') < 1.5 * STEP ? undefined : 'too late' : b.e.jumps > 1 ? 'he has used up his jumps' : 'he has only one jump', begin: (b: Body) => { b.jumps--; if (!b.flows) b.ways.again?.(b) }, look: { clip: 'jump_ninja', by: 'rise', hips: 'level' } },
   through: { of: 'go', like: 'fall', say: text`Seen from the side: pull down and [jump] on a thin floor.`, starts: { jump: 'ground' }, air: 1, when: (b: Body) => b.plane && b.pad.y < -0.6 && b.pad.down('jump') && b.m.ground?.data.through !== undefined ? undefined : 'he stands on no thin floor, or does not pull down',
     begin: (b: Body) => { const m = b.m; m.drop = 0.22; m.grounded = false; m.free = 0.05; b.pos.y -= 0.03 }, look: { clip: 'fall' } },
-  fall: { of: 'go', like: 'fall', say: text`Off an edge.`, air: 1, look: { clip: (c) => c.body.t > 0.5 ? 'freefall' : 'fall' } },
+  fall: { of: 'go', like: 'fall', say: text`Off an edge.`, air: 1, look: { stance: 'drop', instead: 'fall', side: 'foot' } },
   // A little too low: the toes find the edge, and he goes on.
   toes: { of: 'go', like: 'walk', say: text`Jump at an edge that is a little too high.`, starts: { world: 'air' },
     when: (b: Body) => {

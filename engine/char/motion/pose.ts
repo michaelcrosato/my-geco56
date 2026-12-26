@@ -142,11 +142,17 @@ function arc(ax: number, ay: number, az: number, bx: number, by: number, bz: num
   const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, w = 1 + ax * bx + ay * by + az * bz; if (w < 1e-6) { _t[0] = 1; _t[1] = _t[2] = _t[3] = 0; return } const l = 1 / Math.sqrt(x * x + y * y + z * z + w * w); _t[0] = x * l; _t[1] = y * l; _t[2] = z * l; _t[3] = w * l
 }
 
-/** The chest stands as its own clip has it, whatever the hips under it do: the difference is spread over the spine. under: the turn of the hips in the clip that the trunk comes from. */
-export function bear(p: Pose, under: ArrayLike<number>) {
+/**
+ * The chest stands as its own clip has it, whatever the hips under it do: the difference is spread over the spine. under: the turn of the hips in the clip that the trunk comes from.
+ * lean: radians that it is bent ahead beyond that, while his arms hang and his head looks as they did; sway: the share of its leaning to the sides that is left.
+ */
+export function bear(p: Pose, under: ArrayLike<number>, lean = 0, sway = 1) {
   const { q } = p; _s[0] = _a[0] = q[0]; _s[1] = _a[1] = q[1]; _s[2] = _a[2] = q[2]; _s[3] = _a[3] = q[3]; for (let j = 0; j < 4; j++) _c[j] = under[j]
+  if (sway < 1) { for (let j = 0; j < 4; j++) _t[j] = under[j]; for (let i = 1; i < 4; i++) mul(_t, 0, q, i, _t, 0); const [x, y, z, w] = _t; roll(_c, 0, 0, (1 - sway) * Math.atan2(2 * (x * y - w * z), 1 - 2 * (x * x + z * z))) } if (lean) { roll(_a, 0, lean, 0); roll(_c, 0, lean, 0); roll(q, B.armL, -lean, 0); roll(q, B.armR, -lean, 0); roll(q, B.neck, -lean / 2, 0); roll(q, B.head, -lean / 2, 0) }
   for (let i = 1; i < 4; i++) { mul(_a, 0, q, i, _a, 0); mul(_c, 0, q, i, _c, 0); blend(_a, 0, _c, 0, i / 3, _t, 0); from(_s, 0, _t, 0, q, i); _s.set(_t) }
 }
+/** Turns a bone, seen from what it hangs on, by so many radians ahead (x) or to its right side (z). */
+export function roll(q: Float32Array, i: number, x: number, z: number) { const a = x || z; _r[0] = x ? Math.sin(a / 2) : 0; _r[1] = 0; _r[2] = x ? 0 : Math.sin(a / 2); _r[3] = Math.cos(a / 2); mul(_r, 0, q, i, q, i) } const _r = new Float32Array(4)
 /** The four pictures around a moment, and how much each counts: a curve through all of them, without a kink, so that a clip of 30 pictures a second goes evenly at 144 and in slow motion. */
 const four = new Int32Array(4), much = new Float64Array(4)
 function around(T: Table, x: number, w: number) {
