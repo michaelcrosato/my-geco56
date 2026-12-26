@@ -35,6 +35,14 @@ test('a wet road draws a thin lamp out to one streak, brightest in its middle', 
   const top = Math.max(...r.lines), lit = r.lines.filter((v) => v > top * 0.25).length; assert.ok(top > 6, `it is ${top.toFixed(1)} brighter than the road`); assert.ok(lit > 8, `${lit} lines of it`); let high = 0, low = Infinity; for (const v of r.lines.slice(r.lines.indexOf(top))) { low = Math.min(low, v); high = Math.max(high, v - low) }
   assert.ok(high < top * 0.25, `below its middle it gets brighter again by ${(high / top * 100).toFixed(0)} %: ${r.lines.map((v) => v.toFixed(0))}`); assert.ok(Math.abs(r.lines.indexOf(top) - r.at) < 9, `its middle lies ${(r.lines.indexOf(top) - r.at).toFixed(1)} lines from where a mirror shows the lamp`); await s.close()
 })
+test('a rough floor shows a sign with soft ends, not as tiles one above the other', async () => {
+  const s = await play(`g.sky({ time: 22, weather: 'clear' }); g.plane({ size: 120, mat: { color: '#0c0e10', rough: 0.36 } }); g.box({ size: [1.6, 0.8, 0.3], pos: [0, 5, 16], body: 'none', shadow: false, mat: { color: '#111111', glow: '#ffffff', power: 8 } }); g.camera.look([0, 1.6, -4], [0, 0.6, 10], 60)`, FINE)
+  const lines = await s.eval(async (g) => { // as wide as the sign and two lines high: what groups of four pixels share
+    const P = g.render.pipeline; Object.assign(P.post, { grain: 0, auto: 0, local: 0, vignette: 0, bloom: 0, sharpen: 0 }); g.render.gpu.card.software = false; P.cut(); __geco.draw(0); __geco.draw(0); const { w, h, data } = await g.render.pixels(), x = Math.round(w / 2), out = []
+    for (let y = Math.round(h * 0.52 / 2) * 2; y < h - 3; y += 2) { let v = 0; for (let k = 0; k < 16; k++) { const i = ((y + (k >> 3)) * w + x + (k & 7) - 4) * 4, j = i - (x - 12) * 4; for (let c = 0; c < 3; c++) v += (data[i + c] - data[j + c]) / 48 } out.push(v) } return out
+  }), top = Math.max(...lines), step = Math.max(...lines.slice(1).map((v, i) => Math.abs(v - lines[i]))); await s.close()
+  assert.ok(top > 20, `it is ${top.toFixed(1)} brighter than the floor`); assert.ok(step < top * 0.65, `one step takes ${(step / top * 100).toFixed(0)} % of it: ${lines.map((v) => v.toFixed(0))}`)
+})
 test('rooms of all sizes know the nearest and the farthest in them, and what stands out of the ground, in a picture of any size', async () => {
   const s = await play(`g.sky({ time: 15, clouds: 0 } as any); g.plane({ size: 60, mat: '#c9c4ba' }); for (let i = 0; i < 9; i++) g.box({ size: [0.4, 1 + i % 3, 0.4], pos: [-6 + i * 1.5, 0.5, i % 4 * 3] }); g.camera.look([0, 2.1, -5], [0, 1, 2], 50)`, { ...FINE, page: { width: 251, height: 139 } })
   const r = await s.eval(async (g) => {

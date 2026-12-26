@@ -654,9 +654,10 @@ fn mirrored(at: vec3f, view: vec3f, n: vec3f, flat: vec3f, rough: f32, open: f32
   let nx = dpdx(n); let ny = dpdy(n); let rougher = pow(min(pow4(rough) + 0.5 * (dot(nx, nx) + dot(ny, ny)), max(pow4(rough), 0.026)), 0.25); // dents finer than a pixel blur what they show
   var m = vec4f(0); let q = px % 2.0; let share = smoothstep(0.045, 0.08, rougher); let fine = (1.0 - smoothstep(0.38, 0.52, rough)) * g.mirrors;
   if (fine > 0.0) {
-    // Which way its dents lean, each as often as such a surface has them: a quarter of all leans for each of the four, and others in every group of four. With the same four everywhere one would see four images with hard ends, one above the other.
-    let nv = saturate(dot(n, view)); let a = rougher * rougher * share; let k4 = q.x + 2.0 * q.y; let own = floor(px * 0.5); let t = clamp((k4 + 0.15 + 0.7 * grains(own)) * 0.5 - 1.0, -0.92, 0.92); let b = 2.0 * fract(q.x * 0.5 + q.y * 0.25 + 0.25 * grains(own.yx + 31.0)) - 1.0;
-    let tall = a * select(1.15, 3.0, abs(t) > 0.5); let lean = a * t * inverseSqrt(1.0 - t * t); let aside = a * 0.45 * b * inverseSqrt(1.12 - b * b); let along = normalize(view - n * nv + vec3f(1e-4, 0, 0));
+    // Which way its dents lean: a quarter of all leans for each of the four. On something rough other groups of four have others: with the same ones everywhere one would see four images with hard ends, one above the other.
+    // On something wet or polished all have the same, for there a lamp is a thin streak: it would fall to bits if every group found it or missed it by itself.
+    let nv = saturate(dot(n, view)); let a = rougher * rougher * share; let apiece = smoothstep(0.2, 0.34, rougher); let own = floor(px * 0.5); let t = (2.0 * q.x + q.y + 0.5 + 0.7 * apiece * (grains(own) - 0.5)) * 0.5 - 1.0; let b = 2.0 * fract(q.x * 0.5 + q.y * 0.25 + 0.25 * grains(own.yx + 31.0)) - 1.0;
+    let tall = a * select(1.15, 3.0, abs(t) > 0.5); let lean = a * t * inverseSqrt(1.0 - t * t); let aside = a * 0.45 * apiece * b * inverseSqrt(1.12 - b * b); let along = normalize(view - n * nv + vec3f(1e-4, 0, 0));
     var dir = reflect(-view, normalize(n + along * lean + cross(n, along) * aside)); let up = dot(dir, flat); dir = normalize(dir + flat * (max(abs(up), 0.02) - up)); // never into the surface itself
     // Somebody who moves is looked for where they were in the last picture, with this ray moved there too; after that comes what stands still, without them
     let who = whoMoved(at, dir); var root = at; var past = 0.0; var met = Met(); var k = vec3f(1); var old = vec3f(0); if (who >= 0) { let c = g.moved[who * 2]; let by = g.moved[who * 2 + 1]; k = 1.0 / vec3f(c.w, by.w, c.w); old = c.xyz - by.xyz; root -= by.xyz; }
@@ -666,7 +667,7 @@ fn mirrored(at: vec3f, view: vec3f, n: vec3f, flat: vec3f, rough: f32, open: f32
     if (met.sure > 0.0) {
       let hit = root + dir * met.run; let scale = (met.run + past) / max((g.before * vec4f(hit, 1)).w, 0.05) * g.proj[1][1] * g.size.y * 0.25; let wide = max(a * 1.2 * nv * scale, 1.0); let high = tall * scale;
       // some looks up and down where it arrives, a little to the left and to the right in turns: what is drawn out as high as a lamp's light on a wet road is not as wide
-      let looks = select(clamp(ceil(high / wide), 2.0, 8.0), 1.0, high < 1.2); let apart = high / looks; let level = log2(max(max(wide, apart) * select(0.95, 1.2, looks < 1.5) + met.over * 0.25, 1.0)); let beside = vec2f(-met.step.y, met.step.x) * wide * 0.4;
+      let looks = select(clamp(ceil(high / wide), 2.0, 8.0), 1.0, high < 1.2); let apart = high / looks; let level = log2(max(max(wide, apart) * (select(0.6, 1.0, looks < 1.5) + 0.3 * apiece) + met.over * 0.25, 1.0)); let beside = vec2f(-met.step.y, met.step.x) * wide * 0.4;
       for (var i = 0.5; i < looks; i += 1.0) { m += squareSeen(met.at + met.step * (apart * i - high * 0.5) + beside * select(-1.0, 1.0, fract(i * 0.5) < 0.5) * select(1.0, 0.0, looks < 1.5), level); } m /= looks;
       let haze = airAt(hit, g.eye); let clear = min((1.0 - airAmount(hit, at)) / max(1.0 - haze.a, 0.02), 6.0); m = vec4f(max(m.rgb * clear + haze.rgb * m.a * (1.0 - clear), vec3f(0)), m.a) * (met.sure * fine); // the air between that thing and this surface, not between it and the eye
     }
