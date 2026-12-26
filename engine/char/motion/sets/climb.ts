@@ -111,7 +111,7 @@ export const climb: MoveSet = {
     },
     look: { clip: 'jump', by: 'rise', hips: 'level' } },
   glide: { of: 'glide', like: 'glide', on: 'air', say: text`[jump] again in the air, and hold it.`, hands: 2, starts: { jump: 'air' }, cut: { dash: 0, jump: false, roll: false, crouch: 0, world: false }, nums: { most: Infinity },
-    when: (b: Body) => !b.armed || !b.pad.down('jump') ? 'jump is not held' : b.flows && wallSoon(b) ? 'a wall is near' : b.flows && (b.around.landing()?.t ?? 9) < 0.2 ? 'the ground is near' : b.e.rooted > 0.3 ? 'he is held' : !(b.vel.y < 0.4 || b.e.skills.lift) ? 'still rising' : b.sailed < b.n.most ? undefined : 'the cloth has carried him long enough',
+    when: (b: Body) => !b.armed || !b.pad.down('jump') ? 'jump is not held' : b.flows && wallSoon(b) ? 'a wall is near' : b.flows && (b.around.landing()?.t ?? 9) < 0.45 /* else a press for the next jump that comes too early would open it */ ? 'the ground is near' : b.e.rooted > 0.3 ? 'he is held' : !(b.vel.y < 0.4 || b.e.skills.lift) ? 'still rising' : b.sailed < b.n.most ? undefined : 'the cloth has carried him long enough',
     begin: (b: Body) => { b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.3 }); b.moved = true; const next = sails(b, 0); if (next !== undefined) b.becomes(next) },
     step: (b: Body) => { if (b.pad.waits('crouch')) { b.pad.eat('crouch'); return '' } b.sailed += STEP; return b.m.grounded || b.sailed > b.n.most ? '' : sails(b, STEP) },
     end: (b: Body) => { b.tell('glide', false); if (b.m.grounded && b.moved) b.tell('land', 2) }, look: { clip: 'glide', palm: 'bar' } },

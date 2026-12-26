@@ -2,7 +2,7 @@
 import type { Game, Player } from 'geco'
 import type { Body } from './keys'
 
-export interface BodyOptions { pos: [number, number, number]; rot: number; control: true | Player; skills: true; camera?: false }
+export interface BodyOptions { pos: [number, number, number]; rot: number; control: true | Player; skills: true; handling?: 'flow'; camera?: false }
 export const BODIES: readonly (readonly [string, (g: Game, o: BodyOptions) => Body])[] = [
   ['Adventurer', (g, o) => g.character('adventurer_f', o).wear('cape', false)], ['Her brother', (g, o) => g.character('adventurer_m', o)], ['Toy knight', (g, o) => g.character('toy_knight', o)], ['Fox', (g, o) => g.creature('fox', { ...o, tall: 1.3 })],
   ['Bean', (g, o) => g.model((m) => {

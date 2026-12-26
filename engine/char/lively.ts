@@ -9,7 +9,7 @@ type Role = 'leg' | 'arm' | 'wing' | 'wheel' | 'head' | 'loose' | 'eye'
 const ROLES: [Role, RegExp][] = [['wheel', /wheel|tyre|tire/i], ['eye', /eye(?!brow)/i], ['wing', /wing|flap/i], ['arm', /arm|hand|fin\b/i], ['leg', /leg|foot|feet|boot|paw/i], ['loose', /tail|scarf|cape|ear|antenna|hair|ribbon|cloth|flag|tassel/i], ['head', /head/i]]
 interface Limb { o: Object3D; role: Role; side: number; phase: number; r: number; at: Vector3; turn: Vector3; tall: number; x: number; vx: number; z: number; vz: number }
 export class Lively {
-  private s = 0; private sv = 0; private pitch = 0; private roll = 0; private phase = 0; private t = fxRng.next() * 9; private yaw = 0; private spin = 0; private air = 0; private go = 0; private flip = 0; private flips = 0; private was = ''; private on = true; private side = 0; private ax = 0; private fwd = 0; private limbs: Limb[] = []; private fresh = true; private vy = 0; private blink = 2; private sink = 0
+  private s = 0; private sv = 0; private pitch = 0; private roll = 0; private phase = 0; private t = fxRng.next() * 9; private yaw = 0; private spin = 0; private air = 0; private go = 0; private flip = 0; private flips = 0; private back = false; private was = ''; private on = true; private side = 0; private ax = 0; private fwd = 0; private limbs: Limb[] = []; private fresh = true; private vy = 0; private blink = 2; private sink = 0
   constructor(readonly pivot: Object3D, model: Object3D, readonly height: number) {
     const box = new Box3(), size = new Vector3(); let n = 0
     model.traverse((o) => {
@@ -29,7 +29,7 @@ export class Lively {
     // The spring: a kick for every beginning and end, and a pull while it flies.
     if (act !== this.was) { if (act === 'dash') this.sv += 3; else if (act === 'pound') this.sv += 2; else if (act === 'hang' || act === 'rope' || act === 'zip') this.sv += 3.2; else if (act === 'wall') this.sv -= 2; else if (act === 'glide') this.sv += 1.6; this.was = act }
     if (m.grounded && !this.on) this.sv -= clamp(-this.vy * 0.42, 1.2, 9); else if (!m.grounded && this.on && m.vy > 1) this.sv += 3.4; this.on = m.grounded; this.vy = m.vy
-    if (m.flips !== this.flips) { this.flips = m.flips; this.flip = 1 }
+    if (m.flips !== this.flips) { this.back = m.flips < this.flips; this.flips = m.flips; this.flip = 1 }
     const pull = ground || held ? act === 'slide' ? -0.42 : act === 'crouch' ? -0.3 : act === 'rail' ? -0.12 : act === 'hang' || act === 'zip' ? 0.08 : 0 : act === 'wall' ? 0.04 : act === 'glide' ? -0.08 : act === 'pound' ? 0.16 : clamp(m.vy * 0.016, -0.06, 0.16) + (m.vy < -4 ? 0.08 : 0)
     for (let i = 0, n = Math.ceil(dt / 0.008); i < n; i++) { const h = dt / n; this.sv += (-320 * (this.s - pull) - 15 * this.sv) * h; this.s += this.sv * h }
     // Walking: it hops from foot to foot and rolls with it.
@@ -40,7 +40,7 @@ export class Lively {
     if (act === 'glide') { pitch = 0.3 * Math.min(1, k); roll += Math.sin(this.t * 3) * 0.06 } else if (act === 'dash') pitch = 0.42 * (Math.abs(ahead) > 3 ? 1 : 0); else if (act === 'slide') { pitch = -0.5; sink = 0.02 } else if (act === 'wall') pitch = -0.12
     else if (act === 'rail') { turn = 0.95; roll = m.tilt * 0.35 + Math.sin(this.t * 5) * 0.03 } else if (act === 'climb') { roll = Math.sin(this.phase) * 0.09; y = 0 } else if (act === 'rope') { roll = 0; pitch = 0 } else if (act === 'hang') roll = Math.sin(this.t * 2.2) * 0.03; else if (act === 'zip') pitch = -clamp(speed * 0.03, 0, 0.4)
     this.pitch = damp(this.pitch, pitch, 13, dt); this.roll = damp(this.roll, roll, 11, dt); this.side = damp(this.side, turn, 12, dt); this.sink = damp(this.sink, sink, 12, dt)
-    let over = 0; if (this.flip > 0) { this.flip = Math.max(0, this.flip - dt / (act === 'pound' ? 0.24 : 0.42)); const u = 1 - this.flip; over = u * u * (3 - 2 * u) * Math.PI * 2; if (!this.flip) over = 0 }
+    let over = 0; if (this.flip > 0) { this.flip = Math.max(0, this.flip - dt / (act === 'pound' ? 0.24 : 0.42)); const u = 1 - this.flip; over = u * u * (3 - 2 * u) * Math.PI * (this.back ? -2 : 2); if (!this.flip) over = 0 }
     const q = 1 + clamp(this.s + breath, -0.55, 0.5), p = this.pivot, a = this.pitch + over, w = 1 / Math.sqrt(q); p.rotation.set(a, this.side, this.roll, 'YXZ'); p.scale.set(w, q, w)
     // Flips turn about the middle, everything else about the feet.
     const c = over ? H * 0.5 * q : 0; p.position.set(0, y - this.sink * H + c - Math.cos(a) * c, -Math.sin(a) * c)

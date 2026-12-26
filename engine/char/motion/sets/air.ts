@@ -1,6 +1,7 @@
 // Down on the ground and on heads, with today's numbers; package 5 goes on from here; row 14.
 import { Vector3 } from 'three'
 import { t as text } from '../../../ui/lines'
+import { push, sound } from '../airs'
 import type { Body } from '../body'
 import type { MoveSet } from '../move'
 
@@ -32,7 +33,7 @@ export const air: MoveSet = {
       b.ways.slam?.(b)
     },
     look: { stance: 'pound', turn: { axis: 'x', rounds: 1, by: 1 } } },
-  pound_jump: { of: 'pound', like: 'jump', say: text`[jump] right after a pound.`, starts: { jump: 'ground' }, after: { pound: [0, 0.32] }, rise: 1.35, tap: true, air: 1, when: (b: Body) => b.e.jumpHeight > 0 ? undefined : 'he cannot jump', begin: (b: Body) => { b.jumps = b.e.jumps - 1 }, look: { stance: 'soar', side: 'foot', turn: { axis: 'y', rounds: -1, from: 0.05, by: 0.7 } } },
+  pound_jump: { of: 'pound', like: 'jump', say: text`[jump] right after a pound.`, starts: { jump: 'ground' }, after: { pound: [0, 0.32] }, rise: 1.35, tap: true, air: 1, when: (b: Body) => b.e.jumpHeight > 0 ? undefined : 'he cannot jump', begin: (b: Body) => { b.jumps = b.e.jumps - 1; if (b.flows) { push(b, 1.6); sound(b, 'soar') } }, look: { stance: 'soar', side: 'foot', turn: { axis: 'y', rounds: -1, from: 0.05, by: 0.7 } } },
   stomp: { of: 'stomp', like: 'jump', say: text`Fall on somebody's head. Hold [jump] to go higher.`, starts: { world: 'air' }, air: 1, nums: { harm: 20 },
     when: (b: Body) => { if (b.vel.y >= -1) return 'he does not fall'; b.found = headUnder(b); return b.found ? undefined : 'nobody is under his feet' },
     begin: (b: Body) => {

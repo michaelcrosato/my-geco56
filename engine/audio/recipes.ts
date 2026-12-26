@@ -8,6 +8,7 @@ const thump = (freq: number, to: number, seconds: number, o: R = {}): R => ({ wa
 const chime = (freq: number | string, delay: number, seconds: number, o: R = {}): R => ({ body: 'glock', freq, delay, seconds, hit: 0.0008, ...o })
 const shell = (freq: number, delay: number): R => ({ body: 'coin', freq, delay, seconds: 0.25, repeat: { count: 3, every: 0.09, random: 0.4, pitch: 2, fade: 0.5 }, volume: 0.12 })
 const step = (volume: number, layers: R[]): R => ({ volume, layers })
+/** Sleeves and hair on the air. */ const flap = (seconds: number, volume: number): R => noise(seconds, 'band', 950, { cutoffTo: 520, q: 0.7, attack: 0.03, fade: 3, tremolo: [21, 0.9], volume })
 
 export const RECIPES: Record<string, R> = {
   // ---- interface ----
@@ -72,6 +73,14 @@ export const RECIPES: Record<string, R> = {
   // ---- moving about ----
   jump: { volume: 0.16, layers: [{ wave: 'tri', freq: 210, to: 560, curve: 1.5, seconds: 0.2, hold: 0.04, fade: 3, volume: 0.7 }, { wave: 'sine', freq: 420, to: 1100, curve: 1.5, seconds: 0.15, fade: 4, volume: 0.25 }, noise(0.14, 'band', 900, { cutoffTo: 2600, q: 0.9, attack: 0.02, volume: 0.35 })] },
   land: { volume: 0.2, layers: [thump(190, 62, 0.15), { body: 'box', freq: 210, seconds: 0.12, hit: 0.003, volume: 0.6 }, noise(0.11, 'band', 1100, { cutoffTo: 500, q: 0.5, fade: 5, volume: 1.1 })] },
+  // A body in the air: over its head, further than high, straight up, head first, along the ground on its belly, over its shoulders, round and round.
+  flip: { volume: 0.2, layers: [noise(0.24, 'band', 450, { cutoffTo: 1300, sweep: 1, q: 1.4, attack: 0.1, fade: 3, wide: 0.5 }), noise(0.26, 'band', 520, { cutoffTo: 1650, sweep: 1, q: 1.4, attack: 0.1, fade: 3, wide: 0.5, delay: 0.32, volume: 0.85 }), flap(0.55, 0.5)] },
+  leap: { volume: 0.2, layers: [thump(150, 66, 0.12, { volume: 0.5 }), noise(0.6, 'band', 380, { cutoffTo: 1350, sweep: 1, q: 1.1, attack: 0.12, hold: 0.1, fade: 3, wide: 0.5 }), flap(0.6, 0.6)] },
+  soar: { volume: 0.2, layers: [thump(120, 50, 0.14, { volume: 0.7 }), noise(0.55, 'band', 380, { cutoffTo: 2700, sweep: 1.5, q: 1.2, attack: 0.06, hold: 0.08, fade: 3, wide: 0.6 }), flap(0.5, 0.4)] },
+  dive: { volume: 0.19, layers: [noise(0.3, 'band', 900, { cutoffTo: 2700, sweep: 2, q: 1.3, attack: 0.045, fade: 4, wide: 0.5 }), flap(0.34, 0.6)] },
+  skim: { volume: 0.2, layers: [thump(150, 62, 0.13, { volume: 0.8 }), noise(0.55, 'band', 1900, { cutoffTo: 700, q: 0.6, attack: 0.012, hold: 0.1, fade: 3 }), { wave: 'crackle', freq: 700, seconds: 0.5, fade: 3, filter: 'high', cutoff: 1800, volume: 0.9 }] },
+  tumble: { volume: 0.18, layers: [thump(135, 60, 0.1, { delay: 0.05 }), thump(112, 55, 0.11, { delay: 0.21, volume: 0.8 }), noise(0.36, 'band', 720, { cutoffTo: 400, q: 0.6, attack: 0.05, fade: 3, volume: 0.7 }), flap(0.4, 0.6)] },
+  whirl: { volume: 0.18, layers: [noise(0.5, 'band', 600, { cutoffTo: 1300, q: 1.8, attack: 0.05, hold: 0.28, fade: 2, tremolo: [8.9, 0.75], wide: 0.8 }), flap(0.5, 0.45)] },
   dash: { volume: 0.22, layers: [noise(0.34, 'band', 600, { cutoffTo: 3400, sweep: 3, q: 1.1, attack: 0.035, fade: 4, wide: 0.6 }), { wave: 'saw', freq: 130, to: 420, curve: 3, seconds: 0.22, filter: 'low', cutoff: 1500, volume: 0.22 }] },
   whoosh: { volume: 0.2, layers: [noise(0.42, 'band', 420, { cutoffTo: 1900, sweep: 1, q: 1.3, attack: 0.16, fade: 3, wide: 0.5 }), { wave: 'pink', seconds: 0.42, attack: 0.17, fade: 3, filter: 'band', cutoff: 1100, cutoffTo: 500, q: 0.8, volume: 0.8, wide: 0.5 }] },
   swing: { volume: 0.19, layers: [noise(0.2, 'band', 1000, { cutoffTo: 2600, sweep: 1, q: 1.8, attack: 0.07, fade: 4 }), { wave: 'pink', seconds: 0.2, attack: 0.075, fade: 4, filter: 'band', cutoff: 700, q: 1, volume: 0.7 }] },

@@ -124,6 +124,7 @@ export interface MoveLook {
   /** Whole turns by formula: ahead about x, to his left about y. They begin and are done after a share of the flight, or of the first beat, 0 and .85 if not said: so he is upright when he comes down, and never turns back, whatever ground comes under him. even: as fast from the first moment to the last. */ turn?: { axis: 'x' | 'y' | 'z'; rounds: number; from?: number; by?: number; even?: boolean }
   /** Leans him ahead (x), round to his left (y) and to his right side (z), about his middle. round: first of all about his own long axis; up: that many heights of his hips higher. u: how far through his flight or his beat he is, 0..1. */ tilt?(c: Cue, out: V3 & { round: number; up: number }, u: number): void
   feet?: 'hold' | 'free'; palm?: Palm; face?: string
+  /** Hands and feet that draw a thin line in the air. */ wind?: readonly LimbName[]
   /** Seconds the join takes, instead of .2 for each metre. */ join?: number
 }
 
@@ -144,7 +145,7 @@ export const movesToCome = (): ReadonlySet<string> => waiting
 
 type Every<T> = Record<keyof Required<T>, 1>
 const FIELDS: Every<HeroJob> = { of: 1, say: 1, like: 1, on: 1, starts: 1, after: 1, when: 1, keep: 1, gain: 1, least: 1, rise: 1, tap: 1, air: 1, tall: 1, hands: 1, safe: 1, nums: 1, beats: 1, open: 1, cut: 1, then: 1, begin: 1, step: 1, end: 1, look: 1, legs: 1 }
-const LOOKS: Every<MoveLook> = { clip: 1, cut: 1, by: 1, stance: 1, instead: 1, part: 1, side: 1, hips: 1, turn: 1, tilt: 1, feet: 1, palm: 1, face: 1, join: 1 }
+const LOOKS: Every<MoveLook> = { clip: 1, cut: 1, by: 1, stance: 1, instead: 1, part: 1, side: 1, hips: 1, turn: 1, tilt: 1, feet: 1, palm: 1, face: 1, wind: 1, join: 1 }
 const ACTS: Record<Act, 1> = { dash: 1, jump: 1, roll: 1, crouch: 1, use: 1, attack: 1, world: 1 }, STANCES: Record<Stance, 1> = { ground: 1, air: 1, hold: 1, water: 1, down: 1 }, ENDS: Record<End, 1> = { time: 1, land: 1, left: 1, wall: 1, hit: 1, gone: 1, water: 1 }
 const DOINGS: Record<Doing, 1> = { stand: 1, walk: 1, run: 1, crouch: 1, jump: 1, fall: 1, swim: 1, dash: 1, wall: 1, hang: 1, pull: 1, climb: 1, rope: 1, rail: 1, zip: 1, glide: 1, pound: 1, slide: 1, dead: 1 }
 

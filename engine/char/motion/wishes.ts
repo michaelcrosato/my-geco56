@@ -13,7 +13,7 @@ export const PRESSES = ['dash', 'jump', 'roll', 'crouch', 'use', 'attack'] as co
 /** Where today's numbers rule and nothing holds him, a crouch comes before a jump. */
 export const CROUCH_FIRST = ['dash', 'crouch', 'jump', 'roll', 'use', 'attack'] as const satisfies readonly Act[]
 /** Today's numbers: a crouch counts on the step on which it is pressed, and a dash or a roll that is refused is gone. */
-const CRISP: Record<Act, number> = { ...HELP.early, crouch: 0 }, GONE: Partial<Record<Act, true>> = { dash: true, roll: true }
+const CRISP: Record<Act, number> = { ...HELP.early, jump: 0.13, crouch: 0 }, GONE: Partial<Record<Act, true>> = { dash: true, roll: true }
 /** Steps over which turns of the stick are counted, and how far it has to be pushed for that. */
 const ROUND = 33, RIM = 0.7, LONG_AGO = -1e9
 
@@ -52,7 +52,7 @@ export class Pad implements Wishes {
 
   get turn() { return wrapAngle(Math.atan2(this.way.x, this.way.z) - this.b.course) }
   /** Turns of the stick in the last .55 s, to the right above 0. */ get round() { let n = 0; for (let i = 0; i < ROUND; i++) n += this.turns[i]; return n / (Math.PI * 2) }
-  get whirl() { return Math.abs(this.round) } /** These turns are used up. */ unwind() { this.turns.fill(0) }
+  get whirl() { return this.willing ? 1 : Math.abs(this.round) } /** These turns are used up. */ unwind() { this.turns.fill(0) }
   waits(a: Act, crisp = CRISP[a]) {
     if (this.willing) return true; const now = this.b.e.g.time, at = this.pressed(a), early = HELP.early[a]; if (!this.b.flows) return now - at <= crisp
     // What is pressed in the middle of a move that lets nothing in waits for the moment that does.
