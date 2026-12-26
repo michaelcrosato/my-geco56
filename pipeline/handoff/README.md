@@ -31,9 +31,9 @@ git worktree add ../motion-air handoff/motion-air
 
 "Done" means: its builder has proven it alone, in its own lane. Nobody has seen the lanes together yet.
 
-**The join has begun, and this branch holds it.** Joined: `motion`, `motion-habits`, `motion-camera`, `motion-world`, `motion-air` and `motion-walls`; the whole lap of the yard runs clean, there and back. Still to join: `motion-hands` (20 files clash, nearly all of them because both sides added something). What is not proven yet on the joined state: the whole suite, and pictures on a real card. Known: the camera's test asks more of the new stations than it was made for (`startle` brings the camera to 1.2 m), and `docs characters` has grown too long for `tests/docs-command.test.mjs`. `main` has none of it: it holds the last state that passed the whole suite.
+**All six lanes of moves are joined, and this branch holds them.** Types are clean; of the motion tests these pass on the joined state: air, limbs, weight, seam, world, and the whole lap of the yard. Open: `tests/motion-hands.test.mjs` 4 (the toy's hand leaves the valve) and 6 (a carried crate goes 13 cm into a door at a sprint), the camera's test at the new stations, `docs characters` too long for `tests/docs-command.test.mjs`, the recorded runs anew, then the whole suite and pictures on a real card. `main` has none of it: it holds the last state that passed the whole suite.
 
-How it is done, lane by lane: merge, solve, `npm run gen`, types, tests, and at the end the recorded runs anew. So many files clash, lane against lane, without those in `engine/generated/`, which `npm run gen` makes anew:
+How it was done, lane by lane: merge, solve, `npm run gen`, types, tests, and at the end the recorded runs anew. So many files clash, lane against lane, without those in `engine/generated/`, which `npm run gen` makes anew:
 
 | | this branch | habits-try | camera | world | air | walls |
 |---|---|---|---|---|---|---|
