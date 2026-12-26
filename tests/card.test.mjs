@@ -110,6 +110,10 @@ test('pictures that are painted together each see through their own eye, however
   k.draw(3); const alone = look(); P.stages.solid.push((p) => p.pass(x, { w: 8, h: 8, colors: [sheet.faces[0]], fine: [], formats: ['rgba16float'], samples: 1 })); k.draw(); assert.deepEqual(look(), alone); assert.deepEqual(await k.said(), [])
 })
 
+test('who is seen through and no longer hides what is behind it goes on as before until its next shader is there', async () => {
+  const k = await strict({ patient: false, slow: 30 }), { THREE } = k, m = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 }), some = async (n) => { for (let i = 0; i < n; i++) { k.draw(); await new Promise((r) => setTimeout(r, 5)) } }; k.mesh(undefined, m)
+  do await some(5); while (k.gpu.pending().length); for (const on of [false, true]) { m.depthWrite = on; await some(12); assert.deepEqual(await k.said(), []) }
+})
 test('whatever is done to a scene, in whatever order, the card refuses nothing: things that come, change, grow and go, textures, materials, sizes, qualities, photographs, scenes that end and cards that are lost', async () => {
   for (let seed = 1; seed <= 8; seed++) {
     let a = seed * 2654435761 >>> 0; const next = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }, int = (n) => Math.floor(next() * n), pick = (l) => l[int(l.length)], maybe = (p, f) => next() < p ? f() : undefined

@@ -168,9 +168,9 @@ export class Render {
   /** @internal A scene is made ready and nothing of it has been shown. */ warming = false
   /** all: also what still has to wait for its shaders. */
   settle(all = false) { while (this.due.length && (all || this.due[0].there())) guard('render', this.due.shift()!.run) }
-  private making?: Promise<void>
-  /** @internal Gets the shaders of a scene ready before it is shown. For players only: tools wait for each shader where it is needed. */
-  warm(first = false): Promise<void> { return this.making ??= this.rehearse(first).finally(() => { this.making = undefined }) }
+  private rehearsed = Promise.resolve()
+  /** @internal Gets the shaders of a scene ready before it is shown. For players only: tools wait for each shader where it is needed. One after the other: a scene may be left while it is made ready for a new card. */
+  warm(first = false): Promise<void> { return this.rehearsed = this.rehearsed.then(() => this.rehearse(first)) }
   private async rehearse(first: boolean) {
     if (this.software) { this.pipeline.release(); return } this.warming = true; const most = first ? 15000 : 6000
     try { for (let on: GPUDevice | undefined; this.off || on !== this.gpu.device;) { // once more for another card, if this one is lost meanwhile
