@@ -47,15 +47,15 @@ export const CSS = `
 .cm-two div.on{background:#cfe8b8}
 .cm-two b{display:block;font-size:20t}
 .cm-thumb{position:absolute;width:120u;height:120u;margin:-60u 0 0 -60u;border:3u solid #fff1d2aa;border-radius:50%}
-.cm-tall .cm-hud{flex-wrap:wrap}
-.cm-tall .cm-pause{margin-inline-start:auto}
-.cm-tall .cm-night{order:3;margin:0}
-.cm-tall .cm-title{justify-content:flex-start;max-width:100vw;padding:calc(var(--g-top) + 26u) 24u}
-.cm-tall .cm-title h1{font-size:58t}
-.cm-tall .cm-shade{background:linear-gradient(180deg,#141a38f0 0,#141a38c8 46%,#141a3800 66%)}
-.cm-tall .cm-valleys{grid-template-columns:repeat(2,minmax(0,1fr))}
-.cm-short .cm-title{gap:7u}
-.cm-short .cm-title h1{font-size:46t}
-.cm-short .cm-list{flex-flow:row wrap;max-width:52vw}
-.cm-short .cm-title{max-width:56vw}
+.ui-tall .cm-hud{flex-wrap:wrap}
+.ui-tall .cm-pause{margin-inline-start:auto}
+.ui-tall .cm-night{order:3;margin:0}
+.ui-tall .cm-title{justify-content:flex-start;max-width:100vw;padding:calc(var(--g-top) + 26u) 24u}
+.ui-tall .cm-title h1{font-size:58t}
+.ui-tall .cm-shade{background:linear-gradient(180deg,#141a38f0 0,#141a38c8 46%,#141a3800 66%)}
+.ui-tall .cm-valleys{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ui-short .cm-title{gap:7u}
+.ui-short .cm-title h1{font-size:46t}
+.ui-short .cm-list{flex-flow:row wrap;max-width:52vw}
+.ui-short .cm-title{max-width:56vw}
 `

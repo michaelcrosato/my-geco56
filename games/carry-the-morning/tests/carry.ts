@@ -3,10 +3,11 @@ import { pilot } from '../pilot'
 import type { Tray } from '../tray'
 import { VALLEYS } from '../valleys'
 
-for (const v of VALLEYS) test(`${v.id}: the sun can be brought home before the rooster`, async (t, g) => {
-  await t.start('play', { valley: v.id, pilot: true })
-  t.expect(await t.until(() => g.state.home, 100))
-  t.expect(g.state.time < v.rooster, `${g.state.time.toFixed(1)} s, the rooster crows at ${v.rooster}`)
+test('in every valley the sun can be brought home before the rooster', async (t, g) => {
+  for (const v of VALLEYS) {
+    await t.start('play', { valley: v.id, pilot: true }); await t.until(() => g.state.home, 100, `the sun is home in ${v.id}`)
+    t.expect(g.state.time < v.rooster, `${v.id}: ${g.state.time.toFixed(1)} s, the rooster crows at ${v.rooster}`)
+  }
 })
 
 test('a real mouse carries the sun through the first valley, and the morning is kept', async (t, g) => {
@@ -31,6 +32,6 @@ test('water puts the sun out, and it comes back at the last door', async (t, g) 
   await t.wait(0.2); t.equal(g.state.dips, 1); await t.wait(1.5); t.equal(tray.sun.under, 0); t.near(tray.sun.x, -5.5, 0.2)
 })
 
-for (const id of ['wake-the-street', 'into-the-bowl', 'over-thin-ice', 'through-the-ice', 'hold-it-level', 'green-fields']) test(`the small carry ${id} can be done`, async (t, g) => {
-  await t.start('challenge', id, { pilot: true }); await t.until(() => g.over, 60); t.expect(g.challenge!.cleared, `score ${g.challenge!.score}`)
+test('every small carry can be done', async (t, g) => {
+  for (const { id } of g.challenges.list) { await t.start('challenge', id, { pilot: true }); await t.until(() => g.over, 60); t.expect(g.challenge!.cleared, `${id}: ${g.challenge!.score}`) }
 })

@@ -1,7 +1,6 @@
 // The display while playing, in HTML of our own: which doors are awake, how far the night is, one line of advice.
 import { t, type Game } from 'geco'
 import type { Hands } from './hands'
-import { shaped } from './pages'
 import type { Tray } from './tray'
 
 export class Display {
@@ -9,11 +8,10 @@ export class Display {
   private shown = ''
   private quiet = 0
 
-  constructor(private readonly g: Game, private readonly tray: Tray, private readonly hands: Hands, private readonly two: boolean, pause: () => void) {
+  constructor(private readonly g: Game, private readonly tray: Tray, private readonly hands: Hands, private readonly two: boolean) {
     this.el = g.ui.el.appendChild(document.createElement('div')); this.el.className = 'cm cm-play'
-    this.draw(); const off = g.on('language', () => this.draw()), unfit = g.ui.onFit(() => shaped(g, this.el))
-    this.el.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.cm-pause')) pause() })
-    g.onEnd(() => { off(); unfit(); this.el.remove() })
+    this.draw(); g.on('language', () => this.draw())
+    this.el.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.cm-pause')) hands.onPause() })
   }
   private draw(): void {
     const { g, tray } = this

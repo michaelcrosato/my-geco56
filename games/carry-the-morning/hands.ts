@@ -23,7 +23,7 @@ export class Hands {
   private fingers = new Map<number, { x: number; y: number; dx: number; dy: number; side: Device }>()
   private started = new Map<string, boolean>()
 
-  constructor(private readonly g: Game, private readonly two: boolean, onPause: () => void) {
+  constructor(private readonly g: Game, private readonly two: boolean, readonly onPause: () => void) {
     const stop = new AbortController(), on = { signal: stop.signal }
     this.last = g.ui.touch ? 'touch' : 'mouse'
     addEventListener('keydown', (e) => {
@@ -46,9 +46,7 @@ export class Hands {
     }, on)
     for (const end of ['pointerup', 'pointercancel']) addEventListener(end, (e) => { this.fingers.delete((e as PointerEvent).pointerId) }, on)
     g.onEnd(() => stop.abort())
-    this.onPause = onPause
   }
-  private onPause: () => void
 
   /** What one device asks for just now, or nothing. */
   private ask(d: Device): Pair | undefined {
