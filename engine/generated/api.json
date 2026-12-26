@@ -24242,7 +24242,7 @@
     "assets": {
      "type": "string[] | AssetsOptions",
      "optional": true,
-     "doc": "Library assets whose names your code puts together while running, so the build cannot see them: 'tree_*'. With ! in front they stay out: '!music:*'. { only: ['fox', 'sfx:ui_*'] } packs nothing but these and what they need."
+     "doc": "Library assets whose names your code puts together while running: 'tree_*'. With ! in front they stay out: '!music:*'. { only: ['fox', 'sfx:ui_*'] } packs nothing but these and what they need."
     },
     "plugins": {
      "type": "Plugin[]",
@@ -24272,7 +24272,7 @@
     "page": {
      "type": "PageOptions",
      "optional": true,
-     "doc": "The page around the game, in plain texts, because the build reads it. More in files of the folder page: ./geco docs page"
+     "doc": "The page around the game, in plain texts, because the build reads it (docs: page)."
     },
     "loading": {
      "type": "LoadingOptions",
@@ -24287,7 +24287,7 @@
     "look": {
      "type": "LookName",
      "optional": true,
-     "doc": "Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks"
+     "doc": "Art direction: the picture, the light and the style of the interface together (docs: looks)."
     },
     "post": {
      "type": "Partial<PostSettings>",
@@ -24322,7 +24322,7 @@
     "pain": {
      "type": "boolean",
      "optional": true,
-     "doc": "Whether low health shows at the edges of the picture and is heard. Default: in first person and in the look 'horror'."
+     "doc": "Low health shows at the edges of the picture and is heard. Default: in first person and in the look 'horror'."
     },
     "dread": {
      "type": "boolean",
@@ -24332,7 +24332,7 @@
     "checkpoints": {
      "type": "boolean",
      "optional": true,
-     "doc": "Whether checkpoints come by themselves: when an aim is reached, a new room is entered or two minutes are near, and nothing hunts. After a death \"Try again\" goes on from there. Default: in the look horror."
+     "doc": "Checkpoints come by themselves: when an aim is reached, a new room is entered or two minutes are near, and nothing hunts. After a death \"Try again\" goes on from there. Default: in the look horror."
     },
     "menu": {
      "type": "false | ShellOptions",
@@ -24342,7 +24342,7 @@
     "waits": {
      "type": "boolean",
      "optional": true,
-     "doc": "False: the world goes on while somebody reads, answers or listens in a box. Default: for one person it waits (for a talk only while something is after them); with several or online it goes on, nobody is hurt over a question, and the first blow puts a paper away. One call: { live: true }."
+     "doc": "False: the world goes on while somebody reads, answers or listens. Default: for one person it waits (for a talk only while something is after them); with several or online it goes on, nobody is hurt over a question, and the first blow puts a paper away. One call: { live: true }."
     },
     "theme": {
      "type": "ThemeName | ThemeOptions",
@@ -24377,7 +24377,7 @@
     "rhythm": {
      "type": "boolean | RhythmConfig",
      "optional": true,
-     "doc": "Makes it a rhythm game: buttons for the lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }."
+     "doc": "Makes it a rhythm game: lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }."
     },
     "dev": {
      "type": "boolean | Record<string, RowOptions | ((g: Game) => unknown)>",
@@ -24392,7 +24392,7 @@
     "hub": {
      "type": "HubOptions",
      "optional": true,
-     "doc": "Rounds on 52in1.com, and the package for it: { genre: 'Racing', goal: 'Cross the line first' } (docs: 52in1)."
+     "doc": "Rounds on 52in1.com, and its package: { genre: 'Racing', goal: 'Cross the line first' } (docs: 52in1)."
     }
    }
   },
@@ -36854,8 +36854,12 @@
    "doc": "Rows as a game writes them: with options, or only words. What is false is left out: [a, stars > 3 && b]."
   },
   "SceneFn": {
-   "is": "(g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void | SceneHooks | ((dt: number) => void)> | Generator<string | number | void, any, any> | AsyncGenerator<string | number | void, any, any>",
-   "doc": "Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks. One that takes long may be a generator: *play(g) { yield 'Carving the island'; … }. Each yield says what comes next, or how far it is (0..1), and lets the loading screen show it. An async scene is waited for as well, until it waits itself for time or for the player."
+   "is": "(g: Game, params: any) => SceneRuns | Promise<SceneRuns> | Generator<string | number | void, any, any> | AsyncGenerator<string | number | void, any, any>",
+   "doc": "Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks. One that takes long may be a generator: *play(g) { yield 'Carving the island'; … }. Each yield tells the loading screen what comes next, or how far it is (0..1). An async scene is waited for as well, until it waits itself for time or for the player."
+  },
+  "SceneRuns": {
+   "is": "void | ((dt: number) => void) | SceneHooks",
+   "doc": "What a scene gives back: a function to run on every step, or hooks."
   },
   "Season": {
    "is": "'spring' | 'summer' | 'autumn' | 'winter'",

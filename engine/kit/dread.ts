@@ -33,7 +33,7 @@ declare module '../game' {
     dread: ((amount: number, kind?: DreadKind, who?: Entity) => void) & { auto?: boolean }
   }
   interface GameConfig {
-    /** Whether low health shows at the edges of the picture and is heard. Default: in first person and in the look 'horror'. */ pain?: boolean
+    /** Low health shows at the edges of the picture and is heard. Default: in first person and in the look 'horror'. */ pain?: boolean
     /** Fear and the music follow whoever hunts the players: quiet, tense while somebody looks for them, all out while they are seen. A game that calls g.music.mood itself keeps the music. Default: in scenes with g.guard. */ dread?: boolean
   }
 }

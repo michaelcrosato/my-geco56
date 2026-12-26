@@ -28,7 +28,7 @@ export interface HubClient {
 }
 declare module '../game' {
   interface GameConfig {
-    /** Rounds on 52in1.com, and the package for it: { genre: 'Racing', goal: 'Cross the line first' } (docs: 52in1). */
+    /** Rounds on 52in1.com, and its package: { genre: 'Racing', goal: 'Cross the line first' } (docs: 52in1). */
     hub?: HubOptions
   }
   interface Game {
