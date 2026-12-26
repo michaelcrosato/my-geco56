@@ -10,7 +10,7 @@ import type { Character } from '../character'
 import { PRESSED, type Doing, type HandlingOptions, type Maker, type Nimble } from '../skills'
 import { Body, entry, handsOf, type Entry, type Lane, type Ways } from './body'
 import { AT_ONCE, copy, show, type Note } from './cue'
-import { ask, DRIVE, stepsAt, tuned } from './drive'
+import { ask, DRIVE, hurry, paceOf, tuned } from './drive'
 import type { Dash, Rules } from './halves'
 import { HELP, LAW, NAMES } from './law'
 import { moveNamed, movesToCome, stanceOf, type Act, type End, type HeroMove, type LimbName, type Side, type Stance } from './move'
@@ -225,8 +225,8 @@ export class Runner implements Rules, Maker {
   private clocks() { (this.c as any).anim?.advance(STEP, 0) }
   /** His feet: half a round for each step, as many steps a second as his speed asks for. */
   private feet() {
-    const { b, c } = this, s = c.pacing, name = b.body.name; b.going = b.m.grounded && s > 0.25 && !c.burst && (name === 'go' || name === 'crouch'); if (!b.going) return
-    const was = b.phase * 2 | 0, p = b.phase + stepsAt(s, c.height) / 2 * STEP; b.phase = p >= 1 ? p - 1 : p; if ((p * 2 | 0) === was) return
+    const { b, c } = this, s = c.pacing, name = b.body.name; b.going = b.m.grounded && s > 0.25 && !c.burst && (name === 'go' || name === 'crouch'); if (!b.going) { b.quick = 0; return }
+    const { stride } = b.body.x.m, was = b.phase * 2 | 0, p = b.phase + paceOf(stride, b.flows && !stride ? hurry(b, s) : s, c.height) / 2 * STEP; b.phase = p >= 1 ? p - 1 : p; if ((p * 2 | 0) === was) return
     b.steps++; const P = b.print, foot = P.foot = p >= 1 ? 0 : 1, k = (foot ? -0.055 : 0.055) * c.height, y = P.yaw = c.yaw; P.x = c.pos.x + Math.cos(y) * k + c.vel.x * 0.05; P.y = c.pos.y; P.z = c.pos.z - Math.sin(y) * k + c.vel.z * 0.05; this.ways.trod(b)
   }
 

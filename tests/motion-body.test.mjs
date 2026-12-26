@@ -69,17 +69,17 @@ const DOES = {
   skid: { name: 'skid', move: move({ stance: 'skid', side: 'turn' }), v: 4 }, belly: { name: 'belly', move: move({ stance: 'belly', feet: 'free' }), on: 'down', v: 7 }, wall: { name: 'wall_slide', move: move({ stance: 'wall_slide' }), on: 'hold' }, climb: { name: 'ladder', move: move({ clip: 'climb' }), on: 'hold' }, blow: { name: 'cut', move: move({ clip: 'attack' }), seconds: 0.8 }, sits: { name: 'sit', move: move({ clip: 'sit_idle' }) },
 }
 
-test('joins: from everything he does into everything else, at four moments of it, hands and feet stay swift and never snap, and after a quarter of a second only the new move is left', async () => {
+test('joins: from everything he does into everything else, at four moments of it, hands and feet stay swift and never snap, and after a quarter of a second only the new move is left; nothing hurries whoever stands, strolls or crouches: there it takes four tenths', async () => {
   const s = await lawn(), { h, L } = s, { B } = globalThis.__body, ENDS = [B.handL, B.handR, B.footL, B.footR]; L.limbs.solve = L.springs.apply = () => {}
   const peaks = [], frames = [], sharp = [], left = [], names = Object.keys(DOES), seen = (P) => ENDS.map((i) => [0, 1, 2].map((j) => P[i * 3 + j] - P[j])), way = (a, b) => a.map((p, k) => far(p, b[k])); let n = 0, worst = [0], most_ = [0]
   for (const a of names) for (const b of names) if (a !== b) for (const at of [0, 0.25, 0.5, 0.75]) {
     const go = stage(h), from = DOES[a], to = { ...DOES[b], phase: (at + 0.3) % 1 }, tag = `${a} at ${at} into ${b}`; L.snap(); go({ ...from, phase: at, t: at * Math.min(from.seconds ?? 0.6, 0.6) }, 4); n++
     // Hands and feet as seen from the hips, picture by picture: what is shown, and how fast the new move by itself takes them.
-    const own = (ago) => { L.lay(L.was, L.at, ago); L.was.stand(); return seen(L.was.P) }, X = [seen(L.pose.P)]; let peak = 0, snap = 0
-    for (let f = 0; f < 15; f++) { go(to); X.push(seen(L.pose.P)); const now = own(0), was = own(1 / 60), v = way(X.at(-1), X.at(-2)).map((d, k) => (d - far(now[k], was[k])) * 60); frames.push(...v); peak = Math.max(peak, ...v); if (f) snap = Math.max(snap, ...X.at(-1).map((p, k) => Math.hypot(...p.map((x, j) => x - 2 * X.at(-2)[k][j] + X.at(-3)[k][j])) * 3600)); if (f === 14) left.push(...way(X.at(-1), now)) }
+    const own = (ago) => { L.lay(L.was, L.at, ago); L.was.stand(); return seen(L.was.P) }, X = [seen(L.pose.P)], last = /^(still|tiptoe|walk|crouch)$/.test(b) || a === 'crouch' ? 24 : 15; let peak = 0, snap = 0
+    for (let f = 0; f < last; f++) { go(to); X.push(seen(L.pose.P)); const now = own(0), was = own(1 / 60), v = way(X.at(-1), X.at(-2)).map((d, k) => (d - far(now[k], was[k])) * 60); frames.push(...v); peak = Math.max(peak, ...v); if (f) snap = Math.max(snap, ...X.at(-1).map((p, k) => Math.hypot(...p.map((x, j) => x - 2 * X.at(-2)[k][j] + X.at(-3)[k][j])) * 3600)); if (f === last - 1) left.push(...way(X.at(-1), now)) }
     peaks.push(peak); sharp.push(snap); if (peak > worst[0]) worst = [peak, tag]; if (snap > most_[0]) most_ = [snap, tag]
   }
-  const say = `${n} joins: hands and feet at most ${share(frames, 0.95).toFixed(1)} m/s faster than the new move in 95 of 100 pictures, at the peak of 95 of 100 joins ${share(peaks, 0.95).toFixed(1)}, at worst ${worst[0].toFixed(1)} (${worst[1]}); ${share(sharp, 0.95).toFixed(0)} m/s2 in 95 of 100, at worst ${most_[0].toFixed(0)} (${most_[1]}); after .25 s ${(share(left, 0.95) * 100).toFixed(1)} cm are left`; console.log(say)
+  const say = `${n} joins: hands and feet at most ${share(frames, 0.95).toFixed(1)} m/s faster than the new move in 95 of 100 pictures, at the peak of 95 of 100 joins ${share(peaks, 0.95).toFixed(1)}, at worst ${worst[0].toFixed(1)} (${worst[1]}); ${share(sharp, 0.95).toFixed(0)} m/s2 in 95 of 100, at worst ${most_[0].toFixed(0)} (${most_[1]}); after that ${(share(left, 0.95) * 100).toFixed(1)} cm are left`; console.log(say)
   assert.ok(share(frames, 0.95) < 12 && share(peaks, 0.95) < 24 && worst[0] < 50, say); assert.ok(share(sharp, 0.95) < 2500 && most_[0] < 3000, say); assert.ok(share(left, 0.95) < 0.05, say); assert.deepEqual(s.errors(), []); await s.close()
 })
 

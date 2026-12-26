@@ -39,7 +39,8 @@ export interface Cue {
   /** What he looks at. */ look?: V3
 }
 
-const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', look: {} }, xyz = (y = 0): V3 => ({ x: 0, y, z: 0 }), showing = (): Showing => ({ move: NONE, name: '', t: 0, seconds: Infinity, beat: '', u: 0, side: 0, way: 0, loop: true })
+const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', look: {} }, xyz = (y = 0): V3 => ({ x: 0, y, z: 0 })
+/** A place for a move. */ export const showing = (): Showing => ({ move: NONE, name: '', t: 0, seconds: Infinity, beat: '', u: 0, side: 0, way: 0, loop: true })
 /** The record as rules write it: with room of its own for what is not always there, so that no step makes anything anew. */
 export class Note implements Cue {
   tick = -1; still = true; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; roof = Infinity; going = false; phase = 0; steps = 0
