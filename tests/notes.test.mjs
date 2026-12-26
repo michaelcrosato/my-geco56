@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { closeBrowser } from '../tools/browser.mjs'
 import { buildGame, findGame, ROOT } from '../tools/build.mjs'
-import { bareCode, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds } from '../tools/critic.mjs'
+import { bareCode, fills, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds } from '../tools/critic.mjs'
 import { compile, openPlay } from '../tools/session.mjs'
 
 const dirs = []; test.after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
@@ -16,6 +16,9 @@ test('a game that listens itself is noticed, with the keys that its code names; 
   const own = (text, config = {}) => ownHands({ files: [file(text)], config })
   const a = own(`addEventListener('keydown', (e) => { if (e.code === 'KeyJ' || e.code === "ArrowUp") hit() }) // or 'KeyZ'`); assert.match(a.why, /its own listeners in .*main\.ts:1/); assert.deepEqual(a.codes, ['KeyJ', 'ArrowUp'])
   assert.equal(own('game({ menu: false })', { menu: false }).why, 'menu: false'); assert.equal(own('game({})', { controls: ['jump'] }), undefined); assert.equal(own('// keydown: "keydown" is a word\ngame({})'), undefined)
+})
+test('only a display that a game uses is filled to the brim', () => {
+  assert.equal(fills('<div class="my-hud"> .hud{color:red} .hud.on:not(.x){} this.hud'), null, 'the word alone is nothing'); assert.equal(fills("g.hud.goal('Go')"), undefined); assert.equal(fills("const { hud } = g; hud.bar('health', hero)"), undefined); assert.equal(fills("p.hud?.toast('x')"), undefined); assert.deepEqual(fills("g.say(owl, 'Hoo')"), ['say'])
 })
 test('sounds: silent, late, out of reach and swallowed by a menu; not those that grow, loop, fade or are heard after all', () => {
   const take = (top, after = 0, swells = false) => ({ key: 'sfx:x', top, after, long: 5, swells }), s = (name, o) => ({ name, n: 3, heard: 3, held: 0, near: 0, loops: false, takes: [take(0.3)], ...o })

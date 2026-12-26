@@ -53,6 +53,7 @@ export const CSS = `
 .ui-tall .cm-night{order:3;margin:0}
 .ui-tall .cm-title{justify-content:flex-start;max-width:100vw;padding:calc(var(--g-top) + 26u) 24u}
 .ui-tall .cm-title h1{font-size:58t}
+.ui-tall .cm-title .cm-list{flex-flow:row wrap}
 .ui-tall .cm-shade{background:linear-gradient(180deg,#141a38f0 0,#141a38c8 46%,#141a3800 66%)}
 .ui-tall .cm-valleys{grid-template-columns:repeat(2,minmax(0,1fr))}
 .ui-short .cm-title{gap:7u}

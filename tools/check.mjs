@@ -13,7 +13,7 @@ import { voiceSummary } from './voice.mjs'
 import { tryAll, verdict } from './dares.mjs'
 import { PLAY_SCREENS, TITLE_SCREENS } from './screens.mjs'
 import { codeFiles, hint, json, need, opening, pool, prepare, rel, sheetOf, shotsOf, tuned, typeErrors } from './run.mjs'
-import { bareCode, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, strange } from './critic.mjs'
+import { bareCode, fills, goals, grows, idleThings, lateThings, ownHands, playRounds, sounds, strange } from './critic.mjs'
 
 export const testFiles = (game) => { const dir = path.join(game.dir, 'tests'); return !game.html && fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(ts|js|mjs)$/.test(f)).sort().map((f) => path.join(dir, f)) : [] }
 /** A test that gives itself health, things or a place near the end says nothing about how fast the game can be won. */
@@ -106,7 +106,7 @@ export async function check(args, flags) {
     const dares = await s.page.evaluate(() => (window.__geco.g.challenges?.list ?? []).map((c) => c.id)), dare = dares.length && dares[['desktop', 'phone', 'portrait'].indexOf(device) % dares.length]; if (dare) { await step(`async (t) => { await t.start('challenge', '${dare}'); await t.wait(1) }`); await s.shoot(`${label}, challenge ${dare}`); await audit(s, label, 'challenge') }
     const x = { dares: dares.length, shots: s.shots, problems: await s.problems(), played, seen }; await s.close(); return x
   }
-  const FULL = / lies on | is cut: | column of single words/, own = codeFiles(b).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), kinds = /\bhud\s*\??\.\s*\w+\s*\(|\.(race|cup|match|siege|battle|encounter|rhythm|story|checkpoint|pickup|use)\s*\(/.test(own) ? undefined : /\.say\s*\(/.test(own) ? ['say'] : null // a game that draws a display of its own only shows what it uses
+  const FULL = / lies on | is cut: | column of single words/, own = codeFiles(b).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), kinds = fills(own)
   /** Somebody who puts the phone down for a minute. */
   const lazy = async () => { // and who then plays round after round on it, to see what each leaves behind
     const s = await need(b, { ...opening(flags, b), device: b.config?.orientation === 'landscape' ? 'phone' : 'portrait', sees: false, tool: { lenient: true, quality: 'low', scene, params, ...(flags.seed ? { seed: flags.seed } : {}) } }); await s.page.evaluate((own) => { window.__gecoWatch({ idle: true }); window.__gecoOwn = own }, hands); await s.pilot('async (t) => { await t.wait(60) }', { limit: 60 })

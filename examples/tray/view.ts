@@ -1,5 +1,5 @@
 // What one sees of a valley: the tray with everything on it, the sun, the light. Reads the rules, changes none of them.
-import { THREE, type Game, type Lamp } from 'geco'
+import { t, THREE, type Game, type Lamp } from 'geco'
 import { T } from './numbers'
 import { FINE, SUN_R, type Cat, type Cell, type News, type Tray } from './tray'
 
@@ -16,7 +16,7 @@ export class View {
   readonly land = new THREE.Group()
   /** A quarter turn on upright screens, so that the long side stands upright too. */
   turn = 0
-  /** Where the camera leaves room for a menu: 0 nowhere, 1 on the left, or above on upright screens. */
+  /** Where the camera leaves room for a menu: 0 nowhere, 1 where one begins to read, or above on upright screens. */
   aside = 0
   private aided = 0
   private lumps: Lump[] = []
@@ -240,7 +240,7 @@ export class View {
     const w = (tall ? tray.rows : tray.cols) + 2.6, d = (tall ? tray.cols : tray.rows) + 2.2, fov = 30, tan = Math.tan(fov / 2 * Math.PI / 180), aspect = innerWidth / innerHeight, pitch = 1.02
     const wide = w * (1 + (tall ? 0 : 0.62) * this.aided), long = d * (1 + (tall ? 0.95 : 0) * this.aided)
     const far = Math.max(wide / 2 / tan / aspect, (long / 2 * Math.sin(pitch) + 0.7) / tan) + d / 2 * Math.cos(pitch)
-    const x = tall ? 0 : -w * 0.31 * this.aided, z = (tall ? -d * 0.46 * this.aided : 0) - 0.25
+    const x = tall ? 0 : (t.rtl ? w : -w) * 0.31 * this.aided, z = (tall ? -d * 0.46 * this.aided : 0) - 0.25
     g.camera.look([x, Math.sin(pitch) * far, z + Math.cos(pitch) * far], [x, 0, z], fov)
   }
 }

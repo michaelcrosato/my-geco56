@@ -21,6 +21,9 @@ export function ownHands(b) {
   return why ? { why, codes: [...new Set(code.flatMap(([, t]) => [...t.matchAll(/['"`](Key[A-Z]|Digit\d|Numpad\w+|Arrow(?:Up|Down|Left|Right)|Space|Enter|(?:Shift|Control)(?:Left|Right))['"`]/g)].map((m) => m[1])))] } : undefined
 }
 
+/** What of the engine's display a game can fill: everything (undefined), only lines that somebody says, or, where it draws a display of its own, nothing (null). code: all of the game's files. */
+export const fills = (code) => /\bhud\s*\??\.\s*\w+\s*\(|\.(race|cup|match|siege|battle|encounter|rhythm|story|checkpoint|pickup|use)\s*\(/.test(code) ? undefined : /\.say\s*\(/.test(code) ? ['say'] : null
+
 // ---- sounds ----
 /** Sounds of the game's own calls that nobody hears, or hears late. found: what the pages have noted. */
 export function sounds(found, code) {
