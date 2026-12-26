@@ -1,7 +1,7 @@
 // Puts shaders together. A shader is plain WGSL with a few conveniences: #include names parts of the engine's library, #if … #elif … #else … #endif
 // keep or drop lines, $NAME stands for a number, and whatever a material brings along (numbers, vectors, pictures) gets its bindings by itself.
 import { Color, Matrix3, Matrix4, Quaternion, Texture, Vector2, Vector3, Vector4 } from 'three'
-import { fail, suggest } from '../core/errors'
+import { fail, suggest, warn } from '../core/errors'
 
 /** Switches for #if, and what stands for $NAME. */
 export type Flags = Record<string, boolean | number | string>
@@ -16,22 +16,22 @@ const PARTS = new Map<string, { code: string; asks: string[] }>()
 /** Adds a part to the library that shaders can #include. A part may include others; each is taken once. */
 export function part(name: string, code: string) {
   PARTS.set(name, { code, asks: [...new Set([...code.matchAll(/^\s*#(?:if|elif)\s+(.*)$/gm)].flatMap((m) => m[1].match(/[A-Za-z_]\w*/g) ?? []).concat([...code.matchAll(/\$([A-Z]\w*)/g)].map((m) => m[1])))] })
-  made.clear()
+  made.clear(); known.clear()
 }
 
 /** The value of a condition: names of flags, numbers, ! && || ( ) and comparisons. */
 function truth(text: string, flags: Flags, where: string): number {
   const t = text.match(/&&|\|\||[<>=!]=|[<>!()]|[\w.]+/g) ?? []; let i = 0
-  const atom = (): number => { const x = t[i++]; if (x === '!') return +!atom(); if (x === '(') { const v = or(); i++; return v } if (x === undefined) return fail(`${where}: "#if ${text}" ends too soon.`, 'Example: #if WIND && !SKIN'); return /^[\d.]/.test(x) ? +x : +(flags[x] ?? 0) }
+  const atom = (): number => { const x = t[i++]; if (x === '!') return +!atom(); if (x === '(') { const v = or(); i++; return v } if (x === undefined) return fail(`${where}: "#if ${text}" ends too soon.`, 'Example: #if WIND && !SKIN'); if (x === 'defined') { const [k] = t.slice(i).filter((y) => /\w/.test(y)); i += t[i] === '(' ? 3 : 1; return +(k in flags) } return /^[\d.]/.test(x) ? +x : +(flags[x] ?? 0) }
   const cmp = (): number => { let a = atom(); while (/^([<>=!]=|[<>])$/.test(t[i] ?? '')) { const op = t[i++], b = atom(); a = +(op === '<' ? a < b : op === '>' ? a > b : op === '<=' ? a <= b : op === '>=' ? a >= b : op === '==' ? a === b : a !== b) } return a }
   const and = (): number => { let a = cmp(); while (t[i] === '&&') { i++; const b = cmp(); a = a && b } return a }, or = (): number => { let a = and(); while (t[i] === '||') { i++; const b = and(); a = a || b } return a }
-  return or()
+  const v = or(); if (i < t.length) fail(`${where}: "#if ${text}" is not understood from "${t.slice(i).join(' ')}" on.`, 'Such a line stands alone. Example: #if WIND && !SKIN'); return v
 }
 /** Resolves #if and $NAME. Which parts it wants to have included goes into wants. */
 function settle(code: string, flags: Flags, where: string, wants: string[]): string {
   const out: string[] = [], on: { now: boolean; done: boolean }[] = []; let now = true
   for (const line of code.split('\n')) {
-    const m = /^\s*#(\w+)\s*(.*?)\s*$/.exec(line)
+    const m = /^\s*#(\w+)\s*(.*?)\s*(?:\/\/.*)?$/.exec(line)
     if (!m) { if (now) out.push(line.includes('$') ? line.replace(/\$([A-Z]\w*)/g, (_, k) => k in flags ? String(flags[k]) : fail(`${where}: $${k} has no value.`, `Give it in flags: { ${k}: 1 }.`)) : line); continue }
     const [, k, rest] = m, top = on[on.length - 1], live = on.slice(0, -1).every((x) => x.now)
     if (k === 'if') { const v = now && !!truth(rest, flags, where); on.push({ now: v, done: v }) }
@@ -89,16 +89,26 @@ export function finish(code: string, flags: Flags, where: string): string {
 
 /** A shader's text together with every part it includes, whatever the switches say: for finding out which names it uses. */
 export function everything(code: string, seen = new Set<string>()): string {
-  let all = code; for (const m of code.matchAll(/^\s*#include\s+(.*?)\s*$/gm)) for (const n of m[1].split(/[\s,]+/)) if (n && !seen.has(n)) { seen.add(n); all += '\n' + everything(PARTS.get(n)?.code ?? '', seen) } return all
+  let all = code; for (const m of code.matchAll(/^\s*#include\s+(.*?)\s*(?:\/\/.*)?$/gm)) for (const n of m[1].split(/[\s,]+/)) if (n && !seen.has(n)) { seen.add(n); all += '\n' + everything(PARTS.get(n)?.code ?? '', seen) } return all
 }
 
-const functions = (text: string) => [...text.matchAll(/\bfn\s+(\w+)\s*\(/g)].map((m) => m[1])
-/** Names of the functions that a text gets from the library. */
-export const lent = (code: string) => functions(everything(code).slice(code.length))
-/** Whoever writes shaders has a turn, a lum and a hash21 of their own. Where one of these names is taken, theirs gets a tail, and in their pieces theirs is meant. */
-export function apart<T extends object>(pieces: T, taken: Set<string>, tail: string): T {
-  const all = Object.entries(pieces).filter(([, t]) => typeof t === 'string') as [string, string][], mine = all.flatMap(([, t]) => functions(t)), twice = mine.filter((n) => taken.has(n)); for (const n of mine) taken.add(n); if (!twice.length) return pieces
-  const own = new RegExp(`(?<![\\w.])(${twice.join('|')})(?=\\s*\\()`, 'g'); return { ...pieces, ...Object.fromEntries(all.map(([k, t]) => [k, t.replace(own, `$1${tail}`)])) }
+/** What a text declares outside of its functions: them, its structs and its values. */
+const declared = (text: string) => [...functions(text), ...takeApart(text.replace(/^\s*#.*$/gm, '')).map((p) => p.name).filter(Boolean)], functions = (text: string) => [...text.matchAll(/\bfn\s+(\w+)\s*\(/g)].map((m) => m[1])
+/** The same of the library, where these stand at the beginning of a line; there a brace may open once in each branch of an #if. */
+const known = new Map<string, string[]>(), LIBRARY = /\bfn\s+(\w+)\s*\(|(?:\bstruct|\balias|\boverride|\bvar<[^>]*>|@binding\(\d+\)\s*var)\s+(\w+)|^const\s+(\w+)/gm
+const ours = (text: string) => { let l = known.get(text); if (!l) known.set(text, l = [...text.replace(/\/\/.*/g, '').matchAll(LIBRARY)].map((m) => m[1] ?? m[2] ?? m[3])); return l }
+/** Names of all that a text gets from the library; and of all in a text of the engine's own. */
+export const lent = (code: string) => ours(everything(code).slice(code.length)), names = (code: string) => ours(everything(code))
+/** Names in struct Vary. */
+const handed = (text = '') => [...text.replace(/\/\/.*/g, '').matchAll(/(\w+)\s*:/g)].map((m) => m[1])
+/**
+ * Whoever writes shaders has a turn, a lum, a PI and a Lamp of their own. Where one of these names is taken, theirs gets a tail, and in their pieces theirs is meant. The same goes for what a hook hands from
+ * the corners to the pixels: v.color is taken.
+ */
+export function apart<T extends { code?: string; defs?: string; vary?: string }>(pieces: T, taken: Set<string>, tail: string): T {
+  const mine = declared(pieces.code ?? pieces.defs ?? ''), handing = handed(pieces.vary), twice = [...new Set(mine.filter((n) => taken.has(n)))], again = handing.filter((n) => taken.has(`v.${n}`)); for (const n of mine) taken.add(n); for (const n of handing) taken.add(`v.${n}`); if (!twice.length && !again.length) return pieces
+  const own = twice.length && new RegExp(`(?<![\\w.])(${twice.join('|')})\\b`, 'g'), v = again.length && new RegExp(`(?<![\\w.])v\\.(${again.join('|')})\\b`, 'g'), out: any = { ...pieces }
+  for (const [k, t] of Object.entries(pieces)) if (typeof t === 'string') { let x: string = t; if (own) x = x.replace(own, `$1${tail}`); if (v) x = k === 'vary' ? x.replace(new RegExp(`\\b(${again.join('|')})(?=\\s*:)`, 'g'), `$1${tail}`) : x.replace(v, `v.$1${tail}`); out[k] = x } return out
 }
 
 // ---- values ----
@@ -114,20 +124,25 @@ export function kindOf(v: any, name: string, where: string): Omit<Field, 'name'>
   if (v instanceof Vector2) return { type: 'vec2f' }; if (v instanceof Vector3 || v instanceof Color) return { type: 'vec3f' }; if (v instanceof Vector4 || v instanceof Quaternion) return { type: 'vec4f' }; if (v instanceof Matrix4) return { type: 'mat4x4f' }; if (v instanceof Matrix3) return { type: 'mat3x3f' }
   if (v instanceof Float32Array && v.length && v.length % 4 === 0) return { type: 'vec4f', count: v.length / 4 }
   if (Array.isArray(v) && v.length) { const k = kindOf(v[0], name, where); if (k?.type === 'vec4f' || k?.type === 'mat4x4f' || k?.type === 'vec3f' || k?.type === 'vec2f' || k?.type === 'f32') return { type: k.type === 'mat4x4f' ? 'mat4x4f' : 'vec4f', count: v.length } }
+  if (Array.isArray(v)) return fail(`${where}: the list "${name}" is empty${v.length ? ' of anything a shader can take' : ''}.`, 'Give it its full length from the start, of numbers, Vector2, Vector3, Vector4, Color or Matrix4, and say in a number of its own how many count.')
   return fail(`${where}: the value "${name}" is of a kind that a shader cannot take.`, 'Use a number, Vector2, Vector3, Vector4, Color, Matrix3, Matrix4, a list of these, or a texture.')
 }
+const number1 = (v: any) => typeof v === 'number' || typeof v === 'boolean', IS: Record<Kind, (v: any) => boolean> = { f32: number1, i32: number1, u32: number1, vec2f: (v) => v.isVector2, vec3f: (v) => v.isVector3 || v.isColor, vec4f: (v) => v.isVector4 || v.isQuaternion, mat3x3f: (v) => v.isMatrix3, mat4x4f: (v) => v.isMatrix4 }
+/** As many bytes as every graphics card takes in one block. */
+const MOST = 65536
 /** Values side by side in memory as WGSL wants them. Lists always hold four numbers per entry: a list of numbers is read with list[i].x. */
 export class Block {
   readonly slots: Slot[] = []; /** Its length in floats. */ readonly size: number; readonly data: Float32Array<ArrayBuffer>; private ints: Int32Array; private last: Float32Array; private fresh = true
-  constructor(readonly name: string, fields: Field[]) {
+  constructor(readonly name: string, fields: Field[], /** Whose they are, for messages. */ readonly where = name) {
     let at = 0; for (const f of fields) { const [al, n] = SHAPE[f.type], step = f.count ? Math.ceil(n / 4) * 4 : n, a = f.count ? 4 : al; at = Math.ceil(at / a) * a; this.slots.push({ ...f, at, step }); at += f.count ? step * f.count : n }
-    this.size = Math.max(4, Math.ceil(at / 4) * 4); this.data = new Float32Array(this.size); this.ints = new Int32Array(this.data.buffer); this.last = new Float32Array(this.size)
+    this.size = Math.max(4, Math.ceil(at / 4) * 4); if (this.size * 4 > MOST) fail(`${where}: its values take ${this.size * 4} bytes, and a graphics card takes ${MOST}.`, 'Long lists go into a picture: a THREE.DataTexture of FloatType, read with textureLoad(name, vec2i(i, 0), 0).'); this.data = new Float32Array(this.size); this.ints = new Int32Array(this.data.buffer); this.last = new Float32Array(this.size)
   }
   /** Its struct in WGSL. */
   get wgsl() { return `struct ${this.name} {\n${this.slots.map((s) => `  ${s.name}: ${s.count ? `array<${s.type}, ${s.count}>` : s.type},`).join('\n') || '  none: vec4f,'}\n}` }
   /** Writes one value. */
   put(s: Slot, v: any) {
-    const d = this.data, a = s.at
+    const d = this.data, a = s.at; if (s.count ? v.length === undefined : !IS[s.type](v)) fail(`${this.where}: the value "${s.name}" has become something else, ${typeof v === 'object' ? `a ${v.constructor?.name}` : JSON.stringify(v)}.`, `Give it only what it was when the shader was made (${s.count ? 'a list' : s.type}), or change it where it is: value.set(…).`)
+    if (s.count && v.length > s.count * (v instanceof Float32Array ? 4 : 1)) warn(`${this.where}: the list "${s.name}" has grown since the shader was made, and what is beyond its first ${s.count} is not seen.`, 'Give it its full length from the start, and say in a number of its own how many count.')
     if (s.count) { if (v instanceof Float32Array) d.set(v.length > s.count * 4 ? v.subarray(0, s.count * 4) : v, a); else for (let i = 0, n = Math.min(s.count, v.length); i < n; i++) { const x = v[i]; if (typeof x === 'number') d[a + i * s.step] = x; else this.one(x, a + i * s.step) } }
     else if (s.type === 'i32' || s.type === 'u32') this.ints[a] = +v; else if (typeof v === 'number') d[a] = v; else this.one(v, a)
   }
@@ -143,11 +158,11 @@ export class Block {
 
 // ---- what a shader takes in and hands on ----
 export interface Attr { name: string; type: string }
-const fieldsOf = (body: string, where: string) => body.replace(/\/\/.*$/gm, '').split(/[,\n]/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = /^((?:@\w+(?:\([^)]*\))?\s*)*)(\w+)\s*:\s*([\w<>]+)$/.exec(x); return m ? { tags: m[1], name: m[2], type: m[3] } : fail(`${where}: this line of a struct is not understood: "${x.slice(0, 60)}".`, 'Write name: type, one on each line.') })
+const fieldsOf = (body: string, where: string) => body.replace(/\/\/.*$/gm, '').replace(/\([^)]*\)/g, (x) => x.replace(/,\s*/g, ' ')).split(/[,\n]/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = /^((?:@\w+(?:\([^)]*\))?\s*)*)(\w+)\s*:\s*([\w<>]+)$/.exec(x); return m ? { tags: m[1], name: m[2], type: m[3] } : fail(`${where}: this line of a struct is not understood: "${x.slice(0, 60)}".`, 'Write name: type, one on each line.') })
 /** Numbers the fields of struct In (what every vertex brings: the attributes of the geometry, by name) and of struct Vary (what a vertex hands to the pixels; clip, the place on the screen, is always in it). */
 export function number(code: string, where: string): { code: string; attrs: Attr[] } {
   let attrs: Attr[] = []
-  code = code.replace(/struct\s+In\s*\{([^}]*)\}/, (_, body: string) => { attrs = fieldsOf(body, where).map(({ name, type }) => ({ name, type })); return `struct In {\n${attrs.map((x, i) => `  @location(${i}) ${x.name}: ${x.type},`).join('\n')}\n}` })
-  code = code.replace(/struct\s+Vary\s*\{([^}]*)\}/, (_, body: string) => `struct Vary {\n  @builtin(position) clip: vec4f,\n${fieldsOf(body, where).map((x, i) => `  @location(${i}) ${/@flat/.test(x.tags) || /^([iu]32|vec\d<?[iu])/.test(x.type) ? '@interpolate(flat, either) ' : ''}${x.name}: ${x.type},`).join('\n')}\n}`)
+  code = code.replace(/struct\s+In\s*\{([^}]*)\}/, (_, body: string) => { attrs = fieldsOf(body, where).filter((x, i, all) => all.findIndex((y) => y.name === x.name) === i /* a hook may ask for what is there already */).map(({ name, type }) => ({ name, type })); return `struct In {\n${attrs.map((x, i) => `  @location(${i}) ${x.name}: ${x.type},`).join('\n')}\n}` })
+  code = code.replace(/struct\s+Vary\s*\{([^}]*)\}/, (_, body: string) => { const all = fieldsOf(body, where), at = all.find((x) => /position/.test(x.tags) || x.name === 'clip') /* some write it down themselves */; return `struct Vary {\n  @builtin(position) ${at?.name ?? 'clip'}: vec4f,\n${all.filter((x) => x !== at).map((x, i) => `  @location(${i}) ${/flat/.test(x.tags) || /^([iu]32|vec\d<?[iu])/.test(x.type) ? '@interpolate(flat, either) ' : ''}${x.name}: ${x.type},`).join('\n')}\n}` })
   return { code, attrs }
 }
