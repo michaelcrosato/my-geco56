@@ -15,7 +15,12 @@ export interface Pool { has(x: number, z: number, level: number): boolean; power
 /** Strongest light the picture can hold, and how far a pool lights its banks, in metres. */
 const MOST = 6, BANK = 7.5
 /** Reads the picture, for shaders that stand on the ground. uv: see gridUv(). Ask for it only #if GLEAM: elsewhere there is none. */
-part('shine', /* wgsl */`fn shineAt(uv: vec2f) -> vec3f { let s = textureSampleLevel(tShine, tShineS, uv, 0).rgb; return s * s * ${MOST.toFixed(1)}; }`)
+part('shine', /* wgsl */`
+/// As the picture has it, a root; and the light that this stands for.
+fn shineRoot(uv: vec2f) -> vec3f { return textureSampleLevel(tShine, tShineS, uv, 0).rgb; }
+fn shineFrom(root: vec3f) -> vec3f { return root * root * ${MOST.toFixed(1)}; }
+fn shineAt(uv: vec2f) -> vec3f { return shineFrom(shineRoot(uv)); }
+`)
 const GLEAM: Hook = { name: 'shine', flags: { GLEAM: 1 } }
 /** Tells a material that there is light on the ground. */
 export function lit(m: (Material & { hooks?: Hook[] }) | undefined) { if (m && !m.hooks?.includes(GLEAM)) hook(m, GLEAM) }

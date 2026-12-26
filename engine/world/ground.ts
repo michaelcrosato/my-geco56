@@ -187,8 +187,8 @@ export class Ground {
     }
     this.material = new MeshStandardMaterial({ roughness: 1, metalness: 0 }); this.material.name = 'ground'
     hook(this.material, {
-      name: 'ground', uniforms: this.uniforms, flags: { LEAN: low, OWN_SHORE: 1 }, attrs: 'iPatch: vec3f', vary: 'ij: vec2f', defs: SOIL, vertex: 'v.ij = in.iPatch.xy + in.position.xz * in.iPatch.z; p = terrainAt(v.ij, in.iPatch.z);',
-      surface: 'let soil = soilAt(v.at, v.ij); s.albedo = soil.color; s.glow = soil.glow; s.rough = soil.rough; s.ao = soil.ao; s.normal = soil.n; spot.flat = soil.flat;',
+      name: 'ground', uniforms: this.uniforms, corners: 'tHeight tShine', flags: { LEAN: low, OWN_SHORE: 1 }, attrs: 'iPatch: vec3f', vary: 'ij: vec2f\n#if GLEAM\nshine: vec3f\n#endif', defs: SOIL, vertex: 'v.ij = in.iPatch.xy + in.position.xz * in.iPatch.z; p = terrainAt(v.ij, in.iPatch.z);\n#if GLEAM\nv.shine = shineRoot((v.ij + 0.5) / m.uGrid.w);\n#endif',
+      surface: 'let soil = soilAt(v.at, v.ij); s.albedo = soil.color; s.glow = soil.glow; s.rough = soil.rough; s.ao = soil.ao; s.normal = soil.n; spot.flat = soil.flat;\n#if GLEAM\ns.glow += (soil.color + 0.016) * shineFrom(v.shine) * (0.93 + 0.07 * sin(g.time * 1.7 + v.at.x * 0.21 + v.at.z * 0.17));\n#endif',
     })
   }
   /** Paints the picture from above again, after paths or heights changed. */
@@ -259,9 +259,6 @@ fn soilAt(at: vec3f, ij: vec2f) -> Soil {
     let damp = deep + (s.b.r - 0.5) * 0.22; let soaked = smoothstep(-m.uCaustic.y - 0.03, 0.02 - m.uCaustic.y * 0.6, damp); r.color *= mix(1.0, 0.78, smoothstep(-m.uCaustic.y - 0.34, -m.uCaustic.y - 0.06, damp)) * mix(1.0, 0.6, soaked); r.rough = mix(r.rough, 0.3, soaked * (1.0 - 0.5 * fade));
     if (deep > 0.0 && m.uCaustic.z < 0.5) { let q = at.xz * 0.11; let k = textureSample(tNoise, tNoiseS, q + m.uSeaTime * vec2f(0.013, 0.009)).b + textureSample(tNoise, tNoiseS, q * 1.37 - m.uSeaTime * vec2f(0.011, -0.012) + 0.31).b; r.color *= 1.0 + pow(clamp(1.0 - k * 0.9, 0.0, 1.0), 3.0) * 2.0 * smoothstep(0.1, 0.9, deep) * exp(-deep * 0.3); }
   }
-#if GLEAM
-  r.glow += (r.color + 0.016) * shineAt(uv) * (0.93 + 0.07 * sin(g.time * 1.7 + at.x * 0.21 + at.z * 0.17));
-#endif
   return r;
 }
 `

@@ -137,6 +137,12 @@ export class Lighting {
   strength(power: number) { return this.isOut ? clamp(1.25 - power * 1.7) : power }
   /** Uploads rows of the plan. */
   private send(row: number, rows: number) { if (!this.map) return; const n = this.nx * 4; if (this.sent) this.map.addUpdateRange(row * n, rows * n); this.map.needsUpdate = true }
+  private over = false
+  /** One more plan below the lamps, there from the first time that somebody looks from above: how high everything may stand and how bright it is, before and after a change, a byte each (cut.ts). In a picture of its own it would be one too many for the ground of a land: see Hook.corners. */
+  cut(D: Uint8Array) {
+    const { nx, ny, map } = this, n = nx * ny * 4; if (!this.over) { const d = new Uint16Array(this.data.length + n); d.set(this.data); this.data = map.image.data = d; map.image.height += ny; map.clearUpdateRanges(); this.over = true; this.sent = false }
+    const at = this.data.length - n; for (let i = 0; i < n; i++) this.data[at + i] = half(D[i] / 255); this.send(at / nx / 4, ny)
+  }
   /** How dark it is outside. */ night = 1
   private was = 1; private shaky = -1
   /** @internal Writes the lamps again after they have changed. While the power falls or comes back every lamp stutters on its own. */
