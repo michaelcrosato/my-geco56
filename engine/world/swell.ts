@@ -114,7 +114,7 @@ fn mean(q: vec2u, n: u32) -> vec4f { var s = vec4f(0); for (var i = 0u; i < n * 
 
 const old: { x: { dispose(): void }; at: number }[] = []
 /** Lets pictures go, but only when whoever wears them has got other shaders: until then the water is drawn as it was. Called in every picture. */
-export function leave(g: Game, x?: { dispose(): void }) { const now = g.render.gpu.frame; if (x) old.push({ x, at: now }); while (old.length && now - old[0].at > 600) old.shift()!.x.dispose() }
+export function leave(g: Game, x?: { dispose(): void }) { const { gpu } = g.render, now = gpu.frame; if (x) old.push({ x, at: now }); while (old.length && now - old[0].at > 600 && !gpu.pending().length /* a slow device may take far longer to have them made */) old.shift()!.x.dispose() }
 /** What one simulation is made of on the card. */
 interface Pool { n: number; many: number; device: GPUDevice; sheet: Sheet; stir: Work; add: [Work, Work]; lay: Work; light: [Work, Work]; shrink: [Work, Work]; buffers: GPUBuffer[] }
 /** The squares of waves of a scene. All water in it looks into the same ones; still water only into the smallest. */
