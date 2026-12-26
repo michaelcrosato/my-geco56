@@ -80,7 +80,7 @@ export const wall: MoveSet = {
       const { e, m, out: n, along: d, pad } = b, v = e.vel, p = e.pos; if (!rides(b)) return ''; const h = b.around.cast(p.x, p.y + b.h * 0.5, p.z, -n.x, 0, -n.z, b.r + 0.65); b.beside.copy(n); b.besideAt = e.g.time
       if (!h || Math.abs(h.normal.y) > 0.3 || m.grounded || b.t > b.n.seconds || pad.push < 0.2 || pad.way.x * n.x + pad.way.z * n.z > 0.45 || pad.way.x * d.x + pad.way.z * d.z < -0.3 || b.met > 0.5 * b.run) return ''
       // Round a tower the wall turns, and he with it.
-      n.set(h.normal.x, 0, h.normal.z).normalize(); const way = Math.sign(d.x * n.z - d.z * n.x) || 1, s = b.mark; d.set(n.z * way, 0, -n.x * way); const to = clamp((h.timeOfImpact - b.r) * 14, 1.2, 5) /* over to it, whoever took off further from it */; v.x = d.x * s - n.x * to; v.z = d.z * s - n.z * to; v.y -= 7.4 * STEP; m.free = 0; b.shift(); v.x = d.x * s; v.z = d.z * s; e.yaw = yawOf(d.x, d.z)
+      n.set(h.normal.x, 0, h.normal.z).normalize(); const way = Math.sign(d.x * n.z - d.z * n.x) || 1, s = b.mark; d.set(n.z * way, 0, -n.x * way); const to = clamp((h.timeOfImpact - b.r) * 14, 1.2, 5) /* over to it, whoever took off further from it */; v.x = d.x * s - n.x * to; v.z = d.z * s - n.z * to; v.y -= 7.4 * STEP; m.free = 0; const x = p.x, z = p.z; b.shift(); if ((p.x - x) * d.x + (p.z - z) * d.z < 0.4 * s * STEP) { v.x = v.z = 0; return '' /* another wall stands in his way */ } v.x = d.x * s; v.z = d.z * s; e.yaw = yawOf(d.x, d.z)
       touches(b, HANDS[near(b)], h.timeOfImpact); treads(b, h.timeOfImpact, s)
     },
     look: { clip: 'run', by: (c) => (c.body.t * PACE + 0.5) % 1, side: 'wall', hips: 'level', tilt: (c, o) => { o.z = (c.body.side ? -1 : 1) * 0.22 * clamp(c.body.t / 0.14) }, feet: 'free' } },
