@@ -87,7 +87,7 @@ const BASE = /* css */`
 /* ---- buttons ---- */
 .ui-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:10u;min-height:46u;padding:0 22u;font:var(--btn,700) 17t/1 var(--g-font);color:var(--g-ink);white-space:nowrap;border-radius:var(--g-round);isolation:isolate;transition:transform .18s var(--spring),background-color .14s,color .14s,box-shadow .18s,opacity .14s,filter .14s}
 .ui-btn .ui-ic{font-size:1.15em}
-.ui-btn small{font:600 max(var(--g-min),.62em)/1 var(--g-font);letter-spacing:0;text-transform:none;opacity:.8;margin-left:.8em}
+.ui-btn small{font:700 max(var(--g-min),.62em)/1 var(--g-font);letter-spacing:0;text-transform:none;opacity:.95;margin-left:.8em}
 .ui-btn.ui-main{font-size:23t;min-height:62u;min-width:230u;padding:0 34u}
 .ui-btn.ui-minor{font-size:15t;min-height:42u;padding:0 16u}
 .ui-btn:active{transform:scale(.96)}

@@ -153,7 +153,7 @@ export async function check(args, flags) {
   console.log(rel(b.file)); console.log(`Played ${seenAll.reduce((a, v) => a + v.played, 0).toFixed(0)} s in all. On the computer: ${desk.entities} entities, ${desk.ms?.toFixed(2)} ms per step, ${desk.calls} draw calls, ${(desk.tris / 1000).toFixed(0)}k triangles; on a phone ${pocket.calls} and ${(pocket.tris / 1000).toFixed(0)}k.${slow.length ? ` Who does nothing for a minute ${slow.join(', ')}.` : ''}`); if (b.voice?.lines) console.log(voiceSummary(b.voice))
   for (const f of await sheets(shots, file)) console.log(`${rel(f)}   (look at it)`)
   const cleared = new Set(); if (testing) { console.log(`Your tests, in ${files.length > 1 ? `${files.length} files` : rel(files[0])}:`); const t = await testing; if (t instanceof Error) throw t; if (await runTests(game, files, t, flags, undefined, cleared)) process.exitCode = 1 } else if (!game.html) console.log('No tests yet. Write one that plays the game through: ./geco docs testing')
-  if (dares) { const v = verdict(dares, cleared); notes.push(...v.notes); console.log(v.line); for (const n of v.notes) console.log('note: ' + n) }
+  if (dares) { const v = verdict(dares, cleared, game.name); notes.push(...v.notes); console.log(v.line); for (const n of v.notes) console.log('note: ' + n) }
   if (errors || types.length) process.exitCode = 1
   console.log(`${process.exitCode ? 'NOT READY: correct the errors above.' : notes.length ? 'No errors. Consider the notes above.' : 'All good.'}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
 }

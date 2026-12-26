@@ -42,11 +42,11 @@ await g.replay({ of: [ball, scorer], at: 1, seconds: 2.5 })             // a goa
 Nobody is ever out, points decide. They stand beside the names, with the time that is left:
 ```ts
 const m = g.match({ to: 2, points: 40, seconds: 75, still: false, arena: true, round(n, m) { … } })      // 40 points, or the lead after 75 s
-g.update((dt) => { if (m.running && s.holder) m.point(s.holder) })                                       // m.point(p, -5) takes some away
-g.on('fell', (p, by) => m.point(p, -5))                                                                  // arena: true puts whoever falls back where they began
-g.bot(p, 'brawler', { wants: (p) => s.holder === p ? { from: others(p) } : { to: s.gold, dash: true } })   // what a computer player is after just now
+g.update((dt) => { if (m.running && s.holder) m.point(s.holder) })                                       // m.point(who, -5) takes some away
+g.on('fell', (who, by) => m.point(who, -5))                                                              // arena: true puts whoever falls back where they began
+g.bot(who, 'brawler', { wants: () => s.holder === who ? { from: others } : { to: s.gold, dash: true } })   // what a computer player is after just now
 ```
-- With `wants` a brawler plays by your rules; edges, holes, arms and marks it knows. All by yourself: `g.bot(p, (p, pilot, dt) => p.input.set({ dir, press: ['dash'] }))`.
+- With `wants` a brawler plays by your rules; edges, arms and marks it knows. Or all by yourself: `g.bot(who, () => who.input.set({ dir, press: ['dash'] }))`.
 - In a script or a test `g.bot(g.player, …)` plays your seat too: a whole match in seconds.
 
 ## Rules
@@ -56,7 +56,7 @@ g.bot(p, 'brawler', { wants: (p) => s.holder === p ? { from: others(p) } : { to:
 - **A round ends** when one player (or team) is left. Default for "still in" is a living entity; say it yourself with `still: (p) => p.data.lives > 0`.
 - **Your own rule**: `m.end(player)`, or `m.end()` for a draw. `rounds: 5` plays exactly five; `to: 3` until someone has three.
 - **Teams**: `team: (p) => p.index % 2 ? 'Blue' : 'Red'`: those of one team cannot hurt each other. Without it everybody fights everybody, with `g.shove` as with swords and guns; once blows cost health, it stands under the names at the top.
-- `m.place` makes new bodies every round, so nothing has to be mended. Build the arena once, outside `round`, and only reset what changes. `g.floor` and `g.hazard` begin anew by themselves and wait for "Go!".
+- `m.place` makes new bodies every round, so nothing has to be mended. Build the arena once, outside `round`. `g.floor` and `g.hazard` begin anew by themselves and wait for "Go!".
 - `m.running` is false during the countdown: check it before your own clocks and hazards. `m.time`, `m.left`, `m.wins(p)`, `m.points(p)`.
 - Events on `g`: `round` (n), `point` (player, points), `out` and `fell` (player, by), `roundover` (winner, n), `matchover` (winner).
 - The end shows the winner in the round, then the result panel with "Again". `done: (winner) => …` replaces that: with `g.ceremony({ standings })`, for example, a podium for everybody (docs: racing).

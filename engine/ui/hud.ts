@@ -545,8 +545,8 @@ export class Hud {
   /** @internal Gives its words their place: a warning first, then the messages, then big lettering. They stand at the top in the middle, or as near to it as nothing is covered. */
   tell() {
     const { ui, u, area, toasts, el, W, H } = this, { room } = ui, gap = 8 * u, [alarm, news, title] = this.words, mid = area.l + W / 2, base = this.safe.t
-    // Displays that lie over the same picture: each keeps clear of those before it.
-    const later = ui.huds.slice(ui.huds.indexOf(this) + 1).flatMap((h) => [...h.words]), away = el.matches('.ui-away') ? ['hands', 'pause', 'own', 'guests', ...ui.huds.flatMap((h) => [h, h.world])] : [], walls = (rank: number, me: object) => room.near(area, rank, me, ...later, ...away), put = (e: HTMLElement, x: number, y: number) => { e.style.left = `${(x - area.l).toFixed(0)}px`; e.style.top = `${(y - area.t).toFixed(0)}px` }
+    // Displays that lie over the same picture: each keeps clear of those before it, and of whatever matters more in those after it, such as the warning of one player.
+    const after = ui.huds.slice(ui.huds.indexOf(this) + 1), later = (rank: number) => after.flatMap((h) => h.words.filter((_, i) => [RANK.alarm, RANK.news, RANK.title][i] <= rank)), away = el.matches('.ui-away') ? ['hands', 'pause', 'own', 'guests', ...ui.huds.flatMap((h) => [h, h.world])] : [], walls = (rank: number, me: object) => room.near(area, rank, me, ...later(rank), ...away), put = (e: HTMLElement, x: number, y: number) => { e.style.left = `${(x - area.l).toFixed(0)}px`; e.style.top = `${(y - area.t).toFixed(0)}px` }
     room.hold(this.toasts, RANK.part, this.board ? [ui.boxOf(this.board)] : [])
     // Whoever finds all as it was stands as they stood.
     const till = area.t + H * 0.6, sat = (k: number, e: HTMLElement, l: Box[]) => { const now = `${e.outerHTML} ${this.one} ${spots([this.safe, ...l])}`; return this.sat[k] === now || (this.sat[k] = now, false) }, A = this.alarm?.el, before = walls(RANK.alarm, alarm); if (A && !sat(0, A, before)) {

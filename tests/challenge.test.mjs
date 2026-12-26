@@ -24,9 +24,9 @@ test('the table: every default written out, and each mistake says how to put it 
 test('what check says: who has made it in time, who has not, and what is met by doing nothing', () => {
   const x = (score, target, more = {}) => ({ over: true, cleared: score >= target, score, target, time: 4.24, ...more }), c = (id, more = {}) => ({ id, verb: 'hit', kind: 'reach', size: 'moment', seconds: 10, label: 'coins', ...more })
   const { line, notes } = verdict({ list: [c('won'), c('tested'), c('open'), c('idle', { kind: 'hold', label: '' }), c('soft', { kind: 'most' }), c('stuck'), c('way', { to: true }), c('late', { seconds: 600 })], tries: { won: { idle: x(0, 3), hand: x(3, 3) }, tested: { idle: x(0, 3), hand: x(1, 3) }, open: { idle: x(0, 3), hand: x(2, 3) }, idle: { idle: x(10, 10), hand: x(4, 10) }, soft: { idle: x(0, 4), hand: x(20, 4) }, stuck: { idle: x(0, 3, { over: false }), hand: x(0, 3) }, way: { idle: x(0, 100), hand: x(64, 100) } } }, new Set(['tested']))
-  assert.equal(line, 'Challenges: 8, 3 can be made in time: the computer made won (4.2 of 10 s) and soft; a test made tested.'); const all = notes.join('\n')
+  assert.equal(line, 'Challenges: 8, 3 can be made in time: the computer made won (4.2 of 10 s) and soft; a test made tested. There was no time left for the computer to try late: ./geco play my-game --auto --each challenges'); const all = notes.join('\n')
   assert.match(all, /The clock of stuck stood still/); assert.match(all, /Whoever does nothing clears idle\.\n  Fix: To hold out needs something that threatens/); assert.match(all, /asks for little: soft 4, and the computer makes 20\.\n  Fix: .*target: 14/)
-  assert.match(all, /Nobody has made these challenges in time yet: open \(the computer: 2 of 3 coins\), way \(the computer: 64% of the way\), late \(the computer had no time to try\)\.\n  Fix: .*t\.start\('challenge', 'open'\)/); assert.equal(notes.length, 4)
+  assert.match(all, /Nobody has made these challenges in time yet: open \(the computer: 2 of 3 coins\), way \(the computer: 64% of the way\)\.\n  Fix: .*t\.start\('challenge', 'open'\)/); assert.equal(notes.length, 4)
   assert.deepEqual(verdict({ list: [c('a')], tries: { a: { idle: x(0, 3), hand: x(3, 3) } } }), { line: 'Challenges: 1, and all of them can be made in time: the computer made a (4.2 of 10 s).', notes: [] })
 })
 
