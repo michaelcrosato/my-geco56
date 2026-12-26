@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['tour tea', 'tour towers party']
+        games: ['play tea', 'moments']
         mac: ['macos-26']
     env: { GECO_VOICE: 'off', GECO_GPU: "${{ matrix.mac != 'ubuntu-latest' && 'card' || '' }}", GECO_ROOM: 'off' }
     steps:
@@ -21,6 +21,7 @@ jobs:
           ln -s "$PWD/node_modules" old/node_modules; [ -d .tools ] && ln -s "$PWD/.tools" old/.tools; mkdir -p out
           case '${{ matrix.games }}' in 'shaders shapes') node .github/look-shaders.mjs old:shapes new:shapes new:kart 2>&1 | tee out/shaders.txt; exit 0;; 'shaders starter') node .github/look-shaders.mjs old:starter new:starter new:dungeon 2>&1 | tee out/shaders.txt; exit 0;; esac
           case '${{ matrix.games }}' in against*) for q in '1920x1080 --quality high' '1280x720 --quality medium'; do node tools/bench.mjs $(echo '${{ matrix.games }}' | cut -d' ' -f2-) --size $q --seconds 3 --against old 2>&1 | tee -a out/against.txt; done; exit 0;; esac
+          case '${{ matrix.games }}' in play*) for e in $(echo '${{ matrix.games }}' | cut -d' ' -f2-); do ./geco play $e ".github/look-play-$e.js" --quality high --out "$PWD/out/$e-play.png" 2>&1 | tee out/$e-play.txt; done; exit 0;; esac
           case '${{ matrix.games }}' in tour*) for e in $(echo '${{ matrix.games }}' | cut -d' ' -f2-); do ./geco tour $e --device desktop,phone --out "$PWD/out/$e-tour.png" 2>&1 | tee out/$e-tour.txt; ./geco play $e --auto 2>&1 | tail -40 | tee out/$e-auto.txt; done; exit 0;; esac
           case '${{ matrix.games }}' in prof*) node .github/look-prof.mjs medium 1280x720 $(echo '${{ matrix.games }}' | cut -d' ' -f2-) 2>&1 | tee out/prof.txt; exit 0;; esac
           case '${{ matrix.games }}' in seats*) node .github/look-seats.mjs out 2>&1 | tee out/seats.txt; exit 0;; esac
