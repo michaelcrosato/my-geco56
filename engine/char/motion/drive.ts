@@ -38,9 +38,9 @@ export function stepsAt(v: number, height = 1.78) {
   const k = Math.sqrt(height / 1.78), s = v / k; let i = 1; while (i < CADENCE.length - 1 && s > CADENCE[i][0]) i++
   const lo = CADENCE[i - 1], hi = CADENCE[i]; return Math.max(0, lo[1] + (hi[1] - lo[1]) * (s - lo[0]) / (hi[0] - lo[0])) / k
 }
-
 /** Steps a second of a move that says how long its steps are, or that he goes in it as always. */
 export const paceOf = (stride: HeroMove['stride'], v: number, height: number) => !stride || stride === true ? stepsAt(v, height) : v / ((typeof stride === 'number' ? stride : stride(v)) * height / 1.78)
+
 /** The speed by which his feet go. Who gathers speed sets off with short quick steps, and who stops has another foot on the ground before he stands. */
 export function hurry(b: Body, v: number) { const { asked: a, quick } = b; return b.quick = a > v ? lerp(v, a, 0.45) : Math.max(v, Math.min(quick, v + 5 * b.e.speed / 5.5) - (a > 0 ? 24 : 6) * STEP) }
 
@@ -67,6 +67,8 @@ export function ask(b: Body) {
   if (b.ways.swim && b.ways.afloat(b)) top = e.speed * b.ways.swim[b.sprints ? 1 : 0]; else if (e.crouching) top = e.walkSpeed * 0.85
   else if (!b.steered) { if (b.sprints) top = e.sprintSpeed } else if (p < 1e-6) top = !b.ways.eager ? e.walkSpeed : s > 0 ? e.sprintSpeed : e.speed
   else { const k = b.sprints ? s * (all ? 1 : clamp((p - from) / (to - from))) : 0, foot = speedOf(all ? 1 : p, e.speed, e.walkSpeed); top = k <= 0 ? foot : k >= 1 ? e.sprintSpeed : lerp(foot, e.sprintSpeed, k); if (!all) top /= p }
+  // Water at his thighs holds him back.
+  if (b.sunk > 0.1 * b.h) top *= 1 - 0.5 * smooth(0.1, 0.62, b.sunk / b.h)
   b.top = top * e.pace * e._slow * (e.charging! > 0 ? 0.35 : e.blocking ? 0.45 : 1)
 }
 
@@ -118,6 +120,6 @@ function sky(b: Body, air: number) {
 export function carry(b: Body) {
   const m = b.m, v = b.e.vel, flew = m.air, before = m.grounded, { x, y, z } = b.e.pos, { normal: n } = m, steep = before ? (n.x * v.x + n.z * v.z) / Math.max(0.3, n.y) * STEP : 0; b.carried = true
   if (!m.grounded) { m.fall(STEP, b.rising); if (v.y <= -1.7) b.rising = false; b.fell = Math.min(b.fell, v.y) }
-  b.shift(); if (b.flows) { const p = b.e.pos; if (before && m.grounded && (m.ground?.body?.kind ?? 'static') === 'static') stairs(b, Math.hypot(p.x - x, p.z - z), p.y - y + steep); else b.tread = b.grade = 0 }
+  const up = v.y; b.shift(); if (up > 3 && v.y <= 0 && !m.grounded) b.ways.bumps?.(b, up); if (b.flows) { const p = b.e.pos; if (before && m.grounded && (m.ground?.body?.kind ?? 'static') === 'static') stairs(b, Math.hypot(p.x - x, p.z - z), p.y - y + steep); else b.tread = b.grade = 0 }
   b.off = m.grounded ? 0 : b.off + STEP; if (m.grounded && !before && flew > 0.12) { b.ways.landed(b, -b.fell, flew); if (b.flows) b.phase = (b.phase < 0.5 ? 0.5 : 0) + strideAt(COMES_DOWN, b.e, b.speed) /* on the foot that was to come next */ } if (m.grounded) b.fell = 0
 }

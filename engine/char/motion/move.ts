@@ -98,7 +98,7 @@ export interface HeroMove {
   /** Share of steering. Its presence makes the move a flight. */ air?: number
   /** Share of his height he takes up. */ tall?: number; /** Hands it needs. */ hands?: 0 | 1 | 2
   /** Seconds in which blows miss. */ safe?: [from: number, to: number]
-  /** He goes on his feet, or on his knees, with steps of so many metres for somebody 1.78 m tall; true: as he does at that speed anyway; a function gives them for m/s. A stance finds in c.phase where he is between two of them. */ stride?: number | true | ((v: number) => number)
+  /** He goes on his feet, or on his knees, with steps of so many metres for somebody 1.78 m tall; true: as he does at that speed anyway; a function gives them for m/s. A stance finds in c.phase where he is between two of them. */ stride?: number | true | ((v: number) => number); /** His feet go on as if he went at so many m/s at least, also on the spot. */ treads?: number
   /** Its numbers, tuned with skills: { slide: { grip: 4 } }; a plain number sets the first. */ nums?: Record<string, number>
   /** Its moments in order, in seconds. The last may be Infinity. */ beats?: Record<string, number>
   /** From this beat on he is as free as on the ground; with the stick held he is running. Left out: a flight at once, others at their end. */ open?: string
@@ -120,12 +120,12 @@ export interface MoveLook {
   /** What drives the clip. rise: his speed upwards. A function says how far through it is, 0..1; b: his measures in metres. */ by?: 'time' | 'way' | 'rise' | ((c: Cue, b: { readonly hip: number }) => number)
   /** A pose by hand from stances.ts, alone or over the clip for the parts it names. */ stance?: string
   /** The clip whose place that pose takes: where a game or a model has one of its own by this name, that is shown. */ instead?: string
-  part?: 'all' | 'arms' | 'arm' | 'legs' | 'head'
+  /** upper: all but hips and legs. */ part?: 'all' | 'upper' | 'arms' | 'arm' | 'legs' | 'head'
   /** Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn. */ side?: 'foot' | 'hand' | 'wall' | 'turn'
   /** level: without the height and travel recorded in it. way: as high over the place where he ends up as they were then. A number: as recorded, but so many metres higher for somebody 1.78 m tall, or lower below 0. */ hips?: 'clip' | 'level' | 'way' | number
   /** Whole turns by formula, done after a share of the flight. */ turn?: { axis: 'x' | 'y' | 'z'; rounds: number; by?: number }
   tilt?(c: Cue, out: V3): void
-  feet?: 'hold' | 'free'; palm?: Palm; face?: string
+  feet?: 'hold' | 'free'; palm?: Palm; /** What his face says to it, while it lasts: pain, shock, dazed, effort, joy, laugh … (docs: characters). */ face?: string
   /** Seconds the join takes, coming and going, instead of .2 for each metre. */ join?: number
 }
 
@@ -145,7 +145,7 @@ export const allMoves = (): ReadonlyMap<string, HeroMove | HeroJob> => moves
 export const movesToCome = (): ReadonlySet<string> => waiting
 
 type Every<T> = Record<keyof Required<T>, 1>
-const FIELDS: Every<HeroJob> = { of: 1, say: 1, like: 1, on: 1, starts: 1, after: 1, when: 1, keep: 1, gain: 1, least: 1, rise: 1, tap: 1, air: 1, tall: 1, hands: 1, safe: 1, stride: 1, nums: 1, beats: 1, open: 1, cut: 1, then: 1, begin: 1, step: 1, end: 1, look: 1, legs: 1 }
+const FIELDS: Every<HeroJob> = { of: 1, say: 1, like: 1, on: 1, starts: 1, after: 1, when: 1, keep: 1, gain: 1, least: 1, rise: 1, tap: 1, air: 1, tall: 1, hands: 1, safe: 1, stride: 1, treads: 1, nums: 1, beats: 1, open: 1, cut: 1, then: 1, begin: 1, step: 1, end: 1, look: 1, legs: 1 }
 const LOOKS: Every<MoveLook> = { clip: 1, cut: 1, by: 1, stance: 1, instead: 1, part: 1, side: 1, hips: 1, turn: 1, tilt: 1, feet: 1, palm: 1, face: 1, join: 1 }
 const ACTS: Record<Act, 1> = { dash: 1, jump: 1, roll: 1, crouch: 1, use: 1, attack: 1, world: 1 }, STANCES: Record<Stance, 1> = { ground: 1, air: 1, hold: 1, water: 1, down: 1 }, ENDS: Record<End, 1> = { time: 1, land: 1, left: 1, wall: 1, hit: 1, gone: 1, water: 1 }
 const DOINGS: Record<Doing, 1> = { stand: 1, walk: 1, run: 1, crouch: 1, jump: 1, fall: 1, swim: 1, dash: 1, wall: 1, hang: 1, pull: 1, climb: 1, rope: 1, rail: 1, zip: 1, hook: 1, swing: 1, glide: 1, pound: 1, slide: 1, dead: 1 }

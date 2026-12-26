@@ -28,6 +28,10 @@ const KNOCKS: Record<string, (power: number, ahead: number, aside: number, speed
   rise: (p, _a, _s, _v, o) => { o.down = 0.12 * p; o.bend = 0.12 * p },
   // A blow takes the chest along, turns the side away that it meets, and buckles the knees a little.
   hit: (p, a, s, _v, o) => { const k = Math.min(0.5, 0.14 + 0.9 * p); o.bend = a * k; o.aside = s * k; o.twist = 0.7 * s * k + 0.2 * k; o.down = 0.12 * k; o.arms = 0.6 * k },
+  // His head stops, all else comes after it: chin down, shoulders up.
+  bump: (p, _a, _s, _v, o) => { o.bend = 0.34 * p; o.down = 0.05 * p; o.tuck = 0.5 * p; o.arms = 0.3 * p },
+  // His toes are held, all else goes on.
+  trip: (p, _a, _s, _v, o) => { o.bend = 0.4 * p; o.down = 0.1 * p; o.arms = 0.5 * p },
   brace: (p, a, s, _v, o) => { o.bend = -a * p; o.aside = -s * p; o.down = 0.1 * p; o.arms = p },
 }
 
@@ -112,11 +116,11 @@ export class Springs {
   /** Leaning into what pushes him, and the chest that goes on when he stops. */
   private weigh(now: Cue, pace: number, stands: boolean, dt: number) {
     // Whoever sets off on tiptoe has nothing to lean into, though he is as fast as that at once.
-    const { own } = this, s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, u = now.push, soft = u.x * now.vel.x + u.z * now.vel.z > 0 ? clamp(pace / 1.6) : 1, k = 1 - Math.exp(-10 * dt), to = stands ? own * clamp(tips(u.x * s + u.z * c, soft, f.x * s + f.z * c), -0.21, 0.297 * soft) : 0
+    const { own } = this, s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, u = now.push, soft = u.x * now.vel.x + u.z * now.vel.z > 0 ? clamp(pace / 1.6) : 1, k = 1 - Math.exp(-10 * dt), w = now.wind, into = -(w.x * s + w.z * c), over = -(w.x * c - w.z * s), to = stands ? own * (clamp(tips(u.x * s + u.z * c, soft, f.x * s + f.z * c), -0.21, 0.297 * soft) + clamp(0.05 * into, -0.2, 0.34)) : 0
     // He comes up again faster than he leans back.
-    this.ahead += (to - this.ahead) * (this.ahead < Math.min(0, to) ? 1 - Math.exp(-16 * dt) : k); this.side += ((stands ? own * clamp(tips(u.x * c - u.z * s, soft, f.x * c - f.z * s), -0.35, 0.35) : 0) - this.side) * k
+    this.ahead += (to - this.ahead) * (this.ahead < Math.min(0, to) ? 1 - Math.exp(-16 * dt) : k); this.side += ((stands ? own * (clamp(tips(u.x * c - u.z * s, soft, f.x * c - f.z * s), -0.35, 0.35) + clamp(0.045 * over, -0.26, 0.26)) : 0) - this.side) * k
     // A floor that starts or stops under him takes the feet first.
-    const jx = f.x - this.floor.x, jz = f.z - this.floor.z, jerk = flat(jx, jz); if (jerk > 3) this.push('brace', Math.min(0.3, 0.015 * jerk), _v.set(jx, 0, jz)); this.floor.set(f.x, 0, f.z)
+    const jx = f.x - this.floor.x, jz = f.z - this.floor.z, jerk = flat(jx, jz); if (jerk > 3) this.push('brace', Math.min(0.3, 0.015 * jerk), _v.set(jx, 0, jz)); if (Math.abs(f.y - this.floor.y) > 2) this.push('rise', clamp(0.05 * (f.y - this.floor.y), -0.3, 0.9), _v.set(0, 0, 0)); this.floor.copy(f as Vector3)
     // His feet stop, his chest goes on: from the last two fifths of the braking, so that it is furthest when he stands.
     if (!stands || now.asked > pace - 0.3 && pace > 0.3 || pace > this.top) this.top = pace; else if (this.top > 2) { const lost = Math.min(this.paced, 0.4 * this.top) - pace; if (lost > 0) { this.v[BEND] += 0.18 * own * lost / PEAK; this.v[DOWN] += 0.018 * own * lost / PEAK } } this.paced = pace
   }

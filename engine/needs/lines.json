@@ -41,6 +41,7 @@
   "char/motion/sets/climb": ["moveNamed()"],
   "char/motion/sets/hook": ["moveNamed()"],
   "char/motion/sets/dive": ["moveNamed()"],
+  "char/motion/sets/falls": ["moveNamed()"],
   "char/motion/sets/go": ["moveNamed()"],
   "char/motion/sets/hands": ["moveNamed()"],
   "char/motion/sets/ledge": ["moveNamed()"],

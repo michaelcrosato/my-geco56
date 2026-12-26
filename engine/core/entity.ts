@@ -42,7 +42,7 @@ export interface EntityOptions {
   life?: number
 }
 
-export interface Hurt { amount: number; from?: Entity; dir?: Vector3; point?: Vector3; kind?: string; /** The move of a blow, such as 'heavy'. */ move?: string; /** What it leaves behind, such as 'burn'. */ leaves?: string; /** How hard it pushes, in metres per second. */ push?: number; crit?: boolean; blocked?: boolean; soft?: boolean }
+export interface Hurt { amount: number; from?: Entity; dir?: Vector3; point?: Vector3; kind?: string; /** The move of a blow, such as 'heavy'. */ move?: string; /** What it leaves behind, such as 'burn'. */ leaves?: string; /** How hard it pushes, in metres per second. */ push?: number; crit?: boolean; blocked?: boolean; soft?: boolean; weight?: number }
 export interface HurtOptions {
   /** Who did it. */
   from?: any
@@ -63,6 +63,8 @@ export interface HurtOptions {
   force?: boolean
   /** Takes health without a flinch, a flash or a sound, as fire and poison do. */
   soft?: boolean
+  /** How hard it is for whoever has the skill 'falls', 0 to 1: above 0.45 he staggers, above 0.85 he is thrown off his feet, also by a blow that takes no health: hurt(0, { weight: 1, push: 9, lift: 6 }). Default: the share of all his health that it takes. */
+  weight?: number
 }
 /** Any other word is fine as well, for events of your own. */
 export type EntityEvent = 'incoming' | 'beaten' | 'touch' | 'untouch' | 'impact' | 'hurt' | 'heal' | 'death' | 'remove' | 'land' | 'jump' | 'step' | 'dash' | 'strike' | 'attack' | 'stun' | 'splash' | 'interact' | 'click' | 'pause' | 'unpause' | (string & {})
@@ -204,12 +206,12 @@ export class Entity {
   /** Takes health away, with knock-back and effects. Returns the damage done. */
   hurt(amount: number, o: HurtOptions = {}): number {
     if (typeof amount !== 'number' || Number.isNaN(amount)) fail(`${this.label}.hurt(${amount}) needs a number.`, 'Example: enemy.hurt(10, { from: hero, push: 6 }).')
-    if (!this.alive || this.maxHp <= 0 && !this._has('hurt') || this.g._alone) return 0
+    if (!this.alive || this.maxHp <= 0 && !this._has('hurt') && !o.weight || this.g._alone) return 0
     if (!o.force && (this.safe > 0 || (o.from?.team && o.from.team === this.team))) return 0
     const dir = o.from ? _v.copy(this.parent ? this.place : this.pos).sub(toVec(o.from)).setY(0).clone().normalize() : undefined
-    const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, move: o.move, leaves: o.leaves, push: o.push, crit: o.crit, soft: o.soft }
+    const info: Hurt = { amount, from: o.from, dir, point: o.point, kind: o.kind, move: o.move, leaves: o.leaves, push: o.push, crit: o.crit, soft: o.soft, weight: o.weight }
     this._beforeHurt(info); this.emit('incoming', info)
-    if (info.amount <= 0 && !info.blocked) return 0
+    if (info.amount <= 0 && !info.blocked && !info.weight) return 0
     const last = this.lasts && this.hp - info.amount < 1; if (last) info.amount = Math.max(0, this.hp - 1)
     this.hp = Math.max(0, this.hp - info.amount)
     if (dir && info.push && ((this as any)._move || this.body?.kind === 'dynamic')) this.push(dir.multiplyScalar(info.push).setY(o.lift ?? Math.min(3, info.push * 0.3)))

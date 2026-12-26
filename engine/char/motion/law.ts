@@ -23,8 +23,8 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
     hold: ['grip_slip'], water: ['dive_in', 'swim'],
   },
 }
-/** Moves that no list asks for: others lead to them, or a blow does. Sets may bring more such moves; one that says what starts it has to stand in a list above. */
-const FOLLOW = ['belly', 'stagger', 'knockdown', 'hook', 'hook_swing'] as const
+/** Moves that no list asks for: others lead to them, a blow does, or the game itself (hero.do). Sets may bring more such moves; one that says what starts it has to stand in a list above. */
+const FOLLOW = ['belly', 'stagger', 'knockdown', 'hook', 'hook_swing', 'startle', 'look_back'] as const
 /** Every move of the plan. */
 export const NAMES: readonly string[] = [...new Set([...Object.values(LAW).flatMap((on) => Object.values(on).flat()), ...FOLLOW])]
 
@@ -52,6 +52,7 @@ export const HELP = {
   /** Reach of use: metres, seconds of his speed on top, and how much further for the thing he has already. */ use: [2.2, 0.16, 1.25],
   /** Heights of an edge over his feet at which hands take it, in body heights. */ lip: [0.55, 1.12],
   /** Low roofs, in body heights: under the first he ducks at full pace, under the second he goes on hands and knees, under the third on his belly, under the last he does not go. */ roof: [1, 0.62, 0.45, 0.25],
+  /** The narrowest gap that he squeezes through, in metres. */ slot: 0.32,
   /** Stick against a thing that he climbs, sits on or pushes. */ into: [0.5, 0.3],
   /** Radians within which he runs straight at something. */ straight: [0.52, 0.7],
   /** Width of a beam on which the arms go out, in metres. */ beam: [0.55, 0.7],

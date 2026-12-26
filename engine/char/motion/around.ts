@@ -56,7 +56,7 @@ export class Senses implements Around {
     const t = y - h.timeOfImpact; return this.cast(p.x, t + 0.12, p.z, -n.x, 0, -n.z, k + b.r) || this.cast(x, t + 0.05, z, 0, 1, 0, b.h * room) ? undefined : t
   }
   /** Metres down to what is under a place beside him, 20 at most. */
-  private below(dx: number, dz: number) { const p = this.b.e.pos, up = this.b.m.s.step + 0.1; return (this.cast(p.x + dx, p.y + up, p.z + dz, 0, -1, 0, 20 + up, true)?.timeOfImpact ?? 20 + up) - up }
+  below(dx: number, dz: number) { const p = this.b.e.pos, up = this.b.m.s.step + 0.1; return (this.cast(p.x + dx, p.y + up, p.z + dz, 0, -1, 0, 20 + up, true)?.timeOfImpact ?? 20 + up) - up }
   /** The wall that a flat line meets: how far off, how high over his feet, and the room over it. */
   private meet(a: Told<Wall>, x: number, y: number, z: number, dx: number, dz: number, far: number, tall: number) {
     const h = this.cast(x, y, z, dx, 0, dz, far), w = a.is; if (!h || Math.abs(h.normal.y) > 0.3) return null
@@ -103,6 +103,27 @@ export class Senses implements Around {
   }
   /** Is there nothing solid within r of a place? */
   private free(at: Vector3, r: number) { const e = this.b.e, P = e.g.physics, R = P.R; P.flush(); const q = P.world.projectPoint(at, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, e.body?.rb, this.solid); return !q || !q.isInside && at.distanceToSquared(q.point as Vector3) > r * r * 0.94 }
+  /** Is there room for him to stand here as wide as that? */
+  wide(r: number) { const p = this.b.e.pos, from = r + 0.12, to = this.b.h - r; for (let i = 0; i < 3; i++) if (!this.free(_p.set(p.x, p.y + from + (to - from) * i / 2, p.z), r)) return false; return true }
+  private readonly gap = v3(); private readonly narrow = { tick: -9, yes: false, is: wall() }
+  /** Two walls so near to each other that his shoulders do not fit between them, where he wants to go: the way through, and a place in the middle. Metres between them, or 0. */
+  slot(way: Vector3Like, out: Vector3, at: Vector3): number {
+    const { b } = this, p = b.e.pos, y = p.y + b.h * 0.55, r = b.broad, { x, z } = way
+    for (let i = 0; i < 9; i++) {
+      const o = (i + 1 >> 1) * (i % 2 ? 0.1 : -0.1), X = p.x + z * o, Z = p.z - x * o; if (this.cast(X, y, Z, x, 0, z, r + 0.55)) continue; const k = r + 0.3, qx = X + x * k, qz = Z + z * k, L = this.cast(qx, y, qz, z, 0, -x, 0.8); if (!L) continue
+      this.gap.copy(L.normal as Vector3); const l = L.timeOfImpact, R = this.cast(qx, y, qz, -z, 0, x, 0.8); if (!R || l + R.timeOfImpact > 2 * r + 0.02 || l + R.timeOfImpact < HELP.slot || Math.abs(this.gap.y) > 0.3 || this.gap.x * R.normal.x + this.gap.z * R.normal.z > -0.8) continue
+      out.set(-this.gap.z, 0, this.gap.x).normalize(); if (out.x * x + out.z * z < 0) out.negate(); const m = (l - R.timeOfImpact) / 2; at.set(qx + z * m, p.y, qz - x * m); return l + R.timeOfImpact
+    } return 0
+  }
+  /** Between a wall and a drop: the wall, if the ground at its foot is no wider than so many metres. room is how wide that is. Seldom another from one step to the next: every third is enough. */
+  shelf(most: number): Wall | null {
+    const a = this.narrow, now = this.b.e.g.clock.tick; if (now - a.tick < 3) return a.yes ? a.is : null; a.tick = now; a.yes = false; const { b } = this, p = b.e.pos, w = b.body.name === 'sidle' ? Math.atan2(b.along.x, b.along.z) : b.course, deep = HELP.teeter[0]
+    for (let k = -1; k < 2; k += 2) {
+      const x = Math.cos(w) * k, z = -Math.sin(w) * k; if (this.below(x * most, z * most) < deep) continue; const h = this.cast(p.x, p.y + b.h * 0.5, p.z, -x, 0, -z, b.broad + 0.3); if (!h || Math.abs(h.normal.y) > 0.3) continue
+      const gap = h.timeOfImpact, { is } = a; is.out.x = h.normal.x; is.out.y = 0; is.out.z = h.normal.z; const l = 1 / Math.hypot(h.normal.x, h.normal.z); is.out.x *= l; is.out.z *= l; is.host = this.owner(h); is.gap = gap
+      let lo = 0, hi = most; for (let i = 0; i < 4; i++) { const mid = (lo + hi) / 2; if (this.below(x * mid, z * mid) < deep) lo = mid; else hi = mid } is.room = gap + hi; if (is.room > most || is.room < HELP.slot / 2) continue; a.yes = true; return is
+    } return null
+  }
   /** Metres down to what is under him, 20 at most. */ deep() { return this.below(0, 0) }
   /** Can he be so tall and so wide where he is? */
   room(tall: number, r: number) {
