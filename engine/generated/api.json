@@ -975,6 +975,11 @@
      "doc": "The nearest of those with a tag (or in a list) that it can get to, or nothing."
     },
     {
+     "name": "rope",
+     "sig": "rope(to: Place, dt: number, now?: boolean): boolean",
+     "doc": "Over what nobody can walk, on an errand and in a fight: with the hook of g.hook. True while it is on its way. now: looks for one at once."
+    },
+    {
      "name": "skill",
      "sig": "skill: number",
      "doc": ""
@@ -2337,6 +2342,11 @@
      "doc": "Holds actions down, also on the way somewhere, until release()."
     },
     {
+     "name": "hook",
+     "sig": "hook(at: Entity | string, hold?: number): Promise<void>",
+     "doc": "Throws the hook of g.hook at something in reach, by its tag, its name or itself. hold: so many seconds the button stays down, to swing on a ring. Waits until the hook is home again, and fails with the reason when it would not catch it."
+    },
+    {
      "name": "jump",
      "sig": "jump(seconds?: number): Promise<void>",
      "doc": "Jumps. Held longer it goes higher, where the game has that."
@@ -3589,7 +3599,7 @@
     {
      "name": "doing",
      "sig": "doing: Doing",
-     "doc": "What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …."
+     "doc": "What it is doing: 'run', 'jump', 'wall', 'swing' …."
     },
     {
      "name": "draw",
@@ -4504,7 +4514,7 @@
     {
      "name": "part",
      "sig": "part(name: string, out?: Vector3): Vector3",
-     "doc": "World position of a hand, the head, or a bone by name."
+     "doc": "World position of a hand, the head, the mouth, or a bone by name: g.fx('flame', dragon.part('mouth'))."
     },
     {
      "name": "play",
@@ -5577,6 +5587,11 @@
      "doc": "Lights it up for a moment, as when it is hit. Infinity holds it, null ends it."
     },
     {
+     "name": "flask",
+     "sig": "flask: Flask",
+     "doc": "A flask to drink from with the action 'flask': hero.flask = { of: 3, heals: 40 }. Then hero.flask.left, .of, .heals, .fill(). g.rest fills it. null takes it away."
+    },
+    {
      "name": "flee",
      "sig": "flee(from: Place, o?: FleeOptions): Trip",
      "doc": "Runs from something, and is done when it is far enough away."
@@ -5812,6 +5827,11 @@
      "doc": "Strolls about within some metres of where it stands."
     },
     {
+     "name": "ward",
+     "sig": "ward(o: WardOptions | null): Ward  or  ward(): Ward",
+     "doc": "Puts a shell round it that keeps blows off until the right kind breaks it: e.ward({ blocks: 0.8, breaks: 'fire' }). null takes it away. The shell it wears, broken or not."
+    },
+    {
      "name": "wear",
      "sig": "wear(amount: number): this",
      "doc": "How old and neglected it looks: 0 new, 0.5 weathered, 1 a ruin with flaking paint, dirt, moss, rust."
@@ -6003,6 +6023,47 @@
     {
      "name": "remove",
      "sig": "remove()",
+     "doc": ""
+    }
+   ]
+  },
+  "Flask": {
+   "file": "engine/kit/flask.ts",
+   "doc": "Somebody's flask, as hero.flask gives it.",
+   "members": [
+    {
+     "name": "drink",
+     "sig": "drink(): boolean",
+     "doc": "Takes a sip now. False when it is empty, or he is well, drinking or dead."
+    },
+    {
+     "name": "drinking",
+     "sig": "drinking: number",
+     "doc": "Seconds he has been drinking; 0 when he is not."
+    },
+    {
+     "name": "fill",
+     "sig": "fill(sips?: number)",
+     "doc": "Fills it, or gives so many sips back."
+    },
+    {
+     "name": "heals",
+     "sig": "heals: number",
+     "doc": "Health a sip gives."
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Sips left."
+    },
+    {
+     "name": "of",
+     "sig": "of: number",
+     "doc": "Sips it holds: hero.flask.of++ gives one more, a full one."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
      "doc": ""
     }
    ]
@@ -6954,6 +7015,13 @@
      "file": "engine/fx/fx.ts"
     },
     {
+     "name": "hook",
+     "sig": "hook(who: Entity, o?: HookOptions): Grapple",
+     "doc": "A hook on a rope that flies to posts, swings and pulls: g.hook(hero). g.hook.post([4, 6, 20]) hangs up a ring for it.",
+     "more": "HookCall",
+     "file": "engine/kit/hook.ts"
+    },
+    {
      "name": "hub",
      "sig": "hub: Hub",
      "doc": "The round that 52in1 plays with this game: g.hub.mode is undefined where the game was opened by itself.",
@@ -7365,6 +7433,12 @@
      "sig": "respawn(e: any)",
      "doc": "Puts a character back at the last g.checkpoint with full health.",
      "file": "engine/kit/combat.ts"
+    },
+    {
+     "name": "rest",
+     "sig": "rest(at: Place | Entity, o?: RestOptions): Rest",
+     "doc": "A place to rest: g.rest([4, 2], { name: 'Mill Bridge' }) builds a fire there, g.rest(shrine) makes one of a thing. It heals, fills hero.flask, keeps what was reached, and foes come back. Events: 'lit' and 'rest' (who, place).",
+     "file": "engine/kit/rest.ts"
     },
     {
      "name": "restart",
@@ -8106,6 +8180,92 @@
      "name": "worker",
      "sig": "worker: GPUComputePassEncoder",
      "doc": "Where the card works something out. It stays open for whoever comes next, until something else is recorded: to open and to close it takes longer than many a small work."
+    }
+   ]
+  },
+  "Grapple": {
+   "file": "engine/kit/hook.ts",
+   "doc": "A hook on a rope, as g.hook gives it.",
+   "members": [
+    {
+     "name": "action",
+     "sig": "action: string",
+     "doc": ""
+    },
+    {
+     "name": "beyond",
+     "sig": "beyond: Entity",
+     "doc": "The post ahead that is only just out of reach, while nothing is at hand: a few steps nearer, and it is the target."
+    },
+    {
+     "name": "carries",
+     "sig": "carries: boolean",
+     "doc": "Has it got hold of its owner?"
+    },
+    {
+     "name": "doing",
+     "sig": "doing: '' | 'out' | 'fly' | 'swing' | 'pull' | 'back'",
+     "doc": "What it does: '' nothing, 'out' it flies, 'fly' it takes him along, 'swing' he hangs on it, 'pull' it brings something, 'back' it comes home."
+    },
+    {
+     "name": "drop",
+     "sig": "drop()",
+     "doc": "Lets go. Whatever speed he has stays."
+    },
+    {
+     "name": "e",
+     "sig": "e: Nimble",
+     "doc": ""
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "False: nobody has it yet, and there is no button."
+    },
+    {
+     "name": "posts",
+     "sig": "posts: string[]",
+     "doc": ""
+    },
+    {
+     "name": "pulls",
+     "sig": "pulls: string[]",
+     "doc": ""
+    },
+    {
+     "name": "reach",
+     "sig": "reach: number",
+     "doc": "Metres it flies."
+    },
+    {
+     "name": "read",
+     "sig": "read(p: Player): boolean",
+     "doc": "Hears the buttons of whoever plays. True while they are its own."
+    },
+    {
+     "name": "ready",
+     "sig": "ready: boolean",
+     "doc": "Could it be thrown now?"
+    },
+    {
+     "name": "span",
+     "sig": "span: number",
+     "doc": ""
+    },
+    {
+     "name": "step",
+     "sig": "step(dt: number): boolean",
+     "doc": "One step. True while it moves the body, false when that goes on its own feet or falls."
+    },
+    {
+     "name": "target",
+     "sig": "target: Entity",
+     "doc": "What it would catch now."
+    },
+    {
+     "name": "throw",
+     "sig": "throw(at?: Entity): boolean",
+     "doc": "Throws it: at something, or where it goes by itself. False if it is not at hand."
     }
    ]
   },
@@ -8972,6 +9132,22 @@
     }
    ]
   },
+  "HookCall": {
+   "file": "engine/kit/hook.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "of",
+     "sig": "of(who: Entity): Grapple",
+     "doc": "What somebody has."
+    },
+    {
+     "name": "post",
+     "sig": "post(at: Place, o?: HookPostOptions): Entity",
+     "doc": "Something it holds fast on: a post on the ground, [x, z], or a ring in the air, [x, y, z]."
+    }
+   ]
+  },
   "Hud": {
    "file": "engine/ui/hud.ts",
    "doc": "The heads-up display of one player, or of everybody.",
@@ -9163,9 +9339,24 @@
      "doc": ""
     },
     {
+     "name": "leaves",
+     "sig": "leaves: string",
+     "doc": "What it leaves behind, such as 'burn'."
+    },
+    {
+     "name": "move",
+     "sig": "move: string",
+     "doc": "The move of a blow, such as 'heavy'."
+    },
+    {
      "name": "point",
      "sig": "point: Vector3",
      "doc": ""
+    },
+    {
+     "name": "push",
+     "sig": "push: number",
+     "doc": "How hard it pushes, in metres per second."
     },
     {
      "name": "soft",
@@ -9730,6 +9921,11 @@
      "name": "goTo",
      "sig": "goTo(to: Place, o?: GoOptions): Trip",
      "doc": ""
+    },
+    {
+     "name": "ground",
+     "sig": "ground(x: number, z: number, most: number): number",
+     "doc": "Metres of ground this way, up to so many. A step down is ground as far as it drops; whoever flies or swims needs none."
     },
     {
      "name": "h",
@@ -14168,6 +14364,47 @@
      "name": "stop",
      "sig": "stop()",
      "doc": "Ends what is being shown."
+    }
+   ]
+  },
+  "Rest": {
+   "file": "engine/kit/rest.ts",
+   "doc": "A place to rest, as g.rest() gives it.",
+   "members": [
+    {
+     "name": "entity",
+     "sig": "entity: Entity",
+     "doc": "What it stands on: the fire itself, or your thing."
+    },
+    {
+     "name": "light",
+     "sig": "light(who?: Entity, quiet?: boolean)",
+     "doc": "Lights it. quiet: as if it had always burnt."
+    },
+    {
+     "name": "lit",
+     "sig": "lit: boolean",
+     "doc": "Does it burn?"
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "out",
+     "sig": "out()",
+     "doc": "Puts it out: it can be lit again."
+    },
+    {
+     "name": "rest",
+     "sig": "rest(who: Entity): Promise<void>",
+     "doc": "Somebody rests here. Done when he is on his feet again."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": "Who sits there now."
     }
    ]
   },
@@ -18716,6 +18953,87 @@
     }
    ]
   },
+  "Ward": {
+   "file": "engine/kit/ward.ts",
+   "doc": "A shell that somebody wears, as e.ward() gives it.",
+   "members": [
+    {
+     "name": "blocks",
+     "sig": "blocks: number",
+     "doc": "Share of harm it keeps off."
+    },
+    {
+     "name": "break",
+     "sig": "break(by?: Entity)",
+     "doc": "Breaks it now, as the right blow would."
+    },
+    {
+     "name": "breaks",
+     "sig": "breaks: string[]",
+     "doc": ""
+    },
+    {
+     "name": "came",
+     "sig": "came: number",
+     "doc": ""
+    },
+    {
+     "name": "e",
+     "sig": "e: Entity",
+     "doc": ""
+    },
+    {
+     "name": "end",
+     "sig": "end()",
+     "doc": "Takes it away for good, without a word."
+    },
+    {
+     "name": "gone",
+     "sig": "gone: number",
+     "doc": ""
+    },
+    {
+     "name": "hit",
+     "sig": "hit: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "hitAt",
+     "sig": "hitAt: number",
+     "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Harm of the right kind it can still take."
+    },
+    {
+     "name": "mend",
+     "sig": "mend()",
+     "doc": "Makes it whole again."
+    },
+    {
+     "name": "most",
+     "sig": "most: number",
+     "doc": "Harm of the right kind it can take when it is whole."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "Is it there, and whole?"
+    },
+    {
+     "name": "takes",
+     "sig": "takes(kind?: string): boolean",
+     "doc": "Does this kind of blow break it?"
+    },
+    {
+     "name": "told",
+     "sig": "told: number",
+     "doc": ""
+    }
+   ]
+  },
   "Water": {
    "file": "engine/world/water.ts",
    "doc": "One body of water.",
@@ -22340,6 +22658,11 @@
      "type": "'fresh' | 'hurt'",
      "optional": true,
      "doc": "What foes who are still alive have when it goes on from here: 'fresh' health and the first phase of their fight (default), or what was left of them, 'hurt'. Each hears the event 'reset'."
+    },
+    "quiet": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Without a word, for what has changed at a place that was kept a moment ago: something bought there."
     }
    }
   },
@@ -24687,6 +25010,51 @@
     }
    }
   },
+  "FlaskOptions": {
+   "doc": "",
+   "props": {
+    "of": {
+     "type": "number",
+     "optional": true,
+     "doc": "Sips it holds. Default 3."
+    },
+    "heals": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health a sip gives. Default 40."
+    },
+    "action": {
+     "type": "string",
+     "optional": true,
+     "doc": "The action that drinks. Default 'flask'."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a sip takes. Halfway through it works; until then a blow or a roll ends it and the sip is kept. Default 1."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is called on its button. Default that of the action."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the drink."
+    },
+    "drunk": {
+     "type": "(who: any) => void",
+     "optional": true,
+     "doc": "Runs when a sip has worked."
+    }
+   }
+  },
   "FlatOptions": {
    "doc": "",
    "props": {
@@ -26832,6 +27200,86 @@
     }
    }
   },
+  "HookOptions": {
+   "doc": "",
+   "props": {
+    "reach": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it flies. Default 14."
+    },
+    "posts": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "What it holds fast on, so that it takes whoever threw it there: a tag, or several. Default 'post'; g.hook.post() makes such things."
+    },
+    "pulls": {
+     "type": "string | false | string[]",
+     "optional": true,
+     "doc": "What comes to whoever threw it: a tag, or several. What is too heavy stays, and he goes there. Default ['crate', 'enemy', 'pickup']; false for nothing."
+    },
+    "action": {
+     "type": "string",
+     "optional": true,
+     "doc": "The action that throws it. Default 'hook'."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second at which it takes him along. Default 19."
+    },
+    "damage": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health it takes from somebody it catches. Default 4."
+    },
+    "swing": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Swings on what hangs in the open for as long as the button is held. Default true; false always flies on."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between two throws. Default 0.15."
+    },
+    "on": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "False: they do not have it yet. Give it later with hook.on = true."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the rope."
+    },
+    "model": {
+     "type": "Held",
+     "optional": true,
+     "doc": "What flies at its end: a library model, or one of your own, with its point along +Z. Default an iron claw."
+    }
+   }
+  },
+  "HookPostOptions": {
+   "doc": "",
+   "props": {
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres tall, for one that stands on the ground. Default 2.4."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of its band, or of its light. Default a warm orange."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "HowtoCardOptions": {
    "doc": "",
    "props": {
@@ -27588,6 +28036,16 @@
      "type": "string",
      "optional": true,
      "doc": "A name such as 'fire', for your own rules."
+    },
+    "move": {
+     "type": "string",
+     "optional": true,
+     "doc": "The move it was struck with, such as 'heavy'."
+    },
+    "leaves": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the blow leaves behind, such as 'burn': shells that only fire breaks ask for it."
     },
     "crit": {
      "type": "boolean",
@@ -30423,7 +30881,7 @@
     "every": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds until it can be used again."
+     "doc": "Seconds until it can be used again. Infinity: what is used up does not come back by itself, only with kit.slam.reset()."
     },
     "stock": {
      "type": "number",
@@ -30444,6 +30902,11 @@
      "type": "() => boolean | string",
      "optional": true,
      "doc": "Can it be used now? False, or the reason why not, which is shown: () => s.mana >= 20 || 'Not enough mana'."
+    },
+    "spent": {
+     "type": "string",
+     "optional": true,
+     "doc": "Said when it is asked for and no use is left: 'Rest at a fire to fill it'."
     },
     "on": {
      "type": "boolean",
@@ -32239,6 +32702,126 @@
      "type": "'good' | 'warn' | 'bad' | 'total'",
      "optional": true,
      "doc": "Colours it and gives it a sound. 'total' is the big last line."
+    }
+   }
+  },
+  "RestFlameOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is a fire 1.3 m high. Default 0.8."
+    },
+    "up": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres over the foot of the thing. Default: on top of it."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb. Default the colour of a wood fire."
+    }
+   }
+  },
+  "RestOptions": {
+   "doc": "",
+   "props": {
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the place is called: shown when its fire is lit, in the list of places and beside Continue on the title."
+    },
+    "lit": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Does it burn already? Default false: whoever comes first lights it."
+    },
+    "heals": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Health it gives back: all of it (default), so much, or none (false)."
+    },
+    "foes": {
+     "type": "string | boolean | (() => void)",
+     "optional": true,
+     "doc": "Who comes back while somebody rests. Default true: all foes with a mind who have fallen, but no boss, nobody tagged 'once' and nobody from g.waves; the others go home. A tag: only those. A function: it sets them up itself. false: nobody."
+    },
+    "saves": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Everything is kept here, so that \"Try again\" goes on from this place. Default true."
+    },
+    "upgrades": {
+     "type": "RestUpgradeOptions[]",
+     "optional": true,
+     "doc": "What can be bought here."
+    },
+    "money": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is paid with, a number in g.state by its name: 'shards' is g.state.shards."
+    },
+    "travel": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "One can go from here to other places that burn. Default false."
+    },
+    "flame": {
+     "type": "false | RestFlameOptions",
+     "optional": true,
+     "doc": "Its flames, or false for a bed or a bench."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "On the button, once it burns. Default 'Rest'."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from which it can be used. Default 2.6."
+    },
+    "run": {
+     "type": "(who: any, rest: Rest) => void",
+     "optional": true,
+     "doc": "Runs after every rest."
+    }
+   }
+  },
+  "RestUpgradeOptions": {
+   "doc": "",
+   "props": {
+    "id": {
+     "type": "string",
+     "optional": false,
+     "doc": "Its level is kept as g.state.upgrades[id]."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Default: the id."
+    },
+    "text": {
+     "type": "string | ((level: number) => string)",
+     "optional": true,
+     "doc": "What the next level does, in one line, or (level) => a line."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "cost": {
+     "type": "number | number[]",
+     "optional": true,
+     "doc": "What it costs. A list makes as many levels: [10, 25, 60]."
+    },
+    "run": {
+     "type": "(who: any, level: number) => void",
+     "optional": false,
+     "doc": "Makes it so. level: how far it has come, from 1. It runs again when somebody goes on from a checkpoint, so set values and do not add to them: (who, level) => { who.maxHp = 100 + 25 * level }."
     }
    }
   },
@@ -37339,6 +37922,51 @@
     }
    }
   },
+  "WardOptions": {
+   "doc": "",
+   "props": {
+    "blocks": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of all harm that it keeps off, and of the push. Default 0.8; 1 lets nothing through."
+    },
+    "breaks": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": "What breaks it: the kind of a blow, or several. 'fire' (also what burns or explodes), 'ice', 'poison', 'heavy', 'blast', 'shot', 'stomp', 'pound', 'thrown', 'hook', 'parry', or a kind of your own. Left out: any blow, once it has taken enough."
+    },
+    "holds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Harm of that kind it takes until it breaks. Default: the first such blow breaks it; 40 where any blow does."
+    },
+    "back": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds after which it is there again. Default: never."
+    },
+    "daze": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds for which whoever wore it stands dazed. Default 1.6."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Default goes by what breaks it: pale blue against fire, ember against ice, sand against heavy blows."
+    },
+    "say": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "What players read when a blow does nothing, false for nothing. Default says what breaks it, for a kind of your own that something else is needed."
+    },
+    "broken": {
+     "type": "(who: any, by?: any) => void",
+     "optional": true,
+     "doc": "Runs when it breaks. The event 'ward' comes as well, also when it is there again."
+    }
+   }
+  },
   "WaterOptions": {
    "doc": "",
    "props": {
@@ -37971,7 +38599,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'wall' | 'glide' | 'pound' | 'slide' | 'swim' | 'rope' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
+   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'wall' | 'glide' | 'pound' | 'slide' | 'swing' | 'swim' | 'rope' | 'hook' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -38575,6 +39203,10 @@
   "letGo": {
    "sig": "letGo(s: Seat): void",
    "doc": "Whoever dies in it falls out beside it, and whoever is no longer in the world leaves it empty. Either way nobody steers it any more."
+  },
+  "nameOf": {
+   "sig": "nameOf: (l: Leaves) => StatusName",
+   "doc": "What a blow leaves behind, by its name."
   },
   "noise2": {
    "sig": "noise2(x: number, y: number, seed?: number): number",

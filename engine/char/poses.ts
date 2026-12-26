@@ -42,6 +42,16 @@ const MADE: Record<string, Def> = {
     hips: [0, 0, 0.06 * b.hip * wave(u)], body: [0.12 + 0.05 * wave(u), 0, 0], chest: [0, 0, 0], head: [-0.05, 0, 0], L: [b.wide * 0.9, b.sh + b.arm * 0.95, 0.05 * b.arm, 1], R: [-b.wide * 0.9, b.sh + b.arm * 0.95, -0.05 * b.arm, 1], eL: [1, 0, 0], eR: [-1, 0, 0],
     l: [b.wide * 0.5, b.hip * 0.16, b.hip * (-0.2 + 0.1 * wave(u, 1, 0.2))], r: [-b.wide * 0.5, b.hip * 0.05, b.hip * (-0.08 + 0.12 * wave(u, 1, 0.3))], fl: [0.6, 0, 0], fr: [0.6, 0, 0],
   }) },
+  // On the rope of a hook: one arm after it, the other and the legs trail.
+  hook_fly: { dur: 0.9, loop: true, face: 'effort', at: (b, u) => ({
+    hips: [0, 0.02 * b.hip * wave(u, 2), 0], body: [0.62, 0.1, 0.04 * wave(u)], chest: [0.36, 0.42, 0], head: [-0.12, 0.05, 0], R: [-0.1, 0.8, 0.62], L: [0.42, -0.42 + 0.05 * wave(u, 2), -0.62], eR: [-1, 0, -0.3], eL: [1, 0.2, -0.4],
+    l: [b.wide * 0.45, b.hip * (0.42 + 0.03 * wave(u, 2)), b.hip * -0.34], r: [-b.wide * 0.4, b.hip * (0.16 + 0.03 * wave(u, 2, 0.4)), b.hip * -0.72], fl: [1.1, 0, 0], fr: [1.2, 0, 0], kl: [0.4, 0, 1], kr: [-0.2, 0, 1],
+  }) },
+  // Hangs by both hands and lets the legs go with the swing.
+  swing_hang: { dur: 1.7, loop: true, at: (b, u) => ({
+    hips: [0, 0, 0.05 * b.hip * wave(u)], body: [0.06, 0.08, 0], chest: [0.02, 0.3, 0], head: [-0.1, 0, 0], R: [-b.wide * 0.18, b.sh + b.arm * 0.99, 0.06 * b.arm, 1], L: [b.wide * 0.22, b.sh + b.arm * 0.8, 0.1 * b.arm, 1], eR: [-1, 0, 0.2], eL: [1, 0, 0.3],
+    l: [b.wide * 0.4, b.hip * 0.3, b.hip * (0.34 + 0.08 * wave(u, 1, 0.2))], r: [-b.wide * 0.4, b.hip * 0.08, b.hip * (0.12 + 0.1 * wave(u, 1, 0.3))], fl: [0.7, 0, 0], fr: [0.8, 0, 0],
+  }) },
   // Both hands on a strap before its face: for those whose arms do not reach past their head.
   zip_hang: { dur: 1.6, loop: true, at: (b, u) => ({
     hips: [0, 0, 0.05 * b.hip * wave(u)], body: [0.3 + 0.06 * wave(u), 0, 0], chest: [0.08, 0, 0.05 * wave(u)], head: [-0.1, 0, 0], L: [b.wide * 0.16, b.sh + b.arm * 0.5, b.arm * 0.95, 1], R: [-b.wide * 0.16, b.sh + b.arm * 0.36, b.arm * 0.95, 1], eL: [1, -0.4, 0], eR: [-1, -0.4, 0],

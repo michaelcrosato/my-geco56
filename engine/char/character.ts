@@ -66,7 +66,7 @@ export interface PlayOptions {
 /** Fallbacks when a skeleton has no such move. */
 const INSTEAD: Record<string, string[]> = {
   idle_alert: ['idle'], sprint: ['run'], run: ['walk'], walk: ['run'], back: ['walk', 'run'], strafe_left: ['walk', 'run'], strafe_right: ['walk', 'run'], crouch: ['idle'], crouch_walk: ['walk'], jump: ['fall', 'idle'], fall: ['jump', 'idle'], land: [], roll: ['dodge'], dodge: ['roll'], attack2: ['attack'], attack3: ['attack2', 'attack'], heavy: ['attack3', 'attack'], punch: ['attack'], punch2: ['punch', 'attack'], spin: ['heavy', 'attack'], stab: ['attack'], dash_attack: ['attack3', 'attack'], kick: ['punch', 'attack'],
-  hit_big: ['hit'], knockdown: ['die'], die2: ['die'], stun: ['idle'], swim: ['walk'], swim_idle: ['idle'], climb: ['walk'], climb_idle: ['climb', 'idle'], ledge_hang: ['glide', 'climb_idle'], ledge_up: ['climb_up', 'jump'], rope_hang: ['glide', 'climb_idle'], zip_hang: ['rope_hang'], wall_slide: ['climb_idle'], rail_stand: ['crouch'], pound: ['slide_loop'], pound_tuck: ['slide_loop'], pound_land: ['land'], glide: ['fall'], slide_loop: ['crouch', 'idle'], carry: ['walk'], push: ['walk'], cast_big: ['cast'], shoot: ['cast', 'attack'], rifle_shoot: ['shoot'], rifle_aim: ['aim'], bow_shoot: ['shoot'], throw: ['attack'], block: ['idle_alert', 'idle'], cheer: ['wave'], dance2: ['dance'], zombie_walk: ['walk'], zombie_idle: ['idle'], zombie_attack: ['attack'],
+  hit_big: ['hit'], knockdown: ['die'], die2: ['die'], stun: ['idle'], swim: ['walk'], swim_idle: ['idle'], climb: ['walk'], climb_idle: ['climb', 'idle'], ledge_hang: ['glide', 'climb_idle'], ledge_up: ['climb_up', 'jump'], rope_hang: ['glide', 'climb_idle'], zip_hang: ['rope_hang'], hook_fly: ['glide', 'fall'], swing_hang: ['rope_hang', 'glide'], wall_slide: ['climb_idle'], rail_stand: ['crouch'], pound: ['slide_loop'], pound_tuck: ['slide_loop'], pound_land: ['land'], glide: ['fall'], slide_loop: ['crouch', 'idle'], carry: ['walk'], push: ['walk'], cast_big: ['cast'], shoot: ['cast', 'attack'], rifle_shoot: ['shoot'], rifle_aim: ['aim'], bow_shoot: ['shoot'], throw: ['attack'], block: ['idle_alert', 'idle'], cheer: ['wave'], dance2: ['dance'], zombie_walk: ['walk'], zombie_idle: ['idle'], zombie_attack: ['attack'],
 }
 /** Finds the shared names among a model's own clip names. */
 const OWN: [string, RegExp][] = [['idle', /idle|stand|breath/i], ['walk', /walk/i], ['run', /run|gallop|sprint|trot/i], ['jump', /jump/i], ['fall', /fall|air/i], ['attack', /attack|bite|punch|headbutt|slash|weapon/i], ['hit', /hit|hurt|damage|rec[ei]+ve/i], ['die', /death|die|dead/i], ['fly', /fly|flap/i], ['swim', /swim/i], ['dance', /dance/i], ['yes', /yes/i], ['no', /^no$/i], ['wave', /wave/i], ['cast', /cast|spell/i], ['roar', /roar|howl/i]]
@@ -212,7 +212,7 @@ export class Character extends Entity {
   get grounded() { return this.mover.grounded }
   /** Flat speed in metres per second. */
   get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
-  /** What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …. */
+  /** What it is doing: 'run', 'jump', 'wall', 'swing' …. */
   get doing() { return this.skills.doing }
   // By the names of the new moves (motion/law.ts). Hidden from the docs until the new rules know them all.
   /** @internal Does a move, for real and not only to be seen: true if it ran to its end. */ do(move: string, at?: Entity): Promise<boolean> { return this._rules.do?.(move, at) ?? Promise.resolve(false) }

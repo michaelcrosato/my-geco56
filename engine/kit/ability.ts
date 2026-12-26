@@ -17,7 +17,7 @@ export type { AimOptions } from './ability/aim'
 export interface PlayerAbilityOptions {
   /** Does it. at: where it was aimed, without aim where whoever does it stands. power: how far it was wound up, 0 to 1; without charge 1. */
   run: (at: Vector3, power: number, who: any) => unknown
-  /** Seconds until it can be used again. */
+  /** Seconds until it can be used again. Infinity: what is used up does not come back by itself, only with kit.slam.reset(). */
   every?: number
   /** How many uses are kept: each takes those seconds to come back. Default 1. */
   stock?: number
@@ -27,6 +27,8 @@ export interface PlayerAbilityOptions {
   charge?: number
   /** Can it be used now? False, or the reason why not, which is shown: () => s.mana >= 20 || 'Not enough mana'. */
   when?: () => boolean | string
+  /** Said when it is asked for and no use is left: 'Rest at a fire to fill it'. */
+  spent?: string
   /** False: whoever plays does not have it yet, and there is no button. Give it later with kit.slam.on = true. */
   on?: boolean
   /** Icon of its button. Default that of the action. */
@@ -61,7 +63,7 @@ export class PlayerAbility {
   /** Uses that are there now. */ stock: number
   /** How far it is wound up just now, 0 to 1. */ charge = 0
   /** @internal when it was asked for and could not be given yet; how often it was used; what may said on this step */ want = -9; uses = 0; can: boolean | string = true; /** @internal why it was refused last */ why = ''; /** @internal how far a finger pulls its mark, and out of whom if not of whoever does it */ pull?: { reach: number; from?: Entity }
-  /** @internal */ readonly most: number
+  /** @internal how many are kept */ most: number
   constructor(/** @internal */ readonly of: Caster, readonly name: string, readonly o: PlayerAbilityOptions) { this.on = o.on !== false; this.stock = this.most = Math.max(1, Math.round(o.stock ?? 1)) }
   /** Could it be used now? */
   get ready(): boolean { return this.on && this.stock > 0 && this.may === true }
@@ -108,7 +110,7 @@ export class Caster {
     if (g.demo || g.over) return
     for (const a of this.list.values()) {
       if (now - a.want > 0.25 || !a.on) continue; if (a.stock < 1 ? a.left < 0.25 : !this.able) continue // a moment early is early enough
-      const may = a.may; if (a.stock < 1 || may !== true) { a.want = -9; this.refuse(a, typeof may === 'string' ? may : ''); continue } a.want = -9; this.begin(a); return
+      const may = a.may; if (a.stock < 1 || may !== true) { a.want = -9; this.refuse(a, typeof may === 'string' ? may : a.stock < 1 ? a.o.spent ?? '' : ''); continue } a.want = -9; this.begin(a); return
     }
   }
   private begin(a: PlayerAbility) {

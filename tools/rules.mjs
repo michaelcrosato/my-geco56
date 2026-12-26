@@ -13,7 +13,7 @@ import { ROOT } from './build.mjs'
 const LOOKS = new RegExp(`^engine/(${[
   'gpu/', 'render/', 'audio/', 'ui/', 'input/', 'net/', 'generated/', 'fx/', 'core/(loading|device|save|assets|time)[.]ts',
   'kit/(cues|dread|view|arms|sheet|plan|inside)[.]ts', // marks and sounds of danger, dizziness, the hands before the eyes, paper, the inside of a hiding place
-  'kit/garage/', 'kit/(rhythm|race|battle)/hud[.]ts', 'kit/town/display[.]ts', 'char/(veil|perch)[.]ts', 'char/motion/(show-today|clips|gaits|stances|pose|join|poser|limbs|springs|habits)[.]ts', 'world/sky/(weather|heavens)[.]ts', 'world/level/(fit|mesh|doors)[.]ts',
+  'kit/garage/', 'kit/hook/(show|line)[.]ts', 'kit/(ward/shell|flask/bottle|rest/dusk)[.]ts', 'kit/(rhythm|race|battle)/hud[.]ts', 'kit/town/display[.]ts', 'char/(veil|perch)[.]ts', 'char/motion/(show-today|clips|gaits|stances|pose|join|poser|limbs|springs|habits)[.]ts', 'world/sky/(weather|heavens)[.]ts', 'world/level/(fit|mesh|doors)[.]ts',
 ].join('|')})`)
 /** In the motion system a file is either a look or a rule: whatever LOOKS does not name there is one, with every function in it. */
 const MOTION = /^engine\/char\/motion\//, isLook = (file) => MOTION.test(file) && LOOKS.test(file), isRule = (file) => MOTION.test(file) && !LOOKS.test(file)

@@ -294,7 +294,7 @@ export class CameraRig {
     if (this.mode === 'rail' && this.track) { this.ride(dt, at, h, T instanceof Entity ? speed : 0, lag, fov); return }
     // Seen from the side, small jumps leave the picture alone: it rises when the hero has landed higher up, and at once only when he leaves its middle.
     if (this.mode === 'side' && T instanceof Entity) {
-      const on = (T as any).grounded !== false || ['climb', 'rope', 'hang', 'rail', 'zip'].includes((T as any).doing), up = o.slack ?? 1.9, d = foot - this.level; if (this.fresh || Math.abs(d) > 14) this.level = foot
+      const on = (T as any).grounded !== false || ['climb', 'rope', 'hang', 'rail', 'zip', 'hook', 'swing'].includes((T as any).doing), up = o.slack ?? 1.9, d = foot - this.level; if (this.fresh || Math.abs(d) > 14) this.level = foot
       else if (on) this.level += d * (1 - Math.exp(-4.2 * dt)); else if (d > up) this.level += (d - up) * (1 - Math.exp(-9 * dt)); else if (d < -0.4) this.level += (d + 0.4) * (1 - Math.exp(-10 * dt))
       this.look1 = damp(this.look1, !on && T.vel.y < -9 ? clamp((T.vel.y + 9) * 0.16, -2.4, 0) : 0, 3, dt); at.y = this.level + this.look1
     }
