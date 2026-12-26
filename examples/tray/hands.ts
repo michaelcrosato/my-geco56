@@ -25,7 +25,7 @@ export class Hands {
 
   constructor(private readonly g: Game, private readonly two: boolean, readonly onPause: () => void) {
     const stop = new AbortController(), on = { signal: stop.signal }
-    this.last = g.ui.touch ? 'touch' : 'mouse'
+    this.last = g.player.device === 'gamepad' ? 'pad0' : g.ui.touch ? 'touch' : 'mouse'      // the engine knows what pressed the button of our title
     addEventListener('keydown', (e) => {
       if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat && !g.ui.busy) onPause(); return }
       if (KEYS[e.code]) { this.keys.add(e.code); this.last = 'keys'; e.preventDefault() }
