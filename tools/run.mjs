@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import fs from 'node:fs'
 import { buildGame, ROOT, UsageError } from './build.mjs'
-import { browser } from './browser.mjs'
+import { browser, died } from './browser.mjs'
 import { size } from './parts.mjs'
 import { fits } from './room.mjs'
 import { openPlay, printProblems } from './session.mjs'
@@ -77,10 +77,8 @@ export async function pool(jobs, fn, told, most) {
 }
 /** Does a job, and once more if its page has died: that is the machine's fault, not the game's. fn gives { r } with what the pilot said. */
 export async function again(fn) { const x = await fn(); return x.r?.crashed ? fn() : x }
-/** The same for a job that throws. If it dies again, either the machine or the game is to blame, and nobody can say which. */
-export async function twice(fn, fix = 'Close other games and run the command again. If the page dies once more, look for a loop that fills a list, or for something large that is made in every step.') {
-  for (let n = 0; ; n++) try { return await fn() } catch (e) { if (!e.crashed && !/crashed|has been closed/i.test(e.message)) throw e; if (n) throw new UsageError('The page died twice: this machine has run out of memory, or the game takes more and more of it.', fix) }
-}
+/** The same for a job that throws. */
+export async function twice(fn, fix) { for (let n = 0; ; n++) try { return await fn() } catch (e) { if (!e.crashed && !/crashed|has been closed/i.test(e.message)) throw e; if (n) throw died(fix) } }
 /** Opens a game, or says why it did not start. */
 export async function need(built, o) {
   const s = await openPlay(built, o); if (s.state === 'ready') return s

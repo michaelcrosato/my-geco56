@@ -6,7 +6,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { buildGame, findGame, ROOT, whole } from '../tools/build.mjs'
-import { candidates, closeBrowser, openGame, unwilling } from '../tools/browser.mjs'
+import { browser, candidates, closeBrowser, openGame, unwilling } from '../tools/browser.mjs'
 import { unseenPlay } from '../tools/check.mjs'
 import { plain } from '../tools/config.mjs'
 import { refused } from '../tools/run.mjs'
@@ -65,4 +65,12 @@ test('what a game says of itself may go in circles: levels that know the next on
 })
 test('shot answers a question about g, and ends when the game does not', async () => {
   const { out, code } = await geco('shot', make(game('  g.after(3, () => { for (let i = 1; i > 0; i = i % 9 + 1); })')), '--at', '1,5', '--eval', 'g.time.toFixed(1)', '--quality', 'low', '--limit', '2'); assert.equal(code, 1, out); assert.match(out, /^1\.0$/m); assert.match(out, /ERROR: Between 1 and 5 s it stopped at .*main\.ts:4[\s\S]*an endless loop/); assert.match(out, /shot\.jpg/)
+})
+test('a page that dies at its start is opened once more while the others play on; if it dies again nobody takes the machine for the game, nor the game for the machine', async () => {
+  const b = await browser(), was = b.newContext, game1 = await buildGame(findGame(make(game('')))), o = { sees: false, tool: { scene: 'play' } }, a = await openGame(game1, o); let dies = 1, opened = 0
+  b.newContext = async (x) => { const ctx = await was.call(b, x); opened++; if (dies-- > 0) ctx.on('page', async (p) => { void (await ctx.newCDPSession(p)).send('Page.crash').catch(() => {}) }); return ctx }
+  try {
+    const s = await openGame(game1, o); assert.equal(s.state, 'ready'); assert.equal(opened, 2); await s.close(); dies = 2; await assert.rejects(openGame(game1, o), /The page died twice: this machine has run out of memory, or the game takes more[\s\S]*Fix:/); assert.equal(opened, 4)
+    assert.equal(await a.page.evaluate(() => window.__geco.ready), true, 'the first is still there')
+  } finally { b.newContext = was; await a.close() }
 })

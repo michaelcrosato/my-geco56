@@ -137,11 +137,11 @@ export const untidy = (sel) => {
 }
 /** Pictures of the loading screen, halfway through the file, for ./geco tour; bad: what is wrong with its texts. */
 export async function loadingShots(b, devices, query = '') {
-  const { DEVICES, browser } = await import('./browser.mjs'), { pathToFileURL } = await import('node:url'), out = []
+  const { DEVICES, browser, patience } = await import('./browser.mjs'), { pathToFileURL } = await import('node:url'), out = []
   for (const device of devices) {
     const d = DEVICES[device], ctx = await (await browser()).newContext({ viewport: { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua })
     try {
-      const page = await ctx.newPage(); await page.addInitScript(() => { window.__GECO_TOOL = { still: true } }); await page.goto(pathToFileURL(b.file).href + query, { waitUntil: 'load' })
+      const page = await ctx.newPage(); page.setDefaultTimeout(await patience(60000)); await page.addInitScript(() => { window.__GECO_TOOL = { still: true } }); await page.goto(pathToFileURL(b.file).href + query, { waitUntil: 'load' })
       await page.evaluate(async () => { const el = document.getElementById('geco-load'), k = `font:${el?.dataset.font}`, m = JSON.parse(document.getElementById('geco-manifest').textContent)[k], s = document.querySelector(`script[data-asset="${k}"]`); if (m && s) { const f = new FontFace(m.family ?? el.dataset.font, Uint8Array.from(atob(s.textContent), (c) => c.charCodeAt(0)), { weight: m.weight ?? '400' }); document.fonts.add(await f.load()); __gecoLoad.font(f.family) } await new Promise((r) => setTimeout(r, 700)) })
       out.push({ png: await page.screenshot(), label: `${devices.length > 1 ? device + ' ' : ''}loading`, bad: await page.evaluate(untidy, '#geco-load') })
     } finally { await ctx.close() }

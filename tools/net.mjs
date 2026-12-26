@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { buildGame, findGame, UsageError, ROOT } from './build.mjs'
-import { browser, closeBrowser, mapStack, newWindow, roomy, unseen } from './browser.mjs'
+import { browser, closeBrowser, mapStack, newWindow, patience, roomy, unseen } from './browser.mjs'
 
 const PAGES = [ // Machines that differ in everything the rules must not depend on.
   { name: 'Ann', size: [960, 540], quality: 'high', fps: 60 }, { name: 'Bob', size: [390, 844], quality: 'low', fps: 30, hand: 'touch' }, { name: 'Cy', size: [1280, 720], quality: 'medium', fps: 47, hand: 'gamepad' }, { name: 'Dee', size: [640, 360], quality: 'low', fps: 60 },
@@ -53,7 +53,7 @@ export async function net(name, flags = {}) {
       const beat = (now) => { left += now - last; last = now; if (left >= 1000 / fps) { left = Math.min(left - 1000 / fps, 30); for (const f of due.splice(0)) f(now) } raf(beat) }; raf(beat)
     }, [{ quality: o.quality, mute: true, net: { where, sim, keep: true } }, o.fps])
     await p.addInitScript({ content: script }); await p.goto(pathToFileURL(built.file).href, { waitUntil: 'commit' })
-    const ok = await p.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: 60000 }).then((h) => h.jsonValue(), () => 'no start')
+    const ok = await p.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: await patience(60000) }).then((h) => h.jsonValue(), () => 'no start')
     const x = pages[nr] = { ...o, p, log, open: true, status: () => p.evaluate(() => window.__geco_net.status()) }
     if (ok !== 'ready') { const r = await problems([x]); throw new UsageError(`The game does not start.\n${r.join('\n') || log.map((l) => l.text).join('\n')}`, `See ./geco check ${game.name}`) }
     await p.evaluate(([n, seed, hand]) => { window.__geco_net.install(); window.__geco.g.net.name = n; window.__geco_net.drive(seed, hand) }, [o.name, nr * 7919 + 7932, o.hand]); return x

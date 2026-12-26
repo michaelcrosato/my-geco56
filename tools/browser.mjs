@@ -139,12 +139,18 @@ function missed(url) {
   const file = url.startsWith('file:'), name = decodeURIComponent(url.split(/[?#]/)[0].split('/').pop()), ext = path.extname(name).slice(1).toLowerCase(), by = TAKES.find(([k]) => k.test(ext))?.[1](path.basename(name, path.extname(name)))
   return { level: file ? 'error' : 'warn', count: 1, text: `The game loads ${file ? `${name} from beside its page: a finished game is one file, and nothing lies beside it` : `${url.slice(0, 120)}: without a network, and on sites that forbid it, that part is missing`}.\n  Fix: put ${ext ? 'the file' : 'what it needs'} into the folder assets of the game, which is packed${by ? `, and take it by its name: ${by}` : ''}. See: ./geco docs engine` }
 }
-/** Opens a built game, held still so the tools decide when time passes. Tries again once if the browser itself fails. */
-export async function openGame(built, o = {}) { try { return await open(built, o) } catch (e) { if (over || !/closed|crashed|disconnected/i.test(String(e?.message))) throw e; await closeBrowser().catch(() => {}); return open(built, o) } }
-async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false, sees = true, blind = false } = {}) {
+/** Opens a built game, held still so the tools decide when time passes. A page that dies at its start is opened once more, in another browser only if that is gone as well: the others in it play on. */
+export async function openGame(built, o = {}) {
+  for (let n = 0; ; n++) { const mine = {}; try { return await open(built, o, mine) } catch (e) {
+    await mine.ctx?.close().catch(() => {}); if (over || !/closed|crashed|disconnected/i.test(String(e?.message))) throw e; if (n) throw died(); if (!(await browser().catch(() => undefined))?.isConnected()) await closeBrowser().catch(() => {})
+  } }
+}
+/** What to say when a page has died and was tried once more: either the machine or the game is to blame, and nobody can tell which. */
+export const died = (fix = 'Close other games and run the command again. If the page dies once more, look for a loop that fills a list, or for something large that is made in every step.') => new UsageError('The page died twice: this machine has run out of memory, or the game takes more and more of it.', fix)
+async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false, sees = true, blind = false }, mine) {
   const d = DEVICES[device]; if (!d) throw new UsageError(`There is no device "${device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`)
   const b = await browser(), ctx = await roomy(b, 1, built.file, { viewport: { width: size?.width ?? d.width, height: size?.height ?? d.height }, deviceScaleFactor: size?.dpr ?? d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, reducedMotion: 'no-preference' })
-  opened.set(ctx, performance.now()); ctx.on('close', () => opened.delete(ctx)); const page = await ctx.newPage(), log = [], complaints = []; page.setDefaultTimeout(await patience(30000)); if (blind || !sees) await unseen(page, blind)
+  mine.ctx = ctx; opened.set(ctx, performance.now()); ctx.on('close', () => opened.delete(ctx)); const page = await ctx.newPage(), log = [], complaints = []; page.setDefaultTimeout(await patience(30000)); if (blind || !sees) await unseen(page, blind)
   const spy = live ? null : await ctx.newCDPSession(page), files = new Map(); spy?.on('Debugger.scriptParsed', (e) => { files.set(e.scriptId, e.url) }); await spy?.send('Debugger.enable', { maxScriptsCacheSize: 0 }) // so that an endless loop can be stopped and found
   page.on('console', (m) => { const t = m.type(); if (t === 'log' || t === 'info') log.push(m.text()); else if ((t === 'error' || t === 'warning') && !/GL Driver Message \(OpenGL, Performance|extension not supported/.test(m.text())) complaints.push(m.text().slice(0, 600)) }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + (e.stack ?? e.message))); const loads = new Set(); elsewhere(page, built.file, (u) => loads.add(u))
   const cat = loadCatalog(), catalog = { ...Object.fromEntries(cat.kinds.map((k) => [k, cat.names(k)])), icon: Object.keys(cat.icons) }

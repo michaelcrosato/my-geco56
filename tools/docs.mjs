@@ -148,7 +148,7 @@ function field(q) {
 /** Names that belong to three.js. */
 const isThree = (x) => /^(THREE\.)?[A-Z]\w+$/.test(x) && new RegExp(`^class ${x.replace('THREE.', '')}\\b`, 'm').test(fs.readFileSync(path.join(ROOT, 'node_modules/three/build/three.core.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'node_modules/three/build/three.module.js'), 'utf8'))
 function answer(name, done) {
-  const a = api(), q = name.replace(/\(.*$/, '').replace(/[;,.]+$/, '').replace(/^(?:docs\/)?(\w+)\.md$/, '$1')
+  const a = api(), q = name.replace(/\(.*$/, '').replace(/\[[^\]]*\]|[!?]/g, '') /* g.players[0]!.input */.replace(/[;,.]+$/, '').replace(/^(?:docs\/)?(\w+)\.md$/, '$1')
   if (q === 'g' || q === 'Game') return index()
   if (/^(game|GameOptions|options|config|GameConfig)$/i.test(q)) return optionList('GameConfig', done)
   const lower = q === q.toLowerCase(), page = topics().find((t) => t.name === q.toLowerCase())
