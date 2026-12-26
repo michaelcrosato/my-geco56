@@ -2,7 +2,7 @@
 // can get there, he takes a step or two towards it while the stick rests, and what it does follows when they are on it.
 import { Quaternion, Vector3, type Object3D } from 'three'
 import type { Entity } from '../../core/entity'
-import { clamp, yawOf } from '../../core/math'
+import { clamp, wrapAngle, yawOf } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Door } from '../../world/level/doors'
 import { Prop } from '../../world/props'
@@ -18,7 +18,7 @@ export interface Use { how?: How; /** The game has said how: then the part under
 
 export class Work {
   readonly how: How; /** Where his hands go: found anew from where he is until they set out. A seat has none. */ spot!: Spot
-  /** Seconds since the press, and when his hands set out for it. */ t = 0; out = -1; /** How long they are on their way. */ way = 0.16; /** Metres over the ground from which they get there: how near one comes to it. */ near = 0; /** Seconds that he has stood before it. */ still = 0
+  /** The way he still has to turn to. */ turn?: number; /** Seconds since the press, and when his hands set out for it. */ t = 0; out = -1; /** How long they are on their way. */ way = 0.16; /** Metres over the ground from which they get there: how near one comes to it. */ near = 0; /** Seconds that he has stood before it. */ still = 0
   /** Of what takes a while: how far it has come, 0 to 1, and the step on which the button was last held. */ got = 0; held = -1
   /** Has it done what it does? */ over = false; /** Share of his speed that it leaves to his legs, if that is not what its move says. */ legs?: number; /** The hands that he has on it. */ readonly limbs: LimbName[] = []
   /** The part that moves under his hands, if the game says how it is worked, and how it stood. */ private part?: { ob: Object3D; q: Quaternion; p: Vector3 }; private readonly turned = new Quaternion()
@@ -67,14 +67,14 @@ function swings(b: Body, w: Work, to: number): number {
 /** The move begins: he turns to it, and goes the last steps to it by himself while the stick rests. */
 export function comes(b: Body) {
   const w = b.work!; seek(b, w); b.now.t = 0; if (b.on !== 'ground' || b.pad.push > 0.15 || b.e.parent) return
-  const d = off(b, w), to = yawOf(_v.x - b.pos.x, _v.z - b.pos.z), { e } = w, back = _q.copy(e.quat).invert(), clear = e.actor || e.parent || 'latch' in e ? 0 : clearOf(e, _w.copy(_v).sub(e.pos).applyQuaternion(back), _p.set(-Math.sin(to), 0, -Math.cos(to)).applyQuaternion(back), b.r + 0.02), stand = Math.max(b.r + 0.06, (w.how === 'crank' ? 0.6 /* it goes round */ : 0.86) * reachOf(b, _v.y), clear, swings(b, w, to)); w.near = stand + 0.1; if (d > 0.12) b.yaw = to; const aside = w.how === 'crank' || w.how === 'lever' ? 0.1 * b.h : 0 /* his right shoulder before it: so it goes past him */; if ((d > stand + 0.1 || aside) && (b.flows || !b.steered)) b.lead = { x: _v.x - Math.sin(to) * stand + Math.cos(to) * aside, z: _v.z - Math.cos(to) * stand - Math.sin(to) * aside, yaw: to, t: TRY, on: e.parent && e }
+  const d = off(b, w), to = yawOf(_v.x - b.pos.x, _v.z - b.pos.z), { e } = w, back = _q.copy(e.quat).invert(), clear = e.actor || e.parent || 'latch' in e ? 0 : clearOf(e, _w.copy(_v).sub(e.pos).applyQuaternion(back), _p.set(-Math.sin(to), 0, -Math.cos(to)).applyQuaternion(back), b.r + 0.02), stand = Math.max(b.r + 0.06, (w.how === 'crank' ? 0.6 /* it goes round */ : 0.86) * reachOf(b, _v.y), clear, swings(b, w, to)); w.near = stand + 0.1; if (d > 0.12) { if (b.speed < 1 || Math.abs(wrapAngle(to - b.yaw)) < 0.6) b.yaw = to; else w.turn = to /* who runs past it turns as he gets there */ } const aside = w.how === 'crank' || w.how === 'lever' ? 0.1 * b.h : 0 /* his right shoulder before it: so it goes past him */; if ((d > stand + 0.1 || aside) && (b.flows || !b.steered)) b.lead = { x: _v.x - Math.sin(to) * stand + Math.cos(to) * aside, z: _v.z - Math.cos(to) * stand - Math.sin(to) * aside, yaw: to, t: TRY, on: e.parent && e }
 }
 /**
  * One step of it. False: his hands are not on it yet, and the time of the move stands still until they set out; true: they are. '': it is over.
  * first: the beat in which they take hold, when what it does begins.
  */
 export function onIt(b: Body, first: string): boolean | '' {
-  const w = b.work, l = b.now; if (!w || !w.e.alive && !w.over) return ''; w.t += STEP; if (w.t >= (w.o.own ? TRY : SOON) - 1e-6 || !b.flows) w.does()
+  const w = b.work, l = b.now; if (!w || !w.e.alive && !w.over) return ''; w.t += STEP; if (w.turn !== undefined && !b.lead && b.pad.push < 0.15) { const a = wrapAngle(w.turn - b.yaw), s = 14 * STEP; b.yaw += clamp(a, -s, s); if (Math.abs(a) <= s) w.turn = undefined } if (w.t >= (w.o.own ? TRY : SOON) - 1e-6 || !b.flows) w.does()
   if (w.out < 0) {
     if (!w.e.alive) return ''; l.t = 0; if (w.t > STEP * 1.5 && b.speed > 0.5) seek(b, w); const d = off(b, w), far = Math.max(w.near, 0.94 * reachOf(b, _v.y, true)); w.way = clamp(WAY[0] + WAY[2] * Math.abs(_v.y - b.pos.y - 0.75 * b.shoulder) * 1.78 / b.h, WAY[0], WAY[1]); if (l.x.m.beats?.reach) l.stretch = 1
     if (d > far + b.speed * w.way * 0.85) return w.t > TRY ? '' : false; w.out = w.t; grasp(b, w); if (b.speed > 1 && _v.y - b.pos.y < 0.5 * b.shoulder) b.jolt('scoop', clamp(1.3 - (_v.y - b.pos.y) / b.shoulder)); return false

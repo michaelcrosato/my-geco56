@@ -1801,6 +1801,7 @@
 "use_at_something_loose.logd": {"line":"[use] at something loose: small things in one hand, big ones over the head.","of":["moveNamed()"]},
 "use_at_something_low.7nh9": {"line":"[use] at something low, or hero.do('kneel').","of":["moveNamed()"]},
 "use_at_something_small.eki6": {"line":"[use] at something small.","of":["moveNamed()"]},
+"use_at_something_to.2o5d": {"line":"[use] at something to look at: he turns to it.","of":["moveNamed()"]},
 "use_at_something_to.nuug": {"line":"[use] at something to read.","of":["moveNamed()"]},
 "use_at_what_has.0dq2": {"line":"[use] at what has grown.","of":["moveNamed()"]},
 "use_beside_a_thing.7tf2": {"line":"[use] beside a thing: he does it in the way that thing needs.","of":["moveNamed()"]},

@@ -24,7 +24,7 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   },
 }
 /** Moves that no list asks for: others lead to them, or a blow does. Sets may bring more such moves; one that says what starts it has to stand in a list above. */
-const FOLLOW = ['belly', 'stagger', 'knockdown', 'touch', 'button', 'lever', 'valve', 'crank', 'pump', 'key', 'cord', 'plate', 'drawer', 'chest', 'take', 'put', 'work', 'read', 'knock', 'talk', 'lift', 'toss', 'pull', 'drag', 'sit', 'lie', 'lean', 'kneel',
+const FOLLOW = ['belly', 'stagger', 'knockdown', 'touch', 'button', 'lever', 'valve', 'crank', 'pump', 'key', 'cord', 'plate', 'drawer', 'chest', 'take', 'put', 'work', 'read', 'look', 'knock', 'talk', 'lift', 'toss', 'pull', 'drag', 'sit', 'lie', 'lean', 'kneel',
   'seated', 'lying', 'leaning', 'kneeling', 'stand_up', 'rises', 'chop', 'mine', 'hammer', 'dig', 'sweep', 'pour', 'plant', 'pluck', 'eat', 'drink', 'wave', 'nod', 'shake', 'point', 'beckon', 'shrug', 'give'] as const
 /** Every move of the plan. */
 export const NAMES: readonly string[] = [...new Set([...Object.values(LAW).flatMap((on) => Object.values(on).flat()), ...FOLLOW])]

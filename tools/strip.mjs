@@ -140,7 +140,10 @@ const ground = "g.plane({ size: [400, 0, 400], mat: 'olive' }); "
 export async function yard(id, text, tool) {
   const dir = path.join(ROOT, 'examples/playground'), files = Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.ts') && f !== 'main.ts' && !/^(tests|dist)\b/.test(f)).map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]))
   const s = await bare(fs.readFileSync(path.join(dir, 'main.ts'), 'utf8'), { files, tool: { quality: 'high', ...tool } }), { g } = s, Y = g.state.yard, at = Y.stations.find((x) => x.id === id); if (!at) throw new UsageError(`There is no station "${id}".`, `Stations: ${Y.stations.map((x) => x.id).join(', ')}.`)
-  Y.begin(Y.start(id)); await s.run(0.4); g.state.hero = g.player.entity; return { s, text: `turn ${((at.face ?? 0) * 180 / Math.PI).toFixed(2)}, ${text ?? at.show}` }
+  Y.begin(Y.start(id)); await s.run(0.4); g.state.hero = g.player.entity
+  // Its left and right count from the way one looks there: here as degrees in the yard.
+  const face = (at.face ?? 0) * 180 / Math.PI, WAY = { ahead: 0, left: 90, back: 180, right: -90 }, seen = (part) => { const [, all, time = ''] = /^(\S.*?)(\s+[\d.]+)?$/.exec(part.trim()), words = all.split('+'), way = words.find((w) => w in WAY); return way ? `turn ${(face + WAY[way]).toFixed(2)}, ${words.filter((w) => w !== way).join('+') || 'wait'}${time}` : part.trim() }
+  return { s, text: `turn ${face.toFixed(2)}, ${(text ?? at.show).split(',').map(seen).join(', ')}` }
 }
 /** The keys as a strip. */
 async function strip(who, text, o) {

@@ -36,7 +36,7 @@ const heave = (b: Body, kind: string, power: number) => { const y = b.yaw; b.jol
 
 export const hands: MoveSet = {
   // ---- whatever g.use offers ----
-  use: { of: 'go', like: 'stand', say: text`[use] beside a thing: he does it in the way that thing needs.`, starts: { use: ['ground', 'air', 'hold', 'water'] }, legs: 1, cut: LIGHT, when: (b: Body) => b.target && b.free > 0 || b.load || b.on === 'ground' && b.e.skills.hands && before(b) ? undefined : 'there is nothing to use within reach',
+  use: { of: 'go', like: 'stand', say: text`[use] beside a thing: he does it in the way that thing needs.`, starts: { use: ['ground', 'air', 'hold', 'water'] }, legs: 1, cut: LIGHT, when: (b: Body) => b.target && b.free > 0 || b.load || b.on === 'ground' && b.flows && b.e.skills.hands && before(b) ? undefined : 'there is nothing to use within reach',
     begin: (b: Body) => { if (!b.target || !b.free) { if (!b.load) b.found = before(b); b.becomes(!b.load ? 'pull' : b.load.throwable ? 'toss' : 'set_down'); return } const w = new Work(b.target!, { run: runOf(b, b.target!) }); b.found = w; b.becomes(w.how) }, step: () => '', look: {} },
   touch: on('touch', text`[use] on anything else: a hand on it.`, { on: 0.2 }),
   button: on('button', text`[use] at a button.`, { press: 0.1, back: 0.12 }, (b, w) => { if (b.at('press')) heave(b, 'press', 0.6); w.moves(b.beat === 'press' ? b.u : 1 - b.u) }),
@@ -57,6 +57,7 @@ export const hands: MoveSet = {
     long(b, w, 'do'); const t = w.t * 9, r = 0.05; nudge(w.spot.left, w, 'left', r * Math.sin(t), 0, r * Math.cos(t)); if (w.spot.right !== w.spot.left) nudge(w.spot.right, w, 'right', r * Math.sin(t + 2.4), 0, r * Math.cos(t + 2.4))
   }),
   read: on('read', text`[use] at something to read.`, { read: 0.35 }),
+  look: { of: 'go', like: 'stand', say: text`[use] at something to look at: he turns to it.`, legs: 1, beats: { see: 0.5 }, cut: LIGHT, when: finds('look'), begin: (b: Body) => { takes(b); b.lead = undefined; b.work!.does() }, step: () => {}, end: leaves, look: {} },
   knock: on('knock', text`hero.do('knock', door): three times.`, { one: 0.14, two: 0.14, three: 0.14, rest: 0.08 }, (b, w) => {
     const { out } = w.spot.left, k = b.beat === 'rest' ? 1 : Math.sin(Math.PI * b.u) * 0.09; if (b.at('one') || b.at('two') || b.at('three')) 'knock' in w.e ? (w.e as Door).knock(b.e) : b.e.g.sfx?.('impact_wood', { at: w.e, volume: 0.4, pitch: 1.25 }); for (const s of ['left', 'right'] as const) nudge(w.spot[s], w, s, out.x * k, out.y * k, out.z * k)
   }),
@@ -76,7 +77,7 @@ export const hands: MoveSet = {
   ...crates, ...seats, ...works,
   // A shut door that waits for a button gives way to a shoulder at a sprint.
   burst: { of: 'hands', like: 'run', say: text`Sprint at a shut door that opens away from you.`, starts: { world: 'ground' }, hands: 1, beats: { ram: 0.2, through: 0.14 }, open: 'through', cut: { hit: 0 }, then: { left: 'fall' },
-    when: (b: Body) => { if (b.speed < 1.2 * b.run) return 'he does not sprint'; const d = b.around.ahead(0.1)?.host as Door | undefined; if (!d || !('yields' in d)) return 'no door ahead'; b.found = d; return d.yields(b.e) ? undefined : 'it does not give way' },
+    when: (b: Body) => { if (!b.flows || b.speed < 1.2 * b.run) return 'he does not sprint'; const d = b.around.ahead(0.1)?.host as Door | undefined; if (!d || !('yields' in d)) return 'no door ahead'; b.found = d; return d.yields(b.e) ? undefined : 'it does not give way' },
     begin: (b: Body) => { const d = b.found as Door; b.host = d; d.bursts(b.e); b.jolt('hit', 0.12, { x: -Math.sin(b.yaw), y: 0, z: -Math.cos(b.yaw) }) }, step: (b: Body) => { (b.host as Door | undefined)?.pushedBy(b.e); b.go(0.94) }, end: (b: Body) => { b.host = undefined }, look: { clip: 'shield_dash', cut: { ram: [0.05, 0.22], through: [0.22, 0.3] }, part: 'upper', palm: 'fist', join: 0.1 } },
 }
 const _v = new Vector3(), _w = new Vector3()

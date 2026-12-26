@@ -51,7 +51,7 @@ const HOLDS = { of: 'hands', like: 'walk', hands: 2, cut: { ...FREE, world: fals
 export const crates: MoveSet = {
   push: { of: 'hands', like: 'walk', say: text`Run against a crate.`, starts: { world: 'ground' }, hands: 2, cut: { ...FREE, world: false, use: false }, then: { left: 'fall' },
     when: (b: Body) => {
-      const e = b.m.loose; if (!crate(e) || b.load || b.pad.push < 0.5) { b.leans = 0; return 'he leans on no crate' } const gap = side(b, e); if (along(b) < 0.8 * b.pad.push || gap > b.r + 0.2 || low(b, e)) { b.leans = 0; return 'not straight at it' }
+      const e = b.flows ? b.m.loose : undefined; if (!crate(e) || b.load || b.pad.push < 0.5) { b.leans = 0; return 'he leans on no crate' } const gap = side(b, e); if (along(b) < 0.8 * b.pad.push || gap > b.r + 0.2 || low(b, e)) { b.leans = 0; return 'not straight at it' }
       b.found = e; return (b.leans += STEP) > LEAN ? undefined : 'he has not leant on it for long'
     },
     begin: (b: Body) => begins(b, b.found as Entity), end: ends,
