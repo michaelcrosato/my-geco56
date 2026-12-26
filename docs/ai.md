@@ -1,5 +1,5 @@
 # Minds: enemies, animals, townsfolk, waves
-> `brain: 'melee'` on anything you make (character, creature, model, box) gives it a mind: it looks, hunts and fights by itself.
+> `brain: 'melee'` on anything you make (character, creature, model, box) gives it a mind: it looks, hunts and fights.
 
 ```ts
 const orc = g.character('orc', { pos: [6, 14], hp: 45, tag: 'enemy', brain: { kind: 'melee', damage: 12, signs: true } })
@@ -8,7 +8,7 @@ g.brain(g.creature('bat', { pos: [0, 9], hp: 10, tag: 'enemy' }), 'flyer')      
 
 | | |
 |---|---|
-| **Fighters** | `melee` circles, strikes in turn, steps back · `swarm` many, from all sides · `zombie` slow, never lets go · `charger` runs you down, sees stars when it hits a wall · `ambusher` waits, pounces, hides again · `coward` runs unless its friends are winning |
+| **Fighters** | `melee` circles, strikes in turn, steps back · `swarm` many, from all sides · `zombie` slow, never lets go · `charger` runs you down, sees stars at walls · `ambusher` waits, pounces, hides again · `coward` runs unless its friends are winning |
 | **Shooters** | `ranged` keeps its distance, uses cover · `sniper` long aim, then moves on · `turret` sweeps and locks on · `flyer` circles and swoops |
 | **For sneaking and fear** | `guard` walks a round, checks noises, raises the alarm · `hunter` nearly blind, hears everything · `stalker` comes closer when you look away |
 | **Helpers** | `healer` mends its friends · `companion` stays with you and fights |
