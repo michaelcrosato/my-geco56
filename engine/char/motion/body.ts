@@ -23,7 +23,7 @@ export const handsOf = (m: HeroMove) => m.hands ?? 0
 /** A move while it lasts: that of the whole body, or that of the hands. */
 export class Lane {
   x = NOTHING; t = 0; u = 0; /** Its moment, by number, and whether that has begun on this step. */ i = 0; struck = false
-  /** The foot, the hand, the side of the wall or of the turn it goes by. */ side: Side = 0
+  /** The foot, the hand, the side of the wall or of the turn it goes by. */ side: Side = 0; /** The way he went as it began, in radians in the world. */ way = 0
   /** How much longer than written it takes: a pull over a low edge is quicker than over a high one. */ stretch = 1; private fresh = true
   get name() { return this.x.name }
   get beat() { return this.x.beats[this.i] ?? '' }
@@ -99,8 +99,9 @@ export class Body implements Moving {
 
   // ---- what he has until he lands ----
   /** Jumps, dashes and seconds under a cloth. */ jumps = 0; dashes = 1; sailed = 0
-  /** The jump button still holds him up. */ rising = false; /** It was pressed in the air. */ armed = false; /** The press of it that a Walker has been told of: that keeps it for the ground, and as long as nobody has used it up it counts at a wall too. */ told = -1
+  /** The jump button still holds him up. */ rising = false; /** He is on a leap that is as high as it is, whatever the button does. */ whole = false; /** It was pressed in the air. */ armed = false; /** The press of it that a Walker has been told of: that keeps it for the ground, and as long as nobody has used it up it counts at a wall too. */ told = -1
   /** Seconds since he stood, fastest fall so far (below 0), and how hard he landed on the step before: 1 puts a hand to the ground. */ off = 0; fell = 0; hard = 0
+  /** The top of his leap is a round one. */ get held() { return this.rising || this.whole }
   /** Out of the wall he kicked off last, out of the one he slid along last, and when that was. */ readonly same = new Vector3(); readonly beside = new Vector3(); besideAt = -9
 
   // ---- what he holds on to ----

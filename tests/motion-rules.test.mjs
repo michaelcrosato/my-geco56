@@ -29,7 +29,7 @@ test('answer: a press rules on the next step, also in the middle of another move
     return out`)
   for (const act of ['jump', 'roll', 'dash', 'crouch']) assert.ok(r[act][0], `${act} did not begin on the next step`)
   assert.ok(!r.jump[1] && r.jump[2] > 0.1, 'he has left the ground on that step'); near(r.stick, 0.3 * 5.5, 0.4, 'the first step of the stick'); assert.deepEqual([r.moving[0], r.moving[1] > 5.4], ['jump', true], 'a jump costs no speed')
-  assert.ok(r.rolled <= 13, `out of a roll after ${r.rolled} steps`); assert.ok(r.cut <= 8, `out of a dash after ${r.cut} steps`); near(r.dashed, 5.5 * 1.35, 0.3, 'what is left of a dash'); assert.deepEqual(r.early, ['jump', true]); assert.equal(r.once, 'go', 'one press, one jump'); await clean(s)
+  assert.ok(r.rolled <= 13, `out of a roll after ${r.rolled} steps`); assert.ok(r.cut <= 8, `out of a dash after ${r.cut} steps`); near(r.dashed, 5.5 * 1.35, 0.3, 'what is left of a dash'); assert.deepEqual(r.early, ['double', true]); assert.equal(r.once, 'go', 'one press, one jump'); await clean(s)
 })
 
 test('stick: one curve without a step from tiptoe to a run, and on into a sprint; half a push is his walk', async () => {
@@ -57,12 +57,12 @@ test('flow: he gathers speed, turns in arcs, skids when the stick is thrown back
   near(r.on[0], 8.25, 1e-6, 'speed kept in a jump'); assert.ok(r.aside[0] > 7 && r.aside[2] > 5, `bent, not lost: ${r.aside}`); assert.ok(r.back[1] < 1 && r.back[1] > -5, `against it he brakes: ${r.back[1]}`); assert.ok(r.none[0] > 5.5 && r.none[0] < 7, `let go he loses little: ${r.none[0]}`); near(r.spot, Math.PI, 0.01, 'turned on the spot'); await clean(s)
 })
 
-test('bank: speed after a move is what the move says of it, own × keep + gain, at least so much, and never more than 1.2 sprints', async () => {
+test('bank: speed after a move is what the move says of it, own × keep + gain, at least so much, and never more than 1.15 sprints', async () => {
   const s = await lawn('', 'skills: true'), M = await pure()
   const r = await ask(s, `const out = []; for (const [move, push, sprint, act] of arg) { await put(0, 0, 0); set(0, push, sprint ? ['sprint'] : []); await T(60); if (act === 'air') { set(0, push, ['jump', ...sprint ? ['sprint'] : []]); await T(6) } if (act === 'slide') { set(0, push, ['crouch', ...sprint ? ['sprint'] : []]); await T(1) } if (act === 'high') { h.pos.y = 5; h.vel.y = 0; h.mover.grounded = false; h.mover.free = 0.1; await until(() => h.grounded); if (h.pos.y > 0.1) return 'never lands' }
       const own = speed(); set(0, push, [...sprint ? ['sprint'] : [], ...act === 'slide' ? ['crouch'] : []], act === 'high' ? [] : [act === 'slide' ? 'jump' : 'roll']); await T(1); out.push([move, name(), own, b.body.name === move ? speed() : -1, h.vel.y]) } return out`,
   [['roll', 1, 0, 'ground'], ['roll', 0.5, 0, 'ground'], ['dive', 1, 1, 'ground'], ['dive', 1, 0, 'air'], ['dive', 1, 1, 'air'], ['land_roll', 1, 0, 'high'], ['land_roll', 1, 1, 'high'], ['land_roll', 0.5, 0, 'high'], ['long', 1, 0, 'slide'], ['long', 1, 1, 'slide']])
-  for (const [move, is, own, v] of r) { assert.equal(is, move, `at ${own.toFixed(2)} m/s`); const m = M.moveNamed(move), want = Math.min(Math.max(own * (m.keep ?? 1) + (m.gain ?? 0) * 5.5, (m.least ?? 0) * 5.5), Math.max(own, 1.2 * 8.25)); near(v, want, want * 0.03, `${move} at ${own.toFixed(2)}`) } await clean(s)
+  for (const [move, is, own, v] of r) { assert.equal(is, move, `at ${own.toFixed(2)} m/s`); const m = M.moveNamed(move), want = Math.min(Math.max(own * (m.keep ?? 1) + (m.gain ?? 0) * 5.5, (m.least ?? 0) * 5.5), Math.max(own, M.DRIVE.cap[0] * 8.25)); near(v, want, want * 0.03, `${move} at ${own.toFixed(2)}`) } await clean(s)
 })
 
 /** Whoever plays at random: when he pushes the stick where, and presses what. Runs in the page as well. */
@@ -129,7 +129,7 @@ test('the cue tells the truth: what he does, where a flight ends, what his hands
 })
 test('by name: hero.do, why, did, motion, on(\'move\'), a move of one\'s own, and footprints', async () => {
   const s = await lawn(`h.skills.learn('cartwheel', { say: '[interact] while you run.', like: 'run', starts: { use: 'ground' }, when: (x: any) => x.speed < 2 ? 'too slow' : undefined, beats: { over: 0.3, up: 0.2 }, open: 'up', step: (x: any) => x.go(1), look: { clip: 'roll' } }); h.on('move', (now: string, before: string) => g.state.log.push(now + ' after ' + before)); h.on('step', (on: string, who: any, p: any) => g.state.prints.push({ on, own: who === h, ...p })); g.state.log = []; g.state.prints = []`, `skills: ['wall'], jumps: 1`)
-  const r = await ask(s, `const out = {}, L = g.state.log; await T(20); out.why = ['jump', 'roll', 'wall_slide', 'air_jump', 'dive', 'triple', 'go', 'cartwheel', 'jmp'].map((m) => h.why(m)); set(0, 1); await T(40); out.prints = g.state.prints.slice(-4); L.length = 0
+  const r = await ask(s, `const out = {}, L = g.state.log; await T(20); out.why = ['jump', 'roll', 'wall_slide', 'air_jump', 'dive', 'wall_run', 'go', 'cartwheel', 'jmp'].map((m) => h.why(m)); set(0, 1); await T(40); out.prints = g.state.prints.slice(-4); L.length = 0
     let ok = null; h.do('cartwheel').then((x) => ok = x); await T(2); out.motion = [h.motion.name, h.motion.beat, h.why('cartwheel')]; await T(25); await new Promise((f) => setTimeout(f)); out.done = [ok, h.did('cartwheel', 0.5), h.did('cartwheel', 0.05), h.did('jump', 99)]; out.log = [...L]
     let cut = null; h.do('roll').then((x) => cut = x); await T(3); set(0, 1, ['jump']); await T(20); await new Promise((f) => setTimeout(f)); out.cut = [cut, h.did('roll', 0.5)]; await until(() => h.grounded); set(0, 0); await T(30); set(0, 0, [], ['interact']); await T(2); out.press = [h.motion.name, h.why('cartwheel')]; set(0, 1); await T(40); set(0, 1, [], ['interact']); await T(1); out.pressed = h.motion.name; await T(60)
     let no = null; h.do('wall_kick').then((x) => no = x); await T(2); await new Promise((f) => setTimeout(f)); out.no = no; try { h.do('jmp') } catch (e) { out.wrong = e.message } return out`)

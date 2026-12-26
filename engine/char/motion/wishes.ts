@@ -37,7 +37,8 @@ export class Pad implements Wishes {
       this.sprint = this.has('sprint') ? i.value('sprint') : 0; low = this.has('crouch') ? i.down('crouch') : !!k && this.y < -0.6
     } else this.x = this.y = this.sprint = 0
     if (low && !this.low) this.ducked = b.e.g.time; this.low = low; this.plain.copy(w); this.aim()
-    if (!i) return; const a = Math.atan2(this.way.x, this.way.z), round = this.push >= RIM, d = round ? wrapAngle(a - this.last) : NaN
+    // Turned in the hand, not in the world: whoever swings the camera round while he runs turns no stick.
+    if (!i) return; const a = Math.atan2(this.x, this.y), round = this.push >= RIM, d = round ? wrapAngle(a - this.last) : NaN
     this.turns[this.at = (this.at + 1) % ROUND] = Math.abs(d) < 2.4 /* thrown straight back is no turn */ ? d : 0; this.last = round ? a : NaN
     if (this.push < 0.2) this.rested = true; else if (this.rested) this.fresh = true
   }
@@ -50,7 +51,8 @@ export class Pad implements Wishes {
   pressed(a: Act) { return Math.max(this.own[a], !this.input ? LONG_AGO : a === 'crouch' ? this.ducked : this.input._last[this.index(a)] ?? LONG_AGO) }
 
   get turn() { return wrapAngle(Math.atan2(this.way.x, this.way.z) - this.b.course) }
-  get whirl() { let n = 0; for (let i = 0; i < ROUND; i++) n += this.turns[i]; return Math.abs(n) / (Math.PI * 2) }
+  /** Turns of the stick in the last .55 s, to the right above 0. */ get round() { let n = 0; for (let i = 0; i < ROUND; i++) n += this.turns[i]; return n / (Math.PI * 2) }
+  get whirl() { return Math.abs(this.round) } /** These turns are used up. */ unwind() { this.turns.fill(0) }
   waits(a: Act, crisp = CRISP[a]) {
     if (this.willing) return true; const now = this.b.e.g.time, at = this.pressed(a), early = HELP.early[a]; if (!this.b.flows) return now - at <= crisp
     // What is pressed in the middle of a move that lets nothing in waits for the moment that does.

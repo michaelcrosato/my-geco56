@@ -1,11 +1,45 @@
 // The jumps of somebody who enjoys himself. Package 5; rows 9 to 12.
+import { smooth, wrapAngle } from '../../../core/math'
 import { t as text } from '../../../ui/lines'
-import { later, type MoveSet } from '../move'
+import type { Body } from '../body'
+import { HELP } from '../law'
+import type { HeroMove, MoveSet } from '../move'
+import { FREE } from './go'
+
+/** Whoever has jumped has one jump less for the air. */
+const leaps = (b: Body) => { b.jumps = b.e.jumps - 1 }
+const can = (b: Body) => b.e.jumpHeight > 0 ? undefined : 'he cannot jump'
+/** Leaps after which the next one of a chain goes higher, if it comes at once. */
+const CHAIN: HeroMove['after'] = Object.fromEntries(['jump', 'air_jump', 'wall_kick', 'sideflip', 'backflip', 'long', 'stomp', 'spin_jump', 'pound_jump', 'roll_out'].map((n) => [n, [0, HELP.chain]]))
 
 export const tricks: MoveSet = {
-  double: later, triple: later, backflip: later, sideflip: later, whirl: later, spin_jump: later,
+  double: { of: 'tricks', like: 'jump', say: text`[jump] again as soon as you land.`, starts: { jump: 'ground' }, after: CHAIN, rise: 1.35, tap: true, air: 1, when: can, begin: leaps,
+    look: { stance: 'bound', side: 'foot' } },
+  triple: { of: 'tricks', like: 'jump', say: text`And a third time, at a run.`, starts: { jump: 'ground' }, after: { double: [0, HELP.chain] }, rise: 1.9, air: 0.6, when: (b: Body) => can(b) ?? (b.speed < 0.5 * b.run ? 'too slow' : undefined), begin: leaps,
+    look: { stance: 'flip', turn: { axis: 'x', rounds: 1, from: 0.1, by: 0.9 } } },
+  backflip: { of: 'tricks', like: 'jump', say: text`Stand still, hold [crouch] and [jump].`, starts: { jump: 'ground' }, rise: 1.75, air: 0.5,
+    when: (b: Body) => can(b) ?? (!b.e.crouching ? 'he does not crouch' : b.speed > 0.25 * b.run ? 'he does not stand still' : undefined),
+    begin: (b: Body) => { leaps(b); const a = b.yaw, v = -0.5 * b.run; b.vel.x = Math.sin(a) * v; b.vel.z = Math.cos(a) * v },
+    // He goes on looking where he looked.
+    step: (b) => { const { yaw } = b; b.fly(0.5); b.yaw = yaw },
+    look: { stance: 'flip', turn: { axis: 'x', rounds: -1 } } },
+  // From a skid he leaps the way the stick points, over his back, and looks round while he flies.
+  sideflip: { of: 'tricks', like: 'jump', say: text`Run, throw the stick back and [jump] while he skids.`, starts: { jump: 'ground' }, after: { skid: [9, HELP.chain] }, keep: 0, least: 0.8, rise: 1.65, air: 0.6,
+    when: (b: Body) => can(b) ?? (b.body.name === 'whirl' ? 'he whirls' : b.pad.push < 0.3 ? 'the stick is at rest' : undefined), begin: (b: Body) => { leaps(b); const { way } = b.pad, s = b.speed; b.vel.x = way.x * s; b.vel.z = way.z * s },
+    look: { stance: 'flip', side: 'turn', turn: { axis: 'x', rounds: 1, from: 0.06, by: 0.88 }, tilt: (c, o, u) => { const off = wrapAngle(c.body.way - c.yaw), bump = smooth(0, 0.35, u) * (1 - smooth(0.55, 0.88, u)); o.y = off; o.round = (c.body.side ? 1 : -1) * Math.PI / 2 * (1 - Math.abs(off) / Math.PI) * bump - off } } },
+  // On the ground he goes on as he went, in the air it holds him up once.
+  whirl: { of: 'tricks', like: 'run', say: text`Turn the stick once round, quickly.`, starts: { world: ['ground', 'air'] }, cut: FREE, beats: { round: 0.45 }, nums: { lift: 0.5 },
+    when: (b: Body) => b.pad.whirl < 1 ? 'the stick does not go round' : b.on !== 'air' ? undefined : b.body.name === 'spin_jump' ? 'he whirls already' : b.once() ? undefined : 'once in a flight',
+    begin: (b: Body) => { b.pad.unwind(); if (b.on === 'air') { b.vel.y = Math.max(b.vel.y, b.n.lift * b.m.rise(b.e.jumpHeight)); b.fell = 0 } },
+    // As long as the stick goes round he does too, without a stop between.
+    step: (b: Body) => { b.go(); return b.u > 0.97 && b.pad.whirl > 0.7 && b.on === 'ground' ? 'whirl' : undefined },
+    look: { stance: 'whirl', side: 'turn', turn: { axis: 'y', rounds: -2, by: 1, even: true }, feet: 'free' } },
+  spin_jump: { of: 'tricks', like: 'jump', say: text`[jump] while he whirls: he comes down slowly.`, starts: { jump: ['ground', 'air'] }, after: { whirl: [9, 0.1] }, rise: 1.25, air: 1, nums: { sink: 0.5, seconds: 1.3 },
+    when: (b: Body) => can(b) ?? (b.on === 'ground' || b.off < HELP.coyote ? undefined : 'he is in the air'), begin: leaps,
+    step: (b: Body) => { b.fly(1); const most = -b.n.sink * b.m.rise(b.e.jumpHeight); if (b.t < b.n.seconds && b.vel.y < most) { b.vel.y = most; b.fell = most } },
+    look: { stance: 'twirl', side: 'turn', turn: { axis: 'y', rounds: -3, by: 0.96, even: true } } },
   long: { of: 'tricks', like: 'jump', say: text`Run, press [crouch], then [jump] at once.`,
     starts: { jump: 'ground' }, when: (b) => b.pad.since('crouch') > 0.3 ? 'no crouch just before' : b.speed < 0.7 * b.run ? 'too slow' : undefined,
     keep: 1.12, least: 1.64, rise: 0.85, air: 0.3, then: { land: 'go', wall: 'bonk' },
-    look: { clip: 'jump_run', by: 'rise', side: 'foot', hips: 'level', stance: 'arms_back_to_ahead' } },
+    look: { stance: 'stride', side: 'foot', tilt: (_c, o, u) => { o.x = 0.3 * (1 - smooth(0.5, 0.95, u)) } } },
 }

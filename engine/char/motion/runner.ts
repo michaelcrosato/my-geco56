@@ -195,10 +195,10 @@ export class Runner implements Rules, Maker {
     if (!bare) {
       if (m.tall !== undefined) b.duck(m.tall); else if (was.m.tall !== undefined && !(b.flows && c.crouching)) b.duck(1) // with crouch held he stays down
       if (m.keep !== undefined || m.gain !== undefined || m.least !== undefined) this.bank(m)
-      b.how = HOW[x.name] ?? x.name; if (m.rise) { b.leap(m.rise); this.ways.leapt?.(b) } m.begin?.(b); if (l.x !== x) return; if (m.tap) b.rising = true
+      b.how = HOW[x.name] ?? x.name; if (m.rise) { b.leap(m.rise); this.ways.leapt?.(b) } b.whole = b.flows && !!m.rise && !m.tap; m.begin?.(b); if (l.x !== x) return; if (m.tap) b.rising = true
       if (m.air !== undefined && M.grounded && c.vel.y > 0.5) { M.grounded = false; M.free = 0.12; b.off = 1 }
       if (isFinite(l.seconds)) S.span = l.seconds; l.side = this.side(m); if (stanceOf(m) !== 'hold') b.grip = undefined
-    }
+    } l.way = b.course
     for (const k of LIMBS) kept[k] = null
     if (x.name !== word && !SAID.has(x.name) && this.heard(x.name)) c.emit(x.name); if (l.x === x && this.heard('move')) c.emit('move', x.name, was.name)
   }
@@ -209,7 +209,7 @@ export class Runner implements Rules, Maker {
     if (own > 0.2) { v.x *= s / own; v.z *= s / own } else { v.x = Math.sin(a) * s; v.z = Math.cos(a) * s }
   }
   private side(m: HeroMove): Side {
-    const { b } = this, y = b.yaw; switch (m.look.side) { case 'wall': return Math.cos(y) * b.out.x - Math.sin(y) * b.out.z < 0 ? 0 : 1; case 'turn': return b.pad.turn > 0 ? 0 : 1; default: return b.phase < 0.5 ? 0 : 1 }
+    const { b } = this, y = b.yaw; switch (m.look.side) { case 'wall': return Math.cos(y) * b.out.x - Math.sin(y) * b.out.z < 0 ? 0 : 1; case 'turn': { const n = b.pad.round; return (Math.abs(n) > 0.5 ? n < 0 : b.pad.turn > 0) ? 0 : 1 } default: return b.phase < 0.5 ? 0 : 1 }
   }
   /** Does anybody listen for this? Moves come and go all the time; nobody pays for telling who does not ask. */
   private heard(event: string) { return this.c._has(event) || (this.c.g as any).listeners.has(event) }
@@ -235,7 +235,7 @@ export class Runner implements Rules, Maker {
     const { b, c } = this, l = b.body, m = b.m, s = c.pacing, on = (m.grounded || !m.air /* he has not made a step yet: he stands */) && !c.parent, gone = !c.alive, move = gone ? DEAD : c.parent ? SEATED : l.x.m, where = stanceOf(move)
     if ((c as any)._route) this.feet(); q.on = where === 'ground' && !on ? 'air' : where; q.going = b.going && on; q.phase = b.phase; q.steps = b.steps; q.tall = m.s.height / b.full; q.roof = on && b.m.grounded ? b.roof : Infinity; q.asked = c.parent || c._ice || gone ? 0 : c.skills.state || (c as any)._route ? s : b.asked
     const goes = l.name === 'go' || l.name === 'crouch', low = goes && on && move === l.x.m && b.crawl < Infinity ? q.tall < HELP.roof[2] - 0.01 ? BELLY : FOURS : undefined
-    show(q.body, gone ? 'dead' : c.parent ? 'carried' : low ? low === BELLY ? 'belly_down' : 'on_fours' : l.name, low ?? move, l.t, move === l.x.m ? l.seconds : Infinity, goes ? b.phase < 0.5 ? 0 : 1 : l.side); const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest; else if (l.name === 'land_hard' && b.since('pound') < l.t + 1.5 * STEP) q.body.clip = 'pound_land'
+    show(q.body, gone ? 'dead' : c.parent ? 'carried' : low ? low === BELLY ? 'belly_down' : 'on_fours' : l.name, low ?? move, l.t, move === l.x.m ? l.seconds : Infinity, goes ? b.phase < 0.5 ? 0 : 1 : l.side); q.body.way = l.way; const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest; else if (l.name === 'land_hard' && b.since('pound') < l.t + 1.5 * STEP) q.body.clip = 'pound_land'
     if (b.busy) show(q.job = q.hands, b.job.name, b.job.x.m, b.job.t, b.job.seconds, b.holds.handR ? 1 : 0); else if (c.blocking) show(q.job = q.hands, 'guard', GUARD, this.guard += STEP, Infinity, 0); else { this.guard = 0; q.job = undefined }
     this.floor(q, on, s); const L = q.on === 'air' && !c.skills.state && !gone ? b.around.landing() : null; if (L) { q.landing = q.end; q.end.t = L.t; q.end.y = L.at.y; q.end.speed = L.speed } else if (l.name === 'pull_up' && !gone) { q.landing = q.end; q.end.t = Math.max(0, b.span - l.t); q.end.y = b.to.y; q.end.speed = 0 } else q.landing = null
     for (const k of LIMBS) q.holds[k] = b.holds[k]

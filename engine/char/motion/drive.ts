@@ -15,7 +15,7 @@ export const DRIVE = {
   /** m/s²: stick let go, and a lower stick. */ stop: 24, ease: 16,
   /** Radians a second: standing, at a run, at a sprint; and how much less speed a tight turn asks for, from how many radians left. */ turn: [22, 8, 5.5], tight: [0.3, 1.2],
   /** Stick more than so many radians off his course, above this speed: brakes at m/s², then the first step the new way. */ skid: [2.09, 0.55, 26],
-  /** Over his top he loses m/s²; no faster than this share of a sprint, on hills than that. */ bleed: 6, cap: [1.2, 1.7],
+  /** Over his top he loses m/s²; no move makes him faster than this share of a sprint, so skilled hands win no more than that; on hills it is the other. */ bleed: 6, cap: [1.15, 1.7],
   /** Share of speed that a grade of 1 takes uphill, and gives downhill. */ grade: [0.35, 0.1],
   /** In the air: m/s² of the stick, m/s² lost without it, radians a second he comes round, share of the rise left by a tap. */ air: 16, drift: 3.6, round: 6, tap: 0.62,
 }
@@ -85,7 +85,7 @@ const _d = new Vector3()
 function sky(b: Body, air: number) {
   const e = b.e, v = e.vel, H = b.hand, k = e.speed / 5.5, { way, push } = b.pad; let s = Math.hypot(v.x, v.z)
   // Help that nobody notices: his head is led round the corner of a ceiling, and where a jump turns down it gets the little that it lacks to reach a top.
-  if (v.y > 1.5) { if (b.around.corner(_d)) e.pos.addScaledVector(_d, 3.5 * STEP) } else if (v.y < 0 && v.y >= -b.m.pull(0, b.rising) * STEP - 1e-9 && s > 0.4 * e.speed && push > 0.5 && Math.abs(b.pad.turn) < 0.6) { const more = b.around.short(); v.x *= more; v.z *= more; s *= more }
+  if (v.y > 1.5) { if (b.around.corner(_d)) e.pos.addScaledVector(_d, 3.5 * STEP) } else if (v.y < 0 && v.y >= -b.m.pull(0, b.held) * STEP - 1e-9 && s > 0.4 * e.speed && push > 0.5 && Math.abs(b.pad.turn) < 0.6) { const more = b.around.short(); v.x *= more; v.z *= more; s *= more }
   if (push < 0.05) { const now = Math.max(0, s - H.drift * k * STEP); if (s > 0) { v.x *= now / s; v.z *= now / s } return }
   // What he has he keeps: the stick bends it, brakes it, and adds to it only up to what it asks for.
   const a = H.air * k * air * (e.airControl ?? 0.55) / 0.55 * STEP, most = Math.max(s, b.asked); v.x += way.x * a; v.z += way.z * a; const now = Math.hypot(v.x, v.z); if (now > most) { v.x *= most / now; v.z *= most / now }
@@ -94,6 +94,6 @@ function sky(b: Body, air: number) {
 /** The way itself: he falls, goes through Mover, and lands. */
 export function carry(b: Body) {
   const m = b.m, v = b.e.vel, flew = m.air, before = m.grounded; b.carried = true
-  if (!m.grounded) { m.fall(STEP, b.rising); if (v.y <= -1.7) b.rising = false; b.fell = Math.min(b.fell, v.y) }
+  if (!m.grounded) { m.fall(STEP, b.held); if (v.y <= -1.7) b.rising = b.whole = false; b.fell = Math.min(b.fell, v.y) }
   b.shift(); b.off = m.grounded ? 0 : b.off + STEP; if (m.grounded && !before && flew > 0.12) b.ways.landed(b, -b.fell, flew); if (m.grounded) b.fell = 0
 }
