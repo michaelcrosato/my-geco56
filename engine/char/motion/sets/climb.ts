@@ -67,7 +67,7 @@ function climbsRungs(b: Body): string | void {
   b.mark += rate * STEP; const left = c.h - b.mark, top = c.e.pos.y + c.h
   // The top is before his chest: he goes over it, if there is a floor. Else he stays on the last rungs.
   if (left < b.h * 0.66 && go > 0) { _b.set(c.e.pos.x, top, c.e.pos.z).addScaledVector(o, -(b.r + 0.3)); const f = b.around.floor(_b.x, top, _b.z); if (f !== undefined) { b.out.copy(o); overAt(b, f, c.e.pos.x - o.x * 0.04, c.e.pos.z - o.z * 0.04, b.r + 0.34, clamp(left * 0.2 + 0.14, 0.2, 0.36)); return 'pull_up' } }
-  if (left < b.h * 0.66) { b.mark = Math.max(0, c.h - b.h * 0.66); if (S.rate > 0) S.rate = 0 }
+  const most = Math.max(0, c.h - b.h * 0.66); if (b.mark > most) { b.mark = Math.max(most, b.mark - 5 * STEP) /* whoever steps off a roof and catches it comes down to where his hands have rungs */; if (S.rate > 0) S.rate = 0 }
   if (rate < 0 && (b.mark <= 0 || !c.e.parent && b.around.floor(p.x, p.y + rate * STEP - 0.05, p.z) !== undefined && b.t > 0.2)) { e.vel.set(0, Math.max(rate, -3), 0); return '' } b.mark = Math.max(0, b.mark)
   const k = 1 - Math.exp(-18 * STEP), f = near(b); p.x += (c.e.pos.x + o.x * f - p.x) * k; p.z += (c.e.pos.z + o.z * f - p.z) * k; p.y = c.e.pos.y + b.mark; e.vel.set(0, rate, 0); b.clings(); m.lift *= Math.exp(-14 * STEP); b.face(-o.x, -o.z, 16)
   if (slides) { if (e.g.clock.tick % 6 === 0) e.g.fx?.('step', p, { amount: 0.4, scale: 0.5 }) } else if (Math.abs(rate) > 0.5 && Math.floor(b.mark / 0.7) !== Math.floor((b.mark - rate * STEP) / 0.7)) e.g.sfx?.('footstep_' + (c.e.data.surface ?? 'wood'), { at: e, volume: 0.25 })
