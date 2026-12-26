@@ -1,6 +1,7 @@
 // The screens of online play: opening a room, joining one, waiting in it, and short news while playing. With the interface module it
 // uses its panels, buttons and themes; without it a plain stand-in. Everything can be done with a mouse, a finger, keys or a controller.
 import { iconSvg } from '../ui/icons'
+import { hubSettings } from '../core/hub'
 import { guard } from '../core/errors'
 import type { Net, NetNews, Person } from './net'
 import { qrSvg } from './qr'
@@ -72,7 +73,7 @@ export class Lobby {
   constructor(readonly net: Net) {
     net.watch((what, who) => this.hear(what, who))
     // The interface module adds what is in this list to the title screen.
-    const ui = (net.g as any).ui, items = ui?.shell?.items; if (net.enabled) items?.push({ id: 'online', label: this.word('online'), icon: 'globe', order: 10, run: () => this.open() })
+    const ui = (net.g as any).ui, items = ui?.shell?.items; if (net.enabled && !hubSettings() /* 52in1 brings people together itself */) items?.push({ id: 'online', label: this.word('online'), icon: 'globe', order: 10, run: () => this.open() })
   }
   /** Words can be changed in game({ menu: { words: { … } } }), for other languages. */
   private word(k: keyof typeof WORDS, o: Record<string, Blank> = {}): string { const all = (this.net.g.config as any).menu?.words, own = k === 'cpus' && o.count === 1 ? all?.cpu ?? all?.cpus : all?.[k]; return own ? blanks(shown(own), o) : say(WORDS[k], o) }

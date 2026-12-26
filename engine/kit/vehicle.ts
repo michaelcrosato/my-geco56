@@ -19,7 +19,6 @@ import { trackOf, type Track, type TrackNear } from '../world/track'
 
 export * from './garage/model'
 import { Beams, hullOf, kinds, lightsOf, MotorModel, motorsEnd, motorsFrame, motorsLater, parkMotor, type MotorLights } from './garage/motor'
-import { t } from '../ui/lines'
 export { Motor, MotorModel, type MotorLights } from './garage/motor'
 
 export type VehicleKind = 'kart' | 'car' | 'racer' | 'truck' | 'buggy' | 'bike' | 'hover' | 'board' | 'tank' | 'boat' | 'plane' | 'heli' | 'ship'
@@ -256,7 +255,7 @@ export class Vehicle extends Entity {
     this.setModel(model)
     this.aimYaw = this.yaw; this.tags.add('vehicle'); g._retag(this)
     const list = vehiclesOf(g); list.push(this); this.on('remove', () => { const i = list.indexOf(this); if (i >= 0) list.splice(i, 1); this._free() })
-    this.on('impact', (i: any) => { this.hit = i.other }); if (this._fx) this._juice = new Juice(this, () => (g as any)._wheelFx)
+    if (this._fx) this._juice = new Juice(this, () => (g as any)._wheelFx)
     if (kind !== 'plane' && kind !== 'heli' && kind !== 'ship') this.track = trackOf(g)
     if (kind === 'plane' && this.pos.y > g.groundAt(this.pos.x, this.pos.z) + 8) { this.grounded = false; axes(this.quat); this.vel.copy(F).multiplyScalar(this.tune.speed * 0.6) }
     if (kind === 'ship' || kind === 'heli') this.grounded = false
@@ -366,7 +365,7 @@ export class Vehicle extends Entity {
     else if (this.track && (this.near.dist < this.track.limit * 2 || !this.safeSpots.length)) { const n = this.near, a = this.track.at(this.track.footing(n.t)); this.pos.copy(a.pos).addScaledVector(a.right, clamp(n.side, -this.track.width * 0.3, this.track.width * 0.3)); y = yawOf(a.dir.x, a.dir.z); this.pos.y += 0.05 }
     else if (this.safeSpots.length) { const s = this.safeSpots[0]; this.pos.copy(s[0]); y = s[1] }
     else this.pos.y = this.g.groundAt(this.pos.x, this.pos.z)
-    this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); if (!at) this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
+    this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); if (!(this.g.time > 0)) this.whole = 1.6; if (!at) this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
   }
   /** Somebody has got out of it: the brake holds, and does not put it into reverse. */ private parked = false
   /** Puts someone in the seat. If a player steers them, that player now drives, and the interact button lets them out again. Pass a player to say who drives, or false for nobody. */
@@ -622,6 +621,7 @@ export class Vehicle extends Entity {
   }
 
   // ---- after the physics has had its say ----
+  /** @internal */ _met(i: { other?: Entity }) { this.hit = i.other }
   /** @internal reacts to walls and to other vehicles */
   _after(dt: number) {
     const v = this.vel, dv = A.copy(v).sub(this.sent), jolt = dv.length()
@@ -711,9 +711,9 @@ export class Vehicle extends Entity {
     if (rig.paint) { rig.paint.uBelt.value = (rig.paint.uBelt.value + speed * dt) % 100; rig.paint.uBrake.value = this.controls.brake > 0.1 ? 1 : 0 }
     const flame = this.boostT > 0 ? 1.25 + this._flash * 0.6 : flying ? 0.35 + this.throttle * 0.3 : 0; for (const x of rig.flames) { x.scale.z = damp(x.scale.z, flame * (0.9 + 0.2 * Math.sin(t * 61 + this.id)), 16, dt); x.visible = x.scale.z > 0.04; x.scale.x = x.scale.y = Math.min(1, 0.45 + x.scale.z * 0.6) }
     this._flash = Math.max(0, this._flash - dt * 4)
-    this.ghost = this.safe > 0.06 && this.spinT <= 0 && !rig.paint?.uShine.value ? 0.72 + 0.28 * Math.sin(t * 26) : 1
+    this.ghost = this.safe > 0.06 && this.g.time > this.whole && this.spinT <= 0 && !rig.paint?.uShine.value ? 0.72 + 0.28 * Math.sin(t * 26) : 1
   }
-  private paint!: Paint; /** How much of it is there while nothing can hit it: it blinks. */ private ghost = 1; private thin = false
+  private paint!: Paint; /** How much of it is there while nothing can hit it: it blinks. */ private ghost = 1; /** Until then it does not: at the start of a scene nobody has been put back, and a title shows all of it. */ private whole = 0; private thin = false
   /** @internal Before each eye looks: whoever drives between a chase camera and its own vehicle is seen through, with all who sit in it, and one that was just put back on the road blinks. In the dark a vehicle has a little light of its own, more if it is the one that this eye follows: red and black ones would be holes in a road of neon. */
   _seen(rig: CameraRig) {
     const s = this.rig.size, r = Math.max(s.x, s.z) / 2, k = Math.min(this.ghost, rig.mode === 'chase' && rig.target !== this ? smooth(r + 0.8, r + 3.2, rig.three.position.distanceTo(this._ob.position)) : 1), who = this.rider
@@ -748,32 +748,7 @@ export function rigOf(model: Object3D, kind: VehicleKind): VehicleRig {
   return { chassis, wheels, size, ride: 0, seat, pose: kind === 'bike' ? 'ride' : 'drive', mid: kind === 'ship' || kind === 'plane' || kind === 'heli' ? mid.clone() : undefined, exhausts: [new Vector3(size.x * 0.2, size.y * 0.25, box.min.z)], flames: [], rotors: [], squash: true, barrelZ: 0 }
 }
 
-/** Which actions a game with this kind of vehicle needs: game({ controls: vehicleControls('kart') }). */
-export function vehicleControls(kind: VehicleKind = 'kart', more: Record<string, any> = {}) {
-  const drive = { gas: { touch: false }, brake: true, lookback: { touch: false } }, fly = { up: { key: 'Space', pad: 'a', label: t`Climb` /* a control of a helicopter or a ship: upwards, max 14 */, icon: 'up', touch: 'big' }, down: { key: 'KeyC', pad: 'b', label: t`Descend` /* a control of a helicopter or a ship: downwards, max 14 */, icon: 'down' }, boost: true }
-  const table: Record<VehicleKind, any> = {
-    kart: { ...drive, look: false, drift: true }, car: { ...drive, look: false, drift: true, boost: true }, racer: { ...drive, look: false, drift: true, boost: true }, truck: { ...drive, look: false, drift: true, boost: true }, buggy: { ...drive, look: false, drift: true }, bike: { ...drive, look: false, drift: true }, hover: { ...drive, look: false, drift: true }, boat: { ...drive, look: false, drift: true },
-    board: { ...drive, look: false, drift: { key: 'Space', pad: 'a', label: t`Jump, drift` /* a control, max 14 */, icon: 'jump', touch: 'big' } },
-    tank: { gas: { touch: false }, brake: { touch: false }, fire: true }, heli: { ...fly },
-    plane: { look: false, gas: { key: 'ShiftLeft', pad: 'rt', label: t`Faster` /* a control of a plane, max 14 */ }, brake: { key: 'KeyX', pad: 'lt', label: t`Slower` /* a control of a plane, max 14 */ }, boost: { key: 'Space', pad: 'a' }, lookback: { touch: false } },
-    ship: { gas: { key: 'KeyR', pad: 'rt', label: t`Thrust` /* a control of a spaceship: forwards, max 14 */, touch: false }, brake: { key: 'KeyX', pad: 'lt', label: t`Stop` /* a control of a spaceship: brakes, max 14 */ }, ...fly },
-  }
-  return { ...pickNamed(table, kind, 'kind of vehicle', 'vehicleControls'), ...more }
-}
-
-/**
- * Everything a fight in the air needs: game({ controls: flightControls('ship') }). Mouse, right stick or thumb point the nose; fire, missile, next weapon, target, drift, roll, boost.
- * flightControls('ship', { order: true }) adds the button for wingmen.
- */
-export function flightControls(kind: 'ship' | 'plane' = 'ship', more: Record<string, any> = {}): Record<string, any> {
-  if (kind !== 'ship' && kind !== 'plane') fail(`flightControls('${kind}'): only 'ship' and 'plane' fight in the air.`, `For the rest: vehicleControls('${kind}', { fire: true }).`)
-  const { order, ...rest } = more
-  return {
-    fire: true, boost: { key: 'ShiftLeft', pad: 'a' }, missile: { key: ['mouse2', 'KeyF'], pad: 'rb', label: t`Missile` /* a control: fires one, max 14 */, icon: 'missile', aim: false }, roll: { key: ['KeyQ', 'KeyR'], pad: 'b', label: t`Roll aside` /* a control, max 14 */ },
-    drift: { key: 'Space', pad: 'lt', label: kind === 'plane' ? t`Hard turn` /* a control, max 14 */ : t`Drift` /* a control of a spaceship: slides on while it turns, max 14 */, icon: 'wind', touch: 'small' }, next: { key: ['KeyE', 'wheeldown'], pad: 'x', label: t`Next weapon` /* a control, max 14 */ }, target: { key: ['KeyT', 'Tab'], pad: 'y', label: t`Next target` /* a control, max 14 */, icon: 'scan', touch: false },
-    lookback: { key: 'KeyC', pad: 'r3', touch: false }, ...(order === true ? { order: { key: 'KeyG', pad: 'up', label: t`Wingmen` /* a control: orders those who fly with you, max 14 */, icon: 'wings' } } : order ? { order } : {}), ...rest,
-  }
-}
+export { flightControls, vehicleControls } from '../input/sets'
 
 declare module '../game' {
   interface Game {

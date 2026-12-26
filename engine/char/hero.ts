@@ -2,7 +2,7 @@
 // and their events, and looks alive by itself.
 import { Box3, Mesh, Object3D, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
-import { standing, type Entity, type EntityOptions, type Hurt } from '../core/entity'
+import { shows, standing, type Entity, type EntityOptions, type Hurt } from '../core/entity'
 import { check, fail } from '../core/errors'
 import { clamp, toSpeed, type Place } from '../core/math'
 import { STEP } from '../core/time'
@@ -54,7 +54,7 @@ export class Hero extends Prop {
     model.position.y -= box.min.y; this.height = size.y * this.scale.y; this.radius = o.radius ?? clamp(Math.min(size.x, size.z) * 0.42 * this.scale.x, 0.12, Math.max(0.2, this.height * 0.5)); g.materials.own(this._ob)
     this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
     const kg = clamp(40 * this.height * this.radius * 4, 4, 900); this.weight = kg / 70; this.walker = new Walker(this, { radius: this.radius, height: Math.max(this.radius * 2.02, this.height), hover: 0, ball: false, mass: Math.max(60, kg), step: o.step ?? Math.min(0.42, this.height * 0.3) })
-    this.skills = new Skills(this, o, where); this.life2 = new Lively(this.pivot, model, this.height / this.scale.y); this.on('hurt', () => this.life2.bump(-4)); this.on('jump', (how) => { if (how === 'air') this.skills.flips++ }); this.on('spring', () => this.life2.bump(4))
+    this.skills = new Skills(this, o, where); this.life2 = new Lively(this.pivot, model, this.height / this.scale.y); this.on('hurt', () => this.life2.bump(-4)); this.on('jump', (how) => { if (how === 'air') this.skills.flips++ }); this.on('spring', shows(() => this.life2.bump(4)))
     if (ruled(g)) {
       this.runner = new Runner(this, waysOf(this, {
         want: (top) => { this.walker.want.copy(this.wish).multiplyScalar(top) }, eases: (asked) => !asked && !this.walker.held, leapt: () => this.sound('jump', 0.45), landed: (hard) => this.landed(hard), trod: (print) => this.trod(this.pacing, print),

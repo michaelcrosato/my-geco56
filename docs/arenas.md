@@ -14,12 +14,11 @@ game({
         if (p.bot) g.bot(p, 'brawler', { skill: 0.5 })
         return g.creature('pig', { pos: at, scale: 1.7, physics: 'ball', mass: 60, control: p, camera: false })
       })
-      g.camera.follow(g.players.map((p) => p.entity!), 'group')
     } })
   },
 })
 ```
-Three arenas in one game: `examples/arena`. Rounds and points: docs match.
+Three arenas: `examples/arena`. Rounds, points: docs match.
 
 ## Floors
 ```ts
@@ -30,8 +29,8 @@ if (!f.holds(chest, 1)) chest.pos.copy(f.refuge(chest))                         
 ```
 - **shape** `hexagons` `squares` `slices` `disc`, `r` or `size`, `pieces` metres across, `hole` for a ring. **style** `toy cake wood stone metal scifi grass ice glue`, `colors`, or `model: (m, p) => …`.
 - **crumble** `true`: under every foot. `{ after }` seconds after the first step, `{ wear }` seconds of standing, `{ every }` by itself, from the edge inwards. `back` seconds until it returns.
-- **layers** are storeys, `gap` metres apart; each lower one reaches further out. **lean** tips it towards the weight, **spin** turns it; both may change in play: `f.spin = 0.4`.
-- Feet stand on one flat surface without seams. `f.pieces`, `f.count`, `f.at(place)`, `f.random()`; events `crumble`, `fall`, `back` with the piece.
+- **layers** are storeys, `gap` metres apart; each lower one reaches further out. **lean** tips it towards the weight, **spin** turns it; both may change: `f.spin = 0.4`.
+- Feet stand on one flat surface without seams, and `[x, z]` rests on it. `f.pieces`, `f.count`, `f.at(place)`, `f.random()`; events `crumble`, `fall`, `back` with the piece.
 
 ## Dangers
 | `g.hazard(…)` | What it does | Way out |

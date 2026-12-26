@@ -2,6 +2,8 @@ import { game, type Place } from 'geco'
 // Every piece of a playground in one course: collect the coins, reach the flag on the far island.
 game({
   title: 'Skyline Dash', tagline: 'Mind the gap.', look: 'candy', controls: ['jump', 'sprint'],
+  page: { about: 'A small knight hops from island to island: over blades, up a spring, across planks that fall, to the star at the end.', icon: 'star', color: '#4a90e2' },
+  hub: { genre: 'Platformer', tags: 'arcade', goal: 'Reach the star first', play: ['parallel', 'ghost 2-4'], score: (g) => g.state.coins, label: 'coins', minutes: 3, model: 'Claude Opus 5.6', effort: 'high', harness: 'Claude Code' },
   // Little games out of its parts: each begins where it is played.
   challenges: [
     { id: 'three-coins', verb: 'collect', seconds: 12, goal: 'Take three coins', of: 'coin', target: 3, label: 'coins', tip: '[jump] from step to step' },

@@ -14,6 +14,9 @@ export const NOTHING = (() => {
 const module = (own) => { const m = new Proxy({ __esModule: true, ...own }, { get: (t, k) => k in t ? t[k] : NOTHING, getPrototypeOf: () => m }); return m }
 const NAMES = { name: 'nothing', setup(b) { b.onResolve({ filter: /^[^./]/ }, (a) => a.kind === 'entry-point' || path.isAbsolute(a.path) ? undefined : { path: a.path, namespace: 'nothing' }); b.onLoad({ filter: /.*/, namespace: 'nothing' }, (a) => ({ contents: `module.exports = __take(${JSON.stringify(a.path)})`, loader: 'js' })) } }
 
+let sets
+/** The sets of controls that the engine has ready: they are the same whether a game runs or not. */
+const controls = () => sets ??= esbuild({ entryPoints: [path.join(import.meta.dirname, '..', 'engine', 'input', 'sets.ts')], bundle: true, write: false, format: 'esm', target: 'node20', logLevel: 'silent' }).then((r) => import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].contents).toString('base64')))
 /**
  * The object a game gives to game(), as it is after its files have run, or why it cannot be known. Whatever the engine or a browser would have had to tell is NOTHING in it.
  * files: all that the game is written in, also outside its folder, the entry first.
@@ -24,7 +27,7 @@ export async function readConfig(entry) {
   const files = [entry, ...Object.keys(out.metafile.inputs).filter((f) => !f.startsWith('nothing:')).map((f) => path.resolve(f)).filter((f) => f !== entry && !f.startsWith(engine) && !f.includes('node_modules'))]
   // Numbers to turn are what the source says; tables in them are groups.
   const tuned = (o) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, Array.isArray(v) && /number|string/.test(typeof v[0]) ? v[0] : v && typeof v === 'object' && !Array.isArray(v) && v !== NOTHING ? tuned(v) : v]))
-  const text = (s, ...v) => Array.isArray(s) ? s.reduce((a, x, i) => a + String(v[i - 1] ?? '') + x) : s, own = { game: (c) => { config ??= c; return NOTHING }, tune: tuned, t: Object.assign(text, { n: (_n, o) => o?.other ?? '' }) }
+  const text = (s, ...v) => Array.isArray(s) ? s.reduce((a, x, i) => a + String(v[i - 1] ?? '') + x) : s, own = { ...await controls(), game: (c) => { config ??= c; return NOTHING }, tune: tuned, t: Object.assign(text, { n: (_n, o) => o?.other ?? '' }) }
   const context = vm.createContext({}), built = new Set(vm.runInContext('Object.getOwnPropertyNames(globalThis)', context)), json = vm.runInContext('JSON', context)
   const given = { __take: (name) => module(name === 'geco' ? own : {}), JSON: { ...json, stringify: json.stringify, parse: (s, f) => { try { return json.parse(s, f) } catch { return NOTHING } } } }
   context.__around = new Proxy({}, { has: (_t, k) => typeof k === 'string' && (k in given || !built.has(k)), get: (_t, k) => k === Symbol.unscopables ? undefined : k in given ? given[k] : NOTHING, set: () => true })

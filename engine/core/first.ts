@@ -57,7 +57,7 @@ if (given.tips?.length) { const { tips } = given; let i = Math.floor(Math.random
 
 /** Says in plain words that and why the game cannot start, with a way on. */
 function fail(text: string) {
-  if (over) return; over = true; timers.forEach(clearInterval)
+  if (over) return; over = true; timers.forEach(clearInterval); w.AIHub?.fail(text) // in a round of 52in1 the others go on without it
   const why = /cannot draw 3D/.test(text) ? 'no3d' : /memory|allocat/i.test(text) ? 'memory' : /^broken$|atob|correctly encoded|incorrect (header|data)|unexpected (EOF|end of)|invalid (stored|distance|block|code|gzip|file)|compressed/i.test(text) ? 'broken' : /SyntaxError/.test(text) ? 'old' : ''
   if (why !== 'memory') clean() // the next start is a lean one
   const make = (tag: string, cls: string, ...inside: (string | Node)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...inside); return e }, again = make('button', 'geco-again', line(W.again))

@@ -15,7 +15,7 @@ export interface Entry { readonly name: string; readonly m: HeroMove; readonly n
 export function entry(name: string, m: HeroMove, given?: unknown): Entry {
   const n = { ...m.nums }, first = Object.keys(n)[0], beats = Object.keys(m.beats ?? {}); let at = 0
   if (typeof given === 'number' && first) n[first] = given; else if (given && typeof given === 'object') Object.assign(n, given)
-  return { name, m, n, beats, ends: beats.map((b) => at += m.beats![b]) }
+  return Object.freeze({ name, m, n, beats, ends: beats.map((b) => at += m.beats![b]) })
 }
 const NOTHING = entry('', { of: 'go', say: '', like: 'stand', look: {} })
 export const handsOf = (m: HeroMove) => m.hands ?? 0

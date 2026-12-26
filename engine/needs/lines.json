@@ -15,6 +15,7 @@
   "input/keyboard": ["always"],
   "input/pads": ["always"],
   "input/touch": ["always"],
+  "input/sets": ["vehicleControls()", "flightControls()"],
   "ui/lines": [":players", ":challenges", ".race", ".cup", ".standings", ".ceremony"],
   "ui/shell": {
    "*": ["always"],
@@ -68,7 +69,6 @@
   "kit/race/items": [".race", ".cup"],
   "kit/race/race": [".race", ".cup"],
   "kit/race/show": [".race", ".cup"],
-  "kit/vehicle": ["vehicleControls()", "flightControls()"],
   "kit/flight": ["flightControls()"],
   "kit/flight/arms": ["flightControls()"],
   "kit/flight/glass": ["flightControls()"],
@@ -98,6 +98,7 @@
   "world/level/doors": [".door", ".level", ".dungeon", ".building"],
   "world/level/works": [".level", ".dungeon"],
   "world/track": [".track", ".race", ".cup"],
+  "net/hub": [":hub"],
   "net/lobby": [":players"],
   "net/net": [":players"],
   "net/pad": [":players"],

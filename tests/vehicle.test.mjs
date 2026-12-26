@@ -65,6 +65,12 @@ test('what drives between a chase camera and its own vehicle is seen through, wh
   assert.ok(day.every((x) => x < 0.02) && night[1] > 0.02 && night[0] > night[1] * 2, JSON.stringify([day, night])); await clean(s)
 })
 
+test('whoever is put back on the road blinks for a moment; at the start of a scene nobody has been, and all of everything is there', async () => {
+  const s = await play(`g.plane({ size: 200 }); const kart = g.vehicle('kart', { control: true }), ship = g.vehicle('ship', { pos: [8, 6, 20] }), least = g.state.least = [1, 1]; g.state.all = [kart, ship]; g.on('view', () => { [kart, ship].forEach((v: any, i) => { least[i] = Math.min(least[i], v.paint.there) }) }); for (const v of [kart, ship]) v.reset()`)
+  const seen = async (sec) => s.eval(async (g, sec) => { g.state.least.fill(1); for (let t = 0; t < sec; t += 0.05) { await __geco.run(0.05, false); __geco.draw(0.05) } return [...g.state.least] }, sec)
+  assert.deepEqual(await seen(1.5), [1, 1]); await s.eval((g) => { g.state.all[0].reset() }); const [kart, ship] = await seen(1); assert.ok(kart < 0.6, `it blinks: ${kart}`); assert.equal(ship, 1); await seen(1); assert.deepEqual(await seen(0.5), [1, 1]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
 test('tracks know every place on them', async () => {
   const s = await play(`g.state.t = [g.track({ seed: 4, scenery: 0 }), g.track({ seed: 9, generate: { bridge: true, hills: 1.5 }, scenery: 0, shortcuts: 1 }), g.track({ points: [[-90, -40], [90, -50], [110, 60], [0, 20], [-100, 70]], width: 10, style: 'neon', scenery: 0 })]`, small)
   const r = await s.eval((g) => g.state.t.map((t) => { let worst = 0, bank = 0; for (let k = 0; k < 400; k++) { const u = k / 400, side = Math.sin(k * 1.7) * t.widthAt(u) * 0.45, a = t.at(u, side), n = t.nearest(a.pos, Math.floor(u * t.line.n)); let d = Math.abs(n.t - u); d = Math.min(d, 1 - d) * t.length; worst = Math.max(worst, d, Math.abs(n.side - side), Math.abs(t.level(n) - a.pos.y)); bank = Math.max(bank, Math.abs(a.bank)) } return { worst, bank, length: t.length, outline: t.outline.length, pads: t.pads.length, boxes: t.boxes.length } }))

@@ -1,6 +1,6 @@
 import { Object3D, Raycaster, Scene, Vector3 } from 'three'
 import { Clock, HZ, STEP, type Handle, type TweenOptions } from './core/time'
-import { Entity, misheard, type EntityEvent, type EntityOptions } from './core/entity'
+import { Entity, misheard, type EntityEvent, type EntityOptions, type Shows } from './core/entity'
 import { check, fail, guard, report, reports, setReportClock, suggest, warn, legless } from './core/errors'
 import { Rng, fxRng, toVec, type Place, type Tint } from './core/math'
 import { Assets } from './core/assets'
@@ -41,11 +41,13 @@ export interface Plugin {
   card?(g: Game): void | Promise<void>
 }
 export interface SceneHooks { update?: (dt: number) => void; frame?: (dt: number) => void; end?: () => void }
+/** What a scene gives back: a function to run on every step, or hooks. */
+type SceneRuns = void | ((dt: number) => void) | SceneHooks
 /**
  * Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks. One that takes long may be a generator: *play(g) { yield 'Carving the island'; … }.
- * Each yield says what comes next, or how far it is (0..1), and lets the loading screen show it. An async scene is waited for as well, until it waits itself for time or for the player.
+ * Each yield tells the loading screen what comes next, or how far it is (0..1). An async scene is waited for as well, until it waits itself for time or for the player.
  */
-export type SceneFn = (g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void | SceneHooks | ((dt: number) => void)> | Generator<string | number | void, any, any> | AsyncGenerator<string | number | void, any, any>
+export type SceneFn = (g: Game, params: any) => SceneRuns | Promise<SceneRuns> | Generator<string | number | void, any, any> | AsyncGenerator<string | number | void, any, any>
 
 export interface AssetsOptions {
   /** The only library assets to pack, whatever other words your code has: names, with a kind in front if several share it ('model:fox'), and patterns ('sfx:ui_*'). What they need comes along, and your own files always do. */
@@ -63,7 +65,7 @@ export interface GameConfig {
   play?: SceneFn
   /** Runs on every step of every scene. */
   update?: (g: Game, dt: number) => void
-  /** Library assets whose names your code puts together while running, so the build cannot see them: 'tree_*'. With ! in front they stay out: '!music:*'. { only: ['fox', 'sfx:ui_*'] } packs nothing but these and what they need. */
+  /** Library assets whose names your code puts together while running: 'tree_*'. With ! in front they stay out: '!music:*'. { only: ['fox', 'sfx:ui_*'] } packs nothing but these and what they need. */
   assets?: string[] | AssetsOptions
   /** Extra parts, or replacements for built-in parts with the same name. */
   plugins?: Plugin[]
@@ -199,17 +201,20 @@ export class Game {
   on(event: EntityEvent, ...rest: any[]): () => void {
     const fn = rest.pop()
     if (typeof fn !== 'function') fail(`g.on('${event}', …) was given no function.`, `Example: g.on('touch', 'player', 'coin', (player, coin) => …).`)
-    if (rest.length) misheard(event, 'g.on')
+    if (rest.length) misheard(event, 'g.on', rest.length > 1)
     const l = { a: rest[0], b: rest[1], fn }
     let list = this.listeners.get(event); if (!list) this.listeners.set(event, list = []); list.push(l); if (this.installing) this.stays.add(l)
     return () => { const now = this.listeners.get(event), i = now?.indexOf(l) ?? -1; if (i >= 0) now!.splice(i, 1) }
   }
   /** Sends an event of your own: g.emit('wave', 3). Listen with g.on('wave', (n) => …). */
-  emit(event: string, ...data: any[]) { for (const l of [...this.listeners.get(event) ?? []]) guard(`g.on('${event}')`, () => l.fn(...data)) }
+  emit(event: string, ...data: any[]) { for (const l of [...this.listeners.get(event) ?? []]) this.tell(event, undefined, l.fn, data) }
+  private tell(event: string, who: Entity | undefined, fn: (...a: any[]) => void, data: any[]) { const run = () => guard(`g.on('${event}')`, () => fn(...data)), { _echo: echo } = this; if (echo) echo(event, who, !!(fn as Shows).shows, run); else run() }
+  /** @internal Set while somebody is played on ahead of the world, and while the world comes to what was seen already (net/hub/ahead.ts): decides who hears of an event. */ _echo?: (event: string, who: Entity | undefined, shows: boolean, run: () => void) => void
+  /** @internal Somebody is played on ahead of the world: nobody is hurt or healed by it. */ _alone = false
   /** @internal */ _emit(event: string, e: Entity, a: any) {
     const list = this.listeners.get(event); if (!list) return
     const fits = (x: any, w: any) => w === undefined || x === w || (typeof w === 'string' && x instanceof Entity && x.is(w))
-    for (const l of [...list]) if (fits(e, l.a) && fits(a, l.b)) guard(`g.on('${event}')`, () => l.fn(e, a))
+    for (const l of [...list]) if (fits(e, l.a) && fits(a, l.b)) this.tell(event, e, l.fn, [e, a])
   }
 
   // ---- scenes ----
@@ -335,7 +340,7 @@ export class Game {
     for (const e of this.entities) { e._keep(); e._jump = false } this.inTick = false; if (this.next && (this.next.at -= STEP) <= this.clock.time) await this._follow()
   }
   /** @internal movement for entities without their own controller */
-  _step(e: Entity, dt: number) { const x = e as any; if (x._route && !x._move) return; if (x._move) guard(`${e.label} move`, () => x._move(dt)); else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }
+  _step(e: Entity, dt: number) { const x = e as any; if (x._route && !x._move) return; if (x._move) { const i = x.player?.input; if (i) i._own = true /* what the engine asks for is no button of the game's own */; guard(`${e.label} move`, () => x._move(dt)); if (i) i._own = false } else if (!e.body || e.body.kind === 'kinematic') e.pos.addScaledVector(e.vel, dt) }
   /** @internal */ _frame(dt: number, alpha: number, draw = true) {
     this.alpha = alpha
     for (const e of this.entities) if (!e.parent) e._place(alpha)

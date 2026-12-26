@@ -139,3 +139,16 @@ test('recordings begin with their sound, not with the room before it', async () 
 test('while the game is held a screen of its own can be heard, and the world cannot', async () => {
   const s = await play(`g.box({ pos: [0, 0, 0] })`); const r = await s.eval((g) => { const before = g.sfx('coin').bus; g.ui.hold(); return [before, g.sfx('gem').bus, g.sfx('hit', { at: [0, 1, 2] }).bus, g.audio.mixer.held] }); assert.deepEqual(r, ['sfx', 'ui', 'sfx', true]); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+
+test('an arrangement of a game\'s own: from one of ours, with other players, in three, as loud as the rest, and its players are packed', async () => {
+  const s = await play(`g.music({ style: 'lane' })`, { config: `styles: { lane: { like: 'folk', bpm: 96, keys: ['D'], without: ['banjo', 'clap'], parts: [{ inst: 'celesta', role: 'melody', on: 'A', gain: 0.7 }, { inst: 'musicbox', role: 'arp', play: '0.2.4.', mood: [0, 0.6] }] }, quay: { like: 'lane', meter: 3, form: 'iAB', chords: { A: ['I|bVII|IV|I'], B: 'vi|IV|V7sus4|V' }, tune: { cells: ['x---xx', 'x-x-x-'], cellsB: ['x---x-'] } } }` })
+  await s.run(0.2); const r = await s.eval(async (g) => {
+    const rms = (b) => { let n = 0, m = 0; for (let c = 0; c < 2; c++) { const x = b.getChannelData(c); for (let i = 44100; i < x.length; i++) { n += x[i] * x[i]; m++ } } return 10 * Math.log10(n / m) }, of = async (style) => rms(await g.audio.preview({ style }, 14))
+    return { folk: await of('folk'), lane: await of('lane'), quay: await of('quay'), now: g.audio.playing, packed: ['celesta', 'musicbox', 'fiddle'].map((i) => g.assets.has('data', 'band_' + i)), bpm: g.music.bpm }
+  })
+  assert.equal(r.now, 'lane'); assert.equal(r.bpm, 96); assert.deepEqual(r.packed, [true, true, true]); for (const k of ['lane', 'quay']) assert.ok(r[k] > -45 && Math.abs(r[k] - r.folk) < 5, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('mistakes in an arrangement say what to do', async () => {
+  const wrong = async (style) => { const s = await play('g.box({ pos: [0, 0] })', { config: `styles: { lane: ${style} }` }), [e] = await s.errors(); await s.close(); return e ?? 'nothing' }
+  for (const [style, re] of [["{ like: 'folkk' }", /'folkk' is no style[^]*folk/], ["{ like: 'folk', chords: { A: 'I|Vx|IV' } }", /'Vx', which is no chord[^]*V7sus4/], ["{ like: 'folk', parts: [{ inst: 'celeste', role: 'melody' }] }", /nobody plays 'celeste'[^]*celesta/], ["{ like: 'folk', parts: [{ inst: 'frame', role: 'drum', play: 'x..q' }] }", /frame cannot read 'x\.\.q'[^]*X loud/], ["{ like: 'folk', without: ['sax'] }", /'sax' does not play in 'folk' anyway/], ["{ bpm: 90 }", /does not say what it starts from/], ["{ like: 'folk', keys: ['H'] }", /'H' is not a note/]]) { const e = await wrong(style); assert.match(e, re); assert.match(e, /Fix: /) }
+})

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { buildSync } from 'esbuild'
+import { bare } from '../tools/bare.mjs'
 import { ROOT } from '../tools/build.mjs'
 import { answer, keys, lawn, parse, seen } from './motion-kit.mjs'
 import { run, written } from './motion-runs.mjs'
@@ -79,4 +80,24 @@ test('the kit plays keys in words, alike at 30 and at 144 pictures a second, and
   // On a floor that turns and rises he stands still, a step behind it: whatever is drawn between two steps, floor and feet are drawn there together.
   const s = await lawn(`const d = g.box({ pos: [0, 0.25, 0], size: [6, 0.5, 6], body: 'kinematic' }); d.update = () => { d.yaw += 0.03; d.pos.y = 0.25 + Math.min(1, g.time / 2) }`, { hero: 'pos: [1.5, 0.5, 0]' }), ride = (await keys(s, 'wait 1', { fps: 144 })).frames.slice(20), end = ride.at(-1)
   const jerk = Math.max(...ride.slice(1).map((f, i) => Math.hypot(...f.feet[0].map((x, k) => x - ride[i].feet[0][k])))); assert.ok(Math.hypot(end.at[0] - 1.5, end.at[2]) > 0.5 && end.at[1] > 0.9, `the floor carries him: ${end.at}`); assert.ok(jerk < 0.005, `a foot that stands goes ${jerk} m on it from one picture to the next`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
+/** A player whom chance leads through boxes and over an edge. late: steps until the world gets his buttons, as over a line; ahead: his hero runs ahead of it (net/hub/ahead.ts). Where the world has him after each step, and where his joints are in each picture. */
+async function online(hero, { late = 0, ahead = false, drawn = true, seconds = 7 } = {}) {
+  const s = await bare(`g.plane({ size: 200, mat: 'olive' }); for (let i = 0; i < 12; i++) g.box({ pos: [Math.sin(i * 0.9) * (6 + i % 3 * 3), 0.6 + (i % 4) * 0.5, Math.cos(i * 0.9) * (6 + i % 3 * 3)], rot: i % 3, size: [3, 1.2 + (i % 4), 1], mat: 'gray' }); g.box({ pos: [0, 3, 14], size: [12, 6, 1] })
+    const p = g.player, e: any = p.entity = g.state.e = g.character(${hero}, control: p, camera: { mode: 'third', yaw: 0 } }), A: any = ${ahead} ? new Ahead(g) : undefined, way: any[] = [], dice = (k: number) => { const x = Math.sin(k * 127.1 + 3) * 43758.5453; return x - Math.floor(x) }; let seq = 0
+    g.inputs.source = () => {
+      const n = seq++, k = Math.floor(n / 24), a = dice(k) * 6.28, go = n >= 72 && dice(k + 0.5) > 0.2 ? 1 : 0; p.input.set({ yaw: 0, dir: { x: Math.sin(a) * go, y: 0, z: Math.cos(a) * go }, press: n >= 72 && n % 24 === 5 ? [['jump', 'dash', 'attack', 'roll', 'jump', 'crouch'][Math.floor(dice(k + 0.7) * 6)]] : [], hold: k % 3 ? [] : ['sprint'] } as any)
+      const f = g.inputs.sample(p, new Uint8Array(40)); A?.press(seq, f); way.push(f); return [way.length > ${late} ? way.shift() : new Uint8Array(40)]
+    }
+    g.state.after = () => { A?.follow(Math.max(0, seq - ${late})) }`, { before: `import { Ahead } from ${JSON.stringify(path.join(ROOT, 'engine/net/hub/ahead'))}`, config: `controls: ['jump', 'dash', 'attack', 'roll', 'sprint', 'crouch']`, tool: { quality: 'high' } }), { e, after } = s.g.state, world = [], joints = [], moves = new Set()
+  for (let n = 0; n < seconds * 60; n++) { await s.api.tick(1); world.push([...e.pos, ...e.vel, e.yaw, e.motion.name].join()); moves.add(e.motion.name); after(); if (!drawn) continue; s.frame(1 / 60, 1); e._ob.updateWorldMatrix(true, true); joints.push(e.anim.bones.map((b) => b.matrixWorld.elements.slice(12, 15))) }
+  assert.deepEqual(s.errors(true), []); await s.close(); return { world, joints, moves }
+}
+test('a hero who runs ahead of a shared world looks like one in a game without delay, joint for joint, and the world goes its way as if there were none', async () => {
+  for (const hero of [`'adventurer_f', { pos: [0, 0], skills: true, jumps: 2`, `'knight_m', { pos: [0, 0], fight: true`]) {
+    const now = await online(hero), run = await online(hero, { late: 26, ahead: true }), line = await online(hero, { late: 26, drawn: false }); assert.deepEqual(run.world.findIndex((x, i) => x !== line.world[i]), -1, `${hero}: the world has heard of it`); assert.ok(run.moves.size > 6, [...run.moves].join())
+    const off = now.joints.map((A, i) => Math.max(...A.map((a, j) => { const B = run.joints[i]; return Math.hypot(...[0, 1, 2].map((q) => a[q] - A[0][q] - B[j][q] + B[0][q])) }))).slice(90).sort((a, b) => a - b), at = (k) => off[Math.floor(off.length * k)]
+    assert.ok(at(0.5) < 0.01 && at(0.98) < 0.03, `${hero}: joints ${(at(0.5) * 100).toFixed(1)} cm apart in the middle, ${(at(0.98) * 100).toFixed(1)} in 98 of 100 pictures`)
+  }
 })

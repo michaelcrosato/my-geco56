@@ -9,7 +9,7 @@ import { esbuild } from './bundle.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..'), VOICE = path.join(import.meta.dirname, 'voice')
 /** The command line switches on two things: fetching the recorder when it is missing (install), and saying what is going on (tell). Tests leave them off, and may record with something of their own. */
-export const voices = { install: false, tell: () => {}, cache: path.join(ROOT, '.cache', 'voice'), /** (jobs, cache) → reasons why some failed */ record: undefined }
+export const voices = { install: false, tell: () => {}, cache: path.join(ROOT, '.cache', 'voice'), /** (jobs, cache) → reasons why some failed */ record: undefined, /** Why new lines had better wait, if they had: () => 'the types are right' */ later: undefined }
 /** Who made the voices, for the credits. */
 const CREDITS = { kokoro: { name: 'Kokoro-82M, the voices', author: 'hexgrad', licence: 'Apache-2.0', url: 'https://huggingface.co/hexgrad/Kokoro-82M' } }
 
@@ -71,7 +71,8 @@ export async function recordGame(files) {
   }
   const odd = [...jobs.values()].filter((j) => (j.text.match(/[^\p{Script=Latin}\P{L}]|[ßñøåäöüœęłşžčř]/giu) ?? []).length > j.text.length * 0.04); if (odd.length) warnings.push(`The recorded voices speak English, but ${odd.length > 1 ? `${odd.length} lines are` : 'a line is'} in another language: "${short(odd[0].text)}".\n  Fix: use a babbling voice there: { voice: 'woman' }.`)
   const CACHE = voices.cache, missing = [...jobs.values()].filter((j) => !fs.existsSync(path.join(CACHE, j.key + '.json')))
-  if (missing.length) {
+  const first = missing.length ? await voices.later?.() : undefined; if (first) voices.tell(`${missing.length} new line${missing.length > 1 ? 's are' : ' is'} recorded as soon as ${first}; until then ${missing.length > 1 ? 'they babble' : 'it babbles'}.`)
+  else if (missing.length) {
     let how = voices.record ? 'ready' : state(); if (how === 'missing' && voices.install) how = await install(voices.tell)
     if (how === 'ready') { const errors = await (voices.record ?? speak)(missing, CACHE), left = missing.filter((j) => !fs.existsSync(path.join(CACHE, j.key + '.json'))).length; if (left) warnings.push(`${left} line${left > 1 ? 's' : ''} could not be recorded, and only babble${left > 1 ? '' : 's'}: ${errors[0] ?? 'the recorder stopped'}.\n  Fix: build again. If it stays, change the wording, or run ./setup after deleting .tools/voice.`) }
     else if (how !== 'switched off with GECO_VOICE=off') warnings.push(`${missing.length} line${missing.length > 1 ? 's' : ''} with a recorded voice only babble${missing.length > 1 ? '' : 's'}, because the voices are not installed${how === 'missing' ? '' : `: ${how}`}.\n  Fix: run ./setup. It needs registry.npmjs.org and huggingface.co, once.`)
