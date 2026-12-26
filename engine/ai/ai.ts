@@ -37,7 +37,7 @@ export type { NavShowOptions } from './show'
 export { Spawner, Squad, Waves } from './waves'
 export type { SpawnPlaceOptions, SpawnerOptions, SquadOptions, WaveOptions, WavesOptions } from './waves'
 export { Autopilot } from './bots'
-export type { AutopilotOptions, BotKind, BotOptions } from './bots'
+export type { AutopilotOptions, BotKind, BotOptions, BotWishOptions } from './bots'
 
 /** Everything that thinks in the current scene. */
 export class Ai {

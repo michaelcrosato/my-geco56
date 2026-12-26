@@ -31,7 +31,7 @@ export const fallsPlugin: Plugin = {
       const from = s?.[0].pos.y ?? e.data.$home?.[1] ?? 0; if (e.vel.y > -10 || e.pos.y > from - DEEP || g.physics.ray(e.pos, DOWN, { max: 600, ignore: e })) continue
       const p = e.player
       if (!p) { e.die({ amount: e.hp, kind: 'fall' }); continue }
-      warn(`${e.label} fell out of the world at (${e.pos.x.toFixed(0)}, ${e.pos.z.toFixed(0)}) and was put back to where it last stood.`, "Nothing lies under that place: add ground or a wall. For your own rule: hero.on('fell', () => g.lose()).")
+      if (!g._match /* whoever leaves an arena means to: its match has a rule for that */) warn(`${e.label} fell out of the world at (${e.pos.x.toFixed(0)}, ${e.pos.z.toFixed(0)}) and was put back to where it last stood.`, "Nothing lies under that place: add ground or a wall. For your own rule: hero.on('fell', () => g.lose()).")
       const to = safest(g, e); e.vel.set(0, 0, 0); e.pos.copy(to.pos).y += 0.02; e.yaw = to.yaw; e._snap(); e.safe = Math.max(e.safe, 1.5)
       if (p.camera.target === e) p.camera.cut(); g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e }); e.emit('fell')
     }

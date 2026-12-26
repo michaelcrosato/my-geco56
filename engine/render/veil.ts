@@ -5,7 +5,7 @@ import { Matrix4, Vector3, type BufferGeometry, type Material, type PerspectiveC
 import { hook } from '../gpu/shader'
 import { Entity } from '../core/entity'
 import type { Game } from '../game'
-import { drawnAt, type CameraRig } from './camera'
+import type { CameraRig } from './camera'
 
 /** Where the crown of a model sits, in its own metres: middle, half width, half height, and the height up to which the trunk stays. */
 export interface Crown { y: number; r: number; h: number; base: number; /** How tall and how thick below the crown. */ top: number; trunk: number; /** A bush: only the view from behind looks through it. */ low: boolean }
@@ -38,9 +38,9 @@ export class Veil {
     cams.forEach((c, i) => {
       const rig = rigs[i]; if (!rig) return; const e = this.eyes[this.n++] ??= { at: new Vector3(), look: new Vector3(), reach: 0, open: 1, aspect: 1, aside: false, behind: false, heroes: [] }, m = c.matrixWorld.elements
       if (Math.abs(e.at.x - m[12]) + Math.abs(e.at.y - m[13]) + Math.abs(e.at.z - m[14]) > 3) this.cut = true; e.at.set(m[12], m[13], m[14]); e.look.set(-m[8], -m[9], -m[10]); e.open = Math.tan(c.fov * Math.PI / 360); e.aspect = c.aspect; let k = 0; const f = rig.inShot ? undefined : this.of(rig, i)
-      for (const h of f ?? NONE) { if (!h?.alive || k > 3) continue; const s = e.heroes[k++] ??= { p: new Vector3(), depth: 0 }; drawnAt(h, s.p).y += Math.min(1.1, ((h as any).height ?? 1.4) * 0.6); s.depth = _v.copy(s.p).sub(e.at).dot(e.look); if (s.depth < 0.3) k-- }
+      for (const h of f ?? NONE) { if (!h?.alive || k > 3) continue; const s = e.heroes[k++] ??= { p: new Vector3(), depth: 0 }; s.p.copy(h.drawnAt).y += Math.min(1.1, ((h as any).height ?? 1.4) * 0.6); s.depth = _v.copy(s.p).sub(e.at).dot(e.look); if (s.depth < 0.3) k-- }
       e.behind = !rig.inShot && (rig.mode === 'third' || rig.mode === 'chase')
-      if (e.behind && k === 1) { const s = e.heroes[k++] ??= { p: new Vector3(), depth: 0 }, h = f![0]; drawnAt(h, s.p).y += ((h as any).height ?? 1.4) * 0.92; s.depth = e.heroes[0].depth } // chest and head
+      if (e.behind && k === 1) { const s = e.heroes[k++] ??= { p: new Vector3(), depth: 0 }, h = f![0]; s.p.copy(h.drawnAt).y += ((h as any).height ?? 1.4) * 0.92; s.depth = e.heroes[0].depth } // chest and head
       e.heroes.length = k; e.reach = k ? Math.max(...e.heroes.map((h) => h.p.distanceTo(e.at))) : rig.focus; e.aside = !rig.inShot && (rig.mode === 'iso' || rig.mode === 'top' || rig.mode === 'side' || rig.mode === 'group' || (rig.mode === 'free' && k > 0 && e.look.y < -0.35))
     })
   }

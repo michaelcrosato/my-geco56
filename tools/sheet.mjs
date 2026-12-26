@@ -15,7 +15,7 @@ function even(items, n) {
 /** Rows that fill the width. */
 function lay(rows, width, x0 = 0, y0 = 0) {
   const full = Math.max(...rows.map(sum)), out = []; let y = y0
-  for (const row of rows) { const h = Math.round(Math.min(width / sum(row), width / full * 1.5)); let x = x0; for (const s of row) { const w = Math.floor(h * s.a); out.push({ s, x, y, w, h }); x += w } y += h + STRIP - 2 }
+  for (const row of rows) { const h = Math.floor(Math.min(width / sum(row), width / full * 1.5)) /* rounded up, a picture by itself would be wider than the sheet */; let x = x0; for (const s of row) { const w = Math.floor(h * s.a); out.push({ s, x, y, w, h }); x += w } y += h + STRIP - 2 }
   return { places: out, bottom: y }
 }
 /** Where every picture goes: wide screens in rows, upright ones in a column of their own beside them, where they are tall enough to be read. */
@@ -83,5 +83,6 @@ export async function stand(page) {
   await page.evaluate(() => { document.head.appendChild(Object.assign(document.createElement('style'), { id: 'geco-bare', textContent: '#geco > :not(canvas) { visibility: hidden !important }' })); window.__geco.g._frame(0, 1) }); const a = await page.screenshot({ clip }); await page.evaluate(() => window.__gecoHide(true)); const b = await page.screenshot({ clip }); await page.evaluate(() => { window.__gecoHide(false); document.getElementById('geco-bare')?.remove() })
   const raw = (p) => sharp(p).resize(24, 48, { fit: 'fill' }).removeAlpha().raw().toBuffer(), [p, q] = await Promise.all([raw(a), raw(b)]), far = []
   for (let i = 0; i < p.length; i += 3) { const [l, m, n] = lab(p[i], p[i + 1], p[i + 2]), [u, v, w] = lab(q[i], q[i + 1], q[i + 2]); far.push(Math.hypot(l - u, m - v, n - w)) }
-  far.sort((x, y) => y - x); return { ...h, stands: far.slice(0, far.length >> 1).reduce((s, v) => s + v, 0) / (far.length >> 1) } // the better half: the box holds some of the background too
+  far.sort((x, y) => y - x); const stands = far.slice(0, far.length >> 1).reduce((s, v) => s + v, 0) / (far.length >> 1) // the better half: the box holds some of the background too
+  return stands < 0.3 ? { ...h, stands: undefined } /* nothing of the hero was in the picture: hidden for a moment, or gone */ : { ...h, stands }
 }

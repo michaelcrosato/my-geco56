@@ -57,7 +57,7 @@ async function inflate(b: Uint8Array): Promise<Uint8Array> {
 
 const PICTURE: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg' }
 /** What only the engine reads: the build does not list it. */
-const INNER = ['data:rapier', 'data:wgsl']
+const INNER = ['data:rapier', 'data:wgsl', 'data:thread']
 /** The program of the first page knows how much of the file is here. */
 const page = (): First | undefined => (globalThis as any).__gecoLoad
 

@@ -2,10 +2,11 @@ import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { esbuild as build } from '../tools/bundle.mjs'
 import { play } from './harness.mjs'
-import { ROOT } from '../tools/build.mjs'
-import { patience } from '../tools/browser.mjs'
+import { buildGame, ROOT } from '../tools/build.mjs'
+import { browser, patience } from '../tools/browser.mjs'
 
 // The synthesiser and the composer hold no Web Audio, so they are tested here directly.
 const tmp = path.join(ROOT, '.cache', 'tests', `audio-${process.pid}.mjs`); fs.mkdirSync(path.dirname(tmp), { recursive: true })
@@ -177,4 +178,18 @@ test('an arrangement of a game\'s own: from one of ours, with other players, in 
 test('mistakes in an arrangement say what to do', async () => {
   const wrong = async (style) => { const s = await play('g.box({ pos: [0, 0] })', { config: `styles: { lane: ${style} }` }), [e] = await s.errors(); await s.close(); return e ?? 'nothing' }
   for (const [style, re] of [["{ like: 'folkk' }", /'folkk' is no style[^]*folk/], ["{ like: 'folk', chords: { A: 'I|Vx|IV' } }", /'Vx', which is no chord[^]*V7sus4/], ["{ like: 'folk', parts: [{ inst: 'celeste', role: 'melody' }] }", /nobody plays 'celeste'[^]*celesta/], ["{ like: 'folk', parts: [{ inst: 'frame', role: 'drum', play: 'x..q' }] }", /frame cannot read 'x\.\.q'[^]*X loud/], ["{ like: 'folk', without: ['sax'] }", /'sax' does not play in 'folk' anyway/], ["{ bpm: 90 }", /does not say what it starts from/], ["{ like: 'folk', keys: ['H'] }", /'H' is not a note/]]) { const e = await wrong(style); assert.match(e, re); assert.match(e, /Fix: /) }
+})
+
+test('sounds are worked out in a thread beside the game, and come out the same; a page that gets none, or one that never answers, makes them in between', async () => {
+  const { outputFiles: [f] } = await build({ stdin: { contents: "export { make } from './audio/makers'; export { run } from './audio/dsp'", resolveDir: path.join(ROOT, 'engine'), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent' }), { make, run } = await import('data:text/javascript;base64,' + Buffer.from(f.contents).toString('base64'))
+  const order = ['recipe', { wave: 'saw', freq: 700, to: 200, seconds: 0.2, echo: [0.1, 0.4] }, 22050, 3, -12], want = run(make(order)), dir = path.join(ROOT, '.cache', 'thread-test'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'main.ts'), `import { game } from 'geco'\ngame({ title: 'Thread', play(g) { g.box({ pos: [0, 0.5, 0] }); g.audio.engine('kart') } })`)
+  const file = pathToFileURL((await buildGame({ name: 'thread-test', dir, entry: path.join(dir, 'main.ts') })).file).href, b = await browser()
+  for (const [how, init] of [['a thread', ''], ['no thread', 'Worker = class { constructor() { throw new Error("not here") } }'], ['a silent one', 'Worker = class { postMessage() {} terminate() {} }']]) {
+    const ctx = await b.newContext(); await ctx.addInitScript({ path: path.join(ROOT, 'tools/blind.js') }); await ctx.addInitScript(`window.__GECO_TOOL = { mute: true, scene: 'play' }; ${init}`); const p = await ctx.newPage(); await p.goto(file); await p.waitForFunction(() => window.__geco?.ready, null, { timeout: 120000 })
+    const r = await p.evaluate(async (order) => {
+      const B = __geco.g.audio.mixer.bank, { work } = B; let here = 0; B.work = function (...a) { const { jobs } = this, n = jobs.length; work.apply(this, a); if (jobs.length < n || jobs.some((j) => j.it)) here++ }
+      const got = await new Promise((done) => B.queue(order, done)); for (let i = 0; i < 600 && B.busy; i++) await new Promise((r) => setTimeout(r, 100)); return { here, busy: B.busy, sound: got.map((x) => [...x]), reports: __geco.reports.map((r) => r.text) }
+    }, order); await ctx.close()
+    assert.equal(r.busy, 0, how); assert.deepEqual(r.reports, [], how); assert.equal(r.here > 0, how !== 'a thread', `${how}: ${r.here} slices in the page's own time`); assert.equal(r.sound.length, want.length); assert.equal(r.sound[0].length, want[0].length, how); r.sound.forEach((x, c) => x.forEach((v, i) => { if (Math.abs(v - want[c][i]) > 1e-5) assert.fail(`${how}: sample ${i} is ${v}, not ${want[c][i]}`) }))
+  }
 })

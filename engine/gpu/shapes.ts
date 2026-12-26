@@ -17,7 +17,9 @@ export interface Rungs extends Ladder { from: number; base: number; /** Its corn
 /** What thin.ts wants to know of it: see Wish there. */
 export interface Thinned { textured: boolean; /** Each triangle has one shade, whatever its corners say. */ facets?: boolean; ground?: boolean; /** It is one of the shapes in a batch: nothing cuts it, or joins it to what lies beside it. */ whole?: boolean; /** For the maps of shadows. */ dark?: boolean; beside?: BufferGeometry[] }
 interface Asked extends Thinned { from: number; count: number; /** How many triangles have been drawn that a simpler version might have saved, in how many pictures, and which was the last. */ load: number; times: number; last: number }
-interface Kept extends Shape { frame: number; /** For the whole of it (-1), for a group or for a shape in a batch: twice that number, and one more for shadows. */ rungs?: Map<number, Rungs>; /** Those that somebody would like to have. */ wishes: Map<number, Asked>; /** When its places last changed. */ quiet: number; used: number; /** Its triangles lie in squares, not as in its index. */ cut?: boolean; watch: { name: string; a: Any; version: number; own?: Own }[]; pack?: { ids: string; buffer: GPUBuffer }; ix: unknown; ixVersion: number; lines?: { buffer: GPUBuffer; count: number } }
+interface Kept extends Shape { frame: number; /** For the whole of it (-1), for a group or for a shape in a batch: twice that number, and one more for shadows. */ rungs?: Map<number, Rungs>; /** Those that somebody would like to have. */ wishes: Map<number, Asked>; /** When its places last changed. */ quiet: number; used: number; /** Its triangles lie in squares, not as in its index. */ cut?: boolean; watch: { name: string; a: Any; version: number; own?: Own }[]; pack?: { ids: string; buffer: GPUBuffer }; ix: unknown; ixVersion: number; lines?: Lines; /** A line through all corners, and one that comes back to the first. */ line?: Lines; ring?: Lines }
+/** An index of single stretches, two corners each. strip: they follow each other, so that n corners have n - 1 of them. */
+export interface Lines { buffer: GPUBuffer; count: number; strip?: boolean }
 interface Own { stream: Stream; version: number; /** How many geometries hold it. */ users: number; of: BufferAttribute | InterleavedBuffer; size: number; /** So many corners it has to reach for. */ room: number; /** The recording that asked for it last. */ seen: number }
 
 const isWhole = (name: string, a: any) => name === 'skinIndex' || a.gpuType === IntType || a.gpuType === UnsignedIntType
@@ -100,8 +102,8 @@ export class Shapes {
     a.clearUpdateRanges(); return true
   }
   private build(g: BufferGeometry, old?: Kept): Kept {
-    if (old) this.free(old); else { this.kept++; const gone = () => { g.removeEventListener('dispose', gone); const k = this.held.get(g); if (k) { this.kept--; this.free(k); if (k.index) this.later(k.index); if (k.thin) this.later(k.thin); if (k.lines) this.later(k.lines.buffer); this.wanted.delete(g); if (this.task?.g === g) this.task = undefined; this.held.delete(g) } }; g.addEventListener('dispose', gone) }
-    const k: Kept = { streams: [], indexFormat: 'uint16', count: 0, stamp: stamp(), frame: this.frame, watch: [], ix: undefined, ixVersion: -1, index: old?.index, lines: undefined, thinFormat: 'uint16', wishes: new Map(), quiet: old ? this.frame : -1e9, used: 0 }; if (old?.lines) this.later(old.lines.buffer); this.held.set(g, k)
+    if (old) this.free(old); else { this.kept++; const gone = () => { g.removeEventListener('dispose', gone); const k = this.held.get(g); if (k) { this.kept--; this.free(k); if (k.index) this.later(k.index); if (k.thin) this.later(k.thin); for (const x of [k.lines, k.line, k.ring]) if (x) this.later(x.buffer); this.wanted.delete(g); if (this.task?.g === g) this.task = undefined; this.held.delete(g) } }; g.addEventListener('dispose', gone) }
+    const k: Kept = { streams: [], indexFormat: 'uint16', count: 0, stamp: stamp(), frame: this.frame, watch: [], ix: undefined, ixVersion: -1, index: old?.index, lines: undefined, thinFormat: 'uint16', wishes: new Map(), quiet: old ? this.frame : -1e9, used: 0 }; if (old) for (const x of [old.lines, old.line, old.ring]) if (x) this.later(x.buffer); this.held.set(g, k)
     const n = many(g), still: [string, Any][] = [], before = (name: string) => old?.watch.find((w) => w.name === name)
     for (const [name, a] of Object.entries(g.attributes) as [string, any][]) {
       const of = a.isInterleavedBufferAttribute ? a.data : a, w: Kept['watch'][0] = { name, a, version: of.version }; k.watch.push(w)
@@ -179,9 +181,14 @@ export class Shapes {
     }
   }
   /** The edges of all triangles, for materials with wireframe: true. */
-  wires(g: BufferGeometry): { buffer: GPUBuffer; count: number } {
+  wires(g: BufferGeometry): Lines {
     const k = this.use(g) as Kept; if (k.lines) return k.lines; const ix = g.index, n = ix ? ix.count : g.attributes.position.count, d = new Uint32Array(n * 2), at = (i: number) => ix ? ix.getX(i) : i
     for (let i = 0; i + 2 < n; i += 3) d.set([at(i), at(i + 1), at(i + 1), at(i + 2), at(i + 2), at(i)], i * 2); const buffer = this.buffer(d.byteLength, GPUBufferUsage.INDEX, 'wires'); this.put(buffer, 0, d); return k.lines = { buffer, count: n * 2 }
+  }
+  /** A line through all corners of a shape, in the order of its index, as single stretches: a card knows no line that closes, and draws none with an index unless its kind was told beforehand. */
+  strip(g: BufferGeometry, closed: boolean): Lines {
+    const k = this.use(g) as Kept, had = closed ? k.ring : k.line; if (had) return had; const ix = g.index, n = ix ? ix.count : g.attributes.position.count, m = n < 2 ? 0 : closed ? n : n - 1, d = new Uint32Array(Math.max(2, m * 2)), at = (i: number) => ix ? ix.getX(i) : i
+    for (let i = 0; i < m; i++) { d[i * 2] = at(i); d[i * 2 + 1] = at((i + 1) % n) } const buffer = this.buffer(d.byteLength, GPUBufferUsage.INDEX, 'line'); this.put(buffer, 0, d); return k[closed ? 'ring' : 'line'] = { buffer, count: m * 2, strip: !closed }
   }
   /** What every copy of one thing shares: its number. Taken from here with a stride of nothing. */
   counter(most: number): GPUBuffer {

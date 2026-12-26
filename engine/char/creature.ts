@@ -156,7 +156,7 @@ interface Act { play: Playing; t: number; marks: [number, () => void][]; next: n
 /** Seconds in which a limb falls on its place, and draws back again. */
 const FALL = 0.14, BACK = 0.55
 /** May a strike b? */
-const foe = (a: Entity, b: Entity, tag?: string) => b !== a && b.alive && b.maxHp > 0 && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
+const foe = (a: Entity, b: Entity, tag?: string) => b !== a && b.alive && b.maxHp > 0 && (b.parent as { rider?: Entity } | undefined)?.rider !== b /* who sits in a car is struck through it */ && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
 const girth = (e: Entity): number => (e as any).radius ?? 0.5
 
 /** A living thing. Everything an entity can do, and it walks, jumps, plays moves, looks at things and shows how it feels. */

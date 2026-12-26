@@ -122,7 +122,7 @@ export class Entity {
     this.name = o.name ?? ''; this.voice = o.voice
     this.data = o.data ?? {}
     if (o.pos !== undefined) { toVec(o.pos, this.pos, (x, z) => g.groundAt(x, z), 'pos'); this._rests = Array.isArray(o.pos) && o.pos.length === 2 }
-    if (o.rot !== undefined) { this.setRot(o.rot); this._turned = true }
+    if (o.rot !== undefined) { this._big = NaN /* check() has looked at it */; this.setRot(o.rot); this._turned = true }
     if (o.scale !== undefined) typeof o.scale === 'number' ? this.scale.setScalar(o.scale) : this.scale.fromArray(o.scale)
     for (const t of typeof o.tag === 'string' ? [o.tag] : o.tag ?? []) this.tags.add(t)
     if (o.hp !== undefined) this.hp = this.maxHp = o.hp; this.lasts = !!o.lasts
@@ -171,6 +171,9 @@ export class Entity {
   // ---- distances ----
   /** Where it is in the world, also when carried: pos counts from its carrier then. A copy. */
   get place(): Vector3 { return this.local(0, 0, 0) }
+  /** @internal Where it is drawn now, in the world: between two steps, and also when it is carried. For whatever is drawn beside it, never for rules, and not to be kept or changed. */
+  get drawnAt(): Vector3 { return this.parent ? this._ob.getWorldPosition(this._drawnAt ??= new Vector3()) : this._ob.position }
+  private _drawnAt?: Vector3
   /** Metres to a place, ignoring height unless full is true. */
   dist(target: Place, full = false) { toVec(target, _v); const p = this.parent ? this.place : this.pos; return full ? _v.distanceTo(p) : Math.hypot(_v.x - p.x, _v.z - p.z) }
   /** Flat unit vector towards a place. */

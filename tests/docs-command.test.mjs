@@ -72,6 +72,11 @@ const ASKED = {
   'playwright': ['Real hands'], 'press a real key in a test': ['key('], 'test my game with a controller': ['pad('], 'memory leak': ['leaves in memory'], 'Pilot.pad': ['PilotPad'], 'check a finished html file': ['game.html'],
   // texts in other languages
   translation: ['docs words'], i18n: ['docs words'], 'how do I translate my game': ['docs words'], localization: ['docs words'], 'right to left': ['mirrored'], plurals: ['t.n('], 'language menu': ['docs words'], 'g.ui.language': ['language(code'], Translate: ['list('], 't.n': ['t.n(count'], 't.wait': ['t.wait('], 'game().lines': ['t(\'guard.greet\''], BriefOptions: ['wordPlay?'],
+  // names as they stand in code
+  'g.players[0].input': ['Player.input'], 'g.player!.entity?.hp': ['Entity.hp'],
+  // rules of one's own on an arena, and other things a first game asked for in vain
+  'bot that chases one player and flees from another': ['wants'], 'hot potato': ['docs match'], 'king of the hill': ['docs match'], BotWishOptions: ['from?', 'dash?'], 'points of each player on the screen': ['beside the names'], 'somebody falls out of the arena and comes back': ["'fell'"], 'a model that nobody bumps into': ['BodyOptions.body'], 'walk through a wall': ["'none'"],
+  'turn a place into a vector': ['toVec('], PutOptions: ['PropOptions:', "'none'"], ModelPutOptions: ['PropOptions:'], Input: ['{ move, dir,'], 'let the computer play my seat': ['g.bot:'],
   // the page around the game
   'loading screen': ['load.html'], favicon: ['PageOptions.icon'], 'head tags': ['head.html'], 'meta tags': ['PageOptions.meta'], 'splash screen': ['load.html'], 'why is my file so big': ['--assets'], 'my level takes too long to build': ['yield'], 'how do I show a card between levels': ['card: {'], 'a script before the engine': ['docs page'], PageOptions: ['PageOptions:', 'icon?'], LoadingOptions: ['tips?'], CardOptions: ['seconds?'], 'game().physics': ['starts sooner'],
 }

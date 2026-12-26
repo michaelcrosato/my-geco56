@@ -225,7 +225,7 @@ export class Effects {
       }
       if (e._slot) {
         em[k] = e.pos.x - e._last.x; em[k + 1] = e.pos.y - e._last.y; em[k + 2] = e.pos.z - e._last.z; em[k + 4] = e.pos.x; em[k + 5] = e.pos.y; em[k + 6] = e.pos.z; em[k + 11] = e.dir.x; em[k + 12] = e.dir.y; em[k + 13] = e.dir.z
-        if (e._to) { const t = e._to instanceof Entity ? e._to : null; if (!t) _a.copy(e._to); else if (t.parent) t._ob.getWorldPosition(_a); else _a.copy(t._ob.position); if (t) { const b = this.shapeOf(t).box; _a.y += (b.min.y + b.max.y) * 0.5 } em[k + 7] = 1; em[k + 8] = _a.x; em[k + 9] = _a.y; em[k + 10] = _a.z }
+        if (e._to) { const t = e._to instanceof Entity ? e._to : null; if (!t) _a.copy(e._to); else _a.copy(t.drawnAt); if (t) { const b = this.shapeOf(t).box; _a.y += (b.min.y + b.max.y) * 0.5 } em[k + 7] = 1; em[k + 8] = _a.x; em[k + 9] = _a.y; em[k + 10] = _a.z }
       }
       if (e._fade < 0) { em[k + 3] = e._slot ? Math.max(0, em[k + 3] + dt / e._fade) : 1; if (em[k + 3] <= 0) { this.particles.drop(e._slot) /* whoever gets the place next would show them again */; this.end(e); n--; continue } }
       const from = e._t, first = !e._sent /* time may stand still when it begins, and then this comes by in every picture */; e._sent = true; e._t += dt
