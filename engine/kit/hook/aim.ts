@@ -12,6 +12,11 @@ export interface Prey { e: Entity; post: boolean }
 /** Nearer than this there is nothing to throw at. */
 const NEAR = 1.5
 const _to = new Vector3(), _v = new Vector3(), _w = new Vector3()
+/** The box round a thing as it was made, seen from where it stands. What is drawn in one batch with others has no picture of its own: there the batch knows its shape. */
+export function boxOf(e: Entity): Box3 {
+  const made = (e as unknown as { slot?: { stand: { copies: { box: Box3 } } | null } | null }).slot?.stand?.copies.box, box = new Box3(); if (made) { box.copy(made); box.min.multiply(e.scale); box.max.multiply(e.scale); return box }
+  box.setFromObject(e._true()); if (box.isEmpty()) return box; const back = e.quat.clone().invert(), mid = box.getCenter(new Vector3()).sub(e.parent ? e.place : e.pos).applyQuaternion(back), half = box.getSize(new Vector3()).multiplyScalar(0.5); return box.set(mid.clone().sub(half), mid.add(half))
+}
 /** Where it takes hold of a thing, seen from the thing; measured once. */
 const grips = new WeakMap<Entity, Vector3>()
 /** Where a hook takes hold: where data.hook says, at the chest of somebody, near the top of what stands, in the middle of what is small. */
@@ -19,7 +24,7 @@ export function gripOf(e: Entity, out: Vector3): Vector3 {
   const at = e.parent ? e.place : e.pos, own = e.data.hook as [number, number, number] | undefined
   if (!own && (e.actor || (e as { height?: number }).height)) return out.copy(at).setY(at.y + ((e as { height?: number }).height ?? 1) * 0.62)
   let g = grips.get(e); if (own) g = _v.fromArray(own)
-  if (!g) { const box = new Box3().setFromObject(e._true()), s = box.getSize(new Vector3()); g = new Vector3(); if (!box.isEmpty()) { box.getCenter(g); if (s.y > 1.2) g.y = box.max.y - Math.min(0.2, s.y * 0.1); g.sub(at).applyQuaternion(e.quat.clone().invert()) } grips.set(e, g) }
+  if (!g) { const box = boxOf(e), high = box.max.y - box.min.y; g = new Vector3(); if (!box.isEmpty()) { box.getCenter(g); if (high > 1.2) g.y = box.max.y - Math.min(0.2, high * 0.1) } grips.set(e, g) }
   return out.copy(e.local(g.x, g.y, g.z))
 }
 /** Half as wide as a thing is, as far as somebody has to keep beside it. */
@@ -49,8 +54,8 @@ export function rate(a: Aim, from: Vector3, at: Vector3, reach: number): number 
  */
 export function floorBy(g: Game, e: Nimble, post: Entity, grip: Vector3, out: Vector3, from: Vector3 = e.pos): Vector3 | undefined {
   const x = grip.x - from.x, z = grip.z - from.z, l = Math.hypot(x, z), fx = l > 0.3 ? x / l : Math.sin(e.yaw), fz = l > 0.3 ? z / l : Math.cos(e.yaw), at = post.parent ? post.place : post.pos, low = Math.max(2.4, grip.y - at.y + 0.5), top = grip.y + 2.3, wide = wideOf(post) + e.radius + 0.25
-  const floor = (X: number, Z: number, but?: Entity) => { const y = floorAt(g, X, Z, top, but); return y !== undefined && y > grip.y - low && y < grip.y + 1.3 && !drowned(g, X, y, Z, e.height) ? y : undefined }, steady = (X: number, Z: number, y: number, but?: Entity) => { for (const [a, b] of RING) { const q = floorAt(g, X + a * e.radius * 0.8, Z + b * e.radius * 0.8, y + 0.8, but); if (q === undefined || Math.abs(q - y) > 0.5) return false } return true }
-  const room = (X: number, y: number, Z: number) => g.physics.clear(_v.set(X, y + 0.4, Z), _w.set(X, y + e.height, Z), [e, post]), plane = e.skills.plane, y0 = floor(grip.x, grip.z); if (y0 !== undefined && y0 > grip.y - 0.7 && steady(grip.x, grip.z, y0) && room(grip.x, y0, grip.z)) return out.set(grip.x, y0, grip.z)
+  const floor = (X: number, Z: number, but?: Entity) => { const y = floorAt(g, X, Z, top, but); return y !== undefined && y > grip.y - low && y < grip.y + 1.3 && !drowned(g, X, y, Z, e.height) ? y : undefined }, steady = (X: number, Z: number, y: number, but?: Entity, r = e.radius * 0.8) => { for (const [a, b] of RING) { const q = floorAt(g, X + a * r, Z + b * r, y + 0.8, but); if (q === undefined || Math.abs(q - y) > 0.5) return false } return true }
+  const room = (X: number, y: number, Z: number) => g.physics.clear(_v.set(X, y + 0.4, Z), _w.set(X, y + e.height, Z), [e, post]), plane = e.skills.plane, y0 = floor(grip.x, grip.z); if (y0 !== undefined && y0 > grip.y - 0.7 && steady(grip.x, grip.z, y0, undefined, e.radius + 0.25) && room(grip.x, y0, grip.z)) return out.set(grip.x, y0, grip.z)
   const w = e.wish, turn = w.x * fz - w.z * fx > 0.05 ? 1 : w.x * fz - w.z * fx < -0.05 ? -1 : 0; let best = -Infinity, found: Vector3 | undefined
   for (const [ahead, side, plus] of plane ? LINE : SIDES) for (const s of side ? turn ? [turn, -turn] : [1, -1] : [0]) {
     const X = grip.x + (fx * ahead + fz * side * s) * wide, Z = grip.z + (fz * ahead - fx * side * s) * wide, y = floor(X, Z, post); if (y === undefined) continue; const k = y + plus - (s === -turn && s ? 0.05 : 0); if (k <= best || !steady(X, Z, y, post) || !room(X, y, Z)) continue; best = k; found = out.set(X, y, Z)

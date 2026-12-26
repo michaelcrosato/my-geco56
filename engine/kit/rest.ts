@@ -1,6 +1,6 @@
 // Places to rest: a fire that somebody lights and comes back to. Whoever sits down there is whole again and has a full flask, what he has reached is kept, and whoever he has beaten stands at his place again.
 // There he can also buy what makes him stronger, and go to other fires that burn. All of it in steps and by the game's own clock, so it is the same for everybody.
-import { Box3, Vector3 } from 'three'
+import { Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import type { Player } from '../input/input'
 import { Entity } from '../core/entity'
@@ -10,6 +10,7 @@ import { t } from '../ui/lines'
 import { dusk } from './rest/dusk'
 import { Foes } from './rest/foes'
 import { campfire, Flame, RESTS } from './rest/fire'
+import { boxOf } from './hook/aim'
 import { playerOf } from './status'
 
 export interface RestFlameOptions {
@@ -73,7 +74,7 @@ export class Rest {
   readonly name: string; private readonly flame?: Flame; private readonly key: string
   constructor(readonly g: Game, /** What it stands on: the fire itself, or your thing. */ readonly entity: Entity, /** @internal */ readonly o: RestOptions, own: boolean, nth: number) {
     this.name = o.name ?? ''; this.key = o.name ?? `#${nth}`; const { size = 0.8, up, color } = o.flame || {}
-    if (o.flame !== false) { const box = own ? undefined : new Box3().setFromObject(entity._true()); this.flame = new Flame(g, entity, size, color, up ?? (box && !box.isEmpty() ? Math.max(0, box.max.y - entity.pos.y - 0.08) : 0.12)) }
+    if (o.flame !== false) { const box = own ? undefined : boxOf(entity); this.flame = new Flame(g, entity, size, color, up ?? (box && !box.isEmpty() ? Math.max(0, box.max.y - 0.08) : 0.12)) }
     if (o.lit ?? (!this.flame || !!g.state.rests?.[this.key])) this.light(undefined, true); else this.flame?.ash()
     // Two offers of one thing: what it says depends on whether it burns.
     if (this.flame) g.use(entity, { label: t`Light the fire` /* button: a camp fire to rest at, max 18 */, r: o.r ?? 2.6, when: () => !this.lit && !this.who, run: (who) => { void this.rest(who) } })

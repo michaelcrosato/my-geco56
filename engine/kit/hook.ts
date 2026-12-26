@@ -132,7 +132,7 @@ export class Grapple implements Tow {
   private caught({ e: x, post }: Prey) {
     const { g, e, at } = this, p = e.player, body = (x as { height?: number }).height, heavy = !post && ((x as { weight?: number }).weight ?? 1) > 1.9 || x.is('boss') || !post && ((body ?? 0) > e.height * GIANT || !x.actor && (x.body?.kind === 'static' || (x.body?.mass ?? 0) > KILOS))
     if (x.maxHp > 0 && !post) { const safe = x.safe > 0, done = x.hurt(this.opts.damage ?? 4, { from: e, kind: 'hook', point: at.clone() }); if (safe || x._ward?.on && !(done > 0 && x._ward.blocks < 1) || x.is('nohook')) { this.slip(); return } } else if (x.is('nohook')) { this.slip(); return }
-    if (!x.alive) { this.back(); return } g.sfx?.(post || heavy ? HOLDS : BITE, { at: x, volume: 0.9 }); g.fx?.('sparks', at, { scale: 0.7, sfx: false }); p?.input.rumble(0.45, 0.09); x.emit('hooked', e); e.emit('hook', x); if (!this.prey || !x.alive) { this.back(); return } if (post || heavy) this.go(x, post); else { this.doing = 'pull'; this.t = 0; this.best = Infinity; this.idle = 0; if (!g._alone) seize(x, 1) }
+    if (!x.alive) { this.back(); return } g.sfx?.(post || heavy ? HOLDS : BITE, { at: x, volume: 0.9 }); g.fx?.('sparks', at, { scale: 0.7, sfx: false }); p?.input.rumble(0.45, 0.09); x.emit('hooked', e); e.emit('hook', x); if (!this.prey || !x.alive) { this.back(); return } if (post || heavy) this.go(x, post || !x.actor && x.body?.kind === 'static' /* a pillar is as good as a post */); else { this.doing = 'pull'; this.t = 0; this.best = Infinity; this.idle = 0; if (!g._alone) seize(x, 1) }
   }
   /** It does not hold there. */
   private slip() { const { g, at } = this; g.fx?.('hit_wall', at, { scale: 0.8, sfx: false }); g.sfx?.(SLIPS, { at }); this.back() }
@@ -158,6 +158,8 @@ export class Grapple implements Tow {
   /** He is there: on his feet, at a run if he wants to go on, or on through the air. */
   private arrive() {
     const { g, e, lands, prey } = this, v = e.vel, w = e.wish, p = e.player, s = v.length(), l = Math.hypot(this.way.x, this.way.z), fx = l > 0.2 ? this.way.x / l : Math.sin(e.yaw), fz = l > 0.2 ? this.way.z / l : Math.cos(e.yaw), on = w.x * fx + w.z * fz, x = prey!.e
+    // On his feet, however he came: whoever ends up a hand's breadth under the top of a pillar would be in it. The picture follows.
+    if (lands) { const up = this.at.y + this.rel.y + 0.01 - e.pos.y; if (up > 0) { e.pos.y += up; e.mover!.lift -= up } }
     if (lands && p && g.inputs.index.has('jump') && e.jumpHeight > 0 && p.input.pressed('jump', 0.2)) { this.best = 0; this.leap(); x.emit('reached', e); return }
     if (lands) { const k = on > 0.2 ? Math.max(e.speed * 1.1, Math.min(s * 0.62, e.sprintSpeed * 1.3)) : e.speed * 0.3; this.let(0.25); v.set(fx * k, -2, fz * k); if (on > 0.2) { const a = yawOf(w.x, w.z); v.x = Math.sin(a) * k; v.z = Math.cos(a) * k } g.fx?.('step', e.pos, { amount: 1.4 }) }
     else { const k = Math.max(e.speed * 1.2, s * 0.82), up = e.mover!.rise(Math.max(1.2, e.jumpHeight) * 0.95); this.let(2.4); v.set(fx * k, Math.max(up, Math.min(v.y, up * 1.2)), fz * k); e.jumpUp(0.01, 'hook'); v.y = up }
