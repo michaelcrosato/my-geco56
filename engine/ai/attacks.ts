@@ -93,7 +93,7 @@ const MOVES: Record<AttackKind, Move> = {
     await t; boom(b, a, at, 'shockwave', a.r / 5, 'explosion_small', 0.35); land(b, a, t); b.e.emit('slam', { at, r: a.r })
   },
   async charge(b, a, T) {
-    const e = b.e, d = aimed(b, T), size = b.size(e), w = Math.max(a.w!, size * 2 + 0.35), far = lane(b, d, a.r, size * 0.8), speed = a.speed || Math.max(11, e.legs.speed * 2.9), t = show(b, a, { shape: 'line', at: flat(e, d, 0), dir: [d.x, 0, d.z], size: [w, far + size] }); t.stay((far + 0.6) / speed)
+    const e = b.e, d = aimed(b, T), size = b.size(e), w = Math.max(a.w!, size * 2 + 0.35), free = lane(b, d, a.r, size * 0.8), far = Math.min(free, Math.max(1, e.legs.ground(d.x, d.z, free + 1) - 1)), speed = a.speed || Math.max(11, e.legs.speed * 2.9), t = show(b, a, { shape: 'line', at: flat(e, d, 0), dir: [d.x, 0, d.z], size: [w, far + size] }); t.stay((far + 0.6) / speed)
     b.play('angry', { seconds: a.windup }) || b.play('roar', { seconds: a.windup }) || (e as any).charge?.(1); (b.g as any).sfx?.('growl', { at: e, volume: 0.7 }); await t; (e as any).charge?.(0); b.play(a.move ?? 'dash_attack', { seconds: Math.max(0.35, far / speed) }); (b.g as any).sfx?.('dash', { at: e, pitch: 0.75 }); (b.g as any).fx?.('dash', e.pos, { dir: { x: -d.x, y: 0, z: -d.z } })
     const x0 = e.pos.x, z0 = e.pos.z, hit = new Set<any>(); let lx = x0, lz = z0, slow = 0, crash = false; e.legs.rush(d.x, d.z, speed, (far + 0.6) / speed)
     for (let i = 0; i < 180; i++) {
@@ -138,6 +138,7 @@ export function attackOf(what: Attack, where: string, more: string[] = []): (Att
 }
 /** Runs one attack from the first warning to the end of its recovery. pace makes it quicker. */
 export async function perform(b: Brain, what: AttackOptions & Def, windup = 1, pace = 1) {
-  const T = b.target; if (!T) return; const a = { ...what, windup: Math.max(least(b), what.windup * windup), damage: what.damage < 0 ? -what.damage * b.o.damage : what.damage, rest: what.rest / pace }; b.e._legs?.stop(); b.warn(a.windup, { name: a.kind, ...(a.kind === 'slam' || a.kind === 'ring' || a.kind === 'burst' ? { at: b.e.pos.clone(), r: a.r } : {}) }); await MOVES[a.kind](b, a, T); if (a.rest > 0) await b.wait(a.rest)
+  const T = b.target; if (!T) return; if (what.kind === 'charge') { const d = b.e.dirTo(T); if (b.e.legs.ground(d.x, d.z, 2) < 2) return b.wait(0.4) /* before an abyss it thinks better of it */ }
+  const a = { ...what, windup: Math.max(least(b), what.windup * windup), damage: what.damage < 0 ? -what.damage * b.o.damage : what.damage, rest: what.rest / pace }; b.e._legs?.stop(); b.warn(a.windup, { name: a.kind, ...(a.kind === 'slam' || a.kind === 'ring' || a.kind === 'burst' ? { at: b.e.pos.clone(), r: a.r } : {}) }); await MOVES[a.kind](b, a, T); if (a.rest > 0) await b.wait(a.rest)
 }
 export const isShot = (a: AttackOptions & Def | Function) => typeof a !== 'function' && !!(a as any).shots
