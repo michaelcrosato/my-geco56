@@ -34,7 +34,7 @@ export const tricks: MoveSet = {
     look: { stance: 'flip', side: 'turn', turn: { axis: 'x', rounds: 1, from: 0.06, by: 0.88 }, tilt: (c, o, u) => { const off = wrapAngle(c.body.way - c.yaw), bump = smooth(0, 0.35, u) * (1 - smooth(0.55, 0.88, u)); o.y = off; o.round = (c.body.side ? 1 : -1) * Math.PI / 2 * (1 - Math.abs(off) / Math.PI) * bump - off } } },
   // On the ground he goes on as he went, in the air it holds him up once.
   whirl: { of: 'tricks', like: 'run', say: text`Turn the stick once round, quickly.`, starts: { world: ['ground', 'air'] }, cut: FREE, beats: { round: 0.45 }, nums: { lift: 0.5 },
-    when: (b: Body) => b.pad.whirl < 1 ? 'the stick does not go round' : b.on !== 'air' ? undefined : b.body.name === 'spin_jump' ? 'he whirls already' : b.once() ? undefined : 'once in a flight',
+    when: (b: Body) => b.pad.whirl < 0.9 /* no thumb closes a ring */ ? 'the stick does not go round' : b.on !== 'air' ? undefined : b.body.name === 'spin_jump' ? 'he whirls already' : b.once() ? undefined : 'once in a flight',
     begin: (b: Body) => { b.pad.unwind(); if (b.on === 'air') { b.vel.y = Math.max(b.vel.y, b.n.lift * b.m.rise(b.e.jumpHeight)); b.fell = 0 } gust(b); sound(b, 'whirl') },
     // As long as the stick goes round he does too, without a stop between.
     step: (b: Body) => { b.go(); return b.u > 0.97 && b.pad.whirl > 0.7 && b.on === 'ground' ? 'whirl' : undefined },

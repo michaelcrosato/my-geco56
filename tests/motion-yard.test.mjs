@@ -82,26 +82,36 @@ test('the lap: once round without a stop, and back, and every body can run it', 
   await fine(s)
 })
 
+/** Runs in the page: real devices do what a script asks for, a step later: a controller, or two thumbs on the glass. every: steps between two pictures, on which devices are read. */
+const HANDS = async (g, { by, id, every }) => {
+  const h = g.player.entity, cam = g.player.camera, I = g.inputs, act = (a) => I.actions.find((x) => x.name === a), held = new Set(), out = { over: false, still: 0, bells: 0, lines: 0, top: 0, moves: [] }, offs = [g.on('bell', () => { out.bells++ }), g.on('line', () => { out.lines++ })]
+  let o = null, rest = 0, n = 0; const real = g.player.input.set; g.player.input.set = (x) => { o = x }; (id ? g.state.yard.show(id) : g.state.yard.lap()).then(() => { out.over = true })
+  const names = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt'], pad = { index: 0, id: 'Test pad (STANDARD GAMEPAD)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: [] }, press = () => { const on = [...held].map((a) => names.indexOf(act(a).pads[0])); pad.buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: on.includes(i), touched: on.includes(i), value: +on.includes(i) })) }; press(); if (by === 'pad') navigator.getGamepads = () => [pad]
+  const point = (type, id, x, y) => (type === 'down' ? document.elementFromPoint(x, y) ?? g.root : window).dispatchEvent(new PointerEvent('pointer' + type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true })), mid = (r) => [r.x + r.w / 2, r.y + r.h / 2]
+  const thumb = (type, a) => { const i = I.devices.order.filter((x) => x.touch && x.touch !== 'stick').findIndex((x) => x.name === a); point(type, 10 + i, ...mid(I.touchRects()[i + 1])) }
+  await window.__geco.run(id ? 0.05 : 0.3); const [x0, y0, R] = by === 'touch' ? [...mid(I.touchRects()[0]), I.touchRects()[0].w / 2] : []; if (R) point('down', 1, x0, y0)
+  while (!out.over && n++ < 2700) {
+    const dir = o.dir ?? { x: 0, z: 0 }, c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), mx = -c * dir.x + s * dir.z, my = s * dir.x + c * dir.z, want = o.hold.filter((a) => by === 'pad' || a !== 'sprint')
+    if (by === 'pad') { pad.axes = [mx, -my, 0, 0]; held.clear(); for (const a of want) held.add(a); press() } else {
+      // Pushed over its rim the stick is a sprint. A button that stays down by itself is tapped once more to let it go.
+      const k = R * (o.hold.includes('sprint') ? 1.5 : 1); point('move', 1, x0 + mx * k, y0 - my * k); for (const a of [...held]) if (a[0] === '-') { thumb('up', a.slice(1)); held.delete(a) }
+      for (const a of want) if (!held.has(a)) { thumb('down', a); held.add(a); if (act(a).toggle) held.add('-' + a) } for (const a of [...held]) if (a[0] !== '-' && !want.includes(a)) { if (act(a).toggle) { thumb('down', a); held.add('-' + a) } else thumb('up', a); held.delete(a) }
+    }
+    await window.__geco.tick(1); if (n % every === 0) window.__geco.draw(); rest = Math.hypot(h.vel.x, h.vel.z) < 1 && n > 20 ? rest + 1 / 60 : 0; out.still = Math.max(out.still, rest); out.top = Math.max(out.top, h.pos.y); const m = h.motion.name; if (m !== 'go' && m !== out.moves.at(-1)) out.moves.push(m)
+  }
+  if (R) { for (const a of held) if (a[0] !== '-') thumb('up', a); point('up', 1, x0, y0) } held.clear(); press(); for (const off of offs) off(); g.player.input.set = real; g.player.input.free(); return { ...out, seconds: n / 60, device: g.player.device, end: h.pos.toArray() }
+}
 test('the same lap with a controller and with two thumbs', async () => {
   for (const by of ['pad', 'touch']) {
-    const s = await open(by === 'touch' ? { device: 'phone' } : {}), r = await s.eval(async (g, by) => {
-      const h = g.player.entity, cam = g.player.camera, I = g.inputs, act = (a) => I.actions.find((x) => x.name === a), held = new Set(), out = { over: false, still: 0, bells: 0, top: 0, slid: false }, off = g.on('bell', () => { out.bells++ })
-      // The lap says what it wants pressed; real devices do it, a step later.
-      let o = null, rest = 0, n = 0; g.player.input.set = (x) => { o = x }; g.state.yard.lap().then(() => { out.over = true })
-      const names = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt'], pad = { index: 0, id: 'Test pad (STANDARD GAMEPAD)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: [] }, press = () => { const on = [...held].map((a) => names.indexOf(act(a).pads[0])); pad.buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: on.includes(i), touched: on.includes(i), value: +on.includes(i) })) }; press(); if (by === 'pad') navigator.getGamepads = () => [pad]
-      const point = (type, id, x, y) => (type === 'down' ? document.elementFromPoint(x, y) ?? g.root : window).dispatchEvent(new PointerEvent('pointer' + type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true })), mid = (r) => [r.x + r.w / 2, r.y + r.h / 2]
-      const thumb = (type, a) => { const i = I.devices.order.filter((x) => x.touch && x.touch !== 'stick').findIndex((x) => x.name === a); point(type, 10 + i, ...mid(I.touchRects()[i + 1])) }
-      await window.__geco.run(0.3); const [x0, y0, R] = by === 'touch' ? [...mid(I.touchRects()[0]), I.touchRects()[0].w / 2] : []; if (R) point('down', 1, x0, y0)
-      while (!out.over && n++ < 2700) {
-        const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), mx = -c * o.dir.x + s * o.dir.z, my = s * o.dir.x + c * o.dir.z, want = o.hold.filter((a) => by === 'pad' || a !== 'sprint')
-        if (by === 'pad') { pad.axes = [mx, -my, 0, 0]; held.clear(); for (const a of want) held.add(a); press() } else {
-          // Pushed over its rim the stick is a sprint. A button that stays down by itself is tapped once more to let it go.
-          const k = R * (o.hold.includes('sprint') ? 1.5 : 1); point('move', 1, x0 + mx * k, y0 - my * k); for (const a of [...held]) if (a[0] === '-') { thumb('up', a.slice(1)); held.delete(a) }
-          for (const a of want) if (!held.has(a)) { thumb('down', a); held.add(a); if (act(a).toggle) held.add('-' + a) } for (const a of [...held]) if (a[0] !== '-' && !want.includes(a)) { if (act(a).toggle) { thumb('down', a); held.add('-' + a) } else thumb('up', a); held.delete(a) }
-        }
-        await window.__geco.tick(1); if (n % 6 === 0) window.__geco.draw(); rest = Math.hypot(h.vel.x, h.vel.z) < 1 && n > 20 ? rest + 1 / 60 : 0; out.still = Math.max(out.still, rest); out.top = Math.max(out.top, h.pos.y); out.slid ||= h.motion.name === 'slide'
-      } off(); return { ...out, seconds: n / 60, device: g.player.device, end: h.pos.toArray() }
-    }, by); assert.ok(r.over && r.seconds < 32 && r.still <= 0.25 && r.top > 4 && r.slid && r.bells === 1, `${by}: ${told(r)}`); assert.equal(r.device, by === 'pad' ? 'gamepad' : 'touch'); await fine(s)
+    const s = await open(by === 'touch' ? { device: 'phone' } : {}), r = await s.eval(HANDS, { by, every: 6 })
+    assert.ok(r.over && r.seconds < 32 && r.still <= 0.25 && r.top > 4 && r.moves.includes('slide') && r.bells === 1, `${by}: ${told(r)}`); assert.equal(r.device, by === 'pad' ? 'gamepad' : 'touch'); await fine(s)
+  }
+})
+
+test('every trick by controller and by two thumbs, as its station shows it', async () => {
+  const want = { three: 'jump double triple', long: 'slide long', hoop: 'dive belly roll_on', flips: 'crouch backflip fall skid sideflip', spin: 'whirl spin_jump', pound: 'jump pound land_hard pound_jump', heads: 'jump stomp' }
+  for (const by of ['pad', 'touch']) {
+    const s = await open(by === 'touch' ? { device: 'phone' } : {}), bad = []; for (const [id, moves] of Object.entries(want)) { const r = await s.eval(HANDS, { by, id, every: 1 }); if (!r.over || !r.moves.join(' ').includes(moves)) bad.push(`${by}, ${id}: ${told(r)}`) } assert.deepEqual(bad, []); await fine(s)
   }
 })
 
