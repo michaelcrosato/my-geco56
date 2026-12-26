@@ -28,7 +28,7 @@ By itself it walks, gallops, hops or flies as fast as it moves, paddles in deep 
 | `await play(name, { at: [[0.3, fn]], loop, upper, seconds, speed })` | true when over, false if replaced. `stop()`. `rest = 'guard'` is what it does while it stands |
 | `await strike({ damage, range, arc, push, move, hit })` | hits what is in front, never its own `team`; gives the list, or false if not ready |
 | `await reach(place, { limb, warn, damage, size, seconds })` | a giant's arm, paw, tail, neck or tentacle comes down there, however far, after a mark; while it lies there (`reaching.down`) swords hit it |
-| `charge(0..1)` `blocking = true` `stun(1)` | winds up · guards · sees stars |
+| `charge(0..1)` `blocking = true` `stun(1)` | winds up · guards · sees stars, `rooted` seconds are left |
 | `look(target)` `expression('angry', seconds?)` `emote('cheer')` `say(text)` | face and feelings |
 | `launch(velocity)` `ragdoll()` `push(v)` | knocked about |
 | `resize(3)` `restyle({ color, hat })` `wear('crown')` `tint(color)` | changes while it lives |

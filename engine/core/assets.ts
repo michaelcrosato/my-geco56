@@ -111,6 +111,7 @@ export class Assets {
   missing(kind: AssetKind, name: string, where = ''): Error {
     const at = where ? `${where}: ` : '', all: Record<string, string[]> | undefined = this.g.tool.catalog
     try {
+      if (typeof name !== 'string') fail(`${at}a ${kind} is meant by its name here, not ${name ? `this ${(name as object).constructor?.name ?? typeof name}` : name}.`, kind === 'model' ? "Such as 'barrel'. What g.model made is placed with put({ pos }), and copy() gives it as a three.js object." : `Search with: ./geco find ${kind}`)
       if (all?.[kind]?.includes(name)) fail(`${at}${kind} "${name}" is in the library but not in this build: the build did not see that your code uses it. Names put together while running are not seen.`, `Add it to your game: game({ assets: ['${name}'], … }).`)
       const near = closest(name, all?.[kind] ?? this.names(kind), 5)
       fail(`${at}there is no ${kind} called "${name}".`, `${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}Search with: ./geco find ${name.replace(/[_\d]+/g, ' ').trim() || kind}`)

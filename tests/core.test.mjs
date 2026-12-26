@@ -18,6 +18,12 @@ test('what is made and moved is found in the same step, and what stands still is
   const s = await play(`g.plane({ size: 200 }); g.box({ pos: [40, 0, 30], size: 2 }); g.state.lost = []; const down = (x: number, z: number) => g.physics.ray([x, 9, z], [0, -1, 0], { max: 20 })?.point.y ?? NaN; let n = 0
     g.update(() => { const x = (++n * 7) % 20, b = g.box({ pos: [0, 1, 0], body: 'dynamic' }); b.pos.set(x, 3, -5); const seen = [down(x, -5) - 3.5, down(40, 30) - 1, down(-60, 50)]; if (!seen.every((v) => Math.abs(v) < 0.6)) g.state.lost.push(seen.join()); b.remove() })`); await s.run(1); assert.deepEqual(await s.eval((g) => g.state.lost), []); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('whatever is made, moved and taken away in a step, questions of the physics are answered', async () => {
+  const s = await play(`for (let i = 0; i < 9; i++) g.box({ pos: [i * 7 - 28, 0, (i * 13) % 40 - 20], size: 2 }); const l: any[] = []; g.state.blind = []; g.update(() => {
+    for (let i = g.int(0, 4); i > 0; i--) { const k = g.int(0, 2); if (!k && l.length < 30) l.push(g.creature('pig', { pos: [g.range(-20, 20), 2, g.range(-20, 20)], physics: 'ball' })); else if (k === 1 && l.length) l.splice(g.int(0, l.length - 1), 1)[0].remove(); else if (l.length) g.pick(l).pos.x += g.range(-3, 3) }
+    for (let i = 0; i < 9; i++) if (!g.physics.ray([i * 7 - 28, 60, (i * 13) % 40 - 20], [0, -1, 0], { max: 80 })) { g.state.blind.push(g.clock.tick); break } })`, { tool: { seed: 4 } })
+  await s.eval(async () => { await window.__geco.tick(3000) }); assert.deepEqual(await s.eval((g) => g.state.blind), [], 'steps in which nothing was seen'); await s.close()
+})
 test('events, tags, timers, tweens and async code run in game time', async () => {
   const s = await play(`
     const log: string[] = (g.state.log = [])

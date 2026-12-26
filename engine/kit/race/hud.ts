@@ -83,7 +83,7 @@ export class RaceHud {
   /** @internal nothing over the picture while the finish is shown again */ quiet(on: boolean) { this.hud?.mute?.(on ? 1e6 : 0); this.box.style.visibility = on ? 'hidden' : '' }
   clear() { if (this.told) this.hud?.standings?.(null); this.told = false }
   private told = false
-  hide() { this.clear(); this.sign?.remove(); this.hud?.mute?.(0); for (const id of ['race', 'race-time', 'race-speed']) ((this.player as any).hud ?? (this.race.g as any).hud)?.remove?.(id); this.box.remove() }
+  hide() { this.clear(); this.sign?.remove(); this.hud?.unsay?.({ cls: '.ui-rc-call,.ui-rc-news' }); this.hud?.mute?.(0); for (const id of ['race', 'race-time', 'race-speed']) ((this.player as any).hud ?? (this.race.g as any).hud)?.remove?.(id); this.box.remove() }
   /** The sign over the gate that is next, and its bar on the map. */
   private point() {
     const { race, r } = this, q = race.state === 'over' || race.state === 'grid' ? undefined : r.gate, C = race.course!; this.set('gate', q?.i ?? -1, () => {

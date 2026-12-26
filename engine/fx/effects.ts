@@ -181,7 +181,8 @@ export class Effects {
   }
   /** Shakes the cameras that are close enough to feel it. */
   shake(amount: number, at?: Vector3) { for (const rig of this.g.render.rigs) { const d = at ? rig.three.position.distanceTo(at) - Math.min(20, rig.focus) : 0, k = clamp(1 - Math.max(0, d) / (18 + amount * 40)); if (k > 0) rig.shake(amount * k * k) } }
-  private sound(name: string, e: Effect) { const s = guard(`g.fx('${e.name}') sound`, () => (this.g as any).sfx?.(name, { at: e._on instanceof Entity ? e._on : e.pos.clone(), ...(e._loop && /^(fire|river|wind|rain|hum|bubbles)/.test(name) ? { loop: true, fade: 0.4 } : {}) })) as any; if (e._loop) e._sound = s }
+  /** The sound of flames, water or wind goes on for as long as the effect does. */
+  private sound(name: string, e: Effect) { const goes = (e._loop || e._until > 2) && /^(fire|river|wind|rain|hum|bubbles)/.test(name), s = guard(`g.fx('${e.name}') sound`, () => (this.g as any).sfx?.(name, { at: e._on instanceof Entity ? e._on : e.pos.clone(), ...(goes ? { loop: true, fade: 0.4 } : name === 'fire' ? { loop: false } : {}) })) as any; if (e._loop || goes) e._sound = s }
 
   private end(e: Effect) { const i = this.live.indexOf(e); if (i >= 0) this.live.splice(i, 1); e.alive = false; if (e._slot) this.slots[e._slot] = false; e._lamp?.remove(); e._tails?.forEach((t) => t.stop()); e._sound?.stop(0.2) }
 
@@ -230,7 +231,7 @@ export class Effects {
           const t = lasts ? Math.max(0, e._t - e._until) : e._t; l.power = e._lit * Math.max(0, 1 - t / ((r.seconds ?? 0.3) * e.scale ** 0.3)) ** 2; if (l.power <= 0.001) { l.remove(); e._lamp = undefined }
         }
       }
-      e._last.copy(e.pos)
+      e._last.copy(e.pos); if (e._sound && e._t > e._until) { e._sound.stop(0.6); e._sound = undefined }
       if ((e._stopped || !e._loop) && e._t > e._until + e._tail) { this.end(e); n-- }
     }
     this.particles.step(dt); const w = GLOBALS.gWind.value; this.bits.step(dt, w.x * w.z * 2.4, w.y * w.z * 2.4, em, EM)
