@@ -92,7 +92,7 @@ export class Rest {
     const { g, entity: at } = this, e = who as any; if (this.who || !who?.alive || g.over) return; const p = playerOf(who), fresh = !this.lit; this.who = who; const up = this.sit(who, p); let wake = () => {}
     try {
       if (fresh) { this.light(who); await g.wait(0.9) } else await g.wait(0.45); g.sfx?.(RESTS, { at: who, volume: 0.8 }); wake = dusk(g, p, DARK); await g.wait(DARK + 0.1); if (g.over) return
-      if (p?.input.view === 'first') { p.camera.yaw = yawOf(at.pos.x - who.pos.x, at.pos.z - who.pos.z); p.camera.pitch = 0.3 } this.mend(who); if (this.o.saves !== false && p) g.checkpoint(this.name || t`By the fire` /* the name of a place where one goes on, when it has none of its own */, { at: who, yaw: yawOf(at.pos.x - who.pos.x, at.pos.z - who.pos.z) }); this.calls(); await g.wait(0.2); wake(); await g.wait(DARK * 0.7); if (g.over) return
+      if (p?.input.view === 'first') { p.camera.yaw = yawOf(at.pos.x - who.pos.x, at.pos.z - who.pos.z); p.camera.pitch = 0.3 } this.mend(who); if (p) this.keep(who); this.calls(); await g.wait(0.2); wake(); await g.wait(DARK * 0.7); if (g.over) return
       if (this.o.run) guard('g.rest run', () => this.o.run!(who, this)); g.emit('rest', who, this); if (p && !p.bot && (this.o.upgrades?.length || this.others.length)) await this.trade(who, p); else if (p) await this.idle(p)
     } finally { wake(); up(); this.who = undefined; if (e.alive) e.steers = true }
   }
@@ -109,6 +109,8 @@ export class Rest {
       e.cure?.(); if (heals !== false) e.heal(heals === true ? e.maxHp : heals); if (e.maxStamina) e.stamina = e.maxStamina; e.flask?.fill(); g.fx?.('heal', e, { scale: 0.8, sfx: false })
     })
   }
+  /** "Try again" and Continue go on from here. quiet: once more, with what he has bought meanwhile. */
+  private keep(who: Entity, quiet = false) { const { pos: at } = this.entity, { pos } = who; if (this.o.saves !== false) this.g.checkpoint(this.name || t`By the fire` /* the name of a place where one goes on, when it has none of its own */, { at: pos.clone(), yaw: yawOf(at.x - pos.x, at.z - pos.z), quiet }) }
   /** Foes stand at their places again. */
   private calls() { const { foes = true } = this.o, { g } = this; if (foes === false) return; if (typeof foes === 'function') { guard('g.rest foes', foes); return } all.get(g)!.foes.back(foes === true ? undefined : foes); g.ai?.calm(1.5) }
   /** He sits there until he wants to go on. */
@@ -123,7 +125,7 @@ export class Rest {
       const items = (o.upgrades ?? []).map((u) => { const n = up[u.id] ?? 0, costs = [u.cost ?? 0].flat(), full = n >= costs.length; return { id: u.id, label: u.label ?? u.id, icon: u.icon, text: typeof u.text === 'function' ? u.text(Math.min(n + 1, costs.length)) : u.text, note: costs.length > 1 ? `${n} / ${costs.length}` : undefined, cost: full || !costs[n] ? undefined : costs[n], locked: full ? t`Complete` /* an upgrade that cannot go any further, max 16 */ : false } })
       if (this.others.length) items.push({ id: '$go', label: t`Go to another fire` /* menu at a camp fire: travels to one that was lit before */, icon: 'campfire', text: undefined, note: undefined, cost: undefined, locked: false })
       const id = await g.menu({ title: this.name || t`By the fire`, items, start, ...(money ? { money: +(S[money] ?? 0), coin: [money, money.replace(/s$/, '')].find((n) => g.ui.has(n)) ?? 'coin' } : {}), ...(alone ? {} : { player: p }) }); if (!id || g.over) return; start = id; if (id === '$go') { if (await this.go(who, p, alone)) return; continue }
-      const u = o.upgrades!.find((x) => x.id === id)!, n = up[id] ?? 0, cost = [u.cost ?? 0].flat()[n] ?? 0; if (money) S[money] = (S[money] ?? 0) - cost; up[id] = n + 1; guard(`g.rest upgrade "${id}"`, () => u.run(who, n + 1)); g.fx?.('levelup', who, { scale: 0.8 })
+      const u = o.upgrades!.find((x) => x.id === id)!, n = up[id] ?? 0, cost = [u.cost ?? 0].flat()[n] ?? 0; if (money) S[money] = (S[money] ?? 0) - cost; up[id] = n + 1; guard(`g.rest upgrade "${id}"`, () => u.run(who, n + 1)); g.fx?.('levelup', who, { scale: 0.8 }); this.keep(who, true)
     }
   }
   /** To another fire, in the dark between two pictures. */

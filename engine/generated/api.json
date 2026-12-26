@@ -21596,6 +21596,11 @@
      "type": "'fresh' | 'hurt'",
      "optional": true,
      "doc": "What foes who are still alive have when it goes on from here: 'fresh' health and the first phase of their fight (default), or what was left of them, 'hurt'. Each hears the event 'reset'."
+    },
+    "quiet": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Without a word, for what has changed at a place that was kept a moment ago: something bought there."
     }
    }
   },

@@ -15,6 +15,7 @@ export interface CheckpointOptions {
   /** Where they come back. Default: where the player stands. */ at?: Place
   /** Which way they look then, in radians. Default: the way they look now. */ yaw?: number
   /** What foes who are still alive have when it goes on from here: 'fresh' health and the first phase of their fight (default), or what was left of them, 'hurt'. Each hears the event 'reset'. */ foes?: 'fresh' | 'hurt'
+  /** Without a word, for what has changed at a place that was kept a moment ago: something bought there. */ quiet?: boolean
 }
 declare module '../game' {
   interface GameConfig {
@@ -59,7 +60,7 @@ function keep(g: Game, name: string, o: CheckpointOptions, auto?: 'first' | 'new
   const who = people(g).map((p): Who => { const c = p.entity as Character; if (c.guns?.length) B.guns.set(c, [...c.guns]); return holdings(g, c) })
   B.note = { hurt: o.foes === 'hurt' || undefined, name, scene: g.sceneName, params: plain(g.sceneParams ?? {}) ?? {}, seed: g.seed, run: { mode: S?.run.mode?.id, level: S?.run.level?.id }, at: [at.x, at.y, at.z], yaw: o.yaw ?? facing(first), who, state: plain(g.state) ?? {}, papers: plain((g.session as any).$papers ?? []) ?? [], films: [...g.session.$films ?? []], built: B.sign, gone: B.built.flatMap((e, i) => e.alive ? [] : [i]), open: B.built.flatMap((e, i) => (e as any).key && (e as any).locked === false || (e as any).kind && (e as any).shelf && (e as any).done ? [i] : []), goal: g.hud?.quest, ...(auto ? { auto: true } : {}) }
   B.falls = 0; ease(g, false); B.auto.at = g.time; B.auto.stood.copy(first.pos); if (!auto) { B.named = B.note; (g.session as any).$points = true }
-  g.state.$checkpoint = [at.x, at.y, at.z, B.note.yaw]; if (!g.demo && (!auto || g.config.checkpoints || (g.session as any).$points)) g.save.$point = B.note; if (auto === 'first') return /* where the game begins: nobody needs to hear of it */; if (!auto || auto === 'new' && g.time - B.told > 75) { B.told = g.time; g.hud?.toast(S?.word('kept') ?? '', { icon: 'flag' }); g.sfx?.('checkpoint', { volume: 0.5 }) } g.emit('checkpoint', name, auto ? 'by itself' : undefined)
+  g.state.$checkpoint = [at.x, at.y, at.z, B.note.yaw]; if (!g.demo && (!auto || g.config.checkpoints || (g.session as any).$points)) g.save.$point = B.note; if (auto === 'first' /* where the game begins */ || o.quiet) return /* nobody needs to hear of it */; if (!auto || auto === 'new' && g.time - B.told > 75) { B.told = g.time; g.hud?.toast(S?.word('kept') ?? '', { icon: 'flag' }); g.sfx?.('checkpoint', { volume: 0.5 }) } g.emit('checkpoint', name, auto ? 'by itself' : undefined)
 }
 /** @internal Somebody stands there again, alive and with what they had: at least that, for in the same round (same) they may have found more since. mine: the guns themselves. */
 export function restore(g: Game, c: Character, w: Who, at: { x: number; y: number; z: number }, yaw: number, same: boolean, mine?: Gun[]) {
