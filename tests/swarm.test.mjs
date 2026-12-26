@@ -20,9 +20,10 @@ test('when there are more than there is room for the oldest make room, and nothi
   const s = await play(`g.plane({ size: 40 }); g.fx.define('many', { layers: [{ swarm: 'dust', count: 9000, life: 20 }] })`, { tool: { quality: 'medium' } }); await s.run(0.1)
   const r = await s.eval(async (g) => { const y = g.fx.system.swarm, out = []; for (let i = 0; i < 4; i++) { g.fx('many', [i, 1, 0], { amount: 3 }); await __geco.run(0.2); out.push(y.count) } return { out, most: y.most() } }); assert.ok(r.out.every((n) => n <= r.most), JSON.stringify(r)); assert.ok(r.out[3] > r.most * 0.9); assert.deepEqual(await s.errors(true), []); await s.close()
 })
-test('when the graphics card is lost the next one has swarms of its own: it rains again, and what is thrown flies', async () => {
+test('when the graphics card is lost, or quality changes, there are swarms again: it rains, and what is thrown flies', async () => {
   const s = await play(`g.sky({ weather: 'storm' }); g.plane({ size: 40 }); g.camera.look([0, 3, -8], [0, 1, 0]); g.fx.define('many', { layers: [{ swarm: 'spark', count: 1000, life: 3 }] })`, { tool: { quality: 'high' } }), count = () => s.eval((g) => [g.fx.system.swarm.count, g.fx.system.swarm.mesh.geometry.instanceCount]); await s.run(0.3); const [rain] = await count(); assert.ok(rain > 5000, `${rain} drops`)
   for (let i = 0; i < 2; i++) { await s.eval((g, x) => { g.fx('many', [x, 1, 0]) }, i * 3); await s.run(0.1); const all = await count(); assert.ok(all[0] >= rain + 1000 && all[1] === all[0], `${all}, and ${rain} before`); await s.eval(async (g) => { await g.render.lose(); await g.assets.settled() }); await s.run(0.3); assert.deepEqual(await count(), [rain, rain]) }
+  for (const [q, n] of [['low', 0], ['high', rain]]) { await s.eval((g, q) => g.render.setQuality(q), q); await s.run(0.3); assert.equal((await count())[0], n, `rain of the card on ${q}`) }
   assert.deepEqual((await s.errors(true)).filter((e) => !/card was lost/.test(e)), []); await s.close()
 })
 test('mistakes in a swarm say how to mend them', async () => {

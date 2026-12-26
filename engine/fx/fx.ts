@@ -104,7 +104,7 @@ export const fxPlugin: Plugin = {
     const pipe = g.render.pipeline, q = g.render.quality.name, floor = (p: Vector3, up?: number) => sys.floorAt(p, up)
     sys = new Effects(g, shared, { low: 1500, medium: 3500, high: 7000, ultra: 10000 }[q] ?? 7000); decals = sys.decals = new Decals(g, shared, floor); ribbons = sys.ribbons = new Ribbons(g, shared, floor); bends = sys.bends = new Bends(g); ghosts = new Ghosts(g, pipe.late); screen = new Screen(g)
     // Swarms move when everything solid is drawn: what is seen then is what they bounce off. Nobody waits for their shaders: until they are there the processor shows a few.
-    pipe.stages.solid.push((p) => sys.swarm.run(p, g.entities, (g.render.whole ? g.render.rigs.slice(0, 1) : g.render.rigs).map((r) => r.three))); pipe.later(() => { if (!g.tool.hold) sys.swarm.make() })
+    pipe.stages.solid.push((p) => sys.swarm.run(p, g.entities, (g.render.whole ? g.render.rigs.slice(0, 1) : g.render.rigs).map((r) => r.three))); pipe.later(() => { sys.swarm.waits = false; if (!g.tool.hold) sys.swarm.make() })
     for (const k in PRESETS) sys.define(k, (PRESETS as any)[k], true); for (const k in AIRS) sys.define(k, AIRS[k], true); sys.define('_rush', RUSH, true)
     const { books, places } = await flipbooks(g); for (const [k, x] of places) sys.books.set(k, x)
     // The pictures are painted as soon as the shaders for that are there; until then they are empty, and nobody waits: the first picture of a game needs none of them.

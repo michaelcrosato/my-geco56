@@ -232,8 +232,9 @@ export class Swarm {
     this.mesh.frustumCulled = this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = 61; this.mesh.name = 'swarm'; this.wear()
   }
   /** Can the card do this at all, on this quality? */ get able() { return this.gpu.card.kind === 'webgpu' && this.most() > 0 }
-  /** Is all of it there? Tools get it as soon as they ask; a player's card makes it in the background. */
-  get ready() { if (!this.able) return false; if (this.gpu.patient) this.make(); return !!this.bear?.ready && !!this.flies?.ready }
+  /** The first picture of a game comes without it: only behind that is there time to make it. */ waits = true
+  /** Is all of it there? Tools get it as soon as they ask; a player's card makes it in the background, also when quality goes up while playing. */
+  get ready() { if (!this.able) return false; if (this.gpu.patient || !this.waits) this.make(); return !!this.bear?.ready && !!this.flies?.ready }
   /** Makes what the card needs. Nobody waits for it. */
   make() {
     const { gpu } = this, { device } = gpu, cap = Math.ceil(this.most() / BLOCK), U = GPUBufferUsage; if (!this.able || this.device === device && this.ends.length >= cap) return
