@@ -134,7 +134,7 @@ export class Shapes {
     ;(ix as any).clearUpdateRanges?.(); (ix as any).onUploadCallback?.(); k.ixVersion = ix.version; k.indexFormat = d instanceof Uint32Array ? 'uint32' : 'uint16'; k.count = ix.count
   }
   private hold(k: Kept, o: Own) { if (k.streams.includes(o.stream)) return; k.streams.push(o.stream); o.users++; this.loose.delete(o) }
-  private free(k: Kept) { for (const o of new Set(k.watch.map((w) => w.own))) if (o && --o.users <= 0) { this.later(o.stream.buffer); this.owns.delete(o.of) } if (k.pack) this.later(k.pack.buffer); k.pack = undefined }
+  private free(k: Kept) { for (const o of new Set(k.watch.map((w) => w.own))) if (o && --o.users <= 0) { if (!(o.of as any).onCard /* that one belongs to whoever has the card fill it */) this.later(o.stream.buffer); this.owns.delete(o.of) } if (k.pack) this.later(k.pack.buffer); k.pack = undefined }
   // ---- simpler versions: see thin.ts ----
   /** Another number whenever there are other simpler versions of some shape. */ turn = 0
   private readonly wanted = new Set<BufferGeometry>(); private task?: { g: BufferGeometry; run: Generator<number> }
