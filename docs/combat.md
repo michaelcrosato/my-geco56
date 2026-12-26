@@ -12,7 +12,7 @@ Anyone can strike: `boss.strike({ move: 'heavy', damage: 30, range: 4, arc: 2.5,
 
 **What stays behind.** `e.afflict('burn')`, `'poison'` (adds up to three), `'slow'`, `'freeze'`, `'stun'`, with `{ seconds, damage, from }`: colour, effect, sound, damage per second and speed are done, for characters, creatures, props and walkers on a route. Or as `afflict: 'freeze'` on `strike`, `g.shoot`, attacks. `e.afflicted('burn')`, `e.cure()`, `e.immune = ['stun']`; events `afflict`, `cure`. Fire and ice undo each other; bosses shake off `freeze` and `stun`. Their damage comes with `info.soft`. Speed and damage by factors, power-ups, blows that are aimed or wound up, cooldowns: page `abilities`.
 
-**Shooting.** `g.shoot({ from: hero, damage: 12 })` flies along the aim. Options: `at: target, lead, homing`, `speed` (0 hits at once), `gravity`, `spread`, `pierce`, `bounces`, `blast: 3` (explodes), `model: 'arrow'`, `color`, `hit: (target, point) => …`.
+**Shooting.** `g.shoot({ from: hero, damage: 12 })` flies along the aim. Options: `at: target, lead, homing`, `speed` (0 hits at once), `gravity: 1` (an arc that ends `at` the place: bombs), `spread`, `pierce`, `bounces`, `blast: 3` (explodes), `model: 'arrow'`, `color`, `hit: (target, point) => …`.
 
 **Pickups**: walk into them. `g.pickup({ shape: 'coin', pos: [3, 4], magnet: 3, get: () => g.state.coins++ })`. Shapes: coin gem heart star orb key crystal; or `model: 'potion_red'`. `respawn: 10` brings it back, `toss: chest` throws it out of there.
 

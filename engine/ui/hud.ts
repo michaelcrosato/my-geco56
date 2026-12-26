@@ -366,7 +366,7 @@ export class Hud {
     const T = this.task, same = T?.text === text, old = this.items.get('goal') as Goal | undefined; if (same) T!.o = o; else { T?.lead?.remove(); this.task = text ? { text, o } : undefined } if (this.task) this.lead(this.task)
     if (same && old) { old.more = o.value; if (o.of !== undefined && old.hunt) old.hunt.o = o; else { old.hunt?.stop(); old.hunt = left(o) } return }
     if (old) { old.el.classList.add('ui-done'); old.el.querySelector('.ui-ic')!.innerHTML = this.ui.icon('check'); this.items.delete('goal'); old.gone?.(); this.ui.later(1.1, () => { old.el.remove(); this.dirty = true }) }
-    this.lost = 0; if (!text || this.g.attract?.now || this.g.challenge) return // a clip has none, and a challenge one of its own
+    this.lost = 0; if (!text || this.g.attract?.now || this.g.challenge && !this.g.challenge.round) return // a clip has none, and a challenge one of its own
     const el = div('ui-it ui-goal', `${this.ui.icon('flag')}<span>${this.ui.rich(text, this.player ?? undefined)}<b></b></span>`), b = el.querySelector('b')!; let s = ''
     const item: Goal = { el, stir: 6, want: 'top-left', hunt: left(o), more: o.value, gone: () => item.hunt?.stop(), update: (dt) => { const own = item.more ? String(this.read('goal', item.more) ?? '') : undefined, n = item.hunt?.look(dt) ?? '', t = own ?? n; if (t !== s) { item.stir = 6; this.lost = 0; if (s) b.animate?.([{ transform: 'scale(1.4)' }, { transform: 'none' }], { duration: 300 }); b.textContent = s = t } } }
     this.remove('goal'); this.put('goal', item); el.animate?.([{ opacity: 0, transform: 'translateX(-30px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1)' })
@@ -416,7 +416,7 @@ export class Hud {
   /** @internal Nothing is said for some seconds: something large stands there. */ mute(seconds: number) { this.muted = seconds; this.pick() }
   /** @internal rank: 1 news, 2 what happened to me, 3 laps, 4 what decides the race */
   say(html: string, o: { rank?: number; seconds?: number; kind?: string; cls?: string } = {}): HTMLElement { const el = div(o.cls ?? `ui-toast ${cls(o.kind)}`, html); this.queue(el, o.rank ?? 1, o.seconds ?? 2.2); return el }
-  /** @internal Takes back a line of a banner that is over before it was read. */ unsay(title: string) { for (const n of this.line.filter((n) => n.el.matches('.ui-strip') && n.el.firstElementChild?.textContent === title)) this.drop(n); this.pick() }
+  /** @internal Takes back what is over before it was read: the line of a banner by its title, or all lines of a kind. */ unsay(what: string | { cls: string }) { for (const n of this.line.filter(({ el }) => typeof what === 'object' ? el.matches(what.cls) : el.matches('.ui-strip') && el.firstElementChild?.textContent === what)) this.drop(n); this.pick() }
   private queue(el: HTMLElement, rank: number, seconds: number) {
     this.toasts.insertBefore(el, this.line.find((x) => x.rank < rank && rank > 2)?.el ?? null); this.ui.flow(el); const n: Note = { el, rank, left: seconds, seen: 0, wait: 0 }; this.line.push(n); this.ui.swipes.note(el, () => { this.drop(n); this.pick() })
     // At leisure the newest is read at once. In a hurry they wait for each other: see run().
@@ -448,7 +448,7 @@ export class Hud {
    * A new one comes before an older one, which returns after it. Await it to go on when it is done, or another took its place. null ends all. Several in a row: g.lessons.
    */
   hint(text: string | null, o: HudHintOptions = {}): Promise<void> {
-    check(o, 'HudHintOptions', 'g.hud.hint'); const { g } = this; if (g.demo) return new Promise(() => { /* nobody learns anything behind the title */ }); if (g.attract?.now || g.challenge) return g.wait(0.1) // in a clip the computer knows already, and a challenge says what there is to do
+    check(o, 'HudHintOptions', 'g.hud.hint'); const { g } = this; if (g.demo) return new Promise(() => { /* nobody learns anything behind the title */ }); if (g.attract?.now || g.challenge && !g.challenge.round) return g.wait(0.1) // in a clip the computer knows already, and a challenge says what there is to do
     if (!text) { for (const l of this.lessons.splice(0)) l.end(); this.teach(); return Promise.resolve() }
     // Called on every step while a player stands somewhere: what they have learned does not come back until they return.
     const last = this.asked.get(text), old = this.lessons.find((l) => l.text === text); this.asked.set(text, g.time); if (old) { old.o = o; return old.told } if (last !== undefined && g.time - last < 0.5 || o.once && knows(g, o.once)) return Promise.resolve()
@@ -478,7 +478,7 @@ export class Hud {
     const top = this.lessons.filter((x) => !x.early && !x.quiet).pop()
     for (const l of [...this.lessons]) {
       if (l.early) continue
-      for (const n of l.acts) if (!l.used.has(n)) for (const p of this.player ? [this.player] : this.g.players) { if (p.bot) continue; const i = p.input; if (n === 'move' ? i.dir.lengthSq() > 0.1 && (l.went += dt) > 0.35 : n === 'look' ? Math.abs(i.look.x) + Math.abs(i.look.y) > 1e-4 && (l.went += dt) > 0.35 : i.down(n)) l.used.add(n) }
+      for (const n of l.acts) if (!l.used.has(n)) for (const p of this.player ? [this.player] : this.g.players) { if (p.bot) continue; const i = p.input; if (n === 'move' ? i.dir.lengthSq() > 0.1 && (l.went += dt) > 0.35 : n === 'look' ? Math.abs(i.look.x) + Math.abs(i.look.y) > 1e-4 && (l.went += dt) > 0.35 : i._does(n)) l.used.add(n) }
       // Its time only runs while it can be read, but what is done meanwhile is done.
       const seen = l === top || !!l.quiet; if (seen) l.t += dt; const { done, seconds } = l.o, did = done ? !!guard('g.hud.hint done', done) : l.acts.length > 0 && l.used.size === new Set(l.acts).size
       const over = did ? !seen || l.t > (done ? 0.7 : 1.6) : !done && !l.acts.length && l.t > (seconds ?? Math.min(12, 2.4 + sourceOf(l.text).length / 15 /* the same on every machine of a round, whatever language it shows */))

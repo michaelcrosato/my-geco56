@@ -11,16 +11,16 @@ import { clock, num, percent, say, shown, t, texts } from '../../ui/lines'
 
 /** What the screens say. menu.words can change all of it, the verbs as do_drift. */
 const SAYS = texts({
-  challenges: 'Challenges', // little games of a few seconds or minutes
-  allofthem: 'All challenges', moments: 'Moments', // a heading: those of a few seconds
-  short: 'Short', // a heading: short ones
-  medium_: 'Medium', // a heading: those of medium length
-  long: 'Long', // a heading: long ones
-  cleared: 'Cleared!', missed: 'Missed!', timeup: 'Time is up!', close: 'So close!', welldone: 'Well done!', // at the end, large
-  seconds: 'seconds', // what is counted, behind a number
-  ofway: '{far} of the way', // how far somebody got: 64% of the way
-  percentway: 'percent of the way', // what is counted, behind a number
-  done: 'done', // behind a number: 2 of 3 done
+  challenges: 'Challenges' /* little games of a few seconds or minutes */,
+  allofthem: 'All challenges', moments: 'Moments' /* a heading: those of a few seconds */,
+  short: 'Short' /* a heading: short ones */,
+  medium_: 'Medium' /* a heading: those of medium length */,
+  long: 'Long' /* a heading: long ones */,
+  cleared: 'Cleared!' /* at the end, large */, missed: 'Missed!' /* at the end, large */, timeup: 'Time is up!' /* at the end, large */, close: 'So close!' /* at the end, large */, welldone: 'Well done!' /* at the end, large */,
+  seconds: 'seconds' /* what is counted, behind a number */,
+  ofway: '{far} of the way' /* how far somebody got: 64% of the way */,
+  percentway: 'percent of the way' /* what is counted, behind a number */,
+  done: 'done' /* behind a number: 2 of 3 done */,
   time: 'Time',
 })
 /** The verbs as a cue: read at a glance, a moment before one has to do it. */
@@ -62,6 +62,9 @@ const CSS = /* css */`
 .ui-far-new{display:flex;align-items:center;gap:6u;font:800 19t/1 var(--g-font);color:var(--g-hot);text-shadow:var(--g-lift);animation:ui-slam .3s .75s both}
 .ui-far .ui-stats{gap:9u}.ui-short .ui-far{gap:7u}.ui-short .ui-far-n{font-size:17t}.ui-short .ui-far-n b{font-size:40t}.ui-short .ui-far-bar{height:12u}:is(.ui-crowd,.ui-snug) .ui-far-n b{font-size:34t}
 .ui-cards>.ui-group{flex:0 0 100%;margin:8u 0 -4u;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);opacity:.95}.ui-cards.geco-strip>.ui-group{flex:none;writing-mode:vertical-rl;transform:rotate(180deg);margin:0 -4u;align-self:center}
+.ui-hubwait{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:1u 11u;max-width:min(620u,100%);padding:7u 20u 8u;border-radius:calc(var(--g-round)*.6 + 7u);background:rgba(var(--g-shade),.72);color:var(--g-hud);text-align:center;animation:ui-drop .3s var(--spring) both}
+.ui-hubwait .ui-ic{font-size:24t;color:var(--g-hot)}.ui-hubwait b{font:800 21t/1.2 var(--g-font)}.ui-hubwait span{font:600 17t/1.25 var(--g-font);opacity:.92}
+.ui-short .ui-hubwait{padding:4u 14u 5u}.ui-short .ui-hubwait .ui-ic{font-size:18t}.ui-short .ui-hubwait b{font-size:16t}.ui-short .ui-hubwait span{font-size:14t}
 .ui-card .ui-bolt.ui-met{color:var(--g-fine)}.ui-card.ui-on .ui-bolt.ui-met{color:inherit}
 @keyframes ui-slam{0%{opacity:0;transform:scale(2.1) rotate(-3deg)}70%{opacity:1;transform:scale(.96)}100%{transform:none}}
 @keyframes ui-fill{from{width:0}}
@@ -76,7 +79,7 @@ export const inOne = (f: Far) => [f.pre, f.n, f.rest].filter(Boolean).join(' ')
 
 export class ChallengeScreen {
   private cued?: { el: HTMLElement; undo: () => void; at: number }; private last = ''; /** Whoever tries again has just read it. */ quick = false; private bar?: { box: HTMLElement; time: HTMLElement; n?: HTMLElement; fuse: HTMLElement; glow: HTMLElement; whole: number; count: string; late: boolean; waits?: boolean }
-  constructor(readonly g: Game) { if (g.config.challenges?.length) this.style() }
+  constructor(readonly g: Game) { if (g.config.challenges?.length || g.hub.mode) this.style() }
   /** A word of these screens, in the game's own language if it gave one. */
   word(k: string) { const own = this.g.ui.shell.o.words?.[k]; return own === undefined ? say(WORDS[k]) : shown(own) }
   /** What somebody does, as a name: Drift. */
@@ -85,6 +88,7 @@ export class ChallengeScreen {
   label(c: ChallengeInfo) { return c.label ? shown(c.label) : this.word(c.kind === 'hold' ? 'seconds' : c.to !== undefined ? 'percentway' : 'done') }
   /** The score as one reads it: "2 / 3 corners", "64% of the way", "43 coins". Nothing where there is only one thing to do. The number comes alone, to be written large, and before and behind it what a language puts there. */
   far(c: ChallengeInfo, score: number, target = c.target): Far | undefined {
+    if (c.round) return c.label ? { n: plain(score), pre: '', rest: this.label(c) } : undefined
     if (c.to !== undefined) { const [a, b] = this.word('ofway').split('{far}'); return { n: percent(Math.floor(score) / 100), pre: b === undefined ? '' : a.trim(), rest: (b ?? a).trim() } } if (c.kind === 'most') return { n: plain(score), pre: '', rest: this.label(c) }
     return target === 1 && !c.label ? undefined : { n: plain(score), pre: '', rest: `/ ${plain(target)} ${this.label(c)}` }
   }
@@ -107,6 +111,7 @@ export class ChallengeScreen {
   // ---- the clock and the count ----
   /** Goal, seconds and count at the top. Made before the scene's own display, so that it stands above that. */
   begin(c: Challenge) {
+    if (c.o.seconds === Infinity) return // a round without a clock looks as the game always does
     const { g } = this, { ui } = g, { o } = c; ui.el.classList.remove('ui-cued'); const far = this.far(o, 0, c.target), holds = o.kind === 'hold' ? 'ui-holds' : ''; ui.el.querySelectorAll(':scope>:is(.ui-fuse,.ui-hurry)').forEach((e) => e.remove())
     const el = g.hud.html('challenge', `<div class="ui-task ${holds}"><b class="ui-task-time"></b><span class="ui-task-goal">${ui.rich(o.goal)}</span>${far && !holds ? '<span class="ui-task-n"></span>' : ''}</div>`, { at: 'top', plate: false }), fuse = div(`ui-fuse ${holds}`, '<i></i><u></u>'), glow = div(`ui-hurry ${holds}`)
     fuse.dataset.layer = glow.dataset.layer = ''; ui.el.insertBefore(glow, ui.el.firstChild); ui.el.insertBefore(fuse, ui.el.querySelector(':scope>.ui-wipe')); this.bar = { box: el.firstElementChild as HTMLElement, time: el.querySelector('.ui-task-time')!, n: el.querySelector<HTMLElement>('.ui-task-n') ?? undefined, fuse, glow, whole: -1, count: '', late: false }; this.draw(c)
@@ -125,7 +130,7 @@ export class ChallengeScreen {
       if (late !== b.late) { b.late = late; b.box.classList.toggle('ui-late', late); b.fuse.classList.toggle('ui-late', late) }
     }
     const far = b.n && this.far(o, c.score, c.target), text = far ? `${far.n}|${far.rest}` : ''; if (!far || text === b.count) return
-    b.n!.innerHTML = o.kind === 'reach' && o.to === undefined ? `${far.n} / ${plain(c.target)}` : `${far.n}${o.kind === 'most' ? `<small>${esc(far.rest)}</small>` : ''}`; if (b.count && c.state !== 'ready') { b.n!.animate?.([{ transform: 'scale(1.55)' }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }); if (o.kind === 'reach' && !o.of /* whose signs have a sound of their own */ && c.target <= 30) ui.sound('blip', { pitch: 1 + c.score / c.target * 0.6, volume: 0.7 }) } b.count = text
+    b.n!.innerHTML = o.kind === 'reach' && o.to === undefined && !o.round ? `${far.n} / ${plain(c.target)}` : `${far.n}${o.kind === 'most' || o.round ? `<small>${esc(far.rest)}</small>` : ''}`; if (b.count && c.state !== 'ready') { b.n!.animate?.([{ transform: 'scale(1.55)' }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }); if (o.kind === 'reach' && !o.of /* whose signs have a sound of their own */ && c.target <= 30) ui.sound('blip', { pitch: 1 + c.score / c.target * 0.6, volume: 0.7 }) } b.count = text
   }
   /** Whoever holds a controller feels it too. */
   private shake(strong: number, seconds: number) { if (!this.g.attract.now) for (const p of this.g.players) if (p.local && !p.bot) p.input.rumble(strong, seconds) }

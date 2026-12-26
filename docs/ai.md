@@ -64,7 +64,7 @@ g.brain(ghost, { sight: 9, states: {
   follow: { enter: (b) => g.sfx('moan', { at: b.e }), tick: (b) => { b.e.chase(b.target, { near: 3 }); if (b.t > 8) return 'drift' } },
 } })
 ```
-Return a name to change. `b.t` seconds in the state, `b.attack()`, `b.shoot()`, `b.every('roar', 5)`, `b.last` where it last saw you. `states` on a ready-made kind replace those with the same name (`fight` is the main one).
+Each step calls `(b, dt) => …`; return a name to change. `b.t` its seconds, `b.attack()`, `b.shoot()`, `b.every('roar', 5)`, `b.last` where it last saw you. `states` on a ready-made kind replace those with the same name (`fight` is the main one).
 
 ## Pitfalls
 - It needs a foe: the player or another `team`. `foe: 'sheep'` picks a tag.

@@ -44,6 +44,12 @@ test('light is a number rules can trust: sun, shade, dusk, moon, lamps, fires an
   }
   assert.deepEqual(all[0], all[1], 'the best picture and the plainest give the same numbers')
 })
+test('a lamp is not shaded by what it hangs on or stands in, but a house keeps its light', async () => {
+  const s = await play(`g.sky({ time: 'midnight', weather: 'overcast', moon: false }); g.plane({ size: 80 }); const post = g.model((m) => { m.cylinder(0.45, 0.4).at(0, 0.2); m.cylinder(0.09, 2.7).at(0, 1.6); m.box(0.46, 0.7, 0.46).at(0, 3.3); m.cone(0.4, 0.34, 4).at(0, 3.8) })
+    const on = post.put({ pos: [0, 0] }); g.light({ on, pos: [0, 3.3, 0], power: 1.6, range: 13 }); post.put({ pos: [30, 0] }); g.light({ pos: [30, 3.3, 0], power: 1.6, range: 13 }); g.box({ pos: [0, 3, 30], size: 6 }); g.light({ pos: [0, 3, 30], power: 3, range: 20 })
+    const w = g.creature('ghost', { pos: [2, 0.05], physics: 'none' }); g.state.see = () => [0.8, 1.5, 2.2, 3, 5].map((d) => [+g.lit([d, 0]).toFixed(2), +g.lit([30 + d, 0]).toFixed(2)]); g.state.who = () => g.lit(w); g.state.house = () => g.lit([4.5, 30])`)
+  await s.run(0.3); const r = await s.eval((g) => ({ see: g.state.see(), who: g.state.who(), house: g.state.house() })), say = JSON.stringify(r); for (const [hung, placed] of r.see) { assert.ok(Math.abs(hung - placed) < 0.02, say); assert.ok(hung > 0.3, say) } assert.ok(r.see[1][0] > r.see[4][0], say); assert.ok(r.who > 0.45, say); assert.ok(r.house < 0.25, say); await s.close()
+})
 test('light in a level: lamps that burn, one that is off, a power cut, red lamps', async () => {
   const s = await play(`const l = g.state.l = g.level(\`
 ############
