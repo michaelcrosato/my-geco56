@@ -33,14 +33,15 @@ export const world: Station[] = [
       for (const s of [-1, 1]) y.block('rubble', [0.5, 0.95, s * 1.62], [9.6, 1.9, 0.4]).block('stone', [0.5, 1.95, s * 1.62], [9.8, 0.12, 0.56], { round: 0.03 })
       fist(y, [-3, 1.22, -1.4], 1, { weight: 0.25, push: 3 }); fist(y, [0.2, 1.22, 1.4], -1, { weight: 0.65, push: 5 }); fist(y, [3.6, 1.22, -1.4], 1, { weight: 1, push: 7.5, lift: 4 })
     } }),
-  station({ id: 'thrower', at: [2.7, -25.6], face: BACK, from: [0, 4.2], post: [-1.5, 3], sign: 'The flap', moves: ['breakfall', 'roll_aside', 'spring_up'], say: 'Step on it and it throws you head over heels.', show: 'run 1.02, stop 0.22, roll 0.1, wait 0.7, run 0.4, stop 0.5',
+  station({ id: 'thrower', at: [6.5, -28.9], face: RIGHT, from: [5.7, 0], post: [4.2, -1.4], sign: 'The flap', moves: ['breakfall', 'roll_aside', 'spring_up'], say: 'Step on it and it throws you head over heels.', show: 'run 0.98, stop 0.22, roll 0.1, wait 0.7, run 0.4, stop 0.5',
     build(y) {
-      const e = y.block('oak', [0, 0.03, 1], [1.5, 0.06, 1.7]).model([0, 0, 1], (m) => {
+      const x = 2.5, e = y.block('oak', [x, 0.03, 0], [1.7, 0.06, 1.5]).model([x, 0, 0], (m) => {
         m.part('flap', [0, 0.1, -0.75], () => { m.paint(RED, 'paint'); m.box(1.3, 0.07, 1.5, 0.03).at(0, 0.11, 0); m.paint(CREAM, 'paint'); for (const z of [-0.36, 0, 0.36]) m.box(0.9, 0.012, 0.1).at(0, 0.148, z) })
-      }, { name: 'flap', sculpt: { shape: 'box' } }), flap = e.part('flap'); let up = 0, rest = 0; small(y, e)
+      }, { name: 'flap', rot: LEFT, sculpt: { shape: 'box' } }), flap = e.part('flap'); let up = 0, rest = 0; small(y, e)
       y.g.update((dt) => {
-        rest -= dt; up = up > 0.01 && rest < 0.8 ? up * Math.exp(-6 * dt) : up; const h = near(y, [0, 0.14, 1]); if (!h || rest > 0 || !h.e.grounded || Math.abs(h.x) > 0.75 || Math.abs(h.z) > 0.8 || h.y > 0.2) return
-        rest = 1.2; up = 1; h.e.hurt(0, { weight: 1, push: Math.max(1, 5 + h.e.vel.z), lift: 10, from: y.to(h.x, 0, h.z + 3) }); y.g.sfx('bounce', { at: e, volume: 0.8 })
+        rest -= dt; up = up > 0.01 && rest < 0.8 ? up * Math.exp(-6 * dt) : up; const h = near(y, [x, 0.14, 0]); if (!h || rest > 0 || !h.e.grounded || Math.abs(h.x) > 0.8 || Math.abs(h.z) > 0.75 || h.y > 0.2) return
+        // However fast he comes, he flies five metres.
+        rest = 1.2; up = 1; h.e.hurt(0, { weight: 1, push: Math.max(1, 5 + h.e.vel.x), lift: 10, from: y.to(x + h.x + 2, 0, h.z) }); y.g.sfx('bounce', { at: e, volume: 0.8 })
       }); y.g.frame(() => { flap.rotation.x = -1.1 * up })
     } }),
   station({ id: 'startle', at: [10.6, -25.6], face: BACK, from: [0, 4.2], post: [1.2, 3], sign: 'A red box', moves: ['startle'], say: 'Nobody knows what is in it.', show: 'walk 1.95, stop 1.2, right+walk 0.8, back+run 0.8, stop 0.4', build: surprise }),
