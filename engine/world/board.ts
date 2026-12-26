@@ -14,6 +14,8 @@ import { dice } from './dice'
 import { lampPost, MOODS, type Clutter, type Landmark, type Mood } from './moods'
 import { falls, halos, mouths, plate, plinth, table, TABLE_Y } from './showpiece'
 import { Life } from './life'
+import { clearOf, fit, hidden, type Picture, type Sight, type Stand } from './overlook'
+import type { Box } from '../ui/room'
 import { join, Puppets } from './puppets'
 import { sculptMaterial } from '../render/sculpt'
 
@@ -48,8 +50,8 @@ const LANDS: Record<BoardBiome, Pal> = {
   meadow: { grass: ['#79b83e', '#92cc4e'], path: ['#dcb77c', '#b98d55'], soil: ['#8a5c38', '#6b452a'], rock: '#a9a294', water: ['#4fc4dc', '#1f86b8'], trees: ['oak', 'oak', 'birch', 'apple', 'poplar', 'pine', 'pine', 'oak_gold'], low: ['bush', 'bush_flower', 'rock', 'bush'], flowers: ['#ffffff', '#ffd84a', '#ff7f9c', '#a98bff'], roofs: ['#d2553a', '#e08a3a', '#4f7fb5', '#b8433f'], wall: '#f6ead0', sights: ['village', 'mill', 'farm', 'stones', 'woodcutters', 'market', 'camp'], blades: 1, motes: 'pollen' },
   autumn: { grass: ['#a9a53c', '#c4b34a'], path: ['#cfa672', '#a77a4a'], soil: ['#7c5032', '#5d3b25'], rock: '#a39a8b', water: ['#5ab0bd', '#25708d'], trees: ['oak_gold', 'maple_red', 'birch_gold', 'oak_rust', 'pine'], low: ['bush_gold', 'bush_red', 'rock', 'stump'], flowers: ['#e8552d', '#ffb13d', '#f7e3a8'], roofs: ['#8f3f2e', '#a8642f', '#5d6b7a'], wall: '#efdfc0', sights: ['village', 'pumpkins', 'farm', 'mill', 'woodcutters', 'camp', 'market'], blades: 0.8, motes: 'leaves' },
   cherry: { grass: ['#86b955', '#a2cd68'], path: ['#e2cfa8', '#bfa57c'], soil: ['#866048', '#684736'], rock: '#a8a5a6', water: ['#68c8d6', '#2c84ad'], trees: ['cherry_tree', 'cherry_tree', 'cherry_white', 'bamboo'], low: ['bush', 'rock', 'bush_flower'], flowers: ['#ffb7d0', '#ffffff', '#f58fb4'], roofs: ['#3f5563', '#56453f', '#7b3a3a'], wall: '#f8f1e4', sights: ['pagoda', 'village', 'market', 'shrine', 'camp'], blades: 0.9, motes: 'petals' },
-  snow: { grass: ['#dbe8f6', '#ffffff'], path: ['#aeb2bd', '#7f8694'], soil: ['#7d6b62', '#5d4e49'], rock: '#8f98a5', water: ['#8fd6ee', '#24648f'], foam: '#ffffff', trees: ['pine_snow', 'pine_snow', 'pine', 'pine_snow', 'pine_snow_small', 'tree_dead'], low: ['rock', 'pine_snow_small', 'pine_snow_small', 'stump', 'rock'], flowers: [], roofs: ['#8a4636', '#4e6b86', '#6d5747'], wall: '#e8dcc8', sights: ['fir', 'village', 'igloo', 'woodcutters', 'mine', 'camp'], blades: 0, motes: 'snowflakes' },
-  desert: { grass: ['#e8c684', '#f0d398'], path: ['#c79a62', '#a37746'], soil: ['#c08a55', '#96643b'], rock: '#c98f62', water: ['#45c4bd', '#167f92'], trees: ['palm', 'palm_small', 'saguaro', 'palm'], low: ['agave', 'barrel_cactus', 'rock', 'saguaro'], flowers: ['#ff8a5c', '#ff5a86'], roofs: ['#c2603c', '#3f8a94', '#d99b45'], wall: '#f2dcb4', sights: ['pyramid', 'caravan', 'village', 'bones', 'market'], blades: 0, motes: 'dust' },
+  snow: { grass: ['#dbe8f6', '#ffffff'], path: ['#6f7a8f', '#545d72'], soil: ['#7d6b62', '#5d4e49'], rock: '#8f98a5', water: ['#8fd6ee', '#24648f'], foam: '#ffffff', trees: ['pine_snow', 'pine_snow', 'pine', 'pine_snow', 'pine_snow_small', 'tree_dead'], low: ['rock', 'pine_snow_small', 'pine_snow_small', 'stump', 'rock'], flowers: [], roofs: ['#8a4636', '#4e6b86', '#6d5747'], wall: '#e8dcc8', sights: ['fir', 'village', 'igloo', 'woodcutters', 'mine', 'camp'], blades: 0, motes: 'snowflakes' },
+  desert: { grass: ['#e8c684', '#f0d398'], path: ['#b06f42', '#8f5531'], soil: ['#c08a55', '#96643b'], rock: '#c98f62', water: ['#45c4bd', '#167f92'], trees: ['palm', 'palm_small', 'saguaro', 'palm'], low: ['agave', 'barrel_cactus', 'rock', 'saguaro'], flowers: ['#ff8a5c', '#ff5a86'], roofs: ['#c2603c', '#3f8a94', '#d99b45'], wall: '#f2dcb4', sights: ['pyramid', 'caravan', 'village', 'bones', 'market'], blades: 0, motes: 'dust' },
   jungle: { grass: ['#3f8a34', '#62ac40'], path: ['#b58a5a', '#8a6440'], soil: ['#6b4a32', '#4e3423'], rock: '#7f8a78', water: ['#43b8a4', '#167070'], trees: ['palm', 'jungle_small', 'banana', 'jungle_small'], low: ['fern', 'monstera', 'fern_big', 'rock', 'banana', 'fern_big'], flowers: ['#ff5d7a', '#ffcf3f', '#b05cff'], roofs: ['#b58a45', '#9a7038'], wall: '#d9b988', sights: ['temple', 'camp', 'village', 'shrine'], blades: 1.2, motes: 'pollen' },
   swamp: { grass: ['#66753a', '#7f8a46'], path: ['#8f7a5a', '#6a5a43'], soil: ['#54432f', '#3a2f22'], rock: '#7b7d6c', water: ['#7f9a4a', '#25402f'], trees: ['willow', 'tree_dead', 'tree_dark'], low: ['reeds', 'shroom_red', 'rock', 'fern', 'reeds', 'fern_big'], flowers: ['#d9c95a'], roofs: ['#6b5a3f', '#4f5a4a'], wall: '#b9a888', sights: ['hut', 'graves', 'camp', 'shrine'], blades: 0.8, motes: 'fireflies' },
   volcano: { grass: ['#51444b', '#6d5a60'], path: ['#a88c7a', '#7a645a'], soil: ['#3a2f31', '#261f21'], rock: '#7a6b70', water: ['#ff9a2e', '#e0400f'], foam: '#ffe08a', trees: ['tree_black', 'tree_black', 'tree_dead'], low: ['rock', 'rock_tall', 'rock'], flowers: [], roofs: ['#a83a28', '#4b4348'], wall: '#8f7f78', sights: ['volcano', 'skull', 'mine', 'shrine', 'camp'], blades: 0, motes: 'embers' },
@@ -88,7 +90,9 @@ export class Board {
     this.bridges(); for (const p of this.lots) this.plots.push(this.site(p.x, p.z, pr))
     this.plants = new Plants(g, { height: (x: number, z: number) => this.height(x, z), gradient: (x: number, z: number, out = { x: 0, z: 0 }) => { const e = 0.2; out.x = (this.height(x + e, z) - this.height(x - e, z)) / (2 * e); out.z = (this.height(x, z + e) - this.height(x, z - e)) / (2 * e); return out } } as any, null, { toy: this.style === 'toy', mossy: this.biome === 'snow' || this.biome === 'desert' || this.biome === 'volcano' ? 0 : 0.5 })
     if (this.biome === 'volcano') (this.plants.stone as any).color?.set('#6d6266'); this.adopt(this.plants); this.life = new Life(this, o.sights ?? pal.sights, o.life ?? 1); this.posts(); this.grow(o.plants ?? 1); this.lawn(o.plants ?? 1)
-    if (o.sky !== false) { g.sky({ time: mood.hours[0], weather: 'fair', ground: pal.grass[0], ...(pal.motes ? { motes: pal.motes, moteAmount: 0.45 } : {}), ...mood.sky }); const P = g.render.pipeline.post, was = { ...P }; P.exposure *= mood.exposure ?? 1; P.warmth += mood.warmth ?? 0; P.tintShift += mood.tint ?? 0; P.saturation *= mood.saturation ?? 1; P.bloom += mood.bloom ?? 0; P.vignette = Math.max(P.vignette, 0.32); g.onEnd(() => { Object.assign(P, was) }) } this.frame()
+    if (o.sky !== false) { g.sky({ time: mood.hours[0], weather: 'fair', ground: pal.grass[0], ...(pal.motes ? { motes: pal.motes, moteAmount: 0.45 } : {}), ...mood.sky }); const P = g.render.pipeline.post, was = { ...P }; P.warmth += mood.warmth ?? 0; P.tintShift += mood.tint ?? 0; P.saturation *= mood.saturation ?? 1; P.bloom += mood.bloom ?? 0; P.vignette = Math.max(P.vignette, 0.32); g.onEnd(() => { Object.assign(P, was) })
+      // A land of night needs a longer look, but not in broad daylight.
+      if (mood.exposure) { let now = 1; const open = () => { const h = g.sky.now.hour, k = 1 + (mood.exposure! - 1) * (1 - smooth(6.5, 9, h) * (1 - smooth(15.5, 17.8, h))); P.exposure *= k / now; now = k }; open(); g.frame(open) } } this.frame()
     if (o.day !== false && o.sky !== false) { const len = (o.day ?? 14) * 60; let was = 0; g.every(4, () => { if (this.clock) return; const k = Math.min(1, g.time / len); if (k - was > 0.002) { was = k; this.hour(k, 4) } }) }
   }
   /** On open land roads and streams that end at the border go on beyond it. */
@@ -223,11 +227,11 @@ export class Board {
   /** The paint of the ground: everything is decided per pixel from the distances to road, water and edge, so borders stay crisp however near one looks. */
   private turf() {
     const p = this.pal, M = this.mood, real = this.style === 'real', c = (s: string) => ({ value: toColor(real ? mute(s, 0.25, 0.86) : s) }), m = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 }); m.name = 'board ground'
-    const u = { tDice: { value: dice() }, uG1: c(p.grass[0]), uG2: c(p.grass[1]), uP1: c(p.path[0]), uP2: c(p.path[1]), uS1: c(p.soil[0]), uS2: c(p.soil[1]), uRock: c(p.rock), uSand: c(this.biome === 'volcano' ? '#5a4640' : this.biome === 'snow' ? '#cfd6de' : this.biome === 'swamp' ? '#5a4a30' : this.biome === 'graveyard' ? '#7a7466' : '#ecd9a4'), uM1: c(M.mix[0]), uM2: c(M.mix[2]), uL1: c(M.litter?.[0] ?? '#ffffff'), uL2: c(M.litter?.[1] ?? '#ffffff'), uL3: c(M.litter?.[2] ?? '#ffffff'), uGlow: { value: toColor(M.glow) }, uHot: { value: toColor(M.cracks ?? '#000000') }, /** How much of the two mixtures, of litter and of paving. */ uMix: { value: new Vector4(M.mix[1], M.mix[3], M.litter?.[3] ?? 0, M.paved ?? 0) }, /** Ripples of wind, wet hollows, glowing cracks, and how dark it is. */ uMore: { value: new Vector4(M.ripples ?? 0, M.wet ?? 0, M.cracks ? 1 : 0, 0) }, uHalf: { value: this.width / 2 }, uLamp: { value: Array.from({ length: 14 }, (_, i) => this.lamps[i] ?? new Vector4()) } }
-    this.g.frame(() => { for (let i = 0; i < this.lamps.length; i++) u.uLamp.value[i] = this.lamps[i]; u.uMore.value.w = clamp(this.g.sky.now.dark * 1.3) })
+    const u = { tDice: { value: dice() }, uG1: c(p.grass[0]), uG2: c(p.grass[1]), uP1: c(p.path[0]), uP2: c(p.path[1]), uS1: c(p.soil[0]), uS2: c(p.soil[1]), uRock: c(p.rock), uSand: c(this.biome === 'volcano' ? '#5a4640' : this.biome === 'snow' ? '#cfd6de' : this.biome === 'swamp' ? '#5a4a30' : this.biome === 'graveyard' ? '#7a7466' : '#ecd9a4'), uM1: c(M.mix[0]), uM2: c(M.mix[2]), uL1: c(M.litter?.[0] ?? '#ffffff'), uL2: c(M.litter?.[1] ?? '#ffffff'), uL3: c(M.litter?.[2] ?? '#ffffff'), uGlow: { value: toColor(M.glow) }, uHot: { value: toColor(M.cracks ?? '#000000') }, /** How much of the two mixtures, of litter and of paving. */ uMix: { value: new Vector4(M.mix[1], M.mix[3], M.litter?.[3] ?? 0, M.paved ?? 0) }, /** Ripples of wind, wet hollows, glowing cracks, and how dark it is. */ uMore: { value: new Vector4(M.ripples ?? 0, M.wet ?? 0, M.cracks ? 1 : 0, 0) }, uHalf: { value: this.width / 2 }, uPart: { value: new Vector4() }, uLamp: { value: Array.from({ length: 14 }, (_, i) => this.lamps[i] ?? new Vector4()) } }
+    u.uPart.value.set(...parted(u.uG1.value, u.uG2.value, u.uP1.value, u.uP2.value, M.paved ?? 0)); this.g.frame(() => { for (let i = 0; i < this.lamps.length; i++) u.uLamp.value[i] = this.lamps[i]; u.uMore.value.w = clamp(this.g.sky.now.dark * 1.3) })
     this.g.onEnd(() => m.dispose()); return hook(m, { name: 'turf', uniforms: u, flags: { TOY: this.style === 'toy', REAL: real }, attrs: '#if !SHADOW\naInfo: vec4f,\n#endif', vary: 'info: vec4f', defs: TURF, vertex: '#if !SHADOW // a simpler shape casts the shadows\nv.info = in.aInfo;\n#endif', surface: /* wgsl */`
       let t = turf(v.at, v.info, spot.slope); s.albedo = t.color; s.rough = mix(s.rough, 0.16, t.wet); var l = 0.0; for (var i = 0; i < 14; i++) { let q = m.uLamp[i]; if (q.z <= 0.0) { break; } l += pow(max(0.0, 1.0 - distance(v.at.xz, q.xy) / q.z), 1.7); }
-      s.glow += m.uHot * t.hot * 0.8 + t.color * (t.road * (0.04 + 0.3 * m.uMore.w) + m.uGlow * min(l, 1.4) * m.uMore.w * 0.8); // by night the road still shows` })
+      s.glow += m.uHot * t.hot * 0.8 + t.color * (t.lit * (0.04 + 0.3 * m.uMore.w) + m.uGlow * min(l, 1.4) * m.uMore.w * 0.8); // by night one still sees where the road runs` })
   }
 
   /** Pond, stream and sea in one sheet; its colours and foam follow the distance to the shore. */
@@ -289,26 +293,46 @@ export class Board {
   tone(x: number, z: number, out: { r: number; g: number; b: number }) { const v = smooth(-0.35, 0.35, noise2(x * 0.5, z * 0.5, 31)), [a, b] = this.greens ??= this.pal.grass.map((c) => toColor(this.style === 'real' ? mute(c, 0.25, 0.86) : c).clone()); out.r = a.r + (b.r - a.r) * v; out.g = a.g + (b.g - a.g) * v; out.b = a.b + (b.b - a.b) * v }
   private greens?: Color[]
 
-  private sharp: [number, number] = [20, 8]
-  /** Shows all roads and plots as near as they fit, whatever the shape of the screen; upright phones see it turned, so that its long side runs up. */
+  /** @internal the view has just been set anew, and not by a player */ settling = false
+  /** Shows all roads and plots as near as they fit, whatever the shape of the screen, and none of them under the display; upright phones see it turned, so that its long side runs up. */
   frame() {
-    if (this.o.camera === false) return; const g = this.g, [w, d] = this.size; let was = 0
-    const fit = () => { const W = g.render.width, H = g.render.height, aspect = W / H; if (Math.abs(aspect - was) < 0.01) return; const first = !was; was = aspect; const turned = aspect < 0.85 && w > d * 1.1, fov = 36, pitch = turned ? 1.1 : aspect > 1.9 ? 0.95 : 0.87, foot = this.edge === 'table' ? TABLE_Y + 0.25 : 0, across = turned ? d : w, deep = turned ? w : d, t = Math.tan(fov * (aspect < 1 ? Math.min(1.45, 1 + (1 - aspect) * 0.75) : 1) /* upright screens see taller */ * Math.PI / 360), s = Math.sin(pitch), c = Math.cos(pitch), top = turned ? 0.8 : 0.8, low = turned ? 0.82 : foot ? 0.97 : 0.93; this.turned = turned; this.brass?.(turned); this.lay?.()
-      // The nearest view in which everything that counts is inside: roads, plots, gates and castle, with air at the top for the display. Without roads: the whole board.
-      const all: [number, number, number][] = [[across / 2, deep / 2, 0.8], [-across / 2, deep / 2, 0.8], [across / 2, -deep / 2, foot / 2], [-across / 2, -deep / 2, foot / 2], [0, -deep / 2 - (foot ? 0.75 : 0), foot]], core: [number, number, number][] = [], note = (x: number, z: number, r: number, tall: number) => { const [u, v] = turned ? [-z, x] : [x, z]; core.push([u - r, v + r * 0.6, tall], [u + r, v + r * 0.6, tall], [u, v - r, 0]) }
-      for (const l of this.lines) for (let i = 0; i < l.length; i += 8) if (this.toEdge(l[i], l[i + 1]) > 0.6) note(l[i], l[i + 1], 1, 0.9); for (const p of this.lots) note(p.x, p.z, 1, 1.7); for (const e of this.ends) note(e.x, e.z, 1.2, 2.1)
-      const solve = (list: [number, number, number][], low: number) => {
-        const us = list.map((q) => q[0]), mid = (Math.max(...us) + Math.min(...us)) / 2, see = (D: number, a: number) => { let hi = -9, lo = 9, side = 0; for (const [x, z, y] of list) { const f = z - a, depth = D + f * c - y * s, up = f * s + y * c; hi = Math.max(hi, up / depth / t); lo = Math.min(lo, up / depth / t); side = Math.max(side, Math.abs(x - mid) / depth / t / aspect) } return { hi, lo, side } }
-        let dist = 60, aim = 0, near = 4, far = 160; for (let i = 0; i < 30; i++) { dist = (near + far) / 2; let a0 = -deep, a1 = deep; for (let j = 0; j < 24; j++) { aim = (a0 + a1) / 2; const v = see(dist, aim); v.hi / top > -v.lo / low ? a0 = aim : a1 = aim } const v = see(dist, aim); v.hi > top || -v.lo > low || v.side > 0.97 ? near = dist : far = dist } return { dist, aim, mid }
+    if (this.o.camera === false) return; const g = this.g, [w, d] = this.size, rig = g.camera, _q = new Vector3(); let was = 0, stood = -1, turned = false, far = 0, lens: Picture, home: Stand, now: Stand; let parts: Box[] = []; const right = (x: number, z: number) => turned ? z : -x, into = (x: number, z: number) => turned ? x : z
+    /** What has to be seen: plots, both ends of every road, and the roads themselves. */
+    const core = (): Sight[] => { const all: Sight[] = [], note = (x: number, z: number, r: number, tall: number, counts?: number) => { all.push({ x: right(x, z), z: into(x, z), r, tall, counts }) }; for (const l of this.lines) for (let i = 0; i < l.length; i += 8) if (this.toEdge(l[i], l[i + 1]) > 0.6) note(l[i], l[i + 1], 1, 0.9, 0.1); for (const p of this.lots) note(p.x, p.z, 1, 1.7); for (const e of this.ends) note(e.x, e.z, 1.2, 2.1, 1.2); return all }
+    const stand = (s: Stand, first: boolean) => {
+      now = s; const { x, z, dist } = s, at: [number, number, number] = turned ? [z, 0, x] : [-x, 0, z]; g.camera.follow(at, { mode: 'top', height: 0, distance: dist, pitch: lens.pitch, yaw: turned ? Math.PI / 2 : 0, fov: 36, pan: true, zoom: [dist * 0.4, Math.max(far * 1.05, dist * 1.02)], bounds: [Math.min(-w * 0.36, at[0]), Math.min(-d * 0.36, at[2]), Math.max(w * 0.36, at[0]), Math.max(d * 0.36, at[2])], ...(first ? { blend: 0 } : {}) } as any); this.settling = true
+    }
+    const fitting = () => {
+      const W = g.render.width, H = g.render.height, aspect = W / H, first = !was, { room } = g.ui ?? {}
+      if (Math.abs(aspect - was) >= 0.01) {
+        was = aspect; stood = -1; parts = []; turned = this.turned = aspect < 0.85 && w > d * 1.1; const foot = this.edge === 'table' ? TABLE_Y + 0.25 : 0, across = turned ? d : w, deep = turned ? w : d; lens = { pitch: turned ? 1.1 : aspect > 1.9 ? 0.95 : 0.87, half: Math.tan(36 * (aspect < 1 ? Math.min(1.45, 1 + (1 - aspect) * 0.75) : 1) /* upright screens see taller */ * Math.PI / 360), aspect, top: 0.8, low: 0.93 }; this.brass?.(turned); this.lay?.()
+        // The nearest view in which everything that counts is inside, with air at the top for the display. Without roads: the whole board.
+        const whole = fit({ ...lens, low: turned ? 0.82 : foot ? 0.97 : 0.93 }, [...[-1, 1].flatMap((q) => [{ x: q * across / 2, z: deep / 2, r: 0, tall: 0.8 }, { x: q * across / 2, z: -deep / 2, r: 0, tall: foot / 2 }]), { x: 0, z: -deep / 2 - (foot ? 0.75 : 0), r: 0, tall: foot }]), all = core(); far = whole.dist; home = all.length ? fit(lens, all) : whole; if (home.dist > whole.dist) home = whole; stand(home, first || g.time < 1)
       }
-      const whole = solve(all, low), v = core.length ? solve(core, 0.93) : whole; if (v.dist > whole.dist) Object.assign(v, whole); const { dist, aim, mid } = v
-      const target: [number, number, number] = turned ? [aim, 0, -mid] : [mid, 0, aim]; g.camera.follow(target, { mode: 'top', height: 0, distance: dist, pitch, yaw: turned ? Math.PI / 2 : 0, fov, pan: true, zoom: [dist * 0.4, whole.dist * 1.05], bounds: [-w * 0.36, -d * 0.36, w * 0.36, d * 0.36], ...(first || g.time < 1 ? { blend: 0 } : {}) } as any); this.sharp = [dist, deep * c * 0.62] }
-    fit(); g.frame(() => { fit(); g.camera.o.edge = g.camera.distance < this.sharp[0] * 0.9 /* as long as all of it is in sight, a mouse at the rim pushes nothing */ }); if (this.edge === 'table' || this.edge === 'clouds') { const P = g.render.pipeline.post; P.dof = Math.max(P.dof, 0.75); g.frame(() => { P.focusRange = this.sharp[1] * clamp(g.camera.focus / this.sharp[0], 0.35, 1.2) }) }
+      // What covers something that counts makes the view go back a little, and aside: once for each new part of the display, never under the hand of a player who has gone somewhere himself.
+      if (g.demo || !room || room.stood === stood || g.time < 0.1) return; stood = room.stood; let more = false; const holds = (a: Box, b: Box) => a.l < b.l + 0.01 && a.r > b.r - 0.01 && a.t < b.t + 0.01 && a.b > b.b - 0.01 /* a part that was larger once will be again */
+      for (const p of room.stays()) { const b: Box = { l: (p.l - 8) / W * 2 - 1, r: (p.r + 8) / W * 2 - 1, t: 1 - (p.b + 8) / H * 2, b: 1 - (p.t - 8) / H * 2 }; if (parts.some((q) => holds(q, b))) continue; parts = parts.filter((q) => !holds(b, q)); parts.push(b); more = true }
+      const t = rig.target; if (!more || !(t instanceof Vector3) || Math.abs(t.x - (turned ? now.z : -now.x)) + Math.abs(t.z - (turned ? now.x : now.z)) + Math.abs(rig.distance - now.dist) > 0.3) return; const all = core(); if (hidden(lens, now, all, parts) < 0.12) return; const s = clearOf(lens, home, all, parts); if (Math.abs(s.x - now.x) + Math.abs(s.z - now.z) + Math.abs(s.dist - now.dist) > 0.15) stand(s, g.time < 0.35)
+    }
+    fitting(); g.frame(() => { this.settling = false; fitting(); rig.o.edge = rig.distance < now.dist * 0.9 /* as long as all of it is in sight, a mouse at the rim pushes nothing */ }); if (this.edge !== 'table' && this.edge !== 'clouds') return
+    // The table blurs, the roads do not: whatever of them, of plots and gates is in the picture lies in the sharp part of it, however near one looks.
+    const P = g.render.pipeline.post, spots = [...this.lots, ...this.ends, ...this.lines.flatMap((l) => Array.from({ length: Math.ceil(l.length / 10) }, (_, i) => ({ x: l[i * 10], z: l[i * 10 + 1] })))]; P.dof = Math.max(P.dof, 1.35); g.frame(() => {
+      const cam = rig.three, e = cam.matrixWorld.elements, half = Math.tan(cam.fov * Math.PI / 360) * 1.05, { x: X, y: Y, z: Z } = cam.position; let near = 1e9, deep = 0; for (const p of spots) { _q.set(p.x - X, 0.5 - Y, p.z - Z); const z = -(_q.x * e[8] + _q.y * e[9] + _q.z * e[10]); if (z < 1 || Math.abs(_q.x * e[0] + _q.y * e[1] + _q.z * e[2]) > z * half * cam.aspect || Math.abs(_q.x * e[4] + _q.y * e[5] + _q.z * e[6]) > z * half) continue; near = Math.min(near, z); deep = Math.max(deep, z) }
+      if (deep) { P.focus = (near + deep) / 2; P.focusRange = Math.max(3, (deep - near) * 1.5 + 1) }
+    })
   }
+}
+/**
+ * Roads part from their land in lightness, whatever both are made of: a road is nearly twice as light as the calm ground beside it, or, on sand and snow, less than half as light.
+ * Gives factors for that ground and for the road, and 1 for a light road, -1 for a dark one. Light falls on both alike, so it holds at every hour; by night the lighter of the two shines a little.
+ */
+function parted(g1: Color, g2: Color, p1: Color, p2: Color, paved: number): [number, number, number, number] {
+  const lum = (c: Color) => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722, land = (lum(g1) * 0.58 + lum(g2) * 0.42) * 0.85, way = lum(p1) * (1 - paved * 0.3) + lum(p2) * paved * 0.24, light = way >= land, k = (light ? 1.95 : 0.41) * land / way, more = light ? Math.max(1, k) : Math.min(1, k), road = Math.min(more ** 0.35, 0.95 / Math.max(p1.r, p1.g, p1.b))
+  return [road / more, road, light ? 1 : -1, 0]
 }
 /** info: metres to the road, to the water and to the edge, and above 0 on the side where the slab is cut. */
 const TURF = /* wgsl */`#include dice
-struct Turf { color: vec3f, wet: f32, hot: f32, road: f32 }
+struct Turf { color: vec3f, wet: f32, hot: f32, lit: f32 }
 fn turf(at: vec3f, info: vec4f, slope: vec3f) -> Turf {
   // Soft blots of all sizes, each twice as fine as the one before. Three neighbours make a pattern, and every one of them has four channels to give.
   let p = at.xz; let a = hills(p * 0.35); let b = hills(p * 0.68 + 7.3); let c = hills(p * 1.45 + 3.1); let d = hills(p * 3.1 + 5.7); let e = hills(p * 6.9 + 1.9); let f = hills(p * 14.3 + 9.2); let h = hills(p * 27.0 + 2.6);
@@ -329,17 +353,17 @@ fn turf(at: vec3f, info: vec4f, slope: vec3f) -> Turf {
   } }
   if (m.uMore.z > 0.0) { let gap = strewn(p * 0.36 + (vec2f(mid, fine) - 0.5) * 0.42).y; let part = smoothstep(0.46, 0.62, blot.w); hot = (1.0 - smoothstep(0.008, 0.028 + 0.03 * part, gap) + 0.16 * (1.0 - smoothstep(0.0, 0.2, gap))) * part * (0.75 + 0.25 * sin(g.time * 1.3 + big * 9.0)); col *= 1.0 - 0.45 * part * (1.0 - smoothstep(0.03, 0.12, gap)); }
   // calm beside the road, rich towards the edge
-  let quiet = (1.0 - smoothstep(0.5, 2.7, min(info.x, 9.0) + (mid - 0.5) * 0.7)) * top; var even = mix(m.uG1, m.uG2, 0.42 + 0.2 * (big - 0.5)); even = mix(vec3f(dot(even, vec3f(0.3, 0.55, 0.15))), even, 0.8) * (0.8 + 0.1 * fine); col = mix(col, even, quiet * 0.84); hot *= 1.0 - quiet; wet *= 1.0 - quiet * 0.8;
+  let quiet = (1.0 - smoothstep(0.5, 2.7, min(info.x, 9.0) + (mid - 0.5) * 0.7)) * top; var even = mix(m.uG1, m.uG2, 0.42 + 0.2 * (big - 0.5)); even = mix(vec3f(dot(even, vec3f(0.3, 0.55, 0.15))), even, 0.8) * (0.8 + 0.1 * fine) * m.uPart.x; col = mix(col, even, quiet * 0.84); hot *= 1.0 - quiet; wet *= 1.0 - quiet * 0.8;
   // a trodden border, the road itself, ruts and pebbles in it
 #if TOY
-  let wob = (d.g - 0.5) * 0.1; let road = info.x + wob; var way = mix(m.uP2, m.uP1, crisp(0.1, 0.1, -road)) * (0.78 + 0.26 * mid + 0.16 * fine); let rut = 0.2; let stone = vec4f(3.1, 0.17, 0.17, 0.6); let rim = vec4f(m.uG1 * vec3f(0.42, 0.45, 0.36), 0.9); let wide = 0.26;
+  let wob = (d.g - 0.5) * 0.1; let road = info.x + wob; var way = mix(m.uP2, m.uP1, crisp(0.1, 0.1, -road)) * (0.78 + 0.26 * mid + 0.16 * fine); let rut = 0.2; let stone = vec4f(3.1, 0.17, 0.17, 0.6); let rim = vec4f(select(m.uG2 * 1.04, m.uG1 * vec3f(0.42, 0.45, 0.36), m.uPart.z > 0.0), 0.9); let wide = 0.26;
 #else
-  let wob = (d.g - 0.5) * 0.2 + grain * 0.16; let road = info.x + wob; var way = mix(m.uP2, m.uP1, smoothstep(0.0, 0.3, -road)) * (0.8 + 0.38 * fine); let rut = 0.12; let stone = vec4f(4.0, 0.2, 0.24, 0.55); let rim = vec4f(m.uG1 * 0.55, 0.7); let wide = 0.32;
+  let wob = (d.g - 0.5) * 0.2 + grain * 0.16; let road = info.x + wob; var way = mix(m.uP2, m.uP1, smoothstep(0.0, 0.3, -road)) * (0.8 + 0.38 * fine); let rut = 0.12; let stone = vec4f(4.0, 0.2, 0.24, 0.55); let rim = vec4f(select(m.uG2, m.uG1 * 0.55, m.uPart.z > 0.0), 0.7); let wide = 0.32;
 #endif
   let on = 1.0 - crisp(0.0, 0.0, road); let r = abs(abs(info.x + m.uHalf) - 0.3); way *= 1.0 - rut * exp(-r * r * 260.0) * smoothstep(0.2, 0.6, b.a + 0.2);
   if (m.uMix.w > 0.0) { let l = strewn(p * 2.5); way = mix(way, mix(m.uP2 * 0.62, mix(m.uP1, m.uP2, l.z * 0.75) * (0.88 + 0.3 * fine + 0.12 * (1.0 - l.x)), crisp(0.07, 0.11, l.y)), m.uMix.w * smoothstep(0.02, 0.2, (l.z - 0.5) * 0.2 - road)); }
   if (m.uMix.w < 1.0) { let l = strewn(p * stone.x); way = mix(way, mix(m.uP2, m.uRock, 0.35) * (0.9 + l.z * 0.3), (1.0 - crisp(stone.y, stone.z, l.x)) * step(stone.w, l.z) * 0.75 * (1.0 - m.uMix.w)); }
-  way = mix(way, m.uP1 * (0.94 + 0.12 * fine), 0.45); way = mix(way, m.uP1 * 1.12, (1.0 - smoothstep(0.05, 0.09, abs(road + 0.1))) * 0.5);
+  way = mix(way, m.uP1 * (0.94 + 0.12 * fine), 0.45); way = mix(way, m.uP1 * (0.95 + 0.17 * m.uPart.z), (1.0 - smoothstep(0.05, 0.09, abs(road + 0.1))) * 0.5) * m.uPart.y;
   col = mix(mix(col, rim.rgb, (1.0 - smoothstep(0.0, wide, road)) * rim.a), way, on);
   col = mix(col, m.uSand * (0.92 + 0.14 * fine), (1.0 - crisp(0.24, 0.26, min(info.y + wob * 0.6, 9.0))) * (1.0 - on));
   col = mix(col, mix(m.uRock, m.uS1, 0.35) * (0.75 + 0.5 * mid), crisp(0.28, 0.34, 1.0 - abs(normalize(slope).y) + grain * 0.1) * (1.0 - on) * step(info.w, 0.5));
@@ -348,7 +372,7 @@ fn turf(at: vec3f, info: vec4f, slope: vec3f) -> Turf {
     var side = mix(mix(m.uS2 * 0.62, m.uS1, crisp(-0.62, -0.62, y)), m.uRock * 0.62, 1.0 - crisp(-1.12, -1.12, y)); side = mix(side, m.uS1 * 1.38, crisp(0.0, 0.0, 0.045 - abs(y + 0.42)) * 0.85); side = mix(side, m.uRock * 0.95, crisp(0.0, 0.0, 0.05 - abs(y + 0.8)) * 0.7); side = mix(side, m.uS2 * 0.5, crisp(0.0, 0.0, 0.025 - abs(y + 1.12))) * (0.8 + 0.4 * hills(vec2f(x * 7.0, at.y * 15.0)).r);
     let l = strewn(vec2f(p.x + p.y * 1.3, at.y * 1.6) * 2.6); side = mix(side, m.uRock * (0.75 + 0.45 * l.z) * (1.2 - l.x), (1.0 - crisp(0.3, 0.3, l.x)) * step(0.66, l.z)); wet = 0.0; col = mix(side, m.uG1 * 0.92, crisp(-0.17, -0.17, at.y + (hills(vec2f(x * 5.0, 1)).r - 0.5) * 0.14));
   }
-  hot *= (1.0 - on) * top; return Turf(mix(col, m.uHot, clamp(hot, 0.0, 1.0)), wet * (1.0 - on), hot, on);
+  hot *= (1.0 - on) * top; return Turf(mix(col, m.uHot, clamp(hot, 0.0, 1.0)), wet * (1.0 - on), hot, select(quiet * (1.0 - on) * 0.4, on, m.uPart.z > 0.0));
 }`
 /** shore: metres to the land (below 0 on the water), metres along a stream, and how much of one it is. */
 const POND = /* wgsl */`#include dice
