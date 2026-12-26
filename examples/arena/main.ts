@@ -30,6 +30,7 @@ game({
     for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2 + 0.3, r = 19 + (i % 3) * 4; g.cylinder({ pos: [Math.sin(a) * r, 0.4 + (i % 3) * 0.9, Math.cos(a) * r], r: 1.8 + (i % 2) * 0.9, h: 5, mat: ['#8fd3c8', '#ffb3c7', '#c9b6ff'][i % 3] }) }
     const lamp = g.light({ pos: [0, 15, 0], toward: [0, 5, 0], cone: 1.3, power: 3, range: 30, color: '#ffe6bd' })
     let floor: Floor
+    void g.prepare(() => { for (const a of ARENAS) { g.floor(a.floor); for (const [kind, o] of a.dangers) g.hazard(kind, o) } }) // the next arena appears in the middle of the match, and nobody waits for it
     const match = g.state.match = g.match({
       to: g.challenge && !g.challenge.round ? 1 : 3, seconds: 50, label: (n) => { const a = ARENAS[(n - 1) % 3]; return [a.name, a.text] },
       round(n, m) {
