@@ -267,6 +267,7 @@ export class CameraRig {
   /** @internal */
   update(dt: number) {
     const cam = this.three, D = DEFAULTS[this.mode], o = this.o, lag = o.lag ?? D.lag
+    const real = dt; if (this.g.paused) dt = 0 // or it would go on after somebody who stands still in the middle of a step: come round behind him, and nod with his head
     this.t += dt; this.idle += dt
     let fov = o.fov ?? D.fov
     if (this.film) {
@@ -274,7 +275,7 @@ export class CameraRig {
       cam.position.lerpVectors(f.a, f.b, k); if (f.on) { cam.position.x += f.on._ob.position.x - f.x!; cam.position.z += f.on._ob.position.z - f.z! } this.aim.lerpVectors(look(f.la, _a), look(f.lb, _b), k); cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim)
       this.finish(dt, f.fov ?? 42); return
     }
-    if (this.director) { const wide = this.director(cam, this.aim, dt); cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim); this.finish(dt, wide); this.fresh = false; return }
+    if (this.director) { const wide = this.director(cam, this.aim, real); cam.lookAt(this.aim); this.focus = cam.position.distanceTo(this.aim); this.finish(real, wide); this.fresh = false; return }
     if (cam.near === 0.05 && this.mode !== 'first') cam.near = 0.1; if (this.mode === 'free') { this.finish(dt, cam.fov); return }
     if (this.mode === 'chase' && this.target instanceof Entity) { this.chase(dt, this.target as Entity & ChaseTarget, fov); return }
     // A craft with a view of its own places the eye itself, and says how much wider it wants to see.
