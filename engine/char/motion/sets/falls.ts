@@ -85,7 +85,7 @@ export const falls: MoveSet = {
     begin: thud, step: (b) => { b.glide(13); return b.t > 0.3 && b.pad.push > 0.3 ? 'get_up' : undefined }, look: { face: 'dazed', stance: 'dazed', palm: 'flat', feet: 'free' } },
   // His legs go on and catch him: it costs a little speed and no say.
   stumble: { of: 'falls', like: 'run', say: text`Run over something that trips you, or land hard with the stick held.`, starts: { world: 'ground' }, stride: 1.1, beats: { trip: 0.2, catch: 0.28 }, open: 'trip', cut: { ...FREE, stick: false }, then: { left: 'fall' },
-    when: (b: Body) => !pushed(b) || b.speed < 0.6 * b.e.speed ? 'too slow for it' : b.hard > 0.7 && b.hard < 1 ? undefined : b.m.ground?.is('trips') ? b.since('stumble') < 0.1 ? 'he has just stumbled' : undefined : 'nothing trips him',
+    when: (b: Body) => !pushed(b) || b.speed < 0.6 * b.e.speed ? 'too slow for it' : b.hard > 0.8 && b.hard < 1 ? undefined : b.m.ground?.is('trips') ? b.since('stumble') < 0.1 ? 'he has just stumbled' : undefined : 'nothing trips him',
     begin: (b: Body) => { b.e.g.sfx?.('skid', { at: b.e, volume: 0.25 }); b.e.g.fx?.('step', b.pos, { amount: 1.2 }); b.jolt('trip', 1, b.vel) }, step: (b) => b.go(0.85), look: { face: 'shock', clip: 'idle_calm', stance: 'stumble', part: 'upper', join: 0.2 } },
   // ---- ice, steep hills, hot ground ----
   // Ice takes him where he was going, whatever the stick says: he stands on it like somebody on a tray, and may leave at any time.

@@ -94,7 +94,7 @@ export class Body implements Moving {
   /** Its numbers: those of DRIVE, and what the game said over them. */ hand: typeof DRIVE = DRIVE
   /** m/s with the stick pushed all the way, and with the stick as it is. */ top = 0; asked = 0; /** No faster than this where it is too low to walk, and how low that is: metres over his feet. */ crawl = Infinity; roof = Infinity
 
-  /** Metres that his feet are under water, or in mud. */ sunk = 0
+  /** Metres that his feet are under water, or in mud. */ sunk = 0; /** The deep water that he is in: how high it stands in the world, and how deep it is there. */ readonly sea = { top: 0, depth: 0 }
 
   // ---- what is left of what he did: seconds that run out ----
   /** His hands take hold of nothing: now, and as it was before this step; what a move that ends adds to it. */ again = 0; still = 0; credit = 0

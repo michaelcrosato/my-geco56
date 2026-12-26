@@ -37,14 +37,12 @@ const seaOf = (b: Body): Sea | undefined => (b.e.g as any).water
 /** Deep enough to carry him where he is. Whoever swims already needs less, and may be as far down as there is water. */
 function deep(b: Body, depth: number, top: number) { const h = b.h, y = b.pos.y, was = !!b.e.swimming; return depth > h * (was ? 0.55 : 0.7) && y < top + 0.4 && y > (was ? Math.min(top - h * 2, top - depth - 0.3) : top - h * 2) && (was || y < top - h * 0.3) }
 function wet(b: Body) { const W = seaOf(b), p = b.pos, depth = !W || b.dry > 0 ? 0 : W.depth(p.x, p.z); return depth > 0 && deep(b, depth, W!.height(p.x, p.z)) }
-/** The water that he is in: how high it stands in the world, and how deep it is there. */
-export const sea = { top: 0, depth: 0 }
 /** The stream takes him along, with so much of its speed. */
 export function streams(b: Body, share: number) { const W = seaOf(b)?.at(b.pos.x, b.pos.z); if (!W) return; W.flowAt(b.pos.x, b.pos.z, _v); b.m.blown.x += _v.x * share; b.m.blown.z += _v.z * share }
 /** Does deep water carry him on this step? If not he stands, falls or has leapt out. */
 export function carried(b: Body): boolean {
   const c = b.e as Character, g = c.g, W = seaOf(b), p = c.pos, was = c.swimming
-  const depth = sea.depth = !W || b.dry > 0 || !c.alive ? 0 : W.depth(p.x, p.z), top = sea.top = depth > 0 ? W!.height(p.x, p.z) : 0
+  const { sea } = b, depth = sea.depth = !W || b.dry > 0 || !c.alive ? 0 : W.depth(p.x, p.z), top = sea.top = depth > 0 ? W!.height(p.x, p.z) : 0
   c.swimming = deep(b, depth, top)
   if (!c.swimming) {
     // Back on its feet where it gets shallow: the body stands at once, the picture follows.
@@ -56,7 +54,7 @@ export function carried(b: Body): boolean {
 function afloat(b: Body): boolean {
   const c = b.e as Character, p = c.pos, m = b.m; if (!carried(b)) return false
   // In the water the origin of the moves is the surface.
-  c.vel.y += ((sea.top - 0.06 - p.y) * 34 - c.vel.y * 9) * STEP; m.free = Math.max(m.free, 0.04); b.rising = false
+  c.vel.y += ((b.sea.top - 0.06 - p.y) * 34 - c.vel.y * 9) * STEP; m.free = Math.max(m.free, 0.04); b.rising = false
   if (b.steered && !b.flows && b.pad.since('jump') <= 0.1 && b.pad.waits('jump')) { b.pad.eat('jump'); b.becomes('leap_out'); b.rising = false; return false }
   return true
 }

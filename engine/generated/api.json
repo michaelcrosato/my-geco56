@@ -4781,7 +4781,17 @@
     {
      "name": "vel",
      "sig": "vel: V3",
+     "doc": "Over the ground: with what a wind takes from him."
+    },
+    {
+     "name": "wet",
+     "sig": "wet: number",
      "doc": ""
+    },
+    {
+     "name": "wind",
+     "sig": "wind: V3",
+     "doc": "What blows on him, m/s, and how many metres his feet are in water or in mud."
     },
     {
      "name": "yaw",
@@ -8808,6 +8818,11 @@
      "doc": "The name of what follows, or nothing."
     },
     {
+     "name": "stride",
+     "sig": "stride: number | true | ((v: number) => number)",
+     "doc": "He goes on his feet, or on his knees, with steps of so many metres for somebody 1.78 m tall; true: as he does at that speed anyway; a function gives them for m/s. A stance finds in c.phase where he is between two of them."
+    },
+    {
      "name": "tall",
      "sig": "tall: number",
      "doc": "Share of his height he takes up."
@@ -8821,6 +8836,11 @@
      "name": "then",
      "sig": "then: Partial<Record<End, string>>",
      "doc": "What follows."
+    },
+    {
+     "name": "treads",
+     "sig": "treads: number",
+     "doc": "His feet go on as if he went at so many m/s at least, also on the spot."
     },
     {
      "name": "when",
@@ -9165,6 +9185,11 @@
     {
      "name": "soft",
      "sig": "soft: boolean",
+     "doc": ""
+    },
+    {
+     "name": "weight",
+     "sig": "weight: number",
      "doc": ""
     }
    ]
@@ -11030,7 +11055,7 @@
     {
      "name": "face",
      "sig": "face: string",
-     "doc": ""
+     "doc": "What his face says to it, while it lasts: pain, shock, dazed, effort, joy, laugh … (docs: characters)."
     },
     {
      "name": "feet",
@@ -11054,8 +11079,8 @@
     },
     {
      "name": "part",
-     "sig": "part: 'all' | 'arms' | 'arm' | 'legs' | 'head'",
-     "doc": ""
+     "sig": "part: 'all' | 'upper' | 'arms' | 'arm' | 'legs' | 'head'",
+     "doc": "upper: all but hips and legs."
     },
     {
      "name": "side",
@@ -27598,6 +27623,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Takes health without a flinch, a flash or a sound, as fire and poison do."
+    },
+    "weight": {
+     "type": "number",
+     "optional": true,
+     "doc": "How hard it is for whoever has the skill 'falls', 0 to 1: above 0.45 he staggers, above 0.85 he is thrown off his feet, also by a blow that takes no health: hurt(0, { weight: 1, push: 9, lift: 6 }). Default: the share of all his health that it takes."
     }
    }
   },

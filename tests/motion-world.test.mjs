@@ -35,12 +35,12 @@ test('blows: a light one is only felt, a hard one makes him stagger, a very hard
 })
 
 test('walls and kerbs: only who flies into a wall bounces off it, a jump at once kicks him away from it; a sill trips him at a run, and a landing between soft and hard', async () => {
-  const s = await lawn(`box(0, 0, 12, 8, 6, 1); box(40, 0, 6, 8, 0.12, 0.25, { tag: 'trips' }); box(60, 0, 6, 8, 0.12, 0.25); box(80, 0, -4, 6, 2.9, 8)`), r = await ask(s, `const out = {}
+  const s = await lawn(`box(0, 0, 12, 8, 6, 1); box(40, 0, 6, 8, 0.12, 0.25, { tag: 'trips' }); box(60, 0, 6, 8, 0.12, 0.25); box(80, 0, -4, 6, 3.2, 8)`), r = await ask(s, `const out = {}
     await put(0, 0, 0); out.run = await go(150, 0, 1, ['sprint']); out.still = speed()
     const dive = async (then) => { await put(0, 0, 4); await go(40, 0, 1, ['sprint']); const m = await go(20, 0, 1, ['sprint'], ['roll']); await until(() => name() === 'bonk', 60); out.wall = Math.max(out.wall ?? -9, h.pos.z); return [...m, ...await then()] }
     out.dive = await dive(() => go(140, 0, 0)); out.kick = await dive(async () => { await go(8, 0, 0); return go(20, 0, -1, [], ['jump']) })
     for (const [k, x, push, hold] of [['sill', 40, 1, ['sprint']], ['stroll', 40, 0.4, []], ['step', 60, 1, ['sprint']]]) { await put(x, 0, 0); out[k] = await go(push < 1 ? 260 : 110, 0, push, hold); if (k === 'sill') out.pace = speed() }
-    await put(80, 2.9, -2); out.drop = await go(70, 0, 1); return out`)
+    await put(80, 3.2, -2); out.drop = await go(70, 0, 1); return out`)
   assert.deepEqual(r.run, ['go'], 'against a wall he only leans'); assert.ok(r.dive.includes('bonk') && r.dive.includes('dazed') && r.dive.at(-1) === 'go', `${r.dive}`); assert.ok(r.wall < 11.5 - 0.3, `his middle is at ${r.wall}`); assert.ok(r.kick.includes('wall_kick'), `${r.kick}`)
   assert.ok(r.sill.includes('stumble') && r.pace > 7.5, `${r.sill}, ${r.pace}`); assert.deepEqual([r.stroll, r.step], [['go'], ['go']]); assert.ok(r.drop.includes('stumble'), `${r.drop}`); await clean(s)
 })
@@ -106,12 +106,12 @@ test('false starts: ten minutes among houses, crates and fences, and the world b
       } return out`, { seed, wild: seed % 2 === 0, mine: MINE }); for (const x of r) begun.push({ seed, ...x }); await clean(s)
   }
   // A landing of the middle sort with the stick held is a stumble, and whoever leaps or dives at a wall meets it: that he did ask for.
-  const odd = begun.filter((x) => !(x.n === 'stumble' && x.hard > 0.7 && x.hard < 1) && !(x.n === 'bonk' && ['dive', 'long', 'wall_run', 'jump', 'triple', 'double'].includes(x.was)) && !(x.n === 'squeeze' && x.gap < 0.66 && Math.abs(x.into) > 0.35)); assert.deepEqual(odd, []); assert.ok(begun.filter((x) => x.n === 'squeeze').length < 15, 'he is drawn into gaps all the time')
+  const odd = begun.filter((x) => !(x.n === 'stumble' && x.hard > 0.8 && x.hard < 1) && !(x.n === 'bonk' && ['dive', 'long', 'wall_run', 'jump', 'triple', 'double'].includes(x.was)) && !(x.n === 'squeeze' && x.gap < 0.66 && Math.abs(x.into) > 0.35)); assert.deepEqual(odd, []); assert.ok(begun.filter((x) => x.n === 'squeeze').length < 15, 'he is drawn into gaps all the time')
 })
 
-test('monkey: ten random players with ice, oil, coals, water, sills, gaps, ledges and fists, a minute each: nobody is lost, stuck, or in a wall', async () => {
+test('monkey: ten random players with ice, oil, coals, water, sills, gaps, ledges, a raft, a belt and fists, a minute each: nobody is lost, stuck, or in a wall', async () => {
   const WILD = `box(0, 0, 12, 6, 4, 1); for (const s of [-1, 1]) box(8 + s * 1.22, 0, 6, 2, 2.4, 2.4); g.puddle('ice', { at: [-7, 0, 0], size: [7, 6] }); g.puddle('oil', { at: [-7, 0, 7], size: [7, 6] }); g.puddle('mud', { at: [0, 0, 6], size: [5, 4] }); box(7, 0, -1, 5, 0.05, 4, { tag: 'hot' }); for (const z of [-3, -6]) box(0, 0, z, 8, 0.13, 0.22, { tag: 'trips' })
-    box(12.2, 0, 0, 0.4, 1.2, 6); box(12.8, 0, 0, 0.8, 4, 8); box(12, 0, 4, 2, 1.2, 2); g.ramp({ pos: [-13, 2.4, 0], size: [5, 4.8, 5] }); for (const [x, z, w, d] of [[-9.5, -14, 1, 11], [9.5, -14, 1, 11], [0, -20, 20, 1], [0, -9, 18, 1]]) box(x, 0, z, w, 2.6, d); g.water({ level: 2.2, kind: 'lake', area: { at: [0, -14.5], size: [18, 10] }, dig: false, plants: false }); box(6, 0, -8, 3, 1.3, 1)`, bad = [], seen = new Set()
+    box(12.2, 0, 0, 0.4, 1.2, 6); box(12.8, 0, 0, 0.8, 4, 8); box(12, 0, 4, 2, 1.2, 2); g.ramp({ pos: [-13, 2.4, 0], size: [5, 4.8, 5] }); for (const [x, z, w, d] of [[-9.5, -14, 1, 11], [9.5, -14, 1, 11], [0, -20, 20, 1], [0, -9, 18, 1]]) box(x, 0, z, w, 2.6, d); g.water({ level: 2.2, kind: 'lake', area: { at: [0, -14.5], size: [18, 10] }, dig: false, plants: false }); box(6, 0, -8, 3, 1.3, 1); g.platform({ at: [0, 0.5, 18], move: [[8, 0.5, 18], [8, 2.5, 20]], size: [4, 0.4, 4], seconds: 3 }); g.platform({ at: [-9, 0.3, 14], size: [6, 0.3, 3], belt: [2.5, 0] })`, bad = [], seen = new Set()
   for (let seed = 1; seed <= 10; seed++) {
     const s = await lawn(WILD, 'skills: true, hp: 100, jumps: 2', { seed }), r = await ask(s, `${RANDOM}
       const P = player(arg, ['jump', 'crouch', 'roll', 'dash', 'sprint']), out = { bad: [], seen: {} }, R = g.physics.R, own = h.body?.rb, V = h.pos.constructor, mid = new V(); let still = 0, inside = 0

@@ -157,10 +157,10 @@ const upends: Stance = (s, b) => {
   s.hips(0, -0.22 * b.hip, -0.08 * b.hip).body(-0.85, 0, 0.12).chest(-0.62, 0, -0.1).head(0.1, 0, 0); s.handL(b.wide + 0.72 * b.handL, b.shoulder + 0.15 * b.handL, -0.1 * b.handL).handR(-b.wide - 0.62 * b.handR, b.shoulder + 0.35 * b.handR, 0.1 * b.handR).elbowL(0.3, -1, 0).elbowR(-0.3, -1, 0).palmL(0, 0.3, 1).palmR(0, 0.3, 1)
   s.footL(1.5 * b.wide, 0.82 * b.hip, 0.78 * b.footL).soleL(-0.9, 0.3).kneeL(0.3, 1, 0.2).footR(-1.5 * b.wide, 0.55 * b.hip, 0.8 * b.footR).soleR(-0.7, -0.3).kneeR(-0.3, 1, 0.2)
 }, starts: Stance = (s, b) => {
-  s.hips(0, -0.04 * b.hip, -0.06 * b.hip).body(-0.16, 0, 0).chest(-0.3, 0, 0).head(0.12, 0, 0); s.handL(1.7 * b.wide, b.shoulder + 0.16 * b.handL, 0.5 * b.handL).handR(-1.7 * b.wide, b.shoulder + 0.08 * b.handR, 0.55 * b.handR).elbowL(1, -0.8, 0).elbowR(-1, -0.8, 0)
-  s.footL(0.8 * b.wide, 0.38 * b.hip, 0.24 * b.hip).soleL(0.3, 0.1).kneeL(0.2, 0.3, 1).footR(-0.8 * b.wide, 0.02 * b.hip, -0.02 * b.hip).soleR(0.3, -0.1).kneeR(-0.2, 0, 1)
+  s.hips(0, -0.04 * b.hip, -0.06 * b.hip).body(-0.16, 0, 0).chest(-0.3, 0, 0).head(0.12, 0, 0); s.handL(2.2 * b.wide, b.shoulder + 0.2 * b.handL, 0.12 * b.handL).handR(-2.1 * b.wide, b.shoulder + 0.1 * b.handR, 0.18 * b.handR).elbowL(1, -0.9, -0.2).elbowR(-1, -0.9, -0.2).palmL(0.1, 0.1, 1).palmR(-0.1, 0.1, 1)
+  s.footL(0.8 * b.wide, 0.38 * b.hip, 0.24 * b.hip).soleL(0.3, 0.1).kneeL(0.2, 0.3, 1).footR(-0.8 * b.wide, 0.16 * b.hip, -0.12 * b.hip).soleR(0.5, -0.1).kneeR(-0.3, 0, 1)
 }, wary: Stance = (s, b) => {
-  s.hips(0, -0.2 * b.hip, -0.12 * b.hip).body(0.12, 0, 0).chest(0.16, 0, 0).head(-0.02, 0, 0); s.handL(1.6 * b.wide, 0.86 * b.shoulder, 0.6 * b.handL).handR(-1.6 * b.wide, 0.8 * b.shoulder, 0.55 * b.handR).elbowL(1, -0.8, -0.2).elbowR(-1, -0.8, -0.2)
+  s.hips(0, -0.2 * b.hip, -0.12 * b.hip).body(0.12, 0, 0).chest(0.16, 0, 0).head(-0.02, 0, 0); s.handL(1.8 * b.wide, 0.88 * b.shoulder, 0.52 * b.handL).handR(-1.7 * b.wide, 0.8 * b.shoulder, 0.46 * b.handR).elbowL(1, -0.9, -0.3).elbowR(-1, -0.9, -0.3).palmL(0.05, 0.1, 1).palmR(-0.05, 0.1, 1)
   s.footL(1.2 * b.wide, 0, 0.18 * b.hip).soleL(0, 0.2).kneeL(0.3, 0, 1).footR(-1.2 * b.wide, 0, -0.16 * b.hip).soleR(0.1, -0.3).kneeR(-0.4, 0, 1)
 }
 const WHOOPS: Film = [[0, upends], [0.5, upends], [1, sits]], STARTLED: Film = [[0, starts], [0.3, starts], [0.62, wary], [1, wary]]

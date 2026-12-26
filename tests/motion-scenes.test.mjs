@@ -61,6 +61,10 @@ test('the same on a quick screen, for a goblin and for a toy: a hop, off a roof,
   const S = SCENES['jumps and landings'], pick = { 'a hop': S['a hop'], 'off a roof, on one knee': S['off a roof, on one knee'], 'up an edge': SCENES.edges['up an edge'], 'a roll': SCENES['low and quick']['a roll'], 'a skid': SCENES.going['a skid'] }, found = []
   for (const [name, o] of Object.entries(pick)) found.push(...await watch('adventurer_f', name, { ...o, fast: 30, jerk: 2600 }, 144), ...await watch('goblin', name, o), ...await watch('toy_knight', name, { ...o, fast: 40, jerk: 4000 /* arms as long as a hand, over an edge as high as he */ })); assert.deepEqual(found, [])
 })
+test('the world pushes others back as well: a knight, a goblin and a toy are knocked down, bounce off a wall, trip, dive in and climb out', async () => {
+  const W = SCENES['the world pushes back'], pick = { 'onto his back, and up': W['onto his back, and up'], 'a dive into a wall': W['a dive into a wall'], 'over a sill': W['over a sill'], 'in, head first': SCENES.water['in, head first'], 'out over the edge': SCENES.water['out over the edge'] }, found = []
+  for (const [name, o] of Object.entries(pick)) found.push(...await watch('knight_m', name, { ...o, fast: 28 }), ...await watch('goblin', name, o), ...await watch('toy_knight', name, { ...o, fast: 40, jerk: 4000 })); assert.deepEqual(found, [])
+})
 test('bodies of another make: feet that point outwards, and not both alike; long legs, long arms', async () => {
   const pick = { 'turns at a walk': SCENES.going['turns at a walk'], 'a skid': SCENES.going['a skid'], 'a hop': SCENES['jumps and landings']['a hop'] }, found = []
   for (const who of ['toon_tiki', 'toon_teddy_hiphop', 'toon_pitcher_plant', 'real_brute']) for (const [name, o] of Object.entries(pick)) found.push(...await watch(who, name, { ...o, fast: 28 })); assert.deepEqual(found, [])
