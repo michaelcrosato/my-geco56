@@ -448,7 +448,7 @@ export class Shell {
     if (this.leaving) return
     this.leaving = true; const { g } = this
     // After a lobby other people play than the scene behind it was made for, so it must not take another step.
-    const frozen = g.demo && g.paused; g.paused = false; g.go(name, params, 0.32); if (frozen) g._freeze()
+    const frozen = g.demo && g.paused; g.paused = false; try { g.go(name, params, 0.32) } catch (e) { this.leaving = false; throw e } /* there is no such scene: the other buttons go on */ if (frozen) g._freeze()
   }
   /** @internal the way to another scene has begun */ leaving = false
   /** @internal A change of scene that has not begun yet is called off. */ stay() { if (!this.leaving) return; this.leaving = false; this.g._stay(); this.g.emit('fade', 'in', 0.2) }

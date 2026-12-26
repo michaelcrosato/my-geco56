@@ -185,6 +185,10 @@ test('./geco check opens what a game adds to the pause menu, and names what brea
   assert.deepEqual(await s.eval((g) => [window.opened, g.ui.nav.layers.length, g.paused]), [true, 0, false]); const said = await s.errors(); assert.equal(said.length, 1, said.join('\n')); assert.match(said[0], /the row "Broken".*there is no rope/); await s.close()
 })
 
+test('a button that leads to a scene which is not there says so, and the others go on', async () => {
+  const s = await play(FLOOR, { config: `controls: ['jump'], menu: { items: [{ id: 'shop', label: 'Shop', run: (g) => g.go('shpo') }] }`, tool: { scene: undefined } }); await s.run(0.3); await light(s, 'Shop'); await key(s, 'Enter'); await settle(s, 0.3); assert.match((await s.errors()).join(), /no scene called "shpo"|shpo/)
+  assert.equal(await s.eval((g) => g.sceneName), 'title'); await light(s, 'Play'); await key(s, 'Enter'); await s.run(1.5); assert.deepEqual(await s.eval((g) => [g.sceneName, g.demo]), ['play', false]); await s.close()
+})
 test('mistakes in rows are explained', async () => {
   const s = await play(`${FLOOR}; const t = (f: () => any) => { try { f() } catch (e: any) { (window as any).said.push(e.message) } }; (window as any).said = []
     t(() => g.ui.sheet({ title: 'x' })); t(() => g.ui.sheet({ rows: [{ label: 'a', slide: [5, 9, 3], set: () => {} }] })); t(() => g.ui.sheet({ rows: [{ label: 'a', slide: [1, 3, 9], set: () => {} }] })); t(() => g.ui.sheet({ rows: [{ label: 'a', toggle: true, run: () => {} }] })); t(() => g.ui.sheet({ rows: [{ keys: 'jmp' }] })); t(() => g.ui.sheet({ rows: [{ id: 'a' , label: 'a' }, { id: 'a', label: 'b' }] })); t(() => g.ui.sheet({ rows: [{ label: 'a', min: 3 } as any] })); t(() => g.ui.sheet({ rows: [{ label: 'a', pick: [] }] })); t(() => g.option('hm')); g.ui.sheet({ rows: [{ label: 'Silent', slide: [1, 0, 2] }] })`, { config: `controls: ['jump'], menu: { settings: [{ id: 'hum', label: 'Hum', slide: [1, 0, 1] }] }` }); await s.run(0.2)
