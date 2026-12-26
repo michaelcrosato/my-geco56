@@ -31,7 +31,9 @@ git worktree add ../motion-air handoff/motion-air
 
 "Done" means: its builder has proven it alone, in its own lane. Nobody has seen the lanes together yet.
 
-**Join the motion lanes first**, in the order of the table: `motion-habits-try`, `motion-camera`, `motion-world`, `motion-air`, `motion-walls`, `motion-hands`. So many files clash, lane against lane, without those in `engine/generated/`, which `npm run gen` makes anew:
+**The join has begun, and this branch holds it.** Joined and proven: `motion`, `motion-habits`, `motion-camera`, `motion-world`. Joined, but still with a failing test: `motion-air` (`tests/motion-air.test.mjs`, "nothing starts unasked": whoever hangs from an edge lower than his reach gets his feet under the floor; `motion-walls` mends that). Still to join: `motion-walls`, then `motion-hands`. `main` has none of it: it holds the last state that passed the whole suite.
+
+How it is done, lane by lane: merge, solve, `npm run gen`, types, tests, and at the end the recorded runs anew. So many files clash, lane against lane, without those in `engine/generated/`, which `npm run gen` makes anew:
 
 | | this branch | habits-try | camera | world | air | walls |
 |---|---|---|---|---|---|---|
