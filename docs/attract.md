@@ -60,7 +60,7 @@ The scene *behind* the title is something else: there `g.demo` is true (`./geco 
 ```
 In the finished page `window.attract.clips` has the names, and `await window.attract.play('first blow')` plays one from its beginning, whatever is on the screen. The promise ends with it; its picture stays for some seconds more. `game.html?noui` hides the display and all words. The mouse does not disturb a clip that was asked for.
 
-`attract: false` switches it all off. `g.attract.loop()` starts the round from a menu of your own.
+`attract: false` switches it all off. A title of your own (`g.ui.screen(html, { title: true })`, page `html`) starts it after ten seconds as well, `g.attract.loop()` at once.
 
 ## Good clips
 - Four to six, each about one thing: the first blow, the finest view, a boss.

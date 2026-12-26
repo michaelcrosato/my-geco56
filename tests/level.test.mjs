@@ -56,7 +56,7 @@ test('dungeon plans: same seed same map, every key before its lock, every room c
     // Walks from the start, picks up keys, comes back for the doors they open.
     for (let round = 0; round < 4; round++) { const seen = new Set(['1,1']), q = [[1, 1]]; for (const [x, y] of q) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = `${x + a},${y + b}`, c = at(x + a, y + b); if (seen.has(k) || c === '#' || c === ' ' || (p.locks[c] && !open.has(p.locks[c]))) continue; seen.add(k); q.push([x + a, y + b]) } const had = open.size; for (const r of p.rooms) if (r.key && seen.has(`${r.x},${r.y}`)) open.add(r.key); if (round === 3) for (const r of p.rooms) assert.ok(seen.has(`${r.x},${r.y}`), `seed ${i}: room ${r.id} (${r.kind}) cannot be reached`); if (!round && Object.keys(p.locks).length) assert.ok(!seen.has(`${p.rooms.find((r) => r.kind === 'end').x},${p.rooms.find((r) => r.kind === 'end').y}`), `seed ${i}: the end lies behind a lock`); void had }
     if (g.join('').split('+').length - 1 + Object.keys(p.locks).length > p.rooms.filter((r) => r.kind !== 'secret').length - 1) looped++
-  } assert.ok(looped > 20, 'some have loops')
+  } assert.ok(looped > 20, 'some have loops'); assert.equal(plan('one', { rooms: 1 }).rooms.length, 1, 'a single room is a plan as well')
 })
 test('a dungeon plays: the lock holds, the key opens it, secrets give way', async () => {
   const s = await play(`const d = g.dungeon({ style: 'dungeon', rooms: 7, seed: 2, enemy: (at) => { g.state.foes = (g.state.foes ?? 0) + 1 }, treasure: () => { g.state.gold = (g.state.gold ?? 0) + 1 }, exit: (at) => { g.state.exit = at.toArray() } }); (g as any).d = d; (g as any).h = g.character('knight_m', { pos: d.start, control: true, camera: false })`)
@@ -129,6 +129,43 @@ test('a held room waits for waves and for what enter still has to do, counts who
   await s.eval((g) => { const d = g.state.l.at(4, 2); g.all('enemy')[0].pos.set(d.x + 0.4, 0.5, d.z) }); await s.run(1); assert.equal((await now())[0], 'shut', 'one stands in the doorway')
   await go(1, 2); await s.run(1); assert.equal((await now())[0], 'open', 'everybody is outside'); await go(6, 2); await s.run(1); assert.deepEqual(await now(), ['shut', 'enter,foe true', 1])
   await kill(); await s.run(0.5); assert.equal((await now())[0], 'shut', 'the second wave is still to come'); await s.run(2); assert.deepEqual(await now(), ['shut', 'enter,foe true,foe true', 1]); await kill(); await s.run(1); assert.deepEqual(await now(), ['clear', 'enter,foe true,foe true,clear', 0]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a place that is taken away takes along what was its own: doorsteps, keys, traffic, bars, what became of its things, a foundation, the light of an arena', async () => {
+  const s = await play(`g.box({ pos: [500, 0.5, 0], size: [8, 1, 40] }); g.state.count = () => ({ things: g.entities.length, lamps: g.render.lamps.length, solid: g.physics.world.colliders.len(), drawn: g.scene.children.filter((o: any) => !o.name.startsWith('pool:')).length })
+    g.state.make = () => { const l = g.level(['#####', '#.A.+', '#...:', '#####'], { style: 'dungeon', at: [0, 300], has: { A: ['barrel'] } }), t = l.thing('barrel'); void t.object; g.use(t, { label: 'Open', run() {} }); l.hold(l.rooms[0]).shut()
+      return [l, g.dungeon({ style: 'dungeon', rooms: 5, keys: 1, seed: 3 }), g.city({ blocks: [1, 1], cars: 3, shops: 0, level: { at: [300, 0], around: false } }), g.arena({ at: [-300, 0], cover: 2 }), g.building({ at: [503, 0] })] }`, { blind: true, config: `controls: ['interact']` })
+  await s.run(0.2); const [a, b, c, houses] = await s.eval(async (g) => { const { count, make } = g.state, a = count(), all = make(); await __geco.run(0.2); const b = count(), houses = g.count('building'); for (const x of all) x.remove(); await __geco.run(0.2); return [a, b, count(), houses] })
+  for (const k in a) assert.ok(b[k] > a[k], `${k}: ${a[k]}, then ${b[k]}`); assert.deepEqual(c, a); assert.equal(houses, 1, 'a foundation is no house'); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('a castle on a land leaves the land its sun, its sky and its air, and is a room only for who is in it; elsewhere it gives back the sky that was there, and no scene inherits its power cut', async () => {
+  const MAP = `['#######', '#.....#', '#.....=', '#.....#', '###+###']`, s = await play(`import { game } from 'geco'
+import { GLOBALS } from 'geco/gpu/globals'
+Object.assign(globalThis, { GLOBALS })
+game({ title: 'Castle', play(g: any) { g.world({ biome: 'meadow', size: 100, landmarks: false, trees: 0, grass: 0, details: 0, time: 'golden' }); g.state.l = g.level(${MAP}, { style: 'castle', at: [16, 14], dress: 0 }) }, scenes: { alone(g: any) { g.sky({ time: 'golden' }); g.state.l = g.level(${MAP}, { style: 'castle', dress: 0 }) }, after(g: any) { g.sky({ time: 'golden' }); g.plane({ size: 20 }) } } })`, { blind: true })
+  const look = async (from) => { await s.eval((g, from) => { const l = g.state.l, a = from === 'in' ? l.at(3, 2) : null; a ? g.camera.look([a.x, a.y + 1.7, a.z], [a.x + 5, a.y + 1.6, a.z]) : g.camera.look([-6, g.groundAt(-6, -14) + 3, -14], [14, 3, 12]) }, from); await s.run(0.1); return s.eval((g) => { const r = g.render, P = r.pipeline, F = GLOBALS.gFogMix.value; return { sun: r.sunPower > 2, room: P.room, dim: P.dim, thick: F.x, low: F.z > 0, hour: +g.sky.now.hour.toFixed(1) } }) }
+  const open = { sun: true, room: 0, dim: 1, thick: 1, low: true, hour: 17.6 }; assert.deepEqual(await look('out'), open); assert.deepEqual(await look('in'), { ...open, room: 1, thick: 0.9 }); assert.deepEqual(await look('out'), open); await look('in'); await s.eval((g) => g.state.l.remove()); assert.deepEqual(await look('out'), open)
+  await s.eval((g) => { g.go('alone', {}, 0) }); await s.run(0.1); await s.eval((g) => { g.state.l.power = 0 }); assert.deepEqual(await look('in'), { sun: false, room: 1, dim: 0, thick: 0.9, low: false, hour: 15 }); await s.eval((g) => g.state.l.remove()); assert.deepEqual(await look('out'), open)
+  await s.eval((g) => { g.go('alone', {}, 0) }); await s.run(0.1); await s.eval((g) => { g.state.l.power = 0 }); await s.run(0.1); await s.eval((g) => { g.go('after', {}, 0) }); await s.run(0.1); assert.deepEqual(await look('out'), open); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+})
+test('a level lights the land it stands on, seen from above as well, and no shader reads more pictures than every card allows', async () => {
+  const s = await play(`import { game } from 'geco'
+game({ title: 'Lit land', play(g: any) { g.box() }, scenes: { land(g: any, p: any) { g.world({ biome: p.biome, size: 80, landmarks: false, seed: 4 }); const l = g.level(['######', '#....#', '#....+', '#....#', '######'], { style: 'castle', at: [0, 6] }); g.character('knight_m', { pos: l.at(2, 2), control: true, camera: 'top' }) } } })`, { blind: true, tool: { quality: 'high' } })
+  for (const biome of ['meadow', 'crystal' /* which glows */]) {
+    await s.eval((g, biome) => { g.go('land', { biome }, 0) }, biome); await s.run(0.4)
+    assert.deepEqual(await s.eval((g) => { const G = g.render.gpu, lit = [...G.dresses.values()].filter((d) => d.common).map((d) => d.m.name); return [G.turns.LV_CUT, ...['ground', 'stone', 'grass grass'].map((n) => lit.includes(n))] }), [true, true, true, true], biome)
+  }
+  assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+})
+test('who goes into a castle seen from above finds its walls cut low and the land around it as it was; from outside the walls stand', async () => {
+  const s = await play(`g.world({ biome: 'meadow', size: 80, landmarks: false, trees: 0, grass: 0, details: 0, seed: 4, time: 12 }); const l = g.state.l = g.level(['#####', '#...#', '#...#', '##+##'], { style: 'castle', at: [0, 0], dress: 0 }); g.state.hero = g.character('knight_m', { pos: [20, 20], control: true, camera: false }); g.camera.look([0, 28, -16], [0, 0, 0], 60)`, { sees: true, page: { width: 160, height: 120 } })
+  const look = async () => { await s.run(0.4); return s.eval(async (g) => { const { w, h, data } = await g.render.pixels(), sum = [0, 0, 0]; let n = 0; for (let y = Math.floor(h * 0.3); y < h * 0.7; y++) for (let x = 0; x < w * 0.14; x++, n++) for (let k = 0; k < 3; k++) sum[k] += data[(y * w + x) * 4 + k]; return [g.render.gpu.turns.LV_CUT, ...sum.map((v) => Math.round(v / n))] }) }
+  const out = await look(); await s.eval((g) => { g.state.hero.pos.copy(g.state.l.at(2, 1)) }); const inside = await look(); await s.eval((g) => { g.state.hero.pos.set(20, g.groundAt(20, 20), 20); g.state.l.remove() }); const bare = await look()
+  for (const l of [out, inside]) assert.ok([1, 2, 3].every((k) => Math.abs(l[k] - bare[k]) < 12), JSON.stringify({ out, inside, bare })); assert.deepEqual([out[0], inside[0]], [false, true]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('two people on two halves of the screen both see the doors near them, and walls are cut low for two who look the same way', async () => {
+  const s = await play(`g.plane({ size: 900 }); const l = g.state.l = g.level(['#########', '#...#...#', '#...+...#', '#...#...#', '#########'], { style: 'dungeon', dress: 0 }); g.state.far = g.door({ at: [200, 0, 0] }); g.players.forEach((p, i) => g.character('knight_m', { pos: l.at(2 + i * 4, 2), control: p, camera: 'top' }))`, { config: `players: { min: 2, max: 2, split: true }`, tool: { players: 2 }, blind: true })
+  const seen = () => s.eval((g) => [g.render.rigs.length, ...[g.state.l.doors[0], g.state.far].map((d) => d.leaves[0].slot.shown)]); await s.run(0.5); assert.deepEqual(await seen(), [2, true, false]); assert.ok(await s.eval((g) => !!g.state.l.cutter), 'walls are cut')
+  await s.eval((g) => { g.players[1].entity.pos.set(200, 0, 3) }); await s.run(1.5); assert.deepEqual(await seen(), [2, true, true]); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('a portrait stands free, sees the whole body and gives the camera back; a shot out of a wall is called out', async () => {
   const s = await play(TWO + `const boss = g.character('orc', { pos: [l.at(3, 1).x + 0.6, 0, l.at(3, 1).z - 0.6], rot: 0.7, tall: 3.6, hp: 9 }); g.state.boss = boss; g.camera.follow(hero, { mode: 'top' }); g.after(0.5, async () => { await g.camera.portrait(boss, { seconds: 1 }); g.state.done = true })`); await s.run(0.9)

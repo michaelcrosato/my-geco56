@@ -41,7 +41,7 @@ game({ title: 'Kites', plugins: [wind], controls: { look: true, fire: true }, pl
 - **Head tags, icon, loading screen, a script before the engine**: docs page.
 
 ## Interface
-- **Own HTML**: `g.hud.html(id, html, { at })` stays, `g.ui.panel(html, { title })` waits; or add to `g.ui.el`, and `g.ui.nav.over(el)` takes every device through it.
+- **Own HTML**: `g.hud.html(id, html, { at })` stays, `g.ui.panel(html, { title })` waits in our frame, `g.ui.screen(html, { do })` without one (page `html`); or add to `g.ui.el`: it goes with the scene.
 - **CSS**: `theme: { css: '.my{font-size:16t;padding:8u}' }`. `u` is the interface unit (1 px on a laptop, grows with the window), `t` a text size that stays readable. In inline styles: `calc(var(--g-u)*8px)`.
 - **Theme values**: `--g-ink --g-paper --g-line --g-accent --g-accent-ink --g-good --g-warn --g-bad --g-font --g-title --g-round`; edges of the safe area `--g-top --g-right --g-bottom --g-left`. Classes: `ui-btn ui-main`, `ui-btn ui-minor`; those of the engine all begin with `ui-` or `geco-`. Icons: `g.ui.icon('heart')` gives HTML.
 - **Buttons**: `data-f` on the element, then `el.addEventListener('pick', fn)` on it (the event does not bubble). In a panel every device reaches them; in `g.hud.html` only mouse and finger, so give the rest an action for it.

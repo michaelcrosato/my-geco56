@@ -1,6 +1,6 @@
 // A place seen from above: walls that would hide the floor behind them are cut low, storeys overhead vanish, and rooms nobody plays in step back.
-// One small picture of the plan tells the shaders how high everything may stand and how bright it is. Nothing of this touches the rules.
-import { Color, DataTexture, LinearFilter, RGBAFormat, UnsignedByteType, type Vector3 } from 'three'
+// One more plan (light.ts) tells the shaders how high everything may stand and how bright it is. Nothing of this touches the rules.
+import { Color, type Vector3 } from 'three'
 import { clamp } from '../../core/math'
 import { LV } from './wgsl'
 import { SOLID, VOID, type Lattice } from './lattice'
@@ -12,7 +12,7 @@ const LOW = 0.5
 /** Brightness of rooms nobody is in, of 255. */
 const QUIET = 92
 export class Cutaway {
-  readonly fill = new Color(); private tex: DataTexture; private now: Uint8Array; private from: Uint8Array; private to: Uint8Array; private t = 1; private key = ''; private storey = 0; private yaw = 99; private pitch = 0
+  readonly fill = new Color(); private now: Uint8Array; private from: Uint8Array; private to: Uint8Array; private t = 1; private key = ''; private storey = 0; private yaw = 99; private pitch = 0
   private readonly nx: number; private readonly ny: number; private readonly k: number; private readonly x0: number; private readonly z0: number; readonly high: number
   /** By storey: room of every square, -1 in walls, -2 outside. */ private plans: Int16Array[] = []; private tall: Uint8Array[] = []
   constructor(readonly l: Level) {
@@ -27,8 +27,7 @@ export class Cutaway {
       for (const p of l.hung) if (p.floor === f) this.each(p.x, p.z, 0.42, 0.42, 0, (i) => { if (!tall[i]) tall[i] = 4 })
       const y = origin.y + f * shell.rise; for (const t of bulk) if (t.h > 1.25 && Math.abs(t.y - y) < 0.5) this.each(t.x, t.z, t.w / 2 + 0.08, t.d / 2 + 0.08, t.yaw, (i) => { if (!tall[i] || tall[i] === 4) tall[i] = 1 })
     })
-    this.now = new Uint8Array(n * 4).fill(255); this.from = new Uint8Array(n * 2).fill(255); this.to = new Uint8Array(n * 2).fill(255)
-    this.tex = new DataTexture(this.now, L.nx, L.ny, RGBAFormat, UnsignedByteType); this.tex.minFilter = this.tex.magFilter = LinearFilter; this.tex.needsUpdate = true
+    this.now = new Uint8Array(n * 4); this.from = new Uint8Array(n * 2).fill(255); this.to = new Uint8Array(n * 2).fill(255)
   }
   private each(x: number, z: number, hx: number, hz: number, yaw: number, fn: (i: number) => void) {
     const { k, nx, ny, x0, z0 } = this, c = Math.cos(yaw), s = Math.sin(yaw), ex = Math.abs(hx * c) + Math.abs(hz * s), ez = Math.abs(hx * s) + Math.abs(hz * c)
@@ -42,7 +41,7 @@ export class Cutaway {
     if (who.length && !rooms.size && this.key) for (const r of this.key.split('|')[1].split(',')) if (r) rooms.add(+r)
     const key = `${storey}|${[...rooms].sort().join()}`; if (key !== this.key || Math.abs(Math.sin((yaw - this.yaw) / 2)) > 0.05 || Math.abs(pitch - this.pitch) > 0.12) { const first = fresh || !this.key || storey !== this.storey; this.key = key; this.yaw = yaw; this.pitch = pitch; this.storey = storey; this.plan(rooms, first) }
     if (this.t < 1) this.t = Math.min(1, this.t + dt * 3.2); const k = this.t * this.t * (3 - 2 * this.t)
-    U.cutMap.value = this.tex; U.cut.value.set(1, k, l.origin.y + storey * l.shell.rise, this.high); U.cutTop.value.set(this.fill.r, this.fill.g, this.fill.b, storey < l.shell.lattices.length - 1 ? l.shell.rise - 0.02 : 1e6)
+    U.cut.value.set(1, k, l.origin.y + storey * l.shell.rise, this.high); U.cutTop.value.set(this.fill.r, this.fill.g, this.fill.b, storey < l.shell.lattices.length - 1 ? l.shell.rise - 0.02 : 1e6)
   }
   private plan(rooms: Set<number>, first: boolean) {
     const { nx, ny, k, from, to, l } = this, plan = this.plans[this.storey], tall = this.tall[this.storey], n = nx * ny, all = !rooms.size, R = l.rooms, live = (r: number) => all || rooms.has(R[r]?.main.id ?? -1)
@@ -70,9 +69,9 @@ export class Cutaway {
     let open = 0, still = 0; for (let q = 0; q < n; q++) if (plan[q] >= 0) { open++; if (!live(plan[q])) still++ } const full = 255 * (1 - 0.22 * still / Math.max(1, open))
     const dim = new Uint8Array(n); for (let q = 0; q < n; q++) dim[q] = plan[q] >= 0 ? live(plan[q]) ? full : QUIET : 0; const v = Math.round(0.7 * k), lit = grow(grow(dim, nx, ny, v, 1, true), nx, ny, v, nx, true)
     for (let q = 0; q < n; q++) { to[q * 2] = wide[q]; to[q * 2 + 1] = plan[q] >= 0 ? dim[q] : lit[q] || QUIET }
-    const D = this.now; for (let q = 0; q < n; q++) { D[q * 4] = first ? to[q * 2] : from[q * 2]; D[q * 4 + 1] = first ? to[q * 2 + 1] : from[q * 2 + 1]; D[q * 4 + 2] = to[q * 2]; D[q * 4 + 3] = to[q * 2 + 1] } this.t = first ? 1 : 0; this.tex.needsUpdate = true
+    const D = this.now; for (let q = 0; q < n; q++) { D[q * 4] = first ? to[q * 2] : from[q * 2]; D[q * 4 + 1] = first ? to[q * 2 + 1] : from[q * 2 + 1]; D[q * 4 + 2] = to[q * 2]; D[q * 4 + 3] = to[q * 2 + 1] } this.t = first ? 1 : 0; l.light.cut(D)
   }
-  dispose() { this.tex.dispose(); if (LV.cutMap.value === this.tex) LV.cut.value.x = 0 }
+  dispose() { if (LV.planMap.value === this.l.light.map) LV.cut.value.x = 0 }
 }
 /** Spreads the lowest (or highest) value by some squares along rows (step 1) or columns. */
 function grow(a: Uint8Array, nx: number, ny: number, r: number, step: number, most = false): Uint8Array {

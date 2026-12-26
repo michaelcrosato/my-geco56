@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ -x "$dir/.tools/node/bin/node" ] && node="$dir/.tools/node/bin/node" || node=node
-if ! command -v "$node" >/dev/null || [ ! -d "$dir/node_modules" ]; then echo "The engine is not set up yet."; echo "  Fix: run $dir/setup once."; exit 1; fi
+# npm writes this list last: without it the libraries are only half there
+if ! command -v "$node" >/dev/null || [ ! -f "$dir/node_modules/.package-lock.json" ]; then echo "The engine is not set up yet." >&2; echo "  Fix: run $dir/setup once." >&2; exit 1; fi
 exec "$node" "$dir/tools/cli.mjs" "$@"

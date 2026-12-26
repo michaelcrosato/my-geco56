@@ -71,6 +71,35 @@ test('the day, the weather and lightning are the same for everyone, however ofte
   const [a, b] = [await run(0), await run(7)]; assert.deepEqual(a, b); assert.ok(a.filter(Array.isArray).length >= 1, 'a storm brings lightning'); const last = a.filter((x) => !Array.isArray(x)).pop()
   assert.ok(last.rain > 0.9 && last.wet > 0.9 && last.wind > 2 && last.weather === 'storm'); assert.ok(Math.abs(last.hour - (17 + 24 / 60 / 2 * 24)) < 0.05, `hour ${last.hour}`)
 })
+test('changes of the sky do not get in each other\'s way: night falls through a storm, the wind turns the short way, rooms are left, and no scene begins with the sky of the last', async () => {
+  const s = await play(`import { game } from 'geco'
+game({ title: 'Sky', play(g: any) { g.sky.set({ time: 'night', windYaw: 3 }) }, scenes: { next(g: any) { g.state.seen = { ...g.sky.now }; g.sky({ time: 'noon', weather: 'rain', amount: 0.2, clouds: 0.1 }) } } })`, { blind: true })
+  const now = () => s.eval((g) => ({ ...g.sky.now })), set = (o, sec = 0) => s.eval((g, [o, sec]) => { g.sky.set(o, sec) }, [o, sec]), start = (o) => s.eval((g, o) => { g.sky(o) }, o)
+  await s.run(0.1); assert.equal((await now()).hour, 22, 'what play() sets as its only word about the sky holds'); assert.equal((await now()).windYaw, 3)
+  await set({ windYaw: -3 }, 4); let was = 3; for (let i = 0; i < 4; i++) { await s.run(1); const { windYaw: w } = await now(); assert.ok(Math.cos(w) < -0.98 && w !== was, `the wind turns through ${w}`); was = w } assert.ok(Math.abs(was + 3) < 1e-9)
+  // Weather that changes while it gets dark, at once or slowly, does not stop the sun.
+  await start({ time: 'noon' }); await set({ time: 'night' }, 4); await s.run(1); await set({ weather: 'storm' }, 1); await s.run(1.5); await set({ weather: 'clear' }); await s.run(1.6); const dark = await now(); assert.ok(Math.abs(dark.hour - 22) < 1e-9, `it is ${dark.hour} o'clock`); assert.equal(dark.weather, 'clear')
+  await start({ time: 'noon' }); await set({ weather: 'storm' }, 6); await set({ time: 'dusk' }, 1); await s.run(1.5); const soon = await now(); assert.ok(Math.abs(soon.hour - 19.4) < 1e-9 && soon.wind < 1.6, `a storm that takes its time blows ${soon.wind} already`); await s.run(5); assert.ok((await now()).wind > 2)
+  await start({ time: 12, cycle: 0.5 }); await set({ weather: 'rain' }, 2); await s.run(3); assert.ok(Math.abs((await now()).hour - 14.4) < 0.02, 'a day that runs goes on under new weather')
+  // The sun stands where it was asked to, also when the hour lies beyond midnight.
+  await start({ time: 22, sunYaw: 1 }); await set({ time: 7 }, 1); await s.run(1.1); assert.ok(Math.abs(await s.eval((g) => { const v = g.camera.three.position.clone(); g.sky.falls(v); return Math.atan2(v.x, v.z) }) - 1) < 1e-3)
+  // At once is the same as slowly: new weather brings its own clouds and strength, and whoever names an hour stands under the sky again.
+  await s.eval(async (g) => { g.go('next', {}, 0); await __geco.run(0.2) }); const seen = await s.eval((g) => g.state.seen); assert.deepEqual(seen, { hour: 15, dark: 0, weather: 'fair', rain: 0, snow: 0, wind: 1, windYaw: 0.93, wet: 0, white: 0 })
+  await set({ weather: 'storm' }); const storm = await now(); await start({ weather: 'storm' }); assert.deepEqual([storm.rain, storm.wind], [(await now()).rain, (await now()).wind]); await start({ indoor: true }); assert.equal((await now()).dark, 0); await set({ time: 'night' }); assert.equal((await now()).dark, 1)
+  assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('the sky a game asks for holds, whichever comes first, the sky or the land', async () => {
+  const s = await play(`import { game } from 'geco'
+game({ title: 'Order', play(g: any) { g.sky({ time: 'night' }); g.world({ biome: 'desert', size: 60, landmarks: false, trees: 0 }) }, scenes: { set(g: any) { g.sky.set({ weather: 'rain' }); g.world({ biome: 'volcano', size: 60, landmarks: false, trees: 0 }) }, given(g: any) { g.sky({ time: 'night' }); g.world({ biome: 'beach', size: 60, time: 'dawn', landmarks: false, trees: 0 }) }, none(g: any) { g.world({ biome: 'desert', size: 60, landmarks: false, trees: 0 }) }, track(g: any) { g.sky({ time: 'night' }); g.track({ style: 'city', seed: 1, generate: { length: 300 } }) } } })`, { blind: true })
+  const at = async (name) => { if (name) await s.eval((g, name) => { g.go(name, {}, 0) }, name); await s.run(0.1); return s.eval((g) => ({ hour: +g.sky.now.hour.toFixed(2), weather: g.sky.now.weather })) }
+  assert.equal((await at()).hour, 22); assert.equal((await at('set')).weather, 'rain'); assert.equal((await at('given')).hour, 5.9); assert.notEqual((await at('none')).hour, 22); assert.equal((await at('track')).hour, 22); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('a game may put a sky of its own in the place of this one: land, sea, rooms, shadows to hide in and tracks do without what it does not say', async () => {
+  const s = await play(`import { game } from 'geco'
+const own = { name: 'sky', install(g: any) { g.sky = Object.assign(() => undefined, { now: { hour: 22, dark: 1, weather: 'clear', rain: 0, snow: 0, wind: 0.4, windYaw: 1.2, wet: 0, white: 0 }, set() {}, strike() {} }) } }
+game({ title: 'Own', plugins: [own], play(g: any) { g.world({ biome: 'meadow', size: 60, landmarks: false, trees: 0 }); g.water({ level: -2, kind: 'ocean' }); g.level(['####', '#..#', '#..+', '####'], { style: 'dungeon', at: [16, 0] }).remove(); g.arena({ at: [-14, 0], r: 5 }); g.state.lit = [g.lit([0, 0]), g.water.height(20, 20)] }, scenes: { room(g: any) { const l = g.level(['####', '#..#', '#..+', '####'], { style: 'dungeon' }); g.state.lit = [g.lit(l.at(1, 1))] }, track(g: any) { g.track({ style: 'neon', seed: 1, generate: { length: 300 } }); g.state.lit = [g.lit([0, 0])] } } })`, { blind: true })
+  await s.run(0.3); for (const name of ['', 'room', 'track']) { if (name) { await s.eval((g, name) => { g.go(name, {}, 0) }, name); await s.run(0.3) } assert.ok((await s.eval((g) => g.state.lit)).every(Number.isFinite), name) } assert.deepEqual([...await s.errors(), ...s.complaints], []); await s.close()
+})
 test('changes are smooth: no jump in brightness from one frame to the next', async () => {
   const s = await see(SCENE, { page: { width: 160, height: 90 } })
   const jumps = await s.page.evaluate(async () => {

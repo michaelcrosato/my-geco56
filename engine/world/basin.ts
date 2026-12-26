@@ -58,7 +58,7 @@ export function digBed(t: Terrain, line: Course, width: number, depth: number, f
 }
 /** Reeds in clumps, stones half in the water and lilies where it lies still. Most of the shore stays open. */
 export function dress(p: Plants, height: (x: number, z: number) => number, s: Shore, level: number, grows: string[], lilies: boolean, rng: Rng) {
-  const n = clamp(Math.round(TAU * s.r / 9), 3, 16), turn = rng.next() * TAU, put = (what: string, a: number, e: number, scale: number, y?: number) => { const d = s.reach(a) + e, x = Math.round((s.x + Math.cos(a) * d) * 256) / 256, z = Math.round((s.z + Math.sin(a) * d) * 256) / 256; if (d > 0.4 && (y !== undefined || height(x, z) > level - 0.62) && p.free(x, z, 0.12, false)) p.put(what, x, z, rng, { scale: Math.round(scale * 256) / 256, y }).wild = true }
+  const n = clamp(Math.round(TAU * s.r / 9), 3, 16), turn = rng.next() * TAU, put = (what: string, a: number, e: number, scale: number, y?: number) => { const d = s.reach(a) + e, x = Math.round((s.x + Math.cos(a) * d) * 256) / 256, z = Math.round((s.z + Math.sin(a) * d) * 256) / 256; if (d > 0.4 && (y !== undefined || height(x, z) > level - 0.62) && p.free(x, z, 0.12, false)) Object.assign(p.put(what, x, z, rng, { scale: Math.round(scale * 256) / 256, y }), { wild: true, afloat: y !== undefined }) }
   for (let i = 0; i < n; i++) {
     const a = turn + (i + rng.range(-0.32, 0.32)) / n * TAU, along = 1 / Math.max(1, s.r), what = rng.next()
     if (what < 0.58 && grows.length) { const kind = rng.pick(grows); for (let k = rng.int(3, 6); k > 0; k--) put(kind, a + rng.range(-1.7, 1.7) * along, rng.range(-1, 0.35), rng.range(0.7, 1.15)) }

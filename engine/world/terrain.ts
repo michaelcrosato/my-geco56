@@ -1,6 +1,6 @@
 // The ground: one grid of heights, a metre apart where people play and stretching out beyond, drawn in one call with
 // distance levels that close without cracks, and a collider made of exactly the same triangles.
-import { BufferAttribute, DataTexture, DataUtils, DynamicDrawUsage, FloatType, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, NearestFilter, RedFormat, RGBAFormat, Vector2, Vector3, Vector4, type Material, type Texture } from 'three'
+import { BufferAttribute, DataArrayTexture, DataTexture, DataUtils, DynamicDrawUsage, FloatType, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, NearestFilter, RedFormat, RGBAFormat, Vector2, Vector3, Vector4, type Material, type Texture } from 'three'
 import type { Game } from '../game'
 import { clamp } from '../core/math'
 import type { Strewn } from '../gpu/draw'
@@ -20,6 +20,8 @@ function closest(px: number, py: number, pz: number, ax: number, ay: number, az:
   }
   NEAR.set(ax + ux * s + vx * t, ay + uy * s + vy * t, az + uz * s + vz * t); return (px - NEAR.x) ** 2 + (py - NEAR.y) ** 2 + (pz - NEAR.z) ** 2
 }
+/** The picture of the masks of a ground, one layer or two: see Terrain.mask and Terrain.shine. */
+export function masks(d: Uint8Array, N: number) { const t = new DataArrayTexture(d as Uint8Array<ArrayBuffer>, N, N, d.length / (N * N * 4)); t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true; return t }
 /** Heights are rounded, so every machine agrees on them to the last bit. */
 export const snap = (h: number) => Math.round(h * 1024) / 1024
 
@@ -29,11 +31,11 @@ export class Terrain {
   readonly M = MARGIN
   /** World x (and z) of each grid line. */ readonly xs: Float64Array
   /** Heights, row by row: h[z * N + x]. */ readonly h: Float32Array
-  /** Masks per point: 0 variation, 1 path, 2 wetness, 3 grass (0..255 each). */ readonly mask: Uint8Array
+  /** Masks per point: 0 variation, 1 path, 2 wetness, 3 grass (0..255 each). */ readonly mask: Uint8Array; /** Light on the ground from things that glow, red, green and blue (glow.ts): the second layer of the same picture. */ readonly shine: Uint8Array
   /** Height of the water that a point belongs to; -1000 where there is none near. */ readonly sea: Float32Array
-  readonly tHeight: DataTexture; readonly tNormal: DataTexture; readonly tMask: DataTexture
+  readonly tHeight: DataTexture; readonly tNormal: DataTexture; readonly tMask: DataArrayTexture
   /** Shared by every shader that stands on the ground. uGrid: half size, 1 / step, margin, points. uFar: step, growth, log(growth), top. */
-  readonly uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 }; /** Light on the ground from things that glow. */ tShine: { value: DataTexture | null } }
+  readonly uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 }; /** 1 once something glows. */ uShine: { value: number } }
   mesh?: Mesh
   private patches!: InstancedBufferAttribute; private geo!: InstancedBufferGeometry
   private normals: Uint16Array; private body?: any; private stale = true; private key = ''; /** Of every square that can become a patch, the finest level first: its lowest and highest place, and how much it rises towards x and towards z, at least and at most. */ private spans: Float32Array[] = []
@@ -42,10 +44,10 @@ export class Terrain {
     const T = this.T = size <= 84 ? 128 : size <= 220 ? 256 : size <= 360 ? 384 : 512, N = this.N = T + 1
     this.cells = T - 2 * MARGIN; this.half = size / 2; this.step = size / this.cells
     this.xs = new Float64Array(N); for (let i = 0; i < N; i++) this.xs[i] = this.coord(i)
-    this.h = new Float32Array(N * N); this.mask = new Uint8Array(N * N * 4); this.normals = new Uint16Array(N * N * 4); this.sea = new Float32Array(N * N).fill(-1000)
+    this.h = new Float32Array(N * N); const two = new Uint8Array(N * N * 8); this.mask = two.subarray(0, N * N * 4); this.shine = two.subarray(N * N * 4); this.normals = new Uint16Array(N * N * 4); this.sea = new Float32Array(N * N).fill(-1000)
     const tex = (d: any, format: any, type: any, filter: any) => { const t = new DataTexture(d, N, N, format, type); t.magFilter = t.minFilter = filter; t.needsUpdate = true; return t }
-    this.tHeight = tex(this.h, RedFormat, FloatType, NearestFilter); this.tNormal = tex(this.normals, RGBAFormat, HalfFloatType, LinearFilter); this.tMask = tex(this.mask, RGBAFormat, undefined, LinearFilter)
-    this.uniforms = { tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tMask: { value: this.tMask }, uGrid: { value: new Vector4(this.half, 1 / this.step, MARGIN, N) }, uGrow: { value: new Vector4(this.step, GROW, Math.log(GROW), T) }, uEyes: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 0, 0)) }, uLod: { value: new Vector4(48, 36, 0, 0) }, uGridAt: { value: new Vector2(0, 0) }, tShine: { value: null } }
+    this.tHeight = tex(this.h, RedFormat, FloatType, NearestFilter); this.tNormal = tex(this.normals, RGBAFormat, HalfFloatType, LinearFilter); this.tMask = masks(two, N)
+    this.uniforms = { tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tMask: { value: this.tMask }, uGrid: { value: new Vector4(this.half, 1 / this.step, MARGIN, N) }, uGrow: { value: new Vector4(this.step, GROW, Math.log(GROW), T) }, uEyes: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 0, 0)) }, uLod: { value: new Vector4(48, 36, 0, 0) }, uGridAt: { value: new Vector2(0, 0) }, uShine: { value: 0 } }
   }
   private beyond(k: number) { let s = 0, c = 1; const n = Math.floor(k); for (let i = 0; i < n; i++) { s += c; c *= GROW } return (s + c * (k - n)) * this.step }
   private coord(i: number) { const { M, T, half, step } = this as any; return i < M ? -half - this.beyond(M - i) : i > T - M ? half + this.beyond(i - T + M) : -half + (i - M) * step }
@@ -94,8 +96,8 @@ export class Terrain {
   }
 
   /** Water that lay at one height within a square lies at another now. Land that is lower, but where it does not reach, stays dry to the eye. */
-  soak(x0: number, z0: number, x1: number, z1: number, was: number, now: number, reaches: (x: number, z: number) => boolean) {
-    const { N, h, sea, normals } = this, old = Math.fround(was); let a = N, b = 0; this.each(x0, z0, x1, z1, (k, x, z) => { if (sea[k] !== old) return; sea[k] = now; normals[k * 4 + 3] = DataUtils.toHalfFloat(h[k] < now && !reaches(x, z) ? -1000 : now); const j = (k / N) | 0; if (j < a) a = j; if (j > b) b = j })
+  soak(x0: number, z0: number, x1: number, z1: number, was: number | ((k: number, x: number, z: number) => boolean), now: number, reaches: (x: number, z: number) => boolean) {
+    const { N, h, sea, normals } = this, old = typeof was === 'number' ? Math.fround(was) : 0, mine = typeof was === 'number' ? (k: number) => sea[k] === old : was; let a = N, b = 0; this.each(x0, z0, x1, z1, (k, x, z) => { if (!mine(k, x, z)) return; sea[k] = now; normals[k * 4 + 3] = DataUtils.toHalfFloat(h[k] < now && !reaches(x, z) ? -1000 : now); const j = (k / N) | 0; if (j < a) a = j; if (j > b) b = j })
     if (b >= a) { this.tNormal.addUpdateRange(a * N * 4, (b - a + 1) * N * 4); this.tNormal.needsUpdate = true }
   }
   /** Rounds the heights and builds the collider from them: enough for the game's rules. */

@@ -7561,7 +7561,7 @@
     {
      "name": "win",
      "sig": "win(o?: EndOptions)",
-     "doc": "The round is won: shows the winning panel with stars, stats and what comes next.",
+     "doc": "The round is won: shows the winning panel with stars, stats and what comes next; with done your own end screen instead of the panel.",
      "file": "engine/ui/ui.ts"
     },
     {
@@ -7922,11 +7922,6 @@
    "doc": "One kind of plant all over the ground.",
    "members": [
     {
-     "name": "dispose",
-     "sig": "dispose()",
-     "doc": ""
-    },
-    {
      "name": "far",
      "sig": "far: number",
      "doc": ""
@@ -7935,6 +7930,11 @@
      "name": "material",
      "sig": "material: MeshLambertMaterial",
      "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes the whole patch away."
     },
     {
      "name": "root",
@@ -8519,6 +8519,11 @@
      "name": "before",
      "sig": "before: string",
      "doc": "Before the material's own pictures are read. uv may be changed here."
+    },
+    {
+     "name": "corners",
+     "sig": "corners: string",
+     "doc": "For a surface of many pictures: the names of those that only corners read; all others are for pixels alone. Some cards allow each of the two no more than 16, and the engine needs 8 of them, in a level 10."
     },
     {
      "name": "defs",
@@ -10896,6 +10901,27 @@
      "name": "why",
      "sig": "why: string",
      "doc": "Why the last attempt failed or the room closed, in words for the player."
+    }
+   ]
+  },
+  "OpenScreen": {
+   "file": "engine/ui/screen.ts",
+   "doc": "What g.ui.screen gives: await it for the name of the button that closed it, or null when they went back.",
+   "members": [
+    {
+     "name": "close",
+     "sig": "close()",
+     "doc": "Takes it away, as if they had gone back."
+    },
+    {
+     "name": "el",
+     "sig": "el: HTMLElement",
+     "doc": "The element your HTML is in."
+    },
+    {
+     "name": "redraw",
+     "sig": "redraw()",
+     "doc": "Writes it anew, where the HTML is a function: () => `…`. What was lit stays lit."
     }
    ]
   },
@@ -13898,6 +13924,11 @@
      "doc": ""
     },
     {
+     "name": "items",
+     "sig": "items: Taken[]",
+     "doc": "Those that still stand."
+    },
+    {
      "name": "remove",
      "sig": "remove(at?: Place, r?: number)",
      "doc": "Takes away those within a circle, or all of them."
@@ -15512,13 +15543,18 @@
      "doc": "Height of the water near a place, -1000 where there is none."
     },
     {
+     "name": "shine",
+     "sig": "shine: Uint8Array",
+     "doc": "Light on the ground from things that glow, red, green and blue (glow.ts): the second layer of the same picture."
+    },
+    {
      "name": "size",
      "sig": "size: number",
      "doc": ""
     },
     {
      "name": "soak",
-     "sig": "soak(x0: number, z0: number, x1: number, z1: number, was: number, now: number, reaches: (x: number, z: number) => boolean)",
+     "sig": "soak(x0: number, z0: number, x1: number, z1: number, was: number | ((k: number, x: number, z: number) => boolean), now: number, reaches: (x: number, z: number) => boolean)",
      "doc": "Water that lay at one height within a square lies at another now. Land that is lower, but where it does not reach, stays dry to the eye."
     },
     {
@@ -15533,7 +15569,7 @@
     },
     {
      "name": "tMask",
-     "sig": "tMask: DataTexture",
+     "sig": "tMask: DataArrayTexture",
      "doc": ""
     },
     {
@@ -15548,7 +15584,7 @@
     },
     {
      "name": "uniforms",
-     "sig": "uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 }; /** Light on the ground from things that glow. */ tShine: { value: DataTexture | null } }",
+     "sig": "uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 }; /** 1 once something glows. */ uShine: { value: number } }",
      "doc": "Shared by every shader that stands on the ground. uGrid: half size, 1 / step, margin, points. uFar: step, growth, log(growth), top."
     },
     {
@@ -16854,6 +16890,11 @@
      "doc": "The code of the player's language: 'en', 'pt-BR'."
     },
     {
+     "name": "langs",
+     "sig": "langs: { id: string; label: string }[]",
+     "doc": "The list of languages one can choose from, each by its own name: [{ id: 'de', label: 'Deutsch' }]. Empty where there is only one. For a menu of your own: { label: 'Language', pick: t.langs, get: () => t.lang, set: (id) => g.ui.language(id) }."
+    },
+    {
      "name": "list",
      "sig": "list(things: string[], how?: 'and' | 'or'): string",
      "doc": "Several things in a row: t.list(['Ada', 'Bo', 'Cy']) is 'Ada, Bo, and Cy', with 'or' as the second argument 'Ada, Bo, or Cy'."
@@ -17041,7 +17082,7 @@
     {
      "name": "el",
      "sig": "el: HTMLDivElement",
-     "doc": "The element everything of the interface is in. Style it, or add your own to it."
+     "doc": "The element everything of the interface is in. Style it, or add your own to it: that goes with the scene."
     },
     {
      "name": "face",
@@ -17152,6 +17193,16 @@
      "name": "rich",
      "sig": "rich(text: string, p?: Player): string",
      "doc": "Turns *stars* into emphasis, [jump] into the button for that action, and :coin: into an icon. Everything else is shown as it is written."
+    },
+    {
+     "name": "screen",
+     "sig": "screen(html: string | (() => string), o?: ScreenOptions): OpenScreen",
+     "doc": "A whole screen of your own HTML: a title, a pause menu, a map. Keys, controllers, fingers and the mouse go through its buttons, sliders and links; what they do stands in do, by data-do. It goes with the scene, hides your screen below it, and is written anew in another language where the HTML is a function. Await it for the button that closed it, or null when they went back: const what = await g.ui.screen(`<h1>Paused</h1><button data-do=\"on\">Go on</button>`)."
+    },
+    {
+     "name": "seats",
+     "sig": "seats(o?: SeatsOptions): Promise<boolean>",
+     "doc": "Who is playing? Opens the lobby, the screen on which a second player joins: everybody takes a place with a controller, half of the keyboard or half of a touch screen; whoever pressed the button has the first. Where the engine has the title it comes by itself. For a menu of your own: if (await g.ui.seats()) g.go('play'). False: they went back."
     },
     {
      "name": "sheet",
@@ -17819,7 +17870,7 @@
     {
      "name": "height",
      "sig": "height(x: number, z: number, t?: number): number",
-     "doc": "Height of the water's surface at x, z, waves included. -Infinity where there is none."
+     "doc": "Height of the water's surface at x, z, waves included; also inside an island, where depth is 0. -Infinity where no water reaches."
     },
     {
      "name": "splash",
@@ -23080,6 +23131,11 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until the panel comes, so the last moment can be seen. Default 1.2."
+    },
+    "done": {
+     "type": "(r: EndResult) => unknown",
+     "optional": true,
+     "doc": "Replaces the panel by a screen of your own, when it would have come: done: (r) => myEnd(r). Stars and records are kept all the same, r.records says what became of them. In a clip or a challenge it does not run."
     }
    }
   },
@@ -25943,7 +25999,7 @@
     "icon": {
      "type": "string",
      "optional": true,
-     "doc": ""
+     "doc": "A picture before it: './geco find icon shield' lists names."
     },
     "color": {
      "type": "string",
@@ -26003,7 +26059,7 @@
     "icon": {
      "type": "string",
      "optional": true,
-     "doc": ""
+     "doc": "Its picture. Default: the one called like the counter, as with count('coins', …) or 'keys', 'lives', 'kills'; '' for none."
     },
     "color": {
      "type": "string",
@@ -26978,7 +27034,7 @@
     "night": {
      "type": "boolean",
      "optional": true,
-     "doc": "Night outside the windows, with moonlight in place of the sun."
+     "doc": "Night outside the windows, with moonlight in place of the sun. Default: as the sky over its land is when it is built."
     },
     "wall": {
      "type": "MaterialLike",
@@ -27323,6 +27379,11 @@
     "first": {
      "type": "From",
      "optional": false,
+     "doc": ""
+    },
+    "back": {
+     "type": "() => void",
+     "optional": true,
      "doc": ""
     }
    }
@@ -28356,9 +28417,9 @@
      "doc": "Only this player moves it, while the others play on."
     },
     "press": {
-     "type": "(key: MenuKey, player?: Player) => boolean | void",
+     "type": "(key: MenuKey, player: Player, device: string) => boolean | void",
      "optional": true,
-     "doc": "Hears every press first: 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt'. Return true to keep it."
+     "doc": "Hears every press first: 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt', who pressed it and on what: 'keys', 'pad:0', 'touch'. Return true to keep it."
     },
     "quiet": {
      "type": "boolean",
@@ -31682,6 +31743,70 @@
     }
    }
   },
+  "ScreenOptions": {
+   "doc": "",
+   "props": {
+    "do": {
+     "type": "Record<string, (value: string, el: HTMLElement) => unknown>",
+     "optional": true,
+     "doc": "What its buttons, sliders and choices do, by the name in data-do: { play: () => g.go('play'), music: (v) => { g.settings.music = +v } } for <button data-do=\"play\"> and <input type=\"range\" data-do=\"music\">. The value is that of the field, or what stands in value=\"…\" of a button. A button that is not named here closes the screen, and its name is the answer."
+    },
+    "class": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its class, for your CSS: then all of its look is yours, on the whole display. Without one it looks like the engine's menus."
+    },
+    "title": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It is the title of the game: nobody goes back from it, the scene lives on behind it, and after ten quiet seconds the clips of attract mode begin."
+    },
+    "back": {
+     "type": "false",
+     "optional": true,
+     "doc": "False: only its buttons lead out of it. Default: Escape, Start and the right button of a controller close it, and the answer is null."
+    },
+    "live": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The game goes on behind it. Default: it waits, but not behind a title."
+    },
+    "over": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Your screen below stays in sight: for a small question over it."
+    },
+    "fill": {
+     "type": "(el: HTMLElement) => void",
+     "optional": true,
+     "doc": "Runs each time it has been written, also when the language changes: draw your canvas, fill your lists."
+    },
+    "start": {
+     "type": "string | HTMLElement",
+     "optional": true,
+     "doc": "What is lit at first: an element in it, or a selector. Default: the first button.",
+     "from": "OverOptions"
+    },
+    "player": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Only this player moves it, while the others play on.",
+     "from": "OverOptions"
+    },
+    "press": {
+     "type": "(key: MenuKey, player: Player, device: string) => boolean | void",
+     "optional": true,
+     "doc": "Hears every press first: 'up' 'down' 'left' 'right' 'ok' 'back' 'start' 'prev' 'next' 'alt', who pressed it and on what: 'keys', 'pad:0', 'touch'. Return true to keep it.",
+     "from": "OverOptions"
+    },
+    "quiet": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "True: none of the engine's sounds.",
+     "from": "OverOptions"
+    }
+   }
+  },
   "SculptOptions": {
    "doc": "",
    "props": {
@@ -31724,6 +31849,26 @@
      "type": "'none' | 'box' | 'ball' | 'cylinder' | 'hull' | 'mesh'",
      "optional": true,
      "doc": "How it is solid when placed: 'box', 'hull', 'mesh', 'cylinder' or 'none'. Default 'hull'."
+    }
+   }
+  },
+  "SeatsOptions": {
+   "doc": "",
+   "props": {
+    "max": {
+     "type": "number",
+     "optional": true,
+     "doc": "Most people, 2 to 8. Default: max of players in game(), else 2."
+    },
+    "min": {
+     "type": "number",
+     "optional": true,
+     "doc": "Fewest, computer players included. Default: min of players in game(), else 1."
+    },
+    "bots": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Computer players may take the seats that stay empty. Default: bots of players in game()."
     }
    }
   },

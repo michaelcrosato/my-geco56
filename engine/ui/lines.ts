@@ -41,6 +41,7 @@ export interface Translate {
   /** Several things in a row: t.list(['Ada', 'Bo', 'Cy']) is 'Ada, Bo, and Cy', with 'or' as the second argument 'Ada, Bo, or Cy'. */
   list(things: string[], how?: 'and' | 'or'): string
   /** The code of the player's language: 'en', 'pt-BR'. */ readonly lang: string
+  /** The list of languages one can choose from, each by its own name: [{ id: 'de', label: 'Deutsch' }]. Empty where there is only one. For a menu of your own: { label: 'Language', pick: t.langs, get: () => t.lang, set: (id) => g.ui.language(id) }. */ readonly langs: { id: string; label: string }[]
   /** It runs from right to left. */ readonly rtl: boolean
 }
 
@@ -116,7 +117,7 @@ export const t: Translate = Object.defineProperties(Object.assign((text: Templat
   },
   num: (n: number, digits?: number) => number(n, written(), digits),
   list: (things: string[], how: 'and' | 'or' = 'and') => { try { return new Intl.ListFormat(written(), { type: how === 'or' ? 'disjunction' : 'conjunction' }).format(things) } catch { return things.join(', ') } },
-}), { lang: { get: () => tongue().code }, rtl: { get: () => rightToLeft(tongue().code) } }) as unknown as Translate
+}), { lang: { get: () => tongue().code }, langs: { get: () => languages().map((id) => ({ id, label: languageName(id) })) }, rtl: { get: () => rightToLeft(tongue().code) } }) as unknown as Translate
 
 // ---- for the engine ----
 export const { num } = t

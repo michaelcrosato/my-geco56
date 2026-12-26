@@ -55,11 +55,19 @@ export class Strip {
 }
 
 interface Person { from: From; pick: Record<string, number>; row: number; /** Locked things it is only looking at. */ look?: Record<string, number>; ready: boolean }
-export interface LobbyOptions { max: number; min: number; bots: boolean; picks: Record<string, Pick>; first: From }
+export interface LobbyOptions { max: number; min: number; bots: boolean; picks: Record<string, Pick>; first: From; /** They went back. */ back?: () => void }
+export interface SeatsOptions {
+  /** Most people, 2 to 8. Default: max of players in game(), else 2. */
+  max?: number
+  /** Fewest, computer players included. Default: min of players in game(), else 1. */
+  min?: number
+  /** Computer players may take the seats that stay empty. Default: bots of players in game(). */
+  bots?: boolean
+}
 
 /** Everyone joins with their own device, chooses, and says when they are ready. The first one there also sets the rules. Gives a function that runs on every frame. */
 export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => void {
-  const { g } = ui, S = ui.shell, I = g.inputs, D = I.devices, keys = Object.keys(o.picks), people: Person[] = [], solo = o.max === 1, el = div(`ui-screen ui-pickscreen ui-lobby ${solo ? 'ui-solo' : ''} ${o.max > 4 ? 'ui-lots' : ''} ${keys.length ? '' : 'ui-bare'}`), under = ui.nav.top?.el.closest('.ui-screen'), layer: Layer = { el, at: null }
+  const { g } = ui, S = ui.shell, I = g.inputs, D = I.devices, keys = Object.keys(o.picks), people: Person[] = [], solo = o.max === 1, el = div(`ui-screen ui-pickscreen ui-lobby ${solo ? 'ui-solo' : ''} ${o.max > 4 ? 'ui-lots' : ''} ${keys.length ? '' : 'ui-bare'}`), under = ui.under(), layer: Layer = { el, at: null }
   el.dataset.layer = ''; let soon = 0, open = true, ticks = (_dt: number) => {}
   const item = (k: string, n: number) => o.picks[k].items[n], rivals: Record<string, number>[] = [], kept = (g.save.$rivals ?? []) as Record<string, string>[]; let bots = o.bots ? o.max : 0; if (o.bots && typeof g.save.$bots === 'number') bots = clamp(g.save.$bots, o.min, o.max)
   // Whom the strip shows and changes: a seat, and in the zones below the seats what is lit there.
@@ -98,7 +106,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
   const share = () => { const t = typists(); if (!t.length) { join({ hand: 'keyboard', id: 'keys' }); return } if (t.length > 1 || people.length >= o.max) return; t[0].from = { hand: 'keyboard', id: `keys:${half}` }; join({ hand: 'keyboard', id: `keys:${half === 'left' ? 'right' : 'left'}` }) }
   const touches = () => { const id = ['touch', 'touch:2'].find((x) => !people.some((p) => p.from.id === x)); if (id) join({ hand: 'touch', id }) }
   const close = () => { if (!open) return; open = false; stop?.(); ticks = () => {}; for (const c of cards) c.stop(); ui.nav.close(layer); under?.classList.remove('ui-under'); el.classList.add('ui-out'); ui.later(0.16, () => el.remove()) }
-  const leave = (p: Person) => { ui.sound('ui_back'); if (p.ready) { p.ready = false; soon = 0; draw(); return } if (people.length < 2) { close(); g.paused = false; return } people.splice(people.indexOf(p), 1); eye = 0; const t = typists(); if (t.length === 1 && t[0].from.hand === 'keyboard') t[0].from = { hand: 'keyboard', id: 'keys' }; claim(); draw() }
+  const leave = (p: Person) => { ui.sound('ui_back'); if (p.ready) { p.ready = false; soon = 0; draw(); return } if (people.length < 2) { layer.back!(); return } people.splice(people.indexOf(p), 1); eye = 0; const t = typists(); if (t.length === 1 && t[0].from.hand === 'keyboard') t[0].from = { hand: 'keyboard', id: 'keys' }; claim(); draw() }
   const start = () => { if (barred(people)) return; if (total() < o.min) { ui.nav.refuse(rules); return } settle(); close(); seat(ui, people.map((p) => ({ from: p.from, pick: p.pick })), rivals.slice(0, cpus()), o.picks); go() }
   const ready = (p: Person) => { if (barred([p])) return; if (people.length === 1) { start(); return } p.ready = true; ui.sound('ui_ok'); if (people.every((x) => x.ready)) soon = 0.9; draw() }
 
@@ -150,7 +158,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
     else if (m === 'ok') ready(p)
     return true
   }
-  layer.back = () => { close(); g.paused = false }; ui.put(el); under?.classList.add('ui-under'); ui.nav.open(layer, begin); light(null); if (!keys.length) { zone = 'rules'; light(begin) } S.hints()
+  layer.back = () => { close(); g.paused = false; o.back?.() }; ui.put(el); under?.classList.add('ui-under'); ui.nav.open(layer, begin); light(null); if (!keys.length) { zone = 'rules'; light(begin) } S.hints()
   const stop = solo ? undefined /* every device is theirs */ : I.joining((c) => c.id.startsWith('keys:') && typists().length ? share() : join({ id: c.id.startsWith('keys') ? 'keys' : c.id, hand: c.id.startsWith('pad') ? 'gamepad' : c.id.startsWith('keys') ? 'keyboard' : 'touch' }))
   // Whoever pressed Play is in.
   const f = o.first; join(f.hand === 'mouse' ? { hand: 'mouse', id: 'keys' } : f.id.startsWith('keys') ? { hand: 'keyboard', id: 'keys' } : f); ticks = (dt) => { if (soon > 0 && (soon -= dt) <= 0) start() }
