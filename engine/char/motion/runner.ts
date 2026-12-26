@@ -93,8 +93,8 @@ export class Runner implements Rules, Maker {
   }
   /** The last steps to a thing he goes by himself, until the stick is pushed. */
   private leads(L: { x: number; z: number; yaw: number; t: number }) {
-    const { b, c } = this, x = L.x - c.pos.x, z = L.z - c.pos.z, d = Math.hypot(x, z); if (b.pad.push > 0.15 && b.steered || (L.t -= STEP) <= 0 || b.on !== 'ground' || c.rooted > 0) { b.lead = undefined; return }
-    if (d < 0.03 || d < b.speed * STEP) { b.lead = undefined; c.yaw = L.yaw; return } const v = Math.min(1.9, 0.4 + Math.sqrt(9 * d)) /* no faster than one walks: from a run back to a walk takes more room */, k = pushFor(v, c.speed, c.walkSpeed) / d; c.wish.set(x * k, 0, z * k); b.pad.aim(); b.runs = true; ask(b)
+    const { b, c } = this, x = L.x - c.pos.x, z = L.z - c.pos.z, d = Math.hypot(x, z); if (b.pad.push > 0.15 && b.steered || (L.t -= STEP) <= 0 || b.on !== 'ground' || c.rooted > 0) { b.lead = undefined; if (!b.steered) c.wish.set(0, 0, 0); return }
+    if (d < 0.03 || d < b.speed * STEP) { b.lead = undefined; c.yaw = L.yaw; if (!b.steered) c.wish.set(0, 0, 0); return } const v = Math.min(1.9, 0.4 + Math.sqrt(9 * d)) /* no faster than one walks: from a run back to a walk takes more room */, k = pushFor(v, c.speed, c.walkSpeed) / d; c.wish.set(x * k, 0, z * k); b.pad.aim(); b.runs = true; ask(b)
   }
   /** What a blow does to his moves: a light one is only seen, a hard one makes him stagger or knocks him down. */
   private blows() {

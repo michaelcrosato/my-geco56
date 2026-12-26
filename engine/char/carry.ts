@@ -84,7 +84,7 @@ export class Load {
   get throwable() { return loadsOf(this.b.e.g).find((x) => x.load === this)?.o.throw !== 0 }
   /** Back over his shoulder, or up behind his head; then ahead with all his weight. */
   winds(seconds: number) { const { b } = this, h = this.home(new Vector3()); if (this.hold === 'one') h.set(h.x * 1.6, b.shoulder + 0.1 * b.h, -0.12 * b.h); else h.set(0, Math.max(h.y, b.h + this.size.y * 0.4), -0.1 * b.h); this.goes(h, seconds) }
-  swings(seconds: number) { const { b } = this; this.goes(new Vector3(this.is.x * 0.4, b.shoulder + 0.12 * b.h + this.size.y * 0.3, 0.3 * b.h), seconds) }
+  swings(seconds: number) { const { b } = this; this.goes(new Vector3(this.is.x * 0.4, b.shoulder + (this.hold === 'one' ? 0.1 * b.h : 0) + this.size.y * 0.1, 0.38 * b.h), seconds) }
   /** Does he let go of it by himself: did it break, does he swim, roll or hang? */
   get lost() { const { b, e } = this; return !b.e.alive || !e.alive || !!b.e.parent || b.on === 'water' || b.on === 'hold' || b.on === 'down' || (b.body.x.m.tall ?? 1) < 0.6 || !!b.e.swimming }
 }

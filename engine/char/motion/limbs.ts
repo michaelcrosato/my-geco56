@@ -355,7 +355,7 @@ export class Limbs {
       const y = S.y - h.goal.y, x = flat(S.x - h.goal.x, S.z - h.goal.z); if (mode !== FREE && y > 0.5 * long && x < all) deep = Math.max(deep, (y - Math.sqrt(all * all - x * x)) * h.lead); else { go.addScaledVector(d, (far - all) * h.lead); n++ }
     }
     // Who bends down that far sits back, so that he does not fall over his toes.
-    if (n > 1) go.divideScalar(n); if (mode !== FREE) go.y = 0; if (deep > 0) go.z -= 0.2 * deep; this.sway.lerp(go.clampLength(0, (mode === FREE ? 0.23 : 0.125) * this.leg), 1 - Math.exp(-14 * dt)); if (this.sway.lengthSq() > 1e-7) this.shift(P, this.sway); if (Math.abs(this.sunk) > 1e-4) this.shift(P, _a.set(0, this.sunk / s, 0))
+    if (n > 1) go.divideScalar(n); if (mode !== FREE) go.y = 0; if (deep > 0) go.z -= 0.2 * deep; this.sway.lerp(go.clampLength(0, (mode === FREE ? 0.23 : 0.125) * this.leg), 1 - Math.exp(-(this.slow ? 24 : 14) * dt)); if (this.sway.lengthSq() > 1e-7) this.shift(P, this.sway); if (Math.abs(this.sunk) > 1e-4) this.shift(P, _a.set(0, this.sunk / s, 0))
     if (deep > 0) { need = deep; most = 0.5 }
     if (mode !== FREE) for (const f of this.feet) if (f.mode !== NAMED) {
       _hip.fromArray(P, f.first * 3); by(_ankle.copy(f.ankle), this.undo, true); this.balls(f, _ball); const long = this.reachOf(f); raise(_ball, _ankle, _hip, long, f.on ? mode === GAIT ? 0.6 : 0.06 : 0.3)
@@ -448,13 +448,13 @@ export class Limbs {
     h.heed(now.holds[h.name], now, dt); const g = h.grip; if (!g) { h.share = h.lead = 0; h.lost = h.held = false; return }
     this.place(h, p, h.first, h.side, dt, h.at, h.out, h.along, h.goal); by(h.goal, this.undo, true); h.gives = Math.abs(h.palm.x); h.share = h.way > 0 ? smooth(0, h.way, h.t) : 1; h.lead = h.way > 0 ? smooth(0, h.way, h.t + 0.07) : 1; by(h.at, this.undo, true); by(h.face.copy(h.out), this.undo, false).normalize(); by(h.along, this.undo, false).normalize(); if (g.palm === 'bar' || g.palm === 'hook') { const d = _a.copy(h.goal).sub(_b.fromArray(p.P, h.first * 3)).normalize().dot(h.along); h.gives *= Math.sqrt(Math.max(0.04, 1 - d * d)) }
     // Out of reach for too long: it has let go, until the place comes near again.
-    if (h.lost && _a.fromArray(p.P, h.first * 3).distanceTo(h.at) < 0.95 * (this.len[h.first + 1] + this.len[h.first + 2]) + Math.abs(h.palm.x)) { h.lost = false; h.t = 0 } if (h.lost) h.share = h.lead = 0
+    if (h.lost && _a.fromArray(p.P, h.first * 3).distanceTo(h.at) < 0.95 * (this.len[h.first + 1] + this.len[h.first + 2]) + Math.abs(h.palm.x)) { h.lost = false; h.t = h.share = h.lead = 0 } if (h.lost) h.share = h.lead = 0
   }
-  /** The chest goes with hands that do not reach their place: up to 20 degrees, further only down to the floor when his knees are bent already. The head keeps looking where it did. */
+  /** The chest goes with hands that do not reach their place: up to 20 degrees, further only for what is far off a short arm while he stands, and down to the floor when his knees are bent already. The head keeps looking where it did. */
   private lean(p: BodyPose, dt: number) {
-    const { P } = p, to = _x.set(0, 0, 0), c = _c.fromArray(P, B.middle * 3); let all = 0
-    for (const h of this.hands) if (h.share > 0) { const S = _a.fromArray(P, h.first * 3), d = _b.copy(h.goal).sub(S), far = d.length() + h.more, lack = far - 0.94 * (this.len[h.first + 1] + this.len[h.first + 2]) - h.gives; S.sub(c); all += S.lengthSq(); if (lack > 0) to.add(S.cross(d).multiplyScalar(lack * h.lead / far)) }
-    if (all) to.divideScalar(all).clampLength(0, 0.35 + 0.65 * smooth(0.1, 0.45, this.low / this.k)); this.help.lerp(to, 1 - Math.exp(-14 * dt)); const angle = this.help.length(); if (angle < 1e-4) return; const axis = _d.copy(this.help).divideScalar(angle)
+    const { P } = p, to = _x.set(0, 0, 0), c = _c.fromArray(P, B.middle * 3); let all = 0, most = 0
+    for (const h of this.hands) if (h.share > 0) { const S = _a.fromArray(P, h.first * 3), d = _b.copy(h.goal).sub(S), far = d.length() + h.more, lack = far - 0.94 * (this.len[h.first + 1] + this.len[h.first + 2]) - h.gives; S.sub(c); all += S.lengthSq(); if (lack > 0) { most = Math.max(most, lack * h.lead); to.add(S.cross(d).multiplyScalar(lack * h.lead / far)) } }
+    if (all) to.divideScalar(all).clampLength(0, 0.35 + 0.65 * smooth(0.1, 0.45, this.low / this.k) + 0.3 * smooth(0.07, 0.2, most / this.k) * +this.slow); this.help.lerp(to, 1 - Math.exp(-(this.slow ? 24 : 14) * dt)); const angle = this.help.length(); if (angle < 1e-4) return; const axis = _d.copy(this.help).divideScalar(angle)
     let n = 0; for (let i = B.spine; i <= B.chest; i++) if (this.len[i] > 1e-4) n++; for (let i = B.spine; i <= B.chest; i++) if (this.len[i] > 1e-4) turn(p, i, B.handR, _q.setFromAxisAngle(axis, angle / n), _a.fromArray(P, i * 3)); turn(p, B.neck, B.head, _q.setFromAxisAngle(axis, -0.6 * angle), _a.fromArray(P, B.neck * 3))
   }
   /** Collarbone, arm, wrist: first the way there on an arc clear of the chest, then exactly on its place. */
@@ -475,7 +475,7 @@ export class Limbs {
     W.fromArray(P, i * 3 + 6); h.speed.copy(W).sub(h.wrist).divideScalar(dt); h.wrist.copy(W); h.drawn.copy(hand); const nearer = lack * this.s < h.lack - 0.1 * dt; h.lack = lack * this.s
     // What it only just misses it still stretches for; from what is far off it lets go at once.
     h.more = free ? 0 : k > 0.85 ? clamp(h.more + (lack - 0.004) * 12 * dt, 0, 0.16) : h.more
-    h.short = free || k < 1 || h.lack < 0.015 ? 0 : nearer ? h.short : h.short + dt * (1 + 20 * Math.max(0, h.lack / this.k - 0.13)); if (h.short > (this.slow ? 0.45 : 0.2)) { h.lost = true; h.short = 0 } h.held = !free && k >= 1 && h.lack < 0.015; if (!free && k >= 1) this.seen.short = Math.max(this.seen.short, h.lack)
+    h.short = free || k < 1 || h.lack < 0.015 ? 0 : nearer ? h.short : h.short + dt * (1 + 20 * Math.max(0, h.lack / this.k - (this.slow ? 0.26 : 0.13))); if (h.short > (this.slow ? 0.45 : 0.2)) { h.lost = true; h.short = 0 } h.held = !free && k >= 1 && h.lack < 0.015; if (!free && k >= 1) this.seen.short = Math.max(this.seen.short, h.lack)
   }
   /** The collarbone goes with an arm that does not reach a place: up to 20 degrees. */
   private collar(p: BodyPose, h: Hand, to: Vector3, long: number, share: number, dt: number) {

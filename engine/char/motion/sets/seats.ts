@@ -35,14 +35,14 @@ function place(b: Body, e: Entity, lies: boolean): boolean {
 const goes = (how: 'sit' | 'lie' | 'lean' | 'kneel', next: string, say: string): HeroJob => ({ of: 'go', like: 'stand', say, legs: 1, beats: { come: TRY + 0.2 }, cut: { stick: 0, jump: 0, dash: 0, roll: 0, crouch: 0, hit: 0, use: 0, attack: 0, world: 0 },
   when: (b: Body) => { if (b.found instanceof Work) return; if (!b.target) return how === 'kneel' ? undefined : 'there is nothing for that within reach'; b.found = new Work(b.target, { how, run: runOf(b, b.target) }) },
   begin: (b: Body) => {
-    const w = b.found instanceof Work ? b.found : undefined; if (!w) { b.becomes(next); return } b.work = w; if (b.host === w.e && b.body.name === next) { b.becomes('stand_up'); return }
+    const w = b.found instanceof Work ? b.found : undefined; if (!w) { b.becomes(next); return } b.work = w; if (b.host === w.e && b.body.name === next) { b.stick = -1; b.becomes('stand_up'); return }
     if (how === 'lean' || how === 'kneel') { comes(b); return } if (!place(b, w.e, how === 'lie')) { b.stick = -1; return } b.stick = b.dust = 0; const { to } = b, d = Math.hypot(to.x - b.pos.x, to.z - b.pos.z); if (d > 0.06) b.lead = { x: to.x, z: to.z, yaw: b.yaw, t: TRY }
   },
-  step: (b: Body) => { const w = b.work; if (!w || b.stick < 0) return ''; if (b.lead && b.flows && (b.speed > 0.1 || (b.dust += STEP) < 0.2)) return; b.lead = undefined; if (how !== 'lean' && how !== 'kneel' && Math.hypot(b.to.x - b.pos.x, b.to.z - b.pos.z) > 0.5) return ''; b.host = w.e; b.becomes(next); w.does(); return '' },
+  step: (b: Body) => { const w = b.work; if (!w || b.stick < 0) return ''; if (b.lead && (b.speed > 0.1 || (b.dust += STEP) < 0.2)) return; b.lead = undefined; if (how !== 'lean' && how !== 'kneel' && Math.hypot(b.to.x - b.pos.x, b.to.z - b.pos.z) > 0.5) return ''; b.host = w.e; b.becomes(next); w.does(); return '' },
   end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: {} })
 
 /** Stays where he is, and looks where he should: out of the seat. */
-const stays = (b: Body, turns = true) => { b.glide(30); if (turns) { const d = wrapAngle(b.seat.yaw - b.yaw), s = Math.min(Math.abs(d), 9 * STEP); b.yaw += Math.sign(d) * s } if (b.host && !b.host.alive) return 'stand_up' }
+const stays = (b: Body, turns = true) => { b.glide(30); if (turns) { const d = wrapAngle(b.seat.yaw - b.yaw), s = Math.min(Math.abs(d), 9 * STEP); b.yaw += Math.sign(d) * s } if (b.host && (!b.host.alive || b.host.place.distanceToSquared(b.pos as Vector3) > 16 /* somebody has put him elsewhere */)) return 'stand_up' }
 /** Any press or the stick gets him up; what is pressed then is done. */
 const DOWN = { stick: 'rest', jump: 'rest', roll: 'rest', dash: 'rest', crouch: 'rest', use: 'rest', attack: 'rest', hit: 0, world: false } as const
 const sits: Pick<HeroMove, 'begin' | 'step' | 'end'> = {

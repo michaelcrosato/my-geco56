@@ -73,7 +73,8 @@ export class Body implements Moving {
   get pos() { return this.e.pos } get vel() { return this.e.vel }
   get yaw() { return this.e.yaw } set yaw(v: number) { this.e.yaw = v }
   get h() { return this.e.height } get r() { return this.e.radius }
-  /** How high his shoulders are, in metres, as far as rules know: toys have them at half their height. */ get shoulder() { const r = this.e._reach; return (r > 0.9 ? r - 0.365 : r - 0.225) * this.h }
+  /** How high his shoulders are, in metres, as far as rules know: toys have them at half their height. */ get shoulder() { return this.e._reach * this.h - this.arm }
+  /** From there to the middle of a palm that is stretched out: short for toys. */ get arm() { return (this.e._reach > 0.9 ? 0.365 : 0.225) * this.h }
   get on(): Stance { const s = stanceOf(this.body.x.m); return s === 'ground' || s === 'air' ? this.m.grounded ? 'ground' : 'air' : s }
   /** What mud, haste and cold leave of his speed. */ private get share() { return this.e.pace * this.e._slow }
   get walk() { return this.e.walkSpeed * this.share } get run() { return this.e.speed * this.share } get sprint() { return this.e.sprintSpeed * this.share }

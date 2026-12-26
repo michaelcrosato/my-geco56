@@ -8,17 +8,17 @@ import type { HeroJob, MoveSet } from '../move'
 import { comes, reachOf, runOf, Work } from '../work'
 
 const LIGHT = { world: 0, hit: 0, dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0, stick: 0 } as const
-/** Seconds after which he works, however far it still is. */ const TRY = 0.7
+/** Seconds after which he works, however far it still is; and after which what he works on answers at the latest, if the game has not said how. */ const TRY = 0.7, SOON = 0.45
 /**
  * A round of work. clip, and the seconds of it at which he begins to swing, the blade is in it, and the round is over: a clip that goes round may run on beyond its end.
  * into: seconds from the press until then. Whatever is worked on, the ground if there is nothing, answers at that moment.
  */
 function labour(how: How, say: string, clip: string, [from, hit, end]: readonly [number, number, number], into: number, more: Partial<HeroJob> = {}): HeroJob {
-  const back = Math.min(1.1, (end - hit) * into / Math.max(0.1, hit - from)); return { of: 'go', like: 'stand', say, hands: 2, legs: 0, beats: { swing: into, back }, cut: LIGHT,
+  const back = Math.min(1.1, (end - hit) * into / Math.max(0.1, hit - from)); return { of: 'go', like: 'stand', say, hands: 2, legs: 0, beats: { swing: into, back }, cut: { ...LIGHT, use: 'back' /* whoever hammers on the button works no slower */ },
     when: (b: Body) => { if (b.found instanceof Work) return; b.found = b.target ? new Work(b.target, { how, run: runOf(b, b.target) }) : undefined; return b.on === 'ground' ? undefined : 'he does not stand' },
-    begin: (b: Body) => { b.work = b.found instanceof Work ? b.found : undefined; if (b.work) { comes(b); if (b.lead) b.work.legs = 1 } },
+    begin: (b: Body) => { b.stick = 0; b.work = b.found instanceof Work ? b.found : undefined; if (b.work) { comes(b); if (b.lead) b.work.legs = 1 } },
     step: (b: Body) => {
-      const w = b.work; if (w && !w.e.alive && !w.over) return ''; if (w) w.t += STEP; if (b.lead && w!.t < TRY) { b.now.t = Math.min(b.now.t, 0.04); return } if (w) w.legs = undefined
+      const w = b.work; if (w && !w.e.alive && !w.over) return ''; if (w) w.t += STEP; if (!(b.now.x.m as HeroJob).legs && (b.stick = b.pad.push > 0.3 && !b.lead ? b.stick + STEP : 0) > (w && !w.over ? 0.4 : 0.1)) return '' /* he wants to go */; if (w && !w.o.own && w.t > SOON) w.does(); if (b.lead && w!.t < TRY) { b.now.t = Math.min(b.now.t, 0.04); return } if (w) w.legs = undefined
       if (b.at('back')) { w?.does(); b.tell('work', w?.e); b.jolt('press', 0.5) } if (b.beat === 'back' && b.t > b.now.x.ends[1] - 1.5 * STEP && (w?.on || b.steered && b.pad.down('use'))) { b.now.t = 0; b.now.x.m.begin?.(b) }
     }, end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: { clip, cut: { swing: [from, hit], back: [hit, end] }, part: 'all', palm: 'clip', join: 0.16 }, ...more }
 }

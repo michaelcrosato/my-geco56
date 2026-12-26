@@ -39,9 +39,9 @@ export const runOf = (b: Body, e: Entity): (() => void) | undefined => { const u
 
 // ---- getting there ----
 /** Metres over the ground from his middle at which a hand gets to something so high, without help and with it. */
-export const reachOf = (b: Body, y: number, most = false) => { const L = (most ? 0.42 : 0.31) * b.h, up = Math.min(0.8 * L, Math.abs(y - b.pos.y - b.shoulder)); return Math.max(b.r + 0.02, Math.sqrt(L * L - up * up)) }
+export const reachOf = (b: Body, y: number, most = false) => { const L = (most ? 1.15 : 0.85) * b.arm, up = Math.min(0.8 * L, Math.abs(y - b.pos.y - b.shoulder)); return Math.max(b.r + 0.02, Math.sqrt(L * L - up * up)) }
 /** Seconds that he needs, once he stands, to get down to something low or over to something that is a little too far: metres that his chest and knees have to give. */
-const bends = (b: Body, d: number, y: number) => { const more = Math.hypot(d, y - b.pos.y - b.shoulder) - 0.31 * b.h; return more > 0.02 ? 0.04 + more / 2.4 : 0 }
+const bends = (b: Body, d: number, y: number) => { const more = Math.hypot(d, y - b.pos.y - b.shoulder) - 0.85 * b.arm; return more > 0.02 ? 0.04 + more / 2.4 : 0 }
 /** Finds where his hands go, from where he is now. */
 export function seek(b: Body, w: Work) {
   const { e } = w; if (w.how === 'door' && 'latch' in e && latches(b, w, e as Door)) return; const at = e.parent ? e.place : e.pos; _r.identity(); for (let x: Entity | undefined = e; x; x = x.parent) _r.premultiply(x.quat); const him = _p.set(b.pos.x - at.x, b.pos.y + b.shoulder - at.y, b.pos.z - at.z).applyQuaternion(_q.copy(_r).invert())
@@ -59,10 +59,15 @@ export function handFor(b: Body, g: Grip): LimbName | undefined {
 }
 /** Metres over the ground to the nearer of his places on it, and how high that is. */
 function off(b: Body, w: Work) { const L = gripPlace(w.spot.left, _v), R = gripPlace(w.spot.right, _w), at = L.distanceToSquared(b.pos as Vector3) < R.distanceToSquared(b.pos as Vector3) || w.spot.both ? L : R; if (w.spot.both) at.lerp(R, 0.5); return Math.hypot(at.x - b.pos.x, at.z - b.pos.z) }
+/** Metres from which a lever that he pulls towards him ends beside his hip, and not behind him. */
+function swings(b: Body, w: Work, to: number): number {
+  const { part, axis, by, slides } = w.spot; if (!part || !axis || !by || slides || w.how === 'crank' || w.how === 'valve') return 0; const m = part.matrix(false), at = _w.copy(_v).sub(_p.set(m[12], m[13], m[14])), from = at.clone(); at.applyAxisAngle(_p.copy(axis).applyQuaternion(w.e.quat), by)
+  return (from.x - at.x) * Math.sin(to) + (from.z - at.z) * Math.cos(to) + 0.6 * b.r
+}
 /** The move begins: he turns to it, and goes the last steps to it by himself while the stick rests. */
 export function comes(b: Body) {
   const w = b.work!; seek(b, w); b.now.t = 0; if (b.on !== 'ground' || b.pad.push > 0.15 || b.e.parent) return
-  const d = off(b, w), to = yawOf(_v.x - b.pos.x, _v.z - b.pos.z), { e } = w, back = _q.copy(e.quat).invert(), clear = e.actor || e.parent || 'latch' in e ? 0 : clearOf(e, _w.copy(_v).sub(e.pos).applyQuaternion(back), _p.set(-Math.sin(to), 0, -Math.cos(to)).applyQuaternion(back), b.r + 0.02), stand = Math.max(b.r + 0.06, 0.86 * reachOf(b, _v.y), clear); w.near = stand + 0.1; if (d > 0.12) b.yaw = to; if (d > stand + 0.1 && (b.flows || !b.steered)) b.lead = { x: _v.x - Math.sin(to) * stand, z: _v.z - Math.cos(to) * stand, yaw: to, t: TRY }
+  const d = off(b, w), to = yawOf(_v.x - b.pos.x, _v.z - b.pos.z), { e } = w, back = _q.copy(e.quat).invert(), clear = e.actor || e.parent || 'latch' in e ? 0 : clearOf(e, _w.copy(_v).sub(e.pos).applyQuaternion(back), _p.set(-Math.sin(to), 0, -Math.cos(to)).applyQuaternion(back), b.r + 0.02), stand = Math.max(b.r + 0.06, (w.how === 'crank' ? 0.6 /* it goes round */ : 0.86) * reachOf(b, _v.y), clear, swings(b, w, to)); w.near = stand + 0.1; if (d > 0.12) b.yaw = to; const aside = w.how === 'crank' || w.how === 'lever' ? 0.1 * b.h : 0 /* his right shoulder before it: so it goes past him */; if ((d > stand + 0.1 || aside) && (b.flows || !b.steered)) b.lead = { x: _v.x - Math.sin(to) * stand + Math.cos(to) * aside, z: _v.z - Math.cos(to) * stand - Math.sin(to) * aside, yaw: to, t: TRY }
 }
 /**
  * One step of it. False: his hands are not on it yet, and the time of the move stands still until they set out; true: they are. '': it is over.

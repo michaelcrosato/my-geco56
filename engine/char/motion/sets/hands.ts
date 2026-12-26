@@ -42,7 +42,7 @@ export const hands: MoveSet = {
   button: on('button', text`[use] at a button.`, { press: 0.1, back: 0.12 }, (b, w) => { if (b.at('press')) heave(b, 'press', 0.6); w.moves(b.beat === 'press' ? b.u : 1 - b.u) }),
   lever: on('lever', text`[use] at a lever.`, { pull: 0.26, rest: 0.08 }, (b, w) => { if (b.at('pull')) heave(b, 'pull', 0.8); w.moves(b.beat === 'pull' ? smooth(0, 1, b.u) : 1) }),
   valve: on('valve', text`[use] at a wheel: both hands, one after the other.`, { turn: 0.9, rest: 0.08 }, (b, w) => { const k = long(b, w, 'turn'); w.moves(w.o.long ? 2 * k : smooth(0, 1, k)) }, { hands: 1 }),
-  crank: on('crank', text`[use] at a crank.`, { turn: 1.1, rest: 0.08 }, (b, w) => w.moves(smooth(0, 1, long(b, w, 'turn')))),
+  crank: on('crank', text`[use] at a crank.`, { turn: 1.1, rest: 0.08 }, (b, w) => { const k = long(b, w, 'turn'); w.moves(w.o.long ? w.t * 1.2 : 1.5 * smooth(0, 1, k)) }),
   pump: on('pump', text`[use] at a pump: up and down.`, { down: 0.26, up: 0.26, again: 0.26, rest: 0.26 }, (b, w) => {
     if (w.o.long && w.on && b.beat === 'again') b.now.t -= 0.52; if (b.at('down') || b.at('again')) heave(b, 'pull', 0.8); const k = smooth(0, 1, b.u); w.moves(b.beat === 'down' || b.beat === 'again' ? k : 1 - k)
   }),
@@ -71,8 +71,8 @@ export const hands: MoveSet = {
   lift: { of: 'go', like: 'stand', say: text`[use] at something loose: small things in one hand, big ones over the head.`, hands: 1, legs: 0.35, beats: { reach: 0.2, up: 0.1 }, cut: { ...LIGHT, use: false }, when: finds('lift'), begin: (b: Body) => { takes(b); if (!b.work!.spot.both) b.work!.legs = 0.8 }, step: (b: Body) => onIt(b, 'up') === '' ? '' : undefined, end: leaves, look: {} },
   set_down: { of: 'go', like: 'stand', say: text`[crouch] while you carry something.`, starts: { crouch: 'ground' }, legs: 0.2, beats: { down: 0.34, rest: 0.08 }, when: (b: Body) => b.load ? undefined : 'he carries nothing',
     begin: (b: Body) => { b.load!.down(0.34); heave(b, 'press', 0.4) }, step: (b: Body) => { if (!b.load) return ''; if (b.at('rest')) b.load.lets() }, look: {} },
-  toss: { of: 'go', like: 'stand', say: text`[use] again: it is thrown.`, legs: 0.9, beats: { wind: 0.13, go: 0.09, rest: 0.16 }, when: (b: Body) => b.load ? undefined : 'he carries nothing',
-    begin: (b: Body) => { b.load!.winds(0.13); heave(b, 'back', 1) }, step: (b: Body) => { if (b.at('go')) { b.load?.swings(0.09); heave(b, 'throw', 1) } if (b.at('rest')) b.load?.throws() }, look: {} },
+  toss: { of: 'go', like: 'stand', say: text`[use] again: it is thrown.`, legs: 0.9, beats: { wind: 0.12, go: 0.08, rest: 0.16 }, when: (b: Body) => b.load ? undefined : 'he carries nothing',
+    begin: (b: Body) => { b.load!.winds(0.12); heave(b, 'back', 1) }, step: (b: Body) => { if (b.at('go')) { b.load?.swings(0.08); heave(b, 'throw', 1) } if (b.at('rest')) b.load?.throws() }, look: {} },
   ...crates, ...seats, ...works,
   // A shut door that waits for a button gives way to a shoulder at a sprint.
   burst: { of: 'hands', like: 'run', say: text`Sprint at a shut door that opens away from you.`, starts: { world: 'ground' }, hands: 1, beats: { ram: 0.2, through: 0.14 }, open: 'through', cut: { hit: 0 }, then: { left: 'fall' },

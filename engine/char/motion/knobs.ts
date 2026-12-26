@@ -45,7 +45,7 @@ const ALSO: Partial<Record<How, RegExp>> = { valve: PARTS.lever, crank: /wheel|h
 
 /** A part as it was made: how big, in its own axes, where in the thing, and its end that is farthest from what it turns about. */
 interface Piece { box: Box3; rest: Matrix4; tip: Vector3 }
-interface Shape { box: Box3; pieces: Map<string, Piece> }
+interface Shape { box: Box3; /** Without the parts that hands move: what stands in his way. */ core: Box3; pieces: Map<string, Piece> }
 const shapes = new WeakMap<Entity, Shape>(), alike = new Map<string, Shape>(), _box = new Box3()
 /** What a thing looks like, in metres and its own axes, as it was made: nothing here may hang on what pictures have moved since. */
 function shapeOf(e: Entity): Shape {
@@ -54,7 +54,8 @@ function shapeOf(e: Entity): Shape {
   const over = (o: Object3D, back: Matrix4, to: Box3) => { o.traverse((x) => { const g = (x as Mesh).geometry; if (!g || (x as Mesh).userData.noCollide || /_lod\d$/.test(x.name)) return; g.boundingBox ?? g.computeBoundingBox(); to.union(_box.copy(g.boundingBox!).applyMatrix4(_m.multiplyMatrices(back, x.matrixWorld))) }); return to }
   over(root, undo, box); if (box.isEmpty()) { const [w, h, d] = size ?? [0.3, 0.3, 0.3]; box.set(new Vector3(-w / 2, 0, -d / 2), new Vector3(w / 2, h, d / 2)) }
   root.traverse((o) => { if (!o.name || o === root || /_lod\d$/.test(o.name) || !Object.values(PARTS).some((r) => r.test(o.name.toLowerCase()))) return; const back = new Matrix4().copy(o.matrixWorld).invert(), b = over(o, back, new Box3()); if (!b.isEmpty()) pieces.set(o.name, { box: b, rest: new Matrix4().multiplyMatrices(undo, o.matrixWorld), tip: tipOf(o, back) }) })
-  shapes.set(e, s = { box, pieces }); if (key) alike.set(key, s); return s
+  const core = new Box3(), moved = (o: Object3D | null): boolean => !!o && o !== root && (pieces.has(o.name) && !/^(lid|door|drawer|tray)/.test(o.name.toLowerCase()) || moved(o.parent)); if (pieces.size) root.traverse((o) => { if ((o as Mesh).geometry && !(o as Mesh).userData.noCollide && !moved(o)) core.union(_box.copy((o as Mesh).geometry.boundingBox!).applyMatrix4(_m.multiplyMatrices(undo, o.matrixWorld))) })
+  shapes.set(e, s = { box, core: core.isEmpty() ? box : core, pieces }); if (key) alike.set(key, s); return s
 }
 /** How big it is, in metres and its own axes, seen from its origin. */
 export const boxOf = (e: Entity): Box3 => shapeOf(e).box
@@ -79,7 +80,7 @@ function tipOf(o: Object3D, back: Matrix4) {
 }
 /** Metres from a place on a thing, on a way out of it over the ground, at which somebody of this width stands clear of it. All seen from the thing. */
 export function clearOf(e: Entity, at: V3, way: V3, wide: number): number {
-  const { min, max } = shapeOf(e).box; let far = Infinity; for (const k of ['x', 'z'] as const) { const a = min[k] - wide, b = max[k] + wide; if (at[k] <= a || at[k] >= b) return 0; if (Math.abs(way[k]) > 1e-3) far = Math.min(far, ((way[k] > 0 ? b : a) - at[k]) / way[k]) } return isFinite(far) ? far : 0
+  const { min, max } = shapeOf(e).core; let far = Infinity; for (const k of ['x', 'z'] as const) { const a = min[k] - wide, b = max[k] + wide; if (at[k] <= a || at[k] >= b) return 0; if (Math.abs(way[k]) > 1e-3) far = Math.min(far, ((way[k] > 0 ? b : a) - at[k]) / way[k]) } return isFinite(far) ? far : 0
 }
 const pieceFor = (s: Shape, how: How): string | undefined => { for (const r of [PARTS[how], ALSO[how]]) if (r) for (const n of s.pieces.keys()) if (r.test(n.toLowerCase())) return n; return undefined }
 
@@ -141,7 +142,7 @@ export function spotOn(e: Entity, how: How, him: Vector3, feet: number, tall: nu
     const stick = piece.tip.clone(), long = stick.length() || 0.1, way = stick.clone().normalize(), at = way.clone().multiplyScalar(0.94 * long), from = seen!.clone().sub(at), out = from.addScaledVector(way, -from.dot(way)).normalize(), tip = way.clone().transformDirection(piece.rest), flat = side(), down = how === 'crank' ? flat : Math.abs(tip.y) > 0.75 ? new Vector3().crossVectors(tip, flat) : new Vector3().crossVectors(tip, UP).negate()
     if (how === 'crank') {
       // The arm of a crank is long, its handle shorter and across it: that is what the hand is round, and what it turns about.
-      const b = piece.box.getSize(new Vector3()), [, k] = (['x', 'y', 'z'] as const).slice().sort((p, q) => b[p] - b[q]), a = new Vector3().setComponent('xyz'.indexOf(k), 1), hand = stick.clone(); hand[k] -= Math.sign(stick[k]) * 0.4 * b[k]; return one(grip(part, 'bar', hand, from.copy(seen!).sub(hand).addScaledVector(a, -from.dot(a)).normalize(), a), { axis: a.clone().transformDirection(piece.rest), by: Math.PI * 3 })
+      const b = piece.box.getSize(new Vector3()), [, k] = (['x', 'y', 'z'] as const).slice().sort((p, q) => b[p] - b[q]), a = new Vector3().setComponent('xyz'.indexOf(k), 1), hand = stick.clone(); hand[k] -= Math.sign(stick[k]) * 0.4 * b[k]; return one(grip(part, 'bar', hand, from.copy(seen!).sub(hand).addScaledVector(a, -from.dot(a)).normalize(), a), { axis: a.clone().transformDirection(piece.rest), by: Math.PI * 2 })
     } return one(grip(part, 'bar', at, out, way), { axis: down.normalize(), by: Math.min(1, 0.42 / (long * new Vector3().setFromMatrixColumn(piece.rest, 0).length())) })
   }
   if (how === 'valve') {
