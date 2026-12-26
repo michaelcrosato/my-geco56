@@ -86,7 +86,7 @@ export const unkept = (found) => { const l = [...new Map(found.flatMap((f) => f.
 export async function playRounds(s, scene, params, many = 6) {
   const cdp = await line(s.page), out = []
   for (let i = 0; i < many; i++) {
-    const r = await s.pilot(`async (t) => { window.__round = await window.__gecoRound(${JSON.stringify(scene)}, ${JSON.stringify(params)}, ${i}) }`, { limit: 60 }); if (r.error) return { out, error: r.error, crashed: r.crashed }
+    const r = await s.pilot(`async (t) => { window.__round = await window.__gecoRound(${JSON.stringify(scene)}, ${JSON.stringify(params)}, ${i}) }`, { limit: 60 }); if (r.error) return { ...r, out }
     await cdp.send('HeapProfiler.collectGarbage').catch(() => {}); const { usedSize } = await cdp.send('Runtime.getHeapUsage').catch(() => ({ usedSize: 0 })); out.push({ ...await s.page.evaluate(() => window.__round), heap: usedSize / 1e6 })
   } return { out }
 }

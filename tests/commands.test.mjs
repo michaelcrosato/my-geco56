@@ -52,6 +52,7 @@ test('what breaks while nobody plays, in a later round or in another level is an
   assert.deepEqual(l.levels, { of: 3, begun: 3 }); assert.deepEqual(errors(l).map((p) => p.run), ['level pier']); assert.match(errors(l)[0].text, /reading 'push'[\s\S]*main\.ts:4/); assert.ok(Math.abs(l.first.won - 9) < 0.5, 'it is won by doing nothing')
   assert.equal((await look('  g.win()')).first.won, 0, 'also at once'); assert.equal((await look('  g.lose()')).first.over, 0)
   const said = [], { log } = console; console.log = (t) => said.push(t); try { printProblems(l.problems, 8, Infinity) } finally { console.log = log } assert.match(said.join('\n'), /^ERROR in level pier: scene "play": TypeError/)
+  assert.match(errors(await look('  g.after(5, () => location.reload())'))[0]?.text, /^While nobody touches anything, the game loaded its page anew\.[\s\S]*g\.restart\(\)/)
   // Rounds of a moment: a loop is told from slow work by the clock.
   const idle = errors(await look('  g.after(5, () => { for (let i = 1; i > 0; i = i % 9 + 1); })', '', { limit: 2 })); assert.equal(idle.length, 1); assert.match(idle[0].text, /^While nobody touches anything, the game stopped at .*main\.ts:4 [\s\S]*an endless loop/)
 })

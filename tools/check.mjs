@@ -73,7 +73,7 @@ export function signs(ways) {
 /** What works in other engines and breaks here: pausing, bots, replays and online play all count in the game's own time. */
 /** Something the engine is given is cast: g.creature({ … } as any), also at the end of a list over several lines. */
 const CAST = /\bg\.[\w.]+\([^;]*[\w}\]] as (any|never)\s*[,)]|^\s*[}\]]+ as (any|never)\s*[,)]/
-const FOREIGN = [[/\bset(Timeout|Interval)\s*\(/, 'setTimeout or setInterval', 'Use g.after(seconds, fn), g.every(seconds, fn) or await g.wait(seconds): they stop with the pause menu and the scene.'], [/\b(Date\.now|performance\.now|new Date)\b/, 'the clock of the computer', 'Use g.time, the seconds since the scene started.'], [/\brequestAnimationFrame\s*\(/, 'requestAnimationFrame', 'Use g.frame((dt) => …) for looks and g.update((dt) => …) for rules.'], [/addEventListener\(\s*['"](key|mouse|pointer|touch|click|gamepad)/, 'its own listeners for keys, mouse or touch', 'List the actions in controls and read g.input: then controllers, phones, bots and online players work too.'], [/\blocalStorage\b/, 'localStorage', 'Write to g.save instead: g.save.best = 12. It is kept between visits.']]
+const FOREIGN = [[/\bset(Timeout|Interval)\s*\(/, 'setTimeout or setInterval', 'Use g.after(seconds, fn), g.every(seconds, fn) or await g.wait(seconds): they stop with the pause menu and the scene.'], [/\b(Date\.now|performance\.now|new Date)\b/, 'the clock of the computer', 'Use g.time, the seconds since the scene started.'], [/\brequestAnimationFrame\s*\(/, 'requestAnimationFrame', 'Use g.frame((dt) => …) for looks and g.update((dt) => …) for rules.'], [/addEventListener\(\s*['"](key|mouse|pointer|touch|click|gamepad)/, 'its own listeners for keys, mouse or touch', 'List the actions in controls and read g.input: then controllers, phones, bots and online players work too.'], [/\blocation\.(reload|assign|replace)\s*\(|\blocation\.href\s*=[^=]/, 'location to load a page', "A new round is g.restart(), the title g.go('title'): the page stays."], [/\blocalStorage\b/, 'localStorage', 'Write to g.save instead: g.save.best = 12. It is kept between visits.']]
 
 /** Three notes with the same cure say enough. */
 export function brieflyOnce(notes) {
@@ -87,8 +87,8 @@ export function brieflyOnce(notes) {
 export async function unseenPlay(b, flags = {}, { scene = 'play', params = {}, hands, seconds = 40, limit = 60 } = {}) {
   const s = await need(b, { ...opening(flags, b), device: b.config?.orientation === 'landscape' ? 'phone' : 'portrait', sees: false, tool: { lenient: true, quality: 'low', scene, params, ...(flags.seed ? { seed: flags.seed } : {}) } })
   const x = { played: 0, rounds: [], levels: { of: 0, begun: 0 }, problems: [] }, go = (js) => s.pilot(`async (t) => { ${js} }`, { limit }), told = async () => (await s.problems()).filter((p) => !x.problems.some((q) => q.text === p.text)), ends = []
-  // A page that is caught in a loop tells nothing any more: what became of it is told here.
-  const over = (what, r) => { if (r.crashed) throw Object.assign(new Error(r.error.message), { crashed: true }); if (s.dead) ends.push({ level: 'error', text: `${what} ${stopped(r.error).join('\n')}` }); return s.dead }
+  // A page that is caught in a loop, or that was loaded anew, tells nothing any more: what became of it is told here.
+  const over = (what, r) => { if (r.crashed) throw Object.assign(new Error(r.error.message), { crashed: true }); const end = s.dead || r.anew; if (end) ends.push({ level: 'error', text: r.anew ? `${what} loaded its page anew.\n  Fix: g.restart() begins a new round and g.go('title') leads to the title; the page stays.` : `${what} ${stopped(r.error).join('\n')}` }); return end }
   try {
     await s.page.evaluate((own) => { window.__gecoWatch({ idle: true }); window.__gecoOwn = own }, hands)
     if (over('While nobody touches anything, the game', await go('await t.wait(60)'))) return { ...x, problems: [...await told(), ...ends] }
