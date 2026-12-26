@@ -59,9 +59,9 @@ export class Puppets {
     g.onEnd(() => { geo.dispose(); m.dispose() })
   }
   add(x: number, y: number, z: number, o: Partial<Puppet> & { dye?: Tint } = {}): Puppet {
-    const { dye, ...rest } = o, i = Math.min(this.list.length, this.most - 1), p: Puppet = { x, y, z, yaw: 0, roll: 0, scale: 1, phase: 0, walk: 0, work: 0, seed: i * 0.37, seen: true, ...rest }; this.list[i] = p
-    const c = toColor(dye ?? '#ffffff'); this.dye.setXYZ(i, c.r, c.g, c.b); this.dye.needsUpdate = true; this.mesh.count = this.list.length; return p
+    const { dye, ...rest } = o, i = Math.min(this.list.length, this.most - 1), p: Puppet = { x, y, z, yaw: 0, roll: 0, scale: 1, phase: 0, walk: 0, work: 0, seed: i * 0.37, seen: true, ...rest }; this.list[i] = p; this.clothe(i, dye ?? '#ffffff'); this.mesh.count = this.list.length; return p
   }
+  /** Gives the i-th of them clothes of another colour. */ clothe(i: number, dye: Tint) { const c = toColor(dye); this.dye.setXYZ(i, c.r, c.g, c.b); this.dye.needsUpdate = true }
   /** Call once a frame after moving them. */
   draw() {
     const a = this.act.array as Float32Array, l = this.list
