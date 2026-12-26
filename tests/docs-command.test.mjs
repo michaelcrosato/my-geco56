@@ -28,11 +28,12 @@ const ASKED = {
   FxRecipe: ['FxRecipeOptions:'], MenuItem: ['MenuItemOptions:'], MenuConfig: ['MenuOptions:'], MinimapOptions: ['HudMinimapOptions:'], TextOptions: ['HudTextOptions:'], HtmlOptions: ['HudHtmlOptions:'], WinOptions: ['EndOptions:'], PanelOptions: ['Ui.panel('], BannerOptions: ['HudBannerOptions:', 'hold?'], CameraShotOptions: ['CameraRig.shot('], ModelOptions: ['SculptOptions:'],
   MatOptions: ['g.mat('], LookOptions: ['g.look('], TintLike: ['Tint:'], AudioEngine: ['Audio.engine('], QualitySettings: ['Quality:'], LevelItem: ['LevelOptions:'], Pointer: ['ground: Vector3'], 'Autopilot.tap': ['goTo'], 'g.charcter': ['CharacterOptions:'], HudAt: ['HudAnchor'],
   // as the search and the shell name things
-  'CharacterOptions.speed': ['speed?: number'], 'game().music': ['MusicOptions'], 'docs/combat.md': ['# Combat'], hero: ['jumpUp('], Hero: ['jumpUp('], t: ['goTo('], THREE: ["from 'geco'"], Vector3: ['three.js', 'vec('], 'THREE.Mesh': ['three.js'], tick: ['Plugin.tick'], charcter: ['CharacterOptions:'],
+  'CharacterOptions.speed': ['speed?: number'], 'game().music': ['MusicOptions'], 'docs/combat.md': ['# Combat'], hero: ['jumpUp('], Hero: ['jumpUp('], t: ['goTo(', 'langs: '], THREE: ["from 'geco'"], Vector3: ['three.js', 'vec('], 'THREE.Mesh': ['three.js'], tick: ['Plugin.tick'], charcter: ['CharacterOptions:'],
   // questions
   'tower defence': ['g.siege:'], 'radial menu': ['g.wheel:'], 'g.board': ['BoardOptions:', "'volcano'"], 'g.builder': ['BuildKindOptions', 'purse'], 'g.siege': ['FoeOptions', 'waves'], 'city builder': ['g.town'],
   'view distance': ['three.far'], 'draw distance': ['three.far'], 'far plane': ['three.far'], 'how far does the camera see': ['three.far'], skybox: ['hdri'], cubemap: ['hdri'], 'environment map': ['setEnvironment'], 'pointer lock': ['turned by mouse'], 'vertex colors': ['gMat'], 'load json': ['g.assets.json'], missile: ['homing'], 'wall jump': ['skills'],
   'own settings': ['ShellOptions.settings'], 'how do I add a button to the pause menu': ['ShellOptions.pause'], 'sliders in my own menu': ['docs menus'], checkbox: ['RowOptions.toggle'], 'keyboard navigation for my own html': ['g.ui.nav.over'], 'g.ui.sheet': ['SheetOptions:', 'Gives back OpenSheet'], 'g.ui.nav.over': ['OverOptions:'], RowOptions: ['slide?', 'locked?'], 'disable the pause menu': ['`menu: false`'],
+  html: ['# HTML of your own'], 'own title screen': ['Ui.screen'], 'title screen with my own html': ['Ui.screen'], 'g.ui.screen': ['ScreenOptions:', 'Gives back OpenScreen'], 'second player joins without the lobby': ['Ui.seats'], 'g.ui.seats': ['SeatsOptions:'], 'own end screen instead of the win panel': ['done your own end screen'], 'list of languages for my menu': ['t.langs'],
   'own camera steering': ['docs engine'], 'demo backdrop title camera': ['g.demo'], 'what ends a round': ['g.lose()'], 'css units': ['theme'], panel: ['Ui.panel'], 'what is Entity?': ['heal('], 'how do I use g.hud.goal?': ['HudGoalOptions:'], 'g.device': ['DeviceOptions:', 'self: Device', 'Gives back Device'],
   'overlapping text': ['data-solid'], 'my own html overlaps the hud': ['data-solid'], 'safe area': ['free('], 'which part of the screen is free': ['Hud.free'], 'g.hud.free': ['FreeRect'], 'banner covers the hero': ['g.hud.busy'], 'text over the action': ['g.hud.busy'], 'too many messages during a fight': ['g.hud.busy'],
   // whole sentences, also with capitals and full stops
@@ -75,7 +76,7 @@ test('every question of the trials has its answer', () => {
   assert.deepEqual(bad, [], bad.join('\n'))
 })
 test('answers are short', () => {
-  const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (/^(ui|game|GameOptions|Entity|Pilot|t|what is Entity\?|onBeforeCompile|THREE\.ShaderMaterial|WebGLRenderTarget)$/.test(q) ? 7000 /* a whole page, or the largest lists */ : 5700)); assert.deepEqual(big, [])
+  const big = Object.keys(ASKED).map((q) => [q, docs(q).length]).filter(([q, n]) => n > (/^(ui|html|game|GameOptions|Entity|Pilot|t|what is Entity\?|onBeforeCompile|THREE\.ShaderMaterial|WebGLRenderTarget)$/.test(q) ? 7000 /* a whole page, or the largest lists */ : 5700)); assert.deepEqual(big, [])
   assert.ok(docs('g').length < 4200, `docs g: ${docs('g').length}`); assert.ok(docs('').length < 5400)
   assert.ok(docs('g.prop PropOptions EntityOptions').split('Keeps').length <= 2)
 })

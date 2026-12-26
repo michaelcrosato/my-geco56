@@ -14,7 +14,7 @@ g.win({ stars: 3, stats: { Coins: 40 }, best: { Time: g.time } })   // or g.lose
 game({ title: 'Hollowmere: The Last Lamplighter', tagline: 'One night.', look: 'storybook',
   menu: { levels: 12, inOrder: true, options: { difficulty: ['Easy', 'Hard'] }, howto: 'Press [dash] to slip past a blow.' }, play(g, { level }) { } })
 ```
-Levels, modes, a lobby, buttons, sliders, screens of rows, menus all of your own: docs menus.
+Levels, modes, a lobby, buttons, sliders, screens of rows: docs menus.
 
 ## Themes
 The look picks one; `theme: 'candy'` another (`clean storybook cinematic comic candy craft neon horror noir western scifi soft pixel tech`); `theme: { base: 'scifi', accent: '#2f8f6b', paper: '#10231f', title: 'bangers' }` makes one your own (`./geco find font`).
@@ -68,4 +68,4 @@ The game waits (`live: true`: it goes on). `items: ['North', 'South']` will do. 
 ## Mind
 - `hint`, `goal`, `warning` may be called on every step, `popup`, `toast` not.
 - `12u` in your CSS grows with the screen.
-- `g.ui.panel(html, { title })`: your HTML; what has `data-f` can be chosen, sends `'pick'`. `theme: { css }` adds rules.
+- `g.ui.panel(html, { title })`: your HTML; what has `data-f` can be chosen, sends `'pick'`. Whole screens: page `html`. `theme: { css }` adds rules.

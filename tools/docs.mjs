@@ -159,7 +159,8 @@ function answer(name, done) {
   const c = !lower && same(a.classes, q); if (c) return classList(c, done)
   if (a.types[q]) return typeLine(q)
   if (lower) { const m = member('Game', q); if (m?.doc) return memberText(m, done) }
-  if (['hero', 't', 'm', 'b'].includes(q.toLowerCase())) return classList(VARS[q.toLowerCase()], done)
+  if (q.toLowerCase() === 't') return `In a game: import { t } from 'geco' marks texts for players, t\`Mushroom \${n} of \${all}\` (page: words).\n  ${a.classes.Translate.members.map((m) => `t.${m.sig}`).join('   ')}\n\nIn scripts and tests: the pilot, who plays (page: testing).\n${classList('Pilot', done)}`
+  if (['hero', 'm', 'b'].includes(q.toLowerCase())) return classList(VARS[q.toLowerCase()], done)
   const x = q in a.exports ? q : !lower && same(a.exports, q); if (x) return `import { ${x} } from 'geco'\n  ${a.exports[x].sig}${a.exports[x].doc ? '   ' + a.exports[x].doc : ''}`
   if (lower) return
   const m = member('Game', q.toLowerCase()); if (m) return memberText(m, done)
