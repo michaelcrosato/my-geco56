@@ -19,6 +19,11 @@ test('the morning is kept, and the last page leads on', async (t, g) => {
   await t.click('Next valley'); await t.wait(1); t.equal(g.sceneParams.valley, 'pond')
 })
 
+test('whoever comes with a controller reads about its stick', async (t, g) => {
+  await t.start('title'); await t.wait(0.5); await t.pad(0).press('cross'); await t.wait(1); t.equal(g.sceneName, 'play')
+  t.expect(/left stick/.test(document.querySelector('.cm-hint')!.textContent!), document.querySelector('.cm-hint')!.textContent!)
+})
+
 test('two people carry it with two controllers', async (t, g) => {
   await t.start('title'); await t.wait(0.5); await t.click('Carry it together')
   await t.pad(0).press('cross'); await t.wait(0.2); await t.pad(1).press('cross'); await t.wait(0.3)
