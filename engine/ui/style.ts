@@ -392,6 +392,7 @@ const BASE = /* css */`
 .ui-root.ui-covered .ui-board,.ui-open .ui-hud.ui-away>.ui-board{opacity:0;visibility:hidden}
 .ui-at{position:absolute;display:flex;flex-direction:column;gap:7u;width:max-content;max-width:var(--mw,100%)}
 .ui-at>*{flex:none}
+.ui-whose::before{content:attr(data-who);max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:.22em .6em .26em;border-radius:99px;background:rgba(var(--g-shade),.55);box-shadow:inset 0 0 0 2u var(--own);color:#fff;font:700 max(var(--g-min),13t)/1 var(--g-font)}
 .ui-at-tl{left:var(--l);top:var(--t);align-items:flex-start}.ui-at-tr{right:var(--r);top:var(--t);align-items:flex-end}
 .ui-at-t{left:0;right:0;margin:auto;top:var(--t);align-items:center}
 .ui-at-l{left:var(--l);top:0;bottom:0;margin:auto;height:max-content;align-items:flex-start}.ui-at-r{right:var(--r);top:0;bottom:0;margin:auto;height:max-content;align-items:flex-end}

@@ -12,7 +12,7 @@ import { clamp, damp, fxRng, toVec, type Place } from '../core/math'
 import { contrast } from './tint'
 import { around, meet, RANK, shift, spots, tall, wide, type Box, type FreeRect } from './room'
 import { cls, div, esc } from './ui'
-import { clock, num, sourceOf, t as text } from './lines'
+import { clock, num, shown as inTheirs, sourceOf, t as text } from './lines'
 
 export type HudAnchor = 'top-left' | 'top' | 'top-right' | 'left' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right' | 'center'
 export type Crosshair = 'dot' | 'cross' | 'circle' | 'brackets' | 'none'
@@ -304,7 +304,7 @@ export class Hud {
   /** Puts something into the stack where it belongs just now. */
   private lodge(i: Item) {
     const c = this.corner(i.want!), seam = !this.player && this.g.render.rigs.length > 1, at: Spot = i.el.matches('.ui-goal') && !seam ? 'goal' : seam && i.el.matches('.ui-map') && this.g.render.rigs.length > 2 ? 'center' /* where all four meet */ : c; if (at === i.at) return
-    i.at = at; const s = this.stack(at); if (at.startsWith('bottom')) s.insertBefore(i.el, s.firstChild); else s.appendChild(i.el); i.el.classList.toggle('ui-flip', c.endsWith('right'))
+    i.at = at; const s = this.stack(at), P = this.player, whose = P && this.g.render.rigs.length < 2 && this.g.players.length > 1 ? P : undefined; s.classList.toggle('ui-whose', !!whose); if (whose) { s.dataset.who = inTheirs(whose.name); s.style.setProperty('--own', whose.color) } /* several people on one picture: whose corner is it? */ if (at.startsWith('bottom')) s.insertBefore(i.el, s.firstChild); else s.appendChild(i.el); i.el.classList.toggle('ui-flip', c.endsWith('right'))
   }
   /** What can be done without where there is no room for all: the map first, the health and the boss last. */ private weight(i: Item) { const at = ['ui-map', 'ui-text', 'ui-count', 'ui-html', 'ui-slots', 'ui-goal', 'ui-timer', 'ui-bar'].findIndex((c) => i.el.classList.contains(c)); return at < 0 || i.el.classList.contains('ui-boss') ? 9 : at }
   /** @internal what this display has no room for, by name */ get left(): string[] { return [...this.items].filter(([, i]) => i.el.classList.contains('ui-thin')).map(([id]) => id) }
