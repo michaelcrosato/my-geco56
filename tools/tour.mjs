@@ -69,7 +69,7 @@ export async function tour(args, flags) {
     } },
     // Menus that the game has made itself: every screen that somebody finds who presses all there is.
     ...(menu.own ? [{ device, async run(s) {
-      const r = await s.pilot(`async (t, g) => { const seen = new Set(), found = window.__own = []; let first = ${menu.title}; await window.__gecoThrough({ seconds: 80, cards: 2, each: async (name) => { if (first || seen.has(name) || seen.size > 11) { first = false; return } seen.add(name); await t.shot('menu: ' + name); found.push([name, window.__gecoAudit().out]) } }) }`, { limit: 100 })
+      const r = await s.pilot(`async (t, g) => { const seen = new Set(), found = window.__own = []; let first = ${menu.title}; await window.__gecoThrough({ seconds: 80, each: async (name) => { if (first || seen.has(name) || seen.size > 11) { first = false; return } seen.add(name); await t.shot('menu: ' + name); found.push([name, window.__gecoAudit().out]) } }) }`, { limit: 100 })
       if (r.error) all.push({ level: 'error', text: stopped(r.error).join('\n') }); for (const [name, out] of await s.page.evaluate(() => window.__own ?? []).catch(() => [])) for (const x of out) { const [t, fix] = x.split('|'); if (!notes.has(t)) notes.set(t, `the screen "${name}"${list.length > 1 ? ` on ${device}` : ''}: ${t}\n  Fix: ${fix}`) }
     } }] : []),
     ...levels.map(({ scene, params }) => ({ device, tool: { scene, params }, async run(s) {

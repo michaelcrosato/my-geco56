@@ -69,6 +69,8 @@
     const g0 = G(), engine = g0.config.menu !== false; if (engine && !late()) for (const [name, go] of [['Pause', async () => { await run(0.5); await H().key('Escape', 0.05) }], ['Won', async () => { G().win({ stars: 2 }); await run(5) }], ['Lost', async () => { G().lose(); await run(5) }]]) {
       const open = async () => { await window.__gecoStart('play', {}); await calm(); await go(); await calm(); const { top } = screen(); return !!top }; if (late()) { out.left.push(name); continue } if (!await open()) { errors(name); continue } errors(name); const { mark } = screen(); await visit([name], async () => await open() && screen().mark === mark, 1)
     }
+    // With menus of its own that begin on a title of its own: whatever a round shows, its pause above all.
+    if (!engine && titled && !late()) { const begin = async () => { await window.__gecoStart('play', {}); await calm() }; await begin(); const { mark } = screen(); await visit(['Play'], async () => { await begin(); return screen().mark === mark }, 1) }
     await H().free(); return { ...out, screens: [...new Set(out.screens)], left: [...new Set(out.left)], bad: out.bad.sort((a, b) => +b.error - +a.error), seconds: (performance.now() - t0) / 1000 }
   }
 })()
