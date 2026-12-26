@@ -14,7 +14,7 @@ import { compile, type BookInfo, type FxLayerOptions, type FxRecipeOptions, type
 import type { Decals } from './decals'
 import type { Bends } from './bend'
 import type { Ribbons, Trail } from './ribbons'
-import { Swarm, type Throw } from './swarm'
+import { FALLS, Swarm, type Fall, type Throw } from './swarm'
 import type { Sound } from '../audio/mixer'
 
 export interface FxOptions {
@@ -78,7 +78,7 @@ export class Effects {
   /** Effects the game defined, until their length was checked. */ private mine = new Set<string>(); private ready = new Map<string, { layers: Layer[]; color: Color }>(); private slots: boolean[] = []; private shapes = new WeakMap<object, Shape>(); private last = 0; private owe = 0; private edition = 0; readonly books = new Map<string, BookInfo>()
   constructor(readonly g: Game, shared: FxUniforms, cap: number) {
     this.particles = new Particles(cap, shared)
-    this.bits = new Bits(g, (...a) => this.scatter(...a)); this.swarm = new Swarm(g.render.gpu, shared, this.particles.tab, () => g.render.quality.swarm)
+    this.bits = new Bits(g, (...a) => this.scatter(...a)); this.swarm = new Swarm(g.render.gpu, shared, this.particles.tab, () => g.render.quality.swarm, (e) => this.shapeOf(e).box)
   }
   /** Multiplies how many particles there are. */
   get plenty() { return { low: 0.45, medium: 0.7, high: 1, ultra: 1.2 }[this.g.render.quality.name] ?? 1 }
@@ -102,7 +102,7 @@ export class Effects {
     const key = `${name}|${cartoon ? 't' : ''}${card ? 'c' : ''}|${hex}`; let x = this.ready.get(key)
     if (!x) {
       // Endless new colours would fill the table: then everything in the air goes, and the table is filled afresh by what still runs.
-      if (this.particles.rows > MAX_ROWS - 80) { this.particles.clear(); this.particles.rows = 0; this.particles.sheds.length = 0; this.ready.clear(); this.edition++ }
+      if (this.particles.rows > MAX_ROWS - 80) { this.particles.clear(); this.particles.rows = 0; this.particles.sheds.length = 0; this.swarm.clear(); this.ready.clear(); this.edition++ }
       const main = toColor(r.color ?? '#ffffff', new Color()), parts = this.particles
       const layers = (toon ? r.toon! : r.layers).map((o, i) => compile(o, main, color, { addRow: (v, m) => parts.addRow(v, m), flipbook: (n) => this.books.get(n), flipbooks: () => [...new Set([...this.books.keys(), ...(this.g.tool.catalog?.flipbook ?? [])])], cartoon, card }, `effect "${name}" layer ${i + 1}`))
       const link = (l: Layer) => { for (const [k, subs] of [[M.trail, l.trail], [M.end, l.end], [M.land, l.land]] as const) if (subs) { subs.forEach(link); const n = parts.sheds.push({ rate: subs[0].swarm ? Math.min(OFTEN, subs[0].rate) : (subs[0].o.rate ?? 12) * this.plenty, fn: (px, py, pz, vx, vy, vz, em, scale) => { for (const s of subs) this.scatter(s, px, py, pz, vx, vy, vz, em, scale, k !== M.trail) } }); for (const row of l.rows) parts.motion[row * PH + k] = n } }
@@ -113,6 +113,11 @@ export class Effects {
 
   private styled(e: Effect) { const x = this.make(e.name, e._o.color !== undefined ? toColor(e._o.color, new Color()) : null); e._layers = x.layers; e._edition = this.edition; return x }
 
+  private readonly falls: { f: Fall; name: string; color: Color | null; edition: number }[] = []
+  /** Has the card let a swarm fall around everybody who looks: rain, snow, leaves. Nothing if it cannot, or not yet. */
+  fall(name: string, o: Omit<Fall, 'L'>, color: Color | null = null): Fall | undefined { const { layers } = this.make(name, color); if (!layers[0].swarm) return; const f = { ...o, L: layers[0], n: o.n * this.many }; this.swarm.fall(f); this.falls.push({ f, name, color, edition: this.edition }); return f }
+  /** It stops falling. */
+  dry(f: Fall) { this.swarm.stop(f); const i = this.falls.findIndex((x) => x.f === f); if (i >= 0) this.falls.splice(i, 1) }
   /** Starts an effect. Nothing here may touch the rules of the game, so it only takes notes; the rest happens before the next drawing. */
   play(name: string, at: Place | Entity, o: FxOptions = {}): Effect {
     if (!this.recipes.has(name) && Object.hasOwn(ALSO, name)) name = ALSO[name]
@@ -171,7 +176,7 @@ export class Effects {
     const g = this.g, r = e._r, x = this.styled(e)
     e._born = true; e._lightColor.copy(x.color); e._owed = x.layers.map((l) => l.rate < 4 || l.o.even ? 1 : fxRng.next())
     const tail = (l: Layer): number => l.delay[1] + (l.o.decal ? 0.5 : l.life[1] * 1.6) + Math.max(0, ...[l.end, l.trail, l.land].flatMap((x) => x ? x.map(tail) : [])); e._tail = Math.max(0.1, ...x.layers.map(tail)) * Math.max(1, e.scale ** 0.3)
-    if (e._on || e._to || x.layers.some((l) => l.o.orbit || l.o.stick)) { let i = 1; while (i < MAX_EMITTERS && this.slots[i]) i++; if (i < MAX_EMITTERS) { this.slots[i] = true; e._slot = i; const m = this.particles.em, k = i * EM; m.fill(0, k, k + EM); m[k + 3] = 1; m[k + 4] = e.pos.x; m[k + 5] = e.pos.y; m[k + 6] = e.pos.z; m[k + 11] = e.dir.x; m[k + 12] = e.dir.y; m[k + 13] = e.dir.z } }
+    if (e._on || e._to || x.layers.some((l) => l.o.orbit || l.o.stick)) { let i = 1; const most = MAX_EMITTERS - FALLS; while (i < most && this.slots[i]) i++; if (i < most) { this.slots[i] = true; e._slot = i; const m = this.particles.em, k = i * EM; m.fill(0, k, k + EM); m[k + 3] = 1; m[k + 4] = e.pos.x; m[k + 5] = e.pos.y; m[k + 6] = e.pos.z; m[k + 11] = e.dir.x; m[k + 12] = e.dir.y; m[k + 13] = e.dir.z } }
     if (e._loop && !x.layers.some((l) => l.rate)) e._next = e._beat = Math.max(0.3, ...x.layers.map((l) => l.o.decal ? 0 : l.delay[1] + l.life[1])) // a burst that is kept going comes again and again
     // A blow lands on the side of a body that the camera sees, not inside it.
     if (e._from && !e._on && r.where !== 'feet' && r.where !== 'head') { const b = e._body!.box, wide = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * 0.5; _a.copy(this.eye(e.pos)).sub(e.pos); _a.y *= 0.4; const l = _a.length(); if (l > wide * 2) e.pos.addScaledVector(_a, wide * 0.95 / l); e._last.copy(e.pos) }
@@ -180,7 +185,7 @@ export class Effects {
     const li = r.light; if (li && e._o.light !== false) { const l = e._lamp = g.light({ pos: [e.pos.x, e.pos.y + (li.h ?? 0.4) * e.scale, e.pos.z], color: e._o.color ?? li.color ?? r.color ?? '#ffffff', power: 0, range: (li.range ?? 8) * e.scale ** 0.6, flicker: e._loop ? 0.5 : 0 }); l._level = 1; l._looks = true; e._lit = (li.power ?? 2) * Math.min(3, e.scale ** 0.8) }
     const shake = e._o.shake === false ? 0 : e._o.shake ?? (r.shake || 0) * Math.min(1.6, e.scale ** 0.5); if (shake) this.shake(shake, e.pos)
     const sound = e._o.sfx === false ? undefined : e._o.sfx ?? r.sfx; if (sound && (away < 90 || this.goes(sound, e) /* somebody may come near */)) this.sound(sound, e)
-    if (r.bend) this.bends.add(e.pos, r.bend * e.scale, 0.42 * e.scale ** 0.3)
+    if (r.bend) { this.bends.add(e.pos, r.bend * e.scale, 0.42 * e.scale ** 0.3); this.swarm.blast(e.pos, 1.8 * r.bend * e.scale) }
   }
   /** Lines of rushing air around the edge of the view. */
   streaks(dt: number, amount: number) {
@@ -207,6 +212,7 @@ export class Effects {
   frame(real: number, freeze: boolean) { return this.advance(Math.max(this.clockwork(), freeze ? real * 0.35 : 0)) }
   private advance(dt: number) {
     const g = this.g, em = this.particles.em, { swarm } = this, card = this.wanted && swarm.ready; if (card !== this.card) { this.card = card; this.edition++ } swarm.frame(dt)
+    for (const x of this.falls) if (x.edition !== this.edition) { const { layers: [L] } = this.make(x.name, x.color); x.edition = this.edition; if (L.swarm && L !== x.f.L) { x.f.L = L; swarm.stop(x.f, true) } }
     for (let n = 0; n < this.live.length; n++) {
       const e = this.live[n]; if (!e._born) this.begin(e); else if (e._edition !== this.edition) this.styled(e)
       const on = e._on, k = e._slot * EM
@@ -267,6 +273,10 @@ export class Effects {
   private hurl(L: Layer, e: Effect, n: number, wide = 0, warm = false) {
     const s = e.scale, box = L.o.shape === 'body' ? e._body?.box : undefined, ground = Number.isNaN(e._floor) ? -1e5 : e._floor, water = this.waterAt(e.pos), wet = water > ground, t: Throw = { L, n, from: wide ? e._last : e.pos, to: e.pos, dir: e.dir, scale: s, floor: wet ? water : ground, wet, em: e._slot, wide, warm }
     if (box) { const low = box.min.y - e._offset.y; t.from = _c.copy(t.from); t.to = _d.copy(t.to); t.from.y += low; t.to.y += low; t.r = Math.min(box.max.x - box.min.x, box.max.z - box.min.z) * 0.5 / s; t.h = (box.max.y - box.min.y) / s } this.swarm.throw(t)
+  }
+  /** Throws some of a swarm at once, for whoever does so in picture after picture, as wheels do: without an effect of its own each time. Says whether the card could; if not, show something simpler. */
+  toss(name: string, n: number, at: Vector3, o: { dir?: Vector3; vel?: Vector3; color?: Color; scale?: number; /** Height of the ground. */ floor?: number } = {}): boolean {
+    const { layers: [L] } = this.make(name, o.color ?? null); if (!L.swarm) return false; this.swarm.throw({ L, n: Math.max(1, n * this.many), from: at, to: at, dir: o.dir ?? UP, vel: o.vel, scale: o.scale ?? 1, floor: o.floor ?? -1e5 }); return true
   }
   /** The height of water just above or below a place, or nothing. */
   private waterAt(p: Vector3) { const y = this.g.water?.height(p.x, p.z) ?? NaN; return Math.abs(p.y - y) < 3 ? y : -Infinity }

@@ -3,7 +3,7 @@
 // a car. They bounce off it, slide, lie there or burst, as their recipe says. Beside the picture and behind things they know only the height of the ground where they began. The same shader lights each of them once
 // and writes down where its four corners lie, so drawing them is cheap. Particles whose order matters, such as smoke and fire, stay with the processor (particles.ts).
 // They live in blocks of 64. The processor knows how long everything lasts, so it hands out blocks and takes them back without ever asking the card, and only blocks in which something may be alive cost anything.
-import { BufferAttribute, CustomBlending, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, OneFactor, OneMinusSrcAlphaFactor, UnsignedIntType, Vector3, Vector4, ZeroFactor, type Texture } from 'three'
+import { BufferAttribute, CustomBlending, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, OneFactor, OneMinusSrcAlphaFactor, UnsignedIntType, Vector3, Vector4, ZeroFactor, type Box3, type Camera, type Texture } from 'three'
 import type { Entity } from '../core/entity'
 import { clamp, fxRng } from '../core/math'
 import type { Gpu } from '../gpu/gpu'
@@ -19,11 +19,12 @@ export const LOOKS = { dot: 0, streak: 1, drop: 2, leaf: 3, petal: 4, paper: 5, 
 const SHAPES: Record<string, number> = { ball: 0, shell: 1, disc: 2, ring: 3, line: 4, box: 5, body: 5 }, GOES: Record<string, number> = { out: 0, any: 1, in: 2, flat: 3, dir: 4, up: 4 }
 /** Bytes of a bit, words of what is drawn of it, numbers of a throw, and how many share a block. */
 const BIT = 48, WORDS = 10, JOB = 36, BLOCK = 64
-/** As many owners as there are emitters (particles.ts), and numbers of each. */ const OWNERS = 256, OWN = 16
+/** As many owners as there are emitters (particles.ts), and numbers of each. The last of them stand for what falls around the eyes. */ const OWNERS = 256, OWN = 16
+export const FALLS = 32
 
 part('swarm', /* wgsl */`
 #include maths
-/// One of them. life: at that age it is over. size: below 0 over water, which stops it though it hides nothing. floor: the height of the ground where nobody sees any, or of that water. turn: how far round it is. what: its row in the table, whose it is, what it does just now, a number of chance.
+/// One of them. life: at that age it is over. size: below 0 over water, which stops it though it hides nothing. floor: the height of the ground where nobody sees any, or of that water; 1e6: it lies where the map of the roofs says, which knows heights only roughly, and has to be set down on what is seen. turn: how far round it is. what: its row in the table, whose it is, what it does just now, a number of chance.
 struct Bit { at: vec3f, age: f32, vel: vec3f, life: f32, size: f32, floor: f32, turn: f32, what: u32 }
 const FLIES = 0u; const LIES = 1u; const RINGS = 2u; const NEW = 3u;
 fn rowOf(w: u32) -> i32 { return i32(w & 1023u); }
@@ -63,7 +64,9 @@ struct Job { start: vec4f, goal: vec4f, way: vec4f, carry: vec4f, room: vec4f, s
   else { let e = select(way, vec3f(0, 1, 0), J.time.w > 0.0); let E = across(e); let z = mix(cos(J.way.w * 0.5), 1.0, c.x); let q = sqrt(max(1.0 - z * z, 0.0)); v = e * z + (E[0] * cos(c.y * 2.0 * PI) + E[1] * sin(c.y * 2.0 * PI)) * q; }
   v = v * speed + J.carry.xyz; v.y += mix(J.speed.z, J.speed.w, c.z);
   // What was in the air before the first picture has come some way already.
-  let age = J.time.x + early - mix(J.life.z, J.life.w, c.w); if (age > 0.0) { let t = select(age, (1.0 - exp(-drag * age)) / max(drag, 1e-4), drag > 0.0); at += v * t; at.y -= 0.5 * falls * t * t; if (lands) { at.y = max(at.y, J.room.w + 0.02); } }
+  let age = J.time.x + early - mix(J.life.z, J.life.w, c.w); if (age > 0.0) {
+    let brakes = drag > 0.01; let t = select(age, (1.0 - exp(-drag * age)) / max(drag, 0.01), brakes); at += v * t; at.y -= falls * select(0.5 * age * age, (age - t) / max(drag, 0.01), brakes); v *= 1.0 - select(0.0, drag * t, brakes); v.y -= falls * t; if (lands) { at.y = max(at.y, J.room.w + 0.02); }
+  }
   bits[i] = Bit(at, age, v, life, size * (1.0 - J.carry.w + 2.0 * J.carry.w * d.x) * select(1.0, -1.0, (J.what.z & 16384u) > 0u), J.room.w, d.y * 2.0 * PI, row | ((J.what.z & 4095u) << 10u) | (select(FLIES, NEW, (J.what.z & 8192u) > 0u) << 22u) | (u32(d.z * 255.99) << 24u));
 }`
 
@@ -71,21 +74,23 @@ struct Job { start: vec4f, goal: vec4f, way: vec4f, carry: vec4f, room: vec4f, s
 const FLY = /* wgsl */`#include afloat, eyespace, swarm
 /// Swirling air that nowhere piles up: sums of sines.
 fn whirl(p: vec3f, fine: f32) -> vec3f { let q = p * fine + g.time * vec3f(0.5, -0.9, 0.4); let r = q.zxy * 2.13 + 1.7; return 0.45 * vec3f(sin(q.z) + cos(q.y), sin(q.x) + cos(q.z), sin(q.y) + cos(q.x)) + 0.3 * vec3f(sin(r.z) + cos(r.y), sin(r.x) + cos(r.z), sin(r.y) + cos(r.x)); }
-/// How fast the air goes at a place: the wind in its gusts, of which each kind takes its share, and what is dragged along by whoever runs or drives by, longer behind them than before.
+/// How fast the air goes at a place: the wind in its gusts, of which each kind takes its share, what is dragged along by whoever runs or drives by, longer behind them than before, and blasts, which push everything away.
 fn airAround(p: vec3f, share: f32) -> vec3f {
   let ph = dot(p.xz, vec2f(0.13, 0.17)); let gust = 0.75 + 0.45 * sin(g.time * 0.7 * g.wind.w + ph) * sin(g.time * 0.31 * g.wind.w + ph * 2.3); var v = vec3f(g.wind.x, 0, g.wind.y) * (g.wind.z * 2.4 * gust * share);
   for (var i = 0; i < 8; i++) {
-    let c = m.who[i * 2]; if (c.w <= 0.0) { break; } let by = m.who[i * 2 + 1]; let fast = length(by.xyz); var q = p - c.xyz; let to = by.xyz / max(fast, 1e-3); q -= to * min(dot(q, to), 0.0) * (1.0 - 1.0 / (1.0 + fast * 0.12));
-    q /= vec3f(c.w, by.w, c.w) * 1.5 + 0.2; let k = max(1.0 - dot(q, q), 0.0); if (k > 0.0) { v += (by.xyz * 0.75 + (whirl(p, 2.6) + vec3f(0, 0.45, 0) + normalize(q + 1e-4) * 0.3) * fast * 0.6) * k; }
+    let c = m.who[i * 2]; if (c.w <= 0.0) { break; } let by = m.who[i * 2 + 1]; if (by.w < 0.0) { let d = p - c.xyz; let far = length(d); v += (d / max(far, 0.1) + vec3f(0, 0.4, 0)) * (-by.w * pow2(saturate(1.0 - far / c.w))); continue; } let fast = length(by.xyz); var q = p - c.xyz; let to = by.xyz / max(fast, 1e-3); q -= to * min(dot(q, to), 0.0) * (1.0 - 1.0 / (1.0 + fast * 0.2));
+    q /= vec3f(c.w, by.w, c.w) * 1.25 + 0.3; let k = max(1.0 - dot(q, q), 0.0); if (k > 0.0) { v += (by.xyz * 0.75 + (whirl(p, 2.6) + vec3f(0, 0.45, 0) + normalize(q + 1e-4) * 0.3) * fast * 0.6) * k; }
   } return v;
 }
+/// How high things reach at a place, as the map of the roofs knows it: one height for each of its squares, for between the edge of a roof and the street there is nothing to land on.
+fn topAt(p: vec2f) -> f32 { let n = vec2f(textureDimensions(roofMap)); return g.roofBox.w + textureLoad(roofMap, vec2i(clamp((p - g.roofBox.xy) * g.roofBox.z + 0.5, vec2f(0), vec2f(0.999)) * n), 0).b; }
 /// What stops something on its way: which way that faces, and how deep the place lies in it already. Below 0: nothing does.
 struct Stop { n: vec3f, deep: f32 }
 const FREE = Stop(vec3f(0), -1.0);
 /// The middle of the pixel where a place is seen.
 fn pixelOf(c: vec4f) -> vec2f { return (floor((c.xy / c.w * vec2f(0.5, -0.5) + 0.5) * g.size) + 0.5) * g.texel; }
 fn stopped(was: vec3f, at: vec3f, r: f32, ground: f32, high: bool, wet: bool) -> Stop {
-  let k = g.soft.w; if (wet && at.y < ground + r && was.y > ground - 0.3 * k) { return Stop(vec3f(0, 1, 0), ground + r - at.y); } let c = g.viewProj * vec4f(at, 1); if (c.w > 0.02 && all(abs(c.xy) < vec2f(c.w))) {
+  let k = g.soft.w; let sea = select(ground, g.tide.x, high && g.tide.y > 0.0); if ((wet || (high && g.tide.y > 0.0)) && at.y < sea + r && was.y > sea - 0.3 * k) { return Stop(vec3f(0, 1, 0), sea + r - at.y); } let c = g.viewProj * vec4f(at, 1); if (c.w > 0.02 && all(abs(c.xy) < vec2f(c.w))) {
     let uv = pixelOf(c); let z = behindDepth(uv); if (c.w < z - k - 0.1 * z) { return FREE; } // all that is seen there lies well behind it
     if (c.w < z + 1.5 * k) {
       // a point of what is seen there, and which way it faces, by whichever neighbours are nearer to it
@@ -95,7 +100,7 @@ fn stopped(was: vec3f, at: vec3f, r: f32, ground: f32, high: bool, wet: bool) ->
     }
   }
   // Hidden or beside the picture. What falls everywhere knows the roofs as well.
-  var low = ground; if (high && roofRim(at.xz) > 0.5) { low = max(low, g.roofBox.w + roofAt(at.xz).b); } low += r; if (at.y < low && (high || was.y > low - 0.3 * k)) { return Stop(vec3f(0, 1, 0), low - at.y); } return FREE;
+  var low = ground; if (high && roofRim(at.xz) > 0.5) { low = max(low, topAt(at.xz)); } low += r; if (at.y < low && (high || was.y > low - 0.3 * k)) { return Stop(vec3f(0, 1, 0), low - at.y); } return FREE;
 }
 /// Is there still something below what lies here? Only what is seen can say no.
 fn held(at: vec3f, r: f32) -> bool {
@@ -107,35 +112,38 @@ fn tumble(a: vec3f) -> mat3x3f { let s = sin(a); let c = cos(a); return mat3x3f(
   let i = blocks[group.x] * ${BLOCK}u + one; let to = (group.x * ${BLOCK}u + one) * ${WORDS}u; var b = bits[i]; shown[to + 3u] = 0u; shown[to + 4u] = 0u; shown[to + 5u] = 0u; // all corners in one place: nobody sees it
   let own = ownerOf(b.what); let E0 = owners[own * 4u]; let E1 = owners[own * 4u + 1u]; let E2 = owners[own * 4u + 2u]; let E3 = owners[own * 4u + 3u]; let high = E1.w > 1.5; let deal = u32(m.deal);
   if (own > 0u && u32(E2.w) != roundOf(b.what)) { return; } // its effect was put out, and somebody else has its place
-  if (b.age >= b.life && (!high || m.pace.x <= 0.0)) { return; }
+  // What falls around an eye belongs to its picture. All else moves on in the first one; the others only look whether it meets something that they see.
+  let mine = !high || u32(E3.z) == u32(m.view); let only = m.pace.x <= 0.0 && !high; var left = select(m.pace.x, select(0.0, clamp(max(m.pace.x, m.pace.y), E0.x, 1.5), mine && m.pace.x + m.pace.y > 0.0), high); if (b.age >= b.life && (!high || left <= 0.0)) { return; }
   let row = rowOf(b.what); let A = style(41, row); let B = style(42, row); let C = style(43, row); let D = style(44, row); let look = u32(C.w + 0.5); let ends = u32(B.y + 0.5); let lot = dice(i, b.what >> 24u); let size = abs(b.size); let wet = b.size < 0.0; let r = D.x * size;
-  // time that has to go by
-  var left = select(m.pace.x, clamp(m.pace.x, E0.x, 1.5), high); if (b.age < 0.0) { let w = min(-b.age, left); b.age += w; left -= w; }
-  let steps = i32(clamp(ceil(left / 0.02 - 0.01), 0.0, m.pace.z)); let dt = left / max(f32(steps), 1.0);
+  if (b.age < 0.0) { let w = min(-b.age, left); b.age += w; left -= w; } // it waits
+  let steps = select(i32(clamp(ceil(left / 0.02 - 0.01), 0.0, m.pace.z)), 1, only && m.pace.y > 0.0 && b.age >= 0.0); let dt = left / max(f32(steps), 1.0);
   for (var k = 0; k < steps; k++) {
-    let q = dice(i, deal + u32(k)); if (b.age >= b.life) { // it is over: only what falls everywhere begins anew, on top
-      if (!high || lot.x >= E3.w) { break; } b.at = E1.xyz + E2.xyz * vec3f(q.x - 0.5, 0.5 - 0.1 * q.y, q.z - 0.5); b.vel = vec3f(0, -A.y / max(A.x, 0.05), 0) + airAround(b.at, A.z); b.age = 0.0; b.life = E3.x + E3.y * q.w; b.what = doing(b.what, NEW);
+    let q = dice(i, deal + u32(k)); if (b.age < 0.0) { b.age += dt; continue; } if (b.age >= b.life) { // it is over: only what falls everywhere begins anew, on top
+      if (!high || lot.x >= E3.w) { break; } b.at = E1.xyz + E2.xyz * vec3f(q.x - 0.5, 0.5 - 0.1 * q.y, q.z - 0.5); b.vel = vec3f(0, -A.y / max(A.x, 0.05), 0) + airAround(b.at, A.z); b.age = 0.0; b.life = E3.x + E3.y * q.w; if (openAt(b.at) < 0.5) { b.age = b.life; } b.what = doing(b.what, FLIES);
     }
-    if (doesOf(b.what) == NEW) { b.what = doing(b.what, FLIES); if (openAt(b.at) < 0.5) { b.age = b.life; continue; } } // nothing begins under a roof
-    let does = doesOf(b.what); if (!high || does != FLIES) { b.age += dt; if (b.age >= b.life) { continue; } } let was = b.at; if (!high) { b.at += E0.xyz * (B.z * dt / max(m.pace.x, 1e-4)); } if (does == RINGS) { continue; }
+    if (doesOf(b.what) == NEW) { // the first of them are where they would be if it had gone on for a while: many lie, and what would begin in the ground or under a roof comes later, but not all at once
+      let falls = 0.6 * E2.y * A.x / max(A.y, 0.05); b.what = doing(b.what, FLIES); if (lot.x >= E3.w) { b.age = b.life; continue; } if (ends == ${LANDS.lie}u && roofRim(b.at.xz) > 0.5 && lot.y * (falls + E3.x + 0.5 * E3.y) > falls) { b.at.y = topAt(b.at.xz) + r; b.vel = vec3f(0, 1, 0); b.floor = 1e6; b.age = q.x * b.life; b.what = doing(b.what, LIES); }
+      else if (openAt(b.at) < 0.5) { b.life = 0.0; b.age = -q.w * falls; continue; }
+    }
+    let does = doesOf(b.what); if (!high || does != FLIES) { b.age += dt; if (b.age >= b.life) { continue; } } var was = b.at; if (!high && !only) { b.at += E0.xyz * (B.z * dt / m.pace.x); } if (does == RINGS || (only && does == LIES)) { continue; }
     if (does == LIES) { // until the air takes it up again, or what is below it goes away
+      if (b.floor > 1e5 && k == 0) { let S = stopped(b.at + vec3f(0, 0.5 * g.soft.w, 0), b.at, r, -1e9, false, false); if (S.deep > 0.0) { b.at += S.n * S.deep; b.vel = S.n; b.floor = -1e5; } else if (behindDepth(pixelOf(g.viewProj * vec4f(b.at, 1))) > dot(b.at - g.eye, g.look)) { b.floor = -1e5; } continue; }
       if (D.z <= 0.0 && k > 0) { continue; } let v = airAround(b.at, 0.6); let hard = D.z > 0.0 && dot(v, v) > pow2(D.z * (0.7 + 0.7 * lot.y)); if (!hard && ((i + deal) % 8u != 0u || k > 0 || ends == ${LANDS.stain}u || held(b.at, r))) { continue; }
       b.vel = select(vec3f(0), v * (0.35 + 0.5 * q.x) + vec3f(0, length(v) * (0.15 + 0.4 * q.y), 0), hard); b.at.y += r + 0.02; b.what = doing(b.what, FLIES); if (high) { b.age = 0.0; } continue;
     }
-    var v = b.vel; v.y -= A.y * dt; if (A.w > 0.0) { v += whirl(b.at, D.w) * (A.w * dt); } if (D.y > 0.0) { let t = g.time * (2.1 + 1.7 * lot.x) + lot.y * 40.0; v += vec3f(sin(t) * 5.5, abs(sin(t)) * 1.6, cos(t * 0.83 + lot.z * 9.0) * 5.5) * (D.y * dt); }
+    var v = b.vel; if (only) { was -= v * m.pace.y; } v.y -= A.y * dt; if (A.w > 0.0) { v += whirl(b.at, D.w) * (A.w * dt); } if (D.y > 0.0) { let t = g.time * (2.1 + 1.7 * lot.x) + lot.y * 40.0; v += vec3f(sin(t) * 5.5, abs(sin(t)) * 1.6, cos(t * 0.83 + lot.z * 9.0) * 5.5) * (D.y * dt); }
     v = (v + airAround(b.at, A.z) * (A.x * dt)) / (1.0 + A.x * dt); b.at += v * dt; b.turn += mix(C.y, C.z, lot.z) * select(-1.0, 1.0, lot.w > 0.5) * dt;
     if (B.w != 0.0) { let a = B.w * dt; let c = cos(a); let s = sin(a); let n = E3.xyz; let d = b.at - E1.xyz; b.at = E1.xyz + d * c + cross(n, d) * s + n * (dot(n, d) * (1.0 - c)); v = v * c + cross(n, v) * s + n * (dot(n, v) * (1.0 - c)); }
     if (E1.w == 1.0 && C.x > 0.0) { let t = b.age / b.life; let h = 1.0 - exp(-C.x * t * t * dt / max(0.04, 1.0 - t)); b.at = mix(b.at, E2.xyz, h); v *= 1.0 - h; }
-    b.vel = v; if (ends == 0u) { continue; } let S = stopped(was, b.at, r, b.floor, high, wet); if (S.deep <= 0.0) { continue; } b.at += S.n * S.deep; let into = dot(v, S.n); if (into >= 0.0) { continue; }
+    b.vel = v; if (ends == 0u) { continue; } let S = stopped(was, b.at, r, select(b.floor, -1e9, only), high, wet && !only); if (S.deep <= 0.0) { continue; } b.at += S.n * S.deep; let into = dot(v, S.n); if (into >= 0.0) { continue; }
     let up = S.n.y > 0.45; if (ends == ${LANDS.gone}u || (ends == ${LANDS.ring}u && !up)) { b.age = b.life; } else if (ends == ${LANDS.ring}u) { b.what = doing(b.what, RINGS); b.vel = S.n; b.age = 0.0; b.life = 0.2 + 0.12 * q.x; }
     else if (ends == ${LANDS.stain}u || (ends == ${LANDS.lie}u && up)) { b.what = doing(b.what, LIES); b.vel = S.n; }
     else { // rough ground throws every one of them another way; what hardly jumps any more lies down
       let n = normalize(S.n + anyway(q.x, q.y) * 0.3); v = (v - S.n * into) * 0.8 + n * (-into * B.x * (0.6 + 0.8 * q.z)); b.turn += q.w * 3.0; b.vel = v; if (up && dot(v, v) < 0.35 * g.soft.w && -into < 1.2) { b.what = doing(b.what, LIES); b.vel = S.n; }
     }
   }
-  if (m.pace.y > 0.0 && ends > 0u && doesOf(b.what) == FLIES && b.age >= 0.0) { let S = stopped(b.at - b.vel * m.pace.y, b.at, r, -1e9, false, false); if (S.deep > 0.0) { b.at += S.n * S.deep; b.vel -= S.n * min(dot(b.vel, S.n), 0.0) * (1.0 + B.x); } } // another eye sees another wall
-  if (high && doesOf(b.what) != RINGS) { // the air around an eye goes along with it: who is left behind comes in again before it
-    let q = (b.at - E1.xyz) / E2.xyz + 0.5; if (any(q != saturate(q))) { b.at = E1.xyz + (fract(q) - 0.5) * E2.xyz; if (doesOf(b.what) == LIES && roofRim(b.at.xz) > 0.5) { b.at.y = g.roofBox.w + roofAt(b.at.xz).b + r; } else { b.what = doing(b.what, FLIES); b.age = 0.0; } if (openAt(b.at) < 0.5) { b.age = b.life; } }
+  if (high && mine && doesOf(b.what) != RINGS) { // the air around an eye goes along with it: who is left behind comes in again before it
+    let q = (b.at - E1.xyz) / E2.xyz + 0.5; if (any(q != saturate(q))) { b.at = E1.xyz + (fract(q) - 0.5) * E2.xyz; if (doesOf(b.what) == LIES && roofRim(b.at.xz) > 0.5) { b.at.y = topAt(b.at.xz) + r; b.floor = 1e6; } else { b.what = doing(b.what, FLIES); b.age = 0.0; } if (openAt(b.at) < 0.5) { b.age = b.life; } }
   }
   if (m.pace.x + m.pace.y > 0.0) { bits[i] = b; } if (b.age < 0.0 || b.age >= b.life) { return; }
 
@@ -143,19 +151,20 @@ fn tumble(a: vec3f) -> mat3x3f { let s = sin(a); let c = cos(a); return mat3x3f(
   let does = doesOf(b.what); let mid = dot(b.at - g.eye, g.look); let clip = g.viewProj * vec4f(b.at, 1); let t = select(saturate(b.age / b.life), 0.0, high && does == FLIES) * 15.0; let k = i32(t); let k1 = min(k + 1, 15); let color = mix(style(k, row), style(k1, row), fract(t)); let now = mix(style(16 + k, row), style(16 + k1, row), fract(t));
   let takes = style(33, row); let shape = style(36, row); let more = style(39, row); let w = size * now.x; let long = w * shape.y; var alpha = color.a * select(E0.w, 1.0, own == 0u); if (mid < 0.05 || w <= 0.0 || alpha < 0.004 || any(abs(clip.xy) > vec2f(clip.w * 1.05 + 0.4 + w))) { return; }
   let px = pixelAt(mid); let eye = normalize(g.eye - b.at); var at = b.at; var X: vec3f; var Y: vec3f; var N = vec3f(0, 1, 0); let sheet = look >= ${LOOKS.leaf}u && look <= ${LOOKS.shard}u; let narrow = select(1.0, 0.62, look == ${LOOKS.leaf}u);
-  if (does == RINGS) { let q = b.age / b.life; let s = max(w * 4.0, 0.05) * (0.5 + q); X = normalize(cross(vec3f(0, 1, 0), eye) + 1e-4) * s; Y = vec3f(0, 0.9 * s, 0); at.y += 0.36 * s; alpha *= 1.0 - q * q; }
+  if (does == RINGS) { let q = b.age / b.life; let s = (0.07 + 3.0 * w) * (0.5 + 1.4 * q); X = normalize(cross(vec3f(0, 1, 0), eye) + 1e-4) * s; Y = vec3f(0, 0.9 * s, 0); at.y += 0.36 * s; alpha = min(alpha * 1.8, 0.9) * (1.0 - q * q); }
   else if (does == LIES && (sheet || ends == ${LANDS.stain}u)) { let U = across(b.vel); let s = sin(b.turn); let c = cos(b.turn); N = b.vel; X = (U[0] * c + U[1] * s + N * (lot.x - 0.5) * select(0.0, 0.35, sheet)) * w * narrow; Y = (U[1] * c - U[0] * s) * long; at += eye * 0.012 * g.soft.w + N * w * 0.05; }
   else if (sheet) { let R = tumble(vec3f(b.turn * (0.6 + lot.x), b.turn * (0.4 + lot.y) + lot.z * 6.3, b.turn * 0.7 + lot.w * 6.3)); X = R[0] * w * narrow; Y = R[1] * long; N = R[2]; }
   else if (look == ${LOOKS.streak}u || look == ${LOOKS.rain}u || look == ${LOOKS.drop}u) {
     let fast = select(length(b.vel), 0.0, does == LIES); let d = select(across(eye)[0], b.vel / max(fast, 1e-3), fast > 0.05); let tail = fast * select(min(shape.x, max(b.age, 0.004)), shape.x, high); let side = cross(d, eye); let l = length(side); X = select(g.toWorld[0].xyz, side / max(l, 1e-3), l > 0.02) * w; Y = d * (long + tail); at -= d * tail * 0.5;
   } else { let c = cos(b.turn); let s = sin(b.turn); let R = g.toWorld[0].xyz; let U = g.toWorld[1].xyz; X = (R * c + U * s) * w; Y = (U * c - R * s) * long; }
+  if (shape.z > 0.0) { at += eye * min(shape.z, 0.5 * mid); }
   // What is thinner than two pixels would come and go: it is drawn wider and fainter instead, with as much light in all.
-  let wide = length(X); let tall = length(Y); let least = px * select(2.4, 1.8, sheet); if (wide < least) { X *= least / wide; alpha *= wide / least; } if (tall < least) { Y *= least / tall; alpha *= tall / least; }
-  alpha *= smoothstep(0.12, 0.3 + min(w, 1.0) * 0.6, mid); if (shape.z < 0.0) { alpha *= smoothstep(-0.4 * shape.z, -shape.z, mid); } if (alpha < 0.004) { return; }
+  let wide = length(X); let tall = length(Y); let least = px * select(select(2.4, 2.0, look == ${LOOKS.rain}u), 1.8, sheet); if (wide < least) { X *= least / wide; alpha *= wide / least; } if (tall < least) { Y *= least / tall; alpha *= tall / least; }
+  alpha *= smoothstep(0.12, 0.3 + min(w, 1.0) * 0.6, mid); if (shape.z < 0.0) { alpha *= smoothstep(-0.4 * shape.z, -shape.z, mid); } if (high) { let q = abs(b.at.xz - E1.xz) / E2.xz; alpha *= smoothstep(0.5, 0.38, max(q.x, q.y)); } if (alpha < 0.004) { return; }
   var light = vec3f(1); if (takes.x + more.w > 0.0) {
     if (dot(N, eye) < 0.0) { N = -N; } var ways: mat3x3f; let lamps = lampsOn(b.at, w, clip, mid, &ways); let sun = g.sunColor * sunOn(b.at, mid);
     if (sheet) { let l = dot(N, g.sunDir); let toLamps = vec3f(dot(N, ways[0]), dot(N, ways[1]), dot(N, ways[2])); light = skyUnder(skyOn(N), b.at) + sun * (max(l, 0.0) + 0.45 * max(-l, 0.0)) + lamps * 0.3 + max(toLamps, vec3f(0)) + 0.45 * max(-toLamps, vec3f(0)); }
-    else { light = skyUnder((skyOn(vec3f(0, 1, 0)) + skyOn(vec3f(eye.x, 1e-3, eye.z))) * 0.5, b.at) + sun * (0.45 + 1.4 * more.z * pow4(saturate(-dot(eye, g.sunDir)))) + lamps * 0.8; } // what is clear shines against the sun
+    else { light = skyUnder((skyOn(vec3f(0, 1, 0)) + skyOn(vec3f(eye.x, 1e-3, eye.z))) * 0.5, b.at) + sun * (0.45 + 1.4 * more.z * pow4(saturate(-dot(eye, g.sunDir)))) + lamps * (0.8 + 1.6 * more.z); } // what is clear shines against the sun
   }
   let c = color.rgb * (0.88 + 0.24 * lot.x) * (light * takes.x + now.z * mix(vec3f(1), light, more.w));
   shown[to] = bitcast<u32>(at.x); shown[to + 1u] = bitcast<u32>(at.y); shown[to + 2u] = bitcast<u32>(at.z); shown[to + 3u] = pack2x16float(X.xy); shown[to + 4u] = pack2x16float(vec2f(X.z, Y.x)); shown[to + 5u] = pack2x16float(Y.yz); shown[to + 6u] = pack2x16float(c.rg); shown[to + 7u] = pack2x16float(vec2f(c.b, min(alpha, 1.0)));
@@ -208,14 +217,14 @@ export interface Fall { L: Layer; n: number; /** Metres that it fills around the
 const _v = new Vector3(), UP = new Vector3(0, 1, 0), HOME = new Vector3()
 export class Swarm {
   readonly mesh: Mesh<InstancedBufferGeometry, Shader>
-  /** Seconds that have gone by for effects, and up to when the card has followed. */ private clock = 0; private done = 0; /** No view has asked yet in this picture. */ private first = true; private last = 0
+  /** Seconds that have gone by for effects, and up to when the card has followed. */ private clock = 0; private done = 0; /** No view has asked yet in this picture. */ private first = true; private last = 0; private view = 0
   private jobs = new Float32Array(JOB * 64); private words = new Uint32Array(this.jobs.buffer); private n = 0; private told: { at: number; ends: number; n: number; fall: number }[] = []
   /** Until when somebody in each block may be alive, and which fall it belongs to. */ private ends = new Float64Array(0); private kept = new Uint8Array(0); /** The block that is being filled, for lives of each length, and how full it is. */ private open: [block: number, full: number][] = []; private near = 0
   private segs = new Uint32Array(4 * 256); private blocks = new Uint32Array(0); private live = 0
   /** What every owner did since the card last followed: see E0 to E3 in FLY. */ private own = new Float32Array(OWNERS * OWN); private rounds = new Uint8Array(OWNERS)
   private bear?: Work; private flies?: Work; private on: Partial<Record<'bits' | 'shown' | 'blocks' | 'owners' | 'jobs' | 'segs', GPUBuffer>> = {}; private device?: GPUDevice; private readonly u: Uniforms
-  constructor(readonly gpu: Gpu, shared: Uniforms, table: Texture, /** How many there may be at once. */ readonly most: () => number) {
-    this.u = { table: { value: table }, bare: shared.bare, deal: { value: 0 }, /** Seconds to go, or how long the last step was for any view after the first; most steps; 1 if a pixel has four samples. */ pace: { value: new Vector4() }, /** Who moves: middle and half the width, speed and half the height. */ who: { value: Array.from({ length: 16 }, () => new Vector4()) } }
+  constructor(readonly gpu: Gpu, shared: Uniforms, table: Texture, /** How many there may be at once. */ readonly most: () => number, /** How big somebody is. */ private readonly shape: (e: Entity) => Box3) {
+    this.u = { table: { value: table }, bare: shared.bare, deal: { value: 0 }, /** Which of the views it is. */ view: { value: 0 }, /** Seconds to go, or how long the last step was for any view after the first; most steps; 1 if a pixel has four samples. */ pace: { value: new Vector4() }, /** Who moves: middle and half the width, speed and half the height; or a blast: middle and reach, how fast it pushes, below 0. */ who: { value: Array.from({ length: 16 }, () => new Vector4()) } }
     const geo = new InstancedBufferGeometry(); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); geo.instanceCount = 0
     this.mesh = new Mesh(geo, new Shader({ name: 'swarm', code: DRAW, uniforms: { atlas: shared.atlas, crisp: shared.crisp, table: { value: table } }, depthWrite: false, transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneMinusSrcAlphaFactor, side: 2 }))
     this.mesh.frustumCulled = this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = 61; this.mesh.name = 'swarm'; this.wear()
@@ -238,9 +247,9 @@ export class Swarm {
   /** @internal Another graphics card has taken the place of a lost one, and only that one had them. */
   renew() { if (!this.device) return; this.on = {}; this.device = undefined; this.make() }
   /** Nobody is in the air any more. */
-  clear() { this.n = this.told.length = this.open.length = this.falling.length = this.live = this.mesh.geometry.instanceCount = 0; this.ends.fill(0); this.kept.fill(0); this.own.fill(0); this.done = this.clock }
+  clear() { this.n = this.told.length = this.open.length = this.blasts.length = this.live = this.mesh.geometry.instanceCount = 0; this.ends.fill(0); this.kept.fill(0); this.own.fill(0); this.done = this.clock; for (const x of this.falls) x.at.length = 0 }
   /** At most so many are alive. */ get count() { let n = 0; for (const t of this.ends) if (t > this.clock) n++; return n * BLOCK + this.told.reduce((s, x) => s + (x.ends > this.clock ? x.n : 0), 0) }
-  get busy() { return this.live > 0 || this.n > 0 || this.falling.length > 0 }
+  get busy() { return this.live > 0 || this.n > 0 || this.falls.length > 0 }
 
   /** Throws some. Nothing happens before the next picture; if that comes late, they are where they would have come to by then. */
   throw(t: Throw, fall = 0) {
@@ -253,11 +262,12 @@ export class Swarm {
   /** Forgets what nobody will see any more: tools play for minutes without a picture. */
   private prune() { let n = 0; for (let i = 0; i < this.n; i++) if (this.told[i].fall || this.told[i].ends > this.clock) { if (n < i) { this.jobs.copyWithin(n * JOB, i * JOB, i * JOB + JOB); this.told[n] = this.told[i] } n++ } this.n = this.told.length = n }
 
-  private readonly falling: { f: Fall; eye: number; em: number; there: boolean }[] = []
-  /** Lets something fall around one of the eyes, until stop(). em: a place among the owners that nobody else has. */
-  fall(f: Fall, eye: number, em: number) { this.falling.push({ f, eye, em, there: false }) }
-  /** Takes it out of the air. */
-  stop(f: Fall) { for (let i = this.falling.length - 1; i >= 0; i--) if (this.falling[i].f === f) { const { em } = this.falling[i]; this.gone(em); this.kept.forEach((k, b) => { if (k === em) this.kept[b] = this.ends[b] = 0 }); this.open[100 + em] = [0, BLOCK]; this.falling.splice(i, 1) } }
+  /** What falls everywhere, and who stands for it at each eye: an owner, and whether its bits are in the air. */ private readonly falls: { f: Fall; at: { em: number; there: boolean }[] }[] = []
+  /** Lets something fall around everybody who looks, until stop(). */
+  fall(f: Fall) { this.falls.push({ f, at: [] }) }
+  /** Takes it out of the air. again: it begins anew at once, as it is when its layer is another one. */
+  stop(f: Fall, again = false) { const i = this.falls.findIndex((x) => x.f === f); if (i < 0) return; for (const a of this.falls[i].at.splice(0)) this.lift(a.em); if (!again) this.falls.splice(i, 1) }
+  private lift(em: number) { this.gone(em); this.kept.forEach((k, b) => { if (k === em) this.kept[b] = this.ends[b] = 0 }); this.open[100 + em] = [0, BLOCK] }
   /** Whoever had this place among the owners is gone, and all of its bits with it. */ gone(em: number) { this.rounds[em] = (this.rounds[em] + 1) % 16; this.own.fill(0, em * OWN, em * OWN + OWN) }
   /** What an owner does, as in Particles.em: how far it has gone, how much of its bits is seen, where it is, where they are drawn to, and the axis round which they circle. */
   tell(em: number, e: Float32Array, k: number) { const o = this.own, a = em * OWN; for (let i = 0; i < 3; i++) o[a + i] += e[k + i]; for (let i = 3; i < 11; i++) o[a + i] = e[k + i]; o[a + 11] = this.rounds[em]; for (let i = 11; i < 14; i++) o[a + i + 1] = e[k + i] }
@@ -274,23 +284,27 @@ export class Swarm {
   private free(): number { const { ends, kept } = this, N = Math.min(ends.length, Math.ceil(this.most() / BLOCK)); let best = -1; for (let j = 0; j < N; j++) { const b = (this.near + j) % N; if (ends[b] <= this.clock) { this.near = b + 1; return b } if (!kept[b] && (best < 0 || ends[b] < ends[best])) best = b } if (best >= 0) for (const k in this.open) if (this.open[k][0] === best) this.open[k][1] = BLOCK; return best }
 
   /** A view's picture has everything solid in it: those that were thrown start, all move, and what this eye sees of them is written down. */
-  run(p: Pipeline, entities: readonly Entity[]) {
+  run(p: Pipeline, entities: readonly Entity[], eyes: readonly Camera[]) {
     const g = this.mesh.geometry; if (!this.busy) { g.instanceCount = 0; return } if (!this.ready) return
     const { queue } = this.gpu.device, { u, on, first } = this, time = first ? this.clock - this.done : 0
     if (first) {
-      this.start(p, time); this.movers(p, entities); let n = 0; for (let b = 0; b < this.ends.length; b++) if (this.ends[b] > this.clock) this.blocks[n++] = b
-      this.live = n; if (n) queue.writeBuffer(on.blocks!, 0, this.blocks as Uint32Array<ArrayBuffer>, 0, n); queue.writeBuffer(on.owners!, 0, this.own as Float32Array<ArrayBuffer>); for (let i = 0; i < OWNERS; i++) this.own.fill(0, i * OWN, i * OWN + 3); u.deal.value = fxRng.int(0, 65535)
+      this.start(p, time, eyes); this.movers(p, entities); let n = 0; for (let b = 0; b < this.ends.length; b++) if (this.ends[b] > this.clock) this.blocks[n++] = b
+      this.live = n; if (n) queue.writeBuffer(on.blocks!, 0, this.blocks as Uint32Array<ArrayBuffer>, 0, n); this.view = 0; queue.writeBuffer(on.owners!, 0, this.own as Float32Array<ArrayBuffer>); for (let i = 0; i < OWNERS; i++) this.own.fill(0, i * OWN, i * OWN + 3); u.deal.value = fxRng.int(0, 65535)
     }
-    g.instanceCount = this.live * BLOCK; if (this.live) { u.pace.value.set(time, first ? 0 : this.last, 48, p.quality.msaa ? 1 : 0); p.work(this.flies!, [this.live]) } this.done = this.clock; this.first = false
+    g.instanceCount = this.live * BLOCK; if (this.live) { u.pace.value.set(time, first ? 0 : this.last, 48, p.quality.msaa ? 1 : 0); u.view.value = this.view++; p.work(this.flies!, [this.live]) } this.done = this.clock; this.first = false
   }
+  /** Pressure that is still on its way. */ private blasts: { at: Vector3; r: number; ends: number }[] = []
+  /** Something goes off: whatever small lies or drifts within r metres is blown away. */
+  blast(at: Vector3, r: number) { if (this.busy) this.blasts.push({ at: at.clone(), r, ends: this.clock + 0.16 }) }
   /** Who moves near this eye, and how fast: they drag the air along, and leaves with it. */
   private movers(p: Pipeline, entities: readonly Entity[]) {
-    const who = this.u.who.value as Vector4[], eye = p.eyes.eye.value, near: [number, any][] = []; for (const e of entities) { if (e.parent || e.vel.lengthSq() < 2 || !e._ob.visible) continue; const d = e._ob.position.distanceToSquared(eye); if (d < 1600) near.push([d, e]) } near.sort((a, b) => a[0] - b[0])
-    for (let i = 0; i < 8; i++) { const e = near[i]?.[1]; if (!e) { who[i * 2].w = 0; break } const h = e.half, at = e._ob.position, wide = clamp(h ? Math.max(h.x, h.z) : (e.radius ?? e.r ?? 0.35) * 1.4, 0.15, 4), tall = clamp(h ? h.y : (e.height ?? wide * 2) / 2, 0.15, 3); who[i * 2].set(at.x, at.y + (e.height ? tall : 0), at.z, wide); who[i * 2 + 1].set(e.vel.x, e.vel.y, e.vel.z, tall) }
+    const who = this.u.who.value as Vector4[], eye = p.eyes.eye.value, near: [number, Entity][] = [], bangs = this.blasts = this.blasts.filter((b) => b.ends > this.clock).slice(-4); for (const e of entities) { if (e.parent || e.vel.lengthSq() < 2 || !e._ob.visible) continue; const d = e._ob.position.distanceToSquared(eye); if (d < 1600) near.push([d, e]) } near.sort((a, b) => a[0] - b[0])
+    bangs.forEach((b, i) => { who[i * 2].set(b.at.x, b.at.y, b.at.z, b.r); who[i * 2 + 1].set(0, 0, 0, -9 * b.r ** 0.4) })
+    for (let i = bangs.length; i < 8; i++) { const e = near[i - bangs.length]?.[1]; if (!e) { who[i * 2].w = 0; break } const { min, max } = this.shape(e), at = e._ob.position; who[i * 2].set(at.x, at.y + (min.y + max.y) / 2, at.z, clamp(Math.max(max.x - min.x, max.z - min.z) * 0.6, 0.15, 4)); who[i * 2 + 1].set(e.vel.x, e.vel.y, e.vel.z, clamp((max.y - min.y) / 2, 0.15, 3)) }
   }
   /** Hands out room to what was thrown since the last picture, and has the card fill it. */
-  private start(p: Pipeline, time: number) {
-    for (const x of this.falling) this.around(x, p); if (!this.n) return; const { device, pictures } = this.gpu, { queue } = device; let n = 0
+  private start(p: Pipeline, time: number, eyes: readonly Camera[]) {
+    for (const x of this.falls) this.around(x, eyes); if (!this.n) return; const { device, pictures } = this.gpu, { queue } = device; let n = 0
     for (let i = 0; i < this.n; i++) {
       const t = this.told[i]; if (!t.fall && t.ends <= this.clock) continue; this.jobs[i * JOB + 28] = this.clock - t.at - time; let at = 0
       this.room(t.n, t.fall ? Infinity : t.ends + 0.1, t.fall, (first, many, fresh) => { if (n * 4 + 4 > this.segs.length) { const was = this.segs; this.segs = new Uint32Array(was.length * 2); this.segs.set(was) } this.segs.set([i, first, many + (fresh ? 256 : 0), at], n++ * 4); at += many })
@@ -298,9 +312,13 @@ export class Swarm {
     const send = (k: 'jobs' | 'segs', bytes: number) => { const data = this[k], was = this.on[k]!; if (was.size < data.byteLength) { pictures.later(was); this.bear!.lend({ [k]: this.on[k] = device.createBuffer({ label: was.label, size: data.byteLength, usage: was.usage }) }) } queue.writeBuffer(this.on[k]!, 0, data.buffer as ArrayBuffer, 0, bytes) }
     if (n) { send('jobs', this.n * JOB * 4); send('segs', n * 16); this.bear!.uniforms.deal.value = fxRng.int(0, 65535); p.work(this.bear!, [n]) } this.n = this.told.length = 0
   }
-  /** Places the box in which something falls before its eye. What begins there has been falling for a while. */
-  private around(x: Swarm['falling'][0], p: Pipeline) {
-    const { f, em } = x, { eye, look } = p.eyes, [lo, hi] = f.L.life; _v.copy(eye.value).addScaledVector(look.value, f.ahead); this.own.set([x.there || f.amount <= 0 ? 0 : 0.6, 0, 0, 1, _v.x, _v.y, _v.z, 2, f.box.x, f.box.y, f.box.z, this.rounds[em], lo, hi - lo, 0, f.amount], em * OWN)
-    if (x.there || f.amount <= 0) return; x.there = true; const at = _v.clone(); at.y -= f.box.y / 2; this.throw({ L: { ...f.L, o: { ...f.L.o, shape: 'box' }, speed: [0, 0], lift: [-(f.L.o.gravity ?? 0) / Math.max(0.05, f.L.o.drag ?? 1), -(f.L.o.gravity ?? 0) / Math.max(0.05, f.L.o.drag ?? 1)] }, n: f.n, from: at, to: at, dir: UP, scale: 1, r: f.box.x / 2, h: f.box.y, floor: -1e5, em }, em)
+  /** Places the boxes in which something falls before each eye. What begins there has been falling for a while. */
+  private around({ f, at }: Swarm['falls'][0], eyes: readonly Camera[]) {
+    const [lo, hi] = f.L.life, { gravity = 0, drag = 1 } = f.L.o, down = -gravity / Math.max(0.05, drag); while (at.length > eyes.length) this.lift(at.pop()!.em)
+    eyes.forEach((eye, i) => {
+      let a = at[i]; if (!a) { const taken = new Set(this.falls.flatMap((x) => x.at.map((y) => y.em))); let em = OWNERS - 1; while (taken.has(em)) em--; if (em < OWNERS - FALLS) return; at[i] = a = { em, there: false } }
+      const e = eye.matrixWorld.elements, { box } = f, begins = f.amount > 0 && !a.there; _v.set(e[12] - e[8] * f.ahead, e[13] - e[9] * f.ahead, e[14] - e[10] * f.ahead); this.own.set([begins ? 0.6 : 0, 0, 0, 1, _v.x, _v.y, _v.z, 2, box.x, box.y, box.z, this.rounds[a.em], lo, hi - lo, i, f.amount], a.em * OWN); if (!begins) return
+      a.there = true; const low = _v.clone(); low.y -= box.y / 2; this.throw({ L: { ...f.L, o: { ...f.L.o, shape: 'box' }, speed: [0, 0], lift: [down, down], delay: [0, 0] }, n: f.n / Math.sqrt(eyes.length), from: low, to: low, dir: UP, scale: 1, r: box.x / 2, h: box.y, floor: -1e5, em: a.em }, a.em)
+    })
   }
 }

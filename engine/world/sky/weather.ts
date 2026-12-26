@@ -1,5 +1,6 @@
 // Everything that falls, drifts and flashes: rain with splashes, snow, ash, dust, lightning, and the small things that make air feel alive.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NormalBlending, Object3D, OrthographicCamera, Vector3, Vector4 } from 'three'
+import type { Fall } from '../../fx/swarm'
 import type { Game } from '../../game'
 import { clamp, fxRng, Rng } from '../../core/math'
 import { GLOBALS, PICTURES } from '../../gpu/globals'
@@ -20,12 +21,13 @@ interface Recipe {
   colors: [string, string]
   /** 1 adds light, 0 covers what is behind. */ glow: number
   /** Metres ahead of the camera where the crowd is centred, at most. */ ahead: number
+  /** So many on 'high' where the graphics card moves them (fx/swarm.ts): then they land on roofs, cars and shoulders, lie there and whirl up behind whoever comes by. How they do that says AIRS in fx/presets.ts. */ card?: number; /** And as wide as this, for what lies on the ground is seen from afar. */ wide?: number
 }
 const RECIPES: Record<Kind, Recipe> = {
-  rain: { n: 6500, box: [24, 13, 24], size: 0.0035, px: 0.5, fall: -11, wind: 1.6, colors: ['#cfe0f0', '#ffffff'], glow: 0, ahead: 8 },
+  rain: { n: 6500, box: [24, 13, 24], size: 0.0035, px: 0.5, fall: -11, wind: 1.6, colors: ['#cfe0f0', '#ffffff'], glow: 0, ahead: 8, card: 12000 },
   splash: { n: 1100, box: [22, 1, 22], size: 0.05, px: 0.5, fall: 0, wind: 0, colors: ['#dfeaf5', '#ffffff'], glow: 0, ahead: 11 },
-  snow: { n: 6500, box: [30, 15, 30], size: 0.021, px: 0.95, fall: -1.5, wind: 1.5, colors: ['#ffffff', '#eef4ff'], glow: 0, ahead: 10 },
-  snowflakes: { n: 2000, box: [24, 12, 24], size: 0.024, px: 1, fall: -0.8, wind: 0.6, colors: ['#ffffff', '#e6f0ff'], glow: 0, ahead: 9 },
+  snow: { n: 6500, box: [30, 15, 30], size: 0.021, px: 0.95, fall: -1.5, wind: 1.5, colors: ['#ffffff', '#eef4ff'], glow: 0, ahead: 10, card: 15000 },
+  snowflakes: { n: 2000, box: [24, 12, 24], size: 0.024, px: 1, fall: -0.8, wind: 0.6, colors: ['#ffffff', '#e6f0ff'], glow: 0, ahead: 9, card: 2400 },
   ash: { n: 2600, box: [26, 13, 26], size: 0.022, px: 0.9, fall: -0.7, wind: 0.9, colors: ['#4a4644', '#8d8682'], glow: 0, ahead: 9 },
   grit: { n: 2600, box: [26, 11, 26], size: 0.009, px: 0.6, fall: -0.4, wind: 3.4, colors: ['#f0c890', '#c89a62'], glow: 0, ahead: 9 },
   sheet: { n: 34, box: [90, 14, 90], size: 9, px: 0, fall: 0, wind: 3.2, colors: ['#ffffff', '#ffffff'], glow: 0, ahead: 20 },
@@ -34,8 +36,8 @@ const RECIPES: Record<Kind, Recipe> = {
   fireflies: { n: 420, box: [30, 4.5, 30], size: 0.13, px: 3, fall: 0, wind: 0, colors: ['#d8ff6a', '#ffe27a'], glow: 1, ahead: 11 },
   spores: { n: 800, box: [24, 10, 24], size: 0.06, px: 2, fall: 0.14, wind: 0.15, colors: ['#6affd8', '#8fb0ff'], glow: 1, ahead: 9 },
   embers: { n: 620, box: [24, 11, 24], size: 0.018, px: 1.1, fall: 1.1, wind: 0.8, colors: ['#ff5a14', '#ffc04a'], glow: 1, ahead: 9 },
-  leaves: { n: 420, box: [28, 12, 28], size: 0.1, px: 0, fall: -0.9, wind: 1, colors: ['#c4552a', '#e6a93a'], glow: 0, ahead: 10 },
-  petals: { n: 900, box: [24, 11, 24], size: 0.05, px: 0, fall: -0.6, wind: 0.9, colors: ['#ffb7d2', '#fff0f5'], glow: 0, ahead: 9 },
+  leaves: { n: 420, box: [28, 12, 28], size: 0.1, px: 0, fall: -0.9, wind: 1, colors: ['#c4552a', '#e6a93a'], glow: 0, ahead: 10, card: 4200, wide: 40 },
+  petals: { n: 900, box: [24, 11, 24], size: 0.05, px: 0, fall: -0.6, wind: 0.9, colors: ['#ffb7d2', '#fff0f5'], glow: 0, ahead: 9, card: 2600 },
 }
 /** uLook: size, least pixels, ahead, metres per pixel at 1 m. */
 const SWARM = /* wgsl */`#include air, behind, open, maths
@@ -121,22 +123,32 @@ const FLAGS: Record<Kind, Flags> = {
 let crowd: { corners: BufferAttribute; index: BufferAttribute; seeds: InstancedBufferAttribute } | undefined
 /** One kind of small thing filling the air around every camera. */
 class Swarm {
-  readonly mesh: Mesh<InstancedBufferGeometry, Shader>; private move = new Vector3(); amount = 0; /** Where a mote's amount is heading. */ want = -1; readonly r: Recipe
-  constructor(readonly g: Game, readonly kind: Kind, share: number) {
+  private mesh?: Mesh<InstancedBufferGeometry, Shader>; private fall?: Fall; private tint: Color | null = null; private move = new Vector3(); amount = 0; /** Where a mote's amount is heading. */ want = -1; readonly r: Recipe
+  constructor(readonly g: Game, readonly kind: Kind, private readonly share: number) { this.r = RECIPES[kind] }
+  /** Does the card do it by itself? */ get carded() { return !!this.fall }
+  private make() {
+    const { g, kind, share, r } = this
     if (!crowd) { const r = new Rng('swarm'), s = new Float32Array(6500 * 4); for (let i = 0; i < s.length; i++) s[i] = r.next(); crowd = { corners: new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3), index: new BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1), seeds: new InstancedBufferAttribute(s, 4) } }
-    const r = this.r = RECIPES[kind], geo = new InstancedBufferGeometry(); geo.setAttribute('position', crowd.corners); geo.setIndex(crowd.index); geo.setAttribute('seed', crowd.seeds); geo.instanceCount = Math.ceil(r.n * share)
+    const geo = new InstancedBufferGeometry(); geo.setAttribute('position', crowd.corners); geo.setIndex(crowd.index); geo.setAttribute('seed', crowd.seeds); geo.instanceCount = Math.ceil(r.n * share)
     const m = new Shader({ name: kind, code: SWARM.replace('//!tint', TINTS[kind]), flags: { LIT: r.glow ? '0.0' : '1.0', ...FLAGS[kind] }, transparent: true, depthWrite: false, blending: r.glow ? AdditiveBlending : NormalBlending, side: 2,
       uniforms: { uBox: u(new Vector3(...r.box)), uMove: u(this.move), uVel: u(new Vector3()), uA: u(new Color(r.colors[0])), uB: u(new Color(r.colors[1])), uLook: u(new Vector4(r.size, r.px, r.ahead, 0.001)), uAmount: u(0) } })
-    this.mesh = new Mesh(geo, m); this.mesh.frustumCulled = false; this.mesh.name = kind; this.mesh.renderOrder = kind === 'sheet' ? 40 : 50; this.mesh.userData.noCollide = true; g.render.pipeline.late.add(this.mesh)
+    const mesh = this.mesh = new Mesh(geo, m); mesh.frustumCulled = false; mesh.name = kind; mesh.renderOrder = kind === 'sheet' ? 40 : 50; mesh.userData.noCollide = true; g.render.pipeline.late.add(mesh); this.paint(); return mesh
   }
-  color(c: Color | null) { const x = this.mesh.material.uniforms; if (c) { x.uA.value.copy(c); x.uB.value.copy(c).lerp(new Color(1, 1, 1), 0.35) } else { x.uA.value.set(this.r.colors[0]); x.uB.value.set(this.r.colors[1]) } }
+  color(c: Color | null) { if (this.tint?.getHex() !== c?.getHex()) this.dry(); this.tint = c; this.paint() }
+  private paint() { const c = this.tint, x = this.mesh?.material.uniforms; if (!x) return; if (c) { x.uA.value.copy(c); x.uB.value.copy(c).lerp(new Color(1, 1, 1), 0.35) } else { x.uA.value.set(this.r.colors[0]); x.uB.value.set(this.r.colors[1]) } }
   frame(dt: number, wind: Vector3, pull = 1) {
-    const x = this.mesh.material.uniforms, v = x.uVel.value as Vector3, rig = this.g.render.rigs[0], cam = rig.three; if (this.want >= 0) this.amount += clamp(this.want - this.amount, -dt * 0.4, dt * 0.4); this.mesh.visible = this.amount > 0.002; if (!this.mesh.visible) return
+    const rig = this.g.render.rigs[0], cam = rig.three; if (this.want >= 0) this.amount += clamp(this.want - this.amount, -dt * 0.4, dt * 0.4); const on = this.amount > 0.002, far = rig.focus > 18; if (!on && !this.mesh && !this.fall) return
+    if (this.r.card) { // near the eye the card moves them, as soon as it can
+      const fx = this.g.fx?.system, ready = on && !!fx?.swarm.ready; if (!ready && on) this.dry(); if (ready) this.fall ??= fx.fall(`_${this.kind}`, { n: this.r.card, box: new Vector3(), ahead: 0, amount: 0 }, this.tint)
+      const f = this.fall; if (f) { const k = far ? rig.focus / 14 : 1; f.amount = on ? this.amount : 0; const { box, wide = box[0], ahead } = this.r; f.box.set(wide, box[1], wide).multiplyScalar(k); f.ahead = far ? rig.focus * 0.8 : Math.min(ahead + (wide - box[0]) / 3, Math.max(1, rig.focus * 1.4)); if (this.mesh) this.mesh.visible = false; return }
+    }
+    const mesh = this.mesh ?? this.make(), x = mesh.material.uniforms, v = x.uVel.value as Vector3; mesh.visible = on; if (!on) return
     v.copy(wind).multiplyScalar(this.r.wind); v.y = this.r.fall * pull; this.move.addScaledVector(v, dt); x.uAmount.value = this.amount
-    x.uLook.value.z = Math.min(this.r.ahead, Math.max(1, rig.focus)); if (rig.focus > 18) { const k = rig.focus / 14; x.uBox.value.set(this.r.box[0] * k, this.r.box[1] * k, this.r.box[2] * k); x.uLook.value.z = rig.focus * 0.8 } else x.uBox.value.set(...this.r.box)
+    x.uLook.value.z = Math.min(this.r.ahead, Math.max(1, rig.focus)); if (far) { const k = rig.focus / 14; x.uBox.value.set(this.r.box[0] * k, this.r.box[1] * k, this.r.box[2] * k); x.uLook.value.z = rig.focus * 0.8 } else x.uBox.value.set(...this.r.box)
     x.uLook.value.w = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(300, this.g.render.height * this.g.render.density)
   }
-  dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose() }
+  /** Lets the card go on with other things. */ private dry() { if (this.fall) this.g.fx.system.dry(this.fall); this.fall = undefined }
+  dispose() { this.dry(); const { mesh } = this; if (!mesh) return; mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); this.mesh = undefined }
 }
 
 const REACH = 96
@@ -229,7 +241,7 @@ export class WeatherView {
     const w = GLOBALS.gWind.value; this.wind.set(w.x * w.z * 2.2, 0, w.y * w.z * 2.2)
     if (roofs) (this.roof ??= new Roof(this.g)).frame(dt); else if (this.roof) { this.roof.dispose(); this.roof = undefined }
     const set = (k: Kind, a: number) => { if (a > 0.002 || this.swarms.has(k)) this.swarm(k).amount = a }
-    set('rain', f.rain); set('splash', f.rain); set('snow', f.snow); if (f.ash > 0.002 && !(this.swarms.get('ash')?.want! >= 0)) set('ash', f.ash); set('sheet', Math.max(f.dust, f.mist)); set('grit', f.dust); GLOBALS.gRain.value = clamp(f.rain * 1.5)
+    set('rain', f.rain); set('splash', this.swarms.get('rain')?.carded ? 0 : f.rain) /* else every drop makes its own */; set('snow', f.snow); if (f.ash > 0.002 && !(this.swarms.get('ash')?.want! >= 0)) set('ash', f.ash); set('sheet', Math.max(f.dust, f.mist)); set('grit', f.dust); GLOBALS.gRain.value = clamp(f.rain * 1.5)
     for (const s of this.swarms.values()) s.frame(dt, this.wind, s.kind === 'rain' ? 0.8 + 0.4 * f.rain : 1)
     this.bolt?.frame(dt); this.flicker += dt; if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 2.6) * (Math.sin(this.flicker * 70) > -0.4 ? 1 : 0.86)
   }

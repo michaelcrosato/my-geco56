@@ -37107,7 +37107,7 @@
    "doc": ""
   },
   "SwarmName": {
-   "is": "'snow' | 'drop' | 'leaf' | 'spark' | 'shard' | 'petal' | 'paper' | 'dust'",
+   "is": "'snow' | 'drop' | 'leaf' | 'spark' | 'shard' | 'petal' | 'paper' | 'rain' | 'dust'",
    "doc": ""
   },
   "ThemeName": {
