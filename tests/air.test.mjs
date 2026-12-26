@@ -29,6 +29,11 @@ test('smoke comes, stays and goes; a bank moves, changes and ends; a level has f
   await s.eval((g) => { const m = g.state.m = g.mist({ at: [60, 0, 0], size: [4, 2, 4] }); m.pos.x = 70 }); await s.run(3); assert.deepEqual(await s.eval((g) => [g.mist.at([60, 0.1, 0]), g.mist.at([70, 0.1, 0])]), [0, 1]); await s.eval((g) => g.state.m.remove(1)); await s.run(0.5); const going = await s.eval((g) => g.mist.at([70, 0.1, 0])); assert.ok(going > 0.2 && going < 0.8, `going: ${going}`); await s.run(1); assert.equal(await s.eval((g) => g.state.m.alive), false)
   await s.eval((g) => g.state.l.remove()); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('where clouds stand for fog, on weak devices, every player in split screen has them on their own floor', async () => {
+  const s = await play(`g.state.l = g.level(['#'.repeat(26), '#' + '.'.repeat(24) + '#', '#'.repeat(26)], { style: 'crypt', mist: 0.8, dress: 0 })`, { blind: true, config: `controls: ['jump'], players: { min: 2, max: 2, split: true }`, tool: { quality: 'low' } }), n = await s.eval(async (g) => {
+    const { l } = g.state, at = [l.at(2, 1), l.at(23, 1)]; at.forEach((p, i) => g.players[i].camera.look([p.x, p.y + 1.6, p.z], [0, p.y + 1, p.z])); await __geco.run(0.3); __geco.draw(); const { geometry: { attributes: { spot }, instanceCount: n } } = g.render.pipeline.late.children.find((x) => x.name === 'mist'); return at.map((p) => Array.from({ length: n }, (_, i) => Math.abs(spot.array[i * 4] - p.x) < 8).filter(Boolean).length)
+  }); assert.ok(n[0] > 5 && n[1] > 5, `${n} clouds round the two`); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('mistakes about fog say how to mend them', async () => {
   const s = await play(`g.sky()`), wrong = async (o) => s.eval((g, o) => { try { g.mist(o); return 'it was fine' } catch (e) { return e.message } }, o)
   assert.match(await wrong({ size: [1, 1, 1] }), /"at" is missing[\s\S]*rests on the ground/); assert.match(await wrong({ at: [0, 0], size: [3, 1, 3], r: 2 }), /size and r/); assert.match(await wrong({ at: [0, 0], size: [3, 0, 3] }), /three lengths/); assert.match(await wrong({ at: [0, 0], thickness: 2 }), /thickness/); assert.match(await wrong({ at: [0, 0], pos: [1, 1] }), /pos/); await s.close()

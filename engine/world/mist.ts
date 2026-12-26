@@ -122,12 +122,12 @@ class Puffs {
     for (const [k, n] of [['spot', 4], ['look', 4], ['more', 2]] as const) g.setAttribute(k, new InstancedBufferAttribute(new Float32Array(MOST * n), n)); g.instanceCount = 0
     this.mesh = new Mesh(g, new Shader({ name: 'mist', code: PUFFS, common: true, transparent: true, depthWrite: false, depthTest: false, side: 2, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneMinusSrcAlphaFactor })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 45; this.mesh.name = 'mist'; this.mesh.userData.noCollide = true
   }
-  frame(banks: Mist[], eye: Vector3, time: number, most: number) {
-    const { list, dice } = this; list.length = 0; const wrap = (x: number) => x - Math.floor(x)
+  frame(banks: Mist[], eyes: Vector3[], time: number, most: number) {
+    const { list, dice } = this; list.length = 0; const wrap = (x: number) => x - Math.floor(x), far = (x: number, z: number, y?: number) => { let d = Infinity; for (const e of eyes) d = Math.min(d, (x - e.x) ** 2 + (z - e.z) ** 2 + (y === undefined ? 0 : (y - e.y) ** 2)); return d }
     for (const m of banks) {
       const b = m._bank, S = m.size, wide = b.half.x * 2, long = b.half.z * 2, thick = b.thick / COVERS; if (thick < 0.02) continue; const up = m._kind === 'rises', round = m._kind === 'round', floor = m._spots, size = floor ? 1.8 : clamp(Math.min(wide, long) * (round ? 0.42 : 0.36), 0.35, 2.8), n = floor ? 0 : Math.ceil(clamp(wide * long / (size * size) * (round ? 1.6 : 0.9), 5, 26))
-      const put = (x: number, y: number, z: number, size: number, tall: number, a: number, seed: number) => { const d = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2; list.push({ d, n: [x, y, z, size, m.color.r, m.color.g, m.color.b, clamp(a * (1 - Math.exp(-thick * (floor ? 1.1 : 0.62) /* one looks along a floor, through more of it */)), 0, 0.92), seed, tall] }) }
-      if (floor) for (let i = 0; i < floor.length * 2; i++) { const p = floor[i >> 1], d = (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2; if (d > 400) continue; const k = i % MOST * 3, t = time * m.drift * 0.25; put(p.x + Math.sin(t + dice[k] * 6.28) * 0.9, p.y + S.y * 0.45, p.z + Math.cos(t * 0.8 + dice[k + 1] * 6.28) * 0.9, size, clamp(S.y / size * 0.75, 0.2, 1), 1 - d / 400, dice[k + 2]) }
+      const put = (x: number, y: number, z: number, size: number, tall: number, a: number, seed: number) => { list.push({ d: far(x, z, y), n: [x, y, z, size, m.color.r, m.color.g, m.color.b, clamp(a * (1 - Math.exp(-thick * (floor ? 1.1 : 0.62) /* one looks along a floor, through more of it */)), 0, 0.92), seed, tall] }) }
+      if (floor) for (let i = 0; i < floor.length * 2; i++) { const p = floor[i >> 1], d = far(p.x, p.z); if (d > 400) continue; const k = i % MOST * 3, t = time * m.drift * 0.25; put(p.x + Math.sin(t + dice[k] * 6.28) * 0.9, p.y + S.y * 0.45, p.z + Math.cos(t * 0.8 + dice[k + 1] * 6.28) * 0.9, size, clamp(S.y / size * 0.75, 0.2, 1), 1 - d / 400, dice[k + 2]) }
       for (let i = 0; i < n; i++) {
         const k = (i * 37 + Math.floor(m._seed)) % MOST * 3, a = dice[k], c = dice[k + 1], e = dice[k + 2], t = time * m.drift
         if (up) { const f = wrap(e + time * m.rise / S.y), w = 0.35 + 0.65 * f; put(m.pos.x + (a - 0.5) * wide * w * 0.7, m.pos.y + f * S.y, m.pos.z + (c - 0.5) * long * w * 0.7, size * (0.5 + 0.9 * f), 1, smooth(0, 0.12, f) * (1 - f) * 1.2, e); continue }
@@ -160,7 +160,7 @@ export class Mists {
   frame(dt: number) {
     const { g, list } = this, { pipeline: P, rigs, quality } = g.render, { banks } = P.air; banks.length = 0; for (const m of list) { m._frame(dt); banks.push(m._bank) }
     // The light in the air shows them wherever there is any; elsewhere clouds take their place.
-    if (list.length && !P.air.wanted) { if (!this.puffs) { this.puffs = new Puffs(); P.late.add(this.puffs.mesh) } this.puffs.frame(list, rigs[0].three.position, GLOBALS.gTime.value, quality.name === 'low' ? 90 : MOST) } else if (this.puffs) this.puffs.mesh.visible = false
+    if (list.length && !P.air.wanted) { if (!this.puffs) { this.puffs = new Puffs(); P.late.add(this.puffs.mesh) } this.puffs.frame(list, rigs.map((r) => r.three.position), GLOBALS.gTime.value, quality.name === 'low' ? 90 : MOST) } else if (this.puffs) this.puffs.mesh.visible = false
   }
   end() { this.list.length = 0; this.g.render.pipeline.air.banks.length = 0; this.puffs?.dispose(); this.puffs = undefined }
 }
