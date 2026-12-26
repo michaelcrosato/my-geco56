@@ -125,7 +125,7 @@ export class Attract {
     S.cast(+!!n.clip.play); Object.assign(this.params!, S.chosen(n.clip.scene, { seed: n.clip.seed ?? (n.clip.made && n.round ? `${n.clip.name} ${++this.turn}` : n.clip.name), ...n.clip.params }))
   }
   /** @internal */ sceneStart() {
-    const { g } = this, s = this.showing; g.inputs.devices.stir ??= () => { this.stir() }; if (!s) return; s.lens = new Lens(g); if (!this.params) { if (g.sceneName === 'title') { this.moving = true; this.sceneEnd() } return } // the game itself went on into another scene: so does the clip, but not into the title
+    const { g } = this, s = this.showing; g.inputs.devices.stir ??= () => { this.stir() }; g.inputs.devices.heed(); if (!s) return; s.lens = new Lens(g); if (!this.params) { if (g.sceneName === 'title') { this.moving = true; this.sceneEnd() } return } // the game itself went on into another scene: so does the clip, but not into the title
     if (g.sceneParams !== this.params) { this.moving = true; this.params = undefined; this.sceneEnd(); return } // the game went somewhere else in the same moment
     this.params = undefined; this.at = this.list.indexOf(s.clip) + 1; g.root.classList.add('ui-clip'); g._ahead = () => this.ahead(s)
     const all = (s.clip.shots ?? ['play']).map((x): [ClipView, number?, string?] => typeof x === 'string' ? [x] : x), open = all.filter((x) => x[1] === undefined).length, share = Math.max(0, s.end - all.reduce((n, x) => n + (x[1] ?? 0), 0)) / Math.max(1, open); let at = 0; s.cuts = all.map(([view, long = share, of]) => { const c = { at, view, of }; at += long; return c })
