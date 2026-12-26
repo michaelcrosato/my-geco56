@@ -72,7 +72,7 @@ test('the guide names every effect and marks the lasting ones', async () => {
 test('five thousand particles and as many small bits stay within a handful of draw calls', async () => {
   const s = await play(`g.plane({ size: 60 }); g.camera.look([0, 8, -22], [0, 1, 6])`, { sees: true, tool: { quality: 'high' } })
   const r = await s.eval(async (g) => {
-    const names = ['fire', 'smoke', 'steam', 'snow', 'fountain', 'poison'], P = g.fx.system.particles; for (let k = 0; P.n < 5000 && k < 260; k++) { g.fx(names[k % 6], [(k % 9) * 3 - 12, 0, Math.floor(k / 9) * 3], { amount: 2 }); if (k % 3 === 2) await __geco.run(0.4) }
+    const names = ['fire', 'smoke', 'steam', 'snow', 'fountain', 'poison'], P = g.fx.system.particles; for (let k = 0; P.n < 5000 && k < 260; k++) { g.fx(names[k % 6], [(k % 9) * 3 - 12, 0, Math.floor(k / 9) * 3], { amount: 2, loop: true /* all of them are to stay */ }); if (k % 3 === 2) await __geco.run(0.4) }
     g.fx('explosion', [0, 0, 0]); g.trail(() => [Math.sin(g.time * 5), 2, 0]); await __geco.run(0.2); const late = g.render.pipeline.late, count = () => { __geco.draw(); return g.render.info.calls }, all = count(); late.visible = false; const calls = all - count(); late.visible = true; return { live: P.n, bits: g.fx.system.swarm.count, calls }
   })
   assert.ok(r.live >= 4500 && r.bits >= 5000 && r.calls >= 2 && r.calls <= 8 /* one of them the flames of all fires that are far off */, JSON.stringify(r)); assert.deepEqual(s.complaints, []); await s.close()

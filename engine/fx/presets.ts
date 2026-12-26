@@ -8,8 +8,8 @@ const flash = (color: string, size: number, power = 2.4, life = 0.16, o: L = {})
 /** A spiky star of light. */
 const flare = (color: string, size: number, power = 4, life = 0.12, o: L = {}): L => ({ sprite: 'flare', life, size: [size * 0.5, size], power: [power, power * 0.5], color, core: '#ffffff', vary: 0.1, near: 0.4, ...o })
 const ring = (color: string, size: number, power = 2, life = 0.28, o: L = {}): L => ({ sprite: 'ring', life, size: [size * 0.2, size], power: [power, power * 0.3], color, wear: [0, 0.9], vary: 0, near: 0.2, ...o })
-/** Fine sparks that skip over whatever they hit. */
-const sparks = (color: string[], count: number, speed: FxRange, o: L = {}): L => ({ swarm: 'spark', count, life: [0.22, 0.75], speed, drag: 1.7, gravity: 11, bounce: 0.42, size: [0.018, 0.009], stretch: 0.026, power: [[0, 7], [0.5, 4.5], [1, 0.6]], color, ...o })
+/** Fine sparks that skip over whatever they hit. Where all of them begin they would be one white blot, so they get bright on their way. */
+const sparks = (color: string[], count: number, speed: FxRange, o: L = {}): L => ({ swarm: 'spark', count, life: [0.22, 0.75], speed, drag: 1.7, gravity: 11, bounce: 0.42, size: [0.018, 0.009], stretch: 0.026, power: [[0, 7], [0.5, 4.5], [1, 0.6]], alpha: [[0, 0.3], [0.3, 1], [0.8, 1], [1, 0]], color, ...o })
 /** Orange, not white, and it covers a bright sky instead of adding to it. */
 const EMBER: L = { power: [[0, 2.6], [0.6, 1.8], [1, 0]], add: 0.35 }
 /** For sparks whose colour matters more than their heat. */
@@ -90,7 +90,7 @@ export const PRESETS = {
     layers: [
       { decal: 'wave', size: [0.6, 6], life: 0.5, power: [2, 0], alpha: [1, 0], color: '#a55cff' }, flash('#a55cff', 6.5, 2, 0.3, { core: '#f3e4ff' }), flare('#c79bff', 5.5, 3.5, 0.16), ring('#a55cff', 6, 2.2, 0.36), { sprite: 'rays', life: 0.4, size: [2.5, 6.5], power: [1.6, 0], color: '#c08aff', spin: 0.5 },
       { sprite: 'puff', count: 14, life: [0.4, 0.8], shape: 'ball', r: 0.3, speed: [4, 9], drag: 6, size: [[0, 0.5], [0.25, 1.5], [1, 2]], color: ['#b06aff', '#7430ff', '#2a0f8a'], power: [[0, 1.7], [0.4, 0.9], [1, 0.25]], alpha: [[0, 0.95], [0.4, 0.75], [1, 0]], wear: [0, 0.95], add: 0.2 },
-      sparks(['#f0dcff', '#a55cff', '#5b2be0'], 360, [4, 18], { drag: 3, gravity: 3, life: [0.35, 0.95], power: TINTED }), glints('#e6ccff', 16, 1.8, 0.55, { delay: [0.05, 0.6] }), motes(['#d9b0ff', '#7a4bff'], { count: 260, shape: 'ball', r: 1, speed: [1, 4], life: [0.8, 1.7], gravity: -0.8 }),
+      sparks(['#f0dcff', '#a55cff', '#5b2be0'], 300, [4, 18], { drag: 3, gravity: 3, life: [0.35, 0.95], power: TINTED }), glints('#e6ccff', 16, 1.8, 0.55, { delay: [0.05, 0.6] }), motes(['#d9b0ff', '#7a4bff'], { count: 260, shape: 'ball', r: 1, speed: [1, 4], life: [0.8, 1.7], gravity: -0.8 }),
     ],
   },
   shockwave: {
@@ -292,7 +292,7 @@ export const PRESETS = {
       { sprite: 'burst', life: 0.2, size: [1.2, 2.9], power: 1.7, color: '#ffb01c', core: '#ffffff', near: 0.6, alpha: 1, wear: [[0, 0], [0.45, 0], [1, 1]] },
       { sprite: 'cut', count: 2, life: 0.24, size: [[0, 0.2], [0.2, 0.42], [1, 0.03]], tall: 8.5, power: [5, 2], color: '#ffd98a', core: '#ffffff', alpha: 1, near: 0.7 },
       ring('#ffe2a0', 3.4, 2.4, 0.3),
-      sparks(['#fff2c0', '#ffa81c', '#ff5a10'], 280, [4, 19], { drag: 3, life: [0.3, 0.9] }),
+      sparks(['#fff2c0', '#ffa81c', '#ff5a10'], 230, [4, 19], { drag: 3, life: [0.3, 0.9] }),
       glints('#fff0b0', 8, 1, 0.5, { delay: [0.05, 0.4] }),
     ],
   },
@@ -385,7 +385,7 @@ export const PRESETS = {
       { sprite: 'glint', life: 0.28, size: [[0, 1], [0.2, 3.4], [1, 0.4]], power: 5, color: '#ffe6a0', core: '#ffffff', alpha: 1, rot: 0.3, near: 0.6, vary: 0 },
       ring('#ffd25a', 3, 2.6, 0.3),
       ring('#ffffff', 2, 2, 0.22, { delay: 0.05 }),
-      sparks(['#ffffff', '#ffd25a', '#ff9a2a'], 320, [4, 17], { drag: 2.6, life: [0.3, 1] }),
+      sparks(['#ffffff', '#ffd25a', '#ff9a2a'], 240, [4, 17], { drag: 2.6, life: [0.3, 1] }),
     ],
   },
   // ---- guns ----
