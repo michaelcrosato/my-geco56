@@ -31,7 +31,7 @@ Every machine runs the whole game from the same input and seed. Only button pres
 | Instead of | write |
 |---|---|
 | `Date.now()`, `performance.now()`, `setTimeout` | `g.time`, `g.after`, `g.every`, `await g.wait()` |
-| changing entities in `g.frame()` | `g.update()`, `e.update`, timers, events |
+| changing entities in `g.frame()` | `g.update()`, `e.update`, timers, events; only for the eye: `e.object` |
 | `g.range`, `g.pick`, `g.chance` in `g.frame()` | `Math.random()` there; it has its own source |
 | `g.player`, `g.input`, `g.camera` in a rule | `p.input`, and `p.input.dir`, `yaw`, `pitch` |
 | screen size, quality or touch in a rule | nothing: rules cannot know the device |

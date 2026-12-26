@@ -1,7 +1,7 @@
 // Type-checks one game against the engine and tells only what the game's author can mend: mistakes in its own files, also those outside its folder, each with the way it goes right.
 import fs from 'node:fs'
 import path from 'node:path'
-import { API, flattenDiagnosticMessage, isStringLiteralType, isUnionType, SignatureKind } from 'typescript/async'
+import { API, flattenDiagnosticMessage, isStringLiteralType, isUnionType, SignatureKind, SymbolFlags } from 'typescript/async'
 import { isBinaryExpression, isCallExpression, isFunctionLike, isIdentifier, isNewExpression, isObjectLiteralExpression, isPropertyAccessExpression, isPropertyAssignment, isVariableDeclaration } from 'typescript/ast'
 import { ROOT } from './build.mjs'
 import { answer, lacking, spelt, whole } from './instead.mjs'
@@ -25,7 +25,7 @@ const wordsOf = async (t) => !t ? [] : isStringLiteralType(t) ? [t.value] : isUn
 /** What the checker knows of the place itself: the words there are, what an option is, how the call goes. */
 async function advice(c, sf, d) {
   const text = (n) => sf.text.slice(n.pos, n.end).trim(), way = []; const down = (n) => { if (n.pos <= d.pos && d.pos < n.end) { way.unshift(n); n.forEachChild(down) } }; down(sf); const [here] = way; if (!here) return
-  const ours = async (n) => { const s = await c.getSymbolAtLocation(n); return s?.declarations.some((h) => engines(h.path)) ? s : undefined }, doc = async (s) => s ? whole(await c.getDocumentationCommentOfSymbol(s)) : ''
+  const ours = async (n) => { let s = await c.getSymbolAtLocation(n); if (s && isIdentifier(n) && s.flags & SymbolFlags.Alias) s = await c.getAliasedSymbol(s) /* imported by its name */; return s?.declarations.some((h) => engines(h.path)) ? s : undefined }, doc = async (s) => s ? whole(await c.getDocumentationCommentOfSymbol(s)) : ''
   // A value that does not fit is told at the name it is given to.
   const holder = [2322, 2345, 2559, 2739, 2740, 2741, 2769].includes(d.code) && way.slice(0, 4).find((n) => isPropertyAssignment(n) || isVariableDeclaration(n) || isBinaryExpression(n)), value = !holder ? here : isBinaryExpression(holder) ? holder.right : holder.initializer
   if (value) { const words = await wordsOf(await c.getContextualType(value).catch(() => undefined)); if (words.length > 1 && !words.includes(text(value).replace(/^['"`]|['"`]$/g, ''))) { const near = closest(text(value).replace(/^['"`]|['"`]$/g, ''), words); return `${near.length ? `Did you mean ${near.map((w) => `'${w}'`).join(' or ')}? ` : ''}There are: ${words.slice(0, 60).join(', ')}${words.length > 60 ? ` and ${words.length - 60} more` : ''}.` } }

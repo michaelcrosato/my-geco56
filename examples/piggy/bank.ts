@@ -17,7 +17,7 @@ export interface Bomb { e: Entity; who?: Player; last?: Player; fuse: number; re
 const MOUTH = new THREE.Vector3(0, 3, 9.5)
 /** The one rule: the bomb jumps to whoever touches its carrier. Gold it pays, red it blows. */
 export function bank(g: Game, pig: Creature, arena: () => Arena) {
-  const bombs: Bomb[] = [], s = g.state
+  const bombs: Bomb[] = [], s = g.state, passed = new Map<Player, number>(), burnt = new Map<Player, number>(), once = (m: Map<Player, number>, p: Player) => { m.set(p, (m.get(p) ?? 0) + 1) }
   let m: Match, next = 0.6, two = false
   const model = g.model((m) => {
     m.paint(GOLD, 'gold'); m.ball(0.5).at(0, 0.5); m.cylinder(0.17, 0.18).at(0, 1.03); m.ring(0.5, 0.035).at(0, 0.5)
@@ -25,7 +25,7 @@ export function bank(g: Game, pig: Creature, arena: () => Arena) {
     m.paint('#8c6a3c', 'cloth'); m.tube([[0, 1.1, 0], [0.05, 1.25, 0], [0.2, 1.36, 0]], 0.035)
   })
   const body = (p?: Player) => p?.entity as Creature | undefined
-  const pay = (p: Player, n: number) => { m.point(p, Math.max(-m.points(p), n)); if (p === g.player) s.mine = m.points(p) }
+  const pay = (p: Player, n: number) => m.point(p, Math.max(-m.points(p), n))
   /** The nearest place where everybody can take what lies there. */
   const inside = (at: THREE.Vector3) => { const { r: far, core } = arena(), r = Math.hypot(at.x, at.z), want = Math.min(far - 1, Math.max(core, r)); if (r < 0.1) at.set(0, 0, want); else at.multiplyScalar(want / r); return at.setY(0) }
   const lose = (b: Bomb) => { const c = body(b.who); if (c) { c.pace = 1; c.expression('neutral') } b.e.remove(); bombs.splice(bombs.indexOf(b), 1) }
@@ -39,7 +39,7 @@ export function bank(g: Game, pig: Creature, arena: () => Arena) {
   }
   function give(b: Bomb, p: Player) {
     const old = b.who, c = body(p)!
-    if (old) { b.last = old; b.back = 1.4; body(old)!.pace = 1; body(old)!.expression(b.red ? 'smug' : 'angry', 1.2); if (b.red && old === g.player) s.passed++ }
+    if (old) { b.last = old; b.back = 1.4; body(old)!.pace = 1; body(old)!.expression(b.red ? 'smug' : 'angry', 1.2); if (b.red) once(passed, old) }
     b.who = p; b.safe = T.steal.safe; b.hop = 1; b.from.copy(b.e.pos); b.held = 0
     g.sfx(b.red ? 'cartoon_boing' : 'whoosh_arcade', { at: c }); g.fx(b.red ? 'alert' : 'pickup', c); c.expression(b.red ? 'scared' : 'joy'); p.input.rumble(0.5, 0.15); if (old) { g.hitstop(0.04); if (!b.red) body(old)!.stun(T.steal.stun) }
   }
@@ -57,8 +57,8 @@ export function bank(g: Game, pig: Creature, arena: () => Arena) {
     g.explode(at, { r: T.boom.r, push: T.boom.push, damage: 0 }); g.hitstop(0.08); pig.expression('surprised', 1.4); pig.play('shake')
     if (!p || !c) return
     spill(p, T.drops.boom, at); c.launch([g.range(-3, 3), 10, g.range(-3, 3)]); c.tint('#2a2030', 0.75); c.expression('dizzy', 2.5); g.after(3, () => c.tint(null))
-    if (p === g.player) s.burnt++
-    const alone = p === g.player && g.players.every((q) => q === p || q.bot); g.hud.toast(alone ? t`Boom! You pay for everybody` : t`Boom! ${p.name} pays for everybody`, { icon: 'bomb', kind: 'bad' })
+    once(burnt, p)
+    const alone = !p.bot && g.players.every((q) => q === p || q.bot); g.hud.toast(alone ? t`Boom! You pay for everybody` : t`Boom! ${p.name} pays for everybody`, { icon: 'bomb', kind: 'bad' })
   }
   function redden(b = bombs.find((x) => !x.red)) {
     if (!b) return
@@ -100,8 +100,8 @@ export function bank(g: Game, pig: Creature, arena: () => Arena) {
     const c = body(b.who); if (c) b.to.copy(c.pos).setY(c.pos.y + c.height + 0.1 + Math.sin(g.time * 7) * 0.04)
     b.e.pos.lerpVectors(b.from, b.to, 1 - b.hop); b.e.pos.y += Math.sin((1 - b.hop) * Math.PI) * (b.who ? 0.8 : 4)
   }
-  g.frame(() => {      // only for the eye: the red one swells, and the pig never lets it out of sight
-    for (const b of bombs) { b.e.scale.setScalar(b.red ? 1 + 0.16 * Math.abs(Math.sin(b.fuse * 9)) : 1); b.e.yaw = g.time * 1.5 }
+  g.frame(() => {      // only for the eye, so it is done to the picture of the bomb and not to the bomb: it turns, the red one swells, and the pig never lets it out of sight
+    for (const { e, red, fuse } of bombs) { e.object.scale.setScalar(red ? 1 + 0.16 * Math.abs(Math.sin(fuse * 9)) : 1); e.object.rotation.y = g.time * 1.5 }
     pig.look(bombs[0]?.e ?? null)
   })
   /** What a computer thief thinks: after the gold, away from the red, and rid of it when it is on its own head. */
@@ -114,5 +114,5 @@ export function bank(g: Game, pig: Creature, arena: () => Arena) {
     if (coin) return { to: coin }
     return b && !b.red ? { to: b.who ? b.who.entity! : b.to, dash: !!b.who } : null
   }
-  return { bombs, drop, give, redden, boom, mind, pay, gold: (p: Player) => m.points(p), begin(match: Match) { m = match; while (bombs.length) lose(bombs[0]); for (const e of g.all('gold')) e.remove(); next = 0.6; two = false } }
+  return { bombs, drop, give, redden, boom, mind, pay, /** What somebody has in this round, and has done in it. */ gold: (p: Player) => m.points(p), passed: (p: Player) => passed.get(p) ?? 0, burnt: (p: Player) => burnt.get(p) ?? 0, begin(match: Match) { m = match; while (bombs.length) lose(bombs[0]); for (const e of g.all('gold')) e.remove(); next = 0.6; two = false } }
 }
