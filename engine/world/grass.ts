@@ -154,6 +154,7 @@ export class GrassField {
   }
   /** Lets the card grow the plants of the squares found, the nearest first: so near blades hide those behind them before these cost anything. */
   private ask(B: Beds, n: number, cams: PerspectiveCamera[], frustums: Frustum[]) {
+    if (this.g.render.gone) return // what it would write to went with the card
     SQUARES.subarray(0, n).sort(); const { jobs, sow } = B, u = sow.uniforms, { queue } = this.g.render.gpu.device; let k = 0
     for (let q = 0; q < n; q++) {
       const at = SQUARES[q] % 65536, i = AT[at * 2], j = AT[at * 2 + 1], d = Math.floor(SQUARES[q] / 65536) / 8, want = Math.ceil(this.per * this.share(d))

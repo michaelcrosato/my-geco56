@@ -288,6 +288,10 @@ test('on a card that has never seen a shader the first picture still has everybo
     assert.ok(r.things > 10 && r.asked > 40, JSON.stringify(r)); assert.deepEqual([r.waits, r.forced], [0, []], name); assert.deepEqual((await s.problems()).filter((p) => p.level === 'error'), []); await s.close()
   }
 })
+test('a card that is lost while a game is being unpacked, and the next one while its first scene is made ready: the game begins all the same, and says nothing but that', async () => {
+  const s = await openGame(await buildGame(findGame(path.join(ROOT, 'examples', 'starter'))), { sees: false, blind: true, live: true, tool: { quality: 'high', mute: true, slow: 40, loses: ['unpacked', 'rehearsed'] } }); assert.equal(s.state, 'ready')
+  await s.page.waitForFunction(() => { const R = __geco.g.render; return __blind.cards === 3 && !R.gone && !R.gpu.pending().length && R.info.calls > 20 }); assert.deepEqual((await s.problems()).filter((p) => p.level === 'error').map((p) => p.text), []); assert.deepEqual(await s.page.evaluate(() => [__geco.g.render.info.waits, document.querySelectorAll('.geco-lost').length]), [0, 0]); await s.close()
+})
 test('nothing is drawn with what has been thrown away: copies that grow in number are renewed in the picture and in its shadows, and a shader that comes late is not tried out on somebody who has gone', async () => {
   const s = await play(`g.sky({ time: 10 }); g.plane({ size: 40 }); g.camera.look([0, 2, -6], [0, 0, 4]); const S = g.state as any, many = (at: number, n: number) => { const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ name: 'copies ' + at, flatShading: at > 0 }), n); for (let i = 0; i < n; i++) m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i - n / 2, at * 2, 6)); m.castShadow = true; g.scene.add(m); return m }; S.a = many(0, 6); S.b = many(1, 6); S.more = () => new THREE.InstancedBufferAttribute(new Float32Array(16 * 40), 16)`, { live: true, blind: true, tool: { slow: 400, mute: true, quality: 'high' } })
   const all = await s.page.evaluate(async () => {

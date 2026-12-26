@@ -18,7 +18,7 @@ for (const P of [BufferGeometry.prototype, InstancedMesh.prototype, Texture.prot
 }
 /** Called when a new scene is built, before it is drawn. What is needed later after all is simply sent once more. */
 export function giveBack(scene: Object3D) {
-  const shown = new Set<unknown>(), look = (m: Material) => { if (shown.has(m)) return; shown.add(m); for (const v of Object.values(m)) if (v?.isTexture) shown.add(v); for (const from of [(m as any).uniforms, ...((m as any).hooks ?? []).map((h: any) => h.uniforms)]) for (const u of Object.values(from ?? {}) as any[]) if (u?.value?.isTexture) shown.add(u.value) }
+  const shown = new Set<unknown>(), look = (m?: Material) => { if (!m || shown.has(m)) return; shown.add(m); for (const v of Object.values(m)) if (v?.isTexture) shown.add(v); for (const from of [(m as any).uniforms, ...((m as any).hooks ?? []).map((h: any) => h.uniforms)]) for (const u of Object.values(from ?? {}) as any[]) if (u?.value?.isTexture) shown.add(u.value) }
   scene.traverse((o: any) => { shown.add(o); if (o.geometry) shown.add(o.geometry); if (Array.isArray(o.material)) o.material.forEach(look); else if (o.material) look(o.material) })
   // Struck from the list as well, whether or not whoever heard of it takes the ear away: a mesh that stays on it holds its whole old scene.
   for (const x of [...sent]) if (!shown.has(x)) { x.dispose(); sent.delete(x) }

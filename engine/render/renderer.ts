@@ -170,11 +170,12 @@ export class Render {
   /** @internal Gets the shaders of a scene ready before it is shown. For players only: tools wait for each shader where it is needed. */
   async warm(first = false) {
     if (this.software) { this.pipeline.release(); return } this.warming = true; const most = first ? 15000 : 6000
-    try {
+    try { for (let on: GPUDevice | undefined; this.gone || on !== this.gpu.device;) { // once more for another card, if this one is lost meanwhile
+      while (this.gone) await new Promise((r) => setTimeout(r, 50)); on = this.gpu.device
       this.resize(); await Promise.race([Promise.all(this.gpu.pending()), new Promise((r) => setTimeout(r, most))]) /* what paints the sky was asked for long ago */; mark('painters')
       this.g._frame(1 / 60, 1, false) /* the sky, the plants, the lamps and the cameras take their places */; this.g._frame(1 / 60, 1, false) /* and only now rooms and people know who can see them */; this.settle(); this.last = {}; const cam = this.rigs[0].three; cam.updateMatrixWorld()
       await this.pipeline.warm(() => { this.draw(0, true); for (const d of this.due) if (d.scene) guard('render', d.run) /* it is done once more when all is there */ }, this.g.scene, { camera: cam, x: 0, y: 0, w: this.width, h: this.height } as View, loading.shaded, most)
-    } catch { /* then they are translated when first drawn */ } finally { this.warming = false; this.settle() }
+    } } catch { /* then they are translated when first drawn */ } finally { this.warming = false; this.settle() }
   }
   /** @internal puts the engine's own lights into a fresh scene */
   prepare() {
