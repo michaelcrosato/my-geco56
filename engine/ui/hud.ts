@@ -23,6 +23,7 @@ export interface HudBarOptions {
   value: () => number
   /** What full means. Default 1. */
   max?: number | (() => number)
+  /** A picture before it: './geco find icon shield' lists names. */
   icon?: string
   /** #rrggbb. Default: red with the heart icon, else the accent colour. */
   color?: string
@@ -46,6 +47,7 @@ export interface HudCountOptions {
   value: () => number | string
   /** Shown after it as "3 / 5". */
   max?: number | (() => number)
+  /** Its picture. Default: the one called like the counter, as with count('coins', …) or 'keys', 'lives', 'kills'; '' for none. */
   icon?: string
   /** Colour of the icon. */
   color?: string
@@ -331,9 +333,9 @@ export class Hud {
   }
   /** A number with an icon: coins, kills, ammunition. It hops when it changes. */
   count(id: string, o: HudCountOptions | (() => number | string)): HTMLElement {
-    if (typeof o === 'function') o = { value: o }; check(o, 'HudCountOptions', `g.hud.count('${id}')`); const el = div('ui-it ui-count', `${this.ui.icon(o.icon)}<span class="ui-v"></span>${o.label ? `<span class="ui-lab">${esc(o.label)}</span>` : ''}`), v = el.querySelector<HTMLElement>('.ui-v')!; if (o.color) el.style.setProperty('--c', o.color)
-    if (o.icon) { const title = o.label ?? id.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()); this.ui.lore.set(`count:${id}`, { title, icon: o.icon, color: o.color }) }
-    const text = document.createTextNode(''), more = document.createElement('small'); v.append(text, more); let was: any, shown = 0, s = '', m = ''; const O = o; if (/bottle|stone|rock|cans?$|flare|brick|throw|grenade/i.test(`${id} ${o.icon ?? ''}`)) this.stocks.set(id, () => O.value()); else this.stocks.delete(id)
+    if (typeof o === 'function') o = { value: o }; check(o, 'HudCountOptions', `g.hud.count('${id}')`); const icon = o.icon ?? (/^(wave|point)s?$/.test(id) ? undefined /* both are hands */ : [id, id.replace(/s$/, '')].find((n) => this.ui.has(n))), el = div('ui-it ui-count', `${this.ui.icon(icon)}<span class="ui-v"></span>${o.label ? `<span class="ui-lab">${esc(o.label)}</span>` : ''}`), v = el.querySelector<HTMLElement>('.ui-v')!; if (o.color) el.style.setProperty('--c', o.color)
+    if (icon) { const title = o.label ?? id.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()); this.ui.lore.set(`count:${id}`, { title, icon, color: o.color }) }
+    const text = document.createTextNode(''), more = document.createElement('small'); v.append(text, more); let was: any, shown = 0, s = '', m = ''; const O = o; if (/bottle|stone|rock|cans?$|flare|brick|throw|grenade/i.test(`${id} ${icon ?? ''}`)) this.stocks.set(id, () => O.value()); else this.stocks.delete(id)
     const item: Item = { stir: o.keep ? undefined : 6, el, want: o.at ?? 'top-right', update: (dt) => {
       const n = this.read(id, o.value), max = o.max === undefined ? undefined : this.read(id, () => call(o.max!))
       if (n !== was) { if (item.stir !== undefined && was !== undefined) item.stir = 4; if (was === undefined || typeof n !== 'number') shown = +n || 0; else v.animate?.([{ transform: 'none' }, { transform: `scale(${n > was ? 1.28 : 0.84})` }, { transform: 'none' }], { duration: 260, easing: 'ease-out' }); was = n }

@@ -16,6 +16,10 @@ const wait = async (s, n = 3) => { for (let i = 0; i < n; i++) await s.run(0.4) 
 /** Gives the window another size and waits until the game has noticed. */
 const resize = async (s, width, height) => { await s.page.setViewportSize({ width, height }); await s.page.waitForFunction(([w, h]) => window.__geco.g.render.width === w && window.__geco.g.render.height === h, [width, height]) }
 
+test('a counter wears the icon that is called like it, unless it is told another or none', async () => {
+  const s = await play(`g.state.signs = [g.hud.count('coins', () => 1), g.hud.count('kills', () => 2), g.hud.count('waves', () => 3), g.hud.count('gems', { value: () => 4, icon: 'star' }), g.hud.count('keys', { value: () => 5, icon: '' })].map((e) => e.querySelector('svg path')?.getAttribute('d') ?? '')`)
+  assert.deepEqual(...await s.eval((g) => { const all = g.assets.manifest['data:icons'].inline; return [g.state.signs, [all.coins.d, all.kill.d, '', all.star.d, '']] })); await s.close()
+})
 test('keyboard: title, levels, play, pause, settings and back', async () => {
   const s = await title(); await s.run(1)
   assert.deepEqual(await where(s), { scene: 'title', demo: true, paused: false, over: false }); assert.equal(await lit(s), 'Play')

@@ -77,6 +77,8 @@ export function namesIn(files, known = () => false, ours = () => false) {
   if (files.some((f) => /\bg\.(world|water|track|level)\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['swim', 'swim_idle']) add(w, none)
   // The buttons of a pilot and the weapons that pilots bring with them are named by the engine.
   if (files.some((f) => /\b(flightControls|vehicleControls)\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['missile', 'wings', 'wind', 'scan']) add(w, S('icon'))
+  // A counter wears the icon that is called like it: count('kills', …) the one for a kill. Those called like it to the letter are words of the code already.
+  for (const f of files) for (const m of fs.readFileSync(f, 'utf8').matchAll(/\.count\(\s*['"`]([a-z_]+)s['"`]/g)) add(m[1], S('icon'))
   // People move their hands when they speak.
   if (files.some((f) => /\.(say|speak)\(/.test(fs.readFileSync(f, 'utf8')))) add('talk', none)
   // assets: ['!lab']: here the word only happens to be a name of the library. '!cave*' and '!music:*' take whole families away.
