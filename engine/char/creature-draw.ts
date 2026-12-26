@@ -126,7 +126,7 @@ fn bubbles(at: vec3f, way: vec3f, rim: f32) -> f32 {
 
 /** The one material of all creatures. FUR: the same skin again and again, a little further out each time. */
 const CREATURE: Hook = {
-  name: 'creature', flags: { PEOPLE: 1, NO_COVER: 1, FUR: 0 }, attrs: 'skinIndex: vec4u,\nskinWeight: vec4f,\naPaint: vec4f,\naPart: vec4f', vary: '@flat part: vec3f,\nmarks: vec4f,\n/// Its place in the creature at rest, and how much light gets there.\nrest: vec4f,\n/// Towards the eye, as the creature at rest sees it; and how far out in the fur.\nback: vec4f', defs: PAINT,
+  name: 'creature', alike: true, flags: { PEOPLE: 1, NO_COVER: 1, FUR: 0 }, attrs: 'skinIndex: vec4u,\nskinWeight: vec4f,\naPaint: vec4f,\naPart: vec4f', vary: '@flat part: vec3f,\nmarks: vec4f,\n/// Its place in the creature at rest, and how much light gets there.\nrest: vec4f,\n/// Towards the eye, as the creature at rest sees it; and how far out in the fur.\nback: vec4f', defs: PAINT,
   vertex: /* wgsl */`
     let first = u32(o.more.y); let l = limb(first, in.skinIndex, in.skinWeight); p = moved(l, p);
 #if !SHADOW

@@ -445,7 +445,7 @@ export const worldPlugin: Plugin = {
   frame(g, dt, alpha) {
     if (!live && !loose && !waters.length && !fields.length) return
     const sea = waters.find((w) => w.alive && w.wets); GLOBALS.gTide.value.set(sea?.level ?? 0, sea ? 0.1 + sea.look.waves * 0.3 : 0, 0, 0)
-    const open = waters.find((w) => w.alive && w.open && w.kind === 'ocean'); if (open) skyline(g, open.level); const cams = watch(g); press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, F, dt)
+    const open = waters.find((w) => w.alive && w.open && w.kind === 'ocean'); if (open) skyline(g, open.level); const cams = watch(g); press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, dt)
     if (waters.length) { ripples ??= new Ripples(g); ripples.frame(waters, dt); const sees = (x: number, y: number, z: number, r: number) => { _s.center.set(x, y, z); _s.radius = r; return cams.some((_, i) => F[i].intersectsSphere(_s)) }; for (const w of waters) w.frame(alpha, ripples, sees) }
   },
   /** Grass is chosen plant by plant, so it waits until the cameras have moved for the last time. */

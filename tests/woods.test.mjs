@@ -16,7 +16,7 @@ test('trees: three levels, light enough, leaves that know they are leaves', () =
 })
 test('a real forest stands, with trees one cannot walk through, and stays within its budget', async () => {
   const p = await play(`g.world({ biome: 'forest', style: 'real', seed: 'a' })`, { tool: { quality: 'high' } }); await p.run(0.4)
-  const v = await p.eval((g) => { const w = g.land, near = w.plants.taken.filter((t) => t.tree && Math.hypot(t.x, t.z) < 60); let seen = 0; g.scene.traverse((o) => { if (o.isInstancedMesh && o.visible && /^crowd/.test(o.name) && o.layers.mask === 1) seen += o.geometry.index.count / 3 * o.count }); return { real: w.real, trees: near.length, solid: near.filter((t) => t.body).length, names: [...w.plants.crowd.groups.keys()], seen } })
+  const v = await p.eval((g) => { const w = g.land, near = w.plants.taken.filter((t) => t.tree && Math.hypot(t.x, t.z) < 60); let seen = 0; for (const { stand: { copies: C } } of w.plants.crowd.groups.values()) for (const c of C.choices) if (!c.shadow) C.grades[0].steps.forEach((s, v) => { for (const x of s) seen += (x?.tris ?? 0) * c.about[v] }); return { real: w.real, trees: near.length, solid: near.filter((t) => t.body).length, names: [...w.plants.crowd.groups.keys()], seen } })
   assert.deepEqual(await p.errors(true), []); await p.close(); assert.equal(v.real, true); assert.ok(v.trees > 40, `${v.trees} trees`); assert.equal(v.solid, v.trees); assert.ok(v.names.every((n) => /^real_/.test(n)), v.names.join()); assert.ok(v.seen > 1000 && v.seen < 350000, `${v.seen} triangles`)
 })
 test('places and roads', async () => {
@@ -26,7 +26,7 @@ test('places and roads', async () => {
 })
 test('crowns that make way find their shaders there, far trees as well, which are flat pictures', async () => {
   const p = await play(`g.world({ biome: 'pinewood', style: 'real', size: 120, seed: 'a' }); g.camera.look([0, 40, -50], [0, 0, 10], 50)`); await p.run(1.5)
-  const v = await p.eval(async (g) => { const C = g.land.plants.crowd; Object.assign(C.veil, { hides: () => 1, near: () => true }); await window.__geco.run(0.4); return { late: g.render.info.late, flat: Math.max(...[...C.groups.values()].map((q) => q.aside[3]?.meshes[0].count ?? 0)) } })
+  const v = await p.eval(async (g) => { const C = g.land.plants.crowd; Object.assign(C.veil, { hides: () => 1, near: () => true }); await window.__geco.run(0.4); return { late: g.render.info.late, flat: Math.max(...[...C.groups.values()].map((q) => q.stand.aside[1]?.meshes[0].count ?? 0)) } })
   assert.ok(v.flat > 5, `${v.flat} flat pictures make way`); assert.deepEqual(v.late, []); assert.deepEqual(await p.errors(true), []); await p.close()
 })
 test('the same trees whatever the picture quality', async () => {

@@ -1,8 +1,8 @@
-// Houses, trees and crops by the hundred: every kind is one drawing, only what the camera sees is sent, and windows, seasons, smoke damage and building sites are numbers.
-import { Color, DynamicDrawUsage, Frustum, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, Quaternion, Vector2, Vector3 } from 'three'
+// Houses, trees and crops by the hundred: every kind is one drawing, of which the card shows what is in sight, and windows, seasons, smoke damage and building sites are numbers.
+import { Color, Matrix4, MeshStandardMaterial, Quaternion, Vector2, Vector3, type InstancedMesh, type Object3D } from 'three'
 import type { Game } from '../../game'
 import { toColor, type Tint } from '../../core/math'
-import { GLOBALS } from '../../gpu/globals'
+import { Copies, type Throng } from '../../gpu/copies'
 import { hook, type Hook } from '../../gpu/shader'
 import { join, LIMBED } from '../../world/puppets'
 
@@ -14,11 +14,11 @@ const _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Ve
 const DARK = { uNight: NIGHT, tGleam: GLEAM.tex, uHalf: GLEAM.half }
 /** Leaves that grow, colour and sway, walls as high as they are built, windows that are lit one by one, soot, and the light of the streets. */
 const standing = (leaf: Vector2, a: Color, b: Color): Hook => ({
-  name: 'town', uniforms: { ...DARK, uLeafA: { value: a }, uLeafB: { value: b }, uLeaf: { value: leaf } }, attrs: 'gMat: vec3f, aDye: f32, iDye: vec3f, iLit: vec4f', vary: '@flat lit: vec4f, home: vec3f, gMat: vec3f',
+  name: 'town', alike: true, uniforms: { ...DARK, uLeafA: { value: a }, uLeafB: { value: b }, uLeaf: { value: leaf } }, attrs: 'gMat: vec3f, aDye: f32, iDye: vec3f, iLit: vec4f', vary: '@flat lit: vec4f, home: vec3f, gMat: vec3f',
   defs: /* wgsl */`fn washed(k: i32) -> vec3f { switch k { case 1: { return vec3f(0.07, 0.58, 0.11); } case 2: { return vec3f(0.48, 0.72, 0.07); } case 3: { return vec3f(0.87, 0.45, 0.04); } case 4: { return vec3f(0.82, 0.07, 0.04); } case 5: { return vec3f(0.2, 0.62, 1.0); } default: { return vec3f(0.42); } } }`,
   vertex: /* wgsl */`
     let leaf = in.aLimb.w > 12.5; if (leaf) { p = in.aLimb.xyz + (p - in.aLimb.xyz) * m.uLeaf.x; } p.y = min(p.y, in.iLit.y + (p.y - in.iLit.y) * 0.01); // what is not built yet lies flat on what is
-    let t = g.time * 1.6 + in.im3.x * 0.31 + in.im3.z * 0.23; let bow = m.uLeaf.y * pow2(max(0.0, p.y)); p += vec3f(sin(t) * 0.035, 0, sin(t * 0.83 + 1.0) * 0.022) * bow;
+    let t = g.time * 1.6 + o.a.w * 0.31 + o.c.w * 0.23; let bow = m.uLeaf.y * pow2(max(0.0, p.y)); p += vec3f(sin(t) * 0.035, 0, sin(t * 0.83 + 1.0) * 0.022) * bow;
     v.lit = in.iLit; v.home = in.position; v.gMat = in.gMat; c = vec4f(c.rgb * mix(vec3f(1), select(in.iDye, mix(m.uLeafA, m.uLeafB, fract(in.iAct.w * 7.31 + in.aLimb.x * 3.7)), leaf), in.aDye), c.a);`,
   surface: /* wgsl */`
     let pane = v.gMat.z >= 1.3 && v.gMat.z <= 2.0; var lamp = 0.0;
@@ -29,37 +29,34 @@ const standing = (leaf: Vector2, a: Color, b: Color): Hook => ({
 })
 
 export class Stock {
-  readonly items: StockItem[] = []; readonly mesh: InstancedMesh; readonly look: StockLook; private act!: InstancedBufferAttribute; private dye!: InstancedBufferAttribute; private lit!: InstancedBufferAttribute; private most = 0; private stale = true; private r = 1; private mid = 0
+  readonly items: StockItem[] = []; readonly mesh: Throng; readonly look: StockLook; private readonly copies: Copies; private stale = true; private high = 0; /** The numbers of the copies nobody has just now, and what each of the others showed last. */ private spare: number[] = []; private top = 0; private was = new WeakMap<StockItem, { i: number; v: Float64Array }>(); private gone: number[] = []
   constructor(readonly g: Game, model: Object3D, look: StockLook = {}) {
-    this.look = look; const geo = join(model); geo.computeBoundingBox(); const b = geo.boundingBox!; this.mid = (b.max.y + b.min.y) / 2; this.r = b.getSize(_p).length() / 2 + 0.3; const L = look.leaf, m = hook(hook(new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), LIMBED), standing(this.leaf, L?.a ?? white, L?.b ?? white)); m.name = 'town'
-    this.mesh = new InstancedMesh(geo, m, 1); this.grow(16); Object.assign(this.mesh, { name: 'town', frustumCulled: false, castShadow: look.shadow !== false, receiveShadow: true }); this.mesh.userData.noCollide = this.mesh.userData.noRoof = true; g.scene.add(this.mesh); g.onEnd(() => { geo.dispose(); m.dispose(); this.mesh.dispose() })
+    this.look = look; const geo = join(model); geo.computeBoundingBox(); const b = geo.boundingBox!, L = look.leaf, m = hook(hook(new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), LIMBED), standing(this.leaf, L?.a ?? white, L?.b ?? white)); m.name = 'town'; this.high = b.max.y + b.min.y
+    const C = this.copies = new Copies(g.render.gpu); C.ball.copy(geo.boundingSphere!); C.ball.radius *= 1.2 /* leaves grow, limbs swing */; C.below = 6; C.rows(['iAct', 4], ['iDye', 3], ['iLit', 4]); C.far = look.far ?? Infinity; this.mesh = C.show(m, [{ geo, off: 0 }]); Object.assign(this.mesh, { name: 'town', castShadow: look.shadow !== false, receiveShadow: true }); this.mesh.userData.noCollide = this.mesh.userData.noRoof = true
+    g.scene.add(this.mesh); g.onEnd(() => { geo.dispose(); m.dispose(); C.end() })
   }
   /** How large the leaves are and how far they sway: x, y. */ readonly leaf = new Vector2(1, 0)
-  private grow(n: number) { this.most = n; const g = this.mesh.geometry, dyn = (k: number) => { const a = new InstancedBufferAttribute(new Float32Array(n * k), k); a.setUsage(DynamicDrawUsage); return a }; g.setAttribute('iAct', this.act = dyn(4)); g.setAttribute('iDye', this.dye = dyn(3)); g.setAttribute('iLit', this.lit = dyn(4)); this.mesh.instanceMatrix.array.length < n * 16 && (this.mesh.dispose(), this.mesh.instanceMatrix = new InstancedBufferAttribute(new Float32Array(n * 16), 16)); this.mesh.instanceMatrix.setUsage(DynamicDrawUsage) }
   add(x: number, y: number, z: number, o: Partial<Omit<StockItem, 'dye'>> & { dye?: Tint } = {}): StockItem { const { dye, ...rest } = o, it: StockItem = { x, y, z, yaw: 0, scale: 1, tall: 1, seed: 0, lit: 1, up: 1, char: 0, on: true, ...rest, dye: toColor(dye ?? '#ffffff', new Color()) }; this.items.push(it); this.stale = true; return it }
-  drop(it: StockItem) { const i = this.items.indexOf(it); if (i >= 0) { this.items[i] = this.items[this.items.length - 1]; this.items.pop(); this.stale = true } }
-  clear() { this.items.length = 0; this.stale = true } touch() { this.stale = true }
-  /** Sends those in view, if anything moved. */
-  draw(sight: Sight, moved: boolean, eye: Vector3) {
-    if (!this.stale && !moved) return; this.stale = false; const l = this.items, far = this.look.far; if (l.length > this.most) this.grow(Math.ceil(l.length * 1.5)); let k = 0; const D = this.dye.array as Float32Array, L = this.lit.array as Float32Array, A = this.act.array as Float32Array
-    for (const it of l) { if (!it.on) continue; const high = this.mid * it.scale * it.tall; if (!sight.sees(it.x, it.y + high, it.z, this.r * it.scale * Math.max(1, it.tall) + 1.5, this.mesh.castShadow ? high * 2 : 0)) continue; if (far && (eye.x - it.x) ** 2 + (eye.y - it.y) ** 2 + (eye.z - it.z) ** 2 > far * far) continue; this.mesh.setMatrixAt(k, _m.compose(_p.set(it.x, it.y, it.z), _q.setFromAxisAngle(UP, it.yaw), _s.set(it.scale, it.scale * it.tall, it.scale))); const a = k * 3, b = k * 4; D[a] = it.dye.r; D[a + 1] = it.dye.g; D[a + 2] = it.dye.b; L[b] = it.lit; L[b + 1] = it.up >= 1 ? 99 : it.up * (this.mid * 2 + 0.2) - 0.1; L[b + 2] = it.char; L[b + 3] = it.seed; A[b + 3] = it.seed; k++ }
-    this.mesh.count = k; this.mesh.visible = k > 0; for (const a of [this.mesh.instanceMatrix, this.act, this.dye, this.lit]) { a.clearUpdateRanges(); a.addUpdateRange(0, k * a.itemSize); a.needsUpdate = true }
+  drop(it: StockItem) { const i = this.items.indexOf(it); if (i < 0) return; this.items[i] = this.items[this.items.length - 1]; this.items.pop(); this.leave(it) }
+  private leave(it: StockItem) { const w = this.was.get(it); if (w) { this.copies.drop(w.i); this.spare.push(w.i); this.was.delete(it) } }
+  clear() { for (const it of this.items) this.leave(it); this.items.length = 0 } touch() { this.stale = true }
+  /** Sends those that have changed. */
+  draw() {
+    if (!this.stale) return; this.stale = false; const { copies: C } = this; for (const it of this.items) {
+      let w = this.was.get(it); if (!w) this.was.set(it, w = { i: this.spare.pop() ?? this.top++, v: new Float64Array(14).fill(NaN) }); const { i, v } = w, { x, y, z, yaw, scale, tall, dye, seed, lit, up, char, on } = it; NOW[0] = x; NOW[1] = y; NOW[2] = z; NOW[3] = yaw; NOW[4] = scale; NOW[5] = tall; NOW[6] = dye.r; NOW[7] = dye.g; NOW[8] = dye.b; NOW[9] = seed; NOW[10] = lit; NOW[11] = up; NOW[12] = char; NOW[13] = +on
+      let same = true; for (let k = 0; same && k < 14; k++) same = v[k] === NOW[k]; if (same) continue; v.set(NOW); C.set(i, _m.compose(_p.set(x, y, z), _q.setFromAxisAngle(UP, yaw), on ? _s.set(scale, scale * tall, scale) : _s.setScalar(0)).elements); C.row(i, 0, 0, 0, 0, seed); C.row(i, 1, dye.r, dye.g, dye.b, 0); C.row(i, 2, lit, up >= 1 ? 99 : up * (this.high + 0.2) - 0.1, char, seed)
+    }
   }
 }
+const NOW = new Float64Array(14)
 const shone = new WeakMap<MeshStandardMaterial, MeshStandardMaterial>()
 /** People and carts in the light of lamps and windows, too. */
 export function shine(m: InstancedMesh) { const old = m.material as MeshStandardMaterial; let n = shone.get(old); if (!n) shone.set(old, n = hook(old.clone(), SHINE)); m.material = n }
 const SHINE: Hook = { name: 'street light', uniforms: DARK, surface: 's.glow += s.albedo * m.uNight * (vec3f(1.0, 0.62, 0.3) * textureSampleLevel(tGleam, tGleamS, (v.at.xz + m.uHalf) / (m.uHalf * 2.0), 0).r * 1.1 + vec3f(0.05, 0.06, 0.1));' }
-/** What an eye sees, and the things beside it whose shadows fall into that. */
-class Sight {
-  private f = new Frustum(); /** For each border: how far a thing throws its shadow over it for every metre of its height. */ private over = [0, 0, 0, 0, 0, 0]
-  from(m: Matrix4) { const s = GLOBALS.gSunDir.value, k = -1 / Math.max(0.12, s.y); this.f.setFromProjectionMatrix(m); this.over = this.f.planes.map((p) => Math.max(0, p.normal.dot(_p.set(s.x * k, -0.5, s.z * k)))) }
-  sees(x: number, y: number, z: number, r: number, tall: number) { for (let i = 0; i < 6; i++) { const { normal: n, constant } = this.f.planes[i]; if (n.x * x + n.y * y + n.z * z + constant < -r - this.over[i] * tall) return false } return true }
-}
-/** All of them, and the eye they are drawn for. */
+/** All of them. */
 export class Stocks {
-  readonly all: Stock[] = []; private was = new Matrix4(); private sun = new Vector3(); private sight = new Sight()
+  readonly all: Stock[] = []
   constructor(readonly g: Game) {}
   make(model: Object3D, look?: StockLook) { const s = new Stock(this.g, model, look); this.all.push(s); return s }
-  draw() { const c = this.g.camera.three; c.updateMatrixWorld(); _m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); let d = 0; for (let i = 0; i < 16; i++) d += Math.abs(_m.elements[i] - this.was.elements[i]); const sun = GLOBALS.gSunDir.value, moved = d > 1e-4 || sun.distanceToSquared(this.sun) > 1e-3; if (moved) { this.was.copy(_m); this.sun.copy(sun); this.sight.from(_m) } for (const s of this.all) s.draw(this.sight, moved, c.position) }
+  draw() { for (const s of this.all) s.draw() }
 }

@@ -3,12 +3,13 @@
 //  - light that has bounced around the rooms comes from a small 3D picture made once when the level is built;
 //  - corners, feet and the space under tables are darker.
 // It is the part 'level' of the shader library: shade() in gpu/parts.ts calls lvEnter, lvShade, lvLamps, lvAround and lvShow. Other games pay nothing for it.
-import { Color, Data3DTexture, DataTexture, FloatType, RGBAFormat, Vector3, Vector4, type Texture } from 'three'
+import { Color, Data3DTexture, DataTexture, HalfFloatType, RGBAFormat, Vector3, Vector4, type Texture } from 'three'
 import { bindings } from '../../gpu/common'
 import { part } from '../../gpu/wgsl'
 import { HOODS } from './hoods'
 
-const one = () => { const t = new DataTexture(new Float32Array(4), 1, 1, RGBAFormat, FloatType); t.needsUpdate = true; return t }
+/** Of the same make as what takes its place: phones mix numbers of 16 bits, and few of them those of 32. */
+const one = () => { const t = new DataTexture(new Uint16Array(4), 1, 1, RGBAFormat, HalfFloatType); t.needsUpdate = true; return t }
 /** What the shaders read about the level in the scene, as lv.this and lv.that. */
 export const LV = {
   /** 1 while the scene of the level is drawn. */ here: { value: 1 },
