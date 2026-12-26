@@ -265,8 +265,8 @@ fn lampShade(l: Lamp, at: vec3f, n: vec3f) -> f32 {
 fn lampTap(l: Lamp, at: vec3f) -> f32 { let p = lampPlace(l, at); if (p.z < 0.0) { return 1.0; } return textureSampleCompareLevel(lampMap, sunS, p.xy, i32(l.shade), p.z); }
 /// What dust throws on of light that comes from one side, as a share of what it would if it threw it evenly all around. c: 1 looking straight at the lamp, -1 looking the way it shines.
 fn thrownOn(c: f32) -> f32 { return 0.84 / pow(1.16 - 0.8 * c, 1.5); }
-/// What is seen in the air of a naked flame or bulb whose light arrives at a place: a glow right around it, larger where it is wet (0..1). Many of them, or a large fire, would otherwise fill a room with a bright veil.
-fn glowOf(light: vec3f, d2: f32, range: f32, wet: f32) -> vec3f { let r = 0.3 + 0.1 * range * (1.0 + 1.2 * wet); return light / ((1.0 + 0.15 * max3(light)) * (1.0 + d2 / (r * r))); }
+/// What is seen in the air of a naked flame or bulb whose light arrives at a place: a glow right around it, larger where it is wet (0..1). In dry air hardly any of it is seen farther away: the glows of a few torches would add up to a bright veil that takes the shadows out of a room.
+fn glowOf(light: vec3f, d2: f32, range: f32, wet: f32) -> vec3f { let r = 0.3 + 0.1 * range * (1.0 + 1.2 * wet); let l = light / ((1.0 + 0.15 * max3(light)) * (1.0 + d2 / (r * r))); let k = max3(l); return l * (1.4 * k / (k + 3.0 - 2.4 * wet + 1e-6)); }
 /// What is seen of a beam: hardly anything where it is weak, or its spill would draw a veil over the dark instead of a beam into it.
 fn beamOf(light: vec3f) -> vec3f { let l = max3(light); return light * (l / (l + 4.0)); }
 /// The light of a lamp at a place: its colour times strength. dir gets the way to the lamp.
