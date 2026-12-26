@@ -6,5 +6,5 @@ motion-air f4d45d14c8cf4d38a9e50e520e0eeada12fcbc02 10a507d0f3db39b3438e110e1aec
 motion-walls 1a3845d5f6be5817f7073b5346c186e09a0c1032 6d9be207ec9ed6e2f39ef89092dd2341f3ec4fdf 10 commits,  37 files changed, 1394 insertions(+), 248 deletions(-)
 motion-hands 72fb5b3c6e54310a0d40f6c580cedb8a7442be9e 2f34e2d8cf491eb6355d8e7d1e89d9511809a54d 25 commits,  48 files changed, 1642 insertions(+), 244 deletions(-)
 motion-habits 66609d26aef1645be09a29cbd8b8b05bbbe8fa86 23662a6f0a1266c75f2e0196a8b030b642186158 11 commits,  38 files changed, 983 insertions(+), 94 deletions(-)
-k-city 2b823dad743481c2077776bdc5e38fa57cea2ff7 2f34e2d8cf491eb6355d8e7d1e89d9511809a54d 1 commits,  4 files changed, 593 insertions(+)
-w-houses f0f8edd68f9cc112b15d035891c9bd937ffc28f8 618509409428d9c56a741e5d72850fb0fe2362f3 1 commits,  22 files changed, 1219 insertions(+), 46 deletions(-)
+k-city 4912075549aeb0b64819a22bfb1df1a2d1185e1a 2f34e2d8cf491eb6355d8e7d1e89d9511809a54d 1 commits,  4 files changed, 593 insertions(+)
+w-houses 63c94899e3a6d7ac93ac122c91fe57e60bf6f660 618509409428d9c56a741e5d72850fb0fe2362f3 1 commits,  22 files changed, 1219 insertions(+), 46 deletions(-)

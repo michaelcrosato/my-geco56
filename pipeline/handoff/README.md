@@ -25,7 +25,7 @@ git worktree add ../motion-air handoff/motion-air
 | `motion-world` | what the world does to him: wind, ice, mud, coals, blows, water, squeezing through | done |
 | `motion-air` | jumps in chains, flips, dives, rolls, pounds, with their stations in the Playground | done |
 | `motion-walls` | wall runs and jumps, ledges, ladders, cliffs, bars, ropes, rails, vaults | done |
-| `motion-hands` | hands on what one uses: doors, levers, chests, carrying, tools and work, sitting, lying | its builder was still testing when this was written; see `reports/`, if there is one |
+| `motion-hands` | hands on what one uses: doors, levers, chests, carrying, tools and work, sitting, lying | done |
 | `k-city` | cities that live: traffic that gives way, walkers, police | only begun: `engine/kit/traffic/` |
 | `w-houses` | houses with an outside: roofs, fronts, windows that glow ([picture of what is wrong](plans/house-from-outside.jpg)) | begun: `engine/world/level/outside/` |
 
