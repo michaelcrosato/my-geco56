@@ -461,7 +461,7 @@ export class Shell {
     const e = this.eye; e.t += dt; const turn = e.swing > 6 ? e.t * 0.055 : Math.sin(e.t * 0.13) * e.swing, yaw = e.yaw + turn
     if (e.mode === 'still') { cam.position.copy(e.at); cam.rotation.set(-e.pitch + Math.sin(e.t * 0.21) * 0.02, yaw + Math.PI, 0, 'YXZ') }
     else {
-      const t = rig.target; if (e.mode === 'hero' && t instanceof Entity) { const p = t._ob.position; e.at.x = damp(e.at.x, p.x, 3, dt); e.at.y = damp(e.at.y, p.y, 3, dt); e.at.z = damp(e.at.z, p.z, 3, dt) }
+      const t = rig.target; if (e.mode === 'hero' && t instanceof Entity) { const p = t.drawnAt; e.at.x = damp(e.at.x, p.x, 3, dt); e.at.y = damp(e.at.y, p.y, 3, dt); e.at.z = damp(e.at.z, p.z, 3, dt) }
       _at.copy(e.at); _at.y += e.h; _dir.set(-Math.sin(yaw) * Math.cos(e.pitch), Math.sin(e.pitch), -Math.cos(yaw) * Math.cos(e.pitch)); let d = e.dist * (this.ui.tall ? 1.25 : 1)
       if (e.mode === 'hero') { const hit = guard('title camera', () => g.physics.sweep(_at, _dir, 0.25, { max: d, ignore: t instanceof Entity ? [t] : [] } as any)); if (hit) d = Math.max(1.2, (hit as any).dist) }
       cam.position.copy(_at).addScaledVector(_dir, d); const floor = g.terrainHeight?.(cam.position.x, cam.position.z); if (floor !== undefined && cam.position.y < floor + 0.4) cam.position.y = floor + 0.4

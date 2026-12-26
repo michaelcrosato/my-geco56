@@ -8,7 +8,7 @@ const _a = new Vector3()
 /** Somebody under his feet that he may tread on. */
 function headUnder(b: Body): any {
   const e = b.e; for (const o of e.g.entities as any[]) {
-    if (o === e || !o.alive || !(o.maxHp > 0) || o.safe > 0 || e.team && o.team === e.team || o.is('player') && !o.team || o.is('spiky')) continue
+    if (o === e || o.parent || !o.alive || !(o.maxHp > 0) || o.safe > 0 || e.team && o.team === e.team || o.is('player') && !o.team || o.is('spiky')) continue
     const h = o.height ?? 1, r = (o.radius ?? 0.4) + b.r * 0.75, y = e.pos.y - o.pos.y; if (y < h * 0.5 || y > h + 0.12 - e.vel.y / 60 || Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) > r) continue
     return o
   }
@@ -28,7 +28,7 @@ export const air: MoveSet = {
     end: (b: Body) => {
       const { e, m } = b, g = e.g; if (!m.grounded || !b.moved) return; const r = 2.6 * Math.max(1, b.h / 1.6), harm = b.n.harm, on = m.ground; if (!b.flows) e.rooted = Math.max(e.rooted, 0.16); b.tell('land', 30); on?.emit('pounded', e); 
       g.fx?.('slam', e.pos, { scale: 0.7, sfx: false }); g.sfx?.('impact_stone', { at: e, volume: 0.8 }); e.player?.camera.shake(0.45); e.player?.input.rumble(0.8, 0.15)
-      if (harm) for (const o of [...g.entities]) if (o !== e && o.alive && o.maxHp > 0 && !(e.team && o.team === e.team) && !(o.is('player') && !o.team) && Math.abs(o.pos.y - e.pos.y) < 1.2 && e.dist(o) < r + ((o as any).radius ?? 0.4)) o.hurt(harm, { from: e, push: 6, lift: 5, kind: 'pound' })
+      if (harm) for (const o of [...g.entities]) if (o !== e && o.alive && o.maxHp > 0 && !o.parent && !(e.team && o.team === e.team) && !(o.is('player') && !o.team) && Math.abs(o.pos.y - e.pos.y) < 1.2 && e.dist(o) < r + ((o as any).radius ?? 0.4)) o.hurt(harm, { from: e, push: 6, lift: 5, kind: 'pound' })
       b.ways.slam?.(b)
     },
     look: { stance: 'pound' } },

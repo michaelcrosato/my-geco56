@@ -128,7 +128,7 @@ export class Ribbons {
     b.width = o.width ?? (o.kind === 'lightning' ? 0.5 : o.kind === 'tracer' ? 0.06 : 0.16); b.power = o.power ?? 2.5; b._life = o.seconds === 0 ? Infinity : o.seconds ?? (o.kind === 'lightning' ? 0.28 : 0.18); b._arch = o.arch ?? 0; b._seed = fxRng.next() * 60
     this.beams.push(b); return b
   }
-  private place(p: Place | Entity, out: Vector3) { if (p instanceof Entity) { const b = this.g.fx.system.shapeOf(p).box; out.copy(p._ob.position); if (p.parent) p._ob.getWorldPosition(out); out.y += (b.min.y + b.max.y) * 0.5 } else toVec(p as Place, out, undefined, 'g.beam'); return out }
+  private place(p: Place | Entity, out: Vector3) { if (p instanceof Entity) { const b = this.g.fx.system.shapeOf(p).box; out.copy(p.drawnAt); out.y += (b.min.y + b.max.y) * 0.5 } else toVec(p as Place, out, undefined, 'g.beam'); return out }
   private ends(b: Beam) { this.place(b.from, b._a); this.place(b.to, b._b) }
 
   frame(dt: number) {
@@ -144,7 +144,7 @@ export class Ribbons {
       if (ob) { ob.updateWorldMatrix(true, false); if (t._from) { _p.copy(t._from).applyMatrix4(ob.matrixWorld); _q.copy(t._to!).applyMatrix4(ob.matrixWorld) } else { _p.copy(t._at).applyMatrix4(ob.matrixWorld); _q.copy(_p) } } else { toVec((w as () => Place)(), _p); _q.copy(_p) }
       if (t._kind === 3) { const y = this.floorAt(_p, 0.5); if (y > -1e4) _p.y = _q.y = y + 0.015 }
       const last = t._knots[0], fast = t._kind === 3 ? 0.35 : t._swing ? dt * 2.5 : 0.015
-      if (!t._was || !last || last.a.distanceToSquared(_p) + last.b.distanceToSquared(_q) > fast * fast) { t._knots.unshift({ a: _p.clone(), b: _q.clone(), t: 0, gap: !t._was, c: t._swing && new Vector3(0, ((w as any).height ?? 1.8) * 0.72, 0).add((w as Entity)._ob.position) }); if (t._knots.length > (t._kind === 3 ? 140 : 72)) t._knots.pop() } else if (t._kind !== 3 && !t._swing) { last.t = 0; last.a.copy(_p); last.b.copy(_q) }
+      if (!t._was || !last || last.a.distanceToSquared(_p) + last.b.distanceToSquared(_q) > fast * fast) { t._knots.unshift({ a: _p.clone(), b: _q.clone(), t: 0, gap: !t._was, c: t._swing && new Vector3(0, ((w as any).height ?? 1.8) * 0.72, 0).add((w as Entity).drawnAt) }); if (t._knots.length > (t._kind === 3 ? 140 : 72)) t._knots.pop() } else if (t._kind !== 3 && !t._swing) { last.t = 0; last.a.copy(_p); last.b.copy(_q) }
       t._was = true
     }
     for (let n = this.beams.length - 1; n >= 0; n--) {

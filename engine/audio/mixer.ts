@@ -4,7 +4,9 @@ import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { closest, report, warn } from '../core/errors'
 import { clamp, damp, fxRng, toVec, type Place } from '../core/math'
-import { cook, polish, reverberate, seamless, type RecipeOptions } from './dsp'
+import { aside } from './aside'
+import { seamless, type RecipeOptions } from './dsp'
+import { make, ROOMS, type Made, type Order } from './makers'
 import { ALSO, LIBRARY, traitsOf, type Traits } from './names'
 import { RECIPES } from './recipes'
 
@@ -41,22 +43,8 @@ export const soft = (v: number) => Math.max(0, v) ** 0.7
 /** Gain a compressor adds on its own (Web Audio specification), which is taken out again. */
 const makeup = (threshold: number, ratio: number) => dB(-0.6 * threshold * (1 - 1 / ratio))
 
-// ---- rooms ----
-// seconds of echo, size, loudness, how dull, extra slaps [seconds, loudness]
-const ROOMS: Record<Exclude<RoomKind, 'auto'>, [number, number, number, number, [number, number][]] | null> = {
-  none: null, room: [0.45, 0.6, 0.16, 0.45, []], hall: [1.7, 1.5, 0.24, 0.35, [[0.031, 0.4]]], cathedral: [4.2, 2.4, 0.34, 0.3, [[0.06, 0.4]]], tunnel: [1.5, 1, 0.34, 0.3, [[0.045, 0.6], [0.09, 0.4]]],
-  cave: [2.4, 1.9, 0.34, 0.5, [[0.085, 0.5], [0.19, 0.35], [0.31, 0.2]]], outdoor: [0.9, 2.6, 0.07, 0.6, [[0.13, 0.7], [0.27, 0.4], [0.41, 0.2]]],
-}
 /** Samples as the browser plays them. */
 export function samples(c: BaseAudioContext, s: Float32Array[], rate = c.sampleRate) { const b = c.createBuffer(s.length, s[0].length, rate); s.forEach((x, i) => b.copyToChannel(x as any, i)); return b }
-/** The echo of a room, as samples. */
-export function* impulse(kind: Exclude<RoomKind, 'auto' | 'none'>, sr: number, longest = 9): Generator<void, Float32Array[]> {
-  const [t, size, , damp, slaps] = ROOMS[kind]!, seconds = Math.min(longest, t), x = new Float32Array(Math.round(sr * (0.01 + (slaps.at(-1)?.[0] ?? 0)))); x[0] = 1
-  slaps.forEach(([at, g]) => { const i = Math.round(at * sr); for (let k = 0; k < 24; k++) if (i + k * 7 < x.length) x[i + k * 7] += g * (k & 1 ? -1 : 1) * Math.exp(-k / 7) * 0.5 })
-  const out = yield* reverberate([x, x], sr, seconds, size, 1, damp, 0); let e = 0; for (const c of out) for (let i = 0; i < c.length; i++) e += c[i] * c[i]
-  const g = 1 / Math.sqrt(e / 2 + 1e-9); for (const c of out) { for (let i = 0; i < c.length; i++) c[i] *= g; const f = Math.round(c.length * 0.1); for (let i = 0; i < f; i++) c[c.length - 1 - i] *= i / f } return out
-}
-
 /** The wiring between the sounds and the speaker. Works live and for rendering to a file. */
 export class Graph {
   readonly bus = {} as Record<Bus, GainNode>
@@ -84,18 +72,21 @@ export class Graph {
     this.roomOut.gain.setTargetAtTime(0, now, 0.08); if (old) { this.room = undefined; setTimeout(() => { this.roomIn.disconnect(old); old.disconnect() }, 600) }
     if (!r || kind === 'none') return
     const use = (b: AudioBuffer, wait: number) => { const n = this.room = c.createConvolver(); n.normalize = false; n.buffer = b; this.roomIn.connect(n).connect(this.roomOut); this.roomOut.gain.setTargetAtTime(r[2], c.currentTime + wait, 0.1) }, had = this.rooms.get(kind)
-    if (had) use(had, old ? 0.25 : 0); else bank.queue(impulse(kind, c.sampleRate, longest), (s) => { const b = samples(c, s); this.rooms.set(kind, b); if (this.kind === kind && !this.room) use(b, 0.1) }, true)
+    if (had) use(had, old ? 0.25 : 0); else bank.queue(['room', kind, c.sampleRate, longest], (s) => { const b = samples(c, s); this.rooms.set(kind, b); if (this.kind === kind && !this.room) use(b, 0.1) }, true)
   }
 }
 
 // ---- samples ----
-export interface Take { key: string; /** Samples a second of what is made here. */ rate?: number; buffer?: AudioBuffer; /** Seconds of silence to skip. */ from: number; loop?: [number, number]; lib: boolean; make?: () => Generator<void, Float32Array[]>; busy?: Promise<void>; bad?: boolean; folded?: AudioBuffer }
+export interface Take { key: string; /** Samples a second of what is made here. */ rate?: number; buffer?: AudioBuffer; /** Seconds of silence to skip. */ from: number; loop?: [number, number]; lib: boolean; /** How it is made, if it is no recording. */ order?: Order<'recipe'>; busy?: Promise<void>; bad?: boolean; folded?: AudioBuffer }
 export interface Def extends Traits { name: string; takes: Take[]; gain: number; loops: boolean; last: number; at: number; /** The step it was last asked for, and on how many in a row. */ tick?: number; run?: number }
+
+/** Something to be made. away: the thread beside the game has it. it: begun here. */
+interface Job { order: Order; done: (got: any) => void; take?: Take; it?: Generator<void, any>; away?: boolean }
 
 /** Finds, decodes and synthesises samples, and keeps them. */
 export class Bank {
   private defs = new Map<string, Def>(); private own = new WeakMap<object, Def>()
-  private jobs: { it: Generator<void, Float32Array[]>; done: (s: Float32Array[]) => void; take?: Take }[] = []; /** Made when there is nothing better to do. */ private later: { it: Generator<void, Float32Array[]>; done: (s: Float32Array[]) => void; take?: Take }[] = []
+  private jobs: Job[] = []; /** Made when there is nothing better to do. */ private later: Job[] = []
   /** The game's own names for sounds. */ custom: Record<string, string | string[] | RecipeOptions | null> = {}
   constructor(readonly g: Game, readonly ctx: BaseAudioContext) {}
 
@@ -143,7 +134,7 @@ export class Bank {
   }
   private recipe(name: string, r: RecipeOptions, takes = /^footstep/.test(name) ? 4 : /^(hit|impact|swing|block|land|splat|break|shot|explosion|growl|chirp)/.test(name) ? 3 : 1): Def {
     const full = resolve(r), level = -10 + 20 * Math.log10(clamp(full.volume ?? 0.35, 0.001, 1.6)), sr = this.rate(!!full.loop)
-    return { name, gain: 1, loops: !!full.loop, last: -1, at: -9, ...traitsOf(name), takes: Array.from({ length: takes }, (_, i) => ({ key: `synth:${name}${i ? '#' + i : ''}`, from: 0, lib: false, rate: sr, loop: full.loop ? [0, 0] : undefined, make: function* () { const s = yield* cook(full, sr, (full.seed ?? 1) + i * 101); return yield* polish(s, sr, level, full.loop) } } as Take)) }
+    return { name, gain: 1, loops: !!full.loop, last: -1, at: -9, ...traitsOf(name), takes: Array.from({ length: takes }, (_, i) => ({ key: `synth:${name}${i ? '#' + i : ''}`, from: 0, lib: false, rate: sr, loop: full.loop ? [0, 0] : undefined, order: ['recipe', full, sr, (full.seed ?? 1) + i * 101, level, full.loop] } as Take)) }
   }
   private unknown(name: string, where: string) {
     const lib: string[] = this.g.tool.catalog?.sfx ?? [], inside = lib.includes(name) || lib.some((n) => n.startsWith(name + '_') && /_\d+$/.test(n))
@@ -156,8 +147,8 @@ export class Bank {
     if (t.buffer || t.bad) return
     if (t.busy) { if (now) { const i = this.later.findIndex((j) => j.take === t); if (i >= 0) this.jobs.unshift(...this.later.splice(i, 1)); this.work(8, t) } return t.buffer ? undefined : t.busy }
     t.busy = new Promise<void>((done) => {
-      if (t.make) {
-        const job = { take: t, it: t.make(), done: (s: Float32Array[]) => { const b = t.buffer = samples(this.ctx, s, t.rate); if (t.loop) t.loop = [0, b.duration]; done() } }
+      if (t.order) {
+        const job: Job = { take: t, order: t.order, done: (s: Float32Array[]) => { const b = t.buffer = samples(this.ctx, s, t.rate); if (t.loop) t.loop = [0, b.duration]; done() } }
         if (now) { this.jobs.unshift(job); this.work(8, t) } else (idle ? this.later : this.jobs).push(job)
       } else {
         const [kind, name] = [t.key.slice(0, t.key.indexOf(':')) as any, t.key.slice(t.key.indexOf(':') + 1)]
@@ -169,11 +160,18 @@ export class Bank {
   }
   get busy() { return this.jobs.length }
   get idle() { return this.later.length }
-  /** Synthesises for some milliseconds. */
+  /** Synthesises for some milliseconds; `until`: this one, whoever else has it in hand. */
   work(ms: number, until?: Take) {
-    const end = performance.now() + ms
-    if (!this.jobs.length && this.later.length) this.jobs.push(this.later.shift()!)
-    while (this.jobs.length) { const j = this.jobs[0], r = j.it.next(); if (r.done) { this.jobs.splice(this.jobs.indexOf(j), 1); j.done(r.value); if (until?.buffer) return } if (performance.now() > end) return }
+    const end = performance.now() + ms; this.next()
+    for (;;) { const j = this.jobs.find((x) => until ? x.take === until : !x.away); if (!j) return; const r = (j.it ??= make(j.order)).next(); if (r.done) { this.made(j, r.value); if (until) return } if (performance.now() > end) return }
+  }
+  private next() { if (!this.jobs.some((x) => !x.away) && this.later.length) this.jobs.push(this.later.shift()!) }
+  private made(j: Job, got: any) { const i = this.jobs.indexOf(j); if (i < 0) return; this.jobs.splice(i, 1); j.done(got) }
+  /** Lets the thread beside the game do it, two at a time: so what is wanted soon still comes before the rest. False if it has to be done here: in tools, step by step and always alike, and where a page gets no thread. */
+  hand(): boolean {
+    if (this.g.tool.hold) return false
+    for (let out = this.jobs.filter((x) => x.away).length; out < 2; out++) { this.next(); const j = this.jobs.find((x) => !x.away); if (!j) return true; j.away = aside(this.g, j.order, (got) => { if (got) this.made(j, got); else j.away = false }); if (!j.away) return false }
+    return true
   }
   /** Samples a second for what is synthesised. A weak device works out no more than its speaker lets through, least for what sounds all the time. */
   rate(loops = false) { const own = this.ctx.sampleRate; return this.g.render?.quality?.name === 'low' ? Math.min(own, loops ? 24000 : 32000) : own }
@@ -184,7 +182,7 @@ export class Bank {
     try { return new OfflineAudioContext(1, 1, rate).decodeAudioData(copy()).catch(plain) } catch { return plain() /* a browser that only knows its own rate */ }
   }
   /** Adds other synthesis to the queue, such as the instruments of the music. */
-  queue<T extends Float32Array[]>(it: Generator<void, T>, done: (s: T) => void, first = false) { this.jobs[first ? 'unshift' : 'push']({ it, done: done as any }) }
+  queue<K extends Order[0]>(order: Order<K>, done: (got: Made<K>) => void, first = false) { this.jobs[first ? 'unshift' : 'push']({ order: order as unknown as Order, done }) }
   /** A sound that was not made to loop, folded so that it can. */
   looped(t: Take): AudioBuffer {
     if (t.folded) return t.folded

@@ -169,7 +169,7 @@ export class View {
     const d = this.d, set = d.inputs.settings, me = this.self(p); let best: Entity | undefined, off = 0.05
     if (set.assist && (s.kind === 'gamepad' || s.kind === 'touch') && d.inputs.aimed && this.turns(p)) for (const e of d.g.entities) {
       if (!(e.maxHp > 0) || !e.alive || e === me || (me?.team && e.team === me.team) || !e._ob.visible) continue
-      _a.copy(e._ob.position).sub(eye); _a.y += ((e as any).height ?? 1.6) * 0.55; const l = _a.length(); if (l > 60 || l < 0.5) continue
+      _a.copy(e.drawnAt).sub(eye); _a.y += ((e as any).height ?? 1.6) * 0.55; const l = _a.length(); if (l > 60 || l < 0.5) continue
       const miss = Math.hypot(angleTo(p.camera.yaw, Math.atan2(_a.x, _a.z)) * Math.cos(p.camera.pitch), -Math.asin(_a.y / l) - p.camera.pitch) - 0.5 / l; if (miss < off) { off = miss; best = e; _g.copy(_a) }
     }
     if (best && !d.g.physics.clear(eye, _b.copy(_g).add(eye), me ? [me, best] : [best])) best = undefined
@@ -188,7 +188,7 @@ export class View {
     else if (this.aims(p) && s.kind !== 'keyboard') {
       point.active = now < s.aimUntil
       if (point.active || !point.down) {
-        const e = this.self(p); _a.copy(e ? e._ob.position : rig.target instanceof Vector3 ? rig.target : _b.set(0, 0, 0)); if (e) _a.y += 0.9
+        const e = this.self(p); _a.copy(e ? e.drawnAt : rig.target instanceof Vector3 ? rig.target : _b.set(0, 0, 0)); if (e) _a.y += 0.9
         const c = d.g.render.toScreen(_a, p.view), l = 0.34 * s.rect.h; point.x = clamp((c.x - s.rect.x + s.aimX * l) / s.rect.w); point.y = clamp((c.y - s.rect.y - s.aimY * l) / s.rect.h)
       }
     } else point.active = on && (s.kind === 'keyboard' ? k.inside && (d.inputs.usesPointer || now - k.movedAt < 6000 || point.down) : s.kind === 'touch' ? point.down : !d.inputs.stepping)
@@ -210,7 +210,7 @@ export class View {
   }
   /** Where a mark lies that is pulled out of somebody: all the way out is as far as it goes, or to the edge of the picture if that is nearer. */
   private out(p: Player, s: Seat, pull: { x: number; y: number }): undefined {
-    const { g } = this.d, { from, reach } = s.pulls.get(s.aims!.own!)!, e = from!._ob.position, sn = Math.sin(p.camera.yaw), c = Math.cos(p.camera.yaw), l = Math.hypot(pull.x, pull.y) || 1, dx = (-c * pull.x + sn * pull.y) / l, dz = (sn * pull.x + c * pull.y) / l, { rect } = s
+    const { g } = this.d, { from, reach } = s.pulls.get(s.aims!.own!)!, e = from!.drawnAt, sn = Math.sin(p.camera.yaw), c = Math.cos(p.camera.yaw), l = Math.hypot(pull.x, pull.y) || 1, dx = (-c * pull.x + sn * pull.y) / l, dz = (sn * pull.x + c * pull.y) / l, { rect } = s
     const seen = (d: number) => { const q = g.render.toScreen(_a.set(e.x + dx * d, e.y, e.z + dz * d), p.view); return q.front && q.x > rect.x + 34 && q.x < rect.x + rect.w - 34 && q.y > rect.y + 34 && q.y < rect.y + rect.h - 34 }
     let far = reach; if (!seen(far) && seen(0)) { let near = 0; for (let i = 0; i < 7; i++) { const mid = (near + far) / 2; if (seen(mid)) near = mid; else far = mid } far = Math.max(near, 1) }
     // The thumb that pulls it cannot turn the view as well, and an upright phone shows little of what lies to the side.

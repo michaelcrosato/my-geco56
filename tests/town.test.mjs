@@ -87,6 +87,6 @@ test('your own kinds, goods, needs, goals and events work together', async () =>
 })
 test('what one sees: every family and land draws without complaint, and a road is a road', async () => {
   for (const [family, land] of [['village', 'snow'], ['city', 'island'], ['colony', 'planet']]) {
-    const s = await town(`{ family: '${family}', land: '${land}', events: false, people: 14, hour: 11 }`, { sees: true, page: { width: 480, height: 270 }, tool: { quality: 'medium' } }); await s.run(1); const r = await s.eval((g) => { const i = g.T.view; return [i.stocks.all.reduce((n, x) => n + x.mesh.count, 0), i.land.mesh.visible, g.T.sim.pop] }); assert.ok(r[0] > 40 && r[2] >= 14, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
+    const s = await town(`{ family: '${family}', land: '${land}', events: false, people: 14, hour: 11 }`, { sees: true, page: { width: 480, height: 270 }, tool: { quality: 'medium' } }); await s.run(1); const r = await s.eval((g) => { const i = g.T.view; return [i.stocks.all.reduce((n, x) => n + x.items.length, 0), i.land.mesh.visible, g.T.sim.pop] }); assert.ok(r[0] > 40 && r[2] >= 14, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
   }
 })

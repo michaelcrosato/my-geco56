@@ -172,7 +172,7 @@ ${tail}`, { tMap: u<any>(this.soft[0]) })]
     for (const e of this.g.entities) if ((e.body && e.body.kind !== 'static') || e.vel.lengthSq() > 0) hide(e._ob)
     scene.traverseVisible((o: any) => {
       if (!o.isMesh) { if (o.isPoints || o.isLine || o.isSprite) hidden.push(o); return }
-      const m = Array.isArray(o.material) ? o.material[0] : o.material; if (o.userData.noRoof || o.isSkinnedMesh || m?.transparent || m?.isShader || (o.isInstancedMesh && (!o.castShadow || (!o.frustumCulled && o.name.startsWith('batch:'))))) hidden.push(o); else if (m?.alphaTest > 0 || m?.alphaToCoverage) leaves.push(o)
+      const m = Array.isArray(o.material) ? o.material[0] : o.material; if (o.userData.noRoof || o.isSkinnedMesh || m?.transparent || m?.isShader || (o.isInstancedMesh || o.isThrong) && !o.castShadow) hidden.push(o); else if (m?.alphaTest > 0 || m?.alphaToCoverage) leaves.push(o)
     }); for (const o of hidden) o.visible = false
     for (const o of leaves) o.visible = false; let there = pipeline.heights(scene, cam, this.hard); for (const o of leaves) o.visible = true; if (leaves.length) there = pipeline.heights(scene, cam, this.top) && there; for (const o of hidden) o.visible = true
     if (!there) { this.age = 0.3; this.runs--; return } // some of it has no shader yet

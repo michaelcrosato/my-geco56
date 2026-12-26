@@ -171,6 +171,9 @@ export class Entity {
   // ---- distances ----
   /** Where it is in the world, also when carried: pos counts from its carrier then. A copy. */
   get place(): Vector3 { return this.local(0, 0, 0) }
+  /** @internal Where it is drawn now, in the world: between two steps, and also when it is carried. For whatever is drawn beside it, never for rules, and not to be kept or changed. */
+  get drawnAt(): Vector3 { return this.parent ? this._ob.getWorldPosition(this._drawnAt ??= new Vector3()) : this._ob.position }
+  private _drawnAt?: Vector3
   /** Metres to a place, ignoring height unless full is true. */
   dist(target: Place, full = false) { toVec(target, _v); const p = this.parent ? this.place : this.pos; return full ? _v.distanceTo(p) : Math.hypot(_v.x - p.x, _v.z - p.z) }
   /** Flat unit vector towards a place. */
@@ -250,9 +253,13 @@ export class Entity {
   _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true }
   /** @internal What a blow against something does to its own body, whoever listens to 'impact': speed in metres per second. */ _met?(i: { other?: Entity; speed: number }): void
   /** @internal A step begins: from here to where it is at the end of it it is drawn. */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat) }
+  /** @internal Was it put somewhere else for this picture than for the last one? What rests costs nothing. */ _moved = true
+  /** @internal A batch draws it, so its own object is empty: nobody walks past that in the scene until something hangs on it, or until it has its shape back. */
+  _aside() { const ob = this._ob, all = this.g.scene.children; ob.matrixAutoUpdate = false; if (all[all.length - 1] !== ob) return; all.pop(); ob.addEventListener('childadded', this._back) }
+  /** @internal */ readonly _back = () => { const ob = this._ob, { scene } = this.g; ob.removeEventListener('childadded', this._back); ob.matrixAutoUpdate = true; if (ob.parent === scene && !scene.children.includes(ob)) scene.children.push(ob) }
   /** @internal draws between the last two steps */
   _place(alpha: number) {
-    const ob = this._ob
+    const ob = this._ob; this._moved = !(ob.position.equals(this.pos) && ob.quaternion.equals(this.quat) && ob.scale.equals(this.scale) && (this._jump || this._p0.equals(this.pos) && this._q0.equals(this.quat))); if (!this._moved) return
     if (this._jump || this._p0.distanceToSquared(this.pos) > 25) ob.position.copy(this.pos), ob.quaternion.copy(this.quat)
     else ob.position.lerpVectors(this._p0, this.pos, alpha), ob.quaternion.slerpQuaternions(this._q0, this.quat, alpha)
     ob.scale.copy(this.scale)
