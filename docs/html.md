@@ -64,7 +64,7 @@ An element that is there already: `const close = g.ui.nav.over(el, { back })`.
 ## Input of your own
 Read `g.input` first: `move`, `dir`, `pointer`, `pressed('jump')` work on every device, for bots, in clips and online. For what it cannot do:
 - `controls: false`: the engine hears nothing until one of its screens, or yours, is open. Then Escape and Start are for you to hear as well.
-- Listen with `addEventListener`, end it in `g.onEnd`, ask `navigator.getGamepads()` in `g.update`, and keep still while `g.ui.busy`: a screen has the buttons.
+- Listen with `addEventListener`, end it in `g.onEnd`, ask `navigator.getGamepads()` in `g.update`, and keep still while `g.ui.busy`: a screen has the buttons, and the one that closed it may still be held.
 - Clips and tests steer through your own code: `play: (g) => …`, or a scene parameter such as `{ auto: true }`. Scripts press real keys: `t.key`, `t.pad`, `t.touch` (page `testing`).
 
 A whole game of this kind: `./geco new my-game --from tray`.
