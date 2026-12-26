@@ -34,6 +34,8 @@ export interface CarryOptions {
 interface Entry { e: Entity; who: any; o: CarryOptions; t: number; size: number; /** What the prompt says now. */ told: string; was: number; load?: Load }
 const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), ONE = new Quaternion()
 
+/** Which way he throws. Seen from the side he is turned to the camera a little, but what he throws stays on his line. */
+const ahead = (yaw: number, line: 'x' | 'z' | undefined, to: Vector3) => to.set(line === 'z' ? 0 : line ? Math.sign(Math.sin(yaw)) || 1 : Math.sin(yaw), 0, line === 'x' ? 0 : line ? Math.sign(Math.cos(yaw)) || 1 : Math.cos(yaw))
 /** What somebody has in his hands, or in one of them. */
 export class Load {
   readonly holds: Partial<Record<LimbName, Hold>> = {}; readonly limbs: LimbName[] = []
@@ -82,7 +84,7 @@ export class Load {
     for (const c of e.body?.colliders ?? []) c.setEnabled(true); g.physics.dirty = true; e.vel.set(0, 0, 0); if (v) { e.vel.copy(v); g.sfx?.('whoosh', { at: e, volume: 0.5 }); e.emit('$thrown', b.e); b.e.emit('throw', e) } else if (this.wants) e.vel.copy(b.vel as Vector3)
   }
   /** Flat out of his hands and up a little, and on with him. */
-  throws() { const { b } = this, l = loadsOf(b.e.g).find((x) => x.load === this), v = l?.o.throw ?? 10; this.lets(new Vector3(Math.sin(b.yaw) * v + b.vel.x * 0.6, 4.2, Math.cos(b.yaw) * v + b.vel.z * 0.6)) }
+  throws() { const { b } = this, l = loadsOf(b.e.g).find((x) => x.load === this), v = l?.o.throw ?? 10; ahead(b.yaw, b.plane, _v); this.lets(new Vector3(_v.x * v + b.vel.x * 0.6, 4.2, _v.z * v + b.vel.z * 0.6)) }
   get throwable() { return loadsOf(this.b.e.g).find((x) => x.load === this)?.o.throw !== 0 }
   /** Back over his shoulder, or up behind his head; then ahead with all his weight. */
   winds(seconds: number) { const { b } = this, h = this.home(new Vector3()); if (this.hold === 'one') h.set(h.x * 1.6, b.shoulder + 0.1 * b.h, -0.12 * b.h); else h.set(0, Math.max(h.y, b.h + this.size.y * 0.4), -0.1 * b.h); this.goes(h, seconds) }
@@ -113,7 +115,7 @@ export function stepLoads(g: Game, dt: number) {
     const l = list[i], { e, who: w, load } = l; l.t += dt; const p = w.player; if (p && l.t > 0.05 && !p.data.$use) { const says = saysOf(l); if (says !== l.told) { l.told = says; g.emit('usable', p, { entity: e, label: says, action: 'interact' }) } } else if (p?.data.$use) l.told = ''
     if (load) { if (load.lost) load.lets(); else load.step(); continue }
     const front = !!w.can?.('carry'), gone = !w.alive || !e.alive || w.parent, go = !gone && l.t > 0.15 && p && !p.data.$use && g.inputs.index.has('interact') && p.input.pressed('interact', 0.15)
-    const f = _v.set(Math.sin(w.yaw), 0, Math.cos(w.yaw)), k = Math.min(1, l.t / 0.16)
+    const f = ahead(w.yaw, w.skills?.plane, _v), k = Math.min(1, l.t / 0.16)
     if (!gone && !go) { const r = front ? w.radius + l.size * 0.9 : 0, y = front ? w.height * 0.52 : w.height + l.size + 0.05 + (w.mover?.lift ?? 0); e.pos.set(e.pos.x + (w.pos.x + f.x * r - e.pos.x) * k, e.pos.y + (w.pos.y + y - e.pos.y) * k, e.pos.z + (w.pos.z + f.z * r - e.pos.z) * k); e.yaw = w.yaw; e.vel.set(0, 0, 0); e.body?.spin.set(0, 0, 0); continue }
     list.splice(i, 1); w.pace /= l.was; if (front) w.stop?.(undefined); if (p) g.emit('usable', p, null); if (!e.alive) continue
     for (const c of e.body?.colliders ?? []) c.setEnabled(true); g.physics.dirty = true; const v = go ? l.o.throw ?? 10 : 0, d = v ? w.radius + l.size * 0.6 : w.radius + l.size + 0.15; e.pos.set(w.pos.x + f.x * d, w.pos.y + (v ? w.height * 0.75 : l.size + 0.05), w.pos.z + f.z * d); e._snap(); e.vel.copy(f).multiplyScalar(v); if (v) { e.vel.y = 4.2; e.vel.addScaledVector(w.vel, 0.6); if (w.can?.('throw')) w.play('throw', { upper: true, speed: 1.6 }); g.sfx?.('whoosh', { at: e, volume: 0.5 }); w.bump?.(3); e.emit('$thrown', w); w.emit('throw', e) }

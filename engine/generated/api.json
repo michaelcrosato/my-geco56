@@ -31177,6 +31177,11 @@
      "optional": true,
      "doc": "Makes it this many metres tall, whatever the model's own size."
     },
+    "far": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400."
+    },
     "lit": {
      "type": "boolean | Tint",
      "optional": true,
@@ -33340,6 +33345,11 @@
   "ShapeOptions": {
    "doc": "",
    "props": {
+    "far": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from which on it is not drawn. Default 400."
+    },
     "size": {
      "type": "number | [number, number, number]",
      "optional": true,
