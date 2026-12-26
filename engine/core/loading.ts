@@ -46,7 +46,7 @@ export interface PageOptions {
 }
 declare module '../game' {
   interface GameConfig {
-    /** The page around the game, in plain texts, because the build reads it. More in files of the folder page: ./geco docs page */
+    /** The page around the game, in plain texts, because the build reads it (docs: page). */
     page?: PageOptions
     /** The loading screen: tips, a logo, other words, CSS, in plain texts. */
     loading?: LoadingOptions

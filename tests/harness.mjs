@@ -4,11 +4,11 @@ import path from 'node:path'
 import { after, afterEach, beforeEach } from 'node:test'
 import { buildGame, ROOT } from '../tools/build.mjs'
 import { browser, closeBrowser, closeSince, openGame } from '../tools/browser.mjs'
-let n = 0, began = 0
+let n = 0
 const dirs = []
-// What a test has opened goes with it: a game that stays open holds its place on the machine, and every later one would have to wait for a place.
-beforeEach(() => { began = performance.now() }); afterEach(() => closeSince(began))
 after(async () => { await closeBrowser(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }) })
+/** What a test has opened is closed with it: whoever else has work on this machine waits for the place of every game that is left open. */
+let began = 0; beforeEach(() => { began = performance.now() }); afterEach(() => closeSince(began))
 /**
  * Builds a game from the body of play(g) (or a whole main.ts when it calls game() itself), runs it, and returns the session.
  *   const s = await play(`g.box({ pos: [0, 1], tag: 'crate' })`, { config: `controls: ['jump']` })

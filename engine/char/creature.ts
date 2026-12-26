@@ -196,7 +196,6 @@ export class Creature extends Entity {
     const root = Math.sqrt(this.height), fast = 4.6 * root * this.made.speed * (this.made.look.plan === 'crawl' ? 0.8 : 1); this.speed = speed ?? fast; this.walkSpeed = walk ?? this.speed * 0.42; this.sprintSpeed = sprint ?? this.speed * 1.5; this.jumpHeight = jump ?? 1.1 * root; this.jumps = jumps ?? 1; this.strafe = !!strafe; this.fights = fight ?? true; this.stay = corpse ?? 1.7
     const kg = mass ?? clamp(55 * this.height ** 2 * (this.made.look.sizes.width ?? 1), 4, 900), ball = physics === 'ball'; this.weight = kg / 70; if (physics !== 'none') this.walker = new Walker(this, { radius: this.radius, height: Math.max(this.radius * 2.02, this.height), hover: hover ?? this.made.hover * this.height, dives: this.made.look.plan === 'swim', ball, mass: kg, bounce, step }); this.skills = new Skills(this, { control, camera, skills, plane, dashes }, `g.creature('${typeof spec === 'string' ? spec : 'own'}')`)
     if (this.walker && this.walker.o.hover > 0 && this._rests) { this.pos.y += this.walker.o.hover; this._snap() }
-    if (ball) this.on('impact', (i: { other?: Entity; speed: number }) => { if (i.speed < 1.5) return; this._pose.bump(-Math.min(7, i.speed)); this._pose.flick(1.5); if (!i.other) return; this.walker!.knock(clamp(i.speed * 0.07, 0.12, 0.7)); if (i.speed > 5 && !this.acting) this.play('hit') })
     this.on('hurt', (i: Hurt) => this.flinch(i)); this.lastYaw = this.yaw
     if (hold) for (const [k, v] of Object.entries(isHeld(hold) ? { right: hold } : check(hold, 'CreatureHoldOptions', 'g.creature hold'))) if (v) this.hold(k, v)
     if (control) this.possess(control === true ? g.player : control, camera)
@@ -420,6 +419,8 @@ export class Creature extends Entity {
   }
 
   // ---- in the engine ----
+  /** @internal A ball that bumps into something hardly steers for a moment. */
+  _met(i: { other?: Entity; speed: number }) { if (!this.walker?.o.ball) return; this._pose.bump(-Math.min(7, i.speed)); this._pose.flick(1.5); if (!i.other) return; this.walker.knock(clamp(i.speed * 0.07, 0.12, 0.7)); if (i.speed > 5 && !this.acting) this.play('hit') }
   private flinch(i: Hurt) { if (i.blocked || i.soft) return; this.flash('#ffffff', 0.75, 0.13); this._pose.bump(-4.5); this._pose.flick(1.5); if (this.hp > 0) this.sound(this.cry, 0.5); const a = this.acting; if (this.alive && this.hp > 0 && (!a || a === 'hit')) this.play(i.amount > this.maxHp * 0.34 ? 'hit_big' : 'hit') }
   /** @internal its own flash and flinch are enough */ _afterHurt() {}
   /** @internal */ _afterDeath() {

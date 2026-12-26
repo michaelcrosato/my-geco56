@@ -3224,6 +3224,11 @@
      "doc": "Everything the table says about it, defaults too."
     },
     {
+     "name": "round",
+     "sig": "round: boolean",
+     "doc": "A round of the whole game, as 52in1 plays it with others: its own g.win and g.lose decide, and it stands in no table."
+    },
+    {
      "name": "score",
      "sig": "score: number",
      "doc": "The furthest anybody got so far, from 0."
@@ -3324,6 +3329,11 @@
      "name": "players",
      "sig": "players: number",
      "doc": "How many people may play it together at one machine. What all of them do is one score. Default 1."
+    },
+    {
+     "name": "round",
+     "sig": "round: boolean",
+     "doc": "A round of the whole game, sent by 52in1: its own g.win and g.lose decide, the score only says how far one got, and there is no number to reach."
     },
     {
      "name": "scene",
@@ -6696,6 +6706,12 @@
      "file": "engine/fx/fx.ts"
     },
     {
+     "name": "hub",
+     "sig": "hub: Hub",
+     "doc": "The round that 52in1 plays with this game: g.hub.mode is undefined where the game was opened by itself.",
+     "file": "engine/net/hub.ts"
+    },
+    {
      "name": "hud",
      "sig": "hud: Hud",
      "doc": "Health bars, counters, goals, markers: everything shown while playing. With split screen this one covers the whole display; each player also has player.hud.",
@@ -7950,6 +7966,11 @@
      "name": "firm",
      "sig": "firm(x: number, y: number, z: number, soon: number): boolean",
      "doc": "Is it there, at this height, and will it still be in so many seconds?"
+    },
+    {
+     "name": "goes",
+     "sig": "goes(x: number, y: number, z: number, soon: number): boolean",
+     "doc": "There now, and not any more in so many seconds, for whoever is there then?"
     },
     {
      "name": "lowest",
@@ -15426,6 +15447,11 @@
      "doc": ""
     },
     {
+     "name": "carries",
+     "sig": "carries(x: number, y: number, z: number): { x: number; z: number }",
+     "doc": "Carries along whoever is here now, in metres per second."
+    },
+    {
      "name": "hot",
      "sig": "hot(x: number, y: number, z: number, r: number, soon: number): boolean",
      "doc": "Will a body as wide as r be struck at this place within so many seconds, if it stays? For what one has to keep out of."
@@ -18367,6 +18393,11 @@
      "type": "EngineKind",
      "optional": true,
      "doc": "Hums like this kind of motor, by its speed."
+    },
+    "ahead": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Says that step remembers nothing but me.n and me.data, and changes nobody else. In a round of 52in1 with one world for all it then answers its own player at once, not when the host has heard of it."
     },
     "tracks": {
      "type": "boolean",
@@ -24241,7 +24272,7 @@
     "assets": {
      "type": "string[] | AssetsOptions",
      "optional": true,
-     "doc": "Library assets whose names your code puts together while running, so the build cannot see them: 'tree_*'. With ! in front they stay out: '!music:*'. { only: ['fox', 'sfx:ui_*'] } packs nothing but these and what they need."
+     "doc": "Library assets whose names your code puts together while running: 'tree_*'. With ! in front they stay out: '!music:*'. { only: ['fox', 'sfx:ui_*'] } packs nothing but these and what they need."
     },
     "plugins": {
      "type": "Plugin[]",
@@ -24271,7 +24302,7 @@
     "page": {
      "type": "PageOptions",
      "optional": true,
-     "doc": "The page around the game, in plain texts, because the build reads it. More in files of the folder page: ./geco docs page"
+     "doc": "The page around the game, in plain texts, because the build reads it (docs: page)."
     },
     "loading": {
      "type": "LoadingOptions",
@@ -24281,12 +24312,12 @@
     "physics": {
      "type": "boolean",
      "optional": true,
-     "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where nothing has a body; true keeps it, for bodies that the build cannot see coming."
+     "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where it sees nothing with a body; true keeps it."
     },
     "look": {
      "type": "LookName",
      "optional": true,
-     "doc": "Art direction. Sets the picture, the light and the interface style together. See: ./geco docs looks"
+     "doc": "Art direction: the picture, the light and the style of the interface together (docs: looks)."
     },
     "post": {
      "type": "Partial<PostSettings>",
@@ -24321,17 +24352,17 @@
     "pain": {
      "type": "boolean",
      "optional": true,
-     "doc": "Whether low health shows at the edges of the picture and is heard. Default: in first person and in the look 'horror'."
+     "doc": "Low health shows at the edges of the picture and is heard. Default: in first person and in the look 'horror'."
     },
     "dread": {
      "type": "boolean",
      "optional": true,
-     "doc": "Fear and the music follow whoever hunts the players, by themselves: quiet while nobody does, tense while somebody looks for them, all out while they are seen. A game that calls g.music.mood itself keeps the music. Default: in scenes with g.guard."
+     "doc": "Fear and the music follow whoever hunts the players: quiet, tense while somebody looks for them, all out while they are seen. A game that calls g.music.mood itself keeps the music. Default: in scenes with g.guard."
     },
     "checkpoints": {
      "type": "boolean",
      "optional": true,
-     "doc": "Whether checkpoints come by themselves: when an aim is reached, a new room is entered or two minutes are near, and nothing hunts. After a death \"Try again\" goes on from there. Default: in the look horror."
+     "doc": "Checkpoints come by themselves: when an aim is reached, a new room is entered or two minutes are near, and nothing hunts. After a death \"Try again\" goes on from there. Default: in the look horror."
     },
     "menu": {
      "type": "false | ShellOptions",
@@ -24341,7 +24372,7 @@
     "waits": {
      "type": "boolean",
      "optional": true,
-     "doc": "False: the world goes on while somebody reads a paper, answers a question or listens in a box. Default: in a game for one person it waits (for a talk only while something is after them); with several or online it goes on, nobody is hurt over a question, and a paper is put away by the first blow. One call: { live: true }."
+     "doc": "False: the world goes on while somebody reads, answers or listens. Default: for one person it waits (for a talk only while something is after them); with several or online it goes on, nobody is hurt over a question, and the first blow puts a paper away. One call: { live: true }."
     },
     "theme": {
      "type": "ThemeName | ThemeOptions",
@@ -24356,7 +24387,7 @@
     "controls": {
      "type": "false | string[] | ControlsOptions",
      "optional": true,
-     "doc": "What the player can do. Names such as jump, attack, interact, fire, dash need no more than true: { jump: true }, or a list: ['jump', 'attack']. false: the game reads its devices itself, and the engine listens only while a screen of its own is open."
+     "doc": "What the player can do: ['jump', 'attack'], or { jump: true }. Names such as jump, attack, interact, fire, dash need no more. false: the game reads its devices itself, and the engine listens only while a screen of its own is open."
     },
     "players": {
      "type": "number | PlayersOptions",
@@ -24371,12 +24402,12 @@
     "challenges": {
      "type": "ChallengeOptions[]",
      "optional": true,
-     "doc": "Little games of their own out of the parts of this one, each with a goal and a clock: [{ id: 'three-coins', verb: 'collect', goal: 'Collect three coins', of: 'coin', target: 3, label: 'coins' }]. The title offers them by itself."
+     "doc": "Little games out of the parts of this one, each with a goal and a clock: [{ id: 'three-coins', verb: 'collect', goal: 'Take three coins', of: 'coin', target: 3 }]."
     },
     "rhythm": {
      "type": "boolean | RhythmConfig",
      "optional": true,
-     "doc": "Makes it a rhythm game: buttons for the lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }."
+     "doc": "Makes it a rhythm game: lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }."
     },
     "dev": {
      "type": "boolean | Record<string, RowOptions | ((g: Game) => unknown)>",
@@ -24387,6 +24418,11 @@
      "type": "false | ClipOptions[]",
      "optional": true,
      "doc": "Clips shown on a title left alone: [{ name: 'boss', params: { level: 3 }, play: (g, bot) => bot.fight('boss') }]. Without a list: levels and modes. false: none."
+    },
+    "hub": {
+     "type": "HubOptions",
+     "optional": true,
+     "doc": "Rounds on 52in1.com, and its package: { genre: 'Racing', goal: 'Cross the line first' } (docs: 52in1)."
     }
    }
   },
@@ -25507,6 +25543,195 @@
      "type": "string",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "HubOptions": {
+   "doc": "",
+   "props": {
+    "type": {
+     "type": "'Game' | 'Tech demo' | 'Tool'",
+     "optional": true,
+     "doc": "'Game' (default), 'Tech demo' or 'Tool'. Only games are played together."
+    },
+    "genre": {
+     "type": "HubGenre",
+     "optional": false,
+     "doc": "The shelf it stands on: 'Racing', 'Puzzle', 'Sports'."
+    },
+    "tags": {
+     "type": "string",
+     "optional": true,
+     "doc": "Tags of 52in1 that fit: 'arcade, vehicles'. 3d, touch, gamepad, race, co-op and versus come by themselves; with ! in front one stays out: '!touch'."
+    },
+    "about": {
+     "type": "string",
+     "optional": true,
+     "doc": "One or two plain sentences, 200 letters at most. Default: page.about."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "Colour of the game as #rrggbb. Default: page.color, or that of its loading screen."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its sign: a library icon, an <svg> or a picture. Default: page.icon."
+    },
+    "controls": {
+     "type": "string",
+     "optional": true,
+     "doc": "All controls, keys first, 160 letters at most: 'WASD or left stick to steer; Space or Cross to hop'. Default: written from controls in game()."
+    },
+    "goal": {
+     "type": "string",
+     "optional": false,
+     "doc": "How to win a round, in 60 letters at most."
+    },
+    "play": {
+     "type": "HubPlay[]",
+     "optional": true,
+     "doc": "Every way it is played by several: 'parallel' (each alone, the scores count), 'ghost 2-4' (the same, and one sees the others), 'shared-world versus 2-4' or 'shared-world co-op 2' (one world for all), and at one machine 'split-screen versus 2', 'same-screen co-op 2-4', 'hot-seat versus 2'. Default: ['parallel']. Challenges come by themselves. [] for none."
+    },
+    "rounds": {
+     "type": "{ parallel?: HubRoundOptions; ghost?: HubRoundOptions; 'co-op'?: HubRoundOptions; versus?: HubRoundOptions; other?: HubRoundOptions }",
+     "optional": true,
+     "doc": "What is different in one of the ways: { versus: { scene: 'arena', goal: 'Last one standing' } }. The names are parallel, ghost, co-op, versus and other."
+    },
+    "source": {
+     "type": "string",
+     "optional": true,
+     "doc": "The work it is based on: 'Mario Kart 64'. Leave it out for a game of your own."
+    },
+    "series": {
+     "type": "string",
+     "optional": true,
+     "doc": "The series of that work, if it has another name."
+    },
+    "model": {
+     "type": "string",
+     "optional": true,
+     "doc": "The model that wrote the game, by the name its maker gives it: 'Claude Opus 5.5'."
+    },
+    "effort": {
+     "type": "'medium' | 'low' | 'high' | 'xhigh' | 'max' | 'ultra'",
+     "optional": true,
+     "doc": "How hard it thought: 'low', 'medium', 'high', 'xhigh', 'max' or 'ultra'."
+    },
+    "harness": {
+     "type": "string",
+     "optional": true,
+     "doc": "The tool that ran the model: 'Claude Code'."
+    },
+    "howto": {
+     "type": "string",
+     "optional": true,
+     "doc": "The controls on that card, 80 letters at most, keys first: 'WASD to steer; Space to hop'. Default: the first of hub.controls.",
+     "from": "HubRoundOptions"
+    },
+    "minutes": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many minutes a round usually takes. The hub calls time after one and a half times as long; without it, after 15.",
+     "from": "HubRoundOptions"
+    },
+    "scene": {
+     "type": "string",
+     "optional": true,
+     "doc": "Scene to play. Default 'play'.",
+     "from": "HubRoundOptions"
+    },
+    "params": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What the scene gets. A level or mode of the menu, and values for menu.options and menu.picks, count as if chosen there. In place of a value a list: one of them, another each round, and the same for everybody in it.",
+     "from": "HubRoundOptions"
+    },
+    "kind": {
+     "type": "ChallengeKind",
+     "optional": true,
+     "doc": "'reach' (default): whoever gets to g.win() first is ahead, and those who do not are ranked by score. 'most': the highest score is ahead, whenever the game ends. 'hold': whoever lasts longest.",
+     "from": "HubRoundOptions"
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Gives the round a clock of so many seconds, with a display of its own. Default: none, the hub calls time.",
+     "from": "HubRoundOptions"
+    },
+    "score": {
+     "type": "(g: Game, p: Player) => number",
+     "optional": true,
+     "doc": "What counts of somebody, higher is better: (g, p) => g.state.coins. Default: how far they are in a race, wins of a match, player.score or g.state.score.",
+     "from": "HubRoundOptions"
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the score counts, in a word or two: 'coins'.",
+     "from": "HubRoundOptions"
+    },
+    "start": {
+     "type": "(g: Game) => unknown",
+     "optional": true,
+     "doc": "Sets the round up once the scene stands, before anybody sees it.",
+     "from": "HubRoundOptions"
+    }
+   }
+  },
+  "HubRoundOptions": {
+   "doc": "",
+   "props": {
+    "goal": {
+     "type": "string",
+     "optional": true,
+     "doc": "How to win it, in 60 letters at most: 'Cross the line first'. The card before the round shows it."
+    },
+    "howto": {
+     "type": "string",
+     "optional": true,
+     "doc": "The controls on that card, 80 letters at most, keys first: 'WASD to steer; Space to hop'. Default: the first of hub.controls."
+    },
+    "minutes": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many minutes a round usually takes. The hub calls time after one and a half times as long; without it, after 15."
+    },
+    "scene": {
+     "type": "string",
+     "optional": true,
+     "doc": "Scene to play. Default 'play'."
+    },
+    "params": {
+     "type": "Record<string, unknown>",
+     "optional": true,
+     "doc": "What the scene gets. A level or mode of the menu, and values for menu.options and menu.picks, count as if chosen there. In place of a value a list: one of them, another each round, and the same for everybody in it."
+    },
+    "kind": {
+     "type": "ChallengeKind",
+     "optional": true,
+     "doc": "'reach' (default): whoever gets to g.win() first is ahead, and those who do not are ranked by score. 'most': the highest score is ahead, whenever the game ends. 'hold': whoever lasts longest."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Gives the round a clock of so many seconds, with a display of its own. Default: none, the hub calls time."
+    },
+    "score": {
+     "type": "(g: Game, p: Player) => number",
+     "optional": true,
+     "doc": "What counts of somebody, higher is better: (g, p) => g.state.coins. Default: how far they are in a race, wins of a match, player.score or g.state.score."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the score counts, in a word or two: 'coins'."
+    },
+    "start": {
+     "type": "(g: Game) => unknown",
+     "optional": true,
+     "doc": "Sets the round up once the scene stands, before anybody sees it."
     }
    }
   },
@@ -28988,6 +29213,11 @@
      "type": "string | false",
      "optional": true,
      "doc": "A move the body makes while it is aimed or wound up: 'cast_loop', 'bow_aim'. Default: people bend their knees and clench their fists, creatures that wind up crouch and tremble. false: nothing."
+    },
+    "ahead": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "In one world with others over the internet: run does no more than move who, as a dash or a leap does, so that whoever plays may see it at once (docs: 52in1)."
     },
     "bot": {
      "type": "false | ((me: any, foes: Entity[]) => boolean | number | Place)",
@@ -36535,6 +36765,18 @@
    "is": "'plain' | 'sea' | 'peaks' | 'hills' | 'mesas' | 'dunes' | 'islands' | 'spires' | 'craters'",
    "doc": ""
   },
+  "HubGenre": {
+   "is": "'Action' | 'Adventure' | 'Fighting' | 'Flight' | 'Horror' | 'Kids & Learning' | 'Life Sim' | 'Platformer' | 'Puzzle' | 'Racing' | 'RPG' | 'Shooter' | 'Simulation' | 'Sports' | 'Stealth' | 'Strategy' | 'Graphics' | 'Tech Demo'",
+   "doc": ""
+  },
+  "HubMode": {
+   "is": "'ghost' | 'parallel' | 'shared-world' | 'moments'",
+   "doc": ""
+  },
+  "HubPlay": {
+   "is": "HubMode | Local | `${HubMode | Local} ${string}`",
+   "doc": "One way to play together: where, how, and for how many."
+  },
   "HudAnchor": {
    "is": "'top' | 'left' | 'right' | 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom' | 'bottom-right'",
    "doc": ""
@@ -36565,6 +36807,10 @@
   },
   "LevelStyle": {
    "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'blocks' | 'toy' | 'spaceship' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "doc": ""
+  },
+  "Local": {
+   "is": "'same-screen' | 'split-screen' | 'hot-seat'",
    "doc": ""
   },
   "LookName": {
@@ -36672,8 +36918,12 @@
    "doc": "Rows as a game writes them: with options, or only words. What is false is left out: [a, stars > 3 && b]."
   },
   "SceneFn": {
-   "is": "(g: Game, params: any) => void | ((dt: number) => void) | SceneHooks | Promise<void | SceneHooks | ((dt: number) => void)> | Generator<string | number | void, any, any> | AsyncGenerator<string | number | void, any, any>",
-   "doc": "Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks. One that takes long may be a generator: *play(g) { yield 'Carving the island'; … }. Each yield says what comes next, or how far it is (0..1), and lets the loading screen show it. An async scene is waited for as well, until it waits itself for time or for the player."
+   "is": "(g: Game, params: any) => SceneRuns | Promise<SceneRuns> | Generator<string | number | void, any, any> | AsyncGenerator<string | number | void, any, any>",
+   "doc": "Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks. One that takes long may be a generator: *play(g) { yield 'Carving the island'; … }. Each yield tells the loading screen what comes next, or how far it is (0..1). An async scene is waited for as well, until it waits itself for time or for the player."
+  },
+  "SceneRuns": {
+   "is": "void | ((dt: number) => void) | SceneHooks",
+   "doc": "What a scene gives back: a function to run on every step, or hooks."
   },
   "Season": {
    "is": "'spring' | 'summer' | 'autumn' | 'winter'",

@@ -86,7 +86,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | farm, life, story | world characters story |
 | your own rules | actors engine controls |
 
-More pages: `abilities` cooldowns, power-ups · `missions` jobs, lessons · `menus` settings, own screens · `heroes` own model, wall jumps · `looks` art direction, fog · `sky` · `water` · `shapes` props, lamps, mirrors · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` title clips · `challenges` minigames · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins · `page` icon, size · `words` languages.
+More pages: `abilities` cooldowns, power-ups · `missions` jobs, lessons · `menus` settings, screens · `heroes` own model, wall jumps · `looks` style, fog · `sky` · `water` · `shapes` props, lamps, mirrors · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `attract` title clips · `challenges` minigames · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins · `page` icon, size · `52in1` rounds · `words` languages.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
@@ -117,7 +117,7 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 
 1. Read the pages for your kind of game in one go, no more. Decide idea, look, levels and finale before you type.
 2. Write the whole game in a few files, its numbers in `tune({ run: 5.2 })`: they become sliders (page `dev`). `./geco check` until it says "All good".
-3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again. Two or three such rounds make the difference.
+3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again; two or three times over.
 4. Tests that win and lose the whole game (`./geco docs testing`), `play --auto` for the balance.
 5. `./geco build my-game --out game.html` proves the file with real hands, all menus too. No browser scripts: `play` has `t.key`, `t.pad`, `t.touch`. Done when a test wins the whole game and you would be proud of every picture: title, play, phone.
 

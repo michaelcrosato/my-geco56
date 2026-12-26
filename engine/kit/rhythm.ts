@@ -270,7 +270,7 @@ export interface RhythmCall {
 }
 declare module '../game' {
   interface GameConfig {
-    /** Makes it a rhythm game: buttons for the lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }. */
+    /** Makes it a rhythm game: lanes, a list of songs, four levels and the timing test come by themselves. true, or { songs, lanes, look, power, health, levels }. */
     rhythm?: boolean | RhythmConfig
   }
   interface Game {

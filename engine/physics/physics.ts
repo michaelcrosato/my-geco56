@@ -320,7 +320,7 @@ export class Physics {
     for (const m of [...this.early.splice(0), ...later]) met(...m)
     this.events.drainContactForceEvents((ev) => {
       const a = this.owners.get(ev.collider1()), b = this.owners.get(ev.collider2()), f = ev.totalForceMagnitude()
-      for (const [x, y] of [[a, b], [b, a]] as const) if (x?.alive && x.body?.kind === 'dynamic') { const speed = f / 60 / Math.max(0.01, x.body.mass); if (speed > 1.5) x.emit('impact', { other: y, speed }) }
+      for (const [x, y] of [[a, b], [b, a]] as const) if (x?.alive && x.body?.kind === 'dynamic') { const speed = f / 60 / Math.max(0.01, x.body.mass); if (speed > 1.5) { const i = { other: y, speed }; x._met?.(i); x.emit('impact', i) } }
     })
   }
   /** @internal */ _touch(a: Entity, b: Entity, started: boolean) {
@@ -338,7 +338,7 @@ void _q; void _m; void _s
 
 declare module '../game' {
   interface GameConfig {
-    /** false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where nothing has a body; true keeps it, for bodies that the build cannot see coming. */
+    /** false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where it sees nothing with a body; true keeps it. */
     physics?: boolean
   }
   interface Game {

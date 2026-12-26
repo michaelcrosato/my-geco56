@@ -4,7 +4,7 @@ import { Vector3 } from 'three'
 import { Entity } from '../core/entity'
 import type { Game, Plugin } from '../game'
 import type { LevelItem } from '../ui/menu'
-import type { Shell } from '../ui/shell'
+import type { EndOptions, Shell } from '../ui/shell'
 import { fail, guard, report, suggest, warn } from '../core/errors'
 import { clamp, toVec, type Place } from '../core/math'
 import { REACHED } from '../core/save'
@@ -31,7 +31,7 @@ export interface ChallengeResult {
 export interface ChallengeBest { cleared: boolean; score: number; /** What it took to clear it then. */ target: number; time: number; /** How often it was played to its end. */ n: number }
 declare module '../game' {
   interface GameConfig {
-    /** Little games of their own out of the parts of this one, each with a goal and a clock: [{ id: 'three-coins', verb: 'collect', goal: 'Collect three coins', of: 'coin', target: 3, label: 'coins' }]. The title offers them by itself. */
+    /** Little games out of the parts of this one, each with a goal and a clock: [{ id: 'three-coins', verb: 'collect', goal: 'Take three coins', of: 'coin', target: 3 }]. */
     challenges?: ChallengeOptions[]
   }
   interface Game {
@@ -51,6 +51,7 @@ export class Challenge {
   /** Once it is over: was the goal reached? Never set for 'most', which has no finish line. */ won?: boolean
   /** Once it is over: does it count as cleared? */ cleared = false
   /** @internal sent by somebody else, who starts and hears of it */ stage?: Stage
+  /** @internal What the game told g.win or g.lose. */ said?: EndOptions
   constructor(/** Everything the table says about it, defaults too. */ readonly o: ChallengeInfo) { this.target = o.target }
   get id(): string { return this.o.id }
   get verb(): ChallengeVerb { return this.o.verb }
@@ -58,9 +59,10 @@ export class Challenge {
   get goal(): string { return this.o.goal }
   /** How long it lasts. */ get seconds(): number { return this.o.seconds }
   /** Seconds that are left. */ get left(): number { return Math.max(0, this.o.seconds - this.time) }
+  /** A round of the whole game, as 52in1 plays it with others: its own g.win and g.lose decide, and it stands in no table. */ get round(): boolean { return !!this.o.round }
 }
 /** Somebody else sends the challenge, such as 52in1, and has a cue, a clock and results of their own. */
-export interface Stage { id: string; /** The same seed plays out the same way. Default: its id. */ seed?: number | string; /** Hears the result, once. */ done: (r: ChallengeResult) => void }
+export interface Stage { id: string; /** The same seed plays out the same way. Default: its id. */ seed?: number | string; /** A round of the whole game, which stands in no table. */ own?: ChallengeInfo; /** Hears the result, once, and what the game said to it. */ done: (r: ChallengeResult, said?: EndOptions) => void }
 /** What is put aside while a challenge is played: nothing that is found in it counts, and nothing found before does. */
 interface Kept { real: Record<string, any>; lent: Record<string, any>; session: Record<string, any>; run: Shell['run'] }
 
@@ -77,9 +79,9 @@ export class Challenges {
   /** @internal */ readonly screen: ChallengeScreen
   /** @internal The one that is being played: g.challenge. */ now?: Challenge
   /** What the scene that is being entered belongs to, and whether that begins with it. */ private next?: { c: Challenge; fresh: boolean }
-  private kept?: Kept; private staged?: Stage & { stands: () => void }; /** Steps until the clock starts. */ private wait = 0; /** What the scene opens with is passing, unseen. */ private passing = false
+  private kept?: Kept; private staged?: Stage & { stands: () => void }; /** What somebody outside has sent: one of the list until it is over, a round of the whole game for as long as the page stands. */ private sent?: Stage; /** Steps until the clock starts. */ private wait = 0; /** What the scene opens with is passing, unseen. */ private passing = false
   /** What is counted: those with the tag, how many of them were gone in the scenes before, and how many are by now. */ private things = new Set<Entity>(); private gone = 0; private signs?: { look(dt: number): string; stop(): void }
-  /** How far it was to the place at the start, and for how long nobody has been alive. */ private way = 0; private down = 0; private taken = 0
+  /** How far it was to the place at the start, and for how long nobody has been alive. */ private way = 0; private down = 0; private taken = 0; /** What a round had come to when its scene began anew. */ private had = 0
   constructor(readonly g: Game) {
     this.list = tableOf(g.config.challenges); this.screen = new ChallengeScreen(g); if (!this.list.length) return; const P = g.config.players, most = typeof P === 'number' ? P : P?.max ?? 1, scenes = g.sceneTable()
     for (const c of this.list) { if (!scenes[c.scene]) fail(`The challenge '${c.id}' plays the scene '${c.scene}', which does not exist.`, suggest(c.scene, Object.keys(scenes))); if (c.players + c.bots > most) fail(`The challenge '${c.id}' is for ${c.players + c.bots} players, computer players counted, but the game has places for ${most}.`, `Say so in game(): players: { max: ${c.players + c.bots} }.`) }
@@ -93,7 +95,7 @@ export class Challenges {
 
   // ---- for games ----
   /** One of them by its id. */
-  get(id: string): ChallengeInfo { return this.list.find((c) => c.id === id) ?? fail(`There is no challenge '${id}'.`, this.list.length ? suggest(id, this.list.map((c) => c.id)) : "Add it: game({ challenges: [{ id: 'three-coins', verb: 'collect', goal: 'Collect three coins', of: 'coin', target: 3, label: 'coins' }] }).") }
+  get(id: string): ChallengeInfo { return this.list.find((c) => c.id === id) ?? (this.sent?.id === id ? this.sent.own : undefined) ?? fail(`There is no challenge '${id}'.`, this.list.length ? suggest(id, this.list.map((c) => c.id)) : "Add it: game({ challenges: [{ id: 'three-coins', verb: 'collect', goal: 'Collect three coins', of: 'coin', target: 3, label: 'coins' }] }).") }
   /** The best of all tries, or undefined for one that was never played to its end. */
   best(id: string): ChallengeBest | undefined { return this.g.ui.shell.kept.$challenges?.[this.get(id).id] }
   /** Begins one, as its card does. Where several people may play it together they take their places first. */
@@ -120,7 +122,7 @@ export class Challenges {
    * @internal Sets one up and lets it wait, without cue, panel and record: the promise ends when it stands. go() starts its clock, stop() calls time, and done hears the result, once.
    * Called before the first scene it takes the place of the title.
    */
-  stage(s: Stage): Promise<void> { const o = this.get(s.id); return new Promise((stands) => { this.staged = { ...s, stands }; if (this.g.sceneName) this.g.go(o.scene, { challenge: s.id }, 0) }) }
+  stage(s: Stage): Promise<void> { this.sent = s; const o = this.get(s.id); return new Promise((stands) => { this.staged = { ...s, stands }; if (this.g.sceneName) this.g.go(o.scene, { challenge: s.id }, 0) }) }
   /** @internal The clock starts now. */
   go() { const c = this.now, { g } = this; if (c?.state !== 'ready') return; c.state = 'run'; g._still = 0; if (g.filming) g.hurry = 14; this.screen.uncue(true) }
   /** @internal Time is up now, wherever they are. */
@@ -132,27 +134,28 @@ export class Challenges {
     if (this.staged && !this.g.sceneName) params = { challenge: this.staged.id }
     const id = params?.challenge as string | undefined, door = params?.$challenge as { id: string; time: number; score: number; target: number } | undefined; this.next = undefined
     if (door) { const { id: was, ...far } = door, c = this.now?.id === was ? this.now : undefined; this.next = c ? { c, fresh: false } : { c: Object.assign(new Challenge(this.get(was)), far, { state: 'run' }), fresh: true } } // whoever comes late to a session was never in the first scene
-    if (id === undefined || !this.list.length) return [name, params]
-    const o = this.get(id), c = new Challenge(o), s = this.staged; if (s?.id === id) { c.stage = s; params.seed = s.seed ?? id } this.next = { c, fresh: true }; return [o.scene, Object.assign(params, { ...o.params, seed: id, ...params })]
+    if (id === undefined || !this.list.length && !this.sent) return [name, params]
+    const o = this.get(id), c = new Challenge(o), s = this.sent; if (s?.id === id) { c.stage = s; params.seed = s.seed ?? id } this.next = { c, fresh: true }; return [o.scene, Object.assign(params, { ...o.params, seed: id, ...params })]
   }
   /**
    * @internal A rule of the game leads into another scene: through a door the challenge goes along, with its clock. What would begin the scene again, or lead to the title, is the game's way to say that it is lost;
-   * and once it is over nothing leads away but the player's own choice. Gives the params to go on with, or nothing.
+   * and once it is over nothing leads away but the player's own choice. A round of the whole game goes on when its scene begins again. Gives the params to go on with, or nothing.
    */
   leads(name: string, params: any): any {
-    const { g } = this, c = this.now; if (!c || !g._inTick || g.ui.shell.leaving || g.demo) return params; if (c.state === 'over') return
-    if (name === 'title' || name === g.sceneName && params === g.sceneParams) { if (c.state === 'run') this.finish(false, 'lose'); return }
-    return { ...params, $challenge: { id: c.id, time: c.time, score: c.score, target: c.target } }
+    const { g } = this, c = this.now, home = name === 'title', again = name === g.sceneName && params === g.sceneParams; if (c?.stage && !g._inTick && (home || again)) return // whoever sent it begins it and ends it, and no button does
+    if (!c || !g._inTick || g.ui.shell.leaving || g.demo) return params; if (c.state === 'over') return
+    if (home || !c.round && again) { if (c.state === 'run') this.finish(false, 'lose'); return }
+    return { ...params, challenge: undefined, $challenge: { id: c.id, time: c.time, score: c.score, target: c.target } }
   }
   /** @internal The scene is gone. */
   sceneEnd() {
-    const { g } = this, K = this.kept; g._still = 0; this.signs = undefined; if (!this.now) return; this.screen.end(); if (this.next && !this.next.fresh) { this.gone = this.taken; this.things.clear(); return }
+    const { g } = this, K = this.kept; g._still = 0; this.signs = undefined; if (!this.now) return; this.screen.end(); if (this.next && !this.next.fresh) { this.gone = this.taken; this.had = this.now.score; this.things.clear(); return }
     this.now = undefined; this.kept = undefined; if (!K) return; if (g.save === K.lent) g.save = K.real; g.session = K.session; g.ui.shell.run = K.run; g.dev.fair(false); if (!this.next && !g.ui.shell.online) g.ui.shell.uncast()
   }
   /** @internal Before anything of the new scene is there: everybody starts from the same place. */
   sceneStart() {
     const { g } = this, S = g.ui.shell, n = this.next; this.next = undefined; if (!n) { this.screen.uncue(); return } this.now = n.c; if (!n.fresh) return
-    const { o } = n.c, K: Kept = this.kept = { real: g.save, lent: {}, session: g.session, run: S.run }; this.things.clear(); this.gone = this.taken = this.way = this.down = 0
+    const { o } = n.c, K: Kept = this.kept = { real: g.save, lent: {}, session: g.session, run: S.run }; this.things.clear(); this.gone = this.taken = this.way = this.down = this.had = 0
     // A save as of somebody new. What this device has set, such as its volume, is read and written where it belongs; the rules of a round are not among that.
     const rules = S.o.options, sets = (v: object = {}) => Object.fromEntries(Object.entries(v).filter(([k]) => !(k in rules))), own: Record<string, any> = { ...copy(g.config.save ?? {}), $options: sets(K.real.$options), ...copy(o.save ?? {}) }, at = (k: string | symbol) => (typeof k === 'string' && k[0] === '$' && !REACHED.test(k) ? K.real : own) as any
     g.save = K.lent = new Proxy(own, { get: (_, k) => at(k)[k], set: (_, k, v) => { at(k)[k] = v; if (k === '$options') K.real.$options = { ...K.real.$options, ...sets(v) }; return true }, deleteProperty: (_, k) => delete at(k)[k], has: (_, k) => k in at(k) })
@@ -183,7 +186,7 @@ export class Challenges {
     const out = o.start && guard(`${where} start`, () => o.start!(g)); (out as Promise<unknown> | undefined)?.then?.(undefined, (e: unknown) => report(e, `${where} start`))
     this.look(c); if (o.of && !c.target) { c.target = this.things.size || 1; if (!this.things.size) guard(where, () => fail(`It counts '${o.of}', but nothing with that tag is there when it begins.`, `${suggest(o.of!, this.tags)} Give the things tag: '${o.of}', make them in start, or say how many it takes: target: 3.`)) }
     if (o.to !== undefined) guard(where, () => { this.way = this.far(o); if (this.way === Infinity) fail(typeof o.to === 'string' ? `It leads to '${o.to}', but nothing with that tag is there.` : 'It leads to a place, but nobody is there to go.', typeof o.to === 'string' ? suggest(o.to, this.tags) || `Give the thing tag: '${o.to}', or a place: to: [0, 0, 20].` : 'Give the player a character in the scene, or a score of your own.') })
-    g.hud.goal(null); void g.hud.hint(null); if (c.stage) { g._still = Infinity; this.staged?.stands(); this.staged = undefined; return }
+    if (!c.round) { g.hud.goal(null); void g.hud.hint(null) } if (c.stage) { g._still = Infinity; this.staged?.stands(); this.staged = undefined; return }
     // Scripts and clips begin at once, unless somebody has pressed a button and reads. In a session everybody waits as many steps as the others.
     const { shown, quick } = this.screen, read = READ + (o.tip ? TIP : 0); if (shown === undefined && (g.tool.hold || g.attract.now)) { this.go(); return } g._still = Infinity; g.hurry = 1; this.wait = Math.round(HZ * (S.online ? read : Math.max(LOOK, (quick ? AGAIN : read) - (g.tool.hold ? 0 : shown ?? 0))))
   }
@@ -222,19 +225,19 @@ export class Challenges {
   /** @internal After everything in a step has moved. A film stops the clock. */
   postTick(dt: number) {
     const c = this.now, { g } = this; if (c?.state !== 'run' || g.filming) return; const { o } = c, hold = o.kind === 'hold'; c.time = whole(c.time + dt)
-    c.score = hold ? tenth(c.time) : Math.max(c.score, this.count(o)); if (o.kind === 'reach' && c.score >= c.target) { this.finish(true, 'target'); return }
+    c.score = hold ? tenth(c.time) : Math.max(c.round ? this.had : c.score, this.count(o)); /* a round counts what one has, which may shrink */ if (o.kind === 'reach' && c.score >= c.target) { this.finish(true, 'target'); return }
     if (o.lost && guard(`challenge '${o.id}' lost`, () => o.lost!(g))) this.finish(false, 'lost'); else if (this.dead(c, dt)) { c.time = whole(c.time - this.down); if (hold) c.score = tenth(c.time); this.finish(false, 'death') } else if (c.time >= o.seconds) this.finish(hold, 'time')
   }
   /** @internal The game says g.win() or g.lose(). True where a challenge hears it, which ends then: as the game says, or, where something is counted, as far as that has come. */
-  ends(won: boolean): boolean {
-    const c = this.now; if (c?.state !== 'run') return !!c; const { o } = c, counts = !!o.score || !!o.of || o.to !== undefined; if (counts) c.score = Math.max(c.score, this.count(o)); this.finish(counts ? c.score >= c.target : won, won ? 'win' : 'lose'); return true
+  ends(won: boolean, said?: EndOptions): boolean {
+    const c = this.now; if (c?.state !== 'run') return !!c; const { o } = c, counts = !c.round && (!!o.score || !!o.of || o.to !== undefined); c.said = said; if (counts || c.round && o.kind !== 'hold') c.score = Math.max(c.round ? this.had : c.score, this.count(o)); this.finish(counts ? c.score >= c.target : won, won ? 'win' : 'lose'); return true
   }
 
   // ---- the end ----
   private finish(won: boolean, how: ChallengeResult['how']) {
-    const { g } = this, c = this.now!, { o } = c, S = g.ui.shell, most = o.kind === 'most'; c.state = 'over'; g._still = 0; if (won && !most) c.score = c.target; else if (!most) c.score = Math.min(c.score, c.target - 0.1); if (!most) c.won = won; c.cleared = most ? c.score >= c.target : won
+    const { g } = this, c = this.now!, { o } = c, S = g.ui.shell, most = o.kind === 'most'; c.state = 'over'; g._still = 0; if (!c.round && !most) c.score = won ? c.target : Math.min(c.score, c.target - 0.1); if (!most) c.won = won; c.cleared = most ? c.score >= c.target : won
     S.old(undefined, true); if (g._leaving) { g._stay(); g.emit('fade', 'in', 0.2) } /* the door behind which nothing counts any more stays shut */ g.over = true; g.won = c.cleared; for (const p of g.players) if (p.entity) p.entity.safe = 1e9; g.emit(c.cleared ? 'win' : 'lose', {})
-    const r: ChallengeResult = { id: o.id, ...(most ? {} : { won }), cleared: c.cleared, score: c.score, target: c.target, label: this.screen.label(o), time: c.time, how }; g.emit('challenge', r); this.signs?.stop(); this.signs = undefined; this.screen.close(c.cleared); if (c.stage) { c.stage.done(r); return } if (g.attract.now) return
+    const r: ChallengeResult = { id: o.id, ...(most ? {} : { won }), cleared: c.cleared, score: c.score, target: c.target, label: this.screen.label(o), time: c.time, how }; g.emit('challenge', r); this.signs?.stop(); this.signs = undefined; this.screen.close(c.cleared); if (c.stage) { if (!c.round) this.sent = undefined; c.stage.done(r, c.said); return } if (g.attract.now) return
     const was = this.best(o.id), fresh = !was || this.beats(o, r, was); if (!g.dev.touched) g.save.$challenges = { ...g.save.$challenges, [o.id]: { ...(fresh ? { cleared: c.cleared, score: c.score, target: c.target, time: c.time } : was), n: (was?.n ?? 0) + 1 } }
     if (!S.online) g.slowmo(0.35, 0.45); g.after(0.45, () => this.panel(c, how, was, fresh))
   }
@@ -260,7 +263,7 @@ function outside(e: Entity, from: Vector3) { let d = e.pos.distanceTo(from); for
 export const challengePlugin: Plugin = {
   name: 'challenge', order: -55,
   install(g) {
-    const C = g.challenges = new Challenges(g); Object.defineProperty(g, 'challenge', { get: () => C.now, configurable: true }); if (!C.list.length) return
+    const C = g.challenges = new Challenges(g); Object.defineProperty(g, 'challenge', { get: () => C.now, configurable: true }); if (!C.list.length && !g.hub.mode) return
     const enter = g._enter.bind(g), go = g.go; g._enter = (name, params) => enter(...C.enters(name, params)); g.go = (name, params = {}, o = {}) => { const p = C.leads(name, params); if (p) go.call(g, name, p, o) }
     g.plugins.push({ name: 'challenge screen', order: 84, sceneStart: () => C.shows(), sceneReady: () => C.sceneReady(), postTick: (_, dt) => C.postTick(dt), frame: (_, dt) => C.frame(dt), sceneEnd: () => C.sceneEnd() })
   },
