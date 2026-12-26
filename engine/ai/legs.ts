@@ -191,8 +191,16 @@ export class Legs {
   /** Runs in a straight line for some seconds, whoever stands there. Walls and ledges stop it. */
   rush(x: number, z: number, speed: number, seconds: number): Trip {
     const l = Math.hypot(x, z) || 1; x /= l; z /= l; const own = this.walker && burst(this.e, x, z, speed, seconds)
-    return this.begin('rush', {}, () => { if (this.order!.t >= seconds) return this.finish(true); this.want.x = own ? 0 : x * speed; this.want.z = own ? 0 : z * speed })
+    return this.begin('rush', {}, () => { if (this.order!.t >= seconds) return this.finish(true); if (this.brink(x, z, speed)) return this.finish(false); this.want.x = own ? 0 : x * speed; this.want.z = own ? 0 : z * speed })
   }
+  /** Metres of ground this way, up to so many. A step down is ground as far as it drops; whoever flies or swims needs none. */
+  ground(x: number, z: number, most: number): number {
+    const { e: { pos: p }, g } = this, n = Math.ceil(most / 0.4); if (this.floating) return most; let y = p.y - this.foot
+    for (let i = 1; i <= n; i++) { const X = p.x + x * most * i / n, Z = p.z + z * most * i / n, f = Math.max(g.physics.ground(X, Z, y + 1, this.e)?.y ?? -Infinity, g.terrainHeight?.(X, Z) ?? -Infinity); if (f < y - Math.max(0.6, this.can.drop)) return most * (i - 1) / n; y = f }
+    return most
+  }
+  /** Is it about to run over an edge? */
+  private brink(x: number, z: number, speed: number) { const far = 0.3 + speed / 30; return (this.e as any).grounded !== false && this.ground(x, z, far) < far - 0.01 }
   /** Leaps through the air and lands at a place after some seconds, however far it is. */
   leapTo(at: Vector3, seconds: number) {
     const p = this.e.pos, e = this.e as any, dx = at.x - p.x, dz = at.z - p.z, dy = at.y - (p.y - this.foot), G = this.g.physics.gravity, b = at.clone(); this.order?.trip.end(false); this.order = null; this.forget()
@@ -337,6 +345,8 @@ export class Legs {
     this.squeeze = clamp(this.squeeze + (this.crowded && this.moving && Math.hypot(e.vel.x, e.vel.z) < 0.35 * Math.hypot(this.want.x, this.want.z) ? dt * 1.4 : -dt * 0.7))
     if (this.air) this.flying(dt)
     else if (o) { o.t += dt; if (o.o.seconds && o.t > o.o.seconds) this.finish(false); else { o.run(dt); if (this.nav.doors.length) this.doors() } } else { this.want.x = this.want.z = 0 }
+    // No blow, dash or charge of its own carries it over an edge. Whom others push flies off.
+    const own = x.walker ?? x, v = own.burst && !this.pilot ? Math.hypot(e.vel.x, e.vel.z) : 0; if (v > 1 && this.brink(e.vel.x / v, e.vel.z / v, v)) { own.burst = undefined; e.vel.x = e.vel.z = 0 }
     const wx = this.want.x, wz = this.want.z, s = Math.hypot(wx, wz); this.moving = s > 0.05
     if (this.air || this.runup || o?.kind === 'rush') { this.steer.x = wx; this.steer.z = wz } else { this.avoid(wx, wz, s, dt); if (s > 0.3 && !(x.rooted > 0)) this.watch(dt, s); else if (s <= 0.3) this.stuck = 0 }
     if (this.pilot) this.press(); else if (this.floating) this.hover(dt); else if (this.walker) this.drive(dt); else this.carry(dt)

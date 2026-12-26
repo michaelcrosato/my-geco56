@@ -79,7 +79,7 @@ export class Danger {
   protected tell(on: boolean) { if (on === this.known) return; this.known = on; const l = this.race.items.hazards, i = l.indexOf(this.seen); if (on) l.push(this.seen); else if (i >= 0) l.splice(i, 1) }
   /** Is somebody there who watches? For what costs something and is only seen or heard. */
   protected get watched() { return this.race.racers.some((r) => r.player && r.vehicle.pos.distanceToSquared(this.pos) < 32000) || !this.race.people }
-  protected smite(r: Racer, by?: Racer) { const { o, race } = this, v = r.vehicle; if (o.hit) { if (v.safe > 0 || r.star > 0) return false; v.safe = 1.6; o.hit(r); return true } return race.strike(r, { by, kind: o.name ?? 'hazard', toss: o.toss ?? 4 }) }
+  protected smite(r: Racer, by?: Racer) { const { o, race } = this, v = r.vehicle; if (o.hit) { if (v.safe > 0 || r.star > 0) return false; v.safe = 1.6; (v as { shies?(s: number): void }).shies?.(1.6); o.hit(r); return true } return race.strike(r, { by, kind: o.name ?? 'hazard', toss: o.toss ?? 4 }) }
   tick(_dt: number): boolean { return false }
   frame(_dt: number) {}
   /** Takes it away. */

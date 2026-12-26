@@ -45,9 +45,9 @@ export class ShowToday implements Look {
     this.lean = damp(this.lean, c.strafe ? 0 : clamp(-turn * s * 0.035, -0.2, 0.2), 8, dt); this.pitch = damp(this.pitch, c.sprinting && s > 4 ? 0.09 : 0, 6, dt); this.squash = damp(this.squash, 0, 11, dt)
     P.rotation.set(this.pitch, 0, this.lean); const q = 1 + this.squash; P.scale.set(1 / Math.sqrt(q), q, 1 / Math.sqrt(q))
     // Rolled up it turns over once before it crashes down. On a rope it leans with it, and the rope runs past its chest, not through it.
-    const over = S.state === 'pound' && S.t < S.span ? smooth(0, 1, S.t / S.span) * Math.PI * 2 : 0, rope = S.state === 'rope'
+    const over = S.state === 'pound' && S.t < S.span ? smooth(0, 1, S.t / S.span) * Math.PI * 2 : 0, swing = S.state === 'swing', rope = S.state === 'rope' || swing
     if (over) { const h = c.height * 0.5; P.rotation.x += over; P.position.y += h - Math.cos(over) * h; P.position.z = -Math.sin(over) * h } else P.position.x = P.position.z = 0
-    this.behind = damp(this.behind, rope ? 1 : 0, 12, dt); if (rope || this.behind > 0.01) { if (rope) this.ropeUp.lerp(S._up(_v), 1 - Math.exp(-20 * dt)).normalize(); _q.setFromUnitVectors(UP, _w.copy(this.ropeUp).applyQuaternion(_q2.copy(c._ob.quaternion).invert())).slerp(_q2.identity(), 1 - this.behind); P.quaternion.premultiply(_q); const h = c.height * 0.62; _v.set(0, -h, -c.radius * 0.8 * this.behind).applyQuaternion(_q); P.position.x += _v.x; P.position.y += _v.y + h; P.position.z += _v.z } else this.ropeUp.copy(UP)
+    this.behind = damp(this.behind, rope ? 1 : 0, 12, dt); if (rope || this.behind > 0.01) { if (rope) this.ropeUp.lerp(S._up(_v), 1 - Math.exp(-20 * dt)).normalize(); _q.setFromUnitVectors(UP, _w.copy(this.ropeUp).applyQuaternion(_q2.copy(c._ob.quaternion).invert())).slerp(_q2.identity(), 1 - this.behind); P.quaternion.premultiply(_q); const h = c.height * (swing ? 1 : 0.62) /* where the hands are */; _v.set(0, -h, swing ? 0 : -c.radius * 0.8 * this.behind).applyQuaternion(_q); P.position.x += _v.x; P.position.y += _v.y + h; P.position.z += _v.z } else this.ropeUp.copy(UP)
     c.nerves?.place(dt)
   }
   frame(_before: Cue, _now: Cue, _alpha: number, dt: number) {

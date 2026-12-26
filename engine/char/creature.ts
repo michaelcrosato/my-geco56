@@ -10,7 +10,7 @@ import type { CameraMode, CameraOptions } from '../render/camera'
 import { lend } from '../gpu/globals'
 import { Pane } from '../gpu/pane'
 import type { Player } from '../input/input'
-import { grow, type Plant } from './creature-grow'
+import { grow, spanOf, type Plant } from './creature-grow'
 import { mesh } from './creature-mesh'
 import { FURRY, Herd, SLOT, type Grown } from './creature-draw'
 import { blush, KINDS, resolve, shift, unknown, type CreatureKind, type CreatureLookOptions, type Resolved } from './creature-kinds'
@@ -228,6 +228,8 @@ export class Creature extends Entity {
   /** @internal shows it behind walls to its player */ _hide(herd: Herd, dt: number) { const k = this.veil.update(dt); if (!k || !herd.mesh.getVisibleAt(this._row)) return; herd.mesh.getMatrixAt(this._row, _m); _c.set(this.veil.color); herd.behind.copy1(this._row, this.grown.ids[1], _m, { tint: new Vector4(_c.r, _c.g, _c.b, k) }) }
   /** Middle of the body, for aiming and effects. */
   get center() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.height * 0.5, p.z) }
+  /** Metres it takes up as it is drawn, with legs, wings and tail: how wide it is, and how far it reaches ahead and behind. */
+  get span() { const s = spanOf(this.plant), u = this.unit * this.scale.x; return { wide: s.half * 2 * u, ahead: s.ahead * u, behind: s.behind * u } }
   /** Where the eyes are. */
   get eyes() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.eye, p.z) }
   /** The way it aims: along the camera for a player, ahead for others. */
@@ -331,7 +333,7 @@ export class Creature extends Entity {
       for (const e of [...this.g.entities]) {
         if (!foe(this, e, o.tag)) continue; const er = openAt(e, this.pos, _at); if (Math.abs(_at.y - this.pos.y) > this.height + 0.6) continue
         const dx = _at.x - this.pos.x, dz = _at.z - this.pos.z, d = Math.hypot(dx, dz) || 1e-3; if (d - er > range || d > er + this.radius && (dx * fx + dz * fz) / d < cos) continue
-        const safe = e.safe > 0, did = e.hurt(o.damage ?? 10, { from: this, push: o.push ?? 5, lift: o.lift, kind: o.kind ?? 'strike', point: new Vector3(_at.x - dx / d * er, _at.y + Math.min(this.height, (e as any).height ?? 1) * 0.6, _at.z - dz / d * er) }); if (did > 0) hits.push(e); if (!safe) { o.hit?.(e, did); if (o.afflict && (did > 0 || o.damage === 0) && !(e as any).blocking) leave(e, o.afflict, this) }
+        const safe = e.safe > 0, did = e.hurt(o.damage ?? 10, { from: this, push: o.push ?? 5, lift: o.lift, kind: o.kind ?? 'strike', move: name, leaves: typeof o.afflict === 'object' ? o.afflict[0] : o.afflict, point: new Vector3(_at.x - dx / d * er, _at.y + Math.min(this.height, (e as any).height ?? 1) * 0.6, _at.z - dz / d * er) }); if (did > 0) hits.push(e); if (!safe) { o.hit?.(e, did); if (o.afflict && (did > 0 || o.damage === 0) && !(e as any).blocking) leave(e, o.afflict, this) }
       }
       if (hits.length && this.player) { const big = (o.damage ?? 10) >= 16; g.hitstop?.(big ? 0.09 : 0.05); this.player.camera.shake(big ? 0.35 : 0.2); this.player.input.rumble(big ? 0.8 : 0.4, 0.12) }
       this.emit('strike', hits.length > 0)
@@ -414,7 +416,7 @@ export class Creature extends Entity {
   socket(name: string): Object3D {
     let o = this.sockets.get(name); if (!o) { const R = this.plant.rig; if (!R.sockets[name] && !R.name.includes(name)) fail(`${this.label}.socket('${name}'): it has no such place.`, suggest(name, [...Object.keys(R.sockets), ...R.name])); o = new Object3D(); o.name = name; this.sockets.set(name, o); this._ob.add(o) } return o
   }
-  /** World position of a hand, the head, or a bone by name. */
+  /** World position of a hand, the head, the mouth, or a bone by name: g.fx('flame', dragon.part('mouth')). */
   part(name: string, out = new Vector3()) { return this.socket(name).getWorldPosition(out) }
   /** Puts on a hat: creature.wear('crown'). wear('crown', false) or wear('none') takes it off. */
   wear(hat: NonNullable<CreatureLookOptions['hat']> | number, on = true) { if (typeof hat !== 'number') return this.restyle({ hat: on ? hat : 'none' }); warn(`${this.label}.wear(${hat}): creatures do not weather as things do.`, "Dull its colour instead: creature.tint('#7a6a55', 0.4)."); return this }
@@ -521,6 +523,8 @@ export class Creature extends Entity {
     if (look) { toVec(look, _a); if ((look as any).eye) _a.y += (look as any).eye; _a.sub(ob.position); _a.y -= this.eye; const e = this.gaze; e.x = _a.x * c - _a.z * s; e.y = _a.y; e.z = _a.x * s + _a.z * c; d.gaze = e } else d.gaze = null
     for (const a of this.acts) a.play.t = a.t + alpha * STEP * a.play.speed * (this.g.paused ? 0 : 1)
     P.update(this._ice && this.alive ? 0 : dt, d); if (this.tumble > 0) { const r = P.root, a = (1 - this.tumble) * 9; _q.setFromAxisAngle(_a.set(this.spin.x * c - this.spin.z * s, 0, this.spin.x * s + this.spin.z * c).normalize(), a); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w; const H = R.top * 0.5; _a.set(0, H, 0).applyQuaternion(_q); r.x = -_a.x; r.y = H - _a.y; r.z = -_a.z }
+    // On the rope of a hook it hangs by its hands, and leans with it.
+    if (this.skills.state === 'swing') { const r = P.root, H = this.height / u, up = this.skills._up(_a); _q.setFromUnitVectors(_up, _p.set(up.x * c - up.z * s, up.y, up.x * s + up.z * c)); _a.set(0, H, 0).applyQuaternion(_q); r.x -= _a.x; r.y += H - _a.y; r.z -= _a.z; _q.multiply(_t.set(r.qx, r.qy, r.qz, r.qw)); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w }
     if (P.paint.blush > 0 || this.made.look.cheeks > 0) herd.set(this._row, SLOT.cheekColor, 3, Math.min(0.9, this.rosy + P.paint.blush)); herd.mesh.each[this._row].reach = this.grab ? this.grab.to.distanceTo(ob.position) : 0
     const k = this.g.render.quality.view, l = this.level; this.level = px * k > (l ? 126 : 112) ? 0 : px * k > (l > 1 ? 46 : 39) ? 1 : 2; herd.level(this._row, this.grown, this.level); this.put(herd, P, true); this.furry = inView && this.made.look.material === 'fuzzy' ? px : 0
   }
@@ -543,7 +547,7 @@ export class Creature extends Entity {
   }
 }
 /** Moves that go with what it does. */
-const SHOWN: Record<string, string> = { wall: 'cling', hang: 'hang', pull: 'climb', climb: 'climb', rope: 'climb', rail: 'surf', zip: 'hang', glide: 'glide', pound: 'tuck', slide: 'skid', dash: 'dash' }
+const SHOWN: Record<string, string> = { wall: 'cling', hang: 'hang', pull: 'climb', climb: 'climb', rope: 'climb', rail: 'surf', zip: 'hang', hook: 'reel', swing: 'hang', glide: 'glide', pound: 'tuck', slide: 'skid', dash: 'dash' }
 const _c = new Color(), _at = new Vector3(), frusta: Frustum[] = []
 /** Writes colours, materials and face into a creature's row. */
 function dress(h: Herd, r: number, made: Resolved, plant: Plant, height: number) {
@@ -563,6 +567,8 @@ function* body(g: Game, m: Resolved): Generator<void, { plant: Plant; id: string
   let made = bodies.get(id); if (!made) bodies.set(id, made = []); while (made.length < detail.length) { made.push(mesh(plant.shape, detail[made.length], made.length)); yield } return { plant, id, made }
 }
 const grownFor = (g: Game, m: Resolved) => { const it = body(g, m); let r = it.next(); while (!r.done) r = it.next(); const { plant, id, made } = r.value; return { plant, grown: g.herd.form(id, plant.rig.at.length, () => made) } }
+/** @internal Room that a creature of this look and height takes as it is drawn, before there is one. */
+export function spanFor(spec: CreatureKind | CreatureLookOptions, tall: number) { const m = resolve(both(typeof spec === 'string' ? { kind: spec } : spec, {})), key = JSON.stringify(m.look); let p = plants.get(key); if (!p) plants.set(key, p = grow(m.look)); const s = spanOf(p), u = tall / p.rig.top; return { wide: s.half * 2 * u, ahead: s.ahead * u, behind: s.behind * u } }
 /** @internal Grows the bodies of creatures that will come later, a few milliseconds of work with every step: a form that is grown when it is first seen stops the game for a moment. */
 export function* growAhead(g: Game, all: [CreatureKind | CreatureLookOptions, CreatureLookOptions][]): Generator<void> { for (const [spec, more] of all) { const { herd } = g, m = resolve(both(typeof spec === 'string' ? { kind: spec } : spec, more)), { plant, id, made } = yield* body(g, m); if (!herd.met) herd.form(id, plant.rig.at.length, () => made); herd.ahead(herd.mesh); if (m.look.material === 'fuzzy' && herd.furry) herd.ahead(herd.fur) } }
 

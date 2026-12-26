@@ -42,7 +42,7 @@ export class Gpu {
   /** The same as a key. */ get turned() { const t = this.turns, r = this.common ? 1 : 0; return +t.SOFT | +t.SUN << 1 | +t.COVER << 2 | +t.CONES << 3 | +t.ROOF << 4 | (+t.LV_CUT & r) << 5 | (+t.LV_SUN & r) << 6 | (+t.LV_AGE & r) << 7 | +t.TIDE << 8 | +t.NEAR << 9 | +t.AIR << 10 | +t.SHINE << 11 }
   /** Seconds since the scene began, as the renderer says, and the shaders of materials that were first asked for later than a second into it: on a player's machine such a thing shows up a moment late. */ clockNow = 0; readonly late = new Map<string, number>(); /** @internal what is asked for now is meant for later */ foreseen = false
   /** Milliseconds the card needed for the last picture it told us about; 0 where it cannot say. */ time = 0
-  encoder!: GPUCommandEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<string, GPUPipelineLayout>()
+  private recording!: GPUCommandEncoder; private bench?: GPUComputePassEncoder; private layouts = new Map<string, GPUBindGroupLayout>(); private programs = new Map<string, Program>(); private pipes = new Map<string, Pipe>(); private dresses = new Map<Material, Dress>(); private pipeLayouts = new Map<string, GPUPipelineLayout>()
   readonly eyeBlock: Block = globalsBlock(); private eyeStep = 256; private eyes!: GPUBuffer; private eyeAt = 0
   /** @internal what is known of all things, and the same on the card */ things = new Float32Array(OBJ * 256); thingsOn!: GPUBuffer; private free: number[] = []; private freeRuns = new Map<number, number[]>(); private top = 0; /** Of every 64 things: has one of them changed? */ private stale = new Uint8Array(0)
   /** @internal rows of the matrices of all bones */ bones = new Float32Array(4 * 1024); private bonesOn!: GPUBuffer; private boneTop = 0; private boneFree = new Map<number, number[]>(); private boneDirty: [number, number] = [Infinity, 0]
@@ -82,8 +82,12 @@ export class Gpu {
   /** @internal One is being made, and no other can be until it is handed over. */ open = false
   /** Starts a recording. Everything until submit() belongs to it. */
   begin() { if (this.open) fail('A picture is asked for in the middle of another one.', 'Ask for it in g.frame(() => …), which comes before the picture is drawn. In pipeline.stages and in onBeforeRender only p.work(…) and p.pass(…) go: they belong to the picture that is being made.'); this.open = true; this.eyed = 0; this.pace(); this.frame++; this.copied = 0; this.chooser.begin(); this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0, waits: 0 })
-    let pass: GPUComputePassEncoder | undefined; const close = () => { pass?.end(); pass = undefined }; for (const f of this.todo.splice(0)) { const fresh = !!f.of && this.fresh(f.of), apart = () => { if (fresh) { close(); this.split() } }; apart(); f(pass ??= this.encoder.beginComputePass({ label: 'work' })); apart() } close()
+    for (const f of this.todo.splice(0)) { const fresh = !!f.of && this.fresh(f.of); if (fresh) this.split(); f(this.worker); if (fresh) this.split() }
   }
+  /** What the card is told to do, in its order. */
+  get encoder() { this.bench?.end(); this.bench = undefined; return this.recording } set encoder(e) { this.bench = undefined; this.recording = e }
+  /** Where the card works something out. It stays open for whoever comes next, until something else is recorded: to open and to close it takes longer than many a small work. */
+  get worker(): GPUComputePassEncoder { return this.bench ??= this.recording.beginComputePass({ label: 'work' }) }
   /** A recording from its beginning to its end. Whatever goes wrong in between costs only this one: it is not handed over, and the next begins anew. */
   record<T>(fn: () => T): T { this.begin(); try { const got = fn(); this.submit(); return got } finally { this.open = false } }
   /** Hands over what is recorded so far and goes on with a new recording. */

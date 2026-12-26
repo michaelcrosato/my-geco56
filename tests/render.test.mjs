@@ -8,11 +8,12 @@ const YARD = `g.sky({ time: 9, weather: 'clear' }); g.plane({ size: 60 }); const
 test('every pass is drawn with the values and pictures it has now: the first picture, the next, two views, another quality', async () => {
   const s = await play(`${YARD}; g.render.pipeline.post.rays = 1; g.render.over('own', 'fn paint(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(tMap, tMapS, uv, 0); }')`, { tool: { quality: 'high' }, page: { width: 640, height: 360 } })
   const bad = await s.eval((g) => {
-    const r = g.render, P = r.pipeline, { gpu } = r, { run } = P, bad = [], seen = new Set(); let when
+    const r = g.render, P = r.pipeline, { gpu } = r, { run, work } = P, bad = [], seen = new Set(); let when
+    P.work = function (x, ...a) { work.call(this, x, ...a); seen.add(x.o.name); const was = x.block.data.slice(); if (x.block.fill(x.uniforms)) bad.push(`${when}: numbers of ${x.o.name}`); x.block.data.set(was); for (const p of x.pics) if (gpu.picture(p.u.value, p.type).stamp !== p.stamp) bad.push(`${when}: a picture of ${x.o.name}`) }
     P.run = function (x, ...a) { run.call(this, x, ...a); seen.add(x.name); const d = gpu.dress(x), was = d.block.data.slice(); if (d.block.fill(d.values)) bad.push(`${when}: numbers of ${x.name}`); d.block.data.set(was); for (const p of d.pics) if (gpu.picture(p.u.value, p.type).stamp !== p.stamp) bad.push(`${when}: ${p.name} of ${x.name}`) }
     const look = (rig, a) => { const d = r.sun.position.clone().normalize().applyAxisAngle(g.scene.up, a); rig.look([0, 1.6, 0], [d.x * 20, 1.6 + d.y * 20, d.z * 20]) }
     for (const [name, change] of [['one view', () => look(g.camera, 0.1)], ['turned', () => look(g.camera, 0.2)], ['two views', () => { r.split(2); look(r.rigs[0], 0.3); look(r.rigs[1], -0.3) }], ['two again', () => {}], ['low quality', () => { r.split(1); r.setQuality('low') }]]) { when = name; change(); __geco.draw() }
-    P.run = run; return { bad, seen: ['sun mask', 'sun rays', 'own', 'grade', 'light meter'].filter((n) => !seen.has(n)) }
+    P.run = run; P.work = work; return { bad, seen: ['sun mask', 'sun rays', 'own', 'grade', 'light meter'].filter((n) => !seen.has(n)) }
   })
   assert.deepEqual(bad, { bad: [], seen: [] }); assert.deepEqual(await s.errors(true), []); await s.close()
 })
@@ -20,9 +21,9 @@ test('every pass is drawn with the values and pictures it has now: the first pic
 test('every eye gets used to the light by itself, also in a picture of another size', async () => {
   const s = await play(YARD, { blind: true /* only that card says whose picture a view is */, tool: { quality: 'medium' }, page: { width: 640, height: 360 } })
   const r = await s.eval((g) => {
-    const r = g.render, P = r.pipeline, { run } = P, log = []; P.run = function (x, on, o) { if (x.name === 'light meter') log.push({ was: x.uniforms.tPrev.value, now: on.colors[0].of, speed: x.uniforms.speed.value }); return run.call(this, x, on, o) }
-    r.split(2); for (let i = 0; i < 3; i++) __geco.draw(1 / 60); r.scale = 0.7; r.resize(); __geco.draw(1 / 60); P.cut(); __geco.draw(1 / 60); P.run = run
-    return log.map((x, i) => ({ own: i < 2 ? null : x.was.tex === log[i - 2].now, other: i > 0 && x.was.tex === log[i - 1].now, speed: x.speed }))
+    const r = g.render, P = r.pipeline, { work } = P, log = []; P.work = function (x, ...a) { if (x.o.name === 'light meter') log.push({ was: x.uniforms.tPrev.value, now: x.onto.to.sheet, speed: x.uniforms.speed.value }); return work.call(this, x, ...a) }
+    r.split(2); for (let i = 0; i < 3; i++) __geco.draw(1 / 60); r.scale = 0.7; r.resize(); __geco.draw(1 / 60); P.cut(); __geco.draw(1 / 60); P.work = work
+    return log.map((x, i) => ({ own: i < 2 ? null : x.was === log[i - 2].now, other: i > 0 && x.was === log[i - 1].now, speed: x.speed }))
   })
   assert.equal(r.length, 10); assert.ok(r.slice(2).every((x) => x.own && !x.other), JSON.stringify(r)); assert.deepEqual(r.map((x) => x.speed === 1), [false, true, ...Array(6).fill(false), true, true], 'at once when it opens and after a cut, slowly in between'); await s.close()
 })

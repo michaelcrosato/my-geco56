@@ -54,8 +54,10 @@ export function ask(b: Body) {
 export function travel(b: Body, share: number, air: number) {
   const e = b.e, still = e.rooted > 0; share *= b.legs; b.asked = still ? 0 : Math.min(b.crawl, b.top * Math.hypot(e.wish.x, e.wish.z))
   // Whoever is held, thrown, strafing or afloat goes by today's numbers.
-  if (!b.flows || e.strafe || still || b.ways.bound(b)) { b.ways.crisp(b, share, air); return }
+  const S = e.skills, thrown = S.keep > 0 && !still && !b.ways.bound(b); if (!thrown) { S.keep = 0; if (!b.flows || e.strafe || still || b.ways.bound(b)) { b.ways.crisp(b, share, air); return } }
   if (b.m.grounded) ground(b, share); else sky(b, air); carry(b); b.ways.flow?.(b)
+  // What a rope has thrown keeps its speed in the air, whoever it is, and runs out on the ground.
+  if (thrown) S.keep = b.speed <= e.speed ? 0 : Math.min(S.keep, b.m.grounded ? 0.5 : 9) - STEP
 }
 /** Loses grip m/s each second, bent by a share of the stick. */
 export function slide(b: Body, grip: number, steer: number) {
@@ -66,7 +68,7 @@ export function slide(b: Body, grip: number, steer: number) {
 /** Radians a second at a speed. How quickly a game lets him turn counts here too: 14 is what everybody has. */
 const turnAt = (b: Body, s: number) => { const e = b.e, T = b.hand.turn, r = e.speed; return (s < r ? lerp(T[0], T[1], smooth(0, 1, s / r)) : lerp(T[1], T[2], clamp((s - r) / Math.max(0.1, e.sprintSpeed - r)))) * (e.turnRate ?? 14) / 14 }
 /** Turns the body towards an angle, by so many radians at most. */
-const turnTo = (b: Body, to: number, most: number) => { if (b.plane) b.e.skills.turn(Math.sin(to), Math.cos(to), STEP); else b.e.yaw += clamp(wrapAngle(to - b.e.yaw), -most, most) }
+const turnTo = (b: Body, to: number, most: number) => { if (b.e.strafe) return; if (b.plane) b.e.skills.turn(Math.sin(to), Math.cos(to), STEP); else b.e.yaw += clamp(wrapAngle(to - b.e.yaw), -most, most) }
 
 function ground(b: Body, share: number) {
   const e = b.e, v = e.vel, m = b.m, H = b.hand, run = e.speed, k = run / 5.5, dt = STEP; let s = Math.hypot(v.x, v.z), want = b.asked * share, { x, z } = b.pad.way
@@ -75,7 +77,7 @@ function ground(b: Body, share: number) {
   let touch = 0; const w = m.wallNormal, into = m.wall ? x * w.x + z * w.z : 0; if (into < 0) { const tx = x - w.x * into, tz = z - w.z * into, l = Math.hypot(tx, tz); if (l > 0.25) { x = tx / l; z = tz / l; want *= l; touch = 0.4 } else want = Math.min(want, H.first * run) }
   const n = m.normal, up = -(n.x * x + n.z * z) / Math.max(0.3, n.y); want *= up > 0 ? 1 - H.grade[0] * Math.min(1, up) : 1 + H.grade[1] * Math.min(1, -up)
   const to = Math.atan2(x, z); let way = to, left = 0
-  if (s < SPOT * run) { const by = wrapAngle(to - e.yaw); if (s < 0.05 && Math.abs(by) > 0.52) b.phase = by > 0 ? 0.6 : 0.1 /* the foot on that side goes first */; if (!b.plane) e.yaw = to } else { const at = Math.atan2(v.x, v.z), r = turnAt(b, s) * dt; left = wrapAngle(to - at); const d = clamp(left, -r, r); way = at + d; left -= d }
+  if (s < SPOT * run) { const by = wrapAngle(to - e.yaw); if (s < 0.05 && Math.abs(by) > 0.52) b.phase = by > 0 ? 0.6 : 0.1 /* the foot on that side goes first */; if (!b.plane && !e.strafe) e.yaw = to } else { const at = Math.atan2(v.x, v.z), r = turnAt(b, s) * dt; left = wrapAngle(to - at); const d = clamp(left, -r, r); way = at + d; left -= d }
   // A tight turn asks for less. The first step is taken at once, the rest gathers; what is over his top bleeds away.
   const goal = want * (1 - H.tight[0] * clamp(Math.abs(left) / H.tight[1])), first = Math.min(goal, H.first * run); if (s < first) s = first
   if (s < goal) s = Math.min(goal, s + H.gather * k * (1.15 - 0.75 * s / goal) * dt); else s = Math.max(goal, s - (s > want && b.pad.push > 0.9 ? H.bleed : H.ease) * k * dt)

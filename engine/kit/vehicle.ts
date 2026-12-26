@@ -343,7 +343,7 @@ export class Vehicle extends Entity {
   spinOut(seconds = 1.1, o: { from?: Entity; keep?: number; toss?: number } = {}) {
     if (this.safe > 0 || this.spinT > 0 || !this.alive) return false
     this.endDrift(false); this.spinT = this.spinLen = seconds; this.boostT = 0; this.vel.multiplyScalar(o.keep ?? 0.35); if (o.toss) { this.vel.y += o.toss; this.grounded = false; this.loose = 0.15 }
-    this.safe = this.through = seconds + 1.2; this.emit('spinout', { from: o.from }); return true
+    this.safe = this.through = seconds + 1.2; this.shies(this.safe); this.emit('spinout', { from: o.from }); return true
   }
   /** Makes it small and slow for some seconds. */
   shrink(seconds = 4) { if (this.safe > 0 && this.shrinkT <= 0) return false; this.shrinkT = Math.max(this.shrinkT, seconds); this.endDrift(false); return true }
@@ -371,7 +371,7 @@ export class Vehicle extends Entity {
     else if (this.track && (this.near.dist < this.track.limit * 2 || !this.safeSpots.length)) { const n = this.near, a = this.track.at(this.track.footing(n.t)); this.pos.copy(a.pos).addScaledVector(a.right, clamp(n.side, -this.track.width * 0.3, this.track.width * 0.3)); y = yawOf(a.dir.x, a.dir.z); this.pos.y += 0.05 }
     else if (this.safeSpots.length) { const s = this.safeSpots[0]; this.pos.copy(s[0]); y = s[1] }
     else this.pos.y = this.g.groundAt(this.pos.x, this.pos.z)
-    this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); if (!(this.g.time > 0)) this.whole = 1.6; if (!at) this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
+    this.yaw = y; this.vel.set(0, 0, 0); this.corr = 0; this.boostT = this.spinT = 0; this.endDrift(false); this.grounded = false; this.normal.set(0, 1, 0); this.stuck = 0; this.pos.y += 1.2; this.safe = Math.max(this.safe, 1.6); if (this.g.time > 0.5) this.shies(1.6) /* at the start of a scene nobody has been put back: some kits put everybody in their places in the first step */; if (!at) this.through = Math.max(this.through, 1.6); this._snap(); this.emit('reset'); return this
   }
   /** Somebody has got out of it: the brake holds, and does not put it into reverse. */ private parked = false
   /** Puts someone in the seat. If a player steers them, that player now drives, and the interact button lets them out again. Pass a player to say who drives, or false for nobody. */
@@ -439,7 +439,7 @@ export class Vehicle extends Entity {
     if (!this.player && !c.gas && !c.brake && !c.steer && this.grounded && this.vel.lengthSq() < 0.0004 && this.spinT <= 0) { if (++this.skip > 30) return } else this.skip = 0
     if (this.boostT > 0) this.boostT = Math.max(0, this.boostT - dt)
     if (this.rolling > 0) this.rolling = Math.max(0, this.rolling - dt); if (this.rest > 0) this.rest -= dt; if (c.roll && this.flies) { this.dodge(c.roll); c.roll = 0 }
-    if (this.through > 0 || this.slips) this.pass(dt)
+    if (this.through > 0 || this.slips) this.pass(dt); if (this.shy > 0) this.shy -= dt
     if (this.maxShield) { this.calm += dt; if (this.calm > 4 && this.shield < this.maxShield) this.shield = Math.min(this.maxShield, this.shield + this.maxShield * 0.3 * dt) }
     if (this.shrinkT > 0) { this.shrinkT = Math.max(0, this.shrinkT - dt); const k = this.shrinkT > 0 ? 0.55 : 1; this.scale.setScalar(damp(this.scale.x, k, 9, dt)) } else if (this.scale.x !== 1 && this.scale.x > 0.5 && this.scale.x < 0.9999) this.scale.setScalar(this.scale.x > 0.995 ? 1 : damp(this.scale.x, 1, 9, dt))
     if (this.settle > 0) this.settle -= dt; if (this.dazed > 0) this.dazed -= dt; if (this.padT > 0) this.padT -= dt; if (this.bumped > 0) this.bumped -= dt; if (this.loose > 0) this.loose -= dt; if (this._trick > 0) this._trick = Math.max(0, this._trick - dt / 0.62)
@@ -718,9 +718,9 @@ export class Vehicle extends Entity {
     if (rig.paint) { rig.paint.uBelt.value = (rig.paint.uBelt.value + speed * dt) % 100; rig.paint.uBrake.value = this.controls.brake > 0.1 ? 1 : 0 }
     const flame = this.boostT > 0 ? 1.25 + this._flash * 0.6 : flying ? 0.35 + this.throttle * 0.3 : 0; for (const x of rig.flames) { x.scale.z = damp(x.scale.z, flame * (0.9 + 0.2 * Math.sin(t * 61 + this.id)), 16, dt); x.visible = x.scale.z > 0.04; x.scale.x = x.scale.y = Math.min(1, 0.45 + x.scale.z * 0.6) }
     this._flash = Math.max(0, this._flash - dt * 4)
-    this.ghost = this.safe > 0.06 && this.g.time > this.whole && this.spinT <= 0 && !rig.paint?.uShine.value ? 0.72 + 0.28 * Math.sin(t * 26) : 1
+    this.ghost = this.shy > 0.06 && this.spinT <= 0 && !rig.paint?.uShine.value ? 0.72 + 0.28 * Math.sin(t * 26) : 1
   }
-  private paint!: Paint; /** How much of it is there while nothing can hit it: it blinks. */ private ghost = 1; /** Until then it does not: at the start of a scene nobody has been put back, and a title shows all of it. */ private whole = 0; private thin = false
+  private paint!: Paint; /** How much of it is there while nothing can hit it: it blinks. */ private ghost = 1; /** For so many seconds: it was hit, or put back on the road. Whoever is safe for another reason, behind a title or after a win, does not blink. */ private shy = 0; /** @internal */ shies(seconds: number) { this.shy = Math.max(this.shy, seconds) } private thin = false
   /** @internal Before each eye looks: whoever drives between a chase camera and its own vehicle is seen through, with all who sit in it, and one that was just put back on the road blinks. In the dark a vehicle has a little light of its own, more if it is the one that this eye follows: red and black ones would be holes in a road of neon. */
   _seen(rig: CameraRig) {
     const s = this.rig.size, r = Math.max(s.x, s.z) / 2, k = Math.min(this.ghost, rig.mode === 'chase' && rig.target !== this ? smooth(r + 0.8, r + 3.2, rig.three.position.distanceTo(this._ob.position)) : 1), who = this.rider

@@ -144,6 +144,13 @@ export class Bot {
     await this.pass(0.05); if (to) i.set({ point: null }); if (a.uses === uses) fail(`cast('${name}'): nothing came of it.`, `${a.why ? `It cannot go there: ${a.why}. ` : ''}Aim at a place that the ability reaches and its valid() allows, and see that nobody stuns ${p.entity?.label ?? p.name} meanwhile.`)
   }
 
+  /** Throws the hook of g.hook at something in reach, by its tag, its name or itself. hold: so many seconds the button stays down, to swing on a ring. Waits until the hook is home again, and fails with the reason when it would not catch it. */
+  async hook(at: Entity | string, hold = 0) {
+    const { g, hero } = this, e = typeof at === 'string' ? this.nearest(at, 'hook') : at, h = g.hook.of(hero) ?? fail(`hook(): ${hero.label} has none.`, 'Give one: g.hook(hero).'), far = e.dist(hero, true); await this.look(e)
+    for (let i = 0; h.target !== e || !h.ready; i++) { if (i > 40) fail(`hook(${typeof at === 'string' ? `'${at}'` : e.label}): it does not get there: ${!h.on ? 'hook.on is false' : far > h.reach + 1 ? `it is ${far.toFixed(1)} m away, and the hook flies ${h.reach}` : h.target && h.target !== e ? `${h.target.label} is nearer to where it aims` : 'something is in the way, or neither posts nor pulls has its tag'}.`, 'Go nearer first: await t.goTo(…). What it would catch is g.hook.of(t.hero).target.'); await this.pass(1 / 60) }
+    const n = h.throws; if (hold) this.hold(h.action); else this.press(h.action); await this.until(() => h.throws > n, 1, 'the hook flies'); if (hold) { await this.pass(hold); this.release(h.action) } await this.until(() => !h.doing || !hero.alive, 8, 'the hook is home again')
+  }
+
   /**
    * Goes a race to its end, whatever one races with, or drives a vehicle along its track without a race, as well as somebody of that skill: bot.drive({ skill: 0.4 }). To the finish, for some seconds, or until something is true.
    * Gives how the race went: the place, near (the share of it with somebody within 30 m), swaps, hits and more.

@@ -246,16 +246,16 @@ export class Game {
   /** @internal Set while playing online: runs the steps that are due, in time with the other machines, and returns how far the picture is between the last two (0..1), or less than 0 for no picture this time. */ pace?: (real: number) => Promise<number>
 
   private byOrder?: Plugin[]
-  /** @internal */ hook(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
+  /** @internal */ _plugins(name: keyof Plugin, ...args: any[]) { for (const p of this.byOrder ??= [...this.plugins].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) { const f = p[name] as any; if (f) guard(`${p.name} ${name}`, () => f.call(p, this, ...args)) } }
   /** @internal */ async _enter(name: string, params: any) {
     const make = this.sceneNamed(name), first = !this.sceneName; if (!first) this._leave()
     this.sceneName = name; this.sceneParams = params; this.over = this.won = false; this.speed = 1; this.state = {}
     this.seed = params?.seed ?? this.config.seed ?? this.tool.seed ?? Math.floor(realRandom() * 1e9)
     this.rng.seed(`${this.seed}/${name}`)
     this.inTick = true; const hold = this.tool.hold, round = this.round = {}; loading.begin(name, first)
-    this.hook('sceneStart')
+    this._plugins('sceneStart')
     try { await this.build(make(this, params ?? {}), round, `scene "${name}"`) } catch (e) { report(e, `scene "${name}"`) }
-    this.hook('sceneReady')
+    this._plugins('sceneReady')
     this.inTick = false; if (!first) giveBack(this.scene)
     if (this.hidden) return // it went on by itself while nobody saw it: whoever began that shows what stands in the end
     if (this._ahead) { const run = this._ahead; this._ahead = undefined; this.hidden = true; await run().catch((e) => report(e, `scene "${name}"`)); this.hidden = false; if (this.next) return }
@@ -302,7 +302,7 @@ export class Game {
   private _leave() {
     for (const f of this.ends) guard('g.onEnd()', f)
     for (const e of [...this.entities]) this._remove(e, true)
-    this.hook('sceneEnd')
+    this._plugins('sceneEnd')
     this.clock.clear(); const keep = <T>(l: T[]) => l.filter((x) => this.stays.has(x)); for (const [k, l] of this.listeners) { const own = keep(l); if (own.length) this.listeners.set(k, own); else this.listeners.delete(k) } this.updates = keep(this.updates); this.frames = keep(this.frames); this.ends = keep(this.ends)
     this.byTag.clear(); this.entities.length = 0
     for (const c of [...this.scene.children]) this.scene.remove(c)
@@ -316,7 +316,7 @@ export class Game {
     this.inTick = true
     // Before anything moves: what timers, tweens and g.update() move is drawn between two steps as well.
     for (const e of this.entities) e._keep()
-    this.hook('tick', dt)
+    this._plugins('tick', dt)
     this.clock.advance(dt)
     for (const f of [...this.updates]) guard('g.update()', () => f(dt))
     if (this.config.update) guard('update', () => this.config.update!(this, dt))
@@ -328,7 +328,7 @@ export class Game {
       if (e.age >= e.life) e.remove()
     }
     this.physics.step()
-    this.hook('postTick', dt)
+    this._plugins('postTick', dt)
     for (const e of this.entities) if (Number.isNaN(e.pos.x + e.pos.y + e.pos.z)) { report(new Error(`${e.label} has a NaN position.\n  Fix: something wrote undefined or 0 / 0 into its pos or vel. It was put back where it was.`)); e.pos.copy(e._p0); if (Number.isNaN(e.pos.x + e.pos.y + e.pos.z)) e.pos.set(0, 5, 0); e.vel.set(0, 0, 0) }
     // Code after an await belongs to this step too.
     if (this.clock.woke) { this.clock.woke = false; for (let i = 0; i < 24; i++) await null }
@@ -346,8 +346,8 @@ export class Game {
     this.alpha = alpha
     for (const e of this.entities) if (!e.parent) e._place(alpha)
     for (const f of this.frames) guard('g.frame()', () => f(dt))
-    this.hook('frame', dt, alpha)
-    if (draw) this.hook('draw', dt)
+    this._plugins('frame', dt, alpha)
+    if (draw) this._plugins('draw', dt)
   }
 
   // ---- bookkeeping ----
@@ -429,14 +429,14 @@ async function start(g: Game) {
   await g.assets.painted(g.render?.gpu); g.assets.begin()
   /** Seconds that were played and not shown yet. */ let owed = 0
   const api = (window as any).__geco = {
-    g, reports, ready: false, rested: 0, /** Seconds played so far, in all scenes together. */ played: 0, /** Set by the tools to stop a script that does not end. */ halt: '',
+    g, reports, ready: false, rested: 0, /** Seconds played so far, in all scenes together. */ played: 0, /** Set by the tools to stop a script that does not end. */ halt: '', /** Steps from one frame to the next while time runs fast. The tools take more where nobody looks: rules never ask a frame. */ stride: 2,
     /** Runs some seconds of game time as fast as possible, then draws once. */
     async run(seconds: number, draw = true) {
       const n = Math.round(seconds * HZ)
       for (let i = 1; i <= n; i++) {
         if (performance.now() - api.rested > 200) { await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }); api.rested = performance.now() } // let the tools get a word in, also between many short runs
         if (api.halt) throw new Error(api.halt); if (g._leaving) g.paused = false; if (g.paused) { for (let k = Math.min(6, Math.ceil((n - i) / 12)); k > 0; k--) g._frame(STEP * 2, 1, false); break } // time stands still, but menus come and go
-        await g._tick(); api.played += STEP; owed += STEP; if (owed > STEP * 1.5) { g._frame(owed, 1, false); owed = 0 }
+        await g._tick(); api.played += STEP; owed += STEP; if (owed > STEP * (api.stride - 0.5)) { g._frame(owed, 1, false); owed = 0 }
       }
       if (draw) { await g.assets.settled(); g._frame(owed || 1e-3, 1); owed = 0; await (g as Partial<Game>).ui?.studio.stills.done() } // the display's time is the time that was played, however short the runs are
     },

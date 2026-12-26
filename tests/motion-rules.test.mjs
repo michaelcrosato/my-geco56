@@ -87,7 +87,7 @@ test('presses: ten random players for five minutes, wherever a jump is possible 
 })
 
 test('ways out: every move has two besides its time, and the stick alone brings him on from each', async () => {
-  const M = await pure(), RESTS = ['go', 'crouch', 'fall', 'swim'], own = { toes: 'it is over in the step in which it begins', pound: 'a jump that is left cuts its turn, the ground ends it', swim: 'the water itself asks for the jump, the shore ends it' }, few = []
+  const M = await pure(), RESTS = ['go', 'crouch', 'fall', 'swim'], own = { toes: 'it is over in the step in which it begins', pound: 'a jump that is left cuts its turn, the ground ends it', swim: 'the water itself asks for the jump, the shore ends it', hook: 'the hook hears jump, crouch and its own button, and lets go by itself: hook.test.mjs', hook_swing: 'the same' }, few = []
   for (const [name, m] of M.allMoves()) {
     if ('legs' in m || own[name]) continue; const on = M.stanceOf(m), ways = new Set(Object.keys(m.then ?? {}).filter((k) => k !== 'time'))
     for (const act of ['dash', 'jump', 'roll', 'crouch', 'use', 'attack', 'world']) { const from = m.cut?.[act]; if (from !== undefined ? from === false : m.open === undefined && !RESTS.includes(name) && on !== 'air') continue; for (const s of on === 'ground' ? ['ground', 'air'] : [on]) if ((M.LAW[act][s] ?? []).some((n) => n !== name && !RESTS.includes(n) && [M.moveNamed(n)?.starts?.[act]].flat().includes(s))) ways.add(act) }

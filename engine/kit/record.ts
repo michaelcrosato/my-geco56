@@ -129,7 +129,7 @@ function own(run: Recording, e: Entity, { numbers }: RecordOptions): () => numbe
   return () => { if (!numbers) for (const k in x.n) if (!run.names.includes(k)) add(k); const all = given?.(e); return run.names.map((k) => read(k, all)) }
 }
 /** What those who walk can be doing. */
-export const DOING = ['stand', 'walk', 'run', 'crouch', 'jump', 'fall', 'swim', 'dash', 'wall', 'hang', 'pull', 'climb', 'rope', 'rail', 'zip', 'glide', 'pound', 'slide', 'dead']
+export const DOING = ['stand', 'walk', 'run', 'crouch', 'jump', 'fall', 'swim', 'dash', 'wall', 'hang', 'pull', 'climb', 'rope', 'rail', 'zip', 'glide', 'pound', 'slide', 'dead', 'hook', 'swing']
 
 export interface RecordCall {
   /** Writes down where something goes from now on, twenty times a second, until stop() or until it is gone: const run = g.record(sled). run.text() is all of it as a short text. */
