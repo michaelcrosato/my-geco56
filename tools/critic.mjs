@@ -11,6 +11,9 @@ const list = (l, n = 3, name = (x) => x) => `${l.slice(0, n).map(name).join(', '
 export const bareCode = (files) => files.filter((f) => /\.[tj]sx?$/.test(f)).map((f) => [f, fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/(^|\s)\/\/.*$/gm, (c) => ' '.repeat(c.length))])
 const place = (code, re) => { for (const [f, t] of code) { const m = re.exec(t); if (m) return `${path.relative(process.cwd(), f)}:${t.slice(0, m.index).split('\n').length}` } }
 
+/** Where in the game's own code a stack of the page passes through; '' if nowhere. b: the build. */
+const whence = (b, stack) => { if (!b?.map) return ''; for (const l of stack.split('\n')) { const m = /\.html[^:\s]*:(\d+):(\d+)\)?$/.exec(l), at = m && findPlace(readMap(b.map, true), +m[1] - 1 - b.lineOffset, +m[2]), f = at && path.resolve(b.cwd, at[0]); if (f && b.mine(f)) return `${path.relative(process.cwd(), f)}:${at[1]}` } return '' }
+
 const HEARS = /['"`](?:keydown|keyup|keypress|pointerdown|mousedown|touchstart)['"`]|\bgetGamepads\b|\.onkey(?:down|up)\s*=/
 /**
  * Does a game read its devices itself, or has it menus of its own? Then the tools press real keys, touch the real screen and click where a player clicks.
@@ -59,6 +62,14 @@ export function strange(found, files) {
   return out
 }
 
+// ---- drawing that plays ----
+/** What g.frame changes of a world that several machines play together. What parts of the engine do there is not told here: the tests of the engine watch over it. */
+export function drawing(found, b) {
+  const DOES = { pos: 'moves', vel: 'pushes', quat: 'turns' }, all = new Map(); for (const x of found.flatMap((f) => f.drawn ?? [])) { const at = whence(b, x.stack); if (at) all.set(`${at} ${x.what}`, { ...x, at }) } if (!all.size) return []
+  const l = [...all.values()], dice = l.some((x) => x.what === 'dice'), things = l.some((x) => x.what !== 'dice')
+  return [[`${list(l, 3, (x) => `${x.at} ${x.what === 'dice' ? 'rolls the dice of the game' : `${DOES[x.what]} "${x.who}"`}`)} in g.frame(). Every machine draws at moments of its own, so this pulls apart the worlds of those who play together.`, [things && 'Do it in g.update(() => …), which runs on the same steps everywhere; or, if it is only for the eye, move or turn the picture of the thing: e.object.', dice && 'Take Math.random() for what is only drawn.'].filter(Boolean).join(' ')]]
+}
+
 // ---- goals ----
 export const goals = (found) => [...new Map(found.flatMap((f) => f.goals).map((g) => [g.text, g])).values()].slice(0, 2).map((g) => [`The goal "${g.text}" names "${g.who}", which is ${g.far} m away and not on the screen, and nothing shows the way.`, `${g.of ? `g.hud.goal(text, { of: '${g.of}' })` : 'Give it a tag, and g.hud.goal(text, { of: tag })'} puts a sign over it and an arrow at the edge of the screen.`])
 
@@ -96,7 +107,7 @@ const climbs = (l, least = 1) => l.length > 4 && l.slice(-5).every((v, i, a) => 
 export function grows(rounds, b) {
   const out = [], row = (f) => rounds.map((r) => f(r) ?? 0), say = (l) => l.map((v) => Math.round(v * 10) / 10).join(', ')
   // Listeners: where they were given, in the game's own code.
-  const where = (stack) => { if (!b?.map) return ''; for (const l of stack.split('\n')) { const m = /\.html[^:\s]*:(\d+):(\d+)\)?$/.exec(l), at = m && findPlace(readMap(b.map, true), +m[1] - 1 - b.lineOffset, +m[2]), f = at && path.resolve(b.cwd, at[0]); if (f && b.mine(f)) return `${path.relative(process.cwd(), f)}:${at[1]}` } return '' }
+  const where = (stack) => whence(b, stack)
   const ears = new Map(); for (const e of rounds.at(-1)?.ears ?? []) { const at = where(e.stack); if (at) ears.set(`${e.what} (${at})`, e) } const count = (k) => row((r) => r.ears.filter((e) => `${e.what} (${where(e.stack)})` === k).length), more = [...ears.keys()].filter((k) => climbs(count(k)))
   if (more.length) out.push([`Every round adds ${list(more, 3)}, and none is taken away: in the tenth round each key counts ten times.`, 'Add it once, outside play, or take it away when the scene ends: g.onEnd(() => removeEventListener(…)).'])
   const kinds = Object.keys(rounds.at(-1)?.page ?? {}).filter((k) => climbs(row((r) => r.page[k]))); if (kinds.length) out.push([`Every round leaves ${list(kinds, 3)} behind on the page (${say(row((r) => r.page[kinds[0]]))} in ${rounds.length} rounds).`, 'Put it on the display with g.hud.html(…), which ends with the scene, or take it away in g.onEnd(() => el.remove()).'])

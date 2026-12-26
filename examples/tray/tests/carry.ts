@@ -21,7 +21,7 @@ test('the morning is kept, and the last page leads on', async (t, g) => {
 
 test('two people carry it with two controllers', async (t, g) => {
   await t.start('title'); await t.wait(0.5); await t.click('Carry it together')
-  await t.pad(0).press('cross'); await t.wait(0.2); await t.pad(1).press('cross'); await t.wait(0.3);
+  await t.pad(0).press('cross'); await t.wait(0.2); await t.pad(1).press('cross'); await t.wait(0.3)
   await t.click('Lift it'); await t.wait(1); t.equal(g.sceneParams.two, true)
   const tray = g.state.tray as Tray, { x, z } = tray.sun
   t.pad(0).move(1, 1); await t.wait(0.5); t.pad(0).move(0, 0); t.expect(tray.sun.x > x + 0.1); t.near(tray.sun.z, z, 0.05)
