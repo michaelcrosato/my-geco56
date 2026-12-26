@@ -54,6 +54,33 @@ game({ title: 'T', play(g) { const l = L[g.sceneParams.n ?? 0]\n${play}\n} })\n`
     for (const [code, says] of [["g.creature('kat')", /kat/], ["g.box({ posn: [1, 2] })", /posn/], ["g.sky({ time: 'dask' })", /dask/], ["g.box({ pos: 'here' })", /pos/], ["g.add(l.look)", /string/]]) { const t = await look(code); assert.equal(t.length, 1, code); assert.match(t[0], says) }
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
+test('a mistake in ten places is told once, with the right option; and what stops the build hides no other mistake', async () => {
+  const dir = make(`import { game } from 'geco'
+game({ title: 'Wrong', hub: { genre: 'Party', tags: 'arcade, bombs', goal: 'Win' }, play(g) {
+  const m = g.model((m) => { m.box(1, 1, 1) }); m.put({ solid: false }); m.put({ pos: [1, 0], solid: false })
+  g.box({ pos: [0, 1], bouncy: 2 }); const v = g.vector3([1, 2]); g.light({ pos: [0, 3], type: 'spot' }); void v
+} })\n`), all = await typecheck(findGame(dir)); assert.equal(all.length, 5, all.join('\n'))
+  const [genre, solid, bouncy, vector, light] = all; assert.match(genre, /main\.ts:2:\d+ {2}"Party" is no HubGenre\.\n {2}Fix: There are: Action, /); assert.match(solid, /main\.ts:3:\d+, 3:\d+ {2}"solid" is no option here \(PropOptions\)\.\n {2}Fix: Here it is body: .*'none' is not there at all/)
+  assert.match(bouncy, /"bouncy" is no option here[\s\S]*Did you mean bounce\?/); assert.match(vector, /Property 'vector3' does not exist[\s\S]*import \{ toVec \} from 'geco', then toVec\(p: Place/); assert.match(light, /"type" is no option here[\s\S]*toward: \[0, 0\] makes it a spotlight/)
+  const { out, code } = await geco('check', dir); assert.equal(code, 1); assert.match(out, /5 type errors:[\s\S]*"solid" is no option[\s\S]*NOT READY/); assert.match((await geco('check', dir, '--anyway')).out, /"solid" is no option[\s\S]*no tag 'bombs'/)
+})
+test('a call with too much, too little or the wrong thing in it is told how it goes; what the game itself has made is not taken for ours', async () => {
+  const dir = make(`import { game, toVec } from 'geco'
+game({ title: 'Calls', players: { max: 2 }, play(g) {
+  for (const p of g.players) p.hud.count('coins', () => 7, { icon: 'coin' })
+  g.sfx('coin', g.player.entity!.pos)
+  g.fx('smoke')
+  g.every(1); toVec()
+  const m = { box(a: number) { return a } }, bank = { count(a: string, b: string) { return a + b } }; m.box(); bank.count('x')
+} })\n`), all = await typecheck(findGame(dir)), said = [
+    /Expected 2 arguments, but got 3\.\n {2}Fix: p\.hud\.count\(id: string, o: \{ [^}]*icon[^}]*\} \| \(\(\) => string \| number\)\)/, /in common with type 'SfxOptions'\.\n {2}Fix: g\.sfx\(name: [\s\S]*, o\?: \{ at, /, /but got 1\.\n {2}Fix: g\.fx\(name: [^)]*, at: Entity \| Place, o\?: \{ color, scale, /,
+    /Fix: g\.every\(seconds: number, fn: \(\) => void\)\./, /but got 0\.\n {2}Fix: toVec\(p: Place, out\?: Vector3/, /^\S+main\.ts:7:\d+ {2}Expected 1 arguments, but got 0\.\n {4}const/, /Expected 2 arguments, but got 1\.\n {4}const/]
+  assert.equal(all.length, said.length, all.join('\n')); said.forEach((x, i) => assert.match(all[i], x))
+})
+test('without a graphics card what takes no picture is played unseen; whoever looks, and whatever stops, is drawn', async () => {
+  const dir = make(LEVELS, { ...DATA, 'tests/play.ts': `import { test } from 'geco/test'\nconst look = (t: any) => t.shot('by a helper')\ntest('plain', async (t) => { await t.wait(1); t.log('GPU ' + !!(window as any).__blind) })\ntest('looks', async (t) => { t.log('SHOT ' + !!(window as any).__blind); await t.shot('here') })\ntest('helped', async (t) => { await look(t) })\ntest('stops', async (t) => { await t.wait(0.5); t.expect(false, 'on purpose') })\n` })
+  const soft = (await browser()).gpu === 'software', { out } = await geco('test', dir); assert.match(out, new RegExp(`GPU ${soft}`)); assert.match(out, /SHOT false/); assert.match(out, /3 of 4 tests passed/); assert.match(out, /FAIL stops[\s\S]*on purpose/); assert.match(out, /test\.jpg/); assert.equal(/played unseen/.test(out), soft)
+})
 test('shaders and other texts may lie in files of their own: they are checked, packed and there', async () => {
   const dir = make(`import { game, hook, THREE } from 'geco'\nimport glow from './glow.wgsl'\nimport rules from './rules.md'\ngame({ title: 'Texts', play(g) { g.state.rules = rules; g.add(new THREE.Mesh(new THREE.BoxGeometry(), hook(new THREE.MeshStandardMaterial(), { name: 'glow', surface: glow })), { pos: [0, 1, 0] }) } })\n`, { 'glow.wgsl': "// The sun's own colour.\ns.glow += vec3f(1.0, 0.8, 0.3);\n", 'rules.md': '# Rules\n' })
   assert.deepEqual(await typecheck(findGame(dir)), []); const s = await open(dir); await run(s, `t.equal(g.state.rules, '# Rules\\n'); await t.wait(0.2)`); assert.deepEqual(await s.problems(), []); await s.close()
@@ -118,12 +145,12 @@ test('find: what has only a part of the word in its name is not passed off as th
 })
 test('type errors name the right word, also of the other list, and new lines wait with their recording until there are none', async () => {
   const dir = make(`import { game } from 'geco'\ngame({ title: 'T', cast: { Ann: 'nova' }, play(g) {\n  g.floor({ pos: [0, 1, 0] })\n  g.creature({ kind: 'fox', speed: 3 }, { pos: [0, 0] })\n  g.model('barrel').put({ pos: [1, 2] })\n  g.hud.goal(() => 'Go')\n  void g.say('Ann', 'This line is new and nobody has it.')\n} })\n`), said = (await typecheck(findGame(dir))).join('\n')
-  assert.match(said, /'pos' does not exist[^\n]*\n  Fix: Here it is at: Middle/); assert.match(said, /'speed' does not exist[^\n]*\n  Fix: speed belongs to the second list, beside pos/); assert.doesNotMatch(said, /Did you mean to write/); assert.match(said, /g\.prop\('barrel', \{ pos/); assert.match(said, /what is counted goes behind them/)
+  assert.match(said, /"pos" is no option here[^\n]*\n  Fix: Here it is at: Middle/); assert.match(said, /"speed" is no option here[^\n]*\n  Fix: speed belongs to the second list, beside pos/); assert.doesNotMatch(said, /Did you mean to write/); assert.match(said, /g\.prop\('barrel', \{ pos/); assert.match(said, /what is counted goes behind them/)
   const { out } = await geco('play', dir, 't.log(1)'); assert.match(out, /type errors[\s\S]*1 new line is recorded as soon as the types are right/); assert.doesNotMatch(out, /Recording/)
 })
 test('a type error tells how the call goes, which words there are, what an option is for and where a name comes from', async () => {
   const dir = make(`import { game } from 'geco'\ngame({ title: 'T', look: 'western', play(g) {\n  g.hud.timer(120, () => {})\n  g.hud.count('eggs', 'Eggs', { icon: 'egg' })\n  g.sky({ time: 7, haze: 'thick' }); g.sky({ fog: 1 })\n  const at = vec(1, 0, 2), seen = g.spot({ r: 9 }); for (const x of g.scatter('oak', { count: 3 })) x.remove()\n  g.shake(1, 2, 3, 4); g.camera.wobble(at, seen)\n  const own = (n: number) => n; own('a')\n} })\n`), l = await typecheck(findGame(dir)), of = (n) => l.filter((x) => x.includes(`main.ts:${n}:`)).join('\n')
-  assert.match(of(2), /Fix: There are: .*candy.*storybook/); assert.match(of(3), /Fix: g\.hud\.timer\(id: string, o\?: number \| \{ [^}]*from[^}]*\}\)\. A clock/); assert.match(of(4), /Fix: g\.hud\.count\(id: string/); assert.match(of(5), /'string' is not assignable to type 'number'\.\n  Fix: haze: /); assert.match(of(5), /'fog' does not exist[^\n]*\n  Fix: Here it is haze/); assert.match(of(6), /import \{ vec \} from 'geco'/); assert.match(of(6), /world\.random\(/); assert.match(of(6), /It is no list\. Scatter has: /); assert.match(of(7), /Fix: g\.shake\(/); assert.match(of(7), /'wobble'[^\n]*\n  Fix: (Did you mean|CameraRig has|See what there is)/)
+  assert.match(of(2), /Fix: There are: .*candy.*storybook/); assert.match(of(3), /Fix: g\.hud\.timer\(id: string, o\?: number \| \{ [^}]*from[^}]*\}\)\. A clock/); assert.match(of(4), /Fix: g\.hud\.count\(id: string/); assert.match(of(5), /'string' is not assignable to type 'number'\.\n  Fix: haze: /); assert.match(of(5), /"fog" is no option here[^\n]*\n  Fix: Here it is haze/); assert.match(of(6), /import \{ vec \} from 'geco'/); assert.match(of(6), /world\.random\(/); assert.match(of(6), /It is no list\. Scatter has: /); assert.match(of(7), /Fix: g\.shake\(/); assert.match(of(7), /'wobble'[^\n]*\n  Fix: (Did you mean|CameraRig has|See what there is)/)
   const long = make(`import { game } from 'geco'\ngame({ title: 'T', play(g) {\n  g.sphere({}); g.sphere({}); ${'g.plane({ size: 9 }); '.repeat(9)}g.cube({})\n} })\n`), out = await typecheck(findGame(long)); assert.equal(out.length, 2); assert.match(out[0], /main\.ts:3:5, 3:19  Property 'sphere'/, 'the same mistake twice is told once'); assert.match(out[1], /\n    … .*g\.cube\(\{\}\)$/, 'a long line is shown where it is wrong')
   const first = await geco('check', long); assert.equal(first.code, 1); assert.match(first.out, /2 type errors:[\s\S]*NOT READY: the game was not run/); assert.doesNotMatch(first.out, /Played/)
   assert.match(of(8), /not assignable to parameter of type 'number'/); assert.doesNotMatch(of(8), /Fix/, 'a function of the game itself is known to whoever wrote it')

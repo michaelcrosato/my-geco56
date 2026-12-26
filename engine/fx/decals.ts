@@ -219,7 +219,7 @@ export class Decals {
   frame(dt: number) {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const d = this.list[i]; d._age += dt; d.rot += d._spin * dt
-      if (d._on) { if (!d._on.alive) { d._on = undefined; d.remove(0.3) } else { d.pos.copy(d._on._ob.position).add(d._off); if (!d._own) { const y = this.floorAt(d.pos, 1); if (y > -1e4) d.pos.y = y } } }
+      if (d._on) { if (!d._on.alive) { d._on = undefined; d.remove(0.3) } else { d.pos.copy(d._on.drawnAt).add(d._off); if (!d._own) { const y = this.floorAt(d.pos, 1); if (y > -1e4) d.pos.y = y } } }
       if (d._age >= d._life) d.alive = false
       if (!d.alive) { this.list.splice(i, 1); continue }
       if (!d._ready && !this.g.physics.dirty) { d._ready = true; if (!d._own) this.settle(d) }

@@ -21,11 +21,11 @@ export class Ripples {
   frame(waters: Water[], dt: number) {
     const g = this.g, { pipeline, gpu } = g.render; if (g.render.quality.name === 'low' || !waters.some((w) => w.alive && w.look.ripple > 0)) return this.clear()
     const at = this.at ??= [0, 1].map(() => gpu.pictures.sheet('rings', N, N, 'rgba16float')) as [Sheet, Sheet]; let rings = this.fx; if (!rings) { rings = this.fx = effect('rings', WAVE, { tWas: { value: at[0] }, uDrop: { value: this.drops }, uShift: { value: new Vector2() }, uMid: { value: new Vector4() } }); void pipeline.ahead([rings], face(at[0])) /* ready before anybody falls in */ }
-    const eye = g.render.rigs[0].three.position, who = g.players?.find((p) => p.local && p.entity?.alive)?.entity, fx = who?._ob.position.x ?? eye.x, fz = who?._ob.position.z ?? eye.z; let n = 0
+    const eye = g.render.rigs[0].three.position, who = g.players?.find((p) => p.local && p.entity?.alive)?.entity, fx = who?.drawnAt.x ?? eye.x, fz = who?.drawnAt.z ?? eye.z; let n = 0
     for (const d of this.drops) d.w = 0
     for (const e of g.entities) {
       if (n >= MAX) break; if (!e.alive || !(e.body?.kind === 'dynamic' || e.body?.kind === 'kinematic' || (e as any).mover || g.players?.some((p) => p.entity === e))) continue
-      const p = e._ob.position; if (Math.abs(p.x - fx) > SIZE * 0.46 || Math.abs(p.z - fz) > SIZE * 0.46) continue
+      const p = e.drawnAt; if (Math.abs(p.x - fx) > SIZE * 0.46 || Math.abs(p.z - fz) > SIZE * 0.46) continue
       const h = g.water.height(p.x, p.z), r = Math.min(2.2, Math.max(0.28, (e as any).radius ?? (e as any).r ?? 0.4)), tall = (e as any).height ?? r * 2; if (h === -Infinity || p.y > h + 0.35 || p.y + tall < h - 0.2) { this.was.delete(e); continue }
       const w = this.was.get(e), v = w ? Math.hypot(p.x - w.x, p.z - w.z) / Math.max(dt, 1e-3) : 0; this.was.set(e, { x: p.x, z: p.z }); if (v > 0.15) this.drops[n++].set(p.x, p.z, r * 0.9 + 0.12, Math.min(1, v * 0.13))
     }

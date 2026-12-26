@@ -45,7 +45,7 @@ const CSS = /* css */`
 .ui-task-time{font:var(--num,800) 32t/1 var(--g-font);min-width:1.36em;text-align:center;color:var(--g-hot)}.ui-task-time .ui-ic{font-size:.9em}
 .ui-task-goal{font:700 17t/1.16 var(--g-font);text-wrap:balance;max-width:22em}
 .ui-task-n{font:var(--num,800) 25t/1 var(--g-font);white-space:nowrap}.ui-task-n small{font:700 .58em/1 var(--g-font);opacity:.85;margin-left:.35em}
-.ui-task.ui-late:not(.ui-holds) .ui-task-time{color:var(--g-warn)}.ui-task.ui-met{background:var(--g-good);color:#fff;--em:#fff}.ui-task.ui-miss{background:var(--g-bad);color:#fff;--em:#fff}.ui-task:is(.ui-met,.ui-miss) .ui-task-time{color:inherit}
+.ui-task.ui-late:not(.ui-holds) .ui-task-time{color:var(--g-warn)}.ui-task.ui-met{background:linear-gradient(rgba(0,0,0,.42),rgba(0,0,0,.42)),var(--g-good);color:#fff;--em:#fff}.ui-task.ui-miss{background:linear-gradient(rgba(0,0,0,.2),rgba(0,0,0,.2)),var(--g-bad);color:#fff;--em:#fff}.ui-task:is(.ui-met,.ui-miss) .ui-task-time{color:inherit}
 .ui-short .ui-task{padding:3u 14u 4u 10u;gap:2u 11u}.ui-short .ui-task-time{font-size:25t}.ui-short .ui-task-goal{font-size:14t}.ui-short .ui-task-n{font-size:20t}
 .ui-tall .ui-task{flex-wrap:wrap;justify-content:space-between;max-width:min(430u,64vw);padding:6u 15u 8u}.ui-tall .ui-task-goal{order:3;flex:1 0 100%;max-width:none;text-align:center;font-size:15t}.ui-tall .ui-task:not(:has(.ui-task-n)){justify-content:center}
 .ui-fuse{position:absolute;left:0;right:0;top:env(safe-area-inset-top,0px);height:7u;z-index:6;pointer-events:none;background:rgba(var(--g-shade),.55);overflow:hidden}

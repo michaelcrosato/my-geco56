@@ -17,7 +17,7 @@ export const STYLE = `
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 1.62em; height: 1.62em; border-radius: 50%; background: #232a36; color: #fff;
   font: 800 1em/1 system-ui,sans-serif; text-shadow: none; box-shadow: inset 0 0 0 .08em rgba(255,255,255,.28),0 .1em .24em rgba(0,0,0,.35)
 }
-.geco-pad.geco-a.ui-xbox { background: #4fae3f }
+.geco-pad.geco-a.ui-xbox { background: #3d9631 }
 .geco-pad.geco-b.ui-xbox { background: #e0453a }
 .geco-pad.geco-x.ui-xbox { background: #2d84e0 }
 .geco-pad.geco-y.ui-xbox { background: #f2b51d; color: #2c2205 }

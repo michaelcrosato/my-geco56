@@ -34,6 +34,8 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - three.js r188 for scene tree, maths, geometries and material classes (never its renderers), Rapier 0.21, TypeScript 7, esbuild. No new dependencies without saying why.
 
 ## The tools that play
+- Where there is no graphics card, whatever takes no picture is played unseen (`sees: false`, `tools/blind.js`): the tests of a game, `play --auto`, the tries of challenges. It takes a tenth of the time and no hands, so it waits only for memory. `LOOKS` in `tools/run.mjs` says who looks; a test that stops unseen is drawn once more, for its picture.
+- A wrong word has one answer, wherever it is met: options `inPlaceOf` in `engine/core/errors.ts` (words of other engines in `ALSO`), which the type check asks as well; members of classes and things to import `tools/instead.mjs`; questions `ALIKE` in `tools/docs.mjs`.
 - What runs in the page: `tools/pilot.js` (`t`), `hands.js` (real devices: `session.mjs` moves the browser's keyboard, mouse and fingers through `__gecoHand`, controllers are made in the page), `through.js` (`t.menus`, the way through every menu), `critic.js` (what `check` notes while it plays). `critic.mjs` makes sentences of that. All time passes through `window.__gecoRun(seconds)`: steps as fast as they go, or real time with `--real`.
 - What a player would complain about belongs into the critic, if it can be known for sure. A new note gets a fact in `critic.js`, a sentence with its remedy in `critic.mjs`, and two lines in `tests/notes.test.mjs`: one game that deserves it, one like it that does not. Then `./geco check` on every example: a note that is wrong anywhere stays out.
 - A kit with an action, a sound or an event of its own needs nothing here: what the engine asks for (`input.pressed('…')`) and sends is found by itself.
@@ -89,6 +91,10 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - **A round of a match may be a race** (`match/heat.ts`): while `round` runs, `g._round` is the match, and `g.race` hands it its options: the field are the players of the match, computer players drive for themselves (`racer.bot`), and `done` ends the round with everybody's place. It counts down when the match has shown its card (`race.go()`), and `race.remove()` takes it away before the next round: whatever a race sets going outside its constructor it claims with `claim(going())`, or it stays behind. `Match` leaves arena, marks, newcomers and clock alone meanwhile (`heat`).
 - What goes with a mission or a round is `owned.ts`: `m.own()` and `away()` for both.
 
+## Matches, arenas and computer players in them
+- A match whose points decide (`points`, or `still: false`) shows them on its board, with a clock; only a named arena (`arena: true` will do) sends somebody back who falls.
+- `BotOptions.wants` is the door by which the rules of a game steer a brawler: it says where to and away from whom, the brawler keeps its feet. A new danger signs up with `footingOf(g)` and is known to all of them.
+
 ## Missions, the way there, computer players
 - A mission ends what its script has begun: before and after each piece of the script it compares entities, lamps, the display and `g._going()` (loops, listeners, timers, what can be used). A loop by which the engine keeps a thing going says whose it is, else it would stop with the mission in which the thing was made: `const live = (dt) => { … }; live.of = e; g.update(live)`. A timer that ends something the engine has begun itself is made with `g.clock.after`, not with `g.after`.
 - Only `g.guide` (`engine/kit/guide.ts`) shows where to go. A kit that leads players somewhere says `g.hud.goal(text, { at })` or `g.guide(…)`: the newest leads, and the one before it comes back when it is gone.
@@ -107,6 +113,7 @@ Do not commit; the integrator commits.
 - Clips: one GLB per move and skeleton family, `clip:<rig>/<name>`. `rigs.<rig>` = `{ base: ["idle", "walk", …], moves: { "<shared move name>": "<clip name>" } }`, so `play('attack')` works on every human skeleton.
 - Materials: `texture:<name>/color`, `/normal`, `/orm` (R occlusion, G roughness, B metal) + `material:<name>` meta with `needs`, `tile` (metres per repeat), `metal`, `tags`.
 - Sounds: MP3, trimmed, levelled. Music: MP3 with `loopStart`/`loopEnd`.
+- A sound that is worked out is an order, a name and plain data: `bank.queue(['recipe', recipe, rate, seed, level], (samples) => …)`. A new kind of it is one function more in `audio/makers.ts`, without anything of the page in it: it then runs in the thread beside the game (`audio/thread.ts`), and in slices in tools and where a page gets no thread.
 
 ### Style families and names
 - `hero`: painterly, realistic proportions, metre scale (Quaternius MegaKits, universal characters). Plain names: `tree_oak_1`, `barrel`, `ranger_f`.

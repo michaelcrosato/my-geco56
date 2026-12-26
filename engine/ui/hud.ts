@@ -12,7 +12,7 @@ import { clamp, damp, fxRng, toVec, type Place } from '../core/math'
 import { contrast } from './tint'
 import { around, meet, RANK, shift, spots, tall, wide, type Box, type FreeRect } from './room'
 import { cls, div, esc } from './ui'
-import { clock, num, sourceOf, t as text } from './lines'
+import { clock, num, shown as inTheirs, sourceOf, t as text } from './lines'
 
 export type HudAnchor = 'top-left' | 'top' | 'top-right' | 'left' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right' | 'center'
 export type Crosshair = 'dot' | 'cross' | 'circle' | 'brackets' | 'none'
@@ -262,7 +262,7 @@ export class Hud {
     const { g } = this, calm = this.calm, me = (this.player ?? g.player)?.entity as any, goal = this.items.get('goal'); this.el.classList.toggle('ui-calm', calm)
     this.peeks = !calm || g.inputs.devices.keys.on.is('Tab')
     // Whoever has found nothing and gone nowhere for a minute is told again.
-    if (goal && me && !g.paused) { if (me._ob.position.distanceToSquared(this.stood) > 144) { this.stood.copy(me._ob.position); this.lost = 0 } if ((this.lost += dt) > 60) { this.lost = 0; goal.stir = 6 } }
+    if (goal && me && !g.paused) { if (me.drawnAt.distanceToSquared(this.stood) > 144) { this.stood.copy(me.drawnAt); this.lost = 0 } if ((this.lost += dt) > 60) { this.lost = 0; goal.stir = 6 } }
     const aims = !!me?.gun && me.aiming > 0.3
     for (const [id, i] of this.items) { if (i.stir === undefined) continue; if (i.stir > 0) i.stir -= dt; const off = !this.peeks && i.stir <= 0 && !(aims && i.el.matches('.ui-count,.ui-text')); if (off !== !!i.quiet) i.el.classList.toggle('ui-rest', i.quiet = off); if (id === 'goal') this.hushed = off }
     if (!goal) this.hushed = false
@@ -304,7 +304,7 @@ export class Hud {
   /** Puts something into the stack where it belongs just now. */
   private lodge(i: Item) {
     const c = this.corner(i.want!), seam = !this.player && this.g.render.rigs.length > 1, at: Spot = i.el.matches('.ui-goal') && !seam ? 'goal' : seam && i.el.matches('.ui-map') && this.g.render.rigs.length > 2 ? 'center' /* where all four meet */ : c; if (at === i.at) return
-    i.at = at; const s = this.stack(at); if (at.startsWith('bottom')) s.insertBefore(i.el, s.firstChild); else s.appendChild(i.el); i.el.classList.toggle('ui-flip', c.endsWith('right'))
+    i.at = at; const s = this.stack(at), P = this.player, whose = P && this.g.render.rigs.length < 2 && this.g.players.length > 1 ? P : undefined; s.classList.toggle('ui-whose', !!whose); if (whose) { s.dataset.who = inTheirs(whose.name); s.style.setProperty('--own', whose.color) } /* several people on one picture: whose corner is it? */ if (at.startsWith('bottom')) s.insertBefore(i.el, s.firstChild); else s.appendChild(i.el); i.el.classList.toggle('ui-flip', c.endsWith('right'))
   }
   /** What can be done without where there is no room for all: the map first, the health and the boss last. */ private weight(i: Item) { const at = ['ui-map', 'ui-text', 'ui-count', 'ui-html', 'ui-slots', 'ui-goal', 'ui-timer', 'ui-bar'].findIndex((c) => i.el.classList.contains(c)); return at < 0 || i.el.classList.contains('ui-boss') ? 9 : at }
   /** @internal what this display has no room for, by name */ get left(): string[] { return [...this.items].filter(([, i]) => i.el.classList.contains('ui-thin')).map(([id]) => id) }
@@ -389,7 +389,7 @@ export class Hud {
   /** @internal Follows the things a goal is about: who is left, their signs, and how many are done. */
   leftOf(o: HudGoalOptions, whose = 'g.hud.goal()'): Hunt {
     const { g } = this, known: (Entity | Place)[] = [], signs = new Map<Entity | Place, { sign: { remove(): void }; o: HudMarkerOptions }>(), at = new Vector3(); let wait = 0, said = '', had = -1
-    const far = (x: Entity | Place) => { const eye = g.render.rigs[this.view].three.position; let least = Infinity; if (x instanceof Entity) at.copy(seenAt(x)); else toVec(x, at, (a, b) => g.groundAt(a, b), 'g.hud.goal of'); for (const p of this.player ? [this.player] : g.players) if (p === g.player || p.local && !p.bot) least = Math.min(least, at.distanceToSquared(p.entity?._ob.position ?? eye)); return least }
+    const far = (x: Entity | Place) => { const eye = g.render.rigs[this.view].three.position; let least = Infinity; if (x instanceof Entity) at.copy(x.drawnAt); else toVec(x, at, (a, b) => g.groundAt(a, b), 'g.hud.goal of'); for (const p of this.player ? [this.player] : g.players) if (p === g.player || p.local && !p.bot) least = Math.min(least, at.distanceToSquared(p.entity?._ob.position ?? eye)); return least }
     // Lists are often written anew on every step: the same place is still the same one.
     const same = (a: any, b: any) => a === b || (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((v, i) => v === b[i]) : !!a?.isVector3 && !!b?.isVector3 && a.equals(b)); let tag: unknown, none = 0
     const hunt = { o, stop: () => { for (const s of signs.values()) s.sign.remove(); signs.clear() }, look: (dt: number) => {
@@ -412,6 +412,7 @@ export class Hud {
   // ---- messages ----
   private line: Note[] = []; /** Those of them that can be seen. */ private on: Note[] = []; private muted = 0
   /** Tells it in every part of a divided picture, not across the seam. */
+  /** Whose display this is sits nowhere near it: a computer player, or somebody at another machine. What is said to them alone would only mislead whoever does look. */ private get unread() { const p = this.player; return !!p && (p.bot || !p.local) }
   private halves(tell: (h: Hud) => void) { const all = this.each().filter((h) => h !== this); all.forEach(tell); return all.length > 0 }
   /** @internal Nothing is said for some seconds: something large stands there. */ mute(seconds: number) { this.muted = seconds; this.pick() }
   /** @internal rank: 1 news, 2 what happened to me, 3 laps, 4 what decides the race */
@@ -490,12 +491,12 @@ export class Hud {
   private alarm?: { el: HTMLElement; text: string; until: number }
   /** Something the player must know now: g.hud.warning('Wrong way!'). It has a place of its own that nothing else covers, and hints step aside for it. Call it on every step for as long as it is true, or once. null takes it away. Low health and the last seconds of a clock warn by themselves. */
   warning(text: string | null, o: HudWarningOptions = {}): void {
-    check(o, 'HudWarningOptions', 'g.hud.warning'); if (this.g.demo || this.halves((h) => h.warning(text, o))) return; const old = this.alarm, until = this.now + (o.seconds ?? (old?.text === text ? 0.35 : 1.6)); if (old && old.text === text) { old.until = Math.max(old.until, until); return }
+    check(o, 'HudWarningOptions', 'g.hud.warning'); if (this.g.demo || this.unread && text !== null || this.halves((h) => h.warning(text, o))) return; const old = this.alarm, until = this.now + (o.seconds ?? (old?.text === text ? 0.35 : 1.6)); if (old && old.text === text) { old.until = Math.max(old.until, until); return }
     old?.el.remove(); this.alarm = undefined; if (text) { const el = div(`ui-alarm ${text.length < 3 ? 'geco-count' : ''}`, `${text.length < 3 && !o.icon ? '' : this.ui.icon(o.icon ?? 'warning')}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`); this.el.appendChild(el); this.alarm = { el, text, until } } this.pick()
   }
   /** A short message at the top that goes away by itself. */
   toast(text: string, o: HudToastOptions = {}): void {
-    check(o, 'HudToastOptions', 'g.hud.toast'); if (this.g.demo || this.g.challenge?.state === 'ready' || this.halves((h) => h.toast(text, o))) return; const { one } = this
+    check(o, 'HudToastOptions', 'g.hud.toast'); if (this.g.demo || this.unread || this.g.challenge?.state === 'ready' || this.halves((h) => h.toast(text, o))) return; const { one } = this
     const icon = o.icon ?? { good: 'check', warn: 'warning', bad: 'warning', info: undefined }[o.kind ?? 'info']; this.queue(div(`ui-toast ${cls(o.kind)}`, `${this.ui.icon(icon)}<span>${this.ui.rich(text, this.player ?? undefined)}</span>`), o.kind === 'bad' || o.kind === 'warn' ? 2 : 1, one ? Math.min(2.4, o.seconds ?? 2.2) : o.seconds ?? 2.8)
   }
   /** Big lettering across the picture: g.hud.banner('Wave 3', 'Fliers incoming'). It soon becomes a line at the top, in a fight, race or hunt at once; { hold: true } stops the game for it instead. Several wait for each other. Await it to go on after. */
@@ -505,7 +506,7 @@ export class Hud {
     // Who waits for it does so in game time, which is the same on every machine.
     const read = stop ? new Promise<void>((r) => { told = r }) : g.wait((this.busyTill = Math.max(g.time, this.busyTill) + seconds) - g.time)
     if (hold && !stop) for (const p of g.players) { const e: any = p.entity; if (!e || e.steers === false) continue; e.steers = false; e.move?.({ x: 0, z: 0 }); e.safe = Math.max(e.safe ?? 0, seconds); g.after(seconds, () => { e.steers = true }) }
-    if (hold || (g as any).filming) this.large(title, text, seconds, true, stop ? told : undefined); else { const all = this.each(); for (const h of all) h.letter(title, text, seconds, all.length > 1) } return read
+    if (this.unread) return read; if (hold || (g as any).filming) this.large(title, text, seconds, true, stop ? told : undefined); else { const all = this.each(); for (const h of all) h.letter(title, text, seconds, all.length > 1) } return read
   }
   /** Large for a second where nobody is in a hurry and there is room for it, else a line at once. A word for a second, as in a countdown, is meant to be large. */
   private letter(title: string, text: string, seconds: number, part: boolean) {
@@ -545,8 +546,8 @@ export class Hud {
   /** @internal Gives its words their place: a warning first, then the messages, then big lettering. They stand at the top in the middle, or as near to it as nothing is covered. */
   tell() {
     const { ui, u, area, toasts, el, W, H } = this, { room } = ui, gap = 8 * u, [alarm, news, title] = this.words, mid = area.l + W / 2, base = this.safe.t
-    // Displays that lie over the same picture: each keeps clear of those before it.
-    const later = ui.huds.slice(ui.huds.indexOf(this) + 1).flatMap((h) => [...h.words]), away = el.matches('.ui-away') ? ['hands', 'pause', 'own', 'guests', ...ui.huds.flatMap((h) => [h, h.world])] : [], walls = (rank: number, me: object) => room.near(area, rank, me, ...later, ...away), put = (e: HTMLElement, x: number, y: number) => { e.style.left = `${(x - area.l).toFixed(0)}px`; e.style.top = `${(y - area.t).toFixed(0)}px` }
+    // Displays that lie over the same picture: each keeps clear of those before it, and of whatever matters more in those after it, such as the warning of one player.
+    const after = ui.huds.slice(ui.huds.indexOf(this) + 1), later = (rank: number) => after.flatMap((h) => h.words.filter((_, i) => [RANK.alarm, RANK.news, RANK.title][i] <= rank)), away = el.matches('.ui-away') ? ['hands', 'pause', 'own', 'guests', ...ui.huds.flatMap((h) => [h, h.world])] : [], walls = (rank: number, me: object) => room.near(area, rank, me, ...later(rank), ...away), put = (e: HTMLElement, x: number, y: number) => { e.style.left = `${(x - area.l).toFixed(0)}px`; e.style.top = `${(y - area.t).toFixed(0)}px` }
     room.hold(this.toasts, RANK.part, this.board ? [ui.boxOf(this.board)] : [])
     // Whoever finds all as it was stands as they stood.
     const till = area.t + H * 0.6, sat = (k: number, e: HTMLElement, l: Box[]) => { const now = `${e.outerHTML} ${this.one} ${spots([this.safe, ...l])}`; return this.sat[k] === now || (this.sat[k] = now, false) }, A = this.alarm?.el, before = walls(RANK.alarm, alarm); if (A && !sat(0, A, before)) {
@@ -567,7 +568,7 @@ export class Hud {
   }
   /** Where the hero is on the screen. */
   private heroBox(): Box | undefined {
-    const e = (this.player ?? this.g.player)?.entity; if (!e?.alive) return; this.aimView(); const q = e._ob.position, high = tallness(e), a = this.project(q.x, q.y + high, q.z), t = a.y, x = a.x; if (a.w < 0) return; const b = this.project(q.x, q.y, q.z).y, half = Math.max(10 * this.u, (b - t) * 0.4); return shift({ l: x - half, r: x + half, t, b }, this.area.l, this.area.t)
+    const e = (this.player ?? this.g.player)?.entity; if (!e?.alive) return; this.aimView(); const q = e.drawnAt, high = tallness(e), a = this.project(q.x, q.y + high, q.z), t = a.y, x = a.x; if (a.w < 0) return; const b = this.project(q.x, q.y, q.z).y, half = Math.max(10 * this.u, (b - t) * 0.4); return shift({ l: x - half, r: x + half, t, b }, this.area.l, this.area.t)
   }
   private later(s: number, fn: () => void) { this.timed.push({ t: s, fn }) } private timed: { t: number; fn: () => void }[] = []
   /** The big bar of a boss at the top, instead of one over the head. It leaves when the boss does. */
@@ -659,7 +660,7 @@ export class Hud {
   /** Finds out where a sign is now, and for what. */
   private find(m: Mark) {
     if (m.ask) { const t = this.read('marker', m.ask) as Entity | Place | null | undefined, now = t instanceof Entity ? t.alive ? t : undefined : t ? toVec(t, m.to instanceof Vector3 ? m.to : new Vector3(), (x, z) => this.g.groundAt(x, z), 'g.hud.marker') : undefined; if (now !== m.to) { m.to = now; m.h = this.over(now, m.o) } }
-    if (m.to) m.at.copy(m.to instanceof Entity ? seenAt(m.to) : m.to)
+    if (m.to) m.at.copy(m.to instanceof Entity ? m.to.drawnAt : m.to)
   }
   /** A small health bar that floats over someone. Comes by itself when they are hurt. */
   health(e: Entity, o: HudHealthOptions = {}): void {
@@ -672,7 +673,7 @@ export class Hud {
   popup(at: Entity | Place, text: string | number, o: HudPopupOptions = {}): void {
     if (this.g.demo) return; check(o, 'HudPopupOptions', 'g.hud.popup'); const all = this.each(); if (all[0] !== this) { for (const h of all) h.popup(at, text, o); return }
     // The same words over the same thing are one message that stays, not a pile. Numbers are blows: a few of them may fly side by side.
-    const key = `${o.icon ?? ''}|${text}`, on = at instanceof Entity ? at : null; if (on) { _v.copy(seenAt(on)); _v.y += tallness(on) * 0.85 } else toVec(at as Place, _v, undefined, 'g.hud.popup')
+    const key = `${o.icon ?? ''}|${text}`, on = at instanceof Entity ? at : null; if (on) { _v.copy(on.drawnAt); _v.y += tallness(on) * 0.85 } else toVec(at as Place, _v, undefined, 'g.hud.popup')
     let same: Pop | undefined, many = 0; for (const x of this.pops) if (x.live && x.key === key && x.on === on && (on || x.at.distanceToSquared(_v) < 0.4)) { many++; if (!same || x.t < same.t) same = x }
     if (same && (/^[-+−]?\d/.test(String(text)) ? many > 3 : same.t < 0.62)) {
       if (this.now - same.first > 1) { same.first = this.now; same.n = 0 } if (++same.n === 15) warn(`g.hud.popup('${text}') was called ${same.n} times within a second on the same thing.`, 'Call it on the change, not on every step.')
@@ -690,7 +691,7 @@ export class Hud {
     return this.put('minimap', { el, want: o.at ?? 'top-right', tags: list.map((b) => b.tag), update: (dt) => {
       if ((wait -= dt) > 0) return; wait = 0.032
       const u = this.u, dpr = Math.min(2, devicePixelRatio || 1), n = Math.round(size * u * dpr); if (c.width !== n) c.width = c.height = n
-      const p = this.player ?? g.player, me = p?.entity, rig = g.render.rigs[p?.view ?? 0] ?? g.render.rigs[0], cx = me ? me._ob.position.x : rig.three.position.x, cz = me ? me._ob.position.z : rig.three.position.z, dir = rig.three.getWorldDirection(_v), yaw = o.north ? 0 : Math.atan2(dir.x, dir.z) + Math.PI, k = n / 2 / range, co = Math.cos(yaw), si = Math.sin(yaw), R = n / 2
+      const p = this.player ?? g.player, me = p?.entity, rig = g.render.rigs[p?.view ?? 0] ?? g.render.rigs[0], cx = me ? me.drawnAt.x : rig.three.position.x, cz = me ? me.drawnAt.z : rig.three.position.z, dir = rig.three.getWorldDirection(_v), yaw = o.north ? 0 : Math.atan2(dir.x, dir.z) + Math.PI, k = n / 2 / range, co = Math.cos(yaw), si = Math.sin(yaw), R = n / 2
       x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = `rgba(${ui.current.shade},.72)`; x.clearRect(0, 0, n, n); x.fillRect(0, 0, n, n)
       const map = (g as any).worldMap as { image: CanvasImageSource; x: number; z: number; w: number; h: number } | undefined
       x.translate(R, R); x.rotate(yaw)
@@ -702,9 +703,9 @@ export class Hud {
       }
       // The way there, as the arrows on the ground show it.
       const guide = p && g.guide.of(p), way = guide?.way(p) ?? []; if (way.length > 1) { x.beginPath(); way.forEach((q, i) => { const sx = ((q.x - cx) * co - (q.z - cz) * si) * k, sy = ((q.x - cx) * si + (q.z - cz) * co) * k; if (i) x.lineTo(sx, sy); else x.moveTo(sx, sy) }); x.lineJoin = x.lineCap = 'round'; for (const [w, c] of [[6, 'rgba(0,0,0,.6)'], [3.2, solid(ui, guide!.o.color)]] as const) { x.lineWidth = w * dpr * u; x.strokeStyle = c; x.stroke() } }
-      for (const b of list) for (const e of g.all(b.tag)) if (e !== me && e._ob.visible) { const q = seenAt(e); blip(q.x, q.z, b) }
+      for (const b of list) for (const e of g.all(b.tag)) if (e !== me && e._ob.visible) { const q = e.drawnAt; blip(q.x, q.z, b) }
       for (const m of this.marks) if (m.alive && m.to) blip(m.at.x, m.at.z, { tag: '', size: 1, edge: true, color: solid(ui, m.o.color), icon: m.o.icon })
-      for (const q of g.players) if (q !== p && q.entity?.alive) blip(q.entity._ob.position.x, q.entity._ob.position.z, { tag: '', size: 1.25, edge: false, color: q.color })
+      for (const q of g.players) if (q !== p && q.entity?.alive) blip(q.entity.drawnAt.x, q.entity.drawnAt.z, { tag: '', size: 1.25, edge: false, color: q.color })
       const face = me ? me.yaw : Math.atan2(dir.x, dir.z), a = -face + yaw + Math.PI, s = 6.4 * dpr * u; x.save(); x.translate(0, 0); x.rotate(a); x.beginPath(); x.moveTo(0, -s * 1.15); x.lineTo(s * 0.8, s * 0.85); x.lineTo(0, s * 0.42); x.lineTo(-s * 0.8, s * 0.85); x.closePath(); x.fillStyle = this.player ? this.player.color : '#fff'; x.fill(); x.lineWidth = 1.6 * dpr; x.strokeStyle = 'rgba(0,0,0,.75)'; x.stroke(); x.restore()
     } })
   }
@@ -741,7 +742,7 @@ export class Hud {
     for (let i = this.marks.length - 1; i >= 0; i--) {
       const m = this.marks[i], e = m.to instanceof Entity ? m.to : null; if (!m.alive || (e && !e.alive)) { m.el.remove(); this.marks.splice(i, 1); continue }
       if (!m.to) { m.out = false; m.d = undefined; if (m.shown) { m.shown = false; m.el.style.visibility = 'hidden' } continue }
-      const q = m.at, p = this.project(q.x, q.y + m.h, q.z), pad = 46 * u, me = (this.player ?? g.player)?.entity, d = me ? Math.hypot(q.x - me._ob.position.x, q.z - me._ob.position.z) : Math.hypot(q.x - eye.x, q.z - eye.z); let { x, y } = p, out = p.w < 0 || x < pad || x > this.W - pad || y < pad || y > Math.min(foot, this.H - pad)
+      const q = m.at, p = this.project(q.x, q.y + m.h, q.z), pad = 46 * u, me = (this.player ?? g.player)?.entity, d = me ? Math.hypot(q.x - me.drawnAt.x, q.z - me.drawnAt.z) : Math.hypot(q.x - eye.x, q.z - eye.z); let { x, y } = p, out = p.w < 0 || x < pad || x > this.W - pad || y < pad || y > Math.min(foot, this.H - pad)
       let see = !(out && m.o.edge === false) && !(m.o.near && d < m.o.near)
       // Signs for the same place are one sign: the newest.
       if (see) for (let j = this.marks.length - 1; j > i; j--) { const n = this.marks[j]; if (n.shown && (n.to === m.to || n.at.distanceToSquared(q) < 2)) { see = false; break } }
@@ -768,7 +769,7 @@ export class Hud {
     }
     // Where everybody stands: a name does not lie on somebody else.
     const bodies = this.bodies; let bn = 0; for (const [, l] of this.lives) if (l.o.name) { bn = -1; break } if (bn < 0 || this.marks.some((m) => m.o.label && m.to instanceof Entity)) {
-      bn = 0; const put = (e: Entity) => { for (let i = 0; i < bn; i++) if (bodies[i].e === e) return; const q = seenAt(e), tall = tallness(e), a = this.project(q.x, q.y + tall, q.z), y = a.y, x = a.x; if (a.w < 0) return; const b = this.project(q.x, q.y, q.z).y, half = Math.max(6 * u, (b - y) * 0.3), s = bodies[bn] ??= { e, l: 0, t: 0, r: 0, b: 0 }; s.e = e; s.l = x - half; s.r = x + half; s.t = y; s.b = b; bn++ }
+      bn = 0; const put = (e: Entity) => { for (let i = 0; i < bn; i++) if (bodies[i].e === e) return; const q = e.drawnAt, tall = tallness(e), a = this.project(q.x, q.y + tall, q.z), y = a.y, x = a.x; if (a.w < 0) return; const b = this.project(q.x, q.y, q.z).y, half = Math.max(6 * u, (b - y) * 0.3), s = bodies[bn] ??= { e, l: 0, t: 0, r: 0, b: 0 }; s.e = e; s.l = x - half; s.r = x + half; s.t = y; s.b = b; bn++ }
       for (const p of g.players) if (p.entity?.alive) put(p.entity); for (const e of this.lives.keys()) if (e.alive) put(e)
     } else bn = 0
     const covers = (own: Entity, x: number, t: number, b: number, half: number) => { for (let i = 0; i < bn; i++) { const s = bodies[i]; if (s.e !== own && s.l < x + half && s.r > x - half && s.t < b && s.b > t) return true } return false }
@@ -776,7 +777,7 @@ export class Hud {
     for (const [e, l] of this.lives) {
       if (!e.alive && l.show <= 0 || !e._ob.parent && l.now <= 0.01) { this.lives.delete(e); if (l.o.name) l.el.remove(); else { l.el.style.visibility = 'hidden'; l.on = false; this.spare.push(l) } continue }
       const k = e.maxHp > 0 ? clamp(e.hp / e.maxHp) : 0; if (k !== l.was) { if (k < l.was) l.hold = 0.35; l.was = k; l.show = e.alive ? 3.5 : 0.7 } l.show -= dt
-      const q = seenAt(e), p = this.project(q.x, q.y + l.h, q.z), dist = Math.hypot(q.x - eye.x, q.y - eye.y, q.z - eye.z), y = p.y - 8 * u, see = (l.show > 0 || !!l.o.always) && p.w > 0 && dist < 60 && p.x > -60 && p.x < this.W + 60 && p.y > -30 && p.y < this.H + 30 && !this.chiefly(e) && !walls.some((b) => p.x > b.l - 22 * u && p.x < b.r + 22 * u && y > b.t - 6 * u && y < b.b + 6 * u); if (see !== l.on) l.el.style.visibility = (l.on = see) ? '' : 'hidden'; if (!see) continue
+      const q = e.drawnAt, p = this.project(q.x, q.y + l.h, q.z), dist = Math.hypot(q.x - eye.x, q.y - eye.y, q.z - eye.z), y = p.y - 8 * u, see = (l.show > 0 || !!l.o.always) && p.w > 0 && dist < 60 && p.x > -60 && p.x < this.W + 60 && p.y > -30 && p.y < this.H + 30 && !this.chiefly(e) && !walls.some((b) => p.x > b.l - 22 * u && p.x < b.r + 22 * u && y > b.t - 6 * u && y < b.b + 6 * u); if (see !== l.on) l.el.style.visibility = (l.on = see) ? '' : 'hidden'; if (!see) continue
       l.now = damp(l.now, k, 20, dt); if (l.hold > 0) l.hold -= dt; else l.late = Math.max(l.now, l.late - dt * 1.3); if (l.late < l.now) l.late = l.now
       const a = `translateX(${((l.now - 1) * 100).toFixed(0)}%)`, b = `translateX(${((l.late - 1) * 100).toFixed(0)}%)`; if (a !== l.a) l.bar.style.transform = l.a = a; if (b !== l.b) l.trail.style.transform = l.b = b
       l.el.style.transform = `translate3d(${p.x.toFixed(1)}px,${y.toFixed(1)}px,0) scale(${clamp(zoom / dist / 60 / u, 0.55, 1.15).toFixed(2)})`
@@ -847,7 +848,6 @@ export class Hud {
   /** @internal */ dispose() { this.g.root.classList.remove('ui-boarded'); this.watch.disconnect(); for (const a of this.el.getAnimations?.({ subtree: true }) ?? []) a.cancel() /* one that never began would hold the whole round */; for (const who of [this, this.world, this.toasts, ...this.words]) this.ui.room.hold(who, 0); this.el.remove(); this.items.clear(); this.marks = []; this.signs = []; this.task = undefined; this.lives.clear(); this.pops = []; this.timed = []; this.lessons = []; this.line = []; this.on = []; this.lettering = undefined }
 }
 /** Where something is seen, also what rides or is carried. */
-const _seen = new Vector3(); export const seenAt = (e: Entity): Vector3 => e.parent ? e._ob.getWorldPosition(_seen) : e._ob.position
 /** What somebody has learnt once and for all: names, kept on this device. */
 export const knows = (g: Game, name: string): boolean => (g.save.$taught as string[] | undefined)?.includes(name) ?? false
 export const learn = (g: Game, name: string) => { if (!knows(g, name)) g.save.$taught = [...g.save.$taught ?? [], name] }

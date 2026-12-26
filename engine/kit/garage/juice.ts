@@ -33,9 +33,9 @@ export class Juice {
   private at(x: number, y: number, z: number) { const v = this.v; _a.copy(v.pos).addScaledVector(v.up, y); _b.set(x, 0, z).applyQuaternion(v.quat); _a.add(_b) }
   frame(dt: number) {
     const v = this.v, a = this.g.audio, kind = v.rig.motor?.meta.sound as typeof MOTOR[VehicleKind] ?? MOTOR[v.kind]; if (typeof a?.engine !== 'function') return
+    // Parked and forgotten: switched off, until somebody drives it again.
+    const live = !!v.player || v.controls.gas > 0 || v.vel.lengthSq() > 1 || v._rev > 0; this.quiet = live ? 0 : this.quiet + dt; if (this.quiet > 4) { if (this.started) this.stop(); return }
     if (!this.started) { this.started = true; if (kind) this.motor = a.engine(kind, { at: v, volume: this.loud = v.player ? 0.42 : 0.17, pitch: 0.95 + (v.id * 37 % 11) * 0.011 }) }
-    // Parked and forgotten: switch off.
-    const live = !!v.player || v.controls.gas > 0 || v.vel.lengthSq() > 1 || v._rev > 0; this.quiet = live ? 0 : this.quiet + dt; if (this.quiet > 4) { this.stop(); return } if (!live && !this.motor && kind) return
     const top = v.tune.speed, u = clamp(Math.abs(v.speed) / top, 0, 1.25), n = GEARS[v.kind] ?? 1; let r = u
     if (n > 1) { let g = Math.min(n - 1, Math.floor(u ** 0.8 * n)); if (g < this.gear && u ** 0.8 * n > this.gear - 0.18) g = this.gear; if (g !== this.gear) { if (g > this.gear && v.controls.gas > 0.3 && v.grounded) { this.between = 0.13; if (v.player) this.g.sfx?.('pop', { at: v, volume: 0.32, pitch: 0.55 + g * 0.05 }) } this.gear = g } const lo = (g / n) ** 1.25, hi = ((g + 1) / n) ** 1.25; r = 0.4 + 0.56 * clamp((u - lo) / (hi - lo)) + g * 0.02; if (u < 0.02) r = 0; else if (g === 0) r = 0.12 + 0.84 * clamp(u / hi) } else if (v.kind === 'heli') r = 0.55 + u * 0.45
     if (v._rev > 0) r = 0.5 + 0.35 * Math.abs(Math.sin(v.g.clock.time * 9 + v.id)); if (!v.grounded && v.controls.gas > 0.3 && !(v.kind === 'plane' || v.kind === 'heli' || v.kind === 'ship')) r = Math.min(1.1, r + 0.22); if (v.boosting > 0) r = Math.min(1.12, r + 0.12); if (v.drifting) r = Math.min(1.05, r + 0.06)

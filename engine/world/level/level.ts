@@ -470,7 +470,7 @@ export class Level {
     if (!this.outdoors && (!land || !high && !!this.roomAt(eye))) this.reign(dt, land); else this.leave()
     this.light.lampData(this.power, GLOBALS.gTime.value); this.glow.follow(); this.slice(cams, land ? this.above : high, dt);
     const B = LV.body.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[g.render.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { const d = e.pos.distanceToSquared(eye); if (d < 900) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)
-    for (let i = 0; i < n; i++) { const e = near[i].e, p = e._ob.position; B[i].set(p.x, p.y, p.z, e.radius) } LV.more.value.y = n; LV.much.value.x = 1; LV.much.value.y = this.light.strength(this.power) * this.shaded(dt); this.aged(); if (this.outdoors) LV.more.value.w = dark; else if (land) LV.more.value.w = -2; this.light.night = dark
+    for (let i = 0; i < n; i++) { const e = near[i].e, p = e.drawnAt; B[i].set(p.x, p.y, p.z, e.radius) } LV.more.value.y = n; LV.much.value.x = 1; LV.much.value.y = this.light.strength(this.power) * this.shaded(dt); this.aged(); if (this.outdoors) LV.more.value.w = dark; else if (land) LV.more.value.w = -2; this.light.night = dark
   }
   private home = false; private outer?: [map: typeof PICTURES.envMap.value, steps: number]
   /** The eye is in one of its rooms, or there is nothing else: air, dust and what shiny things mirror are those of the place. */
@@ -488,8 +488,8 @@ export class Level {
   /** Cuts walls low where the camera looks in from above. */
   private slice(cams: any[], high: boolean, dt: number) {
     const g = this.g, m = g.render.rigs[0].mode, inside = !this.style.town || this.above, on = high && inside && m !== 'third' && m !== 'first' && m !== 'chase' && this.o.cut !== false && cams.every((c) => { const a = cams[0].matrixWorld.elements, b = c.matrixWorld.elements; return a[8] * b[8] + a[9] * b[9] + a[10] * b[10] > 0.98 }) /* one cut serves all who look the same way */, C = this.cutter ??= on ? this.section() : undefined; if (!C) { LV.cut.value.x = 0; return }
-    const e = cams[0].matrixWorld.elements, x = -e[8], z = -e[10], down = Math.asin(clamp(e[9], -1, 1)), rig = g.render.rigs[0], T = rig.target, who = g.players.filter((p) => p.local && p.entity?.pos).map((p) => p.entity!._ob.position)
-    C.frame(dt, on, Math.hypot(x, z) > 0.02 ? Math.atan2(x, z) : rig.yaw, down, who.length ? who : T instanceof Entity ? [T._ob.position] : [], false)
+    const e = cams[0].matrixWorld.elements, x = -e[8], z = -e[10], down = Math.asin(clamp(e[9], -1, 1)), rig = g.render.rigs[0], T = rig.target, who = g.players.filter((p) => p.local && p.entity?.pos).map((p) => p.entity!.drawnAt)
+    C.frame(dt, on, Math.hypot(x, z) > 0.02 ? Math.atan2(x, z) : rig.yaw, down, who.length ? who : T instanceof Entity ? [T.drawnAt] : [], false)
   }
   /** What is cut through shows a dark, even face. */
   private section() { const C = new Cutaway(this), c = toColor(this.style.mood.air, new Color()); C.fill.copy(c); this.stills.bare(); return C }

@@ -64,10 +64,15 @@ test('every danger strikes who stands still, says so before, and leaves alone wh
 })
 
 test('whoever drives is struck where they drive, not in the middle of the world', async () => {
-  const s = await play(`g.plane({ size: 300 }); const S = g.state, driver: any = S.driver = g.creature('pig', { pos: [62, 60], control: true, camera: false, hp: 100 }), S0 = S.car = g.vehicle('car', { pos: [60, 60], hp: 1000 }); S.log = []; for (const n of ['struck', 'blow']) g.on(n, (e: any) => { if (e === driver) S.log.push(n) }); S0.enter(driver)
+  const s = await play(`g.plane({ size: 300 }); const S = g.state, driver: any = S.driver = g.creature('pig', { pos: [62, 60], control: true, camera: false, hp: 100 }), S0 = S.car = g.vehicle('car', { pos: [60, 60], hp: 1000 }); S.log = []; for (const n of ['struck', 'blow']) g.on(n, (e: any) => { if (e === driver) S.log.push(n) }); driver.on('hurt', () => S.log.push('hurt')); S0.enter(driver); g.hazard('spikes', { at: [0, 0] })
     S.near = g.creature('cat', { pos: [2, 0.05, 0], tag: 'player', ${BALL} }); g.on('struck', (e: any) => { if (e === S.near) S.met = true }); const bully = g.creature('fox', { pos: [0, 0.05, -1.3], camera: false }); g.after(0.3, () => { g.shockwave([0, 0], { r: 6, power: 0.5 }); g.shockwave([0, 0.05], { r: 6, power: 0.5, jump: false }); S.shoved = g.shove(bully, { power: 0.5 }).includes(driver) })
     g.floor({ at: [0, 0, 0], r: 8 }); g.hazard('sweeper', { starts: 0.5, breaks: false })`)
   await s.run(5); assert.deepEqual(await s.eval((g) => [g.state.log, g.state.shoved, g.state.met, g.state.driver.dist([60, 60]) < 2]), [[], false, true, true]); assert.deepEqual(await s.errors(), [])
+})
+test('a floor in one piece knows a way out of its middle, where an arm turns', async () => {
+  const s = await play(`const f = g.state.f = g.floor({ r: 8, shape: 'disc' }); g.state.h = g.hazard('sweeper', { starts: 0 }); g.creature('pig', { pos: [0.4, 1.2], control: true, physics: 'ball' }); g.bot(g.player, 'brawler', { skill: 0.9 }); void f`)
+  await s.run(2); const r = await s.eval((g) => { const F = g.state.f, hot = (x, z) => Math.hypot(x, z) < 2.5, at = [[0, 0], [1, 0.5], [6, 0], [-1, -2]].map((p) => F.refuge(p, 1, 1, hot)); return { free: at.map((p) => !hot(p.x, p.z) && F.holds(p, 1)), near: at[1].distanceTo({ x: 1, y: 0, z: 0.5 }), plain: F.refuge([5, 0]).length() } }); assert.deepEqual(r.free, [true, true, true, true]); assert.ok(r.near < 3.2, `${r.near} m to run`); assert.ok(r.plain < 0.1, 'without a danger the middle is the best place')
+  await s.run(4); assert.ok(await s.eval((g) => g.player.entity.dist([0, 0]) > 1.5), 'and nobody stays at the post'); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('traps of courses are known to computer players too, and so is where the ground ends', async () => {
   const s = await play(`g.box({ pos: [0, -0.5, 0], size: [40, 1, 40] }); g.hazard('spikes', { at: [0, 0], on: 1, off: 1 }); g.hazard('saw', { at: [10, 0], move: [[10, 8]], seconds: 4 }); g.state.F = footingOf(g)`, { imports: 'footingOf' })

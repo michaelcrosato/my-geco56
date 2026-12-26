@@ -10059,7 +10059,7 @@
     {
      "name": "point",
      "sig": "point(p: Player, n?: number)",
-     "doc": "Gives a point."
+     "doc": "Gives a point, or several; fewer than 0 takes them away."
     },
     {
      "name": "points",
@@ -19220,56 +19220,6 @@
     }
    }
   },
-  "BandOptions": {
-   "doc": "",
-   "props": {
-    "seed": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
-    },
-    "key": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
-    },
-    "bpm": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
-    },
-    "shade": {
-     "type": "'bright' | 'dark'",
-     "optional": true,
-     "doc": ""
-    },
-    "mood": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
-    },
-    "solo": {
-     "type": "string[]",
-     "optional": true,
-     "doc": ""
-    },
-    "score": {
-     "type": "Song",
-     "optional": true,
-     "doc": ""
-    },
-    "plan": {
-     "type": "[number, number][]",
-     "optional": true,
-     "doc": ""
-    },
-    "rate": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
-    }
-   }
-  },
   "BattleOptions": {
    "doc": "",
    "props": {
@@ -19871,6 +19821,31 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds after which that blow is wound up fully. Default 0.55. 0: it strikes at once, when pressed."
+    },
+    "wants": {
+     "type": "(p: Player) => BotWishOptions | null",
+     "optional": true,
+     "doc": "Rules of your own, such as tag or hot potato: what a brawler is after just now. (p) => it === p ? { to: others, dash: true } : { from: it.entity }, or null for what it does by itself. It keeps its feet on the floor, jumps over arms and steps out of marks all the same."
+    }
+   }
+  },
+  "BotWishOptions": {
+   "doc": "",
+   "props": {
+    "to": {
+     "type": "Place | Entity[]",
+     "optional": true,
+     "doc": "Where to: a place, or somebody, who is met on their way. Of a list it chooses one by itself, and stays with them for a while."
+    },
+    "from": {
+     "type": "Entity | Entity[]",
+     "optional": true,
+     "doc": "Away from somebody, or from several: the nearest counts most."
+    },
+    "dash": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "In a hurry: it dashes as often as it may, where there is floor enough."
     }
    }
   },
@@ -22439,26 +22414,6 @@
      "type": "(target: any, damage: number) => void",
      "optional": true,
      "doc": "Runs for each thing it hits."
-    }
-   }
-  },
-  "CrowdItem": {
-   "doc": "One copy.",
-   "props": {
-    "group": {
-     "type": "Group",
-     "optional": false,
-     "doc": ""
-    },
-    "index": {
-     "type": "number",
-     "optional": false,
-     "doc": ""
-    },
-    "alive": {
-     "type": "boolean",
-     "optional": false,
-     "doc": ""
     }
    }
   },
@@ -26836,71 +26791,6 @@
     }
    }
   },
-  "LetterOptions": {
-   "doc": "",
-   "props": {
-    "layers": {
-     "type": "number",
-     "optional": false,
-     "doc": "Stacked copies of the text, back to front."
-    },
-    "font": {
-     "type": "string",
-     "optional": false,
-     "doc": "Font as CSS writes it, with a size of 100px: \"800 100px 'Outfit'\"."
-    },
-    "track": {
-     "type": "number",
-     "optional": true,
-     "doc": "Extra space between letters, in ems."
-    },
-    "lead": {
-     "type": "number",
-     "optional": true,
-     "doc": "Distance between lines, in ems."
-    },
-    "lines": {
-     "type": "'fill' | 'even'",
-     "optional": true,
-     "doc": "'fill' makes every line equally wide, as on a poster."
-    },
-    "rows": {
-     "type": "number",
-     "optional": true,
-     "doc": "Most lines."
-    },
-    "small": {
-     "type": "boolean",
-     "optional": true,
-     "doc": "Draws words such as \"of\" and \"the\" smaller."
-    },
-    "arc": {
-     "type": "number",
-     "optional": true,
-     "doc": "Bends the first line upwards, in ems at its ends."
-    },
-    "jitter": {
-     "type": "number",
-     "optional": true,
-     "doc": "Turns each letter a little, in degrees."
-    },
-    "upper": {
-     "type": "boolean",
-     "optional": true,
-     "doc": ""
-    },
-    "snap": {
-     "type": "number",
-     "optional": true,
-     "doc": "Sizes are multiples of this many pixels, for pixel fonts."
-    },
-    "align": {
-     "type": "'left' | 'center'",
-     "optional": true,
-     "doc": "left: where a line begins, which is on the right for Arabic and Hebrew."
-    }
-   }
-  },
   "LevelHoldOptions": {
    "doc": "",
    "props": {
@@ -27490,9 +27380,9 @@
      "doc": "Is this player still in? Default: their entity is alive. When one is left (or one team), the round is theirs. Pass false when nobody can be out and only points count."
     },
     "arena": {
-     "type": "false | Entity | MatchArenaOptions",
+     "type": "boolean | Entity | MatchArenaOptions",
      "optional": true,
-     "doc": "The floor of the arena: whoever leaves it is out, wherever they land, and the game says who pushed them. Default: found by itself, whatever everybody starts on. An entity (which may move and shrink), { at, r } or { at, size: [w, d] }, or false where nobody can fall."
+     "doc": "The floor of the arena: whoever leaves it is out, wherever they land, and the game says who pushed them. Default: found by itself, whatever everybody starts on. An entity (which may move and shrink), { at, r } or { at, size: [w, d] }, or false where nobody can fall. With still: false nobody is out: true, or one of these, puts whoever leaves it back where they began, and g.on('fell', (player, by) => …) hears of it."
     },
     "out": {
      "type": "false | OutKind",
@@ -27502,7 +27392,7 @@
     "points": {
      "type": "number",
      "optional": true,
-     "doc": "First to this many points wins the round, in teams all of them together. Give points with match.point(player)."
+     "doc": "First to this many points wins the round, those of a team together. Give points with match.point(player), take some with match.point(player, -5). They stand beside the names, with the time that is left."
     },
     "seconds": {
      "type": "number",
@@ -29422,31 +29312,6 @@
     }
    }
   },
-  "PoolItem": {
-   "doc": "",
-   "props": {
-    "group": {
-     "type": "Group",
-     "optional": false,
-     "doc": ""
-    },
-    "id": {
-     "type": "number",
-     "optional": false,
-     "doc": ""
-    },
-    "geos": {
-     "type": "number[]",
-     "optional": false,
-     "doc": ""
-    },
-    "lod": {
-     "type": "number",
-     "optional": false,
-     "doc": ""
-    }
-   }
-  },
   "PortraitOptions": {
    "doc": "",
    "props": {
@@ -30275,41 +30140,6 @@
     },
     "color": {
      "type": "Tint",
-     "optional": true,
-     "doc": ""
-    }
-   }
-  },
-  "PutOptions": {
-   "doc": "",
-   "props": {
-    "room": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
-    },
-    "top": {
-     "type": "boolean",
-     "optional": true,
-     "doc": ""
-    },
-    "far": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
-    },
-    "fine": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
-    },
-    "cast": {
-     "type": "boolean",
-     "optional": true,
-     "doc": ""
-    },
-    "tint": {
-     "type": "Color",
      "optional": true,
      "doc": ""
     }
@@ -34243,66 +34073,6 @@
      "type": "string",
      "optional": true,
      "doc": "Extra CSS, added last. In it, 12u means 12 interface units."
-    }
-   }
-  },
-  "ThingOptions": {
-   "doc": "",
-   "props": {
-    "y": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
-    },
-    "scale": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
-    },
-    "lie": {
-     "type": "boolean",
-     "optional": true,
-     "doc": ""
-    },
-    "free": {
-     "type": "boolean",
-     "optional": true,
-     "doc": ""
-    },
-    "solid": {
-     "type": "boolean",
-     "optional": true,
-     "doc": ""
-    },
-    "far": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
-    },
-    "tint": {
-     "type": "Color",
-     "optional": true,
-     "doc": ""
-    },
-    "force": {
-     "type": "boolean",
-     "optional": true,
-     "doc": ""
-    },
-    "with": {
-     "type": "boolean",
-     "optional": true,
-     "doc": ""
-    },
-    "shade": {
-     "type": "boolean",
-     "optional": true,
-     "doc": ""
-    },
-    "gap": {
-     "type": "number",
-     "optional": true,
-     "doc": ""
     }
    }
   },
