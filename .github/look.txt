@@ -6,3 +6,4 @@ speed with sounds in a thread of their own and only what is seen 03:55
 live play second by second, old against new 04:10
 how long the commands take, old against new 05:35
 when does the sea vanish 06:10
+what the pages of a check cost 06:50

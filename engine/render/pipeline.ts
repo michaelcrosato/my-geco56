@@ -120,10 +120,12 @@ export class Pipeline {
   /** @internal Frees all pictures it draws on: from now on they have another size. */ drop() { for (const s of this.sets.values()) s.dispose(); this.sets.clear(); for (const s of this.seens.values()) s.drop() }
   /** Everybody's eyes begin anew. */ private blink() { for (const s of this.seens.values()) s.end(); this.seens.clear() }
   /** What a picture of this size is drawn on. Those of other sizes are kept for a while: of a portrait, or of the whole screen where it is split. */
-  private targets(w: number, h: number, msaa = this.samples): Targets {
-    const { sets, gpu } = this, Q = { ...this.quality, msaa }, key = `${w}x${h}x${msaa}${Q.rays}`; let t = sets.get(key); sets.delete(key); for (const [k, s] of sets) if (gpu.frame - s.used > 600 || !t && sets.size > 3 /* the one that was not used for longest comes first */) { s.dispose(); sets.delete(k) }
+  private targets(w: number, h: number): Targets {
+    const { sets, gpu, samples: msaa } = this, Q = { ...this.quality, msaa }, key = `${w}x${h}x${msaa}${Q.rays}`; let t = sets.get(key); sets.delete(key); for (const [k, s] of sets) if (gpu.frame - s.used > 600 || !t && sets.size > 3 /* the one that was not used for longest comes first */) { s.dispose(); sets.delete(k) }
     sets.set(key, t ??= new Targets(gpu, w, h, Q)); t.used = gpu.frame; return t
   }
+  /** For whoever asks for shaders, and only has to know what kinds of pictures they draw on: right after a change of size there are none of the right one. */
+  private kinds(msaa: number, ask: (T: Targets) => void) { const T = new Targets(this.gpu, 2, 2, { ...this.quality, msaa }); try { ask(T) } finally { T.dispose() } }
   /** What draws the depth of the scene once more. */ private second(T: Targets) { const x = this.fx('depth', 1); x.uniforms.fine.value = T.depth; return x }
   /** What runs a shader over a whole target. */
   private pipeOf(x: Shader, on: Canvas, depth = false) { const { gpu } = this, d = gpu.dress(x); return gpu.pipe(d.program(NOBODY, 'solid', on.samples), d.layout, BARE, d.state('solid'), 'triangle-list', false, depth ? on : { ...on, depthFormat: undefined }, 'over') }
@@ -306,13 +308,13 @@ export class Pipeline {
     if (this.unseen) { this.aimed = false; scene.traverseVisible((o: any) => { this.aimed ||= !!(o.isSpotLight || o.isRectAreaLight || o.isDirectionalLight && o.castShadow) }); this.look?.() } const { gpu, goal } = this, { msaa } = this.quality, now = this.unseen, t = gpu.turns, it = now ? undefined : this.turning; if (now) this.turning = undefined
     if (it) { if (!it.there || it.rounds++ < 4 && this.missing(it, scene, cam) /* a material has changed meanwhile, and its shader is still missing for this turn */) return; this.turned(it) }
     let other = msaa !== this.many; for (const k in goal) if ((goal as any)[k] !== (t as any)[k]) other = true
-    if (!other) return; if (now || gpu.patient) { const shine = t.SHINE; Object.assign(t, goal); this.many = msaa; if (now && !gpu.patient) t.SHINE &&= shine; if (!now) this.foretell(this.targets(2, 2), scene, cam); return } // nobody waits for the first picture because of mirrors: their shaders are long. They come behind it, once and for all
+    if (!other) return; if (now || gpu.patient) { const shine = t.SHINE; Object.assign(t, goal); this.many = msaa; if (now && !gpu.patient) t.SHINE &&= shine; if (!now) this.kinds(msaa, (T) => this.foretell(T, scene, cam)); return } // nobody waits for the first picture because of mirrors: their shaders are long. They come behind it, once and for all
     const turn = this.turning = { next: { ...goal }, msaa, calm: msaa === this.many && Object.keys(goal).every((k) => k === 'SHINE' || (goal as any)[k] === (t as any)[k]), there: false, rounds: 0 }; if (!this.missing(turn, scene, cam)) this.turned(turn)
   }
   private turned(it: NonNullable<Pipeline['turning']>) { Object.assign(this.gpu.turns, it.next); if (it.msaa !== this.many) { this.many = it.msaa; this.drop() } this.turning = undefined }
   /** Asks for the shaders of all there is as if a turn had been made already. True if some are still on their way: it turns when they have come. */
   private missing(it: NonNullable<Pipeline['turning']>, scene: Object3D, cam: Camera): boolean {
-    const { gpu } = this, t = gpu.turns, was = { ...t }; Object.assign(t, it.next); gpu.foreseen = true; gpu.idle = it.calm; gpu.begin(); try { this.askAll(this.targets(2, 2, it.msaa) /* only their kinds matter, and right after a change of size there are no others */, scene, cam) } finally { gpu.submit(); gpu.foreseen = gpu.idle = false; Object.assign(t, was) }
+    const { gpu } = this, t = gpu.turns, was = { ...t }; Object.assign(t, it.next); gpu.foreseen = true; gpu.idle = it.calm; gpu.begin(); try { this.kinds(it.msaa, (T) => this.askAll(T, scene, cam)) } finally { gpu.submit(); gpu.foreseen = gpu.idle = false; Object.assign(t, was) }
     const asked = gpu.pending(it.calm); it.there = false; if (asked.length) void Promise.all(asked).then(() => { it.there = true }); return asked.length > 0
   }
   /** While a picture is rehearsed no shader is forced through: what is missing is asked for, and what it would have drawn is left out. */ private rehearsing = false

@@ -8,7 +8,7 @@ export const CSS = `
 .cm-title{display:flex;flex-direction:column;justify-content:center;gap:14u;padding:calc(var(--g-top) + 20u) 20u calc(var(--g-bottom) + 20u) calc(var(--g-left) + 7vw);max-width:46vw;box-sizing:border-box}
 .cm-title h1{font-size:74t;color:#fff1d2;text-shadow:0 4u 0 #0d1230}
 .cm-title h1 *{font-style:normal;font-weight:400;font-size:.56em;color:#ffb648;margin:0 .1em}
-.cm-title p{margin:0 0 6u;color:#d5dcf6;font-size:18t;max-width:24em}
+.cm-title p{margin:0 0 6u;color:#d5dcf6;font-size:18t;max-width:24em;text-wrap:balance}
 .cm-list{display:flex;flex-direction:column;align-items:flex-start;gap:9u}
 .cm-b{border:0;border-radius:14u;background:#fff1d2;padding:11u 20u;font-size:18t!important;min-height:46u;cursor:pointer;box-shadow:0 4u 0 #0d123077;text-align:start}
 .cm-b small{opacity:.7;font-size:14t;margin-inline-start:.5em}
