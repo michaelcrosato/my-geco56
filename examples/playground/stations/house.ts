@@ -17,7 +17,7 @@ const shuts = (y: Yard, d: Door, seconds: number) => { d.on('open', () => y.g.af
 /** Something with a part that a hand moves. what it does happens when the hand is there. */
 const use = (y: Yard, e: Entity, label: string, how: 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'chest' | 'drawer', run: () => void) => { y.g.use(e, { label, how, run }); return e }
 /** A thing that moves: its shape, in one paint, without a shadow, and not drawn for who is far off. */
-const SMALL = { shadow: false, far: 24 } as const, thing = (y: Yard, at: V3, make: (m: Maker) => void, o: PropOptions = {}) => y.model(at, make, { ...SMALL, ...o })
+const SMALL = { shadow: false, far: 16 } as const, thing = (y: Yard, at: V3, make: (m: Maker) => void, o: PropOptions = {}) => y.model(at, make, { ...SMALL, ...o })
 /** A place to use in what is built of blocks: a name, and how big that is. */
 const spot = (y: Yard, name: string, at: V3, size: V3) => y.g.add(new THREE.Object3D(), { pos: y.to(...at), name, data: { $size: size } })
 const ding = (y: Yard, at: Entity, pitch = 1) => y.g.sfx('bell_ding', { at, pitch, volume: 0.6 })
@@ -103,7 +103,7 @@ function handles(y: Yard) {
   balloon.update = (dt) => { const s = balloon.scale.x; if (Math.abs(air - s) > 0.001) balloon.scale.setScalar(s + (air - s) * Math.min(1, dt * 7)); if (!flies) return; flies += dt; balloon.pos.y += dt * (0.8 + flies); balloon.pos.x += Math.sin(flies * 2) * dt * 0.4; if (flies > 5) { flies = 0; air = 0.25; balloon.scale.setScalar(0.05); balloon.pos.set(...y.to(3.8, 1.1, z)) } }
   // The crank hoists a flag; at the top it is let go.
   y.block('stone', [2.2, 0.67, z], [0.24, 1.1, 0.22]).block('chalk', [1.9, 2.6, z - 0.2], [0.09, 5, 0.09], { round: 0.03 }); const crank = thing(y, [2.2, 0.12, z], (m) => m.part('crank', [0, 0.95, 0.13], () => { m.paint('#d6dde4', 'paint'); m.box(0.035, 0.24, 0.03).at(0, 1.05, 0.13); m.paint('#ffc020', 'paint'); m.cylinder(0.024, 0.14).turn(Math.PI / 2).at(0, 1.15, 0.21) }), { name: 'crank', ...none })
-  const flag = thing(y, [1.86, 1.4, z - 0.2], (m) => { m.paint('#e23c28', 'paint'); m.box(0.9, 0.55, 0.03).at(-0.48, 0, 0) }, { name: 'flag', ...none }); let hoist = 0
+  const flag = thing(y, [1.86, 1.4, z - 0.2], (m) => { m.paint('#e23c28', 'paint'); m.box(0.9, 0.55, 0.03).at(-0.48, 0, 0) }, { name: 'flag', far: 40, ...none }); let hoist = 0
   use(y, crank, 'Turn', 'crank', () => { hoist = Math.min(1, hoist + 0.34); if (hoist >= 1) { ding(y, crank, 1.6); g.after(3, () => { hoist = 0 }) } }); flag.update = (dt) => { flag.pos.y += clamp(1.4 + hoist * 3.2 - flag.pos.y, -4 * dt, 1.3 * dt); flag.yaw = Math.sin(g.time * 2.1) * 0.12 }
   // The lever lets a ball fly.
   const arm = lever(y, [0.2, 0.12, z]); use(y, arm, 'Pull', 'lever', () => { const b = g.ball({ pos: y.to(-0.5, 0.9, z - 0.7), r: 0.15, mat: '#ffc020', body: 'dynamic', ...SMALL }); b.vel.set(0, 9.5, -1.2); g.after(7, () => { b.remove() }); g.sfx('cartoon_pop_1', { at: arm, volume: 0.7 }) })
@@ -120,14 +120,14 @@ function handles(y: Yard) {
 /** Things of three sizes, and tins that stand up again. */
 function tins(y: Yard) {
   const { g } = y, home = (e: Prop, seconds = 9) => { const at = e.pos.clone(); let t = 0; e.update = (dt) => { t = e.pos.distanceTo(at) > 0.4 ? t + dt : 0; if (t > seconds && e.body?.colliders[0]?.isEnabled()) { t = 0; e.vel.set(0, 0, 0); e.pos.copy(at); e.quat.identity(); e._snap() } }; return e }, loose = { body: 'dynamic', ...SMALL } as const
-  const ball = home(g.ball({ pos: y.to(2.4, 0.15, 0.8), r: 0.15, mat: '#ffc020', mass: 3, ...loose })), box = home(g.box({ pos: y.to(0.7, 0.26, 0.8), size: 0.5, mat: 'planks_oak', mass: 12, ...loose })), big = home(g.box({ pos: y.to(-1.2, 0.45, 0.8), size: [0.9, 0.9, 0.7], mat: 'planks_oak', mass: 24, ...loose })); for (const e of [ball, box, big]) g.carry(e, { throw: 9 })
+  const ball = home(g.ball({ pos: y.to(2.4, 0.15, 0.8), r: 0.15, mat: '#ffc020', mass: 3, ...loose })), box = home(g.box({ pos: y.to(0.7, 0.26, 0.8), size: 1, scale: 0.5, mat: 'planks_oak', mass: 12, ...loose })), big = home(g.box({ pos: y.to(-1.2, 0.45, 0.8), size: 1, scale: 0.88, mat: 'planks_oak', mass: 24, ...loose })); for (const e of [ball, box, big]) g.carry(e, { throw: 9 })
   y.block('oak', [2.4, 0.92, -2.4], [2, 0.1, 0.6]); for (const s of [-1, 1]) y.block('oak', [2.4 + s * 0.85, 0.44, -2.4], [0.12, 0.88, 0.5])
   for (const [x, up] of [[-0.34, 0], [0, 0], [0.34, 0], [-0.17, 1], [0.17, 1], [0, 2]]) home(g.cylinder({ pos: y.to(2.4 + x, 1.12 + up * 0.302, -2.4), size: [0.26, 0.3, 0.26], mat: '#e23c28', mass: 0.4, ...loose }), 4)
 }
 
 /** A crate, a sack, and a gate that a weight on the plate holds open. */
 function crates(y: Yard) {
-  const { g } = y, crate = g.box({ pos: y.to(0, 0.5, 0.6), size: 1, mat: 'planks_oak', body: 'dynamic', mass: 60, far: 40 }); thing(y, [1.9, 0, -0.4], (m) => { m.paint('#c9a873', 'paint'); m.box(0.7, 0.4, 1, 0.16).at(0, 0.2, 0); m.box(0.24, 0.14, 0.2, 0.05).at(0, 0.24, 0.56) }, { body: 'dynamic', mass: 45, name: 'sack' })
+  const { g } = y, crate = g.box({ pos: y.to(0, 0.5, 0.6), size: 1, mat: 'planks_oak', body: 'dynamic', mass: 60, ...SMALL }); thing(y, [1.9, 0, -0.4], (m) => { m.paint('#c9a873', 'paint'); m.box(0.7, 0.4, 1, 0.16).at(0, 0.2, 0); m.box(0.24, 0.14, 0.2, 0.05).at(0, 0.24, 0.56) }, { body: 'dynamic', mass: 45, name: 'sack' })
   y.block('stone', [0, 0.02, -3.2], [1.5, 0.04, 1.5]).block('push', [0, 0.045, -3.2], [1.2, 0.05, 1.2]); const [px, , pz] = y.to(0, 0, -3.2), gate = thing(y, [-1.9, 0, -3.2], (m) => { m.paint('#4a4d55', 'paint'); for (let i = -3; i <= 3; i++) m.cylinder(0.028, 2).at(0, 1, i * 0.24); for (const up of [0.4, 1.7]) m.box(0.07, 0.08, 1.6).at(0, up, 0) }, { name: 'gate', body: 'kinematic' }); for (const s of [-1, 1]) y.block('rubble', [-1.9, 1.1, -3.2 + s * 1.1], [0.4, 2.2, 0.5])
   // The gate sinks while the crate is on its plate. Pushed away for good the crate comes back.
   const at = crate.pos.clone(); let on = false, far = 0
