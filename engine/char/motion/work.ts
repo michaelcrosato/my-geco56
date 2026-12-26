@@ -6,7 +6,7 @@ import { clamp, yawOf } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Door } from '../../world/level/doors'
 import { Prop } from '../../world/props'
-import type { Body } from './body'
+import { handsOf, type Body } from './body'
 import { clearOf, gripPlace, guess, spotOn, type How, type Spot } from './knobs'
 import type { Grip, LimbName, V3 } from './move'
 
@@ -17,10 +17,10 @@ const SOON = 0.3, TRY = 0.7, WAY = [0.13, 0.34, 0.24]
 export interface Use { how?: How; /** The game has said how: then the part under his hands moves by itself. Else the game moves it, and they follow. */ own?: boolean; /** Where hands go, seen from the thing. */ grip?: readonly number[]; label?: string; /** It takes as long as the button is held. */ long?: boolean; run?(): void }
 
 export class Work {
-  readonly how: How; /** Where his hands go: found anew from where he is until they set out. */ spot!: Spot
+  readonly how: How; /** Where his hands go: found anew from where he is until they set out. A seat has none. */ spot!: Spot
   /** Seconds since the press, and when his hands set out for it. */ t = 0; out = -1; /** How long they are on their way. */ way = 0.16; /** Metres over the ground from which they get there: how near one comes to it. */ near = 0; /** Seconds that he has stood before it. */ still = 0
   /** Of what takes a while: how far it has come, 0 to 1, and the step on which the button was last held. */ got = 0; held = -1
-  /** Has it done what it does? */ over = false; /** The hands that he has on it. */ readonly limbs: LimbName[] = []
+  /** Has it done what it does? */ over = false; /** Share of his speed that it leaves to his legs, if that is not what its move says. */ legs?: number; /** The hands that he has on it. */ readonly limbs: LimbName[] = []
   /** The part that moves under his hands, if the game says how it is worked, and how it stood. */ private part?: { ob: Object3D; q: Quaternion; p: Vector3 }; private readonly turned = new Quaternion()
   constructor(readonly e: Entity, readonly o: Use = {}) { this.how = o.how ?? guess(e, o.label) }
   does() { if (!this.over) { this.over = true; this.o.run?.() } }
@@ -28,7 +28,7 @@ export class Work {
   /** Moves the part under his hands, 0 to 1 of its way; a lever that is down goes up again. */
   moves(k: number) {
     const { spot: S, e } = this; if (!this.o.own || !S.part || !S.by || !S.axis) return; let P = this.part
-    if (!P) { void e.object; const ob = S.part.object; if (!ob) return; const rest = (ob.userData.rest ??= { q: ob.quaternion.clone(), p: ob.position.clone(), on: false }) as { q: Quaternion; p: Vector3; on: boolean }; P = this.part = { ob, q: rest.q, p: rest.p }; this.back = rest.on && !/^(button|valve|crank|key|pump)$/.test(this.how); rest.on = !this.back }
+    if (!P) { const ob = e.object.getObjectByName(S.part.name); if (!ob) return; const rest = (ob.userData.rest ??= { q: ob.quaternion.clone(), p: ob.position.clone(), on: false }) as { q: Quaternion; p: Vector3; on: boolean }; P = this.part = { ob, q: rest.q, p: rest.p }; this.back = rest.on && !/^(button|valve|crank|key|pump)$/.test(this.how); rest.on = !this.back }
     const x = this.back ? 1 - k : k; if (S.slides) P.ob.position.copy(P.p).addScaledVector(S.axis, S.by * x); else P.ob.quaternion.copy(this.turned.setFromAxisAngle(S.axis, S.by * x)).multiply(P.q)
   }
   /** His hands let go of it, though the thing goes on. */ lets(b: Body) { if (this.limbs.length) { b.drop(); this.limbs.length = 0 } }
@@ -81,7 +81,7 @@ export function onIt(b: Body, first: string): boolean | '' {
 }
 /** His hands take hold: one, or both if it needs them and both are free. */
 export function grasp(b: Body, w: Work, way = w.way) {
-  const { left, right, both } = w.spot; w.limbs.length = 0; if (both && b.free + (b.busy ? 1 : 0) > 1 && !b.load) { b.hold('handL', left, way); b.hold('handR', right, way); w.limbs.push('handL', 'handR'); return }
+  const { left, right, both } = w.spot; w.limbs.length = 0; if (both && !b.load && handsOf(b.body.x.m) < 1) { b.hold('handL', left, way); b.hold('handR', right, way); w.limbs.push('handL', 'handR'); return }
   const l = both ? undefined : handFor(b, left), limb = l ?? handFor(b, right); if (!limb) return; b.hold(limb, limb === 'handL' ? left : right, way); w.limbs.push(limb); b.now.side = limb === 'handL' ? 0 : 1
 }
 /** Is it something of our own making, that opens and shuts by itself? */

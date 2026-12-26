@@ -11,6 +11,7 @@ import { clamp, damp, lerp, smooth, wrapAngle } from '../../core/math'
 import type { Cue, Hold } from './cue'
 import { stepsAt } from './drive'
 import { GAITS } from './gaits'
+import { knobDrawn } from './grips'
 import type { Care } from './halves'
 import type { Grip, LimbName, V3 } from './move'
 import type { BodyPose } from './pose'
@@ -34,7 +35,7 @@ const put = (to: V3, v: V3) => { to.x = v.x; to.y = v.y; to.z = v.z }
 const _m = new Matrix4(), _n = new Matrix4(), _q = new Quaternion(), _r = new Quaternion(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _e = new Vector3(), _f = new Vector3(), _h = new Vector3()
 const by = (v: Vector3, m: Matrix4, place: boolean) => { const e = m.elements, { x, y, z } = v, w = place ? 1 : 0; return v.set(e[0] * x + e[4] * y + e[8] * z + e[12] * w, e[1] * x + e[5] * y + e[9] * z + e[13] * w, e[2] * x + e[6] * y + e[10] * z + e[14] * w) }
 /** From the space of what a grip is on to the world, as it is drawn on this frame. Nothing: it is in the world already. */
-function drawn(g: Grip): Matrix4 | null { const h = g.host; if (!h) return null; if ('matrix' in h) return _m.fromArray(h.matrix(true)); h._ob.updateWorldMatrix(true, false); return h._ob.matrixWorld }
+function drawn(g: Grip): Matrix4 | null { const h = g.host; if (!h) return null; if ('matrix' in h) return _m.fromArray(knobDrawn(h)); h._ob.updateWorldMatrix(true, false); return h._ob.matrixWorld }
 const out = (g: Grip, m: Matrix4 | null, v: Vector3, place: boolean) => { if (!m) return v; const h = g.host!; if (!('matrix' in h)) v.divide(h.scale); return by(v, m, place) }
 const into = (g: Grip, m: Matrix4 | null, v: Vector3, place: boolean) => { if (!m) return v; by(v, _n.copy(m).invert(), place); const h = g.host!; return 'matrix' in h ? v : v.multiply(h.scale) }
 /** Where a grip is in the world on this frame. For rules: gripPlace in knobs.ts. */
@@ -171,7 +172,7 @@ export class Limbs {
     const { m, turn, feet } = this; m.fromArray(p.at).decompose(this.at, turn, _a); this.s = _a.y; this.undo.copy(m).invert(); _a.copy(AHEAD).applyQuaternion(turn); this.yaw = Math.atan2(_a.x, _a.z); this.k = this.leg * this.s / 0.876
     if (care > 1) { this.blank = true; for (const f of feet) this.lie(f, p, now.floor.out); return }
     const v = flat(now.vel.x, now.vel.z), n = now.tick - this.tick; if (n) { const d = (now.phase - this.last + 1) % 1 * 60 / n; this.pace = n > 0 && n < 8 && d > 0 && d < 4 ? d : stepsAt(v, 1.78 * this.k) / 2; this.last = now.phase; this.tick = now.tick; this.stood = n === 1 && !blank ? this.stands : now.pos.y; this.stands = now.pos.y }
-    this.slow = v < 2 * this.k; this.phase = (now.phase - (1 - alpha) * this.pace / 60 + 1) % 1; this.falls = p.gait?.ahead; this.stand = p.gait?.stand ?? down(v / Math.sqrt(this.k))
+    this.slow = v < 2 * this.k && !now.body.move.hands /* a move that needs them has bent down for it already */; this.phase = (now.phase - (1 - alpha) * this.pace / 60 + 1) % 1; this.falls = p.gait?.ahead; this.stand = p.gait?.stand ?? down(v / Math.sqrt(this.k))
     const mode = on !== 'ground' ? FREE : now.body.move.look.feet === 'free' ? SLIDE : now.going ? GAIT : v > (feet[0].mode === SLIDE ? 0.6 : 1.2) * this.k ? SLIDE : STAND, [L, R] = feet; { const y = lerp(this.stood, this.stands, alpha), low = on === 'ground' && Math.abs(y - this.at.y) < 0.5 * Math.max(1, this.k) ? y - this.at.y : 0; this.root.copy(this.at).setY(this.at.y + low); const w = 20, e = Math.exp(-w * dt), to = mode === GAIT ? low : 0, d = this.sunk - to, q = this.sinks + w * d; this.sunk = to + (d + q * dt) * e; this.sinks = (this.sinks - w * q * dt) * e }
     const n0 = now.floor.out; this.hill = -(n0.x * now.vel.x + n0.z * now.vel.z) / Math.max(0.3, n0.y); if (mode !== GAIT) this.steep = 0
     // Uphill his feet come down further ahead of him, downhill nearer: so both legs reach.

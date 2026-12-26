@@ -9,6 +9,9 @@ import type { Body } from '../body'
 import { TwistKnob, type How } from '../knobs'
 import { later, type Grip, type HeroJob, type MoveLook, type MoveSet } from '../move'
 import { comes, onIt, runOf, Work } from '../work'
+import { before, crates } from './crates'
+import { seats } from './seats'
+import { works } from './works'
 
 /** Whatever else he wants to do he does at once: hands that only use something let go. */
 export const LIGHT = { world: 0, hit: 0, dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0, stick: 0 } as const
@@ -32,8 +35,8 @@ const heave = (b: Body, kind: string, power: number) => { const y = b.yaw; b.jol
 
 export const hands: MoveSet = {
   // ---- whatever g.use offers ----
-  use: { of: 'go', like: 'stand', say: text`[use] beside a thing: he does it in the way that thing needs.`, starts: { use: ['ground', 'hold', 'water'] }, hands: 1, legs: 1, cut: LIGHT, when: (b: Body) => b.target ? undefined : 'there is nothing to use within reach',
-    begin: (b: Body) => { const w = new Work(b.target!, { run: runOf(b, b.target!) }); b.found = w; b.becomes(w.how) }, step: () => '', look: {} },
+  use: { of: 'go', like: 'stand', say: text`[use] beside a thing: he does it in the way that thing needs.`, starts: { use: ['ground', 'air', 'hold', 'water'] }, legs: 1, cut: LIGHT, when: (b: Body) => b.target || b.load || b.on === 'ground' && b.e.skills.hands && before(b) ? undefined : 'there is nothing to use within reach',
+    begin: (b: Body) => { if (!b.target) { if (!b.load) b.found = before(b); b.becomes(b.load ? 'toss' : 'pull'); return } const w = new Work(b.target!, { run: runOf(b, b.target!) }); b.found = w; b.becomes(w.how) }, step: () => '', look: {} },
   touch: on('touch', text`[use] on anything else: a hand on it.`, { on: 0.2 }),
   button: on('button', text`[use] at a button.`, { press: 0.1, back: 0.12 }, (b, w) => { if (b.at('press')) heave(b, 'press', 0.6); w.moves(b.beat === 'press' ? b.u : 1 - b.u) }),
   lever: on('lever', text`[use] at a lever.`, { pull: 0.26, rest: 0.08 }, (b, w) => { if (b.at('pull')) heave(b, 'pull', 0.8); w.moves(b.beat === 'pull' ? smooth(0, 1, b.u) : 1) }),
@@ -62,7 +65,13 @@ export const hands: MoveSet = {
   // ---- doors ----
   // By itself, or with the button: his hand is on the leaf as he comes, and that keeps ahead of him.
   door: { of: 'go', like: 'run', say: text`Run at a door. If it does not open by itself: [use].`, starts: { use: 'ground' }, hands: 1, legs: 1, beats: { reach: 0.14, push: 0.5, rest: 0.3 }, cut: LIGHT, when: (b: Body) => finds('door')(b) ?? ('latch' in (b.found as Work).e || (b.found as Work).o.run ? undefined : 'it is no door'), begin: takes, step: through, end: leaves, look: {} },
-  set_down: later, push: later, burst: later,
+  // ---- what is carried (char/carry.ts) ----
+  lift: { of: 'go', like: 'stand', say: text`[use] at something loose: small things in one hand, big ones over the head.`, hands: 1, legs: 0.35, beats: { reach: 0.2, up: 0.1 }, cut: { ...LIGHT, use: false }, when: finds('lift'), begin: (b: Body) => { takes(b); if (!b.work!.spot.both) b.work!.legs = 0.8 }, step: (b: Body) => onIt(b, 'up') === '' ? '' : undefined, end: leaves, look: {} },
+  set_down: { of: 'go', like: 'stand', say: text`[use] again while you stand.`, starts: { use: 'ground' }, legs: 0.2, beats: { down: 0.34, rest: 0.08 }, when: (b: Body) => !b.load ? 'he carries nothing' : b.pad.push < 0.15 && b.speed < 0.6 || !b.load.throwable ? undefined : 'he goes: it is thrown',
+    begin: (b: Body) => { b.load!.down(0.34); heave(b, 'press', 0.4) }, step: (b: Body) => { if (!b.load) return ''; if (b.at('rest')) b.load.lets() }, look: {} },
+  toss: { of: 'go', like: 'stand', say: text`[use] again while you go: it is thrown.`, legs: 0.9, beats: { wind: 0.13, go: 0.09, rest: 0.16 }, when: (b: Body) => b.load ? undefined : 'he carries nothing',
+    begin: (b: Body) => { b.load!.winds(0.13); heave(b, 'back', 1) }, step: (b: Body) => { if (b.at('go')) { b.load?.swings(0.09); heave(b, 'throw', 1) } if (b.at('rest')) b.load?.throws() }, look: {} },
+  ...crates, ...seats, ...works, burst: later,
 }
 /** Through a door. What has no hinges goes by itself; the hand is on it as long as it can be. */
 function through(b: Body): string | void {

@@ -4719,6 +4719,11 @@
      "doc": "Where this flight ends, or the pull over an edge: in how many seconds, how high, how fast he falls then."
     },
     {
+     "name": "load",
+     "sig": "load: Load",
+     "doc": "What he carries: it is drawn where his chest takes it (char/carry.ts)."
+    },
+    {
      "name": "look",
      "sig": "look: V3",
      "doc": "What he looks at."
@@ -4752,6 +4757,11 @@
      "name": "roof",
      "sig": "roof: number",
      "doc": "How low it is over him and just ahead: metres over his feet. Infinity where he does not have to mind his head."
+    },
+    {
+     "name": "seat",
+     "sig": "seat: { up: number; back: number; aside: number; lies: number; turn: number }",
+     "doc": "Of moves with hips: 'seat': where his hips are on it, seen from his feet: metres over them, behind them and to his left; how far behind while he lies, and how far he is turned then."
     },
     {
      "name": "steps",
@@ -10349,6 +10359,97 @@
    ],
    "up": "ChartNote"
   },
+  "Load": {
+   "file": "engine/char/carry.ts",
+   "doc": "What somebody has in his hands, or in one of them.",
+   "members": [
+    {
+     "name": "b",
+     "sig": "b: Body",
+     "doc": ""
+    },
+    {
+     "name": "bear",
+     "sig": "bear(p: Pose, breast: Vector3, alpha: number)",
+     "doc": "Draws it where his chest takes it, before his hands go to it. breast: where that is when he stands."
+    },
+    {
+     "name": "down",
+     "sig": "down(seconds: number)",
+     "doc": "Sends it to the floor before him, or onto what stands there."
+    },
+    {
+     "name": "e",
+     "sig": "e: Entity",
+     "doc": ""
+    },
+    {
+     "name": "goes",
+     "sig": "goes(to: Vector3, seconds: number, on?: number)",
+     "doc": "Sends it on its way there; seconds. on: how much it goes along with him then."
+    },
+    {
+     "name": "hold",
+     "sig": "hold: 'one' | 'front' | 'over'",
+     "doc": ""
+    },
+    {
+     "name": "holds",
+     "sig": "holds: Partial<Record<LimbName, Hold>>",
+     "doc": ""
+    },
+    {
+     "name": "home",
+     "sig": "home(to?: Vector3): Vector3",
+     "doc": "Where it is carried, seen from him."
+    },
+    {
+     "name": "lets",
+     "sig": "lets(v?: Vector3)",
+     "doc": "It leaves his hands, at this speed."
+    },
+    {
+     "name": "limbs",
+     "sig": "limbs: LimbName[]",
+     "doc": ""
+    },
+    {
+     "name": "lost",
+     "sig": "lost: boolean",
+     "doc": "Does he let go of it by himself: did it break, does he swim, roll or hang?"
+    },
+    {
+     "name": "size",
+     "sig": "size: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "step",
+     "sig": "step()",
+     "doc": "One step, when he has gone his way."
+    },
+    {
+     "name": "swings",
+     "sig": "swings(seconds: number)",
+     "doc": ""
+    },
+    {
+     "name": "throwable",
+     "sig": "throwable: boolean",
+     "doc": ""
+    },
+    {
+     "name": "throws",
+     "sig": "throws()",
+     "doc": "Flat out of his hands and up a little, and on with him."
+    },
+    {
+     "name": "winds",
+     "sig": "winds(seconds: number)",
+     "doc": "Back over his shoulder, or up behind his head; then ahead with all his weight."
+    }
+   ]
+  },
   "LoadingNews": {
    "file": "engine/core/board.ts",
    "doc": "What the event 'geco-loading' on #geco tells a loading screen of your own, as its detail.",
@@ -11049,8 +11150,8 @@
     },
     {
      "name": "hips",
-     "sig": "hips: 'clip' | 'level' | 'way' | number",
-     "doc": "level: without the height and travel recorded in it. way: as high over the place where he ends up as they were then. A number: as recorded, but so many metres higher for somebody 1.78 m tall, or lower below 0."
+     "sig": "hips: 'clip' | 'level' | 'way' | 'seat' | number",
+     "doc": "level: without the height and travel recorded in it. way: as high over the place where he ends up as they were then. A number: as recorded, but so many metres higher for somebody 1.78 m tall, or lower below 0. seat: down on what he sits or lies on (Cue.seat)."
     },
     {
      "name": "join",
@@ -21834,6 +21935,11 @@
      "type": "string",
      "optional": true,
      "doc": "Said on the prompt. Default 'Lift'."
+    },
+    "hold": {
+     "type": "'front' | 'one' | 'over'",
+     "optional": true,
+     "doc": "How people carry it: in 'one' hand, before them ('front') or 'over' their head. Default by its size."
     },
     "throw": {
      "type": "number",
@@ -35971,7 +36077,7 @@
      "doc": "Cells wide and deep, 1 to 3."
     },
     "lay": {
-     "type": "'line' | 'one' | 'area'",
+     "type": "'one' | 'line' | 'area'",
      "optional": true,
      "doc": "How it is laid: one at a time, a line (roads, walls, pipes) or a rectangle (fields, homes, trees)."
     },
@@ -37854,7 +37960,7 @@
    "doc": ""
   },
   "BattleShape": {
-   "is": "'blast' | 'chain' | 'cone' | 'line' | 'around' | 'one'",
+   "is": "'blast' | 'one' | 'chain' | 'cone' | 'line' | 'around'",
    "doc": ""
   },
   "BattleSide": {
@@ -38058,7 +38164,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'swing' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'jet' | 'pulse' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'swing' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'jet' | 'pulse' | 'dig' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -38106,7 +38212,7 @@
    "doc": ""
   },
   "How": {
-   "is": "'key' | 'plate' | 'button' | 'touch' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'talk' | 'sit' | 'push'",
+   "is": "'key' | 'plate' | 'plant' | 'mine' | 'button' | 'lie' | 'touch' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'pluck' | 'eat' | 'drink' | 'give'",
    "doc": "How hands work a thing; each is a move of that name (sets/hands.ts). What a game does not say is guessed from the thing and from the words on its prompt."
   },
   "HubGenre": {
@@ -38198,7 +38304,7 @@
    "doc": ""
   },
   "NetNews": {
-   "is": "'in' | 'out' | 'left' | 'stop' | 'start' | 'join' | 'change' | 'leave' | 'wait' | 'host' | 'live' | 'differ' | 'over'",
+   "is": "'in' | 'out' | 'left' | 'stop' | 'start' | 'over' | 'join' | 'change' | 'leave' | 'wait' | 'host' | 'live' | 'differ'",
    "doc": "News: 'change' something to show, 'in' and 'out' the room, 'join' and 'leave' the game, 'wait' for the next scene, 'host' has changed, 'start', 'stop', 'live' after catching up, 'differ', 'over' with a reason in g.net.why, 'left'."
   },
   "NetStatus": {
@@ -38230,11 +38336,11 @@
    "doc": ""
   },
   "Palm": {
-   "is": "'fist' | 'bar' | 'flat' | 'hook' | 'clip' | 'loose'",
+   "is": "'fist' | 'bar' | 'flat' | 'point' | 'hook' | 'clip' | 'loose'",
    "doc": ""
   },
   "PerilKind": {
-   "is": "'laser' | 'fan' | 'cannon' | 'sweeper' | 'hammer' | 'spinner'",
+   "is": "'laser' | 'fan' | 'cannon' | 'hammer' | 'sweeper' | 'spinner'",
    "doc": ""
   },
   "PickupShape": {

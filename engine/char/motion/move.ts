@@ -11,7 +11,7 @@ export interface V3 { x: number; y: number; z: number }
 /** Left, right. */
 export type Side = 0 | 1
 export type LimbName = 'handL' | 'handR' | 'footL' | 'footR'
-export type Palm = 'loose' | 'flat' | 'hook' | 'bar' | 'fist' | 'clip'
+export type Palm = 'loose' | 'flat' | 'hook' | 'bar' | 'fist' | 'point' | 'clip'
 
 // ---- places on things ----
 /** Something with a place of its own on a pooled thing: the latch of a door leaf, a lever. */
@@ -119,7 +119,7 @@ export interface MoveLook {
   /** A pose by hand from stances.ts, alone or over the clip for the parts it names. */ stance?: string
   part?: 'all' | 'arms' | 'arm' | 'legs' | 'head'
   /** Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn. */ side?: 'foot' | 'hand' | 'wall' | 'turn'
-  /** level: without the height and travel recorded in it. way: as high over the place where he ends up as they were then. A number: as recorded, but so many metres higher for somebody 1.78 m tall, or lower below 0. */ hips?: 'clip' | 'level' | 'way' | number
+  /** level: without the height and travel recorded in it. way: as high over the place where he ends up as they were then. A number: as recorded, but so many metres higher for somebody 1.78 m tall, or lower below 0. seat: down on what he sits or lies on (Cue.seat). */ hips?: 'clip' | 'level' | 'way' | 'seat' | number
   /** Whole turns by formula, done after a share of the flight. */ turn?: { axis: 'x' | 'y' | 'z'; rounds: number; by?: number }
   tilt?(c: Cue, out: V3): void
   feet?: 'hold' | 'free'; palm?: Palm; face?: string

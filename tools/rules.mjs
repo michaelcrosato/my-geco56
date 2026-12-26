@@ -13,7 +13,7 @@ import { ROOT } from './build.mjs'
 const LOOKS = new RegExp(`^engine/(${[
   'gpu/', 'render/', 'audio/', 'ui/', 'input/', 'net/', 'generated/', 'fx/', 'core/(loading|device|save|assets|time)[.]ts',
   'kit/(cues|dread|view|arms|sheet|plan|inside)[.]ts', // marks and sounds of danger, dizziness, the hands before the eyes, paper, the inside of a hiding place
-  'kit/garage/', 'kit/(rhythm|race|battle)/hud[.]ts', 'kit/town/display[.]ts', 'char/(veil|perch)[.]ts', 'char/motion/(show-today|clips|gaits|stances|pose|join|poser|limbs|springs|habits)[.]ts', 'world/sky/(weather|heavens)[.]ts', 'world/level/(fit|mesh|doors)[.]ts',
+  'kit/garage/', 'kit/(rhythm|race|battle)/hud[.]ts', 'kit/town/display[.]ts', 'char/(veil|perch)[.]ts', 'char/motion/(show-today|clips|gaits|stances|pose|join|poser|limbs|grips|springs|habits)[.]ts', 'world/sky/(weather|heavens)[.]ts', 'world/level/(fit|mesh|doors)[.]ts',
 ].join('|')})`)
 /** In the motion system a file is either a look or a rule: whatever LOOKS does not name there is one, with every function in it. */
 const MOTION = /^engine\/char\/motion\//, isLook = (file) => MOTION.test(file) && LOOKS.test(file), isRule = (file) => MOTION.test(file) && !LOOKS.test(file)
@@ -28,6 +28,7 @@ export const MAY = {
   'char/motion/poser.ts moment': 'a record of its own, of the moment between two steps that it draws', 'char/motion/poser.ts earlier': 'the same',
   'char/character.ts _move look:count': 'today\'s mix of loops counts in steps; nothing comes back',
   'char/character.ts new': 'measures the model before anything moves', 'char/character.ts hands': 'measures a pose of its own', 'char/character.ts part': 'the place of a hand, for effects', 'char/character.ts possess': 'the view it has just been given, alike everywhere',
+  'char/motion/knobs.ts shapeOf': 'measures a thing as it was made', 'char/motion/knobs.ts tipOf': 'the same', 'char/motion/knobs.ts over': 'the same',
   'char/anim.ts new': 'measures the skeleton at rest', 'char/creature-draw.ts ahead': 'makes shaders ready ahead', 'char/hero.ts *': 'measures the model before anything moves', 'char/lively.ts new': 'measures the model before anything moves', 'char/skills.ts new': 'an option of the game, no camera', 'physics/physics.ts shapesOf': 'the shape of a model, measured from its own middle',
   // fights and fear
   'kit/combat.ts sceneStart': 'how red the picture gets', 'kit/combat.ts respawn': 'turns the own camera', 'kit/deeds.ts deedsStart': 'a count and a cross on the display, and a shake', 'kit/deeds.ts wounded': 'where a wound is painted', 'kit/falls.ts tick': 'whose camera cuts', 'kit/point.ts restore': 'turns the own camera',

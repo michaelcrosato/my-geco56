@@ -3,10 +3,8 @@
 // machine whatever pictures have moved since. While it is drawn the place goes with the part that it is on.
 import { Box3, Matrix4, Quaternion, Vector3, type BufferAttribute, type Mesh, type Object3D } from 'three'
 import type { Entity } from '../../core/entity'
-import { wrapAngle } from '../../core/math'
 import { Prop } from '../../world/props'
 import type { Character } from '../character'
-import { gripDrawn, wayDrawn } from './limbs'
 import type { Grip, Knob, V3 } from './move'
 
 const _m = new Matrix4(), _q = new Quaternion(), _v = new Vector3()
@@ -31,12 +29,13 @@ function inside(e: Entity | undefined, v: Vector3, place: boolean) { if (!e) ret
 
 // ---- how a thing is worked ----
 /** How hands work a thing; each is a move of that name (sets/hands.ts). What a game does not say is guessed from the thing and from the words on its prompt. */
-export type How = 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'key' | 'cord' | 'plate' | 'door' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'touch' | 'talk' | 'sit' | 'push'
+export type How = 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'key' | 'cord' | 'plate' | 'door' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'touch' | 'talk' | 'sit' | 'push' | 'lift' | 'lie' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give'
 /** What the words on a prompt say, the first that fits. 'open' depends on the thing. */
 const SAYS: readonly (readonly [RegExp, How | 'open'])[] = [
   [/\b(talk|speak|ask|greet|chat|trade|buy|sell|shop|hire|pay|bribe)\b/, 'talk'], [/\bknock\b/, 'knock'], [/\b(unlock|key)\b/, 'key'], [/\b(valve|tap|wheel)\b/, 'valve'], [/\b(crank|winch|wind)\b/, 'crank'], [/\bpump\b/, 'pump'], [/\b(bell|cord|rope|chain|curtain)\b/, 'cord'], [/\b(lever|pull)\b/, 'lever'],
-  [/\b(drawer|cupboard|cabinet|locker|fridge|wardrobe)\b/, 'drawer'], [/\b(chest|lid|coffin|safe)\b/, 'chest'], [/\b(door|gate|hatch|enter|leave|exit)\b/, 'door'], [/\b(press|button|call|ring|start|activate|switch|power|turn (on|off)|code|play)\b/, 'button'], [/\b(sit|rest)\b/, 'sit'],
-  [/\b(read|note|letter|book|map|sign|look|examine|inspect|study)\b/, 'read'], [/\b(take|pick|grab|collect|loot|gather|get|steal|harvest|catch)\b/, 'take'], [/\b(put|place|drop|insert|fit|plug|load|hang|set|give|feed|fill|pour)\b/, 'put'], [/\bopen\b/, 'open'],
+  [/\b(drawer|cupboard|cabinet|locker|fridge|wardrobe)\b/, 'drawer'], [/\b(chest|lid|coffin|safe)\b/, 'chest'], [/\b(door|gate|hatch|enter|leave|exit)\b/, 'door'], [/\b(press|button|call|ring|start|activate|switch|power|turn (on|off)|code|play)\b/, 'button'], [/\b(sleep|lie|nap|to bed)\b/, 'lie'], [/\b(sit|rest)\b/, 'sit'], [/\b(kneel|pray)\b/, 'kneel'], [/\blean\b/, 'lean'],
+  [/\b(read|note|letter|book|map|sign|look|examine|inspect|study)\b/, 'read'], [/\b(take|pick|grab|collect|loot|gather|get|steal|catch)\b/, 'take'], [/\b(harvest|pluck|reap)\b/, 'pluck'], [/\b(chop|fell|split)\b/, 'chop'], [/\bmine\b/, 'mine'], [/\b(dig|bury|shovel)\b/, 'dig'], [/\b(hammer|forge|nail)\b/, 'hammer'], [/\b(sweep|mop|rake)\b/, 'sweep'], [/\bwater\b/, 'pour'], [/\b(plant|sow)\b/, 'plant'], [/\b(eat|bite)\b/, 'eat'], [/\bdrink\b/, 'drink'],
+  [/\b(put|place|drop|insert|fit|plug|load|hang|set|give|feed|fill|pour)\b/, 'put'], [/\bopen\b/, 'open'],
   [/\b(cook|stir|work|repair|fix|mend|build|forge|brew|craft|mix|clean|wash|search|dig|chop|mine|plant|water|heal|help|free|untie|tie|cut|saw|light|kindle|relight|burn|charge)\b/, 'work'],
 ]
 /** Parts of a model by the names that they have, for each way of working it, and the way they speak for by themselves. */
@@ -57,6 +56,22 @@ function shapeOf(e: Entity): Shape {
   root.traverse((o) => { if (!o.name || o === root || /_lod\d$/.test(o.name) || !Object.values(PARTS).some((r) => r.test(o.name.toLowerCase()))) return; const back = new Matrix4().copy(o.matrixWorld).invert(), b = over(o, back, new Box3()); if (!b.isEmpty()) pieces.set(o.name, { box: b, rest: new Matrix4().multiplyMatrices(undo, o.matrixWorld), tip: tipOf(o, back) }) })
   shapes.set(e, s = { box, pieces }); if (key) alike.set(key, s); return s
 }
+/** How big it is, in metres and its own axes, seen from its origin. */
+export const boxOf = (e: Entity): Box3 => shapeOf(e).box
+/** Where one sits or lies on a thing, as it was made: the middle of its seat, how big that is, and which way whoever sits there looks: away from its back, or 0 if it has none and every side will do. */
+export interface Seat { at: Vector3; wide: Vector3; out: Vector3 }
+const seats = new WeakMap<Shape, Seat>()
+export function seatOf(e: Entity): Seat {
+  const s = shapeOf(e); let S = seats.get(s); if (S) return S; const { box } = s, size = box.getSize(new Vector3()), top = Math.min(0.85, size.y), flat = new Map<number, { a: number; x: number; z: number; y: number; box: Box3 }>(), high: Vector3[] = [], p = e instanceof Prop ? e : undefined, a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3()
+  if (p) { const root = p._made(); root.position.set(0, 0, 0); root.quaternion.identity(); root.scale.copy(e.scale); root.updateMatrixWorld(true); root.traverse((o) => {
+    const g = (o as Mesh).geometry, P = g?.attributes.position; if (!P || /_lod\d$/.test(o.name)) return; const count = g.index?.count ?? P.count, at = (i: number, v: Vector3) => v.fromBufferAttribute(P as BufferAttribute, g.index ? g.index.getX(i) : i).applyMatrix4(o.matrixWorld)
+    for (let i = 0; i + 2 < count; i += 3) { at(i, a); at(i + 1, b); at(i + 2, c); n.subVectors(b, a).cross(_v.subVectors(c, a)); const area = n.length() / 2, y = (a.y + b.y + c.y) / 3 - box.min.y; if (y > 0.18 && y <= top && n.y > 1.6 * area) { const k = Math.round(y / 0.05), f = flat.get(k) ?? { a: 0, x: 0, z: 0, y: 0, box: new Box3() }; f.a += area; f.x += (a.x + b.x + c.x) / 3 * area; f.z += (a.z + b.z + c.z) / 3 * area; f.y += (y + box.min.y) * area; f.box.expandByPoint(a).expandByPoint(b).expandByPoint(c); flat.set(k, f) } high.push(a.clone()) }
+  }) }
+  let best: { a: number; x: number; z: number; y: number; box: Box3 } | undefined; for (const f of flat.values()) if (!best || f.a > best.a * 1.15) best = f
+  const at = best ? new Vector3(best.x / best.a, best.y / best.a, best.z / best.a) : box.getCenter(new Vector3()).setY(box.min.y + top), wide = (best?.box ?? box).getSize(new Vector3()), back = new Vector3(); let k = 0; for (const v of high) if (v.y > at.y + 0.2) { back.add(v); k++ }
+  const out = new Vector3(); if (k > 5) { back.divideScalar(k).sub(at); if (Math.abs(back.x) / wide.x > 0.22 || Math.abs(back.z) / wide.z > 0.22) { if (Math.abs(back.x) / wide.x > Math.abs(back.z) / wide.z) out.x = -Math.sign(back.x); else out.z = -Math.sign(back.z) } }
+  seats.set(s, S = { at, wide, out }); return S
+}
 /** The far end of a part: the middle of what lies there. */
 function tipOf(o: Object3D, back: Matrix4) {
   const all: Vector3[] = []; let far = 0; o.traverse((x) => { const a = (x as Mesh).geometry?.attributes.position; if (!a) return; const m = new Matrix4().multiplyMatrices(back, x.matrixWorld), every = Math.max(1, Math.floor(a.count / 600)); for (let i = 0; i < a.count; i += every) { const v = new Vector3().fromBufferAttribute(a as BufferAttribute, i).applyMatrix4(m); all.push(v); far = Math.max(far, v.length()) } })
@@ -70,43 +85,38 @@ const pieceFor = (s: Shape, how: How): string | undefined => { for (const r of [
 
 /** How a thing is worked, if the game does not say: by the words on its prompt, else by what it is called, else by the parts it has. */
 export function guess(e: Entity, label = ''): How {
-  const said = label.toLowerCase(), called = `${e.name} ${[...e.tags].join(' ')}`.toLowerCase().replace(/[_\d]+/g, ' '), by = (text: string) => SAYS.find(([r]) => r.test(text))?.[1], one = by(said); if (e.actor) return one === 'talk' || !one || one === 'open' ? 'talk' : one === 'take' || one === 'work' || one === 'put' ? one : 'touch'
+  const said = label.toLowerCase(), called = `${e.name} ${[...e.tags].join(' ')}`.toLowerCase().replace(/[_\d]+/g, ' '), by = (text: string) => SAYS.find(([r]) => r.test(text))?.[1], one = by(said); if (e.actor) return /\b(give|hand|feed)\b/.test(said) ? 'give' : one === 'talk' || !one || one === 'open' ? 'talk' : one === 'take' || one === 'work' || one === 'put' ? one : 'touch'
   if (one && one !== 'open' && !(one === 'lever' && /\bpull\b/.test(said) && !/lever/.test(said))) return one; const { pieces } = shapeOf(e); for (const [how, r] of Object.entries(PARTS)) for (const n of pieces.keys()) if (r.test(n.toLowerCase())) return how as How
   const two = by(called); return two && two !== 'open' && two !== 'talk' ? two : one === 'open' ? /box|crate|barrel|bag|sack/.test(called) ? 'chest' : 'touch' : one ?? 'touch'
 }
 
-/** A part of a thing as a place: it goes where the picture has it; for the rules it stands as it was made, turned and moved with the thing. */
+/** A part of a thing as a place. For the rules it stands as it was made, turned and moved with the thing; the picture has it where it is by now (grips.ts). */
 export class PartKnob implements Knob {
-  private ob?: Object3D; protected readonly m = new Matrix4()
-  constructor(readonly e: Entity, readonly name: string, protected readonly rest: Matrix4) {}
-  /** The part itself, once it stands by itself in the scene. Until something moves it a batch may draw it. */ get object(): Object3D | undefined { let o = this.ob; for (; o; o = o.parent!) if (o === this.e._ob) return this.ob; return this.ob = this.e._ob.getObjectByName(this.name) }
-  matrix(drawn: boolean): ArrayLike<number> {
-    const { e, m, rest } = this, ob = drawn && this.name ? this.object : undefined; if (ob) { ob.updateWorldMatrix(true, false); return m.copy(ob.matrixWorld).elements }
-    if (drawn) { e._ob.updateWorldMatrix(true, false); _s.setFromMatrixScale(e._ob.matrixWorld); return m.copy(e._ob.matrixWorld).scale(_s.set(1 / _s.x, 1 / _s.y, 1 / _s.z)).multiply(rest).elements } m.copy(rest); for (let x: Entity | undefined = e; x; x = x.parent) m.premultiply(_m.compose(x.pos, x.quat, ONE)); return m.elements
-  }
+  protected readonly m = new Matrix4()
+  constructor(readonly e: Entity, readonly name: string, /** From the space of the part to that of the thing. */ readonly rest: Matrix4) {}
+  matrix(_drawn: boolean): ArrayLike<number> { const { m } = this; m.copy(this.rest); for (let x: Entity | undefined = this.e; x; x = x.parent) m.premultiply(_m.compose(x.pos, x.quat, ONE)); return m.elements }
 }
-/** A hand on the rim of a wheel. As that turns the hand goes with it, until it is far from where it lies well: then it comes back over the rim, while the other one holds. */
+/** A hand on the rim of a wheel. As that turns the hand goes with it, until it is far from where it lies well: then it comes back over the rim, while the other one holds (grips.ts). */
 export class RimKnob extends PartKnob {
-  /** Where it holds the wheel, in radians on it. */ private on = NaN; private from = 0; private t = 1; private last = NaN; mate?: RimKnob; private readonly turned = new Matrix4()
+  mate?: RimKnob
   /** hub, out and r: the middle of the wheel, which way it faces, and how far the rim is from there, in the space of the part. home: where the hand lies well, in radians to the left of up, seen from him. */
-  constructor(e: Entity, name: string, rest: Matrix4, private readonly hub: Vector3, private readonly out: Vector3, private readonly r: number, private readonly home: number) { super(e, name, rest) }
-  override matrix(drawn: boolean): ArrayLike<number> {
-    // Up and left as he sees them, in the world: so that is where the hand lies however the wheel is turned.
-    const m = _m2.fromArray(super.matrix(drawn)), hub = _a.copy(this.hub).applyMatrix4(m), n = _b.copy(this.out).transformDirection(m), up = _c.set(0, 1, 0).addScaledVector(n, -n.y); if (up.lengthSq() < 0.01) up.set(0, 0, 1).addScaledVector(n, -n.z); up.normalize(); const left = _d.crossVectors(n, up), scale = _s.setFromMatrixColumn(m, 0).length()
-    let at = this.home, lift = 0; if (drawn) {
-      // How the wheel is turned: a mark on it, seen from its middle.
-      const mark = _e.set(Math.abs(this.out.x) < 0.7 ? 1 : 0, Math.abs(this.out.x) < 0.7 ? 0 : 1, 0).transformDirection(m), spin = Math.atan2(mark.dot(left), mark.dot(up)), { clock, alpha } = this.e.g, now = (clock.tick + alpha) / 60, dt = this.last === this.last ? Math.min(0.1, Math.max(0, now - this.last)) : 0; this.last = now; if (this.on !== this.on) this.on = this.home - spin
-      const off = wrapAngle(this.on + spin - this.home); if (this.t >= 1 && Math.abs(off) > 0.75 && !(this.mate && this.mate.t < 1)) { this.t = 0; this.from = off } if (this.t < 1) { this.t = Math.min(1, this.t + dt / 0.18); const k = this.t * this.t * (3 - 2 * this.t); at = this.home + this.from * (1 - k) - Math.sign(this.from) * 0.55 * k; lift = 4 * k * (1 - k) * 0.06; this.on = at - spin } else at = this.home + off
-    }
-    // z out of the wheel, x along its rim.
-    const c = Math.cos(at), s = Math.sin(at), spoke = _e.copy(up).multiplyScalar(c).addScaledVector(left, s), rim = _f.copy(left).multiplyScalar(c).addScaledVector(up, -s); return this.turned.makeBasis(rim, _g.crossVectors(n, rim), n).setPosition(hub.addScaledVector(spoke, this.r * scale + lift * 0.4).addScaledVector(n, 0.02 + lift)).elements
+  constructor(e: Entity, name: string, rest: Matrix4, readonly hub: Vector3, readonly out: Vector3, readonly r: number, readonly home: number) { super(e, name, rest) }
+  override matrix(drawn: boolean): ArrayLike<number> { return this.rim(_m2.fromArray(super.matrix(drawn)), this.home, 0, this.m) }
+  /** The place on it at an angle, lifted off it by so much, for a wheel that is there. z points out of the wheel, x runs along its rim. */
+  rim(at: Matrix4, angle: number, lift: number, to: Matrix4): number[] {
+    const { n, up, left } = this.sides(at), c = Math.cos(angle), s = Math.sin(angle), spoke = _e.copy(up).multiplyScalar(c).addScaledVector(left, s), rim = _f.copy(left).multiplyScalar(c).addScaledVector(up, -s), far = this.r * _s.setFromMatrixColumn(at, 0).length() + lift * 0.4
+    return to.makeBasis(rim, _g.crossVectors(n, rim), n).setPosition(_a.copy(this.hub).applyMatrix4(at).addScaledVector(spoke, far).addScaledVector(n, 0.02 + lift)).elements
   }
+  /** Out of it, up and left as he sees it in the world: so that is where the hand lies however the wheel is turned. */
+  sides(at: Matrix4) { const n = _b.copy(this.out).transformDirection(at), up = _c.set(0, 1, 0).addScaledVector(n, -n.y); if (up.lengthSq() < 0.01) up.set(0, 0, 1).addScaledVector(n, -n.z); up.normalize(); return { n, up, left: _d.crossVectors(n, up) } }
+  /** How far it is turned, by a mark on it. */ spin(at: Matrix4) { const { up, left } = this.sides(at), x = Math.abs(this.out.x) < 0.7, mark = _e.set(x ? 1 : 0, x ? 0 : 1, 0).transformDirection(at); return Math.atan2(mark.dot(left), mark.dot(up)) }
 }
 /** The hand on something small that it turns: a key, a knob. */
 export class TwistKnob implements Knob {
   private readonly m = new Matrix4(); /** Radians to the right that it has been turned. */ turn = 0
-  constructor(readonly e: Entity, private readonly on: Grip) {}
-  matrix(drawn: boolean): ArrayLike<number> { const at = _a, out = _b; if (drawn) { gripDrawn(this.on, at); wayDrawn(this.on, this.on.out, out) } else { gripPlace(this.on, at); gripWay(this.on, this.on.out, out) } const z = out.normalize(), x = _c.set(0, 1, 0).cross(z); if (x.lengthSq() < 0.01) x.set(1, 0, 0); x.normalize().applyAxisAngle(z, -this.turn); return this.m.makeBasis(x, _d.crossVectors(z, x), z).setPosition(at).elements }
+  constructor(readonly e: Entity, readonly on: Grip) {}
+  matrix(_drawn: boolean): ArrayLike<number> { return this.at(gripPlace(this.on, _a), gripWay(this.on, this.on.out, _b)) }
+  at(place: Vector3, out: Vector3): number[] { const z = out.normalize(), x = _c.set(0, 1, 0).cross(z); if (x.lengthSq() < 0.01) x.set(1, 0, 0); x.normalize().applyAxisAngle(z, -this.turn); return this.m.makeBasis(x, _d.crossVectors(z, x), z).setPosition(place).elements }
 }
 const ONE = new Vector3(1, 1, 1), _m2 = new Matrix4(), _s = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _e = new Vector3(), _f = new Vector3(), _g = new Vector3()
 
@@ -152,6 +162,11 @@ export function spotOn(e: Entity, how: How, him: Vector3, feet: number, tall: nu
   // The thing itself: on top of what is low, else on the side where he stands, at the height of his hands.
   const reach = how === 'knock' ? feet + tall : how === 'cord' ? feet + 1.2 * tall : high, n = side(), low = box.max.y < feet + 0.88 * tall, at = new Vector3(Math.min(box.max.x, Math.max(box.min.x, him.x)), Math.min(box.max.y - 0.03, Math.max(box.min.y + 0.03, reach)), Math.min(box.max.z, Math.max(box.min.z, him.z)))
   if (how === 'plate') return one(grip(e, 'flat', new Vector3(mid.x, box.max.y, mid.z), UP)); if (how === 'lever' || how === 'pump' || how === 'cord') return one(grip(e, 'bar', new Vector3(mid.x, Math.min(box.max.y - 0.06, reach), mid.z), n, UP))
+  if (how === 'lift') {
+    // By its sides, near him and under the middle, the lower the bigger it is; what is small in one hand, from below.
+    const l = new Vector3(-n.z, 0, n.x), w = Math.abs(l.dot(size)) / 2, deep = Math.abs(n.dot(size)) / 2, y = Math.max(box.min.y + Math.min(0.06, size.y / 3), box.min.y + Math.min(0.42, 0.4 * size.y)), z = Math.max(0, deep - 0.13); if (Math.max(size.x, size.y, size.z) < 0.36) return one(grip(e, 'flat', new Vector3(mid.x, box.min.y + 0.01, mid.z), UP.clone().negate()))
+    const at = (k: number) => grip(e, 'flat', new Vector3(mid.x, y, mid.z).addScaledVector(l, k * w).addScaledVector(n, z), l.clone().multiplyScalar(k)); return { left: at(1), right: at(-1), both: true }
+  }
   if (how === 'chest' || how === 'work' || (how === 'take' || how === 'put') && Math.min(size.x, size.z) > 0.28) {
     // Both hands, side by side as he stands before it: on its rim, or on its sides if it is no wider than that.
     const l = new Vector3(n.z, 0, -n.x).negate(), w = Math.abs(l.dot(size)), small = w < 0.55, x = small ? w / 2 : 0.2, edge = new Vector3(mid.x, low ? box.max.y - (small ? Math.min(0.12, size.y / 2) : 0) : at.y, mid.z).addScaledVector(n, 0.5 * Math.abs(n.dot(size)) * (low ? 0.6 : 1)), out = (k: number) => small ? l.clone().multiplyScalar(k) : low ? UP.clone() : n.clone(); return { left: grip(e, 'flat', edge.clone().addScaledVector(l, x), out(1)), right: grip(e, 'flat', edge.clone().addScaledVector(l, -x), out(-1)), both: true }

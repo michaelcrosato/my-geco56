@@ -14,7 +14,7 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   },
   roll: { ground: ['dive', 'roll'], air: ['breakfall', 'dive'], down: ['roll_aside', 'roll'] },
   crouch: { ground: ['slide', 'lower', 'crouch'], air: ['pound'], hold: ['let_go'], water: ['sink'] },
-  use: { ground: ['set_down', 'door', 'use'], hold: ['use'], water: ['use'] },
+  use: { ground: ['set_down', 'door', 'use'], air: ['use' /* what he carries is thrown */], hold: ['use'], water: ['use'] },
   attack: { ground: ['finish', 'charge', 'dash_cut', 'rising_cut', 'cut'], air: ['plunge', 'air_cut'] },
   // The world may start a move only if that is quicker than not doing it, or if the stick asks for it. All else it wants is a habit.
   world: {
