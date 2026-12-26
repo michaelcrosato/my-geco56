@@ -76,7 +76,7 @@ export class Build {
   readonly hip = new Vector3(); readonly size: BodyPose['size']; /** How high the balls of the feet are when he stands, and the ankles. */ readonly toe: number; readonly ankle: number
   /** Bodies of the same build have the same one. */ readonly kind: string
   /** Metres that 1 in a table is worth for the hips of this body: clips tell tenths of a millimetre for one of the family's own size. */ readonly unit: number
-  private readonly egg: Float32Array
+  /** How thick he is about the joints of THICK: eggsOf(). */ private readonly egg: Float32Array
   /** How each bone is turned at rest, and the turn of what carries it, undone. */ private readonly rest = new Float32Array(N * 4); private readonly undo = new Float32Array(N * 4)
   /** From metres to the numbers of what carries the hips. */ private readonly into = new Matrix4()
   constructor(rig: Rig, find: (bone: number) => Object3D | undefined, root: Object3D, round: number, skin?: Object3D) {
