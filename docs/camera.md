@@ -14,7 +14,7 @@ g.camera.look([12, 8, 12], [0, 1, 0], 40)                                    // 
 | side | side-scrollers | `tall` as above; looks ahead by speed (`lead 2.4`), stays calm in jumps up to `slack 1.9` m, `bounds: [left, bottom, right, top]` of what may be seen |
 | rail | corridors, bends | `path: [[0, 0], [0, 40], [30, 60]]` the hero's way; behind it, or `from: 'left'` for a side-scroller round corners |
 | chase | vehicles | widens with speed |
-| group | several players on one screen | pass a list: `g.camera.follow(g.players.map((p) => p.entity!), 'group')` |
+| group | several players on one screen | pass a list: `g.camera.follow(g.players.map((p) => p.entity!), 'group')`. Whatever is in it stays in the picture: a ball, a landmark behind the arena too |
 | orbit | menus, showpieces | `spin 0.12` |
 | fixed | security cameras | stays, turns to the target |
 
