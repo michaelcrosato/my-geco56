@@ -3,7 +3,7 @@
 
 ```ts
 g.hud.bar('health', hero)                                  // or { value, max, icon, color, segments }
-g.hud.count('coins', { value: () => coins, icon: 'coin' })
+g.hud.count('coins', () => coins)                          // its icon goes by its name; or { value, max, icon, label }
 g.hud.goal('Find the *miller*', { at: miller })             // leads there: docs missions; { of: 'mill', done: (m) => m.data.turns } marks what is left, 1 / 3
 g.hud.hint('[jump] twice to glide')                         // a lesson: goes once jump was used, or { done: () => glided }
 g.win({ stars: 3, stats: { Coins: 40 }, best: { Time: g.time } })   // or g.lose({ text })

@@ -25676,7 +25676,7 @@
     "icon": {
      "type": "string",
      "optional": true,
-     "doc": ""
+     "doc": "A picture before it: './geco find icon shield' lists names."
     },
     "color": {
      "type": "string",
@@ -25736,7 +25736,7 @@
     "icon": {
      "type": "string",
      "optional": true,
-     "doc": ""
+     "doc": "Its picture. Default: the one called like the counter, as with count('coins', …) or 'keys', 'lives', 'kills'; '' for none."
     },
     "color": {
      "type": "string",
