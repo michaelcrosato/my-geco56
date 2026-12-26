@@ -325,8 +325,10 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
   let out = vec4f(color, s.alpha);
 #endif
 #if A2C
-  // so many of the four samples of a pixel as the surface covers, turned from pixel to pixel
-  let n = u32(clamp(s.alpha, 0.0, 1.0) * 4.0 + 0.999 * dots(px)); if (n == 0u) { discard; } let turnBy = u32(px.x + 2.0 * px.y) & 3u; let full = (1u << min(n, 4u)) - 1u; return Out(out, ((full << turnBy) | (full >> (4u - turnBy))) & 15u);
+  // So many of the four samples of a pixel as the surface covers, others from pixel to pixel; and others for every way a surface faces: leaves that lie one behind the other fill each other's gaps, where the
+  // sky would shine through a whole crown if they all left the same samples open. Hardly anything counts as nothing and nearly all as all, so that a crown has no fringe of single dots.
+  let way = vec3i(round(spot.slope / max(length(spot.slope), 1e-20) * 3.0)) + 3; let own = u32(way.x * 5 + way.y * 11 + way.z * 23) + v.id * 7u;
+  let n = u32(clamp(s.alpha * 1.25 - 0.125, 0.0, 1.0) * 4.0 + 0.999 * dots(px + vec2f(vec2u(own * 13u, own * 29u) & vec2u(255u)))); if (n == 0u) { discard; } let turnBy = (u32(px.x + 2.0 * px.y) + own) & 3u; let full = (1u << min(n, 4u)) - 1u; return Out(out, ((full << turnBy) | (full >> (4u - turnBy))) & 15u);
 #else
   return out;
 #endif
