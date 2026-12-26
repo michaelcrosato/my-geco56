@@ -133,7 +133,7 @@ export class Rest {
   private async go(who: Entity, p: Player, alone: boolean): Promise<boolean> {
     const { g, others } = this, id = await g.menu({ title: t`Where to?` /* menu: a list of places with camp fires */, items: others.map((r) => ({ id: r.name, label: r.name, icon: 'campfire' })), ...(alone ? {} : { player: p }) }), to = others.find((r) => r.name === id); if (!to) return false
     const wake = dusk(g, p, DARK); await g.wait(DARK + 0.1); for (const [i, q] of g.players.entries()) { const e = q.entity as any; if (!e?.alive || q !== p && !alone) continue; const a = i * 0.9 + 0.4, x = to.entity.pos.x + Math.sin(a) * 1.7, z = to.entity.pos.z + Math.cos(a) * 1.7; e.pos.set(x, (g.nav?.floor([x, to.entity.pos.y, z], 2)?.y ?? to.entity.pos.y) + 0.02, z); e.vel.set(0, 0, 0); e.face(to.entity); e._snap(); q.camera.cut() }
-    await g.wait(0.1); wake(); return true
+    to.keep(who, true); await g.wait(0.1); wake(); return true
   }
 }
 
