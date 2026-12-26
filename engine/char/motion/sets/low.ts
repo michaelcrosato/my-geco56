@@ -22,7 +22,7 @@ export const low: MoveSet = {
   // Sideways between two walls: the stick takes him on and back again, and at either end he is himself.
   squeeze: { of: 'low', like: 'walk', say: text`Push into a gap that is too narrow for your shoulders.`, starts: { world: 'ground' }, tall: 1, hands: 2, stride: 0.27, nums: { pace: 1.5 }, cut: { dash: false, jump: false, roll: false, crouch: false, world: false }, then: { left: 'fall' },
     when: (b: Body) => {
-      if (b.pad.push < 0.3 || !b.m.wall || b.speed > 0.4 * b.e.speed) return 'nothing is in his way'; if (b.since('squeeze') < 0.4) return 'he has just come out'; b.span = b.around.slot(b.pad.way, _a, b.to); return b.span ? undefined : 'there is no gap'
+      if (b.plane) return 'seen from the side there is no way round'; if (b.pad.push < 0.3 || !b.m.wall || b.speed > 0.4 * b.e.speed) return 'nothing is in his way'; if (b.since('squeeze') < 0.4) return 'he has just come out'; b.span = b.around.slot(b.pad.way, _a, b.to); return b.span ? undefined : 'there is no gap'
     },
     begin: (b: Body) => { b.along.copy(_a); b.thin(b.span / 2 - 0.03); if (!b.e.strafe) b.yaw = yawOf(_a.x, _a.z) + (b.phase < 0.5 ? -1 : 1) * Math.PI / 2; b.grip = undefined; b.mark = 0 },
     step: (b: Body) => {
@@ -35,7 +35,7 @@ export const low: MoveSet = {
     look: { face: 'effort', stance: 'squeeze', palm: 'flat', feet: 'free', join: 0.22 } },
   // With his back to the wall along a ledge on which nobody can walk. Pull away from the wall and he steps off it.
   sidle: { of: 'low', like: 'walk', say: text`Along a wall, over a drop, where the ground is too narrow to walk on. [jump], or pull away from the wall, and you are off it.`, starts: { world: 'ground' }, tall: 1, hands: 2, stride: 0.27, nums: { pace: 1.35, wide: 0.5 }, cut: { dash: 0, jump: 0, crouch: 0, roll: false, world: false }, then: { left: 'fall' },
-    when: (b: Body) => { if (b.since('sidle') < 0.5) return 'he has just left it'; const w = b.around.shelf(b.n.wide); return !w ? 'the ground is wide enough' : off(b, w.out) > 0.4 ? 'the stick points away from the wall' : undefined },
+    when: (b: Body) => { if (b.plane) return 'seen from the side there is no way round'; if (b.since('sidle') < 0.5) return 'he has just left it'; const w = b.around.shelf(b.n.wide); return !w ? 'the ground is wide enough' : off(b, w.out) > 0.4 ? 'the stick points away from the wall' : undefined },
     begin: (b: Body) => { const { out } = b.around.shelf(b.n.wide)!, v = b.vel; b.out.set(out.x, 0, out.z); const s = Math.sign(v.x * out.z - v.z * out.x) || 1; b.along.set(out.z * s, 0, -out.x * s); b.thin(0.085 * b.h); if (!b.e.strafe) b.yaw = yawOf(out.x, out.z); b.stick = 0 },
     step: (b: Body) => {
       const { vel: v, pos: p, pad, out: n } = b, w = b.around.shelf(b.n.wide + 0.14); if (!w && b.around.wide(b.broad)) return 'go'; if (w) n.set(w.out.x, 0, w.out.z); b.stick = off(b, n) > 0.55 ? b.stick + STEP : 0; if (b.stick > 0.2) { v.x = n.x * 1.6; v.z = n.z * 1.6; return 'go' }

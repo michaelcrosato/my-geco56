@@ -17,9 +17,9 @@ function blocked(b: Body) {
   const { pos: p, vel: v, pad } = b, w = pad.push > 0.2 ? yawOf(pad.way.x, pad.way.z) : b.yaw, long = NOSE * b.h / 1.78, h = b.around.cast(p.x, p.y - 0.08, p.z, Math.sin(w), 0, Math.cos(w), long + 0.4); b.mark = 9; if (!h || Math.abs(h.normal.y) > 0.5) return false
   b.out.set(h.normal.x, 0, h.normal.z).normalize(); b.mark = h.timeOfImpact; const into = -(v.x * b.out.x + v.z * b.out.z), most = Math.max(0, (b.mark - long) * 6); if (into > most) { v.x += b.out.x * (into - most); v.z += b.out.z * (into - most) } return b.mark < long + 0.12
 }
-/** Towards the stick at most this fast, m/s: speed is gathered slowly and goes slowly, and the stream takes him along. */
+/** Towards the stick at most this fast, m/s: speed is gathered slowly and goes slowly, and the stream takes him along. pull, drag: m/s² of somebody who runs 5.5 m/s. */
 function strokes(b: Body, most: number, pull: number, drag: number) {
-  const { e, pad, vel: v } = b, still = e.rooted > 0, want = still ? 0 : pad.push * most, x = pad.way.x * want - v.x, z = pad.way.z * want - v.z, d = Math.hypot(x, z), a = Math.min(d, (want > 0.05 ? pull : drag) * STEP); b.asked = want; if (d > 1e-6) { v.x += x / d * a; v.z += z / d * a }
+  const { e, pad, vel: v } = b, still = e.rooted > 0, want = still ? 0 : pad.push * most, x = pad.way.x * want - v.x, z = pad.way.z * want - v.z, d = Math.hypot(x, z), a = Math.min(d, (want > 0.05 ? pull : drag) * e.speed / 5.5 * STEP); b.asked = want; if (d > 1e-6) { v.x += x / d * a; v.z += z / d * a }
   // Whoever comes in faster than anybody swims is slowed down by the water itself.
   const s = b.speed; if (s > most) { const k = Math.max(most, s - 0.3 * s * s * STEP) / s; v.x *= k; v.z *= k }
   if (!e.strafe && want > 0.05) b.yaw += clamp(angleTo(b.yaw, yawOf(pad.way.x, pad.way.z)), -4.5 * STEP, 4.5 * STEP)

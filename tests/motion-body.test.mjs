@@ -112,7 +112,8 @@ test('poses by hand fit a woman, a goblin and a knight: hands and feet are where
     const { pose: p, body } = h._look, { size } = body, q = new Note([]), what = `${h.modelName}, ${name}${beat && ':' + beat} at ${u}`; q.body.beat = beat; q.body.t = u; q.vel.y = 6 - 12 * u; q.landing = { t: 0.02, y: 0, speed: 6 }
     const lay = (mirrored) => { const o = new Posture().begin(mirrored); STANCES[name](o, size, q, u); strike(p, o, true); p.stand(); return [o, Float32Array.from(p.P), Float32Array.from(p.G)] }, [twin, M] = lay(true), [o, P, G] = lay(false)
     for (let i = 0; i < 22; i++) { assert.ok([0, 1, 2].every((j) => Number.isFinite(P[i * 3 + j])) && Math.abs(Math.hypot(...G.subarray(i * 4, i * 4 + 4)) - 1) < 1e-3, what); const m = place(M, other(i)); assert.ok(far([-m[0], m[1], m[2]], place(P, i)) < 2e-3, `${what}: joint ${i} in the mirror is ${(far([-m[0], m[1], m[2]], place(P, i)) * 100).toFixed(1)} cm off`) } assert.equal(twin.part, o.part)
-    // Hands are fields 4 and 5 of a posture, feet 8 and 9: a limb is there, or stretched towards it.
+    // Hands are fields 4 and 5 of a posture, feet 8 and 9: a limb is there, or stretched towards it, before all of him is turned over (18).
+    if (o.set[18]) { o.set[18] = 0; strike(p, o, true); p.stand(); P.set(p.P) }
     for (const [k, a, up] of [[4, B.armL, 0], [5, B.armR, 0], [8, B.thighL, body.ankle], [9, B.thighR, body.ankle]]) if (o.set[k]) { const to = [o.v[k * 3], o.v[k * 3 + 1] + up, o.v[k * 3 + 2]], A = place(P, a), E = place(P, a + 2), long = far(A, place(P, a + 1)) + far(place(P, a + 1), E), off = far(E, to); assert.ok(off < 0.012 || far(A, to) > long * 0.99 && off < 0.35 * size.hip, `${what}: limb ${k} is ${(off * 100).toFixed(1)} cm from its place`) }
     if (/skid|rail|push/.test(name)) for (const i of [B.toeL, B.toeR]) assert.ok(P[i * 3 + 1] > body.toe - 0.035 * size.hip, `${what}: a foot is ${((body.toe - P[i * 3 + 1]) * 100).toFixed(1)} cm under the ground`)
   }
