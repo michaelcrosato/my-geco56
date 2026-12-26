@@ -18,13 +18,13 @@ import { Round } from './motion/join'
 import { Runner } from './motion/runner'
 import type { SkillsToday } from './motion/skills-today'
 import { gearOf, ruled, Skills, type HeroOptions } from './skills'
-import { loadsOf, makeCarry, makeLadder, makeRail, makeUpdraft, Rope, showGlider, showStrap, stepLoads, type CarryOptions, type LadderOptions, type RailOptions, type RopeOptions, type UpdraftOptions } from './gear'
+import { loadsOf, makeBar, makeBars, makeCarry, makeLadder, makePole, makeRail, makeUpdraft, Rope, showGlider, showStrap, stepLoads, type BarOptions, type BarsOptions, type CarryOptions, type LadderOptions, type PoleOptions, type RailOptions, type RopeOptions, type UpdraftOptions } from './gear'
 import { clearDrops, dropShadows } from './drop'
 import { makeRun, runsOf, type Run, type RunOptions } from './run'
 export { Rope } from './gear'
 export { Run, clockText } from './run'
 export { Skills } from './skills'
-export type { CarryOptions, LadderOptions, RailOptions, RopeOptions, UpdraftOptions } from './gear'
+export type { BarOptions, BarsOptions, CarryOptions, LadderOptions, PoleOptions, RailOptions, RopeOptions, UpdraftOptions } from './gear'
 export type { RunOptions, RunResult } from './run'
 export type { Doing, HeroOptions, Skill, SkillsOptions } from './skills'
 
@@ -135,6 +135,12 @@ declare module '../game' {
     ladder(o: LadderOptions): Entity
     /** A rope to swing on: jump at it, push with the swing, jump off. */
     rope(o: RopeOptions): Rope
+    /** An upright pole: jump at it, climb, go round it, slide down, stand on its top. */
+    pole(o: PoleOptions): Entity
+    /** A ladder overhead, from one end to the other: jump up to it and go along it hand over hand. */
+    bars(from: Place, to: Place, o?: BarsOptions): Entity
+    /** One bar to swing round: jump at it, push with the swing, and jump off at the right moment. */
+    bar(o: BarOptions): Entity
     /** A rail to grind along, or with hang a line to slide down on. Land on it, and jump off at any time. */
     rail(points: Place[], o?: RailOptions): Entity
     /** Rising air that lifts gliders. */
@@ -149,10 +155,11 @@ export const heroPlugin: Plugin = {
   name: 'hero', order: 6,
   install(g) {
     g._hero = (o, real, where) => { const size = o.tall ? new Box3().setFromObject(real()).getSize(new Vector3()).y : 0; return g._make(() => new Hero(g, size ? { ...o, scale: o.tall! / size } : o, real, where)) }
-    g.ladder = (o) => makeLadder(g, check(o, 'LadderOptions', 'g.ladder')); g.rope = (o) => { check(o, 'RopeOptions', 'g.rope'); const h = o.h ?? 5, r = new Rope(g, o, h); gearOf(g).climb.push({ e: r, kind: 'rope', h, out: new Vector3(0, 0, 1), w: 0.2, swing: r.swing, at: (s, out) => r.at(s, out) }); return r }
+    g.ladder = (o) => makeLadder(g, check(o, 'LadderOptions', 'g.ladder')); g.rope = (o) => { check(o, 'RopeOptions', 'g.rope'); const h = o.h ?? 5, r = new Rope(g, o, h); gearOf(g).climb.push({ e: r, kind: 'rope', h, out: new Vector3(0, 0, 1), w: 0.2, swing: r.swing, line: r.line, at: (s, out) => r.at(s, out) }); return r }
+    g.pole = (o) => makePole(g, check(o, 'PoleOptions', 'g.pole')); g.bars = (from, to, o = {}) => makeBars(g, from, to, check(o, 'BarsOptions', 'g.bars')); g.bar = (o) => makeBar(g, check(o, 'BarOptions', 'g.bar'))
     g.rail = (points, o = {}) => makeRail(g, points, check(o, 'RailOptions', 'g.rail')); g.updraft = (o) => makeUpdraft(g, check(o, 'UpdraftOptions', 'g.updraft')); g.carry = (e, o = {}) => makeCarry(g, e, check(o, 'CarryOptions', 'g.carry')); g.run = (who, o = {}) => makeRun(g, who, check(o, 'RunOptions', 'g.run'))
   },
-  sceneStart(g) { clearDrops(g); const x = gearOf(g); x.climb.length = x.rails.length = 0; loadsOf(g).length = runsOf(g).length = 0 },
+  sceneStart(g) { clearDrops(g); const x = gearOf(g); x.climb.length = x.rails.length = x.bars.length = 0; loadsOf(g).length = runsOf(g).length = 0 },
   postTick(g, dt) { if (loadsOf(g).length) stepLoads(g, dt); for (const r of runsOf(g)) r.tick(dt) },
   frame(g, dt) { if (!g.paused) dropShadows(g); for (const p of g.players) if (p.entity && (p.entity as any).skills?.glide && (p.entity instanceof Character || (p.entity as Hero).skills.glider && p.entity instanceof Hero)) showGlider(g, p.entity, g.paused ? 0 : dt); for (const p of g.players) if ((p.entity as any)?._strap) showStrap(g, p.entity); for (const r of runsOf(g)) r.frame(g.paused ? 0 : dt) },
 }
