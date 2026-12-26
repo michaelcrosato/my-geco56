@@ -73,7 +73,7 @@ export async function openPlay(built, o = {}) {
   }
   /** Problems whose place is in the script itself say so. */
   const problems = s.problems; s.problems = async () => [...await problems(), ...drawing(s.complaints)].map((p) => { const at = script && p.stack?.includes(script.nr) ? places(built, script, p) : {}; return at.script ? { ...p, text: `${p.text.split('\n  At:')[0].replace(/^PAGE ERROR /, '')}\n  At: ${at.game ? `${at.game}\n  Called at: ` : ''}${at.script}` } : p })
-  /** Is there anything to see in its pictures? */ s.sees = o.sees !== false && !o.blind || s.gpu !== 'software'
+  /** Is there anything to see in its pictures? */ s.sees = !o.blind && (o.sees !== false || s.gpu !== 'software')
   s.shoot = async (label) => { if (!s.dead) shots.push({ png: await s.page.screenshot(), label }) }
   /** What the game has used of what is packed is written down, for ./geco build. */
   const close = s.close; s.close = async () => { if (!s.dead) keepUsed(built, await s.page.evaluate(() => [...window.__geco.g.assets.used]).catch(() => [])); return close() }
