@@ -182,8 +182,8 @@ class World extends Scenery {
   }
   /** Running water is heard from its banks. */
   private murmur() {
-    const say = (name: string, x: number, y: number, z: number, o: object) => { try { (this.g as any).sfx?.(name, { at: [x, y, z], loop: true, bus: 'ambience', ...o }) } catch { /* this build has no such sound */ } }, lava = this.def.water === 'lava'; let run = 15
-    this.land.river?.forEach((p, i, l) => { if (i) run += Math.hypot(p.x - l[i - 1].x, p.z - l[i - 1].z); if (run < 30 || !this.inside(p.x, p.z)) return; run = 0; say(lava ? 'fire' : 'river', p.x, this.levels!, p.z, { range: 26, volume: 0.6, pitch: lava ? 0.5 : 1 }) })
+    const say = (name: string, x: number, y: number, z: number, o: object) => { try { (this.g as any).sfx?.(name, { at: [x, y, z], loop: true, bus: 'ambience', ...o }) } catch { /* this build has no such sound */ } }
+    if (this.land.river) this.sea?.sounds(this.land.river.filter((p) => this.inside(p.x, p.z)).map(({ x, z }) => ({ x, z })), this.land.o.river!.width)
     for (const m of this.landmarks) if (m.name === 'waterfall') say('river', m.x, this.height(m.x, m.z) + 3, m.z, { range: 48, volume: 1.3, pitch: 0.75 })
   }
   /** What footsteps sound like: the ground, unless someone stands on a thing above it. */
