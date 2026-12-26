@@ -771,6 +771,8 @@ export const vehiclePlugin: Plugin = {
   name: 'vehicle', order: 5,
   install(g) {
     Object.defineProperty(g, 'vehicles', { get: () => vehiclesOf(g), configurable: true })
+    // players: { leave: 'remove' }: what a leaver drove is gone by now and has let them out, so they go as well.
+    g.on('leave', (p: any) => { if (p && (g.config.players as { leave?: string } | undefined)?.leave === 'remove') for (const e of [...g.entities]) if ((e as any).player === p) e.remove() })
     g.vehicleModel = (o = {}) => buildVehicle(g, check(o, 'VehicleModelOptions', 'g.vehicleModel') ?? {})
     g._park = (name, o) => g._make(() => parkMotor(g, name, o))
     g.vehicle = (model = 'kart', opt) => {

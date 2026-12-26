@@ -16,7 +16,7 @@ import type { ReplayOptions } from './replay'
 import { splitTitle } from '../ui/letters'
 import { styles } from '../ui/mirror'
 import { num, shown, t } from '../ui/lines'
-import { away, type Owned } from './owned'
+import { away, bare, type Owned } from './owned'
 import { field, fighter, likeness } from './match/heat'
 import type { Figure } from './figure'
 import type { Race, RaceOptions } from './race/race'
@@ -112,7 +112,7 @@ export class Match {
   private who(p: Player): Figure | undefined { return this.o.who?.(p) ?? this.looks.get(p) }
   /** @internal g.race, called while a round is set up. */
   _race(o: RaceOptions, make: (o: RaceOptions) => Race): Race {
-    if (this.heat) fail('g.match: this round has two races.', 'Call g.race once in a round.'); for (const p of this.g.players) { p.entity?.remove(); p.entity = undefined }
+    if (this.heat) fail('g.match: this round has two races.', 'Call g.race once in a round.'); for (const p of this.g.players) bare(p)
     return this.heat = make({ intro: false, ...o, racers: field(this.g, o, (p) => this.who(p), (p) => this.call(p), (p) => this.score(p)), done: (results, race: Race) => { o.done?.(results, race); this.end(results.flatMap((r) => r.racer.player ?? r.racer.bot ?? [])) } })
   }
   /** Points a player has in this round. */ points(p: Player) { return this.got.get(p) ?? 0 }
@@ -131,7 +131,7 @@ export class Match {
    */
   place(spots: Place[], make: (p: Player, at: Place) => Entity = (p, at) => { if (p.bot) this.g.bot(p, 'brawler'); return fighter(this.g, p, this.who(p), at) }) {
     if (!Array.isArray(spots) || !spots.length) fail('match.place() needs a list of places.', 'Example: m.place([[-4, 0], [4, 0]], (p, at) => g.character(...)).')
-    this.g.players.forEach((p, i) => { const was = p.entity; was?.remove(); p.entity = undefined; const e = make(p, spots[i % spots.length]); this.spots.set(p, spots[i % spots.length]); if (!e) fail('The function given to match.place() must return the body it made.', 'Write (p, at) => g.character(\'toy_knight\', { pos: at, control: p }), without braces around it or with return.'); p.entity ??= e; /* everybody against everybody, or team against team */ if (!p.entity.team) p.entity.team = this.side(p); const l = likeness(p.entity); if (l) this.looks.set(p, l); if (was) this.next.set(was, p.entity) })
+    this.g.players.forEach((p, i) => { const was = p.entity; bare(p); const e = make(p, spots[i % spots.length]); this.spots.set(p, spots[i % spots.length]); if (!e) fail('The function given to match.place() must return the body it made.', 'Write (p, at) => g.character(\'toy_knight\', { pos: at, control: p }), without braces around it or with return.'); p.entity ??= e; /* everybody against everybody, or team against team */ if (!p.entity.team) p.entity.team = this.side(p); const l = likeness(p.entity); if (l) this.looks.set(p, l); if (was) this.next.set(was, p.entity) })
     // Everybody begins with their eyes on the middle, unless the game turned them.
     const l = this.g.players.map((p) => p.entity!), x = l.reduce((t, e) => t + e.pos.x / l.length, 0), z = l.reduce((t, e) => t + e.pos.z / l.length, 0); if (l.length > 1) for (const p of this.g.players) { const e: any = p.entity; if (e._turned || e.yaw !== 0 || Math.hypot(x - e.pos.x, z - e.pos.z) < 0.5) continue; e.yaw = yawOf(x - e.pos.x, z - e.pos.z); e._snap?.(); if (p.local && !p.bot) { const c = p.camera; if (c?.target === e && ['third', 'first'].includes(c.mode)) c.yaw = e.yaw } }
   }
@@ -155,7 +155,7 @@ export class Match {
     // Whoever has just gone out, for whatever reason, is told about and gets something to do.
     if (o.still !== false) { const left = this.left; for (const p of this.ins) if (!left.includes(p)) { this.ins.delete(p); this.gone(p) } if (left.length) this.final = left }
     if (o.still !== false && g.players.length > 1) { const left = this.left, sides = new Set(left.map((p) => this.side(p))); if (sides.size <= 1) this.end(left[0] ?? this.final.sort((a, b) => this.knocks(b) - this.knocks(a))[0]); else if (!this.two && left.length === 2 && g.players.length > 2) { this.two = true; g.music?.mood?.(1); g.sfx?.('horn', { volume: 0.35, pitch: 1.3 }) } }
-    else if (o.still !== false && !this.left.length) this.end() // somebody alone tries again, without having won
+    else if (o.still !== false && !g.challenge && !this.left.length) this.end() // somebody alone tries again, without having won
     // People who are out need not watch computers dance round each other: a few seconds later the ring closes in.
     if (this.strict && this.ins.size > 1 && A.ring > 1e6 && g.players.some((p) => !p.bot) && [...this.ins].every((p) => p.bot)) { this.alone += dt; if (this.alone > 6) { A.close(9); g.sfx?.('alarm', { volume: 0.35 }) } }
     if (this.time >= (o.seconds ?? 75) && this.lateAt < 0 && (o.seconds || o.still !== false)) {
