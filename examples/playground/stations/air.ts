@@ -41,10 +41,10 @@ export const air: Station[] = [
       y.shape('chalk', new THREE.RingGeometry(1.02, 1.16, 36).rotateX(-Math.PI / 2).translate(0, 0.012, 0), { air: true })
     } }),
 
-  station({ id: 'pound', at: [27.4, 15], from: [-2, -2.7], post: [-0.9, -2.3], sign: 'Knock them in', moves: ['pound', 'pound_jump'], show: 'run 0.26, jump 0.3, crouch 0.1, until land, stop 0, jump 0.3, wait 0.1, crouch 0.1, until land, jump 0.3, wait 0.1, crouch 0.1, until land, wait 0.6',
+  station({ id: 'pound', at: [27.4, 15], from: [-2, -2.7], post: [-0.9, -2.3], sign: 'Knock them in', moves: ['pound', 'pound_jump'], show: 'run 0.26, jump 0.3, crouch 0.1, until land, stop 0, jump 0.3, wait 0.1, crouch 0.1, until land, jump 0.3, wait 0.1, crouch 0.1, until land, left+run 0, jump 0.3, wait 0.32, crouch 0.1, until land, stop 0.3, ahead+run 0.4, stop 0.4',
     build(y) { [-2, 0, 2].forEach((x, i) => stake(y, x, 0, i)) } }),
 
-  station({ id: 'heads', at: [21.8, -4], from: [0, -8.2], post: [-1.7, -7], sign: 'From head to head', moves: ['stomp'], bell: [0, 1.22 + rise() + BODY.tall - 0.1, 9.2], show: 'run 0.42, jump 2.95, until land, stop 0.5',
+  station({ id: 'heads', at: [21.8, -4], from: [0, -8.2], post: [1.7, -7.6], sign: 'Head to head', moves: ['stomp'], bell: [0, 1.22 + rise() + BODY.tall - 0.1, 9.2], show: 'run 0.42, jump 2.95, until land, stop 0.5',
     build(y) { for (let i = 0; i < 4; i++) springhead(y, -3.45 + 3.62 * i, i) } }),
 
   station({ id: 'hedges', at: [-29, -5], face: BACK, from: [0, 8.5], post: [2.4, 7.6], sign: 'Over the hedges', moves: ['double', 'triple'], say: 'Come off the lip and go on, over both of them, without a stop.', show: 'run 0.52, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, run 0.3, stop 0.4',
