@@ -40,6 +40,12 @@ game({ title: 'Ends', plugins: [{ name: 'mine', install(g) { g.render.pipeline.s
   const cards = () => s.eval((g) => [!!g.state.kept.shown.card, !!g.state.kept.later.card]); assert.deepEqual(await cards(), [true, false], 'what the next scene shows stays'); await s.eval((g) => { g.state.show() }); await s.run(0.1); assert.deepEqual(await cards(), [true, true], 'and what it shows later comes again'); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
+test('materials with pictures and colours of their own go with the scene that asked for them, those that come again stay the same', async () => {
+  const s = await play(`g.plane({ size: 20 }); const map = new THREE.CanvasTexture(document.createElement('canvas')); ((window as any).maps ??= []).push(new WeakRef(map)); g.box({ pos: [0, 1], mat: { map } }); g.box({ pos: [2, 1], mat: g.pick(['#111111', '#222222']) + g.int(16, 99) }); g.state.red = g.mat('#cc3322')`)
+  const same = await s.eval(async (g) => { const out = []; for (let i = 0; i < 6; i++) { const was = g.state.red; g.go('play', {}, 0); await __geco.run(0.2); out.push(g.state.red === was) } return out }); assert.ok(same.every(Boolean), 'the same description, the same material')
+  const cdp = await s.page.context().newCDPSession(s.page); let left; for (let i = 0; i < 6 && (!left || left.slice(0, 4).includes(true)); i++) { await cdp.send('HeapProfiler.collectGarbage'); left = await s.eval(async () => { await new Promise((r) => setTimeout(r, 60)); return window.maps.map((r) => !!r.deref()) }) }
+  assert.equal(left.length, 7); assert.deepEqual(left.slice(0, 4), [false, false, false, false], left.join()); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('a level without power leaves no darkness behind for the scene after it', async () => {
   const s = await play(`import { game } from 'geco'
 game({ title: 'Dark', play(g) { const l = g.level('#####\\n#S..#\\n#...#\\n#####', { legend: { S: 'mark' } }); l.power = 0 }, scenes: { hill(g) { g.sky(); g.plane({ size: 40 }) } } })`)
