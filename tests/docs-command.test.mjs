@@ -9,6 +9,7 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
 const ASKED = {
+  'compose my own music': ['MusicStyleOptions'], 'own music arrangement': ['MusicStyleOptions'], 'change the instruments of the music': ['MusicStyleOptions'], 'picture of my model for a card': ['g.picture('], 'thumbnail of a model': ['g.picture('], 'inventory icons from my models': ['g.picture('], 'character with several choices in the lobby': ['figure'],
   'how do scenes change': ['scenes'], 'what is kept between scenes': ['g.session'], 'g.demo': ['title'], 'pause the game': ['g.pause'], 'scene transition': ['fade'],
   'g.settings': ['volume', 'quality'], brightness: ['g.settings'], 'master volume': ['volume'],
   'compute shader': ['compute'],
