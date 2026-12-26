@@ -37,6 +37,21 @@ test('a campaign goes from battle to camp to battle, a party battle ends, turns 
   assert.deepEqual(await s.errors(), []); await s.close()
   const e = await play(`(g as any).e = g.encounter({ heroes: ['knight', 'mage', 'priest'], foes: '2 raider', music: false, onEnd() {} })`, { config: CONTROLS }); await e.run(1); const x = await e.eval((g) => g.e.auto()); assert.ok(x.won, JSON.stringify(x)); assert.equal(Object.keys(x.health).length, 3); assert.deepEqual(await e.errors(), []); await e.close()
 })
+test('two of a kind in a campaign are two people: each goes to battle, learns and is hurt for themselves', async () => {
+  const s = await play(`(g as any).c = g.campaign({ heroes: ['knight', { like: 'knight', hp: 19 }, 'archer'], missions: { a: { name: 'A', place: 'forest', foes: '1 raider' } } })`, { config: CONTROLS })
+  assert.deepEqual(await s.eval((g) => { const { c } = g, t = c.run.team; t[1].learnt.push('crash'); return [t.map((m) => m.key), c.choice('a').map((k) => t.find((m) => m.key === k)).map((m) => { const h = c.armed(m); return [c.nameOf(m), h.hp ?? 0, h.learnt.length] })] }), [['knight', 'knight 2', 'archer'], [['Knight', 0, 0], ['Knight 2', 19, 1], ['Archer', 0, 0]]]); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('a party battle: whoever is called takes part, whoever is raised waits for their turn, healing counts in the same tens as blows', async () => {
+  const s = await play(`(g as any).e = g.encounter({ heroes: ['knight', 'mage', 'priest'], foes: '1 necromancer, 1 raider', music: false, onEnd() {} })`, { config: CONTROLS }); await s.run(0.2)
+  const r = await s.eval(async (g) => {
+    const { e } = g, { rules: R } = e, { units } = R.S, by = (k) => units.find((u) => u.k === k), knight = units[0], priest = by('priest'), dead = by('necromancer'), bones = R.abilities.bones, out = { usual: by('raider').max / R.kinds.raider.hp }
+    R.use(dead, bones, R.S.h.findIndex((_, i) => R.aimable(dead, bones, i))); const w = units.at(-1); out.called = [w.max / R.kinds[w.k].hp, R.time.has(w.id), R.guard.get(w.id) > 0]
+    e.figures.speed = 0; knight.hp = 10; priest.energy = 6; const mend = R.list(priest).find((a) => a.heal); void e.use(priest, mend, knight.i); await window.__geco.run(2); out.healed = (knight.hp - 10) / mend.heal
+    for (const u of units) u.max = u.hp = 1e7; priest.down = true; e.auto(40); R.S.over = ''; priest.down = false; const turns = [], line = R.line.bind(R); R.line = (n) => { const l = line(n); if (n === 1) turns.push(l[0].id); return l }; e.auto(12); out.often = turns.filter((id) => id === priest.id).length; return out
+  })
+  assert.deepEqual(r.called, [r.usual, true, true]); assert.equal(r.healed, 10); assert.ok(r.often > 0 && r.often < 6, JSON.stringify(r))
+  assert.deepEqual(await s.eval((g) => g.battleRules({ heroes: [{ like: 'knight', hp: 7 }, { like: 'knight', hp: 19 }], foes: 'raider' }).S.units.slice(0, 2).map((u) => u.hp)), [7, 19], 'two without names are two'); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('mistakes are answered with a fix', async () => {
   const s = await play(``, { config: CONTROLS }), of = (f) => s.eval((g, f) => { try { new Function('g', f)(g); return 'nothing' } catch (e) { return `${e.message} ${e.fix ?? ''}` } }, f)
   assert.match(await of(`g.battleRules({ heroes: ['knigt'], foes: 'raider' })`), /knight/); assert.match(await of(`g.battleRules({ foes: '3 raidr' })`), /raider/); assert.match(await of(`g.battleRules({ foes: 'raider', map: ['....', '...', '....', '....'] })`), /Row 2/); assert.match(await of(`g.battleRules({ foes: 'raider', map: ['..?.', '....', '....', 'P..E'] })`), /legend/); assert.match(await of(`g.battleRules({ foes: 'raider', fighters: { knight: { abilities: ['swrd'] } } })`), /sword/); await s.close()

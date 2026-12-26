@@ -83,8 +83,10 @@ export class Campaign {
     if (g.demo) { this.camp(true); return } const p = g.sceneParams?.mission as string | undefined; if (p) { if (!o.missions[p]) fail(`g.campaign(): there is no mission "${p}".`, suggest(p, this.keys)); this.run.at = p; if (!this.run.squad.length) this.run.squad = this.choice(p) }
     if (this.run.at) void this.fight(this.run.at); else void this.open()
   }
-  private start(): CampaignRun { return { done: {}, closed: [], late: [], team: this.o.heroes.map((h) => this.member(h)), points: 0, items: [], at: '', squad: [], talk: [], turns: 0, kills: 0 } }
+  private start(): CampaignRun { return { done: {}, closed: [], late: [], team: this.team(), points: 0, items: [], at: '', squad: [], talk: [], turns: 0, kills: 0 } }
   private member(h: string | BattleHero): Member { return { key: typeof h === 'string' ? h : h.name ?? h.like ?? 'hero', hero: h, wounds: 0, learnt: [] } }
+  /** Who is there from the beginning. Two of a kind are two people: each learns, rests and is chosen by a name of their own. */
+  private team(): Member[] { const out: Member[] = []; for (const h of this.o.heroes) { const m = this.member(h), called = m.key; let n = 1; while (out.some((x) => x.key === m.key)) m.key = `${called} ${++n}`; if (n > 1) { m.hero = { ...(typeof h === 'string' ? { like: h } : h), name: `${this.nameOf(m)} ${n}` }; this.names.delete(m.key) } out.push(m) } return out }
   /** Finds what is wrong with missions before anybody plays them. */
   private prove() { const o = this.o, all = { ...ABILITIES, ...o.abilities }; for (const [k, m] of Object.entries(o.missions)) { check(m, 'CampaignMission', `missions.${k}`); for (const a of [m.after ?? []].flat()) if (!o.missions[a]) fail(`The mission "${k}" comes after "${a}", which does not exist.`, suggest(a, this.keys)); if (m.instead && !o.missions[m.instead]) fail(`The mission "${k}" closes "${m.instead}", which does not exist.`, suggest(m.instead, this.keys)); if (m.reward) check(m.reward, 'CampaignReward', `missions.${k}.reward`); if (m.reward?.item && !o.items?.[m.reward.item]) fail(`The mission "${k}" gives "${m.reward.item}", which is not in items.`, suggest(m.reward.item, Object.keys(o.items ?? {}))) } for (const [k, l] of Object.entries(o.learn ?? {})) for (const a of l) if (!(a in all)) fail(`learn.${k} names the ability "${a}", which does not exist.`, suggest(a, Object.keys(all))) }
   private before(k: string): string[] { const m = this.o.missions[k], i = this.keys.indexOf(k); return m.after !== undefined ? [m.after].flat() : i ? [this.keys[i - 1]] : [] }
@@ -117,7 +119,7 @@ export class Campaign {
 
   /** Plays the whole road without pictures, mission after mission with whoever has joined by then. */
   trial(careless = false): Trial[] {
-    const o = this.o, team = o.heroes.map((h) => this.member(h)), level = menuLevel(this.g); let points = 0; return this.keys.map((k, n) => {
+    const o = this.o, team = this.team(), level = menuLevel(this.g); let points = 0; return this.keys.map((k, n) => {
       const m = o.missions[k], need = m.needs ?? [], squad = team.filter((x) => need.includes(x.key)).concat(team.filter((x) => !need.includes(x.key)).reverse()).slice(0, this.size(k)), S0 = { turn: 0 }; void S0; const s = m.star, opts = { fighters: o.fighters, abilities: o.abilities, world: o.world, seed: n + 1, level, ...m, heroes: squad.map((x) => this.armed(x)) }
       const t = tryOut(m.name ?? k, opts, careless, (S) => (s?.falls ? S.falls >= s.falls : s?.unhurt ? !S.hurt : s?.breaks ? S.broke >= s.breaks : S.turn <= (s?.turns ?? 8))); if (m.reward?.join) team.push(this.member(m.reward.join)); points += m.reward?.points ?? 1
       for (const x of team) { const like = typeof x.hero === 'string' ? x.hero : x.hero.like ?? '', a = (o.learn?.[x.key] ?? o.learn?.[like] ?? LEARN[like] ?? []).find((y) => !x.learnt.includes(y)); if (a && points > 0 && !careless) { x.learnt.push(a); points-- } } if (m.reward?.item) { const x = team.find((y) => !y.item); if (x) x.item = m.reward.item } return t
