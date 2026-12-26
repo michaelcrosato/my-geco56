@@ -136,6 +136,7 @@ test('whoever drives is where the car is: for signs on the screen, for the map, 
   const s = await play(`g.plane({ size: 300 }); const h = g.state.h = g.character('knight_m', { pos: [80, 40], control: true, hp: 100 }), v = g.state.v = g.vehicle('car', { pos: [82, 40] }); v.enter(h); g.state.bear = g.creature('bear', { pos: [0, -1.5], rot: 0, hp: 50 }); g.hud.marker([82, 60], { label: 'Mill', distance: true }); g.hud.minimap()`, { ...small, config: 'physics: true', sees: false })
   await s.run(0.5); const r = await s.eval(async (g) => { const { h, v, bear } = g.state; for (let i = 0; i < 4; i++) { bear.strike(); await __geco.run(0.7) } return { off: h.drawnAt.distanceTo(v._ob.position), within: Math.hypot(h.pos.x, h.pos.z), hp: h.hp, far: document.querySelector('.ui-mark')?.textContent } })
   assert.ok(r.within < 3 && r.off < 3, JSON.stringify(r)); assert.equal(r.hp, 100); assert.match(r.far, /(19|20|21) ?m/); await clean(s)
+})
 
 test('a parked car switches its motor off once, and on again when somebody drives it', async () => {
   const s = await play(`g.plane({ size: 60 }); g.state.cars = [0, 1, 2].map((i) => g.vehicle('car', { pos: [i * 5, 0] })); g.state.n = 0; const { engine } = g.audio; g.audio.engine = (...a: any[]) => { g.state.n++; return (engine as any).apply(g.audio, a) }`, { ...small, config: 'physics: true' }), made = () => s.eval((g) => [g.state.n, g.audio.mixer.engines.size])
