@@ -74,10 +74,10 @@ const HANDS: readonly LimbName[] = ['handL', 'handR'], TAU = Math.PI * 2, wave =
 
 /** Both palms on a wall that he runs into: there before he is, so that his arms catch him; and as long as he pushes. */
 const palms: HeroHabit = {
-  say: text`Run straight at a wall.`, limb: 'arms', out: 0.13, back: 0.22, patience: 0.1, mind: () => ({ at: new Vector3(), out: new Vector3(), high: 0 }),
+  say: text`Run straight at a wall.`, limb: 'arms', after: 0.05, out: 0.13, back: 0.22, patience: 0.1, mind: () => ({ at: new Vector3(), out: new Vector3(), high: 0 }),
   want: (f, _s, on) => {
     const { cue, size, reach: k, on: d, at, speed, mind: m } = f, asks = cue.asked > (on ? 0.3 : 0.8); if (cue.on !== 'ground' || cue.job /* a door, say */ || cue.tall < 0.9 || !asks && speed < 1.5) return false
-    const y = 0.58 * size.shoulder, near = f.wide + 0.3 * k, w = f.ray(at.x, at.y + y, at.z, d.x, 0, d.z, near + 0.17 * speed); if (!w || Math.abs(w.out.y) > 0.3) return false; const { out } = w, face = -(d.x * out.x + d.z * out.z), gap = (at.x - w.at.x) * out.x + (at.z - w.at.z) * out.z; if (face < (on ? 0.7 : 0.82)) return false
+    const y = 0.58 * size.shoulder, near = f.wide + 0.3 * k, w = f.ray(at.x, at.y + y, at.z, d.x, 0, d.z, near + 0.2 * speed); if (!w || Math.abs(w.out.y) > 0.3) return false; const { out } = w, face = -(d.x * out.x + d.z * out.z), gap = (at.x - w.at.x) * out.x + (at.z - w.at.z) * out.z; if (face < (on ? 0.7 : 0.82)) return false
     m.at.copy(w.at); m.out.set(out.x, 0, out.z).normalize(); if (gap > near && speed < 1) return
     // Steps are no wall: the lowest of them stands nearer than what is higher up.
     if (!on) { const low = f.ray(at.x, at.y + 0.2 * k, at.z, d.x, 0, d.z, gap / face + 0.1); if (low && (at.x - low.at.x) * m.out.x + (at.z - low.at.z) * m.out.z < gap - 0.12) return }
@@ -93,14 +93,14 @@ const reach: HeroHabit = {
   want: (f, _s, on) => {
     const { cue, who, mind: m, at, k } = f; if (cue.on !== 'air' || cue.vel.y > 5 || !who.skills.tells('hang', 'ledge') || who.player && cue.asked < 0.1) return false
     // Where it is does not change while he flies there.
-    if (on && !m.goes) { const gap = (at.x - m.at.x) * m.out.x + (at.z - m.at.z) * m.out.z, up = m.at.y - at.y; return gap > -0.1 && gap < 1.3 * k && up > 0.3 * k && up < 2.1 * k ? m : false }
-    for (let i = 0, s = HELP.ahead.lip; i < 4; i++, s -= HELP.ahead.lip / 3) { const l = f.senses.lip(Math.max(0, s)); if (!l || l.out.x * l.out.x + l.out.z * l.out.z < 0.5) continue; m.at.set(l.at.x, l.y, l.at.z); copy(m.out, l.out); m.goes = moves(l.host); m.grip = gripOn(l.host, 'line', 'hook', m.at, l.out, l.along); return m } return undefined
+    if (on && !m.goes) { const gap = (at.x - m.at.x) * m.out.x + (at.z - m.at.z) * m.out.z, up = m.at.y - at.y; return gap > -0.1 && gap < f.wide + 0.6 * k + HELP.ahead.lip * f.speed && up > 0.3 * k && up < 2.4 * k ? m : false }
+    for (let i = 0, s = HELP.ahead.lip; i < 4; i++, s -= HELP.ahead.lip / 3) { const down = cue.landing; if (down && down.t < s) continue /* he is on his feet again before that */; const l = f.senses.lip(Math.max(0, s)); if (!l || l.out.x * l.out.x + l.out.z * l.out.z < 0.5) continue; m.at.set(l.at.x, l.y, l.at.z); copy(m.out, l.out); m.goes = moves(l.host); m.grip = gripOn(l.host, 'line', 'hook', m.at, l.out, l.along); return m } return undefined
   },
   at: (_f, _s, m, g) => { const G = m.grip as Grip; g.kind = 'line'; g.palm = 'hook'; g.host = G.host; g.along = G.along; copy(g.at, G.at); copy(g.out, G.out) },
 }
 /** Arms out on what is narrow: they go up and down against how he sways. */
 const beam: HeroHabit = {
-  say: text`Go along a beam.`, limb: 'arms', out: 0.3, back: 0.35, patience: 0.25, mind: () => ({ sway: 0, v: 0, late: fxRng.next() * 9 }),
+  say: text`Go along a beam.`, limb: 'arms', after: 0.1, out: 0.3, back: 0.35, patience: 0.25, mind: () => ({ sway: 0, v: 0, late: fxRng.next() * 9 }),
   want: (f, _s, on) => f.cue.on === 'ground' && f.cue.tall > 0.7 && f.senses.width() < HELP.beam[on ? 1 : 0] * f.k,
   pose: (f, p) => {
     const { cue, dt, mind: m, left, speed } = f, t = f.who.g.time + m.late, across = cue.push.x * left.x + cue.push.z * left.z, slow = clamp(1.4 - speed / 4)

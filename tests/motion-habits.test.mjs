@@ -100,6 +100,11 @@ test('left alone: he finds something to do, never the same twice in a row; whoev
   } console.log(JSON.stringify(seen))
   const guard = await alone(30, "const other: any = g.character('knight_m', { pos: [0, 3] }); g.state.hero = other"); assert.ok(!guard.did.some(([n]) => n === 'sit'), 'who is not played stays on his feet'); const foe = await alone(30, "g.character('goblin', { pos: [0, 9], team: 'foes', hp: 10 })"); assert.ok(!foe.did.some(([n]) => n === 'sit'), 'nobody sits down before a foe')
 })
+test('nothing begins unasked: jumping from block to block, up stairs, under beams and across the lawn his hands stay his own', async () => {
+  for (const [id, may] of [['ring', /^$/], ['drops', /^$/], ['beams', /^$/], ['stairs', /^$/], ['slopes', /^$/]]) {
+    const { s, text } = await yard(id, undefined, { quality: 'low' }), h = s.g.state.hero, on = new Set(); await film(s, text, { fps: 30, take: () => { for (const d of h._look.habits?.all ?? []) if (d.on && !/^(look|hill|idle)$/.test(d.name)) on.add(d.name); return false } }); assert.match([...on].join(), may, id); assert.deepEqual(s.errors(), []); await s.close()
+  }
+})
 test('stations: the beam brings arms out and a fight for balance at its end, the quiet place something to do in the mood of the mask', async () => {
   for (const [id, brings, ends] of [['beam', ['beam', 'teeter'], (h) => h.pos.y < 0.1 && h.pos.z > 1.8], ['rest', ['idle'], (h) => h.mood.lasting === 'joy']]) {
     const { s, text } = await yard(id, undefined, { quality: 'low' }), h = s.g.state.hero, on = new Set(); await film(s, text, { take: () => { for (const d of h._look.habits?.all ?? []) if (d.on) on.add(d.name); return false } })
