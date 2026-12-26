@@ -1,0 +1,115 @@
+// Up, along, down and over: walls, edges, ladders, poles, ropes, bars, rails and lines (engine/char/motion/sets/wall.ts, ledge.ts, climb.ts).
+// Hands and feet are on what they hold, on every body and also when it moves; nothing is ever grabbed that the stick did not ask for; every
+// hold has a way out; and what he had of speed he keeps. The shaft and the roof of the lap are in motion-yard.test.mjs.
+import test from './part.mjs'
+import assert from 'node:assert/strict'
+import { keys, lawn, share } from './motion-kit.mjs'
+
+const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), over = (l, from = 0.2) => { const t0 = l[0]?.t ?? 0; return l.filter((x) => x.t > t0 + from) }
+/** Plays a script and gives back what came of it: the moves in their order, the steps and the pictures of one of them, and where he ended. */
+async function film(code, text, { hero = 'skills: true', ...o } = {}) {
+  const s = await lawn(code, { hero, ...o }), f = await keys(s, text); assert.deepEqual(await s.errors(true), [], text); await s.close(); const { steps, frames } = f, moves = steps.map((x) => x.move).filter((m, i, l) => m !== l[i - 1])
+  // A picture shows the step before it, or a moment between two.
+  const during = (move) => frames.filter((p) => steps.some((x) => x.move === move && x.t <= p.t + 1e-6 && x.t > p.t - 1 / 60 + 1e-6)), joint = (p, n) => p.joints[f.names.indexOf(n)]
+  return { ...f, moves, during, joint, end: steps.at(-1), at: (move) => steps.filter((x) => x.move === move), first: (move) => steps.find((x) => x.move === move) }
+}
+const said = (f) => f.moves.join(' > '), did = (f, ...names) => { let i = -1; for (const n of names) { i = f.moves.indexOf(n, i + 1); assert.ok(i >= 0, `no ${n} in ${said(f)}`) } }
+/** Share of the pictures of a move in which a hand is on its place to 1.5 cm. */
+const held = (f, move, limb, from) => { const l = over(f.during(move), from).filter((p) => p.seen); return l.length ? l.filter((p) => p.seen.held[limb]).length / l.length : 0 }
+const wall = (tall, more = "body: 'static'", z = 5, w = 6) => `g.box({ pos: [0, ${tall / 2}, ${z}], size: [${w}, ${tall}, 2], ${more} })`, ROCK = "body: 'static', climb: true"
+
+// What each needs before him, how he gets on to it, the move that is meant, and the line that both his wrists have to stay close to: a point and a way.
+const THINGS = {
+  edge: [wall(3.2), 'run 0.45, jump 0.35, until hang, stop 1', 'hang', () => [[0, 3.2, 4], [1, 0, 0]]],
+  ladder: ['g.ladder({ at: [0, 0, 2.5], h: 6, rot: Math.PI })', 'run 1.2, stop 0.5', 'ladder'],
+  pole: ['g.pole({ at: [0, 0, 3.6], h: 6 })', 'run 0.35, jump 0.3, until pole, run 0.8, stop 0.5', 'pole', () => [[0, 0, 3.6], [0, 1, 0]]],
+  bars: ['g.bars([0, 2.4, 3], [0, 2.4, 9])', 'run 0.4, jump 0.3, until bars, run 1.4, stop 0.5', 'bars'],
+  bar: ['g.bar({ at: [0, 2.5, 4.2] })', 'run 0.45, jump 0.3, until high_bar, run 1.6', 'high_bar', () => [[0, 2.5, 4.2], [1, 0, 0]]],
+  rock: [wall(6, ROCK), 'run 0.5, jump 0.3, until climb, run 0.8, left+run 0.6, stop 0.4', 'climb'],
+}
+test('hands are on what they hold to the centimetre, on tall and small, on people and on toys', async () => {
+  for (const who of ['adventurer_f', 'knight_dark', 'goblin', 'toy_knight']) for (const [what, [code, text, move, line]] of Object.entries(THINGS)) {
+    // A small one runs and jumps the same way at things that hang lower.
+    const toy = who === 'toy_knight', k = toy ? { edge: 0.86, bar: 0.9 }[what] ?? 0.68 : who === 'goblin' ? { edge: 0.8, bar: 0.85 }[what] ?? 0.62 : 1, low = k < 1 ? code.replace(/size: \[6, 3.2/, `size: [6, ${3.2 * k}`).replace(/pos: \[0, 1.6/, `pos: [0, ${1.6 * k}`).replaceAll('2.4,', `${2.4 * k},`).replaceAll('2.5, 4.2', `${2.5 * k}, 4.2`) : code
+    const f = await film(low, text, { who }), l = over(f.during(move), 0.3); assert.ok(l.length > 20, `${who}, ${what}: ${said(f)}`)
+    for (const limb of ['handL', 'handR']) assert.ok(held(f, move, limb, 0.3) > (what === 'rock' ? 0.85 /* up and at once aside: the one waits for the other */ : 0.9), `${who}, ${what}: ${limb} is on it for ${held(f, move, limb, 0.3)} of the time`)
+    // Seen from outside: the wrists stay as far from the thing as a hand is long, and no knee, foot or chest is in a wall.
+    if (line && !toy) {
+      let [[x, y, z], d] = line(); if (what !== 'pole') y *= k; const off = l.flatMap((p) => ['handL', 'handR'].map((h) => { const q = f.joint(p, h), v = [q[0] - x, q[1] - y, q[2] - z], a = v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; return far(v, d.map((c) => c * a)) }))
+      assert.ok(share(off) < 0.2 && Math.max(...off) < 0.26 /* on its way to the next hold it goes round the thing */, `${who}, ${what}: wrists are ${share(off).toFixed(3)} m off, at most ${Math.max(...off).toFixed(3)}`)
+    }
+    if (what === 'edge' || what === 'rock') for (const p of l) for (const n of ['hips', 'chest', 'calfL', 'calfR', 'footL', 'footR']) { const q = f.joint(p, n); assert.ok(q[2] < 4.02, `${who}, ${what}: ${n} is ${(q[2] - 4).toFixed(2)} m in the wall`) }
+  }
+})
+
+test('on a block that sails and turns he hangs, goes along and climbs as if it stood still', async () => {
+  const sails = (more = '') => `const b = g.box({ pos: [0, 1.6, 5], size: [6, 3.2, 2], body: 'kinematic' ${more} }); b.update = () => { b.pos.x = Math.sin(g.time * 1.3) * 1.2; b.pos.y = 1.6 + Math.sin(g.time * 0.9) * 0.25; b.yaw = Math.sin(g.time * 0.8) * 0.45 }; g.state.block = b`
+  for (const [more, move, text] of [['', 'hang', 'run 0.45, jump 0.35, until hang, stop 1, left+run 1, stop 0.5'], [', climb: true', 'climb', 'run 0.45, jump 0.2, until climb, stop 1, left+run 0.6, stop 0.5']]) {
+    const f = await film(sails(more), text); did(f, move); assert.equal(f.moves.at(-1), move, said(f)); for (const limb of ['handL', 'handR']) assert.ok(held(f, move, limb) > 0.95, `${move}: ${limb} ${held(f, move, limb)}`)
+    // He turns with it.
+    const a = f.at(move), turned = a.at(-1).yaw - a[0].yaw; assert.ok(Math.abs(turned) > 0.1, `${move}: turned by ${turned}`)
+  }
+  const up = await film(`const l = g.ladder({ at: [0, 0, 2.5], h: 6, rot: Math.PI }); g.update(() => { l.pos.x = Math.sin(g.time * 1.4) * 0.7 })`, 'run 1.4, stop 0.5'); did(up, 'ladder'); for (const limb of ['handL', 'handR']) assert.ok(held(up, 'ladder', limb) > 0.9, `a ladder that goes from side to side: ${held(up, 'ladder', limb)}`)
+})
+
+test('along an edge and along a wall he goes round every corner, and the stick goes on to mean the same', async () => {
+  // A tower: once round it, and back to where he began.
+  const f = await film(wall(3.2, "body: 'static'", 5, 2), 'run 0.45, jump 0.35, until hang, left+run 6.6, stop 0.2'), l = f.at('hang'), round = l.slice(1).reduce((n, x, i) => { const d = x.yaw - l[i].yaw; return n + Math.atan2(Math.sin(d), Math.cos(d)) }, 0); assert.equal(f.moves.at(-1), 'hang', said(f)); assert.ok(Math.abs(round) > 5.5, `he has gone ${round} round`)
+  for (const limb of ['handL', 'handR']) assert.ok(held(f, 'hang', limb) > 0.8, `${limb}: ${held(f, 'hang', limb)}`)
+  // Into a corner that runs towards him, and on along that wall. On an edge that ends, or goes on at another height, he stops.
+  const inner = `${wall(3.2, "body: 'static'", 5, 6)}; g.box({ pos: [2.6, 1.6, 2.5], size: [0.8, 3.2, 3], body: 'static' })`, g = await film(inner, 'run 0.45, jump 0.35, until hang, left+run 2.6, stop 0.2'); assert.equal(g.moves.at(-1), 'hang', said(g)); assert.ok(g.end.pos[2] < 3 && Math.abs(Math.sin(g.end.yaw)) > 0.95, `he ends at ${g.end.pos}, turned ${g.end.yaw}`)
+  const step = `${wall(3.2, "body: 'static'", 5, 6)}; g.box({ pos: [2.5, 2, 5], size: [2, 4, 2.4], body: 'static' })`, h = await film(step, 'run 0.45, jump 0.35, until hang, left+run 2.6, stop 0.2'); assert.equal(h.moves.at(-1), 'hang', said(h)); assert.ok(h.end.pos[0] < 1.5)
+  const rock = await film(wall(6, ROCK, 5, 2), 'run 0.5, jump 0.3, until climb, left+run 3.4, stop 0.3'); assert.equal(rock.moves.at(-1), 'climb', said(rock)); assert.ok(rock.end.pos[2] > 5, `${rock.end.pos}`)
+})
+
+test('up and over: each edge as its height asks for it, quickly, and with the stick held at a run', async () => {
+  for (const [tall, ...names] of [[1.9, 'scramble'], [2.3, 'scramble'], [3.2, 'hang', 'pull_up'], [4.1, 'two_steps', 'hang', 'pull_up']]) {
+    const f = await film(wall(tall, "body: 'static'", 6, 6), 'run 0.62, jump 0.35, run 1.4'); did(f, 'jump', ...names, 'go'); if (tall === 1.9) assert.ok(!f.moves.includes('hang'), said(f)); const i = f.steps.findIndex((x) => x.move === 'go' && x.pos[1] > tall - 0.05), up = f.steps[i]
+    assert.ok(up, `${tall} m: ${said(f)}`); assert.ok(Math.hypot(up.vel[0], up.vel[2]) > 3, `${tall} m: he comes over it at ${up.vel}`); const first = f.first(names.at(-1)); assert.ok(up.t - first.t < 0.45, `${tall} m: ${(up.t - first.t).toFixed(2)} s`)
+  }
+  const high = await film(wall(5, "body: 'static'", 6, 6), 'run 0.62, jump 0.35, run 1.4, stop 0.4'); assert.ok(high.end.pos[1] < 0.1 && !high.moves.includes('hang'), `5 m: ${said(high)}`)
+  // Up the shaft of a chimney three metres wide, by kicks alone.
+  const shaft = await film(`for (const s of [-1, 1]) g.box({ pos: [s * 2, 4, 3], size: [1, 8, 6], body: 'static' })`, 'run 0.3, left+run 0.1, jump 0.25, wait 0.12, jump 0.2, wait 0.15, jump 0.2, wait 0.15, jump 0.2, wait 0.15'); assert.ok(shaft.steps.filter((x, i, l) => x.move === 'wall_kick' && l[i - 1].vel[1] < x.vel[1] - 3).length >= 3, said(shaft)); assert.ok(Math.max(...shaft.steps.map((x) => x.pos[1])) > 4, 'over four metres up')
+})
+
+test('over low things with a hand on them, along walls, and nothing of his speed is lost', async () => {
+  const v = (x) => Math.hypot(x.vel[0], x.vel[2]), fence = `g.box({ pos: [0, 0.45, 5], size: [5, 0.9, 0.3], body: 'static' })`
+  for (const [text, how] of [['run 0.7, jump 0.15, run 0.8', 'jump'], ['sprint 1.4', 'by himself']]) { const f = await film(fence, text); did(f, 'vault', 'go'); const a = f.steps[f.steps.findIndex((x) => x.move === 'vault') - 1], b = f.steps.filter((x) => x.move === 'vault').at(-1); assert.ok(v(b) > 0.93 * v(a), `${how}: from ${v(a)} to ${v(b)}`); assert.ok(Math.max(...f.at('vault').map((x) => x.pos[1])) < 0.95, 'as low as he can'); assert.ok(f.during('vault').some((p) => p.seen.held.handL || p.seen.held.handR), 'a hand on it') }
+  const run = await film(`g.box({ pos: [1.05, 2, 11], size: [0.6, 4, 14], body: 'static' })`, 'sprint 0.7, turn 14, sprint+jump 0.3, sprint 1.2'), w = run.at('wall_run'), long = w.at(-1).pos[2] - w[0].pos[2]; assert.ok(long > 5.4, `along the wall for ${long} m: ${said(run)}`); assert.ok(v(w.at(-1)) > 0.97 * v(w[0]) && Math.min(...w.map((x) => x.pos[1])) > 0.5)
+  // The same wall counts once in a flight: he does not run on for ever.
+  assert.equal(run.steps.filter((x, i, l) => x.move === 'wall_run' && l[i - 1].move !== 'wall_run').length, 1)
+  const kick = await film(`g.box({ pos: [1.05, 2, 11], size: [0.6, 4, 14], body: 'static' })`, 'sprint 0.7, turn 14, sprint+jump 0.3, sprint 0.25, jump 0.3, until land'); did(kick, 'wall_run', 'wall_kick'); const k = kick.at('wall_kick')[3]; assert.ok(k.vel[0] < -4 && k.vel[2] > 4, `out and on: ${k.vel}`)
+})
+
+test('nothing is ever grabbed that the stick did not ask for', async () => {
+  const holds = /^(hang|pull_up|scramble|climb|ladder|pole|bars|high_bar|rope|wall_run|wall_slide|two_steps|vault|lower|zip)$/, none = async (code, text, why, o) => { const f = await film(code, text, o); assert.ok(!f.moves.some((m) => holds.test(m)), `${why}: ${said(f)}`) }, up = (x, y, z) => `; hero.pos.set(${x}, ${y}, ${z})`
+  // Falling past it without the stick, or with the stick the other way.
+  for (const [what, code, x, z] of [['an edge', wall(3), 0, 3.62], ['rock', wall(6, ROCK), 0, 3.62], ['a ladder', 'g.ladder({ at: [0, 0, 2.5], h: 6, rot: Math.PI })', 0, 2.1], ['a pole', 'g.pole({ at: [0, 0, 2.5], h: 6 })', 0, 2.05], ['bars', 'g.bars([0, 2.5, 0], [0, 2.5, 5])', 0, 2], ['a bar', 'g.bar({ at: [0, 2.6, 2.4] })', 0, 2]]) { await none(code + up(x, 5, z), 'wait 1.2', `${what}, without the stick`); await none(code + up(x, 5, z), `${what === 'bars' ? 'left' : 'back'}+run 0.6`, `${what}, away from it`) }
+  // Walking up to things, or along them.
+  await none(wall(3), 'walk 2.4, stop 0.2', 'an edge, on foot'); await none(wall(6, ROCK), 'run 0.5, turn 80, run 1, stop 0.2', 'rock, along it'); await none('g.ladder({ at: [1, 0, 2.5], h: 6, rot: Math.PI })', 'run 1.2', 'past a ladder')
+  await none(`g.box({ pos: [0, 0.45, 5], size: [5, 0.9, 0.3], body: 'static' })`, 'run 1.2, stop 0.2', 'a fence, at a run without a press'); await none(`g.box({ pos: [0, 1.6, 0], size: [4, 3.2, 4], body: 'static' })` + up(0, 3.2, 0), 'walk 0.8, stop 0.4', 'the edge of a roof')
+  await none(`g.box({ pos: [1.05, 2, 11], size: [0.6, 4, 14], body: 'static' })`, 'sprint 0.7, jump 0.3, sprint 0.5, until land', 'a wall beside him, straight ahead'); await none('g.pole({ at: [0.55, 0, 6], h: 4 })', 'sprint 0.7, jump 0.3, sprint 0.6', 'past a pole')
+  await none(wall(6), 'run 0.55, jump 0.06, back+run 0.6, stop 0.3', 'two steps up, with the stick taken back')
+  // A jump on the spot at the edge of a roof stays one, and so does one over a gap, however slow he was. Only over an open drop he hops down.
+  const roof = `g.box({ pos: [0, 1.1, 0], size: [6, 2.2, 4], body: 'static' })${up(0, 2.2, 1.7)}`, spot = await film(roof, 'jump 0.3, until land, stop 0.2'); did(spot, 'jump'); assert.ok(!spot.moves.includes('hop_down') && spot.end.pos[1] > 2.1, `${said(spot)}, ${spot.end.pos}`)
+  const gap = await film(`${roof}; g.box({ pos: [0, 1.1, 6.6], size: [6, 2.2, 4], body: 'static' })`, 'run+jump 0.35, until land, run 0.2'); assert.ok(!gap.moves.includes('hop_down') && gap.end.pos[1] > 2.1, `${said(gap)}, ${gap.end.pos}`); did(await film(roof, 'walk 0.05, walk+jump 0.1, until land, stop 0.2'), 'hop_down')
+})
+
+test('every hold has its ways out, and a press that lets go starts nothing else', async () => {
+  for (const [what, [code, text, move]] of Object.entries(THINGS)) {
+    const on = text.replace(/, stop [\d.]+$/, '').replace(/run 1.6$/, 'run 0.4').replace(/run 1.2$/, 'run 0.8'), off = await film(code, `${on}, stop 0.2, crouch 0.1, stop 0.15`); did(off, move, 'let_go'); assert.ok(!/pound|crouch|slide/.test(off.moves.slice(off.moves.indexOf('let_go')).join()), `${what}: ${said(off)}`)
+    const leap = await film(code, `${on}, back+run 0.08, jump 0.3, until land`), how = leap.moves.find((m) => /^(leap_off|kick_off)$/.test(m)); assert.ok(how, `${what}: ${said(leap)}`); assert.ok(leap.end.pos[2] < leap.at(move).at(-1).pos[2] - 1 || what === 'bar', `${what}: he leaps where the stick points, to ${leap.end.pos}`)
+  }
+  const rope = await film('g.rope({ at: [0, 5, 4.5], h: 4 })', 'run 0.5, jump 0.3, until rope, run 0.55, jump 0.3, until land'); did(rope, 'rope', 'leap_off', 'go'); assert.ok(rope.end.pos[2] > 8, `the swing carries him on, to ${rope.end.pos}`)
+  // Over an edge backwards, and down a ladder that hangs under it.
+  const roof = `g.box({ pos: [0, 1.75, 0], size: [6, 3.5, 4], body: 'static' }); hero.pos.set(0, 3.5, 0)`, down = await film(roof, 'walk 0.95, stop 0.1, crouch 0.2, stop 0.8'); did(down, 'lower', 'hang'); assert.equal(down.moves.at(-1), 'hang'); const rungs = await film(`${roof}; g.ladder({ at: [0, 0, 2.1], h: 3.5 })`, 'walk 1.3, until ladder, run 0.9, stop 0.3'); did(rungs, 'lower', 'ladder'); assert.ok(rungs.end.pos[1] < 1.6 && !rungs.moves.includes('pull_up'), `${said(rungs)}, ${rungs.end.pos}`)
+  // Who still holds the stick out over the edge does not mean up, or away from it, when he hangs there with his face to the wall: that begins with the next push.
+  const still = await film(roof, 'walk 0.95, walk+crouch 0.2, walk 0.8'); assert.equal(still.moves.at(-1), 'hang', said(still)); const again = await film(roof, 'walk 0.95, walk+crouch 0.2, walk 0.6, stop 0.1, run 0.6'); did(again, 'lower', 'hang'); assert.notEqual(again.moves.at(-1), 'hang')
+})
+
+test('a blow loosens a hand, a second one or a hard one brings him down', async () => {
+  const hit = (...at) => `${wall(3.2)}; ${at.map(([t, n]) => `g.after(${t}, () => hero.hurt(${n}))`).join('; ')}`, on = 'run 0.45, jump 0.35, until hang, stop 2.4', o = { hero: 'skills: true, hp: 100' }
+  const one = await film(hit([1.6, 12]), on, o); did(one, 'hang', 'grip_slip', 'hang'); assert.equal(one.moves.at(-1), 'hang', said(one)); const slip = one.during('grip_slip').slice(4, -2); assert.ok(slip.every((p) => p.seen.held.handL !== p.seen.held.handR), 'one hand holds, the other does not')
+  const two = await film(hit([1.6, 12], [2.6, 12]), on, o); did(two, 'grip_slip', 'let_go', 'go'); const hard = await film(hit([1.6, 60]), on, o); did(hard, 'hang', 'let_go', 'go'); assert.ok(!hard.moves.includes('grip_slip'))
+  const tired = await film(wall(6, ROCK), 'run 0.5, jump 0.2, until climb, stop 3', { hero: 'skills: { climb: 1 }' }); did(tired, 'climb', 'grip_slip', 'climb', 'let_go')
+})
