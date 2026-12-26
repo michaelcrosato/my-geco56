@@ -3628,7 +3628,7 @@
     {
      "name": "look",
      "sig": "look(at?: Place)",
-     "doc": "Turns its head to a place or an entity. Pass nothing to look ahead again."
+     "doc": "Turns its head to a place or an entity, or ahead again."
     },
     {
      "name": "maxStamina",
@@ -3653,7 +3653,7 @@
     {
      "name": "move",
      "sig": "move(dir: { x: number; z: number }, run?: boolean)",
-     "doc": "Walks or runs in a direction for this step. Call it on every step; length 0..1 sets how fast."
+     "doc": "Walks or runs that way for this step: call it on every one. Length 0..1 sets how fast."
     },
     {
      "name": "pace",
@@ -3688,7 +3688,7 @@
     {
      "name": "playing",
      "sig": "playing(move?: string): string",
-     "doc": "The move that play() shows now, or nothing. With a name: that one, if it is still playing."
+     "doc": "What play() shows now. With a name: that one, if it still plays."
     },
     {
      "name": "possess",
@@ -3713,7 +3713,7 @@
     {
      "name": "rest",
      "sig": "rest: string",
-     "doc": "Move used when standing still, such as 'guard' or 'sit_idle'."
+     "doc": "How it stands about: 'guard', 'sit_idle'."
     },
     {
      "name": "revive",
@@ -3768,7 +3768,7 @@
     {
      "name": "stop",
      "sig": "stop(fade?: number)",
-     "doc": "Ends the move being played."
+     "doc": "Ends what play() shows."
     },
     {
      "name": "strafe",
@@ -3788,12 +3788,12 @@
     {
      "name": "swimming",
      "sig": "swimming: boolean",
-     "doc": "Is it swimming? Deep water carries it with its head out; pressing jump leaps out of it."
+     "doc": "Does deep water carry it? Jump leaps out of it."
     },
     {
      "name": "talk",
      "sig": "talk(seconds?: number, level?: () => number): this",
-     "doc": "Moves its mouth for some seconds, as if talking, and its hands if they are free. level tells how far the mouth is open, 0 to 1."
+     "doc": "Moves its mouth as if talking, and its hands if they are free. level: how far that is open, 0 to 1."
     },
     {
      "name": "target",

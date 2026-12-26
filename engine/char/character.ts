@@ -89,7 +89,7 @@ export class Character extends Entity {
   /** Multiplies its speed, for mud, haste or heavy loads. */ pace = 1
   /** Entity or place its head turns to. */ watching?: Place
   private resting = 'idle'
-  /** Move used when standing still, such as 'guard' or 'sit_idle'. */ get rest(): string { return this.resting }
+  /** How it stands about: 'guard', 'sit_idle'. */ get rest(): string { return this.resting }
   set rest(move: string) { if (move === this.resting) return; this.resting = move; if (!this.can(move)) warn(...this.lacks(move, `rest = '${move}'`)) }
   modelName: string
   /** @internal */ pivot = new Object3D(); model: Object3D
@@ -191,20 +191,20 @@ export class Character extends Entity {
   }
   /** Shows calm talk smile joy stern rage effort shout pain shock sad cry laugh asleep dazed dead. seconds 0 keeps it. */
   feel(expression: string, seconds = 1.5) { this.mood.show(expression, seconds); return this }
-  /** Moves its mouth for some seconds, as if talking, and its hands if they are free. level tells how far the mouth is open, 0 to 1. */
+  /** Moves its mouth as if talking, and its hands if they are free. level: how far that is open, 0 to 1. */
   talk(seconds = 1.5, level?: () => number) {
     this.mood.show('talk', seconds); this.mood.level = level; const c = this.clip('talk'), going = this.anim.actions.find((a) => a.clip === c && !a.ending)
     if (c && !going && !this.busy && this.pacing < 0.5) { const loop = seconds > c.dur, { action } = this.play('talk', { upper: 0.8, loop }); if (loop) this.g.after(seconds, () => this.anim.stop(action, 0.3)) } return this
   }
-  /** The move that play() shows now, or nothing. With a name: that one, if it is still playing. */
+  /** What play() shows now. With a name: that one, if it still plays. */
   playing(move?: string): string | undefined { const l = this.anim.actions; for (let i = l.length - 1; i >= 0; i--) { const a = l[i]; if (!a.ending && a.name && (!move || a.name === move)) return a.name } return undefined }
-  /** Ends the move being played. */
+  /** Ends what play() shows. */
   stop(fade = 0.15) { this.anim.stop(undefined, fade) }
   /** Is a whole-body move playing? */
   get busy() { return !!this._rules.busy || this.anim.actions.some((a) => !a.ending && a.upper < 0.5 && !a.loop) }
 
   // ---- walking ----
-  /** Walks or runs in a direction for this step. Call it on every step; length 0..1 sets how fast. */
+  /** Walks or runs that way for this step: call it on every one. Length 0..1 sets how fast. */
   move(dir: { x: number; z: number }, run = true) { this._rules.move(dir, run) }
   get grounded() { return this.mover.grounded }
   /** Flat speed in metres per second. */
@@ -230,7 +230,7 @@ export class Character extends Entity {
     this.lifted = Math.abs(this.pos.y - this.leftY) > 1e-4 && !this.mover.grounded ? Math.min(30, this.lifted + 1) : Math.max(0, this.lifted - 3); if (this.lifted > 9) this.vel.y = Math.max(this.vel.y, -1); this._rules.step(dt); this.nerves?.step(dt); this.leftY = this.pos.y; if (!this._dark) this._look.count?.(dt)
   }
   /** @internal When everybody has moved: writes down what a look may know, also of those who are carried. */ _tell() { this._rules.tell(this.cues.next(this, this.lifted > 9)) }
-  /** Is it swimming? Deep water carries it with its head out; pressing jump leaps out of it. */ swimming = false
+  /** Does deep water carry it? Jump leaps out of it. */ swimming = false
   /** @internal keeps bodies from standing inside each other */ _apart(o: Character) {
     const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, foes = !this.player && !o.player && this.alive && o.alive && !!(this as any).brain && !!(o as any).brain && /^real_/.test(this.modelName), r = (this.radius + o.radius) * (foes ? 1.5 : 0.94) /* long arms need room */, d2 = dx * dx + dz * dz
     if (d2 >= r * r || Math.abs(this.pos.y - o.pos.y) > Math.max(this.height, o.height) * 0.8) return
@@ -238,7 +238,7 @@ export class Character extends Entity {
     this.pos.x += x * push * k; this.pos.z += z * push * k; o.pos.x -= x * push * (1 - k); o.pos.z -= z * push * (1 - k)
   }
   /** How hard it is to push aside. */ weight = 1
-  /** Turns its head to a place or an entity. Pass nothing to look ahead again. */
+  /** Turns its head to a place or an entity, or ahead again. */
   look(at?: Place) { this.watching = at }
   /** @internal What it does while a game moves it by hand. */ get perch() { return this._look.perch }
   /** @internal How often it was put somewhere at once, without a way there: the cue asks. */ _put = 0; _snap() { super._snap(); this._put++ }

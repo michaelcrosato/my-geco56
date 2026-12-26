@@ -19,7 +19,7 @@ const pushed = (b: Body) => b.pad.push > 0.3
 
 export const go: MoveSet = {
   go: { of: 'go', like: 'walk', say: text`Push the stick: a little to tiptoe, halfway to walk, all the way to run. With [sprint] faster still.`, starts: { world: 'ground' }, step: (b) => b.go(), then: { left: 'fall' }, look: {} },
-  crouch: { of: 'go', like: 'crouch', say: text`Hold [crouch].`, starts: { crouch: 'ground' }, step: (b) => b.go(), then: { left: 'fall' }, look: { clip: 'crouch' } },
+  crouch: { of: 'go', like: 'crouch', say: text`Hold [crouch].` /* tip: how one crouches */, starts: { crouch: 'ground' }, step: (b) => b.go(), then: { left: 'fall' }, look: { clip: 'crouch' } },
   // The stick thrown back at a run: he brakes on his heels, and the first step the new way comes on the step on which he stands.
   skid: { of: 'go', like: 'run', say: text`Run, and throw the stick back.`, starts: { world: 'ground' }, cut: FREE, then: { left: 'fall' },
     when: (b: Body) => !pushed(b) ? 'the stick is at rest' : b.speed < b.hand.skid[1] * b.e.speed ? 'too slow for it' : Math.abs(b.pad.turn) < b.hand.skid[0] ? 'the stick does not point back' : b.m.wall ? 'a wall is in the way' : undefined,

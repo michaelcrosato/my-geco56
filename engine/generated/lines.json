@@ -687,7 +687,7 @@
 "hold.b8w1": {"line":"Hold","note":"beside the picture of a button: keep it pressed","of":[".use",".device",".builder",".siege",".wheel"]},
 "hold.l880": {"line":"Hold: {what}","note":"on a round button: a finger stays on it"},
 "hold_and_slide.o5tk": {"line":"Hold and slide","of":[".rhythm",":rhythm"]},
-"hold_crouch.0om8": {"line":"Hold [crouch].","of":["moveNamed()"]},
+"hold_crouch.0om8": {"line":"Hold [crouch].","note":"tip: how one crouches","of":["moveNamed()"]},
 "hold_drift_steer_into.dyf8": {"line":"Hold [drift], steer into the bend, let go when sparks fly","of":[".race",".cup"]},
 "hold_drift_through_the.vzfc": {"line":"Hold [drift] through the bend until sparks fly, then let go","of":[".race",".cup"]},
 "hold_gas_to_drive.yjq7": {"line":"Hold [gas] to drive","of":[".race",".cup"]},
