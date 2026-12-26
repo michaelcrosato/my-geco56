@@ -28,7 +28,7 @@ async function one(built, file, device, gamepad) {
     if (s.home) did.push(taps ? 'NOT past the title' : ''); else { did.push(`Play ${gamepad ? 'pressed with the controller' : d.touch ? 'tapped' : 'clicked'}`); await sleep(1); s = await state() }
     // A game may begin with words or with a film: it goes on as a player does, with what the screen offers or a button held down, and watches what cannot be skipped.
     let said = 0, seen = 0; const hold = async () => { if (s.skip) await press(s.skip); else if (gamepad) { await page.evaluate(() => window.__pad.hold('a')); await sleep(1); await page.evaluate(() => window.__pad.release('a')) } else if (!d.touch) { await page.keyboard.down('Space'); await sleep(1); await page.keyboard.up('Space') } else if (s.at) await press(s.at) }
-    const most = Date.now() + long, through = async () => { while (!s.home && !s.over && Date.now() < most) { if (s.menu) { if (said >= 24) return; if (s.at) await press(s.at); said++ } else if (s.film) { if (seen++ < 3) await hold() } else return; await sleep(0.35 * slow); s = await state() } }
+    const most = Date.now() + 60000 * slow, through = async () => { while (!s.home && !s.over && Date.now() < most) { if (s.menu) { if (said >= 24) return; if (s.at) await press(s.at); said++ } else if (s.film) { if (seen++ < 3) await hold() } else return; await sleep(0.35 * slow); s = await state() } }
     await through(); if (said) did.push(s.menu ? 'a dialogue or menu that does not end' : 'the first dialogue continued'); if (seen) did.push(s.film ? 'a film that does not end within a minute' : 'the opening film passed')
     if (!s.home) {
       // Frames are counted by the page itself while something is held for three seconds.
