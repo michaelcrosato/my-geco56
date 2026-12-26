@@ -14,7 +14,7 @@ import { gripOf } from './aim'
 import { Line } from './line'
 import { CREAK } from './sounds'
 
-interface Shown { h: Grapple; line: Line; claw: Object3D; /** Where the claw is drawn, where it was when it let go, and the way it points. */ tip: Vector3; left: Vector3; way: Vector3; /** Seconds since it holds. */ held: number; was: Grapple['doing']; next: number; pin?: HTMLElement; hud?: Hud; on?: Entity; /** In reach: else the sign is only a hint. */ near?: boolean; html: string; /** Gives the camera back what a swing has changed. */ lens?: () => void }
+interface Shown { h: Grapple; line: Line; claw: Object3D; /** Where the claw is drawn, where it was when it let go, and the way it points. */ tip: Vector3; left: Vector3; way: Vector3; /** Seconds since it holds. */ held: number; was: Grapple['doing']; next: number; pin?: HTMLElement; hud?: Hud; on?: Entity; /** In reach: else the sign is only a hint. */ near?: boolean; /** Whether its button is there on a touch screen. */ button?: boolean; html: string; /** Gives the camera back what a swing has changed. */ lens?: () => void }
 const _h = new Vector3(), _v = new Vector3(), _q = new Quaternion(), AHEAD = new Vector3(0, 0, 1)
 /** Seconds in which rope and claw are home again. */
 const HOME = 0.2
@@ -51,7 +51,7 @@ export class HookShow {
   private lens(s: Shown) { const { e, doing } = s.h, p = e.player, on = doing === 'swing' && !!p?.local && !p.bot && p.camera.mode === 'third'; if (on === !!s.lens) return; s.lens?.(); s.lens = on ? p!.camera.hint({ at: [0, 0, 0], r: 1e5, distance: 3.4 + e.height * 2.3, fov: 66 }) : undefined }
   clear() { for (const s of this.list) { this.sign(s); s.line.dispose(); s.claw.removeFromParent() } this.list = [] }
   frame(dt: number, alpha: number) {
-    for (let i = this.list.length - 1; i >= 0; i--) { const s = this.list[i], { h } = s; if (!this.g.entities.includes(h.e) || h.e.skills.tow !== h) { this.sign(s); s.line.dispose(); s.claw.removeFromParent(); this.list.splice(i, 1); continue } this.rope(s, this.g.paused ? 0 : dt, alpha); this.lens(s); this.sign(s, this.wants(s) ? h.target ?? h.beyond : undefined) }
+    for (let i = this.list.length - 1; i >= 0; i--) { const s = this.list[i], { h } = s; if (!this.g.entities.includes(h.e) || h.e.skills.tow !== h) { this.sign(s); s.line.dispose(); s.claw.removeFromParent(); this.list.splice(i, 1); continue } this.rope(s, this.g.paused ? 0 : dt, alpha); this.lens(s); if (s.button !== h.on) { s.button = h.on; this.touch(h)?.look(h.action, { show: h.on }) } this.sign(s, this.wants(s) ? h.target ?? h.beyond : undefined) }
   }
   /** Where a thing has its grip, as it is drawn. */
   private grip(x: Entity, out: Vector3) { return gripOf(x, out).sub(x.parent ? x.place : x.pos).add(x.drawnAt) }
@@ -73,9 +73,11 @@ export class HookShow {
   // ---- the sign on what it would catch ----
   /** Does somebody at this machine look through the eyes of its owner, and is he free to throw it? */
   private wants({ h }: Shown) { const { g } = this, p = h.e.player; return h.on && !!p?.local && !p.bot && !g.demo && !g.over && !g.paused && !(g as unknown as { filming?: boolean }).filming && !g.ui?.busy && h.e.steers !== false }
+  /** The buttons on the touch screen of whoever plays him here. */
+  private touch({ e: { player: p } }: Grapple) { const { devices: d } = this.g.inputs; return p?.local && !p.bot ? d.seat(p).touch === 2 ? d.touch2 : d.touch : undefined }
   private sign(s: Shown, on?: Entity) {
     const { g } = this, p = s.h.e.player, near = !!on && on === s.h.target; if (s.on !== on) { if (s.on) s.on.data.$aimed = undefined; s.on = on; s.near = false; s.pin?.remove(); s.pin = undefined; s.html = '' }
-    if (s.near !== near) { s.near = near; if (on) on.data.$aimed = near || undefined; if (p?.local && !p.bot) { const { touch, touch2 } = g.inputs.devices; (g.inputs.devices.seat(p).touch === 2 ? touch2 : touch).look(s.h.action, { glow: near }) } } if (!on || !p || !g.hud) return
+    if (s.near !== near) { s.near = near; if (on) on.data.$aimed = near || undefined; this.touch(s.h)?.look(s.h.action, { glow: near }) } if (!on || !p || !g.hud) return
     if (!s.pin) { s.hud = p.hud; const el = document.createElement('div'); el.className = 'ui-pin geco-hook'; el.dataset.world = el.dataset.off = ''; el.innerHTML = '<i></i><u></u><b></b>'; s.hud.float(s.pin = el)
       if (g.render.rigs.length < 2 && g.players.filter((x) => x.local && !x.bot).length > 1) el.style.setProperty('--g-hot', p.color) // several in one picture: whose it is
       const seat = g.inputs.devices.seat(p); el.addEventListener('pointerdown', (e) => { if (e.button) return; e.stopPropagation(); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId) /* it goes away while the finger stays */; seat.finger = e.pointerId; seat.clicks.set(s.h.action, true) }) }
