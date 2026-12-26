@@ -156,7 +156,9 @@ export class Assets {
   async decodeTexture(kind: AssetKind, name: string): Promise<Texture> { const m = this.need(kind, name, 'texture'); this.used.add(`${kind}:${name}`); return plainTexture(await this.blob(kind, name), name, m) }
   /** Draws a library picture on a canvas of the interface, at most so many pixels wide: blurred at once, sharp when the promise resolves. */
   paint(name: string, to: HTMLCanvasElement, most = 512, where = 'image'): Promise<void> { return this.pictures.paint(this.texture(name, where), to, most) }
-  /** @internal resolves when no picture is being unpacked */ settled() { return this.pictures.settled() }
+  private coming = new Set<Promise<unknown>>()
+  /** @internal Something that the graphics card hands over a moment later, such as a map. A player sees it then; tools wait for it before they take a picture. */ expect(p: Promise<unknown>) { const w = p.catch(() => {}).finally(() => { this.coming.delete(w) }); this.coming.add(w) }
+  /** @internal resolves when no picture is being unpacked or handed over */ async settled() { await this.pictures.settled(); while (this.coming.size) await Promise.all(this.coming) }
   /** A picture of the library. Its pixels live on the graphics card; `image` is a tiny copy. */
   texture(name: string, where = 'texture'): Picture { const t = this.textures.get(name); if (!t) throw this.missing('texture', name, where); this.used.add(`texture:${name}`); return t }
   model(name: string, where = 'model'): ModelData { const m = this.models.get(name); if (!m) throw this.missing('model', name, where); this.used.add(`model:${name}`); return m }

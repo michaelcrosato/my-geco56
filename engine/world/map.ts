@@ -7,6 +7,7 @@ export interface WorldMap {
   /** The picture: x runs to the right, z runs down. */ image: HTMLCanvasElement; canvas: HTMLCanvasElement
   /** Corner with the smallest x and z, and the size, in metres. */ x: number; z: number; w: number; h: number
   /** [minX, minZ, maxX, maxZ]. */ bounds: [number, number, number, number]
+  /** @internal How often its picture has come from the graphics card. */ turn: number
 }
 const MAP = /* wgsl */`#include grid
 fn paint(uv0: vec2f, px: vec2f) -> vec4f {
@@ -17,8 +18,9 @@ fn paint(uv0: vec2f, px: vec2f) -> vec4f {
 export function mapImage(w: World, was?: WorldMap): WorldMap {
   const N = 512, { pipeline, gpu } = w.g.render, half = w.size / 2, sea = (w.sea?.material as any)?.uniforms, u = <T>(value: T) => ({ value }), canvas = was?.canvas ?? document.createElement('canvas'), t = gpu.pictures.sheet('map', N, N, 'rgba8unorm')
   const fx = effect('map', MAP, { ...w.ground.uniforms, uHalf: u(half), uLow: u(w.level !== null && w.def.water !== 'ice' ? w.level : -1e4), uShallow: sea?.uShallow ?? u(new Vector3()), uDeep: sea?.uDeep ?? u(new Vector3()) }); pipeline.paint(fx, t); fx.dispose(); if (!was) canvas.width = canvas.height = N
-  void gpu.pictures.read(t.tex).then((px) => { t.dispose(); canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), N, N), 0, 0); mark(w, canvas) }, () => t.dispose() /* the card was lost: the next who asks gets another */)
-  return { image: canvas, canvas, x: -half, z: -half, w: w.size, h: w.size, bounds: [-half, -half, half, half] }
+  const map: WorldMap = { image: canvas, canvas, x: -half, z: -half, w: w.size, h: w.size, bounds: [-half, -half, half, half], turn: was?.turn ?? 0 }
+  w.g.assets.expect(gpu.pictures.read(t.tex).then((px) => { t.dispose(); canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), N, N), 0, 0); mark(w, canvas); map.turn++ }, () => t.dispose() /* the card was lost: the next who asks gets another */))
+  return map
 }
 /** Water that lies above the lake or the sea, trees and rocks. */
 function mark(w: World, canvas: HTMLCanvasElement) {
