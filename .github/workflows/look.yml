@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['town', 'medium kart arena']
+        games: ['seats', 'medium kart arena', 'against kart town dogfight arena']
         mac: ['macos-26']
     env: { GECO_VOICE: 'off', GECO_GPU: "${{ matrix.mac != 'ubuntu-latest' && 'card' || '' }}", GECO_ROOM: 'off' }
     steps:
