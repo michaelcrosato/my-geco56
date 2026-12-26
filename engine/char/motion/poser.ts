@@ -121,7 +121,7 @@ export class Poser implements Look {
     if (this.spins(before, now)) { const o = c._ob.quaternion; c.pivot.rotation.y = angleTo(Math.atan2(2 * (o.x * o.z + o.w * o.y), 1 - 2 * (o.x * o.x + o.y * o.y)), now.yaw) } const { spun } = this; if (spun) { this.spun = 0; join.turned(spun); springs.turned(spun); limbs.turned(spun) }
     this.wet = damp(this.wet, now.wet, 9, dt); this.gale = damp(this.gale, now.wet > 0.1 /* that is a stream */ ? 0 : clamp((-(now.wind.x * Math.sin(now.yaw) + now.wind.z * Math.cos(now.yaw)) - HELP.brace[1] + 0.8) / 1.6), 5, dt); if (this.wet < 1e-3) this.wet = 0
     { const n = q.floor.out, { lies } = this, f = q.floor; if (join.fresh || q.on === 'air') lies.set(n.x, n.y, n.z); else lies.lerp(n as Vector3, 1 - Math.exp(-13 * dt)).normalize(); if (now.body.move.look.feet === 'free') f.grade = -(lies.x * Math.sin(q.yaw) + lies.z * Math.cos(q.yaw)) / Math.max(0.2, lies.y) }
-    c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at); const turned = this.lay(p, q, 0), leapt = this.leaps(dt) | (turned ? this.all[0].mine : 0) | this.placed(p, before, now, dt) | (spun ? ALL : 0)
+    c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at); const turned = this.lay(p, q, 0), leapt = this.leaps(dt) | (turned ? this.all[0].mine : 0) | this.placed(p, before, now, dt) | this.shoved(q, dt) | (spun ? ALL : 0)
     if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || (spun ? JOIN.round * Math.abs(spun) : undefined)) } } for (let r = 0; r < 5; r++) this.keep(r)
     // What begins with a landing begins at the end of a step, however long ago the last picture was.
     const ago = now.tick + alpha - this.down; join.apply(p, leapt && ago >= 1 && ago < 3 ? Math.min(dt, ago * STEP) : dt); p.stand()
@@ -141,6 +141,9 @@ export class Poser implements Look {
     const s = at[0] * at[0] + at[1] * at[1] + at[2] * at[2], far = x * x + y * y + z * z; if (this.join.fresh || far < 0.01 * s || far > 9 * s) return 0
     this.join.moved((x * at[0] + y * at[1] + z * at[2]) / s, (x * at[4] + y * at[5] + z * at[6]) / s, (x * at[8] + y * at[9] + z * at[10]) / s); return LEGS
   }
+  /** A blow has changed his speed since the last picture as no legs can: whatever goes by that comes over to it by and by. */
+  private shoved(q: Cue, dt: number): number { const { x, z } = q.vel, w = this.rode, d = Math.sqrt((x - w.x) ** 2 + (z - w.z) ** 2), S = this.all[0], goes = q.going && S.kind === GOES; w.set(x, 0, z); const was = this.trod; this.trod = goes; return goes && was && d > 2 + 30 * dt ? S.mine : 0 }
+  /** His speed on the last picture, and whether he went on his feet. */ private readonly rode = new Vector3(); private trod = false
   /** Who aims over his shoulder bends up and down with the view. */
   private aim(p: Pose, dt: number) {
     const { c } = this, to = c.strafe && c.player && !this.at.look ? clamp(c.player.input.pitch, -0.9, 0.9) : 0; this.pitch = damp(this.pitch, to, 10, dt); if (Math.abs(this.pitch) < 1e-3) return

@@ -233,7 +233,7 @@ export class Limbs {
     const slides = f.mode === SLIDE, sunk = slides ? Math.max(0, this.under(f, _b, SLIDE) + f.sole * this.s - _b.y) : 0; _b.y += sunk; heel.y += sunk; f.ankle.y += sunk
     const ball = _b.y - f.sole * this.s, x = _b.x, z = _b.z, v = flat(f.speed.x, f.speed.z), far = soon || v < 0.5 ? 0 : 0.16 * this.k / v; let need = 0, now = 0
     for (let i = 0; i < 3; i++) { const y = i > 1 ? heel.y : ball; if (!i && !far) continue; if (i > 1) _d.copy(heel); else _d.set(x + (i ? 0 : f.speed.x * far), y, z + (i ? 0 : f.speed.z * far)); if (!this.below(_d, slides ? Math.max(this.root.y, this.under(f, _d, SLIDE)) + 0.12 * this.k - y /* and not what is over him */ : 0.5 * this.k, 0.1, _way)) continue; const n = gripDrawn(_way, _d).y + least - y; need = Math.max(need, n); if (i) now = Math.max(now, n) }
-    f.picked = Math.max(damp(f.picked, need, need > f.picked ? 55 : 14, dt), now); if (f.picked < 1e-4) f.picked = 0; _b.y += f.picked; heel.y += f.picked; f.ankle.y += f.picked
+    f.picked = Math.max(damp(f.picked, need, need > f.picked ? slides ? 30 : 55 : 14, dt), slides ? now * clamp(f.since / 0.12) : now); if (f.picked < 1e-4) f.picked = 0; _b.y += f.picked; heel.y += f.picked; f.ankle.y += f.picked
   }
   /** Where it came down, for the next. */
   private learn(f: Foot, p: BodyPose, now: Cue) {
