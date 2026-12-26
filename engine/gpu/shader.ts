@@ -110,7 +110,7 @@ export class Dress {
   private sign(): number {
     const m = this.m as any; let s = m.side * 8 + m.blending; const b = (v: unknown) => { s = s * 2 + (v ? 1 : 0) }
     b(m.transparent); b(m.depthWrite); b(m.depthTest); b(m.colorWrite); b(m.alphaToCoverage); b(m.alphaTest > 0); b(m.wireframe); b(m.polygonOffset); b(m.vertexColors); b(m.flatShading); s = s * 8 + m.depthFunc; if (this.own) return s
-    b(m.map); b(m.normalMap); b(m.roughnessMap); b(m.metalnessMap); b(m.aoMap); b(m.emissiveMap); b(m.alphaMap); b(m.roughnessMap === m.metalnessMap && (m.aoMap === m.roughnessMap || !m.aoMap)); b(moved(m.map)); b(m.fog !== false); b(smooth(m)); return s
+    b(m.map); b(m.normalMap); b(m.normalMap?.format === 1030); b(m.roughnessMap); b(m.metalnessMap); b(m.aoMap); b(m.emissiveMap); b(m.alphaMap); b(m.roughnessMap === m.metalnessMap && (m.aoMap === m.roughnessMap || !m.aoMap)); b(moved(m.map)); b(m.fog !== false); b(smooth(m)); return s
   }
   /** One of its pictures is another one since it was brought up to date for this picture of the game. */ again() { this.frame = -1; this.use() }
   /** Brings it up to date, once per picture. */
