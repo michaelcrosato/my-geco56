@@ -103,7 +103,8 @@
     async picture(name, o = {}) {
       if (!/^[a-z0-9_]+$/.test(name ?? '')) throw new Error(`picture('${name}'): give it a name of small letters, digits and _, such as 'card_1'.`)
       const css = document.head.appendChild(document.createElement('style')); css.textContent = '#geco > :not(canvas), #geco > :not(canvas) * { visibility: hidden !important }'
-      try { await window.__gecoPicture('size', o.size ?? [512, 288]); await sleep(60); G()._frame(1 / 60, 1); G()._frame(1 / 60, 1); this.lines.push(await window.__gecoPicture('save', name)) } finally { css.remove(); await window.__gecoPicture('size'); await sleep(60); G()._frame(1 / 60, 1) }
+      const size = o.size ?? [512, 288] // where much else runs the page hears late of its new size, and a canvas that changes after the picture is black
+      try { await window.__gecoPicture('size', size); for (let i = 0; i < 200 && innerWidth !== size[0]; i++) await sleep(25); G().render.resize(); await sleep(60); G()._frame(1 / 60, 1); G()._frame(1 / 60, 1); this.lines.push(await window.__gecoPicture('save', name)) } finally { css.remove(); await window.__gecoPicture('size'); await sleep(60); G()._frame(1 / 60, 1) }
     }
     /** Puts on the display what may stand there at once: goal, timer, boss, hint, toast, say, prompt, popup, or those that are named. */
     async crowd(...kinds) { const no = kinds.find((k) => !CROWD.includes(k)); if (no) throw new Error(`crowd('${no}'): there is no such thing. Kinds: ${CROWD.join(', ')}.`); return crowd(kinds.length ? kinds : CROWD) }
