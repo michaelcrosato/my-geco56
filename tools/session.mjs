@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
 import { esbuild } from './bundle.mjs'
-import { findPlace, openGame, patience, readMap } from './browser.mjs'
+import { findPlace, line, openGame, patience, readMap } from './browser.mjs'
 import { ROOT, UsageError } from './build.mjs'
 import { keepUsed } from './parts.mjs'
 let inside
@@ -47,7 +47,7 @@ export async function openPlay(built, o = {}) {
   await s.page.exposeFunction('__gecoShot', async (label) => { shots.push({ png: await s.page.screenshot(), label }) })
   let finger; await s.page.exposeFunction('__gecoHand', async (kind, what, ...a) => {
     const { keyboard, mouse } = s.page; if (kind === 'key') return keyboard[what](a[0])
-    if (kind === 'touch') return void await (finger ??= await s.ctx.newCDPSession(s.page)).send('Input.dispatchTouchEvent', { type: what, touchPoints: a[0] })
+    if (kind === 'touch') return void await (finger ??= await line(s.page)).send('Input.dispatchTouchEvent', { type: what, touchPoints: a[0] })
     if (what === 'move') await mouse.move(a[0], a[1], { steps: 3 }); else if (what === 'wheel') await mouse.wheel(0, a[0]); else await mouse[what]({ button: a[0] })
   })
   await s.page.exposeFunction('__gecoPicture', async (what, x) => {

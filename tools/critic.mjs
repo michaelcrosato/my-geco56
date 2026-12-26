@@ -2,7 +2,7 @@
 // player would notice, or something that is there and does nothing. Where the facts leave a doubt nothing is said: a wrong note costs more than a missing one.
 import fs from 'node:fs'
 import path from 'node:path'
-import { findPlace, readMap } from './browser.mjs'
+import { findPlace, line, readMap } from './browser.mjs'
 import { ROOT } from './build.mjs'
 import { place as at, stringsIn } from './names.mjs'
 
@@ -84,7 +84,7 @@ export const unkept = (found) => { const l = [...new Map(found.flatMap((f) => f.
 // ---- memory ----
 /** Rounds of a game one after the other, and what was there when each began. Gives what __gecoRound counts, with the megabytes of the page's own memory. */
 export async function playRounds(s, scene, params, many = 6) {
-  const cdp = await s.ctx.newCDPSession(s.page), out = []
+  const cdp = await line(s.page), out = []
   for (let i = 0; i < many; i++) {
     const r = await s.pilot(`async (t) => { window.__round = await window.__gecoRound(${JSON.stringify(scene)}, ${JSON.stringify(params)}, ${i}) }`, { limit: 60 }); if (r.error) return { out, error: r.error, crashed: r.crashed }
     await cdp.send('HeapProfiler.collectGarbage').catch(() => {}); const { usedSize } = await cdp.send('Runtime.getHeapUsage').catch(() => ({ usedSize: 0 })); out.push({ ...await s.page.evaluate(() => window.__round), heap: usedSize / 1e6 })

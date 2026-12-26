@@ -2,7 +2,7 @@
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { browser, DEVICES, elsewhere, mapStack, patience, roomy } from './browser.mjs'
+import { browser, DEVICES, elsewhere, line, mapStack, patience, roomy } from './browser.mjs'
 import { sheets } from './sheet.mjs'
 import { rel, twice } from './run.mjs'
 import { openPlay } from './session.mjs'
@@ -19,7 +19,7 @@ const PAD = "__gecoHands.plug(0); addEventListener('load', () => { const e = new
 async function one(built, file, device, gamepad) {
   const b = await browser(), d = DEVICES[device], slow = b.gpu === 'software' ? 3 : 1, ctx = await roomy(b, 1, file, { viewport: { width: d.width, height: d.height }, deviceScaleFactor: d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, offline: true }), page = await ctx.newPage(), asked = new Set(), broken = [], shots = [], did = [], long = await patience(60000); page.setDefaultTimeout(long / 2)
   elsewhere(page, file, (u) => asked.add(u.startsWith('file:') ? `${decodeURIComponent(u.split('/').pop())} beside it` : u.slice(0, 100))); page.on('pageerror', (e) => broken.push({ level: 'error', text: e.message, stack: e.stack })); page.on('crash', () => broken.push({ level: 'error', text: 'The page crashed.' }))
-  const state = () => page.evaluate(STATE), sleep = (s) => page.waitForTimeout(s * 1000), t0 = Date.now(), finger = d.touch ? await ctx.newCDPSession(page) : undefined, name = gamepad ? 'controller' : device, button = async (i) => { await page.evaluate((i) => window.__pad.hold(i), i); await sleep(0.12); await page.evaluate((i) => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { window.__pad.release(i); r() }))), i) /* a game looks once per picture, and without a graphics card those are slow */ }, press = ([x, y]) => gamepad ? button('a') : d.touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y, { delay: 60 })
+  const state = () => page.evaluate(STATE), sleep = (s) => page.waitForTimeout(s * 1000), t0 = Date.now(), finger = d.touch ? await line(page) : undefined, name = gamepad ? 'controller' : device, button = async (i) => { await page.evaluate((i) => window.__pad.hold(i), i); await sleep(0.12); await page.evaluate((i) => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { window.__pad.release(i); r() }))), i) /* a game looks once per picture, and without a graphics card those are slow */ }, press = ([x, y]) => gamepad ? button('a') : d.touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y, { delay: 60 })
   if (gamepad) { await page.addInitScript({ path: path.join(import.meta.dirname, 'hands.js') }); await page.addInitScript(PAD + '; window.__pad = new __gecoHands.Pad(null, 0)') }
   try {
     await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' }); const ready = await page.waitForFunction(() => window.__geco?.ready || window.__geco?.failed, null, { timeout: long }).then(() => true, () => false), start = (Date.now() - t0) / 1000
