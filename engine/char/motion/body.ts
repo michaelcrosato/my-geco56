@@ -47,9 +47,11 @@ export interface Ways {
   /** Do today's numbers rule now, whatever his handling: in deep water, thrown, in a dash? */ bound(b: Body): boolean
   /** The numbers of 'flow' have moved him on this step. */ flow?(b: Body): void; /** A move has begun in which he neither walks nor falls. */ seized?(b: Body): void
   /** Just after a leap he goes on without the stick: at a run, or at his walk. */ readonly eager?: boolean
-  /** Deep water carries him. */ afloat(b: Body): boolean; /** Shares of his run in it, without and with sprint. Left out: as on foot. */ readonly swim?: readonly [number, number]
+  /** Deep water carries him. */ afloat(b: Body): boolean; /** Shares of his run in it, without and with sprint. Left out: as on foot. */ readonly swim?: readonly [number, number]; /** Swims by the numbers of sets/water.ts, also under water. */ readonly dives?: boolean
+  /** He wades: what the current does to him. */ streams?(b: Body): void
   /** Is he thrown about, so that nothing begins? Does he still recover from a roll? */ held?(b: Body): boolean; tired?(b: Body): boolean
   /** Back on the ground at this speed, after so many seconds in the air. */ landed(b: Body, hard: number, flew: number): void
+  /** His head has met a ceiling at so many m/s. */ bumps?(b: Body, speed: number): void
   /** A foot has come down: b.print. */ trod(b: Body): void
   /** A knock that is only seen. */ jolt(b: Body, kind: string, power: number, x: number, y: number, z: number): void
   /** Rolls by today's numbers. */ roll(b: Body): void
@@ -91,6 +93,8 @@ export class Body implements Moving {
   /** Gathers speed, turns in arcs, skids. Otherwise today's numbers rule. */ flows = false
   /** Its numbers: those of DRIVE, and what the game said over them. */ hand: typeof DRIVE = DRIVE
   /** m/s with the stick pushed all the way, and with the stick as it is. */ top = 0; asked = 0; /** No faster than this where it is too low to walk, and how low that is: metres over his feet. */ crawl = Infinity; roof = Infinity
+
+  /** Metres that his feet are under water, or in mud. */ sunk = 0
 
   // ---- what is left of what he did: seconds that run out ----
   /** His hands take hold of nothing: now, and as it was before this step; what a move that ends adds to it. */ again = 0; still = 0; credit = 0

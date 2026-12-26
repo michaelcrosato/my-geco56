@@ -49,6 +49,8 @@ export function ask(b: Body) {
   if (b.ways.swim && b.ways.afloat(b)) top = e.speed * b.ways.swim[b.sprints ? 1 : 0]; else if (e.crouching) top = e.walkSpeed * 0.85
   else if (!b.steered) { if (b.sprints) top = e.sprintSpeed } else if (p < 1e-6) top = !b.ways.eager ? e.walkSpeed : s > 0 ? e.sprintSpeed : e.speed
   else { const k = b.sprints ? s * (all ? 1 : clamp((p - from) / (to - from))) : 0, foot = speedOf(all ? 1 : p, e.speed, e.walkSpeed); top = k <= 0 ? foot : k >= 1 ? e.sprintSpeed : lerp(foot, e.sprintSpeed, k); if (!all) top /= p }
+  // Water at his thighs holds him back.
+  if (b.sunk > 0.1 * b.h) top *= 1 - 0.5 * smooth(0.1, 0.62, b.sunk / b.h)
   b.top = top * e.pace * e._slow * (e.charging! > 0 ? 0.35 : e.blocking ? 0.45 : 1)
 }
 
@@ -98,5 +100,5 @@ function sky(b: Body, air: number) {
 export function carry(b: Body) {
   const m = b.m, v = b.e.vel, flew = m.air, before = m.grounded; b.carried = true
   if (!m.grounded) { m.fall(STEP, b.rising); if (v.y <= -1.7) b.rising = false; b.fell = Math.min(b.fell, v.y) }
-  b.shift(); b.off = m.grounded ? 0 : b.off + STEP; if (m.grounded && !before && flew > 0.12) b.ways.landed(b, -b.fell, flew); if (m.grounded) b.fell = 0
+  const up = v.y; b.shift(); if (up > 3 && v.y <= 0 && !m.grounded) b.ways.bumps?.(b, up); b.off = m.grounded ? 0 : b.off + STEP; if (m.grounded && !before && flew > 0.12) b.ways.landed(b, -b.fell, flew); if (m.grounded) b.fell = 0
 }

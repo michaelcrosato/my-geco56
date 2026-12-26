@@ -23,7 +23,7 @@ export interface Jolt { /** They are counted: a look has seen those up to a numb
 export interface Cue {
   tick: number
   /** Put there by hand: joins and holds are dropped. */ still: boolean
-  on: Stance; pos: V3; yaw: number; vel: V3
+  on: Stance; pos: V3; yaw: number; /** Over the ground: with what a wind takes from him. */ vel: V3
   /** What changes his speed, m/s². */ push: V3
   /** Radians a second he turns. */ turn: number; /** Metres a second he wants to go. */ asked: number
   /** Share of his height he takes up. */ tall: number
@@ -31,6 +31,7 @@ export interface Cue {
   /** Goes on his own feet. */ going: boolean
   /** Through two steps: 0 the left foot comes down, .5 the right. */ phase: number; /** Feet that have come down so far. */ steps: number
   /** What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far). */ floor: { host?: Entity; out: V3; push: V3; grade: number }
+  /** What blows on him, m/s, and how many metres his feet are in water or in mud. */ wind: V3; wet: number
   body: Showing; job?: Showing
   /** What play() shows over it. */ plays: readonly Action[]
   /** Holds that matter to play. */ holds: Record<LimbName, Hold | null>
@@ -43,12 +44,12 @@ const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', l
 /** The record as rules write it: with room of its own for what is not always there, so that no step makes anything anew. */
 export class Note implements Cue {
   tick = -1; still = true; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; roof = Infinity; going = false; phase = 0; steps = 0
-  floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0 }; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3
+  floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0 }; readonly wind = xyz(); wet = 0; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3
   /** To be put into job, landing and look. */ readonly hands = showing(); readonly end = { t: 0, y: 0, speed: 0 }; readonly eyes = xyz()
   constructor(readonly jolts: readonly Jolt[]) {}
   /** Begins as the record before it was, so that rules write down only what changes. */
   follow(b: Note) {
-    this.on = b.on; this.asked = b.asked; this.tall = b.tall; this.going = b.going; this.phase = b.phase; this.steps = b.steps; const f = this.floor, was = b.floor; f.host = was.host; copy(f.out, was.out); copy(f.push, was.push); f.grade = was.grade
+    this.on = b.on; this.asked = b.asked; this.tall = b.tall; this.going = b.going; this.phase = b.phase; this.steps = b.steps; const f = this.floor, was = b.floor; f.host = was.host; copy(f.out, was.out); copy(f.push, was.push); f.grade = was.grade; copy(this.wind, b.wind); this.wet = b.wet
     Object.assign(this.body, b.body); this.job = b.job && Object.assign(this.hands, b.job); this.landing = b.landing && Object.assign(this.end, b.landing); Object.assign(this.holds, b.holds)
   }
 }
@@ -65,7 +66,7 @@ export class Cues {
     // Whoever is put somewhere at once is counted. A game that only writes into pos is seen by the distance: no move takes him so far in a step, not even a grasp at an edge.
     q.still = first || byHand || e._put !== this.put || Math.abs(e.pos.x - b.pos.x) + Math.abs(e.pos.y - b.pos.y) + Math.abs(e.pos.z - b.pos.z) > Math.max(2, e.height); this.put = e._put
     copy(q.pos, e.pos); copy(q.vel, e.vel); q.yaw = e.yaw; q.plays = e.anim.actions
-    if (q.still) { q.push.x = q.push.y = q.push.z = q.turn = 0 } else { q.push.x = (e.vel.x - b.vel.x) * 60; q.push.y = (e.vel.y - b.vel.y) * 60; q.push.z = (e.vel.z - b.vel.z) * 60; q.turn = Math.atan2(Math.sin(q.yaw - b.yaw), Math.cos(q.yaw - b.yaw)) * 60 }
+    if (q.still) { q.push.x = q.push.y = q.push.z = q.turn = 0 } else { q.push.x = (e.vel.x - b.vel.x + b.wind.x) * 60; q.push.y = (e.vel.y - b.vel.y) * 60; q.push.z = (e.vel.z - b.vel.z + b.wind.z) * 60; q.turn = Math.atan2(Math.sin(q.yaw - b.yaw), Math.cos(q.yaw - b.yaw)) * 60 }
     const at = e.watching as (Place & { height?: number; eye?: number }) | undefined; if (at && e.alive) { toVec(at, _v); q.look = copy(q.eyes, _v); if (at.height) q.look.y += at.eye ?? at.height * 0.9 } else q.look = undefined
     return q
   }

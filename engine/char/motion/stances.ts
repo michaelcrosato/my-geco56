@@ -35,8 +35,8 @@ export class Posture {
   kneeR(x: number, y: number, z: number) { return this.place(KNEE, false, x, y, z) }
   /** Which way a palm looks, with its fingers up; if that is down, with its fingers ahead. Without it the hand goes on where the forearm points. */ palmL(x: number, y: number, z: number) { return this.place(PALM, true, x, y, z) }
   palmR(x: number, y: number, z: number) { return this.place(PALM, false, x, y, z) }
-  /** All of him turned as he is posed, forward, to his left, to his right side, about a place so high over the ground and so far ahead of his middle: over his head, or round and round on the ground. */
-  whole(ahead: number, left = 0, side = 0, high = 0, z = 0) { this.turn(WHOLE, ahead, left, side); return this.put(ABOUT, 0, high, z) }
+  /** All of him turned as he is posed, forward, to his left, to his right side, about a place so high over the ground and so far ahead of his middle: over his head, or round and round on the ground; and then so many metres higher. */
+  whole(ahead: number, left = 0, side = 0, high = 0, z = 0, up = 0) { this.turn(WHOLE, ahead, left, side); return this.put(ABOUT, up, high, z) }
   /** Goes through postures one after the other, without a stop at any but the first and the last. Each has its share of the way, 0..1, and all of them say the same things. */
   film(keys: Film, b: BodyPose['size'], c: Cue, u: number) {
     const last = keys.length - 1, { v, set } = this; let i = 0; while (i < last - 1 && u > keys[i + 1][0]) i++
@@ -76,7 +76,7 @@ export function strike(p: Pose, s: Posture, alone: boolean) {
     if (set[FOOT + k]) { const o = (FOOT + k) * 3, e = (KNEE + k) * 3, foot = thigh + 2, own = set[KNEE + k]; if (!own) turned(G, 0, 0, 0, 1); reach(p, thigh, v[o], v[o + 1] + p.build.ankle, v[o + 2], own ? v[e] : _v[0], own ? v[e + 1] : _v[1], own ? v[e + 2] : _v[2], true); if (!set[SOLE + k]) four(LEVEL, 0, G, foot) }
     if (set[SOLE + k]) { euler(v, SOLE + k, 12); four(q, 3, G, thigh + 2) } if (set[FOOT + k] || set[SOLE + k]) four(G, thigh + 2, G, thigh + 3)
   }
-  p.settle(ALL); if (set[WHOLE]) { const o = ABOUT * 3; euler(v, WHOLE, 12); turned(q, 3, p.hip.x - v[o], p.hip.y - v[o + 1], p.hip.z - v[o + 2]); p.hip.x = v[o] + _v[0]; p.hip.y = v[o + 1] + _v[1]; p.hip.z = v[o + 2] + _v[2]; mul(q, 3, p.q, 0, p.q, 0) }
+  p.settle(ALL); if (set[WHOLE]) { const o = ABOUT * 3; euler(v, WHOLE, 12); turned(q, 3, p.hip.x, p.hip.y - v[o + 1], p.hip.z - v[o + 2]); p.hip.x = _v[0]; p.hip.y = v[o] + v[o + 1] + _v[1]; p.hip.z = v[o + 2] + _v[2]; mul(q, 3, p.q, 0, p.q, 0) }
   if (part < 1) { for (const i of ALL) blend(under, i, p.q, i, part, p.q, i); p.hip.x = x + (p.hip.x - x) * part; p.hip.y = y + (p.hip.y - y) * part; p.hip.z = z + (p.hip.z - z) * part }
 }
 const four = (a: Float32Array, i: number, b: Float32Array, j: number) => { i *= 4; j *= 4; const x = a[i], y = a[i + 1], z = a[i + 2], w = a[i + 3]; b[j] = x; b[j + 1] = y; b[j + 2] = z; b[j + 3] = w }
@@ -276,6 +276,35 @@ export const STANCES: Record<string, Stance> = {
   startle: (s, b, c) => { s.film(STARTLED, b, c, c.body.t / c.body.seconds) },
   /** Over his right shoulder, while the legs go on. */
   look_back: (s, _b, c, u) => { const j = c.job, k = j?.beat === 'turn' ? smooth(u) : j?.beat === 'back' ? 1 - smooth(u) : 1; s.share(k).chest(0.12, -0.7).head(0.06, -1.7) },
+  /** Up to his hips in water: elbows out, hands over it. */
+  wade: (s, _b, c) => { const a = Math.sin(c.phase * TAU), k = c.going ? 1 : 0.2; s.chest(0.12, 0.3 * a * k, 0.1 * a * k).head(0.08, -0.15 * a * k); s.armL(0.68, -0.32 + 0.1 * a * k, 0.4 - 0.25 * a * k).armR(-0.68, -0.32 - 0.1 * a * k, 0.4 + 0.25 * a * k).elbowL(0.5, -1, -0.5).elbowR(-0.5, -1, -0.5) },
+  /** A forearm before his eyes against the wind. */
+  shield: (s, _b, c) => { const w = 0.05 * wave(c.tick / 60, 0.31); s.head(0.42).armR(0.18, 0.38 + w, 0.42).elbowR(-1, -0.35, 0.3) },
+  // ---- in the water: there his place is that of his hips, and not of his feet ----
+  /** Over the strokes of a recording: he leans into the turns. The crawl was recorded as if he stood. */
+  swim: (s, b, c) => { s.whole(0, 0, -0.1 * Math.max(-3, Math.min(3, c.turn)), 0, 0, c.asked < 2 ? 0 : -1.02 * b.hip) },
+  /** Nose first the way he goes. Who only drifts hangs upright. */
+  under: (s, b, c) => { const v = Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z), rests = c.asked < 0.2 && v * v < 0.5 && Math.abs(c.vel.y) < 1; if (rests) s.whole(0.15, 0, 0.05 * wave(c.tick / 60, 3.1), 0, 0, -1.05 * b.hip); else s.whole(Math.atan2(-c.vel.y, Math.max(0.5, v, 0.7 * c.asked)), 0, -0.14 * Math.max(-3, Math.min(3, c.turn))) },
+  /** Stretched out behind his hands, along the way he goes. */
+  dive_in: (s, b, c) => {
+    const T = b.shoulder - b.hip, v = Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z), w = 0.05 * wave(c.body.t, 0.45) * b.hip; s.hips(0, -b.hip, 0).body(1.52).chest(1.5).head(1.25); s.handL(0.35 * b.wide, 0.05 * b.hip, T + 0.96 * b.handL).handR(-0.35 * b.wide, 0.07 * b.hip, T + 0.94 * b.handR).elbowL(1, 0.3, 0).elbowR(-1, 0.3, 0)
+    s.footL(0.4 * b.wide, w - 0.08 * b.hip, -0.995 * b.footL).soleL(2.9, 0.05).kneeL(0.2, -1, 0).footR(-0.4 * b.wide, -w - 0.08 * b.hip, -0.995 * b.footR).soleR(2.9, -0.05).kneeR(-0.2, -1, 0).whole(Math.atan2(-c.vel.y, Math.max(0.5, v)))
+  },
+  /** Straight down with his arms up, wrapped in bubbles. */
+  plunge_in: (s, b, c) => {
+    const t = c.body.t, k = smooth(t / 0.4), w = 0.16 * wave(t, 0.7) * k; s.hips(0, -1.05 * k * b.hip, 0).body(0.05 + 0.1 * k).chest(0.02 + 0.12 * k).head(-0.05 - 0.15 * k); s.armL(0.4 + 0.42 * k, 0.88 - 0.25 * k + w, 0.05).armR(-0.4 - 0.42 * k, 0.88 - 0.25 * k - w, 0.05).elbowL(1, 0, -0.3).elbowR(-1, 0, -0.3)
+    const y = -1.05 * k * b.hip; s.footL(0.55 * b.wide, y + (0.02 + 0.16 * k) * b.hip, (0.03 + 0.2 * k) * b.hip).soleL(0.9).kneeL(0.2, 0.2, 1).footR(-0.55 * b.wide, y + 0.04 * b.hip, -0.12 * k * b.hip).soleR(1).kneeR(-0.2, 0.2, 1)
+  },
+  /** As flat as a board, arms and legs spread; then he drifts, limp. */
+  belly_flop: (s, b, c) => {
+    const T = b.shoulder - b.hip, k = smooth((c.body.t - 0.12) / 0.4), w = 0.03 * wave(c.body.t, 1.1) * b.hip; s.hips(0, (0.02 - 0.05 * k) * b.hip - b.hip, 0).body(1.55 - 0.05 * k).chest(1.4 + 0.15 * k).head(1 + 0.5 * k); s.handL(b.wide + (0.8 - 0.25 * k) * b.handL, (0.05 - 0.2 * k) * b.hip, T * (1.1 - 0.1 * k) + w).handR(-b.wide - (0.8 - 0.3 * k) * b.handR, (0.05 - 0.22 * k) * b.hip, T * (1.15 - 0.1 * k) - w).elbowL(0.3, 1, -0.4).elbowR(-0.3, 1, -0.4)
+    s.footL(2.4 * b.wide, (0.1 - 0.35 * k) * b.hip, -0.9 * b.footL).soleL(2.6, 0.25).kneeL(0.6, -1, 0).footR(-2.4 * b.wide, (0.06 - 0.3 * k) * b.hip, -0.92 * b.footR).soleR(2.6, -0.25).kneeR(-0.6, -1, 0)
+  },
+  /** Arms down from over his head to his sides, legs like scissors: up he goes. */
+  kick_up: (s, b, c) => {
+    const k = smooth(c.body.t / 0.34), y = -1.05 * b.hip, a = 0.15 + 2.7 * k, w = Math.sin(16 * c.body.t); s.hips(0, y, 0).body(0.12 - 0.1 * k).chest(0.1 - 0.15 * k).head(-0.35); s.armL(0.22 + 0.7 * Math.sin(a), 0.93 * Math.cos(a), 0.12).armR(-0.22 - 0.7 * Math.sin(a), 0.93 * Math.cos(a), 0.12).elbowL(1, -0.4, -0.4).elbowR(-1, -0.4, -0.4)
+    s.footL(0.5 * b.wide, y + 0.05 * b.hip, 0.26 * w * b.hip).soleL(1.1).kneeL(0.1, 0, 1).footR(-0.5 * b.wide, y + 0.05 * b.hip, -0.26 * w * b.hip).soleR(1.1).kneeR(-0.1, 0, 1)
+  },
   // ---- walls, edges, rails ----
   /** His side to the wall that is ahead of him: one hand high on it, one low, both feet against it. */
   wall_slide: (s, b, c) => {

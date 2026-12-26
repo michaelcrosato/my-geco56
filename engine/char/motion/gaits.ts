@@ -80,7 +80,7 @@ export function rowsFor(has: (clip: string) => boolean): readonly Gait[] {
 /** The legs of one body. */
 export class Legs {
   /** The first of the rows that mix with one another, twice, and one more when he goes backwards. A change of this is a leap. */ gait = 0
-  /** How hurt he is, 0..1. */ hurt = 0
+  /** How hurt he is, 0..1. */ hurt = 0; /** Metres that he lifts his feet higher than that: out of water and mud, off hot coals. */ raise = 0
   private readonly rows: { row: Gait; legs: Step[]; arms: Step[] }[] = []; private readonly limp?: Step; private readonly under = new Float32Array(4); private readonly go: Going = { stand: 0, heel: 0, long: 0, stretch: 1, on: [0, 0], off: [0, 0], lift: 0, turn: 0, way: 0, come: [0, 0], leave: [0, 0] }; /** The hips at the moment of each leg. */ private readonly hung = [0, 1].map(() => ({ q: new Float32Array(4), hip: new Vector3() })); private readonly falls: { stand: number; ahead: [number, number] } = { stand: 0, ahead: [0, 0] }
   constructor(readonly body: Build, get: (clip: string) => Table | null, rows = GAITS) {
     const steps = (names: string | readonly string[]) => [names].flat().map(get).filter((T) => !!T).map((T): Step => ({ T: T!, f: feetOf(T!, body) }))
@@ -123,7 +123,7 @@ export class Legs {
       const thigh = k ? B.thighR : B.thighL, foot = thigh + 2, F = foot * 3, T = (thigh + 3) * 3, A = thigh * 3, t = wrap(phase + k / 2), short = (long * stand - on[k] + off[k]) / 2, along = P[T] * fx + P[T + 2] * fz; let g = on[k] + short - long * t
       // It leaves as fast as the ground went, and is that fast again before it comes down: so nothing jerks when it takes hold or lets go.
       if (t >= stand) { const u = Math.min(1, (t - stand) / SOON), v = Math.min(1, (1 - t) / SOON); g = along * stretch + short * (2 * ramp((t - stand) / (1 - stand)) - 1) - (long + leave[k]) * SOON * u * (1 - u) * (1 - u) + (long + come[k]) * SOON * v * (1 - v) * (1 - v) }
-      const down = t < stand ? ramp((stand - t) / 0.05 + 0.4) * ramp(t / 0.04 + 0.4) : Math.max(ramp((stand - t) / 0.05 + 0.4), ramp((t - 1) / 0.04 + 0.4)), bx = P[T] - along * fx + g * gx, bz = P[T + 2] - along * fz + g * gz; let ax = P[F] - P[T], ay = P[F + 1] - P[T + 1], az = P[F + 2] - P[T + 2], by = P[T + 1]; by = by < toe ? toe : by + (toe - by) * down
+      const down = t < stand ? ramp((stand - t) / 0.05 + 0.4) * ramp(t / 0.04 + 0.4) : Math.max(ramp((stand - t) / 0.05 + 0.4), ramp((t - 1) / 0.04 + 0.4)), bx = P[T] - along * fx + g * gx, bz = P[T + 2] - along * fz + g * gz; let ax = P[F] - P[T], ay = P[F + 1] - P[T + 1], az = P[F + 2] - P[T + 2], by = P[T + 1]; by = by < toe ? toe : by + (toe - by) * down; if (this.raise && t > stand) by += this.raise * Math.sin(Math.PI * (t - stand) / (1 - stand))
       if (heel) { // up on the balls of his feet: the foot turns about them
         const flat = Math.sqrt(ax * ax + az * az) || 1, a = Math.asin(clamp(heel / Math.sqrt(flat * flat + ay * ay), -0.9, 0.9)), C = Math.cos(a), S = Math.sin(a), h = ay * C + flat * S, l = (flat * C - ay * S) / flat; tip(G, foot, -az / flat, ax / flat, a); ax *= l; az *= l; ay = h
       }

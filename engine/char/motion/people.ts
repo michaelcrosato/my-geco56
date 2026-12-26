@@ -1,8 +1,9 @@
 // What people have in a way of their own: how they go by today's numbers (handling 'crisp', held, thrown, strafing), how water carries them,
 // what is seen and heard when they land and tread, how they dash, are thrown and are hit when somebody asks for it from outside.
 import { Vector3 } from 'three'
+import type { RecipeOptions } from '../../audio/dsp'
 import type { Hurt } from '../../core/entity'
-import { clamp, dampAngle, yawOf } from '../../core/math'
+import { clamp, dampAngle, smooth, yawOf } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Character } from '../character'
 import type { Body, Ways } from './body'
@@ -31,24 +32,32 @@ function splashes(b: Body) {
   p.eat('jump'); b.jumps = on ? c.jumps - 1 : b.jumps - 1; b.how = on ? 'ground' : 'air'; b.leap(1); if (!on && c.jumps > 1) PEOPLE.again!(b); if (!p.down('jump')) c.vel.y = Math.min(c.vel.y, b.m.rise(c.jumpHeight) * DRIVE.tap)
 }
 
-interface Sea { depth(x: number, z: number): number; height(x: number, z: number): number }
+interface Sea { depth(x: number, z: number): number; height(x: number, z: number): number; at(x: number, z: number): { flowAt(x: number, z: number, out: Vector3): Vector3 } | undefined }
 const seaOf = (b: Body): Sea | undefined => (b.e.g as any).water
-/** Deep enough to carry him where he is. Whoever swims already needs less. */
-function deep(b: Body, depth: number, top: number) { const h = b.h, y = b.pos.y, was = !!b.e.swimming; return depth > h * (was ? 0.55 : 0.7) && y < top + 0.4 && y > top - h * 2 && (was || y < top - h * 0.3) }
+/** Deep enough to carry him where he is. Whoever swims already needs less, and may be as far down as there is water. */
+function deep(b: Body, depth: number, top: number) { const h = b.h, y = b.pos.y, was = !!b.e.swimming; return depth > h * (was ? 0.55 : 0.7) && y < top + 0.4 && y > (was ? Math.min(top - h * 2, top - depth - 0.3) : top - h * 2) && (was || y < top - h * 0.3) }
 function wet(b: Body) { const W = seaOf(b), p = b.pos, depth = !W || b.dry > 0 ? 0 : W.depth(p.x, p.z); return depth > 0 && deep(b, depth, W!.height(p.x, p.z)) }
-/** One step in deep water: he rises to the surface and stays there. False when he stands, falls or has leapt out. */
-function afloat(b: Body): boolean {
-  const c = b.e as Character, g = c.g, W = seaOf(b), p = c.pos, m = b.m, was = c.swimming; if (b.dry > 0) b.dry -= STEP
-  const depth = !W || b.dry > 0 || !c.alive ? 0 : W.depth(p.x, p.z), top = depth > 0 ? W!.height(p.x, p.z) : 0
+/** The water that he is in: how high it stands in the world, and how deep it is there. */
+export const sea = { top: 0, depth: 0 }
+/** The stream takes him along, with so much of its speed. */
+export function streams(b: Body, share: number) { const W = seaOf(b)?.at(b.pos.x, b.pos.z); if (!W) return; W.flowAt(b.pos.x, b.pos.z, _v); b.m.blown.x += _v.x * share; b.m.blown.z += _v.z * share }
+/** Does deep water carry him on this step? If not he stands, falls or has leapt out. */
+export function carried(b: Body): boolean {
+  const c = b.e as Character, g = c.g, W = seaOf(b), p = c.pos, was = c.swimming
+  const depth = sea.depth = !W || b.dry > 0 || !c.alive ? 0 : W.depth(p.x, p.z), top = sea.top = depth > 0 ? W!.height(p.x, p.z) : 0
   c.swimming = deep(b, depth, top)
   if (!c.swimming) {
     // Back on its feet where it gets shallow: the body stands at once, the picture follows.
-    if (was && c.alive && depth > 0 && b.dry <= 0) { const rise = p.y - (top - depth); if (rise > 0 && rise < c.height) { p.y -= rise; m.lift += rise; c.vel.y = 0 } } return false
+    if (was && c.alive && depth > 0 && b.dry <= 0) { const rise = p.y - (top - depth); if (rise > 0 && rise < c.height) { p.y -= rise; b.m.lift += rise; c.vel.y = 0 } } return false
   }
-  if (!was) { c.crouching = c.blocking = false; if (c.vel.y < -6) g.fx?.('splash', [p.x, top, p.z], { scale: clamp(-c.vel.y / 14, 0.5, 1.6) }) }
+  if (!was) { c.crouching = c.blocking = false; if (c.vel.y < -6) g.fx?.('splash', [p.x, top, p.z], { scale: clamp(-c.vel.y / 14, 0.5, 1.6) }) } return true
+}
+/** One step in deep water by today's numbers: he rises to the surface and stays there. False when he stands, falls or has leapt out. */
+function afloat(b: Body): boolean {
+  const c = b.e as Character, p = c.pos, m = b.m; if (!carried(b)) return false
   // In the water the origin of the moves is the surface.
-  c.vel.y += ((top - 0.06 - p.y) * 34 - c.vel.y * 9) * STEP; m.free = Math.max(m.free, 0.04); b.rising = false
-  if (b.steered && b.pad.since('jump') <= 0.1 && b.pad.waits('jump')) { b.pad.eat('jump'); b.becomes('leap_out'); if (!b.flows) b.rising = false; return false }
+  c.vel.y += ((sea.top - 0.06 - p.y) * 34 - c.vel.y * 9) * STEP; m.free = Math.max(m.free, 0.04); b.rising = false
+  if (b.steered && !b.flows && b.pad.since('jump') <= 0.1 && b.pad.waits('jump')) { b.pad.eat('jump'); b.becomes('leap_out'); b.rising = false; return false }
   return true
 }
 /** Out of the water: the body stands no more in it, and a jump carries him. */
@@ -60,11 +69,15 @@ function landed(b: Body, hard: number) {
   if (c.opts.fallSafe && hard > c.opts.fallSafe) c.hurt((hard - c.opts.fallSafe) * 6, { kind: 'fall', force: true })
 }
 function trod(b: Body) {
+  if (b.on === 'water') { b.e.g.sfx?.(STROKE, { at: b.e, volume: 0.35 * clamp(b.speed / 2.5, 0.4, 1), pitch: b.steps % 2 ? 1 : 0.88 }); return }
   const c = b.e as Character, g = c.g, s = c.pacing, surface = (b.m.ground?.data.surface as string) ?? g.surfaceAt?.(c.pos.x, c.pos.z) ?? 'stone', me = g.player?.entity; c.emit('step', surface, c, b.print); c.nerves?.tread(clamp(s / 3, 0.5, 1))
   if (c.player || me && c.dist(me) < 14) g.sfx?.('footstep_' + surface, { at: c, volume: (c.crouching ? 0.12 : c.sprinting ? 0.5 : 0.32) * clamp(s / 1.6, 0.3, 1) }); if (s > 5 && c.player) g.fx?.('step', c.pos, { amount: 0.6 })
 }
+/** An arm goes through the water. */
+const STROKE: RecipeOptions = { wave: 'noise', seconds: 0.3, attack: 0.07, filter: 'band', cutoff: 700, cutoffTo: 1500, q: 0.8, fade: 2, volume: 0.6 }
 export const PEOPLE: Ways = {
-  crisp, bound: (b) => b.slip > 0 || !!b.e.burst || !!b.e.swimming || wet(b), afloat: (b) => !!b.e.swimming, swim: [0.52, 0.75], landed, trod, jolt: (b, kind, power, x, y, z) => (b.e as Character).cues.jolt(kind, power, x, y, z),
+  crisp, bound: (b) => b.slip > 0 || !!b.e.burst || !!b.e.swimming || wet(b), afloat: (b) => !!b.e.swimming, swim: [0.52, 0.75], dives: true, streams: (b) => streams(b, 0.8 * smooth(0.2, 0.6, b.sunk / b.h)), landed, trod, jolt: (b, kind, power, x, y, z) => (b.e as Character).cues.jolt(kind, power, x, y, z),
+  bumps: (b, speed) => { if (!b.flows) return; const { e } = b; b.jolt('bump', clamp(speed / 7, 0.4, 1)); e.g.sfx?.('punch', { at: e, volume: 0.35 * clamp(speed / 7), pitch: 1.5 }) },
   roll: (b) => { const c = b.e as Character; c.dash({ move: 'roll', seconds: 0.55, speed: Math.max(7.5, c.speed * 1.45), safe: 0.4, drag: 1.1 }) },
   slam: (b) => { const c = b.e as Character; c.cues.jolt('pound', 1.3, 0, 30); if (!b.flows) c.play('pound_land', { fade: 0.03 }) /* else his landing shows it */ },
   again: (b) => { const c = b.e as Character; if (c.can('roll')) c.play('roll', { seconds: 0.5, fade: 0.08 }) },

@@ -29,7 +29,7 @@ export class Mover {
   /** Seconds in which it falls through platforms that can be jumped through. */ drop = 0
   /** Speed of what it stands on or has just jumped off: jumps from a moving platform or a belt keep it. */ readonly carry = new Vector3()
   /** How firmly feet hold where it stands: 1 is firm ground, below that they slide, above it they stick (kit/grip.ts). */ grip = 1
-  /** What blows on it on this step, in metres per second: it is carried along, unless it leans against that. */ readonly blown = new Vector3()
+  /** What blows on it on this step, in metres per second: it is carried along, unless it leans against that. */ readonly blown = new Vector3(); /** And what blew on the last one, for its feet and for the picture. */ readonly gust = new Vector3()
   /** @internal It dashes: its feet hardly touch the ground, whatever that is. */ sure = false
   /** @internal */ ignore?: (e: Entity) => boolean
   private cosSlope: number; private ride = { on: undefined as Entity | undefined, at: new Vector3(), yaw: 0 }
@@ -75,7 +75,7 @@ export class Mover {
     if (plat) { this.ferry(dt, _d); this.carry.set(_d.x - x0, _d.y - y1, _d.z - z0).divideScalar(dt); if (this.carry.lengthSq() > 400) this.carry.set(0, 0, 0) }
     else if (was) this.carry.set(0, 0, 0)
     else { const k = Math.exp(-0.7 * dt); this.carry.x *= k; this.carry.z *= k; _d.x += this.carry.x * dt; _d.z += this.carry.z * dt }
-    const wind = this.blown; if (wind.x || wind.z) { _d.x += wind.x * dt; _d.z += wind.z * dt; wind.set(0, 0, 0) }
+    const wind = this.blown; this.gust.copy(wind); if (wind.x || wind.z) { _d.x += wind.x * dt; _d.z += wind.z * dt; wind.set(0, 0, 0) }
     if (flat) _d[flat === 'x' ? 'z' : 'x'] = 0
     const own = e.body?.rb, feet = e.pos.y, n = clamp(Math.ceil(_d.length() / (r * 0.45)), 1, 10); _d.divideScalar(n)
     const skip = (c: any) => { const o = P.owners.get(c.handle); return !o || (o !== e && !this.ignore?.(o) && this.solid(o, feet)) }
