@@ -13,7 +13,7 @@ game({
   controls: ['attack', 'heavy', 'block', 'roll', 'jump', 'lock', 'interact', 'flask', 'hook'], menu: { howto: 'Rest at a hearth, and your ladle glows for half a minute: only fire breaks the *blue glaze*. Hold [hook] to swing on a ring, let go on the way up.' },
   play(g) {
     const s = g.state; Object.assign(s, { gems: 0, embers: 0, lit: 0 }); g.sky({ time: 'golden', clouds: 0.35 }); g.water({ level: -4, color: '#d98a3c', deep: '#7a3a14', clear: 1.5, waves: 0.04 }); g.music({ style: 'folk' })
-    const mountain = g.creature({ kind: 'golem', eyes: 'big', lids: 1, material: 'stone', color: '#8d8f86', pattern: 'moss' }, { pos: [0, -30, 175], rot: Math.PI, tall: 70, physics: 'none' }); mountain.expression('sleepy')
+    const mountain = g.creature({ kind: 'golem', eyes: 'big', lids: 1, material: 'stone', color: '#8d8f86', pattern: 'moss' }, { pos: [0, -30, 175], rot: Math.PI, tall: 70, physics: 'none' }); mountain.expression('sleepy'); g.box({ pos: [0, -31, 175], size: [60, 2, 60] })
     for (const b of BOWLS) bowl(g, b.r).put({ pos: b.at, body: 'static' })
     const hero = s.hero = g.creature('panda', { pos: [0, 0, -4], control: true, hp: 100, tall: 1.5, name: 'Bao' }), cup = hero.hold('right', ladle(g))
     hero.flask = { of: 2, heals: 45, color: '#7ddc8a' }; g.hook(hero, { color: '#e2503a' }); for (const at of [[3, 3, 20.6], [0, 11, 43], [-1, 15, 72], [0, 18, 82]] as Place[]) g.hook.post(at, { color: '#e2503a' })
@@ -31,7 +31,7 @@ game({
     g.on('lit', (_who, fire) => { fire.entity.removeTag('hearth'); s.lit++; g.shake(0.3); mountain.play(s.lit < 4 ? 'sniff' : 'stretch'); if (s.lit === 4) void wake() })
     const wake = async () => { mountain.restyle({ lids: 0 }); mountain.expression('joy'); g.fx('petals', hero, { seconds: 8 }); await g.cutscene(() => g.camera.shot([6, 16, 78], [2, 24, 96], [0, 14, 120], [0, 26, 170], 4.5)); g.win({ title: 'Good morning, Mountain', stats: { Time: `${Math.round(g.time)} s`, Jade: s.gems }, stars: hero.deaths ? 2 : 3 }) }
 
-    const golem = (b: Bowl, i: number, blue: boolean) => { const a = i * 2.2 + 0.6, e = g.creature({ kind: 'golem', material: 'smooth', ...GLAZE[blue ? 'blue' : 'white'] }, { pos: [b.at[0] + Math.sin(a) * b.r * 0.55, b.at[1], b.at[2] + 1 + Math.cos(a) * b.r * 0.5], rot: Math.PI, tall: 1.8, hp: 45, tag: 'enemy', brain: { kind: 'melee', damage: 12, leash: 10, roam: 3 } }); if (blue) e.ward({ breaks: 'fire', color: '#4f8dff' }); return e }
+    const golem = (b: Bowl, i: number, blue: boolean) => { const a = i * 2.2 + 0.6, e = g.creature({ kind: 'golem', material: 'smooth', ...GLAZE[blue ? 'blue' : 'white'] }, { pos: [b.at[0] + Math.sin(a) * b.r * 0.55, b.at[1], b.at[2] + 1 + Math.cos(a) * b.r * 0.5], rot: Math.PI, tall: 1.8, hp: 45, tag: 'enemy', brain: { kind: 'melee', damage: 12, sight: 6, leash: 10, roam: 2 } }); if (blue) e.ward({ breaks: 'fire', color: '#4f8dff' }); return e }
     for (const b of BOWLS) for (let i = 0; i < b.blue + b.white; i++) golem(b, i, i < b.blue)
     const lid = s.lid = g.creature({ kind: 'golem', material: 'smooth', ...GLAZE.blue, hat: 'crown' }, { pos: [0, 10, 102], rot: Math.PI, tall: 4, hp: 260, tag: ['enemy', 'boss'], name: 'The Lid', brain: { kind: 'boss', damage: 18 } }); lid.ward({ breaks: 'hook', blocks: 0.9, back: 16, daze: 5, color: '#ffd9a0' }); lid.on('incoming', (i) => { i.push = 0 }) /* nobody shoves him into the tea */; lid.on('death', () => hearth(BOWLS[3]))
 
