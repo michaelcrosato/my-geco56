@@ -51,5 +51,5 @@ The files in `flows/` are scripts for the Workflow tool of Claude Code. They nam
 
 ## The last commits
 - `198e1f8`: **green in all 17 jobs, and merged into `main`**. Fresh clones on GitHub: 12 without a graphics card, 4 on a Mac with one, 1 in Firefox. It has everything but the joined moves of the character.
-- What came after it on this branch: the join. Its own full run on GitHub is the last one of `test` on this branch.
+- `df9e614`: all six lanes of the character joined; the whole suite passed but for one line of the yard's test, which was mended in the commit after it. The last run of `test` on this branch says whether the state now passes everything; if it does, `main` holds it.
 - Commits with `[skip ci]` change nothing that is tested, or were steps on the way.
