@@ -219,7 +219,7 @@ export async function buildGame(game, { minify = true, write = true, tests, quic
   // What only the engine asks for is not told to the game. The first turns shaders into those of WebGL where a browser has no WebGPU.
   const inner = (key, buf, w) => { put(key, buf, { t: 'wasm' }, key, packedOnce(buf)); delete manifest[key]; why.set(key, w) }
   inner('data:thread', await thread(), 'the engine, to work out sounds beside the game'); inner('data:wgsl', fs.readFileSync(path.join(ROOT, 'engine', 'gpu', 'wgsl.wasm')), 'the engine, for browsers without WebGPU'); if (solid) inner('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), `physics, for ${solid[0]}${solid[1] ? ` in ${place(solid[1])}` : ''}`)
-  const inPacks = packClips(chosen, put); for (const k of inPacks) why.set(`data:clips/${k.slice(5, k.indexOf('/'))}`, 'the moves of everybody with this skeleton')
+  const inPacks = packClips(chosen, put); for (const k of inPacks) { const pack = `data:clips/${k.slice(5, k.indexOf('/'))}`, w = why.get(k); if (w && !why.has(pack)) why.set(pack, w.for || w.of ? { for: w.for ?? w.of } : w) } // whoever brought the first of its moves
   for (const [k, m] of chosen) if (!own.has(k) && !inPacks.has(k)) { if (!m.f) { manifest[k] = m; continue } put(k, fs.readFileSync(path.join(ASSETS, m.f)), { ...m, t: m.t ?? path.extname(m.f).slice(1) }) }
   for (const [k, m] of own) { put(k, fs.readFileSync(m.abs), m); why.set(k, `${path.relative(game.dir, m.abs)}, a file of the game`) }
   if (voice) { for (const a of voice.assets) { put(...a); why.set(a[0], 'said in the game') } manifest['data:voices'] = { inline: voice.about } }
