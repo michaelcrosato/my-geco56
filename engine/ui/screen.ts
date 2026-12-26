@@ -61,5 +61,7 @@ export function screen(ui: Ui, html: string | (() => string), o: ScreenOptions =
   const layer: Layer = nav.own(el, { ...o, ...(can ? { back: () => end(null) } : { back: undefined }) }, { home: o.title, full: !o.live && !o.over, redraw: typeof html === 'function' ? redraw : undefined, gone: () => el.remove() })
   under?.classList.add('ui-under'); if (!can && !o.title && !nav.items(layer).length) warn(`${where}: there is no way out of this screen.`, 'Put a button into it, <button data-do="on">Go on</button>, or leave back: false out.')
   if (o.title && below) warn(`${where}: a title was opened over another screen.`, 'Open it first, when the scene begins, and close what was there before.')
-  const out = Object.assign(answer, { el, close: () => end(null), redraw }), then = out.then.bind(out); out.then = ((...a: Parameters<typeof then>) => { heard = true; return then(...a) }) as typeof out.then; return out
+  // Not a promise itself but as good as one: await asks a real one without calling its then, and nobody would know whether the answer is waited for.
+  const ask = <T>(p: () => T) => { heard = true; return p() }
+  return { el, redraw, close: () => end(null), then: (a, b) => ask(() => answer.then(a, b)), catch: (f) => ask(() => answer.catch(f)), finally: (f) => ask(() => answer.finally(f)), [Symbol.toStringTag]: 'Promise' }
 }
