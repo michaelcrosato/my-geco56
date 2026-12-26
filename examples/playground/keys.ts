@@ -3,7 +3,7 @@
 import { fail, type Entity, type Game, type InputSetOptions, type Player } from 'geco'
 
 /** Whoever has legs: somebody of the library, a creature, a model of one's own. */
-export type Body = Entity & { height: number; grounded: boolean; doing: string; steers: boolean; /** How hard he is to push aside. */ weight: number; /** Only people tell which move they make. */ motion?: { name: string; beat: string; t: number }; strafe?: boolean; pacing: number; jumps: number }
+export type Body = Entity & { height: number; grounded: boolean; doing: string; steers: boolean; /** How hard he is to push aside. */ weight: number; hold?(slot: 'right', what?: string): unknown; /** Only people tell which move they make. */ motion?: { name: string; beat: string; t: number }; /** And what their hands do besides: by.job. */ skills?: { by?: { readonly job: string } }; strafe?: boolean; pacing: number; jumps: number }
 /** Says on every step what his player presses, or null when it is over. */
 export type Driver = (who: Body) => InputSetOptions | null
 

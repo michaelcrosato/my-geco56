@@ -142,7 +142,7 @@ const SIX = ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], DEEP = new Se
 export interface Maker {
   stop(): void; as(state: 'hook' | 'swing' | ''): void; darts(): boolean; again: number
   /** Something offers itself to his hands: a door, a load, what g.use has made usable. The move of that name begins if nothing is against it. */ offers(move: string, at: Entity, o?: Use): boolean
-  /** What his hands are on. */ readonly work?: Work
+  /** What his hands are on, and what they do besides his move, by its name, or ''. */ readonly work?: Work; readonly job: string
   /** What he carries: metres from his middle ahead to its own, and half its width. */ readonly carries?: { readonly ahead: number; readonly half: number }
 }
 /** @internal For the rules of before, skills that carry out their moves by themselves stand here (motion/skills-today.ts). */

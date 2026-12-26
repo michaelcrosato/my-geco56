@@ -2,6 +2,7 @@
 // and proof, where it all comes in one run. Whatever a hand is on does something, and is ready again by itself. A phone draws all of it:
 // what stands still is built of the yard's own blocks, which cost nothing more, and only what moves is a thing of its own, seen from near.
 import { clamp, THREE, type Door, type Entity, type Maker, type Prop, type PropOptions } from 'geco'
+import type { Body } from '../keys'
 import type { V3 } from '../mason'
 import { station, type Station, type Yard } from '../yard'
 
@@ -81,7 +82,7 @@ export const house: Station[] = [
   station({ id: 'carry', at: [17, -24.4], face: BACK, from: [2.4, 3.2], post: [4.2, 4.2], sign: 'Pick it up', moves: ['lift', 'toss', 'set_down'], say: 'One hand, two hands, over your head. Then knock down the tins.', show: 'run 0.26, stop 0.05, use, wait 1, run 0.2, use, stop 0.5, left+run 0.24, stop 0.05, use, wait 1.2, back+run 0.6, use, stop 0.6', build: tins }),
   station({ id: 'crates', at: [24.6, -25.4], face: BACK, from: [0, 3], post: [-1, 2], sign: 'Crates', moves: ['push', 'pull', 'drag'], say: 'Push the crate onto the red plate, and the gate stays open. Hold [use] to pull it back.', show: 'run 3.4, stop 0.4, use+back+run 1.7, stop 0.5', build: crates }),
   station({ id: 'gate', at: [22.7, -28.6], face: -LEFT, from: [3, 0], post: [2.6, -1.5], sign: 'Heave ho', moves: ['gate'], say: 'Lift it and run through: it comes down again.', show: 'run 0.26, stop 0.05, use, wait 1.1, run 0.9, stop 0.6' }),
-  station({ id: 'work', at: [18.6, -29.8], face: BACK, from: [0, 2.2], post: [-1.25, 2.7], sign: 'Odd jobs', moves: ['chop', 'mine', 'dig', 'hammer', 'sweep'], say: 'Hold [use] and go on.', show: 'run 0.2, stop 0.05, use 2.2, wait 0.7, left+run 0.42, stop 0.05, use, wait 1.1, right+run 0.78, stop 0.05, use, wait 1.2, back+run 0.4', build: jobs }),
+  station({ id: 'work', at: [18.6, -29.8], face: BACK, from: [0, 2.2], post: [-1.25, 2.7], sign: 'Odd jobs', moves: ['chop', 'mine', 'hammer'], say: 'Hold [use] and go on.', show: 'run 0.2, stop 0.05, use 2.2, wait 0.7, left+run 0.42, stop 0.05, use, wait 1.1, right+run 0.78, stop 0.05, use, wait 1.2, back+run 0.4', build: jobs }),
 
   // ---- all of it in one run ----
   station({ id: 'proof', at: [-6.5, -26.5], face: BACK, from: [0.8, 7.2], post: [2.9, 5.5], sign: 'Do not stop', moves: ['jump', 'lever', 'door'], say: 'Over the raft, pull the lever in passing, and through the door before it shuts.', show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, right+run 0.26, use, right+run 1.4, stop 0.5', ready: (g) => Math.abs(g.time % 7 - 1.75) < 0.7, // the raft is in the middle twice in seven seconds, and one of them suits
@@ -141,9 +142,15 @@ function crates(y: Yard) {
   }
 }
 
+/** What he works with: it is in his hand as long as he works, and a moment longer. */
+const TOOLS: Record<string, string> = { chop: 'axe_small', mine: 'pickaxe_bronze', hammer: 'real_hammer_claw' }
 /** A log, a rock and an anvil. */
 function jobs(y: Yard) {
-  const { g } = y, job = (name: string, at: V3, size: V3, label: string, how: 'chop' | 'mine' | 'hammer', sound: string, fx: string) => {
+  const { g } = y, has = new WeakMap<Entity, { tool: string; t: number }>(); void g.prepare(() => { for (const k in TOOLS) g.prop(TOOLS[k], { pos: y.to(0, 0, 0), body: 'none' }) })
+  g.update((dt) => { for (const who of [g.player.entity, g.state.double] as (Partial<Body> & Entity | undefined)[]) {
+    if (!who?.hold) continue; const tool = TOOLS[who.skills?.by?.job ?? ''], x = has.get(who); if (tool) { if (x?.tool !== tool) who.hold('right', tool); has.set(who, { tool, t: 0.7 }) } else if (x && (x.t -= dt) < 0) { has.delete(who); who.hold('right') }
+  } })
+  const job = (name: string, at: V3, size: V3, label: string, how: 'chop' | 'mine' | 'hammer', sound: string, fx: string) => {
     const e = spot(y, name, at, size); g.use(e, { label, how, run: () => {} }); g.on('work', (by: unknown, x: unknown) => { if ((x ?? by) !== e) return; g.sfx(sound, { at: e, volume: 0.6 }); g.fx(fx, y.to(at[0], size[1], at[2]), { amount: 0.6 }) })
   }, round = (mat: 'oak' | 'rubble', r: number, h: number, [x, up, z]: V3) => y.shape(mat, new THREE.CylinderGeometry(r, r * 1.08, h, 14).translate(x, up, z))
   round('oak', 0.3, 0.9, [0, 0.45, -0.3]); round('rubble', 0.62, 0.7, [2.2, 0.35, -0.6]); round('rubble', 0.36, 0.45, [2.7, 0.22, -0.3]); round('oak', 0.28, 0.5, [-2.2, 0.25, -0.4]); y.block('stone', [-2.2, 0.58, -0.4], [0.3, 0.16, 0.2]).block('stone', [-2.2, 0.73, -0.4], [0.7, 0.16, 0.24], { round: 0.03 })

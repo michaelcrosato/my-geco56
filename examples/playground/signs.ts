@@ -45,7 +45,7 @@ export function signs(g: Game, place: Place, mason: Mason, letters: Letters) {
     if (calm > 0.1) spots.forEach((p, i) => { const x = p.x - me.pos.x, z = p.z - me.pos.z, far = Math.hypot(x, z), e = far - 2 * (x * fx + z * fz) / (far + 0.1); if (far < NEAR && e < d) { d = e; best = i } })
     if (best !== shown) { shown = best; card.style.opacity = best < 0 ? '0' : '1'; card.style.transform = best < 0 ? 'translateX(-1em)' : 'none'; if (best >= 0) card.innerHTML = `<b style="font:800 1.2em var(--g-title)">${g.ui.rich(all[best].sign)}</b>${linesOf(g, all[best]).map((l) => `<div style="margin-top:.35em;line-height:1.35">${g.ui.rich(l.replaceAll('[use]', '[interact]'))}</div>`).join('')}` }
     // What he does just now, by its name.
-    const now = me.motion?.name ?? me.doing; if (now !== last) { last = now; if (!/^(go|stand|walk|run|fall|dead|carried)$/.test(now)) { move.textContent = nice(now); move.style.opacity = '1'; until = g.time + 1 } } if (until && g.time > until) { until = 0; move.style.opacity = '0' }
+    const now = me.skills?.by?.job || (me.motion?.name ?? me.doing); if (now !== last) { last = now; if (!/^(go|stand|walk|run|fall|dead|carried)$/.test(now)) { move.textContent = nice(now); move.style.opacity = '1'; until = g.time + 1 } } if (until && g.time > until) { until = 0; move.style.opacity = '0' }
   })
 }
 /** Hangs from a post beside it. Whoever comes up to its rim with his head rings it. */
