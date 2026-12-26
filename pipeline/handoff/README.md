@@ -29,7 +29,7 @@ git worktree add ../w-houses handoff/w-houses
 | `w-houses` | houses with an outside: roofs, fronts, windows that glow ([picture of what is wrong](plans/house-from-outside.jpg)) | begun: `engine/world/level/outside/` |
 | `k-city` | cities that live: traffic that gives way, walkers, police | only begun: `engine/kit/traffic/` |
 
-Both joined without a clash on 26 December, before the character's moves were in.
+`k-city` joins without a clash; `w-houses` clashes in `engine/generated/`, which `npm run gen` makes anew.
 
 ## What is left, in this order
 | | Plan | Brief |
