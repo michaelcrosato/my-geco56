@@ -1,5 +1,5 @@
 // What a material is on the graphics card: its values in one buffer, its pictures, and the shaders for every kind of thing that wears it.
-import { AddEquation, AdditiveBlending, AlwaysDepth, BackSide, Color, CustomBlending, DoubleSide, EqualDepth, FrontSide, GreaterDepth, GreaterEqualDepth, LessDepth, LessEqualDepth, Material, Matrix3, MultiplyBlending, NeverDepth, NoBlending, NotEqualDepth, SubtractiveBlending, Vector2, Vector3, type Texture } from 'three'
+import { AddEquation, AdditiveBlending, AlwaysDepth, BackSide, Color, CustomBlending, DoubleSide, EqualDepth, FrontSide, GreaterDepth, GreaterEqualDepth, LessDepth, LessEqualDepth, Material, Matrix3, MultiplyBlending, NeverDepth, NoBlending, NormalBlending, NotEqualDepth, SubtractiveBlending, Vector2, Vector3, type Texture } from 'three'
 import { fail, report, warn } from '../core/errors'
 import type { Common } from './common'
 import type { Gpu } from './gpu'
@@ -76,12 +76,17 @@ const smooth = (m: any) => !m.roughnessMap || m.roughness * (m.userData.rough ??
 /** Lines of a hook that give a corner another place. */
 const MOVES = { vertex: /(?<![\w.])p\s*(\.\w+|\[[^\]]*\])?\s*[-+*\/]?=(?!=)|&p\b/, world: /(?<![\w.])w\s*(\.\w+|\[[^\]]*\])?\s*[-+*\/]?=(?!=)|&w\b/ }, PICS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap']
 const moved = (t: any) => !!t && (t.offset.x !== 0 || t.offset.y !== 0 || t.repeat.x !== 1 || t.repeat.y !== 1 || t.rotation !== 0 || !t.matrixAutoUpdate)
+/** The pictures of a material beside its map, and by which switch its shader knows where each lies. Whoever says nothing about that lies where the map does. */
+const LIES = { alphaMap: 'UV_ALPHA', normalMap: 'UV_BUMP', roughnessMap: 'UV_ROUGH', metalnessMap: 'UV_METAL', aoMap: 'UV_AO', emissiveMap: 'UV_GLOW' }
+const apartFrom = (t: any, a: any) => t !== a && moved(t) && !(a && t.offset.equals(a.offset) && t.repeat.equals(a.repeat) && t.center.equals(a.center) && t.rotation === a.rotation), placed = (t: any): Matrix3 => { if (t.matrixAutoUpdate) t.updateMatrix(); return t.matrix }
+/** The way from where the map lies to where this one does. */
+const wayTo = (m: any, k: string) => { const to = new Matrix3(), back = new Matrix3(); return ref(() => { if (!m[k]) return to.identity(); to.copy(placed(m[k])); return moved(m.map) ? to.multiply(back.copy(placed(m.map)).invert()) : to }) }
 const LIT = /^Mesh(Standard|Physical|Lambert|Phong|Toon)Material$/, DULL = /^Mesh(Lambert|Phong|Toon)Material$/, KNOWN = /^(Mesh(Standard|Physical|Lambert|Phong|Toon|Basic)|LineBasic|LineDashed|Points|Sprite)Material$/
 /** What three.js materials can be told and this renderer does not draw, each with what does the same here. */
 const UNSEEN: Record<string, string> = {
   transmission: "For glass: transparent: true, opacity: 0.25, roughness: 0.05, metalness: 0. For what bends the picture behind it: a Shader with '#include behind'.", iridescence: 'Turn s.albedo with the angle in hook(material, { surface }).', anisotropy: 'Lower the roughness instead.',
   bumpMap: 'Use a normalMap, or turn s.normal in hook(material, { surface }).', displacementMap: 'Move the corners: hook(material, { vertex: `p += n * …;` }).', lightMap: 'Use emissiveMap, or add to s.glow in hook(material, { surface }).', envMap: 'Everything reflects its surroundings by itself. Other ones: g.render.setEnvironment(texture).',
-  specularMap: 'Use roughnessMap and metalnessMap.', gradientMap: "Use the look 'toon'.", clippingPlanes: 'Cut in hook(material, { before: `if (v.at.y > 2.0) { discard; }` }).',
+  specularMap: 'Use roughnessMap and metalnessMap.', dashSize: 'A line is whole: make a LineSegments with a piece for every dash.', gradientMap: "Use the look 'toon'.", clippingPlanes: 'Cut in hook(material, { before: `if (v.at.y > 2.0) { discard; }` }).',
 }
 
 /** A material on the card. */
@@ -107,7 +112,7 @@ export class Dress {
   private sign(): number {
     const m = this.m as any; let s = m.side * 8 + m.blending; const b = (v: unknown) => { s = s * 2 + (v ? 1 : 0) }
     b(m.transparent); b(m.depthWrite); b(m.depthTest); b(m.colorWrite); b(m.alphaToCoverage); b(m.alphaTest > 0); b(m.wireframe); b(m.polygonOffset); b(m.vertexColors); b(m.flatShading); s = s * 8 + m.depthFunc; if (this.own) return s
-    b(m.map); b(m.normalMap); b(m.roughnessMap); b(m.metalnessMap); b(m.aoMap); b(m.emissiveMap); b(m.alphaMap); b(m.roughnessMap === m.metalnessMap && (m.aoMap === m.roughnessMap || !m.aoMap)); b(moved(m.map)); b(m.fog !== false); b(smooth(m)); return s
+    b(m.map); b(m.normalMap); b(m.roughnessMap); b(m.metalnessMap); b(m.aoMap); b(m.emissiveMap); b(m.alphaMap); b(m.roughnessMap === m.metalnessMap && (m.aoMap === m.roughnessMap || !m.aoMap)); b(moved(m.map)); b(m.fog !== false); b(smooth(m)); for (const k in LIES) b(apartFrom(m[k], m.map)); return s
   }
   /** One of its pictures is another one since it was brought up to date for this picture of the game. */ again() { this.frame = -1; this.use() }
   /** Brings it up to date, once per picture. */
@@ -123,15 +128,17 @@ export class Dress {
     const { gpu } = this, m = this.m as any, hooks: Hook[] = this.own ? [] : m.hooks ?? [], where = `The shader of "${m.name || m.type}"`; this.stamp = gpu.next(); this.programs.clear(); this.late = m.transparent || !!m.userData.late
     if (!this.own) for (const k in UNSEEN) if (Array.isArray(m[k]) ? m[k].length : m[k]) warn(`The material "${m.name || m.type}" has ${k}, which is not drawn.`, UNSEEN[k])
     this.lists = this.own || hooks.some((h) => /\bim[0-3]\b|\binstanceColor\b/.test(Object.values(h).filter((x) => typeof x === 'string').join('\n')))
+    if (!this.own && !this.late) { if (m.blending > NormalBlending) warn(`The material "${m.name || m.type}" mixes with what lies behind it (blending), but is drawn like something solid: before the sky, and in any order.`, 'Say transparent: true as well.'); if (m.stencilWrite) warn(`The material "${m.name || m.type}" has stencilWrite, which counts only among things one can look through.`, 'Say transparent: true for all that share the stencil, and give them their order with mesh.renderOrder.') }
     const given: Uniforms = {}, code = everything(this.own ? m.code as string : hooks.map((h) => Object.values(h).filter((x) => typeof x === 'string').join('\n')).join('\n')); if (this.own) Object.assign(given, m.uniforms)
-    else for (const h of hooks) for (const [k, u] of Object.entries(h.uniforms ?? {})) { if (given[k] && given[k] !== u) fail(`${where}: two hooks bring a value called "${k}".`, 'Give one of them another name.'); given[k] = u }
+    else for (const h of hooks) for (const [k, u] of Object.entries(h.uniforms ?? {})) { if (given[k] && given[k] !== u) fail(`${where}: two hooks bring a value called "${k}".`, 'Give one of them another name. If it is one hook given twice: g.mat() hands the same material to all who ask for it, so change a copy: hook(g.mat(…).clone(), { … }).'); given[k] = u }
     const taken = [...hooks.map((h) => h.flags), this.own && m.flags].flatMap((x) => Object.keys(x || {})).find((k) => k in gpu.turns); if (taken) fail(`${where}: ${taken} is a switch that the engine turns for all shaders.`, 'Give your flag another name.')
     const values: Uniforms = this.own ? {} : valuesOf(m), pics: Uniforms = {}, f: Flags = this.flags = { ...(this.own ? m.flags : {}) }
     if (!this.own) {
-      Object.assign(f, { LIT: LIT.test(m.type), MATT: DULL.test(m.type) ? '1.0' : '0.0', FACETS: !!m.flatShading, BOTH: m.side === DoubleSide, OPAQUE: !m.transparent, ADD: m.blending === AdditiveBlending, NO_AIR: m.fog === false })
+      Object.assign(f, { LIT: LIT.test(m.type), MATT: DULL.test(m.type) ? '1.0' : '0.0', FACETS: !!m.flatShading, BOTH: m.side !== FrontSide /* seen from behind, it faces whoever sees it: a room is a box turned inside out */, OPAQUE: !m.transparent, ADD: m.blending === AdditiveBlending, NO_AIR: m.fog === false })
       if (m.map) { f.MAP = 1; pics.map = ref(() => m.map); f.UVMAT = moved(m.map) } if (m.alphaMap) { f.ALPHAMAP = 1; pics.alphaMap = ref(() => m.alphaMap) } if (m.normalMap && f.LIT) { f.NMAP = m.normalMap.format === 1030 ? 2 : 1; pics.normalMap = ref(() => m.normalMap) }
       if (f.LIT) { const { roughnessMap: r, metalnessMap: e, aoMap: a } = m; if (r && r === e && (a === r || !a)) { f.ORM = 1; pics.ormMap = ref(() => m.roughnessMap); if (!a) values.aoPower = { value: 0 } } else { if (a) { f.AOMAP = 1; pics.aoMap = ref(() => m.aoMap) } if (r) { f.ROUGHMAP = 1; pics.roughMap = ref(() => m.roughnessMap) } if (e) { f.METALMAP = 1; pics.metalMap = ref(() => m.metalnessMap) } } }
       if (m.emissiveMap) { f.GLOWMAP = 1; pics.emissiveMap = ref(() => m.emissiveMap) }
+      for (const [k, flag] of Object.entries(LIES)) { const own = apartFrom(m[k], m.map), name = flag.toLowerCase(); f[flag] = own ? `(m.${name} * vec3f(uv, 1.0)).xy` : 'uv'; if (own) values[name] = wayTo(m, k) }
       for (const h of hooks) Object.assign(f, h.flags)
     }
     const moves = (h: Hook) => (MOVES.vertex.test(resolve(h.vertex ?? '', f, where)) || MOVES.world.test(resolve(h.world ?? '', f, where)))

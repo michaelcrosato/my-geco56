@@ -58,8 +58,8 @@ export class Sun extends Object3D {
     _up.set(0, 1, 0); if (Math.abs(_dir.y) > 0.99) _up.set(0, 0, 1); _turn.lookAt(_dir, _v.set(0, 0, 0), _up); _back.copy(_turn).transpose(); _eye.setFromMatrixPosition(eye.matrixWorld); _ahead.set(0, 0, -1).transformDirection(eye.matrixWorld)
     _all.from(_proj.multiplyMatrices(eye.projectionMatrix, _view.copy(eye.matrixWorld).invert())); this.taken = 0; for (let i = 0, a = near, b = 0; b < far; i++) {
       const p = this.parts[i], a0 = a; b = this.end(i, near, far); this.taken++; const at = corners(eye, a, b); let c: number, r: number
-      if (eye.isPerspectiveCamera) { const k2 = (1 / P[0]) ** 2 + (1 / P[5]) ** 2; if (k2 >= (b - a) / (b + a)) { c = b; r = b * Math.sqrt(k2) } else { c = 0.5 * (b + a) * (1 + k2); r = 0.5 * Math.sqrt((b - a) ** 2 + 2 * (b * b + a * a) * k2 + (b + a) ** 2 * k2 * k2) } } // the smallest ball round that part of what it sees
-      else { c = (a + b) / 2; r = Math.hypot(1 / P[0], 1 / P[5], (b - a) / 2) }
+      if (eye.isPerspectiveCamera) { const k2 = ((1 + Math.abs(P[8])) / P[0]) ** 2 + ((1 + Math.abs(P[9])) / P[5]) ** 2 /* wider for one whose picture is shifted: setViewOffset() */; if (k2 >= (b - a) / (b + a)) { c = b; r = b * Math.sqrt(k2) } else { c = 0.5 * (b + a) * (1 + k2); r = 0.5 * Math.sqrt((b - a) ** 2 + 2 * (b * b + a * a) * k2 + (b + a) ** 2 * k2 * k2) } } // the smallest ball round that part of what it sees
+      else { c = (a + b) / 2; r = Math.hypot((1 + Math.abs(P[12])) / P[0], (1 + Math.abs(P[13])) / P[5], (b - a) / 2) }
       r /= 1 - 1 / this.size; _v.copy(_ahead).multiplyScalar(c).add(_eye); p.end = b; p.fade = b - 0.1 * (b - a); a = b - 0.1 * (b - a); let wide = Math.min(1.5, far * 0.03) + 6 * r / this.size // so far beside a place its soft edge and the place itself are looked up
       if (lazy && i && ++p.age < (i > 1 ? 4 : 2) && p.dir.dot(_dir) > 0.9999999 && at.every((c) => p.sight.holds(c.x, c.y, c.z, wide))) continue
       if (lazy && i) { wide += r * 0.08; r *= 1.08 } p.age = 0; p.r = r; p.dir.copy(_dir); draw.push(p)

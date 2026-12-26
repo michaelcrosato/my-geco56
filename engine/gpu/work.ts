@@ -47,6 +47,6 @@ export class Work {
     let group = this.groups0.get(key); if (!group) { let at = 1; const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: this.buffer } }]; for (const p of this.pics) { const pic = gpu.picture(p.u.value, p.type); entries.push({ binding: at++, resource: p.u.mip === undefined ? pic.view : pic.tex.createView({ dimension: pic.dim, baseMipLevel: p.u.mip, mipLevelCount: 1 }) }); if (p.soft) entries.push({ binding: at++, resource: pic.sampler }) } for (const { sheet, mip = 0 } of Object.values(this.onto)) entries.push({ binding: at++, resource: sheet.tex.createView({ dimension: sheet.card.dim, baseMipLevel: mip, mipLevelCount: 1 }) }); for (const l of Object.values(this.lists)) entries.push({ binding: at++, resource: { buffer: l.buffer } }); if (this.groups0.size > 31) this.groups0.clear(); this.groups0.set(key, group = gpu.device.createBindGroup({ label: o.name, layout: this.layout, entries })) }
     pass.setPipeline(this.pipe!); pass.setBindGroup(0, shared, [eye]); pass.setBindGroup(1, group); pass.dispatchWorkgroups(x, y, z)
   }
-  /** Gives back the buffer of its values. The lists belong to whoever made them. */
-  dispose() { this.gpu.pictures.later(this.buffer) }
+  /** Gives back the buffer of its values, and does nothing any more, not even what it was last asked for: the sheets it writes may be gone too. The lists belong to whoever made them. */
+  dispose() { const { todo } = this.gpu, i = todo.findIndex((f) => f.of === this); if (i >= 0) todo.splice(i, 1); this.groups = undefined; this.pipe = null; this.gpu.pictures.later(this.buffer) }
 }

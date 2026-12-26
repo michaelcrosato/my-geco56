@@ -129,7 +129,7 @@ export class Talk {
       const go = () => {
         const { ui } = this, l = this.now = this.show(o.who ?? '', question, { portrait: o.portrait, player: o.player, camera: o.camera, live: o.live }, () => {}, true), row = div('ui-choices'), pick = (i: number) => { l.end(); this.due.push(() => done(i)); this.next() }
         answers.forEach((a, i) => row.appendChild(ui.shell.button(a, undefined, () => pick(i)))); l.box.querySelector('.geco-say')!.appendChild(row)
-        l.layer.press = (m) => { if (!l.done && (m === 'ok' || m === 'next' || m === 'other')) { this.finish(l); return true } }; if (o.cancel !== undefined) l.layer.back = l.layer.drop = () => pick(o.cancel!); else l.layer.drop = () => { l.end(); this.next() }; l.box.classList.add('ui-asks'); ui.nav.focus(row.firstElementChild as HTMLElement, true)
+        l.layer.press = (m) => { if (!l.done && (m === 'ok' || m === 'next' || m === 'other')) { this.finish(l); return true } }; if (o.cancel !== undefined) l.layer.back = l.layer.drop = () => pick(o.cancel!); else l.layer.drop = () => { l.end(); this.next() }; l.box.classList.add('ui-asks'); this.part(l); ui.nav.focus(row.firstElementChild as HTMLElement, true)
       }
       if (this.now) this.queue.push(go); else go()
     })
@@ -153,6 +153,12 @@ export class Talk {
     }
   }
 
+  /** @internal A box for one player lies over their part of a divided picture. A long speech is written as small as it takes to stand there. */
+  part(l: { el: HTMLElement; who?: Player } | undefined = this.now) {
+    if (!l) return; const { ui } = this, { g } = ui, view = l.who && g.render.rigs.length > 1 ? g.render.rects()[l.who.view] : undefined, box = l.el.firstElementChild as HTMLElement, words = box.querySelector<HTMLElement>('.ui-words')!
+    l.el.style.cssText = view ? `left:${view[0]}px;width:${view[2]}px;right:auto;bottom:${view[1]}px` : ''; words.style.fontSize = ''; const room = ui.boxOf(l.el).b - (view ? ui.h - view[1] - view[3] : 0) - 2 * parseFloat(getComputedStyle(l.el).paddingBottom)
+    for (let px = parseFloat(getComputedStyle(words).fontSize); px > 11 && box.offsetHeight > room;) words.style.fontSize = `${(px *= 0.93).toFixed(1)}px`
+  }
   private show(who: Entity | string, text: string, o: SayOptions, after: () => void, asks = false): Line {
     text = shown(text)
     // Whoever speaks moves their mouth and hands, and turns to the one they speak to.
@@ -161,7 +167,7 @@ export class Talk {
     else if (by?.actor && !by.player && !by.watching) { const hero = (o.player ?? this.ui.g.player)?.entity; if (hero && hero !== by && by.dist(hero) < 9) by.look?.(hero) }
     const { ui } = this, { g } = ui, e = who instanceof Entity ? who : undefined, name = e ? e.name : String(who), plain = o.plain ?? o.seconds !== undefined, film = !asks && (!!(g as any).filming || !!g.attract?.now) && o.seconds === undefined
     const el = div(`ui-talk ${o.seconds !== undefined ? 'ui-pass' : ''}`), box = div(plain ? 'ui-sub' : 'ui-box'), words = ui.rich(text, o.player); box.innerHTML = plain ? `${name ? `<b>${esc(name)}</b> ` : ''}<span class="ui-words">${words}</span>` : `<div class="geco-say">${name ? `<div class="ui-who">${esc(name)}</div>` : ''}<div class="ui-words">${words}</div></div><span class="geco-more">${ui.icon('chevron_down')}</span>`
-    el.dataset.layer = ''; box.setAttribute('role', 'button'); el.appendChild(box); const view = o.player && o.seconds === undefined && g.render.rigs.length > 1 ? g.render.rects()[o.player.view] : undefined; if (view) el.style.cssText = `left:${view[0]}px;width:${view[2]}px;right:auto;bottom:${view[1]}px`
+    el.dataset.layer = ''; box.setAttribute('role', 'button'); el.appendChild(box)
     // One remark at a time for the same ears.
     if (plain) for (const x of this.loose) if (x.who === o.player) { x.el.remove(); ui.room.hold(x, 0) } if (o.seconds === undefined) { if (ui.under() && !g.demo) el.classList.add('ui-upon'); ui.put(el, ui.shell.acting) } else ui.el.insertBefore(el, ui.el.querySelector(':scope>.ui-screen,:scope>.ui-wipe'))
     let shot: Shot | undefined
@@ -170,7 +176,7 @@ export class Talk {
     const v = o.voice === false ? undefined : voiced(g, who, o, 'g.say') ?? (name ? this.babble(who, o) : undefined), aloud = o.spoken === undefined ? text : shown(o.spoken), rec = v?.voice ? recorded(g, v, aloud)?.[1] : undefined
     const own = sourceOf(text), l: Line = { rec, own, film, heard: 0, read: (quiet) => { if (!l.done) { this.finish(l); return } if (!quiet) ui.sound('ui_move'); l.end(); after() }, el, box, letters: [], wait: [], at: 0, t: 0, left: o.seconds === undefined ? Infinity : Math.max(o.seconds, rec ? rec.dur + 0.4 : 0), done: false, shot, layer: { el, at: null, loose: o.seconds !== undefined || film, ears: film ? () => l.read() : undefined, light: true, player: o.player && g.players.length > 1 ? o.player : undefined, press: (m) => { if (m === 'start') return false; if (m === 'ok' || m === 'back' || m === 'next' || m === 'other') l.read(); return true } }, asks, who: o.player, holds: o.seconds === undefined && ui.waits(o), end: () => { l.go?.(); l.voice?.stop?.(); shot?.stop(); this.loose.delete(l); ui.nav.close(l.layer); el.remove(); ui.room.hold(l, 0) } }
     if (o.seconds === undefined) { ui.nav.open(l.layer); this.hush(true, o.player) } else { const stop = l.end; l.end = () => { stop(); after() }; ui.swipes.note(box, () => l.end()) }
-    if (plain && o.seconds !== undefined) { l.done = true } else this.split(l, text); ui.room.turn++
+    if (plain && o.seconds !== undefined) { l.done = true } else this.split(l, text); if (o.seconds === undefined) this.part(l); ui.room.turn++
     this.shield(l); if (rec) this.follow(l, aloud === text && own === text ? wordTimes(rec.w) : undefined)
     if (v?.voice) l.voice = this.utter(who, aloud, v, { near: o.seconds === undefined, seconds: Math.max(0.4, l.wait.reduce((a, b) => a + b, 0) || Math.min(o.seconds ?? 3, own.length / 24)) }, asks ? 'g.ask' : 'g.say'); else by?.talk?.(Math.min(7, 0.6 + own.length * 0.045))
     return l

@@ -67,7 +67,7 @@ export class MenuNav {
       if (this.top.ears && e.code !== 'Escape') { this.top.ears(); return }
       if (e.defaultPrevented) return
       const from: From = { hand: 'keyboard', id: 'keys', key: e.code }, field = (e.target as Element)?.closest?.<HTMLElement>('input,textarea')
-      if (field) { if (e.key === 'Escape') this.press('back', from); else if (e.key === 'Enter' && field.tagName === 'INPUT') { e.preventDefault(); field.dispatchEvent(new CustomEvent('pick')) } } else if (/^(Key|Digit|Numpad\d)/.test(e.code)) this.press('other', from)
+      if (field) { if (e.key === 'Escape') this.press('back', from); else if (e.key === 'Enter' && field.tagName === 'INPUT') { if (!this.top.any) e.preventDefault() /* a form of the game's own is sent */; field.dispatchEvent(new CustomEvent('pick')) } } else if (/^(Key|Digit|Numpad\d)/.test(e.code)) this.press('other', from)
     }, { capture: true })
     this.page.add(window, 'pointerdown', () => this.top?.ears?.(), { capture: true })
     const root = ui.el; this.hear(root)

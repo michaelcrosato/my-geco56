@@ -161,7 +161,7 @@ export class View {
     if (down) { s.cursorFar = false; s.cursorHtml = this.htmlUnder(s); s.cursor?.classList.add('ui-down'); if (!s.cursorHtml) s.point.press(s.point.x, s.point.y); return }
     s.cursor?.classList.remove('ui-down'); const el = s.cursorHtml; s.cursorHtml = null
     if (!el) { s.point.release(!s.cursorFar); return }
-    if (this.htmlUnder(s) === el) { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) el.dispatchEvent(new (t[0] === 'p' ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true })); el.click() }
+    if (this.htmlUnder(s) === el) { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) el.dispatchEvent(new (t[0] === 'p' ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true, pointerType: 'mouse' /* nobody's finger */ })); el.click() }
   }
 
   /** A little help for thumbs: the view turns slower over a target, and drifts along with it when it moves. */
