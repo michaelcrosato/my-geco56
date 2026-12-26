@@ -60,7 +60,7 @@ export class Poser implements Look {
   /** Metres of water or mud over his feet, and how strongly a wind blows in his face, 0..1: both come and go by and by. */ private wet = 0; private gale = 0
   /** Out of the ground as somebody lies or slides on it: where that bends he comes round by and by. */ private readonly lies = new Vector3(0, 1, 0)
   /** He lands at the end of the step that is drawn. */ private falls = false; /** Radians that he aims down. */ private pitch = 0; /** Metres from the joint of his head to the top of it. */ private readonly crown: number
-  /** Where he was drawn last, in the world; the move he was in, and the step on which that began. */ private readonly root = new Vector3(); private shown = ''; private began = -1; /** Metres a second that he was moved then beyond his own speed. */ private readonly drift = new Vector3()
+  /** Where he was drawn last, in the world; the move he was in, the step on which that began, and what his face says to it. */ private readonly root = new Vector3(); private shown = ''; private began = -1; private says?: string; /** Metres a second that he was moved then beyond his own speed. */ private readonly drift = new Vector3()
   /** Radians that rules turned him by at once, which no picture has shown yet; the step at whose end he landed; and the last one that was asked. */ private spun = 0; private down = -9; private asked = -1
 
   constructor(readonly c: Character) {
@@ -130,7 +130,7 @@ export class Poser implements Look {
 
   /** A move may begin by putting him somewhere at once: on an edge, a ladder, a rail. He is drawn on his way there. Says that his hips and legs have leapt. */
   private placed(p: Pose, b: Cue, n: Cue, dt: number): number {
-    if (this.shown !== n.body.name) { this.shown = n.body.name; this.began = n.tick }
+    if (this.shown !== n.body.name) { this.shown = n.body.name; this.began = n.tick; const { mood } = this.c, says = n.body.move.look.face; if (says) mood.show(says, 0); else if (this.says) mood.show(mood.usual, 0); this.says = says }
     // What neither his speed before nor that after it explains.
     const { at } = p, { root } = this, u = b.vel, v = n.vel, dx = (v.x - u.x) * dt, dy = (v.y - u.y) * dt, dz = (v.z - u.z) * dt; let x = at[12] - root.x - u.x * dt, y = at[13] - root.y - u.y * dt, z = at[14] - root.z - u.z * dt; root.set(at[12], at[13], at[14]); if (n.tick - this.down === 1) return 0 // the rest of his fall lay before the floor stopped him
     const k = clamp((x * dx + y * dy + z * dz) / (dx * dx + dy * dy + dz * dz || 1)); x -= dx * k; y -= dy * k; z -= dz * k

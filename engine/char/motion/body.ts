@@ -48,7 +48,7 @@ export interface Ways {
   /** The numbers of 'flow' have moved him on this step. */ flow?(b: Body): void; /** A move has begun in which he neither walks nor falls. */ seized?(b: Body): void
   /** Just after a leap he goes on without the stick: at a run, or at his walk. */ readonly eager?: boolean
   /** Deep water carries him. */ afloat(b: Body): boolean; /** Shares of his run in it, without and with sprint. Left out: as on foot. */ readonly swim?: readonly [number, number]; /** Swims by the numbers of sets/water.ts, also under water. */ readonly dives?: boolean
-  /** He wades: what the current does to him. */ streams?(b: Body): void
+  /** He wades: what the current does to him. */ streams?(b: Body): void; /** Has a flight that asks for no water ended in it? */ douses?(b: Body): boolean
   /** Is he thrown about, so that nothing begins? Does he still recover from a roll? */ held?(b: Body): boolean; tired?(b: Body): boolean
   /** Back on the ground at this speed, after so many seconds in the air. */ landed(b: Body, hard: number, flew: number): void
   /** His head has met a ceiling at so many m/s. */ bumps?(b: Body, speed: number): void

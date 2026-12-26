@@ -23,8 +23,8 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
     hold: ['grip_slip'], water: ['dive_in', 'swim'],
   },
 }
-/** Moves that no list asks for: others lead to them, or a blow does. Sets may bring more such moves; one that says what starts it has to stand in a list above. */
-const FOLLOW = ['belly', 'stagger', 'knockdown'] as const
+/** Moves that no list asks for: others lead to them, a blow does, or the game itself (hero.do). Sets may bring more such moves; one that says what starts it has to stand in a list above. */
+const FOLLOW = ['belly', 'stagger', 'knockdown', 'startle', 'look_back'] as const
 /** Every move of the plan. */
 export const NAMES: readonly string[] = [...new Set([...Object.values(LAW).flatMap((on) => Object.values(on).flat()), ...FOLLOW])]
 

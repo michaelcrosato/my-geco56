@@ -32,7 +32,7 @@ export const low: MoveSet = {
       if (wide < 2 * b.broad + 0.3) { b.mark = 1; b.thin(wide / 2 - 0.03); const s = Math.sign(-b.out.z * d.x + b.out.x * d.z) || 1; d.x += (-b.out.z * s - d.x) * 0.2; d.z += (b.out.x * s - d.z) * 0.2; d.normalize() } const c = wide < 9 ? (l - r) / 2 : b.mark ? 0 : (b.to.x - p.x) * x + (b.to.z - p.z) * z
       v.x = d.x * on + x * c * 9; v.z = d.z * on + z * c * 9; b.shift(); feels(b, wide < 9 ? (Math.sin(b.yaw) * x + Math.cos(b.yaw) * z > 0 ? l : r) - Math.abs(c) : 0.3, 0.7, 0.13)
     },
-    look: { stance: 'squeeze', palm: 'flat', feet: 'free', join: 0.22 } },
+    look: { face: 'effort', stance: 'squeeze', palm: 'flat', feet: 'free', join: 0.22 } },
   // With his back to the wall along a ledge on which nobody can walk. Pull away from the wall and he steps off it.
   sidle: { of: 'low', like: 'walk', say: text`Along a wall, over a drop, where the ground is too narrow to walk on. [jump], or pull away from the wall, and you are off it.`, starts: { world: 'ground' }, tall: 1, hands: 2, stride: 0.27, nums: { pace: 1.35, wide: 0.5 }, cut: { dash: 0, jump: 0, crouch: 0, roll: false, world: false }, then: { left: 'fall' },
     when: (b: Body) => { if (b.since('sidle') < 0.5) return 'he has just left it'; const w = b.around.shelf(b.n.wide); return !w ? 'the ground is wide enough' : off(b, w.out) > 0.4 ? 'the stick points away from the wall' : undefined },
@@ -40,9 +40,9 @@ export const low: MoveSet = {
     step: (b: Body) => {
       const { vel: v, pos: p, pad, out: n } = b, w = b.around.shelf(b.n.wide + 0.14); if (!w && b.around.wide(b.broad)) return 'go'; if (w) n.set(w.out.x, 0, w.out.z); b.stick = off(b, n) > 0.55 ? b.stick + STEP : 0; if (b.stick > 0.2) { v.x = n.x * 1.6; v.z = n.z * 1.6; return 'go' }
       const x = n.z, z = -n.x, a = (pad.way.x * x + pad.way.z * z) * pad.push, s = Math.sign(a) || 1, on = Math.abs(a) > 0.15 && b.around.below(x * s * 0.22, z * s * 0.22) < 0.45 ? a * b.n.pace * b.e.speed / 5.5 : 0; if (on) b.along.set(x * s, 0, z * s)
-      const h = b.around.cast(p.x, p.y + 0.5 * b.h, p.z, -n.x, 0, -n.z, 0.8), gap = h ? h.timeOfImpact : 0.3, to = w ? Math.min(0.1 * b.h, w.room / 2) : 0.1 * b.h; b.host = h ? b.around.owner(h) : undefined; v.x = x * on + n.x * (to - gap) * 8; v.z = z * on + n.z * (to - gap) * 8; if (!b.e.strafe) b.yaw = yawOf(n.x, n.z); b.shift(); feels(b, gap, 0.6, 0.3)
+      const h = b.around.cast(p.x, p.y + 0.5 * b.h, p.z, -n.x, 0, -n.z, 0.8), gap = h ? h.timeOfImpact : 0.3, to = w ? Math.min(0.1 * b.h, w.room / 2) : b.broad + 0.05 /* there is room again: off the wall */; b.host = h ? b.around.owner(h) : undefined; v.x = x * on + n.x * (to - gap) * 8; v.z = z * on + n.z * (to - gap) * 8; if (!b.e.strafe) b.yaw = yawOf(n.x, n.z); b.shift(); feels(b, gap, 0.6, 0.3)
     },
-    look: { stance: 'sidle', palm: 'flat', feet: 'free', join: 0.22 } },
+    look: { face: 'stern', stance: 'sidle', palm: 'flat', feet: 'free', join: 0.22 } },
 }
 const _a = new Vector3()
 /** How far the stick points away from a wall: 1 is straight away. */
