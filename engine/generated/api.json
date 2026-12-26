@@ -22095,6 +22095,11 @@
      "optional": true,
      "doc": "Metres per second a fall may reach without harm; faster falls hurt. Default never."
     },
+    "habits": {
+     "type": "boolean | HabitsOptions | Habit[]",
+     "optional": true,
+     "doc": "What it does by itself: a hand along the wall, arms out on a beam, a look round, a stretch. Default true. false, or words: ['trail', 'look'], or { idle: false }."
+    },
     "fight": {
      "type": "boolean | FightOptions",
      "optional": true,
@@ -26494,6 +26499,81 @@
      "type": "(model: Object3D) => void",
      "optional": true,
      "doc": "Adds to its model before it is taken in hand: a lamp, a gauge, a strap. fit: (model) => { model.add(lamp) }."
+    }
+   }
+  },
+  "HabitsOptions": {
+   "doc": "Which of his habits he has. All of them, unless something else is said.",
+   "props": {
+    "all": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Everything there is: { all: false, trail: true } leaves only one."
+    },
+    "trail": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A hand runs along a wall, a fence or a row of crates as he goes past, and is heard on it."
+    },
+    "palms": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Both palms on a wall that he runs into."
+    },
+    "reach": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "His hands go up to an edge before he has it."
+    },
+    "beam": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Arms out on what is narrow."
+    },
+    "teeter": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Fights for his balance with his toes over an edge."
+    },
+    "flail": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Arms and legs go round in a long fall."
+    },
+    "ready": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Stretches his legs for the ground."
+    },
+    "look": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Looks where he will turn and land, at people and things, and about him."
+    },
+    "nod": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Ducks his head under something low."
+    },
+    "shoulder": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Turns a shoulder out of the way of whoever comes past."
+    },
+    "hill": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Leans into a hill, and back on the way down."
+    },
+    "breath": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Breathes, and gets his breath back after a run."
+    },
+    "idle": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shifts his weight, stretches, taps his foot: by mood, health and weather. Left alone for long he sits down and nods off."
     }
    }
   },
@@ -38070,6 +38150,10 @@
    "is": "'flame' | 'laser' | 'melee' | 'sniper' | 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun' | 'launcher' | 'plasma' | 'crossbow'",
    "doc": ""
   },
+  "Habit": {
+   "is": "'reach' | 'look' | 'beam' | 'trail' | 'palms' | 'teeter' | 'flail' | 'ready' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'idle'",
+   "doc": ""
+  },
   "Hand": {
    "is": "'mouse' | 'touch' | 'keyboard' | 'gamepad'",
    "doc": ""
@@ -38211,8 +38295,8 @@
    "doc": ""
   },
   "Palm": {
-   "is": "'fist' | 'bar' | 'hook' | 'flat' | 'clip' | 'loose'",
-   "doc": ""
+   "is": "'fist' | 'bar' | 'hook' | 'flat' | 'clip' | 'loose' | 'brush'",
+   "doc": "brush: only the fingers lie on it, bent back a little, as on something one runs along."
   },
   "PerilKind": {
    "is": "'laser' | 'fan' | 'cannon' | 'sweeper' | 'hammer' | 'spinner'",
