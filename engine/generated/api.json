@@ -8808,6 +8808,11 @@
      "doc": "The name of what follows, or nothing."
     },
     {
+     "name": "stride",
+     "sig": "stride: number | true | ((v: number) => number)",
+     "doc": "He goes on his feet, or on his knees, with steps of so many metres for somebody 1.78 m tall; true: as he does at that speed anyway; a function gives them for m/s. A stance finds in c.phase where he is between two of them."
+    },
+    {
      "name": "tall",
      "sig": "tall: number",
      "doc": "Share of his height he takes up."
@@ -11043,9 +11048,14 @@
      "doc": "level: without the height and travel recorded in it. way: as high over the place where he ends up as they were then. A number: as recorded, but so many metres higher for somebody 1.78 m tall, or lower below 0."
     },
     {
+     "name": "instead",
+     "sig": "instead: string",
+     "doc": "The clip whose place that pose takes: where a game or a model has one of its own by this name, that is shown."
+    },
+    {
      "name": "join",
      "sig": "join: number",
-     "doc": "Seconds the join takes, instead of .2 for each metre."
+     "doc": "Seconds the join takes, coming and going, instead of .2 for each metre."
     },
     {
      "name": "palm",
