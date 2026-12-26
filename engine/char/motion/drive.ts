@@ -44,6 +44,8 @@ export const paceOf = (stride: HeroMove['stride'], v: number, height: number) =>
 /** The speed by which his feet go. Who gathers speed sets off with short quick steps, and who stops has another foot on the ground before he stands. */
 export function hurry(b: Body, v: number) { const { asked: a, quick } = b; return b.quick = a > v ? lerp(v, a, 0.45) : Math.max(v, Math.min(quick, v + 5 * b.e.speed / 5.5) - (a > 0 ? 24 : 6) * STEP) }
 
+/** How much somebody limps, 0..1: from half of his health down. */
+export const limpOf = (c: { alive: boolean; hp: number; maxHp: number }) => c.alive && c.maxHp > 0 && c.hp < Infinity ? clamp((0.5 - c.hp / c.maxHp) / 0.35) : 0
 /** Steps a second on stairs: a third more than on the level, and each of them so many whole treads long that every foot comes down on the middle of one. */
 export const onTreads = (b: Body, v: number, steps: number) => b.tread > 0 && b.asked > 0 ? v / (b.tread * Math.max(1, Math.round(v / (1.35 * steps * b.tread)))) : steps
 /** Counts the stairs that he goes up or down, when his way has taken him so many metres on and so much higher than the ground is steep. */

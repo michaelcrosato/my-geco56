@@ -9,7 +9,7 @@ import type { LimbName, V3 } from './move'
 
 /** Parts that show one source each. The hips belong to the legs. */
 export type Region = 'legs' | 'trunk' | 'armL' | 'armR' | 'head'
-export interface Footfall { stand: number; ahead: readonly [number, number] }
+export interface Footfall { stand: number; /** The left one stands this share longer, the right one comes down so much later and stands so much shorter: he limps. */ lame?: number; ahead: readonly [number, number] }
 export interface BodyPose {
   readonly n: 22
   /** Turns in the parent, 4 numbers for each bone, and where the hips are. */ q: Float32Array; hip: V3

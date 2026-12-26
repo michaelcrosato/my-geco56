@@ -10,7 +10,7 @@ import type { Character } from '../character'
 import { Perch } from '../perch'
 import { FINGERS, Repertoire, type Table } from './clips'
 import { AT_ONCE, copy, Note, show, type Cue, type Showing } from './cue'
-import { paceOf } from './drive'
+import { limpOf, paceOf } from './drive'
 import { Legs, rowsFor, WAYS } from './gaits'
 import type { Care, Look } from './halves'
 import { Climb, Fall, Join, roundIn } from './join'
@@ -86,8 +86,8 @@ export class Poser implements Look {
   count(dt: number) {
     if (this.old) { this.old.count(dt); return } const { c, from } = this; this.spins(c.cues.before, c.cues.now); if (!c._ice) this.age += dt; if (this.soon.length) this.clips.get(this.soon.pop()!, true)
     const x = c.pos.x - from.x, y = c.pos.y - from.y, z = c.pos.z - from.z, flat = Math.sqrt(x * x + z * z); from.copy(c.pos); this.went = flat + Math.abs(y) > 1 ? 0 : c.cues.now.on === 'hold' && Math.abs(y) > flat ? y : flat; this.gone += this.went; const { before, now } = c.cues; this.falling(before, now); this.rose = this.rise(before, now); this.flown = this.flight(before, now); this.aired = this.carry(before, now); this.liked = this.gather(before, now); this.stops(now); this.climb.pull = c.mover.pull(-1, false); this.climb.count(before, now)
-    this.hurt = c.alive && c.maxHp > 0 && c.hp < Infinity ? clamp((0.5 - c.hp / c.maxHp) / 0.35) : 0; const pace = this.went / STEP / (6 * Math.sqrt(this.body.size.hip / 0.932)); this.tired = damp(this.tired, now.on === 'ground' ? clamp(pace * pace) : this.tired, 1 / 6, dt)
-    this.rests = now.going || now.body.name !== 'go' || now.floor.host?.actor ? 0 : this.rests + dt; this.winded = this.rests > 0.45 && this.tired > (this.winded ? 0.5 : 0.72) && !c.anim.actions.length
+    this.hurt += (limpOf(c) - this.hurt) * 0.07; const pace = this.went / STEP / (6 * Math.sqrt(this.body.size.hip / 0.932)); this.tired = damp(this.tired, now.on === 'ground' ? clamp(pace * pace) : this.tired, 1 / 6, dt)
+    this.rests = now.going || now.body.name !== 'go' || now.floor.host?.actor ? 0 : this.rests + dt; this.winded = this.rests > 0.05 && this.tired > (this.winded ? 0.5 : 0.72) && !c.anim.actions.length
   }
   private falling(b: Cue, n: Cue) { if (lands(b, n)) this.fall.see(b, n, this.c.mover.pull(-1, false)) }
   /** Radians by which this step turned him at once, as at the end of a skid: rules that turn him by and by do no more than 22 in a second. */
@@ -101,7 +101,7 @@ export class Poser implements Look {
   /** The speed whose steps he takes: who gathers speed for a run runs from the first step on, with short steps, and who stops from a run does not tiptoe at the end of it. */
   private gather(b: Cue, n: Cue) { const v = Math.sqrt(n.vel.x * n.vel.x + n.vel.z * n.vel.z), to = Math.max(v, n.asked), was = this.liked; return !b.going || !n.going ? to : was < to ? Math.min(to, was + 0.5) : Math.max(to, was - (n.asked > 0.3 ? 0.43 : 0.13)) }
   /** Who lets go of the stick at a run leans back and brakes on his heels, the more the faster he was. */
-  private stops(n: Cue) { const v = Math.sqrt(n.vel.x * n.vel.x + n.vel.z * n.vel.z) / Math.sqrt(this.body.size.hip / 0.932), on = n.going && n.asked < 0.1; this.fast = on ? Math.max(this.fast, v) : 0; this.brakes = n.going ? this.brakes + ((on ? clamp((this.fast - 2.2) / 5) : 0) - this.brakes) * 0.3 : 0 }
+  private stops(n: Cue) { const v = Math.sqrt(n.vel.x * n.vel.x + n.vel.z * n.vel.z) / Math.sqrt(this.body.size.hip / 0.932), on = n.going && n.asked < 0.1; this.fast = on ? Math.max(this.fast, v) : 0; this.brakes = n.going ? this.brakes + ((on ? clamp((this.fast - 2.2) / 5) : 0) - this.brakes) * 0.2 : 0 }
   private carry(b: Cue, n: Cue) { const to = this.gather(b, n), was = this.aired, most = Math.max(was, to) > 3 ? 0.25 : 0.1; return !b.going || !n.going ? to : was + clamp(to - was, -most, most) }
   place(dt: number) {
     if (this.old) { this.old.place(dt); return } const { c } = this, P = c.pivot
@@ -122,7 +122,7 @@ export class Poser implements Look {
     // A heading that leaps is there at once, and his body comes round to it the shorter way.
     if (this.spins(before, now)) { const o = c._ob.quaternion; c.pivot.rotation.y = angleTo(Math.atan2(2 * (o.x * o.z + o.w * o.y), 1 - 2 * (o.x * o.x + o.y * o.y)), now.yaw) } const { spun } = this; if (spun) { this.spun = 0; join.round.turned(spun, roundIn(wrapAngle(spun - join.round.off), clamp(now.asked / c.speed))); springs.turned(spun) }
     c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at); const turned = this.lay(p, q, 0), leapt = this.leaps(dt) | (turned ? this.all[0].mine : 0) | this.placed(p, before, now, dt)
-    if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || (r ? this.ease(s, now) : undefined)) } } for (let r = 0; r < 5; r++) this.keep(r)
+    if (leapt && !join.fresh) { this.lay(was, q, dt); for (let r = 0; r < 5; r++) if (leapt >> r & 1) { const s = this.top[r], l = this.last[r]; join.cut(ONE[r], p, was, dt, s.comes || l.goes || this.ease(s, now, r)) } } for (let r = 0; r < 5; r++) this.keep(r)
     // What begins with a landing begins at the moment he is down, however long ago the last picture was.
     const since = this.falls ? Infinity : Math.max(0, this.fall.since(now, alpha)) /* he may have leapt again before he was down */; join.apply(p, leapt && since < dt ? since : dt); p.stand()
     if (this.hurt && now.on === 'ground') springs.laid.bend += 0.14 * this.hurt; springs.apply(p, now, dt, care, q.on, since, -join.round.off); if (care < 2) springs.stoop(p, now.roof, this.crown, this.v, dt); this.aim(p, dt); limbs.solve(p, now, dt, care, alpha, q.on); if (care < 2) this.clear(p, q); body.write(p); if (care < 1) { this.palm(0, dt); this.palm(1, dt) }
@@ -130,8 +130,8 @@ export class Poser implements Look {
     const S = this.seen, L = limbs.all, l = limbs.seen; S.leap = join.speed; S.slip = l.slip; S.under = l.under; S.short = l.short; S.held.handL = L.handL.held; S.held.handR = L.handR.held; S.held.footL = L.footL.held; S.held.footR = L.footR.held
   }
 
-  /** Seconds in which trunk, arms and head take up how he goes or stands now: nothing hurries whoever hardly moves. Nothing: as far as they have to go. */
-  private ease(s: Source, n: Cue) { const slow = s.kind === GOES || s.owner === 'rest' ? 1 - Math.max(n.asked, this.v) / (3.6 * Math.sqrt(this.body.size.hip / 0.932)) : 0; return slow > 0 ? 0.16 + 0.24 * slow : undefined }
+  /** Seconds in which a part takes up how he goes or stands now: nothing hurries whoever hardly moves, but his legs have to be there for the first step. Nothing: as far as it has to go. */
+  private ease(s: Source, n: Cue, part: number) { const slow = s.kind === GOES || s.owner === 'rest' ? 1 - Math.max(n.asked, this.v) / (3.6 * Math.sqrt(this.body.size.hip / 0.932)) : 0; return slow > (part ? 0 : 0.6) ? (0.16 + 0.24 * slow) * (part ? 1 : 0.6) : undefined }
   /** A move may begin by putting him somewhere at once: on an edge, a ladder, a rail. He is drawn on his way there. Says that his hips and legs have leapt. */
   private placed(p: Pose, b: Cue, n: Cue, dt: number): number {
     if (this.shown !== n.body.name) { this.shown = n.body.name; this.began = n.tick }
@@ -198,7 +198,7 @@ export class Poser implements Look {
   }
   /** The legs he went on last. */ private legs?: Legs
   /** At ease, or as the game has him stand. Who then goes on slowly walks, though he has run before. */
-  private stands(S: Source) { if (this.legs) this.legs.gait = 0; const { c, clips } = this, m = this.at.body, rest = m.clip ?? c.rest, T = rest === 'idle' && !c.holding('right') && !this.own('idle') && clips.get('idle_calm') || clips.get(rest) || clips.get('idle')!; S.kind = PLAYS; S.table = T; S.owner = 'rest'; S.since = 0; S.x = this.round((this.age - this.late) / T.dur, T.loop); S.rate = 1 / T.dur; if (this.winded && rest === 'idle') { S.stance = S.owner = 'winded'; S.comes = 0.5 } }
+  private stands(S: Source) { if (this.legs) this.legs.gait = 0; const { c, clips } = this, m = this.at.body, rest = m.clip ?? c.rest, T = rest === 'idle' && !c.holding('right') && !this.own('idle') && clips.get('idle_calm') || clips.get(rest) || clips.get('idle')!; S.kind = PLAYS; S.table = T; S.owner = 'rest'; S.since = 0; S.x = this.round((this.age - this.late) / T.dur, T.loop); S.rate = 1 / T.dur; if (rest === 'idle' && (this.winded || this.hurt > 0.3 && !c.holding('right'))) { S.stance = S.owner = this.winded ? 'winded' : 'sore'; S.u = this.hurt; S.comes = 0.5 } }
   /** A move by its look. */
   private moves(S: Source, m: Showing, b: Showing | undefined, n: Showing, q: Cue) {
     const falls = this.share > 1 && m.move.like === 'jump', look = falls ? FALLS : m.move.look, own = !m.clip && look.instead && this.own(look.instead) ? look.instead : undefined, name = m.clip ?? own ?? (typeof look.clip === 'function' ? look.clip(q) : look.clip), since = Math.round(this.falls ? this.fall.tick - 1 - n.t / STEP : q.tick - n.t / STEP); S.look = look; S.owner = m.name; S.since = since; if (look.stance) S.beat = m.beat; S.stance = look.stance && !own && STANCES[look.stance] ? look.stance : ''; S.palm = look.palm; S.comes = S.goes = look.join ?? 0; const lasts = m.beat ? m.move.beats![m.beat] : m.seconds, flies = !m.beat && lasts === Infinity; S.u = m.beat ? m.u : flies ? Math.min(1, this.share) : clamp(m.t / lasts); S.pace = flies ? this.passes : S.u < 1 ? 1 / lasts : 0

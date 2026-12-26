@@ -107,9 +107,10 @@ export class Springs {
   }
   /** Leaning into what pushes him, and the chest that goes on when he stops. */
   private weigh(now: Cue, pace: number, stands: boolean, dt: number) {
-    const { own } = this, s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, ax = now.push.x + f.x, az = now.push.z + f.z, ahead = ax * s + az * c, aside = ax * c - az * s, k = 1 - Math.exp(-10 * dt), to = stands ? own * clamp(Math.atan(ahead / 20), -0.21, 0.297) : 0
+    // Whoever sets off on tiptoe has nothing to lean into, though he is as fast as that at once.
+    const { own } = this, s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, u = now.push, soft = u.x * now.vel.x + u.z * now.vel.z > 0 ? clamp(pace / 1.6) : 1, k = 1 - Math.exp(-10 * dt), to = stands ? own * clamp(tips(u.x * s + u.z * c, soft, f.x * s + f.z * c), -0.21, 0.297 * soft) : 0
     // He comes up again faster than he leans back.
-    this.ahead += (to - this.ahead) * (this.ahead < Math.min(0, to) ? 1 - Math.exp(-16 * dt) : k); this.side += ((stands ? own * clamp(Math.atan(aside / 20), -0.35, 0.35) : 0) - this.side) * k
+    this.ahead += (to - this.ahead) * (this.ahead < Math.min(0, to) ? 1 - Math.exp(-16 * dt) : k); this.side += ((stands ? own * clamp(tips(u.x * c - u.z * s, soft, f.x * c - f.z * s), -0.35, 0.35) : 0) - this.side) * k
     // A floor that starts or stops under him takes the feet first.
     const jx = f.x - this.floor.x, jz = f.z - this.floor.z, jerk = flat(jx, jz); if (jerk > 3) this.push('brace', Math.min(0.3, 0.015 * jerk), _v.set(jx, 0, jz)); this.floor.set(f.x, 0, f.z)
     // His feet stop, his chest goes on: from the last two fifths of the braking, so that it is furthest when he stands.
@@ -132,6 +133,7 @@ export class Springs {
     this.look = damp(this.look, to, 7, dt); this.pitch = damp(this.pitch, up, 10, dt)
   }
 }
+/** How far what pushes him tips him over, in radians: his own legs, a share of them, and the floor. */ const tips = (own: number, share: number, floor: number) => share * Math.atan(own / 20) + Math.atan(floor / 20)
 /** A number from 0 to 1 that looks like chance and is the same for the same n. */ const dice = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x) }
 const _o = new Vector3(), _v = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1)
 /** A turn ahead, to his left, and round to his left. */
