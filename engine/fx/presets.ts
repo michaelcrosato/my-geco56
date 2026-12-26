@@ -412,13 +412,14 @@ export const PRESETS = {
   // ---- water ----
   splash: {
     about: 'Something falls into water', sfx: 'splash', color: '#cfeaff', where: 'feet', layers: [
-      { sprite: 'splash', count: 4, shape: 'ring', r: 0.25, go: 'up', spread: 0.5, speed: [1.4, 2.4], gravity: 7, life: [0.22, 0.42], turn: 'up', size: [0.4, 1.1], tall: 1.25, color: '#cfeaff', clear: 0.95, alpha: 0.7, wear: [[0, 0], [0.5, 0.2], [1, 1]], rot: [-0.25, 0.25], away: 3 }, { swarm: 'drop', count: 420, shape: 'ring', r: 0.25, go: 'up', spread: 1.15, speed: [1.6, 6.8], life: [0.9, 1.5], size: 0.024, color: '#d8f0ff', away: 3 },
-      { sprite: 'puff', count: 12, shape: 'ring', r: 0.3, go: 'up', spread: 1.2, speed: [1.2, 3], gravity: 5, drag: 2, life: [0.3, 0.6], size: [0.2, 0.7], color: '#ffffff', alpha: [0.6, 0], wear: [0.05, 0.85], away: 3 }, { sprite: 'ring', turn: 'flat', life: 0.9, size: [0.6, 3.4], power: 0.8, lit: 1, color: '#ffffff', alpha: [0.6, 0], add: 0.2 }, { sprite: 'ring', turn: 'flat', delay: 0.18, life: 1.1, size: [0.3, 2.6], power: 0.7, lit: 1, color: '#ffffff', alpha: [0.45, 0], add: 0.2 },
+      // a crown that widens, and the drops that jump up in its middle right after
+      { swarm: 'drop', count: 330, shape: 'ring', r: 0.28, go: 'out', speed: [0.5, 2.3], lift: [2.2, 5.4], life: [0.9, 1.5], size: 0.026, color: '#d8f0ff', away: 3 }, { swarm: 'drop', count: 130, delay: [0.1, 0.28], shape: 'disc', r: 0.09, go: 'up', spread: 0.24, speed: [2.6, 6.8], life: [0.9, 1.6], size: 0.032, color: '#d8f0ff', away: 3 },
+      { sprite: 'puff', count: 14, shape: 'ring', r: 0.3, go: 'up', spread: 1.2, speed: [1.2, 3.4], gravity: 5, drag: 2, life: [0.3, 0.65], size: [0.18, 0.65], color: '#ffffff', alpha: [0.5, 0], wear: [0.1, 0.9], away: 3 }, { sprite: 'ring', turn: 'flat', life: 0.9, size: [0.6, 3.4], power: 0.8, lit: 1, color: '#ffffff', alpha: [0.6, 0], add: 0.2 }, { sprite: 'ring', turn: 'flat', delay: 0.18, life: 1.1, size: [0.3, 2.6], power: 0.7, lit: 1, color: '#ffffff', alpha: [0.45, 0], add: 0.2 },
     ],
   },
   spray: {
     about: 'Water that something fast throws aside. dir: where to', sfx: 'splash', color: '#cfeaff', where: 'feet', layers: [
-      { sprite: 'splash', count: 3, shape: 'ring', r: 0.25, go: 'dir', spread: 0.6, speed: [2, 4], gravity: 7, life: [0.22, 0.4], turn: 'up', size: [0.35, 1], tall: 1.1, color: '#cfeaff', clear: 0.95, alpha: 0.7, wear: [[0, 0], [0.5, 0.2], [1, 1]], rot: [-0.3, 0.3], away: 3 }, { swarm: 'drop', count: 320, shape: 'ring', r: 0.3, go: 'dir', spread: 0.9, speed: [1.8, 7.8], life: [0.9, 1.4], size: 0.024, color: '#d8f0ff', away: 3 },
+      { swarm: 'drop', count: 420, shape: 'disc', r: 0.3, go: 'dir', spread: 0.9, speed: [1.8, 7.8], life: [0.9, 1.4], size: 0.026, color: '#d8f0ff', away: 3 },
       { sprite: 'puff', count: 9, shape: 'ring', r: 0.3, go: 'dir', spread: 1, speed: [1.5, 3.5], gravity: 5, drag: 2, life: [0.3, 0.6], size: [0.2, 0.7], color: '#ffffff', alpha: [0.6, 0], wear: [0.05, 0.85], away: 3 },
     ],
   },

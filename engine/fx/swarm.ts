@@ -254,10 +254,11 @@ export class Swarm {
 
   /** Throws some. Nothing happens before the next picture; if that comes late, they are where they would have come to by then. */
   throw(t: Throw, fall = 0) {
-    const n = Math.floor(t.n), em = t.em ?? 0; if (n < 1 || !this.device) return; if (this.n >= 1024) this.prune(); if (this.n >= 4096) return
+    // A larger effect has more of them rather than larger ones: a drop is a drop.
+    const n = Math.floor(t.n * clamp(t.scale, 0.4, 4)), em = t.em ?? 0; if (n < 1 || !this.device) return; if (this.n >= 1024) this.prune(); if (this.n >= 4096) return
     if ((this.n + 1) * JOB > this.jobs.length) { const was = this.jobs; this.jobs = new Float32Array(was.length * 2); this.jobs.set(was); this.words = new Uint32Array(this.jobs.buffer) }
     const { L, from, to, dir, vel = HOME, scale: s } = t, o = L.o, d = this.jobs, k = this.n * JOB, fast = (o.drag ?? 0) >= 1.5 || !o.gravity ? s : s ** 0.6, lift = s ** 0.6, long = s ** 0.3, wide = t.wide ?? 0, life = L.life[1] * long
-    d.set([from.x, from.y, from.z, SHAPES[o.shape ?? 'ball'], to.x, to.y, to.z, GOES[o.go ?? 'out'], dir.x, dir.y, dir.z, o.spread ?? (o.go === 'dir' || o.go === 'up' ? 0.5 : 0), vel.x, vel.y, vel.z, L.vary, (t.r ?? L.r) * s, (t.h ?? L.h) * s, s, t.floor, L.speed[0] * fast, L.speed[1] * fast, L.lift[0] * lift, L.lift[1] * lift, L.life[0] * long, life, L.delay[0], L.delay[1], 0, wide, t.warm ? 1 : 0, o.go === 'up' ? 1 : 0], k)
+    d.set([from.x, from.y, from.z, SHAPES[o.shape ?? 'ball'], to.x, to.y, to.z, GOES[o.go ?? 'out'], dir.x, dir.y, dir.z, o.spread ?? (o.go === 'dir' || o.go === 'up' ? 0.5 : 0), vel.x, vel.y, vel.z, L.vary, (t.r ?? L.r) * s, (t.h ?? L.h) * s, s ** 0.4, t.floor, L.speed[0] * fast, L.speed[1] * fast, L.lift[0] * lift, L.lift[1] * lift, L.life[0] * long, life, L.delay[0], L.delay[1], 0, wide, t.warm ? 1 : 0, o.go === 'up' ? 1 : 0], k)
     this.words.set([t.row ?? L.rows[0], t.row === undefined ? L.rows.length : 1, em | this.rounds[em] << 8 | (o.even ? 4096 : 0) | (fall ? 8192 : 0) | (t.wet ? 16384 : 0), n], k + 32); this.told[this.n++] = { at: this.clock, ends: this.clock + L.delay[1] + life + wide, n, fall }
   }
   /** Forgets what nobody will see any more: tools play for minutes without a picture. */

@@ -18,7 +18,7 @@ import { FALLS, Swarm, type Fall, type Throw } from './swarm'
 import type { Sound } from '../audio/mixer'
 
 export interface FxOptions {
-  /** 1 is the usual size. 2 is twice as big. */
+  /** 1 is the usual size. 2 is twice as big, with more sparks and drops rather than larger ones. */
   scale?: number
   /** Another main colour. The other colours follow it. */
   color?: Tint

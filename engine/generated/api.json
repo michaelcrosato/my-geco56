@@ -24198,7 +24198,7 @@
     "scale": {
      "type": "number",
      "optional": true,
-     "doc": "1 is the usual size. 2 is twice as big."
+     "doc": "1 is the usual size. 2 is twice as big, with more sparks and drops rather than larger ones."
     },
     "color": {
      "type": "Tint",
