@@ -1,5 +1,5 @@
 // What one sees of a valley: the tray with everything on it, the sun, the light. Reads the rules, changes none of them.
-import { THREE, type Game } from 'geco'
+import { THREE, type Game, type Lamp } from 'geco'
 import { T } from './numbers'
 import { FINE, SUN_R, type Cat, type Cell, type News, type Tray } from './tray'
 
@@ -8,7 +8,7 @@ const FLOWERS = ['#ffd23f', '#ff8fa8', '#ffffff', '#ff7a45', '#b48cff']
 const RIM = 0.55, GRASS = '#8ec152'
 
 interface Lump { x: number; y: number; z: number; size: number; patch: number; left: number; shown: number }
-interface Home { cell: Cell; o: THREE.Object3D; lit: THREE.Object3D; dark: THREE.Object3D; folk: THREE.Object3D; lamp: any; hop: number }
+interface Home { cell: Cell; o: THREE.Object3D; lit: THREE.Object3D; dark: THREE.Object3D; folk: THREE.Object3D; lamp: Lamp; hop: number }
 
 export class View {
   /** Tips with the tray. What lies on it is in `land`, which is turned on upright phones. */
@@ -27,7 +27,7 @@ export class View {
   private cats: { cat: Cat; o: THREE.Object3D; legs: THREE.Object3D[]; tail: THREE.Object3D; head: THREE.Object3D }[] = []
   private ball = new THREE.Group()
   private spin = new THREE.Group()
-  private light: any
+  private light: Lamp
   private lid?: THREE.Object3D
   private cock?: THREE.Object3D
   private wave = -1
@@ -53,17 +53,17 @@ export class View {
       else if (cell.kind === '#') for (let k = 0; k < 5; k++) this.lumps.push({ x: cell.x + g.range(-0.34, 0.34), y: 0.56, z: cell.z + g.range(-0.34, 0.34), size: g.range(0.12, 0.24), patch: -1, left: 1, shown: 1 })
     }
     const lump = new THREE.SphereGeometry(1, 10, 6); lump.scale(1, 0.55, 1)
-    this.snow = new THREE.InstancedMesh(lump, g.mat({ color: '#eaf1ff', rough: 0.95 }) as THREE.Material, this.lumps.length)
+    this.snow = new THREE.InstancedMesh(lump, g.mat({ color: '#eaf1ff', rough: 0.95 }), this.lumps.length)
     this.snow.receiveShadow = true; this.land.add(this.snow)
     const bud = new THREE.IcosahedronGeometry(0.075, 0)
-    this.flowers = new THREE.InstancedMesh(bud, g.mat({ color: '#ffffff', rough: 0.6 }) as THREE.Material, this.lumps.length)
+    this.flowers = new THREE.InstancedMesh(bud, g.mat({ color: '#ffffff', rough: 0.6 }), this.lumps.length)
     const tint = new THREE.Color()
     for (let i = 0; i < this.lumps.length; i++) { this.flowers.setColorAt(i, tint.set(g.pick(FLOWERS))); this.place(i) }
     this.land.add(this.flowers)
 
     // the sun: a small round person, asleep until it rolls
-    const skin = new THREE.Mesh(new THREE.SphereGeometry(SUN_R, 32, 20), g.mat({ color: '#ffb52e', glow: '#ff9a24', power: 1.7 }) as THREE.Material)
-    const ink = g.mat({ color: '#5a2408', rough: 0.4 }) as THREE.Material
+    const skin = new THREE.Mesh(new THREE.SphereGeometry(SUN_R, 32, 20), g.mat({ color: '#ffb52e', glow: '#ff9a24', power: 1.7 }))
+    const ink = g.mat({ color: '#5a2408', rough: 0.4 })
     for (const x of [-0.12, 0.12]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), ink); eye.position.set(x, 0.25, 0.22); this.spin.add(eye) }
     const smile = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.02, 6, 12, Math.PI), ink); smile.position.set(0, 0.17, 0.295); smile.rotation.set(-0.5, 0, Math.PI); this.spin.add(smile)
     this.spin.add(skin); this.ball.add(this.spin); this.land.add(this.ball)
