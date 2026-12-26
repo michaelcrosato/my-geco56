@@ -656,7 +656,7 @@ fn mirrored(at: vec3f, view: vec3f, n: vec3f, flat: vec3f, rough: f32, open: f32
   if (fine > 0.0) {
     // Which way its dents lean: a quarter of all leans for each of the four. On something rough other groups of four have others: with the same ones everywhere one would see four images with hard ends, one above the other.
     // On something wet or polished all have the same, for there a lamp is a thin streak: it would fall to bits if every group found it or missed it by itself.
-    let nv = saturate(dot(n, view)); let a = rougher * rougher * share; let apiece = smoothstep(0.2, 0.34, rougher); let own = floor(px * 0.5); let t = (2.0 * q.x + q.y + 0.5 + 0.7 * apiece * (grains(own) - 0.5)) * 0.5 - 1.0; let b = 2.0 * fract(q.x * 0.5 + q.y * 0.25 + 0.25 * grains(own.yx + 31.0)) - 1.0;
+    let nv = saturate(dot(n, view)); let a = rougher * rougher * share; let apiece = smoothstep(0.2, 0.34, rough); let own = floor(px * 0.5); let t = (2.0 * q.x + q.y + 0.5 + 0.7 * apiece * (grains(own) - 0.5)) * 0.5 - 1.0; let b = 2.0 * fract(q.x * 0.5 + q.y * 0.25 + 0.25 * grains(own.yx + 31.0)) - 1.0;
     let tall = a * select(1.15, 3.0, abs(t) > 0.5); let lean = a * t * inverseSqrt(1.0 - t * t); let aside = a * 0.45 * apiece * b * inverseSqrt(1.12 - b * b); let along = normalize(view - n * nv + vec3f(1e-4, 0, 0));
     var dir = reflect(-view, normalize(n + along * lean + cross(n, along) * aside)); let up = dot(dir, flat); dir = normalize(dir + flat * (max(abs(up), 0.02) - up)); // never into the surface itself
     // Somebody who moves is looked for where they were in the last picture, with this ray moved there too; after that comes what stands still, without them
