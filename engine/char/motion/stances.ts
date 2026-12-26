@@ -171,7 +171,7 @@ export const STANCES: Record<string, Stance> = {
   belly: (s, b) => { const z = b.shoulder - b.hip; s.hips(0, 0.13 * b.hip - b.hip, 0).body(1.6).chest(1.3).head(0.65); s.handL(1.25 * b.wide, 0.04 * b.hip, z + 0.88 * b.handL).handR(-1.25 * b.wide, 0.04 * b.hip, z + 0.88 * b.handR).elbowL(1, 0.35, 0).elbowR(-1, 0.35, 0); s.footL(0.95 * b.wide, 0.1 * b.hip, -0.97 * b.footL).soleL(2.5, 0.15).kneeL(1, -0.2, 0).footR(-0.95 * b.wide, 0.16 * b.hip, -0.95 * b.footR).soleR(2.6, -0.15).kneeR(-1, -0.2, 0) },
   /** Out of that over his shoulders, by the time it takes: he folds into a ball, and out of it onto one foot. The turn itself is made by formula. */
   ball: (s, b, c) => {
-    const h = b.hip, x = Math.min(1, c.body.t / c.body.seconds), k = part(x, 0, 0.26) * (1 - part(x, 0.56, 0.86)), o = part(x, 0.45, 0.85), out = 0.24 * h * Math.sin(Math.PI * k)
+    const h = b.hip, x = Math.min(1, c.body.t / c.body.seconds), k = part(x, 0, 0.42) * (1 - part(x, 0.56, 0.86)), o = part(x, 0.45, 0.85), out = 0.24 * h * Math.sin(Math.PI * k)
     s.hips(0, mix(mix(0, -0.4, o), 0.04, k) * h, mix(0, -0.12, k) * h).body(mix(mix(-0.04, 0.35, o), 0.15, k)).chest(mix(mix(-0.12, 0.6, o), 0.9, k)).head(mix(mix(-0.3, 0.2, o), 1.1, k))
     s.handL(mix(mix(1.25 * b.wide, 1.5 * b.wide, o), 1.05 * b.wide, k), mix(mix(b.shoulder + 0.88 * b.handL, 0.42 * h, o), 0.84 * h, k), mix(mix(0.08, 0.42, o), 0.36, k) * h + out).elbowL(1, -0.2, -0.3)
     s.handR(-mix(mix(1.25 * b.wide, 1.9 * b.wide, o), 1.05 * b.wide, k), mix(mix(b.shoulder + 0.88 * b.handR, 0.5 * h, o), 0.84 * h, k), mix(mix(0.08, -0.14, o), 0.36, k) * h + out).elbowR(-1, -0.2, -0.5)
