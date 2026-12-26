@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
-import { buildGame, findGame, ROOT, whole } from '../tools/build.mjs'
+import { buildGame, findGame, ownAssets, ROOT, whole } from '../tools/build.mjs'
 import { browser, candidates, closeBrowser, openGame, unwilling } from '../tools/browser.mjs'
 import { unseenPlay } from '../tools/check.mjs'
 import { plain } from '../tools/config.mjs'
@@ -59,6 +59,10 @@ test('what a game loads from beside its page or from the network is named, with 
   const s = await openGame(await buildGame(findGame(make(game("  new THREE.TextureLoader().load('textures/old wood.png'); new Image().src = 'https://geco.invalid/a.png?x=1'").replace('{ game }', '{ game, THREE }')))), { sees: false, tool: { scene: 'play' } }); let l = []
   for (let i = 0; i < 40 && l.length < 2; i++) { await new Promise((r) => setTimeout(r, 100)); l = await s.problems() } await s.close(); assert.deepEqual(l.map((p) => p.level).sort(), ['error', 'warn'], JSON.stringify(l))
   assert.match(l.find((p) => p.level === 'error').text, /^The game loads old wood\.png from beside its page[\s\S]*Fix: .*g\.assets\.texture\('old wood'\)/); assert.match(l.find((p) => p.level === 'warn').text, /^The game loads https:\/\/geco\.invalid\/a\.png/)
+})
+test('files of the assets folder that nobody reads, and two of one name, are named; a licence beside them is not', () => {
+  const said = [], own = ownAssets(make('', { 'assets/wolf.fbx': 'x', 'assets/a/tree.png': '1', 'assets/b/tree.png': '2', 'assets/b/LICENSE.txt': 'CC0', 'assets/.DS_Store': 'x', 'assets/music/calm.mp3': 'x' }), (w) => said.push(w))
+  assert.deepEqual([...own.keys()].sort(), ['music:calm', 'texture:tree']); assert.equal(said.length, 2, said.join('\n')); assert.match(said.find((w) => /wolf/.test(w)), /wolf\.fbx is not packed[\s\S]*Fix: Save it as \.glb/); assert.match(said.find((w) => /tree/.test(w)), /a[\\/]tree\.png and .*b[\\/]tree\.png have one name/)
 })
 test('what a game says of itself may go in circles: levels that know the next one and the one before', () => {
   const a = { id: 'a' }, b = { id: 'b', before: a, run: () => {} }; a.next = b; assert.deepEqual(plain({ levels: [a, b] }), { levels: [{ id: 'a', next: { id: 'b' } }, { id: 'b' }] })
