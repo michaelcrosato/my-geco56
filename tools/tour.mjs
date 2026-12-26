@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { findGame, UsageError } from './build.mjs'
-import { DEVICES } from './browser.mjs'
+import { DEVICES, patience } from './browser.mjs'
 import { loadingShots } from './page.mjs'
 import { printProblems, stopped } from './session.mjs'
 import { change, empty, faint, forget, sheets } from './sheet.mjs'
@@ -69,8 +69,9 @@ export async function tour(args, flags) {
     } },
     // Menus that the game has made itself: every screen that somebody finds who presses all there is.
     ...(menu.own ? [{ device, async run(s) {
-      const r = await s.pilot(`async (t, g) => { const seen = new Set(), found = window.__own = []; let first = ${menu.title}; await window.__gecoThrough({ seconds: 80, each: async (name) => { if (first || seen.has(name) || seen.size > 11) { first = false; return } seen.add(name); await t.shot('menu: ' + name); found.push([name, window.__gecoAudit().out]) } }) }`, { limit: 100 })
-      if (r.error) all.push({ level: 'error', text: stopped(r.error).join('\n') }); for (const [name, out] of await s.page.evaluate(() => window.__own ?? []).catch(() => [])) for (const x of out) { const [t, fix] = x.split('|'); if (!notes.has(t)) notes.set(t, `the screen "${name}"${list.length > 1 ? ` on ${device}` : ''}: ${t}\n  Fix: ${fix}`) }
+      const most = Math.round(await patience(40000) / 1000), r = await s.pilot(`async (t, g) => { const seen = new Set(), found = window.__own = []; let first = ${menu.title}; const { left } = await window.__gecoThrough({ seconds: ${most}, cards: 3, each: async (name) => { if (first || name === 'the display' || seen.has(name) || seen.size > 11) { first = false; return } seen.add(name); await t.shot('menu: ' + name); found.push([name, window.__gecoAudit().out]) } }); window.__late = left }`, { limit: most + 40 })
+      if (r.error) all.push({ level: 'error', text: stopped(r.error).join('\n') }); const [own, late] = await s.page.evaluate(() => [window.__own ?? [], window.__late ?? []]).catch(() => [[], []]); for (const [name, out] of own) for (const x of out) { const [t, fix] = x.split('|'); if (!notes.has(t)) notes.set(t, `the screen "${name}"${list.length > 1 ? ` on ${device}` : ''}: ${t}\n  Fix: ${fix}`) }
+      if (late.length) notes.set('late', `there was no time for ${late.slice(0, 4).join(', ')}${late.length > 4 ? ` and ${late.length - 4} more` : ''}${list.length > 1 ? ` on ${device}` : ''}: what is behind it is not on the sheet.\n  Fix: one device at a time takes less: --device ${device}.`)
     } }] : []),
     ...levels.map(({ scene, params }) => ({ device, tool: { scene, params }, async run(s) {
       const name = say(params) || 'play'; await go(s, `async (t) => { await t.wait(1); ${brief ? '' : `await t.shot(${JSON.stringify(`${name}: start`)})`} }`); if (!brief) await look(s, this, name)

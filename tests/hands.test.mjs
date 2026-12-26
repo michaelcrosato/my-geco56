@@ -85,6 +85,15 @@ test('menus of the game itself are gone through as well, also when only a press 
   const s = await open(OWN.replace("['Start', 'Shop']", "['Start', 'Shop', 'Nothing']").replace("else if (x !== 'Sword')", "else if (x !== 'Sword' && x !== 'Nothing')"), { tool: {} }), [json] = await run(s, 't.log(JSON.stringify(await t.menus({ seconds: 600 })))', { limit: 600 }), r = JSON.parse(json)
   assert.deepEqual(r.bad.map((x) => x.text).sort(), ['"Nothing" on Own hands does nothing that one could see.', '"Sword" on Shop does nothing that one could see.'], json); assert.deepEqual([...r.screens].sort(), ['Own hands', 'Paused', 'Shop']); assert.ok(r.starts >= 1, json); await s.close()
 })
+test('behind a title of its own a round is gone through as well: the buttons of its display, and a pause that only Escape opens', async () => {
+  const s = await open(`import { game } from 'geco'
+game({ title: 'Own', menu: false, scenes: { title(g) { g.ui.screen('<h1>Own</h1><button data-do="go">Go</button><button data-do="help">Help</button>', { title: true, do: { go: () => g.go('play'), help: () => g.ui.screen('<h2>Help</h2>') } }) } },
+  play(g) {
+    g.plane({ size: 20, mat: 'olive' }); g.on('pause', async () => { if (await g.ui.screen('<h2>Halt</h2><button data-do="out">Out</button><button data-do="on">On</button>') === 'out') g.go('title') })
+    const b = g.ui.el.appendChild(document.createElement('button')); b.textContent = 'Turn it'; b.style.cssText = 'position:absolute;left:20px;top:200px;pointer-events:auto'; b.onclick = () => { b.textContent = b.textContent === 'Turn it' ? 'Turn back' : 'Turn it' }
+  } })`, { tool: { scene: undefined } }), [json] = await run(s, 't.log(JSON.stringify(await t.menus({ seconds: 600 })))', { limit: 600 }), r = JSON.parse(json)
+  assert.deepEqual([r.bad, r.left], [[], []], json); assert.deepEqual([...r.screens].sort(), ['Halt', 'Help', 'Own', 'the display'], json); await s.close()
+})
 test('a page that dies ends the script with the reason, and scene and players of a script begin anew', async () => {
   const s = await open(PLAY(`g.plane({ size: [9, 0, 9] })`, `menu: false, players: { max: 2, split: true }`)); assert.deepEqual(await run(s, `await t.start('play', { players: 2 }); t.log(g.players.length); await t.start('title'); t.log(g.players.length, g.sceneName)`), ['2', '1 play'])
   const lost = s.pilot(await compile('await t.wait(1e5)', 'x.js')); await new Promise((r) => setTimeout(r, 500)); s.page.goto('chrome://crash').catch(() => {}); const r = await lost; assert.equal(r.crashed, true); assert.match(r.error.message, /the page died.*out of memory/); await s.close()
