@@ -198,7 +198,7 @@ export class Character extends Entity {
   }
   /** What play() shows now. With a name: that one, if it still plays. */
   playing(move?: string): string | undefined { const l = this.anim.actions; for (let i = l.length - 1; i >= 0; i--) { const a = l[i]; if (!a.ending && a.name && (!move || a.name === move)) return a.name } return undefined }
-  /** Ends what play() shows: all of it, or only the move with that name, hero.stop('dance'). fade: seconds until it is gone; hero.stop(0.4) ends all in that time. */
+  /** Ends what play() shows, or only that move: hero.stop('dance'). */
   stop(move?: string | number, fade = 0.15) {
     if (typeof move === 'number') { fade = move; move = undefined } if (!(fade >= 0) || move !== undefined && typeof move !== 'string') fail(`${this.modelName}.stop() was given ${String(move ?? fade)}.`, "hero.stop() ends every move, hero.stop('dance') that one, hero.stop('dance', 0.4) in 0.4 seconds.")
     if (move === undefined) this.anim.stop(undefined, fade); else for (const a of [...this.anim.actions]) if (a.name === move) this.anim.stop(a, fade)
