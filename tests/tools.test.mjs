@@ -77,9 +77,9 @@ game({ title: 'Calls', players: { max: 2 }, play(g) {
     /Fix: g\.every\(seconds: number, fn: \(\) => void\)\./, /but got 0\.\n {2}Fix: toVec\(p: Place, out\?: Vector3/, /^\S+main\.ts:7:\d+ {2}Expected 1 arguments, but got 0\.\n {4}const/, /Expected 2 arguments, but got 1\.\n {4}const/]
   assert.equal(all.length, said.length, all.join('\n')); said.forEach((x, i) => assert.match(all[i], x))
 })
-test('without a graphics card what takes no picture is played unseen; whoever looks, and whatever stops, is drawn', async () => {
+test('what takes no picture is played unseen, on every machine; whoever looks, and whatever stops, is drawn', async () => {
   const dir = make(LEVELS, { ...DATA, 'tests/play.ts': `import { test } from 'geco/test'\nconst look = (t: any) => t.shot('by a helper')\ntest('plain', async (t) => { await t.wait(1); t.log('GPU ' + !!(window as any).__blind) })\ntest('looks', async (t) => { t.log('SHOT ' + !!(window as any).__blind); await t.shot('here') })\ntest('helped', async (t) => { await look(t) })\ntest('stops', async (t) => { await t.wait(0.5); t.expect(false, 'on purpose') })\n` })
-  const soft = (await browser()).gpu === 'software', { out } = await geco('test', dir); assert.match(out, new RegExp(`GPU ${soft}`)); assert.match(out, /SHOT false/); assert.match(out, /3 of 4 tests passed/); assert.match(out, /FAIL stops[\s\S]*on purpose/); assert.match(out, /test\.jpg/); assert.equal(/played unseen/.test(out), soft)
+  const soft = (await browser()).gpu === 'software', { out } = await geco('test', dir); assert.match(out, /GPU true/); assert.match(out, /SHOT false/); assert.match(out, /3 of 4 tests passed/); assert.match(out, /FAIL stops[\s\S]*on purpose/); assert.match(out, /test\.jpg/); assert.equal(/played unseen/.test(out), soft)
 })
 test('shaders and other texts may lie in files of their own: they are checked, packed and there', async () => {
   const dir = make(`import { game, hook, THREE } from 'geco'\nimport glow from './glow.wgsl'\nimport rules from './rules.md'\ngame({ title: 'Texts', play(g) { g.state.rules = rules; g.add(new THREE.Mesh(new THREE.BoxGeometry(), hook(new THREE.MeshStandardMaterial(), { name: 'glow', surface: glow })), { pos: [0, 1, 0] }) } })\n`, { 'glow.wgsl': "// The sun's own colour.\ns.glow += vec3f(1.0, 0.8, 0.3);\n", 'rules.md': '# Rules\n' })
