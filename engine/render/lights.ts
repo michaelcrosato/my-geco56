@@ -34,7 +34,7 @@ export class Lights {
   /** Puts the lamps that an eye can see the light of into the list, the most important ones first if there are too many. */
   sort(all: Shine[], cam: Camera, w: number, h: number, most: number, E: EyeValues) {
     const eye = cam as PerspectiveCamera, view = cam.matrixWorldInverse, P = cam.projectionMatrix.elements, persp = !!eye.isPerspectiveCamera, on = this.on; on.length = 0; const seen: [number, Shine, number, number, number][] = []
-    for (const s of all) { _v.copy(s.at).applyMatrix4(view); const z = -_v.z, r = s.range > 0 ? s.range : 1e6; if (z + r < 0) continue; if (persp && s.range > 0) { const kx = 1 / P[0], ky = 1 / P[5], d = Math.max(0.01, z + r); if (Math.abs(_v.x) - r > d * kx * 1.001 || Math.abs(_v.y) - r > d * ky * 1.001) continue } seen.push([_v.length() - r * 1.5, s, _v.x, _v.y, z]) }
+    for (const s of all) { _v.copy(s.at).applyMatrix4(view); const z = -_v.z, r = s.range > 0 ? s.range : 1e6; if (z + r < 0) continue; if (persp && s.range > 0) { const kx = (1 + Math.abs(P[8])) / P[0], ky = (1 + Math.abs(P[9])) / P[5], d = Math.max(0.01, z + r); if (Math.abs(_v.x) - r > d * kx * 1.001 || Math.abs(_v.y) - r > d * ky * 1.001) continue } seen.push([_v.length() - r * 1.5, s, _v.x, _v.y, z]) }
     seen.sort((a, b) => a[0] - b[0]); seen.length = Math.min(seen.length, most); this.n = seen.length; if (this.list.length < this.n * EACH) this.list = new Float32Array(this.n * EACH * 2); const L = this.list
     seen.forEach(([, s], i) => {
       const a = i * EACH, b = s.box; L[a] = s.at.x; L[a + 1] = s.at.y; L[a + 2] = s.at.z; L[a + 3] = s.range; L[a + 4] = s.color.r * s.power; L[a + 5] = s.color.g * s.power; L[a + 6] = s.color.b * s.power; L[a + 7] = s.decay
