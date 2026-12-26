@@ -202,8 +202,10 @@ export class Ui {
     s.setProperty('--g-u', u.toFixed(3)); s.setProperty('--g-vh', String(h)); s.setProperty('--g-min', `${phone ? 14 : Math.max(13, Math.round(Math.min(h / 45, w / (tall ? 45 : 80))))}px`); s.setProperty('--g-round', `${(this.current.round * u).toFixed(1)}px`)
     for (const [side, m] of [['top', edge[0] + this.inset], ['bottom', edge[0]], ['left', edge[1]], ['right', edge[1]]] as const) s.setProperty(`--g-${side}`, `calc(env(safe-area-inset-${side},0px) + ${m.toFixed(1)}px)`)
     this.el.classList.toggle('ui-tall', this.tall); this.el.classList.toggle('ui-short', this.short); this.el.classList.toggle('ui-phone', this.phone); this.el.classList.toggle('ui-plain', this.g.render.quality.name === 'low')
-    for (const f of [...this.fit]) f(); this.flow(); for (const x of this.huds) x.anew(); this.shell.checkTurn()
+    this.parts(); for (const f of [...this.fit]) f(); this.flow(); for (const x of this.huds) x.anew(); this.shell.checkTurn()
   }
+  /** What only one player reads goes along when the picture is divided anew, or is turned on its side. */
+  private parts() { for (const e of this.el.querySelectorAll<HTMLElement>('.ui-part')) this.boxes.part(e, this.g.players[+e.dataset.player!]); this.talk.part() }
   /** Runs fn now and whenever the size of the display changes, until the returned function is called. */
   onFit(fn: () => void) { this.fit.add(fn); fn(); return () => { this.fit.delete(fn) } }
 
@@ -320,7 +322,7 @@ export class Ui {
   /** @internal */ start() { this.holds.clear(); this.asks = 0; this.lane = false; for (const h of this.huds) h.dispose(); this.huds = []; this.room.clear(); this.glance = 0; this.g.hud = new Hud(this, null); this.huds.push(this.g.hud) }
   /** @internal lines between the parts of a divided screen, and something for the part nobody has */
   divide() {
-    for (const h of [...this.huds]) h.divided(); this.el.querySelector(':scope>.ui-cut')?.remove(); const n = this.g.render.rigs.length; if (n < 2 || this.g.demo) return
+    this.parts(); for (const h of [...this.huds]) h.divided(); this.el.querySelector(':scope>.ui-cut')?.remove(); const n = this.g.render.rigs.length; if (n < 2 || this.g.demo) return
     const wide = this.w >= this.h, cut = div('ui-cut', `${n > 2 || wide ? '<i class="ui-v"></i>' : ''}${n > 2 || !wide ? '<i class="ui-h"></i>' : ''}`); this.el.insertBefore(cut, this.el.firstChild)
     if (n === 3) { const rest = div('ui-rest'); rest.appendChild(this.shell.letters(this.g.config.title, this.w * 0.34, this.h * 0.22, { align: 'center', rows: 2 }, false).el); cut.appendChild(rest) }
   }

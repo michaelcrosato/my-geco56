@@ -204,3 +204,41 @@ test('in a divided display what one player reads leaves the other their signs, a
   await s.eval((g) => { g.say('Old man', 'Hello', { player: g.players[1] }) }); await s.run(0.5); assert.deepEqual(await s.eval((g) => g.players.map((p) => getComputedStyle(p.hud.el.querySelector('.ui-world')).visibility)), ['visible', 'hidden']); await s.eval((g) => { g.ui.talk.skip(); g.report({ title: 'Round 1', player: g.players[0], rows: [{ label: 'Coins', value: 3 }] }) }); await s.run(0.6)
   assert.deepEqual(await s.eval((g) => g.players.map((p) => p.hud.el.classList.contains('ui-away'))), [true, false]); await fine(s)
 })
+
+test('a bar waits for its value, a count may be endless, a clock falls silent at the end, and the crosshair has the size of the window', async () => {
+  const s = await play(`${BOX}; const S = g.state; g.hud.bar('fuel', { value: () => S.fuel, keep: true }); g.hud.count('ammo', { value: () => S.ammo ?? Infinity }); g.hud.timer('left', { from: 6 }); g.hud.crosshair('cross')`), shown = () => s.eval(() => [document.querySelector('.ui-bar .ui-fill').style.transform, document.querySelector('.ui-count').textContent]), ticks = () => s.eval((g) => g.audio.log.filter((h) => h.name === 'tick').length), arm = () => s.eval((g) => Math.round(document.querySelector('.ui-aim i').getBoundingClientRect().width / g.ui.u))
+  await s.run(0.3); assert.deepEqual(await shown(), ['translateX(-100%)', '∞']); await s.eval((g) => { g.state.fuel = 0.7; g.state.ammo = 5 }); await s.run(1.5); assert.deepEqual(await shown(), ['translateX(-30%)', '5'])
+  const wide = await arm(); await s.page.setViewportSize({ width: 2400, height: 1400 }); await s.page.waitForFunction(() => __geco.g.render.width === 2400); await s.run(0.1); assert.equal(await arm(), wide)
+  const n = await ticks(); assert.ok(n > 1); await s.eval((g) => g.win()); await s.run(3); assert.equal(await ticks(), n); await fine(s)
+})
+
+test('in a divided picture everybody has a crosshair in their own part, and what one reads goes along when the window is turned', async () => {
+  const s = await play(`g.plane({ size: 60 }); for (const p of g.players) { const h: any = p.entity = g.add(new THREE.Object3D(), { pos: [p.index * 4, 0, 0] }); p.camera.follow(h, 'third') } g.hud.crosshair('dot'); void g.menu({ title: 'Shop', items: ['One', 'Two'], player: g.players[1] })`, { config: `controls: ['fire', 'jump'], players: { min: 2, max: 2, split: true }` })
+  const where = () => s.eval((g) => { const parts = g.render.rects().map(([x, y, w, h]) => [x, g.render.height - y - h, w, h]), box = (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height] }, of = ([x, y]) => parts.findIndex((p) => Math.hypot(p[0] + p[2] / 2 - x, p[1] + p[3] / 2 - y) < 3); return [[...document.querySelectorAll('.ui-aim')].map((e) => of(box(e))), parts.findIndex((p) => String(p) === String(box(document.querySelector('.ui-part'))))] })
+  await s.run(0.3); assert.deepEqual(await where(), [[0, 1], 1]); await s.page.setViewportSize({ width: 700, height: 1000 }); await s.page.waitForFunction(() => __geco.g.render.height === 1000); await s.run(0.1); assert.deepEqual(await where(), [[0, 1], 1], 'one above the other'); await fine(s)
+})
+
+test('the world waits for a menu of the game\'s own also after a pause over it, and the end comes where time stands still', async () => {
+  const s = await play(`${BOX}; const el = document.createElement('div'); el.innerHTML = '<button>One</button>'; g.ui.el.append(el); g.state.open = () => { g.paused = true; g.state.shut = g.ui.nav.over(el) }`, { config: `controls: ['jump']` }), world = () => s.eval((g) => [!!g.ui.shell.pausing, g.paused]), press = async () => { await s.page.keyboard.press('KeyP'); await s.run(0.1) }
+  await s.run(0.2); await s.eval((g) => g.state.open()); await press(); assert.deepEqual(await world(), [true, true]); await press(); assert.deepEqual(await world(), [false, true]); await s.eval((g) => { g.state.shut(); g.paused = false }); await press(); await press(); assert.deepEqual(await world(), [false, false])
+  for (const how of ['speed', 'paused']) {
+    assert.deepEqual(await s.eval((g, how) => { if (how === 'speed') g.speed = 0; else g.paused = true; g.lose(); const seen = () => !!document.querySelector('.ui-end'), at = [seen()]; for (let i = 0; i < 7; i++) g._frame(0.5, 1); return [...at, seen()] }, how), [false, true], how)
+    await s.page.keyboard.press('Enter'); await s.run(1); assert.deepEqual(await s.eval((g) => [g.over, g.paused, g.speed]), [false, false, 1], 'and its buttons work')
+  }
+  await fine(s)
+})
+
+test('the game waits while a phone is held the wrong way round', async () => {
+  const s = await play(`g.plane({ size: 60 }); g.player.entity = g.box({ pos: [0, 1, 0], body: 'none' })`, { device: 'phone', live: true, config: `controls: ['jump'], orientation: 'landscape'` }), now = () => s.eval((g) => [!!document.querySelector('.ui-turn'), g.paused]), { width, height } = s.page.viewportSize(), turned = (on) => s.page.waitForFunction((on) => !!document.querySelector('.ui-turn') === on, on)
+  assert.deepEqual(await now(), [false, false]); await s.page.setViewportSize({ width: height, height: width }); await turned(true); assert.deepEqual(await now(), [true, true]); await s.eval((g) => g.restart(0)); await s.page.waitForFunction(() => __geco.g.sceneName && !__geco.g._leaving && __geco.g.time < 0.5); await s.page.waitForTimeout(500); assert.deepEqual(await now(), [true, true], 'and also when another round has begun meanwhile')
+  await s.page.setViewportSize({ width, height }); await turned(false); assert.deepEqual(await now(), [false, false]); await fine(s)
+})
+
+test('every word of a long speech stands on the screen, and in the part of whoever hears it', async () => {
+  for (const [device, n] of [[undefined, 1], ['phone', 1], ['portrait', 1], [undefined, 2]]) {
+    const s = await play(`${PEOPLE}; g.players.forEach((p, i) => { if (i) p.entity = g.box({ pos: [i * 3, 1, 0], body: 'none' }) })`, { device, config: `controls: ['jump']${n > 1 ? ', players: { min: 2, max: 2, split: true }' : ''}` }); await s.run(0.3)
+    const say = (long) => s.eval(async (g, [long, n]) => { const text = 'You have come a long way, and the road behind you was no easy one. '; void g.say(g.state.wren, text.repeat(long), n > 1 ? { player: g.players[1] } : {}); await __geco.run(0.1); __geco.draw(0.5); const b = document.querySelector('.ui-box').getBoundingClientRect(), [x, y, w, h] = g.render.rects()[n - 1], out = { over: Math.round(Math.max(innerHeight - y - h - b.top, x - b.left, b.right - x - w)), px: parseFloat(getComputedStyle(document.querySelector('.ui-box .ui-words')).fontSize) }; while (g.ui.talk.busy) g.ui.talk.skip(); await __geco.run(0.1); return out }, [long, n])
+    const short = await say(1), long = await say(20), what = `${device ?? n}: ${JSON.stringify([short, long])}`; assert.ok(short.over < 0 && long.over < 0, what); assert.ok(long.px >= 10 && long.px <= short.px, what); assert.equal((await say(1)).px, short.px, what)
+    const asks = await s.eval(async (g, n) => { void g.ask('You have come a long way, and the road behind you was no easy one. '.repeat(9), ['Yes, by all means', 'No, never in my life', 'Tell me more about it'], n > 1 ? { player: g.players[1] } : {}); await __geco.run(0.1); __geco.draw(0.5); const b = document.querySelector('.ui-box').getBoundingClientRect(), [, y, , h] = g.render.rects()[n - 1]; return innerHeight - y - h - b.top }, n); assert.ok(asks < 0, `${what} ${asks}`); await fine(s)
+  }
+})
