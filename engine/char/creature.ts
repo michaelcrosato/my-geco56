@@ -489,6 +489,8 @@ export class Creature extends Entity {
     if (look) { toVec(look, _a); if ((look as any).eye) _a.y += (look as any).eye; _a.sub(ob.position); _a.y -= this.eye; const e = this.gaze; e.x = _a.x * c - _a.z * s; e.y = _a.y; e.z = _a.x * s + _a.z * c; d.gaze = e } else d.gaze = null
     for (const a of this.acts) a.play.t = a.t + alpha * STEP * a.play.speed * (this.g.paused ? 0 : 1)
     P.update(this._ice && this.alive ? 0 : dt, d); if (this.tumble > 0) { const r = P.root, a = (1 - this.tumble) * 9; _q.setFromAxisAngle(_a.set(this.spin.x * c - this.spin.z * s, 0, this.spin.x * s + this.spin.z * c).normalize(), a); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w; const H = R.top * 0.5; _a.set(0, H, 0).applyQuaternion(_q); r.x = -_a.x; r.y = H - _a.y; r.z = -_a.z }
+    // On the rope of a hook it hangs by its hands, and leans with it.
+    if (this.skills.state === 'swing') { const r = P.root, H = this.height / u, up = this.skills._up(_a); _q.setFromUnitVectors(_up, _p.set(up.x * c - up.z * s, up.y, up.x * s + up.z * c)); _a.set(0, H, 0).applyQuaternion(_q); r.x -= _a.x; r.y += H - _a.y; r.z -= _a.z; _q.multiply(_t.set(r.qx, r.qy, r.qz, r.qw)); r.qx = _q.x; r.qy = _q.y; r.qz = _q.z; r.qw = _q.w }
     if (P.paint.blush > 0 || this.made.look.cheeks > 0) herd.set(this._row, SLOT.cheekColor, 3, Math.min(0.9, this.rosy + P.paint.blush)); herd.mesh.each[this._row].reach = this.grab ? this.grab.to.distanceTo(ob.position) : 0
     const k = this.g.render.quality.view, l = this.level; this.level = px * k > (l ? 126 : 112) ? 0 : px * k > (l > 1 ? 46 : 39) ? 1 : 2; herd.level(this._row, this.grown, this.level); this.put(herd, P, true); this.furry = inView && this.made.look.material === 'fuzzy' ? px : 0
   }
@@ -511,7 +513,7 @@ export class Creature extends Entity {
   }
 }
 /** Moves that go with what it does. */
-const SHOWN: Record<string, string> = { wall: 'cling', hang: 'hang', pull: 'climb', climb: 'climb', rope: 'climb', rail: 'surf', zip: 'hang', glide: 'glide', pound: 'tuck', slide: 'skid', dash: 'dash' }
+const SHOWN: Record<string, string> = { wall: 'cling', hang: 'hang', pull: 'climb', climb: 'climb', rope: 'climb', rail: 'surf', zip: 'hang', hook: 'reel', swing: 'hang', glide: 'glide', pound: 'tuck', slide: 'skid', dash: 'dash' }
 const _c = new Color(), _at = new Vector3(), frusta: Frustum[] = []
 /** Writes colours, materials and face into a creature's row. */
 function dress(h: Herd, r: number, made: Resolved, plant: Plant, height: number) {

@@ -7,6 +7,7 @@ import { toVec, type Place } from '../core/math'
 import type { Character } from '../char/character'
 import type { HudGoalOptions } from '../ui/hud'
 import type { Gun } from './shooter'
+import type { Brain } from '../ai/brain'
 import { angleTo, yawOf } from '../core/math'
 import { ease, fairStart } from './fair'
 
@@ -83,6 +84,8 @@ function unsay(g: Game, B: Book) {
   for (const k of Object.keys(S)) if (k[0] !== '$' && (typeof S[k] === 'boolean' || typeof S[k] === 'string') && S[k] !== old[k]) { if (k in old) S[k] = old[k]; else delete S[k] }
 }
 const _o = new Vector3(), _p = new Vector3()
+/** @internal Whoever hunted thinks of nothing any more. fresh: a boss begins his fight anew. */
+export function settles(b: Brain, fresh: boolean) { b.cancel(); b.done(); b.senses.target = undefined; b.senses.sees = false; b.senses.sure = 0; b.senses.seenAt = -1e9; if (b.level !== 'calm') b.senses.set('calm'); b.act = null; b.e._legs?.stop(); if (fresh && b.mem.phase !== undefined) { b.mem.begun = false; b.mem.step = 0 } }
 /** Whoever hunted goes back to its place and thinks of nothing: not within ten metres, not in sight, and for two seconds it notices nobody. */
 function calm(g: Game, N: Note) {
   const at = new Vector3(...N.at), sees = (p: Vector3) => g.physics.clear(_o.copy(at).setY(at.y + 1.5), _p.copy(p).setY(p.y + 1.2), []) && (at.distanceTo(p) < 30 && Math.abs(angleTo(N.yaw, yawOf(p.x - at.x, p.z - at.z))) < 1 || at.distanceTo(p) < 14), ok = (p: Vector3) => at.distanceTo(p) >= 12 && !sees(p); 
@@ -91,7 +94,7 @@ function calm(g: Game, N: Note) {
     if (!N.hurt && e.maxHp > 0) { e.hp = e.maxHp; (e as any)._beaten = false; (e as any).cure?.() } e.emit('reset')
     if (to.distanceTo(e.pos) > 0.3) { e.pos.copy(to); if (yaw !== undefined) e.yaw = yaw; (e as any)._snap?.() } e.vel?.set(0, 0, 0)
   }
-  for (const b of g.ai?.brains ?? []) { if (!b.on || !b.e.alive || b.e.parent || !people(g).some((p) => b.hostile(p.entity!)) || b.def.peaceful) continue; b.cancel(); b.done(); b.senses.target = undefined; b.senses.sees = false; b.senses.sure = 0; b.senses.seenAt = -1e9; if (b.level !== 'calm') b.senses.set('calm'); b.act = null; b.e._legs?.stop(); if (!N.hurt && b.mem.phase !== undefined) { b.mem.begun = false; b.mem.step = 0 /* a boss begins his fight anew */ } if (b.e._legs) put(b.e, b.home.clone(), b.homeYaw) }
+  for (const b of g.ai?.brains ?? []) { if (!b.on || !b.e.alive || b.e.parent || !people(g).some((p) => b.hostile(p.entity!)) || b.def.peaceful) continue; settles(b, !N.hurt); if (b.e._legs) put(b.e, b.home.clone(), b.homeYaw) }
   // Creatures that the game moves itself.
   for (const e of [...g.entities] as any[]) { if (e.brain || e.player || !e.alive || e.parent || !(e.data.$bit || e.actor && (e.is('enemy') || /^(foe|enemy)$/.test(e.team ?? '')))) continue; const P = bookOf(g).places.get(e); if (e.actor || e._legs || P && P[0].distanceTo(e.pos) > 0.5) put(e, (P?.[0] ?? e.pos).clone(), P?.[1]) }
 }

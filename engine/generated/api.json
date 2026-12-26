@@ -5395,6 +5395,11 @@
      "doc": "Lights it up for a moment, as when it is hit. Infinity holds it, null ends it."
     },
     {
+     "name": "flask",
+     "sig": "flask: Flask",
+     "doc": "A flask to drink from with the action 'flask': hero.flask = { of: 3, heals: 40 }. Then hero.flask.left, .of, .heals, .fill(). g.rest fills it. null takes it away."
+    },
+    {
      "name": "flee",
      "sig": "flee(from: Place, o?: FleeOptions): Trip",
      "doc": "Runs from something, and is done when it is far enough away."
@@ -5826,6 +5831,47 @@
     {
      "name": "remove",
      "sig": "remove()",
+     "doc": ""
+    }
+   ]
+  },
+  "Flask": {
+   "file": "engine/kit/flask.ts",
+   "doc": "Somebody's flask, as hero.flask gives it.",
+   "members": [
+    {
+     "name": "drink",
+     "sig": "drink(): boolean",
+     "doc": "Takes a sip now. False when it is empty, or he is well, drinking or dead."
+    },
+    {
+     "name": "drinking",
+     "sig": "drinking: number",
+     "doc": "Seconds he has been drinking; 0 when he is not."
+    },
+    {
+     "name": "fill",
+     "sig": "fill(sips?: number)",
+     "doc": "Fills it, or gives so many sips back."
+    },
+    {
+     "name": "heals",
+     "sig": "heals: number",
+     "doc": "Health a sip gives."
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "Sips left."
+    },
+    {
+     "name": "of",
+     "sig": "of: number",
+     "doc": "Sips it holds: hero.flask.of++ gives one more, a full one."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
      "doc": ""
     }
    ]
@@ -7195,6 +7241,12 @@
      "sig": "respawn(e: any)",
      "doc": "Puts a character back at the last g.checkpoint with full health.",
      "file": "engine/kit/combat.ts"
+    },
+    {
+     "name": "rest",
+     "sig": "rest(at: Place | Entity, o?: RestOptions): Rest",
+     "doc": "A place to rest: g.rest([4, 2], { name: 'Mill Bridge' }) builds a fire there, g.rest(shrine) makes one of a thing. It heals, fills hero.flask, keeps what was reached, and foes come back. Events: 'lit' and 'rest' (who, place).",
+     "file": "engine/kit/rest.ts"
     },
     {
      "name": "restart",
@@ -13450,6 +13502,47 @@
      "name": "stop",
      "sig": "stop()",
      "doc": "Ends what is being shown."
+    }
+   ]
+  },
+  "Rest": {
+   "file": "engine/kit/rest.ts",
+   "doc": "A place to rest, as g.rest() gives it.",
+   "members": [
+    {
+     "name": "entity",
+     "sig": "entity: Entity",
+     "doc": "What it stands on: the fire itself, or your thing."
+    },
+    {
+     "name": "light",
+     "sig": "light(who?: Entity, quiet?: boolean)",
+     "doc": "Lights it. quiet: as if it had always burnt."
+    },
+    {
+     "name": "lit",
+     "sig": "lit: boolean",
+     "doc": "Does it burn?"
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "out",
+     "sig": "out()",
+     "doc": "Puts it out: it can be lit again."
+    },
+    {
+     "name": "rest",
+     "sig": "rest(who: Entity): Promise<void>",
+     "doc": "Somebody rests here. Done when he is on his feet again."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": "Who sits there now."
     }
    ]
   },
@@ -23824,6 +23917,51 @@
     }
    }
   },
+  "FlaskOptions": {
+   "doc": "",
+   "props": {
+    "of": {
+     "type": "number",
+     "optional": true,
+     "doc": "Sips it holds. Default 3."
+    },
+    "heals": {
+     "type": "number",
+     "optional": true,
+     "doc": "Health a sip gives. Default 40."
+    },
+    "action": {
+     "type": "string",
+     "optional": true,
+     "doc": "The action that drinks. Default 'flask'."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds a sip takes. Halfway through it works; until then a blow or a roll ends it and the sip is kept. Default 1."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is called on its button. Default that of the action."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the drink."
+    },
+    "drunk": {
+     "type": "(who: any) => void",
+     "optional": true,
+     "doc": "Runs when a sip has worked."
+    }
+   }
+  },
   "FlatOptions": {
    "doc": "",
    "props": {
@@ -29610,7 +29748,7 @@
     "every": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds until it can be used again."
+     "doc": "Seconds until it can be used again. Infinity: what is used up does not come back by itself, only with kit.slam.reset()."
     },
     "stock": {
      "type": "number",
@@ -29631,6 +29769,11 @@
      "type": "() => boolean | string",
      "optional": true,
      "doc": "Can it be used now? False, or the reason why not, which is shown: () => s.mana >= 20 || 'Not enough mana'."
+    },
+    "spent": {
+     "type": "string",
+     "optional": true,
+     "doc": "Said when it is asked for and no use is left: 'Rest at a fire to fill it'."
     },
     "on": {
      "type": "boolean",
@@ -31420,6 +31563,126 @@
      "type": "'good' | 'warn' | 'bad' | 'total'",
      "optional": true,
      "doc": "Colours it and gives it a sound. 'total' is the big last line."
+    }
+   }
+  },
+  "RestFlameOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "1 is a fire 1.3 m high. Default 0.8."
+    },
+    "up": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres over the foot of the thing. Default: on top of it."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb. Default the colour of a wood fire."
+    }
+   }
+  },
+  "RestOptions": {
+   "doc": "",
+   "props": {
+    "name": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the place is called: shown when its fire is lit, in the list of places and beside Continue on the title."
+    },
+    "lit": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Does it burn already? Default false: whoever comes first lights it."
+    },
+    "heals": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Health it gives back: all of it (default), so much, or none (false)."
+    },
+    "foes": {
+     "type": "string | boolean | (() => void)",
+     "optional": true,
+     "doc": "Who comes back while somebody rests. Default true: all foes with a mind who have fallen, but no boss, nobody tagged 'once' and nobody from g.waves; the others go home. A tag: only those. A function: it sets them up itself. false: nobody."
+    },
+    "saves": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Everything is kept here, so that \"Try again\" goes on from this place. Default true."
+    },
+    "upgrades": {
+     "type": "RestUpgradeOptions[]",
+     "optional": true,
+     "doc": "What can be bought here."
+    },
+    "money": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is paid with, a number in g.state by its name: 'shards' is g.state.shards."
+    },
+    "travel": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "One can go from here to other places that burn. Default false."
+    },
+    "flame": {
+     "type": "false | RestFlameOptions",
+     "optional": true,
+     "doc": "Its flames, or false for a bed or a bench."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "On the button, once it burns. Default 'Rest'."
+    },
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from which it can be used. Default 2.6."
+    },
+    "run": {
+     "type": "(who: any, rest: Rest) => void",
+     "optional": true,
+     "doc": "Runs after every rest."
+    }
+   }
+  },
+  "RestUpgradeOptions": {
+   "doc": "",
+   "props": {
+    "id": {
+     "type": "string",
+     "optional": false,
+     "doc": "Its level is kept as g.state.upgrades[id]."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Default: the id."
+    },
+    "text": {
+     "type": "string | ((level: number) => string)",
+     "optional": true,
+     "doc": "What the next level does, in one line, or (level) => a line."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "cost": {
+     "type": "number | number[]",
+     "optional": true,
+     "doc": "What it costs. A list makes as many levels: [10, 25, 60]."
+    },
+    "run": {
+     "type": "(who: any, level: number) => void",
+     "optional": false,
+     "doc": "Makes it so. level: how far it has come, from 1. It runs again when somebody goes on from a checkpoint, so set values and do not add to them: (who, level) => { who.maxHp = 100 + 25 * level }."
     }
    }
   },

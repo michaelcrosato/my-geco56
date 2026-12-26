@@ -14,6 +14,7 @@ import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
 import { heldObject, type Held } from '../char/held'
 import { installStatus, leave, type Leaves } from './status'
+import { locks } from './lock'
 import { openAt } from '../ai/body'
 import { sourceOf, t } from '../ui/lines'
 export { Power, type AfflictOptions, type ModOptions, type PowerOptions, type StatusName } from './status'
@@ -455,7 +456,7 @@ export const combatPlugin: Plugin = {
       return e
     }
     g.respawn = (e) => {
-      const c = g.state.$checkpoint ?? e.data.$home ?? [0, g.groundAt(0, 0), 0, null]; if (!g.entities.includes(e)) fail(`g.respawn(): ${e.label} is no longer in the world. A body goes a few seconds after it died, a creature's after 2.`, "Bring it back sooner: g.after(1.5, () => g.respawn(hero)), or let it lie longer: corpse: 10 in its options."); e.hiding?.data.$hideout?._lift(); if (seated(e)) (e.parent as any).leave(); if (!e.alive) e.revive?.(); e.hp = e.maxHp; if (e.maxStamina) e.stamina = e.maxStamina; e.vel.set(0, 0, 0); e.pos.set(c[0], c[1] + 0.02, c[2]); if (c[3] !== null) e.yaw = c[3]; e._snap(); e.safe = 1.5; if (e.player) { const rig = e.player.camera; if (rig.mode === 'third' || rig.mode === 'first') rig.yaw = e.yaw; rig.cut() } g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e })
+      const c = g.state.$checkpoint ?? e.data.$home ?? [0, g.groundAt(0, 0), 0, null]; if (!g.entities.includes(e)) fail(`g.respawn(): ${e.label} is no longer in the world. A body goes a few seconds after it died, a creature's after 2.`, "Bring it back sooner: g.after(1.5, () => g.respawn(hero)), or let it lie longer: corpse: 10 in its options."); e.hiding?.data.$hideout?._lift(); if (seated(e)) (e.parent as any).leave(); if (!e.alive) e.revive?.(); e.hp = e.maxHp; if (e.maxStamina) e.stamina = e.maxStamina; e.flask?.fill(); e.vel.set(0, 0, 0); e.pos.set(c[0], c[1] + 0.02, c[2]); if (c[3] !== null) e.yaw = c[3]; e._snap(); e.safe = 1.5; if (e.player) { const rig = e.player.camera; if (rig.mode === 'third' || rig.mode === 'first') rig.yaw = e.yaw; rig.cut() } g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e })
     }
   },
   sceneStart(g) {
@@ -489,15 +490,13 @@ function fights(g: Game, e: Character, dt: number) {
   const p = e.player; if (!p || !e.fight || !e.alive || !e.steers) return
   if ((g.clock.tick + e.id) % 12 === 0) { let near = Infinity, who: any; for (const x of g.entities as any[]) { if (!foe(e, x) || Math.abs(x.pos.y - e.pos.y) > 3) continue; const d = e.dist(x) - Math.max(0, (x.height ?? 1.8) - 1.8) * 1.5 /* a giant matters from further away */; if (d < 6.5 && d < near) { near = d; who = x } } p.camera.duel = who ? 1 : 0; p.camera.rival = who }
   const i = p.input, has = (a: string) => g.inputs.index.has(a); i._own = true
-  if (has('lock') && i.pressed('lock')) { e.target = e.target ? undefined : lockable(g, e); p.camera.lock(e.target) }
-  if (e.target && (!e.target.alive || e.dist(e.target) > 26)) { e.target = e.target.alive ? undefined : lockable(g, e); p.camera.lock(e.target) }
+  locks(g, p, e, dt)
   if (e.target) { e.watching = e.target; if (e.rooted <= 0 && !e.sprinting && e.grounded) { e.strafe = false; const d = e.target.pos; if (e.pacing < e.walkSpeed + 0.6 || e.blocking) e.face(d, 12, dt) } } else if (e.watching instanceof Entity && !e.watching.alive) e.watching = undefined
   if (has('block')) { const on = i.down('block') && e.rooted <= 0 && e.grounded; if (on && !e.blocking) T.blockAt = g.time; e.blocking = on }
   if (has('attack') && i.pressed('attack', 0.22) && e.rooted < 0.12) { const c = e.fight.combo; T.combo = g.time - T.comboAt < 0.75 ? (T.combo + 1) % c.length : 0; if (e.strike({ cost: e.maxStamina ? 9 : 0, ...c[T.combo] })) T.comboAt = T.next }
   else if (has('heavy') && i.pressed('heavy', 0.2) && e.rooted < 0.12) e.strike(e.fight.heavy)
   i._own = false
 }
-const lockable = (g: Game, c: Character): Entity | undefined => { const y = c.player!.input.yaw, f = new Vector3(Math.sin(y), 0, Math.cos(y)); let best: Entity | undefined, bs = Infinity; for (const e of g.entities) { if (!foe(c, e) || e.is('nolock')) continue; const d = c.dist(e); if (d > 22) continue; const s = d * (1.6 - f.dot(c.dirTo(e))); if (s < bs) { bs = s; best = e } } return best }
 
 export const SHAPE_COLOR: Record<string, string> = { coin: '#ffc62e', gem: '#38d6ff', heart: '#ff4d6d', star: '#ffd93b', orb: '#8affc1', key: '#ffcf4a', crystal: '#b57bff' }
 const geos = new Map<string, BufferGeometry>()

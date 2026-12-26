@@ -11,6 +11,9 @@
    "crosshair",
    "grapple",
    "shield"
+  ],
+  ".rest": [
+   "campfire"
   ]
  },
  "moves": {
@@ -18,6 +21,17 @@
    "throw",
    "rope_hang",
    "glide"
+  ],
+  ".rest": [
+   "sit_ground"
+  ],
+  "flask": [
+   "drink"
+  ]
+ },
+ "words": {
+  ".rest": [
+   "sfx:fire_ignite"
   ]
  }
 }

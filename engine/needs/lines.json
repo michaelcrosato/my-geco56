@@ -32,6 +32,8 @@
   "audio/songs": [".rhythm", ":rhythm", ".song"],
   "char/gear": [".carry"],
   "kit/ward": [".ward"],
+  "kit/flask": ["flask", ".rest"],
+  "kit/rest": [".rest"],
   "kit/combat": [".use", ".pickup", ".loot", ".hide", ".device", ".paper", ".vehicle", ".door", ".level", ".dungeon"],
   "kit/devices": [".device"],
   "kit/choose": [".wheel", ".picker", ".builder", ".siege"],

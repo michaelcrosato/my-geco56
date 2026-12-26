@@ -23,6 +23,7 @@ export interface Tow {
   /** Reads the player's buttons for this step. True: jumping, rolling and dashing are taken care of. */ read(p: Player): boolean
   /** One step. True: the body has been moved. */ step(dt: number): boolean
   /** Lets go of the body, which has died, sits down, or does something else. */ drop(): void
+  /** The way up along the rope it hangs on, for show. */ up?(out: Vector3): Vector3
 }
 export interface SkillsOptions {
   /** Slides down walls it leans on, and jumps off them. */
@@ -123,7 +124,7 @@ export class Skills implements SkillsOptions {
     const s = e.pacing; return e.crouching ? 'crouch' : s < 0.25 ? 'stand' : s > (e.walkSpeed + e.speed) / 2 ? 'run' : 'walk'
   }
   /** @internal Balls and those that hover have no use for walls and ledges. */ get floats() { const o = (this.e as any).walker?.o; return !!o && (o.ball || o.hover > 0) }
-  /** @internal The way up along the rope it hangs on, for show. */ _up(out: Vector3) { const w = this.climb?.swing; return w ? out.set(-Math.sin(w.x), Math.sqrt(Math.max(0.05, 1 - Math.sin(w.x) ** 2 - Math.sin(w.z) ** 2)), -Math.sin(w.z)) : out.set(0, 1, 0) }
+  /** @internal The way up along the rope it hangs on, for show. */ _up(out: Vector3) { if (this.state === 'swing' && this.tow?.up) return this.tow.up(out); const w = this.climb?.swing; return w ? out.set(-Math.sin(w.x), Math.sqrt(Math.max(0.05, 1 - Math.sin(w.x) ** 2 - Math.sin(w.z) ** 2)), -Math.sin(w.z)) : out.set(0, 1, 0) }
   /** Lets go of whatever it holds on to. */
   stop() { if (this.state) this.set('') }
   private set(s: Doing | '') {
