@@ -48,7 +48,7 @@ function write(name: string, a: Any, f: GPUVertexFormat, to: ArrayBuffer, offset
 const many = (g: BufferGeometry) => { const A = g.attributes; if (A.position) return A.position.count; for (const k in A) if (!(A[k] as any).isInstancedBufferAttribute && !(A[k] as any).data?.isInstancedInterleavedBuffer) return A[k].count; return 0 }
 
 export class Shapes {
-  private held = new WeakMap<BufferGeometry, Kept>(); private owns = new WeakMap<object, Own>(); /** @internal */ frame = 0; /** Lists that belong to no geometry: the places and colours of copies. */ private readonly loose = new Set<Own>()
+  private held = new WeakMap<BufferGeometry, Kept>(); private owns = new WeakMap<object, Own>(); /** @internal */ frame = 0; /** Lists that belong to no geometry: the places and colours of copies. */ private readonly loose = new Set<Own>(); private readonly told = new WeakSet<BufferGeometry>()
   /** How many geometries are on the card. */ kept = 0
   /** 0, 1, 2, 3 …: a number per copy that is the same for all copies of a thing, taken with a stride of nothing. */ private count?: GPUBuffer; private counted = 0
   constructor(public device: GPUDevice, private later: (x: { destroy(): void }) => void, private here: (b: GPUBuffer) => GPUBuffer) {}
@@ -101,7 +101,7 @@ export class Shapes {
       const of = a.isInterleavedBufferAttribute ? a.data : a, w: Kept['watch'][0] = { name, a, version: of.version }; k.watch.push(w)
       // Places alone, and all that belongs to copies or has changed since it was first drawn; the rest is packed.
       const was = before(name), moves = !!was && (!!was.own || was.a === a && was.version !== of.version), copies = of.isInstancedInterleavedBuffer || of.isInstancedBufferAttribute, few = !copies && a.count < n
-      if (few) warn(`A geometry${g.name && ` ("${g.name}")`} has ${n} corners, but its "${name}" only ${a.count}.`, `The others get zeros. Give every corner its own: ${n * a.itemSize} numbers.`) // a card draws nothing at all of a picture in which somebody reads beyond the end of a list
+      if (few && !this.told.has(g)) { this.told.add(g); warn(`A geometry${g.name && ` ("${g.name}")`} has ${n} corners, but its "${name}" only ${a.count}.`, `The others get zeros. Give every corner its own: ${n * a.itemSize} numbers.`) } // a card draws nothing at all of a picture in which somebody reads beyond the end of a list
       if (name === 'position' || copies || of.usage === DynamicDrawUsage || moves || a.count !== n && !few || a.itemSize > 4) this.hold(k, w.own = this.own(name, a, few ? n : 0)); else still.push([name, a])
     }
     if (still.length === 1 && plain(...still[0]) === small(...still[0])) this.hold(k, k.watch.find((w) => w.name === still[0][0])!.own = this.own(...still[0], n))
