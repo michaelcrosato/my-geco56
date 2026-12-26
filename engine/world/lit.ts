@@ -3,7 +3,7 @@
 import { Color, Quaternion, Vector3, type Box3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
-import { clamp, smooth, toColor, toVec, type Place } from '../core/math'
+import { clamp, lerp, smooth, toColor, toVec, type Place } from '../core/math'
 import { CORE } from '../kit/torch'
 import type { Lamp } from '../render/renderer'
 import type { Effect } from '../fx/effects'
@@ -62,7 +62,7 @@ export class Light {
   }
   /** Sun, moon and sky, as far as roofs, walls and hills let them through. */
   private sky(p: Vector3): number {
-    const F = (this.g.sky as any).falls(_to) as { direct: number; round: number }, P = this.g.physics, open = (d: { x: number; y: number; z: number }, max: number) => !P.ray(p, d, { max, tag: NONE })
+    const S = this.g.sky as any, night = S?.now?.dark ?? 0 /* a sky of the game's own may not say what falls from it */, F: { direct: number; round: number } = S?.falls?.(_to) ?? (_to.set(0.35, 0.9, 0.26), { direct: lerp(0.45, 0.09, night), round: lerp(0.55, 0.06, night) }), P = this.g.physics, open = (d: { x: number; y: number; z: number }, max: number) => !P.ray(p, d, { max, tag: NONE })
     const direct = F.direct > 0.004 && open(_to, 120) ? F.direct : 0, up = open({ x: 0, y: 1, z: 0 }, 60); if (direct && up) return direct + F.round
     let sees = up ? 2 : 0; for (const d of SKY) if (open(d, 40)) sees += d.k; return direct + F.round * sees / 11
   }
