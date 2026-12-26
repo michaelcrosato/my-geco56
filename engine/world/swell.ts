@@ -149,12 +149,12 @@ export class Swell {
     }
   }
   /** Works out this moment, before the first view of a picture is drawn. */
-  private draw = (p: Pipeline) => {
+  private draw = Object.assign((p: Pipeline) => {
     const P = this.pool; if (!P || !this.asked) return; this.asked = false; const parts = [P.stir, ...P.add, P.lay, ...P.light, ...P.shrink], past = this.now - this.at, fresh = past < 0 || past > 0.4; if (!past || !parts.every((x) => x.ready)) return
     const { gone, time } = this.u, { n, many: M } = P, many = this.base ? M : 1, k = n / 8; this.lay(P, fresh ? 1 : 1 - Math.exp(-past)); this.at = this.now; time.value = this.now % LOOP; { const step = fresh ? 0.3 : past, rounds = fresh && this.base ? 10 : 0; gone.value.set(Math.exp(-step / FADES), step * 0.03, rounds, step)
       for (let i = 0; i <= rounds; i++) { p.work(P.stir, [k, k, many], i); for (const x of P.add) p.work(x, [n, many], i); p.work(P.lay, [k, k, many], i); if (i % 3 === 2) p.gpu.split() /* no recording keeps the card busy for long */ } }
     if (this.shallow) for (const x of P.light) p.work(x, [k, k]); const layers = M + (this.shallow ? 2 : 1); p.work(P.shrink[0], [n / 16, n / 16, layers]); p.work(P.shrink[1], [Math.ceil(n / 256), Math.ceil(n / 256), layers])
-  }
+  }, { stays: true })
   private drop() {
     const P = this.pool, { gpu, pipeline } = this.g.render, L = pipeline.stages.lit, i = L.indexOf(this.draw); if (i >= 0) L.splice(i, 1); this.pool = undefined; this.map = { value: null, as: 'layers' }; if (!P) return
     if (P.device !== gpu.device) P.sheet.dispose(); else { leave(this.g, P.sheet); for (const x of [P.stir, ...P.add, P.lay, ...P.light, ...P.shrink]) x.dispose(); for (const b of P.buffers) gpu.pictures.later(b) }

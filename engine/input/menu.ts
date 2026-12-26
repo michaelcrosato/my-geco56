@@ -21,7 +21,7 @@ export class Menus {
   beside(p?: Player) { return !this.holds(p) && this.list.some((m) => m.beside && (!m.player || m.player === p)) }
   add(m: Menu) {
     this.list.push(m); this.d.heed(); this.d.keys.unlock()
-    return () => { const i = this.list.indexOf(m); if (i < 0) return; this.list.splice(i, 1); this.d.settle(); this.d.heed() }
+    return () => { const i = this.list.indexOf(m); if (i < 0) return; this.list.splice(i, 1); this.d.forget(); this.d.settle(m.player); this.d.heed() }
   }
   clear() { this.list.length = 0; this.d.heed() }
   send(key: MenuKey, p: Player | undefined, c: Controller, again = false) {
