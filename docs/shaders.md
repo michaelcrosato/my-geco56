@@ -29,7 +29,7 @@ struct Vary { at: vec3f, n: vec3f }
 ```
 
 ## Values
-- **Yours**: `uniforms: { heat: { value: 1 } }`. Numbers, vectors, colours and lists are `m.heat`, textures `textureSample(name, nameS, uv)`. A texture that comes later and is not flat: `{ value: null, as: 'cube' }` (`block`, `layers`, `depth`).
+- **Yours**: `uniforms: { heat: { value: 1 } }`. Numbers, vectors, colours and lists are `m.heat`, textures `textureSample(name, nameS, uv)`: six at most, for some cards allow a shader 16 and the engine reads the rest. A texture that comes later and is not flat: `{ value: null, as: 'cube' }` (`block`, `layers`, `depth`).
 - **The engine's**: `g.time g.eye g.look g.sunDir g.sunColor g.wind g.rain g.cover` (snow, wetness), `g.viewProj g.view g.proj g.size g.texel`. Depth is 1 near and 0 far: `behindDepth` gives metres.
 - **Switches**: `flags: { STEPS: 8, FINE: 1 }` gives `$STEPS` in the text and lines `#if FINE` … `#else` … `#endif`.
 
