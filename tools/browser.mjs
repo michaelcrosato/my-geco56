@@ -19,12 +19,14 @@ export const DEVICES = {
 }
 // GECO_GPU=software draws with the processor even where there is a graphics card, to see what a machine without one sees; GECO_GPU=card takes nothing less than a card.
 const FORCED = process.env.GECO_GPU === 'software', cacheFile = path.join(ROOT, '.cache', FORCED ? 'browser4-software.json' : 'browser4.json')
-function candidates() {
+/** The program in a folder of Playwright's, which is called after system and processor: chrome-linux64, chrome-linux-arm64, chrome-mac-x64, chrome-headless-shell-win64 … */
+const PROGRAMS = ['chrome', 'chrome-headless-shell', 'headless_shell', 'chrome.exe', 'chrome-headless-shell.exe', ...['Chromium', 'Google Chrome for Testing'].map((n) => `${n}.app/Contents/MacOS/${n}`)]
+export function candidates() {
   const list = []
   if (process.env.GECO_BROWSER) list.push(process.env.GECO_BROWSER)
   try { list.push(chromium.executablePath()) } catch { /* not installed */ }
-  const pw = [process.env.PLAYWRIGHT_BROWSERS_PATH, path.join(ROOT, '.tools', 'browsers'), path.join(process.env.HOME ?? '', '.cache/ms-playwright'), path.join(process.env.HOME ?? '', 'Library/Caches/ms-playwright'), path.join(process.env.LOCALAPPDATA ?? '', 'ms-playwright')].filter(Boolean)
-  for (const d of pw) if (fs.existsSync(d)) for (const v of fs.readdirSync(d).filter((x) => /^chromium(_headless_shell)?-\d+$/.test(x)).sort().reverse()) for (const e of ['chrome-linux64/chrome', 'chrome-linux/chrome', 'chrome-headless-shell-linux64/chrome-headless-shell', 'chrome-linux/headless_shell', 'chrome-mac/Chromium.app/Contents/MacOS/Chromium', 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing', 'chrome-win64/chrome.exe', 'chrome-win/chrome.exe']) list.push(path.join(d, v, e))
+  const pw = [process.env.PLAYWRIGHT_BROWSERS_PATH, path.join(ROOT, '.tools', 'browsers'), path.join(process.env.HOME ?? '', '.cache/ms-playwright'), path.join(process.env.HOME ?? '', 'Library/Caches/ms-playwright'), path.join(process.env.LOCALAPPDATA ?? '', 'ms-playwright')].filter(Boolean), inside = (d) => { try { return fs.readdirSync(d) } catch { return [] } }
+  for (const d of pw) for (const v of inside(d).filter((x) => /^chromium(_headless_shell)?-\d+$/.test(x)).sort().reverse()) for (const at of inside(path.join(d, v)).filter((x) => x.startsWith('chrome-'))) for (const e of PROGRAMS) list.push(path.join(d, v, at, e))
   list.push('/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/microsoft-edge', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe')
   return [...new Set(list)].filter((f) => f && fs.existsSync(f))
 }
@@ -83,9 +85,14 @@ async function launch() {
     const name = await p.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null), i = a?.info; return i ? i.isFallbackAdapter ? 'software' : [i.vendor, i.architecture, i.description].filter(Boolean).join(' ') || 'graphics card' : '' }), soft = /software|swiftshader|llvmpipe/i.test(name)
     const good = name && !(soft && args !== SOFT) && (!x.flat || await Promise.race([p.evaluate(proof).catch(() => false), new Promise((r) => setTimeout(() => r(false), 20000 * busy()).unref())])); await p.close(); if (!good) { await b.close(); continue }
     b.gpu = soft ? 'software' : name; if (!own) { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify({ ...x, args, gpu: b.gpu, mesa: soft ? mesa() : undefined, lean: x.keeps ? drivers(exe)[i + 1]?.exe : undefined })) } return b
-  } catch (e) { last = String(e).split('\n')[0]; await b?.close().catch(() => {}) } }
+  } catch (e) { last = /shared libraries/.test(last) ? last : String(e?.message ?? e); await b?.close().catch(() => {}) } }
   if (exes.length && !last && process.env.GECO_GPU === 'card') throw new UsageError('No browser here reaches a graphics card.', 'Leave out GECO_GPU=card: then the processor draws.')
-  throw new UsageError(exes.length ? `A browser was found but did not start: ${last}` : 'No browser was found.', 'Run ./setup once; it installs one.')
+  throw exes.length ? new UsageError(...unwilling(last)) : new UsageError('No browser was found.', 'Run ./setup once; it installs one.')
+}
+/** Why a browser did not start, and what helps. The first line of what Playwright tells never says it; what the program said on its way out does. */
+export function unwilling(text) {
+  const lib = /loading shared libraries: ([^:\s]+)/.exec(text)?.[1], said = /^\[pid=\d+\]\[err\] (.*)/m.exec(text)?.[1] ?? text.split('\n')[0]
+  return lib ? [`A browser is here, but this system lacks what it needs: ${lib} and perhaps more.`, `As root: node ${path.relative(process.cwd(), path.join(ROOT, 'node_modules/playwright-core/cli.js'))} install-deps chromium. Then ./setup again.`] : [`A browser was found but did not start: ${said.slice(0, 300)}`, 'Run ./setup once; it installs one that fits this system. GECO_BROWSER=/path/to/chrome takes another one.']
 }
 let over = false
 export async function closeBrowser(end) { if (end) over = true; const b = shared; shared = undefined; await (await b?.catch(() => null))?.close() }
@@ -124,14 +131,32 @@ export async function roomy(b, games, file, o, unseen = false) {
 }
 /** Closes the games opened since a moment (performance.now()): a test that fails leaves its games behind, and all others wait for their places. */
 export const closeSince = (t) => Promise.all([...opened].filter(([, at]) => at >= t).map(([ctx]) => ctx.close().catch(() => {})))
-/** Opens a built game, held still so the tools decide when time passes. Tries again once if the browser itself fails. */
-export async function openGame(built, o = {}) { try { return await open(built, o) } catch (e) { if (over || !/closed|crashed|disconnected/i.test(String(e?.message))) throw e; await closeBrowser().catch(() => {}); return open(built, o) } }
-async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false, sees = true, blind = false } = {}) {
+const deaths = new WeakMap(), /** Refused when the page dies. */ death = (page) => { if (!deaths.has(page)) { const p = new Promise((_, no) => page.once('crash', () => no(new Error('The page crashed.')))); p.catch(() => {}); deaths.set(page, p) } return deaths.get(page) }
+/** A line of one's own to the browser about a page. Playwright's never answers when the page has died, and whoever waits for it waits for ever. */
+export async function line(page) { const dead = death(page), c = await page.context().newCDPSession(page); return { on: (what, fn) => c.on(what, fn), send: (...a) => Promise.race([c.send(...a), dead]) } }
+/** What a page asks for that is not in its file, by its address. file: the page itself. */
+export const elsewhere = (page, file, heard) => { const home = pathToFileURL(file).href; page.on('request', (r) => { const u = r.url(); if (!/^(data|blob|about):/.test(u) && u.split(/[?#]/)[0] !== home) heard(u) }) }
+/** How a game takes a file of its own. */
+const TAKES = [[/^(png|jpe?g|webp)$/, (n) => `g.assets.texture('${n}')`], [/^(mp3|ogg|wav|m4a)$/, (n) => `g.sfx('${n}')`], [/^(glb|gltf)$/, (n) => `g.prop('${n}')`], [/^json$/, (n) => `await g.assets.json('data', '${n}')`], [/^(woff2|ttf)$/, (n) => `the font '${n}'`]]
+/** In play a file beside the page may be there. Wherever the finished file is opened it is not. */
+function missed(url) {
+  const file = url.startsWith('file:'), name = decodeURIComponent(url.split(/[?#]/)[0].split('/').pop()), ext = path.extname(name).slice(1).toLowerCase(), by = TAKES.find(([k]) => k.test(ext))?.[1](path.basename(name, path.extname(name)))
+  return { level: file ? 'error' : 'warn', count: 1, text: `The game loads ${file ? `${name} from beside its page: a finished game is one file, and nothing lies beside it` : `${url.slice(0, 120)}: without a network, and on sites that forbid it, that part is missing`}.\n  Fix: put ${ext ? 'the file' : 'what it needs'} into the folder assets of the game, which is packed${by ? `, and take it by its name: ${by}` : ''}. See: ./geco docs engine` }
+}
+/** Opens a built game, held still so the tools decide when time passes. A page that dies at its start is opened once more, in another browser only if that is gone as well: the others in it play on. */
+export async function openGame(built, o = {}) {
+  for (let n = 0; ; n++) { const mine = {}; try { return await open(built, o, mine) } catch (e) {
+    await mine.ctx?.close().catch(() => {}); if (over || !/closed|crashed|disconnected/i.test(String(e?.message))) throw e; if (n) throw died(); if (!(await browser().catch(() => undefined))?.isConnected()) await closeBrowser().catch(() => {})
+  } }
+}
+/** What to say when a page has died, mostly after it was tried once more: either the machine or the game is to blame, and nobody can tell which. */
+export const died = (fix = 'Close other games and run the command again. If the page dies once more, look for a loop that fills a list, or for something large that is made in every step.', what = 'The page died twice') => new UsageError(`${what}: this machine has run out of memory, or the game takes more and more of it.`, fix)
+async function open(built, { device = 'desktop', tool = {}, page: size, query = '', live = false, sees = true, blind = false }, mine) {
   const d = DEVICES[device]; if (!d) throw new UsageError(`There is no device "${device}".`, `Use one of: ${Object.keys(DEVICES).join(', ')}.`)
   const b = await browser(), ctx = await roomy(b, 1, built.file, { viewport: { width: size?.width ?? d.width, height: size?.height ?? d.height }, deviceScaleFactor: size?.dpr ?? d.dpr ?? 1, hasTouch: !!d.touch, isMobile: !!d.touch, userAgent: d.ua, reducedMotion: 'no-preference' }, blind || !sees)
-  opened.set(ctx, performance.now()); ctx.on('close', () => opened.delete(ctx)); const page = await ctx.newPage(), log = [], complaints = []; page.setDefaultTimeout(await patience(30000)); if (blind || !sees) await unseen(page, blind)
-  const spy = live ? null : await ctx.newCDPSession(page), files = new Map(); spy?.on('Debugger.scriptParsed', (e) => { files.set(e.scriptId, e.url) }); await spy?.send('Debugger.enable', { maxScriptsCacheSize: 0 }) // so that an endless loop can be stopped and found
-  page.on('console', (m) => { const t = m.type(); if (t === 'log' || t === 'info') log.push(m.text()); else if ((t === 'error' || t === 'warning') && !/GL Driver Message \(OpenGL, Performance|extension not supported/.test(m.text())) complaints.push(m.text().slice(0, 600)) }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + (e.stack ?? e.message)))
+  mine.ctx = ctx; opened.set(ctx, performance.now()); ctx.on('close', () => opened.delete(ctx)); const page = await ctx.newPage(), log = [], complaints = []; death(page); page.setDefaultTimeout(await patience(30000)); if (blind || !sees) await unseen(page, blind)
+  const spy = live ? null : await line(page), files = new Map(); spy?.on('Debugger.scriptParsed', (e) => { files.set(e.scriptId, e.url) }); await spy?.send('Debugger.enable', { maxScriptsCacheSize: 0 }) // so that an endless loop can be stopped and found
+  page.on('console', (m) => { const t = m.type(); if (t === 'log' || t === 'info') log.push(m.text()); else if ((t === 'error' || t === 'warning') && !/GL Driver Message \(OpenGL, Performance|extension not supported/.test(m.text())) complaints.push(m.text().slice(0, 600)) }); page.on('pageerror', (e) => log.push('PAGE ERROR ' + (e.stack ?? e.message))); const loads = new Set(); elsewhere(page, built.file, (u) => loads.add(u))
   const cat = loadCatalog(), catalog = { ...Object.fromEntries(cat.kinds.map((k) => [k, cat.names(k)])), icon: Object.keys(cat.icons) }
   await page.addInitScript((t) => { window.__GECO_TOOL = t; if (t.hub) window.AIHubSettings = { music: 1, effects: 1, vibration: 1, mic: false, addEventListener() {}, openMicrophone: async () => null } /* as if 52in1 had opened it */ }, { hold: !live, seed: 7, mute: true, device, quality: b.gpu === 'software' ? 'low' : device === 'desktop' ? 'high' : 'medium', catalog, ...tool })
   await page.goto(pathToFileURL(built.file).href + query, { waitUntil: 'commit' })
@@ -139,16 +164,23 @@ async function open(built, { device = 'desktop', tool = {}, page: size, query = 
   let asks; spy?.on('Debugger.paused', (at) => { if (asks) asks(at); else spy.send('Debugger.resume').catch(() => {}) }) // a pause that comes late, after a long piece of drawing: nobody waits for it, and the game must go on
   /** Is it the game's own code that runs, and not the engine's on its behalf? */ let ownTurn = false
   const whereStuck = async (also, stop = true) => {
-    const at = await new Promise((r) => { asks = r; setTimeout(() => r(null), 4000).unref(); spy.send('Debugger.pause').catch(() => {}) }); asks = undefined; if (!at) return ''
-    const other = also && at.callFrames.map((c) => also(files.get(c.location.scriptId) ?? '', c.location)).find(Boolean), m = built.map && readMap(built.map, true), frames = m ? at.callFrames.map((c) => findPlace(m, c.location.lineNumber - built.lineOffset, c.location.columnNumber + 1)).filter(Boolean).map(([file, line]) => [path.resolve(built.cwd, file), line]) : [], own = frames.find(([file]) => built.mine(file)); ownTurn = !!own && frames[0] === own
-    if (stop) spy.send('Runtime.terminateExecution').catch(() => {}); spy.send('Debugger.resume').catch(() => {}); return own ? `${path.relative(process.cwd(), own[0])}:${own[1]}  ${fs.readFileSync(own[0], 'utf8').split('\n')[own[1] - 1]?.trim().slice(0, 140)}` : other ?? ''
+    const at = await new Promise((r) => { asks = r; setTimeout(() => r(null), 4000 * busy()).unref(); spy.send('Debugger.pause').catch(() => {}) }), go = () => { if (stop) spy.send('Runtime.terminateExecution').catch(() => {}); spy.send('Debugger.resume').catch(() => {}) }; asks = undefined; if (!at) { go(); return '' } // it is stopped also where nobody can say in time what it does
+    const other = also && at.callFrames.map((c) => also(files.get(c.location.scriptId) ?? '', c.location)).find(Boolean), m = built.map && readMap(built.map, true), frames = m ? at.callFrames.map((c) => findPlace(m, c.location.lineNumber - built.lineOffset, c.location.columnNumber + 1)).filter(Boolean).map(([file, line]) => [path.resolve(built.cwd, file), line]) : [], own = frames.find(([file]) => built.mine(file)); ownTurn = own ? frames[0] === own : !!other && !!also(files.get(at.callFrames[0].location.scriptId) ?? '', at.callFrames[0].location)
+    go(); return own ? `${path.relative(process.cwd(), own[0])}:${own[1]}  ${fs.readFileSync(own[0], 'utf8').split('\n')[own[1] - 1]?.trim().slice(0, 140)}` : other ?? ''
   }
-  const started = page.waitForFunction(() => window.__geco && (window.__geco.ready || window.__geco.failed) ? (window.__geco.failed ? 'failed' : 'ready') : 0, null, { timeout: await patience(120000) }).then((h) => h.jsonValue()).catch((e) => { if (/closed|crashed/i.test(e.message)) throw e; return '' })
-  // A game that is found in the same line of its own code again and again will never start.
-  let done = false; const loop = async () => { let was = '', same = 0; for (let i = 0; spy && !done; i++) { await new Promise((r) => setTimeout(r, (i ? 5000 : 15000) * busy()).unref()); if (done) break; const at = await whereStuck(undefined, false); same = at && at === was ? same + (ownTurn ? 1 : 1 / 6 /* the engine at work for that line, on a large world say, comes to an end */) : 0; was = at; if (same > 1) return `An endless loop: the game does not get past ${await whereStuck() || at}` } return started }
+  const started = page.waitForFunction((most) => {
+    const a = window.__geco, L = window.__gecoLoad; if (a?.ready || a?.failed) return a.failed ? 'failed' : 'ready'; if (document.querySelector('#geco-load.geco-failed')) return 'failed' // a mistake before game() was reached
+    if (a || !L || L.told || !('told' in L) || document.readyState !== 'complete' || document.getElementById('geco-code')) return 0; window.__read ??= performance.now(); return performance.now() - window.__read > most ? 'never' : 0 // all is read, the program has run, and it has not called game()
+  }, await patience(10000), { timeout: await patience(120000) }).then((h) => h.jsonValue()).then((x) => x === 'never' ? 'Nobody has called game(): the files of the game have run, and nothing has begun.\n  Fix: call it as soon as the first file is read: game({ title: \'My game\', play(g) { … } }). What has to be fetched or awaited before belongs into play, which may be async.' : x).catch((e) => { if (/closed|crashed/i.test(e.message)) throw e; return '' })
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms).unref())
+  /** Finds the page in the same line of the game's own code again and again: it will never get past it. Gives that line; nothing as soon as on() is false. */
+  const caught = async (on, first, also) => { let was = '', same = 0; for (let i = 0; spy && on(); i++) { await nap((i ? 5000 : first) * busy()); if (!on()) break; const at = await whereStuck(also, false); same = at && at === was ? same + (ownTurn ? 1 : 1 / 6 /* the engine at work for that line, on a large world say, comes to an end */) : 0; was = at; if (same > 1) return at } }
+  let done = false; const loop = async () => { const at = await caught(() => !done, 15000); return at ? `An endless loop: the game does not get past ${await whereStuck() || at}` : started }
   const state = await Promise.race([started, loop()]).finally(() => { done = true }) || log.join('\n') || 'The browser did not load the game in time. Is this machine very busy? Run it again; if that does not help, something the game waits for before it starts never happens.'
+  /** The same while a script plays: a page that has not answered for ten seconds is in one single step, and either at work or caught in it. */
+  const loops = async (on, also) => { while (spy && on()) { let back = false; const pong = page.evaluate('1').catch(() => {}).then(() => { back = true }); await Promise.race([pong, nap(10000 * busy())]); if (back) { await nap(3000); continue } const at = await caught(() => on() && !back, 0, also); if (at) return at } }
   const soon = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r([]), 10000).unref())]); let meter
-  const session = { page, ctx, log, /** What the browser itself found wrong: shaders that do not translate, illegal draws. */ complaints, state, gpu: b.gpu, whereStuck, /** Seconds that the page's own thread has worked so far: on a busy machine the clock on the wall says nothing about a game. */ async worked() { meter ??= ctx.newCDPSession(page).then(async (c) => { await c.send('Performance.enable'); return c }); return (await (await meter).send('Performance.getMetrics')).metrics.find((m) => m.name === 'ThreadTime')?.value ?? NaN }, async problems() { const r = await soon(page.evaluate(() => (window.__geco?.reports ?? []).map((x) => ({ ...x }))).catch(() => [])); for (const x of r) x.text = mapStack(built, x); return [...r, ...await untranslated(page), ...log.filter((l) => l.startsWith('PAGE ERROR')).map((text) => ({ level: 'error', text: mapStack(built, { text: text.split('\n')[0].replace(/^PAGE ERROR (Error: )?/, ''), stack: text }), stack: text, count: 1 }))] }, close: () => soon(ctx.close().catch(() => {})) }
+  const session = { page, ctx, log, /** What the browser itself found wrong: shaders that do not translate, illegal draws. */ complaints, state, gpu: b.gpu, whereStuck, loops, /** Seconds that the page's own thread has worked so far: on a busy machine the clock on the wall says nothing about a game. */ async worked() { meter ??= line(page).then(async (c) => { await c.send('Performance.enable'); return c }); return (await (await meter).send('Performance.getMetrics')).metrics.find((m) => m.name === 'ThreadTime')?.value ?? NaN }, async problems() { const r = await soon(page.evaluate(() => (window.__geco?.reports ?? []).map((x) => ({ ...x }))).catch(() => [])); for (const x of r) x.text = mapStack(built, x); return [...r, ...await soon(untranslated(page)), ...[...loads].map(missed), ...log.filter((l) => l.startsWith('PAGE ERROR')).map((text) => ({ level: 'error', text: mapStack(built, { text: text.split('\n')[0].replace(/^PAGE ERROR (Error: )?/, ''), stack: text }), stack: text, count: 1 }))] }, close: () => soon(ctx.close().catch(() => {})) }
   return session
 }
 
@@ -159,7 +191,7 @@ let last
 /** Reads a source map: its text, or a file. Its lines are read only when somebody asks for one: all of them would fill more than a hundred megabytes. */
 export function readMap(given, file = false) {
   if (file && last?.file === given) return last
-  const { sources, mappings } = JSON.parse(file ? fs.readFileSync(given, 'utf8') : given), m = { file: file && given, sources, text: mappings, /** Where every 256th line begins, and what has been counted up to there. */ marks: [[0, 0, 0, 0]] }; if (file) last = m; return m
+  const { sources, mappings, parts } = JSON.parse(file ? fs.readFileSync(given, 'utf8') : given); if (parts) return last = { file: given, parts: parts.map(([row, f]) => ({ row, f })) } /* one behind the other, each with a map of its own: see buildGame, quick */; const m = { file: file && given, sources, text: mappings, /** Where every 256th line begins, and what has been counted up to there. */ marks: [[0, 0, 0, 0]] }; if (file) last = m; return m
 }
 function lineOf(m, row) {
   const t = m.text, k = Math.min(m.marks.length - 1, row >> 8); let [at, src, sl, sc] = m.marks[k]
@@ -175,7 +207,7 @@ function lineOf(m, row) {
   }
 }
 /** [source, line, column] of a place in the generated code; row counts from 0, column from 1. */
-export function findPlace(m, row, column) { let hit; for (const s of row < 0 ? [] : lineOf(m, row)) { if (s[0] > column - 1) break; hit = s } return hit && [m.sources[hit[1]], hit[2] + 1, hit[3] + 1] }
+export function findPlace(m, row, column) { if (m.parts) { const p = m.parts.findLast((x) => x.row <= row); return p && findPlace(p.map ??= readMap(fs.readFileSync(p.f, 'utf8')), row - p.row, column) } let hit; for (const s of row < 0 ? [] : lineOf(m, row)) { if (s[0] > column - 1) break; hit = s } return hit && [m.sources[hit[1]], hit[2] + 1, hit[3] + 1] }
 /** Adds "main.ts:42:7" to an error that came from the game's code. */
 /** What to call instead of something that is not a function, unless the message says so itself. */
 const cured = (text) => { const m = !/\n\s*Fix: /.test(text) && /\b([\w$]+)\.(\w+) is not a function/.exec(text); return m ? `${text}\n  Fix: ${answer(text) ?? `./geco docs ${m[1]}.${m[2]} tells what there is.`}` : text }

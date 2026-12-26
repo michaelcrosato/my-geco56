@@ -177,7 +177,7 @@ const isThree = (x) => /^(THREE\.)?[A-Z]\w+$/.test(x) && new RegExp(`^class ${x.
 /** Lists that somebody expects under these names, after the call that takes them. */
 const MEANT = { PutOptions: 'Sculpture.put', ModelPutOptions: 'Sculpture.put', SculpturePutOptions: 'Sculpture.put' }
 function answer(name, done) {
-  const a = api(), q = name.replace(/\(.*$/, '').replace(/[;,.]+$/, '').replace(/^(?:docs\/)?(\w+)\.md$/, '$1')
+  const a = api(), q = name.replace(/\(.*$/, '').replace(/\[[^\]]*\]|[!?]/g, '') /* g.players[0]!.input */.replace(/[;,.]+$/, '').replace(/^(?:docs\/)?(\w+)\.md$/, '$1')
   if (q === 'g' || q === 'Game') return index()
   if (/^(game|GameOptions|options|config|GameConfig)$/i.test(q)) return optionList('GameConfig', done)
   const lower = q === q.toLowerCase(), page = topics().find((t) => t.name === q.toLowerCase())
@@ -234,6 +234,6 @@ export function unread() { fs.rmSync(TALLY, { force: true }) }
 /** Counts what was printed. Whoever has read a lot is told what it costs: agents pay for it again with every later call. */
 export function tally(chars) {
   let all = 0; try { all = JSON.parse(fs.readFileSync(TALLY, 'utf8')).chars } catch { /* the first page */ }
-  const now = all + chars; fs.mkdirSync(path.dirname(TALLY), { recursive: true }); fs.writeFileSync(TALLY, JSON.stringify({ chars: now }))
+  const now = all + chars; try { fs.mkdirSync(path.dirname(TALLY), { recursive: true }); fs.writeFileSync(TALLY, JSON.stringify({ chars: now })) } catch { /* a full disk, a folder that cannot be written: the page is what counts */ }
   return now > 40000 && Math.floor(now / 15000) > Math.floor(all / 15000) ? `\n(${Math.round(now / 1000)},000 characters of docs read so far, about ${Math.round(now * 0.45 / 1000)},000 tokens, and each of your next calls sends them again. The pages for your kind of game, models and ui are enough to write a whole first version; guess the rest, ./geco check names every wrong option with the right one.)` : ''
 }
