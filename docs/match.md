@@ -59,7 +59,7 @@ await g.replay({ of: [ball, scorer], at: 1, seconds: 2.5 })             // a goa
 - **Those who are out** drift over the fight as clouds and blow (`out: 'cloud'`, with more than two players), or `'ghost'`, `'bet'`, `false`.
 - **A round always ends**: after `seconds` comes `late`, then a ring of fire closes in.
 - **A round ends** when one player (or team) is left. Default for "still in" is a living entity; say it yourself with `still: (p) => p.data.lives > 0`.
-- **Points instead**: `still: false, points: 5` and `m.point(player)`; with `seconds` the leader wins when time is up.
+- **Points instead**: `still: false, points: 5` and `m.point(player)`; with `seconds` the leader wins when time is up; in teams all points count together.
 - **Your own rule**: `m.end(player)`, or `m.end()` for a draw. `rounds: 5` plays exactly five; `to: 3` until someone has three.
 - **Teams**: `team: (p) => p.index % 2 ? 'Blue' : 'Red'`: those of one team cannot hurt each other. Without it everybody fights everybody, with `g.shove` as with swords and guns; once blows cost health, it stands under the names at the top.
 - `m.place` makes new bodies every round, so nothing has to be mended. Build the arena once, outside `round`, and only reset what changes. `g.floor` and `g.hazard` begin anew by themselves and wait for "Go!".

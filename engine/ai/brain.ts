@@ -233,7 +233,9 @@ export class Brain {
   /** @internal Runs an attack so that a stun can end it. busy keeps its states from doing anything else meanwhile. */
   begin(fn: () => unknown, busy = true): Promise<void> {
     const r = this.run = { marks: [] as Telegraph[], at: this.g.time }; if (busy) this.act = { hit: Infinity, until: Infinity, done: true, run: () => {} }
-    return Promise.resolve(fn()).then(() => { if (this.run !== r) return new Promise<void>(() => {}); this.run = null; if (busy) this.act = null })
+    // One of the game's own may go wrong: that is said, and it goes on with the next, instead of standing there for ever.
+    const told = (x: unknown) => { guard(`${this.e.label} attack`, () => { throw x }) }; let p: Promise<unknown>; try { p = Promise.resolve(fn()).catch(told) } catch (x) { told(x); p = Promise.resolve() }
+    return p.then(() => { if (this.run !== r) return new Promise<void>(() => {}); this.run = null; if (busy) this.act = null })
   }
   /** Which marked attack suits the distance: sets how close it wants to be. */
   private choose() {
@@ -305,6 +307,6 @@ export class Brain {
     let to: unknown; try { to = fn(this, dt) } catch (x) { guard(`state "${this.state}" of ${e.label}`, () => { throw x }) } if (typeof to === 'string' && to !== this.state && this.on) this.go(to)
   }
   /** Stops thinking for good. The entity stays. */
-  end() { if (!this.on) return; if (this.run) this.cancel(); this.zed?.stop(0.3); this.on = false; this.waits = []; this.ai.drop(this); if (this.e.alive) { this.e._legs?.stop(); gaze(this.e); wear(this.e, 'calm', true, this.look) } }
+  end() { if (!this.on) return; const s: any = this.states[this.state]; if (s?.exit) guard(`state ${this.state}`, () => s.exit(this)) /* what it has shown or held in it does not outlive it */; if (this.run) this.cancel(); this.zed?.stop(0.3); this.on = false; this.waits = []; this.ai.drop(this); if (this.e.alive) { this.e._legs?.stop(); gaze(this.e); wear(this.e, 'calm', true, this.look) } }
 }
 const _v = new Vector3()

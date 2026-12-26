@@ -265,6 +265,8 @@ export class Nav {
     return d
   }
   private spare: number[] = []
+  /** @internal Whoever is stuck marks the ground there for a while, but leaves room for the zones of the game: a horde before a wall would take them all. */
+  get room() { return this.spare.length > 0 || this.areas.length < 150 }
   private newArea(a: Area) { const i = this.spare.pop(); if (i !== undefined) { this.areas[i] = a; return i } if (this.areas.length > 250) fail('There are more than 250 nav zones and doors.', 'Remove zones you no longer need: zone.remove().'); this.areas.push(a); return this.areas.length - 1 }
 
   // ---- keeping up with the world ----
