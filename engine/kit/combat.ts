@@ -162,7 +162,7 @@ export class Shot extends Entity {
   private aimAlong() { if (this.vel.lengthSq() > 1e-6) { this._yaw = null; this.quat.setFromUnitVectors(_w.set(0, 0, 1), _v.copy(this.vel).normalize()) } }
   /** @internal */ _move(dt: number) {
     const o = this.o, g = this.g, v = this.vel; if (o.gravity) v.y -= g.physics.gravity * o.gravity * dt
-    const aim: any = o.at; if (o.homing && aim?.pos && aim.alive !== false) { const want = _v.copy(aim.pos); if (!aim._struck) want.y += (aim.height ?? 1) * 0.55; want.sub(this.pos).normalize(); const s = v.length(), now = _w.copy(v).divideScalar(s || 1), a = now.angleTo(want), k = Math.min(1, o.homing * dt / Math.max(1e-4, a)); now.lerp(want, k).normalize(); v.copy(now).multiplyScalar(s) }
+    const aim: any = o.at; if (o.homing && aim?.pos && aim.alive !== false) { const want = _v.copy(standing(aim)); if (!aim._struck) want.y += (aim.height ?? 1) * 0.55; want.sub(this.pos).normalize(); const s = v.length(), now = _w.copy(v).divideScalar(s || 1), a = now.angleTo(want), k = Math.min(1, o.homing * dt / Math.max(1e-4, a)); now.lerp(want, k).normalize(); v.copy(now).multiplyScalar(s) }
     let step = v.length() * dt; const dir = _v.copy(v).normalize().clone()
     for (let i = 0; i < 4 && step > 1e-5 && this.alive; i++) {
       const hit = strikeAlong(g, this.pos, dir, step, o.r ?? 0.12, o, this.hits, this._ign ??= [o.from]); if (!hit) { this.pos.addScaledVector(dir, step); break }
@@ -177,11 +177,17 @@ export class Shot extends Entity {
   private land(e: Entity, p: Vector3, dir: Vector3) { const o = this.o; if (!o.blast) { const push = o.push ?? 3, safe = e.safe > 0, did = e.hurt(o.damage ?? 10, { from: o.from, push: 0, point: p, kind: o.kind ?? 'shot' }); if (o.afflict && !safe && (did > 0 || o.damage === 0)) leave(e, o.afflict, o.from); if (push && !e._struck) e.push(new Vector3(dir.x, 0.15, dir.z).multiplyScalar(push)) } o.hit?.(e, p, this) }
   private end(p: Vector3, n: Vector3, fx = 'hit_spark') { const o = this.o; if (o.blast) (this.g as any).explode?.(p, { r: o.blast, damage: o.damage ?? 30, push: o.push ?? 10, from: o.from }); else if (o.fx !== false) this.g.fx?.(o.fx ?? fx, p, { dir: n, color: fx === 'blood' ? undefined : o.color }); this.remove() }
 }
+/** Where something is in the world: of what is carried, pos is only its place on board. */
+const standing = (e: Entity) => e.parent ? e.place : e.pos
+/** Does it sit in something? Then that is what gets hit: its own pos is a place in there. */
+const seated = (e: Entity) => (e.parent as { rider?: Entity } | undefined)?.rider === e
+/** Everybody with a tag who takes things and enters places. Whoever drives does so for the car, wherever that goes, and stays who he is when he gets in or out. */
+const about = (g: Game, by: string): any[] => g.all(by).filter((w) => !w.rider?.is?.(by))
 /** What can be hurt now, listed once per step for all shots. */
 const preys = new WeakMap<Game, { tick: number; n: number; last?: Entity; list: Entity[] }>()
 function preyOf(g: Game) {
   const E = g.entities, last = E[E.length - 1]; let p = preys.get(g); if (!p) preys.set(g, p = { tick: -1, n: 0, list: [] })
-  if (p.tick !== g.clock.tick || p.n !== E.length || p.last !== last) { p.tick = g.clock.tick; p.n = E.length; p.last = last; p.list.length = 0; for (const e of E) if (e.maxHp > 0 && e.alive) p.list.push(e) } return p.list
+  if (p.tick !== g.clock.tick || p.n !== E.length || p.last !== last) { p.tick = g.clock.tick; p.n = E.length; p.last = last; p.list.length = 0; for (const e of E) if (e.maxHp > 0 && e.alive && !seated(e)) p.list.push(e) } return p.list
 }
 const RAY: { max: number; ignore: Entity[] } = { max: 0, ignore: [] }
 function strikeAlong(g: Game, pos: Vector3, dir: Vector3, dist: number, r: number, o: ShootOptions, skip: Set<Entity>, ignore: Entity[]) {
@@ -194,8 +200,8 @@ function strikeAlong(g: Game, pos: Vector3, dir: Vector3, dist: number, r: numbe
   for (const e of preyOf(g)) {
     if (!e.alive || e.maxHp <= 0 || skip.has(e) || e === o.from || !able(e)) continue
     if (e._struck) { const d = e._struck(pos, dir, dist, r); if (d > 0 && (!best || d < best.dist)) best = { dist: d, point: pos.clone().addScaledVector(dir, d), normal: dir.clone().negate(), entity: e, solid: false }; continue }
-    const c: any = e, rad = (c.radius ?? c.data.radius ?? 0.5) + r + 0.08, h = c.height ?? 1.2, up = c.nerves?.clung ?? 0, foot = up > h ? e.pos.y + up - h : e.pos.y + up, t = clamp((e.pos.x - pos.x) * dir.x + (e.pos.z - pos.z) * dir.z + clamp(pos.y, foot, foot + h) * dir.y - pos.y * dir.y, 0, dist)
-    const x = pos.x + dir.x * t - e.pos.x, z = pos.z + dir.z * t - e.pos.z, y = pos.y + dir.y * t; if (x * x + z * z > rad * rad || y < foot - r - 0.1 || y > foot + h + r) continue
+    const c: any = e, at = standing(e), rad = (c.radius ?? c.data.radius ?? 0.5) + r + 0.08, h = c.height ?? 1.2, up = c.nerves?.clung ?? 0, foot = up > h ? at.y + up - h : at.y + up, t = clamp((at.x - pos.x) * dir.x + (at.z - pos.z) * dir.z + clamp(pos.y, foot, foot + h) * dir.y - pos.y * dir.y, 0, dist)
+    const x = pos.x + dir.x * t - at.x, z = pos.z + dir.z * t - at.z, y = pos.y + dir.y * t; if (x * x + z * z > rad * rad || y < foot - r - 0.1 || y > foot + h + r) continue
     const d = Math.max(0, t - Math.sqrt(Math.max(0, rad * rad - x * x - z * z)) * 0.8); if (!best || d < best.dist) best = { dist: d, point: new Vector3(pos.x + dir.x * d, y, pos.z + dir.z * d), normal: dir.clone().negate(), entity: e, solid: false }
   }
   return best && best.dist <= dist ? best : undefined
@@ -303,7 +309,7 @@ declare module '../game' {
 /** How far a thing is from being what somebody looks at with their own eyes: the angle beside it counts most, then how near it is. Of a paper on a lever the lever comes first: it can be read at any time. */
 function aside(w: any, u: Usable, d: number) {
   let b = (u.e.data.$bulk ?? bulks.get(u.e)) as [number, number] | undefined; if (!b) { const x = new Box3().setFromObject(u.e._true()), s = x.isEmpty() ? new Vector3() : x.getSize(new Vector3()); bulks.set(u.e, b = u.e.actor ? [(u.e as any).height * 0.6, 0.4] : x.isEmpty() ? [0, 0.2] : [(x.min.y + x.max.y) / 2 - u.e.pos.y, Math.max(0.05, Math.min(1.2, Math.max(s.y, Math.min(s.x, s.z)) / 2))]) }
-  const eye = w.eyes as Vector3, to = _to.copy(u.e.pos).setY(u.e.pos.y + b[0]).sub(eye), far = Math.max(0.2, to.length()), a = Math.acos(clamp(to.dot(w.aim) / far, -1, 1))
+  const eye = w.eyes as Vector3, at = standing(u.e), to = _to.copy(at).setY(at.y + b[0]).sub(eye), far = Math.max(0.2, to.length()), a = Math.acos(clamp(to.dot(w.aim) / far, -1, 1))
   return Math.max(0, a - Math.atan(b[1] / far) - 0.12) * 2.4 + a * 0.3 + d * 0.5 + (/^(read|note|look at)\b/i.test(sourceOf(u.o.label ?? '')) ? 0.2 : 0)
 }
 const bulks = new WeakMap<Entity, [number, number]>(), _to = new Vector3()
@@ -321,7 +327,7 @@ function lob(to: Vector3, speed: number, pull: number): number {
 }
 const bleeds = (e: any) => { const n = String(e?.modelName ?? ''); return /^real_/.test(n) ? woundOf(n, !!e.nerves?.beast) : undefined }
 /** Is a hittable b? */
-const foe = (a: Entity, b: Entity, tag?: string) => b.alive && b !== a && b.maxHp > 0 && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
+const foe = (a: Entity, b: Entity, tag?: string) => b.alive && b !== a && b.maxHp > 0 && !seated(b) && (tag ? b.is(tag) : !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team))
 
 const streaks = new WeakMap<Game, Streaks>()
 export const combatPlugin: Plugin = {
@@ -411,16 +417,16 @@ export const combatPlugin: Plugin = {
       if (!float && g.inputs.index.has('interact') && by === 'player') g.use(e, { label: t`Take` /* button: a thing that lies there, max 14 */, r: 2, when: (w) => e.visible && (!kit || kit.wants(g, w)), run: take })
       const from = o.toss === undefined ? null : toVec(o.toss, new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup toss'), T = from ? 0.38 + Math.min(0.3, from.distanceTo(e.pos) * 0.07) : 0, land = e.pos.clone(); let up = 0; if (from) { from.y += 0.6; e.pos.copy(from); e._snap() }
       const live = (dt: number) => {
-        if (!g.entities.includes(e)) return
+        if (!e.alive) return // somebody has just taken it away, within this step
         if (from && up < T) { up = Math.min(T, up + dt); const k = up / T; e.pos.lerpVectors(from, land, k); e.pos.y += 4 * (0.9 + T) * k * (1 - k); e.yaw = up * 14; return }
         if (away > 0) { away -= dt; if (away <= 0) { e.visible = true; g.fx?.('appear', e.pos) } return }
         if (float) { e.pos.y = base + Math.sin(g.time * 2.4 + phase) * 0.09; e.yaw = g.time * 1.9 + phase }
-        for (const w of g.all(by)) {
-          const d = Math.hypot(w.pos.x - e.pos.x, w.pos.z - e.pos.z), dy = e.pos.y - (w.pos.y + (w.height ?? 1.6) * 0.5); if (Math.abs(dy) > 1.8 + r) continue
-          if (d < r + (w.radius ?? 0.4) && (!kit || kit.wants(g, w))) { take(w); return }
-          if (o.magnet && d < o.magnet) { const k = 1 - Math.exp(-(9 - d / o.magnet * 6) * dt); e.pos.x += (w.pos.x - e.pos.x) * k; e.pos.z += (w.pos.z - e.pos.z) * k }
+        for (const w of about(g, by)) {
+          const p = standing(w), d = Math.hypot(p.x - e.pos.x, p.z - e.pos.z), dy = e.pos.y - (p.y + (w.height ?? 1.6) * 0.5); if (Math.abs(dy) > 1.8 + r) continue
+          if (d < r + ((seated(w) ? w.parent : w).half?.x ?? w.radius ?? 0.4) && (!kit || kit.wants(g, w))) { take(w); return }
+          if (o.magnet && d < o.magnet) { const k = 1 - Math.exp(-(9 - d / o.magnet * 6) * dt); e.pos.x += (p.x - e.pos.x) * k; e.pos.z += (p.z - e.pos.z) * k }
         }
-      }; live.of = e; g.update(live)
+      }; live.of = e; e.on('remove', g.update(live))
       return e
     }
 
@@ -434,19 +440,19 @@ export const combatPlugin: Plugin = {
       })
     }
     const usable: Usable[] = (this as any).usable = []; (g as any)._usable = usable; g._fight = (e, dt) => fights(g, e, dt)
-    g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (e instanceof LevelThing) e = e.entity; if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); const one = { e, o, done: false }; usable.push(one); return { remove() { const i = usable.indexOf(one); if (i >= 0) usable.splice(i, 1) } } }
+    g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (e instanceof LevelThing) e = e.entity; if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); const one = { e, o, done: false }, remove = () => { const i = usable.indexOf(one); if (i >= 0) usable.splice(i, 1) }; usable.push(one); e.on('remove', remove); return { remove } }
     g.zone = (o) => {
       check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag, data: { $zone: o.by ?? 'player' } }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
       const watch = (dt: number) => {
         if (!e.alive) return
-        const now = g.all(by).filter((w) => s ? Math.abs(w.pos.x - e.pos.x) <= s[0] / 2 && Math.abs(w.pos.z - e.pos.z) <= s[2] / 2 && Math.abs(w.pos.y - e.pos.y) <= s[1] : w.pos.distanceTo(e.pos) <= r)
+        const now = about(g, by).filter((w) => { const p = standing(w); return s ? Math.abs(p.x - e.pos.x) <= s[0] / 2 && Math.abs(p.z - e.pos.z) <= s[2] / 2 && Math.abs(p.y - e.pos.y) <= s[1] : p.distanceTo(e.pos) <= r })
         for (const w of now) { if (!inside.has(w)) { inside.add(w); o.enter?.(w, e); if (o.once) { e.remove(); return } } o.stay?.(w, dt) }
         for (const w of [...inside]) if (!now.includes(w)) { inside.delete(w); o.leave?.(w, e) }
-      }; watch.of = e; g.update(watch)
+      }; watch.of = e; e.on('remove', g.update(watch))
       return e
     }
     g.respawn = (e) => {
-      const c = g.state.$checkpoint ?? e.data.$home ?? [0, g.groundAt(0, 0), 0, null]; e.hiding?.data.$hideout?._lift(); if (!e.alive) e.revive?.(); e.hp = e.maxHp; if (e.maxStamina) e.stamina = e.maxStamina; e.vel.set(0, 0, 0); e.pos.set(c[0], c[1] + 0.02, c[2]); if (c[3] !== null) e.yaw = c[3]; e._snap(); e.safe = 1.5; if (e.player) { const rig = e.player.camera; if (rig.mode === 'third' || rig.mode === 'first') rig.yaw = e.yaw; rig.cut() } g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e })
+      const c = g.state.$checkpoint ?? e.data.$home ?? [0, g.groundAt(0, 0), 0, null]; if (!g.entities.includes(e)) fail(`g.respawn(): ${e.label} is no longer in the world. A body goes a few seconds after it died, a creature's after 2.`, "Bring it back sooner: g.after(1.5, () => g.respawn(hero)), or let it lie longer: corpse: 10 in its options."); e.hiding?.data.$hideout?._lift(); if (seated(e)) (e.parent as any).leave(); if (!e.alive) e.revive?.(); e.hp = e.maxHp; if (e.maxStamina) e.stamina = e.maxStamina; e.vel.set(0, 0, 0); e.pos.set(c[0], c[1] + 0.02, c[2]); if (c[3] !== null) e.yaw = c[3]; e._snap(); e.safe = 1.5; if (e.player) { const rig = e.player.camera; if (rig.mode === 'third' || rig.mode === 'first') rig.yaw = e.yaw; rig.cut() } g.fx?.('teleport', e.pos); g.sfx?.('respawn', { at: e })
     }
   },
   sceneStart(g) {
@@ -464,9 +470,9 @@ export const combatPlugin: Plugin = {
     }
     // Which thing would the button use? The nearest one in front.
     for (const p of g.players) {
-      const w: any = p.entity; if (!w?.alive) continue; let best: Usable | undefined, bs = Infinity; const seated = !!w.rider /* the wheel is theirs, so the car is what they steer */ || w.parent?.rider === w
+      const w: any = p.entity; if (!w?.alive) { if (p.data.$use) { p.data.$use = undefined; g.emit('usable', p, null) } continue } let best: Usable | undefined, bs = Infinity; const seated = !!w.rider /* the wheel is theirs, so the car is what they steer */ || w.parent?.rider === w
       if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: t`Get out` /* button: of a locker, from under a bed, max 14 */, action: 'interact', hiding: true }) } continue }
-      for (const u of usable) { if (u.done || !u.e.alive || seated && !u.o.riding || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(u.e.pos.y - w.pos.y) > 2.4 || walled(g, w, u.e)) continue; const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
+      for (const u of usable) { if (u.done || !u.e.alive || seated && !u.o.riding || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(standing(u.e).y - standing(w).y) > 2.4 || walled(g, w, u.e)) continue; const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
       const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? t`Use` /* button: something in the world, max 14 */, action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
       if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best.e, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) (w as any).reach(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
@@ -515,8 +521,8 @@ function gem(g: Game, kind: PickupShape, color?: Tint): Object3D {
 interface RingNote { got: number; at: number; /** Let go since it was last done. */ fresh: boolean }
 /** Is it on the other side of a wall? Blocked before the eyes and overhead too, where furniture does not reach and an open door lets one see. */
 export function walled(g: Game, w: any, e: Entity) {
-  if (e.is('door') || !(g as any)._levels?.().length) return false; const x = e.pos.x - w.pos.x, z = e.pos.z - w.pos.z, d = Math.hypot(x, z); if (d < 0.3) return false
-  for (const y of [w.eye ?? 1.6, 2.2]) { _wall.set(x, y > 2 ? 0 : e.pos.y - w.pos.y + 0.1 - y, z); const far = _wall.length(), hit = g.physics.ray(_to.copy(w.pos).setY(w.pos.y + y), _wall, { max: far, ignore: [w, e] }); if (!hit || hit.dist > far - 0.14) return false } return true
+  if (e.is('door') || !(g as any)._levels?.().length) return false; const at = standing(e), x = at.x - w.pos.x, z = at.z - w.pos.z, d = Math.hypot(x, z); if (d < 0.3) return false
+  for (const y of [w.eye ?? 1.6, 2.2]) { _wall.set(x, y > 2 ? 0 : at.y - w.pos.y + 0.1 - y, z); const far = _wall.length(), hit = g.physics.ray(_to.copy(w.pos).setY(w.pos.y + y), _wall, { max: far, ignore: [w, e] }); if (!hit || hit.dist > far - 0.14) return false } return true
 }
 const _wall = new Vector3()
 /** Something is missing: the hand tries it, and whoever it belongs to is told what. */

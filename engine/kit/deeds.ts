@@ -53,7 +53,7 @@ export function deedsStart(g: Game) {
   // A gun in the dark: what is left in it, and a point to aim with, unless the game shows its own.
   g.on('draw', (c: Character, gun: any) => {
     const p = c.player; if (!dark(g) || !p?.local || p.bot || p.camera.mode !== 'first' || !gun?.o || gun.o.kind === 'melee' || !isFinite(gun.o.mag)) return; const H = p.hud as any
-    if (!H.items.has('ammo')) H.count('ammo', { value: () => c.gun?.o.kind === 'melee' ? 0 : c.gun?.loaded ?? 0, max: () => c.gun && isFinite(c.gun.spare) ? c.gun.spare : '', icon: 'ammo_box' }); if (!H.items.has('crosshair') && !H.aimEl) H.crosshair('dot')
+    if (!H.items.has('ammo')) H.count('ammo', { value: () => c.gun?.o.kind === 'melee' ? 0 : c.gun?.loaded ?? 0, max: () => c.gun && isFinite(c.gun.spare) ? c.gun.spare : '', icon: 'ammo_box' }); if (!H.items.has('crosshair') && !H.aimed /* it may have said that it wants none */) H.crosshair('dot')
   })
   g.on('fire', (c: Character, gun: any) => {
     if (!gun?.o || gun.o.kind === 'melee') return; const o = gun.o, last = o.mag > 0 && gun.loaded === 0 && gun.spare <= 0, first = c.player?.local && !c.player.bot && c.player.camera.mode === 'first'

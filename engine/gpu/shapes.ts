@@ -2,7 +2,7 @@
 // hangs on the names alone, never on the numbers: a card has to translate a shader anew for every way in which corners can lie, and what a player sees of that is a longer first start.
 // Whatever a game changes while it runs keeps a buffer to itself.
 import { DynamicDrawUsage, IntType, UnsignedIntType, type BufferAttribute, type BufferGeometry, type InterleavedBuffer, type InterleavedBufferAttribute } from 'three'
-import { fail } from '../core/errors'
+import { fail, warn } from '../core/errors'
 import { stamp } from './pictures'
 import { canThin, ready, remeasure, thin, worth, type Ladder } from './thin'
 import type { Attr } from './wgsl'
@@ -18,7 +18,7 @@ export interface Rungs extends Ladder { from: number; base: number; /** Its corn
 export interface Thinned { textured: boolean; /** Each triangle has one shade, whatever its corners say. */ facets?: boolean; ground?: boolean; /** It is one of the shapes in a batch: nothing cuts it, or joins it to what lies beside it. */ whole?: boolean; /** For the maps of shadows. */ dark?: boolean; beside?: BufferGeometry[] }
 interface Asked extends Thinned { from: number; count: number; /** How many triangles have been drawn that a simpler version might have saved, in how many pictures, and which was the last. */ load: number; times: number; last: number }
 interface Kept extends Shape { frame: number; /** For the whole of it (-1), for a group or for a shape in a batch: twice that number, and one more for shadows. */ rungs?: Map<number, Rungs>; /** Those that somebody would like to have. */ wishes: Map<number, Asked>; /** When its places last changed. */ quiet: number; used: number; /** Its triangles lie in squares, not as in its index. */ cut?: boolean; watch: { name: string; a: Any; version: number; own?: Own }[]; pack?: { ids: string; buffer: GPUBuffer }; ix: unknown; ixVersion: number; lines?: { buffer: GPUBuffer; count: number } }
-interface Own { stream: Stream; version: number; users: number; of: BufferAttribute | InterleavedBuffer; size: number }
+interface Own { stream: Stream; version: number; /** How many geometries hold it. */ users: number; of: BufferAttribute | InterleavedBuffer; size: number; /** So many corners it has to reach for. */ room: number; /** The recording that asked for it last. */ seen: number }
 
 const isWhole = (name: string, a: any) => name === 'skinIndex' || a.gpuType === IntType || a.gpuType === UnsignedIntType
 /** How an attribute can be sent just as it lies in memory. Nothing if the card does not know such numbers. */
@@ -43,32 +43,36 @@ function small(name: string, a: Any): GPUVertexFormat {
 function write(name: string, a: Any, f: GPUVertexFormat, to: ArrayBuffer, offset: number, stride: number, from = 0, count = a.count) {
   const n = a.itemSize, wide = /32/.test(f) ? 4 : /16/.test(f) ? 2 : 1, full = +(/x(\d)$/.exec(f)?.[1] ?? 1), scale = f.startsWith('unorm') ? wide === 2 ? 65535 : 255 : f.startsWith('snorm') ? wide === 2 ? 32767 : 127 : 0, step = stride / wide, at = offset / wide
   const T: any = f.startsWith('float') ? Float32Array : (f.startsWith('s') ? [Int8Array, Int16Array, 0, Int32Array] : [Uint8Array, Uint16Array, 0, Uint32Array])[wide - 1], d = new T(to)
-  const src = (a as any).isInterleavedBufferAttribute ? undefined : (a as BufferAttribute).array, raw = src && !a.normalized && src instanceof Float32Array
-  for (let i = from, m = from + count, o = at; i < m; i++, o += step) for (let k = 0; k < full; k++) { const v = k < n ? raw ? src[i * n + k] : a.getComponent(i, k) : k === 3 ? 1 : 0; d[o + k] = scale ? Math.round(v * scale) : v }
+  const src = (a as any).isInterleavedBufferAttribute ? undefined : (a as BufferAttribute).array, raw = src && !a.normalized && src instanceof Float32Array, way = f.startsWith('snorm') && n > 2
+  for (let i = from, m = from + count, o = at; i < m; i++, o += step) {
+    const l = way ? 1 / (Math.hypot(a.getX(i), a.getY(i), a.getZ(i)) || 1) : 1 // of a normal only its direction counts, and here is no room for one that is longer than 1
+    for (let k = 0; k < full; k++) { const v = k < n ? raw ? src[i * n + k] : a.getComponent(i, k) : k === 3 ? 1 : 0; d[o + k] = scale ? Math.round((k < 3 ? v * l : v) * scale) : v }
+  }
 }
 
 /** How many corners a geometry has. */
 const many = (g: BufferGeometry) => { const A = g.attributes; if (A.position) return A.position.count; for (const k in A) if (!(A[k] as any).isInstancedBufferAttribute && !(A[k] as any).data?.isInstancedInterleavedBuffer) return A[k].count; return 0 }
 
 export class Shapes {
-  private held = new WeakMap<BufferGeometry, Kept>(); private owns = new WeakMap<object, Own>(); /** @internal */ frame = 0
+  private held = new WeakMap<BufferGeometry, Kept>(); private owns = new WeakMap<object, Own>(); /** @internal */ frame = 0; /** Lists that belong to no geometry: the places and colours of copies. */ private readonly loose = new Set<Own>(); private readonly told = new WeakSet<BufferGeometry>()
   /** How many geometries are on the card. */ kept = 0
   /** 0, 1, 2, 3 …: a number per copy that is the same for all copies of a thing, taken with a stride of nothing. */ private count?: GPUBuffer; private counted = 0
-  constructor(public device: GPUDevice, private later: (x: { destroy(): void }) => void) {}
+  constructor(public device: GPUDevice, private later: (x: { destroy(): void }) => void, private here: (b: GPUBuffer) => GPUBuffer) {}
   /** Begins anew on another device: every geometry is sent when it is next drawn. */
-  start(device: GPUDevice) { this.device = device; this.held = new WeakMap(); this.owns = new WeakMap(); this.count = undefined; this.counted = this.kept = 0; this.wanted.clear(); this.task = undefined }
+  start(device: GPUDevice) { this.device = device; this.held = new WeakMap(); this.owns = new WeakMap(); this.count = undefined; this.counted = this.kept = 0; this.wanted.clear(); this.task = undefined; this.loose.clear() }
   private buffer(size: number, usage: number, label: string) { return this.device.createBuffer({ label, size: Math.max(16, Math.ceil(size / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }) }
   private put(b: GPUBuffer, at: number, d: ArrayBufferView, from = 0, n = d.byteLength) {
     const whole = Math.floor(n / 4) * 4; if (whole) this.device.queue.writeBuffer(b, at, d.buffer as ArrayBuffer, d.byteOffset + from, whole)
     if (whole < n) { const rest = new Uint8Array(4); rest.set(new Uint8Array(d.buffer, d.byteOffset + from + whole, n - whole)); this.device.queue.writeBuffer(b, at + whole, rest) }
   }
   /** An attribute, or some that share a buffer already, sent as they are. An InstancedInterleavedBuffer whose onCard is a buffer that the card fills by itself (work.ts) is not sent at all; start: from which copy on it is read. */
-  own(name: string, a: Any): Own {
+  own(name: string, a: Any, /** It has to reach for so many corners. */ corners = 0): Own {
     const x = a as any, mixed = !!x.isInterleavedBufferAttribute, f = plain(name, a), together = mixed && !!f && (x.data.usage === DynamicDrawUsage || x.data.version > 1 || x.data.isInstancedInterleavedBuffer) /* what never changes gets a buffer that holds nothing else */
     const of: any = together ? x.data : a, version: number = mixed ? x.data.version : x.version, copies = !!(x.data?.isInstancedInterleavedBuffer || of.isInstancedBufferAttribute); let o = this.owns.get(of)
-    if (of.onCard) { const each = of.array.BYTES_PER_ELEMENT, stride = of.stride * each; if (!o) this.owns.set(of, o = { stream: { buffer: of.onCard, stride, step: 'instance', fields: new Map(), start: (of.start ?? 0) * stride }, version, users: 0, of, size: 0 }); o.stream.fields.set(name, { format: f!, offset: x.offset * each }); return o }
-    const wide = of.itemSize === 16 && !mixed, src: ArrayBufferView = of.array, straight = together || !mixed && (wide || !!f), stride = together ? of.stride * of.array.BYTES_PER_ELEMENT : wide ? 64 : f && !mixed ? SIZE(f) : 4 * Math.min(4, a.itemSize), size = straight ? src.byteLength : a.count * stride
-    if (!o || o.size !== size) { if (o) this.later(o.stream.buffer); const n: Own = { stream: { buffer: this.buffer(size, GPUBufferUsage.VERTEX, name), stride, step: copies ? 'instance' : 'vertex', fields: new Map(), start: 0 }, version: -1, users: o?.users ?? 0, of, size }; this.owns.set(of, o = n) }
+    if (of.onCard) { const each = of.array.BYTES_PER_ELEMENT, stride = of.stride * each; if (!o) this.owns.set(of, o = { stream: { buffer: this.here(of.onCard), stride, step: 'instance', fields: new Map(), start: (of.start ?? 0) * stride }, version, users: 0, of, size: 0, room: 0, seen: 0 }); o.stream.fields.set(name, { format: f!, offset: x.offset * each }); return o }
+    const wide = of.itemSize === 16 && !mixed, src: ArrayBufferView = of.array, straight = together || !mixed && (wide || !!f), stride = together ? of.stride * of.array.BYTES_PER_ELEMENT : wide ? 64 : f && !mixed ? SIZE(f) : 4 * Math.min(4, a.itemSize), room = Math.max(corners, o?.room ?? +copies /* one is drawn to try a shader on */), size = Math.max(straight ? src.byteLength : a.count * stride, room * stride)
+    if (!o) { this.owns.set(of, o = { stream: undefined!, version: -1, users: 0, of, size: -1, room, seen: 0 }); this.loose.add(o) } o.seen = this.frame
+    if (o.size !== size) { if (o.stream) this.later(o.stream.buffer); Object.assign(o, { stream: { buffer: this.buffer(size, GPUBufferUsage.VERTEX, name), stride, step: copies ? 'instance' : 'vertex', fields: new Map(), start: 0 }, version: -1, size, room }) }
     if (o.version !== version) {
       const ranges = of.updateRanges as { start: number; count: number }[] | undefined
       if (!straight) { const b = new Float32Array(a.count * Math.min(4, a.itemSize)); write(name, a, (a.itemSize > 1 ? `float32x${a.itemSize}` : 'float32') as GPUVertexFormat, b.buffer, 0, stride); this.put(o.stream.buffer, 0, b) }
@@ -84,7 +88,7 @@ export class Shapes {
   use(g: BufferGeometry, batch = false): Shape {
     let k = this.held.get(g); if (k && k.frame === this.frame) return k
     if (k) {
-      let same = k.ix === g.index && k.watch.length === Object.keys(g.attributes).length; for (const w of k.watch) { if (!same) break; const a = g.attributes[w.name] as any; if (a !== w.a) same = false; else { const v = a.isInterleavedBufferAttribute ? a.data.version : a.version; if (v !== w.version) if (w.own) { w.version = v; if (w.name === 'position') this.shaken(k, g, (a.data ?? a).updateRanges, a.data ? a.data.stride : 3); const b = w.own.stream.buffer; if (this.own(w.name, a).stream.buffer !== b) same = false } else if (batch && this.add(g, k, w.name, a)) w.version = v; else { (a.data ?? a).usage = DynamicDrawUsage; same = false } } }
+      let same = k.ix === g.index && k.watch.length === Object.keys(g.attributes).length; for (const w of k.watch) { if (!same) break; const a = g.attributes[w.name] as any; if (a !== w.a) same = false; else { const v = a.isInterleavedBufferAttribute ? a.data.version : a.version; if (v !== w.version) if (w.own) { w.version = v; if (w.name === 'position') this.shaken(k, g, (a.data ?? a).updateRanges, a.data ? a.data.stride : 3); if (!k.streams.includes(this.own(w.name, a).stream)) same = false } else if (batch && this.add(g, k, w.name, a)) w.version = v; else { (a.data ?? a).usage = DynamicDrawUsage; same = false } } }
       if (same) { if (g.index && g.index.version !== k.ixVersion) this.index(g, k); k.frame = this.frame; return k }
     }
     return this.build(g, k)
@@ -102,16 +106,18 @@ export class Shapes {
     for (const [name, a] of Object.entries(g.attributes) as [string, any][]) {
       const of = a.isInterleavedBufferAttribute ? a.data : a, w: Kept['watch'][0] = { name, a, version: of.version }; k.watch.push(w)
       // Places alone, and all that belongs to copies or has changed since it was first drawn; the rest is packed.
-      const was = before(name), moves = !!was && (!!was.own || was.a === a && was.version !== of.version); if (name === 'position' || of.isInstancedInterleavedBuffer || of.isInstancedBufferAttribute || of.usage === DynamicDrawUsage || moves || a.count !== n || a.itemSize > 4) { const o = w.own = this.own(name, a); if (!k.streams.includes(o.stream)) { k.streams.push(o.stream); o.users++ } } else still.push([name, a])
+      const was = before(name), moves = !!was && (!!was.own || was.a === a && was.version !== of.version), copies = of.isInstancedInterleavedBuffer || of.isInstancedBufferAttribute, few = !copies && a.count < n
+      if (few && !this.told.has(g)) { this.told.add(g); warn(`A geometry${g.name && ` ("${g.name}")`} has ${n} corners, but its "${name}" only ${a.count}.`, `The others get zeros. Give every corner its own: ${n * a.itemSize} numbers.`) } // a card draws nothing at all of a picture in which somebody reads beyond the end of a list
+      if (name === 'position' || copies || of.usage === DynamicDrawUsage || moves || a.count !== n && !few || a.itemSize > 4) this.hold(k, w.own = this.own(name, a, few ? n : 0)); else still.push([name, a])
     }
-    if (still.length === 1 && plain(...still[0]) === small(...still[0])) { const o = this.own(...still[0]); k.watch.find((w) => w.name === still[0][0])!.own = o; k.streams.push(o.stream); o.users++ }
+    if (still.length === 1 && plain(...still[0]) === small(...still[0])) this.hold(k, k.watch.find((w) => w.name === still[0][0])!.own = this.own(...still[0], n))
     else if (still.length) {
       // What most shapes have lies in regions of its own, so that it lies alike in all of them, whatever else they have; the rest of it beside each other behind that.
       const groups = [['normal'], ['uv'], ['skinIndex', 'skinWeight']].map((names) => still.filter(([x]) => names.includes(x))), rest = still.filter((x) => !groups.some((l) => l.includes(x))).sort(([a], [b]) => a < b ? -1 : 1); let size = 0
       const regions = [...groups, rest].filter((l) => l.length).map((list) => {
         let stride = 0; const fields = new Map<string, Field>(); for (const [name, a] of list) { const format = small(name, a); fields.set(name, { format, offset: stride }); stride += Math.max(4, Math.ceil(SIZE(format) / 4) * 4) } const start = size; size += n * stride; return { list, stride, fields, start }
       })
-      const to = new ArrayBuffer(size); for (const r of regions) for (const [name, a] of r.list) { const f = r.fields.get(name)!; write(name, a, f.format, to, r.start + f.offset, r.stride); (a as any).onUploadCallback?.() }
+      const to = new ArrayBuffer(size); for (const r of regions) for (const [name, a] of r.list) { const f = r.fields.get(name)!; write(name, a, f.format, to, r.start + f.offset, r.stride, 0, Math.min(n, a.count)); (a as any).onUploadCallback?.() }
       const buffer = this.buffer(size, GPUBufferUsage.VERTEX, g.name || 'corners'); this.put(buffer, 0, new Uint8Array(to)); k.pack = { ids: '', buffer }; for (const { stride, fields, start } of regions) k.streams.push({ buffer, stride, step: 'vertex', fields, start })
     }
     // Its simpler versions go on if only what its corners wear has become another one.
@@ -125,7 +131,8 @@ export class Shapes {
     if (ranges?.length && k.ixVersion >= 0 && d === a) for (const r of ranges) { const e = d.BYTES_PER_ELEMENT, from = Math.floor(r.start * e / 4) * 4, to = Math.min(d.byteLength, Math.ceil((r.start + r.count) * e / 4) * 4); if (to > from) this.put(k.index, from, d, from, to - from) } else this.put(k.index, 0, d)
     ;(ix as any).clearUpdateRanges?.(); (ix as any).onUploadCallback?.(); k.ixVersion = ix.version; k.indexFormat = d instanceof Uint32Array ? 'uint32' : 'uint16'; k.count = ix.count
   }
-  private free(k: Kept) { for (const s of k.streams) { const w = k.watch.find((x) => x.own?.stream === s); if (!w) continue; const o = w.own!; if (--o.users <= 0) { this.later(o.stream.buffer); this.owns.delete(o.of) } } if (k.pack) this.later(k.pack.buffer); k.pack = undefined }
+  private hold(k: Kept, o: Own) { if (k.streams.includes(o.stream)) return; k.streams.push(o.stream); o.users++; this.loose.delete(o) }
+  private free(k: Kept) { for (const o of new Set(k.watch.map((w) => w.own))) if (o && --o.users <= 0) { this.later(o.stream.buffer); this.owns.delete(o.of) } if (k.pack) this.later(k.pack.buffer); k.pack = undefined }
   // ---- simpler versions: see thin.ts ----
   /** Another number whenever there are other simpler versions of some shape. */ turn = 0
   private readonly wanted = new Set<BufferGeometry>(); private task?: { g: BufferGeometry; run: Generator<number> }
@@ -181,7 +188,9 @@ export class Shapes {
     if (!this.count || this.counted < most) { if (this.count) this.later(this.count); this.counted = Math.max(4096, most * 2); this.count = this.buffer(this.counted * 4, GPUBufferUsage.VERTEX, 'numbers'); this.put(this.count, 0, Uint32Array.from({ length: this.counted }, (_, i) => i)) } return this.count
   }
   /** Lets go of the buffer of an attribute that belongs to no geometry: the places of an InstancedMesh. */
-  forget(a: object) { const o = this.owns.get(a); if (o) { this.later(o.stream.buffer); this.owns.delete(a) } }
+  forget(a: object) { const o = this.owns.get(a); if (o) { this.later(o.stream.buffer); this.owns.delete(a); this.loose.delete(o) } }
+  /** The same for all of these that nobody has asked for in so many recordings: a mesh that has left its scene never says so. Whoever comes back sends them again. */
+  tidy(since: number) { for (const o of this.loose) if (this.frame - o.seen >= since) this.forget(o.of) }
 }
 
 /** Which buffers a shader needs of a thing, and how it finds its attributes in them. */
@@ -195,5 +204,6 @@ export function layoutOf(streams: Stream[], attrs: Attr[], where: string, dots =
     let b = from.indexOf(i); if (b < 0) { b = from.length; from.push(i); buffers.push({ arrayStride: s.stride, stepMode: dots ? 'instance' : s.step, attributes: [] }) }
     ;(buffers[b].attributes as GPUVertexAttribute[]).push({ shaderLocation: location, offset: f.offset, format: f.format }); key += `${location}:${b},${s.stride},${dots ? 'd' : s.step[0]},${f.offset},${f.format};`
   })
+  if (buffers.length > 8) fail(`${where}: its shader reads ${buffers.length} lists, and graphics cards take 8.`, 'Put several into one: up to four numbers in an attribute, or const all = new THREE.InstancedInterleavedBuffer(numbers, 8) and new THREE.InterleavedBufferAttribute(all, 3, 0) for the first three of every eight.')
   return { key, buffers, from }
 }

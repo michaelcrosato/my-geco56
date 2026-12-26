@@ -125,11 +125,13 @@ export class Caster {
     if (a?.o.charge) { a.charge = clamp(this.t / a.o.charge); this.brace(a.charge) } else if (this.t > TAP * 0.6) this.brace(0)
     if (aim) {
       aim.step(real); this.seat(); p.input.pointer.taken = true; if (this.alone && this.t > 0.1) g._lag(aim.o.slow ?? 0.35); const said = aim.said(); if (e && !e.strafe && typeof e.face === 'function' && aim.start.distanceToSquared(aim.at) > 0.1 && (aim.by !== 'point' || Math.hypot(who!.vel.x, who!.vel.z) < 0.6)) e.face(aim.at, 14, real)
-      if (said === 'off') { this.stop(); if (this.mine) g.sfx?.('ui_back', { volume: 0.5 }) } else if (said === 'go') { if (!aim.ok) { if (a) this.refuse(a, aim.why); if (!aim.stays) this.stop(); return } const at = aim.at.clone(), { ask } = this, power = a?.o.charge ? a.charge : 1; if (ask) { this.ask = undefined; this.stop(); g.clock.woke = true; ask.done(at) } else { this.stop(); if (this.mine) display(g).done(a!.name); this.fire(a!, at, power, true) } }
+      if (said === 'off') { this.stop(); if (this.mine) g.sfx?.('ui_back', { volume: 0.5 }) } else if (said === 'go') { if (!aim.ok) { if (a) this.refuse(a, aim.why); if (!aim.stays) this.stop(); return } const at = aim.at.clone(), { ask } = this, power = a?.o.charge ? a.charge : 1; if (ask) { this.ask = undefined; this.stop(); g.clock.woke = true; ask.done(at) } else { this.stop(); if (!this.still(a!)) return; if (this.mine) display(g).done(a!.name); this.fire(a!, at, power, true) } }
       return
     }
-    if (i._off) { this.stop(); return } if (i.down(a!.name)) return; const power = Math.max(0.12, a!.charge); this.stop(); this.fire(a!, this.here, power, false)
+    if (i._off) { this.stop(); return } if (i.down(a!.name)) return; const power = Math.max(0.12, a!.charge); this.stop(); if (this.still(a!)) this.fire(a!, this.here, power, false)
   }
+  /** Meanwhile it may have been used by code, or what it costs be spent on something else. */
+  private still(a: PlayerAbility) { const { may } = a; if (a.stock > 0 && may === true) return true; this.refuse(a, typeof may === 'string' ? may : ''); return false }
   /** One person alone at the game: only then may time go slower for them. */ private get alone() { const { g } = this; return g.players.filter((x) => !x.bot).length < 2 && !g.net?.enabled }
   /** Is it somebody at this machine? */ get mine() { return this.p.local && !this.p.bot }
   /** The body gathers itself: slower, and in the pose it has for that. */
@@ -188,7 +190,7 @@ export const abilityPlugin: Plugin = {
       const c = give(p, who instanceof Entity ? who : undefined), out = Object.fromEntries(Object.entries(list).map(([n, o]) => [n, c.give(n, o)])); display(g).given(c); return out
     }, { of, wish: (p: Player, skill: number) => { const c = casterOf(p); if (c && !c.now && !g.over) for (const a of c.list.values()) { const w = wish(c, a, against(c), skill); if (w) return { name: a.name, ...w } } } }) as Abilities
     g.aim = (o = {}) => {
-      check(o, 'AimAskOptions', 'g.aim'); const p = o.player ?? g.player; if (g.demo) return Promise.resolve(null); const aim = new Aiming(g, p, o, undefined, 'g.aim'); if (p.bot) return Promise.resolve(aim.begin().ok ? aim.at.clone() : null)
+      check(o, 'AimAskOptions', 'g.aim'); const p = o.player ?? g.player; if (g.demo) return g.wait(2).then(() => null); const aim = new Aiming(g, p, o, undefined, 'g.aim'); if (p.bot) return g.wait(0.7).then(() => aim.begin().ok ? aim.at.clone() : null) // whoever asks in a loop must not go round it for ever within one step
       const c = casterOf(p) ?? give(p); c.stop(); display(g).given(c); return new Promise((done) => { c.ask = { o, done }; c.mark(aim) })
     }
   },
@@ -198,5 +200,5 @@ export const abilityPlugin: Plugin = {
     const lose = (e: Entity) => { for (const c of casters) if (c.who === e && (c.now || c.aim)) c.stop() }; g.on('stun', lose); g.on('blow', (e: Entity, _by: Entity, power: number) => { if (power > 0.25) lose(e) })
   },
   tick(g, dt) { for (const c of casters) { g._casts(c, dt); if (!c.p.bot && g.time - (c.p.data.$fights ?? -9) < 0.05) think(c) /* a script that fights for a person */ } },
-  sceneEnd(g) { for (const c of casters) c.stop(); casters.clear(); display(g).clear() },
+  sceneEnd(g) { for (const c of casters) { c.ask = undefined /* no answer, as with all that waits: a script of this scene must not go on in the next */; c.stop() } casters.clear(); display(g).clear() },
 }

@@ -26,4 +26,5 @@ export class Common {
     if (other) this.group = gpu.device.createBindGroup({ label: 'common', layout: this.layout, entries: [{ binding: 0, resource: { buffer: this.buffer } }, ...pics.flatMap((p, i) => { const { view, sampler } = gpu.picture(p.u.value, p.type); return [{ binding: i * 2 + 1, resource: view }, { binding: i * 2 + 2, resource: sampler }] })] })
     return this.group!
   }
+  /** The scene is over. */ dispose() { this.gpu.pictures.later(this.buffer) }
 }

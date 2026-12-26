@@ -483,6 +483,6 @@ export class Level {
   /** Takes the whole place out of the world. */
   remove() { if (this.gone) return; this.gone = true; for (const m of this.fog) m.remove(0); for (const e of this.solid) e.remove(); for (const d of this.doors) d.remove(); for (const e of this.parked) e.remove(); for (const e of this.veiled) if (e.alive) e.model.visible = true; this.dispose() }
   /** @internal */ gone = false
-  /** @internal */ dispose() { this.g.render.pipeline.air.dust = DUST; this.cutter?.dispose(); if (lit === this) { lit = undefined; this.g.render.gpu.common = undefined } this.stills.dispose(); this.signs?.dispose(); this.glow.dispose(); this.light?.dispose(); if (this.env) { if (PICTURES.envMap.value === this.env) PICTURES.envMap.value = null; this.env.dispose() } }
+  /** @internal */ dispose() { this.g.render.pipeline.air.dust = DUST; this.cutter?.dispose(); if (lit === this) { const { gpu } = this.g.render; lit = undefined; gpu.common?.dispose(); gpu.common = undefined } this.stills.dispose(); this.signs?.dispose(); this.glow.dispose(); this.light?.dispose(); if (this.env) { if (PICTURES.envMap.value === this.env) PICTURES.envMap.value = null; this.env.dispose() } }
 }
 const _v = new Vector3(), _p = new Vector3(), _c = new Color(), _shade = new Color()
