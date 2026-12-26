@@ -37,11 +37,11 @@ export interface MatchOptions {
   who?: (p: Player) => Figure | undefined
   /** Is this player still in? Default: their entity is alive. When one is left (or one team), the round is theirs. Pass false when nobody can be out and only points count. */
   still?: ((p: Player, match: Match) => boolean) | false
-  /** The floor of the arena: whoever leaves it is out, wherever they land, and the game says who pushed them. Default: found by itself, whatever everybody starts on. An entity (which may move and shrink), { at, r } or { at, size: [w, d] }, or false where nobody can fall. */
-  arena?: Entity | MatchArenaOptions | false
+  /** The floor of the arena: whoever leaves it is out, wherever they land, and the game says who pushed them. Default: found by itself, whatever everybody starts on. An entity (which may move and shrink), { at, r } or { at, size: [w, d] }, or false where nobody can fall. With still: false nobody is out: true, or one of these, puts whoever leaves it back where they began, and g.on('fell', (player, by) => …) hears of it. */
+  arena?: boolean | Entity | MatchArenaOptions
   /** What those who are out do meanwhile: 'cloud' drifts over the fight and blows people about, 'ghost' runs among them and spooks, 'bet' guesses the winner for a safe start into the next round. Default 'cloud' with more than two players; false lets them watch. */
   out?: OutKind | false
-  /** First to this many points wins the round, in teams all of them together. Give points with match.point(player). */
+  /** First to this many points wins the round, those of a team together. Give points with match.point(player), take some with match.point(player, -5). They stand beside the names, with the time that is left. */
   points?: number
   /** Longest a round may take, default 75. Then late() runs once; without it the leader on points takes the round, and if nobody leads, a ring of fire closes in until one is left. */
   seconds?: number
@@ -75,7 +75,7 @@ const esc = (s: string) => shown(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '
 
 const CSS = `/*world*/.ui-mt-news{left:50%;transform:translateX(-50%)}/*page*/.ui-mt-news{direction:ltr;position:absolute;bottom:calc(7% + var(--g-bottom,0px));display:flex;align-items:center;gap:calc(9*var(--k));padding:calc(6*var(--k)) calc(18*var(--k)) calc(6*var(--k)) calc(7*var(--k));border-radius:99px;background:#10131bd9;color:#fff;font:800 calc(22*var(--k))/1 var(--g-title,system-ui);white-space:nowrap;pointer-events:none;transition:opacity .25s;animation:ui-mt-up .25s both}.ui-mt-news.ui-up{bottom:auto;top:24%}.ui-mt-news.ui-out{opacity:0}.ui-mt-news i{width:calc(42*var(--k));height:calc(42*var(--k));border-radius:50%;overflow:hidden;background:var(--c)}.ui-mt-news canvas,.ui-mt-news img,.ui-mt-snap canvas{width:100%;height:100%;display:block}.ui-mt-news em{font-style:normal;opacity:.75;font-size:.8em}.ui-mt-news b{color:#ffd95a;margin-left:calc(6*var(--k))}/*world*/.ui-mt-snap{position:absolute;left:0;top:0;width:128px;height:128px;opacity:0;pointer-events:none}/*page*/
 
-.ui-mt-hp{position:absolute;left:1.9em;right:.1em;bottom:-.02em;height:.24em;border-radius:9px;background:#000a;overflow:hidden}.ui-mt-hp i{display:block;height:100%;width:100%;border-radius:9px;background:#7be36a;transition:width .25s}
+.ui-mt-pts{margin-left:.45em;font-variant-numeric:tabular-nums}.ui-mt-pts.ui-lead{color:#ffd95a}.ui-mt-hp{position:absolute;left:1.9em;right:.1em;bottom:-.02em;height:.24em;border-radius:9px;background:#000a;overflow:hidden}.ui-mt-hp i{display:block;height:100%;width:100%;border-radius:9px;background:#7be36a;transition:width .25s}
 .ui-mt-card{direction:ltr;position:absolute;left:0;right:0;top:12%;display:flex;flex-direction:column;align-items:center;gap:calc(9*var(--k));pointer-events:none;text-align:center;animation:ui-mt-pop .22s cubic-bezier(.2,.9,.3,1.1) both}.ui-mt-card.ui-out{transition:opacity .13s,transform .13s;opacity:0;transform:translateY(-14%)}.ui-mt-card p{margin:0;max-width:86%;padding:calc(7*var(--k)) calc(18*var(--k));border-radius:99px;background:#10131bd9;color:#fff;font:700 calc(22*var(--k))/1.15 var(--g-font,system-ui)}.ui-mt-card small{font:800 calc(20*var(--k))/1 var(--g-title,system-ui);letter-spacing:.12em;text-transform:uppercase;color:#fff;text-shadow:0 2px 5px #000c}
 .ui-mt-go{position:absolute;right:calc(18*var(--k) + var(--g-right,0px));bottom:calc(16*var(--k) + var(--g-bottom,0px));padding:calc(8*var(--k)) calc(14*var(--k));border-radius:99px;background:#10131bd9;color:#fff;font:700 calc(17*var(--k))/1 var(--g-font,system-ui);pointer-events:none}/*world*/@keyframes ui-mt-up{from{opacity:0;transform:translate(-50%,60%)}to{opacity:1;transform:translate(-50%,0)}}/*page*/@keyframes ui-mt-in{from{transform:translateY(calc(18*var(--k)));opacity:0}to{transform:none;opacity:1}}@keyframes ui-mt-pop{from{transform:scale(1.7);opacity:0}to{transform:none;opacity:1}}`
 /** Where the names go in a sentence. */ const BY = '\ue000', THEM = '\ue001'
@@ -91,11 +91,11 @@ export class Match {
   /** The floor, its middle and the ring that closes in at the end: arena.at, arena.r, arena.ring. */ readonly arena: Arena
   private got = new Map<Player, number>(); private won = new Map<string, number>(); private kos = new Map<Player, number>(); private spirits = new Map<Player, Spirit>(); private spots = new Map<Player, Place>(); private lucky = new Set<Player>(); private ended: { by?: Player; order?: Player[] } | null = null; private lateAt = -1; private shut = -1; private ins = new Set<Player>(); private two = false; private alone = 0
   constructor(readonly g: Game, readonly o: MatchOptions) {
-    if (o.arena && !(o.arena instanceof Entity)) check(o.arena, 'MatchArenaOptions', 'g.match → arena'); if (o.out && !['cloud', 'ghost', 'bet'].includes(o.out)) fail(`g.match: out is "${o.out}".`, "Use 'cloud', 'ghost', 'bet' or false.")
-    this.arena = new Arena(g, o.arena || undefined); if (o.marks !== false) this.marks = new Marks(g, (p) => !this.heat && (!this.running || this.o.still === false || this.ins.has(p))); if (o.gentle !== false) { this.guests = new Guests(g, () => this.time, o.strikes); g._rein = (p) => { if (this.running && !this.heat && this.strict && this.arena.ring > 1e6) this.guests!.edge(p, this.struck.get(p) ?? -9) } } if (o.replay !== false) g.replay?.keep(4.5); if (this.outs) spiritsReady(g, this.outs); footingOf(g).live = () => this.running // floors and dangers rest between rounds
-    g.update((dt) => this.tick(dt)); g.frame((dt: number) => { for (const s of this.spirits.values()) s.frame(dt); this.marks?.frame(dt, true); this.room(dt); this.seat(); if (this.wounds) this.health() }); g.onEnd(() => { this.told?.remove(); this.put?.remove(); this.marks?.end(); for (const s of this.spirits.values()) s.end() }); g.on('blow', (e: Entity, by?: Entity) => { const p = (e as any)?.player, q = (by as any)?.player; if (p && q) { this.arena.blame(p, q); this.struck.set(p, g.time) } }); g.on('hurt', (e: any, h?: { from?: any; amount: number }) => { const p = e?.player as Player | undefined, q = (h?.from?.player ?? h?.from?.owner?.player) as Player | undefined; if (p && h!.amount > 0 && !this.wounds) { this.wounds = true; this.board() } if (p && q && p !== q && h!.amount > 0) { this.arena.blame(p, q); this.struck.set(p, g.time) } })
+    if (typeof o.arena === 'object' && !(o.arena instanceof Entity)) check(o.arena, 'MatchArenaOptions', 'g.match → arena'); if (o.out && !['cloud', 'ghost', 'bet'].includes(o.out)) fail(`g.match: out is "${o.out}".`, "Use 'cloud', 'ghost', 'bet' or false.")
+    this.arena = new Arena(g, typeof o.arena === 'object' ? o.arena : undefined); if (o.marks !== false) this.marks = new Marks(g, (p) => !this.heat && (!this.running || this.o.still === false || this.ins.has(p))); if (o.gentle !== false) { this.guests = new Guests(g, () => this.time, o.strikes); g._rein = (p) => { if (this.running && !this.heat && this.strict && this.arena.ring > 1e6) this.guests!.edge(p, this.struck.get(p) ?? -9) } } if (o.replay !== false) g.replay?.keep(4.5); if (this.outs) spiritsReady(g, this.outs); footingOf(g).live = () => this.running // floors and dangers rest between rounds
+    g.update((dt) => this.tick(dt)); g.frame((dt: number) => { for (const s of this.spirits.values()) s.frame(dt); this.marks?.frame(dt, true); this.room(dt); this.seat(); if (this.wounds) this.health(); if (this.counts && !this.heat) this.tell() }); g.onEnd(() => { this.told?.remove(); this.put?.remove(); this.marks?.end(); for (const s of this.spirits.values()) s.end() }); g.on('blow', (e: Entity, by?: Entity) => { const p = (e as any)?.player, q = (by as any)?.player; if (p && q) { this.arena.blame(p, q); this.struck.set(p, g.time) } }); g.on('hurt', (e: any, h?: { from?: any; amount: number }) => { const p = e?.player as Player | undefined, q = (h?.from?.player ?? h?.from?.owner?.player) as Player | undefined; if (p && h!.amount > 0 && !this.wounds) { this.wounds = true; this.board() } if (p && q && p !== q && h!.amount > 0) { this.arena.blame(p, q); this.struck.set(p, g.time) } })
     g.on('struck', (e: any, by: string) => { const p = e?.player as Player | undefined; if (p) { this.hurled.set(p, { by, t: g.time }); this.struck.set(p, g.time) } })
-    this.board(); fresh.push(this); g.after(0, () => this.begin())
+    this.board(); fresh.push(this); g._match = this; g.after(0, () => this.begin())
   }
   /** @internal The first round is built as soon as the rest of its scene is there: so it stands complete before anybody sees it, also where all wait for a common start. */
   begin() { if (!this.n) void this.play() }
@@ -117,10 +117,11 @@ export class Match {
   }
   /** Points a player has in this round. */ points(p: Player) { return this.got.get(p) ?? 0 }
   /** What wins a round: their own points, in teams those of all of them. */ private pooled(p: Player) { return this.g.players.reduce((n, q) => n + (this.side(q) === this.side(p) ? this.points(q) : 0), 0) }
+  /** Is it points that decide a round? */ private get counts() { return !!this.o.points || this.o.still === false }
   /** How many this player has knocked out so far. */ knocks(p: Player) { return this.kos.get(p) ?? 0 }
   /** Who last touched this player, if that was a moment ago. */ culprit(p: Player) { return this.arena.culprit(p) }
   /** Everybody who is still in. */ get left(): Player[] { const s = this.o.still; return this.g.players.filter((p) => s === false ? true : s ? s(p, this) : !!p.entity?.alive) }
-  /** Gives a point. */
+  /** Gives a point, or several; fewer than 0 takes them away. */
   point(p: Player, n = 1) { if (!this.running) return; const v = this.points(p) + n; this.got.set(p, v); this.g.emit('point', p, v); if (this.o.points && this.pooled(p) >= this.o.points) this.end(p) }
   /** Ends the round now, by rules of your own: m.end(player), or with everybody by their places, m.end([first, second, third]). Without a player it is a draw. */
   end(by?: Player | Player[]) { if (this.running && !this.ended) this.ended = Array.isArray(by) ? { by: by[0], order: by } : { by } }
@@ -324,10 +325,18 @@ export class Match {
   private health() {
     for (const u of this.g.root.querySelectorAll<HTMLElement>('.ui-mt-hp')) { const p = this.g.players[+u.dataset.p!], l = p ? this.g.players.filter((q) => this.side(q) === this.side(p)).map((q) => q.entity) : []; let hp = 0, most = 0; for (const e of l) if (e) { most += e.maxHp; if (e.alive) hp += Math.max(0, e.hp) } const k = most ? hp / most : 1, i = u.firstElementChild as HTMLElement, w = `${Math.round(k * 100)}%`; if (i.style.width !== w) { i.style.width = w; i.style.background = k < 0.34 ? '#ff4a3d' : '#7be36a' } }
   }
+  /** The points of the round beside the names, whoever leads in gold, and below them the time that is left. */
+  private tell() {
+    const { g, o } = this, l = g.players.map((p) => this.pooled(p)), most = Math.max(...l)
+    for (const u of g.root.querySelectorAll<HTMLElement>('.ui-mt-pts')) { const n = l[+u.dataset.p!] ?? 0, s = num(n); if (u.textContent !== s) u.textContent = s; u.classList.toggle('ui-lead', n > 0 && n === most) }
+    const on = this.running && !!o.seconds && !g.challenge && o.board !== false; if (on === this.clocked || !g.hud) return
+    if (this.clocked = on) g.hud.timer('match_time', { from: o.seconds, value: () => Math.max(0, o.seconds! - this.time) }); else g.hud.remove('match_time')
+  }
+  private clocked = false
   private board() {
     const out = (p: Player) => this.running && !this.ins.has(p) && this.o.still !== false
     if (this.o.board === false || !this.g.hud) return; const seen = new Set<string>(), to = this.o.to ?? 3
-    const chips = this.g.players.filter((p) => { const s = this.side(p); return !seen.has(s) && seen.add(s) }).map((p) => { const w = this.score(p), pips = this.o.rounds || this.o.places ? `<b>${w}</b>` : Array.from({ length: to }, (_, i) => `<i style="display:inline-block;width:.62em;height:.62em;border-radius:50%;margin-left:.22em;background:${i < w ? p.color : 'transparent'};box-shadow:0 0 0 .1em ${p.color}"></i>`).join(''); return `<span class="ui-chip" style="position:relative;margin:0 .55em;--c:${p.color}${this.g.players.every((q) => this.side(q) !== this.side(p) || out(q)) ? ';opacity:.42;text-decoration:line-through' : ''}"><span class="ui-face" data-who="${p.index}"></span>${esc(this.o.team ? this.side(p) : this.call(p))}${pips}${this.wounds ? `<u class="ui-mt-hp" data-p="${p.index}"><i></i></u>` : ''}</span>` })
+    const chips = this.g.players.filter((p) => { const s = this.side(p); return !seen.has(s) && seen.add(s) }).map((p) => { const w = this.score(p), pips = this.o.rounds || this.o.places ? `<b>${w}</b>` : Array.from({ length: to }, (_, i) => `<i style="display:inline-block;width:.62em;height:.62em;border-radius:50%;margin-left:.22em;background:${i < w ? p.color : 'transparent'};box-shadow:0 0 0 .1em ${p.color}"></i>`).join(''); return `<span class="ui-chip" style="position:relative;margin:0 .55em;--c:${p.color}${this.g.players.every((q) => this.side(q) !== this.side(p) || out(q)) ? ';opacity:.42;text-decoration:line-through' : ''}"><span class="ui-face" data-who="${p.index}"></span>${esc(this.o.team ? this.side(p) : this.call(p))}${this.counts ? `<b class="ui-mt-pts" data-p="${p.index}">${num(this.pooled(p))}</b>` : ''}${pips}${this.wounds ? `<u class="ui-mt-hp" data-p="${p.index}"><i></i></u>` : ''}</span>` })
     this.g.hud.html('match', `<div style="display:flex;flex-wrap:wrap;justify-content:center;row-gap:.2em">${chips.join('')}</div>`, { at: 'top' })
   }
 }
@@ -340,13 +349,14 @@ declare module '../game' {
     /** Steps forward and gives everybody in front a blow: g.shove(p.entity, { power: 0.5 }). Gives those it reached. */
     shove(me: Entity, o?: ShoveOptions): Entity[]
     /** @internal Holds back what a player does on a step, whatever they press: at the edge of the floor, for newcomers. */ _rein(p: Player): void
+    /** @internal The match of this scene. */ _match?: Match
   }
 }
 /** Matches whose scene is still being built. */
 const fresh: Match[] = []
 export const matchPlugin: Plugin = {
   name: 'match',
-  sceneStart(g) { fresh.length = 0; g._rein = () => {} }, sceneReady() { for (const m of fresh.splice(0)) m.begin() },
+  sceneStart(g) { fresh.length = 0; g._match = undefined; g._rein = () => {} }, sceneReady() { for (const m of fresh.splice(0)) m.begin() },
   install(g) {
     g._rein = () => {}; g.blow = (who, o) => blow(g, who, o); g.shove = (me, o) => shove(g, me, o)
     g.match = (o) => { check(o, 'MatchOptions', 'g.match'); if (typeof o?.round !== 'function') fail('g.match() needs a round function that puts everybody in place.', "Example: g.match({ to: 3, round: (n, m) => m.place([[-4, 0], [4, 0]], (p, at) => g.creature('panda', { pos: at, control: p, camera: false })) })."); return new Match(g, o) }

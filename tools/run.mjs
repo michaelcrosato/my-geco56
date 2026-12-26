@@ -43,8 +43,10 @@ export const shotsOf = (game) => game.html ? path.join(game.dir, `${game.name}-s
 /** The sheet of a command: where --out says, else beside the others, with the language in its name. */
 export const sheetOf = (game, flags, name) => flags.out ? path.resolve(String(flags.out)) : path.join(shotsOf(game), `${name}${flags.lang ? '-' + flags.lang : ''}.jpg`)
 
-/** Tells why pictures take a while where the processor has to draw them. */
-export const hint = async () => { if ((await browser()).gpu === 'software') console.log('No graphics card was found, so the processor draws: each picture takes seconds and is in low quality. With --quality high it looks as it does for most players, and takes three times as long.') }
+/** Does a script or a test look at anything? Where the processor draws, whatever does not is played unseen (blind.js), which takes a tenth of the time. */
+export const LOOKS = /\.(shot|picture)\s*\(/
+/** Tells why pictures take a while where the processor has to draw them. unseen: nobody has asked for any. */
+export const hint = async (unseen = false) => { if ((await browser()).gpu === 'software') console.log(unseen ? 'No graphics card was found: whatever takes no picture is played unseen, which is quick. --shots lets the processor draw how each ends.' : 'No graphics card was found, so the processor draws: each picture takes seconds and is in low quality. With --quality high it looks as it does for most players, and takes three times as long.') }
 export const typeErrors = (types, max) => { if (!types.length) return; console.log(`${types.length} type error${types.length > 1 ? 's' : ''}${types.length > max ? `, the first ${max}` : ''}:`); for (const e of types.slice(0, max)) console.log(e) }
 /** Checks the types of a game, tells what is wrong as soon as it is known, and keeps new lines from being recorded before all is right: that takes a second for each of them. */
 export const typed = (game, max) => { const types = typecheck(game).then((t) => { typeErrors(t, max); return t }); voices.later = async () => (await types.catch(() => [])).length ? 'the types are right' : undefined; return types }

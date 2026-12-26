@@ -154,6 +154,8 @@ export class MenuBox {
     for (const c of good.reverse()) if (Math.ceil(n / c) < Math.ceil(n / (c - 1)) || c === 1 || o.columns) if (fits(c)) return
     if (short && !grid) { C.remove('ui-tight', 'ui-over', 'ui-big', 'ui-roomy'); box.style.setProperty('--cw', '158'); C.add('geco-strip'); return }
     for (const c of all) if (wide(c) >= 112 && wide(c) < least && fits(c)) return
+    // Groups of a few cards each stand in one row, with their names at the side, before anything has to scroll.
+    const heads = box.querySelectorAll(':scope>.ui-group').length, one = Math.min(250, (room - heads * 40 - gap * (n + heads)) / n); if (heads > 1 && !ui.tall && one >= 150) { C.remove('ui-tight', 'ui-over', 'ui-roomy'); C.add('geco-strip'); C.toggle('ui-big', one >= 230); box.style.setProperty('--cw', one.toFixed(1)); return }
     put(o.columns ?? Math.max(1, ...all.filter((c) => wide(c) >= Math.min(least, 170))), 'over')
   }
   private card(it: LevelItem, o: Show, dear: boolean, shots: Shot[]) {

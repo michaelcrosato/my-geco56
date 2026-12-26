@@ -13,7 +13,7 @@ One draw call.
 ## Kinds
 **Animals** panda pig cat dog bear rabbit frog penguin chick cow fox koala tiger elephant sheep mouse monkey duck owl lion wolf horse deer raccoon squirrel hedgehog turtle giraffe unicorn dinosaur dragon · **small and wet** bee ladybug spider crab fish shark octopus bat · **monsters** slime ghost monster imp golem alien robot · **scary** shade stalker lurker · **things** mushroom cactus pumpkin snowman strawberry carrot egg
 
-Ask for another (zebra, goblin, whale …) and the error gives you its recipe. Each has a natural size; `tall: 2` sets metres. `color` recolours it and the rest follows; `colors: { main, second, belly, accent, eyes, horns }` sets them one by one. `hat`: crown party top wizard cap beanie cowboy viking halo bow flower chef helmet headphones.
+Ask for another (zebra, goblin, whale …) and the error gives you its recipe. Each has a natural size; `tall: 2` sets metres. `color` recolours it and the rest follows; `colors: { main, second, belly, accent, eyes, horns, hat }` sets them one by one. `hat`: crown party top wizard cap beanie cowboy viking halo bow flower chef helmet headphones.
 
 Change anything on a kind, or combine from nothing: `body plan legs feet arms head neck snout nose ears horns antennae tail wings fins spikes tuft eyes eyeCount lids mouth teeth cheeks belly pattern material hat sizes extra`. `plan`: biped quadruped hop fly float swim crawl. `material`: soft smooth fuzzy slimy metal glow stone. `sizes: { head: 1.3, arms: 1.5 }` multiplies parts.
 

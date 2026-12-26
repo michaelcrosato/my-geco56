@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['kart', 'town', 'biomes', 'dungeon']
+        games: ['fluid kart arena@medium', 'fluid starter town@medium']
         mac: ['macos-26']
     env: { GECO_VOICE: 'off', GECO_GPU: card, GECO_ROOM: 'off' }
     steps:
@@ -23,6 +23,7 @@ jobs:
           if [ '${{ matrix.games }}' = pace ]; then for i in 1 2; do node .github/look-pace.mjs . 150; done 2>&1 | tee out/pace.txt; exit 0; fi
           case '${{ matrix.games }}' in others*) node tools/others.mjs $(echo '${{ matrix.games }}' | cut -d' ' -f2-) --out out 2>&1 | tee out/others.txt; exit 0;; esac
           case '${{ matrix.games }}' in resize*) node .github/look-resize.mjs $(echo '${{ matrix.games }}' | cut -d' ' -f2-) 2>&1 | tee out/resize.txt; exit 0;; esac
+          case '${{ matrix.games }}' in fluid*) node .github/look-fluid.mjs $(echo '${{ matrix.games }}' | cut -d' ' -f2-) 2>&1 | tee out/fluid.txt; exit 0;; esac
           case '${{ matrix.games }}' in live*) node .github/look-live.mjs $(echo '${{ matrix.games }}' | cut -d' ' -f2-) 2>&1 | tee out/live.txt; exit 0;; esac
           case '${{ matrix.games }}' in sets*) for e in .; do node .github/look-sets.mjs $e out $(echo '${{ matrix.games }}' | cut -d' ' -f2-) 2>&1 | tee -a out/sets.txt; done; exit 0;; esac
           case '${{ matrix.games }}' in pairs*) for e in $(echo '${{ matrix.games }}' | cut -d' ' -f2-); do (cd old && ./geco shot $e --at 2,9 --quality high --large --out "$GITHUB_WORKSPACE/out/$e-old.jpg") > out/$e-old.txt 2>&1 || true; ./geco shot $e --at 2,9 --quality high --large --out "$PWD/out/$e-new.jpg" > out/$e-new.txt 2>&1 || true; done; exit 0;; esac

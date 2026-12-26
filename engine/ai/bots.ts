@@ -47,6 +47,16 @@ export interface BotOptions {
   strike?: string
   /** Seconds after which that blow is wound up fully. Default 0.55. 0: it strikes at once, when pressed. */
   charge?: number
+  /** Rules of your own, such as tag or hot potato: what a brawler is after just now. (p) => it === p ? { to: others, dash: true } : { from: it.entity }, or null for what it does by itself. It keeps its feet on the floor, jumps over arms and steps out of marks all the same. */
+  wants?: (p: Player) => BotWishOptions | null | undefined
+}
+export interface BotWishOptions {
+  /** Where to: a place, or somebody, who is met on their way. Of a list it chooses one by itself, and stays with them for a while. */
+  to?: Place | Entity[]
+  /** Away from somebody, or from several: the nearest counts most. */
+  from?: Entity | Entity[]
+  /** In a hurry: it dashes as often as it may, where there is floor enough. */
+  dash?: boolean
 }
 type Task = { done: (ok: boolean, why?: string) => void; tick: (dt: number) => void; until: number }
 const _v = new Vector3(), _w = new Vector3()

@@ -2,7 +2,8 @@
 // How well it does all that is its skill: the less there is of it, the later it notices, the worse it judges a distance, and the more it wants what it had better leave alone.
 import { Vector3 } from 'three'
 import type { Entity } from '../core/entity'
-import { clamp, TAU, toVec } from '../core/math'
+import { check } from '../core/errors'
+import { clamp, TAU, toVec, type Place } from '../core/math'
 import type { Telegraph } from '../fx/decals'
 import type { Autopilot, BotOptions } from './bots'
 import { radiusOf } from './body'
@@ -23,7 +24,7 @@ interface Mind {
   age: number; beat: number; foe?: Entity; side: number; think: number; item?: Entity; rest: number; wound: number; want: number; err: number; errT: number
   hop?: { lead: number; miss: boolean; wise: boolean }; hopped: number; seen: Map<object, number>; to?: Vector3; toT: number; roam?: { x: number; z: number; t: number }; fell: number; duck: number; /** Where a leap is to end. */ land?: { x: number; z: number }; dir: { x: number; z: number }; hold: string[]; panic: number
 }
-const _mid = new Vector3(), _w = new Vector3()
+const _mid = new Vector3(), _w = new Vector3(), _to = new Vector3()
 
 export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind>, all: Entity[]) {
   const g = a.g, e = a.e, k = a.skill, i = a.player.input, F = footingOf(g), { x, y, z } = e.pos as Vector3, v = e.vel as Vector3, R = radiusOf(e), now = g.time, has = (n: string) => g.inputs.index.has(n), dice = (p: number) => g.rng.next() < p
@@ -56,10 +57,11 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
   if (now > m.errT) { m.errT = now + g.range(0.5, 1.2); m.err = g.rng.bell() * (1 - k) * 0.75 }
 
   const mid = middle(), wind = F.wind(x, y, z, _w), grip = (e.mover?.grip as number | undefined) ?? 1, slide = 0.24 + (1 - Math.min(1, grip)) * 0.55
+  const wish = o.wants?.(a.player); if (wish) { check(wish, 'BotWishOptions', 'g.bot → wants'); a.player.data.$wish = now }
   /** Goes that way as far as the ground is good, else past what is not. True if it is the straight way. */
   const steer = (dx: number, dz: number, list: string[] = [], hold: string[] = []): boolean => {
     let l = Math.hypot(dx, dz); if (l < 0.05) { go(-wind.x, -wind.z, list, hold); return true } dx = dx / l - wind.x * 0.22; dz = dz / l - wind.z * 0.22; l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const far = 1.7 - 0.5 * (1 - k)
-    for (const t of TURNS) { const s = Math.sin(t), c = Math.cos(t), X = dx * c + dz * s, Z = dz * c - dx * s, nx = x + X * 0.9 + v.x * slide, nz = z + Z * 0.9 + v.z * slide; if (!firm(nx, nz, 0.45) || !firm(x + X * far, z + Z * far, 0.35) || k > 0.25 && hot(nx, nz, 0.4)) continue; go(X, Z, t ? list.filter((n) => n !== 'dash') : list, hold); return !t }
+    for (const t of TURNS) { const s = Math.sin(t), c = Math.cos(t), X = dx * c + dz * s, Z = dz * c - dx * s, nx = x + X * 0.9 + v.x * slide, nz = z + Z * 0.9 + v.z * slide; if (!firm(nx, nz, 0.45) || !firm(x + X * far, z + Z * far, 0.35) || k > 0.25 && (hot(nx, nz, 0.4) || wish && hot(x + X * far, z + Z * far, 0.5) /* whoever is on the way somewhere gives the post of an arm a wide berth */)) continue; go(X, Z, t ? list.filter((n) => n !== 'dash') : list, hold); return !t }
     // Over a gap, if there is ground behind it.
     if (has('jump') && grounded && now - m.hopped > 0.6) for (const t of TURNS) { const s = Math.sin(t), c = Math.cos(t), X = dx * c + dz * s, Z = dz * c - dx * s; if (firm(x + X * 2.7, z + Z * 2.7, 0.8) && firm(x + X * 3.3, z + Z * 3.3, 0.8)) { m.hopped = now; m.land = { x: x + X * 3, z: z + Z * 3 }; go(X, Z, ['jump'], ['jump']); return false } }
     const to = refuge(); go(to.x - x, to.z - z, [], hold); return false
@@ -77,6 +79,20 @@ export function brawl(a: Autopilot, o: BotOptions, dt: number, mem: Partial<Mind
     const key = going && F.floors.map((f: any) => f.at?.([x, y, z])).find(Boolean); if (key && !noticed(key, 0)) { press([]); return } if (going && k < 0.55 && dice((1 - k) * 0.05)) { m.panic = now + 0.22; go(g.range(-1, 1), g.range(-1, 1)); return }
     if (now - m.toT > 0.2) { m.to = refuge(); m.toT = now } const to = m.to!, dx = to.x - x, dz = to.z - z, d = Math.hypot(dx, dz) || 1, gap = d > 1.3 && !firm(x + dx / d * 0.95, z + dz / d * 0.95, 0.1), /* the sharp ones leap from piece to piece: what they fly over stays */ leap = going && !lands && d > 0.9 && (v.x * dx + v.z * dz) / d > (e.speed ?? 5) * 0.7 && dice(0.35 * k) && [2.3, 2.9, 3.5].every((q) => firm(x + dx / d * q, z + dz / d * q, 0.9)), near = foe(R + 1.4)
     m.wound = 0; go(dx - v.x * 0.2 * k, dz - v.z * 0.2 * k /* so as not to run past it */, (gap || leap) && has('jump') && grounded && now - m.hopped > 0.5 ? (m.hopped = now, m.land = leap ? { x: x + dx / d * 2.9, z: z + dz / d * 2.9 } : { x: to.x, z: to.z }, ['jump']) : near && m.rest <= 0 && (blowOf() ?? 'dash') !== 'dash' && dice(0.3 * k) ? strikeNow() : [], has('jump') && now - m.hopped < 0.3 ? ['jump'] : []); return
+  }
+
+  // ---- what the game's own rules ask of it ----
+  if (wish) {
+    const list = Array.isArray(wish.to) && typeof wish.to[0] !== 'number' ? (wish.to as Entity[]).filter((q) => q.alive && q !== e) : undefined, again = m.think <= now; if (again) { m.think = now + g.range(0.7, 1.6); m.side = dice(0.5) ? 1 : -1 }
+    if (list && (again || !m.foe || !list.includes(m.foe))) m.foe = list.map((q) => [e.dist(q) - (q === m.foe ? 1.5 : 0) + manners(q, e, k, m.age, now), q] as const).sort((p, q) => p[0] - q[0])[0]?.[1]; if (list && m.foe) hunted.set(m.foe, { by: e, t: now })
+    const to = (list ? list.length ? m.foe : undefined : wish.to) as Place | undefined; let gx = 0, gz = 0, far = Infinity; const off = Math.hypot(x - mid.x, z - mid.z)
+    if (to) { const T = to as Partial<Entity>, d = toVec(to, _to).distanceTo(e.pos), soon = T.vel ? Math.min(0.7, d / 9) * k : 0; gx = _to.x + (T.vel?.x ?? 0) * soon - x; gz = _to.z + (T.vel?.z ?? 0) * soon - z; const l = Math.hypot(gx, gz) || 1; gx /= l; gz /= l; far = d }
+    for (const q of [wish.from ?? []].flat()) { const X = x - q.pos.x, Z = z - q.pos.z, d = Math.hypot(X, Z) || 0.1, s = Math.min(4, 9 / (d * d)); gx += X / d * s; gz += Z / d * s; if (!to) far = Math.min(far, d) }
+    if (!to && far > 6.5) { roam(); return }
+    // Driven to the edge it runs along it, and back inside.
+    if (!to && off > 2 && !firm(x + (x - mid.x) / off * 2.4, z + (z - mid.z) / off * 2.4, 0.3)) { const s = Math.hypot(gx, gz); gx += ((mid.x - x) * 0.8 - (z - mid.z) * m.side) / off * s; gz += ((mid.z - z) * 0.8 + (x - mid.x) * m.side) / off * s }
+    const l = Math.hypot(gx, gz) || 1, long = 3.4 + 1.2 * k, room = (r: number) => firm(x + gx / l * r, z + gz / l * r, 0.3), quick = wish.dash && has('dash') && grounded && m.rest <= 0 && (to ? far > R + 0.8 : far < 3) && room(long) && room(long * 0.55) && dice(0.2 + 0.7 * k)
+    if (quick) m.rest = 2.4 - k + g.range(0, 0.8); steer(gx, gz, quick ? ['dash'] : []); return
   }
 
   // ---- whom, and what ----

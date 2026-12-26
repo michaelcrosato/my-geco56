@@ -101,11 +101,11 @@ export function hubOf(o: HubOptions, a: About): HubTable {
   check(o, 'HubOptions', 'game({ hub })'); const kind = o.type ?? 'Game', game = kind === 'Game'
   if (game === SHOWN.includes(o.genre)) fail(`hub.genre is '${o.genre}'.`, game ? `For a game one of: ${GENRES.filter((g) => !SHOWN.includes(g)).join(', ')}.` : `For a tech demo or a tool one of: ${SHOWN.join(', ')}.`)
   const notes: string[] = [], ways: HubWay[] = []; for (const e of o.play ?? (game ? ['parallel'] : [])) { const w = wayOf(e, a); if (ways.some((x) => x.where === w.where && x.how === w.how)) fail(`hub.play names '${w.where}${w.how ? ` ${w.how}` : ''}' twice.`, `Once, for all it can be: '${named(w)}'.`); ways.push(w) }
-  // Little games of their own come by themselves; the hub deals moments three at a time, and wants five to choose from.
+  // Little games of their own come by themselves; the hub deals moments three at a time, and wants five to choose from. One longer challenge will do as well: then a few moments simply stay at home.
   const dares = a.challenges.filter(alone), moments = dares.filter((c) => c.size === 'moment').length, longer = dares.length - moments
   if (ways.some((w) => w.where === 'moments') && !dares.length) fail("hub.play names 'moments', but the game has no challenges.", 'Add them, and leave the entry out: it comes by itself. ./geco docs challenges')
   if (game && (moments >= 5 || longer) && !ways.some((w) => w.where === 'moments')) ways.push({ where: 'moments', seats: [1, 4], online: true, word: 'moments' })
-  if (game && moments && moments < 5) notes.push(`52in1 deals moments only from games with at least five, and this one has ${moments}.\n  Fix: Add ${5 - moments} more challenges of 3 to 15 seconds, each with something else to do.`)
+  if (game && moments && moments < 5 && !longer) notes.push(`52in1 deals moments only from games with at least five, and this one has ${moments}.\n  Fix: Add ${5 - moments} more challenges of 3 to 15 seconds, each with something else to do.`)
   const online = ways.filter((w) => w.online); if (!game && online.length) fail(`hub.play is ${JSON.stringify(o.play)}, but hub.type is '${kind}'.`, 'Only games are played in sessions: leave play out, or type.')
   for (const [k, r] of [['', o], ...Object.entries(o.rounds ?? {})] as [string, HubRoundOptions][]) {
     const at = k ? `rounds.${k}` : ''; if (k && !online.some((w) => w.word === k)) fail(`hub.rounds has '${k}', but hub.play has no such way.`, `Ways: ${online.map((w) => `'${named(w)}'`).join(', ') || 'none'}.`); if (k) check(r, 'HubRoundOptions', `game({ hub }).${at}`)

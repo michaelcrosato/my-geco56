@@ -87,7 +87,7 @@ const BASE = /* css */`
 /* ---- buttons ---- */
 .ui-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:10u;min-height:46u;padding:0 22u;font:var(--btn,700) 17t/1 var(--g-font);color:var(--g-ink);white-space:nowrap;border-radius:var(--g-round);isolation:isolate;transition:transform .18s var(--spring),background-color .14s,color .14s,box-shadow .18s,opacity .14s,filter .14s}
 .ui-btn .ui-ic{font-size:1.15em}
-.ui-btn small{font:600 max(var(--g-min),.62em)/1 var(--g-font);letter-spacing:0;text-transform:none;opacity:.8;margin-left:.8em}
+.ui-btn small{font:700 max(var(--g-min),.62em)/1 var(--g-font);letter-spacing:0;text-transform:none;opacity:.95;margin-left:.8em}
 .ui-btn.ui-main{font-size:23t;min-height:62u;min-width:230u;padding:0 34u}
 .ui-btn.ui-minor{font-size:15t;min-height:42u;padding:0 16u}
 .ui-btn:active{transform:scale(.96)}
@@ -392,6 +392,7 @@ const BASE = /* css */`
 .ui-root.ui-covered .ui-board,.ui-open .ui-hud.ui-away>.ui-board{opacity:0;visibility:hidden}
 .ui-at{position:absolute;display:flex;flex-direction:column;gap:7u;width:max-content;max-width:var(--mw,100%)}
 .ui-at>*{flex:none}
+.ui-whose::before{content:attr(data-who);max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:.22em .6em .26em;border-radius:99px;background:rgba(var(--g-shade),.55);box-shadow:inset 0 0 0 2u var(--own);color:#fff;font:700 max(var(--g-min),13t)/1 var(--g-font)}
 .ui-at-tl{left:var(--l);top:var(--t);align-items:flex-start}.ui-at-tr{right:var(--r);top:var(--t);align-items:flex-end}
 .ui-at-t{left:0;right:0;margin:auto;top:var(--t);align-items:center}
 .ui-at-l{left:var(--l);top:0;bottom:0;margin:auto;height:max-content;align-items:flex-start}.ui-at-r{right:var(--r);top:0;bottom:0;margin:auto;height:max-content;align-items:flex-end}

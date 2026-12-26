@@ -2,7 +2,7 @@
 // reached, sounds that nobody hears, things that appear a moment late, goals without a way to them, what is offered and does nothing. critic.mjs makes sentences of it.
 (() => {
   const G = () => window.__geco.g, r1 = (n) => +n.toFixed(1), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), called = (e) => e.name || e.modelName || [...e.tags][0] || e.label
-  const found = { sounds: new Map(), late: new Map(), asked: new Set(), options: new Set(), words: new Map(), goals: new Map(), ears: new Set(), strange: new Map() }
+  const found = { sounds: new Map(), late: new Map(), asked: new Set(), options: new Set(), words: new Map(), goals: new Map(), ears: new Set(), strange: new Map(), drawn: new Map() }
 
   // ---- sounds ----
   /** How loud a recording is at its loudest, and how many seconds of silence come before it. swells: it grows, as a howl does, and nobody misses its beginning. */
@@ -38,6 +38,23 @@
     if (it) found.goals.set(q.text, { of: [...it.tags].find((t) => t.length > 3 && words.includes(t.toLowerCase())), who: called(it), far: Math.round(it.dist(h)) })
   }
 
+  // ---- drawing that plays ----
+  /**
+   * Where several machines play one world, each draws at moments of its own: where a thing is, how it turns, how fast it goes and the dice must not change in g.frame. They are looked at before and
+   * after a picture; whatever has changed is watched from then on, so that the next picture tells the line that did it. A title is on one machine only, and may do as it likes.
+   */
+  const drawing = (g) => {
+    if (!g.config.players?.online && !g.config.hub?.play?.some((w) => w.startsWith('shared-world'))) return
+    const PARTS = { pos: ['x', 'y', 'z'], vel: ['x', 'y', 'z'], quat: ['_x', '_y', '_z', '_w'] }, watched = new WeakSet(), read = (e) => Object.entries(PARTS).map(([k, l]) => l.map((a) => e[k][a])); let now = false, n = 0
+    const note = (what, who = '') => { const k = `${what} ${who}`; if (found.drawn.size < 12 && !found.drawn.has(k)) found.drawn.set(k, { what, who, stack: new Error().stack }) }
+    const watch = (e, k) => { const v = e[k]; if (watched.has(v)) return; watched.add(v); for (const a of PARTS[k]) { let x = v[a]; Object.defineProperty(v, a, { get: () => x, set: (y) => { if (now && y !== x) note(k, called(e)); x = y }, configurable: true, enumerable: true }) } }
+    const frame = g._frame.bind(g), next = g.rng.next; g.rng.next = () => { if (now) note('dice'); return next() }
+    g._frame = (...a) => {
+      const was = g.sceneName !== 'title' && found.drawn.size < 12 && n++ % 5 === 0 ? g.entities.map((e) => [e, read(e)]) : []; now = g.sceneName !== 'title'; try { frame(...a) } finally { now = false }
+      for (const [e, old] of was) read(e).forEach((l, i) => { if (l.some((x, j) => x !== old[i][j])) watch(e, Object.keys(PARTS)[i]) })
+    }
+  }
+
   // ---- in another language ----
   /** Texts as they stand on the screen: without what nobody sees, cut where a button or an icon stands in them. */
   const bare = (s) => s.replace(/[\u2060\u2066-\u2069]/g, '').replace(/\*/g, '').replace(/\[\w+\]|:\w+:|\n/g, '\0').replace(/[ \u00a0\t]+/g, ' ').trim(), painted = new Set(), letters = (s) => s.replace(/[\p{P}·]+/gu, '') /* a sign may be left out where a text stands alone */; let named
@@ -61,7 +78,7 @@
   }
 
   window.__gecoCritic = () => {
-    const g = G(); if (g.$judged) return; g.$judged = true; listen(g); paint(); let n = 0; const tick = g._tick.bind(g)
+    const g = G(); if (g.$judged) return; g.$judged = true; listen(g); paint(); drawing(g); let n = 0; const tick = g._tick.bind(g)
     g._tick = async () => { await tick(); if (++n % 12) return; lately(g); if (n % 60 === 0) { quest(g); hears(g); strangers() } }
     // Who asks for an action, and for a choice of the menu? The engine's own parts count as well.
     const I = Object.getPrototypeOf(g.player.input), bit = I.bit; I.bit = function (name, where) { if (where !== 'set') found.asked.add(name); return bit.call(this, name, where) }
@@ -72,7 +89,7 @@
     const g = G(); if (!g.$judged) return null; lately(g); hears(g); strangers(); const S = g.ui?.shell?.o
     return {
       sounds: [...found.sounds].map(([name, { def, ...x }]) => ({ name, ...x, loops: !!def?.loops, takes: (def?.takes ?? []).map((t) => ({ key: t.key, ...measure(t) })).filter((t) => t.top !== undefined) })), late: [...found.late.values()], goals: [...found.goals].map(([text, x]) => ({ text, ...x })),
-      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], ears: [...found.ears], words: [...found.words.values()], strange: [...found.strange.values()],
+      actions: g.inputs.actions.map((a) => a.name).filter((a) => !found.asked.has(a)), options: Object.keys(S?.options ?? {}).filter((k) => !found.options.has(k)), picks: Object.keys(S?.picks ?? {}), numbers: g.dev?.unread ?? [], ears: [...found.ears], words: [...found.words.values()], strange: [...found.strange.values()], drawn: [...found.drawn.values()],
     }
   }
 
