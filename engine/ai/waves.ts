@@ -100,7 +100,7 @@ export class Waves {
   /** Waves in all. Infinity for endless ones. */ get total() { return this.o.endless ? Infinity : this.list.length }
   /** Enemies of this wave that are alive or still to come. */ get left() { return this.alive.length + this.todo.length }
   /** Seconds until the next wave, while it is calm. */ get calm() { return this.phase === 'calm' ? Math.max(0, this.wait) : 0 }
-  /** Sends the next wave at once. */ next() { if (this.phase === 'calm') this.wait = 0; else if (this.phase === 'coming') this.begin() }
+  /** Sends the next wave at once. */ next() { if (this.phase === 'calm') this.wait = 0; else if (this.phase === 'coming' && this.n < this.total) this.begin() }
   /** Ends it. Those who are there stay. */ stop() { this.phase = 'stop'; this.off(); gone(this.ai, this) }
   private begin() {
     const w = this.list[this.n % this.list.length]; this.round = Math.floor(this.n / this.list.length); this.n++; this.phase = 'coming'; this.cleared = false
@@ -109,10 +109,10 @@ export class Waves {
   }
   private tick(dt: number) {
     if (this.alive.some((e) => !e.alive)) this.alive = this.alive.filter((e) => e.alive); this.wait -= dt
+    if (!this.cleared && !this.todo.length && !this.alive.length) { this.cleared = true; this.ai.g.emit('wave_clear', this.n); if (this.o.onClear) guard('g.waves onClear', () => this.o.onClear!(this.n)) } // with left: 2 the last two may fall while it is calm
     if (this.phase === 'calm') { if (this.wait <= 0) this.begin(); return }
     const w = this.list[(this.n - 1) % this.list.length]
     if (this.todo.length) { if (this.wait <= 0 && this.alive.length < (this.o.most ?? 14)) { const t = this.todo.shift()!; if (this.inGroup <= 0) { this.at = this.doors.next(); this.inGroup = t.group } this.inGroup--; this.make(t.name, this.at!); this.wait = this.inGroup > 0 ? 0.08 : w.every ?? 0.6 } return }
-    if (!this.cleared && !this.alive.length) { this.cleared = true; this.ai.g.emit('wave_clear', this.n); if (this.o.onClear) guard('g.waves onClear', () => this.o.onClear!(this.n)) }
     const last = !this.o.endless && this.n >= this.list.length; if (last ? this.alive.length : this.alive.length > (this.o.left ?? 0)) return
     if (last) { this.done = true; this.stop(); this.ai.g.emit('waves_done'); if (this.o.onDone) guard('g.waves onDone', () => this.o.onDone!()) } else { this.phase = 'calm'; this.wait = this.list[this.n % this.list.length].delay ?? 4 }
   }
