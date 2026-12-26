@@ -65,7 +65,7 @@ game({ title: 'Couch', controls: ['jump'], players: { min: 1, max: 4, bots: true
   g.camera.follow(g.all('ball'), 'group')
 } })
 ```
-The lobby hands out controllers, halves of the keyboard (J joins) and of a touch screen (tap a free seat). With `split: true` everyone has their own view, `p.camera`. `g.input` is only the first player's.
+The lobby hands out controllers, halves of the keyboard (J joins) and of a touch screen (tap a free seat). From a menu of your own: `await g.ui.seats()`. With `split: true` everyone has their own view, `p.camera`. `g.input` is only the first player's.
 
 ## Touch buttons
 
@@ -83,4 +83,4 @@ Five buttons stand round the thumb, two above the stick; the rest opens behind *
 
 - Walk by `dir`, not `move`.
 - Do not listen to `keydown` or `pointerdown` yourself: bots go unheard.
-- Your own overlay: `const close = g.ui.nav.over(element)` lets every device use its buttons (`docs menus`). `controls: false`: no listeners at all; the tools then press real keys (`docs testing`).
+- Your own HTML menus: `g.ui.screen(html, { do })` lets every device use their buttons. `controls: false`: no listeners at all. Both: page `html`.

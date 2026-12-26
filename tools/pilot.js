@@ -54,7 +54,7 @@
       for (;;) {
         if (this.busy) { await new Promise((r) => { this.wake = r }); await soon(); continue } if (this.naps) { await sleep(5); continue }
         await this.beat(); if (this.busy) continue; const g = G(), l = g.ui?.talk?.now, top = g.ui?.nav?.top, asks = l?.box.classList.contains('ui-asks')
-        if (l && !asks) { if (++shut > 40) { shut = 0; l.read() } } else if (asks || (g.paused && top)) { if (++shut > 120) throw new Error(`${asks ? `The question "${l.box.querySelector('.ui-words')?.textContent.trim()}"` : 'A menu'} is open, and the script waits for it to be answered. Start it without await, then answer: ${asks ? 'await t.read(0)' : "await t.click('…')"}.`) } else shut = 0
+        if (l && !asks) { if (++shut > 40) { shut = 0; l.read() } } else if (!window.__gecoMonkey?.on /* random play finds its own way out */ && (asks || (g.paused && top))) { if (++shut > 120) throw new Error(`${asks ? `The question "${l.box.querySelector('.ui-words')?.textContent.trim()}"` : 'A menu'} is open, and the script waits for it to be answered. Start it without await, then answer: ${asks ? 'await t.read(0)' : "await t.click('…')"}.`) } else shut = 0
       }
     }
     /** Lets some seconds of game time pass. */
@@ -202,6 +202,12 @@
       if (/undefined|NaN|\[object|null\b/.test(x.t)) out.push(`The screen says "${x.t}".|A value shown to the player is missing or wrong.`)
       if (!x.r.cut && (x.r.right > W + 4 || x.r.left < -4 || x.r.bottom > H + 4 || x.r.top < -4)) { if (!x.e.closest('[data-off]')) out.push(`The text "${x.t}" runs off the screen.|Use a shorter text, or place it with g.hud, which keeps clear of the edges.`) }
       if (tall(x.e) < (W < 1000 ? 10.2 : 11.2) && !x.e.closest('[data-touch]')) out.push(`The text "${x.t}" is only ${tall(x.e).toFixed(1)} px high.|Players will not be able to read it; use the hud's own sizes.`)
+    }
+    // A button of the game's own that is cut off by the edge together with what it stands in. Whatever slides in from beside the screen is moved with a transform.
+    for (const { e, text, ours } of window.__gecoHands?.pressable?.() ?? []) {
+      if (ours || e.closest('[data-off],[data-world],[data-touch]')) continue; const r = e.getBoundingClientRect(), inside = (r) => Math.max(0, Math.min(r.right, W) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, H) - Math.max(r.top, 0)) / Math.max(1, r.width * r.height); if (inside(r) > 0.5) continue
+      let cut = inside(r) > 0.05, slides = false; for (let p = e; p && p !== g.root && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p), k = p === e ? 0 : inside(p.getBoundingClientRect()); if (c.transform !== 'none' || c.translate !== 'none' || /auto|scroll/.test(c.overflowX + c.overflowY)) slides = true; if (k > 0.1 && k < 0.98) cut = true }
+      if (cut && !slides) out.push(`The button "${text}" lies outside of the screen.|Let its line wrap (flex-wrap: wrap), make the others narrower, or place it from the other edge.`)
     }
     const top = g.ui?.nav?.top, sheet = top && !top.loose ? top.el : null // what is open covers what lies behind it
     for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) { const a = leaves[i], b = leaves[j]; if (sheet && sheet.contains(a.e) !== sheet.contains(b.e) || a.e.contains(b.e) || b.e.contains(a.e) || a.e.parentElement === b.e.parentElement && [a, b].every((x) => getComputedStyle(x.e).display === 'inline') /* words that flow on over several lines */ || a.e.closest('[data-world]') || b.e.closest('[data-world]')) continue; const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top); if (w > 6 && h > 5 && w * h > 0.25 * Math.min(a.r.width * a.r.height, b.r.width * b.r.height)) { const za = a.e.closest('[data-layer]'), zb = b.e.closest('[data-layer]'); if (za === zb) out.push(`The texts "${a.t}" and "${b.t}" lie on top of each other.|Give them different places (at: 'top-left', …) or let g.hud stack them.`) } }

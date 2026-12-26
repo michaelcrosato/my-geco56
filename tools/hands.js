@@ -77,7 +77,7 @@
     /** Moves over the screen to x, y within some seconds. */
     async to(x, y, seconds = 0.2) { const from = fingers.get(this.id), [X, Y] = spot(x, y, 'to'), n = Math.max(1, Math.round(seconds * 20)); if (!from) bad('This finger has left the screen.', 'const f = await t.touch(0.2, 0.8, true) puts one there.'); for (let i = 1; i <= n; i++) { fingers.set(this.id, [from[0] + (X - from[0]) * i / n, from[1] + (Y - from[1]) * i / n]); await hand('touch', 'touchMove', points()); await run(Math.max(STEP, seconds / n)) } }
     /** Leaves the screen. */
-    async up() { if (fingers.delete(this.id)) await hand('touch', fingers.size ? 'touchMove' : 'touchEnd', points()); await seenIt() }
+    async up() { const at = fingers.get(this.id); if (at) { fingers.delete(this.id); await hand('touch', 'touchEnd', [{ id: this.id, x: at[0], y: at[1] }]) /* named: one that is only left out of the next list stays down */ } await seenIt() }
   }
   /** A finger touches the screen, for some seconds or (true) until it is taken away. */
   async function touch(t, x, y, hold = 3 * STEP) {
@@ -122,5 +122,5 @@
     }
     if (way) await key(way, false); await thumb?.up(); return costs
   }
-  window.__gecoHands = { Pad, Finger, plug, pads, key, mouse, wheel, touch, drag, spot, pressable, press, hit, said, mash, /** Everything is let go. */ async free() { for (const c of [...down]) await key(c, false); fingers.clear() } }
+  window.__gecoHands = { Pad, Finger, plug, pads, key, mouse, wheel, touch, drag, spot, pressable, press, hit, said, mash, /** Everything is let go. */ async free() { for (const c of [...down]) await key(c, false); if (fingers.size) { fingers.clear(); await hand('touch', 'touchEnd', []) } } }
 })()

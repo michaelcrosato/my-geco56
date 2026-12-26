@@ -163,6 +163,13 @@ export interface EndOptions {
   next?: { label?: string; scene?: string; params?: any } | false
   /** Seconds until the panel comes, so the last moment can be seen. Default 1.2. */
   delay?: number
+  /** Replaces the panel by a screen of your own, when it would have come: done: (r) => myEnd(r). Stars and records are kept all the same, r.records says what became of them. In a clip or a challenge it does not run. */
+  done?: (r: EndResult) => unknown
+}
+/** What an end screen of a game's own has to know. */
+export interface EndResult {
+  won: boolean
+  /** Those of best: what it was this time, the best there is now, and whether the one before was beaten. */ records: { name: string; value: number; best: number; fresh: boolean }[]
 }
 /** An entry on the title screen, for other parts of the engine and for your own. */
 export interface TitleItem { id: string; label: string; icon?: string; run: () => void; /** Small words beside the label. */ note?: string; /** Lower comes first. Play is 0, How to play 50. */ order?: number }
@@ -548,7 +555,7 @@ export class Shell {
     const I = g.inputs, icons: Record<string, string> = { sensitivity: 'sensitivity', invert: 'invert', rumble: 'vibrate', touchSize: 'zoom', lefty: 'hand', assist: 'crosshair', signs: 'gamepad', light: 'lightbulb', triggers: 'gauge', motion: 'move' }
     const qualities: Word[] = ['auto', 'low', 'medium', 'high', 'ultra'], sizes: [number, Word][] = [[0.88, 'small'], [1, 'normal'], [1.2, 'large'], [1.4, 'huge']]
     const own: Record<typeof PAGES[number], () => (Row | false)[]> = {
-      game: () => [...languages().length ? [{ icon: 'globe', label: w('language'), pick: languages().map((id) => ({ id, label: languageName(id) })), get: () => t.lang, set: (v: string) => ui.language(v) }] : [], ...this.rules()],
+      game: () => [...t.langs.length ? [{ icon: 'globe', label: w('language'), pick: t.langs, get: () => t.lang, set: (v: string) => ui.language(v) }] : [], ...this.rules()],
       sound: () => [{ icon: 'sound', label: w('all'), ...part('volume') }, (!!g.assets.names('music').length || !!g.config.music || !!(g as any).audio?.music?.used) && { icon: 'music', label: w('music'), ...part('music') }, { icon: 'bell', label: w('effects'), ...part('effects') }, !!g.assets.names('voice').length && { icon: 'chat', label: w('voices'), ...part('voices') }, { icon: 'text', label: w('captions'), toggle: g.render.lookName === 'horror', get: () => P.captions, set: (v) => { P.captions = v } }],
       controls: () => [...I.options().map((o): Row => ({ icon: icons[o.id] ?? 'gamepad', label: o.label, get: () => I.settings[o.id], set: (v) => { (P as any)[o.id] = v }, ...(o.choices ? { pick: o.choices } : o.min !== undefined ? { slide: [1, o.min, o.max!, o.step!] } : { toggle: false }), ...(o.id === 'motion' ? { format: (n: number) => n ? `${n}×` : w('off') } : {}) })), ...I.devices.extras.rows(g.player), !!I.actions.length && ui.nav.hand !== 'touch' && { icon: 'keyboard', label: w('keys'), run: () => this.rebind() }],
       picture: () => [{ icon: 'quality', label: w('quality'), pick: qualities.map((q) => ({ id: q, label: w(q) })), get: () => P.quality, set: (v) => { P.quality = v } }, { icon: 'sun', label: w('brightness'), slide: [0, -1, 1, 0.1], get: () => P.brightness, set: (v: number) => { P.brightness = v } }, g.render.gpu.card.glow && { icon: 'sun', label: 'HDR', toggle: true, get: () => P.hdr, set: (v) => { P.hdr = v } }, { icon: 'shake', label: w('shake'), ...part('shake') },
@@ -559,7 +566,7 @@ export class Shell {
   }
 
   /** The languages of the game, each by its own name. */
-  private get speaks() { return languageName(t.lang) } private tongues() { const all = languages().map((id) => ({ id, label: languageName(id) })); this.choices(this.word('language'), all, t.lang, (i) => this.ui.language(all[i].id)) }
+  private get speaks() { return languageName(t.lang) } private tongues() { const all = t.langs; this.choices(this.word('language'), all, t.lang, (i) => this.ui.language(all[i].id)) }
   howto() {
     const { ui } = this, s = this.sheet(this.word('how'), '', { wide: true, cls: 'ui-howto' }); howto(this, s.body)()
     this.redo = { el: s.el, hand: ui.nav.hand, fn: () => { s.close(); this.howto() } }; return s
@@ -627,7 +634,7 @@ export class Shell {
     // Who has turned numbers or cheated sees what came of it, but nothing of that is a record.
     this.counts = !g.dev.touched; const { level, mode } = this.run, id = level && this.name(level, mode); if (won && id && this.counts) { const was = g.save.$won?.[id]?.stars ?? 0; g.save.$won = { ...g.save.$won, [id]: { stars: Math.max(was, o.stars ?? 0) } } }
     this.keep(won, o.best ?? {})
-    const down = won ? undefined : fallen(g); if (down?.by?.name && o.by === undefined) o = { ...o, by: down.by as { name?: string } }; g.after(o.delay ?? (down ? 2.6 : 1.2), () => this.showEnd(won, o))
+    const down = won ? undefined : fallen(g); if (down?.by?.name && o.by === undefined) o = { ...o, by: down.by as { name?: string } }; g.after(o.delay ?? (down ? 2.6 : 1.2), () => o.done ? guard(`g.${won ? 'win' : 'lose'}({ done })`, () => o.done!({ won, records: this.marks.map((m) => ({ name: shown(m.name), value: m.value, best: m.now, fresh: m.fresh })) })) : this.showEnd(won, o))
   }
   /** Under which name the records of what is being played are kept. */
   private get place() { const { level, mode } = this.run; return level ? this.name(level, mode) : mode ? `mode:${mode.id}` : 'game' }
@@ -708,8 +715,11 @@ export class Shell {
     for (const s of [...ui.el.querySelectorAll('.ui-screen,.ui-talk')]) s.remove()
     this.home = this.homeLayer = undefined; this.motes = undefined; this.burst = undefined; this.paused = undefined; this.ends = undefined; this.aside = -1; this.fx = []; this.redo = undefined; for (const r of this.g.render.rigs) r.three.clearViewOffset(); this.eye = undefined; ui.gate()
   }
-  /** @internal The words of the title step back while something lies over them. */
-  under() { const { layers } = this.ui.nav, h = this.homeLayer; this.home?.classList.toggle('ui-under', !!h && layers.includes(h) && layers.at(-1) !== h) }
+  /** @internal The words of the title step back while something lies over them, and screens of the game's own lie below ours that came after them. */
+  under() {
+    const { layers } = this.ui.nav, h = this.homeLayer; this.home?.classList.toggle('ui-under', !!h && layers.includes(h) && layers.at(-1) !== h)
+    layers.forEach((l, i) => { if (l.any) l.el.classList.toggle('ui-below', layers.slice(i + 1).some((x) => !x.any)) })
+  }
   /** @internal Writes every open screen anew, in the words of now. */
   redraw() { for (const l of [...this.ui.nav.layers]) l.redraw?.(); this.repaint(); this.hints() }
   /** Builds the title anew, below what lies over it. */

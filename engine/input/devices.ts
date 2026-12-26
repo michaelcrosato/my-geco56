@@ -74,7 +74,7 @@ const LETS_IN = { left: HALF.left, right: ['Enter', 'ShiftRight', 'Numpad0', 'Nu
 /** Reads keyboard, mouse, controllers and touch, and turns them into input frames. */
 export class Devices {
   /** The engine has a title and a pause menu. Without them (menu: false) Escape, P, Start and the back button of a phone are the game's, which only hears who pressed them: g.on('pause'). */ readonly engineMenus: boolean
-  /** controls: false: the game reads its devices itself, and the engine listens only while a screen of its own is open. */ readonly apart: boolean; readonly ears = new Ears()
+  /** controls: false: the game reads its devices itself, and the engine listens only while a screen of its own is open or a clip runs. */ readonly apart: boolean; readonly ears = new Ears()
   readonly canvas: HTMLElement; readonly keys: Keyboard; readonly pads: Pads; /** What some controllers have beyond buttons. */ readonly extras: Extras; readonly touch: Touch; /** The controls of a second person at the same screen. */ readonly touch2: Touch; readonly view: View; readonly menus: Menus
   /** Where the game is on the page. */ box = { left: 0, top: 0, width: 1, height: 1 }
   /** The actions, in the order of the touch buttons. */ order: Action[] = []
@@ -104,7 +104,7 @@ export class Devices {
   }
   /** @internal Nothing that somebody does counts any more: 52in1 shows its results. */ hush() { this.deaf = true; this.heed(); this.extras.drop(); this.g.root.inert = true } private deaf = false
   /** Listens to the page, or no longer. */
-  heed() { const on = !this.deaf && (!this.apart || this.menus.open || this.joiners.length > 0); if (on === this.ears.on) return; this.ears.set(on); if (!on) { this.keys.on.release(); this.keys.unlock(); this.touch.release(); this.touch2.release() } }
+  heed() { const on = !this.deaf && (!this.apart || this.menus.open || this.joiners.length > 0 || !!this.g.attract?.now /* a controller ends a clip */); if (on === this.ears.on) return; this.ears.set(on); if (!on) { this.keys.on.release(); this.keys.unlock(); this.touch.release(); this.touch2.release() } }
   private trap() { if (this.engineMenus && this.first === 'touch' && !Object.keys(this.g.tool).length && !this.g.hub.mode /* there the page around it goes back */) try { history.pushState({ geco: 1 }, ''); this.trapped = true } catch { /* not in this frame */ } }
   private measure() {
     const r = this.g.root.getBoundingClientRect(); this.box = { left: r.left, top: r.top, width: r.width || innerWidth, height: r.height || innerHeight }; this.boxAge = 0
