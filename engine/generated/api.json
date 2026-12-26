@@ -12561,6 +12561,11 @@
      "doc": "Smooths edges in the finished picture as well."
     },
     {
+     "name": "swarm",
+     "sig": "swarm: number",
+     "doc": "Small bits of effects and weather that the card moves by itself (fx/swarm.ts), at most so many. 0: a tenth of them, by the processor."
+    },
+    {
      "name": "swell",
      "sig": "swell: [number, number]",
      "doc": "Waves that the card works out by itself (world/swell.ts): points along a side of a square of them, and how many squares. 0: painted ripples."
@@ -24027,6 +24032,11 @@
      "optional": true,
      "doc": "Small solid pieces instead of a picture: rock splinter metal glass ice gem coin leaf petal feather paper shell bone."
     },
+    "swarm": {
+     "type": "SwarmName | SpriteName | (string & {})",
+     "optional": true,
+     "doc": "Small bits by the hundred or the thousand, moved by the graphics card: they bounce off, lie on or burst on whatever is seen. Kinds, each with a way of its own: spark drop rain dust shard snow leaf petal paper, or any sprite. Weak devices show a tenth of them, a little larger."
+    },
     "decal": {
      "type": "DecalName",
      "optional": true,
@@ -24185,7 +24195,7 @@
     "bounce": {
      "type": "number",
      "optional": true,
-     "doc": "Meets the ground and keeps this much of its speed, 0..1."
+     "doc": "Meets the ground and keeps this much of its speed, 0..1. A swarm jumps off walls and people as well."
     },
     "orbit": {
      "type": "number",
@@ -24283,9 +24293,9 @@
      "doc": "What it bursts into when its life ends: another layer or several, with a count."
     },
     "land": {
-     "type": "FxLayerOptions | FxLayerOptions[]",
+     "type": "'ring' | FxLayerOptions | FxLayerOptions[] | 'lie' | 'stain' | 'gone'",
      "optional": true,
-     "doc": "What appears where it meets the ground, in its place: another layer, often a decal."
+     "doc": "What appears where it meets the ground, in its place: another layer, often a decal. For a swarm a word: 'lie' stays there, 'ring' splashes like rain, 'stain' sticks, also to walls, 'gone'."
     }
    }
   },
@@ -24325,7 +24335,7 @@
     "scale": {
      "type": "number",
      "optional": true,
-     "doc": "1 is the usual size. 2 is twice as big."
+     "doc": "1 is the usual size. 2 is twice as big, with more sparks and drops rather than larger ones."
     },
     "color": {
      "type": "Tint",
@@ -33168,7 +33178,7 @@
      "doc": "An hour from 0 to 24, or a name. Default 'afternoon'."
     },
     "weather": {
-     "type": "'clear' | 'snow' | 'dust' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'blizzard' | 'ash'",
+     "type": "'clear' | 'snow' | 'rain' | 'dust' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'storm' | 'blizzard' | 'ash'",
      "optional": true,
      "doc": "Default 'fair': sun and some big clouds."
     },
@@ -33931,7 +33941,7 @@
      "doc": "Waves with which it comes: 4, or [3, 6]. Default a third and two thirds of the way. [] for only when you call now()."
     },
     "look": {
-     "type": "'snow' | 'magic' | 'rain' | 'sand' | 'quake'",
+     "type": "'snow' | 'rain' | 'magic' | 'sand' | 'quake'",
      "optional": true,
      "doc": "What it looks and sounds like. Default what suits the biome."
     },
@@ -36860,7 +36870,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'jet' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'dust' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'swing' | 'pulse' | 'jet' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'step' | 'skid' | 'dash' | 'debris' | 'dig' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -36980,7 +36990,7 @@
    "doc": ""
   },
   "Mote": {
-   "is": "'embers' | 'dust' | 'leaves' | 'petals' | 'fireflies' | 'ash' | 'pollen' | 'snowflakes' | 'spores'",
+   "is": "'dust' | 'embers' | 'leaves' | 'petals' | 'fireflies' | 'ash' | 'pollen' | 'snowflakes' | 'spores'",
    "doc": ""
   },
   "MotorName": {
@@ -37107,6 +37117,10 @@
    "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'mud' | 'water' | 'leaves' | 'sand' | 'grass' | 'path' | 'gravel'",
    "doc": ""
   },
+  "SwarmName": {
+   "is": "'snow' | 'drop' | 'leaf' | 'spark' | 'shard' | 'petal' | 'paper' | 'rain' | 'dust'",
+   "doc": ""
+  },
   "ThemeName": {
    "is": "'storybook' | 'cinematic' | 'candy' | 'neon' | 'horror' | 'noir' | 'scifi' | 'pixel' | 'clean' | 'comic' | 'craft' | 'western' | 'soft' | 'tech'",
    "doc": ""
@@ -37188,7 +37202,7 @@
    "doc": "Which way a thing is drawn. skin: only its depth, once more after all that is late: see Pipeline.render()."
   },
   "WeatherName": {
-   "is": "'clear' | 'snow' | 'dust' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'blizzard' | 'ash'",
+   "is": "'clear' | 'snow' | 'rain' | 'dust' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'storm' | 'blizzard' | 'ash'",
    "doc": ""
   },
   "XZ": {

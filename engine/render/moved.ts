@@ -5,7 +5,7 @@ import type { Entity } from '../core/entity'
 
 /** So many of them, two numbers of four each. */
 export const MOVED = 8
-const _b = new Box3()
+const _b = new Box3(), _v = new Vector3()
 /** How wide a thing is to all sides, and its lowest and highest point above its own place. */
 interface Girth { wide: number; low: number; high: number }
 export class Moved {
@@ -26,6 +26,9 @@ export class Moved {
   /** People reach farther than their radius, and may crouch and jump: their height says it all. Of other things their shape is measured once. */
   private girth(e: Entity): Girth {
     const x = e as any; if (x.rig && x.height) return { wide: Math.max(x.radius * 1.6, x.height * 0.38), low: 0, high: x.height }
-    let g = this.girths.get(e); if (!g) { const { min, max } = _b.setFromObject(e._ob), p = e._ob.position; this.girths.set(e, g = _b.isEmpty() ? { wide: 0, low: 0, high: 0 } : { wide: 1.3 * Math.max(p.x - min.x, max.x - p.x, p.z - min.z, max.z - p.z), low: min.y - p.y, high: max.y - p.y }) } return g
+    let g = this.girths.get(e); if (!g) {
+      const { min, max } = _b.setFromObject(x.slot ? x.real() : e._ob), none = _b.isEmpty(); if (!none && x.slot) { min.multiply(e.scale); max.multiply(e.scale) } /* what is drawn in a batch keeps its shape apart, in a space of its own */ else if (!none) _b.translate(_v.copy(e._ob.position).negate())
+      this.girths.set(e, g = none ? { wide: 0, low: 0, high: 0 } : { wide: 1.3 * Math.max(-min.x, max.x, -min.z, max.z), low: min.y, high: max.y })
+    } return g
   }
 }

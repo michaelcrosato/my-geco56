@@ -28,6 +28,10 @@ test('the listener hears a shader that is wrong', async () => {
 for (const [biome, look, quality, weather] of [['island', 'natural', 'high', 'rain'], ['swamp', 'toon', 'low', 'storm'], ['snow', 'storybook', 'medium', 'snow']]) test(`a landscape with ${weather}, plants, water, people, animals and a kart draws (${biome}, ${look}, ${quality})`, async () => {
   await fine(biome, `g.sky({ weather: '${weather}', time: 17 }); g.world({ biome: '${biome}', size: 120, seed: 3 }); ${CAST}`, [[[0, 6, -10], [0, 1, 5]], [[0, 30, 0], [0, 0, 40]]], { config: `look: '${look}'`, tool: { quality } })
 })
+test('swarms of every kind draw, by day and at night, for one player and for two', async () => {
+  const KINDS = ['spark', 'drop', 'rain', 'dust', 'shard', 'snow', 'leaf', 'petal', 'paper', 'star', 'glint'], code = (time) => `g.sky({ time: ${time}, weather: 'snow', motes: 'leaves' }); g.plane({ size: 40 }); g.box({ pos: [0, 0.5, 4], size: 1 }); g.light({ pos: [2, 2, 3] }); g.fx.define('all', { layers: ${JSON.stringify(KINDS.map((swarm) => ({ swarm, count: 60, shape: 'box', r: 2, h: 2 })))} as any }); g.fx('all', [0, 0.5, 3], { on: g.box({ pos: [0, 0.2, 2], size: 0.2, body: 'none' }), to: [0, 2, 2] })`, views = [[[0, 2, -4], [0, 1, 3]], [[3, 5, 0], [0, 0, 3]]]
+  await fine('swarms by day', code(15), views, { tool: { quality: 'high' } }); await fine('swarms at night', `${code(23)}; g.render.split(2); g.render.rigs[1].look([-3, 2, 0], [0, 1, 4])`, views, { tool: { quality: 'medium' } })
+})
 test('rooms, streets and liquids draw', async () => {
   const MAP = ['##=###=###', '#...#....#', '=...+....=', '#...#..o.#', '##+####+##', '#..~~....#', '#..~~....#', '##=####=##']
   await fine('levels', `g.sky(); const l = ['dungeon', 'house', 'scifi', 'cave', 'city'].map((style, i) => g.level(${JSON.stringify(MAP)}, { style: style as any, at: [i * 60, 0, 0], liquid: (['water', 'lava', 'acid', 'pit', 'water'] as const)[i] })); g.state.views = l.map((x) => [x.at(7, 6).setY(1.8).toArray(), x.at(3, 5).toArray()])`)
