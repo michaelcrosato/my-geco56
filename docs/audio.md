@@ -38,9 +38,9 @@ g.sfx('sword_hit', { at: enemy });  g.ambience('forest');  g.music.mood(fighting
 | space, underwater | ambient | space_wonder mysterious_lights |
 | snow, holidays | winter | ice_and_snow carol_of_the_bells |
 
-**Arrangements of your own**, with other instruments, start from one of these (`./geco docs MusicStyleOptions MusicPartOptions`):
+**Arrangements of your own**, with other instruments, start from one of these (docs MusicStyleOptions MusicPartOptions):
 ```ts
-game({ styles: { lane: { like: 'folk', bpm: 96, without: ['banjo'], chords: { A: 'I|V/3|vi|IV' }, parts: [{ inst: 'celesta', role: 'melody', on: 'A' }] } }, play(g) { g.music({ style: 'lane' }) } })
+game({ title: 'Lane', styles: { lane: { like: 'folk', bpm: 96, without: ['banjo'], chords: { A: 'I|V/3|vi|IV' }, parts: [{ inst: 'celesta', role: 'melody', on: 'A' }] } }, play(g) { g.music({ style: 'lane' }) } })
 ```
 `g.music.mood(0…1)` makes a game feel alive: layers come and go with danger or speed, recordings gain drums. `seed: 2, 3 …` gives other pieces in a style. `g.music.stinger('discovery' | 'danger' | 'win' | 'lose')` plays a flourish in key. To the beat: `g.on('beat', fn)`, `g.beat`, `g.onBeat()`, `g.dance(who)`; whole rhythm games: page `rhythm`.
 
@@ -48,7 +48,7 @@ game({ styles: { lane: { like: 'folk', bpm: 96, without: ['banjo'], chords: { A:
 - `g.ambience('forest')` or `['cave', 'rain']`: meadow forest jungle swamp desert beach ocean river waterfall mountain tundra blizzard wind rain storm night cave dungeon crypt lava campfire fireplace village tavern crowd city spaceship underwater horror war … (`./geco find ambience`).
 - `const m = g.audio.engine('kart', { at: car })`, then every step `m.set(speed / topSpeed, throttle)`. Kinds: kart car sport truck bike boat tank prop heli jet hover electric spaceship.
 - Voices: `./geco docs story`, or `g.audio.voice('Halt!', { kind: 'george', at: npc })`. Babble: man woman child elder giant robot ghost critter alien blip.
-- `g.audio.reverb('cave')` fixes the echo, `g.audio.muffle(1)` is under water, `g.audio.duck(2)` makes room for speech.
+- `g.audio.reverb('cave')` fixes the echo, `g.audio.muffle(1)` is under water, `g.audio.duck(2)` for speech.
 
 ## Examples
 ```ts
