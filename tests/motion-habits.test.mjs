@@ -3,7 +3,7 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { bare } from '../tools/bare.mjs'
-import { film } from '../tools/strip.mjs'
+import { film, yard } from '../tools/strip.mjs'
 
 const most = (l) => l.reduce((a, b) => Math.max(a, b), 0), share = (l, k) => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * k))] ?? 0, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 /** A lawn with somebody on it whom keys steer, and what stands there. */
@@ -44,4 +44,49 @@ test('trail: on top of rails and crates, over a rough wall without going into it
   await run('posts', all(8, (i) => `g.box({ pos: [0.7, 1.5, ${5 + 3 * i}], size: [0.3, 3, 0.3] });`), 'sprint 3', (log, n) => [n('trailL') === 0, `begun ${n('trailL')} times`])
   await run('the last yard', wall(1, 3, [1, 3, 9]), 'wait 0.1, run 0.9, stop 0.1, turn -30, run 0.3', (log) => { const from = log.find((x) => x.on.includes('trailL')); return [!from || from.z < 6.5, `from ${from?.z.toFixed(1)}`] }, { hero: 'pos: [0, 5.5], radius: 0.3' })
   console.log(say.join('\n')); assert.deepEqual(found, [])
+})
+
+/** A small town with a wall round it: houses in rows with lanes between them, crates and posts, and keys for somebody who strolls, runs and jumps about in it as he likes. */
+const town = () => {
+  let n = 7; const dice = () => (n = (n * 16807) % 2147483647) / 2147483647, out = [[0, 30], [0, -30], [30, 0], [-30, 0]].map(([x, z]) => `g.box({ pos: [${x}, 2, ${z}], size: [${x ? 1 : 61}, 4, ${x ? 61 : 1}] });`); for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { if (!i && !j) continue; const w = 3.4 + dice() * 1.8, d = 3.4 + dice() * 1.8; out.push(`g.box({ pos: [${i * 8 + dice()}, 1.6, ${j * 8 + dice()}], size: [${w}, 3.2, ${d}], rot: ${dice() < 0.3 ? dice() * 0.5 : 0}, mat: 'stone_wall' });`); if (dice() < 0.5) out.push(`g.box({ pos: [${i * 8 + 3.6}, 0.5, ${j * 8 + dice() * 4}], size: [1, 1, 1], mat: 'wood_oak' });`); if (dice() < 0.3) out.push(`g.box({ pos: [${i * 8 - 3.7}, 1.2, ${j * 8 - dice() * 4}], size: [0.24, 2.4, 0.24] });`) }
+  const keys = []; let way = 0; for (let i = 0; i < 90; i++) { way += (dice() - 0.5) * 150; if (Math.abs(way) > 180) way -= Math.sign(way) * 360; keys.push(`turn ${way.toFixed(0)}`, `${['walk', 'run', 'run', 'sprint'][Math.floor(dice() * 4)]} ${(0.4 + dice() * 1.8).toFixed(1)}`); if (dice() < 0.2) keys.push('jump 0.2'); if (dice() < 0.12) keys.push(`stop ${(0.3 + dice()).toFixed(1)}`) } return [out.join('\n'), keys.join(', ')]
+}
+test('false starts: whoever strolls about among houses and crates for two minutes does not wave his hands about', async () => {
+  const [code, keys] = town(), s = await lawn(code), { log } = await watch(s, keys, { fps: 30 }), minutes = (log.at(-1).t - log[0].t) / 60, say = [], short = []
+  for (const n of ['trailL', 'trailR', 'palms']) { const l = []; let from = -1; log.forEach((x, i) => { const on = x.on.includes(n); if (on && from < 0) from = i; if ((!on || i === log.length - 1) && from >= 0) { l.push((i - from) / 30); from = -1 } }); short.push(...l.filter((x) => x < 0.5)); say.push([n, l.length / minutes, l.length ? l.reduce((a, b) => a + b) / l.length : 0]) }
+  const words = say.map(([n, often, long]) => `${n} ${often.toFixed(1)} times a minute, ${long.toFixed(1)} s each`).join('; '); console.log(`${minutes.toFixed(1)} minutes: ${words}; ${short.length} shorter than half a second`); assert.ok(say.every(([, often]) => often < 6), words); assert.ok(short.length / minutes < 4, `${short.length} that hardly began`); assert.deepEqual(s.errors(), []); await s.close()
+})
+
+test('the same bits: with his habits and without them, at 30, 60 and 144 pictures a second and without a picture he does the same, and nobody hears of them', async () => {
+  const code = `${wall(1.05, 9, [1, 3, 10])} g.box({ pos: [0, 1.35, 21], size: [6, 2.7, 3] }); g.box({ pos: [0, 0.5, 31], size: [0.3, 1, 8] }); g.ramp({ pos: [0, 0.5, 26], size: [2, 1, 2] }); const other: any = g.character('knight_m', { pos: [-0.8, 14], rot: 3.1 }); g.state.log = []; g.on('any' as any, () => {}); g.update(() => g.state.log.push([...hero.pos.toArray(), ...hero.vel.toArray(), hero.yaw, hero.doing, hero.motion.name, ...other.pos.toArray(), other.yaw]))`
+  const keys = 'wait 0.2, sprint 1.55, stop 6.2, run 0.75, jump 0.3, run 2.4, left+walk 0.8, stop 0.8, back+sprint 1.2, stop 0.5', runs = []
+  for (const [habits, fps] of [[true, 60], [false, 60], [true, 30], [true, 144], [true, 0]]) {
+    const s = await lawn(code, { hero: `skills: true, habits: ${habits}` }), seen = new Set(), say = s.g._emit, told = []; s.g._emit = function (what, e, a) { told.push(what); return say.call(this, what, e, a) }; if (!fps) s.frame = () => {}
+    await film(s, keys, { fps: fps || 60, take: () => { for (const d of s.g.state.hero._look.habits?.all ?? []) if (d.on) seen.add(d.name); return false } }); runs.push({ what: `habits ${habits}, ${fps} pictures`, log: JSON.stringify([s.g.state.log, s.g.rng.next(), told]), seen: [...seen].sort().join(' ') }); assert.deepEqual(s.errors(), []); await s.close()
+  }
+  console.log(runs.map((r) => `${r.what}: ${r.log.length} letters, ${r.seen}`).join('\n')); for (const r of runs.slice(1)) assert.ok(r.log === runs[0].log, `${r.what} is not ${runs[0].what}`); assert.equal(runs[1].seen, ''); assert.match(runs[0].seen, /beam.*idle.*reach.*trail/)
+})
+
+test('one word: no habits, only some, all but one; for good, and while he plays; a name that is none says so', async () => {
+  const on = async (hero, change = '') => { const s = await lawn(wall(1, 12, [1, 3, 20]), { hero }), h = s.g.state.hero; if (change) s.eval((g, c) => { new Function('hero', c)(g.state.hero) }, change); const seen = new Set(); await watch(s, 'sprint 1.4, stop 0.3', { look: () => { for (const d of h._look.habits?.all ?? []) if (d.on) seen.add(d.name); return {} } }); const e = s.errors(true); await s.close(); return e.length ? e.join(' ') : [...seen].sort().join(' ') }
+  assert.match(await on(''), /trail/); assert.equal(await on('habits: false'), ''); assert.equal(await on("habits: ['trail']"), 'trail'); assert.doesNotMatch(await on('habits: { trail: false }'), /trail/); assert.equal(await on('habits: { all: false, trail: true }'), 'trail'); assert.equal(await on('', 'hero.habits = false'), ''); assert.doesNotMatch(await on('', 'hero.habits.trail = false'), /trail/)
+  const s = await lawn(); assert.throws(() => { s.g.state.hero.habits = ['trial'] }, /no habit called "trial".*trail/s); assert.throws(() => { s.g.state.hero.habits = { idel: false } }, /no habit called "idel".*idle/s); await s.close()
+})
+
+/** Lets him stand for so many seconds, at a few pictures a second, and writes down what he does with his time. */
+const alone = async (seconds, code = '', o = {}) => { const s = await lawn(code, o), did = [], log = []; await film(s, `wait ${seconds}`, { fps: 20, take: (x) => { const h = s.g.state.hero, d = h._look.habits?.all.find((q) => q.name === 'idle'), what = d?.mind.doing ?? ''; if (what && what !== did.at(-1)?.[0]) did.push([what, x.t]); log.push({ t: x.t, what, hips: x.joints[0][1], face: h.mood.lasting }); return false } }); const e = s.errors(true); await s.close(); return { did, log, e } }
+test('left alone: he finds something to do, never the same twice in a row; whoever is played sits down after a while and nods off, others do not; by mood, by health, by the weather', async () => {
+  const { did, log, e } = await alone(48), names = did.map(([n]) => n); console.log('calm:', did.map(([n, t]) => `${n} ${t.toFixed(0)}`).join(', ')); assert.deepEqual(e, []); assert.ok(names.length >= 4 && did[0][1] > 3.5 && did[0][1] < 9, names.join()); assert.ok(names.every((n, i) => n !== names[i - 1])); assert.deepEqual(names.slice(-2), ['sit', 'doze']); assert.ok(log.at(-1).hips < 0.35 && log.at(-1).face === 'asleep', JSON.stringify(log.at(-1)))
+  // What he feels, and what he would then do how often of a thousand times.
+  const often = async (code, o) => { const s = await lawn(code, o), h = s.g.state.hero; await film(s, 'wait 1.5'); const H = h._look.habits, { mind } = H.all.find((d) => d.name === 'idle'), moods = {}, n = {}; for (let i = 0; i < 1000; i++) { const m = mind.mood(H), x = mind.pick(m, true, true); moods[m] = (moods[m] ?? 0) + 1; n[x] = (n[x] ?? 0) + 1 } assert.deepEqual(s.errors(), []); await s.close(); return [Object.keys(moods).sort((a, b) => moods[b] - moods[a])[0], Object.keys(n).sort((a, b) => n[b] - n[a])] }
+  const seen = {}; for (const [what, mood, first, never, code, o] of [['calm', 'calm', '', 'sigh', ''], ['glad', 'merry', 'rock', 'sigh', "hero.feel('joy', 0)"], ['sad', 'sad', 'sigh', 'rock', "hero.feel('sad', 0)"], ['stern', 'stern', 'crossed', 'yawn', "hero.feel('stern', 0)"], ['hurt', 'hurt', 'side', 'kick', 'hero.hp = 20', { hero: 'hp: 100' }], ['rain', 'wet', 'sky', '', "g.sky({ weather: 'rain' })"], ['snow', 'cold', 'rub', '', "g.sky({ weather: 'snow' })"]]) {
+    const [m, l] = await often(code, o); seen[what] = `${m}: ${l.slice(0, 4).join(', ')}`; assert.equal(m, mood, what); if (first) assert.equal(l[0], first, `${what}: ${l}`); if (never) assert.ok(!l.includes(never), `${what}: ${l}`)
+  } console.log(JSON.stringify(seen))
+  const guard = await alone(30, "const other: any = g.character('knight_m', { pos: [0, 3] }); g.state.hero = other"); assert.ok(!guard.did.some(([n]) => n === 'sit'), 'who is not played stays on his feet'); const foe = await alone(30, "g.character('goblin', { pos: [0, 9], team: 'foes', hp: 10 })"); assert.ok(!foe.did.some(([n]) => n === 'sit'), 'nobody sits down before a foe')
+})
+test('stations: the beam brings arms out and a fight for balance at its end, the quiet place something to do in the mood of the mask', async () => {
+  for (const [id, brings, ends] of [['beam', ['beam', 'teeter'], (h) => h.pos.y < 0.1 && h.pos.z > 1.8], ['rest', ['idle'], (h) => h.mood.lasting === 'joy']]) {
+    const { s, text } = await yard(id, undefined, { quality: 'low' }), h = s.g.state.hero, on = new Set(); await film(s, text, { take: () => { for (const d of h._look.habits?.all ?? []) if (d.on) on.add(d.name); return false } })
+    for (const n of brings) assert.ok(on.has(n), `${id} brings ${[...on]}, not ${n}`); assert.ok(ends(h), `${id} ends at ${h.pos.toArray().map((x) => x.toFixed(1))}, ${h.mood.lasting}`); assert.deepEqual(s.errors(), []); await s.close()
+  }
 })
