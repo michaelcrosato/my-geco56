@@ -176,3 +176,7 @@ test('computer players follow the rules of a game and keep their feet on the flo
   await guest.run(5); const met = await guest.eval((g) => [g.players[1].bot, g.state.at]); assert.ok(met[0] && met[1] > 0 && met[1] < 4, `the newcomer is met after ${met[1]} s`); await guest.close()
   const wrong = await play(`g.floor({ r: 7 }); g.creature('pig', { control: true }); g.bot(g.player, 'brawler', { wants: () => ({ too: [1, 2] }) as any })`, { config: CONFIG }); await wrong.run(1); assert.match((await wrong.errors()).join(), /unknown option "too"[\s\S]*Did you mean "to"/); await wrong.close()
 })
+test('a game that ends while a round is being announced takes the card of the round away', async () => {
+  const s = await play(`g.plane({ size: 40 }); g.state.m = g.match({ to: 2, round: (n, m) => { m.place([[-3, 0, 0], [3, 0, 0]], (p, at) => g.creature('fox', { pos: at, control: p, camera: false })) } })`, { blind: true, config: `players: { min: 2, max: 2, bots: true }` })
+  const card = () => s.eval(() => document.querySelectorAll('.ui-mt-card:not(.ui-out)').length); for (let i = 0; i < 60 && !await card(); i++) await s.run(0.1); assert.equal(await card(), 1); await s.eval((g) => g.win()); await s.run(0.3); assert.equal(await card(), 0); assert.deepEqual(await s.errors(), []); await s.close()
+})
