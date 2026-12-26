@@ -12,6 +12,7 @@ import type { Mover } from './controller'
 import { renewed } from './motion/halves'
 import { NAMES, WORDS } from './motion/law'
 import { defineMove, type HeroMove } from './motion/move'
+import type { Use, Work } from './motion/work'
 /** Leaps that came from the player's button: let go early and they end lower. Whoever is thrown by the game or a spring gets all of it. */
 export const PRESSED = new Set(['air', 'wall', 'slide', 'rail', 'rope', 'ladder'])
 
@@ -131,7 +132,11 @@ export const gearOf = (g: Game) => { let x = gear.get(g); if (!x) gear.set(g, x 
 /** Words of today, words that a side view leaves out of "everything" because its heights are made for plain jumps, and all words. */
 const SIX = ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], DEEP = new Set(['tricks', 'dive', 'wallrun', 'swing']), ALL = Object.keys(WORDS).filter((w) => w !== 'go')
 /** @internal Whoever makes the moves: lets go of what he holds, and dashes. */
-export interface Maker { stop(): void; darts(): boolean; again: number }
+export interface Maker {
+  stop(): void; darts(): boolean; again: number
+  /** Something offers itself to his hands: a door, a load, what g.use has made usable. The move of that name begins if nothing is against it. */ offers(move: string, at: Entity, o?: Use): boolean
+  /** What his hands are on. */ readonly work?: Work
+}
 /** @internal For the rules of before, skills that carry out their moves by themselves stand here (motion/skills-today.ts). */
 export const before: { Skills?: new (e: Nimble, o: HeroOptions, where: string) => Skills } = {}
 /** @internal Do the rules of motion/runner.ts move them? Only a tool says no. */

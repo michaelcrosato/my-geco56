@@ -5148,6 +5148,11 @@
      "doc": "Name of the key it needs."
     },
     {
+     "name": "knock",
+     "sig": "knock(by?: Entity): this",
+     "doc": "Somebody knocks: it is heard, and told as 'knock'."
+    },
+    {
      "name": "lock",
      "sig": "lock(key?: string): this",
      "doc": "Locks it, with a key's name if you like."
@@ -5166,6 +5171,11 @@
      "name": "open",
      "sig": "open(by?: Entity): boolean",
      "doc": "Opens it, away from whoever opens it. A locked door only rattles."
+    },
+    {
+     "name": "swing",
+     "sig": "swing: 1 | -1",
+     "doc": "Which way it swings, if that is not away from whoever comes."
     },
     {
      "name": "t",
@@ -19429,7 +19439,7 @@
      "doc": "Puts a thing there: 'crate', 'barrel', 'boulder' …"
     },
     "lay": {
-     "type": "'ice' | 'smoke' | 'oil' | 'water' | 'fire'",
+     "type": "'water' | 'ice' | 'smoke' | 'oil' | 'fire'",
      "optional": true,
      "doc": "What the ground becomes: 'fire', 'smoke', 'ice', 'oil', 'water'."
     },
@@ -23828,7 +23838,12 @@
     "auto": {
      "type": "boolean",
      "optional": true,
-     "doc": "Opens for anybody who comes near. Default true. With false it waits for door.open(), or for the interact button if the game has one."
+     "doc": "Opens for anybody who comes. Default true. With false it waits for door.open(), or for the interact button if the game has one."
+    },
+    "swing": {
+     "type": "1 | -1",
+     "optional": true,
+     "doc": "Which way a leaf swings. Default: away from whoever comes. 1: the way rot points, so that from there one has to pull it; -1: the other way."
     },
     "seconds": {
      "type": "number",
@@ -27680,7 +27695,7 @@
      "doc": "Radius in metres. Default 5."
     },
     "style": {
-     "type": "'snow' | 'stone' | 'lava' | 'toy' | 'sand' | 'grass'",
+     "type": "'snow' | 'stone' | 'toy' | 'lava' | 'sand' | 'grass'",
      "optional": true,
      "doc": "'grass', 'sand', 'snow', 'stone', 'toy' or 'lava' rock. Default 'grass'."
     },
@@ -28100,7 +28115,7 @@
      "doc": "Amount of furniture and clutter: 0 none, 1 normal, 2 crammed."
     },
     "liquid": {
-     "type": "'slime' | 'lava' | 'water' | 'acid' | 'pit'",
+     "type": "'water' | 'slime' | 'acid' | 'lava' | 'pit'",
      "optional": true,
      "doc": "What fills the places marked ~: 'water', 'slime', 'acid', 'lava' or 'pit'. The style decides unless you do. Acid and lava burn."
     },
@@ -30251,7 +30266,7 @@
    "doc": "",
    "props": {
     "kind": {
-     "type": "'rock' | 'ice' | 'lava' | 'gas' | 'earth' | 'moon'",
+     "type": "'lava' | 'rock' | 'ice' | 'gas' | 'earth' | 'moon'",
      "optional": true,
      "doc": "Default 'gas', a giant with bands of cloud."
     },
@@ -35961,7 +35976,7 @@
      "doc": "How it is laid: one at a time, a line (roads, walls, pipes) or a rectangle (fields, homes, trees)."
     },
     "near": {
-     "type": "'rock' | 'water' | 'trees'",
+     "type": "'water' | 'rock' | 'trees'",
      "optional": true,
      "doc": "Ground it needs beside it: water (a shore), rock or trees."
     },
@@ -35976,7 +35991,7 @@
      "doc": "What it uses up for that in a day."
     },
     "from": {
-     "type": "'rock' | 'water' | 'trees' | 'fields'",
+     "type": "'water' | 'rock' | 'trees' | 'fields'",
      "optional": true,
      "doc": "What its work lives on: the fields around it, trees or water. The fewer there are, the less it makes."
     },
@@ -36839,6 +36854,16 @@
      "type": "(who: any) => boolean",
      "optional": true,
      "doc": "Return false to say it cannot be used now."
+    },
+    "how": {
+     "type": "false | How",
+     "optional": true,
+     "doc": "How people work it with their hands: 'lever', 'valve', 'chest' …. Left out, it follows from the label, the name and the parts of the thing, and your run moves what has to move. Said, the part under the hand moves by itself: that called arm or lever, wheel, crank, button, lid, drawer. false: no hand goes there."
+    },
+    "grip": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Where a hand goes, seen from the thing in metres: [0, 1.1, 0.2]. Default: that part, else the near side of it at the height of a hand."
     },
     "needs": {
      "type": "(who: any) => string | false",
@@ -37817,7 +37842,7 @@
    "doc": ""
   },
   "Barrier": {
-   "is": "'rail' | 'none' | 'wall' | 'blocks' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
+   "is": "'rail' | 'none' | 'blocks' | 'wall' | 'tyres' | 'fence' | 'bales' | 'snowbank' | 'stones' | 'light'",
    "doc": ""
   },
   "BattleElement": {
@@ -37829,7 +37854,7 @@
    "doc": ""
   },
   "BattleShape": {
-   "is": "'chain' | 'cone' | 'line' | 'blast' | 'around' | 'one'",
+   "is": "'blast' | 'chain' | 'cone' | 'line' | 'around' | 'one'",
    "doc": ""
   },
   "BattleSide": {
@@ -37865,7 +37890,7 @@
    "doc": ""
   },
   "BoardSight": {
-   "is": "'village' | 'castle' | 'skull' | 'stones' | 'crypt' | 'temple' | 'mine' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
+   "is": "'village' | 'castle' | 'crypt' | 'temple' | 'mine' | 'skull' | 'stones' | 'volcano' | 'farm' | 'mill' | 'woodcutters' | 'camp' | 'market' | 'shrine' | 'graves' | 'harbour' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
    "doc": ""
   },
   "BoardStyle": {
@@ -37909,7 +37934,7 @@
    "doc": ""
   },
   "CellKind": {
-   "is": "'wall' | 'pillar' | 'pool' | 'hole' | 'arch' | 'door' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
+   "is": "'wall' | 'arch' | 'pillar' | 'pool' | 'hole' | 'door' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
   },
   "ChallengeKind": {
@@ -37933,11 +37958,11 @@
    "doc": "'play' is the player's own view. The others film from outside: 'front' ahead of them, 'side' beside them, 'behind', 'low' from the ground up, 'high' from far above, 'turn' round them, 'stand' from one spot that they pass, 'face' close up."
   },
   "CourseStyle": {
-   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'ice' | 'toy' | 'grass'",
+   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'toy' | 'ice' | 'grass'",
    "doc": ""
   },
   "CreatureKind": {
-   "is": "'robot' | 'ghost' | 'alien' | 'panda' | 'pig' | 'cat' | 'dog' | 'bear' | 'rabbit' | 'frog' | 'penguin' | 'chick' | 'cow' | 'fox' | 'koala' | 'tiger' | 'elephant' | 'sheep' | 'mouse' | 'monkey' | 'duck' | 'owl' | 'slime' | 'monster' | 'mushroom' | 'cactus' | 'bee' | 'crab' | 'dragon' | 'fish' | 'octopus' | 'snowman' | 'pumpkin' | 'dinosaur' | 'unicorn' | 'lion' | 'wolf' | 'horse' | 'deer' | 'raccoon' | 'squirrel' | 'hedgehog' | 'turtle' | 'giraffe' | 'shark' | 'bat' | 'spider' | 'ladybug' | 'imp' | 'golem' | 'shade' | 'stalker' | 'lurker' | 'strawberry' | 'carrot' | 'egg'",
+   "is": "'robot' | 'ghost' | 'alien' | 'slime' | 'panda' | 'pig' | 'cat' | 'dog' | 'bear' | 'rabbit' | 'frog' | 'penguin' | 'chick' | 'cow' | 'fox' | 'koala' | 'tiger' | 'elephant' | 'sheep' | 'mouse' | 'monkey' | 'duck' | 'owl' | 'monster' | 'mushroom' | 'cactus' | 'bee' | 'crab' | 'dragon' | 'fish' | 'octopus' | 'snowman' | 'pumpkin' | 'dinosaur' | 'unicorn' | 'lion' | 'wolf' | 'horse' | 'deer' | 'raccoon' | 'squirrel' | 'hedgehog' | 'turtle' | 'giraffe' | 'shark' | 'bat' | 'spider' | 'ladybug' | 'imp' | 'golem' | 'shade' | 'stalker' | 'lurker' | 'strawberry' | 'carrot' | 'egg'",
    "doc": ""
   },
   "Crosshair": {
@@ -37949,7 +37974,7 @@
    "doc": ""
   },
   "DeviceKind": {
-   "is": "'safe' | 'keypad' | 'lever' | 'valve' | 'fusebox' | 'generator'",
+   "is": "'lever' | 'valve' | 'safe' | 'keypad' | 'fusebox' | 'generator'",
    "doc": ""
   },
   "Difficulty": {
@@ -37965,7 +37990,7 @@
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
-   "is": "'scifi' | 'wood' | 'glass' | 'stone' | 'wall' | 'planks' | 'panel' | 'office' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast' | 'manor'",
+   "is": "'scifi' | 'wood' | 'glass' | 'stone' | 'manor' | 'office' | 'wall' | 'planks' | 'panel' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
    "doc": ""
   },
   "DreadKind": {
@@ -37981,11 +38006,11 @@
    "doc": ""
   },
   "End": {
-   "is": "'left' | 'hit' | 'land' | 'wall' | 'gone' | 'water' | 'time'",
+   "is": "'left' | 'hit' | 'land' | 'water' | 'wall' | 'gone' | 'time'",
    "doc": "Why a move ends."
   },
   "EngineKind": {
-   "is": "'car' | 'kart' | 'sport' | 'truck' | 'bike' | 'boat' | 'tank' | 'prop' | 'heli' | 'jet' | 'hover' | 'electric' | 'spaceship'",
+   "is": "'car' | 'spaceship' | 'kart' | 'sport' | 'truck' | 'bike' | 'boat' | 'tank' | 'prop' | 'heli' | 'jet' | 'hover' | 'electric'",
    "doc": ""
   },
   "EntityEvent": {
@@ -38021,7 +38046,7 @@
    "doc": ""
   },
   "FloorStyle": {
-   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'ice' | 'toy' | 'grass' | 'cake' | 'glue'",
+   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'toy' | 'ice' | 'grass' | 'cake' | 'glue'",
    "doc": ""
   },
   "FoeName": {
@@ -38073,12 +38098,16 @@
    "doc": "A library model by its name, one of g.model, or a three.js object: its origin is the grip, a blade points up."
   },
   "HoleTop": {
-   "is": "'flat' | 'cut' | 'arch' | 'point'",
+   "is": "'flat' | 'arch' | 'point' | 'cut'",
    "doc": ""
   },
   "Horizon": {
    "is": "'plain' | 'sea' | 'peaks' | 'hills' | 'mesas' | 'dunes' | 'islands' | 'spires' | 'craters'",
    "doc": ""
+  },
+  "How": {
+   "is": "'key' | 'plate' | 'button' | 'touch' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'talk' | 'sit' | 'push'",
+   "doc": "How hands work a thing; each is a move of that name (sets/hands.ts). What a game does not say is guessed from the thing and from the words on its prompt."
   },
   "HubGenre": {
    "is": "'Action' | 'Adventure' | 'Fighting' | 'Flight' | 'Horror' | 'Kids & Learning' | 'Life Sim' | 'Platformer' | 'Puzzle' | 'Racing' | 'RPG' | 'Shooter' | 'Simulation' | 'Sports' | 'Stealth' | 'Strategy' | 'Graphics' | 'Tech Demo'",
@@ -38109,7 +38138,7 @@
    "doc": ""
   },
   "Landmark": {
-   "is": "'skull' | 'stones' | 'crypt' | 'temple' | 'volcano' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
+   "is": "'crypt' | 'temple' | 'skull' | 'stones' | 'volcano' | 'pumpkins' | 'pagoda' | 'fir' | 'pyramid' | 'caravan' | 'bones' | 'hut' | 'igloo'",
    "doc": ""
   },
   "Leaves": {
@@ -38121,7 +38150,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'blocks' | 'toy' | 'spaceship' | 'office' | 'manor' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'crypt' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'manor' | 'crypt' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'office' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'",
    "doc": ""
   },
   "LimbName": {
@@ -38177,7 +38206,7 @@
    "doc": ""
   },
   "Notice": {
-   "is": "'body' | 'noise' | 'light' | 'touch' | 'step' | 'blow' | 'sight' | 'door' | 'lamp' | 'call'",
+   "is": "'body' | 'noise' | 'light' | 'touch' | 'door' | 'step' | 'blow' | 'sight' | 'lamp' | 'call'",
    "doc": "What made somebody look up."
   },
   "OutKind": {
@@ -38201,7 +38230,7 @@
    "doc": ""
   },
   "Palm": {
-   "is": "'fist' | 'bar' | 'hook' | 'flat' | 'clip' | 'loose'",
+   "is": "'fist' | 'bar' | 'flat' | 'hook' | 'clip' | 'loose'",
    "doc": ""
   },
   "PerilKind": {
@@ -38221,7 +38250,7 @@
    "doc": ""
   },
   "PuddleKind": {
-   "is": "'ice' | 'mud' | 'oil' | 'water' | 'glue'",
+   "is": "'water' | 'ice' | 'mud' | 'oil' | 'glue'",
    "doc": ""
   },
   "RhythmLevel": {
@@ -38277,7 +38306,7 @@
    "doc": ""
   },
   "SpriteName": {
-   "is": "'heart' | 'rays' | 'star' | 'square' | 'ring' | 'drop' | 'paw' | 'claw' | 'dot' | 'ball' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'burst' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
+   "is": "'heart' | 'rays' | 'star' | 'square' | 'cut' | 'ring' | 'drop' | 'paw' | 'claw' | 'dot' | 'ball' | 'glow' | 'puff' | 'wisp' | 'splash' | 'spark' | 'glint' | 'flare' | 'pillar' | 'burst' | 'wave' | 'slash' | 'arc' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'hole'",
    "doc": ""
   },
   "Stance": {
@@ -38293,7 +38322,7 @@
    "doc": "Something with legs: control says who steers it."
   },
   "Surface": {
-   "is": "'snow' | 'rock' | 'ice' | 'dirt' | 'mud' | 'water' | 'leaves' | 'sand' | 'grass' | 'path' | 'gravel'",
+   "is": "'snow' | 'water' | 'rock' | 'ice' | 'dirt' | 'mud' | 'leaves' | 'sand' | 'grass' | 'path' | 'gravel'",
    "doc": ""
   },
   "SwarmName": {
@@ -38317,7 +38346,7 @@
    "doc": ""
   },
   "TownGroup": {
-   "is": "'ground' | 'homes' | 'food' | 'work' | 'town' | 'nature' | 'great'",
+   "is": "'work' | 'ground' | 'homes' | 'food' | 'town' | 'nature' | 'great'",
    "doc": ""
   },
   "TownLand": {
@@ -38329,7 +38358,7 @@
    "doc": ""
   },
   "TrackStyle": {
-   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'castle' | 'ice' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'lava' | 'toy' | 'space' | 'rainbow'",
+   "is": "'candy' | 'neon' | 'city' | 'desert' | 'snow' | 'castle' | 'toy' | 'lava' | 'ice' | 'asphalt' | 'dirt' | 'beach' | 'jungle' | 'space' | 'rainbow'",
    "doc": ""
   },
   "TuneValue": {
@@ -38369,7 +38398,7 @@
    "doc": "Recorded voices, by first name."
   },
   "WaterKind": {
-   "is": "'river' | 'slime' | 'ice' | 'lava' | 'lake' | 'ocean' | 'swamp' | 'toxic'",
+   "is": "'river' | 'slime' | 'lava' | 'ice' | 'lake' | 'ocean' | 'swamp' | 'toxic'",
    "doc": ""
   },
   "Wave": {
@@ -38389,7 +38418,7 @@
    "doc": ""
   },
   "ZoneKind": {
-   "is": "'ice' | 'mud' | 'oil' | 'water'",
+   "is": "'water' | 'ice' | 'mud' | 'oil'",
    "doc": ""
   }
  },
