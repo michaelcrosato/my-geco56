@@ -64,6 +64,11 @@ test('the computer fights across gaps too, breaks shells with what breaks them, 
     const torn = foe('hook'); await t.fight(torn); out.torn = torn.alive; const never = foe('fire'); try { await g.autopilot().attack(never, { timeout: 6 }) } catch (x) { out.says = x.message } never.remove(); return out
   }); assert.deepEqual(r.far, [false, true]); assert.equal(r.torn, false); assert.match(r.says, /shell is whole: only fire breaks it/); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('a script throws it with t.hook, holds on to a ring, and hears why it would not catch something', async () => {
+  const s = await play(HERO + `put(0, 0); put(26, 0); S.ring = dot(0, 7, 13); g.box({ pos: [0, 3, 40], size: 0.3, tag: 'far', body: 'none' }); g.box({ pos: [0, 1, 6], size: 0.4, tag: 'stone' })`, CONFIG); await s.run(0.2)
+  const r = await pilot(s, async (t, g) => { const { hero, h } = g.state, out = {}, says = async (what) => { try { await t.hook(what) } catch (x) { return x.message } }; out.far = await says('far'); out.stone = await says('stone'); g.player.input.set({ dir: { x: 0, z: 1 } }); await t.hook(g.state.ring, 0.9); out.swung = [h.doing, hero.pos.z]; h.on = false; out.off = await says(g.state.ring); return out })
+  assert.match(r.far, /it is 3\d\.\d m away, and the hook flies 14/); assert.match(r.stone, /nearer to where it aims|neither posts nor pulls/); assert.equal(r.swung[0], ''); assert.ok(r.swung[1] > 14, JSON.stringify(r.swung)); assert.match(r.off, /hook\.on is false/); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('eyes on somebody: the one before him, the next by a flick, let go behind a wall after a while; for creatures too', async () => {
   for (const body of [`g.character('knight_m', { pos: [0, 0], control: true, hp: 100, fight: true })`, `g.creature('fox', { pos: [0, 0], control: true, camera: 'third', hp: 100 })`]) {
     const s = await play(`g.plane({ size: 60, mat: 'olive' }); const S = g.state; S.hero = ${body}; S.log = []; S.hero.on('lock', (e: any) => S.log.push(e?.name ?? null)); for (const [x, z, n] of [[0, 6, 'mid'], [4, 6, 'left'], [-4, 7, 'right']] as const) g.creature('slime', { pos: [x, z], hp: 50, tag: 'enemy', name: n })`, CONFIG); await s.run(0.2)

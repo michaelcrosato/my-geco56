@@ -7,7 +7,7 @@ import { game } from 'geco'
 game({
   title: 'Tea on the Ridge', look: 'storybook', controls: ['attack', 'heavy', 'block', 'roll', 'jump', 'lock', 'interact', 'flask', 'hook'],
   play(g) {
-    const s = g.state; s.shards = 0; g.plane({ size: 70, mat: 'olive' }); g.box({ pos: [0, 2, 26], size: [12, 4, 12], mat: 'cliff' })
+    const s = g.state; s.shards = 0; g.plane({ size: 70, mat: 'olive' }); g.box({ pos: [0, 2, 26], size: [12, 4, 12], mat: 'rock_cliff' })
     const hero = g.character('knight_f', { pos: [0, -4], control: true, hp: 100, hold: 'sword_1', fight: true })
     hero.flask = { of: 3, heals: 40 }
     g.hook(hero); g.hook.post([0, 4, 21.5]); g.hook.post([9, 8, 9])      // a post on the cliff, a ring in the air
@@ -24,26 +24,24 @@ game({
 
 | | |
 |---|---|
-| A fire smoulders until somebody lights it: a gust, a pillar of light, its name | `lit: true`; `flame: false` for a bed or a bench |
+| A fire smoulders until somebody lights it: a gust, a pillar of light, its name | `lit: true`; `flame: false` for a bed, a bench |
 | All who play are healed, cured and on their feet, stamina and flask are full | `heals: 30`, `heals: false` |
 | Fallen foes with a mind stand at their places again, with all you have hung on them; the others go home. Not bosses, those tagged `once`, those of `g.waves` | `foes: 'grunt'` a tag, `foes: () => …` your own, `foes: false` |
-| "Try again" and Continue go on from here | `saves: false` |
-| Upgrades are bought here; their levels are `g.state.upgrades`, and hold after Continue | `upgrades`, `money: 'shards'` for `g.state.shards` |
-| – | `travel: true` goes to other fires that burn |
-| A button shows the sips; one drinks when hurt, walking slowly. A blow or a roll before it works keeps the sip | `seconds: 0.6`; `icon`, `label`, `action` |
-| A shell says over the foe what breaks it | `say: 'It needs a bell'`, `say: false` |
-| Whoever wore it stands dazed | `daze: 0` |
-| The hook shows a sign on what it would catch | `hook.on = false`: nobody has it yet |
+| "Try again" and Continue go on from here, with what was bought: levels in `g.state.upgrades`, paid with `g.state.shards` | `saves: false`; `money: 'shards'` |
+| Nobody travels | `travel: true`: to other fires that burn |
+| A button shows the sips. Who drinks walks slowly; a blow or a roll before it works keeps the sip | `seconds: 0.6`; `icon`, `label`, `action` |
+| A shell says what breaks it, and whoever wore it stands dazed | `say: 'It needs a bell'`, `say: false`; `daze: 0` |
+| The hook has a sign on what it would catch, a faint one on a post only just out of reach. On phones the sign is the button | `hook.on = false`: he has no hook yet |
 
 ## Shells
 `e.ward({ blocks: 0.8, breaks: 'fire' })` on anything with health, heroes too. `breaks`: `fire` (also what burns or explodes), `ice`, `poison`, `heavy`, `blast`, `shot`, `stomp`, `pound`, `thrown`, `hook`, `parry`, several in a list, or a kind of your own: `e.hurt(5, { from, kind: 'bell' })`. An attack that leaves something behind counts as well: `strike({ afflict: 'burn' })`. `holds: 60` takes that much of it first; without `breaks` any blow counts. `back: 12` is seconds until it is there again. `e.ward()` is the shell: `on`, `left`, `break()`, `mend()`; `e.ward(null)` takes it away.
 
 ## The hook
-A press throws it at the best thing near where one looks, a little too early or beside it counts too.
-- **Posts** (tag `post`, or `posts: ['branch', 'lamp']`): with a floor beside them he lands there, and runs on with the stick held; `jump` just before leaps higher. What hangs in the open flings him past; with the button held he swings on it, and letting go on the way up carries farthest. The next one can be thrown at in the air.
+A press throws it at the best thing near where one looks; a little early or beside it counts too.
+- **Posts** (tag `post`, or `posts: ['branch', 'lamp']`): with a floor beside them he lands there, and runs on with the stick held; `jump` just before leaps higher. What hangs in the open flings him past; with the button held he swings on it, and letting go on the way up carries farthest. In the air the next one is in reach.
 - **`g.hook.post(at)`** makes one: `[x, z]` or a point on the ground a post, `[x, y, z]` in the air a ring. Any entity will do; `data.hook = [0, 2, 0]` is where it takes hold.
 - **Light things and foes** (`pulls: ['crate', 'enemy', 'pickup']`) come to him: crates of `g.carry` into his hands, pickups at once, foes dazed. Giants, bosses and what stands fast draw him to them. Tagged `nohook` it slips off.
-- **Distances**: `reach` 14. A flight and what follows cross 16 m on foot; rings 11 m apart make a chain.
+- **Distances**: `reach` 14. One ring carries over a gap of 16 m, rings 11 m apart make a chain; to swing, a ring needs 5 m of air below.
 - `hook.on = true` gives it later, `hook.reach = 18` makes it longer, `hook.throw(post)` throws it by code.
 
 It works for characters, creatures and own models, from above and from the side. `g.autopilot`, `g.bot` and tests cross gaps by it: `await t.goTo('chest')`, or one throw: `await t.hook('post')`, `await t.hook(ring, 0.8)` holds on for so long.
@@ -52,5 +50,4 @@ It works for characters, creatures and own models, from above and from the side.
 
 ## Pitfalls
 - Upgrades run again after Continue: set values, do not add to them.
-- A fire near foes who hunt: they are sent home, but `brain: { relentless: true }` comes back at once.
-- Posts need a clear line from his chest, and a floor or room below: 3 m under a ring are enough to swing.
+- A post needs a clear line from his chest.

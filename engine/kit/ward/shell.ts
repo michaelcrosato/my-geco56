@@ -22,7 +22,7 @@ fn spotIn(cell: vec3f) -> vec3f { let k = vec3f(dot(cell, vec3f(127.1, 311.7, 74
   let up = q.y * 0.5 + 0.5; let edge = here * 1.25 - up; if (edge < 0.0) { discard; } let growing = smoothstep(0.16, 0.0, edge) * step(here, 0.999);
   let look = normalize(g.eye - v.at); let across = abs(dot(look, normalize(v.n))); let rim = pow(1.0 - across, 2.6);
   // Where a blow met it a ring runs out over it.
-  let since = g.time - m.wardHit.w; let away = acos(clamp(dot(q, m.wardHit.xyz), -1.0, 1.0)); let wave = exp(-pow((away - since * 6.0) * 4.0, 2.0)) * exp(-since * 3.0) + exp(-away * 3.4) * exp(-since * 9.0) * 1.4; let struck = select(0.0, wave, since >= 0.0 && since < 2.0);
+  let since = g.time - m.wardHit.w; let away = acos(clamp(dot(q, m.wardHit.xyz), -1.0, 1.0)); let off = (away - since * 6.0) * 4.0; let wave = exp(-off * off) * exp(-since * 3.0) + exp(-away * 3.4) * exp(-since * 9.0) * 1.4; let struck = select(0.0, wave, since >= 0.0 && since < 2.0);
   let gleam = pow(max(0.0, dot(reflect(-look, normalize(v.n + (own - 0.5) * 0.7)), g.sunDir)), 24.0) * 0.5; let breath = 0.85 + 0.15 * sin(g.time * 1.7 + own.y * 6.0);
   var light = rim * 0.95 * breath + seam * (0.1 + 0.5 * rim + 1.1 * struck + 0.9 * worn) + own.z * 0.05 + struck * 0.5 + growing * 1.6 + gleam; light *= select(0.4, 1.0, front);
   let gap = behindDepth(screenUv(v.clip)) - dot(v.at - g.eye, g.look); let foot = smoothstep(0.35, 0.0, gap) * 0.5; let fade = smoothstep(0.6, 1.6, distance(g.eye, v.at)) * (1.0 - gone) * (1.0 - airAmount(v.at, g.eye)); light = (light + foot) * smoothstep(0.0, 0.04, gap);
