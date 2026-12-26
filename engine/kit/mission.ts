@@ -11,7 +11,7 @@ import { toVec, yawOf, type Place } from '../core/math'
 import type { UseOptions } from './combat'
 import { guides } from './guide'
 import { holdings, restore, type Who } from './point'
-import { Vehicle } from './vehicle'
+import { seatOf, type Vehicle } from './vehicle'
 import type { Lamp } from '../render/renderer'
 import { say, signed, t, texts } from '../ui/lines'
 
@@ -129,12 +129,14 @@ const alike = (a: unknown, b: unknown) => a === b || Array.isArray(a) && Array.i
 const _v = new Vector3(), NEVER = new Promise<never>(() => { /* nobody wakes */ })
 const displays = (g: Game): [object, () => void][] => [...g.ui.huds.flatMap((h) => [...h.shown()]), ...guides(g).map((x): [object, () => void] => [x, () => x.remove()])]
 /** Everybody who plays: the people themselves, also those who sit in something, or what they steer. */
-const people = (g: Game): { p: Player; e: Entity }[] => g.players.filter((p) => !p.bot || g.players.every((q) => q.bot)).flatMap((p) => p.entity ? [{ p, e: p.entity instanceof Vehicle && p.entity.rider || p.entity }] : [])
+const people = (g: Game): { p: Player; e: Entity }[] => g.players.filter((p) => !p.bot || g.players.every((q) => q.bot)).flatMap((p) => p.entity ? [{ p, e: craft(p.entity) && (p.entity.rider as Character | undefined)?.player ? p.entity.rider! : p.entity }] : [])
+/** A vehicle, or what moves by rules of the game's own (kit/actor): somebody may sit in it. */
+const craft = (e: any): e is Vehicle => typeof e?.drive === 'function' && typeof e.leave === 'function'
 const fallen = (g: Game) => { const all = people(g); return all.length > 0 && all.every((x) => !x.e.alive) }
-/** Takes something away, whatever it is. Nobody who plays goes with the car they sit in. */
+/** Takes something away, whatever it is. */
 function away(g: Game, x: Owned, unseen = false): void {
   if (typeof x === 'function') { guard('m.own()', x as () => unknown); return } if (Array.isArray(x)) { for (const y of [...x].reverse()) away(g, y, unseen); return }
-  if (x instanceof Entity) { if (x instanceof Vehicle && x.rider && people(g).some((q) => q.e === x.rider)) x.leave(); if (!g.entities.includes(x)) return; if (!unseen && x.visible && !x.is('corpse')) { const at = x.place; at.y += 0.5; g.fx?.('vanish', at, { sfx: false }) } x.remove(); return }
+  if (x instanceof Entity) { if (!g.entities.includes(x)) return; if (!unseen && x.visible && !x.is('corpse')) { const at = x.place; at.y += 0.5; g.fx?.('vanish', at, { sfx: false }) } x.remove(); return }
   if (x instanceof Element) { if (!g.ui.huds.some((h) => h.away(x))) x.remove(); return } if (x instanceof Object3D) { x.removeFromParent(); return }
   const o = x as Record<string, (() => void) | undefined>; for (const k of ['remove', 'cancel', 'stop']) if (typeof o[k] === 'function') { guard('m.own()', () => o[k]!()); return }
 }
@@ -150,8 +152,8 @@ export class MissionRun implements PromiseLike<boolean> {
   /** How often it was begun. */ tries = 0; /** Is it over, for good? */ over = false; /** Was it done? */ won = false; /** The try that is on just now. */ now?: Mission; /** Why the last try failed. */ why = ''
   /** @internal whether to try again is asked, or about to be */ asking = false; private start: Start[]; private loose: Loose[]; private result: Promise<boolean>; private done!: (won: boolean) => void; private brief = 0; private task?: Mission['task']
   /** @internal */ constructor(readonly g: Game, /** @internal */ readonly id: number, readonly name: string, private script: Script, /** @internal */ readonly o: MissionOptions) {
-    this.result = new Promise((r) => { this.done = r }); this.loose = g.entities.filter((e) => e.alive && !e.parent && e.vel.lengthSq() < 0.25 && (e instanceof Vehicle || e.body?.kind === 'dynamic')).map((e) => ({ e, pos: e.pos.clone(), quat: e.quat.clone(), hp: e.hp }))
-    this.start = people(g).map(({ p, e }) => { const car = p.entity instanceof Vehicle ? p.entity : undefined, body = car ?? e; return { p, at: body.pos.clone(), yaw: car ? car.yaw : p.input.yaw, has: e instanceof Vehicle ? { hp: e.hp, guns: [], hand: -1 } : holdings(g, e as Character), ...(car?.rider ? { ride: { car, hp: car.hp } } : {}) } })
+    this.result = new Promise((r) => { this.done = r }); this.loose = g.entities.filter((e) => e.alive && !e.parent && e.vel.lengthSq() < 0.25 && (craft(e) || e.body?.kind === 'dynamic')).map((e) => ({ e, pos: e.pos.clone(), quat: e.quat.clone(), hp: e.hp }))
+    this.start = people(g).map(({ p, e }) => { const car = craft(p.entity) ? p.entity : undefined, body = car ?? e; return { p, at: body.pos.clone(), yaw: car ? car.yaw : p.input.yaw, has: craft(e) ? { hp: e.hp, guns: [], hand: -1 } : holdings(g, e as Character), ...(car && e !== car ? { ride: { car, hp: car.hp } } : {}) } })
   }
   then<A = boolean, B = never>(yes?: ((won: boolean) => A | PromiseLike<A>) | null, no?: ((e: unknown) => B | PromiseLike<B>) | null): Promise<A | B> { return this.result.then(yes, no) }
   /** Shows its goal and its signs from now on, and those of the others no longer. */
@@ -196,12 +198,12 @@ export class MissionRun implements PromiseLike<boolean> {
   private back(dead = false) {
     const { g } = this; for (const { p, at, yaw, has, ride } of this.start) {
       const one = people(g).find((x) => x.p === p)?.e; if (!one || dead && one.alive) continue
-      if (one instanceof Vehicle) { if (!one.alive) continue; one.hp = Math.max(one.hp, has.hp); one.reset(at, yaw); p.camera.cut(); continue } const c = one as Character, seat = c.parent; if (seat instanceof Vehicle && (seat !== ride?.car || !seat.alive)) seat.leave()
+      if (craft(one)) { if (!one.alive) continue; one.hp = Math.max(one.hp, has.hp); one.reset(at, yaw); p.camera.cut(); continue } const c = one as Character, seat = seatOf(c); if (seat && (seat !== ride?.car || !seat.alive)) seat.leave()
       if (!ride?.car.alive) { restore(g, c, has, at, yaw, true); continue } const { car, hp } = ride; if (car.rider !== c) { restore(g, c, has, at, yaw, true); car.enter(c, p) } else { if (!c.alive) c.revive?.(); c.hp = Math.max(Math.min(has.hp, c.maxHp), Math.ceil(c.maxHp * 2 / 3)) } car.hp = Math.max(car.hp, hp); car.reset(at, yaw); p.camera.cut()
     }
     if (!dead) for (const { e, pos, quat, hp } of this.loose) {
-      if (!e.alive || e.parent || e instanceof Vehicle && (e.rider || e.player) || e.pos.distanceToSquared(pos) < 0.25 && Math.abs(e.quat.dot(quat)) > 0.98) continue
-      e.hp = Math.max(e.hp, hp); if (e instanceof Vehicle) { e.reset(pos, yawOf(_v.set(0, 0, 1).applyQuaternion(quat).x, _v.z)); continue } e.pos.copy(pos); e.quat.copy(quat); e.vel.set(0, 0, 0); e.body?.spin.set(0, 0, 0); e._snap()
+      if (!e.alive || e.parent || craft(e) && (e.rider || e.player) || e.pos.distanceToSquared(pos) < 0.25 && Math.abs(e.quat.dot(quat)) > 0.98) continue
+      e.hp = Math.max(e.hp, hp); if (craft(e)) { e.reset(pos, yawOf(_v.set(0, 0, 1).applyQuaternion(quat).x, _v.z)); continue } e.pos.copy(pos); e.quat.copy(quat); e.vel.set(0, 0, 0); e.body?.spin.set(0, 0, 0); e._snap()
     } g.ai?.calm(2.5); for (const p of g.players) p.data.$let = g.time // what was held when it failed is let go first
   }
 

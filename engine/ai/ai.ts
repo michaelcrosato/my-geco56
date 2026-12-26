@@ -69,13 +69,13 @@ export class Ai {
   // ---- who is against whom ----
   /** Everybody a brain would harm. */
   foesOf(b: Brain): Entity[] {
-    const f = b.o.foe, T = this.g.clock.tick; if (f instanceof Entity) return f.alive ? [f] : []
+    const f = b.o.foe, T = this.g.clock.tick; if (f instanceof Entity) { const seat = f.parent as { rider?: Entity } & Entity | undefined; return !f.alive ? [] : [seat?.rider === f ? seat : f] }
     const key = typeof f === 'string' ? '#' + f : typeof f === 'function' ? '=' + b.e.id : '@' + (b.e.team ?? ''), l = this.lists.get(key); if (l && T - l.at < 6 && T >= l.at) return l.list
     let list: Entity[]
     if (typeof f === 'string') list = this.g.all(f)
     else if (typeof f === 'function') list = this.g.entities.filter((e) => e.alive && e !== b.e && f(e))
     else { const team = b.e.team, players = this.g.players.map((p) => p.entity).filter((e): e is Entity => !!e && e.alive && !(team && e.team === team)); list = team ? this.g.entities.filter((e) => e.alive && e.maxHp > 0 && e.team && e.team !== team && !e.is('neutral') && !players.includes(e)) : []; list = players.concat(list) }
-    this.lists.set(key, { at: T, list }); return list
+    list = list.filter((e) => !e.parent) /* whoever sits in a car is out of reach: the car is there */; this.lists.set(key, { at: T, list }); return list
   }
   ring(t: Entity) { let r = this.rings.get(t); if (!r) this.rings.set(t, r = new Ring(this, t)); return r }
   release(b: Brain) { for (const r of this.rings.values()) r.leave(b) }

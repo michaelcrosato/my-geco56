@@ -185,6 +185,12 @@ const turnView = (p: Player, x: number, y: number) => { if (!p.local || p.bot ||
 const MEETS = ((256 << 16) | (0xffff & ~4)) >>> 0, SLIPS = ((256 << 16) | (0xffff & ~4 & ~256)) >>> 0
 /** Seconds a roll takes. */
 const ROLL = 0.62
+/** What can be sat in: a vehicle, or what moves by rules of the game's own (kit/actor). */
+type Seat = Entity & { rider?: Entity; player?: Player; leave(): Entity | undefined; control(p: false): unknown }
+/** What somebody sits in, if they do. */
+export const seatOf = (e: Entity): Seat | undefined => { const s = e.parent as Seat | undefined; return s?.rider === e ? s : undefined }
+/** Whoever dies in it falls out beside it, and whoever is no longer in the world leaves it empty. Either way nobody steers it any more. */
+export function letGo(s: Seat) { if (s.g.entities.includes(s.rider!)) s.leave(); else { s.rider = undefined; if (s.player) s.control(false) } }
 /** Something to drive, ride, sail or fly. */
 export class Vehicle extends Entity {
   readonly kind: VehicleKind
@@ -255,7 +261,7 @@ export class Vehicle extends Entity {
     this.pull = o.power ?? 1; this.auto = o.auto ?? 'touch'; this.steerBy = o.steerBy ?? (kind === 'plane' ? 'stick' : 'look'); this.cruise = o.cruise ?? 0; this.shield = this.maxShield = o.shield ?? 0; this.invert = !!o.invert; this._fx = o.effects !== false
     this.setModel(model)
     this.aimYaw = this.yaw; this.tags.add('vehicle'); g._retag(this)
-    const list = vehiclesOf(g); list.push(this); this.on('remove', () => { const i = list.indexOf(this); if (i >= 0) list.splice(i, 1); this._free() })
+    const list = vehiclesOf(g); list.push(this); this.on('remove', () => { if ((this.rider as any)?.player) this.leave() /* a wreck takes no player with it */; const i = list.indexOf(this); if (i >= 0) list.splice(i, 1); this._free() })
     this.on('impact', (i: any) => { this.hit = i.other }); if (this._fx) this._juice = new Juice(this, () => (g as any)._wheelFx)
     if (kind !== 'plane' && kind !== 'heli' && kind !== 'ship') this.track = trackOf(g)
     if (kind === 'plane' && this.pos.y > g.groundAt(this.pos.x, this.pos.z) + 8) { this.grounded = false; axes(this.quat); this.vel.copy(F).multiplyScalar(this.tune.speed * 0.6) }
@@ -371,7 +377,7 @@ export class Vehicle extends Entity {
   /** Somebody has got out of it: the brake holds, and does not put it into reverse. */ private parked = false
   /** Puts someone in the seat. If a player steers them, that player now drives, and the interact button lets them out again. Pass a player to say who drives, or false for nobody. */
   enter(who: Entity, player?: Player | boolean) {
-    this.leave(); this.rider = who; this.inside = 0; this.parked = false; this.g.materials.paint(who._ob).there = 1; const s = this.rig.seat, x = who as any, p = player ?? this.g.players.find((q) => q.entity === who)
+    seatOf(who)?.leave(); this.leave(); this.rider = who; this.inside = 0; this.parked = false; this.g.materials.paint(who._ob).there = 1; const s = this.rig.seat, x = who as any, p = player ?? this.g.players.find((q) => q.entity === who)
     if (this.rig.driver) this.rig.driver.visible = false
     // Big heads and long backs are fitted under the roof: how much of it stands above the hips.
     const hips = this.rig.pose === 'board' ? undefined : named(who._ob, /hips|pelvis/i), tall = hips ? (x.height ?? 1.8) - (hips.getWorldPosition(A).y - who._ob.getWorldPosition(B).y) : 0
@@ -392,7 +398,7 @@ export class Vehicle extends Entity {
   /** Hands the controls to a player (true for the one at this device), or takes them away (false). */
   control(p: Player | boolean, camera?: CameraMode | CameraOptions | false) {
     const old = this.player; this.player = p === true ? this.g.player : p || undefined; if (old && old !== this.player && old.entity === this) old.entity = undefined
-    if (this.player) { this.parked = false; this.player.entity = this; if (camera !== false && this.player.local && !this.player.bot) this.view(camera) } else Object.assign(this.controls, { gas: 0, brake: 0, steer: 0, drift: false, boost: false, pitch: 0, lift: 0, roll: 0 })
+    if (this.player) { this.parked = false; this.player.entity = this; this.addTag('player'); if (camera !== false && this.player.local && !this.player.bot) this.view(camera) } else { this.removeTag('player'); Object.assign(this.controls, { gas: 0, brake: 0, steer: 0, drift: false, boost: false, pitch: 0, lift: 0, roll: 0 }) }
     return this
   }
   /** Points its player's camera at it. */
@@ -427,7 +433,7 @@ export class Vehicle extends Entity {
   }
   /** @internal the engine calls this on every step */
   _move(dt: number) {
-    this.inside += dt; if (!this.alive) { this.fall(dt); return } if (this.player) this.readPlayer(dt)
+    this.inside += dt; if (!this.alive) { this.fall(dt); return } if (this.rider && !this.rider.alive) letGo(this); if (this.player) this.readPlayer(dt)
     const c = this.controls
     // Parked cars cost nothing.
     if (!this.player && !c.gas && !c.brake && !c.steer && this.grounded && this.vel.lengthSq() < 0.0004 && this.spinT <= 0) { if (++this.skip > 30) return } else this.skip = 0

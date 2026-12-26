@@ -53,6 +53,16 @@ test('boats float, planes and helicopters fly, ships go where they look, riders 
   assert.ok(Math.abs(r.ship[0] - 1.2) < 0.1 && r.ship[1] > 50 && r.ship[2] > 60, `ship ${r.ship}`); assert.ok(r.inside < 1.5 && r.at < 3 && r.rider && r.stands > 0.5 && r.stands < 1.3, `rider ${JSON.stringify(r)}`); assert.ok(r.rolled < 0.3, `a car somebody got out of rolled ${r.rolled} m`); await clean(s)
 })
 
+test('whoever drives sits in one thing at a time, is put out of a wreck, and stands up where they should; nobody drives who is no longer there', async () => {
+  const s = await play(`${floor}\n const S = g.state, hero: any = S.hero = g.creature('fox', { pos: [4, 4], control: true, hp: 100 }); S.log = []; for (const n of ['death', 'remove'] as const) hero.on(n, () => S.log.push(n)); [S.a, S.b, S.c] = [2, 9, 40].map((x) => g.vehicle('car', { pos: [x, 4], hp: 50 })); S.crab = g.actor('crab', { pos: [15, 4], step: (dt, _i, me) => { me.settle(dt) } })`, { ...small, config: `controls: { ...vehicleControls('car'), interact: true }`, imports: 'vehicleControls' })
+  const r = await s.eval(async (g) => {
+    const { hero, a, b, c, crab, log } = g.state, T = (n) => window.__geco.tick(n), who = () => [a, b, c, crab].map((x) => (x.rider === hero ? 'r' : '') + (x.player ? 'p' : '')).join('|') + (g.player.entity === hero ? ' hero' : ''), out = []; await T(5)
+    a.enter(hero); b.enter(hero); out.push(who()); crab.enter(hero); out.push(who()); a.enter(hero); await T(20); a.hurt(80); await T(5); out.push(who(), g.entities.includes(hero), !!hero.parent, hero.dist([2, 4]) < 4, [...log])
+    g.checkpoint([20, 20]); b.enter(hero); await T(5); hero.die(); await T(20); out.push(who()); g.respawn(hero); await T(2); out.push(hero.alive, !!hero.parent, hero.dist([20, 20]) < 0.5); c.enter(hero); await T(5); hero.remove(); await T(2); out.push(who()); return out
+  })
+  assert.deepEqual(r, ['|rp||', '|||rp', '||| hero', true, false, true, [], '||| hero', true, false, true, '||| hero']); await clean(s)
+})
+
 test('what drives between a chase camera and its own vehicle is seen through, whatever it is made of and with whoever sits in it', async () => {
   const s = await play(`${floor}\n const st = g.state; st.own = g.vehicle('kart', { pos: [0, 0] }); g.camera.follow(st.own, 'chase'); st.all = [g.vehicle('kart', { pos: [20, 0] }), g.vehicle('car', { body: 'real_sedan', pos: [30, 0] }), g.vehicle('low_car_police', { kind: 'car', pos: [40, 0] })]; for (const v of st.all) v.enter(g.character('ranger_f', { pos: [0, 9] }), false)`, small)
   await s.run(0.5); const r = await s.eval((g) => {

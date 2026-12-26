@@ -100,7 +100,7 @@ export class Arms {
 }
 
 /** Is b somebody a would shoot at? */
-export const hostile = (a: Entity, b: Entity) => b !== a && b.alive && b.maxHp > 0 && !b.is('nolock') && !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team) && !(!a.team && !b.team && !a.is('player') && !b.is('player')) && (b as any).hull !== a
+export const hostile = (a: Entity, b: Entity) => b !== a && b.alive && b.maxHp > 0 && !b.parent && !b.is('nolock') && !(a.team && a.team === b.team) && !(a.is('player') && b.is('player') && !a.team) && !(!a.team && !b.team && !a.is('player') && !b.is('player')) && (b as any).hull !== a
 /** The middle of anything. */
 export function middle(e: Entity, out: Vector3) { return e instanceof Vehicle ? out.copy(e.mid).applyQuaternion(e.quat).add(e.pos) : out.copy(e.pos).setY(e.pos.y + (e._struck ? 0 : ((e as any).height ?? 1) * 0.5)) }
 /** Radius a thing seems to have. */

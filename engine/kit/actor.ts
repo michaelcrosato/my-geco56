@@ -15,7 +15,7 @@ import { GLOBALS } from '../gpu/globals'
 import type { Engine, EngineKind } from '../audio/engines'
 import type { TrackNear } from '../world/track'
 import { figure, lives, type Figure } from './figure'
-import { soilAt, type Vehicle } from './vehicle'
+import { letGo, seatOf, soilAt, type Vehicle } from './vehicle'
 
 /** What a frame function sees: the actor itself, or its ghost with what was written down. */
 export interface Shown {
@@ -122,7 +122,7 @@ export class Actor extends Entity {
     this.floats = o.floats ?? (!o.flies && this.deep(this.pos.x, this.pos.z) > 0.4)
     this.learns = o.speed === undefined; this.learnsTurn = o.turn === undefined; if (o.speed !== undefined && !(o.speed > 0)) fail(`g.actor: speed is ${o.speed}.`, 'Its top speed in metres per second, such as 25.'); const speed = o.speed ?? 12; this.tune = { speed, turn: o.turn ?? 1.4, accel: 2.5, brake: speed * 0.8, circle: 0, drift: 0, nitro: 0, boost: 0.35, charge: 0 }
     if (rot !== undefined) { this.setRot(rot); this._turned = true } this.turned(); this.yawWas = this.yaw; if (o.solid !== false && g.config.physics !== false) this.harden(o); this._snap()
-    this.on('impact', (i: { other?: Entity }) => { this.hit = i.other }); actorsOf(g).push(this); this.input = this.rest
+    this.on('impact', (i: { other?: Entity }) => { this.hit = i.other }); actorsOf(g).push(this); this.on('remove', () => { if ((this.rider as any)?.player) this.leave() /* it takes no player with it */ }); this.input = this.rest
     g.materials.paint(this._ob).there = 1 // its shaders know from the start how to be seen through
     if (o.rider !== undefined) { const r = figure(g, o.rider, 'g.actor rider', { pos: [this.pos.x, this.pos.y, this.pos.z], tall: clamp(this.half.z * 1.05, 0.7, 1.7) }); this.enter(r, false) }
     if (o.control) this.control(o.control, o.camera)
@@ -212,10 +212,10 @@ export class Actor extends Entity {
   /** It goes along: carried, not walking. */
   private join(who: Entity, seat: Object3D) { who.body?.rb.setEnabled(false); who.pos.set(0, 0, 0); who.yaw = 0; who.vel.set(0, 0, 0); who.parent = this; if (!this.children.includes(who)) this.children.push(who); seat.add(who._ob); who._ob.position.set(0, 0, 0); who._ob.quaternion.identity() }
   /** Puts somebody on it: boat.enter(hero). If a player steers them, that player now steers this, and the interact button lets them off again. false as player: they only ride along. */
-  enter(who: Entity, player: Player | false | undefined = this.g.players.find((q) => q.entity === who)) {
-    if (!lives(who)) fail(`${this.label}.enter(): ${who?.label ?? String(who)} cannot sit on anything.`, 'Give a character or a creature.'); this.leave(); this.rider = who; const x = who as any, { seat, asked } = this, own = asked.seat, named = own ? undefined : this.model.getObjectByName('seat')
+  enter(who: Entity, player?: Player | false) {
+    if (!lives(who)) fail(`${this.label}.enter(): ${who?.label ?? String(who)} cannot sit on anything.`, 'Give a character or a creature.'); seatOf(who)?.leave(); this.leave(); this.rider = who; const x = who as any, p = player ?? this.g.players.find((q) => q.entity === who), { seat, asked } = this, own = asked.seat, named = own ? undefined : this.model.getObjectByName('seat')
     if (named) named.add(seat); else { this.body3.add(seat); own ? seat.position.set(...own) : seat.position.set(0, (this.mid.y + this.half.y) / this.scale.y, 0) } x._move = (dt: number) => x.anim?.advance?.(dt, 0); this.join(who, seat); const pose = asked.pose ?? 'ride'; if (x.can?.(pose)) guard('a rider', () => x.play(pose, { loop: true })); else if (asked.pose) x.play(pose, { loop: true })
-    this.inside = 0; if (player) this.control(player); this.emit('enter', who); return this
+    this.inside = 0; if (p) this.control(p); this.emit('enter', who); return this
   }
   /** Lets its rider off beside it, back under their player's control. Returns who it was. */
   leave() {
@@ -235,7 +235,7 @@ export class Actor extends Entity {
   }
   /** @internal its rules run, and what they did to its place or its speed is handed to the physics */
   _move(dt: number) {
-    const { pos, vel, was, own, sent, hand, g } = this; if (this.boosting > 0) this.boosting = Math.max(0, this.boosting - dt); if (this.spinning > 0) this.spinning = Math.max(0, this.spinning - dt); if (this.calm > 0) this.calm -= dt; this.airTime = this.grounded ? 0 : this.airTime + dt; this.inside += dt
+    const { pos, vel, was, own, sent, hand, g } = this; if (this.boosting > 0) this.boosting = Math.max(0, this.boosting - dt); if (this.spinning > 0) this.spinning = Math.max(0, this.spinning - dt); if (this.calm > 0) this.calm -= dt; this.airTime = this.grounded ? 0 : this.airTime + dt; this.inside += dt; if (this.rider && !this.rider.alive) letGo(this)
     const input = this.input = this.listen(), before = _b.copy(vel), P = this.player; was.copy(pos); this.lookBack = !!P && g.inputs.index.has('lookback') && P.input.down('lookback'); if (P) this.pressed(P.input)
     if (this.rider && P && this.inside > 0.4 && g.inputs.index.has('interact') && !this.asked.rider && P.input.pressed('interact', 0.05)) { this.leave(); return }
     if (this.rules) guard(`${this.label} step`, () => this.rules!(dt, input, this)); this.steer = input.move.x; if (Number.isNaN(pos.x + pos.y + pos.z + vel.x + vel.y + vel.z)) { pos.copy(was); vel.set(0, 0, 0); warn(`${this.label}: its step made its place or its speed NaN.`, 'A calculation in step went wrong, often undefined + number or 0 / 0. It was put back.') }
