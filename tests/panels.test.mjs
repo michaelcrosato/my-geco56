@@ -229,9 +229,10 @@ test('the world waits for a menu of the game\'s own also after a pause over it, 
 })
 
 test('the game waits while a phone is held the wrong way round', async () => {
-  const s = await play(`g.plane({ size: 60 }); g.player.entity = g.box({ pos: [0, 1, 0], body: 'none' })`, { device: 'phone', live: true, config: `controls: ['jump'], orientation: 'landscape'` }), now = () => s.eval((g) => [!!document.querySelector('.ui-turn'), g.paused]), { width, height } = s.page.viewportSize(), turned = (on) => s.page.waitForFunction((on) => !!document.querySelector('.ui-turn') === on, on)
+  const start = (device) => play(`g.plane({ size: 60 }); g.player.entity = g.box({ pos: [0, 1, 0], body: 'none' })`, { device, live: true, config: `controls: ['jump'], orientation: 'landscape'` }), look = (s) => s.eval((g) => [!!document.querySelector('.ui-turn'), g.paused]), s = await start('phone'), now = () => look(s), { width, height } = s.page.viewportSize(), turned = (on, of = s) => of.page.waitForFunction((on) => !!document.querySelector('.ui-turn') === on, on)
   assert.deepEqual(await now(), [false, false]); await s.page.setViewportSize({ width: height, height: width }); await turned(true); assert.deepEqual(await now(), [true, true]); await s.eval((g) => g.restart(0)); await s.page.waitForFunction(() => __geco.g.sceneName && !__geco.g._leaving && __geco.g.time < 0.5); await s.page.waitForTimeout(500); assert.deepEqual(await now(), [true, true], 'and also when another round has begun meanwhile')
   await s.page.setViewportSize({ width, height }); await turned(false); assert.deepEqual(await now(), [false, false]); await fine(s)
+  const t = await start('portrait'); assert.deepEqual(await look(t), [true, true]); await t.page.setViewportSize({ width, height }); await turned(false, t); assert.deepEqual(await look(t), [false, false], 'opened that way it goes on as well'); await fine(t)
 })
 
 test('every word of a long speech stands on the screen, and in the part of whoever hears it', async () => {

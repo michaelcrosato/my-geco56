@@ -151,7 +151,7 @@ export function lobby(ui: Ui, o: LobbyOptions, go: () => void): (dt: number) => 
     return true
   }
   layer.back = () => { close(); g.paused = false }; ui.put(el); under?.classList.add('ui-under'); ui.nav.open(layer, begin); light(null); if (!keys.length) { zone = 'rules'; light(begin) } S.hints()
-  const stop: (() => void) | undefined = I.joining((c) => c.id.startsWith('keys:') && typists().length ? share() : join({ id: c.id.startsWith('keys') ? 'keys' : c.id, hand: c.id.startsWith('pad') ? 'gamepad' : c.id.startsWith('keys') ? 'keyboard' : 'touch' }))
+  const stop = solo ? undefined /* every device is theirs */ : I.joining((c) => c.id.startsWith('keys:') && typists().length ? share() : join({ id: c.id.startsWith('keys') ? 'keys' : c.id, hand: c.id.startsWith('pad') ? 'gamepad' : c.id.startsWith('keys') ? 'keyboard' : 'touch' }))
   // Whoever pressed Play is in.
   const f = o.first; join(f.hand === 'mouse' ? { hand: 'mouse', id: 'keys' } : f.id.startsWith('keys') ? { hand: 'keyboard', id: 'keys' } : f); ticks = (dt) => { if (soon > 0 && (soon -= dt) <= 0) start() }
   return (dt) => ticks(dt)

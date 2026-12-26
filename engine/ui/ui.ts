@@ -319,7 +319,7 @@ export class Ui {
   }
   /** With the command-line tools time stands still between steps, so motion made with CSS is moved on by hand. */
   private step(dt: number) { for (const a of document.getAnimations?.() ?? []) { const end = Number(a.effect?.getComputedTiming().endTime ?? 0), t = Number(a.currentTime ?? 0) + (a.playState === 'paused' ? dt * 1000 : 0); try { if (t >= end) a.finish(); else { a.pause(); a.currentTime = t } } catch { /* it ended by itself */ } } }
-  /** @internal */ start() { this.holds.clear(); this.asks = 0; this.lane = false; for (const h of this.huds) h.dispose(); this.huds = []; this.room.clear(); this.glance = 0; this.g.hud = new Hud(this, null); this.huds.push(this.g.hud) }
+  /** @internal */ start() { if (this.holds.size) this.g.paused = false; this.holds.clear(); this.asks = 0; this.lane = false; for (const h of this.huds) h.dispose(); this.huds = []; this.room.clear(); this.glance = 0; this.g.hud = new Hud(this, null); this.huds.push(this.g.hud) }
   /** @internal lines between the parts of a divided screen, and something for the part nobody has */
   divide() {
     this.parts(); for (const h of [...this.huds]) h.divided(); this.el.querySelector(':scope>.ui-cut')?.remove(); const n = this.g.render.rigs.length; if (n < 2 || this.g.demo) return
