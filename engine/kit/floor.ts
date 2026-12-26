@@ -151,7 +151,7 @@ export class Floor extends Entity implements Ground {
   }
   /** A place on a piece that stays for a while, a step or two away from any edge, on the storey where most people are: for what falls from the sky. */
   random(): Vector3 {
-    const n = Array(this.layers).fill(0); for (const e of this.layers > 1 ? this.g.all('player') : []) { const k = this.storey(e.pos.y); if (k < this.layers) n[k]++ } const layer = n.indexOf(Math.max(...n))
+    const n = Array(this.layers).fill(0); for (const e of this.layers > 1 ? this.people() : []) { const k = this.storey(e.pos.y); if (k < this.layers) n[k]++ } const layer = n.indexOf(Math.max(...n))
     const l = this.pieces.filter((p) => p.layer === layer && this.stays(p, 3)), inner = l.filter((p) => { const next = this.slab.next[p.place]; return next.length > 2 && next.every((q) => this.stays(this.pieces[layer * this.n + q], 3)) }), of = inner.length ? inner : l.length ? l : this.pieces; return of[this.g.int(0, of.length - 1)].pos
   }
 
@@ -196,9 +196,10 @@ export class Floor extends Entity implements Ground {
       else if (p.state === 'coming' && p.left <= 0 && !this.taken(p)) { p.state = 'firm'; p.left = Infinity; this.changed[p.layer] = true; this.emit('back', p) }
     } this.shape()
   }
+  /** Everybody who plays. Whoever is carried is where the carrier is. */ private people() { return this.g.all('player').filter((e) => !e.parent) }
   /** Takes away the storeys above everybody's heads, a moment after the last one has left. */
   private clear(dt: number) {
-    const people = this.g.all('player'), top = Math.min(...people.map((e) => this.storey(e.pos.y)), ...this.load.map((e) => this.storey(e.pos.y))); if (!people.length) return
+    const people = this.people(), top = Math.min(...people.map((e) => this.storey(e.pos.y)), ...this.load.map((e) => this.storey(e.pos.y))); if (!people.length) return
     for (let l = 0; l < this.layers - 1; l++) {
       const was = this.empty[l] ?? 0; this.empty[l] = l < top ? was + dt : 0; if (was >= 0.5 || this.empty[l] < 0.5) continue
       for (let k = 0; k < this.n; k++) { const p = this.pieces[l * this.n + k]; if (p.none || !p.solid) continue; p.state = 'gone'; p.left = Infinity; p.wear = 0; this.changed[l] = true; this.look?.left(p) }

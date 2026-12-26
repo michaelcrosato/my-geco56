@@ -43,7 +43,7 @@ const van = g.vehicle('car', { body: 'real_van', control: true, camera: 'first',
 ```ts
 g.use(car, { label: 'Drive', when: () => !car.rider, run: (who) => car.enter(who) })   // interact gets out again
 ```
-`car.enter(hero)` seats any character (moves: drive, ride) and hands the wheel to the player who steers them; `car.leave()` puts them beside it, back in control.
+`car.enter(hero)` seats any character (moves: drive, ride) and hands the wheel to the player who steers them; `car.leave()`, or the end of the car, puts them beside it, back in control.
 
 **A city with traffic**
 ```ts
