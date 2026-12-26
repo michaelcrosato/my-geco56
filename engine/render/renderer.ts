@@ -125,8 +125,8 @@ export class Render {
     this.fine(); this.afford()
   }
   /** Where there are so few pixels that any device can take several samples of each, it does. All shaders hang on that: so it is only looked at before a scene is shown, and a page that has no size yet says nothing. */
-  private fine() { const n = this.canvas.width * this.canvas.height / this.scale ** 2; if (!QUALITIES[this.full.name].msaa && !this.software && this.gpu.card.kind === 'webgpu') this.full = { ...this.full, msaa: n > 1e4 && n < 4.5e5 ? 4 : 0 } }
-  private full!: Quality
+  private fine() { const n = this.canvas.width * this.canvas.height / this.scale ** 2, msaa = n > 1e4 && n < 4.5e5 ? 4 : 0; if (!QUALITIES[this.full.name].msaa && !this.software && this.gpu.card.kind === 'webgpu' && msaa !== this.full.msaa) this.full = { ...this.full, msaa } }
+  private full!: Quality; /** The focus as the camera has set it last. */ private sharp = POST_DEFAULTS.focus
   /** Quality, less what a device that cannot keep up gives up for a sharp picture: finer shadows and light in the air first, then their reach, contact shadows and blur. */
   private afford() {
     const f = this.full, n = this.lean, q = this.pipeline.quality = n ? { ...f, taps: Math.min(f.taps, n > 1 ? 4 : 6), shadow: Math.max(512, f.shadow >> n), shadowFar: f.shadowFar * (n > 1 ? 0.7 : 1), rays: f.rays && n < 1, bounce: f.bounce && n < 1, mirrors: f.mirrors && n < 1, air: n > 1 ? [0, 0] : n ? [Math.min(f.air[0], 5184), Math.min(f.air[1], 48)] : f.air, swell: n > 1 ? [0, 0] : n ? [Math.min(f.swell[0], 128), Math.min(f.swell[1], 2)] : f.swell, ao: f.ao && n < 2, dof: f.dof && n < 2 } : f
@@ -134,7 +134,7 @@ export class Render {
   }
   /** Puts every number of the picture back to what the look says, with changes on top. */
   private repaint(post: Partial<PostSettings> = {}) {
-    const P = this.pipeline, l = this.look; Object.assign(P.post, structuredClone(POST_DEFAULTS), structuredClone(l.post), structuredClone(post))
+    const P = this.pipeline, l = this.look; this.sharp = POST_DEFAULTS.focus; Object.assign(P.post, structuredClone(POST_DEFAULTS), structuredClone(l.post), structuredClone(post))
     P.lamplight = l.lamplight && { to: Object.fromEntries(Object.entries(l.lamplight).filter(([k]) => !(k in post))), from: structuredClone(P.post) }
   }
   /** The art direction. Pass a name, and changes on top if you like. */
@@ -240,10 +240,11 @@ export class Render {
     const dark: Lamp[] = [], glow: Lamp[] = []
     for (const l of list) {
       if (l.on) { const { _ob: o, parent } = l.on; if (parent) { o.getWorldPosition(_at); o.getWorldQuaternion(_turn) } else { _at.copy(o.position); _turn.copy(o.quaternion) } l._w.copy(l.pos).applyQuaternion(_turn).add(_at) } else l._w.copy(l.pos)
+      l._d.copy(l.dir).normalize(); if (Number.isNaN(l._w.x + l._w.y + l._w.z + l._d.x + l._d.y + l._d.z)) { warn('A lamp is nowhere: one of the numbers of its pos or dir is NaN, so it does not shine.', 'Look for 0 / 0 or a missing number in what moves it.'); continue }
       if (l.flicker || l._f < 1) l._f += ((l.flicker ? 1 - l.flicker * 0.5 * fxRng.next() : 1) - l._f) * Math.min(1, dt * 14); const lit = l.enabled && l.power > 0; l._level = clamp(l._level + (lit ? dt * 12 : -1)); if (!lit) continue
       if (l.glow) glow.push(l)
       const s = l._shine; s.power = l.power * (l.cone ? 60 : 14) * l._f * l._level; s.range = l.range; s.box = l.room; s.shade = -1; s.dir = undefined; s.decay = 2
-      if (l.cone) { l._d.copy(l.dir); if (l.on) l._d.applyQuaternion(_turn); s.dir = l._d; s.outer = Math.min(1.5, l.cone / 2); s.inner = s.outer * 0.4; s.torch = l.beam; s.decay = 1.6; if (l.shadow) dark.push(l) }
+      if (l.cone) { if (l.on) l._d.applyQuaternion(_turn); s.dir = l._d; s.outer = Math.min(1.5, l.cone / 2); s.inner = s.outer * 0.4; s.torch = l.beam; s.decay = 1.6; if (l.shadow) dark.push(l) }
       S.push(s)
     }
     if (glow.length > HALOS) glow.sort(nearest); this.halos.begin(); for (const l of glow.slice(0, HALOS)) this.halos.add(l._w, l.color, Math.min(4, 1.3 * l.power * l._f), 0.35 + l.range * 0.11); this.halos.end()
@@ -274,6 +275,8 @@ export class Render {
     this.gpu.clockNow = this.g.time; if (this.due.length && !this.warming) this.settle(); if (this.better && !this.gpu.pending(true).length) { const f = this.better; this.better = undefined; guard('render', f) }
     this.measure(dt); if (this.stale || this.own !== (devicePixelRatio || 1)) this.resize() // before drawing: changing the size empties the canvas
     this.switches()
+    const { fog: mist, environment, overrideMaterial } = this.g.scene; if (mist) warn('scene.fog is not drawn.', 'Haze over all of the land: g.sky({ haze: 2 }). A bank of fog: g.mist({ at, size }).'); if (environment) warn('scene.environment is not looked at.', 'Give that picture to g.render.setEnvironment(texture), after g.sky().'); if (overrideMaterial) warn('scene.overrideMaterial is not drawn.', 'Give the things themselves another material, or e.tint(colour).')
+    for (const k in this.pipeline.post) if (Number.isNaN((this.pipeline.post as any)[k] ?? NaN)) { warn(`post.${k} is ${(this.pipeline.post as any)[k]}, which would leave nothing of the picture.`, 'Look for 0 / 0 or a missing number in what sets it. It was put back to what is usual.'); (this.pipeline.post as any)[k] = structuredClone((POST_DEFAULTS as any)[k]) }
     const { pipeline } = this; pipeline.bright = clamp(+(this.g.save.$bright ?? 0) || 0, -1, 1); pipeline.glow = this.g.save.$hdr ?? true
     const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
     if (this.gpu.turns.NEAR || this.gpu.turns.SHINE) pipeline.moved.look(this.g.entities)
@@ -285,7 +288,7 @@ export class Render {
       { const first = rig.mode === 'first', on = first || rig.mode === 'third' ? 3.4 * post.eyes : 0, hero = (this.g.players[i] as any)?.entity ?? this.g.player; GLOBALS.gEyeLight.value.set(on * 0.78, on * 0.87, on * 0.95, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeLightAt.value.copy(cam.position); else GLOBALS.gEyeLightAt.value.copy(hero._ob.position).y += (hero.height ?? 1.7) * 0.8 }
       { const T = [rig.target].flat()[0], who: any = T instanceof Entity ? T : (this.g.players[i] as any)?.entity; if (who?._ob) { if (who.grounded !== false) pipeline.ground = who._ob.position.y } else pipeline.ground = T instanceof Vector3 ? T.y : this.g.terrainHeight?.(cam.position.x, cam.position.z) ?? 0 }
       const back = pipeline.backdrop = post.backdrop >= 0 ? post.backdrop : Math.max(rig.mode === 'side' ? 0.5 : 0, pipeline.quality.dof ? 0 : Math.min(0.9, post.dof * 1.2))
-      if (post.dof > 0 || back > 0) post.focus = rig.focus; this.sun.focus = rig.focus
+      if ((post.dof > 0 || back > 0) && post.focus === this.sharp) post.focus = this.sharp = rig.focus; this.sun.focus = rig.focus // a game that says how far away it is to be sharp has its way
       // A long lens far away, as in views from above, shows things as large as a near one: the air before them counts as little.
       fog.w = Math.max(rig.play, start + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)) // and there is none before the last of those who play
       pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0); const s = this.gpu.shown; cost.calls += s.calls; cost.triangles += s.triangles; cost.things += s.things; cost.passes += s.passes; cost.waits += s.waits

@@ -11750,8 +11750,8 @@
     },
     {
      "name": "stages",
-     "sig": "stages: Record<'lit' | 'solid' | 'late', ((p: Pipeline, view: View) => void)[]>",
-     "doc": "Steps of a view's picture that others add, called for every view while it is recorded. lit: its shadows and lamps are on the card, nothing is drawn yet. solid: everything solid is drawn, its depth can be read. late: what is seen through comes next, if there is any; where needsCopy says so, the picture of all that is solid can be read too. There they run compute shaders with work(), or paint with pass(). They end with the scene; those that a plugin adds when it is installed stay."
+     "sig": "stages: Record<'lit' | 'solid' | 'late', (((p: Pipeline, view: View) => void) & { stays?: boolean })[]>",
+     "doc": "Steps of a view's picture that others add, called for every view while it is recorded. lit: its shadows and lamps are on the card, nothing is drawn yet. solid: everything solid is drawn, its depth can be read. late: what is seen through comes next, if there is any; where needsCopy says so, the picture of all that is solid can be read too. There they run compute shaders with work(), or paint with pass(). They end with the scene; stays: this one does not. Nor do those that a plugin adds when it is installed."
     },
     {
      "name": "sun",

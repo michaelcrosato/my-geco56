@@ -45,6 +45,11 @@ test('a level without power leaves no darkness behind for the scene after it', a
 game({ title: 'Dark', play(g) { const l = g.level('#####\\n#S..#\\n#...#\\n#####', { legend: { S: 'mark' } }); l.power = 0 }, scenes: { hill(g) { g.sky(); g.plane({ size: 40 }) } } })`)
   const at = () => s.eval((g) => { const P = g.render.pipeline; return [P.dim, P.room] }); await s.run(0.2); assert.equal((await at())[0], 0); await s.eval(async (g) => { g.go('hill', {}, 0); await __geco.run(0.2) }); assert.deepEqual(await at(), [1, 0]); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('a player who steps out of the first level into the open sees that at once, while the shaders of the open are still on their way', async () => {
+  const s = await play(`import { game } from 'geco'
+game({ title: 'Out', play(g) { g.level('#####\\n#S..#\\n#...#\\n#####', { legend: { S: 'mark' } }); g.camera.look([2, 1.5, 2], [6, 1, 5]) }, scenes: { hill(g) { g.sky(); g.plane({ size: 40 }); g.camera.look([0, 2, -6], [0, 1, 0]) } } })`, { live: true, blind: true, tool: { slow: 300, quality: 'high' }, page: { width: 320, height: 180 } })
+  await s.page.waitForFunction(() => __geco.g.render.pipeline.bounce?.good, null, { timeout: 90000 }); await s.eval((g) => { g.go('hill', {}, 0) }); await s.page.waitForFunction(() => __geco.g.sceneName === 'hill' && __geco.g.time > 0.5 && !__geco.g.render.pipeline.bounce.good.o.common, null, { timeout: 90000 }); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('the picture fits its place on the page when only that changes, and a window that goes to a sharper display', async () => {
   const s = await play(YARD, { tool: { quality: 'high' }, page: { width: 640, height: 360 } }), size = () => s.eval((g) => { __geco.draw(); const { width, height } = g.render.canvas; return [width, height, +g.camera.three.aspect.toFixed(3)] }); assert.deepEqual(await size(), [640, 360, 1.778])
   await s.eval((g) => { g.root.style.width = '320px' }); await s.page.waitForFunction(() => __geco.g.render.stale, null, { timeout: 20000 }); assert.deepEqual(await size(), [320, 360, 0.889]); await s.eval((g) => { g.root.style.width = '' }); await s.page.waitForFunction(() => __geco.g.render.stale, null, { timeout: 20000 })
@@ -78,6 +83,12 @@ test('a page that has no size yet does not decide how finely edges are drawn whe
   assert.deepEqual(r, [0, 4, 0, 0]); await s.close()
 })
 
+test('a view goes on with what it kept, however fast the game runs on however slow a card; every stage is called in every picture; what three.js can be told of a scene and nobody draws is said', async () => {
+  const s = await play(`${YARD}; g.state.late = 0; g.render.pipeline.stages.late.push(() => { g.state.late++ }); g.scene.fog = new THREE.Fog('#aabbcc', 5, 50); g.scene.environment = new THREE.Texture()`, { tool: { quality: 'high' }, page: { width: 320, height: 180 } })
+  const r = await s.eval((g) => { const { gpu, pipeline: P } = g.render, row = () => P.seens.get(g.camera.three).row, out = []; g.state.late = 0; for (const patient of [false, true]) { gpu.patient = patient; P.cut(); for (let i = 0; i < 5; i++) { g.render.frame(1 / 60); P.now = 100 + i * 0.2; g.render.draw(1 / 60) } out.push(row()) } return { out, late: g.state.late } })
+  assert.deepEqual(r, { out: [4, 0], late: 10 }); const said = (await s.errors(true)).join('\n'); assert.match(said, /scene\.fog[^]*g\.sky[^]*scene\.environment[^]*setEnvironment/); await s.close()
+})
+
 test('of many lamps the nearest glow and throw shadows, for everybody at the screen; one that flickered shines as before', async () => {
   const s = await play(`${YARD}; for (let i = 0; i < 60; i++) g.light({ pos: [30, 2, 60 - i], glow: true, power: 0.2 }); for (let i = 0; i < 6; i++) g.light({ pos: [i * 0.1, 3, 0], toward: [0, 0, 5], shadow: true }); g.state.far = g.light({ pos: [30, 3, 0], toward: [30, 0, 5], shadow: true }); g.state.lamp = g.light({ pos: [0, 2, 9], flicker: 1 })`, { page: { width: 640, height: 360 } })
   const r = await s.eval(async (g) => {
@@ -91,6 +102,16 @@ test('a lamp goes along with whoever is carried by somebody else', async () => {
   const s = await play(`const ship = g.box({ pos: [10, 1, 5], rot: Math.PI / 2 }), gun = g.box({ size: 0.4 }); ship.attach(gun, [0, 2, 1]); g.state.l = g.light({ on: gun, pos: [0, 0, 1], toward: [0, 0, 5] })`)
   await s.run(0.1); const r = await s.eval((g) => { __geco.draw(); const { _w, _d } = g.state.l; return [..._w.toArray(), ..._d.toArray()].map((v) => Math.round(v * 100) / 100 + 0) }); assert.deepEqual(r, [12, 3, 5, 1, 0, 0]); await s.close()
 })
+test('no number that is none gets into the picture, and whoever let it in is told: lamps, settings of the picture; a lamp that is turned by hand keeps its width', async () => {
+  const s = await play(`${YARD}; g.state.l = [0, 1].map((i) => g.light({ pos: [i, 3, 0], toward: [i, 0, 5] }))`), at = (fn) => s.eval(fn)
+  assert.deepEqual(await at((g) => { const [a, b] = g.state.l; a.dir.set(3, -4, 0); b.pos.x = NaN; g.render.pipeline.post.exposure = 0 / 0; g.render.pipeline.post.bloom = undefined; __geco.draw(); const { post, shines } = g.render.pipeline; return [shines.length, shines[0].dir.toArray().map((v) => +v.toFixed(3)), post.exposure, post.bloom] }), [1, [0.6, -0.8, 0], 1, 0.35])
+  const said = (await s.errors(true)).join('\n'); assert.match(said, /lamp is nowhere[^]*post\.exposure is NaN[^]*post\.bloom is undefined/); await s.close()
+})
+test('the picture is sharp where the camera looks, or where the game says', async () => {
+  const s = await play(`import { game } from 'geco'
+game({ title: 'Sharp', post: { dof: 0.6 }, play(g) { g.plane({ size: 20 }); g.box({ pos: [0, 1] }); g.camera.look([0, 1, -7], [0, 1, 0]) }, scenes: { near(g) { g.plane({ size: 20 }); g.camera.look([0, 1, -7], [0, 1, 0]); g.render.pipeline.post.focus = 3 } } })`, { tool: { quality: 'high' } }), focus = () => s.eval((g) => { __geco.draw(); __geco.draw(); return g.render.pipeline.post.focus })
+  await s.run(0.1); assert.equal(await focus(), 7); await s.eval((g) => { g.camera.look([0, 1, -9], [0, 1, 0]) }); assert.equal(await focus(), 9); const go = (n) => s.eval(async (g, n) => { g.go(n, {}, 0); await __geco.run(0.1) }, n); await go('near'); assert.equal(await focus(), 3); await go('play'); assert.equal(await focus(), 7); await s.close()
+})
 test('two views that look in different ways draw their shadows into the same maps', async () => {
   const s = await play(YARD, { tool: { quality: 'low' }, page: { width: 640, height: 360 } })
   const made = await s.eval((g) => { const r = g.render, P = r.gpu.pictures, { sheet } = P, made = []; r.split(2); r.rigs[0].follow(g.state.hero, 'top'); r.rigs[1].follow(g.state.hero, 'third'); __geco.draw(); P.sheet = function (name, ...a) { made.push(name); return sheet.call(this, name, ...a) }; for (let i = 0; i < 3; i++) __geco.draw(); P.sheet = sheet; return made })
@@ -99,6 +120,7 @@ test('two views that look in different ways draw their shadows into the same map
 test('a portrait taken beside the game leaves its picture alone: the cones of its lamps, and what its view has kept', async () => {
   const s = await play(`g.sky({ time: 'night' }); g.plane({ size: 60 }); const l = new THREE.SpotLight('#ffffff', 200, 30, 0.4); l.position.set(0, 6, 0); g.scene.add(l, l.target)`, { tool: { quality: 'high' }, page: { width: 640, height: 360 } })
   await s.run(0.3); const r = await s.eval(async (g) => { const P = g.render.pipeline, seen = () => { const p = P.seens.get(g.camera.three); return p.kept && p.row }; for (let i = 0; i < 240; i++) { if (i % 40 < 6) g.portrait('panda', { turn: i / 1000, size: 64 + (i % 40) * 16 }); await __geco.tick(1); __geco.draw() } return { cones: g.render.gpu.turns.CONES, row: seen() } })
+  const maps = await s.eval((g) => { const { pipeline: P, sun, gpu } = g.render, { place } = sun, out = []; sun.place = function (...a) { const l = place.apply(this, a); out.push(l.length === this.taken); return l }; gpu.clock = (end) => { if (!end) out.push('timed') }; g.sky({ time: 'noon' }); P.lazy = true; for (const k of ['dragon', 'panda']) g.portrait(k, { view: 'body', turn: 0.2 }); delete sun.place; delete gpu.clock; return out }); assert.deepEqual(maps, [true, true], 'no shadow of the one falls into the picture of the other, and the clock of the card is for the game')
   assert.equal(r.cones, true); assert.ok(r.row >= 240, `${r.row} pictures in a row`); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
@@ -109,4 +131,10 @@ test('in a pause the camera stands still, whatever the hero was doing', async ()
     } return out
   })
   assert.ok(r.first < 1e-3 && r.third < 1e-3, JSON.stringify(r)); await s.close()
+})
+
+test('whoever comes too close to a pair of eyes is drawn as far off in split screen as alone', async () => {
+  const s = await play(`g.plane({ size: 40 }); g.state.all = [[0, 0], [0, 0.62], [9, 0]].map((pos) => g.character('ranger_f', { pos }))`, { page: { width: 640, height: 360 } })
+  const far = (n) => s.eval((g, n) => { const r = g.render, [a, b, c] = g.state.all; r.split(n); r.rigs[0].follow(a, 'first'); if (n > 1) r.rigs[1].follow(c, 'first'); for (let i = 0; i < 60; i++) __geco.draw(1 / 60); return b._ob.position.z - b.pos.z }, n)
+  const alone = await far(1), two = await far(2); assert.ok(alone > 0.05, `${alone}`); assert.ok(Math.abs(alone - two) < 0.01, `${alone} m alone, ${two} m beside another view`); await s.close()
 })
