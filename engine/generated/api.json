@@ -3719,7 +3719,7 @@
     {
      "name": "play",
      "sig": "play(move: string, o?: PlayOptions): Promise<void> & { action: Action }",
-     "doc": "Plays a move once (or in a loop). Await it to do something after: await hero.play('wave')."
+     "doc": "Plays a move, once or in a loop: await hero.play('wave')."
     },
     {
      "name": "player",
@@ -3729,7 +3729,7 @@
     {
      "name": "playing",
      "sig": "playing(move?: string): string",
-     "doc": "What play() shows now. With a name: that one, if it still plays."
+     "doc": "What play() shows now, or that move if it still plays."
     },
     {
      "name": "possess",
@@ -3809,7 +3809,7 @@
     {
      "name": "stop",
      "sig": "stop(move?: string | number, fade?: number)",
-     "doc": "Ends what play() shows, or only that move: hero.stop('dance')."
+     "doc": "Ends what play() shows, or only that move."
     },
     {
      "name": "strafe",
