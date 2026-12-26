@@ -1,7 +1,7 @@
 // Recorded runs: scenes in which everything that walks does all it can, played by keys, by brains and by computer players. What
 // they came to is written down in motion-runs.json, three numbers for every half second. rules: all that rules know, also how they are
 // written inside (clocks of moves, what plays). face: what others can tell of it, where everybody is, how fast and at what, every event but
-// footsteps, the dice. look: what is drawn. The motion system is rebuilt behind the same face, and these say whether a change was only a
+// footsteps, the dice. look: what is drawn, to a millionth: a renderer may add up in another order. The motion system is rebuilt behind the same face, and these say whether a change was only a
 // change of places. New rules that steer somebody as before keep face, whatever they are like inside.
 // Browsers and processors have sines of their own that differ in the last bit. Here they are worked out as in online play, so a record
 // holds on every machine.
@@ -133,7 +133,7 @@ export const RUNS = {
 export const film = async (g, { keys, seconds, dry, full }) => {
   const F = new Float64Array(1), U = new Uint32Array(F.buffer), lane = () => ({ a: 0x51f15e, b: 0x2c1b3c6d, n: 0, rows: [] }), R = lane(), A = lane(), L = lane(), out = { rules: [], face: [], look: [], way: [] }, trace = []
   const mix = (l, x) => { l.a = Math.imul(l.a ^ x, 0x9e3779b1); l.a ^= l.a >>> 15; l.b = Math.imul((l.b ^ x) + l.a | 0, 0x85ebca6b); l.b ^= l.b >>> 13 }
-  const note = (l, k, v) => { if (full && l !== L) l.rows.push(k + '=' + v); if (typeof v === 'number') { F[0] = v; mix(l, U[0]); mix(l, U[1]) } else if (typeof v === 'string') { mix(l, v.length); for (let i = 0; i < v.length; i++) mix(l, v.charCodeAt(i)) } else mix(l, v === undefined ? 11 : v === null ? 12 : v === true ? 13 : v === false ? 14 : 15) }
+  const note = (l, k, v) => { if (full && l !== L) l.rows.push(k + '=' + v); if (typeof v === 'number') { F[0] = l === L ? Math.round(v * 1e6) / 1e6 + 0 : v; mix(l, U[0]); mix(l, U[1]) } else if (typeof v === 'string') { mix(l, v.length); for (let i = 0; i < v.length; i++) mix(l, v.charCodeAt(i)) } else mix(l, v === undefined ? 11 : v === null ? 12 : v === true ? 13 : v === false ? 14 : 15) }
   const vec = (l, k, v) => { note(l, k + '.x', v.x); note(l, k + '.y', v.y); note(l, k + '.z', v.z) }, turn = (l, k, q) => { vec(l, k, q); note(l, k + '.w', q.w) }, sum = (l) => (l.a >>> 0).toString(16).padStart(8, '0') + (l.b >>> 0).toString(16).padStart(8, '0')
   /** What only the rules know, and what can be told from outside as well. */ const inner = (k, v) => note(R, k, v), both = (k, v) => { note(R, k, v); note(A, k, v) }
   // Every event that a game could hear, in its order.
