@@ -122,6 +122,11 @@ test('all items work, shields stop a hit, and a game adds its own', async () => 
   assert.deepEqual(r.used, r.names); assert.ok(r.names.length === 11 && r.label === 'Chilli' && r.art); assert.equal(r.shielded, false); assert.equal(r.left, 0); assert.ok(r.hit && r.spins); assert.equal(r.after, 0); await clean(s)
 })
 
+test('a parked car switches its motor off once, and on again when somebody drives it', async () => {
+  const s = await play(`g.plane({ size: 60 }); g.state.cars = [0, 1, 2].map((i) => g.vehicle('car', { pos: [i * 5, 0] })); g.state.n = 0; const { engine } = g.audio; g.audio.engine = (...a: any[]) => { g.state.n++; return (engine as any).apply(g.audio, a) }`, { ...small, config: 'physics: true' }), made = () => s.eval((g) => [g.state.n, g.audio.mixer.engines.size])
+  await s.run(8); assert.deepEqual(await made(), [3, 0]); await s.eval((g) => { g.state.cars[1].drive({ gas: 1 }) }); await s.run(1); assert.deepEqual(await made(), [4, 1]); await clean(s)
+})
+
 test('mistakes say how to fix them', async () => {
   const s = await play(`g.state.x = 1`, { ...small, config: 'physics: true' })
   const said = await s.eval((g) => { const say = (f) => { try { f(); return 'no error' } catch (e) { return e.message } }; return { kind: say(() => g.vehicle('kartt')), speed: say(() => g.vehicle('kart', { speeed: 3 })), style: say(() => g.vehicleModel({ kind: 'kart', style: 'bolted' })), points: say(() => g.track({ points: [[0, 0]] })), track: say(() => g.track({ style: 'asphallt' })), laps: say(() => g.race({ track: g.track({ seed: 1, scenery: 0 }), laps: 0 })), item: say(() => g.race({ track: g.track({ seed: 1, scenery: 0 }), items: { only: ['banana'] } })), cup: say(() => g.cup({ races: [] })) } })
