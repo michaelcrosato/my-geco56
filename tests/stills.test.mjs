@@ -11,7 +11,7 @@ const SOUP = `const soup = g.model((m) => { m.paint('#b5532e', 'gloss'); m.lathe
 test('a model, a thing of the library, somebody and a creature: cut out, as large as it goes, each taken once', async () => {
   for (const tool of [{}, { webgl: true }]) {
     const s = await play(`${SOUP}; const hero = g.character('ranger_f', { control: true, pos: [3, 1], rot: 2 }), P = (of: any, o?: any) => g.picture(of, { size: 96, ...o })
-      const all = { soup: P(soup), red: P(() => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#d02020' }))), chest: P('chest'), hero: P(hero), wave: P('knight_m', { move: 'wave' }), panda: P('panda'), own: P({ kind: 'fox', color: 'teal', hat: 'crown' }), face: P('knight_m', { view: 'face' }), wide: P(soup, { size: [160, 64], background: '#2040c0', outline: true }), shade: P(soup, { shadow: true }) }
+      const all = { soup: P(soup), red: P(() => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#d02020' }))), chest: P('chest'), hero: P(hero), wave: P('knight_m', { move: 'wave' }), panda: P('panda'), own: P({ kind: 'fox', color: 'teal', hat: 'crown' }), face: P('knight_m', { view: 'face' }), wide: P(soup, { size: [160, 64], background: '#2040c0', outline: true }), shade: P(soup, { shadow: true }), stands: P(g.prop('chest', { pos: [2, 6], rot: 1 })), pot: P(soup.put({ pos: [-2, 6] })) }
       Object.assign(g.state, { soup, hero, all, again: () => [P(soup) === P(soup), P('chest', {}) === P('chest'), P({ kind: 'fox', color: 'teal', hat: 'crown' }) === P({ kind: 'fox', color: 'teal', hat: 'crown' })] })
       g.hud.html('tray', '<div style="width:300px;height:60px">' + Object.entries(all).map(([k, src]) => '<img id="p-' + k + '" src="' + src + '" width="30">').join('') + '</div>')`, { sees: true, config: "assets: ['chest', 'knight_m', 'panda', 'fox']", tool: { quality: 'medium', ...tool } })
     await s.run(0.2); assert.deepEqual(await s.errors(), []); await s.page.evaluate(LOOK); const all = await s.eval(async () => Object.fromEntries(await Promise.all([...document.querySelectorAll('[id^=p-]')].map(async (e) => [e.id.slice(2), await looked(e.src)]))))
@@ -33,6 +33,14 @@ test('texts, counters and buttons show a picture by its name, and an address tha
   await s.page.waitForFunction(() => !document.querySelector('[src*="geco-still-"],[style*="geco-still-"]') && document.querySelectorAll('.ui-still').length > 2, null, { timeout: 60000 }); assert.match(await s.eval(() => document.querySelector('#late').style.backgroundImage), /data:image\/webp/)
   // The game kept the first address, and puts it onto the page long after.
   assert.match(await s.eval(async (g) => { const im = new Image(); im.src = g.state.early; g.root.append(im); const d = document.createElement('div'); d.innerHTML = `<i style='background-image:url("${g.state.early}")'></i>`; g.root.append(d); await new Promise((r) => setTimeout(r, 50)); return im.src.slice(0, 15) + d.firstChild.style.backgroundImage.slice(0, 20) }), /^data:image\/webp.*data:image\/web/); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+test('what a round has made goes with it, whatever pictures were taken of it', async () => {
+  const s = await play(`const w = window as any, mine: any[] = []; (w.made ??= []).push(mine); const made = <T extends object>(x: T): T => { mine.push(new WeakRef(x)); return x }
+    const soup = made(g.model((m) => { m.paint('#b5532e'); m.ball(0.3) })), hero = made(g.character('ranger_f', { control: true })), box = made(() => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()))
+    for (const o of [{}, { again: true }]) for (const x of [soup, hero, box]) g.picture(x, o); g.ui.studio.portrait(null, hero); g.ui.studio.portrait(null, box)`)
+  for (let i = 0; i < 3; i++) { await s.run(0.5); await s.eval((g) => g.restart(0)) } await s.run(0.5); await (await s.ctx.newCDPSession(s.page)).send('HeapProfiler.collectGarbage')
+  assert.deepEqual(await s.eval(() => window.made.slice(0, -1).map((l) => l.map((x) => !!x.deref()))), Array(3).fill([false, false, false]), 'a model, somebody, a function'); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
 test('mistakes with pictures say what to do', async () => {

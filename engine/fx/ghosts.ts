@@ -82,7 +82,7 @@ export class Ghosts {
   frame(dt: number) {
     for (let i = this.orders.length - 1; i >= 0; i--) {
       const q = this.orders[i]; if (!q.e.alive) { this.orders.splice(i, 1); continue }
-      q.wait -= dt; if (q.wait > 0) continue; if (this.g.camera.three.position.distanceTo(q.e.pos) < 90) this.copy(q.e, q.o); q.wait += q.o.every ?? 0.045; if (--q.left <= 0) this.orders.splice(i, 1)
+      q.wait -= dt; if (q.wait > 0) continue; if (this.g.fx.system.eye(q.e.pos).distanceTo(q.e.pos) < 90) this.copy(q.e, q.o); q.wait += q.o.every ?? 0.045; if (--q.left <= 0) this.orders.splice(i, 1)
     }
     for (let i = this.live.length - 1; i >= 0; i--) { const x = this.live[i]; x.age += dt; const k = 1 - x.age / x.life; if (k <= 0) { this.end(x); this.live.splice(i, 1) } else x.look.w = k * k }
   }

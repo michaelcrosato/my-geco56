@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        games: ['pace', 'sets sea?view=plane&sky=storm@6 sea?view=beach&sky=storm@6 sea?view=plane&sky=noon@6']
+        games: ['sets party@3 party@16 errands@2 errands@9 towers@5 arena@5 kart@8', 'sets dungeon@3 town@3 garden@3 brawl@4 walk@3 climb@3 vehicles@5']
         mac: ['macos-26']
     env: { GECO_VOICE: 'off', GECO_GPU: card, GECO_ROOM: 'off' }
     steps:

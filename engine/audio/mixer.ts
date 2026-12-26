@@ -81,7 +81,7 @@ export class Graph {
   get end(): AudioNode { return this.meter }
   setRoom(kind: Exclude<RoomKind, 'auto'>, longest: number, bank: Bank) {
     const c = this.ctx, r = ROOMS[kind], old = this.room, now = c.currentTime; this.kind = kind
-    this.roomOut.gain.setTargetAtTime(0, now, 0.08); if (old) { this.room = undefined; setTimeout(() => old.disconnect(), 600) }
+    this.roomOut.gain.setTargetAtTime(0, now, 0.08); if (old) { this.room = undefined; setTimeout(() => { this.roomIn.disconnect(old); old.disconnect() }, 600) }
     if (!r || kind === 'none') return
     const use = (b: AudioBuffer, wait: number) => { const n = this.room = c.createConvolver(); n.normalize = false; n.buffer = b; this.roomIn.connect(n).connect(this.roomOut); this.roomOut.gain.setTargetAtTime(r[2], c.currentTime + wait, 0.1) }, had = this.rooms.get(kind)
     if (had) use(had, old ? 0.25 : 0); else bank.queue(impulse(kind, c.sampleRate, longest), (s) => { const b = samples(c, s); this.rooms.set(kind, b); if (this.kind === kind && !this.room) use(b, 0.1) }, true)
@@ -258,6 +258,7 @@ const fall = (d: number, near: number, range: number) => { if (d >= range) retur
 export class Sound {
   private src?: AudioBufferSourceNode; private vol?: GainNode; emitter?: Emitter; def?: Def; bus: Bus = 'sfx'
   /** @internal */ _ends = NEVER; _gain = 1; _rate = 1; _priority = 4; _loop = false; _over = false; _birth = 0; _now = 0
+  /** @internal Where it is. */ _at?: Entity | Vector3; /** @internal What goes round, and how: a loop lets go of all it is made of while nobody hears it, and is made again. */ _what?: Take; _how: SfxOptions = {}; private made = false
   /** True until it has ended or was stopped. */ playing = true
   constructor(private m: Mixer, readonly name: string) {}
   /** @internal */ _start(t: Take, o: SfxOptions, wait: number) {
@@ -265,7 +266,7 @@ export class Sound {
     const m = this.m, c = m.ctx, buffer = this._loop && !t.loop ? m.bank.looped(t) : t.buffer!, s = this.src = c.createBufferSource(), v = this.vol = c.createGain(), at = c.currentTime + wait, fade = o.fade ?? 0
     s.buffer = buffer; s.playbackRate.value = this._now = this._rate * m.slow; if (this._loop) { s.loop = true; if (t.loop) { s.loopStart = t.loop[0]; s.loopEnd = t.loop[1] } }
     v.gain.value = fade ? 0 : this._gain; if (fade) { v.gain.setValueAtTime(0, at); v.gain.linearRampToValueAtTime(this._gain, at + fade) }
-    this.emitter ??= new Emitter(m, o.at as any, this.bus, o.range ?? this.def?.range); s.connect(v).connect(this.emitter.in)
+    this.emitter ??= new Emitter(m, this._at, this.bus, o.range ?? this.def?.range); s.connect(v).connect(this.emitter.in)
     const once = !this._loop && t.loop ? this.def?.once ?? 3 : 0; if (once) { s.loop = true; if (t.loop![1]) { s.loopStart = t.loop![0]; s.loopEnd = t.loop![1] } v.gain.setTargetAtTime(0, at + once * 0.65, once * 0.09) }
     s.start(at, this._loop ? (t.loop ? t.loop[0] + (o.at !== undefined ? fxRng.next() * 0.8 * (t.loop[1] - t.loop[0]) : 0) : 0) : once ? t.loop![0] : t.from); if (once) s.stop(at + once)
     this._ends = this._loop ? NEVER : m.time + wait + (once || (buffer.duration - t.from) / this._rate); s.onended = () => this._end()
@@ -282,8 +283,22 @@ export class Sound {
   set(o: { volume?: number; pitch?: number; at?: Place | Entity }) {
     if (o.volume !== undefined && !Number.isNaN(o.volume)) { this._gain = soft(o.volume) * (this.def?.gain ?? 1); if (!this._over) this.vol?.gain.setTargetAtTime(this._gain, this.m.ctx.currentTime, 0.03) }
     if (o.pitch !== undefined && o.pitch > 0) this._rate = clamp(o.pitch, 0.05, 16)
-    if (o.at !== undefined) this.emitter?.move(o.at)
+    if (o.at !== undefined) { if (this._at) this._at = o.at instanceof Entity ? o.at : toVec(o.at, this._at instanceof Vector3 ? this._at : new Vector3(), (x, z) => this.m.g.groundAt(x, z), 'g.sfx at'); this.emitter?.move(o.at) }
     return this
+  }
+  /** @internal How loud its place is where the players listen, 0 to 1. */
+  get _loud() { const a = this._at; return a ? Emitter.loudness(this.m, a instanceof Entity ? a.parent ? a.place : a.pos : a, this._how.range ?? this.def?.range ?? 45) : 1 }
+  /** @internal */ get _gone() { const a = this._at; return a instanceof Entity && !a.alive && !a.tags.has('corpse') }
+  /** @internal A loop steps back: nobody hears it just now, or something else needs its place. */
+  _rest() {
+    const { src, vol, emitter, m } = this, now = m.ctx.currentTime; if (!src) return
+    this.src = this.vol = this.emitter = undefined; m.sounds.delete(this); m.resting.add(this)
+    src.onended = () => { src.disconnect(); vol!.disconnect(); emitter!.free() }; vol!.gain.cancelScheduledValues(now); vol!.gain.setTargetAtTime(0, now, 0.01); src.stop(now + 0.06)
+  }
+  /** @internal A loop begins, or goes on. */
+  _wake() {
+    const { m, _how: o } = this, t = this._what!, born = m.time, first = !this.made; this.made = true; m.resting.delete(this); m.sounds.add(this)
+    const go = () => { if (this.playing && t.buffer) this._start(t, first ? o : { ...o, fade: 0.3 }, first ? Math.max(0, (o.delay ?? 0) + born - m.time) : 0); else { this.playing = false; m.sounds.delete(this) } }, p = m.bank.load(t, true); if (p) void p.then(go); else go()
   }
   /** @internal */ _update(dt: number) {
     this.emitter?.update(dt)
@@ -291,13 +306,13 @@ export class Sound {
     if (this._loop && !this._over && this.emitter?.gone) this.stop(0.25)
     if (this.m.time > this._ends + 0.4) this._end()
   }
-  /** @internal */ _end() { this._over = true; this.playing = false; this._ends = -1; if (this.src) { this.src.onended = null; try { this.src.stop() } catch { /* already */ } this.src.disconnect(); this.vol!.disconnect(); this.src = undefined } this.emitter?.free(); this.m.sounds.delete(this) }
+  /** @internal */ _end() { this._over = true; this.playing = false; this._ends = -1; if (this.src) { this.src.onended = null; try { this.src.stop() } catch { /* already */ } this.src.disconnect(); this.vol!.disconnect(); this.src = undefined } this.emitter?.free(); this.m.sounds.delete(this); this.m.resting.delete(this) }
 }
 
 const LIMITS: Record<string, number> = { low: 18, medium: 28, high: 44, ultra: 56 }
 /** Everything that is playing, and the ear that hears it. */
 export class Mixer {
-  readonly graph: Graph; readonly bank: Bank; readonly sounds = new Set<Sound>(); readonly engines = new Set<{ _update(dt: number): void; stop(fade?: number): void }>(); readonly talk = new Set<{ readonly far: number; _update(dt: number): void; stop(): void }>(); readonly log: Heard[] = []
+  readonly graph: Graph; readonly bank: Bank; readonly sounds = new Set<Sound>(); /** Loops that nobody hears just now. */ readonly resting = new Set<Sound>(); readonly engines = new Set<{ _update(dt: number): void; stop(fade?: number): void }>(); readonly talk = new Set<{ readonly far: number; _update(dt: number): void; stop(): void }>(); readonly log: Heard[] = []
   /** Real seconds, or game seconds when the tools run the game. */ time = 0
   /** Playback speed in slow motion. */ slow = 1
   rich = true; hrtf = false; /** 1 when the ear is under a roof. */ cover = 0
@@ -331,10 +346,10 @@ export class Mixer {
     const d = this.bank.def(name, where, o.loop)!, s = new Sound(this, d.name), bus = o.bus ?? d.bus ?? 'sfx'; s.def = d; s.bus = bus === 'sfx' && o.at === undefined && this.held ? 'ui' : bus; s._loop = o.loop ?? (d.loops && !d.once)
     if (!s._loop && ((this.g.net?.progress ?? 1) < 1 || this.g.attract?.rushing)) { s.playing = false; s._over = true; return s } // someone who joins late runs through what they missed in silence, and so does a clip up to its first picture
     if (d.name === 'fire' && o.loop === undefined && !this.noted.has('fire')) { this.noted.add('fire'); warn(`${where}('fire') is the sound of flames, and lasts three seconds.`, "For a gun use 'shot'. For a fire that goes on add { loop: true }.") }
-    const ent = o.at instanceof Entity ? o.at : undefined, p = o.at === undefined ? undefined : ent ? ent.pos : toVec(o.at as Place, new Vector3(), (x, z) => this.g.groundAt(x, z), `${where}('${d.name}') at`)
+    const ent = o.at instanceof Entity ? o.at : undefined, p = o.at === undefined ? undefined : ent ? ent.place : toVec(o.at as Place, new Vector3(), (x, z) => this.g.groundAt(x, z), `${where}('${d.name}') at`)
     const vary = o.vary ?? d.vary ?? (bus === 'sfx' ? 0.35 : 0), range = o.range ?? d.range ?? 45, near = p ? Emitter.loudness(this, p, range) : 1
     s._gain = soft(o.volume ?? 1) * d.gain * 10 ** (vary * (fxRng.next() * 2 - 1) * 2 / 20); s._rate = clamp((o.pitch ?? 1) * 2 ** (vary * (fxRng.next() * 2 - 1) * 1.6 / 12), 0.05, 16); s._priority = o.priority ?? d.priority ?? 4; s._birth = this.time
-    const t = this.pickTake(d), log = this.note({ name: d.name, time: +this.g.time.toFixed(3), volume: +(s._gain * near).toFixed(3), at: p ? [+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)] : undefined, bus, from: t?.lib ? 'library' : 'synth' })
+    s._at = ent ?? p; const t = this.pickTake(d), log = this.note({ name: d.name, time: +this.g.time.toFixed(3), volume: +(s._gain * near).toFixed(3), at: p ? [+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)] : undefined, bus, from: t?.lib ? 'library' : 'synth' })
     const lost = (why: string) => { log.lost = why; log.volume = 0; s._over = true; s.playing = false; return s }
     if (!t || t.bad) return lost('off')
     if (Number.isNaN(s._gain + s._rate)) { warn(`${where}('${d.name}') was given NaN as volume or pitch.`, 'Check the numbers that feed it.'); return lost('off') }
@@ -344,15 +359,32 @@ export class Mixer {
     const gap = d.gap ?? 0.045; if (this.time - d.at < gap && !s._loop) { if (d.run! > 90 && !this.noted.has(d.name)) { this.noted.add(d.name); warn(`${where}('${d.name}') is called on every step, so most of the calls are not heard.`, 'Call it at the moment something happens, or start it once with { loop: true } and stop() it later.') } return lost('busy') }
     d.at = this.time
     const same = [...this.sounds].filter((x) => x.def === d && !x._over), limit = d.limit ?? 5
-    if (s._loop && same.length >= 24 && !this.noted.has(d.name)) { this.noted.add(d.name); warn(`${where}('${d.name}', { loop: true }) is playing ${same.length} times at once.`, 'Start a loop once, keep what g.sfx returns, and call stop() on it.') }
-    const weigh = (x: Sound) => x._priority + (x.emitter?.heard ?? 1) * Math.min(1, x._gain) * 3 + (x._loop ? 2 : 0)
-    if (!s._loop && same.length >= limit) same.sort((a, b) => a._birth - b._birth)[0].stop(0.04)
-    if (this.sounds.size >= (LIMITS[this.g.render.quality?.name] ?? 32)) { let low: Sound | undefined, lw = s._priority + near * Math.min(1, s._gain) * 3; for (const x of this.sounds) if (!x._over && weigh(x) < lw) { lw = weigh(x); low = x } if (!low) return lost('busy'); low.stop(0.04) }
-    this.sounds.add(s); if (d.duck && !s._loop) this.duck((t.buffer?.duration ?? 1) * 0.6, d.duck)
-    if (t.lib) this.g.assets.used.add(t.key); const wait = Math.max(0, o.delay ?? 0), p0 = this.bank.load(t, true)
+    if (t.lib) this.g.assets.used.add(t.key)
+    if (s._loop) {
+      s._what = t; s._how = o; this.resting.add(s); this.relieve(); if (this.resting.has(s)) void this.bank.load(t, false, true)
+      // Many that began together are the torches of a level. Many that began one after the other were forgotten.
+      const n = new Set([...this.sounds, ...this.resting].filter((x) => x.def === d && x._loop && x.playing).map((x) => x._birth)).size; if (n >= 24 && !this.noted.has(d.name)) { this.noted.add(d.name); warn(`${where}('${d.name}', { loop: true }) was started ${n} times and goes on each time.`, 'Start a loop once, keep what g.sfx returns, and call stop() on it.') }
+      return s
+    }
+    if (same.length >= limit) same.sort((a, b) => a._birth - b._birth)[0].stop(0.04)
+    if (!this.room(s._priority + near * Math.min(1, s._gain) * 3)) return lost('busy')
+    this.sounds.add(s); if (d.duck) this.duck((t.buffer?.duration ?? 1) * 0.6, d.duck)
+    const wait = Math.max(0, o.delay ?? 0), p0 = this.bank.load(t, true)
     if (!p0) { if (t.buffer) s._start(t, o, wait); else { this.sounds.delete(s); return lost('off') } }
-    else { const born = this.time; p0.then(() => { if (!s.playing || !t.buffer) return this.sounds.delete(s); const late = this.time - born; if (s._loop || late < wait + 0.25) s._start(t, o, Math.max(0, wait - late)); else { this.sounds.delete(s); s.playing = false } }) }
+    else { const born = this.time; p0.then(() => { if (!s.playing || !t.buffer) return this.sounds.delete(s); const late = this.time - born; if (late < wait + 0.25) s._start(t, o, Math.max(0, wait - late)); else { this.sounds.delete(s); s.playing = false } }) }
     return s
+  }
+  private weigh(x: Sound) { return x._priority + (x._loop ? x._loud : x.emitter?.heard ?? 1) * Math.min(1, x._gain) * 3 + (x._loop ? 2 : 0) }
+  /** Is there room for something that weighs so much? What weighs less makes some. Loops have half of the places: a hall of torches may not swallow the steps in it. */
+  private room(weight: number, loop = false) {
+    const most = LIMITS[this.g.render.quality?.name] ?? 32, many = loop && [...this.sounds].filter((x) => x._loop).length >= most / 2; if (!many && this.sounds.size < most) return true
+    let low: Sound | undefined; for (const x of this.sounds) if (!x._over && (x._loop || !many) && this.weigh(x) < weight) { weight = this.weigh(x); low = x } if (!low) return false; if (low._loop) low._rest(); else low.stop(0.04); return true
+  }
+  private turn = 0
+  /** Loops out of earshot step back, and those that are heard go on, the loudest first. */
+  private relieve() {
+    this.turn = this.time + 0.25; for (const s of [...this.sounds, ...this.resting]) if (s._loop) if (s._gone) s.stop(0.25); else if (!s._loud) s._rest()
+    for (const s of [...this.resting].sort((a, b) => this.weigh(b) - this.weigh(a))) if (s._loud && this.room(this.weigh(s) - 0.3, true)) s._wake()
   }
   private pickTake(d: Def): Take | undefined {
     const n = d.takes.length; if (n < 2) return d.takes[0]
@@ -366,7 +398,7 @@ export class Mixer {
 
   /** @internal once per frame */
   update(dt: number) {
-    this.time += dt; this.listen()
+    this.time += dt; this.listen(); if (this.time > this.turn) this.relieve()
     const slow = this.g.paused ? 1 : this.g.speed < 0.98 ? 0.62 + 0.38 * clamp(this.g.speed) : 1; this.slow = damp(this.slow, slow, 10, dt)
     const now = this.ctx.currentTime, d = this.time < this.ducked ? 1 - this.depth : 1; if (d === 1) this.depth = 0
     this.graph.duck.gain.setTargetAtTime(d, now, d < 1 ? 0.05 : 0.35)
@@ -383,5 +415,5 @@ export class Mixer {
   }
   /** Where the first player listens from. */
   get earAt(): Vector3 { return this.ears[0]?.p ?? _d.set(0, 0, 0) }
-  stopWorld(fade = 0.2) { for (const s of [...this.sounds]) if (s.bus !== 'ui') s.stop(fade); for (const e of this.engines) e.stop(fade); for (const t of [...this.talk]) t.stop() }
+  stopWorld(fade = 0.2) { for (const s of [...this.sounds, ...this.resting]) if (s.bus !== 'ui' || s._loop) s.stop(fade); for (const e of this.engines) e.stop(fade); for (const t of [...this.talk]) t.stop() }
 }
