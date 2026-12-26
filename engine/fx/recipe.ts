@@ -225,12 +225,14 @@ export type SwarmName = keyof typeof SWARMS
 const OWN: Partial<Record<SwarmName, FxLayerOptions>> = { spark: { color: ['#ffe9b8', '#ffb23c', '#ff6a14', '#a82a06'] }, drop: { color: '#d8f0ff' }, rain: { color: '#cfe0f0' }, dust: { color: '#b8a58a' }, shard: { color: '#8a8076' }, leaf: { colors: FALLEN }, petal: { colors: BLOSSOM }, paper: { colors: PAPERS } }
 const bigger = (c: FxCurve, k: number): FxCurve => typeof c === 'number' ? c * k : c.map((x) => typeof x === 'number' ? x * k : [x[0], x[1] * k]) as FxCurve
 /** Writes out what a layer with a swarm leaves unsaid; or turns it into what the processor can show. */
-function swarmed(o: FxLayerOptions, main: Color, card: boolean, where: string): [FxLayerOptions, Kind | undefined] {
+function swarmed(o: FxLayerOptions, main: Color, { card, cartoon }: Bench, where: string): [FxLayerOptions, Kind | undefined] {
   const name = o.swarm as string, kind = (SWARMS as Record<string, Kind>)[name] ?? (Object.hasOwn(SPRITES, name) ? { look: 'picture', thick: 0.5, few: { sprite: name }, larger: 2.5, like: { sprite: name, size: 0.06, drag: 1 } } as Kind : fail(`${where}: there is no swarm of "${name}".`, `${suggest(name, [...Object.keys(SWARMS), ...Object.keys(SPRITES)])} Kinds: ${Object.keys(SWARMS).join(' ')}, or any sprite.`))
   const other = (['sprite', 'mesh', 'decal', 'beam', 'tail'] as const).find((k) => o[k] !== undefined); if (other) fail(`${where} has a swarm and a ${other}.`, `Make two layers of it, or only { swarm: '${name}' }: that is its picture already.`)
   for (const k of ['trail', 'end', 'land'] as const) if (o[k] !== undefined && typeof o[k] !== 'string') fail(`${where}: a swarm leaves nothing behind that others could be made of (${k}).`, k === 'land' ? "Say land: 'lie', 'ring', 'stain' or 'gone', and for marks on the ground add a few: { sprite: 'drop', count: 8, land: { decal: 'splat' } }." : `Put it on a layer of a few beside it: { sprite: 'dot', count: 10, ${k}: { … } }.`)
   const white = main.r + main.g + main.b > 2.99, own = o.color !== undefined || o.colors ? {} : white ? OWN[name as SwarmName] ?? {} : name === 'spark' ? { color: [light(main, 0.6), main, main.clone().multiplyScalar(0.35)] } : {}, all: FxLayerOptions = { ...kind.like, ...own, ...o }
-  if (o.bounce !== undefined && o.land === undefined) delete all.land; if (card) return [all, kind]
+  if (o.bounce !== undefined && o.land === undefined) delete all.land
+  // A drawing has few strokes, and bold ones.
+  if (card) return [cartoon && (kind.look === 'streak' || kind.look === 'picture') ? { ...all, size: bigger(all.size ?? 0.06, 2), ...(all.count ? { count: Math.ceil(all.count / 3) } : {}), ...(all.rate ? { rate: all.rate / 3 } : {}) } : all, kind]
   const { swarm, land, ...rest } = all, k = kind.larger, solid = !!kind.few.mesh; void swarm
   return [{ ...rest, ...(solid ? { drag: o.drag, gravity: o.gravity, spin: o.spin, bounce: o.bounce, alpha: undefined, turn: undefined, stretch: undefined } : {}), ...kind.few, size: bigger(rest.size ?? 0.06, k), ...(rest.count ? { count: Math.max(1, Math.round(rest.count / 10)) } : {}), ...(rest.rate ? { rate: rest.rate / 10 } : {}), ...(land && !solid ? { bounce: 0 } : {}) }, undefined]
 }
@@ -242,7 +244,7 @@ export interface BookInfo { layer: number; layers: number; kind: 0 | 1 | 2; /** 
 
 /** Makes a layer ready to use. to is the colour the effect was given, main the recipe's own. */
 export function compile(o: FxLayerOptions, main: Color, to: Color | null, bench: Bench, where: string): Layer {
-  check(o, 'FxLayerOptions', where); let kind: Kind | undefined; if (o.swarm !== undefined) [o, kind] = swarmed(o, main, bench.card, where); else if (typeof o.land === 'string') fail(`${where}: only a swarm lands by a word ('${o.land}').`, "Make it one: { swarm: 'drop', count: 200, land: 'ring' }. Or give another layer: land: { decal: 'splat', size: 0.4 }.")
+  check(o, 'FxLayerOptions', where); let kind: Kind | undefined; if (o.swarm !== undefined) [o, kind] = swarmed(o, main, bench, where); else if (typeof o.land === 'string') fail(`${where}: only a swarm lands by a word ('${o.land}').`, "Make it one: { swarm: 'drop', count: 200, land: 'ring' }. Or give another layer: land: { decal: 'splat', size: 0.4 }.")
   const round = bench.cartoon && o.sprite === 'puff'; if (round) o = { ...o, sprite: 'ball' }
   const name = o.sprite ?? (kind ? kind.few.sprite ?? 'shard' : o.mesh || o.decal || o.beam || o.tail ? 'dot' : fail(`${where} has neither a sprite, a mesh, a swarm, a decal, a beam nor a tail.`, "Example: { sprite: 'puff', count: 12, size: [0.3, 1.2], speed: 3 }.")), orb = name === 'orb' ? 1 : name === 'cage' ? 2 : 0
   const book = !orb && !(name in SPRITES) ? bench.flipbook(name) : undefined

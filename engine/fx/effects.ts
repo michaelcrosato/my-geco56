@@ -115,7 +115,7 @@ export class Effects {
 
   private readonly falls: { f: Fall; name: string; color: Color | null; edition: number }[] = []
   /** Has the card let a swarm fall around everybody who looks: rain, snow, leaves. Nothing if it cannot, or not yet. */
-  fall(name: string, o: Omit<Fall, 'L'>, color: Color | null = null): Fall | undefined { const { layers } = this.make(name, color); if (!layers[0].swarm) return; const f = { ...o, L: layers[0], n: o.n * this.many }; this.swarm.fall(f); this.falls.push({ f, name, color, edition: this.edition }); return f }
+  fall(name: string, o: Omit<Fall, 'L'>, color: Color | null = null): Fall | undefined { const { layers } = this.make(name, color); if (!layers[0].swarm) return; const f = { ...o, L: layers[0], n: o.n * Math.max(0.5, this.many) }; this.swarm.fall(f); this.falls.push({ f, name, color, edition: this.edition }); return f }
   /** It stops falling. */
   dry(f: Fall) { this.swarm.stop(f); const i = this.falls.findIndex((x) => x.f === f); if (i >= 0) this.falls.splice(i, 1) }
   /** Starts an effect. Nothing here may touch the rules of the game, so it only takes notes; the rest happens before the next drawing. */
