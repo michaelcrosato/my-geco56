@@ -25,7 +25,7 @@ const CHANGES = /^(set|setX|setY|setZ|setScalar|copy|add|addScalar|addVectors|ad
 export const MAY = {
   'game.ts _calm': 'draws the first pictures behind the curtain; no step runs meanwhile', 'game.ts early': 'moves the menu before the first picture; no step runs meanwhile', 'game.ts prepare': 'makes shaders ready ahead; nothing in the world changes', 'game.ts go': 'fades by the clock on the wall when the game stands still; online the steps decide', 'game.ts run': 'only tools call it', 'game.ts settle': 'only for tools: waits for files',
   // people
-  'char/motion/poser.ts moment': 'a record of its own, of the moment between two steps that it draws', 'char/motion/poser.ts earlier': 'the same',
+  'char/motion/poser.ts moment': 'a record of its own, of the moment between two steps that it draws', 'char/motion/poser.ts earlier': 'the same', 'char/motion/poser.ts frame': 'it writes into that record as well: how steep the ground looks to him who slides',
   'char/character.ts _move look:count': 'today\'s mix of loops counts in steps; nothing comes back',
   'char/character.ts new': 'measures the model before anything moves', 'char/character.ts hands': 'measures a pose of its own', 'char/character.ts part': 'the place of a hand, for effects', 'char/character.ts possess': 'the view it has just been given, alike everywhere',
   'char/motion/knobs.ts shapeOf': 'measures a thing as it was made', 'char/motion/knobs.ts tipOf': 'the same', 'char/motion/knobs.ts over': 'the same', 'char/motion/knobs.ts at': 'the same',

@@ -52,12 +52,12 @@ export const walls: Station[] = [
     } }),
   station({ id: 'glide', at: [-18, -3], face: LEFT, from: [-0.9, 0], post: [0.3, 1.1], sign: 'The cloth', moves: ['glide'], show: 'run 0.3, jump 0.25, wait 0.1, jump 1.9, until land, run 0.3, stop 0.5' }),
 
-  station({ id: 'vault', at: [35, -5.8], from: [0, -0.4], post: [-2.9, 0.4], sign: 'The fence', moves: ['vault'], show: 'sprint 0.85, stop 0.6',
+  station({ id: 'vault', at: [35, -5.8], from: [0, -0.4], post: [-2.4, 0.6], sign: 'The fence', moves: ['vault'], show: 'sprint 0.85, stop 0.6',
     build(y) {
       // A low wall across the way. On the left it is as thick as it is high, on the right it is a hurdle.
       y.block('rubble', [0, 0.38, 1.9], [3.3, 0.76, 0.34]).block('hands', [0, 0.82, 1.9], [3.36, 0.12, 0.42], { round: 0.03 }).block('rubble', [2.6, 0.44, 2.4], [1.7, 0.88, 1.7]).block('hands', [2.6, 0.94, 2.4], [1.76, 0.12, 1.76], { round: 0.03 }); for (const s of [-1, 1]) y.block('oak', [-2.6 + s * 0.78, 0.36, 1.9], [0.1, 0.72, 0.1]); y.block('oak', [-2.6, 0.33, 1.9], [1.5, 0.4, 0.06]).block('hands', [-2.6, 0.64, 1.9], [1.7, 0.12, 0.12], { round: 0.03 })
     } }),
-  station({ id: 'wallrun', at: [25.6, -4], from: [0.5, -7], post: [1.7, -8.2], sign: 'Run the wall', moves: ['wall_run'], pits: [{ at: [-0.1, 0.4, 2.6, 5.6], deep: 0.8 }], show: 'sprint 0.55, turn 16, jump 0.3, sprint 0.9, until land, ahead+run 0.4, stop 0.5',
+  station({ id: 'wallrun', at: [25.6, -4], from: [0.5, -7], post: [-0.5, -6.7], sign: 'Run the wall', moves: ['wall_run'], pits: [{ at: [-0.1, 0.4, 2.6, 5.6], deep: 0.8 }], show: 'sprint 0.55, turn 16, jump 0.3, sprint 0.9, until land, ahead+run 0.4, stop 0.5',
     build(y) { y.block('rubble', [1.85, 1.75, 0], [0.5, 3.5, 13]).block('stone', [1.85, 3.58, 0], [0.7, 0.16, 13.2], { round: 0.04 }); blue(y, [1.59, 1.75, 0.4], [0.04, 2.2, 8.4]) } }),
 ]
 

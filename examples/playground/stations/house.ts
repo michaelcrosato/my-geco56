@@ -18,7 +18,7 @@ const shuts = (y: Yard, d: Door, seconds: number) => { d.on('open', () => y.g.af
 /** Something with a part that a hand moves. what it does happens when the hand is there. */
 const use = (y: Yard, e: Entity, label: string, how: 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'chest' | 'drawer', run: () => void) => { y.g.use(e, { label, how, run }); return e }
 /** A thing that moves: its shape, in one paint, without a shadow, and not drawn for who is far off. */
-const SMALL = { shadow: false, far: 16 } as const, thing = (y: Yard, at: V3, make: (m: Maker) => void, o: PropOptions = {}) => y.model(at, make, { ...SMALL, ...o })
+const SMALL = { shadow: false, far: 11 } as const, thing = (y: Yard, at: V3, make: (m: Maker) => void, o: PropOptions = {}) => y.model(at, make, { ...SMALL, ...o })
 /** A place to use in what is built of blocks: a name, and how big that is. */
 const spot = (y: Yard, name: string, at: V3, size: V3) => y.g.add(new THREE.Object3D(), { pos: y.to(...at), name, data: { $size: size } })
 const ding = (y: Yard, at: Entity, pitch = 1) => y.g.sfx('bell_ding', { at, pitch, volume: 0.6 })

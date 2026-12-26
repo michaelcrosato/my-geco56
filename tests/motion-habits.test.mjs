@@ -101,7 +101,7 @@ test('left alone: he finds something to do, never the same twice in a row; whoev
   const guard = await alone(30, "const other: any = g.character('knight_m', { pos: [0, 3] }); g.state.hero = other"); assert.ok(!guard.did.some(([n]) => n === 'sit'), 'who is not played stays on his feet'); const foe = await alone(30, "g.character('goblin', { pos: [0, 9], team: 'foes', hp: 10 })"); assert.ok(!foe.did.some(([n]) => n === 'sit'), 'nobody sits down before a foe')
 })
 test('nothing begins unasked: jumping from block to block, up stairs, under beams and across the lawn his hands stay his own', async () => {
-  for (const [id, may] of [['ring', /^$/], ['drops', /^$/], ['beams', /^$/], ['stairs', /^$/], ['slopes', /^$/]]) {
+  for (const [id, may] of [['ring', /^$/], ['drops', /^(palms,?)?(trail)?$/ /* he meets the next block before he leaps, and a higher one stands beside him */], ['beams', /^$/], ['stairs', /^$/], ['slopes', /^$/]]) {
     const { s, text } = await yard(id, undefined, { quality: 'low' }), h = s.g.state.hero, on = new Set(); await film(s, text, { fps: 30, take: () => { for (const d of h._look.habits?.all ?? []) if (d.on && !/^(look|hill|idle)$/.test(d.name)) on.add(d.name); return false } }); assert.match([...on].join(), may, id); assert.deepEqual(s.errors(), []); await s.close()
   }
 })

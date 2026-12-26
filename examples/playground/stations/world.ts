@@ -65,7 +65,7 @@ export const world: Station[] = [
     } }),
 
   // ---- what moves ----
-  station({ id: 'belt', at: [-4.4, -33.05], face: RIGHT, from: [4.6, 0], post: [3.4, 1.5], sign: 'The belt', moves: ['go'], say: 'It runs towards you: stroll and you get nowhere. Ride it back.', show: 'run 0.4, walk 1.3, run 1.9, stop 0.5, back+walk 1, stop 1',
+  station({ id: 'belt', at: [-24, -2], from: [0, -4.6], post: [1.4, -3.2], sign: 'The belt', moves: ['go'], say: 'It runs towards you: stroll and you get nowhere. Ride it back.', show: 'run 0.4, walk 1.3, run 1.9, stop 0.5, back+walk 1, stop 1',
     build: belt }),
   station({ id: 'lift', at: [-10.8, -33.05], face: RIGHT, from: [2.5, 0], post: [1.5, 1.5], sign: 'The lift', moves: ['go'], say: 'It starts with a jerk. Jump while it goes up: it throws you higher.', show: 'walk 1.15, stop 1.1, back+run 0.35, jump 0.3, until land, run 0.5, stop 0.6',
     build: lift }),
@@ -89,7 +89,7 @@ export const world: Station[] = [
 ]
 
 /** On a weak phone small things are drawn only from near by. */
-function small(y: Yard, e: Entity) { if (y.g.render.quality.name === 'low') y.g.frame(() => { const p = y.g.player.entity?.pos; if (p) e.visible = Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 18 }) }
+function small(y: Yard, e: Entity) { if (y.g.render.quality.name === 'low') y.g.frame(() => { const p = y.g.player.entity?.pos; if (p) e.visible = Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 12 }) }
 /** A fist on a spring, in a wall with a box behind it. It shoots out after somebody who strolls by, and whoever ducks or is quick gets away. */
 function fist(y: Yard, at: Place, way: 1 | -1, blow: { weight: number; push: number; lift?: number }) {
   const long = 1.35, size = 0.2 + 0.09 * blow.weight, e = y.block('oak', [at[0], at[1], at[2] - way * 1.12], [size * 2.6, size * 2.6, 1.42]).model(at, (m) => {
@@ -126,9 +126,9 @@ function surprise(y: Yard) {
 /** A tread that runs towards whoever comes. Its arrows come out from under one roller and go in under the other. */
 function belt(y: Yard) {
   const long = 6, speed = 2.3, apart = 0.8, e = y.model([0, 0, 0], (m) => {
-    m.paint('#4a5058', 'rubber'); m.box(long, 0.14, 1.5, 0.02).at(0, 0.07, 0); m.paint(RED, 'paint'); for (const s of [-1, 1]) m.box(0.56, 0.17, 1.6, 0.06).at(s * (long / 2 - 0.1), 0.085, 0)
-    m.part('arrows', [0, 0, 0], () => { m.paint(GOLD, 'paint'); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) m.box(0.12, 0.008, 0.62).turn(0, s * 0.75, 0).at((i - 3) * apart + 0.02, 0.142, s * 0.21) })
-  }, { name: 'belt', sculpt: { shape: 'box' }, data: { belt: { x: speed, z: 0 }, surface: 'metal' } }), arrows = e.part('arrows'); y.g.frame(() => { arrows.position.x = y.g.time * speed % apart })
+    m.paint('#4a5058', 'rubber'); m.box(1.5, 0.14, long, 0.02).at(0, 0.07, 0); m.paint(RED, 'paint'); for (const s of [-1, 1]) m.box(1.6, 0.17, 0.56, 0.06).at(0, 0.085, s * (long / 2 - 0.1))
+    m.part('arrows', [0, 0, 0], () => { m.paint(GOLD, 'paint'); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) m.box(0.12, 0.008, 0.62).turn(0, Math.PI / 2 + s * 0.75, 0).at(s * 0.21, 0.142, (3 - i) * apart - 0.02) })
+  }, { name: 'belt', sculpt: { shape: 'box' }, data: { belt: { x: 0, z: -speed }, surface: 'metal' } }), arrows = e.part('arrows'); y.g.frame(() => { arrows.position.z = -(y.g.time * speed % apart) })
 }
 /** Up it goes with whoever stands on it, and down again when it has waited a while. */
 function lift(y: Yard) {
