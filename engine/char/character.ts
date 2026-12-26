@@ -47,7 +47,7 @@ export interface CharacterOptions extends EntityOptions, HeroOptions {
   corpse?: number
   /** Metres per second a fall may reach without harm; faster falls hurt. Default never. */
   fallSafe?: number
-  /** What it does by itself near the camera, and nobody asked for: a hand along the wall as it runs past, arms out on a beam, a look round, a stretch. Default true: all of it. false for nothing, words for only these: ['trail', 'look'], or { idle: false }. While playing: hero.habits = false, hero.habits.idle = false. */
+  /** What it does by itself: a hand along the wall, arms out on a beam, a look round, a stretch. Default true. false, or words: ['trail', 'look'], or { idle: false }. */
   habits?: Habit[] | HabitsOptions | boolean
 }
 export interface PlayOptions {
@@ -98,7 +98,7 @@ export class Character extends Entity {
   /** @internal */ pivot = new Object3D(); model: Object3D
   /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach: number; readonly _strap?: number;
   private _habits?: Record<Habit, boolean>
-  /** What it does by itself: hero.habits.idle = false ends one of it, hero.habits = false all. Docs: characters. */ get habits(): Record<Habit, boolean> { return this._habits ??= chosen(this.opts.habits, `${this.label}: habits`) }
+  /** @internal Which habits it has. hero.habits = false, hero.habits.idle = false: docs heroes. */ get habits(): Record<Habit, boolean> { return this._habits ??= chosen(this.opts.habits, `${this.label}: habits`) }
   set habits(o: Habit[] | HabitsOptions | boolean) { this._habits = chosen(o, `${this.label}.habits`) }
   private clipOf = new Map<string, Baked | null>(); private held = new Map<string, Object3D>()
   /** @internal */ readonly opts: CharacterOptions; /** @internal What carries it for a moment: a dash, a roll, the step of a blow. Others write it too. */ burst?: { v: Vector3; t: number; total: number; drag: number }

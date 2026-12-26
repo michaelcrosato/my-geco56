@@ -15,6 +15,8 @@ Find people: `./geco find --kind character villager`; look at them: `./geco look
 
 **Moves** by shared name, the same for every person: `hero.play('wave')`. Await it, or: `hero.play('cast', { upper: true, speed: 1.3, at: [[0.4, () => g.shoot({ from: hero })]] })`. `upper` keeps the legs walking, `loop` repeats, `hold` stays in the last pose, `stop()` ends it. Names: idle walk run attack attack2 attack3 heavy spin punch kick block throw aim shoot bow_shoot cast summon hit die talk wave yes no cheer clap dance sit sit_idle sleep drink eat point salute bow laugh cry think guard interact pickup chop mine dig hammer plant harvest work roar … `./geco find --kind clip zombie` lists all of them.
 
+**By themselves**, near the camera, they run a hand along walls, catch themselves on them, put their arms out on a beam, look about, stretch when left alone. No rule knows of it. `habits: false`, or docs heroes.
+
 **Doing things**: `move(dir, run)` each step for your own steering · `jumpUp(height)` · `dash({ speed, seconds, move: 'roll', safe: 0.3 })` · `hold('left', 'shield_round')`, or a `g.model` of yours · `look(entity)` turns the head · `rest = 'sit_idle'` changes standing · `wear('cape', false)` hides a part · `part('head')` world position · `aim`, `eyes`, `center` · `strike()`, `arm()`, `stun()` (docs: combat, guns) · `await g.say(guard, 'Halt!')`.
 
 **Events**: `hero.on('land' | 'jump' | 'step' | 'hurt' | 'death' | 'strike' | 'fell', fn)`. `fell`: dropped out of the world and was put back to where they last stood; others who do that die.

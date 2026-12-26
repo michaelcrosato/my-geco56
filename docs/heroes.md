@@ -26,6 +26,8 @@ The same for characters, creatures and own models. Always there: a jump pressed 
 **Side-scrollers**: `camera: 'side'` keeps the hero on a line along x (`plane: false` gives depth). `camera: { mode: 'side', tall: 9 }` shows 9 m from top to bottom; the default suits the hero's size, and phones get closer by themselves. Dashes go eight ways, down and jump drops through thin platforms.
 **Jumps reach**: with `speed` 7, `jump` 2.2 a gap of 5 m, a ledge 3.2 m up with `ledge`; two walls 3 m apart can be climbed for ever.
 
+**What characters do by themselves** near the camera, without a line from you and without a rule knowing of it, so an online game stays the same. Off with one word: `habits: false`; or `habits: ['trail', 'look']`, `habits: { idle: false }`, and while playing `hero.habits.idle = false`: `trail` a hand runs along walls, fences and crates and is heard on them · `palms` on a wall they run into · `reach` for an edge · `beam` arms out · `teeter` at a brink · `flail` in a long fall · `ready` for the ground · `look` where they will turn and land, at people and things · `nod` under low beams · `shoulder` past people · `hill` leaning · `breath` · `idle` something to do when left alone, by mood (`hero.feel('sad', 0)`), health and weather; whoever is played sits down after a while and nods off.
+
 **To use them on** (more in docs: levels): `g.ladder({ at, h })` · `g.rope({ at: [x, y, z], h })` swings · `g.rail(points)` to grind, `{ hang: true }` a zip line · `g.updraft({ at, h })` lifts gliders · `g.platform({ through: true })`, `{ belt: 3 }`, `{ move }`, `{ falls: true }` · `g.spring` · `g.carry(crate, { damage: 20 })` lifts and throws loose things with interact.
 
 ## Against the clock
