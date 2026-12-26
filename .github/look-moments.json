@@ -1,0 +1,146 @@
+[
+ {
+  "name": "people-day",
+  "example": "fx-gallery",
+  "scene": "people",
+  "at": [
+   1.15,
+   1.45,
+   3.6,
+   4.2,
+   5.65,
+   7.85
+  ],
+  "cost": {
+   "the pass that keeps people clear": "(g, R, P) => { const c = P.post.clear; P.post.clear = 0; return () => { P.post.clear = c } }",
+   "small bits": "(g, R, P) => { const l = []; g.scene.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); P.late.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); return () => { for (const o of l) o.visible = true } }",
+   "half the width and height": "(g, R, P) => { const s = R.scale; R.scale = 0.5; R.resize(); return () => { R.scale = s; R.resize() } }"
+  }
+ },
+ {
+  "name": "people-night",
+  "example": "fx-gallery",
+  "scene": "people",
+  "params": {
+   "time": 23,
+   "ground": "dark"
+  },
+  "at": [
+   1.15,
+   1.45,
+   3.6,
+   4.2,
+   5.65,
+   7.85
+  ],
+  "cost": {
+   "the pass that keeps people clear": "(g, R, P) => { const c = P.post.clear; P.post.clear = 0; return () => { P.post.clear = c } }",
+   "small bits": "(g, R, P) => { const l = []; g.scene.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); P.late.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); return () => { for (const o of l) o.visible = true } }",
+   "half the width and height": "(g, R, P) => { const s = R.scale; R.scale = 0.5; R.resize(); return () => { R.scale = s; R.resize() } }"
+  }
+ },
+ {
+  "name": "bits-day",
+  "example": "fx-gallery",
+  "scene": "studio",
+  "params": {
+   "near": 0.6
+  },
+  "js": "(() => { const g = __geco.g, s = g.state.show; g.after(0.5, () => s('sparks')); g.after(1.5, () => s('hit_metal', {}, 'hold')); g.after(2.5, () => s('confetti')); g.after(3.5, () => s('splash')); g.after(4.5, () => s('fountain')); g.after(6, () => s('leaves')); g.after(7.5, () => s('debris')); })()",
+  "at": [
+   0.6,
+   0.8,
+   1.7,
+   2.8,
+   3.3,
+   3.75,
+   4.9,
+   6.8,
+   7.7
+  ],
+  "cost": {
+   "small bits": "(g, R, P) => { const l = []; g.scene.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); P.late.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); return () => { for (const o of l) o.visible = true } }"
+  }
+ },
+ {
+  "name": "bits-night",
+  "example": "fx-gallery",
+  "scene": "studio",
+  "params": {
+   "near": 0.6,
+   "time": 22
+  },
+  "js": "(() => { const g = __geco.g, s = g.state.show; g.after(0.5, () => s('sparks')); g.after(1.5, () => s('embers')); g.after(2.5, () => s('firework')); })()",
+  "at": [
+   0.65,
+   2.4,
+   3.2
+  ],
+  "cost": {
+   "small bits": "(g, R, P) => { const l = []; g.scene.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); P.late.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); return () => { for (const o of l) o.visible = true } }"
+  }
+ },
+ {
+  "name": "gallery",
+  "example": "fx-gallery",
+  "at": [
+   5
+  ],
+  "cost": {
+   "small bits": "(g, R, P) => { const l = []; g.scene.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); P.late.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); return () => { for (const o of l) o.visible = true } }",
+   "half the width and height": "(g, R, P) => { const s = R.scale; R.scale = 0.5; R.resize(); return () => { R.scale = s; R.resize() } }"
+  }
+ },
+ {
+  "name": "town-rain",
+  "example": "town",
+  "js": "__geco.g.sky.set({ weather: 'rain' })",
+  "at": [
+   5
+  ],
+  "cost": {
+   "small bits": "(g, R, P) => { const l = []; g.scene.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); P.late.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); return () => { for (const o of l) o.visible = true } }",
+   "half the width and height": "(g, R, P) => { const s = R.scale; R.scale = 0.5; R.resize(); return () => { R.scale = s; R.resize() } }"
+  }
+ },
+ {
+  "name": "town-snow",
+  "example": "town",
+  "js": "__geco.g.sky.set({ weather: 'snow' })",
+  "at": [
+   5
+  ],
+  "cost": {
+   "small bits": "(g, R, P) => { const l = []; g.scene.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); P.late.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); return () => { for (const o of l) o.visible = true } }"
+  }
+ },
+ {
+  "name": "kart-autumn",
+  "example": "kart",
+  "params": {
+   "circuit": 1
+  },
+  "at": [
+   4,
+   7,
+   10
+  ],
+  "js": "__geco.g.autopilot?.(__geco.g.player)",
+  "cost": {
+   "small bits": "(g, R, P) => { const l = []; g.scene.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); P.late.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); return () => { for (const o of l) o.visible = true } }"
+  }
+ },
+ {
+  "name": "phone-rain",
+  "example": "town",
+  "device": "phone",
+  "quality": "medium",
+  "js": "__geco.g.sky.set({ weather: 'rain' })",
+  "at": [
+   4
+  ],
+  "cost": {
+   "small bits": "(g, R, P) => { const l = []; g.scene.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); P.late.traverse((o) => { if (o.name === 'swarm' && o.visible) { o.visible = false; l.push(o) } }); return () => { for (const o of l) o.visible = true } }"
+  }
+ }
+]
