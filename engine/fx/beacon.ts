@@ -41,7 +41,7 @@ struct Vary { q: vec2f, at: vec3f, @flat hue: vec4f, @flat how: vec4f, air: vec4
 @vertex fn corner(in: In, @builtin(vertex_index) i: u32) -> Vary {
   let q = vec2f(select(-1.0, 1.0, i == 1u || i == 2u), select(0.0, 1.0, i > 1u)); let to = in.foot.xyz - g.eye; let far = max(dot(to, g.look), 0.1); let flame = in.how.z > 0.5; var v: Vary; v.q = q; v.hue = in.hue; v.how = in.how;
   // It turns round its upright to whoever looks, and is never thinner than some pixels: so it does not come and go with the distance.
-  let side = select(normalize(vec3f(-to.z, 1e-4, to.x)), g.toWorld[0].xyz, flame); let wide = max(in.foot.w * select(1.3, 0.5, flame), pixelAt(far) * 4.0); let up = select(vec3f(0, 1, 0), normalize(g.toWorld[1].xyz + vec3f(0, 0.6, 0)), flame);
+  let side = select(normalize(vec3f(-to.z, 1e-4, to.x)), g.toWorld[0].xyz, flame); let wide = max(in.foot.w * select(1.3, 0.5, flame), pixelAt(far) * max(4.0, g.size.y * select(0.011, 0.005, flame))); let up = select(vec3f(0, 1, 0), normalize(g.toWorld[1].xyz + vec3f(0, 0.6, 0)), flame);
   v.at = in.foot.xyz + side * q.x * wide + up * q.y * in.how.x; v.clip = g.viewProj * vec4f(v.at, 1); v.clip.z = max(v.clip.z, 1e-7 * v.clip.w); /* however far it stands, it is drawn */ if (airThere()) { v.air = airAt(v.at, g.eye); } return v;
 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {

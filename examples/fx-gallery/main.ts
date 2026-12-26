@@ -1,5 +1,6 @@
 // Every effect on its own labelled pad. ./geco shot fx-gallery --at 1,3
 // One effect at several moments: node examples/fx-gallery/sheet.mjs out.png explosion,fire 0.05,0.15,0.3,0.6,1.2 look=toon time=21 how=hold
+// How much each of them hides of people, from five cameras: node examples/fx-gallery/hides.mjs. The scene for it: ./geco shot fx-gallery --scene people --params '{"time":23}' --at 1.2,4
 import { game, THREE, type Game } from 'geco'
 
 /** A name painted on the ground. */
@@ -9,6 +10,8 @@ function label(text: string) {
 }
 /** What an effect needs to look right: someone to happen to, or something that moves. */
 const HOLD = /^(hit|heal|levelup|buff|debuff|aura|shield|freeze|burn|holy|charge|sleep|dizzy|alert|question|glitch|swing|block|parry|hearts|notes|dash)/, MOVE = /^(fireball|boost|jet|exhaust|skid|wake)$/
+/** What happens to somebody, and not beside them. */
+const ON = /^(hit|blow|heal|levelup|buff|debuff|aura|shield|freeze|frost|burn|holy|charge$|sleep|dizzy|alert|question|glitch|swing|block|parry|hearts|notes|dash|blood|wound|pool|stars|poison|vanish|appear|teleport|summon|step|land|sparks|goo|magic$)/
 const dummy = (g: Game, x: number, z: number) => { const e = g.capsule({ pos: [x, 0.9, z], h: 1.8, r: 0.35, mat: '#cfc9bf', body: 'none' }); e.yaw = Math.PI; return e }
 
 game({
@@ -28,6 +31,17 @@ game({
     g.camera.follow([0, 0, 20], { mode: 'orbit', distance: 47, pitch: 0.82, yaw: 0, spin: 0.04, fov: 50 })
   },
   scenes: {
+    // Somebody in light clothes, somebody in dark ones: they have to stay in sight whatever happens round them, on light and on dark ground, by day and at night.
+    people(g, p: { time?: number; look?: any; ground?: 'light' | 'dark'; still?: boolean }) {
+      const t = p.time ?? 14; if (p.look) g.look(p.look); g.sky({ time: t }); g.plane({ size: 120, mat: p.ground === 'dark' ? '#34312e' : '#d9d0be' }); for (const [x, z] of [[-7, 9], [6, 12], [0, 16]]) g.box({ pos: [x, 1.5, z], size: [2.5, 3, 2.5], mat: '#8f7f6c' })
+      const who = ['doctor_f', 'ninja'].map((n, i) => g.character(n, { pos: [i * 1.5 - 0.75, 0], rot: Math.PI + i - 0.5, hp: 100, tag: 'who' })); g.player.entity = who[0]
+      /** Five ways to see them: from, at, field of view. */
+      g.state.views = { third: [[0, 2.4, -5.4], [0, 0.95, 0.6], 46], top: [[0, 10, -6.5], [0, 0.4, 0], 32], near: [[0.3, 1.45, -2.5], [0, 1, 0.4], 62], side: [[-6.4, 2, -5.2], [0, 0.9, 0], 40], first: [[0, 1.6, -1.6], [0, 1.15, 0.4], 75] }
+      g.state.show = (n: string) => { if (ON.test(n)) for (const w of who) g.fx(n, w, { shake: false, sfx: false }); else g.fx(n, [0, 0.02, -0.6], { shake: false, sfx: false }) }
+      g.camera.look([0, 2.4, -5.4], [0, 0.95, 0.6], 46); if (p.still) return
+      // Left to itself it shows blasts, marks of four weights and a fight's worth of smoke, one after the other.
+      let i = 0; const next = () => { const k = i++ % 4; if (k === 1) [5, 20, 45, 200].forEach((damage, j) => g.telegraph({ at: [j * 2.8 - 4.2, -0.6], size: 1.3, seconds: 1.6, damage })); else g.state.show(['explosion', '', 'explosion_huge', 'blow_big'][k]) }; g.after(1, () => { next(); g.every(2.2, next) })
+    },
     // One effect at a time, for a close look.
     studio(g, p: { time?: number; look?: any; near?: number }) {
       const t = p.time ?? 15, k = p.near ?? 1; if (p.look) g.look(p.look); g.sky({ time: t })

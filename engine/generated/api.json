@@ -24204,12 +24204,12 @@
     "near": {
      "type": "number",
      "optional": true,
-     "doc": "Metres it is drawn closer to the camera than it is."
+     "doc": "Metres it is drawn closer to the camera than it is. Below 0: so far behind the body it happens to."
     },
     "away": {
      "type": "number",
      "optional": true,
-     "doc": "Instead of near: it fades for an eye that is nearer than this many metres, so that spray never fills the picture."
+     "doc": "Everything fades for an eye that comes close, the larger the sooner. This says from how many metres on, instead of near."
     },
     "clear": {
      "type": "number",
@@ -29617,7 +29617,7 @@
    }
   },
   "PostSettings": {
-   "doc": "Every knob of the final picture. Looks set these; games may change any of them at any time through g.look.post.",
+   "doc": "Every knob of the final picture. Looks set these; games may change any of them at any time: game({ post: { bloom: 0.9 } }), or g.render.pipeline.post.bloom = 0.9 while playing.",
    "props": {
     "exposure": {
      "type": "number",

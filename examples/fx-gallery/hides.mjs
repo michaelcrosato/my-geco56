@@ -1,0 +1,18 @@
+// How much effects hide of somebody in light and somebody in dark clothes, from five cameras: the share of their contrast that is left when it is least, and of what an eye one metre away still sees.
+//   node examples/fx-gallery/hides.mjs [names, or all] [ground=dark] [time=23] [look=toon] [quality=low] [least=0.4: only those that leave less]
+import { buildGame, findGame } from '../../tools/build.mjs'
+import { closeBrowser, openGame } from '../../tools/browser.mjs'
+const [names = 'all', ...rest] = process.argv.slice(2), P = Object.fromEntries(rest.map((x) => x.split('=')))
+const s = await openGame(await buildGame(findGame('fx-gallery')), { page: { width: 320, height: 180 }, tool: { quality: P.quality ?? 'low', scene: 'people', params: { ground: P.ground, time: +(P.time ?? 14), look: P.look, still: true } } }); await s.page.evaluate(() => __geco.run(0.6))
+await s.page.evaluate(async () => {
+  const { g } = __geco, S = globalThis.S = { ref: {} }, who = g.all('who'), F = g.fx.system, apart = (a, b, i) => Math.sqrt(2 * (a[i] - b[i]) ** 2 + 4 * (a[i + 1] - b[i + 1]) ** 2 + 3 * (a[i + 2] - b[i + 2]) ** 2) / 3, light = (q, i) => q[i] * 0.3 + q[i + 1] * 0.59 + q[i + 2] * 0.11
+  for (const w of who) { w._animate = () => {}; w._ob.traverse((o) => { o.castShadow = false }) } g.render.pipeline.post.grain = 0
+  const only = (i) => who.forEach((w, k) => { w.visible = i < 0 || i === k }), shot = async () => (await g.render.pixels()).data, look = (v) => { g.camera.look(...g.state.views[v]); g.camera.three.updateMatrixWorld(); F.sight.turn = 0; F.sight.frame(1) }
+  for (const v in g.state.views) { look(v); const all = await shot(), one = []; only(9); const none = await shot(); for (const i of [0, 1]) { only(i); one.push(await shot()) } only(-1); S.ref[v] = { all, own: one.map((a) => { const at = []; let sum = 0; for (let i = 0; i < a.length; i += 4) if (apart(a, none, i) > 14 && apart(a, all, i) < 6) { at.push(i); sum += apart(all, none, i) } return { at, sum } }) } }
+  S.try = async (n, sec) => { F.clear(); F.decals.clear(); look('third'); g.state.show(n); let least = 1, where = '', mean = 0, scene = 1, k = 0, t = 0
+    for (const m of sec) { await __geco.run(m - t, false); t = m; for (const v in g.state.views) { look(v); const a = await shot(); only(9); const b = await shot(); only(-1); const { all, own } = S.ref[v]; for (const o of own) { const left = o.at.reduce((x, i) => x + apart(a, b, i), 0) / o.sum; mean += Math.min(1, left); k++; if (left < least) { least = left; where = `${v} ${m} s` } }
+      if (v === 'first') { let pq = 0, pp = 0, p = 0, q = 0, qq = 0; const n = a.length / 4; for (let i = 0; i < a.length; i += 4) { p += light(all, i) / n; q += light(a, i) / n } for (let i = 0; i < a.length; i += 4) { const x = light(all, i) - p, y = light(a, i) - q; pq += x * y; pp += x * x; qq += y * y } scene = Math.min(scene, pq / Math.sqrt(pp * qq)) } } } return { n, least, where, mean: mean / k, scene } }
+})
+const list = await s.page.evaluate((want) => __geco.g.fx.names().filter((n) => want === 'all' || want.split(',').includes(n)).map((n) => [n, !!__geco.g.fx.recipe(n).loop]), names), out = []; for (const [n, loop] of list) out.push(await s.page.evaluate(([n, t]) => S.try(n, t), [n, loop ? [1.4] : [0.1, 0.4]]))
+const pc = (x) => `${Math.round(x * 100)} %`.padStart(6); for (const r of out.filter((r) => r.least < +(P.least ?? 2)).sort((a, b) => a.least - b.least)) console.log(r.n.padEnd(18), 'least', pc(r.least), r.where.padEnd(11), ' mean', pc(r.mean), '  one metre away', pc(r.scene))
+for (const p of await s.problems()) console.log(`${p.level}: ${p.text}`); await closeBrowser()

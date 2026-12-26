@@ -18,7 +18,7 @@ import { Moved } from './moved'
 import { Keeper, Seen } from './seen'
 import { CONES, type ConeShadow, type Sun } from './sun'
 
-/** Every knob of the final picture. Looks set these; games may change any of them at any time through g.look.post. */
+/** Every knob of the final picture. Looks set these; games may change any of them at any time: game({ post: { bloom: 0.9 } }), or g.render.pipeline.post.bloom = 0.9 while playing. */
 export interface PostSettings {
   /** Overall brightness. */ exposure: number
   /** Faint light round the player where it is too dark to see, through the eyes or from behind. 1 is normal, 0 none. */ eyes: number
