@@ -105,11 +105,11 @@ export const STANCES: Record<string, Stance> = {
     s.footL(0.5 * b.wide, mix(mix(0.08, mix(0.3, 0.46, v), up), mix(0.16, 0.28, v), down) * h, mix(mix(-0.05, mix(0.1, 0.16, v), up), mix(0.06, 0.34, v), down) * h).soleL(mix(0.5, 0.15, up)).kneeL(0.2, 0.3, 1)
     s.footR(-0.5 * b.wide, mix(mix(0.03, mix(0.2, 0.34, v), top), 0.2, down) * h, mix(mix(mix(-0.05, -0.36, v), mix(-0.1, -0.46, v), top), mix(-0.04, -0.2, v), down) * h).soleR(mix(0.95, 0.7, down)).kneeR(-0.2, 0, 1)
   },
-  /** Off an edge without a leap: his arms come up by themselves, one leg is still where it stepped into nothing. */
+  /** Off an edge without a leap: his arms come up by themselves, one leg is still where it stepped into nothing. The faster he falls the more they row and kick for a hold that is not there, until the ground is near. */
   drop: (s, b, c) => {
-    const h = b.hip, t = c.body.t, v = Math.min(1, pace(b, c)), k = smooth(t / 0.3), w = 0.12 * wave(t, 0.62), y = 0.12 * wave(t, 0.62, 0.3)
-    s.hips(0, 0, 0).body(0.05 * v + 0.03).chest(0.1, 0.06 * v).head(0.22); armR(s, 1.35 + w, mix(0.5, 1.12, k) + y, 0.86).elbowR(-0.6, -0.9, -0.4); armL(s, mix(0.4, 1.0, k) - w, mix(0.5, 1.2, k) - y, 0.86).elbowL(0.6, -0.9, -0.4)
-    s.footL(0.55 * b.wide, mix(0.14, 0.26, k) * h, mix(0.12, 0.2, v) * h).soleL(0.25).kneeL(0.25, 0.2, 1).footR(-0.55 * b.wide, mix(0.06, 0.16, k) * h, mix(-0.08, -0.26, v) * h).soleR(0.75).kneeR(-0.25, 0, 1)
+    const h = b.hip, t = c.body.t, v = Math.min(1, pace(b, c)), k = smooth(t / 0.3), w = 0.12 * wave(t, 0.62), y = 0.12 * wave(t, 0.62, 0.3), f = part(-c.vel.y, 8, 13) * (c.landing ? part(c.landing.t, 0.05, 0.24) : 1), x = wave(t, 0.56), z = wave(t, 0.56, 0.25), n = c.landing ? 1 - part(c.landing.t, 0, 0.14) : 0 /* the air lifts his arms just before he is down */
+    s.hips(0, 0, 0).body(0.05 * v + 0.03, 0, 0.05 * f * x).chest(0.1, 0.06 * v + 0.14 * f * z).head(mix(0.22, 0.34, f)); armR(s, mix(1.35 + w, 1.75 + 0.9 * x, f) + 0.3 * n, mix(mix(0.5, 1.12, k) + y, 1.02 + 0.42 * z, f) + 0.1 * n, 0.86).elbowR(-0.6, -0.9, -0.4); armL(s, mix(mix(0.4, 1.0, k) - w, 1.75 - 0.9 * z, f) + 0.9 * n, mix(mix(0.5, 1.2, k) - y, 1.02 + 0.42 * x, f) + 0.15 * n, 0.86).elbowL(0.6, -0.9, -0.4)
+    s.footL(0.6 * b.wide, mix(mix(0.14, 0.26, k), 0.3 + 0.13 * z, f) * h, mix(mix(0.12, 0.2, v), 0.06 + 0.3 * x, f) * h).soleL(mix(0.25, 0.6, f)).kneeL(0.25, 0.2, 1).footR(-0.6 * b.wide, mix(mix(0.06, 0.16, k), 0.3 - 0.13 * z, f) * h, mix(mix(-0.08, -0.26, v), 0.02 - 0.3 * x, f) * h).soleR(0.75).kneeR(-0.25, 0, 1)
   },
   /** The second jump of a chain: one fist to the sky and the knee under it, stretched all the way, then both arms wide. */
   bound: (s, b, c, u) => {

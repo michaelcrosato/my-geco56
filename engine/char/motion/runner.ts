@@ -141,7 +141,7 @@ export class Runner implements Rules, Maker {
   private settle(now: number) {
     const { b, c } = this, S = c.skills, m = b.m; b.still = b.again; b.cool -= STEP; b.again -= STEP; b.lock -= STEP; if (S.plane !== m.plane) m.plane = S.plane
     if (!c.alive || this.ways.afloat(b) || S.floats) { if (S.state) this.to(undefined, true); b.stand(); b.touched = now; return }
-    if (m.grounded) { b.dashes = S.dashes; b.sailed = 0; b.armed = false; b.same.set(0, 0, 0); b.touched = now }
+    if (m.grounded) { b.dashes = S.dashes; b.sailed = b.trod = 0; b.armed = false; b.same.set(0, 0, 0); b.touched = now }
     if (S.state && S.state !== 'dash' && S.state !== 'pull' && c.rooted > 0.3 && c.player) this.to(undefined, true)
     if (!S.state) {
       const low = c.crouching; if (b.flows) { if (b.body.x.m.tall === undefined) this.bends() } else if (low) { if (!b.duck(0.52)) c.crouching = false } else if (b.small && b.duck(1)) c.crouching = true; if (c.crouching !== low) ask(b); if (b.body.name === (c.crouching ? 'go' : 'crouch')) this.to(undefined)

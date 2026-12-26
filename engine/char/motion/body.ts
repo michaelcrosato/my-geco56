@@ -98,7 +98,7 @@ export class Body implements Moving {
   /** Until the next dash. */ cool = 0; /** Slides on after a push. */ slip = 0; /** Has just leapt out of the water. */ dry = 0
 
   // ---- what he has until he lands ----
-  /** Jumps, dashes and seconds under a cloth. */ jumps = 0; dashes = 1; sailed = 0
+  /** Jumps, dashes and seconds under a cloth; and how many heads he has trodden on. */ jumps = 0; dashes = 1; sailed = 0; trod = 0
   /** The jump button still holds him up. */ rising = false; /** He is on a leap that is as high as it is, whatever the button does. */ whole = false; /** It was pressed in the air. */ armed = false; /** The press of it that a Walker has been told of: that keeps it for the ground, and as long as nobody has used it up it counts at a wall too. */ told = -1
   /** Seconds since he stood, fastest fall so far (below 0), and how hard he landed on the step before: 1 puts a hand to the ground. */ off = 0; fell = 0; hard = 0
   /** The top of his leap is a round one. */ get held() { return this.rising || this.whole }

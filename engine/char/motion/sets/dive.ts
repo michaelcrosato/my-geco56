@@ -27,7 +27,7 @@ export const dive: MoveSet = {
     begin: (b: Body) => { sound(b, 'skim', clamp(b.speed / 14, 0.2, 0.65)); b.e.player?.input.rumble(0.3, 0.09) },
     step: (b: Body) => { b.glide(b.n.grip, 0.3); if (every(b, 0.05) && b.speed > 2) b.e.g.fx?.('step', b.pos, { amount: 0.9 }); return b.beat === 'on' && b.pad.push > 0.3 ? 'roll_on' : b.speed < 0.8 ? 'go' : undefined }, then: { left: 'fall' },
     look: { stance: 'belly', palm: 'flat', feet: 'free' } },
-  roll_on: { of: 'dive', like: 'dash', say: text`A dive ends in it if you hold the stick.`, least: 1.15, tall: 0.5, safe: [0, 0.3], beats: { over: 0.34, up: 0.09 }, open: 'up', cut: { jump: 0.26, roll: 0.26 },
+  roll_on: { of: 'dive', like: 'dash', say: text`A dive ends in it if you hold the stick.`, starts: { roll: 'down' }, after: { belly: [9, 0] }, least: 1.15, tall: 0.5, safe: [0, 0.3], beats: { over: 0.34, up: 0.09 }, open: 'up', cut: { jump: 0.26, roll: 0.26 },
     begin: (b: Body) => b.ways.rolls?.(b), step: (b) => b.glide(b.pad.push > 0.3 ? 0 : 12, 0.4), then: { left: 'fall' },
     look: { stance: 'ball', turn: { axis: 'x', rounds: 0.75, by: 0.94 }, tilt: (c, o) => { const x = Math.min(1, c.body.t / c.body.seconds); o.x = Math.PI / 2; o.up = (-0.94 + 0.14 * smooth(0, 0.15, x)) * (1 - smooth(0.52, 0.86, x)) }, feet: 'free' } },
   // Both hands push, and one turn brings him on his feet at the speed he has.
