@@ -162,7 +162,7 @@ export class Autopilot {
   private see(dt: number) { this.turnT -= dt; if (this.g.inputs.usesLook) this.turnTo(undefined, 0.06, dt) }
   /** @internal */ hold(list: string[]) { if (list.join() !== this.hands.join()) { this.hands = list; this.player.input.set({ hold: list }) } }
   private tap(a: string) { this.player.input.set({ press: [a] }) }
-  /** The way along the roads that it drives, for where it was found and when; how long the car has stood although it should go, and how long it still backs out of there. */ private wheel: { way?: Vector3[]; to: Vector3; at: number; still: number; back: number } = { to: new Vector3(Infinity), at: -1e9, still: 0, back: 0 }
+  /** The way along the roads that it drives, for where it was found and when; how long the car has stood although it should go, and how long it still backs out of there. */ private wheel: { way?: Vector3[]; to: Vector3; at: number; still: number; back: number; /** Past which side of what is in the way the next time. */ side: number } = { to: new Vector3(Infinity), at: -1e9, still: 0, back: 0, side: 1 }
   /** Where to steer on the way to p, along the roads if there are any, and how fast one may be there before the next bend. */
   private ahead(e: any, p: Vector3): { at: Vector3; most: number } {
     const g = this.g, W = this.wheel, v = Math.hypot(e.vel.x, e.vel.z); if (e.kind === 'boat' || !g.roads.any(3)) return { at: p, most: Infinity }
@@ -178,7 +178,13 @@ export class Autopilot {
   }
   /** Cars and boats: steers with the wheel. */
   private driving(e: any, to: Place): boolean {
-    if (typeof e.drive !== 'function') return false; if (e._press) { const at = toVec(to, new Vector3(), () => e.pos.y), d = e.dist(at, !!e.flies), v = Math.hypot(e.vel.x, e.vel.z); this.player.input.set(e._press(at, d < 12 && v > Math.max(4, d) ? 0 : 1)); return true } if (e.flies && !(e.kind === 'plane' && e.grounded)) { e._buttons(to instanceof Entity ? to : toVec(to, _v, () => e.pos.y), false, this.skill, 1 / 60); return true } const p = toVec(to, _v), i = this.player.input, W = this.wheel, { at, most: bend } = this.ahead(e, p), v = Math.hypot(e.vel.x, e.vel.z), a = Math.atan2(at.x - e.pos.x, at.z - e.pos.z) - e.yaw, off = Math.atan2(Math.sin(a), Math.cos(a)), d = e.dist(p)
+    if (typeof e.drive !== 'function') return false; if (e._press) {
+      const at = toVec(to, new Vector3(), () => e.pos.y), d = e.dist(at, !!e.flies), v = Math.hypot(e.vel.x, e.vel.z), W = this.wheel; let gas = d < 12 && v > Math.max(4, d) ? 0 : 1
+      // Nobody knows its rules, so nobody knows how it turns: back a little where it can, then past what is in the way, the next time on the other side.
+      W.still = v < 0.7 && W.back <= 0 && !e.flies && !e.held ? W.still + 1 / 60 : 0; if (W.still > 1) { W.still = 0; W.back = 2.4; W.side = -W.side } else W.back -= 1 / 60
+      if (W.back > 0) { const a = Math.atan2(at.x - e.pos.x, at.z - e.pos.z) + W.side * 1.25; at.set(e.pos.x + Math.sin(a) * 12, at.y, e.pos.z + Math.cos(a) * 12); gas = W.back > 1.5 ? -1 : 1 }
+      this.player.input.set(e._press(at, gas)); return true
+    } if (e.flies && !(e.kind === 'plane' && e.grounded)) { e._buttons(to instanceof Entity ? to : toVec(to, _v, () => e.pos.y), false, this.skill, 1 / 60); return true } const p = toVec(to, _v), i = this.player.input, W = this.wheel, { at, most: bend } = this.ahead(e, p), v = Math.hypot(e.vel.x, e.vel.z), a = Math.atan2(at.x - e.pos.x, at.z - e.pos.z) - e.yaw, off = Math.atan2(Math.sin(a), Math.cos(a)), d = e.dist(p)
     // At full speed whoever turns in late goes round and round the place: only so fast that the circle it drives still leads there.
     const side = Math.min(Math.abs(off), Math.PI / 2), most = side > 0.35 ? Math.min(bend, Math.max(4, 0.35 * (e.tune?.turn ?? 1) * Math.hypot(at.x - e.pos.x, at.z - e.pos.z) / Math.sin(side))) : bend
     // Whoever stands although he should go has run into something: back, and round it. Backwards the nose turns towards where it wants to go, and once it does so, on.

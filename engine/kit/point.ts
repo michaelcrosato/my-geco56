@@ -17,7 +17,7 @@ export interface CheckpointOptions {
 }
 declare module '../game' {
   interface GameConfig {
-    /** Whether checkpoints come by themselves: when an aim is reached, a new room is entered or two minutes are near, and nothing hunts. After a death "Try again" goes on from there. Default: in the look horror. */ checkpoints?: boolean
+    /** Checkpoints come by themselves: when an aim is reached, a new room is entered or two minutes are near, and nothing hunts. After a death "Try again" goes on from there. Default: in the look horror. */ checkpoints?: boolean
   }
   interface Game {
     /** Keeps everything under a name: g.checkpoint('Ward 6'). After that "Try again" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch (never below two fifths), papers, g.state, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero). In the look horror checkpoints come by themselves too (game({ checkpoints: false }) ends that); creatures then stand at their places again, none near or in sight. */

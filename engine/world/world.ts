@@ -256,9 +256,9 @@ class World extends Scenery {
   }
   /** Is this inside the part people can reach? */
   inside(x: number, z: number, margin = 0) { return this.land.out(x, z) < -margin }
-  /** A free, walkable place, picked with the game's own chance. */
+  /** A free, walkable place, picked with the game's own chance: world = g.world(), then world.random({ near: hero, r: 12 }). */
   random(o: SpotOptions = {}): Vector3 { return this.find(1, check(o, 'SpotOptions', 'world.random'), 'world.random')[0] ?? new Vector3(0, this.height(0, 0), 0) }
-  /** Several free, walkable places, well apart: for coins, camps, enemies. */
+  /** Several free, walkable places, well apart, for coins, camps, enemies: world.spots(9, { r: 80 }). */
   spots(n: number, o: SpotOptions = {}): Vector3[] { return this.find(n, check(o, 'SpotOptions', 'world.spots'), 'world.spots') }
   private find(n: number, o: SpotOptions, where: string) {
     const rng = this.g.rng, half = this.terrain.half, c = o.near !== undefined ? toVec(o.near) : new Vector3(), R = o.r ?? (o.near !== undefined ? 15 : half), far = typeof o.from === 'number' ? o.from : o.from !== undefined ? 12 : 0, away = o.from !== undefined && typeof o.from !== 'number' ? toVec(o.from) : new Vector3(), room = o.room ?? 1, out: Vector3[] = []

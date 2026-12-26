@@ -44,7 +44,7 @@ export class Lens {
       this.wide = this.wants(); this.follow(s); this.choose(); rig.director = (cam, aim, dt) => this.film(cam, aim, dt)
     } for (const r of g.render.rigs) r.cut()
   }
-  private measure(e: Body) { const own = e.tall ?? e.height; if (own) return own; _box.setFromObject(e._ob); if (_box.isEmpty()) return 1; const s = _box.getSize(_size); return clamp(Math.max(s.y, Math.max(s.x, s.z) * 0.62), 0.3, 40) }
+  private measure(e: Body) { const own = e.tall ?? e.height; if (own) return own; _box.setFromObject(e._ob); if (_box.isEmpty()) return 1; const s = _box.getSize(_size); return clamp(Math.max(s.y, Math.max(s.x, s.z) * 0.62), 0.3, 40) || 1 /* a part that is nowhere */ }
   /** What the player's view shows where nobody walks about: a board, a table, a town. */
   private seen(): Subject { const r = this.g.render.rigs[0], far = clamp(r.focus, 3, 60); return { pos: r.three.getWorldDirection(new Vector3()).multiplyScalar(far).add(r.three.position), tall: far * 0.2, way: r.yaw + Math.PI } }
   private subject(): Subject { const e = this.of; if (!e) return this.scene!; const { x, z } = e.vel; return { pos: e._ob.position, tall: this.tall, way: Math.hypot(x, z) > 1.2 ? yawOf(x, z) : e.yaw } }

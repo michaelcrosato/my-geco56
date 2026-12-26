@@ -60,6 +60,6 @@ test('a game that was busy with something long goes on after the tools looked wh
   assert.equal(await Promise.race([long.then(() => s.page.evaluate(() => 'answers')), new Promise((r) => setTimeout(() => r('held for ever'), 60000).unref())]), 'answers'); await s.close()
 })
 test('check names every name that nobody knows, before the game stumbles over the first', async () => {
-  const dir = make(`import { game } from 'geco'\ngame({ title: 'Names', play(g) {\n  g.plane({ size: 20 }); if (g.time > 99) { g.prop('barrle', { pos: [1, 1] }); g.sfx('jmup'); g.fx('explosoin', [0, 0]) }\n  g.sfx('jump'); g.fx('hearts', [0, 0]); if (g.time > 99) g.win()\n} })\n`), { out } = await geco('check', dir)
-  assert.match(out, /Unknown names, 3/); assert.match(out, /g\.prop\('barrle'\) {2}\S+main\.ts:3 {2}close: barrel/); assert.match(out, /g\.sfx\('jmup'\)/); assert.match(out, /g\.fx\('explosoin'\).*explosion/); assert.ok(!/'jump'|'hearts'/.test(out), out)
+  const dir = make(`import { game } from 'geco'\ngame({ title: 'Names', play(g) {\n  g.plane({ size: 20 }); if (g.time > 99) { g.prop('barrle', { pos: [1, 1] }); g.sfx('jmup'); g.fx('explosoin', [0, 0]); g.pickup({ pos: [2, 0], model: 'lantern', get: () => {} }) }\n  g.sfx('jump'); g.fx('hearts', [0, 0]); if (g.time > 99) g.win()\n} })\n`), { out } = await geco('check', dir)
+  assert.match(out, /Unknown names, 4/); assert.match(out, /g\.pickup\(\{ model: 'lantern' \}\).*close: .*lantern_/); assert.match(out, /g\.prop\('barrle'\) {2}\S+main\.ts:3 {2}close: barrel/); assert.match(out, /g\.sfx\('jmup'\)/); assert.match(out, /g\.fx\('explosoin'\).*explosion/); assert.ok(!/'jump'|'hearts'/.test(out), out)
 })
