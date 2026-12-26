@@ -63,7 +63,7 @@ function fail(text: string) {
   const make = (tag: string, cls: string, ...inside: (string | Node)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...inside); return e }, again = make('button', 'geco-again', line(W.again))
   again.onclick = () => location.reload(); el.setAttribute('role', 'alert'); el.classList.add('geco-failed')
   el.replaceChildren(make('h1', '', title), make('h2', '', line(W.failed)), ...(why ? [make('p', '', line(W[why as 'old']))] : []), again, ...(text !== 'broken' ? [make('details', '', make('summary', '', line(W.detail)), make('pre', '', text))] : [])); if (!why) el.querySelector('details')!.open = true
-  again.focus(); every(150, () => { for (const p of navigator.getGamepads?.() ?? []) if (p?.buttons.some((b, i) => i < 4 && b.pressed)) location.reload() })
+  again.focus(); every(150, () => { try { for (const p of navigator.getGamepads?.() ?? []) if (p?.buttons.some((b, i) => i < 4 && b.pressed)) location.reload() } catch { /* not allowed in this frame */ } })
 }
 root.addEventListener('geco-ready', () => { if (over) return; over = true; clean(); timers.forEach(clearInterval); if (tool) { el.remove(); return } el.style.pointerEvents = 'none'; el.style.opacity = '0'; setTimeout(() => el.remove(), 600) })
 root.addEventListener('geco-fatal', (e) => { if (!e.defaultPrevented) fail(String((e as CustomEvent).detail)) })
