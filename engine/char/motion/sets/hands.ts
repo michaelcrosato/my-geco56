@@ -16,8 +16,8 @@ import { works } from './works'
 
 /** Whatever else he wants to do he does at once: hands that only use something let go. */
 export const LIGHT = { world: 0, hit: 0, dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0, stick: 0 } as const
-/** He has let go of it. */
-export const leaves = (b: Body) => { b.work = undefined; b.lead = undefined }
+/** He has let go of it. What it does happens all the same if he jumped or rolled off before his hand was there: he has pressed the button. Only what he should have lifted stays where it is. */
+export const leaves = (b: Body) => { const w = b.work, next = b.found; b.work = undefined; b.lead = undefined; if (w && !w.over && !w.o.long && w.how !== 'lift' && w.e.alive && b.e.alive && !(next instanceof Work && next !== w && next.e === w.e /* he has pressed again, and does it now */)) w.does() }
 /** What there is to work on: what offered itself, or what hero.do names. */
 export const finds = (how: How) => (b: Body) => { if (b.found instanceof Work) return; if (!b.target) return 'there is nothing to use within reach'; b.found = new Work(b.target, { how, run: runOf(b, b.target) }) }
 export const takes = (b: Body) => { b.work = b.found as Work; comes(b) }

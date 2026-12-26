@@ -54,7 +54,9 @@ test('how a thing is worked is guessed from its prompt, its name and its parts, 
   assert.equal(guess(t.man, 'Talk'), 'talk'); assert.equal(guess(t.man, 'Give him the letter'), 'give'); assert.equal(guess(t.man), 'talk')
   for (const [k, own] of [['lever', false], ['button', false], ['valve', false], ['drawer', false], ['lever', true], ['button', true]]) {
     const e = g.state.make[k]([0, 0, 1.3], own ? {} : { how: undefined }); await L.put(0, 0); const t0 = g.clock.tick; await L.go(1.6, { press: ['interact'] }); const after = (e.data.at - t0) / 60; assert.equal(e.data.n, 1, `${k} is used once`); assert.ok(after < (own ? 0.72 : 0.32), `${k}${own ? ', told' : ''}: ${after.toFixed(2)} s`); assert.ok(L.moves.includes(k), `${k}: ${L.moves}`); e.remove()
-  } assert.ok(h.alive); await L.close()
+  }
+  // Pressed is pressed: also if a jump takes him away before his hand is there. Who hammers on the button uses it once more, and not twice more.
+  const e = g.state.make.lever([0, 0, 1.6]); await L.put(0, 0); await L.go(0.07, { press: ['interact'] }); await L.go(1, { press: ['jump'] }); assert.equal(e.data.n, 1, 'a use, and a jump at once'); await L.put(0, 0); await L.go(0.12, { press: ['interact'] }); await L.go(1.4, { press: ['interact'] }); assert.equal(e.data.n, 2, 'pressed twice in a tenth of a second'); await L.close()
 })
 
 test('hands are on what they work: people of six kinds and a toy, on things that stand and on one that drives along', async () => {
@@ -106,7 +108,7 @@ test('crates are pushed by whoever leans on them, pulled with the button, and st
 })
 
 test('he sits where the seat is, beside others, on what moves, and gets up by the stick or a button', async () => {
-  const L = await lawn(`const seat = (name: any, at: any, rot = 0) => { const e = g.prop(name, { pos: at, rot, body: 'static' }); g.use(e, { label: 'Sit', run: () => {} }); return e }; g.state.seats = { chair: seat('chair', [0, 1.6], Math.PI), stool: seat('stool', [10, 1.4]), bench: seat('bench', [20, 1.4]) }; const bed = g.prop('bed_1' as any, { pos: [30, 2], rot: Math.PI / 2, body: 'static' }); g.use(bed, { label: 'Sleep', run: () => {} }); g.state.pal = g.character('ranger_f', { pos: [20.3, 0], skills: true })`), { g, h, b, moves } = L, { seats, pal } = g.state
+  const L = await lawn(`const seat = (name: any, at: any, rot = 0) => { const e = g.prop(name, { pos: at, rot, body: 'static' }); g.use(e, { label: 'Sit', run: () => {} }); return e }; g.state.seats = { chair: seat('chair', [0, 1.6], Math.PI), stool: seat('stool', [10, 1.4]), bench: seat('bench', [20, 1.4]) }; const bed = g.prop('bed_1' as any, { pos: [30, 2], rot: Math.PI / 2, body: 'static' }); g.use(bed, { label: 'Sleep', run: () => {} }); g.state.pal = g.character('ranger_f', { pos: [20.3, 0], skills: true }); const nook = g.prop('chair', { pos: [40, 1.4], body: 'static' }); g.box({ pos: [40, 1, 2], size: [3, 2, 0.3], body: 'static' }); g.use(nook, { label: 'Rest', run: () => { g.state.rested = true } })`), { g, h, b, moves } = L, { seats, pal } = g.state
   for (const [x, up] of [[0, 0.5], [10, 0.59], [20, 0.51]]) {
     await L.put(x, 0); await L.go(2.6, { press: ['interact'], pictures: true }); assert.equal(L.move(), 'seated'); const hip = h.anim.bones[h.rig.bones.hips].getWorldPosition(h.pos.clone()); assert.ok(Math.abs(hip.y - up - 0.09) < 0.05, `at ${x} his hips are ${cm(hip.y - up)} over the seat`); assert.ok(Math.abs(hip.z - (x ? 1.4 : 1.6)) < 0.32, `and at ${hip.z.toFixed(2)}`)
     if (x === 20) { pal.do('sit', seats.bench); await L.go(3); assert.equal(pal.motion.name, 'seated'); assert.ok(Math.abs(pal.pos.x - h.pos.x) > 0.55, 'side by side') }
@@ -114,7 +116,8 @@ test('he sits where the seat is, beside others, on what moves, and gets up by th
   }
   // Pressed at a run, with the stick still held: he sits all the same, and stays until it is pushed anew.
   await L.put(0, -1.6); await L.go(0.35, { dir: V(0, 1) }); await L.go(2.2, { dir: V(0, 1), press: ['interact'] }); assert.equal(L.move(), 'seated', 'he sits though the stick is held'); await L.go(0.2); await L.go(0.7, { dir: V(1, 0) }); assert.equal(L.move(), 'go')
-  await L.put(30, 0); await L.go(3.4, { press: ['interact'], pictures: true }); assert.equal(L.move(), 'lying'); const [hips, head] = ['hips', 'head'].map((n) => h.anim.bones[h.rig.bones[n]].getWorldPosition(h.pos.clone())); assert.ok(Math.abs(hips.y - 0.62) < 0.12 && Math.abs(head.y - hips.y) < 0.25 && Math.hypot(head.x - hips.x, head.z - hips.z) > 0.5, `${hips.toArray()} ${head.toArray()}`); await L.go(0.8, { dir: V(0, -1) }); assert.ok(h.pos.z < 0); await L.close()
+  await L.put(30, 0); await L.go(3.4, { press: ['interact'], pictures: true }); assert.equal(L.move(), 'lying'); const [hips, head] = ['hips', 'head'].map((n) => h.anim.bones[h.rig.bones[n]].getWorldPosition(h.pos.clone())); assert.ok(Math.abs(hips.y - 0.62) < 0.12 && Math.abs(head.y - hips.y) < 0.25 && Math.hypot(head.x - hips.x, head.z - hips.z) > 0.5, `${hips.toArray()} ${head.toArray()}`); await L.go(0.8, { dir: V(0, -1) }); assert.ok(h.pos.z < 0)
+  await L.put(40, 0); await L.go(2.5, { press: ['interact'] }); assert.ok(g.state.rested && L.move() === 'go', 'a seat with its face to the wall: he cannot sit there, and the game hears of it all the same'); await L.close()
 })
 
 test('work strikes when the blade is there and goes on while the button is held; gestures and seats go by name', async () => {
