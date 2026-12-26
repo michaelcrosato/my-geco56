@@ -110,9 +110,9 @@ export interface FxLayerOptions {
   drift?: number
   /** Hard cartoon edges: 1 always, -1 never. Default: when the look is a cartoon one. */
   crisp?: number
-  /** Metres it is drawn closer to the camera than it is. */
+  /** Metres it is drawn closer to the camera than it is. Below 0: so far behind the body it happens to. */
   near?: number
-  /** Instead of near: it fades for an eye that is nearer than this many metres, so that spray never fills the picture. */
+  /** Everything fades for an eye that comes close, the larger the sooner. This says from how many metres on, instead of near. */
   away?: number
   /** For drops and splashes: 1 is clear as water, 0 thick as paint. */
   clear?: number
@@ -203,6 +203,8 @@ export function recolor(c: Color, from: Color, to: Color, glows: boolean): Color
   const h = b.s < 0.05 ? b.h : (b.h + clamp(dh * brighter(a.h) * brighter(b.h), -0.12, 0.12) + 1) % 1, s = clamp(k.s * clamp(b.s / Math.max(a.s, 0.05), 0, 1.6)), l = glows ? clamp(k.l * clamp((b.l + 0.4) / (a.l + 0.4), 0.75, 1.25)) : clamp(k.l * clamp((b.l + 0.05) / (a.l + 0.05), 0.15, 2.4))
   return new Color().setHSL(h, s, l, SRGB)
 }
+/** From how many metres on something that wide fades for an eye that comes close, before it fills the picture: the larger the sooner, 3 at the most. */
+export const nearly = (wide: number) => Math.min(3, 0.2 + wide * 1.15)
 const light = (c: Color, k: number) => c.clone().lerp(new Color(1, 1, 1), k)
 
 /** What the compiler needs to know about the running game. */
@@ -223,7 +225,7 @@ export function compile(o: FxLayerOptions, main: Color, to: Color | null, bench:
   // Cartoon clouds stay solid and shrink, where real ones thin out.
   if (round) { const top = Math.max(...alphas, 0.01); for (let i = 0; i < N; i++) { const k = Math.min(1, alphas[i] / top * 1.15); sizes[i] *= Math.sqrt(k) * (wear[i] > 0.6 ? 1 - (wear[i] - 0.6) * 1.6 : 1); wear[i] = 0; alphas[i] = k > 0.03 ? Math.max(0.92, top) : 0 } }
   const turn = { face: Turn.face, along: Turn.along, flat: Turn.flat, level: Turn.flat, up: Turn.up }[o.turn ?? (name === 'spark' ? 'along' : book?.foot ? 'up' : 'face')]
-  const colors: Color[] = [], rows: number[] = []
+  const colors: Color[] = [], rows: number[] = [], widest = Math.max(...sizes), fades = o.away || (orb || o.near || turn === Turn.flat || widest < 0.5 ? 0 : nearly(widest)) // what is drawn nearer than it is, or behind a body, is seen to where it is sent out: see effects.ts
   if (!o.mesh && !o.decal && !o.beam && !o.tail) for (const list of lists) {
     const keys = list.map((c) => tint(c)), color = new Float32Array(N * 4), shape = new Float32Array(N * 4), c = new Color()
     for (let i = 0; i < N; i++) {
@@ -237,7 +239,7 @@ export function compile(o: FxLayerOptions, main: Color, to: Color | null, bench:
       color, shape, layer: book?.layer ?? LAYER[(orb ? 'glow' : name) as SpriteName], layers: book?.layers ?? S.n, frames: book ? book.loops ? Math.max(0.01, book.loops * (range(o.life, 1)[0] + range(o.life, 1)[1]) / 2) : 1 : 0, turn,
       lit: cloudy ? o.lit ?? (glows && !fire ? 0 : 1) : 0, add: o.add ?? (orb ? 0.5 : cloudy && !glows ? 0 : S.add ?? 0.15), depth: o.soft === 0 || (o.soft === undefined && turn === Turn.flat) ? 999 : o.soft ?? (airy ? 0.3 : S.cut > 0.25 ? 0.05 : 0.2), orb,
       cut: S.cut, soft: S.soft, noise: o.rough ?? (airy && !book ? 0.35 : 0), noiseScale: 0.55, driftX: 0, driftY: -(o.drift ?? 0), warp, crisp: o.crisp ?? (S.hazy && !orb ? -1 : 0),
-      stretch: o.stretch ?? (turn === Turn.along ? 0.035 : 0), aspect: o.tall ?? book?.tall ?? 1, bias: o.away ? -o.away : o.near ?? (turn === Turn.flat ? 0.04 : 0), wipe: wipe ? 1 : 0,
+      stretch: o.stretch ?? (turn === Turn.along ? 0.035 : 0), aspect: o.tall ?? book?.tall ?? 1, bias: fades ? -fades : Math.max(0, o.near ?? (turn === Turn.flat ? 0.04 : 0)), wipe: wipe ? 1 : 0,
       core: [core.r, core.g, core.b, fire ? 3.4 : cloudy && !glows ? 0 : S.icon ? (o.core !== undefined ? 0.5 : 0) : o.core !== undefined ? 1.1 : cloudy ? 0.2 : S.cut > 0.25 ? 0.4 : 0.7], deep: [deep.r, deep.g, deep.b], flip: turn === Turn.face && cloudy ? 1 : 0, anchor: turn === Turn.up ? 0.5 : name === 'flame' && turn === Turn.along ? 0.44 : 0, wet: book ? (book.kind === 2 ? 3 : 0) : S.icon || (bench.cartoon && name === 'burst') ? 2 : cloudy && !airy && name !== 'shard' ? 1 : 0, clear: o.clear ?? 0, shine: cloudy ? 0 : o.lit ?? 0, box,
     }, motion))
   }

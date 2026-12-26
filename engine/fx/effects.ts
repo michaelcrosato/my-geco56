@@ -10,7 +10,7 @@ import type { Lamp } from '../render/renderer'
 import { SPRITES } from './atlas'
 import { Bits } from './bits'
 import { EM, F, M, MAX_EMITTERS, MAX_ROWS, P, PH, Particles, type FxUniforms } from './particles'
-import { compile, type BookInfo, type FxRecipeOptions, type Layer } from './recipe'
+import { compile, nearly, type BookInfo, type FxRecipeOptions, type Layer } from './recipe'
 import type { Decals } from './decals'
 import type { Bends } from './bend'
 import type { Clear } from './clear'
@@ -62,7 +62,7 @@ export class Effect {
 /** The size of a thing, and its bones. */
 interface Shape { box: Box3; bones?: Object3D[] }
 
-const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _u = new Vector3(), _w = new Vector3(), _q = new Quaternion(), UP = new Vector3(0, 1, 0)
+const _n = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _u = new Vector3(), _w = new Vector3(), _q = new Quaternion(), UP = new Vector3(0, 1, 0)
 /** Two directions across a third. */
 const across = (n: Vector3) => { _u.set(0, 0, 1); if (Math.abs(n.y) <= 0.5) _u.set(0, 1, 0); _u.addScaledVector(n, -n.dot(_u)).normalize(); _w.crossVectors(n, _u) }
 const SMALL = /finger|thumb|index|middle|ring|pinky|toe|eye|jaw|_end|tongue|ik|pole/i
@@ -293,10 +293,12 @@ export class Effects {
   private put(L: Layer, p: Vector3, v: Vector3, scale: number, life: number, floor: number, delay: number, em: number, dir: Vector3, row?: number, roll?: number) {
     const R = fxRng, size = scale * (1 - L.vary + 2 * L.vary * R.next())
     if (L.o.mesh) { this.bits.add(L, p.x, p.y, p.z, v.x, v.y, v.z, size * L.sizes[0], life, floor, delay, em); return }
-    const k = this.particles.add(); if (k < 0) return
+    const k = this.particles.add(); if (k < 0) return; let gain = 1; const near = L.o.near ?? 0
+    // A burst behind a body is sent out behind it, as whoever is nearest sees it; and a flash right before an eye must not blind it.
+    if (near) { const eye = this.eye(p), far = eye.distanceTo(p), full = nearly(L.big * size); if (near < 0) p = _n.copy(p).sub(eye).setLength(far - near).add(eye); else if (far < full) gain = smooth(full * 0.3, full, far) }
     const d = this.particles.d, spin = R.range(L.spin[0], L.spin[1]) * (typeof L.o.spin === 'number' && R.next() < 0.5 ? -1 : 1), n = L.level ? roll ? _w.copy(UP).applyAxisAngle(dir, roll) : UP : dir
     d[k] = p.x; d[k + 1] = p.y; d[k + 2] = p.z; d[k + F.vx] = v.x; d[k + F.vy] = v.y; d[k + F.vz] = v.z; d[k + F.nx] = n.x; d[k + F.ny] = n.y; d[k + F.nz] = n.z; d[k + F.age] = -delay; d[k + F.life] = life; d[k + F.size] = size
-    d[k + F.rot] = L.level ? R.range(L.rot[0], L.rot[1]) + this.heading(n, dir) : roll !== undefined && L.o.sprite === 'cut' ? roll + R.range(-0.12, 0.12) : R.range(L.rot[0], L.rot[1]); d[k + F.spin] = spin; d[k + F.seed] = R.next(); d[k + F.floor] = floor; d[k + F.gain] = 1; d[k + F.row] = row ?? L.rows[Math.floor(R.next() * L.rows.length)]; d[k + F.em] = em; d[k + F.r] = L.big * size * 0.3
+    d[k + F.rot] = L.level ? R.range(L.rot[0], L.rot[1]) + this.heading(n, dir) : roll !== undefined && L.o.sprite === 'cut' ? roll + R.range(-0.12, 0.12) : R.range(L.rot[0], L.rot[1]); d[k + F.spin] = spin; d[k + F.seed] = R.next(); d[k + F.floor] = floor; d[k + F.gain] = gain; d[k + F.row] = row ?? L.rows[Math.floor(R.next() * L.rows.length)]; d[k + F.em] = em; d[k + F.r] = L.big * size * 0.3
   }
   /** The turn that makes a flat picture on a surface point along a direction. Matches the shader. */
   private heading(n: Vector3, dir: Vector3) { _u.set(0, Math.abs(n.y) > 0.5 ? 0 : 1, Math.abs(n.y) > 0.5 ? 1 : 0); _u.addScaledVector(n, -n.dot(_u)).normalize(); _c.crossVectors(n, _u); return Math.atan2(dir.dot(_c), dir.dot(_u)) }
