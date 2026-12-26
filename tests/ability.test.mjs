@@ -137,6 +137,16 @@ test('g.aim asks for a place and gives it, or null', async () => {
   await s.run(0.6); await s.page.click('.geco-ask button'); await steps(s, 4); assert.equal(await s.eval((g) => g.state.got[1]), null); await fine(s)
 })
 
+test('nothing of it goes further than it should: a question of the old scene, an end that runs twice, what was spent while somebody aimed', async () => {
+  const s = await play(`g.plane({ size: [80, 0, 80] }); const S = g.state, hero: any = S.hero = g.character('knight_m', { pos: [0, 0], control: true, hp: 100 }); S.log = []; S.mana = 10
+    S.kit = g.abilities(hero, { slam: { every: 4, aim: { size: 2, reach: 8 }, when: () => S.mana >= 10 || 'No mana', run: () => { S.mana -= 10; S.log.push('slam') } } })
+    const W = globalThis as any, id = W.scenes = (W.scenes ?? 0) + 1; W.asked = []; if (g.sceneParams.ask) void (async () => { for (;;) { W.asked.push(id); await g.aim({ size: 2 }) } })()`, { config: CONTROLS })
+  await s.eval((g) => { g.input.set({ hold: ['slam'] }) }); await steps(s, 20); await s.eval((g) => { g.state.kit.slam.use(); g.input.set({ hold: [] }) }); await steps(s, 4); assert.deepEqual(await s.eval((g) => [g.state.mana, g.state.kit.slam.stock, g.state.log.splice(0)]), [0, 0, ['slam']], 'once, not twice')
+  assert.deepEqual(await s.eval((g) => { const { hero: h, log } = g.state; h.power('stone', { taken: 0 }); h.hurt(30); const hp = h.hp; h.power('stone').end(); h.power('a', { end: () => { log.push('a'); h.power('b')?.end() } }); h.power('b', { end: () => log.push('b') }); h.power('c', { end: () => log.push('c') }); h.die(); return hp }), 100, 'nothing hurts a stone')
+  await s.run(0.1); assert.deepEqual(await s.eval((g) => g.state.log), ['a', 'b', 'c'], 'each ends once')
+  await s.eval((g) => { g.go('play', { ask: 1 }, 0) }); await s.run(0.5); await s.eval((g) => { g.restart() }); await s.run(1.5); assert.deepEqual(await s.eval(() => [globalThis.scenes, ...globalThis.asked]), [3, 3], 'only the new scene asks, and once'); await fine(s)
+})
+
 test('two people at one screen aim each for themselves, and time does not go slower', async () => {
   const s = await play(`
     g.plane({ size: [60, 0, 60] }); const log: any[] = g.state.log = []; g.players.forEach((p, i) => { const h: any = g.character('knight_m', { pos: [i * 14 - 7, 0], control: p, hp: 100, camera: 'top' }); g.abilities(h, { slam: { every: 4, aim: { reach: 8 }, run: (at) => { log.push([i, +at.x.toFixed(1), +at.z.toFixed(1)]) } } }) })
