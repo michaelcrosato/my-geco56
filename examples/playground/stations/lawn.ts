@@ -40,7 +40,7 @@ export const lawn: Station[] = [
       say(0, 4.5 + off, -3, RIGHT); say(1, 0, -4.5 - off, 0); say(2, -3, -4.5 - off, 0); say(2, -4.5 - off, -1.5, LEFT); say(3, -1.5, 4.5 + off, BACK); say(3, -4.5 - off, 3, LEFT); say(4, 1.5 + off, 0, RIGHT)
     } }),
 
-  station({ id: 'beams', at: [35, -9], from: [0, -5], post: [2.3, -3.8], sign: 'Low beams', moves: ['crouch', 'slide'], say: 'Red pushes back: get under it. [crouch] ducks, and slides if you run.', show: 'sprint 0.45, crouch 0.6, wait 0.5, stop 0.5',
+  station({ id: 'beams', at: [35, -9], from: [0, -5], post: [2.3, -3.8], sign: 'Low beams', moves: ['crouch', 'slide'], say: 'Red pushes back: get under it. [crouch] ducks, and slides if you run.', show: 'sprint 0.45, crouch 0.6, wait 0.2, stop 0.8',
     build(y) {
       // Beams across the track: two to duck under, one to slide under. They push back, so they are red.
       for (const [z, h] of [[-0.3, SIZE.duck], [0.9, SIZE.duck], [2.3, SIZE.low]] as const) { for (const s of [-1, 1]) y.block('oak', [s * 1.75, (h + 0.42) / 2, z], [0.2, h + 0.42, 0.2]); y.block('push', [0, h + 0.13, z], [3.3, 0.26, 0.26], { round: 0.1 }) }

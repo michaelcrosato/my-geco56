@@ -200,7 +200,7 @@ const wish = (said: string[], row = ''): Wish => { const [wanted, other = ''] = 
 
 /** Turns the controls option into a full list in which no two actions share a button, unless the game asked for that. */
 export function resolveActions(o: Record<string, any>, uses: { move: boolean; pointer: boolean; taps?: boolean; /** The game has menus of its own: Escape is free. */ free?: boolean }, mine: Bindings = {}): Action[] {
-  const out: Action[] = [], pads = new Map<Action, Wish>(), keys = new Map<Action, Wish>(), hero = !!o.hero; if (o.hero !== undefined) o = heroic(o)
+  const out: Action[] = [], pads = new Map<Action, Wish>(), keys = new Map<Action, Wish>(), hero = o.hero === true; if (o.hero !== undefined && !(o.hero && typeof o.hero === 'object') /* that is an action of the game's own */) o = heroic(o)
   for (const n of Object.keys(o)) {
     const v = o[n], where = `controls.${n}`; if (n === 'move' || n === 'look' || n === 'pointer' || n === 'tapToWalk' || v === false || v === undefined) continue
     if (n === 'pause' || n === 'menu') { warn(`${where} is not needed.`, uses.free ? "With menu: false listen for it: g.on('pause', (player) => …) hears Escape, P and Start." : 'Every game has a pause menu already: Escape, Start or the pause button opens it.'); continue }

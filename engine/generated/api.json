@@ -23569,9 +23569,9 @@
      "doc": "Point, tap, drag and pinch at things instead of steering: strategy, puzzles, board games."
     },
     "hero": {
-     "type": "boolean",
+     "type": "boolean | ActionOptions",
      "optional": true,
-     "doc": "All that a character does by itself, in one word: jump, roll and dive, crouch, use (interact), sprint and, for keys, walk, each where a thumb or a finger finds it; a sprint goes as far as the trigger is pulled. aim, fire and attack keep their usual places beside it. An entry of the same name changes one of them, false leaves it out."
+     "doc": "All that a character does by itself, in one word: jump, roll and dive, crouch, use (interact), sprint and, for keys, walk, each where a thumb or a finger finds it; a sprint goes as far as the trigger is pulled. aim, fire and attack keep their usual places beside it. An entry of the same name changes one of them, false leaves it out. An object in place of true is an action of your own by that name."
     },
     "tapToWalk": {
      "type": "boolean",
@@ -23684,7 +23684,7 @@
      "doc": ""
     },
     "head": {
-     "type": "'none' | 'small' | 'round' | 'tall' | 'cube' | 'wide'",
+     "type": "'small' | 'none' | 'round' | 'tall' | 'cube' | 'wide'",
      "optional": true,
      "doc": "Form of the head. 'none' puts the face on the body."
     },
@@ -23699,7 +23699,7 @@
      "doc": ""
     },
     "nose": {
-     "type": "'none' | 'big' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'big' | 'none' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
      "optional": true,
      "doc": ""
     },
@@ -24096,7 +24096,7 @@
      "from": "CreatureLookOptions"
     },
     "head": {
-     "type": "'none' | 'small' | 'round' | 'tall' | 'cube' | 'wide'",
+     "type": "'small' | 'none' | 'round' | 'tall' | 'cube' | 'wide'",
      "optional": true,
      "doc": "Form of the head. 'none' puts the face on the body.",
      "from": "CreatureLookOptions"
@@ -24114,7 +24114,7 @@
      "from": "CreatureLookOptions"
     },
     "nose": {
-     "type": "'none' | 'big' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'big' | 'none' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -31929,7 +31929,7 @@
      "from": "CreatureLookOptions"
     },
     "head": {
-     "type": "'none' | 'small' | 'round' | 'tall' | 'cube' | 'wide'",
+     "type": "'small' | 'none' | 'round' | 'tall' | 'cube' | 'wide'",
      "optional": true,
      "doc": "Form of the head. 'none' puts the face on the body.",
      "from": "CreatureLookOptions"
@@ -31947,7 +31947,7 @@
      "from": "CreatureLookOptions"
     },
     "nose": {
-     "type": "'none' | 'big' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
+     "type": "'big' | 'none' | 'carrot' | 'button' | 'triangle' | 'dot' | 'nostrils' | 'red'",
      "optional": true,
      "doc": "",
      "from": "CreatureLookOptions"
@@ -39940,7 +39940,7 @@
    "doc": ""
   },
   "Stance": {
-   "is": "'hold' | 'down' | 'water' | 'ground' | 'air'",
+   "is": "'down' | 'hold' | 'water' | 'ground' | 'air'",
    "doc": ""
   },
   "StatusName": {
