@@ -56,11 +56,11 @@ export const air: Station[] = [
 
 /** Water in the track, between banks of stone. Whoever flies over it is told how far, from the edge that he left. */
 function ditch(y: Yard) {
-  const { g } = y, w = SIDE, bank = DITCH + 0.6
+  const { g } = y, w = SIDE, wide = 1.7 /* the lawn begins to sink a metre and a half from the hole */, bank = DITCH + wide / 2
   for (const s of [-1, 1]) {
-    y.block('stone', [0, -0.09, s * bank], [w * 2 + 2.4, 0.21, 1.2], { round: 0.03 }).block('rubble', [0, -0.9, s * bank], [w * 2 + 2.2, 1.5, 1]).block('stone', [s * (w + 0.6), -0.09, 0], [1.2, 0.21, DITCH * 2], { round: 0.03 }).block('rubble', [s * (w + 0.6), -0.9, 0], [1, 1.5, DITCH * 2])
+    y.block('stone', [0, -0.09, s * bank], [(w + wide) * 2, 0.21, wide], { round: 0.03 }).block('rubble', [0, -0.9, s * (DITCH + 0.5)], [w * 2 + 2, 1.5, 1]).block('stone', [s * (w + wide / 2), -0.09, 0], [wide, 0.21, DITCH * 2], { round: 0.03 }).block('rubble', [s * (w + 0.5), -0.9, 0], [1, 1.5, DITCH * 2])
     // The edge from which one flies, and beyond the water how far it is.
-    y.block('run', [0, 0.004, s * bank], [3.2, 0.03, 1.19], { round: 0.004 }).block('chalk', [0, 0.008, s * (DITCH + 0.1)], [3.2, 0.032, 0.16], { round: 0.004 }); for (const far of [6, 7]) y.block('chalk', [0, 0.012, s * (far - DITCH)], [3.2, 0.03, 0.05], { round: 0, air: true }).paint(`${far}`, [-s * 1.95, 0.03, s * (far - DITCH)], { flat: true, face: s > 0 ? 0 : BACK, tall: 0.5 })
+    y.block('run', [0, 0.004, s * bank], [3.2, 0.03, wide - 0.01], { round: 0.004 }).block('chalk', [0, 0.008, s * (DITCH + 0.1)], [3.2, 0.032, 0.16], { round: 0.004 }); for (const far of [6, 7]) y.block('chalk', [0, 0.012, s * (far - DITCH)], [3.2, 0.03, 0.05], { round: 0, air: true }).paint(`${far}`, [-s * 1.95, 0.03, s * (far - DITCH)], { flat: true, face: s > 0 ? 0 : BACK, tall: 0.5 })
   }
   y.notes(chain([0, 0, -DITCH - 0.25], [0, 1], SPRINT * 1.15, [[0.85, 6]]))
   let edge = 0, best = 0; g.update(() => {
