@@ -248,6 +248,16 @@ export class Physics {
     return far > 0.02 ? far : cast(GROUPS.solidQuery) // whoever stands under a rib is seen as if it were not there
   }
 
+  /** @internal Closest solid surface to a joint. Ignore scenery too
+   * small to obstruct the body, and the item the hand is about to take. */
+  surface(at: Vector3, out: Vector3, hero: Entity, ignore?: Entity) {
+    this.flush(); this.hero = hero
+    const hit = this.world.projectPoint(at, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, ignore?.body?.rb, this.blocks)
+    if (!hit) return 0
+    out.set(hit.point.x, hit.point.y, hit.point.z)
+    return hit.isInside ? -1 : 1
+  }
+
   // ---- questions ----
   private filter(o: RayOptions) {
     const list = o.ignore ? (Array.isArray(o.ignore) ? o.ignore : [o.ignore]) : []

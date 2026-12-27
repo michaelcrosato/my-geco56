@@ -12,7 +12,7 @@ import { Prop } from '../world/props'
 import type { Body } from './motion/body'
 import type { Hold } from './motion/cue'
 import { boxOf } from './motion/knobs'
-import type { LimbName } from './motion/move'
+import type { Grip, LimbName } from './motion/move'
 import { B, type Pose } from './motion/pose'
 import type { Runner } from './motion/runner'
 
@@ -41,52 +41,106 @@ export class Load {
   readonly holds: Partial<Record<LimbName, Hold>> = {}; readonly limbs: LimbName[] = []
   /** Where its middle is, seen from him: metres to his left, over his feet and ahead, and how far it is turned to his left; on this step and the one before, and on its way from one place to the next. */
   private readonly is = new Vector3(); private readonly was = new Vector3(); private readonly from = new Vector3(); private readonly to = new Vector3(); private turn = 0; private turned = 0; private turns = 0; private t = 0; private lasts = 0
-  /** Over his head his palms are under it: by its sides he takes it up and sets it down. */ private readonly under: Partial<Record<LimbName, Hold>> = {}; private readonly sides: Partial<Record<LimbName, Hold>> = {}
-  /** How much it goes along with his chest: not at all on the ground. */ private with = 0; private had = 0; private wants = 1
+  /** @internal The palms slide to the underside on the same hold as the load rises. */
+  readonly under: Partial<Record<LimbName, Grip>> = {}
+  /** Depth along his line of travel once the load has squared up. */
+  private readonly depth: number
+  /** How much it goes along with his chest: not at all on the ground. */ private before = 0; private with = 0; private had = 0; private wants = 1
   /** Its middle, seen from its own origin, its size, and half its width. */ private readonly mid: Vector3; readonly size: Vector3; readonly half: number
   /** Under a lintel: what he carries over his head he has before his chest there. */ private low = false; private readonly beam = new Vector3()
   constructor(readonly e: Entity, readonly b: Body, readonly hold: 'one' | 'front' | 'over') {
     const box = boxOf(e), { is } = this; this.mid = box.getCenter(new Vector3()); this.size = box.getSize(new Vector3()); this.half = Math.max(this.size.x, this.size.z) / 2; if (e instanceof Prop) void e.object // from here on it is drawn by itself
     this.own(_v.copy(this.mid).applyQuaternion(e.quat).add(e.pos), is); this.was.copy(is); this.turn = this.turned = wrapAngle(e.yaw - b.yaw); this.turns = Math.round(this.turn / (Math.PI / 2)) * Math.PI / 2
-    for (const l of ['handL', 'handR'] as const) if (b.holds[l]) { this.limbs.push(l); this.holds[l] = this.sides[l] = b.holds[l]! }
-    if (hold === 'over') { const s = Math.sin(e.yaw - b.yaw), c = Math.cos(e.yaw - b.yaw); for (const [l, k] of [['handL', 1], ['handR', -1]] as const) { const x = k * Math.min(0.2, 0.36 * (Math.abs(s) > 0.7 ? this.size.z : this.size.x)); this.under[l] = { grip: { host: e, kind: 'point', palm: 'flat', at: { x: this.mid.x + x * c, y: box.min.y, z: this.mid.z + x * s }, out: { x: 0, y: -1, z: 0 } }, from: 0, way: 0.15 } } }
+    this.depth = Math.abs(Math.sin(this.turns)) > 0.7 ? this.size.x : this.size.z
+    for (const l of ['handL', 'handR'] as const) if (b.holds[l]) { this.limbs.push(l); this.holds[l] = b.holds[l]! }
+    if (hold === 'over') {
+      const s = Math.sin(this.turn), c = Math.cos(this.turn), w = Math.abs(s) > 0.7 ? this.size.z : this.size.x
+      for (const l of this.limbs) {
+        const x = (l === 'handL' ? 1 : -1) * Math.min(0.26, 0.36 * w, 0.52 * b.arm)
+        this.under[l] = { host: e, kind: 'point', palm: 'flat', at: { x: this.mid.x + x * c, y: box.min.y, z: this.mid.z + x * s }, out: { x: 0, y: -1, z: 0 } }
+      }
+    }
   }
-  /** His hands go over to other places on it. */ private regrip(to: Partial<Record<LimbName, Hold>>) { for (const l of this.limbs) { const h = to[l]; if (!h || this.holds[l] === h) continue; h.from = this.b.e.g.clock.tick; h.way = 0.15; this.holds[l] = h } }
   private own(v: Vector3, to: Vector3) { const { b } = this, x = v.x - b.pos.x, z = v.z - b.pos.z, c = Math.cos(b.yaw), s = Math.sin(b.yaw); return to.set(x * c - z * s, v.y - b.pos.y, x * s + z * c) }
   /** Metres that its middle is ahead of his. */ get ahead() { return this.is.z }
   /** Where it is carried, seen from him. */
   home(to = _w): Vector3 {
-    const { b, size } = this, hold = this.low ? 'front' : this.hold, up = b.shoulder, turned = Math.abs(Math.sin(this.turns)) > 0.7, deep = turned ? size.x : size.z, right = this.limbs[0] === 'handR' ? -1 : 1
+    const { b, size } = this, hold = this.low ? 'front' : this.hold, up = b.shoulder, deep = this.depth, right = this.limbs[0] === 'handR' ? -1 : 1
+    // A toy's shoulders are below the middle of its head. Leave room for the helmet.
+    if (b.shortArms && hold !== 'over') return hold === 'one'
+      ? to.set(right * 0.13 * b.h, 0.67 * up + size.y / 2, 0.25 * b.h + deep * 0.3)
+      : to.set(0, 0.61 * up + size.y * 0.14, 0.46 * (b.h - up) + deep / 2)
     if (hold === 'one') return to.set(right * 0.13 * b.h, 0.86 * up + size.y / 2, 0.2 * b.h + deep * 0.3); if (hold === 'over') return to.set(0, Math.max(b.h + 0.04, up + 0.21 * b.h) + size.y / 2, 0.02 * b.h)
-    return to.set(0, 0.74 * up + size.y * 0.16, b.r * 0.62 + 0.05 + deep / 2)
+    return to.set(0, 0.74 * up + size.y * 0.16, Math.max(0.25, b.r * 0.62 + 0.05) + deep / 2)
   }
   /** Sends it on its way there; seconds. on: how much it goes along with him then. */
   goes(to: Vector3, seconds: number, on = 1) { this.from.copy(this.is); this.to.copy(to); this.t = 0; this.lasts = seconds; this.wants = on; this.had = this.with }
   /** Sends it to the floor before him, or onto what stands there. */
   down(seconds: number) {
-    const { b, size } = this, g = b.e.g, far = b.r + 0.1 + Math.max(size.x, size.z) / 2, x = b.pos.x + Math.sin(b.yaw) * far, z = b.pos.z + Math.cos(b.yaw) * far, floor = g.physics.ground(x, z, b.pos.y + 0.8 * b.shoulder, b.e)?.y ?? b.pos.y; this.goes(_v.set(0, Math.max(-0.5, floor - b.pos.y) + size.y / 2 + 0.01, far), seconds, 0); if (this.hold === 'over') this.regrip(this.sides)
+    const { b, size } = this, g = b.e.g, far = b.r + 0.1 + Math.max(size.x, size.z) / 2, x = b.pos.x + Math.sin(b.yaw) * far, z = b.pos.z + Math.cos(b.yaw) * far, floor = g.physics.ground(x, z, b.pos.y + 0.8 * b.shoulder, b.e)?.y ?? b.pos.y; this.goes(_v.set(0, Math.max(-0.5, floor - b.pos.y) + size.y / 2 + 0.01, far), seconds, 0)
   }
   /** Would it meet a lintel or a low ceiling over his head, here or as soon as he could take it down? What it has seen counts until that is behind him. */
   private stoops() {
-    const { b, half, beam } = this, { pos } = b, up = 0.6 * b.shoulder, high = Math.max(b.h + 0.04, b.shoulder + 0.21 * b.h) + this.size.y + 0.05 - up, x = Math.sin(b.yaw), z = Math.cos(b.yaw), far = half + 0.1 + b.speed * 0.32; let low = false
+    // On the way down the whole box sweeps out in front of him.
+    const { b, half, beam } = this, { pos } = b, up = 0.6 * b.shoulder, high = Math.max(b.h + 0.04, b.shoulder + 0.21 * b.h) + this.size.y + 0.05 - up, x = Math.sin(b.yaw), z = Math.cos(b.yaw), far = 2 * half + 0.36 + b.speed * 0.32; let low = false
     for (let i = 2; i >= 0 && !low; i--) { const d = far * i / 2; if (b.around.cast(pos.x + x * d, pos.y + up, pos.z + z * d, 0, 1, 0, high)) { low = true; beam.set(pos.x + x * d, 0, pos.z + z * d) } }
     if (!low && this.low) { const dx = beam.x - pos.x, dz = beam.z - pos.z, on = dx * x + dz * z; low = on > -half - 0.2 && on < far + 0.2 && Math.abs(dx * z - dz * x) < half + 0.3 }
-    if (low === this.low) return; this.low = low; this.goes(this.home(), low ? 0.22 : 0.32); if (low) this.regrip(this.sides)
+    if (low === this.low) return; this.low = low; this.goes(this.home(), low ? 0.22 : 0.32)
   }
   /** One step, when he has gone his way. */
   step() {
     if (this.hold === 'over' && this.wants && this.t > this.lasts && this.b.e.g.clock.tick % 2 === 0) this.stoops()
-    const { b, e, is } = this, k = this.lasts ? smooth(0, 1, (this.t += STEP) / this.lasts) : 1; this.was.copy(is); this.turned = this.turn; if (this.t <= this.lasts + STEP) is.lerpVectors(this.from, this.to, k); if (this.hold === 'over' && this.wants && !this.low && k > 0.55) this.regrip(this.under); this.with = this.had + (this.wants - this.had) * k; this.turn += wrapAngle(this.turns - this.turn) * 0.25
+    const { b, e, is } = this, k = this.lasts ? smooth(0, 1, (this.t += STEP) / this.lasts) : 1
+    this.was.copy(is); this.turned = this.turn; this.before = this.with
+    if (this.t <= this.lasts + STEP) is.lerpVectors(this.from, this.to, k)
+    this.with = this.had + (this.wants - this.had) * k; this.turn += wrapAngle(this.turns - this.turn) * 0.25
     const a = b.yaw, c = Math.cos(a), s = Math.sin(a); e.yaw = a + this.turn; _v.copy(this.mid).applyQuaternion(e.quat); e.pos.set(b.pos.x + is.x * c + is.z * s - _v.x, b.pos.y + is.y - _v.y, b.pos.z - is.x * s + is.z * c - _v.z); e.vel.set(0, 0, 0); e.body?.spin.set(0, 0, 0)
   }
-  /** Draws it where his chest takes it, before his hands go to it. breast: where that is when he stands. */
-  bear(p: Pose, breast: Vector3, alpha: number) {
-    const { e, was, is, mid } = this, ob = e._ob, at = p.at, s = Math.hypot(at[0], at[1], at[2]), o = _v.lerpVectors(was, is, alpha).divideScalar(s), k = this.with, i = B.chest, turn = _q.set(p.G[i * 4], p.G[i * 4 + 1], p.G[i * 4 + 2], p.G[i * 4 + 3])
-    // Not half as far as his chest turns with his steps, and the faster he runs the steadier he holds it; but all the way with him while he is drawn turning about.
-    const round = wrapAngle(2 * Math.atan2(turn.y, turn.w)), far = Math.abs(round), runs = smooth(3, 6.5, this.b.speed), most = 0.45 + 0.45 * runs, share = 0.45 - 0.25 * runs, goes = far < most ? round * share * k : Math.sign(round) * (far - most + most * share * k); turn.multiply(_r.setFromAxisAngle(UP, -round)).slerp(ONE, 1 - 0.45 * k).multiply(_r.setFromAxisAngle(UP, goes)); o.sub(breast).applyQuaternion(turn).add(breast)
+  private readonly drawn = new Vector3()
+  private readonly rotation = new Quaternion()
+  private shown = false
+  /** @internal Drawing the same moment again, placement has taken the load back to where the rules put it. */
+  again() {
+    if (!this.shown) return
+    const ob = this.e._ob
+    ob.position.copy(this.drawn); ob.quaternion.copy(this.rotation); ob.updateMatrixWorld(true)
+  }
+  /** First lift clear of the head, then draw it back overhead. Follow the same path in reverse to lower it. */
+  private arc(o: Vector3, s: number, alpha: number) {
+    const { from, to, lasts } = this
+    if (!lasts || this.t >= lasts + STEP || Math.abs(to.y - from.y) <= 0.15) return
+    const rises = to.y > from.y, lo = rises ? from : to, hi = rises ? to : from
+    const t = (this.t - (1 - alpha) * STEP) / lasts, u = rises ? t : 1 - t
+    const up = smooth(0, 0.735, u), back = smooth(lasts < 0.12 ? 0.47 : 0.595, 1, u)
+    const out = lo.z + (this.half + 0.29 - lo.z) * up
+    o.y = (lo.y + (hi.y - lo.y) * up) / s
+    o.z = (out + (hi.z - out) * back) / s
+  }
+  /** Draws it where his chest takes it, before the hands go to it. breast is where his chest is at rest. off is the turn still to settle. */
+  bear(p: Pose, breast: Vector3, alpha: number, off = 0) {
+    const { e, was, is, mid } = this, ob = e._ob, at = p.at, s = Math.hypot(at[0], at[1], at[2]), o = _v.lerpVectors(was, is, alpha).divideScalar(s), k = this.before + (this.with - this.before) * alpha, i = B.chest, turn = _q.set(p.G[i * 4], p.G[i * 4 + 1], p.G[i * 4 + 2], p.G[i * 4 + 3])
+    if (this.hold === 'over') this.arc(o, s, alpha)
+    // A sudden change of heading turns the whole pose. Take that turn out
+    // before damping the smaller twists of the chest that come with each step.
+    turn.premultiply(_r.setFromAxisAngle(UP, -off))
+    const round = wrapAngle(2 * Math.atan2(turn.y, turn.w)), runs = smooth(3, 6.5, this.b.speed)
+    const share = 0.45 - 0.25 * runs, most = 0.45 + 0.45 * runs
+    // Let the chest and the hands finish on different lines. On a turn the
+    // load comes round to its launch direction just ahead of the shoulders.
+    const release = this.wants > 0 && this.wants < 1 ? Math.min(1, (1 - k) / (1 - this.wants)) : 0
+    // His chest may still be turning when he first takes hold. Carry that
+    // turn into the load as it leaves the floor and out again as he sets it down.
+    const held = this.wants === 0 || !this.had ? k : 1
+    const goes = held * (1 - 0.85 * release) * (round - Math.sign(round) * Math.min(Math.abs(round), most) * (1 - share * k))
+    turn.multiply(_r.setFromAxisAngle(UP, -round)).slerp(ONE, 1 - 0.45 * k).multiply(_r.setFromAxisAngle(UP, goes))
+    turn.premultiply(_r.setFromAxisAngle(UP, held * off - 0.68 * release * wrapAngle(off - this.aheadOfTurn))).normalize()
+    o.sub(breast).applyQuaternion(turn).add(breast)
     o.x += (p.P[i * 3] - breast.x) * k; o.y += (p.P[i * 3 + 1] - breast.y) * k; o.z += (p.P[i * 3 + 2] - breast.z) * k
+    // A running knee comes higher than the bottom of the load.
+    if (this.hold === 'front') o.y += Math.max(0, breast.y - p.P[i * 3 + 1]) * k * 0.73 * smooth(1.2, 4, this.b.speed)
     const x = at[0] * o.x + at[4] * o.y + at[8] * o.z + at[12], y = at[1] * o.x + at[5] * o.y + at[9] * o.z + at[13], z = at[2] * o.x + at[6] * o.y + at[10] * o.z + at[14]; turn.premultiply(_r.setFromAxisAngle(UP, Math.atan2(at[8], at[10]))).multiply(_r.setFromAxisAngle(UP, this.turned + wrapAngle(this.turn - this.turned) * alpha))
-    ob.quaternion.copy(turn); ob.position.set(x, y, z).sub(_w.copy(mid).applyQuaternion(turn)); ob.updateMatrixWorld(true)
+    ob.quaternion.copy(turn).normalize(); ob.position.set(x, y, z).sub(_w.copy(mid).applyQuaternion(turn)); ob.updateMatrixWorld(true)
+    this.drawn.copy(ob.position); this.rotation.copy(ob.quaternion); this.shown = true
   }
   /** It leaves his hands, at this speed. */
   lets(v?: Vector3) {
@@ -96,9 +150,34 @@ export class Load {
   /** Flat out of his hands and up a little, and on with him. */
   throws() { const { b } = this, l = loadsOf(b.e.g).find((x) => x.load === this), v = l?.o.throw ?? 10; ahead(b.yaw, b.plane, _v); this.lets(new Vector3(_v.x * v + b.vel.x * 0.6, 4.2, _v.z * v + b.vel.z * 0.6)) }
   get throwable() { return loadsOf(this.b.e.g).find((x) => x.load === this)?.o.throw !== 0 }
-  /** Back over his shoulder, or up behind his head; then ahead with all his weight. */
-  winds(seconds: number) { const { b } = this, h = this.home(new Vector3()); if (this.hold === 'one') h.set(h.x * 1.6, b.shoulder + 0.1 * b.h, -0.12 * b.h); else h.set(0, Math.max(h.y, b.h + this.size.y * 0.4), -0.1 * b.h); this.goes(h, seconds) }
-  swings(seconds: number) { const { b } = this; this.goes(new Vector3(this.is.x * 0.4, b.shoulder + (this.hold === 'one' ? 0.1 * b.h : 0) + this.size.y * 0.1, 0.38 * b.h), seconds) }
+  /** @internal How far he can turn into a throw while his feet are still skidding. */
+  get aheadOfTurn() {
+    const { b } = this, { job, body, pad } = b
+    if (body.name !== 'skid' || job.name !== 'toss' || b.e.strafe || b.plane || pad.push < 0.2) return 0
+    // The rules turn him on the last step of the skid. If the throw will
+    // leave before that, keep facing the old way. Otherwise start turning now.
+    const until = b.speed / (b.hand.skid[2] * b.e.speed / 5.5)
+    if (until > job.x.ends[1] - job.t + 0.001) return 0
+    return wrapAngle(Math.atan2(pad.way.x, pad.way.z) - b.yaw)
+  }
+  /** Wind up beside the shoulder in one hand, draw in for a chest pass in two, or take it overhead if it is there already. */
+  winds(seconds: number) {
+    const { b, hold } = this, h = this.home(new Vector3())
+    if (b.shortArms && hold !== 'over') {
+      if (hold === 'one') h.set(h.x * 1.6, b.shoulder * 0.65, 0.45 * (b.h - b.shoulder))
+      else h.y -= 0.03
+    } else if (hold === 'one') h.set(Math.sign(h.x) * Math.max(Math.abs(h.x) * 1.6, b.r + 0.1, 0.365), b.shoulder + 0.11 * b.h, -0.025 * b.h)
+    else if (hold === 'front' || this.low) { h.y += 0.12; h.z -= 0.05 }
+    else h.set(0, Math.max(h.y, b.h + this.size.y * 0.56), 0.1 * b.h)
+    this.goes(h, seconds)
+  }
+  /** The launch point stays on the same line however far the arm drew back. The load leaves the chest turn as it leaves his hands. */
+  swings(seconds: number) {
+    const { b, hold, depth, size } = this
+    const x = hold === 'one' ? this.home().x * 0.64 : 0, y = b.shoulder + (hold === 'one' ? 0.1 * b.h : b.shortArms ? -0.12 : 0) + size.y * 0.1
+    const z = Math.max(0.38 * b.h, depth / 2 + Math.max(0.28, 0.59 * (b.h - b.shoulder)))
+    this.goes(new Vector3(x, y, z), seconds, 0.21)
+  }
   /** Does he let go of it by himself: did it break, does he swim, roll or hang? */
   get lost() { const { b, e } = this; return !b.e.alive || !e.alive || !!b.e.parent || b.on === 'water' || b.on === 'hold' || b.on === 'down' || (b.body.x.m.tall ?? 1) < 0.6 || !!b.e.swimming }
 }
@@ -114,7 +193,14 @@ export function makeCarry(g: Game, e: Entity, o: CarryOptions) {
 }
 function lift(g: Game, e: Entity, who: any, o: CarryOptions) {
   const b = e.body!, box = b.colliders[0]?.shape as any, size = box?.halfExtents ? Math.max(box.halfExtents.x, box.halfExtents.y) : box?.radius ?? 0.35; for (const c of b.colliders) c.setEnabled(false); g.physics.dirty = true; who.pace *= o.pace ?? 0.8; const l: Entry = { e, who, o, t: 0, size, told: '', was: o.pace ?? 0.8 }; loadsOf(g).push(l); e.data.$by = who; g.sfx?.('pickup', { at: e, volume: 0.4 })
-  const by = who.skills?.by as Runner | undefined, W = by?.work; if (W?.e === e && W.limbs.length) { l.load = by!.b.load = new Load(e, by!.b, W.limbs.length < 2 ? 'one' : holdOf(e, o)); l.load.goes(l.load.home(), 0.3) } else if (who.can?.('carry')) who.play('carry', { upper: true, loop: true }); who.bump?.(-3); who.emit('lift', e)
+  const by = who.skills?.by as Runner | undefined, W = by?.work
+  if (by && W?.e === e && W.limbs.length) {
+    // Where the hands cannot reach above the head, carry it at the chest by default.
+    const mode = W.limbs.length < 2 ? 'one' : !o.hold && by.b.shortArms ? 'front' : holdOf(e, o)
+    l.load = by.b.load = new Load(e, by.b, mode)
+    l.load.goes(l.load.home(), 0.3)
+  } else if (who.can?.('carry')) who.play('carry', { upper: true, loop: true })
+  who.bump?.(-3); who.emit('lift', e)
 }
 /** By its size: in one hand, in both arms, or over the head what one would not see past. */
 export const holdOf = (e: Entity, o?: CarryOptions) => { if (o?.hold) return o.hold; const s = boxOf(e).getSize(_w), most = Math.max(s.x, s.y, s.z); return most < 0.36 ? 'one' : most < 0.78 ? 'front' : 'over' }

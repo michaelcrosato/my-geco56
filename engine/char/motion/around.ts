@@ -38,6 +38,19 @@ export class Senses implements Around {
   // ---- rays ----
   /** Walls and floors: nothing loose, nobody, no platform that one can jump through. */
   private readonly solid = (c: { handle: number }) => { const o = this.b.e.g.physics.owners.get(c.handle); return !o || o.body?.kind !== 'dynamic' && !o.actor && o.data.through === undefined }
+  /** The wall behind a small item, if any. Omit the item itself even if it has a solid body. */
+  backing(at: Vector3, item: Entity, out: Vector3) {
+    const e = this.b.e, p = e.g.physics
+    p.flush()
+    const q = p.world.projectPoint(at, false, p.R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, e.body?.rb,
+      (c) => p.owners.get(c.handle) !== item && this.solid(c))
+    if (!q || q.isInside) return false
+    out.subVectors(at, q.point)
+    const d = out.length()
+    if (d < 0.001 || d > 0.13 * this.b.h || Math.abs(out.y) > d * 0.3) return false
+    out.setY(0).normalize()
+    return true
+  }
   /** The first thing on a line, at most so far away. any: also what is loose, and platforms that one can jump through. */
   cast(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number, any = false): Meeting | null {
     const e = this.b.e, P = e.g.physics, R = P.R; P.flush(); const { origin, dir } = ray ??= new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }); origin.x = x; origin.y = y; origin.z = z; dir.x = dx; dir.y = dy; dir.z = dz
@@ -140,9 +153,17 @@ export class Senses implements Around {
   }
   /** If it ends within a second and a half: the fall of the mover worked out ahead, with a ray along each quarter of a second of the way down. Looked for anew on every third step, and at once when his speed is not the one that was expected. Nothing while a wall is in the way: against it he will fall straight down. */
   landing(): Landing | null {
-    const a = this.end, { b } = this, m = b.m, v = b.e.vel, L = a.is, now = b.e.g.clock.tick; if (a.tick === now) { if (b.moved && !this.after) { this.after = true; L.t -= STEP } return a.yes ? L : null } this.after = b.moved
+    const a = this.end, { b } = this, m = b.m, v = b.e.vel, L = a.is, now = b.e.g.clock.tick
+    if (a.tick === now) {
+      if (b.moved && !this.after) { this.after = true; L.t -= STEP }
+      return a.yes ? L : null
+    }
+    // The dive asks before moving and the cue asks afterwards. The end of
+    // the last step is the start of this one. Count that interval only once.
+    const steps = 1 + Number(b.moved) - Number(this.after)
+    this.after = b.moved
     const same = a.tick === now - 1 && Math.abs(v.y - this.next) < 0.01; a.tick = now; this.next = v.y - m.pull(v.y, b.held) * STEP; if (m.grounded) { a.yes = false; return null }
-    if (same && (now + b.e.id) % 3) { L.t -= STEP; a.yes &&= L.t > 0 } else a.yes = !b.e.g.physics.dirty && this.arc(L, 1, 0, 15); return a.yes ? L : null
+    if (same && (now + b.e.id) % 3) { L.t -= steps * STEP; a.yes &&= L.t > 0 } else a.yes = !b.e.g.physics.dirty && this.arc(L, 1, 0, 15); return a.yes ? L : null
   }
   private readonly further: Landing = { t: 0, at: v3(), out: v3(), speed: 0 }
   /** By what share he has to be faster to come down on a top that he would just miss: 1 if he misses none. */

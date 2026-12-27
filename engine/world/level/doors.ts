@@ -100,6 +100,12 @@ export class Door extends Entity {
   get isOpen() { return this.t > 0.5 }
   /** @internal Is it open, or on its way there? */ get opens() { return this.want > 0 }
   /** @internal Does it hang on hinges, so that one can push it? */ get swings() { return SLIDES[this.look] === 'swing' }
+  /** @internal Speed for a step back as a pair of leaves swings towards him.
+   * A short first step gathers pace as the handles start to move. */
+  get retreat() {
+    const rate = this.width / this.seconds
+    return clamp(1.14 * rate - 3.22, 0.5, 3.8) + 0.75 * rate * smooth(0.01, 0.065, this.t)
+  }
   /** @internal Has it two leaves? */ get two() { return this.leaves.length > 1 }
   private beat = { from: -9, at: -9, blow: 0 }
   /** @internal somebody beats against it */ get beaten() { return this.g.time - this.beat.at < 0.3 }

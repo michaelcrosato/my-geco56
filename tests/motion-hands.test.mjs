@@ -3,6 +3,7 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { bare } from '../tools/bare.mjs'
+import { bodyOf, film, yard } from '../tools/strip.mjs'
 
 const cm = (x) => `${(x * 100).toFixed(1)} cm`, V = (x, z) => ({ x, z }), STEP = 1 / 60
 /** Things to work on, with a part that moves: their game says how, or leaves it to be guessed. */
@@ -59,6 +60,37 @@ test('how a thing is worked is guessed from its prompt, its name and its parts, 
   const e = g.state.make.lever([0, 0, 1.6]); await L.put(0, 0); await L.go(0.07, { press: ['interact'] }); await L.go(1, { press: ['jump'] }); assert.equal(e.data.n, 1, 'a use, and a jump at once'); await L.put(0, 0); await L.go(0.12, { press: ['interact'] }); await L.go(1.4, { press: ['interact'] }); assert.equal(e.data.n, 2, 'pressed twice in a tenth of a second'); await L.close()
 })
 
+test('a pickup removed on use meets the hand on time and the hand stays above the floor', async () => {
+  for (const [who, fps] of [['adventurer_f', 60], ['toy_knight', 30], ['toy_knight', 144], ['goblin', 144]]) {
+    const L = await lawn(`
+      const key = g.model(m => { m.paint('#ffcc22'); m.ring(0.05, 0.014).turn(Math.PI / 2).at(0, 0.05, 0); m.cylinder(0.012, 0.16).at(0, -0.06, 0) }).put({ pos: [0.12, 1.3, 0.66] })
+      g.state.count = 0
+      g.use(key, { label: 'Take the key', run() { g.state.count++; g.state.when = g.clock.tick; key.pos.y -= 9 } })
+    `, { who })
+    const { g, h } = L
+    await L.put(0, 0)
+    const start = g.clock.tick, pose = h._look, hand = pose.limbs.hands
+    let last, reach, met, released = false, speed = 0, low = 9
+    await film(L.s, 'use, wait 0.9', { fps, take: (f) => {
+      const at = f.joints[0], wrists = [3, 4].map((k) => f.joints[k].map((x, i) => x - at[i]))
+      if (last) for (let j = 0; j < 2; j++) speed = Math.max(speed, fps * Math.hypot(...wrists[j].map((x, i) => x - last[j][i])))
+      last = wrists; low = Math.min(low, f.joints[3][1], f.joints[4][1])
+      const palm = hand.find((x) => x.grip)
+      if (palm && !g.state.count) reach = palm.at.clone().applyMatrix4(h.pivot.matrixWorld)
+      if (g.state.count && met === undefined) {
+        const point = palm?.felt.clone().applyQuaternion(palm.drawn).add(palm.wrist).applyMatrix4(h.pivot.matrixWorld)
+        met = point && reach ? point.distanceTo(reach) : Infinity
+      }
+      if (g.state.count && !palm && g.clock.tick - g.state.when <= 4) released = true
+      return false
+    } })
+    const elapsed = g.state.when - start, say = JSON.stringify({ who, fps, elapsed, met, released, speed, low })
+    assert.equal(g.state.count, 1, say)
+    assert.ok(elapsed > 0 && elapsed <= 18 && met < 0.015 && released && speed < 25 && low > 0.05, say)
+    await L.close()
+  }
+})
+
 test('hands are on what they work: people of six kinds and a toy, on things that stand and on one that drives along', async () => {
   for (const who of ['adventurer_f', 'adventurer_m', 'goblin', 'knight_dark', 'knight_m', 'ranger_f', 'toy_knight']) {
     const L = await lawn(`const cart = g.state.cart = g.box({ pos: [20, 0.1, 0], size: [5, 0.2, 5], body: 'kinematic' }); let on = false; g.state.drive = () => { on = true }; cart.update = (dt) => { if (on) cart.pos.x += dt * 1.5 }`, { who }), { g, h, b } = L
@@ -70,6 +102,126 @@ test('hands are on what they work: people of six kinds and a toy, on things that
     // On a cart that drives off while he turns a wheel on it.
     if (who === 'adventurer_f') { const e = g.state.make.button([20, 0.2, 1]); g.state.cart.add?.(e); await L.put(20, 0); h.pos.y = 0.2; h._snap(); await L.go(0.3); assert.ok(h.grounded) } await L.close()
   }
+})
+
+test('the lid swings away from both palms and the drawer follows the hand, on either axis of the model', async () => {
+  const L = await lawn(`
+    g.state.open = (lid: boolean, across: boolean) => {
+      const how = lid ? 'chest' : 'drawer', part = lid ? 'lid' : 'drawer'
+      const e = thing(how, [0, 0, 1.12], (m: any) => {
+        const offset = lid ? 0.28 : -0.22, y = lid ? 0.45 : 0.86
+        m.part(part, across ? [offset, y, 0] : [0, y, offset], () => {
+          m.paint('#ad7332', 'wood')
+          const d = lid ? 0.6 : 0.04, face = lid ? 0 : -0.24
+          m.box(across ? d : 1, 0.2, across ? 1 : d).at(across ? face : 0, lid ? 0.55 : y, across ? 0 : face)
+        })
+      }, { label: 'Open', how })
+      if (across) e.yaw = -Math.PI / 2
+      return e
+    }`)
+  for (const across of [false, true]) for (const lid of [true, false]) {
+    const e = L.g.state.open(lid, across), part = e.object.getObjectByName(lid ? 'lid' : 'drawer'), axis = across ? 'x' : 'z'
+    const before = part.position[axis], name = (lid ? 'lid' : 'drawer') + ' along ' + axis
+    await L.put(0.15, 0)
+    let held = 0, active = 0
+    await L.go(1.8, { press: ['interact'], each: () => {
+      if (!L.b.work?.limbs.length || L.b.job.beat === 'reach') return
+      active++
+      const { handL, handR } = L.seen.held
+      if (lid ? handL && handR : handL || handR) held++
+    } })
+    assert.equal(e.data.n, 1, name)
+    if (lid) {
+      const front = L.h.pos.clone().set(0, 0, 0); front[axis] = -0.56
+      assert.ok(front.applyQuaternion(part.quaternion).y > 0.5, name)
+    } else assert.ok(part.position[axis] < before - 0.3, name)
+    assert.ok(active > 8 && held >= 0.88 * active, `${name}: hands on for ${held} of ${active} frames`)
+    e.remove()
+  }
+  await L.close()
+})
+
+test('the object stays against the right number of hands, clear of his face, from pickup through the windup', async () => {
+  const { s } = await yard('carry'), { g } = s, h = g.player.entity, v = h.pos.clone()
+  let done = false, ball = 0, crate = 0, passes = 0
+  g.state.yard.show('carry').then(() => { done = true })
+  for (let i = 0; !done && i < 480; i++) {
+    await s.tick(1); s.frame(STEP, 0)
+    const load = h.cues.now.load
+    if (!load) continue
+    const one = load.hold === 'one', { _ob: ob } = load.e, inverse = ob.quaternion.clone().invert()
+    if (one) ball++
+    else crate++
+    if (h.cues.now.job?.name === 'toss') passes++
+    // The actual skin in the space of the moving object. A wrist at its target alone can hide a gap.
+    const near = [Infinity, Infinity, Infinity]
+    for (const { P, part } of bodyOf(h)) for (let j = 0; j < part.length; j++) {
+      const k = part[j] - 2
+      if (k < 0 || k > 2) continue
+      v.fromArray(P, j * 3).add(h._ob.position).sub(ob.position).applyQuaternion(inverse)
+      const d = one ? v.length() - 0.15 : Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) - 0.25
+      near[k] = Math.min(near[k], d)
+    }
+    assert.ok(near[2] > 0.02, `${load.hold} passes through his face at ${i}`)
+    for (const limb of load.limbs) {
+      const gap = near[limb === 'handL' ? 0 : 1], hand = h._look.limbs.all[limb]
+      assert.ok(gap < 0.018 && gap > -0.055 && hand.lack < 0.045, `${load.hold} ${limb} at ${i} skin ${cm(gap)} hold ${cm(hand.lack)}`)
+    }
+  }
+  assert.ok(done && ball > 40 && crate > 70 && passes >= 20)
+  assert.deepEqual(s.errors(true), [])
+  await s.close()
+})
+
+test('both hands support the load as it goes up over his head and back down to the floor', async () => {
+  const L = await lawn(`const e = g.box({ pos: [0, 0.46, 1.15], size: [0.8, 0.9, 0.7], mass: 20, body: 'dynamic' }); g.carry(e); g.state.e = e`)
+  const { h, b, g } = L, { e } = g.state, v = h.pos.clone()
+  let high = 0, on = 0, down = 0
+  const each = () => {
+    if (!b.load) return
+    const ob = e._ob, inverse = ob.quaternion.clone().invert()
+    if (ob.position.y > h.height + 0.36) high++
+    if (b.job.name === 'set_down') down++
+    if (h._look.limbs.hands.every((a) => a.held)) on++
+    for (const { P, part } of bodyOf(h)) for (let i = 0; i < part.length; i++) if (part[i] === 4) {
+      v.fromArray(P, i * 3).add(h._ob.position).sub(ob.position).applyQuaternion(inverse)
+      assert.ok(Math.abs(v.x) > 0.395 || Math.abs(v.y) > 0.445 || Math.abs(v.z) > 0.345, `head in box on step ${g.clock.tick}`)
+    }
+  }
+  await L.put(0, 0)
+  await L.go(1.4, { press: ['interact'], each })
+  await L.go(0.6, { press: ['crouch'], each })
+  assert.ok(high > 18 && down >= 18 && on > 50 && !b.load && e.pos.y < 0.46, `high ${high} down ${down} held ${on}`)
+  await L.close()
+})
+
+test('the crate turns with him through a reversal, including a throw while braking', async () => {
+  const L = await lawn(`const e = g.box({ pos: [0, 0.26, 1.15], size: 0.5, mass: 10, body: 'dynamic' }); g.carry(e); g.state.e = e`)
+  const { h, b, g } = L, { e } = g.state
+  for (const end of ['back+run 0.6, left+run 0.5, right+run 0.46', 'back+run+use 0.4']) {
+    e.pos.set(0, 0.26, 1.15); e.vel.set(0, 0, 0); e.quat.identity(); await L.put(0, 0)
+    let last, turn, held = 0, reverse = false, cast = false
+    await film(L.s, 'use, wait 1.4, run 0.52, ' + end, { fps: 144, take: () => {
+      if (cast || !b.load && !last) return false
+      const { position, quaternion } = e._ob
+      if (last) {
+        const d = position.distanceTo(last), angle = quaternion.angleTo(turn)
+        assert.ok(d < 0.18 && angle < 0.38, `step ${g.clock.tick} crate jumped ${cm(d)}, turned ${Math.round(angle * 180 / Math.PI)} degrees`)
+      }
+      if (!b.load) { cast = true; return false }
+      if (b.body.name === 'skid') reverse = true
+      if (b.job.name !== 'lift') {
+        held++
+        assert.ok(h._look.limbs.hands.every((a) => a.lack < 0.03), `crate came out of his hands on step ${g.clock.tick}`)
+      }
+      last = position.clone(); turn = quaternion.clone()
+      return false
+    } })
+    assert.ok(held > 120 && reverse)
+    if (end.includes('use')) assert.ok(cast && e.vel.z < -6)
+    else { assert.ok(!cast); await L.go(0.6, { press: ['crouch'] }) }
+  }
+  await L.close()
 })
 
 test('things are lifted in one hand, before the chest or over the head, stay in his hands while he runs, and are thrown or set down', async () => {
@@ -134,4 +286,217 @@ test('nothing begins unasked, and all of it is the same twice', async () => {
     await L.close(); return { track, asked: [...asked], moves: moves.length }
   }
   const a = await run(), b = await run(); assert.deepEqual(a.track, b.track); assert.equal(a.moves, b.moves); for (const m of ['lever', 'button', 'valve', 'drawer', 'lift', 'sit', 'pull', 'touch', 'toss']) assert.ok(!a.asked.includes(m), `${m} began by itself`); assert.ok(a.moves > 30)
+})
+
+test('a bell rope meets shoulders of different heights and returns after a pull or an interruption', async () => {
+  for (const who of ['adventurer_f', 'toy_knight']) {
+    const L = await lawn(`g.state.bell = thing('bell', [0, 0, 1.08], (m: any) => {
+      m.paint('#dbbe72')
+      m.part('bell', [0, 2.8, 0], () => m.cylinder(0.25, 0.26).at(0, 2.7, 0))
+      m.cylinder(0.014, 0.6).at(0, 2.4, 0)
+      m.part('rope', [0, 2.4, 0], () => m.cylinder(0.018, 1.65).at(0, 1.575, 0))
+    }, { how: 'cord', label: 'Ring' })`, { who })
+    const { g, h, b } = L, bell = g.state.bell, rope = bell.object.getObjectByName('rope')
+    const y = rope.position.y
+    let peak = 0, met = 0, many = 0, pause = 0, last = 0, high
+    await L.put(0, 0)
+    await film(L.s, 'use, wait 1.3', { fps: 144, take: () => {
+      if (b.job.name !== 'cord' || b.job.beat === 'reach') return false
+      const stroke = y - rope.position.y, hand = h._look.limbs.hands.find((x) => x.grip)
+      if (stroke > 0.02 && stroke < 0.22 && Math.abs(stroke - last) < 1e-6) pause++
+      last = stroke; peak = Math.max(peak, stroke); many++
+      if (hand?.held) {
+        const at = hand.felt.clone().applyQuaternion(hand.drawn).add(hand.wrist).applyMatrix4(h.pivot.matrixWorld)
+        high ??= at.y + stroke
+        if (Math.hypot(at.x, at.y + stroke - high, at.z - 1.08) < 0.016) met++
+      }
+      return false
+    } })
+    const say = JSON.stringify({ who, peak, met, many, pause, high })
+    assert.ok(many > 50 && met > 0.9 * many && peak > 0.23 && !pause, say)
+    assert.ok(high >= b.shoulder && high < 1.3 * b.shoulder && Math.abs(rope.position.y - y) < 0.001, say)
+    for (const interrupt of [true, false]) {
+      let low = 0
+      await L.go(1, { press: ['interact'], each: () => {
+        low = Math.max(low, y - rope.position.y)
+        if (interrupt && low > 0.12) return false
+      } })
+      assert.ok(low > (interrupt ? 0.12 : 0.23), `${who} pulls down again`)
+      if (interrupt) {
+        // The spring keeps moving between ticks even after the hand lets go.
+        let last = rope.position.y, speed = 0
+        for (let i = 0; i < 15; i++) {
+          g.player.input.set({ press: i ? [] : ['jump'] })
+          await L.s.tick(1)
+          for (let j = 1; j <= 4; j++) {
+            L.s.frame(1 / 240, j / 4)
+            speed = Math.max(speed, 240 * Math.abs(rope.position.y - last)); last = rope.position.y
+          }
+        }
+        assert.ok(speed > 0.3 && speed < 2.7, `${who} releases the knot at ${speed} m/s`)
+        await L.go(1.1, { pictures: true }); await L.put(0, 0)
+      }
+      assert.ok(Math.abs(rope.position.y - y) < 0.001, `${who} leaves the rope at rest`)
+    }
+    assert.equal(bell.data.n, 3)
+    await L.close()
+  }
+})
+
+test('a turning crank carries the hand smoothly between simulation steps', async () => {
+  for (const who of ['adventurer_f', 'toy_knight']) {
+    const L = await lawn('', { who }), { g, h, b } = L
+    const e = g.state.make.crank([0, 0, 1.15]), part = e.object.getObjectByName('crank')
+    await L.put(0, 0)
+    let last, peak = 0, angle = 0, still = 0, count = 0, contact = 0
+    await film(L.s, 'use, wait 2.1', { fps: 144, take: () => {
+      if (b.job.name !== 'crank' || b.job.beat !== 'turn') return false
+      if (last) {
+        const step = part.quaternion.angleTo(last)
+        angle += step; peak = Math.max(peak, step)
+        if (step < 1e-6) still++
+      }
+      last = part.quaternion.clone()
+      count++
+      if (h._look.seen.held.handL || h._look.seen.held.handR) contact++
+      return false
+    } })
+    const say = JSON.stringify({ who, count, angle, peak, still, contact })
+    assert.ok(count >= 170 && Math.abs(angle - 2 * Math.PI) < 0.04, say)
+    assert.ok(peak < 0.06 && still < 3 && contact > 0.95 * count, say)
+    await L.close()
+  }
+})
+
+test('a wheel with a long axle keeps a palm on the rim while the other hand passes', async () => {
+  for (const who of ['adventurer_f', 'toy_knight', 'knight_dark']) {
+    const L = await lawn(`const valve = g.state.valve = g.model((m: any) => {
+      m.paint('#ffbe20')
+      m.part('wheel', [0, 1, -0.16], () => {
+        m.ring(0.22, 0.02).turn(Math.PI / 2).at(0, 1, -0.16)
+        m.cylinder(0.03, 0.16).turn(Math.PI / 2).at(0, 1, -0.08)
+      })
+    }).put({ pos: [0, 0, 1.15], shadow: false })
+    g.use(valve, { how: 'valve', label: 'Turn', run() {} })`, { who })
+    const { h, g, b } = L
+    let wheel
+    await L.put(0, 0)
+    let gap = 0, apart = 1, count = 0, speed = 0, before
+    const changed = [0, 0]
+    await film(L.s, 'use, wait 1.9', { fps: 144, take: () => {
+      if (b.job.name !== 'valve' || b.job.beat !== 'turn') return false
+      wheel ??= g.state.valve.object.getObjectByName('wheel')
+      count++
+      const hands = h._look.limbs.hands.map((x) => x.felt.clone().applyQuaternion(x.drawn).add(x.wrist).applyMatrix4(h.pivot.matrixWorld))
+      if (before) hands.forEach((p, i) => { speed = Math.max(speed, p.distanceTo(before[i]) * 144) })
+      before = hands
+      apart = Math.min(apart, hands[0].distanceTo(hands[1]))
+      const off = hands.map((p, i) => {
+        const v = wheel.worldToLocal(p.clone()), d = Math.hypot(Math.hypot(v.x, v.y) - 0.22, v.z)
+        if (d > 0.045) changed[i]++
+        return d
+      })
+      gap = Math.max(gap, Math.min(...off))
+      return false
+    } })
+    const say = JSON.stringify({ who, gap, apart, speed, count, changed })
+    assert.ok(count > 120 && changed.every((n) => n > 5), say)
+    assert.ok(gap < 0.025 && apart > 0.12 && speed < 5.5, say)
+    wheel.traverse((part) => { if (part.isMesh) assert.equal(part.castShadow, false, 'working the wheel turned its shadow on') })
+    await L.close()
+  }
+})
+
+test('a solid key on a wall can be taken from both sides without pushing a helmet through the wall', async () => {
+  const L = await lawn(`
+    const key = g.state.key = g.model(m => {
+      m.paint('#ffc42e', 'paint'); m.ring(0.05, 0.014).turn(Math.PI / 2).at(0, 0.05, 0)
+      m.cylinder(0.012, 0.16).at(0, -0.06, 0)
+    }).put({ pos: [0, 1.3, 0.4] })
+    g.use(key, { label: 'Take the key', run: () => { g.state.when = g.clock.tick; key.pos.y = -8 } })
+    g.box({ pos: [0, 1.9, 0.6], size: [6, 3.8, 0.26], body: 'static' })
+  `, { who: 'toy_knight' })
+  const { h, g } = L, { body, limbs } = h._look
+  for (const [x, yaw, fps] of [[-0.56, -Math.PI / 2, 60], [0.56, Math.PI / 2, 144], [0, 0, 30]]) {
+    g.state.key.pos.y = 1.3; g.state.when = -1
+    await L.put(x, 0, yaw)
+    const tick = g.clock.tick, vertex = h.pos.clone()
+    let held, reach, gap, z = -Infinity
+    await film(L.s, 'use, wait 0.55', { fps, take: () => {
+      const arm = limbs.hands.find((a) => a.grip)
+      if (arm && g.state.when < 0) reach = arm.at.clone().applyMatrix4(h.pivot.matrixWorld)
+      if (g.state.when >= 0 && gap === undefined) {
+        const at = arm?.felt.clone().applyQuaternion(arm.drawn).add(arm.wrist).applyMatrix4(h.pivot.matrixWorld)
+        gap = at && reach ? at.distanceTo(reach) : Infinity
+        held = arm?.name
+      }
+      const head = body.bones[5]
+      head.updateWorldMatrix(true, false)
+      for (let k = 0; k < body.head.length; k += 3) {
+        vertex.fromArray(body.head, k).applyMatrix4(head.matrixWorld)
+        z = Math.max(z, vertex.z)
+      }
+      return false
+    } })
+    const say = JSON.stringify({ x, yaw, fps, held, gap, z })
+    assert.ok(g.state.when > tick && g.state.when - tick <= 18 && gap < 0.015, say)
+    if (x) assert.equal(held, x < 0 ? 'handL' : 'handR', say)
+    assert.ok(z > 0.25 && z < 0.5, say)
+  }
+  await L.close()
+})
+
+test('a pull takes the ring on either hinge and both handles on a pair of leaves', async () => {
+  for (const who of ['adventurer_f', 'toy_knight']) {
+    const L = await lawn(`g.state.doors = [1, -1, -1].map((swing, i) => g.door({
+      at: [i * 6, 0], auto: false, swing, look: 'wood', size: [i === 2 ? 1.95 : 1.2, 2.2]
+    }))`, { who })
+    const { b, h, g } = L
+    for (const [i, door] of g.state.doors.entries()) {
+      await L.put(i * 6, i ? -1.15 : 1.15, i ? 0 : Math.PI)
+      let pairs = 0, held = 0, moved = 0
+      await L.go(1.5, { press: ['interact'], each: () => {
+        if (b.job.name !== 'door' || door.t <= 0 || door.t >= 0.25) return
+        const [l, r] = h._look.limbs.hands
+        moved++
+        if (l.held || r.held) held++
+        if (l.held && r.held) pairs++
+      } })
+      const say = JSON.stringify({ who, i, moved, held, pairs })
+      assert.ok(door.isOpen && moved >= 6 && held >= 0.8 * moved, say)
+      if (i === 2) assert.ok(pairs >= 0.75 * moved && h.pos.z < -1.18, say)
+    }
+    await L.close()
+  }
+})
+
+test('the last step before pulling a door does not climb the stone trim beside it', async () => {
+  const { s } = await yard('pull'), { g } = s, h = g.player.entity
+  let done = false, high = 0, held = 0
+  g.state.yard.show('pull').then(() => { done = true })
+  for (let i = 0; !done && i < 270; i++) {
+    await s.tick(1); s.frame(1 / 60, 0)
+    if (h.cues.now.job?.name !== 'door') continue
+    const { limbs, pose } = h._look
+    if (limbs.hands.some((a) => a.held)) held++
+    if (h.pacing > 2.4) continue
+    for (const j of [16, 20]) high = Math.max(high, Math.min(pose.P[j * 3 + 1], pose.P[j * 3 + 4]))
+  }
+  assert.ok(done && high < 0.3 && held > 7, JSON.stringify({ high, held }))
+  assert.deepEqual(s.errors(true), [])
+  await s.close()
+})
+
+test('steering takes over from the step back at a double door', async () => {
+  const L = await lawn(`g.state.gate = g.door({ at: [0, 1.15], auto: false, swing: -1, size: [1.95, 2.2] })`)
+  const { g, b, h } = L, gate = g.state.gate
+  await L.put(0, 0)
+  await L.go(1, { press: ['interact'], each: () => gate.t > 0.05 ? false : undefined })
+  assert.ok(gate.t > 0.05 && b.lead, 'he has begun pulling both leaves')
+  const x = h.pos.x
+  await L.go(1 / 60, { dir: V(1, 0) })
+  assert.ok(!b.lead, 'the stick has the next step')
+  await L.go(0.45, { dir: V(1, 0) })
+  assert.ok(h.pos.x > x + 0.6, 'he goes where he steers')
+  await L.close()
 })

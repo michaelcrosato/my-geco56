@@ -14,6 +14,8 @@ import { Animator, rigFor, skinnedIn, type Action, type Baked, type Rig } from '
 import { Mover } from './controller'
 import { hiddenBody, mergeSkinned, shadowBody, showHidden, recolor } from './merge'
 import { Face } from './face'
+import { Cape } from './cape'
+import { Mantle } from './mantle'
 import { madePose } from './poses'
 import { Skills, type HeroOptions } from './skills'
 import { Veil } from './veil'
@@ -149,6 +151,8 @@ export class Character extends Entity {
   /** Sorts the meshes by level of detail, leaves out what is not worn, joins what can be drawn together and paints it. */
   private dress(from: Object3D) {
     const meta = this.g.assets.meta('model', this.modelName)!, all = skinnedIn(from), rigid: Mesh[] = []; from.traverse((x) => { const m = x as Mesh; if (m.isMesh && !(m as any).isSkinnedMesh) rigid.push(m) }); for (const l of [...this.levels, ...this.shades]) l?.removeFromParent(); this.levels = []; this.shades = []
+    if (meta.rig === 'toy') Cape.fit(this.model, all)
+    else if (renewed(this.g, 'look')) Mantle.fit(this.model, all, !this.off.has('cape'))
     const nameOf = (m: Object3D) => /_lod\d$/.test(m.parent?.name ?? '') || (m.parent as any)?.isGroup && m.parent !== from ? m.parent!.name : m.name, of = all.map((m) => { const n = nameOf(m), i = /_lod(\d)$/.exec(n); return { m, n: n.replace(/_lod\d$/, ''), i: i ? +i[1] : 0 } }), groups = [...from.children].filter((c) => (c as any).isGroup && !c.children.some((x) => (x as Bone).isBone))
     for (let i = 0; i <= Math.max(0, ...of.map((x) => x.i)); i++) { const box = Object.assign(new Object3D(), { rests: true }); box.name = 'level' + i; for (const x of of) if (x.i === i) { x.m.removeFromParent(); if (!this.off.has(x.n)) { box.add(x.m); x.m.castShadow = x.m.receiveShadow = true; x.m.frustumCulled = false } } if (!box.children.length) continue; this.model.add(box); const key = `${this.modelName}|${i}|${[...this.off].sort().join()}`; mergeSkinned(box, key); if (this.opts.colors) { const has = meta.colors ?? {}, wrong = Object.keys(this.opts.colors).find((c) => !has[c]); if (wrong) fail(`g.character('${this.modelName}'): it has no colour called "${wrong}".`, Object.keys(has).length ? `Its colours: ${Object.keys(has).join(', ')}.` : 'This model cannot be recoloured by parts. Use color for a tint of the whole body.'); recolor(box, key, this.opts.colors as any, has) } box.visible = !this.levels.length; this.levels.push(box); const shade = shadowBody(box, key); if (shade) { shade.visible = box.visible; this.model.add(shade) } this.shades.push(shade) }
     // Each casts the shadow of the next simpler level: nobody can tell, and shadows are drawn several times.
@@ -303,10 +307,18 @@ export class Character extends Entity {
     const names: string[] = [], src = this.g.assets.model(this.modelName).root; src.traverse((x) => { if ((x as Mesh).isMesh) names.push(x.parent !== src && (x.parent as any)?.isGroup ? x.parent!.name : x.name) })
     const hits = [...new Set(names.map((n) => n.replace(/_lod\d$/, '')))].filter((n) => n.toLowerCase().includes(part.toLowerCase())); if (!hits.length) { warn(`${this.label} has no part called "${part}".`, `Its parts: ${names.join(', ')}.`); return this }
     for (const n of hits) on ? this.off.delete(n) : this.off.add(n)
-    // Put the wanted parts of a fresh copy onto the same skeleton.
-    const copy = cloneSkinned(src), bones = new Map(this.anim.bones.map((b) => [b.name, b])), mats = new Map<string, any>(); for (const m of skinnedIn(this.model)) mats.set((m.material as any).name, m.material)
-    for (const m of skinnedIn(copy)) { m.skeleton.bones = m.skeleton.bones.map((b) => (bones.get(b.name) as any) ?? b); m.material = mats.get((m.material as any).name) ?? m.material }
-    this.lv = 0; this.dress(copy); return this
+    // The shared animation rig can omit bones unique to this model, such as the pigtails.
+    // Use the whole live skeleton, leaving out any bones of things it holds.
+    const copy = cloneSkinned(src), bones = new Map<string, Bone>(), mats = new Map<string, any>(), held = new Set(this.held.values())
+    const collect = (o: Object3D) => {
+      if (held.has(o)) return
+      if ((o as Bone).isBone) bones.set(o.name, o as Bone)
+      const m = o as SkinnedMesh; if (m.isSkinnedMesh) mats.set((m.material as any).name, m.material)
+      for (const child of o.children) collect(child)
+    }
+    collect(this.model)
+    for (const m of skinnedIn(copy)) { m.skeleton.bones = m.skeleton.bones.map((b) => bones.get(b.name) ?? b); m.material = mats.get((m.material as any).name) ?? m.material }
+    this.lv = 0; this.dress(copy); this.mood.redress(this.model); return this
   }
   private off = new Set<string>()
   /** Middle of the body, for aiming and effects. */

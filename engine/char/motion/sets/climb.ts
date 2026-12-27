@@ -122,9 +122,20 @@ const topOf = (r: Bar, x: number): Grip => ({ host: r.e, kind: 'point', palm: 'f
 
 /** Bars over his head that his hands meet, if he wants to go along them, not across below them, or holds the jump: how far along them goes to b.mark. */
 const barsOver = (b: Body) => b.again > 0 || !b.steered || b.vel.y > 4 || b.pad.push < 0.3 && !b.pad.down('jump') ? undefined : barAt(b, 'bars', meetsBars)
+/** At the height of the rung here, including sloping bars. Both the
+ * anticipation and the catch use the same clearance. */
+function belowBars(b: Body, r: Bar, x: number, y: number, z: number, speed: number) {
+  if (Math.abs(x) > r.half + 0.15 || z < -0.3 || z > r.long + 0.3) return false
+  const gap = r.rise * clamp(z, 0, r.long) / r.long - y - b.h * b.e._reach
+  return gap <= 0.24 && gap >= -0.4 - Math.max(0, -speed * 0.04)
+}
 function meetsBars(b: Body, r: Bar) {
-  const { pos: p, vel: v, pad } = b; if (pad.push > 0.3 && Math.abs(_b.set(0, 0, 1).applyQuaternion(r.e.quat).dot(pad.way)) < 0.35) return false; _a.copy(p).sub(r.e.pos).applyQuaternion(_q.copy(r.e.quat).invert()); if (Math.abs(_a.x) > r.half + 0.15 || _a.z < -0.3 || _a.z > r.long + 0.3) return false
-  const z = clamp(_a.z, 0, r.long), up = r.rise * z / r.long - _a.y - b.h * b.e._reach; if (up > 0.24 || up < -0.4 - Math.max(0, -v.y * 0.04)) return false; b.mark = z; b.stick = _a.x; return true
+  const { pos, vel, pad } = b
+  if (pad.push > 0.3 && Math.abs(_b.set(0, 0, 1).applyQuaternion(r.e.quat).dot(pad.way)) < 0.35) return false
+  _a.copy(pos).sub(r.e.pos).applyQuaternion(_q.copy(r.e.quat).invert())
+  if (!belowBars(b, r, _a.x, _a.y, _a.z, vel.y)) return false
+  b.mark = clamp(_a.z, 0, r.long); b.stick = _a.x
+  return true
 }
 /** Shares of his height that his hands are lower on them than he reaches: whoever goes hand over hand keeps his arms a little bent. */
 const UNDER = 0.1
@@ -138,10 +149,46 @@ function goesUnder(b: Body): string | void {
 }
 
 // ---- one bar to swing round ----
+// A toy can reach above the hands in its hanging clip by tipping
+// the helmet clear of the bar. Limit that extra reach to a hand span.
+const barReach = (b: Body) => armsOf(b, 0.38) + b.h * clamp(0.74 - b.e._reach, 0, 0.09)
 /** One before his hands or right over them, that he flies at. */
 const barBefore = (b: Body) => b.again > 0 || !b.steered || b.vel.y > 6 || b.pad.push < 0.3 && b.speed < 1 ? undefined : barAt(b, 'bar', meetsBar)
+/** Is the jump already carrying the hands towards a bar? A short projection lets
+ * both arms rise in time, even if he leaves the ground on his back foot.
+ * Only the pose uses this. Taking hold still waits for barBefore. */
+export function barAhead(b: Body) {
+  if (b.again > 0 || !b.steered || b.pad.push < 0.3 && b.speed < 1 || b.busy || b.load) return false
+  const { pos, vel, m } = b, reach = barReach(b), height = armsOf(b, 0.68), steps = 12
+  for (const r of gearOf(b.e.g).bars) {
+    if (!r.e.alive) continue
+    // Big helmets have to turn under the first rung on the way up.
+    if (r.kind === 'bars' && b.e._reach < 0.85 && b.e.skills.swing) {
+      _a.copy(pos).sub(r.e.pos).applyQuaternion(_q.copy(r.e.quat).invert())
+      _b.copy(vel).applyQuaternion(_q)
+      if (Math.abs(_a.x) > r.half + 0.15 + Math.abs(_b.x) * 0.25) continue
+      let y = _a.y, v = vel.y
+      for (let i = 0; i <= 15; i++) {
+        if (v <= 4 && belowBars(b, r, _a.x + i * STEP * _b.x, y, _a.z + i * STEP * _b.z, v)) return true
+        v -= m.pull(v, b.held) * STEP; y += v * STEP
+      }
+      continue
+    }
+    if (r.kind !== 'bar' || r === b.bar && !b.once('high_bar')) continue
+    _a.copy(pos).sub(r.e.pos).applyQuaternion(_q.copy(r.e.quat).invert())
+    _b.copy(vel).applyQuaternion(_q)
+    if (Math.abs(_a.z) > reach + Math.abs(_b.z) * steps * STEP || Math.abs(_a.x) > r.half + Math.abs(_b.x) * steps * STEP) continue
+    let y = -_a.y - height, v = vel.y
+    for (let i = 0; i <= steps; i++) {
+      const x = _a.x + i * STEP * _b.x, z = -_a.z - i * STEP * _b.z
+      if (v <= 6 && Math.abs(x) <= r.half - 0.1 && y >= -armsOf(b, 0.155) && y * y + z * z <= reach * reach && (y <= 0.1 || z * Math.sign(_b.z) >= -0.25)) return true
+      v -= m.pull(v, b.held) * STEP; y -= v * STEP
+    }
+  }
+  return false
+}
 function meetsBar(b: Body, r: Bar) {
-  const { pos: p, vel: v, pad } = b; _a.copy(p).sub(r.e.pos).applyQuaternion(_q.copy(r.e.quat).invert()); const y = -_a.y - armsOf(b, 0.68), z = -_a.z; if (Math.abs(_a.x) > r.half - 0.1 || Math.hypot(y, z) > armsOf(b, 0.38) || y < -armsOf(b, 0.155)) return false; _b.set(0, 0, 1).applyQuaternion(r.e.quat)
+  const { pos: p, vel: v, pad } = b; _a.copy(p).sub(r.e.pos).applyQuaternion(_q.copy(r.e.quat).invert()); const y = -_a.y - armsOf(b, 0.68), z = -_a.z; if (Math.abs(_a.x) > r.half - 0.1 || Math.hypot(y, z) > barReach(b) || y < -armsOf(b, 0.155)) return false; _b.set(0, 0, 1).applyQuaternion(r.e.quat)
   const to = v.x * _b.x + v.z * _b.z, s = Math.abs(to) > 0.5 ? Math.sign(to) : Math.sign(pad.way.x * _b.x + pad.way.z * _b.z) || 1; if (z * s < -0.25 && y > 0.1) return false; b.credit = s; b.stick = _a.x; return true
 }
 /** Metres from the bar to his middle, and what he swings by: nobody swings faster because his arms are short. */
@@ -198,10 +245,10 @@ function meets(b: Body, hang: boolean): Track | undefined {
 }
 /** A line for hands is a little over them: there runs the wheel of the handle that he holds. */
 const under = (b: Body, r: Track) => r.hang ? b.h * (b.e._strap ?? b.e._reach) : 0
-/** Each foot on the line itself, however it bends and climbs: the right one ahead of him, the left one behind. */
+/** Each foot stays on the line as it curves. Lead with the knee that was up during the jump. */
 function stands(b: Body, r: Track) {
-  const { pos: p, yaw } = b, s = Math.sin(yaw), c = Math.cos(yaw), way = b.e.skills.rate < 0 ? -1 : 1; for (const l of FEET) {
-    const h = b.holds[l]; if (!h) continue; const at = h.grip.at, k = b.mark + way * armsOf(b, l === 'footR' ? 0.19 : -0.17); r.at(r.closed ? (k % r.length + r.length) % r.length : clamp(k, 0, r.length), _b).sub(p); at.x = _b.x * c - _b.z * s; at.y = _b.y; at.z = _b.x * s + _b.z * c
+  const { pos: p, yaw } = b, s = Math.sin(yaw), c = Math.cos(yaw), way = b.e.skills.rate < 0 ? -1 : 1, front = b.body.side ? 'footL' : 'footR'; for (const l of FEET) {
+    const h = b.holds[l]; if (!h) continue; const at = h.grip.at, k = b.mark + way * armsOf(b, l === front ? 0.19 : -0.17); r.at(r.closed ? (k % r.length + r.length) % r.length : clamp(k, 0, r.length), _b).sub(p); at.x = _b.x * c - _b.z * s; at.y = _b.y; at.z = _b.x * s + _b.z * c
   }
 }
 const ride = (hang: boolean): Pick<HeroMove, 'starts' | 'when' | 'begin' | 'step' | 'end' | 'cut' | 'on'> => ({
@@ -209,7 +256,7 @@ const ride = (hang: boolean): Pick<HeroMove, 'starts' | 'when' | 'begin' | 'step
   begin: (b: Body) => {
     const { e, m } = b, r = b.rail = b.found as Track, v = b.span, k = Math.round(b.mark / r.step); if (hang) m.lift = clamp(e.pos.y - (r.points[k].y - b.h * (e._strap ?? e._reach)), -0.7, 0.7)
     e.skills.rate = Math.sign(v) * Math.max(Math.abs(v), r.speed * 0.75); r.along(b.mark, _t); b.along.copy(_t).multiplyScalar(e.skills.rate); holds(b); e.g.sfx?.('clank', { at: e, volume: 0.35 }); b.moved = true
-    if (!hang) { for (const l of FEET) b.hold(l, own(b, 'flat', 0, 0, 0, UP), 0.07) } else if (e._strap === undefined) for (const s of [1, -1]) b.hold(s > 0 ? 'handL' : 'handR', own(b, 'bar', 0.2 * s, under(b, r) - HANGS, 0), 0.15)
+    if (!hang) { for (const l of FEET) b.hold(l, own(b, 'flat', 0, 0, 0, UP), 0.105); stands(b, r) } else if (e._strap === undefined) for (const s of [1, -1]) b.hold(s > 0 ? 'handL' : 'handR', own(b, 'bar', 0.2 * s, under(b, r) - HANGS, 0), 0.15)
   },
   step: (b: Body) => {
     const { e, m } = b, S = e.skills, v = e.vel, r = b.rail!, high = r.hang ? b.h * (e._strap ?? e._reach) : 0; if (!r.e.alive) return ''; r.along(b.mark, _t); let a = S.rate; const G = e.g.physics.gravity; a -= G * 0.75 * _t.y * STEP
@@ -314,7 +361,7 @@ export const climb: MoveSet = {
     when: (b: Body) => { b.found = barsOver(b); return b.found ? undefined : 'no bars over his hands' },
     begin: (b: Body) => {
       const { e, m } = b, r = b.bar = b.found as Bar, way = _t.set(0, 0, 1).applyQuaternion(r.e.quat), v = e.vel.dot(way); b.span = clamp(v * 0.6, -2.4, 2.4); b.credit = Math.sign(v) || Math.sign(Math.sin(e.yaw) * way.x + Math.cos(e.yaw) * way.z) || 1; m.lift = 0; holds(b); rideOn(b, r.e); b.grasp.clear(); e.g.sfx?.('clank', { at: e, volume: 0.25 }); const l = Math.hypot(r.long, r.rise)
-      const g: Rungs = { host: r.e, kind: 'line', palm: 'bar', at: xyz(), out: xyz(0, -1, 0), along: xyz(0, r.rise / l, r.long / l), every: r.every * l / r.long, aside: Math.min(0.2, r.half - 0.1), ends: [0, l] }; b.grip = g; b.hold('handL', g, 0.05); b.hold('handR', g, 0.07); placeUnder(b, r); takesHere(b, _a, 25); b.moved = true
+      const g: Rungs = { host: r.e, kind: 'line', palm: 'bar', at: xyz(), out: xyz(0, -1, 0), along: xyz(0, r.rise / l, r.long / l), every: r.every * l / r.long, aside: Math.min(b.e._reach < 0.85 ? 0.148 * b.h : 0.2, r.half - 0.1), drop: b.h * (b.e._reach - UNDER), ends: [0, l] }; b.grip = g; b.hold('handL', g, 0.05); b.hold('handR', g, 0.07); placeUnder(b, r); takesHere(b, _a, 25); b.moved = true
     },
     step: goesUnder, end: (b: Body) => { b.again = 0.3; b.credit = 0 }, look: { clip: 'ledge_hang', stance: 'under_bars', palm: 'bar', feet: 'free' } },
   // Round one bar like a pendulum, all the way if he pushes with the swing.
@@ -350,11 +397,11 @@ export const climb: MoveSet = {
     step: (b: Body) => { if (!rides(b)) return ''; b.stay(b.pos); if (b.t >= 0.45) return b.clung === 'climb' ? 'climb' : 'hang' },
     look: { clip: 'ledge_hang', stance: 'slips', palm: 'hook', feet: 'free' } },
   // Lands on a rail under his feet, or catches a line over his head.
-  rail: { ...ride(false), of: 'go', like: 'rail', say: text`Land on a rail.`, look: { stance: 'rail_stand', feet: 'free' } }, zip: { ...ride(true), of: 'go', like: 'zip', say: text`Jump at a line.`, hands: 2, look: { clip: 'glide', stance: 'under_bars', palm: 'bar', feet: 'free' } },
+  rail: { ...ride(false), of: 'go', like: 'rail', say: text`Land on a rail.`, look: { stance: 'rail_stand', side: 'foot', feet: 'free' } }, zip: { ...ride(true), of: 'go', like: 'zip', say: text`Jump at a line.`, hands: 2, look: { clip: 'glide', stance: 'under_bars', palm: 'bar', feet: 'free' } },
   // Off a ladder, a rope, a pole, a bar or a rail with a jump. A swing and a ride throw him on.
   leap_off: { of: 'go', like: 'jump', say: text`[jump] off a ladder, a rope or a rail.`, starts: { jump: 'hold' }, tap: true, air: 1,
     when: (b: Body) => { const x = heldBy(b); b.found = x; return !x ? 'he holds on to nothing that he could leap from' : 'kind' in x && x.kind === 'climb' && b.e.wish.dot(x.out) < -0.3 ? 'the stick points at the ladder: he goes up it faster' : undefined },
-    begin: leaps, step: flown, look: { clip: 'jump', by: 'rise', hips: 'level' } },
+    begin: leaps, step: flown, look: { stance: 'push_off', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   glide: { of: 'glide', like: 'glide', on: 'air', say: text`[jump] again in the air, and hold it.`, hands: 2, starts: { jump: 'air' }, cut: { dash: 0, jump: false, roll: false, crouch: 0, world: false }, nums: { most: Infinity },
     when: (b: Body) => !b.armed || !b.pad.down('jump') ? 'jump is not held' : b.flows && wallSoon(b) ? 'a wall is near' : b.flows && (b.around.landing()?.t ?? 9) < 0.45 /* else a press for the next jump that comes too early would open it */ ? 'the ground is near' : b.e.rooted > 0.3 ? 'he is held' : !(b.vel.y < 0.4 || b.e.skills.lift) ? 'still rising' : b.sailed < b.n.most ? undefined : 'the cloth has carried him long enough',
     begin: (b: Body) => { b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.3 }); b.moved = true; if (b.flows) b.e.skills.tilt = 0; const next = sails(b, 0); if (next !== undefined) { b.becomes(next); return } if (b.e.skills.glider !== false) for (const s of [1, -1]) b.hold(s > 0 ? 'handL' : 'handR', own(b, 'bar', 0.14 * s * b.h, b.h * (b.e._reach - GLIDES), 0.08 * b.h), 0.1) },

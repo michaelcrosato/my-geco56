@@ -3,7 +3,8 @@
 // hold has a way out; and what he had of speed he keeps. The shaft and the roof of the lap are in motion-yard.test.mjs.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
-import { keys, lawn, share } from './motion-kit.mjs'
+import { keys, lawn, seen, share } from './motion-kit.mjs'
+import { yard } from '../tools/strip.mjs'
 
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), over = (l, from = 0.2) => { const t0 = l[0]?.t ?? 0; return l.filter((x) => x.t > t0 + from) }
 /** Plays a script and gives back what came of it: the moves in their order, the steps and the pictures of one of them, and where he ended. */
@@ -50,6 +51,104 @@ test('on a block that sails and turns he hangs, goes along and climbs as if it s
     const a = f.at(move), turned = a.at(-1).yaw - a[0].yaw; assert.ok(Math.abs(turned) > 0.1, `${move}: turned by ${turned}`)
   }
   const up = await film(`const l = g.ladder({ at: [0, 0, 2.5], h: 6, rot: Math.PI }); g.update(() => { l.pos.x = Math.sin(g.time * 1.4) * 0.7 })`, 'run 1.4, stop 0.5'); did(up, 'ladder'); for (const limb of ['handL', 'handR']) assert.ok(held(up, 'ladder', limb) > 0.9, `a ladder that goes from side to side: ${held(up, 'ladder', limb)}`)
+})
+
+test('the hands take separate places around both corners, press palms down, and leave both feet on the ledge', async () => {
+  const { s } = await yard('ledges'), { g } = s, h = g.player.entity, { pose, limbs } = h._look
+  let done = false, pressing = 0, holding = 0
+  g.state.yard.show('ledges').then(() => { done = true })
+  for (let i = 0; !done && i < 480; i++) {
+    await s.tick(1); s.frame(1 / 60, 0)
+    if (h.motion.name === 'pull_up') {
+      const [l, r] = limbs.feet.map((f) => pose.P[(f.first + 1) * 3 + 1])
+      assert.ok(Math.min(l, r) < pose.P[1] + 0.08, `both knees above the hips at frame ${i}`)
+    }
+    const [left, right] = limbs.hands
+    if (!left.held || !right.held || left.grip?.palm !== 'hook' || right.grip?.palm !== 'hook') continue
+    holding++
+    assert.ok(left.wrist.distanceTo(right.wrist) > 0.09, `wrists on top of one another at frame ${i}`)
+    for (const hand of [left, right]) {
+      const j = hand.first + 2, turn = h.quat.clone().fromArray(pose.G, 4 * j)
+      const fingers = h.pos.clone().set(hand.side, 0, 0).applyQuaternion(turn)
+      const forearm = h.pos.clone().fromArray(pose.P, 3 * j).sub(h.pos.clone().fromArray(pose.P, 3 * j - 3))
+      assert.ok(fingers.angleTo(forearm) < 1.66, `${hand.name} folds back at frame ${i}`)
+      const palm = h.pos.clone().set(0, -1, 0).applyQuaternion(turn)
+      assert.ok(palm.y < 0.1, `${hand.name} turned palm up at frame ${i}`)
+      if (h.motion.name === 'pull_up' && palm.y < -0.85) pressing++
+    }
+  }
+  for (const f of limbs.feet) {
+    const { x, y, z } = f.ball, hit = g.physics.ground(x, z, y + 0.1, h)
+    assert.ok(hit && Math.abs(hit.y - y) < 0.04, f.name + ' is over the drop')
+  }
+  assert.ok(done && holding > 170 && pressing >= 8, `${holding} frames holding on, ${pressing} hands pressing down`)
+  assert.deepEqual(s.errors(true), [])
+  await s.close()
+})
+
+test('one boot comes over the lip at a time on a running step up and on the short-legged knight', async () => {
+  for (const [who, tall, text, move] of [
+    ['adventurer_f', 2.3, 'run 0.45, jump 0.3, run 0.58, stop 0.55', 'scramble'],
+    ['toy_knight', 3.2 * 0.86, 'run 0.45, jump 0.35, until hang, right+run 1.5, stop 0.32, jump 0.07, stop 0.82', 'pull_up'],
+  ]) {
+    const low = move === 'scramble', z = low ? 6.5 : 5.3, wide = low ? 6 : 2.6, deep = low ? 5 : 2.6
+    const s = await lawn(`g.box({ pos: [0, ${tall / 2}, ${z}], size: [${wide}, ${tall}, ${deep}], body: 'static' })`, { who, hero: 'skills: true' })
+    await s.run(0.45)
+    const f = await keys(s, text, { fps: 144 })
+    const times = f.steps.filter((x) => x.move === move).map((x) => x.t)
+    assert.ok(times.length >= 10, who + ' takes the edge')
+    const frames = f.frames.filter((x) => x.t >= times[0] && x.t < times.at(-1) + 1 / 60)
+    const fast = Math.max(...seen({ ...f, frames }).leaps)
+    assert.ok(fast < 25, `${who} at the lip, ${fast.toFixed(2)} m/s`)
+    // The first part of the step up is airborne. Measure the transfer from
+    // when both hands have caught until a foot takes the weight.
+    const hands = frames.findIndex((x) => x.seen?.held.handL && x.seen.held.handR)
+    const boot = frames.findIndex((x, i) => i > hands && (x.seen?.held.footL || x.seen?.held.footR))
+    assert.ok(hands >= 0 && hands < 0.45 * frames.length && boot > hands && boot < 0.85 * frames.length, `${who} catches at ${hands} and steps up at ${boot} of ${frames.length}`)
+    const free = frames.slice(hands, boot).filter((x) => !x.seen?.held.handL && !x.seen?.held.handR)
+    assert.ok(free.length <= 2, `${who} lost contact for ${free.length} pictures`)
+    assert.deepEqual(await s.errors(true), []); await s.close()
+  }
+})
+
+test('a small climber can press on the lip without folding a wrist or kicking the trailing boot', async () => {
+  for (const [who, fps, height, text] of [
+    ['goblin', 30, 1.84, 'run 0.45, jump 0.3, run 0.58, stop 0.55'],
+    ['goblin', 144, 2.56, 'run 0.45, jump 0.35, until hang, left+run 1.5, stop 0.32, jump 0.07, stop 0.82'],
+    ['toy_knight', 60, 1.978, 'run 0.45, jump 0.3, run 0.58, stop 0.55'],
+    ['toy_knight', 240, 2.752, 'run 0.45, jump 0.35, until hang, right+run 1.5, stop 0.32, jump 0.07, stop 0.82'],
+  ]) {
+    const step = height < 2
+    const s = await lawn(`g.box({ pos: [0, ${height / 2}, ${step ? 5 : 5.3}], size: [${step ? 6 : 2.6}, ${height}, ${step ? 2 : 2.6}], body: 'static' })`, { who, hero: 'skills: true' })
+    await s.run(0.45)
+    await s.eval((g) => {
+      const h = g.state.hero, L = h._look, V = h.pos.constructor, Q = h.quat.constructor
+      const checks = g.state.lip = { both: false, planted: false, lost: 0, angle: 0 }
+      g.on('view', () => {
+        if (!['pull_up', 'scramble'].includes(h.motion.name)) return
+        const { held } = L.seen, { G, P } = L.pose
+        if (held.handL && held.handR) checks.both = true
+        if (!checks.both) return
+        if (held.footL || held.footR) checks.planted = true
+        if (!checks.planted && !held.handL && !held.handR) checks.lost++
+        for (const i of [9, 13]) {
+          const forearm = new V().fromArray(P, i * 3).sub(new V().fromArray(P, i * 3 - 3))
+          const fingers = new V(i === 9 ? 1 : -1, 0, 0).applyQuaternion(new Q().fromArray(G, 4 * i))
+          checks.angle = Math.max(checks.angle, fingers.angleTo(forearm))
+        }
+      })
+    })
+    const f = await keys(s, text, { fps })
+    const marks = f.steps.filter((x) => x.move === (step ? 'scramble' : 'pull_up')).map((x) => x.t)
+    assert.ok(marks.length > 5, who)
+    const held = await s.eval((g) => g.state.lip)
+    assert.ok(held.both && held.planted && !held.lost && held.angle < 1.68, who + ' at ' + fps + ' fps ' + JSON.stringify(held))
+    const frames = f.frames.filter((x) => x.t >= marks[0] && x.t <= marks.at(-1) + 0.14)
+    const speed = Math.max(...seen({ ...f, frames }).leaps)
+    assert.ok(speed < 25, `${who} climbed at ${speed.toFixed(2)} m/s`)
+    assert.deepEqual(await s.errors(true), [])
+    await s.close()
+  }
 })
 
 test('along an edge and along a wall he goes round every corner, and the stick goes on to mean the same', async () => {
@@ -112,4 +211,45 @@ test('a blow loosens a hand, a second one or a hard one brings him down', async 
   const one = await film(hit([1.6, 12]), on, o); did(one, 'hang', 'grip_slip', 'hang'); assert.equal(one.moves.at(-1), 'hang', said(one)); const slip = one.during('grip_slip').slice(4, -2); assert.ok(slip.every((p) => p.seen.held.handL !== p.seen.held.handR), 'one hand holds, the other does not')
   const two = await film(hit([1.6, 12], [2.6, 12]), on, o); did(two, 'grip_slip', 'let_go', 'go'); const hard = await film(hit([1.6, 60]), on, o); did(hard, 'hang', 'let_go', 'go'); assert.ok(!hard.moves.includes('grip_slip'))
   const tired = await film(wall(6, ROCK), 'run 0.5, jump 0.2, until climb, stop 3', { hero: 'skills: { climb: 1 }' }); did(tired, 'climb', 'grip_slip', 'climb', 'let_go')
+})
+
+test('a toy lowering over the ladder plants both hands without folding its wrists backwards', async () => {
+  const { s } = await yard('ladders'), { g } = s
+  g.state.body = 1
+  g.player.input.set({ press: ['body'] })
+  await s.tick(1)
+  g.player.input.set({ press: [] })
+  await s.tick(3)
+  const h = g.player.entity, { pose, limbs } = h._look
+  assert.equal(h.modelName, 'toy_knight')
+  let done = false, count = 0, both = 0, bend = 0, clearance = Infinity
+  const helmet = h._look.body, point = h.pos.clone()
+  const ladder = g.state.yard.stations.find((s) => s.id === 'ladders')
+  const edge = ladder.at[1] - 0.65
+  g.state.yard.show('ladders').then(() => { done = true })
+  for (let i = 0; !done && i < 300; i++) {
+    await s.tick(1); s.frame(1 / 60, 0)
+    if (h.motion.name === 'lower') {
+      // Clearance to the wooden deck and the vertical face just below it.
+      const head = helmet.bones[5]
+      head.updateWorldMatrix(true, false)
+      for (let k = 0; k < helmet.head.length; k += 3) {
+        point.fromArray(helmet.head, k).applyMatrix4(head.matrixWorld)
+        clearance = Math.min(clearance, Math.max(point.y - 3, edge - point.z))
+      }
+    }
+    if (h.motion.name !== 'lower' || !limbs.hands.every((arm) => arm.grip && arm.t >= arm.way)) continue
+    count++
+    if (limbs.hands.every((arm) => arm.held)) both++
+    for (const arm of limbs.hands) {
+      const j = arm.first + 2, turn = h.quat.clone().fromArray(pose.G, 4 * j)
+      const fingers = h.pos.clone().set(arm.side, 0, 0).applyQuaternion(turn)
+      const forearm = h.pos.clone().fromArray(pose.P, 3 * j).sub(h.pos.clone().fromArray(pose.P, 3 * j - 3))
+      bend = Math.max(bend, fingers.angleTo(forearm))
+    }
+  }
+  assert.ok(Number.isFinite(clearance) && clearance >= -0.005, `helmet entered the platform by ${-clearance} m`)
+  assert.ok(done && count >= 12 && both === count && bend < 1.65, JSON.stringify({ count, both, bend }))
+  assert.deepEqual(s.errors(true), [])
+  await s.close()
 })

@@ -85,7 +85,12 @@ export class Walker {
     const f = v.y; m.move(dt); return m.grounded && !was ? Math.max(0, -f) : 0
   }
   /** Metres its feet are under water. */ private deep() { const y = (this.e.g as any).water?.height?.(this.e.pos.x, this.e.pos.z) as number | undefined; return y === undefined ? -Infinity : y - this.e.pos.y }
-  /** Does it go by these numbers whatever its handling: flying, rolling, thrown, in a dash, in the water? */ get bound() { const { o } = this; return o.ball || o.hover > 0 || this.slide > 0 || !!this.burst || this.deep() > o.height * (this.swimming ? 0.5 : 0.62) }
+  /** Let step() also handle the first step back on dry land. Otherwise
+   * walking takes over before it has cleared the swimming pose. */
+  get bound() {
+    const { o } = this
+    return o.ball || o.hover > 0 || this.slide > 0 || !!this.burst || this.swimming || this.deep() > o.height * 0.62
+  }
   /** A ball keeps more of its swing. The ground under it takes it along as it does those who walk: it is that ground on which it runs and brakes. */
   private roll(dt: number, eager: boolean) {
     const { e, mover: m, want } = this, v = e.vel, c = m.carry, on = m.grounded, grip = on ? m.grip : 1, loose = Math.min(1, grip)

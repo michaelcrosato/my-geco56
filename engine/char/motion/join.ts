@@ -29,7 +29,17 @@ const hold = (v: number, most: number) => v < -most ? -most : v > most ? most : 
 class Turn {
   /** Radians that he is still drawn off it, to his left, and how fast that changes. */ off = 0; private v = 0; private rate = 0
   /** It has leapt by so many radians to his left. */ turned(turn: number, seconds: number) { this.off = wrapAngle(this.off - turn); this.rate = GONE / seconds }
-  go(dt: number) { const { rate: y } = this; if (!y) return 0; const k = Math.exp(-y * dt), c = this.v + this.off * y; this.off = k * (this.off + c * dt); this.v = k * (this.v - c * y * dt); if (Math.abs(this.off) + 0.02 * Math.abs(this.v) < 1e-3) this.clear(); return this.off }
+  /** A throw may already be aiming into the turn while his feet are still braking. */
+  go(dt: number, lead = 0) {
+    if (lead) this.rate = GONE / 0.21
+    const y = this.rate
+    if (!y) return 0
+    const k = Math.exp(-y * dt), d = lead ? wrapAngle(this.off - lead) : this.off, c = this.v + d * y
+    this.off = k * (d + c * dt); this.v = k * (this.v - c * y * dt)
+    if (lead) this.off = wrapAngle(lead + this.off)
+    else if (Math.abs(this.off) + 0.02 * Math.abs(this.v) < 1e-3) this.clear()
+    return this.off
+  }
   clear() { this.off = this.v = this.rate = 0 }
 }
 
@@ -46,24 +56,28 @@ export class Join {
    * seconds: until the difference is gone, else .2 for each metre the furthest joint of the part has to go. Call it before apply().
    */
   cut(parts: readonly Region[], now: Pose, was: Pose, dt: number, seconds?: number) {
-    const { last, older, x, v } = this; if (!this.shown || !parts.length) return; if (!this.stood) { last.stand(); was.stand(); this.stood = true }
+    const { last, older, x, v } = this, go = this.shown > 1 && this.took > 0 && dt > 0; if (!this.shown || !parts.length) return; if (!this.stood) { last.stand(); was.stand(); this.stood = true }
     for (const part of parts) {
       let far = 0; const bones = PARTS[part]
       for (const i of bones) {
         gap(last.q, was.q, i, _x); const o = i * 3; x[o] = _x[0]; x[o + 1] = _x[1]; x[o + 2] = _x[2]; if (seconds === undefined) { const a = last.P[o] - was.P[o], b = last.P[o + 1] - was.P[o + 1], c = last.P[o + 2] - was.P[o + 2]; far = Math.max(far, Math.sqrt(a * a + b * b + c * c)) }
-        if (this.shown > 1 && dt > 0) { gap(last.q, older.q, i, _x); gap(now.q, was.q, i, _w); for (let j = 0; j < 3; j++) v[o + j] = hold(_x[j] / this.took - _w[j] / dt, SPIN) } else v[o] = v[o + 1] = v[o + 2] = 0
+        if (go) { gap(last.q, older.q, i, _x); gap(now.q, was.q, i, _w); for (let j = 0; j < 3; j++) v[o + j] = hold(_x[j] / this.took - _w[j] / dt, SPIN) } else v[o] = v[o + 1] = v[o + 2] = 0
       }
-      if (part === 'legs') { const o = N * 3, L = last.hip, W = was.hip, O = older.hip, H = now.hip, go = this.shown > 1 && dt > 0; x[o] = L.x - W.x; x[o + 1] = L.y - W.y; x[o + 2] = L.z - W.z; v[o] = go ? hold((L.x - O.x) / this.took - (H.x - W.x) / dt, DRIFT) : 0; v[o + 1] = go ? hold((L.y - O.y) / this.took - (H.y - W.y) / dt, DRIFT) : 0; v[o + 2] = go ? hold((L.z - O.z) / this.took - (H.z - W.z) / dt, DRIFT) : 0 }
+      if (part === 'legs') { const o = N * 3, L = last.hip, W = was.hip, O = older.hip, H = now.hip; x[o] = L.x - W.x; x[o + 1] = L.y - W.y; x[o + 2] = L.z - W.z; v[o] = go ? hold((L.x - O.x) / this.took - (H.x - W.x) / dt, DRIFT) : 0; v[o + 1] = go ? hold((L.y - O.y) / this.took - (H.y - W.y) / dt, DRIFT) : 0; v[o + 2] = go ? hold((L.z - O.z) / this.took - (H.z - W.z) / dt, DRIFT) : 0 }
       const rise = part === 'legs' ? Math.max(0, (was.hip.y - last.hip.y) / this.tall - 0.25) : 0
       this.rate[REGIONS.indexOf(part)] = GONE / Math.max(0.01, seconds ?? Math.min(JOIN.most, Math.max(JOIN.least, far * JOIN.metre)) + rise * JOIN.rise)
     }
   }
+  /** An idle gesture was laid over the pose afterwards. Keep it for the next
+   * join, before the turn of the whole body, as with all the other sources. */
+  remember(p: Pose) { this.last.copy(p); swivel(this.last.q, this.last.hip, -this.round.off) }
   /** The model has leapt in the world, by so many metres in its own axes: what was shown stays where it was. Before cut(), with the legs among the parts. */
   moved(x: number, y: number, z: number) { const a = this.last.hip, b = this.older.hip; a.x -= x; a.y -= y; a.z -= z; b.x -= x; b.y -= y; b.z -= z; this.stood = false }
   /** His heading, when he has another one at once: he comes round to it by himself, whatever his limbs do. Before moved(). */ readonly round = new Turn()
   /** Lays what is left of the differences over the new source, and remembers what comes out. */
-  apply(p: Pose, dt: number) {
-    const { x, v } = this, q = p.q
+  apply(p: Pose, elapsed: number, since = Infinity, lead = 0) {
+    // A landing can occur at the very end of the frame. Velocity still spans the whole frame.
+    const { x, v } = this, q = p.q, dt = Math.min(elapsed, since)
     for (let r = 0; r < REGIONS.length; r++) {
       const y = this.rate[r]; if (!y) continue; const bones = PARTS[REGIONS[r]], e = Math.exp(-y * dt); let left = 0
       for (let k = 0; k < bones.length + (r ? 0 : 1); k++) {
@@ -74,7 +88,7 @@ export class Join {
       }
       if (left < 2e-4) this.rate[r] = 0
     }
-    const o = this.older; this.older = this.last; this.last = o.copy(p); this.took = dt; this.shown = Math.min(2, this.shown + 1); this.stood = false; swivel(q, p.hip, this.round.go(dt))
+    const o = this.older; this.older = this.last; this.last = o.copy(p); this.took = elapsed; this.shown = Math.min(2, this.shown + 1); this.stood = false; swivel(q, p.hip, this.round.go(elapsed, lead))
   }
   clear() { this.shown = 0; this.rate.fill(0); this.x.fill(0); this.v.fill(0); this.round.clear() }
 }
@@ -113,8 +127,29 @@ export class Climb {
 export class Fall {
   /** The step on which the rules have him down; how high he was before it, and how fast he falls, m/s. */ tick = -9; private from = 0; speed = 1; /** The moment he is down, in steps, as the clock counts them. */ private down = -9
   /** His flight as it was on the step before, and where he was in the round of his feet. */ readonly flew = showing(); phase = 0
+  /** Height at impact. A moving support may already be lower by the time a boot reaches it. */
+  floor = 0
+  /** Speed the hands were preparing for just before contact. */
+  expected = 0
+  private support?: Entity
+  private base = 0
+  get surface() {
+    const e = this.support
+    return this.floor + (e?.alive ? e.drawnAt.y - this.base : 0)
+  }
   /** He has landed between these two. pull: gravity, m/s². */
-  see(b: Cue, n: Cue, pull: number) { if (n.tick === this.tick) return; this.tick = n.tick; this.from = b.pos.y; this.speed = Math.max(1, pull * STEP - b.vel.y); this.down = n.tick - 1 + Math.max(0, b.pos.y - n.pos.y) / this.speed / STEP; Object.assign(this.flew, b.body); this.phase = b.phase }
+  see(b: Cue, n: Cue, pull: number) {
+    if (n.tick === this.tick) return
+    const drop = Math.max(0, b.pos.y - n.pos.y)
+    this.floor = n.pos.y; this.support = n.floor.host
+    this.base = this.support ? (this.support.parent ? this.support.place.y : this.support.pos.y) : 0
+    this.tick = n.tick; this.from = b.pos.y; this.speed = Math.max(1, pull * STEP - b.vel.y, drop / (3 * STEP))
+    // A pound can hit a raised surface on its first downward step, while the last cue still points up.
+    if (b.body.name === 'pound') for (const j of n.jolts) if (j.kind === 'pound') this.speed = Math.max(this.speed, j.from.y)
+    const L = b.landing
+    this.expected = L && L.t < 0.1 && Math.abs(L.y - n.pos.y) < 0.08 && L.speed > 0 ? L.speed : this.speed
+    this.down = n.tick - 1 + drop / this.speed / STEP; Object.assign(this.flew, b.body); this.phase = b.phase
+  }
   /** Seconds since he was down, alpha of the way through a step; below 0: until he is. */ since(n: Cue, alpha: number) { return (n.tick - 1 + alpha - this.down) * STEP }
   /** Seconds since the last step of his flight was over. */ gone(n: Cue, alpha: number) { return (n.tick - this.tick + alpha) * STEP }
   /** Metres that he is over the place where the rules have him. */

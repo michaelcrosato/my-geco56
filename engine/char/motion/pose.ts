@@ -2,7 +2,7 @@
 // out here and written into the three.js bones once a frame. All turns are against the resting body and in its axes (x to his left, y up,
 // z ahead), whatever way the bones of a file point: so a clip fits everybody, its mirror is a change of signs, and a hand at rest points
 // to the side with its palm down in every model.
-import { Matrix4, Quaternion, Vector3, type Object3D, type SkinnedMesh } from 'three'
+import { Matrix4, Quaternion, Vector3, type BufferGeometry, type Object3D, type SkinnedMesh } from 'three'
 import type { Rig } from '../anim'
 import type { Table } from './clips'
 import type { LimbName, V3 } from './move'
@@ -48,25 +48,159 @@ export function blend(a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: 
 /** Unit length again. */
 export function norm(q: Float32Array, bones: readonly number[]) { for (let k = 0; k < bones.length; k++) { const o = bones[k] * 4, l = 1 / Math.sqrt(q[o] * q[o] + q[o + 1] * q[o + 1] + q[o + 2] * q[o + 2] + q[o + 3] * q[o + 3] || 1); q[o] *= l; q[o + 1] *= l; q[o + 2] *= l; q[o + 3] *= l } }
 
-// ---- how thick he is ----
-/** The joints that count here: those of the trunk, and that of the head with all that hangs on it. */
-export const THICK: readonly number[] = [B.hips, B.spine, B.middle, B.chest, B.head]
-const eggs = new WeakMap<Rig, Float32Array>()
-/**
- * An egg about each of these joints, round what the model has there, hair, armour and hat included, but for the outermost fiftieth: its middle and its half axes, seen from the joint, at rest.
- * Cloth that hangs loose gives way and does not count, so nothing reaches lower than he is thick. skin: the model as it was stored; bone: the bone of him that has a name.
- */
-function eggsOf(skin: Object3D | undefined, bone: (name: string) => Object3D | undefined, bones: readonly (Object3D | undefined)[], at: readonly Vector3[], within: (o: Object3D) => Matrix4): Float32Array {
-  const out = new Float32Array(N * 6), spots = THICK.map((): [number[], number[], number[]] => [[], [], []]), head = bones[B.head], owner = (b?: Object3D) => { for (let o: Object3D | null | undefined = b; o; o = o.parent) if (o === head) return THICK.length - 1; return b ? THICK.findIndex((i) => bones[i] === b) : -1 }
+// ---- ground contact, measured once from the skin ----
+// A skeleton family can have very different boots, sleeves and helmets. Only copies of the same model share a shape.
+const BACK = [B.hips, B.spine, B.middle, B.chest, B.shoulderL, B.armL, B.shoulderR, B.armR]
+const TRUNK = [...BACK, B.head], MEASURE = [...TRUNK, B.handL, B.handR, B.footL, B.footR, B.toeL, B.toeR, B.forearmL, B.forearmR]
+interface Shape { head?: Float32Array; egg: Float32Array; radius: Float32Array; shell: Float32Array; seat: Float32Array; extremes: Float32Array[] }
+// A garment can be part of the same mesh as the body. The free hem
+// follows the pose, but it must never carry the weight of the character.
+export const looseCloth = new WeakMap<BufferGeometry, ReadonlySet<number>>()
+const shapes = new WeakMap<Object3D | Rig, Shape>(), plane = new Float32Array(4 * N)
+type Spots = [number[], number[], number[]]
+
+/** Keep the ends of each diameter. Sample more directions around a curved helmet or shoulder plate. */
+function outside([x, y, z]: Spots, fine: boolean) {
+  const ends = new Set<number>(), n = fine ? 2 : 1
+  for (let a = 0; a <= n; a++) for (let b = -n; b <= n; b++) for (let c = -n; c <= n; c++) {
+    if (!a && (b < 0 || !b && c <= 0) || !(a % 2 || b % 2 || c % 2)) continue // same line
+    let lo = 0, hi = 0, min = Infinity, max = -Infinity
+    for (let j = 0; j < x.length; j++) {
+      const d = a * x[j] + b * y[j] + c * z[j]
+      if (d > max) { max = d; hi = j }
+      if (d < min) { min = d; lo = j }
+    }
+    ends.add(lo); ends.add(hi)
+  }
+  return ends
+}
+
+const SEAT = [B.hips, B.spine, B.middle, B.chest, B.thighL, B.thighR]
+/** A point on the seat can be carried by both the pelvis and the thigh.
+ * Keep the outer points with the legs straight, bent and tucked. The indices
+ * and weights are kept, so they follow the actual bend on each frame. */
+function seatOf(patches: number[], at: readonly Vector3[]) {
+  const used = new Set<number>(), shell: number[] = []
+  for (const angle of [0, 0.88, 1.43, 2.09]) {
+    const c = Math.cos(angle), s = Math.sin(angle), points: Spots = [[], [], []], start: number[] = []
+    for (let i = 0; i < patches.length;) {
+      const first = i
+      let x = 0, y = 0, z = 0, w = 0
+      for (let n = patches[i++]; n > 0; n--, i += 5) {
+        const j = patches[i], r = patches[i + 1], a = patches[i + 2], b = patches[i + 3], d = patches[i + 4]
+        const bends = j === B.thighL || j === B.thighR
+        w += r
+        x += r * at[j].x + a
+        y += r * at[j].y + (bends ? c * b + s * d : b)
+        z += r * at[j].z + (bends ? c * d - s * b : d)
+      }
+      if (w < 0.75) continue
+      start.push(first)
+      points[0].push(x / w); points[1].push(y / w); points[2].push(z / w)
+    }
+    if (start.length) for (const n of outside(points, false)) used.add(start[n])
+  }
+  for (const i of used) {
+    const last = i + 5 * patches[i]
+    let weight = 0
+    for (let j = i + 2; j <= last; j += 5) weight += patches[j]
+    shell.push(patches[i])
+    for (let j = i + 1; j <= last; j += 5) {
+      shell.push(patches[j])
+      for (let k = 1; k < 5; k++) shell.push(patches[j + k] / weight)
+    }
+  }
+  return Float32Array.from(shell)
+}
+
+/** Points in the axes of the resting body, from the joint. Hair and hats move with the head,
+ * fingers with the hand. A point on the back or a shoulder can move with several joints.
+ * Loose cloth gives way and doesn't carry the body's weight. */
+function shapeOf(skin: Object3D | undefined, bone: (name: string) => Object3D | undefined, bones: readonly (Object3D | undefined)[], at: readonly Vector3[], within: (o: Object3D) => Matrix4): Shape {
+  let head: Float32Array | undefined
+  const egg = new Float32Array(N * 6), radius = new Float32Array(N), shell: number[] = [], patches: number[] = [], extremes: Float32Array[] = []
+  const spots = Array.from({ length: N }, (): Spots => [[], [], []]), links = Array.from({ length: N }, (): number[][] => [])
+  const owner = (b?: Object3D) => {
+    for (let o: Object3D | null | undefined = b; o; o = o.parent) {
+      const i = bones.indexOf(o)
+      if (i === B.head || i === B.handL || i === B.handR || o === b && MEASURE.includes(i)) return i
+    }
+    return -1
+  }
+  const arm = at[B.armL].distanceTo(at[B.forearmL])
   skin?.traverse((o) => {
     const m = o as SkinnedMesh; if (!m.isSkinnedMesh || /_lod[1-9]|cape|cloak|skirt|robe|coat|scarf/i.test(`${m.parent?.name} ${m.name}`)) return
-    const { position: p, skinIndex: of, skinWeight: by } = m.geometry.attributes, { boneInverses } = m.skeleton, own = m.skeleton.bones.map((b) => bone(b.name)), to = own.map(owner), turn = own.map((b, i) => to[i] < 0 ? _m : within(b!).clone().multiply(boneInverses[i]).multiply(m.bindMatrix))
-    for (let i = 0; i < p.count; i++) { let most = 0, b = 0; for (let k = 0; k < 4; k++) { const w = by.getComponent(i, k); if (w > most) { most = w; b = of.getComponent(i, k) } } if (to[b] < 0) continue; _v.fromBufferAttribute(p, i).applyMatrix4(turn[b]).sub(at[THICK[to[b]]]); spots[to[b]].forEach((l, a) => l.push(_v.getComponent(a))) }
+    const { position: p, skinIndex: of, skinWeight: by } = m.geometry.attributes, { boneInverses } = m.skeleton, own = m.skeleton.bones.map((b) => bone(b.name)), to = own.map(owner)
+    const joint = own.map((b) => b ? bones.indexOf(b) : -1)
+    const turn = own.map((b, i) => to[i] < 0 && joint[i] !== B.thighL && joint[i] !== B.thighR ? _m : within(b!).clone().multiply(boneInverses[i]).multiply(m.bindMatrix))
+    const loose = looseCloth.get(m.geometry)
+    for (let i = 0; i < p.count; i++) {
+      if (loose?.has(i)) continue
+      let most = 0, b = 0
+      for (let k = 0; k < 4; k++) { const w = by.getComponent(i, k); if (w > most) { most = w; b = of.getComponent(i, k) } }
+      const a = to[b], part = joint[b]
+      if (a < 0 && part !== B.thighL && part !== B.thighR) continue
+      _v.fromBufferAttribute(p, i).applyMatrix4(turn[b])
+      const low = _v.y - at[B.hips].y
+      if ((part === B.hips || part === B.spine || part === B.thighL || part === B.thighR) &&
+          low > -0.155 * at[B.armL].y && low < 0.14 * at[B.armL].y) {
+        const n = patches.length
+        patches.push(0)
+        for (let k = 0; k < 4; k++) {
+          const w = by.getComponent(i, k), j = joint[of.getComponent(i, k)]
+          if (!w || !SEAT.includes(j)) continue
+          patches[n]++
+          patches.push(j, w, w * (_v.x - at[j].x), w * (_v.y - at[j].y), w * (_v.z - at[j].z))
+        }
+      }
+      if (a < 0) continue
+      _v.sub(at[a])
+      if ((a === B.armL || a === B.armR || a === B.forearmL || a === B.forearmR) && Math.abs(_v.x) > 0.5 * arm) continue
+      spots[a][0].push(_v.x); spots[a][1].push(_v.y); spots[a][2].push(_v.z)
+      if (!BACK.includes(a)) continue
+      const weights: number[] = []
+      for (let k = 0; k < 4; k++) {
+        const w = by.getComponent(i, k), j = to[of.getComponent(i, k)]
+        if (w && BACK.includes(j)) weights.push(j, w)
+      }
+      links[a].push(weights)
+    }
   })
-  THICK.forEach((i, k) => {
-    const o = i * 6, few = spots[k][0].length < 20; spots[k].forEach((l, a) => { const s = Float32Array.from(l).sort(), n = s.length, lo = few ? -0.1 * at[0].y : s[Math.floor(0.02 * n)], hi = few ? -lo : s[Math.ceil(0.98 * n) - 1]; out[o + a] = (lo + hi) / 2; out[o + 3 + a] = (hi - lo) / 2 })
-    const low = out[o + 1] - out[o + 4], more = -(out[o + 3] + out[o + 5]) / 2 - low; if (more > 0) { out[o + 1] += more / 2; out[o + 4] -= more / 2 }
-  }); return out
+  for (const i of MEASURE) {
+    const o = i * 6, [x, y, z] = spots[i], few = x.length < 20
+    // A rounded support under the spine, and a fallback for a joint without enough points of its own.
+    if (i <= B.head || !BACK.includes(i)) spots[i].forEach((l, a) => {
+      const s = Float32Array.from(l).sort(), n = s.length, lo = few ? -0.1 * at[0].y : s[Math.floor(0.02 * n)], hi = few ? -lo : s[Math.ceil(0.98 * n) - 1]
+      egg[o + a] = (lo + hi) / 2; egg[o + 3 + a] = (hi - lo) / 2
+    })
+    if (i <= B.head) {
+      const low = egg[o + 1] - egg[o + 4], more = -(egg[o + 3] + egg[o + 5]) / 2 - low
+      if (more > 0) { egg[o + 1] += more / 2; egg[o + 4] -= more / 2 }
+    }
+    const end = i === B.handL || i === B.handR || i === B.footL || i === B.footR || i === B.toeL || i === B.toeR
+    if (few || !end && !TRUNK.includes(i)) continue
+    const ends = outside(spots[i], i >= B.head && !end)
+    if (i === B.head || end) {
+      const points = new Float32Array(3 * ends.size)
+      let j = 0
+      for (const k of ends) { points[j++] = x[k]; points[j++] = y[k]; points[j++] = z[k] }
+      if (end) { extremes[i] = points; continue }
+      head = points
+    }
+    for (const j of ends) {
+      const weights = i === B.head ? [i, 1] : links[i][j]; let total = 0
+      for (let r = 1; r < weights.length; r += 2) total += weights[r]
+      if (total < 0.32) continue // belongs mainly to a limb, not the load-bearing trunk
+      // Number of influences, then for each one the joint, weight and weighted offset.
+      shell.push(weights.length / 2)
+      for (let r = 0; r < weights.length; r += 2) {
+        const a = weights[r], w = weights[r + 1] / total, X = x[j] + at[i].x - at[a].x, Y = y[j] + at[i].y - at[a].y, Z = z[j] + at[i].z - at[a].z
+        radius[a] = Math.max(radius[a], Math.hypot(X, Y, Z))
+        shell.push(a, w, w * X, w * Y, w * Z)
+      }
+    }
+  }
+  return { head, egg, radius, seat: seatOf(patches, at), shell: Float32Array.from(shell), extremes }
 }
 
 /** A body at rest, and the bones of the model that belong to it. Made while the model still stands as it was stored. */
@@ -76,7 +210,27 @@ export class Build {
   readonly hip = new Vector3(); readonly size: BodyPose['size']; /** How high the balls of the feet are when he stands, and the ankles. */ readonly toe: number; readonly ankle: number
   /** Bodies of the same build have the same one. */ readonly kind: string
   /** Metres that 1 in a table is worth for the hips of this body: clips tell tenths of a millimetre for one of the family's own size. */ readonly unit: number
-  /** How thick he is about the joints of THICK: eggsOf(). */ private readonly egg: Float32Array
+  /** Ball to tip, wrist to fingertips, depth of the palm and radius at the elbow. */
+  readonly front: number; readonly fingers: number; readonly palm: number; readonly elbow: number
+  private readonly shape: Shape
+  /** The same outer points used for ground contact also keep a helmet off walls. */
+  get head() { return this.shape.head }
+  /** Outer points of a hand, boot or head, in the joint's axes. */
+  outline(i: number) { return i === B.head ? this.shape.head : this.shape.extremes[i] }
+  /** Distance from the wrist to the outside of the glove. The thumb
+   * and fingertips matter when the fingers tilt towards a wall. */
+  glove(i: number, x: number, y: number) {
+    const points = this.shape.extremes[i]
+    if (!points) return this.palm
+    let reach = 0
+    for (let j = 0; j < points.length; j += 3) reach = Math.max(reach, points[j] * x + points[j + 1] * y)
+    return reach
+  }
+  /** Rotation of the head bone, including the model's own bind orientation. */
+  headBone(p: BodyPose, out: Quaternion) {
+    return out.fromArray(p.G, 4 * B.head).multiply(_q.fromArray(this.rest, 4 * B.head))
+  }
+  headCenter(out: Vector3) { return out.fromArray(this.shape.egg, B.head * 6) }
   /** How each bone is turned at rest, and the turn of what carries it, undone. */ private readonly rest = new Float32Array(N * 4); private readonly undo = new Float32Array(N * 4)
   /** From metres to the numbers of what carries the hips. */ private readonly into = new Matrix4()
   constructor(rig: Rig, find: (bone: number) => Object3D | undefined, root: Object3D, round: number, skin?: Object3D) {
@@ -84,7 +238,13 @@ export class Build {
     // Worked out from the root on, not from the world: so it is the same to the bit for all who have this model, wherever they are made.
     const within = (o: Object3D | null) => { _m.identity(); for (; o && o !== root; o = o.parent) { o.updateMatrix(); _m.premultiply(o.matrix) } return _m }
     // Toys have fewer bones than we count: one that stands for two belongs to the first of them.
-    this.bones = ROLES.map((r) => find(rig.index.get(own[r]) ?? rig.bones[r] ?? -1)).map((b, i, all) => b && all.indexOf(b) < i ? undefined : b); this.over = UP.map((on) => { while (on > 0 && !this.bones[on]) on = UP[on]; return on })
+    this.bones = ROLES.map((r) => {
+      const b = find(rig.index.get(own[r]) ?? rig.bones[r] ?? -1)
+      // On a toy the weapon socket is a child of the glove. Turn the
+      // joint carrying the skin, so the fingers and the weapon move together.
+      const slot = (r === 'handL' || r === 'handR') && b?.name.startsWith('handslot_')
+      return slot && b?.parent?.name.startsWith('hand_') ? b.parent : b
+    }).map((b, i, all) => b && all.indexOf(b) < i ? undefined : b); this.over = UP.map((on) => { while (on > 0 && !this.bones[on]) on = UP[on]; return on })
     this.bones.forEach((b, i) => {
       if (!b) { this.rest[i * 4 + 3] = this.undo[i * 4 + 3] = 1; if (i) at[i].copy(at[UP[i]]); return }
       within(b.parent).decompose(_v, _q, _w); _q.invert().toArray(this.undo, i * 4); within(b).decompose(at[i], _q, _w); _q.toArray(this.rest, i * 4)
@@ -95,13 +255,70 @@ export class Build {
     this.toe = at[B.toeL].y; this.ankle = at[B.footL].y; let high = rig.info?.hips ?? 0; if (!high) { const p = new Vector3(), line: number[] = []; for (let i = rig.index.get(own.hips) ?? rig.bones.hips; i >= 0; i = rig.parent[i]) line.push(i); for (const i of line) p.applyQuaternion(_q.fromArray(rig.restQ, i * 4)).add(_v.fromArray(rig.restP, i * 3)); high = p.applyQuaternion(rig.baseQ).add(rig.baseP).y } this.unit = 1e-4 * this.hip.y / (high || 1)
     const far = (a: number, b: number, c: number) => at[a].distanceTo(at[b]) + at[b].distanceTo(at[c]), leg = (a: number) => far(a, a + 1, a + 2)
     this.size = { handL: leg(B.armL), handR: leg(B.armR), footL: leg(B.thighL), footR: leg(B.thighR), hip: this.hip.y, shoulder: at[B.armL].y, wide: Math.abs(at[B.armL].x), round }; this.kind = [...this.off, this.hip.y].join()
-    let e = eggs.get(rig); if (!e) eggs.set(rig, e = eggsOf(skin, (n) => find(rig.index.get(n) ?? -1), this.bones, at, within)); this.egg = e
+    const key = skin ?? rig
+    let shape = shapes.get(key)
+    if (!shape) shapes.set(key, shape = shapeOf(skin, (n) => find(rig.index.get(n) ?? -1), this.bones, at, within))
+    this.shape = shape
+    const { egg } = shape, t = B.toeL * 6, a = B.handL * 6
+    this.front = Math.max(0.095 * this.hip.y, egg[t + 2] + egg[t + 5])
+    this.fingers = Math.max(0.2 * this.hip.y, egg[a] + egg[a + 3])
+    this.palm = Math.max(0.035 * this.hip.y, egg[a + 4] - egg[a + 1])
+    const e = B.forearmL * 6
+    this.elbow = Math.max(0.125 * this.size.handL, 0.055 * this.hip.y, egg[e + 4] + Math.abs(egg[e + 1]), egg[e + 5] + Math.abs(egg[e + 2]))
   }
-  /** Metres that he reaches from one of the joints of THICK in a direction, as he is turned there (G of a pose). */
-  thick(G: Float32Array, i: number, x: number, y: number, z: number) {
-    const e = this.egg, o = i * 6, q = i * 4, a = -G[q], b = -G[q + 1], c = -G[q + 2], w = G[q + 3], k = 2 * (b * z - c * y), l = 2 * (c * x - a * z), m = 2 * (a * y - b * x), X = x + w * k + b * m - c * l, Y = y + w * l + c * k - a * m, Z = z + w * m + a * l - b * k, u = e[o + 3] * X, v = e[o + 4] * Y, t = e[o + 5] * Z
-    return e[o] * X + e[o + 1] * Y + e[o + 2] * Z + Math.sqrt(u * u + v * v + t * t)
+  /** How far the joint reaches towards the floor. For the trunk, also express
+   * the floor in each bone's frame so the weighted points take only dot products. */
+  private extent(G: Float32Array, i: number, x: number, y: number, z: number) {
+    const { egg: e, extremes } = this.shape, o = i * 6, q = i * 4, a = -G[q], b = -G[q + 1], c = -G[q + 2], w = G[q + 3], k = 2 * (b * z - c * y), l = 2 * (c * x - a * z), m = 2 * (a * y - b * x), X = x + w * k + b * m - c * l, Y = y + w * l + c * k - a * m, Z = z + w * m + a * l - b * k, u = e[o + 3] * X, v = e[o + 4] * Y, t = e[o + 5] * Z
+    let far = e[o] * X + e[o + 1] * Y + e[o + 2] * Z + Math.sqrt(u * u + v * v + t * t)
+    if (!extremes[i]) { plane[q + 1] = X; plane[q + 2] = Y; plane[q + 3] = Z }
+    else { const p = extremes[i]; for (let j = 0; j < p.length; j += 3) far = Math.max(far, p[j] * X + p[j + 1] * Y + p[j + 2] * Z) }
+    return far
   }
+  /** How far the trunk must move to clear a plane. For a floor, sy = 1 gives the vertical rise. A unit wall normal gives the horizontal shift. */
+  lift(p: BodyPose, floor: number, sx: number, sz: number, sy = 1) {
+    const { P, G } = p, { shell, radius } = this.shape, scale = Math.sqrt(sy * sy + sx * sx + sz * sz)
+    let up = 0, close = false
+    for (const i of TRUNK) {
+      const o = 3 * i, deep = floor - sy * P[o + 1] - sx * P[o] - sz * P[o + 2]
+      if (deep + radius[i] * scale > 0) close = true
+      plane[4 * i] = deep
+      up = Math.max(up, deep + this.extent(G, i, -sx, -sy, -sz))
+    }
+    // No point can reach farther from its joint than its radius. Most steps finish here.
+    if (!close) return up
+    return this.support(shell, up)
+  }
+  /** On a slide the weight rests on the seat. A rigid outline around the
+   * standing pelvis would hold a suit of armour above the ground. */
+  seat(p: BodyPose, floor: number, sx: number, sz: number) {
+    if (!this.shape.seat.length) return this.lift(p, floor, sx, sz)
+    const { P, G } = p
+    for (const i of SEAT) {
+      plane[4 * i] = floor - P[3 * i + 1] - sx * P[3 * i] - sz * P[3 * i + 2]
+      this.extent(G, i, -sx, -1, -sz)
+    }
+    return this.support(this.shape.seat, 0)
+  }
+  private support(shell: Float32Array, up: number) {
+    for (let j = 0; j < shell.length;) {
+      let depth = 0
+      for (let n = shell[j++]; n > 0; n--, j += 5) {
+        const o = 4 * shell[j]
+        depth += shell[j + 1] * plane[o] + shell[j + 2] * plane[o + 1] + shell[j + 3] * plane[o + 2] + shell[j + 4] * plane[o + 3]
+      }
+      up = Math.max(up, depth)
+    }
+    return up
+  }
+  /** Lowest point of the boot along a surface normal in the axes of the
+   * model. For a slope (sx, 1, sz) this gives the height of the lower end. */
+  sole({ P, G }: BodyPose, i: number, sx: number, sz: number, sy = 1) {
+    const j = i * 3, { extremes } = this.shape
+    const ankle = sy * P[j + 1] + sx * P[j] + sz * P[j + 2], toe = sy * P[j + 4] + sx * P[j + 3] + sz * P[j + 5]
+    return Math.min(ankle - (extremes[i] ? this.extent(G, i, -sx, -sy, -sz) : this.ankle), toe - (extremes[i + 1] ? this.extent(G, i + 1, -sx, -sy, -sz) : this.toe))
+  }
+  wrist(G: Float32Array, i: number, sx: number, sz: number) { return Math.max(this.palm * 0.82, this.extent(G, i, -sx, -1, -sz)) }
   /** Is there everything that this kind of pose needs? */
   get whole() { return [B.hips, B.chest, B.head, B.armL, B.forearmL, B.handL, B.armR, B.forearmR, B.handR, B.thighL, B.calfL, B.footL, B.thighR, B.calfR, B.footR].every((i) => this.bones[i]) }
   /** Writes a pose into the bones, by its turns in the space of the model. */
@@ -159,12 +376,50 @@ export function reach(p: BodyPose & { build: Build }, a: number, x: number, y: n
   }
   const v = px * dx + py * dy + pz * dz; px -= dx * v; py -= dy * v; pz -= dz * v; const cos = Math.min(1, Math.max(-1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))), sin = Math.sqrt(1 - cos * cos) / (Math.sqrt(px * px + py * py + pz * pz) || 1)
   arc(kx / l1, ky / l1, kz / l1, dx * cos + px * sin, dy * cos + py * sin, dz * cos + pz * sin); mul(_t, 0, G, a, G, a); mul(_t, 0, G, b, G, b); hang(G, P, off, b); hang(G, P, off, c)
-  const nx = P[A] + dx * d - P[M], ny = P[A + 1] + dy * d - P[M + 1], nz = P[A + 2] + dz * d - P[M + 2], n = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); arc((P[C] - P[M]) / l2, (P[C + 1] - P[M + 1]) / l2, (P[C + 2] - P[M + 2]) / l2, nx * n, ny * n, nz * n); mul(_t, 0, G, b, G, b); hang(G, P, off, c); return Math.max(0, far - d)
+  const nx = P[A] + dx * d - P[M], ny = P[A + 1] + dy * d - P[M + 1], nz = P[A + 2] + dz * d - P[M + 2], n = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); arc((P[C] - P[M]) / l2, (P[C + 1] - P[M + 1]) / l2, (P[C + 2] - P[M + 2]) / l2, nx * n, ny * n, nz * n); mul(_t, 0, G, b, G, b); hang(G, P, off, c)
+  if (always && (a === B.thighL || a === B.thighR)) {
+    // In a deep fold the thigh can point almost opposite to where it started. The
+    // shortest rotation to that direction alone can leave the knee facing backwards.
+    const ax = py * dz - pz * dy, ay = pz * dx - px * dz, az = px * dy - py * dx
+    if (ax * ax + ay * ay + az * az > 1e-6) {
+      hinge(G, a, dx * cos + px * sin, dy * cos + py * sin, dz * cos + pz * sin, ax, ay, az)
+      hinge(G, b, nx * n, ny * n, nz * n, ax, ay, az)
+    }
+  }
+  return Math.max(0, far - d)
 }
-/** Toes or fingers that point into the ground, whose way out is (nx, ny, nz), are bent up onto it. room: how high their joint is over it, in lengths of theirs. side: toes point ahead at rest (0), a left hand to the left (1), a right one to the right (-1). */
+/** Roll a leg bone about its own direction d until its side agrees with the knee
+ * axis a. Both joints stay put. The angle needs only the projection normal to d. */
+function hinge(G: Float32Array, i: number, dx: number, dy: number, dz: number, ax: number, ay: number, az: number) {
+  const j = i * 4, qx = G[j], qy = G[j + 1], qz = G[j + 2], qw = G[j + 3]
+  const x = 1 - 2 * (qy * qy + qz * qz), y = 2 * (qx * qy + qw * qz), z = 2 * (qx * qz - qw * qy)
+  const turn = Math.atan2((y * az - z * ay) * dx + (z * ax - x * az) * dy + (x * ay - y * ax) * dz, x * ax + y * ay + z * az) / 2, s = Math.sin(turn)
+  _t[0] = dx * s; _t[1] = dy * s; _t[2] = dz * s; _t[3] = Math.cos(turn); mul(_t, 0, G, i, G, i)
+}
+/** Radians a toe can hinge back while the heel comes up. */
+export const TOE_BEND = 1.37
+/** Toes or fingers that point into the ground, whose way out is (nx, ny, nz), are bent up onto it. room: how high their joint is over it, in lengths of theirs. side: toes point ahead at rest (0), a left hand to the left (1), a right one to the right (-1). Returns radians of toe flexion. */
 export function flatten(G: Float32Array, i: number, nx: number, ny: number, nz: number, room: number, side = 0) {
-  const o = i * 4, x = G[o], y = G[o + 1], z = G[o + 2], w = G[o + 3], fx = side ? side * (1 - 2 * (y * y + z * z)) : 2 * (x * z + w * y), fy = side ? side * 2 * (x * y + w * z) : 2 * (y * z - w * x), fz = side ? side * 2 * (x * z - w * y) : 1 - 2 * (x * x + y * y), into = fx * nx + fy * ny + fz * nz, t = -into - Math.max(0, room); if (t <= 0) return
-  let bx = fx + nx * t, by = fy + ny * t, bz = fz + nz * t; const l = 1 / Math.sqrt(bx * bx + by * by + bz * bz); bx *= l; by *= l; bz *= l; arc(fx, fy, fz, bx, by, bz); mul(_t, 0, G, i, G, i)
+  const o = i * 4, x = G[o], y = G[o + 1], z = G[o + 2], w = G[o + 3], fx = side ? side * (1 - 2 * (y * y + z * z)) : 2 * (x * z + w * y), fy = side ? side * 2 * (x * y + w * z) : 2 * (y * z - w * x), fz = side ? side * 2 * (x * z - w * y) : 1 - 2 * (x * x + y * y), into = fx * nx + fy * ny + fz * nz, t = -into - Math.max(0, room); if (side ? t <= 0 : into >= 0 || room > 3.5) return 0
+  if (!side) {
+    // The toes hinge about the width of the shoe. Projecting onto the floor reverses their
+    // direction when the foot crosses vertical, and can collapse to zero under a raised heel.
+    const up = 2 * (x * y - z * w) * nx + (1 - 2 * (x * x + z * z)) * ny + 2 * (y * z + x * w) * nz
+    const length = Math.sqrt(up * up + into * into); if (length < 1e-5) return 0
+    // Begin bending before the tip hits. An exact projection changes abruptly
+    // as a nearly vertical boot leaves the ground. A prone foot points back.
+    const pitch = Math.atan2(-into, up), space = Math.max(0, room) / length
+    const flex = Math.max(0, 1 - space / (2 * pitch)), back = Math.min(1, (Math.PI - pitch) / 0.78)
+    const a = -0.5 * Math.min(TOE_BEND, pitch * flex * flex * back)
+    const s = Math.sin(a), c = Math.cos(a)
+    G[o] = x * c + w * s; G[o + 1] = y * c + z * s; G[o + 2] = z * c - y * s; G[o + 3] = w * c - x * s
+    return -2 * a
+  }
+  const rx = fx - nx * into, ry = fy - ny * into, rz = fz - nz * into, r = Math.max(0, room), len = rx * rx + ry * ry + rz * rz
+  if (len < 1e-9) return 0
+  const l = Math.sqrt(Math.max(0, 1 - r * r) / len)
+  arc(fx, fy, fz, rx * l - nx * r, ry * l - ny * r, rz * l - nz * r); mul(_t, 0, G, i, G, i)
+  return 0
 }
 /** Turns a bone, in the space of the model, by the shortest turn that takes a into b. They are as long as each other. */
 export function swing(G: Float32Array, i: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number) { const l = 1 / (Math.sqrt((ax * ax + ay * ay + az * az) * (bx * bx + by * by + bz * bz)) || 1), k = Math.sqrt(l); arc(ax * k, ay * k, az * k, bx * k, by * k, bz * k); mul(_t, 0, G, i, G, i) }

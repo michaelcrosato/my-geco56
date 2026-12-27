@@ -38,7 +38,7 @@ export const tricks: MoveSet = {
     begin: (b: Body) => { b.pad.unwind(); if (b.on === 'air') { b.vel.y = Math.max(b.vel.y, b.n.lift * b.m.rise(b.e.jumpHeight)); b.fell = 0 } gust(b); sound(b, 'whirl') },
     // As long as the stick goes round he does too, without a stop between.
     step: (b: Body) => { b.go(); return b.u > 0.97 && b.pad.whirl > 0.7 && b.on === 'ground' ? 'whirl' : undefined },
-    look: { stance: 'whirl', side: 'turn', turn: { axis: 'y', rounds: -2, by: 1, even: true }, feet: 'free', wind: HANDS } },
+    look: { stance: 'whirl', join: 0.16, side: 'turn', turn: { axis: 'y', rounds: -2, by: 1, even: true }, feet: 'free', wind: HANDS } },
   spin_jump: { of: 'tricks', like: 'jump', say: text`[jump] while he whirls: he comes down slowly.`, starts: { jump: ['ground', 'air'] }, after: { whirl: [9, 0.1] }, rise: 1.25, air: 1, nums: { sink: 0.5, seconds: 1.3 },
     when: can, begin: (b: Body) => { leaps(b); push(b, 1.5); gust(b); sound(b, 'whirl', 0.5, 1.15) },
     step: (b: Body) => { b.fly(1); if (every(b, 0.5)) sound(b, 'whirl', 0.25, 1.05); const most = -b.n.sink * b.m.rise(b.e.jumpHeight); if (b.t < b.n.seconds && b.vel.y < most) { b.vel.y = most; b.fell = most } },

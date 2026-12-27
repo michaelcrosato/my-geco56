@@ -63,7 +63,7 @@ class Trail {
   /** Metres from a place to the plane it lies in. */ private far(at: { x: number; z: number }) { const { last: p, out: n } = this; return (at.x - p.x) * n.x + (at.z - p.z) * n.z }
   /** Feels how far it is where the hand lies, and just before where its fingers will be on the next picture: what sticks out there it goes over already. */
   private under(f: Feels, s: Side) {
-    const { reach: k, cue: { vel: v }, dt } = f, p = f.palm(s), n = this.out, d = 0.4 * k, y = this.low ? this.last.y - 0.035 * k : p.y, x = p.x + n.x * d, z = p.z + n.z * d, long = d + 0.35 * k, a = f.speed > 1 ? dt + 0.17 * k / f.speed : 0
+    const { reach: k, cue: { vel: v }, dt } = f, p = f.palm(s), n = this.out, d = 0.4 * k, y = this.low ? this.last.y - 0.035 * k : p.y, x = p.x + n.x * d, z = p.z + n.z * d, long = d + 0.35 * k, a = f.speed > 1 ? dt + Math.max(0.17 * k / f.speed, 0.038) : 0
     if (!this.low && a) { const w = f.ray(x + v.x * a, y, z + v.z * a, -n.x, 0, -n.z, long); this.ridge = w && Math.abs(w.out.y) < 0.3 ? w.far : 9 } else this.ridge = 9; return f.ray(x, y, z, -n.x, 0, -n.z, long)
   }
   /** What the ray ahead of the hand has met, in metres from where the one at the hand begins. */ private ridge = 9
@@ -76,8 +76,12 @@ class Trail {
   private follow(f: Feels, w: Met | null) {
     const { out: n, last: p, low } = this; let to = w || !this.met ? 0 : OVER * f.reach; if (w) {
       const was = p.y, x = (w.at.x - p.x) * n.x + (w.at.z - p.z) * n.z, up = w.far - this.ridge; p.set(w.at.x, low ? p.y : w.at.y, w.at.z); this.host = w.host; n.lerp(_p.set(w.out.x, 0, w.out.z), 1 - Math.exp(-12 * f.dt)).normalize()
-      if (low) { _p.copy(this.top); if (this.lies(f)) { this.off = Math.max(0, this.off + was - p.y); this.top.copy(_p.lerp(this.top, 1 - Math.exp(-12 * f.dt)).normalize()) } } else { to = Math.max(0, up); this.off = Math.max(to, this.off - x) }
-    } this.gap = this.far(f.at); this.off = damp(this.off, to, 22, f.dt)
+      if (low) { _p.copy(this.top); if (this.lies(f)) { this.off = Math.max(0, this.off + was - p.y); this.top.copy(_p.lerp(this.top, 1 - Math.exp(-12 * f.dt)).normalize()) } } else { to = Math.max(0, up); this.off = Math.max(0, this.off - x) }
+    }
+    // A fast hand needs time to glide over a projection. Reach out
+    // again more slowly when the wall recedes beyond it.
+    this.gap = this.far(f.at)
+    this.off = damp(this.off, to, to > this.off ? 58 : 22, f.dt)
   }
   /** Where the hand goes. */
   put(f: Feels, s: Side, g: Grip) {

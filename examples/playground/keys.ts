@@ -38,7 +38,20 @@ export function keys(text: string, ahead = 0): Driver {
   }
 }
 /** Plays the show of a station, as soon as what moves there is where it should be. */
-export const showing = (g: Game, s: { show: string; face?: number; ready?(g: Game): boolean }): Driver => { const presses = keys(s.show, s.face); let on = !s.ready; return (who) => (on ||= s.ready!(g)) ? presses(who) : {} }
+export const showing = (g: Game, s: { show: string; face?: number; ready?(g: Game): boolean }): Driver => {
+  const presses = keys(s.show, s.face)
+  let on = !s.ready, first = true
+  return (who) => {
+    if (!on && !s.ready!(g)) return {}
+    on = true
+    const o = presses(who)
+    // A move such as climbing a ladder reads the stick as well as
+    // the direction in the world. Give the double and the replay
+    // the station's starting view, even after a change of body.
+    if (first && o) { o.yaw = s.face ?? 0; first = false }
+    return o
+  }
+}
 /** A player of the computer who does what a driver says: the double, and she who plays behind the title, where the menu has everybody else's buttons. */
 export function bot(g: Game, driver: Driver): Player {
   g.inputs.setPlayers(2); g.onEnd(() => g.inputs.setPlayers(1)); const p = g.players[1]; p.bot = true; p.device = 'bot'

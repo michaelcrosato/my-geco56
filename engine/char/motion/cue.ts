@@ -12,6 +12,7 @@ export interface Showing {
   move: HeroMove; name: string
   /** A clip in place of the move's own: how he stands about, what a game chose. */ clip?: string
   /** Seconds it has lasted, and how many it takes in all: Infinity when something else ends it. */ t: number; seconds: number
+  /** Duration of a beat relative to its authored duration, even for a move with no fixed end. */ stretch: number
   /** Its moment, and how far through that, 0..1. */ beat: string; u: number
   /** The foot, the hand, the side of the wall or of the turn it goes by. */ side: Side; /** The way he went as it began, in radians in the world. */ way: number
   /** Goes round and round. */ loop: boolean
@@ -33,26 +34,45 @@ export interface Cue {
   /** Through two steps: 0 the left foot comes down, .5 the right. */ phase: number; /** Feet that have come down so far. */ steps: number
   /** What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far). */ floor: { host?: Entity; out: V3; push: V3; grade: number }
   /** What blows on him, m/s, and how many metres his feet are in water or in mud. */ wind: V3; wet: number
+  /** While swimming, the height of the bed, depth of water, and room ahead for a stroke, in metres. */ water?: { bed: number; depth: number; room: number }
+  /** How far he has raised his arms towards a bar his jump can reach, from 0 to 1. */ overhead?: number
+  /** At the beginning of a pull, metres to the lip vertically and horizontally. */ ledge?: { rise: number; gap: number }
   body: Showing; job?: Showing
   /** What play() shows over it. */ plays: readonly Action[]
   /** Holds that matter to play. */ holds: Record<LimbName, Hold | null>
   /** The last four, in no order: see after(). */ jolts: readonly Jolt[]
   /** Where this flight ends, or the pull over an edge: in how many seconds, how high, how fast he falls then. */ landing: { t: number; y: number; speed: number } | null
   /** What he looks at. */ look?: V3
+  /** @internal Where the handle he is working goes between steps. */ part?: { until: number; show(alpha: number): void }
+  /** @internal Small pickup or key to leave out of the head clearance probe. */ pickup?: Entity
   /** What he carries: it is drawn where his chest takes it (char/carry.ts). */ load?: Load
-  /** Of moves with hips: 'seat': where his hips are on it, seen from his feet: metres over them, behind them and to his left; how far behind while he lies, and how far he is turned then. */ seat?: { up: number; back: number; aside: number; lies: number; turn: number }
+  /** Of moves with hips: 'seat': where his hips are on it, seen from his feet: metres over them, behind them and to his left; how far behind while he lies, and how far he is turned then. */ seat?: { up: number; back: number; aside: number; lies: number; turn: number
+    /** To the near edge and up to the seat, measured from his feet. */
+    edge?: number; floor?: number
+    /** Height over the mattress and distance from the centre to the pillow. */
+    rise?: number; pillow?: number
+  }
 }
 
 const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', look: {} }, xyz = (y = 0): V3 => ({ x: 0, y, z: 0 })
-/** A place for a move. */ export const showing = (): Showing => ({ move: NONE, name: '', t: 0, seconds: Infinity, beat: '', u: 0, side: 0, way: 0, loop: true })
+/** A place for a move. */ export const showing = (): Showing => ({ move: NONE, name: '', t: 0, seconds: Infinity, stretch: 1, beat: '', u: 0, side: 0, way: 0, loop: true })
 /** The record as rules write it: with room of its own for what is not always there, so that no step makes anything anew. */
 export class Note implements Cue {
   tick = -1; still = true; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; roof = Infinity; going = false; phase = 0; steps = 0
   floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0 }; readonly wind = xyz(); wet = 0; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3; load?: Load; seat?: Cue['seat']
+  pickup?: Entity
+  part?: Cue['part']
+  overhead = 0
+  ledge?: Cue['ledge']; readonly lip = { rise: 0, gap: 0 }
+  water?: Cue['water']; readonly pool = { bed: 0, depth: 0, room: 0 }
   /** To be put into job, landing and look. */ readonly hands = showing(); readonly end = { t: 0, y: 0, speed: 0 }; readonly eyes = xyz()
   constructor(readonly jolts: readonly Jolt[]) {}
   /** Begins as the record before it was, so that rules write down only what changes. */
   follow(b: Note) {
+    this.part = b.part
+    this.overhead = b.overhead
+    this.ledge = b.ledge && Object.assign(this.lip, b.ledge)
+    this.water = b.water && Object.assign(this.pool, b.water)
     this.on = b.on; this.asked = b.asked; this.tall = b.tall; this.going = b.going; this.phase = b.phase; this.steps = b.steps; const f = this.floor, was = b.floor; f.host = was.host; copy(f.out, was.out); copy(f.push, was.push); f.grade = was.grade; copy(this.wind, b.wind); this.wet = b.wet
     Object.assign(this.body, b.body); this.job = b.job && Object.assign(this.hands, b.job); this.landing = b.landing && Object.assign(this.end, b.landing); Object.assign(this.holds, b.holds)
   }
@@ -83,8 +103,8 @@ export const copy = (to: V3, from: V3) => { to.x = from.x; to.y = from.y; to.z =
 export function after(q: Cue, n: number): Jolt | undefined { let j: Jolt | undefined; for (const x of q.jolts) if (x.n > n && (!j || x.n < j.n)) j = x; return j }
 
 /** Writes a move into its place in the cue. seconds may stretch its beats: a pull over a low edge is quicker than over a high one. */
-export function show(s: Showing, name: string, move: HeroMove, t: number, seconds: number, side: Side) {
-  s.name = name; s.move = move; s.clip = undefined; s.t = t; s.seconds = seconds; s.side = side; s.loop = seconds === Infinity; s.beat = ''; s.u = s.loop ? 0 : Math.min(1, t / seconds); const beats = move.beats; if (!beats) return
-  let all = 0; for (const k in beats) all += beats[k]; const k = isFinite(all) && isFinite(seconds) ? seconds / all : 1; let from = 0
-  for (const b in beats) { const last = beats[b] * k; s.beat = b; if (t < from + last) { s.u = last === Infinity ? 0 : (t - from) / last; return } from += last } s.u = 1
+export function show(s: Showing, name: string, move: HeroMove, t: number, seconds: number, side: Side, stretch = 1) {
+  s.name = name; s.move = move; s.clip = undefined; s.t = t; s.seconds = seconds; s.stretch = stretch; s.side = side; s.loop = seconds === Infinity; s.beat = ''; s.u = s.loop ? 0 : Math.min(1, t / seconds); const beats = move.beats; if (!beats) return
+  let all = 0; for (const k in beats) all += beats[k]; if (all > 0 && isFinite(all) && isFinite(seconds)) s.stretch = seconds / all; let from = 0
+  for (const b in beats) { const last = beats[b] * s.stretch; s.beat = b; if (t < from + last) { s.u = last === Infinity ? 0 : (t - from) / last; return } from += last } s.u = 1
 }
