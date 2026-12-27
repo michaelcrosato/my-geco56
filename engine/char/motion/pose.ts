@@ -226,6 +226,10 @@ export class Build {
     for (let j = 0; j < points.length; j += 3) reach = Math.max(reach, points[j] * x + points[j + 1] * y)
     return reach
   }
+  /** Rotation of the head bone, including the model's own bind orientation. */
+  headBone(p: BodyPose, out: Quaternion) {
+    return out.fromArray(p.G, 4 * B.head).multiply(_q.fromArray(this.rest, 4 * B.head))
+  }
   headCenter(out: Vector3) { return out.fromArray(this.shape.egg, B.head * 6) }
   /** How each bone is turned at rest, and the turn of what carries it, undone. */ private readonly rest = new Float32Array(N * 4); private readonly undo = new Float32Array(N * 4)
   /** From metres to the numbers of what carries the hips. */ private readonly into = new Matrix4()

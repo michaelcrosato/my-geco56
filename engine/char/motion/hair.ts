@@ -3,6 +3,7 @@
 // along his neck in a roll. They never go into the head, nor into the ground. For those near the camera; all others wear it as it was modelled.
 import { Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import { clamp } from '../../core/math'
+import { B, type Pose } from './pose'
 
 /** From the middle of the left one to its tip, in the space of the head. */
 const TIP = new Vector3(-0.026, -0.098, -0.024)
@@ -43,8 +44,19 @@ export class Hair {
   /** As it was modelled: for whoever is too far away to see more, or was put somewhere. */
   clear() { if (this.seen) for (const t of this.tails) t.clear(null); this.seen = 0 }
   /** After his bones have been written. vel: his own speed, without that of a train he stands in; k: his size; ground: how high it is below him, far down while he flies. */
-  frame(vel: { x: number; y: number; z: number }, k: number, ground: number, dt: number) {
-    const { head, was, speed, tails } = this; head.updateWorldMatrix(true, false); const at = _at.setFromMatrixPosition(head.matrixWorld), turn = _head.setFromRotationMatrix(_m.extractRotation(head.matrixWorld)); if (dt <= 0) return
+  frame(p: Pose, root: Matrix4, vel: { x: number; y: number; z: number }, k: number, ground: number, dt: number) {
+    if (dt <= 0) return
+    const { head, was, speed, tails } = this, at = _at, turn = _head
+    // The final pose already has the head in model space. Avoid updating
+    // the root, hips, spine and neck again just to start the pigtails.
+    if (head === p.build.bones[B.head]) {
+      at.fromArray(p.P, 3 * B.head).applyMatrix4(root)
+      turn.setFromRotationMatrix(_m.extractRotation(root)).multiply(p.build.headBone(p, _p))
+    } else {
+      head.updateWorldMatrix(true, false)
+      at.setFromMatrixPosition(head.matrixWorld)
+      turn.setFromRotationMatrix(_m.extractRotation(head.matrixWorld))
+    }
     if (!this.seen++) { for (const t of tails) t.clear(turn); was.copy(at); return }
     const now = _w.copy(at).sub(was).divideScalar(dt * k), kick = _kick.copy(now).sub(this.seen > 2 ? speed : now).multiplyScalar(JOLT).clampLength(0, 3); was.copy(at); speed.copy(now)
     // Weight pulls at it as far as his head is not upright; his own way through the air blows at it.

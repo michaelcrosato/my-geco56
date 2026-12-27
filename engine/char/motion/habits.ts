@@ -188,6 +188,7 @@ export function chosen(o: readonly Habit[] | HabitsOptions | boolean | undefined
 // ---- who carries them out ----
 /** One habit of one person, for one of his hands or for all of him. */
 class Doing {
+  /** Last simulation tick when this search found nothing. */ missed = -1
   on = false; /** Seconds since it took hold, for which it has had a reason, and since it had the last one. */ t = 0; ripe = 0; lost = 0; share = 0; found: unknown; readonly mind: object
   /** For each hand. */ readonly grips = [0, 1].map((): Grip => ({ host: undefined, kind: 'point', at: { x: 0, y: 0, z: 0 }, out: { x: 0, y: 0, z: 1 }, palm: 'flat' }))
   /** The arms it needs: 1 the left one, 2 the right one. */ readonly arms: number; /** The same for his other hand. */ twin?: Doing
@@ -222,7 +223,12 @@ export class Habits implements Feels {
     for (const x of this.all) {
       // What does not last yet is looked for in every second picture, first for the one hand, then for the other.
       const { h, s } = x, may = has[x.name] && ((h.air ? arms | waved : arms) & x.arms) === x.arms, looks = x.on || (this.turn + s & 1) === 0; this.lasts = x.on; this.t = x.t; this.lost = x.lost; this.share = x.share; this.mind = x.mind; this.other = !!x.twin?.on; this.arms = arms; x.shy = Math.max(0, x.shy - dt / 9); if (!x.on && !looks && !x.share) continue
-      this.dt = x.on ? dt : 2 * dt; const found = may && looks ? h.want(this, s, x.on) : undefined; this.dt = dt
+      // Many pictures can belong to one physics step. After an empty
+      // search wait for the next step, but follow a live contact every frame.
+      this.dt = x.on ? dt : 2 * dt
+      const found = may && looks && (x.on || x.missed !== q.tick) ? h.want(this, s, x.on) : undefined
+      this.dt = dt
+      if (looks && may && !x.on && !found && (h === trail || h === nod || h === palms)) x.missed = q.tick
       if (x.on) { x.t += dt; x.lost = found ? 0 : x.lost + dt; if (found) x.found = found; if (!may || found === false || x.lost > (h.patience ?? 0)) this.ends(x) }
       else if (looks) { x.ripe = found ? x.ripe + 2 * dt : 0; if (found && x.ripe >= (h.after ?? 0) + 0.3 * x.shy) { x.on = true; x.t = x.lost = x.ripe = 0; x.found = found } }
       x.share = x.on ? Math.min(1, x.share + dt / h.out) : Math.max(0, x.share - dt / (h.back * ((x.mind as { heavy?: number }).heavy ?? 1))); this.lasts = x.on; this.t = x.t; this.lost = x.lost; this.share = x.share
@@ -242,7 +248,7 @@ export class Habits implements Feels {
   }
   private ends(x: Doing) { x.on = false; if (x.t < 0.8 && x.h.limb === 'arm') x.shy = Math.min(4, x.shy + 1); if (x.h.at) for (let i = 0; i < 2; i++) if (x.arms >> i & 1) { const l = this.limbs.all[HANDS[i]]; if (l.grip === x.grips[i] && !this.cue.holds[HANDS[i]] /* a rule takes over from there */) l.drop(x.h.back) } x.h.hush?.(x.mind) }
   /** Does any of them last? */ get busy() { for (const x of this.all) if (x.on) return true; return false }
-  clear() { this.stood = 0; this.gesture = undefined; for (const x of this.all) { if (x.on) this.ends(x); x.share = x.ripe = 0 } }
+  clear() { this.stood = 0; this.gesture = undefined; for (const x of this.all) { if (x.on) this.ends(x); x.missed = -1; x.share = x.ripe = 0 } }
 
   // ---- what they may ask ----
   gaze(x: number, y: number, z: number, much = 1) { const S = this.springs; if (S.heed || much < 0.05) return; S.eyes.set(x, y, z); S.heed = much }

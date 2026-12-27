@@ -57,6 +57,7 @@ export class Poser implements Look {
   readonly clips: Repertoire; readonly body: Build; readonly pose: Pose; readonly join: Join; readonly climb: Climb; readonly fall = new Fall(); readonly springs: Springs; readonly limbs: Limbs; /** What he does by himself, once somebody has seen him from near by. */ habits?: Habits; /** Hair that swings, if he has some. */ private hair?: Hair | null
   /** Whoever has no such body, or no clips for it (four legs, toys, realistic creatures with nerves of their own), is drawn as before. */ private readonly old?: ShowToday
   /** A climber's change of direction as seen in the shoulders and head. */ private readonly climbing = new Vector3()
+  private openGround = -1
   private bank = 0
   private readonly toeBend = new Float32Array(2)
   private preparing = 0
@@ -163,7 +164,7 @@ export class Poser implements Look {
     const h = c.height, P = c.pivot; P.quaternion.setFromUnitVectors(UP, _w.copy(rope).applyQuaternion(_q.copy(c._ob.quaternion).invert())).slerp(_q.identity(), 1 - k); _v.set(0, -h, 0).applyQuaternion(P.quaternion); P.position.x = _v.x; P.position.z = _v.z; this.high = _v.y + h
   }
   private hung = 0; private high = 0; private readonly rope = new Vector3(0, 1, 0)
-  snap() { if (this.old) return; this.spun = 0; this.rising = false; this.dismount = undefined; this.lastEdge = undefined; this.seatLift = this.downhill = this.afterSlide = 0; this.slopeTime = -1; this.toeBend.fill(0); this.kneeAngle.fill(0); this.streaks(); this.join.clear(); this.springs.clear(); this.limbs.clear(); this.habits?.clear(); this.hair?.clear(); this.cape?.clear(); this.mantle?.clear() }
+  snap() { if (this.old) return; this.spun = 0; this.rising = false; this.dismount = undefined; this.lastEdge = undefined; this.seatLift = this.downhill = this.afterSlide = 0; this.openGround = this.slopeTime = -1; this.toeBend.fill(0); this.kneeAngle.fill(0); this.streaks(); this.join.clear(); this.springs.clear(); this.limbs.clear(); this.habits?.clear(); this.hair?.clear(); this.cape?.clear(); this.mantle?.clear() }
 
   frame(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
     now.part?.show(alpha)
@@ -289,12 +290,17 @@ export class Poser implements Look {
     // A thin strip of trim below a wall can look like a full stair tread
     // from above. Check at head height before choosing the next footfall.
     limbs.wallOut.set(0, 0, 0)
-    if (!care && q.on === 'ground' && (q.body.name === 'go' && (q.going || q.job) || q.body.name === 'sidle')) {
+    if (!care && this.openGround !== q.tick && q.on === 'ground' && (q.body.name === 'go' && (q.going || q.job) || q.body.name === 'sidle')) {
       const at = _v.set(p.at[12], p.at[13] + 0.91 * c.height, p.at[14])
       if (c.g.physics.surface(at, limbs.wallAt, c, now.pickup) === 1) {
-        const n = limbs.wallOut.subVectors(at, limbs.wallAt).normalize()
-        if (Math.abs(n.y) > 0.3) n.set(0, 0, 0)
-        else n.setY(0).normalize()
+        const n = limbs.wallOut.subVectors(at, limbs.wallAt)
+        // A distant floor leaves no wall in reach for the rest of this
+        // step. Keep measuring nearby faces as the shoulders move past.
+        const length = n.lengthSq()
+        if (Math.abs(n.y) > 0.3 * Math.sqrt(length)) {
+          if (length > 0.49 * c.height * c.height) this.openGround = q.tick
+          n.set(0, 0, 0)
+        } else n.setY(0).normalize()
       }
     }
     limbs.solve(p, now, dt, care, alpha, q.on, join.round.off, this.habits?.senses)
@@ -308,7 +314,12 @@ export class Poser implements Look {
     body.write(p)
     if (this.cape) this.cape.frame(p, body, q, c, dt, care)
     if (this.mantle) this.mantle.frame(p, body, q, c, limbs, dt, care)
-    if (care < 1) { this.palm(0, dt); this.palm(1, dt); if (c.player) this.streaks(q.body.move.look.wind); (this.hair === undefined ? this.hair = Hair.of(c.model) : this.hair)?.frame(now.vel, body.size.hip / 0.932, now.on === 'ground' ? c._ob.matrixWorld.elements[13] : -Infinity, dt) } else this.hair?.clear()
+    if (care < 1) {
+      this.palm(0, dt); this.palm(1, dt)
+      if (c.player) this.streaks(q.body.move.look.wind)
+      if (this.hair === undefined) this.hair = Hair.of(c.model)
+      this.hair?.frame(p, c.pivot.matrixWorld, now.vel, body.size.hip / 0.932, now.on === 'ground' ? c._ob.matrixWorld.elements[13] : -Infinity, dt)
+    } else this.hair?.clear()
     if (c.anim.extra.size) for (const [i, turn] of c.anim.extra) c.anim.bones[i].quaternion.premultiply(turn)
     const S = this.seen, L = limbs.all, l = limbs.seen; S.leap = join.speed; S.slip = l.slip; S.under = l.under; S.short = l.short; S.held.handL = L.handL.held; S.held.handR = L.handR.held; S.held.footL = L.footL.held; S.held.footR = L.footR.held
   }

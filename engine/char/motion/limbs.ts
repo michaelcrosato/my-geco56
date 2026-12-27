@@ -292,6 +292,7 @@ export class Limbs {
 
   /** Lowers the hips once for all four, then heel, reach, wrist. alpha: how far the picture is between the step before and this one; on: what he is on by then, for he may land only at the end of it. */
   solve(p: BodyPose, now: Cue, dt: number, care: Care, alpha = 1, on = now.on, off = 0, senses?: Senses) {
+    this.surfaceHost = undefined
     this.elbowTurn = 14 * dt
     this.forward.set(Math.sin(off), 0, Math.cos(off))
     if (now.still && now.tick !== this.tick || care > 1) { if (!this.blank) this.clear(); if (care > 2 || care > 1 && (on !== 'ground' || now.floor.out.y > 0.996)) return } const { blank } = this; this.blank = false
@@ -1159,11 +1160,23 @@ export class Limbs {
   }
   /** Height of the ground that counts for a foot, under a place of the world. */
   private under(f: Foot, v: V3, mode: number) { return mode === FREE ? 0 : level(f.mid, f.lie, v.x, v.z) }
+  private surfaceHost?: Grip['host']
+  /** Both boots, including the position and normal at the next footfall,
+   * can belong to the same deck. Update its matrix only once per solve. */
+  private onDeck(g: Grip) {
+    const host = g.host
+    if (!host || 'matrix' in host) return drawn(g)
+    if (host !== this.surfaceHost) {
+      host._ob.updateWorldMatrix(true, false)
+      this.surfaceHost = host
+    }
+    return host._ob.matrixWorld
+  }
   /** Finds both grounds of a foot, that which it has left and that on which it comes down. */
   private ground(f: Foot, now: Cue, mode: number, u: number, left: number, S: Vector3, dt: number) {
     const floor = now.floor.out, { at, k } = this
     if (f.stood) {
-      const g = f.here, m = drawn(g), h = g.host, belt = (f.on || mode === STEP) && h && !('matrix' in h) ? h.data.belt as { x: number; z: number } | undefined : undefined; out(g, m, f.at.set(g.at.x, g.at.y, g.at.z), true); out(g, m, f.up.set(g.out.x, g.out.y, g.out.z), false)
+      const g = f.here, m = this.onDeck(g), h = g.host, belt = (f.on || mode === STEP) && h && !('matrix' in h) ? h.data.belt as { x: number; z: number } | undefined : undefined; out(g, m, f.at.set(g.at.x, g.at.y, g.at.z), true); out(g, m, f.up.set(g.out.x, g.out.y, g.out.z), false)
       if (belt) {
         // The belt carries a planted sole only as far as its own edge.
         const next = _d.copy(f.at); next.x += belt.x * dt; next.z += belt.z * dt
@@ -1202,7 +1215,13 @@ export class Limbs {
   }
   /** What counts of both. _a: where it will come down. */
   private plane(f: Foot, now: Cue, mode: number, left: number, S: Vector3) {
-    const { k, at } = this, floor = now.floor.out; if (f.told) { gripDrawn(f.next, f.to); wayDrawn(f.next, f.next.out, f.then); f.rough = f.ridge || Math.abs(level(f.to, f.then, f.at.x, f.at.z) - f.at.y) > 0.02 * k || f.then.dot(f.up) < 0.995 } else { f.then.set(floor.x, floor.y, floor.z); f.to.set(_a.x, level(this.root, floor, _a.x, _a.z), _a.z) }
+    const { k, at } = this, floor = now.floor.out; if (f.told) {
+      const g = f.next, m = this.onDeck(g)
+      if (g.taken) f.to.copy(g.taken)
+      else out(g, m, f.to.copy(g.at), true)
+      out(g, m, f.then.copy(g.out), false)
+      f.rough = f.ridge || Math.abs(level(f.to, f.then, f.at.x, f.at.z) - f.at.y) > 0.02 * k || f.then.dot(f.up) < 0.995
+    } else { f.then.set(floor.x, floor.y, floor.z); f.to.set(_a.x, level(this.root, floor, _a.x, _a.z), _a.z) }
     // On a smooth slope the height is that of the ground itself, on steps that of a line through them.
     const Y = f.rough ? at.y + this.sunk : this.root.y; let s = 1, y: number; const { from, to } = f, going = mode === GAIT, X = S.x + (going ? f.rest.x.x : 0), Z = S.z + (going ? f.rest.x.z : 0), x = X - at.x, z = Z - at.z /* where it is drawn, which is not always where the pose has it */
     if (going) {
@@ -1309,7 +1328,7 @@ export class Limbs {
   }
   /** On its place. It rolls over the heel while the toes are up, and over the ball when the heel comes up. Leaves the ball in _b; returns how far it is turned against the pose. */
   private stay(f: Foot, mode: number, dt: number) {
-    const { s, k } = this, m = drawn(f.here)
+    const { s, k } = this, m = this.onDeck(f.here)
     out(f.here, m, _a.set(f.toes.x, f.toes.y, f.toes.z), false); let twist = wrapAngle(Math.atan2(_a.x, _a.z) - f.head)
     // What it lacks to its place goes: first over, clear of the edge of a step, then down. And a leg does not twist further than that: it turns on its ball.
     if (Math.abs(twist) > 0.9) { twist = 0.9 * Math.sign(twist); this.head(f, m, f.head + twist) } { const o = f.off, far = flat(o.x, o.z), e = Math.exp(-45 * dt); o.x *= e; o.z *= e; o.y *= Math.exp(-dt * (far > 0.01 ? 45 * (1 - smooth(0.01, 0.04, far)) : 70)) }
