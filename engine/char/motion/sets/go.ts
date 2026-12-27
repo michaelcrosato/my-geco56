@@ -35,7 +35,7 @@ export const go: MoveSet = {
   jump: { of: 'go', like: 'jump', say: text`[jump]. Hold it to go higher.`, starts: { jump: ['ground', 'air'] }, rise: 1, tap: true, air: 1,
     when: (b: Body) => !(b.e.jumpHeight > 0) ? 'he cannot jump' : b.on === 'ground' || b.off < HELP.coyote ? undefined : 'he is in the air', begin: (b: Body) => { b.jumps = b.e.jumps - 1 }, look: { stance: 'leap', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   air_jump: { of: 'go', like: 'jump', say: text`[jump] again in the air.`, starts: { jump: 'air' }, rise: 1, tap: true, air: 1,
-    when: (b: Body) => b.jumps > 0 ? b.flows ? wallSoon(b) ? 'a wall is near' : undefined : b.pad.since('jump') < 1.5 * STEP ? undefined : 'too late' : b.e.jumps > 1 ? 'he has used up his jumps' : 'he has only one jump', begin: (b: Body) => { b.jumps--; if (!b.flows) b.ways.again?.(b) }, look: { clip: 'jump_ninja', by: 'rise', hips: 'level' } },
+    when: (b: Body) => b.jumps > 0 ? b.flows ? wallSoon(b) ? 'a wall is near' : undefined : b.pad.since('jump') < 1.5 * STEP ? undefined : 'too late' : b.e.jumps > 1 ? 'he has used up his jumps' : 'he has only one jump', begin: (b: Body) => { b.jumps--; if (!b.flows) b.ways.again?.(b) }, look: { stance: 'air_step', instead: 'jump_ninja', by: 'rise', side: 'foot', hips: 'level' } },
   through: { of: 'go', like: 'fall', say: text`Seen from the side: pull down and [jump] on a thin floor.`, starts: { jump: 'ground' }, air: 1, when: (b: Body) => b.plane && b.pad.y < -0.6 && b.pad.down('jump') && b.m.ground?.data.through !== undefined ? undefined : 'he stands on no thin floor, or does not pull down',
     begin: (b: Body) => { const m = b.m; m.drop = 0.22; m.grounded = false; m.free = 0.05; b.pos.y -= 0.03 }, look: { clip: 'fall' } },
   fall: { of: 'go', like: 'fall', say: text`Off an edge.`, air: 1, look: { stance: 'drop', instead: 'fall', side: 'foot' } },
@@ -49,12 +49,12 @@ export const go: MoveSet = {
   // From up high: with the stick held he rolls on with what he has, without it one hand goes down for a moment.
   land_roll: { of: 'go', like: 'dash', say: text`Hold the stick when you land from up high.`, starts: { world: 'ground' }, when: (b: Body) => b.hard < 1 ? 'a soft landing' : pushed(b) ? undefined : 'the stick is at rest',
     least: 0.8, tall: 0.5, beats: { over: 0.22, foot: 0.16, up: 0.07 }, open: 'up', cut: { jump: 'foot', roll: 'foot', dash: 'foot' }, begin: (b: Body) => b.ways.rolls?.(b), step: (b) => b.glide(pushed(b as Body) ? 0 : 12, 0.6), then: { left: 'fall' },
-    look: { clip: 'roll', cut: { over: [0.27, 0.52], foot: [0.52, 0.78], up: [0.78, 1] }, hips: 'clip', feet: 'free' } },
+    look: { stance: 'tumble', instead: 'roll', side: 'foot', palm: 'flat', join: 0.135, cut: { over: [0.27, 0.52], foot: [0.52, 0.78], up: [0.78, 1] }, hips: 'clip', feet: 'free' } },
   land_hard: { of: 'go', like: 'stand', say: text`Land from up high without the stick.`, starts: { world: 'ground' }, when: (b: Body) => b.hard < 1 ? 'a soft landing' : undefined,
     keep: 0.3, beats: { down: 0.12, up: 0.18 }, open: 'up', cut: { jump: 0, roll: 0, dash: 0 }, begin: (b: Body) => { if (b.hard > 1.7) b.body.stretch = 1.5 }, step: (b) => b.glide(30), then: { left: 'fall' }, look: { clip: 'land_hero', cut: [0, 0.25], feet: 'free' } },
   roll: { of: 'go', like: 'dash', say: text`[roll] on the ground.`, starts: { roll: ['ground', 'down'] }, least: 1.15, tall: 0.5, safe: [0, 0.38], beats: { over: 0.22, foot: 0.16, up: 0.07 }, open: 'up', cut: { jump: 'foot' },
     begin: (b: Body) => { aside(b); b.ways.rolls?.(b) }, step: (b) => b.glide(pushed(b as Body) ? 0 : 12, 0.4), then: { left: 'fall' },
-    look: { clip: 'roll', cut: { over: [0.27, 0.52], foot: [0.52, 0.78], up: [0.78, 1] }, hips: 'clip', feet: 'free' } },
+    look: { stance: 'tumble', instead: 'roll', side: 'foot', palm: 'flat', join: 0.135, cut: { over: [0.27, 0.52], foot: [0.52, 0.78], up: [0.78, 1] }, hips: 'clip', feet: 'free' } },
   // Along the ground or in the air; in side views eight ways.
   dash: { of: 'go', like: 'dash', say: text`[dash], also in the air.`, starts: { dash: ['ground', 'air', 'hold'] }, cut: { jump: 0.09, roll: 0.09 }, beats: { go: 0.17 }, nums: { rest: 0.42 },
     when: (b: Body) => b.cool > 0 ? 'he has just dashed' : b.on === 'air' && !b.e.skills.special && b.dashes <= 0 ? 'once until he lands' : undefined,

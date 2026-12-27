@@ -70,7 +70,7 @@ export const house: Station[] = [
 
   // ---- beside the house: what hands do ----
   station({ id: 'handles', at: [20, -31.4], face: BACK, from: [4.4, 0.7], post: [5.65, -0.05], sign: 'Six handles', moves: ['pump', 'crank', 'lever', 'button', 'valve', 'cord'], say: 'Try them all. Hold [use] at the wheel, the crank and the pump.',
-    show: 'run 0.15, stop 0.05, use, wait 1.3, left+run 0.38, stop 0.05, use, wait 1.5, left+run 0.38, stop 0.05, use, wait 0.8, left+run 0.29, stop 0.05, use, wait 0.6, left+run 0.33, stop 0.05, use, wait 1.4, left+run 0.16, stop 0.05, use, wait 0.8', build: handles }),
+    show: 'run 0.15, stop 0.05, use, wait 1.7, left+run 0.38, stop 0.05, use, wait 1.85, left+run 0.38, stop 0.05, use, wait 1, left+run 0.29, stop 0.05, use, wait 0.7, left+run 0.29, stop 0.16, use, wait 1.7, left+run 0.16, stop 0.05, use, wait 0.9', build: handles }),
   station({ id: 'chest', at: [14.6, -30], face: BACK, from: [0.8, 4.1], post: [-0.6, 3.1], sign: 'Chests', moves: ['chest'], show: 'run 0.34, stop 0.05, use, wait 1.2, run 0.36, stop 0.05, use, wait 1.2, back+run 0.7, stop 0.3',
     build(y) {
       const lid = y.g.model((m) => m.part('lid', [-0.28, 0.45, 0], () => { m.paint('#a8733f', 'paint'); m.box(0.6, 0.2, 1).at(0, 0.55, 0); m.paint('#ffc020', 'paint'); for (const s of [-1, 1]) m.box(0.62, 0.22, 0.06).at(0, 0.55, s * 0.34) }))
@@ -109,14 +109,38 @@ function handles(y: Yard) {
   use(y, crank, 'Turn', 'crank', () => { hoist = Math.min(1, hoist + 0.34); if (hoist >= 1) { ding(y, crank, 1.6); g.after(3, () => { hoist = 0 }) } }); flag.update = (dt) => { flag.pos.y += clamp(1.4 + hoist * 3.2 - flag.pos.y, -4 * dt, 1.3 * dt); flag.yaw = Math.sin(g.time * 2.1) * 0.12 }
   // The lever lets a ball fly.
   const arm = lever(y, [0.2, 0.12, z]); use(y, arm, 'Pull', 'lever', () => { const b = g.ball({ pos: y.to(-0.5, 0.9, z - 0.7), r: 0.15, mat: '#ffc020', body: 'dynamic', ...SMALL }); b.vel.set(0, 9.5, -1.2); g.after(7, () => { b.remove() }); g.sfx('cartoon_pop_1', { at: arm, volume: 0.7 }) })
-  y.block('stone', [-1.7, 0.6, z], [0.32, 0.96, 0.26]); const button = thing(y, [-1.7, 0.12, z], (m) => m.part('button', [0, 0.95, 0], () => { m.paint('#e23c28', 'paint'); m.cylinder(0.1, 0.07).at(0, 0.985, 0) }), { name: 'button', ...none }); use(y, button, 'Press', 'button', () => { g.fx('confetti', y.to(-1.7, 1.7, z - 0.4), { amount: 1 }); g.sfx('cartoon_pop_1', { at: button, pitch: 1.3 }) })
+  y.block('stone', [-1.7, 0.6, z], [0.32, 0.96, 0.26]); const button = thing(y, [-1.7, 0.12, z], (m) => m.part('button', [0, 0.95, 0], () => { m.paint('#e23c28', 'paint'); m.cylinder(0.1, 0.07).at(0, 0.985, 0) }), { name: 'button', ...none }); use(y, button, 'Press', 'button', () => { g.fx('confetti', y.to(-1.7, 1.7, z - 0.4), { amount: 0.45 }); g.sfx('cartoon_pop_1', { at: button, pitch: 1.3 }) })
   // The wheel opens the water.
   y.block('stone', [-3.4, 0.78, z - 0.1], [0.2, 1.3, 0.2]); const pipe = thing(y, [-3.4, 0.12, z], (m) => m.part('wheel', [0, 1, 0.16], () => { m.paint('#ffc020', 'paint'); m.ring(0.22, 0.02).turn(Math.PI / 2).at(0, 1, 0.16); for (let i = 0; i < 3; i++) m.cylinder(0.013, 0.42).turn(0, 0, i * Math.PI / 3).at(0, 1, 0.16); m.cylinder(0.03, 0.16).turn(Math.PI / 2).at(0, 1, 0.08) }), { name: 'valve', ...none }); let jet: { stop(): void } | undefined
-  use(y, pipe, 'Turn', 'valve', () => { if (jet) return; jet = g.fx('fountain', y.to(-3.4, 1.5, z - 0.1), { loop: true }); g.after(5, () => { jet?.stop(); jet = undefined }) })
+  use(y, pipe, 'Turn', 'valve', () => { if (jet) return; jet = g.fx('fountain', y.to(-3.4, 1.5, z - 0.1), { loop: true, scale: 0.62, amount: 0.28 }); g.after(5, () => { jet?.stop(); jet = undefined }) })
   // And a bell rope.
-  y.block('oak', [-5.4, 1.62, z - 0.2], [0.16, 3, 0.16]).block('oak', [-5.1, 3.07, z - 0.2], [0.7, 0.14, 0.14]).block('chalk', [-4.95, 1.87, z - 0.05], [0.036, 1.4, 0.036], { round: 0.01, air: true }).block('hands', [-4.95, 1.17, z - 0.05], [0.09, 0.09, 0.09], { round: 0.04, air: true })
-  const bell = thing(y, [-5, 0.12, z], (m) => m.part('bell', [0, 2.88, -0.2], () => { m.paint('#e8b23a', 'paint'); m.lathe([[0.03, 0], [0.12, -0.05], [0.16, -0.24], [0.25, -0.34]]).at(0, 2.88, -0.2) }), { name: 'rope', ...none }); let rings = 0
-  y.g.use(bell, { label: 'Ring', how: 'cord', grip: [0.05, 1.35, -0.05], run: () => { rings = 1.6; g.sfx('bell_ding', { at: bell, volume: 0.8, pitch: 0.6 }) } }); bell.update = (dt) => { if (rings > 0) { rings -= dt; const b = bell.object.getObjectByName('bell'); if (b) b.rotation.x = Math.sin(rings * 11) * 0.5 * Math.max(0, rings) } }
+  y.block('oak', [-5.4, 1.62, z - 0.2], [0.16, 3, 0.16]).block('oak', [-5.1, 3.07, z - 0.125], [0.7, 0.14, 0.22])
+  y.block('chalk', [-4.95, 2.58, z - 0.05], [0.028, 0.84, 0.028], { round: 0.01, air: true })
+  const rope = thing(y, [-5, 0.12, z], (m) => {
+    // Leave enough rope inside the bell to pay out through a full pull.
+    m.part('cord', [0.05, 2.36, -0.05], () => {
+      m.paint('#ffeac4', 'paint'); m.cylinder(0.019, 1.56).at(0.05, 1.58, -0.05)
+      m.paint('#cb4f35', 'paint'); m.cylinder(0.024, 0.09).at(0.05, 0.88, -0.05)
+      m.paint('#ffc020', 'paint'); m.ball(0.06).at(0.05, 0.8, -0.05)
+    })
+  }, { name: 'rope', ...none })
+  const bell = thing(y, [-4.95, 3, z - 0.05], (m) => {
+    m.paint('#e8b23a', 'paint')
+    m.lathe([[0.03, 0], [0.12, -0.05], [0.16, -0.24], [0.25, -0.34]]).at(0, 0, 0)
+  }, { name: 'bell', ...none })
+  // Another pull adds to the swing wherever it is in its arc.
+  let swing = 0, speed = 0
+  use(y, rope, 'Ring', 'cord', () => {
+    speed = Math.min(6.4, speed + 5.8)
+    g.sfx('bell_ding', { at: bell, volume: 0.8, pitch: 0.6 })
+  })
+  bell.update = (dt) => {
+    if (!speed && !swing) return
+    speed -= (67 * Math.sin(swing) + 4.4 * speed) * dt
+    swing += speed * dt
+    if (Math.abs(swing) + 0.12 * Math.abs(speed) < 0.002) swing = speed = 0
+    bell.quat.set(Math.sin(swing / 2), 0, 0, Math.cos(swing / 2))
+  }
 }
 
 /** Things of three sizes, and tins that stand up again. */

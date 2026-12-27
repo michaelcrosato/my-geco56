@@ -16,6 +16,7 @@ import { HELP, LAW, NAMES } from './law'
 import { allMoves, moveNamed, movesToCome, stanceOf, type Act, type End, type HeroMove, type LimbName, type Side, type Stance } from './move'
 import { dashed, PEOPLE, struck, thrown } from './people'
 import './sets'
+import { barAhead } from './sets/climb'
 import { CARRIED, CRISP } from './sets/go'
 import { LEAP } from './sets/low'
 import { CROUCH_FIRST, PRESSES } from './wishes'
@@ -98,7 +99,20 @@ export class Runner implements Rules, Maker {
   /** The last steps to a thing he goes by himself, until the stick is pushed. */
   private leads(L: NonNullable<Body['lead']>) {
     const { b, c } = this; if (L.on) { const p = L.on.place, q = L.was ??= { x: p.x, y: p.y, z: p.z }; L.x += p.x - q.x; L.z += p.z - q.z; copy(q, p) } const x = L.x - c.pos.x, z = L.z - c.pos.z, d = Math.hypot(x, z); if (b.pad.push > 0.15 && b.steered && !(L.sure && b.pad.way.x * x + b.pad.way.z * z > -0.2 * d) || (L.t -= STEP) <= 0 || b.on !== 'ground' || c.rooted > 0) { b.lead = undefined; if (!b.steered) c.wish.set(0, 0, 0); return }
-    if (d < 0.03 || d < b.speed * STEP) { b.lead = undefined; c.yaw = L.yaw; if (!b.steered) c.wish.set(0, 0, 0); return } const v = Math.min(Math.max(1.9 + 1.4 * clamp(d - 0.6), b.speed), 0.4 + Math.sqrt(9 * d)) /* the last steps no faster than one walks, or than he comes: from a run back to a walk takes more room */, k = pushFor(v, c.speed, c.walkSpeed) / d; c.wish.set(x * k, 0, z * k); b.pad.aim(); b.runs = true; ask(b)
+    if (d < 0.03 || d < b.speed * STEP) {
+      b.lead = undefined
+      if (!b.work?.onWall) c.yaw = L.yaw
+      if (!b.steered) c.wish.set(0, 0, 0)
+      return
+    }
+    // Brake in the space that is left. A pull towards him may need a
+    // quicker step back, still subject to the same stick and stop checks.
+    const v = b.work?.backing
+      ? Math.min(4.4, Math.sqrt(32 * d), b.work.backing.retreat)
+      : Math.min(Math.max(1.9 + 1.4 * clamp(d - 0.6), b.speed), (b.work?.onWall ? 0.76 : 0.4) + Math.sqrt(9 * d))
+    const k = pushFor(v, c.speed, c.walkSpeed) / d
+    c.wish.set(x * k, 0, z * k)
+    b.pad.aim(); b.runs = true; ask(b)
   }
   /** What a blow does to his moves: a light one is only seen, a hard one makes him stagger or knocks him down. */
   private blows() {
@@ -204,7 +218,7 @@ export class Runner implements Rules, Maker {
   }
   /** Ends what he does and begins this: his speed, his height and how tall he is are as the move says. Without a move he rests: on his feet, in the air, in the water. cut: something else came in between. bare: he is in that move already, somebody else has brought him there. */
   private to(x: Entry | undefined, cut = false, bare = false) {
-    const { b, c } = this, l = b.body, was = l.x, M = b.m; x ??= this.find(this.ways.afloat(b) ? 'swim' : !M.grounded ? 'fall' : c.crouching ? 'crouch' : 'go')!; if (x === was && RESTS.has(x.name)) return
+    const { b, c } = this, l = b.body, was = l.x, side = l.side, M = b.m; x ??= this.find(this.ways.afloat(b) ? 'swim' : !M.grounded ? 'fall' : c.crouching ? 'crouch' : 'go')!; if (x === was && RESTS.has(x.name)) return
     const S = c.skills, m = x.m, word = STATES[m.like] ? m.like : '', kept = b.kept; b.now = l; b.clung = S.state; S.state = word
     // Whoever hears of an end or a beginning may send him somewhere else at once, a trampoline as he crashes on it: then this one is off.
     if (this.ending !== was) { this.ending = was; was.m.end?.(b); this.ending = undefined; if (l.x !== was) return } b.noted(was.name, true); this.done(was, !cut)
@@ -215,7 +229,13 @@ export class Runner implements Rules, Maker {
       if (m.keep !== undefined || m.gain !== undefined || m.least !== undefined) this.bank(m)
       b.how = HOW[x.name] ?? x.name; if (m.rise) { b.leap(m.rise); this.ways.leapt?.(b) } b.whole = b.flows && !!m.rise && !m.tap; m.begin?.(b); if (l.x !== x) return; if (m.tap) b.rising = true
       if (m.air !== undefined && M.grounded && c.vel.y > 0.5) { M.grounded = false; M.free = 0.12; b.off = 1 }
-      if (isFinite(l.seconds)) S.span = l.seconds; l.side = this.side(m); if (stanceOf(m) !== 'hold') b.grip = undefined
+      if (isFinite(l.seconds)) S.span = l.seconds
+      // The thumb can be straight again by take-off. Keep the spin already in progress.
+      if (was.name === 'whirl' && x.name === 'spin_jump') l.side = side
+      // There is no footfall between two jumps in mid-air to advance the stride.
+      else if (was.name === 'air_jump' && x.name === 'air_jump' && m.look.stance === 'air_step') l.side = side ? 0 : 1
+      else l.side = this.side(m)
+      if (stanceOf(m) !== 'hold') b.grip = undefined
     } l.way = b.course
     for (const k of LIMBS) kept[k] = null
     if (x.name !== word && !SAID.has(x.name) && this.heard(x.name)) c.emit(x.name); if (l.x === x && this.heard('move')) c.emit('move', x.name, was.name)
@@ -259,12 +279,34 @@ export class Runner implements Rules, Maker {
     const { b, c } = this, l = b.body, m = b.m, s = c.pacing, on = (m.grounded || !m.air /* he has not made a step yet: he stands */) && !c.parent, gone = !c.alive, move = gone ? DEAD : c.parent ? SEATED : l.x.m, where = stanceOf(move)
     if ((c as any)._route) this.feet(); q.on = where === 'ground' && !on ? 'air' : where; q.going = b.going && (on || where === 'water'); q.phase = b.phase; q.steps = b.steps; q.tall = m.s.height / b.full; q.roof = on && b.m.grounded ? b.roof : Infinity; q.asked = c.parent || c._ice || gone ? 0 : c.skills.state || (c as any)._route ? s : b.asked
     const goes = l.name === 'go' || l.name === 'crouch', low = on && move === l.x.m ? this.low() : undefined
-    show(q.body, gone ? 'dead' : c.parent ? 'carried' : low ? low === BELLY ? 'belly_down' : 'on_knees' : l.name, low ?? move, l.t, move === l.x.m ? l.seconds : Infinity, goes ? b.phase < 0.5 ? 0 : 1 : l.side); q.body.way = l.way; const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest; else if (l.name === 'land_hard' && b.since('pound') < l.t + 1.5 * STEP) q.body.clip = 'pound_land'
+    show(q.body, gone ? 'dead' : c.parent ? 'carried' : low ? low === BELLY ? 'belly_down' : 'on_knees' : l.name, low ?? move, l.t, move === l.x.m ? l.seconds : Infinity, goes ? b.phase < 0.5 ? 0 : 1 : l.side, move === l.x.m ? l.stretch : 1); q.body.way = l.way; const rest = (c as any).rest as string | undefined; if (l.name === 'go' && !q.going && !gone && !c.parent && rest !== 'idle') q.body.clip = rest; else if (l.name === 'land_hard' && b.since('pound') < l.t + 1.5 * STEP) q.body.clip = 'pound_land'
     if (b.busy) show(q.job = q.hands, b.job.name, b.job.x.m, b.job.t, b.job.seconds, b.job.side); else if (c.blocking) show(q.job = q.hands, 'guard', GUARD, this.guard += STEP, Infinity, 0); else { this.guard = 0; q.job = undefined }
     this.floor(q, on, s); const due = !gone && b.due > 0, L = q.on === 'air' && !c.skills.state && !gone && !due ? b.around.landing() : null; if (L) { q.landing = q.end; q.end.t = L.t; q.end.y = L.at.y; q.end.speed = L.speed } else if (due) { q.landing = q.end; q.end.t = b.due; q.end.y = b.brim; q.end.speed = 0 } else if (l.name === 'climb_out' && !gone) { q.landing = q.end; q.end.t = Math.max(0, b.span - l.t); q.end.y = b.to.y; q.end.speed = 0 } else q.landing = null
     for (const k of LIMBS) q.holds[k] = b.holds[k] ?? b.load?.holds[k as 'handL'] ?? null; q.load = b.load; q.seat = b.seat
+    q.pickup = b.work?.pickup ? b.work.e : undefined
+    q.part = b.work?.part ?? (q.part && q.part.until >= q.tick ? q.part : undefined)
+    // No grip yet. He can still change his mind in the air and lower the hands again.
+    if (q.on === 'air' && (l.name === 'jump' || l.name === 'fall' || l.name === 'air_jump') && this.lists.on.world.air.includes(this.find('high_bar')!)) {
+      q.overhead += clamp(+barAhead(b) - q.overhead, -5 * STEP, 7 * STEP)
+    } else q.overhead = 0
     // His eyes are on what his hands do.
-    if (b.work?.spot && !q.look && !gone) { const at = b.around.placeOf(b.work.spot.left); q.look = q.eyes; copy(q.eyes, at) }
+    if (b.work?.spot && !q.look && !gone) {
+      const { left } = b.work.spot
+      if ((!b.work.onWall || b.work.out >= 0) && (!left.taken || b.work.limbs.length)) { q.look = q.eyes; copy(q.eyes, left.taken ?? b.around.placeOf(left)) }
+    }
+    if (q.body.move.look.stance === 'clamber') {
+      const { from, grasp: { edge } } = b
+      q.ledge = q.lip; q.lip.rise = b.brim - from.y; q.lip.gap = Math.hypot(edge.x - from.x, edge.z - from.z)
+    } else q.ledge = undefined
+    if (q.on === 'water' && b.flows && b.ways.dives && b.sea.depth > 0) {
+      // The surface may overhang the face below. Check the height of a reaching hand,
+      // where the rule that keeps the swimmer's middle out of the wall cannot see it.
+      const { pos, h, sea } = b, y = Math.min(sea.top - 0.06, pos.y + 0.38 * h), far = 1.1 * h
+      const wall = b.around.cast(pos.x, y, pos.z, Math.sin(b.yaw), 0, Math.cos(b.yaw), far)
+      const room = wall && Math.abs(wall.normal.y) < 0.38 ? wall.timeOfImpact : far, was = q.water?.room
+      q.water = q.pool; q.pool.bed = sea.top - sea.depth; q.pool.depth = sea.depth
+      q.pool.room = q.still || was === undefined ? room : clamp(room, was - 0.09 * h, was + 0.07 * h)
+    } else q.water = undefined
     q.wet = on ? b.sunk : 0; const w = m.gust; q.wind.x = on ? w.x : 0; q.wind.z = on ? w.z : 0; if (on && (w.x || w.z)) { q.vel.x += w.x; q.vel.z += w.z; q.asked = Math.min(q.asked, Math.hypot(q.vel.x, q.vel.z) + 0.5) }
   }
   private guard = 0

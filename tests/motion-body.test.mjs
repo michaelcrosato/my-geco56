@@ -106,6 +106,80 @@ test('where a hand is by the rules alone is the same whoever draws him and how o
   assert.ok(runs.none.length > 500 && new Set(runs.none).size > 400); for (const k of ['60', '144']) { const i = runs[k].findIndex((x, i) => x !== runs.none[i]); assert.equal(i, -1, `${k}: step ${i >> 2} has ${runs[k][i]} for ${runs.none[i]}`) }
 })
 
+test('the head comes round with the shoulders through a blow, a narrow passage, a change of climbing direction and a half-turn', async () => {
+  const { s } = await yard('squeeze'), { g } = s, h = g.player.entity, Y = g.state.yard
+  const head = h._look.body.bones[5], a = h.quat.clone(), b = a.clone()
+  for (const [id, move] of [['squeeze', 'squeeze'], ['cliff', 'climb'], ['drill', 'stagger'], ['lower', 'let_go']]) {
+    Y.begin(Y.start(id)); await s.run(0.4)
+    let done = false, met = false, most = 0
+    Y.show(id).then(() => { done = true })
+    for (let i = 0; !done && i < 600; i++) {
+      await s.tick(1); s.frame(1 / 60, 0)
+      if (h.motion.name === move) met = true
+      head.getWorldQuaternion(b)
+      if (i > 1) most = Math.max(most, a.angleTo(b))
+      a.copy(b)
+    }
+    assert.ok(done && met && most < 0.8, `${id}, head turned ${(most * 180 / Math.PI).toFixed(1)} degrees in one picture`)
+  }
+  assert.deepEqual(s.errors(true), []); await s.close()
+})
+
+test('hands and knees stay continuous approaching a crate or latch, even on a redraw during a turn', async () => {
+  const { s } = await yard('carry'), { g } = s, h = g.player.entity, Y = g.state.yard
+  const bones = h._look.body.bones, at = h.pos.clone(), hip = at.clone()
+  for (const id of ['carry', 'locked', 'lower']) {
+    Y.begin(Y.start(id)); await s.run(0.4)
+    const joints = id === 'lower' ? [] : [8, 9, 12, 13, 15, 19], last = joints.map(() => at.clone())
+    let done = false, turned = 0, carried = 0, t = 0
+    Y.show(id).then(() => { done = true })
+    for (let i = 0; !done && i < 1440; i++) {
+      t += 60 / 144
+      if (t >= 1 - 1e-6) { await s.tick(1); t = Math.max(0, t - 1) }
+      s.frame(1 / 144, t)
+      bones[0].getWorldPosition(hip)
+      for (const [j, bone] of joints.entries()) {
+        bones[bone].getWorldPosition(at).sub(hip)
+        if (i) assert.ok(at.distanceTo(last[j]) < 0.16, `${id} joint ${bone} jumped ${Math.round(at.distanceTo(last[j]) * 100)} cm at frame ${i}`)
+        last[j].copy(at)
+      }
+      const e = h.cues.now.load?.e._ob, pose = h.pivot.quaternion.clone()
+      if (Math.abs(pose.y) > 0.3) turned++
+      if (!e && Math.abs(pose.y) <= 0.3) continue
+      const from = e?.position.clone(), turn = e?.quaternion.clone()
+      s.frame(0.001, t)
+      assert.ok(pose.equals(h.pivot.quaternion), `${id} changed heading on redraw of frame ${i}`)
+      if (e) {
+        carried++
+        assert.ok(e.position.equals(from) && e.quaternion.equals(turn), `${id} moved the load on redraw of frame ${i}`)
+      }
+    }
+    assert.ok(done && (id === 'carry' ? carried > 200 : id === 'locked' || turned > 0))
+  }
+  assert.deepEqual(s.errors(true), [])
+  await s.close()
+})
+
+test('the same roll clears the floor by the same amount whichever member of a skeleton family was made first', async () => {
+  const measure = async (names) => {
+    const s = await bare(`g.plane({ size: 200 }); g.state.all = ${JSON.stringify(names)}.map((name, i) => g.character(name, { pos: [5 * i, 0], skills: true }))`, { config: "assets: ['roll']", tool: { quality: 'high' } })
+    await s.run(0.2)
+    const heights = {}
+    for (const h of s.g.state.all) {
+      const L = h._look, T = L.clips.get('roll'), p = L.pose
+      heights[h.modelName] = [0.28, 0.32, 0.35, 0.37, 0.4, 0.46, 0.52].map((t) => {
+        L.record(T, t); const y = p.P[1]; L.clear(p, L.at)
+        return Math.round(1e4 * (p.P[1] - y))
+      })
+    }
+    assert.deepEqual(s.errors(), []); await s.close()
+    return heights
+  }
+  const models = ['adventurer_f', 'toy_knight', 'goblin', 'knight_m', 'toon_teddy_hiphop'], first = await measure(models)
+  assert.deepEqual(await measure(models.reverse()), first)
+  assert.ok(Math.max(...first.toy_knight) > 8000 && Math.max(...first.adventurer_f) < 1500)
+})
+
 test('poses by hand fit a woman, a goblin and a knight: hands and feet are where they say, soles over the ground, elbows and knees bent their own way, and the mirror turns left into right', async () => {
   const s = await lawn(), { B, STANCES, Posture, strike, Note } = globalThis.__body, other = (i) => i < 6 ? i : i < 10 ? i + 4 : i < 14 ? i - 4 : i < 18 ? i + 4 : i - 4
   for (const h of s.all) for (const name in STANCES) for (const beat of name === 'pound' ? ['turn', 'drop'] : ['']) for (const u of [0, 0.4, 1]) {

@@ -27,11 +27,16 @@ export const low: MoveSet = {
     },
     begin: (b: Body) => { b.along.copy(_a); b.thin(b.span / 2 - 0.03); if (!b.e.strafe) b.yaw = yawOf(_a.x, _a.z) + (b.phase < 0.5 ? -1 : 1) * Math.PI / 2; b.grip = undefined; b.mark = 0 },
     step: (b: Body) => {
-      const { along: d, vel: v, pos: p, pad } = b, y = p.y + 0.55 * b.h, x = d.z, z = -d.x, L = b.around.cast(p.x, y, p.z, x, 0, z, 0.9), l = L?.timeOfImpact ?? 9; if (L) { b.out.set(L.normal.x, 0, L.normal.z).normalize(); b.host = b.around.owner(L) } const R = b.around.cast(p.x, y, p.z, -x, 0, -z, 0.9), r = R?.timeOfImpact ?? 9, wide = l + r, a = (pad.way.x * d.x + pad.way.z * d.z) * pad.push, on = Math.abs(a) > 0.15 ? a * b.n.pace * b.e.speed / 5.5 : 0
+      const { along: d, vel: v, pos: p, pad } = b, y = p.y + 0.55 * b.h, x = d.z, z = -d.x, L = b.around.cast(p.x, y, p.z, x, 0, z, 0.9), l = L?.timeOfImpact ?? 9; if (L) b.out.set(L.normal.x, 0, L.normal.z).normalize(); const R = b.around.cast(p.x, y, p.z, -x, 0, -z, 0.9), r = R?.timeOfImpact ?? 9, wide = l + r, a = (pad.way.x * d.x + pad.way.z * d.z) * pad.push, on = Math.abs(a) > 0.15 ? a * b.n.pace * b.e.speed / 5.5 : 0
       // Room for his shoulders again: he turns into the way he goes. Else he follows the wall, in the middle of the gap.
       if (wide > 2 * b.broad + 0.02 && (b.mark /* he has been in there */ || on <= 0 || b.t > 0.8) && b.around.wide(b.broad)) { if (on && !b.e.strafe) b.yaw = yawOf(d.x * on, d.z * on); return 'go' }
       if (wide < 2 * b.broad + 0.3) { b.mark = 1; b.thin(wide / 2 - 0.03); const s = Math.sign(-b.out.z * d.x + b.out.x * d.z) || 1; d.x += (-b.out.z * s - d.x) * 0.2; d.z += (b.out.x * s - d.z) * 0.2; d.normalize() } const c = wide < 9 ? (l - r) / 2 : b.mark ? 0 : (b.to.x - p.x) * x + (b.to.z - p.z) * z
-      v.x = d.x * on + x * c * 9; v.z = d.z * on + z * c * 9; b.shift(); feels(b, wide < 9 ? (Math.sin(b.yaw) * x + Math.cos(b.yaw) * z > 0 ? l : r) - Math.abs(c) : 0.3, 0.7, 0.13)
+      v.x = d.x * on + x * c * 9; v.z = d.z * on + z * c * 9; b.shift()
+      // Reach towards the wall in front of the chest, even before both sides of the gap are within reach.
+      const left = Math.sin(b.yaw) * x + Math.cos(b.yaw) * z > 0, wall = left ? L : R, face = _a.set(wall?.normal.x ?? 0, 0, wall?.normal.z ?? 0)
+      if (face.lengthSq() < 0.01) face.set(left ? -x : x, 0, left ? -z : z)
+      b.host = wall ? b.around.owner(wall) : undefined
+      feels(b, wide < 9 ? (left ? l : r) - Math.abs(c) : 0.3, 0.7, 0.13, face.normalize())
     },
     look: { face: 'effort', stance: 'squeeze', palm: 'flat', feet: 'free', join: 0.22 } },
   // With his back to the wall along a ledge on which nobody can walk. Pull away from the wall and he steps off it.
@@ -49,9 +54,9 @@ const _a = new Vector3()
 /** How far the stick points away from a wall: 1 is straight away. */
 const off = (b: Body, out: V3) => (b.pad.way.x * out.x + b.pad.way.z * out.z) * b.pad.push
 /** Both palms lie on the wall that is so far off, and go along with him: so high, in heights of his, and so many metres out from his shoulders. */
-function feels(b: Body, gap: number, high: number, out: number) {
+function feels(b: Body, gap: number, high: number, out: number, face = b.out) {
   let g = b.grip; if (!g || g.host !== b.host || g.kind !== 'plane') b.grip = g = { host: b.host, kind: 'plane', palm: 'flat', at: { x: 0, y: 0, z: 0 }, out: { x: 0, y: 0, z: 0 } }
-  g.at.x = gap; g.at.y = high * b.h; g.at.z = out; wayOn(b.host, b.out, g.out); if (b.holds.handL?.grip !== g) b.hold('hands', g, 0.22)
+  g.at.x = gap; g.at.y = high * b.h; g.at.z = out; wayOn(b.host, face, g.out); if (b.holds.handL?.grip !== g) b.hold('hands', g, 0.22)
 }
 /** Out of a slide on into a long jump: what a jump is there for whoever has no tricks, and where today's numbers rule. */
 export const LEAP: HeroMove = { of: 'slide', like: 'jump', say: text`[jump] while he slides.`, starts: { jump: 'ground' }, tap: true, air: 1, when: (b: Body) => b.body.name !== 'slide' ? 'he does not slide' : b.around.low() ? 'there is something above him' : undefined,

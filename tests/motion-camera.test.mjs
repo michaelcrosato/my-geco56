@@ -85,6 +85,25 @@ test('in narrow places it stays with him: over the top out of a corner, round on
   } assert.deepEqual(bad, [])
 })
 
+test('on a quick screen a descending gate, shelf or open lid never throws the eye through the character', async () => {
+  for (const id of ['gate', 'shelf', 'chest', 'bank']) {
+    const { s } = await yard(id), { g } = s, h = g.player.entity, cam = g.player.camera.three
+    let late = 0, done = false, prior, fastest = 0, near = Infinity
+    g.state.yard.show(id).then(() => { done = true })
+    for (let i = 0; !done && i < 144 * 10; i++) {
+      late += 60 / 144
+      while (late >= 1 - 1e-8) { await s.tick(1); late = Math.max(0, late - 1) }
+      s.frame(1 / 144, late); cam.updateMatrixWorld()
+      const at = h.drawnAt.clone(); at.y += 0.55 * h.height * h.cues.now.tall
+      if (prior) fastest = Math.max(fastest, prior.distanceTo(cam.position) * 144)
+      prior = cam.position.clone(); near = Math.min(near, prior.distanceTo(at)); at.project(cam)
+      assert.ok(h.model.visible && Math.abs(at.x) < 1 && Math.abs(at.y) < 1 && at.z < 1, `${id} lost him at frame ${i}`)
+    }
+    assert.ok(done && near > 1.1 && fastest < 35, `${id}, nearest ${near.toFixed(2)} m, fastest ${fastest.toFixed(1)} m/s`)
+    await fine(s)
+  }
+})
+
 /** The moves one after another, without a hop of less than a quarter of a second over the crest of a hill: whether he leaves the ground there hangs on a hand's breadth of his way, and so does whether he lands on the raft or scrambles over its edge. */
 const movesOf = (F) => { const l = []; for (const { move } of F) l.at(-1)?.[0] === move ? l.at(-1)[1]++ : l.push([move, 1]); return l.filter(([m, n]) => m !== 'scramble' && (m !== 'fall' || n >= 15)).map(([m]) => m).filter((m, i, k) => m !== k[i - 1]).join(' ') }
 /** The stations that the camera was made with. At all others, between walls and at what he uses, it may come closer and go quicker. */

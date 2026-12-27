@@ -77,7 +77,9 @@ export class Body implements Moving {
   get yaw() { return this.e.yaw } set yaw(v: number) { this.e.yaw = v }
   get h() { return this.e.height } get r() { return this.e.radius }
   /** How high his shoulders are, in metres, as far as rules know: toys have them at half their height. */ get shoulder() { return this.e._reach * this.h - this.arm }
-  /** From there to the middle of a palm that is stretched out: short for toys. */ get arm() { return (this.e._reach > 0.9 ? 0.365 : 0.225) * this.h }
+  /** @internal A low shoulder and short reach relative to the full height, as on the toy rigs. */
+  get shortArms() { return this.e._reach <= 0.9 }
+  /** From there to the middle of a palm that is stretched out: short for toys. */ get arm() { return (this.shortArms ? 0.225 : 0.365) * this.h }
   get on(): Stance { const s = stanceOf(this.body.x.m); return s === 'ground' || s === 'air' ? this.m.grounded ? 'ground' : 'air' : s }
   /** What mud, haste and cold leave of his speed. */ private get share() { return this.e.pace * this.e._slow }
   get walk() { return this.e.walkSpeed * this.share } get run() { return this.e.speed * this.share } get sprint() { return this.e.sprintSpeed * this.share }
@@ -90,7 +92,7 @@ export class Body implements Moving {
   at(beat: string) { return this.now.struck && this.now.beat === beat }
   /** The step on which a move began and ended the last time, and on which he last stood or held on to something. */ private readonly begun = new Map<string, number>(); private readonly ended = new Map<string, number>(); touched = 0
   since(move: string) { return this.body.name === move || this.job.name === move ? 0 : (this.e.g.clock.tick - (this.ended.get(move) ?? NEVER)) * STEP }
-  once() { return (this.begun.get((this.asking ?? this.now.x).name) ?? NEVER) < this.touched }
+  once(name = (this.asking ?? this.now.x).name) { return (this.begun.get(name) ?? NEVER) < this.touched }
   noted(name: string, end: boolean) { (end ? this.ended : this.begun).set(name, this.e.g.clock.tick) }
 
   // ---- how he is steered on this step ----
@@ -123,7 +125,7 @@ export class Body implements Moving {
 
   /** What a move has found when it was asked, for its begin: never look for a thing twice. */ found?: unknown
   /** What hero.do was given with the move that he makes: the bench to sit on. */ target?: Entity
-  /** Where he sits or lies, seen from the place of his feet: see Cue.seat; yaw: the way he looks there, in the world. */ readonly seat = { up: 0.5, back: 0.24, aside: 0, lies: 0.24, turn: 0, yaw: 0 }
+  /** Where he sits or lies, seen from the place of his feet: see Cue.seat; yaw: the way he looks there, in the world. */ readonly seat = { up: 0.5, back: 0.24, aside: 0, lies: 0.24, turn: 0, yaw: 0, edge: 0.2, floor: 0.41, rise: 0, pillow: 0 }
   /** What his hands work on, and what they carry. */ work?: Work; load?: Load
   /** Where he goes by himself while the stick rests: the last steps to a thing that he uses. Which way he looks there, and for how many seconds he tries. */ lead?: { x: number; z: number; yaw: number; t: number; /** He goes there though the stick is still pushed, as long as that does not point away. */ sure?: boolean; /** The place moves with this, which was there on the step before. */ on?: Entity; was?: V3 }
 

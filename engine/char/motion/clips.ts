@@ -165,8 +165,10 @@ export class Repertoire {
     const { moves } = this.c.opts, m = this.known[+mirrored]; if (moves !== this.by) { this.by = moves; for (const k of this.known) k.clear() }
     let t = m.get(name); if (t === undefined) m.set(name, t = this.seek(name, mirrored)); return t
   }
+  /** An explicit choice, before looking for the nearest name the family knows. */
+  choice(name: string) { return this.c.opts.moves?.[name] ?? this.c.g.assets.meta('model', this.c.modelName)?.instead?.[name] }
   private seek(name: string, mirrored: boolean) {
-    const { c, tables } = this, near = [this.by?.[name] ?? c.g.assets.meta('model', c.modelName)?.instead?.[name] ?? name]
+    const { c, tables } = this, near = [this.choice(name) ?? name]
     for (const n of near) { const t = tables.get(n, mirrored); if (t) return t; for (const m of INSTEAD[n] ?? []) if (!near.includes(m)) near.push(m) } // then what comes closest to those
     const own = c._clip(name); return own && tables.get(own.name, mirrored) // what a model brings along goes by names of its own
   }

@@ -39,6 +39,7 @@ const SAYS: readonly (readonly [RegExp, How | 'open'])[] = [
   [/\b(cook|stir|work|repair|fix|mend|build|forge|brew|craft|mix|clean|wash|search|dig|chop|mine|plant|water|heal|help|free|untie|tie|cut|saw|light|kindle|relight|burn|charge)\b/, 'work'],
 ]
 /** Parts of a model by the names that they have, for each way of working it, and the way they speak for by themselves. */
+const CORD = /cord|rope|chain/
 const PARTS: Partial<Record<How, RegExp>> = { valve: /wheel|valve|tap/, crank: /crank/, pump: /pump/, button: /button|knob|cap/, chest: /^lid|cover|hatch|trapdoor/, drawer: /drawer|tray/, door: /^door|leaf|gate/, gate: /gate|grate|shutter|portcullis/, cord: /cord|rope|chain|bell/, key: /key|lock/, lever: /lever|arm|handle|stick|switch/ }
 /** Where such a part has another name, it is one of these. */
 const ALSO: Partial<Record<How, RegExp>> = { valve: PARTS.lever, crank: /wheel|handle|arm/, pump: PARTS.lever, button: PARTS.lever, chest: /door|top/, drawer: /door|lid/, door: /lid/, cord: PARTS.lever, lever: /crank|pump/ }
@@ -60,7 +61,7 @@ function shapeOf(e: Entity): Shape {
 /** How big it is, in metres and its own axes, seen from its origin. */
 export const boxOf = (e: Entity): Box3 => shapeOf(e).box
 /** Where one sits or lies on a thing, as it was made: the middle of its seat, how big that is, and which way whoever sits there looks: away from its back, or 0 if it has none and every side will do. */
-export interface Seat { at: Vector3; wide: Vector3; out: Vector3 }
+export interface Seat { at: Vector3; wide: Vector3; out: Vector3; pillow?: Vector3 }
 const seats = new WeakMap<Shape, Seat>()
 export function seatOf(e: Entity): Seat {
   const s = shapeOf(e); let S = seats.get(s); if (S) return S; const { box } = s, size = box.getSize(new Vector3()), top = Math.min(0.85, size.y), flat = new Map<number, { a: number; x: number; z: number; y: number; box: Box3 }>(), high: Vector3[] = [], p = e instanceof Prop ? e : undefined, a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3()
@@ -71,7 +72,20 @@ export function seatOf(e: Entity): Seat {
   let best: { a: number; x: number; z: number; y: number; box: Box3 } | undefined; for (const f of flat.values()) if (!best || f.a > best.a * 1.15) best = f
   const at = best ? new Vector3(best.x / best.a, best.y / best.a, best.z / best.a) : box.getCenter(new Vector3()).setY(box.min.y + top), wide = (best?.box ?? box).getSize(new Vector3()), back = new Vector3(); let k = 0; for (const v of high) if (v.y > at.y + 0.2) { back.add(v); k++ }
   const out = new Vector3(); if (k > 5) { back.divideScalar(k).sub(at); if (Math.abs(back.x) / wide.x > 0.22 || Math.abs(back.z) / wide.z > 0.22) { if (Math.abs(back.x) / wide.x > Math.abs(back.z) / wide.z) out.x = -Math.sign(back.x); else out.z = -Math.sign(back.z) } }
-  seats.set(s, S = { at, wide, out }); return S
+  // A pillow has a small, nearly level patch above one end of the
+  // mattress. A high back or a rail running the length of it does not count.
+  let pillow: Vector3 | undefined, area = 0
+  const along = wide.x > wide.z ? 'x' : 'z'
+  if (best) for (const f of flat.values()) {
+    if (f.a < best.a * 0.025 || f.a < area) continue
+    const rise = f.y / f.a - at.y
+    if (rise < 0.045 || rise > 0.215) continue
+    const delta = new Vector3(f.x / f.a - at.x, rise, f.z / f.a - at.z)
+    const d = Math.abs(delta[along])
+    if (d < 0.21 * wide[along] || d > 0.47 * wide[along] || f.box.max[along] - f.box.min[along] > 0.4 * wide[along]) continue
+    pillow = delta; area = f.a
+  }
+  seats.set(s, S = { at, wide, out, pillow }); return S
 }
 /** The far end of a part: the middle of what lies there. */
 function tipOf(o: Object3D, back: Matrix4) {
@@ -82,7 +96,7 @@ function tipOf(o: Object3D, back: Matrix4) {
 export function clearOf(e: Entity, at: V3, way: V3, wide: number): number {
   const { min, max } = shapeOf(e).core; let far = Infinity; for (const k of ['x', 'z'] as const) { const a = min[k] - wide, b = max[k] + wide; if (at[k] <= a || at[k] >= b) return 0; if (Math.abs(way[k]) > 1e-3) far = Math.min(far, ((way[k] > 0 ? b : a) - at[k]) / way[k]) } return isFinite(far) ? far : 0
 }
-const pieceFor = (s: Shape, how: How): string | undefined => { for (const r of [PARTS[how], ALSO[how]]) if (r) for (const n of s.pieces.keys()) if (r.test(n.toLowerCase())) return n; return undefined }
+const pieceFor = (s: Shape, how: How): string | undefined => { for (const r of [how === 'cord' && CORD, PARTS[how], ALSO[how]]) if (r) for (const n of s.pieces.keys()) if (r.test(n.toLowerCase())) return n; return undefined }
 
 /** How a thing is worked, if the game does not say: by the words on its prompt, else by what it is called, else by the parts it has. */
 export function guess(e: Entity, label = ''): How {
@@ -106,7 +120,7 @@ export class RimKnob extends PartKnob {
   /** The place on it at an angle, lifted off it by so much, for a wheel that is there. z points out of the wheel, x runs along its rim. */
   rim(at: Matrix4, angle: number, lift: number, to: Matrix4): number[] {
     const { n, up, left } = this.sides(at), c = Math.cos(angle), s = Math.sin(angle), spoke = _e.copy(up).multiplyScalar(c).addScaledVector(left, s), rim = _f.copy(left).multiplyScalar(c).addScaledVector(up, -s), far = this.r * _s.setFromMatrixColumn(at, 0).length() + lift * 0.4
-    return to.makeBasis(rim, _g.crossVectors(n, rim), n).setPosition(_a.copy(this.hub).applyMatrix4(at).addScaledVector(spoke, far).addScaledVector(n, 0.02 + lift)).elements
+    return to.makeBasis(rim, _g.crossVectors(n, rim), n).setPosition(_a.copy(this.hub).applyMatrix4(at).addScaledVector(spoke, far).addScaledVector(n, 0.01 + lift)).elements
   }
   /** Out of it, up and left as he sees it in the world: so that is where the hand lies however the wheel is turned. */
   sides(at: Matrix4) { const n = _b.copy(this.out).transformDirection(at), up = _c.set(0, 1, 0).addScaledVector(n, -n.y); if (up.lengthSq() < 0.01) up.set(0, 0, 1).addScaledVector(n, -n.z); up.normalize(); return { n, up, left: _d.crossVectors(n, up) } }
@@ -128,15 +142,26 @@ const grip = (host: Grip['host'], palm: Grip['palm'], at: Vector3, out: Vector3,
 /** The axis along which a box is thinnest, and the ends of it. */
 const thin = (b: Box3) => { const s = b.getSize(_s); return s.x < s.y && s.x < s.z ? 'x' : s.z <= s.y ? 'z' : 'y' }
 /**
- * Finds where his hands go. him: the place of his shoulders, seen from the thing in its own axes, in metres; feet: how high it is on; tall: how high his shoulders are over that. mark: the place that the game names. least: how low over his feet he can heave at something.
+ * Finds where his hands go. him: the place of his shoulders, seen from the thing in its own axes, in metres; feet: how high it is on; tall: how high his shoulders are over that. mark: the place that the game names. short: arms are short relative to the whole figure.
  */
-export function spotOn(e: Entity, how: How, him: Vector3, feet: number, tall: number, mark?: readonly number[], least = 0.2 * tall): Spot {
+export function spotOn(e: Entity, how: How, him: Vector3, feet: number, tall: number, mark?: readonly number[], short = false): Spot {
+  const least = (short ? 0.55 : 0.2) * tall
   const s = shapeOf(e), { box } = s, name = mark ? undefined : pieceFor(s, how), piece = name !== undefined ? s.pieces.get(name)! : undefined, part = piece && new PartKnob(e, name!, piece.rest), size = box.getSize(new Vector3()), mid = box.getCenter(new Vector3()), high = feet + 0.8 * tall
   const side = () => { const d = new Vector3(him.x - mid.x, 0, him.z - mid.z); return Math.abs(d.x) / Math.max(0.1, size.x) > Math.abs(d.z) / Math.max(0.1, size.z) ? new Vector3(Math.sign(d.x) || 1, 0, 0) : new Vector3(0, 0, Math.sign(d.z) || 1) }
   /** Which way he is, seen from the part, and that along one of its own axes. */
   const own = piece && new Matrix4().copy(piece.rest).invert(), seen = own && him.clone().applyMatrix4(own), one = (g: Grip, more: Partial<Spot> = {}): Spot => ({ left: g, right: g, both: false, part, ...more })
   if (e.actor) { const c = e as Character, y = (c.alive ? 0.76 : 0.16) * (c.height ?? 1.7), d = new Vector3(him.x, 0, him.z).normalize(); return one(grip(e, 'flat', d.clone().multiplyScalar(0.55 * (c.radius ?? 0.3)).setY(y), d)) }
   if (mark) { const at = new Vector3(mark[0], mark[1], mark[2]), out = him.clone().sub(at).setY(0).normalize(); return one(grip(e, how === 'lever' || how === 'crank' || how === 'pump' || how === 'cord' ? 'bar' : 'flat', at, out, UP)) }
+  if (piece && how === 'cord' && CORD.test(name!.toLowerCase())) {
+    const { min, max } = piece.box, y = new Vector3().setFromMatrixColumn(piece.rest, 1).y
+    if (y > 0 && (max.y - min.y) * y > 0.24) {
+      // A hanging rope can be taken anywhere along its length, just above his shoulder.
+      const at = piece.box.getCenter(new Vector3()), reach = feet + 1.16 * tall
+      at.y = Math.max(min.y + 0.1 / y, Math.min(max.y - 0.1 / y, (reach - piece.rest.elements[13]) / y))
+      const out = seen!.clone().sub(at).setY(0).normalize()
+      return one(grip(part, 'bar', at, out, UP), { slides: true, axis: UP, by: -0.24 })
+    }
+  }
   if (piece && (how === 'lever' || how === 'crank' || how === 'pump' || how === 'cord')) {
     // Round the end of it, with the thumb towards its tip. It goes down, or if it stands upright towards him.
     const stick = piece.tip.clone(), long = stick.length() || 0.1, way = stick.clone().normalize(), at = way.clone().multiplyScalar(0.94 * long), from = seen!.clone().sub(at), out = from.addScaledVector(way, -from.dot(way)).normalize(), tip = way.clone().transformDirection(piece.rest), flat = side(), down = how === 'crank' ? flat : Math.abs(tip.y) > 0.75 ? new Vector3().crossVectors(tip, flat) : new Vector3().crossVectors(tip, UP).negate()
@@ -146,14 +171,39 @@ export function spotOn(e: Entity, how: How, him: Vector3, feet: number, tall: nu
     } return one(grip(part, 'bar', at, out, way), { axis: down.normalize(), by: Math.min(1, 0.42 / (long * new Vector3().setFromMatrixColumn(piece.rest, 0).length())) })
   }
   if (how === 'valve') {
-    const b = piece?.box ?? box, a = piece ? thin(b) : undefined, hub = b.getCenter(new Vector3()), out = piece ? new Vector3().setComponent('xyz'.indexOf(a!), 1) : side(), w = b.getSize(new Vector3()); if (out.dot((seen ?? him).clone().sub(hub)) < 0) out.negate(); if (!piece) hub.addScaledVector(out, 0.5 * Math.abs(out.dot(w)))
-    const r = 0.5 * Math.min(...(['x', 'y', 'z'] as const).filter((k) => Math.abs(out[k]) < 0.5).map((k) => w[k])) * (piece ? 0.95 : 0.8), rest = piece?.rest ?? new Matrix4(), rim = (home: number) => new RimKnob(e, name ?? '', rest, hub, out, r, home), L = rim(1.05), R = rim(-1.05); L.mate = R; R.mate = L; const Z = new Vector3(0, 0, 1), X = new Vector3(1, 0, 0), O = new Vector3()
-    return { left: grip(L, 'bar', O, Z, X), right: grip(R, 'bar', O, Z, X), both: r * new Vector3().setFromMatrixColumn(rest, 0).length() > 0.09, part, axis: out.clone().transformDirection(rest), by: -Math.PI * 2 }
+    const b = piece?.box ?? box, a = piece ? thin(b) : undefined, w = b.getSize(new Vector3())
+    const hub = b.getCenter(new Vector3()), out = a ? new Vector3().setComponent('xyz'.indexOf(a), 1) : side()
+    if (out.dot((seen ?? him).clone().sub(hub)) < 0) out.negate()
+    // A long axle can put the centre of the bounding box behind the rim.
+    // Use the plane through the pivot, limited to the part itself.
+    if (a) hub[a] = Math.min(b.max[a], Math.max(b.min[a], 0))
+    else hub.addScaledVector(out, 0.5 * Math.abs(out.dot(w)))
+    const diameter = Math.min(...(['x', 'y', 'z'] as const).filter((k) => Math.abs(out[k]) < 0.5).map((k) => w[k]))
+    const r = 0.5 * diameter * (piece ? 0.91 : 0.8), rest = piece?.rest ?? new Matrix4()
+    const metres = r * new Vector3().setFromMatrixColumn(rest, 0).length()
+    // Reach for the lower half of a wheel whose hub is above the shoulders.
+    const rise = hub.clone().applyMatrix4(rest).y - feet - tall
+    const home = Math.max(1.05, Math.min(2, 1.45 + 0.7 * rise / Math.max(0.1, metres)))
+    const rim = (angle: number) => new RimKnob(e, name ?? '', rest, hub, out, r, angle)
+    const L = rim(home), R = rim(-home)
+    L.mate = R; R.mate = L
+    const Z = new Vector3(0, 0, 1), X = new Vector3(1, 0, 0), O = new Vector3()
+    return { left: grip(L, 'bar', O, Z, X), right: grip(R, 'bar', O, Z, X), both: metres > 0.09, part, axis: out.clone().transformDirection(rest), by: -Math.PI * 2 }
   }
   if (piece && how === 'chest') {
-    // The edge across from the hinge, one hand near each corner.
-    const b = piece.box, w = b.getSize(new Vector3()), far = Math.abs(b.max.z) > Math.abs(b.min.z) ? 1 : -1, z = far > 0 ? b.max.z : b.min.z, x = Math.min(0.24, 0.32 * w.x), y = b.min.y + 0.35 * w.y, at = (k: number) => grip(part, 'hook', new Vector3(b.min.x + w.x / 2 + k * x, y, z), new Vector3(0, -0.5, far), new Vector3(1, 0, 0)), left = seen!.z * far > 0 ? 1 : -1 // whoever stands before it has +x on his right
-    return { left: at(-far * left), right: at(far * left), both: w.x > 0.3, part, axis: new Vector3(1, 0, 0).transformDirection(piece.rest), by: -1.7 * far }
+    // The hinge lies at one end of the lid's depth, halfway along its width.
+    const b = piece.box, w = b.getSize(new Vector3()), c = b.getCenter(new Vector3())
+    const depth = Math.abs(c.x) * w.z > Math.abs(c.z) * w.x + 1e-6 ? 'x' : 'z'
+    const across = depth === 'z' ? 'x' : 'z', far = b.max[depth] > -b.min[depth] ? 1 : -1
+    const side = depth === 'x' ? 1 : -1, left = side * (seen![depth] * far > 0 ? far : -far)
+    const span = Math.min(0.18, 0.32 * w[across]), axis = new Vector3().setComponent(across === 'x' ? 0 : 2, 1)
+    const at = (i: number) => {
+      const p = c.clone(), out = new Vector3(0, -0.5, 0)
+      p[across] += i * span; p[depth] = far > 0 ? b.max[depth] : b.min[depth]; p.y = b.min.y + 0.35 * w.y
+      out[depth] = far
+      return grip(part, 'hook', p, out, axis)
+    }
+    return { left: at(left), right: at(-left), both: w[across] > 0.3, part, axis: axis.clone().transformDirection(piece.rest), by: 1.7 * side * far }
   }
   if (how === 'gate') {
     // By its lower edge, a hand on either side of him. It goes up until he can walk through below it.
@@ -163,25 +213,45 @@ export function spotOn(e: Entity, how: How, him: Vector3, feet: number, tall: nu
     return { left: place(left), right: place(-left), both: true, part, slides: true, axis: UP, by: feet + 1.5 * tall - edge.y }
   }
   if (piece && (how === 'button' || how === 'drawer' || how === 'door' || how === 'key')) {
-    const b = piece.box, w = b.getSize(new Vector3()), c = b.getCenter(new Vector3()), a = how === 'door' || how === 'drawer' && w.x < 0.8 * w.y ? (w.x < w.z ? 'x' : 'z') : how === 'drawer' ? 'z' : thin(b), out = new Vector3().setComponent('xyz'.indexOf(a), 1); if (out.dot(seen!.clone().sub(c)) < 0) out.negate(); const at = c.clone(); at[a] = out[a] > 0 ? b.max[a] : b.min[a]
-    if (how === 'door' || how === 'drawer' && w.x < 0.8 * w.y) { const k = a === 'z' ? 'x' : 'z'; at[k] = Math.abs(b.max[k]) > Math.abs(b.min[k]) ? b.max[k] - 0.09 : b.min[k] + 0.09; at.y = Math.min(b.max.y - 0.1, Math.max(b.min.y + 0.1, high - 0.12 - new Vector3().setFromMatrixPosition(piece.rest).y)); return one(grip(part, 'bar', at, out, UP), { axis: UP, by: 1.7 * -Math.sign(at[k] * out[a]) * (a === 'z' ? 1 : -1) }) }
-    return one(grip(part, how === 'drawer' ? 'hook' : how === 'key' ? 'bar' : 'flat', at, out, how === 'button' ? undefined : new Vector3(1, 0, 0)), { slides: true, axis: out.clone().transformDirection(piece.rest), by: how === 'drawer' ? 0.34 : how === 'button' ? -Math.min(0.05, 0.5 * w[a]) : 0 })
+    const b = piece.box, w = b.getSize(new Vector3()), c = b.getCenter(new Vector3())
+    const swings = how === 'door' || how === 'drawer' && Math.max(w.x, w.z) < 0.8 * w.y
+    const a = swings || how === 'drawer' ? (w.x < w.z ? 'x' : 'z') : thin(b)
+    const out = new Vector3().setComponent('xyz'.indexOf(a), 1)
+    if (out.dot(seen!.clone().sub(c)) < 0) out.negate()
+    const at = c.clone(); at[a] = out[a] > 0 ? b.max[a] : b.min[a]
+    if (swings) { const k = a === 'z' ? 'x' : 'z'; at[k] = Math.abs(b.max[k]) > Math.abs(b.min[k]) ? b.max[k] - 0.09 : b.min[k] + 0.09; at.y = Math.min(b.max.y - 0.1, Math.max(b.min.y + 0.1, high - 0.12 - new Vector3().setFromMatrixPosition(piece.rest).y)); return one(grip(part, 'bar', at, out, UP), { axis: UP, by: 1.7 * -Math.sign(at[k] * out[a]) * (a === 'z' ? 1 : -1) }) }
+    const along = how === 'button' ? undefined : how === 'drawer' && a === 'x' ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0)
+    return one(grip(part, how === 'drawer' ? 'hook' : how === 'key' ? 'bar' : 'flat', at, out, along), { slides: true, axis: out.clone().transformDirection(piece.rest), by: how === 'drawer' ? 0.34 : how === 'button' ? -Math.min(0.05, 0.5 * w[a]) : 0 })
   }
   // The thing itself: on top of what is low, else on the side where he stands, at the height of his hands.
   const reach = how === 'knock' ? feet + tall : how === 'cord' ? feet + 1.2 * tall : high, n = side(), low = box.max.y < feet + 0.88 * tall, at = new Vector3(Math.min(box.max.x, Math.max(box.min.x, him.x)), Math.min(box.max.y - 0.03, Math.max(box.min.y + 0.03, reach)), Math.min(box.max.z, Math.max(box.min.z, him.z)))
   if (how === 'plate') return one(grip(e, 'flat', new Vector3(mid.x, box.max.y, mid.z), UP)); if (how === 'lever' || how === 'pump' || how === 'cord') return one(grip(e, 'bar', new Vector3(mid.x, Math.min(box.max.y - 0.06, reach), mid.z), n, UP))
   if (how === 'lift') {
     // By its sides, near him and under the middle, the lower the bigger it is; what is small in one hand, from below.
-    const l = new Vector3(-n.z, 0, n.x), w = Math.abs(l.dot(size)) / 2, deep = Math.abs(n.dot(size)) / 2, y = Math.max(box.min.y + Math.min(0.06, size.y / 3), box.min.y + Math.min(0.42, 0.4 * size.y)), z = Math.max(0, deep - 0.13); if (Math.max(size.x, size.y, size.z) < 0.36) return one(grip(e, 'flat', new Vector3(mid.x, box.min.y + 0.01, mid.z), UP.clone().negate()))
-    const at = (k: number) => grip(e, 'flat', new Vector3(mid.x, y, mid.z).addScaledVector(l, k * w).addScaledVector(n, z), l.clone().multiplyScalar(k)); return { left: at(1), right: at(-1), both: true }
+    if (Math.max(size.x, size.y, size.z) < 0.36) {
+      const g = grip(e, 'flat', new Vector3(mid.x, box.min.y + 0.01, mid.z), UP.clone().negate())
+      g.lift = { kind: 'one', radius: Math.max(0.02, size.y / 2 - 0.01) }
+      return one(g)
+    }
+    const l = new Vector3(-n.z, 0, n.x), w = Math.abs(l.dot(size)) / 2, deep = Math.abs(n.dot(size)) / 2
+    const y = box.min.y + Math.min(0.42, 0.4 * size.y), z = Math.max(0, deep - 0.13)
+    const at = (k: number) => {
+      const g = grip(e, 'flat', new Vector3(mid.x, y, mid.z).addScaledVector(l, k * w).addScaledVector(n, z), l.clone().multiplyScalar(k))
+      g.lift = { kind: 'box', height: size.y, half: w, inset: deep - z }
+      return g
+    }
+    return { left: at(1), right: at(-1), both: true }
   }
   if (how === 'chest' || how === 'work' || (how === 'take' || how === 'put') && Math.min(size.x, size.z) > 0.28) {
     // Both hands, side by side as he stands before it: on its rim, or on its sides if it is no wider than that.
     const l = new Vector3(n.z, 0, -n.x).negate(), w = Math.abs(l.dot(size)), small = w < 0.55, x = small ? w / 2 : 0.2, edge = new Vector3(mid.x, low ? box.max.y - (small ? Math.min(0.12, size.y / 2) : 0) : at.y, mid.z).addScaledVector(n, 0.5 * Math.abs(n.dot(size)) * (low ? 0.6 : 1)), out = (k: number) => small ? l.clone().multiplyScalar(k) : low ? UP.clone() : n.clone(); return { left: grip(e, 'flat', edge.clone().addScaledVector(l, x), out(1)), right: grip(e, 'flat', edge.clone().addScaledVector(l, -x), out(-1)), both: true }
   }
   if (low) return one(grip(e, how === 'take' ? 'loose' : 'flat', new Vector3(at.x, box.max.y - (how === 'take' ? Math.min(0.05, size.y / 2) : 0), at.z).lerp(new Vector3(mid.x, box.max.y - (how === 'take' ? Math.min(0.05, size.y / 2) : 0), mid.z), Math.max(size.x, size.z) < 0.4 ? 1 : 0.2), UP))
-  // A round trunk, a statue: where its body is, as the physics has it.
-  const world = at.clone().addScaledVector(n, 0.3).applyQuaternion(e.quat).add(e.pos); let best = 0.6; for (const c of e.actor ? [] : e.body?.colliders ?? []) { const q = c.projectPoint(world, true); if (!q || q.isInside) continue; const d = Math.hypot(q.point.x - world.x, q.point.y - world.y, q.point.z - world.z); if (d < best && d > 1e-3) { best = d; at.set(q.point.x, q.point.y, q.point.z).sub(e.pos).applyQuaternion(_q.copy(e.quat).invert()); n.copy(world).sub(q.point as Vector3).setY(0).normalize().applyQuaternion(_q) } }
+  // Catch the shaft of a small key at its lower end. Projecting from far
+  // out to one side of a solid key can pick the bow above his reach.
+  const key = short && how === 'key' && Math.max(size.x, size.z) < 0.22 && size.y < 0.4
+  if (key) at.y = Math.max(box.min.y + 0.005, at.y - 0.03)
+  const world = at.clone().addScaledVector(n, key ? 0.01 : 0.3).applyQuaternion(e.quat).add(e.pos); let best = 0.6; for (const c of e.actor ? [] : e.body?.colliders ?? []) { const q = c.projectPoint(world, true); if (!q || q.isInside) continue; const d = Math.hypot(q.point.x - world.x, q.point.y - world.y, q.point.z - world.z); if (d < best && d > 1e-3) { best = d; at.set(q.point.x, q.point.y, q.point.z).sub(e.pos).applyQuaternion(_q.copy(e.quat).invert()); n.copy(world).sub(q.point as Vector3).setY(0).normalize().applyQuaternion(_q) } }
   return one(grip(e, how === 'key' || how === 'drawer' ? 'bar' : how === 'knock' ? 'fist' : how === 'take' ? 'loose' : 'flat', at, n, how === 'key' || how === 'drawer' ? UP : undefined))
 }
 const UP = new Vector3(0, 1, 0)

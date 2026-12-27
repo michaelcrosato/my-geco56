@@ -52,14 +52,14 @@ export const lawn: Station[] = [
   station({ id: 'stairs', at: [16.5, -9], face: LEFT, from: [-6.2, 0.5], post: [-5.6, 2.9], sign: 'Stairs', moves: ['go'], say: 'Up at any speed: no step is missed.', show: 'walk 1.2, run 1.3, stop 0.4', build: stairs }),
   station({ id: 'slopes', at: [16.5, -9], face: RIGHT, from: [6.4, 0.5], post: [6.6, 3.3], sign: 'Slopes', moves: ['go'], say: 'Three ramps, each steeper than the last. Lean into them.', show: 'walk 1.2, run 1.3, stop 0.4' }),
 
-  station({ id: 'hill', at: [-29, 23], face: RIGHT, from: [14, 1.4], sign: 'The hill', moves: ['hill_slide'], say: 'Up the steps, then run at the chute.', show: 'run 2.55, right+run 0.35, right+sprint 2.2, stop 0.8',
+  station({ id: 'hill', at: [-29, 23], face: RIGHT, from: [14, 1.4], sign: 'The hill', moves: ['hill_slide'], say: 'Up the steps, then run at the chute.', show: 'run 2.88, right+run 0.35, right+sprint 2.2, stop 0.47',
     build(y) {
       const [x0, x1] = HILL.stairs.map((x) => x + 29), n = Math.round(HILL.top / SIZE.stair), tread = (x0 - x1) / n, z = 1.4, rise = HILL.top / n
       for (let i = 0; i < n; i++) y.block('stone', [x0 - (i + 0.5) * tread, (i + 1) * rise - 0.25, z], [tread + 0.04, 0.5, 2.6], { round: 0.012 })
       // A low wall on both sides, which climbs with them.
       const long = Math.hypot(x0 - x1, HILL.top), up = Math.atan2(HILL.top, x0 - x1); for (const s of [-1, 1]) y.block('rubble', [(x0 + x1) / 2, HILL.top / 2 - 0.05, z + s * 1.53], [0.46, 0.9, long + 0.3], { turn: RIGHT, tip: -up }).block('stone', [(x0 + x1) / 2 - Math.sin(up) * 0.46, HILL.top / 2 + 0.41, z + s * 1.53], [0.6, 0.12, long + 0.5], { turn: RIGHT, tip: -up, round: 0.03 })
       y.block('oak', [0, HILL.top + 0.06, SLIDE.from + 1.6 - 23], [SLIDE.wide + 0.3, 0.18, 3.3]) // where the chute begins
-      y.g.camera.hint({ at: y.to(0, 2, -11), size: [6, 9, 11], pitch: 0.52, distance: 5.8 }) // down the chute it looks after him
+      y.g.camera.hint({ at: y.to(0, 2, -9), size: [6, 9, 15], pitch: 0.65, distance: 5.6 }) // rise before the crest so the slope stays below the camera
     } }),
   station({ id: 'lip', at: [-29, 8.5], face: BACK, from: [0, 11.6], post: [-2.4, 10.6], sign: 'The lip', moves: ['hill_slide'], bell: [0, 3.7, -3.9], say: 'Come down fast and jump off the lip. High enough for the bell?', show: 'sprint 1.6, jump 0.3, until land, run 0.4, stop 0.8',
     build(y) {

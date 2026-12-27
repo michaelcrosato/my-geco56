@@ -52,11 +52,15 @@ test('every station does what it shows', async () => {
   const all = await s.eval((g) => g.state.T.ALL.map((x) => x.id)), r = {}; for (const id of all) { r[id] = await see(id); assert.ok(r[id].over && r[id].way > 5, `${id}: ${told(r[id])}`) }
   did(r.ring, 'jump', 'roll'); assert.ok(r.ring.fast > 8.1); assert.ok(r.trail.way > 14 && r.trail.moves.join() === 'go' && r.trail.still < 0.6 && r.trail.end[2] < -14.4, told(r.trail))
   assert.ok(r.drops.top > 2.69 && r.drops.top < 3.1); did(r.beams, 'slide'); assert.ok(r.beams.end[2] > -6 && r.beams.end[2] < -4.4, 'under all three beams, the last at -6.7, and not into the fence'); assert.ok(r.stairs.top > 1.3 && r.stairs.moves.join() === 'go' && r.slopes.top > 1.3 && r.slopes.moves.join() === 'go')
+  did(r.hill, 'hill_slide'); did(r.lip, 'hill_slide')
   assert.ok(r.hill.top > 4 && r.hill.end[1] < 0.3 && r.hill.end[2] < 8, told(r.hill)); assert.equal(r.lip.bells, 1, 'the bell'); assert.ok(r.raft.on.includes('raft') && r.raft.end[2] < -31.2, told(r.raft))
   // Up, along and over with hands and feet: each ends where it is meant to end.
   const high = { shaft: 5, twosteps: 3.9, pole: 5, cliff: 5, rope: 3, zip: 4 }; for (const [id, y] of Object.entries(high)) assert.ok(Math.abs(r[id].end[1] - y) < 0.1, `${id}: ${told(r[id])}`); for (const id of ['ledges', 'terrace', 'lower', 'ladders', 'bars', 'highbar', 'rail', 'glide', 'vault', 'wallrun']) assert.ok(r[id].end[1] < 3.45, `${id}: ${told(r[id])}`)
   did(r.shaft, 'wall_kick'); did(r.ledges, 'hang', 'pull_up'); did(r.terrace, 'scramble', 'hop_down'); did(r.twosteps, 'two_steps', 'hang', 'pull_up'); did(r.lower, 'lower', 'hang', 'let_go'); did(r.ladders, 'ladder', 'pull_up', 'lower'); did(r.pole, 'pole', 'pole_top', 'leap_off'); did(r.cliff, 'climb', 'climb_leap', 'pull_up')
   did(r.rope, 'rope', 'leap_off'); did(r.bars, 'bars', 'leap_off'); did(r.highbar, 'high_bar', 'leap_off'); assert.equal(r.highbar.bells, 1, 'the bell behind the high bar'); did(r.rail, 'rail', 'leap_off'); did(r.zip, 'zip'); assert.ok(r.zip.end[0] < -26, told(r.zip)); did(r.glide, 'glide'); assert.ok(r.glide.way > 14, told(r.glide)); did(r.vault, 'vault'); did(r.wallrun, 'wall_run')
+  did(r.deep, 'ladder', 'dive_in', 'sink', 'kick_up', 'breach', 'leap_out')
+  assert.equal(r.deep.bells, 1, 'the underwater ring')
+  assert.equal(r.deep.moves.at(-1), 'swim')
   // Whatever a station of the house is for, his hands or his body do it; through four doors nobody slows down, and at the end of the run lies the last one behind him.
   for (const [id, names] of Object.entries({ door: 'door', pull: 'door', locked: 'door key', burst: 'burst', chair: 'sit seated', bed: 'lie lying', drawers: 'drawer', counter: 'lean leaning', talk: 'talk', handles: 'pump crank lever button valve cord', chest: 'chest', carry: 'lift toss', crates: 'push pull', gate: 'gate', work: 'chop hammer mine', proof: 'jump lever' })) for (const n of names.split(' ')) assert.ok(r[id].hands.includes(n) || r[id].moves.includes(n), `${id}: no ${n} in ${r[id].hands} and ${r[id].moves}`)
   assert.ok(r.door.fast > 8.1 && r.door.end[2] < -34, told(r.door)); assert.ok(r.burst.end[2] < -23 && r.proof.end[0] > -0.9, told(r.proof))
@@ -142,6 +146,40 @@ test('tools: slow motion, one step at a time, the skeleton, start again here, an
   const turn = (o) => s.eval(async (g, o) => { if (o) g.dev.set(o); else g.dev.reset(); await g.dev.step(1); const { gather, turn } = g.state.T.DRIVE; return [gather, turn[1]] }, o); assert.deepEqual([await turn({ 'DRIVE.gather': 30, 'DRIVE.turnRunning': 11 }), await turn()], [[30, 11], [22, 8]]); await s.eval((g) => g.dev.close()); await fine(s)
 })
 
+test('the skeleton follows the current picture across all five bodies, including during a jump', async () => {
+  const s = await open(), tap = async (key) => { await s.page.keyboard.press(key); await s.run(0.1) }
+  await tap('KeyB')
+  for (const [i, name] of (await s.eval((g) => g.state.T.BODIES.map(([n]) => n))).entries()) {
+    if (i) await tap('KeyN')
+    const r = await s.eval(async (g) => {
+      const h = g.player.entity, root = g.scene.getObjectByName('skeleton view')
+      const at = root.children[0].geometry.attributes.position, count = at.count - 8
+      const bones = h._look?.body?.bones.filter(Boolean) ?? (h._pose
+        ? [h.socket('earL'), h.socket('tail2')]
+        : ['arm_l', 'leg_r'].map((n) => h.model.getObjectByName(n)))
+      let worst = 0
+      for (let k = 0; k < 24; k++) {
+        g.player.input.set({ dir: { x: 0, z: 1 }, hold: k > 8 ? ['jump'] : [], press: k === 9 ? ['jump'] : [] })
+        await window.__geco.tick(1)
+        window.__geco.draw()
+        for (const b of bones) {
+          const p = b.getWorldPosition(h.pos.clone())
+          let nearest = Infinity
+          for (let j = 0; j < count; j++) nearest = Math.min(nearest, Math.hypot(p.x - at.getX(j), p.y - at.getY(j), p.z - at.getZ(j)))
+          worst = Math.max(worst, nearest)
+        }
+      }
+      g.player.input.free()
+      return { worst, links: count / 2, hud: window.hud() }
+    })
+    assert.ok(r.links >= 10 && r.worst < 0.001, `${name}: ${r.links} links, ${(r.worst * 100).toFixed(2)} cm off`)
+    assert.doesNotMatch(r.hud, /there is no such move/)
+  }
+  await tap('KeyB')
+  assert.equal(await s.eval((g) => !!g.scene.getObjectByName('skeleton view')), false)
+  await fine(s)
+})
+
 test('a double shows it: he begins where the station begins, does it and goes, and the player stays who and where he is', async () => {
   const s = await open(), r = await s.eval(async (g) => {
     const y = g.state.yard, out = []; for (const { id } of g.state.T.ALL) {
@@ -150,7 +188,7 @@ test('a double shows it: he begins where the station begins, does it and goes, a
     } return out
   }); for (const [id, from, far, moved, players, still, same, doing] of r) assert.ok((from < 0.7 /* he makes room for the player */ || id === 'target') && (far > 2 /* rooms are small */ || id === 'target') && moved < 0.1 && players === 1 && !still && same, `${id}: ${JSON.stringify([from, far, moved, players, still, same, doing])}`)
   // Who shows a thing has to come to it: a pole, a bar and an edge are narrow.
-  const KEY = { shaft: 'wall_kick', ledges: 'pull_up', terrace: 'hop_down', twosteps: 'two_steps', lower: 'lower', ladders: 'pull_up', pole: 'pole_top', cliff: 'climb_leap', rope: 'rope', bars: 'bars', highbar: 'high_bar', rail: 'rail', zip: 'zip', glide: 'glide', vault: 'vault', wallrun: 'wall_run' }; for (const [id, ...x] of r) if (KEY[id]) assert.ok(x.at(-1).split(' ').includes(KEY[id]), `${id}: he does ${x.at(-1)}`)
+  const KEY = { deep: 'leap_out', shaft: 'wall_kick', ledges: 'pull_up', terrace: 'hop_down', twosteps: 'two_steps', lower: 'lower', ladders: 'pull_up', pole: 'pole_top', cliff: 'climb_leap', rope: 'rope', bars: 'bars', highbar: 'high_bar', rail: 'rail', zip: 'zip', glide: 'glide', vault: 'vault', wallrun: 'wall_run' }; for (const [id, ...x] of r) if (KEY[id]) assert.ok(x.at(-1).split(' ').includes(KEY[id]), `${id}: he does ${x.at(-1)}`)
   await fine(s)
 })
 

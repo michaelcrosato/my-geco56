@@ -99,12 +99,24 @@ function ground(b: Body, share: number) {
   // Against a wall, what is left of the push goes along it, and he keeps in touch with it. Straight into it he only leans on it.
   let touch = 0; const w = m.wallNormal, into = m.wall ? x * w.x + z * w.z : 0; if (into < 0) { const tx = x - w.x * into, tz = z - w.z * into, l = Math.hypot(tx, tz); if (l > 0.25) { x = tx / l; z = tz / l; want *= l; touch = 0.4 } else want = Math.min(want, H.first * run) }
   const n = m.normal, slope = -(n.x * x + n.z * z) / Math.max(0.3, n.y); const level = n.y > 0.996, treads = level && b.flight.since < 0.6 /* metres ago he took one */; b.grade += ((treads ? b.around.grade() : 0) - b.grade) * 0.18; const up = level ? b.grade : slope; want *= up > 0 || treads /* down stairs nobody is quicker */ ? 1 - H.grade[0] * Math.min(1, up > 0 ? up : -up / 2) : 1 + H.grade[1] * Math.min(1, -up)
+  // Keep facing a handle during the last sidestep. Chasing the direction
+  // of a few centimetres of correction spins him around in front of it.
+  const face = b.work?.handle ? b.lead?.yaw : undefined
   const to = Math.atan2(x, z); let way = to, left = 0
-  if (s < SPOT * run) { const by = wrapAngle(to - e.yaw); if (s < 0.05) b.phase = strideAt(SETS_OFF, e, want) + ((Math.abs(by) > 0.52 ? by > 0 /* the foot on that side goes first */ : b.phase >= 0.5) ? 0.5 : 0); if (!b.plane && !e.strafe) e.yaw = to } else { const at = Math.atan2(v.x, v.z), r = turnAt(b, s) * dt; left = wrapAngle(to - at); const d = clamp(left, -r, r); way = at + d; left -= d }
+  if (s < SPOT * run || face !== undefined && s < 2.3) {
+    const by = wrapAngle(to - e.yaw)
+    if (s < 0.05) b.phase = strideAt(SETS_OFF, e, want) + ((Math.abs(by) > 0.52 ? by > 0 : b.phase >= 0.5) ? 0.5 : 0)
+    if (face === undefined && !b.plane && !e.strafe) e.yaw = to
+  } else {
+    const at = Math.atan2(v.x, v.z), r = turnAt(b, s) * dt
+    left = wrapAngle(to - at)
+    const d = clamp(left, -r, r)
+    way = at + d; left -= d
+  }
   // A tight turn asks for less. The first step is taken at once, the rest gathers; what is over his top bleeds away.
   const goal = want * (1 - H.tight[0] * clamp(Math.abs(left) / H.tight[1])), first = Math.min(goal, H.first * run); if (s < first) s = first
   if (s < goal) s = Math.min(goal, s + H.gather * k * (1.15 - 0.75 * s / goal) * dt); else s = Math.max(goal, s - (s > want && b.pad.push > 0.9 ? H.bleed : H.ease) * k * dt)
-  v.x = Math.sin(way) * s - w.x * touch; v.z = Math.cos(way) * s - w.z * touch; turnTo(b, way, H.turn[0] * dt)
+  v.x = Math.sin(way) * s - w.x * touch; v.z = Math.cos(way) * s - w.z * touch; turnTo(b, face ?? way, (face !== undefined && b.work?.onWall ? 11 : H.turn[0]) * dt)
 }
 const _d = new Vector3()
 function sky(b: Body, air: number) {

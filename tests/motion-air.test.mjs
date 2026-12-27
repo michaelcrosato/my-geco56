@@ -4,7 +4,7 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { bare } from '../tools/bare.mjs'
-import { film, parse, yard } from '../tools/strip.mjs'
+import { bodyOf, film, parse, yard } from '../tools/strip.mjs'
 
 const RUN = 5.5, SPRINT = 8.25, STEP = 1 / 60, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), most = (l) => l.reduce((a, b) => Math.max(a, b), -Infinity), share = (l, k) => [...l].sort((a, b) => a - b)[Math.floor(l.length * k)]
 /** A wide floor and somebody on it who knows everything, with a camera behind him. */
@@ -64,6 +64,17 @@ test('a whirl is a turn of the thumb: quickly round, either way, also in the air
   await put(s); assert.ok((await seen(40, circle(0.5))).has('whirl'), 'to the right'); const right = h.cues.now.body.side; await put(s); assert.ok((await seen(40, circle(0.5, -1))).has('whirl'), 'to the left'); assert.notEqual(h.cues.now.body.side, right, 'he turns as the thumb does')
   await put(s); assert.ok(!(await seen(150, circle(1.1))).has('whirl'), 'who runs in a circle'); await put(s); assert.ok(!(await seen(60, circle(0.5, 1, 0.5))).has('whirl'), 'who only leans the stick'); await put(s); assert.ok(!(await seen(90, (k) => i.set({ move: [0, k % 16 < 8 ? 1 : -1] }))).has('whirl'), 'to and fro')
   await put(s); const cam = g.player.camera; assert.ok(!(await seen(90, () => { cam.yaw += Math.PI * 2 / 24; i.set({ move: [0, 1] }) })).has('whirl'), 'the camera swings, the thumb rests'); cam.yaw = 0
+  // Releasing the stick before take-off does not reverse the spin. Check both directions.
+  const directions = new Set()
+  for (const [first, last] of [['left', 'right'], ['right', 'left']]) {
+    await put(s)
+    const turns = {}
+    await run(s, `run 0.1, ${first}+run 0.13, back+run 0.13, ${last}+run 0.13, ahead+run 0.25, jump 0.3, until land`, ({ move }) => { turns[move] = h.cues.now.body.side })
+    assert.ok(turns.whirl !== undefined && turns.spin_jump !== undefined)
+    assert.equal(turns.spin_jump, turns.whirl)
+    directions.add(turns.whirl)
+  }
+  assert.equal(directions.size, 2)
   // In the air it holds him up once.
   await put(s); let n = 0, was = ''; i.set({ move: [0, 1], hold: ['jump'], press: ['jump'] }); await api.tick(6); for (let k = 0; k < 90 && !h.grounded; k++) { circle(0.4)(k); await api.tick(1); if (h.motion.name === 'whirl' && was !== 'whirl') n++; was = h.motion.name } assert.equal(n, 1); await clean(s)
 })
@@ -93,6 +104,60 @@ test('walls, corners, low roofs and a raft: whatever he does there at three spee
   } assert.deepEqual([...new Set(bad)], []); await clean(s)
 })
 
+test('a running roll braces on both hands, crosses a shoulder with the chin tucked, then runs on', async () => {
+  const s = await lawn(), { h } = s
+  h.wear('cape', false)
+  for (const fps of [30, 60, 144]) for (const approach of [0.5, 0.71]) {
+    await put(s)
+    const poses = []
+    const { frames } = await film(s, `run ${approach}, roll 0.1, run 0.7`, { fps, take: (f) => {
+      if (f.move === 'roll') {
+        const [left, right] = ['upperarm_l', 'upperarm_r'].map((bone) => h.part(bone).y)
+        // After the push, the hands come off the floor and follow the forearms.
+        if (f.beat === 'foot') for (const j of [9, 13]) {
+          const { P, G } = h._look.pose
+          const forearm = h.pos.clone().fromArray(P, j * 3).sub(h.pos.clone().fromArray(P, j * 3 - 3))
+          const fingers = h.pos.clone().set(j === 9 ? 1 : -1, 0, 0).applyQuaternion(h.quat.clone().fromArray(G, j * 4))
+          assert.ok(forearm.dot(fingers) > 0, `hand ${j} folded back at ${f.t} s`)
+        }
+        poses.push({ brace: Math.max(f.joints[3][1], f.joints[4][1]), shoulder: Math.min(left, right), tilt: Math.abs(left - right), head: f.joints[2][1] })
+      }
+      return false
+    } })
+    const label = `${fps} fps, run ${approach}`, brace = poses.findIndex((x) => x.brace < 0.13), over = poses.findIndex((x) => x.shoulder < 0.13)
+    assert.ok(brace >= 0 && brace < over, `${label} hands reach the floor before the shoulder`)
+    assert.ok(poses.some((x) => x.tilt > 0.15 && x.shoulder < 0.16), `${label} over one shoulder`)
+    assert.ok(poses.every((x) => x.head > 0.14), `${label} chin tucked`)
+    assert.equal(frames.at(-1).move, 'go')
+    for (let i = 2; i < frames.length; i++) {
+      if (frames[i].move !== 'roll') continue
+      for (const j of [3, 4, 5, 6]) {
+        const [a, b, c] = [i - 2, i - 1, i].map((k) => frames[k].joints[j])
+        const jerk = Math.hypot(...a.map((x, k) => x - 2 * b[k] + c[k])) * fps * 60
+        assert.ok(jerk < 2300, `${label} arm joint ${j} snapped at ${frames[i].t} s`)
+      }
+    }
+  }
+  await clean(s)
+})
+
+test('the toy knight keeps his helmet and boots above the floor in a stride, a roll and a dive', async () => {
+  const s = await lawn('', { who: 'toy_knight' }), low = new Map()
+  await film(s, 'walk 0.7, run 0.5, roll 0.1, run 0.8, sprint 0.8, roll 0.1, until land, sprint 0.8', { take: (f) => {
+    if (f.move === 'go' || f.move === 'roll' || f.move === 'roll_on') {
+      let y = low.get(f.move) ?? Infinity
+      for (const { P } of bodyOf(s.h)) for (let i = 1; i < P.length; i += 3) y = Math.min(y, P[i] + f.at[1])
+      low.set(f.move, y)
+    }
+    return false
+  } })
+  for (const move of ['go', 'roll', 'roll_on']) {
+    const y = low.get(move)
+    assert.ok(y >= -0.025 && y < 0.025, `${move} comes to rest on the floor, lowest vertex ${y} m`)
+  }
+  await clean(s)
+})
+
 test('by name: code has every trick at once, from a stand and at a sprint, and a promise that tells whether it came', async () => {
   const s = await lawn(), { g, h, api } = s, bad = []; for (const name of ['double', 'triple', 'backflip', 'sideflip', 'whirl', 'spin_jump', 'long', 'dive', 'roll_out', 'pound_jump', 'pound']) for (const fast of [false, true]) {
     await put(s); if (fast) { g.player.input.set({ dir: { x: 0, z: 1 }, hold: ['sprint'] }); await api.tick(45) } let came, seen = false; void h.do(name).then((x) => { came = x }); for (let k = 0; k < 90; k++) { await api.tick(1); seen ||= h.motion.name === name; if (k === 10) g.player.input.free() }
@@ -114,6 +179,212 @@ test('what an animator would see, on a woman, a knight, a toy and a goblin: hand
       const all = share(fast, 0.95), top = most(fast); (say[who] ??= []).push(`${what} ${all.toFixed(0)}/${top.toFixed(0)}`); if (all > 20 || top > 32 || slip > 0.025 || under > 0.012 || low < 0.02) bad.push(`${who}, ${what}: ${all.toFixed(1)} m/s, at most ${top.toFixed(1)}; a held foot slips ${(slip * 100).toFixed(1)} cm, soles ${(under * 100).toFixed(1)} cm under the ground, the neck ${(low * 100).toFixed(0)} cm over it`)
     } await clean(s)
   } console.log(Object.entries(say).map(([w, l]) => `${w}: ${l.join(', ')}`).join('\n')); assert.deepEqual(bad, [])
+})
+test('a second jump drives the opposite hand and knee, then brings the trailing boot through', async () => {
+  for (const who of ['adventurer_f', 'toy_knight']) {
+    const s = await lawn('', { who, hero: 'skills: true, jumps: 2' })
+    const { frames } = await film(s, 'wait 0.45, jump 0.28, wait 0.03, jump 0.32, until land, stop 0.2')
+    const air = frames.filter((f) => f.move === 'air_jump')
+    assert.ok(air.length > 35)
+    const up = air[11].joints, out = air[31].joints, leg = s.h._look.body.size.hip
+    const drive = up[11][1] - up[12][1], hand = up[3][1] - up[4][1]
+    assert.ok(hand * drive < 0 && Math.abs(drive) > 0.18 * leg && Math.abs(hand) > 0.22 * leg, who)
+    const lead = (j) => j[11][2] - j[12][2]
+    assert.ok(lead(up) * lead(out) < 0 && Math.abs(lead(up) - lead(out)) > 0.5 * leg, who)
+    assert.equal(frames.at(-1).on, 'ground')
+    await clean(s)
+  }
+  const again = await lawn('', { hero: 'skills: true, jumps: 3' })
+  const lead = []
+  await film(again, 'wait 0.5, jump 0.25, wait 0.04, jump 0.26, wait 0.04, jump 0.33, until land, stop 0.2', { take: (f) => {
+    const a = again.h._look.at.body
+    if (a.name === 'air_jump' && a.t > 0.17 && a.t <= 0.17 + STEP) lead.push(f.joints[11][1] - f.joints[12][1])
+    return false
+  } })
+  assert.ok(lead.length === 2 && lead[0] * lead[1] < -0.02, `the same leg led both times: ${lead}`)
+  await clean(again)
+  // An explicit choice still wins, even if it happens to be the missing clip's fallback.
+  const s = await lawn('', { who: 'toy_knight', hero: "skills: true, jumps: 2, moves: { jump_ninja: 'jump' }" })
+  await film(s, 'wait 0.45, jump 0.28, wait 0.03, jump 0.2')
+  assert.equal(s.h.motion.name, 'air_jump')
+  const L = s.h._look
+  assert.equal(L.top[0].table?.name, L.clips.get('jump').name)
+  await clean(s)
+})
+
+test('a dive after a second jump counts each step once on the way down', async () => {
+  const s = await lawn('', { who: 'knight_dark', hero: 'skills: true, jumps: 2' })
+  const fps = 240, due = []
+  const { frames } = await film(s, 'run 0.53, run+jump 0.28, run 0.03, run+jump 0.15, run+roll 0.1, until land, run 0.1', { fps, take: (f) => {
+    const q = s.h._look.at
+    if (q.body.name === 'dive' && q.landing && q.landing.t > 0.04 && q.landing.t < 0.27 && q.vel.y < -5) due.push(f.t + q.landing.t)
+    return false
+  } })
+  assert.ok(frames.some((f) => f.move === 'air_jump') && due.length > 30)
+  const spread = most(due) - Math.min(...due)
+  assert.ok(spread < STEP + 1e-5, `landing estimate jumped by ${(spread / STEP).toFixed(1)} steps`)
+  let fast = 0
+  for (let i = 2; i < frames.length; i++) {
+    const { move, joints: C } = frames[i]
+    if (move !== 'dive') continue
+    const A = frames[i - 2].joints, B = frames[i - 1].joints
+    for (const j of [3, 4, 11, 12, 13, 14]) fast = Math.max(fast, fps * Math.hypot(...C[j].map((x, k) => x - 2 * B[j][k] + A[j][k])))
+  }
+  assert.ok(fast * 60 < 2300, `a wrist or boot changed speed by ${fast.toFixed(1)} m/s in one picture`)
+  await clean(s)
+})
+
+test('a toy changing direction in a second jump keeps its knees on the same side of the stride', async () => {
+  const s = await lawn('', { who: 'toy_knight', hero: 'skills: true, jumps: 2' })
+  const fps = 240
+  for (const steps of [24, 26]) {
+    await put(s)
+    const { frames } = await film(s, `sprint ${steps * STEP}, sprint+jump 0.1167, sprint 0.0167, sprint+jump 0.1833, back+sprint+jump 0.15, back+sprint 0.94`, { fps })
+    const first = frames.findIndex((f) => f.move === 'air_jump')
+    assert.ok(first > 0 && frames.at(-1).on === 'ground')
+    let speed = 0
+    for (let i = first; i < frames.length; i++) {
+      const a = frames[i - 1].joints, b = frames[i].joints
+      for (const k of [9, 10]) speed = Math.max(speed, fps * Math.hypot(...b[k].map((x, j) => x - a[k][j])))
+    }
+    assert.ok(speed < 25, `a knee crossed the leg at ${speed.toFixed(1)} m/s`)
+  }
+  await clean(s)
+})
+
+test('landing out of a glide keeps the reach that was already bracing for the ground', async () => {
+  const s = await lawn('', { who: 'knight_dark', hero: 'skills: true, jumps: 3' })
+  const fps = 240
+  const { frames } = await film(s, 'wait 0.5, jump 0.2667, wait 0.0167, jump 0.4833, until land, stop 0.2', { fps })
+  assert.ok(frames.some((f) => f.move === 'glide') && frames.some((f) => f.move === 'fall'), moves(frames).join(' '))
+  const contact = frames.findIndex((f, i) => i && f.shows === 'ground' && frames[i - 1].shows === 'air')
+  assert.ok(contact > 0)
+  let speed = 0
+  for (let i = contact - 24; i <= contact; i++) {
+    const a = frames[i - 1].joints, b = frames[i].joints
+    for (const j of [3, 4]) speed = Math.max(speed, fps * Math.hypot(...b[j].map((x, k) => x - b[0][k] - a[j][k] + a[0][k])))
+  }
+  assert.ok(speed < 25, `a hand skipped at ${speed.toFixed(1)} m/s just before landing`)
+  await clean(s)
+})
+
+test('a jumper reaches up before meeting the bar and keeps the wrists turning with the catch', async () => {
+  const s = await lawn('g.bar({ at: [0, 2.75, 4.6], posts: false })'), { h } = s
+  for (const fps of [60, 144]) for (const x of [0, 1.4]) {
+    await put(s, x)
+    let ready = false, both = false, turn = 0, prior
+    const { frames } = await film(s, 'run 0.6, jump 0.3, run 0.35', { fps, take: (f) => {
+      const hands = [9, 13].map((i) => h._look.body.bones[i].quaternion.clone())
+      if (f.move === 'jump' && Math.min(f.joints[3][1], f.joints[4][1]) > f.joints[2][1]) ready = true
+      if (f.move === 'high_bar') {
+        both ||= f.held.handL && f.held.handR
+        for (let j = 0; j < 2; j++) turn = Math.max(turn, hands[j].angleTo(prior[j]))
+      }
+      prior = hands
+      return false
+    } })
+    const catches = frames.some((f) => f.move === 'high_bar')
+    assert.equal(catches, x === 0)
+    assert.equal(ready, catches, `${fps} fps, offset ${x} m: the arms reach only for the bar he can meet`)
+    assert.equal(both, catches)
+    assert.ok(turn < Math.PI / 3, `${fps} fps: wrist turned ${Math.round(turn * 180 / Math.PI)} degrees in one frame`)
+  }
+  await clean(s)
+})
+
+test('a short drop and a queued rebound still show one boot on the floor between them', async () => {
+  const s = await lawn(), { h } = s
+  for (const fps of [30, 60, 144, 240]) {
+    await put(s); h.pos.y = 2.4; h.vel.y = -0.1; h._snap()
+    let late = 0, tick = 0, land = 0, rebound = false, low = Infinity, prev, speed = 0
+    while (tick < 50) {
+      late += 60 / fps
+      while (late >= 1 - 1e-8) {
+        late = Math.max(0, late - 1); tick++
+        const press = tick === 8 ? ['crouch'] : land && tick === land + 2 ? ['jump'] : []
+        s.g.player.input.set({ dir: { x: 0, z: 0 }, press, hold: land && tick >= land + 2 && tick < land + 8 ? ['jump'] : press })
+        await s.tick(1)
+        if (!land && tick > 8 && h.grounded) land = tick
+      }
+      s.frame(1 / fps, late)
+      if (!land || tick - land > 6) continue
+      const feet = h._look.body.bones, hip = feet[0].getWorldPosition(h.pos.clone())
+      const ankles = [16, 20].map((k) => feet[k].getWorldPosition(h.pos.clone()).sub(hip))
+      if (prev) for (let i = 0; i < 2; i++) speed = Math.max(speed, fps * ankles[i].distanceTo(prev[i]))
+      prev = ankles
+      rebound ||= h.motion.name === 'pound_jump'
+      for (const { P, part } of bodyOf(h)) for (let i = 0; i < part.length; i++) if (part[i] < 2) low = Math.min(low, P[i * 3 + 1] + h._ob.position.y)
+    }
+    assert.ok(land && rebound && low > -0.015 && low < 0.045, `${fps} fps, lowest point of a boot ${(100 * low).toFixed(1)} cm`)
+    assert.ok(speed < 25, `${fps} fps, a foot continued down at ${speed.toFixed(1)} m/s`)
+  }
+  await clean(s)
+})
+
+test('each kick meets the wall, a post springs him back up, and even on a quick screen his arms swing smoothly through a stop, a hard landing and a blow', async () => {
+  for (const fps of [30, 60, 144]) {
+    const { s } = await yard('pound'), { g } = s, h = g.player.entity, look = h._look, Y = g.state.yard
+    const limbs = [...look.limbs.feet, ...look.limbs.hands], bones = limbs.map((l) => look.body.bones[l.first + 2])
+    const hits = []
+    for (const e of g.entities) if (e.name === 'stake') e.on('pounded', () => {
+      hits.push({ e, tick: g.clock.tick, height: h.pos.y - e.pos.y, gap: Infinity })
+    })
+    const ids = ['pound', 'shaft']
+    if (fps === 144) ids.push('lip', 'lift', 'work', 'bed', 'belt')
+    for (const id of ids) {
+      const contacts = new Map()
+      let late = 0, done = false, rebounds = 0, last = '', prev, fast = 0
+      Y.begin(Y.start(id)); await s.run(0.4)
+      Y.show(id).then(() => { done = true })
+      for (let i = 0; !done && i < fps * (id === 'work' ? 10 : 8); i++) {
+        late += 60 / fps
+        while (late >= 1 - 1e-8) { await s.tick(1); late = Math.max(0, late - 1) }
+        s.frame(1 / fps, late); h._ob.updateWorldMatrix(true, true)
+        const move = h.motion.name, label = `${id}, ${fps} fps, frame ${i}, ${move}`
+        if (move === 'pound_jump' && last !== move) rebounds++
+        // Measure the actual skin against the moving post, including a rebound which
+        // lasted less than one picture on the ground.
+        const hit = hits.at(-1)
+        if (id === 'pound' && hit && g.clock.tick - hit.tick <= 5) {
+          const post = hit.e.drawnAt, p = h._ob.position
+          for (const { P, part } of bodyOf(h)) for (let j = 0; j < part.length; j++) if (part[j] < 2) {
+            const k = j * 3, r = Math.hypot(P[k] + p.x - post.x, P[k + 2] + p.z - post.z)
+            if (r <= 0.47) hit.gap = Math.min(hit.gap, P[k + 1] + p.y - post.y - hit.height + (r <= 0.3 ? 0 : 0.014))
+          }
+        }
+        if (id === 'belt') for (const f of look.limbs.feet) if (f.held) {
+          const hit = g.physics.ground(f.at.x, f.at.z, f.at.y + 0.3, h)
+          if (hit?.entity?.data.belt || f.here.host?.data?.belt) {
+            const gap = Math.abs((hit?.y ?? Infinity) - f.at.y)
+            assert.ok(gap < 0.02, `${label}, foot ${gap.toFixed(2)} m from belt`)
+            contacts.set(f.name, (contacts.get(f.name) ?? 0) + 1)
+          }
+        }
+        if (move === 'wall_kick') for (const f of look.limbs.feet) if (f.grip) {
+          const step = h.cues.now.holds[f.name].from
+          contacts.set(step, Math.min(contacts.get(step) ?? Infinity, f.ball.distanceTo(f.to)))
+        }
+        last = move
+        const hip = look.body.bones[0].matrixWorld.elements, rel = bones.map((b) => b.matrixWorld.elements.slice(12, 15).map((x, k) => x - hip[k + 12]))
+        if (prev && i > fps / 10) for (let j = 0; j < rel.length; j++) fast = Math.max(fast, fps * Math.hypot(...rel[j].map((x, k) => x - prev[j][k])))
+        prev = rel
+        const { G, P } = look.pose
+        assert.ok(P.every(Number.isFinite), label)
+        for (let k = 0; k < G.length; k += 4) assert.ok(Math.abs(Math.hypot(G[k], G[k + 1], G[k + 2], G[k + 3]) - 1) < 0.001, label)
+      }
+      assert.ok(done && fast < 25, `${id} at ${fps} fps, fastest hand or foot ${fast.toFixed(2)} m/s`)
+      if (id === 'pound') {
+        assert.ok(rebounds >= 2 && hits.length >= 3)
+        for (const { tick, gap } of hits) assert.ok(Math.abs(gap) < 0.02, `${fps} fps, step ${tick}, boot ${(gap * 100).toFixed(1)} cm off the post`)
+      }
+      else if (id === 'belt') assert.ok(contacts.get('footL') > 50 && contacts.get('footR') > 50)
+      else if (id === 'shaft') {
+        assert.equal(contacts.size, 3)
+        for (const gap of contacts.values()) assert.ok(gap < 0.1, `the ball of the foot missed by ${gap.toFixed(3)} m at ${fps} fps`)
+      }
+    }
+    await clean(s)
+  }
 })
 
 test('the stations of the air: each does what it shows, its notes ring to the last, and the wrong move brings nothing', async () => {

@@ -28,12 +28,19 @@ export const air: MoveSet = {
     },
     end: (b: Body) => {
       const { e, m } = b, g = e.g; if (!m.grounded || !b.moved) return; const r = 2.6 * Math.max(1, b.h / 1.6), harm = b.n.harm, on = m.ground; if (!b.flows) e.rooted = Math.max(e.rooted, 0.16); b.tell('land', 30); on?.emit('pounded', e); 
-      g.fx?.('slam', e.pos, { scale: 0.7, sfx: false }); g.sfx?.('impact_stone', { at: e, volume: 0.8 }); e.player?.camera.shake(0.45); e.player?.input.rumble(0.8, 0.15)
+      // The ground stops the body a little before the picture gets there. Scatter the stones on contact.
+      if (g.fx) {
+        const at = e.pos.clone(), delay = Math.min(0.04, (e._p0.y - at.y) / 30)
+        const strike = () => g.fx('slam', at, { scale: 0.7, sfx: false })
+        if (delay > 0) g.clock.after(delay, strike)
+        else strike()
+      }
+      g.sfx?.('impact_stone', { at: e, volume: 0.8 }); e.player?.camera.shake(0.45); e.player?.input.rumble(0.8, 0.15)
       if (harm) for (const o of [...g.entities]) if (o !== e && o.alive && o.maxHp > 0 && !o.parent && !(e.team && o.team === e.team) && !(o.is('player') && !o.team) && Math.abs(o.pos.y - e.pos.y) < 1.2 && e.dist(o) < r + ((o as any).radius ?? 0.4)) o.hurt(harm, { from: e, push: 6, lift: 5, kind: 'pound' })
       b.ways.slam?.(b)
     },
     look: { stance: 'pound', turn: { axis: 'x', rounds: 1, by: 1 } } },
-  pound_jump: { of: 'pound', like: 'jump', say: text`[jump] right after a pound.`, starts: { jump: 'ground' }, after: { pound: [0, 0.32] }, rise: 1.4, tap: true, air: 0.6, when: (b: Body) => b.e.jumpHeight > 0 ? undefined : 'he cannot jump', begin: (b: Body) => { b.jumps = b.e.jumps - 1; if (b.flows) { push(b, 1.6); sound(b, 'soar') } }, look: { stance: 'soar', side: 'foot', turn: { axis: 'y', rounds: -1, from: 0.05, by: 0.7 } } },
+  pound_jump: { of: 'pound', like: 'jump', say: text`[jump] right after a pound.`, starts: { jump: 'ground' }, after: { pound: [0, 0.32] }, rise: 1.4, tap: true, air: 0.6, when: (b: Body) => b.e.jumpHeight > 0 ? undefined : 'he cannot jump', begin: (b: Body) => { b.jumps = b.e.jumps - 1; if (b.flows) { push(b, 1.6); sound(b, 'soar') } }, look: { stance: 'soar', side: 'foot', turn: { axis: 'y', rounds: -1, from: 0.05, by: 0.57 } } },
   stomp: { of: 'stomp', like: 'jump', say: text`Fall on somebody's head. Hold [jump] to go higher.`, starts: { world: 'air' }, air: 1, nums: { harm: 20 },
     when: (b: Body) => { if (b.vel.y >= -1) return 'he does not fall'; b.found = headUnder(b); return b.found ? undefined : 'nobody is under his feet' },
     begin: (b: Body) => {

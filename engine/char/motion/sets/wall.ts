@@ -22,10 +22,10 @@ function wallBeside(b: Body): boolean {
 }
 /** Is he about to touch a wall that he can kick off? A press waits for it. */
 export function wallSoon(b: Body) { const [early] = HELP.wall; if (!b.e.skills.wall || b.pad.since('jump') > early - STEP) return false; const w = b.around.ahead(early); return !!w && w.gap < b.r + 0.22 + b.speed * early && w.top > b.h * 0.8 }
-/** Off the wall that b.out points away from, with a share of the speed he had along it. The same one again throws him only half as high. The foot that is nearer pushes until the leg is straight. */
+/** Off the wall that b.out points away from, with a share of the speed he had along it. The same one again throws him only half as high. The foot already coming forward goes to the wall at knee height, before the body gets out of reach. */
 export function kick(b: Body) {
   const e = b.e, n = b.out, v = b.vel, again = b.same.dot(n) > 0.9, along = (v.x * n.z - v.z * n.x) * (b.since('wall_run') < 0.2 ? 0.8 : 0.5); b.same.copy(n); e._fresh(); b.dashes = e.skills.dashes; b.sailed = 0
-  const h = b.around.cast(b.pos.x, b.pos.y + b.h * 0.3, b.pos.z, -n.x, 0, -n.z, b.r + 0.4); if (h) b.hold(FEET[b.phase < 0.5 ? 1 : 0], gripOn(b.around.owner(h), 'point', 'flat', _a.set(b.pos.x - n.x * h.timeOfImpact, b.pos.y + b.h * 0.26, b.pos.z - n.z * h.timeOfImpact), n), 0.07)
+  const h = b.around.cast(b.pos.x, b.pos.y + b.h * 0.3, b.pos.z, -n.x, 0, -n.z, b.r + 0.4); if (h) b.hold(FEET[b.phase < 0.5 ? 1 : 0], gripOn(b.around.owner(h), 'point', 'flat', _a.set(b.pos.x - n.x * h.timeOfImpact, b.pos.y + b.h * 0.36, b.pos.z - n.z * h.timeOfImpact), n), 0.04)
   b.how = 'wall'; b.leap(again ? 0.5 : 1.05); const out = 1.12 * b.run; v.x = n.x * out + n.z * along; v.z = n.z * out - n.x * along; if (!e.strafe && Math.abs(angleTo(e.yaw, yawOf(v.x, v.z))) > 1.2 /* else he turns in flight */) e.yaw = yawOf(v.x, v.z); b.lock = 0.18; b.again = 0.1; b.besideAt = -9; flies(b)
 }
 const flies = (b: Body) => { const e = b.e, n = b.out; e.g.fx?.('step', _a.set(e.pos.x - n.x * b.r, e.pos.y + b.h * 0.2, e.pos.z - n.z * b.r), { amount: 1.5 }) }
@@ -68,7 +68,7 @@ export const wall: MoveSet = {
       for (const l of HANDS) touches(b, l, h.timeOfImpact); for (const l of FEET) if (low) b.drop(l) /* they get ready for the ground */; else touches(b, l, h.timeOfImpact)
     },
     look: { stance: 'wall_slide', side: 'wall', palm: 'flat' } },
-  wall_kick: { of: 'wall', like: 'jump', say: text`[jump] at a wall.`, starts: { jump: 'air' }, tap: true, air: 0.5, when: (b: Body) => b.again > 0 || b.m.air <= 0.1 ? 'he has only just left the ground' : wallBeside(b) ? undefined : 'no wall within reach', begin: kick, step: pushed, look: { clip: 'jump', by: 'rise', side: 'wall', hips: 'level' } },
+  wall_kick: { of: 'wall', like: 'jump', say: text`[jump] at a wall.`, starts: { jump: 'air' }, tap: true, air: 0.5, when: (b: Body) => b.again > 0 || b.m.air <= 0.1 ? 'he has only just left the ground' : wallBeside(b) ? undefined : 'no wall within reach', begin: kick, step: pushed, look: { stance: 'push_off', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   // Along a wall with what he has, a little up and down again, his feet on it and the near hand too.
   wall_run: { of: 'wallrun', like: 'run', on: 'air', say: text`Jump along a wall at a run, and lean the stick against it. [jump] throws you off.`, hands: 1, starts: { world: 'air' }, cut: { world: false }, nums: { seconds: 0.9 },
     when: (b: Body) => b.again > 0 || b.off < 0.05 ? 'he has only just left the ground' : b.speed < 0.85 * b.run ? 'too slow' : b.vel.y < -7 ? 'he falls too fast' : b.pad.push < 0.5 || Math.abs(b.pad.turn) > 1.2 ? 'the stick does not go his way' : beside(b, 0) || beside(b, 1) ? undefined : 'no wall beside him that the stick leans on',
@@ -93,8 +93,18 @@ export const wall: MoveSet = {
     begin: (b: Body) => { const w = b.found as Wall & { out: Vector3 }; b.out.copy(w.out); rideOn(b, w.host); b.yaw = yawOf(-b.out.x, -b.out.z); b.moved = true; b.stick = 0 },
     step: (b: Body) => {
       const { e, m, out: n } = b, v = e.vel, p = e.pos; if (b.beat === 'up') { b.drop(); b.fly(0.6); return } const h = b.around.cast(p.x, p.y + b.h * 0.3, p.z, -n.x, 0, -n.z, b.r + 0.4); b.beside.copy(n); b.besideAt = e.g.time; if (!h || !rides(b)) return ''
+      // The cast starts before the step. The boot stays on that face as
+      // his middle goes on another few centimetres towards it.
+      const edgeX = p.x - n.x * h.timeOfImpact, edgeZ = p.z - n.z * h.timeOfImpact
       v.x = -n.x * 1.5; v.z = -n.z * 1.5; v.y = 4.4; m.free = 0.03; b.shift(); v.y = b.u >= 0.85 && b.beat === 'two' ? 2.6 : v.y
-      const one = b.at('one'); if (one || b.at('two')) { const s = (b.phase < 0.5) === one ? 1 : 0, k = one ? 0.3 : 0.44; b.drop(FEET[1 - s]); b.hold(FEET[s], gripOn(b.host, 'point', 'flat', _a.set(p.x - n.x * h.timeOfImpact - n.z * (s ? -0.1 : 0.1), p.y + b.h * k, p.z - n.z * h.timeOfImpact + n.x * (s ? -0.1 : 0.1)), n), 0.05); e.g.sfx?.('footstep_' + (b.host?.data.surface ?? 'stone'), { at: e, volume: 0.35 }) }
+      const one = b.at('one')
+      if (one || b.at('two')) {
+        const s = (b.phase < 0.5) === one ? 1 : 0, across = s ? -0.1 : 0.1
+        const k = b.shortArms ? one ? 0.29 : 0.31 : one ? 0.3 : 0.44
+        b.drop(FEET[1 - s])
+        b.hold(FEET[s], gripOn(b.host, 'point', 'flat', _a.set(edgeX - n.z * across, p.y + b.h * k, edgeZ + n.x * across), n), 0.05)
+        e.g.sfx?.('footstep_' + (b.host?.data.surface ?? 'stone'), { at: e, volume: 0.35 })
+      }
     },
     look: { clip: 'jump', stance: 'runs_up', palm: 'flat' } },
 }

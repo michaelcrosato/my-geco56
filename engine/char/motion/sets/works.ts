@@ -20,7 +20,12 @@ function labour(how: How, say: string, clip: string, [from, hit, end]: readonly 
     step: (b: Body) => {
       const w = b.work; if (w && !w.e.alive && !w.over) return ''; if (w) { w.t += STEP; if (w.t < 0.07) { const { t } = b.now; calms(b); if (b.lead) w.legs = 1; else b.now.t = t } } if (!(b.now.x.m as HeroJob).legs && (b.stick = b.pad.push > 0.3 && !b.lead ? b.stick + STEP : 0) > (w && !w.over ? 0.4 : 0.1)) return '' /* he wants to go */; if (w && !w.o.own && w.t > SOON) w.does(); if (b.lead && w!.t < TRY) { b.now.t = Math.min(b.now.t, 0.04); return } if (w) w.legs = undefined
       if (b.at('back')) { w?.does(); b.tell('work', w?.e); b.jolt('press', 0.5) } if (b.beat === 'back' && b.t > b.now.x.ends[1] - 1.5 * STEP && (w?.on || b.steered && b.pad.down('use'))) { b.now.t = 0; b.now.x.m.begin?.(b) }
-    }, end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: { clip, cut: { swing: [from, hit], back: [hit, end] }, as, part: 'all', palm: 'clip', join: 0.16 }, ...more }
+    }, end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: { clip, cut: { swing: [from, hit], back: [hit, end] }, as, by: (c) => {
+      // Gather speed slightly earlier, then follow through without a hitch at
+      // the blow. Both beats still meet at the recorded moment of contact.
+      const m = c.job ?? c.body, u = m.u, change = 0.17 * u * (1 - u)
+      return m.beat === 'swing' ? u + change * u : u - change * (1 - u)
+    }, part: 'all', palm: 'clip', join: 0.16 }, ...more }
 }
 /** Something said with the hands or the head while the legs go on. */
 const says = (say: string, seconds: number, look: HeroJob['look'], hands: 0 | 1 | 2 = 1): HeroJob => ({ of: 'go', like: 'stand', say, hands, legs: 1, beats: { say: seconds }, cut: LIGHT, begin: (b: Body) => { if (b.target) { b.found = new Work(b.target, { how: 'talk' }); turns(b) } b.now.side = 1 }, step: () => {}, look })

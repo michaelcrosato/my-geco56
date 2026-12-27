@@ -1,9 +1,25 @@
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, type ColorRepresentation, Material, Matrix4, Mesh, MeshBasicMaterial, Object3D, SkinnedMesh, Vector3, Vector4 } from 'three'
+import { BufferAttribute, BufferGeometry, Uint16BufferAttribute, Color, DoubleSide, type ColorRepresentation, Material, Matrix4, Mesh, MeshBasicMaterial, Object3D, SkinnedMesh, Vector3, Vector4 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Shader } from '../gpu/shader'
 import { GLASS } from '../render/pipeline'
 import { part } from '../gpu/wgsl'
 const cache = new Map<string, BufferGeometry>(), _v = new Vector3(), _c = new Color()
+/** Share the original attributes between outfits. Only the influences
+ * which move onto additional bones need their own index buffer. */
+export function reskin(source: BufferGeometry) {
+  const geometry = new BufferGeometry(), old = source.attributes.skinIndex
+  const skin = new Uint16BufferAttribute(4 * old.count, 4)
+  geometry.name = source.name
+  geometry.setDrawRange(source.drawRange.start, source.drawRange.count)
+  for (const g of source.groups) geometry.addGroup(g.start, g.count, g.materialIndex)
+  for (const [key, attribute] of Object.entries(source.attributes)) geometry.setAttribute(key, attribute)
+  for (let i = 0; i < old.count; i++) for (let j = 0; j < 4; j++) skin.setComponent(i, j, old.getComponent(i, j))
+  geometry.setAttribute('skinIndex', skin)
+  geometry.setIndex(source.index)
+  geometry.userData = source.userData
+  return { geometry, skin }
+}
+
 /** Joins the skinned meshes of a character that share a material into one, so it costs one draw call instead of nine. key names the model and the parts shown. */
 export function mergeSkinned(root: Object3D, key: string): boolean {
   const all: SkinnedMesh[] = []; root.traverse((o) => { const m = o as SkinnedMesh; if (m.isSkinnedMesh && m.visible) all.push(m) })

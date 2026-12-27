@@ -38,7 +38,7 @@ export function signs(g: Game, place: Place, mason: Mason, letters: Letters) {
   for (const s of all) if (s.bell) bell(g, mason, gold, [s.at[0] + s.bell[0], s.bell[1], s.at[1] + s.bell[2]], s.face)
 
   // The card of the nearest one, for whoever stands or strolls there; it makes way for whoever runs.
-  const card = g.hud.html('sign', '', { at: 'top-left' }), move = g.hud.html('move', '', { at: 'bottom', plate: false }); let shown = -1, last = '', until = 0, calm = 0
+  const card = g.hud.html('sign', '', { at: 'top-left', plate: true }), move = g.hud.html('move', '', { at: 'bottom', plate: false }); let shown = -1, last = '', until = 0, calm = 0
   card.style.cssText = 'max-width:min(23em,44vw);transition:opacity .25s,transform .25s;opacity:0'; move.style.cssText = 'font:800 calc(26*var(--g-u,1px)) var(--g-title);transition:opacity .3s;opacity:0'
   g.frame((dt) => {
     const me = g.player.entity as Body | undefined; if (!me) return; let best = -1, d = Infinity; const fx = Math.sin(me.yaw), fz = Math.cos(me.yaw); calm = Math.max(0, Math.min(0.5, calm + (me.pacing < 2.5 ? dt : -dt)))

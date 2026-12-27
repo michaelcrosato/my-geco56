@@ -25,10 +25,15 @@ function place(b: Body, e: Entity, lies: boolean): boolean {
   if (others.length) { let best = Infinity, to = NaN; for (let i = -4; i <= 4; i++) { const x = u + i * ROOM * 0.55, d = Math.abs(x - u); if (Math.abs(x) <= free + 1e-6 && d < best && others.every((q) => Math.abs(q.mark - x) > ROOM * 0.95)) { best = d; to = x } } if (Number.isNaN(to)) return false; u = to }
   // He stands before what sticks out farthest there: the frame of a bed.
   const { min, max } = boxOf(e), rim = Math.min(0.4, Math.max(0, (o.x ? (o.x > 0 ? max.x - S.at.x : S.at.x - min.x) : o.z > 0 ? max.z - S.at.z : S.at.z - min.z) - deep / 2)), sits = Math.min(DEEP * k, 0.6 * deep), away = b.r + 0.04 + rim, up = at.y + S.at.y - b.pos.y; if (up > 0.95 * b.h || up < -0.2) return false
-  _p.copy(S.at).setY(0).addScaledVector(l, u).addScaledVector(o, deep / 2 + away).applyAxisAngle(UP, yaw); b.to.set(at.x + _p.x, b.pos.y, at.z + _p.z); _p.copy(o).applyAxisAngle(UP, yaw); b.mark = u; const s = b.seat; s.yaw = Math.atan2(_p.x, _p.z); s.up = up + FLESH * k; s.back = away + sits; s.aside = 0; s.turn = 0
+  _p.copy(S.at).setY(0).addScaledVector(l, u).addScaledVector(o, deep / 2 + away).applyAxisAngle(UP, yaw); b.to.set(at.x + _p.x, b.pos.y, at.z + _p.z); _p.copy(o).applyAxisAngle(UP, yaw); b.mark = u; const s = b.seat; s.yaw = Math.atan2(_p.x, _p.z); s.up = up + FLESH * k; s.back = away + sits; s.aside = 0; s.turn = 0; s.edge = away; s.floor = up; s.pillow = s.rise = 0
   if (lies) {
     // With his head where the bed has its high end, else to his left. Hips a little below its middle.
-    const head = S.out.lengthSq() && Math.abs(S.out.dot(l)) > 0.5 ? -Math.sign(S.out.dot(l)) : 1; s.turn = head > 0 ? -Math.PI / 2 : Math.PI / 2; s.lies = away + deep / 2; s.aside = -head * 0.04 * b.h
+    const cushion = S.pillow?.dot(l) ?? 0
+    if (S.pillow && Math.abs(cushion) > 0.2 * room) { s.rise = S.pillow.y; s.pillow = Math.abs(cushion) }
+    const head = s.pillow ? Math.sign(cushion) : S.out.lengthSq() && Math.abs(S.out.dot(l)) > 0.5 ? -Math.sign(S.out.dot(l)) : 1
+    s.turn = head > 0 ? -Math.PI / 2 : Math.PI / 2
+    s.lies = away + deep / 2
+    s.aside = -head * 0.04 * b.h
   } return true
 }
 /** Goes to it, and then sits or lies down. Whoever is on it already gets up. */

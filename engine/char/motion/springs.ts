@@ -77,13 +77,13 @@ export class Springs {
     const s = Math.sin(turn), c = Math.cos(turn), a = this.ahead; this.yaw = wrapAngle(this.yaw + turn); this.ahead = a * c + this.side * s; this.side = this.side * c - a * s; const w = this.sway; for (let i = 0; i < 4; i += 2) { const b = w[i]; w[i] = b * c + w[i + 1] * s; w[i + 1] = w[i + 1] * c - b * s }
     for (let k = 0; k < 3; k++) { const l = k ? k > 1 ? this.late : this.v : this.x, b = l[BEND]; l[BEND] = b * c + l[ASIDE] * s; l[ASIDE] = l[ASIDE] * c - b * s }
   }
-  /** Before the limbs. on: what he is on by the moment that is drawn: a landing is felt when he is down. since: seconds for which he has been that, if he was not on the last picture. round: radians that he has yet to come round to a heading he has at once. */
+  /** Before the limbs. on: what he is on by the moment that is drawn: a landing is felt when he is down. since: seconds since contact, negative while a queued rebound is still on its way down. round: radians that he has yet to come round to a heading he has at once. */
   apply(p: BodyPose, now: Cue, dt: number, care: Care, on = now.on, since = Infinity, round = 0) {
     if (care > 1) { if (this.yaw === this.yaw) this.clear(); return }
     const { x, late, laid, drawn: o } = this, { at, P } = p, yaw = Math.atan2(at[8], at[10]), tall = p.size.hip / 0.932, pace = flat(now.vel.x, now.vel.z), { holds: h } = now, rides = now.on === 'hold' && !!h.footL && !!h.footR && !h.handL && !h.handR /* a rail */, stands = now.on === 'ground' || rides
     // A recording of all of him, a blow or a hard landing say, has his weight in it already.
     const { clip, stance } = now.body.move.look; this.own = stands && !rides && (clip || stance) && !now.going && now.body.name !== 'crouch' ? 0.35 : 1; for (const a of now.plays) if (!a.ending && a.upper < 0.5) this.own = 0.35
-    this.follow(now, yaw, pace, dt); if (this.heard < 0) for (const j of now.jolts) this.heard = Math.max(this.heard, j.n); let left = dt; if (on === now.on) for (let j; (j = after(now, this.heard)); this.heard = j.n) { if (since < left) { this.swing(left - since); left = since } this.push(j.kind, j.power, j.from) }
+    this.follow(now, yaw, pace, dt); if (this.heard < 0) for (const j of now.jolts) this.heard = Math.max(this.heard, j.n); let left = dt; if (since >= 0 && on === now.on) for (let j; (j = after(now, this.heard)); this.heard = j.n) { if (since < left) { this.swing(left - since); left = since } this.push(j.kind, j.power, j.from) }
     this.weigh(now, pace, stands, dt); this.hangs(p, now, dt); const sits = this.rise(P[1], now, dt)
 
     const soon = 1 - Math.exp(-dt / 0.05), held = now.holds.handL || now.holds.handR ? 0.5 : 1; this.swing(left)
@@ -99,7 +99,10 @@ export class Springs {
     const { spine } = this, behind = this.led += (clamp(this.behind + round, -1.2, 1.2) - this.led) * (1 - Math.exp(-dt / 0.03)); if (!spine.length) for (let i = B.spine; i <= B.chest; i++) if (_o.fromArray(P, i * 3).distanceTo(_v.fromArray(P, i * 3 - 3)) > 1e-4) spine.push(i); const n = spine.length, lungs = this.breathe(pace, tall, dt); this.gaze(p, now, yaw, dt)
     for (const i of spine) turn(p, i, B.handR, bow(_q, (0.75 * o[BEND] + lungs) / n, (0.75 * o[ASIDE] - 0.022 * this.leg) / n, (0.85 * o[TWIST] + 0.35 * behind + 0.2 * this.look) / n), _o.fromArray(P, i * 3))
     const bend = (late[BEND] - x[BEND]) * held, aside = (late[ASIDE] - x[ASIDE]) * held, twist = (late[TWIST] - x[TWIST]) * held, out = clamp(o[ARMS] + (late[ARMS] - x[ARMS]) * held)
-    for (let i = B.neck; i <= B.head; i++) { const k = i === B.neck ? 0.4 : 0.6; turn(p, i, B.head, bow(_q, k * (bend - 0.45 * o[BEND] - lungs + 0.8 * this.pitch), k * (aside - 0.45 * o[ASIDE] - 0.7 * this.side /* his eyes stay level in a turn */ + 0.045 * this.leg), k * (twist + 0.35 * behind + 0.8 * this.look)), _o.fromArray(P, i * 3)) }
+    // A change of heading happens before the body has come round to it. Keep
+    // the nod about the same axis as the face, including on a half-turn.
+    const pitch = 0.8 * this.pitch, ahead = pitch * Math.cos(round), across = pitch * Math.sin(round)
+    for (let i = B.neck; i <= B.head; i++) { const k = i === B.neck ? 0.4 : 0.6; turn(p, i, B.head, bow(_q, k * (bend - 0.45 * o[BEND] - lungs + ahead), k * (aside - 0.45 * o[ASIDE] - 0.7 * this.side /* his eyes stay level in a turn */ + 0.045 * this.leg - across), k * (twist + 0.35 * behind + 0.8 * this.look)), _o.fromArray(P, i * 3)) }
     for (let i = B.armL; i <= B.armR; i += B.armR - B.armL) turn(p, i, i + 2, bow(_q, 0.8 * bend, i === B.armL ? -out : out, 0), _o.fromArray(P, i * 3))
     if (!stands && o[TUCK] > 0) for (let i = B.footL; i <= B.footR; i += B.footR - B.footL) { const y = 0.35 * o[TUCK] * (P[1] - P[i * 3 + 1]); P[i * 3 + 1] += y; P[i * 3 + 4] += y }
   }
@@ -126,20 +129,28 @@ export class Springs {
   }
   /** Leaning into what pushes him, and the chest that goes on when he stops. */
   private weigh(now: Cue, pace: number, stands: boolean, dt: number) {
-    // Whoever sets off on tiptoe has nothing to lean into, though he is as fast as that at once.
-    const { own } = this, s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, u = now.push, soft = u.x * now.vel.x + u.z * now.vel.z > 0 ? clamp(pace / 1.6) : 1, k = 1 - Math.exp(-10 * dt), w = now.wind, into = -(w.x * s + w.z * c), over = -(w.x * c - w.z * s), to = stands ? own * (clamp(tips(u.x * s + u.z * c, soft, f.x * s + f.z * c), -0.21, 0.297 * soft) + clamp(0.05 * into, -0.2, 0.34)) : 0
+    // Brace against the turn while throwing. A ball follows one shoulder, a box needs both level.
+    const cast = now.job?.name === 'toss', own = this.own * (cast ? 0.12 : 1)
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), f = now.floor.push, u = now.push, soft = u.x * now.vel.x + u.z * now.vel.z > 0 ? clamp(pace / 1.6) : 1, k = 1 - Math.exp(-10 * dt), w = now.wind, into = -(w.x * s + w.z * c), over = -(w.x * c - w.z * s), to = stands ? own * (clamp(tips(u.x * s + u.z * c, soft, f.x * s + f.z * c), -0.21, 0.297 * soft) + clamp(0.05 * into, -0.2, 0.34)) : 0
     // He comes up again faster than he leans back.
-    this.ahead += (to - this.ahead) * (this.ahead < Math.min(0, to) ? 1 - Math.exp(-16 * dt) : k); this.side += ((stands ? own * (clamp(tips(u.x * c - u.z * s, soft, f.x * c - f.z * s), -0.35, 0.35) + clamp(0.045 * over, -0.26, 0.26)) : 0) - this.side) * k
+    const by = cast ? 1 - Math.exp(-21 * dt) : k
+    const ahead = to + (cast && now.load?.hold === 'one' ? now.load.b.arm < 0.5 ? 0.02 : 0.075 : 0)
+    this.ahead += (ahead - this.ahead) * (!cast && this.ahead < Math.min(0, to) ? 1 - Math.exp(-16 * dt) : by)
+    this.side += ((stands ? own * (clamp(tips(u.x * c - u.z * s, soft, f.x * c - f.z * s), -0.35, 0.35) + clamp(0.045 * over, -0.26, 0.26)) : 0) - this.side) * by
     // A floor that starts or stops under him takes the feet first.
     const jx = f.x - this.floor.x, jz = f.z - this.floor.z, jerk = flat(jx, jz); if (jerk > 3) this.push('brace', Math.min(0.3, 0.015 * jerk), _v.set(jx, 0, jz)); if (Math.abs(f.y - this.floor.y) > 2) this.push('rise', clamp(0.05 * (f.y - this.floor.y), -0.3, 0.9), _v.set(0, 0, 0)); this.floor.copy(f as Vector3)
     // His feet stop, his chest goes on: from the last two fifths of the braking, so that it is furthest when he stands.
     if (!stands || now.asked > pace - 0.3 && pace > 0.3 || pace > this.top) this.top = pace; else if (this.top > 2) { const lost = Math.min(this.paced, 0.4 * this.top) - pace; if (lost > 0) { this.v[BEND] += 0.18 * own * lost / PEAK; this.v[DOWN] += 0.018 * own * lost / PEAK } } this.paced = pace
   }
-  /** Hands that take hold of something stop him, and the rest of him goes on. */
+  /** Hands that take hold stop him and the rest swings on. Pressing up on
+   * a ledge already carries the body over the lip in the pose itself. */
   private hangs(p: BodyPose, now: Cue, dt: number) {
-    const w = this.sway, h = now.holds, { like, look } = now.body.move, on = (now.on === 'hold' || like === 'glide') && (h.handL || h.handR) && !h.footL && !h.footR && look.about === undefined; if (!on) { const e = Math.exp(-14 * dt); for (let i = 0; i < 4; i++) w[i] *= e; if (Math.abs(w[0]) + Math.abs(w[1]) < 1e-3) return }
+    const w = this.sway, h = now.holds, { like, look } = now.body.move, on = (now.on === 'hold' || like === 'glide') && (h.handL || h.handR) && !h.footL && !h.footR && look.stance !== 'clamber' && look.about === undefined; if (!on) { const e = Math.exp(-14 * dt); for (let i = 0; i < 4; i++) w[i] *= e; if (Math.abs(w[0]) + Math.abs(w[1]) < 1e-3) return }
     else { const s = Math.sin(this.yaw), c = Math.cos(this.yaw), ax = now.push.x, az = now.push.z, { x: vx, z: vz } = now.vel, e = Math.exp(-CALMS * HANGS * dt), r = HANGS * Math.sqrt(1 - CALMS * CALMS), k = Math.cos(r * dt), l = Math.sin(r * dt) / r; for (let i = 0; i < 2; i++) { const to = (i ? ax * c - az * s : ax * s + az * c) / 28 + 0.04 * (i ? vx * c - vz * s : vx * s + vz * c) /* the wind */, a = w[i] - to, b = w[i + 2]; w[i] = clamp(to + e * (a * k + (b + CALMS * HANGS * a) * l), -0.65, 0.65); w[i + 2] = e * (b * k - (CALMS * HANGS * b + HANGS * HANGS * a) * l) } }
-    turn(p, 0, 21, bow(_q, w[0], w[1], 0), _o.set(0, p.size.shoulder + 0.95 * p.size.handL, 0)); bow(_q, WHIP * w[0], WHIP * w[1], 0); for (let i = B.thighL; i <= B.thighR; i += B.thighR - B.thighL) turn(p, i, i + 3, _q, _o.fromArray(p.P, i * 3))
+    // Under closely spaced rungs the knees can swing further than
+    // a large helmet. Keep the follow-through of the legs below.
+    const share = now.body.name === 'bars' && p.size.hip < 0.55 * p.size.shoulder ? 0.32 : 1
+    turn(p, 0, 21, bow(_q, share * w[0], share * w[1], 0), _o.set(0, p.size.shoulder + 0.95 * p.size.handL, 0)); bow(_q, WHIP * w[0], WHIP * w[1], 0); for (let i = B.thighL; i <= B.thighR; i += B.thighR - B.thighL) turn(p, i, i + 3, _q, _o.fromArray(p.P, i * 3))
   }
   /** Who stops stands up by and by, however soon the pose has him upright: metres that his hips have yet to come up. */
   private rise(y: number, now: Cue, dt: number) { const up = y - this.high; this.high = y; this.stopped = now.going ? 0 : this.stopped + dt; if (up > 0 && this.stopped > 0 && this.stopped < 0.4 && now.body.name === 'go') this.sits += up; return this.sits *= Math.exp(-9 * dt) }

@@ -4764,6 +4764,11 @@
      "doc": "Where this flight ends, or the pull over an edge: in how many seconds, how high, how fast he falls then."
     },
     {
+     "name": "ledge",
+     "sig": "ledge: { rise: number; gap: number }",
+     "doc": "At the beginning of a pull, metres to the lip vertically and horizontally."
+    },
+    {
      "name": "load",
      "sig": "load: Load",
      "doc": "What he carries: it is drawn where his chest takes it (char/carry.ts)."
@@ -4777,6 +4782,11 @@
      "name": "on",
      "sig": "on: Stance",
      "doc": ""
+    },
+    {
+     "name": "overhead",
+     "sig": "overhead: number",
+     "doc": "How far he has raised his arms towards a bar his jump can reach, from 0 to 1."
     },
     {
      "name": "phase",
@@ -4805,7 +4815,7 @@
     },
     {
      "name": "seat",
-     "sig": "seat: { up: number; back: number; aside: number; lies: number; turn: number }",
+     "sig": "seat: { up: number; back: number; aside: number; lies: number; turn: number /** To the near edge and up to the seat, measured from his feet. */ edge?: number; floor?: number /** Height over the mattress and distance from the centre to the pillow. */ rise?: number; pillow?: number }",
      "doc": "Of moves with hips: 'seat': where his hips are on it, seen from his feet: metres over them, behind them and to his left; how far behind while he lies, and how far he is turned then."
     },
     {
@@ -4837,6 +4847,11 @@
      "name": "vel",
      "sig": "vel: V3",
      "doc": "Over the ground: with what a wind takes from him."
+    },
+    {
+     "name": "water",
+     "sig": "water: { bed: number; depth: number; room: number }",
+     "doc": "While swimming, the height of the bed, depth of water, and room ahead for a stroke, in metres."
     },
     {
      "name": "wet",
@@ -10654,8 +10669,8 @@
     },
     {
      "name": "bear",
-     "sig": "bear(p: Pose, breast: Vector3, alpha: number)",
-     "doc": "Draws it where his chest takes it, before his hands go to it. breast: where that is when he stands."
+     "sig": "bear(p: Pose, breast: Vector3, alpha: number, off?: number)",
+     "doc": "Draws it where his chest takes it, before the hands go to it. breast is where his chest is at rest. off is the turn still to settle."
     },
     {
      "name": "down",
@@ -10720,7 +10735,7 @@
     {
      "name": "swings",
      "sig": "swings(seconds: number)",
-     "doc": ""
+     "doc": "The launch point stays on the same line however far the arm drew back. The load leaves the chest turn as it leaves his hands."
     },
     {
      "name": "throwable",
@@ -10735,7 +10750,7 @@
     {
      "name": "winds",
      "sig": "winds(seconds: number)",
-     "doc": "Back over his shoulder, or up behind his head; then ahead with all his weight."
+     "doc": "Wind up beside the shoulder in one hand, draw in for a chest pass in two, or take it overhead if it is there already."
     }
    ]
   },
@@ -15807,6 +15822,11 @@
      "name": "side",
      "sig": "side: 0 | 1",
      "doc": "The foot, the hand, the side of the wall or of the turn it goes by."
+    },
+    {
+     "name": "stretch",
+     "sig": "stretch: number",
+     "doc": "Duration of a beat relative to its authored duration, even for a move with no fixed end."
     },
     {
      "name": "t",

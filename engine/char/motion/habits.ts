@@ -19,7 +19,7 @@ import { B, type BodyPose, type Pose } from './pose'
 import type { Six, Springs } from './springs'
 import { Posture, strike } from './stances'
 import { look } from './eyes'
-import { idle } from './idle'
+import { atRest, idle } from './idle'
 import { moves, trail } from './trail'
 
 /** Which of his habits he has. All of them, unless something else is said. */
@@ -82,7 +82,12 @@ const palms: HeroHabit = {
     // Steps are no wall: the lowest of them stands nearer than what is higher up.
     if (!on) { const low = f.ray(at.x, at.y + 0.2 * k, at.z, d.x, 0, d.z, gap / face + 0.1); if (low && (at.x - low.at.x) * m.out.x + (at.z - low.at.z) * m.out.z < gap - 0.12) return }
     // A low wall takes the hands on its edge.
-    if (!on) { const h = 1.05 * size.shoulder, t = f.ray(m.at.x - m.out.x * 0.05, at.y + h, m.at.z - m.out.z * 0.05, 0, -1, 0, h - y); m.high = t && t.out.y > 0.8 ? t.at.y - at.y : 0 } return m
+    if (!on) { const h = 1.05 * size.shoulder, t = f.ray(m.at.x - m.out.x * 0.05, at.y + h, m.at.z - m.out.z * 0.05, 0, -1, 0, h - y); m.high = t && t.out.y > 0.8 ? t.at.y - at.y : 0
+      // A tall step can be at chest height for a toy. Keep the hands
+      // free if the controller will walk straight up onto it.
+      if (m.high && at.y + m.high <= cue.pos.y + f.who.mover.s.step + 0.015) return false
+    }
+    return m
   },
   at: (f, s, m, g) => { const { at, reach: k, size } = f, n = m.out, gap = (at.x - m.at.x) * n.x + (at.z - m.at.z) * n.z, low = m.high > 0, x = (s ? -1 : 1) * (size.wide + 0.05 * k), y = low ? m.high : (0.9 + (s ? 0.03 : 0)) * size.shoulder, z = low ? gap + 0.05 * k : gap; g.kind = 'point'; g.palm = 'flat'; if (low) { g.out.x = g.out.z = 0; g.out.y = 1 } else copy(g.out, n); g.at.x = at.x - n.x * z - n.z * x; g.at.y = at.y + y; g.at.z = at.z - n.z * z + n.x * x },
   lay: (f, _s, share, add) => { const push = f.speed < 1 ? 1 : 0.4; add.bend += 0.16 * push * share; add.down += 0.05 * push * share },
@@ -93,7 +98,13 @@ const reach: HeroHabit = {
   want: (f, _s, on) => {
     const { cue, who, mind: m, at, k } = f; if (cue.on !== 'air' || cue.vel.y > 5 || !who.skills.tells('hang', 'ledge') || who.player && cue.asked < 0.1) return false
     // Where it is does not change while he flies there.
-    if (on && !m.goes) { const gap = (at.x - m.at.x) * m.out.x + (at.z - m.at.z) * m.out.z, up = m.at.y - at.y; return gap > -0.1 && gap < f.wide + 0.6 * k + HELP.ahead.lip * f.speed && up > 0.3 * k && up < 2.4 * k ? m : false }
+    if (on && !m.goes) {
+      const gap = (at.x - m.at.x) * m.out.x + (at.z - m.at.z) * m.out.z, up = m.at.y - at.y
+      // A short-legged figure can still be tall. Keep the reach for the same
+      // edge that the jump saw, including while the hands are going up.
+      return gap > -0.1 && gap < f.wide + 0.6 * k + HELP.ahead.lip * f.speed &&
+        up > 0.3 * k && up < Math.max(2.4 * k, 1.35 * who.height) ? m : false
+    }
     for (let i = 0, s = HELP.ahead.lip; i < 4; i++, s -= HELP.ahead.lip / 3) { const down = cue.landing; if (down && down.t < s) continue /* he is on his feet again before that */; const l = f.senses.lip(Math.max(0, s)); if (!l || l.out.x * l.out.x + l.out.z * l.out.z < 0.5) continue; m.at.set(l.at.x, l.y, l.at.z); copy(m.out, l.out); m.goes = moves(l.host); m.grip = gripOn(l.host, 'line', 'hook', m.at, l.out, l.along); return m } return undefined
   },
   at: (_f, _s, m, g) => { const G = m.grip as Grip; g.kind = 'line'; g.palm = 'hook'; g.host = G.host; g.along = G.along; copy(g.at, G.at); copy(g.out, G.out) },
@@ -186,13 +197,28 @@ class Doing {
 export class Habits implements Feels {
   cue!: Cue; dt = 0; speed = 0; stood = 0; readonly k: number; readonly reach: number; readonly wide: number; readonly size: BodyPose['size']; readonly at = new Vector3(); readonly on = new Vector3(); readonly left = new Vector3(); lasts = false; t = 0; lost = 0; share = 0; mind: any; other = false; arms = 0; past: Feels['past'] = null; private readonly passer = { left: 0, near: 0, soon: 0 }; private readonly people: Character[] = []; private round = 0
   readonly all: Doing[] = []; private turn = 0; readonly senses: Senses; private readonly posture = new Posture(); private pose!: Pose; private readonly met: Met = { far: 0, at: new Vector3(), out: new Vector3() }; private readonly spot = new Vector3()
+  private gesture?: Doing
+  /** An idle pose that belongs to this picture, including an interrupted sit or stretch. */
+  get posed() { return !!this.gesture }
+  /** The next move takes the last idle pose with it. Let go before it starts to turn. */
+  leaveRest(q: Cue) {
+    const x = this.gesture
+    if (!x || this.who.habits.idle && atRest(q, this.who)) return 0
+    // Rising from a seat takes longer than straightening up.
+    const seconds = (x.mind as { heavy: number }).heavy > 1 ? 0.27 : 0.22
+    this.ends(x); x.ripe = x.share = 0; this.gesture = undefined
+    return seconds
+  }
   constructor(readonly who: Character, body: Body, private readonly limbs: Limbs, private readonly springs: Springs, size: BodyPose['size']) {
     this.size = size; this.k = size.hip / 0.932; this.reach = (size.wide + 0.88 * size.handL) / 0.583; this.wide = who.radius; this.senses = new Senses(body); for (const name of NAMES) { const h = HABITS[name]; if (h.want) for (const s of h.limb === 'arm' ? [0, 1] as const : [0] as const) this.all.push(new Doing(name, h as Doing['h'], s)) } for (const x of this.all) if (x.h.limb === 'arm') x.twin = this.all.find((y) => y.h === x.h && y !== x)
   }
 
   /** One picture: before the springs and the limbs, which do what is found here. arms: those that nobody else has, 1 the left one, 2 the right one; waved: the same of those that his flight waves about. */
   frame(p: Pose, q: Cue, dt: number, arms: number, waved: number) {
-    const { at: e } = p, v = q.vel; this.pose = p; this.cue = q; this.dt = dt; this.speed = Math.sqrt(v.x * v.x + v.z * v.z); this.stood = q.going ? 0 : this.stood + dt; this.at.set(e[12], e[13], e[14]); this.on.set(e[8], 0, e[10]).normalize(); this.left.set(this.on.z, 0, -this.on.x); this.turn++; this.meets(dt); const has = this.who.habits
+    this.gesture = undefined
+    const { at: e } = p, v = q.vel; this.pose = p; this.cue = q; this.dt = dt; this.speed = Math.sqrt(v.x * v.x + v.z * v.z)
+    this.stood = q.going || q.on !== 'ground' || q.body.name !== 'go' || q.job || q.plays.length || q.asked > 0.05 ? 0 : this.stood + dt
+    this.at.set(e[12], e[13], e[14]); this.on.set(e[8], 0, e[10]).normalize(); this.left.set(this.on.z, 0, -this.on.x); this.turn++; this.meets(dt); const has = this.who.habits
     for (const x of this.all) {
       // What does not last yet is looked for in every second picture, first for the one hand, then for the other.
       const { h, s } = x, may = has[x.name] && ((h.air ? arms | waved : arms) & x.arms) === x.arms, looks = x.on || (this.turn + s & 1) === 0; this.lasts = x.on; this.t = x.t; this.lost = x.lost; this.share = x.share; this.mind = x.mind; this.other = !!x.twin?.on; this.arms = arms; x.shy = Math.max(0, x.shy - dt / 9); if (!x.on && !looks && !x.share) continue
@@ -201,12 +227,22 @@ export class Habits implements Feels {
       else if (looks) { x.ripe = found ? x.ripe + 2 * dt : 0; if (found && x.ripe >= (h.after ?? 0) + 0.3 * x.shy) { x.on = true; x.t = x.lost = x.ripe = 0; x.found = found } }
       x.share = x.on ? Math.min(1, x.share + dt / h.out) : Math.max(0, x.share - dt / (h.back * ((x.mind as { heavy?: number }).heavy ?? 1))); this.lasts = x.on; this.t = x.t; this.lost = x.lost; this.share = x.share
       if (x.on) { arms &= ~x.arms; waved &= ~x.arms; if (h.at) for (let i = 0; i < 2; i++) if (x.arms >> i & 1) { h.at(this, i as Side, x.found, x.grips[i]); this.limbs.all[HANDS[i]].hold(x.grips[i], h.out) } }
-      if (!x.share) continue; const share = smooth(0, 1, x.share); h.lay?.(this, s, share, this.springs.laid); if (h.pose) { const much = h.pose(this, this.posture, this.size) ?? 1; if (much > 0) { strike(p, this.posture.share(share * much), false); p.stand() } if (this.moved || this.heels || this.line) this.over(p) }
+      if (!x.share) continue
+      const share = smooth(0, 1, x.share)
+      h.lay?.(this, s, share, this.springs.laid)
+      if (h.pose) {
+        const much = h.pose(this, this.posture, this.size) ?? 1
+        if (much > 0) {
+          if (h === idle && x.on) this.gesture = x
+          strike(p, this.posture.share(share * much), false); p.stand()
+        }
+        if (this.moved || this.heels || this.line) this.over(p)
+      }
     }
   }
   private ends(x: Doing) { x.on = false; if (x.t < 0.8 && x.h.limb === 'arm') x.shy = Math.min(4, x.shy + 1); if (x.h.at) for (let i = 0; i < 2; i++) if (x.arms >> i & 1) { const l = this.limbs.all[HANDS[i]]; if (l.grip === x.grips[i] && !this.cue.holds[HANDS[i]] /* a rule takes over from there */) l.drop(x.h.back) } x.h.hush?.(x.mind) }
   /** Does any of them last? */ get busy() { for (const x of this.all) if (x.on) return true; return false }
-  clear() { for (const x of this.all) { if (x.on) this.ends(x); x.share = x.ripe = 0 } }
+  clear() { this.stood = 0; this.gesture = undefined; for (const x of this.all) { if (x.on) this.ends(x); x.share = x.ripe = 0 } }
 
   // ---- what they may ask ----
   gaze(x: number, y: number, z: number, much = 1) { const S = this.springs; if (S.heed || much < 0.05) return; S.eyes.set(x, y, z); S.heed = much }

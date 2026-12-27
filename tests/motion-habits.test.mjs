@@ -91,6 +91,77 @@ test('one word: no habits, only some, all but one; for good, and while he plays;
 
 /** Lets him stand for so many seconds, at a few pictures a second, and writes down what he does with his time. */
 const alone = async (seconds, code = '', o = {}) => { const s = await lawn(code, o), did = [], log = []; await film(s, `wait ${seconds}`, { fps: 20, take: (x) => { const h = s.g.state.hero, d = h._look.habits?.all.find((q) => q.name === 'idle'), what = d?.mind.doing ?? ''; if (what && what !== did.at(-1)?.[0]) did.push([what, x.t]); log.push({ t: x.t, what, hips: x.joints[0][1], face: h.mood.lasting }); return false } }); const e = s.errors(true); await s.close(); return { did, log, e } }
+test('idle hands rest on hips, clasp behind the back and cross without folding back over a wrist', async () => {
+  const s = await lawn(), h = s.g.state.hero, V = h.pos.constructor, Q = h.quat.constructor
+  await film(s, 'wait 1.1')
+  const { mind } = h._look.habits.all.find((d) => d.name === 'idle')
+  mind.tires = Infinity
+  for (const name of ['tap', 'rock', 'crossed', 'stretch', 'scratch', 'rub', 'side']) {
+    mind.next = name
+    let frames = 0, bend = 0, twist = 0
+    for (let i = 0; i < 600; i++) {
+      await s.tick(1); s.frame(1 / 60, 1)
+      if (mind.doing !== name) { if (frames) break; continue }
+      const { G, P } = h._look.pose
+      for (const j of [9, 13]) {
+        const arm = new V().fromArray(P, j * 3).sub(new V().fromArray(P, j * 3 - 3))
+        const q = new Q().fromArray(G, 4 * j), fingers = new V(j === 9 ? 1 : -1, 0, 0).applyQuaternion(q)
+        const local = new Q().fromArray(G, 4 * (j - 1)).invert().multiply(q)
+        bend = Math.max(bend, fingers.angleTo(arm))
+        twist = Math.max(twist, 2 * Math.atan2(Math.abs(local.x), Math.abs(local.w)))
+      }
+      frames++
+    }
+    assert.ok(frames > 60 && bend < 1.48 && twist < 1.15, `${name}: ${frames} frames, wrist bend ${bend}, twist ${twist}`)
+  }
+  assert.deepEqual(s.errors(), []); await s.close()
+})
+
+test('waking, rolling and turning from rest start from the pose that was visible', async () => {
+  const s = await lawn('', { hero: 'skills: true' }), { g } = s, h = g.state.hero, L = h._look
+  await film(s, 'wait 1.2')
+  const idle = L.habits.all.find((x) => x.name === 'idle'), { mind } = idle
+  const still = () => g.player.input.set({ dir: { x: 0, z: 0 }, hold: [], press: [] })
+  const wait = async (frames) => { for (let i = 0; i < frames; i++) { still(); await s.tick(1); s.frame(1 / 60, 0) } }
+  const at = (k) => L.body.bones[k].getWorldPosition(h.pos.clone())
+  const joints = [8, 9, 12, 13, 15, 16, 19, 20]
+  for (const [name, frames, move] of [['sit', 990, 'turn'], ['sit', 128, 'roll'], ['stretch', 100, 'roll'], ['kick', 35, 'crouch'], ['yawn', 82, 'turn']]) {
+    await wait(75)
+    h.feel('joy', 0)
+    mind.next = name
+    await wait(2)
+    mind.pace = mind.much = 1; mind.mirrored = false
+    await wait(frames)
+    assert.equal(mind.doing, frames > 900 ? 'doze' : name)
+    if (name === 'yawn') assert.ok(h.mood.yawn > 0.8)
+    if (frames > 900) assert.equal(h.mood.lasting, 'asleep')
+    const fps = 144, turn = move === 'turn', z = Math.cos(h.yaw) > 0 ? -1 : 1, prev = joints.map((j) => at(j).sub(at(0)))
+    let phase = 0, pressed = false, acted = false, fast = 0, jumped = 0, head = L.body.bones[5].getWorldQuaternion(h.quat.clone())
+    for (let i = 0; i < 90; i++) {
+      phase += 60 / fps
+      if (phase >= 1 - 1e-6) {
+        phase = Math.max(0, phase - 1)
+        g.player.input.set({ dir: { x: 0, z: turn ? z : 0 }, hold: move === 'crouch' ? [move] : [], press: pressed || turn ? [] : [move] })
+        pressed = true; await s.tick(1)
+      }
+      s.frame(1 / fps, phase)
+      acted ||= turn ? h.cues.now.going : h.motion.name === move
+      const hip = at(0), q = L.body.bones[5].getWorldQuaternion(h.quat.clone())
+      jumped = Math.max(jumped, head.angleTo(q)); head = q
+      for (const [j, bone] of joints.entries()) {
+        const v = at(bone).sub(hip)
+        fast = Math.max(fast, fps * v.distanceTo(prev[j])); prev[j].copy(v)
+      }
+    }
+    assert.ok(acted && fast < 25 && jumped < 0.7, `${name} into ${move} reached ${fast.toFixed(1)} m/s and turned the head by ${jumped.toFixed(2)} radians`)
+    assert.equal(h.mood.yawn, 0)
+    if (turn) assert.equal(h.mood.lasting, 'joy')
+    assert.ok(!idle.on && !idle.share)
+  }
+  assert.deepEqual(s.errors(true), [])
+  await s.close()
+})
+
 test('left alone: he finds something to do, never the same twice in a row; whoever is played sits down after a while and nods off, others do not; by mood, by health, by the weather', async () => {
   const { did, log, e } = await alone(48), names = did.map(([n]) => n); console.log('calm:', did.map(([n, t]) => `${n} ${t.toFixed(0)}`).join(', ')); assert.deepEqual(e, []); assert.ok(names.length >= 4 && did[0][1] > 3.5 && did[0][1] < 9, names.join()); assert.ok(names.every((n, i) => n !== names[i - 1])); assert.deepEqual(names.slice(-2), ['sit', 'doze']); assert.ok(log.at(-1).hips < 0.35 && log.at(-1).face === 'asleep', JSON.stringify(log.at(-1)))
   // What he feels, and what he would then do how often of a thousand times.
@@ -110,6 +181,19 @@ test('stations: the beam brings arms out and a fight for balance at its end, the
     const { s, text } = await yard(id, undefined, { quality: 'low' }), h = s.g.state.hero, on = new Set(); await film(s, text, { take: () => { for (const d of h._look.habits?.all ?? []) if (d.on) on.add(d.name); return false } })
     for (const n of brings) assert.ok(on.has(n), `${id} brings ${[...on]}, not ${n}`); assert.ok(ends(h), `${id} ends at ${h.pos.toArray().map((x) => x.toFixed(1))}, ${h.mood.lasting}`); assert.deepEqual(s.errors(), []); await s.close()
   }
+})
+
+test('changing the cape keeps the hair on the head even when the first character has no pigtails', async () => {
+  const s = await bare(`g.plane({ size: 60 }); g.character('ranger_m', { pos: [6, 0] }); g.state.hero = g.character('adventurer_f', { pos: [0, -9] })`), h = s.g.state.hero
+  const hair = ['tail_01_l', 'tail_02_l', 'tail_01_r', 'tail_02_r'].map((n) => h.model.getObjectByName(n))
+  for (const on of [false, true]) {
+    if (on) h.hold('head', hair[0].clone()) // A hat can have bones with the same names.
+    h.wear('cape', on)
+    const skins = []; h.model.traverse((m) => { if (m.isSkinnedMesh) skins.push(m) })
+    assert.ok(skins.length)
+    for (const m of skins) for (const b of hair) assert.ok(b && m.skeleton.bones.includes(b), `${m.name} lost ${b?.name} with cape ${on}`)
+  }
+  assert.deepEqual(s.errors(), []); await s.close()
 })
 
 test('hair that swings: as it was modelled while she stands, behind her at a sprint, up in a fall, still again soon after; the same at every rate of pictures, never into the head, and only on those who are near', async () => {

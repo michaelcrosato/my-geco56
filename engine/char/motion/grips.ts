@@ -1,7 +1,7 @@
 // Where places on things are as they are drawn: on the part that has moved since the thing was made, on a wheel that turns under two hands.
 // What a place is stands in knobs.ts, for the rules as well.
 import { Matrix4, Vector3, type Object3D } from 'three'
-import { wrapAngle } from '../../core/math'
+import { clamp, damp, wrapAngle } from '../../core/math'
 import { PartKnob, RimKnob, TwistKnob } from './knobs'
 import { gripDrawn, wayDrawn } from './limbs'
 import type { Knob } from './move'
@@ -17,14 +17,44 @@ function part(k: PartKnob, to: Matrix4): Matrix4 {
   const ob = partOf(k); if (ob) { ob.updateWorldMatrix(true, false); return to.copy(ob.matrixWorld) }
   const { _ob } = k.e; _ob.updateWorldMatrix(true, false); _s.setFromMatrixScale(_ob.matrixWorld); return to.copy(_ob.matrixWorld).scale(_s.set(1 / _s.x, 1 / _s.y, 1 / _s.z)).multiply(k.rest)
 }
-/** Where a hand holds a wheel, in radians on it; on its way back over the rim: from where, how far, and when that was. */
-interface Rim { on: number; from: number; t: number; last: number; readonly m: Matrix4 }
+/** A hand on a wheel. Angle on the wheel while attached, then progress
+ * through the return arc and the measured wheel speed at takeoff. */
+interface Rim {
+  on: number; from: number; t: number; last: number
+  spin: number; rate: number; take: number
+  readonly m: Matrix4
+}
 const rims = new WeakMap<RimKnob, Rim>()
-/** Radians that a hand goes along with a wheel, how far beyond its best place it takes hold anew, and seconds that takes. */ const FAR = 0.75, BEYOND = 0.55, BACK = 0.18
+// Radians either side of the natural grip, and seconds to pass the other hand.
+const FAR = 0.67, BEYOND = 0.62, BACK = 0.14, START = 0.32
 function rim(k: RimKnob): number[] {
-  const at = part(k, _m), spin = k.spin(at), { clock, alpha } = k.e.g, now = (clock.tick + alpha) / 60; let r = rims.get(k); if (!r) rims.set(k, r = { on: k.home - spin, from: 0, t: 1, last: now, m: new Matrix4() })
-  const dt = Math.min(0.1, Math.max(0, now - r.last)), off = wrapAngle(r.on + spin - k.home), mate = k.mate && rims.get(k.mate); r.last = now; if (r.t >= 1 && Math.abs(off) > FAR && !(mate && mate.t < 1)) { r.t = 0; r.from = off }
-  if (r.t >= 1) return k.rim(at, k.home + off, 0, r.m); r.t = Math.min(1, r.t + dt / BACK); const u = r.t * r.t * (3 - 2 * r.t), a = k.home + r.from * (1 - u) - Math.sign(r.from) * BEYOND * u; r.on = a - spin; return k.rim(at, a, 0.24 * u * (1 - u), r.m)
+  const at = part(k, _m), spin = k.spin(at), { clock, alpha } = k.e.g, now = (clock.tick + alpha) / 60
+  let r = rims.get(k)
+  if (!r) {
+    r = { on: k.home - spin + Math.sign(k.home) * START, from: 0, t: 1, last: now, spin, rate: 0, take: 0, m: new Matrix4() }
+    rims.set(k, r)
+  }
+  const dt = clamp(now - r.last, 0, 0.1), off = wrapAngle(r.on + spin - k.home)
+  if (dt > 1e-5) {
+    r.rate = damp(r.rate, clamp(wrapAngle(spin - r.spin) / dt, -14, 14), 70, dt)
+    r.spin = spin
+  }
+  r.last = now
+  if (r.t >= 1) {
+    // Stagger the first exchange before both wrists run out of room.
+    // Keep this hand fast while its mate is off the rim.
+    const limit = !r.from && off * k.home > 0 ? START + 0.12 : FAR
+    const mate = k.mate && rims.get(k.mate)
+    if (Math.abs(off) <= limit || mate && mate.t < 1) return k.rim(at, k.home + off, 0, r.m)
+    r.t = 0; r.from = off; r.take = r.rate
+  } else r.t = Math.min(1, r.t + dt / BACK)
+  // Carry some wheel velocity into both ends of the arc. At lift-off the
+  // palm is still exactly on the rim, even on a slow display.
+  const t = r.t, u = t * t * (3 - 2 * t)
+  const follow = 0.35 * BACK * t * (1 - t) * ((1 - t) * r.take - t * r.rate)
+  const angle = k.home + r.from * (1 - u) - Math.sign(r.from) * BEYOND * u + follow
+  r.on = angle - spin
+  return k.rim(at, angle, 0.24 * u * (1 - u), r.m)
 }
 const own = new WeakMap<PartKnob, Matrix4>()
 /** From the space of a knob to the world as it is drawn on this frame. */

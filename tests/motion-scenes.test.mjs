@@ -18,7 +18,7 @@ const SCENES = {
   'jumps and landings': {
     'on the spot': { keys: 'wait 0.2, jump 0.3, until land, stop 0.6', brings: 'jump' }, 'a hop': { keys: 'wait 0.2, jump 0.03, until land, stop 0.5', brings: 'jump' }, 'turned about in the air': { keys: 'run 0.5, jump 0.2, back+run 0.4, until land, back+run 0.4, stop 0.5', brings: 'jump' }, 'again in the air': { keys: 'run 0.5, jump 0.3, wait 0.1, jump 0.3, until land, run 0.4', hero: 'jumps: 2', brings: 'air_jump' }, 'one jump after another': { keys: 'run 0.3, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, run 0.4', brings: 'jump' },
     gliding: { keys: 'run 0.5, jump 1.6, until land, run 0.4', brings: 'jump' }, 'off a roof, rolling': { keys: 'run 1.4, stop 0.4', code: roof(4), hero: 'pos: [0, 4, 0]', brings: 'fall land_roll' }, 'off a roof, on one knee': { keys: 'run 0.62, stop 1.6', code: roof(4), hero: 'pos: [0, 4, 0]', brings: 'fall land_hard' }, 'far down': { keys: 'run 0.6, stop 2', code: roof(10), hero: 'pos: [0, 10, 0]', brings: 'fall land_hard' },
-    'a pound': { keys: 'run 0.4, jump 0.3, wait 0.1, crouch 0.2, until land, stop 0.8', brings: 'pound land_hard', fast: 30, jerk: 3000 }, 'a pound, and up again': { keys: 'run 0.4, jump 0.3, wait 0.1, crouch 0.2, until land, wait 0.05, jump 0.3, until land, stop 0.6', brings: 'pound pound_jump', fast: 30, jerk: 3000 },
+    'a pound': { keys: 'run 0.4, jump 0.3, wait 0.1, crouch 0.2, until land, stop 0.8', brings: 'pound land_hard' }, 'a pound, and up again': { keys: 'run 0.4, jump 0.3, wait 0.1, crouch 0.2, until land, wait 0.05, jump 0.3, until land, stop 0.6', brings: 'pound pound_jump' },
   },
   'low and quick': {
     'crouched, and up': { keys: 'wait 0.2, hold crouch, wait 0.3, walk 0.8, stop 0.3, drop crouch, stop 0.4', brings: 'crouch' }, 'a slide, and a jump out of it': { keys: 'sprint 0.8, crouch 0.3, jump 0.3, until land, run 0.4', brings: 'slide long' }, 'a roll': { keys: 'run 0.5, roll 0.1, run 0.9, stop 0.5', brings: 'roll' }, 'a roll from standing': { keys: 'wait 0.2, roll 0.1, wait 1.2', brings: 'roll' }, 'roll after roll': { keys: 'run 0.5, roll 0.1, run 0.55, roll 0.1, run 0.9', brings: 'roll' },
@@ -26,7 +26,7 @@ const SCENES = {
   },
   tricks: {
     'three in a row, at a sprint': { keys: 'sprint 0.5, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, sprint 0.5', brings: 'jump double triple' }, 'over backwards, and proud of it': { keys: 'wait 0.1, crouch 0.4, crouch+jump 0.3, until land, stop 1.2', brings: 'backflip' }, 'over the side, out of a skid': { keys: 'run 0.6, back+run 0.1, jump 0.3, until land, run 0.4', brings: 'skid sideflip' },
-    'a whirl, and up like a top': { keys: 'run 0.2, left+run 0.12, back+run 0.12, right+run 0.12, ahead+run 0.25, jump 0.3, until land, run 0.3', brings: 'whirl spin_jump', fast: 44 /* arms wide, twice round in half a second */ }, 'a leap over a ditch': { keys: 'sprint 0.6, crouch 0.05, jump 0.3, until land, sprint 0.4', brings: 'long' }, 'head first from high up': { keys: 'sprint 0.45, roll 0.1, until land, sprint 0.6', code: roof(8), hero: 'pos: [0, 8, 0]', brings: 'dive roll_on' },
+    'a whirl, and up like a top': { keys: 'run 0.2, left+run 0.12, back+run 0.12, right+run 0.12, ahead+run 0.25, jump 0.3, until land, run 0.3', brings: 'whirl spin_jump' }, 'a leap over a ditch': { keys: 'sprint 0.6, crouch 0.05, jump 0.3, until land, sprint 0.4', brings: 'long' }, 'head first from high up': { keys: 'sprint 0.45, roll 0.1, until land, sprint 0.6', code: roof(8), hero: 'pos: [0, 8, 0]', brings: 'dive roll_on' },
     'a dive that comes to rest': { keys: 'sprint 0.6, jump 0.3, roll 0.1, until land, stop 1.6', brings: 'belly belly_up' }, 'out of a dive with a jump': { keys: 'sprint 0.6, roll 0.1, until land, sprint 0.05, jump 0.1, until land, sprint 0.4', brings: 'dive roll_out', fast: 28 }, 'on a head': { keys: 'run 0.45, jump 1, until land, stop 0.4', code: `Object.assign(g.box({ pos: [0, 0.5, 4.6], size: [0.8, 1, 0.8], hp: 100 }), { height: 1, radius: 0.4 })`, brings: 'stomp' }, 'further down than up': { keys: 'run 0.6, jump 0.3, until land, stop 0.8', code: roof(8), hero: 'pos: [0, 8, 0]', brings: 'jump land_hard', jerk: 2600 },
   },
   edges: {
@@ -74,19 +74,24 @@ const SCENES = {
 const HEAD = 2, KNEES = [9, 10], LIMBS = [3, 4, 11, 12], most = (l) => l.reduce((a, b) => Math.max(a, b), -Infinity), far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
 /** Plays such a scene and says what an animator would find fault with. */
-/** Since the six lanes were joined these go over their limits for a picture or two, where a quick hold meets a body that is still turning. They wait to be smoothed: a number here may go down, never up, and at 25 and 2300 it goes. */
-const OPEN = { 'up an edge': [25, 4000], 'hanging, along, and up': [25, 2400], 'hanging, and down': [25, 2400], 'round a corner': [25, 2400], 'off an edge with a jump': [25, 2400], 'over a fence': [27], 'onto a low block': [27], 'down a ladder': [25, 2400], 'on a rail': [31] }
 async function watch(who, name, { keys, brings = '', code = '', hero = '', fast = 25, jerk = 2300 }, fps = 60) {
-  { const [v = 0, a = 0] = OPEN[name] ?? []; fast = Math.max(fast, v); jerk = Math.max(jerk, a) }
   const s = await bare(`g.plane({ size: [400, 0, 400], mat: 'olive' }); const hero: any = g.state.hero = g.character('${who}', { ${hero.includes('pos:') ? '' : 'pos: [0, 0], '}${hero ? hero + ', ' : ''}skills: true, control: true, camera: { mode: 'third', yaw: 0 } })\n${code}`, { config: `controls: ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact', 'attack', 'block'], assets: ['wave', 'dance']`, tool: { quality: 'high' } }), moves = new Set(), { frames } = await film(s, keys, { fps, take: () => { for (const d of s.g.state.hero._look.habits?.all ?? []) if (d.on) moves.add(d.name); return false } }), found = [], size = s.g.state.hero.height / 1.8
   for (let k = Math.round(fps / 10) /* he has just been made */; k < frames.length; k++) {
     const [A, B, C] = [frames[k - 2], frames[k - 1], frames[k]].map((f) => f.joints), f = frames[k], v = most(LIMBS.map((j) => far(C[j].map((x, i) => x - C[0][i]), B[j].map((x, i) => x - B[0][i])) * fps)), a = most(C.map((c, j) => j === HEAD && who.startsWith('toy') ? 0 : Math.hypot(...[0, 1, 2].map((i) => A[j][i] - 2 * B[j][i] + c[i])) * 60 * fps)), low = f.on === 'ground' && f.move !== 'hill_slide' /* there the ground is lower before him */ ? most(KNEES.map((j) => f.at[1] - C[j][1])) : 0; moves.add(f.move)
-    if (v > fast || a > jerk || f.under > 0.01 || f.slip > 0.02 || low > 0.03 * size) found.push(`${who}, ${name}, ${f.t.toFixed(2)} s, ${f.move}${f.beat && ':' + f.beat}: hands and feet ${v.toFixed(0)} m/s, joints ${a.toFixed(0)} m/s2, a sole ${(f.under * 100).toFixed(1)} and a knee ${(low * 100).toFixed(1)} cm under the ground, a foot slips ${(f.slip * 100).toFixed(1)} cm`)
+    if (!Number.isFinite(v + a + low + f.under + f.slip) || v > fast || a > jerk || f.under > 0.01 || f.slip > 0.02 || low > 0.03 * size) found.push(`${who}, ${name}, ${f.t.toFixed(2)} s, ${f.move}${f.beat && ':' + f.beat}: hands and feet ${v.toFixed(0)} m/s, joints ${a.toFixed(0)} m/s2, a sole ${(f.under * 100).toFixed(1)} and a knee ${(low * 100).toFixed(1)} cm under the ground, a foot slips ${(f.slip * 100).toFixed(1)} cm`)
   }
   for (const m of brings.split(' ').filter(Boolean)) if (!moves.has(m)) found.push(`${who}, ${name}: he never comes to "${m}", but does ${[...moves].join(', ')}`)
   found.push(...s.errors(true).filter((x) => !/hangs over its rim/.test(x))); await s.close(); return found
 }
 for (const [group, scenes] of Object.entries(SCENES)) test(`${group}: ${Object.keys(scenes).join(', ')}`, async () => { const found = []; for (const [name, o] of Object.entries(scenes)) found.push(...await watch('adventurer_f', name, o)); assert.deepEqual(found, []) })
+test('on a quick screen, changing from strokes to treading water never borrows the speed of a different clip', async () => {
+  for (const name of ['under, and out like a cork', 'out over the edge']) {
+    assert.deepEqual(await watch('adventurer_f', name, SCENES.water[name], 144), [])
+  }
+  assert.deepEqual(await watch('adventurer_f', 'jump from the surface', {
+    keys: 'stop 2.9, run 0.55, jump 0.27, run 0.52, stop 0.7', code: POOL, hero: 'pos: [0, 3.4, 6]', brings: 'swim leap_out',
+  }, 144), [])
+})
 test('the same on a quick screen, for a goblin and for a toy: a hop, off a roof, over an edge, a roll, a skid', async () => {
   const S = SCENES['jumps and landings'], pick = { 'a hop': S['a hop'], 'off a roof, on one knee': S['off a roof, on one knee'], 'up an edge': SCENES.edges['up an edge'], 'a roll': SCENES['low and quick']['a roll'], 'a skid': SCENES.going['a skid'] }, found = []
   for (const [name, all] of Object.entries(pick)) { const o = name === 'up an edge' ? { ...all, code: block(2.7) /* as high as they reach */ } : all; found.push(...await watch('adventurer_f', name, { ...all, fast: 30, jerk: 2600 }, 144), ...await watch('goblin', name, o), ...await watch('toy_knight', name, { ...o, fast: 40, jerk: 4000 /* arms as long as a hand, over an edge as high as he */ })) } assert.deepEqual(found, [])
