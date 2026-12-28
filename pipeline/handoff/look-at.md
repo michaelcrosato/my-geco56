@@ -1,6 +1,6 @@
 # What the builders want to see on a real graphics card
 
-One line each: game | parameters | when | what to look for. Lanes of the flagship character are not joined yet: look at them after the join. How to draw on a Mac without owning one: "Worth knowing" in README.md.
+One line each: game | parameters | when | what to look for. Lanes of the flagship character are not joined yet: look at them after the join. How to draw them: [machine.md](machine.md).
 
 - fx-gallery · scene people, params {} and {"time":23,"ground":"dark"} · 8 s, pictures at 1.15, 1.4, 4.2, 5.6 · (from k-clear, in wt/all) Are both people clearly seen in the blasts at high quality, without light or dark edges round them? Do the four attack marks look right? What does the pass "clear" cost?
 - towers · params {"level":"amberwell"}, {"level":"cinder"} and {"level":"frostgate"} · 3 s and 95 s (nobody builds: the first wave comes by itself after 65 s) · (from k-siege, branch wt/k-siege, soon in wt/all) Does the road part clearly from sand, lava ground and snow at high quality? Are gates, plots and castle sharp, and the rings under the marching foes clean? What does a picture cost?

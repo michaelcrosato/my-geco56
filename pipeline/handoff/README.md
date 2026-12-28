@@ -29,7 +29,7 @@ git worktree add ../w-houses handoff/w-houses
 | `w-houses` | houses with an outside: roofs, fronts, windows that glow ([picture of what is wrong](plans/house-from-outside.jpg)) | begun: `engine/world/level/outside/` |
 | `k-city` | cities that live: traffic that gives way, walkers, police | only begun: `engine/kit/traffic/` |
 
-`k-city` joins without a clash; `w-houses` clashes in `engine/generated/`, which `npm run gen` makes anew.
+`k-city` joins without a clash; `w-houses` clashes in `engine/generated/`, which `npm run gen` makes anew, and in a few lines of `engine/render/lights.ts`, `engine/world/level/level.ts` and `mesh.ts`, which became faster on 28 December.
 
 ## What is left, in this order
 | | Plan | Brief |
@@ -43,20 +43,20 @@ git worktree add ../w-houses handoff/w-houses
 
 What the renderer was built by: [plans/native.md](plans/native.md).
 
-The files in `flows/` are scripts for the Workflow tool of Claude Code; without it each is a good brief for single agents. Their first line names four places: `H` this folder, `P` the owner's private notes (unpack the zip there; nothing of it may get into this public repository), `S` a folder for pictures and trials, `WT` the worktrees. They were written one after the other during one day: what they call news is built by now, and where they and reality disagree, reality wins. Before the first one:
+The files in `flows/` are scripts for the Workflow tool of Claude Code; without it each is a good brief for single agents. They ask where things are on your machine: `args: { repo: '…/my-geco56', notes: '…' }`. `notes` is the folder with the owner's private notes, unpacked (it holds `OPPORTUNITIES.md`; nothing of it may get into this public repository). Pictures and trials go to `/tmp/geco` and worktrees to `wt` beside the repository, unless `pictures` and `trees` say otherwise; `wide-fresh.js` takes `news` as well, what was built. They were written one after the other during one day: what they call news is built by now, and where they and reality disagree, reality wins. Before the first one:
 ```bash
-./setup && mkdir -p /tmp/geco/mac /tmp/geco/ci && pipeline/handoff/flows/wt.sh all
+./setup && mkdir -p /tmp/geco && pipeline/handoff/flows/wt.sh all
 ```
 `tools/` holds small helpers; their first lines say how they are called. `why.sh <run> "<job>"`: why a job on GitHub failed. `verify.sh <commit> <tests…>`: proves a commit in a worktree of its own and records the runs anew. `clash.py <files…>`: what each side of a merge really changed, word by word, and `solve.py` to put both together. `compare.mjs`: old engine against new. `late.mjs`: shaders that come too late. `say.mjs`, `blindlive.mjs`: what goes wrong in an example. `cost.mjs`: what a picture costs. `sheet.py`: many pictures on one sheet.
 
 ## Worth knowing
-- **One machine with four cores is the limit, not the number of agents.** More than about six agents that test at once make each other wait and run out of memory. Let GitHub run the suite.
-- **To measure on a real card**: commit `1639e4c` still has `.github/workflows/look.yml` and its scripts, which draw, time and profile any example on GitHub's Mac: `git checkout 1639e4c -- .github`, choose `matrix.games`, change `.github/look.txt`, and put `[look]` into the commit message. Take them out again afterwards.
+- **What your machine can do**, how many agents may test on it at once, and how to see and measure things on a real card: [machine.md](machine.md). The briefs send every agent there.
 - **What to look at on a real card**: [look-at.md](look-at.md).
 - **Small faults nobody has mended yet**: puddles in the rain show small square flecks in what they mirror; `audio.test` "a recorded track runs across its loop" failed twice on a busy machine in the lane `motion-habits`; a list made on the card before the card was lost and first drawn afterwards is refused; in split screen two rooms with different air share that of the first player inside; names nobody uses are still in `engine/` (`noUnusedLocals` finds about 80); `./geco net piggy` ended badly on a busy machine and wants a look on a quiet one; level one of `examples/towers` is too easy for a careful player.
 - Nobody has tried a real phone, Safari, a real controller, or listened to the sound: see [../notes/NEXT.md](../notes/NEXT.md).
 
 ## The last commits
+- `a9d25f0`: games open in about half the time and run more evenly; `main`, green in all 17 jobs and on a computer with a graphics card.
 - `da5b930`: **green in all 17 jobs, and merged into `main`**. Fresh clones on GitHub: 12 without a graphics card, 4 on a Mac with one, 1 in Firefox. It has everything named as finished above, with all moves of the character joined.
 - What `main` and this branch have beyond it touches only this folder.
 - **One test failed now and then, only with a real card**: `tests/challenge.test.mjs`, "towers: each of its challenges". Its first tap on a building plot, one second after the start, did not open the ring of towers in two runs of six. `da5b930` may have mended it (a tap on a thing now waits until the view stands still) and passed; if it fails again, its message says where the tap went and where the plot is.
