@@ -9,7 +9,7 @@ const house = g.level(`
   =.B+.L..=
   #..#....#
   ####+#=##`, { style: 'house', at: [0, -20], outside: { walls: 'logs', roof: 'shingles', door: '#a8452f', sign: 'Gate House' } })
-hero.pos.copy(house.at(4, 4).add(vec(0, 0, 6)))                  // in front of its door
+hero.pos.copy(house.entrance)                                    // outside, before its main door
 ```
 **Every style has a face**: house (boards, plaster or brick), tavern (timber, thatch), manor, castle, dungeon, crypt (a chapel), temple (columns all round), asylum, hospital, office, school, lab, warehouse, plant (saw roof, tall chimney), outpost, scifi, station, spaceship, toy. Caves, mines and sewers lie under a hill, a bunker behind earth. `seed` gives each its own: a dozen houses beside each other are a dozen different ones. `wear` ages them.
 

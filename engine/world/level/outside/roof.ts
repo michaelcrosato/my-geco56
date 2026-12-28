@@ -2,8 +2,8 @@
 import { DIRS } from '../map'
 import type { Surf } from '../surface'
 import type { Outside } from './house'
-import type { ShapeName } from './looks'
-import { cross, dot, facesOf, grown, holds, lines, outside, side, unit, type Face, type Side, type Solid, type V3 } from './solid'
+import { paint, type ShapeName } from './looks'
+import { area, cross, dot, facesOf, grown, holds, lines, outside, side, unit, type Face, type Side, type Solid, type V3 } from './solid'
 import type { How, Stuff } from './stuff'
 import { outline, type Box, type Plan, type Wing } from './wings'
 
@@ -153,6 +153,18 @@ export function seamed(H: Outside, seams: Seam[]) {
 function scallops(stuff: Stuff, s: Seam, n: V3, d: V3, S: Surf, l: number) {
   const N = Math.max(2, Math.round(l / 0.42)), T: How = { top: true }, w = (i: number) => 0.52 + (i % 2 ? 0.16 : 0), P = (i: number): V3 => [0, 1, 2].map((k) => s.a[k] + (s.b[k] - s.a[k]) * i / N + n[k] * 0.07) as V3, off = (p: V3, w: number, h = 0): V3 => [0, 1, 2].map((k) => p[k] + d[k] * w - n[k] * h) as V3
   for (let i = 0; i < N; i++) { const [a, b] = [P(i), P(i + 1)], [c, e] = [off(b, w(i + 1)), off(a, w(i))]; stuff.face([a, b, c, e], n, S, T); stuff.face([e, c, off(c, 0, 0.08), off(e, 0, 0.08)], d, S, T) }
+}
+/** What years do to a roof: here and there tiles have slipped, and one sees battens and the dark below them. Reed only gets thin. */
+export function aged(H: Outside, lying: Lying[]) {
+  const { stuff, rng, wear } = H, T: How = { top: true, fine: true }; if (wear < 0.35) return
+  for (const { p, n, of: { L, w } } of lying) {
+    if (w.rank === 9 || n[1] > 0.98) continue; const u = unit(cross([0, 1, 0], n)), v = cross(n, u), size = Math.hypot(...area(p)) / 2, reed = L.thick > 0.28, within = (q: V3) => { let s = 0; return p.every((a, i) => { const b = p[(i + 1) % p.length], c = dot(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [q[0] - a[0], q[1] - a[1], q[2] - a[2]]), n); s ||= Math.sign(c); return c * s > 0 }) }
+    for (let i = Math.floor(size * (wear - 0.25) * 0.09 + rng.next()); i > 0; i--) {
+      const a = p[0], k = rng.int(1, p.length - 2), b = p[k], c = p[k + 1], [s, t] = [Math.sqrt(rng.next()), rng.next()], m = [0, 1, 2].map((e) => a[e] * (1 - s) + b[e] * s * (1 - t) + c[e] * s * t) as V3, wide = rng.range(0.4, 1.1), rows = rng.int(1, 3), at = (x: number, y: number, o: number): V3 => [0, 1, 2].map((e) => m[e] + u[e] * x + v[e] * y + n[e] * o) as V3
+      const steps = Array.from({ length: rows }, (_, r) => ({ y: (r - rows / 2) * 0.3, x: rng.range(-0.2, 0.2), w: wide * rng.range(0.55, 1) })); if (!steps.every((q) => [[-1, -0.05], [1, -0.05], [1, 0.35], [-1, 0.35]].every(([e, h]) => within(at(q.x + e * q.w / 2, q.y + h, 0))))) continue
+      for (const q of steps) { const strip = (y0: number, y1: number, o: number, S: Surf) => stuff.face([at(q.x - q.w / 2, q.y + y0, o), at(q.x + q.w / 2, q.y + y0, o), at(q.x + q.w / 2, q.y + y1, o), at(q.x - q.w / 2, q.y + y1, o)], n, S, T); strip(0, 0.3, 0.02, reed ? { ...L.cover, light: 0.55 } : paint('#17120e')); if (!reed) strip(0.1, 0.17, 0.028, paint('#6a5542')) }
+    }
+  }
 }
 /** A flat roof over squares of a plan, with a parapet along its free edges. */
 export function flatRoof(H: Outside, P: Plan, on: (k: number) => boolean, y: number, boxes: Box[], rail?: number) {

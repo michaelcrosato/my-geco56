@@ -10193,6 +10193,11 @@
      "doc": ""
     },
     {
+     "name": "entrance",
+     "sig": "entrance: Vector3",
+     "doc": "A place outside, two steps before the main door, looking away from which one looks at the house. Without a face to the land: the middle of the largest room."
+    },
+    {
      "name": "find",
      "sig": "find(letter: string): Vector3[]",
      "doc": "Every place with this letter in the map."

@@ -193,6 +193,8 @@ export class Level {
     storeys.forEach((s, f) => { for (const c of s.cells) if (c.room && !c.room.outside) for (const q of [...DIRS.flatMap(([x, y]) => [s.at(c.col + x, c.row + y), s.at(c.col + x * 2, c.row + y * 2)]), storeys[f + 1]?.at(c.col, c.row)]) if (q?.room && !q.room.outside) of[root(q.room.id)] = root(c.room.id) })
     for (const r of rooms) if (!r.outside) { const k = root(r.id); (out.get(k) ?? out.set(k, new Set()).get(k)!).add(r.id) } return [...out.values()]
   }
+  /** A place outside, two steps before the main door, looking away from which one looks at the house. Without a face to the land: the middle of the largest room. */
+  get entrance(): Vector3 { const m = this.front?.main; if (!m) return this.rooms.reduce((a, b) => b.cells.length > a.cells.length ? b : a).center.clone(); const x = m.r.x + m.r.dx * m.s + m.r.nx * 3, z = m.r.z + m.r.dz * m.s + m.r.nz * 3; return new Vector3(x, this.g.groundAt(x, z), z) }
   /** Is a room open to the sky of the land, as the yards of a house are? */
   private yard(r: LevelRoom) { return !!this.shell.paint(r.id)?.open }
   /** A free place to stand, somewhere in the level or in one room. away keeps it some metres from a place. */

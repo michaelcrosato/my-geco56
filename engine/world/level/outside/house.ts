@@ -18,7 +18,7 @@ import { doorway, place, trimmed, windowed, type Front, type Pane } from './fron
 import type { Look } from './looks'
 import { dressed } from './orders'
 import { farMaterial, Panes } from './panes'
-import { flatRoof, heightOver, pitched, raise, rowsOf, seamed, steepness, type Built, type RoofLook } from './roof'
+import { aged, flatRoof, heightOver, pitched, raise, rowsOf, seamed, steepness, type Built, type RoofLook } from './roof'
 import { dot, facesOf, type Face, type V3 } from './solid'
 import { Stuff } from './stuff'
 import { Hill } from './hill'
@@ -146,7 +146,7 @@ export class Outside {
     })
     const high = (w: Wing) => Math.min(R.high, w.y < top - 1.5 && w.by.includes('wall') ? 1.25 : Math.max(2.4, (w.y - l.origin.y) * R.hat)), steep = steepness(wings, R, high); this.roofs = wings.map((w) => raise(w, R, high(w), high(w) < 1.3 ? undefined : steep))
     if (!flat) this.lively(top); this.roofs.push(...this.porches.map(({ w, L }) => raise(w, L)))
-    seamed(this, pitched(this, this.roofs).seams)
+    const { seams, lying } = pitched(this, this.roofs); seamed(this, seams); if (!K.snow) aged(this, lying)
     // Where snow lies on the land it lies on the roofs, a hand deep and not quite to their edges.
     if (K.snow) { const white = K.snow; pitched(this, this.roofs.map(({ w, L, most, pitch, foot, front }) => ({ ...raise(w, { ...L, thick: L.thick + (w.rank === 9 ? 0.09 : 0.14), eave: L.eave - 0.05, verge: L.verge - 0.05, cover: white, edge: white, deck: white }, most, pitch), foot, front })), true) }
     chimneys(this); if (K.towers) towers(this, this.corners())

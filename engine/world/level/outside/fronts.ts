@@ -68,7 +68,9 @@ export function windowed(H: Outside, r: Front, h: Hole, blind = false) {
   }
   const side = K.casing === 'stone' ? 0.23 : K.casing === 'toy' ? 0.2 : 0.13, half = w / 2
   if (blind) { // walled up long ago, or shut for good
-    if (K.casing === 'stone' && !K.shutters) back({ ...K.main, light: 0.82 }, deep); else { back(BLACK, 0.03); shutter(H, r, h.s0 + 0.01, mid - 0.008, h.y0 + 0.01, h.y1 - 0.01, 0.005, K.leaf); shutter(H, r, mid + 0.008, h.s1 - 0.01, h.y0 + 0.01, h.y1 - 0.01, 0.005, K.leaf) } return
+    if (K.casing === 'stone' && !K.shutters) back({ ...K.main, light: 0.82 }, deep); else { back(BLACK, 0.03); shutter(H, r, h.s0 + 0.01, mid - 0.008, h.y0 + 0.01, h.y1 - 0.01, 0.005, K.leaf); shutter(H, r, mid + 0.008, h.s1 - 0.01, h.y0 + 0.01, h.y1 - 0.01, 0.005, K.leaf) }
+    if (H.wear > 0.35 && rng.chance(H.wear * 0.7)) for (let i = 0; i < 3; i++) { const y = h.y0 + high * (0.2 + i * 0.3), a = rng.range(-0.1, 0.1); H.stuff.beam(K.deck, P(h.s0 - 0.12, y - a, 0.06 + i * 0.012), P(h.s1 + 0.12, y + a, 0.06 + i * 0.012), 0.17, 0.03, [r.nx, 0, r.nz]) } // boards that somebody has nailed over it
+    return
   }
   lining(H, K.casing === 'stone' ? K.stone : K.main, r, h, deep); sash(H, r, h, -deep); H.panes.push({ at: place(r, mid, (h.y0 + h.y1) / 2, -deep), n: [r.nx, 0, r.nz], w: half, h: high / 2, up: (h.y0 + h.y1) / 2 - r.y, room: H.behind(r, mid) })
   if (K.shutters && plain && Math.min(left, right) > half + side + 0.12) for (const e of [-1, 1]) { const a = e < 0 ? h.s0 - side - half : h.s1 + side; shutter(H, r, a, a + half - 0.01, h.y0 - 0.01, h.y1 + 0.01, 0.045, K.leaf) }
