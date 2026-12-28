@@ -422,7 +422,7 @@ export const PRESETS = {
     about: 'Something falls into water', sfx: 'splash', color: '#cfeaff', where: 'feet', layers: [
       // a crown that widens, and the drops that jump up in its middle right after
       { swarm: 'drop', count: 330, shape: 'ring', r: 0.28, go: 'out', speed: [0.5, 2.3], lift: [2.2, 5.4], life: [0.9, 1.5], size: 0.026, color: '#d8f0ff', away: 3 }, { swarm: 'drop', count: 130, delay: [0.1, 0.28], shape: 'disc', r: 0.09, go: 'up', spread: 0.24, speed: [2.6, 6.8], life: [0.9, 1.6], size: 0.032, color: '#d8f0ff', away: 3 },
-      { sprite: 'puff', count: 14, shape: 'ring', r: 0.3, go: 'up', spread: 1.2, speed: [1.2, 3.4], gravity: 5, drag: 2, life: [0.3, 0.65], size: [0.18, 0.65], color: '#ffffff', alpha: [0.5, 0], wear: [0.1, 0.9], away: 3 }, { sprite: 'ring', turn: 'flat', life: 0.9, size: [0.6, 3.4], power: 0.8, lit: 1, color: '#ffffff', alpha: [0.6, 0], add: 0.2 }, { sprite: 'ring', turn: 'flat', delay: 0.18, life: 1.1, size: [0.3, 2.6], power: 0.7, lit: 1, color: '#ffffff', alpha: [0.45, 0], add: 0.2 },
+      { sprite: 'puff', count: 14, shape: 'ring', r: 0.3, go: 'up', spread: 1.2, speed: [1.2, 3.4], gravity: 5, drag: 2, life: [0.3, 0.65], size: [0.18, 0.65], color: '#ffffff', alpha: [0.5, 0], wear: [0.1, 0.9], away: 3 }, { sprite: 'ring', turn: 'flat', life: 0.9, size: [0.6, 3.4], power: 0.6, lit: 1, color: '#ffffff', alpha: [0.3, 0], wear: [0.35, 0.95], add: 0.2 }, { sprite: 'ring', turn: 'flat', delay: 0.18, life: 1.1, size: [0.3, 2.6], power: 0.5, lit: 1, color: '#ffffff', alpha: [0.22, 0], wear: [0.4, 0.95], add: 0.2 },
     ],
   },
   spray: {
@@ -431,11 +431,17 @@ export const PRESETS = {
       { sprite: 'puff', count: 9, shape: 'ring', r: 0.3, go: 'dir', spread: 1, speed: [1.5, 3.5], gravity: 5, drag: 2, life: [0.3, 0.6], size: [0.2, 0.7], color: '#ffffff', alpha: [0.6, 0], wear: [0.05, 0.85], away: 3 },
     ],
   },
+  paddle: {
+    about: 'A hand, a foot or an oar goes into the water', color: '#cfeaff', where: 'feet', layers: [
+      { swarm: 'drop', count: 60, shape: 'disc', r: 0.09, go: 'up', spread: 1, speed: [0.6, 2.4], life: [0.4, 0.7], size: 0.017, color: '#e2f4ff', away: 3 },
+      { sprite: 'puff', count: 2, shape: 'disc', r: 0.07, go: 'up', spread: 1.2, speed: [0.3, 0.8], gravity: 3, drag: 2, life: [0.2, 0.38], size: [0.08, 0.3], color: '#ffffff', alpha: [0.38, 0], wear: [0.2, 0.95], away: 3 },
+    ],
+  },
   ripple: { about: 'Rings on still water', color: '#ffffff', where: 'feet', layers: [0, 0.22, 0.48].map((delay, i): L => ({ sprite: 'ring', turn: 'flat', delay, life: 1.3, size: [0.15, 2 - i * 0.35], power: 0.8, lit: 1, color: '#ffffff', alpha: [0.55, 0], add: 0.2, vary: 0 })) },
   bubbles: {
     about: 'Bubbles wobble upwards and pop', color: '#dff4ff', loop: true,
     layers: [
-      { sprite: 'bubble', rate: 9, shape: 'disc', r: 0.4, go: 'up', spread: 0.5, speed: [0.5, 1.1], swirl: 3, drag: 0.8, gravity: -0.6, life: [1.2, 2.4], size: [0.1, 0.2], vary: 0.55, power: 0.9, lit: 1, color: '#e2f6ff', alpha: [[0, 0], [0.1, 0.9], [0.97, 0.9], [1, 0]], add: 0.35, rot: 0, end: { sprite: 'ring', life: 0.14, size: [0.12, 0.3], power: 1, color: '#ffffff', count: 1 } },
+      { sprite: 'bubble', away: 2.2, rate: 9, shape: 'disc', r: 0.4, go: 'up', spread: 0.5, speed: [0.5, 1.1], swirl: 3, drag: 0.8, gravity: -0.6, life: [1.2, 2.4], size: [0.1, 0.2], vary: 0.55, power: 0.9, lit: 1, color: '#e2f6ff', alpha: [[0, 0], [0.1, 0.9], [0.97, 0.9], [1, 0]], add: 0.35, rot: 0, end: { sprite: 'ring', life: 0.14, size: [0.12, 0.3], power: 1, color: '#ffffff', count: 1 } },
     ],
   },
   drip: {

@@ -4,6 +4,7 @@ import { t as text } from '../../../ui/lines'
 import { push, sound } from '../airs'
 import type { Body } from '../body'
 import type { MoveSet } from '../move'
+import { wetSoon } from '../people'
 
 const _a = new Vector3()
 /** Somebody under his feet that he may tread on. */
@@ -17,7 +18,7 @@ function headUnder(b: Body): any {
 export const air: MoveSet = {
   pound: { of: 'pound', like: 'pound', on: 'air', say: text`[crouch] in the air.`, starts: { crouch: 'air' }, cut: { dash: false, jump: false, crouch: false, world: false }, beats: { turn: 0.2, down: Infinity }, nums: { harm: 20 },
     // Today letting go of the cloth takes a step of its own.
-    when: (b: Body) => b.m.air <= 0.08 ? 'he has only just left the ground' : !b.flows && b.body.name === 'glide' && !b.pad.down('jump') ? 'he lets go of the cloth' : undefined, begin: (b: Body) => { b.e.skills.span = 0.2; b.e.skills.flips++; b.vel.x = b.vel.y = b.vel.z = 0; b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.5 }) },
+    when: (b: Body) => b.m.air <= 0.08 ? 'he has only just left the ground' : !b.flows && b.body.name === 'glide' && !b.pad.down('jump') ? 'he lets go of the cloth' : b.flows && wetSoon(b, 0.25) ? 'the water is near' : undefined, begin: (b: Body) => { b.e.skills.span = 0.2; b.e.skills.flips++; b.vel.x = b.vel.y = b.vel.z = 0; b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.5 }) },
     step: (b: Body) => {
       const { e, m } = b, v = e.vel; if (b.t < 0.2) {
         // While he turns he may still think better of it. Later a press waits for the ground.

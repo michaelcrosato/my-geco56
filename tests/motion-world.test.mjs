@@ -84,10 +84,31 @@ test('water: he wades slower the deeper it is, swims, is carried off by a curren
     // Crashing down he is caught by it as well.
     await put(0, 16, 10); out.crash = [...await go(3, 0, 0, ['crouch'], ['crouch']), ...await go(90, 0, 0)]; out.held = h.pos.y > 0.5
     await put(120, 2.9, 0); await top(); const z = h.pos.z; await go(60, 0, 0); out.drift = h.pos.z - z; await go(60, 0, -1, ['sprint']); const w = h.pos.z; await go(60, 0, -1, ['sprint']); out.against = h.pos.z - w; return out`)
-  assert.deepEqual(r.wade, ['go']); assert.ok(r.slow > 2.4 && r.slow < 4.2, `wading at ${r.slow}`); assert.ok(r.feet.includes('plunge_in') && r.feet.includes('sink'), `${r.feet}`); near(r.floats, 3.54, 0.04, 'at the surface'); near(r.swims, 2.86, 0.1, 'breast stroke'); near(r.crawls, 4.12, 0.15, 'crawl')
+  assert.deepEqual(r.wade, ['go']); assert.ok(r.slow > 2.4 && r.slow < 4.2, `wading at ${r.slow}`); assert.ok(r.feet.includes('plunge_in') && !r.feet.includes('sink'), `${r.feet}`); near(r.floats, 3.54, 0.04, 'at the surface'); near(r.swims, 2.86, 0.1, 'breast stroke'); near(r.crawls, 4.12, 0.15, 'crawl')
   assert.ok(r.head.includes('dive') && r.head.includes('dive_in'), `${r.head}`); assert.ok(r.flat.includes('belly_flop'), `${r.flat}`); assert.ok(r.down.includes('sink') && r.deep < 0.7, `down to ${r.deep}`); assert.ok(r.up > r.deep + 1, `up to ${r.up}`); assert.ok(r.kick.includes('kick_up') && r.kick.includes('breach'), `${r.kick} from ${r.from}`)
   for (const [i, y] of r.again.entries()) if (i % 2) assert.ok(y > 0.4, `after a leap he sinks to ${y}`); else assert.ok(y > 4.5, `leaps to ${y}`)
   assert.ok(r.out.includes('climb_out') && r.stands[0] > 3.99 && r.stands[1] > 20, `${r.out}, to ${r.stands}`); assert.ok(r.press.includes('climb_out'), `${r.press}`); assert.ok(r.crash.includes('pound') && r.held && !r.crash.some((m) => m.startsWith('land')), `${r.crash}`); near(r.drift, 2, 0.15, 'the current carries him'); near(r.against, -2.1, 0.4, 'against it'); await clean(s)
+})
+
+test('water: his place goes from his feet to his hips and back without a leap; how deep he goes in follows from how far he fell; no steep bank under water holds him up; whatever hangs over it he climbs out on', async () => {
+  // A basin 6 m deep, with a bank inside it that is too steep to stand on and a shelf behind that; a beach; and a deck on posts, half a metre over the water.
+  const s = await lawn(`box(0, 0, -6, 20, 6, 12); g.water({ level: 5.6, kind: 'lake', area: { at: [0, 20], size: [20, 40] }, dig: false, plants: false }); g.ramp({ pos: [0, 2.65, 27.6], size: [20, 5.3, 3.2] }); box(0, 0, 34.6, 20, 5.3, 10.8); box(0, 5.95, 11, 3, 0.16, 5)
+    g.ramp({ pos: [60, 1.5, 0], size: [20, 3, 10], rot: Math.PI }); box(60, 0, -10, 20, 3, 10); g.water({ level: 2.6, kind: 'lake', area: { at: [60, 6], size: [20, 20] }, dig: false, plants: false })`), r = await ask(s, `const out = { deep: {} }, hips = () => h.pos.y + (h.swimming ? 0 : 0.52 * h.mover.s.height), W = g.water
+    for (const fall of [0.5, 2, 6, 12]) { await put(9, 5.6 + fall, 8); let low = 9, back = 0; for (let i = 0; i < 400; i++) { set(0, 0); await T(1); if (!h.swimming) continue; const y = h.pos.y - 5.6; low = Math.min(low, y); if (y < -0.95) back++ } out.deep[fall] = [low, back / 60, h.pos.y - 5.6] }
+    // Along the beach into it and out again: no step in his hips, nor in his speed.
+    await put(60, 3, -7); let was = hips(), most = 0, slow = 9, n = 0; for (const z of [1, -1]) for (let i = 0; i < (z > 0 ? 200 : 420); i++) { const before = h.swimming; set(0, z); await T(1); const y = hips(); most = Math.max(most, Math.abs(y - was)); was = y; if (h.swimming !== before) n = 12; if (n-- > 0) slow = Math.min(slow, speed()); if (z < 0 && h.pos.z < -6) break } out.beach = [most, slow, h.pos.y]
+    await put(0, 5.5, 20); out.bank = []; await until(() => { set(0, 1); if (out.bank.at(-1) !== name()) out.bank.push(name()); return h.pos.z > 33 }, 420); out.shelf = [h.pos.z, W.depth(0, h.pos.z)]
+    const upon = async (x, z, dx, dz) => { await put(x, 5.5, z); await go(60, 0, 0); const n = await until(() => { set(dx, dz); return name() === 'climb_out' }, 200); await go(50, 0, 0); return [n, h.pos.y, name()] }; out.side = await upon(4, 11, -1, 0); out.end = await upon(0, 17, 0.3, -1); return out`)
+  const at = (k) => r.deep[k]; near(at(0.5)[0], -0.65, 0.1, 'from half a metre he goes in to his chest'); assert.equal(at(0.5)[1], 0, 'and his head stays dry'); near(at(2)[0], -1, 0.15, 'from two metres his head is just under'); assert.ok(at(2)[1] < 0.5, `for ${at(2)[1]} s`); assert.ok(at(6)[0] < at(2)[0] - 0.4 && at(12)[0] < at(6)[0] - 0.4 && at(12)[0] > -3, `the further the deeper: ${JSON.stringify(r.deep)}`); assert.ok(at(12)[1] < 2, `from twelve metres he is up again after ${at(12)[1]} s`); for (const k in r.deep) near(at(k)[2], -0.06, 0.03, 'then he floats')
+  assert.ok(r.beach[0] < 0.16 && r.beach[1] > 2 && r.beach[2] > 2.8, `his hips leap by ${r.beach[0]} m in a step, he slows down to ${r.beach[1]} m/s, and gets to ${r.beach[2]} m`)
+  assert.ok(r.bank.length <= 4 && r.shelf[0] > 32, `against the steep bank: ${r.bank}, to ${r.shelf}`); for (const k of ['side', 'end']) assert.ok(r[k][0] < 200 && r[k][1] > 6 && r[k][2] === 'go', `the ${k} of the deck: ${r[k]}`); await clean(s)
+})
+
+test('puddles hold feet exactly where they are seen: their outline is that of the picture, for a rectangle, a turned one and a round one', async () => {
+  const s = await lawn(`g.state.all = [g.puddle('ice', { at: [0, 0], size: [9.4, 2] }), g.puddle('mud', { at: [30, 0], size: [3, 7], rot: 0.6 }), g.puddle('oil', { at: [60, 0], r: 3 })]`), r = await ask(s, `const out = []; for (const p of g.state.all) {
+    const m = p.mesh, a = m.geometry.attributes.position, n = a.count / 8, V = p.pos.constructor, rim = Array.from({ length: n }, (_, k) => new V().fromBufferAttribute(a, a.count - n + k)); let off = 0
+    for (const v of rim) for (const [k, yes] of [[0.96, true], [1.04, false]]) if (p.has(new V(p.pos.x + v.x * k, p.pos.y, p.pos.z + v.z * k)) !== yes) off++; out.push([n, off, Math.max(...rim.map((v) => Math.hypot(v.x, v.z))), p.r]) } return out`)
+  for (const [n, off, far, half] of r) { assert.ok(n > 30); assert.equal(off, 0, 'the picture ends elsewhere than the rule'); near(far, half, 0.45 + half * 0.1, 'it reaches as far as it was made') } await clean(s)
 })
 
 /** Whoever plays at random: when he pushes the stick where, and presses what. Runs in the page as well. */

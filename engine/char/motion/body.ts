@@ -5,7 +5,7 @@ import type { Entity } from '../../core/entity'
 import { STEP } from '../../core/time'
 import type { Bar, Climbable, Nimble, Track } from '../skills'
 import { Senses } from './around'
-import type { Hold } from './cue'
+import type { Cues, Hold } from './cue'
 import { Grasp } from './holding'
 import { DRIVE, slide, travel } from './drive'
 import { stanceOf, type Grip, type HeroJob, type HeroMove, type LimbName, type Moving, type Side, type Stance, type V3 } from './move'
@@ -80,6 +80,7 @@ export class Body implements Moving {
   /** @internal A low shoulder and short reach relative to the full height, as on the toy rigs. */
   get shortArms() { return this.e._reach <= 0.9 }
   /** From there to the middle of a palm that is stretched out: short for toys. */ get arm() { return (this.shortArms ? 0.225 : 0.365) * this.h }
+  /** Metres from his feet to his hips as he holds himself now, as far as rules know. */ get hips() { return (this.shortArms ? 0.18 : 0.52) * this.m.s.height }
   get on(): Stance { const s = stanceOf(this.body.x.m); return s === 'ground' || s === 'air' ? this.m.grounded ? 'ground' : 'air' : s }
   /** What mud, haste and cold leave of his speed. */ private get share() { return this.e.pace * this.e._slow }
   get walk() { return this.e.walkSpeed * this.share } get run() { return this.e.speed * this.share } get sprint() { return this.e.sprintSpeed * this.share }
@@ -148,6 +149,8 @@ export class Body implements Moving {
   stay(to: V3, u = 1) {
     const p = this.e.pos, m = this.m; p.x += (to.x - p.x) * u; p.y += (to.y - p.y) * u; p.z += (to.z - p.z) * u; this.e.vel.set(0, 0, 0); this.clings(); m.lift *= Math.exp(-14 * STEP)
   }
+  /** Another part of him counts as his place from now on, so many metres higher: he himself is where he was, also in the picture, which begins at the last step. */
+  shifts(up: number) { const { e } = this; e.pos.y += up; e._p0.y += up; const last = (e as { cues?: Cues }).cues?.now; if (last) last.pos.y += up }
   /** Neither stands nor falls: he holds on to something. */ clings() { this.m.grounded = false; this.m.air = 0.2; this.moved = true }
   /** Goes by his speed, once a step, through Mover. */
   shift() { const { m } = this, v = this.e.vel, x = v.x, z = v.z; m.move(STEP); this.moved = true; this.met = m.wall ? -(x * m.wallNormal.x + z * m.wallNormal.z) : 0 }
