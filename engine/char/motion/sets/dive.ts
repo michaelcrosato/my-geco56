@@ -11,7 +11,7 @@ import type { MoveSet } from '../move'
 const STEEP = 14.5
 export const dive: MoveSet = {
   dive: { of: 'dive', like: 'fall', say: text`[roll] in the air, or at a sprint.`,
-    starts: { roll: ['air', 'ground'] }, when: (b: Body) => b.on === 'air' ? b.once() ? undefined : 'once in a flight' : b.speed > 1.1 * b.run || b.pad.willing ? undefined : 'slower: a roll',
+    starts: { roll: ['air', 'ground'] }, when: (b: Body) => b.on === 'air' ? b.once() ? undefined : 'once in a flight' : b.pad.willing ? undefined : !b.sprints /* what he asks for counts, not what a roll or a dash has left him */ || b.speed <= 1.1 * b.run ? 'without a sprint: a roll' : b.around.steps(0.3) ? 'steps before him: a roll' : undefined,
     gain: 0.22, least: 1.44, air: 0.15, tall: 0.55, then: { land: 'belly', wall: 'bonk' }, cut: { world: 0.1 },
     begin: (b: Body) => { b.vel.y = b.on === 'air' ? 0.35 * Math.max(b.vel.y, 0) + 3.4 : 4.6; b.whole = b.flows; sound(b, 'dive'); if (b.on === 'ground') push(b) },
     // From high up nobody falls on his belly: he goes on over his shoulders. A wall that has stopped him sets him upright, one that he brushes turns him along it.
