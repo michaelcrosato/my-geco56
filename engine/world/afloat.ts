@@ -2,7 +2,7 @@
 import { Quaternion, Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
-import { check, fail } from '../core/errors'
+import { check, fail, warn } from '../core/errors'
 import { clamp } from '../core/math'
 import { boxOf } from '../char/motion/knobs'
 import { girthOf, wakesOf } from './wakes'
@@ -24,7 +24,7 @@ export interface Afloat {
   /** Where it is moored, and where it was put last. */ home: Vector3; at: Vector3; vel: Vector3; /** Which way its top leans from upright, how fast that changes, and how it stands when it does not. */ lean: Vector3; turns: Vector3; level: Quaternion; set: Quaternion
 }
 
-const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _r = new Vector3(), _t = new Vector3(), _w = new Vector3(), _q = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const
+const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _r = new Vector3(), _t = new Vector3(), _w = new Vector3(), _q = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const, ONLY = [AXES[1]]
 /** How waves carry along what floats on them: a crest that passes takes it with it a little. */
 const CARRY = 9
 
@@ -41,7 +41,7 @@ export function float(g: Game, dt: number) {
   const { gravity } = g.physics
   for (const b of g.physics.bodies) {
     if (b.kind !== 'dynamic') continue; const e = b.e; if (e.tags.has('sinks')) continue
-    const s = girthOf(b), { pos: p, quat: q, vel: v } = e, hull = 'half' in e /* a vehicle keeps itself upright, by rules of its own */, small = Math.max(0.05, Math.min(s.half.x, s.half.y, s.half.z)), top = g.water.height(p.x, p.z); if (top === -Infinity) continue
+    const s = girthOf(b), { pos: p, quat: q, vel: v, _ballast: own } = e, rest = own?.share ?? 0.55, hull = 'half' in e /* a vehicle keeps itself upright, by rules of its own */, small = Math.max(0.05, Math.min(s.half.x, s.half.y, s.half.z)), top = g.water.height(p.x, p.z); if (top === -Infinity) continue
     // Half its height as it is turned now: of a crate on its edge other than of one that lies flat.
     const { half: h } = s, high = hull ? small : Math.max(0.05, Math.abs(2 * (q.x * q.y + q.w * q.z)) * h.x + Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)) * h.y + Math.abs(2 * (q.y * q.z - q.w * q.x)) * h.z), mid = _c.copy(s.mid).applyQuaternion(q).add(p); if (hull) mid.copy(p); if (top < mid.y - high - 0.5) continue
     let under: number; const w = g.water.at(p.x, p.z) ?? g.water.all[0]; w.flowAt(p.x, p.z, _a)
@@ -52,14 +52,14 @@ export function float(g: Game, dt: number) {
         _r.set(i & 1 ? h.x : -h.x, i & 2 ? h.y : -h.y, i & 4 ? h.z : -h.z).multiplyScalar(0.62).applyQuaternion(q); const at = y + _b.x * _r.x + _b.z * _r.z, deep = clamp((at - (mid.y + _r.y)) / high + 0.5) / 8; under += deep; if (!s.ball) { _t.x -= _r.z * deep; _t.z += _r.x * deep }
       }
       if (under > 0) { // what turns it, against its own weight: along its own axes
-        const lift = gravity / 0.55; _t.multiplyScalar(lift * dt).applyQuaternion(_q.copy(q).conjugate()); _t.set(_t.x * 3 / (h.y * h.y + h.z * h.z), _t.y * 3 / (h.x * h.x + h.z * h.z), _t.z * 3 / (h.x * h.x + h.y * h.y)).applyQuaternion(q); b.spin.add(_t)
+        const lift = gravity / rest; _t.multiplyScalar(lift * dt).applyQuaternion(_q.copy(q).conjugate()); _t.set(_t.x * 3 / (h.y * h.y + h.z * h.z), _t.y * 3 / (h.x * h.x + h.z * h.z), _t.z * 3 / (h.x * h.x + h.y * h.y)).applyQuaternion(q); b.spin.add(_t)
         // A cube of wood really floats on its edge. Here it is ballasted: the side that is nearly on top comes to lie flat on the water.
-        if (!s.ball) { let up = 0; for (const [x, y, z] of AXES) { _r.set(x, y, z).applyQuaternion(q); if (Math.abs(_r.y) > Math.abs(up)) { up = _r.y; _w.copy(_r) } } if (up < 0) _w.negate(); b.spin.add(_w.cross(_t.set(-_b.x, 1, -_b.z).normalize()).multiplyScalar(22 * under * dt)) }
-        pushes(g, mid.x, mid.z, _b, _t); v.x += _t.x * under / 0.55 * dt; v.z += _t.z * under / 0.55 * dt
+        if (!s.ball) { let up = 0; for (const [x, y, z] of own ? ONLY : AXES) { _r.set(x, y, z).applyQuaternion(q); if (Math.abs(_r.y) > Math.abs(up)) { up = _r.y; _w.copy(_r) } } if (up < 0 && !own) _w.negate(); b.spin.add(_w.cross(_t.set(-_b.x * (own?.sway ?? 1), 1, -_b.z * (own?.sway ?? 1)).normalize()).multiplyScalar((own ? 34 : 22) * under * dt)) }
+        pushes(g, mid.x, mid.z, _b, _t); v.x += _t.x * under / rest * dt; v.z += _t.z * under / rest * dt
       }
     }
     if (under <= 0) continue; const drag = 1 - Math.min(0.9, 2.6 * under * dt)
-    if (!boat) { v.y += gravity * under / 0.55 * dt; v.y *= drag } v.x = _a.x * under + (v.x - _a.x * under) * drag; v.z = _a.z * under + (v.z - _a.z * under) * drag; b.spin.multiplyScalar(drag)
+    if (!boat) { v.y += gravity * under / rest * dt; v.y *= drag } v.x = _a.x * under + (v.x - _a.x * under) * drag; v.z = _a.z * under + (v.z - _a.z * under) * drag; b.spin.multiplyScalar(drag)
   }
   for (const e of g.entities) if (e._afloat) ride(g, e, e._afloat, dt)
 }
@@ -107,15 +107,16 @@ export function spray(g: Game, at: Vector3, power: number, vel?: Vector3, r = 0.
 /** Lets something ride on the water: see Entity.float below. */
 export function floats() {
   Entity.prototype.float = function (this: Entity, o: FloatOptions | false = {}): Entity {
-    if (o === false) { this._afloat = undefined; return this } check(o, 'FloatOptions', `${this.label}.float`); if (this.g.water.height(this.pos.x, this.pos.z) === -Infinity) fail(`${this.label}.float(): there is no water at [${Math.round(this.pos.x)}, ${Math.round(this.pos.z)}].`, 'Make the water first, g.water({ … }), and put the thing on it: pos: [x, 0, z].')
-    this.body?._loosen(); const { min: a, max: b } = boxOf(this), low = a.y, tall = Math.max(0.05, b.y - a.y), w = Math.max(0.15, (b.x - a.x) / 2), l = Math.max(0.15, (b.z - a.z) / 2), size = Math.sqrt(w * l), up = o.draught !== undefined ? -low - o.draught : low < -0.03 * tall ? 0 : -low - tall * 0.33
+    if (o === false) { this._afloat = this._ballast = undefined; return this } check(o, 'FloatOptions', `${this.label}.float`); if (this.g.water.height(this.pos.x, this.pos.z) === -Infinity) fail(`${this.label}.float(): there is no water at [${Math.round(this.pos.x)}, ${Math.round(this.pos.z)}].`, 'Make the water first, g.water({ … }), and put the thing on it: pos: [x, 0, z].')
+    const { min: a, max: b } = boxOf(this), low = a.y, tall = Math.max(0.05, b.y - a.y); if (this.body?.kind === 'dynamic') { this._ballast = { share: clamp(o.draught !== undefined ? o.draught / tall : 0.42, 0.05, 0.95), sway: o.sway ?? 1 }; if (o.drift || o.bob !== undefined) warn(`${this.label}.float(): drift and bob are for what is moored. This is loose, so waves carry it wherever they go.`, "Leave them out, or make it with body: 'kinematic'."); return this }
+    this.body?._loosen(); const w = Math.max(0.15, (b.x - a.x) / 2), l = Math.max(0.15, (b.z - a.z) / 2), size = Math.sqrt(w * l), up = o.draught !== undefined ? -low - o.draught : low < -0.03 * tall ? 0 : -low - tall * 0.33
     this._afloat = { o, up, deep: Math.max(0.02, -low - up), w: w * 0.7, l: l * 0.7, quick: clamp(9 / Math.sqrt(size), 1.6, 12), home: this.pos.clone(), at: this.pos.clone(), vel: new Vector3(), lean: new Vector3(), turns: new Vector3(), level: upright(this.quat, new Quaternion()), set: this.quat.clone() }; this.pos.y = this.g.water.height(this.pos.x, this.pos.z) + up; this._snap(); return this
   }
 }
 declare module '../core/entity' {
   interface Entity {
-    /** Lets it ride on the water: buoy.float(). It rises, falls and leans with the waves, and wakes rock it. For what is not loose: buoys, moored boats, lilies, a raft one stands on. Loose things float by themselves. false: no more. */
+    /** Lets it ride on the water: buoy.float(). It rises, falls and leans with the waves, and wakes rock it. For buoys, moored boats, a raft one stands on. Loose things float by themselves; told so they also keep upright, as a toy duck does. false: no more. */
     float(o?: FloatOptions | false): this
-    /** @internal */ _afloat?: Afloat
+    /** @internal */ _afloat?: Afloat; /** @internal What is loose and has been told to float: how much of it lies in the water, and how far it leans with the waves. The side that was made to be on top comes back up. */ _ballast?: { share: number; sway: number }
   }
 }
