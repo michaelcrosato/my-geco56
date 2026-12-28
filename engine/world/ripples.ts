@@ -19,6 +19,8 @@ const SPAN = (TILES - 1) * TILE
 interface View { cells: DataTexture; data: Uint16Array; /** Which tiles are in it. */ held: string; /** The moment it shows. */ turn: number; full: boolean; paint: Shader; fine?: Fine }
 /** The small ripples before one eye: two sheets that take turns, each made from the other. */
 interface Fine { at: [Sheet, Sheet]; n: number; paint: Shader; x: number; z: number; /** Seconds that are due, and seconds since anything stirred them. */ due: number; idle: number; fresh: boolean; drops: Vector4[]; was: WeakMap<Entity, Vector4> }
+/** So many hulls keep the water out of them, the nearest first. */
+const HULLS = 8
 /** Points along a side of the small ripples, metres of their square, and at most so many who stir them. */
 const POINTS = 256, NEAR = 36, MOST = 14
 
@@ -26,9 +28,12 @@ const bits = new WeakMap<Float32Array, Uint32Array>(), bitsOf = (f: Float32Array
 /** The bits of a number as those of one half as long. */
 const half = (b: number) => { const m = b & 0x7fffffff; return m < 0x38800000 ? 0 : b >>> 16 & 0x8000 | m - 0x38000000 >>> 13 }
 
+/** What is shown is what carries: without the hole that a hull presses into the water, for the hull fills it. */
+const over = (e: Float32Array, sunk: Float32Array, to: Float32Array) => { for (let i = 0; i < e.length; i++) to[i] = e[i] + sunk[i]; return to }, OLD = new Float32Array(SIDE * SIDE), NEW = new Float32Array(SIDE * SIDE)
+
 export class Ripples {
   private views: View[] = []; private laid?: Sheet
-  /** What the shaders of water read: height, slopes along x and z, foam. For each eye a layer for the wide square, and behind it one for what lies close by, ripples and all. */ readonly map = { value: null as Sheet | null, as: 'layers' as const }
+  /** What the shaders of water read: height, slopes along x and z, foam, which is below 0 within a hull. For each eye a layer for the wide square, and behind it one for what lies close by, ripples and all. */ readonly map = { value: null as Sheet | null, as: 'layers' as const }
   /** For each layer the middle of its square, one over its metres, and 1 where there is anything in it. */ readonly boxes = { value: Array.from({ length: 8 }, () => new Vector4()) }
   constructor(readonly g: Game, readonly wakes: Wakes) { this.fit(1); const [v] = this.views; void g.render.pipeline.ahead([v.paint], face(this.laid!)) /* its shader is there before anybody falls in */ }
   /** So many eyes, as fine as the quality wants. */
@@ -39,7 +44,15 @@ export class Ripples {
   }
   private view(): View {
     const data = new Uint16Array(CELLS * CELLS * 4), cells = new DataTexture(data, CELLS, CELLS, RGBAFormat, HalfFloatType); cells.magFilter = cells.minFilter = LinearFilter; cells.wrapS = cells.wrapT = RepeatWrapping; cells.needsUpdate = true
-    return { data, cells, held: '', turn: -1, full: false, paint: effect('wakes', LAY, { tCells: { value: cells }, uAt: { value: new Vector4() }, uWide: { value: 1 }, tFine: { value: null }, /** The middle of the small ripples, one over the metres of their square, and 1 while there are any. */ uFine: { value: new Vector4() } }) }
+    return { data, cells, held: '', turn: -1, full: false, paint: effect('wakes', LAY, { tCells: { value: cells }, uAt: { value: new Vector4() }, uWide: { value: 1 }, /** Hulls: where they are and which way they point; half as wide and long as they are, and 1. */ uHull: { value: Array.from({ length: HULLS * 2 }, () => new Vector4()) }, tFine: { value: null }, /** The middle of the small ripples, one over the metres of their square, and 1 while there are any. */ uFine: { value: new Vector4() } }) }
+  }
+  /** Who lies in the water with something of himself below it that is open above: there no water is drawn, or it would stand in every boat. */
+  private hulls(to: Vector4[], x: number, z: number) {
+    const { g } = this, near: [number, Entity, number, number][] = []; for (const h of to) h.w = 0
+    for (const e of g.entities) {
+      const f = e._afloat; if (!f || !e.alive || !e.visible) continue; const p = e.drawnAt, d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d > (SPAN / 2) ** 2 || p.y - f.up - g.water.height(p.x, p.z) > 0.12 /* a wave has left it hanging in the air */) continue; near.push([d, e, f.w * 1.08, f.l * 1.08])
+    }
+    near.sort((a, b) => a[0] - b[0]).slice(0, HULLS).forEach(([, e, w, l], i) => { const q = e._ob.quaternion, s = 2 * (q.x * q.z + q.w * q.y), c = 1 - 2 * (q.x * q.x + q.y * q.y), k = Math.hypot(s, c) || 1; to[i * 2].set(e.drawnAt.x, e.drawnAt.z, s / k, c / k); to[i * 2 + 1].set(w, l, 0, 1) })
   }
   /** Moves the small ripples before an eye on, and has whoever is in the water stir them. */
   private ripple(v: View, i: number, cam: PerspectiveCamera, far: number, dt: number) {
@@ -63,6 +76,7 @@ export class Ripples {
       if (i > 3) return; const e = c.matrixWorld.elements, dx = -e[8], dy = -e[9], dz = -e[10], flat = Math.hypot(dx, dz) || 1, far = Math.min(SPAN * 0.3, dy < -0.05 ? Math.max(0, (c.position.y - level) / -dy * flat) : 1e9), x = c.position.x + dx / flat * far, z = c.position.z + dz / flat * far
       const v = this.views[i], x0 = Math.round(x / TILE) - TILES / 2, z0 = Math.round(z / TILE) - TILES / 2; this.fill(v, x0, z0); if (!v.full) return
       this.ripple(v, i, c, Math.min(far, 9), dt); const f = v.fine, u = v.paint.uniforms; u.tFine.value = f?.at[f.n] ?? null; if (f) u.uFine.value.set(f.x, f.z, 1 / NEAR, f.idle < 4 ? 1 : 0); else u.uFine.value.w = 0
+      this.hulls(u.uHull.value, x, z)
       const lay = (layer: number, x: number, z: number, span: number) => { const step = span / this.laid!.w, mx = Math.round(x / step) * step, mz = Math.round(z / step) * step; u.uAt.value.set(mx, mz, span, share); u.uWide.value = span === SPAN ? 1 : 0; this.g.render.pipeline.paint(v.paint, this.laid!, { side: layer }); boxes[layer].set(mx, mz, 1 / span, 1) }
       lay(i * 2, x, z, SPAN); if (f && f.idle < 4) lay(i * 2 + 1, f.x, f.z, NEAR * 0.94)
     })
@@ -72,7 +86,7 @@ export class Ripples {
     const { waves } = this.wakes, held = `${x0},${z0}`; if (v.turn === waves.turn && v.held === held) return; v.turn = waves.turn; v.held = held; const { data } = v, was = v.full; v.full = false
     for (let j = z0; j < z0 + TILES; j++) for (let i = x0; i < x0 + TILES; i++) {
       const t = waves.tile(i, j), at = ((j % TILES + TILES) % TILES * CELLS + (i % TILES + TILES) % TILES) * SIDE * 4; if (!t) { if (was) for (let y = 0; y < SIDE; y++) data.fill(0, at + y * CELLS * 4, at + (y * CELLS + SIDE) * 4); continue }
-      v.full = true; const a = bitsOf(t.was), b = bitsOf(t.e), c = bitsOf(t.froth), d = bitsOf(t.foam); for (let y = 0, k = 0; y < SIDE; y++) for (let x = 0, o = at + y * CELLS * 4; x < SIDE; x++, k++, o += 4) { data[o] = half(a[k]); data[o + 1] = half(b[k]); data[o + 2] = half(c[k]); data[o + 3] = half(d[k]) }
+      v.full = true; const a = bitsOf(t.bore ? over(t.was, t.sank!, OLD) : t.was), b = bitsOf(t.pressed ? over(t.e, t.sunk!, NEW) : t.e), c = bitsOf(t.froth), d = bitsOf(t.foam); for (let y = 0, k = 0; y < SIDE; y++) for (let x = 0, o = at + y * CELLS * 4; x < SIDE; x++, k++, o += 4) { data[o] = half(a[k]); data[o + 1] = half(b[k]); data[o + 2] = half(c[k]); data[o + 3] = half(d[k]) }
     }
     if (v.full || was) v.cells.needsUpdate = true
   }
@@ -86,6 +100,7 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
   let q = ((uv - 0.5) * m.uAt.z + m.uAt.xy) * ${(1 / CELL).toFixed(1)}; let b = floor(q); let f = q - b; let i = vec2i(b); let k = vec2f(1.0 - m.uAt.w, m.uAt.w);
   let wx = vec3f(0.5 * (1.0 - f.x) * (1.0 - f.x), 0.5 + f.x - f.x * f.x, 0.5 * f.x * f.x); let wz = vec3f(0.5 * (1.0 - f.y) * (1.0 - f.y), 0.5 + f.y - f.y * f.y, 0.5 * f.y * f.y); let sx = vec3f(f.x - 1.0, 1.0 - 2.0 * f.x, f.x); let sz = vec3f(f.y - 1.0, 1.0 - 2.0 * f.y, f.y);
   var o = vec4f(0); for (var y = 0; y < 3; y++) { for (var x = 0; x < 3; x++) { let c = textureLoad(tCells, (i + vec2i(x - 1, y - 1)) & vec2i(${CELLS - 1}), 0); let h = dot(c.xy, k); o += vec4f(h * wx[x] * wz[y], vec2f(sx[x] * wz[y], wx[x] * sz[y]) * h * ${(1 / CELL).toFixed(1)}, dot(c.zw, k) * wx[x] * wz[y]); } }
+  for (var i = 0; i < ${HULLS * 2}; i += 2) { let k = m.uHull[i + 1]; if (k.w > 0.0) { let a = m.uHull[i]; let d = (uv - 0.5) * m.uAt.z + m.uAt.xy - a.xy; let e = vec2f(d.x * a.w - d.y * a.z, d.x * a.z + d.y * a.w) / k.xy; if (dot(e * e, e * e) < 1.0) { o.w = -1.0; } } }
   if (m.uWide > 0.5) { let rim = smoothstep(vec2f(0), vec2f(0.07), min(uv, 1.0 - uv)); o *= rim.x * rim.y; }
   if (m.uFine.w > 0.0) { let q = (uv - 0.5) * m.uAt.z + m.uAt.xy; let s = (q - m.uFine.xy) * m.uFine.z + 0.5; if (all(s == saturate(s))) { let e = vec2f(${(1 / POINTS).toFixed(7)}, 0); let l = fineAt(s - e); let r = fineAt(s + e); let a = fineAt(s - e.yx); let b = fineAt(s + e.yx); o += vec4f((l + r + a + b) * 0.25, vec2f(r - l, b - a) * ${(POINTS / NEAR / 2).toFixed(3)}, 0); } }
   let steep = length(o.yz); return vec4f(o.x, o.yz / (1.0 + 0.7 * steep), o.w); // no wave is a wall

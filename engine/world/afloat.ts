@@ -83,12 +83,18 @@ const soaked = new WeakMap<Entity, boolean>()
 /** Whoever drops or wades into water tells the game: g.on('splash', (e, { kind, speed, at }) => …). */
 export function plunge(g: Game) {
   for (const e of g.entities) {
-    const walks = 'mover' in e, shot = e.tags.has('shot'); if (!walks && !shot && e.body?.kind !== 'dynamic' && e.body?.kind !== 'kinematic') continue
+    if (e.tags.has('shot')) { if (e.vel.y < 0) struck(g, _a.copy(e.pos).addScaledVector(e.vel, -1 / 60), e.pos, 0.2); continue }
+    const walks = 'mover' in e; if (!walks && e.body?.kind !== 'dynamic' && e.body?.kind !== 'kinematic') continue
     const was = soaked.get(e), top = g.water.height(e.pos.x, e.pos.z), wet = top > e.pos.y + (was ? -0.6 : walks ? 0.2 : 0); if (wet === was) continue
-    soaked.set(e, wet); if (!wet || was === undefined && !shot || e._afloat) continue
-    const speed = e.vel.length(), at = new Vector3(e.pos.x, top, e.pos.z); if (!shot) e.emit('splash', { kind: g.water.at(at.x, at.z)?.kind ?? 'lake', speed, at }); const r = shot ? 0.12 : (e as { radius?: number }).radius ?? (e.body && 'half' in e === false ? girthOf(e.body).r : 0.4)
-    if (shot) spray(g, at, 0.22, e.vel, 0.1); else if (speed > 1.5) spray(g, at, clamp(speed * 0.13 * r / 0.4, 0.2, 3), e.vel, r)
+    soaked.set(e, wet); if (!wet || was === undefined || e._afloat) continue
+    const speed = e.vel.length(), at = new Vector3(e.pos.x, top, e.pos.z); e.emit('splash', { kind: g.water.at(at.x, at.z)?.kind ?? 'lake', speed, at }); const r = (e as { radius?: number }).radius ?? (e.body && !('half' in e) ? girthOf(e.body).r : 0.4)
+    if (speed > 1.5) spray(g, at, clamp(speed * 0.13 * r / 0.4, 0.2, 3), e.vel, r)
   }
+}
+/** A shot that comes through the surface on its way: the water jumps up there. */
+export function struck(g: Game, from: Vector3, to: Vector3, power: number) {
+  const top = g.water.height(to.x, to.z); if (top === -Infinity || to.y > top || from.y < g.water.height(from.x, from.z) || power <= 0) return; let a = 0, b = 1
+  for (let i = 0; i < 9; i++) { const k = (a + b) / 2, y = g.water.height(from.x + (to.x - from.x) * k, from.z + (to.z - from.z) * k); if (from.y + (to.y - from.y) * k > y) a = k; else b = k } spray(g, _c.copy(from).lerp(to, b), power)
 }
 /** Water that is thrown up, never larger than somebody who jumps in. What comes in fast throws it to both sides and leaves it behind. */
 export function spray(g: Game, at: Vector3, power: number, vel?: Vector3, r = 0.4) {
@@ -103,7 +109,7 @@ export function floats() {
   Entity.prototype.float = function (this: Entity, o: FloatOptions | false = {}): Entity {
     if (o === false) { this._afloat = undefined; return this } check(o, 'FloatOptions', `${this.label}.float`); if (this.g.water.height(this.pos.x, this.pos.z) === -Infinity) fail(`${this.label}.float(): there is no water at [${Math.round(this.pos.x)}, ${Math.round(this.pos.z)}].`, 'Make the water first, g.water({ … }), and put the thing on it: pos: [x, 0, z].')
     this.body?._loosen(); const { min: a, max: b } = boxOf(this), low = a.y, tall = Math.max(0.05, b.y - a.y), w = Math.max(0.15, (b.x - a.x) / 2), l = Math.max(0.15, (b.z - a.z) / 2), size = Math.sqrt(w * l), up = o.draught !== undefined ? -low - o.draught : low < -0.03 * tall ? 0 : -low - tall * 0.33
-    this._afloat = { o, up, deep: Math.max(0.02, -low - up), w: w * 0.7, l: l * 0.7, quick: clamp(6 / Math.sqrt(size), 1.4, 11), home: this.pos.clone(), at: this.pos.clone(), vel: new Vector3(), lean: new Vector3(), turns: new Vector3(), level: upright(this.quat, new Quaternion()), set: this.quat.clone() }; this.pos.y = this.g.water.height(this.pos.x, this.pos.z) + up; this._snap(); return this
+    this._afloat = { o, up, deep: Math.max(0.02, -low - up), w: w * 0.7, l: l * 0.7, quick: clamp(9 / Math.sqrt(size), 1.6, 12), home: this.pos.clone(), at: this.pos.clone(), vel: new Vector3(), lean: new Vector3(), turns: new Vector3(), level: upright(this.quat, new Quaternion()), set: this.quat.clone() }; this.pos.y = this.g.water.height(this.pos.x, this.pos.z) + up; this._snap(); return this
   }
 }
 declare module '../core/entity' {

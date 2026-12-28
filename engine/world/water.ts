@@ -529,7 +529,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 #endif
 #endif
 #endif
-  let made = madeAt(q, i32(v.who + 0.5)); fine += made.yz; let churned = made.w;
+  let made = madeAt(q, i32(v.who + 0.5)); if (made.w < -0.5) { discard; } fine += made.yz; let churned = max(made.w, 0.0); // there is none in a boat
   if (g.rain > 0.01) { // rings where drops fall
     lost += 0.006 * g.rain; if (dist < 42.0) { for (var i = 0; i < 3; i++) {
       let p = q * (1.2 + f32(i) * 0.6) + f32(i) * 17.3; let h = fract(sin(dot(floor(p), vec2f(12.9898, 78.233))) * 43758.5453); let t = time * 1.2 + h; let k = fract(t); let h2 = fract(h * 97.31 + floor(t) * 0.618);

@@ -31,7 +31,7 @@ export { Board } from './board'
 export type { BoardBiome, BoardEdge, BoardOptions, BoardPool, BoardSight } from './board'
 import type { Prop } from './props'
 import { wakesOf } from './wakes'
-import { float, floats, plunge, spray } from './afloat'
+import { float, floats, plunge, spray, struck } from './afloat'
 import { Water, courseOf, inspect, type WaterOptions } from './water'
 
 export type { BiomeName, WaterKind, GrassKind, Edge, Surface, WorldMap, Landmark }
@@ -429,6 +429,7 @@ export interface WaterCall {
   splash(at: Place, power?: number): void
   /** Presses the water down, or lifts it, and leaves waves that carry whatever floats: g.water.press([4, 10], { r: 2, depth: 0.8 }). What moves in the water does so by itself. */
   press(at: Place, o?: PressOptions): void
+  /** @internal Something fast goes from here to there: where it meets the water that jumps up. */ struck(from: Vector3, to: Vector3, power: number): void
   /** All of them. */ all: Water[]
 }
 declare module '../game' {
@@ -463,7 +464,8 @@ export const worldPlugin: Plugin = {
     water.all = waters; water.height = (x, z, t) => { let y = -Infinity; for (const w of waters) if (w.alive && w.kind !== 'ice') { const h = w.height(x, z, t); if (h > y) y = h } return y }
     water.depth = (x, z) => { const y = water.height(x, z); return y === -Infinity ? 0 : Math.max(0, y - g.groundAt(x, z)) }; water.at = (x, z) => { let y = g.groundAt(x, z), top: Water | undefined; for (const w of waters) if (w.alive) { const h = w.height(x, z); if (h > y) { y = h; top = w } } return top } 
     water.splash = (at, power = 1) => { const p = toVec(at, new Vector3(), undefined, 'g.water.splash'), y = water.height(p.x, p.z); if (y > -Infinity) spray(g, p.set(p.x, y, p.z), power) }
-    water.press = (at, o = {}) => { check(o, 'PressOptions', 'g.water.press'); const p = toVec(at, new Vector3(), undefined, 'g.water.press'); wakesOf(g).hold(p.x, p.z, o.r ?? 1, o.depth ?? 0.5, o.seconds ?? 0.15, o.foam ?? 0) }; g.water = water
+    water.press = (at, o = {}) => { check(o, 'PressOptions', 'g.water.press'); const p = toVec(at, new Vector3(), undefined, 'g.water.press'); wakesOf(g).hold(p.x, p.z, o.r ?? 1, o.depth ?? 0.5, o.seconds ?? 0.15, o.foam ?? 0) }
+    water.struck = (from, to, power) => struck(g, from, to, power); g.water = water
     g.surfaceAt = (x, z) => { if (water.depth(x, z) > 0.12) return 'water'; return live?.surface(x, z) ?? 'stone' }
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => live?.map })
     Object.defineProperty(g, 'land', { configurable: true, get: () => live })

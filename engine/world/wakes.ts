@@ -2,11 +2,12 @@
 import { Quaternion, Vector3 } from 'three'
 import type { Game } from '../game'
 import type { Entity } from '../core/entity'
+import { boxOf } from '../char/motion/knobs'
 import { fail } from '../core/errors'
 import { Rng, clamp } from '../core/math'
 import { GROUPS, type Body } from '../physics/physics'
 import type { Water } from './water'
-import { CELL, DT, EVERY, SIDE, TILE, Waves } from './waves'
+import { CELL, DT, EVERY, SIDE, TILE, Waves, type Tile } from './waves'
 
 /** How far from those who play there are waves, in metres. */
 const RANGE = 88
@@ -21,6 +22,9 @@ const flat = (x: number, z: number) => Math.sqrt(x * x + z * z) // hypot may be 
 const girths = new WeakMap<Body, Girth>(), _a = new Vector3(), _b = new Vector3(), _v = new Vector3(), _q = new Quaternion()
 /** Which way something faces along x and z, without a sine that every browser rounds as it likes. */
 const headOf = ({ quat: q }: Entity): [number, number] => { const s = 2 * (q.x * q.z + q.w * q.y), c = 1 - 2 * (q.x * q.x + q.y * q.y), l = Math.sqrt(s * s + c * c) || 1; return [s / l, c / l] }
+const keels = new WeakMap<Entity, number>()
+/** How deep a hull is built below its waterline, in metres. */
+const keelOf = (e: Entity) => { let k = keels.get(e); if (k === undefined) keels.set(e, k = clamp(-boxOf(e).min.y, 0.05, 2)); return k }
 /** How large a body is, from its shapes. */
 export function girthOf(b: Body): Girth {
   let g = girths.get(b); if (g) return g; const lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9), at = b.rb.translation(), q = b.rb.rotation()
@@ -35,7 +39,7 @@ export function girthOf(b: Body): Girth {
 }
 
 export class Wakes {
-  readonly waves: Waves; private holds: Hold[] = []; /** What has been pressed since the last picture: ripples.ts makes the smallest rings of it. */ readonly fresh: Hold[] = []; /** Steps since the last moment of the waves. */ private n = EVERY - 1; private who: Vector3[] = []; private next = 0; private lies = new WeakMap<Entity, { x: number; y: number; z: number; /** How far the water carries it by now, 0 to 1. */ much: number }>()
+  readonly waves: Waves; private holds: Hold[] = []; /** What has been pressed since the last picture: ripples.ts makes the smallest rings of it. */ readonly fresh: Hold[] = []; /** Steps since the last moment of the waves. */ private n = EVERY - 1; private who: Vector3[] = []; private next = 0; /** Tiles in which something solid has moved. */ private readonly moved: Tile[] = []; private lies = new WeakMap<Entity, { x: number; y: number; z: number; /** How far the water carries it by now, 0 to 1. */ much: number }>()
   constructor(readonly g: Game, readonly waters: Water[]) { this.waves = new Waves(this.may, this.survey) }
   /** Metres that things have raised the water at a place, or lowered it. What floats there does not count the hole that it presses itself. */
   height(x: number, z: number, /** Gets how steeply the water rises along x and z there, and how fast it rises (y). */ out?: Vector3): number { return this.waves.height(x, z, (this.n + 1) / EVERY, out) }
@@ -46,7 +50,7 @@ export class Wakes {
     // What is smaller than the cells of the waves is spread over a few of them: as much water, not as deep.
     const wide = Math.max(r, 1), k = r / wide; this.holds.push({ x, z, r: wide * 1.35, depth: clamp(depth * k * k, -3, 3), foam, n: Math.max(1, Math.round(seconds * 60 / EVERY)) }); if (this.fresh.length < 12) this.fresh.push({ x, z, r, depth: Math.abs(depth), foam, n: 0 })
   }
-  clear() { this.waves.clear(); this.holds.length = this.fresh.length = 0; this.dice = new Rng('wakes'); this.n = EVERY - 1 }
+  clear() { this.waves.clear(); this.moved.length = this.holds.length = this.fresh.length = 0; this.dice = new Rng('wakes'); this.n = EVERY - 1 }
 
   /** On every step of the game. */
   tick() {
@@ -54,7 +58,8 @@ export class Wakes {
     this.who = g.players?.filter((p) => !p.bot && p.entity?.alive).map((p) => p.entity!.place) ?? []; if (!this.who.length) this.who = g.players?.filter((p) => p.entity?.alive).map((p) => p.entity!.place) ?? []
     waves.begin(); for (const e of g.entities) if (e.alive && !e.parent) this.weigh(e)
     for (const w of this.waters) this.boil(w); let k = 0; for (const h of this.holds) { waves.push(h.x, h.z, h.r, h.r, 0, 1, h.depth); if (h.foam > 0) waves.whiten(h.x, h.z, h.r * 0.8, h.foam); if (--h.n > 0) this.holds[k++] = h } this.holds.length = k
-    waves.step(); if (tiles.length) waves.look(tiles[this.next = (this.next + 1) % tiles.length]) // walls may have moved, and tides
+    waves.step(); if (!tiles.length) return // where a gate has moved one looks at once whether the water is open, everywhere else now and then: tides come slowly
+    const t = this.moved.shift(); if (t && tiles.includes(t)) waves.look(t); else if (waves.turn % 3 === 0) waves.look(tiles[this.next = (this.next + 1) % tiles.length])
   }
   /** Water that comes up quickly is never smooth: here and there near those who play it wells up. */
   private boil(w: Water) {
@@ -70,20 +75,21 @@ export class Wakes {
     let l = this.lies.get(e); if (!l) this.lies.set(e, l = { x: p.x, y: p.y, z: p.z, much: 0 })
     if (boat) {
       const { half: h } = x, low = p.y - top; if (!h) return; l.much += ((low < 0.6 && low > -h.y * 2 ? 1 : 0) - l.much) * 0.4; if (l.much < 0.05) return
-      const { x: vx, z: vz } = e.vel, [sin, cos] = headOf(e), fast = Math.sqrt(vx * vx + vz * vz), long = Math.max(h.z, 0.8), wide = Math.max(h.x, 0.6), hovers = x.kind === 'hover', sunk = l.much * (hovers ? 0.06 : clamp(h.y * 0.35, 0.15, 1.6))
+      const { x: vx, z: vz } = e.vel, [sin, cos] = headOf(e), fast = Math.sqrt(vx * vx + vz * vz), long = Math.max(h.z, 0.8), wide = Math.max(h.x, 0.6), hovers = x.kind === 'hover', sunk = hovers ? 0.06 : keelOf(e)
       // The faster it goes, the shorter it stays over a place, and the harder it has to press to get the water out of its way.
-      waves.push(p.x + vx / 60, p.z + vz / 60, wide * 2.1, long * 1.5, sin, cos, sunk * Math.min(6, 1 + fast * fast / (37 * long)), sunk)
+      waves.push(p.x + vx / 60, p.z + vz / 60, wide * 2.1, long * 1.5, sin, cos, (sunk + (hovers ? 0.06 : clamp(h.y * 0.35, 0.15, 1.6)) * Math.min(5, fast * fast / (37 * long))) * l.much, sunk * l.much)
       const white = clamp((fast - 2) / 11) * (hovers ? 0.5 : 0.95) * l.much; if (white > 0) for (let k = 0; k < 3; k++) waves.whiten(p.x - sin * long * 0.9 - vx * DT * k / 3, p.z - cos * long * 0.9 - vz * DT * k / 3, wide * (0.95 + 0.1 * ((waves.turn * 5 + k * 3) % 7) / 7), white); return
     }
     if (walks) {
       const tall = x.height ?? 1.7, deep = top - p.y; if (deep < 0.12 || deep > tall + 0.3) return; const fast = flat(e.vel.x, e.vel.z), r = clamp(x.radius ?? 0.4, 0.3, 3), swims = deep > tall * 0.45
       const depth = (swims ? 0.05 : 0.03) * r / 0.4 + Math.min(0.3, fast * 0.045) * Math.min(1, r / 0.4); waves.push(p.x, p.z, Math.max(0.85, r * 1.6), Math.max(0.85, r * (swims ? 2.4 : 1.6)), ...headOf(e), depth, depth); if (fast > 0.8) waves.whiten(p.x, p.z, Math.max(0.6, r * 1.3), clamp((fast - 0.6) * 0.15, 0, 0.42)); return
     }
-    if (e._afloat) { const { w, l, deep } = e._afloat; waves.push(p.x, p.z, Math.max(0.9, w * 2), Math.max(0.9, l * 2), ...headOf(e), Math.min(2, deep * 0.8), Math.min(2, deep * 0.8)); return }
-    // Whatever else lies in it presses as hard as it weighs, no more when it comes down and no less when it comes up: else it would rock itself ever higher on its own waves. It takes a moment to be carried, and to be let go.
+    // Whatever else lies in the water leaves waves only while something carries it along. How hard it presses when it goes up and down is left out: a thing that rides on its own waves would rock itself higher and higher.
+    if (e._afloat) { const { w, l, deep, vel: v } = e._afloat, d = Math.min(0.5, deep) * clamp((flat(v.x, v.z) - 0.4) / 3); if (d > 0.01) waves.push(p.x, p.z, Math.max(0.9, w * 2), Math.max(0.9, l * 2), ...headOf(e), d, d); return }
     const s = e.body ? girthOf(e.body) : undefined; if (!s) return; const h = s.half.y, c = _v.copy(s.mid).applyQuaternion(e.quat).add(p), deep = top - (c.y - h)
-    const fast = flat(c.x - l.x, c.z - l.z) / DT, sinks = Math.abs(c.y - l.y) / DT, floats = kind === 'dynamic' && !e.tags.has('sinks'), wet = deep > 0.02 && deep < 2 * h + 0.6; l.x = c.x; l.y = c.y; l.z = c.z; l.much += ((wet ? 1 : 0) - l.much) * 0.18; if (l.much < 0.02) return
-    const wide = Math.max(1, s.r * 1.4), k = Math.min(1, s.r * 1.4) ** 2 * l.much, depth = floats ? Math.min(h * 1.1, 1.2) * k : Math.min(1.2, 0.3 * h * Math.min(6, fast + sinks)) * k; if (depth > 0.004) waves.push(c.x, c.z, wide, wide, 0, 1, depth, floats ? depth : 0); if (wet && fast > 2.5) waves.whiten(c.x, c.z, Math.max(0.6, s.r), clamp((fast - 2) * 0.1, 0, 0.7))
+    const fast = flat(c.x - l.x, c.z - l.z) / DT, sinks = Math.abs(c.y - l.y) / DT, floats = kind === 'dynamic' && !e.tags.has('sinks'), wet = deep > 0.02 && deep < 2 * h + 0.6; l.x = c.x; l.y = c.y; l.z = c.z; if (kind === 'kinematic' && fast + sinks > 0.03) for (let a = -s.r; a <= s.r; a += Math.max(s.r, 1)) for (const [x, z] of [[c.x + a, c.z], [c.x, c.z + a]]) { const t = waves.tile(Math.floor(x / TILE), Math.floor(z / TILE)); if (t && !this.moved.includes(t)) this.moved.push(t) }
+    l.much += ((wet ? 1 : 0) - l.much) * 0.18; if (l.much < 0.02) return
+    const wide = Math.max(1, s.r * 1.4), k = Math.min(1, s.r * 1.4) ** 2 * l.much, depth = (floats ? Math.min(h, 0.6) * clamp((fast - 0.4) / 3) : Math.min(1.2, 0.3 * h * Math.min(6, fast + sinks))) * k; if (depth > 0.01) waves.push(c.x, c.z, wide, wide, 0, 1, depth, floats ? depth : 0); if (wet && fast > 2.5) waves.whiten(c.x, c.z, Math.max(0.6, s.r), clamp((fast - 2) * 0.1, 0, 0.7))
   }
   /** Waves are only near those who play. Where nobody does, wherever something happens. */
   private may = (x: number, z: number) => { const cx = (x + 0.5) * TILE, cz = (z + 0.5) * TILE; return !this.who.length || this.who.some((p) => (p.x - cx) ** 2 + (p.z - cz) ** 2 < RANGE * RANGE) }
@@ -107,7 +113,7 @@ export class Wakes {
   }
   /** Shuts the cells in which something solid comes through the surface. True if there are any. Only where a large box finds something are smaller ones asked. */
   private walls(x0: number, z0: number, least: number, most: number, open: Float32Array): boolean {
-    const { physics: P } = this.g, W = P?.world; if (!W || !P.R) return false; P.flush(); let any = false
+    const { physics: P } = this.g, W = P?.world; if (typeof W?.intersectionWithShape !== 'function') return false /* nothing is solid in this game */; P.flush(); let any = false
     const solid = (c: { handle: number }) => { const e = P.owners.get(c.handle) as (Entity & { half?: Vector3; mover?: unknown }) | undefined; return !e || !e._afloat && !e.half && !e.mover && e.body?.kind !== 'dynamic' }
     const ask = (i: number, j: number, n: number) => {
       const y = n > 1 ? (least + most) / 2 : heights[j * SIDE + i]; if (n === 1 && open[j * SIDE + i] <= 0) return; const h = n > 1 ? n * CELL / 2 : 0.2, tall = 0.09 + (n > 1 ? (most - least) / 2 : 0)

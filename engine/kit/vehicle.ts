@@ -436,8 +436,8 @@ export class Vehicle extends Entity {
   _move(dt: number) {
     this.inside += dt; if (!this.alive) { this.fall(dt); return } if (this.rider && !this.rider.alive) letGo(this); if (this.player) this.readPlayer(dt)
     const c = this.controls
-    // Parked cars cost nothing.
-    if (!this.player && !c.gas && !c.brake && !c.steer && this.grounded && this.vel.lengthSq() < 0.0004 && this.spinT <= 0) { if (++this.skip > 30) return } else this.skip = 0
+    // Parked cars cost nothing, nor do boats on calm water.
+    if (!this.player && !c.gas && !c.brake && !c.steer && this.grounded && this.vel.lengthSq() < 0.0004 && this.spinT <= 0 && !(this.kind === 'boat' && Math.abs((waterOf(this.g)?.(this.pos.x, this.pos.z) ?? this.pos.y) - this.pos.y) > 0.02)) { if (++this.skip > 30) return } else this.skip = 0
     if (this.boostT > 0) this.boostT = Math.max(0, this.boostT - dt)
     if (this.rolling > 0) this.rolling = Math.max(0, this.rolling - dt); if (this.rest > 0) this.rest -= dt; if (c.roll && this.flies) { this.dodge(c.roll); c.roll = 0 }
     if (this.through > 0 || this.slips) this.pass(dt); if (this.shy > 0) this.shy -= dt
@@ -557,7 +557,7 @@ export class Vehicle extends Entity {
     if (this.kind === 'boat') {
       // A hull is carried by the water and goes up and down with it. Slow it sticks to it, fast it skims: a wave throws it up, and nothing but its weight brings it down again.
       const sea = P.y + d, rise = has && !Number.isNaN(this.sea) ? clamp((sea - this.sea) / dt, -14, 14) : 0, skims = smooth(6, 15, Math.abs(f)), near = has && d > lerp(-0.9, -0.3, skims); this.sea = has ? sea : NaN
-      if (near) { if (!on && n < -4) this.land(-n); n += (on ? grav * 1.9 : grav) * dt + clamp(d * lerp(46, 80, skims) + (rise * skims - n) * lerp(6, 12, skims), -grav * lerp(3.9, 1, skims), 130) * dt; this.grounded = true } else this.grounded = has && d > -T.travel - lerp(0.4, 0, skims) && on
+      if (near) { if (!on && n < -4) this.land(-n); n += (on ? grav * 1.9 : grav) * dt; n += clamp(d * lerp(46, 80, skims) + (rise * skims - n) * lerp(6, 12, skims), -grav * lerp(3.9, 1, skims), 130) * dt; this.grounded = true } else this.grounded = has && d > -T.travel - lerp(0.4, 0, skims) && on
     } else if (ride) {
       // Hovering and floating ride on a soft spring instead of touching.
       if (has && d > -0.9) { if (!on && n < -4) this.land(-n); n += clamp(d * 70 - n * 9 + (on ? grav * 1.9 : grav), -40, 130) * dt; this.grounded = true } else this.grounded = has && d > -T.travel - 0.4 && on
