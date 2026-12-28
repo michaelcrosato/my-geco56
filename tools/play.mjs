@@ -5,7 +5,7 @@ import { findGame, UsageError } from './build.mjs'
 import { browser, DEVICES } from './browser.mjs'
 import { fit } from './fit.mjs'
 import { compile, lines, printProblems, stopped } from './session.mjs'
-import { forget, sheets } from './sheet.mjs'
+import { film, forget, sheets } from './sheet.mjs'
 import { CHALLENGES, again, hint, json, LEVELS, LOOKS, need, opening, pool, prepare, rel, say, sheetOf, summary, tuned, value } from './run.mjs'
 
 export function devices(flags, otherwise = 'desktop') { const l = String(flags.device ?? otherwise).split(','); for (const d of l) if (!DEVICES[d]) throw new UsageError(`There is no device "${d}".`, `Use one or more of: ${Object.keys(DEVICES).join(',')}.`); return l }
@@ -39,11 +39,11 @@ export async function play(args, flags) {
   const list = await scripts(args.slice(1), flags); if (!list.length && !flags.auto) throw new UsageError('There is no script.', `Example: ./geco play ${args[0]} 't.move(0, 1); await t.wait(2); await t.shot("running")'   Or let the computer play: ./geco play ${args[0]} --auto   Methods: ./geco docs testing`)
   const unseen = !!flags.auto && !flags.shots && !flags.quality && !flags.real && !list.some((x) => LOOKS.test(x.src)), [, b] = await Promise.all([hint(unseen), prepare(game)]), limit = +(flags.limit ?? 90), ways = await runs(b, flags); if (flags.auto) return auto(b, ways, list[0], flags, file, !unseen)
   // Where the processor draws, a script that asks for no picture is played without drawing: most of the time would go into what nobody looks at.
-  const soft = !flags.out && (await browser()).gpu === 'software', blind = (script) => soft && !/\b(shot|picture)\s*\(/.test(script.src.join('\n'))
+  const soft = !flags.out && (await browser()).gpu === 'software', blind = (script) => soft && !/\b(shot|film|picture)\s*\(/.test(script.src.join('\n'))
   const jobs = list.flatMap((script) => ways.map((run) => ({ ...run, script, blind: blind(script), name: [list.length > 1 && script.name, run.name].filter(Boolean).join(' · ') }))), many = jobs.length > 1, told = new Map(); let bad = 0
   const done = await pool(jobs, (job) => again(async () => {
-    const t0 = Date.now(), s = await open(b, job, flags), r = await s.pilot(job.script, { limit, arg: job.params }); if (job.blind); else if (r.error) await s.shoot(many ? 'stopped here' : 'where it stopped'); else if (!s.shots.length) await s.shoot(many ? '' : 'end')
-    const x = { r, text: await summary(s, many), out: lines(r, s, many ? 25 : 60), problems: await s.problems(), shots: s.shots, ms: Date.now() - t0 - s.ctx.waited }; await s.close(); return x
+    const t0 = Date.now(), s = await open(b, job, flags), r = await s.pilot(job.script, { limit, arg: job.params }); if (job.blind); else if (r.error) await s.shoot(many ? 'stopped here' : 'where it stopped'); else if (!s.shots.length && !s.rolls.length) await s.shoot(many ? '' : 'end')
+    const x = { r, text: await summary(s, many), out: lines(r, s, many ? 25 : 60), problems: await s.problems(), shots: s.shots, rolls: s.rolls, ms: Date.now() - t0 - s.ctx.waited }; await s.close(); return x
   }), ({ r, text, out, ms }, job) => {
     if (r.error) bad++; if (many) console.log(`${r.error ? 'STOP' : 'ok  '} ${job.name}  ${text}  (${(ms / 1000).toFixed(1)} s)`); const pad = many ? '     ' : ''
     const all = [...out, ...(r.error ? stopped(r.error).map((l, i) => i || many ? l : `The script ${l}`) : [])], key = all.join('\n'), was = told.get(key)
@@ -53,6 +53,7 @@ export async function play(args, flags) {
   if (many) console.log(`${jobs.length - bad} of ${jobs.length} runs finished.`)
   if (jobs.some((j) => j.blind)) console.log("Nothing was drawn, because the script asks for no picture: that takes a fraction of the time here. Put await t.shot('…') where you want to look.")
   const shots = done.flatMap((d, i) => d.shots.map((s) => ({ ...s, label: [jobs[i].name, s.label].filter(Boolean).join(': ') }))); for (const f of shots.length ? await sheets(shots, file) : []) console.log(rel(f))
+  const rolls = done.flatMap((d, i) => d.rolls.map((r) => ({ ...r, label: [jobs[i].name, r.label].filter(Boolean).join(': ') }))); for (const [i, r] of rolls.entries()) console.log(`${r.label}: ${rel(await film(r, file.replace(/(\.\w+)?$/, `-film-${i + 1}.jpg`)))}`)
 }
 
 /** The computer plays: one line for every run, one for every kind of enemy. */

@@ -8,6 +8,8 @@ import { addByCalls, callsIn, solidIn } from './calls.mjs'
 import { ASSETS, loadCatalog } from './catalog.mjs'
 import { plain, readConfig } from './config.mjs'
 import { heard, may, namesIn, place, played } from './names.mjs'
+import { gzip } from './gzip.mjs'
+import { plainLetters } from './letters.mjs'
 import { block, pageOf } from './page.mjs'
 import { like, reason } from './parts.mjs'
 import { readPack, writePack } from '../pipeline/characters/pack.mjs'
@@ -57,12 +59,13 @@ const ids = {
 }
 const engine = {
   name: 'geco', setup(b) {
-    // a ** b becomes Math.pow, and Math.pow goes through a detour that online play can send to its exact version.
-    Object.assign(b.initialOptions, { supported: { 'exponent-operator': false }, banner: { js: 'var __gecoPow=Math.pow;Math.pow=function(a,b){return __gecoPow(a,b)};' } })
+    // a ** b becomes Math.pow, and Math.pow goes through a detour that online play can send to its exact version. A square is one multiplication, the same in both: most powers are squares, and many of them stand in loops.
+    Object.assign(b.initialOptions, { supported: { 'exponent-operator': false }, banner: { js: 'var __gecoPow=Math.pow;Math.pow=function(a,b){return b===2?a*a:__gecoPow(a,b)};' } })
     b.onResolve({ filter: /^geco\/test$/ }, () => ({ path: 'geco/test', namespace: 'test' })); b.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const test = (name, fn, o = {}) => { (window.__gecoTests ??= []).push({ name, fn, o }) }' }))
     b.onResolve({ filter: /^(https?:)?\/\// }, (a) => a.kind === 'import-statement' ? { errors: [{ text: `A finished game is one file and takes no code from the network. Install the library in the game's folder (npm install --prefix ${path.relative(process.cwd(), a.resolveDir) || '.'} …) and import it by its name, or do without: physics, sound and all of three.js are there` }] } : undefined)
     b.onResolve({ filter: /^geco(\/.*)?$/ }, (a) => ({ path: path.join(ROOT, 'engine', a.path === 'geco' ? 'index.ts' : a.path.slice(5) + '.ts') }))
-    b.onResolve({ filter: /^(three|three\/.*|@dimforge\/.*|meshoptimizer.*|fflate)$/ }, async (a) => a.pluginData === 'x' ? undefined : b.resolve(a.path, { resolveDir: ROOT, kind: a.kind, pluginData: 'x' }))
+    const found = new Map() // hundreds of files ask for the same few
+    b.onResolve({ filter: /^(three|three\/.*|@dimforge\/.*|meshoptimizer.*|fflate)$/ }, (a) => { if (a.pluginData === 'x') return; const key = `${a.kind} ${a.path}`; let p = found.get(key); if (!p) found.set(key, p = b.resolve(a.path, { resolveDir: ROOT, kind: a.kind, pluginData: 'x' })); return p })
   },
 }
 /**
@@ -139,11 +142,11 @@ const packedOnce = (buf) => { const f = path.join(ROOT, '.cache', `${createHash(
 /** How code is bundled, the engine's and a game's alike. */
 const bundled = (minify) => ({ bundle: true, write: false, format: 'iife', target: TARGET, minify, keepNames: true, sourcemap: 'external', sourcesContent: false, outfile: 'game.js', legalComments: 'none', logLevel: 'silent', loader: { '.glsl': 'text', '.wgsl': 'text', '.html': 'text', '.css': 'text', '.md': 'text' }, define: { 'process.env.NODE_ENV': '"production"' }, tsconfigRaw: { compilerOptions: { useDefineForClassFields: true } } })
 /** Only the names of classes are ever read (Entity.label). esbuild names every little function again each time it is made, thousands of times a second. */
-const NAMER = /(=\s*\((\w+|\$),\s*\w+\)\s*=>\s*)([\w$]+\(\2,\s*"name",\s*\{)/, named = (out) => ({ js: out.outputFiles.find((f) => f.path.endsWith('.js')).text.replace(NAMER, (_, head, it, call) => `${head}${it}.prototype===void 0?${it}:${call}`), map: out.outputFiles.find((f) => f.path.endsWith('.map')).text })
+const NAMER = /(=\s*\((\w+|\$),\s*\w+\)\s*=>\s*)([\w$]+\(\2,\s*"name",\s*\{)/, named = (out) => plainLetters({ js: out.outputFiles.find((f) => f.path.endsWith('.js')).text.replace(NAMER, (_, head, it, call) => `${head}${it}.prototype===void 0?${it}:${call}`), map: out.outputFiles.find((f) => f.path.endsWith('.map')).text })
 /** For tests: the engine by itself, bundled once for all of them until one of its files changes. A game's own few lines then take a tenth of a second in place of four. */
 const alones = {}, alone = (solid) => alones[!!solid] ??= (async () => {
   const dir = path.join(ROOT, '.cache', 'engine'), all = createHash('sha1'), add = (f) => { const s = fs.statSync(f); all.update(`${f} ${s.size} ${s.mtimeMs}\n`) }, walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) if (f.isDirectory()) walk(path.join(d, f.name)); else add(path.join(d, f.name)) }
-  walk(path.join(ROOT, 'engine')); for (const f of ['tools/build.mjs', 'node_modules/three/package.json', 'node_modules/@dimforge/rapier3d-compat/package.json']) add(path.join(ROOT, f)); const base = path.join(dir, all.digest('hex').slice(0, 16) + (solid ? '' : '-air')), code = base + '.b64', map = base + '.map', about = base + '.json'
+  walk(path.join(ROOT, 'engine')); for (const f of ['tools/build.mjs', 'tools/letters.mjs', 'node_modules/three/package.json', 'node_modules/@dimforge/rapier3d-compat/package.json']) add(path.join(ROOT, f)); const base = path.join(dir, all.digest('hex').slice(0, 16) + (solid ? '' : '-air')), code = base + '.b64', map = base + '.map', about = base + '.json'
   if (!fs.existsSync(about)) {
     const x = named(await esbuild({ stdin: { contents: "export * from './engine/index.ts'", resolveDir: ROOT, loader: 'ts' }, ...bundled(true), absWorkingDir: ROOT, globalName: '__gecoEngine', plugins: [solid ? rapier : air, engine, ids] })), m = JSON.parse(x.map); m.sources = m.sources.map((f) => path.resolve(ROOT, f))
     fs.mkdirSync(dir, { recursive: true }); for (const f of fs.readdirSync(dir)) { const old = path.join(dir, f); try { if (Date.now() - fs.statSync(old).mtimeMs > 36e5) fs.rmSync(old) } catch { /* somebody else was quicker */ } }
@@ -201,7 +204,7 @@ export async function buildGame(game, { minify = true, write = true, tests, quic
     if (!text.includes('geco-fatal')) throw new UsageError(`${path.relative(process.cwd(), game.entry)} begins no game: it never calls game() of 'geco'.`, "import { game } from 'geco', and then call it: game({ title: 'My game', play(g) { … } }).")
     if (!NAMER.test(text)) throw new Error('esbuild changed: its helper for names was not found.') }
   const { js, map } = named(out)
-  const code = apart ? shared.code : new Promise((done, bad) => zlib.gzip(js, { level: 9 }, (e, b) => e ? bad(e) : done(b.toString('base64')))); if (!apart) code.catch(() => {})
+  const code = apart ? shared.code : gzip(js).then((b) => b.toString('base64')); if (!apart) code.catch(() => {})
   const only = Array.isArray(config.assets) ? undefined : config.assets?.only, { chosen, missing, icons, why } = chooseAssets(words, catalog, { only: only?.filter((x) => x[0] !== '!' && ![...own.keys()].some(like(x))) }), res = { game, why, words, chosen, own }
   for (const [k, w] of missing) if (w === 'only') { const near = closest(k.replace(/^\w+:/, ''), catalog.kinds.flatMap((kind) => catalog.names(kind))); warnings.push(`assets: { only } names "${k}", which the library does not have.${near.length ? ` Did you mean ${near.map((n) => `"${n}"`).join(' or ')}?` : ''}`) } else { why.set(k, w); warnings.push(`The library has no ${k}, needed by ${reason(res, k)}.`) }
   // A game that lets itself be translated lists what it says, and may offer languages.
@@ -215,7 +218,7 @@ export async function buildGame(game, { minify = true, write = true, tests, quic
     for (const [k, r] of found) { const to = own.has(k) ? own : chosen, m = to.get(k); to.set(k, { ...m, rhythm: r, bpm: m.bpm ?? r.bpm, beat: r.beat, meter: m.meter ?? r.meter, dur: m.dur ?? r.dur }) }
   }
   const parts = [], manifest = {}
-  const put = (key, buf, meta, label = key, packed) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav|pack)$/.test(meta.t ?? ''), data = packed ?? (z ? zlib.gzipSync(buf, { level: 9 }) : buf), px = /^(texture|flipbook):/.test(key) && buf.length > 30 && pixels(buf, meta.t); manifest[key] = px ? { ...pub, px } : pub; parts.push({ key, label, bytes: data.length, later: LATER(key, meta), tags: scripts(`type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}`, data.toString('base64')) }) }
+  const put = (key, buf, meta, label = key, packed) => { const { abs, ...pub } = meta, z = /^(glb|json|svg|hdr|wasm|ttf|wav|pack)$/.test(meta.t ?? ''), data = packed ?? (z ? gzip(buf) : buf), px = /^(texture|flipbook):/.test(key) && buf.length > 30 && pixels(buf, meta.t); manifest[key] = px ? { ...pub, px } : pub; parts.push({ key, label, data, kind: `type="geco/asset" data-asset="${key}"${z ? ' data-z' : ''}`, later: LATER(key, meta) }) }
   // What only the engine asks for is not told to the game. The first turns shaders into those of WebGL where a browser has no WebGPU.
   const inner = (key, buf, w) => { put(key, buf, { t: 'wasm' }, key, packedOnce(buf)); delete manifest[key]; why.set(key, w) }
   inner('data:thread', await thread(), 'the engine, to work out sounds and shapes beside the game'); inner('data:wgsl', fs.readFileSync(path.join(ROOT, 'engine', 'gpu', 'wgsl.wasm')), 'the engine, for browsers without WebGPU'); if (solid) inner('data:rapier', fs.readFileSync(path.join(ROOT, '.cache', 'rapier.wasm')), `physics, for ${solid[0]}${solid[1] ? ` in ${place(solid[1])}` : ''}`)
@@ -225,11 +228,12 @@ export async function buildGame(game, { minify = true, write = true, tests, quic
   if (voice) { for (const a of voice.assets) { put(...a); why.set(a[0], 'said in the game') } manifest['data:voices'] = { inline: voice.about } }
   for (const r of new Set([...chosen.values()].map((m) => m.rig).filter((r) => r && catalog.rigs[r]))) manifest[`data:rig/${r}`] = catalog.rigs[r]
   const icon = catalog.iconsFor([...words, ...icons, ...(voice?.lines ? ['chat'] : [])], words.calls); if (icon) manifest['data:icons'] = { inline: icon }
-  // A torch or another cone light, found or lit later in the game: its shaders are made ready at the start.
-  if (words.calls.has('.torch') || files.some((f) => /\btoward\s*:/.test(fs.readFileSync(f, 'utf8')))) manifest['data:uses'] = { inline: { cones: 1 } }
+  // A game that takes portraits of its creatures: their shaders are made ready before its first scene.
+  if (words.calls.has('.portrait') && files.some((f) => /(?<!\bcamera)\.portrait\s*\(/.test(fs.readFileSync(f, 'utf8')))) manifest['data:uses'] = { inline: { portraits: 1 } }
   // Who made what is in the file, for the credits screen.
   manifest['data:credits'] = { inline: { ...Object.fromEntries([...new Set([...chosen.values()].flatMap((m) => m.src ?? []))].filter((s) => catalog.sources[s]).map((s) => [s, catalog.sources[s]])), ...voice?.credits } }
   // The program goes first and unpacks the rest as it comes; the letters of the title next, so that the loading screen can wear them.
+  for (const p of parts) { const data = await p.data; p.data = undefined; p.bytes = data.length; p.tags = scripts(p.kind, data.toString('base64')) }
   const packed = await code, title = `font:${page.L.font}`, lead = [`<script type="application/json" id="geco-manifest">${block(manifest)}</script>`, ...scripts('type="geco/code" id="geco-code"', packed), ...(apart ? [`<script type="geco/own" id="geco-own">${js.replace(/<\/script/gi, '<\\/script')}</script>`] : []), `<script>${await starter()}</script>`]
   const soon = [...lead, ...parts.filter((p) => !p.later).sort((a, b) => (b.key === title) - (a.key === title)).flatMap((p) => p.tags)], later = parts.filter((p) => p.later).flatMap((p) => p.tags), bytes = long(soon)
   const html = `<!doctype html>

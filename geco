@@ -3,4 +3,5 @@ dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ -x "$dir/.tools/node/bin/node" ] && node="$dir/.tools/node/bin/node" || node=node
 # npm writes this list last: without it the libraries are only half there
 if ! command -v "$node" >/dev/null || [ ! -f "$dir/node_modules/.package-lock.json" ]; then echo "The engine is not set up yet." >&2; echo "  Fix: run $dir/setup once." >&2; exit 1; fi
+export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE-$dir/.cache/node}" # the tools and the libraries they use are read once, not at every call
 exec "$node" "$dir/tools/cli.mjs" "$@"

@@ -3,7 +3,7 @@
 import type { ControlsOptions, Game } from 'geco'
 import { WORDS, type Word } from 'geco/char/motion/law'
 import { another, BODIES } from './bodies'
-import { skeleton } from './bones'
+import { previewSkeleton, skeleton } from './bones'
 import { feel } from './feel'
 import type { Body } from './keys'
 import type { Place } from './yard'
@@ -41,10 +41,17 @@ export function tools(g: Game, place: Place) {
     // He starts again at the last station he came by.
     const h = me(); if (h.grounded) for (const b of spots) if (Math.hypot(b.pos[0] - h.pos.x, b.pos[2] - h.pos.z) < 2.2) mark = b
   })
-  g.hud.text('tools', { at: 'top', size: 'small', value: () => still ? `Step ${steps}${pressed ? ` · ${since} since [${pressed}]` : ''} · [step] one more · [slow] go on` : speed < 1 ? `Speed ${speed}` : '' })
+  g.hud.text('tools', { at: 'top', size: 'small', value: () => {
+    if (!still) return speed < 1 ? `Speed ${speed}` : ''
+    const narrow = innerWidth < 600
+    const sincePress = pressed ? narrow ? ` · [${pressed}] +${since}` : ` · ${since} since [${pressed}]` : ''
+    return `Step ${steps}${sincePress} · [step] +1 · [slow] Play`
+  } })
 
   // The same in the settings. They stay open for the whole visit, so they ask for whoever plays now.
   const rows = g.ui.shell.more; rows.length = 0; if (g.demo) return
+  // The toy uses a different skeleton and material. Have them ready for the first body change.
+  void g.prepare(() => { g.character('toy_knight', { skills: true }); return previewSkeleton() })
   rows.push({ icon: 'user', label: 'Body', pick: BODIES.map(([label], id) => ({ id, label })), get: () => g.state.body ?? 0, set: change }, { icon: 'turtle', label: 'Speed', pick: SPEEDS.map((s) => ({ id: s, label: s === 1 ? 'Normal' : `× ${s}` })), get: () => speed, set: pace },
     { icon: 'heart', label: 'Health', pick: [{ id: 1, label: 'Full' }, { id: 0.4, label: 'Hurt' }, { id: 0.12, label: 'Hardly alive' }], get: () => health, set: wound }, { icon: 'skeleton', label: 'Skeleton', note: 'Bones, holds, reasons', toggle: true, get: () => !!show, set: bones },
     ...(Object.keys(WORDS) as Word[]).filter((w) => skills()[w]).map((w) => ({ icon: 'person_simple_run', label: `Moves: ${w}`, toggle: true, get: () => !!skills()[w], set: (v: boolean) => { skills()[w] = sets[w] = v } })),

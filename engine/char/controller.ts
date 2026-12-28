@@ -9,6 +9,8 @@ import { gripAt, slowed } from '../kit/grip'
 export interface MoverShape { /** Half as wide as it is. */ radius: number; /** Feet to top. Less while it crouches. */ height: number; /** Highest step it walks up. */ step: number; /** Steepest slope it can stand on, in radians. */ slope: number }
 const _d = new Vector3(), _c = new Vector3(), _n = new Vector3(), RING = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]] as const
 const LAND = { point: new Vector3(), isInside: false, collider: { parent: () => null } }
+/** Whether one of the last things asked about is of those that a walker cannot pass: see GROUPS.walkQuery. */ let bars = false
+const _half = new Vector3(), BARS = GROUPS.walkQuery & 0xffff, inWay = (c: { collisionGroups(): number }) => !(bars ||= (c.collisionGroups() >>> 16 & BARS) !== 0)
 
 export class Mover {
   grounded = false
@@ -19,6 +21,7 @@ export class Mover {
   ground?: Entity
   /** Pressing against a wall now, and that wall's direction. */
   wall = false; readonly wallNormal = new Vector3()
+  /** @internal The loose thing it runs against on this step. */ loose?: Entity
   /** Height the model still has to catch up after a step, so stairs look smooth. */
   lift = 0
   /** Heaviest loose thing it can shove, in kilograms. */
@@ -29,8 +32,9 @@ export class Mover {
   /** Seconds in which it falls through platforms that can be jumped through. */ drop = 0
   /** Speed of what it stands on or has just jumped off: jumps from a moving platform or a belt keep it. */ readonly carry = new Vector3()
   /** How firmly feet hold where it stands: 1 is firm ground, below that they slide, above it they stick (kit/grip.ts). */ grip = 1
-  /** What blows on it on this step, in metres per second: it is carried along, unless it leans against that. */ readonly blown = new Vector3()
+  /** What blows on it on this step, in metres per second: it is carried along, unless it leans against that. */ readonly blown = new Vector3(); /** And what blew on the last one, for its feet and for the picture. */ readonly gust = new Vector3()
   /** @internal It dashes: its feet hardly touch the ground, whatever that is. */ sure = false
+  /** @internal Whoever skims a slope in the air that it could stand on goes up it and keeps its speed. */ skims = false
   /** @internal */ ignore?: (e: Entity) => boolean
   private cosSlope: number; private ride = { on: undefined as Entity | undefined, at: new Vector3(), yaw: 0 }
   constructor(readonly g: Game, readonly e: Entity, readonly s: MoverShape) { this.cosSlope = Math.cos(s.slope) }
@@ -68,14 +72,14 @@ export class Mover {
   /** Moves by e.vel for one step and corrects e.pos and e.vel for what was in the way. */
   move(dt: number) {
     const { e, s, g } = this, P = g.physics, R = P.R, w = P.world, r = s.radius, was = this.grounded, fresh = !was && !this.air, y0 = e.pos.y
-    P.flush(); this.wall = false; if (this.free > 0) this.free -= dt; if (this.drop > 0) this.drop -= dt; if (was && this.grip !== 1) this.grasp(dt)
+    P.flush(); this.wall = false; this.loose = undefined; if (this.free > 0) this.free -= dt; if (this.drop > 0) this.drop -= dt; if (was && this.grip !== 1) this.grasp(dt)
     const flat = this.plane, px = e.pos.x, pz = e.pos.z; if (flat) e.vel[flat === 'x' ? 'z' : 'x'] = 0
     _d.copy(e.vel).multiplyScalar(dt)
     const plat = was ? this.ground : undefined, x0 = _d.x, z0 = _d.z, y1 = _d.y
     if (plat) { this.ferry(dt, _d); this.carry.set(_d.x - x0, _d.y - y1, _d.z - z0).divideScalar(dt); if (this.carry.lengthSq() > 400) this.carry.set(0, 0, 0) }
     else if (was) this.carry.set(0, 0, 0)
     else { const k = Math.exp(-0.7 * dt); this.carry.x *= k; this.carry.z *= k; _d.x += this.carry.x * dt; _d.z += this.carry.z * dt }
-    const wind = this.blown; if (wind.x || wind.z) { _d.x += wind.x * dt; _d.z += wind.z * dt; wind.set(0, 0, 0) }
+    const wind = this.blown; this.gust.copy(wind); if (wind.x || wind.z) { _d.x += wind.x * dt; _d.z += wind.z * dt; wind.set(0, 0, 0) }
     if (flat) _d[flat === 'x' ? 'z' : 'x'] = 0
     const own = e.body?.rb, feet = e.pos.y, n = clamp(Math.ceil(_d.length() / (r * 0.45)), 1, 10); _d.divideScalar(n)
     const skip = (c: any) => { const o = P.owners.get(c.handle); return !o || (o !== e && !this.ignore?.(o) && this.solid(o, feet)) }
@@ -83,10 +87,12 @@ export class Mover {
       e.pos.add(_d)
       const low = was && this.free <= 0 ? s.step : 0.06, bottom = Math.min(s.height - r, low + r), top = s.height - r, balls = Math.max(1, Math.ceil((top - bottom) / (r * 1.3)) + 1)
       for (let it = 0; it < 4; it++) {
-        let hit = false
+        // As a rule nothing is near by. Then one question, asked from its middle, answers for all of these balls; and before it one that costs a tenth: does the box of anything reach so far?
+        let hit = false, near = true, mid: ReturnType<typeof w.projectPoint> = null; const half = balls > 1 ? (top - bottom) / 2 : 0; _c.copy(e.pos); _c.y += bottom + half; bars = false; w.collidersWithAabbIntersectingAabb(_c, _half.setScalar(r + half + 0.01), inWay); near = bars
+        if (near && balls > 1) { mid = w.projectPoint(_c, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.walkQuery, undefined, own, skip); near = !!mid && (mid.isInside || _c.distanceTo(mid.point as Vector3) < r + half + 1e-3) } if (!near && !P.land) break
         for (let b = 0; b < balls; b++) {
           _c.copy(e.pos); _c.y += balls === 1 ? bottom : bottom + (top - bottom) * b / (balls - 1)
-          let p: typeof LAND | ReturnType<typeof w.projectPoint> = w.projectPoint(_c, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.walkQuery, undefined, own, skip)
+          let p: typeof LAND | ReturnType<typeof w.projectPoint> = !near ? null : b * 2 === balls - 1 && balls > 1 && !hit ? mid : w.projectPoint(_c, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.walkQuery, undefined, own, skip)
           if (P.land?.touch(_c.x, _c.y, _c.z, r, LAND) && (!p || !p.isInside && (LAND.isInside || LAND.point.distanceToSquared(_c) < _n.copy(p.point as Vector3).distanceToSquared(_c)))) p = LAND; if (!p) continue
           _n.set(_c.x - p.point.x, _c.y - p.point.y, _c.z - p.point.z); let dist = _n.length()
           if (!p.isInside && dist >= r - 1e-4) continue
@@ -94,6 +100,7 @@ export class Mover {
           if (flat) { _n[flat === 'x' ? 'z' : 'x'] = 0; const l = _n.length(); if (l < 0.2) continue; _n.divideScalar(l) }
           let push = p.isInside ? dist + r : r - dist; hit = true
           const body = p.collider.parent(), loose = body?.isDynamic(), mass = loose ? body!.mass() : Infinity
+          if (loose && Math.abs(_n.y) < 0.5) this.loose = P.owners.get((p.collider as { handle: number }).handle)
           if (loose && mass < this.strength) {
             // Loose things give way: shove them and give a little ourselves.
             const into = -(e.vel.x * _n.x + e.vel.z * _n.z), bv = body!.linvel(), rel = into + bv.x * _n.x + bv.z * _n.z
@@ -106,6 +113,7 @@ export class Mover {
             const flat = Math.hypot(_n.x, _n.z); _n.y = 0; _n.divideScalar(flat || 1); push = Math.min(push / Math.max(0.25, flat), r * 1.5); e.pos.addScaledVector(_n, push)
             if (!loose) { this.wall = true; this.wallNormal.copy(_n); if (!was && this.carry.x * _n.x + this.carry.z * _n.z < 0) this.carry.set(0, 0, 0) }
           }
+          if (this.skims && _n.y > this.cosSlope) continue
           const vn = e.vel.x * _n.x + e.vel.z * _n.z; if (vn < 0 && (!loose || mass >= this.strength)) { e.vel.x -= _n.x * vn; e.vel.z -= _n.z * vn }
         }
         if (!hit) break

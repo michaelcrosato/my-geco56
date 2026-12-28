@@ -85,7 +85,7 @@ export class Display {
       charge: mine && o.charge ? a.charge : !spent && !never && a.stock < a.most ? Math.round((1 - a.left / every) * 120) / 120 * 0.99 : undefined, icon: cross ? 'close' : o.icon, label: cross ? this.word('cancel') : o.label, image: cross ? undefined : this.face(a) }
   }
   private face(a: PlayerAbility): string | undefined {
-    const { face } = a.o; if (!face) return; const key = JSON.stringify(face); if (!this.faces.has(key)) this.faces.set(key, this.g.portrait(face as any, { size: 192, view: 'face', background: this.g.ui.current.stage })); return this.faces.get(key)
+    const { face } = a.o; if (!face) return; const key = JSON.stringify(face); if (!this.faces.has(key)) { this.faces.set(key, undefined); this.g.herd.likeness(face, { size: 192, view: 'face', background: this.g.ui.current.stage }, (src) => { this.faces.set(key, src) }) } return this.faces.get(key)
   }
   private buttons(p: Player, c?: Caster) {
     const { g } = this, touch = p.device === 'touch' ? g.inputs.devices.touchOf(p) : undefined, { pulls } = g.inputs.devices.seat(p); let row = this.rows.get(p)

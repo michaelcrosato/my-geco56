@@ -1,6 +1,7 @@
 // Works out the light of a level once, on the processor, from its ground plan: which lamps reach which cell, and how light
 // bounces from room to room. The map says where the walls are, so this takes a few dozen milliseconds, not minutes.
 import { Box3, Color, DataTexture, Data3DTexture, HalfFloatType, LinearFilter, RGBAFormat, Vector3 } from 'three'
+import { Kept, nameOf } from '../../core/kept'
 import { clamp, Rng } from '../../core/math'
 import type { Quality } from '../../render/pipeline'
 import { Distance, SOLID, STAIRS, VOID, type HoleTop, type Lattice } from './lattice'
@@ -40,6 +41,7 @@ export interface LightPlan {
   /** What there is when the power is out is worked out as well: red lamps, signs, the moon in the windows. */ blackout: boolean
   /** Towards the sun, its light, and the windows it shines through. */ sun: { dir: Vector3; color: Color } | null; suns: SunWindow[]
 }
+/** The soft light of the last level, with its power on and off. */ const known = new Kept<{ grid: Float32Array; soft: Uint16Array<ArrayBuffer> }>(2)
 const dice = (a: number, b: number) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1
 /** Everything the shaders need to light one level. */
 export class Lighting {
@@ -53,7 +55,7 @@ export class Lighting {
     this.listRow = ny * S; this.lampRow = this.listRow + Math.ceil(cells * 3 / nx); const H = this.lampRow + Math.max(1, Math.ceil((p.lamps.length + p.suns.length) * 2 / nx))
     this.data = new Uint16Array(nx * H * 4)
     for (let f = 0; f < S; f++) this.plan(f)
-    const choose = (dark: boolean) => { this.lists = new Int16Array(cells * 4).fill(-1); this.edge = new Uint8Array(cells * 4); this.choose(dark); return this.data.slice(this.listRow * nx * 4, this.lampRow * nx * 4) }; this.sunbeams(); this.out = p.blackout ? choose(true) : null; if (this.out) this.dark = this.pack(this.bake(q, true)); this.lit = choose(false); this.grid = this.bake(q, false); this.day = this.pack(this.grid)
+    const choose = (dark: boolean) => { this.lists = new Int16Array(cells * 4).fill(-1); this.edge = new Uint8Array(cells * 4); this.choose(dark); return this.data.slice(this.listRow * nx * 4, this.lampRow * nx * 4) }; this.sunbeams(); this.out = p.blackout ? choose(true) : null; this.measure(q); if (this.out) this.dark = this.baked(q, true).soft; this.lit = choose(false); const day = this.baked(q, false); this.grid = day.grid; this.day = day.soft
     this.map = new DataTexture(this.data, nx, H, RGBAFormat, HalfFloatType); this.map.minFilter = this.map.magFilter = LinearFilter; this.map.onUpdate = () => { this.sent = true }; this.lampData()
     const [vx, vy, vz] = this.nv, t = this.soft = new Data3DTexture(this.day, vx, vz, 3 * (vy + 2)); t.format = RGBAFormat; t.type = HalfFloatType; t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true
   }
@@ -158,10 +160,20 @@ export class Lighting {
     this.send(lampRow, Math.max(1, Math.ceil((p.lamps.length + p.suns.length) * 2 / nx)))
   }
   // ---- light that has bounced ----
-  private bake(q: Quality, out: boolean) {
-    const { p, cols, rows, wall } = this, cell = p.cell, S = p.lattices.length, want = q.name === 'low' ? 14000 : q.name === 'medium' ? 26000 : 60000
+  /** How finely it is worked out, and where. */
+  private measure(q: Quality) {
+    const { p, cols, rows } = this, { cell } = p, S = p.lattices.length, want = q.name === 'low' ? 14000 : q.name === 'medium' ? 26000 : 60000
     let per = cell >= 3 ? 4 : cell >= 2 ? 2 : 1; const up = Math.max(2, Math.round(p.rise / 1.25)); while (per > 1 && cols * rows * per * per * up * S > want) per >>= 1
-    const vx = cols * per, vz = rows * per, vy = up * S, s = cell / per, sy = p.rise / up, n = vx * vy * vz, id = (x: number, y: number, z: number) => (y * vz + z) * vx + x; this.nv = [vx, vy, vz]
+    this.nv = [cols * per, up * S, rows * per]; this.box.min.set(this.x0, p.y0, this.z0); this.box.max.set(this.x0 + cols * cell, p.y0 + p.rise * S, this.z0 + rows * cell); this.res.set(...this.nv)
+  }
+  /** The same place in the same light needs no second look. */
+  private baked(q: Quality, out: boolean) {
+    const { p } = this, c = (x: Color) => [x.r, x.g, x.b]
+    const all = [q.name === 'low' ? 10 : 14, +out, p.cell, p.tall, p.rise, p.y0, p.much, p.lift, this.x0, this.z0, ...this.nv, ...c(p.fill), ...(p.sun ? c(p.sun.color) : []), ...p.talls, ...p.outside.map(Number), ...p.colors.flatMap((r) => r.flatMap(c)), ...p.lamps.flatMap((l) => [l.pos.x, l.pos.y, l.pos.z, ...c(l.color), l.power, l.range, l.hood, l.floor, +l.on + 2 * +l.backup + 4 * +l.always + 8 * +l.down]), ...p.panes.flatMap((a) => [a.pos.x, a.pos.y, a.pos.z, ...a.n, a.area, ...c(a.color), a.floor])]
+    return known.get(nameOf(all, this.lists, this.edge, this.sunlit ?? [], ...this.wall.map((w) => w.d), ...p.lattices.flatMap((L) => [L.kind, L.room, L.xs, L.zs, [L.thick]])), () => { const grid = this.bake(q, out); return { grid, soft: this.pack(grid) } })
+  }
+  private bake(q: Quality, out: boolean) {
+    const { p, cols, rows, wall } = this, cell = p.cell, S = p.lattices.length, [vx, vy, vz] = this.nv, per = vx / cols, up = vy / S, s = cell / per, sy = p.rise / up, n = vx * vy * vz, id = (x: number, y: number, z: number) => (y * vz + z) * vx + x
     const ok = new Uint8Array(n), rid = new Int16Array(n), F = new Float32Array(n * 12), U = new Float32Array(n * 12), X = (x: number) => this.x0 + (x + 0.5) * s, Z = (z: number) => this.z0 + (z + 0.5) * s, Y = (y: number) => p.y0 + (y + 0.5) * sy, add = (A: Float32Array, i: number, E: number, c: Color, dx: number, dy: number, dz: number) => { const e = E * 0.25, o = i * 12; for (let k = 0; k < 3; k++) { const v = e * (k ? k > 1 ? c.b : c.g : c.r), a = o + k * 4; A[a] += v; A[a + 1] += v * dx; A[a + 2] += v * dy; A[a + 3] += v * dz } }
     for (let f = 0; f < S; f++) for (let z = 0; z < vz; z++) for (let x = 0; x < vx; x++) { const L = p.lattices[f], px = X(x), pz = Z(z), i = Math.floor(x / per), j = Math.floor(z / per), a = px - (L.xs[i * 3] + cell / 2), b = pz - (L.zs[j * 3] + cell / 2), t = L.thick / 2, part = (j * 3 + (b < -t ? 0 : b > t ? 2 : 1)) * L.N + i * 3 + (a < -t ? 0 : a > t ? 2 : 1); if (L.kind[part] > SOLID) for (let y = 0; y < up; y++) { const v = id(x, f * up + y, z); ok[v] = 1; rid[v] = Math.max(0, L.room[part]) } }
     // Straight from the lamps. F is all of it, for bouncing; U only what the shader does not draw itself.
@@ -214,7 +226,7 @@ export class Lighting {
     for (let i = 0; i < n; i++) if (ok[i]) for (let c = 0; c < 3; c++) { const o = i * 12 + c * 4; U[o] += G[o] + (p.outside[rid[i]] ? 0 : (c ? c > 1 ? p.fill.b : p.fill.g : p.fill.r) * 0.3); U[o + 1] += G[o + 1]; U[o + 2] += G[o + 2] + U[o] * 0.04; U[o + 3] += G[o + 3] }
     // Places inside walls take the light of the open place beside them, so that nothing dark bleeds out of a wall.
     for (let pass = 0; pass < 2; pass++) { const was = ok.slice(); for (let y = 0; y < vy; y++) for (let z = 0; z < vz; z++) for (let x = 0; x < vx; x++) { const i = id(x, y, z); if (was[i]) continue; let sum = 0; const take = (j: number) => { for (let c = 0; c < 12; c++) U[i * 12 + c] += U[j * 12 + c]; sum++ }; if (x > 0 && was[i - 1]) take(i - 1); if (x < vx - 1 && was[i + 1]) take(i + 1); if (z > 0 && was[i - vx]) take(i - vx); if (z < vz - 1 && was[i + vx]) take(i + vx); if (!sum) for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (x + a >= 0 && x + a < vx && z + b >= 0 && z + b < vz && was[i + a + b * vx]) take(i + a + b * vx); if (sum) { for (let c = 0; c < 12; c++) U[i * 12 + c] /= sum; ok[i] = 1 } } }
-    this.box.min.set(this.x0, p.y0, this.z0); this.box.max.set(this.x0 + cols * cell, p.y0 + p.rise * S, this.z0 + rows * cell); this.res.set(vx, vy, vz); return U
+    return U
   }
   /** The soft light as the shader wants it, with power and without. */ private day!: Uint16Array<ArrayBuffer>; private dark: Uint16Array<ArrayBuffer> | null = null
   private pack(U: Float32Array) {

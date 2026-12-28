@@ -5,6 +5,7 @@ import type { Entity } from '../core/entity'
 import type { InputDevice, Inputs, Player } from './input'
 import { fail, guard } from '../core/errors'
 import { clamp, wrapAngle } from '../core/math'
+import { STEP } from '../core/time'
 import { byThumb, HALF, WALK, type Action, type PadButton } from './actions'
 import { Keyboard, Switches } from './keyboard'
 import { isWay, PAD, Pads, type Pad, type PadFamily } from './gamepad'
@@ -54,7 +55,14 @@ export class Seat {
   /** Pulled to the rim of a view that turns, a mark takes it along: to the right above 0. */ swing = 0
   /** Buttons of the display that they click, by action, and the finger that holds one: only it lets go. */ readonly clicks = new Switches(); finger?: number
   /** What aiming is helped towards, and where it was. */ assisted?: Entity; assistYaw = 0; assistPitch = 0
+  /** 0..1: from tiptoe to a walk, with the key for walking held. */ gone = 0
+  /** Can a crouch that was only tapped go on? Not off the ground or in the water, nor once a slide is over. */ low = true; private slid = false; private up = 0
   constructor(kind: InputDevice) { this.kind = kind }
+  /** @internal once a step: how whoever is played stands */
+  stands(e: Entity | undefined) {
+    const c = e as any, S: string = c?.skills?.state ?? '', slides = S === 'slide'; this.up = c?.mover && (!c.mover.grounded || c.swimming) || S && !slides ? this.up + STEP : 0
+    this.low = this.up < 0.12 && (slides || !this.slid); this.slid = slides
+  }
 }
 const KEY_MENU: Record<string, MenuKey> = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
@@ -317,7 +325,9 @@ export class Devices {
   /** @internal fills one player's frame for this step */
   sample(p: Player, v: DataView) {
     const s = this.seat(p), m = this.mix.clear(), acts = this.inputs.actions, cam = p.camera
-    if (this.playing(p)) { if (s.keys) this.keys.read(m, s.keys); for (const pad of s.pads) this.pads.step(m, pad); if (s.touch) (s.touch === 2 ? this.touch2 : this.touch).read(m); for (let i = 0; i < acts.length; i++) if (s.clicks.is(acts[i].name)) m.press(i) }
+    if (this.playing(p)) { s.stands(p.entity); if (s.keys) this.keys.read(m, s.keys); for (const pad of s.pads) this.pads.step(m, pad, s.low); if (s.touch) (s.touch === 2 ? this.touch2 : this.touch).read(m); for (let i = 0; i < acts.length; i++) if (s.clicks.is(acts[i].name)) m.press(i) }
+    // Keys know only all or nothing. With the one for walking held he sets out on tiptoe and walks within a second; whoever taps goes on on his toes, and whoever ran walks at once.
+    const slow = this.inputs.slow, goes = m.x !== 0 || m.y !== 0; if (slow >= 0) { const on = goes && m.v[slow] > 0.5; s.gone = !goes ? 0 : on ? Math.min(1, s.gone + STEP / 0.9) : 1; if (on) { const k = 0.16 + 0.34 * s.gone; m.x *= k; m.y *= k } }
     let bits = 0, n = 0
     for (let i = 0; i < acts.length; i++) { const x = m.v[i], a = acts[i]; if (x > (a.analog ? 0.08 : 0.5)) bits |= 1 << i; if (a.analog && n < 4) v.setUint8(4 + n++, Math.round(clamp(x) * 255)) }
     v.setUint32(0, bits >>> 0, true); v.setInt8(8, Math.round(clamp(m.x, -1, 1) * 127)); v.setInt8(9, Math.round(clamp(m.y, -1, 1) * 127))

@@ -15,7 +15,7 @@ test('Bramble is aimed with the mouse', async (t, g: any) => {
 })
 test('Bramble is aimed with a finger that slides', async (t, g: any) => {
   await t.start('play', { level: 'vale' }); await t.wait(1); g.sieges[0].call(); await t.wait(5); const H = lk(g).H; await t.click('Bramble'); await t.wait(0.2); t.expect(H.aiming, 'aiming')
-  await t.wait(0.6); const [x0, y0] = spot(g, 0.2), [x, y, p] = spot(g, 0.35); await t.drag(x0, y0, x, y); await t.wait(1.5); t.equal(H.state, 'fight'); t.expect(H.who.pos.distanceTo(p) < 1.4, `lands where the finger let go: ${H.who.pos.distanceTo(p)}`)
+  await t.wait(0.6); const far = [0.35, 0.3, 0.25].find((k) => spot(g, k)[1] < 0.85) ?? 0.22 /* on a phone the view comes near those who march */, [x0, y0] = spot(g, 0.15), [x, y, p] = spot(g, far); await t.drag(x0, y0, x, y); await t.wait(1.5); t.equal(H.state, 'fight'); t.expect(H.who.pos.distanceTo(p) < 1.4, `lands where the finger let go: ${H.who.pos.distanceTo(p)}`)
 }, { device: 'phone' })
 test('Bramble is aimed with a stick, and cancelled', async (t, g: any) => {
   await t.start('play', { level: 'vale' }); await t.wait(1); g.sieges[0].call(); await t.wait(5); const H = lk(g).H; await t.press('hero'); await t.wait(0.2); await t.press('cancel'); await t.wait(0.1); t.expect(!H.aiming, 'cancelled'); t.equal(H.rest, 0)

@@ -9,22 +9,23 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   dash: { ground: ['dash'], air: ['dash'], hold: ['dash'] },
   jump: {
     ground: ['through' /* a thin floor, in side views */, 'sideflip', 'backflip', 'long', 'pound_jump', 'triple', 'double', 'spin_jump', 'vault', 'hop_down', 'jump'],
-    air: ['jump' /* a moment after the edge */, 'spin_jump', 'wall_kick', 'air_jump', 'glide'], hold: ['kick_off', 'pull_up', 'leap_off'],
+    air: ['sideflip', 'long', 'triple', 'double', 'jump' /* these a moment after the edge */, 'spin_jump', 'wall_kick', 'air_jump', 'glide'], hold: ['kick_off', 'pull_up', 'leap_off'],
     water: ['climb_out', 'leap_out', 'kick_up'], down: ['roll_out', 'spring_up'],
   },
-  roll: { ground: ['dive', 'roll'], air: ['breakfall', 'dive'], down: ['roll_aside', 'roll'] },
-  crouch: { ground: ['slide', 'lower', 'crouch'], air: ['pound'], hold: ['let_go'], water: ['sink'] },
-  use: { ground: ['set_down', 'door', 'use'], hold: ['use'], water: ['use'] },
+  roll: { ground: ['dive', 'roll'], air: ['breakfall', 'dive'], down: ['roll_aside', 'roll_on', 'roll'] },
+  crouch: { ground: ['set_down' /* what he carries */, 'slide', 'lower', 'crouch'], air: ['pound'], hold: ['let_go'], water: ['sink'] },
+  use: { ground: ['door', 'use'], air: ['use' /* what he carries is thrown */], hold: ['use'], water: ['use'] },
   attack: { ground: ['finish', 'charge', 'dash_cut', 'rising_cut', 'cut'], air: ['plunge', 'air_cut'] },
   // The world may start a move only if that is quicker than not doing it, or if the stick asks for it. All else it wants is a habit.
   world: {
-    ground: ['land_roll', 'land_hard', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'burst' /* a shut door, at a sprint */, 'vault' /* sprinting at it */, 'ladder', 'rope', 'push' /* a crate that he runs against */, 'squeeze', 'sidle', 'whirl', 'skid', 'go'],
+    ground: ['land_roll', 'land_hard', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'burst' /* a shut door, at a sprint */, 'vault' /* sprinting at it */, 'ladder', 'rope', 'climb' /* a wall made for it that he pushes against */, 'push' /* a crate that he runs against */, 'squeeze', 'sidle', 'whirl', 'skid', 'go'],
     air: ['stomp', 'pull_up' /* a low lip */, 'hang', 'toes', 'ladder', 'rope', 'pole', 'bars', 'high_bar', 'rail', 'zip', 'climb', 'wall_run', 'two_steps', 'bonk', 'wall_slide', 'whirl', 'fall'],
     hold: ['grip_slip'], water: ['dive_in', 'swim'],
   },
 }
-/** Moves that no list asks for: others lead to them, or a blow does. Sets may bring more such moves; one that says what starts it has to stand in a list above. */
-const FOLLOW = ['belly', 'stagger', 'knockdown', 'hook', 'hook_swing'] as const
+/** Moves that no list asks for: others lead to them, a blow does, or the game itself (hero.do). Sets may bring more such moves; one that says what starts it has to stand in a list above. */
+const FOLLOW = ['belly', 'belly_up', 'stagger', 'knockdown', 'scramble', 'climb_leap', 'pole_top', 'hook', 'hook_swing', 'startle', 'look_back', 'touch', 'button', 'lever', 'valve', 'crank', 'pump', 'key', 'cord', 'plate', 'gate', 'drawer', 'chest', 'take', 'put', 'work', 'read', 'look', 'knock', 'talk', 'lift', 'toss', 'pull', 'drag', 'sit', 'lie', 'lean', 'kneel',
+  'seated', 'lying', 'leaning', 'kneeling', 'stand_up', 'rises', 'chop', 'mine', 'hammer', 'dig', 'sweep', 'pour', 'plant', 'pluck', 'eat', 'drink', 'wave', 'nod', 'shake', 'point', 'beckon', 'shrug', 'give'] as const
 /** Every move of the plan. */
 export const NAMES: readonly string[] = [...new Set([...Object.values(LAW).flatMap((on) => Object.values(on).flat()), ...FOLLOW])]
 
@@ -40,7 +41,7 @@ export type Word = keyof typeof WORDS
 
 /** Help that nobody notices. Seconds, metres and shares; with two numbers the first lets something begin and the second lets it end, so that nothing flickers. */
 export const HELP = {
-  /** A press that comes too early still counts for so long. */ early: { dash: 0.12, jump: 0.13, roll: 0.15, crouch: 0.1, use: 0.3, attack: 0.22, world: 0 } as Record<Act, number>,
+  /** A press that comes too early still counts for so long. */ early: { dash: 0.12, jump: 0.18, roll: 0.15, crouch: 0.1, use: 0.3, attack: 0.22, world: 0 } as Record<Act, number>,
   /** And one in the middle of a move that lets nothing in, a roll, a dash, a crash, for so long. */ patient: 0.35,
   /** A jump after the edge is gone. */ coyote: 0.1,
   /** The next jump of a chain after landing. */ chain: 0.2,
@@ -52,6 +53,7 @@ export const HELP = {
   /** Reach of use: metres, seconds of his speed on top, and how much further for the thing he has already. */ use: [2.2, 0.16, 1.25],
   /** Heights of an edge over his feet at which hands take it, in body heights. */ lip: [0.55, 1.12],
   /** Low roofs, in body heights: under the first he ducks at full pace, under the second he goes on hands and knees, under the third on his belly, under the last he does not go. */ roof: [1, 0.62, 0.45, 0.25],
+  /** The narrowest gap that he squeezes through, in metres. */ slot: 0.32,
   /** Stick against a thing that he climbs, sits on or pushes. */ into: [0.5, 0.3],
   /** Radians within which he runs straight at something. */ straight: [0.52, 0.7],
   /** Width of a beam on which the arms go out, in metres. */ beam: [0.55, 0.7],

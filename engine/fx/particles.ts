@@ -158,14 +158,16 @@ const NO_SWARM = new Array(16).fill(0)
 
 /** Swirling air: a small block of curling directions that repeats. */
 function swirls() {
-  const N = 32, W = N - 1, r = new Rng('swirl'), at = (x: number, y: number, z: number) => ((z & W) * N + (y & W)) * N + (x & W), pot = [0, 1, 2].map(() => Float32Array.from({ length: N * N * N }, () => r.next() - 0.5))
-  for (const p of pot) for (let pass = 0; pass < 2; pass++) for (const [ax, ay, az] of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) {
-    const c = p.slice(); for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let s = 0; for (let k = -3; k <= 3; k++) s += c[at(x + ax * k, y + ay * k, z + az * k)]; p[at(x, y, z)] = s / 7 }
+  const N = 32, W = N - 1, r = new Rng('swirl'), pot = [0, 1, 2].map(() => { const p = new Float32Array(N * N * N); for (let i = 0; i < p.length; i++) p[i] = r.next() - 0.5; return p }), row = new Float32Array(N + 6)
+  // Each is made soft along all three ways, twice: rows of numbers that lie 1, N and N * N apart, and go on at the other end.
+  for (const p of pot) for (let pass = 0; pass < 2; pass++) for (const step of [1, N, N * N]) for (let u = 0; u < N * N; u++) {
+    const from = step === 1 ? u * N : step === N ? (u >> 5) * N * N + (u & W) : u; for (let i = 0; i < N + 6; i++) row[i] = p[from + (i - 3 & W) * step]
+    for (let i = 0; i < N; i++) p[from + i * step] = (row[i] + row[i + 1] + row[i + 2] + row[i + 3] + row[i + 4] + row[i + 5] + row[i + 6]) / 7
   }
-  const out = new Float32Array(N * N * N * 3); let sum = 0
-  for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const i = at(x, y, z) * 3, d = (p: Float32Array, a: number, b: number, c: number) => p[at(x + a, y + b, z + c)] - p[at(x - a, y - b, z - c)]
-    out[i] = d(pot[2], 0, 1, 0) - d(pot[1], 0, 0, 1); out[i + 1] = d(pot[0], 0, 0, 1) - d(pot[2], 1, 0, 0); out[i + 2] = d(pot[1], 1, 0, 0) - d(pot[0], 0, 1, 0); sum += out[i] ** 2 + out[i + 1] ** 2 + out[i + 2] ** 2
+  const out = new Float32Array(N * N * N * 3), [a, b, c] = pot; let sum = 0
+  for (let z = 0, i = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, i += 3) {
+    const q = (z * N + y) * N, X = q + (x + 1 & W), x0 = q + (x - 1 & W), Y = (z * N + (y + 1 & W)) * N + x, y0 = (z * N + (y - 1 & W)) * N + x, Z = ((z + 1 & W) * N + y) * N + x, z0 = ((z - 1 & W) * N + y) * N + x
+    out[i] = c[Y] - c[y0] - (b[Z] - b[z0]); out[i + 1] = a[Z] - a[z0] - (c[X] - c[x0]); out[i + 2] = b[X] - b[x0] - (a[Y] - a[y0]); sum += out[i] ** 2 + out[i + 1] ** 2 + out[i + 2] ** 2
   }
   const k = 1 / Math.sqrt(sum / (N * N * N)); for (let i = 0; i < out.length; i++) out[i] *= k
   return out

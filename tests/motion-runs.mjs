@@ -154,7 +154,7 @@ export const film = async (g, { keys, seconds, dry, full }) => {
   }
   const look = () => { for (const e of g.entities) if (e.actor) { who = `${e.modelName ?? e.name} ${e.id}: `
     if (e.anim) { note(L, 'phase', e.anim.phase); for (const b of e.anim.base) { note(L, 'loop', b.clip.name); note(L, 'w', b.w) } for (const a of e.anim.actions) note(L, 'w', a.w) } if (full) L.rows.push(`${e.id} loops ${sum(L)}`)
-    e._ob.traverse((o) => { note(L, 'node', o.name); note(L, 'seen', o.visible); vec(L, 'at', o.position); turn(L, 'turned', o.quaternion); vec(L, 'scale', o.scale); if (full) L.rows.push(`${e.id} ${o.name} ${sum(L)}`) }); if (e._pose?.out) for (const x of e._pose.out) note(L, 'out', x)
+    e._ob.traverse((o) => { note(L, 'node', o.name); note(L, 'seen', o.visible || o === e.pivot /* that hides whenever no eye sees him: his bones do not change by it */); vec(L, 'at', o.position); turn(L, 'turned', o.quaternion); vec(L, 'scale', o.scale); if (full) L.rows.push(`${e.id} ${o.name} ${sum(L)}`) }); if (e._pose?.out) for (const x of e._pose.out) note(L, 'out', x)
   } }
   let next = 0; const steps = Math.round(seconds * 60)
   for (let i = 0; i < steps; i++) {

@@ -127,8 +127,12 @@ export function cluster(C: Float32Array, n: number, most: number, share = 0.5): 
   }; if (n) cut(0, n); return { order, starts: Uint32Array.from(starts) }
 }
 /** Measures the squares of a shape again whose corners have moved: all of them, or those with corners in these stretches. */
-export function remeasure(l: Ladder & { first?: ArrayLike<number> }, a: Any, where?: number[][]) {
-  const P = floats(row(a, 0, a.count, false), a.count), ix = l.first!, at = l.at[0]; for (let s = 0; s + 1 < at.length; s++) { let hit = !where; for (let i = at[s]; !hit && i < at[s + 1]; i++) for (const [from, to] of where!) if (ix[i] >= from && ix[i] < to) { hit = true; break } if (!hit) continue; ball(ix, at[s], at[s + 1], P, l.balls, s * 4); if (l.rise) slopes(ix, at[s], at[s + 1], P, l.rise, s * 4) }
+export function remeasure(l: Ladder & { first?: ArrayLike<number>; /** The lowest and the highest corner of every square: most are far from what has moved. */ ends?: Uint32Array }, a: Any, where?: number[][]) {
+  const P = floats(row(a, 0, a.count, false), a.count), ix = l.first!, at = l.at[0], S = at.length - 1; let { ends } = l; if (where && !ends) { l.ends = ends = new Uint32Array(S * 2); for (let s = 0; s < S; s++) { let lo = Infinity, hi = 0; for (let i = at[s]; i < at[s + 1]; i++) { const v = ix[i]; if (v < lo) lo = v; if (v > hi) hi = v } ends[s * 2] = lo; ends[s * 2 + 1] = hi } }
+  for (let s = 0; s < S; s++) {
+    if (where) { let hit = false; for (const [from, to] of where) { if (ends![s * 2] >= to || ends![s * 2 + 1] < from) continue; for (let i = at[s]; !hit && i < at[s + 1]; i++) hit = ix[i] >= from && ix[i] < to; if (hit) break } if (!hit) continue }
+    ball(ix, at[s], at[s + 1], P, l.balls, s * 4); if (l.rise) slopes(ix, at[s], at[s + 1], P, l.rise, s * 4)
+  }
 }
 function ball(ix: ArrayLike<number>, from: number, to: number, P: Float32Array, out: Float32Array, o: number) {
   let a = Infinity, b = Infinity, c = Infinity, A = -Infinity, B = -Infinity, C = -Infinity, r = 0; for (let i = from; i < to; i++) { const v = ix[i] * 3, x = P[v], y = P[v + 1], z = P[v + 2]; if (x < a) a = x; if (x > A) A = x; if (y < b) b = y; if (y > B) B = y; if (z < c) c = z; if (z > C) C = z }

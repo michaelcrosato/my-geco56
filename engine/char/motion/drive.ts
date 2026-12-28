@@ -6,6 +6,7 @@ import { clamp, lerp, smooth, wrapAngle } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { HandlingOptions } from '../skills'
 import type { Body } from './body'
+import type { HeroMove } from './move'
 
 /** Metres, seconds, radians. Speeds in shares of his run unless it says m/s; m/s² are those of somebody who runs 5.5 m/s, and grow with his run. */
 export const DRIVE = {
@@ -15,10 +16,13 @@ export const DRIVE = {
   /** m/s²: stick let go, and a lower stick. */ stop: 24, ease: 16,
   /** Radians a second: standing, at a run, at a sprint; and how much less speed a tight turn asks for, from how many radians left. */ turn: [22, 8, 5.5], tight: [0.3, 1.2],
   /** Stick more than so many radians off his course, above this speed: brakes at m/s², then the first step the new way. */ skid: [2.09, 0.55, 26],
-  /** Over his top he loses m/s²; no faster than this share of a sprint, on hills than that. */ bleed: 6, cap: [1.2, 1.7],
+  /** Over his top he loses m/s²; no move makes him faster than this share of a sprint, so skilled hands win no more than that; on hills it is the other. */ bleed: 6, cap: [1.15, 1.7],
   /** Share of speed that a grade of 1 takes uphill, and gives downhill. */ grade: [0.35, 0.1],
   /** In the air: m/s² of the stick, m/s² lost without it, radians a second he comes round, share of the rise left by a tap. */ air: 16, drift: 3.6, round: 6, tap: 0.62,
 }
+/** Where in the stance of a foot he is with his first step, and with that on which he comes down from a flight: shares of the round, at a walk and at a run. So the other foot leaves at once, and the hips have no way to sink. */
+const SETS_OFF = [0.2, 0.12], COMES_DOWN = [0.17, 0.02]
+const strideAt = ([walk, run]: number[], e: Body['e'], v: number) => lerp(walk, run, clamp((v - e.walkSpeed) / Math.max(0.1, e.speed - e.walkSpeed)))
 /** Below this share of his run he turns on the spot: at once. From this push on the stick is at its rim: what travels to other machines is rounded. */
 const SPOT = 0.18, RIM = 0.994
 /** The table with what a game says over it. */
@@ -34,6 +38,23 @@ export function stepsAt(v: number, height = 1.78) {
   const k = Math.sqrt(height / 1.78), s = v / k; let i = 1; while (i < CADENCE.length - 1 && s > CADENCE[i][0]) i++
   const lo = CADENCE[i - 1], hi = CADENCE[i]; return Math.max(0, lo[1] + (hi[1] - lo[1]) * (s - lo[0]) / (hi[0] - lo[0])) / k
 }
+/** Steps a second of a move that says how long its steps are, or that he goes in it as always. */
+export const paceOf = (stride: HeroMove['stride'], v: number, height: number) => !stride || stride === true ? stepsAt(v, height) : v / ((typeof stride === 'number' ? stride : stride(v)) * height / 1.78)
+
+/** The speed by which his feet go. Who gathers speed sets off with short quick steps, and who stops has another foot on the ground before he stands. */
+export function hurry(b: Body, v: number) { const { asked: a, quick } = b; return b.quick = a > v ? lerp(v, a, 0.45) : Math.max(v, Math.min(quick, v + 5 * b.e.speed / 5.5) - (a > 0 ? 24 : 6) * STEP) }
+
+/** How much somebody limps, 0..1: from half of his health down. */
+export const limpOf = (c: { alive: boolean; hp: number; maxHp: number }) => c.alive && c.maxHp > 0 && c.hp < Infinity ? clamp((0.5 - c.hp / c.maxHp) / 0.35) : 0
+/** Shares of a round by which the good leg of somebody who limps, the left one, stands longer than on sound legs, and the bad one comes down later and stands shorter: at a walk, at a run. */
+export const LAME = [0.1, 0.05]
+/** Steps a second on stairs: a third more than on the level, and each of them so many whole treads long that every foot comes down on the middle of one. */
+export const onTreads = (b: Body, v: number, steps: number) => b.tread > 0 && b.asked > 0 ? v / (b.tread * Math.max(1, Math.round(v / (1.35 * steps * b.tread) - 0.2 /* sooner one than two */))) : steps
+/** Counts the stairs that he goes up or down, when his way has taken him so many metres on and so much higher than the ground is steep. */
+function stairs(b: Body, far: number, up: number) {
+  const F = b.flight; F.since += far; if (Math.abs(up) > 0.06 && Math.abs(up) < 0.45) { if (F.since > 1 || F.rise * up < 0) F.n = F.long = 0; else { F.n += Math.max(1, Math.round(up / (F.rise || up))); F.long += F.since } if (!F.n) F.rise = up; F.since = 0; b.tread = F.n ? F.long / F.n : 0 }
+  else if (F.since > Math.max(0.5, 1.8 * b.tread)) { b.tread = 0; if (F.since > 1) F.rise = 0 }
+}
 
 // ---- what is asked of him ----
 /** From a push of the stick to m/s: one curve without a step in it, through nothing, his walk at half a push, his run at a whole one. */
@@ -46,6 +67,8 @@ export function ask(b: Body) {
   if (b.ways.swim && b.ways.afloat(b)) top = e.speed * b.ways.swim[b.sprints ? 1 : 0]; else if (e.crouching) top = e.walkSpeed * 0.85
   else if (!b.steered) { if (b.sprints) top = e.sprintSpeed } else if (p < 1e-6) top = !b.ways.eager ? e.walkSpeed : s > 0 ? e.sprintSpeed : e.speed
   else { const k = b.sprints ? s * (all ? 1 : clamp((p - from) / (to - from))) : 0, foot = speedOf(all ? 1 : p, e.speed, e.walkSpeed); top = k <= 0 ? foot : k >= 1 ? e.sprintSpeed : lerp(foot, e.sprintSpeed, k); if (!all) top /= p }
+  // Water at his thighs holds him back.
+  if (b.sunk > 0.1 * b.h) top *= 1 - 0.5 * smooth(0.1, 0.62, b.sunk / b.h)
   b.top = top * e.pace * e._slow * (e.charging! > 0 ? 0.35 : e.blocking ? 0.45 : 1)
 }
 
@@ -75,19 +98,31 @@ function ground(b: Body, share: number) {
   if (!(want > 0)) { const now = Math.max(0, s - H.stop * k * dt); if (s > 0) { v.x *= now / s; v.z *= now / s } return }
   // Against a wall, what is left of the push goes along it, and he keeps in touch with it. Straight into it he only leans on it.
   let touch = 0; const w = m.wallNormal, into = m.wall ? x * w.x + z * w.z : 0; if (into < 0) { const tx = x - w.x * into, tz = z - w.z * into, l = Math.hypot(tx, tz); if (l > 0.25) { x = tx / l; z = tz / l; want *= l; touch = 0.4 } else want = Math.min(want, H.first * run) }
-  const n = m.normal, up = -(n.x * x + n.z * z) / Math.max(0.3, n.y); want *= up > 0 ? 1 - H.grade[0] * Math.min(1, up) : 1 + H.grade[1] * Math.min(1, -up)
+  const n = m.normal, slope = -(n.x * x + n.z * z) / Math.max(0.3, n.y); const level = n.y > 0.996, treads = level && b.flight.since < 0.6 /* metres ago he took one */; b.grade += ((treads ? b.around.grade() : 0) - b.grade) * 0.18; const up = level ? b.grade : slope; want *= up > 0 || treads /* down stairs nobody is quicker */ ? 1 - H.grade[0] * Math.min(1, up > 0 ? up : -up / 2) : 1 + H.grade[1] * Math.min(1, -up)
+  // Keep facing a handle during the last sidestep. Chasing the direction
+  // of a few centimetres of correction spins him around in front of it.
+  const face = b.work?.handle ? b.lead?.yaw : undefined
   const to = Math.atan2(x, z); let way = to, left = 0
-  if (s < SPOT * run) { const by = wrapAngle(to - e.yaw); if (s < 0.05 && Math.abs(by) > 0.52) b.phase = by > 0 ? 0.6 : 0.1 /* the foot on that side goes first */; if (!b.plane && !e.strafe) e.yaw = to } else { const at = Math.atan2(v.x, v.z), r = turnAt(b, s) * dt; left = wrapAngle(to - at); const d = clamp(left, -r, r); way = at + d; left -= d }
+  if (s < SPOT * run || face !== undefined && s < 2.3) {
+    const by = wrapAngle(to - e.yaw)
+    if (s < 0.05) b.phase = strideAt(SETS_OFF, e, want) + ((Math.abs(by) > 0.52 ? by > 0 : b.phase >= 0.5) ? 0.5 : 0)
+    if (face === undefined && !b.plane && !e.strafe) e.yaw = to
+  } else {
+    const at = Math.atan2(v.x, v.z), r = turnAt(b, s) * dt
+    left = wrapAngle(to - at)
+    const d = clamp(left, -r, r)
+    way = at + d; left -= d
+  }
   // A tight turn asks for less. The first step is taken at once, the rest gathers; what is over his top bleeds away.
   const goal = want * (1 - H.tight[0] * clamp(Math.abs(left) / H.tight[1])), first = Math.min(goal, H.first * run); if (s < first) s = first
   if (s < goal) s = Math.min(goal, s + H.gather * k * (1.15 - 0.75 * s / goal) * dt); else s = Math.max(goal, s - (s > want && b.pad.push > 0.9 ? H.bleed : H.ease) * k * dt)
-  v.x = Math.sin(way) * s - w.x * touch; v.z = Math.cos(way) * s - w.z * touch; turnTo(b, way, H.turn[0] * dt)
+  v.x = Math.sin(way) * s - w.x * touch; v.z = Math.cos(way) * s - w.z * touch; turnTo(b, face ?? way, (face !== undefined && b.work?.onWall ? 11 : H.turn[0]) * dt)
 }
 const _d = new Vector3()
 function sky(b: Body, air: number) {
   const e = b.e, v = e.vel, H = b.hand, k = e.speed / 5.5, { way, push } = b.pad; let s = Math.hypot(v.x, v.z)
   // Help that nobody notices: his head is led round the corner of a ceiling, and where a jump turns down it gets the little that it lacks to reach a top.
-  if (v.y > 1.5) { if (b.around.corner(_d)) e.pos.addScaledVector(_d, 3.5 * STEP) } else if (v.y < 0 && v.y >= -b.m.pull(0, b.rising) * STEP - 1e-9 && s > 0.4 * e.speed && push > 0.5 && Math.abs(b.pad.turn) < 0.6) { const more = b.around.short(); v.x *= more; v.z *= more; s *= more }
+  if (v.y > 1.5) { if (b.around.corner(_d)) e.pos.addScaledVector(_d, 3.5 * STEP) } else if (v.y < 0 && v.y >= -b.m.pull(0, b.held) * STEP - 1e-9 && s > 0.4 * e.speed && push > 0.5 && Math.abs(b.pad.turn) < 0.6) { const more = b.around.short(); v.x *= more; v.z *= more; s *= more }
   if (push < 0.05) { const now = Math.max(0, s - H.drift * k * STEP); if (s > 0) { v.x *= now / s; v.z *= now / s } return }
   // What he has he keeps: the stick bends it, brakes it, and adds to it only up to what it asks for.
   const a = H.air * k * air * (e.airControl ?? 0.55) / 0.55 * STEP, most = Math.max(s, b.asked); v.x += way.x * a; v.z += way.z * a; const now = Math.hypot(v.x, v.z); if (now > most) { v.x *= most / now; v.z *= most / now }
@@ -95,7 +130,8 @@ function sky(b: Body, air: number) {
 }
 /** The way itself: he falls, goes through Mover, and lands. */
 export function carry(b: Body) {
-  const m = b.m, v = b.e.vel, flew = m.air, before = m.grounded; b.carried = true
-  if (!m.grounded) { m.fall(STEP, b.rising); if (v.y <= -1.7) b.rising = false; b.fell = Math.min(b.fell, v.y) }
-  b.shift(); b.off = m.grounded ? 0 : b.off + STEP; if (m.grounded && !before && flew > 0.12) b.ways.landed(b, -b.fell, flew); if (m.grounded) b.fell = 0
+  const m = b.m, v = b.e.vel, flew = m.air, before = m.grounded, { x, y, z } = b.e.pos, { normal: n } = m, steep = before ? (n.x * v.x + n.z * v.z) / Math.max(0.3, n.y) * STEP : 0; b.carried = true
+  if (!m.grounded) { m.fall(STEP, b.held); if (v.y <= -1.7) b.rising = b.whole = false; b.fell = Math.min(b.fell, v.y) }
+  const up = v.y; b.shift(); if (up > 3 && v.y <= 0 && !m.grounded) b.ways.bumps?.(b, up); if (b.flows) { const p = b.e.pos; if (before && m.grounded && (m.ground?.body?.kind ?? 'static') === 'static') stairs(b, Math.hypot(p.x - x, p.z - z), p.y - y + steep); else b.tread = b.grade = 0 }
+  b.off = m.grounded ? 0 : b.off + STEP; if (m.grounded && !before && flew > 0.12) { b.ways.landed(b, -b.fell, flew); if (b.flows) b.phase = (b.phase < 0.5 ? 0.5 : 0) + strideAt(COMES_DOWN, b.e, b.speed) /* on the foot that was to come next */ } if (m.grounded) b.fell = 0
 }

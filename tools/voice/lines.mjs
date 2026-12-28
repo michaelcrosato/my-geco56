@@ -365,11 +365,12 @@ export function findLines(files, people, kinds = []) {
     for (const [who, w] of arg(0)(null)) for (const [o, y] of arg(2)(w)) heard(n, who === null || who === undefined ? '' : who, arg(1), o, y)
   }
   if (r.steps > ENOUGH) note('deep', r.says.at(-1))
-  // Tables: a row that has a voice and a text, or a name from the cast and a text.
+  // Tables: a row that has a voice and a text, or a name from the cast and a text. What a fighter calls out stands one step deeper: barks: { go: ['I see him.'] }.
   for (const o of r.objects) {
-    const names = o.properties.map((p) => nameOf(p.name)), has = TEXTS.filter((k) => names.includes(k)); if (!has.length) continue; r.steps = 0; const v = new Obj(o, null)
+    const names = o.properties.map((p) => nameOf(p.name)), has = TEXTS.filter((k) => names.includes(k)), barks = names.includes('barks'); if (!has.length && !barks) continue; r.steps = 0; const v = new Obj(o, null)
     const by = names.includes('voice') ? specs(r, v, null) : cast.size ? NAMES.filter((k) => names.includes(k)).slice(0, 1).flatMap((k) => r.prop(v, k, null)).flatMap(([who, w]) => typeof who === 'string' && cast.has(who) ? (spoke.add(who), [[cast.get(who), w]]) : []) : []
-    for (const [s0, w] of by) { const s = s0 && s0 !== ANY && cast.has(s0.voice) ? cast.get(s0.voice) : s0; if (s && s !== ANY && s.voice && !s.odd) for (const k of has) for (const [t, y] of r.prop(v, k, w)) for (const x of texts(t, y)) add(s, x, o) }
+    for (const [s0, w] of by) { const s = s0 && s0 !== ANY && cast.has(s0.voice) ? cast.get(s0.voice) : s0; if (!s || s === ANY || !s.voice || s.odd) continue; for (const k of has) for (const [t, y] of r.prop(v, k, w)) for (const x of texts(t, y)) add(s, x, o)
+      if (barks) for (const [b, y] of r.prop(v, 'barks', w)) if (b instanceof Obj) for (const k of r.keys(b, y)) for (const [t, z] of r.prop(b, k, y)) for (const x of texts(t, z)) add(s, x, o) }
   }
   if (cast.size) for (const a of r.arrays) if (a.elements.length > 1 && ts.isStringLiteralLike(a.elements[0]) && cast.has(a.elements[0].text)) for (const [t] of r.ev(a.elements[1], null, null)) if (typeof t === 'string' && !cast.has(t) && /\s|[.!?…]$/.test(t)) { spoke.add(a.elements[0].text); add(cast.get(a.elements[0].text), t, a) }
   // Somebody who cannot be told from the code: with few voices about, each of them says it.

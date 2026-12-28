@@ -1,4 +1,5 @@
 // Paints the paper that g.read shows: one sheet, as large as it is needed and never repeated, with fibres, folds, stains and yellowed edges as if it had been scanned.
+import { canvas } from '../core/canvas'
 import { clamp, noise2, Rng } from '../core/math'
 
 export type PaperLook = 'letter' | 'note' | 'report' | 'photo' | 'newspaper'
@@ -13,7 +14,7 @@ export interface SheetMarks { stained?: boolean; stamp?: string; /** CSS family 
 export function paintSheet(c: HTMLCanvasElement, look: PaperLook, w: number, h: number, seed: string, o: SheetMarks = {}) {
   const K = KINDS[look], rng = new Rng(seed), s = Math.min(1.5, globalThis.devicePixelRatio || 1, Math.sqrt(1.6e6 / (w * h))), W = c.width = Math.max(8, Math.round(w * s)), H = c.height = Math.max(8, Math.round(h * s)), x = c.getContext('2d', { willReadFrequently: true })!, n0 = Math.floor(rng.next() * 900), u = Math.min(W, 900 * s) / 620
   // What time did to it, coarse and then drawn large: clouds, the tide line of old damp, yellow edges.
-  const k = 6, sw = Math.ceil(W / k), sh = Math.ceil(H / k), low = document.createElement('canvas'); low.width = sw; low.height = sh; const lx = low.getContext('2d')!, D = lx.createImageData(sw, sh), f = k / (150 * u), wet = look === 'photo' ? 9 : 0.2 + rng.next() * 0.16
+  const k = 6, sw = Math.ceil(W / k), sh = Math.ceil(H / k), [low, lx] = canvas(sw, sh), D = lx.createImageData(sw, sh), f = k / (150 * u), wet = look === 'photo' ? 9 : 0.2 + rng.next() * 0.16
   for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) {
     const a = noise2(i * f, j * f, n0) * 0.6 + noise2(i * f * 2.3, j * f * 2.3, n0 + 1) * 0.28 + noise2(i * f * 6.1, j * f * 6.1, n0 + 2) * 0.14, t = noise2(i * f * 0.42 + 9, j * f * 0.42, n0 + 3) + a * 0.12, fine = noise2(i * f * 11, j * f * 11, n0 + 4)
     const e = Math.min(i, sw - 1 - i, j, sh - 1 - j) * k / u, edge = Math.exp(-e / (15 + a * 10)) * K.edge + Math.exp(-e / 90) * K.edge * 0.28, tide = t > wet ? 0.07 + 0.34 * Math.exp(-(((t - wet) * 60) ** 1.0)) : 0, dark = clamp(K.mottle * (0.5 + a * 0.9 + fine * 0.18) + edge * (0.8 + fine * 0.4) + tide * 0.55, 0, 0.8), q = (j * sw + i) * 4
@@ -50,7 +51,7 @@ function blood(x: CanvasRenderingContext2D, W: number, H: number, u: number, rng
 }
 /** Ink from a rubber stamp: pressed unevenly, a little askew, over the lower left corner. */
 function stamp(x: CanvasRenderingContext2D, text: string, W: number, H: number, u: number, font: string, n0: number, rng: Rng) {
-  const px = Math.min(30 * u, W * 0.8 / Math.max(4, text.length) * 1.45), c = document.createElement('canvas'), t = c.getContext('2d')!; t.font = `400 ${px}px ${font}`; const w = t.measureText(text).width + px * 1.1, h = px * 1.75; c.width = Math.ceil(w); c.height = Math.ceil(h); t.font = `400 ${px}px ${font}`; t.fillStyle = t.strokeStyle = '#9c1f16'; t.lineWidth = px * 0.11; t.strokeRect(px * 0.12, px * 0.12, w - px * 0.24, h - px * 0.24); t.lineWidth = px * 0.035; t.strokeRect(px * 0.27, px * 0.27, w - px * 0.54, h - px * 0.54); t.textAlign = 'center'; t.textBaseline = 'middle'; t.fillText(text, w / 2, h * 0.54); t.lineWidth = px * 0.03; t.strokeText(text, w / 2, h * 0.54)
+  const px = Math.min(30 * u, W * 0.8 / Math.max(4, text.length) * 1.45), [c, t] = canvas(1, 1); t.font = `400 ${px}px ${font}`; const w = t.measureText(text).width + px * 1.1, h = px * 1.75; c.width = Math.ceil(w); c.height = Math.ceil(h); t.font = `400 ${px}px ${font}`; t.fillStyle = t.strokeStyle = '#9c1f16'; t.lineWidth = px * 0.11; t.strokeRect(px * 0.12, px * 0.12, w - px * 0.24, h - px * 0.24); t.lineWidth = px * 0.035; t.strokeRect(px * 0.27, px * 0.27, w - px * 0.54, h - px * 0.54); t.textAlign = 'center'; t.textBaseline = 'middle'; t.fillText(text, w / 2, h * 0.54); t.lineWidth = px * 0.03; t.strokeText(text, w / 2, h * 0.54)
   const G = t.getImageData(0, 0, c.width, c.height), d = G.data; for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++) { const q = (j * c.width + i) * 4 + 3; if (d[q]) d[q] *= clamp(0.86 + noise2(i / (px * 0.9), j / (px * 0.9), n0 + 30) * 0.6 + noise2(i / (px * 0.09), j / (px * 0.09), n0 + 31) * 0.5, 0.08, 1) } t.putImageData(G, 0, 0)
   x.save(); x.globalCompositeOperation = 'multiply'; x.globalAlpha = 0.82; x.translate(W * 0.09 + w * 0.5, H - 46 * u - h * 0.4); x.rotate(-0.07 - rng.next() * 0.05); x.drawImage(c, -w / 2, -h / 2); x.restore()
 }

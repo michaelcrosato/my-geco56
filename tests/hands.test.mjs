@@ -67,6 +67,11 @@ test('a camera from above stays as it is when a script looks at something or use
     const a = t.hero.pos.clone(), p = g.render.toScreen(a), x = p.x; t.move(1, 0); await t.wait(1); t.move(); const b = g.render.toScreen(t.hero.pos); t.log(t.hero.pos.distanceTo(a) > 1.5); t.near(t.hero.pos.clone().sub(a).normalize().dot(new (t.hero.pos.constructor)(-Math.cos(c.yaw), 0, Math.sin(c.yaw))), 1, 0.05)`)
   assert.deepEqual(out, ['true']); await s.close()
 })
+test('a tap on a thing waits for a view that still glides, and a button that is missing after it says where the tap went', async () => {
+  const s = await open(PLAY(`g.plane({ size: [60, 0, 60] }); g.box({ tag: 'plot', pos: [4, 0.5, 3], size: 1 }); g.update(() => { const k = Math.min(1, g.time / 1.5) * 6; g.camera.look([k, 14, -8], [k, 0, 0]) })`), { sees: true, size: { width: 480, height: 270 } })
+  const out = await run(s, `const at = () => g.render.toScreen(g.find('plot').pos), early = at().x; await t.wait(0.5); await t.tap('plot'); t.expect(g.time > 1.4, 'it has waited: ' + g.time); t.expect(Math.abs(at().x - early) > 40, 'the view has gone on'); t.near(t.tapped.x, at().x, 1); t.near(t.tapped.y, at().y, 1); try { await t.click('Archers') } catch (e) { t.log(/no such button.*The tap before it went to \\d+, \\d+, and that place is at \\d+, \\d+ now/s.test(e.message)) }`)
+  assert.deepEqual(out, ['true']); await s.close()
+})
 test('of two things side by side the hand takes the one that is meant; a paper in the way is named and can be read; Escape needs no action', async () => {
   const s = await open(PLAY(`g.plane({ size: [40, 0, 40] }); g.character('ranger_f', { control: true, pos: [0, 0] }); g.box({ pos: [0, 0.4, 5], size: [2, 0.8, 0.6] })
     g.paper({ at: [0.12, 0.81, 4.8], title: 'Petra, driller', text: 'The third floor is flooded.' }); const fuse = g.box({ tag: 'fuse', pos: [-0.12, 0.9, 4.8], size: 0.15, body: 'none' }); g.use(fuse, { label: 'Take', run: () => { g.state.fuse = (g.state.fuse ?? 0) + 1 } }); g.box({ tag: 'far', pos: [0, 0.5, -12], size: 1 })`))

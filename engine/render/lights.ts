@@ -19,9 +19,9 @@ export class Lights {
     for (const l of lights as any[]) {
       if (l.isSun || !(l.intensity > 0)) continue; const at = () => new Vector3().setFromMatrixPosition(l.matrixWorld)
       if (l.isPointLight) { this.own.push({ at: at(), color: l.color, power: l.intensity, range: l.distance, decay: l.decay }); if (l.castShadow) warn(`A PointLight${l.name && ` ("${l.name}")`} has castShadow, but lights that shine all around throw no shadows here.`, 'Take a SpotLight, or g.light({ pos, toward, cone: 2, shadow: true }).') }
-      else if (l.isSpotLight) { l.target.updateMatrixWorld(); const p = at(), dir = new Vector3().setFromMatrixPosition(l.target.matrixWorld).sub(p).normalize(); this.own.push({ at: p, color: l.color, power: l.intensity, range: l.distance, decay: l.decay, dir, outer: l.angle, inner: l.angle * (1 - l.penumbra), shade: this.shade(l, (c) => placeCone(p, dir, l.angle, l.distance || l.shadow.camera.far, c)) }) }
+      else if (l.isSpotLight) { l.target.updateWorldMatrix(true, false); const p = at(), dir = new Vector3().setFromMatrixPosition(l.target.matrixWorld).sub(p).normalize(); this.own.push({ at: p, color: l.color, power: l.intensity, range: l.distance, decay: l.decay, dir, outer: l.angle, inner: l.angle * (1 - l.penumbra), shade: this.shade(l, (c) => placeCone(p, dir, l.angle, l.distance || l.shadow.camera.far, c)) }) }
       else if (l.isRectAreaLight) this.own.push({ at: at(), color: l.color, power: l.intensity * l.width * l.height, range: 0, decay: 2, dir: new Vector3(0, 0, -1).transformDirection(l.matrixWorld), outer: 1.5, inner: 0.2 })
-      else if (l.isDirectionalLight) { l.target.updateMatrixWorld(); const p = at(), dir = new Vector3().setFromMatrixPosition(l.target.matrixWorld).sub(p).normalize(); this.own.push({ at: dir.clone().multiplyScalar(-1e5), color: l.color, power: l.intensity, range: 0, decay: 0, shade: this.shade(l, (c) => placeBox(p, dir, l.shadow.camera, c)) }) }
+      else if (l.isDirectionalLight) { l.target.updateWorldMatrix(true, false); const p = at(), dir = new Vector3().setFromMatrixPosition(l.target.matrixWorld).sub(p).normalize(); this.own.push({ at: dir.clone().multiplyScalar(-1e5), color: l.color, power: l.intensity, range: 0, decay: 0, shade: this.shade(l, (c) => placeBox(p, dir, l.shadow.camera, c)) }) }
       else if (l.isHemisphereLight) { this.sky.add(_v.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity)); this.ground.add(_v.set(l.groundColor.r, l.groundColor.g, l.groundColor.b).multiplyScalar(l.intensity)) }
       else if (l.isAmbientLight) { this.sky.add(_v.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity)); this.ground.add(_v) }
     }
@@ -31,13 +31,13 @@ export class Lights {
     if (!l.castShadow) return -1; if (this.cones.length === CONES) { warn(`More than ${CONES} lights of the scene have castShadow: from the fifth on they shine through everything.`, 'Leave castShadow to those that matter most. Of the lamps of g.light({ toward, shadow: true }) the nearest throw shadows.'); return -1 }
     let c = this.kept.get(l); if (!c) this.kept.set(l, c = cone()); place(c); return CONES - this.cones.push(c)
   }
-  /** Puts the lamps that an eye can see the light of into the list, the most important ones first if there are too many. */
-  sort(all: Shine[], cam: Camera, w: number, h: number, most: number, E: EyeValues) {
+  /** Puts the lamps that an eye can see the light of into the list, the most important ones first if there are too many. cones: do the shaders know lamps that shine one way? Until they do (see Pipeline.turn) such a lamp shines all around, and gives no more light than its cone would hold. */
+  sort(all: Shine[], cam: Camera, w: number, h: number, most: number, E: EyeValues, cones = true) {
     const eye = cam as PerspectiveCamera, view = cam.matrixWorldInverse, P = cam.projectionMatrix.elements, persp = !!eye.isPerspectiveCamera, on = this.on; on.length = 0; const seen: [number, Shine, number, number, number][] = []
     for (const s of all) { _v.copy(s.at).applyMatrix4(view); const z = -_v.z, r = s.range > 0 ? s.range : 1e6; if (!(z + r >= 0)) continue /* behind the eye, or nowhere: NaN */; if (persp && s.range > 0) { const kx = (1 + Math.abs(P[8])) / P[0], ky = (1 + Math.abs(P[9])) / P[5], d = Math.max(0.01, z + r); if (Math.abs(_v.x) - r > d * kx * 1.001 || Math.abs(_v.y) - r > d * ky * 1.001) continue } seen.push([_v.length() - r * 1.5, s, _v.x, _v.y, z]) }
     seen.sort((a, b) => a[0] - b[0]); seen.length = Math.min(seen.length, most); this.n = seen.length; if (this.list.length < this.n * EACH) this.list = new Float32Array(this.n * EACH * 2); const L = this.list
     seen.forEach(([, s], i) => {
-      const a = i * EACH, b = s.box; L[a] = s.at.x; L[a + 1] = s.at.y; L[a + 2] = s.at.z; L[a + 3] = s.range; L[a + 4] = s.color.r * s.power; L[a + 5] = s.color.g * s.power; L[a + 6] = s.color.b * s.power; L[a + 7] = s.decay
+      const a = i * EACH, b = s.box, power = s.dir && !cones ? s.power * (1 - Math.cos(s.outer ?? 0.5)) / 2 : s.power; L[a] = s.at.x; L[a + 1] = s.at.y; L[a + 2] = s.at.z; L[a + 3] = s.range; L[a + 4] = s.color.r * power; L[a + 5] = s.color.g * power; L[a + 6] = s.color.b * power; L[a + 7] = s.decay
       if (s.dir) { L[a + 8] = -s.dir.x; L[a + 9] = -s.dir.y; L[a + 10] = -s.dir.z; L[a + 11] = Math.cos(s.outer ?? 0.5); L[a + 15] = s.torch ? 1 / (s.outer ?? 0.5) : Math.cos(Math.min(s.inner ?? 0, (s.outer ?? 0.5) - 1e-3)) }
       L[a + 12] = b ? b.min.x : -1e9; L[a + 13] = b ? b.min.y : -1e9; L[a + 14] = b ? b.min.z : -1e9; L[a + 16] = b ? b.max.x : 1e9; L[a + 17] = b ? b.max.y : 1e9; L[a + 18] = b ? b.max.z : 1e9; L[a + 19] = s.dir ? s.torch ? 2 : 1 : 0; L[a + 20] = s.shade ?? -1
     })

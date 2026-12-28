@@ -36,7 +36,7 @@ const TRAITS: [RegExp, Traits][] = [
   [/^(go|lap|checkpoint|powerup|powerdown|chest|heal)/, { vary: 0, priority: 7, limit: 3, duck: 0.25 }],
   [/^(coin|gem|pickup)/, { vary: 0.05, priority: 5, limit: 6, gap: 0.04 }],
   [/^(footstep|shell|tick)/, { vary: 0.7, priority: 1, limit: 6, range: 26 }],
-  [/^(land|jump|dash|swing|whoosh)/, { vary: 0.5, priority: 3, limit: 5, range: 32 }],
+  [/^(land|jump|dash|swing|whoosh|flip|leap|soar|dive|skim|tumble|whirl)/, { vary: 0.5, priority: 3, limit: 5, range: 32 }],
   [/^explosion_big|^thunder/, { vary: 0.25, priority: 8, limit: 4, range: 260, duck: 0.3 }],
   [/^(explosion|rocket|laser_big|roar)/, { vary: 0.35, priority: 7, limit: 6, range: 160 }],
   [/^flame/, { vary: 0.3, priority: 5, limit: 4, range: 60, gap: 0.22 }],

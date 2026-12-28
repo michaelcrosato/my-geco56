@@ -38,6 +38,19 @@ export class Senses implements Around {
   // ---- rays ----
   /** Walls and floors: nothing loose, nobody, no platform that one can jump through. */
   private readonly solid = (c: { handle: number }) => { const o = this.b.e.g.physics.owners.get(c.handle); return !o || o.body?.kind !== 'dynamic' && !o.actor && o.data.through === undefined }
+  /** The wall behind a small item, if any. Omit the item itself even if it has a solid body. */
+  backing(at: Vector3, item: Entity, out: Vector3) {
+    const e = this.b.e, p = e.g.physics
+    p.flush()
+    const q = p.world.projectPoint(at, false, p.R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, e.body?.rb,
+      (c) => p.owners.get(c.handle) !== item && this.solid(c))
+    if (!q || q.isInside) return false
+    out.subVectors(at, q.point)
+    const d = out.length()
+    if (d < 0.001 || d > 0.13 * this.b.h || Math.abs(out.y) > d * 0.3) return false
+    out.setY(0).normalize()
+    return true
+  }
   /** The first thing on a line, at most so far away. any: also what is loose, and platforms that one can jump through. */
   cast(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number, any = false): Meeting | null {
     const e = this.b.e, P = e.g.physics, R = P.R; P.flush(); const { origin, dir } = ray ??= new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }); origin.x = x; origin.y = y; origin.z = z; dir.x = dx; dir.y = dy; dir.z = dz
@@ -48,16 +61,18 @@ export class Senses implements Around {
   low(tall = this.b.full) { const p = this.b.e.pos; return !!this.cast(p.x, p.y + 0.3, p.z, 0, 1, 0, tall - 0.3) }
   /** Height of the floor near a height at x, z, one-way platforms included. */
   floor(x: number, y: number, z: number) { const h = this.cast(x, y + 0.55, z, 0, -1, 0, 1, true); return h && h.timeOfImpact > 0.01 ? y + 0.55 - h.timeOfImpact + 0.005 : undefined }
+  /** How steep it is where he goes, as a line through the ground half a metre before and behind him tells: treads of stairs are level, and still he climbs. 1: as high as far. */
+  grade() { const { b } = this, { x, y, z } = b.e.pos, w = b.course, k = 0.28 * b.h, X = Math.sin(w) * k, Z = Math.cos(w) * k; return ((this.floor(x + X, y, z + Z) ?? y) - (this.floor(x - X, y, z - Z) ?? y)) / (2 * k) }
   /** Height of the top of the wall in front, if it ends within reach and there is room above it. n points away from the wall. */
   top(n: Vector3Like, reach: number, room = 0.75, p: Vector3Like = this.b.e.pos): number | undefined {
     const { b } = this, k = b.r + 0.2, x = p.x - n.x * k, z = p.z - n.z * k, y = p.y + reach, h = this.cast(x, y, z, 0, -1, 0, reach - 0.04); if (!h || h.timeOfImpact < 1e-3 || h.normal.y < 0.7) return undefined
     const t = y - h.timeOfImpact; return this.cast(p.x, t + 0.12, p.z, -n.x, 0, -n.z, k + b.r) || this.cast(x, t + 0.05, z, 0, 1, 0, b.h * room) ? undefined : t
   }
   /** Metres down to what is under a place beside him, 20 at most. */
-  private below(dx: number, dz: number) { const p = this.b.e.pos, up = this.b.m.s.step + 0.1; return (this.cast(p.x + dx, p.y + up, p.z + dz, 0, -1, 0, 20 + up, true)?.timeOfImpact ?? 20 + up) - up }
+  below(dx: number, dz: number) { const p = this.b.e.pos, up = this.b.m.s.step + 0.1; return (this.cast(p.x + dx, p.y + up, p.z + dz, 0, -1, 0, 20 + up, true)?.timeOfImpact ?? 20 + up) - up }
   /** The wall that a flat line meets: how far off, how high over his feet, and the room over it. */
   private meet(a: Told<Wall>, x: number, y: number, z: number, dx: number, dz: number, far: number, tall: number) {
-    const h = this.cast(x, y, z, dx, 0, dz, far), w = a.is; if (!h || Math.abs(h.normal.y) > 0.3) return null
+    const h = this.cast(x, y, z, dx, 0, dz, far), w = a.is; if (!h || h.timeOfImpact < 1e-3 /* it begins in a wall */ || Math.abs(h.normal.y) > 0.3) return null
     const l = Math.hypot(h.normal.x, h.normal.z), feet = this.b.e.pos.y; w.gap = h.timeOfImpact; w.at.x = x + dx * w.gap; w.at.y = y; w.at.z = z + dz * w.gap; w.out.x = h.normal.x / l; w.out.y = 0; w.out.z = h.normal.z / l; w.host = this.owner(h)
     const X = w.at.x - w.out.x * 0.12, Z = w.at.z - w.out.z * 0.12, up = this.cast(X, feet + tall, Z, 0, -1, 0, tall); w.top = !up || up.timeOfImpact < 1e-3 ? Infinity : tall - up.timeOfImpact; w.room = w.top === Infinity ? 0 : this.cast(X, feet + w.top + 0.05, Z, 0, 1, 0, 3)?.timeOfImpact ?? 3; a.yes = true; return w
   }
@@ -74,7 +89,7 @@ export class Senses implements Around {
   /** At the wall he touches, or where the stick points; seconds: where he will be then. */
   lip(seconds = 0): Edge | null {
     const a = this.edge; if (this.known(a, seconds)) return a.yes ? a.is : null; const { b } = this, e = b.e, m = b.m, w = e.wish, k = a.is, n = k.by, out = k.out, H = b.h, p = _d.copy(e.pos)
-    if (seconds) { p.addScaledVector(e.vel, seconds); p.y -= m.pull(e.vel.y, b.rising) * seconds * seconds / 2 }
+    if (seconds) { p.addScaledVector(e.vel, seconds); p.y -= m.pull(e.vel.y, b.held) * seconds * seconds / 2 }
     if (m.wall) n.copy(m.wallNormal); else if (w.lengthSq() > 0.1) n.copy(w).normalize().negate(); else return null
     if (w.dot(n) > (b.body.x.m.like === 'wall' ? 0.3 : -0.25)) return null
     const top = this.top(n, H * 1.2, 0.75, p); if (top === undefined) return null; const rel = top - p.y; if (rel < H * HELP.lip[0] || rel > H * HELP.lip[1]) return null
@@ -101,6 +116,27 @@ export class Senses implements Around {
   }
   /** Is there nothing solid within r of a place? */
   private free(at: Vector3, r: number) { const e = this.b.e, P = e.g.physics, R = P.R; P.flush(); const q = P.world.projectPoint(at, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, e.body?.rb, this.solid); return !q || !q.isInside && at.distanceToSquared(q.point as Vector3) > r * r * 0.94 }
+  /** Is there room for him to stand here as wide as that? */
+  wide(r: number) { const p = this.b.e.pos, from = r + 0.12, to = this.b.h - r; for (let i = 0; i < 3; i++) if (!this.free(_p.set(p.x, p.y + from + (to - from) * i / 2, p.z), r)) return false; return true }
+  private readonly gap = v3(); private readonly narrow = { tick: -9, yes: false, is: wall() }
+  /** Two walls so near to each other that his shoulders do not fit between them, where he wants to go: the way through, and a place in the middle. Metres between them, or 0. */
+  slot(way: Vector3Like, out: Vector3, at: Vector3): number {
+    const { b } = this, p = b.e.pos, y = p.y + b.h * 0.55, r = b.broad, { x, z } = way
+    for (let i = 0; i < 9; i++) {
+      const o = (i + 1 >> 1) * (i % 2 ? 0.1 : -0.1), X = p.x + z * o, Z = p.z - x * o; if (this.cast(X, y, Z, x, 0, z, r + 0.55)) continue; const k = r + 0.3, qx = X + x * k, qz = Z + z * k, L = this.cast(qx, y, qz, z, 0, -x, 0.8); if (!L) continue
+      this.gap.copy(L.normal as Vector3); const l = L.timeOfImpact, R = this.cast(qx, y, qz, -z, 0, x, 0.8); if (!R || l + R.timeOfImpact > 2 * r + 0.02 || l + R.timeOfImpact < HELP.slot || Math.abs(this.gap.y) > 0.3 || this.gap.x * R.normal.x + this.gap.z * R.normal.z > -0.8) continue
+      out.set(-this.gap.z, 0, this.gap.x).normalize(); if (out.x * x + out.z * z < 0) out.negate(); const m = (l - R.timeOfImpact) / 2; at.set(qx + z * m, p.y, qz - x * m); return l + R.timeOfImpact
+    } return 0
+  }
+  /** Between a wall and a drop: the wall, if the ground at its foot is no wider than so many metres. room is how wide that is. Seldom another from one step to the next: every third is enough. */
+  shelf(most: number): Wall | null {
+    const a = this.narrow, now = this.b.e.g.clock.tick; if (now - a.tick < 3) return a.yes ? a.is : null; a.tick = now; a.yes = false; const { b } = this, p = b.e.pos, w = b.body.name === 'sidle' ? Math.atan2(b.along.x, b.along.z) : b.course, deep = HELP.teeter[0]
+    for (let k = -1; k < 2; k += 2) {
+      const x = Math.cos(w) * k, z = -Math.sin(w) * k; if (this.below(x * most, z * most) < deep) continue; const h = this.cast(p.x, p.y + b.h * 0.5, p.z, -x, 0, -z, b.broad + 0.3); if (!h || Math.abs(h.normal.y) > 0.3) continue
+      const gap = h.timeOfImpact, { is } = a; is.out.x = h.normal.x; is.out.y = 0; is.out.z = h.normal.z; const l = 1 / Math.hypot(h.normal.x, h.normal.z); is.out.x *= l; is.out.z *= l; is.host = this.owner(h); is.gap = gap
+      let lo = 0, hi = most; for (let i = 0; i < 4; i++) { const mid = (lo + hi) / 2; if (this.below(x * mid, z * mid) < deep) lo = mid; else hi = mid } is.room = gap + hi; if (is.room > most || is.room < HELP.slot / 2) continue; a.yes = true; return is
+    } return null
+  }
   /** Metres down to what is under him, 20 at most. */ deep() { return this.below(0, 0) }
   /** Can he be so tall and so wide where he is? */
   room(tall: number, r: number) {
@@ -117,9 +153,17 @@ export class Senses implements Around {
   }
   /** If it ends within a second and a half: the fall of the mover worked out ahead, with a ray along each quarter of a second of the way down. Looked for anew on every third step, and at once when his speed is not the one that was expected. Nothing while a wall is in the way: against it he will fall straight down. */
   landing(): Landing | null {
-    const a = this.end, { b } = this, m = b.m, v = b.e.vel, L = a.is, now = b.e.g.clock.tick; if (a.tick === now) { if (b.moved && !this.after) { this.after = true; L.t -= STEP } return a.yes ? L : null } this.after = b.moved
-    const same = a.tick === now - 1 && Math.abs(v.y - this.next) < 0.01; a.tick = now; this.next = v.y - m.pull(v.y, b.rising) * STEP; if (m.grounded) { a.yes = false; return null }
-    if (same && (now + b.e.id) % 3) { L.t -= STEP; a.yes &&= L.t > 0 } else a.yes = !b.e.g.physics.dirty && this.arc(L, 1, 0, 15); return a.yes ? L : null
+    const a = this.end, { b } = this, m = b.m, v = b.e.vel, L = a.is, now = b.e.g.clock.tick
+    if (a.tick === now) {
+      if (b.moved && !this.after) { this.after = true; L.t -= STEP }
+      return a.yes ? L : null
+    }
+    // The dive asks before moving and the cue asks afterwards. The end of
+    // the last step is the start of this one. Count that interval only once.
+    const steps = 1 + Number(b.moved) - Number(this.after)
+    this.after = b.moved
+    const same = a.tick === now - 1 && Math.abs(v.y - this.next) < 0.01; a.tick = now; this.next = v.y - m.pull(v.y, b.held) * STEP; if (m.grounded) { a.yes = false; return null }
+    if (same && (now + b.e.id) % 3) { L.t -= steps * STEP; a.yes &&= L.t > 0 } else a.yes = !b.e.g.physics.dirty && this.arc(L, 1, 0, 15); return a.yes ? L : null
   }
   private readonly further: Landing = { t: 0, at: v3(), out: v3(), speed: 0 }
   /** By what share he has to be faster to come down on a top that he would just miss: 1 if he misses none. */
@@ -130,7 +174,7 @@ export class Senses implements Around {
   /** Works out where the fall ends that he is on, with so much of his flat speed, for what is so far before his middle; along straight lines that take so many steps each. */
   private arc(L: Landing, share: number, toes: number, steps: number): boolean {
     const { b } = this, m = b.m, v = b.e.vel, p = b.e.pos, vx = v.x * share, vz = v.z * share, k = toes / Math.max(1e-6, Math.hypot(v.x, v.z)), x0 = p.x + v.x * k, z0 = p.z + v.z * k
-    const F = _f; F.n = 0; F.y = p.y; F.v = v.y; F.held = b.rising; while (F.v > 0 && F.n < 90) onward(m)
+    const F = _f; F.n = 0; F.y = p.y; F.v = v.y; F.held = b.held; while (F.v > 0 && F.n < 90) onward(m)
     while (F.n < 90) {
       const { n, y, v: f, held } = F; for (let i = 0; i < steps; i++) onward(m); const x = vx * steps * STEP, down = y - F.y, z = vz * steps * STEP, far = Math.hypot(x, down, z); if (far < 1e-6) return false
       const X = x0 + vx * n * STEP, Y = y + 0.05, Z = z0 + vz * n * STEP, h = this.cast(X, Y, Z, x / far, -down / far, z / far, far, true); if (!h) continue; if (h.timeOfImpact < 1e-3 || h.normal.y < 0.5) return false

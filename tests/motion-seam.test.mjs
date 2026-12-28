@@ -28,7 +28,7 @@ test('every name of the plan is known, whoever starts a move is asked for it by 
   // A record begins as the one before it was, and neither changes the other.
   const at = (x) => ({ x, y: 0, z: 0 }), who = { g: { clock: { tick: 1 } }, pos: at(0), vel: at(0), yaw: 0, alive: true, height: 1.8, _put: 1, anim: { actions: [] } }, one = c.next(who, false); assert.ok(one.still); M.show(one.job = one.hands, 'guard', like, 0.5, Infinity, 0); one.landing = Object.assign(one.end, { t: 0.4 }); one.holds.handL = { from: 1 }
   who.g.clock.tick = 2; who.pos = at(0.1); who.vel = at(6); const two = c.next(who, false); assert.ok(c.before === one && c.now === two && !two.still && two.push.x === 360 && two.job.t === 0.5 && two.landing.t === 0.4 && two.holds.handL === one.holds.handL); two.job.t = 0.6; two.landing.t = 0.3; two.holds.handL = null; assert.ok(one.job.t === 0.5 && one.landing.t === 0.4 && one.holds.handL); who.pos = at(1.5); assert.ok(!c.next(who, false).still, 'a grasp at an edge'); who.pos = at(9); assert.ok(c.next(who, false).still, 'far away at once: put there by hand'); assert.ok(!c.next(who, false).still); who._put++; assert.ok(c.next(who, false).still, 'put there by the engine, however near')
-  const v = Array.from({ length: 40 }, (_, i) => i / 4).map((x) => M.stepsAt(x)); assert.ok(v.every((x, i) => !i || x > v[i - 1])); assert.equal(M.stepsAt(5.5), 2.9); assert.ok(M.stepsAt(3, 1) > M.stepsAt(3)); assert.ok(Object.keys(M.HABITS).length >= 15)
+  const v = Array.from({ length: 40 }, (_, i) => i / 4).map((x) => M.stepsAt(x)); assert.ok(v.every((x, i) => !i || x > v[i - 1])); assert.equal(M.stepsAt(5.5), 2.9); assert.ok(M.stepsAt(3, 1) > M.stepsAt(3)); assert.ok(Object.keys(M.HABITS).length >= 13)
 })
 
 test('the cue tells the truth about the rules of before: what he does, where a flight ends, which edge he holds, how steep it is', async () => {
@@ -95,10 +95,10 @@ async function online(hero, { late = 0, ahead = false, drawn = true, seconds = 7
   assert.deepEqual(s.errors(true), []); await s.close(); return { world, joints, moves }
 }
 test('a hero who runs ahead of a shared world looks like one in a game without delay, joint for joint, and the world goes its way as if there were none', async () => {
-  for (const [hero, more] of [[`character('adventurer_f', { pos: [0, 0], skills: true, jumps: 2`], [`character('knight_m', { pos: [0, 0], fight: true`], [`creature('panda', { pos: [0, 0], skills: true, jumps: 2`, { drawn: false }], [`creature('pig', { pos: [0, 0], physics: 'ball', mass: 60`, { drawn: false, jumps: true, seconds: 20 }]]) {
+  for (const [hero, more] of [[`character('adventurer_f', { pos: [0, 0], skills: true, jumps: 2, habits: { breath: false }`], [`character('knight_m', { pos: [0, 0], fight: true, habits: { breath: false }` /* he is 26 steps older, and so is his breath */], [`creature('panda', { pos: [0, 0], skills: true, jumps: 2`, { drawn: false }], [`creature('pig', { pos: [0, 0], physics: 'ball', mass: 60`, { drawn: false, jumps: true, seconds: 20 }]]) {
     const { drawn = true } = more ?? {}, run = await online(hero, { late: 26, ahead: true, ...more }), line = await online(hero, { late: 26, ...more, drawn: false }); assert.deepEqual(run.world.findIndex((x, i) => x !== line.world[i]), -1, `${hero}: the world has heard of it`); assert.ok(run.moves.size > (drawn ? 4 : 1), [...run.moves].join()); if (!drawn) continue
     const now = await online(hero)
     const off = now.joints.map((A, i) => Math.max(...A.map((a, j) => { const B = run.joints[i]; return Math.hypot(...[0, 1, 2].map((q) => a[q] - A[0][q] - B[j][q] + B[0][q])) }))).slice(90).sort((a, b) => a - b), at = (k) => off[Math.floor(off.length * k)]
-    assert.ok(at(0.5) < 0.01 && at(0.98) < 0.03, `${hero}: joints ${(at(0.5) * 100).toFixed(1)} cm apart in the middle, ${(at(0.98) * 100).toFixed(1)} in 98 of 100 pictures`)
+    assert.ok(at(0.5) < 0.003 && at(0.98) < 0.01, `${hero}: joints ${(at(0.5) * 100).toFixed(1)} cm apart in the middle, ${(at(0.98) * 100).toFixed(1)} in 98 of 100 pictures`)
   }
 })

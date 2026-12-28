@@ -11,7 +11,8 @@ export interface V3 { x: number; y: number; z: number }
 /** Left, right. */
 export type Side = 0 | 1
 export type LimbName = 'handL' | 'handR' | 'footL' | 'footR'
-export type Palm = 'loose' | 'flat' | 'hook' | 'bar' | 'fist' | 'clip'
+/** brush: only the fingers lie on it, bent back a little, as on something one runs along. */
+export type Palm = 'loose' | 'flat' | 'brush' | 'hook' | 'bar' | 'fist' | 'point' | 'clip'
 
 // ---- places on things ----
 /** Something with a place of its own on a pooled thing: the latch of a door leaf, a lever. */
@@ -21,6 +22,20 @@ export interface Grip {
   host?: Entity | Knob; kind: 'point' | 'line' | 'plane'
   /** Of a plane, which he goes along, it is seen from him instead: x metres from his middle to it, y over his feet, z ahead. So the point slides with him. */ at: V3
   /** Away from the surface. */ out: V3; /** The way a line runs. */ along?: V3; palm: Palm
+  /** @internal Last place of a pickup that disappeared in its callback, in world metres. */
+  taken?: V3
+  /** @internal A loose thing can be scooped from its near side, or taken at its edges and lifted from beneath. Distances in metres. */
+  lift?: { kind: 'one'; radius: number } | { kind: 'box'; height: number; half: number; inset: number }
+}
+/**
+ * A grip for climbing says more. every: places only so many metres apart: rungs of a ladder, bars overhead, holds in a wall. On a plane it says that he climbs it: hands and feet stay on it and come
+ * after one by one, where they would otherwise slide along with him; with along, which way it runs across, such a plane goes through at itself, wherever he is. aside: how many metres to the left and right of a line hands and
+ * feet go. ends: how far along it goes, from at, in metres. One such grip does for all four limbs.
+ */
+export interface Rungs extends Grip {
+  every?: number; aside?: number; ends?: [from: number, to: number]
+  /** Metres a planted hand reaches beyond the lip. */ inset?: number
+  /** Distance from an overhead rung to the feet in a settled hang. */ drop?: number
 }
 
 // ---- what a rule sees ----
@@ -31,7 +46,7 @@ export type Stance = 'ground' | 'air' | 'hold' | 'water' | 'down'
 export interface Wishes {
   /** How far the stick is pushed, 0..1. */ readonly push: number; /** Where it points in the world. */ readonly way: V3
   /** Radians from his course to the stick. */ readonly turn: number
-  /** 0..1, by the travel of the trigger. */ readonly sprint: number; /** Pushed anew since the move began. */ readonly fresh: boolean; /** Turns of the stick in the last .55 s. */ readonly whirl: number
+  /** 0..1, by the travel of the trigger. */ readonly sprint: number; /** Pushed anew since the move began. */ readonly fresh: boolean; /** Turns of the stick in the last .55 s, as far as they are not used up. */ readonly whirl: number
   /** Pressed, young enough and not used up. Asking does not eat. */ waits(a: Act): boolean
   eat(a: Act): void
   down(a: Act): boolean
@@ -92,11 +107,12 @@ export interface HeroMove {
   /** Which press starts it where. LAW says who is asked first. */ starts?: Partial<Record<Act, Stance | Stance[]>>
   /** Only in the first a seconds of that move, or b seconds after it. */ after?: Record<string, [a: number, b: number]>
   /** Nothing: go. A few words: why not. */ when?(b: Moving): string | void
-  /** Speed as he starts: max(own × keep + gain, least); gain and least in shares of his run. It ends at 1.2 sprint. */ keep?: number; gain?: number; least?: number
+  /** Speed as he starts: max(own × keep + gain, least); gain and least in shares of his run. It ends at 1.15 of his sprint. */ keep?: number; gain?: number; least?: number
   /** Leaves the ground, in jump heights. */ rise?: number; /** Let go early: lower. */ tap?: boolean
   /** Share of steering. Its presence makes the move a flight. */ air?: number
   /** Share of his height he takes up. */ tall?: number; /** Hands it needs. */ hands?: 0 | 1 | 2
   /** Seconds in which blows miss. */ safe?: [from: number, to: number]
+  /** He goes on his feet, or on his knees, with steps of so many metres for somebody 1.78 m tall; true: as he does at that speed anyway; a function gives them for m/s. A stance finds in c.phase where he is between two of them. */ stride?: number | true | ((v: number) => number); /** His feet go on as if he went at so many m/s at least, also on the spot. */ treads?: number
   /** Its numbers, tuned with skills: { slide: { grip: 4 } }; a plain number sets the first. */ nums?: Record<string, number>
   /** Its moments in order, in seconds. The last may be Infinity. */ beats?: Record<string, number>
   /** From this beat on he is as free as on the ground; with the stick held he is running. Left out: a flight at once, others at their end. */ open?: string
@@ -115,15 +131,18 @@ export interface HeroJob extends HeroMove { /** Share of his speed the legs keep
 export interface MoveLook {
   clip?: string | ((c: Cue) => string)
   /** Seconds of the clip, for the whole move or for each beat: so hand, sound and picture meet. */ cut?: [number, number] | Record<string, [number, number]>
+  /** The second of its blow, and the length, of the recording in which cut counts. Toys have others of that name: there the blow falls on theirs, and the rest goes as much slower or quicker as theirs is. */ as?: readonly [hit: number, seconds: number]
   /** What drives the clip. rise: his speed upwards. A function says how far through it is, 0..1; b: his measures in metres. */ by?: 'time' | 'way' | 'rise' | ((c: Cue, b: { readonly hip: number }) => number)
   /** A pose by hand from stances.ts, alone or over the clip for the parts it names. */ stance?: string
-  part?: 'all' | 'arms' | 'arm' | 'legs' | 'head'
+  /** The clip whose place that pose takes: where a game or a model has one of its own by this name, that is shown. */ instead?: string
+  /** upper: all but hips and legs. */ part?: 'all' | 'upper' | 'arms' | 'arm' | 'legs' | 'head'
   /** Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn. */ side?: 'foot' | 'hand' | 'wall' | 'turn'
-  /** level: without the height and travel recorded in it. way: as high over the place where he ends up as they were then. A number: as recorded, but so many metres higher for somebody 1.78 m tall, or lower below 0. */ hips?: 'clip' | 'level' | 'way' | number
-  /** Whole turns by formula, done after a share of the flight. */ turn?: { axis: 'x' | 'y' | 'z'; rounds: number; by?: number }
-  tilt?(c: Cue, out: V3): void
-  feet?: 'hold' | 'free'; palm?: Palm; face?: string
-  /** Seconds the join takes, instead of .2 for each metre. */ join?: number
+  /** level: without the height and travel recorded in it. way: as high over the place where he ends up as they were then. A number: as recorded, but so many metres higher for somebody 1.78 m tall, or lower below 0. seat: down on what he sits or lies on (Cue.seat). */ hips?: 'clip' | 'level' | 'way' | 'seat' | number
+  /** Whole turns by formula: ahead about x, to his left about y. They begin and are done after a share of the flight, or of the first beat, 0 and .85 if not said: so he is upright when he comes down, and never turns back, whatever ground comes under him. even: as fast from the first moment to the last. */ turn?: { axis: 'x' | 'y' | 'z'; rounds: number; from?: number; by?: number; even?: boolean }
+  /** Leans him ahead (x), round to his left (y) and to his right side (z), about his middle. round: first of all about his own long axis; up: that many heights of his hips higher. u: how far through his flight or his beat he is, 0..1. */ tilt?(c: Cue, out: V3 & { round: number; up: number }, u: number): void; /** Share of his height about which tilt, or the lean of his stance, turns him. Default: his middle, wherever that is in him. */ about?: number
+  feet?: 'hold' | 'free'; palm?: Palm; /** What his face says to it, while it lasts: pain, shock, dazed, effort, joy, laugh … (docs: characters). */ face?: string
+  /** Hands and feet that draw a thin line in the air. */ wind?: readonly LimbName[]
+  /** Seconds the join takes, coming and going, instead of .2 for each metre. */ join?: number
 }
 
 /** Where he is while it lasts. */
@@ -142,8 +161,8 @@ export const allMoves = (): ReadonlyMap<string, HeroMove | HeroJob> => moves
 export const movesToCome = (): ReadonlySet<string> => waiting
 
 type Every<T> = Record<keyof Required<T>, 1>
-const FIELDS: Every<HeroJob> = { of: 1, say: 1, like: 1, on: 1, starts: 1, after: 1, when: 1, keep: 1, gain: 1, least: 1, rise: 1, tap: 1, air: 1, tall: 1, hands: 1, safe: 1, nums: 1, beats: 1, open: 1, cut: 1, then: 1, begin: 1, step: 1, end: 1, look: 1, legs: 1 }
-const LOOKS: Every<MoveLook> = { clip: 1, cut: 1, by: 1, stance: 1, part: 1, side: 1, hips: 1, turn: 1, tilt: 1, feet: 1, palm: 1, face: 1, join: 1 }
+const FIELDS: Every<HeroJob> = { of: 1, say: 1, like: 1, on: 1, starts: 1, after: 1, when: 1, keep: 1, gain: 1, least: 1, rise: 1, tap: 1, air: 1, tall: 1, hands: 1, safe: 1, stride: 1, treads: 1, nums: 1, beats: 1, open: 1, cut: 1, then: 1, begin: 1, step: 1, end: 1, look: 1, legs: 1 }
+const LOOKS: Every<MoveLook> = { clip: 1, cut: 1, as: 1, by: 1, stance: 1, instead: 1, part: 1, side: 1, hips: 1, turn: 1, tilt: 1, about: 1, feet: 1, palm: 1, face: 1, wind: 1, join: 1 }
 const ACTS: Record<Act, 1> = { dash: 1, jump: 1, roll: 1, crouch: 1, use: 1, attack: 1, world: 1 }, STANCES: Record<Stance, 1> = { ground: 1, air: 1, hold: 1, water: 1, down: 1 }, ENDS: Record<End, 1> = { time: 1, land: 1, left: 1, wall: 1, hit: 1, gone: 1, water: 1 }
 const DOINGS: Record<Doing, 1> = { stand: 1, walk: 1, run: 1, crouch: 1, jump: 1, fall: 1, swim: 1, dash: 1, wall: 1, hang: 1, pull: 1, climb: 1, rope: 1, rail: 1, zip: 1, hook: 1, swing: 1, glide: 1, pound: 1, slide: 1, dead: 1 }
 

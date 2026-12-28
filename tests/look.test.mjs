@@ -27,6 +27,15 @@ test('with WebGPU the card grows the meadow: it draws only plants in sight, gras
   await s.eval((g) => g.render.lose()); const c = await read(); fair(c); assert.ok(c.down > 4 && c.down < b.down); await s.close()
 })
 
+test('no sky shines through the middle of a crown, however far away it stands and however coarse the picture', async () => {
+  const s = await play(`g.sky({ time: 12, weather: 'clear', haze: 0 }); g.plane({ size: 300, mat: 'olive' }); g.prop('tree_oak_1', { pos: [0, 0] }); g.camera.look([0, 5.4, -46], [0, 5.4, 0], 26); Object.assign(g.render.pipeline.post, { grain: 0, bloom: 0 })`, { sees: true, page: { width: 320, height: 180 }, tool: { quality: 'high' } }); await s.run(0.2)
+  const blue = () => s.eval(async (g) => { // pixels of the middle of the crown that are nearer to the sky than to leaves
+    __geco.draw(); __geco.draw(); const { w, h, data } = await g.render.pixels(), at = (x, y) => { const p = g.render.toScreen(g.camera.three.position.clone().set(x, y, 0)); return [p.x / g.render.width * w, p.y / g.render.height * h] }, [x0, y0] = at(1.1, 6.1), [x1, y1] = at(-1.1, 4.7); let n = 0, sky = 0
+    for (let y = Math.floor(Math.min(y0, y1)); y < Math.max(y0, y1); y++) for (let x = Math.floor(Math.min(x0, x1)); x < Math.max(x0, x1); x++) { const i = (y * w + x) * 4; n++; if (data[i + 2] > data[i + 1]) sky++ } return [sky / n, n]
+  })
+  const [far, n] = await blue(); assert.ok(n > 150, `${n} pixels`); assert.ok(far < 0.04, `through ${(far * 100).toFixed(0)} % of it`); await s.eval((g) => { g.render.pipeline.post.pixel = 3 }); await s.run(0.1); const [coarse] = await blue(); assert.ok(coarse < 0.06, `in a coarse picture through ${(coarse * 100).toFixed(0)} %`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
 test('a tree behind the camera casts its shadow into the picture when the sun is low, and costs nothing at noon', async () => {
   const s = await play(`const w = g.state.w = g.world({ biome: 'desert', trees: 0, details: 0, landmarks: false, sky: false }); g.sky({ time: 'noon', weather: 'clear' }); g.scatter('oak', { count: 1, from: [0, 0], r: 0.1 })`, { tool: { quality: 'high' } })
   const cast = (time, off) => s.eval(async (g, [time, off]) => { g.sky.set({ time }, 0.01); await __geco.run(0.2); const p = g.render.sun.position, l = Math.hypot(p.x, p.z), x = -p.x / l, z = -p.z / l, y = g.groundAt(0, 0) + 2; g.camera.look([x * off, y, z * off], [x * 30, y - 1, z * 30], 60); await __geco.run(0.1); let n = 0; for (const q of g.state.w.plants.crowd.groups.values()) for (const c of q.stand.copies.choices) if (c.shadow && c.frame === g.render.gpu.frame) n = Math.max(n, c.many.reduce((a, b) => a + b, 0)); return n }, [time, off])

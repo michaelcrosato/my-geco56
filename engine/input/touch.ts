@@ -1,7 +1,7 @@
 // Touch controls: a stick that appears under the left thumb, looking by dragging on the right, and buttons around the right thumb.
 import { papers } from '../kit/papers'
 import type { Game } from '../game'
-import type { Action } from './actions'
+import { LONG, type Action } from './actions'
 import type { Devices, Mix, Pull } from './devices'
 import type { Player } from './input'
 import { clamp, wrapAngle } from '../core/math'
@@ -49,7 +49,7 @@ export function placeButtons(list: { big: boolean; quiet: boolean; /** One of g.
   return { buttons: out, stick, unit: u }
 }
 
-interface Finger { id: number; role: 'stick' | 'look' | 'aim' | 'button' | 'point' | 'mark' | 'done'; /** It has pulled a mark out of its button. */ out?: boolean; /** The folded button this finger is over. */ over?: Button; x0: number; y0: number; x: number; y: number; t: number; far: boolean; /** Pictures in which it lay still. */ still?: number; b?: Button }
+interface Finger { id: number; role: 'stick' | 'look' | 'aim' | 'button' | 'point' | 'mark' | 'done'; /** It has pulled a mark out of its button. */ out?: boolean; /** The folded button this finger is over. */ over?: Button; x0: number; y0: number; x: number; y: number; t: number; far: boolean; /** Pictures in which it lay still. */ still?: number; b?: Button; /** What it switched on goes off with it. */ holds?: boolean; /** Steps for which it has been down. */ steps: number }
 /** At most five buttons stand around the thumb and two above the stick; what is needed less often is folded behind one more. */
 const needed = (a: { name?: string; skill?: boolean }) => a.skill || /^(light|torch|shoot|fire|attack|interact|use|reload)$/.test(a.name ?? '')
 export function foldButtons<T extends { quiet: boolean; name?: string; skill?: boolean }>(all: T[]): { shown: T[]; folded: T[]; /** Where the button that opens the fold stands: among the loud ones or the quiet ones. */ more?: 'loud' | 'quiet' } {
@@ -233,7 +233,7 @@ export class Touch {
     d.heard(p, 'touch'); if (!(this.filming || this.ours(e.target)) || !d.playing(p)) return
     if (!this.filming) e.preventDefault(); try { window.focus() } catch { /* in a frame we may not */ }
     if (document.activeElement !== document.body) (document.activeElement as HTMLElement | null)?.blur?.()
-    const x = e.clientX - d.box.left, y = e.clientY - d.box.top, f: Finger = { id: e.pointerId, role: 'done', x0: x, y0: y, x, y, t: e.timeStamp || performance.now(), far: false }
+    const x = e.clientX - d.box.left, y = e.clientY - d.box.top, f: Finger = { id: e.pointerId, role: 'done', x0: x, y0: y, x, y, t: e.timeStamp || performance.now(), far: false, steps: 0 }
     this.fingers.set(e.pointerId, f)
     // In a cutscene the controls are away, and a finger anywhere is just a finger.
     if (this.filming) { f.role = 'point'; this.points(p); return }
@@ -265,9 +265,12 @@ export class Touch {
   }
   private press(b: Button, f: Finger) {
     if (b.more) { f.role = 'button'; f.b = b; b.el.classList.add('ui-on'); this.unfold(true); this.tick(); return }
-    f.role = 'button'; f.b = b; b.finger = f.id; b.on = b.a.toggle ? !b.on : true; this.on.set(b.a.name, b.on); b.el.classList.toggle('ui-on', b.on); if (++b.uses === 3) this.draw(b)
+    // Off the ground there is no crouch to switch on: there it is a button like any other.
+    const holds = f.holds = !b.a.toggle || !!b.a.brief && !this.low; if (holds && b.on) this.on.set(b.a.name, false)
+    f.role = 'button'; f.b = b; b.finger = f.id; b.on = holds || !b.on; this.on.set(b.a.name, b.on); b.el.classList.toggle('ui-on', b.on); if (++b.uses === 3) this.draw(b)
     this.tick()
   }
+  /** Can a crouch that was only tapped go on? */ private get low() { const p = this.who; return !p || this.d.seat(p).low }
   private let(b: Button) { b.on = false; this.on.set(b.a.name, false); b.el.classList.remove('ui-on') }
   /** A short tick in the hand, on phones that have it. */
   private tick(ms = 9) { if (this.d.inputs.settings.rumble) try { navigator.vibrate?.(ms) } catch { /* not allowed yet */ } }
@@ -304,7 +307,7 @@ export class Touch {
     // Out of the fold: slide onto one and let go, or let go and tap it.
     else if (f.role === 'button' && f.b!.more) { f.b!.el.classList.remove('ui-on'); const o = f.over; if (o) { o.el.classList.remove('ui-on'); if (o.a.toggle) { o.on = !o.on; this.on.set(o.a.name, o.on) } else this.on.pulse(o.a.name); this.unfold(false) } else if (f.far) this.unfold(false) }
     else if (f.role === 'mark') { const s = d.seat(p); if (lost) s.off = true; else s.go = true }
-    else if (f.role === 'button') { const b = f.b!; if (d.seat(p).pulls.has(b.a.name)) { if (lost || f.out && !d.seat(p).pull) d.seat(p).off = true; d.seat(p).back = false; this.pullEl.classList.remove('ui-on'); b.el.classList.remove('ui-back') } if (b.fold && this.open) this.unfold(false); if (!b.a.toggle && b.finger === f.id) this.let(b); if (b.a.aim) this.aimEl.classList.remove('ui-on') }
+    else if (f.role === 'button') { const b = f.b!; if (d.seat(p).pulls.has(b.a.name)) { if (lost || f.out && !d.seat(p).pull) d.seat(p).off = true; d.seat(p).back = false; this.pullEl.classList.remove('ui-on'); b.el.classList.remove('ui-back') } if (b.fold && this.open) this.unfold(false); if (b.finger === f.id && (f.holds || b.a.brief && f.steps > LONG)) this.let(b); if (b.a.aim) this.aimEl.classList.remove('ui-on') }
     else if (f.role === 'aim' || f.role === 'done') { this.aimEl.classList.remove('ui-on'); if (tap && !this.filming) point.tap(...d.view.spot(p, f.x, f.y)) }
     else if (f.role === 'look') { this.pinch = null; if (short && held < 260) point.tap(...d.view.spot(p, f.x, f.y)) }
     else if (f.role === 'point' && !this.pinch) point.release(short && held < 450)
@@ -341,7 +344,7 @@ export class Touch {
     const R = this.rest.r, { actions } = this.d.inputs, runs = actions.some((a) => a.touch === 'stick' && a.name !== 'gas' && a.name !== 'brake'), reach = R * (runs ? 1.75 : 1.15)
     // The stick follows a thumb that wanders off, so turning back works at once.
     let x = f.x - f.x0, y = f.y - f.y0; const far = Math.hypot(x, y), over = Math.max(0, 1 - reach / (far || 1)); f.x0 += x * over; f.y0 += y * over; x -= x * over; y -= y * over
-    const l = Math.min(far, reach), was = this.rim; this.rim = runs && l > R * (was ? 1.02 : 1.32); if (this.rim && !was) this.tick(14)
+    const l = Math.min(far, reach), was = this.rim; this.rim = runs && l > R * (was ? 1.02 : 1.32); if (this.rim && !was) { this.tick(14); for (const b of this.buttons) if (b.on && b.a.brief) this.let(b) /* up, to sprint */ }
     // At the wheel, steering and speed do not take away from each other as they do when walking.
     if (this.d.drives) { this.sx = clamp(x / (R * 0.85), -1, 1); this.sy = clamp(-y / R, -1, 1) } else { const v = shapeStick(x / R, -y / R, 0.12, 1.1, { x: 0, y: 0 }); this.sx = v.x; this.sy = v.y }
     // A thumb that goes left and right wanders up and down: only a clear pull means a ladder or a crouch.
@@ -354,6 +357,8 @@ export class Touch {
   /** Adds what the thumbs say to a player's step. */
   read(m: Mix) {
     const acts = this.d.inputs.actions, held = this.has('stick')
+    for (const f of this.fingers.values()) f.steps++
+    if (!this.low) for (const b of this.buttons) if (b.on && b.a.brief) { const f = this.fingers.get(b.finger); if (f?.b === b) f.holds = true; else this.let(b) }
     for (let i = 0; i < acts.length; i++) {
       const a = acts[i]; if (this.on.is(a.name)) m.press(i)
       if (a.touch !== 'stick' || !held) continue
@@ -368,8 +373,8 @@ export class Touch {
     if (!on && !this.filming) return
     const now = performance.now(), wants = `${d.inputs.settings.touchSize}${d.inputs.settings.lefty}${d.g.render.rigs.length}${p?.view}${!!p && d.inputs.sideways(p)}${!!d.touchers[1]}`; if (wants !== this.had) { this.had = wants; this.place() }
     if ((this.wait -= 1) <= 0) { this.wait = 12; const c = p?.entity as any, was = [...this.idle].join(); this.idle = c ? idleOf(d.g, p!, c) : this.idle; if ([...this.idle].join() !== was) { this.build(!this.early); this.early = false } else if (c && d.g.time > 1) this.early = false }
-    // The button for using things is there while there is something to use; its place stays free.
-    const hand = this.buttons.find((b) => b.a.name === 'interact'); if (hand && p) { const none = p.camera?.mode === 'first' && !this.offered && !p.input._asked.has('interact') && hand.look.show === undefined; if (none !== !!hand.none) { hand.none = none; hand.el.classList.toggle('ui-off', none); d.g.emit('controls') } }
+    // The button for using things is there while there is something to use; its place stays free. At the wheel it is the way out.
+    const hand = this.buttons.find((b) => b.a.name === 'interact'); if (hand && p) { const none = (p.camera?.mode === 'first' || !!hand.a.shy && !(p.entity as any)?.controls) && !this.offered && !p.input._asked.has('interact') && hand.look.show === undefined; if (none !== !!hand.none) { hand.none = none; hand.el.classList.toggle('ui-off', none); d.g.emit('controls') } }
     const use = this.offered && this.buttons.find((b) => b.a.name === this.offered); if (use && this.got) { const k = this.got(), s = k.toFixed(2); if (use.el.dataset.k !== s) { use.el.dataset.k = s; use.el.style.setProperty('--k', s); use.el.classList.toggle('ui-part', k > 0.01) } }
     // Where it was pulled to still counts on the step on which it is let go.
     { const s = d.seat(p!); if (s.pull && !s.go && ![...this.fingers.values()].some((f) => f.role === 'mark' || f.b && s.pulls.has(f.b.a.name)) && ![...s.pulls.keys()].some((n) => this.on.is(n))) s.pull = undefined }

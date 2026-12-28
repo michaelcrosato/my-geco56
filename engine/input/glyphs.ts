@@ -137,7 +137,7 @@ export function help(d: Devices, p: Player): HelpRow[] {
   } else if (usesLook && (turns || (aimed && d.view.aims(p))) && (kind !== 'keyboard' || keys === 'keys')) add('look', turns ? t`Look` /* what the mouse or the right stick does: turns the view */ : t`Aim` /* what the mouse or the right stick does */, lefty ? t`Drag on the left side` : t`Drag on the right side`)
   for (const a of actions) {
     // What the stick does by itself is not worth a line.
-    if (touch && (!a.touch || (drives && a.touch === 'stick' && (a.name === 'gas' || a.name === 'brake')))) continue
+    if (kind === 'gamepad' && !a.pads.length || touch && (!a.touch || (drives && a.touch === 'stick' && (a.name === 'gas' || a.name === 'brake')))) continue
     add(a.name, a.label, a.touch === 'stick' && usesMove ? t`Push the stick all the way` : undefined)
   }
   add('pause', t`Pause` /* what the key does: the game stands still */); return rows

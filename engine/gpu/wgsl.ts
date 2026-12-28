@@ -10,13 +10,16 @@ export type Uniform = { value: any; as?: 'cube' | 'block' | 'layers' | 'depth'; 
 /** Those kinds in WGSL. */
 export const KINDS = { cube: 'texture_cube<f32>', block: 'texture_3d<f32>', layers: 'texture_2d_array<f32>', depth: 'texture_depth_2d' }
 export type Uniforms = Record<string, Uniform>
+/** Those that stand in a block, in its order: see Block.of(). */
+export type Values = (Uniform | undefined)[]
 
 /** The library: each part, and the switches it asks for. */
 const PARTS = new Map<string, { code: string; asks: string[] }>()
+/** What everything() has said, until another part comes. */ const whole = new Map<string, string>()
 /** Adds a part to the library that shaders can #include. A part may include others; each is taken once. */
 export function part(name: string, code: string) {
-  PARTS.set(name, { code, asks: [...new Set([...code.matchAll(/^\s*#(?:if|elif)\s+(.*)$/gm)].flatMap((m) => m[1].match(/[A-Za-z_]\w*/g) ?? []).concat([...code.matchAll(/\$([A-Z]\w*)/g)].map((m) => m[1])))] })
-  made.clear(); known.clear()
+  whole.clear(); PARTS.set(name, { code, asks: [...new Set([...code.matchAll(/^\s*#(?:if|elif)\s+(.*)$/gm)].flatMap((m) => m[1].match(/[A-Za-z_]\w*/g) ?? []).concat([...code.matchAll(/\$([A-Z]\w*)/g)].map((m) => m[1])))] })
+  made.clear(); known.clear(); finished.clear()
 }
 
 /** The value of a condition: names of flags, numbers, ! && || ( ) and comparisons. */
@@ -31,7 +34,7 @@ function truth(text: string, flags: Flags, where: string): number {
 function settle(code: string, flags: Flags, where: string, wants: string[]): string {
   const out: string[] = [], on: { now: boolean; done: boolean }[] = []; let now = true
   for (const line of code.split('\n')) {
-    const m = /^\s*#(\w+)\s*(.*?)\s*(?:\/\/.*)?$/.exec(line)
+    const m = line.includes('#') ? /^\s*#(\w+)\s*(.*?)\s*(?:\/\/.*)?$/.exec(line) : null
     if (!m) { if (now) out.push(line.includes('$') ? line.replace(/\$([A-Z]\w*)/g, (_, k) => k in flags ? String(flags[k]) : fail(`${where}: $${k} has no value.`, `Give it in flags: { ${k}: 1 }.`)) : line); continue }
     const [, k, rest] = m, top = on[on.length - 1], live = on.slice(0, -1).every((x) => x.now)
     if (k === 'if') { const v = now && !!truth(rest, flags, where); on.push({ now: v, done: v }) }
@@ -77,11 +80,16 @@ export function powers(text: string): string {
     const from = m.index + 4; let deep = 0; for (let i = from; i < text.length; i++) { const c = text[i]; if (c === '(' || c === '[') deep++; else if (c === ')' || c === ']') { if (!deep--) break } else if (c === ',' && !deep) { text = `${text.slice(0, from)}abs(${text.slice(from, i)})${text.slice(i)}`; break } }
   } return text
 }
+/** What finish() has given, by lines and switches: many materials ask for the same, and most of a scene's have been in the one before it. */ const finished = new Map<string, Map<string, string>>()
 /**
  * The finished text of a shader, with nothing in it that is never reached from where the card begins. The browser reads every shader anew at every start of a game, one after the other and longer
  * than one would think; and shaders that differ only in what they do not use become the same.
  */
 export function finish(code: string, flags: Flags, where: string): string {
+  let key = '', of = finished.get(code); for (const k in flags) key += `${k}=${flags[k]};`; let t = of?.get(key); if (t !== undefined) return t
+  if (!of) { if (finished.size > 200) finished.clear(); finished.set(code, of = new Map()) } of.set(key, t = put(code, flags, where)); return t
+}
+function put(code: string, flags: Flags, where: string): string {
   const wants: string[] = [], own = takeApart(settle(code, flags, where, wants)), all: Piece[] = [], by = new Map<string, Piece[]>(); visit(wants, flags, where, (r) => { all.push(...r.pieces) }); all.push(...own)
   for (const p of all) if (p.name) { const l = by.get(p.name); if (l) l.push(p); else by.set(p.name, [p]) }
   const reached = new Set<Piece>(), next = all.filter((p) => p.start || !p.name); for (let p; (p = next.pop());) { if (reached.has(p)) continue; reached.add(p); for (const w of p.words) { const l = by.get(w); if (l) for (const q of l) if (!reached.has(q)) next.push(q) } }
@@ -89,8 +97,9 @@ export function finish(code: string, flags: Flags, where: string): string {
 }
 
 /** A shader's text together with every part it includes, whatever the switches say: for finding out which names it uses. */
-export function everything(code: string, seen = new Set<string>()): string {
-  let all = code; for (const m of code.matchAll(/^\s*#include\s+(.*?)\s*(?:\/\/.*)?$/gm)) for (const n of m[1].split(/[\s,]+/)) if (n && !seen.has(n)) { seen.add(n); all += '\n' + everything(PARTS.get(n)?.code ?? '', seen) } return all
+export function everything(code: string, seen?: Set<string>): string {
+  if (!seen) { let x = whole.get(code); if (!x) { if (whole.size > 400) whole.clear(); whole.set(code, x = everything(code, new Set())) } return x }
+  let all = code; if (code.includes('#include')) for (const m of code.matchAll(/^\s*#include\s+(.*?)\s*(?:\/\/.*)?$/gm)) for (const n of m[1].split(/[\s,]+/)) if (n && !seen.has(n)) { seen.add(n); all += '\n' + everything(PARTS.get(n)?.code ?? '', seen) } return all
 }
 
 /** What a text declares outside of its functions: them, its structs and its values. */
@@ -126,7 +135,7 @@ export function apart<T extends { code?: string; defs?: string; vary?: string }>
 // ---- values ----
 export type Kind = 'f32' | 'i32' | 'u32' | 'vec2f' | 'vec3f' | 'vec4f' | 'mat3x3f' | 'mat4x4f'
 export interface Field { name: string; type: Kind; count?: number }
-interface Slot extends Field { at: number; step: number }
+interface Slot extends Field { at: number; step: number; write: Write }
 /** How WGSL lines up each kind of value in a block, in floats: where it may start, how long it is. */
 const SHAPE: Record<Kind, [align: number, floats: number]> = { f32: [1, 1], i32: [1, 1], u32: [1, 1], vec2f: [2, 2], vec3f: [4, 3], vec4f: [4, 4], mat3x3f: [4, 12], mat4x4f: [4, 16] }
 /** What a value is in WGSL, or undefined for a picture. */
@@ -139,24 +148,33 @@ export function kindOf(v: any, name: string, where: string): Omit<Field, 'name'>
   if (Array.isArray(v)) return fail(`${where}: the list "${name}" is empty${v.length ? ' of anything a shader can take' : ''}.`, 'Give it its full length from the start, of numbers, Vector2, Vector3, Vector4, Color or Matrix4, and say in a number of its own how many count.')
   return fail(`${where}: the value "${name}" is of a kind that a shader cannot take.`, 'Use a number, Vector2, Vector3, Vector4, Color, Matrix3, Matrix4, a list of these, or a texture.')
 }
-const number1 = (v: any) => typeof v === 'number' || typeof v === 'boolean', IS: Record<Kind, (v: any) => boolean> = { f32: number1, i32: number1, u32: number1, vec2f: (v) => v.isVector2, vec3f: (v) => v.isVector3 || v.isColor, vec4f: (v) => v.isVector4 || v.isQuaternion, mat3x3f: (v) => v.isMatrix3, mat4x4f: (v) => v.isMatrix4 }
+type Write = (d: Float32Array, whole: Int32Array, a: number, v: any) => boolean
+const count: Write = (_, whole, a, v) => { if (typeof v !== 'number' && typeof v !== 'boolean') return false; whole[a] = +v; return true }
+/** Writes a value of one kind to its place, and says no if it is something else by now. This is done hundreds of times for every picture: each of them meets only one or two kinds of objects, and that is what makes it quick. */
+const WRITE: Record<Kind, Write> = {
+  f32: (d, _, a, v) => { if (typeof v !== 'number' && typeof v !== 'boolean') return false; d[a] = +v; return true }, i32: count, u32: count,
+  vec2f: (d, _, a, v) => { if (!v.isVector2) return false; d[a] = v.x; d[a + 1] = v.y; return true },
+  vec3f: (d, _, a, v) => { if (v.isVector3) { d[a] = v.x; d[a + 1] = v.y; d[a + 2] = v.z } else if (v.isColor) { d[a] = v.r; d[a + 1] = v.g; d[a + 2] = v.b } else return false; return true },
+  vec4f: (d, _, a, v) => { if (!v.isVector4 && !v.isQuaternion) return false; d[a] = v.x; d[a + 1] = v.y; d[a + 2] = v.z; d[a + 3] = v.w; return true },
+  mat3x3f: (d, _, a, v) => { if (!v.isMatrix3) return false; const e = v.elements; for (let i = 0; i < 3; i++) { d[a + i * 4] = e[i * 3]; d[a + i * 4 + 1] = e[i * 3 + 1]; d[a + i * 4 + 2] = e[i * 3 + 2] } return true },
+  mat4x4f: (d, _, a, v) => { if (!v.isMatrix4) return false; const e = v.elements; for (let i = 0; i < 16; i++) d[a + i] = e[i]; return true },
+}
 /** As many bytes as every graphics card takes in one block. */
 const MOST = 65536
 /** Values side by side in memory as WGSL wants them. Lists always hold four numbers per entry: a list of numbers is read with list[i].x. */
 export class Block {
   readonly slots: Slot[] = []; /** Its length in floats. */ readonly size: number; readonly data: Float32Array<ArrayBuffer>; private ints: Int32Array; private last: Float32Array; private fresh = true
   constructor(readonly name: string, fields: Field[], /** Whose they are, for messages. */ readonly where = name) {
-    let at = 0; for (const f of fields) { const [al, n] = SHAPE[f.type], step = f.count ? Math.ceil(n / 4) * 4 : n, a = f.count ? 4 : al; at = Math.ceil(at / a) * a; this.slots.push({ ...f, at, step }); at += f.count ? step * f.count : n }
+    let at = 0; for (const f of fields) { const [al, n] = SHAPE[f.type], step = f.count ? Math.ceil(n / 4) * 4 : n, a = f.count ? 4 : al; at = Math.ceil(at / a) * a; this.slots.push({ name: f.name, type: f.type, count: f.count, at, step, write: WRITE[f.type] }); at += f.count ? step * f.count : n }
     this.size = Math.max(4, Math.ceil(at / 4) * 4); if (this.size * 4 > MOST) fail(`${where}: its values take ${this.size * 4} bytes, and a graphics card takes ${MOST}.`, 'Long lists go into a picture: a THREE.DataTexture of FloatType, read with textureLoad(name, vec2i(i, 0), 0).'); this.data = new Float32Array(this.size); this.ints = new Int32Array(this.data.buffer); this.last = new Float32Array(this.size)
   }
   /** Its struct in WGSL. */
   get wgsl() { return `struct ${this.name} {\n${this.slots.map((s) => `  ${s.name}: ${s.count ? `array<${s.type}, ${s.count}>` : s.type},`).join('\n') || '  none: vec4f,'}\n}` }
   /** Writes one value. */
   put(s: Slot, v: any) {
-    const d = this.data, a = s.at; if (s.count ? v.length === undefined : !IS[s.type](v)) fail(`${this.where}: the value "${s.name}" has become something else, ${typeof v === 'object' ? `a ${v.constructor?.name}` : JSON.stringify(v)}.`, `Give it only what it was when the shader was made (${s.count ? 'a list' : s.type}), or change it where it is: value.set(…).`)
+    const d = this.data, a = s.at; if (s.count ? v.length === undefined : !s.write(d, this.ints, a, v)) fail(`${this.where}: the value "${s.name}" has become something else, ${typeof v === 'object' ? `a ${v.constructor?.name}` : JSON.stringify(v)}.`, `Give it only what it was when the shader was made (${s.count ? 'a list' : s.type}), or change it where it is: value.set(…).`)
     if (s.count && v.length > s.count * (v instanceof Float32Array ? 4 : 1)) warn(`${this.where}: the list "${s.name}" has grown since the shader was made, and what is beyond its first ${s.count} is not seen.`, 'Give it its full length from the start, and say in a number of its own how many count.')
     if (s.count) { if (v instanceof Float32Array) d.set(v.length > s.count * 4 ? v.subarray(0, s.count * 4) : v, a); else for (let i = 0, n = Math.min(s.count, v.length); i < n; i++) { const x = v[i]; if (typeof x === 'number') d[a + i * s.step] = x; else this.one(x, a + i * s.step) } }
-    else if (s.type === 'i32' || s.type === 'u32') this.ints[a] = +v; else if (typeof v === 'number') d[a] = v; else this.one(v, a)
   }
   private one(v: any, a: number) {
     const d = this.data, e = v.elements
@@ -165,6 +183,11 @@ export class Block {
   }
   /** Writes all of them and says whether anything is different from the last time. */
   fill(from: Uniforms) { for (const s of this.slots) { const v = from[s.name]?.value; if (v !== null && v !== undefined) this.put(s, v) } return this.changed() }
+  /** Where its values are, in its own order. Who writes them for every picture, and knows that nobody exchanges them, looks for them only once. */
+  of(from: Uniforms): Values { return this.slots.map((s) => from[s.name]) }
+  /** Like fill(), with what of() gave. */
+  write(from: Values) { const { slots } = this; for (let i = 0; i < slots.length; i++) { const v = from[i]?.value; if (v !== null && v !== undefined) this.put(slots[i], v) } return this.changed() }
+  /** The buffer they were written to is gone: the next ones are different, whatever they are. */ anew() { this.fresh = true }
   changed() { const a = this.data, b = this.last; let same = !this.fresh; for (let i = 0; same && i < a.length; i++) if (a[i] !== b[i]) same = false; if (!same) { b.set(a); this.fresh = false } return !same }
 }
 

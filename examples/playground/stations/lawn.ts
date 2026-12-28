@@ -9,7 +9,7 @@ const RIGHT = -Math.PI / 2, LEFT = Math.PI / 2, BACK = Math.PI
 
 export const lawn: Station[] = [
   station({ id: 'ring', at: [0, 0], from: [0, -9], post: [-3.6, -8], sign: 'The lawn', moves: ['go', 'roll', 'jump', 'dash', 'skid', 'air_jump', 'breath'],
-    say: 'A little push and you tiptoe, a full one and you run. Hold [sprint] and throw yourself round.', show: 'creep 1.2, walk 0.8, run 0.7, sprint 0.8, back+sprint 0.9, left+sprint 0.6, jump 0.25, until land, roll, run 0.7, stop 0.6' }),
+    say: 'A little push and you tiptoe, a full one and you run. Hold [sprint] and throw yourself round.', show: 'creep 1.2, walk 0.8, run 0.7, sprint 0.8, back+sprint 0.9, left+sprint 0.2, jump 0.25, until land, run 0.45, roll, run 0.5, stop 0.6' }),
 
   station({ id: 'trail', at: [19, -17], face: LEFT, from: [-10, 1.88], post: [-9.4, -0.3], sign: 'The long wall', moves: ['trail'], show: 'sprint 2.6, stop 0.5',
     build(y) {
@@ -30,7 +30,7 @@ export const lawn: Station[] = [
       watch(y, e)
     } }),
 
-  station({ id: 'drops', at: [-18, -3], face: RIGHT, from: [6.4, -3], post: [5.4, -5.6], sign: 'Drops', moves: ['land_roll', 'land_hard', 'fall'], say: 'Five heights to come down from, with the stick and without.', show: 'run 0.2, jump 0.3, until land, jump 0.3, until land, jump 0.4, until land, left+run 0.6, until land, run 0.3, stop 0.7',
+  station({ id: 'drops', at: [-18, -3], face: RIGHT, from: [6.4, -3], post: [5.4, -5.6], sign: 'Drops', moves: ['land_roll', 'land_hard', 'fall'], say: 'Five heights to come down from, with the stick and without.', show: 'run 0.2, jump 0.3, until land, stop 0.1, run 0.14, jump 0.3, until land, stop 0.1, run 0.14, jump 0.4, until land, left+run 0.5, ahead+run 0.7, until land, run 0.3, stop 0.7',
     build(y) {
       // Five blocks round a corner, each a jump higher than the last: .7, 1.4, 2.7, 3.8 and the tower in the middle.
       const at = [[3, -3], [0, -3], [-3, -1.5], [-1.5, 3], [0, 0]] as const, size = [[3, 3], [3, 3], [3, 6], [6, 3], [3, 3]] as const
@@ -40,7 +40,7 @@ export const lawn: Station[] = [
       say(0, 4.5 + off, -3, RIGHT); say(1, 0, -4.5 - off, 0); say(2, -3, -4.5 - off, 0); say(2, -4.5 - off, -1.5, LEFT); say(3, -1.5, 4.5 + off, BACK); say(3, -4.5 - off, 3, LEFT); say(4, 1.5 + off, 0, RIGHT)
     } }),
 
-  station({ id: 'beams', at: [35, -9], from: [0, -5], post: [2.3, -3.8], sign: 'Low beams', moves: ['crouch', 'slide'], say: 'Red pushes back: get under it. [crouch] ducks, and slides if you run.', show: 'sprint 0.45, crouch 0.6, wait 0.5, stop 0.5',
+  station({ id: 'beams', at: [35, -9], from: [0, -5], post: [2.3, -3.8], sign: 'Low beams', moves: ['crouch', 'slide'], say: 'Red pushes back: get under it. [crouch] ducks, and slides if you run.', show: 'sprint 0.45, crouch 0.6, wait 0.2, stop 0.8',
     build(y) {
       // Beams across the track: two to duck under, one to slide under. They push back, so they are red.
       for (const [z, h] of [[-0.3, SIZE.duck], [0.9, SIZE.duck], [2.3, SIZE.low]] as const) { for (const s of [-1, 1]) y.block('oak', [s * 1.75, (h + 0.42) / 2, z], [0.2, h + 0.42, 0.2]); y.block('push', [0, h + 0.13, z], [3.3, 0.26, 0.26], { round: 0.1 }) }
@@ -52,14 +52,14 @@ export const lawn: Station[] = [
   station({ id: 'stairs', at: [16.5, -9], face: LEFT, from: [-6.2, 0.5], post: [-5.6, 2.9], sign: 'Stairs', moves: ['go'], say: 'Up at any speed: no step is missed.', show: 'walk 1.2, run 1.3, stop 0.4', build: stairs }),
   station({ id: 'slopes', at: [16.5, -9], face: RIGHT, from: [6.4, 0.5], post: [6.6, 3.3], sign: 'Slopes', moves: ['go'], say: 'Three ramps, each steeper than the last. Lean into them.', show: 'walk 1.2, run 1.3, stop 0.4' }),
 
-  station({ id: 'hill', at: [-29, 23], face: RIGHT, from: [14, 1.4], sign: 'The hill', moves: ['hill_slide'], say: 'Up the steps, then run at the chute.', show: 'run 2.55, right+run 0.35, right+sprint 2.2, stop 0.8',
+  station({ id: 'hill', at: [-29, 23], face: RIGHT, from: [14, 1.4], sign: 'The hill', moves: ['hill_slide'], say: 'Up the steps, then run at the chute.', show: 'run 2.88, right+run 0.35, right+sprint 2.2, stop 0.47',
     build(y) {
       const [x0, x1] = HILL.stairs.map((x) => x + 29), n = Math.round(HILL.top / SIZE.stair), tread = (x0 - x1) / n, z = 1.4, rise = HILL.top / n
       for (let i = 0; i < n; i++) y.block('stone', [x0 - (i + 0.5) * tread, (i + 1) * rise - 0.25, z], [tread + 0.04, 0.5, 2.6], { round: 0.012 })
       // A low wall on both sides, which climbs with them.
       const long = Math.hypot(x0 - x1, HILL.top), up = Math.atan2(HILL.top, x0 - x1); for (const s of [-1, 1]) y.block('rubble', [(x0 + x1) / 2, HILL.top / 2 - 0.05, z + s * 1.53], [0.46, 0.9, long + 0.3], { turn: RIGHT, tip: -up }).block('stone', [(x0 + x1) / 2 - Math.sin(up) * 0.46, HILL.top / 2 + 0.41, z + s * 1.53], [0.6, 0.12, long + 0.5], { turn: RIGHT, tip: -up, round: 0.03 })
       y.block('oak', [0, HILL.top + 0.06, SLIDE.from + 1.6 - 23], [SLIDE.wide + 0.3, 0.18, 3.3]) // where the chute begins
-      y.g.camera.hint({ at: y.to(0, 2, -11), size: [6, 9, 11], pitch: 0.52, distance: 5.8 }) // down the chute it looks after him
+      y.g.camera.hint({ at: y.to(0, 2, -9), size: [6, 9, 15], pitch: 0.65, distance: 5.6 }) // rise before the crest so the slope stays below the camera
     } }),
   station({ id: 'lip', at: [-29, 8.5], face: BACK, from: [0, 11.6], post: [-2.4, 10.6], sign: 'The lip', moves: ['hill_slide'], bell: [0, 3.7, -3.9], say: 'Come down fast and jump off the lip. High enough for the bell?', show: 'sprint 1.6, jump 0.3, until land, run 0.4, stop 0.8',
     build(y) {

@@ -29,8 +29,16 @@
    "carry",
    "throw"
   ],
+  ".use": [
+   "sit",
+   "sit_idle",
+   "stand_up"
+  ],
   "dash": [
    "dodge"
+  ],
+  "pour": [
+   "water"
   ]
  }
 }

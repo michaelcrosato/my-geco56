@@ -36,6 +36,7 @@ export interface Pilot {
   /** Goes through every menu once with mouse or finger and presses everything. bad: what broke (error), does nothing or cannot be pressed. */ menus(o?: { /** Of real time at most. Default 60. */ seconds?: number; /** How many of a long list are tried. */ cards?: number }): Promise<{ pressed: number; screens: string[]; starts: number; left: string[]; bad: { text: string; error: boolean }[] }>
   /** Moves the camera for the next pictures; view() gives it back. */ view(from?: any, at?: any, fov?: number): void
   shot(label?: string): Promise<void>
+  /** Films the hero, or `of`, as the player sees them: for so many seconds a picture every 3 steps, cut out round them, with the time, the move and the speed. The stick and the buttons stay as they are meanwhile. tall: how many of their heights a picture shows, 2.2 without a word. */ film(seconds?: number, label?: string, o?: { every?: number; tall?: number; of?: any }): Promise<void>
   /** Saves the picture without the display as assets/<name>.jpg of the game, for level cards: image: 'name'. */ picture(name: string, o?: { size?: [number, number] }): Promise<void>
   /** Puts all on the display that may stand there at once, or what you name, over what is there. It stays: do it last. */ crowd(...kinds: ('goal' | 'timer' | 'boss' | 'hint' | 'toast' | 'say' | 'prompt' | 'popup')[]): Promise<boolean>
   /** What lies on what, on the display, under the thumbs and among your own HTML, and letters that are cut. Empty when all is well. */ overlaps(): string[]
