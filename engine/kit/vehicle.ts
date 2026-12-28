@@ -196,7 +196,7 @@ export const seatOf = (e: Entity): Seat | undefined => { const s = e.parent as S
 export function letGo(s: Seat) { if (s.g.entities.includes(s.rider!)) s.leave(); else { s.rider = undefined; if (s.player) s.control(false) } }
 /** Something to drive, ride, sail or fly. */
 export class Vehicle extends Entity {
-  readonly kind: VehicleKind
+  readonly kind: VehicleKind; override readonly _says = ['enter', 'exit']
   /** The numbers it drives by. Change them at any time. */
   readonly tune: Tuning
   /** What it was last told to do. Set it with drive(). */
@@ -340,6 +340,8 @@ export class Vehicle extends Entity {
   get slip() { axes(this.quat); const f = this.vel.dot(F), r = this.vel.dot(R); return Math.hypot(f, r) < 1.5 ? 0 : Math.atan2(r, Math.abs(f)) }
   /** Tells it what to do until told otherwise. Computer drivers and tests use this; players do it through their input. */
   drive(o: DriveOptions) { check(o, 'DriveOptions', 'vehicle.drive'); this.parked = false; const c = this.controls; for (const k in o) if ((o as any)[k] !== undefined) (c as any)[k] = typeof (c as any)[k] === 'boolean' ? !!(o as any)[k] : clamp((o as any)[k], -1, 1); this.skip = 0; return this }
+  /** Holds it with the brake until it is told to drive again: v.drive({ brake: 1 }) would go backwards in the end. */
+  halt() { Object.assign(this.controls, { gas: 0, brake: 1, steer: 0, drift: false, boost: false }); this.parked = true; this.skip = 0; return this }
   /** A burst of speed: seconds long, power is the extra speed (0.3 is 30 % more). */
   boost(seconds = 1, power = this.tune.boost) {
     if (this.boostT <= 0) { axes(this.quat); const f = this.vel.dot(F), kick = Math.min(this.tune.speed * 0.16, Math.max(0, this.tune.speed * (1 + power) - f)); if (f > -1) this.vel.addScaledVector(F, kick) }
@@ -395,7 +397,7 @@ export class Vehicle extends Entity {
   /** @internal somebody gets in or out just now */ _boards?: Boarding; /** He got in by the door, and gets out by it. */ private byDoor = false
   /** Has somebody get in by the door: he goes there, opens it, sits down and shuts it, in a second and a half. Whoever sat there leaves; pull is called when he is dragged out. car.enter(who) puts him in at once. Can be awaited: true when he sits. */
   board(who: Entity, pull?: () => void): Promise<boolean> {
-    if (this._boards || seatOf(who) === (this as Seat)) return Promise.resolve(false); seatOf(who)?.leave(); if (this.rider && !pull) this.leave(); this.drive({ brake: 1 }); this.byDoor = true; this._boards = new Boarding(this, who, false, pull ?? undefined); return this._boards.done
+    if (this._boards || seatOf(who) === (this as Seat)) return Promise.resolve(false); seatOf(who)?.leave(); if (this.rider && !pull) this.leave(); this.halt(); this.byDoor = true; this._boards = new Boarding(this, who, false, pull ?? undefined); return this._boards.done
   }
   /** Has them get out by the door. car.leave() puts them beside it at once. */
   alight(): Promise<boolean> { const who = this.rider; if (!who || this._boards) return Promise.resolve(false); this.leave(); who.pos.copy(this.local(this.rig.seat.position.x, 0, this.rig.seat.position.z)); who._snap(); this._boards = new Boarding(this, who, true); (who as any)._move = (dt: number) => (who as any).anim?.advance?.(dt, 0); who.body?.rb.setEnabled(false); return this._boards.done }

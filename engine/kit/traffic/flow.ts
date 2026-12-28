@@ -51,9 +51,9 @@ export class Flow {
     let sum = 0; const w = (l: Lane) => { const T = l.turn; if (!T) return 1; const { into } = T, fits = Flow.fits(car.frame, into) ? 1 : 1e-4; return (T.way === 0 ? 5 : T.way === 2 ? 0.02 : T.way === this.net.side ? 2.4 : 1.5 /* rather not across the others */) * fits * Math.max(0.02, 1 - taken(into) / into.len) ** 2 }
     for (const l of lane.on) sum += w(l); let k = this.rng.next() * sum; for (const l of lane.on) if ((k -= w(l)) <= 0) { car.next = l; return } car.next = lane.on[lane.on.length - 1]
   }
-  /** Something is in the way there, in this step. x, z: its middle; r: half its width; vx, vz its speed. half: half its length, if it is longer than wide along the lane. */
-  block(who: unknown, x: number, y: number, z: number, r: number, vx: number, vz: number, half = r) {
-    for (const l of this.net.near(x, z, r + 2)) { const n = l.path.near(x, z), o = l.path.at(n.s, p); if (Math.abs(n.side) > r + 1.5 || Math.abs(o.y - y) > 2.2 || (n.s <= 0 || n.s >= l.len) && Math.abs((x - o.x) * o.dx + (z - o.z) * o.dz) > half) continue; this.stop(l, { s: n.s, side: n.side, half, wide: r, v: vx * o.dx + vz * o.dz, who }) }
+  /** Something is in the way there, in this step. x, z: its middle; wide: half its width; vx, vz its speed. long, yaw: half its length and the way it looks, if it is no round thing. */
+  block(who: unknown, x: number, y: number, z: number, wide: number, vx: number, vz: number, long = wide, yaw = NaN) {
+    for (const l of this.net.near(x, z, Math.max(wide, long) + 2)) { const n = l.path.near(x, z), o = l.path.at(n.s, p), k = long === wide ? 1 : Math.abs(Math.sin(yaw) * o.dx + Math.cos(yaw) * o.dz), m = Math.sqrt(Math.max(0, 1 - k * k)), half = k * long + m * wide, r = k * wide + m * long; if (Math.abs(n.side) > r + 1.5 || Math.abs(o.y - y) > 2.2 || (n.s <= 0 || n.s >= l.len) && Math.abs((x - o.x) * o.dx + (z - o.z) * o.dz) > half) continue; this.stop(l, { s: n.s, side: n.side, half, wide: r, v: vx * o.dx + vz * o.dz, who }) }
   }
   private stop(l: Lane, s: Stop) { if (!l.stops.length) this.touched.push(l); l.stops.push(s) }
   /** A siren comes: whoever drives there keeps to the kerb and lets it pass. */

@@ -28,7 +28,11 @@ export class Person {
 const p = here()
 export class Folk {
   readonly people: Person[] = []; time = 0; private tick = 0; readonly news: Word[] = []; private on = new Map<Walk, Person[]>(); private readonly empty: Person[] = []
+  /** Others who are on these ways and none of ours, in this step: a hero, a guard. */ readonly guests: { walk: Walk; s: number; side: number; v: number; dir: 1 | -1; mood: Mood; lead?: undefined }[] = []
+  private readonly lists: (Person | Folk['guests'][number])[][] = [[], this.guests]
   constructor(readonly net: Net, readonly rng: Rng) {}
+  /** Somebody else walks or stands there: people make room for him. */
+  pass(x: number, y: number, z: number, vx: number, vz: number) { for (const walk of this.net.paths(x, z, 2)) { const n = walk.path.near(x, z), q = walk.path.at(n.s, p), v = vx * q.dx + vz * q.dz; if (Math.abs(n.side) < walk.half + 0.4 && n.s > 0 && n.s < walk.len && Math.abs(q.y - y) < 1.4) this.guests.push({ walk, s: n.s, side: n.side, v: Math.abs(v), dir: v < 0 ? -1 : 1, mood: Math.abs(v) > 0.3 ? 'walk' : 'wait' }) } }
   /** Who is on a walk. */ private there(w: Walk) { return this.on.get(w) ?? this.empty }
   private enter(who: Person, w: Walk) { let l = this.on.get(w); if (!l) this.on.set(w, l = []); l.push(who); who.walk = w }
   private leave(who: Person) { const l = this.on.get(who.walk), i = l ? l.indexOf(who) : -1; if (i >= 0) l!.splice(i, 1) }
@@ -51,7 +55,7 @@ export class Folk {
       case 'leap': if (who.t < 0.5) { who.ox += who.vx * dt; who.oz += who.vz * dt } else if (who.t > who.long) { this.turn(who, 'angry', 1.6 + (who.id % 5) * 0.3); if (who.fear > 0) this.turn(who, 'walk'); else this.news.push({ what: 'call', who, by: who.by }) } break
       case 'down': { // thrown, then sliding, then still
         who.ox += who.vx * dt; who.oz += who.vz * dt; if (who.oy > 0 || who.vy > 0) { who.vy -= 18 * dt; who.oy = Math.max(0, who.oy + who.vy * dt) } else { const k = Math.exp(-3.4 * dt); who.vx *= k; who.vz *= k; who.vy = 0 } if (who.t > who.long) this.turn(who, 'rise', 1.3); break }
-      case 'rise': if (who.t > who.long) { this.turn(who, 'walk'); who.fear = Math.max(who.fear, 5) } break
+      case 'rise': if (who.t > who.long) { if (who.nerve < 0.95 && who.by && who.fear <= 0) { this.turn(who, 'angry', 3); this.news.push({ what: 'call', who, by: who.by }) } else { this.turn(who, 'walk'); who.fear = Math.max(who.fear, 5) } } break // the brave ones say what they think, the others run
       case 'dead': who.vx *= 0.94; who.vz *= 0.94; who.ox += who.vx * dt; who.oz += who.vz * dt; who.oy = Math.max(0, who.oy - 4 * dt); break
       case 'cower': if (who.t > who.long) { this.turn(who, 'walk'); who.fear = Math.max(who.fear, 4) } break
       default: who.v = 0; if (who.t > who.long || who.fear > 0) { this.turn(who, 'walk'); who.aside = this.lane(who.walk, this.rng.next()) }
@@ -96,7 +100,7 @@ export class Folk {
   private meet(who: Person) { for (const o of this.there(who.walk)) if (o !== who && !o.lead && !who.lead && o.mood === 'walk' && o.fear <= 0 && Math.abs(o.s - who.s) < 2.2 && Math.abs(o.s - who.s) > 0.7 && !this.people.some((q) => q.lead === o || q.lead === who)) { const long = 9 + this.rng.next() * 16; for (const [a, b] of [[who, o], [o, who]]) { this.turn(a, 'chat', long); a.ex = b.x; a.ez = b.z } return } }
   /** Makes room for whoever comes the other way, and does not walk into whoever is slower. */
   private part(who: Person, w: Walk): number {
-    let want = who.pace; for (const o of this.there(w)) { if (o === who || o.lead === who || who.lead === o) continue; const ahead = (o.s - who.s) * who.dir; if (ahead < 0 || ahead > 2.6 || Math.abs(o.side - who.side) > 0.62 || o.mood === 'dead') continue
+    let want = who.pace; this.lists[0] = this.there(w); for (const l of this.lists) for (const o of l) { if (o === who || o.walk !== w || o.lead === who || who.lead === o) continue; const ahead = (o.s - who.s) * who.dir; if (ahead < 0 || ahead > 2.6 || Math.abs(o.side - who.side) > 0.62 || o.mood === 'dead') continue
       const meets = o.dir !== who.dir && o.mood === 'walk', lo = w.over ? -w.half : Math.min(w.wall * -0.35, w.wall * (w.half - 0.3)), hi = w.over ? w.half : Math.max(w.wall * -0.35, w.wall * (w.half - 0.3)), to = meets ? who.side + who.dir * 0.65 : who.side + (o.side > who.side ? -0.75 : 0.75), other = who.side - (to - who.side); who.aside = to >= lo && to <= hi ? to : clamp(other, lo, hi); if (!meets && ahead < 1.3) want = Math.min(want, Math.max(0.35, o.v * 0.9)) } return want
   }
   /** At the end of a walk: which one next? */
@@ -126,6 +130,15 @@ export class Folk {
   }
   /** It was run into. */
   strike(who: Person, h: Threat) { who.lead = undefined; const k = Math.min(9, h.speed * 0.62); who.vx = h.vx / h.speed * k; who.vz = h.vz / h.speed * k; who.vy = Math.min(5, 1 + h.speed * 0.16); who.oy = Math.max(who.oy, 0.02); who.v = 0; who.yaw = Math.atan2(-h.vx, -h.vz); who.by = h.who; who.fx = h.x; who.fz = h.z; who.safe = 1.2; this.turn(who, 'down', 2.6 + Math.min(3, h.speed * 0.12)); this.news.push({ what: 'struck', who, by: h.who, speed: h.speed }) }
+  /** It is thrown down, so fast. */
+  throws(who: Person, vx: number, vz: number) { who.lead = undefined; who.vx = vx; who.vz = vz; who.vy = 1.6; who.oy = Math.max(who.oy, 0.25); who.v = 0; who.safe = 1; this.turn(who, 'down', 2.1 + (who.id % 3) * 0.3) }
+  /** It does not get up again. */
+  fell(who: Person, vx: number, vz: number) { who.lead = undefined; who.vx = vx; who.vz = vz; who.v = 0; this.turn(who, 'dead') }
+  /** Puts somebody at a place beside the ways: from there it goes to the nearest one. Nothing where nobody walks. */
+  land(who: Person, x: number, y: number, z: number, yaw: number): Person | undefined {
+    let w: Walk | undefined, best = Infinity, s = 0; for (const o of this.net.paths(x, z, 14)) { if (o.over) continue; const n = o.path.near(x, z), q = o.path.at(n.s, p), d = Math.hypot(q.x - x, q.z - z); if (d < best) { best = d; w = o; s = n.s } } if (!w) return
+    this.put(who, w, clamp(s, 0.1, w.len - 0.1), this.rng.chance(0.5) ? 1 : -1); w.path.at(who.s, p, who.side); who.ox = x - p.x; who.oz = z - p.z; who.oy = 0; who.v = 0; who.x = who.x0 = x; who.y = who.y0 = y; who.z = who.z0 = z; who.yaw = who.yaw0 = yaw; return who
+  }
   /** Something frightening at a place: whoever is within r runs, whoever is a little further away looks. */
   scare(x: number, z: number, r: number, by?: unknown) {
     for (const who of this.people) { const dx = who.x - x, dz = who.z - z, d = Math.sqrt(dx * dx + dz * dz); if (d > r * 2 || who.mood === 'dead' || who.mood === 'down' || who.mood === 'leap') continue
