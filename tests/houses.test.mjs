@@ -24,7 +24,7 @@ function shape(H) {
 /** Rooms of a level into which somebody sees who looks straight down. */
 function open(l, T) {
   const down = (x, z) => { let best = -Infinity; for (let k = 0; k < T.length; k += 3) { const [A, B, C] = [T[k], T[k + 1], T[k + 2]]; if (x < Math.min(A[0], B[0], C[0]) || x > Math.max(A[0], B[0], C[0]) || z < Math.min(A[2], B[2], C[2]) || z > Math.max(A[2], B[2], C[2])) continue; const d = (B[0] - A[0]) * (C[2] - A[2]) - (C[0] - A[0]) * (B[2] - A[2]); if (d > -1e-9) continue; const u = ((x - A[0]) * (C[2] - A[2]) - (C[0] - A[0]) * (z - A[2])) / d, v = ((B[0] - A[0]) * (z - A[2]) - (x - A[0]) * (B[2] - A[2])) / d; if (u > -1e-6 && v > -1e-6 && u + v < 1 + 1e-6) best = Math.max(best, A[1] + u * (B[1] - A[1]) + v * (C[1] - A[1])) } return best }
-  return l.cells.filter((c) => c.room && [[0.03, 0.05], [-0.41, 0.37]].some(([a, b]) => down(c.pos.x + a * l.cell, c.pos.z + b * l.cell) < l.origin.y + c.floor * l.shell.rise + l.tallOf(c.room) - 0.4)).length
+  return l.cells.filter((c) => c.room && !c.room.outside && [[0.03, 0.05], [-0.41, 0.37]].some(([a, b]) => down(c.pos.x + a * l.cell, c.pos.z + b * l.cell) < l.origin.y + c.floor * l.shell.rise + l.tallOf(c.room) - 0.4)).length
 }
 
 test('every style closes over every plan: nobody looks into a room from above, and every face is lit from the side one sees', async () => {
@@ -36,6 +36,11 @@ test('only what somebody can see from outside has a face, and nothing of it stay
   const g = await land(), kids = () => g.scene.children.length, solid = () => g.physics.world.colliders.len(), was = [kids(), solid(), g.entities.length], face = (o, map = HUT) => { const l = g.make(map, o), f = !!l.front; l.remove(); return f }
   assert.deepEqual([face({}), face({ outside: false }), face({ at: [0, -30, 0] }), face({ at: [0, 40, 0] }), face({ at: [0, 40, 0], outside: true }), face({ ceiling: false }), face({ style: 'village' })], [true, false, false, false, true, false, false])
   assert.deepEqual([kids(), solid(), g.entities.length], was)
+})
+test('houses of a village that one can enter have faces of their own, each another one', async () => {
+  const g = await land(), l = g.make([['..............', '.##=##..##=##.', '.#...#..#...#.', '.=...=..=.^.=.', '.#...#..#.^.#.', '.##+##..##+##.', '..............'], ['              ', '        ##=## ', '        #...# ', '        =...= ', '        #...# ', '        ##=## ', '              ']], { style: 'village', around: false }), H = l.front, { T, wrong } = shape(H)
+  assert.equal(l.homes.length, 2); assert.notDeepEqual(l.homes[0].look.main, l.homes[1].look.main); assert.equal(wrong, 0); assert.equal(open(l, T), 0, 'stairs lie under the roof too'); assert.ok(H.stills.calls < 26); l.remove()
+  const bare = g.make(['.....', '.###.', '.#.#.', '.#+#.', '.....'], { style: 'village', around: false, outside: false }); assert.equal(bare.front, undefined); bare.remove()
 })
 test('one word changes a house, and a wrong one is told the right ones', async () => {
   const g = await land(), look = (outside, o = {}) => { const l = g.make(HUT, { outside, ...o }), k = l.front.look; l.remove(); return k }

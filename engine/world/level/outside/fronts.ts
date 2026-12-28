@@ -93,7 +93,7 @@ export function trimmed(H: Outside, r: Front) {
     else if (K.corner === 'quoins') { const n = Math.max(1, Math.round((y1 - y0) / step)), h = (y1 - y0) / n; for (let i = 0; i < n; i++) slab(H, K.stone, r, ...S(-0.028, (i + e) % 2 ? 0.44 : 0.26), y0 + i * h + 0.006, y0 + (i + 1) * h - 0.006, -0.01, 0.028, T) }
     else if (K.corner === 'logs') { const n = Math.floor((y1 - y0) / 0.3); for (let i = 0; i < n; i++) if ((i + e) % 2) { const y = y0 + (i + 0.5) * 0.3, a = place(r, e ? r.len - 0.02 : 0.02, y, -0.02), b = place(r, e ? r.len + 0.3 : -0.3, y, -0.02); stuff.tube(K.main, a, b, 0.14, { ...T, sides: 8 }); stuff.disc({ ...K.main, light: 1.25 }, b, [r.dx * (e ? 1 : -1), 0, r.dz * (e ? 1 : -1)], 0.14, T) } }
   }
-  if (K.beam) framework(H, r, y0, y1); else if (K.rhythm) divided(H, r, y0, y1)
+  if (K.beam && (r.f || r.step || !K.upper)) framework(H, r, y0, y1); else if (K.rhythm) divided(H, r, y0, y1)
 }
 /** Divides a long wall: pillars, buttresses, seams between panels, or ribs. */
 function divided(H: Outside, r: Front, y0: number, y1: number) {

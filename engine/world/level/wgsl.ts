@@ -59,7 +59,7 @@ fn lvFloor(f: f32) -> f32 { return lv.box.w + f * lv.grid.w; }
 /// The plan at a place: metres to the next wall, metres to the next low thing, how high that is, 1 + height of the ceiling (a half under the sky).
 fn lvAt(p: vec2f, f: f32) -> vec4f { let t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + f * lv.grid.y) / vec2f(textureDimensions(planMap)), 0); }
 /// Seen from above: how high things may stand there and how bright they are, before a change and after it.
-fn lvCut(p: vec2f) -> vec4f { let size = vec2f(textureDimensions(planMap)); var t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); if (lv.more.w < -1.5) { t = floor(t) + 0.5; } /* a wall with a face of its own is hollow: it ends upright, not along a slope through which one sees */ return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + size.y - lv.grid.y) / size, 0); }
+fn lvCut(p: vec2f) -> vec4f { let size = vec2f(textureDimensions(planMap)); var t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); if (lv.cut.x > 1.5) { t = floor(t) + 0.5; } /* a wall with a face of its own is hollow: it ends upright, not along a slope through which one sees */ return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + size.y - lv.grid.y) / size, 0); }
 fn lvTall(p: vec2f, f: f32) -> f32 { let a = lvAt(p, f).a; return select(lv.much.w, a - 1.0, a > 1.0); }
 fn lvList(i: i32, row: i32) -> vec4f { let w = i32(textureDimensions(planMap).x); return textureLoad(planMap, vec2i(i % w, row + i / w), 0); }
 /// Lamps in a ceiling shine down, and what is round them makes the pool of light smaller.

@@ -89,6 +89,8 @@ export class Stills {
       }
     }
   }
+  /** Do they throw shadows themselves? What goes with the roof never does. */
+  cast(on: boolean) { for (const d of this.drawn) if (!(d.mesh.material as Material).transparent) d.mesh.castShadow = on && !d.top }
   /** Backs of walls are drawn too, so that what is cut through looks filled. */
   bare() { for (const d of this.drawn) if (!d.top) { const m = d.mesh.material as Material; if (m.side !== 2 && !m.transparent) { const c = m.clone(); c.userData = m.userData; c.side = 2; d.mesh.material = hook(c, BARE) } } }
   /** Shows everything, whatever the camera sees, while a picture for reflections is taken. What it gives back hides the ceilings again. */

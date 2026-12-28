@@ -41,7 +41,7 @@ export class Cutaway {
     if (who.length && !rooms.size && this.key) for (const r of this.key.split('|')[1].split(',')) if (r) rooms.add(+r)
     const key = `${storey}|${[...rooms].sort().join()}`; if (key !== this.key || Math.abs(Math.sin((yaw - this.yaw) / 2)) > 0.05 || Math.abs(pitch - this.pitch) > 0.12) { const first = fresh || !this.key || storey !== this.storey; this.key = key; this.yaw = yaw; this.pitch = pitch; this.storey = storey; this.plan(rooms, first) }
     if (this.t < 1) this.t = Math.min(1, this.t + dt * 3.2); const k = this.t * this.t * (3 - 2 * this.t)
-    U.cut.value.set(1, k, l.origin.y + storey * l.shell.rise, this.high); U.cutTop.value.set(this.fill.r, this.fill.g, this.fill.b, storey < l.shell.lattices.length - 1 ? l.shell.rise - 0.02 : 1e6)
+    U.cut.value.set(l.front ? 2 : 1, k, l.origin.y + storey * l.shell.rise, this.high); U.cutTop.value.set(this.fill.r, this.fill.g, this.fill.b, storey < l.shell.lattices.length - 1 ? l.shell.rise - 0.02 : 1e6)
   }
   private plan(rooms: Set<number>, first: boolean) {
     const { nx, ny, k, from, to, l } = this, plan = this.plans[this.storey], tall = this.tall[this.storey], n = nx * ny, all = !rooms.size, R = l.rooms, live = (r: number) => all || rooms.has(R[r]?.main.id ?? -1)

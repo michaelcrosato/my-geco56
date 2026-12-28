@@ -1036,12 +1036,19 @@
    "material:fabric_canvas"
   ],
   ".level+village": [
+   "ambience:village",
+   "material:brick_red",
+   "material:concrete_worn",
    "material:dirt",
    "material:grass_meadow",
    "material:planks_dark",
    "material:planks_nailed",
+   "material:planks_old",
    "material:planks_worn",
    "material:plaster_white",
+   "material:roof_red",
+   "material:stone_wall",
+   "material:stucco",
    "material:wood_dark",
    "model:anvil_log",
    "model:axe_bronze",
@@ -1145,8 +1152,7 @@
    "texture:village/cobble_orm",
    "texture:village/roof_tiles",
    "texture:village/roof_tiles_n",
-   "texture:village/roof_tiles_orm",
-   "ambience:village"
+   "texture:village/roof_tiles_orm"
   ],
   ".arena+village": [
    "material:fabric_canvas",
@@ -1158,12 +1164,18 @@
    "texture:village/cobble_orm"
   ],
   ".building+:enterable+village": [
+   "material:brick_red",
+   "material:concrete_worn",
    "material:dirt",
    "material:grass_meadow",
    "material:planks_dark",
    "material:planks_nailed",
+   "material:planks_old",
    "material:planks_worn",
    "material:plaster_white",
+   "material:roof_red",
+   "material:stone_wall",
+   "material:stucco",
    "material:wood_dark",
    "model:anvil_log",
    "model:axe_bronze",
@@ -1236,12 +1248,18 @@
    "texture:village/roof_tiles_orm"
   ],
   ".building+:enterable": [
+   "material:brick_red",
+   "material:concrete_worn",
    "material:dirt",
    "material:grass_meadow",
    "material:planks_dark",
    "material:planks_nailed",
+   "material:planks_old",
    "material:planks_worn",
    "material:plaster_white",
+   "material:roof_red",
+   "material:stone_wall",
+   "material:stucco",
    "material:wood_dark",
    "model:anvil_log",
    "model:axe_bronze",
@@ -1867,15 +1885,13 @@
    "material:concrete_worn",
    "material:planks_old",
    "material:roof_clay",
-   "material:sandstone_blocks",
-   "material:wood_dark"
+   "material:sandstone_blocks"
   ],
   ".level|.dungeon+.world|.plane+sewer": [
    "material:brick_red",
    "material:concrete_worn",
    "material:grass_lush",
-   "material:planks_old",
-   "material:stone_wall"
+   "material:planks_old"
   ],
   ".level|.dungeon+.world|.plane+mine": [
    "material:brick_red",

@@ -12,7 +12,7 @@ const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _p = new Vect
 export class Stuff {
   /** All shapes that count from afar, with their surface. */ private readonly large = new Map<Sheet, Surf>()
   constructor(readonly stills: Stills) {}
-  sheet(s: Surf, o: How = {}): Sheet { const S = this.stills.sheet(s, -1, !!o.top, !o.fine, o.fine ? 46 : undefined); if (!o.fine && !this.large.has(S)) this.large.set(S, s); return S }
+  sheet(s: Surf, o: How = {}): Sheet { const S = this.stills.sheet(s, -1, !!o.top, true /* all in one batch: see Outside.shade */, o.fine ? 46 : undefined); if (!o.fine && !this.large.has(S)) this.large.set(S, s); return S }
   /** A flat face with its picture laid on upright, in metres of the world: courses go on from face to face. Its corners may come either way round; the first one sees all others. soft: another way to face for each corner. */
   face(p: V3[], n: V3, s: Surf, o: How = {}, soft?: (p: V3) => V3) {
     if (p.length < 3) return; if (dot(area(p), n) < 0) p = [p[0], ...p.slice(1).reverse()]; const S = this.sheet(s, o), up = Math.abs(n[1]) > 0.999, u: V3 = up ? [1, 0, 0] : unit(cross([0, 1, 0], n)), rise = Math.sqrt(Math.max(1e-9, 1 - n[1] * n[1])), at = p.map((q) => { const m = soft ? soft(q) : n; return S.vert(q[0], q[1], q[2], m[0], m[1], m[2], dot(q, u), up ? -q[2] * Math.sign(n[1]) : q[1] / rise) }); for (let i = 1; i + 1 < at.length; i++) S.idx.push(at[0], at[i], at[i + 1])

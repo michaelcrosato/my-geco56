@@ -39,4 +39,6 @@ for (const l of house.lamps) if (l.room === room.id) l.on = false   // from outs
 ```
 `./geco new my-game --from window`: a house in the woods at dusk, with one lit window more than rooms.
 
-**Cost**: some twelve draw calls close by, one from afar. Closed houses for streets and villages: `g.village`, `g.city` (docs levels); a town that grows: docs towns.
+**In a village** (`style: 'village'`, `g.building({ enterable: true })`) every house with rooms gets a face of its own, too. Closed houses for whole streets: `g.village`, `g.city` (docs levels); a town that grows: docs towns.
+
+**Cost**: some fifteen draw calls close by, one from afar.
