@@ -2,7 +2,6 @@
 import { Quaternion, Vector3 } from 'three'
 import type { Game } from '../game'
 import type { Entity } from '../core/entity'
-import { boxOf } from '../char/motion/knobs'
 import { fail } from '../core/errors'
 import { Rng, clamp } from '../core/math'
 import { GROUPS, type Body } from '../physics/physics'
@@ -22,9 +21,8 @@ const flat = (x: number, z: number) => Math.sqrt(x * x + z * z) // hypot may be 
 const girths = new WeakMap<Body, Girth>(), _a = new Vector3(), _b = new Vector3(), _v = new Vector3(), _q = new Quaternion()
 /** Which way something faces along x and z, without a sine that every browser rounds as it likes. */
 const headOf = ({ quat: q }: Entity): [number, number] => { const s = 2 * (q.x * q.z + q.w * q.y), c = 1 - 2 * (q.x * q.x + q.y * q.y), l = Math.sqrt(s * s + c * c) || 1; return [s / l, c / l] }
-const keels = new WeakMap<Entity, number>()
-/** How deep a hull is built below its waterline, in metres. */
-const keelOf = (e: Entity) => { let k = keels.get(e); if (k === undefined) keels.set(e, k = clamp(-boxOf(e).min.y, 0.05, 2)); return k }
+/** How deep a hull is built below its waterline, in metres. Never measured on what is drawn: that is another one on every machine. */
+const keelOf = (e: { keel?: number; mid?: Vector3; half?: Vector3 }) => clamp(e.keel ?? e.half!.y - e.mid!.y, 0.05, 2)
 /** How large a body is, from its shapes. */
 export function girthOf(b: Body): Girth {
   let g = girths.get(b); if (g) return g; const lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9), at = b.rb.translation(), q = b.rb.rotation()
@@ -50,7 +48,7 @@ export class Wakes {
     // What is smaller than the cells of the waves is spread over a few of them: as much water, not as deep.
     const wide = Math.max(r, 1), k = r / wide; this.holds.push({ x, z, r: wide * 1.35, depth: clamp(depth * k * k, -3, 3), foam, n: Math.max(1, Math.round(seconds * 60 / EVERY)) }); if (this.fresh.length < 12) this.fresh.push({ x, z, r, depth: Math.abs(depth), foam, n: 0 })
   }
-  clear() { this.waves.clear(); this.moved.length = this.holds.length = this.fresh.length = 0; this.dice = new Rng('wakes'); this.n = EVERY - 1 }
+  clear() { this.waves.clear(); this.moved.length = this.holds.length = this.fresh.length = 0; this.dice = new Rng('wakes'); this.n = EVERY - 1; this.next = 0 }
 
   /** On every step of the game. */
   tick() {
@@ -75,13 +73,13 @@ export class Wakes {
   }
   /** What a thing does to the water it lies in. */
   private weigh(e: Entity) {
-    const x = e as Entity & { half?: Vector3; mover?: unknown; radius?: number; height?: number; swimming?: boolean; kind?: string; grounded?: boolean; surface?: string; floats?: boolean; lies?: boolean }, kind = e.body?.kind, { pos: p } = e, { waves } = this
+    const x = e as Entity & { half?: Vector3; mid?: Vector3; keel?: number; mover?: unknown; radius?: number; height?: number; kind?: string; surface?: string }, kind = e.body?.kind, { pos: p } = e, { waves } = this
     const boat = x.half && (x.kind === 'boat' || x.kind === 'hover' || x.surface === 'water'), walks = !boat && x.mover !== undefined; if (!boat && !walks && !e._afloat && kind !== 'dynamic' && kind !== 'kinematic') return
     const top = this.g.water.height(p.x, p.z); if (top === -Infinity) return
     let l = this.lies.get(e); if (!l) this.lies.set(e, l = { x: p.x, y: p.y, z: p.z, much: 0 })
     if (boat) {
       const { half: h } = x, low = p.y - top; if (!h) return; l.much += ((low < 0.6 && low > -h.y * 2 ? 1 : 0) - l.much) * 0.4; if (l.much < 0.05) return; const hovers = x.kind === 'hover'
-      this.hull(p, e.vel.x, e.vel.z, headOf(e), h.x, h.z, hovers ? 0.06 : keelOf(e), hovers ? 0.06 : clamp(h.y * 0.35, 0.15, 1.6), l.much, hovers ? 0.5 : 0.95); return
+      this.hull(p, e.vel.x, e.vel.z, headOf(e), h.x, h.z, hovers ? 0.06 : keelOf(x), hovers ? 0.06 : clamp(h.y * 0.35, 0.15, 1.6), l.much, hovers ? 0.5 : 0.95); return
     }
     if (walks) {
       const tall = x.height ?? 1.7, deep = top - p.y; if (deep < 0.12 || deep > tall + 0.3) return; const fast = flat(e.vel.x, e.vel.z), r = clamp(x.radius ?? 0.4, 0.3, 3), swims = deep > tall * 0.45

@@ -31,7 +31,7 @@ interface Banks { open: Float32Array; whole: Float32Array[]; along: Float32Array
 export class Tile {
   /** Height of the water over its level, now and one moment ago; how fast it rises; how much foam lies on it. */ e = cells(); was = cells(); v = cells(); foam = cells(); froth = cells()
   /** What presses it down now, and how deep whatever floats there lies in it, now and a moment ago. Only where something does. */ press?: Float32Array; sunk?: Float32Array; sank?: Float32Array; pressed = false; bore = false
-  readonly H = nets(); readonly A = nets(); banks?: Banks; readonly near: (Tile | undefined)[] = []; /** Moments for which nothing has moved. */ still = 0; /** Metres per second by which all of it must rise yet: see turn(). */ owes = 0; /** Its number among all, for whoever draws it. */ turn = 0
+  readonly H = nets(); readonly A = nets(); banks?: Banks; readonly near: (Tile | undefined)[] = []; /** Moments for which nothing has moved. */ still = 0; /** Metres per second by which all of it must rise yet: see turn(). */ owes = 0
   constructor(public x: number, public z: number) {}
 }
 const keyOf = (x: number, z: number) => (x + 32768) * 65536 + (z + 32768)
@@ -53,7 +53,8 @@ export class Waves {
   }
   /** Banks have changed: what tiles know of their neighbours' is out of date. */ private stale = false
   private drop(i: number) { const [t] = this.tiles.splice(i, 1); this.at.delete(keyOf(t.x, t.z)); for (let k = 0; k < 8; k++) { const o = t.near[k]; if (o) o.near[7 - k] = undefined; t.near[k] = undefined } if (t.banks) this.stale = true; if (this.spare.length < 24) this.spare.push(t) }
-  clear() { this.tiles.length = 0; this.at.clear(); this.spare.length = 0 }
+  /** Calm water, as at the start of a scene: how long the title has run before is another thing on every machine. */
+  clear() { this.tiles.length = 0; this.at.clear(); this.spare.length = this.turn = 0; this.stale = false }
 
   /** Begins a moment: from now on presses count for the next step. */
   begin() { for (const t of this.tiles) { const d = t.sank; t.sank = t.sunk; t.sunk = d; t.bore = t.pressed; t.pressed = false } }

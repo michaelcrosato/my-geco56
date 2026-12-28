@@ -22,6 +22,8 @@ const ferry = (g: Game) => g.model((m) => {
 })
 const bell = (g: Game) => g.model((m) => { m.paint('#ffcf52', 'gold'); m.lathe([[0.02, 0.7], [0.2, 0.62], [0.3, 0.2], [0.48, 0], [0.42, 0], [0, 0.5]], 18); m.ball(0.12).at(0, 0.02) })
 
+/** Has anybody sounded it? */
+const horn = (g: Game) => g.players.some((p) => p.input.pressed('horn'))
 /** One round: a boat for each player, ducks that must not be touched, and a pen of floating logs in which they are home. */
 function herd(g: Game, level: typeof LEVELS[number], o: { boats: XZ; yaw: number; ducks: XZ[]; pen: { at: XZ; yaw: number; r?: number }; /** Where ducks swim to by themselves from close by. */ door?: { at: XZ; r: number } }) {
   const S = g.state, { need } = level, r = o.pen.r ?? 7, top = (x: number, z: number) => g.water.height(x, z), [px, pz] = o.pen.at, turn = (x: number, z: number) => vec(px, 0, pz).add(vec(x, 0, z).applyAxisAngle(vec(0, 1, 0), o.pen.yaw)); S.home = 0; S.squeaks = 0; S.door = o.door ?? { at: o.pen.at, r: r + 13 }
@@ -38,7 +40,6 @@ function herd(g: Game, level: typeof LEVELS[number], o: { boats: XZ; yaw: number
     })
     d.update = () => { // it looks where it swims, and is home once it is well inside
       if (d.data.home || S.home >= need) return; const v = Math.hypot(d.vel.x, d.vel.z); if (v > 0.6 && d.body) d.body.twist(0, Math.max(-0.06, Math.min(0.06, Math.sin(Math.atan2(d.vel.x, d.vel.z) - d.yaw) * 0.08)), 0)
-      
       // A duck that sees its pen swims there by itself, one that has missed it comes back round, and none is lost at sea.
       const q = d.pos.clone().sub(flag.pos).applyAxisAngle(vec(0, 1, 0), -o.pen.yaw), door = S.door as { at: XZ; r: number }, missed = !o.door && q.z < r + 2 && (Math.abs(q.x) > r || q.z < -r), lost = d.dist(start) > 45 && d.dist(flag) > 40
       const to = missed ? turn(q.x, r + 20) : lost ? start : d.dist(door.at) < door.r ? vec(door.at[0], 0, door.at[1]) : null; if (to && g.water.depth(d.pos.x, d.pos.z) > 0.4) d.vel.addScaledVector(d.dirTo(to), 2.2 / 60)
@@ -65,7 +66,7 @@ const PLACES = [
     const { boats } = herd(g, L, { boats: [20, s + 6], yaw: -0.4, ducks: [[-2, s + 41], [6, s + 43], [-9, s + 42], [12, s + 46], [-14, s + 47]], pen: { at: [0, s + 11], yaw: 0, r: 9 } })
     // The ferry goes to and fro, and rings hang where its waves throw a boat up.
     const ship = g.state.ferry = g.actor(ferry(g), { pos: [-95, 0, z], rot: Math.PI / 2, speed: 10, floats: true, step(dt, _i, me) { const way = me.data.way ?? (me.data.way = 1); if (me.pos.x * way > 95) { me.data.way = -way; g.sfx('ship_horn', { at: me }) } me.settle(dt); me.yaw += Math.atan2(Math.sin(me.data.way * Math.PI / 2 - me.yaw), Math.cos(me.data.way * Math.PI / 2 - me.yaw)) * dt; me.go(me.top, 3) } }); g.state.bells = 0
-    for (let i = 0; i < 5; i++) { const at: [number, number, number] = [-44 + i * 22, 2.1, z - 11 - (i % 2) * 4], b = bell(g).put({ pos: at, body: 'none', scale: 1.5, tag: 'bell' }); g.frame(() => { b.yaw = g.time * 2 + i }); g.update(() => { if (b.alive && boats.some((x) => x.dist(b) < 2.4 && x.pos.y > at[1] - 1.5 && !x.grounded)) { b.remove(); g.state.bells++; g.sfx('bell_ding', { at: b, pitch: 1 + g.state.bells * 0.12 }); g.fx('sparkle', at); g.hud.toast(`Bell ${g.state.bells} of 5`, { icon: 'bell' }); if (g.state.bells === 5) g.state.squeaks = Math.max(0, g.state.squeaks - 3) } }) }
+    for (let i = 0; i < 5; i++) { const at: [number, number, number] = [-44 + i * 22, 2.1, z - 11 - (i % 2) * 4], b = bell(g).put({ pos: at, body: 'none', scale: 1.5, tag: 'bell' }); g.update(() => { b.yaw = g.time * 2 + i; if (b.alive && boats.some((x) => x.dist(b) < 2.4 && x.pos.y > at[1] - 1.5 && !x.grounded)) { b.remove(); g.state.bells++; g.sfx('bell_ding', { at: b, pitch: 1 + g.state.bells * 0.12 }); g.fx('sparkle', at); g.hud.toast(`Bell ${g.state.bells} of 5`, { icon: 'bell' }); if (g.state.bells === 5) g.state.squeaks = Math.max(0, g.state.squeaks - 3) } }) }
     g.after(9, () => g.hud.hint('Jump over the *ferry\'s waves* to ring the bells: five of them forgive three squeaks')); void ship
   },
   function lock(g: Game, L: typeof LEVELS[number]) {
@@ -82,7 +83,7 @@ const PLACES = [
       if (busy) return; busy = true; const full = chamber.level > 1; g.sfx('ship_horn', { at: chamber.mesh.position }); if (!full) { g.tween(below.pos, { y: 1 }, 2.5); await g.wait(2.6) } else { g.tween(above.pos, { y: 1 }, 2.5); await g.wait(2.6) }
       g.hud.toast(full ? 'Down we go' : 'Up we go', { icon: 'arrow_up' }); const z = full ? -12 : 12; g.every(0.12, () => { if (chamber.level > 0.05 && chamber.level < UP - 0.05) g.water.press([g.range(-2, 2), chamber.level, z], { r: 1, depth: -0.5, foam: 0.9 }) }); await chamber.rise(full ? low.level : high.level, 8); g.state.door = full ? { at: [0, -2], r: 19 } : { at: [0, 36], r: 30 }; g.tween((full ? below : above).pos, { y: -5.4 }, 3); await g.wait(3); busy = false
     }
-    g.update(() => { if (!busy && g.state.home < L.need) { const n = flock.filter(inside).length, b = boats.some(inside); if (g.input.pressed('horn') && b) void g.state.work(); if (b && n) g.hud.hint(`[horn] works the lock: ${n} ${n === 1 ? 'duck is' : 'ducks are'} in it`) } })
+    g.update(() => { if (!busy && g.state.home < L.need) { const n = flock.filter(inside).length, b = boats.some(inside); if (b && horn(g)) void g.state.work(); if (b && n) g.hud.hint(`[horn] works the lock: ${n} ${n === 1 ? 'duck is' : 'ducks are'} in it`) } })
     g.hud.goal('Bring the ducks into the *lock*, sound your horn, and herd them to the pond', { at: g.state.pen })
   },
   function tide(g: Game, L: typeof LEVELS[number]) {
@@ -98,10 +99,10 @@ const PLACES = [
 
 game({
   title: 'Wake Up, Ducks', tagline: 'You may not touch them. Only your wake may.', look: 'storybook', theme: { accent: '#ffb31f' },
-  controls: { gas: true, brake: true, boost: { label: 'Boost' }, horn: { key: 'KeyH', pad: 'y', label: 'Horn' } }, players: { max: 2, split: true },
+  controls: { gas: true, brake: true, boost: { label: 'Boost' }, horn: { key: 'KeyH', pad: 'y', label: 'Horn' } }, players: { max: 2, split: true, online: true },
   menu: { levels: LEVELS.map(({ name, text }, i) => ({ id: i + 1, label: name, text })), howto: 'Drive past a duck at full speed: the wave you leave carries it away from you. Touch one and it squeaks: that costs a star.' },
   music: { play: { style: 'folk' } },
   play(g, { level = 1 }: { level?: number }) {
-    const L = LEVELS[level - 1]; PLACES[level - 1](g, L); g.update(() => { if (g.input.pressed('horn') && !g.state.chamber) g.sfx('ship_horn', { at: g.state.boats[0], pitch: 1.4 }) })
+    const L = LEVELS[level - 1]; PLACES[level - 1](g, L); g.update(() => { if (!g.state.chamber && horn(g)) g.sfx('ship_horn', { at: g.state.boats[0], pitch: 1.4 }) })
   },
 })

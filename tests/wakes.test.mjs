@@ -18,8 +18,13 @@ test('a stone leaves rings: alike in all directions, long waves ahead of short o
 })
 
 test('the same waves on every machine: whatever is drawn, how finely, how often and from where', async () => {
-  const code = `const w = g.world({ biome: 'beach', size: 120, landmarks: false, trees: 0 }); let s = 0; while (g.water.depth(0, s) < 0.7) s++; const b = g.vehicle('boat', { pos: [-20, 0, s + 10], rot: 1.3, control: true }); g.vehicle('boat', { pos: [-26, 0, s + 6], rot: 1.5 }).drive({ gas: 1, steer: 0.2 }); b.control(false); b.drive({ gas: 1, steer: -0.1 }); for (let i = 0; i < 5; i++) g.prop('barrel', { pos: [-6 + i * 2, 1, s + 5], body: 'dynamic' }); g.box({ pos: [8, 0, s + 6], size: [1, 4, 9] }); w.sea!.rise(w.sea!.level + 0.6, 5); g.after(2, () => g.explode([0, w.sea!.level, s + 9], { r: 3 }))`
-  const run = async (tool, look) => { const s = await play(code, { ...BLIND, tool }); await s.eval(HELP); const r = await s.eval(async (g, look) => { for (let i = 0; i < 60; i++) { await __geco.run(0.1); if (look) { if (i % 7 === 3) g.camera.look([i, 30, -i], [0, 0, 20]); __geco.draw(1 / 60) } } return [waves().sum, ...g.entities.flatMap((e) => e.pos.toArray()), g.water.height(3, 20)] }, look); assert.deepEqual(await s.errors(), []); await s.close(); return r }
+  const code = `const w = g.world({ biome: 'beach', size: 120, landmarks: false, trees: 0 }); let s = 0; while (g.water.depth(0, s) < 0.7) s++; const b = g.vehicle('boat', { pos: [-20, 0, s + 10], rot: 1.3, control: true }); g.vehicle('boat', { style: 'speed' /* built of fewer pieces on low */, pos: [-26, 0, s + 6], rot: 1.5 }).drive({ gas: 1, steer: 0.2 }); b.control(false); b.drive({ gas: 1, steer: -0.1 }); for (let i = 0; i < 5; i++) g.prop('barrel', { pos: [-6 + i * 2, 1, s + 5], body: 'dynamic' }); g.box({ pos: [8, 0, s + 6], size: [1, 4, 9] }); w.sea!.rise(w.sea!.level + 0.6, 5); g.after(2, () => g.explode([0, w.sea!.level, s + 9], { r: 3 }))`
+  const run = async (tool, look) => {
+    const s = await play(code, { ...BLIND, tool }); await s.eval(HELP); const r = await s.eval(async (g, look) => {
+      if (look) { await __geco.run(0.4); g.go('play', {}, 0); do await __geco.tick(1); while (g.time > 0.1); for (let i = 0; i < 5; i++) __geco.draw(0.03) } // a title has gone on for a while, and the screw has turned before the first steps
+      for (let i = 0; g.time < 5.99; i++) { await __geco.tick(1); if (look && i % 6 === 0) { if (i % 7 === 3) g.camera.look([i / 6, 30, -i / 6], [0, 0, 20]); __geco.draw(1 / 60) } } return [waves().sum, g.time, ...g.entities.flatMap((e) => e.pos.toArray()), g.water.height(3, 20)]
+    }, look); assert.deepEqual(await s.errors(), []); await s.close(); return r
+  }
   const a = await run({ quality: 'high' }, false); assert.ok(a[0] !== 0); assert.deepEqual(await run({ quality: 'low' }, true), a); assert.deepEqual(await run({ quality: 'high' }, true), a)
 })
 

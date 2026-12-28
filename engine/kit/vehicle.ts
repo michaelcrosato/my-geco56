@@ -236,7 +236,7 @@ export class Vehicle extends Entity {
   rider?: Entity
   /** Stops all driving, as before a race starts. */
   held = false
-  /** Height of the water under a hull, a step ago. */ private sea = NaN
+  /** Height of the water under a hull, a step ago. */ private sea = NaN; /** @internal Metres of a boat below its waterline. */ keel = 0
   /** @internal */ readonly half = new Vector3(0.7, 0.4, 1); _chassis!: Object3D; _fx = true
   /** @internal per corner: height of the ground above its wheel line; front left, front right, back left, back right */ readonly _h = [0, 0, 0, 0]
   /** How a built model looks: style, colours, driver, number. */ look: { style?: string; color?: string; accent?: string; driver?: string | false; number?: string } = {}
@@ -277,7 +277,7 @@ export class Vehicle extends Entity {
   setModel(model: Object3D) {
     if (this.rig) this._free()
     this._ob.clear(); this._ob.add(model)
-    const rig = this.rig = model.userData.rig ?? rigOf(model, this.kind), s = rig.size; this.look = model.userData.look ?? {}
+    const rig = this.rig = model.userData.rig ?? rigOf(model, this.kind), s = rig.size; this.look = model.userData.look ?? {}; this.keel = rig.keel ?? s.y * 0.12
     this._chassis = rig.chassis; this.paint = this.g.materials.paint(this._ob); this.paint.there = 1
     // Where the wheels meet the ground, and the slippery box that meets everything else.
     const hx = Math.max(0.24, s.x * 0.36), hz = s.z * 0.34, w = rig.wheels, zs = w.map((x) => x.z), front = zs.length ? Math.max(...zs) : hz, back = zs.length ? Math.min(...zs) : -hz, side = Math.max(0.24, ...w.map((x) => Math.abs(x.x)))
@@ -580,7 +580,7 @@ export class Vehicle extends Entity {
     if (reward && level) { const [s, p] = MINI[level - 1]; this.boost(s, this.tune.boost * p); this.emit('miniturbo', { level }) }
   }
   private land(speed: number) {
-    this._landed = Math.max(this._landed, speed); this.emit('land', { speed, air: this.airTime })
+    this._landed = Math.max(this._landed, speed); this.emit('land', { speed, air: this.airTime }); if (this.kind === 'boat' && speed > 3 && !this.g._alone) (this.g as any).water?.splash?.(this.pos, clamp(speed * 0.17, 0.5, 1.6))
     if (this.tricked) { this.tricked = false; this._trick = 0; if (this.spinT <= 0) this.boost(0.85, this.tune.boost * 0.9) }
   }
 
@@ -757,7 +757,7 @@ export function rigOf(model: Object3D, kind: VehicleKind): VehicleRig {
     wheels.push({ node, r: Math.max(0.08, (b.max.y - b.min.y) / 2), x: c.x, y: c.y, z: c.z, steer: c.z > mid.z, spin: 0, drop: 0, lean: false })
   }
   const seat = model.getObjectByName('seat') ?? new Object3D(); if (!seat.parent) { seat.position.set(0, size.y * 0.4, -size.z * 0.05); chassis.add(seat) }
-  return { chassis, wheels, size, ride: 0, seat, pose: kind === 'bike' ? 'ride' : 'drive', mid: kind === 'ship' || kind === 'plane' || kind === 'heli' ? mid.clone() : undefined, exhausts: [new Vector3(size.x * 0.2, size.y * 0.25, box.min.z)], flames: [], rotors: [], squash: true, barrelZ: 0 }
+  return { chassis, wheels, size, ride: 0, keel: -box.min.y, seat, pose: kind === 'bike' ? 'ride' : 'drive', mid: kind === 'ship' || kind === 'plane' || kind === 'heli' ? mid.clone() : undefined, exhausts: [new Vector3(size.x * 0.2, size.y * 0.25, box.min.z)], flames: [], rotors: [], squash: true, barrelZ: 0 }
 }
 
 export { flightControls, vehicleControls } from '../input/sets'
