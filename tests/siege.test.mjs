@@ -44,6 +44,11 @@ test('foes march in ranks: twenty of them are twenty, nobody walks in another, w
   })
   for (const [who, [most, worst, off]] of Object.entries(r)) { const mixed = who.includes(','); assert.ok(most >= (mixed ? 10 : parseInt(who) * 0.7), `${who}: ${most} at once`); assert.ok(worst < (mixed ? 0.75 : 0.2), `${who}: one covers ${worst} of another`); assert.ok(off < (mixed ? 2 : 1.35), `${who}: up to ${off} m from the middle of a road 1.5 m wide`) } assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('whom a game leads another way has not got through: at its end it goes on along its road, and counts when it comes to the castle', async () => {
+  const s = await play(YARD('{ archer: {} }'), { config: CONTROLS }), now = () => s.eval((g) => { const e = g.state.e; return { lives: g.state.lives, leaked: g.s.leaked, x: e.pos.x, z: e.pos.z, there: g.s.foes.includes(e) } })
+  await s.eval((g) => { const e = g.state.e = g.s.spawn('grunt', 0, 6); e.follow(g.route([[-10, 0], [-8, 3.5], [-2, 3.5], [0, 0.6]]), { speed: 6 }) }); await s.run(1); const away = await now(); assert.ok(away.there && away.lives === 99 && away.z > 1.5, JSON.stringify(away))
+  await s.run(2.5); const back = await now(); assert.ok(back.there && back.lives === 99 && Math.abs(back.z) < 1 && back.x > -1, JSON.stringify(back)); await s.eval((g) => { g.state.e.haste = 12 }); await s.run(3); const end = await now(); assert.ok(!end.there && end.lives < 99 && end.leaked === 1, JSON.stringify(end)); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('a heap of them has one bar with its number, and one ring around all; apart each has its own again', async () => {
   const s = await play(YARD('{ archer: {} }', `waves: ['24 swarm']`), { config: CONTROLS }); await s.run(0.2)
   const r = await s.eval(async (g) => {
