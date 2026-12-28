@@ -1,8 +1,10 @@
 // Down on the ground, and on heads. Package 5; row 14.
 import { Vector3 } from 'three'
+import { clamp, lerp } from '../../../core/math'
 import { t as text } from '../../../ui/lines'
 import { push, sound } from '../airs'
 import type { Body } from '../body'
+import { HELP } from '../law'
 import type { MoveSet } from '../move'
 
 const _a = new Vector3()
@@ -14,10 +16,15 @@ function headUnder(b: Body): any {
     return o
   }
 }
+/** Whoever is on his way at a run and nearly down means the ground when he crouches: a slide there, or the next long leap. The faster he is, the sooner; out of a long leap nobody means to crash so late. That press waits for the ground. Without the stick he does mean to crash. */
+function meansGround(b: Body): boolean {
+  if (!b.flows || b.pad.willing || b.vel.y >= 0 || b.speed < 0.7 * b.run || b.pad.push < 0.3 || Math.abs(b.pad.turn) > 1.2) return false; const [run, sprint, long] = HELP.slides
+  if ((b.around.landing()?.t ?? 9) > (b.body.name === 'long' ? long : lerp(run, sprint, clamp((b.speed - b.run) / (b.sprint - b.run))))) return false; b.pad.shuts('crouch'); b.pad.shuts('jump') /* and the leap that comes with it */; return true
+}
 export const air: MoveSet = {
   pound: { of: 'pound', like: 'pound', on: 'air', say: text`[crouch] in the air.`, starts: { crouch: 'air' }, cut: { dash: false, jump: false, crouch: false, world: false }, beats: { turn: 0.2, down: Infinity }, nums: { harm: 20 },
     // Today letting go of the cloth takes a step of its own.
-    when: (b: Body) => b.m.air <= 0.08 ? 'he has only just left the ground' : !b.flows && b.body.name === 'glide' && !b.pad.down('jump') ? 'he lets go of the cloth' : undefined, begin: (b: Body) => { b.e.skills.span = 0.2; b.e.skills.flips++; b.vel.x = b.vel.y = b.vel.z = 0; b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.5 }) },
+    when: (b: Body) => b.m.air <= 0.08 ? 'he has only just left the ground' : !b.flows && b.body.name === 'glide' && !b.pad.down('jump') ? 'he lets go of the cloth' : meansGround(b) ? 'the ground is near' : undefined, begin: (b: Body) => { b.e.skills.span = 0.2; b.e.skills.flips++; b.vel.x = b.vel.y = b.vel.z = 0; b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.5 }) },
     step: (b: Body) => {
       const { e, m } = b, v = e.vel; if (b.t < 0.2) {
         // While he turns he may still think better of it. Later a press waits for the ground.

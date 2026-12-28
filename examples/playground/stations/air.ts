@@ -29,7 +29,7 @@ export const air: Station[] = [
 
   station({ id: 'hoop', at: [35, 15], from: [0, -6.5], post: [-2.4, -5.4], sign: 'Through the paper', moves: ['dive', 'belly', 'roll_out'], show: 'sprint 0.7, roll 0.1, until belly, sprint 0.6, stop 0.5', build: hoop }),
 
-  station({ id: 'flips', at: [17.4, 13.6], face: BACK, from: [0, 0], post: [2.3, 0.4], sign: 'Head over heels', moves: ['backflip', 'sideflip'], bell: [0, rise(1.65) + BODY.tall + 0.15, 1.3], say: 'Up there on your feet, without your hands.',
+  station({ id: 'flips', at: [17.4, 13.6], face: BACK, look: 0, from: [0, 0], post: [-2.1, -0.9], sign: 'Head over heels', moves: ['backflip', 'sideflip'], bell: [0, rise(1.65) + BODY.tall + 0.15, 1.3], say: 'Up there on your feet, without your hands.',
     show: 'crouch 0.3, crouch+jump 0.1, back+run 0.6, until land, stop 0.4, ahead+run 0.7, until land, run 0.06, back+run 0.1, jump 0.3, until land, run 0.1, stop 0.5',
     build(y) { const h = 2.2, z = 3.55; y.block('stone', [0, (h - 0.12) / 2, z], [3.6, h - 0.12, 3]).block('hands', [0, h - 0.06, z], [3.7, 0.12, 3.1], { round: 0.03 }).block('oak', [0, h + 0.002, z], [3.36, 0.02, 2.76], { round: 0.002 }).paint(`${h}`, [0, h - 0.55, z - 1.506], { tall: 0.42 }) } }),
 

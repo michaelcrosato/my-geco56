@@ -138,7 +138,7 @@ export class Poser implements Look {
     if (lands(before, now)) this.proud = before.body.move.look.turn && before.vel.y < -6 ? 0 : 9; else this.proud += dt
     this.rests = now.going || now.body.name !== 'go' || now.floor.host?.actor ? 0 : this.rests + dt; this.winded = this.rests > 0.05 && c.habits.breath && this.tired > (this.winded ? 0.5 : 0.72) && !c.anim.actions.length
   }
-  private falling(b: Cue, n: Cue) { if (lands(b, n)) this.fall.see(b, n, this.c.mover.pull(-1, false)) }
+  private falling(b: Cue, n: Cue) { if (lands(b, n)) this.fall.see(b, n, this.c.mover.pull(-1, false)); this.fall.springs(b, n) }
   /** Radians by which this step turned him at once, as at the end of a skid: rules that turn him by and by do no more than 22 in a second. */
   private spins(b: Cue, n: Cue): number { const a = angleTo(b.yaw, n.yaw), by = Math.abs(a) > AT_ONCE ? a : 0; if (n.tick !== this.asked) { this.asked = n.tick; this.spun += by } return by }
   /** Metres a second upwards with which the move of a record began. */
@@ -303,6 +303,7 @@ export class Poser implements Look {
         } else n.setY(0).normalize()
       }
     }
+    this.pushes(p, now, alpha)
     limbs.solve(p, now, dt, care, alpha, q.on, join.round.off, this.habits?.senses)
     if (this.dismount && !this.dismount.clear(p, body, q, dt)) this.dismount = undefined
     if (care < 2) {
@@ -324,6 +325,18 @@ export class Poser implements Look {
     const S = this.seen, L = limbs.all, l = limbs.seen; S.leap = join.speed; S.slip = l.slip; S.under = l.under; S.short = l.short; S.held.handL = L.handL.held; S.held.handR = L.handR.held; S.held.footL = L.footL.held; S.held.footR = L.footR.held
   }
 
+  /** The foot on which he has just come down, if he leaps again at once: it stays where it is until that leg is straight. */ private pusher?: LimbName
+  private pushes(p: Pose, now: Cue, alpha: number) {
+    const { fall, limbs, body: { size } } = this, t = fall.late(now, alpha), on = t >= 0, was = this.pusher; if (!on && !was) return; const e = p.at, scale = Math.hypot(e[4], e[5], e[6])
+    if (on && !was && t < 0.05) {
+      const l = p.P[B.toeL * 3 + 1] < p.P[B.toeR * 3 + 1] ? 'footL' : 'footR', o = (l === 'footL' ? B.toeL : B.toeR) * 3, x = p.P[o], z = p.P[o + 2]; if (now.holds[l]) return
+      this.pusher = l; limbs.all[l].hold(gripOn(fall.support, 'point', 'flat', _v.set(e[12] + e[0] * x + e[8] * z, fall.surface, e[14] + e[2] * x + e[10] * z), now.floor.out.y > 0.7 ? now.floor.out : UP), 0)
+    } else if (was) {
+      const limb = limbs.all[was], o = (was === 'footL' ? B.thighL : B.thighR) * 3, g = limb.grip && gripDrawn(limb.grip, _v)
+      const far = g ? Math.hypot(e[12] + e[0] * p.P[o] + e[4] * p.P[o + 1] + e[8] * p.P[o + 2] - g.x, e[13] + e[1] * p.P[o] + e[5] * p.P[o + 1] + e[9] * p.P[o + 2] - g.y, e[14] + e[2] * p.P[o] + e[6] * p.P[o + 1] + e[10] * p.P[o + 2] - g.z) / scale : 9
+      if (!on || t > 0.09 || far > 1.1 * size.footL) { limb.drop(0.1); this.pusher = undefined }
+    }
+  }
   /** Seconds in which a part takes up how he goes or stands now: nothing hurries whoever hardly moves, but his legs have to be there for the first step. Nothing: as far as it has to go. */
   private ease(s: Source, n: Cue, part: number) { const slow = s.kind === GOES || s.owner === 'rest' ? 1 - Math.max(n.asked, this.v) / (3.6 * Math.sqrt(this.body.size.hip / 0.932)) : 0; return slow > (part ? 0 : 0.6) ? (0.16 + 0.24 * slow) * (part ? 1 : 0.6) : undefined }
   /** A move may begin by putting him somewhere at once: on an edge, a ladder, a rail. He is drawn on his way there. Says that his hips and legs have leapt. */
@@ -877,7 +890,7 @@ export class Poser implements Look {
   private moment(b: Cue, n: Cue, alpha: number): Note {
     const { at: q, c } = this, k = n.still ? 1 : alpha, late = this.late = (1 - k) * STEP
     // On the ground a flight goes on until it is over.
-    const { fall } = this, rebound = n.body.name === 'pound_jump' && fall.flew.name === 'pound'
+    const { fall } = this, rebound = n.body.name === 'pound_jump' && fall.flew.name === 'pound' || fall.late(n, k) < 0
     const falls = this.falls = !n.still && (n.on === 'ground' || n.on === 'down' || rebound) && fall.since(n, k) < 0
     q.tick = n.tick; q.still = n.still; q.on = falls || this.climb.drops && n.on === 'ground' ? 'air' : n.on; q.going = n.going && !falls; q.steps = n.steps; between(q.pos, b.pos, n.pos, k); between(q.vel, b.vel, n.vel, k); between(q.push, b.push, n.push, k); const turn = angleTo(b.yaw, n.yaw); q.yaw = Math.abs(turn) > AT_ONCE ? n.yaw : b.yaw + turn * k; q.turn = lerp(b.turn, n.turn, k); q.asked = lerp(b.asked, n.asked, k); q.tall = lerp(b.tall, n.tall, k); q.roof = n.roof
     q.ledge = n.ledge; q.seat = n.seat

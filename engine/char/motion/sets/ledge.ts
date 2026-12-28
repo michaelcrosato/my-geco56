@@ -118,7 +118,8 @@ function rose(b: Body): string | void {
 /** In the air at a wall that he pushes against, with its top before his chest: higher than his toes come, lower than one hangs, or than there is room to hang above the ground. That place goes to _b, its owner to b.found. */
 function lowTop(b: Body): number | undefined {
   const { m, vel: v, pos: p, r } = b, w = b.e.wish; if (b.again > 0 || v.y > 2) return; if (m.wall) _a.copy(m.wallNormal); else if (w.lengthSq() > 0.1) _a.copy(w).normalize().negate(); else return; if (w.dot(_a) > -0.3) return
-  const top = b.around.top(_a, b.h * 1.02), up = top === undefined ? 0 : top - p.y; if (top === undefined || up > Math.max(b.h * HELP.lip[0], 0.71 * underOf(b)) /* so much below it he would have to drop to hang */ && (up > b.h * 0.95 || up + b.around.deep() > underOf(b) + 0.03) || up - Math.max(0, v.y) ** 2 / (2 * m.pull(1, false)) < HELP.toes[0] + b.h * HELP.toes[1]) return
+  // Whoever would have to drop to hang there, still has the rise of his leap in him, and the stick at the wall, goes on up with it.
+  const top = b.around.top(_a, b.h * 1.02), up = top === undefined ? 0 : top - p.y, on = b.flows && v.y > -1 && b.pad.push > 0.5 && w.dot(_a) < -0.7; if (top === undefined || up > Math.max(b.h * HELP.lip[0], 0.71 * underOf(b)) && (up > b.h * 0.95 || (!on || up > underOf(b) - 0.12) && up + b.around.deep() > underOf(b) + 0.03) || up - Math.max(0, v.y) ** 2 / (2 * m.pull(1, false)) < HELP.toes[0] + b.h * HELP.toes[1]) return
   const h = b.around.cast(p.x, top - 0.1, p.z, -_a.x, 0, -_a.z, r + 0.35); if (!h || Math.abs(h.normal.y) > 0.3) return; _b.set(p.x - _a.x * h.timeOfImpact, top, p.z - _a.z * h.timeOfImpact); _a.set(h.normal.x, 0, h.normal.z).normalize(); b.found = b.around.owner(h); return top
 }
 
@@ -168,7 +169,7 @@ export const ledge: MoveSet = {
   // Its top is before his chest: he does not hang first, he puts his hands on it and is up.
   scramble: { of: 'ledge', like: 'pull', on: 'hold', say: text`Jump at a wall with its top before your chest.`, hands: 2, cut: { dash: false, crouch: 0 }, then: { gone: 'fall' }, beats: { press: 0.12, knee: 0.08, stand: 0.08 },
     begin: (b: Body) => {
-      const top = lowTop(b); if (top === undefined) { b.becomes('fall'); return } const { e, body, grasp: G } = b; b.out.copy(_a); rideOn(b, b.found as Entity | undefined); G.clear(); overAt(b, top, _b.x, _b.z, 0.5, clamp((top - e.pos.y) * 0.16 + 0.12, 0.21, 0.28)); body.stretch = b.span / 0.28; caught(b)
+      const top = lowTop(b); if (top === undefined) { b.becomes('fall'); return } const { e, body, grasp: G } = b; b.out.copy(_a); rideOn(b, b.found as Entity | undefined); G.clear(); overAt(b, top, _b.x, _b.z, 0.5, clamp((top - e.pos.y) * 0.16 + 0.12, 0.21, b.flows ? 0.35 : 0.28)); body.stretch = b.span / 0.28; caught(b)
       // A running step up plants the palm beyond the lip as the knee rises.
       const inset = Math.min(0.18, 0.54 * b.r, 0.27 * b.arm)
       G.hands = b.grip = gripOn(b.host, 'line', 'flat', _b.addScaledVector(_a, -inset), UP, { x: _a.z, y: 0, z: -_a.x })
