@@ -238,7 +238,7 @@ export class Level {
     for (const e of this.g.entities as any[]) {
       if ((T + e.id) % 6 || !e.alive || !(e.mover || e._legs) || e.parent) continue; const at = this.last.get(e)
       if (this.inside(e.pos)) { if (e.grounded !== false && !e._legs?.floating) at ? at.copy(e.pos) : this.last.set(e, e.pos.clone()); continue }
-      if (!at) continue; const c = this.under(e.pos), was = this.under(at); if (!c || was?.kind === 'door' || was?.kind === 'arch' || e.pos.y > this.origin.y + this.size.h + 2) { this.last.delete(e); continue }
+      if (!at) continue; if (this.front && e.pos.y > this.front.high(e.pos.x, e.pos.z) - 0.6) { this.last.delete(e); continue } /* up on the roof nobody is lost */ const c = this.under(e.pos), was = this.under(at); if (!c || was?.kind === 'door' || was?.kind === 'arch' || e.pos.y > this.origin.y + this.size.h + 2) { this.last.delete(e); continue }
       if ((e.data.$out = (e.data.$out ?? 0) + 1) < 3 || e.grounded === false && e.pos.y > at.y - 3) continue; e.data.$out = 0; if ((this.g as any).nav?.reachable(e.pos, at, { r: (e.radius ?? 0.4) * 0.7 })) { this.last.delete(e); continue } e.pos.copy(at); e.vel.set(0, 0, 0); e._snap()
     }
     if (T % 600 === 0) for (const e of this.last.keys()) if (!e.alive) this.last.delete(e)
