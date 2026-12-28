@@ -8,7 +8,7 @@ import { here, Net, type Arm, type Spot, type Walk } from './net'
 export type Mood = 'walk' | 'wait' | 'window' | 'phone' | 'chat' | 'stare' | 'leap' | 'down' | 'rise' | 'angry' | 'cower' | 'dead'
 /** Something that moves fast enough to hurt: its middle, its speed, half its length and width. */
 export interface Threat { who: unknown; x: number; y: number; z: number; vx: number; vz: number; speed: number; long: number; wide: number }
-/** What somebody should see or hear of: news.what 'leap' 'call' 'scream' 'struck' 'gasp' 'step'. */
+/** What somebody should see or hear of. */
 export interface Word { what: 'leap' | 'call' | 'scream' | 'struck' | 'gasp'; who: Person; by?: unknown; speed?: number }
 const CALM = new Set<Mood>(['walk', 'wait', 'window', 'phone', 'chat', 'stare'])
 /** Metres from the beginning of a crossing to the kerb, and to where one stands and waits: a little behind it. */
