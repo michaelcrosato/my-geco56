@@ -22,7 +22,7 @@ export class Talk {
   word({ what, who, speed = 0 }: Word) {
     const d = this.away(who.x, who.z); if (d > 40) return; const at = { x: who.x, y: who.y + 1.6, z: who.z }, her = HER.test(this.T.look(who) ?? ''), now = this.g.time, high = 0.92 + (who.id % 9) * 0.03
     if (what === 'scream') { if (now - this.bad > 0.35) { this.bad = now; this.g.sfx?.(her ? `female_scream_${1 + who.id % 3}` : `male_scream_${1 + who.id % 6}`, { at, volume: 0.5, pitch: high }) } }
-    else if (what === 'struck') { this.g.sfx?.('hit_body', { at, volume: clamp(speed / 12, 0.3, 1) }); this.g.sfx?.(her ? 'female_scream_2' : `male_scream_${1 + who.id % 6}`, { at, volume: 0.4, pitch: high, delay: 0.08 }) }
+    else if (what === 'struck') { this.g.sfx?.('hit_blunt', { at, volume: clamp(speed / 12, 0.3, 1) }); this.g.sfx?.(her ? 'female_scream_2' : `male_scream_${1 + who.id % 6}`, { at, volume: 0.4, pitch: high, delay: 0.08 }) }
     else if (what === 'leap' || what === 'gasp') { if (now - this.last > 0.4) this.g.sfx?.('gasp', { at, volume: 0.6, pitch: her ? 1.15 : 0.9 }) }
     if (what !== 'call' || d > 24 || now - this.last < 1.6 || this.T.o.calls === false) return; this.last = now; const own = this.T.o.calls, l = Object.values(who.data.robbed ? HURT : CALLS), text = own?.length ? own[who.id % own.length] : say(l[(who.id * 7 + Math.floor(now)) % l.length]); this.g.hud?.popup?.([who.x, who.y + 2.05, who.z], text, { size: 0.85 }); this.g.sfx?.(her ? 'female_yell' : 'male_yeah', { at, volume: 0.35, pitch: her ? high : 0.8 * high })
   }

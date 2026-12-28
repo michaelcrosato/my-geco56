@@ -26,7 +26,7 @@ export interface AutopilotOptions {
   /** goTo: creeps there past guards. It takes a dark way, crouches, and waits while somebody looks. */
   sneak?: boolean
 }
-export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower' | 'racer'
+export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower' | 'racer' | 'driver'
 export interface BotOptions {
   /** 0 clumsy to 1 sharp. Default from the player's difficulty option, else 0.5. */
   skill?: number
@@ -34,6 +34,8 @@ export interface BotOptions {
   foe?: string
   /** What a collector or a brawler picks up: a tag. Default 'pickup'. For brawlers also a function that says what a thing is worth to them: 1 is worth a few steps, 0 nothing, 3 a long way. */
   collect?: string | ((thing: Entity) => number)
+  /** Where a driver drives: a place, somebody, or a function that says so. Default where g.guide leads, else anywhere. */
+  to?: Place | (() => Place | undefined)
   /** Which way a runner runs: [x, z]. Default ahead, [0, 1]. */
   dir?: [number, number]
   /** For a brawler: the middle of the arena, which it stays close to. Default the middle of the floor or of the players. */
@@ -276,7 +278,7 @@ const BOTS: Partial<Record<BotKind, Think>> & Pick<Record<BotKind, Think>, 'figh
 export const teach = (kind: BotKind, think: Think) => { BOTS[kind] = think }
 declare module '../game' {
   interface Game {
-    /** Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer; or your own function, which calls p.input.set({ … }). */
+    /** Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer, driver (through the streets of a city); or your own function, which calls p.input.set({ … }). */
     bot(player: Player, how: BotKind | ((p: Player, pilot: Autopilot, dt: number) => void), o?: BotOptions): Autopilot
     /** Plays for a person, for tests: await g.autopilot().goTo(door); .attack(enemy); .use(chest). It presses the player's own buttons. */
     autopilot(player?: Player): Autopilot

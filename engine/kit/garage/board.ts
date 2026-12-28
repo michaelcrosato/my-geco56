@@ -7,6 +7,8 @@ import type { Vehicle } from '../vehicle'
 
 /** Seconds for each part of it: the way to the door (at most), the door, pulling, sitting down or getting up. */
 const COME = 0.9, OPEN = 0.3, PULL = 0.62, SIT = 0.5
+/** The door by which one gets to the wheel. Nothing where it has none, as a jeep. */
+export const doorOf = (v: Vehicle) => { const l = v.rig.motor?.names ?? []; return [v.rig.seat.position.x < -0.05 ? 'door_r' : 'door_l', 'door_r', 'door_l'].find((n) => l.includes(n)) }
 type Part = 'come' | 'open' | 'pull' | 'sit' | 'rise'
 const _p = new Vector3()
 export class Boarding {
@@ -19,8 +21,7 @@ export class Boarding {
   }
   private get x() { return this.who as any }
   /** 1: the wheel is on the left. A thing without doors is climbed into. */ private get side() { return this.v.rig.seat.position.x < -0.05 ? -1 : 1 }
-  private get name() { const m = this.v.rig.motor, l = m?.names ?? []; return [this.side > 0 ? 'door_l' : 'door_r', 'door_r', 'door_l'].find((n) => l.includes(n)) }
-  private door(on: boolean) { const n = this.name; if (n) void this.v.open(n, on, on ? 0.28 : 0.4) }
+  private door(on: boolean) { const n = doorOf(this.v); if (n) void this.v.open(n, on, on ? 0.28 : 0.4) }
   /** Where he stands to open it, and which way he looks then. */
   private spot(out = _p) { const s = this.v.rig.seat.position, k = this.v.scale.x; return out.copy(this.v.local(this.side * (this.v.half.x / k + 0.42), 0, s.z - 0.1)) }
   private play(move: string, speed = 1, loop = false) { guard('vehicle rider', () => this.x.play?.(move, { speed, loop, fade: 0.12 })) }

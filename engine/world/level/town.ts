@@ -5,6 +5,7 @@ import type { Street } from '../../kit/traffic/net'
 import { clamp, Rng } from '../../core/math'
 import { landOf } from './land'
 import type { Level } from './level'
+import type { WorldMap } from '../map'
 import { DIRS, isOpen, isWall, type LevelCell } from './map'
 import { VOID } from './lattice'
 import { boundsOf } from './pieces'
@@ -33,6 +34,7 @@ export function buildTown(level: Level, t: Town) {
     let near = false; for (let k = 0; k < 9 && !near; k++) near = wallish(at(c.col - 1 + k % 3, c.row - 1 + (k / 3 | 0))); kind.set(c, c.kind === 'pool' ? 'none' : c.other ? 'park' : c.paved || near ? 'walk' : 'road')
   }
   const is = (c: number, r: number, k: Ground) => { const q = at(c, r); return !!q && kind.get(q) === k }, box = (q: Rc): [number, number, number, number] => { const a = at(q.c0, q.r0)!.pos, b = at(q.c1, q.r1)!.pos; return [a.x - h, a.z - h, b.x + h, b.z + h] }
+  level.chart = () => chart(level, (c) => c.kind === 'mass' || c.house || isWall(c.kind) ? 'house' : c.kind === 'pool' ? 'pool' : kind.get(c) ?? 'none')
   // ---- ground ----
   for (const k of ['walk', 'road', 'park'] as const) {
     const cells = s.cells.filter((c) => kind.get(c) === k), low = k === 'road' ? K : 0, surf = t[k]
@@ -76,6 +78,13 @@ export function buildTown(level: Level, t: Town) {
 function kerbs(level: Level, t: Town, road: (c: number, r: number) => boolean, high: (c: number, r: number) => boolean) {
   const { stills } = level, s = level.read.storeys[0], C = level.cell, h = C / 2, y = level.origin.y, K = t.kerb, surf: Surf = { map: 'concrete', tint: '#c4c2bc', tone: 0.2 }, W = 0.2
   for (const [dx, dz] of DIRS) { const seen = new Set<LevelCell>(), sx = Math.abs(dz), sz = Math.abs(dx); for (const c of s.cells) { if (seen.has(c) || !road(c.col, c.row) || !high(c.col + dx, c.row + dz)) continue; let e = c; seen.add(c); for (;;) { const n = s.at(e.col + sx, e.row + sz); if (!n || !road(n.col, n.row) || !high(n.col + dx, n.row + dz)) break; seen.add(n); e = n } const L = Math.hypot(e.pos.x - c.pos.x, e.pos.z - c.pos.z) + C + W, x = (c.pos.x + e.pos.x) / 2 + dx * (h + W / 2 - 0.02), z = (c.pos.z + e.pos.z) / 2 + dz * (h + W / 2 - 0.02); stills.box(surf, dx ? W : L, K + 0.1, dx ? L : W, x, y - K / 2 - 0.04, z, { round: 0.03, far: 240, cast: false }) } }
+}
+const INK: Record<string, string> = { house: '#39404c', walk: '#8f9196', road: '#565a63', park: '#54804a', pool: '#4c86a8' }
+/** The town from above, for the little map: blocks of houses, streets, green. */
+function chart(level: Level, what: (c: LevelCell) => string): WorldMap {
+  const s = level.read.storeys[0], C = level.cell, k = Math.max(2, Math.min(8, Math.floor(1024 / Math.max(s.cols, s.rows)))), canvas = document.createElement('canvas'); canvas.width = s.cols * k; canvas.height = s.rows * k; const x = canvas.getContext('2d')!, a = s.at(0, 0)!.pos
+  for (const c of s.cells) { const ink = INK[what(c)]; if (ink) { x.fillStyle = ink; x.fillRect(c.col * k, c.row * k, k, k) } } x.strokeStyle = '#ffffff55'; x.lineWidth = Math.max(1, k * 0.12); x.setLineDash([k, k]); for (const r of level.roads) { x.beginPath(); r.pts.forEach((p, i) => { const u = (p.x - a.x) / C * k + k / 2, v = (p.z - a.z) / C * k + k / 2; if (i) x.lineTo(u, v); else x.moveTo(u, v) }); x.stroke() }
+  const x0 = a.x - C / 2, z0 = a.z - C / 2, w = s.cols * C, h = s.rows * C; return { image: canvas, canvas, x: x0, z: z0, w, h, bounds: [x0, z0, x0 + w, z0 + h], turn: 0 }
 }
 /** Finds the streets on the map: bands of road, two to six cells wide, from the middle of one crossing to the middle of the last. */
 function streets(level: Level, t: Town, road: (c: number, r: number) => boolean, walk: (c: number, r: number) => boolean): Street[] {

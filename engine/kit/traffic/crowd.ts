@@ -12,6 +12,7 @@ export const FIGURES: Figure[] = [
   { model: 'casual_f_1', often: 16, walk: her, run: 'run_woman', tops: TOPS, legs: LEGS, hair: HAIR }, { model: 'casual_m_1', often: 16, walk: his, run: 'run', tops: TOPS, legs: LEGS, hair: HAIR }, { model: 'casual_f_2', often: 15, walk: her, run: 'run_woman', tops: TOPS, legs: LEGS, hair: HAIR },
   { model: 'casual_m_2', often: 15, walk: his, run: 'run', tops: TOPS, legs: LEGS, hair: HAIR }, { model: 'teen_f', often: 9, walk: ['walk_happy', 'walk_woman'], run: 'run_woman', tops: TOPS, legs: LEGS, hair: HAIR }, { model: 'teen_m', often: 9, walk: ['walk_relaxed', 'walk_happy'], run: 'run', tops: TOPS, legs: LEGS, hair: HAIR },
   { model: 'agent_f', often: 6, walk: ['walk_woman', 'walk_formal'], run: 'run_woman', hair: HAIR }, { model: 'worker_m', often: 3, walk: ['walk_heavy', 'walk'], run: 'run' },
+  { model: 'police_m', often: 0, walk: ['walk'], run: 'run' }, // at the wheel of police cars
 ]
 /** What one of them wears: rolled once, by the rules, for whoever is pulled out of a car keeps his face. */
 export interface Dress { kind: number; top?: Tint; legs?: Tint; hair?: Tint; skin: Tint; scale: number; style: number }

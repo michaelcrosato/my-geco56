@@ -8,6 +8,7 @@ import { Body } from '../../physics/physics'
 import { t } from '../../ui/lines'
 import type { Traffic } from '../traffic'
 import { shapeOf } from '../garage/motor'
+import { doorOf } from '../garage/board'
 import { seatOf, Vehicle } from '../vehicle'
 import type { Dress } from './crowd'
 import type { Coat, Kind } from './fleet'
@@ -83,9 +84,15 @@ export class Near {
       if (!e.actor || !e.alive || e.parent || e.safe > 0 || (this.struck.get(e) ?? -9) > g.time - 1.2) continue; const r = (e as any).radius ?? 0.4; for (const a of [...this.autos.values(), ...g.vehicles]) {
         const s = Math.hypot(a.vel.x, a.vel.z); if (s < 3.4 || !a.alive || a === e || (a as Vehicle).rider === e || (a as Vehicle)._boards?.who === e || Math.abs(a.pos.y - e.pos.y) > 1.6) continue; const v = a instanceof Vehicle, long = v ? a.half.z : (a as Auto).of.frame.len / 2, wide = v ? a.half.x : (a as Auto).of.frame.wide / 2
         if (!touch(a.pos.x, a.pos.z, a.yaw, long, wide, e.pos.x, e.pos.z, 0, r, r, s / 60)) continue; const ux = a.vel.x / s, uz = a.vel.z / s, ahead = (e.pos.x - a.pos.x) * ux + (e.pos.z - a.pos.z) * uz; if (ahead < 0) continue; this.struck.set(e, g.time)
-        e.hurt(Math.min(70, Math.round((s - 2) * 4.5)), { from: v ? a.rider ?? a : a, push: Math.min(11, s * 0.8), lift: Math.min(4, 1.2 + s * 0.15), kind: 'crash', weight: clamp(s / 7) }); g.sfx?.('hit_body', { at: e, volume: 0.9 }); if (!v) { const c = (a as Auto).car!; c.v *= 0.4; this.T.flow.news.push({ what: 'honk', car: c }) } break
+        e.hurt(Math.min(70, Math.round((s - 2) * 4.5)), { from: v ? a.rider ?? a : a, push: Math.min(11, s * 0.8), lift: Math.min(4, 1.2 + s * 0.15), kind: 'crash', weight: clamp(s / 7) }); g.sfx?.('hit_blunt', { at: e, volume: 0.9 }); if (!v) { const c = (a as Auto).car!; c.v *= 0.4; this.T.flow.news.push({ what: 'honk', car: c }) } break
       }
     }
+  }
+  /** Is a vehicle so far away, or so well hidden, that nobody sees it go? */
+  gone(v: Vehicle) { const d = this.dist(v.pos.x, v.pos.z); return d > 95 || d > 42 && this.T.hidden(v.pos.x, v.pos.y, v.pos.z) }
+  /** A car of some kind comes from where nobody can see it, not far from a place. Nothing if there is no such place just now. */
+  born(role: Kind['role'], at: Vector3): Loose | undefined {
+    const { T } = this, i = T.kinds.findIndex((k) => k.role === role), q = T.spot(at, 45, 130); if (i < 0 || !q) return; const c = T.make(i); if (!T.flow.put(c.car, q.lane, q.s, 0)) return; T.take(c.car, c.coat, c.dress); const l = this.wake(this.hull(c.car)); l.v.vel.set(0, 0, 0); return l
   }
   /** Makes a vehicle of a car, just as it is: where it stands, how fast it goes, in its paint. */
   wake(a: Auto): Loose {
@@ -106,12 +113,12 @@ export class Near {
   leaves(l: Loose, pulled = false) {
     const { T } = this, { v } = l, d = l.dress; if (l.state !== 'ours') l.state = 'left'; l.t = 0; if (!d) return; l.dress = undefined; T.wheel.delete(v); const s = v.rig.seat.position, side = s.x < 0 ? -1 : 1, at = v.local(side * (v.half.x + 0.55), 0, s.z - (pulled ? 0.5 : 0.1)); T.g.groundAt(at.x, at.z)
     const who = T.enter(d, at.x, at.y, at.z, v.yaw + side * Math.PI / 2), by = l.by ?? v; who.by = by; who.ex = by.place.x; who.ez = by.place.z; if (pulled) { _p.set(Math.cos(v.yaw) * side, 0, -Math.sin(v.yaw) * side); T.folk.throws(who, _p.x * 3.2 - Math.sin(v.yaw) * 1.4, _p.z * 3.2 - Math.cos(v.yaw) * 1.4) } else if (l.hard > 11) T.folk.throws(who, 0, 0); else { T.folk.turn(who, 'angry', 5 + (v.id % 4)); T.folk.news.push({ what: 'call', who, by }) }
-    if (!pulled) { void v.open(side > 0 ? 'door_l' : 'door_r', true).catch?.(() => {}); v.lights({ hazard: true }) }
+    if (!pulled) { const door = doorOf(v); if (door) void v.open(door); v.lights({ hazard: true }) }
   }
   /** Back into its lane, when it was only nudged: it steers there, and the sums take it over where it is. */
   private joins(l: Loose): boolean {
     const { T } = this, { v } = l, n = T.net; let best: (typeof n.lanes)[0] | undefined, at = 0, off = 9; for (const k of n.near(v.pos.x, v.pos.z, 3)) { if (k.turn) continue; const q = k.path.near(v.pos.x, v.pos.z), p = k.path.at(q.s, h1); if (p.dx * Math.sin(v.yaw) + p.dz * Math.cos(v.yaw) > 0.6 && Math.abs(q.side) < off && q.s > v.half.z + 1 && q.s < k.len - v.half.z - 5) { best = k; at = q.s; off = Math.abs(q.side) } } if (!best) return false
-    const q = best.path.near(v.pos.x, v.pos.z), p = best.path.at(at, h1), turn = wrapAngle(v.yaw - Math.atan2(p.dx, p.dz)); if (Math.abs(q.side) < 0.5 && Math.abs(turn) < 0.12) { const c = new Car(l.coat.kind, l.frame); if (T.flow.put(c, best, at, Math.max(0, v.speed))) { c.side = c.tail = q.side; T.take(c, l.coat, l.dress!, v); v.remove(); return true } }
+    const q = best.path.near(v.pos.x, v.pos.z), p = best.path.at(at, h1), turn = wrapAngle(v.yaw - Math.atan2(p.dx, p.dz)); if (Math.abs(q.side) < 0.5 && Math.abs(turn) < 0.12) { const c = new Car(l.coat.kind, l.frame); if (T.flow.put(c, best, at, Math.max(0, v.speed))) { c.side = c.tail = q.side; T.take(c, l.coat, l.dress!); T.wheel.delete(v); v.remove(); return true } }
     const to = best.path.at(at + 7, h1); v.drive({ gas: v.speed < 4 ? 0.5 : 0, brake: 0, steer: clamp(Math.sin(v.yaw - Math.atan2(to.x - v.pos.x, to.z - v.pos.z)) * 2, -1, 1) }); return false
   }
   /** Whoever gets into a car: a parked one, one that waits at a light, or one that is left standing. Its driver is pulled out. */

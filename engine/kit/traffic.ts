@@ -14,7 +14,9 @@ import { Net, type Lane, type Street, type Walk } from './traffic/net'
 import { Signs } from './traffic/signs'
 import { Talk } from './traffic/talk'
 import { t } from '../ui/lines'
-import type { Vehicle } from './vehicle'
+import { teach } from '../ai/bots'
+import { Pilot } from './traffic/pilot'
+import { Vehicle } from './vehicle'
 
 export interface TrafficOptions {
   /** Cars on the road at the same time. Default: one for every 34 m of lane, 70 at most. */
@@ -63,7 +65,9 @@ export class Traffic {
   /** @internal */ driver(c: Car) { return this.drivers.get(c) }
   /** @internal It is no part of the sums any more. */ forget(c: Car | Parked) { if (c instanceof Car) { this.flow.drop(c); this.coats.delete(c); this.drivers.delete(c) } else { const i = this.parked.indexOf(c); if (i >= 0) this.parked.splice(i, 1) } }
   /** @internal Which figure somebody is. */ look(p: Person) { const d = this.wears.get(p); return d && FIGURES[d.kind].model }
-  /** @internal A vehicle is one of the many again: it stays where it was drawn, and glides into its lane. */ take(c: Car, coat: Coat, dress: Dress, v: Vehicle) { this.coats.set(c, coat); this.drivers.set(c, dress); this.wheel.delete(v) }
+  /** @internal A vehicle is one of the many again: it stays where it was drawn, and glides into its lane. */ take(c: Car, coat: Coat, dress: Dress) { this.coats.set(c, coat); this.drivers.set(c, dress) }
+  /** @internal One more car of a kind, with somebody at the wheel. */ make(kind: number) { const { rng } = this; return { car: new Car(kind, this.frames[kind], rng.range(0.86, 1.14)), coat: coatFor(KINDS, kind, rng), dress: this.dress(KINDS[kind].role) } }
+  /** @internal A place on a road that no player sees, so far from a place. */ spot(at: Vector3, from: number, to: number) { for (let i = 0; i < 24; i++) { const lane = this.rng.pick(this.road), s = this.rng.range(5, Math.max(5, lane.len - 6)), q = lane.path.at(s, at0), d = Math.hypot(q.x - at.x, q.z - at.z); if (d > from && d < to && this.fresh(q.x, q.y, q.z, 'cars')) return { lane, s } } }
   /** @internal Somebody gets out onto the road. */ enter(d: Dress, x: number, y: number, z: number, yaw: number) { const w = new Person(0, 1.4, this.rng.range(0.7, 1.3)); if (this.folk.land(w, x, y, z, yaw)) this.wears.set(w, d); else w.out = true; return w }
   /** @internal The same dirt in the same places as when it was one of many. */ dressUp(v: Vehicle, coat: Coat) { const u = v.rig.motor?.skin.u; if (!u) return; const p = u.uPaint.value, f = (x: number) => (x - Math.floor(x)) * 5; u.uSeed.value.set(f(p.r * 37.3 + p.b * 11.9), f(p.g * 37.3 + coat.wear * 11.9)) }
   /** @internal */ offers(e: Auto | Vehicle) { if (!this.o.take || !this.g.inputs.index.has('interact')) return; this.g.use(e, { label: t`Take the car`, r: 2.4, how: false, when: (who: Entity) => who.parent === undefined && !(e as Vehicle).rider && !(e as Vehicle)._boards && Math.abs(e.speed) < 3, run: (who: Entity) => { void this.near.take(e, who) } }) }
@@ -78,9 +82,9 @@ export class Traffic {
 
   // ---- how many there are ----
   private roll(l: { often: number }[], most = Infinity) { let sum = 0; for (const [i, k] of l.entries()) if (i <= most) sum += k.often; let r = this.rng.next() * sum; for (const [i, k] of l.entries()) if (i <= most && (r -= k.often) <= 0) return i; return 0 }
-  private dress() { return dressFor(FIGURES, this.roll(FIGURES), this.rng) }
+  private dress(role?: Kind['role']) { return dressFor(FIGURES, role === 'police' ? FIGURES.length - 1 : this.roll(FIGURES), this.rng) }
   /** Can a player see this place? As far as houses are in the way; the same for everybody. */
-  private hidden(x: number, y: number, z: number) { const { physics } = this.g; return this.near.eyes.every((e) => !physics.clear(_v.set(e.x, e.y + 1.7, e.z), _w.set(x, y + 1.2, z))) }
+  hidden(x: number, y: number, z: number) { const { physics } = this.g; return this.near.eyes.every((e) => !physics.clear(_v.set(e.x, e.y + 1.7, e.z), _w.set(x, y + 1.2, z))) }
   /** May something new appear there? */
   private fresh(x: number, y: number, z: number, k: 'cars' | 'people') { const d = this.near.dist(x, z); return d === Infinity || d > FAIR[k] && d < GONE[k] || d > SOON[k] && d < GONE[k] && this.hidden(x, y, z) }
   /** Brings in who is missing, and forgets who is far away. */
@@ -88,7 +92,7 @@ export class Traffic {
     const { rng, flow, folk, near, net } = this, reach = <T extends { path: Lane['path']; len: number }>(l: T[], r: number) => near.eyes.length ? l.filter((x) => { const a = x.path.at(x.len / 2, at0); return near.dist(a.x, a.z) < r + x.len / 2 }) : l
     for (const c of [...flow.cars]) if (near.dist(c.x, c.z) > GONE.cars && near.eyes.length) this.forget(c); for (const p of [...folk.people]) if (near.eyes.length && (near.dist(p.x, p.z) > GONE.people || p.mood === 'dead' && p.t > 14 && near.dist(p.x, p.z) > 24 && this.hidden(p.x, p.y, p.z))) { folk.drop(p); this.wears.delete(p) }
     const road = reach(this.road, GONE.cars), ways = reach(this.ways, GONE.people), sum = (l: { len: number }[]) => l.reduce((a, x) => a + x.len, 0), cars = road.length ? this.o.cars ?? Math.min(this.want.cars, Math.round(sum(road) / 34)) : 0, people = ways.length ? this.o.people ?? Math.min(this.want.people, Math.round(sum(ways) / 12)) : 0; void net
-    for (let i = 0, n = all ? cars * 30 : 6; i < n && flow.cars.length < cars; i++) { const k = this.roll(KINDS), l = rng.pick(road), f = this.frames[k], s = rng.range(f.len / 2 + 0.5, l.len - f.len / 2 - 0.5), q = l.path.at(s, at0); if (!Flow.fits(f, l) || !all && !this.fresh(q.x, q.y, q.z, 'cars')) continue; const c = new Car(k, f, rng.range(0.86, 1.14)); if (flow.put(c, l, s)) { this.coats.set(c, coatFor(KINDS, k, rng)); this.drivers.set(c, this.dress()) } }
+    for (let i = 0, n = all ? cars * 30 : 6; i < n && flow.cars.length < cars; i++) { const k = this.roll(KINDS), l = rng.pick(road), f = this.frames[k], s = rng.range(f.len / 2 + 0.5, l.len - f.len / 2 - 0.5), q = l.path.at(s, at0); if (!Flow.fits(f, l) || !all && !this.fresh(q.x, q.y, q.z, 'cars')) continue; const c = this.make(k); if (flow.put(c.car, l, s)) this.take(c.car, c.coat, c.dress) }
     for (let i = 0, n = all ? people : 6; i < n && folk.people.length < people; i++) {
       const w = rng.pick(ways), s = rng.range(0, w.len), q = w.path.at(s, at0); if (!all && !this.fresh(q.x, q.y, q.z, 'people')) continue; const pace = rng.range(1.15, 1.65), p = folk.put(new Person(0, pace, rng.range(0.7, 1.3)), w, s, rng.chance(0.5) ? 1 : -1); this.wears.set(p, this.dress())
       if (rng.chance(0.24) && folk.people.length < people) { const o = new Person(0, pace, p.nerve); folk.put(o, w, s, p.dir); folk.pair(o, p, 0.68); this.wears.set(o, this.dress()) }
@@ -134,6 +138,12 @@ export const trafficPlugin: Plugin = {
       check(o, 'TrafficOptions', 'g.traffic'); if (all.has(g)) fail('g.traffic(): this scene has traffic already.', 'A city brings its own. Tell it what you want: g.city({ cars: 40, people: 60, take: true }), or call g.traffic({ … }) once, right after building all roads.'); return make(g, { ...asked.get(g), ...o })
     }
     g._lives = (o) => { asked.set(g, { ...asked.get(g), ...o }) }
+    // At the wheel through the streets, as a person would: on the right, with an eye on the others. On foot it goes to a car.
+    teach('driver', (a, o, dt, m) => {
+      const e = a.e, p = a.player, v = e instanceof Vehicle ? e : undefined, to = typeof o.to === 'function' ? o.to() : o.to ?? g.guide.of(p)?.at(p); if (!v) { if (to) a.legs.goTo(to, { near: 1 }); else a.legs.wander(20); return }
+      if (m.v !== v) { m.v = v; m.pilot = new Pilot(g, v, (c) => { const has = (x: string) => g.inputs.index.has(x), hold = [c.gas && has('gas') ? 'gas' : '', c.brake && has('brake') ? 'brake' : ''].filter(Boolean); p.input.set({ move: [Math.sign(c.steer) * Math.abs(c.steer) ** 0.8, has('gas') ? 0 : c.gas - c.brake], hold }) }) } const T = trafficOf(g)
+      if (to) { toVec(to, _w); m.goal = _w.clone() } else if (!m.goal || v.dist(m.goal) < 12) { const l = T && g.rng.pick(T.net.lanes), q = l?.path.at(l.len / 2, at0); m.goal = q ? new Vector3(q.x, q.y, q.z) : v.pos.clone().addScaledVector(v.forward, 60) } (m.pilot as Pilot).step(dt, m.goal, { side: (T?.net.side ?? 1) * 1.8, top: 9 + a.skill * 12 })
+    })
     g.on('noise', (at: Place, loud: number, by?: Entity) => { if (loud >= 20) all.get(g)?.scare(at, Math.min(34, loud * 0.55), by) })
   },
   sceneReady(g) { trafficOf(g) },
