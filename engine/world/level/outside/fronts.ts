@@ -13,6 +13,8 @@ export interface Front extends Run { f: number; /** Height of the floor behind i
 /** Glass in a wall: its middle, where it faces, half its width and height, metres from the floor of its room to its middle, and the room, or -1 for an attic. */
 export interface Pane { at: V3; n: V3; w: number; h: number; up: number; room: number; /** Nobody has lit a lamp up there. */ dark?: boolean; round?: boolean }
 type Shape = Pick<Hole, 's0' | 's1' | 'y0' | 'y1' | 'top'>
+/** Goes with the roof when somebody looks in from above. */
+const T: How = { top: true }
 
 /** What is behind a slit, and the dark glass of windows that show no room. */
 const BLACK: Surf = { tint: '#0b0c0d', rough: 1 }, BLIND: Surf = { tint: '#6a7780', metal: 0.95, rough: 0.07 }
@@ -71,47 +73,50 @@ export function windowed(H: Outside, r: Front, h: Hole, blind = false) {
   lining(H, K.casing === 'stone' ? K.stone : K.main, r, h, deep); sash(H, r, h, -deep); H.panes.push({ at: place(r, mid, (h.y0 + h.y1) / 2, -deep), n: [r.nx, 0, r.nz], w: half, h: high / 2, up: (h.y0 + h.y1) / 2 - r.y, room: H.behind(r, mid) })
   if (K.shutters && plain && Math.min(left, right) > half + side + 0.12) for (const e of [-1, 1]) { const a = e < 0 ? h.s0 - side - half : h.s1 + side; shutter(H, r, a, a + half - 0.01, h.y0 - 0.01, h.y1 + 0.01, 0.045, K.leaf) }
   if (K.bars) { const n = Math.round(w / 0.15); for (let i = 1; i < n; i++) { const c = h.s0 + w * i / n; H.stuff.tube(K.bars, place(r, c, h.y0 - 0.02, 0.06), place(r, c, h.y1 + 0.02, 0.06), 0.013, { sides: 5 }) } for (const v of [0.2, 0.8]) slab(H, K.bars, r, h.s0 - 0.05, h.s1 + 0.05, h.y0 + high * v - 0.015, h.y0 + high * v + 0.015, 0.045, 0.075) }
+  if (K.snow && !blind) slab(H, K.snow, r, h.s0 - 0.1, h.s1 + 0.1, h.y0 - 0.01, h.y0 + 0.055, -0.03, 0.1, { round: 0.02 })
   if (K.box && plain && !K.bars && rng.chance(0.75)) flowers(H, r, h)
 }
-/** A box of flowers under a window. */
+/** A box of flowers under a window; in winter only snow lies in it. */
 function flowers(H: Outside, r: Run, h: Hole) {
-  const { look: K, rng } = H, y = h.y0 - 0.08, hue = rng.pick(['#c4323a', '#e07aa0', '#f0c04a', '#d8d4f0', '#c85a28']), n = Math.round((h.s1 - h.s0) / 0.13); slab(H, K.beam ?? K.trim, r, h.s0 - 0.04, h.s1 + 0.04, y - 0.2, y, 0.03, 0.24)
-  for (let i = 0; i <= n; i++) { const s = h.s0 + (h.s1 - h.s0) * i / n, a = rng.range(0.1, 0.17), at = place(r, s + rng.range(-0.03, 0.03), y + a * 0.35, 0.13 + rng.range(-0.04, 0.05)); H.stuff.lump({ tint: rng.pick(['#4d7a34', '#5d8a3a', '#3f6a30']), rough: 0.9 }, at, a, rng.range(0, 6)); for (let k = 0; k < 2; k++) H.stuff.lump({ tint: hue, rough: 0.9 }, [at[0] + rng.range(-0.07, 0.07), at[1] + rng.range(0.03, 0.12), at[2] + rng.range(-0.07, 0.07)], 0.045, rng.range(0, 6)) }
+  const { look: K, rng, stuff } = H, y = h.y0 - 0.08, wide = h.s1 - h.s0, [one, two] = rng.pick([['#c4323a', '#e8e2da'], ['#e07aa0', '#f4d0dc'], ['#f0b83a', '#c85a28'], ['#b9a4e6', '#f2eefc'], ['#d8483c', '#f0c04a']]); slab(H, K.beam ?? K.trim, r, h.s0 - 0.04, h.s1 + 0.04, y - 0.2, y, 0.03, 0.24)
+  if (K.snow) { slab(H, K.snow, r, h.s0 - 0.03, h.s1 + 0.03, y - 0.02, y + 0.07, 0.035, 0.235, { round: 0.03 }); return }
+  for (let i = 0, n = Math.round(wide / 0.075); i <= n; i++) stuff.lump({ tint: rng.pick(['#4d7a34', '#6a9440', '#3f6a30']), rough: 0.9 }, place(r, h.s0 + wide * i / n, y + rng.range(-0.01, 0.05), 0.135 + rng.range(-0.06, 0.08)), rng.range(0.055, 0.1), rng.range(0, 6))
+  for (let i = 0, n = Math.round(wide / 0.06); i < n; i++) stuff.lump({ tint: rng.chance(0.75) ? one : two, rough: 0.8 }, place(r, h.s0 + wide * (i + rng.next()) / n, y + rng.range(0.03, 0.14), 0.15 + rng.range(-0.05, 0.11)), rng.range(0.018, 0.033), rng.range(0, 6))
 }
 /** Corners, posts and beams, and the lines that part the storeys. */
 export function trimmed(H: Outside, r: Front) {
   const { look: K, stuff } = H, y0 = r.f || r.step ? r.y0 : r.y + (K.base ? K.foot : 0), y1 = r.y1, step = 0.32
-  if (r.f && !r.step) stuff.sweep(K.beam ?? (K.casing === 'stone' ? K.stone : K.trim), r, [[-0.01, r.y + 0.1], [0.06, r.y + 0.07], [0.06, r.y - 0.06], [-0.01, r.y - 0.1]], { ends: true })
+  if (r.f && !r.step) stuff.sweep(K.beam ?? (K.casing === 'stone' ? K.stone : K.trim), r, [[-0.01, r.y + 0.1], [0.06, r.y + 0.07], [0.06, r.y - 0.06], [-0.01, r.y - 0.1]], { ...T, ends: true })
   for (const e of [0, 1]) {
     if ((e ? r.right : r.left) !== 'out') continue; const S = (a: number, b: number): [number, number] => e ? [r.len - b, r.len - a] : [a, b]
-    if (K.corner === 'boards') slab(H, K.trim, r, ...S(-0.03, 0.13), y0, y1, -0.01, 0.03); else if (K.corner === 'flash') slab(H, K.trim, r, ...S(-0.015, 0.09), y0, y1, -0.005, 0.015)
-    else if (K.corner === 'quoins') { const n = Math.max(1, Math.round((y1 - y0) / step)), h = (y1 - y0) / n; for (let i = 0; i < n; i++) slab(H, K.stone, r, ...S(-0.028, (i + e) % 2 ? 0.44 : 0.26), y0 + i * h + 0.006, y0 + (i + 1) * h - 0.006, -0.01, 0.028) }
-    else if (K.corner === 'logs') { const n = Math.floor((y1 - y0) / 0.3); for (let i = 0; i < n; i++) if ((i + e) % 2) { const y = y0 + (i + 0.5) * 0.3, a = place(r, e ? r.len - 0.02 : 0.02, y, -0.02), b = place(r, e ? r.len + 0.3 : -0.3, y, -0.02); stuff.tube(K.main, a, b, 0.14, { sides: 8 }); stuff.disc({ ...K.main, light: 1.25 }, b, [r.dx * (e ? 1 : -1), 0, r.dz * (e ? 1 : -1)], 0.14) } }
+    if (K.corner === 'boards') slab(H, K.trim, r, ...S(-0.03, 0.13), y0, y1, -0.01, 0.03, T); else if (K.corner === 'flash') slab(H, K.trim, r, ...S(-0.015, 0.09), y0, y1, -0.005, 0.015, T)
+    else if (K.corner === 'quoins') { const n = Math.max(1, Math.round((y1 - y0) / step)), h = (y1 - y0) / n; for (let i = 0; i < n; i++) slab(H, K.stone, r, ...S(-0.028, (i + e) % 2 ? 0.44 : 0.26), y0 + i * h + 0.006, y0 + (i + 1) * h - 0.006, -0.01, 0.028, T) }
+    else if (K.corner === 'logs') { const n = Math.floor((y1 - y0) / 0.3); for (let i = 0; i < n; i++) if ((i + e) % 2) { const y = y0 + (i + 0.5) * 0.3, a = place(r, e ? r.len - 0.02 : 0.02, y, -0.02), b = place(r, e ? r.len + 0.3 : -0.3, y, -0.02); stuff.tube(K.main, a, b, 0.14, { ...T, sides: 8 }); stuff.disc({ ...K.main, light: 1.25 }, b, [r.dx * (e ? 1 : -1), 0, r.dz * (e ? 1 : -1)], 0.14, T) } }
   }
   if (K.beam) framework(H, r, y0, y1); else if (K.rhythm) divided(H, r, y0, y1)
 }
 /** Divides a long wall: pillars, buttresses, seams between panels, or ribs. */
 function divided(H: Outside, r: Front, y0: number, y1: number) {
   const { look: K, stuff } = H, kind = K.rhythm!, every = kind === 'seams' ? 1.5 : kind === 'ribs' ? 4 : kind === 'buttress' ? 4.6 : 4.2, n = Math.max(1, Math.round(r.len / every)), face = r.f && K.upper ? K.upper : K.main, high = y1 - y0
-  if (kind === 'seams') { const dark = steel('#6d757a'); for (let i = 1; i < n; i++) { const s = r.len * i / n; if (free(r, s - 0.12, s + 0.12)) slab(H, dark, r, s - 0.012, s + 0.012, y0, y1, -0.01, 0.008) } if (high > 2) { let a = 0; const y = r.y + 1.35; for (const h of [...r.holes.filter((h) => h.y0 < y + 0.1 && h.y1 > y - 0.1), undefined]) { const b = h ? h.s0 - 0.12 : r.len; if (b - a > 0.2) slab(H, dark, r, a, b, y - 0.012, y + 0.012, -0.01, 0.007); if (h) a = h.s1 + 0.12 } } return }
+  if (kind === 'seams') { const dark = steel('#6d757a'); for (let i = 1; i < n; i++) { const s = r.len * i / n; if (free(r, s - 0.12, s + 0.12)) slab(H, dark, r, s - 0.012, s + 0.012, y0, y1, -0.01, 0.008, T) } if (high > 2) { let a = 0; const y = r.y + 1.35; for (const h of [...r.holes.filter((h) => h.y0 < y + 0.1 && h.y1 > y - 0.1), undefined]) { const b = h ? h.s0 - 0.12 : r.len; if (b - a > 0.2) slab(H, dark, r, a, b, y - 0.012, y + 0.012, -0.01, 0.007, T); if (h) a = h.s1 + 0.12 } } return }
   if (r.step || r.len < 3 || high < 1.6) return; const half = kind === 'buttress' ? 0.38 : kind === 'ribs' ? 0.2 : 0.24
   for (let i = kind === 'buttress' ? 1 : 0; i <= (kind === 'buttress' ? n - 1 : n); i++) {
     // An end pillar belongs to the corner; one that would stand before a window steps aside.
     const end = i === 0 ? r.left : i === n ? r.right : '', from = i === 0 ? half : i === n ? r.len - half : r.len * i / n; if (end && end !== 'out') continue; const s = [0, 0.35, -0.35, 0.7, -0.7].map((o) => from + o).find((s) => s > half - 0.01 && s < r.len - half + 0.01 && free(r, s - half - 0.16, s + half + 0.16)); if (s === undefined) continue
-    if (kind === 'buttress') { if (r.f) continue; const t = Math.min(y0 + high * 0.72, y1 - 0.9), d = 0.62; stuff.prism(face, r, s - half, s + half, [[-0.02, r.y0], [d, r.y0], [d, y0 + (t - y0) * 0.45], [d * 0.62, y0 + (t - y0) * 0.45 + 0.32], [d * 0.62, t - 0.45], [-0.02, t]]); H.block(r, s - half, s + half, r.y0, t, 0, d * 0.8) }
-    else if (kind === 'ribs') { slab(H, K.trim, r, s - half, s + half, r.f ? r.y0 : r.y, y1, -0.02, 0.13, { round: 0.03 }) }
-    else { const e = end ? 0.07 : 0; slab(H, face, r, s - half - (i ? 0 : e), s + half + (i === n ? e : 0), r.f ? r.y0 : r.y0, y1 - 0.02, -0.01, 0.1); slab(H, K.stone, r, s - half - 0.05, s + half + 0.05, y1 - 0.24, y1 - 0.08, -0.01, 0.15) }
+    if (kind === 'buttress') { if (r.f) continue; const t = Math.min(y0 + high * 0.72, y1 - 0.9), d = 0.62; stuff.prism(face, r, s - half, s + half, [[-0.02, r.y0], [d, r.y0], [d, y0 + (t - y0) * 0.45], [d * 0.62, y0 + (t - y0) * 0.45 + 0.32], [d * 0.62, t - 0.45], [-0.02, t]], { top: true }); H.block(r, s - half, s + half, r.y0, t, 0, d * 0.8) }
+    else if (kind === 'ribs') { slab(H, K.trim, r, s - half, s + half, r.f ? r.y0 : r.y, y1, -0.02, 0.13, { ...T, round: 0.03 }) }
+    else { const e = end ? 0.07 : 0; slab(H, face, r, s - half - (i ? 0 : e), s + half + (i === n ? e : 0), r.f ? r.y0 : r.y0, y1 - 0.02, -0.01, 0.1, T); slab(H, K.stone, r, s - half - 0.05, s + half + 0.05, y1 - 0.24, y1 - 0.08, -0.01, 0.15, T) }
   }
 }
 /** Posts, rails and braces of a timber house. */
 function framework(H: Outside, r: Front, y0: number, y1: number) {
   const { look: { beam: B }, rng, stuff } = H, w = 0.17, d = 0.03, high = y1 - y0; if (high < 0.5 || !B) return; const holes = r.holes, clear = (a: number, b: number, lo = y0, hi = y1) => free(r, a - 0.1, b + 0.1, lo, hi)
-  slab(H, B, r, -d, r.len + d, y1 - 0.16, y1, -0.01, d + 0.005); let a = 0; for (const h of [...holes.filter((h) => h.y0 < y0 + 0.1), undefined]) { const b = h ? h.s0 : r.len; if (b - a > 0.1) slab(H, B, r, a - (a ? 0 : d), b + (h ? 0 : d), y0 - 0.02, y0 + 0.15, -0.01, d + 0.008); if (h) a = h.s1 }
+  slab(H, B, r, -d, r.len + d, y1 - 0.16, y1, -0.01, d + 0.005, T); let a = 0; for (const h of [...holes.filter((h) => h.y0 < y0 + 0.1), undefined]) { const b = h ? h.s0 : r.len; if (b - a > 0.1) slab(H, B, r, a - (a ? 0 : d), b + (h ? 0 : d), y0 - 0.02, y0 + 0.15, -0.01, d + 0.008, T); if (h) a = h.s1 }
   const n = Math.max(1, Math.round(r.len / 1.25)), posts = new Set<number>([w / 2, r.len - w / 2]); for (let i = 1; i < n; i++) { const s = r.len * i / n; if (clear(s - w / 2, s + w / 2)) posts.add(s) } for (const h of holes) for (const s of [h.s0 - 0.12 - w / 2, h.s1 + 0.12 + w / 2]) if (s > w && s < r.len - w && ![...posts].some((p) => Math.abs(p - s) < w * 1.6)) posts.add(s)
-  const list = [...posts].sort((p, q) => p - q), mid = y0 + high * (high > 2.2 ? 0.46 : 0.5); for (const s of list) slab(H, B, r, s - w / 2 - (s < w ? d : 0), s + w / 2 + (s > r.len - w ? d : 0), y0, y1, -0.01, d)
+  const list = [...posts].sort((p, q) => p - q), mid = y0 + high * (high > 2.2 ? 0.46 : 0.5); for (const s of list) slab(H, B, r, s - w / 2 - (s < w ? d : 0), s + w / 2 + (s > r.len - w ? d : 0), y0, y1, -0.01, d, T)
   for (let i = 0; i + 1 < list.length; i++) {
-    const p = list[i] + w / 2, q = list[i + 1] - w / 2, end = i === 0 || i === list.length - 2; if (q - p < 0.25) continue; if (clear(p, q, mid - 0.1, mid + 0.1)) slab(H, B, r, p, q, mid - 0.07, mid + 0.07, -0.01, d - 0.005)
-    if (q - p < 2 && clear(p, q) && (end || rng.chance(0.12))) { const up = i === 0 ? 1 : i === list.length - 2 ? -1 : rng.chance(0.5) ? 1 : -1, x = up > 0 ? [p, q] : [q, p]; if (end) stuff.beam(B, place(r, x[0], y0 + 0.1, 0.008), place(r, x[1], y1 - 0.12, 0.008), 0.14, 0.04, [r.nx, 0, r.nz]); else for (const [u, v] of [[y0 + 0.1, mid], [mid, y1 - 0.12]]) { stuff.beam(B, place(r, p, u, 0.006), place(r, q, v, 0.006), 0.12, 0.04, [r.nx, 0, r.nz]); stuff.beam(B, place(r, q, u, 0.006), place(r, p, v, 0.006), 0.12, 0.035, [r.nx, 0, r.nz]) } }
+    const p = list[i] + w / 2, q = list[i + 1] - w / 2, end = i === 0 || i === list.length - 2; if (q - p < 0.25) continue; if (clear(p, q, mid - 0.1, mid + 0.1)) slab(H, B, r, p, q, mid - 0.07, mid + 0.07, -0.01, d - 0.005, T)
+    if (q - p < 2 && clear(p, q) && (end || rng.chance(0.12))) { const up = i === 0 ? 1 : i === list.length - 2 ? -1 : rng.chance(0.5) ? 1 : -1, x = up > 0 ? [p, q] : [q, p]; if (end) stuff.beam(B, place(r, x[0], y0 + 0.1, 0.008), place(r, x[1], y1 - 0.12, 0.008), 0.14, 0.04, [r.nx, 0, r.nz], T); else for (const [u, v] of [[y0 + 0.1, mid], [mid, y1 - 0.12]]) { stuff.beam(B, place(r, p, u, 0.006), place(r, q, v, 0.006), 0.12, 0.04, [r.nx, 0, r.nz], T); stuff.beam(B, place(r, q, u, 0.006), place(r, p, v, 0.006), 0.12, 0.035, [r.nx, 0, r.nz], T) } }
   }
 }
 /** A door from outside: its frame, the step before it, and for the main one a roof on posts. */
@@ -126,7 +131,7 @@ export function doorway(H: Outside, r: Front, h: Hole, main: boolean): Wing | un
   if (!r.f || drop < 2.9) { slab(H, kind === 'porch' && !stone ? K.deck : K.stone, r, mid - wide / 2, mid + wide / 2, ground - 0.3, r.y, -0.02, deep, { round: 0.015 }); H.block(r, mid - wide / 2, mid + wide / 2, ground - 0.3, r.y, 0, deep); const n = Math.floor(drop / 0.19); for (let i = 1; i <= n; i++) { const a = mid - w / 2 - 0.45, b = mid + w / 2 + 0.45, top = r.y - i * drop / (n + 1), d = deep + (i - 1) * 0.32; slab(H, K.stone, r, a, b, ground - 0.3, top, d, d + 0.32, { round: 0.015 }); H.block(r, a, b, ground - 0.3, top, d, d + 0.32) } }
   // A lamp tells from afar where the way in is: under the roof of a porch, or beside the door.
   const y = h.y1 + (stone ? 0.42 : 0.28), hang = kind === 'porch' || kind === 'portico', aside = h.s1 + t + 0.32 < r.len - 0.2 ? h.s1 + t + 0.32 : h.s0 - t - 0.32, lamp = (s: number) => H.lamps.push({ at: place(r, s, r.y + Math.min(2.05, h.y1 - r.y), 0.02), n: [r.nx, 0, r.nz], hang: false, main }); if (hang) H.lamps.push({ at: place(r, mid, y + 0.02, deep * 0.5), n: [r.nx, 0, r.nz], hang, main }); else { lamp(aside); if (main && K.lamp === 'torch' && aside > mid && h.s0 - t - 0.32 > 0.2) lamp(h.s0 - t - 0.32) }
-  if (kind === 'none') return; const T: How = { top: true }, box = (d: number, e: number): Wing => { const a = place(r, mid - e / 2, 0, 0), b = place(r, mid + e / 2, 0, d), back = r.nz < 0 ? 2 : r.nx > 0 ? 3 : r.nz > 0 ? 0 : 1; return { x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: Math.min(a[2], b[2]), z1: Math.max(a[2], b[2]), y: y + (hang ? 0.12 : 0), axis: r.nx ? 0 : 1, rank: 9, by: [0, 1, 2, 3].map((e) => e === back ? 'wall' : 'open') } }, B = stone && kind === 'portico' ? K.stone : K.beam ?? K.trim
+  if (kind === 'none') return; const box = (d: number, e: number): Wing => { const a = place(r, mid - e / 2, 0, 0), b = place(r, mid + e / 2, 0, d), back = r.nz < 0 ? 2 : r.nx > 0 ? 3 : r.nz > 0 ? 0 : 1; return { x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: Math.min(a[2], b[2]), z1: Math.max(a[2], b[2]), y: y + (hang ? 0.12 : 0), axis: r.nx ? 0 : 1, rank: 9, by: [0, 1, 2, 3].map((e) => e === back ? 'wall' : 'open') } }, B = stone && kind === 'portico' ? K.stone : K.beam ?? K.trim
   if (kind === 'hood') { if (K.roof.form !== 'flat') for (const e of [-1, 1]) { const x = mid + e * (w / 2 + t + 0.06), P = (v: number, d: number) => place(r, x, v, d); slab(H, B, r, x - 0.045, x + 0.045, y - 0.62, y, 0, 0.09, T); slab(H, B, r, x - 0.045, x + 0.045, y - 0.09, y, 0, 0.8, T); stuff.beam(B, P(y - 0.55, 0.06), P(y - 0.07, 0.68), 0.075, 0.09, [r.dx, 0, r.dz], T) } return K.roof.form === 'flat' ? box(1.5, w + t * 2 + 1.1) : box(0.85, w + t * 2 + 0.3) }
   const post = kind === 'portico' ? 0.17 : 0.07, xs = kind === 'portico' ? [-wide / 2 + 0.3, -w / 2 - 0.35, w / 2 + 0.35, wide / 2 - 0.3] : [-wide / 2 + 0.12, wide / 2 - 0.12], front = deep - 0.05
   for (const x of xs) {

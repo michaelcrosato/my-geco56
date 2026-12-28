@@ -62,7 +62,7 @@ export class Hill {
   }
   private low = false
   /** Whoever looks into the rooms from above sees them without what lies on them, and the earth round them no higher than walls that are cut. */
-  show(above: boolean) { if (this.over) this.over.visible = !above; if (this.low === above || this.berm) return; this.low = above; const { round: m } = this, y = this.H.l.origin.y; m.scale.y = above ? 0.2 : 1; m.position.y = above ? y * 0.8 : 0; m.updateMatrix(); m.matrixWorldNeedsUpdate = true }
+  show(above: boolean) { if (this.over) this.over.visible = !above; if (this.low === above) return; this.low = above; const { round: m } = this, k = above ? this.berm ? 0.4 : 0.2 : 1; m.scale.y = k; m.position.y = this.H.l.origin.y * (1 - k); m.updateMatrix(); m.matrixWorldNeedsUpdate = true }
   meshes() { return this.over ? [this.over, this.round] : [this.round] }
   dispose() { for (const m of this.meshes()) { m.removeFromParent(); m.geometry.dispose() } this.mat.dispose() }
 }

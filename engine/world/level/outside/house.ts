@@ -129,7 +129,10 @@ export class Outside {
     })
     const high = (w: Wing) => Math.min(R.high, w.y < top - 1.5 && w.by.includes('wall') ? 1.25 : Math.max(2.4, (w.y - l.origin.y) * R.hat)), steep = steepness(wings, R, high); this.roofs = wings.map((w) => raise(w, R, high(w), high(w) < 1.3 ? undefined : steep))
     if (!flat) this.lively(top); this.roofs.push(...this.porches.map(({ w, L }) => raise(w, L)))
-    seamed(this, pitched(this, this.roofs).seams); chimneys(this); if (K.towers) towers(this, this.corners())
+    seamed(this, pitched(this, this.roofs).seams)
+    // Where snow lies on the land it lies on the roofs, a hand deep and not quite to their edges.
+    if (K.snow) { const white = K.snow; pitched(this, this.roofs.map(({ w, L, most, pitch, foot, front }) => ({ ...raise(w, { ...L, thick: L.thick + (w.rank === 9 ? 0.09 : 0.14), eave: L.eave - 0.05, verge: L.verge - 0.05, cover: white, edge: white, deck: white }, most, pitch), foot, front })), true) }
+    chimneys(this); if (K.towers) towers(this, this.corners())
   }
   /** Where walls meet at the outer corners of the lowest storey, away from doors, and how high they go there. */
   private corners() {
@@ -195,8 +198,8 @@ export class Outside {
   private brighten(all = false) { this.panes.forEach((p, i) => { if (!all && ((i + this.turn) % 8 || p.room < 0)) return; const c = this.lightOf(p), was = this.lit[i]; if (was && Math.abs(was.r - c.r) + Math.abs(was.g - c.g) + Math.abs(was.b - c.b) < 0.02) return; this.lit[i] = c; this.glass!.light(i, c) }) }
   /** What is seen of it, for the eyes of this picture. above: somebody looks into it from there. mine: its own light falls on its rooms. */
   frame(eyes: Vector3[], above: boolean, mine: boolean, dt: number) {
-    const { g, l } = this, q = g.render.quality, [far, room, most] = FAR[q.name] ?? FAR.high, zoom = 60 / Math.max(10, g.render.rigs[0].three.fov) * q.view, d = Math.min(...eyes.map((e) => l.distanceTo(e))), off = d > far * zoom, dark = g.sky?.now?.dark ?? 0, on = Math.min(1, Math.max(0, l.power)); this.turn++
-    this.stills.root.visible = !off; if (this.glass) this.glass.mesh.visible = !off; if (this.distant) this.distant.visible = off; this.hill?.show(above); this.shine.value = on * (0.06 + 0.94 * dark); this.glow.emissiveIntensity = 3.2 * on * clamp(dark * 1.6 - 0.12); if (!off) this.stills.frame(eyes, above, null, zoom)
+    const { g, l, look } = this, q = g.render.quality, [far, room, most] = FAR[q.name] ?? FAR.high, zoom = 60 / Math.max(10, g.render.rigs[0].three.fov) * q.view, d = Math.min(...eyes.map((e) => l.distanceTo(e))), off = d > far * zoom, dark = g.sky?.now?.dark ?? 0, on = Math.min(1, Math.max(0, l.power)); this.turn++
+    this.stills.root.visible = !off && !(above && look.kind === 'mound'); if (this.glass) this.glass.mesh.visible = !off; if (this.distant) this.distant.visible = off; this.hill?.show(above); this.shine.value = on * (0.06 + 0.94 * dark); this.glow.emissiveIntensity = 3.2 * on * clamp(dark * 1.6 - 0.12); if (!off) this.stills.frame(eyes, above, null, zoom)
     this.mine = clamp(this.mine + (mine ? dt : -dt) * 3); if (this.glass) { this.glass.house.x = this.mine; this.glass.house.y = room * zoom; this.glass.sun.x = on * (0.1 + 0.9 * dark); this.glass.sun.y = 0.62 - 0.44 * dark; if (!off) this.brighten() }
     const night = on * clamp(dark * 1.5 - 0.1); for (const { l, power } of this.lights) l.power = d < 70 ? power * night : 0
     // The light of its rooms falls out of the windows nearest to somebody.
