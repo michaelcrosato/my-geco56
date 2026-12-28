@@ -1842,33 +1842,33 @@
    "material:brick_red",
    "material:concrete_worn",
    "material:planks_old",
+   "material:roof_slate",
    "material:stone_blocks",
-   "material:wood_dark",
-   "model:roof_slate"
+   "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+castle": [
    "material:brick_red",
    "material:concrete_worn",
    "material:planks_old",
+   "material:roof_slate",
    "material:stone_blocks",
-   "material:wood_dark",
-   "model:roof_slate"
+   "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+crypt": [
    "material:brick_red",
    "material:concrete_worn",
    "material:planks_old",
+   "material:roof_slate",
    "material:stone_blocks",
-   "material:wood_dark",
-   "model:roof_slate"
+   "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+temple": [
    "material:brick_red",
    "material:concrete_worn",
    "material:planks_old",
+   "material:roof_clay",
    "material:sandstone_blocks",
-   "material:wood_dark",
-   "model:roof_slate"
+   "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+sewer": [
    "material:brick_red",
@@ -1906,36 +1906,37 @@
    "material:concrete_worn",
    "material:planks_blue",
    "material:planks_old",
+   "material:roof_clay",
    "material:roof_dark",
    "material:roof_red",
+   "material:roof_slate",
    "material:stone_wall",
    "material:stucco",
-   "material:wood_dark",
-   "model:roof_slate"
+   "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+office": [
    "material:brick_red",
    "material:concrete_panels",
    "material:concrete_worn",
    "material:planks_old",
-   "material:wood_dark",
-   "model:roof_slate"
+   "material:roof_slate",
+   "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+school": [
    "material:brick_red",
    "material:concrete_worn",
    "material:planks_old",
    "material:roof_red",
-   "material:wood_dark",
-   "model:roof_slate"
+   "material:roof_slate",
+   "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+hospital": [
    "material:brick_red",
    "material:concrete_worn",
    "material:planks_old",
+   "material:roof_slate",
    "material:stucco",
-   "material:wood_dark",
-   "model:roof_slate"
+   "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+warehouse": [
    "material:brick_red",
@@ -1947,7 +1948,6 @@
   ".level|.dungeon+.world|.plane+scifi": [
    "material:brick_red",
    "material:concrete_worn",
-   "material:metal_painted",
    "material:planks_old",
    "material:scifi_hull",
    "material:wood_dark"
@@ -1955,14 +1955,13 @@
   ".level|.dungeon+.world|.plane+station": [
    "material:brick_red",
    "material:concrete_worn",
-   "material:metal_painted",
    "material:planks_old",
+   "material:stucco",
    "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+spaceship": [
    "material:brick_red",
    "material:concrete_worn",
-   "material:metal_painted",
    "material:planks_old",
    "material:scifi_hull",
    "material:wood_dark"
@@ -1970,39 +1969,39 @@
   ".level|.dungeon+.world|.plane+lab": [
    "material:brick_red",
    "material:concrete_worn",
-   "material:metal_painted",
    "material:planks_old",
-   "material:wood_dark",
-   "model:roof_slate"
+   "material:roof_slate",
+   "material:stucco",
+   "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+toy": [
    "material:brick_red",
    "material:concrete_worn",
    "material:planks_old",
-   "material:toy_roof",
-   "material:wood_dark"
+   "material:stucco",
+   "material:toy_roof"
   ],
   ".level|.dungeon+.world|.plane+asylum": [
    "material:brick_old",
    "material:concrete_worn",
    "material:planks_old",
-   "material:wood_dark",
-   "model:roof_slate"
+   "material:roof_slate",
+   "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+bunker": [
    "material:brick_red",
    "material:concrete_panels",
    "material:concrete_worn",
    "material:planks_old",
-   "material:wood_dark",
-   "model:roof_slate"
+   "material:roof_slate",
+   "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+outpost": [
    "material:brick_red",
    "material:concrete_worn",
    "material:metal_corrugated_rusty",
-   "material:metal_painted",
    "material:planks_old",
+   "material:steel_white_chipped",
    "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+plant": [
@@ -2017,9 +2016,9 @@
    "material:brick_red",
    "material:concrete_worn",
    "material:planks_old",
+   "material:roof_slate",
    "material:stone_wall",
-   "material:wood_dark",
-   "model:roof_slate"
+   "material:wood_dark"
   ],
   ":outside+plaster": [
    "material:concrete_worn",
@@ -2064,13 +2063,14 @@
    "material:metal_corrugated",
    "material:metal_corrugated_rusty"
   ],
+  ":outside+panels": [
+   "material:concrete_worn",
+   "material:steel_white_chipped",
+   "material:stucco"
+  ],
   ":outside+hull": [
    "material:concrete_worn",
    "material:scifi_hull"
-  ],
-  ":outside+panels": [
-   "material:concrete_worn",
-   "material:metal_painted"
   ],
   ":outside+tiles": [
    "material:roof_red"
@@ -2079,7 +2079,7 @@
    "material:roof_clay"
   ],
   ":outside+slate": [
-   "model:roof_slate"
+   "material:roof_slate"
   ],
   ":outside+shingles": [
    "material:roof_dark"
@@ -2088,9 +2088,7 @@
    "material:thatch",
    "material:thatch_old"
   ],
-  ":outside+metal": [
-   "material:metal_painted"
-  ],
+  ":outside+metal": [],
   ":outside+copper": [
    "material:metal_patina"
   ],

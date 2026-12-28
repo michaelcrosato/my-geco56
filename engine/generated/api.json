@@ -30844,7 +30844,7 @@
     "shape": {
      "type": "ShapeName",
      "optional": true,
-     "doc": "Shape of the roof: 'gables', 'hips' on all sides, 'half' for hips over low gables, a round 'vault', or 'flat'."
+     "doc": "Shape of the roof: 'gables', 'hips' on all sides, 'half' for hips over low gables, 'mansard' with a steep foot, 'barn', a round 'vault', 'saw' for factories, or 'flat'."
     },
     "color": {
      "type": "Tint",
@@ -30859,7 +30859,12 @@
     "trim": {
      "type": "Tint",
      "optional": true,
-     "doc": "Colour of window frames, shutters and the edges of the roof."
+     "doc": "Colour of window frames, posts and the edges of the roof."
+    },
+    "door": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the doors and shutters."
     },
     "chimneys": {
      "type": "number",
@@ -30870,6 +30875,11 @@
      "type": "number",
      "optional": true,
      "doc": "Small windows that stand in the roof: how many at most."
+    },
+    "towers": {
+     "type": "number",
+     "optional": true,
+     "doc": "Round towers at the corners: how many."
     },
     "shutters": {
      "type": "boolean",
@@ -30890,6 +30900,11 @@
      "type": "string",
      "optional": true,
      "doc": "Words over the main door: 'The Gilded Goose'."
+    },
+    "green": {
+     "type": "number",
+     "optional": true,
+     "doc": "Bushes at the foot of its walls and a trodden way to its door, on a g.world: 0 none of it, 1 overgrown."
     },
     "seed": {
      "type": "string | number",
@@ -40040,7 +40055,7 @@
    "doc": ""
   },
   "ShapeName": {
-   "is": "'flat' | 'gables' | 'hips' | 'half' | 'vault'",
+   "is": "'saw' | 'flat' | 'gables' | 'hips' | 'half' | 'mansard' | 'barn' | 'vault'",
    "doc": ""
   },
   "Side": {

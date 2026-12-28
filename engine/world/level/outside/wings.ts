@@ -2,22 +2,23 @@
 import type { Rng } from '../../../core/math'
 import type { Run } from '../lattice'
 
+/** What stands in a square: nothing, a house, the wall round a yard, or the yard itself under the sky. */
+export const NONE = 0, HOUSE = 1, WALL = 2, YARD = 3
 /** Where walls stand and how high they are: squares between the lines on which anything changes. */
-export interface Plan { xs: number[]; zs: number[]; nx: number; nz: number; /** Top of the walls in every square; NaN where nothing stands. */ top: Float64Array; /** 1 where something higher stands. */ over: Uint8Array }
+export interface Plan { xs: number[]; zs: number[]; nx: number; nz: number; is: Uint8Array; /** Top of the walls in every square; NaN where nothing stands. */ top: Float64Array; /** 1 where another storey stands on it. */ over: Uint8Array }
 export interface Box { x0: number; z0: number; x1: number; z1: number }
 /** One roof over a rectangle. Sides count as in DIRS: -z, +x, +z, -x. */
-export interface Wing extends Box { /** Top of its walls. */ y: number; /** Its ridge runs along x (0) or z (1). */ axis: 0 | 1; /** What lies beyond each side: nothing, more of the house, or a higher wall. */ by: By[]; /** 0 for the main one of a block. */ rank: number; /** It leans on a wall and falls towards this side. */ lean?: number }
+export interface Wing extends Box { /** Top of its walls. */ y: number; /** Its ridge runs along x (0) or z (1). */ axis: 0 | 1; /** What lies beyond each side: nothing, more of the house, or a higher wall. */ by: By[]; /** 0 for the main one of a block. */ rank: number; /** It leans on a wall and falls towards this side. */ lean?: number; /** One tooth of a saw: what it leans on is glass. */ saw?: boolean }
 export type By = 'open' | 'house' | 'wall'
 interface Cells { i0: number; j0: number; i1: number; j1: number }
 
-/** The plan on the fewest lines that tell all of it. tops: height of the walls by square, NaN for none. */
-export function planOf(xs: ArrayLike<number>, zs: ArrayLike<number>, tops: Float64Array, over: Uint8Array): Plan {
-  const N = xs.length - 1, M = zs.length - 1, same = (a: number, b: number) => Object.is(tops[a], tops[b]) && over[a] === over[b], cols = [0], rows = [0]
-  const wide = (i: number) => xs[i + 1] - xs[i] > 1e-6, deep = (j: number) => zs[j + 1] - zs[j] > 1e-6
-  let was = -1; for (let i = 0; i < N; i++) { if (!wide(i)) continue; if (was >= 0) { let ok = true; for (let j = 0; j < M && ok; j++) if (deep(j) && !same(j * N + was, j * N + i)) ok = false; if (!ok) cols.push(i) } else cols[0] = i; was = i }
-  was = -1; for (let j = 0; j < M; j++) { if (!deep(j)) continue; if (was >= 0) { let ok = true; for (let i = 0; i < N && ok; i++) if (wide(i) && !same(was * N + i, j * N + i)) ok = false; if (!ok) rows.push(j) } else rows[0] = j; was = j }
-  const nx = cols.length, nz = rows.length, top = new Float64Array(nx * nz), ov = new Uint8Array(nx * nz); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { top[j * nx + i] = tops[rows[j] * N + cols[i]]; ov[j * nx + i] = over[rows[j] * N + cols[i]] }
-  return { xs: [...cols.map((i) => xs[i]), xs[N]], zs: [...rows.map((j) => zs[j]), zs[M]], nx, nz, top, over: ov }
+/** The plan on the fewest lines that tell all of it. xs, zs: the lines there are; is, tops, over: what every square between them holds. */
+export function planOf(xs: ArrayLike<number>, zs: ArrayLike<number>, is: Uint8Array, tops: Float64Array, over: Uint8Array): Plan {
+  const N = xs.length - 1, M = zs.length - 1, same = (a: number, b: number) => is[a] === is[b] && Object.is(tops[a], tops[b]) && over[a] === over[b]
+  // Lines without any width between them are one, and so are those beside which nothing changes.
+  const lines = (at: ArrayLike<number>, n: number, across: ArrayLike<number>, m: number, k: (i: number, j: number) => number) => { const out: number[] = []; let was = -1; for (let i = 0; i < n; i++) { if (at[i + 1] - at[i] <= 1e-6) continue; let alike = was >= 0; for (let j = 0; j < m && alike; j++) if (across[j + 1] - across[j] > 1e-6 && !same(k(was, j), k(i, j))) alike = false; if (!alike) out.push(i); was = i } return out }
+  const cols = lines(xs, N, zs, M, (i, j) => j * N + i), rows = lines(zs, M, xs, N, (j, i) => j * N + i), nx = cols.length, nz = rows.length, pick = <T extends Uint8Array | Float64Array>(a: T, b: T) => { for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) b[j * nx + i] = a[rows[j] * N + cols[i]]; return b }
+  return { xs: [...cols.map((i) => xs[i]), xs[N]], zs: [...rows.map((j) => zs[j]), zs[M]], nx, nz, is: pick(is, new Uint8Array(nx * nz)), top: pick(tops, new Float64Array(nx * nz)), over: pick(over, new Uint8Array(nx * nz)) }
 }
 /** Pieces of a plan that hang together. */
 export function pieces(P: Plan, on: (k: number) => boolean): Uint8Array[] {
@@ -58,14 +59,16 @@ export function wingsOf(P: Plan, m: Uint8Array, y: number, o: Wants): Wing[] {
   for (const q of out) { const w = q.x1 - q.x0, d = q.z1 - q.z0; for (const e of [0, 1, 2, 3]) if (q.by[e] === 'wall' && (e % 2 ? w : d) <= o.lean && (e % 2 ? d : w) >= (e % 2 ? w : d) * 0.9 && q.lean === undefined) { q.lean = (e + 2) % 4; q.axis = e % 2 ? 1 : 0 } if (q.lean === undefined && q.by.includes('wall')) { const e = q.by.indexOf('wall'); if (q.by[(e + 2) % 4] === 'open' || q.by[(e + 2) % 4] === 'wall') q.axis = e % 2 ? 0 : 1 } }
   return out
 }
-/** The outer edge of what counts as inside, as straight faces like those of a lattice. what tells apart what lies beyond (-1: outside the plan): where that changes a new face begins, and false leaves the edge out. */
-export function outline(P: Plan, inside: (k: number) => boolean, what: (beyond: number, own: number) => string | false = () => ''): (Run & { by: string })[] {
-  const { nx, nz, xs, zs } = P, out: (Run & { by: string })[] = [], K = (i: number, j: number) => i < 0 || j < 0 || i >= nx || j >= nz ? -1 : j * nx + i, on = (k: number) => k >= 0 && inside(k)
-  for (const across of [true, false]) {
+/** Faces between squares, straight and as long as they can be, like those of a lattice. what says for a square and the one beyond its side (-1: outside the plan) which kind of face stands there, or false for none: where that changes a new face begins. */
+export function outline(P: Plan, what: (own: number, off: number) => string | false): (Run & { by: string })[] {
+  const { nx, nz, xs, zs } = P, out: (Run & { by: string })[] = [], K = (i: number, j: number) => i < 0 || j < 0 || i >= nx || j >= nz ? -1 : j * nx + i, by = (own: number, off: number) => own >= 0 && what(own, off)
+  for (const across of [true, false]) for (const n of [1, -1]) {
     const Q = across ? nz : nx, L = across ? nx : nz, qs = across ? zs : xs, ps = across ? xs : zs, at = (p: number, q: number) => across ? K(p, q) : K(q, p)
     for (let p = 0; p <= L; p++) for (let q = 0; q < Q; q++) {
-      const a = on(at(p - 1, q)), b = on(at(p, q)); if (a === b) continue; const n = a ? 1 : -1, own = (s: number) => at(a ? p - 1 : p, s), off = (s: number) => at(a ? p : p - 1, s), by = what(off(q), own(q)); let e = q + 1; while (e < Q && on(own(e)) && !on(off(e)) && what(off(e), own(e)) === by) e++
-      if (by !== false) { const end = (s: number): Run['left'] => s >= 0 && s < Q && on(off(s)) ? 'in' : s >= 0 && s < Q && on(own(s)) ? 'on' : 'out', lo = end(q - 1), hi = end(e), flip = across ? n > 0 : n < 0, from = qs[flip ? e : q], d = flip ? -1 : 1; out.push({ x: across ? ps[p] : from, z: across ? from : ps[p], dx: across ? 0 : d, dz: across ? d : 0, nx: across ? n : 0, nz: across ? 0 : n, len: qs[e] - qs[q], room: -1, kind: 0, left: flip ? hi : lo, right: flip ? lo : hi, holes: [], by }) } q = e - 1
+      const own = (s: number) => s < 0 || s >= Q ? -1 : at(n > 0 ? p - 1 : p, s), off = (s: number) => s < 0 || s >= Q ? -1 : at(n > 0 ? p : p - 1, s), b = by(own(q), off(q)); if (b === false) continue; let e = q + 1; while (e < Q && by(own(e), off(e)) === b) e++
+      // Beyond its end the wall turns towards whoever looks at it where a face like this one stands across, goes on where another one lies beside it, else it turns away.
+      const end = (s: number, from: number): Run['left'] => by(off(s), off(from)) !== false && off(s) >= 0 ? 'in' : by(own(s), off(s)) !== false && own(s) >= 0 ? 'on' : 'out', lo = end(q - 1, q), hi = end(e, e - 1), flip = across ? n > 0 : n < 0, from = qs[flip ? e : q], d = flip ? -1 : 1
+      out.push({ x: across ? ps[p] : from, z: across ? from : ps[p], dx: across ? 0 : d, dz: across ? d : 0, nx: across ? n : 0, nz: across ? 0 : n, len: qs[e] - qs[q], room: -1, kind: 0, left: flip ? hi : lo, right: flip ? lo : hi, holes: [], by: b }); q = e - 1
     }
   } return out
 }
