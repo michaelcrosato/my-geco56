@@ -1473,7 +1473,7 @@
 "run_close_along_a.zb4d": {"line":"Run close along a wall, a fence or a crate.","of":["habitNamed()"]},
 "run_down_where_it.709f": {"line":"Run down where it is too steep to walk: you slide. Steer with the stick, pull it back to brake, [jump] off the end.","of":["moveNamed()"]},
 "run_for_a_while.rgw8": {"line":"Run for a while, then stand still.","of":["moveNamed()"]},
-"run_over_something_that.nqdk": {"line":"Run over something that trips you, or land hard with the stick held.","of":["moveNamed()"]},
+"run_over_something_that.vu0v": {"line":"Run over something that trips you.","of":["moveNamed()"]},
 "run_press_crouch_then.thzd": {"line":"Run, press [crouch], then [jump] at once.","of":["moveNamed()"]},
 "run_straight_at_a.m5bz": {"line":"Run straight at a wall.","of":["moveNamed()"]},
 "run_throw_the_stick.ei7d": {"line":"Run, throw the stick back and [jump] while he skids.","of":["moveNamed()"]},

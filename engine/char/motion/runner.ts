@@ -150,7 +150,7 @@ export class Runner implements Rules, Maker {
   private lets(air: boolean) {
     const { b, c } = this, p = b.pad, x = b.body.x.name, fresh = !b.body.t; if (x === 'glide') { if (!p.down('jump')) this.to(undefined); return } if (air && p.since('jump') < 1.5 * STEP && !(fresh && x === 'wall_kick')) b.armed = true
     // Whoever has held it since he left the ground sails as well, if the fall is a long one.
-    if (b.flows && !b.armed && c.vel.y < -10 && p.down('jump') && b.around.deep() > 3.5) b.armed = true
+    if (b.flows && !b.armed && x !== 'dive' && c.vel.y < -10 && p.down('jump') && b.around.deep() > 3.5) b.armed = true
     if (b.rising && !p.down('jump') && !(fresh && (x === 'wall_kick' || x === 'long'))) { b.rising = false; c.vel.y = Math.min(c.vel.y, b.m.rise(c.jumpHeight) * DRIVE.tap) }
   }
   /** May this press, the world, the stick or a blow cut in now? From the moment that says so; else as soon as the move is open: a flight at once, others at their end. */

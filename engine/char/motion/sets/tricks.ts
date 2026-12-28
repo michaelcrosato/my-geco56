@@ -19,14 +19,15 @@ const HANDS = ['handL', 'handR'] as const
 export const tricks: MoveSet = {
   double: { of: 'tricks', like: 'jump', say: text`[jump] again as soon as you land.`, starts: { jump: ['ground', 'air'] }, after: CHAIN, rise: 1.35, tap: true, air: 1, when: can, begin: (b: Body) => { leaps(b); push(b) },
     look: { effort: 'hah', face: enjoys, stance: 'bound', side: 'foot' } },
-  triple: { of: 'tricks', like: 'jump', say: text`And a third time, at a run.`, starts: { jump: ['ground', 'air'] }, after: { double: [0, HELP.chain] }, rise: 1.9, air: 0.6, when: (b: Body) => can(b) ?? (b.speed < 0.5 * b.run && !b.pad.willing ? 'too slow' : undefined), begin: (b: Body) => { leaps(b); b.e.skills.flips++; push(b, 1.5); sound(b, 'flip') },
-    look: { effort: 'yah', face: enjoys, stance: 'flip', turn: { axis: 'x', rounds: 1, from: 0.1, by: 0.9 } } },
+  triple: { of: 'tricks', like: 'jump', say: text`And a third time, at a run.`, starts: { jump: ['ground', 'air'] }, after: { double: [0, HELP.chain] }, rise: 1.9, air: 0.6, when: (b: Body) => can(b) ?? (b.speed < 0.5 * b.run && !b.pad.willing ? 'too slow' : undefined), begin: (b: Body) => { leaps(b); b.e.skills.flips++; push(b, 1.5); sound(b, 'flip'); b.body.take = b.speed > 1.25 * b.run ? 2 : b.body.take % 2 },
+    // Rolled up, the next time stretched and once round himself as well, and out of a sprint twice.
+    look: { effort: 'yah', face: enjoys, stance: 'flip', turn: { axis: 'x', rounds: 1, from: 0.1, by: 0.9 }, also: [{ stance: 'arrow', side: 'turn', turn: { axis: 'x', rounds: 1, from: 0.04, by: 0.84 }, tilt: (c, o, u) => { o.round = (c.body.side ? 2 : -2) * Math.PI * smooth(0.14, 0.72, u) } }, { turn: { axis: 'x', rounds: 2, from: 0.06, by: 0.92 } }] } },
   backflip: { of: 'tricks', like: 'jump', say: text`Stand still, hold [crouch] and [jump].`, starts: { jump: 'ground' }, rise: 1.75, air: 0.5,
     when: (b: Body) => can(b) ?? (!b.e.crouching && !b.pad.down('crouch') ? 'he does not crouch' : b.speed > 0.25 * b.run && !b.pad.willing ? 'he does not stand still' : undefined),
     begin: (b: Body) => { leaps(b); const a = b.yaw, v = -0.5 * b.run; b.vel.x = Math.sin(a) * v; b.vel.z = Math.cos(a) * v; b.e.skills.flips--; push(b); sound(b, 'flip') },
     // He goes on looking where he looked.
     step: (b) => { const { yaw } = b; b.fly(0.5); b.yaw = yaw },
-    look: { effort: 'yah', face: enjoys, stance: 'flip', turn: { axis: 'x', rounds: -1 } } },
+    look: { effort: 'yah', face: enjoys, stance: 'flip', turn: { axis: 'x', rounds: -1 }, also: [{ stance: 'arrow' }] } },
   // From a skid he leaps the way the stick points, over his back, and looks round while he flies.
   sideflip: { of: 'tricks', like: 'jump', say: text`Run, throw the stick back and [jump] while he skids.`, starts: { jump: ['ground', 'air'] }, after: { skid: [9, HELP.chain] }, keep: 0, least: 0.8, rise: 1.65, air: 0.6,
     when: (b: Body) => can(b) ?? (b.body.name === 'whirl' ? 'he whirls' : b.pad.push < 0.3 && !b.pad.willing ? 'the stick is at rest' : undefined),

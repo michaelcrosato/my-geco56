@@ -455,6 +455,12 @@ export const STANCES: Record<string, Stance> = {
     armR(s, mix(mix(0.2, 3.05, up), 1, o) + w, mix(0.3, mix(0.1, 1.1, o), up), 0.97 - 0.18 * o).elbowR(-1, 0, 0.2); armL(s, mix(mix(0.2, 3.0, up), 0.8, o) - w, mix(0.3, mix(0.12, 1.15, o), up), 0.97 - 0.18 * o).elbowL(1, 0, 0.2)
     s.footL(0.3 * b.wide, mix(0.03, 0.2, o) * h, mix(0, 0.14, o) * h).soleL(mix(1.05, 0.3, o)).kneeL(0.2, 0, 1).footR(-0.3 * b.wide, mix(0.05, 0.16, o) * h, mix(-0.06, -0.14, o) * h).soleR(mix(1.1, 0.7, o)).kneeR(-0.2, 0, 1).sinks(b, c, part(u, 0.4, 0.76), -1)
   },
+  /** Stretched from his fingers to his toes while he goes over, by u: arms thrown up, drawn in across his chest to turn the quicker, then open for the ground. */
+  arrow: (s, b, c, u) => {
+    const h = b.hip, up = part(u, -0.05, 0.16), k = part(u, 0.12, 0.3) * (1 - part(u, 0.56, 0.76)), o = part(u, 0.56, 0.86); s.hips(0, 0.02 * h, 0.03 * k * h).body(-0.14 * up + 0.16 * o).chest(-0.24 * up + 0.06 * k + 0.28 * o).head(-0.3 * up + 0.42 * k + 0.35 * o)
+    armR(s, mix(mix(0.2, 3, up), 1.1, k), mix(mix(0.3, 0.12, up), -0.42, k), mix(0.96, 0.62, k)).elbowR(-1, -0.2 - 0.5 * k, 0.1); armL(s, mix(mix(0.2, 2.9, up), 1.3, k), mix(mix(0.3, 0.14, up), -0.38, k), mix(0.96, 0.62, k)).elbowL(1, -0.2 - 0.5 * k, 0.1)
+    s.footL(0.3 * b.wide, mix(0.02, 0.16, o) * h, mix(-0.05, 0.16, o) * h).soleL(mix(1.1, 0.35, o)).kneeL(0.2, 0, 1).footR(-0.3 * b.wide, mix(0.03, 0.14, o) * h, mix(-0.08, -0.12, o) * h).soleR(mix(1.15, 0.7, o)).kneeR(-0.2, 0, 1).sinks(b, c, part(u, 0.62, 0.92), 1)
+  },
   /** Off a slide or a run, further than high, by u: arms from behind him over his head and down ahead, one knee first, then both feet reach for the far side. */
   stride: (s, b, c, u) => {
     const h = b.hip, up = part(u, 0, 0.24), over = part(u, 0.12, 0.52), fold = part(u, 0.5, 0.9), w = 0.05 * wave(c.body.t, 0.4)

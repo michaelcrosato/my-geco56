@@ -17,7 +17,7 @@ export const dive: MoveSet = {
   dive: { of: 'dive', like: 'fall', say: text`[roll] in the air, or at a sprint.`,
     starts: { roll: ['air', 'ground'] }, when: (b: Body) => b.on === 'air' ? b.once() ? undefined : 'once in a flight' : b.speed > 1.1 * b.run || b.pad.willing ? undefined : 'slower: a roll',
     gain: 0.22, least: 1.44, air: 0.15, tall: 0.55, then: { land: 'belly', wall: 'bonk' }, cut: { world: 0.1 },
-    begin: (b: Body) => { if (b.flows) aims(b); b.vel.y = b.on === 'air' ? 0.35 * Math.max(b.vel.y, 0) + 3.4 : 4.6; b.whole = b.flows; sound(b, 'dive'); if (b.on === 'ground') push(b) },
+    begin: (b: Body) => { if (b.flows) { aims(b); b.armed = false /* out of the cloth he dives, though the button for that is still down */ } b.vel.y = b.on === 'air' ? 0.35 * Math.max(b.vel.y, 0) + 3.4 : 4.6; b.whole = b.flows; sound(b, 'dive'); if (b.on === 'ground') push(b) },
     // From high up nobody falls on his belly: he goes on over his shoulders. A wall that has stopped him sets him upright, one that he brushes turns him along it.
     step: (b: Body) => { if (b.m.wall && b.t > 1.5 * STEP) { if (b.speed < 0.4 * b.run) return ''; b.yaw = b.course }
       // A jump pressed just before the ground is meant for it: it rolls him out.
