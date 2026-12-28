@@ -12,6 +12,7 @@ import { doorOf } from '../garage/board'
 import { seatOf, Vehicle } from '../vehicle'
 import type { Dress } from './crowd'
 import type { Coat, Kind } from './fleet'
+import { Chauffeur } from './chauffeur'
 import { Car, type Frame } from './flow'
 import type { Person, Threat } from './folk'
 
@@ -48,7 +49,7 @@ export function touch(ax: number, az: number, ay: number, al: number, aw: number
   return Math.abs(dx * s + dz * c) < al + bl * f + bw * n + more && Math.abs(dx * c - dz * s) < aw + bl * n + bw * f + more && Math.abs(dx * t + dz * k) < bl + al * f + aw * n + more && Math.abs(dx * k - dz * t) < bw + al * n + aw * f + more
 }
 /** A car that has left its lane: struck, taken or abandoned. */
-export interface Loose { v: Vehicle; coat: Coat; frame: Frame; /** Who sits at the wheel and is none of the players. */ dress?: Dress; t: number; state: 'hit' | 'back' | 'left' | 'ours'; by?: Entity; hard: number }
+export interface Loose { v: Vehicle; coat: Coat; frame: Frame; /** Who sits at the wheel and is none of the players. */ dress?: Dress; t: number; state: 'hit' | 'back' | 'left' | 'ours'; by?: Entity; hard: number; pilot?: Chauffeur }
 
 const _p = new Vector3()
 export class Near {
@@ -100,28 +101,27 @@ export class Near {
   wake(a: Auto): Loose {
     const { T } = this, { g } = T, c = a.of, coat = c instanceof Car ? T.coat(c)! : c.coat, dress = c instanceof Car ? T.driver(c) : undefined, kind = T.kinds[coat.kind], v = c instanceof Car ? c.v : 0
     this.drop(c); T.forget(c); const e = g.vehicle('car', { body: kind.model, color: coat.color || undefined, wear: coat.wear, pos: [c.x, c.y, c.z], rot: c.yaw, breaks: true, tag: ['car', 'loose'], auto: false, name: t`Car` /* a car in the street, max 14 */ }); e.vel.set(Math.sin(c.yaw) * v, 0, Math.cos(c.yaw) * v); T.dressUp(e, coat)
-    const l: Loose = { v: e, coat, frame: c.frame, dress, t: 0, state: dress ? 'hit' : 'left', hard: 0 }; e.on('dent', (i: { speed: number }) => { l.hard = Math.max(l.hard, i.speed); T.crashed(l, i.speed) }); e.on('enter', () => { l.state = 'ours'; l.dress = undefined; e.lights(T.dark ? true : {}) }); e.on('exit', () => { if (l.state === 'ours') { l.t = 0; l.state = 'left' } })
+    e.on('remove', () => l.pilot?.leave()); const l: Loose = { v: e, coat, frame: c.frame, dress, t: 0, state: dress ? 'hit' : 'left', hard: 0 }; e.on('dent', (i: { speed: number }) => { l.hard = Math.max(l.hard, i.speed); T.crashed(l, i.speed) }); e.on('enter', () => { l.state = 'ours'; l.dress = undefined; e.lights(T.dark ? true : {}) }); e.on('exit', () => { if (l.state === 'ours') { l.t = 0; l.state = 'left' } })
     e.on('remove', () => { const i = this.loose.indexOf(l); if (i >= 0) this.loose.splice(i, 1) }); this.loose.push(l); T.offers(e); if (dress) T.wheel.set(e, dress); if (!dress && c instanceof Car === false) T.alarm(e); return l
   }
   /** What becomes of a car that has left its lane. */
   private mind(l: Loose, dt: number) {
     const { T } = this, { v } = l; l.t += dt; if (l.state === 'ours' || v._boards) return; if (l.dress && l.state !== 'back') v.halt()
     if (l.state === 'hit') { if (Math.abs(v.speed) > 0.6 || l.t < 1 + (v.id % 5) * 0.25) return; if (l.hard) { this.leaves(l); return } l.state = 'back'; l.t = 0 }
-    if (l.state === 'back') { if (this.joins(l)) return; if (l.t > 6) this.leaves(l) }
+    if (l.state === 'back') { if (this.joins(l, dt)) return; if (l.t > 14 || l.hard) this.leaves(l) }
     // Forgotten when nobody is there any more.
     if (l.state === 'left' && l.t > 12 && this.dist(v.pos.x, v.pos.z) > (v.data.$kept ? 260 : 95)) v.remove()
   }
   /** Its driver gets out: thrown about if it was hard, else with a word for whoever did it. */
   leaves(l: Loose, pulled = false) {
-    const { T } = this, { v } = l, d = l.dress; if (l.state !== 'ours') l.state = 'left'; v.halt(); l.t = 0; if (!d) return; l.dress = undefined; T.wheel.delete(v); const s = v.rig.seat.position, side = s.x < 0 ? -1 : 1, at = v.local(side * (v.half.x + 0.55), 0, s.z - (pulled ? 0.5 : 0.1)); T.g.groundAt(at.x, at.z)
+    const { T } = this, { v } = l, d = l.dress; l.pilot?.leave(); if (l.state !== 'ours') l.state = 'left'; v.halt(); l.t = 0; if (!d) return; l.dress = undefined; T.wheel.delete(v); const s = v.rig.seat.position, side = s.x < 0 ? -1 : 1, at = v.local(side * (v.half.x + 0.55), 0, s.z - (pulled ? 0.5 : 0.1)); T.g.groundAt(at.x, at.z)
     const who = T.enter(d, at.x, at.y, at.z, v.yaw + side * Math.PI / 2), by = l.by ?? v; who.by = by; who.data.robbed = true; who.ex = by.place.x; who.ez = by.place.z; if (pulled) { _p.set(Math.cos(v.yaw) * side, 0, -Math.sin(v.yaw) * side); T.folk.throws(who, _p.x * 3.2 - Math.sin(v.yaw) * 1.4, _p.z * 3.2 - Math.cos(v.yaw) * 1.4) } else if (l.hard > 11) T.folk.throws(who, 0, 0); else { T.folk.turn(who, 'angry', 5 + (v.id % 4)); T.folk.news.push({ what: 'call', who, by }) }
     if (!pulled) { const door = doorOf(v); if (door) void v.open(door); v.lights({ hazard: true }) }
   }
-  /** Back into its lane, when it was only nudged: it steers there, and the sums take it over where it is. */
-  private joins(l: Loose): boolean {
-    const { T } = this, { v } = l, n = T.net; let best: (typeof n.lanes)[0] | undefined, at = 0, off = 9; for (const k of n.near(v.pos.x, v.pos.z, 3)) { if (k.turn) continue; const q = k.path.near(v.pos.x, v.pos.z), p = k.path.at(q.s, h1); if (p.dx * Math.sin(v.yaw) + p.dz * Math.cos(v.yaw) > 0.6 && Math.abs(q.side) < off && q.s > v.half.z + 1 && q.s < k.len - v.half.z - 5) { best = k; at = q.s; off = Math.abs(q.side) } } if (!best) return false
-    const q = best.path.near(v.pos.x, v.pos.z), p = best.path.at(at, h1), turn = wrapAngle(v.yaw - Math.atan2(p.dx, p.dz)); if (Math.abs(q.side) < 0.5 && Math.abs(turn) < 0.12) { const c = new Car(l.coat.kind, l.frame); if (T.flow.put(c, best, at, Math.max(0, v.speed))) { c.side = c.tail = q.side; T.take(c, l.coat, l.dress!); T.wheel.delete(v); v.remove(); return true } }
-    const to = best.path.at(at + 7, h1); v.drive({ gas: v.speed < 4 ? 0.5 : 0, brake: 0, steer: clamp(Math.sin(v.yaw - Math.atan2(to.x - v.pos.x, to.z - v.pos.z)) * 2, -1, 1) }); return false
+  /** Back into its lane, when it was only nudged: he drives there like anybody at a wheel, and the sums take him over where he is. */
+  private joins(l: Loose, dt: number): boolean {
+    const { T } = this, { v } = l, p = l.pilot ??= new Chauffeur(T.g, v); p.step(dt); const q = p.car; if (!q || q.lane.turn || q.goes || l.t < 0.8 || Math.hypot(q.x - v.pos.x, q.z - v.pos.z) > 0.5 || Math.abs(wrapAngle(q.yaw - v.yaw)) > 0.1) return false
+    p.leave(); const c = new Car(l.coat.kind, l.frame); if (!T.flow.put(c, q.lane, q.s, q.v)) return false; c.side = c.tail = q.side; T.take(c, l.coat, l.dress!); T.wheel.delete(v); v.remove(); return true
   }
   /** Whoever gets into a car: a parked one, one that waits at a light, or one that is left standing. Its driver is pulled out. */
   async take(e: Auto | Vehicle, who: Entity): Promise<boolean> {
@@ -129,4 +129,3 @@ export class Near {
     const theft = !!l?.dress; if (theft || e instanceof Auto) T.g.emit('theft', { who, car: v, driven: theft }); return v.board(who, l?.dress ? () => { this.leaves(l, true); T.scare(v.pos, 9, who) } : undefined)
   }
 }
-const h1 = { x: 0, y: 0, z: 0, dx: 0, dz: 1 }

@@ -113,6 +113,7 @@
    "sfx:tyre_skid_2"
   ],
   ".wanted": [
+   "icon:handcuffs",
    "model:pistol_1",
    "model:police_m",
    "model:real_police_car",
