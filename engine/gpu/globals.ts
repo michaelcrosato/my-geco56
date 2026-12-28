@@ -25,6 +25,7 @@ export const GLOBALS = {
   gRim: v3(1, 1, 1),
   /** Sun shadows: samples per pixel, how fast they soften with distance from what casts them, widest edge in metres, size of the scene (1 for people, 0.2 for a table) */ gSoft: v4(12, 0.045, 0.7, 1),
   /** People and creatures between the eye and the hero of this view open there: the middle of the hero, and how wide a gap (0: none). */ gGap: v4(),
+  /** Leaves on the line from the eye of this view to its hero make way there: the middle of the hero, and how wide a tunnel (0: whole crowns go, as the views from above and from the side want it). */ gHole: v4(),
   /** Fighters who must stay in sight: middle and size (0: nobody). Effects between them and the eye thin out. */ gClear: { value: Array.from({ length: 8 }, () => new Vector4(0, 0, 0, 0)) },
   /** How bright a thing must be to look white: 1 by day, less at night. */ gWhite: { value: 1 },
   /** Light from the sky and from the ground, where no picture of the surroundings gives it. */ gHemiSky: v3(), gHemiGround: v3(),
