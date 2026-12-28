@@ -70,6 +70,17 @@ export const GROUPS = {
 const NO_TURN = { x: 0, y: 0, z: 0, w: 1 }, _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _inv = new Matrix4(), _s = new Vector3()
 const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.z - b.z) < 1e-6
 
+/** Square metres that hide a person: a camera looks past what stands alone and has no larger side. */
+const BOARD = 1.5, _half = new Vector3()
+/** Half of how large a shape is, along its own axes. Nothing for nets of triangles, for hulls with many corners, and for all hulls if they are not to be measured. */
+function halves(shape: RAPIER.Shape, hulls = true): Vector3 | null {
+  const s: any = shape; if (s.halfExtents) return _half.copy(s.halfExtents); if (s.radius) return _half.set(s.radius, (s.halfHeight ?? 0) + s.radius, s.radius)
+  const v: Float32Array | undefined = hulls && s.type === RAPIER.ShapeType.ConvexPolyhedron ? s.vertices : undefined; if (!v || v.length > 900) return null
+  _half.set(0, 0, 0); for (let k = 0; k < 3; k++) { let lo = Infinity, hi = -Infinity; for (let i = k; i < v.length; i += 3) { lo = Math.min(lo, v[i]); hi = Math.max(hi, v[i]) } _half.setComponent(k, (hi - lo) / 2) } return _half
+}
+/** Square metres of its largest side. */
+function faceOf(shape: RAPIER.Shape): number { const h = halves(shape); return h ? 4 * h.x * h.y * h.z / Math.max(1e-6, Math.min(h.x, h.y, h.z)) : Infinity }
+
 /** The physics side of an entity. rb is the Rapier body, for anything not covered here. */
 export class Body {
   rb!: RAPIER.RigidBody
@@ -238,23 +249,43 @@ export class Physics {
   /** slim: a trunk or a post, which cameras look past. */
   addWorld(desc: RAPIER.ColliderDesc, slim = false) { desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }
   private slim = new Set<number>(); private bulk = new WeakMap<RAPIER.Collider, boolean | number>(); private lens = new RAPIER.Ball(0.18); private hero?: Entity
-  /** What stops a camera: the level, landscapes, and whatever is as big as a gate, also while it moves; a roof however thin, and the floor he stands on, but not a deck beside which he falls or swims. Not people and creatures, trees, posts and loose things. */
-  private blocks = (c: RAPIER.Collider) => {
+  /** What is big enough to be in somebody's way: the level, landscapes, and whatever is as big as a gate, also while it moves; a roof however thin, and the floor he stands on, but not a deck beside which he falls or swims. Not people and creatures, trees, posts and loose things. */
+  private bars = (c: RAPIER.Collider) => {
     const e = this.owners.get(c.handle); if (!e) return !this.slim.has(c.handle); if (e === this.hero || e.actor || (e as any).tree || e.body?.kind === 'sensor' || e.body?.kind === 'dynamic') return false; if (e.tags.has('level')) return true
-    let big = this.bulk.get(c); if (big === undefined) { const s: any = c.shape, h = s.halfExtents ? [s.halfExtents.x, s.halfExtents.y, s.halfExtents.z] : s.radius ? [s.radius, (s.halfHeight ?? 0) + s.radius, s.radius] : null; this.bulk.set(c, big = !h || h[1] > 0.3 && Math.max(h[0], h[2]) > 0.22 || Math.min(h[0], h[2]) > 0.7 && c.translation().y - e.pos.y) }
+    let big = this.bulk.get(c); if (big === undefined) { const h = halves(c.shape, false); this.bulk.set(c, big = !h || h.y > 0.3 && Math.max(h.x, h.z) > 0.22 || Math.min(h.x, h.z) > 0.7 && c.translation().y - e.pos.y) }
     if (typeof big === 'boolean') return big; const h = this.hero as any; return !!h && !h.swimming && (h.mover?.ground === e || e.pos.y + big > h.pos.y + (h.height ?? 1.8) * 0.4)
+  }
+  /** What stops a camera: the same, but nothing that hides somebody only while he runs past it: a signboard, a barrel, a crate that stands alone. */
+  private blocks = (c: RAPIER.Collider) => {
+    if (!this.bars(c)) return false; const e = this.owners.get(c.handle); if (!e || e.tags.has('level')) return true
+    const known = this.lone.get(c); if (known !== undefined) return !known; if (faceOf(c.shape) >= BOARD) { this.lone.set(c, false); return true } this.doubts.push(c); return false
+  }
+  /** Small things: do they stand alone? Found out behind the question in which a camera met them first, for the library takes none inside another; and anew when something was built or has gone. */
+  private lone = new WeakMap<RAPIER.Collider, boolean>(); private readonly doubts: RAPIER.Collider[] = []; private count = 0
+  /** Were some of those that a camera has just looked past no small things after all, but pieces of a wall? */
+  private mistaken(): boolean { let wrong = false; while (this.doubts.length) { const c = this.doubts.pop()!, joined = this.joined(c); this.lone.set(c, !joined); wrong ||= joined } return wrong }
+  /** Do others close beside a small thing, or on it, make a wall with it? What it stands on does not count. */
+  private joined(c: RAPIER.Collider): boolean {
+    const t = c.translation(), h = halves(c.shape)!, e = _m.makeRotationFromQuaternion(_q.copy(c.rotation() as Quaternion)).elements, wide = (i: number) => Math.abs(e[i]) * h.x + Math.abs(e[i + 4]) * h.y + Math.abs(e[i + 8]) * h.z; let all = faceOf(c.shape)
+    this.world.intersectionsWithShape({ x: t.x, y: t.y + 0.1, z: t.z }, NO_TURN, new RAPIER.Cuboid(wide(0) + 0.12, wide(1), wide(2) + 0.12), (o) => { if (o.handle !== c.handle && this.bars(o)) all += faceOf(o.shape); return all < BOARD }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery)
+    return all >= BOARD
   }
   /** @internal How far a camera can move away from a place, up to max. Nothing is made: cameras ask several times a frame. */
   room(from: Vector3, dir: Vector3, thin: number, max: number, hero?: Entity): number {
-    this.flush(); this.hero = hero; this.lens.radius = thin; const cast = (groups: number) => this.world.castShape(from, NO_TURN, dir, this.lens, 0, max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups, undefined, undefined, this.blocks)?.time_of_impact ?? max, far = cast(GROUPS.eyeQuery)
+    this.flush(); this.hero = hero; this.lens.radius = thin; const n = this.world.colliders.len(); if (n !== this.count) { this.count = n; this.lone = new WeakMap() }
+    const cast = (groups: number) => this.world.castShape(from, NO_TURN, dir, this.lens, 0, max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups, undefined, undefined, this.blocks)?.time_of_impact ?? max; let far = cast(GROUPS.eyeQuery); if (this.doubts.length && this.mistaken()) far = cast(GROUPS.eyeQuery)
     return far > 0.02 ? far : cast(GROUPS.solidQuery) // whoever stands under a rib is seen as if it were not there
+  }
+  /** @internal Is something that stops a camera within r of a place? */
+  tight(at: Vector3, r: number, hero?: Entity): boolean {
+    this.flush(); this.hero = hero; this.lens.radius = r; let on = false; this.world.intersectionsWithShape(at, NO_TURN, this.lens, () => { on = true; return false }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, undefined, this.blocks); return on
   }
 
   /** @internal Closest solid surface to a joint. Ignore scenery too
    * small to obstruct the body, and the item the hand is about to take. */
   surface(at: Vector3, out: Vector3, hero: Entity, ignore?: Entity) {
     this.flush(); this.hero = hero
-    const hit = this.world.projectPoint(at, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, ignore?.body?.rb, this.blocks)
+    const hit = this.world.projectPoint(at, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, ignore?.body?.rb, this.bars)
     if (!hit) return 0
     out.set(hit.point.x, hit.point.y, hit.point.z)
     return hit.isInside ? -1 : 1

@@ -2977,6 +2977,11 @@
      "doc": "Widens the view for a moment."
     },
     {
+     "name": "recenter",
+     "sig": "recenter()",
+     "doc": "Puts the view behind whom it follows, looking the way they go or look. In third person players do it with a click of the right stick, X, the middle mouse button or two quick taps where they look, as far as the game has nothing else for those."
+    },
+    {
      "name": "rival",
      "sig": "rival: Entity",
      "doc": ""
