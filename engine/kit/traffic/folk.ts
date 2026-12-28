@@ -106,7 +106,7 @@ export class Folk {
   /** At the end of a walk: which one next? */
   private on1(who: Person, at: Spot) {
     const from = who.walk, all = at.walks; let next = from, best = -Infinity; const runs = who.fear > 0, fdx = at.x - who.fx, fdz = at.z - who.fz
-    if (all.length > 1) for (const w of all) { if (w === from) continue; const o = w.a === at ? w.b : w.a; let k: number; if (runs) { const dx = o.x - at.x, dz = o.z - at.z, l = Math.sqrt(dx * dx + dz * dz) || 1, f = Math.sqrt(fdx * fdx + fdz * fdz) || 1; k = (dx * fdx + dz * fdz) / l / f + this.rng.next() * 0.5 } else k = this.rng.next() * (w.over ? from.over ? 0.35 : 0.62 : 1); if (k > best) { best = k; next = w } }
+    if (all.length > 1) for (const w of all) { if (w === from) continue; const o = w.a === at ? w.b : w.a; let k: number; if (runs) { const dx = o.x - at.x, dz = o.z - at.z, l = Math.sqrt(dx * dx + dz * dz) || 1, f = Math.sqrt(fdx * fdx + fdz * fdz) || 1; k = (dx * fdx + dz * fdz) / l / f + this.rng.next() * 0.5 } else k = this.rng.next() * (w.over ? from.over ? 0.45 : 1.15 : 1); if (k > best) { best = k; next = w } }
     this.leave(who); this.enter(who, next); const back = next === from; who.dir = back ? (who.dir > 0 ? -1 : 1) : next.a === at ? 1 : -1; who.s = who.dir > 0 ? 0.01 : next.len - 0.01; who.side = who.aside = this.lane(next, next.over ? this.rng.next() : (who.id * 0.37 + this.rng.next() * 0.3) % 1); this.shift(who)
   }
   /** May somebody set out across the road? Not before a car that is on its way over the crossing and could not stop any more. */

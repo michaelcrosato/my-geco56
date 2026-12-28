@@ -78,9 +78,9 @@ export interface CityOptions {
   blocks?: [number, number]
   /** Same seed, same city. Default the scene's seed. */
   seed?: number | string
-  /** How many cars drive through the streets. Default: as many as they take, up to 70. Parked cars come by themselves. */
+  /** How many cars drive through the streets. Default: as many as they take, up to 90. Parked cars come by themselves. */
   cars?: number
-  /** How many people walk there. Default: as many as fit, up to 120; none where cars is 0. */
+  /** How many people walk there. Default: as many as fit, up to 220; none where cars is 0. */
   people?: number
   /** Whoever is on foot may take any car by its door. Default false. */
   take?: boolean

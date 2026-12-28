@@ -19,9 +19,9 @@ import { Pilot } from './traffic/pilot'
 import { Vehicle } from './vehicle'
 
 export interface TrafficOptions {
-  /** Cars on the road at the same time. Default: one for every 34 m of lane, 70 at most. */
+  /** Cars on the road at the same time. Default: one for every 24 m of lane, 90 at most. */
   cars?: number
-  /** People on the pavements. Default: one for every 12 m, 120 at most. */
+  /** People on the pavements. Default: one for every 7 m, 220 at most. */
   people?: number
   /** Share of the places at the kerb where a car stands, 0 to 1. Default 0.5. */
   parked?: number
@@ -52,7 +52,7 @@ export class Traffic {
   private fleet?: Fleet; private crowd?: Crowd; private signs?: Signs; private talk?: Talk; private shown = new Map<Car | Parked, Shown>(); private want: { cars: number; people: number }
   constructor(readonly g: Game, readonly o: TrafficOptions, streets: Street[]) {
     this.rng = new Rng(`${o.seed ?? g.seed}/traffic`); const net = this.net = new Net(streets, o.left ? -1 : 1, { lights: o.lights, limit: o.speed ?? 11 }), { rng } = this; this.flow = new Flow(net, rng); this.folk = new Folk(net, rng); this.near = new Near(this); this.frames = KINDS.map((k) => frameOf(g, k))
-    this.road = net.lanes.filter((l) => !l.turn && l.len > 9); this.ways = net.walks.filter((w) => !w.over && w.len > 1); this.want = { cars: o.cars ?? 70, people: o.people ?? 120 }; this.fill(true)
+    this.road = net.lanes.filter((l) => !l.turn && l.len > 9); this.ways = net.walks.filter((w) => !w.over && w.len > 1); this.want = { cars: o.cars ?? 90, people: o.people ?? 220 }; this.fill(true)
     for (const b of net.bays) if (rng.chance(o.parked ?? 0.5)) { const k = this.roll(KINDS, 4); this.parked.push({ coat: coatFor(KINDS, k, rng), x: b.at.x, y: b.at.y, z: b.at.z, yaw: Math.atan2(b.at.dx, b.at.dz), frame: this.frames[k] }) }
   }
   /** All cars that drive just now. */ get cars(): readonly Car[] { return this.flow.cars }
@@ -91,7 +91,7 @@ export class Traffic {
   private fill(all = false) {
     const { rng, flow, folk, near, net } = this, reach = <T extends { path: Lane['path']; len: number }>(l: T[], r: number) => near.eyes.length ? l.filter((x) => { const a = x.path.at(x.len / 2, at0); return near.dist(a.x, a.z) < r + x.len / 2 }) : l
     for (const c of [...flow.cars]) if (near.dist(c.x, c.z) > GONE.cars && near.eyes.length) this.forget(c); for (const p of [...folk.people]) if (near.eyes.length && (near.dist(p.x, p.z) > GONE.people || p.mood === 'dead' && p.t > 14 && near.dist(p.x, p.z) > 24 && this.hidden(p.x, p.y, p.z))) { folk.drop(p); this.wears.delete(p) }
-    const road = reach(this.road, GONE.cars), ways = reach(this.ways, GONE.people), sum = (l: { len: number }[]) => l.reduce((a, x) => a + x.len, 0), cars = road.length ? this.o.cars ?? Math.min(this.want.cars, Math.round(sum(road) / 34)) : 0, people = ways.length ? this.o.people ?? Math.min(this.want.people, Math.round(sum(ways) / 12)) : 0; void net
+    const road = reach(this.road, GONE.cars), ways = reach(this.ways, GONE.people), sum = (l: { len: number }[]) => l.reduce((a, x) => a + x.len, 0), cars = road.length ? this.o.cars ?? Math.min(this.want.cars, Math.round(sum(road) / 24)) : 0, people = ways.length ? this.o.people ?? Math.min(this.want.people, Math.round(sum(ways) / 7)) : 0; void net
     for (let i = 0, n = all ? cars * 30 : 6; i < n && flow.cars.length < cars; i++) { const k = this.roll(KINDS), l = rng.pick(road), f = this.frames[k], s = rng.range(f.len / 2 + 0.5, l.len - f.len / 2 - 0.5), q = l.path.at(s, at0); if (!Flow.fits(f, l) || !all && !this.fresh(q.x, q.y, q.z, 'cars')) continue; const c = this.make(k); if (flow.put(c.car, l, s)) this.take(c.car, c.coat, c.dress) }
     for (let i = 0, n = all ? people : 6; i < n && folk.people.length < people; i++) {
       const w = rng.pick(ways), s = rng.range(0, w.len), q = w.path.at(s, at0); if (!all && !this.fresh(q.x, q.y, q.z, 'people')) continue; const pace = rng.range(1.15, 1.65), p = folk.put(new Person(0, pace, rng.range(0.7, 1.3)), w, s, rng.chance(0.5) ? 1 : -1); this.wears.set(p, this.dress())
@@ -107,7 +107,7 @@ export class Traffic {
   }
   /** @internal */
   frame(dt: number, k: number) {
-    const { g } = this, F = this.fleet ??= new Fleet(g, KINDS), C = this.crowd ??= new Crowd(g, FIGURES, 280); this.signs ??= new Signs(g, this.net); this.talk ??= new Talk(this)
+    const { g } = this, F = this.fleet ??= new Fleet(g, KINDS), C = this.crowd ??= new Crowd(g, FIGURES, Math.min(900, this.want.people + 70)); this.signs ??= new Signs(g, this.net); this.talk ??= new Talk(this)
     for (const [c, s] of this.shown) if (c instanceof Car ? !this.coats.has(c) : !this.parked.includes(c)) { F.remove(s); this.shown.delete(c) }
     for (const [c, coat] of this.coats) if (!this.shown.has(c)) this.shown.set(c, F.add(coat, c)); for (const p of this.parked) if (!this.shown.has(p)) { const s = F.add(p.coat); this.shown.set(p, s); F.park(s, p.x, p.y, p.z, p.yaw) } C.keep(this.wears)
     F.frame(dt, k); C.frame(dt, k, this.seats(F)); this.signs.frame(this.flow.time); this.talk.frame(dt, F)

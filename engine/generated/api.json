@@ -24330,12 +24330,12 @@
     "cars": {
      "type": "number",
      "optional": true,
-     "doc": "How many cars drive through the streets. Default: as many as they take, up to 70. Parked cars come by themselves."
+     "doc": "How many cars drive through the streets. Default: as many as they take, up to 90. Parked cars come by themselves."
     },
     "people": {
      "type": "number",
      "optional": true,
-     "doc": "How many people walk there. Default: as many as fit, up to 120; none where cars is 0."
+     "doc": "How many people walk there. Default: as many as fit, up to 220; none where cars is 0."
     },
     "take": {
      "type": "boolean",
@@ -38831,12 +38831,12 @@
     "cars": {
      "type": "number",
      "optional": true,
-     "doc": "Cars on the road at the same time. Default: one for every 34 m of lane, 70 at most."
+     "doc": "Cars on the road at the same time. Default: one for every 24 m of lane, 90 at most."
     },
     "people": {
      "type": "number",
      "optional": true,
-     "doc": "People on the pavements. Default: one for every 12 m, 120 at most."
+     "doc": "People on the pavements. Default: one for every 7 m, 220 at most."
     },
     "parked": {
      "type": "number",

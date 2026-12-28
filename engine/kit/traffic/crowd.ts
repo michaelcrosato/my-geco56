@@ -1,7 +1,11 @@
 // How the people of a city look: who they are, what they wear, and which move goes with what they do (Folk). Drawn by the hundred (char/extras.ts). Nothing here is a rule.
 import type { Game } from '../../game'
-import { angleTo, clamp, damp, wrapAngle, type Rng, type Tint } from '../../core/math'
+import { angleTo, clamp, damp, toColor, wrapAngle, type Rng, type Tint } from '../../core/math'
+import { BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Matrix4, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Extras, type Extra } from '../../char/extras'
+import { GLOBALS } from '../../gpu/globals'
+import { Stand } from '../../render/stand'
 import type { Mood, Person } from './folk'
 
 /** A figure of the library, how many of a hundred look like that, and how it walks. */
@@ -18,19 +22,28 @@ export const FIGURES: Figure[] = [
 export interface Dress { kind: number; top?: Tint; legs?: Tint; hair?: Tint; skin: Tint; scale: number; style: number }
 export const dressFor = (figures: Figure[], kind: number, rng: Rng): Dress => { const f = figures[kind], of = (l?: Tint[]) => l && rng.pick(l); return { kind, top: of(f.tops), legs: of(f.legs), hair: of(f.hair), skin: rng.pick(SKIN), scale: rng.range(0.95, 1.05), style: rng.next() } }
 
+/** How an umbrella is held. */ const HOLDS = 'idle_torch', BROLLY: Tint[] = ['#1b1d22', '#1b1d22', '#23304a', '#7c1f24', '#3b4a3c', '#c9a227', '#8d3f6a', '#2f6f74']
 /** The moves for each mood; for the first ones the walk of the figure stands in. */
 const MOVES: Record<Exclude<Mood, 'walk'>, string[]> = { wait: ['idle', 'idle_look', 'idle_calm'], window: ['idle_look', 'think'], phone: ['phone'], chat: ['talk', 'idle_calm', 'nod', 'talk'], stare: ['idle_alert', 'point'], leap: ['dodge'], down: ['knockdown', 'fall_side'], rise: ['get_up'], angry: ['insult', 'angry'], cower: ['scared'], dead: ['die', 'fall_heap'] }
-export const ALL_MOVES = [...new Set([...Object.values(MOVES).flat(), ...FIGURES.flatMap((f) => [...f.walk, f.run]), 'walk', 'walk_phone', 'sprint', 'drive', 'idle'])]
+export const ALL_MOVES = [...new Set([...Object.values(MOVES).flat(), ...FIGURES.flatMap((f) => [...f.walk, f.run]), 'walk', 'walk_phone', 'sprint', 'drive', 'idle', HOLDS])]
 
 /** Somebody at a wheel: where the car is, and where in it the seat is. */
 export interface Seat { key: object; dress: Dress; x: number; y: number; z: number; yaw: number; steer: number; at: [number, number, number] }
-interface Seen { who: Person; dress: Dress; body?: Extra; mood?: Mood; walks: string }
+interface Seen { who: Person; dress: Dress; body?: Extra; mood?: Mood; walks: string; /** Its umbrella, how far it is open, and where the hand is. */ roof?: number; open: number; hand?: [number, number, number] }
 export class Crowd {
   readonly extras: Extras; private seen = new Map<Person, Seen>(); private drivers = new Map<object, { body: Extra; hips: [number, number, number]; there: number }>(); private turn = 0
+  private brollies?: { stand: Stand; mat: MeshStandardMaterial }; private spare: number[] = []
   constructor(readonly g: Game, readonly figures: Figure[], readonly most: number) { this.extras = new Extras(g, figures.map((f) => f.model), most, ALL_MOVES) }
   /** Shows exactly these. */ keep(all: Map<Person, Dress>) { for (const who of this.seen.keys()) if (!all.has(who)) this.remove(who); for (const [who, d] of all) if (!this.seen.has(who)) this.add(who, d) }
-  add(who: Person, dress: Dress) { const f = this.figures[dress.kind], body = this.extras.add(dress.kind, dress); if (body) body.scale = dress.scale; this.seen.set(who, { who, dress, body, walks: dress.style > 0.93 ? 'walk_phone' : f.walk[Math.floor(dress.style * 97) % f.walk.length] }) }
-  remove(who: Person) { const s = this.seen.get(who); if (!s) return; if (s.body) this.extras.remove(s.body); this.seen.delete(who) }
+  add(who: Person, dress: Dress) { const f = this.figures[dress.kind], body = this.extras.add(dress.kind, dress); if (body) body.scale = dress.scale; this.seen.set(who, { who, dress, body, open: 0, walks: dress.style > 0.93 ? 'walk_phone' : f.walk[Math.floor(dress.style * 97) % f.walk.length] }) }
+  remove(who: Person) { const s = this.seen.get(who); if (!s) return; if (s.body) this.extras.remove(s.body); this.shut(s); this.seen.delete(who) }
+  private shut(s: Seen) { if (s.roof === undefined) return; this.brollies!.stand.set(s.roof, _m.makeScale(0, 0, 0)); this.spare.push(s.roof); s.roof = undefined; if (s.body) s.body.grip = 0 }
+  /** Umbrellas go up when it rains: of three people two have one with them. */
+  private shelter(s: Seen, b: Extra, dt: number, wet: boolean) {
+    const { who, dress: d } = s, on = wet && (d.style * 53) % 1 < 0.68 && (who.mood === 'walk' && who.fear <= 0 || who.mood === 'wait' || who.mood === 'window' || who.mood === 'stare' || who.mood === 'chat'); s.open = damp(s.open, on ? 1 : 0, on ? 3 : 9, dt); if (s.open < 0.03) { this.shut(s); return } b.hold = HOLDS; b.grip = Math.min(1, s.open * 1.2)
+    const B = this.brollies ??= brolly(this.g, this.extras.root); if (s.roof === undefined) { s.roof = this.spare.pop() ?? B.stand.add(_m.makeScale(0, 0, 0)); const c = toColor(BROLLY[Math.floor(d.style * 331) % BROLLY.length]); B.stand.copies.color(s.roof, c.r, c.g, c.b) } const h = s.hand ??= this.extras.grasp(d.kind, HOLDS), k = b.scale, c = Math.cos(b.yaw), n = Math.sin(b.yaw), bob = Math.sin(who.gone * 8.4) * 0.012
+    B.stand.set(s.roof, _m.compose(_p.set(b.x + (c * h[0] + n * h[2]) * k, b.y + h[1] * k + bob, b.z + (c * h[2] - n * h[0]) * k), _q.setFromAxisAngle(_p2.set(c, 0, -n), Math.min(0.1, who.v * 0.06) - 0.3 /* over the head, not before it */).multiply(_q2.setFromAxisAngle(UP, b.yaw + d.style * 6)), _s.set(s.open, 0.6 + 0.4 * s.open, s.open)))
+  }
   private move(s: Seen): void {
     const { who, body: b, dress: d } = s, x = this.extras; if (!b) return
     if (who.mood === 'walk') {
@@ -40,11 +53,11 @@ export class Crowd {
   }
   /** Before every picture: k is how far it is between two steps. */
   frame(dt: number, k: number, seats: Iterable<Seat>) {
-    const x = this.extras
+    const x = this.extras, wet = GLOBALS.gRain.value > 0.12
     for (const s of this.seen.values()) {
       const { who, body: b } = s; if (!b) continue; b.x = who.x0 + (who.x - who.x0) * k; b.y = who.y0 + (who.y - who.y0) * k; b.z = who.z0 + (who.z - who.z0) * k; b.yaw = who.yaw0 + wrapAngle(who.yaw - who.yaw0) * k; this.move(s)
       // They look at what goes on, at whom they talk to, and both ways before they cross.
-      let to = 0; if (who.mood === 'stare' || who.mood === 'angry' || who.mood === 'chat' || who.mood === 'window') to = angleTo(b.yaw, Math.atan2(who.ex - b.x, who.ez - b.z)); else if (who.mood === 'wait') to = Math.sin(who.t * 1.3 + who.id) * 0.9; else if (who.mood === 'walk' && !who.walk.over && who.fear <= 0) to = Math.sin(who.gone * 0.35 + who.id * 2.1) * 0.35; b.look = damp(b.look, clamp(to, -1.1, 1.1), 4, dt)
+      let to = 0; if (who.mood === 'stare' || who.mood === 'angry' || who.mood === 'chat' || who.mood === 'window') to = angleTo(b.yaw, Math.atan2(who.ex - b.x, who.ez - b.z)); else if (who.mood === 'wait') to = Math.sin(who.t * 1.3 + who.id) * 0.9; else if (who.mood === 'walk' && !who.walk.over && who.fear <= 0) to = Math.sin(who.gone * 0.35 + who.id * 2.1) * 0.35; b.look = damp(b.look, clamp(to, -1.1, 1.1), 4, dt); if (wet || s.roof !== undefined) this.shelter(s, b, dt, wet)
     }
     // Whoever sits at a wheel.
     this.turn++; for (const o of seats) {
@@ -53,5 +66,12 @@ export class Crowd {
     } for (const [key, d] of this.drivers) if (d.there !== this.turn) { x.remove(d.body); this.drivers.delete(key) }
     x.frame(dt)
   }
-  dispose() { this.extras.dispose(); this.seen.clear(); this.drivers.clear() }
+  dispose() { this.brollies?.stand.end(); this.brollies?.mat.dispose(); this.extras.dispose(); this.seen.clear(); this.drivers.clear() }
+}
+const _m = new Matrix4(), _p = new Vector3(), _p2 = new Vector3(), _s = new Vector3(), _q = new Quaternion(), _q2 = new Quaternion(), UP = new Vector3(0, 1, 0)
+/** An open umbrella, its handle at the origin: eight panels that sag between their ribs, black below. */
+function brolly(g: Game, root: Object3D) {
+  const R = 0.56, top = 0.86, cone = new ConeGeometry(R, 0.24, 16, 4, true), p = cone.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z) / R, a = Math.atan2(z, x); p.setY(i, top - 0.27 * r * r - Math.abs(Math.sin(a * 4)) * -0.03 * r); const k = 1 - 0.07 * Math.abs(Math.sin(a * 4)) * r; p.setXYZ(i, x * k, p.getY(i), z * k) } cone.computeVertexNormals()
+  const pole = new CylinderGeometry(0.009, 0.009, top + 0.12, 6); pole.translate(0, top / 2 + 0.02, 0); const inks = (q: BufferGeometry, c: number) => { q.setAttribute('color', new Float32BufferAttribute(new Float32Array(q.attributes.position.count * 3).fill(c), 3)); return q }
+  const mat = new MeshStandardMaterial({ roughness: 0.55, side: DoubleSide, vertexColors: true }), geo = mergeGeometries([inks(cone, 1), inks(pole, 0.12)])!; return { mat, stand: new Stand(g, root, 'umbrellas', [{ off: 0, pieces: [{ geo, material: mat }] }], { far: 110 }) }
 }

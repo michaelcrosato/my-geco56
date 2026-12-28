@@ -70,10 +70,10 @@ export class Fleet {
     for (const o of this.shown) if (o.beam && !near.includes(o)) this.dim(o)
     for (const o of near) {
       const at = this.stands[o.stand].shape.meta.lamps.head?.[0]; if (!at) continue; if (!o.beam) { o.beam = this.beams.pop() ?? this.lamp(); o.beam.enabled = true; o.beam._level = 0 } const s = Math.sin(o.yaw), c = Math.cos(o.yaw), d = at[2] + 0.2
-      o.beam.pos.set(o.x + s * d, o.y + at[1], o.z + c * d); o.beam.dir.set(s, -0.1, c).normalize(); o.beam.power = 6 * smooth(90, 65, o.far) * smooth(0.35, 0.7, dark)
+      o.beam.pos.set(o.x + s * d, o.y + at[1], o.z + c * d); o.beam.dir.set(s, -0.1, c).normalize(); o.beam.power = 4 * smooth(90, 65, o.far) * smooth(0.35, 0.7, dark)
     }
   }
-  private lamp(): Lamp { const l = this.g.light({ pos: [0, 0, 0], toward: [0, -0.1, 1], cone: 0.85, power: 6, range: 30, color: '#ffe6bd' }); l._looks = true; return l }
+  private lamp(): Lamp { const l = this.g.light({ pos: [0, 0, 0], toward: [0, -0.1, 1], cone: 0.8, power: 4, range: 26, color: '#ffe6bd' }); l._looks = true; return l }
   dispose() { for (const s of this.stands) { s.stand.end(); s.skin.dispose() } for (const l of [...this.beams, ...[...this.shown].flatMap((o) => o.beam ?? [])]) l.remove(); this.shown.clear(); this.root.removeFromParent() }
 }
 const _s = new Vector3(1, 1, 1)

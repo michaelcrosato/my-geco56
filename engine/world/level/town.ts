@@ -52,10 +52,10 @@ export function buildTown(level: Level, t: Town) {
   const door = (x: number, z: number) => level.cells.some((c) => (c.kind === 'door' || c.kind === 'arch') && Math.hypot(c.pos.x - x, c.pos.z - z) < 2.2) || level.read.marks.some((c) => Math.hypot(c.pos.x - x, c.pos.z - z) < 1.6)
   const solid = (name: string, x: number, z: number, yaw: number, o: { scale?: number; y?: number; far?: number } = {}) => { if (!level.canPlace(name)) return; level.place(name, x, y + (o.y ?? 0), z, yaw, { room: -1, scale: o.scale, solid: true, low: true, far: o.far ?? 160 }) }
   if (city) {
-    let n = 0
+    let n = 0; const type = kindOfRoad((c, r) => is(c, r, 'road'))
     for (const c of s.cells) {
       if (kind.get(c) === 'walk' && isOpen(c.kind)) for (const [dx, dz] of DIRS) {
-        if (!is(c.col + dx, c.row + dz, 'road')) continue; const x = c.pos.x + dx * (h - 0.55), z = c.pos.z + dz * (h - 0.55), yaw = Math.atan2(dx, dz), k = n++ % 6; if (door(x, z)) continue
+        if (!is(c.col + dx, c.row + dz, 'road')) continue; const x = c.pos.x + dx * (h - 0.55), z = c.pos.z + dz * (h - 0.55), yaw = Math.atan2(dx, dz); if (door(x, z) || [-2, -1, 0, 1, 2].some((i) => type(c.col + dx + dz * i, c.row + dz + dx * i) === 3)) continue /* corners stay clear: people wait there, and one wants to see the crossing */; const k = n++ % 6
         if (k === 0) level.fixture('street', x, y, z, yaw, c.room); else if (k === 2 || k === 4) { solid('planter_concrete', x, z, yaw, { scale: 0.62 }); if (trees.length) level.place(rng.pick(trees), x, y + 0.3, z, rng.range(0, 6), { scale: rng.range(0.55, 0.72), far: 260 }) } else if (k === 3 && rng.chance(0.6)) solid('bench', x, z, yaw + Math.PI, { scale: 0.75 }); else if (k === 5 && rng.chance(0.6)) solid('real_trash_can', x, z, yaw)
         break
       }
@@ -98,10 +98,12 @@ function streets(level: Level, t: Town, road: (c: number, r: number) => boolean,
     }
   } return out
 }
+/** What a cell of road is: 0 none, 1 a street along x, 2 one along z, 3 where they cross. */
+function kindOfRoad(road: (c: number, r: number) => boolean) { const len = (c: number, r: number, dx: number, dz: number) => { let n = 1; for (const e of [1, -1]) for (let i = e; road(c + dx * i, r + dz * i); i += e) n++; return n }; return (c: number, r: number) => { if (!road(c, r)) return 0; const a = len(c, r, 1, 0), b = len(c, r, 0, 1); return a > 6 && b > 6 ? 3 : a > b ? 1 : 2 } }
 /** White paint: broken lines along the middle of roads, stripes where streets meet. */
 function marks(level: Level, t: Town, road: (c: number, r: number) => boolean) {
   const s = level.read.storeys[0], C = level.cell, S = level.stills.sheet({ tint: '#d9d8d0', rough: 0.75, grime: 0.3 }, -1, false, false), y = level.origin.y - t.kerb + 0.012, len = (c: number, r: number, dx: number, dz: number) => { let n = 1; for (let i = 1; road(c + dx * i, r + dz * i); i++) n++; for (let i = 1; road(c - dx * i, r - dz * i); i++) n++; return n }
-  const type = (c: number, r: number) => { if (!road(c, r)) return 0; const a = len(c, r, 1, 0), b = len(c, r, 0, 1); return a > 6 && b > 6 ? 3 : a > b ? 1 : 2 }
+  const type = kindOfRoad(road)
   for (const c of s.cells) for (const x of [true, false]) {
     if (type(c.col, c.row) !== (x ? 1 : 2) || road(c.col - (x ? 0 : 1), c.row - (x ? 1 : 0))) continue; const [dx, dz] = x ? [1, 0] : [0, 1], n = len(c.col, c.row, dz, dx), w = n * C, m = [c.pos.x + dz * (w - C) / 2, c.pos.z + dx * (w - C) / 2], near = [-1, 1].find((e) => type(c.col + dx * e, c.row + dz * e) === 3)
     if (near) for (let i = 0; i < Math.floor(w / 0.95); i++) { const q = -w / 2 + (i + 0.5) * w / Math.floor(w / 0.95); if (Math.abs(q) > w / 2 - 0.3) continue; const cx = m[0] + dz * q, cz = m[1] + dx * q; S.slab(cx - (x ? 1.15 : 0.24), cz - (x ? 0.24 : 1.15), cx + (x ? 1.15 : 0.24), cz + (x ? 0.24 : 1.15), y, true) }
