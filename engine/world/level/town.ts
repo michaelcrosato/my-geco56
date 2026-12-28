@@ -46,7 +46,7 @@ export function buildTown(level: Level, t: Town) {
   if (city) { const road = (c: number, r: number) => is(c, r, 'road'); marks(level, t, road); level.roads = streets(level, t, road, (c, r) => is(c, r, 'walk')); if (level.roads.length && level.o.traffic !== false) (level.g as any)._lives?.({ ...level.o.traffic, ...(level.o.cars !== undefined && { parked: Math.min(1, level.o.cars * 0.5) }) }, level) }
   // ---- buildings ----
   const used: string[] = []; for (const q of rects(s.cells.filter((c) => c.kind === 'mass'))) lots(level, t, q, rng, used)
-  roofs(level, t); if (!city) timber(level, t)
+  if (!level.homes.length) { roofs(level, t); if (!city) timber(level, t) } // else they have faces of their own
   // ---- what stands in the street ----
   const trees = ['tree_oak_1', 'tree_oak_2', 'tree_beech_1'].filter((n) => level.canPlace(n)), some = (l: string[]) => { const q = l.filter((n) => level.canPlace(n)); return q.length ? rng.pick(q) : '' }
   const door = (x: number, z: number) => level.cells.some((c) => (c.kind === 'door' || c.kind === 'arch') && Math.hypot(c.pos.x - x, c.pos.z - z) < 2.2) || level.read.marks.some((c) => Math.hypot(c.pos.x - x, c.pos.z - z) < 1.6)

@@ -146,6 +146,14 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - New ones appear where no player can see it: behind houses or far off (`GONE`, `FAIR`, `SOON` in traffic.ts). The reckoning takes the players' places and walls, never a camera.
 - `Extras` (`engine/char/extras.ts`) draws crowds from baked moves on the graphics card; each kind of figure is a few draw calls, however many there are. `Fleet` does it for cars with the material of `garage/motor.ts` (`FLEET`): each copy has its paint, dirt, lamps, wheels and springs in rows of its own.
 
+## Houses seen from outside (engine/world/level/outside/)
+- `Outside` (house.ts) is made once, in the constructor of `Level`, from the lattices of its plan: how high which wall goes (`heights`), fronts, a roof over every piece or a hill, what one kind alone has (orders.ts), lamps, sign, what grows round it (yard.ts). A village has one for all its houses: they are built one after the other with looks of their own. The Shell leaves the outer faces to it (`outside: false`, `homes`).
+- **Roofs** (wings.ts, solid.ts, roof.ts): the plan falls into rectangles, each gets a convex solid of half-spaces, and every face is drawn less what lies in the solids of the others. Valleys, dormers and porches come from that by themselves; two roofs in one plane belong to the first one.
+- **A new style** needs a line in `FACES` (looks.ts) and `node tools/level-needs.mjs`, or its surfaces are not in the build. What only a style wears by itself may be missing: then it is painted.
+- What stands more than a hand out of a wall has to be drawn with `{ top: true }`: it goes with the roof when somebody looks in from above, for the plan by which walls are cut (cut.ts) ends there.
+- **Light**: `LV.more.w` is -2 for rooms with a roof on a land. Whatever lies over a ceiling is then outside, and so is the outer half of walls and doorways. The shadow of a house is one shape in the layer CASTS.
+- Windows (panes.ts) show the real room from close by and a made-up one from afar, both in the light of the lamps of that room. tests/houses.test.mjs builds every style over many plans without a browser: run it after every change.
+
 ## Style
 Compact, readable TypeScript in the style of the existing files: 2 spaces, no semicolons, single quotes, short names, comments only where the code cannot say it. No dead code, no TODOs, no placeholder features. Public JSDoc in plain words.
 Do not commit; the integrator commits.

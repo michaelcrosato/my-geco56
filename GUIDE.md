@@ -63,7 +63,7 @@ game({
 ```
 
 ## What to read
-Before you write: `./geco docs models ui` plus the pages of your kind. The rest when you need it.
+Before you write: `./geco docs models ui` plus the pages of your kind. The rest when needed.
 
 | Kind | Pages |
 |---|---|
@@ -84,7 +84,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | open city, cabs, police | cities missions |
 | tactics, party battles | battles characters |
 | puzzle, board, cards | boards shapes controls |
-| farm, life, story | world characters story |
+| farm, life, story | world houses characters story |
 | your own rules | actors engine controls |
 
 More pages: **`finish`** all that goes round a game, instead of `challenges` `attract` `dev` `page` `words` `52in1` · `abilities` cooldowns · `rest` fires, shells, hooks · `missions` jobs · `menus` settings, screens · `html` own title, menus, input · `heroes` own model, wall jumps · `looks` style, fog · `sky` · `water` · `shapes` lamps, mirrors · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins.
