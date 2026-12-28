@@ -4,7 +4,7 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { bare } from '../tools/bare.mjs'
-import { parse, yard } from '../tools/strip.mjs'
+import { film, parse, yard } from '../tools/strip.mjs'
 
 /** A wide floor and somebody on it who knows everything, with a camera behind him. */
 const lawn = async (code = '', { who = 'adventurer_f', hero = 'skills: true' } = {}) => { const s = await bare(`g.plane({ size: [2000, 0, 2000], mat: 'olive' }); const hero: any = g.state.hero = g.character('${who}', { pos: [0, 0], control: true, camera: { mode: 'third', yaw: 0 }, ${hero} })\n${code}`, { config: `controls: ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact', 'attack', 'block']`, tool: { quality: 'high' } }); return Object.assign(s, { h: s.g.state.hero }) }
@@ -62,4 +62,29 @@ test('put elsewhere: whatever he does at any station of the Playground, when a g
     }
   }
   assert.ok(seen.size > 60 && ['vault', 'hang', 'ladder', 'zip', 'seated', 'push', 'climb_out'].every((m) => seen.has(m)), [...seen].join()); await clean(s)
+})
+
+test('legs: whoever has short ones takes more and shorter steps instead of gliding, his feet stay where they stand, and her shoulders go against her hips', async () => {
+  for (const who of ['adventurer_f', 'goblin', 'toy_knight', 'toy_mage']) {
+    const s = await lawn('', { who }), { h } = s, leg = h._look.body.size.footL, turns = []; await s.run(0.3)
+    for (const [keys, long, down] of [['walk 2.2', 1.9, 0.7], ['run 2.2', 3.7, 0.33], ['sprint 2.4', 5.4, 0.23]]) {
+      await put(s); const steps = []; let on = 0, slip = 0, was; const at = (n) => h.anim.bones[h.rig.index.get(n)]?.matrixWorld.elements
+      const { frames } = await film(s, keys, { take: () => { if (who === 'adventurer_f' && keys === 'walk 2.2') { const a = at('upperarm_l'), b = at('upperarm_r'); turns.push(Math.atan2(a[14] - b[14], a[12] - b[12]) * 57.3) } return false } }), last = frames.slice(-90)
+      for (const f of last) { if (f.held.footL || f.held.footR) on++; for (const k of ['footL', 'footR']) if (was && f.held[k] && !was[k]) steps.push(f.t); was = f.held } for (const f of frames) slip = Math.max(slip, f.slip)
+      const pace = (steps.length - 1) / (steps.at(-1) - steps[0]), each = last.at(-1).v / pace / leg, say = `${who}, ${keys}: ${pace.toFixed(1)} steps a second, each ${each.toFixed(1)} legs long, a foot down ${(100 * on / 90).toFixed(0)} % of the time, slips ${(slip * 100).toFixed(1)} cm`
+      assert.ok(each < long && on / 90 > down && pace < 6.6 && slip < 0.02, say)
+    }
+    if (turns.length) { const l = turns.slice(-90), r = most(l) - least(l); assert.ok(r > 9 && r < 20, `at a walk her shoulders turn ${r.toFixed(1)} degrees`) } await clean(s)
+  }
+})
+
+test('aside: whoever looks ahead and goes to one side runs with his face in front, also a little backwards; back to back only when he means it, and never to and fro', async () => {
+  const s = await lawn('', { hero: 'skills: true, strafe: true' }), J = { hip: [7, 8], knee: [9, 10], foot: [11, 12] }
+  for (const [way, ahead] of [[0, true], [60, true], [90, true], [100, true], [108, true], [-90, true], [-104, true], [130, false], [180, false], [-150, false]]) {
+    await put(s); const { frames } = await film(s, `turn ${way}, run 1.3`), a = way / 57.3, x = Math.sin(a), z = Math.cos(a); let bend = 0; const l = frames.slice(-60)
+    for (const { joints: q } of l) for (const i of [0, 1]) { const h = q[J.hip[i]], k = q[J.knee[i]], f = q[J.foot[i]]; bend += ((k[0] - (h[0] + f[0]) / 2) * x + (k[2] - (h[2] + f[2]) / 2) * z) / l.length / 2 }
+    assert.equal(bend > 0.02, ahead, `${way} degrees aside his knees are ${(bend * 100).toFixed(1)} cm ahead`)
+  }
+  // A thumb is never still: a few degrees to and fro about a quarter turn change nothing.
+  await put(s); let flips = 0, was; await film(s, Array.from({ length: 14 }, (_, i) => `turn ${i % 2 ? 101 : 82}, run 0.1`).join(', '), { take: (f) => { const L = s.h._look.all?.[0]?.legs?.gait; if (f.t > 0.4 && was !== undefined && (L & 1) !== (was & 1)) flips++; was = L; return false } }); assert.ok(was !== undefined); assert.equal(flips, 0); await clean(s)
 })

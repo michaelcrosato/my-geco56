@@ -7,7 +7,7 @@ import type { Bar, Climbable, Nimble, Track } from '../skills'
 import { Senses } from './around'
 import type { Hold } from './cue'
 import { Grasp } from './holding'
-import { DRIVE, slide, travel } from './drive'
+import { DRIVE, leggy, slide, travel } from './drive'
 import { stanceOf, type Grip, type HeroJob, type HeroMove, type LimbName, type Moving, type Side, type Stance, type V3 } from './move'
 import { Pad } from './wishes'
 import type { Load } from '../carry'
@@ -76,6 +76,7 @@ export class Body implements Moving {
   get pos() { return this.e.pos } get vel() { return this.e.vel }
   get yaw() { return this.e.yaw } set yaw(v: number) { this.e.yaw = v }
   get h() { return this.e.height } get r() { return this.e.radius }
+  get leggy() { return leggy(this.e) }
   /** How high his shoulders are, in metres, as far as rules know: toys have them at half their height. */ get shoulder() { return this.e._reach * this.h - this.arm }
   /** @internal A low shoulder and short reach relative to the full height, as on the toy rigs. */
   get shortArms() { return this.e._reach <= 0.9 }

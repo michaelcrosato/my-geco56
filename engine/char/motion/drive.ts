@@ -33,13 +33,15 @@ export function tuned(o: HandlingOptions): typeof DRIVE {
 }
 /** Steps a second at a speed, for somebody 1.78 m tall. */
 const CADENCE = [[0, 0.2], [0.45, 1.3], [0.95, 1.65], [1.4, 2], [3, 2.6], [5.5, 2.9], [8.25, 3.3], [12, 3.7]] as const
-/** How many feet come down in a second at v m/s. Long legs take fewer and longer steps. */
+/** How many feet come down in a second at v m/s. Long legs take fewer and longer steps, and the shortest no more than one can still tell from one another. */
 export function stepsAt(v: number, height = 1.78) {
   const k = Math.sqrt(height / 1.78), s = v / k; let i = 1; while (i < CADENCE.length - 1 && s > CADENCE[i][0]) i++
-  const lo = CADENCE[i - 1], hi = CADENCE[i]; return Math.max(0, lo[1] + (hi[1] - lo[1]) * (s - lo[0]) / (hi[0] - lo[0])) / k
+  const lo = CADENCE[i - 1], hi = CADENCE[i]; return Math.min(6.4, Math.max(0, lo[1] + (hi[1] - lo[1]) * (s - lo[0]) / (hi[0] - lo[0])) / k)
 }
-/** Steps a second of a move that says how long its steps are, or that he goes in it as always. */
-export const paceOf = (stride: HeroMove['stride'], v: number, height: number) => !stride || stride === true ? stepsAt(v, height) : v / ((typeof stride === 'number' ? stride : stride(v)) * height / 1.78)
+/** As tall as somebody grown whose legs are like his: his steps go by that. A toy is all head, and patters. */
+export const leggy = (e: { readonly height: number; readonly _legLength?: number }) => e.height * Math.min(1, (e._legLength ?? 0.5) / 0.44)
+/** Steps a second of a move that says how long its steps are, or that he goes in it as always. legs: see leggy(). */
+export const paceOf = (stride: HeroMove['stride'], v: number, height: number, legs = height) => !stride || stride === true ? stepsAt(v, legs) : v / ((typeof stride === 'number' ? stride : stride(v)) * height / 1.78)
 
 /** The speed by which his feet go. Who gathers speed sets off with short quick steps, and who stops has another foot on the ground before he stands. */
 export function hurry(b: Body, v: number) { const { asked: a, quick } = b; return b.quick = a > v ? lerp(v, a, 0.45) : Math.max(v, Math.min(quick, v + 5 * b.e.speed / 5.5) - (a > 0 ? 24 : 6) * STEP) }

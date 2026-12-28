@@ -865,7 +865,7 @@ export const STANCES: Record<string, Stance> = {
 interface Hand { bend: readonly [number, number, number]; more?: number; spread?: number; thumb: readonly [number, number]; /** The first finger stays straight. */ but?: boolean }
 /** Shapes of a hand. They lie over the clips, which nearly all have fists. */
 export const PALMS: Record<Exclude<Palm, 'clip'>, Hand> = {
-  loose: { bend: [0.28, 0.42, 0.26], more: 0.08, spread: 0.03, thumb: [0.25, 0.1] }, flat: { bend: [0.02, 0.05, 0.03], spread: 0.09, thumb: [0.05, -0.25] }, brush: { bend: [-0.24, 0.06, 0.04], more: 0.03, spread: 0.11, thumb: [-0.12, -0.2] },
+  loose: { bend: [0.24, 0.3, 0.1], more: 0.07, spread: 0.012, thumb: [0.06, 0.22] }, flat: { bend: [0.02, 0.05, 0.03], spread: 0.09, thumb: [0.05, -0.25] }, brush: { bend: [-0.24, 0.06, 0.04], more: 0.03, spread: 0.11, thumb: [-0.12, -0.2] },
   hook: { bend: [0.35, 1.25, 0.75], thumb: [0.35, 0.15] }, bar: { bend: [1.05, 1.15, 0.7], thumb: [0.75, 0.55] }, fist: { bend: [1.35, 1.45, 0.95], thumb: [0.7, 0.7] }, point: { bend: [1.3, 1.4, 0.9], thumb: [0.6, 0.6], but: true },
 }
 const FIST = PALMS.fist, JOINTS = 15, _a = new Quaternion(), _b = new Quaternion()

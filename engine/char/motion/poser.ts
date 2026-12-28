@@ -10,7 +10,7 @@ import type { Character } from '../character'
 import { Perch } from '../perch'
 import { FINGERS, Repertoire, type Table } from './clips'
 import { AT_ONCE, copy, Note, show, type Cue, type Hold, type Showing } from './cue'
-import { limpOf, paceOf } from './drive'
+import { leggy, limpOf, paceOf } from './drive'
 import { Legs, rowsFor, WAYS } from './gaits'
 import { Habits } from './habits'
 import { Hair } from './hair'
@@ -914,7 +914,7 @@ export class Poser implements Look {
     // recovery step come round under the chest while it pitches forward.
     if (q.body.name === 'stumble') this.way *= smooth(0, 0.14, q.body.t)
     // How fast his feet go round is told by the rules. Where they set the round anew it is worked out.
-    const own = paceOf(n.body.move.stride, v, c.height), d = b.going && n.going ? (n.phase - b.phase + 1) % 1 * 120 : 0; this.pace = d > 0.1 && d < Math.max(6, 2 * own) ? d : own
+    const own = paceOf(n.body.move.stride, v, c.height, leggy(c)), d = b.going && n.going ? (n.phase - b.phase + 1) % 1 * 120 : 0; this.pace = d > 0.1 && d < Math.max(7, 2 * own) ? d : own
     // In flight the footfall clock may have stopped at a change of foot. Rewinding it
     // on every picture between ticks would alternate the leading knee on the way down.
     q.phase = this.phase = falls ? fall.phase : !n.going && n.phase === b.phase ? n.phase : (n.phase - late * this.pace / 2 + 1) % 1
