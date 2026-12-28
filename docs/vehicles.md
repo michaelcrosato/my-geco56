@@ -45,21 +45,10 @@ g.use(car, { label: 'Drive', when: () => !car.rider, run: (who) => car.enter(who
 ```
 `car.enter(hero)` seats any character (moves: drive, ride) and hands the wheel to the player who steers them; `car.leave()`, or the end of the car, puts them beside it, back in control.
 
-**A city with traffic**
-```ts
-import { game, vehicleControls } from 'geco'
-game({
-  title: 'Getaway', controls: vehicleControls('car'),
-  play(g) {
-    const road = g.track({ style: 'city', seed: 9, width: 16, pads: 0, boxes: 0 }), me = g.vehicle('car', { control: true, style: 'muscle', pos: road.at(0).pos })
-    for (let i = 1; i < 12; i++) {
-      const s = road.at(i / 12, 4), v = g.vehicle('car', { pos: s.pos, seed: i, speed: 14 }); v.yaw = Math.atan2(s.dir.x, s.dir.z)
-      v.update = () => { const to = road.along(v.near.t * road.length + 12, 4).pos, d = to.sub(v.pos); v.drive({ gas: 1, steer: Math.sin(v.yaw - Math.atan2(d.x, d.z)) * 2 }) }
-    }
-    me.on('crash', ({ speed }) => { if (speed > 12) me.hurt(speed) })
-  },
-})
-```
+**By the door**: `car.board(hero)` instead of `enter`: he walks there, opens it, sits down and shuts it; interact lets him out the same way. `{ breaks: true }` for a realistic body: blows dent it, doors and lids come loose and fly off, lamps go out: `car.damage` (0 to 1), `car.mend()`, `car.on('dent', …)`. `car.halt()` holds it with the brake.
+
+**A city with traffic, cars to take, police**: page `cities`. On any other road: `g.traffic({ cars: 20 })`.
+
 **A tank that shoots**
 ```ts
 const tank = g.vehicle('tank', { control: true, hp: 100 })   // controls: vehicleControls('tank')

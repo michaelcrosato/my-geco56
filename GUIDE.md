@@ -67,20 +67,21 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 
 | Kind | Pages |
 |---|---|
-| adventure, survival, open land | world characters combat ai |
+| adventure, survival | world characters combat ai |
 | dungeon | levels characters combat ai |
 | stealth | stealth levels ai |
 | horror, detective | levels horror guns ai |
 | shooter | levels combat guns ai |
 | platformer, mascots | heroes creatures fx |
-| party, versus, arena | match arenas creatures |
+| party, versus | match arenas creatures |
 | racing | vehicles racing tracks |
 | races, no road | gates actors |
-| music, dance, rhythm | rhythm audio |
+| music, dance | rhythm audio |
 | flying, space | flying sky models |
 | tower defence | defense strategy boards |
 | strategy, building | strategy boards |
-| city, colony, factory, shop | towns strategy |
+| town, colony, factory, shop | towns strategy |
+| open city, cabs, police | cities missions |
 | tactics, party battles | battles characters |
 | puzzle, board, cards | boards shapes controls |
 | farm, life, story | world characters story |
@@ -101,7 +102,7 @@ More pages: **`finish`** all that goes round a game, instead of `challenges` `at
 - What your own code moves: `g.actor`. Any part can be bypassed: `g.scene`, `THREE` (page `engine`).
 
 ## What makes it good
-Any game looks decent here. That is not enough: a player must want to tell a friend about it.
+Any game looks decent here; a player must want to tell a friend about it.
 1. **Its own idea.** One rule nobody expects, with consequences. Two or three systems that act on each other beat ten that do not.
 2. **Its own face.** Pick a `look`, three colours and an accent for what matters. Build the ten things players look at most with `g.model` and `g.creature` in one style; use the library for the rest. Name places and people.
 3. **Every action answers**: a move, an effect, a sound, a bit of camera. Hits stop time for a moment, pickups fly to you, doors creak.

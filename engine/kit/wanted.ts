@@ -6,6 +6,7 @@ import type { Entity } from '../core/entity'
 import { check, fail, guard } from '../core/errors'
 import type { Player } from '../input/input'
 import { t } from '../ui/lines'
+import { styles } from '../ui/mirror'
 import { trafficOf, type Traffic } from './traffic'
 import type { Person } from './traffic/folk'
 import type { Loose } from './traffic/near'
@@ -109,12 +110,11 @@ export class Wanted {
   /** @internal The stars: one's own, blinking while they do not know where one is. */
   frame() {
     const { g } = this; if (this.o.stars === false || g.demo) return; const s = this.suspects.find((x) => x.player === g.player), n = Math.floor(s?.heat ?? 0), most = this.o.most ?? 5, key = `${n}/${n && !s!.seen ? 1 : 0}`; if (key === this.shown) return; this.shown = key; if (!n && !this.el) return
-    const html = n ? `<b class="ui-stars${s!.seen ? '' : ' ui-lost'}">${'<i>★</i>'.repeat(n)}${'<i class="ui-off">★</i>'.repeat(Math.max(0, most - n))}</b>` : ''; if (!this.el) { styles(); this.el = g.hud.html('wanted', html, { at: 'top-right', plate: false } as any) } else this.el.innerHTML = html
+    const html = n ? `<b class="ui-heat${s!.seen ? '' : ' ui-heat-lost'}">${'<i>★</i>'.repeat(n)}${'<i class="ui-heat-none">★</i>'.repeat(Math.max(0, most - n))}</b>` : ''; if (!this.el) { styles('geco-wanted', CSS); this.el = g.hud.html('wanted', html, { at: 'top-right', plate: false } as any) } else this.el.innerHTML = html
   }
   /** @internal */ end() { for (const u of this.units) u.siren?.stop() }
 }
-let styled = false
-const styles = () => { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = '.ui-stars{font-size:calc(26*var(--g-u)*1px);letter-spacing:.06em;color:var(--g-accent);text-shadow:0 1px 3px #000a;display:block}.ui-stars i{font-style:normal}.ui-stars .ui-off{opacity:.28;color:#fff}.ui-lost{animation:ui-lost 1s steps(2) infinite}@keyframes ui-lost{50%{opacity:.35}}'; document.head.append(s) }
+const CSS = '.ui-heat{font-size:calc(26*var(--g-u)*1px);letter-spacing:.06em;color:var(--g-accent);text-shadow:0 1px 3px #000a;display:block}.ui-heat i{font-style:normal}.ui-heat .ui-heat-none{opacity:.28;color:#fff}.ui-heat-lost{animation:ui-heat 1s steps(2) infinite}@keyframes ui-heat{50%{opacity:.35}}'
 
 const all = new WeakMap<Game, Wanted>()
 export const wantedOf = (g: Game) => all.get(g)
