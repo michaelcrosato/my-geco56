@@ -26,11 +26,15 @@ export const CARE = {
   gunshot_pistol: { fat: 'shot' }, gunshot_revolver: { fat: 'shot' }, gunshot_rifle: { fat: 'shot_rifle' }, gunshot_smg: { fat: 'shot' }, gunshot_shotgun: { fat: 'shot_shotgun' }, gunshot_sniper: { fat: 'shot_rifle' }, musket_shot: { fat: 'shot' }, cannon_shot: { fat: 'explosion' },
   ambience_meadow_birds: { hp: 260 }, ambience_dawn_chorus: { hp: 200 }, ambience_forest_spring: { hp: 220 }, birds_loop: { hp: 220 }, ambience_jungle_day: { hp: 160 }, ambience_night_crickets: { hp: 200 }, ambience_crickets_dense: { hp: 200 }, swamp_loop: { hp: 260 },
 }
+const voices = (who, file, all) => Object.entries(all).flatMap(([what, takes]) => takes.map(([from, seconds], i) => ({ kind: 'sfx', name: `${who}_${what}_${i + 1}`, file, from, seconds, vol: what === 'hup' ? 0.24 : 0.3, hp: 90, tags: 'human voice effort grunt jump leap hero' })))
 /** Made by hand. Places from more than one recording: birds without the rumble under them, over a little wind. Single sounds and loops cut out of a longer recording. hp cuts below (Hz), mix is a family of the index and its loudness. */
 export const EXTRA = [
   { name: 'forest', file: 'radio-aporee-ambience/forest_birds_spring', from: 50, seconds: 26, hp: 1100, mix: ['wind_reeds_loop', 0.55], tags: 'birds trees woods day nature' },
   { name: 'meadow', file: 'nps-yellowstone/dawnchorus_yell-YELLDawnChorus', from: 27, seconds: 26, hp: 1300, mix: ['ambience_mountain_wind', 0.5], tags: 'birds grass field day nature farm' },
   ...[[3.56, 1.9], [7.64, 1.7], [15.57, 1.5], [36.87, 1.3], [49.9, 1.4]].map(([from, seconds], i) => ({ kind: 'sfx', name: `tyre_skid_${i + 1}`, file: 'freesound-cc0-previews/614627', from, seconds, vol: 0.3, tags: 'car drift brake screech squeal tire kart' })),
+  // What whoever is played lets out when he leaps, by how much it takes, and when the ground knocks the breath out of him: one woman, one man.
+  ...voices('female', 'freesound-cc0-previews/439515', { hup: [[28.82, 0.16], [37.54, 0.2], [68.55, 0.18]], hah: [[25.91, 0.24], [52.16, 0.2], [67.2, 0.21], [97.68, 0.24]], yah: [[53.29, 0.33], [63.98, 0.28], [65.64, 0.32]], uff: [[44.7, 0.3], [39.01, 0.2]] }),
+  ...voices('male', 'designers-choice/VOICES/EFFORTS/VOXEfrt-Blue_Snowball_Microphone_CU_Grunts_Efforts', { hup: [[37.26, 0.18], [41.15, 0.2], [4.6, 0.27]], hah: [[0.02, 0.21], [22.68, 0.27], [36.08, 0.28], [38.58, 0.3]], yah: [[1.44, 0.26], [42.57, 0.22], [31.94, 0.32]], uff: [[14.25, 0.36], [48.74, 0.3]] }),
   { kind: 'sfx', name: 'thunder', file: 'nps-natural-sounds-gallery/thunder_nri-Thunder', from: 0, seconds: 7, vol: 0.6, tags: 'storm lightning weather rumble' },
   { kind: 'sfx', loop: true, name: 'tyre_skid_loop', file: 'freesound-cc0-previews/614627', from: 19.75, seconds: 1.65, vol: 0.26, tags: 'car drift brake screech squeal tire kart' },
 ]

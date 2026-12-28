@@ -8,7 +8,7 @@
   },
   "freesound-cc0-previews": {
    "name": "Freesound targeted CC0 sounds (HQ previews)",
-   "author": "Qvantor, GiocoSound, Ali_6868, tonsil5, Breviceps, qubodup, Yoyodaman234 and others",
+   "author": "Qvantor, GiocoSound, Ali_6868, tonsil5, Breviceps, qubodup, Yoyodaman234, Volonda and others",
    "licence": "CC0-1.0",
    "url": "https://freesound.org/"
   },
@@ -6981,6 +6981,62 @@
    "tags": "faller 4s strong drop swell air",
    "src": "wyzowl-sfx-kit"
   },
+  "sfx:female_hah_1": {
+   "f": "sfxs/female_hah_1.mp3",
+   "t": "mp3",
+   "b": 2298,
+   "dur": 0.24,
+   "tags": "female hah human voice effort grunt jump leap hero",
+   "src": "freesound-cc0-previews"
+  },
+  "sfx:female_hah_2": {
+   "f": "sfxs/female_hah_2.mp3",
+   "t": "mp3",
+   "b": 1880,
+   "dur": 0.2,
+   "tags": "female hah human voice effort grunt jump leap hero",
+   "src": "freesound-cc0-previews"
+  },
+  "sfx:female_hah_3": {
+   "f": "sfxs/female_hah_3.mp3",
+   "t": "mp3",
+   "b": 2089,
+   "dur": 0.21,
+   "tags": "female hah human voice effort grunt jump leap hero",
+   "src": "freesound-cc0-previews"
+  },
+  "sfx:female_hah_4": {
+   "f": "sfxs/female_hah_4.mp3",
+   "t": "mp3",
+   "b": 2298,
+   "dur": 0.24,
+   "tags": "female hah human voice effort grunt jump leap hero",
+   "src": "freesound-cc0-previews"
+  },
+  "sfx:female_hup_1": {
+   "f": "sfxs/female_hup_1.mp3",
+   "t": "mp3",
+   "b": 1671,
+   "dur": 0.16,
+   "tags": "female hup human voice effort grunt jump leap hero",
+   "src": "freesound-cc0-previews"
+  },
+  "sfx:female_hup_2": {
+   "f": "sfxs/female_hup_2.mp3",
+   "t": "mp3",
+   "b": 1880,
+   "dur": 0.2,
+   "tags": "female hup human voice effort grunt jump leap hero",
+   "src": "freesound-cc0-previews"
+  },
+  "sfx:female_hup_3": {
+   "f": "sfxs/female_hup_3.mp3",
+   "t": "mp3",
+   "b": 1671,
+   "dur": 0.18,
+   "tags": "female hup human voice effort grunt jump leap hero",
+   "src": "freesound-cc0-previews"
+  },
   "sfx:female_hurt": {
    "f": "sfxs/female_hurt.mp3",
    "t": "mp3",
@@ -7032,6 +7088,22 @@
    "tags": "female scream human fear horror voice",
    "src": "freesound-fsd50k-cc0"
   },
+  "sfx:female_uff_1": {
+   "f": "sfxs/female_uff_1.mp3",
+   "t": "mp3",
+   "b": 2716,
+   "dur": 0.3,
+   "tags": "female uff human voice effort grunt jump leap hero",
+   "src": "freesound-cc0-previews"
+  },
+  "sfx:female_uff_2": {
+   "f": "sfxs/female_uff_2.mp3",
+   "t": "mp3",
+   "b": 1880,
+   "dur": 0.2,
+   "tags": "female uff human voice effort grunt jump leap hero",
+   "src": "freesound-cc0-previews"
+  },
   "sfx:female_whimper": {
    "f": "sfxs/female_whimper.mp3",
    "t": "mp3",
@@ -7040,6 +7112,30 @@
    "tags": "female whimper human gasp fear voice",
    "src": "freesound-fsd50k-cc0",
    "on": 0.46
+  },
+  "sfx:female_yah_1": {
+   "f": "sfxs/female_yah_1.mp3",
+   "t": "mp3",
+   "b": 2925,
+   "dur": 0.33,
+   "tags": "female yah human voice effort grunt jump leap hero",
+   "src": "freesound-cc0-previews"
+  },
+  "sfx:female_yah_2": {
+   "f": "sfxs/female_yah_2.mp3",
+   "t": "mp3",
+   "b": 2507,
+   "dur": 0.28,
+   "tags": "female yah human voice effort grunt jump leap hero",
+   "src": "freesound-cc0-previews"
+  },
+  "sfx:female_yah_3": {
+   "f": "sfxs/female_yah_3.mp3",
+   "t": "mp3",
+   "b": 2925,
+   "dur": 0.32,
+   "tags": "female yah human voice effort grunt jump leap hero",
+   "src": "freesound-cc0-previews"
   },
   "sfx:female_yell": {
    "f": "sfxs/female_yell.mp3",
@@ -9760,6 +9856,62 @@
    "tags": "male grunt efforts human effort attack voice",
    "src": "designers-choice"
   },
+  "sfx:male_hah_1": {
+   "f": "sfxs/male_hah_1.mp3",
+   "t": "mp3",
+   "b": 1880,
+   "dur": 0.192,
+   "tags": "male hah human voice effort grunt jump leap hero",
+   "src": "designers-choice/VOICES/EFFORTS"
+  },
+  "sfx:male_hah_2": {
+   "f": "sfxs/male_hah_2.mp3",
+   "t": "mp3",
+   "b": 2298,
+   "dur": 0.255,
+   "tags": "male hah human voice effort grunt jump leap hero",
+   "src": "designers-choice/VOICES/EFFORTS"
+  },
+  "sfx:male_hah_3": {
+   "f": "sfxs/male_hah_3.mp3",
+   "t": "mp3",
+   "b": 2507,
+   "dur": 0.28,
+   "tags": "male hah human voice effort grunt jump leap hero",
+   "src": "designers-choice/VOICES/EFFORTS"
+  },
+  "sfx:male_hah_4": {
+   "f": "sfxs/male_hah_4.mp3",
+   "t": "mp3",
+   "b": 2507,
+   "dur": 0.281,
+   "tags": "male hah human voice effort grunt jump leap hero",
+   "src": "designers-choice/VOICES/EFFORTS"
+  },
+  "sfx:male_hup_1": {
+   "f": "sfxs/male_hup_1.mp3",
+   "t": "mp3",
+   "b": 1671,
+   "dur": 0.18,
+   "tags": "male hup human voice effort grunt jump leap hero",
+   "src": "designers-choice/VOICES/EFFORTS"
+  },
+  "sfx:male_hup_2": {
+   "f": "sfxs/male_hup_2.mp3",
+   "t": "mp3",
+   "b": 1880,
+   "dur": 0.2,
+   "tags": "male hup human voice effort grunt jump leap hero",
+   "src": "designers-choice/VOICES/EFFORTS"
+  },
+  "sfx:male_hup_3": {
+   "f": "sfxs/male_hup_3.mp3",
+   "t": "mp3",
+   "b": 2507,
+   "dur": 0.27,
+   "tags": "male hup human voice effort grunt jump leap hero",
+   "src": "designers-choice/VOICES/EFFORTS"
+  },
   "sfx:male_hurt_1": {
    "f": "sfxs/male_hurt_1.mp3",
    "t": "mp3",
@@ -9881,6 +10033,46 @@
    "dur": 0.174,
    "tags": "male scream human death hurt voice",
    "src": "superpowers-sfx"
+  },
+  "sfx:male_uff_1": {
+   "f": "sfxs/male_uff_1.mp3",
+   "t": "mp3",
+   "b": 3134,
+   "dur": 0.36,
+   "tags": "male uff human voice effort grunt jump leap hero",
+   "src": "designers-choice/VOICES/EFFORTS"
+  },
+  "sfx:male_uff_2": {
+   "f": "sfxs/male_uff_2.mp3",
+   "t": "mp3",
+   "b": 2507,
+   "dur": 0.277,
+   "tags": "male uff human voice effort grunt jump leap hero",
+   "src": "designers-choice/VOICES/EFFORTS"
+  },
+  "sfx:male_yah_1": {
+   "f": "sfxs/male_yah_1.mp3",
+   "t": "mp3",
+   "b": 2298,
+   "dur": 0.26,
+   "tags": "male yah human voice effort grunt jump leap hero",
+   "src": "designers-choice/VOICES/EFFORTS"
+  },
+  "sfx:male_yah_2": {
+   "f": "sfxs/male_yah_2.mp3",
+   "t": "mp3",
+   "b": 1880,
+   "dur": 0.2,
+   "tags": "male yah human voice effort grunt jump leap hero",
+   "src": "designers-choice/VOICES/EFFORTS"
+  },
+  "sfx:male_yah_3": {
+   "f": "sfxs/male_yah_3.mp3",
+   "t": "mp3",
+   "b": 2716,
+   "dur": 0.3,
+   "tags": "male yah human voice effort grunt jump leap hero",
+   "src": "designers-choice/VOICES/EFFORTS"
   },
   "sfx:male_yeah": {
    "f": "sfxs/male_yeah.mp3",
