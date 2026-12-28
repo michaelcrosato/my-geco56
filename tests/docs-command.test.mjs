@@ -9,6 +9,7 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
 const ASKED = {
+  'how do I give a house a roof': ['docs houses'], exterior: ['docs houses'], facade: ['docs houses'], cottage: ['docs houses'], 'house from outside': ['docs houses', 'outside'], 'chimney smoke': ['chimneys'], 'thatched roof': ['thatch', 'docs houses'], OutsideOptions: ['walls?', 'battlements'],
   'compose my own music': ['MusicStyleOptions'], 'own music arrangement': ['MusicStyleOptions'], 'change the instruments of the music': ['MusicStyleOptions'], 'picture of my model for a card': ['g.picture('], 'thumbnail of a model': ['g.picture('], 'inventory icons from my models': ['g.picture('], 'character with several choices in the lobby': ['figure'],
   'how do scenes change': ['scenes'], 'what is kept between scenes': ['g.session'], 'g.demo': ['title'], 'pause the game': ['g.pause'], 'scene transition': ['fade'],
   'g.settings': ['volume', 'quality'], brightness: ['g.settings'], 'master volume': ['volume'],
@@ -23,7 +24,7 @@ const ASKED = {
   // a class is a class, a page is a page
   Ui: ['panel(', 'theme('], Audio: ['duck('], Fx: ['FxOptions:'], Assets: ['texture('], Physics: ['gravity'], Sky: ['strike('], Match: ['left'], Hud: ['boss('], World: ['flatten('], Lamp: ['color', 'power', 'range'], Door: ['open(', 'close('], LevelRoom: ['center', 'kind', 'cells'], Pilot: ['goTo('], Entity: ['heal(', 'addTag('], Inputs: ['bindings('], ui: ['# Interface'],
   // types and their words
-  Wave: ["'tri'"], CellKind: ["'pillar'"], BiomeName: ["'meadow'"], LookName: ["'storybook'"], ThemeName: ["'candy'"], RecipeOptions: ['wave?', "'tri'", "'vibes'"], BodyOptions: ["'kinematic'"], HudGoalOptions: ['HudGoalOptions:', 'done?'], hook: ['g.hook(who', "import { hook } from 'geco'"], Shader: ['WGSL'], 'own shader': ['# Shaders'], 'how do I write a shader': ['docs shaders'], onBeforeCompile: ['# Shaders'], 'THREE.ShaderMaterial': ['# Shaders'], WebGLRenderTarget: ['# Shaders'], prepare: ['g.prepare'], vec: ["from 'geco'"],
+  Wave: ["'tri'"], CellKind: ["'pillar'"], BiomeName: ["'meadow'"], LookName: ["'storybook'"], ThemeName: ["'candy'"], RecipeOptions: ['wave?', "'tri'", "'vibes'"], BodyOptions: ["'kinematic'"], HudGoalOptions: ['HudGoalOptions:', 'done?'], hook: ['g.hook(who', "import { hook } from 'geco'"], Shader: ['WGSL'], 'own shader': ['# Shaders'], 'how do I write a shader': ['docs shaders'], 'scope on a gun': ['gun.add('], 'weapon attachments': ['gun.add('], 'what clears when a scene ends': ['docs scenes: things, timers'], 'do timers stop when the scene changes': ['docs scenes: things, timers'], 'do listeners survive a restart': ['docs scenes: things, timers'], onBeforeCompile: ['# Shaders'], 'THREE.ShaderMaterial': ['# Shaders'], WebGLRenderTarget: ['# Shaders'], prepare: ['g.prepare'], vec: ["from 'geco'"],
   // names that do not exist
   FxRecipe: ['FxRecipeOptions:'], MenuItem: ['MenuItemOptions:'], MenuConfig: ['MenuOptions:'], MinimapOptions: ['HudMinimapOptions:'], TextOptions: ['HudTextOptions:'], HtmlOptions: ['HudHtmlOptions:'], WinOptions: ['EndOptions:'], PanelOptions: ['Ui.panel('], BannerOptions: ['HudBannerOptions:', 'hold?'], CameraShotOptions: ['CameraRig.shot('], ModelOptions: ['SculptOptions:'],
   MatOptions: ['g.mat('], LookOptions: ['g.look('], TintLike: ['Tint:'], AudioEngine: ['Audio.engine('], QualitySettings: ['Quality:'], LevelItem: ['LevelOptions:'], Pointer: ['ground: Vector3'], 'Autopilot.tap': ['goTo'], 'g.charcter': ['CharacterOptions:'], HudAt: ['HudAnchor'],
@@ -107,7 +108,7 @@ test('a list is answered as far as it is known', () => {
 })
 test('a long answer stops at a border and says how to go on', () => {
   const all = topics().map((t) => t.name), seen = []; let ask = all.join(' '), turns = 0
-  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 12) }
+  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 14) /* one answer more for every twenty-seven thousand characters of pages */ }
   assert.deepEqual(seen, all)
 })
 test('the guide sends nobody to more than one answer holds', () => {

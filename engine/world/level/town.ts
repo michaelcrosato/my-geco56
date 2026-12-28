@@ -43,7 +43,7 @@ export function buildTown(level: Level, t: Town) {
   if (city) marks(level, t, (c, r) => is(c, r, 'road'))
   // ---- buildings ----
   const used: string[] = []; for (const q of rects(s.cells.filter((c) => c.kind === 'mass'))) lots(level, t, q, rng, used)
-  roofs(level, t); if (!city) timber(level, t)
+  if (!level.homes.length) { roofs(level, t); if (!city) timber(level, t) } // else they have faces of their own
   // ---- what stands in the street ----
   const trees = ['tree_oak_1', 'tree_oak_2', 'tree_beech_1'].filter((n) => level.canPlace(n)), some = (l: string[]) => { const q = l.filter((n) => level.canPlace(n)); return q.length ? rng.pick(q) : '' }
   const door = (x: number, z: number) => level.cells.some((c) => (c.kind === 'door' || c.kind === 'arch') && Math.hypot(c.pos.x - x, c.pos.z - z) < 2.2) || level.read.marks.some((c) => Math.hypot(c.pos.x - x, c.pos.z - z) < 1.6)
