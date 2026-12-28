@@ -5,8 +5,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync, spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import sharp from 'sharp'
 import { buildGame, findGame, ROOT } from '../tools/build.mjs'
+import { plainLetters } from '../tools/letters.mjs'
+import { gzip } from '../tools/gzip.mjs'
 import { browser, closeBrowser } from '../tools/browser.mjs'
 import { compile, openPlay } from '../tools/session.mjs'
 import { balance, field } from '../tools/play.mjs'
@@ -199,4 +202,19 @@ test('all runs of a user see each other\'s open games, also from boxes that coun
   const own = fs.mkdtempSync(path.join(ROOT, '.cache', 'tmp-')); dirs.push(own); if (process.platform !== 'win32') assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', `console.log((await import(${JSON.stringify(path.join(ROOT, 'tools/room.mjs'))})).DIR)`], { env: { ...process.env, TMPDIR: own } }).toString().trim(), DIR, 'a temp folder of its own does not hide a run')
   fs.writeFileSync(file, JSON.stringify({ pid: 7, ns: 'another box', run: `test${process.pid}`, at: Date.now(), games: 1, ram: 1, card: 0 })); assert.ok(there(), 'it counts as long as it gives signs of life')
   const long = new Date(Date.now() - 60000); fs.utimesSync(file, long, long); assert.ok(!there(), 'and no longer'); assert.ok(!fs.existsSync(file))
+})
+test('a program is written in plain letters, or each of its millions would take two bytes: texts, patterns and marks stay what they were, and every error still names its place', async () => {
+  const { build } = await import('esbuild'), code = `const tag = (l, ...x) => l.join('|') + x, one = 'é — ü', two = \`Größe \${one}\`, three = tag\`Straße \${2} ñ\`
+globalThis.said = [one, two, three, /[ä-ü]+/.exec('xyäöü')[0], /^[^😀]$/u.test('😀'), /^.$/u.test('😀'), /\\u00e9|–/.source.length, 'a–b'.replace(/–/, '-'), /[\\“\\”]+/.exec('a“”\\\\')[0], /\\\\“/.test('\\\\“'), /\\–\\é/.exec('–é').index, tag\`\\ü\`] // – nobody reads this
+globalThis.where = /ß/.test('ß') && (() => { throw new Error('here') })`
+  const run = ({ js }) => { const g = {}; new Function('globalThis', js)(g); return g }, out = await build({ stdin: { contents: code, sourcefile: 'a.js' }, bundle: true, minify: true, sourcemap: 'external', outfile: 'x.js', write: false, charset: 'ascii' }), was = { js: out.outputFiles.find((f) => f.path.endsWith('.js')).text, map: out.outputFiles.find((f) => f.path.endsWith('.map')).text }, now = plainLetters(was)
+  assert.match(was.js, /[^\x00-\x7f]/, 'esbuild has learnt it itself'); assert.doesNotMatch(now.js, /[^\x00-\x7f]/); const a = run(was), b = run(now); assert.deepEqual(b.said.with(6, 0), a.said.with(6, 0)); assert.equal(b.said[1], 'Größe é — ü'); assert.equal(b.said[4], false); assert.deepEqual(b.said.slice(8), ['“”', true, 0, 'ü'])
+  const raw = { js: 'x = String.raw`Größe`', map: was.map }; assert.equal(plainLetters(raw), raw, 'what is handed on as it is written stays so')
+  const { SourceMap } = await import('node:module'), spots = (x) => { const m = new SourceMap(JSON.parse(x.map)), l = []; for (const w of ['throw', 'said', 'where', 'replace']) { const lines = x.js.split('\n'), row = lines.findIndex((t) => t.includes(w)), e = m.findEntry(row, lines[row].indexOf(w)); l.push([w, e.originalLine, e.originalColumn]) } return l }; assert.deepEqual(spots(now), spots(was))
+})
+
+test('what is packed in pieces comes out as it went in, is as small as in one go, and is the same each time', async () => {
+  const M = 2 ** 20, words = Buffer.alloc(3.3 * M); let x = 7; for (let i = 0; i < words.length; i++) { x = Math.imul(x, 1103515245) + 12345 >>> 0; words[i] = i % 97 < 60 ? 97 + (i * 7 % 26) : 97 + (x >>> 16) % 26 }
+  for (const n of [0, 1, M - 1, M, M + 1, 2 * M, words.length]) { const b = words.subarray(0, n), z = await gzip(b); assert.ok(gunzipSync(z).equals(b), `${n} bytes`); assert.ok(z.length < gzipSync(b, { level: 9 }).length * 1.002 + 64, `${n}: ${z.length}`); assert.ok(z.equals(await gzip(b))) }
+  assert.equal(gunzipSync(await gzip('läuft'.repeat(3e5))).toString(), 'läuft'.repeat(3e5))
 })

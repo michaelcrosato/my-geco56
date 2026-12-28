@@ -22,6 +22,8 @@ export interface Plugin {
   name: string
   /** When its step and frame hooks run compared with the others: lower is earlier. Input is -50, most parts 0, camera 50, sound 70, interface 80. */
   order?: number
+  /** As soon as the program runs, while the graphics card is still being opened and the page has little to do: begin here what takes long and needs nobody else, and let install wait for it. */
+  early?(g: Game): void
   /** Once, before the first scene. Add methods to g here. */
   install?(g: Game): void | Promise<void>
   /** Before a scene's own function runs. */
@@ -34,7 +36,7 @@ export interface Plugin {
   postTick?(g: Game, dt: number): void
   /** Every drawn frame, before drawing. dt is real seconds; alpha is how far we are between two steps. */
   frame?(g: Game, dt: number, alpha: number): void
-  /** Draws the frame. The renderer does this; other parts rarely need it. */
+  /** Draws the frame, when the cameras have moved. The renderer does this; other parts rarely need it. */
   draw?(g: Game, dt: number): void
   /** When a scene ends: clean up everything that belonged to it. */
   sceneEnd?(g: Game): void
@@ -111,7 +113,7 @@ export class Game {
   private byTag = new Map<string, Set<Entity>>()
   private listeners = new Map<string, { a?: string | Entity; b?: string | Entity; fn: (...x: any[]) => void }[]>()
   private updates: ((dt: number) => void)[] = []; private frames: ((dt: number) => void)[] = []; private ends: (() => void)[] = []; /** @internal While plugins are installed: what they listen to stays when a scene ends. */ installing = false; private stays = new Set<unknown>()
-  private next: { name: string; params: any; at: number; /** By the clock on the wall: when it comes at the latest, whatever holds the game. */ due: number; still?: boolean } | null = null
+  private next: { name: string; params: any; at: number; /** By the clock on the wall: when it comes at the latest, whatever holds the game. */ due: number; still?: boolean; /** See _soon(): so many pictures come first. */ soon?: number } | null = null; /** When the curtain is closed, by the clock on the wall. */ private shut = 0
   private inTick = false
   /** The seed of the current scene. */
   seed: number | string = 1
@@ -225,15 +227,17 @@ export class Game {
     this.sceneNamed(name, `g.go('${name}'): there`)
     this.next = { name, params, at: this.clock.time + (this.sceneName ? fade : 0), due: performance.now() + fade * 1000 + 250 }
     if (this._opening) { this._opening = false; loading.under(false); return } // there is no picture yet that could fade
-    if (this.sceneName && fade > 0) { this.emit('fade', 'out', fade, card); if (!this.tool.hold) loading.expect(this.save.$build?.[buildKey(name, params)], fade) }
+    if (this.sceneName && fade > 0) { this.shut = performance.now() + fade * 1000; this.emit('fade', 'out', fade, card); if (!this.tool.hold) loading.expect(this.save.$build?.[buildKey(name, params)], fade) }
   }
   /** @internal The title's menu is there before its picture: see early(). */ _opening = false; /** @internal Only the menu moves just now, nothing else has taken its place: nobody leads the camera round what stands behind it. */ _bare = false
   /** @internal The scene that is left takes no more steps. */
   _freeze() { if (this.next) this.next.still = true }
+  /** @internal Nobody needs the scene behind a menu any more: it takes no more steps, and the next one is built while its last picture is still being dimmed, which the browser does by itself. False: that is not possible. */
+  _soon(): boolean { const n = this.next; if (!n || this.tool.hold || (this as any).net?.session?.on) return false; n.still = true; n.soon = 1; loading.expect(this.save.$build?.[buildKey(n.name, n.params)]); return true }
   /** @internal A change of scene that has not begun yet is called off. */ _stay() { this.next = null }
   /** @internal Set for one scene: runs once it stands, before anybody sees it. */ _ahead?: () => Promise<void>; private hidden = false
   /** @internal A change of scene that a menu, a pause or slow motion would hold up. */
-  get _due() { const n = this.next; return !!n && (n.still || this.paused || performance.now() > n.due) && performance.now() > n.due - 250 }
+  get _due() { const n = this.next; return !!n && (n.soon !== undefined ? !n.soon : (n.still || this.paused || performance.now() > n.due) && performance.now() > n.due - 250) }
   /** @internal */ get _leaving() { return !!this.next } /** @internal */ get _next() { return this.next }
   /** @internal For so many steps the world stands, and only the network, the controls and the challenge go on, which waits like that for its start. */ _still = 0
   /** @internal */ get _frozen() { return !!this.next?.still }
@@ -262,7 +266,8 @@ export class Game {
     mark('built'); if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
     this.save.$build = { ...typeof this.save.$build === 'object' ? this.save.$build : {}, [first ? '+' : buildKey(name, params)]: loading.built() }
     let on = first; if (first) void this.early(() => on); await this.render?.warm(first); on = this._opening = false; if (first) return // the loading screen has its own way out
-    this._frame(1 / 60, 1); await this._calm(); await loading.done(); this.emit('fade', 'in', 0.45)
+    const shut = async () => { const ms = this.shut - performance.now(); if (ms > 0) await new Promise((r) => setTimeout(r, ms)) }; if (!loading.covered) await shut() /* one sees through the curtain until then */
+    this._frame(1 / 60, 1); await this._calm(); if (this.round !== round) return; await shut(); await loading.done(); this.emit('fade', 'in', 0.45)
   }
   /**
    * A card that has never seen a game works on the shaders of its first picture for seconds. The menu of the title needs none of them: if it takes longer than a moment, the menu comes before its picture,
@@ -273,15 +278,18 @@ export class Game {
     this._opening = true; mark('menu'); shell.ui.el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out' }); const live = this.plugins.filter((p) => p.frame && ['input', 'net', 'audio', 'ui'].includes(p.name)); let last = performance.now()
     while (this._opening) { await new Promise((r) => requestAnimationFrame(r)); const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (!this._opening) break; this._bare = true; for (const p of live) guard(`${p.name} frame`, () => p.frame!(this, dt, 1)); this._bare = false }
   }
-  /** @internal The first pictures of a scene take longest: textures are on their way to the card, shaders run for the first time. They are drawn while the curtain still hides them: the first is waited for, then more, until three in a row took about the same, or for half a second. */
+  /** @internal The first pictures of a scene take longest: textures are on their way to the card, shaders run for the first time. They are drawn while the curtain still hides them: the first is waited for, then more, until three in a row took about the same, or for half a second. The first steps are the dearest too, for everybody thinks for the first time and many a game puts its people down a moment after all else: a tenth of a second of the game passes behind the curtain. Before a title the first picture is enough: nobody plays, and the loading screen leaves slowly. */
   async _calm() {
-    const queue = this.render?.gpu?.device?.queue; if (queue && !document.hidden) await Promise.race([queue.onSubmittedWorkDone().catch(() => {}), new Promise((r) => setTimeout(r, 8000))])
-    let was = 0, good = 0, t = performance.now(); const end = t + 500
-    // What the browser has kept from the last visit is there in this time, too: all that may show in the next seconds.
-    while ((good < 3 || this.render?.gpu.pending(true).length) && t < end && !document.hidden) {
-      this._frame(1e-3, 1); await new Promise((r) => { setTimeout(r, 150); void queue?.onSubmittedWorkDone().then(() => requestAnimationFrame(r), r) })
+    const gpu = this.render?.gpu, most = 500; if (gpu && !document.hidden) await Promise.race([gpu.done, new Promise((r) => setTimeout(r, 8000))]); gpu?.anew(); mark('first picture'); if (this.sceneName === 'title') { if (gpu) gpu.hurry = gpu.gentle = false; return }
+    let was = 0, good = 0, steps = 6, t = performance.now(); const from = t, { round } = this, all = gpu?.pending(true).length ?? 0
+    // All that may show in the next seconds is asked for by now. What the browser has kept from the last visit is there at once; it is waited for as well, unless there is too much of it for this time.
+    const more = () => { const n = gpu?.pending(true).length ?? 0; return n > 0 && (t - from < 60 || (t - from) * all < most * (all - n)) }
+    while ((good < 3 || steps || more()) && t - from < most && !document.hidden) {
+      let n = 0; if (this.pace || this.paused || this._frozen || !(this.speed > 0)) steps = 0; for (; n < 2 && steps; n++, steps--) { await this._tick(); if (this.round !== round) return /* it has gone on to another scene, which had its own way in */ }
+      this._frame(n * STEP || 1e-3, 1); await new Promise((r) => { setTimeout(r, 150); void gpu?.done.then(() => requestAnimationFrame(r)) })
       const now = performance.now(), took = now - t; good = was && took < was * 1.3 + 3 ? good + 1 : 0; was = took; t = now
     }
+    if (gpu) { gpu.hurry = false; gpu.gentle = true }
   }
   /** @internal another one for every scene that begins */ private round = {}
   /** Takes what a scene's function gave back. A generator is led to its end, and between its steps the page can draw; an async one is waited for. */
@@ -347,7 +355,7 @@ export class Game {
     for (const e of this.entities) if (!e.parent) e._place(alpha)
     for (const f of this.frames) guard('g.frame()', () => f(dt))
     this._plugins('frame', dt, alpha)
-    if (draw) this._plugins('draw', dt)
+    if (draw) this._plugins('draw', dt); if (this.next?.soon) this.next.soon--
   }
 
   // ---- bookkeeping ----
@@ -421,12 +429,13 @@ async function start(g: Game) {
   for (const p of defaults) { g.plugins.push(over.get(p.name) ?? p); over.delete(p.name) }
   g.plugins.push(...over.values())
   if (g.tool.hold) await g.assets.all() // scripts begin with everything there; players need not wait for the sounds
-  const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl'); mark('card')
+  void openThreads(g); for (const p of g.plugins) p.early?.(g); const card = await openCard((name) => g.assets.bytes('data', name)); if (card.kind === 'webgpu') void g.assets.skip('data:wgsl'); mark('card')
   if (loading.lean && !g.tool.quality) { card.name = 'low'; if (g.save.$quality !== 'low') delete g.save.$quality } // better a plain picture than the same end again
-  void openThreads(g); await g.assets.load(); mark('unpacked'); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
+  await g.assets.load(); mark('unpacked'); if (!g.tool.hold) await loading.open(g.save.$build?.['+'])
   g.installing = true; for (const p of g.plugins) await p.install?.(g); g.installing = false; mark('installed')
   if (!g.tool.hold) loading.tell(g)
   await g.assets.painted(g.render?.gpu); g.assets.begin()
+  if (!g.tool.hold && g.assets.manifest['data:uses']?.inline?.portraits) await g.herd.sitting() // g.portrait() hands over a picture at once: without its shaders everything would stand still meanwhile
   /** Seconds that were played and not shown yet. */ let owed = 0
   const api = (window as any).__geco = {
     g, reports, ready: false, rested: 0, /** Seconds played so far, in all scenes together. */ played: 0, /** Set by the tools to stop a script that does not end. */ halt: '', /** Steps from one frame to the next while time runs fast. The tools take more where nobody looks: rules never ask a frame. */ stride: 2,
@@ -452,6 +461,8 @@ async function start(g: Game) {
   api.ready = true
   g.root.dispatchEvent(new CustomEvent('geco-ready'))
   if (g.tool.hold) return
+  /** So many milliseconds the steps of one picture may take. A device that is too slow for all of them had better play a little more slowly for a moment than stand still between two pictures; where a film is wound on, its end counts for more. */
+  const LONG = 34, WOUND = 60
   let last = performance.now(), acc = 0, busy = false
   const loop = async (now: number) => {
     requestAnimationFrame(loop)
@@ -465,8 +476,8 @@ async function start(g: Game) {
     if (g._due) { await g._follow(); acc = 0 }
     else if (!g.paused && !g._frozen) {
       const fast = g.hurry * g.haste; acc += real * g.speed * fast
-      let n = 0; const most = 6 * Math.max(1, fast)
-      while (acc >= STEP && n < most) { acc -= STEP; n++; await g._tick() }
+      let n = 0; const most = 6 * Math.max(1, fast), end = performance.now() + (fast > 1 ? WOUND : LONG)
+      while (acc >= STEP && n < most) { acc -= STEP; n++; await g._tick(); if (performance.now() > end) n = most }
       if (n === most) acc = 0
     }
     g._frame(real, g.paused ? 1 : acc / STEP)

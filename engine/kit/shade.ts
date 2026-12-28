@@ -39,7 +39,7 @@ function plain(model: Object3D): Object3D {
   const drop: Object3D[] = []; model.traverse((x) => { if (x.name === 'shade' || x.name === 'hidden' || /^level[1-9]|_lod\d$/.test(x.name)) drop.push(x); x.visible = true }); for (const x of drop) x.removeFromParent(); return model
 }
 /** Somebody as they stand or sit just now. */
-const statue = (e: any): Object3D => { if (e instanceof Creature) { const m = e.still(); m.position.set(0, 0, 0); m.quaternion.identity(); return m } if (e instanceof Character) return plain(cloneSkinned(e.model)); return plain((e.slot ? e.real() : e._ob).clone(true)) }
+const statue = (e: any): Object3D => { if (e instanceof Creature) { const m = e.still(); m.position.set(0, 0, 0); m.quaternion.identity(); return m } if (e instanceof Character) return plain(cloneSkinned(e.model)); return plain(((e as Entity)._alone() ?? e._ob).clone(true)) }
 const bare = (o: Object3D) => { o.position.set(0, 0, 0); o.quaternion.identity(); return o }
 /** A copy of a craft with whoever sits on it, on the same part of it, so that they go along with that. */
 function crewed(model: Object3D, rider: Entity | undefined, copy: () => Object3D): Object3D {

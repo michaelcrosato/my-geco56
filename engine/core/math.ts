@@ -94,19 +94,21 @@ export const fxRng = new Rng('fx')
 const PERM = new Uint8Array(512)
 { const r = new Rng(1971), p = Array.from({ length: 256 }, (_, i) => i); r.shuffle(p); for (let i = 0; i < 512; i++) PERM[i] = p[i & 255] }
 const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10)
-const grad2 = (h: number, x: number, y: number) => { switch (h & 7) { case 0: return x + y; case 1: return x - y; case 2: return -x + y; case 3: return -x - y; case 4: return 1.4142 * x; case 5: return -1.4142 * x; case 6: return 1.4142 * y; default: return -1.4142 * y } }
-const grad3 = (h: number, x: number, y: number, z: number) => { h &= 15; const u = h < 8 ? x : y, v = h < 4 ? y : h === 12 || h === 14 ? x : z; return ((h & 1) ? -u : u) + ((h & 2) ? -v : v) }
+/** Slopes, straight from the table of dice: which one it is nobody can guess, a processor neither, so nothing here asks. */
+const slopes = (n: number, of: (h: number, k: number) => number) => { const t = new Float64Array(512 * n); for (let i = 0; i < 512; i++) for (let k = 0; k < n; k++) t[i * n + k] = of(PERM[i], k); return t }
+const S2 = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1.4142, 0], [-1.4142, 0], [0, 1.4142], [0, -1.4142]], G2 = slopes(2, (h, k) => S2[h & 7][k])
+const G3 = slopes(3, (h, k) => { h &= 15; const u = h < 8 ? 0 : 1, v = h < 4 ? 1 : h === 12 || h === 14 ? 0 : 2; return (k === u ? h & 1 ? -1 : 1 : 0) + (k === v ? h & 2 ? -1 : 1 : 0) })
 /** Smooth noise, about -1..1. */
 export function noise2(x: number, y: number, seed = 0): number {
   const s = seed * 131 & 255, X = Math.floor(x), Y = Math.floor(y); x -= X; y -= Y
-  const u = fade(x), v = fade(y), A = PERM[(X + s) & 255] + (Y & 255), B = PERM[(X + 1 + s) & 255] + (Y & 255)
-  return lerp(lerp(grad2(PERM[A & 511], x, y), grad2(PERM[B & 511], x - 1, y), u), lerp(grad2(PERM[(A + 1) & 511], x, y - 1), grad2(PERM[(B + 1) & 511], x - 1, y - 1), u), v)
+  const u = fade(x), v = fade(y), A = PERM[(X + s) & 255] + (Y & 255), B = PERM[(X + 1 + s) & 255] + (Y & 255), a = A * 2, b = B * 2, c = ((A + 1) & 511) * 2, d = ((B + 1) & 511) * 2, p = x - 1, q = y - 1
+  const m = G2[a] * x + G2[a + 1] * y, n = G2[c] * x + G2[c + 1] * q, k = m + (G2[b] * p + G2[b + 1] * y - m) * u; return k + (n + (G2[d] * p + G2[d + 1] * q - n) * u - k) * v
 }
 export function noise3(x: number, y: number, z: number): number {
-  const X = Math.floor(x) & 255, Y = Math.floor(y) & 255, Z = Math.floor(z) & 255; x -= Math.floor(x); y -= Math.floor(y); z -= Math.floor(z)
-  const u = fade(x), v = fade(y), w = fade(z), A = PERM[X] + Y, AA = PERM[A] + Z, AB = PERM[A + 1] + Z, B = PERM[X + 1] + Y, BA = PERM[B] + Z, BB = PERM[B + 1] + Z
-  return lerp(lerp(lerp(grad3(PERM[AA], x, y, z), grad3(PERM[BA], x - 1, y, z), u), lerp(grad3(PERM[AB], x, y - 1, z), grad3(PERM[BB], x - 1, y - 1, z), u), v),
-    lerp(lerp(grad3(PERM[AA + 1], x, y, z - 1), grad3(PERM[BA + 1], x - 1, y, z - 1), u), lerp(grad3(PERM[AB + 1], x, y - 1, z - 1), grad3(PERM[BB + 1], x - 1, y - 1, z - 1), u), v), w)
+  const fx = Math.floor(x), fy = Math.floor(y), fz = Math.floor(z), X = fx & 255, Y = fy & 255, Z = fz & 255; x -= fx; y -= fy; z -= fz
+  const u = fade(x), v = fade(y), w = fade(z), A = PERM[X] + Y, B = PERM[X + 1] + Y, a = (PERM[A] + Z) * 3, c = (PERM[A + 1] + Z) * 3, b = (PERM[B] + Z) * 3, d = (PERM[B + 1] + Z) * 3, p = x - 1, q = y - 1, r = z - 1
+  const k = G3[a] * x + G3[a + 1] * y + G3[a + 2] * z, l = G3[c] * x + G3[c + 1] * q + G3[c + 2] * z, m = k + (G3[b] * p + G3[b + 1] * y + G3[b + 2] * z - k) * u, near = m + (l + (G3[d] * p + G3[d + 1] * q + G3[d + 2] * z - l) * u - m) * v
+  const K = G3[a + 3] * x + G3[a + 4] * y + G3[a + 5] * r, L = G3[c + 3] * x + G3[c + 4] * q + G3[c + 5] * r, M = K + (G3[b + 3] * p + G3[b + 4] * y + G3[b + 5] * r - K) * u; return near + (M + (L + (G3[d + 3] * p + G3[d + 4] * q + G3[d + 5] * r - L) * u - M) * v - near) * w
 }
 /** Layered noise, about -1..1. */
 export function fbm(x: number, y: number, octaves = 5, seed = 0, gain = 0.5, lacunarity = 2.03): number {

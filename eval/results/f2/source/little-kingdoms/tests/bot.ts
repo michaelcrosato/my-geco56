@@ -31,7 +31,7 @@ const t0 = g.time
 while (!g.over && g.time - t0 < 1500) {
   await t.wait(0.25); if (g.over) break
   if (g.time > nt) { nt = g.time + Q.think; think(); if (skill === 'careful') think() }
-  if (g.time > tt) { tt = g.time + Q.tap; if (arm && arm.data.$can()) arm.data.$run(); else if (L.list[0]) L.list[0].data.$held?.() }
+  if (g.time > tt) { tt = g.time + Q.tap; if (arm && arm.data.$can()) arm.data.$run(); else if (L.list[0]) B.open(L.list[0]) }
   if (H.rest <= 0 && H.state === 'home') { let best, most = 0; for (const e of S.foes) { if (e.is('flying') || !e.alive || !e._route) continue; const f = e.along / e._route.r.length, c = S.foes.filter((x: any) => x.alive && !x.is('flying') && x.dist(e) < 1.9).length + (f > Q.late ? 6 : 0) + (e.is('boss') ? 3 : 0); if (c > most) { most = c; best = e } } if (best && most >= Q.hero) { const r = best._route.r.at(best.along + 0.9).pos; H.launch(r.x, r.z) } }
   if (rail && rail.rest <= 0 && skill !== 'clumsy') { let c = 0; for (const e of S.foes) if (!e.is('flying')) { const [a, b] = K.rail, dx = b[0] - a[0], dz = b[1] - a[1], q = Math.abs((e.pos.x - a[0]) * dz - (e.pos.z - a[1]) * dx) / Math.hypot(dx, dz); if (q < 1.4) c += e.is('boss') ? 4 : 1 } if (c >= (skill === 'careful' ? 3 : 4)) rail.now() }
 }

@@ -120,8 +120,9 @@ export class Copies {
 
   // ---- from near to far ----
   /** Puts the forms of all parts, and the simpler versions of each, into one row of steps: a copy takes the same step in all of its parts. Of what is close enough the one with the fewest triangles is taken. */
-  private grade(dark: boolean): Grade {
-    const { gpu, dim } = this, { shapes } = gpu, G = this.grades[+dark]; if (G.frame === gpu.frame) return G; G.frame = gpu.frame
+  private grade(dark: boolean): Grade { const { gpu } = this, { shapes } = gpu, G = this.grades[+dark], was = shapes.asking; if (G.frame === gpu.frame) return G; G.frame = gpu.frame; shapes.asking = true /* only those that are drawn have to be there */; try { return this.steps(G, dark) } finally { shapes.asking = was } }
+  private steps(G: Grade, dark: boolean): Grade {
+    const { gpu, dim } = this, { shapes } = gpu
     // As a rule nothing has changed, so it is looked at more closely only now and then.
     G.asks++; for (const g of G.geos) shapes.use(g); if (G.turn === shapes.turn && G.asks < 8 && G.looks > 2) return G; G.turn = shapes.turn; G.looks++; let same = G.steps.length > 0
     // What is a flat picture or nothing at all from afar goes on throwing a shadow, and that in its simplest shape.

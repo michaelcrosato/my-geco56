@@ -149,7 +149,7 @@ export class MotorModel {
     if (s.meta.steer && this.bones.steering) { const c = new Object3D(), w = this.bones.steering, p = w.parent!; c.name = 'column'; c.position.copy(w.position); c.rotation.x = s.meta.steer.tilt * Math.PI / 180; p.add(c); c.add(w); w.position.set(0, 0, 0); w.rotation.x = -c.rotation.x }
     this.root.updateMatrixWorld(true); const skel = new Skeleton(list), mesh = (geo: BufferGeometry, m: Material) => { const x = new SkinnedMesh(geo, m); x.bind(skel, x.matrixWorld); x.receiveShadow = true; x.boundingSphere = new Sphere(geo.boundingSphere!.center.clone(), geo.boundingSphere!.radius * 1.2); this.root.add(x); return x }
     if (s.meta.steer && this.bones.steering) { this.bones.steering.rotation.x = 0; this.bones.steering.updateMatrixWorld(true); const i = list.indexOf(this.bones.steering as Bone); skel.boneInverses[i].copy(this.bones.steering.matrixWorld).invert() }
-    this.solid = mesh(s.solid[0], this.skin.solid); this.solid.castShadow = true; this.solid.name = 'motor'; this.glass = mesh(s.glass[0], this.skin.glass); this.glass.name = 'motor glass'; this.glass.renderOrder = 2; if (o.wreck) this.glass.visible = false
+    this.solid = mesh(s.solid[0], this.skin.solid); this.solid.castShadow = true; this.solid.name = 'motor'; this.glass = mesh(s.glass[0], this.skin.glass); this.glass.name = 'motor glass'; this.glass.renderOrder = 2; if (o.wreck) this.glass.visible = false; g.render.gpu?.shapes.expect(...s.solid, ...s.glass)
     this.show()
   }
   /** The body leans on its springs; its wheels stay on the road. */ get body() { return this.bones.body }

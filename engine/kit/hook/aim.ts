@@ -15,6 +15,7 @@ const _to = new Vector3(), _v = new Vector3(), _w = new Vector3()
 /** The box round a thing as it was made, seen from where it stands. What is drawn in one batch with others has no picture of its own: there the batch knows its shape. */
 export function boxOf(e: Entity): Box3 {
   const made = (e as unknown as { slot?: { stand: { copies: { box: Box3 } } | null } | null }).slot?.stand?.copies.box, box = new Box3(); if (made) { box.copy(made); box.min.multiply(e.scale); box.max.multiply(e.scale); return box }
+  const own = e._alone(); if (own) { box.setFromObject(own); box.min.multiply(e.scale); box.max.multiply(e.scale); return box }
   box.setFromObject(e._true()); if (box.isEmpty()) return box; const back = e.quat.clone().invert(), mid = box.getCenter(new Vector3()).sub(e.parent ? e.place : e.pos).applyQuaternion(back), half = box.getSize(new Vector3()).multiplyScalar(0.5); return box.set(mid.clone().sub(half), mid.add(half))
 }
 /** Where it takes hold of a thing, seen from the thing; measured once. */

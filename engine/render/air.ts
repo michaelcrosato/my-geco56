@@ -167,13 +167,13 @@ const SUM = /* wgsl */`#include cells, maths
 function swirls(n = 32): Data3DTexture {
   const r = new Rng('swirls'), out = new Float32Array(n ** 3); let amp = 1, sum = 0
   for (const cells of [4, 8, 16]) { // hills of three sizes
-    const w = cells - 1, dots = Float32Array.from({ length: cells ** 3 }, () => r.next()), at = (x: number, y: number, z: number) => dots[((z & w) * cells + (y & w)) * cells + (x & w)], ease = (t: number) => t * t * (3 - 2 * t), k = cells / n
-    for (let z = 0, i = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++, i++) {
-      const X = Math.floor(x * k), Y = Math.floor(y * k), Z = Math.floor(z * k), a = ease(x * k - X), b = ease(y * k - Y), c = ease(z * k - Z), row = (dy: number, dz: number) => at(X, Y + dy, Z + dz) * (1 - a) + at(X + 1, Y + dy, Z + dz) * a
-      out[i] += amp * ((row(0, 0) * (1 - b) + row(1, 0) * b) * (1 - c) + (row(0, 1) * (1 - b) + row(1, 1) * b) * c)
-    } sum += amp; amp *= 0.5
+    const w = cells - 1, dots = new Float32Array(cells ** 3), ease = (t: number) => t * t * (3 - 2 * t), k = cells / n; for (let i = 0; i < dots.length; i++) dots[i] = r.next()
+    for (let z = 0, i = 0; z < n; z++) { const Z = Math.floor(z * k), c = ease(z * k - Z); for (let y = 0; y < n; y++) {
+      const Y = Math.floor(y * k), b = ease(y * k - Y), p = (Z * cells + Y) * cells, q = (Z * cells + (Y + 1 & w)) * cells, P = ((Z + 1 & w) * cells + Y) * cells, Q = ((Z + 1 & w) * cells + (Y + 1 & w)) * cells
+      for (let x = 0; x < n; x++, i++) { const X = Math.floor(x * k), a = ease(x * k - X), R = X + 1 & w; out[i] += amp * (((dots[p + X] * (1 - a) + dots[p + R] * a) * (1 - b) + (dots[q + X] * (1 - a) + dots[q + R] * a) * b) * (1 - c) + ((dots[P + X] * (1 - a) + dots[P + R] * a) * (1 - b) + (dots[Q + X] * (1 - a) + dots[Q + R] * a) * b) * c) }
+    } } sum += amp; amp *= 0.5
   }
-  let lo = Infinity, hi = -Infinity; for (const v of out) { lo = Math.min(lo, v); hi = Math.max(hi, v) } const t = new Data3DTexture(Uint8Array.from(out, (v) => (v - lo) / (hi - lo) * 255), n, n, n)
+  let lo = Infinity, hi = -Infinity; for (const v of out) { if (v < lo) lo = v; if (v > hi) hi = v } const all = new Uint8Array(out.length); for (let i = 0; i < all.length; i++) all[i] = (out[i] - lo) / (hi - lo) * 255; const t = new Data3DTexture(all, n, n, n)
   t.name = 'swirls'; t.format = RedFormat; t.type = UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = RepeatWrapping; t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true; return t
 }
 

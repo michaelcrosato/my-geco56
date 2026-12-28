@@ -1,6 +1,7 @@
 // What a shot does to a dark room and to whoever it hits, things one throws, and the still ones that move when nobody looks.
 import { CanvasTexture, DodecahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion, Vector3 } from 'three'
 import type { Game } from '../game'
+import { canvas } from '../core/canvas'
 import { Entity } from '../core/entity'
 import { check, pickNamed } from '../core/errors'
 import { angleTo, clamp, fxRng, noise2, yawOf } from '../core/math'
@@ -73,7 +74,7 @@ const HOLES = 64, FRONT = new Vector3(0, 0, 1), _m = new Matrix4(), _q = new Qua
 /** A hole stays in the wall: dark in the middle, chipped plaster round it. */
 function holesOf(R: Room) {
   if (!R.holes) {
-    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!; x.fillStyle = 'rgba(196,186,166,.8)'; x.beginPath(); for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283, r = 17 + ((i * 7) % 5) * 2.6; x.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r) } x.fill(); const f = x.createRadialGradient(32, 32, 3, 32, 32, 15); f.addColorStop(0, '#050403'); f.addColorStop(0.55, '#0c0a08'); f.addColorStop(1, 'rgba(40,32,24,0)'); x.fillStyle = f; x.fillRect(0, 0, 64, 64)
+    const [c, x] = canvas(64, 64); x.fillStyle = 'rgba(196,186,166,.8)'; x.beginPath(); for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283, r = 17 + ((i * 7) % 5) * 2.6; x.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r) } x.fill(); const f = x.createRadialGradient(32, 32, 3, 32, 32, 15); f.addColorStop(0, '#050403'); f.addColorStop(0.55, '#0c0a08'); f.addColorStop(1, 'rgba(40,32,24,0)'); x.fillStyle = f; x.fillRect(0, 0, 64, 64)
     const h = R.holes = new InstancedMesh(new PlaneGeometry(0.115, 0.115), new MeshStandardMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), HOLES); h.count = 0; h.frustumCulled = false; h.receiveShadow = true; h.userData.noCollide = true; h.name = 'bullet holes'
   } return R.holes
 }

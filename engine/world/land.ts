@@ -1,4 +1,5 @@
 // Shapes the land: what a biome's hills look like, how the world ends, where rivers, lakes and paths run.
+import { Kept } from '../core/kept'
 import { Rng, clamp, fbm, noise2, ridged, smooth } from '../core/math'
 import { Shore, digPool } from './basin'
 import type { Terrain } from './terrain'
@@ -34,13 +35,16 @@ export interface LandSpec {
 
 const SQ = (a: number, b: number, k: number) => { const d = a > b ? a - b : b - a, m = a > b ? a : b; return d < k ? m + (k - d) * (k - d) / (4 * k) : m }
 
+/** Heights before anybody built or dug: to work them out takes a tenth of a second. */
+const wild = new Kept<Float32Array>(2), names = new Map<ShapeFn, number>()
 export class Land {
   readonly tools: Tools; readonly rng: Rng
   river?: XZ[]; readonly lakes: { x: number; z: number; r: number; /** The line of the ice, in frozen worlds. */ shore?: Shore }[] = []; readonly trails: { pts: XZ[]; width: number }[] = []
   /** Good places for something worth finding, far apart, at the ends of the trails. */ readonly sights: XZ[] = []
-  private natural: (x: number, z: number) => number
+  private natural: (x: number, z: number) => number; /** What full() follows from. */ readonly key: string
   constructor(readonly t: Terrain, readonly o: LandSpec) {
     this.rng = new Rng(`land/${o.seed}`); this.tools = new Tools(o.seed % 997, t.half, o.hills, o.level ?? 0, this.rng); this.natural = o.shape(this.tools)
+    let shape = names.get(o.shape); if (shape === undefined) names.set(o.shape, shape = names.size); this.key = [shape, t.size, o.edge, o.horizon, o.far, o.level, o.hills, o.seed].join()
   }
   /** Metres beyond the natural border of the play area; below 0 inside. The border wanders so the world does not look square. */
   out = (x: number, z: number) => {
@@ -72,8 +76,7 @@ export class Land {
   /** Works out every height and mask. */
   sculpt() {
     const { t, o } = this, { N, xs, h, mask } = t, low = o.level
-    for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) h[k] = this.full(xs[i], xs[j])
-    if (o.erode) this.erode(o.erode)
+    h.set(wild.get(`${this.key}|${o.erode}`, () => { for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) h[k] = this.full(xs[i], xs[j]); if (o.erode) this.erode(o.erode); return h.slice() }))
     if (o.height) for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const x = clamp(xs[i], -t.half, t.half), z = clamp(xs[j], -t.half, t.half), v = o.height(x, z, h[k]); if (typeof v === 'number' && v === v) h[k] = v }
     if (low !== null) { if (o.river) this.carveRiver(o.river, low); if (o.lakes) this.carveLakes(o.lakes, low) }
     if (!o.height) this.level(0, 0, 9, 24, Math.max(this.mean(0, 0, 10), (low ?? -1e9) + 1.1))

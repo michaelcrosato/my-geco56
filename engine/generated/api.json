@@ -6844,7 +6844,7 @@
     {
      "name": "checkpoint",
      "sig": "checkpoint(name: string, o?: CheckpointOptions)  or  checkpoint(at: Place, yaw?: number)",
-     "doc": "Keeps everything under a name: g.checkpoint('Ward 6'). After that \"Try again\" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch (never below two fifths), papers, g.state, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero). In the look horror checkpoints come by themselves too (game({ checkpoints: false }) ends that); creatures then stand at their places again, none near or in sight.",
+     "doc": "Keeps everything under a name: g.checkpoint('Ward 6'). After that \"Try again\" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch (never below two fifths), papers, g.state, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over, or until the round is left. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero). In the look horror checkpoints come by themselves too (game({ checkpoints: false }) ends that); creatures then stand at their places again, none near or in sight.",
      "file": "engine/kit/point.ts"
     },
     {
@@ -8027,7 +8027,7 @@
     {
      "name": "compile",
      "sig": "compile(name: string, text: string, where: string, common?: Common): Program",
-     "doc": "Translates a finished WGSL text, once however often it is asked for. common: the shader reads what the scene has in common."
+     "doc": "Takes a finished WGSL text, once however often it is asked for. The browser reads it when somebody asks for its module: that takes milliseconds on the thread that hands pictures to the card. common: the shader reads what the scene has in common."
     },
     {
      "name": "copiesOn",
@@ -8166,8 +8166,13 @@
     },
     {
      "name": "proofread",
-     "sig": "proofread(module: GPUShaderModule, text: string, where: string)",
+     "sig": "proofread(module: GPUShaderModule, text: string, where: string): Promise<void>",
      "doc": "Reports what the browser finds wrong in a shader, with its lines."
+    },
+    {
+     "name": "reads",
+     "sig": "reads: boolean",
+     "doc": "Is the browser still reading shaders that nobody needs yet?"
     },
     {
      "name": "record",
@@ -9856,6 +9861,11 @@
      "name": "full",
      "sig": "full: (x: number, z: number) => number",
      "doc": "Height anywhere, out to the horizon."
+    },
+    {
+     "name": "key",
+     "sig": "key: string",
+     "doc": "What full() follows from."
     },
     {
      "name": "lakes",
@@ -13115,7 +13125,7 @@
     },
     {
      "name": "picture",
-     "sig": "picture(scene: Object3D, cam: Camera, to: RenderTarget | Canvas, o?: { clear?: [number, number, number, number] | null; keep?: boolean; layer?: number; level?: number; rect?: [number, number, number, number]; shines?: Shine[]; want?: (o: Object3D) => boolean; /** Whatever has no shader yet is left out and asked for, and nobody waits. */ loose?: boolean }): boolean",
+     "sig": "picture(scene: Object3D, cam: Camera, to: RenderTarget | Canvas, o?: { clear?: [number, number, number, number] | null; keep?: boolean; layer?: number; level?: number; rect?: [number, number, number, number]; shines?: Shine[]; want?: (o: Object3D) => boolean; /** Whatever has no shader yet is left out and asked for, and nobody waits. */ loose?: boolean; /** Where a player would have to wait for a shader nothing is drawn, and the answer is false: whoever asked comes again. */ later?: boolean }): boolean",
      "doc": "Draws a scene of its own into a target: a portrait, a map from above, a picture for a far-off tree. No effects; the light is what the scene brings along and what is given here."
     },
     {
@@ -13428,7 +13438,12 @@
     {
      "name": "draw",
      "sig": "draw(g: Game, dt: number)",
-     "doc": "Draws the frame. The renderer does this; other parts rarely need it."
+     "doc": "Draws the frame, when the cameras have moved. The renderer does this; other parts rarely need it."
+    },
+    {
+     "name": "early",
+     "sig": "early(g: Game)",
+     "doc": "As soon as the program runs, while the graphics card is still being opened and the page has little to do: begin here what takes long and needs nobody else, and let install wait for it."
     },
     {
      "name": "frame",
@@ -40218,7 +40233,7 @@
    "doc": "How far somebody stands from a thing they could use: from its middle, or from the side of something big."
   },
   "growAhead": {
-   "sig": "growAhead(g: Game, all: [CreatureKind | CreatureLookOptions, CreatureLookOptions][]): Generator<void>",
+   "sig": "growAhead(g: Game, all: [CreatureKind | CreatureLookOptions, CreatureLookOptions][], wait?: boolean): Generator<void>",
    "doc": ""
   },
   "hook": {

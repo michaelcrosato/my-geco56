@@ -27,7 +27,7 @@ export class Moved {
   private girth(e: Entity): Girth {
     const x = e as any; if (x.rig && x.height) return { wide: Math.max(x.radius * 1.6, x.height * 0.38), low: 0, high: x.height }
     let g = this.girths.get(e); if (!g) {
-      const { min, max } = _b.setFromObject(x.slot ? x.real() : e._ob), none = _b.isEmpty(); if (!none && x.slot) { min.multiply(e.scale); max.multiply(e.scale) } /* what is drawn in a batch keeps its shape apart, in a space of its own */ else if (!none) _b.translate(_v.copy(e._ob.position).negate())
+      const own = e._alone(), { min, max } = _b.setFromObject(own ?? e._ob), none = _b.isEmpty(); if (!none && own) { min.multiply(e.scale); max.multiply(e.scale) } /* what is drawn in a batch keeps its shape apart, in a space of its own */ else if (!none) _b.translate(_v.copy(e._ob.position).negate())
       this.girths.set(e, g = none ? { wide: 0, low: 0, high: 0 } : { wide: 1.3 * Math.max(-min.x, max.x, -min.z, max.z), low: min.y, high: max.y })
     } return g
   }

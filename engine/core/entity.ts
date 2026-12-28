@@ -1,4 +1,4 @@
-import { Object3D, Quaternion, Vector3, Euler } from 'three'
+import { Object3D, Quaternion, Vector3, Euler, type Matrix4 } from 'three'
 import type { Game } from '../game'
 import { clamp, dampAngle, toVec, yawOf, type Place, type Tint, toSpeed } from './math'
 import { fail, guard, warn } from './errors'
@@ -263,6 +263,8 @@ export class Entity {
   /** @internal A batch draws it, so its own object is empty: nobody walks past that in the scene until something hangs on it, or until it has its shape back. */
   _aside() { const ob = this._ob, all = this.g.scene.children; ob.matrixAutoUpdate = false; if (all[all.length - 1] !== ob) return; all.pop(); ob.addEventListener('childadded', this._back) }
   /** @internal */ readonly _back = () => { const ob = this._ob, { scene } = this.g; ob.removeEventListener('childadded', this._back); ob.matrixAutoUpdate = true; if (ob.parent === scene && !scene.children.includes(ob)) scene.children.push(ob) }
+  /** @internal For whoever wants to see or measure what a batch draws: one like it, as it was made, in its own axes and without its scale. Nothing if its own object shows it. */ _alone(): Object3D | undefined { return undefined }
+  /** @internal A batch shows it there in the next picture, and where it is again in the one after that. */ _lend(_to: Matrix4) {}
   /** @internal draws between the last two steps */
   _place(alpha: number) {
     const ob = this._ob; this._moved = !(ob.position.equals(this.pos) && ob.quaternion.equals(this.quat) && ob.scale.equals(this.scale) && (this._jump || this._p0.equals(this.pos) && this._q0.equals(this.quat))); if (!this._moved) return

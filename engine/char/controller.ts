@@ -9,6 +9,8 @@ import { gripAt, slowed } from '../kit/grip'
 export interface MoverShape { /** Half as wide as it is. */ radius: number; /** Feet to top. Less while it crouches. */ height: number; /** Highest step it walks up. */ step: number; /** Steepest slope it can stand on, in radians. */ slope: number }
 const _d = new Vector3(), _c = new Vector3(), _n = new Vector3(), RING = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]] as const
 const LAND = { point: new Vector3(), isInside: false, collider: { parent: () => null } }
+/** Whether one of the last things asked about is of those that a walker cannot pass: see GROUPS.walkQuery. */ let bars = false
+const _half = new Vector3(), BARS = GROUPS.walkQuery & 0xffff, inWay = (c: { collisionGroups(): number }) => !(bars ||= (c.collisionGroups() >>> 16 & BARS) !== 0)
 
 export class Mover {
   grounded = false
@@ -85,10 +87,12 @@ export class Mover {
       e.pos.add(_d)
       const low = was && this.free <= 0 ? s.step : 0.06, bottom = Math.min(s.height - r, low + r), top = s.height - r, balls = Math.max(1, Math.ceil((top - bottom) / (r * 1.3)) + 1)
       for (let it = 0; it < 4; it++) {
-        let hit = false
+        // As a rule nothing is near by. Then one question, asked from its middle, answers for all of these balls; and before it one that costs a tenth: does the box of anything reach so far?
+        let hit = false, near = true, mid: ReturnType<typeof w.projectPoint> = null; const half = balls > 1 ? (top - bottom) / 2 : 0; _c.copy(e.pos); _c.y += bottom + half; bars = false; w.collidersWithAabbIntersectingAabb(_c, _half.setScalar(r + half + 0.01), inWay); near = bars
+        if (near && balls > 1) { mid = w.projectPoint(_c, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.walkQuery, undefined, own, skip); near = !!mid && (mid.isInside || _c.distanceTo(mid.point as Vector3) < r + half + 1e-3) } if (!near && !P.land) break
         for (let b = 0; b < balls; b++) {
           _c.copy(e.pos); _c.y += balls === 1 ? bottom : bottom + (top - bottom) * b / (balls - 1)
-          let p: typeof LAND | ReturnType<typeof w.projectPoint> = w.projectPoint(_c, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.walkQuery, undefined, own, skip)
+          let p: typeof LAND | ReturnType<typeof w.projectPoint> = !near ? null : b * 2 === balls - 1 && balls > 1 && !hit ? mid : w.projectPoint(_c, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.walkQuery, undefined, own, skip)
           if (P.land?.touch(_c.x, _c.y, _c.z, r, LAND) && (!p || !p.isInside && (LAND.isInside || LAND.point.distanceToSquared(_c) < _n.copy(p.point as Vector3).distanceToSquared(_c)))) p = LAND; if (!p) continue
           _n.set(_c.x - p.point.x, _c.y - p.point.y, _c.z - p.point.z); let dist = _n.length()
           if (!p.isInside && dist >= r - 1e-4) continue

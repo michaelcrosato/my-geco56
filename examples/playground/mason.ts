@@ -17,7 +17,7 @@ interface Heap { shapes: THREE.BufferGeometry[]; bodies: { handle: number }[] }
 type Surface = Mat | THREE.Material
 /** A copy of a shape with plain numbers, every corner by itself, and only what is asked for. */
 function plain(s: THREE.BufferGeometry, parts: readonly string[]) {
-  const f = s.index ? s.toNonIndexed() : s, out = new THREE.BufferGeometry(); for (const n of parts) { const a = f.attributes[n], v = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) v[i * a.itemSize + k] = a.getComponent(i, k); out.setAttribute(n, new THREE.BufferAttribute(v, a.itemSize)) } return out
+  const f = s.index ? s.toNonIndexed() : s, out = new THREE.BufferGeometry(); for (const n of parts) { const a = f.attributes[n]; if (f !== s && a.array instanceof Float32Array) { out.setAttribute(n, a); continue /* it is a list of its own already */ } const v = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) v[i * a.itemSize + k] = a.getComponent(i, k); out.setAttribute(n, new THREE.BufferAttribute(v, a.itemSize)) } return out
 }
 export class Mason {
   private heaps = new Map<Surface, Heap>()

@@ -25,6 +25,14 @@ test('roads part from their land by 12 points of lightness in every biome, at ev
   } assert.deepEqual(bad, []); assert.deepEqual(await s.errors(), []); await s.close()
 })
 
+test('portraits that arrive while a wave is waited for are put into the card as it stands: nobody presses a button that is no longer there', async () => {
+  const s = await play(YARD('{ archer: {} }', `waves: ['3 slime, 2 bat', '4 grunt'],`), { config: CONTROLS, live: true, tool: { quality: 'medium' } })
+  const r = await s.page.evaluate(async () => {
+    const pics = () => [...document.querySelectorAll('.geco-siege .ui-n em')].map((e) => !!e.querySelector('img')), next = () => new Promise(requestAnimationFrame); while (!pics().length || pics().includes(false)) await next(); const { s, herd } = __geco.g, { likeness } = herd, { card } = s, k = s.kinds.slime; herd.likeness = (of, o, put) => likeness(of, o, (src) => setTimeout(() => put(src), 200)); Object.assign(k, { tint: true, color: '#ff40ff' }) /* one that nobody has taken yet */; card.faces.clear(); card.is = ''; await next(); await next(); const before = pics(), start = document.querySelector('.geco-siege button'); let same = true
+    for (const end = performance.now() + 9000; pics().includes(false) && performance.now() < end;) { await next(); same &&= start.isConnected } return { before, after: pics(), same, waits: __geco.g.render.gpu.card.kind === 'webgpu' }
+  }); assert.deepEqual([r.after, r.same], [[true, true], true]); if (r.waits) assert.ok(r.before.includes(false), 'they were there at once'); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
 test('foes march in ranks: twenty of them are twenty, nobody walks in another, whoever is quicker passes beside', async () => {
   const s = await play(`${BOARD} (g as any).s = g.siege({ level: 'normal', lives: 999, calm: 0, waves: ['20 swarm', '12 grunt', '8 runner', '5 brute', '8 shell', '8 bat', '6 slime', '6 ghost', '6 healer', '6 brute, 8 runner'] })`, { config: CONTROLS }); await s.run(0.2)
   const r = await s.eval(async (g) => {
@@ -131,6 +139,11 @@ test('a wave that breaks through says why and what would help; the card counts w
   })
   assert.deepEqual(r.why.map((w) => w.slice(0, 3)).slice(0, 2), [['bat', 4, 'fly'], ['runner', r.why[1][1], 'fast']]); assert.notEqual(r.why[0][3], 'cannon'); assert.equal(r.why[1][3], 'frost'); assert.equal(r.why[2]?.[0], 'shell'); assert.equal(r.why[2][2], 'armour'); assert.equal(r.why[2][3], 'mage'); assert.equal(r.warns, 1); assert.deepEqual([r.left, r.card, r.toast], [4, true, true]); assert.match(r.text, /4 × Bat got through: too little of yours reaches fliers\. \w+ would help\./)
   assert.equal(r.sum[0], false); assert.equal(r.sum[5], r.sum[6].reduce((n, w) => n + w[1], 0)); assert.equal(r.sum[4] - r.sum[3], r.sum[6].reduce((n, w) => n + w[2], 0)); assert.ok(r.rows); assert.equal(r.stats, 'Wave'); assert.deepEqual(r.towers, ['cannon']); assert.deepEqual(r.won, [true, true, 4]); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a tower that chooses its foes by what stands in their data is asked in the same way before a wave: for its arrows on the road and for the warning', async () => {
+  const s = await play(YARD(`{ archer: { turret: { range: 4.6, can: (e: any) => !e.data.hexed && e.data.kind !== 'bat' && !e.data.holy && !e.afflicted('freeze') && e.hp > 20 } } }`, `calm: 30, foes: { grunt: {}, bat: {}, shell: { data: { holy: true } }, swarm: {}, warlord: {} }, waves: ['4 grunt, 2 bat', '1 warlord']`), { config: CONTROLS }); await s.run(0.3)
+  const r = await s.eval(async (g) => { const S = g.s, P = g.boards[0].plots, size = () => { const m = S.arrows, a = m.instanceMatrix.array, x = []; for (let i = 0; i < m.count; i++) if (Math.abs(a[i * 16 + 12]) < 3) x.push(Math.hypot(a[i * 16], a[i * 16 + 1], a[i * 16 + 2])); return +Math.max(...x).toFixed(1) }; g.b.build(P[2], 'archer'); await __geco.run(1.2); const out = { helpless: Object.keys(S.kinds).filter((k) => S.notes.helpless(k)), some: size() }; S.waves[0].foes = [['grunt', 4]]; await __geco.run(0.1); out.all = size(); return out })
+  assert.deepEqual(r, { helpless: ['bat', 'shell', 'swarm'], some: 0.6, all: 1 }); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 test('whatever comes by itself can be switched off', async () => {
   const s = await play(`${BOARD} g.state.gold = 900; (g as any).b = g.builder({ kinds: { archer: {} }, paths: false }); (g as any).s = g.siege({ level: 'normal', lives: 40, calm: 4, waves: ['3 bat', '2 warlord'], foes: { bat: {}, warlord: { phases: [] } }, card: false, marks: false, why: false, lean: false, day: false, relief: 0, streaks: false, keep: false, gate: false })`, { config: CONTROLS }); await s.run(0.3)

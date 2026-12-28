@@ -18,8 +18,11 @@ for (let n = 0; ; n++) try { await ask('GET', '/status'); break } catch (e) { if
 const wants = FOX ? { browserName: 'firefox', 'moz:firefoxOptions': { ...(fox.startsWith('/') ? { binary: fox } : {}), prefs: { 'dom.webgpu.enabled': true, 'gfx.webgpu.ignore-blocklist': true, 'media.autoplay.default': 0 } } } : { browserName: 'safari' }
 const { sessionId } = await ask('POST', '/session', { capabilities: { alwaysMatch: wants } }), at = `/session/${sessionId}`, js = (script, ...args) => ask('POST', `${at}/execute/sync`, { script, args }), later = (script) => ask('POST', `${at}/execute/async`, { script, args: [] })
 await ask('POST', `${at}/timeouts`, { script: 60000, pageLoad: 120000 }); await ask('POST', `${at}/window/rect`, { width: 1300, height: 800 }).catch(() => {})
-/** A picture of the page, and whether there is anything on the canvas itself: how far its brightness spreads. */
-const shot = async (name) => { fs.writeFileSync(path.join(out, name + '.png'), Buffer.from(await ask('GET', `${at}/screenshot`), 'base64')); const data = await js("const { canvas } = window.__geco.g.render; window.__geco.draw(); return canvas.toDataURL('image/png')"), raw = Buffer.from(data.split(',')[1] ?? '', 'base64'); return raw.length ? (await sharp(raw).greyscale().stats()).channels[0].stdev : 0 }
+/** A picture of the page, and whether there is anything on the canvas itself: how far its brightness spreads. A card that is behind leaves a picture out, and then there is nothing to read: so it looks a few times. */
+const shot = async (name) => {
+  fs.writeFileSync(path.join(out, name + '.png'), Buffer.from(await ask('GET', `${at}/screenshot`), 'base64')); let spread = 0
+  for (let k = 0; k < 12 && spread < 4; k++) { if (k) await wait(250); const data = await js("const { canvas } = window.__geco.g.render; window.__geco.draw(); return canvas.toDataURL('image/png')"), raw = Buffer.from(data.split(',')[1] ?? '', 'base64'); spread = raw.length ? (await sharp(raw).greyscale().stats()).channels[0].stdev : 0 } return spread
+}
 let bad = 0; for (const n of names) {
   const t0 = Date.now(), wrong = []; try {
     await ask('POST', `${at}/url`, { url: `http://localhost:8123/${n}.html` }); let s; const said = () => js("const g = window.__geco, f = document.querySelector('.geco-failed'); return { ready: !!(g && g.ready), failed: f ? f.innerText : '', kind: g && g.g && g.g.render ? g.g.render.gpu.card.kind : '', reports: g ? g.reports.filter((r) => r.level === 'error').map((r) => r.text) : [] }")

@@ -26,7 +26,7 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
     let x = spread(i, N); let c2 = (1.0 - x.x) / (1.0 + (a2 - 1.0) * x.x); let c = sqrt(c2); let s = sqrt(1.0 - c2); let a = 2.0 * PI * x.y; let h = B * vec3f(s * cos(a), s * sin(a), c); let l = 2.0 * c * h - n; let nl = dot(n, l); if (nl <= 0.0) { continue; }
     let d = c2 * (a2 - 1.0) + 1.0; let pdf = a2 / (PI * d * d) / 4.0; sum += sky(l, max(0.0, 0.5 * log2(6.0 * m.width * m.width / (4.0 * PI * f32(N) * pdf)) + 1.0)) * nl; w += nl;
   } return vec4f(sum / max(w, 1e-4), 1);
-}`, { tSky: { value: null }, side: { value: 0 }, rough: { value: 0 }, taps: { value: 32 }, width: { value: 128 }, most: { value: 60 } })
+}`, { tSky: { value: null, as: 'cube' }, side: { value: 0 }, rough: { value: 0 }, taps: { value: 32 }, width: { value: 128 }, most: { value: 60 } })
 /** Unrolls a picture that shows all directions, twice as wide as high, onto the cube. */
 const unroll = () => effect('sky picture', /* wgsl */`#include cube
 fn paint(uv: vec2f, px: vec2f) -> vec4f { var d = cubeAt(i32(m.side), uv); d.x = -d.x; return vec4f(textureSampleLevel(tSky, tSkyS, vec2f(atan2(d.z, d.x) / (2.0 * PI) + 0.5, select(0.5 - asin(clamp(d.y, -1.0, 1.0)) / PI, 0.5 + asin(clamp(d.y, -1.0, 1.0)) / PI, m.flip > 0.5)), 0).rgb, 1); }`, { tSky: { value: null }, side: { value: 0 }, flip: { value: 0 } })
@@ -36,6 +36,7 @@ const WAYS = [[-1, 0, 0, 0, 1, 0], [1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, -1], [0, 
 export class Surroundings {
   private raw?: Sheet; private env?: Sheet; private cam = new PerspectiveCamera(90, 1, 0.1, 2000); private blurs: Shader[] = []; private rolls: Shader[] = []
   constructor(readonly gpu: Gpu, readonly pipeline: Pipeline) {}
+  /** Has the shader that blurs made in the background: then nobody waits for it later. */ ahead() { return this.pipeline.ahead([this.blurs[0] ??= blur()], { w: 1, h: 1, colors: [], fine: [], formats: ['rgba16float'], samples: 1 }) }
   /** Takes the picture of a scene, or a panorama, and makes everything mirror it. at: from where it is taken. */
   from(source: Scene | Texture | null, at?: Vector3) { const was = this.env; this.env = undefined; if (source) { this.env = this.take(source, at); this.env.again = () => this.from(source, at) } else PICTURES.envMap.value = null; was?.dispose() }
   /** Was everything in the last picture of a scene? */ whole = true

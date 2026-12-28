@@ -10,7 +10,7 @@ test('every pass is drawn with the values and pictures it has now: the first pic
   const bad = await s.eval((g) => {
     const r = g.render, P = r.pipeline, { gpu } = r, { run, work } = P, bad = [], seen = new Set(); let when
     P.work = function (x, ...a) { work.call(this, x, ...a); seen.add(x.o.name); const was = x.block.data.slice(); if (x.block.fill(x.uniforms)) bad.push(`${when}: numbers of ${x.o.name}`); x.block.data.set(was); for (const p of x.pics) if (gpu.picture(p.u.value, p.type).stamp !== p.stamp) bad.push(`${when}: a picture of ${x.o.name}`) }
-    P.run = function (x, ...a) { run.call(this, x, ...a); seen.add(x.name); const d = gpu.dress(x), was = d.block.data.slice(); if (d.block.fill(d.values)) bad.push(`${when}: numbers of ${x.name}`); d.block.data.set(was); for (const p of d.pics) if (gpu.picture(p.u.value, p.type).stamp !== p.stamp) bad.push(`${when}: ${p.name} of ${x.name}`) }
+    P.run = function (x, ...a) { run.call(this, x, ...a); seen.add(x.name); const d = gpu.dress(x), was = d.block.data.slice(); if (d.block.write(d.fields)) bad.push(`${when}: numbers of ${x.name}`); d.block.data.set(was); for (const p of d.pics) if (gpu.picture(p.u.value, p.type).stamp !== p.stamp) bad.push(`${when}: ${p.name} of ${x.name}`) }
     const look = (rig, a) => { const d = r.sun.position.clone().normalize().applyAxisAngle(g.scene.up, a); rig.look([0, 1.6, 0], [d.x * 20, 1.6 + d.y * 20, d.z * 20]) }
     for (const [name, change] of [['one view', () => look(g.camera, 0.1)], ['turned', () => look(g.camera, 0.2)], ['two views', () => { r.split(2); look(r.rigs[0], 0.3); look(r.rigs[1], -0.3) }], ['two again', () => {}], ['low quality', () => { r.split(1); r.setQuality('low') }]]) { when = name; change(); __geco.draw() }
     P.run = run; P.work = work; return { bad, seen: ['sun mask', 'sun rays', 'own', 'grade', 'light meter'].filter((n) => !seen.has(n)) }
@@ -168,4 +168,13 @@ test('every picture of a material lies where its own offset and repeat put it, o
   const seen = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(); return [4, 2, 0, -2, -4].map((x) => { const p = g.camera.three.position.clone().set(x, 0, 0).project(g.camera.three), i = (Math.round((1 - p.y) / 2 * h) * w + Math.round((p.x + 1) / 2 * w)) * 4; return [...data.slice(i, i + 3)] }) })
   assert.deepEqual(await s.errors(true), []); assert.ok(seen.every(([r, g, b]) => g > 150 && r < 90 && b < 90), `all of them green: ${seen.join(' | ')}`)
   await s.eval((g) => { g.state.told(); __geco.draw(); __geco.draw() }); const said = (await s.errors(true)).join('\n'); assert.match(said, /mixes with what lies behind it[^]*transparent: true/); assert.match(said, /stencilWrite[^]*renderOrder/); assert.match(said, /dashSize, which is not drawn/); await s.close()
+})
+
+test('a torch switched on in play is no bare bulb until the shaders for it are there, and where a game has a button for one they are there from the start', async () => {
+  const see = async (config) => { const s = await play(`g.plane({ size: 20 }); g.box({ pos: [0, 0.5, 0] }); g.camera.look([0, 3, 6], [0, 0, 0])`, { config, blind: true, live: true, tool: { slow: 60 } }), out = await s.eval(async (g) => {
+    const P = g.render.pipeline, next = () => new Promise((r) => requestAnimationFrame(r)), first = P.gpu.turns.CONES; for (let i = 0; i < 600 && (P.gpu.pending(true).length || i < 30); i++) await next()
+    const l = g.light({ pos: [0, 2, 3], toward: [0, 0, 0], cone: 1.4, power: 1, color: '#ffffff', shadow: true }), seen = []; for (let i = 0; i < 400 && seen.filter((x) => x[0]).length < 20; i++) { await next(); if (l._level === 1 && P.lights.n === 1) seen.push([P.gpu.turns.CONES, P.lights.list[4] / 60]) } return { first, seen } }); assert.deepEqual(await s.errors(), []); await s.close(); return out }
+  const plain = await see(''), before = plain.seen.filter(([on]) => !on), after = plain.seen.filter(([on]) => on); assert.equal(plain.first, false); assert.ok(before.length && after.length, `some pictures without them and some with: ${before.length}, ${after.length}`)
+  for (const [, power] of before) assert.ok(power > 0.05 && power < 0.2, `as much light as the cone holds: ${power}`); for (const [, power] of after) assert.ok(Math.abs(power - 1) < 1e-6, `all of it: ${power}`)
+  const torch = await see(`controls: ['light']`); assert.equal(torch.first, true); assert.ok(torch.seen.length && torch.seen.every(([on, power]) => on && Math.abs(power - 1) < 1e-6), JSON.stringify(torch.seen.slice(0, 5)))
 })

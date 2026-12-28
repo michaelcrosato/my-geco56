@@ -2,6 +2,7 @@
 // distance levels that close without cracks, and a collider made of exactly the same triangles.
 import { BufferAttribute, DataArrayTexture, DataTexture, DataUtils, DynamicDrawUsage, FloatType, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, NearestFilter, RedFormat, RGBAFormat, Vector2, Vector3, Vector4, type Material, type Texture } from 'three'
 import type { Game } from '../game'
+import { Kept, nameOf } from '../core/kept'
 import { clamp } from '../core/math'
 import type { Strewn } from '../gpu/draw'
 import { part } from '../gpu/wgsl'
@@ -24,6 +25,8 @@ function closest(px: number, py: number, pz: number, ax: number, ay: number, az:
 export function masks(d: Uint8Array, N: number) { const t = new DataArrayTexture(d as Uint8Array<ArrayBuffer>, N, N, d.length / (N * N * 4)); t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true; return t }
 /** Heights are rounded, so every machine agrees on them to the last bit. */
 export const snap = (h: number) => Math.round(h * 1024) / 1024
+
+/** What follows from the heights of the last landscapes. */ const known = new Kept<{ normals: Uint16Array; spans: Float32Array[] }>(2)
 
 export class Terrain {
   readonly half: number; readonly step: number; readonly cells: number
@@ -122,26 +125,29 @@ export class Terrain {
   }
   /** Call after changing heights or masks: collider, normals (with hollows and the height of the water beside them), and the pictures the shaders read. */
   finish() {
-    this.collide(); const { N, T, h, xs } = this, out = this.normals, half = DataUtils.toHalfFloat
+    this.collide(); const { normals, spans } = known.get(nameOf(this.h, this.sea, this.xs), () => ({ normals: this.slopes(), spans: this.measure() })); this.normals.set(normals); this.spans = spans
+    this.tNormal.clearUpdateRanges(); this.tHeight.needsUpdate = this.tNormal.needsUpdate = this.tMask.needsUpdate = true; this.stale = true
+  }
+  private slopes() {
+    const { N, T, h, xs } = this, out = new Uint16Array(N * N * 4), half = DataUtils.toHalfFloat
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) {
       const l = i > 0 ? 1 : 0, r = i < T ? 1 : 0, u = j > 0 ? N : 0, d = j < T ? N : 0
       const gx = (h[k + r] - h[k - l]) / (xs[i + r] - xs[i - l]), gz = (h[k + d] - h[k - u]) / (xs[j + (d ? 1 : 0)] - xs[j - (u ? 1 : 0)]), q = 1 / Math.sqrt(1 + gx * gx + gz * gz)
       // How sunken the place is compared with its surroundings: hollows are darker and greener.
       const w = 4, i0 = i > w ? w : i, i1 = i < T - w ? w : T - i, j0 = j > w ? w : j, j1 = j < T - w ? w : T - j, curve = (h[k - i0] + h[k + i1] + h[k - j0 * N] + h[k + j1 * N]) * 0.25 - h[k]
       out[k * 4] = half(-gx * q); out[k * 4 + 1] = half(-gz * q); out[k * 4 + 2] = half(clamp(curve / (xs[i + i1] - xs[i - i0]) * 2.2, -1, 1)); out[k * 4 + 3] = half(this.sea[k])
-    }
-    this.tNormal.clearUpdateRanges(); this.tHeight.needsUpdate = this.tNormal.needsUpdate = this.tMask.needsUpdate = true; this.stale = true; this.measure()
+    } return out
   }
   private measure() {
-    const { T, N, h, xs } = this; this.spans = []
+    const { T, N, h, xs } = this, all: Float32Array[] = []
     for (let w = T / Q, s = 1; s <= TOP; s *= 2, w /= 2) {
-      const fine = this.spans.at(-1), to = new Float32Array(w * w * SPAN); this.spans.push(to)
+      const fine = all.at(-1), to = new Float32Array(w * w * SPAN); all.push(to)
       for (let j = 0, k = 0; j < w; j++) for (let i = 0; i < w; i++, k += SPAN) {
         for (let q = 0; q < SPAN; q += 2) { to[k + q] = Infinity; to[k + q + 1] = -Infinity } const take = (q: number, lo: number, hi = lo) => { if (lo < to[k + q]) to[k + q] = lo; if (hi > to[k + q + 1]) to[k + q + 1] = hi }
         if (fine) for (let c = 0; c < 4; c++) { const o = ((j * 2 + (c >> 1)) * w * 2 + i * 2 + (c & 1)) * SPAN; for (let q = 0; q < SPAN; q += 2) take(q, fine[o + q], fine[o + q + 1]) }
         else for (let b = 0; b <= Q; b++) for (let a = 0, x = i * Q, z = j * Q + b, q = z * N + x; a <= Q; a++, q++) { take(0, h[q]); if (a < Q) take(2, (h[q + 1] - h[q]) / (xs[x + a + 1] - xs[x + a])); if (b < Q) take(4, (h[q + N] - h[q]) / (xs[z + 1] - xs[z])) }
       }
-    }
+    } return all
   }
 
   /** Makes the drawn ground. */

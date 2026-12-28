@@ -1,9 +1,20 @@
-// A thread beside the game, in which what takes long is worked out: sounds, and simpler shapes. aside.ts starts it and hands it orders. The build packs this file, with what it needs, into the game as a part of its own.
+// A thread beside the game, in which what takes long is worked out: sounds, simpler shapes, how open the corners of models are, the bodies of creatures, and pictures unpacked. aside.ts starts it and hands it orders. The build packs this file, with what it needs, into the game as a part of its own.
 import { run } from '../audio/dsp'
 import { make, type Order } from '../audio/makers'
+import type { Order as Seed } from '../char/creature-body'
+import { grow, type Plant } from '../char/creature-grow'
+import { net } from '../char/creature-mesh'
 import { ready, thin, type Job } from '../gpu/thin'
+import { openness, type Spots } from '../render/crease'
+import { unwrap, type Wrapped } from './unpack'
 
-const lists = (x: unknown): ArrayBuffer[] => ArrayBuffer.isView(x) ? [x.buffer as ArrayBuffer] : x && typeof x === 'object' ? Object.values(x).flatMap(lists) : []
+const lists = (x: unknown): Transferable[] => ArrayBuffer.isView(x) ? [x.buffer as ArrayBuffer] : x instanceof ImageBitmap ? [x] : x && typeof x === 'object' && !(x instanceof Blob) ? Object.values(x).flatMap(lists) : []
 const page = self as unknown as Worker
-page.onmessage = async ({ data: [id, what, order] }: MessageEvent<[number, 'sound' | 'shape', unknown]>) => { if (what === 'shape') await ready; const got = what === 'shape' ? run(thin(order as Job)) : run(make(order as Order)); page.postMessage([id, got], [...new Set(lists(got))]) }
+/** Those that were grown last: every look is asked for in several degrees of detail. */ const plants = new Map<string, Plant>()
+function body({ look, h, level }: Seed) { const key = JSON.stringify(look); let p = plants.get(key); if (!p) { if (plants.size > 7) plants.clear(); plants.set(key, p = grow(look)) } return net(p.shape, h, level) }
+page.onmessage = async ({ data: [id, what, order] }: MessageEvent<[number, 'sound' | 'shape' | 'open' | 'body' | 'picture' | 'spent', unknown]>) => {
+  if (what === 'spent') { (order as ImageBitmap).close(); return }
+  if (what === 'shape') await ready
+  const got = what === 'picture' ? await unwrap(order as Wrapped).catch(() => undefined) /* then the page tries, and says what is wrong */ : what === 'open' ? openness(order as Spots) : what === 'body' ? body(order as Seed) : what === 'shape' ? run(thin(order as Job)) : run(make(order as Order)); page.postMessage([id, got], [...new Set(lists(got))])
+}
 page.postMessage([0]) // it is there

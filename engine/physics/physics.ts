@@ -1,8 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { BufferGeometry, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
+import { listOf, orderOf } from '../core/corners'
 import { Entity } from '../core/entity'
 import { fail, warn } from '../core/errors'
+import { nameOf } from '../core/kept'
 import { toVec, type Place } from '../core/math'
 import { LEAST } from '../world/mist'
 
@@ -162,8 +164,9 @@ export class Physics {
   constructor(readonly g: Game) { this.reset() }
 
   reset() {
-    this.events?.free(); this.world?.free()
+    this.events?.free(); this.world?.free(); forget()
     this.world = new RAPIER.World({ x: 0, y: -this.gravityValue, z: 0 }); this.world.timestep = 1 / 60
+    const w = this.world, map = w.mapNewSoftBodies; w.mapNewSoftBodies = () => { if (w.softBodies.len()) map.call(w) } // else it would go through everything there is four times after each step, for soft bodies that have been torn
     this.events = new RAPIER.EventQueue(true); this.world.step(this.events) /* While it is empty: if the first step of a world were the one of no length in flush(), the library would break as soon as somebody new is removed or switched off (0.21). */; this.early = []; this.owners.clear(); this.bodies.clear(); this.fresh.clear(); this.touching.clear(); this.dirty = false; this.land = undefined
     this.world.createCollider(RAPIER.ColliderDesc.ball(1).setTranslation(0, DEEP, 0).setCollisionGroups(groups(L.stone, L.stone))); this.down = new RAPIER.Ray({ x: 0, y: DEEP + 9, z: 0 }, { x: 0, y: -1, z: 0 })
   }
@@ -219,10 +222,9 @@ export class Physics {
     for (const { geo } of geos) { nv += geo.attributes.position.count; ni += geo.index ? geo.index.count : geo.attributes.position.count }
     const points = new Float32Array(nv * 3), index = new Uint32Array(ni); let v = 0, i = 0
     for (const { geo, m } of geos) {
-      const p = geo.attributes.position, base = v
-      for (let k = 0; k < p.count; k++, v++) { _v.fromBufferAttribute(p as any, k).applyMatrix4(m).multiply(scale); points[v * 3] = _v.x; points[v * 3 + 1] = _v.y; points[v * 3 + 2] = _v.z }
-      if (geo.index) for (let k = 0; k < geo.index.count; k++) index[i++] = geo.index.getX(k) + base
-      else for (let k = 0; k < p.count; k++) index[i++] = k + base
+      const p = listOf(geo.attributes.position, 3), of = orderOf(geo), base = v
+      for (let k = 0; k < p.length; k += 3, v++) { _v.set(p[k], p[k + 1], p[k + 2]).applyMatrix4(m).multiply(scale); points[v * 3] = _v.x; points[v * 3 + 1] = _v.y; points[v * 3 + 2] = _v.z }
+      for (let k = 0; k < of.length; k++) index[i++] = of[k] + base
     }
     return { points, index }
   }
@@ -364,10 +366,28 @@ declare module '../game' {
     groundAt(x: number, z: number): number
   }
 }
+/**
+ * A net of triangles or a hull costs the library a long look at all of its corners, for every collider anew: for a stone that lies there a hundred times, and for all that the scene before had as well. So whoever has the same
+ * corners gets the same shape. What this scene and the last one have not asked for goes, and what was asked for longest ago where there are too many: some worlds have no end.
+ */
+const shapes = new Map<string, { raw: any; scene: number; size: number }>(), MOST = 1000, ROOM = 4e6; let scenes = 0, room = 0
+function share() {
+  for (const { prototype: K } of [RAPIER.TriMesh, RAPIER.ConvexPolyhedron] as any[]) { const { intoRaw } = K; K.intoRaw = function () {
+    const key = `${this.type}|${this.flags}|${nameOf(this.vertices, this.indices ?? [])}`; let s = shapes.get(key); if (s?.raw.__wbg_ptr) shapes.delete(key); else { const raw = intoRaw.call(this); if (!raw) return raw; raw.free = () => {} /* the library would let go of it after every collider */; s = { raw, scene: 0, size: this.vertices.length + (this.indices?.length ?? 0) }; room += s.size }
+    s.scene = scenes; shapes.set(key, s); if (shapes.size > MOST || room > ROOM) for (const [k, o] of shapes) { if (o === s || shapes.size <= MOST && room <= ROOM) break; drop(k, o) } return s.raw
+  } }
+}
+/** The colliders that have it keep it for themselves. */
+const drop = (key: string, { raw, size }: { raw: any; size: number }) => { shapes.delete(key); room -= size; delete raw.free; raw.free() }
+const forget = () => { scenes++; for (const [k, s] of shapes) if (s.scene < scenes - 1) drop(k, s) }
+/** The library, ready to use. The browser translates its functions when they are first called, and for that of a step it needs thirty milliseconds: so an empty world takes one ahead. */
+let library: Promise<void> | undefined
+const open = (g: Game) => library ??= (async () => { if (!SOLID) return; (globalThis as any).__gecoWasm = await g.assets.bytes('data', 'rapier'); await RAPIER.init(); share(); const w = new RAPIER.World({ x: 0, y: 0, z: 0 }), q = new RAPIER.EventQueue(true); w.step(q); q.free(); w.free() })()
 export const physicsPlugin: Plugin = {
   name: 'physics',
+  early(g) { open(g).catch(() => { /* install says it */ }) },
   async install(g) {
-    if (SOLID) { (globalThis as any).__gecoWasm = await g.assets.bytes('data', 'rapier'); await RAPIER.init() }
+    await open(g)
     g.physics = new Physics(g)
     g.ray = (from, dir, o) => g.physics.ray(from, dir, o)
     g.canSee = (a, b) => { const lift = (p: Place) => { const v = toVec(p); if ((p as any).pos) v.y += (p as any).height ? (p as any).height * 0.85 : 1; return v }, from = lift(a), to = lift(b); return g.physics.clear(from, to) && g.mist.clear(from, to) > LEAST }
