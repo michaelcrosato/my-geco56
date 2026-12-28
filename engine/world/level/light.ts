@@ -11,7 +11,7 @@ import { HOODS } from './hoods'
 
 /** A lamp that belongs to a level. Any number of them may shine at once. Change power, color or on while playing. */
 export class LevelLamp {
-  /** 1 is a room lamp, 0.3 a candle. */ power = 1; on = true; /** Burns only while the power is out. */ backup = false; /** Burns whether there is power or not. */ always = false; /** @internal What the power leaves of it now. */ live = 1; /** @internal */ room = -1
+  /** 1 is a room lamp, 0.3 a candle. */ power = 1; on = true; /** Burns only while the power is out. */ backup = false; /** Burns whether there is power or not. */ always = false; /** The id of its room: level.rooms[id]. -1: of none. */ room = -1; /** @internal What the power leaves of it now. */ live = 1
   constructor(readonly pos: Vector3, readonly color: Color, power: number, /** Metres it reaches. */ readonly range: number, /** Radius of what shines: larger is softer. */ readonly size: number, /** 0 steady to 0.5 a flame; 0.9 a lamp that fails now and then. */ public flicker: number, /** Shines only downwards, as lamps in a ceiling do. */ readonly down: boolean, readonly floor: number, /** Under the open sky: burns when it is dark. */ readonly outside = false) { this.power = power }
   /** What is round the lamp: 0 nothing or a wide shade, 1 a tray, 2 a shade like a bell, 3 a tube. Only for lamps that shine down. */ hood = 0
 }

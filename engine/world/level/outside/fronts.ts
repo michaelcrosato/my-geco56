@@ -11,7 +11,7 @@ import type { Wing } from './wings'
 /** A stretch of outer wall: which storey it belongs to, from where to where it goes up. */
 export interface Front extends Run { f: number; /** Height of the floor behind it. */ y: number; y0: number; y1: number; /** It stands on the roof of a lower part. */ step?: boolean }
 /** Glass in a wall: its middle, where it faces, half its width and height, metres from the floor of its room to its middle, and the room, or -1 for an attic. */
-export interface Pane { at: V3; n: V3; w: number; h: number; up: number; room: number; /** Nobody has lit a lamp up there. */ dark?: boolean; round?: boolean }
+export interface Pane { at: V3; n: V3; w: number; h: number; up: number; room: number; /** Nobody has lit a lamp up there. */ dark?: boolean; /** The room below an attic, whose people have lit it. */ below?: number; round?: boolean }
 type Shape = Pick<Hole, 's0' | 's1' | 'y0' | 'y1' | 'top'>
 /** Goes with the roof when somebody looks in from above. */
 const T: How = { top: true }
