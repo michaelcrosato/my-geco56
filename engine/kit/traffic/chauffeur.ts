@@ -5,14 +5,14 @@ import { clamp, wrapAngle } from '../../core/math'
 import type { Vehicle } from '../vehicle'
 import { trafficOf } from '../traffic'
 
-export interface PilotHow { /** Metres per second at most. */ top?: number; /** Metres to the right of the middle of the road. */ side?: number; /** It minds nobody: no distance, no slowing down for others. */ bold?: boolean }
+export interface Driving { /** Metres per second at most. */ top?: number; /** Metres to the right of the middle of the road. */ side?: number; /** It minds nobody: no distance, no slowing down for others. */ bold?: boolean }
 const _a = new Vector3(), _b = new Vector3()
-export class Pilot {
+export class Chauffeur {
   private way: Vector3[] = []; private i = 0; private asked = -9; private aim = new Vector3(Infinity, 0, 0); private back = 0; private still = 0; private turn = 1
   /** press: what is done with gas, brake and wheel. Default: the vehicle does it. */
   constructor(readonly g: Game, readonly v: Vehicle, private press: (c: { gas: number; brake: number; steer: number }) => void = (c) => { v.drive({ ...c, drift: false }) }) {}
   /** Drives on for one step towards a place. Gives the metres that are left, as the crow flies. */
-  step(dt: number, to: Vector3, o: PilotHow = {}): number {
+  step(dt: number, to: Vector3, o: Driving = {}): number {
     const { g, v } = this, now = g.time, left = Math.hypot(to.x - v.pos.x, to.z - v.pos.z), speed = v.speed, top = o.top ?? 14
     // Near and in the open it goes straight there; else along the roads, asked for anew when the goal has moved.
     const direct = left < 26 && g.physics.clear(_a.set(v.pos.x, v.pos.y + 1, v.pos.z), _b.set(to.x, to.y + 1, to.z), [v])

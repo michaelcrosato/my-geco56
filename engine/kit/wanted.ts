@@ -9,7 +9,7 @@ import { t } from '../ui/lines'
 import { trafficOf, type Traffic } from './traffic'
 import type { Person } from './traffic/folk'
 import type { Loose } from './traffic/near'
-import { Pilot } from './traffic/pilot'
+import { Chauffeur } from './traffic/chauffeur'
 import { doorOf } from './garage/board'
 import { seatOf, Vehicle } from './vehicle'
 
@@ -36,11 +36,11 @@ export interface WantedOptions {
 export interface Suspect {
   readonly player: Player; /** Stars, with fractions. */ heat: number; /** One of them sees him now. */ seen: boolean; /** Where they knew him last. */ readonly last: Vector3; /** Seconds since then. */ lost: number; /** The car they know him by. */ car?: Entity; /** Seconds somebody has had a hand on him. */ held: number; readonly home: Vector3
 }
-interface Unit { l: Loose; v: Vehicle; pilot: Pilot; of: Suspect; goal: Vector3; t: number; officer?: Entity; off: boolean; siren?: { stop(fade?: number): void } }
+interface Unit { l: Loose; v: Vehicle; pilot: Chauffeur; of: Suspect; goal: Vector3; t: number; officer?: Entity; off: boolean; siren?: { stop(fade?: number): void } }
 const _p = new Vector3(), _q = new Vector3()
 
 export class Wanted {
-  readonly suspects: Suspect[] = []; readonly units: Unit[] = []; /** Somebody who has seen it is on the phone. */ private calls: { who: Person; of: Suspect; worth: number; at: Vector3; t: number }[] = []; private shot = -9; private hit = -9
+  /** @internal */ readonly suspects: Suspect[] = []; /** @internal */ readonly units: Unit[] = []; /** Somebody who has seen it is on the phone. */ private calls: { who: Person; of: Suspect; worth: number; at: Vector3; t: number }[] = []; private shot = -9; private hit = -9
   constructor(readonly g: Game, readonly o: WantedOptions) {
     const by = (e: any): Player | undefined => { const x = e?.player ? e : e?.rider ?? e; return g.players.find((p) => p.entity === x || p.entity === e || (x && seatOf(x) && p.entity === seatOf(x))) }
     g.on('theft', (i: { who: Entity; car: Vehicle }) => { const p = by(i.who); if (p) this.crime(p, 'theft', i.car.pos) }); g.on('struck', (i: { by: Entity; person: Person }) => { const p = by(i.by); if (p) this.crime(p, 'struck', _p.set(i.person.x, i.person.y, i.person.z)) }); g.on('death', 'pedestrian', (e: Entity, h: any) => { const p = by(h?.from); if (p) this.crime(p, 'death', e.pos) })
@@ -77,7 +77,7 @@ export class Wanted {
     const want = Math.min(this.o.cars ?? 5, Math.floor(s.heat) + 1), mine = this.units.filter((u) => u.of === s && !u.off).length; if (mine >= want || g.clock.tick % 45) return
     // A patrol that is near takes it up; else one comes from where nobody can see it.
     let near: Loose | undefined; for (const [c, a] of T.near.autos) if (a.car && T.kinds[a.car.kind].role === 'police' && a.car === c && a.dist(at) < 48) { near = T.near.wake(a); break } near ??= T.near.born('police', s.last); if (!near) return
-    near.state = 'ours'; near.v.addTag('police'); near.v.data.$siren = true; near.v.lights({ head: T.dark, tail: T.dark, alarm: true }); this.units.push({ l: near, v: near.v, pilot: new Pilot(g, near.v), of: s, goal: s.last.clone(), t: 0, off: false })
+    near.state = 'ours'; near.v.addTag('police'); near.v.data.$siren = true; near.v.lights({ head: T.dark, tail: T.dark, alarm: true }); this.units.push({ l: near, v: near.v, pilot: new Chauffeur(g, near.v), of: s, goal: s.last.clone(), t: 0, off: false })
   }
   private drive(u: Unit, T: Traffic, dt: number) {
     const { g } = this, { v, of: s } = u, e = s.player.entity; u.t += dt; if (!v.alive) { u.officer?.remove(); u.siren?.stop(); this.units.splice(this.units.indexOf(u), 1); return }
@@ -93,7 +93,7 @@ export class Wanted {
   /** One of them gets out. */
   private out(u: Unit, e: Entity, T: Traffic) {
     const { g } = this, { v } = u, side = v.rig.seat.position.x < 0 ? -1 : 1, p = v.local(side * (v.half.x + 0.6), 0, v.rig.seat.position.z), armed = this.o.shoots !== undefined && u.of.heat >= this.o.shoots; void v.open(doorOf(v)); T.wheel.delete(v)
-    u.officer = g.character('police_m', { pos: [p.x, p.y + 0.05, p.z], rot: v.yaw + side * Math.PI / 2, hp: 60, tag: ['police', ...(armed ? ['enemy'] : [])], team: 'police', name: t`Officer`, ...(armed ? { hold: { right: 'pistol_1' }, brain: { kind: 'shooter', damage: 6, target: e } } : {}) } as any); u.t = 0
+    u.officer = g.character('police_m', { pos: [p.x, p.y + 0.05, p.z], rot: v.yaw + side * Math.PI / 2, hp: 60, tag: ['police', ...(armed ? ['enemy'] : [])], team: 'police', name: t`Officer` /* a policeman: over his health, max 14 */, ...(armed ? { hold: { right: 'pistol_1' }, brain: { kind: 'shooter', damage: 6, target: e } } : {}) } as any); u.t = 0
   }
   /** On foot: he runs after him and seizes him; when he drives off, back to the car. */
   private foot(u: Unit, e: Entity, car: Entity | undefined, slow: number, d: number, dt: number) {

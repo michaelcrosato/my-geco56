@@ -24,7 +24,7 @@ const rows = (g: Game, model: string) => shapeOf(g.assets.model(model, 'g.traffi
 /** The hull of a car that somebody is near to. */
 export class Auto extends Entity {
   constructor(g: Game, readonly of: Car | Parked, kind: Kind) {
-    const moves = of instanceof Car; super(g, { pos: [of.x, of.y, of.z], rot: of.yaw, tag: moves ? ['car', 'traffic'] : ['car', 'parked'], name: t`Car` }); const { ColliderDesc } = g.physics.R
+    const moves = of instanceof Car; super(g, { pos: [of.x, of.y, of.z], rot: of.yaw, tag: moves ? ['car', 'traffic'] : ['car', 'parked'], name: t`Car` /* a car in the street, max 14 */ }); const { ColliderDesc } = g.physics.R
     this.body = new Body(g.physics, this, { body: moves ? 'kinematic' : 'static' }, rows(g, kind.model).map(([x, y, z, w, h, d]) => ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z)))
   }
   get car() { return this.of instanceof Car ? this.of : undefined }
@@ -34,7 +34,7 @@ export class Auto extends Entity {
 /** Somebody on the pavement whom one can touch. */
 export class Walker extends Entity {
   /** @internal */ readonly _soft = true
-  constructor(readonly T: Traffic, readonly of: Person) { super(T.g, { pos: [of.x, of.y, of.z], rot: of.yaw, tag: 'pedestrian', name: t`Passer-by`, hp: T.o.mortal ? 40 : undefined }); this.body = new Body(T.g.physics, this, { body: 'kinematic' }, [T.g.physics.R.ColliderDesc.capsule(0.55, 0.27).setTranslation(0, 0.84, 0)]) }
+  constructor(readonly T: Traffic, readonly of: Person) { super(T.g, { pos: [of.x, of.y, of.z], rot: of.yaw, tag: 'pedestrian', name: t`Passer-by` /* somebody in the street, max 14 */, hp: T.o.mortal ? 40 : undefined }); this.body = new Body(T.g.physics, this, { body: 'kinematic' }, [T.g.physics.R.ColliderDesc.capsule(0.55, 0.27).setTranslation(0, 0.84, 0)]) }
   goesOn() { const { of: p } = this; this.pos.set(p.x, p.y, p.z); this.yaw = p.yaw }
   override hurt(amount: number, o: HurtOptions = {}) {
     const { T, of: p } = this, from = o.from as Entity | undefined, at = from?.place ?? this.pos, dx = this.pos.x - at.x, dz = this.pos.z - at.z, d = Math.hypot(dx, dz) || 1, hard = Math.max(o.push ?? 0, amount * 0.25), done = this.maxHp ? super.hurt(amount, o) : 0
@@ -56,6 +56,8 @@ export class Near {
   constructor(readonly T: Traffic) {}
   private far(x: number, z: number) { let d = Infinity; for (const e of this.eyes) d = Math.min(d, (e.x - x) ** 2 + (e.z - z) ** 2); return d }
   /** Metres to the nearest player. */ dist(x: number, z: number) { return Math.sqrt(this.far(x, z)) }
+
+  end() { for (const a of [...this.autos.values(), ...this.walkers.values(), ...this.loose.map((l) => l.v)]) if (a.alive) a.remove(); this.autos.clear(); this.walkers.clear() }
 
   /** Before the sums: who stands or drives where they go. */
   before() {
@@ -97,7 +99,7 @@ export class Near {
   /** Makes a vehicle of a car, just as it is: where it stands, how fast it goes, in its paint. */
   wake(a: Auto): Loose {
     const { T } = this, { g } = T, c = a.of, coat = c instanceof Car ? T.coat(c)! : c.coat, dress = c instanceof Car ? T.driver(c) : undefined, kind = T.kinds[coat.kind], v = c instanceof Car ? c.v : 0
-    this.drop(c); T.forget(c); const e = g.vehicle('car', { body: kind.model, color: coat.color || undefined, wear: coat.wear, pos: [c.x, c.y, c.z], rot: c.yaw, breaks: true, tag: ['car', 'loose'], auto: false, name: t`Car` }); e.vel.set(Math.sin(c.yaw) * v, 0, Math.cos(c.yaw) * v); T.dressUp(e, coat)
+    this.drop(c); T.forget(c); const e = g.vehicle('car', { body: kind.model, color: coat.color || undefined, wear: coat.wear, pos: [c.x, c.y, c.z], rot: c.yaw, breaks: true, tag: ['car', 'loose'], auto: false, name: t`Car` /* a car in the street, max 14 */ }); e.vel.set(Math.sin(c.yaw) * v, 0, Math.cos(c.yaw) * v); T.dressUp(e, coat)
     const l: Loose = { v: e, coat, frame: c.frame, dress, t: 0, state: dress ? 'hit' : 'left', hard: 0 }; e.on('dent', (i: { speed: number }) => { l.hard = Math.max(l.hard, i.speed); T.crashed(l, i.speed) }); e.on('enter', () => { l.state = 'ours'; l.dress = undefined; e.lights(T.dark ? true : {}) }); e.on('exit', () => { if (l.state === 'ours') { l.t = 0; l.state = 'left' } })
     e.on('remove', () => { const i = this.loose.indexOf(l); if (i >= 0) this.loose.splice(i, 1) }); this.loose.push(l); T.offers(e); if (dress) T.wheel.set(e, dress); if (!dress && c instanceof Car === false) T.alarm(e); return l
   }

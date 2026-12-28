@@ -473,67 +473,6 @@
     }
    ]
   },
-  "Arm": {
-   "file": "engine/kit/traffic/net.ts",
-   "doc": "Where a road comes into a node: which way it leads from there, half its width, and how far from the middle of the node its edges are free of the other roads.",
-   "members": [
-    {
-     "name": "a",
-     "sig": "a: number",
-     "doc": ""
-    },
-    {
-     "name": "edge",
-     "sig": "edge: Edge",
-     "doc": ""
-    },
-    {
-     "name": "first",
-     "sig": "first: boolean",
-     "doc": "Its road begins here, or ends here."
-    },
-    {
-     "name": "group",
-     "sig": "group: number",
-     "doc": "Which of the lights it obeys."
-    },
-    {
-     "name": "half",
-     "sig": "half: number",
-     "doc": ""
-    },
-    {
-     "name": "ins",
-     "sig": "ins: Lane[]",
-     "doc": ""
-    },
-    {
-     "name": "mouth",
-     "sig": "mouth: number",
-     "doc": ""
-    },
-    {
-     "name": "node",
-     "sig": "node: Node",
-     "doc": ""
-    },
-    {
-     "name": "outs",
-     "sig": "outs: Lane[]",
-     "doc": ""
-    },
-    {
-     "name": "stop",
-     "sig": "stop: number",
-     "doc": "Metres from the middle of the node to where cars stop."
-    },
-    {
-     "name": "zebra",
-     "sig": "zebra: Walk",
-     "doc": ""
-    }
-   ]
-  },
   "Arms": {
    "file": "engine/kit/flight/arms.ts",
    "doc": "One weapon of a vehicle.",
@@ -830,37 +769,6 @@
      "name": "whole",
      "sig": "whole: boolean",
      "doc": "Is all of the file here?"
-    }
-   ]
-  },
-  "At": {
-   "file": "engine/kit/traffic/net.ts",
-   "doc": "A place on a way, and the way it goes there (a flat unit vector).",
-   "members": [
-    {
-     "name": "dx",
-     "sig": "dx: number",
-     "doc": ""
-    },
-    {
-     "name": "dz",
-     "sig": "dz: number",
-     "doc": ""
-    },
-    {
-     "name": "x",
-     "sig": "x: number",
-     "doc": ""
-    },
-    {
-     "name": "y",
-     "sig": "y: number",
-     "doc": ""
-    },
-    {
-     "name": "z",
-     "sig": "z: number",
-     "doc": ""
     }
    ]
   },
@@ -3422,11 +3330,6 @@
      "doc": "It has just been put somewhere."
     },
     {
-     "name": "goes",
-     "sig": "goes: Node",
-     "doc": "The node it has set out to cross, and its way over it."
-    },
-    {
      "name": "gone",
      "sig": "gone: number",
      "doc": "Metres it has driven: wheels turn by it."
@@ -3462,29 +3365,9 @@
      "doc": "Which kind of the fleet."
     },
     {
-     "name": "lane",
-     "sig": "lane: Lane",
-     "doc": ""
-    },
-    {
      "name": "nerve",
      "sig": "nerve: number",
      "doc": "Its driver's way: 1 is average, more is quick."
-    },
-    {
-     "name": "next",
-     "sig": "next: Lane",
-     "doc": "Where it goes on: a way round a corner, or the lane behind that."
-    },
-    {
-     "name": "route",
-     "sig": "route: Lane[]",
-     "doc": "Lanes it takes one after the other, instead of any."
-    },
-    {
-     "name": "s",
-     "sig": "s: number",
-     "doc": ""
     },
     {
      "name": "side",
@@ -3514,22 +3397,12 @@
     {
      "name": "v",
      "sig": "v: number",
-     "doc": ""
+     "doc": "Metres per second."
     },
     {
      "name": "wait",
      "sig": "wait: number",
      "doc": "Seconds it has stood because of others, and when it first asked for the crossing."
-    },
-    {
-     "name": "was",
-     "sig": "was: Lane",
-     "doc": "Where it came from."
-    },
-    {
-     "name": "way",
-     "sig": "way: Lane",
-     "doc": ""
     },
     {
      "name": "why",
@@ -5595,43 +5468,83 @@
    "up": "Entity"
   },
   "Dress": {
-   "file": "engine/kit/traffic/crowd.ts",
-   "doc": "What one of them wears: rolled once, by the rules, for whoever is pulled out of a car keeps his face.",
+   "file": "engine/gpu/shader.ts",
+   "doc": "A material on the card.",
    "members": [
     {
-     "name": "hair",
-     "sig": "hair: Tint",
+     "name": "again",
+     "sig": "again()",
+     "doc": "One of its pictures is another one since it was brought up to date for this picture of the game."
+    },
+    {
+     "name": "cut",
+     "sig": "cut: boolean",
+     "doc": "Parts of its shape are cut out, as round leaves."
+    },
+    {
+     "name": "gpu",
+     "sig": "gpu: Gpu",
      "doc": ""
     },
     {
-     "name": "kind",
-     "sig": "kind: number",
+     "name": "group",
+     "sig": "group: GPUBindGroup",
      "doc": ""
     },
     {
-     "name": "legs",
-     "sig": "legs: Tint",
+     "name": "late",
+     "sig": "late: boolean",
+     "doc": "Drawn after all that is solid."
+    },
+    {
+     "name": "layout",
+     "sig": "layout: GPUBindGroupLayout",
      "doc": ""
     },
     {
-     "name": "scale",
-     "sig": "scale: number",
+     "name": "lists",
+     "sig": "lists: boolean",
+     "doc": "Its shader reads the lists of an InstancedMesh itself."
+    },
+    {
+     "name": "m",
+     "sig": "m: Material",
      "doc": ""
     },
     {
-     "name": "skin",
-     "sig": "skin: Tint",
+     "name": "own",
+     "sig": "own: boolean",
      "doc": ""
     },
     {
-     "name": "style",
-     "sig": "style: number",
-     "doc": ""
+     "name": "program",
+     "sig": "program(w: Wearer, way: Way, samples: number): Program",
+     "doc": "The shaders for one kind of wearer."
     },
     {
-     "name": "top",
-     "sig": "top: Tint",
-     "doc": ""
+     "name": "simple",
+     "sig": "simple: Thinned | null",
+     "doc": "How its shapes may be made simpler where they are small in the picture: see thin.ts. Nothing if it moves their corners in a way of its own."
+    },
+    {
+     "name": "stamp",
+     "sig": "stamp: number",
+     "doc": "Another number whenever its shaders or how it is drawn have changed."
+    },
+    {
+     "name": "state",
+     "sig": "state(way: Way, only?: GPUCullMode): { key: string; blend?: GPUBlendState; write: number; depthWrite: boolean; depth: GPUCompareFunction; cull: GPUCullMode; bias: [number, number]; stencil?: { face: GPUStencilFaceState; read: number; write: number; ref: number } }",
+     "doc": "How the card mixes, tests and writes, for a kind of target. only: which side to leave out, whatever the material says."
+    },
+    {
+     "name": "stirs",
+     "sig": "stirs: boolean",
+     "doc": "A hook moves its corners: they may lie outside of the ball round its shape."
+    },
+    {
+     "name": "use",
+     "sig": "use(): this",
+     "doc": "Brings it up to date, once per picture."
     }
    ]
   },
@@ -5681,42 +5594,6 @@
     }
    ],
    "up": "Level"
-  },
-  "Edge": {
-   "file": "engine/kit/traffic/net.ts",
-   "doc": "",
-   "members": [
-    {
-     "name": "from",
-     "sig": "from: Node",
-     "doc": ""
-    },
-    {
-     "name": "id",
-     "sig": "id: number",
-     "doc": ""
-    },
-    {
-     "name": "lanes",
-     "sig": "lanes: Lane[]",
-     "doc": ""
-    },
-    {
-     "name": "path",
-     "sig": "path: Path",
-     "doc": ""
-    },
-    {
-     "name": "street",
-     "sig": "street: Street",
-     "doc": ""
-    },
-    {
-     "name": "to",
-     "sig": "to: Node",
-     "doc": ""
-    }
-   ]
   },
   "Effect": {
    "file": "engine/fx/effects.ts",
@@ -10282,92 +10159,6 @@
     }
    ]
   },
-  "Lane": {
-   "file": "engine/kit/traffic/net.ts",
-   "doc": "",
-   "members": [
-    {
-     "name": "arm",
-     "sig": "arm: Arm",
-     "doc": "Where it ends."
-    },
-    {
-     "name": "back",
-     "sig": "back: Lane",
-     "doc": "The lane beside it that comes the other way, and the ones beside it that go along."
-    },
-    {
-     "name": "cars",
-     "sig": "cars: Car[]",
-     "doc": "Who drives on it, the first one first."
-    },
-    {
-     "name": "edge",
-     "sig": "edge: Edge",
-     "doc": ""
-    },
-    {
-     "name": "from",
-     "sig": "from: Lane[]",
-     "doc": ""
-    },
-    {
-     "name": "id",
-     "sig": "id: number",
-     "doc": ""
-    },
-    {
-     "name": "left",
-     "sig": "left: Lane",
-     "doc": ""
-    },
-    {
-     "name": "len",
-     "sig": "len: number",
-     "doc": ""
-    },
-    {
-     "name": "limit",
-     "sig": "limit: number",
-     "doc": "Metres per second."
-    },
-    {
-     "name": "off",
-     "sig": "off: number",
-     "doc": "Metres from the middle of the road."
-    },
-    {
-     "name": "on",
-     "sig": "on: Lane[]",
-     "doc": "Ways on from its end, and ways that lead to its beginning."
-    },
-    {
-     "name": "pace",
-     "sig": "pace: Float32Array",
-     "doc": "The same every three metres, where it winds: slow enough for the bend that comes."
-    },
-    {
-     "name": "path",
-     "sig": "path: Path",
-     "doc": ""
-    },
-    {
-     "name": "right",
-     "sig": "right: Lane",
-     "doc": ""
-    },
-    {
-     "name": "stops",
-     "sig": "stops: Stop[]",
-     "doc": "What is in the way on it in this step."
-    },
-    {
-     "name": "turn",
-     "sig": "turn: Turn",
-     "doc": ""
-    }
-   ]
-  },
   "Layer": {
    "file": "engine/ai/nav.ts",
    "doc": "Size class of a walker. Walkers of about the same size share a map.",
@@ -11023,27 +10814,6 @@
     }
    ]
   },
-  "Lights": {
-   "file": "engine/kit/traffic/net.ts",
-   "doc": "Seconds of green, and when a node's day begins.",
-   "members": [
-    {
-     "name": "green",
-     "sig": "green: number",
-     "doc": ""
-    },
-    {
-     "name": "groups",
-     "sig": "groups: number",
-     "doc": ""
-    },
-    {
-     "name": "shift",
-     "sig": "shift: number",
-     "doc": ""
-    }
-   ]
-  },
   "Lip": {
    "file": "engine/char/motion/move.ts",
    "doc": "An edge he could hang on.",
@@ -11504,37 +11274,6 @@
     {
      "name": "wear",
      "sig": "wear(e: Entity, amount: number)",
-     "doc": ""
-    }
-   ]
-  },
-  "Meet": {
-   "file": "engine/kit/traffic/net.ts",
-   "doc": "Where the ways of two cars meet in the middle of a node: from which to which metre of mine the other is in my way, and the same of the other.",
-   "members": [
-    {
-     "name": "o0",
-     "sig": "o0: number",
-     "doc": ""
-    },
-    {
-     "name": "o1",
-     "sig": "o1: number",
-     "doc": ""
-    },
-    {
-     "name": "s0",
-     "sig": "s0: number",
-     "doc": ""
-    },
-    {
-     "name": "s1",
-     "sig": "s1: number",
-     "doc": ""
-    },
-    {
-     "name": "with",
-     "sig": "with: Lane",
      "doc": ""
     }
    ]
@@ -12667,52 +12406,6 @@
    ],
    "up": "Entity"
   },
-  "Node": {
-   "file": "engine/kit/traffic/net.ts",
-   "doc": "",
-   "members": [
-    {
-     "name": "arms",
-     "sig": "arms: Arm[]",
-     "doc": ""
-    },
-    {
-     "name": "id",
-     "sig": "id: number",
-     "doc": ""
-    },
-    {
-     "name": "inside",
-     "sig": "inside: Car[]",
-     "doc": "Whoever has set out to cross it."
-    },
-    {
-     "name": "lights",
-     "sig": "lights: Lights",
-     "doc": "Red and green in turn; without, whoever came first goes first."
-    },
-    {
-     "name": "r",
-     "sig": "r: number",
-     "doc": "Half as wide as it is."
-    },
-    {
-     "name": "x",
-     "sig": "x: number",
-     "doc": ""
-    },
-    {
-     "name": "y",
-     "sig": "y: number",
-     "doc": ""
-    },
-    {
-     "name": "z",
-     "sig": "z: number",
-     "doc": ""
-    }
-   ]
-  },
   "OpenScreen": {
    "file": "engine/ui/screen.ts",
    "doc": "What g.ui.screen gives: await it for the name of the button that closed it, or null when they went back.",
@@ -12957,32 +12650,6 @@
      "name": "screen",
      "sig": "screen: Matrix4",
      "doc": ""
-    }
-   ]
-  },
-  "Path": {
-   "file": "engine/kit/traffic/net.ts",
-   "doc": "A line through places that lie equally far apart, so that any stretch of it is found at once.",
-   "members": [
-    {
-     "name": "at",
-     "sig": "at(d: number, out: At, side?: number): At",
-     "doc": "The place so many metres from its beginning, side metres to the right of it. Beyond its ends it goes straight on."
-    },
-    {
-     "name": "len",
-     "sig": "len: number",
-     "doc": ""
-    },
-    {
-     "name": "near",
-     "sig": "near(x: number, z: number): { s: number; side: number }",
-     "doc": "The nearest place on it: how far along, and how far to the right of it one stands."
-    },
-    {
-     "name": "part",
-     "sig": "part(from: number, to: number, side?: number): { x: number; y: number; z: number }[]",
-     "doc": "Its places again, moved to the right by so much, from one of its metres to another."
     }
    ]
   },
@@ -13701,11 +13368,6 @@
      "name": "late",
      "sig": "late: Scene<Object3DEventMap>",
      "doc": "Things drawn after everything solid, in a tree of their own. Their shaders may read the solid picture: behindColor(), behindDepth(). See-through materials are drawn then wherever they are."
-    },
-    {
-     "name": "lights",
-     "sig": "lights: Lights",
-     "doc": ""
     },
     {
      "name": "mirrors",
@@ -15019,11 +14681,6 @@
     {
      "name": "j1",
      "sig": "j1: number",
-     "doc": ""
-    },
-    {
-     "name": "nodes",
-     "sig": "nodes: Node[]",
      "doc": ""
     },
     {
@@ -17511,42 +17168,6 @@
     }
    ]
   },
-  "Stop": {
-   "file": "engine/kit/traffic/net.ts",
-   "doc": "Something on a lane: how far along its middle is, how far to the right, half its length and width, and how fast it goes along. who: whom it belongs to.",
-   "members": [
-    {
-     "name": "half",
-     "sig": "half: number",
-     "doc": ""
-    },
-    {
-     "name": "s",
-     "sig": "s: number",
-     "doc": ""
-    },
-    {
-     "name": "side",
-     "sig": "side: number",
-     "doc": ""
-    },
-    {
-     "name": "v",
-     "sig": "v: number",
-     "doc": ""
-    },
-    {
-     "name": "who",
-     "sig": "who: unknown",
-     "doc": ""
-    },
-    {
-     "name": "wide",
-     "sig": "wide: number",
-     "doc": ""
-    }
-   ]
-  },
   "Street": {
    "file": "engine/kit/traffic/net.ts",
    "doc": "A road as whoever built it knows it.",
@@ -17580,32 +17201,6 @@
      "name": "width",
      "sig": "width: number",
      "doc": "Metres from edge to edge."
-    }
-   ]
-  },
-  "Stripes": {
-   "file": "engine/kit/traffic/net.ts",
-   "doc": "A way round a corner crosses a crossing: from metre s0 to s1 of mine, at metre u of whoever walks.",
-   "members": [
-    {
-     "name": "s0",
-     "sig": "s0: number",
-     "doc": ""
-    },
-    {
-     "name": "s1",
-     "sig": "s1: number",
-     "doc": ""
-    },
-    {
-     "name": "u",
-     "sig": "u: number",
-     "doc": ""
-    },
-    {
-     "name": "walk",
-     "sig": "walk: Walk",
-     "doc": ""
     }
    ]
   },
@@ -17930,6 +17525,42 @@
      "name": "xs",
      "sig": "xs: Float64Array",
      "doc": "World x (and z) of each grid line."
+    }
+   ]
+  },
+  "Thinned": {
+   "file": "engine/gpu/shapes.ts",
+   "doc": "What thin.ts wants to know of it: see Wish there.",
+   "members": [
+    {
+     "name": "beside",
+     "sig": "beside: BufferGeometry[]",
+     "doc": ""
+    },
+    {
+     "name": "dark",
+     "sig": "dark: boolean",
+     "doc": "For the maps of shadows."
+    },
+    {
+     "name": "facets",
+     "sig": "facets: boolean",
+     "doc": "Each triangle has one shade, whatever its corners say."
+    },
+    {
+     "name": "ground",
+     "sig": "ground: boolean",
+     "doc": ""
+    },
+    {
+     "name": "textured",
+     "sig": "textured: boolean",
+     "doc": ""
+    },
+    {
+     "name": "whole",
+     "sig": "whole: boolean",
+     "doc": "It is one of the shapes in a batch: nothing cuts it, or joins it to what lies beside it."
     }
    ]
   },
@@ -19157,19 +18788,9 @@
      "doc": "Is it dark enough for lamps?"
     },
     {
-     "name": "hidden",
-     "sig": "hidden(x: number, y: number, z: number): boolean",
-     "doc": "Can a player see this place? As far as houses are in the way; the same for everybody."
-    },
-    {
      "name": "nearest",
      "sig": "nearest(place: Place, role?: Kind['role']): Car",
      "doc": "The nearest car on the road, or one of a kind: 'taxi', 'bus', 'police'."
-    },
-    {
-     "name": "net",
-     "sig": "net: Net",
-     "doc": ""
     },
     {
      "name": "o",
@@ -19187,19 +18808,9 @@
      "doc": "Everybody on the pavements."
     },
     {
-     "name": "rng",
-     "sig": "rng: Rng",
-     "doc": ""
-    },
-    {
      "name": "scare",
      "sig": "scare(place: Place, r?: number, by?: Entity, but?: Person): this",
      "doc": "Frightens people within r metres of a place: they run, and whoever is a little farther away looks. Shots and explosions do it by themselves."
-    },
-    {
-     "name": "wheel",
-     "sig": "wheel: Map<Vehicle, Dress>",
-     "doc": "Who sits in cars that have left their lane."
     }
    ]
   },
@@ -19334,52 +18945,6 @@
      "name": "then",
      "sig": "then(yes?: ((v: boolean) => A | PromiseLike<A>) | null, no?: ((e: any) => B | PromiseLike<B>) | null): Promise<A | B>",
      "doc": "Attaches callbacks for the resolution and/or rejection of the Promise."
-    }
-   ]
-  },
-  "Turn": {
-   "file": "engine/kit/traffic/net.ts",
-   "doc": "",
-   "members": [
-    {
-     "name": "forks",
-     "sig": "forks: Meet[]",
-     "doc": "Ways that begin like mine: so far they lie side by side."
-    },
-    {
-     "name": "from",
-     "sig": "from: Lane",
-     "doc": ""
-    },
-    {
-     "name": "into",
-     "sig": "into: Lane",
-     "doc": ""
-    },
-    {
-     "name": "meets",
-     "sig": "meets: Meet[]",
-     "doc": "Ways that cross mine or run into it, and those that come close enough for a bus, whose tail cuts the corner."
-    },
-    {
-     "name": "node",
-     "sig": "node: Node",
-     "doc": ""
-    },
-    {
-     "name": "stripes",
-     "sig": "stripes: Stripes[]",
-     "doc": ""
-    },
-    {
-     "name": "sweeps",
-     "sig": "sweeps: Meet[]",
-     "doc": ""
-    },
-    {
-     "name": "way",
-     "sig": "way: number",
-     "doc": "-1 left, 0 straight on, 1 right, 2 back where one came from."
     }
    ]
   },
@@ -20207,62 +19772,6 @@
     }
    ]
   },
-  "Walk": {
-   "file": "engine/kit/traffic/net.ts",
-   "doc": "Where people walk: along a road, round a corner, or across.",
-   "members": [
-    {
-     "name": "a",
-     "sig": "a: Spot",
-     "doc": ""
-    },
-    {
-     "name": "b",
-     "sig": "b: Spot",
-     "doc": ""
-    },
-    {
-     "name": "half",
-     "sig": "half: number",
-     "doc": "Half as wide as it is."
-    },
-    {
-     "name": "hold",
-     "sig": "hold: number",
-     "doc": "Until then whoever wants to cross lets those go who have waited long enough at the wheel."
-    },
-    {
-     "name": "id",
-     "sig": "id: number",
-     "doc": ""
-    },
-    {
-     "name": "len",
-     "sig": "len: number",
-     "doc": ""
-    },
-    {
-     "name": "on",
-     "sig": "on: { s: number; dir: number; v: number }[]",
-     "doc": "Who is on a crossing just now: metres from a, and which way they go."
-    },
-    {
-     "name": "over",
-     "sig": "over: Arm",
-     "doc": "It crosses this arm of a road."
-    },
-    {
-     "name": "path",
-     "sig": "path: Path",
-     "doc": ""
-    },
-    {
-     "name": "wall",
-     "sig": "wall: number",
-     "doc": "On its way from a to b the houses are on the right (1) or on the left (-1)."
-    }
-   ]
-  },
   "Wall": {
    "file": "engine/char/motion/move.ts",
    "doc": "",
@@ -20617,6 +20126,27 @@
      "name": "total",
      "sig": "total: number",
      "doc": "Waves in all. Infinity for endless ones."
+    }
+   ]
+  },
+  "Wearer": {
+   "file": "engine/gpu/shader.ts",
+   "doc": "What kind of thing wears a material, as far as its shader cares.",
+   "members": [
+    {
+     "name": "flags",
+     "sig": "flags: Flags",
+     "doc": ""
+    },
+    {
+     "name": "key",
+     "sig": "key: string",
+     "doc": ""
+    },
+    {
+     "name": "rows",
+     "sig": "rows: [string, number][]",
+     "doc": "Numbers that each copy has for itself, by name, and how many: they lie in rows of its own, and a shader reads them like any attribute."
     }
    ]
   },

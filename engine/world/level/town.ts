@@ -43,7 +43,7 @@ export function buildTown(level: Level, t: Town) {
   // The strip in front of a house's walls lies in the cells of its walls.
   for (const q of rects(s.cells.filter((c) => c.house))) { const [x0, z0, x1, z1] = box(q); stills.sheet(t.walk, -1, false, false).slab(x0, z0, x1, z1, y - 0.012, true); shell.boxes.push({ x0, z0, x1, z1, y0: y - 0.6, y1: y, what: 'floor' }) }
   if (K) kerbs(level, t, (c, r) => is(c, r, 'road'), (c, r) => is(c, r, 'walk') || is(c, r, 'park'))
-  if (city) { const road = (c: number, r: number) => is(c, r, 'road'); marks(level, t, road); level.roads = streets(level, t, road, (c, r) => is(c, r, 'walk')); if (level.roads.length && level.o.traffic !== false) (level.g as any)._lives?.({ ...level.o.traffic, ...(level.o.cars !== undefined && { parked: Math.min(1, level.o.cars * 0.5) }) }) }
+  if (city) { const road = (c: number, r: number) => is(c, r, 'road'); marks(level, t, road); level.roads = streets(level, t, road, (c, r) => is(c, r, 'walk')); if (level.roads.length && level.o.traffic !== false) (level.g as any)._lives?.({ ...level.o.traffic, ...(level.o.cars !== undefined && { parked: Math.min(1, level.o.cars * 0.5) }) }, level) }
   // ---- buildings ----
   const used: string[] = []; for (const q of rects(s.cells.filter((c) => c.kind === 'mass'))) lots(level, t, q, rng, used)
   roofs(level, t); if (!city) timber(level, t)

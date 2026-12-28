@@ -17,7 +17,7 @@ const kerbOf = (a: Arm) => a.edge.street.walk / 2, STAND = 0.35
 const ROW = [0, -0.62, 0.62, -1.24, 1.24]
 let numbers = 0
 export class Person {
-  readonly id = ++numbers; walk!: Walk; /** Metres from the beginning of the walk, and which way along it. */ s = 0; dir: 1 | -1 = 1; v = 0; /** Metres to the right of the middle of the walk, seen from its beginning, and where it wants to be. */ side = 0; aside = 0
+  readonly id = ++numbers; /** @internal */ walk!: Walk; /** Metres from the beginning of the walk, and which way along it. */ s = 0; dir: 1 | -1 = 1; v = 0; /** Metres to the right of the middle of the walk, seen from its beginning, and where it wants to be. */ side = 0; aside = 0
   mood: Mood = 'walk'; /** Seconds in this mood, and how many of them there will be. */ t = 0; long = Infinity; /** Seconds for which it still runs away, and from where. */ fear = 0; fx = 0; fz = 0
   /** Its place among those who wait at the kerb, and seconds that a car has stood in its way. */ slot = -1; shut = 0; /** What it looks at. */ ex = 0; ez = 0; /** Who walks beside whom. */ lead?: Person; beside = 0; /** Whom it is angry with. */ by?: unknown
   /** Metres it is away from its walk, and how fast it flies while it leaps or falls. */ ox = 0; oy = 0; oz = 0; vx = 0; vy = 0; vz = 0

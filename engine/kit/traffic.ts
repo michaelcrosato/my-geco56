@@ -15,7 +15,7 @@ import { Signs } from './traffic/signs'
 import { Talk } from './traffic/talk'
 import { t } from '../ui/lines'
 import { teach } from '../ai/bots'
-import { Pilot } from './traffic/pilot'
+import { Chauffeur } from './traffic/chauffeur'
 import { Vehicle } from './vehicle'
 
 export interface TrafficOptions {
@@ -47,9 +47,10 @@ const GONE = { cars: 190, people: 125 }, FAIR = { cars: 140, people: 85 }, SOON 
 const _v = new Vector3(), _w = new Vector3(), at0 = { x: 0, y: 0, z: 0, dx: 0, dz: 1 }
 
 export class Traffic {
-  readonly net: Net; readonly flow: Flow; readonly folk: Folk; readonly rng: Rng; readonly kinds: Kind[] = KINDS; private frames: Frame[]; private road: Lane[]; private ways: Walk[]; readonly near: Near; /** Cars at the kerb. */ readonly parked: Parked[] = []
-  private coats = new Map<Car, Coat>(); /** @internal */ readonly wears = new Map<Person, Dress>(); private drivers = new Map<Car, Dress>(); /** Who sits in cars that have left their lane. */ readonly wheel = new Map<Vehicle, Dress>()
+  /** @internal */ readonly net: Net; /** @internal */ readonly flow: Flow; /** @internal */ readonly folk: Folk; /** @internal */ readonly rng: Rng; /** @internal */ readonly kinds: Kind[] = KINDS; private frames: Frame[]; private road: Lane[]; private ways: Walk[]; /** @internal */ readonly near: Near; /** Cars at the kerb. */ readonly parked: Parked[] = []
+  private coats = new Map<Car, Coat>(); /** @internal */ readonly wears = new Map<Person, Dress>(); private drivers = new Map<Car, Dress>(); /** @internal Who sits in cars that have left their lane. */ readonly wheel = new Map<Vehicle, Dress>()
   private fleet?: Fleet; private crowd?: Crowd; private signs?: Signs; private talk?: Talk; private shown = new Map<Car | Parked, Shown>(); private want: { cars: number; people: number }
+  /** @internal A game has asked for it, not only a city. */ asked = false
   constructor(readonly g: Game, readonly o: TrafficOptions, streets: Street[]) {
     this.rng = new Rng(`${o.seed ?? g.seed}/traffic`); const net = this.net = new Net(streets, o.left ? -1 : 1, { lights: o.lights, limit: o.speed ?? 11 }), { rng } = this; this.flow = new Flow(net, rng); this.folk = new Folk(net, rng); this.near = new Near(this); this.frames = KINDS.map((k) => frameOf(g, k))
     this.road = net.lanes.filter((l) => !l.turn && l.len > 9); this.ways = net.walks.filter((w) => !w.over && w.len > 1); this.want = { cars: o.cars ?? 90, people: o.people ?? 220 }; this.fill(true)
@@ -83,8 +84,8 @@ export class Traffic {
   // ---- how many there are ----
   private roll(l: { often: number }[], most = Infinity) { let sum = 0; for (const [i, k] of l.entries()) if (i <= most) sum += k.often; let r = this.rng.next() * sum; for (const [i, k] of l.entries()) if (i <= most && (r -= k.often) <= 0) return i; return 0 }
   private dress(role?: Kind['role']) { return dressFor(FIGURES, role === 'police' ? FIGURES.length - 1 : this.roll(FIGURES), this.rng) }
-  /** Can a player see this place? As far as houses are in the way; the same for everybody. */
-  hidden(x: number, y: number, z: number) { const { physics } = this.g; return this.near.eyes.every((e) => !physics.clear(_v.set(e.x, e.y + 1.7, e.z), _w.set(x, y + 1.2, z))) }
+  // Can a player see this place? As far as houses are in the way; the same for everybody.
+  /** @internal */ hidden(x: number, y: number, z: number) { const { physics } = this.g; return this.near.eyes.every((e) => !physics.clear(_v.set(e.x, e.y + 1.7, e.z), _w.set(x, y + 1.2, z))) }
   /** May something new appear there? */
   private fresh(x: number, y: number, z: number, k: 'cars' | 'people') { const d = this.near.dist(x, z); return d === Infinity || d > FAIR[k] && d < GONE[k] || d > SOON[k] && d < GONE[k] && this.hidden(x, y, z) }
   /** Brings in who is missing, and forgets who is far away. */
@@ -117,10 +118,10 @@ export class Traffic {
     for (const o of F.shown) { const d = o.car && o.far < 55 && this.drivers.get(o.car); if (d) yield { key: o, dress: d, x: o.x, y: o.y, z: o.z, yaw: o.yaw, steer: o.steer, at: F.shapeOf(o.coat).meta.seat ?? [0.37, 0.5, 0] } }
     for (const [v, d] of this.wheel) { const p = v._ob.position; yield { key: v, dress: d, x: p.x, y: p.y, z: p.z, yaw: v.yaw, steer: v.steer, at: v.rig.motor?.meta.seat ?? [0.37, 0.5, 0] } }
   }
-  /** @internal */ dispose() { this.fleet?.dispose(); this.crowd?.dispose(); this.signs?.dispose() }
+  /** @internal */ dispose() { this.fleet?.dispose(); this.crowd?.dispose(); this.signs?.dispose(); this.talk?.end(); this.near.end() }
 }
 
-const all = new WeakMap<Game, Traffic>(), /** What the cities of a scene have asked for: it is made when all of them stand. */ asked = new WeakMap<Game, TrafficOptions>()
+const all = new WeakMap<Game, Traffic>(), /** What the cities of a scene have asked for: it is made when all of them stand. */ asked = new WeakMap<Game, TrafficOptions>(), /** Those cities. */ homes = new WeakMap<Game, { gone?: boolean }[]>()
 function make(g: Game, o: TrafficOptions) { asked.delete(g); all.get(g)?.dispose(); const T = new Traffic(g, o, g.roads.streets().map((r): Street => ({ walk: o.walk ?? 0, park: 0, kerb: 0, ...r }))); all.set(g, T); return T }
 /** The traffic of a scene, if it has any. */
 export const trafficOf = (g: Game) => { const o = asked.get(g); return o ? make(g, o) : all.get(g) }
@@ -128,26 +129,29 @@ declare module '../game' {
   interface Game {
     /** Cars and people on all roads of the scene. g.city() has them by itself; a world with roads, a track and roads of your own (g.roads.add) get them by this. */
     traffic(o?: TrafficOptions): Traffic
-    /** @internal a city that wants to be alive says so */ _lives(o: TrafficOptions): void
+    /** @internal a city that wants to be alive says so */ _lives(o: TrafficOptions, of: { gone?: boolean }): void
   }
 }
 export const trafficPlugin: Plugin = {
   name: 'traffic', order: 6,
   install(g) {
     g.traffic = (o = {}) => {
-      check(o, 'TrafficOptions', 'g.traffic'); if (all.has(g)) fail('g.traffic(): this scene has traffic already.', 'A city brings its own. Tell it what you want: g.city({ cars: 40, people: 60, take: true }), or call g.traffic({ … }) once, right after building all roads.'); return make(g, { ...asked.get(g), ...o })
+      check(o, 'TrafficOptions', 'g.traffic'); if (all.has(g)) fail('g.traffic(): this scene has traffic already.', 'A city brings its own. Tell it what you want: g.city({ cars: 40, people: 60, take: true }), or call g.traffic({ … }) once, right after building all roads.'); const T = make(g, { ...asked.get(g), ...o }); T.asked = true; return T
     }
-    g._lives = (o) => { asked.set(g, { ...asked.get(g), ...o }) }
+    g._lives = (o, of) => { asked.set(g, { ...asked.get(g), ...o }); (homes.get(g) ?? homes.set(g, []).get(g)!).push(of) }
     // At the wheel through the streets, as a person would: on the right, with an eye on the others. On foot it goes to a car.
     teach('driver', (a, o, dt, m) => {
       const e = a.e, p = a.player, v = e instanceof Vehicle ? e : undefined, to = typeof o.to === 'function' ? o.to() : o.to ?? g.guide.of(p)?.at(p); if (!v) { if (to) a.legs.goTo(to, { near: 1 }); else a.legs.wander(20); return }
-      if (m.v !== v) { m.v = v; m.pilot = new Pilot(g, v, (c) => { const has = (x: string) => g.inputs.index.has(x), hold = [c.gas && has('gas') ? 'gas' : '', c.brake && has('brake') ? 'brake' : ''].filter(Boolean); p.input.set({ move: [Math.sign(c.steer) * Math.abs(c.steer) ** 0.8, has('gas') ? 0 : c.gas - c.brake], hold }) }) } const T = trafficOf(g)
-      if (to) { toVec(to, _w); m.goal = _w.clone() } else if (!m.goal || v.dist(m.goal) < 12) { const l = T && g.rng.pick(T.net.lanes), q = l?.path.at(l.len / 2, at0); m.goal = q ? new Vector3(q.x, q.y, q.z) : v.pos.clone().addScaledVector(v.forward, 60) } (m.pilot as Pilot).step(dt, m.goal, { side: (T?.net.side ?? 1) * 1.8, top: 9 + a.skill * 12 })
+      if (m.v !== v) { m.v = v; m.pilot = new Chauffeur(g, v, (c) => { const has = (x: string) => g.inputs.index.has(x), hold = [c.gas && has('gas') ? 'gas' : '', c.brake && has('brake') ? 'brake' : ''].filter(Boolean); p.input.set({ move: [Math.sign(c.steer) * Math.abs(c.steer) ** 0.8, has('gas') ? 0 : c.gas - c.brake], hold }) }) } const T = trafficOf(g)
+      if (to) { toVec(to, _w); m.goal = _w.clone() } else if (!m.goal || v.dist(m.goal) < 12) { const l = T && g.rng.pick(T.net.lanes), q = l?.path.at(l.len / 2, at0); m.goal = q ? new Vector3(q.x, q.y, q.z) : v.pos.clone().addScaledVector(v.forward, 60) } (m.pilot as Chauffeur).step(dt, m.goal, { side: (T?.net.side ?? 1) * 1.8, top: 9 + a.skill * 12 })
     })
     g.on('noise', (at: Place, loud: number, by?: Entity) => { if (loud >= 20) all.get(g)?.scare(at, Math.min(34, loud * 0.55), by) })
   },
   sceneReady(g) { trafficOf(g) },
-  sceneEnd(g) { all.get(g)?.dispose(); all.delete(g); asked.delete(g) },
-  tick(g, dt) { trafficOf(g)?.tick(dt) },
+  sceneEnd(g) { all.get(g)?.dispose(); all.delete(g); asked.delete(g); homes.delete(g) },
+  tick(g, dt) {
+    // A city that is taken away takes its cars along; another one that still stands keeps its own.
+    const H = homes.get(g), T = trafficOf(g); if (T && H?.some((l) => l.gone)) { homes.set(g, H.filter((l) => !l.gone)); T.dispose(); all.delete(g); if (homes.get(g)!.length || g.roads.streets().length && T.asked) make(g, T.o) } trafficOf(g)?.tick(dt)
+  },
   frame(g, dt, k) { all.get(g)?.frame(dt, k) },
 }

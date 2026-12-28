@@ -26,6 +26,7 @@ export class Talk {
     else if (what === 'leap' || what === 'gasp') { if (now - this.last > 0.4) this.g.sfx?.('gasp', { at, volume: 0.6, pitch: her ? 1.15 : 0.9 }) }
     if (what !== 'call' || d > 24 || now - this.last < 1.6 || this.T.o.calls === false) return; this.last = now; const own = this.T.o.calls, l = Object.values(who.data.robbed ? HURT : CALLS), text = own?.length ? own[who.id % own.length] : say(l[(who.id * 7 + Math.floor(now)) % l.length]); this.g.hud?.popup?.([who.x, who.y + 2.05, who.z], text, { size: 0.85 }); this.g.sfx?.(her ? 'female_yell' : 'male_yeah', { at, volume: 0.35, pitch: her ? high : 0.8 * high })
   }
+  end() { for (const m of this.motors.values()) m.run.stop(0.1); this.motors.clear() }
   /** Motors of the few cars that are close, and steps of those who pass. */
   frame(dt: number, F: Fleet) {
     const { g } = this, a = g.audio; if (typeof a?.engine === 'function') {
