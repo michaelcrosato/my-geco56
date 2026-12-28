@@ -32,6 +32,11 @@ const dropsOf = (color: string, stain: string, count: number, size = 0.014): L =
 const chipsOf = (mesh: 'splinter' | 'rock', count: number, size: number, color: string[]): L => ({ mesh, count, size, vary: 0.8, color, go: 'dir', spread: 1.5, speed: [1, 4.4], life: [14, 22] })
 const grainsOf = (color: string, count: number, power?: number): L => ({ swarm: 'dust', count, go: 'dir', spread: 1.6, speed: [0.8, 3.6], life: [0.6, 2.4], size: 0.007, vary: 0.6, color, ...(power ? { power, lit: 0 } : {}) })
 const scorch = (size: number, seconds = 14): L => ({ decal: 'scorch', size: [size * 0.75, size], life: seconds, alpha: [[0, 0], [0.01, 0.9], [0.7, 0.8], [1, 0]], color: '#4d4842', keep: true })
+/** What jumps up where something falls into water: a crown that widens, and the drops that shoot up in its middle right after. */
+const CROWN: L[] = [
+  { swarm: 'drop', count: 330, shape: 'ring', r: 0.28, go: 'out', speed: [0.5, 2.3], lift: [2.2, 5.4], life: [0.9, 1.5], size: 0.026, color: '#d8f0ff', away: 3 }, { swarm: 'drop', count: 130, delay: [0.1, 0.28], shape: 'disc', r: 0.09, go: 'up', spread: 0.24, speed: [2.6, 6.8], life: [0.9, 1.6], size: 0.032, color: '#d8f0ff', away: 3 },
+  { sprite: 'puff', count: 14, shape: 'ring', r: 0.3, go: 'up', spread: 1.2, speed: [1.2, 3.4], gravity: 5, drag: 2, life: [0.3, 0.65], size: [0.18, 0.65], color: '#ffffff', alpha: [0.5, 0], wear: [0.1, 0.9], away: 3 },
+]
 const FADE: FxCurve = [[0, 0], [0.12, 1], [0.6, 1], [1, 0]]
 const SMOKE = ['#453b37', '#6b625d', '#8a837f'], FIRE = { core: '#ffbe3c', deep: '#f2380a' }, HOT = ['#ffa83a', '#ff6a14', '#ff2f06'], PARTY = ['#ff4d6d', '#ffd23f', '#3ddc97', '#4cc9f0', '#b27bff', '#ff8c42']
 /** Fire that turns into smoke. */
@@ -418,13 +423,8 @@ export const PRESETS = {
     ],
   },
   // ---- water ----
-  splash: {
-    about: 'Something falls into water', sfx: 'splash', color: '#cfeaff', where: 'feet', layers: [
-      // a crown that widens, and the drops that jump up in its middle right after
-      { swarm: 'drop', count: 330, shape: 'ring', r: 0.28, go: 'out', speed: [0.5, 2.3], lift: [2.2, 5.4], life: [0.9, 1.5], size: 0.026, color: '#d8f0ff', away: 3 }, { swarm: 'drop', count: 130, delay: [0.1, 0.28], shape: 'disc', r: 0.09, go: 'up', spread: 0.24, speed: [2.6, 6.8], life: [0.9, 1.6], size: 0.032, color: '#d8f0ff', away: 3 },
-      { sprite: 'puff', count: 14, shape: 'ring', r: 0.3, go: 'up', spread: 1.2, speed: [1.2, 3.4], gravity: 5, drag: 2, life: [0.3, 0.65], size: [0.18, 0.65], color: '#ffffff', alpha: [0.5, 0], wear: [0.1, 0.9], away: 3 }, { sprite: 'ring', turn: 'flat', life: 0.9, size: [0.6, 3.4], power: 0.8, lit: 1, color: '#ffffff', alpha: [0.6, 0], add: 0.2 }, { sprite: 'ring', turn: 'flat', delay: 0.18, life: 1.1, size: [0.3, 2.6], power: 0.7, lit: 1, color: '#ffffff', alpha: [0.45, 0], add: 0.2 },
-    ],
-  },
+  splash: { about: 'Something falls into water', sfx: 'splash', color: '#cfeaff', where: 'feet', layers: [...CROWN, { sprite: 'ring', turn: 'flat', life: 0.9, size: [0.6, 3.4], power: 0.8, lit: 1, color: '#ffffff', alpha: [0.6, 0], add: 0.2 }, { sprite: 'ring', turn: 'flat', delay: 0.18, life: 1.1, size: [0.3, 2.6], power: 0.7, lit: 1, color: '#ffffff', alpha: [0.45, 0], add: 0.2 }] },
+  plunge: { about: 'The same without its rings, for water that makes real ones: g.water.splash plays it', sfx: 'splash', color: '#cfeaff', where: 'feet', layers: CROWN },
   spray: {
     about: 'Water that something fast throws aside. dir: where to', sfx: 'splash', color: '#cfeaff', where: 'feet', layers: [
       { swarm: 'drop', count: 420, shape: 'disc', r: 0.3, go: 'dir', spread: 0.9, speed: [1.8, 7.8], life: [0.9, 1.4], size: 0.026, color: '#d8f0ff', away: 3 },

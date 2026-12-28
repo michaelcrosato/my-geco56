@@ -5677,6 +5677,11 @@
      "doc": "Runs from something, and is done when it is far enough away."
     },
     {
+     "name": "float",
+     "sig": "float(o?: FloatOptions | false): this",
+     "doc": "Lets it ride on the water: buoy.float(). It rises, falls and leans with the waves, and wakes rock it. For what is not loose: buoys, moored boats, lilies, a raft one stands on. Loose things float by themselves. false: no more."
+    },
+    {
      "name": "follow",
      "sig": "follow(route: Route, o?: FollowOptions): this",
      "doc": "Moves along a route by itself. entity.along is how far it has come."
@@ -19586,6 +19591,11 @@
      "doc": ""
     },
     {
+     "name": "rise",
+     "sig": "rise(to: number, seconds?: number): Handle & PromiseLike<void>",
+     "doc": "Lets it rise or fall to a height, in metres, over so many seconds: await sea.rise(2, 40). Its banks, what it wets, free places and whatever floats go along; where it falls it leaves wet ground behind. A flood that comes quickly boils. For a lock take a pool of its own: chamber.rise(canal.level, 12). Can be awaited; cancel() stops it where it is."
+    },
+    {
      "name": "shore",
      "sig": "shore: Shore",
      "doc": "Where it meets the land, when it dug its own bed."
@@ -19651,6 +19661,11 @@
      "name": "height",
      "sig": "height(x: number, z: number, t?: number): number",
      "doc": "Height of the water's surface at x, z, waves included; also inside an island, where depth is 0. -Infinity where no water reaches."
+    },
+    {
+     "name": "press",
+     "sig": "press(at: Place, o?: PressOptions)",
+     "doc": "Presses the water down, or lifts it, and leaves waves that carry whatever floats: g.water.press([4, 10], { r: 2, depth: 0.8 }). What moves in the water does so by itself."
     },
     {
      "name": "splash",
@@ -25826,6 +25841,31 @@
      "optional": true,
      "doc": "Gives up after this many seconds. Default never.",
      "from": "GoOptions"
+    }
+   }
+  },
+  "FloatOptions": {
+   "doc": "",
+   "props": {
+    "draught": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres of it that lie under the water. Default: up to where its pos is, as for boats built with their waterline at 0; what stands on its pos lies a third deep."
+    },
+    "bob": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much of the waves it goes up and down with, 0 to 1. Default 1."
+    },
+    "sway": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far it leans with them, 0 to 1. Default 1; tall things, such as a lighthouse buoy, look better with 0.5."
+    },
+    "drift": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres that waves, wakes and currents may push it off its place, like a boat on its rope. It comes back by itself. Default 0."
     }
    }
   },
@@ -32392,6 +32432,31 @@
      "optional": true,
      "doc": "Times as much damage as it does to others.",
      "from": "ModOptions"
+    }
+   }
+  },
+  "PressOptions": {
+   "doc": "",
+   "props": {
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius in metres. Default 1."
+    },
+    "depth": {
+     "type": "number",
+     "optional": true,
+     "doc": "How deep it is pressed down, in metres; below 0 it is lifted, as by something that comes up. Default 0.5."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "For how long, in seconds. Default 0.15, a blow that leaves rings. To hold it down longer say so, or call it on every step: two in one place do not add up."
+    },
+    "foam": {
+     "type": "number",
+     "optional": true,
+     "doc": "Foam it leaves, 0 to 1. Default 0."
     }
    }
   },
@@ -39712,7 +39777,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'swing' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'jet' | 'pulse' | 'push' | 'dig' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'swing' | 'muzzle' | 'puff' | 'shell' | 'feathers' | 'drip' | 'splash' | 'crack' | 'pool' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'slam' | 'charge' | 'burn' | 'poison' | 'freeze' | 'alert' | 'jet' | 'pulse' | 'push' | 'dig' | 'sleep' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'fire' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'embers' | 'steam' | 'exhaust' | 'boost' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'leaves' | 'petals' | 'motes' | 'fireflies' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'magic' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {

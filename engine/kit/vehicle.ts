@@ -236,6 +236,7 @@ export class Vehicle extends Entity {
   rider?: Entity
   /** Stops all driving, as before a race starts. */
   held = false
+  /** Height of the water under a hull, a step ago. */ private sea = NaN
   /** @internal */ readonly half = new Vector3(0.7, 0.4, 1); _chassis!: Object3D; _fx = true
   /** @internal per corner: height of the ground above its wheel line; front left, front right, back left, back right */ readonly _h = [0, 0, 0, 0]
   /** How a built model looks: style, colours, driver, number. */ look: { style?: string; color?: string; accent?: string; driver?: string | false; number?: string } = {}
@@ -553,9 +554,13 @@ export class Vehicle extends Entity {
     const ride = this.kind === 'hover' ? 0.45 : 0, d = this.probe(dt, f, r) + ride, has = !Number.isNaN(d) && this.loose <= 0
     if (on) n -= grav * (has ? 1.9 : 1) * dt
     this.corr = 0
-    if (ride || this.kind === 'boat') {
+    if (this.kind === 'boat') {
+      // A hull is carried by the water and goes up and down with it. Slow it sticks to it, fast it skims: a wave throws it up, and nothing but its weight brings it down again.
+      const sea = P.y + d, rise = has && !Number.isNaN(this.sea) ? clamp((sea - this.sea) / dt, -14, 14) : 0, skims = smooth(6, 15, Math.abs(f)), near = has && d > lerp(-0.9, -0.3, skims); this.sea = has ? sea : NaN
+      if (near) { if (!on && n < -4) this.land(-n); n += (on ? grav * 1.9 : grav) * dt + clamp(d * lerp(46, 80, skims) + (rise * skims - n) * lerp(6, 12, skims), -grav * lerp(3.9, 1, skims), 130) * dt; this.grounded = true } else this.grounded = has && d > -T.travel - lerp(0.4, 0, skims) && on
+    } else if (ride) {
       // Hovering and floating ride on a soft spring instead of touching.
-      if (has && d > -0.9) { if (!on && n < -4) this.land(-n); n += clamp(d * (ride ? 70 : 46) - n * (ride ? 9 : 6) + (on ? grav * 1.9 : grav), -40, 130) * dt; this.grounded = true } else this.grounded = has && d > -T.travel - 0.4 && on
+      if (has && d > -0.9) { if (!on && n < -4) this.land(-n); n += clamp(d * 70 - n * 9 + (on ? grav * 1.9 : grav), -40, 130) * dt; this.grounded = true } else this.grounded = has && d > -T.travel - 0.4 && on
     } else if (has && -d + n * dt <= 0 && n < 2.2) { if (!on) this.land(-n); this.corr = Math.min(16, d / dt); n = 0; this.grounded = true }
     else this.grounded = on && has && -d < T.travel && n < 1.2
     if (this.grounded) { if (this.airTime > 0) this.airTime = 0; this.lift = false } else { if (this.airTime === 0) this.lift = n > 1.4 || vel.y > 2.4; this.airTime += dt }
