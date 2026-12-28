@@ -90,6 +90,7 @@ export class Runner implements Rules, Maker {
       if (b.steered) this.ways.acts?.(b, !free || began || S.state !== '')
     }
     if (!c.alive) c.wish.set(0, 0, 0); if (c.rooted > 0 && this.ways === PEOPLE) c.rooted -= STEP
+    const { late } = this; if (late && (now > late.until || !late.at.alive || b.load || late.at.place.distanceToSquared(c.pos) > 9 || this.reaches(late.x, late.at, late.o))) this.late = undefined
     const over = b.body.tick(STEP); this.settle(now); this.live(over); this.hands(); this.clocks(); this.feet(); copy(this.at, c.pos); const turn = angleTo(yaw, c.yaw); if (b.flows && Math.abs(turn) > AT_ONCE) this.spun += turn
   }
   private wishes() {
@@ -291,7 +292,7 @@ export class Runner implements Rules, Maker {
     if (b.busy) show(q.job = q.hands, b.job.name, b.job.x.m, b.job.t, b.job.seconds, b.job.side); else if (c.blocking) show(q.job = q.hands, 'guard', GUARD, this.guard += STEP, Infinity, 0); else { this.guard = 0; q.job = undefined }
     this.floor(q, on, s); const due = !gone && b.due > 0, L = q.on === 'air' && !c.skills.state && !gone && !due ? b.around.landing() : null; if (L) { q.landing = q.end; q.end.t = L.t; q.end.y = L.at.y; q.end.speed = L.speed } else if (due) { q.landing = q.end; q.end.t = b.due; q.end.y = b.brim; q.end.speed = 0 } else if (l.name === 'climb_out' && !gone) { q.landing = q.end; q.end.t = Math.max(0, b.span - l.t); q.end.y = b.to.y; q.end.speed = 0 } else q.landing = null
     for (const k of LIMBS) q.holds[k] = b.holds[k] ?? b.load?.holds[k as 'handL'] ?? null; q.load = b.load; q.seat = b.seat
-    q.pickup = b.work?.pickup ? b.work.e : undefined
+    q.pickup = b.work?.pickup ? b.work.e : undefined; q.hit = b.job.name === 'chop' /* that comes from the side */ ? undefined : b.work?.hit
     q.part = b.work?.part ?? (q.part && q.part.until >= q.tick ? q.part : undefined)
     // No grip yet. He can still change his mind in the air and lower the hands again.
     if (q.on === 'air' && (l.name === 'jump' || l.name === 'fall' || l.name === 'air_jump') && this.lists.on.world.air.includes(this.find('high_bar')!)) {
@@ -339,9 +340,13 @@ export class Runner implements Rules, Maker {
   }
   offers(move: string, at: Entity, o: Use = {}) {
     // Until his hand is there all presses are one, and after that one more waits until this is done.
-    const W = this.b.work; if (this.b.flows && W?.e === at && this.b.job.name === move && !W.o.long && o.run && 'reach' in (this.b.job.x.m.beats ?? {})) { if (W.over && move !== 'door' && move !== 'lift') W.next = { how: move as Use['how'], ...o }; return true }
-    this.sort(); const { b } = this, x = this.find(move); if (!x || this.c.parent || !this.c.skills.tells(move, x.m.of)) return false; b.found = new Work(at, { how: move as Use['how'], ...o }); const no = this.against(x); if (!no) this.begins(x); b.found = undefined; return !no
+    const { b } = this, W = b.work; if (b.flows && W?.e === at && b.job.name === move && !W.o.long && o.run) { if (W.over && move !== 'door' && move !== 'lift') W.next = { how: move as Use['how'], ...o }; return true }
+    this.sort(); const x = this.find(move); if (!x || this.c.parent || !this.c.skills.tells(move, x.m.of)) return false; if (this.reaches(x, at, o)) return true
+    // In the middle of a roll, a dash, a landing: that waits for the moment at which he has a hand for it.
+    if (!b.flows || !o.run || b.load) return false; this.late = { x, at, o, until: b.e.g.clock.tick + LATE / STEP }; return true
   }
+  private late?: { x: Entry; at: Entity; o: Use; until: number }
+  private reaches(x: Entry, at: Entity, o: Use) { const { b } = this; b.found = new Work(at, { how: x.name as Use['how'], ...o }); const no = this.against(x); if (!no) this.begins(x); b.found = undefined; return !no }
   get work() { return this.b.work }
   get carries() { return this.b.load }
   get crate() { const { b } = this; return b.on === 'ground' && b.flows && b.steered && this.c.skills.hands && !b.busy ? before(b) : undefined }
@@ -379,5 +384,6 @@ export class Runner implements Rules, Maker {
 /** Kilograms that somebody with hands runs out of his way; what is heavier he takes hold of and pushes. */ const EASY = 20
 /** Ways of going in which his feet push: they go round however slow he is. */ const LOW: Record<string, true> = { push: true, pull: true, drag: true }; /** And in short steps, so many times as quick. */ const QUICK = 1.45, /** In these his legs go as he goes. */ ON: Record<string, true> = { go: true, crouch: true, burst: true }
 /** Seconds that the stick has to be pushed another way to call him off a thing that his hand is on its way to. */ const PATIENT = 0.18
+/** Seconds that a press of the button for his hands waits until they are free. */ const LATE = 0.5
 /** What he held on to is no more. */ const gone = (b: Body) => { const h = b.grip?.host, e = h && 'matrix' in h ? h.e : h; return !!e && !e.alive }
 const WHERE: Record<Stance, string> = { ground: 'on the ground', air: 'in the air', hold: 'holding on to something', water: 'in the water', down: 'down' }

@@ -87,6 +87,7 @@ export class Work {
   constructor(readonly e: Entity, readonly o: Use = {}) { this.how = o.how ?? guess(e, o.label); this.last = this.how === 'gate' ? 1.1 : TRY }
   /** He runs past it with the stick held: a hand slaps it, and lets go. */ passes = false
   /** Pressed again while he works on it: that waits until this is done, and then his hands go on from where they are. */ next?: Use; /** What they were on before, if this is such a thing. */ after?: Work
+  /** Where the head of his tool meets it, in the world. */ hit?: V3
   /** Puts back what spares() has changed. */ past?: () => void
   /** What he is about to pick up he does not kick away. */
   spares() { const all = this.e.body?.colliders.map((c) => [c, c.collisionGroups()] as const) ?? []; for (const [c] of all) c.setCollisionGroups(GROUPS.spared); this.past = () => { this.past = undefined; if (this.e.alive) for (const [c, was] of all) c.setCollisionGroups(was) } }

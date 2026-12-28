@@ -61,12 +61,21 @@ export const walls: Station[] = [
     build(y) { y.block('rubble', [1.85, 1.75, 0], [0.5, 3.5, 13]).block('stone', [1.85, 3.58, 0], [0.7, 0.16, 13.2], { round: 0.04 }); blue(y, [1.59, 1.75, 0.4], [0.04, 2.2, 8.4]) } }),
 ]
 
-/** Rough rock, with a pillar before it and yellow knobs all over: one sees that it wants to be climbed. */
+/** Rough rock, with a pillar before it and yellow knobs all over: one sees that it wants to be climbed, and hands and feet go to them. */
 function cliff(y: Yard) {
-  const high = 5.6, faces: [number, number, number, number, number][] = [] // where each face begins, how long it is, and which way it looks
-  for (const [x, z, w, d] of [[0.4, 1.6, 9.6, 2.8], [-1.4, -0.45, 2.4, 1.4]]) { y.g.box({ pos: y.to(x, high / 2, z), size: [w, high, d], mat: { base: 'rock_cliff', color: '#e8d9c0' }, body: 'static', climb: true, data: { surface: 'stone' } }); faces.push([x - w / 2, z - d / 2, w, 0, -1]) } faces.push([-2.6, -1.15, 1.35, -1, 0], [-0.2, -1.15, 1.35, 1, 0])
+  const high = 5.6, D = Math.PI / 180, side = (x: number, z: number, long: number, nx: number, nz: number) => ({ x, z, long, nx, nz })
+  // The rock and the pillar, each with the faces that one climbs: where they begin, how long they are, which way they look.
+  const rocks = [{ at: [0.4, 1.6], size: [9.6, 2.8], faces: [side(-4.4, 0.2, 9.6, 0, -1)] }, { at: [-1.4, -0.45], size: [2.4, 1.4], faces: [side(-2.6, -1.15, 2.4, 0, -1), side(-2.6, -1.15, 1.35, -1, 0), side(-0.2, -1.15, 1.35, 1, 0)] }]
   let seed = 7; const any = () => (seed = seed * 16807 % 2147483647) / 2147483647
-  for (const [x, z, long, nx, nz] of faces) for (let i = 0; i < long * 9; i++) { const k = any() * long, h = 0.5 + any() * (high - 0.7), s = 0.07 + any() * 0.07; if (nz && z > 0 && x + k > -2.7 && x + k < -0.1) continue; y.block('hands', [x + (nz ? k : 0) + nx * 0.02, h, z + (nx ? k : 0) + nz * 0.02], nz ? [s * 2, s, 0.12] : [0.12, s, s * 2], { round: 0.02, air: true, turn: any() * 0.5 - 0.25 }) }
+  for (const { at: [bx, bz], size: [w, d], faces } of rocks) {
+    const holds: V3[] = []
+    // In rows and columns, each a little off its place, so that there is one within reach wherever he is.
+    for (const { x, z, long, nx, nz } of faces) for (let r = 0; r < 10; r++) for (let c = 0, n = Math.round(long / 0.54); c < n; c++) {
+      const k = (c + 0.5 + (r % 2 ? 0.2 : -0.2) + (any() - 0.5) * 0.4) * long / n, h = 0.42 + r * 0.53 + (any() - 0.5) * 0.24, s = 0.07 + any() * 0.05, tip = any() * 30 - 15; if (k < 0.12 || k > long - 0.12 || nz && z > 0 && x + k > -2.7 && x + k < -0.1) continue
+      const X = x + (nz ? k : 0) + nx * 0.02, Z = z + (nx ? k : 0) + nz * 0.02; y.block('hands', [X, h, Z], nz ? [s * 2, s, 0.12] : [0.12, s, s * 2], { round: 0.02, air: true, turn: tip * D }); holds.push([X + nx * 0.045 - bx, h + s / 2 - high / 2, Z + nz * 0.045 - bz])
+    }
+    y.g.box({ pos: y.to(bx, high / 2, bz), size: [w, high, d], mat: { base: 'rock_cliff', color: '#e8d9c0' }, body: 'static', climb: { holds }, data: { surface: 'stone' } })
+  }
 }
 /** The long house in the north: over its roof goes the lap, along a beam, along a wall over a gap, over a kerb, to the line. Whoever falls walks out below, and up the ladder again. */
 function roof(y: Yard) {

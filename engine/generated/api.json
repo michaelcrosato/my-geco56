@@ -4744,6 +4744,11 @@
      "doc": "Goes on his own feet."
     },
     {
+     "name": "hit",
+     "sig": "hit: V3",
+     "doc": "Where the head of his tool meets what he works on."
+    },
+    {
      "name": "holds",
      "sig": "holds: Record<LimbName, Hold | null>",
      "doc": "Holds that matter to play."
@@ -5250,7 +5255,7 @@
     {
      "name": "open",
      "sig": "open(by?: Entity): boolean",
-     "doc": "Opens it, away from whoever opens it. A locked door only rattles."
+     "doc": "Opens it, away from whoever opens it, or else from whoever is near. A locked door only rattles."
     },
     {
      "name": "swing",
@@ -21731,9 +21736,9 @@
      "doc": "How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue."
     },
     "climb": {
-     "type": "boolean",
+     "type": "boolean | ClimbOptions",
      "optional": true,
-     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. false: something to jump onto, nobody vaults over it."
+     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. { holds } says where hands and feet go. false: something to jump onto, nobody vaults over it."
     },
     "bounce": {
      "type": "number",
@@ -23467,6 +23472,16 @@
      "type": "LevelMapOptions",
      "optional": true,
      "doc": "Anything g.level() takes: at, around, cars (parked), seed …"
+    }
+   }
+  },
+  "ClimbOptions": {
+   "doc": "A side to climb up that has knobs to hold on to.",
+   "props": {
+    "holds": {
+     "type": "readonly (readonly [number, number, number])[]",
+     "optional": false,
+     "doc": "The upper edge of each knob, seen from the middle of the thing: [x, y, z]. Hands and feet take the one next to them, and the bare wall where there is none."
     }
    }
   },
@@ -27711,6 +27726,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Breathes, and gets his breath back after a run."
+    },
+    "hang": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Holds on somewhere and waits: shifts his weight from one leg to the other, looks about him, shakes out a hand."
     },
     "idle": {
      "type": "boolean",
@@ -32575,9 +32595,9 @@
      "from": "BodyOptions"
     },
     "climb": {
-     "type": "boolean",
+     "type": "boolean | ClimbOptions",
      "optional": true,
-     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. false: something to jump onto, nobody vaults over it.",
+     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. { holds } says where hands and feet go. false: something to jump onto, nobody vaults over it.",
      "from": "BodyOptions"
     },
     "bounce": {
@@ -34869,9 +34889,9 @@
      "from": "BodyOptions"
     },
     "climb": {
-     "type": "boolean",
+     "type": "boolean | ClimbOptions",
      "optional": true,
-     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. false: something to jump onto, nobody vaults over it.",
+     "doc": "Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. { holds } says where hands and feet go. false: something to jump onto, nobody vaults over it.",
      "from": "BodyOptions"
     },
     "bounce": {
@@ -39640,7 +39660,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'wall' | 'rope' | 'glide' | 'pound' | 'slide' | 'swing' | 'swim' | 'hook' | 'dash' | 'fall' | 'run' | 'crouch' | 'hang' | 'pull' | 'zip' | 'dead'",
+   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'wall' | 'rope' | 'glide' | 'pound' | 'slide' | 'swing' | 'swim' | 'hook' | 'hang' | 'dash' | 'fall' | 'run' | 'crouch' | 'pull' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -39740,7 +39760,7 @@
    "doc": ""
   },
   "Habit": {
-   "is": "'reach' | 'look' | 'beam' | 'trail' | 'palms' | 'teeter' | 'flail' | 'ready' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'idle'",
+   "is": "'reach' | 'look' | 'beam' | 'trail' | 'palms' | 'teeter' | 'flail' | 'ready' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'hang' | 'idle'",
    "doc": ""
   },
   "Hand": {

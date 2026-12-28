@@ -179,7 +179,7 @@ export class Body implements Moving {
   drop(limb?: LimbName | 'hands') { const by = this.now === this.job; for (const l of LIMBS) if ((!limb || limb === l || limb === 'hands' && l.startsWith('hand')) && this.works(l) === by) { this.holds[l] = null; if (by) this.job.has[l] = null } }
   /** Is this limb on something for the sake of what his hands do? */ works(l: LimbName) { const g = this.job.has[l]; return !!g && this.holds[l]?.grip === g }
   jolt(kind: string, power: number, from?: V3) { this.ways.jolt(this, kind, power, from?.x ?? 0, from?.y ?? 0, from?.z ?? 0) }
-  tell(event: string, x?: unknown) { this.e.emit(event, x) }
+  tell(event: string, x?: unknown, y?: unknown) { this.e.emit(event, x, y) }
   /** Turns to a direction, the quicker the higher the rate. */ face(x: number, z: number, rate?: number) { this.e.skills.turn(x, z, STEP, rate) }
   /** Share of his speed that hands leave to the legs. */ get legs() { return this.job.x === NOTHING ? 1 : this.work?.legs ?? (this.job.x.m as HeroJob).legs }
   /** Do his hands do something beside it? */ get busy() { return this.job.x !== NOTHING }

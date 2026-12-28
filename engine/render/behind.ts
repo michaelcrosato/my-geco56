@@ -19,6 +19,7 @@ export const OPERATOR = {
   /** How soon it has turned to whom he faces, and radians a second at most: he may run past right beside them. */ lock: [7, 3.6],
   /** At a sprint: degrees wider, share further off, share further ahead of him; and how soon. */ sprint: [5, 0.08, 0.64, 1.5],
   /** Share of a slope that it looks down, and up; and radians it looks down in a deep fall. */ slope: [0.5, 0.3], fall: 0.3,
+  /** While he swings on something it looks at a calm place under that: shares of his ups and downs and of his to and fro that it goes along with, share further off, and how soon it is there and back with him. */ swing: [0.15, 0.3, 0.14, 2.6, 3.4],
   /** Closes up on him at m/s at most, and moves off again. */ close: 24, open: 3.4,
   /** Metres that it wants behind what it looks at. */ past: 0.8,
   /** Seconds that a post may stand between the two, or a wall that it is going up to look over. */ patience: [0.5, 0.6],
@@ -59,6 +60,7 @@ export class Behind {
   private on: Where = 'ground'; private y = 0; private tall = 1; private end: { t: number; y: number } | null = null
   // How high it looks: the feet it goes by, the ground he left, metres a second he goes up on foot, and its own place over his feet.
   private readonly feet = new Ease(); private level = 0; private climb = 0; private was = 0; private wet = false; private readonly head = new Ease(); private ducked = 0
+  /** What he swings from, how much that counts, 0..1, and how high his feet are where he hangs straight down from it. */ private readonly pivot = new Vector3(); private swings = false; private calms = 0; private lowest = 0
   private readonly lead = new Vector3(); private quick = 0; private slope = 0; private readonly tilt = new Ease(); private toward = 0
   /** Seconds on his feet; radians a second it turns by itself. */ private free = 0; private spin = 0
   // Room: share of the distance it has and m/s it changes; radians higher for more of it, and where that shall go; the yaw it turns to; how long something has been between.
@@ -107,17 +109,17 @@ export class Behind {
   /** Places the eye for this picture. Gives degrees from top to bottom. */
   frame(dt: number, T: Walks, height: number | undefined, base: { distance: number; pitch: number; lag: number; lead: number }, fov: number): number {
     const { rig } = this, { g, o, aim, fresh, three: cam } = rig, at = T.drawnAt, v = T.vel, speed = Math.hypot(v.x, v.z), run = Math.max(2, T.speed ?? 5); this.read(T)
-    const h = height ?? 1.5, quick = T.sprintSpeed ? clamp((speed - run) / Math.max(0.5, T.sprintSpeed - run), 0, 1.3) : 0; this.quick = fresh ? quick : damp(this.quick, quick, OPERATOR.sprint[3], dt)
+    const h = height ?? 1.5, still = this.calms, sway = OPERATOR.swing, quick = T.sprintSpeed && !this.swings ? clamp((speed - run) / Math.max(0.5, T.sprintSpeed - run), 0, 1.3) : 0; this.quick = fresh ? quick : damp(this.quick, quick, OPERATOR.sprint[3], dt)
     this.rise(dt, T, h); this.slopes(dt, v, speed)
     const long = (o.lead ?? base.lead) * (1 + OPERATOR.sprint[2] * this.quick) * Math.min(1, speed / run) / Math.max(0.3, speed); if (fresh) this.lead.set(0, 0, 0); else { const k = 1 - Math.exp(-2.5 * dt), s = speed > 0.3 ? long : 0; this.lead.x += (v.x * s - this.lead.x) * k; this.lead.z += (v.z * s - this.lead.z) * k }
-    const to = _a.set(at.x + this.lead.x, this.feet.x + this.head.x, at.z + this.lead.z), A = rig.asks(to, _b.copy(at), fov, dt); fov = A.fov
+    const p = this.pivot, to = _a.set(lerp(at.x + this.lead.x, p.x + sway[1] * (at.x - p.x), still), this.feet.x + this.head.x, lerp(at.z + this.lead.z, p.z + sway[1] * (at.z - p.z), still)), A = rig.asks(to, _b.copy(at), fov, dt); fov = A.fov
     if (fresh) aim.copy(to); else { const k = 1 - Math.exp(-(o.lag ?? base.lag) * dt); aim.x += (to.x - aim.x) * k; aim.z += (to.z - aim.z) * k; aim.y = to.y } if (o.bounds) { aim.x = clamp(aim.x, o.bounds[0], o.bounds[2]); aim.z = clamp(aim.z, o.bounds[1], o.bounds[3]) }
     this.turn(dt, T, speed, run)
 
     const locked = rig.locked?.alive ? rig.locked : undefined, foe = (locked ?? (rig.rival?.alive ? rig.rival : undefined)) as Walks | undefined; this.brawl = damp(this.brawl, locked ? 1 : rig.duel, 2.6, dt)
     // Whoever runs towards the view needs more room before them, and so does whoever is fast.
-    const way = rig.yaw + A.swing, tilt = A.tilt + this.tilt.x * (1 - A.firm), pitch = clamp(rig.pitch + tilt + 0.11 * this.brawl, -1.4, 1.3); this.toward = damp(this.toward, speed > 1 ? clamp(-(v.x * Math.sin(way) + v.z * Math.cos(way)) / Math.max(3, run)) : 0, 1.8, dt)
-    let dist = rig.distance * A.far * (1 + 0.16 * this.toward) * (1 + OPERATOR.sprint[1] * this.quick * (1 - this.brawl)) * (locked ? 1.2 : 1 + 0.14 * this.brawl), side = o.shoulder ?? 0, lift = 0
+    const way = rig.yaw + A.swing, tilt = A.tilt + this.tilt.x * (1 - A.firm), pitch = clamp(rig.pitch + tilt + 0.11 * this.brawl, -1.4, 1.3); this.toward = damp(this.toward, speed > 1 && !this.swings ? clamp(-(v.x * Math.sin(way) + v.z * Math.cos(way)) / Math.max(3, run)) : 0, 1.8, dt)
+    let dist = rig.distance * A.far * (1 + sway[2] * still) * (1 + 0.16 * this.toward) * (1 + OPERATOR.sprint[1] * this.quick * (1 - this.brawl)) * (locked ? 1.2 : 1 + 0.14 * this.brawl), side = o.shoulder ?? 0, lift = 0
     if (foe && this.brawl > 0.01) { side = this.face(foe, o.shoulder, dist, way, dt); const giant = clamp((foe.height ?? 1.8) / 1.8 - 1, 0, 1.6) * this.brawl; dist *= 1 + 0.2 * giant; lift = 0.07 * giant } else { this.apart.multiplyScalar(fresh ? 0 : Math.exp(-4 * dt)); this.open = 0; if (o.shoulder === undefined) side = 0.62 * this.brawl * this.hand }
     const S = this.seat.copy(aim); if (side) { S.x -= Math.cos(rig.yaw) * side; S.z += Math.sin(rig.yaw) * side }
 
@@ -155,6 +157,8 @@ export class Behind {
     const q = T.cues?.now, M = T.mover, S = T.skills?.state ?? ''; this.y = T.drawnAt.y + (q && !T.parent ? T.pivot.position.y : 0)
     this.on = T.parent || !M ? 'rides' : T.swimming ? 'water' : HOLDS.has(S) || q?.on === 'hold' ? 'hold' : M.grounded ? q?.on === 'down' ? 'down' : 'ground' : 'air'
     this.tall = this.on === 'water' ? 0.4 : q ? q.tall : T.runner ? M!.s.height / T.runner.b.full : 1; this.end = this.on === 'air' && !S && q ? q.landing : null
+    const from = S === 'rope' && q?.on === 'hold' ? (q.holds.handL ?? q.holds.handR)?.grip.host : undefined; this.swings = !!from
+    if (from) { const at = T.drawnAt, up = this.y + 0.56 * (T.height ?? 1.8); if ('matrix' in from) { const m = from.matrix(true); this.pivot.set(m[12], m[13], m[14]) } else this.pivot.copy(from._ob.position); this.lowest = this.pivot.y - Math.hypot(at.x - this.pivot.x, up - this.pivot.y, at.z - this.pivot.z) - up + this.y }
   }
 
   // ---- how high it looks ----
@@ -169,6 +173,8 @@ export class Behind {
     } else {
       const s = dt > 0 ? (y - this.was) / dt : 0; if (Math.abs(y - this.was) < 0.35) this.climb = damp(this.climb, clamp(s, -12, 12), 10, dt); going = this.climb; this.level = y
     }
+    // Whatever hangs still stands still in the picture, and he swings in it. As he lets go it comes over to him by and by.
+    const [up, , , soon, back] = OPERATOR.swing; this.calms = fresh ? +this.swings : damp(this.calms, +this.swings, this.swings ? soon : back, dt); if (this.calms > 1e-3) { want = lerp(want, this.lowest + up * (y - this.lowest), this.calms); going *= 1 - this.calms * (1 - up) }
     if (on === 'air') this.climb = 0; this.wet = on === 'water'; this.was = y; if (dt > 0) feet.to(want, OPERATOR.high, dt, going)
     // Down with whoever ducks: at once with a crouch and a slide, for they go under something; a roll is over before the view could follow.
     const H = T.height ?? 1.8, low = this.tall < 0.95, tall = low && (this.ducked += dt) < OPERATOR.duck[1] && !T.crouching && T.skills?.state !== 'slide' ? 1 : this.tall; if (!low) this.ducked = 0; const to = Math.min(h * tall, Math.max(0.2, H * tall - 0.2)); if (fresh) this.head.set(h); else if (dt > 0) this.head.to(to, T.skills?.state === 'slide' ? 9 : OPERATOR.duck[0], dt)

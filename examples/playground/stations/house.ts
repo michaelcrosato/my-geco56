@@ -175,7 +175,7 @@ function jobs(y: Yard) {
     if (!who?.hold) continue; const tool = TOOLS[who.skills?.by?.job ?? ''], x = has.get(who); if (tool) { if (x?.tool !== tool) who.hold('right', tool); has.set(who, { tool, t: 0.7 }) } else if (x && (x.t -= dt) < 0) { has.delete(who); who.hold('right') }
   } })
   const job = (name: string, at: V3, size: V3, label: string, how: 'chop' | 'mine' | 'hammer', sound: string, fx: string) => {
-    const e = spot(y, name, at, size); g.use(e, { label, how, run: () => {} }); g.on('work', (by: unknown, x: unknown) => { if ((x ?? by) !== e) return; g.sfx(sound, { at: e, volume: 0.6 }); g.fx(fx, y.to(at[0], size[1], at[2]), { amount: 0.6 }) })
+    const e = spot(y, name, at, size); g.use(e, { label, how, run: () => {} }); g.on('work', (_by: unknown, x: unknown, hit?: Entity['pos']) => { if (x !== e) return; g.sfx(sound, { at: e, volume: 0.6 }); g.fx(fx, hit ?? y.to(at[0], size[1], at[2]), { amount: 0.6, ...(fx === 'debris' && { scale: 0.35 }) }) })
   }, round = (mat: 'oak' | 'rubble', r: number, h: number, [x, up, z]: V3) => y.shape(mat, new THREE.CylinderGeometry(r, r * 1.08, h, 14).translate(x, up, z))
   round('oak', 0.3, 0.9, [0, 0.45, -0.3]); round('rubble', 0.62, 0.7, [2.2, 0.35, -0.6]); round('rubble', 0.36, 0.45, [2.7, 0.22, -0.3]); round('oak', 0.28, 0.5, [-2.2, 0.25, -0.4]); y.block('stone', [-2.2, 0.58, -0.4], [0.3, 0.16, 0.2]).block('stone', [-2.2, 0.73, -0.4], [0.7, 0.16, 0.24], { round: 0.03 })
   job('trunk', [0, 0, -0.3], [0.6, 0.9, 0.6], 'Chop', 'chop', 'wood_chop_1', 'debris'); job('rock', [2.2, 0, -0.6], [1.2, 0.7, 1.2], 'Mine', 'mine', 'impact_stone', 'sparks'); job('anvil', [-2.2, 0, -0.4], [0.7, 0.81, 0.5], 'Hammer', 'hammer', 'impact_metal', 'sparks')

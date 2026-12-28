@@ -19,6 +19,7 @@ import { B, type BodyPose, type Pose } from './pose'
 import type { Six, Springs } from './springs'
 import { Posture, strike } from './stances'
 import { look } from './eyes'
+import { hang } from './hangs'
 import { atRest, idle } from './idle'
 import { moves, trail } from './trail'
 
@@ -37,6 +38,7 @@ export interface HabitsOptions {
   /** Turns a shoulder out of the way of whoever comes past. */ shoulder?: boolean
   /** Leans into a hill, and back on the way down. */ hill?: boolean
   /** Breathes, and gets his breath back after a run. */ breath?: boolean
+  /** Holds on somewhere and waits: shifts his weight from one leg to the other, looks about him, shakes out a hand. */ hang?: boolean
   /** Shifts his weight, stretches, taps his foot: by mood, health and weather. Left alone for long he sits down and nods off. */ idle?: boolean
 }
 export type Habit = Exclude<keyof HabitsOptions, 'all'>
@@ -53,6 +55,8 @@ export interface Feels {
   /** His shoulder, and where his hand lies on its place now, in the world. */ shoulder(s: Side): V3; palm(s: Side): V3
   /** Looks there on this frame, turning so much of the way, unless somebody has said already where. */ gaze(x: number, y: number, z: number, much?: number): void; readonly gazing: boolean
   /** Puts his hips, and all above them, so many metres to his left, lifts his heels by so many radians, and has his feet go that much on one line, 0..1; where they stand they stay. */ shift(left: number, heels?: number, line?: number): void
+  /** On a wall one knee is high and the other leg long: 1 his left one, -1 his right one, or between the two. */ weighs(leg: number): void
+  /** A hand lets go of what it holds so far, 0..1, on this frame. Only in the picture: the rules do not know of it. */ loosens(s: Side, off: number): void
   /** Arms that nobody has yet on this frame: 1 the left one, 2 the right one. */ readonly arms: number
   /** Who comes past him: metres to his left, how near they get, and in how many seconds. */ readonly past: { left: number; near: number; soon: number } | null
   /** What rules ask too, asked anew: an edge that he will reach in so many seconds, how wide that is on which he stands, what is over him. */ readonly senses: Senses
@@ -173,7 +177,7 @@ const hill: HeroHabit = {
 
 /** In the order in which they are asked. The first that wants an arm has it, and where he looks the first says too. */
 export const HABITS: Record<Habit, HeroHabit> = {
-  reach, flail, palms, teeter, beam, trail, nod, shoulder, hill, idle, look,
+  reach, flail, palms, teeter, beam, trail, nod, shoulder, hill, hang, idle, look,
   ready: { say: text`Come down from a jump.`, limb: 'trunk', out: 0, back: 0 }, breath: { say: text`Run for a while, then stand still.`, limb: 'trunk', out: 0, back: 0 },
 }
 const NAMES = Object.keys(HABITS) as Habit[]
@@ -258,6 +262,7 @@ export class Habits implements Feels {
     for (let i = 0; i <= B.thighL; i++) P[i * 3] += x; P[B.thighR * 3] += x; this.moved = this.heels = this.line = 0
   }
   get gazing() { return this.springs.heed > 0 }
+  weighs(leg: number) { this.limbs.high = leg } loosens(s: Side, off: number) { this.limbs.loosens(s, off) }
   /** Who is about, looked for now and then; and the one of them whom he will pass closest, if he goes on as he does. */
   private meets(dt: number) {
     const { who, people, at, cue, left, on } = this; this.past = null; if (!cue.going) return

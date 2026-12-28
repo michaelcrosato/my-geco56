@@ -762,6 +762,7 @@
 "hold_gas_to_go.63je": {"line":"Hold [gas] to go","note":"somebody on foot, in a race","of":[".race",".cup"]},
 "hold_its_button_on.8opb": {"line":"Hold its button on a ring in the air, and swing.","of":["moveNamed()"]},
 "hold_long_notes_to.038b": {"line":"Hold long notes to their end. If one leads to another lane, end it there.","of":[".rhythm",":rhythm"]},
+"hold_on_somewhere_and.x11e": {"line":"Hold on somewhere, and wait.","of":["habitNamed()"]},
 "hold_or_press_again.wre5": {"line":"Hold, or press again","note":"to confirm","of":[".wheel",".picker",".builder",".siege"]},
 "hold_out_for_turn.r2ro": {"line":{"one":"Hold out for *{count} turn*","other":"Hold out for *{count} turns*"},"of":[".battle",".campaign"]},
 "hold_sprint_to_hold.12f8": {"line":"Hold [sprint] to hold your breath","of":[".hide"]},

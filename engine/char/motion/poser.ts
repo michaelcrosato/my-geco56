@@ -9,6 +9,7 @@ import type { Action, Rig } from '../anim'
 import type { Character } from '../character'
 import { Perch } from '../perch'
 import { FINGERS, Repertoire, type Table } from './clips'
+import { Blow } from './blow'
 import { AT_ONCE, copy, Note, show, type Cue, type Hold, type Showing } from './cue'
 import { limpOf, paceOf } from './drive'
 import { Legs, rowsFor, WAYS } from './gaits'
@@ -46,7 +47,7 @@ const GOES = 0, PLAYS = 1, STANDS = 2, HIPS = [0], EVERY = Array.from({ length: 
 class Source {
   kind = GOES; /** The parts it would take, and those that nobody after it took. */ parts = 0; mine = 0
   legs: Legs | null = null; table: Table | null = null; look: MoveLook | null = null; stance = ''; mirrored = false
-  /** How far through the clip it is, 0..1, and how fast that goes on, in shares a second. */ x = 0; rate = 0; /** The same of its beat, or of his flight, for what goes by formula. */ u = 0; pace = 0
+  /** How far through the clip it is, 0..1, and how fast that goes on, in shares a second. */ x = 0; rate = 0; /** Another moment of it that shows as well, and its share. */ y = 0; share = 0; /** The same of its beat, or of his flight, for what goes by formula. */ u = 0; pace = 0
   /** Whole turns by formula, in radians, and how fast; and whether they are done, 0..1. */ over = 0; spin = 0; done = 1; /** How much of a stance shows over the clip, 0..1. */ much = 1
   /** Whose it is, since which step, and the beat of a pose by hand: while these and the clip stay, nothing leaps. */ owner: unknown = null; since = 0; beat = ''; /** Its clip goes on from another moment: he let go of the button and rises no longer as he did. */ cut = false
   /** Seconds that its join takes, coming and going; 0: by the way the joints have to go. */ comes = 0; goes = 0; palm: Palm | undefined
@@ -54,6 +55,7 @@ class Source {
 
 export class Poser implements Look {
   readonly seen: Seen = { slip: 0, under: 0, short: 0, held: { handL: false, handR: false, footL: false, footR: false }, leap: 0 }
+  /** Leads the head of a tool onto what he works on; and whether it does in this picture. */ private blow?: Blow; private strikes = false
   readonly clips: Repertoire; readonly body: Build; readonly pose: Pose; readonly join: Join; readonly climb: Climb; readonly fall = new Fall(); readonly springs: Springs; readonly limbs: Limbs; /** What he does by himself, once somebody has seen him from near by. */ habits?: Habits; /** Hair that swings, if he has some. */ private hair?: Hair | null
   /** Whoever has no such body, or no clips for it (four legs, toys, realistic creatures with nerves of their own), is drawn as before. */ private readonly old?: ShowToday
   /** A climber's change of direction as seen in the shoulders and head. */ private readonly climbing = new Vector3()
@@ -170,7 +172,7 @@ export class Poser implements Look {
     now.part?.show(alpha)
     if (this.old) { this.old.frame(before, now, alpha, dt); return }
     if (now.still && now.tick !== this.still) { this.still = now.tick; this.snap() }
-    this.posture.swift = this.swift[0] + (this.swift[1] - this.swift[0]) * alpha
+    this.posture.swift = this.swift[0] + (this.swift[1] - this.swift[0]) * alpha; this.posture.knee = this.limbs.knee
     this.falling(before, now)
     // Whoever goes gives at the knees where the ground bends up; whoever slides on his seat cannot sink into it.
     const lift = this.climb.at(before, now, alpha), free = now.body.move.look.feet === 'free' && now.on !== 'air'; this.c.pivot.position.y = (free ? Math.max(-this.sags, lift) : lift) + this.fall.over(before, now, alpha) + this.high
@@ -303,6 +305,7 @@ export class Poser implements Look {
         } else n.setY(0).normalize()
       }
     }
+    if (this.strikes && now.job && now.hit && !care) this.blow!.leads(limbs.blow, now.job, now.hit, p); else limbs.blow.set(0, 0, 0)
     limbs.solve(p, now, dt, care, alpha, q.on, join.round.off, this.habits?.senses)
     if (this.dismount && !this.dismount.clear(p, body, q, dt)) this.dismount = undefined
     if (care < 2) {
@@ -937,7 +940,7 @@ export class Poser implements Look {
   }
   /** Whom a game moves by hand stands on what is close below, or hangs from an edge beside him (perch.ts), though by the rules he falls. */
   private lifted(): 'stand' | 'hang' | undefined { const { c, perch_: p } = this; return c.lifted > 9 && p && p.kind !== 'air' && !c.skills.state ? p.kind : undefined }
-  private next(parts: number) { const s = this.all[this.n++]; s.parts = parts; s.stance = s.beat = ''; s.cut = false; s.look = null; s.table = null; s.mirrored = false; s.over = s.spin = s.pace = 0; s.done = s.much = 1; s.comes = s.goes = 0; s.palm = undefined; return s }
+  private next(parts: number) { const s = this.all[this.n++]; s.parts = parts; s.stance = s.beat = ''; s.cut = false; s.look = null; s.table = null; s.mirrored = false; s.over = s.spin = s.pace = 0; s.share = 0; s.done = s.much = 1; s.comes = s.goes = 0; s.palm = undefined; return s }
   private legsFor(name: string): Legs {
     // A game may give him other moves while he goes.
     const N = this.named, w = this.clips.get('walk'), r = this.clips.get('run'), s = this.clips.get('sprint'); if (N[0] !== w || N[1] !== r || N[2] !== s) { N[0] = w; N[1] = r; N[2] = s; this.ways.clear() }
@@ -956,6 +959,11 @@ export class Poser implements Look {
       // water. Subtracting times on different clips gives the join a fictitious speed.
       const switched = typeof look.clip === 'function' && !m.clip && !own && look.clip(this.c.cues.before) !== look.clip(this.c.cues.now)
       if (b && b.name === n.name && n.t > b.t && !switched) { let d = this.through(S.table, n, look, this.c.cues.now, gone) - this.through(S.table, b, look, this.c.cues.before, gone - went); if (S.table.loop) d -= Math.round(d); S.cut = look.by === 'rise' && cut(this.c.cues.before, this.c.cues.now); S.rate = S.cut ? 0 : d / STEP }
+      // What he works on is higher or lower than it was in the recording.
+      const { cut: parts, as } = look, { hit } = this.c.cues.now; if (m === q.job && (this.strikes = !!hit && !!as && !!parts && !Array.isArray(parts))) {
+        const T = S.table, k = T.dur / as![1], hits = ((parts as Record<string, readonly [number, number]>).swing[1] - as![0]) * k + (T.hit ?? as![0] * k)
+        this.strikes = (this.blow ??= new Blow(this.c, this.body)).reads(T, hits / T.dur, hit!, this.pose.at); if (this.strikes) this.blow.stops(S, m)
+      }
     }
     // Tapping jump shortens the flight. Keep enough time to extend the arms and finish the turn.
     if (m.name === 'pound_jump' && S.u > m.t / 0.68) { S.u = m.t / 0.68; S.pace = 1 / 0.68 }
@@ -1032,7 +1040,7 @@ export class Poser implements Look {
       strike(p, r.share(p.size.hip < 0.55 * p.size.shoulder ? q.overhead : smooth(0, 1, q.overhead)), false)
     }
     // Water at his hips lifts his arms, and a strong wind in his face one of them before his eyes, if they have nothing else to do.
-    if (q.on === 'ground') { this.over(p, q, 'wade', smooth(0.16, 0.42, this.wet / this.c.height)); this.over(p, q, 'shield', this.gale) }
+    if (q.on === 'ground') { this.over(p, q, 'wade', smooth(0.16, 0.42, this.wet / this.c.height)); this.over(p, q, 'shield', this.gale); if (q.body.name === 'pull' && q.going) this.over(p, q, 'hauls', 1) }
     // A vault and a pound place their own feet. On other flights the next foot to come down goes ahead.
     const to = q.body.move.then?.land; if (q.on === 'air' && q.body.name !== 'vault' && q.body.name !== 'pound' && ready > 0 && (!to || to === 'go') && this.c.habits.ready) {
       const r = this.posture.begin(q.phase < 0.5)
@@ -1093,9 +1101,9 @@ export class Poser implements Look {
     // The toys borrow the final pose of a fall. Join to that pose directly.
     const rest = s.owner === 'lying' && this.at.body.beat === 'rest' && !T.loop && T === this.clips.get('die')
     const x = rest ? 1 : this.round(s.x - s.rate * ago, T.loop)
-    for (let r = 0; r < 5; r++) if (M >> r & 1) { sample(T, x, 1, p.q, PARTS[REGIONS[r]], true); norm(p.q, PARTS[REGIONS[r]]) }
+    for (let r = 0; r < 5; r++) if (M >> r & 1) { sample(T, x, 1 - s.share, p.q, PARTS[REGIONS[r]], true); if (s.share) sample(T, s.y, s.share, p.q, PARTS[REGIONS[r]], false); norm(p.q, PARTS[REGIONS[r]]) }
     if (M & LEGS) {
-      sampleHip(T, x, body.unit, p.hip, true)
+      sampleHip(T, x, body.unit * (1 - s.share), p.hip, true); if (s.share) sampleHip(T, s.y, body.unit * s.share, p.hip, false)
       // The crawl is recorded at standing height. Some rigs reuse an
       // ordinary stroke already at the waterline. Level it before banking.
       if (s.stance === 'swim' && T.hip[1] * body.unit > 0.5 * body.hip.y) p.hip.y -= 1.02 * body.hip.y

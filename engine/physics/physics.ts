@@ -12,6 +12,11 @@ import { LEAST } from '../world/mist'
 const SOLID = !(RAPIER as any).none
 export type BodyKind = 'static' | 'dynamic' | 'kinematic' | 'sensor' | 'none'
 export type BodyShape = 'auto' | 'box' | 'ball' | 'capsule' | 'cylinder' | 'cone' | 'hull' | 'mesh' | 'none'
+/** A side to climb up that has knobs to hold on to. */
+export interface ClimbOptions {
+  /** The upper edge of each knob, seen from the middle of the thing: [x, y, z]. Hands and feet take the one next to them, and the bare wall where there is none. */
+  holds: readonly (readonly [number, number, number])[]
+}
 /** How something takes part in physics. */
 export interface BodyOptions {
   /** 'static' never moves, 'dynamic' falls and gets pushed, 'kinematic' is moved by your code and pushes others, 'sensor' only reports touches, 'none' is not there at all. */
@@ -24,8 +29,8 @@ export interface BodyOptions {
   friction?: number
   /** How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue. */
   grip?: number
-  /** Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. false: something to jump onto, nobody vaults over it. */
-  climb?: boolean
+  /** Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. { holds } says where hands and feet go. false: something to jump onto, nobody vaults over it. */
+  climb?: boolean | ClimbOptions
   /** 0 does not bounce, 1 keeps all its speed. Default 0.1. */
   bounce?: number
   /** Slows movement, like thick air. Default 0.05. */
