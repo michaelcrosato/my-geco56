@@ -31,7 +31,7 @@ function bushes(H: Outside, L: Grounds) {
   const low = names.filter((n) => !/^bush/.test(n)), high = names.filter((n) => /^bush/.test(n)), some = (list: string[]) => rng.pick(list.length ? list : names), doors = H.fronts.filter((r) => !r.f).flatMap((r) => r.holes.filter((h) => h.cell && h.cell.kind !== 'window').map((h) => ({ r, s: (h.s0 + h.s1) / 2, w: (h.s1 - h.s0) / 2 })))
   const near = (x: number, z: number, d: number) => doors.some(({ r, s, w }) => { const [a, , b] = place(r, s, 0, 1.2); return Math.hypot(x - a, z - b) < w + d + (r === H.main?.r ? 1 : 0.3) })
   const plant = (r: Front, s: number, d: number, scale: number, list: string[]) => {
-    const [x, , z] = place(r, s, 0, d), name = some(list), room = (L.plants.look(name)?.room ?? 0.6) * scale; if (near(x, z, room) || H.taken(x, z) || !dry(L, x, z) || Math.abs(L.height(x, z) - l.origin.y) > 1.2 || !L.plants.free(x, z, room * 0.55, false, true)) return; L.plants.put(name, x, z, rng, { scale: Math.round(scale * 256) / 256, solid: false }).wild = true
+    const [x, , z] = place(r, s, 0, d + (H.look.kind === 'temple' ? 3.3 : 0)), name = some(list), room = (L.plants.look(name)?.room ?? 0.6) * scale; if (near(x, z, room) || H.taken(x, z) || !dry(L, x, z) || Math.abs(L.height(x, z) - l.origin.y) > 1.2 || !L.plants.free(x, z, room * 0.55, false, true)) return; L.plants.put(name, x, z, rng, { scale: Math.round(scale * 256) / 256, solid: false }).wild = true
   }
   for (const r of H.fronts) {
     if (r.f || r.step || r.len < 1.6) continue

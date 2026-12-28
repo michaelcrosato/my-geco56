@@ -49,6 +49,11 @@ export class Stuff {
     const P = (q: number, [d, h]: [number, number]): V3 => [r.x + r.dx * q + r.nx * d, h, r.z + r.dz * q + r.nz * d], turn = Math.sign(pts.reduce((n, [d, h], i) => { const [e, k] = pts[(i + 1) % pts.length]; return n + d * k - e * h }, 0))
     this.face(pts.map((p) => P(s0, p)), [-r.dx, 0, -r.dz], s, o); this.face(pts.map((p) => P(s1, p)), [r.dx, 0, r.dz], s, o); pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 1e-6) return; const d = (q[1] - p[1]) / l * turn, h = -(q[0] - p[0]) / l * turn; this.face([P(s0, p), P(s1, p), P(s1, q), P(s0, q)], [r.nx * d, h, r.nz * d], s, o) })
   }
+  /** A plate t thick: p goes round its middle, n looks out of its broad side. */
+  plate(s: Surf, p: V3[], n: V3, t: number, o: How = {}) {
+    const off = (q: V3, k: number): V3 => [q[0] + n[0] * k, q[1] + n[1] * k, q[2] + n[2] * k], mid = p.reduce((m, q): V3 => [m[0] + q[0] / p.length, m[1] + q[1] / p.length, m[2] + q[2] / p.length], [0, 0, 0] as V3); this.face(p.map((q) => off(q, t / 2)), n, s, o); this.face(p.map((q) => off(q, -t / 2)), [-n[0], -n[1], -n[2]], s, o)
+    p.forEach((a, i) => { const b = p[(i + 1) % p.length], e = unit(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], n)), out = dot(e, a) > dot(e, mid) ? e : [-e[0], -e[1], -e[2]] as V3; this.face([off(a, t / 2), off(b, t / 2), off(b, -t / 2), off(a, -t / 2)], out, s, o) })
+  }
   /** A flat round lid. */
   disc(s: Surf, at: V3, n: V3, r: number, o: How = {}) { const u = unit(Math.abs(n[1]) > 0.9 ? [1, 0, 0] : cross([0, 1, 0], n)), v = cross(n, u), p: V3[] = []; for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, c = Math.cos(a) * r, d = Math.sin(a) * r; p.push([at[0] + u[0] * c + v[0] * d, at[1] + u[1] * c + v[1] * d, at[2] + u[2] * c + v[2] * d]) } this.face(p, n, s, o) }
   /** Something small and round, such as a flower. */

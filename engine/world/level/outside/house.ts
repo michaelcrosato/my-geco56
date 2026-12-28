@@ -15,6 +15,7 @@ import type { LevelThing } from '../things'
 import { CHIMNEY, chimneys, lantern, machines, named, towers } from './extras'
 import { doorway, place, trimmed, windowed, type Front, type Pane } from './fronts'
 import type { Look } from './looks'
+import { dressed } from './orders'
 import { farMaterial, Panes } from './panes'
 import { flatRoof, heightOver, pitched, raise, rowsOf, seamed, steepness, type Built, type RoofLook } from './roof'
 import { dot, facesOf, type Face, type V3 } from './solid'
@@ -32,7 +33,7 @@ interface Way { x: number; z: number; nx: number; nz: number; w: number; room: n
 export class Outside {
   readonly g: Game; readonly stills: Stills; readonly stuff: Stuff; readonly rng: Rng; readonly wear: number
   /** What stands there, storey by storey, its walls and its roofs. */ readonly plans: Plan[] = []; readonly fronts: Front[] = []; roofs: Built[] = []; readonly decks: { b: Box; y: number }[] = []
-  /** Glass, lamps at doors, chimneys with a fire below them. */ readonly panes: Pane[] = []; readonly lamps: { at: V3; n: V3; hang: boolean; main: boolean }[] = []; readonly smokes: { at: V3; thing: LevelThing; fx?: any }[] = []
+  /** Glass, lamps at doors, chimneys with a fire below them. */ readonly panes: Pane[] = []; readonly lamps: { at: V3; n: V3; hang: boolean; main: boolean }[] = []; readonly smokes: { at: V3; thing?: LevelThing; fx?: any }[] = []
   /** The glass of lamps. */ readonly glow = new MeshStandardMaterial({ color: '#ffe2b0', emissive: '#ffb765', emissiveIntensity: 0, roughness: 0.3 })
   /** Torches. */ readonly fire: { at: V3; size: number }[] = []; private readonly flames: Glow; private words?: CanvasTexture
   /** The way in: its wall, how far along that it is, and how high it reaches. */ main?: { r: Front; s: number; y: number; w: number }
@@ -42,7 +43,7 @@ export class Outside {
   constructor(readonly l: Level, readonly look: Look, seed: number | string) {
     const { g, stills: { surfaces: S } } = l; this.g = g; this.wear = l.wear; this.rng = new Rng(`${seed}/outside`); this.stills = new Stills(g, S, 'outside'); this.stuff = new Stuff(this.stills); this.glow.name = 'lamp glass'; this.flames = new Glow(g)
     if (g.fx && !g.fx.system.recipes.has('_chimney')) g.fx.system.define('_chimney', CHIMNEY as any, true)
-    this.heights(); this.walls(); this.cover(); this.shed(); if (look.sign) this.words = named(this, look.sign); this.solid(); grounds(this)
+    this.heights(); this.walls(); this.cover(); dressed(this); this.shed(); if (look.sign) this.words = named(this, look.sign); this.solid(); grounds(this)
     this.distant = this.stuff.far(farMaterial(this.shine), this.panes, (p) => this.lightOf(p)); this.stills.finish(); for (const { at: [x, y, z], size } of this.fire) this.flames.flame(x, y, z, size, new Color('#ffb060')); this.flames.finish(this.stills.root); g.scene.add(this.stills.root)
     if (this.panes.length) { this.glass = new Panes(g, this.panes, l.skin.tall, look.curtains); g.scene.add(this.glass.mesh); this.brighten(true) } if (this.distant) { this.distant.visible = false; g.scene.add(this.distant) }
   }
@@ -195,7 +196,7 @@ export class Outside {
     const night = on * clamp(dark * 1.5 - 0.1); for (const { l, power } of this.lights) l.power = d < 70 ? power * night : 0
     // The light of its rooms falls out of the windows nearest to somebody.
     if (night > 0.02 && d < 34) { if (!this.beams.length) this.cast(most); for (const b of this.beams) { const c = this.lit[b.pane], k = c ? Math.max(c.r, c.g, c.b) : 0; b.l.power = k * night * 0.32; if (k > 0) b.l.color.copy(c).multiplyScalar(1 / k) } } else for (const b of this.beams) b.l.power = 0
-    for (const s of this.smokes) { const lamp = s.thing.lamp, burns = s.thing.here && (!lamp || lamp.on && lamp.power > 0) && Math.min(...eyes.map((e) => Math.hypot(e.x - s.at[0], e.z - s.at[2]))) < 130; if (burns && !s.fx) s.fx = g.fx?.('_chimney', s.at, { sfx: false, light: false, shake: false }); else if (!burns && s.fx) { s.fx.stop(); s.fx = undefined } }
+    for (const s of this.smokes) { const { thing } = s, lamp = thing?.lamp, burns = (thing ? thing.here && (!lamp || lamp.on && lamp.power > 0) : on > 0.2) && Math.min(...eyes.map((e) => Math.hypot(e.x - s.at[0], e.z - s.at[2]))) < 130; if (burns && !s.fx) s.fx = g.fx?.('_chimney', s.at, { sfx: false, light: false, shake: false }); else if (!burns && s.fx) { s.fx.stop(); s.fx = undefined } }
   }
   private cast(most: number) {
     const { g, l } = this, list = this.panes.map((p, i) => ({ p, i })).filter(({ p }) => p.room >= 0 && p.at[1] - l.origin.y < 6).sort((a, b) => b.p.w * b.p.h - a.p.w * a.p.h).slice(0, g.render.gpu.card.kind === 'webgl2' ? Math.min(4, most) : most)

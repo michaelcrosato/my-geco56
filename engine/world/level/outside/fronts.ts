@@ -15,7 +15,7 @@ export interface Pane { at: V3; n: V3; w: number; h: number; up: number; room: n
 type Shape = Pick<Hole, 's0' | 's1' | 'y0' | 'y1' | 'top'>
 
 /** What is behind a slit, and the dark glass of windows that show no room. */
-const BLACK: Surf = { tint: '#0b0c0d', rough: 1 }, BLIND: Surf = { tint: '#1b262d', rough: 0.14 }
+const BLACK: Surf = { tint: '#0b0c0d', rough: 1 }, BLIND: Surf = { tint: '#6a7780', metal: 0.95, rough: 0.07 }
 export const place = (r: Run, s: number, y: number, d: number): V3 => [r.x + r.dx * s + r.nx * d, y, r.z + r.dz * s + r.nz * d]
 /** Something with straight sides on a wall: from s0 to s1 along it, y0 to y1 high, d0 to d1 before it. */
 export function slab(H: Outside, s: Surf, r: Run, s0: number, s1: number, y0: number, y1: number, d0: number, d1: number, o: How = {}) { if (s1 - s0 > 1e-3 && y1 - y0 > 1e-3) H.stuff.box(s, s1 - s0, y1 - y0, d1 - d0, ...place(r, (s0 + s1) / 2, (y0 + y1) / 2, (d0 + d1) / 2), { yaw: Math.atan2(r.nx, r.nz), ...o }) }
@@ -30,6 +30,10 @@ function rim(H: Outside, s: Surf, r: Run, h: Shape, w: number, d0: number, d1: n
   const away = (i: number) => { const [a, b] = [p[i], p[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l] }
   const q = p.map((c, i) => { const a = away(i ? i - 1 : round ? n - 2 : 0), b = away(i < n - 1 ? i : round ? 0 : n - 2), m = [a[0] + b[0], a[1] + b[1]], l = Math.hypot(m[0], m[1]) || 1, k = w / Math.max(0.5, (m[0] * a[0] + m[1] * a[1]) / l); return [c[0] + m[0] / l * k, c[1] + m[1] / l * k] }), N: V3 = [r.nx, 0, r.nz], P = (c: number[], d: number) => place(r, c[0], c[1], d)
   for (let i = 0; i + 1 < n; i++) { const [a, b, A, B] = [p[i], p[i + 1], q[i], q[i + 1]], o = away(i), O: V3 = [r.dx * o[0], o[1], r.dz * o[0]]; H.stuff.face([P(A, d1), P(a, d1), P(b, d1), P(B, d1)], N, s); H.stuff.face([P(A, d0), P(A, d1), P(B, d1), P(B, d0)], O, s); H.stuff.face([P(a, d1), P(a, d0), P(b, d0), P(b, d1)], [-O[0], -O[1], -O[2]], s) }
+}
+/** The sides of an opening as deep as the glass or the leaf in it: the rooms draw what lies behind that. */
+function lining(H: Outside, s: Surf, r: Run, h: Shape, deep: number, floor?: Surf) {
+  const p = [[h.s0, h.y0], ...curve(h), [h.s1, h.y0], [h.s0, h.y0]].filter((q, i, l) => !i || Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) > 1e-5); for (let i = 0; i + 1 < p.length; i++) { const [a, b] = [p[i], p[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (b[1] - a[1]) / l, y = -(b[0] - a[0]) / l, P = (c: number[], d: number) => place(r, c[0], c[1], d); H.stuff.face([P(a, 0), P(b, 0), P(b, -deep), P(a, -deep)], [r.dx * x, y, r.dz * x], y > 0.9 ? floor ?? s : s) }
 }
 /** Glass bars and the frame that holds them. */
 function sash(H: Outside, r: Run, h: Hole, d: number) {
@@ -64,7 +68,7 @@ export function windowed(H: Outside, r: Front, h: Hole, blind = false) {
   if (blind) { // walled up long ago, or shut for good
     if (K.casing === 'stone' && !K.shutters) back({ ...K.main, light: 0.82 }, deep); else { back(BLACK, 0.03); shutter(H, r, h.s0 + 0.01, mid - 0.008, h.y0 + 0.01, h.y1 - 0.01, 0.005, K.leaf); shutter(H, r, mid + 0.008, h.s1 - 0.01, h.y0 + 0.01, h.y1 - 0.01, 0.005, K.leaf) } return
   }
-  sash(H, r, h, -deep); H.panes.push({ at: place(r, mid, (h.y0 + h.y1) / 2, -deep), n: [r.nx, 0, r.nz], w: half, h: high / 2, up: (h.y0 + h.y1) / 2 - r.y, room: H.behind(r, mid) })
+  lining(H, K.casing === 'stone' ? K.stone : K.main, r, h, deep); sash(H, r, h, -deep); H.panes.push({ at: place(r, mid, (h.y0 + h.y1) / 2, -deep), n: [r.nx, 0, r.nz], w: half, h: high / 2, up: (h.y0 + h.y1) / 2 - r.y, room: H.behind(r, mid) })
   if (K.shutters && plain && Math.min(left, right) > half + side + 0.12) for (const e of [-1, 1]) { const a = e < 0 ? h.s0 - side - half : h.s1 + side; shutter(H, r, a, a + half - 0.01, h.y0 - 0.01, h.y1 + 0.01, 0.045, K.leaf) }
   if (K.bars) { const n = Math.round(w / 0.15); for (let i = 1; i < n; i++) { const c = h.s0 + w * i / n; H.stuff.tube(K.bars, place(r, c, h.y0 - 0.02, 0.06), place(r, c, h.y1 + 0.02, 0.06), 0.013, { sides: 5 }) } for (const v of [0.2, 0.8]) slab(H, K.bars, r, h.s0 - 0.05, h.s1 + 0.05, h.y0 + high * v - 0.015, h.y0 + high * v + 0.015, 0.045, 0.075) }
   if (K.box && plain && !K.bars && rng.chance(0.75)) flowers(H, r, h)
@@ -116,6 +120,7 @@ export function doorway(H: Outside, r: Front, h: Hole, main: boolean): Wing | un
   if (plain) { const top = h.y1 + (stone ? 0.3 : 0.18); for (const [a, b] of [[h.s0 - t, h.s0], [h.s1, h.s1 + t]]) slab(H, s, r, a, b, r.y - 0.02, h.y1, -0.05, out); slab(H, s, r, h.s0 - t - 0.04, h.s1 + t + 0.04, h.y1, top, -0.05, out + 0.015); if (c !== 'steel') slab(H, s, r, h.s0 - t - 0.09, h.s1 + t + 0.09, top, top + (stone ? 0.07 : 0.05), -0.02, out + 0.075) } else rim(H, s, r, h, t, -0.05, out)
   // A ledge all round before the leaf, or one would see the lit room through the gap.
   if (h.cell.kind === 'door') { const d = -Math.max(0.02, H.l.skin.thick / 2 - 0.05); rim(H, s, r, { ...h, s0: h.s0 + 0.028, s1: h.s1 - 0.028, y1: h.y1 - 0.028 }, 0.028, d, d + 0.03); slab(H, K.stone, r, h.s0, h.s1, r.y - 0.01, r.y + 0.022, d - 0.01, 0.02) }
+  lining(H, stone ? K.main : s, r, h, H.l.skin.thick / 2, K.stone)
   // Steps down to the ground, if there is any near.
   const [gx, , gz] = place(r, mid, 0, 1.2), ground = H.ground(gx, gz), drop = Math.min(3, Math.max(0, r.y - ground)), kind = main ? K.porch : 'none', deep = kind === 'porch' ? 1.75 : kind === 'portico' ? 2.3 : 0.95, wide = kind === 'porch' ? Math.max(2.5, w + 1.5) : kind === 'portico' ? Math.max(3.6, w + 2.2) : w + 0.7
   if (!r.f || drop < 2.9) { slab(H, kind === 'porch' && !stone ? K.deck : K.stone, r, mid - wide / 2, mid + wide / 2, ground - 0.3, r.y, -0.02, deep, { round: 0.015 }); H.block(r, mid - wide / 2, mid + wide / 2, ground - 0.3, r.y, 0, deep); const n = Math.floor(drop / 0.19); for (let i = 1; i <= n; i++) { const a = mid - w / 2 - 0.45, b = mid + w / 2 + 0.45, top = r.y - i * drop / (n + 1), d = deep + (i - 1) * 0.32; slab(H, K.stone, r, a, b, ground - 0.3, top, d, d + 0.32, { round: 0.015 }); H.block(r, a, b, ground - 0.3, top, d, d + 0.32) } }
