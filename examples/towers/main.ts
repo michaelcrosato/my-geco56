@@ -11,7 +11,7 @@ const LEVELS: Map[] = [
       plots: [[7.2, -1.4], [2.4, -3], [0.5, 3], [-0.6, -1.6], [-5, -2], [-5.6, 2.2], [9.8, 4], [-11.2, -2], [-2.9, 4.6]],
     },
     gold: 150, kinds: ['archer', 'cannon', 'mage', 'frost'],
-    waves: ['7 grunt', '8 grunt, 5 runner', { foes: '20 swarm', hp: 1.8 }, { foes: '10 bat, 6 grunt', text: 'Bats: cannons cannot reach them.', hp: 1.7 }, { foes: '7 shell, 9 runner', hp: 1.5 }, { foes: '5 healer, 16 grunt', hp: 2.2 }, { foes: '5 brute, 12 bat, 6 runner', hp: 2.8 }, { foes: '12 grunt, 1 warlord', title: 'King Grumble', text: 'He wants the castle back.', hp: 2.75 }],
+    waves: ['7 grunt', '8 grunt, 5 runner', { foes: '20 swarm', hp: 2 }, { foes: '10 bat, 6 grunt', text: 'Bats: cannons cannot reach them.', hp: 1.95 }, { foes: '7 shell, 9 runner', hp: 1.8 }, { foes: '5 healer, 16 grunt', hp: 2.65 }, { foes: '5 brute, 12 bat, 6 runner', hp: 3.35 }, { foes: '12 grunt, 1 warlord', title: 'King Grumble', text: 'He wants the castle back.', hp: 3.3 }],
     foes: { warlord: { label: 'King Grumble', harm: 6 } },
   },
   {
@@ -31,7 +31,7 @@ const LEVELS: Map[] = [
       plots: [[8.8, 2], [5, -2.4], [2.6, -2], [3.2, 1.4], [-0.4, 3], [-2.4, -0.4], [-2.2, -4.6], [-7, -1.8], [-8, 1.6], [10.8, -2.8], [0, -7]],
     },
     gold: 240, kinds: ['archer', 'cannon', 'mage', 'frost', 'ballista', 'tesla', 'fire', 'banner'],
-    waves: ['12 grunt', { foes: '12 runner, 8 grunt', hp: 1.6 }, { foes: '30 swarm, 8 shell', hp: 1.8 }, { foes: '18 bat, 8 shell', hp: 2.1 }, { foes: '12 slime, 14 runner', hp: 2.6 }, { foes: '12 brute, 5 healer', hp: 2.3 }, { foes: '20 ghost, 18 shell', hp: 4 }, { foes: '28 bat, 16 brute', hp: 5 }, { foes: '20 brute, 36 swarm, 8 healer', hp: 5.5 }, { foes: '20 bat, 1 drake, 20 shell', title: 'The Thirst', text: 'A dragon who has not drunk for a hundred years.', hp: 7.5 }],
+    waves: ['12 grunt', { foes: '12 runner, 8 grunt', hp: 1.7 }, { foes: '30 swarm, 8 shell', hp: 1.95 }, { foes: '18 bat, 8 shell', hp: 2.3 }, { foes: '12 slime, 14 runner', hp: 2.85 }, { foes: '12 brute, 5 healer', hp: 2.55 }, { foes: '20 ghost, 18 shell', hp: 4.4 }, { foes: '28 bat, 16 brute', hp: 5.5 }, { foes: '20 brute, 36 swarm, 8 healer', hp: 6.05 }, { foes: '20 bat, 1 drake, 20 shell', title: 'The Thirst', text: 'A dragon who has not drunk for a hundred years.', hp: 8.25 }],
     foes: { drake: { label: 'The Thirst' } },
   },
   {
