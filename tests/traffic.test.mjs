@@ -1,8 +1,10 @@
 // The life of cities. First its sums alone, in Node, minutes of it in a second; then all of it in games.
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { esbuild } from '../tools/bundle.mjs'
+import { net } from '../tools/net.mjs'
 import { play } from './harness.mjs'
 import './part.mjs'
 
@@ -65,4 +67,15 @@ test('the police come when somebody tells them, seize whoever stays, and give up
   const s = await play(CITY + `; g.state.law = g.wanted()`, CONTROLS); await s.run(1); await s.eval((g) => g.state.law.crime(g.player, 'theft')); assert.equal(await s.eval((g) => g.state.law.level()), 0, 'nobody of them has seen it'); await s.run(6); assert.equal(await s.eval((g) => g.state.law.level()), 1, 'but somebody has told them')
   const t = await s.eval(async (g) => { const { law, said, hero } = g.state; for (let i = 0; i < 90 && !said.some((x) => x[0] === 'busted'); i++) await __geco.run(1); return { said: said.map((x) => x[0]), level: law.level(), t: g.time } }); assert.ok(t.said.includes('busted'), JSON.stringify(t)); assert.equal(t.level, 0)
   const r = await s.eval(async (g) => { const { law, said, hero, c } = g.state; said.length = 0; hero.pos.copy(c.parks[0] ?? c.streets[0]); law.crime(g.player, 2); law.suspects[0].heat = 2; law.suspects[0].last.copy(c.streets.at(-1)); hero.pos.set(c.streets[0].x, c.streets[0].y + 60, c.streets[0].z); hero.body.rb.setEnabled(false); hero._move = () => {}; for (let i = 0; i < 150 && law.level(); i++) await __geco.run(1); return { said: said.map((x) => x[0]), level: law.level() } }); assert.equal(r.level, 0); assert.ok(r.said.includes('escaped'), JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('three machines, each as fast as it is, see the same city: somebody takes a car and drives like mad, somebody runs over the road, the computer drives, the police come', async () => {
+  const dir = path.join(ROOT, '.cache', 'tests', `traffic-${process.pid}`), out = [], { log } = console; fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'main.ts'), `import { game, cityControls } from 'geco'
+game({ title: 'Net city', controls: cityControls(), players: { max: 3, bots: true, online: true }, play(g) {
+  g.sky({ time: 20, weather: 'rain' }); const c = g.city({ blocks: [2, 2], cars: 18, people: 50, seed: 3, take: true }), T = c.traffic as any, law = g.wanted({ shoots: 2 }), [mad, runs, calm] = g.players
+  const heroes = g.players.map((p) => g.character(p.index % 2 ? 'casual_f_3' : 'casual_m_3', { control: p, pos: [c.streets[p.index].x + p.index, c.streets[p.index].z], hp: 900 }))
+  g.after(1, () => { const a = [...T.near.autos.values()].sort((x: any, y: any) => heroes[0].dist(x) - heroes[0].dist(y))[0]; heroes[0].pos.set(a.pos.x + Math.cos(a.yaw) * 2.2, a.pos.y + 0.1, a.pos.z - Math.sin(a.yaw) * 2.2); void T.near.take(a, heroes[0]) }); g.after(3, () => { law.crime(mad, 3) })
+  mad.think = () => mad.input.set({ hold: ['gas'], move: [Math.sin(g.time * 1.3), 1] }); runs.think = () => runs.input.set({ dir: { x: Math.sin(g.time * 0.4), y: 0, z: Math.cos(g.time * 0.7) }, hold: ['sprint'] })
+  g.vehicle('car', { body: 'real_van', breaks: true, pos: [c.streets[2].x, c.streets[2].z + 8] }).enter(heroes[2]); g.bot(calm, 'driver')
+} })`)
+  let good; console.log = (...a) => out.push(a.join(' ')); try { good = await net({ dir, entry: path.join(dir, 'main.ts'), name: 'test' }, { seconds: 12, players: 3 }) } finally { console.log = log; fs.rmSync(dir, { recursive: true, force: true }) } assert.equal(good, true, out.join('\n'))
 })

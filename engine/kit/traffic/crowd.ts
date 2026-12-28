@@ -28,15 +28,15 @@ const MOVES: Record<Exclude<Mood, 'walk'>, string[]> = { wait: ['idle', 'idle_lo
 export const ALL_MOVES = [...new Set([...Object.values(MOVES).flat(), ...FIGURES.flatMap((f) => [...f.walk, f.run]), 'walk', 'walk_phone', 'sprint', 'drive', 'sit_idle', 'idle', HOLDS])]
 
 /** Somebody at a wheel: where the car is, and where in it the seat is. */
-export interface Seat { key: object; dress: Dress; x: number; y: number; z: number; yaw: number; steer: number; at: [number, number, number]; /** He only rides along. */ rides?: boolean }
+export interface Seat { key: object; dress: Dress; x: number; y: number; z: number; yaw: number; steer: number; at: [number, number, number]; /** He only rides along, on the seat beside. */ rides?: boolean }
 interface Seen { who: Person; dress: Dress; body?: Extra; mood?: Mood; walks: string; /** Its umbrella, how far it is open, and where the hand is. */ roof?: number; open: number; hand?: [number, number, number] }
 export class Crowd {
   readonly extras: Extras; private seen = new Map<Person, Seen>(); private drivers = new Map<object, { body: Extra; hips: [number, number, number]; there: number }>(); private turn = 0
   private brollies?: { stand: Stand; mat: MeshStandardMaterial }; private spare: number[] = []
   /** Which of the figures drawn stands for which: weak devices draw five instead of nine, for each is a few draw calls. */ private as: number[]
   constructor(readonly g: Game, readonly figures: Figure[], readonly most: number) { const few = g.render.quality.name === 'low' ? [0, 1, 0, 1, 4, 5, 0, 1, 8] : figures.map((_, i) => i), used = [...new Set(few)]; this.as = few.map((k) => used.indexOf(k)); this.extras = new Extras(g, used.map((k) => figures[k].model), most, ALL_MOVES) }
-  /** Shows exactly these. */ keep(all: Map<Person, Dress>) { for (const who of this.seen.keys()) if (!all.has(who)) this.remove(who); for (const [who, d] of all) if (!this.seen.has(who)) this.add(who, d) }
-  add(who: Person, dress: Dress) { const f = this.figures[dress.kind], body = this.extras.add(this.as[dress.kind], dress); if (body) body.scale = dress.scale; this.seen.set(who, { who, dress, body, open: 0, walks: dress.style > 0.93 ? 'walk_phone' : f.walk[Math.floor(dress.style * 97) % f.walk.length] }) }
+  /** Shows exactly these. */ keep(all: Map<Person, Dress>) { for (const who of this.seen.keys()) if (!all.has(who)) this.remove(who); for (const [who, d] of all) if (!this.seen.has(who)) this.add(who, d, this.turn > 0 && !who.data.robbed) }
+  add(who: Person, dress: Dress, fades = false) { const f = this.figures[dress.kind], body = this.extras.add(this.as[dress.kind], dress); if (body) { body.scale = dress.scale; if (fades) body.there = 0 } this.seen.set(who, { who, dress, body, open: 0, walks: dress.style > 0.93 ? 'walk_phone' : f.walk[Math.floor(dress.style * 97) % f.walk.length] }) }
   remove(who: Person) { const s = this.seen.get(who); if (!s) return; if (s.body) this.extras.remove(s.body); this.shut(s); this.seen.delete(who) }
   private shut(s: Seen) { if (s.roof === undefined) return; this.brollies!.stand.set(s.roof, _m.makeScale(0, 0, 0)); this.spare.push(s.roof); s.roof = undefined; if (s.body) s.body.grip = 0 }
   /** Umbrellas go up when it rains: of three people two have one with them. */
@@ -56,14 +56,14 @@ export class Crowd {
   frame(dt: number, k: number, seats: Iterable<Seat>) {
     const x = this.extras, wet = GLOBALS.gRain.value > 0.12
     for (const s of this.seen.values()) {
-      const { who, body: b } = s; if (!b) continue; b.x = who.x0 + (who.x - who.x0) * k; b.y = who.y0 + (who.y - who.y0) * k; b.z = who.z0 + (who.z - who.z0) * k; b.yaw = who.yaw0 + wrapAngle(who.yaw - who.yaw0) * k; this.move(s)
+      const { who, body: b } = s; if (!b) continue; b.x = who.x0 + (who.x - who.x0) * k; b.y = who.y0 + (who.y - who.y0) * k; b.z = who.z0 + (who.z - who.z0) * k; b.yaw = who.yaw0 + wrapAngle(who.yaw - who.yaw0) * k; this.move(s); if (b.there < 1) b.there = Math.min(1, b.there + dt * 1.6)
       // They look at what goes on, at whom they talk to, and both ways before they cross.
       let to = 0; if (who.mood === 'stare' || who.mood === 'angry' || who.mood === 'chat' || who.mood === 'window') to = angleTo(b.yaw, Math.atan2(who.ex - b.x, who.ez - b.z)); else if (who.mood === 'wait') to = Math.sin(who.t * 1.3 + who.id) * 0.9; else if (who.mood === 'walk' && !who.walk.over && who.fear <= 0) to = Math.sin(who.gone * 0.35 + who.id * 2.1) * 0.35; b.look = damp(b.look, clamp(to, -1.1, 1.1), 4, dt); if (wet || s.roof !== undefined) this.shelter(s, b, dt, wet)
     }
     // Whoever sits at a wheel.
     this.turn++; for (const o of seats) {
       let d = this.drivers.get(o.key); if (!d) { const w = o.dress, body = x.add(this.as[w.kind], w); if (!body) continue; const move = o.rides ? 'sit_idle' : 'drive'; x.play(body, move, 0.01); body.scale = w.scale * 0.97; this.drivers.set(o.key, d = { body, hips: x.hips(this.as[w.kind], move), there: 0 }) } d.there = this.turn
-      const b = d.body, S = b.scale, sx = o.at[0] - d.hips[0] * S, sz = o.at[2] - d.hips[2] * S, c = Math.cos(o.yaw), n = Math.sin(o.yaw); b.x = o.x + c * sx + n * sz; b.y = o.y + o.at[1] - d.hips[1] * S; b.z = o.z - n * sx + c * sz; b.yaw = o.yaw; b.look = damp(b.look, o.rides ? Math.sin(this.turn * 0.011 + o.dress.style * 9) * 0.7 : clamp(o.steer * 1.4, -0.7, 0.7), 5, dt)
+      const b = d.body, S = b.scale, sx = (o.rides ? -o.at[0] : o.at[0]) - d.hips[0] * S, sz = o.at[2] - d.hips[2] * S, c = Math.cos(o.yaw), n = Math.sin(o.yaw); b.x = o.x + c * sx + n * sz; b.y = o.y + o.at[1] - d.hips[1] * S; b.z = o.z - n * sx + c * sz; b.yaw = o.yaw; b.look = damp(b.look, o.rides ? Math.sin(this.turn * 0.011 + o.dress.style * 9) * 0.7 : clamp(o.steer * 1.4, -0.7, 0.7), 5, dt)
     } for (const [key, d] of this.drivers) if (d.there !== this.turn) { x.remove(d.body); this.drivers.delete(key) }
     x.frame(dt)
   }

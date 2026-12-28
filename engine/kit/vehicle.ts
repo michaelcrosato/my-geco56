@@ -449,7 +449,7 @@ export class Vehicle extends Entity {
   }
   /** @internal the engine calls this on every step */
   _move(dt: number) {
-    this.inside += dt; this._boards?.step(dt); if (!this.alive) { this.fall(dt); return } if (this.rider && !this.rider.alive) letGo(this); if (this.player) this.readPlayer(dt)
+    this.inside += dt; if (!this.g._alone) this._boards?.step(dt); if (!this.alive) { this.fall(dt); return } if (this.rider && !this.rider.alive) letGo(this); if (this.player) this.readPlayer(dt)
     const c = this.controls
     // Parked cars cost nothing.
     if (!this.player && !c.gas && !c.brake && !c.steer && this.grounded && this.vel.lengthSq() < 0.0004 && this.spinT <= 0) { if (++this.skip > 30) return } else this.skip = 0

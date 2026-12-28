@@ -40,8 +40,9 @@ export class Fleet {
   }
   /** All that are ever drawn, for g.prepare. */ ready() { for (const k of this.kinds) this.standFor(k.model); return this.stands.flatMap((s) => s.stand.meshes) }
   shapeOf(coat: Coat) { return this.stands[this.standFor(this.kinds[coat.kind].model)].shape }
-  add(coat: Coat, car?: Car): Shown {
-    const at = this.standFor(this.kinds[coat.kind].model), s = this.stands[at], o: Shown = { coat, x: 0, y: -1e3, z: 0, yaw: 0, nod: 0, roll: 0, spin: 0, steer: 0, bits: 0, slot: s.stand.add(_m.makeScale(0, 0, 0)), stand: at, v: 0, turn: 0, far: 0, car, there: 1 }, C = s.stand.copies
+  /** fades: it has come during the play, and appears within a moment. */
+  add(coat: Coat, car?: Car, fades = false): Shown {
+    const at = this.standFor(this.kinds[coat.kind].model), s = this.stands[at], o: Shown = { coat, x: 0, y: -1e3, z: 0, yaw: 0, nod: 0, roll: 0, spin: 0, steer: 0, bits: 0, slot: s.stand.add(_m.makeScale(0, 0, 0)), stand: at, v: 0, turn: 0, far: 0, car, there: fades ? 0 : 1 }, C = s.stand.copies
     const p = coat.color ? toColor(coat.color, _c) : s.paint; C.row(o.slot, 0, p.r, p.g, p.b, coat.wear); this.shown.add(o); this.trim(o); return o
   }
   private trim(o: Shown) { const s = this.stands[o.stand], t = o.coat.trim ? toColor(o.coat.trim, _c) : s.trim; s.stand.copies.row(o.slot, 1, t.r, t.g, t.b, o.bits) }
@@ -57,23 +58,24 @@ export class Fleet {
     const { g } = this, eyes = g.render.rigs.map((r) => r.three.position), dark = 1 - GLOBALS.gWhite.value, wet = GLOBALS.gRain?.value ?? 0; this.night = dark > 0.35 || wet > 0.25 ? 1 : 0; const t = GLOBALS.gTime.value, tick = t * 1.45 % 1 < 0.52
     for (const o of this.shown) {
       const c = o.car; if (!c) { o.far = Infinity; continue } o.x = c.x0 + (c.x - c.x0) * k; o.y = c.y0 + (c.y - c.y0) * k; o.z = c.z0 + (c.z - c.z0) * k; const yaw = c.yaw0 + wrapAngle(c.yaw - c.yaw0) * k, turned = wrapAngle(yaw - o.yaw); o.yaw = yaw
-      let far = Infinity; for (const e of eyes) far = Math.min(far, Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z)); o.far = far; this.place(o); if (far > 160) continue
+      let far = Infinity; for (const e of eyes) far = Math.min(far, Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z)); o.far = far; if (o.there < 1) o.there = Math.min(1, o.there + dt * 1.6); this.place(o); if (far > 160) continue
       const s = this.stands[o.stand], hub = s.shape.bones.find((b) => /^wheel/.test(b.name))!; o.spin = (c.gone / hub.at.y) % (Math.PI * 2); o.steer = damp(o.steer, -c.steer, 10, dt); if (dt > 0) { const a = (c.v - o.v) / dt; o.v = c.v; o.turn = damp(o.turn, clamp(turned / dt, -1.5, 1.5), 8, dt); o.nod = damp(o.nod, clamp(-a * 0.0055, -0.03, 0.045), 5, dt); o.roll = damp(o.roll, clamp(-o.turn * c.v * 0.011, -0.05, 0.05), 5, dt) }
       s.stand.copies.row(o.slot, 2, o.spin, o.steer, o.nod, o.roll); const bits = (this.night ? lit.head : 0) | (c.a < -0.6 || c.v < 0.1 && c.a <= 0.05 ? lit.brake : 0) | (tick ? (c.blink < 0 || c.data.hazard ? lit.left : 0) | (c.blink > 0 || c.data.hazard ? lit.right : 0) : 0) | (c.data.alarm ? lit.alarm : 0); if (bits !== o.bits) { o.bits = bits; this.trim(o) }
     }
-    for (const s of this.stands) { s.skin.lights = { head: true, tail: true, brake: true, left: true, right: true, back: true, alarm: true }; s.skin.frame(t); s.skin.u.uLamp.value[LAMPS.left] = s.skin.u.uLamp.value[LAMPS.right] = 5 * (0.75 + 1.5 * (1 - dark)); s.skin.u.uLamp.value[LAMPS.tail] = 1.9 * (0.75 + 1.5 * (1 - dark)); s.skin.u.uLamp.value[0] = 0; s.skin.u.uLamp.value[LAMPS.brake] = 9 * (0.75 + 1.5 * (1 - dark)) }
+    for (const s of this.stands) { s.skin.lights = ALL; s.skin.frame(t); s.skin.u.uLamp.value[LAMPS.left] = s.skin.u.uLamp.value[LAMPS.right] = 5 * (0.75 + 1.5 * (1 - dark)); s.skin.u.uLamp.value[LAMPS.tail] = 1.9 * (0.75 + 1.5 * (1 - dark)); s.skin.u.uLamp.value[0] = 0; s.skin.u.uLamp.value[LAMPS.brake] = 9 * (0.75 + 1.5 * (1 - dark)) }
     this.light(dark)
   }
   /** The nearest ones throw their light on the road. */
   private light(dark: number) {
-    const { g } = this, q = g.render.quality.name, most = q === 'low' ? 0 : q === 'medium' ? 8 : 20, near = this.night && dark > 0.35 && most ? [...this.shown].filter((o) => o.car && o.far < 90).sort((a, b) => a.far - b.far).slice(0, most) : []
+    const { g } = this, q = g.render.quality.name, most = q === 'low' ? 0 : q === 'medium' ? 8 : 20, on = this.night && dark > 0.35 && most > 0; if (!on) this.nearest.length = 0; else if (this.looked++ % 8 === 0) this.nearest = [...this.shown].filter((o) => o.car && o.far < 90).sort((a, b) => a.far - b.far).slice(0, most); const near = this.nearest
     for (const o of this.shown) if (o.beam && !near.includes(o)) this.dim(o)
     for (const o of near) {
-      const at = this.stands[o.stand].shape.meta.lamps.head?.[0]; if (!at) continue; if (!o.beam) { o.beam = this.beams.pop() ?? this.lamp(); o.beam.enabled = true; o.beam._level = 0 } const s = Math.sin(o.yaw), c = Math.cos(o.yaw), d = at[2] + 0.2
+      if (!this.shown.has(o)) continue; const at = this.stands[o.stand].shape.meta.lamps.head?.[0]; if (!at) continue; if (!o.beam) { o.beam = this.beams.pop() ?? this.lamp(); o.beam.enabled = true; o.beam._level = 0 } const s = Math.sin(o.yaw), c = Math.cos(o.yaw), d = at[2] + 0.2
       o.beam.pos.set(o.x + s * d, o.y + at[1], o.z + c * d); o.beam.dir.set(s, -0.1, c).normalize(); o.beam.power = 4 * smooth(90, 65, o.far) * smooth(0.35, 0.7, dark)
     }
   }
+  /** Whose lamps throw light, chosen anew every few pictures. */ private nearest: Shown[] = []; private looked = 0
   private lamp(): Lamp { const l = this.g.light({ pos: [0, 0, 0], toward: [0, -0.1, 1], cone: 0.8, power: 4, range: 26, color: '#ffe6bd' }); l._looks = true; return l }
   dispose() { for (const s of this.stands) { s.stand.end(); s.skin.dispose() } for (const l of [...this.beams, ...[...this.shown].flatMap((o) => o.beam ?? [])]) l.remove(); this.shown.clear(); this.root.removeFromParent() }
 }
-const _s = new Vector3(1, 1, 1)
+const _s = new Vector3(1, 1, 1), /** Which of them burn is told copy by copy. */ ALL = { head: true, tail: true, brake: true, left: true, right: true, back: true, alarm: true }

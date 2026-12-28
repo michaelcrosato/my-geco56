@@ -11,7 +11,7 @@ const HURT = texts({ /* what somebody says who was pulled out of his car or knoc
 const HER = /_f/, MOTOR: Record<string, string> = { bus: 'truck', police: 'sport' }
 interface Loop { set(rpm: number, load?: number): void; stop(fade?: number): void; volume: number }
 export class Talk {
-  private last = -9; private motors = new Map<Shown, { run: Loop; rpm: number }>(); private steps = new Map<Person, number>(); private bad = 0
+  private last = -9; private motors = new Map<Shown, { run: Loop; rpm: number }>(); private steps = new Map<Person, number>(); private bad = 0; /** The cars one hears, chosen anew a few times a second. */ private close: Shown[] = []; private heard = 0
   constructor(readonly T: Traffic) {}
   private get g() { return this.T.g as any }
   /** Metres to the nearest ear. */
@@ -30,8 +30,8 @@ export class Talk {
   /** Motors of the few cars that are close, and steps of those who pass. */
   frame(dt: number, F: Fleet) {
     const { g } = this, a = g.audio; if (typeof a?.engine === 'function') {
-      const near = [...F.shown].filter((o) => o.car && o.far < 38 && this.T.near.autos.has(o.car)).sort((p, q) => p.far - q.far).slice(0, 5); for (const [o, m] of this.motors) if (!near.includes(o)) { m.run.stop(0.4); this.motors.delete(o) }
-      for (const o of near) { const c = o.car!; let m = this.motors.get(o); if (!m) this.motors.set(o, m = { run: a.engine(MOTOR[this.T.kinds[o.coat.kind].role ?? ''] ?? (c.frame.len > 6 ? 'truck' : 'car'), { at: this.T.near.autos.get(c), volume: 0.2, pitch: 0.9 + (c.id % 11) * 0.02 }), rpm: 0.1 }); const gear = (c.v % 4.5) / 4.5; m.rpm = damp(m.rpm, c.v < 0.3 ? 0.06 : 0.16 + gear * 0.22 + c.v * 0.012, 6, dt); m.run.set(m.rpm, clamp(c.a / 2)) }
+      if (this.heard++ % 12 === 0) this.close = [...F.shown].filter((o) => o.car && o.far < 38).sort((p, q) => p.far - q.far).slice(0, 5); const { close } = this, there = (o: Shown) => close.includes(o) && F.shown.has(o) && this.T.near.autos.has(o.car!); for (const [o, m] of this.motors) if (!there(o)) { m.run.stop(0.4); this.motors.delete(o) }
+      for (const o of close) { if (!there(o)) continue; const c = o.car!; let m = this.motors.get(o); if (!m) this.motors.set(o, m = { run: a.engine(MOTOR[this.T.kinds[o.coat.kind].role ?? ''] ?? (c.frame.len > 6 ? 'truck' : 'car'), { at: this.T.near.autos.get(c), volume: 0.2, pitch: 0.9 + (c.id % 11) * 0.02 }), rpm: 0.1 }); const gear = (c.v % 4.5) / 4.5; m.rpm = damp(m.rpm, c.v < 0.3 ? 0.06 : 0.16 + gear * 0.22 + c.v * 0.012, 6, dt); m.run.set(m.rpm, clamp(c.a / 2)) }
     }
     for (const w of this.T.folk.people) { if (w.mood !== 'walk' || w.v < 0.4 || this.away(w.x, w.z) > 7) { this.steps.delete(w); continue } const n = Math.floor(w.gone / 0.74), was = this.steps.get(w); if (n !== was) { this.steps.set(w, n); if (was !== undefined) g.sfx?.('footstep_stone', { at: { x: w.x, y: w.y, z: w.z }, volume: 0.16, range: 12 }) } }
   }

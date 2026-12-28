@@ -136,6 +136,16 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - In a clip or a challenge a mission names nothing and asks nobody. Offered as a challenge it is begun by `start`, `score` is `+run.won`, `lost` is `run.over && !run.won`; so a challenge takes the goal of the scene away before `start`, not after it.
 - `hud.wanted` and `g.lessons.of(player)` tell whoever plays by himself what is to be done next. `engine/play/bot.ts` is bundled by the tools on its own: it may import types of the engine, but none of its classes and no three.js.
 
+## Cities that live (engine/kit/traffic.ts, traffic/, wanted.ts, garage/board.ts, garage/dents.ts)
+- **Three layers.** Sums: `net.ts` (lanes, crossings, pavements, from `g.roads.streets()`), `flow.ts` (cars), `folk.ts` (people). They are numbers only, know no scene and no entity, and run in Node: `tests/traffic.test.mjs` drives ten minutes of rush hour in seconds. Bodies: `near.ts` gives a hull to what is near a player of any machine. Looks: `fleet.ts`, `crowd.ts`, `signs.ts`, `talk.ts` work in frames and decide nothing.
+- **A crossing is given away, never fought for.** A car sets out over it (`Flow.may`) only when no way that meets its own is taken, when there is room for all of it behind the crossing, and when nobody is on the stripes before it. So whoever is on a crossing waits for no other car there: nothing locks up. Whoever changes this keeps that sentence true.
+- **Whatever is run into or taken wakes** (`Near.wake`): the car leaves the sums and is a `Vehicle` where it was, in its own paint and dirt. Its driver looks after it, drives back into his lane, or gets out. A parked car stays as it is until then.
+- **Whoever drives a real vehicle by computer** (police, `g.bot(p, 'driver')`, a mission in a test) is a car of the sums too: `Chauffeur` puts one in (`Car.led`) and steers the vehicle after it. So he keeps the same rules as all others, and they see him.
+- A city says what it wants (`g._lives`), and the traffic is made once, when all roads of the scene stand (`sceneReady`), or as soon as somebody asks for it. It goes with its city.
+- Cars and people have numbers of their own in every scene (`Flow.numbers`, `Folk.numbers`): many things go by them (`id % 7`), so a counter over several scenes would put machines out of step. `./geco net` finds such things within seconds.
+- New ones appear where no player can see it: behind houses or far off (`GONE`, `FAIR`, `SOON` in traffic.ts). The reckoning takes the players' places and walls, never a camera.
+- `Extras` (`engine/char/extras.ts`) draws crowds from baked moves on the graphics card; each kind of figure is a few draw calls, however many there are. `Fleet` does it for cars with the material of `garage/motor.ts` (`FLEET`): each copy has its paint, dirt, lamps, wheels and springs in rows of its own.
+
 ## Style
 Compact, readable TypeScript in the style of the existing files: 2 spaces, no semicolons, single quotes, short names, comments only where the code cannot say it. No dead code, no TODOs, no placeholder features. Public JSDoc in plain words.
 Do not commit; the integrator commits.

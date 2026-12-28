@@ -39,7 +39,7 @@ export class Walker extends Entity {
   goesOn() { const { of: p } = this; this.pos.set(p.x, p.y, p.z); this.yaw = p.yaw }
   override hurt(amount: number, o: HurtOptions = {}) {
     const { T, of: p } = this, from = o.from as Entity | undefined, at = from?.place ?? this.pos, dx = this.pos.x - at.x, dz = this.pos.z - at.z, d = Math.hypot(dx, dz) || 1, hard = Math.max(o.push ?? 0, amount * 0.25), done = this.maxHp ? super.hurt(amount, o) : 0
-    if (this.maxHp && this.hp <= 0) T.folk.fell(p, dx / d * hard, dz / d * hard); else if (hard > 1.5) T.folk.strike(p, { who: from, x: at.x, y: at.y, z: at.z, vx: dx / d * hard * 1.6, vz: dz / d * hard * 1.6, speed: hard * 1.6, long: 0.4, wide: 0.4 }); T.scare(this.pos, 11, from, p); return done
+    if (this.maxHp && this.hp <= 0) T.folk.fell(p, dx / d * hard, dz / d * hard); else if (hard > 1.5) T.folk.strike(p, { who: from, x: at.x, y: at.y, z: at.z, vx: dx / d * hard * 1.6, vz: dz / d * hard * 1.6, speed: hard * 1.6, long: 0.4, wide: 0.4 }); T.scare(this.pos, 11, from); return done
   }
   /** @internal */ _afterDeath() { /* it lies there until nobody looks (Traffic) */ }
 }
@@ -63,10 +63,10 @@ export class Near {
   /** Before the sums: who stands or drives where they go. */
   before() {
     const { T, eyes } = this, { g, flow } = T; eyes.length = 0; for (const p of g.players) if (p.entity && g.entities.includes(p.entity)) { const v = this.spares[eyes.length] ??= new Vector3(); eyes.push(v.copy(p.entity.parent ? p.entity.place : p.entity.pos)) }
-    this.threats.length = 0; const led = new Set(flow.cars.flatMap((c) => c.led ?? [])); for (const v of g.vehicles) { if (!v.alive || v.flies && v.pos.y > g.groundAt(v.pos.x, v.pos.z) + 3) continue; const s = Math.hypot(v.vel.x, v.vel.z); if (!led.has(v)) flow.block(v, v.pos.x, v.pos.y, v.pos.z, v.half.x, v.vel.x, v.vel.z, v.half.z, v.yaw); if (s > 2.2) this.threats.push({ who: v, x: v.pos.x, y: v.pos.y, z: v.pos.z, vx: v.vel.x, vz: v.vel.z, speed: s, long: v.half.z, wide: v.half.x }) }
+    this.threats.length = 0; const { led } = this; led.clear(); for (const c of flow.cars) if (c.led) led.add(c.led); for (const v of g.vehicles) { if (!v.alive || v.flies && v.pos.y > g.groundAt(v.pos.x, v.pos.z) + 3) continue; const s = Math.hypot(v.vel.x, v.vel.z); if (!led.has(v)) flow.block(v, v.pos.x, v.pos.y, v.pos.z, v.half.x, v.vel.x, v.vel.z, v.half.z, v.yaw); if (s > 2.2) this.threats.push({ who: v, x: v.pos.x, y: v.pos.y, z: v.pos.z, vx: v.vel.x, vz: v.vel.z, speed: s, long: v.half.z, wide: v.half.x }) }
     if (g.clock.tick % 6 === 0) this.seen = g.entities.filter((e) => e.alive && (e.actor || e.body?.kind === 'dynamic' && !(e instanceof Vehicle) && e.body.mass > 25) && !e.parent && this.far(e.pos.x, e.pos.z) < 80 * 80)
     for (const e of this.seen) if (e.alive && !e.parent) flow.block(e, e.pos.x, e.pos.y, e.pos.z, (e as any).radius ?? 0.4, e.vel.x, e.vel.z)
-    T.folk.astray((p, x, y, z, r, vx, vz) => flow.block(p, x, y, z, r, vx, vz))
+    T.folk.astray(this.block)
     T.folk.guests.length = 0; for (const e of this.seen) if (e.actor && e.alive) T.folk.pass(e.pos.x, e.pos.y, e.pos.z, e.vel.x, e.vel.z)
   }
   /** After them: bodies go where the sums say, and whatever has touched something wakes. */
@@ -77,7 +77,7 @@ export class Near {
     for (const [p, w] of this.walkers) { if (p.out || tick && this.far(p.x, p.z) > (PEOPLE + MORE) ** 2) { w.remove(); this.walkers.delete(p) } else w.goesOn() }
     // Whatever drives into a hull wakes it: from the next step on it has weight.
     for (const v of g.vehicles) { if (!v.alive || v._boards) continue; for (const [c, a] of this.autos) { const f = c.frame, dx = a.vel.x - v.vel.x, dz = a.vel.z - v.vel.z, rel = Math.sqrt(dx * dx + dz * dz); if (rel > 0.25 && Math.abs(a.pos.y - v.pos.y) < 2 && touch(v.pos.x, v.pos.z, v.yaw, v.half.z, v.half.x, c.x, c.z, c.yaw, f.len / 2, f.wide / 2, 0.06 + rel * dt * 1.6)) { const l = this.wake(a); l.by = v.player?.entity === v ? v.rider ?? v : v } } }
-    this.graze(); this.run(); for (const l of [...this.loose]) this.mind(l, dt)
+    this.graze(); this.run(); for (let i = this.loose.length - 1; i >= 0; i--) this.mind(this.loose[i], dt)
   }
   private hull(c: Car | Parked) { const { T } = this, kind = T.kinds[c instanceof Car ? c.kind : c.coat.kind], a = new Auto(T.g, c, kind); this.autos.set(c, a); T.offers(a); return a }
   drop(c: Car | Parked) { this.autos.get(c)?.remove(); this.autos.delete(c) }
@@ -87,16 +87,18 @@ export class Near {
       const k = this.close.get(a), f = c.frame, rel = Math.hypot(a.vel.x - v.vel.x, a.vel.z - v.vel.z), on = Math.abs(a.pos.y - v.pos.y) < 2 && touch(v.pos.x, v.pos.z, v.yaw, v.half.z, v.half.x, c.x, c.z, c.yaw, f.len / 2, f.wide / 2, k ? 1.2 : 0.75); if (on && !k && rel > 9 && Math.abs(v.speed) > 8) this.close.set(a, { v, rel }); else if (on && k) k.rel = Math.max(k.rel, rel); else if (!on && k && k.v === v) { this.close.delete(a); const r = (a.pos.x - v.pos.x) * -Math.cos(v.yaw) + (a.pos.z - v.pos.z) * Math.sin(v.yaw); v.emit('nearmiss', { other: a, speed: k.rel, side: r > 0 ? 1 : -1 }) }
     } } for (const a of this.close.keys()) if (!a.alive) this.close.delete(a) // it was no miss
   }
-  private close = new Map<Auto, { v: Vehicle; rel: number }>()
+  private close = new Map<Auto, { v: Vehicle; rel: number }>(); /** Vehicles that are cars of the sums themselves. */ private led = new Set<object>(); private block = (p: object, x: number, y: number, z: number, r: number, vx: number, vz: number) => { this.T.flow.block(p, x, y, z, r, vx, vz) }
   /** Whoever is on foot and is run over: by a car on its lane that could not stop, or by somebody who drives. */
   private run() {
     const { g } = this.T; for (const e of this.seen) {
-      if (!e.actor || !e.alive || e.parent || e.safe > 0 || (this.struck.get(e) ?? -9) > g.time - 1.2) continue; const r = (e as any).radius ?? 0.4; for (const a of [...this.autos.values(), ...g.vehicles]) {
-        const s = Math.hypot(a.vel.x, a.vel.z); if (s < 3.4 || !a.alive || a === e || (a as Vehicle).rider === e || (a as Vehicle)._boards?.who === e || Math.abs(a.pos.y - e.pos.y) > 1.6) continue; const v = a instanceof Vehicle, long = v ? a.half.z : (a as Auto).of.frame.len / 2, wide = v ? a.half.x : (a as Auto).of.frame.wide / 2
-        if (!touch(a.pos.x, a.pos.z, a.yaw, long, wide, e.pos.x, e.pos.z, 0, r, r, s / 60)) continue; const ux = a.vel.x / s, uz = a.vel.z / s, ahead = (e.pos.x - a.pos.x) * ux + (e.pos.z - a.pos.z) * uz; if (ahead < 0) continue; this.struck.set(e, g.time)
-        e.hurt(Math.min(70, Math.round((s - 2) * 4.5)), { from: v ? a.rider ?? a : a, push: Math.min(11, s * 0.8), lift: Math.min(4, 1.2 + s * 0.15), kind: 'crash', weight: clamp(s / 7) }); g.sfx?.('hit_blunt', { at: e, volume: 0.9 }); if (!v) { const c = (a as Auto).car!; c.v *= 0.4; this.T.flow.news.push({ what: 'honk', car: c }) } break
-      }
+      if (!e.actor || !e.alive || e.parent || e.safe > 0 || (this.struck.get(e) ?? -9) > g.time - 1.2) continue; let hit = false
+      for (const a of this.autos.values()) if (hit = this.strikes(a, e, a.of.frame.len / 2, a.of.frame.wide / 2)) { const c = a.car!; c.v *= 0.4; this.T.flow.news.push({ what: 'honk', car: c }); break }
+      if (!hit) for (const v of g.vehicles) if ((v as Entity) !== e && v.rider !== e && v._boards?.who !== e && this.strikes(v, e, v.half.z, v.half.x)) break
     }
+  }
+  private strikes(a: Auto | Vehicle, e: Entity, long: number, wide: number): boolean {
+    const s = Math.hypot(a.vel.x, a.vel.z), r = (e as any).radius ?? 0.4; if (s < 3.4 || !a.alive || Math.abs(a.pos.y - e.pos.y) > 1.6 || !touch(a.pos.x, a.pos.z, a.yaw, long, wide, e.pos.x, e.pos.z, 0, r, r, s / 60) || (e.pos.x - a.pos.x) * a.vel.x + (e.pos.z - a.pos.z) * a.vel.z < 0) return false
+    this.struck.set(e, this.T.g.time); e.hurt(Math.min(70, Math.round((s - 2) * 4.5)), { from: a instanceof Vehicle ? a.rider ?? a : a, push: Math.min(11, s * 0.8), lift: Math.min(4, 1.2 + s * 0.15), kind: 'crash', weight: clamp(s / 7) }); this.T.g.sfx?.('hit_blunt', { at: e, volume: 0.9 }); return true
   }
   /** Is a vehicle so far away, or so well hidden, that nobody sees it go? */
   gone(v: Vehicle) { const d = this.dist(v.pos.x, v.pos.z); return d > 95 || d > 42 && this.T.hidden(v.pos.x, v.pos.y, v.pos.z) }
@@ -113,7 +115,7 @@ export class Near {
   }
   /** What becomes of a car that has left its lane. */
   private mind(l: Loose, dt: number) {
-    const { T } = this, { v } = l; l.t += dt; if (l.state === 'ours' || v._boards) return; if (l.dress && l.state !== 'back') v.halt()
+    const { v } = l; l.t += dt; if (l.state === 'ours' || v._boards) return; if (l.dress && l.state !== 'back') v.halt()
     if (l.state === 'hit') { if (Math.abs(v.speed) > 0.6 || l.t < 1 + (v.id % 5) * 0.25) return; if (l.hard) { this.leaves(l); return } l.state = 'back'; l.t = 0 }
     if (l.state === 'back') { if (this.joins(l, dt)) return; if (l.t > 14 || l.hard) this.leaves(l) }
     // Forgotten when nobody is there any more.
@@ -121,14 +123,14 @@ export class Near {
   }
   /** Its driver gets out: thrown about if it was hard, else with a word for whoever did it. */
   leaves(l: Loose, pulled = false) {
-    const { T } = this, { v } = l, d = l.dress; l.pilot?.leave(); if (l.state !== 'ours') l.state = 'left'; v.halt(); l.t = 0; if (!d) return; l.dress = undefined; T.wheel.delete(v); const s = v.rig.seat.position, side = s.x < 0 ? -1 : 1, at = v.local(side * (v.half.x + 0.55), 0, s.z - (pulled ? 0.5 : 0.1)); T.g.groundAt(at.x, at.z)
+    const { T } = this, { v } = l, d = l.dress; l.pilot?.leave(); if (l.state !== 'ours') l.state = 'left'; v.halt(); l.t = 0; if (!d) return; l.dress = undefined; T.wheel.delete(v); const s = v.rig.seat.position, side = s.x < 0 ? -1 : 1, at = v.local(side * (v.half.x + 0.55), 0, s.z - (pulled ? 0.5 : 0.1))
     const who = T.enter(d, at.x, at.y, at.z, v.yaw + side * Math.PI / 2), by = l.by ?? v; who.by = by; who.data.robbed = true; who.ex = by.place.x; who.ez = by.place.z; if (pulled) { _p.set(Math.cos(v.yaw) * side, 0, -Math.sin(v.yaw) * side); T.folk.throws(who, _p.x * 3.2 - Math.sin(v.yaw) * 1.4, _p.z * 3.2 - Math.cos(v.yaw) * 1.4) } else if (l.hard > 11) T.folk.throws(who, 0, 0); else { T.folk.turn(who, 'angry', 5 + (v.id % 4)); T.folk.news.push({ what: 'call', who, by }) }
     if (!pulled) { const door = doorOf(v); if (door) void v.open(door); v.lights({ hazard: true }) }
   }
   /** Back into its lane, when it was only nudged: he drives there like anybody at a wheel, and the sums take him over where he is. */
   private joins(l: Loose, dt: number): boolean {
     const { T } = this, { v } = l, p = l.pilot ??= new Chauffeur(T.g, v); p.step(dt); const q = p.car; if (!q || q.lane.turn || q.goes || l.t < 0.8 || Math.hypot(q.x - v.pos.x, q.z - v.pos.z) > 0.5 || Math.abs(wrapAngle(q.yaw - v.yaw)) > 0.1) return false
-    p.leave(); const c = new Car(l.coat.kind, l.frame); if (!T.flow.put(c, q.lane, q.s, q.v)) return false; c.side = c.tail = q.side; T.take(c, l.coat, l.dress!); T.wheel.delete(v); v.remove(); return true
+    p.leave(); const c = new Car(l.coat.kind, l.frame); if (!T.flow.put(c, q.lane, q.s, q.v)) return false; c.side = c.tail = q.side; c.data.here = true; T.take(c, l.coat, l.dress!); T.wheel.delete(v); v.remove(); return true
   }
   /** Whoever gets into a car: a parked one, one that waits at a light, or one that is left standing. Its driver is pulled out. */
   async take(e: Auto | Vehicle, who: Entity): Promise<boolean> {

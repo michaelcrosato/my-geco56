@@ -10,7 +10,7 @@ const RED = [1, 0.09, 0.05], AMBER = [1, 0.5, 0.05], GREEN = [0.08, 1, 0.42], DA
 interface Bulb { arm: Arm; /** 0 red, 1 yellow, 2 green; 3 and 4 stop and walk for those on foot. */ is: number; slot: number; on?: boolean }
 const _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _o = new Vector3(), UP = new Vector3(0, 1, 0), _s = new Vector3(1, 1, 1)
 export class Signs {
-  readonly root = new Object3D(); readonly masts: Entity[] = []; private bulbs: Bulb[] = []; private posts: { handle: number }[] = []; private stand?: Stand; private mat = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 })
+  readonly root = new Object3D(); readonly masts: Entity[] = []; private bulbs: Bulb[] = []; private was = -1; private posts: { handle: number }[] = []; private stand?: Stand; private mat = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 })
   constructor(readonly g: Game, readonly net: Net) {
     const arms = net.nodes.flatMap((n) => n.lights ? n.arms.filter((a) => a.ins.length) : []); if (!arms.length) return; this.root.name = 'traffic lights'; g.scene.add(this.root); const { side } = net
     const head = (m: any, x: number, y: number, z: number) => { m.paint('#1c2120', 'paint'); m.box(0.3, 0.92, 0.2, 0.04).at(x, y, z); for (const k of [0.29, 0, -0.29]) m.lathe([[0.115, 0], [0.13, 0.14]], { sides: 10 }).turn(Math.PI / 2, 0, 0).at(x, y + k, z + 0.1) }
@@ -27,7 +27,7 @@ export class Signs {
     const { ColliderDesc } = g.physics.R; for (const e of this.masts) this.posts.push(g.physics.addWorld(ColliderDesc.cylinder(1.6, 0.11).setTranslation(e.pos.x, e.pos.y + 1.6, e.pos.z), true))
   }
   frame(time: number) {
-    const C = this.stand?.copies; if (!C) return; const blink = time * 2.2 % 1 < 0.5
+    const C = this.stand?.copies; if (!C || Math.abs(time - this.was) < 0.09) return; this.was = time; const blink = time * 2.2 % 1 < 0.5
     for (const b of this.bulbs) {
       const s = Net.sign(b.arm, time), long = (b.arm.half * 2) / 1.3, on = b.is === 0 ? s.is === 'red' : b.is === 1 ? s.is === 'yellow' : b.is === 2 ? s.is === 'green' : b.is === 4 ? s.is === 'red' && (s.left > long + 0.5 || s.left > 1.2 && blink) : s.is !== 'red' || s.left <= 1.2 || s.left <= long + 0.5 && !blink; if (on === b.on) continue
       b.on = on; const c = b.is === 0 || b.is === 3 ? RED : b.is === 1 ? AMBER : GREEN, d = on ? c : DARK; C.color(b.slot, d[0], d[1], d[2]); C.put(b.slot, 24, on ? 5 : 0)

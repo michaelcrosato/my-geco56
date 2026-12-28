@@ -12,7 +12,7 @@ export const doorOf = (v: Vehicle) => { const l = v.rig.motor?.names ?? []; retu
 type Part = 'come' | 'open' | 'pull' | 'sit' | 'rise'
 const _p = new Vector3()
 export class Boarding {
-  private part: Part; private t = 0; private from = new Vector3(); private yaw = 0; readonly done: Promise<boolean>; private ends!: (ok: boolean) => void; private pulled = false; private hp: number; over = false
+  private part: Part; private t = 0; private from = new Vector3(); readonly done: Promise<boolean>; private ends!: (ok: boolean) => void; private pulled = false; private hp: number; over = false
   /** out: he gets out. pull: somebody else sits there; called when he is dragged out. */
   constructor(readonly v: Vehicle, readonly who: Entity, readonly out: boolean, readonly pull?: () => void) {
     this.done = new Promise((r) => { this.ends = r }); this.hp = who.hp; const x = who as any; this.part = out ? 'rise' : 'come'
@@ -26,7 +26,7 @@ export class Boarding {
   private spot(out = _p) { const s = this.v.rig.seat.position, k = this.v.scale.x; return out.copy(this.v.local(this.side * (this.v.half.x / k + 0.42), 0, s.z - 0.1)) }
   private play(move: string, speed = 1, loop = false) { guard('vehicle rider', () => this.x.play?.(move, { speed, loop, fade: 0.12 })) }
   private begin() {
-    this.t = 0; this.from.copy(this.who.pos); this.yaw = this.who.yaw
+    this.t = 0; this.from.copy(this.who.pos)
     if (this.part === 'come') this.play('run', 1, true); else if (this.part === 'open') { this.play('open_door', 1.5); this.door(true) } else if (this.part === 'pull') this.play('throw', 1.1); else if (this.part === 'sit') this.play('sit', 1.7); else this.play('stand_up', 1.7)
   }
   private next(p: Part) { this.part = p; this.begin() }

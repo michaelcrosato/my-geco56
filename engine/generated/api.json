@@ -18814,7 +18814,7 @@
     },
     {
      "name": "scare",
-     "sig": "scare(place: Place, r?: number, by?: Entity, but?: Person): this",
+     "sig": "scare(place: Place, r?: number, by?: Entity): this",
      "doc": "Frightens people within r metres of a place: they run, and whoever is a little farther away looks. Shots and explosions do it by themselves."
     }
    ]
