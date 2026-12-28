@@ -10,7 +10,7 @@ import type { Effort, LimbName } from './move'
 import { rubOf } from './trail'
 
 /** How loud he is, by what it takes. */
-const LOUD: Record<Effort | 'gasp', number> = { hup: 0.55, hah: 0.8, yah: 1, uff: 0.9, gasp: 0.6 }
+const LOUD: Record<Effort | 'gasp', number> = { hup: 0.5, hah: 0.7, yah: 0.85, uff: 0.8, gasp: 0.5 }
 /** How tall whoever was recorded is taken to be, in metres. */
 const GROWN = 1.78
 /** m/s at which a fall is first heard, at which it is as loud as it gets, and at which it takes his breath away. */

@@ -307,8 +307,9 @@ export class Behind {
     for (const step of [1, -1]) for (let i = at + (step < 0 ? step : 0), least = Infinity; i >= 0 && i < N; i += step) {
       const f = far(i), u = RISE[i]; if (f > 0) { const q = this.value(f, way, Math.min(STEEP, base + u), u, 0) + (u === this.up ? 0.04 : 0) - (least < 0.8 * Math.min(f, far(at)) ? 0.2 : 0); if (q > best) { best = q; to = i } } if (i !== at) least = Math.min(least, f)
     }
-    // Whoever leaps to and fro between two walls is seen from above until he is through: from behind, each of them would push it at him.
-    if ((this.on === 'air' || this.on === 'hold') && RISE[to] < this.up) { let k = N - 1; while (k > to && RISE[k] > this.up + 0.02) k--; if (far(k) > 1.6) { best = this.value(far(k), way, Math.min(STEEP, base + RISE[k]), RISE[k], 0); to = k } }
+    // Whoever leaps to and fro between two walls is seen from above until he is through: from behind, each of them would push it at him. And where he runs into something no height is worth much in a moment: it does not come down for that.
+    const flies = this.on === 'air' || this.on === 'hold'
+    if ((flies || best < 0.1) && RISE[to] < this.up) { let k = N - 1; while (k > to && RISE[k] > this.up + 0.02) k--; if (flies && far(k) > 1.6 || far(k) > far(to) - 0.3) { best = this.value(far(k), way, Math.min(STEEP, base + RISE[k]), RISE[k], 0); to = k } }
     this.up = RISE[to]; this.worth = best; this.clears = far(to) > 0.8 * this.dist && this.open_(this.rig.three.position, _a.copy(from).addScaledVector(this.towards(way, Math.min(STEEP, base + RISE[to])), this.dist))
   }
   /** Tries one more place beside him. Where it is much better there than here it turns to it. */

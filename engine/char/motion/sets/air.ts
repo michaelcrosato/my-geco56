@@ -36,7 +36,7 @@ export const air: MoveSet = {
         if (b.flows && b.jumps > 0 && b.pad.waits('jump')) { b.pad.eat('jump'); return 'air_jump' }
         v.set(0, 1.2, 0); m.free = 0.03; b.shift(); return
       }
-      v.x = v.z = 0; v.y = -30; m.free = 0; b.shift(); if (b.t > 3 || m.grounded) return b.flows && m.grounded ? 'land_hard' : ''
+      v.x = v.z = 0; v.y = -30; m.free = 0; b.shift(); if (b.t > 3 || m.grounded || m.edge.y > 0 /* he slips off it */) return b.flows && m.grounded ? 'land_hard' : ''
     },
     end: (b: Body) => {
       const { e, m } = b, g = e.g; if (!m.grounded || !b.moved) return; const r = 2.6 * Math.max(1, b.h / 1.6), harm = b.n.harm, on = m.ground; if (!b.flows) e.rooted = Math.max(e.rooted, 0.16); b.tell('land', 30); on?.emit('pounded', e); 

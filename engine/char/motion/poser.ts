@@ -220,7 +220,8 @@ export class Poser implements Look {
     this.afterSlide = q.body.name === 'hill_slide' ? SLIDE_OUT :
       join.fresh || !moving && q.body.name !== 'jump' && q.body.name !== 'fall' ? 0 : Math.max(0, this.afterSlide - dt)
     const close = readiness(q)
-    this.preparing = q.on !== 'air' || join.fresh || begins(before, now) ? close :
+    // Whoever has just been thrown up again from a landing is done with it: his legs do not reach for where the next one ends, which may be high above him.
+    this.preparing = q.on !== 'air' || join.fresh || begins(before, now) || q.vel.y > 1 ? close :
       clamp(close, this.preparing - 7 * dt, this.preparing + 13 * dt)
     // Short legs close up and set out again more often per metre.
     // Advance only on a new picture. A request for a bone inside a
@@ -244,6 +245,8 @@ export class Poser implements Look {
         const s = this.top[r], l = this.last[r]
         // Let the whole body uncurl together when a second jump interrupts the tuck.
         const jump = l.owner === 'pound' && (s.owner === 'air_jump' || s.owner === 'pound_jump')
+        // Whoever leaps in the middle of a roll has his legs over his head: they have a long way to go under him.
+        const uncurls = (q.on === 'air' || s.owner === 'dash') && (l.owner === 'roll' || l.owner === 'land_roll' || l.owner === 'roll_on')
         // Short legs can make an ordinary catch look like a very slow rise.
         // Let the hips catch up to the hands. Give a change of stroke one clock
         // for the whole body, so the shoulders do not turn before the wrists.
@@ -253,7 +256,7 @@ export class Poser implements Look {
           reversed && s.kind === GOES ? 0.21 : this.ease(s, now, r)
         // Out of an overhead stretch the hands have to come down before the shoulders meet the floor.
         const catchRoll = wake && this.rising && s === this.top[0] && (r === 2 || r === 3)
-        join.cut(ONE[r], p, was, dt, catchRoll ? 0.1 : s.comes || l.goes || wake || seconds)
+        join.cut(ONE[r], p, was, dt, catchRoll ? 0.1 : uncurls ? 0.27 : s.comes || l.goes || wake || seconds)
       }
     }
     for (let r = 0; r < 5; r++) this.keep(r)
