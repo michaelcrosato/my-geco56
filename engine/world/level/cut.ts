@@ -41,7 +41,7 @@ export class Cutaway {
     if (who.length && !rooms.size && this.key) for (const r of this.key.split('|')[1].split(',')) if (r) rooms.add(+r)
     const key = `${storey}|${[...rooms].sort().join()}`; if (key !== this.key || Math.abs(Math.sin((yaw - this.yaw) / 2)) > 0.05 || Math.abs(pitch - this.pitch) > 0.12) { const first = fresh || !this.key || storey !== this.storey; this.key = key; this.yaw = yaw; this.pitch = pitch; this.storey = storey; this.plan(rooms, first) }
     if (this.t < 1) this.t = Math.min(1, this.t + dt * 3.2); const k = this.t * this.t * (3 - 2 * this.t)
-    U.cut.value.set(1, k, l.origin.y + storey * l.shell.rise, this.high); U.cutTop.value.set(this.fill.r, this.fill.g, this.fill.b, storey < l.shell.lattices.length - 1 ? l.shell.rise - 0.02 : 1e6)
+    U.cut.value.set(l.front ? 2 : 1, k, l.origin.y + storey * l.shell.rise, this.high); U.cutTop.value.set(this.fill.r, this.fill.g, this.fill.b, storey < l.shell.lattices.length - 1 ? l.shell.rise - 0.02 : 1e6)
   }
   private plan(rooms: Set<number>, first: boolean) {
     const { nx, ny, k, from, to, l } = this, plan = this.plans[this.storey], tall = this.tall[this.storey], n = nx * ny, all = !rooms.size, R = l.rooms, live = (r: number) => all || rooms.has(R[r]?.main.id ?? -1)
@@ -62,6 +62,8 @@ export class Cutaway {
       for (const s of [1, -1]) for (let d = 1; d <= wall * k && !floor; d += 0.9) { const x = Math.round(i + dz * d * s), z = Math.round(j - dx * d * s); if (x < 0 || z < 0 || x >= nx || z >= ny) break; const v = plan[z * nx + x]; if (v >= 0) floor = true; else if (v === -1 && cut[z * nx + x] === low) by = true }
       if (by && !floor) posts.push(q)
     } for (const q of posts) cut[q] = low
+    // A house with a face of its own has boards or stones at every corner: they go with either wall.
+    if (l.front) { const far = Math.ceil((l.shell.skin.thick + 0.1) * k), corners: number[] = []; for (let j = far; j < ny - far; j++) for (let i = far; i < nx - far; i++) { const q = j * nx + i; if (plan[q] !== -1 || cut[q] === low) continue; let floor = false, by = false; for (const s of [1, -1, nx, -nx]) for (let d = 1; d <= far && !floor; d++) { const v = q + s * d; if (plan[v] >= 0) floor = true; else if (plan[v] === -1 && cut[v] === low) by = true } if (by && !floor) corners.push(q) } for (const q of corners) cut[q] = low }
     // A little beyond the wall itself: mouldings, frames, lamps and pictures go with it. Furniture stays whole.
     const K = l.skin, w = Math.max(1, Math.ceil((K.panels || K.pieces || l.style.rock ? 0.62 : Math.max(K.door.frame?.out ?? 0, ...K.moldings.flatMap((m) => m.pts.map((p) => p[0]))) + 0.14) * k)), wide = grow(grow(cut, nx, ny, w, 1), nx, ny, w, nx); for (let q = 0; q < n; q++) { if (tall[q] === 2) wide[q] = Math.min(wide[q], stump) }
     const thin = Math.max(1, Math.round((K.panels || K.pieces ? 0.35 : 0.15) * k)), face = grow(grow(cut, nx, ny, thin, 1), nx, ny, thin, nx), near = grow(grow(cut, nx, ny, Math.round(0.95 * k), 1), nx, ny, Math.round(0.95 * k), nx); for (let q = 0; q < n; q++) if (tall[q] === 3 && near[q] < 255) wide[q] = low; else if (tall[q] === 4 && near[q] < 255) wide[q] = Math.min(wide[q], hung); else if (tall[q] === 1 && face[q] === 255) wide[q] = 255

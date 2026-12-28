@@ -10193,6 +10193,11 @@
      "doc": ""
     },
     {
+     "name": "entrance",
+     "sig": "entrance: Vector3",
+     "doc": "A place outside, two steps before the main door, looking away from which one looks at the house. Without a face to the land: the middle of the largest room."
+    },
+    {
      "name": "find",
      "sig": "find(letter: string): Vector3[]",
      "doc": "Every place with this letter in the map."
@@ -15703,6 +15708,11 @@
      "name": "outer",
      "sig": "outer: number",
      "doc": "Half the width of the cone, and of the part that is fully lit, in radians."
+    },
+    {
+     "name": "pane",
+     "sig": "pane: { min: Vector3; max: Vector3; deep: number }",
+     "doc": "The window that its light comes out of, and how far that is before it."
     },
     {
      "name": "power",
@@ -29436,6 +29446,11 @@
      "optional": true,
      "doc": "Set false for no roof: courtyards and ruins under the sky. From above, ceilings are never drawn."
     },
+    "outside": {
+     "type": "boolean | OutsideOptions",
+     "optional": true,
+     "doc": "Its face to the land: { walls: 'brick', roof: 'thatch', color: '#c9b08a' }. By itself every style has one that suits it wherever it stands on a g.world or a g.plane; false for bare walls."
+    },
     "cut": {
      "type": "boolean",
      "optional": true,
@@ -30815,6 +30830,91 @@
      "type": "[number, number]",
      "optional": true,
      "doc": "Metres: [width, depth], for a rectangle instead of a circle."
+    }
+   }
+  },
+  "OutsideOptions": {
+   "doc": "",
+   "props": {
+    "walls": {
+     "type": "WallName",
+     "optional": true,
+     "doc": "What the walls are made of."
+    },
+    "roof": {
+     "type": "RoofName",
+     "optional": true,
+     "doc": "What covers it; 'flat' has a parapet, 'battlements' are for castles."
+    },
+    "shape": {
+     "type": "ShapeName",
+     "optional": true,
+     "doc": "Shape of the roof: 'gables', 'hips' on all sides, 'half' for hips over low gables, 'mansard' with a steep foot, 'barn', a round 'vault', 'saw' for factories, or 'flat'."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the walls."
+    },
+    "top": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the roof."
+    },
+    "trim": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of window frames, posts and the edges of the roof."
+    },
+    "door": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the doors and shutters."
+    },
+    "chimneys": {
+     "type": "number",
+     "optional": true,
+     "doc": "Chimneys: how many. A hearth inside always has one, and it smokes while the fire burns."
+    },
+    "dormers": {
+     "type": "number",
+     "optional": true,
+     "doc": "Small windows that stand in the roof: how many at most."
+    },
+    "towers": {
+     "type": "number",
+     "optional": true,
+     "doc": "Round towers at the corners: how many."
+    },
+    "shutters": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Shutters beside the windows."
+    },
+    "bars": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Bars before the windows."
+    },
+    "porch": {
+     "type": "PorchName",
+     "optional": true,
+     "doc": "What stands before the main door: 'porch', 'hood', a 'portico' of columns, or 'none'."
+    },
+    "sign": {
+     "type": "string",
+     "optional": true,
+     "doc": "Words over the main door: 'The Gilded Goose'."
+    },
+    "green": {
+     "type": "number",
+     "optional": true,
+     "doc": "Bushes at the foot of its walls and a trodden way to its door, on a g.world: 0 none of it, 1 overgrown."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Same seed, same face. Default the level's."
     }
    }
   },
@@ -34438,7 +34538,7 @@
      "doc": "How worn 'hull' looks, 0 fresh from the yard to 1. Default 0.5."
     },
     "shape": {
-     "type": "'none' | 'box' | 'ball' | 'cylinder' | 'hull' | 'mesh'",
+     "type": "'none' | 'box' | 'hull' | 'ball' | 'cylinder' | 'mesh'",
      "optional": true,
      "doc": "How it is solid when placed: 'box', 'hull', 'mesh', 'cylinder' or 'none'. Default 'hull'."
     }
@@ -39556,7 +39656,7 @@
    "doc": ""
   },
   "BodyShape": {
-   "is": "'auto' | 'none' | 'box' | 'cone' | 'ball' | 'capsule' | 'cylinder' | 'hull' | 'mesh'",
+   "is": "'auto' | 'none' | 'box' | 'hull' | 'cone' | 'ball' | 'capsule' | 'cylinder' | 'mesh'",
    "doc": ""
   },
   "BossAttack": {
@@ -39644,7 +39744,7 @@
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
-   "is": "'scifi' | 'wood' | 'glass' | 'stone' | 'manor' | 'office' | 'wall' | 'planks' | 'panel' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
+   "is": "'scifi' | 'wood' | 'glass' | 'stone' | 'planks' | 'manor' | 'office' | 'wall' | 'panel' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
    "doc": ""
   },
   "DreadKind": {
@@ -39812,7 +39912,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'manor' | 'crypt' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'office' | 'warehouse' | 'school' | 'hospital' | 'blocks' | 'platformer' | 'toy'",
+   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'blocks' | 'asylum' | 'bunker' | 'outpost' | 'plant' | 'manor' | 'crypt' | 'temple' | 'sewer' | 'mine' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer' | 'toy'",
    "doc": ""
   },
   "LimbName": {
@@ -39911,6 +40011,10 @@
    "is": "[number, number, number] | [number, number] | { x: number; y: number; z: number } | { pos: Vector3 }",
    "doc": "A place: [x, y, z], [x, z] (on the ground), a Vector3, or anything with a pos."
   },
+  "PorchName": {
+   "is": "'none' | 'porch' | 'hood' | 'portico'",
+   "doc": ""
+  },
   "PowerKind": {
    "is": "'auto' | 'shield' | 'double' | 'steal'",
    "doc": ""
@@ -39931,6 +40035,10 @@
    "is": "'ring' | 'road' | 'fall'",
    "doc": ""
   },
+  "RoofName": {
+   "is": "'clay' | 'metal' | 'iron' | 'tiles' | 'slate' | 'shingles' | 'thatch' | 'copper' | 'turf' | 'flat' | 'battlements'",
+   "doc": ""
+  },
   "RoomKind": {
    "is": "'auto' | 'none' | 'room' | 'hall' | 'cathedral' | 'cave' | 'outdoor' | 'tunnel'",
    "doc": ""
@@ -39949,6 +40057,10 @@
   },
   "Season": {
    "is": "'spring' | 'summer' | 'autumn' | 'winter'",
+   "doc": ""
+  },
+  "ShapeName": {
+   "is": "'saw' | 'flat' | 'gables' | 'hips' | 'half' | 'mansard' | 'barn' | 'vault'",
    "doc": ""
   },
   "Side": {
@@ -40066,6 +40178,10 @@
   "VoiceName": {
    "is": "'heart' | 'sarah' | 'sky' | 'bella' | 'aoede' | 'nova' | 'kore' | 'nicole' | 'emma' | 'isabella' | 'michael' | 'puck' | 'fenrir' | 'echo' | 'onyx' | 'santa' | 'george' | 'fable' | 'daniel' | 'lewis'",
    "doc": "Recorded voices, by first name."
+  },
+  "WallName": {
+   "is": "'stone' | 'plaster' | 'boards' | 'planks' | 'logs' | 'timber' | 'brick' | 'blocks' | 'sandstone' | 'concrete' | 'iron' | 'panels' | 'hull'",
+   "doc": ""
   },
   "WaterKind": {
    "is": "'river' | 'slime' | 'lava' | 'ice' | 'lake' | 'ocean' | 'swamp' | 'toxic'",
