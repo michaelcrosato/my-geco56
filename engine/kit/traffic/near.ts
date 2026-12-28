@@ -77,10 +77,17 @@ export class Near {
     for (const [p, w] of this.walkers) { if (p.out || tick && this.far(p.x, p.z) > (PEOPLE + MORE) ** 2) { w.remove(); this.walkers.delete(p) } else w.goesOn() }
     // Whatever drives into a hull wakes it: from the next step on it has weight.
     for (const v of g.vehicles) { if (!v.alive || v._boards) continue; for (const [c, a] of this.autos) { const f = c.frame, dx = a.vel.x - v.vel.x, dz = a.vel.z - v.vel.z, rel = Math.sqrt(dx * dx + dz * dz); if (rel > 0.25 && Math.abs(a.pos.y - v.pos.y) < 2 && touch(v.pos.x, v.pos.z, v.yaw, v.half.z, v.half.x, c.x, c.z, c.yaw, f.len / 2, f.wide / 2, 0.06 + rel * dt * 1.6)) { const l = this.wake(a); l.by = v.player?.entity === v ? v.rider ?? v : v } } }
-    this.run(); for (const l of [...this.loose]) this.mind(l, dt)
+    this.graze(); this.run(); for (const l of [...this.loose]) this.mind(l, dt)
   }
   private hull(c: Car | Parked) { const { T } = this, kind = T.kinds[c instanceof Car ? c.kind : c.coat.kind], a = new Auto(T.g, c, kind); this.autos.set(c, a); T.offers(a); return a }
   drop(c: Car | Parked) { this.autos.get(c)?.remove(); this.autos.delete(c) }
+  /** Past another car within a hand's breadth, and fast: v.on('nearmiss', ({ other, speed, side }) => …). */
+  private graze() {
+    for (const v of this.T.g.vehicles) { if (!v.player || !v.alive) continue; for (const [c, a] of this.autos) {
+      const k = this.close.get(a), f = c.frame, rel = Math.hypot(a.vel.x - v.vel.x, a.vel.z - v.vel.z), on = Math.abs(a.pos.y - v.pos.y) < 2 && touch(v.pos.x, v.pos.z, v.yaw, v.half.z, v.half.x, c.x, c.z, c.yaw, f.len / 2, f.wide / 2, k ? 1.2 : 0.75); if (on && !k && rel > 9 && Math.abs(v.speed) > 8) this.close.set(a, { v, rel }); else if (on && k) k.rel = Math.max(k.rel, rel); else if (!on && k && k.v === v) { this.close.delete(a); const r = (a.pos.x - v.pos.x) * -Math.cos(v.yaw) + (a.pos.z - v.pos.z) * Math.sin(v.yaw); v.emit('nearmiss', { other: a, speed: k.rel, side: r > 0 ? 1 : -1 }) }
+    } } for (const a of this.close.keys()) if (!a.alive) this.close.delete(a) // it was no miss
+  }
+  private close = new Map<Auto, { v: Vehicle; rel: number }>()
   /** Whoever is on foot and is run over: by a car on its lane that could not stop, or by somebody who drives. */
   private run() {
     const { g } = this.T; for (const e of this.seen) {

@@ -25,10 +25,10 @@ export const dressFor = (figures: Figure[], kind: number, rng: Rng): Dress => { 
 /** How an umbrella is held. */ const HOLDS = 'idle_torch', BROLLY: Tint[] = ['#1b1d22', '#1b1d22', '#23304a', '#7c1f24', '#3b4a3c', '#c9a227', '#8d3f6a', '#2f6f74']
 /** The moves for each mood; for the first ones the walk of the figure stands in. */
 const MOVES: Record<Exclude<Mood, 'walk'>, string[]> = { wait: ['idle', 'idle_look', 'idle_calm'], window: ['idle_look', 'think'], phone: ['phone'], chat: ['talk', 'idle_calm', 'nod', 'talk'], stare: ['idle_alert', 'point'], leap: ['dodge'], down: ['knockdown', 'fall_side'], rise: ['get_up'], angry: ['insult', 'angry'], cower: ['scared'], dead: ['die', 'fall_heap'] }
-export const ALL_MOVES = [...new Set([...Object.values(MOVES).flat(), ...FIGURES.flatMap((f) => [...f.walk, f.run]), 'walk', 'walk_phone', 'sprint', 'drive', 'idle', HOLDS])]
+export const ALL_MOVES = [...new Set([...Object.values(MOVES).flat(), ...FIGURES.flatMap((f) => [...f.walk, f.run]), 'walk', 'walk_phone', 'sprint', 'drive', 'sit_idle', 'idle', HOLDS])]
 
 /** Somebody at a wheel: where the car is, and where in it the seat is. */
-export interface Seat { key: object; dress: Dress; x: number; y: number; z: number; yaw: number; steer: number; at: [number, number, number] }
+export interface Seat { key: object; dress: Dress; x: number; y: number; z: number; yaw: number; steer: number; at: [number, number, number]; /** He only rides along. */ rides?: boolean }
 interface Seen { who: Person; dress: Dress; body?: Extra; mood?: Mood; walks: string; /** Its umbrella, how far it is open, and where the hand is. */ roof?: number; open: number; hand?: [number, number, number] }
 export class Crowd {
   readonly extras: Extras; private seen = new Map<Person, Seen>(); private drivers = new Map<object, { body: Extra; hips: [number, number, number]; there: number }>(); private turn = 0
@@ -61,8 +61,8 @@ export class Crowd {
     }
     // Whoever sits at a wheel.
     this.turn++; for (const o of seats) {
-      let d = this.drivers.get(o.key); if (!d) { const w = o.dress, body = x.add(w.kind, w); if (!body) continue; x.play(body, 'drive', 0.01); body.scale = w.scale * 0.97; this.drivers.set(o.key, d = { body, hips: x.hips(w.kind, 'drive'), there: 0 }) } d.there = this.turn
-      const b = d.body, S = b.scale, sx = o.at[0] - d.hips[0] * S, sz = o.at[2] - d.hips[2] * S, c = Math.cos(o.yaw), n = Math.sin(o.yaw); b.x = o.x + c * sx + n * sz; b.y = o.y + o.at[1] - d.hips[1] * S; b.z = o.z - n * sx + c * sz; b.yaw = o.yaw; b.look = damp(b.look, clamp(o.steer * 1.4, -0.7, 0.7), 5, dt)
+      let d = this.drivers.get(o.key); if (!d) { const w = o.dress, body = x.add(w.kind, w); if (!body) continue; const move = o.rides ? 'sit_idle' : 'drive'; x.play(body, move, 0.01); body.scale = w.scale * 0.97; this.drivers.set(o.key, d = { body, hips: x.hips(w.kind, move), there: 0 }) } d.there = this.turn
+      const b = d.body, S = b.scale, sx = o.at[0] - d.hips[0] * S, sz = o.at[2] - d.hips[2] * S, c = Math.cos(o.yaw), n = Math.sin(o.yaw); b.x = o.x + c * sx + n * sz; b.y = o.y + o.at[1] - d.hips[1] * S; b.z = o.z - n * sx + c * sz; b.yaw = o.yaw; b.look = damp(b.look, o.rides ? Math.sin(this.turn * 0.011 + o.dress.style * 9) * 0.7 : clamp(o.steer * 1.4, -0.7, 0.7), 5, dt)
     } for (const [key, d] of this.drivers) if (d.there !== this.turn) { x.remove(d.body); this.drivers.delete(key) }
     x.frame(dt)
   }

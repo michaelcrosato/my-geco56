@@ -203,7 +203,7 @@ export class Autopilot {
   }
   /** Cars and boats: steers with the wheel. */
   private driving(e: any, to: Place): boolean {
-    if (typeof e.drive !== 'function') return false; if (e._press) {
+    if (typeof e.drive !== 'function') return false; if (this.g._drives?.(this, e, toVec(to, new Vector3(), () => e.pos.y))) return true; if (e._press) {
       const at = toVec(to, new Vector3(), () => e.pos.y), d = e.dist(at, !!e.flies), v = Math.hypot(e.vel.x, e.vel.z), W = this.wheel; let gas = d < 12 && v > Math.max(4, d) ? 0 : 1
       // Nobody knows its rules, so nobody knows how it turns: back a little where it can, then past what is in the way, the next time on the other side.
       W.still = v < 0.7 && W.back <= 0 && !e.flies && !e.held ? W.still + 1 / 60 : 0; if (W.still > 1) { W.still = 0; W.back = 2.4; W.side = -W.side } else W.back -= 1 / 60
@@ -277,6 +277,7 @@ const BOTS: Partial<Record<BotKind, Think>> & Pick<Record<BotKind, Think>, 'figh
 /** @internal A kit brings a kind of its own. */
 export const teach = (kind: BotKind, think: Think) => { BOTS[kind] = think }
 declare module '../game' {
+  interface Game { /** @internal where there is traffic, whoever drives by computer takes part in it */ _drives?(a: Autopilot, e: Entity, to?: Vector3): boolean }
   interface Game {
     /** Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer, driver (through the streets of a city); or your own function, which calls p.input.set({ … }). */
     bot(player: Player, how: BotKind | ((p: Player, pilot: Autopilot, dt: number) => void), o?: BotOptions): Autopilot

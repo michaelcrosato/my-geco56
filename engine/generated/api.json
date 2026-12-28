@@ -18794,8 +18794,8 @@
     },
     {
      "name": "nearest",
-     "sig": "nearest(place: Place, role?: Kind['role']): Car",
-     "doc": "The nearest car on the road, or one of a kind: 'taxi', 'bus', 'police'."
+     "sig": "nearest(place: Place, what?: string): Car | Parked",
+     "doc": "The nearest car, also one at the kerb: any, or one of a kind: 'taxi', 'bus', 'police', 'real_pickup', 'real_van'. For g.guide(() => city.traffic.nearest(hero, 'real_van'))."
     },
     {
      "name": "o",
@@ -40707,6 +40707,10 @@
   "buildVehicle": {
    "sig": "buildVehicle(g: Game, o: VehicleModelOptions): Object3D",
    "doc": "Builds a vehicle. Its moving parts are in userData.rig."
+  },
+  "cityControls": {
+   "sig": "cityControls: (more?: Record<string, any>) => Record<string, any>",
+   "doc": "On foot and at the wheel, for games in a city: game({ controls: cityControls({ attack: true }) }). Look, jump, sprint, interact; gas, brake, handbrake, horn, a look back."
   },
   "clamp": {
    "sig": "clamp: (v: number, lo?: number, hi?: number) => number",

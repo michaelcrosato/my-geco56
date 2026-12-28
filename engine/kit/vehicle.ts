@@ -771,7 +771,7 @@ export function rigOf(model: Object3D, kind: VehicleKind): VehicleRig {
   return { chassis, wheels, size, ride: 0, seat, pose: kind === 'bike' ? 'ride' : 'drive', mid: kind === 'ship' || kind === 'plane' || kind === 'heli' ? mid.clone() : undefined, exhausts: [new Vector3(size.x * 0.2, size.y * 0.25, box.min.z)], flames: [], rotors: [], squash: true, barrelZ: 0 }
 }
 
-export { flightControls, vehicleControls } from '../input/sets'
+export { cityControls, flightControls, vehicleControls } from '../input/sets'
 
 declare module '../game' {
   interface Game {
