@@ -20,7 +20,10 @@ function headUnder(b: Body): any {
     return o
   }
 }
-const overHead = (b: Body) => { if (b.vel.y >= -1) return 'he does not fall'; b.found = headUnder(b); return b.found ? undefined : 'nobody is under his feet' }
+/** For whom and when it was looked for last: two moves ask one after the other. */ const sought = { by: undefined as Body | undefined, tick: -1, is: undefined as Entity | undefined }
+function overHead(b: Body): string | undefined {
+  if (b.vel.y >= -1) return 'he does not fall'; const { tick } = b.e.g.clock; if (!b.flows || sought.by !== b || sought.tick !== tick) { sought.by = b; sought.tick = tick; sought.is = headUnder(b) } b.found = sought.is; return b.found ? undefined : 'nobody is under his feet'
+}
 /** Whoever is on his way at a run and nearly down means the ground when he crouches: a slide there, or the next long leap. The faster he is, the sooner; out of a long leap nobody means to crash so late. That press waits for the ground. Without the stick he does mean to crash. */
 function meansGround(b: Body): boolean {
   if (!b.flows || b.pad.willing || b.vel.y >= 0 || b.speed < 0.7 * b.run || b.pad.push < 0.3 || Math.abs(b.pad.turn) > 1.2) return false; const [run, sprint, long] = HELP.slides
