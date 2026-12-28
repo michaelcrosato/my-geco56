@@ -31,7 +31,7 @@ interface Banks { open: Float32Array; whole: Float32Array[]; along: Float32Array
 export class Tile {
   /** Height of the water over its level, now and one moment ago; how fast it rises; how much foam lies on it. */ e = cells(); was = cells(); v = cells(); foam = cells(); froth = cells()
   /** What presses it down now, and how deep whatever floats there lies in it, now and a moment ago. Only where something does. */ press?: Float32Array; sunk?: Float32Array; sank?: Float32Array; pressed = false; bore = false
-  readonly H = nets(); readonly A = nets(); banks?: Banks; readonly near: (Tile | undefined)[] = []; /** Moments for which nothing has moved. */ still = 0; /** Its number among all, for whoever draws it. */ turn = 0
+  readonly H = nets(); readonly A = nets(); banks?: Banks; readonly near: (Tile | undefined)[] = []; /** Moments for which nothing has moved. */ still = 0; /** Metres per second by which all of it must rise yet: see turn(). */ owes = 0; /** Its number among all, for whoever draws it. */ turn = 0
   constructor(public x: number, public z: number) {}
 }
 const keyOf = (x: number, z: number) => (x + 32768) * 65536 + (z + 32768)
@@ -43,7 +43,7 @@ export class Waves {
   /** The tile there, woken if it slept. */
   wake(x: number, z: number): Tile | undefined {
     const key = keyOf(x, z), old = this.at.get(key); if (old) return old; if (this.tiles.length >= this.most || !this.may(x, z)) return
-    const t = this.spare.pop() ?? new Tile(x, z); t.x = x; t.z = z; for (const f of [t.e, t.was, t.v, t.foam, t.froth]) f.fill(0); t.pressed = t.bore = false; t.still = 0; t.banks = undefined; this.at.set(key, t); this.tiles.push(t)
+    const t = this.spare.pop() ?? new Tile(x, z); t.x = x; t.z = z; for (const f of [t.e, t.was, t.v, t.foam, t.froth]) f.fill(0); t.pressed = t.bore = false; t.still = t.owes = 0; t.banks = undefined; this.at.set(key, t); this.tiles.push(t)
     for (let k = 0; k < 8; k++) { const o = t.near[k] = this.at.get(keyOf(x + ROUND[k][0], z + ROUND[k][1])); if (o) o.near[7 - k] = t } this.look(t); return t
   }
   /** Looks again where a tile is open. A tide that has come up by a hand's breadth is no news. */
@@ -161,15 +161,15 @@ function up(t: Tile, l: number) {
 }
 /** The step itself. Gives how much the water still moves. */
 function turn(t: Tile): number {
-  const { e, was, v, foam, froth } = t, A = t.A[0], w = WIDE[0], P = t.pressed ? t.press : undefined; let most = 0
+  const { e, was, v, foam, froth } = t, A = t.A[0], w = WIDE[0], P = t.pressed ? t.press : undefined, { owes } = t; let most = 0, lost = 0
   if (t.banks) { const o = t.banks.open; for (let i = 0; i < v.length; i++) v[i] *= o[i] > 0 ? 0.8 + 0.2 * o[i] : 0 } // in the shallows waves run out
   for (let y = 0, i = 0; y < SIDE; y++) for (let x = 0, j = (y + 1) * w + 1; x < SIDE; x++, i++, j++) {
-    const f = A[j]; let r = (v[i] + f * DT) * KEEP, m = foam[i] * FROTH - FADES; if (m < 0) m = 0
+    const f = A[j]; const all = (v[i] + f * DT) * KEEP + owes; let r = all, m = foam[i] * FROTH - FADES; if (m < 0) m = 0
     if (f < -TOPPLES && !(P && P[i])) { const white = Math.min(1, (-f - TOPPLES) * 0.3); r *= 1 - 0.3 * white; if (white * 0.8 > m) m = white * 0.8 } // water falls no faster than anything else: such a crest breaks
-    { const y = e[i]; r *= 1 - Math.min(0.25, 0.035 * y * y) } // the higher, the more is lost in eddies: in a basin a boat may race round for hours
+    { const y = e[i]; r *= 1 - Math.min(0.25, 0.035 * y * y) } lost += all - r // the higher, the more is lost in eddies: in a basin a boat may race round for hours
     let h = e[i] * LEVELS + r * DT; if (h > 3) h = 3; else if (h < -3) h = -3; v[i] = r; was[i] = h; froth[i] = m; const u = h < 0 ? -h : h, z = (r < 0 ? -r : r) * 0.25, g = m * 0.05; if (u > most) most = u; if (z > most) most = z; if (g > most) most = g
   }
-  if (t.banks) lip(was, v, t.banks.whole[0], w); t.e = was; t.was = e; t.foam = froth; t.froth = foam; return most
+  t.owes = lost / v.length /* no water is lost with it: what a crest does not sink is made up for all around */; if (t.banks) lip(was, v, t.banks.whole[0], w); t.e = was; t.was = e; t.foam = froth; t.froth = foam; return most
 }
 /** Beside a wall the water stands as high as in front of it: so the curve through the cells does not sink towards it. */
 function lip(e: Float32Array, v: Float32Array, B: Float32Array, w: number) { for (let y = 0, i = 0; y < SIDE; y++) for (let x = 0, j = (y + 1) * w + 1; x < SIDE; x++, i++, j++) if (B[j] < 0.02) { v[i] = 0; let s = 0, n = 0; if (x && B[j - 1] >= 0.02) { s += e[i - 1]; n++ } if (x < SIDE - 1 && B[j + 1] >= 0.02) { s += e[i + 1]; n++ } if (y && B[j - w] >= 0.02) { s += e[i - SIDE]; n++ } if (y < SIDE - 1 && B[j + w] >= 0.02) { s += e[i + SIDE]; n++ } e[i] = n ? s / n : 0 } }
