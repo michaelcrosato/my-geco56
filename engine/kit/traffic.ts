@@ -56,7 +56,7 @@ export class Traffic {
   constructor(readonly g: Game, readonly o: TrafficOptions, streets: Street[]) {
     this.rng = new Rng(`${o.seed ?? g.seed}/traffic`); const net = this.net = new Net(streets, o.left ? -1 : 1, { lights: o.lights, limit: o.speed ?? 11 }), { rng } = this; this.flow = new Flow(net, rng); this.folk = new Folk(net, rng); this.near = new Near(this); this.frames = KINDS.map((k) => frameOf(g, k))
     this.road = net.lanes.filter((l) => !l.turn && l.len > 9); this.ways = net.walks.filter((w) => !w.over && w.len > 1); this.want = { cars: o.cars ?? 90, people: o.people ?? 220 }; this.fill(true)
-    for (const b of net.bays) if (rng.chance(o.parked ?? 0.5)) { const k = this.roll(KINDS, 4); this.parked.push({ coat: coatFor(KINDS, k, rng), x: b.at.x, y: b.at.y, z: b.at.z, yaw: Math.atan2(b.at.dx, b.at.dz), frame: this.frames[k] }) }
+    for (const b of net.bays) if (rng.chance(o.parked ?? 0.5) && this.free(b.at.x, b.at.z, 3.4)) { const k = this.roll(KINDS, 4); this.parked.push({ coat: coatFor(KINDS, k, rng), x: b.at.x, y: b.at.y, z: b.at.z, yaw: Math.atan2(b.at.dx, b.at.dz), frame: this.frames[k] }) }
   }
   /** All cars that drive just now. */ get cars(): readonly Car[] { return this.flow.cars }
   /** Everybody on the pavements. */ get people(): readonly Person[] { return this.folk.people }
@@ -88,6 +88,8 @@ export class Traffic {
   private dress(role?: Kind['role']) { return dressFor(FIGURES, role === 'police' ? FIGURES.length - 1 : this.roll(FIGURES), this.rng) }
   // Can a player see this place? As far as houses are in the way; the same for everybody.
   /** @internal */ hidden(x: number, y: number, z: number) { const { physics } = this.g; return this.near.eyes.every((e) => !physics.clear(_v.set(e.x, e.y + 1.7, e.z), _w.set(x, y + 1.2, z))) }
+  /** Is nothing there that a game has put there: a car, somebody? */
+  private free(x: number, z: number, r = 5.5) { const { g } = this; return !g.vehicles.some((v) => (v.pos.x - x) ** 2 + (v.pos.z - z) ** 2 < (r + v.half.z) ** 2) && !g.players.some((p) => p.entity && !p.entity.parent && (p.entity.pos.x - x) ** 2 + (p.entity.pos.z - z) ** 2 < r * r) }
   /** May something new appear there? */
   private fresh(x: number, y: number, z: number, k: 'cars' | 'people') { const d = this.near.dist(x, z); return d === Infinity || d > FAIR[k] && d < GONE[k] || d > SOON[k] && d < GONE[k] && this.hidden(x, y, z) }
   /** Brings in who is missing, and forgets who is far away. */
@@ -95,7 +97,7 @@ export class Traffic {
     const { rng, flow, folk, near, net } = this, reach = <T extends { path: Lane['path']; len: number }>(l: T[], r: number) => near.eyes.length ? l.filter((x) => { const a = x.path.at(x.len / 2, at0); return near.dist(a.x, a.z) < r + x.len / 2 }) : l
     for (const c of [...flow.cars]) if (!c.led && near.dist(c.x, c.z) > GONE.cars && near.eyes.length) this.forget(c); for (const p of [...folk.people]) if (near.eyes.length && (near.dist(p.x, p.z) > GONE.people || p.mood === 'dead' && p.t > 14 && near.dist(p.x, p.z) > 24 && this.hidden(p.x, p.y, p.z))) { folk.drop(p); this.wears.delete(p) }
     const road = reach(this.road, GONE.cars), ways = reach(this.ways, GONE.people), sum = (l: { len: number }[]) => l.reduce((a, x) => a + x.len, 0), cars = road.length ? this.o.cars ?? Math.min(this.want.cars, Math.round(sum(road) / 24)) : 0, people = ways.length ? this.o.people ?? Math.min(this.want.people, Math.round(sum(ways) / 7)) : 0; void net
-    for (let i = 0, n = all ? cars * 30 : 6; i < n && flow.cars.length < cars; i++) { const k = this.roll(KINDS), l = rng.pick(road), f = this.frames[k], s = rng.range(f.len / 2 + 0.5, l.len - f.len / 2 - 0.5), q = l.path.at(s, at0); if (!Flow.fits(f, l) || !all && !this.fresh(q.x, q.y, q.z, 'cars')) continue; const c = this.make(k); if (flow.put(c.car, l, s)) this.take(c.car, c.coat, c.dress) }
+    for (let i = 0, n = all ? cars * 30 : 6; i < n && flow.cars.length < cars; i++) { const k = this.roll(KINDS), l = rng.pick(road), f = this.frames[k], s = rng.range(f.len / 2 + 0.5, l.len - f.len / 2 - 0.5), q = l.path.at(s, at0); if (!Flow.fits(f, l) || !all && !this.fresh(q.x, q.y, q.z, 'cars') || !this.free(q.x, q.z)) continue; const c = this.make(k); if (flow.put(c.car, l, s)) this.take(c.car, c.coat, c.dress) }
     for (let i = 0, n = all ? people : 6; i < n && folk.people.length < people; i++) {
       const w = rng.pick(ways), s = rng.range(0, w.len), q = w.path.at(s, at0); if (!all && !this.fresh(q.x, q.y, q.z, 'people')) continue; const pace = rng.range(1.15, 1.65), p = folk.put(new Person(0, pace, rng.range(0.7, 1.3)), w, s, rng.chance(0.5) ? 1 : -1); this.wears.set(p, this.dress())
       if (rng.chance(0.24) && folk.people.length < people) { const o = new Person(0, pace, p.nerve); folk.put(o, w, s, p.dir); folk.pair(o, p, 0.68); this.wears.set(o, this.dress()) }

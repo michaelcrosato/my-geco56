@@ -33,15 +33,16 @@ interface Seen { who: Person; dress: Dress; body?: Extra; mood?: Mood; walks: st
 export class Crowd {
   readonly extras: Extras; private seen = new Map<Person, Seen>(); private drivers = new Map<object, { body: Extra; hips: [number, number, number]; there: number }>(); private turn = 0
   private brollies?: { stand: Stand; mat: MeshStandardMaterial }; private spare: number[] = []
-  constructor(readonly g: Game, readonly figures: Figure[], readonly most: number) { this.extras = new Extras(g, figures.map((f) => f.model), most, ALL_MOVES) }
+  /** Which of the figures drawn stands for which: weak devices draw five instead of nine, for each is a few draw calls. */ private as: number[]
+  constructor(readonly g: Game, readonly figures: Figure[], readonly most: number) { const few = g.render.quality.name === 'low' ? [0, 1, 0, 1, 4, 5, 0, 1, 8] : figures.map((_, i) => i), used = [...new Set(few)]; this.as = few.map((k) => used.indexOf(k)); this.extras = new Extras(g, used.map((k) => figures[k].model), most, ALL_MOVES) }
   /** Shows exactly these. */ keep(all: Map<Person, Dress>) { for (const who of this.seen.keys()) if (!all.has(who)) this.remove(who); for (const [who, d] of all) if (!this.seen.has(who)) this.add(who, d) }
-  add(who: Person, dress: Dress) { const f = this.figures[dress.kind], body = this.extras.add(dress.kind, dress); if (body) body.scale = dress.scale; this.seen.set(who, { who, dress, body, open: 0, walks: dress.style > 0.93 ? 'walk_phone' : f.walk[Math.floor(dress.style * 97) % f.walk.length] }) }
+  add(who: Person, dress: Dress) { const f = this.figures[dress.kind], body = this.extras.add(this.as[dress.kind], dress); if (body) body.scale = dress.scale; this.seen.set(who, { who, dress, body, open: 0, walks: dress.style > 0.93 ? 'walk_phone' : f.walk[Math.floor(dress.style * 97) % f.walk.length] }) }
   remove(who: Person) { const s = this.seen.get(who); if (!s) return; if (s.body) this.extras.remove(s.body); this.shut(s); this.seen.delete(who) }
   private shut(s: Seen) { if (s.roof === undefined) return; this.brollies!.stand.set(s.roof, _m.makeScale(0, 0, 0)); this.spare.push(s.roof); s.roof = undefined; if (s.body) s.body.grip = 0 }
   /** Umbrellas go up when it rains: of three people two have one with them. */
   private shelter(s: Seen, b: Extra, dt: number, wet: boolean) {
     const { who, dress: d } = s, on = wet && (d.style * 53) % 1 < 0.68 && (who.mood === 'walk' && who.fear <= 0 || who.mood === 'wait' || who.mood === 'window' || who.mood === 'stare' || who.mood === 'chat'); s.open = damp(s.open, on ? 1 : 0, on ? 3 : 9, dt); if (s.open < 0.03) { this.shut(s); return } b.hold = HOLDS; b.grip = Math.min(1, s.open * 1.2)
-    const B = this.brollies ??= brolly(this.g, this.extras.root); if (s.roof === undefined) { s.roof = this.spare.pop() ?? B.stand.add(_m.makeScale(0, 0, 0)); const c = toColor(BROLLY[Math.floor(d.style * 331) % BROLLY.length]); B.stand.copies.color(s.roof, c.r, c.g, c.b) } const h = s.hand ??= this.extras.grasp(d.kind, HOLDS), k = b.scale, c = Math.cos(b.yaw), n = Math.sin(b.yaw), bob = Math.sin(who.gone * 8.4) * 0.012
+    const B = this.brollies ??= brolly(this.g, this.extras.root); if (s.roof === undefined) { s.roof = this.spare.pop() ?? B.stand.add(_m.makeScale(0, 0, 0)); const c = toColor(BROLLY[Math.floor(d.style * 331) % BROLLY.length]); B.stand.copies.color(s.roof, c.r, c.g, c.b) } const h = s.hand ??= this.extras.grasp(this.as[d.kind], HOLDS), k = b.scale, c = Math.cos(b.yaw), n = Math.sin(b.yaw), bob = Math.sin(who.gone * 8.4) * 0.012
     B.stand.set(s.roof, _m.compose(_p.set(b.x + (c * h[0] + n * h[2]) * k, b.y + h[1] * k + bob, b.z + (c * h[2] - n * h[0]) * k), _q.setFromAxisAngle(_p2.set(c, 0, -n), Math.min(0.1, who.v * 0.06) - 0.3 /* over the head, not before it */).multiply(_q2.setFromAxisAngle(UP, b.yaw + d.style * 6)), _s.set(s.open, 0.6 + 0.4 * s.open, s.open)))
   }
   private move(s: Seen): void {
@@ -61,7 +62,7 @@ export class Crowd {
     }
     // Whoever sits at a wheel.
     this.turn++; for (const o of seats) {
-      let d = this.drivers.get(o.key); if (!d) { const w = o.dress, body = x.add(w.kind, w); if (!body) continue; const move = o.rides ? 'sit_idle' : 'drive'; x.play(body, move, 0.01); body.scale = w.scale * 0.97; this.drivers.set(o.key, d = { body, hips: x.hips(w.kind, move), there: 0 }) } d.there = this.turn
+      let d = this.drivers.get(o.key); if (!d) { const w = o.dress, body = x.add(this.as[w.kind], w); if (!body) continue; const move = o.rides ? 'sit_idle' : 'drive'; x.play(body, move, 0.01); body.scale = w.scale * 0.97; this.drivers.set(o.key, d = { body, hips: x.hips(this.as[w.kind], move), there: 0 }) } d.there = this.turn
       const b = d.body, S = b.scale, sx = o.at[0] - d.hips[0] * S, sz = o.at[2] - d.hips[2] * S, c = Math.cos(o.yaw), n = Math.sin(o.yaw); b.x = o.x + c * sx + n * sz; b.y = o.y + o.at[1] - d.hips[1] * S; b.z = o.z - n * sx + c * sz; b.yaw = o.yaw; b.look = damp(b.look, o.rides ? Math.sin(this.turn * 0.011 + o.dress.style * 9) * 0.7 : clamp(o.steer * 1.4, -0.7, 0.7), 5, dt)
     } for (const [key, d] of this.drivers) if (d.there !== this.turn) { x.remove(d.body); this.drivers.delete(key) }
     x.frame(dt)
