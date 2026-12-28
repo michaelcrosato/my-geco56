@@ -175,6 +175,7 @@ export const PRESETS = {
       { sprite: 'puff', rate: 9, life: [2, 3.2], shape: 'disc', r: 0.15, go: 'up', spread: 0.3, speed: [1.3, 1.9], drag: 0.5, wind: 1, swirl: 1.2, size: [0.45, 2.1], color: ['#6f6b68', '#8f8b88'], alpha: [[0, 0], [0.12, 0.85], [0.5, 0.55], [1, 0]], wear: [[0, 0], [0.4, 0.1], [1, 0.8]], spin: 0.4 },
     ],
   },
+  smoulder: { about: 'A thin wisp of smoke from something that has just burnt', color: '#cfc9c4', layers: [{ sprite: 'puff', count: 1, shape: 'ball', r: 0.03, go: 'up', spread: 0.4, speed: [0.35, 0.7], drag: 0.8, gravity: -0.5, wind: 0.7, swirl: 0.6, life: [0.7, 1.3], size: [0.07, 0.46], color: ['#e4dfda', '#b4aea8'], alpha: [[0, 0], [0.15, 0.62], [1, 0]], wear: [0.05, 0.8], spin: 0.9 }] },
   singe: {
     about: 'A sole touches something hot: a hiss of smoke and two sparks', color: '#d9d4cf', where: 'feet',
     layers: [
@@ -458,6 +459,7 @@ export const PRESETS = {
       { sprite: 'ring', turn: 'flat', h: 0.02, life: 0.35, size: [0.05, 0.35], power: 0.7, lit: 1, color: '#ffffff', alpha: [0.5, 0], add: 0.2 },
     ],
   },
+  trickle: { about: 'Water that runs off wet clothes: a drop or two', color: '#dcefff', layers: [{ sprite: 'drop', count: 2, turn: 'along', stretch: 0.05, shape: 'ball', r: 0.03, go: 'up', spread: 1.6, speed: [0, 0.3], gravity: 11, life: [0.35, 0.5], size: 0.03, color: '#e6f4ff', alpha: 0.9 }] },
   wake: {
     about: 'Foam behind a boat or a swimmer', color: '#ffffff', loop: true, follow: true, where: 'feet',
     layers: [

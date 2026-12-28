@@ -39,6 +39,7 @@ export interface HabitsOptions {
   /** Leans into a hill, and back on the way down. */ hill?: boolean
   /** Breathes, and gets his breath back after a run. */ breath?: boolean
   /** Carries himself by the face that he keeps: feel('sad', 0) hangs his shoulders, feel('joy', 0) puts a spring in his step. */ mood?: boolean
+  /** Water, mud and embers leave traces on whoever is played: wet clothes that drip and dry, dirty boots, smoking soles, and prints behind him. */ traces?: boolean
   /** Shifts his weight, stretches, taps his foot: by mood, health and weather. Left alone for long he sits down and nods off. */ idle?: boolean
 }
 export type Habit = Exclude<keyof HabitsOptions, 'all'>
@@ -183,6 +184,7 @@ export const HABITS: Record<Habit, HeroHabit> = {
   reach, flail, palms, teeter, beam, trail, nod, shoulder, hill, idle, look,
   ready: { say: text`Come down from a jump.`, limb: 'trunk', out: 0, back: 0 }, breath: { say: text`Run for a while, then stand still.`, limb: 'trunk', out: 0, back: 0 },
   mood: { say: text`Be glad, sad or angry.` /* tip: how one gets to see it, in shoulders and steps */, limb: 'trunk', out: 0, back: 0 },
+  traces: { say: text`Come out of the water, or out of mud.`, limb: 'trunk', out: 0, back: 0 },
 }
 const NAMES = Object.keys(HABITS) as Habit[]
 /** One habit by its name, for signs and lists. */

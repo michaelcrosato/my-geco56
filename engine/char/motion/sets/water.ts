@@ -94,7 +94,7 @@ export const water: MoveSet = {
     // dust: seconds since he wanted to go down.
     begin: (b: Body) => { b.span = b.pos.y > b.sea.top - 0.3 ? 0.35 : 0; b.dust = b.span ? 0 : 9; if (b.span) b.vel.y = -1.4 },
     step: (b: Body) => { const down = dips(b) || b.t < b.span; b.dust = down ? 0 : b.dust + STEP; return under(b, down ? -2.2 : 0.4 + (RISES - 0.4) * smooth(0.15, 0.8, b.dust)) || b.t < 0.3 && b.vel.y < 2 ? undefined : shoots(b) },
-    look: { clip: (c) => hovers(c) ? 'hover' : 'swim', by: (c) => hovers(c) ? round(c, 1.93) : c.phase, stance: 'under', join: 0.265, feet: 'free', palm: 'flat' } },
+    look: { clip: (c) => hovers(c) ? 'hover' : 'swim', by: (c) => hovers(c) ? round(c, 1.93) : c.phase, stance: 'under', join: 0.44 /* he goes head over */, feet: 'free', palm: 'flat' } },
   // One strong kick upwards. Who is near the surface shoots out of it.
   kick_up: { of: 'swim', like: 'swim', on: 'water', say: text`[jump] under water: one strong kick upwards.`, starts: { jump: 'water' }, beats: { kick: 0.46 }, cut: { jump: 0.2, crouch: false, world: false }, when: (b: Body) => !b.ways.dives || !b.flows ? 'only people do' : b.pos.y < b.sea.top - 0.4 ? undefined : 'he is at the surface', begin: (b: Body) => { b.vel.y = Math.max(b.vel.y, 0) + 1.5 },
     step: (b: Body) => under(b, 5, 9) || b.t < 0.05 ? undefined : shoots(b), then: { time: 'sink', water: 'go' }, look: { stance: 'kick_up', feet: 'free' } },

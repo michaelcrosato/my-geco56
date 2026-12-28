@@ -77,7 +77,14 @@ export function yard(g: Game, stations: readonly Station[]): Place {
   land(g, { mown, way, pits: stations.flatMap((s) => (s.pits ?? []).map((p) => ({ deep: p.deep, at: [p.at[0] + s.at[0], p.at[1] + s.at[1], p.at[2], p.at[3]] as Plot }))) })
   const mason = new Mason(g), letters = new Letters(g), notes = new Notes(g); garden(g, new Yard(g, mason, letters, notes, [0, 0]), mason); for (const s of stations) s.build?.(new Yard(g, mason, letters, notes, s.at))
   const start = (id = location.hash.slice(1)): Start => { const s = stations.find((x) => x.id === id); if (!s) return HOME; const x = s.at[0] + s.from[0], z = s.at[1] + s.from[1]; return { id, pos: [x, g.groundAt(x, z), z], yaw: s.face ?? 0 } }
-  const begin = ({ pos, yaw }: Start) => { const e = g.player.entity as Body, cam = g.player.camera; release(g.player); e.pos.set(...pos); e.vel.set(0, 0, 0); e.yaw = yaw; e._snap(); cam.yaw = yaw; cam.cut() }
+  // The view begins behind his back, or turned by as little as it takes to see him from head to foot: a wall may stand there, or a sign.
+  const seen = (e: Body, yaw: number) => {
+    let best = yaw, least = Infinity; for (let i = 0; i < 12; i++) {
+      const by = (i & 1 ? 1 : -1) * (i + 1 >> 1) * Math.PI / 6, a = yaw + by; let hidden = 0.4 * Math.abs(by)
+      for (const high of [0.5, 1.1, 1.6]) if (g.physics.ray([e.pos.x, e.pos.y + high, e.pos.z], [-Math.sin(a), (2.4 - high) / 4.6, -Math.cos(a)], { max: 4.6, ignore: e })) hidden++; if (hidden < least) { least = hidden; best = a }
+    } return best
+  }
+  const begin = ({ pos, yaw }: Start) => { const e = g.player.entity as Body, cam = g.player.camera; release(g.player); e.pos.set(...pos); e.vel.set(0, 0, 0); e.yaw = yaw; e._snap(); cam.yaw = seen(e, yaw); cam.cut() }
   const show = (id: string) => { const s = stations.find((x) => x.id === id) ?? fail(`There is no station "${id}".`, `Stations: ${stations.map((x) => x.id).join(', ')}.`); begin(start(id)); return drive(g, showing(g, s)) }
   const lap = (back = false) => { const [a, b] = back ? [LAP.at(-1)!.to, LAP.at(-2)!.to] : [HOME.pos.filter((_, i) => i !== 1), LAP[0].to]; begin({ id: '', pos: [a[0], g.groundAt(a[0], a[1]), a[1]], yaw: Math.atan2(b[0] - a[0], b[1] - a[1]) }); return drive(g, run(LAP, back ? 'back' : 'once')) }
   const place: Place = { stations, start, begin, show, lap }; signs(g, place, mason, letters); mason.done(); letters.done(); notes.done()

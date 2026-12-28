@@ -352,6 +352,7 @@
 "cold_store.wnnt": {"line":"Cold store","max":14,"note":"a sign over a door, painted in capitals","of":[".level",".dungeon"]},
 "collect.u3f9": {"line":"Collect!","max":12,"note":"one word that says what to do now, very large","of":["collect"]},
 "come_down_from_a.zoru": {"line":"Come down from a jump.","of":["moveNamed()"]},
+"come_out_of_the.au4g": {"line":"Come out of the water, or out of mud.","of":["moveNamed()"]},
 "comes_from_here.ulwx": {"line":"comes from here","note":"a colour on a map: a well, a school","of":[".town",":town"]},
 "command.crhu": {"line":"Command","max":14,"note":"a sign over a door, painted in capitals","of":[".level",".dungeon"]},
 "commander.7nmn": {"line":"Commander","max":18,"note":"what a fighter is","of":[".battle",".campaign",".encounter"]},

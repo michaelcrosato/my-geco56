@@ -1,6 +1,6 @@
 // Tools for whoever judges a move or builds one: slow motion, one step at a time, the skeleton, start again here, the next body, and the
 // numbers of the feel. Each has a key, a controller button and a touch button; all are in Settings as well, also from the pause menu.
-import type { ControlsOptions, Game } from 'geco'
+import type { Character, ControlsOptions, Game } from 'geco'
 import { WORDS, type Word } from 'geco/char/motion/law'
 import { another, BODIES } from './bodies'
 import { previewSkeleton, skeleton } from './bones'
@@ -19,8 +19,10 @@ const SPEEDS = [1, 0.5, 0.25, 0.1], names = Object.keys(TOOLS) as Tool[]
 export function tools(g: Game, place: Place) {
   const spots = place.stations.map((s) => place.start(s.id)); let speed = 1, health = 1, jumps = 1, still = false, steps = 0, pressed = '', since = 0, mark = place.start(), show: ReturnType<typeof skeleton> | undefined
   const me = () => g.player.entity as Body, skills = () => (me() as unknown as { skills: Record<string, unknown> }).skills, sets: Record<string, boolean> = {}, pace = (v: number) => { speed = g.speed = v; if (still) { still = false; g.pace = undefined } }, bones = (on: boolean) => { if (on === !!show) return; show?.remove(); show = on ? skeleton(g, place) : undefined }
+  // Only the adventurer has one.
+  let cape = false; const caped = () => !g.state.body, wears = (v: boolean) => { cape = v; if (caped()) (me() as unknown as Character).wear('cape', v) }
   const wound = (v: number) => { health = v; if (v < 1 || me().maxHp) { me().maxHp = 100; me().hp = 100 * v } }
-  const change = (i: number) => { const old = me(), { pos, yaw } = old, cam = g.player.camera, look = cam.yaw; g.state.body = i; old.remove(); another(g, { pos: [pos.x, pos.y, pos.z], rot: yaw, control: true, skills: true }); Object.assign(skills(), sets); me().jumps = jumps; wound(health); cam.yaw = look; cam.cut(); if (show) { bones(false); bones(true) } }
+  const change = (i: number) => { const old = me(), { pos, yaw } = old, cam = g.player.camera, look = cam.yaw; g.state.body = i; old.remove(); another(g, { pos: [pos.x, pos.y, pos.z], rot: yaw, control: true, skills: true }); Object.assign(skills(), sets); me().jumps = jumps; if (cape) wears(true); wound(health); cam.yaw = look; cam.cut(); if (show) { bones(false); bones(true) } }
   feel(g); g.onEnd(() => { g.pace = undefined })
 
   // One step: the first press stops the world, each further press lets it go on for a sixtieth of a second, held for eight a second.
@@ -53,7 +55,7 @@ export function tools(g: Game, place: Place) {
   // The toy uses a different skeleton and material. Have them ready for the first body change.
   void g.prepare(() => { g.character('toy_knight', { skills: true }); return previewSkeleton() })
   rows.push({ icon: 'user', label: 'Body', pick: BODIES.map(([label], id) => ({ id, label })), get: () => g.state.body ?? 0, set: change }, { icon: 'turtle', label: 'Speed', pick: SPEEDS.map((s) => ({ id: s, label: s === 1 ? 'Normal' : `× ${s}` })), get: () => speed, set: pace },
-    { icon: 'heart', label: 'Health', pick: [{ id: 1, label: 'Full' }, { id: 0.4, label: 'Hurt' }, { id: 0.12, label: 'Hardly alive' }], get: () => health, set: wound }, { icon: 'skeleton', label: 'Skeleton', note: 'Bones, holds, reasons', toggle: true, get: () => !!show, set: bones },
+    { icon: 'heart', label: 'Health', pick: [{ id: 1, label: 'Full' }, { id: 0.4, label: 'Hurt' }, { id: 0.12, label: 'Hardly alive' }], get: () => health, set: wound }, { icon: 'cape', label: 'Cape', toggle: true, hidden: () => !caped(), get: () => cape, set: wears }, { icon: 'skeleton', label: 'Skeleton', note: 'Bones, holds, reasons', toggle: true, get: () => !!show, set: bones },
     ...(Object.keys(WORDS) as Word[]).filter((w) => skills()[w]).map((w) => ({ icon: 'person_simple_run', label: `Moves: ${w}`, toggle: true, get: () => !!skills()[w], set: (v: boolean) => { skills()[w] = sets[w] = v } })),
     { icon: 'feather', label: 'Jumps in the air', pick: [{ id: 1, label: 'None' }, { id: 2, label: 'One' }, { id: 3, label: 'Two' }], get: () => jumps, set: (v) => { me().jumps = jumps = v } }, { icon: 'steps', label: 'Step by step', note: 'Each press is 1/60 s', run: () => { g.resume(); freeze() } }, { icon: 'restart', label: 'Start again here', run: () => { place.begin(mark); g.resume() } }, { icon: 'sliders', label: 'Feel', note: 'All its numbers, as sliders', run: () => g.dev.open() })
 }

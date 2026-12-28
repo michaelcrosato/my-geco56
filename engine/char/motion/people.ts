@@ -66,9 +66,11 @@ function afloat(b: Body): boolean {
 /** Out of the water: the body stands no more in it, and a jump carries him. */
 export function leapOut(b: Body) { const e = b.e, p = e.pos; b.dry = 0.45; e.swimming = false; b.m.grounded = false; b.leap(0.95); e.g.fx?.('splash', [p.x, seaOf(b)?.height(p.x, p.z) ?? p.y, p.z], { scale: 0.6 }) }
 
+/** How high shallow water stands at a place, if he is in some. */
+const pools = (b: Body, x: number, z: number) => { const W = seaOf(b), deep = W?.depth(x, z) ?? 0, top = deep > 0.04 ? W!.height(x, z) : 0; return deep > 0.04 && b.pos.y < top ? top : undefined }
 function landed(b: Body, hard: number) {
   const c = b.e as Character, v = c.vel, g = c.g; b.jumps = c.jumps - 1; b.hard = Math.max(0, (hard * hard / 58 - 0.17) / 3.4); c.cues.jolt('land', b.hard, v.x, hard, v.z); c.emit('land', hard)
-  g.sfx?.('land', { at: c, volume: clamp(hard / 18, 0.15, 0.9) }); if (hard > 9) { g.fx?.('land', c.pos, { scale: clamp(hard / 14, 0.6, 1.6) }); if (!b.flows && !c.busy && hard > 13 && c.can('land') && c.wish.lengthSq() < 0.1) c.play('land', { speed: 1.3, fade: 0.05 }) }
+  g.sfx?.('land', { at: c, volume: clamp(hard / 18, 0.15, 0.9) }); const pool = pools(b, c.pos.x, c.pos.z); if (pool !== undefined && hard > 4) g.fx?.('splash', [c.pos.x, pool, c.pos.z], { scale: clamp(hard / 26, 0.22, 0.6) }); if (hard > 9) { if (pool === undefined) g.fx?.('land', c.pos, { scale: clamp(hard / 14, 0.6, 1.6) }); if (!b.flows && !c.busy && hard > 13 && c.can('land') && c.wish.lengthSq() < 0.1) c.play('land', { speed: 1.3, fade: 0.05 }) }
   if (c.opts.fallSafe && hard > c.opts.fallSafe) c.hurt((hard - c.opts.fallSafe) * 6, { kind: 'fall', force: true })
 }
 function trod(b: Body) {
@@ -78,7 +80,7 @@ function trod(b: Body) {
     if (b.flows && b.asked >= 2 && sea.top - p.y < 0.3 * k && sea.depth > 0.85 * b.h) { const x = Math.sin(yaw) * k, z = Math.cos(yaw) * k, a = b.print.foot ? -0.26 : 0.26; e.g.fx?.('paddle', [p.x + x + z * a, sea.top, p.z + z - x * a], { scale: k }); e.g.fx?.('paddle', [p.x - x, sea.top, p.z - z], { scale: 0.75 * k }) } return
   }
   const c = b.e as Character, g = c.g, s = c.pacing, surface = (b.m.ground?.data.surface as string) ?? g.surfaceAt?.(c.pos.x, c.pos.z) ?? 'stone', me = g.player?.entity; c.emit('step', surface, c, b.print); c.nerves?.tread(clamp(s / 3, 0.5, 1))
-  if (c.player || me && c.dist(me) < 14) g.sfx?.('footstep_' + surface, { at: c, volume: (c.crouching ? 0.12 : c.sprinting ? 0.5 : 0.32) * clamp(s / 1.6, 0.3, 1) }); if (s > 5 && c.player) g.fx?.('step', c.pos, { amount: 0.6 })
+  if (c.player || me && c.dist(me) < 14) g.sfx?.('footstep_' + surface, { at: c, volume: (c.crouching ? 0.12 : c.sprinting ? 0.5 : 0.32) * clamp(s / 1.6, 0.3, 1) }); if (c.player) { const { x, y, z } = b.print, pool = s > 1.5 ? pools(b, x, z) : undefined; if (pool !== undefined && pool > y) g.fx?.('paddle', [x, pool, z], { scale: (0.6 + s / 10) * c.height / 1.78 }); else if (s > 5) g.fx?.('step', c.pos, { amount: 0.6 }) }
   // Whatever burns his soles hisses under each of them.
   if (c.player && b.m.ground?.is('hot')) { g.sfx?.(SIZZLE, { at: c, volume: 0.6 }); g.fx?.('singe', [b.print.x, b.print.y, b.print.z], { scale: c.height / 1.78, sfx: false }) }
   if (c.player && b.since('swim') < 3) g.fx?.('drip', c.pos, { scale: 0.6, sfx: false }) // whoever has just swum leaves a trail

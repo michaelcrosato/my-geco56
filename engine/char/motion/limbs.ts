@@ -289,6 +289,8 @@ export class Limbs {
     }
     return true
   }
+  /** Where a sole is on the ground now. Gives the way that the foot points, in radians, or nothing while it is in the air. */
+  print(side: 0 | 1, at: Vector3): number | undefined { const f = this.feet[side]; if (f.grip || !f.on) return undefined; at.copy(f.at); return f.head }
   /** Forgets where everything was. */
   clear() { this.stair = undefined; this.moved.set(0, 0, 0); this.adjust.set(0, 0, 0); this.chin = this.leaving = 0; for (const f of this.feet) f.clear(); for (const h of this.hands) h.clear(); this.help.set(0, 0, 0); this.sway.set(0, 0, 0); this.shifts.set(0, 0, 0); this.turns.set(0, 0, 0); this.near = this.low = this.sunk = this.sinks = this.ahead = this.steep = 0; this.marks = 0; this.tick = -1; this.blank = true }
 

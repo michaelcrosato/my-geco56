@@ -55,3 +55,18 @@ test('moods are carried: head, chest and arms tell a sad one, a merry one and a 
   assert.ok(sad.nod > calm.nod + 0.2 && sad.swing < 0.7 * calm.swing, 'sad'); assert.ok(joy.nod < calm.nod - 0.04 && joy.swing > 1.2 * calm.swing, 'joy'); assert.ok(stern.out > calm.out + 0.05 && stern.swing < 0.9 * calm.swing, 'stern')
   assert.ok(Math.abs(off.nod - calm.nod) < 0.01 && Math.abs(off.swing - calm.swing) < 0.02, 'turned off'); for (const m in R) assert.equal(R[m].z, calm.z, `${m} goes as far as calm`)
 })
+
+test('a noise near him has his eyes, and nothing that he makes himself; behind him he turns as far as his neck goes', async () => {
+  const s = await lawn(`g.after(1, () => g.sfx('bell', { at: [4, 1, 1] })); g.after(3.4, () => g.sfx('bell', { at: [-1, 1, -4] })); g.after(5.6, () => g.sfx('bell', { at: hero }))`), h = s.g.state.hero, turned = [0, 0]
+  let minds = false; await film(s, 'stop 6.6', { take: (x) => { const i = x.t > 1 && x.t < 1.8 ? 0 : x.t > 3.4 && x.t < 4.2 ? 1 : -1, a = h._look.springs.look; if (i >= 0 && Math.abs(a) > Math.abs(turned[i])) turned[i] = a; if (x.t > 5.6) minds ||= h._look.habits.all.find((q) => q.name === 'look').mind.hark > 0; return false } })
+  assert.ok(turned[0] > 0.5, `to his left: ${turned[0]}`); assert.ok(turned[1] < -0.5, `over his right shoulder: ${turned[1]}`); assert.ok(!minds, 'his own'); await done(s)
+})
+
+test('traces: out of the water he is wet to where it was, drips and dries; mud stays on his boots until water takes it, and both leave prints behind him; nobody else has any, and one word turns them off', async () => {
+  const run = async (hero = '', more = '') => {
+    const s = await lawn(`g.puddle('mud', { at: [0, 6], size: [6, 4] }); ${more}`, { hero }), h = s.g.state.hero, prints = [], drops = [], decal = s.g.decal, fx = s.g.fx; s.g.decal = (...a) => { prints.push(a); return decal(...a) }; s.g.fx = Object.assign((n, ...a) => { drops.push(n); return fx(n, ...a) }, fx)
+    await film(s, 'run 3.2, stop 0.3', { take: () => false }); const T = h._look.traces, soil = T && [...T.soil.value.toArray()], n = prints.length; if (T) { T.wet = 1; T.line = 1.3; T.out = 0.1; T.put('wet', 1) } await film(s, 'walk 2, stop 1', { take: () => false }); const wet = T?.wet, dripped = drops.filter((x) => x === 'trickle').length
+    if (T) await film(s, 'stop 14, run 14', { take: () => false }); const out = { soil, n, prints: prints.length - n, wet, dripped, dry: T?.wet, mud: T?.mud }; await done(s); return out
+  }
+  const r = await run(), off = await run('habits: { traces: false }'); console.log(JSON.stringify(r)); assert.ok(r.soil[3] > 0.3 && r.soil[2] > 0.2 && r.soil[2] < 0.6, `mud to his calves: ${r.soil}`); assert.ok(r.n >= 4 && r.prints >= 3, `${r.n} prints of mud, ${r.prints} of water`); assert.ok(r.wet > 0.7 && r.dripped > 8 && r.dry === 0 && r.mud < r.soil[3], JSON.stringify(r)); assert.equal(off.n + off.dripped, 0)
+})

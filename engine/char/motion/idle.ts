@@ -118,7 +118,7 @@ class Life {
     if (stood < 0.7 || !atRest(cue, who)) { this.gone = true; return false }
     if (this.gone) { if (f.share > 0) return false; this.stops(who); this.sat = -1; this.leg = this.on = 0; this.wait = fxRng.range(4, 7) * (who.player ? 1 : 2); this.gone = false }
     if ((this.until -= dt) < 0) { this.until = fxRng.range(4, 9); this.on = this.on > 0 ? -1 : 1 } this.leg = damp(this.leg, this.on, 2.5, dt)
-    const mood = MOODS[who.mood.lasting]; if (mood !== this.felt) { const at = mood && this.sat < 0 && GREETS[mood]; if (at && !(FIDGETS[at].arms & ~f.arms) && (like(f) || !FIDGETS[at].person)) { if (this.now) this.stops(who); this.next = at; this.wait = 0 } this.felt = mood }
+    const mood = MOODS[who.mood.lasting]; if (mood !== this.felt) { const at = mood && this.sat < 0 && !this.next && GREETS[mood]; if (at && !(FIDGETS[at].arms & ~f.arms) && (like(f) || !FIDGETS[at].person)) { if (this.now) this.stops(who); this.next = at; this.wait = 0 } this.felt = mood }
     if (this.sat >= 0) { this.sat += dt; const deep = this.sat > 13; if (deep && !this.sleeps) { this.face = who.mood.lasting; who.mood.show('asleep', 0) } this.sleeps = deep ? Math.min(1, this.sleeps + dt / 2.5) : 0; return this }
     const { now } = this; if (now) { const arms = now.arms === 2 && this.mirrored ? 1 : now.arms; if ((f.arms & arms) !== arms) this.keep -= dt / 0.3; if ((this.t += dt * this.pace) > now.seconds || this.keep <= 0) { this.stops(who); this.wait = fxRng.range(2.5, 6.5) * (who.player ? 1 : 2) } return this }
     if (this.next === 'sit' || stood > this.tires && this.rests(f)) { this.next = ''; this.sat = 0; return this }
