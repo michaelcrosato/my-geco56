@@ -29,7 +29,7 @@ export interface Skin {
   ribs?: Ribs; /** Posts along the walls. */ frame?: Frame; /** Pillars drawn with o, where there are no ribs. */ pillar?: Ribs['pillar']; /** Metres that mouldings and posts keep furniture from the wall. */ wallGap?: number
 }
 /** Other surfaces for one kind of room. */
-export interface Paint { wall?: Band[]; floor?: Surf; ceil?: Surf; moldings?: Molding[]; /** Metres from floor to ceiling, where the room is not as high as the others. */ tall?: number; /** Beams or arches of its own, or none. */ ribs?: Ribs | false; /** Posts along its walls, or none. */ frame?: Frame | false; /** What runs under its ceiling and through its floor. */ works?: Works[]; /** Colour that its shadows lean to. */ shade?: Tint; /** Colour of its air, and haze per metre. */ air?: [Tint, number]; /** Colour of the lamps. */ tone?: Tint; /** What falls from an open sky. */ fall?: 'snow' | 'rain'; /** Walls that belong to no house. */ yard?: Band[]; /** The ground is drawn by somebody else. */ ground?: boolean }
+export interface Paint { wall?: Band[]; floor?: Surf; ceil?: Surf; moldings?: Molding[]; /** Metres from floor to ceiling, where the room is not as high as the others. */ tall?: number; /** Beams or arches of its own, or none. */ ribs?: Ribs | false; /** Posts along its walls, or none. */ frame?: Frame | false; /** What runs under its ceiling and through its floor. */ works?: Works[]; /** Colour that its shadows lean to. */ shade?: Tint; /** Colour of its air, and haze per metre. */ air?: [Tint, number]; /** Colour of the lamps. */ tone?: Tint; /** What falls from an open sky. */ fall?: 'snow' | 'rain'; /** Under the sky of the land itself. */ open?: boolean; /** Walls that belong to no house. */ yard?: Band[]; /** The ground is drawn by somebody else. */ ground?: boolean }
 export interface Box { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; /** 'eye': only cameras keep out of it. */ what: 'wall' | 'floor' | 'ceil' | 'eye' }
 export interface Flight { x: number; y: number; z: number; /** Way up. */ dir: number; len: number; w: number; rise: number; steps: number; out: boolean }
 /** One cell's width of wall, seen from inside a room: where lamps, banners and furniture go. */
@@ -95,7 +95,7 @@ export class Shell {
   opening(c: LevelCell): Opening | null { return c.ch === '%' && c.kind === 'door' ? { w: Math.min(1.7, this.skin.cell - 0.4), h: Math.min(2.6, this.skin.tall - 0.3), top: 'flat' } : c.kind === 'door' ? this.skin.door : c.kind === 'arch' ? this.skin.arch ?? this.skin.door : c.kind === 'window' ? this.skin.window : null }
   /** The wall cell a face belongs to. */
   behind(r: Run) { const s = this.read.storeys[this.lattices.findIndex((_, f) => this.runs[f]?.includes(r))] ?? this.read.storeys[0], a = s.at(0, 0)!.pos, C = this.skin.cell, m = r.len / 2; return s.at(Math.round((r.x + r.dx * m - r.nx * 0.02 - a.x) / C), Math.round((r.z + r.dz * m - r.nz * 0.02 - a.z) / C)) }
-  /** Under a roof? */ roofed(room: number) { return this.o.ceil || (room >= 0 && !this.read.rooms[room].outside) }
+  /** Under a roof? */ roofed(room: number) { return !this.paint(room)?.open && (this.o.ceil || (room >= 0 && !this.read.rooms[room].outside)) }
   paint(room: number): Paint | undefined { return room < 0 ? undefined : this.o.paint[room] }
   private sheet(s: Surf, room: number, top = false): Sheet { return this.stills.sheet(s, room, top) }
 

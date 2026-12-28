@@ -5,20 +5,20 @@ import type { Run } from '../lattice'
 /** What stands in a square: nothing, a house, the wall round a yard, or the yard itself under the sky. */
 export const NONE = 0, HOUSE = 1, WALL = 2, YARD = 3
 /** Where walls stand and how high they are: squares between the lines on which anything changes. */
-export interface Plan { xs: number[]; zs: number[]; nx: number; nz: number; is: Uint8Array; /** Top of the walls in every square; NaN where nothing stands. */ top: Float64Array; /** 1 where another storey stands on it. */ over: Uint8Array }
+export interface Plan { xs: number[]; zs: number[]; nx: number; nz: number; is: Uint8Array; /** Top of the walls in every square; NaN where nothing stands. */ top: Float64Array; /** 1 where another storey stands on it. */ over: Uint8Array; /** 1 where there is nothing below it. */ hang: Uint8Array }
 export interface Box { x0: number; z0: number; x1: number; z1: number }
 /** One roof over a rectangle. Sides count as in DIRS: -z, +x, +z, -x. */
 export interface Wing extends Box { /** Top of its walls. */ y: number; /** Its ridge runs along x (0) or z (1). */ axis: 0 | 1; /** What lies beyond each side: nothing, more of the house, or a higher wall. */ by: By[]; /** 0 for the main one of a block. */ rank: number; /** It leans on a wall and falls towards this side. */ lean?: number; /** One tooth of a saw: what it leans on is glass. */ saw?: boolean }
 export type By = 'open' | 'house' | 'wall'
 interface Cells { i0: number; j0: number; i1: number; j1: number }
 
-/** The plan on the fewest lines that tell all of it. xs, zs: the lines there are; is, tops, over: what every square between them holds. */
-export function planOf(xs: ArrayLike<number>, zs: ArrayLike<number>, is: Uint8Array, tops: Float64Array, over: Uint8Array): Plan {
-  const N = xs.length - 1, M = zs.length - 1, same = (a: number, b: number) => is[a] === is[b] && Object.is(tops[a], tops[b]) && over[a] === over[b]
+/** The plan on the fewest lines that tell all of it. xs, zs: the lines there are; is, tops, over, hang: what every square between them holds. */
+export function planOf(xs: ArrayLike<number>, zs: ArrayLike<number>, is: Uint8Array, tops: Float64Array, over: Uint8Array, hang: Uint8Array): Plan {
+  const N = xs.length - 1, M = zs.length - 1, same = (a: number, b: number) => is[a] === is[b] && Object.is(tops[a], tops[b]) && over[a] === over[b] && hang[a] === hang[b]
   // Lines without any width between them are one, and so are those beside which nothing changes.
   const lines = (at: ArrayLike<number>, n: number, across: ArrayLike<number>, m: number, k: (i: number, j: number) => number) => { const out: number[] = []; let was = -1; for (let i = 0; i < n; i++) { if (at[i + 1] - at[i] <= 1e-6) continue; let alike = was >= 0; for (let j = 0; j < m && alike; j++) if (across[j + 1] - across[j] > 1e-6 && !same(k(was, j), k(i, j))) alike = false; if (!alike) out.push(i); was = i } return out }
   const cols = lines(xs, N, zs, M, (i, j) => j * N + i), rows = lines(zs, M, xs, N, (j, i) => j * N + i), nx = cols.length, nz = rows.length, pick = <T extends Uint8Array | Float64Array>(a: T, b: T) => { for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) b[j * nx + i] = a[rows[j] * N + cols[i]]; return b }
-  return { xs: [...cols.map((i) => xs[i]), xs[N]], zs: [...rows.map((j) => zs[j]), zs[M]], nx, nz, is: pick(is, new Uint8Array(nx * nz)), top: pick(tops, new Float64Array(nx * nz)), over: pick(over, new Uint8Array(nx * nz)) }
+  return { xs: [...cols.map((i) => xs[i]), xs[N]], zs: [...rows.map((j) => zs[j]), zs[M]], nx, nz, is: pick(is, new Uint8Array(nx * nz)), top: pick(tops, new Float64Array(nx * nz)), over: pick(over, new Uint8Array(nx * nz)), hang: pick(hang, new Uint8Array(nx * nz)) }
 }
 /** Pieces of a plan that hang together. */
 export function pieces(P: Plan, on: (k: number) => boolean): Uint8Array[] {
@@ -53,7 +53,7 @@ export function wingsOf(P: Plan, m: Uint8Array, y: number, o: Wants): Wing[] {
   // What lies beyond its sides, over most of their length.
   for (const [k, q] of out.entries()) q.by = [0, 1, 2, 3].map((e): By => {
     const r = mine[k], across = e % 2 === 1, edge = e === 0 ? q.z0 : e === 1 ? q.x1 : e === 2 ? q.z1 : q.x0, full = e === 0 ? zs[r.j0] : e === 1 ? xs[r.i1] : e === 2 ? zs[r.j1] : xs[r.i0]; if (Math.abs(edge - full) > 1e-6) return 'house'
-    let house = 0, wall = 0, len = 0; const at = e === 0 ? r.j0 - 1 : e === 1 ? r.i1 : e === 2 ? r.j1 : r.i0 - 1; for (let s = across ? r.j0 : r.i0; s < (across ? r.j1 : r.i1); s++) { const i = across ? at : s, j = across ? s : at, l = across ? zs[s + 1] - zs[s] : xs[s + 1] - xs[s]; len += l; if (i < 0 || j < 0 || i >= nx || j >= nz) continue; if (over[j * nx + i] || !m[j * nx + i] && P.top[j * nx + i] > y + 0.2) wall += l; else if (m[j * nx + i]) house += l } return wall > len * 0.6 ? 'wall' : house > len * 0.98 ? 'house' : 'open'
+    let house = 0, wall = 0, len = 0; const at = e === 0 ? r.j0 - 1 : e === 1 ? r.i1 : e === 2 ? r.j1 : r.i0 - 1; for (let s = across ? r.j0 : r.i0; s < (across ? r.j1 : r.i1); s++) { const i = across ? at : s, j = across ? s : at, l = across ? zs[s + 1] - zs[s] : xs[s + 1] - xs[s]; len += l; if (i < 0 || j < 0 || i >= nx || j >= nz) continue; if (over[j * nx + i] || !m[j * nx + i] && P.is[j * nx + i] === HOUSE && P.top[j * nx + i] > y + 0.2) wall += l; else if (m[j * nx + i]) house += l } return wall > len * 0.6 ? 'wall' : house > len * 0.98 ? 'house' : 'open'
   })
   // What is shallow and stands along a higher wall leans on it.
   for (const q of out) { const w = q.x1 - q.x0, d = q.z1 - q.z0; for (const e of [0, 1, 2, 3]) if (q.by[e] === 'wall' && (e % 2 ? w : d) <= o.lean && (e % 2 ? d : w) >= (e % 2 ? w : d) * 0.9 && q.lean === undefined) { q.lean = (e + 2) % 4; q.axis = e % 2 ? 1 : 0 } if (q.lean === undefined && q.by.includes('wall')) { const e = q.by.indexOf('wall'); if (q.by[(e + 2) % 4] === 'open' || q.by[(e + 2) % 4] === 'wall') q.axis = e % 2 ? 0 : 1 } }

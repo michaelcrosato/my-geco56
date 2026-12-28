@@ -12,7 +12,7 @@ import { DIRS, type LevelRoom } from '../map'
 import { Stills } from '../mesh'
 import { wallFace } from '../shell'
 import type { LevelThing } from '../things'
-import { CHIMNEY, chimneys, lantern, machines, named, towers } from './extras'
+import { CHIMNEY, chimneys, lantern, machines, named, stairhead, towers } from './extras'
 import { doorway, place, trimmed, windowed, type Front, type Pane } from './fronts'
 import type { Look } from './looks'
 import { dressed } from './orders'
@@ -51,24 +51,25 @@ export class Outside {
 
   // ---- what the plan says ----
   /** Is a room open to the sky, as yards are? */
-  private open(r: LevelRoom) { const p = this.l.shell.paint(r.id); return !!p?.fall || !!p?.ceil?.view }
+  private open(r: LevelRoom) { return !!this.l.shell.paint(r.id)?.open }
   /** Works out where walls and roofs stand and how high the walls go. Rooms much higher than the others rise out of the house. */
   private heights() {
     const { l } = this, { shell } = l, { N, M } = shell.lattices[0], last = shell.lattices.length - 1, talls = l.rooms.filter((r) => r.floor === last && !r.outside && !this.open(r)).sort((a, b) => l.tallOf(a) - l.tallOf(b)), area = talls.reduce((n, r) => n + r.cells.length, 0); let base = shell.skin.tall, sum = 0
     for (const r of talls) { sum += r.cells.length; if (sum > area * 0.6) { base = l.tallOf(r); break } } base = Math.max(...talls.map((r) => l.tallOf(r)).filter((t) => t <= base + 1.3), shell.skin.door.h + 0.3)
     const seen: { is: Uint8Array; top: Float64Array }[] = shell.lattices.map((L, f) => {
+      // Walls between a yard and the land belong to no house.
+      const alone = (q: number) => { let yard = false; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const n = q + b * N + a, r = L.kind[n] > SOLID && L.room[n] >= 0 ? l.rooms[L.room[n]] : undefined; if (r && this.open(r)) yard = true; else if (r && !r.outside) return false } return yard }
       const y = l.origin.y + f * shell.rise, S = l.read.storeys[f], is = new Uint8Array(N * M), top = new Float64Array(N * M).fill(NaN), queue: number[] = [], walls = (from: number, as: number) => {
         // All the wall that hangs together with it, but not the buildings of a town that nobody can enter.
-        for (let i = from; i < queue.length; i++) { const k = queue[i], x = k % N; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const q = k + b * N + a; if (!a && !b || x + a < 0 || x + a >= N || q < 0 || q >= N * M || L.kind[q] !== SOLID || S.at(((q % N) / 3 | 0) - 1, (q / N / 3 | 0) - 1)?.kind === 'mass') continue; if (is[q] === NONE) { is[q] = as; top[q] = top[k]; queue.push(q) } else if (is[q] === as && L.kind[k] !== SOLID) top[q] = Math.max(top[q], top[k]) } }
+        for (let i = from; i < queue.length; i++) { const k = queue[i], x = k % N; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const q = k + b * N + a; if (!a && !b || x + a < 0 || x + a >= N || q < 0 || q >= N * M || L.kind[q] !== SOLID || S.at(((q % N) / 3 | 0) - 1, (q / N / 3 | 0) - 1)?.kind === 'mass') continue; if (is[q] === NONE) { if (as === HOUSE && alone(q)) continue; is[q] = as; top[q] = top[k]; queue.push(q) } else if (is[q] === as && L.kind[k] !== SOLID) top[q] = Math.max(top[q], top[k]) } }
       }
       for (const yard of [false, true]) { const from = queue.length; for (let k = 0; k < N * M; k++) if (L.kind[k] > SOLID) { const r = L.room[k] >= 0 ? l.rooms[L.room[k]] : undefined; if (r?.outside || (!!r && this.open(r)) !== yard) continue; is[k] = yard ? YARD : HOUSE; top[k] = yard ? FENCE : f < last ? shell.rise : r && l.tallOf(r) > base ? l.tallOf(r) : base; queue.push(k) } walls(from, yard ? WALL : HOUSE) }
       for (let k = 0; k < N * M; k++) if (is[k]) top[k] = Math.round((y + top[k]) * 1000) / 1000; return { is, top }
     })
-    seen.forEach(({ is, top }, f) => { const L = shell.lattices[f], up = seen[f + 1], over = new Uint8Array(N * M); if (up) for (let k = 0; k < N * M; k++) if (up.is[k] && is[k]) over[k] = 1; this.plans.push(planOf(L.xs, L.zs, is, top, over)) })
+    seen.forEach(({ is, top }, f) => { const L = shell.lattices[f], up = seen[f + 1], low = seen[f - 1], over = is.map((v, k) => +(!!v && !!up?.is[k])), hang = is.map((v, k) => +(!!v && !!low && !low.is[k])); this.plans.push(planOf(L.xs, L.zs, is, top, over, hang)) })
   }
   /** Which square of a plan a place lies in, or -1. */
   private square(P: Plan, x: number, z: number) { const i = P.xs.findIndex((v) => v > x) - 1, j = P.zs.findIndex((v) => v > z) - 1; return i < 0 || j < 0 ? -1 : j * P.nx + i }
-  private middle(P: Plan, k: number): [number, number] { const i = k % P.nx, j = (k / P.nx) | 0; return [(P.xs[i] + P.xs[i + 1]) / 2, (P.zs[j] + P.zs[j + 1]) / 2] }
   /** The room behind a wall. */
   behind(r: Front, s: number) { const { l } = this; return l.under(new Vector3(...place(r, s, r.y + 0.1, -(l.skin.thick / 2 + l.cell * 0.75))), r.f)?.room?.id ?? -1 }
   /** Height of the ground beside the house. */
@@ -80,12 +81,12 @@ export class Outside {
   private walls() {
     const { l, look: K, stuff } = this, { shell } = l, blind = new Set<Hole>(), ways: { r: Front; h: Hole }[] = []
     this.plans.forEach((P, f) => {
-      const y = l.origin.y + f * shell.rise, S = l.read.storeys[f], below = this.plans[f - 1], solid = (k: number) => k >= 0 && (P.is[k] === HOUSE || P.is[k] === WALL), hangs = (k: number) => { if (!below) return false; const q = this.square(below, ...this.middle(P, k)); return q < 0 || !below.is[q] }
+      const y = l.origin.y + f * shell.rise, S = l.read.storeys[f], solid = (k: number) => k >= 0 && (P.is[k] === HOUSE || P.is[k] === WALL)
       // Outer walls, and those that rise over lower parts of the house. What stands out over the storey below needs its underside.
-      for (const r of outline(P, (own, off) => !solid(own) ? false : off < 0 || !P.is[off] ? `w|${P.top[own]}|${hangs(own) ? 1 : ''}` : solid(off) && P.top[off] < P.top[own] - 0.01 && !P.over[off] ? `s|${P.top[own]}|${P.top[off]}` : false)) {
+      for (const r of outline(P, (own, off) => !solid(own) ? false : off < 0 || !P.is[off] ? `w|${P.top[own]}|${P.hang[own] || ''}` : (solid(off) || P.is[off] === YARD) && P.top[off] < P.top[own] - 0.01 && !P.over[off] ? `s|${P.top[own]}|${P.top[off]}` : false)) {
         const [kind, high, low] = r.by.split('|'), step = kind === 's', deep = !step && !f ? Math.min(0, ...[0.05, 0.35, 0.65, 0.95].map((t) => this.ground(r.x + r.dx * r.len * t + r.nx * 0.2, r.z + r.dz * r.len * t + r.nz * 0.2) - y)) : 0; this.fronts.push({ ...r, f, y, step, y0: step ? +low : f ? low ? y - SLAB : y : y + Math.max(-4, deep) - FOOT, y1: +high })
       }
-      if (below) for (const b of boxesOf(P, (k) => P.is[k] > 0 && hangs(k))) stuff.sheet(K.roof.under).slab(b.x0, b.z0, b.x1, b.z1, y - SLAB, false)
+      for (const b of boxesOf(P, (k) => P.hang[k] === 1)) stuff.sheet(K.roof.form === 'flat' ? K.roof.deck : K.deck).slab(b.x0, b.z0, b.x1, b.z1, y - SLAB, false)
       cutHoles(this.fronts.filter((r) => r.f === f && !r.step), S.cells, shell.skin.thick, (c) => { const q = shell.opening(c); return q && c.ch !== '%' ? { w: q.w, y0: y + (q.sill ?? 0), y1: y + q.h, top: q.top } : null })
       for (const b of boxesOf(P, (k) => P.is[k] === WALL)) stuff.box(K.stone, b.x1 - b.x0 + 0.1, 0.1, b.z1 - b.z0 + 0.1, (b.x0 + b.x1) / 2, y + FENCE + 0.05, (b.z0 + b.z1) / 2)
     })
@@ -124,7 +125,7 @@ export class Outside {
       // The lowest roof runs on under what rises out of it, unless it is as simple without that: then it ends at the higher wall.
       const own = (t: number) => pieces(P, (k) => free(k) && P.top[k] === t), wide = flat || f < last || levels.length < 2 ? undefined : pieces(P, free), split = (l: Uint8Array[]) => l.flatMap((m) => wingsOf(P, m, low, { lean: 0, rng: new Rng(1) })).length, whole = wide && split(own(low)) > split(wide)
       for (const t of levels) for (const m of t === low && whole ? wide! : own(t)) {
-        const is = (k: number) => m[k] === 1; if (flat || deck(m)) { const b = boxesOf(P, is), y = f < last && !flat ? l.origin.y + (f + 1) * l.shell.rise - 0.02 : t; flatRoof(this, P, is, y, b, flat ? undefined : 0.9); this.decks.push(...b.map((b) => ({ b, y }))); if (flat) machines(this, y, b) } else wings.push(...wingsOf(P, m, t, { lean: f === last && (t > low || whole || !wide) ? 0 : 5, rng }).flatMap((w) => rowsOf(w, R)))
+        const is = (k: number) => m[k] === 1; if (flat || deck(m)) { const b = boxesOf(P, is), y = f < last && !flat ? l.origin.y + (f + 1) * l.shell.rise - 0.02 : t; flatRoof(this, P, is, y, b, flat ? undefined : 0.9); this.decks.push(...b.map((b) => ({ b, y }))); if (flat) { machines(this, y, b); stairhead(this, y, b) } } else wings.push(...wingsOf(P, m, t, { lean: f === last && (t > low || whole || !wide) ? 0 : 5, rng }).flatMap((w) => rowsOf(w, R)))
       }
     })
     const high = (w: Wing) => Math.min(R.high, w.y < top - 1.5 && w.by.includes('wall') ? 1.25 : Math.max(2.4, (w.y - l.origin.y) * R.hat)), steep = steepness(wings, R, high); this.roofs = wings.map((w) => raise(w, R, high(w), high(w) < 1.3 ? undefined : steep))
@@ -192,15 +193,15 @@ export class Outside {
   /** What the lamps of a room make of its windows. */
   private lightOf(p: Pane): Color {
     const c = new Color(0, 0, 0), { l } = this; if (p.room < 0) return p.dark ? c : c.setRGB(0.4, 0.24, 0.11); const r = l.rooms[p.room]; let sum = 0; for (const q of l.lamps) if (q.room === p.room && q.on && !q.backup && !q.always && q.power > 0) { const k = q.power * (q.down ? 0.7 : 1); sum += k; c.r += q.color.r * k; c.g += q.color.g * k; c.b += q.color.b * k } if (!sum) return c.setRGB(0, 0, 0)
-    const k = clamp(sum * 3 / Math.max(8, r.cells.length * l.cell * l.cell) ** 0.75, 0.3, 1.25); return c.multiplyScalar(k / sum)
+    const k = clamp(sum * 3 / Math.max(8, r.cells.length * l.cell * l.cell) ** 0.75, 0.35, 1.25) / sum, warm = this.look.lamp === 'bulkhead' ? 0 : 1; return c.setRGB(c.r * k * (1 + 0.15 * warm), c.g * k * (1 - 0.12 * warm), c.b * k * (1 - 0.38 * warm)) // homes glow warmer against a blue evening than their lamps do inside
   }
   /** Lamps that somebody has put out leave their windows dark. */
   private brighten(all = false) { this.panes.forEach((p, i) => { if (!all && ((i + this.turn) % 8 || p.room < 0)) return; const c = this.lightOf(p), was = this.lit[i]; if (was && Math.abs(was.r - c.r) + Math.abs(was.g - c.g) + Math.abs(was.b - c.b) < 0.02) return; this.lit[i] = c; this.glass!.light(i, c) }) }
   /** What is seen of it, for the eyes of this picture. above: somebody looks into it from there. mine: its own light falls on its rooms. */
   frame(eyes: Vector3[], above: boolean, mine: boolean, dt: number) {
     const { g, l, look } = this, q = g.render.quality, [far, room, most] = FAR[q.name] ?? FAR.high, zoom = 60 / Math.max(10, g.render.rigs[0].three.fov) * q.view, d = Math.min(...eyes.map((e) => l.distanceTo(e))), off = d > far * zoom, dark = g.sky?.now?.dark ?? 0, on = Math.min(1, Math.max(0, l.power)); this.turn++
-    this.stills.root.visible = !off && !(above && look.kind === 'mound'); if (this.glass) this.glass.mesh.visible = !off; if (this.distant) this.distant.visible = off; this.hill?.show(above); this.shine.value = on * (0.06 + 0.94 * dark); this.glow.emissiveIntensity = 3.2 * on * clamp(dark * 1.6 - 0.12); if (!off) this.stills.frame(eyes, above, null, zoom)
-    this.mine = clamp(this.mine + (mine ? dt : -dt) * 3); if (this.glass) { this.glass.house.x = this.mine; this.glass.house.y = room * zoom; this.glass.sun.x = on * (0.1 + 0.9 * dark); this.glass.sun.y = 0.62 - 0.44 * dark; if (!off) this.brighten() }
+    this.stills.root.visible = !off && !(above && look.kind === 'mound'); if (this.glass) this.glass.mesh.visible = !off; if (this.distant) this.distant.visible = off; this.hill?.show(above); const lit = clamp(dark * 1.7); this.shine.value = on * (0.06 + 1.5 * lit) /* at dusk they are the first to be seen */; this.glow.emissiveIntensity = 3.2 * on * clamp(dark * 1.6 - 0.12); if (!off) this.stills.frame(eyes, above, null, zoom)
+    this.mine = clamp(this.mine + (mine ? dt : -dt) * 3); if (this.glass) { this.glass.house.x = this.mine; this.glass.house.y = room * zoom; this.glass.sun.x = on * (0.1 + 1.2 * lit); this.glass.sun.y = 0.62 - 0.44 * dark; if (!off) this.brighten() }
     const night = on * clamp(dark * 1.5 - 0.1); for (const { l, power } of this.lights) l.power = d < 70 ? power * night : 0
     // The light of its rooms falls out of the windows nearest to somebody.
     if (night > 0.02 && d < 34) { if (!this.beams.length) this.cast(most); for (const b of this.beams) { const c = this.lit[b.pane], k = c ? Math.max(c.r, c.g, c.b) : 0; b.l.power = k * night * 0.32; if (k > 0) b.l.color.copy(c).multiplyScalar(1 / k) } } else for (const b of this.beams) b.l.power = 0

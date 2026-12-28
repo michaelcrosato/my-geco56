@@ -10,6 +10,7 @@ import { paint, steel } from './looks'
 import { heightOver } from './roof'
 import type { V3 } from './solid'
 import type { How } from './stuff'
+import type { Box } from './wings'
 
 const T: How = { top: true }, POT = paint('#a8593c'), SOOT = paint('#17130f'), ZINC = steel('#8d9396'), DARK = steel('#1d2023'), IRON = steel('#26282a')
 const HEARTH = /fireplace|stove|oven|hearth|furnace|boiler|forge|range|kiln|campfire/
@@ -31,8 +32,8 @@ export function chimneys(H: Outside) {
   }
 }
 /** What works on a flat roof: a hatch, vents, boxes that hum. */
-export function machines(H: Outside, y: number, boxes: { x0: number; z0: number; x1: number; z1: number }[]) {
-  const { rng, stuff, look: K } = H; if (K.roof.parapet.merlon) return; const area = boxes.reduce((n, b) => n + (b.x1 - b.x0) * (b.z1 - b.z0), 0), taken: [number, number, number][] = [], spot = (r: number): [number, number] | undefined => { for (let i = 0; i < 12; i++) { const b = rng.pick(boxes), m = r + 0.7; if (b.x1 - b.x0 < m * 2 || b.z1 - b.z0 < m * 2) continue; const x = rng.range(b.x0 + m, b.x1 - m), z = rng.range(b.z0 + m, b.z1 - m); if (taken.every(([a, c, q]) => Math.hypot(a - x, c - z) > q + r + 0.3)) { taken.push([x, z, r]); return [x, z] } } }
+export function machines(H: Outside, y: number, boxes: Box[]) {
+  const { rng, stuff, look: K, l } = H; if (K.roof.parapet.merlon) return; const area = boxes.reduce((n, b) => n + (b.x1 - b.x0) * (b.z1 - b.z0), 0), taken = l.shell.exits.map((q): [number, number, number] => [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2, Math.hypot(q.x1 - q.x0, q.z1 - q.z0) / 2 + 0.6]), spot = (r: number): [number, number] | undefined => { for (let i = 0; i < 12; i++) { const b = rng.pick(boxes), m = r + 0.7; if (b.x1 - b.x0 < m * 2 || b.z1 - b.z0 < m * 2) continue; const x = rng.range(b.x0 + m, b.x1 - m), z = rng.range(b.z0 + m, b.z1 - m); if (taken.every(([a, c, q]) => Math.hypot(a - x, c - z) > q + r + 0.3)) { taken.push([x, z, r]); return [x, z] } } }
   const hatch = spot(0.7); if (hatch) { const [x, z] = hatch; stuff.box(ZINC, 1.1, 0.4, 1.1, x, y + 0.2, z, T); stuff.box({ ...ZINC, light: 0.8 }, 1.2, 0.08, 1.2, x, y + 0.44, z, T); H.solidBox(x - 0.55, x + 0.55, y, y + 0.46, z - 0.55, z + 0.55) }
   for (let i = 0; i < Math.min(4, Math.round(area / 70)); i++) { const s = spot(0.8); if (!s) break; const [x, z] = s, w = rng.range(1, 1.5), h = rng.range(0.7, 1), d = rng.range(0.8, 1.1); stuff.box(steel('#aeb4b6'), w, h, d, x, y + 0.12 + h / 2, z, T); for (const e of [-1, 1]) for (let k = 0; k < 6; k++) stuff.box(DARK, w * 0.8, h * 0.05, 0.02, x, y + 0.24 + k * h * 0.12, z + e * d / 2, { ...T, fine: true }); stuff.disc(DARK, [x, y + 0.125 + h, z], [0, 1, 0], Math.min(w, d) * 0.36, T); for (const e of [-1, 1]) stuff.box(DARK, 0.08, 0.12, d, x + e * w * 0.4, y + 0.06, z, T); H.solidBox(x - w / 2, x + w / 2, y, y + 0.12 + h, z - d / 2, z + d / 2) }
   for (let i = 0; i < Math.min(6, Math.round(area / 45)); i++) { const s = spot(0.25); if (!s) break; const [x, z] = s, h = rng.range(0.4, 0.8); stuff.tube(ZINC, [x, y, z], [x, y + h, z], 0.1, { ...T, sides: 8 }); stuff.tube(ZINC, [x, y + h, z], [x, y + h + 0.12, z], 0.2, { ...T, r2: 0.04, sides: 8 }) }
@@ -51,6 +52,14 @@ export function towers(H: Outside, corners: { x: number; z: number; y0: number; 
     else for (let f = 0; f <= l.read.storeys.length; f++) for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + 0.26, p = round(a, r + 0.6, 0), v = f === l.read.storeys.length ? high - 1.15 : y + f * l.shell.rise + 1.75; if (H.taken(p[0], p[2]) || v < y + 1) continue; H.eye(round(a, r * Math.cos(Math.PI / sides) + 0.01, v), [Math.sin(a), 0, Math.cos(a)], 0.28, f === l.read.storeys.length ? 0.55 : 0.72, false) }
   }
 }
+/** Stairs that go up from the top storey come out on a flat roof in a little house of their own. */
+export function stairhead(H: Outside, y: number, boxes: Box[]) {
+  const { stuff, look: K, l } = H; for (const q of l.shell.exits) {
+    const x = (q.x0 + q.x1) / 2, z = (q.z0 + q.z1) / 2; if (!boxes.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) continue; const w = q.x1 - q.x0 + 0.4, d = q.z1 - q.z0 + 0.4, h = q.top - y + 0.12, b = boxes.reduce((m, b) => (b.x1 - b.x0) * (b.z1 - b.z0) > (m.x1 - m.x0) * (m.z1 - m.z0) ? b : m), [nx, nz] = Math.abs((b.x0 + b.x1) / 2 - x) > Math.abs((b.z0 + b.z1) / 2 - z) ? [Math.sign((b.x0 + b.x1) / 2 - x), 0] : [0, Math.sign((b.z0 + b.z1) / 2 - z) || 1]
+    stuff.box(K.main, w, h, d, x, y + h / 2, z, T); stuff.box(K.snow ?? K.roof.parapet.cope, w + 0.24, 0.14, d + 0.24, x, y + h + 0.05, z, T); for (const [s, a, t, k] of [[K.frame, 1.14, 2.12, 0.02], [K.leaf, 0.98, 2.02, 0.04]] as const) stuff.box(s, nx ? 0.06 : a, t, nx ? a : 0.06, x + nx * (w / 2 + k - 0.03), y + t / 2, z + nz * (d / 2 + k - 0.03), T)
+    H.solidBox(x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2)
+  }
+}
 /** Smoke of a hearth: thin, slow, and taken along by the wind. */
 export const CHIMNEY = { about: 'Smoke over a roof', color: '#a5a19c', loop: true, layers: [{ sprite: 'puff', rate: 3.2, life: [3.4, 5.6], shape: 'disc', r: 0.08, go: 'up', spread: 0.16, speed: [0.7, 1.15], drag: 0.35, wind: 0.8, swirl: 0.6, size: [0.3, 2.3], color: ['#8c8884', '#b4b0ac'], alpha: [[0, 0], [0.12, 0.42], [0.45, 0.24], [1, 0]], wear: [[0, 0.05], [0.5, 0.3], [1, 0.85]], spin: 0.25 }] }
 let glassG: BufferGeometry | undefined
@@ -65,7 +74,7 @@ export function lantern(H: Outside, at: V3, n: V3, hang: boolean): V3 {
 /** Words over the way in, on a board that is as long as they need. */
 export function named(H: Outside, text: string): CanvasTexture | undefined {
   const { stuff, look: K, main } = H; if (!main) return; const { r, s, y } = main, old = !!K.beam || K.casing === 'boards' || K.casing === 'toy', font = `700 ${old ? 84 : 88}px ${old ? 'Georgia, "Times New Roman", serif' : '"Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif'}`, said = shown(text), h = 128, [, ruler] = canvas(8, 8); ruler.font = font
-  const W = Math.min(2048, Math.ceil(ruler.measureText(said).width) + 90), high = Math.min(0.62, (r.len - 0.4) * h / W), wide = high * W / h, [c, x] = canvas(W, h); x.fillStyle = old ? '#3a2a1c' : '#20303a'; x.fillRect(0, 0, W, h); if (old) { x.strokeStyle = '#d8b56a'; x.lineWidth = 5; x.strokeRect(12, 12, W - 24, h - 24) } x.font = font; x.fillStyle = old ? '#ecd294' : '#f2f5f6'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(said, W / 2, h / 2 + 4)
+  const W = Math.min(2048, Math.ceil(ruler.measureText(said).width) + 90), high = Math.min(0.62, (r.len - 0.5) * h / W), wide = high * W / h, [c, x] = canvas(W, h); x.fillStyle = old ? '#3a2a1c' : '#20303a'; x.fillRect(0, 0, W, h); if (old) { x.strokeStyle = '#d8b56a'; x.lineWidth = 5; x.strokeRect(12, 12, W - 24, h - 24) } x.font = font; x.fillStyle = old ? '#ecd294' : '#f2f5f6'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(said, W / 2, h / 2 + 4)
   const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 8; const mat = new MeshStandardMaterial({ map, roughness: 0.6 }); mat.name = 'sign of a house'; const S = new Sheet(1), a = wide / 2, b = high / 2; S.quad([-a, -b, 0], [a, -b, 0], [a, b, 0], [-a, b, 0], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1])
   // Over the roof of the door, or on the edge of a flat one.
   const canopy = K.porch === 'hood' && K.roof.form === 'flat', d = canopy ? 1.52 : 0.09, top = canopy ? y + 0.42 + b : Math.min(r.y1 - b - 0.12, y + (K.porch === 'none' ? 0.55 : K.porch === 'hood' ? 1.25 : 1.75) + b), yaw = Math.atan2(r.nx, r.nz), m = clamp(s, a + 0.1, r.len - a - 0.1), at = (d: number): V3 => [r.x + r.dx * m + r.nx * d, top, r.z + r.dz * m + r.nz * d]
