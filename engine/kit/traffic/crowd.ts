@@ -35,6 +35,7 @@ export class Crowd {
   private brollies?: { stand: Stand; mat: MeshStandardMaterial }; private spare: number[] = []
   /** Which of the figures drawn stands for which: weak devices draw five instead of nine, for each is a few draw calls. */ private as: number[]
   constructor(readonly g: Game, readonly figures: Figure[], readonly most: number) { const few = g.render.quality.name === 'low' ? [0, 1, 0, 1, 4, 5, 0, 1, 8] : figures.map((_, i) => i), used = [...new Set(few)]; this.as = few.map((k) => used.indexOf(k)); this.extras = new Extras(g, used.map((k) => figures[k].model), most, ALL_MOVES) }
+  /** For g.prepare: umbrellas, too, before it rains. */ ready() { this.brollies ??= brolly(this.g, this.extras.root) }
   /** Shows exactly these. */ keep(all: Map<Person, Dress>) { for (const who of this.seen.keys()) if (!all.has(who)) this.remove(who); for (const [who, d] of all) if (!this.seen.has(who)) this.add(who, d, this.turn > 0 && !who.data.robbed) }
   add(who: Person, dress: Dress, fades = false) { const f = this.figures[dress.kind], body = this.extras.add(this.as[dress.kind], dress); if (body) { body.scale = dress.scale; if (fades) body.there = 0 } this.seen.set(who, { who, dress, body, open: 0, walks: dress.style > 0.93 ? 'walk_phone' : f.walk[Math.floor(dress.style * 97) % f.walk.length] }) }
   remove(who: Person) { const s = this.seen.get(who); if (!s) return; if (s.body) this.extras.remove(s.body); this.shut(s); this.seen.delete(who) }

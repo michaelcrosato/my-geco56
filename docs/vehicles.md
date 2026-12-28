@@ -56,7 +56,7 @@ g.update(() => { if (g.input.pressed('fire')) { const { pos, dir } = tank.recoil
 ```
 
 **Good to know**
-- On a touch screen it accelerates by itself (`auto: false` to stop that); pulling the stick back brakes.
+- On a touch screen it accelerates by itself, and pulling the stick back brakes. With `auto: false`, or a hero at the wheel who can get out, it goes while a thumb is on the stick.
 - A vehicle finds the scene's `g.track` by itself: pads boost it, grass slows it, `reset` puts it back. Outside, the landscape decides the surface.
 - `effects: false` for parked cars and crowds. Without a driver input a standing vehicle costs nothing.
 - Change `v.tune`, not `v.vel`: speed is worked out each step. For a kick use `boost` or `jump`.

@@ -127,7 +127,7 @@ export function help(d: Devices, p: Player): HelpRow[] {
   const { usesMove, usesPointer, usesLook, aimed, actions, settings } = d.inputs, { kind, keys } = d.seat(p), cam = p.camera, turns = d.view.turns(p), touch = kind === 'touch', drives = d.drives && usesMove
   const rows: HelpRow[] = [], { lefty } = settings, add = (action: string, label: string, how?: string) => { rows.push({ action, label, glyph: glyph(d, action, p, true), how: touch ? how : undefined }) }
   // Under a thumb a vehicle holds the pedal itself, unless it flies or was told not to. The title does not know it yet.
-  const v = p.entity as any, alone = v?.flies ? false : v?.automatic ?? true
+  const v = p.entity as any, alone = v?.flies ? false : v?.automatic ?? d.inputs.actions.find((a) => a.name === 'gas')?.touch !== 'stick'
   if (usesMove) add('move', drives ? say(DRIVING.steer) : t`Move` /* what the keys or the stick do: walk about */, drives ? say(DRIVING[`${alone ? 'alone' : 'hold'}${lefty ? 'right' : 'left'}`]) : lefty ? t`Drag on the right side` /* with a finger, on a phone */ : t`Drag on the left side` /* with a finger, on a phone */)
   if (d.inputs.taps) add('tap', t`Walk there` /* what a click or a tap on the ground does */, t`Tap the ground`)
   if (usesPointer) {

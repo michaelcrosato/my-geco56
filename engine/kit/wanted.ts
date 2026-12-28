@@ -127,7 +127,7 @@ declare module '../game' {
 export const wantedPlugin: Plugin = {
   name: 'wanted', order: 7,
   install(g) { g.wanted = (o = {}) => { check(o, 'WantedOptions', 'g.wanted'); if (o.most !== undefined && !(o.most >= 1 && o.most <= 5)) fail(`g.wanted: most is ${o.most}.`, 'There are 1 to 5 stars.'); if (all.has(g)) fail('g.wanted(): the police are there already.', 'Call it once in a scene; law.level() and law.crime() are there afterwards.'); const w = new Wanted(g, o); all.set(g, w); return w } },
-  sceneReady(g) { if (all.has(g) && !trafficOf(g)) fail('g.wanted(): there are no streets for the police.', 'They drive where cars drive: build a city with g.city(), or give your roads traffic with g.traffic().') },
+  sceneReady(g) { if (!all.has(g)) return; void g.prepare(() => g.character('police_m')); if (!trafficOf(g)) fail('g.wanted(): there are no streets for the police.', 'They drive where cars drive: build a city with g.city(), or give your roads traffic with g.traffic().') },
   sceneEnd(g) { all.get(g)?.end(); all.delete(g) },
   tick(g, dt) { all.get(g)?.tick(dt) },
   frame(g) { all.get(g)?.frame() },

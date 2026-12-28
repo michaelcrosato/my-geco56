@@ -121,6 +121,10 @@ export class Traffic {
     for (const [c, coat] of this.coats) if (!this.shown.has(c)) this.shown.set(c, F.add(coat, c, this.begun && !c.data.here)); this.begun = true; for (const p of this.parked) if (!this.shown.has(p)) { const s = F.add(p.coat); this.shown.set(p, s); F.park(s, p.x, p.y, p.z, p.yaw) } C.keep(this.wears)
     F.frame(dt, k); C.frame(dt, k, this.seats(F)); this.signs.frame(this.flow.time); for (const n of this.words) this.talk.word(n); for (const n of this.horns) this.talk.horn(n); this.words.length = this.horns.length = 0; this.talk.frame(dt, F)
   }
+  /** @internal All of it stands before the first picture, so that nobody waits for a shader later: every kind of car, whoever sits there, umbrellas, a car that wakes with its dents and its parts. */
+  ready() {
+    const { g } = this, { F, C } = this.looks(); F.ready(); C.ready(); if (this.net.lanes.length) void g.prepare(() => { const v = g.vehicle('car', { body: KINDS[0].model, breaks: true, lights: true, auto: false }); for (let i = 0; i < 2; i++) v._damage!.blow(v.forward, 40) /* its bonnet comes off */ })
+  }
   private looks() { const { g } = this; return { F: this.fleet ??= new Fleet(g, KINDS), C: this.crowd ??= new Crowd(g, FIGURES, Math.min(900, this.want.people + 70)) } }
   /** Two of five drivers have somebody beside them: always the same one. */
   private beside(d: Dress) { let w = this.pals.get(d); if (!w) { const k = (n: number) => (d.style * n) % 1; this.pals.set(d, w = { ...d, kind: Math.floor(k(37) * 8), style: k(71), skin: d.skin, hair: undefined, top: k(13) > 0.5 ? '#6b4a6e' : '#4d7a86', scale: 0.95 + k(29) * 0.1 }) } return w }
@@ -164,7 +168,7 @@ export const trafficPlugin: Plugin = {
     })
     g.on('noise', (at: Place, loud: number, by?: Entity) => { if (loud >= 20) all.get(g)?.scare(at, Math.min(34, loud * 0.55), by) })
   },
-  sceneReady(g) { trafficOf(g) },
+  sceneReady(g) { trafficOf(g)?.ready() },
   sceneEnd(g) { all.get(g)?.dispose(); all.delete(g); asked.delete(g); homes.delete(g) },
   tick(g, dt) {
     // A city that is taken away takes its cars along; another one that still stands keeps its own.

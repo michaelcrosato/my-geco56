@@ -39031,7 +39031,7 @@
     "auto": {
      "type": "boolean | 'touch'",
      "optional": true,
-     "doc": "Holds the accelerator by itself. Default 'touch': only for players on a touch screen."
+     "doc": "Holds the accelerator by itself. Default 'touch': only for players on a touch screen, and not with somebody at the wheel who can get out (interact): then a thumb on the stick drives."
     },
     "power": {
      "type": "number",

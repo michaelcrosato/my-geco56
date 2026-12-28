@@ -114,7 +114,7 @@ export interface VehicleOptions extends EntityOptions, TuningOptions {
   control?: boolean | Player
   /** How the player's camera follows. Default suits the kind. false leaves the camera alone. */
   camera?: CameraMode | CameraOptions | false
-  /** Holds the accelerator by itself. Default 'touch': only for players on a touch screen. */
+  /** Holds the accelerator by itself. Default 'touch': only for players on a touch screen, and not with somebody at the wheel who can get out (interact): then a thumb on the stick drives. */
   auto?: boolean | 'touch'
   /** Multiplies how hard it accelerates. */
   power?: number
@@ -328,7 +328,7 @@ export class Vehicle extends Entity {
     if (this._fall >= long || this.pos.y + this.mid.y < floor + 0.5) { const size = Math.max(this.half.x, this.half.z); this.emit('wreck'); if (this._asked.effects !== false) { g.fx?.(this.big ? 'explosion_huge' : 'explosion', this.center, { scale: this.big ? size * 0.3 : Math.max(1.2, size * 0.75) }); if (floor > -1e8 && water && water(this.pos.x, this.pos.z) >= floor - 0.01) g.fx?.('splash', this.pos.clone().setY(floor), { scale: 4 }); else g.fx?.('debris', this.center, { scale: Math.min(4, 0.8 + size * 0.3) }) } this.remove() }
   }
   /** Does it hold the accelerator by itself just now? */
-  get automatic() { return this.auto === true || (this.auto === 'touch' && this.player?.device === 'touch') }
+  get automatic() { return this.auto === true || this.auto === 'touch' && this.player?.device === 'touch' && !(this.rider && this.g.inputs.index.has('interact')) /* whoever can get out again wants it to stand when he lets go */ }
   /** Forward speed in metres per second; below 0 in reverse. */
   get speed() { A.set(0, 0, 1).applyQuaternion(this.quat); return this.vel.dot(A) }
   get kmh() { return Math.round(Math.abs(this.speed) * 3.6) }
@@ -442,7 +442,7 @@ export class Vehicle extends Entity {
     }
     if (flying) { c.pitch = sy * (this.invert && this.kind !== 'heli' ? -1 : 1); c.lift = Math.max(val('up'), val('jump')) - Math.max(val('down'), val('crouch')); c.gas = val('gas'); c.brake = val('brake') }
     else {
-      const stick = !!this.rig.turret, touch = p.device === 'touch'; c.gas = Math.max(val('gas'), stick || !has.has('gas') ? sy : p.device === 'gamepad' && sy > 0.75 && val('brake') < 0.1 ? 1 : 0); /* whoever pushes the stick ahead wants to go */ c.brake = Math.max(val('brake'), stick || !has.has('brake') ? -sy : touch && sy < -0.6 ? 1 : 0)
+      const stick = !!this.rig.turret, touch = p.device === 'touch'; c.gas = Math.max(val('gas'), stick || !has.has('gas') ? sy : p.device === 'gamepad' && sy > 0.75 && val('brake') < 0.1 || touch && !this.automatic && sy > -0.4 && Math.hypot(sx, sy) > 0.12 ? 1 : 0); /* whoever pushes the stick ahead wants to go */ c.brake = Math.max(val('brake'), stick || !has.has('brake') ? -sy : touch && sy < -0.6 ? 1 : 0)
       if (this.automatic && c.brake < 0.1) c.gas = 1
     }
     if (this.rig.turret || (this.kind === 'ship' && this.steerBy === 'look')) { this.aimYaw = i.yaw; this.aimPitch = i.pitch - (this.rig.turret ? 0.12 : 0) }

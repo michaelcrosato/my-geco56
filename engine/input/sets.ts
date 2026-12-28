@@ -17,7 +17,7 @@ export function vehicleControls(kind: VehicleKind = 'kart', more: Record<string,
 }
 
 /** On foot and at the wheel, for games in a city: game({ controls: cityControls({ attack: true }) }). Look, jump, sprint, interact; gas, brake, handbrake, horn, a look back. */
-export const cityControls = (more: Record<string, any> = {}): Record<string, any> => vehicleControls('car', { look: true, jump: true, sprint: true, interact: true, boost: false, honk: true, ...more })
+export const cityControls = (more: Record<string, any> = {}): Record<string, any> => vehicleControls('car', { look: true, jump: true, sprint: true, interact: true, boost: false, honk: true, gas: true, ...more })
 
 /**
  * Everything a fight in the air needs: game({ controls: flightControls('ship') }). Mouse, right stick or thumb point the nose; fire, missile, next weapon, target, drift, roll, boost.
