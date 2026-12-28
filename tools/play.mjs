@@ -5,7 +5,7 @@ import { findGame, UsageError } from './build.mjs'
 import { browser, DEVICES } from './browser.mjs'
 import { fit } from './fit.mjs'
 import { compile, lines, printProblems, stopped } from './session.mjs'
-import { forget, sheets } from './sheet.mjs'
+import { film, forget, sheets } from './sheet.mjs'
 import { CHALLENGES, again, hint, json, LEVELS, LOOKS, need, opening, pool, prepare, rel, say, sheetOf, summary, tuned, value } from './run.mjs'
 
 export function devices(flags, otherwise = 'desktop') { const l = String(flags.device ?? otherwise).split(','); for (const d of l) if (!DEVICES[d]) throw new UsageError(`There is no device "${d}".`, `Use one or more of: ${Object.keys(DEVICES).join(',')}.`); return l }
@@ -39,11 +39,11 @@ export async function play(args, flags) {
   const list = await scripts(args.slice(1), flags); if (!list.length && !flags.auto) throw new UsageError('There is no script.', `Example: ./geco play ${args[0]} 't.move(0, 1); await t.wait(2); await t.shot("running")'   Or let the computer play: ./geco play ${args[0]} --auto   Methods: ./geco docs testing`)
   const unseen = !!flags.auto && !flags.shots && !flags.quality && !flags.real && !list.some((x) => LOOKS.test(x.src)), [, b] = await Promise.all([hint(unseen), prepare(game)]), limit = +(flags.limit ?? 90), ways = await runs(b, flags); if (flags.auto) return auto(b, ways, list[0], flags, file, !unseen)
   // Where the processor draws, a script that asks for no picture is played without drawing: most of the time would go into what nobody looks at.
-  const soft = !flags.out && (await browser()).gpu === 'software', blind = (script) => soft && !/\b(shot|picture)\s*\(/.test(script.src.join('\n'))
+  const soft = !flags.out && (await browser()).gpu === 'software', blind = (script) => soft && !/\b(shot|film|picture)\s*\(/.test(script.src.join('\n'))
   const jobs = list.flatMap((script) => ways.map((run) => ({ ...run, script, blind: blind(script), name: [list.length > 1 && script.name, run.name].filter(Boolean).join(' · ') }))), many = jobs.length > 1, told = new Map(); let bad = 0
   const done = await pool(jobs, (job) => again(async () => {
-    const t0 = Date.now(), s = await open(b, job, flags), r = await s.pilot(job.script, { limit, arg: job.params }); if (job.blind); else if (r.error) await s.shoot(many ? 'stopped here' : 'where it stopped'); else if (!s.shots.length) await s.shoot(many ? '' : 'end')
-    const x = { r, text: await summary(s, many), out: lines(r, s, many ? 25 : 60), problems: await s.problems(), shots: s.shots, ms: Date.now() - t0 - s.ctx.waited }; await s.close(); return x
+    const t0 = Date.now(), s = await open(b, job, flags), r = await s.pilot(job.script, { limit, arg: job.params }); if (job.blind); else if (r.error) await s.shoot(many ? 'stopped here' : 'where it stopped'); else if (!s.shots.length && !s.rolls.length) await s.shoot(many ? '' : 'end')
+    const x = { r, text: await summary(s, many), out: lines(r, s, many ? 25 : 60), problems: await s.problems(), shots: s.shots, rolls: s.rolls, ms: Date.now() - t0 - s.ctx.waited }; await s.close(); return x
   }), ({ r, text, out, ms }, job) => {
     if (r.error) bad++; if (many) console.log(`${r.error ? 'STOP' : 'ok  '} ${job.name}  ${text}  (${(ms / 1000).toFixed(1)} s)`); const pad = many ? '     ' : ''
     const all = [...out, ...(r.error ? stopped(r.error).map((l, i) => i || many ? l : `The script ${l}`) : [])], key = all.join('\n'), was = told.get(key)
@@ -53,6 +53,7 @@ export async function play(args, flags) {
   if (many) console.log(`${jobs.length - bad} of ${jobs.length} runs finished.`)
   if (jobs.some((j) => j.blind)) console.log("Nothing was drawn, because the script asks for no picture: that takes a fraction of the time here. Put await t.shot('…') where you want to look.")
   const shots = done.flatMap((d, i) => d.shots.map((s) => ({ ...s, label: [jobs[i].name, s.label].filter(Boolean).join(': ') }))); for (const f of shots.length ? await sheets(shots, file) : []) console.log(rel(f))
+  const rolls = done.flatMap((d, i) => d.rolls.map((r) => ({ ...r, label: [jobs[i].name, r.label].filter(Boolean).join(': ') }))); for (const [i, r] of rolls.entries()) console.log(`${r.label}: ${rel(await film(r, file.replace(/(\.\w+)?$/, `-film-${i + 1}.jpg`)))}`)
 }
 
 /** The computer plays: one line for every run, one for every kind of enemy. */
@@ -65,7 +66,8 @@ async function auto(b, ways, script, flags, file, sees) {
   if (race && !ways.some((w) => w.params?.challenge) /* these have a goal of their own */) return drivers(b, ways, race, script, flags, file, sees)
   if (flags.fit) {
     if (!board?.siege) throw new UsageError('--fit is for tower defences: this game has no g.siege.', './geco play my-game --auto --each levels says for any game whether it is too easy or too hard.')
-    const plain = board.list.find((x) => /normal|medium/i.test(x)) ?? board.list[board.list.length >> 1]; for (const l of balance(await fit(b, ways, flags, plain && !ways[0].params?.[board.key] ? { [board.key]: plain } : {}, console.log))) console.log(l); return
+    const plain = board.list.find((x) => /normal|medium/i.test(x)) ?? board.list[board.list.length >> 1]; const { found, whole } = await fit(b, ways, flags, plain && !ways[0].params?.[board.key] ? { [board.key]: plain } : {}, console.log)
+    for (const l of balance(found)) if (whole || !/^Too/.test(l) /* one level out of several is neither the first nor the last */) console.log(l); return
   }
   if (board) { const set = board.key && ways.some((w) => w.params?.[board.key]) ? [] : board.list; ways = ways.flatMap((w) => (set.length ? set : [null]).flatMap((d) => (board.siege ? ['plain', 'casual', 'clumsy'] : ['plain', 'clumsy']).map((who) => ({ ...w, clumsy: who === 'clumsy', casual: who === 'casual', params: d ? { ...w.params, [board.key]: d } : w.params, name: [w.name, d, who].filter(Boolean).join(' · ') })))) }
   const body = (run) => party && !run.params?.challenge ? `async (t, g) => { await t.start(${JSON.stringify(run.scene ?? 'play')}, { ...${JSON.stringify(run.params ?? {})}, players: 0 }); ${script ? 'await window.__body(t, g); ' : ''}await t.until(() => g.over, ${seconds}).catch(() => {}); window.__found = { end: g.over ? 'done' : 'time', seconds: g.time, party: g.players.map((p) => [p.name, p.score]) } }`
@@ -120,7 +122,7 @@ export function curve(found) {
   for (const level of ['easy', 'normal']) { const c = at(first, true, level), L = level === 'easy' ? 'Easy' : 'Normal'; if (c === undefined) continue; if (c <= 0) out.push(`Too hard: the clumsy builder loses ${name(first)} on ${L}. Give about 40 more gold at the start, or hp: 0.8 on waves 1 to 4.`); else if (level === 'normal' && c >= 0.99) out.push(`Too easy: even the clumsy builder loses nothing in ${name(first)} on Normal. Put hp: 1.2 on its later waves, or give 20 gold less.`); else if (level === 'normal' && c < 0.3) out.push(`Too hard: ${name(first)} leaves the clumsy builder ${pc(c)} of the lives on Normal. Give 20 more gold, or hp: 0.9.`) }
   { const a = at(first, false, 'normal', true), b = stages.length > 2 ? at(stages[1], false, 'normal', true) : undefined; if (a !== undefined && a < 0.45 && !out.length) out.push(`Too hard: ${name(first)} ${a ? `leaves the casual builder ${pc(a)} of the lives` : 'beats the casual builder'} on Normal; about half and more carries people on. Give 20 more gold, or hp: 0.9 on its later waves.`); if (b !== undefined && b <= 0) out.push(`Too hard: ${name(stages[1])} beats the casual builder on Normal; it should be won just so. Give 30 more gold, or hp: 0.85 on its later waves.`) }
   for (let i = 1; i < stages.length; i++) { const a = plain[i - 1], b = plain[i]; if (a === undefined || b === undefined) continue; if (a - b > (i === stages.length - 1 ? 0.7 : 0.5) || (a > 0.4 && b <= 0)) out.push(`Too hard: jump from level ${i} to ${i + 1}: the careful builder keeps ${pc(a)} of the lives, then ${b <= 0 ? 'loses' : pc(b)} (Normal). In ${name(stages[i])} give about ${Math.round((a - b) * 80 / 10) * 10} more gold, or hp: ${hp(1 - (a - b) * 0.25)} on its waves.`); else if (b > a + 0.12) out.push(`Too easy: ${name(stages[i])} costs less than the one before (${pc(b)} of the lives kept, before ${pc(a)}, careful, Normal). Put hp: ${hp(1.1 + (b - a) * 0.3)} on its waves.`) }
-  const end = plain.at(-1); if (end !== undefined) { if (end <= 0) { if (!out.some((l) => l.includes(`to ${stages.length}:`))) out.push(`Too hard: not even the careful builder holds ${name(last)} on Normal. Give 40 more gold, or hp: 0.85 on its later waves.`) } else if (end > 0.65) out.push(`Too easy: the careful builder ends ${name(last)} on Normal with ${pc(end)} of the lives; about a third is right for a last level. Put hp: ${hp(1 + (end - 0.33) * 0.35)} on its later waves.`) }
+  const end = plain.at(-1); if (end !== undefined) { if (end <= 0) { if (!out.some((l) => l.includes(`to ${stages.length}:`))) out.push(`Too hard: not even the careful builder holds ${name(last)} on Normal. Give 40 more gold, or hp: 0.85 on its later waves.`) } else if (end > 0.65 && !found.some((f) => f.stage === last && !f.clumsy && !f.casual && f.far?.at(-1) > 0.85) /* who was held just so was hard enough */) out.push(`Too easy: the careful builder ends ${name(last)} on Normal with ${pc(end)} of the lives; about a third is right for a last level. Put hp: ${hp(1 + (end - 0.33) * 0.35)} on its later waves.`) }
   if (found.some((f) => f.level === 'hard') && found.filter((f) => f.level === 'hard').every((f) => share(f) > 0.8)) out.push('Too easy: nobody loses much on Hard. Later waves could bring more.')
   const row = stages.map((s, i) => { const c = at(s, true, 'normal'), q = at(s, false, 'normal', true), p = plain[i]; return `${name(s)}: clumsy ${c === undefined ? '-' : c ? pc(c) : 'lost'}${q === undefined ? '' : `, casual ${q ? pc(q) : 'lost'}`}, careful ${p === undefined ? '-' : p ? pc(p) : 'lost'}` }).join(' · '); return [...out, `${out.length ? 'Lives' : 'Fits. Lives'} kept on Normal: ${row}`]
 }

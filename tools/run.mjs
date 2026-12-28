@@ -55,7 +55,7 @@ export const outOf = (out, name) => { const f = path.resolve(String(out)); retur
 export const sheetOf = (game, flags, name, file = `${name}${flags.lang ? '-' + flags.lang : ''}.jpg`) => flags.out ? outOf(flags.out, file) : path.join(shotsOf(game), file)
 
 /** Does a script or a test look at anything? Where the processor draws, whatever does not is played unseen (blind.js), which takes a tenth of the time. */
-export const LOOKS = /\.(shot|picture)\s*\(/
+export const LOOKS = /\.(shot|film|picture)\s*\(/
 /** Tells why pictures take a while where the processor has to draw them. unseen: nobody has asked for any. */
 export const hint = async (unseen = false) => { if ((await browser()).gpu === 'software') console.log(unseen ? 'No graphics card was found: whatever takes no picture is played unseen, which is quick. --shots lets the processor draw how each ends.' : 'No graphics card was found, so the processor draws: each picture takes seconds and is in low quality. With --quality high it looks as it does for most players, and takes three times as long. Give check and tour a limit of ten minutes.') }
 export const typeErrors = (types, max) => { if (!types.length) return; console.log(`${types.length} type error${types.length > 1 ? 's' : ''}${types.length > max ? `, the first ${max}` : ''}:`); for (const e of types.slice(0, max)) console.log(e) }

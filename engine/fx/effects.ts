@@ -163,9 +163,9 @@ export class Effects {
   /** How big a thing is, measured once. */
   shapeOf(e: Entity): Shape {
     let s = this.shapes.get(e); if (s) return s
-    const x = e as any, ob: Object3D = x.slot ? x.real() : e._ob, box = new Box3(), bones: Object3D[] = []
+    const x = e as any, own = e._alone(), ob = own ?? e._ob, box = new Box3(), bones: Object3D[] = []
     if (typeof x.height === 'number' && x.height > 0) { const r = typeof x.radius === 'number' ? x.radius : 0.4; box.set(_a.set(-r, 0, -r), _b.set(r, x.height, r)) }
-    else { box.setFromObject(ob); if (!x.slot && !box.isEmpty()) box.translate(_a.copy(ob.position).negate()); if (box.isEmpty()) box.set(_a.set(-0.3, 0, -0.3), _b.set(0.3, 1, 0.3)); if (x.slot) { box.min.multiply(e.scale); box.max.multiply(e.scale) } }
+    else { box.setFromObject(ob); if (!own && !box.isEmpty()) box.translate(_a.copy(ob.position).negate()); if (box.isEmpty()) box.set(_a.set(-0.3, 0, -0.3), _b.set(0.3, 1, 0.3)); if (own) { box.min.multiply(e.scale); box.max.multiply(e.scale) } }
     ob.traverse((o) => { const k = o as SkinnedMesh; if (k.isSkinnedMesh && !bones.length) bones.push(...k.skeleton.bones.filter((b) => !SMALL.test(b.name))) })
     this.shapes.set(e, s = { box, bones: bones.length ? bones : undefined }); return s
   }
@@ -298,7 +298,7 @@ export class Effects {
       case 'box': _d.set(R.range(-r, r), R.next() * L.h * s, R.range(-r, r)); break
       case 'body': {
         const b = e._body; if (!b) { _d.set(R.range(-0.35, 0.35) * s, R.range(0, 0.8) * s, R.range(-0.35, 0.35) * s); break }
-        if (b.bones) { const bone = R.pick(b.bones), up = bone.parent && (bone.parent as any).isBone ? bone.parent : bone; _b.setFromMatrixPosition(bone.matrixWorld).lerp(_c.setFromMatrixPosition(up.matrixWorld), R.next()); _d.copy(_b).sub(_a); _d.x += R.range(-0.1, 0.1); _d.y += R.range(-0.08, 0.08); _d.z += R.range(-0.1, 0.1) }
+        if (b.bones) { const bone = R.pick(b.bones), up = bone.parent && (bone.parent as any).isBone ? bone.parent : bone; bone.getWorldPosition(_b).lerp(_c.setFromMatrixPosition(up.matrixWorld), R.next()); _d.copy(_b).sub(_a); _d.x += R.range(-0.1, 0.1); _d.y += R.range(-0.08, 0.08); _d.z += R.range(-0.1, 0.1) }
         else { const m = b.box.min, x = b.box.max, dx = x.x - m.x, dy = x.y - m.y, dz = x.z - m.z, pick = R.next() * (dy * dz + dx * dz + dx * dy), side = pick < dy * dz ? 0 : pick < dy * dz + dx * dz ? 1 : 2; _d.set(R.range(m.x, x.x), R.range(m.y, x.y), R.range(m.z, x.z)); _d.setComponent(side, R.next() < 0.5 ? m.getComponent(side) : x.getComponent(side)); const whose = e._on instanceof Entity ? e._on : e._from; if (whose) _d.applyQuaternion(whose._ob.quaternion).add(whose._ob.position).sub(_a) }
       }
     }

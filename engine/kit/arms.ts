@@ -2,6 +2,7 @@
 import { Color, DoubleSide, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, SkinnedMesh, Vector2, Vector3, type Bone, type BufferGeometry } from 'three'
 import type { Game } from '../game'
 import type { Character } from '../char/character'
+import { canvas } from '../core/canvas'
 import { toColor, type Tint } from '../core/math'
 
 export interface SleeveOptions {
@@ -129,9 +130,9 @@ export function trisOf(ob: Object3D, to: Matrix4): Float32Array {
 /** What a character wears on its arms, read from its model: the colours round the bones of the right forearm and hand. */
 const worn = new Map<string, { sleeve: Color; hand: Color } | null>()
 export function wears(c: Character): { sleeve: Color; hand: Color } | null {
-  const key = `${c.modelName}|${(c as any).opts?.color ?? ''}`; if (worn.has(key)) return worn.get(key)!; const sum = [new Color(0, 0, 0), new Color(0, 0, 0)], n = [0, 0], canvas = document.createElement('canvas'); canvas.width = canvas.height = 64; const x = canvas.getContext('2d', { willReadFrequently: true })
+  const key = `${c.modelName}|${(c as any).opts?.color ?? ''}`; if (worn.has(key)) return worn.get(key)!; const sum = [new Color(0, 0, 0), new Color(0, 0, 0)], n = [0, 0], [, x] = canvas(64, 64)
   c.object.traverse((ob) => {
-    const m = ob as SkinnedMesh; if (!m.isSkinnedMesh || !m.visible || !x) return; const names = m.skeleton.bones.map((b) => /(lower|fore).?arm.*r$/i.test(b.name) ? 0 : /^hand.*r$|index_01_r|thumb_02_r/i.test(b.name) ? 1 : -1); if (!names.includes(0)) return
+    const m = ob as SkinnedMesh; if (!m.isSkinnedMesh || !m.visible) return; const names = m.skeleton.bones.map((b) => /(lower|fore).?arm.*r$/i.test(b.name) ? 0 : /^hand.*r$|index_01_r|thumb_02_r/i.test(b.name) ? 1 : -1); if (!names.includes(0)) return
     const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as MeshStandardMaterial, uv = m.geometry.attributes.uv, col = m.geometry.attributes.color, J = m.geometry.attributes.skinIndex, W = m.geometry.attributes.skinWeight; let px: Uint8ClampedArray | undefined
     if (mat.map?.image && uv) try { x.drawImage(mat.map.image as any, 0, 0, 64, 64); px = x.getImageData(0, 0, 64, 64).data } catch { /* a picture that cannot be read */ }
     const t = new Color(); for (let i = 0; i < J.count; i++) { let k = 0; for (let q = 1; q < 4; q++) if (W.getComponent(i, q) > W.getComponent(i, k)) k = q; const at = names[J.getComponent(i, k)]; if (at < 0) continue; t.copy(mat.color); if (px) { const u = Math.floor((((uv.getX(i) % 1) + 1) % 1) * 63.9), v = Math.floor((((uv.getY(i) % 1) + 1) % 1) * 63.9), o = (v * 64 + u) * 4; t.multiply(new Color().setRGB(px[o] / 255, px[o + 1] / 255, px[o + 2] / 255, 'srgb')) } if (col && mat.vertexColors) t.multiply(new Color().fromBufferAttribute(col as any, i)); sum[at].add(t); n[at]++ }

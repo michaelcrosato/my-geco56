@@ -104,10 +104,10 @@ fn shaft(to: f32) -> f32 { return (0.36 + 0.36 * to * to + 0.8 * pow(to, 9.0)) *
   let thin = (g.fog.x * exp(clamp(-up * g.fog.y, -10.0, 1.0)) + g.fogMix.z * exp(clamp(-up * g.fogMix.w, -10.0, 1.0))) * step(g.fog.w, far); let dust = m.dust * wisps;
   var direct = vec3f(0); var beam = vec3f(0); var shade = 0.0; let c = dot(dir, g.sunDir); let shines = max3(g.sunColor) > 0.0; var sun = vec2f(0); if (shines) { sun = textureLoad(sunny, id, 0).xy; } var open = 1.0; if (sun.y + g.rain > 0.0) { open = openAt(at); }
   if (shines) {
-    // Between trees and behind windows, where the sun shines into shade, the air is damp or dusty as well. Under the open sky, where all is lit, as much light would be a veil over the land: a wood keeps
-    // its colours with a sixth of what a dark room gets.
+    // Between trees and behind windows, where the sun shines into shade, the air is damp or dusty as well. Under the open sky, where all is lit, as much light would be a veil over the land: there it is a
+    // breath of it some steps before the eye, no stronger towards the sun. So a wood keeps its colours also in the evening, when shade and light take turns everywhere.
     shade = 1.0 - sun.x; let to = max(c, 0.0);
-    direct = g.sunColor * (m.power.x * (sun.x * (0.12 + 0.35 * to * to + 0.9 * pow(to, 9.0)) * (thin * 0.3 + dust.x * 0.5) + sun.y * shaft(to) * mix(1.0, 0.17, open) * (0.7 + 0.3 * wisps) * min(m.dust.x * 1100.0, 1.0))); beam = g.sunColor * (sun.x * (0.17 + 0.3 * pow(to, 6.0)));
+    direct = g.sunColor * (m.power.x * (sun.x * (0.12 + 0.35 * to * to + 0.9 * pow(to, 9.0)) * (thin * 0.3 + dust.x * 0.5) + sun.y * mix(shaft(to), 0.009 * (1.0 + 0.5 * to) * exp2(-0.04 * far), open) * (0.7 + 0.3 * wisps) * min(m.dust.x * 1100.0, 1.0))); beam = g.sunColor * (sun.x * (0.17 + 0.3 * pow(to, 6.0)));
   }
   let wet = clamp(g.rain + (g.fog.x + g.fogMix.z * 0.5) * 60.0, 0.0, 1.0); var lamps = vec3f(0); let near = lampCount(vec4f(q.xy * g.size, 0, 1), ahead); let deep = 0.693 / (g.air.z * n.z) * (ahead - g.air.x + 1.0 / g.air.y); let cell = 0.06 + 0.3 * pow2(ahead * m.wide) + 0.25 * deep * deep; // a lamp within a cell is as bright as the cell is large, or it would flicker
   for (var i = 0u; i < near.y; i++) {
@@ -167,13 +167,13 @@ const SUM = /* wgsl */`#include cells, maths
 function swirls(n = 32): Data3DTexture {
   const r = new Rng('swirls'), out = new Float32Array(n ** 3); let amp = 1, sum = 0
   for (const cells of [4, 8, 16]) { // hills of three sizes
-    const w = cells - 1, dots = Float32Array.from({ length: cells ** 3 }, () => r.next()), at = (x: number, y: number, z: number) => dots[((z & w) * cells + (y & w)) * cells + (x & w)], ease = (t: number) => t * t * (3 - 2 * t), k = cells / n
-    for (let z = 0, i = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++, i++) {
-      const X = Math.floor(x * k), Y = Math.floor(y * k), Z = Math.floor(z * k), a = ease(x * k - X), b = ease(y * k - Y), c = ease(z * k - Z), row = (dy: number, dz: number) => at(X, Y + dy, Z + dz) * (1 - a) + at(X + 1, Y + dy, Z + dz) * a
-      out[i] += amp * ((row(0, 0) * (1 - b) + row(1, 0) * b) * (1 - c) + (row(0, 1) * (1 - b) + row(1, 1) * b) * c)
-    } sum += amp; amp *= 0.5
+    const w = cells - 1, dots = new Float32Array(cells ** 3), ease = (t: number) => t * t * (3 - 2 * t), k = cells / n; for (let i = 0; i < dots.length; i++) dots[i] = r.next()
+    for (let z = 0, i = 0; z < n; z++) { const Z = Math.floor(z * k), c = ease(z * k - Z); for (let y = 0; y < n; y++) {
+      const Y = Math.floor(y * k), b = ease(y * k - Y), p = (Z * cells + Y) * cells, q = (Z * cells + (Y + 1 & w)) * cells, P = ((Z + 1 & w) * cells + Y) * cells, Q = ((Z + 1 & w) * cells + (Y + 1 & w)) * cells
+      for (let x = 0; x < n; x++, i++) { const X = Math.floor(x * k), a = ease(x * k - X), R = X + 1 & w; out[i] += amp * (((dots[p + X] * (1 - a) + dots[p + R] * a) * (1 - b) + (dots[q + X] * (1 - a) + dots[q + R] * a) * b) * (1 - c) + ((dots[P + X] * (1 - a) + dots[P + R] * a) * (1 - b) + (dots[Q + X] * (1 - a) + dots[Q + R] * a) * b) * c) }
+    } } sum += amp; amp *= 0.5
   }
-  let lo = Infinity, hi = -Infinity; for (const v of out) { lo = Math.min(lo, v); hi = Math.max(hi, v) } const t = new Data3DTexture(Uint8Array.from(out, (v) => (v - lo) / (hi - lo) * 255), n, n, n)
+  let lo = Infinity, hi = -Infinity; for (const v of out) { if (v < lo) lo = v; if (v > hi) hi = v } const all = new Uint8Array(out.length); for (let i = 0; i < all.length; i++) all[i] = (out[i] - lo) / (hi - lo) * 255; const t = new Data3DTexture(all, n, n, n)
   t.name = 'swirls'; t.format = RedFormat; t.type = UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = RepeatWrapping; t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true; return t
 }
 

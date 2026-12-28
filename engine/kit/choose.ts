@@ -4,6 +4,7 @@ import type { Game } from '../game'
 import type { Player } from '../input/input'
 import type { Layer } from '../ui/nav'
 import type { Shot } from '../ui/studio'
+import { canvas } from '../core/canvas'
 import { Entity } from '../core/entity'
 import { check, fail, guard } from '../core/errors'
 import { clamp, damp, toColor, toVec, type Place, type Tint } from '../core/math'
@@ -73,7 +74,7 @@ const here = (g: Game, p: Player) => p.local && !p.bot
 
 // ---- marks on the ground ----
 let glow: CanvasTexture | undefined
-const disc = () => { if (glow) return glow; const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d')!; x.beginPath(); x.arc(512, 512, 505, 0, 7); x.fillStyle = 'rgba(255,255,255,.045)'; x.fill(); for (const [w, k] of [[8, 'rgba(10,20,40,.5)'], [4, '#fff']] as const) { x.lineWidth = w; x.strokeStyle = k; x.stroke() } glow = new CanvasTexture(c); glow.anisotropy = 8; return glow }
+const disc = () => { if (glow) return glow; const [c, x] = canvas(1024, 1024); x.beginPath(); x.arc(512, 512, 505, 0, 7); x.fillStyle = 'rgba(255,255,255,.045)'; x.fill(); for (const [w, k] of [[8, 'rgba(10,20,40,.5)'], [4, '#fff']] as const) { x.lineWidth = w; x.strokeStyle = k; x.stroke() } glow = new CanvasTexture(c); glow.anisotropy = 8; return glow }
 /** A circle on the ground that shows how far something reaches. It grows out of the middle. */
 export class Reach {
   readonly mesh: Mesh; private to = 0; private now = 0; private mat: MeshBasicMaterial
@@ -219,7 +220,7 @@ export function installChoose(g: Game) {
   g.picker = (o) => {
     check(o, 'PickerOptions', 'g.picker'); interface Cursor { at?: Entity; stick: number; keys: boolean; ring: Mesh; mat: MeshBasicMaterial; reach?: Reach }
     const cursors = new Map<Player, Cursor>(), act = o.action ?? 'confirm', list = () => (typeof o.from === 'string' ? g.all(o.from) : typeof o.from === 'function' ? o.from() : o.from).filter((e) => e.alive && e.visible), P: Picker = { stop() { off(); draw(); for (const c of cursors.values()) { c.ring.removeFromParent(); c.reach?.remove() } }, enabled: true }
-    const of = (p: Player) => { let c = cursors.get(p); if (!c) { const color = people(g).length > 1 ? p.color : o.color ?? '#ffffff', mat = new MeshBasicMaterial({ color: toColor(color), transparent: true, opacity: here(g, p) ? 0.95 : 0.5, depthTest: false, fog: false, toneMapped: false }), ring = new Mesh(new RingGeometry(0.88, 1, 48).rotateX(-Math.PI / 2), mat); ring.visible = false; ring.renderOrder = 4; ring.userData.noCollide = true; g.scene.add(ring); cursors.set(p, c = { stick: 0, keys: false, ring, mat }); if (o.reach) c.reach = new Reach(g, color) } return c }
+    const of = (p: Player) => { let c = cursors.get(p); if (!c) { const color = people(g).length > 1 ? p.color : o.color ?? '#ffffff', mat = new MeshBasicMaterial({ color: toColor(color), transparent: true, opacity: here(g, p) ? 0.95 : 0.5, depthTest: false, fog: false, toneMapped: false }), ring = new Mesh(new RingGeometry(0.88, 1, 48).rotateX(-Math.PI / 2), mat); Object.assign(ring, { visible: false, rests: true, renderOrder: 4 }); ring.userData.noCollide = true; g.scene.add(ring); cursors.set(p, c = { stick: 0, keys: false, ring, mat }); if (o.reach) c.reach = new Reach(g, color) } return c }
     const set = (p: Player, c: Cursor, e?: Entity) => { if (e === c.at) return; c.at = e; P.hovered = e; o.hover?.(e, p); if (e && here(g, p)) g.sfx?.('ui_move', { volume: 0.25 }) }, room = (e: Entity) => o.r ?? e.data.radius ?? (e as any).radius ?? 0.9
     const choose = (p: Player, e: Entity) => { if (here(g, p)) g.sfx?.('ui_ok', { volume: 0.6 }); last = p; o.pick(e, p) }
     for (const a of [act, 'cancel']) if (g.inputs.index.has(a) && g.inputs.usesPointer) g.inputs.button(a, { show: false }) // a finger taps the thing itself

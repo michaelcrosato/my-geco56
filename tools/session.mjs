@@ -45,6 +45,11 @@ export async function openPlay(built, o = {}) {
   const full = s.page.viewportSize(), rolls = []; s.films = []
   await s.page.exposeFunction('__gecoFilm', async (what, t, id) => { if (what === 'shot') { if (rolls.length < 8) rolls.push({ t, png: await s.page.screenshot() }) } else { const mid = rolls.sort((a, b) => Math.abs(a.t - t / 2) - Math.abs(b.t - t / 2))[0]; if (mid) s.films.push({ id, png: mid.png, label: `cutscene, ${mid.t.toFixed(0)} of ${t.toFixed(0)} s` }); rolls.length = 0 } })
   await s.page.exposeFunction('__gecoShot', async (label) => { shots.push({ png: await s.page.screenshot(), label }) })
+  // A film is cut out round somebody, always as large as they are: what leaves the screen on one side is grey there.
+  const roll = []; s.rolls = []; await s.page.exposeFunction('__gecoRoll', async (at, label) => {
+    if (!at) { s.rolls.push({ frames: roll.splice(0), label }); return } const { width: W, height: H } = s.page.viewportSize(), [x, y, h] = at, w = h * 0.62, x0 = Math.max(0, x - w / 2), y0 = Math.max(0, y - h / 2), x1 = Math.min(W, x + w / 2), y1 = Math.min(H, y + h / 2)
+    roll.push({ label, box: [w, h, x0 - x + w / 2, y0 - y + h / 2], png: x1 - x0 < 2 || y1 - y0 < 2 ? null : await s.page.screenshot({ clip: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } }), size: [x1 - x0, y1 - y0] })
+  })
   let finger; await s.page.exposeFunction('__gecoHand', async (kind, what, ...a) => {
     const { keyboard, mouse } = s.page; if (kind === 'key') return keyboard[what](a[0])
     if (kind === 'touch') return void await (finger ??= await line(s.page)).send('Input.dispatchTouchEvent', { type: what, touchPoints: a[0] })

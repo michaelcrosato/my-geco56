@@ -7,6 +7,8 @@ import { boxGeometry, Prop, type PropOptions, type Steered } from '../world/prop
 import type { Hero } from '../char/hero'
 import { hook, type Hook } from '../gpu/shader'
 import { partsOf } from './batch'
+import { Places } from './crease'
+import { Late, Openness } from './late'
 import { loft } from '../kit/garage/bodyshop'
 
 export interface SculptOptions {
@@ -65,7 +67,7 @@ const _v = new Vector3(), _q = new Quaternion(), _e = new Euler(), _m = new Matr
 export class Piece {
   constructor(readonly geos: Raw[]) {}
   private each(f: (v: Vector3) => void) { for (const g of this.geos) { const p = g.pos; for (let i = 0; i < p.length; i += 3) { _v.set(p[i], p[i + 1], p[i + 2]); f(_v); p[i] = _v.x; p[i + 1] = _v.y; p[i + 2] = _v.z } g.moved = true } return this }
-  private map(m: Matrix4) { return this.each((v) => v.applyMatrix4(m)) }
+  private map({ elements: e }: Matrix4) { const [a, b, c, , d, f, g, , h, i, j, , x, y, z] = e; for (const r of this.geos) { const p = r.pos; for (let k = 0; k < p.length; k += 3) { const X = p[k], Y = p[k + 1], Z = p[k + 2]; p[k] = a * X + d * Y + h * Z + x; p[k + 1] = b * X + f * Y + i * Z + y; p[k + 2] = c * X + g * Y + j * Z + z } r.moved = true } return this }
   /** Moves it. */
   at(x: number, y = 0, z = 0) { return this.map(_m.makeTranslation(x, y, z)) }
   /** Turns it by radians around x, y and z, about the origin. Turn before you move. */
@@ -89,7 +91,7 @@ export class Piece {
   /** Flat facets, as if cut with a knife. */
   facets() { for (const g of this.geos) g.flat = true; return this }
 }
-interface Raw { pos: Float32Array; idx: Uint32Array | number[]; nor?: Float32Array; color: V3; top?: V3; rough: number; metal: number; glow: number; plated?: number; skin: number; fit?: Float32Array; /** A colour of its own for every corner, times the paint: stains, what shimmers through ice. */ shade?: Float32Array; flat: boolean; moved: boolean; part: string; crease: number }
+interface Raw { pos: Float32Array; idx: Uint32Array; nor?: Float32Array; color: V3; top?: V3; rough: number; metal: number; glow: number; plated?: number; skin: number; fit?: Float32Array; /** A colour of its own for every corner, times the paint: stains, what shimmers through ice. */ shade?: Float32Array; flat: boolean; moved: boolean; part: string; crease: number }
 const surfaceOf = (name: string, r: Raw) => { const s = SURFACES[name]; if (!s) fail(`There is no surface called "${name}".`, suggest(name, Object.keys(SURFACES))); r.rough = s.rough; r.metal = s.metal; r.glow = s.glow ?? 0; r.plated = s.plated ?? 0; r.skin = s.skin ?? 0 }
 
 /** For every corner its place on its face in metres, and how large the face is: across and up, the grain along the longer side. Nothing where a shape has no faces. */
@@ -112,9 +114,9 @@ export class Maker {
   /** Paint for the pieces that follow: a colour, a surface ('wood', 'stone', 'metal', 'gold', 'glow', 'cloth', 'gloss' …), or both. */
   paint(c: Tint, surface?: string) { const s = typeof c === 'string' ? SURFACES[c] : undefined; if (s) { if (s.color) { toColor(s.color, _c); this.cur.color = [_c.r, _c.g, _c.b] } Object.assign(this.cur, { rough: s.rough, metal: s.metal, glow: s.glow ?? 0, plated: s.plated ?? 0, skin: s.skin ?? 0 }) } else { toColor(c, _c); this.cur.color = [_c.r, _c.g, _c.b]; if (surface) { const x: any = {}; surfaceOf(surface, x); Object.assign(this.cur, x) } else if ((this.cur.glow || this.cur.metal) && !this.cur.plated) Object.assign(this.cur, { rough: 0.85, metal: 0, glow: 0 }) } return this }
   private add(g: BufferGeometry, crease = 0.7, shape = ''): Piece {
-    const n = g.index ? g : g, p = n.attributes.position, idx = n.index ? Array.from(n.index.array) : Array.from({ length: p.count }, (_, i) => i), raw: Raw = { pos: new Float32Array(p.count * 3), idx, color: [...this.cur.color], rough: this.cur.rough, metal: this.cur.metal, glow: this.cur.glow, plated: this.cur.plated, skin: this.cur.skin, flat: false, moved: true, part: this.partName, crease }
-    for (let i = 0; i < p.count; i++) { raw.pos[i * 3] = p.getX(i); raw.pos[i * 3 + 1] = p.getY(i); raw.pos[i * 3 + 2] = p.getZ(i) }
-    if (this.worn) raw.fit = metres(raw.pos, n, shape)
+    const p = g.attributes.position, idx = g.index ? new Uint32Array(g.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i), bare = p.array instanceof Float32Array && p.itemSize === 3 && !(p as any).isInterleavedBufferAttribute, raw: Raw = { pos: bare ? new Float32Array(p.array) : new Float32Array(p.count * 3), idx, color: [...this.cur.color], rough: this.cur.rough, metal: this.cur.metal, glow: this.cur.glow, plated: this.cur.plated, skin: this.cur.skin, flat: false, moved: true, part: this.partName, crease }
+    if (!bare) for (let i = 0; i < p.count; i++) { raw.pos[i * 3] = p.getX(i); raw.pos[i * 3 + 1] = p.getY(i); raw.pos[i * 3 + 2] = p.getZ(i) }
+    if (this.worn) raw.fit = metres(raw.pos, g, shape)
     g.dispose(); this.raws.push(raw); for (const s of this.stack) s.push(raw); return new Piece([raw])
   }
   /** A box with bevelled edges. bevel in metres; 0 for sharp. */
@@ -217,65 +219,6 @@ export function surfaceNets(nx: number, ny: number, nz: number, lo: Vector3, siz
 }
 const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]
 
-/** Finds out quickly whether a short line meets any triangle. */
-class Rays {
-  private cells = new Map<number, number[]>(); private size: number; private last: Int32Array; private ray = 0
-  constructor(private t: Float32Array, radius: number, private floor: number) {
-    const n = t.length / 9, s = this.size = Math.max(radius / 10, 1e-3); this.last = new Int32Array(n)
-    for (let i = 0; i < n; i++) {
-      const o = i * 9, ax = Math.floor(Math.min(t[o], t[o + 3], t[o + 6]) / s), ay = Math.floor(Math.min(t[o + 1], t[o + 4], t[o + 7]) / s), az = Math.floor(Math.min(t[o + 2], t[o + 5], t[o + 8]) / s), bx = Math.floor(Math.max(t[o], t[o + 3], t[o + 6]) / s), by = Math.floor(Math.max(t[o + 1], t[o + 4], t[o + 7]) / s), bz = Math.floor(Math.max(t[o + 2], t[o + 5], t[o + 8]) / s)
-      if ((bx - ax + 1) * (by - ay + 1) * (bz - az + 1) > 4000) continue
-      for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = this.key(x, y, z), l = this.cells.get(k); l ? l.push(i) : this.cells.set(k, [i]) }
-    }
-  }
-  private key(x: number, y: number, z: number) { return (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512) }
-  /** Distance to the first hit within max, or max. */
-  cast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number) {
-    const s = this.size, last = this.last, ray = ++this.ray; let best = max; if (dy < -1e-6) { const g = (this.floor - oy) / dy; if (g > 0 && g < best) best = g }
-    let x = Math.floor(ox / s), y = Math.floor(oy / s), z = Math.floor(oz / s); const sx = Math.sign(dx) || 1, sy = Math.sign(dy) || 1, sz = Math.sign(dz) || 1, ix = Math.abs(s / (dx || 1e-9)), iy = Math.abs(s / (dy || 1e-9)), iz = Math.abs(s / (dz || 1e-9))
-    let tx = ((sx > 0 ? x + 1 : x) * s - ox) / (dx || 1e-9 * sx), ty = ((sy > 0 ? y + 1 : y) * s - oy) / (dy || 1e-9 * sy), tz = ((sz > 0 ? z + 1 : z) * s - oz) / (dz || 1e-9 * sz), t0 = 0
-    for (let i = 0; i < 40 && t0 < best; i++) {
-      const l = this.cells.get(this.key(x, y, z)); if (l) for (let j = 0; j < l.length; j++) { const k = l[j]; if (last[k] === ray) continue; last[k] = ray; const h = this.hit(k * 9, ox, oy, oz, dx, dy, dz); if (h > 1e-4 && h < best) best = h }
-      if (tx < ty && tx < tz) { t0 = tx; x += sx; tx += ix } else if (ty < tz) { t0 = ty; y += sy; ty += iy } else { t0 = tz; z += sz; tz += iz }
-    }
-    return best
-  }
-  private hit(o: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
-    const t = this.t, ax = t[o], ay = t[o + 1], az = t[o + 2], e1x = t[o + 3] - ax, e1y = t[o + 4] - ay, e1z = t[o + 5] - az, e2x = t[o + 6] - ax, e2y = t[o + 7] - ay, e2z = t[o + 8] - az, px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz; if (Math.abs(det) < 1e-12) return -1
-    const inv = 1 / det, tx = ox - ax, ty = oy - ay, tz = oz - az, u = (tx * px + ty * py + tz * pz) * inv; if (u < 0 || u > 1) return -1; const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, v = (dx * qx + dy * qy + dz * qz) * inv; if (v < 0 || u + v > 1) return -1; return (e2x * qx + e2y * qy + e2z * qz) * inv
-  }
-}
-/**
- * The same question, how open is this spot, for models of many thousand triangles: they are poured into a grid that is halved again and
- * again, and five cones look through the coarser and coarser grids. The cost hardly grows with the model.
- */
-class Pour {
-  private levels: { n: [number, number, number]; v: Float32Array }[] = []; private lo: V3; private s: number
-  constructor(t: Float32Array, private floor: number) {
-    const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < t.length; i += 3) for (let k = 0; k < 3; k++) { const x = t[i + k]; if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x }
-    const s = this.s = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1e-3) / 60; this.lo = lo.map((v) => v - s * 4) as V3; const n = lo.map((_, k) => (Math.ceil((hi[k] - lo[k]) / s / 8) + 2) * 8) as V3, v = new Float32Array(n[0] * n[1] * n[2])
-    for (let i = 0; i < t.length; i += 9) {
-      const ax = t[i], ay = t[i + 1], az = t[i + 2], ux = t[i + 3] - ax, uy = t[i + 4] - ay, uz = t[i + 5] - az, wx = t[i + 6] - ax, wy = t[i + 7] - ay, wz = t[i + 8] - az, long = Math.max(Math.abs(ux), Math.abs(uy), Math.abs(uz), Math.abs(wx), Math.abs(wy), Math.abs(wz)), k = Math.min(64, Math.ceil(long / s * 1.2) + 1)
-      for (let a = 0; a < k; a++) for (let b = 0; b < k - a; b++) { const p = (a + 0.33) / k, q = (b + 0.33) / k, x = ((ax + ux * p + wx * q - this.lo[0]) / s) | 0, y = ((ay + uy * p + wy * q - this.lo[1]) / s) | 0, z = ((az + uz * p + wz * q - this.lo[2]) / s) | 0; v[(z * n[1] + y) * n[0] + x] = 1 }
-    }
-    this.levels.push({ n, v }); for (let l = 0; l < 3; l++) { const A = this.levels[l], m = A.n.map((x) => x >> 1) as V3, w = new Float32Array(m[0] * m[1] * m[2]); for (let z = 0; z < m[2]; z++) for (let y = 0; y < m[1]; y++) for (let x = 0; x < m[0]; x++) { let c = 0; for (let i = 0; i < 8; i++) c += A.v[(((z << 1) + (i >> 2)) * A.n[1] + (y << 1) + (i >> 1 & 1)) * A.n[0] + (x << 1) + (i & 1)]; w[(z * m[1] + y) * m[0] + x] = Math.min(1, c / 8 * 1.5) } this.levels.push({ n: m, v: w }) }
-  }
-  private at(l: number, x: number, y: number, z: number) {
-    const L = this.levels[l], n = L.n, v = L.v, s = this.s * (1 << l), ground = y < this.floor ? Math.min(1, (this.floor - y) / s) : 0; x = (x - this.lo[0]) / s - 0.5; y = (y - this.lo[1]) / s - 0.5; z = (z - this.lo[2]) / s - 0.5; const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); if (i < 0 || j < 0 || k < 0 || i >= n[0] - 1 || j >= n[1] - 1 || k >= n[2] - 1) return ground
-    const a = x - i, b = y - j, c = z - k, o = (k * n[1] + j) * n[0] + i, p = n[0], r = o + n[0] * n[1], A = 1 - a, B = 1 - b
-    return Math.max(ground, ((v[o] * A + v[o + 1] * a) * B + (v[o + p] * A + v[o + p + 1] * a) * b) * (1 - c) + ((v[r] * A + v[r + 1] * a) * B + (v[r + p] * A + v[r + p + 1] * a) * b) * c)
-  }
-  /** 1 in the open, towards 0 in a corner. */
-  open(x: number, y: number, z: number, n: Vector3) {
-    const s = this.s; _q.setFromUnitVectors(_v.set(0, 0, 1), n); let sum = 0
-    for (let i = 0; i < CONES.length; i++) { const cone = CONES[i]; _v.set(cone[0], cone[1], cone[2]).applyQuaternion(_q); let see = 1; for (let l = 0; l < 4 && see > 0.02; l++) { const d = s * (1.7 * (1 << l) + 0.6); see *= 1 - Math.min(1, this.at(l, x + n.x * s * 0.8 + _v.x * d, y + n.y * s * 0.8 + _v.y * d, z + n.z * s * 0.8 + _v.z * d) * 1.1) * NEAR[l] } sum += see * cone[3] }
-    return sum
-  }
-}
-const CONES: [number, number, number, number][] = [[0, 0, 1, 0.28], [0.82, 0, 0.57, 0.18], [-0.82, 0, 0.57, 0.18], [0, 0.82, 0.57, 0.18], [0, -0.82, 0.57, 0.18]]
-const NEAR = [1, 0.85, 0.65, 0.4]
-const DIRS: V3[] = Array.from({ length: 28 }, (_, i) => { const z = 1 - (i + 0.5) / 28, r = Math.sqrt(1 - z * z), a = i * 2.39996; return [Math.cos(a) * r, Math.sin(a) * r, z] })
-
 /** Plates, seams, stains and chipped edges in the model's own space, worked out per pixel: no pictures, no triangles. */
 const PLATES = /* wgsl */`
 /// rough and metal are changes, glow is light from windows.
@@ -326,68 +269,76 @@ function measure(m: Maker, wobble = 0): Measured {
 /** Joins the pieces of a maker into meshes, one per part, with shading painted in. */
 export function finishSculpt(m: Maker, o: SculptOptions, rays: number, { lo, hi, rad, tri }: Measured = measure(m, o.wobble)): Object3D {
   const root = new Object3D(), rng = new Rng(`${o.seed ?? 1}v`), shade = o.shade ?? 0.8, fade = o.fade ?? 0.25, vary = o.vary ?? 0.12, parts = new Map<string, Raw[]>(); for (const r of m.raws) { const l = parts.get(r.part); l ? l.push(r) : parts.set(r.part, [r]) }
-  const floor = lo < -0.15 * (hi - lo) ? -1e9 : 0, plates = o.plates ?? Math.max(0.1, rad / 10), many = tri.length / 9 > 1800, pour = shade > 0 && many ? new Pour(tri, floor) : null, caster = shade > 0 && !many ? new Rays(tri, rad, floor) : null, reach = rad * 0.55, seen = new Places(caster ? tri.length / 3 : 0), known = new Float64Array(seen.most), H = hi - lo || 1, n = new Vector3()
-  const open = (x: number, y: number, z: number) => {
-    if (pour) return pour.open(x, y, z, n); if (!caster) return 1; const was = seen.count, at = seen.find((x * 200) | 0, (y * 200) | 0, (z * 200) | 0, ((n.x * 4) | 0) * 81 + ((n.y * 4) | 0) * 9 + ((n.z * 4) | 0)); if (at < was) return known[at]
-    _q.setFromUnitVectors(_v.set(0, 0, 1), n); let sum = 0; const e = reach * 0.012; for (let i = 0; i < rays; i++) { const d = DIRS[(i * 28 / rays) | 0]; _v.set(d[0], d[1], d[2]).applyQuaternion(_q); sum += caster.cast(x + n.x * e, y + n.y * e, z + n.z * e, _v.x, _v.y, _v.z, reach) / reach } return known[at] = Math.pow(sum / rays, 0.85)
-  }
+  const plates = o.plates ?? Math.max(0.1, rad / 10), H = hi - lo || 1, smooth = new Map([...parts].map(([name, raws]) => [name, raws.map(smoothNormals)]))
+  // What glows is as bright in a corner as anywhere, so nobody asks for that.
+  const dull = shade > 0 ? [...parts].flatMap(([name, raws]) => smooth.get(name)!.filter((_, q) => !raws[q].glow)) : [], many = dull.reduce((a, c) => a + c.pos.length, 0), at = new Float32Array(many), way = new Float32Array(many); let to = 0; for (const c of dull) { at.set(c.pos, to); way.set(c.nor, to); to += c.pos.length }
+  const open = many ? new Openness({ tri, rad, floor: lo < -0.15 * (hi - lo) ? -1e9 : 0, rays, at, n: way }) : undefined; let first = 0
   for (const [name, raws] of parts) {
-    const done = raws.map(smoothNormals), verts = done.reduce((a, c) => a + c.pos.length, 0), pos = new Float32Array(verts), nor = new Float32Array(verts), col = new Float32Array(verts), mat = new Float32Array(verts), fit = m.worn && new Float32Array(verts / 3 * 4), idx = new Uint32Array(done.reduce((a, c) => a + c.idx.length, 0)), pivot = m.pivots.get(name) ?? new Vector3(); let v = 0, f = 0
+    const done = smooth.get(name)!, verts = done.reduce((a, c) => a + c.pos.length, 0), pos = new Float32Array(verts), nor = new Float32Array(verts), col = new Float32Array(verts), mat = new Float32Array(verts), fit = m.worn && new Float32Array(verts / 3 * 4), idx = new Uint32Array(done.reduce((a, c) => a + c.idx.length, 0)), pivot = m.pivots.get(name) ?? new Vector3(), dim: number[] = []; let v = 0, f = 0
     raws.forEach((r, q) => {
       const c = done[q]; if (fit && c.fit) fit.set(c.fit.subarray(0, c.pos.length / 3 * 4), v / 3 * 4); const tint = 1 + (rng.next() - 0.5) * vary, base = v / 3, t = r.top ?? r.color, metal = r.metal + (r.plated ? 2 * Math.round(clamp(o.wear ?? 0.5) * 10) : fit ? 2 * (r.skin + 16 * (q % 16)) : 0), last = r.plated ? -(plates + (r.plated > 1 ? 1000 : 0)) : r.glow; let a = Infinity, b = -Infinity; for (let i = 1; i < c.pos.length; i += 3) { a = Math.min(a, c.pos[i]); b = Math.max(b, c.pos[i]) }
+      if (open && !r.glow) dim.push(v, v + c.pos.length); nor.set(c.nor, v)
       for (let i = 0; i < c.pos.length; i += 3, v += 3) {
-        const x = c.pos[i], y = c.pos[i + 1], z = c.pos[i + 2]; n.set(c.nor[i], c.nor[i + 1], c.nor[i + 2]); const up = (y - a) / (b - a || 1), ao = r.glow ? 1 : 1 - (1 - open(x, y, z)) * shade, k = tint * (r.glow ? 1 : 1 + fade * ((y - lo) / H - 0.55) * 0.9)
-        for (let j = 0; j < 3; j++) col[v + j] = clamp((r.color[j] + (t[j] - r.color[j]) * up) * k * (c.shade ? c.shade[i + j] : 1) * (ao + (1 - ao) * DEEP[j]), 0, 1.5)
-        pos[v] = x - pivot.x; pos[v + 1] = y - pivot.y; pos[v + 2] = z - pivot.z; nor[v] = n.x; nor[v + 1] = n.y; nor[v + 2] = n.z; mat[v] = r.rough; mat[v + 1] = metal; mat[v + 2] = last
+        const x = c.pos[i], y = c.pos[i + 1], z = c.pos[i + 2], up = (y - a) / (b - a || 1), k = tint * (r.glow ? 1 : 1 + fade * ((y - lo) / H - 0.55) * 0.9)
+        for (let j = 0; j < 3; j++) col[v + j] = (r.color[j] + (t[j] - r.color[j]) * up) * k * (c.shade ? c.shade[i + j] : 1)
+        pos[v] = x - pivot.x; pos[v + 1] = y - pivot.y; pos[v + 2] = z - pivot.z; mat[v] = r.rough; mat[v + 1] = metal; mat[v + 2] = last
       }
       for (let i = 0; i < c.idx.length; i++) idx[f++] = c.idx[i] + base
     })
-    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 3)); g.setAttribute('color', new BufferAttribute(col, 3)); g.setAttribute('gMat', new BufferAttribute(mat, 3)); g.setIndex(new BufferAttribute(verts / 3 < 65535 ? new Uint16Array(idx) : idx, 1))
+    const from = first, paint = (col: Float32Array, all: ArrayLike<number>) => { // the shading comes last, and into the deepest crease a little colour
+      for (let q = 0, i = from; q < dim.length; q += 2) for (let v = dim[q]; v < dim[q + 1]; v += 3) { const ao = 1 - (1 - all[i++]) * shade; for (let j = 0; j < 3; j++) col[v + j] *= ao + (1 - ao) * DEEP[j] }
+      for (let v = 0; v < col.length; v++) col[v] = clamp(col[v], 0, 1.5)
+    }; for (let q = 0; q < dim.length; q += 2) first += (dim[q + 1] - dim[q]) / 3
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 3)); g.setAttribute('color', new Late(col, 3, { of: open ?? NONE, from: 0, n: col.length, put: paint })); g.setAttribute('gMat', new BufferAttribute(mat, 3)); g.setIndex(new BufferAttribute(verts / 3 < 65535 ? new Uint16Array(idx) : idx, 1))
     if (fit) g.setAttribute('gFit', new BufferAttribute(fit, 4)); const mesh = new Mesh(g, m.worn ?? sculptMaterial()); mesh.name = name || 'body'; mesh.position.copy(pivot); mesh.castShadow = mesh.receiveShadow = true; root.add(mesh)
     if (m.worn && idx.length > 6000) { // from further away without what is smaller than a hand: bolts, latches, labels
       const from = new Map<number, number>(), keep: number[] = []; let at = 0; raws.forEach((r, q) => { const c = done[q], e = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0; i < c.pos.length; i++) { e[i % 3] = Math.min(e[i % 3], c.pos[i]); e[3 + i % 3] = Math.max(e[3 + i % 3], c.pos[i]) } if (r.glow || Math.max(e[3] - e[0], e[4] - e[1], e[5] - e[2]) > 0.13) for (let i = 0; i < c.idx.length; i++) keep.push(idx[at + i]); at += c.idx.length })
-      const list = keep.map((v) => { let n = from.get(v); if (n === undefined) from.set(v, n = from.size); return n }), far = new BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) { const w = a.itemSize, d = new Float32Array(from.size * w); for (const [v, n] of from) for (let c = 0; c < w; c++) d[n * w + c] = (a.array as Float32Array)[v * w + c]; far.setAttribute(k, new BufferAttribute(d, w)) }
+      const list = keep.map((v) => { let n = from.get(v); if (n === undefined) from.set(v, n = from.size); return n }), far = new BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) { const w = a.itemSize; far.setAttribute(k, new Late(new Float32Array(from.size * w), w, { of: a as BufferAttribute, from: 0, n: from.size * w, put: (d, all) => { for (const [v, n] of from) for (let c = 0; c < w; c++) d[n * w + c] = all[v * w + c] } })) }
       far.setIndex(list); const less = new Mesh(far, mesh.material); less.name = `${mesh.name}_lod1`; less.position.copy(pivot); less.visible = false; root.add(less)
     }
   }
-  return root
+  for (const x of [floats, wide, whole, counts]) x.empty(); return root
 }
 /** The colour that is left in the deepest crease. */
-const DEEP = [0.12, 0.07, 0.16]
-/** Numbers places from 0 in the order they turn up; places with the same four whole numbers are one. */
-class Places {
-  count = 0; private table: Int32Array; private keys: Int32Array
-  constructor(readonly most: number) { let size = 16; while (size < most * 2) size *= 2; this.table = new Int32Array(size).fill(-1); this.keys = new Int32Array(most * 4) }
-  find(x: number, y: number, z: number, w = 0) {
-    const { table, keys } = this, mask = table.length - 1; let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791) ^ Math.imul(w, 50331653)) & mask
-    for (let i = table[h]; i >= 0; i = table[h = (h + 1) & mask]) { const k = i * 4; if (keys[k] === x && keys[k + 1] === y && keys[k + 2] === z && keys[k + 3] === w) return i }
-    const k = this.count * 4; keys[k] = x; keys[k + 1] = y; keys[k + 2] = z; keys[k + 3] = w; return table[h] = this.count++
-  }
+const DEEP = [0.12, 0.07, 0.16], /** Nothing of it is shaded. */ NONE = { array: [] as number[] }
+/** Room for what is only needed while a model is being finished: most models have a hundred small pieces, and lists for each of them would cost more than the work on them. What was taken is good until the model is done. */
+class Room<T extends Float32Array | Float64Array | Int32Array | Uint32Array> {
+  private used = 0; constructor(private a: T) {}
+  take(n: number): T { if (this.used + n > this.a.length) { this.a = new (this.a.constructor as any)(Math.max(n, this.a.length * 2)); this.used = 0 } return this.a.subarray(this.used, this.used += n) as T }
+  empty() { this.used = 0 }
 }
+const floats = new Room(new Float32Array(1 << 16)), wide = new Room(new Float64Array(1 << 14)), whole = new Room(new Int32Array(1 << 15)), counts = new Room(new Uint32Array(1 << 15))
 /** Smooth shading that keeps corners sharp: faces share a normal only when they meet at a small angle. */
 function smoothNormals(r: Raw) {
-  const src = r.pos, tri = r.idx, n = tri.length, faces = n / 3, fn = new Float32Array(n), len = new Float32Array(faces), cos = Math.cos(r.crease), idx = new Uint32Array(n), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), fit = r.fit && new Float32Array(n * 4), shade = r.shade && new Float32Array(n * 3), same = (v: number, i: number) => { if (r.fit) for (let q = 0; q < 4; q++) if (Math.abs(fit![v * 4 + q] - r.fit[tri[i] * 4 + q]) > 0.002) return false; return true }; let made = 0, used = 0
-  for (let f = 0; f < n; f += 3) {
+  const { pos: src, idx: tri, fit: F, shade: S } = r, n = tri.length, cos = Math.cos(r.crease), idx = counts.take(n), pos = floats.take(n * 3), nor = floats.take(n * 3), fit = F && floats.take(n * 4), shade = S && floats.take(n * 3), way = floats.take(n * 4 / 3); let made = 0, used = 0
+  // Of every face which way it looks, as long as it is large, and that length.
+  for (let f = 0, o = 0; f < n; f += 3, o += 4) {
     const a = tri[f] * 3, b = tri[f + 1] * 3, c = tri[f + 2] * 3, ux = src[b] - src[a], uy = src[b + 1] - src[a + 1], uz = src[b + 2] - src[a + 2], wx = src[c] - src[a], wy = src[c + 1] - src[a + 1], wz = src[c + 2] - src[a + 2]
-    fn[f] = uy * wz - uz * wy; fn[f + 1] = uz * wx - ux * wz; fn[f + 2] = ux * wy - uy * wx; len[f / 3] = Math.sqrt(fn[f] * fn[f] + fn[f + 1] * fn[f + 1] + fn[f + 2] * fn[f + 2])
+    way[o] = uy * wz - uz * wy; way[o + 1] = uz * wx - ux * wz; way[o + 2] = ux * wy - uy * wx; const x = way[o], y = way[o + 1], z = way[o + 2]; way[o + 3] = Math.sqrt(x * x + y * y + z * z)
   }
-  const put = (i: number, x: number, y: number, z: number) => { const s = tri[i] * 3, v = made++ * 3; if (r.fit) for (let q = 0; q < 4; q++) fit![made * 4 - 4 + q] = r.fit[tri[i] * 4 + q]; if (r.shade) for (let q = 0; q < 3; q++) shade![v + q] = r.shade[tri[i] * 3 + q]; pos[v] = src[s]; pos[v + 1] = src[s + 1]; pos[v + 2] = src[s + 2]; nor[v] = x; nor[v + 1] = y; nor[v + 2] = z }
-  if (r.flat) for (let i = 0; i < n; i++) { const f = i - (i % 3), l = len[f / 3]; if (l < 1e-12) continue; idx[used++] = made; put(i, fn[f] / l, fn[f + 1] / l, fn[f + 2] / l) }
+  const put = (i: number, x: number, y: number, z: number) => { const t = tri[i], s = t * 3, v = made * 3; if (F) for (let q = 0; q < 4; q++) fit![made * 4 + q] = F[t * 4 + q]; if (S) for (let q = 0; q < 3; q++) shade![v + q] = S[s + q]; pos[v] = src[s]; pos[v + 1] = src[s + 1]; pos[v + 2] = src[s + 2]; nor[v] = x; nor[v + 1] = y; nor[v + 2] = z; return made++ }
+  if (r.flat) for (let i = 0; i < n; i++) { const o = (i / 3 | 0) * 4, l = way[o + 3]; if (l < 1e-12) continue; idx[used++] = put(i, way[o] / l, way[o + 1] / l, way[o + 2] / l) }
   else {
     // Corners at the same place (half a millimetre) get the same number. Then the faces round every place, one after the other.
-    const places = new Places(n), at = new Int32Array(n); for (let i = 0; i < n; i++) { const v = tri[i] * 3; at[i] = places.find(Math.round(src[v] * 2e3), Math.round(src[v + 1] * 2e3), Math.round(src[v + 2] * 2e3)) }
-    const start = new Int32Array(places.count + 1), round = new Int32Array(n); for (let i = 0; i < n; i++) start[at[i] + 1]++; for (let i = 0; i < places.count; i++) start[i + 1] += start[i]; const fill = start.slice(0, places.count); for (let i = 0; i < n; i++) round[fill[at[i]]++] = i - (i % 3)
-    const head = new Int32Array(places.count).fill(-1), next = new Int32Array(n)
+    const m = src.length / 3, places = new Places(m), at = whole.take(m); for (let i = 0, v = 0; i < m; i++, v += 3) at[i] = places.find(Math.round(src[v] * 2e3), Math.round(src[v + 1] * 2e3), Math.round(src[v + 2] * 2e3))
+    const N = places.count, start = whole.take(N + 1).fill(0), fill = whole.take(N), who = whole.take(n), round = wide.take(n * 4), sum = wide.take(n * 3); for (let i = 0; i < n; i++) start[at[tri[i]] + 1]++; for (let i = 0; i < N; i++) start[i + 1] += fill[i] = start[i]
+    for (let i = 0; i < n; i++) { const k = fill[at[tri[i]]]++, o = (i / 3 | 0) * 4, q = k * 4; who[k] = i; round[q] = way[o]; round[q + 1] = way[o + 1]; round[q + 2] = way[o + 2]; round[q + 3] = way[o + 3] }
+    for (let p = 0; p < N; p++) for (let a = start[p] * 4, end = start[p + 1] * 4, from = a; a < end; a += 4) {
+      const la = round[a + 3]; if (la < 1e-12) continue; const ax = round[a] / la, ay = round[a + 1] / la, az = round[a + 2] / la; let x = 0, y = 0, z = 0
+      for (let b = from; b < end; b += 4) { const X = round[b], Y = round[b + 1], Z = round[b + 2], lb = round[b + 3]; if (lb > 1e-12 && (X * ax + Y * ay + Z * az) / lb >= cos) { x += X; y += Y; z += Z } }
+      let l = Math.sqrt(x * x + y * y + z * z); if (l < la * 0.02) { x = ax; y = ay; z = az; l = 1 } const o = who[a / 4] * 3; sum[o] = x / l; sum[o + 1] = y / l; sum[o + 2] = z / l
+    }
+    const head = fill.fill(-1), next = who
     for (let i = 0; i < n; i++) {
-      const f = i - (i % 3), la = len[f / 3]; if (la < 1e-12) continue; const ax = fn[f] / la, ay = fn[f + 1] / la, az = fn[f + 2] / la, p = at[i]; let x = 0, y = 0, z = 0
-      for (let k = start[p]; k < start[p + 1]; k++) { const o = round[k], lb = len[o / 3]; if (lb > 1e-12 && (fn[o] * ax + fn[o + 1] * ay + fn[o + 2] * az) / lb >= cos) { x += fn[o]; y += fn[o + 1]; z += fn[o + 2] } }
-      let l = Math.sqrt(x * x + y * y + z * z); if (l < la * 0.02) { x = ax; y = ay; z = az; l = 1 } x /= l; y /= l; z /= l; let v = head[p]
-      while (v >= 0 && !(Math.abs(nor[v * 3] - x) < 0.015 && Math.abs(nor[v * 3 + 1] - y) < 0.015 && Math.abs(nor[v * 3 + 2] - z) < 0.015 && same(v, i))) v = next[v]
-      if (v < 0) { v = made; next[v] = head[p]; head[p] = v; put(i, x, y, z) } idx[used++] = v
+      if (way[(i / 3 | 0) * 4 + 3] < 1e-12) continue; const x = sum[i * 3], y = sum[i * 3 + 1], z = sum[i * 3 + 2], p = at[tri[i]]; let v = head[p]
+      while (v >= 0 && !(Math.abs(nor[v * 3] - x) < 0.015 && Math.abs(nor[v * 3 + 1] - y) < 0.015 && Math.abs(nor[v * 3 + 2] - z) < 0.015 && (!F || alike(fit!, v, F, tri[i])))) v = next[v]
+      if (v < 0) { v = put(i, x, y, z); next[v] = head[p]; head[p] = v } idx[used++] = v
     }
   }
   return { pos: pos.subarray(0, made * 3), nor: nor.subarray(0, made * 3), idx: idx.subarray(0, used), fit, shade }
 }
+/** Do two corners lie at the same place on their face? */
+const alike = (a: Float32Array, i: number, b: Float32Array, j: number) => { for (let q = 0; q < 4; q++) if (Math.abs(a[i * 4 + q] - b[j * 4 + q]) > 0.002) return false; return true }
 
 /** The pieces of a model, joined and shaded when somebody first looks: a scene may make fifty models and show ten. */
 class Block {
@@ -405,8 +356,7 @@ const KEEP = 400
 let made = new Map<string, Block[]>(), before = new Map<string, Block[]>(), waiting: Block[] = [], turn = 0
 /** A name for what a maker has put together: the same pieces, the same name. */
 function nameOf(m: Maker, o: SculptOptions, rays: number) {
-  let a = 0x811c9dc5, b = 0x1b873593, n = 0; const eat = (x: number) => { a = Math.imul(a ^ x, 0x01000193); b = Math.imul((b << 13 | b >>> 19) ^ x, 0x85ebca6b) + n++ | 0 }
-  for (const r of m.raws) { const bits = new Int32Array(r.pos.buffer, r.pos.byteOffset, r.pos.length); for (let i = 0; i < bits.length; i++) eat(bits[i]); for (let i = 0; i < r.idx.length; i++) eat(r.idx[i]) }
+  let a = 0x811c9dc5 | 0, b = 0x1b873593, n = 0; for (const r of m.raws) for (const l of [new Int32Array(r.pos.buffer, r.pos.byteOffset, r.pos.length), r.idx]) for (let i = 0; i < l.length; i++) { const x = l[i]; a = Math.imul(a ^ x, 0x01000193); b = Math.imul((b << 13 | b >>> 19) ^ x, 0x85ebca6b) + n++ | 0 }
   return `${a}/${b}/${n}/${rays}/${JSON.stringify([o, m.raws.map((r) => [r.part, r.color, r.top, r.rough, r.metal, r.glow, r.plated, r.flat, r.crease]), [...m.pivots].map(([k, v]) => [k, v.x, v.y, v.z])])}`
 }
 /** A model made with g.model. Place it as often as you like: tower.put({ pos: [3, 4] }). */

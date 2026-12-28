@@ -100,6 +100,10 @@ test('as somebody plays it: the list on the title, a cue while the world stands,
   // Two at one machine take their places first; whoever plays again keeps them.
   await s.eval((g) => { g.challenges.start('pair') }); await s.run(0.5); assert.match((await now()).top, /ui-lobby/); await s.close()
 })
+test('a player reads the cue while the scene behind it is built, however long that takes; the menu is gone by then', async () => {
+  const s = await play(YARD.replace('    play(g, p) {', '    async play(g: any, p: any) { if (!g.demo) { await new Promise((r) => setTimeout(r, 300)); (window as any).shown = [".ui-cue", ".ui-pickscreen"].map((q) => { const e = document.querySelector(q); return e && +getComputedStyle(e).opacity }) }'), { live: true, tool: { scene: undefined } }), click = (t) => s.page.locator('#geco [data-f]:visible', { hasText: t }).first().click()
+  await click('Challenges'); await click('Collect three coins'); await s.page.waitForFunction(() => window.shown); const [cue, menu] = await s.page.evaluate(() => window.shown); assert.ok(cue > 0.95, `the cue shows by ${cue}`); assert.ok(!(menu > 0.05), `the menu still shows by ${menu}`); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('sent from outside: it stands where the title would, waits, starts when told and tells once how it went; in a clip it begins at once and is not kept', async () => {
   const s = await play(YARD.replace('  scenes: {', `  attract: [{ name: 'dare', params: { challenge: 'three' } }], plugins: [{ name: 'outside', install(g) { const send = (window as any).send = (id: string, seed?: string) => { (window as any).stands = 0; void g.challenges.stage({ id, seed, done: (r) => ((window as any).told ??= []).push(r) }).then(() => { (window as any).stands = 1 }) }; send('three', 'hers') } }],
   scenes: {`), { tool: { scene: undefined } }), now = () => s.eval((g) => [g.sceneName, g.challenge?.id, g.challenge?.state, g.time, g.seed, window.stands, document.querySelectorAll('.ui-cue,.ui-end,.ui-home').length])

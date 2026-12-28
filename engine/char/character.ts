@@ -14,12 +14,15 @@ import { Animator, rigFor, skinnedIn, type Action, type Baked, type Rig } from '
 import { Mover } from './controller'
 import { hiddenBody, mergeSkinned, shadowBody, showHidden, recolor } from './merge'
 import { Face } from './face'
+import { Cape } from './cape'
+import { Mantle } from './mantle'
 import { madePose } from './poses'
 import { Skills, type HeroOptions } from './skills'
 import { Veil } from './veil'
 import { heldObject, isHeld, type Held, type HeldOptions } from './held'
 import { Cues } from './motion/cue'
 import { renewed, type Look, type Rules } from './motion/halves'
+import { chosen, type Habit, type HabitsOptions } from './motion/habits'
 import { careFor, Poser } from './motion/poser'
 import { Runner } from './motion/runner'
 import { ShowToday } from './motion/show-today'
@@ -46,6 +49,8 @@ export interface CharacterOptions extends EntityOptions, HeroOptions {
   corpse?: number
   /** Metres per second a fall may reach without harm; faster falls hurt. Default never. */
   fallSafe?: number
+  /** What it does by itself: a hand along the wall, arms out on a beam, a look round, a stretch. Default true. false, or words: ['trail', 'look'], or { idle: false }. */
+  habits?: Habit[] | HabitsOptions | boolean
 }
 export interface PlayOptions {
   /** 1 is as recorded. */
@@ -70,7 +75,7 @@ const INSTEAD: Record<string, string[]> = {
 }
 /** Finds the shared names among a model's own clip names. */
 const OWN: [string, RegExp][] = [['idle', /idle|stand|breath/i], ['walk', /walk/i], ['run', /run|gallop|sprint|trot/i], ['jump', /jump/i], ['fall', /fall|air/i], ['attack', /attack|bite|punch|headbutt|slash|weapon/i], ['hit', /hit|hurt|damage|rec[ei]+ve/i], ['die', /death|die|dead/i], ['fly', /fly|flap/i], ['swim', /swim/i], ['dance', /dance/i], ['yes', /yes/i], ['no', /^no$/i], ['wave', /wave/i], ['cast', /cast|spell/i], ['roar', /roar|howl/i]]
-const _v = new Vector3(), _w = new Vector3(), _f = new Frustum(), _m = new Matrix4(), _s = new Sphere()
+const _v = new Vector3(), _w = new Vector3(), _m = new Matrix4(), _s = new Sphere()
 
 const reaches = new Map<string, number>(), slim = (r: Rig) => r.id === 'universal' // from the wrist to the middle of the hand
 
@@ -78,7 +83,7 @@ const reaches = new Map<string, number>(), slim = (r: Rig) => r.id === 'universa
 export class Character extends Entity {
   override actor = true
   /** Metres tall, and the height of the eyes. */
-  readonly height: number; eye: number; readonly radius: number
+  readonly height: number; eye: number; readonly radius: number; /** @internal How tall it is where its scale is 1. */ get _tall() { return this.height }
   speed: number; walkSpeed: number; sprintSpeed: number; jumpHeight: number; jumps: number; airControl: number; turnRate: number; strafe: boolean
   readonly mover: Mover
   readonly anim: Animator; readonly rig: Rig
@@ -92,8 +97,11 @@ export class Character extends Entity {
   /** How it stands about: 'guard', 'sit_idle'. */ get rest(): string { return this.resting }
   set rest(move: string) { if (move === this.resting) return; this.resting = move; if (!this.can(move)) warn(...this.lacks(move, `rest = '${move}'`)) }
   modelName: string
-  /** @internal */ pivot = new Object3D(); model: Object3D
+  /** @internal Hidden while nothing of it can be seen: then nobody goes through its bones. */ pivot = Object.assign(new Object3D(), { rests: true }); model: Object3D
   /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach: number; readonly _strap?: number;
+  private _habits?: Record<Habit, boolean>
+  /** @internal Which habits it has. hero.habits = false, hero.habits.idle = false: docs heroes. */ get habits(): Record<Habit, boolean> { return this._habits ??= chosen(this.opts.habits, `${this.label}: habits`) }
+  set habits(o: Habit[] | HabitsOptions | boolean) { this._habits = chosen(o, `${this.label}.habits`) }
   private clipOf = new Map<string, Baked | null>(); private held = new Map<string, Object3D>()
   /** @internal */ readonly opts: CharacterOptions; /** @internal What carries it for a moment: a dash, a roll, the step of a blow. Others write it too. */ burst?: { v: Vector3; t: number; total: number; drag: number }
   /** @internal Its two halves, rules in steps and a look in frames: motion/halves.ts. */ readonly _rules: Rules; _look: Look; /** @internal What lies between them. */ readonly cues = new Cues()
@@ -143,6 +151,8 @@ export class Character extends Entity {
   /** Sorts the meshes by level of detail, leaves out what is not worn, joins what can be drawn together and paints it. */
   private dress(from: Object3D) {
     const meta = this.g.assets.meta('model', this.modelName)!, all = skinnedIn(from), rigid: Mesh[] = []; from.traverse((x) => { const m = x as Mesh; if (m.isMesh && !(m as any).isSkinnedMesh) rigid.push(m) }); for (const l of [...this.levels, ...this.shades]) l?.removeFromParent(); this.levels = []; this.shades = []
+    if (meta.rig === 'toy') Cape.fit(this.model, all)
+    else if (renewed(this.g, 'look')) Mantle.fit(this.model, all, !this.off.has('cape'))
     const nameOf = (m: Object3D) => /_lod\d$/.test(m.parent?.name ?? '') || (m.parent as any)?.isGroup && m.parent !== from ? m.parent!.name : m.name, of = all.map((m) => { const n = nameOf(m), i = /_lod(\d)$/.exec(n); return { m, n: n.replace(/_lod\d$/, ''), i: i ? +i[1] : 0 } }), groups = [...from.children].filter((c) => (c as any).isGroup && !c.children.some((x) => (x as Bone).isBone))
     for (let i = 0; i <= Math.max(0, ...of.map((x) => x.i)); i++) { const box = Object.assign(new Object3D(), { rests: true }); box.name = 'level' + i; for (const x of of) if (x.i === i) { x.m.removeFromParent(); if (!this.off.has(x.n)) { box.add(x.m); x.m.castShadow = x.m.receiveShadow = true; x.m.frustumCulled = false } } if (!box.children.length) continue; this.model.add(box); const key = `${this.modelName}|${i}|${[...this.off].sort().join()}`; mergeSkinned(box, key); if (this.opts.colors) { const has = meta.colors ?? {}, wrong = Object.keys(this.opts.colors).find((c) => !has[c]); if (wrong) fail(`g.character('${this.modelName}'): it has no colour called "${wrong}".`, Object.keys(has).length ? `Its colours: ${Object.keys(has).join(', ')}.` : 'This model cannot be recoloured by parts. Use color for a tint of the whole body.'); recolor(box, key, this.opts.colors as any, has) } box.visible = !this.levels.length; this.levels.push(box); const shade = shadowBody(box, key); if (shade) { shade.visible = box.visible; this.model.add(shade) } this.shades.push(shade) }
     // Each casts the shadow of the next simpler level: nobody can tell, and shadows are drawn several times.
@@ -235,12 +245,13 @@ export class Character extends Entity {
   /** @internal When everybody has moved: writes down what a look may know, also of those who are carried. */ _tell() { this._rules.tell(this.cues.next(this, this.lifted > 9)) }
   /** Does deep water carry it? Jump leaps out of it. */ swimming = false
   /** @internal keeps bodies from standing inside each other */ _apart(o: Character) {
+    if (!this.weight || !o.weight) return
     const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, foes = !this.player && !o.player && this.alive && o.alive && !!(this as any).brain && !!(o as any).brain && /^real_/.test(this.modelName), r = (this.radius + o.radius) * (foes ? 1.5 : 0.94) /* long arms need room */, d2 = dx * dx + dz * dz
-    if (d2 >= r * r || Math.abs(this.pos.y - o.pos.y) > Math.max(this.height, o.height) * 0.8) return
+    if (d2 >= r * r || !this.weight || !o.weight || Math.abs(this.pos.y - o.pos.y) > Math.max(this.height, o.height) * 0.8) return
     const d = Math.sqrt(d2) || 1e-3, push = (r - d) * (foes ? 0.08 : 0.35), a = this.weight, b = o.weight, k = b / (a + b), x = d2 < 1e-8 ? 1 : dx / d, z = d2 < 1e-8 ? 0 : dz / d
     this.pos.x += x * push * k; this.pos.z += z * push * k; o.pos.x -= x * push * (1 - k); o.pos.z -= z * push * (1 - k)
   }
-  /** How hard it is to push aside. */ weight = 1
+  /** How hard it is to push aside; 0: a ghost. */ weight = 1
   /** Turns its head to a place or an entity, or ahead again. */
   look(at?: Place) { this.watching = at }
   /** @internal What it does while a game moves it by hand. */ get perch() { return this._look.perch }
@@ -248,18 +259,18 @@ export class Character extends Entity {
   /** @internal */ _place(alpha: number) { super._place(alpha); this.pivot.position.y = this.mover.lift }
   /** @internal Metres to the nearest eye. */ far = 0
   /** @internal draws it: often when d metres from the nearest eye are few, rarely when they are many, never when out of sight */
-  _animate(dt: number, d: number, seen: boolean, frame: number) {
-    this._look.place?.(dt); const Q = this.g.render.quality, near = d < (Q.view < 1 ? 26 : 55); this.far = d
+  _animate(dt: number, d: number, seen: boolean, frame: number, again = false) {
+    if (!again) this._look.place?.(dt); const Q = this.g.render.quality, near = d < (Q.view < 1 ? 26 : 55); this.far = d
     // Nobody pays for those who cannot be seen. Their shadow may still fall into the picture when they stand close by.
     // Seen from above, a player who steps behind a wall stays visible as a soft shape.
     const veil = this.player ? this.veil.update(dt) : 0, from = this.shades[0] as SkinnedMesh | null
     if (veil && from && this.ghosted !== from) { this.hidden[0]?.removeFromParent(); this.ghosted = from; this.model.add(this.hidden[0] = hiddenBody(from)); this._ob.traverse((x) => { if ((x as Mesh).isMesh && x !== this.hidden[0]) x.renderOrder = 2 }) }
     if (this.hidden.length) showHidden(this.hidden, veil, this.veil.color)
-    this.levels[this.lv].visible = seen; const shade = this.shades[this.lv]; if (shade) shade.visible = near && (seen || d < 14); if (!seen) { this.unseen = true; return }
-    const far = d / Math.max(0.6, this.height) * (Q.name === 'low' ? 1.7 : Q.view < 1 ? 1.3 : 1), lv = Math.min(this.levels.length - 1, far > 26 ? 2 : far > 11 ? 1 : 0); if (lv !== this.lv && lv >= 0) { this.levels[this.lv].visible = false; if (shade) shade.visible = false; this.levels[this.lv = lv].visible = true; if (this.shades[lv]) this.shades[lv]!.visible = near } const every = d > 60 ? 4 : d > 32 ? 2 : 1; if ((frame + this.id) % every) return
-    if (this.unseen) { this.unseen = false; this._look.snap?.() } const { before, now } = this.cues; this._look.frame(before, now, this.g.alpha, dt * every, careFor(this, d / Math.max(0.6, this.height), Q.name === 'low' || Q.view < 1)); if (far < 9) this.mood.update(dt * every)
+    this.levels[this.lv].visible = seen; const shade = this.shades[this.lv]; if (shade) shade.visible = near && (seen || d < 14); if (!seen && (!this.unseen || (frame + this.id) % 16 === 0 /* somebody may have given it one meanwhile */)) { this.unseen = true; this.shines = false; this.pivot.traverse((x) => { if ((x as any).isLight) this.shines = true }) } this.pivot.visible = seen || this.shines || !!shade?.visible; if (!seen) return
+    const far = d / Math.max(0.6, this.height) * (Q.name === 'low' ? 1.7 : Q.view < 1 ? 1.3 : 1), lv = Math.min(this.levels.length - 1, far > 26 ? 2 : far > 11 ? 1 : 0); if (lv !== this.lv && lv >= 0) { this.levels[this.lv].visible = false; if (shade) shade.visible = false; this.levels[this.lv = lv].visible = true; if (this.shades[lv]) this.shades[lv]!.visible = near } const every = d > 60 ? 4 : d > 32 ? 2 : 1; if (!this.unseen && (frame + this.id) % every) return
+    if (this.unseen) { this.unseen = false; this.pivot.updateWorldMatrix(true, true); this._look.snap?.() } const { before, now } = this.cues; this._look.frame(before, now, this.g.alpha, dt * every, careFor(this, d / Math.max(0.6, this.height), Q.name === 'low' || Q.view < 1)); if (far < 9) this.mood.update(dt * every)
   }
-  private unseen = false
+  /** @internal Nobody has seen him in the last picture. */ unseen = false; /** Carries a lamp, whose light may fall into the picture when the hand does not. */ private shines = false
   /** @internal Breath, twitches, jolts and falls of realistic bodies. */ nerves?: Nerves
   /** Comes only while nobody looks, else stands frozen in one of ten poses: it.statue({ damage: 35 }). No brain. */
   statue(o: StatueOptions = {}) { if (!this.nerves) fail(`${this.label}.statue(): only the realistic ones can do this.`, "Use g.character('real_frozen', …) or 'real_mannequin'."); makeStatue(this, this.nerves!, o); return this }
@@ -296,10 +307,18 @@ export class Character extends Entity {
     const names: string[] = [], src = this.g.assets.model(this.modelName).root; src.traverse((x) => { if ((x as Mesh).isMesh) names.push(x.parent !== src && (x.parent as any)?.isGroup ? x.parent!.name : x.name) })
     const hits = [...new Set(names.map((n) => n.replace(/_lod\d$/, '')))].filter((n) => n.toLowerCase().includes(part.toLowerCase())); if (!hits.length) { warn(`${this.label} has no part called "${part}".`, `Its parts: ${names.join(', ')}.`); return this }
     for (const n of hits) on ? this.off.delete(n) : this.off.add(n)
-    // Put the wanted parts of a fresh copy onto the same skeleton.
-    const copy = cloneSkinned(src), bones = new Map(this.anim.bones.map((b) => [b.name, b])), mats = new Map<string, any>(); for (const m of skinnedIn(this.model)) mats.set((m.material as any).name, m.material)
-    for (const m of skinnedIn(copy)) { m.skeleton.bones = m.skeleton.bones.map((b) => (bones.get(b.name) as any) ?? b); m.material = mats.get((m.material as any).name) ?? m.material }
-    this.lv = 0; this.dress(copy); return this
+    // The shared animation rig can omit bones unique to this model, such as the pigtails.
+    // Use the whole live skeleton, leaving out any bones of things it holds.
+    const copy = cloneSkinned(src), bones = new Map<string, Bone>(), mats = new Map<string, any>(), held = new Set(this.held.values())
+    const collect = (o: Object3D) => {
+      if (held.has(o)) return
+      if ((o as Bone).isBone) bones.set(o.name, o as Bone)
+      const m = o as SkinnedMesh; if (m.isSkinnedMesh) mats.set((m.material as any).name, m.material)
+      for (const child of o.children) collect(child)
+    }
+    collect(this.model)
+    for (const m of skinnedIn(copy)) { m.skeleton.bones = m.skeleton.bones.map((b) => bones.get(b.name) ?? b); m.material = mats.get((m.material as any).name) ?? m.material }
+    this.lv = 0; this.dress(copy); this.mood.redress(this.model); return this
   }
   private off = new Set<string>()
   /** Middle of the body, for aiming and effects. */
@@ -358,9 +377,11 @@ export const characterPlugin: Plugin = {
       for (const c of list) { const k = Math.floor(c.pos.x / 2.5) * 73856093 ^ Math.floor(c.pos.z / 2.5) * 19349663; const l = cells.get(k); l ? l.push(c) : cells.set(k, [c]) }
       for (const c of list) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = cells.get((Math.floor(c.pos.x / 2.5) + i) * 73856093 ^ (Math.floor(c.pos.z / 2.5) + j) * 19349663); if (l) for (const o of l) if (o.id > c.id) c._apart(o) }
     }
-    ;(this as Plugin).frame = (gg, dt) => {
-      frame++; const cams = gg.render.rigs.map((r) => { const c = r.three; return { f: _f.clone().setFromProjectionMatrix(_m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)), p: c.position } })
-      for (const e of gg.entities) if (e instanceof Character) { const at = e.drawnAt /* also of one who sits in something */; let d = Infinity; for (const c of cams) d = Math.min(d, c.p.distanceTo(at)); _s.center.copy(at); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && cams.some((c) => c.f.intersectsSphere(_s) || c.p.distanceTo(_s.center) < 8); e._animate(dt, d, seen, frame) }
+    /** Whom the cameras see. again: one of them has jumped since. */
+    const cams: { f: Frustum; p: Vector3 }[] = [], look = (gg: Game, dt: number, again: boolean) => {
+      const { rigs } = gg.render; cams.length = rigs.length; for (let i = 0; i < rigs.length; i++) { const c = rigs[i].three, q = cams[i] ??= { f: new Frustum(), p: c.position }; q.p = c.position; c.updateMatrixWorld(); q.f.setFromProjectionMatrix(_m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)) }
+      for (const e of gg.entities) if (e instanceof Character && !(again && (!e.unseen || !e.visible))) { const at = e.drawnAt /* also of one who sits in something */; let d = Infinity; for (const c of cams) d = Math.min(d, c.p.distanceTo(at)); _s.center.copy(at); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && cams.some((c) => c.f.intersectsSphere(_s) || c.p.distanceTo(_s.center) < 8); if (seen || !again) e._animate(dt, d, seen, frame, again) }
     }
+    ;(this as Plugin).frame = (gg, dt) => { frame++; look(gg, dt, false) }; (this as Plugin).draw = (gg) => { if (gg.render.jumped) look(gg, 0, true) }
   },
 }

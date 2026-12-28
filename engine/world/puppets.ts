@@ -3,6 +3,7 @@ import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedBufferAttri
 import type { Game } from '../game'
 import { hook, type Hook } from '../gpu/shader'
 import { toColor, type Tint } from '../core/math'
+import { Late, paintOf } from '../render/late'
 
 /** What a part does, by the name it has in the model. A name that ends in _dye takes the colour of its owner. */
 const LIMBS: Record<string, number> = { leg_l: 1, leg_r: 2, arm_l: 3, arm_r: 4, head: 5, wheel: 6, sail: 7, wing_l: 8, wing_r: 9, flag: 10, tail: 11, spin: 12, leaf: 13 }
@@ -36,16 +37,25 @@ export interface Puppet { x: number; y: number; z: number; yaw: number; roll: nu
 const FLAG = 10
 const _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0), _q2 = new Quaternion(), AHEAD = new Vector3(0, 0, 1)
 
+/** Three numbers for every corner, however the shape keeps them. */
+function numbers(g: BufferGeometry, name: string): ArrayLike<number> | undefined { const a = g.attributes[name], same = paintOf(g, name); if (same || !a) return same?.array; const d = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { d[i * 3] = a.getX(i); d[i * 3 + 1] = a.getY(i); d[i * 3 + 2] = a.getZ(i) } return d }
 /** All meshes of a model in one, each corner knowing its limb. */
 export function join(root: Object3D): BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], col: number[] = [], mat: number[] = [], limb: number[] = [], dye: number[] = [], idx: number[] = []; root.updateMatrixWorld(true)
-  root.traverse((o) => {
-    const m = o as Mesh; if (!m.isMesh) return; const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, G = g.attributes.gMat, base = pos.length / 3; let name = m.name, up: Object3D | null = m; while (!name && (up = up!.parent)) name = up.name
-    const dyed = name.endsWith('_dye'), kind = LIMBS[name.replace(/_dye$/, '').replace(/\d+$/, '')] ?? 0; _p.setFromMatrixPosition(m.matrixWorld); const hx = _p.x, hy = _p.y, hz = _p.z, normal = m.matrixWorld
-    for (let i = 0; i < P.count; i++) { _p.fromBufferAttribute(P as any, i).applyMatrix4(m.matrixWorld); pos.push(_p.x, _p.y, _p.z); _p.fromBufferAttribute(N as any, i).transformDirection(normal); nor.push(_p.x, _p.y, _p.z); col.push(C ? C.getX(i) : 1, C ? C.getY(i) : 1, C ? C.getZ(i) : 1); mat.push(G ? G.getX(i) : 0.9, G ? G.getY(i) : 0, G ? Math.max(0, G.getZ(i)) : 0); limb.push(hx, hy, hz, kind); dye.push(dyed ? 1 : 0) }
-    if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i)); else for (let i = 0; i < P.count; i++) idx.push(base + i)
-  })
-  const g = new BufferGeometry(), put = (n: string, a: number[], k: number) => g.setAttribute(n, new BufferAttribute(new Float32Array(a), k)); put('position', pos, 3); put('normal', nor, 3); put('color', col, 3); put('gMat', mat, 3); put('aLimb', limb, 4); put('aDye', dye, 1); g.setIndex(idx); g.computeBoundingSphere(); if (limb.some((k, i) => i % 4 === 3 && k === FLAG)) g.userData.keep = Uint8Array.from({ length: pos.length / 3 }, (_, i) => +(limb[i * 4 + 3] === FLAG)) /* flat at rest, and yet it needs all its corners */; return g
+  const list: Mesh[] = []; let n = 0, many = 0, flags = false; root.updateMatrixWorld(true); root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const g = m.geometry, c = g.attributes.position.count; list.push(m); n += c; many += g.index?.count ?? c })
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), mat = new Float32Array(n * 3), limb = new Float32Array(n * 4), dye = new Float32Array(n), idx = n > 65535 ? new Uint32Array(many) : new Uint16Array(many), paints: [BufferGeometry, number][] = []; let v = 0, f = 0
+  for (const m of list) {
+    const g = m.geometry, count = g.attributes.position.count, P = numbers(g, 'position')!, N = numbers(g, 'normal')!, G = numbers(g, 'gMat'), base = v, E = m.matrixWorld.elements; let name = m.name, up: Object3D | null = m; while (!name && (up = up!.parent)) name = up.name; paints.push([g, base])
+    const dyed = +name.endsWith('_dye'), kind = LIMBS[name.replace(/_dye$/, '').replace(/\d+$/, '')] ?? 0; flags ||= kind === FLAG && count > 0
+    for (let i = 0, o = v * 3; i < count * 3; i += 3, o += 3, v++) {
+      const x = P[i], y = P[i + 1], z = P[i + 2], a = N[i], b = N[i + 1], c = N[i + 2], nx = E[0] * a + E[4] * b + E[8] * c, ny = E[1] * a + E[5] * b + E[9] * c, nz = E[2] * a + E[6] * b + E[10] * c, l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1), q = v * 4
+      pos[o] = E[0] * x + E[4] * y + E[8] * z + E[12]; pos[o + 1] = E[1] * x + E[5] * y + E[9] * z + E[13]; pos[o + 2] = E[2] * x + E[6] * y + E[10] * z + E[14]; nor[o] = nx * l; nor[o + 1] = ny * l; nor[o + 2] = nz * l
+      if (G) { mat[o] = G[i]; mat[o + 1] = G[i + 1]; mat[o + 2] = Math.max(0, G[i + 2]) } else mat[o] = 0.9; limb[q] = E[12]; limb[q + 1] = E[13]; limb[q + 2] = E[14]; limb[q + 3] = kind; dye[v] = dyed
+    }
+    const ix = g.index; if (ix) for (let i = 0, a = ix.array; i < a.length; i++) idx[f++] = base + a[i]; else for (let i = 0; i < count; i++) idx[f++] = base + i
+  }
+  const g = new BufferGeometry(), col = new Float32Array(n * 3), paint = new Late(col, 3), put = (n: string, a: Float32Array, k: number) => g.setAttribute(n, new BufferAttribute(a, k)); put('position', pos, 3); put('normal', nor, 3); g.setAttribute('color', paint)
+  for (const [g, at] of paints) { const a = g.attributes.color; if (a instanceof Late && a.late) { paint.take(a, at * 3); continue } const C = numbers(g, 'color'); if (C) col.set(C, at * 3); else col.fill(1, at * 3, (at + g.attributes.position.count) * 3) }
+  put('gMat', mat, 3); put('aLimb', limb, 4); put('aDye', dye, 1); g.setIndex(new BufferAttribute(idx, 1)); g.computeBoundingSphere(); if (flags) g.userData.keep = Uint8Array.from({ length: n }, (_, i) => +(limb[i * 4 + 3] === FLAG)) /* flat at rest, and yet it needs all its corners */; return g
 }
 let worn: MeshStandardMaterial | undefined
 const material = () => { if (!worn) { worn = hook(hook(new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), LIMBED), PUPPET); worn.name = 'puppets' } return worn }

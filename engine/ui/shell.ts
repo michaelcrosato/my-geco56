@@ -443,14 +443,14 @@ export class Shell {
     this.run = { mode, level, list: level ? this.levelsOf(mode) : [] }; if (mode || level) this.g.save.$last = { mode: mode?.id, level: level?.id }
     return { ...mode?.params, ...level?.params, ...params, ...(mode ? { mode: mode.id } : {}), ...(level ? { level: level.id } : {}) }
   }
-  /** Changes scene from a menu: closes it and lets time run so the fade can finish. */
+  /** Changes scene from a menu. What lies over the picture goes at once: the next scene brings its own, maybe before the curtain is closed. */
   go(name: string, params: any = {}) {
     if (this.leaving) return
     this.leaving = true; const { g } = this
     // After a lobby other people play than the scene behind it was made for, so it must not take another step.
-    const frozen = g.demo && g.paused; g.paused = false; try { g.go(name, params, 0.32) } catch (e) { this.leaving = false; throw e } /* there is no such scene: the other buttons go on */ if (frozen) g._freeze()
+    const frozen = g.demo && g.paused; g.paused = false; this.swift = !g.tool.hold && !g.net?.session?.on; try { g.go(name, params, 0.32) } catch (e) { this.leaving = false; throw e } /* there is no such scene: the other buttons go on */ finally { this.swift = false } if (g._soon()) g.root.classList.add('ui-going'); else if (frozen) g._freeze()
   }
-  /** @internal the way to another scene has begun */ leaving = false
+  /** @internal the way to another scene has begun */ leaving = false; /** Nobody needs the scene that is left: see g._soon(). */ private swift = false
   /** @internal A change of scene that has not begun yet is called off. */ stay() { if (!this.leaving) return; this.leaving = false; this.g._stay(); this.g.emit('fade', 'in', 0.2) }
 
   // ---- the camera behind the title ----
@@ -703,8 +703,9 @@ export class Shell {
   // ---- between scenes ----
   /** Keeps the last picture on the screen while a scene is built, and lets it go. */
   wipe(way: 'in' | 'out', seconds: number, card?: CardOptions) {
+    if (way === 'in') this.g.root.classList.remove('ui-going')
     const { ui, g } = this, tips = g.config.loading?.tips ?? [], T = ui.current, words = `${card?.title ?? ''} ${card?.text ?? ''}`.split(/\s+/).length
-    curtain(this.wiper, way, seconds, { kind: T.wipe, shade: T.shade, accent: 'var(--g-accent)', card: card && this.cardOf(card), stay: card?.seconds ?? 0.8 + words * 0.22, tip: !card?.text && tips.length && !g.net?.session?.on ? ui.rich(tips[Math.floor(Math.random() * tips.length)]) : undefined }, () => g.render.still(), (s, fn) => ui.later(s, fn))
+    curtain(this.wiper, way, seconds, { kind: T.wipe, shade: T.shade, accent: 'var(--g-accent)', card: card && this.cardOf(card), stay: card?.seconds ?? 0.8 + words * 0.22, tip: !card?.text && tips.length && !g.net?.session?.on ? ui.rich(tips[Math.floor(Math.random() * tips.length)]) : undefined, below: this.swift ? ui.el : undefined }, () => g.render.still(this.swift), (s, fn) => ui.later(s, fn))
     const pic = way === 'out' && card?.picture && !/^\s*</.test(card.picture) ? this.wiper.querySelector<HTMLElement>('.geco-pic') : null; if (pic) this.ui.studio.picture(pic, card!.picture!)
   }
   private cardOf(o: CardOptions) { return `${o.picture ? `<div class="geco-pic">${/^\s*</.test(o.picture) ? o.picture : ''}</div>` : ''}${o.title ? `<h2>${esc(o.title)}</h2>` : ''}${o.text ? `<p>${this.ui.rich(o.text)}</p>` : ''}` }

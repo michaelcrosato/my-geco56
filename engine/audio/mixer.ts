@@ -81,7 +81,7 @@ export interface Take { key: string; /** Samples a second of what is made here. 
 export interface Def extends Traits { name: string; takes: Take[]; gain: number; loops: boolean; last: number; at: number; /** The step it was last asked for, and on how many in a row. */ tick?: number; run?: number }
 
 /** Something to be made. away: the thread beside the game has it. it: begun here. */
-interface Job { order: Order; done: (got: any) => void; take?: Take; it?: Generator<void, any>; away?: boolean }
+interface Job { order: Order; done: (got: any) => void; take?: Take; it?: Generator<void, any>; away?: boolean; /** Lent once more, to whoever has less to do. */ twice?: boolean }
 
 /** Finds, decodes and synthesises samples, and keeps them. */
 export class Bank {
@@ -145,11 +145,11 @@ export class Bank {
   /** Makes a take ready to play. */
   load(t: Take, now = false, idle = false): Promise<void> | undefined {
     if (t.buffer || t.bad) return
-    if (t.busy) { if (now) { const i = this.later.findIndex((j) => j.take === t); if (i >= 0) this.jobs.unshift(...this.later.splice(i, 1)); this.work(8, t) } return t.buffer ? undefined : t.busy }
+    if (t.busy) { if (now) { const i = this.later.findIndex((j) => j.take === t); if (i >= 0) this.jobs.unshift(...this.later.splice(i, 1)); this.hurry(t) } return t.buffer ? undefined : t.busy }
     t.busy = new Promise<void>((done) => {
       if (t.order) {
         const job: Job = { take: t, order: t.order, done: (s: Float32Array[]) => { const b = t.buffer = samples(this.ctx, s, t.rate); if (t.loop) t.loop = [0, b.duration]; done() } }
-        if (now) { this.jobs.unshift(job); this.work(8, t) } else (idle ? this.later : this.jobs).push(job)
+        if (now) { this.jobs.unshift(job); this.hurry(t) } else (idle ? this.later : this.jobs).push(job)
       } else {
         const [kind, name] = [t.key.slice(0, t.key.indexOf(':')) as any, t.key.slice(t.key.indexOf(':') + 1)]
         this.g.assets.bytes(kind, name).then((b) => this.decode(b, kind === 'ambience' ? 24000 : 0)).then((b) => { t.buffer = b; if (!t.loop) t.from = Math.max(quietStart(b), this.g.assets.meta(kind as any, name)?.on ?? 0); done() })
@@ -158,6 +158,9 @@ export class Bank {
     })
     return t.buffer ? undefined : t.busy
   }
+  /** Somebody plays it before it was made. A thread has done that in a moment, and the game goes on; where there is none it gets some milliseconds here. */
+  private hurry(t: Take) { const j = this.jobs.find((x) => x.take === t); if (!j) return; if (j.away && !this.g.tool.hold) { if (j.twice || this.jobs.find((x) => x.away) === j) return /* a thread is at it */; j.twice = true /* it waits behind another one, which may take a second */ } if (this.g.tool.hold || !this.lend(j, true)) this.work(8, t) }
+  private lend(j: Job, now = false) { return j.away = aside('sound', j.order, (got) => { if (got) this.made(j, got); else j.away = false }, [], now) }
   get busy() { return this.jobs.length }
   get idle() { return this.later.length }
   /** Synthesises for some milliseconds; `until`: this one, whoever else has it in hand. */
@@ -170,7 +173,7 @@ export class Bank {
   /** Lets the thread beside the game do it, two at a time: so what is wanted soon still comes before the rest. False if it has to be done here: in tools, step by step and always alike, and where a page gets no thread. */
   hand(): boolean {
     if (this.g.tool.hold) return false
-    for (let out = this.jobs.filter((x) => x.away).length; out < 2; out++) { this.next(); const j = this.jobs.find((x) => !x.away); if (!j) return true; j.away = aside('sound', j.order, (got) => { if (got) this.made(j, got); else j.away = false }); if (!j.away) return false }
+    for (let out = this.jobs.filter((x) => x.away).length; out < 2; out++) { this.next(); const j = this.jobs.find((x) => !x.away); if (!j) return true; if (!this.lend(j)) return false }
     return true
   }
   /** Samples a second for what is synthesised. A weak device works out no more than its speaker lets through, least for what sounds all the time. */

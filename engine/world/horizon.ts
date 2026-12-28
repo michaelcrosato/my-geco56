@@ -2,6 +2,7 @@
 // stand evenly spread in the view.
 import { BufferAttribute, BufferGeometry, Color, Mesh, MeshLambertMaterial } from 'three'
 import type { Game } from '../game'
+import { Kept } from '../core/kept'
 import { smooth } from '../core/math'
 import { hook } from '../gpu/shader'
 import type { Ground } from './ground'
@@ -10,8 +11,10 @@ import { gullies, type Land } from './land'
 export interface HorizonLook { /** How much forest covers the far hills, 0..1. */ wood?: number; /** Colour of that forest, from shade to light. */ leaf?: [string, string]; erode?: number; /** Height where snow begins on far peaks, in metres. */ snow?: number }
 const FAR = 1080
 
-export function horizon(g: Game, land: Land, ground: Ground, look: HorizonLook): Mesh {
-  const t = land.t, low = g.render.quality.name === 'low', A = low ? 200 : 460, R = low ? 16 : 38, r0 = t.reach * 0.86, wood = look.wood ?? 0, n = A * (R + 1), seed = land.tools.seed
+const known = new Kept<ReturnType<typeof ring>>(2)
+/** Its points, how they face, how much forest is on them, and how they hang together. */
+function ring(land: Land, look: HorizonLook, low: boolean) {
+  const t = land.t, A = low ? 200 : 460, R = low ? 16 : 38, r0 = t.reach * 0.86, wood = look.wood ?? 0, n = A * (R + 1), seed = land.tools.seed
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3), W = new Float32Array(n), idx = new Uint32Array(A * R * 6), H = new Float32Array(n)
   const sky = (x: number, z: number, cell: number) => { const e = cell * 0.5, h = land.full(x, z); if (!look.erode) return h; const gx = (land.full(x + e, z) - land.full(x - e, z)) / cell, gz = (land.full(x, z + e) - land.full(x, z - e)) / cell; return h + gullies(x, z, gx, gz, cell, seed) * look.erode * 1.7 }
   for (let r = 0, k = 0; r <= R; r++) {
@@ -29,6 +32,10 @@ export function horizon(g: Game, land: Land, ground: Ground, look: HorizonLook):
     if (c > 0 && Math.max(Math.abs(x), Math.abs(z)) > t.reach) P[k * 3 + 1] += c * (5 + 4 * land.tools.n(x, z, 26, 2, 15))
   }
   let q = 0; for (let r = 0; r < R; r++) for (let a = 0; a < A; a++) { const i = r * A + a, j = r * A + (a + 1) % A, k = i + A, l = j + A; if (r & 1) { idx[q++] = i; idx[q++] = l; idx[q++] = j; idx[q++] = i; idx[q++] = k; idx[q++] = l } else { idx[q++] = i; idx[q++] = k; idx[q++] = j; idx[q++] = j; idx[q++] = k; idx[q++] = l } }
+  return { P, N, W, idx }
+}
+export function horizon(g: Game, land: Land, ground: Ground, look: HorizonLook): Mesh {
+  const low = g.render.quality.name === 'low', { P, N, W, idx } = known.get([land.key, JSON.stringify(land.o.river), low, look.wood, look.erode].join('|'), () => ring(land, look, low))
   const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(P, 3)); geo.setAttribute('normal', new BufferAttribute(N, 3)); geo.setAttribute('aWood', new BufferAttribute(W, 1)); geo.setIndex(new BufferAttribute(idx, 1))
   const m = new MeshLambertMaterial(), [leafA, leafB] = (look.leaf ?? ['#23401c', '#5f8a34']).map((x) => ({ value: new Color(x) })); m.name = 'horizon'
   hook(m, { name: 'horizon', uniforms: { ...ground.uniforms, uLeafA: leafA, uLeafB: leafB, uSnow: { value: look.snow ?? 1e5 } }, attrs: 'aWood: f32', vary: 'wood: f32', defs: '#include rules, dusted\n', vertex: 'v.wood = in.aWood;', surface: HILLS })

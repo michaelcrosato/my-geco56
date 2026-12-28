@@ -23,6 +23,11 @@ test('a checkpoint waits while something hunts, and Try again goes on from there
   const f = await s.eval(facts); assert.deepEqual([f.alive, f.over, f.at, f.hand, f.fuses, f.keys, f.locked, f.resumed, f.scene], [true, false, [5, 5], 'shotgun', 3, 1, false, 'Ward 6', 'play'], JSON.stringify(f)); assert.equal(f.hp, 60, 'two thirds of the health'); assert.deepEqual(f.guns[1], ['shotgun', 3, 7]); assert.ok(f.charge > 0.55, `battery ${f.charge}`)
   assert.equal(await s.eval(() => document.querySelectorAll('.ui-end').length), 0); await s.eval((g) => { g.state.hero.safe = 0; g.state.hero.hurt(500) }); await s.run(0.6); assert.ok(await s.eval(() => !!document.querySelector('.ui-end')), 'one can die twice'); assert.deepEqual(await s.errors(), [])
 })
+test('whoever leaves while a checkpoint still waits for a hunter to give up finds it on the title', async () => {
+  const s = await play(GAME()); await s.run(0.3); await s.eval((g) => { g.state.foe.pos.set(5, 0, 9); g.state.foe._snap(); g.state.foe.brain.senses.tell(g.state.hero); g.state.hero.safe = 1e9 }); await s.run(0.3); await s.eval(further); await s.run(0.5); assert.equal(await s.eval((g) => g.save.$point), undefined, 'it waits')
+  await s.eval((g) => { g.go('title') }); await s.run(1.2); assert.match(await s.eval(() => document.querySelector('.ui-home .ui-btn')?.textContent), /Continue.*Ward 6/); await s.eval(() => { document.querySelector('.ui-home .ui-btn[data-id=continue]').click() }); await s.run(1.5)
+  const f = await s.eval(facts); assert.deepEqual([f.at, f.hand, f.fuses, f.keys, f.locked, f.resumed], [[5, 5], 'shotgun', 2, 1, false, 'Ward 6']); assert.equal(await s.eval((g) => g.state.foe.brain.level), 'calm'); assert.deepEqual(await s.errors(), [])
+})
 test('the title goes on from a checkpoint in a newly built scene', async () => {
   const s = await play(GAME()); await s.run(0.3); await s.eval(further); await s.run(0.4); await s.eval((g) => { g.go('title') }); await s.run(1.2); assert.ok(await s.eval((g) => g.demo), 'on the title')
   const text = await s.eval(() => document.querySelector('.ui-home .ui-btn')?.textContent); assert.match(text, /Continue.*Ward 6/); await s.eval((g) => { g.session.$papers = [] }); await s.eval(() => { document.querySelector('.ui-home .ui-btn[data-id=continue]').click() }); await s.run(1.5)

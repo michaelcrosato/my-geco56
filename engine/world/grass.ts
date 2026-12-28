@@ -76,10 +76,10 @@ export class GrassField {
     const own = o.colors ?? PETALS[o.kind] ?? [o.tip ?? '#ffffff'], cols = own.map((c) => { const x = new Color(c); return new Vector4(x.r, x.g, x.b, 1) }); while (cols.length < 4) cols.push(cols[cols.length % own.length].clone())
     const tip = new Color(o.tip ?? '#e8f08a')
     this.uniforms = { uGrassFar: { value: new Vector4() }, ...source.uniforms, uBlade: { value: new Vector4(tall, (o.width ?? 0.017) * wide, o.soft ?? 1, o.patchy ?? 0) }, uTip: { value: new Vector4(tip.r, tip.g, tip.b, o.tipMix ?? 0.18) }, uRing: { value: new Vector4(turns[0], turns[1], far, thick) }, uThin: { value: new Vector4(thin[0], thin[1], thin[2], o.patch ?? 0) }, uPetal: { value: cols }, uLeaf: { value: new Vector4(tiny ? 1.1 : 0.8, o.glow ?? 0, o.where === 'shore' ? 1 : 0, Math.max(0.02, o.cover ?? 1)) }, uHead: { value: new Vector4(...(BLOOM[o.kind] ?? [0, 0, 0, 0])) } }
-    const flags = { TINY: tiny, HEAD: HEADS.indexOf(o.kind === 'daisy' || o.kind === 'clover' ? 'flower' : o.kind) + 1, ONE_FACE: 1 }, m = this.material = new MeshLambertMaterial({ side: DoubleSide }); m.name = 'grass ' + o.kind
+    const flags = { TINY: tiny, HEAD: HEADS.indexOf(o.kind === 'daisy' || o.kind === 'clover' ? 'flower' : o.kind) + 1, ONE_FACE: 1, THIN: 1 }, m = this.material = new MeshLambertMaterial({ side: DoubleSide }); m.name = 'grass ' + o.kind
     hook(m, {
-      name: 'grass', uniforms: native ? Object.fromEntries(Object.entries(this.uniforms).filter(([k]) => !/^t[A-Z]/.test(k))) /* only who sows it looks at pictures of the land */ : this.uniforms, flags, attrs: native ? 'own: f32, p0: vec4u, p1: vec4u, p2: vec2u' : 'own: f32, seed: vec4f, rank: f32, cell: vec3f', vary: 'ink: vec4f\n#if HEAD\nhead: vec4f\n#endif', defs: GRASS,
-      vertex: `${native ? 'let plant = unpacked(in.p0, in.p1, in.p2);' : 'let root = rootOf(in.seed, in.cell); var plant = plantAt(in.seed, in.rank, in.cell.z, root, seenFrom(root), g.eye, trodden(root));\n#if GLEAM\nplant.shine = shineAt(gridUv(root.xz));\n#endif'}\nlet b = cornerOf(plant, vec4f(in.position, in.own)); p = b.p; n = b.n; v.ink = b.ink;\n#if HEAD\nv.head = b.head;\n#endif`,
+      name: 'grass', uniforms: native ? Object.fromEntries(Object.entries(this.uniforms).filter(([k]) => !/^t[A-Z]/.test(k))) /* only who sows it looks at pictures of the land */ : this.uniforms, flags, attrs: native ? 'own: f32, p0: vec4u, p1: vec4u, p2: vec2u' : 'own: f32, seed: vec4f, rank: f32, cell: vec3f', vary: 'ink: vec4f, up: f32\n#if HEAD\nhead: vec4f\n#endif', defs: GRASS,
+      vertex: `${native ? 'let plant = unpacked(in.p0, in.p1, in.p2);' : 'let root = rootOf(in.seed, in.cell); var plant = plantAt(in.seed, in.rank, in.cell.z, root, seenFrom(root), g.eye, trodden(root));\n#if GLEAM\nplant.shine = shineAt(gridUv(root.xz));\n#endif'}\nlet b = cornerOf(plant, vec4f(in.position, in.own)); p = b.p; n = b.n; v.ink = b.ink; v.up = in.position.y;\n#if HEAD\nv.head = b.head;\n#endif`,
       surface: GRASS_SURFACE, ready: 's.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));',
     })
     // Rings round the eye: where each begins, how detailed its plants are, and how many of them it needs. Only the nearest blades have joints.
@@ -314,4 +314,4 @@ const GRASS_SURFACE = /* wgsl */`
 #if HEAD
   { let px = fwidth(length(v.head.xy)); if (v.head.w > 0.5) { let c = bloom(v.head.xy, v.head.z, s.albedo, px); if (c.a < 0.0) { discard; } s.albedo = c.rgb; } }
 #endif
-  s.glow = s.albedo * mix(vec3f(1), s.albedo, 0.7) * v.ink.a; s.leaf = m.uLeaf.x; s.normal = normalize(v.face); spot.flat = s.normal;`
+  s.glow = s.albedo * mix(vec3f(1), s.albedo, 0.7) * v.ink.a; s.leaf = m.uLeaf.x; s.free = smoothstep(0.1, 0.9, v.up); s.normal = normalize(v.face); spot.flat = s.normal;`

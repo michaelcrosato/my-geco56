@@ -688,14 +688,13 @@ export class Hud {
 
   /** A map around the player, with everything that has one of the given tags. */
   minimap(o: HudMinimapOptions = {}): HTMLElement {
-    check(o, 'HudMinimapOptions', 'g.hud.minimap'); const { g, ui } = this, size = o.size ?? (ui.short || ui.tall ? 100 : 132), el = div(`ui-it ui-map ${o.shape === 'square' ? 'ui-square' : ''}`, '<canvas></canvas>'), c = el.firstElementChild as HTMLCanvasElement, x = c.getContext('2d')!; el.style.setProperty('--d', String(size)); const range = o.range ?? 40, paths = new Map<string, { p: Path2D; w: number }>(); let wait = 0
+    check(o, 'HudMinimapOptions', 'g.hud.minimap'); const { g, ui } = this, size = o.size ?? (ui.short || ui.tall ? 100 : 132), el = div(`ui-it ui-map ${o.shape === 'square' ? 'ui-square' : ''}`, '<canvas></canvas>'), c = el.firstElementChild as HTMLCanvasElement, x = c.getContext('2d')!; el.style.setProperty('--d', String(size)); const range = o.range ?? 40, paths = new Map<string, { p: Path2D; w: number }>(); let wait = 0, turn: number | undefined
     const list = Object.entries(o.icons ?? { enemy: ui.current.bad }).map(([tag, v]) => ({ tag, size: 1, edge: false, color: '#ffffff', ...(typeof v === 'string' ? { color: v } : v) })), pathOf = (n: string) => { let p = paths.get(n); if (!p) { const s = ui.icon(n), d = / d="([^"]+)"/.exec(s)?.[1] ?? '', w = +(/viewBox="0 0 (\d+)/.exec(s)?.[1] ?? 512); paths.set(n, p = { p: new Path2D(d), w }) } return p }
     return this.put('minimap', { el, want: o.at ?? 'top-right', tags: list.map((b) => b.tag), update: (dt) => {
-      if ((wait -= dt) > 0) return; wait = 0.032
+      const map = (g as any).worldMap as { image: CanvasImageSource; x: number; z: number; w: number; h: number; turn: number } | undefined; if ((wait -= dt) > 0 && turn === map?.turn) return; wait = 0.032; turn = map?.turn
       const u = this.u, dpr = Math.min(2, devicePixelRatio || 1), n = Math.round(size * u * dpr); if (c.width !== n) c.width = c.height = n
       const p = this.player ?? g.player, me = p?.entity, rig = g.render.rigs[p?.view ?? 0] ?? g.render.rigs[0], cx = me ? me.drawnAt.x : rig.three.position.x, cz = me ? me.drawnAt.z : rig.three.position.z, dir = rig.three.getWorldDirection(_v), yaw = o.north ? 0 : Math.atan2(dir.x, dir.z) + Math.PI, k = n / 2 / range, co = Math.cos(yaw), si = Math.sin(yaw), R = n / 2
       x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = `rgba(${ui.current.shade},.72)`; x.clearRect(0, 0, n, n); x.fillRect(0, 0, n, n)
-      const map = (g as any).worldMap as { image: CanvasImageSource; x: number; z: number; w: number; h: number } | undefined
       x.translate(R, R); x.rotate(yaw)
       if (map?.image) { x.globalAlpha = 0.92; x.drawImage(map.image, (map.x - cx) * k, (map.z - cz) * k, map.w * k, map.h * k); x.globalAlpha = 1 }
       else { x.strokeStyle = 'rgba(255,255,255,.13)'; x.lineWidth = dpr; const step = range / 2, ox = ((cx % step) + step) % step, oz = ((cz % step) + step) % step; x.beginPath(); for (let i = -4; i <= 4; i++) { x.moveTo((i * step - ox) * k, -n); x.lineTo((i * step - ox) * k, n); x.moveTo(-n, (i * step - oz) * k); x.lineTo(n, (i * step - oz) * k) } x.stroke() }

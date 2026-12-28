@@ -4,10 +4,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { library } from '../char/motion/clips'
 import type { Game } from '../game'
+import { unpacked } from './aside'
 import { closest, fail } from './errors'
 import type { First } from './first'
 import { loading } from './loading'
 import { type Picture, Pictures, plainTexture } from './pictures'
+import { blobOf, type Packed, unbase64 } from './unpack'
 
 /** Kinds of library assets. Names are unique within a kind. */
 export type AssetKind = 'model' | 'clip' | 'texture' | 'material' | 'hdri' | 'sfx' | 'music' | 'ambience' | 'voice' | 'font' | 'icon' | 'flipbook' | 'data'
@@ -46,10 +48,6 @@ function pieces(el: HTMLElement, whole: boolean): HTMLElement[] | undefined {
   const all = [el]; let n = Number(el.dataset.more ?? 0), e: Element | null = el; while (n > 0 && (e = e.nextElementSibling)) if ((e as HTMLScriptElement).type === 'geco/more') { all.push(e as HTMLElement); n-- }
   return n || !whole && !ended(all[all.length - 1]) ? undefined : all
 }
-function unbase64(s: string): Uint8Array {
-  const f = (Uint8Array as any).fromBase64; if (f) return f.call(Uint8Array, s)
-  const bin = atob(s), out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out
-}
 async function inflate(b: Uint8Array): Promise<Uint8Array> {
   // Hundreds of small files: opening a stream for each costs more than unpacking it here.
   if (b.length > 48e3 && typeof DecompressionStream === 'function') return new Uint8Array(await new Response(new Blob([b as any]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
@@ -69,7 +67,7 @@ const page = (): First | undefined => (globalThis as any).__gecoLoad
 export class Assets {
   readonly manifest: Record<string, AssetMeta>
   private models = new Map<string, ModelData>()
-  private textures = new Map<string, Picture>(); private pictures!: Pictures; private painting: Promise<unknown> = Promise.resolve()
+  private textures = new Map<string, Picture>(); /** @internal */ pictures!: Pictures; private painting: Promise<unknown> = Promise.resolve()
   private clips = new Map<string, AnimationClip>()
   private raw = new Map<string, Promise<Uint8Array>>(); private here = new Map<string, HTMLElement[]>(); private awaited = new Map<string, ((all?: HTMLElement[]) => void)[]>(); private open = 0
   /** What the game has asked for so far, as 'kind:name': the tools tell from it what is packed for nothing. */ readonly used = new Set<string>()
@@ -101,11 +99,13 @@ export class Assets {
   }
   /** @internal Nobody needs this one on this machine: its text goes as soon as it is here. */
   async skip(key: string) { for (const el of await this.tags(key) ?? []) el.remove(); this.here.delete(key) }
-  /** Reads an asset out of the page. once: its text need not stay there as well. */
-  private async take(kind: AssetKind, name: string, once: boolean): Promise<Uint8Array> {
+  /** The text of an asset in the page, and whether it is packed once more. once: it need not stay there. */
+  private async text(kind: AssetKind, name: string, once: boolean): Promise<[text: string, z: boolean]> {
     const key = `${kind}:${name}`, all = key in this.manifest || INNER.includes(key) ? await this.tags(key) : undefined; if (!all) throw this.missing(kind, name)
-    this.open++; try { const b = unbase64(all.map((el) => el.textContent).join('')); if (once) { for (const el of all) el.remove(); this.here.delete(key) } return all[0].hasAttribute('data-z') ? await inflate(b) : b } finally { this.open-- }
+    const text = all.length > 1 ? all.map((el) => el.textContent).join('') : all[0].textContent!; if (once) { for (const el of all) el.remove(); this.here.delete(key) } return [text, all[0].hasAttribute('data-z')]
   }
+  /** Reads an asset out of the page. */
+  private async take(kind: AssetKind, name: string, once: boolean): Promise<Uint8Array> { const [text, z] = await this.text(kind, name, once); this.open++; try { const b = unbase64(text); return z ? await inflate(b) : b } finally { this.open-- } }
   async json(kind: AssetKind, name: string) { return JSON.parse(te.decode(await this.bytes(kind, name))) }
   /** Stops with a message that says which names exist. */
   need(kind: AssetKind, name: string, where: string): AssetMeta { const m = this.meta(kind, name); if (!m) throw this.missing(kind, name, where); return m }
@@ -135,8 +135,8 @@ export class Assets {
     await Promise.all(first.map(face)) // the loading screen wears it
     // The browser keeps the packed pictures for us, outside of the page's memory.
     this.pictures = new Pictures(this.manifest, this.g.tool.quality ?? this.g.save?.$quality)
-    this.textures = this.pictures.plan(tex.map((k) => k.slice(8)), (name) => this.blob('texture', name))
-    this.painting = Promise.all([...this.textures.values()].map((p) => this.pictures.load(p).then(step))); this.painting.catch(() => {}) // painted() says it
+    this.textures = this.pictures.plan(tex.map((k) => k.slice(8)), (name) => this.packed('texture', name))
+    this.painting = this.pictures.openAll(step); this.painting.catch(() => {}) // painted() says it
     const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder as any)
     this.clips = library; for (const k of keys) if (k.startsWith('data:clips/')) Object.assign(this.manifest, library.open(await this.bytes('data', k.slice(5)))) // those of people come in one piece
     await Promise.all([...fonts.filter((k) => !first.includes(k)).map(face), ...glb.map(async (k) => {
@@ -152,16 +152,18 @@ export class Assets {
   /** @internal another graphics card: it gets all pictures once more */
   resend() { return this.pictures?.resend() }
   /** @internal waits for the pictures and hands them to the graphics card */
-  async painted(gpu?: Gpu) { await this.painting; if (gpu) this.pictures.use(gpu); this.onProgress(1) }
-  private async blob(kind: AssetKind, name: string) { return new Blob([await this.take(kind, name, kind === 'texture') as any], { type: PICTURE[this.manifest[`${kind}:${name}`].t!] ?? 'image/webp' }) }
+  async painted(gpu?: Gpu) { await this.painting; unpacked(); if (gpu) this.pictures.use(gpu, !!this.g.tool.hold); this.onProgress(1) }
+  private async packed(kind: AssetKind, name: string): Promise<Packed> { return { text: (await this.text(kind, name, kind === 'texture'))[0], type: PICTURE[this.manifest[`${kind}:${name}`].t!] ?? 'image/webp' } }
   /** Decodes a picture that is not a texture of the library, such as a flip book. */
-  async decodeTexture(kind: AssetKind, name: string): Promise<Texture> { const m = this.need(kind, name, 'texture'); this.used.add(`${kind}:${name}`); return plainTexture(await this.blob(kind, name), name, m) }
+  async decodeTexture(kind: AssetKind, name: string): Promise<Texture> { const m = this.need(kind, name, 'texture'); this.used.add(`${kind}:${name}`); return plainTexture(blobOf(await this.packed(kind, name)), name, m) }
   /** Draws a library picture on a canvas of the interface, at most so many pixels wide: blurred at once, sharp when the promise resolves. */
   paint(name: string, to: HTMLCanvasElement, most = 512, where = 'image'): Promise<void> { return this.pictures.paint(this.texture(name, where), to, most) }
-  /** @internal resolves when no picture is being unpacked */ settled() { return this.pictures.settled() }
+  private coming = new Set<Promise<unknown>>()
+  /** @internal Something that the graphics card hands over a moment later, such as a map. A player sees it then; tools wait for it before they take a picture. */ expect(p: Promise<unknown>) { const w = p.catch(() => {}).finally(() => { this.coming.delete(w) }); this.coming.add(w) }
+  /** @internal resolves when no picture is being unpacked or handed over */ async settled() { await this.pictures.settled(); while (this.coming.size) await Promise.all(this.coming) }
   /** A picture of the library. Its pixels live on the graphics card; `image` is a tiny copy. */
-  texture(name: string, where = 'texture'): Picture { const t = this.textures.get(name); if (!t) throw this.missing('texture', name, where); this.used.add(`texture:${name}`); return t }
-  model(name: string, where = 'model'): ModelData { const m = this.models.get(name); if (!m) throw this.missing('model', name, where); this.used.add(`model:${name}`); return m }
+  texture(name: string, where = 'texture'): Picture { const t = this.textures.get(name); if (!t) throw this.missing('texture', name, where); this.used.add(`texture:${name}`); this.pictures.want(t); return t }
+  model(name: string, where = 'model'): ModelData { const m = this.models.get(name); if (!m) throw this.missing('model', name, where); const key = `model:${name}`; if (!this.used.has(key)) { this.used.add(key); for (const k of m.meta.needs ?? []) { const t = this.textures.get(k.slice(8)); if (t) this.pictures.want(t) } } return m }
   /** A shared move for a skeleton family, stored as "rig/name". */
   clip(name: string): AnimationClip | undefined { this.used.add(`clip:${name}`); return this.clips.get(name) }
   /** @internal lets plugins replace a model while loading, e.g. to share materials */

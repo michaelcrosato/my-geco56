@@ -17,7 +17,7 @@ struct Vary { q: vec2f, color: vec3f, far: f32 }
   v.color = in.tint * (0.55 + 0.9 * thick) * own * (1.0 - 0.8 * airAmount(in.at.xyz, g.eye)) * smoothstep(0.3, 1.5, v.far); v.clip = g.proj * (e + vec4f(in.position.xy * r, 0, 0)); return v;
 }
 @fragment fn paint(v: Vary) -> @location(0) vec4f { let r = length(v.q); let z = behindDepth(screenUv(v.clip)); var a = max(0.0, 1.0 - r); a = a * a * (0.22 + 0.78 * exp(-r * 7.0)); return vec4f(v.color * a * smoothstep(-0.9, 0.35, z - v.far), 1); }` }))
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 60; this.mesh.name = 'halos'; this.mesh.visible = false
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 60; this.mesh.name = 'halos'; Object.assign(this.mesh, { visible: false, rests: true })
   }
   begin() { this.n = 0 }
   add(p: Vector3, c: Color, strength: number, size: number) { const i = this.n++; this.at.setXYZW(i, p.x, p.y, p.z, size); this.tint.setXYZ(i, c.r * strength, c.g * strength, c.b * strength) }

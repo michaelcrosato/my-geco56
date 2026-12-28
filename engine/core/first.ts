@@ -3,6 +3,7 @@
 import { Board } from './board'
 import { rightToLeft, say as told, tongue, type Blank } from './tongue'
 import { WORDS, type LoadingWordOptions } from './words'
+import { askFor, type Asked } from '../gpu/ask'
 
 /** Whether the page lists its texts (the build knows): only then can this screen be in another language than the game's own. */ declare const LINES: boolean
 /** What the build knows. */
@@ -14,6 +15,7 @@ export interface First {
   /** Shows a title in its own font once that is there. */ font(family: string): void
   /** Goes behind the menu of the title, and only a line goes on telling how far it is; or comes back. False for a screen of the game's own. */ under(on: boolean): boolean
   readonly still?: boolean
+  /** The graphics card, on its way since these words are there. */ card?: Asked; /** The engine has asked for one: nobody else has to. */ asked?: boolean
 }
 const w = window as any, given = w.__gecoLoad as Given, tool = w.__GECO_TOOL, root = document.getElementById('geco')!, el = document.getElementById('geco-load')!, W = { ...WORDS, ...given.words }
 const each = (name: string, fn: (e: HTMLElement) => void) => el.querySelectorAll<HTMLElement>(`[data-load=${name}]`).forEach(fn), say = (name: string, text: string) => each(name, (e) => { if (e.textContent !== text) e.textContent = text })
@@ -34,7 +36,7 @@ const clean = () => { store((s) => s.removeItem(MARK)) }
 
 let over = false, here = 0, last = 0; const timers: number[] = [], every = (ms: number, fn: () => void) => { timers.push(window.setInterval(fn, ms)) }
 const page = w.__gecoLoad = {
-  lean, whole: false as boolean, still: tool?.still, told: undefined as (() => void) | undefined,
+  lean, whole: false as boolean, still: tool?.still, told: undefined as (() => void) | undefined, card: undefined as Asked | undefined, asked: false as boolean,
   board: new Board(el, [{ words: line(W.read), share: 0.35 }, { words: line(W.unpack), share: 0.2 }, { words: line(W.build), share: 0.31 }, { words: line(W.light), share: 0.14 }], (x) => root.dispatchEvent(new CustomEvent('geco-loading', { detail: x }))),
   got(bytes: number, whole = false) {
     if (page.still) { if (!whole) return; bytes = given.bytes * 0.6 }
@@ -48,6 +50,9 @@ const page = w.__gecoLoad = {
   },
   font(family: string) { each('title', (e) => { e.style.fontFamily = `'${family}',system-ui,sans-serif` }); fit() },
 } satisfies First
+
+// Not before these words are seen: what draws them has to answer that as well.
+if (!page.still && navigator.gpu && !tool?.webgl && !new URLSearchParams(location.search).has('webgl')) requestAnimationFrame(() => setTimeout(() => { if (page.asked) return /* a page that nobody sees draws nothing, and the engine was quicker */; page.card = askFor(!!tool?.hold); page.card.catch(() => {}) }))
 
 every(500, () => {
   if (over || here >= given.bytes) { if (!lean) say('note', ''); return } const now = performance.now(), left = now / here * (given.bytes - here) / 1000

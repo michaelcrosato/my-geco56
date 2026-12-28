@@ -11,7 +11,8 @@ import { dampAngle, wrapAngle, yawOf, type Tint } from '../core/math'
 import type { Mover } from './controller'
 import { renewed } from './motion/halves'
 import { NAMES, WORDS } from './motion/law'
-import { defineMove, type HeroMove } from './motion/move'
+import { defineMove, type HeroMove, type Knob } from './motion/move'
+import type { Use, Work } from './motion/work'
 /** Leaps that came from the player's button: let go early and they end lower. Whoever is thrown by the game or a spring gets all of it. */
 export const PRESSED = new Set(['air', 'wall', 'slide', 'rail', 'rope', 'ladder'])
 
@@ -129,16 +130,24 @@ export interface Nimble extends Entity {
   /** The same for a line it hangs from by a strap, where its arms are shorter than its head. */ readonly _strap?: number
 }
 /** Something to climb: a ladder or a rope. */
-export interface Climbable { e: Entity; kind: 'climb' | 'rope'; /** Metres of it. */ h: number; /** The way it faces. */ out: Vector3; w: number; /** A place on it, so far from its foot (ladder) or its top (rope). */ at(s: number, out: Vector3): Vector3; swing?: { x: number; z: number; vx: number; vz: number; rider?: Entity; pushX: number; pushZ: number } }
+export interface Climbable { e: Entity; kind: 'climb' | 'rope'; /** Metres of it. */ h: number; /** The way it faces. */ out: Vector3; w: number; /** A place on it, so far from its foot (ladder) or its top (rope). */ at(s: number, out: Vector3): Vector3; swing?: { x: number; z: number; vx: number; vz: number; rider?: Entity; pushX: number; pushZ: number; /** Metres from its top to the chest of whoever hangs on it. */ held?: number }
+  /** Metres from one rung to the next, and from its foot to the first. */ every?: number; first?: number; /** A rope as a place for hands: its top, and y up along it. */ line?: Knob }
+/** Something else to hold on to: an upright pole that stands on e, a row of bars that begins at e and goes on along its z, one bar through the middle of e, along its x, to swing round. */
+export interface Bar { e: Entity; kind: 'pole' | 'bars' | 'bar'; /** Metres from its foot to its top, or from its first bar to the last. */ long: number; /** Metres from its middle to either end of a bar; how thick a pole is. */ half: number; /** Metres that the last bar is higher than the first. */ rise: number; /** Metres from one bar to the next. */ every: number }
 /** Something to grind along. */
 export interface Track { e: Entity; hang: boolean; closed: boolean; length: number; lo: Vector3; hi: Vector3; points: Vector3[]; step: number; speed: number; at(s: number, out: Vector3): Vector3; along(s: number, out: Vector3): Vector3 }
-const gear = new WeakMap<Game, { climb: Climbable[]; rails: Track[] }>()
-export const gearOf = (g: Game) => { let x = gear.get(g); if (!x) gear.set(g, x = { climb: [], rails: [] }); return x }
+const gear = new WeakMap<Game, { climb: Climbable[]; rails: Track[]; bars: Bar[] }>()
+export const gearOf = (g: Game) => { let x = gear.get(g); if (!x) gear.set(g, x = { climb: [], rails: [], bars: [] }); return x }
 
 /** Words of today, words that a side view leaves out of "everything" because its heights are made for plain jumps, and all words. */
 const SIX = ['wall', 'ledge', 'glide', 'pound', 'slide', 'stomp'], DEEP = new Set(['tricks', 'dive', 'wallrun', 'swing']), ALL = Object.keys(WORDS).filter((w) => w !== 'go')
 /** @internal Whoever makes the moves: lets go of what he holds, and dashes. */
-export interface Maker { stop(): void; as(state: 'hook' | 'swing' | ''): void; darts(): boolean; again: number }
+export interface Maker {
+  stop(): void; as(state: 'hook' | 'swing' | ''): void; darts(): boolean; again: number
+  /** Something offers itself to his hands: a door, a load, what g.use has made usable. The move of that name begins if nothing is against it. */ offers(move: string, at: Entity, o?: Use): boolean
+  /** What his hands are on, and what they do besides his move, by its name, or ''. */ readonly work?: Work; readonly job: string
+  /** What he carries: metres from his middle ahead to its own, and half its width. */ readonly carries?: { readonly ahead: number; readonly half: number }
+}
 /** @internal For the rules of before, skills that carry out their moves by themselves stand here (motion/skills-today.ts). */
 export const before: { Skills?: new (e: Nimble, o: HeroOptions, where: string) => Skills } = {}
 /** @internal Do the rules of motion/runner.ts move them? Only a tool says no. */
@@ -173,10 +182,10 @@ export class Skills {
     else if (!ALL.includes(name) && !NAMES.includes(name) && !this.own.includes(name)) fail(`${where}: there is no skill "${name}".`, `${suggest(String(name), [...ALL, ...NAMES])} Jumping, dashing and rolling need no skill: list them in controls.`)
     this.said[name] = v as SkillValue; this.version++; return this
   }
-  /** @internal What was said of a word: "everything" is all of them, but in side views without what needs depth, and today's six for whoever goes by today's numbers. */
-  word(w: string): SkillValue { return this.said[w] ?? (this.every && (SIX.includes(w) || !this.crisp && !(this._plane && DEEP.has(w)))) }
+  /** @internal What was said of a word: "everything" is all of them, but in side views, and for whoever does not flow now, without what is made for open country, and today's six for whoever goes by today's numbers. */
+  word(w: string, flows = true): SkillValue { return this.said[w] ?? (this.every && (SIX.includes(w) || !this.crisp && !((this._plane || !flows) && DEEP.has(w)))) }
   /** @internal What was said of a move, by its own name or by the word it belongs to. */
-  tells(name: string, of: string): SkillValue { return this.said[name] ?? (of === 'go' ? true : this.word(of)) }
+  tells(name: string, of: string, flows = true): SkillValue { return this.said[name] ?? (of === 'go' ? true : this.word(of, flows)) }
   protected _plane?: 'x' | 'z'
   /** Moves only along this axis. */
   get plane() { return this._plane } set plane(p: 'x' | 'z' | undefined) { if (p !== this._plane) this.version++; this._plane = p; if (this.e.mover) this.e.mover.plane = p }

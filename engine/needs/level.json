@@ -2344,7 +2344,7 @@
   ".door+manor": [
    "material:wood_dark"
   ],
-  ".door+": [
+  ".door": [
    "material:planks_nailed"
   ],
   ".village": [

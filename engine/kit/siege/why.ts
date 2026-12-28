@@ -4,6 +4,7 @@ import type { Built } from '../builder'
 import type { Foe } from './foes'
 import type { Entity, Hurt } from '../../core/entity'
 import type { ReportRowOptions } from '../../ui/tally'
+import { Vector3 } from 'three'
 import { clamp } from '../../core/math'
 import { num, shown, t } from '../../ui/lines'
 
@@ -23,8 +24,12 @@ export interface SiegeSummary {
   /** Ready for g.report({ title, rows }). */ rows: ReportRowOptions[]
 }
 interface Mind { kind: string; wave: number; took: number; shrugged: number; healed: number; reach: number; life: number; health: number }
-/** One of each kind, for asking a tower whether it would shoot at him. */
-const flier = { is: (x: string) => x === 'flying' || x === 'enemy' }, walker = { is: (x: string) => x === 'enemy' }
+const samples = new WeakMap<Foe, any>()
+/** @internal Somebody of that kind as he comes, for asking a tower whether it would shoot at him: a game may look at his tags, his health and what stands in his data. */
+export function sample(s: Siege, f: Foe): any {
+  let e = samples.get(f); if (e) return e; const kind = Object.keys(s.kinds).find((k) => s.kinds[k] === f) ?? '', tags = new Set(['enemy', kind, ...(f.fly ? ['flying'] : []), ...(f.boss ? ['boss'] : [])])
+  samples.set(f, e = { tags, is: (x: string) => tags.has(x), afflicted: () => false, alive: true, hp: f.hp, maxHp: f.hp, team: 'foe', name: f.label, immune: f.immune, data: { ...f.data, kind }, along: 0, pos: new Vector3(), vel: new Vector3() }); return e
+}
 
 export class Notes {
   readonly list: SiegeNote[] = []; private of = new Map<Entity, Mind>(); private through: Mind[] = []; private wait = 0; private start = 0; private sold: SiegeSummary['towers'] = []; private said = ''
@@ -45,9 +50,9 @@ export class Notes {
   /** A wave is over. Gives what there is to say about it, once for each reason. */
   end(): SiegeWhy | undefined { const w = this.list[this.list.length - 1]; if (!w) return; w.seconds = Math.round(this.s.g.time - this.start); w.why = this.reason(this.through); const key = w.why && `${w.why.kind}/${w.why.reason}`; if (!key || key === this.said) return; this.said = key; return w.why }
   /** Can this tower hurt such a foe at all? */
-  private able = (kind: string, f: Foe) => { for (const b of this.s.g.builders) { const k = b.kinds[kind]; if (!k) continue; for (const x of [k.stages[0], ...Object.values(k.paths).map((p) => p.stages[0])]) { const o = x.turret; if (o && (!o.can || o.can(f.fly ? flier : walker))) return true } } return false }
+  private able = (kind: string, f: Foe) => { for (const b of this.s.g.builders) { const k = b.kinds[kind]; if (!k) continue; for (const x of [k.stages[0], ...Object.values(k.paths).map((p) => p.stages[0])]) { const o = x.turret; if (o && (!o.can || o.can(sample(this.s, f)))) return true } } return false }
   /** Has the player nothing that could hit this kind? Not before there is a tower at all. */
-  helpless(kind: string) { const f = this.s.kinds[kind], guns = this.guns; return guns.length > 0 && !guns.some((b) => !b.gun!.o.can || b.gun!.o.can(f.fly ? flier : walker)) }
+  helpless(kind: string) { const f = this.s.kinds[kind], guns = this.guns; return guns.length > 0 && !guns.some((b) => !b.gun!.o.can || b.gun!.o.can(sample(this.s, f))) }
   /** The tower that the hints of the game point to just now: against somebody of the next wave whom nothing that stands can hit, or the one the last line named. */
   hinted(): string | undefined { const S = this.s, k = S.waves[S.n]?.foes.map(([k]) => k).find((k) => this.helpless(k)); return k ? this.against(S.kinds[k].fly ? 'fly' : 'gap', S.kinds[k]) : this.list.at(-1)?.why?.tower }
   /** Who cost most of these, and why. */

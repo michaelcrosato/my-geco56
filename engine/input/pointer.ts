@@ -1,5 +1,5 @@
 // Pointing: what a mouse, a finger or a controller's cursor did, where that is in the world, and what stands there.
-import { Box3, Plane, Ray, Sphere, Vector3, type Matrix4 } from 'three'
+import { Box3, Plane, Ray, Sphere, Vector3 } from 'three'
 import type { Game } from '../game'
 import type { Entity } from '../core/entity'
 import type { CameraRig } from '../render/camera'
@@ -38,14 +38,13 @@ export class Point {
 }
 
 const _ray = new Ray(), _p = new Vector3(), _c = new Vector3(), _plane = new Plane(new Vector3(0, 1, 0), 0), _box = new Box3(), _s = new Sphere(), _from = new Vector3()
-const sizes = new WeakMap<Entity, { r: number; up: number }>()
-/** Half the size of a thing, and how far its middle is above its pos. */
+const sizes = new WeakMap<Entity, { r: number; up: number }>(), _man = { r: 0, up: 0 }
+/** Half the size of a thing at scale 1, and how far its middle is above its pos. Of people and creatures the height says enough, and it is asked each time, for they grow: to go through every corner of a person takes 4 ms. */
 function sizeOf(e: Entity) {
-  let s = sizes.get(e)
+  const tall = (e as any)._tall as number | undefined; if (tall) { _man.r = _man.up = tall / 2; return _man } let s = sizes.get(e)
   if (!s) {
-    const parts = (e as any).slot?.cell?.kind.parts as { lods: { boundingSphere: Sphere | null }[]; local: Matrix4 }[] | undefined
-    if (parts) { s = { r: 0.1, up: 0 }; for (const p of parts) { const b = p.lods[0].boundingSphere; if (b) { _s.copy(b).applyMatrix4(p.local); if (_s.radius > s.r) s = { r: _s.radius, up: _s.center.y } } } }
-    else { _box.setFromObject(e._ob); if (_box.isEmpty()) s = { r: 0.5, up: 0 }; else { _box.getBoundingSphere(_s); s = { r: Math.min(_s.radius, 30) * 0.8, up: _s.center.y - e._ob.position.y } } }
+    const own = e._alone(), { x, y } = e._ob.scale /* as it stands in the picture: the rules may be a step ahead */
+    if (_box.setFromObject(own ?? e._ob).isEmpty()) s = { r: 0.5, up: 0 }; else { _box.getBoundingSphere(_s); s = own ? { r: Math.min(_s.radius, 30) * 0.8, up: _s.center.y } : { r: Math.min(_s.radius, 30) * 0.8 / (Math.max(x, y) || 1), up: (_s.center.y - e._ob.position.y) / (y || 1) } }
     sizes.set(e, s)
   }
   return s

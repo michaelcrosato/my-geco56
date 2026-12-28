@@ -1,8 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { BufferGeometry, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
+import { listOf, orderOf } from '../core/corners'
 import { Entity } from '../core/entity'
 import { fail, warn } from '../core/errors'
+import { nameOf } from '../core/kept'
 import { toVec, type Place } from '../core/math'
 import { LEAST } from '../world/mist'
 
@@ -22,6 +24,8 @@ export interface BodyOptions {
   friction?: number
   /** How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue. */
   grip?: number
+  /** Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. false: something to jump onto, nobody vaults over it. */
+  climb?: boolean
   /** 0 does not bounce, 1 keeps all its speed. Default 0.1. */
   bounce?: number
   /** Slows movement, like thick air. Default 0.05. */
@@ -83,7 +87,7 @@ export class Body {
       desc.setLinearDamping(o.drag ?? 0.05).setAngularDamping(o.spinDrag ?? 0.3).setGravityScale(o.gravity ?? 1).setCcdEnabled(!!o.fast).setLinvel(e.vel.x, e.vel.y, e.vel.z)
       if (o.upright) desc.lockRotations()
     }
-    this.rb = w.createRigidBody(desc); if (o.grip !== undefined) e.data.grip = o.grip; this.dress(shapes)
+    this.rb = w.createRigidBody(desc); if (o.grip !== undefined) e.data.grip = o.grip; if (o.climb !== undefined) e.data.climb = o.climb; this.dress(shapes)
     if (kind === 'dynamic') {
       const natural = this.rb.mass(), want = o.mass ?? Math.min(400, Math.max(0.2, natural * 0.25))
       if (natural > 0) for (const c of this.colliders) c.setMass(c.mass() * want / natural)
@@ -160,8 +164,9 @@ export class Physics {
   constructor(readonly g: Game) { this.reset() }
 
   reset() {
-    this.events?.free(); this.world?.free()
+    this.events?.free(); this.world?.free(); forget()
     this.world = new RAPIER.World({ x: 0, y: -this.gravityValue, z: 0 }); this.world.timestep = 1 / 60
+    const w = this.world, map = w.mapNewSoftBodies; w.mapNewSoftBodies = () => { if (w.softBodies.len()) map.call(w) } // else it would go through everything there is four times after each step, for soft bodies that have been torn
     this.events = new RAPIER.EventQueue(true); this.world.step(this.events) /* While it is empty: if the first step of a world were the one of no length in flush(), the library would break as soon as somebody new is removed or switched off (0.21). */; this.early = []; this.owners.clear(); this.bodies.clear(); this.fresh.clear(); this.touching.clear(); this.dirty = false; this.land = undefined
     this.world.createCollider(RAPIER.ColliderDesc.ball(1).setTranslation(0, DEEP, 0).setCollisionGroups(groups(L.stone, L.stone))); this.down = new RAPIER.Ray({ x: 0, y: DEEP + 9, z: 0 }, { x: 0, y: -1, z: 0 })
   }
@@ -217,10 +222,9 @@ export class Physics {
     for (const { geo } of geos) { nv += geo.attributes.position.count; ni += geo.index ? geo.index.count : geo.attributes.position.count }
     const points = new Float32Array(nv * 3), index = new Uint32Array(ni); let v = 0, i = 0
     for (const { geo, m } of geos) {
-      const p = geo.attributes.position, base = v
-      for (let k = 0; k < p.count; k++, v++) { _v.fromBufferAttribute(p as any, k).applyMatrix4(m).multiply(scale); points[v * 3] = _v.x; points[v * 3 + 1] = _v.y; points[v * 3 + 2] = _v.z }
-      if (geo.index) for (let k = 0; k < geo.index.count; k++) index[i++] = geo.index.getX(k) + base
-      else for (let k = 0; k < p.count; k++) index[i++] = k + base
+      const p = listOf(geo.attributes.position, 3), of = orderOf(geo), base = v
+      for (let k = 0; k < p.length; k += 3, v++) { _v.set(p[k], p[k + 1], p[k + 2]).applyMatrix4(m).multiply(scale); points[v * 3] = _v.x; points[v * 3 + 1] = _v.y; points[v * 3 + 2] = _v.z }
+      for (let k = 0; k < of.length; k++) index[i++] = of[k] + base
     }
     return { points, index }
   }
@@ -233,16 +237,27 @@ export class Physics {
   /** Adds level geometry that belongs to no entity. */
   /** slim: a trunk or a post, which cameras look past. */
   addWorld(desc: RAPIER.ColliderDesc, slim = false) { desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }
-  private slim = new Set<number>(); private bulk = new WeakMap<RAPIER.Collider, boolean>(); private lens = new RAPIER.Ball(0.18); private hero?: Entity
-  /** What stops a camera: the level, landscapes, and whatever is as big as a gate, also while it moves. Not people and creatures, trees, posts and loose things. */
+  private slim = new Set<number>(); private bulk = new WeakMap<RAPIER.Collider, boolean | number>(); private lens = new RAPIER.Ball(0.18); private hero?: Entity
+  /** What stops a camera: the level, landscapes, and whatever is as big as a gate, also while it moves; a roof however thin, and the floor he stands on, but not a deck beside which he falls or swims. Not people and creatures, trees, posts and loose things. */
   private blocks = (c: RAPIER.Collider) => {
     const e = this.owners.get(c.handle); if (!e) return !this.slim.has(c.handle); if (e === this.hero || e.actor || (e as any).tree || e.body?.kind === 'sensor' || e.body?.kind === 'dynamic') return false; if (e.tags.has('level')) return true
-    let big = this.bulk.get(c); if (big === undefined) { const s: any = c.shape, h = s.halfExtents ? [s.halfExtents.x, s.halfExtents.y, s.halfExtents.z] : s.radius ? [s.radius, (s.halfHeight ?? 0) + s.radius, s.radius] : null; this.bulk.set(c, big = !h || h[1] > 0.3 && Math.max(h[0], h[2]) > 0.22) } return big
+    let big = this.bulk.get(c); if (big === undefined) { const s: any = c.shape, h = s.halfExtents ? [s.halfExtents.x, s.halfExtents.y, s.halfExtents.z] : s.radius ? [s.radius, (s.halfHeight ?? 0) + s.radius, s.radius] : null; this.bulk.set(c, big = !h || h[1] > 0.3 && Math.max(h[0], h[2]) > 0.22 || Math.min(h[0], h[2]) > 0.7 && c.translation().y - e.pos.y) }
+    if (typeof big === 'boolean') return big; const h = this.hero as any; return !!h && !h.swimming && (h.mover?.ground === e || e.pos.y + big > h.pos.y + (h.height ?? 1.8) * 0.4)
   }
   /** @internal How far a camera can move away from a place, up to max. Nothing is made: cameras ask several times a frame. */
   room(from: Vector3, dir: Vector3, thin: number, max: number, hero?: Entity): number {
     this.flush(); this.hero = hero; this.lens.radius = thin; const cast = (groups: number) => this.world.castShape(from, NO_TURN, dir, this.lens, 0, max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups, undefined, undefined, this.blocks)?.time_of_impact ?? max, far = cast(GROUPS.eyeQuery)
     return far > 0.02 ? far : cast(GROUPS.solidQuery) // whoever stands under a rib is seen as if it were not there
+  }
+
+  /** @internal Closest solid surface to a joint. Ignore scenery too
+   * small to obstruct the body, and the item the hand is about to take. */
+  surface(at: Vector3, out: Vector3, hero: Entity, ignore?: Entity) {
+    this.flush(); this.hero = hero
+    const hit = this.world.projectPoint(at, false, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, ignore?.body?.rb, this.blocks)
+    if (!hit) return 0
+    out.set(hit.point.x, hit.point.y, hit.point.z)
+    return hit.isInside ? -1 : 1
   }
 
   // ---- questions ----
@@ -351,10 +366,28 @@ declare module '../game' {
     groundAt(x: number, z: number): number
   }
 }
+/**
+ * A net of triangles or a hull costs the library a long look at all of its corners, for every collider anew: for a stone that lies there a hundred times, and for all that the scene before had as well. So whoever has the same
+ * corners gets the same shape. What this scene and the last one have not asked for goes, and what was asked for longest ago where there are too many: some worlds have no end.
+ */
+const shapes = new Map<string, { raw: any; scene: number; size: number }>(), MOST = 1000, ROOM = 4e6; let scenes = 0, room = 0
+function share() {
+  for (const { prototype: K } of [RAPIER.TriMesh, RAPIER.ConvexPolyhedron] as any[]) { const { intoRaw } = K; K.intoRaw = function () {
+    const key = `${this.type}|${this.flags}|${nameOf(this.vertices, this.indices ?? [])}`; let s = shapes.get(key); if (s?.raw.__wbg_ptr) shapes.delete(key); else { const raw = intoRaw.call(this); if (!raw) return raw; raw.free = () => {} /* the library would let go of it after every collider */; s = { raw, scene: 0, size: this.vertices.length + (this.indices?.length ?? 0) }; room += s.size }
+    s.scene = scenes; shapes.set(key, s); if (shapes.size > MOST || room > ROOM) for (const [k, o] of shapes) { if (o === s || shapes.size <= MOST && room <= ROOM) break; drop(k, o) } return s.raw
+  } }
+}
+/** The colliders that have it keep it for themselves. */
+const drop = (key: string, { raw, size }: { raw: any; size: number }) => { shapes.delete(key); room -= size; delete raw.free; raw.free() }
+const forget = () => { scenes++; for (const [k, s] of shapes) if (s.scene < scenes - 1) drop(k, s) }
+/** The library, ready to use. The browser translates its functions when they are first called, and for that of a step it needs thirty milliseconds: so an empty world takes one ahead. */
+let library: Promise<void> | undefined
+const open = (g: Game) => library ??= (async () => { if (!SOLID) return; (globalThis as any).__gecoWasm = await g.assets.bytes('data', 'rapier'); await RAPIER.init(); share(); const w = new RAPIER.World({ x: 0, y: 0, z: 0 }), q = new RAPIER.EventQueue(true); w.step(q); q.free(); w.free() })()
 export const physicsPlugin: Plugin = {
   name: 'physics',
+  early(g) { open(g).catch(() => { /* install says it */ }) },
   async install(g) {
-    if (SOLID) { (globalThis as any).__gecoWasm = await g.assets.bytes('data', 'rapier'); await RAPIER.init() }
+    await open(g)
     g.physics = new Physics(g)
     g.ray = (from, dir, o) => g.physics.ray(from, dir, o)
     g.canSee = (a, b) => { const lift = (p: Place) => { const v = toVec(p); if ((p as any).pos) v.y += (p as any).height ? (p as any).height * 0.85 : 1; return v }, from = lift(a), to = lift(b); return g.physics.clear(from, to) && g.mist.clear(from, to) > LEAST }

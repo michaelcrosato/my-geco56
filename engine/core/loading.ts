@@ -64,7 +64,14 @@ export const mark = (what: string) => { performance.mark?.(`geco ${what}`) }
 /** Resolves when the browser has drawn what was changed; hidden pages do not draw, and wait for nothing. */
 const drawn = () => new Promise<void>((done) => { const c = new MessageChannel(); c.port1.onmessage = () => done(); requestAnimationFrame(() => c.port2.postMessage(0)); setTimeout(done, 120) })
 
-let board: Board | undefined, build = 0 /* number of the step in which a scene is built; light and shaders follow it */, took: Took | undefined, usual = 0 /* seconds the last scene took */, began = 0, steps: number[] = [], said: Word[] = [], own = false, until = 0
+let under: HTMLElement | undefined /* the last picture, where it lies below the menu */, board: Board | undefined, build = 0 /* number of the step in which a scene is built; light and shaders follow it */, took: Took | undefined, usual = 0 /* seconds the last scene took */, began = 0, steps: number[] = [], said: Word[] = [], own = false, until = 0
+/** Hears whether somebody presses something, from the moment the bar is full: then a card has been read. The last pictures before the curtain opens take a moment more, and what is pressed meanwhile counts as well. */
+interface Ear { heard: boolean; tell?: () => void; close(): void } let ear: Ear | undefined
+function listen() {
+  if (ear || !until) return; const held = () => { try { return [...navigator.getGamepads?.() ?? []].map((p) => p?.buttons.findIndex((b) => b.pressed) ?? -1).join() } catch { return '' /* not allowed in this frame */ } }, before = held()
+  const hear = () => { e.heard = true; e.tell?.() }, key = (x: Event) => { if (!(x as KeyboardEvent).repeat) hear() }, pads = setInterval(() => { if (held() !== before) hear() }, 50), e: Ear = { heard: false, close: () => { clearInterval(pads); removeEventListener('keydown', key, true); removeEventListener('pointerdown', key, true) } }; ear = e
+  addEventListener('keydown', key, true); addEventListener('pointerdown', key, true)
+}
 /** One of the words, in the player's language. */ const word = (k: Word) => say(loading.words[k])
 const tell = (x: LoadingNews) => { document.getElementById('geco')?.dispatchEvent(new CustomEvent('geco-loading', { detail: x })) }
 export const loading = {
@@ -96,11 +103,13 @@ export const loading = {
   /** The first scene was left before anybody saw it: the bar goes on with another one. */
   again(before?: Took) { began = performance.now(); board?.begin(build); this.expect(before) },
   /** 0..1 of the shaders are ready. */
-  shaded(p: number) { board?.set(build + 1, p) },
+  shaded(p: number) { if (p >= 1) listen(); board?.set(build + 1, p) },
+  /** Is the last picture still over the game, whatever the curtain does? */ get covered() { return !!under },
   /** The next scene can be seen. A card stays for its time, or until somebody presses something. */
   async done() {
-    const left = until - performance.now(), held = () => { try { return [...navigator.getGamepads?.() ?? []].map((p) => p?.buttons.findIndex((b) => b.pressed) ?? -1).join() } catch { return '' /* not allowed in this frame */ } }, before = held(); until = 0; board?.set(build + 1, 1); board?.el.classList.add('geco-done')
-    if (left > 0 && board) await new Promise<void>((go) => { const key = (e: Event) => { if (!(e as KeyboardEvent).repeat) end() }, pads = setInterval(() => { if (held() !== before) end() }, 50), late = setTimeout(() => end(), left), end = () => { clearInterval(pads); clearTimeout(late); removeEventListener('keydown', key, true); removeEventListener('pointerdown', key, true); go() }; addEventListener('keydown', key, true); addEventListener('pointerdown', key, true) })
+    listen(); board?.set(build + 1, 1); board?.el.classList.add('geco-done'); const left = until - performance.now()
+    if (left > 0 && board && !ear?.heard) await new Promise<void>((go) => { ear!.tell = go; setTimeout(go, left) })
+    ear?.close(); ear = undefined; until = 0
     board = undefined
   },
 }
@@ -108,7 +117,7 @@ export const loading = {
 export interface CurtainStyle {
   /** How the picture leaves. */ kind: 'fade' | 'iris' | 'slide' | 'strips' | 'tiles' | 'gate'
   /** What it is dimmed with, "r,g,b". */ shade: string; accent: string
-  /** What stands over it: the HTML of a card, or nothing but words and a bar, which show only if it takes long enough to wonder. */ card?: string; /** Seconds a card stays at least. */ stay?: number; tip?: string
+  /** What stands over it: the HTML of a card, or nothing but words and a bar, which show only if it takes long enough to wonder. */ card?: string; /** Seconds a card stays at least. */ stay?: number; tip?: string; /** The last picture lies in here, below everything, until the curtain opens: what is drawn meanwhile is not seen, although the curtain is not closed yet. */ below?: HTMLElement
 }
 const ALL = 'polygon(0 0,100% 0,100% 50%,0 50%,0 50%,100% 50%,100% 100%,0 100%)', STRIPS = 9
 /** Slats side by side, each cut down to a share of its height. */
@@ -120,14 +129,14 @@ const slats = (k: number) => `polygon(${Array.from({ length: STRIPS }, (_, i) =>
 export function curtain(box: HTMLElement, way: 'in' | 'out', seconds: number, o: CurtainStyle, picture: () => HTMLCanvasElement | undefined, later: (seconds: number, fn: () => void) => void) {
   const ms = Math.max(60, seconds * 1000), div = (css: string, cls = '', html = '') => Object.assign(document.createElement('div'), { style: css, className: cls, innerHTML: html })
   if (way === 'out') {
-    box.replaceChildren(); const view = picture(), all = div('inset:0;overflow:hidden'); if (view) { view.style.cssText = `position:absolute;inset:0;width:100%;height:100%;${o.kind === 'tiles' ? 'image-rendering:pixelated' : ''}`; all.append(view) }
+    ear?.close(); ear = undefined; box.replaceChildren(); under?.remove(); under = undefined; const view = picture(), all = div('inset:0;overflow:hidden'); if (view) { view.style.cssText = `position:absolute;inset:0;width:100%;height:100%;${o.kind === 'tiles' ? 'image-rendering:pixelated' : ''}`; if (o.below) { view.className = 'ui-last'; o.below.prepend(under = view) } else all.append(view) }
     const dim = div(`position:absolute;inset:0;background:${o.card ? `rgba(${o.shade},.74)` : `radial-gradient(120% 120% at 50% 45%,rgba(${o.shade},.16),rgba(${o.shade},.62))`}`)
     box.dir = t.rtl ? 'rtl' : ''; const next = div(o.card ? '' : `background:linear-gradient(transparent 55%,rgba(${o.shade},.72) 88%)`, `geco-next${o.card ? ' geco-card' : ''}`, `${o.card ?? ''}<div class="geco-wait"><div class="geco-load-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><b data-load="bar"></b></div><div class="geco-load-now"><span data-load="words" role="status"></span><span data-load="percent" aria-hidden="true"></span></div></div>${o.tip ? `<p class="geco-load-tip">${o.tip}</p>` : ''}`)
     all.append(dim, next); box.setAttribute('aria-live', 'polite'); box.append(all); all.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms * 0.9, fill: 'both', easing: 'ease-out' }); if (!o.card) next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: ms + 450, fill: 'both' }) // only if it takes long enough to wonder
     board = new Board(next, [{ words: word('build'), share: 0.75 }, { words: word('light'), share: 0.25 }], tell); build = 0; until = o.card ? performance.now() + ms + (o.stay ?? 0) * 1000 : 0
     return
   }
-  const all = box.firstElementChild as HTMLElement | null; if (!all) return; if (!o.card) all.querySelector(':scope>.geco-next:not(.geco-card)')?.remove(); for (const a of all.getAnimations?.() ?? []) a.cancel()
+  const all = box.firstElementChild as HTMLElement | null; if (under) { if (all) all.prepend(under); else under.remove(); under = undefined } if (!all) return; if (!o.card) all.querySelector(':scope>.geco-next:not(.geco-card)')?.remove(); for (const a of all.getAnimations?.() ?? []) a.cancel()
   const go = (a: Keyframe, b: Keyframe, easing = 'cubic-bezier(.45,0,.3,1)', el = all) => el.animate([a, b], { duration: ms, fill: 'both', easing })
   if (o.kind === 'iris') { go({ clipPath: 'circle(75% at 50% 50%)' }, { clipPath: 'circle(0% at 50% 50%)' }); go({ opacity: 1 }, { opacity: 0 }, 'cubic-bezier(.8,0,1,1)') }
   else if (o.kind === 'slide') { all.style.borderRight = `14px solid ${o.accent}`; all.style.right = '-14px'; go({ transform: 'none' }, { transform: 'translateX(-106%)' }, 'cubic-bezier(.6,0,.3,1)') }

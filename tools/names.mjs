@@ -74,8 +74,11 @@ export function namesIn(files, known = () => false, ours = () => false) {
   words.places = files.some((f) => /\b(?:biome|ambience|weather)\??\s*:\s*(?!['"`\s]|false|true|null|string|any|undefined)|\{[^{}:]*\b(?:biome|weather)\s*[,}]|\.ambience\(\s*(?!['"`)]|null)|\.world\(\s*(?![{)'"`])/.test(fs.readFileSync(f, 'utf8')))
   // Getting into a vehicle needs the seated moves, which the engine names, not the game.
   if (files.some((f) => /\.enter\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['drive', 'ride']) add(w, ANY)
-  // controls: { roll: true } names moves as controls: ['roll'] does.
-  for (const f of files) for (const m of fs.readFileSync(f, 'utf8').matchAll(/\bcontrols\s*:\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)) for (const k of m[1].replace(/\{[^{}]*\}/g, '1').matchAll(/([a-z]\w*)\s*:(?!\s*false)/g)) add(k[1], none)
+  // controls: { roll: true } names moves as controls: ['roll'] does, and hero is the word for all that a character does by itself.
+  for (const f of files) for (const [, list] of fs.readFileSync(f, 'utf8').matchAll(/\bcontrols\s*:\s*(\{(?:[^{}]|\{[^{}]*\})*\}|\[[^\]]*\])/g)) {
+    if (list[0] === '{') for (const k of list.slice(1, -1).replace(/\{[^{}]*\}/g, '1').matchAll(/([a-z]\w*)\s*:(?!\s*false)/g)) add(k[1], none)
+    if (/['"`]hero['"`]|\bhero\s*:\s*true/.test(list)) for (const w of ['jump', 'roll', 'crouch', 'sprint', 'interact', 'walk']) add(w, none)
+  }
   // Where there may be deep water, people swim.
   if (files.some((f) => /\bg\.(world|water|track|level)\(/.test(fs.readFileSync(f, 'utf8')))) for (const w of ['swim', 'swim_idle']) add(w, none)
   // The buttons of a pilot and the weapons that pilots bring with them are named by the engine.

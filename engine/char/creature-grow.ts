@@ -2,7 +2,7 @@
 // Lengths are in "heads-up" units: the top of the head is at about 1. It faces +Z; its left side is +X.
 import { noise3 } from '../core/math'
 import { add, cross, Field, flip, flipBlob, flipPiece, lathe, march, norm, orb, sheet, slab, slope, tube, turn, type Blob, type Piece, type Shape, type V3 } from './creature-mesh'
-import { EYE, GLOSS, GLOWS, HARD, HORN, MATTE, METAL, SCREEN, SLOT, WING } from './creature-draw'
+import { EYE, GLOSS, GLOWS, HARD, HORN, MATTE, METAL, SCREEN, SLOT, WING } from './creature-slots'
 
 /** Every choice made, no blanks left. See CreatureLookOptions for what they mean. */
 export interface Look {

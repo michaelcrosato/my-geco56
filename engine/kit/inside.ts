@@ -2,6 +2,7 @@
 import { CanvasTexture, DoubleSide, Euler, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3 } from 'three'
 import type { Game } from '../game'
 import type { CameraRig } from '../render/camera'
+import { canvas } from '../core/canvas'
 import { clamp, noise2, Rng, wrapAngle } from '../core/math'
 
 export type Inside = 'locker' | 'closet' | 'bed' | 'crate'
@@ -11,7 +12,6 @@ const _q = new Quaternion(), _p = new Quaternion(), _e = new Euler(), _v = new V
 /** Seconds that getting in and out take. */
 export const INTO = 1.05, OUT = 0.6
 
-const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')!] as const }
 /** Streaks along or across, scratches and stains: old wood or worn steel. */
 function age(x: Paint, w: number, h: number, wood: boolean, seed: string) {
   const r = new Rng(seed); x.save(); x.globalCompositeOperation = 'source-atop'

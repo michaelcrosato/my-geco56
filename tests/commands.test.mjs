@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
+import sharp from 'sharp'
 import { spawn } from 'node:child_process'
 import { buildGame, findGame, ownAssets, ROOT, whole } from '../tools/build.mjs'
 import { browser, candidates, closeBrowser, openGame, unwilling } from '../tools/browser.mjs'
@@ -71,6 +72,12 @@ test('what a game says of itself may go in circles: levels that know the next on
 })
 test('shot answers a question about g, and ends when the game does not', async () => {
   const { out, code } = await geco('shot', make(game('  g.after(3, () => { for (let i = 1; i > 0; i = i % 9 + 1); })')), '--at', '1,5', '--eval', 'g.time.toFixed(1)', '--quality', 'low', '--limit', '2'); assert.equal(code, 1, out); assert.match(out, /^1\.0$/m); assert.match(out, /ERROR: Between 1 and 5 s it stopped at .*main\.ts:4[\s\S]*an endless loop/); assert.match(out, /shot\.jpg/)
+})
+test('a film shows how somebody moves: cut out round them, ten in a row, with time, move and speed; without anybody it says what to do', async () => {
+  const dir = make(`import { game } from 'geco'\ngame({ title: 'T', controls: ['jump'], play(g) { g.plane({ size: [40, 0, 40] }); g.character('ranger_f', { control: true }) } })\n`), out = path.join(dir, 'shots/a.jpg')
+  const r = await geco('play', dir, "t.move(0, 1); await t.film(0.55, 'the first steps'); t.press('jump'); await t.film(0.1, '', { every: 6 })", '--quality', 'low', '--size', '640x360', '--out', out); assert.equal(r.code, 0, r.out); assert.match(r.out, /the first steps: \S+a-film-1\.jpg/); assert.ok(!fs.existsSync(out), 'nobody asked for a picture of the whole')
+  const long = await sharp(out.replace('.jpg', '-film-1.jpg')).metadata(), short = await sharp(out.replace('.jpg', '-film-2.jpg')).metadata(); assert.equal(long.width, 1400, 'ten in a row'); assert.ok(long.height > 1.8 * short.height, 'and the eleventh below them')
+  assert.match((await geco('play', dir, "g.player.entity = undefined; await t.film()", '--quality', 'low')).out, /nobody to film\. Say whom/)
 })
 test('a loop is stopped also on a machine so busy that the browser does not say in time where it is', async () => {
   const b = await browser(), was = b.newContext; b.newContext = async (x) => { const ctx = await was.call(b, x), own = ctx.newCDPSession; ctx.newCDPSession = async (p) => { const c = await own.call(ctx, p), { send } = c; c.send = (what, o) => what === 'Debugger.pause' ? new Promise(() => {}) : send.call(c, what, o); return c }; return ctx }

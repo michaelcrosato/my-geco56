@@ -1,9 +1,11 @@
 // Collects geometry room by room and draws all of it in a handful of calls: one batched mesh per surface.
 import { BatchedMesh, Box3, BufferAttribute, BufferGeometry, Color, Euler, Material, Matrix4, Object3D, Quaternion, Sphere, Vector3 } from 'three'
+import { listOf, orderOf } from '../../core/corners'
 import type { Game } from '../../game'
 import { boxGeometry } from '../props'
 import { hook } from '../../gpu/shader'
 import { partsOf, type Part } from '../../render/batch'
+import { into, paintOf } from '../../render/late'
 import type { Surf, Surfaces } from './surface'
 
 export type P3 = [number, number, number]
@@ -66,7 +68,7 @@ export class Stills {
     const groups = new Map<string, Still[]>(); for (const s of this.list) { const k = `${kin(s.shape.mat)}|${s.top}|${s.cast && this.sun}`, l = groups.get(k); l ? l.push(s) : groups.set(k, [s]) }
     for (const list of groups.values()) {
       let mat = family(list.map((s) => s.shape.mat)); if (this.sun && (mat as any).emissiveMap) { mat = mat.clone(); mat.userData.glow = (mat as any).emissiveIntensity; this.lit.push(mat) } const geos = new Map<BufferGeometry, number>(); let nv = 0, ni = 0; for (const s of list) for (const g of s.shape.lods) if (!geos.has(g)) { tone(g, (mat as any).vertexColors); geos.set(g, -1); nv += g.attributes.position.count; ni += g.index!.count }
-      const mesh = new BatchedMesh(list.length, nv, ni, mat); for (const g of geos.keys()) geos.set(g, mesh.addGeometry(g)); mesh.name = `${this.name}:${mat.name}`; mesh.castShadow = this.sun && list[0].cast && !mat.transparent; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.userData.noCollide = true
+      const mesh = new BatchedMesh(list.length, nv, ni, mat); for (const g of geos.keys()) geos.set(g, into(mesh, g)); mesh.name = `${this.name}:${mat.name}`; mesh.castShadow = this.sun && list[0].cast && !mat.transparent; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.userData.noCollide = true
       const hued = list.some((s) => s.tint), items = list.map((still) => {
         const id = mesh.addInstance(geos.get(still.shape.lods[0])!), g = still.shape.lods[0]; mesh.setMatrixAt(id, still.m); if (hued) mesh.setColorAt(id, still.tint ?? WHITE); g.boundingSphere ?? g.computeBoundingSphere(); _s.copy(g.boundingSphere!).applyMatrix4(still.m); this.tris += g.index!.count / 3
         return { id, still, geo: still.shape.lods.map((x) => geos.get(x)!), lod: 0, r: _s.radius, x: _s.center.x, y: _s.center.y, z: _s.center.z, shown: true }
@@ -118,10 +120,10 @@ export function plain(g: BufferGeometry, local?: Matrix4): BufferGeometry {
   const out = new BufferGeometry(), n = g.attributes.position.count, flip = !!local && local.determinant() < 0
   for (const name of ['position', 'normal', 'uv', 'color', 'gMat', 'gFit']) {
     const a = g.attributes[name]; if (!a) { if (name === 'uv' && !g.attributes.gMat) out.setAttribute('uv', new BufferAttribute(new Float32Array(n * 2), 2)); continue }
-    const size = name === 'color' ? 3 : a.itemSize, d = new Float32Array(n * size); for (let i = 0; i < n; i++) for (let c = 0; c < size; c++) d[i * size + c] = a.getComponent(i, c); out.setAttribute(name, new BufferAttribute(d, size))
+    const size = name === 'color' ? 3 : a.itemSize, same = paintOf(g, name, size), place = name === 'position' || name === 'normal'; if (same && !place) { out.setAttribute(name, same); continue }
+    out.setAttribute(name, new BufferAttribute(listOf(a, size), size))
   }
-  const count = g.index ? g.index.count : n, idx = new Uint32Array(count); for (let i = 0; i < count; i++) idx[i] = g.index ? g.index.getX(i) : i
-  if (flip) for (let i = 0; i < count; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t }
+  const idx = orderOf(g); if (flip) for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t }
   out.setIndex(new BufferAttribute(idx, 1)); if (local) out.applyMatrix4(local); if (!out.attributes.normal) out.computeVertexNormals(); return out
 }
 void _m; void _b

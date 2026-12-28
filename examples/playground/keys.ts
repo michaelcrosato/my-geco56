@@ -3,7 +3,7 @@
 import { fail, type Entity, type Game, type InputSetOptions, type Player } from 'geco'
 
 /** Whoever has legs: somebody of the library, a creature, a model of one's own. */
-export type Body = Entity & { height: number; grounded: boolean; doing: string; steers: boolean; /** Only people tell which move they make. */ motion?: { name: string; beat: string; t: number }; strafe?: boolean; pacing: number; jumps: number }
+export type Body = Entity & { height: number; radius: number; grounded: boolean; doing: string; steers: boolean; /** How hard he is to push aside. */ weight: number; hold?(slot: 'right', what?: string): unknown; /** Only people tell which move they make. */ motion?: { name: string; beat: string; t: number }; /** And what their hands do besides: by.job. */ skills?: { by?: { readonly job: string } }; strafe?: boolean; pacing: number; jumps: number }
 /** Says on every step what his player presses, or null when it is over. */
 export type Driver = (who: Body) => InputSetOptions | null
 
@@ -35,6 +35,21 @@ export function keys(text: string, ahead = 0): Driver {
     let p = parts[i], first = false
     while (i < parts.length && (left <= 0 || p?.until && !first && doing(who, p.until))) { if (!(p = parts[++i])) return null; left = Math.round(p.seconds * 60); first = true; if (p.push !== undefined) { push = p.push; sprint = !!p.sprint } way = p.way ?? way; for (const k of p.hold) held.add(k); for (const k of p.drop) held.delete(k) }
     left--; const a = ahead + way; return { dir: { x: Math.sin(a) * push, z: Math.cos(a) * push }, hold: [...held, ...p.press, ...(sprint ? ['sprint'] : [])], press: first ? p.press : [] }
+  }
+}
+/** Plays the show of a station, as soon as what moves there is where it should be. */
+export const showing = (g: Game, s: { show: string; face?: number; ready?(g: Game): boolean }): Driver => {
+  const presses = keys(s.show, s.face)
+  let on = !s.ready, first = true
+  return (who) => {
+    if (!on && !s.ready!(g)) return {}
+    on = true
+    const o = presses(who)
+    // A move such as climbing a ladder reads the stick as well as
+    // the direction in the world. Give the double and the replay
+    // the station's starting view, even after a change of body.
+    if (first && o) { o.yaw = s.face ?? 0; first = false }
+    return o
   }
 }
 /** A player of the computer who does what a driver says: the double, and she who plays behind the title, where the menu has everybody else's buttons. */

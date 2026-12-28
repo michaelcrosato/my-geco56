@@ -6,11 +6,15 @@ import { clamp } from 'geco'
 export const BODY = { tall: 1.78, jump: 1.5, hands: 1.17 }
 /** Metres his feet rise in a jump of so many jump heights: a little less than asked, because he moves in steps. */
 export const rise = (jumps = 1) => BODY.jump * jumps * 0.975
+/** Leaps of so many jump heights on level ground: how high his feet are when u of it is behind him, and how many seconds it lasts. The big ones, which a short press does not make smaller, hang longer at the top. */
+export const height = (jumps: number, u: number) => rise(jumps) * (u < 0.5 ? 4 * u * (1 - u) : 1 - (2 * u - 1) ** 2.8)
+export const lasts = (jumps: number, whole = jumps > 1.4 || jumps < 1) => (whole ? 0.6 : 0.53) * Math.sqrt(rise(jumps))
 const cm = (x: number) => Math.round(x * 100) / 100
 export const SIZE = {
   /** A stair, and the highest step he walks up. */ stair: 0.17, step: cm(Math.min(0.42, BODY.tall * 0.24)),
   /** Tops: he vaults from the first to the second, jumps onto the third, scrambles up the fourth, hangs on the fifth after a jump and on the sixth after a triple; nobody gets up the last. */
-  vault: [cm(BODY.tall * 0.34), cm(BODY.tall * 0.56)], onto: cm(rise() - 0.06), scramble: 1.9, hang: cm(rise() + BODY.tall * BODY.hands - 0.14), triple: cm(rise(1.9) + BODY.tall * BODY.hands - 0.17), never: 5.3,
+  vault: [cm(BODY.tall * 0.34), cm(BODY.tall * 0.56)], onto: cm(rise() - 0.06), scramble: 1.94, hang: cm(rise() + BODY.tall * BODY.hands - 0.14), triple: cm(rise(1.9) + BODY.tall * BODY.hands - 0.17), never: 5.3,
+  /** Two steps up a wall and he hangs on this; and the roof of the long house. */ two: 3.9, roof: 5,
   /** Roofs: under the first he ducks and runs on, under the second he slides or goes on hands and knees, under the third on his belly. */
   duck: cm(BODY.tall * 0.81), low: cm(BODY.tall * 0.55), belly: 0.45,
   /** Drops, each with a landing of its own. */ drops: [0.7, 1.4, 2.7, 3.8, 5],

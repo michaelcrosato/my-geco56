@@ -78,7 +78,8 @@ export class Ward {
     const { e } = this, { g } = e, right = this.takes(i.kind) || !!this.breaks.length && (this.takes(i.move) || this.takes(i.leaves)); if (i.point) this.hit.subVectors(i.point, _v.copy(e.pos).setY(e.pos.y + ((e as any).height ?? 1.4) * 0.5)); else if (i.dir) this.hit.copy(i.dir).negate(); if (this.hit.lengthSq() > 1e-6) this.hit.normalize(); if (!i.soft || right) this.hitAt = g.time
     if (right) { this.left -= Math.max(1, i.amount); if (this.left <= 0) { this.break(i.from); return } } const full = i.amount; i.amount *= 1 - this.blocks; if (i.push) i.push *= 1 - this.blocks; if (i.soft) return
     g.sfx?.(RINGS, { at: e, volume: 0.8 }); g.fx?.('hit_spark', i.point ?? _v.copy(e.pos).setY(e.pos.y + 1), { color: `#${this.color.getHexString()}`, scale: 0.9, sfx: false }); const p = i.from instanceof Entity ? playerOf(i.from) : undefined, { say: own } = this.o
-    if (p && full > 0 && own !== false && g.time - this.told > 2.5) { this.told = g.time; const k = this.breaks[0]; (p.local && !p.bot ? p.hud : g.hud)?.popup(e, own ?? say(!k ? SAYS.holds : k in SAYS ? SAYS[k as 'fire'] : SAYS.other), { icon: k && SIGNS[k], color: `#${this.color.getHexString()}` }) }
+    // It says so a moment later: a blow may bring along what breaks it, as a torch does.
+    if (p && full > 0 && own !== false && g.time - this.told > 2.5) { this.told = g.time; const k = this.breaks[0]; g.after(0.1, () => { if (this.on && e.alive) (p.local && !p.bot ? p.hud : g.hud)?.popup(e, own ?? say(!k ? SAYS.holds : k in SAYS ? SAYS[k as 'fire'] : SAYS.other), { icon: k && SIGNS[k], color: `#${this.color.getHexString()}` }) }) }
   }
 }
 
@@ -87,6 +88,8 @@ export const wardPlugin: Plugin = {
   install(g) {
     live.set(g, []); const show = new Shells(g, live.get(g)!); shells.set(g, show); g.plugins.push({ name: 'shells', order: 78, frame: () => show.frame() })
     g.on('incoming', (e: Entity, i: Hurt) => { const w = e._ward; if (w?.on && (i.amount > 0 || i.leaves)) w.meet(i) })
+    // Whom somebody sets on fire has lost a shell that fire breaks, before it has burnt him at all.
+    g.on('afflict', (e: Entity, a: { name: string; from?: Entity }) => { const w = e._ward; if (w?.on && w.breaks.length && w.takes(a.name) && --w.left <= 0) w.break(a.from) })
     g.on('parry', (_e: Entity, by: Entity) => { const w = by instanceof Entity ? by._ward : undefined; if (w?.on && w.breaks.includes('parry')) w.break(_e) })
     Entity.prototype.ward = function (this: Entity, o?: WardOptions | null): any {
       if (o === undefined) return this._ward; const was = this._ward; was?.end(); if (o === null) return was; check(o, 'WardOptions', `${this.label}.ward`); if (this.maxHp <= 0) fail(`${this.label}.ward(): it has no health, so there is nothing to keep off.`, 'Give it some: hp: 40.')

@@ -3,7 +3,7 @@
 import { clamp, fxRng, smooth } from '../core/math'
 import type { Chain, Look, Rig } from './creature-grow'
 import { GAPE } from './creature-grow'
-import { PARAMS, SLOT } from './creature-draw'
+import { PARAMS, SLOT } from './creature-slots'
 import { CH, CHANNELS, EYES, FACES, sample, type Face, type Move } from './creature-moves'
 
 const { x: X, y: Y, z: Z, p: P, w: W, r: R, s: S, k: K, bx: BX, by: BY, bz: BZ, bp: BP, bw: BW, br: BR, cp: CP, cw: CW, cr: CR, hy: HY, hz: HZ, hp: HP, hw: HW, hr: HR, lp: LP, lr: LR, lw: LW, le: LE, rp: RP, rr: RR, rw: RW, re: RE, Ly: LY, Lz: LZ, Lp: LPT, Ry: RY, Rz: RZ, Rp: RPT, Iy: IY, Iz: IZ, Jy: JY, Jz: JZ, e: E, t: T, tw: TW, wf: WF, wo: WO, bb: BB, m: M, sm: SM, eo: EO, es: ES, et: ET, pu: PU, gx: GX, gy: GY } = CH

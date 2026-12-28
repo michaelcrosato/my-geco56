@@ -2,6 +2,7 @@
 import { Box3, Color, Mesh, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import type { Word } from '../ui/shell'
+import { canvas } from '../core/canvas'
 import { Entity } from '../core/entity'
 import { check, fail, report } from '../core/errors'
 import type { Tint } from '../core/math'
@@ -74,5 +75,5 @@ export const storyPlugin: Plugin = {
 const swatches = new Map<string, Color>()
 function swatch(m: Mesh): Color {
   const mat = m.material as any, uv = m.geometry.attributes.uv, img = mat.map?.image; if (!img || !uv) return mat.color.clone(); const k = Math.floor(uv.count / 2), u = ((uv.getX(k) % 1) + 1) % 1, v = ((uv.getY(k) % 1) + 1) % 1, key = `${mat.map.uuid}${u.toFixed(2)}${v.toFixed(2)}`; let c = swatches.get(key)
-  if (!c) { try { const cv = document.createElement('canvas'); cv.width = cv.height = 1; const x = cv.getContext('2d')!; x.drawImage(img, u * img.width, v * img.height, 1, 1, 0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data; c = new Color().setRGB(d[0] / 255, d[1] / 255, d[2] / 255, 'srgb') } catch { c = mat.color.clone() as Color } swatches.set(key, c) } return c!.clone().multiply(mat.color)
+  if (!c) { try { const [, x] = canvas(1, 1); x.drawImage(img, u * img.width, v * img.height, 1, 1, 0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data; c = new Color().setRGB(d[0] / 255, d[1] / 255, d[2] / 255, 'srgb') } catch { c = mat.color.clone() as Color } swatches.set(key, c) } return c!.clone().multiply(mat.color)
 }

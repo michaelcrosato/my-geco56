@@ -18,6 +18,8 @@ fn turn(a: f32) -> mat2x2f { let c = cos(a); let s = sin(a); return mat2x2f(c, s
 fn sound(c: vec4f) -> vec4f { return select(c, vec4f(0), (bitcast<vec4u>(c) & vec4u(0x7f800000u)) == vec4u(0x7f800000u)); }
 /// A pattern of dots without clumps, for dither. p: whole pixels.
 fn dots(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
+/// The same without the slanted lines that dots() has, where every one of them is seen: whole pixels are numbered along a curve that fills the plane, and each takes a step of the golden section from the one before.
+fn grains(p: vec2f) -> f32 { var q = vec2u(p) & vec2u(63u); var d = 0u; for (var s = 32u; s > 0u; s >>= 1u) { let r = min(q & vec2u(s), vec2u(1u)); d += s * s * ((3u * r.x) ^ r.y); if (r.y == 0u) { if (r.x == 1u) { q = 63u - q; } q = q.yx; } } return fract(0.5 + f32(d) * 0.6180340); }
 /// The i-th of n places spread evenly over a disc of radius 1.
 fn disc(i: i32, n: i32, phi: f32) -> vec2f { let r = sqrt((f32(i) + 0.5) / f32(n)); let a = f32(i) * 2.39996323 + phi; return vec2f(cos(a), sin(a)) * r; }
 /// From red, green and blue as pictures hold them to light, and back.
@@ -210,7 +212,13 @@ fn sunAt(at: vec3f, normal: vec3f, slope3: vec3f, depth: f32, px: vec2f) -> vec2
 #if NO_SHADE && !SHADOW
   return vec2f(1, 0); // the mesh says receiveShadow = false
 #else
-  let quad = px % 2.0; let noise = fract(dots(floor(px * 0.5)) + quad.x * 0.5 + quad.y * 0.25); // four neighbours turn their samples a quarter each and share the mean: four times the samples for nothing
+  let quad = px % 2.0;
+#if SOFT
+  var noise = grains(floor(px * 0.5));
+#else
+  var noise = dots(floor(px * 0.5));
+#endif
+  noise = fract(noise + quad.x * 0.5 + quad.y * 0.25); // four neighbours turn their samples a quarter each and share the mean: four times the samples for nothing
   var G = select(slope3, -slope3, dot(slope3, normal) < 0.0); G /= max(length(G), 1e-9);
   let part = sunPart(depth); var lit = sunIn(i32(part.x) + i32(noise < part.y), at, normal, G, noise, px, depth < g.sunParts.y); if (part.y > 0.0) { lit.y = 1e3; } // where two maps meet, some pixels ask one and some the other, and mean() joins them
   return vec2f(mix(1.0, lit.x, g.sunShade * (1.0 - smoothstep(g.sunParts.z, g.sunParts.y, depth))), lit.y);
@@ -265,8 +273,8 @@ fn lampShade(l: Lamp, at: vec3f, n: vec3f) -> f32 {
 fn lampTap(l: Lamp, at: vec3f) -> f32 { let p = lampPlace(l, at); if (p.z < 0.0) { return 1.0; } return textureSampleCompareLevel(lampMap, sunS, p.xy, i32(l.shade), p.z); }
 /// What dust throws on of light that comes from one side, as a share of what it would if it threw it evenly all around. c: 1 looking straight at the lamp, -1 looking the way it shines.
 fn thrownOn(c: f32) -> f32 { return 0.84 / pow(1.16 - 0.8 * c, 1.5); }
-/// What is seen in the air of a naked flame or bulb whose light arrives at a place: a glow right around it, larger where it is wet (0..1). Many of them, or a large fire, would otherwise fill a room with a bright veil.
-fn glowOf(light: vec3f, d2: f32, range: f32, wet: f32) -> vec3f { let r = 0.3 + 0.1 * range * (1.0 + 1.2 * wet); return light / ((1.0 + 0.15 * max3(light)) * (1.0 + d2 / (r * r))); }
+/// What is seen in the air of a naked flame or bulb whose light arrives at a place: a glow right around it, larger where it is wet (0..1). In dry air hardly any of it is seen farther away: the glows of a few torches would add up to a bright veil that takes the shadows out of a room.
+fn glowOf(light: vec3f, d2: f32, range: f32, wet: f32) -> vec3f { let r = 0.3 + 0.1 * range * (1.0 + 1.2 * wet); let l = light / ((1.0 + 0.15 * max3(light)) * (1.0 + d2 / (r * r))); let k = max3(l); return l * (1.4 * k / (k + 3.0 - 2.4 * wet + 1e-6)); }
 /// What is seen of a beam: hardly anything where it is weak, or its spill would draw a veil over the dark instead of a beam into it.
 fn beamOf(light: vec3f) -> vec3f { let l = max3(light); return light * (l / (l + 4.0)); }
 /// The light of a lamp at a place: its colour times strength. dir gets the way to the lamp.
@@ -331,6 +339,7 @@ struct Surface {
   sheen: f32,      // the soft edge of velvet and fur
   matt: f32,       // 1: nothing glances off it at all
   env: f32,        // how strongly the surroundings mirror in it
+  free: f32,       // how far something thin stands out of what grows around it, 0..1: the tips of grass are not in the dark between the blades
   again: vec3f,    // what it sends back of light that bounced within its own roughness; shade() works it out
 }
 /// Where the light arrives and who looks.
@@ -436,12 +445,17 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
   var left = vec3f(1); var lent = vec3f(0);
 #if NEAR
   { // what stands close by keeps light away, mostly that from all around, and gives some of its own
-#if A2C
-    let deep = 1.0; // the map of the sun's shadow does not know single leaves and hairs: little light of any kind gets in between them
+#if THIN
+    var l = nearRound(p.at); l.a = mix(l.a, 1.0, s.free);
 #else
-    let deep = 0.3;
+    let l = nearAt(p.at, 2.0 * fwidth(p.depth));
 #endif
-    let l = nearAt(p.at, 2.0 * fwidth(p.depth)); let direct = dimmed(mix(1.0, l.a, deep)); dull *= direct; shiny *= direct; left = dimmed(l.a); around = max(around * left + l.rgb, around * left * 0.3); lent = l.rgb * smoothstep(0.2, 0.7, s.rough);
+#if A2C
+    let direct = dimmed(mix(1.0, l.a, 0.6)); // the map of the sun's shadow does not know single leaves and hairs: less of its light gets in between them than it says
+#else
+    let direct = dimmed(mix(1.0, l.a, 0.3));
+#endif
+    dull *= direct; shiny *= direct; left = dimmed(l.a); around = max(around * left + l.rgb, around * left * 0.3); lent = l.rgb * smoothstep(0.2, 0.7, s.rough);
   }
 #endif
 #if SHINE // of a lacquered thing the lacquer mirrors
@@ -543,14 +557,24 @@ fn nearFound(at: vec3f, loose: f32, fits: ptr<function, f32>) -> vec4f {
 /// The same for what is drawn: where something moved out of the way, whatever lies beside it at the same distance says what it may be like.
 fn nearAt(at: vec3f, loose: f32) -> vec4f {
   var fits = 0.0; var l = nearFound(at, loose, &fits);
-#if !WIND
   if (g.seen > 0.0 && fits < 0.5) {
     let c = g.before * vec4f(wasAt(at), 1); let size = vec2i(smallSize()); let q = vec2i((vec2f(c.x, -c.y) / max(c.w, 1e-3) * 0.25 + 0.25) * g.size); var least = 1e9; var u = q;
     for (var k = 0; k < 8; k++) { let far = select(5, 13, k > 3); let t = clamp(q + select(vec2i(0, far), vec2i(far, 0), (k & 2) == 0) * select(1, -1, (k & 1) == 0), vec2i(0), size - 1); let off = abs(textureLoad(sceneColor, t, 0).a - c.w); if (off < least) { least = off; u = t; } }
     let other = saturate(2.0 - least / (0.05 * c.w + 0.1 * g.soft.w + 4.0 * loose)); if (other > fits) { fits = other; l = textureLoad(sceneColor, u + vec2i(0, i32(textureDimensions(sceneColor).y) / 2), 0); }
   }
+  return vec4f(l.rgb * fits, pow(l.a, max(g.seen, 1e-3)));
+}
+/// The same for what is thin: leaves, hair, blades of grass. Such a thing hardly ever finds its own pixel in the last picture, and beside its edge another one at every step, which would make a saw of it.
+/// So it gets what was found around it on the whole, whatever that belongs to, and not all of the darkness: how leaves lie to each other a picture tells only roughly.
+fn nearRound(at: vec3f) -> vec4f {
+#if PEOPLE
+  let c = g.before * vec4f(wasAt(at), 1);
+#else
+  let c = g.before * vec4f(at, 1);
 #endif
-  return vec4f(l.rgb * fits, pow(l.a, max(g.seen, 1e-3))); // blades of grass and leaves hardly ever find their own pixel: they are as dark as what stands around them
+  if (g.seen <= 0.0 || c.w <= 0.0) { return vec4f(0, 0, 0, 1); } let all = vec2f(textureDimensions(sceneColor)); let size = smallSize(); let p = (vec2f(c.x, -c.y) / c.w * 0.25 + 0.25) * g.size - 0.25; var l = vec4f(0);
+  for (var i = 0; i < 4; i++) { let o = select(vec2f(1.6, 0.6), vec2f(-0.6, 1.6), (i & 1) == 1) * select(1.0, -1.0, i > 1); l += 0.25 * textureSampleLevel(sceneColor, soft, clamp(p + o, vec2f(0.5), size - 0.51) / all + vec2f(0, 0.5), 0); }
+  return vec4f(l.rgb, pow(l.a, max(g.seen * 0.75, 1e-3)));
 }
 /// For what lies behind everything, such as the sky: how much of its light comes through in one direction. Between leaves that stand close together it is as dark as they are, or a crown before a bright sky would look like frost.
 /// Leaves are told from walls and people by how much they are apart in depth from pixel to pixel. ray: the way from the eye to one metre ahead.
@@ -632,13 +656,16 @@ fn whoMoved(at: vec3f, dir: vec3f) -> i32 {
   var who = -1; var near = 1e9; for (var i = 0; i < 8; i++) { let c = g.moved[i * 2]; if (c.w <= 0.0) { break; } let k = 1.0 / vec3f(c.w, g.moved[i * 2 + 1].w, c.w); let p = (at - c.xyz) * k; let d = dir * k; let t = max(-dot(p, d) / dot(d, d), 0.0); let q = p + d * t; if (dot(q, q) < 1.0 && t < near) { near = t; who = i; } } return who;
 }
 /// What is seen in a surface that faces n, as far as the last picture shows it: its light times the share of the mirror image that it fills (rgb), and that share (a). flat: where the surface faces without its dents.
-/// The rougher the surface, the more an image is drawn out towards the eye, as lamps are on a wet road. Four neighbours look at other parts of that and share what they find.
+/// The rougher the surface, the more an image is drawn out towards the eye, as lamps are on a wet road, and the softer it is to its sides. Four neighbours look at other parts of that and share what they find.
 fn mirrored(at: vec3f, view: vec3f, n: vec3f, flat: vec3f, rough: f32, open: f32, px: vec2f) -> vec4f {
   let nx = dpdx(n); let ny = dpdy(n); let rougher = pow(min(pow4(rough) + 0.5 * (dot(nx, nx) + dot(ny, ny)), max(pow4(rough), 0.026)), 0.25); // dents finer than a pixel blur what they show
   var m = vec4f(0); let q = px % 2.0; let share = smoothstep(0.045, 0.08, rougher); let fine = (1.0 - smoothstep(0.38, 0.52, rough)) * g.mirrors;
   if (fine > 0.0) {
-    let nv = saturate(dot(n, view)); let a = rougher * rougher * share; let outer = q.x == q.y; let tall = a * select(1.15, 3.0, outer); let lean = a * select(0.26, 1.13, outer) * select(-1.0, 1.0, q.x > 0.5);
-    var dir = reflect(-view, normalize(n + normalize(view - n * nv + vec3f(1e-4, 0, 0)) * lean)); let up = dot(dir, flat); dir = normalize(dir + flat * (max(abs(up), 0.02) - up)); // never into the surface itself
+    // Which way its dents lean: a quarter of all leans for each of the four. On something rough other groups of four have others: with the same ones everywhere one would see four images with hard ends, one above the other.
+    // On something wet or polished all have the same, for there a lamp is a thin streak: it would fall to bits if every group found it or missed it by itself.
+    let nv = saturate(dot(n, view)); let a = rougher * rougher * share; let apiece = smoothstep(0.2, 0.34, rough); let own = floor(px * 0.5); let t = (2.0 * q.x + q.y + 0.5 + 0.7 * apiece * (grains(own) - 0.5)) * 0.5 - 1.0; let b = 2.0 * fract(q.x * 0.5 + q.y * 0.25 + 0.25 * grains(own.yx + 31.0)) - 1.0;
+    let tall = a * select(1.15, 3.0, abs(t) > 0.5); let lean = a * t * inverseSqrt(1.0 - t * t); let aside = a * 0.45 * apiece * b * inverseSqrt(1.12 - b * b); let along = normalize(view - n * nv + vec3f(1e-4, 0, 0));
+    var dir = reflect(-view, normalize(n + along * lean + cross(n, along) * aside)); let up = dot(dir, flat); dir = normalize(dir + flat * (max(abs(up), 0.02) - up)); // never into the surface itself
     // Somebody who moves is looked for where they were in the last picture, with this ray moved there too; after that comes what stands still, without them
     let who = whoMoved(at, dir); var root = at; var past = 0.0; var met = Met(); var k = vec3f(1); var old = vec3f(0); if (who >= 0) { let c = g.moved[who * 2]; let by = g.moved[who * 2 + 1]; k = 1.0 / vec3f(c.w, by.w, c.w); old = c.xyz - by.xyz; root -= by.xyz; }
     for (var i = select(1, 0, who >= 0); i < 2; i++) {
@@ -647,7 +674,7 @@ fn mirrored(at: vec3f, view: vec3f, n: vec3f, flat: vec3f, rough: f32, open: f32
     if (met.sure > 0.0) {
       let hit = root + dir * met.run; let scale = (met.run + past) / max((g.before * vec4f(hit, 1)).w, 0.05) * g.proj[1][1] * g.size.y * 0.25; let wide = max(a * 1.2 * nv * scale, 1.0); let high = tall * scale;
       // some looks up and down where it arrives, a little to the left and to the right in turns: what is drawn out as high as a lamp's light on a wet road is not as wide
-      let looks = select(clamp(ceil(high / wide), 2.0, 8.0), 1.0, high < 1.2); let apart = high / looks; let level = log2(max(max(wide, apart) * select(0.6, 1.0, looks < 1.5) + met.over * 0.25, 1.0)); let beside = vec2f(-met.step.y, met.step.x) * wide * 0.4;
+      let looks = select(clamp(ceil(high / wide), 2.0, 8.0), 1.0, high < 1.2); let apart = high / looks; let level = log2(max(max(wide, apart) * (select(0.6, 1.0, looks < 1.5) + 0.3 * apiece) + met.over * 0.25, 1.0)); let beside = vec2f(-met.step.y, met.step.x) * wide * 0.4;
       for (var i = 0.5; i < looks; i += 1.0) { m += squareSeen(met.at + met.step * (apart * i - high * 0.5) + beside * select(-1.0, 1.0, fract(i * 0.5) < 0.5) * select(1.0, 0.0, looks < 1.5), level); } m /= looks;
       let haze = airAt(hit, g.eye); let clear = min((1.0 - airAmount(hit, at)) / max(1.0 - haze.a, 0.02), 6.0); m = vec4f(max(m.rgb * clear + haze.rgb * m.a * (1.0 - clear), vec3f(0)), m.a) * (met.sure * fine); // the air between that thing and this surface, not between it and the eye
     }

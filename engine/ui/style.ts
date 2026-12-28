@@ -509,6 +509,7 @@ const BASE = /* css */`
 
 /* ---- over everything ---- */
 .ui-wipe{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:50}
+.ui-going>:not(canvas,.ui-root,#geco-load),.ui-going>.ui-root>:not(.ui-wipe,.ui-last,.ui-cue){opacity:.004;transition:opacity .09s!important}
 .ui-wipe>*{position:absolute}
 .geco-next{--em:var(--g-hot);--load-ink:var(--g-hud);--load-bar:var(--g-lit,var(--g-hot));position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12u;padding:var(--g-top) var(--g-right) calc(var(--g-bottom) + 3vh) var(--g-left);color:var(--g-hud);text-shadow:var(--g-lift);font:600 16t/1.4 var(--g-font);text-align:center}
 .geco-next.geco-card{justify-content:center;gap:16u}.geco-next .geco-load-bar{margin:0 0 .6em}.geco-next .geco-load-now>:nth-child(2){flex:none}.geco-next .geco-load-now>:first-child{flex:1;opacity:1}

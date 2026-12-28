@@ -4,6 +4,7 @@ import { Bone, BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomBlen
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Game } from '../../game'
 import { hook, type Hook } from '../../gpu/shader'
+import { canvas } from '../../core/canvas'
 import { TAU, clamp, lerp, toColor, type Tint } from '../../core/math'
 
 /** For materials that only add light. The picture's alpha stays as it is: the engine keeps light data there. */
@@ -220,9 +221,10 @@ export class Shop {
   }
   /** Turns everything added since a mark (this.p.length / 3) about the up axis. */
   turn(from: number, angle: number) { const c = Math.cos(angle), n = Math.sin(angle); for (const l of [this.p, this.n]) for (let k = from * 3; k < l.length; k += 3) { const x = l[k], z = l[k + 2]; l[k] = x * c + z * n; l[k + 2] = z * c - x * n } return this }
+  /** Where the digits of its number lie: from which corner to which, how large they are, and which digit each is. */ marks: Mark[] = []
   /** Digits of a racing number, h tall. lay puts each flat digit onto the body; without it they stay flat. */
   digits(text: string, h: number, o: Put = {}, lay: (g: Geo) => Geo = (g) => g) {
-    const w = h * 0.7, t = text.slice(0, 2); [...t].forEach((ch, k) => { const d = ch.charCodeAt(0) - 48; if (d < 0 || d > 9) return; const g = decal(w, h, [d / 10 + 0.004, 0.504, (d + 1) / 10 - 0.004, 0.996]); this.put(lay(move(g, (k - (t.length - 1) / 2) * w * 0.82, 0, 0)), 'number', o) }); return this
+    const w = h * 0.7, t = text.slice(0, 2); [...t].forEach((ch, k) => { const g = digit(ch, w, h), from = this.p.length / 3; if (!g) return; this.put(lay(move(g, (k - (t.length - 1) / 2) * w * 0.82, 0, 0)), 'number', o); this.marks.push({ from, to: this.p.length / 3, w, h, k }) }); return this
   }
   geometry(): BufferGeometry {
     const g = new BufferGeometry(), n = this.p.length / 3, si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), c = new Uint8Array(n * 4), s = new Uint8Array(n * 4), nor = new Int8Array(n * 4)
@@ -236,11 +238,20 @@ export class Shop {
   }
 }
 
+export interface Mark { from: number; to: number; w: number; h: number; k: number }
+/** One flat digit, or nothing for any other letter. */
+const digit = (ch: string, w: number, h: number) => { const d = ch.charCodeAt(0) - 48; return d < 0 || d > 9 ? undefined : decal(w, h, [d / 10 + 0.004, 0.504, (d + 1) / 10 - 0.004, 0.996]) }
+/** The same shape with another number of as many digits: they lie where they lay, and show another part of the picture. */
+export function renumber(g: BufferGeometry, marks: Mark[], text: string): BufferGeometry {
+  const out = new BufferGeometry(), uv = new Float32Array(g.attributes.uv.array); for (const m of marks) { const u = digit(text[m.k], m.w, m.h)!.uv!; for (let i = m.from * 2; i < m.to * 2; i++) uv[i] = u[(i - m.from * 2) % u.length] }
+  for (const k in g.attributes) out.setAttribute(k, k === 'uv' ? new BufferAttribute(uv, 2) : g.attributes[k]); out.setIndex(g.index); out.boundingBox = g.boundingBox!.clone(); out.boundingSphere = g.boundingSphere!.clone(); return out
+}
+
 /** The picture sheet: digits along the top half, plain white below. */
 let sheet: CanvasTexture | undefined
 function pictures() {
   if (sheet) return sheet
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, 1024, 256); x.fillStyle = '#101114'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'italic 900 118px "Arial Black", "Helvetica Neue", Impact, Roboto, sans-serif'
+  const [c, x] = canvas(1024, 256); x.fillStyle = '#fff'; x.fillRect(0, 0, 1024, 256); x.fillStyle = '#101114'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'italic 900 118px "Arial Black", "Helvetica Neue", Impact, Roboto, sans-serif'
   for (let d = 0; d < 10; d++) { x.save(); x.beginPath(); x.rect(d * 102.4, 0, 102.4, 128); x.clip(); x.translate(d * 102.4 + 49, 69); const w = x.measureText(String(d)).width; x.scale(Math.min(1, 84 / w), 1); x.fillText(String(d), 0, 0); x.restore() }
   sheet = new CanvasTexture(c); sheet.colorSpace = SRGBColorSpace; sheet.anisotropy = 4; return sheet
 }

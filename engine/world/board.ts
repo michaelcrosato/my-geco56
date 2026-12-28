@@ -144,13 +144,16 @@ export class Board {
     let b = 99; for (const l of this.lines) { // every fifth point first, then those around the best
       let k = 0, d = Infinity; const n = l.length / 2; for (let i = 0; i < n; i += 5) { const e = (l[i * 2] - x) ** 2 + (l[i * 2 + 1] - z) ** 2; if (e < d) { d = e; k = i } } for (let i = Math.max(0, k - 5); i < Math.min(n, k + 6); i++) { const e = (l[i * 2] - x) ** 2 + (l[i * 2 + 1] - z) ** 2; if (e < d) d = e } b = Math.min(b, Math.sqrt(d) - this.width / 2) }
     for (const t of this.tails) b = Math.min(b, seg(x, z, t[0], t[1]) - this.width / 2); return b }
-  /** Metres to the nearest water; below 0 in it. */ toWater(x: number, z: number) { let b = 99; const half = (this.o.stream ?? 1.7) / 2, n = noise2(x * 0.9, z * 0.9, 4) * 0.22; for (const s of this.streams) for (let i = 0; i + 1 < s.length; i++) b = Math.min(b, seg(x, z, s[i], s[i + 1]) - half - n); for (const p of this.pools) b = Math.min(b, Math.hypot(x - p.x, z - p.z) - p.r - n * 1.6); return b }
+  /** Metres to the nearest water; below 0 in it. */ toWater(x: number, z: number) {
+    if (x === this.wet.x && z === this.wet.z) return this.wet.d; const n = noise2(x * 0.9, z * 0.9, 4) * 0.22; let b = Math.min(99, nearest(x, z, this.streams) - (this.o.stream ?? 1.7) / 2 - n); for (const p of this.pools) b = Math.min(b, Math.hypot(x - p.x, z - p.z) - p.r - n * 1.6)
+    this.wet.x = x; this.wet.z = z; return this.wet.d = b }
+  /** What toWater() said last: the ground asks twice for each of its corners. */ private wet = { x: NaN, z: NaN, d: 0 }
   private coast(x: number, z: number, e = this.toEdge(x, z)) { return e - 0.55 - noise2(x * 0.45, z * 0.45, 5) * 0.55 }
   /** The same with the sea around it. */ private toShore(x: number, z: number) { return this.edge === 'sea' ? Math.min(this.toWater(x, z), this.coast(x, z) - 0.05) : this.toWater(x, z) }
   /** Metres to its edge; below 0 outside. */ toEdge(x: number, z: number) { const [w, d] = this.size, r = 1.6, ax = Math.abs(x) - (w / 2 - r), az = Math.abs(z) - (d / 2 - r); return r - (ax > 0 && az > 0 ? Math.hypot(ax, az) : Math.max(ax, az)) }
-  private toLot(x: number, z: number) { let b = 99; for (const p of this.lots) b = Math.min(b, Math.hypot(x - p.x, z - p.z) - p.r); for (const f of this.o.free ?? []) b = Math.min(b, Math.hypot(x - f[0], z - f[1]) - f[2]); for (const f of this.ends) b = Math.min(b, Math.hypot(x - f.x, z - f.z) - 1.25); return b }
+  private toLot(x: number, z: number) { let b = gap(99, x, z, this.lots); for (const f of this.o.free ?? []) b = Math.min(b, Math.hypot(x - f[0], z - f[1]) - f[2]); return gap(b, x, z, this.ends, 1.25) }
   /** Where roads begin and end inside the board: room for gates and a castle. */ private ends: Vector3[] = []
-  /** Metres to whatever must stay free: roads, plots, water, houses, the edge. */ room(x: number, z: number) { let b = Math.min(this.toRoad(x, z), this.toLot(x, z), this.toWater(x, z) - 0.2, this.edge === 'land' ? 99 : this.toEdge(x, z)); for (const t of this.taken) b = Math.min(b, Math.hypot(x - t.x, z - t.z) - t.r); return b }
+  /** Metres to whatever must stay free: roads, plots, water, houses, the edge. */ room(x: number, z: number) { const b = Math.min(this.toRoad(x, z), this.toLot(x, z), this.toWater(x, z) - 0.2, this.edge === 'land' ? 99 : this.toEdge(x, z)); return gap(b, x, z, this.taken) }
   /** Height of the ground. */
   height(x: number, z: number) {
     const road = this.toRoad(x, z), wet = this.toWater(x, z), lot = this.toLot(x, z), e = this.toEdge(x, z), calm = smooth(0.1, 2.2, Math.min(road, lot, wet)); let y = calm * (0.12 + 0.3 * noise2(x * 0.22 + this.phase, z * 0.22, 7) + 0.1 * noise2(x * 0.7, z * 0.7, 8)) * (this.style === 'toy' ? 0.8 : 1)
@@ -392,6 +395,10 @@ fn pond(p: vec2f, shore: vec3f) -> vec3f {
 }`
 const SCALE: Record<string, number> = { oak: 0.24, birch: 0.23, poplar: 0.2, apple: 0.34, pine: 0.23, pine_snow: 0.23, pine_snow_small: 0.42, cherry_tree: 0.3, cherry_white: 0.32, bamboo: 0.24, palm: 0.27, palm_small: 0.5, saguaro: 0.38, jungle_small: 0.24, banana: 0.42, willow: 0.24, tree_dead: 0.26, tree_dark: 0.24, tree_black: 0.27, cypress: 0.24, rock: 0.34, rock_tall: 0.24, bush: 0.36, bush_flower: 0.36, fern: 0.4, fern_big: 0.28, stump: 0.4, reeds: 0.36 }
 const seg = (x: number, z: number, a: Vector3, b: Vector3) => { const ex = b.x - a.x, ez = b.z - a.z, t = clamp(((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1)); return Math.hypot(a.x + ex * t - x, a.z + ez * t - z) }
+/** Metres to the nearest of some lines. Only what comes as close as the best so far is worth a root. */
+const nearest = (x: number, z: number, lines: Vector3[][]) => { let d = Infinity, b = Infinity; for (const s of lines) for (let i = 0; i + 1 < s.length; i++) { const p = s[i], q = s[i + 1], ex = q.x - p.x, ez = q.z - p.z, t = clamp(((x - p.x) * ex + (z - p.z) * ez) / (ex * ex + ez * ez || 1)), u = p.x + ex * t - x, v = p.z + ez * t - z, e = u * u + v * v; if (e < d * 1.000001) { if (e < d) d = e; b = Math.min(b, Math.hypot(u, v)) } } return b }
+/** Metres to the edge of the nearest of some round places, or b if that is less. */
+const gap = (b: number, x: number, z: number, places: readonly { x: number; z: number; r?: number }[], wide = 0) => { for (const p of places) { const r = p.r ?? wide, u = x - p.x, v = z - p.z, far = b + r; if (far > 0 && u * u + v * v < far * far * 1.000001) b = Math.min(b, Math.hypot(u, v) - r) } return b }
 /** A colour with less of itself, and darker: closer to a photograph. */
 function mute(c: string, by: number, k: number) { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), l = r * 0.3 + g * 0.55 + b * 0.15; return '#' + [r, g, b].map((v) => Math.round(clamp((v + (l - v) * by) * k, 0, 255)).toString(16).padStart(2, '0')).join('') }
 
