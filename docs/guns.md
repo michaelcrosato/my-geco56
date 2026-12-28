@@ -1,5 +1,5 @@
 # First person: hands, guns, torch, fear, papers, hiding
-> `camera: 'first'` with `hero.arm('pistol')` and `hero.torch()` gives hands, a view with weight, a beam in the dark.
+> `camera: 'first'` with `hero.arm('pistol')` and `hero.torch()` gives hands, a heavy view, a beam in the dark.
 
 ```ts
 import { game } from 'geco'
@@ -19,9 +19,8 @@ game({ title: 'Dark Deck', look: 'horror', controls: ['fire', 'aim', 'reload', '
 } })
 ```
 ## Guns
-- **Kinds**: pistol revolver smg rifle shotgun sniper launcher laser plasma flame crossbow melee. Change any value: `hero.arm({ kind: 'laser', damage: 30, color: '#66ff88', model: 'rifle_scifi_1' })`.
+- **Kinds**: pistol revolver smg rifle shotgun sniper launcher laser plasma flame crossbow melee. Change any value: `hero.arm({ kind: 'laser', damage: 30, model: 'rifle_scifi_1' })`; scope, silencer: `fit: (gun) => gun.add(g.assets.model('scope_1').root.clone())`.
 - **Any model fits the hand**: a gun's barrel points along +Z, a blade or tool stands along +Y, the grip at the origin. `hero.arm({ kind: 'melee', model: 'real_crowbar' })` chops, `model: 'sword_1'` cuts.
-- Scope, silencer, lamp: `fit: (gun) => { const p = g.assets.model('silencer_1').root.clone(); p.position.set(0, 0.045, 0.5); gun.add(p) }`, barrel along +Z; `zoom: 3` looks closer.
 - fire, aim, reload, next, light, inspect only need to be in `controls`.
 - `hero.gun`: `loaded, spare, give(12), reloading`; `hero.guns` all; `hero.on('last_shot')`.
 - `g.toss(hero, { look: 'bottle' | 'stone' | 'can' | 'flare' })`: hunters go and look where it fell.
@@ -39,7 +38,7 @@ They match the character, or `arms: { sleeve, glove, skin }`, `hero.sleeves({…
 - The end screen names who has a `name`; else `g.lose({ by: 'the cold', tip: '…' })`.
 
 ## Papers
-`g.paper({ at, title, text, look, by, date, stamp, image, stained, then })` lies there, glints until it is read; `await g.read({…})` shows one at once. look: letter, note, report, screen, photo, newspaper; or `model: 'real_…'`, a thing turned before the eyes. Action `journal` shows all (`keep: false`: not), action `map` the `g.level`: rooms seen, doors, locks, papers, the goal.
+`g.paper({ at, title, text, look, by, date, stamp, image, stained, then })` lies there, glints until it is read; `await g.read({…})` shows one at once. look: letter, note, report, screen, photo, newspaper; or `model: 'real_…'`, turned before the eyes. Action `journal` shows all (`keep: false`: not), action `map` the `g.level`: rooms seen, doors, locks, papers, the goal.
 
 ## Hiding and leaning
 - `const h = g.hide({ at, look: 'locker' | 'closet' | 'bed' | 'crate' })` goes to the nearest wall (`rot`: exactly there), or your own thing: `g.hide({ model: wardrobe })`. Interact gets in and out. Nobody sees you there, unless a hunter saw you step in or hears you breathe (hold sprint: `h.breath` 0..1): `hero.on('found', by => …)`.
