@@ -38,10 +38,20 @@ export function dungeonPlan(rng: Rng, o: { rooms: number; min: number; max: numb
   const x0 = box.x0 - 1, y0 = box.y0 - 1, rows: string[] = []; for (let y = y0; y <= box.y1 + 1; y++) { let s = ''; for (let x = x0; x <= box.x1 + 1; x++) { const k = K(x, y), d = doors.get(k); let c = d ?? (F.has(k) ? '.' : ' '); if (c === ' ') for (let q = 0; q < 9; q++) if (F.has(K(x - 1 + q % 3, y - 1 + (q / 3 | 0)))) { c = '#'; break } s += c } rows.push(s) }
   return { rows, rooms, locks, x0, y0 }
 }
-/** Blocks between streets. Streets are four cells wide: pavement, two lanes, pavement. */
+/** Cells from one block to the next: a pavement on either side, two lanes, and room to park beside them. */
+export const STREET = 6
+/** Cells of the houses round a city. */
+const RIM = 4
+/** Blocks between streets, with a pavement round each and one round the whole. */
 export function cityPlan(rng: Rng, o: { cols: number; rows: number; block: [number, number]; parks: number; shops: number }): { rows: string[]; streets: [number, number][]; blocks: { x: number; y: number; w: number; h: number; park: boolean }[] } {
-  const S = 4, ws = Array.from({ length: o.cols }, () => rng.int(o.block[0], o.block[1])), hs = Array.from({ length: o.rows }, () => rng.int(o.block[0], o.block[1])), W = ws.reduce((a, b) => a + b + S, S), H = hs.reduce((a, b) => a + b + S, S), g = Array.from({ length: H }, () => new Array<string>(W).fill('.')), blocks: { x: number; y: number; w: number; h: number; park: boolean }[] = [], streets: [number, number][] = []
-  let y = S; for (let j = 0; j < o.rows; j++) { let x = S; for (let i = 0; i < o.cols; i++) { const w = ws[i], h = hs[j], park = rng.chance(o.parks); blocks.push({ x, y, w, h, park }); for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) g[y + b][x + a] = park ? (a && b && a < w - 1 && b < h - 1 ? '_' : '.') : '#'; streets.push([x + (w >> 1), y - 2], [x - 2, y + (h >> 1)]); x += w + S } y += hs[j] + S }
+  const S = STREET, E = RIM, sizes = (n: number) => Array.from({ length: n }, () => rng.int(o.block[0], o.block[1])), ws = sizes(o.cols), hs = sizes(o.rows), W = ws.reduce((a, b) => a + b + S, S) + E * 2, H = hs.reduce((a, b) => a + b + S, S) + E * 2, blocks: { x: number; y: number; w: number; h: number; park: boolean }[] = [], streets: [number, number][] = []
+  const g = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x): string => { const d = Math.min(x, y, W - 1 - x, H - 1 - y); return d < E ? '#' : d === E ? ',' : '.' })) // houses all round, so that no street looks into nowhere
+  let y = E + S; for (let j = 0; j < o.rows; j++) {
+    let x = E + S; for (let i = 0; i < o.cols; i++) {
+      const w = ws[i], h = hs[j], park = rng.chance(o.parks), path = (a: number, n: number) => n > 6 && a === n >> 1; blocks.push({ x, y, w, h, park }); for (let b = -1; b <= h; b++) for (let a = -1; a <= w; a++) g[y + b][x + a] = a < 0 || b < 0 || a === w || b === h ? ',' /* a pavement goes round every block */ : park ? path(a, w) || path(b, h) ? ',' : '_' : '#'
+      streets.push([x + (w >> 1), y - S / 2], [x - S / 2, y + (h >> 1)]); x += w + S
+    } y += hs[j] + S
+  }
   // Shops one can walk into take a corner of a block.
   const solid = rng.shuffle(blocks.filter((b) => !b.park)); for (let k = 0; k < Math.min(o.shops, solid.length); k++) { const b = solid[k], w = Math.min(5, b.w - 3), h = Math.min(4, b.h - 3), x = b.x, y = b.y + b.h - h - 2; if (w < 3 || h < 2) continue; for (let j = 0; j < h + 2; j++) for (let i = 0; i < w + 2; i++) { const e = i === 0 || j === 0 || i === w + 1 || j === h + 1; g[y + j][x + i] = e ? (j === h + 1 && i === 2 ? '+' : (j === h + 1 && i > 2 && i < w + 1 && i % 2 === 0) || (i === 0 && j === 2) ? '=' : '#') : '.' } for (let i = 0; i < w + 3; i++) if (g[y - 1]?.[x + i] === '#') g[y - 1][x + i] = '.'; for (let j = -1; j < h + 2; j++) if (g[y + j][x + w + 2] === '#') g[y + j][x + w + 2] = '.' }
   return { rows: g.map((r) => r.join('')), streets, blocks }

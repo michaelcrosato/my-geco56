@@ -67,10 +67,10 @@ var<private> Q: array<vec4f, ${N}>; var<private> P: array<vec3f, ${N}>;
 /** The shapes of one of the painted people, all in the same measures, with what each corner wears written down beside its colour. */
 function figure(g: Game, name: string): Figure {
   let f = figures.get(name); if (f) return f; const md = g.assets.model(name, 'people'), meta = md.meta as any, root = cloneSkinned(md.root), rig = rigFor(g, name, md.root, meta.rig); if (meta.rig !== 'universal' || rig.names.length !== N) fail(`"${name}" cannot be one of many.`, "Use the painted people of the library: 'casual_f_1', 'casual_m_2', 'worker_m' … See: ./geco find --kind character modern")
-  root.updateMatrixWorld(true); const all = skinnedIn(root).map((m) => { const n = /_lod\d$/.test(m.parent?.name ?? '') || (m.parent as any)?.isGroup && m.parent !== root ? m.parent!.name : m.name; return { m, i: +(/_lod(\d)$/.exec(n)?.[1] ?? 0) } }), rest = new Float32Array(KIND * 4), levels: Figure['levels'] = []; let zero: Matrix4[] = []
+  root.updateMatrixWorld(true); const all = skinnedIn(root).map((m) => { const n = /_lod\d$/.test(m.parent?.name ?? '') || (m.parent as any)?.isGroup && m.parent !== root ? m.parent!.name : m.name; return { m, i: +(/_lod(\d)$/.exec(n)?.[1] ?? 0) } }), rest = new Float32Array(KIND * 4), levels: Figure['levels'] = [], zero = Array.from({ length: N }, () => new Matrix4()), known = new Set<number>()
   for (let i = 0; i <= Math.max(...all.map((x) => x.i)); i++) {
-    const box = new Object3D(); for (const x of all) if (x.i === i) box.add(x.m); if (!box.children.length) continue; mergeSkinned(box, `${name}|${i}|`); const parts = skinnedIn(box), bones = parts[0].skeleton.bones.map((b) => rig.index.get(b.name) ?? 0), inv = parts[0].skeleton.boneInverses
-    if (!zero.length) { zero = Array.from({ length: N }, () => new Matrix4()); bones.forEach((b, k) => zero[b].copy(inv[k])) }
+    const box = new Object3D(); for (const x of all) if (x.i === i) box.add(x.m); if (!box.children.length) continue; mergeSkinned(box, `${name}|${i}|`); const parts = skinnedIn(box) /* each may have bones that the others lack, seen from a place of its own */
+    for (const p of parts) { const { bones, boneInverses: inv } = p.skeleton, at = bones.map((b) => rig.index.get(b.name) ?? 0), k0 = at.findIndex((b) => known.has(b)); if (k0 >= 0) _m.copy(inv[k0]).invert().multiply(zero[at[k0]]); else _m.identity(); at.forEach((b, k) => { if (!known.has(b)) { known.add(b); zero[b].multiplyMatrices(inv[k], _m) } }) }
     levels.push(parts.map((p) => ({ geo: plain(p, new Matrix4().copy(zero[p.skeleton.bones.map((b) => rig.index.get(b.name) ?? 0)[0]]).invert().multiply(p.skeleton.boneInverses[0]).multiply(p.bindMatrix), p.skeleton.bones.map((b) => rig.index.get(b.name) ?? 0), !!meta.colors?.cloak), mat: p.material as Material })))
   }
   const own = new Map<string, Object3D>(); root.traverse((o) => own.set(o.name, o)); rig.names.forEach((b, i) => { const o = own.get(b)!; o.position.toArray(rest, i * 16); rest[i * 16 + 3] = rig.parent[i]; const e = zero[i].elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) rest[i * 16 + 4 + r * 4 + c] = e[c * 4 + r] })
@@ -115,6 +115,8 @@ export class Extras {
   /** Is this move there? */ has(move: string) { return this.moves.has(move) }
   /** Seconds a move takes, and metres per second it walks at its own pace; 0: it stays where it is. */
   about(move: string): Readonly<Move> | undefined { return this.moves.get(move) }
+  /** Where the hips of such a figure are in a move, in metres from its feet: for whoever has to sit on something. */
+  hips(kind: number, move: string): [number, number, number] { const at = this.most - 1, o = at * WHO * 4, had = this.who.slice(o, o + WHO * 4); this.moment(move, 0, o); this.who[o + 3] = kind; this.who[o + 7] = this.who[o + 8] = this.who[o + 9] = 0; this.who[o + 10] = this.figures[kind].hips; this.who[o + 11] = this.head; this.pose(at, new Float32Array(N * 12)); this.who.set(had, o); return [this.P[0], this.P[1], this.P[2]] }
   /** One more, of the kind-th figure. Nothing if there is no room. */
   add(kind: number, wear: Wear = {}): Extra | undefined {
     const at = this.free.pop() ?? (this.list.length < this.most ? this.list.length : -1); if (at < 0) return; const s = this.stands[kind], e: Extra = { x: 0, y: -1e3, z: 0, yaw: 0, pitch: 0, roll: 0, scale: 1, there: 1, move: 'idle', t: 0, rate: 1, was: '', wasT: 0, left: 0, fade: 0.2, look: 0, nod: 0, kind, at, slot: s.add(_m.makeScale(0, 0, 0)) }; this.list[at] = e; this.dress(e, wear); return e

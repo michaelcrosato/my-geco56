@@ -13,7 +13,7 @@ import { darkness, Level, surfacesOf, type LevelMapOptions, type LevelHoldOption
 import type { LevelRoom } from './map'
 import { boundsOf } from './pieces'
 import { Drawn } from './pool'
-import { cityPlan, dungeonPlan, housePlan } from './plans'
+import { cityPlan, dungeonPlan, housePlan, STREET } from './plans'
 import { STYLES, type LevelStyle } from './styles'
 import type { Town } from './town'
 
@@ -97,7 +97,7 @@ export function makeCity(g: Game, make: (map: string[], o: LevelMapOptions) => L
 }
 /** Where the streets between the blocks run: the middle of each on the map, and in metres. */
 function crossings(l: Level, blocks: { x: number; y: number; w: number; h: number }[]) {
-  const xs = [...new Set(blocks.flatMap((b) => [b.x - 2, b.x + b.w + 2]))].sort((a, b) => a - b), ys = [...new Set(blocks.flatMap((b) => [b.y - 2, b.y + b.h + 2]))].sort((a, b) => a - b)
+  const xs = [...new Set(blocks.flatMap((b) => [b.x - STREET / 2, b.x + b.w + STREET / 2]))].sort((a, b) => a - b), ys = [...new Set(blocks.flatMap((b) => [b.y - STREET / 2, b.y + b.h + STREET / 2]))].sort((a, b) => a - b)
   return { xs, ys, X: (i: number) => l.origin.x + (xs[i] - l.read.cols / 2) * l.cell, Z: (j: number) => l.origin.z + (ys[j] - l.read.rows / 2) * l.cell, y: l.origin.y - (l.style.town?.kerb ?? 0) }
 }
 /** Cars that drive along the streets, turn at crossings, and wait for whoever stands in front of them. */

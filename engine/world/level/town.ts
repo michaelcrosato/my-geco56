@@ -29,7 +29,7 @@ export function buildTown(level: Level, t: Town) {
   const kind = new Map<LevelCell, Ground>(), wallish = (c?: LevelCell) => !!c && (isWall(c.kind) || (!!c.room && !c.room.outside))
   for (const c of s.cells) {
     if (c.kind === 'mass') { kind.set(c, 'walk'); continue } if (!c.room?.outside || !isOpen(c.kind)) { kind.set(c, 'none'); continue }
-    let near = false; for (let k = 0; k < 9 && !near; k++) near = wallish(at(c.col - 1 + k % 3, c.row - 1 + (k / 3 | 0))); kind.set(c, c.kind === 'pool' ? 'none' : c.other ? 'park' : near ? 'walk' : 'road')
+    let near = false; for (let k = 0; k < 9 && !near; k++) near = wallish(at(c.col - 1 + k % 3, c.row - 1 + (k / 3 | 0))); kind.set(c, c.kind === 'pool' ? 'none' : c.other ? 'park' : c.paved || near ? 'walk' : 'road')
   }
   const is = (c: number, r: number, k: Ground) => { const q = at(c, r); return !!q && kind.get(q) === k }, box = (q: Rc): [number, number, number, number] => { const a = at(q.c0, q.r0)!.pos, b = at(q.c1, q.r1)!.pos; return [a.x - h, a.z - h, b.x + h, b.z + h] }
   // ---- ground ----
