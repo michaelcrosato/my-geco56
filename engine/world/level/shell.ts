@@ -76,7 +76,7 @@ export class Shell {
       for (const r of runs) { if ((r.room < 0 && !o.outside) || this.behind(r)?.kind === 'mass') continue; if (!o.bare) this.wall(r, y, last && r.room >= 0 ? this.tall(r.room) : top, r.kind === POOL, f); this.findBays(r, f, y) }
       for (const c of s.cells) { const q = this.opening(c); if (q && o.bare !== 'every') this.passage(c, q, y); if (q && c.kind !== 'window') Lighting.gaps.set(c, q.w) }
       this.floors(L, f, y); this.solid(L, f, y, top)
-      if (last && o.bare !== 'every') { const mass = this.masses(f); for (const r of L.rects((x) => x === SOLID, false, (q) => !mass.has(q))) this.sheet(k.cap, -1).slab(r.x0, r.z0, r.x1, r.z1, y + top, true) }
+      if (last && o.bare !== 'every') { const mass = this.masses(f); for (const t of this.tops(L, f, top)) for (const r of L.rects((x) => x === SOLID, false, (q) => !mass.has(q) && t.has(q))) this.sheet(k.cap, -1).slab(r.x0, r.z0, r.x1, r.z1, y + t.high, true) }
       this.stairs(f, y)
       // Ground under the walls, for when they are cut low and seen from above.
       if (o.bare !== 'all') for (const r of L.rects((x) => x === SOLID, false)) this.sheet(k.cap, -1).slab(r.x0, r.z0, r.x1, r.z1, y - 0.004, true)
@@ -84,6 +84,12 @@ export class Shell {
   }
   /** Floor to ceiling in a room. Below other storeys, over stairs and where walls are made of whole pieces all rooms are alike. */
   tall(room: number) { const k = this.skin, t = room < 0 ? undefined : this.o.paint[room]?.tall; if (!t || this.o.bare || !this.o.ceil) return k.tall; const r = this.read.rooms[room], n = this.read.storeys.length; return r.floor < n - 1 || r.cells.some((c) => c.kind === 'stairs' || c.kind === 'hole') ? k.tall : Math.max(k.door.h + 0.35, n > 1 ? Math.min(t, k.tall + this.slab) : t) }
+  /** How high the walls of a storey go. In a house with a face of its own they stop at the ceilings beside them, for there a lower roof may lie. */
+  private tops(L: Lattice, f: number, top: number): { high: number; has(q: number): boolean }[] {
+    if (this.o.outside || f < this.lattices.length - 1 || this.read.rooms.every((r) => this.tall(r.id) === this.most)) return [{ high: top, has: () => true }]; const h = new Float64Array(L.N * L.M)
+    for (let q = 0; q < h.length; q++) if (L.kind[q] === SOLID) { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const n = q + b * L.N + a; if (L.kind[n] > SOLID && L.room[n] >= 0) h[q] = Math.max(h[q], this.tall(L.room[n])) } h[q] ||= top }
+    return [...new Set(h)].filter((t) => t).map((high) => ({ high, has: (q) => h[q] === high }))
+  }
   /** Parts of the plan that lie in buildings without rooms. */
   private masses(f: number) { const out = new Set<number>(), L = this.lattices[f]; for (const c of this.read.storeys[f].cells) if (c.kind === 'mass') for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) out.add(L.id(c.col, c.row, a, b)); return out }
   opening(c: LevelCell): Opening | null { return c.ch === '%' && c.kind === 'door' ? { w: Math.min(1.7, this.skin.cell - 0.4), h: Math.min(2.6, this.skin.tall - 0.3), top: 'flat' } : c.kind === 'door' ? this.skin.door : c.kind === 'arch' ? this.skin.arch ?? this.skin.door : c.kind === 'window' ? this.skin.window : null }
@@ -185,8 +191,8 @@ export class Shell {
   private solid(L: Lattice, f: number, y: number, top: number) {
     const k = this.skin, cells = this.read.storeys[f].cells.filter((c) => this.opening(c)), cut = new Set<number>(), t = k.thick / 2, C = k.cell / 2; for (const c of cells) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) cut.add(L.id(c.col, c.row, a, b))
     const wall = (x0: number, z0: number, x1: number, z1: number, y0: number, y1: number) => { if (x1 - x0 > 1e-3 && z1 - z0 > 1e-3 && y1 - y0 > 1e-3) this.boxes.push({ x0, z0, x1, z1, y0, y1, what: 'wall' }) }
-    const mass = this.masses(f); for (const r of L.rects((x) => x === SOLID, false, (q) => !cut.has(q) && !mass.has(q))) wall(r.x0, r.z0, r.x1, r.z1, y - k.pool.depth, y + top)
-    for (const c of cells) { const o = this.opening(c)!, w = o.w / 2, x = c.dir % 2 === 0, p = (a: number, b: number, y0: number, y1: number) => x ? wall(c.pos.x + a, c.pos.z - t, c.pos.x + b, c.pos.z + t, y0, y1) : wall(c.pos.x - t, c.pos.z + a, c.pos.x + t, c.pos.z + b, y0, y1); p(-C, -w, y, y + top); p(w, C, y, y + top); p(-w, w, y + o.h, y + top); if (o.sill) p(-w, w, y, y + o.sill) }
+    const mass = this.masses(f), tops = this.tops(L, f, top); for (const t of tops) for (const r of L.rects((x) => x === SOLID, false, (q) => !cut.has(q) && !mass.has(q) && t.has(q))) wall(r.x0, r.z0, r.x1, r.z1, y - k.pool.depth, y + t.high)
+    for (const c of cells) { const o = this.opening(c)!, w = o.w / 2, x = c.dir % 2 === 0, p = (a: number, b: number, y0: number, y1: number) => x ? wall(c.pos.x + a, c.pos.z - t, c.pos.x + b, c.pos.z + t, y0, y1) : wall(c.pos.x - t, c.pos.z + a, c.pos.x + t, c.pos.z + b, y0, y1); const up = y + tops.find((t) => t.has(L.id(c.col, c.row, 0, 0)))!.high; p(-C, -w, y, up); p(w, C, y, up); p(-w, w, y + o.h, up); if (o.sill) p(-w, w, y, y + o.sill) }
     // One slab under everything that can be walked on, doorways included; basins and stairwells left open.
     for (const r of L.rects((x) => x === FLOOR || x === SOLID || x === STAIRS, this.o.paint.some((p) => p?.ground), (q) => !mass.has(q) && !this.paint(L.room[q])?.ground)) this.boxes.push({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, y0: y - (f ? this.slab : 0.5), y1: y, what: 'floor' })
   }

@@ -103,7 +103,7 @@ const some = (r: Rng, l: [Face, number][]): Face => { let q = r.next() * l.reduc
 /** Colours that belong together: walls, roof, frames, doors. */
 const suit = (r: Rng, l: [walls: Tint | undefined, roof: Tint | undefined, trim: Tint, door: Tint][]): Face => { const [color, top, trim, door] = r.pick(l); return { color, top, trim, door } }
 const WHITE = '#f4f0e6', OAK = '#6d543e'
-const MODERN: Face = { roof: 'flat', porch: 'hood', lamp: 'bulkhead', blank: 'panel', chimneys: 0, eye: 'none' }, KEEP: Face = { walls: 'blocks', roof: 'battlements', blank: 'slit', porch: 'none', lamp: 'torch', chimneys: 0, door: '#6a4a34' }, MOUND: Face = { walls: 'stone', roof: 'turf', shape: 'hips', blank: 'none', porch: 'none', chimneys: 0, eye: 'none', high: 3.4, kind: 'mound', rhythm: 'none', door: '#6a4a34' }
+const MODERN: Face = { roof: 'flat', porch: 'hood', lamp: 'bulkhead', blank: 'panel', chimneys: 0, eye: 'none' }, KEEP: Face = { walls: 'blocks', roof: 'battlements', blank: 'slit', porch: 'none', lamp: 'torch', chimneys: 0, door: '#6a4a34' }, MOUND: Face = { walls: 'stone', roof: 'turf', shape: 'hips', blank: 'none', porch: 'none', chimneys: 0, eye: 'none', kind: 'mound', rhythm: 'none', door: '#6a4a34' }
 export const FACES: Record<string, (r: Rng) => Face> = {
   house: (r) => some(r, [
     [{ walls: 'boards', roof: r.pick(['shingles', 'slate', 'shingles']), ...suit(r, [['#f0eadb', '#b5a698', WHITE, '#3c5f4c'], ['#a9b8a3', '#a9a5a6', WHITE, '#8c3a2e'], ['#9fb6c4', '#93a0a8', WHITE, '#c28a2c'], ['#ead8a6', '#b09a88', WHITE, '#2f5570'], ['#a34e3b', '#a39a94', WHITE, '#263a33'], ['#62778a', '#9aa4ac', WHITE, '#c0562f'], ['#efece2', '#c08a74', WHITE, '#2c6a68'], ['#7f9079', '#b0a090', '#efe6cf', '#7a2f2a']]), shutters: r.chance(0.6), shape: r.chance(0.8) ? 'gables' : 'half', porch: r.chance(0.65) ? 'porch' : 'hood', pitch: 0.98, dormers: r.int(0, 3), box: r.chance(0.45) }, 3],
@@ -113,7 +113,7 @@ export const FACES: Record<string, (r: Rng) => Face> = {
   manor: (r) => ({ walls: r.pick(['brick', 'stone', 'brick']), color: r.pick([undefined, '#c4b4aa']), roof: 'slate', top: r.pick([undefined, '#bcc2d2']), trim: '#cfc6b2', door: r.pick(['#263430', '#3a2620', '#2a2f3c']), shape: r.pick(['gables', 'gables', 'mansard']), pitch: 1.35, high: 6.5, hat: 1.6, porch: 'portico', dormers: r.int(3, 5), chimneys: r.int(3, 4), towers: r.chance(0.6) ? 1 : 0, cones: true, eye: 'round', shutters: r.chance(0.35) }),
   castle: (r) => ({ ...KEEP, color: r.pick([undefined, '#e4dac6', '#d2d3d0']), towers: 4, cones: r.chance(0.75), ...r.pick([{ top: '#9fb4d0', banner: '#2f4f8a' }, { top: '#d89a80', banner: '#8c2f2a' }, { top: '#8c9a94', banner: '#3f5f3a' }]) }), dungeon: (r) => ({ ...KEEP, color: '#aba79c', towers: r.pick([0, 2, 4]) }),
   crypt: () => ({ ...KEEP, color: '#bcc2c6', roof: 'slate', shape: 'gables', pitch: 1.15, high: 7, hat: 1.7, porch: 'none', eye: 'round', bars: true, lamp: 'lantern', kind: 'chapel', door: '#33383c' }), temple: () => ({ ...KEEP, walls: 'sandstone', roof: 'clay', shape: 'gables', pitch: 0.36, high: 4, blank: 'none', eye: 'none', kind: 'temple', rhythm: 'none', door: '#7a5230' }),
-  cave: () => MOUND, mine: () => MOUND, sewer: () => MOUND,
+  cave: () => MOUND, mine: () => ({ ...MOUND, walls: 'planks', trim: '#5f4a37' }), sewer: () => ({ ...MOUND, walls: 'brick', color: '#c8b4a6' }),
   office: (r) => ({ ...MODERN, walls: 'concrete', color: r.pick(['#d8d8d2', '#c4c8cc', '#d6cdbd']), trim: '#3a4046', door: '#3a4046' }), school: (r) => ({ ...MODERN, walls: 'brick', trim: '#e6ebe6', door: '#4f7f9c', blank: 'none', rhythm: 'piers', ...(r.chance(0.5) ? { roof: 'tiles', shape: 'hips', pitch: 0.7, eye: 'round' } as Face : {}) }),
   hospital: (r) => ({ ...MODERN, walls: 'plaster', color: r.pick(['#eef1ee', '#e4e9ea', '#ece6da']), trim: '#5f8a8c', door: '#6fa3a5', rhythm: 'piers' }), lab: () => ({ ...MODERN, walls: 'panels', color: '#e6ebee', trim: '#36454f', door: '#c8d2d8' }), bunker: () => ({ ...MODERN, walls: 'concrete', color: '#aaa898', trim: '#4a4d44', porch: 'none', kind: 'bunker', blank: 'none', door: '#5c5f4e' }),
   warehouse: (r) => ({ ...MODERN, walls: 'iron', color: r.pick(['#9fb2c2', '#b4bab2', '#b8705a', '#8c9f8f']), roof: 'iron', shape: 'gables', wide: 'rows', pitch: 0.34, high: 3, trim: '#59626a', door: '#c8a83c', blank: 'none', rhythm: 'piers' }),
@@ -123,8 +123,8 @@ export const FACES: Record<string, (r: Rng) => Face> = {
   outpost: (r) => ({ ...MODERN, walls: 'panels', color: r.pick(['#b5482f', '#c9702e', '#4d7080', '#62805a']), roof: 'iron', shape: r.pick(['vault', 'gables']), pitch: 0.32, high: 1.7, trim: '#d8d4c4', door: '#d8d4c4', chimneys: 1, kind: 'base', blank: 'none' }),
   plant: (r) => ({ ...MODERN, walls: 'brick', color: r.pick(['#c0afa2', '#b0a49c']), roof: 'iron', shape: 'saw', wide: 'rows', pitch: 0.55, high: 2.8, eye: 'round', trim: '#5a6058', door: '#7c6a3e', chimneys: 1, rhythm: 'piers', blank: 'none' }),
 }
-/** Metres that the floor lies over the land, for steps all round. */
-export const RAISED: Record<string, number> = { temple: 0.34 }
+/** What a kind of house needs of the land: how much wider than its walls it stands, and how high its floor lies, for steps all round. */
+export const SITES: Record<string, { out: number; up?: number }> = { temple: { out: 2.5, up: 0.34 }, cave: { out: 5 }, mine: { out: 5 }, sewer: { out: 5 }, bunker: { out: 2.5 } }
 /** How much grows round a kind of house. */
 const GREEN: Record<string, number> = { house: 0.7, tavern: 0.6, manor: 0.65, toy: 0.5, village: 0.5, castle: 0.35, dungeon: 0.5, crypt: 0.6, temple: 0.35, asylum: 0.55, school: 0.45, hospital: 0.4, office: 0.35 }
 /** What a build may stand in for when it has not packed how something looks after many years, or when it is new. */
