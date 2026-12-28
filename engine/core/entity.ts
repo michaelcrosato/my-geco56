@@ -88,13 +88,17 @@ export class Entity {
   readonly id = nextId++
   /** Shown when it speaks, on health bars and in messages. */ name: string
   /** Change them with addTag and removeTag. */ readonly tags = new Set<string>()
-  /** Where it is. Write to it to move it: e.pos.x += 1, e.pos.set(0, 0, 5). */
-  readonly pos = new Vector3()
+  /** @internal */ readonly _pos = new Vector3(); /** @internal */ readonly _vel = new Vector3(); /** @internal */ readonly _scale = new Vector3(1, 1, 1)
+  /** Where it is. Write to it to move it: e.pos.x += 1, e.pos = [0, 5]. */
+  get pos(): Vector3 { return this._pos } set pos(to: Place) { toVec(to, this._pos, (x, z) => this.g.groundAt(x, z), 'pos') }
   readonly quat = new Quaternion()
-  readonly scale = new Vector3(1, 1, 1)
+  /** How large it is: e.scale = 2. */
+  get scale(): Vector3 { return this._scale } set scale(to: number | [number, number, number] | Vector3) {
+    const [x, y, z] = typeof to === 'number' ? [to, to, to] : Array.isArray(to) ? to : [to?.x, to?.y, to?.z]; if (![x, y, z].every(Number.isFinite)) fail(`scale: got ${JSON.stringify(to)}.`, 'Give one number, 2 is twice as large, or one for each direction: [1, 2, 1].'); this._scale.set(x, y, z)
+  }
   /** How it speaks in g.say and g.speak: a recorded voice by first name, or { voice, as, pace, pitch }. */ voice?: EntityOptions['voice']
   /** Metres per second. Moves anything with a body; you may set it. */
-  readonly vel = new Vector3()
+  get vel(): Vector3 { return this._vel } set vel(to: [number, number, number] | Vector3) { toSpeed(to, 'vel', this._vel) }
   /** @internal the drawn object; read e.object instead */
   _ob: Object3D
   body?: Body
