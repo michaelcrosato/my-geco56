@@ -27,7 +27,7 @@ export const moves = (e?: Entity) => !!e?.body && e.body.kind !== 'static'
 const _p = new Vector3()
 /** What is heard of a hand that runs along something, by what that is made of, and how much of it a controller lets one feel. */
 const RUBS: Record<string, readonly [string, number]> = { stone: ['rub_stone', 0.07], wood: ['rub_wood', 0.05], metal: ['rub_metal', 0.025], glass: ['rub_glass', 0.015], grass: ['rub_leaves', 0.045], leaves: ['rub_leaves', 0.045], carpet: ['rub_cloth', 0.02], snow: ['rub_cloth', 0.02] }, made = new WeakMap<Entity, readonly [string, number]>()
-function rubOf(g: Game, e?: Entity) { let r = e && made.get(e); if (!r) { r = RUBS[e && g.audio?.madeOf(e) || 'stone'] ?? RUBS.stone; if (e) made.set(e, r) } return r }
+export function rubOf(g: Game, e?: Entity) { let r = e && made.get(e); if (!r) { r = RUBS[e && g.audio?.madeOf(e) || 'stone'] ?? RUBS.stone; if (e) made.set(e, r) } return r }
 
 /** What one hand knows of what it runs along. */
 class Trail {

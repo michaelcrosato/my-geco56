@@ -45,7 +45,7 @@ export const air: Station[] = [
   station({ id: 'pound', at: [27.4, 15], from: [-2, -2.7], post: [-0.9, -2.3], sign: 'Knock them in', moves: ['pound', 'pound_jump'], show: 'run 0.26, jump 0.3, crouch 0.1, until land, stop 0, jump 0.3, wait 0.1, crouch 0.1, until land, jump 0.3, wait 0.1, crouch 0.1, until land, left+run 0, jump 0.3, wait 0.32, crouch 0.1, until land, stop 0.3, ahead+run 0.4, stop 0.4',
     build: stakes }),
 
-  station({ id: 'heads', at: [21.8, -4], from: [0, -8.2], post: [1.7, -7.6], sign: 'Head to head', moves: ['stomp'], bell: [0, 1.22 + rise() + BODY.tall - 0.1, 9.2], show: 'run 0.42, jump 2.95, until land, stop 0.5',
+  station({ id: 'heads', at: [21.8, -4], from: [0, -8.6], post: [1.7, -7.9], sign: 'Head to head', moves: ['stomp'], bell: [0, 1.02 + rise() + BODY.tall - 0.1, 11.1], show: 'run 0.42, jump 3.4, until land, stop 0.5',
     build: springheads }),
 
   station({ id: 'hedges', at: [-29, -5], face: BACK, from: [0, 8.5], post: [2.4, 7.6], sign: 'Over the hedges', moves: ['double', 'triple'], say: 'Come off the lip and go on, over both of them, without a stop.', show: 'run 0.52, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, run 0.3, stop 0.4',
@@ -109,7 +109,7 @@ function stake({ g }: Yard, e: Prop, tall: number, pitch: number) {
   }
 }
 
-/** Fellows made of a spring and a head, who like to be trodden on. */
+/** Fellows made of a spring and a head, who like to be trodden on, and how tall they are. */ const TALL = 1.02
 function springheads(y: Yard) {
   const { g } = y, one = g.model((m) => {
     m.paint('#6b4a2c', 'wood'); m.cylinder(0.34, 0.12, { sides: 18 }).at(0, 0.06, 0); m.paint('#b9c2c9', 'metal'); m.geometry(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 25 }, (_, k) => new THREE.Vector3(Math.sin(k * 1.05) * 0.15, 0.12 + k * 0.013, Math.cos(k * 1.05) * 0.15))), 40, 0.02, 5))
@@ -117,11 +117,11 @@ function springheads(y: Yard) {
     m.paint('#ffffff', 'gloss'); m.both(() => m.ball(0.09).scale(1, 1.15, 0.6).at(0.14, 0.76, -0.33)); m.paint('#1c2430', 'gloss'); m.both(() => m.ball(0.042).at(0.13, 0.775, -0.385)); m.capsule(0.022, 0.16).turn(0, 0, LEFT).at(0, 0.6, -0.375)
   }, { shape: 'cylinder' })
   // As far from each other as a leap goes at a run. Feet ask how tall somebody is, and how wide.
-  for (let i = 0; i < 4; i++) springhead(g, Object.assign(one.put({ pos: y.to(0, 0, -3.45 + 3.62 * i), name: 'springhead', hp: Infinity, body: 'kinematic' }), { height: 1.02, radius: 0.42 }), i)
+  for (let i = 0; i < 4; i++) springhead(g, Object.assign(one.put({ pos: y.to(0, 0, -3.45 + 4.12 * i), name: 'springhead', hp: Infinity, body: 'kinematic' }), { height: TALL, radius: 0.42 }), i)
 }
 function springhead(g: Game, e: Prop, i: number) {
-  let low = 0, speed = 0; e.on('incoming', (blow) => { blow.amount = 0; speed = -11 }) // it does not hurt
-  // Trodden on it goes flat and wide and comes up too high; left alone it sways.
-  e.update = (dt) => { speed += (-560 * low - 9 * speed) * dt; low = Math.max(-0.62, low + speed * dt); e.quat.setFromAxisAngle(AHEAD, 0.045 * Math.sin(g.time * 1.7 + i * 2) * (1 + 3 * Math.abs(low))) }
+  let low = 0, speed = 0, free = 0; e.on('incoming', (blow) => { blow.amount = 0; speed = -1.6; free = 0.06 }) // it does not hurt
+  // Trodden on it gives way under the feet, goes flat and wide when they leave it, and comes up too high; left alone it sways.
+  e.update = (dt) => { if (free > 0 && (free -= dt) <= 0) speed -= 11; speed += (-560 * low - 9 * speed) * dt; low = Math.max(-0.62, low + speed * dt); Object.assign(e, { height: TALL * (1 + low) }); e.quat.setFromAxisAngle(AHEAD, 0.045 * Math.sin(g.time * 1.7 + i * 2) * (1 + 3 * Math.abs(low))) }
   g.frame(() => { e._ob.scale.set(1 - low * 0.45, 1 + low, 1 - low * 0.45) })
 }

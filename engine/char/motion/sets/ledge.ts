@@ -4,6 +4,7 @@ import type { Entity } from '../../../core/entity'
 import { clamp, smooth, yawOf } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
+import { strains } from '../airs'
 import type { Body } from '../body'
 import type { Cue } from '../cue'
 import { asideOf, edgeAt, faceOf, follows, goAlong, meant, means, rideOn, rides, STAYS, takes, TURNS, wallAt, type Holds } from '../holding'
@@ -165,7 +166,7 @@ export const ledge: MoveSet = {
       }
       if (G.hands) b.hold('hands', G.hands, 0.05); e.emit('pull'); e.g.sfx?.('footstep_' + (b.host?.data.surface ?? 'stone'), { at: e, volume: 0.3 })
     },
-    step: rises, look: { stance: 'clamber', instead: 'ledge_up', join: 0.12, by: pulled, hips: 'way', palm: 'flat' } },
+    step: rises, look: { effort: 'hup', face: 'effort', stance: 'clamber', instead: 'ledge_up', join: 0.12, by: pulled, hips: 'way', palm: 'flat' } },
   // Its top is before his chest: he does not hang first, he puts his hands on it and is up.
   scramble: { of: 'ledge', like: 'pull', on: 'hold', say: text`Jump at a wall with its top before your chest.`, hands: 2, cut: { dash: false, crouch: 0 }, then: { gone: 'fall' }, beats: { press: 0.12, knee: 0.08, stand: 0.08 },
     begin: (b: Body) => {
@@ -176,8 +177,8 @@ export const ledge: MoveSet = {
       G.hands.inset = inset
       b.hold('hands', G.hands, b.shortArms ? 0.068 : 0.082); e.yaw = yawOf(-_a.x, -_a.z); e.emit('pull'); e.g.sfx?.('footstep_' + (b.host?.data.surface ?? 'stone'), { at: e, volume: 0.3 })
     },
-    step: rises, look: { stance: 'clamber', instead: 'ledge_up', join: 0.12, by: pulled, hips: 'way', palm: 'flat' } },
-  kick_off: { of: 'ledge', like: 'jump', say: text`Hang on an edge: pull away and [jump].`, starts: { jump: 'hold' }, tap: true, air: 0.5, when: (b: Body) => b.body.name === 'climb' ? away(b) > -0.3 && Math.abs(asideOf(b)) < 0.5 ? undefined : 'the stick points along the wall' : b.body.name !== 'hang' ? 'he does not hang on an edge' : away(b) > 0.4 ? undefined : 'the stick does not point away', begin: kick, step: pushed, look: { stance: 'push_off', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
+    step: rises, look: { effort: 'hup', face: 'effort', stance: 'clamber', instead: 'ledge_up', join: 0.12, by: pulled, hips: 'way', palm: 'flat' } },
+  kick_off: { of: 'ledge', like: 'jump', say: text`Hang on an edge: pull away and [jump].`, starts: { jump: 'hold' }, tap: true, air: 0.5, when: (b: Body) => b.body.name === 'climb' ? away(b) > -0.3 && Math.abs(asideOf(b)) < 0.5 ? undefined : 'the stick points along the wall' : b.body.name !== 'hang' ? 'he does not hang on an edge' : away(b) > 0.4 ? undefined : 'the stick does not point away', begin: kick, step: pushed, look: { effort: 'hah', face: strains, stance: 'push_off', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   // Whatever he holds on to: the press that lets go starts nothing else.
   let_go: { of: 'go', like: 'fall', say: text`[crouch] lets go of whatever he holds.`, starts: { crouch: 'hold' }, air: 1, when: (b: Body) => b.rail && !b.rail.hang ? 'he stands on a rail' : undefined, look: { clip: 'fall' } },
   // Turns about, goes down over the edge backwards and hangs there.

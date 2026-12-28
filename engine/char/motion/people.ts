@@ -63,8 +63,10 @@ function afloat(b: Body): boolean {
 export function leapOut(b: Body) { const e = b.e, p = e.pos; b.dry = 0.45; e.swimming = false; b.m.grounded = false; b.leap(0.95); e.g.fx?.('splash', [p.x, seaOf(b)?.height(p.x, p.z) ?? p.y, p.z], { scale: 0.6 }) }
 
 function landed(b: Body, hard: number) {
-  const c = b.e as Character, v = c.vel, g = c.g; b.jumps = c.jumps - 1; b.hard = Math.max(0, (hard * hard / 58 - 0.17) / 3.4); c.cues.jolt('land', b.hard, v.x, hard, v.z); c.emit('land', hard)
-  g.sfx?.('land', { at: c, volume: clamp(hard / 18, 0.15, 0.9) }); if (hard > 9) { g.fx?.('land', c.pos, { scale: clamp(hard / 14, 0.6, 1.6) }); if (!b.flows && !c.busy && hard > 13 && c.can('land') && c.wish.lengthSq() < 0.1) c.play('land', { speed: 1.3, fade: 0.05 }) }
+  const c = b.e as Character, v = c.vel, g = c.g; b.jumps = c.jumps - 1; b.down = g.clock.tick; b.hard = Math.max(0, (hard * hard / 58 - 0.17) / 3.4); c.cues.jolt('land', b.hard, v.x, hard, v.z); c.emit('land', hard)
+  // The harder, the louder and deeper. From a fall that he can hardly stand the ground shakes, and a controller with it.
+  const deep = smooth(11, 21, hard); g.sfx?.('land', { at: c, volume: clamp(hard / 18, 0.15, 0.9), pitch: 1 - 0.3 * deep }); if (deep > 0.05 && b.flows && c.player) { c.player.camera.shake(0.3 * deep); c.player.input.rumble(0.25 + 0.55 * deep, 0.08 + 0.1 * deep) }
+  if (hard > 9) { g.fx?.('land', c.pos, { scale: clamp(hard / 14, 0.6, 1.6), sfx: false }); if (!b.flows && !c.busy && hard > 13 && c.can('land') && c.wish.lengthSq() < 0.1) c.play('land', { speed: 1.3, fade: 0.05 }) }
   if (c.opts.fallSafe && hard > c.opts.fallSafe) c.hurt((hard - c.opts.fallSafe) * 6, { kind: 'fall', force: true })
 }
 function trod(b: Body) {

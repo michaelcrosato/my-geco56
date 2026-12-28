@@ -2,7 +2,7 @@
 import { clamp, lerp, smooth } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
-import { every, push, sound } from '../airs'
+import { enjoys, every, push, sound, strains } from '../airs'
 import type { Body } from '../body'
 import { HELP } from '../law'
 import type { MoveSet } from '../move'
@@ -23,7 +23,7 @@ export const dive: MoveSet = {
       // A jump pressed just before the ground is meant for it: it rolls him out.
       if ((b.around.landing()?.t ?? 9) < HELP.patient) b.pad.shuts('jump'); b.fly(0.15); if (b.flows) b.yaw = b.course; return b.m.grounded && b.hard >= 1 ? 'roll_on' : undefined },
     // He lies along his path, flat on the air after a while, and pulls up out of it before the ground, unless he comes so fast that his hands have to meet it first.
-    look: { stance: 'dive', tilt: (c, o) => {
+    look: { effort: 'yah', face: strains, stance: 'dive', tilt: (c, o) => {
       const L = c.landing, v = c.vel, path = clamp(Math.atan2(-v.y, Math.max(5, Math.sqrt(v.x * v.x + v.z * v.z))), -0.5, 0.7) * (1 - 0.72 * smooth(0.5, 1.1, c.body.t)), near = L ? 1 - smooth(0, 0.3, L.t) : 0
       // The hips are already almost level with the slide when the hands touch.
       if (L && L.speed <= STEEP) o.up = -0.68 * (1 - smooth(0, 0.19, L.t))
@@ -42,5 +42,5 @@ export const dive: MoveSet = {
     look: { stance: 'tumble', palm: 'flat', join: 0.15, feet: 'free' } },
   // Both hands push, and one turn brings him on his feet at the speed he has.
   roll_out: { of: 'dive', like: 'jump', say: text`[jump] while he slides on his belly.`, starts: { jump: 'down' }, after: { belly: [9, 0], belly_up: [9, 0] }, rise: 0.4, air: 0.6, tall: 0.6, then: { land: 'go' }, begin: (b: Body) => { b.e.skills.flips++; push(b); sound(b, 'flip', 0.35, 1.25) },
-    look: { stance: 'flip', turn: { axis: 'x', rounds: 0.75, by: 0.84 }, tilt: (_c, o, u) => { o.x = Math.PI / 2; o.up = -0.8 * (1 - smooth(0, 0.42, u)) } } },
+    look: { effort: 'hah', face: enjoys, stance: 'flip', turn: { axis: 'x', rounds: 0.75, by: 0.84 }, tilt: (_c, o, u) => { o.x = Math.PI / 2; o.up = -0.8 * (1 - smooth(0, 0.42, u)) } } },
 }

@@ -1,21 +1,26 @@
 // Down on the ground, and on heads. Package 5; row 14.
 import { Vector3 } from 'three'
+import type { Entity } from '../../../core/entity'
 import { clamp, lerp } from '../../../core/math'
+import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
-import { push, sound } from '../airs'
+import { enjoys, push, sound } from '../airs'
 import type { Body } from '../body'
+import { gripOn } from '../knobs'
 import { HELP } from '../law'
-import type { MoveSet } from '../move'
+import type { HeroMove, MoveSet } from '../move'
 
-const _a = new Vector3()
+const _a = new Vector3(), UP = { x: 0, y: 1, z: 0 }
 /** Somebody under his feet that he may tread on. */
 function headUnder(b: Body): any {
   const e = b.e; for (const o of e.g.entities as any[]) {
     if (o === e || o.parent || !o.alive || !(o.maxHp > 0) || o.safe > 0 || e.team && o.team === e.team || o.is('player') && !o.team || o.is('spiky')) continue
-    const h = o.height ?? 1, r = (o.radius ?? 0.4) + b.r * 0.75, y = e.pos.y - o.pos.y; if (y < h * 0.5 || y > h + Math.max(0.12 - e.vel.y / 60, b.flows ? 0.06 - e.vel.y / 30 : 0) /* on a hard head he would stand at the end of this step */ || Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) > r) continue
+    // On a hard head he would stand at the end of this step. Whoever comes down on it with both feet sets out for it a little sooner, for where he will be then.
+    const h = o.height ?? 1, r = (o.radius ?? 0.4) + b.r * 0.75, y = e.pos.y - o.pos.y, t = b.flows ? Math.max(0, y - h) / -e.vel.y : 0; if (y < h * 0.5 || (b.flows ? t > 4.5 * STEP : y > h + 0.12 - e.vel.y / 60) || Math.hypot(o.pos.x - e.pos.x - e.vel.x * t, o.pos.z - e.pos.z - e.vel.z * t) > r) continue
     return o
   }
 }
+const overHead = (b: Body) => { if (b.vel.y >= -1) return 'he does not fall'; b.found = headUnder(b); return b.found ? undefined : 'nobody is under his feet' }
 /** Whoever is on his way at a run and nearly down means the ground when he crouches: a slide there, or the next long leap. The faster he is, the sooner; out of a long leap nobody means to crash so late. That press waits for the ground. Without the stick he does mean to crash. */
 function meansGround(b: Body): boolean {
   if (!b.flows || b.pad.willing || b.vel.y >= 0 || b.speed < 0.7 * b.run || b.pad.push < 0.3 || Math.abs(b.pad.turn) > 1.2) return false; const [run, sprint, long] = HELP.slides
@@ -46,16 +51,39 @@ export const air: MoveSet = {
       if (harm) for (const o of [...g.entities]) if (o !== e && o.alive && o.maxHp > 0 && !o.parent && !(e.team && o.team === e.team) && !(o.is('player') && !o.team) && Math.abs(o.pos.y - e.pos.y) < 1.2 && e.dist(o) < r + ((o as any).radius ?? 0.4)) o.hurt(harm, { from: e, push: 6, lift: 5, kind: 'pound' })
       b.ways.slam?.(b)
     },
-    look: { stance: 'pound', turn: { axis: 'x', rounds: 1, by: 1 } } },
-  pound_jump: { of: 'pound', like: 'jump', say: text`[jump] right after a pound.`, starts: { jump: 'ground' }, after: { pound: [0, 0.32] }, rise: 1.4, tap: true, air: 0.6, when: (b: Body) => b.e.jumpHeight > 0 ? undefined : 'he cannot jump', begin: (b: Body) => { b.jumps = b.e.jumps - 1; if (b.flows) { push(b, 1.6); sound(b, 'soar') } }, look: { stance: 'soar', side: 'foot', turn: { axis: 'y', rounds: -1, from: 0.05, by: 0.57 } } },
-  stomp: { of: 'stomp', like: 'jump', say: text`Fall on somebody's head. Hold [jump] to go higher.`, starts: { world: 'air' }, air: 1, nums: { harm: 20 },
-    when: (b: Body) => { if (b.vel.y >= -1) return 'he does not fall'; b.found = headUnder(b); return b.found ? undefined : 'nobody is under his feet' },
+    look: { effort: 'hup', face: 'effort', stance: 'pound', turn: { axis: 'x', rounds: 1, by: 1, on: true } } },
+  pound_jump: { of: 'pound', like: 'jump', say: text`[jump] right after a pound.`, starts: { jump: 'ground' }, after: { pound: [0, 0.32] }, rise: 1.4, tap: true, air: 0.6, when: (b: Body) => b.e.jumpHeight > 0 ? undefined : 'he cannot jump', begin: (b: Body) => { b.jumps = b.e.jumps - 1; if (b.flows) { push(b, 1.6); sound(b, 'soar') } }, look: { effort: 'yah', face: enjoys, stance: 'soar', side: 'foot', turn: { axis: 'y', rounds: -1, from: 0.05, by: 0.57 } } },
+  // He comes down on it with both feet, it gives way under them, and that throws him up: again and again he makes something else of it.
+  tread: { of: 'stomp', like: 'fall', on: 'air', say: text`Fall on somebody's head. Hold [jump] to go higher.`, starts: { world: 'air' }, cut: { dash: 0, jump: false, roll: false, crouch: false, use: false, attack: false, world: false }, nums: { harm: 20 },
+    when: (b: Body) => !b.flows ? 'he leaps off it at once' : overHead(b),
     begin: (b: Body) => {
-      const e = b.e, g = e.g as any, o = b.found as any, h = o.height ?? 1; e.pos.y = Math.max(e.pos.y, o.pos.y + h); o.hurt(b.n.harm, { from: e, push: 1, kind: 'stomp' }); e._fresh(); b.dashes = e.skills.dashes; b.sailed = 0; b.how = 'stomp'; b.leap(b.pad.down('jump') ? 1 : 0.55); b.safe(0.12)
-      // From head to head the sound climbs, until he stands again.
-      sound(b, 'bounce', 0.4, 1 + 0.12 * Math.min(b.trod++, 7)); g.fx?.('hit_blunt', _a.set(o.pos.x, o.pos.y + h, o.pos.z), { scale: 0.8 }); g.hitstop?.(0.05); e.player?.camera.shake(0.15); e.emit('stomp', o)
+      const o = b.host = b.found as Entity, v = b.vel, top = topOf(o), far = Math.max(0, b.pos.y - top) / -v.y, wide = 0.6 * ((o as any).radius ?? 0.4); b.mark = 0; b.stick = -v.y; b.brim = top; b.due = Math.max(1e-3, far); b.safe(0.2)
+      // Where his middle will be then, but on the head: a foot to each side of that.
+      let x = b.pos.x + v.x * far - o.pos.x, z = b.pos.z + v.z * far - o.pos.z; const off = Math.hypot(x, z), k = off > wide ? wide / off : 1, c = Math.cos(b.yaw) * 0.052 * b.h, s = Math.sin(b.yaw) * 0.052 * b.h; x = x * k + o.pos.x; z = z * k + o.pos.z
+      for (const w of [1, -1]) b.hold(w > 0 ? 'footL' : 'footR', gripOn(o, 'point', 'flat', _a.set(x + c * w, top, z - s * w), UP), Math.max(0.05, far) /* he may come over it from the side, with his feet drawn up */)
+    },
+    step: (b: Body) => {
+      const o = b.host!, { pos: p, vel: v } = b, top = topOf(o), y = b.mark ? top : Math.max(top, p.y - b.stick * STEP); v.y = (y - p.y) / STEP; b.m.free = 0.03; b.shift(); b.brim = top; b.due = 1e-3
+      if (b.mark) return b.t - b.mark >= 0.05 && b.t >= 0.08 ? 'stomp' : undefined; if (p.y <= top + 1e-3 || b.t > 0.1) { b.mark = b.t; b.jolt('land', 0.4, { x: v.x, y: b.stick, z: v.z }); treads(b, o) } else b.due = (p.y - top) / b.stick
+    },
+    look: { stance: 'treads', side: 'foot', palm: 'loose' } },
+  stomp: { of: 'stomp', like: 'jump', say: text`Fall on somebody's head. Hold [jump] to go higher.`, starts: { world: 'air' }, air: 1, nums: { harm: 20 }, when: overHead,
+    begin: (b: Body) => { if (b.since('tread') > STEP) { b.becomes('tread'); return } b.e._fresh(); b.dashes = b.e.skills.dashes; b.sailed = 0; b.how = 'stomp'; b.leap(b.pad.down('jump') ? 1 : 0.55); b.safe(0.12); b.tell('stomp', b.host) },
+    // The first time as from the ground; then like a star, once round himself, and head over heels.
+    look: { effort: 'hah', face: enjoys, stance: 'leap', instead: 'jump', by: 'rise', side: 'foot', hips: 'level', also: [{ stance: 'star', instead: undefined }, { stance: 'soar', instead: undefined, turn: { axis: 'y', rounds: -1, from: 0.03, by: 0.62 } }, { stance: 'flip', instead: undefined, turn: { axis: 'x', rounds: 1, from: 0.08, by: 0.84 } }] } },
+}
+/** How high the top of somebody's head is. */
+const topOf = (o: Entity) => o.pos.y + ((o as any).height ?? 1)
+/** What that does to him, and what is seen and heard of it. From head to head the sound climbs, until he stands again. */
+function treads(b: Body, o: Entity) {
+  const { e } = b, g = e.g; o.hurt(b.n.harm, { from: e, push: 1, kind: 'stomp' }); sound(b, 'bounce', 0.4, 1 + 0.12 * Math.min(b.trod++, 7)); g.fx?.('hit_blunt', _a.set(o.pos.x, topOf(o), o.pos.z), { scale: 0.8 }); g.hitstop?.(b.flows ? 0.03 : 0.05); e.player?.camera.shake(0.15)
+}
+/** By today's numbers he leaps off it from where he is, on the step on which it is under him. */
+export const TODAY: Record<string, HeroMove | null> = {
+  tread: null, stomp: { ...air.stomp as HeroMove, look: { stance: 'tread', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' },
+    begin: (b: Body) => {
+      const { e } = b, o = b.found as Entity; e.pos.y = Math.max(e.pos.y, topOf(o)); treads(b, o); e._fresh(); b.dashes = e.skills.dashes; b.sailed = 0; b.how = 'stomp'; b.leap(b.pad.down('jump') ? 1 : 0.55); b.safe(0.12); b.tell('stomp', o)
     },
     // From one head to the next.
-    step: (b: Body) => { if (b.vel.y < -1 && (b.found = headUnder(b))) return 'stomp'; b.fly(1) },
-    look: { stance: 'tread', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
+    step: (b: Body) => { if (b.vel.y < -1 && (b.found = headUnder(b))) return 'stomp'; b.fly(1) } },
 }

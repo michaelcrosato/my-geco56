@@ -122,7 +122,7 @@ test('the same lap with a controller and with two thumbs', async () => {
 })
 
 test('every trick by controller and by two thumbs, as its station shows it', async () => {
-  const want = { three: 'jump double triple', long: 'slide long', hoop: 'dive belly roll_on', flips: 'crouch backflip fall skid sideflip', spin: 'whirl spin_jump', pound: 'jump pound land_hard pound_jump', heads: 'jump stomp' }
+  const want = { three: 'jump double triple', long: 'slide long', hoop: 'dive belly roll_on', flips: 'crouch backflip fall skid sideflip', spin: 'whirl spin_jump', pound: 'jump pound land_hard pound_jump', heads: 'jump tread stomp tread stomp' }
   for (const by of ['pad', 'touch']) {
     const s = await open(by === 'touch' ? { device: 'phone' } : {}), bad = []; for (const [id, moves] of Object.entries(want)) { const r = await s.eval(HANDS, { by, id, every: 1 }); if (!r.over || !r.moves.join(' ').includes(moves)) bad.push(`${by}, ${id}: ${told(r)}`) } assert.deepEqual(bad, []); await fine(s)
   }

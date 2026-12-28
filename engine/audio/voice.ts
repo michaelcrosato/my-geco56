@@ -39,6 +39,8 @@ export interface CastOptions {
   pace?: number
   /** 0.9 is a deeper person, 1.1 a lighter one. */
   pitch?: number
+  /** The sounds of effort of a hero who is played, as he leaps and lands: false for none. voice: false silences them too. */
+  efforts?: boolean
   /** Texts your code puts together while running, so that they are recorded too: ['Wave {1-9}', '{Red|Blue} wins!']. */
   lines?: string[]
 }

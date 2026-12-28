@@ -78,7 +78,7 @@ export const falls: MoveSet = {
   // ---- walls and kerbs ----
   // Flat against it for a moment, then down on his seat.
   bonk: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.8, say: text`Dive or leap into a wall. [jump] at once kicks you off it.`, cut: { ...THROWN, jump: 0.1 }, then: { land: 'dazed' },
-    begin: (b: Body) => nears(b, true), step: (b) => sticks(b as Body, true, 1.7), look: { face: 'pain', stance: 'bonk', palm: 'flat', feet: 'free', join: 0.15 } },
+    begin: (b: Body) => nears(b, true), step: (b) => sticks(b as Body, true, 1.7), look: { effort: 'uff', face: 'pain', stance: 'bonk', palm: 'flat', feet: 'free', join: 0.15 } },
   slumped: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.8, say: text`Thrown against a wall.`, cut: { ...THROWN, jump: 0.1 }, then: { land: 'dazed' },
     begin: (b: Body) => nears(b, false), step: (b) => sticks(b as Body, false, 0.2), look: { face: 'pain', stance: 'slumped', palm: 'flat', feet: 'free', join: 0.15 } },
   dazed: { of: 'falls', like: 'crouch', on: 'down', tall: 0.5, say: text`Stars round your head. [jump] and you are up again.`, beats: { sit: 0.16, see: 0.7 }, safe: [0, 0.5], cut: { jump: 0.04, roll: 0.04, hit: false, world: false }, then: { time: 'get_up', left: 'fall' },
