@@ -169,3 +169,12 @@ test('every picture of a material lies where its own offset and repeat put it, o
   assert.deepEqual(await s.errors(true), []); assert.ok(seen.every(([r, g, b]) => g > 150 && r < 90 && b < 90), `all of them green: ${seen.join(' | ')}`)
   await s.eval((g) => { g.state.told(); __geco.draw(); __geco.draw() }); const said = (await s.errors(true)).join('\n'); assert.match(said, /mixes with what lies behind it[^]*transparent: true/); assert.match(said, /stencilWrite[^]*renderOrder/); assert.match(said, /dashSize, which is not drawn/); await s.close()
 })
+
+test('a torch switched on in play is no bare bulb until the shaders for it are there, and where a game has a button for one they are there from the start', async () => {
+  const see = async (config) => { const s = await play(`g.plane({ size: 20 }); g.box({ pos: [0, 0.5, 0] }); g.camera.look([0, 3, 6], [0, 0, 0])`, { config, blind: true, live: true, tool: { slow: 60 } }), out = await s.eval(async (g) => {
+    const P = g.render.pipeline, next = () => new Promise((r) => requestAnimationFrame(r)), first = P.gpu.turns.CONES; for (let i = 0; i < 600 && (P.gpu.pending(true).length || i < 30); i++) await next()
+    const l = g.light({ pos: [0, 2, 3], toward: [0, 0, 0], cone: 1.4, power: 1, color: '#ffffff', shadow: true }), seen = []; for (let i = 0; i < 400 && seen.filter((x) => x[0]).length < 20; i++) { await next(); if (l._level === 1 && P.lights.n === 1) seen.push([P.gpu.turns.CONES, P.lights.list[4] / 60]) } return { first, seen } }); assert.deepEqual(await s.errors(), []); await s.close(); return out }
+  const plain = await see(''), before = plain.seen.filter(([on]) => !on), after = plain.seen.filter(([on]) => on); assert.equal(plain.first, false); assert.ok(before.length && after.length, `some pictures without them and some with: ${before.length}, ${after.length}`)
+  for (const [, power] of before) assert.ok(power > 0.05 && power < 0.2, `as much light as the cone holds: ${power}`); for (const [, power] of after) assert.ok(Math.abs(power - 1) < 1e-6, `all of it: ${power}`)
+  const torch = await see(`controls: ['light']`); assert.equal(torch.first, true); assert.ok(torch.seen.length && torch.seen.every(([on, power]) => on && Math.abs(power - 1) < 1e-6), JSON.stringify(torch.seen.slice(0, 5)))
+})
