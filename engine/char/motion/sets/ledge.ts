@@ -103,7 +103,8 @@ function rises(b: Body): string | void {
       const seconds = quick ? Math.max(0.051, 0.23 * b.span) : Math.max(0.068, 0.28 * b.span)
       b.hold('footR', onTop(b, Math.min(0.2, 0.58 * b.r), (short ? 0.5 : 0.88) * b.r), seconds)
     }
-    if (k > 0.4 && !b.holds.footL) b.hold('footL', onTop(b, short ? 0.54 : 0.44, -0.1), (short ? 0.4 : 0.55) * b.span)
+    // It goes a step ahead of the first one, if there is room: he gets up out of a step and not out of a squat.
+    if (k > 0.4 && !b.holds.footL) { const n = b.out, far = short ? 0.54 : 0.62, y = b.around.floor(G.edge.x - n.x * (far + 0.1), b.brim, G.edge.z - n.z * (far + 0.1)), room = !short && y !== undefined && Math.abs(y - b.brim) < 0.07; b.hold('footL', onTop(b, room ? far : short ? far : 0.44, room ? 0 : -0.1), (short ? 0.4 : 0.55) * b.span) }
     if (short && k > 0.8) b.drop('footR')
   }
   if (b.at('stand')) b.drop('hands'); if (k < 1) return
@@ -123,9 +124,9 @@ function lowTop(b: Body): number | undefined {
 }
 
 // ---- down from the edge ----
-/** He stands near an edge that he looks at, over nothing for more than his own height, and there is room to hang under it: its face goes to _a, a place on the edge to _b. */
-export function brink(b: Body): string | undefined {
-  const { pos: p, r, h, pad, around: a } = b, y = pad.push > 0.3 ? Math.atan2(pad.way.x, pad.way.z) : b.yaw, x = Math.sin(y), z = Math.cos(y), k = r + 0.42, floor = a.cast(p.x + x * k, p.y + 0.3, p.z + z * k, 0, -1, 0, h * 1.12 + 0.3, true); if (floor) return 'it is not deep enough before him'
+/** He stands near an edge that he looks at, over nothing for more than his own height, and there is room to hang under it: its face goes to _a, a place on the edge to _b. near: metres from his toes to it. */
+export function brink(b: Body, near = 0.42): string | undefined {
+  const { pos: p, r, h, pad, around: a } = b, y = pad.push > 0.3 ? Math.atan2(pad.way.x, pad.way.z) : b.yaw, x = Math.sin(y), z = Math.cos(y), k = r + near, floor = a.cast(p.x + x * k, p.y + 0.3, p.z + z * k, 0, -1, 0, h * 1.12 + 0.3, true); if (floor) return 'it is not deep enough before him'
   const f = a.cast(p.x + x * k, p.y - 0.12, p.z + z * k, -x, 0, -z, k + 0.1); if (!f || f.timeOfImpact < 1e-3 || Math.abs(f.normal.y) > 0.3) return 'no edge before him'; b.found = a.owner(f); _a.set(f.normal.x, 0, f.normal.z).normalize(); if (_a.x * x + _a.z * z < 0.5) return 'he does not look over the edge'
   _b.set(p.x + x * (k - f.timeOfImpact), p.y, p.z + z * (k - f.timeOfImpact)); for (const s of DEPTHS) if (a.cast(_b.x + _a.x * 0.02, p.y - s, _b.z + _a.z * 0.02, _a.x, 0, _a.z, r * 2)) return 'there is no room under the edge'
 }
@@ -180,8 +181,9 @@ export const ledge: MoveSet = {
   // Whatever he holds on to: the press that lets go starts nothing else.
   let_go: { of: 'go', like: 'fall', say: text`[crouch] lets go of whatever he holds.`, starts: { crouch: 'hold' }, air: 1, when: (b: Body) => b.rail && !b.rail.hang ? 'he stands on a rail' : undefined, look: { clip: 'fall' } },
   // Turns about, goes down over the edge backwards and hangs there.
-  lower: { of: 'ledge', like: 'pull', on: 'hold', say: text`[crouch] at the edge of something high.`, hands: 2, starts: { crouch: 'ground' }, cut: { dash: 0, jump: 0.12, crouch: false }, then: { gone: 'fall' }, beats: { turn: 0.16, down: 0.3 },
-    when: (b: Body) => b.speed > 1.3 * b.walk ? 'too fast for it' : brink(b),
+  lower: { of: 'ledge', like: 'pull', on: 'hold', say: text`[crouch] at the edge of something high.`, hands: 2, starts: { crouch: 'ground', world: 'ground' }, cut: { dash: 0, jump: 0.12, crouch: false }, then: { gone: 'fall' }, beats: { turn: 0.16, down: 0.3 },
+    // Whoever sneaks over a deep edge, or has pressed it a step too early, does not mean to fall down there.
+    when: (b: Body) => { const { pad } = b; return b.speed > 1.3 * b.walk ? 'too fast for it' : pad.waits('crouch') ? brink(b) : b.flows && pad.push > 0.3 && (pad.down('crouch') || pad.since('crouch') < 0.6) ? brink(b, 0.12) : 'he does not crouch' },
     begin: (b: Body) => {
       brink(b); const { e, grasp: G, pos: p } = b; b.climbs = ladderAt(b, _b.x, p.y, _b.z); b.out.copy(_a); rideOn(b, b.found as Entity | undefined); b.from.copy(p); b.brim = p.y; b.to.copy(_b).addScaledVector(_a, farOf(b)); b.to.y = p.y - underOf(b); b.due = 0.46; G.clear(); G.edge.copy(_b); e.vel.set(0, 0, 0); e.yaw = yawOf(-_a.x, -_a.z); e.emit('lower'); e.g.sfx?.('whoosh', { at: e, volume: 0.12 })
       G.hands = b.grip = edgeAt(b, 'hook', b.brim); b.hold('handL', G.hands, 0.2); b.hold('handR', G.hands, 0.16)

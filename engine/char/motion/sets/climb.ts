@@ -121,7 +121,7 @@ function climbsPole(b: Body): string | void {
 const topOf = (r: Bar, x: number): Grip => ({ host: r.e, kind: 'point', palm: 'flat', at: xyz(x, r.long, 0), out: xyz(0, 1, 0) })
 
 /** Bars over his head that his hands meet, if he wants to go along them, not across below them, or holds the jump: how far along them goes to b.mark. */
-const barsOver = (b: Body) => b.again > 0 || !b.steered || b.vel.y > 4 || b.pad.push < 0.3 && !b.pad.down('jump') ? undefined : barAt(b, 'bars', meetsBars)
+const barsOver = (b: Body) => b.again > 0 || !b.steered || !b.flows && b.vel.y > 4 || b.pad.push < 0.3 && !b.pad.down('jump') ? undefined : barAt(b, 'bars', meetsBars)
 /** At the height of the rung here, including sloping bars. Both the
  * anticipation and the catch use the same clearance. */
 function belowBars(b: Body, r: Bar, x: number, y: number, z: number, speed: number) {
@@ -162,14 +162,14 @@ export function barAhead(b: Body) {
   const { pos, vel, m } = b, reach = barReach(b), height = armsOf(b, 0.68), steps = 12
   for (const r of gearOf(b.e.g).bars) {
     if (!r.e.alive) continue
-    // Big helmets have to turn under the first rung on the way up.
-    if (r.kind === 'bars' && b.e._reach < 0.85 && b.e.skills.swing) {
+    // His arms are up when he gets there, and big helmets have to turn under the first rung on the way up.
+    if (r.kind === 'bars' && (b.flows || b.e._reach < 0.85 && b.e.skills.swing)) {
       _a.copy(pos).sub(r.e.pos).applyQuaternion(_q.copy(r.e.quat).invert())
       _b.copy(vel).applyQuaternion(_q)
       if (Math.abs(_a.x) > r.half + 0.15 + Math.abs(_b.x) * 0.25) continue
       let y = _a.y, v = vel.y
       for (let i = 0; i <= 15; i++) {
-        if (v <= 4 && belowBars(b, r, _a.x + i * STEP * _b.x, y, _a.z + i * STEP * _b.z, v)) return true
+        if ((b.flows || v <= 4) && belowBars(b, r, _a.x + i * STEP * _b.x, y, _a.z + i * STEP * _b.z, v)) return true
         v -= m.pull(v, b.held) * STEP; y += v * STEP
       }
       continue
@@ -290,7 +290,11 @@ function leaps(b: Body) {
   if ('hang' in x) { const up = b.along.y; b.leap(1); v.set(b.along.x, v.y + Math.max(0, up), b.along.z); b.lock = 0.3 }
   else if (x.kind === 'rope') { const s = x.swing!, top = run * 1.7, vx = clamp(s.vx * b.mark, -top, top), vz = clamp(s.vz * b.mark, -top, top); b.leap(0.75); v.x = vx + w.x * 2; v.z = vz + w.z * 2; b.lock = 0.45 }
   else if (x.kind === 'bar') { const d = b.along, a = b.mark, s = b.span * Math.max(armOf(b), SWING * b.h) * 1.3, on = clamp(Math.cos(a) * s, -run * 2, run * 2); b.leap(0.5); v.set(d.x * on, clamp(Math.sin(a) * s + 3.4, 1, 13), d.z * on); b.lock = 0.4; e.skills.flips++ }
-  else if (x.kind === 'bars') { const d = _t.set(0, 0, b.credit || 1).applyQuaternion(x.e.quat), s = side ? Math.sign(w.x * d.x + w.z * d.z) || 1 : 1; b.leap(0.6); v.x = d.x * s * run * 0.95; v.z = d.z * s * run * 0.95; b.lock = 0.3 }
+  else if (x.kind === 'bars') {
+    // His head is right below them: he goes on and down, or out to the side, and high only where they end.
+    const d = _t.set(0, 0, 1).applyQuaternion(x.e.quat), on = side ? w.x * d.x + w.z * d.z : b.flows ? Math.sin(b.yaw) * d.x + Math.cos(b.yaw) * d.z : 1, s = Math.sign(on) || 1, past = b.flows && Math.abs(on) < 0.5
+    b.leap(!b.flows || !past && (s < 0 ? b.mark : x.long - b.mark) < 0.3 ? 0.6 : 0.06); if (past) d.set(w.x, 0, w.z).normalize(); else d.multiplyScalar(s); v.x = d.x * run * 0.95; v.z = d.z * run * 0.95; b.lock = 0.3
+  }
   else if (x.kind === 'pole') {
     // The pole is in his way: he swings round it first.
     const top = b.since('pole_top') < STEP / 2, way = side ? _t.set(pad.way.x, 0, pad.way.z) : top ? _t.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)) : _t.copy(o), s = way.x * o.z - way.z * o.x < 0 ? -1 : 1; if (!top && way.dot(o) < 0) { b.pos.x = x.e.pos.x + way.z * s * round(b, x); b.pos.z = x.e.pos.z - way.x * s * round(b, x) } b.leap(top ? 1.2 : 1); const f = run * (top && !side ? 0.35 : 1); v.x = way.x * f; v.z = way.z * f
@@ -361,7 +365,9 @@ export const climb: MoveSet = {
     when: (b: Body) => { b.found = barsOver(b); return b.found ? undefined : 'no bars over his hands' },
     begin: (b: Body) => {
       const { e, m } = b, r = b.bar = b.found as Bar, way = _t.set(0, 0, 1).applyQuaternion(r.e.quat), v = e.vel.dot(way); b.span = clamp(v * 0.6, -2.4, 2.4); b.credit = Math.sign(v) || Math.sign(Math.sin(e.yaw) * way.x + Math.cos(e.yaw) * way.z) || 1; m.lift = 0; holds(b); rideOn(b, r.e); b.grasp.clear(); e.g.sfx?.('clank', { at: e, volume: 0.25 }); const l = Math.hypot(r.long, r.rise)
-      const g: Rungs = { host: r.e, kind: 'line', palm: 'bar', at: xyz(), out: xyz(0, -1, 0), along: xyz(0, r.rise / l, r.long / l), every: r.every * l / r.long, aside: Math.min(b.e._reach < 0.85 ? 0.148 * b.h : 0.2, r.half - 0.1), drop: b.h * (b.e._reach - UNDER), ends: [0, l] }; b.grip = g; b.hold('handL', g, 0.05); b.hold('handR', g, 0.07); placeUnder(b, r); takesHere(b, _a, 25); b.moved = true
+      const g: Rungs = { host: r.e, kind: 'line', palm: 'bar', at: xyz(), out: xyz(0, -1, 0), along: xyz(0, r.rise / l, r.long / l), every: r.every * l / r.long, aside: Math.min(b.e._reach < 0.85 ? 0.148 * b.h : 0.2, r.half - 0.1), drop: b.h * (b.e._reach - UNDER), ends: [0, l] }; b.grip = g
+      // He takes hold on the way up, however fast that goes, and what is left of it he takes with his arms. Just off the ground they have further to go.
+      const up = b.flows ? clamp(e.vel.y / 7) : 0; b.hold('handL', g, 0.05 + 0.07 * up); b.hold('handR', g, 0.07 + 0.07 * up); placeUnder(b, r); takesHere(b, _a, 25 - 9 * up); b.moved = true
     },
     step: goesUnder, end: (b: Body) => { b.again = 0.3; b.credit = 0 }, look: { clip: 'ledge_hang', stance: 'under_bars', palm: 'bar', feet: 'free' } },
   // Round one bar like a pendulum, all the way if he pushes with the swing.
