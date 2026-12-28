@@ -5679,7 +5679,7 @@
     {
      "name": "float",
      "sig": "float(o?: FloatOptions | false): this",
-     "doc": "Lets it ride on the water: buoy.float(). It rises, falls and leans with the waves, and wakes rock it. For what is not loose: buoys, moored boats, lilies, a raft one stands on. Loose things float by themselves. false: no more."
+     "doc": "Rides on the water, as buoys, rafts and moored boats do; what is loose keeps upright. See docs wakes. false: no more."
     },
     {
      "name": "follow",

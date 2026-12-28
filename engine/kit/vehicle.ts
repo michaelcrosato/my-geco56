@@ -502,7 +502,7 @@ export class Vehicle extends Entity {
     let f = vel.dot(F), r = vel.dot(R), n = vel.dot(U)
     // Follow the slope, carrying the speed along; in the air, level out slowly.
     if (on) { tilt(this.quat, this.normal, 1 - Math.exp(-(this.kind === 'boat' ? 5 : 17) * dt)); axes(this.quat); if (U.y < 0.25 && Math.abs(f) < 9) { this.grounded = false; this.loose = 0.4 } }
-    else { vel.y -= grav * dt; N.copy(Y).addScaledVector(F, clamp(-vel.y * 0.012, -0.25, 0.3)).normalize(); tilt(this.quat, N, 1 - Math.exp(-2.4 * dt)); axes(this.quat); f = vel.dot(F); r = vel.dot(R); n = vel.dot(U) }
+    else { vel.y -= (this.kind === 'boat' ? 0.7 : 1) * grav * dt; N.copy(Y).addScaledVector(F, clamp(-vel.y * 0.012, -0.25, 0.3)).normalize(); tilt(this.quat, N, 1 - Math.exp(-2.4 * dt)); axes(this.quat); f = vel.dot(F); r = vel.dot(R); n = vel.dot(U) }
     const boosting = this.boostT > 0, rough = boosting || this.kind === 'boat' ? 1 : lerp(S.speed, 1, T.offroad), hold = lerp(S.grip, 1, T.offroad * 0.4), small = this.shrinkT > 0 ? 0.62 : 1
     // A graze costs little. Whoever lets a wall lead them round a bend is held back like on gravel.
     const top = T.speed * this.pace * this._slow * rough * small * lerp(1, 0.55, smooth(0.25, 0.7, this.led)) * (boosting ? 1 + this.boostP : 1), pull = 1.83 * T.speed * this.pull / T.accel * (boosting ? 2.4 : 1) * lerp(0.55, 1, hold)
@@ -556,8 +556,8 @@ export class Vehicle extends Entity {
     this.corr = 0
     if (this.kind === 'boat') {
       // A hull is carried by the water and goes up and down with it. Slow it sticks to it, fast it skims: a wave throws it up, and nothing but its weight brings it down again.
-      const sea = P.y + d, rise = has && !Number.isNaN(this.sea) ? clamp((sea - this.sea) / dt, -14, 14) : 0, skims = smooth(6, 15, Math.abs(f)), near = has && d > lerp(-0.9, -0.3, skims); this.sea = has ? sea : NaN
-      if (near) { if (!on && n < -4) this.land(-n); n += (on ? grav * 1.9 : grav) * dt; n += clamp(d * lerp(46, 80, skims) + (rise * skims - n) * lerp(6, 12, skims), -grav * lerp(3.9, 1, skims), 130) * dt; this.grounded = true } else this.grounded = has && d > -T.travel - lerp(0.4, 0, skims) && on
+      const sea = P.y + d, rise = has && !Number.isNaN(this.sea) ? clamp((sea - this.sea) / dt, -14, 14) : 0, skims = smooth(6, 15, Math.abs(f)), flies = on && d < -0.1 && n - rise > lerp(12, 1.6, skims), near = has && !flies && d > lerp(-0.9, -0.3, skims); this.sea = has ? sea : NaN
+      if (near) { if (!on && n < -4) this.land(-n); n += (on ? grav * 1.9 : grav) * dt; n += clamp(d * lerp(46, 80, skims) + (rise * skims - n) * lerp(6, 12, skims), -grav * lerp(3.9, 1, skims), 130) * dt; this.grounded = true } else { this.grounded = has && !flies && d > lerp(-0.4, 0, skims) - T.travel && on; if (on && !this.grounded && n > 1.5) n *= 1.35 /* the crest slaps it off */ }
     } else if (ride) {
       // Hovering and floating ride on a soft spring instead of touching.
       if (has && d > -0.9) { if (!on && n < -4) this.land(-n); n += clamp(d * 70 - n * 9 + (on ? grav * 1.9 : grav), -40, 130) * dt; this.grounded = true } else this.grounded = has && d > -T.travel - 0.4 && on

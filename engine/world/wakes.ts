@@ -67,6 +67,12 @@ export class Wakes {
     for (const p of this.who) for (let i = 0; i < 2; i++) { const a = dice.range(-13, 13), b = dice.range(-13, 13), x = p.x + a, z = p.z + b; if (w.height(x, z) === -Infinity) continue; this.waves.push(x, z, dice.range(1.4, 2.6), dice.range(1.4, 2.6), 0, 1, Math.min(0.9, fast * 1.6) * (dice.chance(0.5) ? 1 : -1)); if (dice.chance(0.5)) this.waves.whiten(x, z, dice.range(0.7, 1.6), Math.min(0.8, fast * 2)) }
   }
   private readonly levels = new WeakMap<Water, number>(); private dice = new Rng('wakes')
+  /** A hull half as wide and long as said, sunk so deep, heavy as said. The faster it goes, the shorter it stays over a place, and the harder it has to press to get the water out of its way. */
+  private hull(p: Vector3, vx: number, vz: number, [sin, cos]: [number, number], w: number, l: number, sunk: number, heavy: number, much: number, foam: number) {
+    const { waves } = this, fast = flat(vx, vz), long = Math.max(l, 0.8), wide = Math.max(w, 0.6), white = clamp((fast - 2) / 11) * foam * much
+    waves.push(p.x + vx / 60, p.z + vz / 60, wide * 2.1, long * 1.5, sin, cos, (sunk + heavy * Math.min(5, fast * fast / (37 * long))) * much, sunk * much)
+    if (white > 0) for (let k = 0; k < 3; k++) waves.whiten(p.x - sin * long * 0.9 - vx * DT * k / 3, p.z - cos * long * 0.9 - vz * DT * k / 3, wide * (0.95 + 0.1 * ((waves.turn * 5 + k * 3) % 7) / 7), white)
+  }
   /** What a thing does to the water it lies in. */
   private weigh(e: Entity) {
     const x = e as Entity & { half?: Vector3; mover?: unknown; radius?: number; height?: number; swimming?: boolean; kind?: string; grounded?: boolean; surface?: string; floats?: boolean; lies?: boolean }, kind = e.body?.kind, { pos: p } = e, { waves } = this
@@ -74,22 +80,20 @@ export class Wakes {
     const top = this.g.water.height(p.x, p.z); if (top === -Infinity) return
     let l = this.lies.get(e); if (!l) this.lies.set(e, l = { x: p.x, y: p.y, z: p.z, much: 0 })
     if (boat) {
-      const { half: h } = x, low = p.y - top; if (!h) return; l.much += ((low < 0.6 && low > -h.y * 2 ? 1 : 0) - l.much) * 0.4; if (l.much < 0.05) return
-      const { x: vx, z: vz } = e.vel, [sin, cos] = headOf(e), fast = Math.sqrt(vx * vx + vz * vz), long = Math.max(h.z, 0.8), wide = Math.max(h.x, 0.6), hovers = x.kind === 'hover', sunk = hovers ? 0.06 : keelOf(e)
-      // The faster it goes, the shorter it stays over a place, and the harder it has to press to get the water out of its way.
-      waves.push(p.x + vx / 60, p.z + vz / 60, wide * 2.1, long * 1.5, sin, cos, (sunk + (hovers ? 0.06 : clamp(h.y * 0.35, 0.15, 1.6)) * Math.min(5, fast * fast / (37 * long))) * l.much, sunk * l.much)
-      const white = clamp((fast - 2) / 11) * (hovers ? 0.5 : 0.95) * l.much; if (white > 0) for (let k = 0; k < 3; k++) waves.whiten(p.x - sin * long * 0.9 - vx * DT * k / 3, p.z - cos * long * 0.9 - vz * DT * k / 3, wide * (0.95 + 0.1 * ((waves.turn * 5 + k * 3) % 7) / 7), white); return
+      const { half: h } = x, low = p.y - top; if (!h) return; l.much += ((low < 0.6 && low > -h.y * 2 ? 1 : 0) - l.much) * 0.4; if (l.much < 0.05) return; const hovers = x.kind === 'hover'
+      this.hull(p, e.vel.x, e.vel.z, headOf(e), h.x, h.z, hovers ? 0.06 : keelOf(e), hovers ? 0.06 : clamp(h.y * 0.35, 0.15, 1.6), l.much, hovers ? 0.5 : 0.95); return
     }
     if (walks) {
       const tall = x.height ?? 1.7, deep = top - p.y; if (deep < 0.12 || deep > tall + 0.3) return; const fast = flat(e.vel.x, e.vel.z), r = clamp(x.radius ?? 0.4, 0.3, 3), swims = deep > tall * 0.45
-      const depth = (swims ? 0.05 : 0.03) * r / 0.4 + Math.min(0.3, fast * 0.045) * Math.min(1, r / 0.4); waves.push(p.x, p.z, Math.max(0.85, r * 1.6), Math.max(0.85, r * (swims ? 2.4 : 1.6)), ...headOf(e), depth, depth); if (fast > 0.8) waves.whiten(p.x, p.z, Math.max(0.6, r * 1.3), clamp((fast - 0.6) * 0.15, 0, 0.42)); return
+      const depth = (swims ? 0.05 : 0.03) * r / 0.4 + Math.min(0.3, fast * 0.045) * Math.min(1, r / 0.4); waves.push(p.x, p.z, Math.max(0.85, r * 1.6), Math.max(0.85, r * (swims ? 2.4 : 1.6)), ...headOf(e), depth); if (fast > 0.8) waves.whiten(p.x, p.z, Math.max(0.6, r * 1.3), clamp((fast - 0.6) * 0.15, 0, 0.42)); return
     }
-    // Whatever else lies in the water leaves waves only while something carries it along. How hard it presses when it goes up and down is left out: a thing that rides on its own waves would rock itself higher and higher.
-    if (e._afloat) { const { w, l, deep, vel: v } = e._afloat, d = Math.min(0.5, deep) * clamp((flat(v.x, v.z) - 0.4) / 3); if (d > 0.01) waves.push(p.x, p.z, Math.max(0.9, w * 2), Math.max(0.9, l * 2), ...headOf(e), d, d); return }
+    // What rides on the water like a ship on rails, moved by the game, leaves a wake as well.
+    if (e._afloat) { const { w, l: long, deep, sin, cos, o } = e._afloat, vx = (p.x - l.x) / DT, vz = (p.z - l.z) / DT, fast = flat(vx, vz); l.x = p.x; l.z = p.z; if (!o.drift && fast > 0.5 && fast < 60) this.hull(p, vx, vz, [sin, cos], w / 0.7, long / 0.7, deep, clamp(deep, 0.1, 1.6), 1, 0.95); return }
+    // Whatever waves carry along leaves none itself: it would ride on its own, ever faster and higher. Only what something else moves through the water presses it.
     const s = e.body ? girthOf(e.body) : undefined; if (!s) return; const h = s.half.y, c = _v.copy(s.mid).applyQuaternion(e.quat).add(p), deep = top - (c.y - h)
-    const fast = flat(c.x - l.x, c.z - l.z) / DT, sinks = Math.abs(c.y - l.y) / DT, floats = kind === 'dynamic' && !e.tags.has('sinks'), wet = deep > 0.02 && deep < 2 * h + 0.6; l.x = c.x; l.y = c.y; l.z = c.z; if (kind === 'kinematic' && fast + sinks > 0.03) for (let a = -s.r; a <= s.r; a += Math.max(s.r, 1)) for (const [x, z] of [[c.x + a, c.z], [c.x, c.z + a]]) { const t = waves.tile(Math.floor(x / TILE), Math.floor(z / TILE)); if (t && !this.moved.includes(t)) this.moved.push(t) }
-    l.much += ((wet ? 1 : 0) - l.much) * 0.18; if (l.much < 0.02) return
-    const wide = Math.max(1, s.r * 1.4), k = Math.min(1, s.r * 1.4) ** 2 * l.much, depth = (floats ? Math.min(h, 0.6) * clamp((fast - 0.4) / 3) : Math.min(1.2, 0.3 * h * Math.min(6, fast + sinks))) * k; if (depth > 0.01) waves.push(c.x, c.z, wide, wide, 0, 1, depth, floats ? depth : 0); if (wet && fast > 2.5) waves.whiten(c.x, c.z, Math.max(0.6, s.r), clamp((fast - 2) * 0.1, 0, 0.7))
+    const fast = flat(c.x - l.x, c.z - l.z) / DT, sinks = Math.abs(c.y - l.y) / DT, free = kind === 'dynamic' && !e.tags.has('sinks'), wet = deep > 0.02 && deep < 2 * h + 0.6; l.x = c.x; l.y = c.y; l.z = c.z; if (kind === 'kinematic' && fast + sinks > 0.03) for (let a = -s.r; a <= s.r; a += Math.max(s.r, 1)) for (const [x, z] of [[c.x + a, c.z], [c.x, c.z + a]]) { const t = waves.tile(Math.floor(x / TILE), Math.floor(z / TILE)); if (t && !this.moved.includes(t)) this.moved.push(t) }
+    if (wet && fast > 2.5) waves.whiten(c.x, c.z, Math.max(0.6, s.r), clamp((fast - 2) * 0.1, 0, 0.7)); if (free || !wet) return
+    const wide = Math.max(1, s.r * 1.4), depth = Math.min(1.2, 0.3 * h * Math.min(6, fast + sinks)) * Math.min(1, s.r * 1.4) ** 2; if (depth > 0.01) waves.push(c.x, c.z, wide, wide, 0, 1, depth)
   }
   /** Waves are only near those who play. Where nobody does, wherever something happens. */
   private may = (x: number, z: number) => { const cx = (x + 0.5) * TILE, cz = (z + 0.5) * TILE; return !this.who.length || this.who.some((p) => (p.x - cx) ** 2 + (p.z - cz) ** 2 < RANGE * RANGE) }

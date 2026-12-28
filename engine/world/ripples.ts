@@ -52,7 +52,7 @@ export class Ripples {
     for (const e of g.entities) {
       const f = e._afloat; if (!f || !e.alive || !e.visible) continue; const p = e.drawnAt, d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d > (SPAN / 2) ** 2 || p.y - f.up - g.water.height(p.x, p.z) > 0.12 /* a wave has left it hanging in the air */) continue; near.push([d, e, f.w * 1.08, f.l * 1.08])
     }
-    near.sort((a, b) => a[0] - b[0]).slice(0, HULLS).forEach(([, e, w, l], i) => { const q = e._ob.quaternion, s = 2 * (q.x * q.z + q.w * q.y), c = 1 - 2 * (q.x * q.x + q.y * q.y), k = Math.hypot(s, c) || 1; to[i * 2].set(e.drawnAt.x, e.drawnAt.z, s / k, c / k); to[i * 2 + 1].set(w, l, 0, 1) })
+    near.sort((a, b) => a[0] - b[0]).slice(0, HULLS).forEach(([, e, w, l], i) => { to[i * 2].set(e.drawnAt.x, e.drawnAt.z, e._afloat!.sin, e._afloat!.cos); to[i * 2 + 1].set(w, l, 0, 1) })
   }
   /** Moves the small ripples before an eye on, and has whoever is in the water stir them. */
   private ripple(v: View, i: number, cam: PerspectiveCamera, far: number, dt: number) {
