@@ -17,6 +17,7 @@ import { allMoves, moveNamed, movesToCome, stanceOf, type Act, type End, type He
 import { dashed, PEOPLE, struck, thrown } from './people'
 import './sets'
 import { barAhead } from './sets/climb'
+import { before } from './sets/crates'
 import { CARRIED, CRISP } from './sets/go'
 import { LEAP } from './sets/low'
 import { CROUCH_FIRST, PRESSES } from './wishes'
@@ -76,7 +77,7 @@ export class Runner implements Rules, Maker {
   step() {
     const { b, c } = this, m = b.m, S = c.skills, now = c.g.clock.tick; if (c.parent) { if (S.state) this.to(undefined, true); return }
     if ((c as any)._route && c.alive) { m.grounded = true; m.air = 0; this.clocks(); return }
-    m.strength = c.skills.hands && b.flows ? EASY : 90; if (c._ice && m.grounded) { c.vel.set(0, 0, 0); if (c.rooted > 0) c.rooted -= STEP; return }
+    m.strength = b.work?.past ? 0 : c.skills.hands && b.flows ? EASY : 90; if (c._ice && m.grounded) { c.vel.set(0, 0, 0); if (c.rooted > 0) c.rooted -= STEP; return }
     // Whoever was put somewhere else holds on to nothing there, and may take hold of what is. However deep he fell before, he does not land from it.
     if (Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) { if (b.on === 'hold') this.to(undefined, true); if (b.flows) { b.again = 0; b.fell = Math.min(0, c.vel.y) } }
     this.sort(); const { yaw } = c; b.moved = false; b.locked = c.rooted > 0 || b.flows && !!this.ways.held?.(b); this.wishes(); this.blows(); this.orders()
@@ -96,12 +97,17 @@ export class Runner implements Rules, Maker {
     const i = c.player!.input; if (c.strafe) c.yaw = i.yaw; p.read(i); if (c.crouching !== undefined) c.crouching = c.g.inputs.index.has('crouch') && i.down('crouch')
     b.runs = p.push > 0.55; b.sprints = p.sprint > 0 && p.push > DRIVE.sprint[0] && !c.crouching; if (c.sprinting !== undefined) c.sprinting = b.sprints; ask(b)
   }
-  /** The last steps to a thing he goes by himself, until the stick is pushed. */
+  /** The last steps to a thing he goes by himself, until the stick is pushed, or pushed another way than it was as he pressed. Before his hand is there that has to last a moment: he has only just asked for it. */
   private leads(L: NonNullable<Body['lead']>) {
-    const { b, c } = this; if (L.on) { const p = L.on.place, q = L.was ??= { x: p.x, y: p.y, z: p.z }; L.x += p.x - q.x; L.z += p.z - q.z; copy(q, p) } const x = L.x - c.pos.x, z = L.z - c.pos.z, d = Math.hypot(x, z); if (b.pad.push > 0.15 && b.steered && !(L.sure && b.pad.way.x * x + b.pad.way.z * z > -0.2 * d) || (L.t -= STEP) <= 0 || b.on !== 'ground' || c.rooted > 0) { b.lead = undefined; if (!b.steered) c.wish.set(0, 0, 0); return }
-    if (d < 0.03 || d < b.speed * STEP) {
+    const { b, c } = this, W = b.flows && b.work?.spot ? b.work : undefined; if (L.on) { const p = L.on.place, q = L.was ??= { x: p.x, y: p.y, z: p.z }; L.x += p.x - q.x; L.z += p.z - q.z; copy(q, p) } const x = L.x - c.pos.x, z = L.z - c.pos.z, d = Math.hypot(x, z)
+    const { push, way } = b.pad, other = b.steered && push > 0.15 && !(L.way ? way.x * L.way.x + way.z * L.way.z > 0.7 : L.sure && way.x * x + way.z * z > -0.2 * d); L.other = other ? (L.other ?? 0) + STEP : 0
+    const off = other && (!W || W.over || L.other > PATIENT); if (off || (L.t -= STEP) <= 0 || b.on !== 'ground' || c.rooted > 0) { b.lead = undefined; if (off && W) W.called = true; if (!b.steered) c.wish.set(0, 0, 0); return }
+    // Enough to the side to have it at arm's length: from here his own way will do.
+    if (L.bends && L.way) { const by = x * L.way.z - z * L.way.x; if (by * L.bends < 0.03 || x * L.way.x + z * L.way.z < 0.1) { b.lead = undefined; return } }
+    if (d < 0.03 || d < b.speed * STEP && !(W?.past && b.speed > 0.8)) {
       b.lead = undefined
-      if (!b.work?.onWall) c.yaw = L.yaw
+      if (!b.work?.onWall && !L.way) c.yaw = L.yaw
+      if (L.stops && b.speed < 2.6) c.vel.x = c.vel.z = 0
       if (!b.steered) c.wish.set(0, 0, 0)
       return
     }
@@ -109,10 +115,12 @@ export class Runner implements Rules, Maker {
     // quicker step back, still subject to the same stick and stop checks.
     const v = b.work?.backing
       ? Math.min(4.4, Math.sqrt(32 * d), b.work.backing.retreat)
+      : L.way && !L.stops ? Math.max(b.speed, L.bends ? 0 : 0.75 * c.speed)
+      : W ? Math.min(Math.max(3.2 + 1.8 * clamp(d - 0.4, 0, 1.4), b.speed), (W.onWall ? 0.76 : 0.5) + Math.sqrt((W.onWall ? 15 : 26) * d))
       : Math.min(Math.max(1.9 + 1.4 * clamp(d - 0.6), b.speed), (b.work?.onWall ? 0.76 : 0.4) + Math.sqrt(9 * d))
     const k = pushFor(v, c.speed, c.walkSpeed) / d
     c.wish.set(x * k, 0, z * k)
-    b.pad.aim(); b.runs = true; ask(b)
+    b.pad.aim(); b.runs = true; if (W && v < c.speed) { b.pad.sprint = 0; b.sprints = false } ask(b)
   }
   /** What a blow does to his moves: a light one is only seen, a hard one makes him stagger or knocks him down. */
   private blows() {
@@ -330,10 +338,13 @@ export class Runner implements Rules, Maker {
     if (!own) this.to(o.move === 'roll' ? ROLLS : DASHES, true, true); b.body.stretch = seconds / 0.55; return true
   }
   offers(move: string, at: Entity, o: Use = {}) {
+    // Until his hand is there all presses are one, and after that one more waits until this is done.
+    const W = this.b.work; if (this.b.flows && W?.e === at && this.b.job.name === move && !W.o.long && o.run && 'reach' in (this.b.job.x.m.beats ?? {})) { if (W.over && move !== 'door' && move !== 'lift') W.next = { how: move as Use['how'], ...o }; return true }
     this.sort(); const { b } = this, x = this.find(move); if (!x || this.c.parent || !this.c.skills.tells(move, x.m.of)) return false; b.found = new Work(at, { how: move as Use['how'], ...o }); const no = this.against(x); if (!no) this.begins(x); b.found = undefined; return !no
   }
   get work() { return this.b.work }
   get carries() { return this.b.load }
+  get crate() { const { b } = this; return b.on === 'ground' && b.flows && b.steered && this.c.skills.hands && !b.busy ? before(b) : undefined }
   darts() { this.sort(); const x = this.find('dash')!; if (!this.c.alive || this.against(x)) return false; this.to(x, true); return true }
   thrown(v: Vector3) { thrown(this.b, v) }
   struck(info: Hurt) {
@@ -367,5 +378,6 @@ export class Runner implements Rules, Maker {
 }
 /** Kilograms that somebody with hands runs out of his way; what is heavier he takes hold of and pushes. */ const EASY = 20
 /** Ways of going in which his feet push: they go round however slow he is. */ const LOW: Record<string, true> = { push: true, pull: true, drag: true }; /** And in short steps, so many times as quick. */ const QUICK = 1.45, /** In these his legs go as he goes. */ ON: Record<string, true> = { go: true, crouch: true, burst: true }
+/** Seconds that the stick has to be pushed another way to call him off a thing that his hand is on its way to. */ const PATIENT = 0.18
 /** What he held on to is no more. */ const gone = (b: Body) => { const h = b.grip?.host, e = h && 'matrix' in h ? h.e : h; return !!e && !e.alive }
 const WHERE: Record<Stance, string> = { ground: 'on the ground', air: 'in the air', hold: 'holding on to something', water: 'in the water', down: 'down' }

@@ -88,7 +88,7 @@ export const house: Station[] = [
   station({ id: 'proof', at: [-6.5, -26.5], face: BACK, from: [0.8, 7.2], post: [2.9, 5.5], sign: 'Do not stop', moves: ['jump', 'lever', 'door'], say: 'Over the raft, pull the lever in passing, and through the door before it shuts.', show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, right+run 0.26, use, right+run 1.4, stop 0.5', ready: (g) => Math.abs(g.time % 7 - 1.75) < 0.7, // the raft is in the middle twice in seven seconds, and one of them suits
     build(y) {
       wall(y, [5.1, -7.6], [5.1, -4], [[-5.6, 1.2]]); const d = y.g.door({ at: y.to(5.1, 0, -5.6), rot: LEFT, look: 'wood', auto: false, seconds: 0.3 }); shuts(y, d, 2.2)
-      const e = lever(y, [3.5, 0, -6.6]); use(y, e, 'Pull', 'lever', () => { d.open(); ding(y, e) })
+      const e = lever(y, [3.5, 0, -6.2]); use(y, e, 'Pull', 'lever', () => { d.open(); ding(y, e) })
     } }),
 ]
 

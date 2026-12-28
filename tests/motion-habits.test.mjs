@@ -47,8 +47,8 @@ test('trail: on top of rails and crates, over a rough wall without going into it
 })
 
 /** A small town with a wall round it: houses in rows with lanes between them, crates and posts, and keys for somebody who strolls, runs and jumps about in it as he likes. */
-const town = () => {
-  let n = 7; const dice = () => (n = (n * 16807) % 2147483647) / 2147483647, out = [[0, 30], [0, -30], [30, 0], [-30, 0]].map(([x, z]) => `g.box({ pos: [${x}, 2, ${z}], size: [${x ? 1 : 61}, 4, ${x ? 61 : 1}] });`); for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { if (!i && !j) continue; const w = 3.4 + dice() * 1.8, d = 3.4 + dice() * 1.8; out.push(`g.box({ pos: [${i * 8 + dice()}, 1.6, ${j * 8 + dice()}], size: [${w}, 3.2, ${d}], rot: ${dice() < 0.3 ? dice() * 0.5 : 0}, mat: 'stone_wall' });`); if (dice() < 0.5) out.push(`g.box({ pos: [${i * 8 + 3.6}, 0.5, ${j * 8 + dice() * 4}], size: [1, 1, 1], mat: 'wood_oak' });`); if (dice() < 0.3) out.push(`g.box({ pos: [${i * 8 - 3.7}, 1.2, ${j * 8 - dice() * 4}], size: [0.24, 2.4, 0.24] });`) }
+const town = (seed) => {
+  let n = seed; const dice = () => (n = (n * 16807) % 2147483647) / 2147483647, out = [[0, 30], [0, -30], [30, 0], [-30, 0]].map(([x, z]) => `g.box({ pos: [${x}, 2, ${z}], size: [${x ? 1 : 61}, 4, ${x ? 61 : 1}] });`); for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { if (!i && !j) continue; const w = 3.4 + dice() * 1.8, d = 3.4 + dice() * 1.8; out.push(`g.box({ pos: [${i * 8 + dice()}, 1.6, ${j * 8 + dice()}], size: [${w}, 3.2, ${d}], rot: ${dice() < 0.3 ? dice() * 0.5 : 0}, mat: 'stone_wall' });`); if (dice() < 0.5) out.push(`g.box({ pos: [${i * 8 + 3.6}, 0.5, ${j * 8 + dice() * 4}], size: [1, 1, 1], mat: 'wood_oak' });`); if (dice() < 0.3) out.push(`g.box({ pos: [${i * 8 - 3.7}, 1.2, ${j * 8 - dice() * 4}], size: [0.24, 2.4, 0.24] });`) }
   const keys = []; let way = 0; for (let i = 0; i < 90; i++) { way += (dice() - 0.5) * 150; if (Math.abs(way) > 180) way -= Math.sign(way) * 360; keys.push(`turn ${way.toFixed(0)}`, `${['walk', 'run', 'run', 'sprint'][Math.floor(dice() * 4)]} ${(0.4 + dice() * 1.8).toFixed(1)}`); if (dice() < 0.2) keys.push('jump 0.2'); if (dice() < 0.12) keys.push(`stop ${(0.3 + dice()).toFixed(1)}`) } return [out.join('\n'), keys.join(', ')]
 }
 test('hands go with what they lie on: a wall that comes and goes, a wall on a train, and palms on one that pushes back', async () => {
@@ -68,9 +68,16 @@ test('it is heard: one brushing that lasts as long as the hand lies there, of wh
 })
 
 test('false starts: whoever strolls about among houses and crates for two minutes, and changes his course forty times in each, does not wave his hands about', async () => {
-  const [code, keys] = town(), s = await lawn(code), { log } = await watch(s, keys, { fps: 30 }), minutes = (log.at(-1).t - log[0].t) / 60, say = [], short = []
-  for (const n of ['trailL', 'trailR', 'palms']) { const l = []; let from = -1; log.forEach((x, i) => { const on = x.on.includes(n); if (on && from < 0) from = i; if ((!on || i === log.length - 1) && from >= 0) { l.push((i - from) / 30); from = -1 } }); short.push(...l.filter((x) => x < (n === 'palms' ? 0.15 : 0.5))); say.push([n, l.length / minutes, l.length ? l.reduce((a, b) => a + b) / l.length : 0]) }
-  const words = say.map(([n, often, long]) => `${n} ${often.toFixed(1)} times a minute, ${long.toFixed(1)} s each`).join('; '); console.log(`${minutes.toFixed(1)} minutes: ${words}; ${short.length} that hardly began`); assert.ok(say.every(([, often, long]) => often < 12 && long > 0.5), words); assert.ok(short.length / minutes < 4, `${short.length} that hardly began`); assert.deepEqual(s.errors(), []); await s.close()
+  // Three towns: in a single one a chance course decides.
+  const all = {}, short = []; let minutes = 0
+  for (const seed of [7, 1234, 777]) {
+    const [code, keys] = town(seed), s = await lawn(code), { log } = await watch(s, keys, { fps: 30 }); minutes += (log.at(-1).t - log[0].t) / 60
+    for (const n of ['trailL', 'trailR', 'palms']) { const l = all[n] ??= []; let from = -1; log.forEach((x, i) => { const on = x.on.includes(n); if (on && from < 0) from = i; if ((!on || i === log.length - 1) && from >= 0) { const long = (i - from) / 30; l.push(long); if (long < (n === 'palms' ? 0.15 : 0.5)) short.push(long); from = -1 } }) }
+    assert.deepEqual(s.errors(), []); await s.close()
+  }
+  const say = Object.entries(all).map(([n, l]) => [n, l.length / minutes, l.length ? l.reduce((a, b) => a + b) / l.length : 0]), words = say.map(([n, often, long]) => `${n} ${often.toFixed(1)} times a minute, ${long.toFixed(1)} s each`).join('; '); console.log(`${minutes.toFixed(1)} minutes: ${words}; ${short.length} that hardly began`)
+  // Whoever turns round along a wall brakes there and goes, where he slid on along it before: so a hand leaves it a little sooner.
+  assert.ok(say.every(([, often, long]) => often < 12 && long > 0.5), words); assert.ok(short.length / minutes < 4.8, `${short.length} that hardly began in ${minutes.toFixed(1)} minutes`)
 })
 
 test('the same bits: with his habits and without them, at 30, 60 and 144 pictures a second and without a picture he does the same, and nobody hears of them', async () => {

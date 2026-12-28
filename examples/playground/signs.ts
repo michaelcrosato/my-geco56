@@ -1,6 +1,6 @@
 // The signs: a board with a name at each station, and within six metres what one can do there, in the words of the moves themselves and
 // with the keys of the device in use. Whoever presses use there is shown it by a double. Also the bells, and the name of a move as it happens.
-import { THREE, type Character, type Game, type Prop } from 'geco'
+import { THREE, type Character, type Entity, type Game, type Prop } from 'geco'
 import { habitNamed, HABITS, type Habit } from 'geco/char/motion/habits'
 import { moveNamed } from 'geco/char/motion/move'
 import 'geco/char/motion/sets/index'
@@ -32,7 +32,10 @@ export function signs(g: Game, place: Place, mason: Mason, letters: Letters) {
     mason.block('oak', [x, y + 0.62, z], [0.11, 1.24, 0.11], { turn: a }).block('oak', [bx, top, bz], [WIDE + 0.1, TALL + 0.1, 0.06], { turn: a, tip: 0.2 })
     // Its face looks at whoever comes, leaning back a little.
     letters.board(s.sign, WIDE, TALL, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.2, a, 0, 'YXZ')).setPosition(bx, top, bz).multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.036)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)))
-    g.use(g.add(new THREE.Object3D(), { pos: [x, y, z], name: s.sign, tag: 'sign' }), { label: 'Show me', how: false, r: 3, run: (e) => { if (e === g.player.entity) void double(g, place.start(s.id), showing(g, s)) } })
+    // For whoever stands before it and looks at it, or stands where the station begins, with empty hands. Whatever else is there to be used goes first.
+    const from = place.start(s.id), calm = (e: Body) => e.pacing < 1 && !e.skills?.by?.carries, show = { label: 'Show me', how: false as const, run: (e: Entity) => { if (e === g.player.entity) void double(g, from, showing(g, s)) } }
+    g.use(g.add(new THREE.Object3D(), { pos: [x, y, z], name: s.sign, tag: 'sign' }), { ...show, r: 2.4, prefer: -2, when: (e: Body) => calm(e) && e.forward.dot(e.dirTo([x, z])) > 0.6 })
+    g.use(g.add(new THREE.Object3D(), { pos: from.pos, name: s.sign }), { ...show, r: 0.7, prefer: 3, when: calm })
   })
   const gold = g.model((m) => { m.paint('gold'); m.lathe([[0.02, 0.3], [0.1, 0.29], [0.13, 0.2], [0.16, 0.06], [0.23, 0], [0.21, 0], [0.13, 0.08]]).at(0, -0.34); m.ball(0.05).at(0, -0.35); m.cylinder(0.015, 0.1).at(0, -0.02) }, { shape: 'none' }) // it hangs from where it is put
   for (const s of all) if (s.bell) bell(g, mason, gold, [s.at[0] + s.bell[0], s.bell[1], s.at[1] + s.bell[2]], s.face)

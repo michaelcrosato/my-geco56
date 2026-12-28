@@ -100,8 +100,8 @@ test('false starts: ten minutes among houses, crates and fences, and the world b
     for (let i = 0; i < 8; i++) box(-14 + i * 4, 0, 14, 3.6, 1, 0.12); g.ramp({ pos: [-13, 0.75, 0], size: [3, 1.5, 4] }); for (let i = 0; i < 3; i++) g.box({ pos: [6 + i, 0.4, -2], size: 0.7, body: 'dynamic', mass: 12 }); g.water({ level: 0.25, kind: 'lake', area: { at: [0, -15], size: [40, 5] }, dig: false, plants: false })`, begun = [], MINE = ['squeeze', 'sidle', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'bonk', 'slumped', 'knockdown', 'stagger', 'startle', 'dive_in', 'swim', 'climb_out']
   for (let seed = 1; seed <= 5; seed++) {
     const s = await lawn(TOWN, 'skills: true', { seed }), r = await ask(s, `${RANDOM}
-      const P = player(arg.seed, arg.wild ? ['jump', 'crouch', 'roll', 'sprint'] : ['sprint']), out = []; let was = ''; for (let i = 0; i < 7200; i++) {
-        const k = P.next(i); if (k) g.player.input.set(k); const hard = b.hard; await T(1); const n = name(); if (n !== was) { if (arg.mine.includes(n)) out.push({ n, was, hard: b.hard || hard, t: g.time, at: h.pos.toArray().map((v) => +v.toFixed(2)), ...n === 'squeeze' && { gap: b.span, into: b.along.x * P.dir.x + b.along.z * P.dir.z } }); was = n }
+      const P = player(arg.seed, arg.wild ? ['jump', 'crouch', 'roll', 'sprint'] : ['sprint']), out = []; let was = '', before = ''; h.on('move', (_n, from) => { before = from /* a dive right before a wall is over on the step on which it began */ }); for (let i = 0; i < 7200; i++) {
+        const k = P.next(i); if (k) g.player.input.set(k); const hard = b.hard; await T(1); const n = name(); if (n !== was) { if (arg.mine.includes(n)) out.push({ n, was: before, hard: b.hard || hard, t: g.time, at: h.pos.toArray().map((v) => +v.toFixed(2)), ...n === 'squeeze' && { gap: b.span, into: b.along.x * P.dir.x + b.along.z * P.dir.z } }); was = n }
         if (Math.abs(h.pos.x) > 18 || Math.abs(h.pos.z) > 18) { h.pos.set(0, 0.05, 4); h.vel.set(0, 0, 0); h._snap() }
       } return out`, { seed, wild: seed % 2 === 0, mine: MINE }); for (const x of r) begun.push({ seed, ...x }); await clean(s)
   }
