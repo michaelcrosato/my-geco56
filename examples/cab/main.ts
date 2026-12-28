@@ -49,7 +49,7 @@ game({
     const cab = g.vehicle('car', { body: 'real_sedan', color: '#f2b01e', pos: [a.x - 4, a.z + 0.4], rot: Math.PI / 2, breaks: true, lights: true, name: 'Cab' }), hero = g.character('casual_m_3', { control: true, pos: [a.x, a.z + 7], hp: 100, name: 'You' }); cab.enter(hero); s.hero = hero
     const car = () => hero.parent as Vehicle | undefined, stands = (at: Entity | number[], r: number) => { const v = car(); return !!v && v.dist(at as Entity) < r && Math.abs(v.speed) < 1.2 }, ease = [1.4, 1, 0.8][['Easy', 'Normal', 'Hard'].indexOf(g.option('difficulty'))] ?? 1
     g.on('theft', () => { s.stolen++ }); g.update(() => { const v = car(); if (v && v.damage >= 1 && v.tune.speed > 6) { v.tune.speed = 6; g.hud.hint('This one is *finished*. Take another', { seconds: 5 }) } g.music.mood(law.level() ? 1 : 0.35) })
-    g.hud.count('money', { value: () => s.money, icon: 'coin', format: (n) => `$${n}` }); g.hud.bar('car', { value: () => 1 - (car()?.damage ?? 0), icon: 'car', label: 'Car' }); g.hud.minimap({ range: 75, icons: { police: '#5aa0ff', fare: { color: '#ffc21a', edge: true } } })
+    g.hud.count('money', { value: () => s.money, icon: 'coin', format: (n) => `$${n}` }); let last = cab; g.hud.bar('car', { value: () => 1 - (last = car() ?? last).damage, icon: 'car', label: 'Car' }); g.hud.minimap({ range: 75, icons: { police: '#5aa0ff', fare: { color: '#ffc21a', edge: true } } })
 
     /** One fare from the first wave to the last word. */
     const run = async (m: Mission, f: Fare) => {
