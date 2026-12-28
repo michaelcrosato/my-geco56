@@ -381,7 +381,7 @@ export class Pipeline {
     let there = false; const wait = Promise.race([Promise.all(first), new Promise((r) => setTimeout(r, most))]).then(() => { there = true }), { shapes } = this.gpu; while (!there && shapes.thinking) { shapes.think(8); await new Promise((r) => setTimeout(r, 4)) /* there is time for simpler shapes now, and the loading screen still moves */ } await wait; mark('first shaders'); this.besides = () => this.others(scene, view)
   }
   private besides?: () => void
-  /** @internal The first picture is on its way to the card: now the browser may read what is asked for besides. It reads one shader after the other, and all of them would only be in the way before. */ shown() { const f = this.besides; this.besides = undefined; f?.() }
+  /** @internal The first picture is on its way to the card: now the browser may read what is asked for besides. It reads one shader after the other, and all of them would only be in the way before. */ shown() { const f = this.besides; this.besides = undefined; this.gpu.serve(); f?.() }
   private behind: (() => void)[] | null = []
   /** @internal Asks for shaders that no first picture needs, behind those that it does need. */ later(ask: () => void) { if (this.behind && !this.gpu.patient) this.behind.push(ask); else ask() }
   /** @internal From now on nothing waits behind the first picture. */ release() { const b = this.behind; this.behind = null; if (b) for (const f of b) f() }

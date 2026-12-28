@@ -231,14 +231,15 @@ export class Gpu {
   /** How many of them at once, and when the next one may begin; how far apart pictures usually are, and when the last one began. */ private hands = HANDS; private rest = 0; private usual = 16; private last = -Infinity; /** Did one come since then? */ private came = false
   /** Two texts at a time: a picture waits behind them. In play it is one, and then twice the time it took belongs to the pictures alone; shaders whose text has been read come meanwhile. */
   private go(most = this.hands) {
-    const now = performance.now(); if (now < this.rest) return
+    const now = performance.now(); if (this.held || now < this.rest) return
     while (most > 0 && this.busy < this.hands && this.reading < 2 && this.line.length) {
       const i = this.gentle && !this.hurry && (this.reading || now < this.quiet) ? this.line.findIndex((x) => !x.of!.unread) : 0; if (i < 0) return
       const s = this.line.splice(i, 1)[0].start; if (s) { s(); most-- }
     }
   }
   /** No other text is read until then. */ private quiet = 0
-  /** @internal Until now it was not shaders that kept pictures waiting: a scene was built, or its first picture drawn. again: another scene. */ anew(again = false) { this.last = -Infinity; if (again) { this.hands = HANDS; this.rest = 0 } }
+  /** @internal Until now it was not shaders that kept pictures waiting: a scene was built, or its first picture drawn. again: another scene, and nothing in the line gets in the way of what its first picture needs: see serve(). */ anew(again = false) { this.last = -Infinity; if (again) { this.hands = HANDS; this.rest = 0; this.held = true } }
+  private held = false; /** @internal The first picture of a scene is on its way to the card: the line goes on. */ serve() { if (this.held) { this.held = false; this.go() } }
   /** Some browsers translate shaders in the way of the picture, as Firefox does, and the game would stand still for as long as there are any left. Where that is felt they come one by one, with pauses in which it runs evenly. */
   private pace() {
     const now = performance.now(), gap = now - this.last, worked = this.came || this.busy > 0; this.last = now; this.came = false; if (this.patient || gap > 4000) return

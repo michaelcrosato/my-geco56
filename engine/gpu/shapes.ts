@@ -93,7 +93,7 @@ export class Shapes {
   /** 0, 1, 2, 3 …: a number per copy that is the same for all copies of a thing, taken with a stride of nothing. */ private count?: GPUBuffer; private counted = 0
   constructor(public device: GPUDevice, private later: (x: { destroy(): void }) => void, private here: (b: GPUBuffer) => GPUBuffer, /** Does somebody play just now? */ private live: () => boolean) {}
   /** Begins anew on another device: every geometry is sent when it is next drawn. */
-  start(device: GPUDevice) { this.device = device; this.held = new WeakMap(); this.owns = new WeakMap(); this.count = undefined; this.counted = this.kept = 0; this.wanted.clear(); this.away.clear(); this.task = undefined; this.loose.clear(); this.owing.clear(); this.coming.clear() }
+  start(device: GPUDevice) { this.device = device; this.held = new WeakMap(); this.owns = new WeakMap(); this.count = undefined; this.counted = this.kept = 0; this.wanted.clear(); this.away.clear(); this.task = undefined; this.loose.clear(); this.owing.clear(); this.coming.clear(); this.turn++ /* whoever remembers simpler versions means buffers of the old one */ }
   private buffer(size: number, usage: number, label: string) { return this.device.createBuffer({ label, size: Math.max(16, Math.ceil(size / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }) }
   private put(b: GPUBuffer, at: number, d: ArrayBufferView, from = 0, n = d.byteLength) {
     const whole = Math.floor(n / 4) * 4; if (whole) this.device.queue.writeBuffer(b, at, d.buffer as ArrayBuffer, d.byteOffset + from, whole)
@@ -148,7 +148,7 @@ export class Shapes {
   }
   /** What changes is put together here. */ private sheet = new ArrayBuffer(0)
   private build(g: BufferGeometry, old?: Kept): Kept {
-    if (old) this.free(old); else { this.kept++; const gone = () => { g.removeEventListener('dispose', gone); const k = this.held.get(g); if (k) { this.kept--; this.free(k); if (k.index) this.later(k.index); if (k.thin) this.later(k.thin); for (const x of [k.lines, k.line, k.ring]) if (x) this.later(x.buffer); this.wanted.delete(g); if (this.task?.g === g) this.task = undefined; this.held.delete(g) } }; g.addEventListener('dispose', gone) }
+    if (old) this.free(old); else { this.kept++; const gone = () => { g.removeEventListener('dispose', gone); const k = this.held.get(g); if (k) { this.kept--; if (k.rungs) this.turn++; this.free(k); if (k.index) this.later(k.index); if (k.thin) this.later(k.thin); for (const x of [k.lines, k.line, k.ring]) if (x) this.later(x.buffer); this.wanted.delete(g); if (this.task?.g === g) this.task = undefined; this.held.delete(g) } }; g.addEventListener('dispose', gone) }
     const k: Kept = { streams: [], indexFormat: 'uint16', count: 0, stamp: stamp(), frame: this.frame, watch: [], ix: undefined, ixVersion: -1, index: old?.index, lines: undefined, thinFormat: 'uint16', wishes: new Map(), quiet: old ? this.frame : -1e9, used: 0 }; if (old) for (const x of [old.lines, old.line, old.ring]) if (x) this.later(x.buffer); this.held.set(g, k)
     const n = many(g), still: [string, Any][] = [], before = (name: string) => old?.watch.find((w) => w.name === name)
     for (const [name, a] of Object.entries(g.attributes) as [string, any][]) {
