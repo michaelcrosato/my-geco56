@@ -56,6 +56,13 @@ test('flatten, clear, path and heights of your own change the world and its coll
   assert.deepEqual((await t.eval((g) => g.state.h)).map((v) => Math.round(v * 100) / 100), [2, -2]); assert.deepEqual(await t.errors(), []); await t.close()
 })
 
+test('the ground sounds like what one sees: shingle round a pool and as high as the sea reaches; a lawn that lies as low, far from any water, is a lawn', async () => {
+  const land = (height, water) => `const w = g.state.w = g.world({ biome: 'meadow', size: 120, water: false, landmarks: false, paths: false, trees: 0, details: 0, height: ${height} }); g.water(${water})`
+  const s = await play(land('() => 0', '{ level: -0.2, area: { at: [30, 0], r: 8 } }')), r = await s.eval((g) => { const on = (i, d) => g.surfaceAt(30 + Math.cos(i * 0.2618) * d, Math.sin(i * 0.2618) * d), all = [...Array(24).keys()], edge = (i) => { let d = 4; while (on(i, d) === 'water') d += 0.1; return on(i, d + 0.1) }; return { shore: all.filter((i) => edge(i) !== 'grass').length, lawn: all.filter((i) => on(i, 14) === 'grass').length, far: g.surfaceAt(-20, 10), in: g.surfaceAt(30, 0) } })
+  assert.ok(r.shore >= 18, `${r.shore} of 24 places at the edge are shore`); assert.deepEqual([r.lawn, r.far, r.in], [24, 'grass', 'water']); assert.deepEqual(await s.errors(), []); await s.close()
+  const t = await play(land('(x: number) => x * 0.05', '{ level: 0 }')), up = await t.eval((g) => [-20, 4, 8, 30, 50].map((x) => g.surfaceAt(x, 0))); assert.equal(up[0], 'water'); assert.ok(up[1] === up[2] && up[1] !== 'grass', `${up}`); assert.deepEqual(up.slice(3), ['grass', 'grass']); await t.close()
+})
+
 test('whoever is given no place stands on the ground, whatever was made first, and who falls under the land is named', async () => {
   const LAND = `g.world({ biome: 'meadow', seed: 3, water: false, landmarks: false, trees: 0, details: 0, grass: 0, height: () => 9 });`, off = (s) => s.eval((g) => Object.fromEntries(Object.entries(g.state.l).map(([k, e]) => [k, e.pos.y - g.land.height(e.pos.x, e.pos.z)])))
   const [after, before, under, sea] = await Promise.all([
