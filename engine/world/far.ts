@@ -1,6 +1,7 @@
 // Trees far away as one flat picture each: every shape is photographed from eight sides, from the ground and from above, colours and slopes apart, so that the picture takes the light, haze and snow of the moment
 // like the tree itself. That is done behind the first picture of a scene, one kind at a time: until then the tree stands there as it is.
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshLambertMaterial, NoBlending, OrthographicCamera, Scene, Vector3, Vector4, type Material } from 'three'
+import { listOf, orderOf } from '../core/corners'
 import type { Game } from '../game'
 import type { Sheet } from '../gpu/pictures'
 import { hook, Shader } from '../gpu/shader'
@@ -10,13 +11,13 @@ const SIDES = 8, /** From so high it is seen, as an angle: from the ground, and 
 /** A crown keeps the light from itself. The room it takes up is cut into cells: how many leaves lie in each, and what they leave of the light that comes from above, from straight up and from five sides. openTo() below reads them again, by the same numbers. */
 const CELLS = [12, 14, 12], ABOVE = [[0, 1, 0], ...Array.from({ length: 5 }, (_, i) => [Math.sin(i * 1.2566) * 0.7, 0.7, Math.cos(i * 1.2566) * 0.7])]
 function lightIn(parts: CrowdPart[], R: number, high: number) {
-  const [a, b, c] = CELLS, cell = new Vector3(2 * R / a, high / b, 2 * R / c), full = new Float32Array(a * b * c), open = Array.from({ length: full.length / 4 }, () => new Vector4()), P = [0, 1, 2].map(() => new Vector3()), in_ = (x: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor(x)))
-  for (const { geo: { attributes: { position }, index } } of parts) for (let i = 0, n = index?.count ?? position.count; i + 2 < n; i += 3) {
-    P.forEach((v, k) => v.fromBufferAttribute(position as BufferAttribute, index ? index.getX(i + k) : i + k)); const [p, q, r] = P, x = in_((p.x + q.x + r.x) / 3 / cell.x + a / 2, a), y = in_((p.y + q.y + r.y) / 3 / cell.y, b), z = in_((p.z + q.z + r.z) / 3 / cell.z + c / 2, c)
-    full[x + a * (y + b * z)] += q.sub(p).cross(r.sub(p)).length() * 0.15 // half of each triangle is leaf, and turned any way it stops half as much light
+  const [a, b, c] = CELLS, cell = new Vector3(2 * R / a, high / b, 2 * R / c), full = new Float32Array(a * b * c), open = Array.from({ length: full.length / 4 }, () => new Vector4()), in_ = (x: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor(x)))
+  for (const { geo } of parts) for (let i = 0, P = listOf(geo.attributes.position, 3), I = orderOf(geo); i + 2 < I.length; i += 3) {
+    const p = I[i] * 3, q = I[i + 1] * 3, r = I[i + 2] * 3, px = P[p], py = P[p + 1], pz = P[p + 2], qx = P[q], qy = P[q + 1], qz = P[q + 2], rx = P[r], ry = P[r + 1], rz = P[r + 2], x = in_((px + qx + rx) / 3 / cell.x + a / 2, a), y = in_((py + qy + ry) / 3 / cell.y, b), z = in_((pz + qz + rz) / 3 / cell.z + c / 2, c)
+    const ux = qx - px, uy = qy - py, uz = qz - pz, vx = rx - px, vy = ry - py, vz = rz - pz, nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; full[x + a * (y + b * z)] += Math.sqrt(nx * nx + ny * ny + nz * nz) * 0.15 // half of each triangle is leaf, and turned any way it stops half as much light
   }
-  const step = Math.min(cell.x, cell.y, cell.z), much = step / (cell.x * cell.y * cell.z); for (let z = 0, j = 0; z < c; z++) for (let y = 0; y < b; y++) for (let x = 0; x < a; x++, j++) {
-    let sum = 0; for (const [u, v, w] of ABOVE) { let t = 0; for (let k = 1; ; k++) { const X = Math.floor(x + 0.5 + u * k * step / cell.x), Y = Math.floor(y + 0.5 + v * k * step / cell.y), Z = Math.floor(z + 0.5 + w * k * step / cell.z); if (X < 0 || X >= a || Y >= b || Z < 0 || Z >= c) break; t += full[X + a * (Y + b * Z)] } sum += Math.exp(-t * much) } open[j >> 2].setComponent(j & 3, sum / ABOVE.length)
+  const step = Math.min(cell.x, cell.y, cell.z), much = step / (cell.x * cell.y * cell.z), ways = ABOVE.map(([u, v, w]) => Array.from({ length: Math.ceil(b * cell.y / step / 0.7) + 1 /* by then it is above */ }, (_, k) => [u * ++k * step / cell.x, v * k * step / cell.y, w * k * step / cell.z]).flat()); for (let z = 0, j = 0; z < c; z++) for (let y = 0; y < b; y++) for (let x = 0; x < a; x++, j++) {
+    let sum = 0; for (const go of ways) { let t = 0; for (let k = 0; ; k += 3) { const X = Math.floor(x + 0.5 + go[k]), Y = Math.floor(y + 0.5 + go[k + 1]), Z = Math.floor(z + 0.5 + go[k + 2]); if (X < 0 || X >= a || !(Y < b) || Z < 0 || Z >= c) break; t += full[X + a * (Y + b * Z)] } sum += Math.exp(-t * much) } open[j >> 2].setComponent(j & 3, sum / ABOVE.length)
   } return { open: { value: open }, cell: { value: cell } }
 }
 /** Takes both pictures at once: colours, and behind the slopes how much light gets there. Where nothing is they stay black and empty: so their smaller copies mix only what is there, and dividing by the last number of the colours gives it. grown: it has the leaves of flora.ts. */
@@ -69,7 +70,7 @@ const known = new Map<string, Flat>()
 /** The part a crowd draws for the farthest copies of a tree. leaves: the pictures on it, if it grew in flora.ts. */
 export function flatPicture(g: Game, name: string, parts: CrowdPart[], leaves?: unknown): CrowdPart {
   const had = known.get(name); if (had) return { ...had.part, geo: had.part.geo.clone() }
-  let R = 0.5, hi = 1; for (const p of parts) { const a = p.geo.attributes.position; for (let i = 0; i < a.count; i++) { R = Math.max(R, Math.hypot(a.getX(i), a.getZ(i))); hi = Math.max(hi, a.getY(i)) } }
+  let R = 0.5, hi = 1; for (const p of parts) { const a = listOf(p.geo.attributes.position, 3); for (let i = 0; i < a.length; i += 3) { R = Math.max(R, Math.hypot(a[i], a[i + 2])); hi = Math.max(hi, a[i + 1]) } }
   // The same frame for all of them: as high as the tree looks from above, where its width counts as well.
   const { pipeline, gpu, quality } = g.render, half = hi / 2, H = Math.max(half, half * Math.cos(LIFT) + R * Math.sin(LIFT)), h = high(quality, !!leaves), w = Math.max(16, Math.min(h * 1.5, Math.round(h * R / H / 16) * 16)), mips = Math.floor(Math.log2(Math.max(w, h))) + 1
   const sheets = ['far tree', 'slopes of a far tree'].map((label) => gpu.pictures.sheet(label, w, h, 'rgba8unorm', { mips, layers: SIDES * 2 }))

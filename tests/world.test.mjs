@@ -144,3 +144,19 @@ test('what stands far away can be chosen, so that a low sun is seen over snow', 
   const peaks = await high(''), plain = await high(`edge: 'none', horizon: 'plain'`); assert.ok(peaks > 8, `peaks reach ${peaks.toFixed(1)} degrees up`); assert.ok(plain < 3.5, `a plain ${plain.toFixed(1)}`)
   const s = await play(`g.world({ horizon: 'peeks' })`); assert.match((await s.errors(true)).join(), /peeks[\s\S]*peaks/); await s.close()
 })
+
+/** All shapes of a scene by their names, the heights of its land and the light of its rooms, each as a number. */
+const SHAPES = (g) => {
+  const sum = (a) => { const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let h = 7; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619); return h >>> 0 }, out = {}, { l } = g.state
+  g.scene.traverse((o) => { const q = o.geometry; if (!o.isMesh || !q?.attributes.position || !/^(horizon|crowd:)/.test(o.name)) return; (out[`${o.name} ${q.attributes.position.count}`] ??= []).push(Object.entries(q.attributes).map(([n, a]) => n + sum(a.array ?? a.data.array)).join() + (q.index ? sum(q.index.array) : '')) })
+  for (const k in out) out[k].sort(); if (g.terrainHeight) out.heights = sum(Float64Array.from({ length: 1600 }, (_, i) => g.terrainHeight((i % 40 - 20) * 4, (Math.floor(i / 40) - 20) * 4))); if (l) Object.assign(out, { day: sum(l.light.day), dark: sum(l.light.dark), grid: sum(l.light.grid) }); return out
+}
+test('a scene that starts again has the land, the horizon, the plants and the light that it had the first time, whatever was built meanwhile; and a scene that differs has its own', async () => {
+  const s = await play(`import { game } from 'geco'
+game({ title: 'Again', play(g, p: any) { g.world({ biome: 'meadow', size: 70, seed: p?.seed ?? 4, ...(p?.toy ? { style: 'toy', landmarks: ['shroom_ring'] } : {}), ...(p?.flat ? { flat: [{ at: [10, 10], r: 9 }] } : {}) } as any) },
+  scenes: { cellar(g, p: any) { g.state.l = g.level(['########', '#..o...#', '#..#.o.#', '########'], { style: 'asylum', seed: p?.seed ?? 3, wear: 0.6 }) } } })`), at = async (name, p) => { await s.eval((g, [name, p]) => void g.go(name, p, { fade: 0 }), [name, p]); await s.run(0.5); return s.eval(SHAPES) }
+  const land = await at('play'), cellar = await at('cellar'); assert.ok(land.heights && Object.keys(land).length > 15 && cellar.day && cellar.dark, JSON.stringify([land, cellar]))
+  const flat = await at('play', { flat: true }), other = await at('play', { seed: 5 }); assert.notEqual(flat.heights, land.heights); assert.notEqual(other.heights, land.heights); assert.notEqual((await at('cellar', { seed: 4 })).day, cellar.day)
+  assert.deepEqual(await at('play'), land); assert.deepEqual(await at('cellar'), cellar); assert.deepEqual(await at('play', { flat: true }), flat)
+  const sight = async () => { await at('play', { toy: true }); return s.eval((g) => { const out = []; g.scene.traverse((o) => { const a = o.isMesh && o.geometry?.attributes; if (a?.position && !/^(horizon|crowd:)/.test(o.name)) out.push(Object.entries(a).map(([n, x]) => `${n} ${x.count} ${[...(x.array ?? x.data.array)].reduce((p, q) => p * 0.999 + q, 0).toFixed(2)}`).join()) }); return out.sort() }) }, ring = await sight(); assert.ok(ring.length > 0); assert.deepEqual(await sight(), ring, 'what stands there looks as it did'); assert.deepEqual(await s.errors(), [])
+})

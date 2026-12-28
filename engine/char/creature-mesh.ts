@@ -1,6 +1,5 @@
 // Grows a skinned mesh from blobs: simple shapes, smoothly joined, sampled on a grid and turned into triangles
 // (surface nets on one half, mirrored), then pulled exactly onto the surface. Knows nothing about creatures.
-import { BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three'
 import { noise3 } from '../core/math'
 
 export type V3 = [number, number, number]
@@ -158,8 +157,9 @@ export function slope(f: Field, p: V3, e = 0.004): V3 {
 }
 
 const BLOCK = 4, SKIN = 0.085, SKY = [0.045, 0.62, 0.11, 0.38, 0.24, 0.26]
-/** Everything a level of detail needs to be drawn: see creature-draw.ts for what the attributes mean. */
-export function mesh(shape: Shape, h: number, level: number): BufferGeometry {
+/** Everything a level of detail needs to be drawn, in plain lists: see form() in creature-draw.ts for what they mean. ball: what it fits in, middle and radius. */
+export interface Net { pos: Float32Array; nor: Int8Array; bone: Uint8Array; wei: Uint8Array; pai: Int8Array; par: Uint8Array; uv: Int16Array; idx: Uint16Array | Uint32Array; ball: [number, number, number, number] }
+export function net(shape: Shape, h: number, level: number): Net {
   const blobs = level ? shape.blobs.filter((b) => !b.fine) : shape.blobs, f = new Field(blobs, h * 0.76, shape.rocky), nb = f.n, all = Array.from({ length: nb }, (_, i) => i)
   // The box it fits in. Only the half with x above 0 is worked out.
   let hx = 0, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9
@@ -279,10 +279,8 @@ export function mesh(shape: Shape, h: number, level: number): BufferGeometry {
     for (const i of p.idx) idx[t++] = v + i
     v += n
   }
-  const g = new BufferGeometry(), set = (name: string, a: any, n: number, unit = false) => g.setAttribute(name, new BufferAttribute(a, n, unit))
-  set('position', pos, 3); set('normal', nor, 4, true); set('skinIndex', bone, 4); set('skinWeight', wei, 4, true); set('aPaint', pai, 4, true); set('aPart', par, 4, true); set('uv', uv, 2, true); g.setIndex(new BufferAttribute(idx.subarray(0, t), 1))
-  const c = new Vector3(0, (y0 + y1) / 2, (z0 + z1) / 2); let r = 0; for (let i = 0; i < nv; i++) r = Math.max(r, Math.hypot(pos[i * 3], pos[i * 3 + 1] - c.y, pos[i * 3 + 2] - c.z))
-  g.boundingSphere = new Sphere(c, r * 1.25); return g
+  const y = (y0 + y1) / 2, z = (z0 + z1) / 2; let r = 0; for (let i = 0; i < nv; i++) r = Math.max(r, Math.hypot(pos[i * 3], pos[i * 3 + 1] - y, pos[i * 3 + 2] - z))
+  return { pos, nor, bone, wei, pai, par, uv, idx: idx.subarray(0, t), ball: [0, y, z, r * 1.25] }
 }
 
 // ---- hard pieces ----

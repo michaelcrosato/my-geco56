@@ -18,7 +18,7 @@ import { FOES, type Foe, type FoeName, type FoeOptions } from './siege/foes'
 import { phases, readPhases } from './siege/phases'
 import { drill, march, Ranks, rows, type Body } from './siege/ranks'
 import { gate, Harm, keep } from './siege/stands'
-import { Notes, type SiegeNote, type SiegeSummary } from './siege/why'
+import { Notes, sample, type SiegeNote, type SiegeSummary } from './siege/why'
 import { giant, ride, storm, train, type GiantOptions, type RideOptions, type StormOptions, type TrainOptions, type Wonder } from './wonders'
 import { num, t } from '../ui/lines'
 
@@ -174,7 +174,7 @@ export class Siege {
     for (const w of this.waves) { const all = w.foes.map(([k]) => k); for (const kind of all) {
       if (seen.has(kind)) continue; { const F = this.kinds[kind]; if (F.splits) all.push(F.splits[0]); for (const p of F.phases) if (p.calls) all.push(this._called(p.calls, 'phase calls').kind) }
       seen.add(kind); const f = this.kinds[kind], m = f.model; if (f.make || !m || typeof m === 'string' && (g.assets.has('model', m) || !this.creature(m))) continue
-      for (let s = 0; s < LOOKS; s++) { yield* growAhead(g, [[m as any, this.looks(f, s)]]); if (!s && !g.demo && w !== this.waves[0]) { this.card?.face(kind); yield } }
+      for (let s = 0; s < LOOKS; s++) { yield* growAhead(g, [[m as any, this.looks(f, s)]], w !== this.waves[0] /* those are there before the first picture anyhow */); if (!s && !g.demo && w !== this.waves[0]) { this.card?.face(kind); yield } }
     } yield 'wave' }
   }
   private ahead?: ReturnType<Siege['grown']> = this.grown(); private rests = 0
@@ -217,8 +217,8 @@ export class Siege {
   /** While it is calm, arrows run along the roads the next wave takes: large where a tower reaches those who come, small where none does, red if nothing that stands could hit some of them. */
   private point() {
     const g = this.g, show = this.ready && !g.over && !g.demo && this.foes.length === 0; if (!this.arrows) { const s = new Shape(); s.moveTo(-0.26, -0.16); s.lineTo(0, 0.1); s.lineTo(0.26, -0.16); s.lineTo(0.26, 0.04); s.lineTo(0, 0.3); s.lineTo(-0.26, 0.04); s.closePath(); const m = this.arrows = new InstancedMesh(new ShapeGeometry(s).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.72, depthWrite: false, side: 2, toneMapped: false }), 60); for (let i = 0; i < 60; i++) m.setColorAt(i, CALM); m.frustumCulled = false; m.renderOrder = 1; m.name = 'arrows'; m.userData.noCollide = m.userData.noRoof = true; Object.assign(m, { rests: true }); g.scene.add(m) }
-    const m = this.arrows; m.visible = show; if (!show) return; let n = 0; const w = this.waves[this.n], guns = g.builders.flatMap((b) => b.built).filter((b) => b.gun), air = w.foes.some(([k]) => this.kinds[k].fly), land = w.foes.some(([k]) => !this.kinds[k].fly), able = (b: (typeof guns)[number], fly: boolean) => !b.gun!.o.can || b.gun!.o.can({ is: (x: string) => x === 'enemy' || fly && x === 'flying' }), bare = w.foes.some(([k]) => this.notes.helpless(k))
-    this.roads.forEach((r, i) => { if (w.road !== undefined && w.road !== i) return; const a = this.from[i], b = this.to[i], gap = 1.7; for (let d = a + (this.clock * 1.1) % gap; d < b && n < 60; d += gap) { r.at(d, _at); if (w.road === undefined && this.roads.some((o, k) => k < i && o.near(_at.pos).dist < 0.5)) continue; const k = clamp(Math.min(d - a, b - d) / 1.4), { x, z } = _at.pos; let up = !air, on = !land; for (const b of guns) if ((b.pos.x - x) ** 2 + (b.pos.z - z) ** 2 <= (b.gun!.o.range * b.gun!.reach) ** 2) { up ||= able(b, true); on ||= able(b, false) }
+    const m = this.arrows; m.visible = show; if (!show) return; let n = 0; const w = this.waves[this.n], come = (fly: boolean) => w.foes.filter(([k]) => !!this.kinds[k].fly === fly).map(([k]) => sample(this, this.kinds[k])), air = come(true), land = come(false), guns = g.builders.flatMap((b) => b.built).filter((b) => b.gun).map(({ pos, gun }) => { const can = gun!.o.can; return { pos, far: (gun!.o.range * gun!.reach) ** 2, up: !can || air.some((e) => can(e)), on: !can || land.some((e) => can(e)) } }), bare = w.foes.some(([k]) => this.notes.helpless(k))
+    this.roads.forEach((r, i) => { if (w.road !== undefined && w.road !== i) return; const a = this.from[i], b = this.to[i], gap = 1.7; for (let d = a + (this.clock * 1.1) % gap; d < b && n < 60; d += gap) { r.at(d, _at); if (w.road === undefined && this.roads.some((o, k) => k < i && o.near(_at.pos).dist < 0.5)) continue; const k = clamp(Math.min(d - a, b - d) / 1.4), { x, z } = _at.pos; let up = !air.length, on = !land.length; for (const b of guns) if ((b.pos.x - x) ** 2 + (b.pos.z - z) ** 2 <= b.far) { up ||= b.up; on ||= b.on }
       m.setColorAt(n, bare ? BARE : CALM); m.setMatrixAt(n++, _m.compose(_p.copy(_at.pos).setY(_at.pos.y + 0.05), _q.setFromAxisAngle(UP, yawOf(_at.dir.x, _at.dir.z)), _s.setScalar(k * (!guns.length ? 0.8 : up && on ? 1 : 0.6)))) } }); m.count = n; m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true
   }
 }

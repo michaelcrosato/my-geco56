@@ -53,14 +53,14 @@ const CSS = /* css */`
 .ui-fuse u{position:absolute;left:-26u;top:0;bottom:0;width:26u;background:linear-gradient(90deg,rgba(255,255,255,0),#fff);opacity:.9}
 .ui-fuse.ui-late:not(.ui-holds) i{background-color:var(--g-bad)}.ui-fuse.ui-holds.ui-late i{background-color:var(--g-good)}.ui-fuse.ui-late{height:10u}
 .ui-hurry{position:absolute;inset:0;z-index:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 130u 14u var(--g-bad)}.ui-hurry.ui-holds{box-shadow:inset 0 0 130u 14u var(--g-good)}
-.ui-far{display:flex;flex-direction:column;align-items:center;gap:11u;width:min(440u,100%)}
+.ui-far-box{display:flex;flex-direction:column;align-items:center;gap:11u;width:min(440u,100%)}
 .ui-far-n{font:700 22t/1.1 var(--g-font);color:var(--g-hud);text-shadow:var(--g-lift)}.ui-far-n b{font:var(--num,800) 62t/.95 var(--g-font);margin-right:.14em}
 .ui-far-bar{position:relative;width:100%;height:17u;border-radius:99u;background:rgba(var(--g-shade),.72);box-shadow:0 0 0 2u rgba(255,255,255,.28)}
 .ui-far-bar i{position:absolute;left:0;top:0;bottom:0;width:calc(var(--k)*100%);min-width:17u;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0) 50%,rgba(0,0,0,.16)),var(--c);animation:ui-fill .55s .12s cubic-bezier(.2,.7,.3,1) both}
 .ui-far-bar u{position:absolute;left:calc(var(--k)*100%);top:-7u;bottom:-7u;width:4u;margin-left:-2u;border-radius:3u;background:#fff;box-shadow:0 1u 4u rgba(0,0,0,.6)}
 .ui-far-bar u b{position:absolute;top:100%;left:50%;transform:translateX(-50%);font:700 15t/1.35 var(--g-font);color:var(--g-hud);text-shadow:var(--g-lift)}.ui-far-bar:has(u){margin-bottom:22u}
 .ui-far-new{display:flex;align-items:center;gap:6u;font:800 19t/1 var(--g-font);color:var(--g-hot);text-shadow:var(--g-lift);animation:ui-slam .3s .75s both}
-.ui-far .ui-stats{gap:9u}.ui-short .ui-far{gap:7u}.ui-short .ui-far-n{font-size:17t}.ui-short .ui-far-n b{font-size:40t}.ui-short .ui-far-bar{height:12u}:is(.ui-crowd,.ui-snug) .ui-far-n b{font-size:34t}
+.ui-far-box .ui-stats{gap:9u}.ui-short .ui-far-box{gap:7u}.ui-short .ui-far-n{font-size:17t}.ui-short .ui-far-n b{font-size:40t}.ui-short .ui-far-bar{height:12u}:is(.ui-crowd,.ui-snug) .ui-far-n b{font-size:34t}
 .ui-cards>.ui-group{flex:0 0 100%;margin:8u 0 -4u;text-align:center;color:var(--g-hud);text-shadow:var(--g-lift);opacity:.95}.ui-cards.geco-strip>.ui-group{flex:none;writing-mode:vertical-rl;transform:rotate(180deg);margin:0 -4u;align-self:center}
 .ui-hubwait{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:1u 11u;max-width:min(620u,100%);padding:7u 20u 8u;border-radius:calc(var(--g-round)*.6 + 7u);background:rgba(var(--g-shade),.72);color:var(--g-hud);text-align:center;animation:ui-drop .3s var(--spring) both}
 .ui-hubwait .ui-ic{font-size:24t;color:var(--g-hot)}.ui-hubwait b{font:800 21t/1.2 var(--g-font)}.ui-hubwait span{font:600 17t/1.25 var(--g-font);opacity:.92}
@@ -143,6 +143,6 @@ export class ChallengeScreen {
   result(c: Challenge, chips: { name: string; value: string; fresh?: boolean }[], record = false): HTMLElement {
     const { ui } = this.g, S = ui.shell, { o } = c, most = o.kind === 'most', all = most ? Math.max(c.target * 1.25, c.score) : c.target, far = this.far(o, c.score, c.target)
     const stats = chips.map((x) => `<div class="ui-stat ui-best ${x.fresh ? 'ui-fresh' : ''}"><b>${esc(x.value)}</b><span>${esc(x.name)}</span><i>${x.fresh ? `${ui.icon('star')}${esc(S.word('record'))}` : ''}</i></div>`).join('')
-    return div('ui-far', `${far ? `<div class="ui-far-n">${esc(far.pre)}<b>${esc(far.n)}</b>${esc(far.rest)}</div><div class="ui-far-bar" style="--c:var(--g-${c.cleared ? 'good' : 'hot'})"><i style="--k:${clamp(c.score / all).toFixed(3)}"></i>${most ? `<u style="--k:${(c.target / all).toFixed(3)}"><b>${esc(plain(c.target))}</b></u>` : ''}</div>` : ''}${record ? `<span class="ui-far-new">${ui.icon('star')}${esc(S.word('record'))}</span>` : ''}${stats ? `<div class="ui-stats">${stats}</div>` : ''}`)
+    return div('ui-far-box', `${far ? `<div class="ui-far-n">${esc(far.pre)}<b>${esc(far.n)}</b>${esc(far.rest)}</div><div class="ui-far-bar" style="--c:var(--g-${c.cleared ? 'good' : 'hot'})"><i style="--k:${clamp(c.score / all).toFixed(3)}"></i>${most ? `<u style="--k:${(c.target / all).toFixed(3)}"><b>${esc(plain(c.target))}</b></u>` : ''}</div>` : ''}${record ? `<span class="ui-far-new">${ui.icon('star')}${esc(S.word('record'))}</span>` : ''}${stats ? `<div class="ui-stats">${stats}</div>` : ''}`)
   }
 }

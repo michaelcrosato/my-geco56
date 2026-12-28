@@ -122,7 +122,7 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
     if (!this.noiser) void P.ahead([this.noiseFx], on('rgba8unorm')); void P.ahead([this.shadeFx], on('rgba8unorm')); void P.ahead([this.march, this.smoothFx], on(HDR)); void P.ahead([this.airFx], face(this.air)); void P.ahead([this.srcFx[0]], face(this.src)); void P.ahead([this.envFx[0]], face(this.env[0]))
   }
   /** Has the shader translated that paints a clear night, so that nobody waits for it at dusk. */
-  dusk() { this.pipeline.later(() => { const o = new Vector3(), x = this.gas(o, [o, o, o]); void this.pipeline.ahead([x], face(this.air)).then(() => x.dispose()) }) }
+  dusk() { this.pipeline.later(() => { if (this.over) return /* another card has come meanwhile, and with it another of these */; const o = new Vector3(), x = this.gas(o, [o, o, o]); void this.pipeline.ahead([x], face(this.air)).then(() => x.dispose()) }) }
   /** What lies behind the air: the thin veils of a clear night, or the thick gas of deep space when it is given a look. */
   space(seed: Vector3, gas: [Vector3, Vector3, Vector3], deep?: SpaceLook, star = new Vector3(0, 1, 0)): Sheet {
     const P = this.pipeline.gpu.pictures, n = this.size.space, t = this.spaceMap ??= P.sheet('space', n, n, HDR, { layers: 6, dim: 'cube', mips: smaller(n) })
@@ -139,5 +139,6 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
     this.envStep = -1; this.envAt ^= 1; return to
   }
   private get all() { return [this.noiseFx, this.shadeFx, this.march, this.smoothFx, this.airFx, ...this.srcFx, ...this.envFx] }
-  dispose() { for (const t of [this.noise, this.raw, this.shadeMap, this.spaceMap, ...this.clouds, this.air, this.src, ...this.env]) t?.dispose(); for (const m of this.all) m.dispose() }
+  private over = false
+  dispose() { this.over = true; for (const t of [this.noise, this.raw, this.shadeMap, this.spaceMap, ...this.clouds, this.air, this.src, ...this.env]) t?.dispose(); for (const m of this.all) m.dispose() }
 }

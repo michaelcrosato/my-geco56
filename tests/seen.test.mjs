@@ -14,6 +14,14 @@ test('thousands of props are a few draw calls, and cost what one sees of them', 
   const all = await cost([0, 6, -8], [0, 0, 20]), none = await cost([0, 6, -8], [0, 6, -40]), far = await cost([0, 30, -200], [0, 0, 40]), full = await s.eval((g) => { g.render.quality.rough = [0, 0]; __geco.draw(0); __geco.draw(0); return g.render.info.triangles })
   assert.ok(all.calls < 60, `${all.calls} calls`); assert.ok(none.triangles < all.triangles * 0.05, `${none.triangles} triangles with one's back to them, ${all.triangles} before`); assert.ok(far.triangles < full * 0.35, `${far.triangles} from afar, ${full} if nothing were simpler`); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('platforms are drawn while they move: mirrors, effects, after-images, the pointer and hooks know how big they are, and a replay only borrows them', async () => {
+  const s = await play(`g.sky(); g.plane({ size: 60 }); g.state.p = g.platform({ at: [0, 1, 0], size: [4, 3], move: [[6, 1, 0]], seconds: 3, wait: 0 }); g.state.c = g.prop('crate_wood', { pos: [0, 0, 6], body: 'none' })`, { tool: { quality: 'high' } }); await s.run(0.2)
+  for (let i = 0; i < 4; i++) { await s.run(0.1); await s.eval(() => __geco.draw()) } assert.deepEqual(await s.errors(true), [], 'a picture while it moves')
+  const r = await s.eval((g) => { const { p, c } = g.state, wide = (e) => g.render.pipeline.moved.girth(e).wide, box = g.fx.system.shapeOf(p).box; g.ghost(p, { count: 2 }); const at = () => p.slot.at[12], was = at(), size = (e) => { const b = e._alone(); return !!b && b.children.length + +!!b.isMesh > 0 }
+    p._lend(p._ob.matrix.clone().setPosition(40, 0, 0)); const lent = at(); __geco.draw(0); return { p: wide(p), c: wide(c), box: box.max.x - box.min.x, own: size(p) && size(c), was, lent, back: at() } })
+  assert.ok(r.p > 2 && r.p < 4 && r.c > 0.3 && Math.abs(r.box - 4) < 0.6 && r.own, JSON.stringify(r)); assert.ok(r.lent === 40 && Math.abs(r.back - r.was) < 0.2, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
 test('a thing in a batch moves, hides, is changed by hand and goes, and nothing else does', async () => {
   const s = await play(`g.state.p = [0, 1, 2, 3].map((i) => g.prop('barrel', { pos: [i * 2, 0, 5], body: 'none', name: 'b' + i }))`); await s.run(0.1)
   const there = () => s.eval((g) => { __geco.draw(0); const C = [...g.batches.stands.values()][0].copies; return [...Array(C.n).keys()].map((i) => C.sizes[i] ? Math.round(C.balls[i * 4]) : null) })

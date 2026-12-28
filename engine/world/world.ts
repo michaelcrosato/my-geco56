@@ -459,11 +459,10 @@ export const worldPlugin: Plugin = {
   frame(g, dt, alpha) {
     const sea = highest((w) => w.wets); GLOBALS.gTide.value.set(sea?.level ?? 0, sea ? 0.1 + sea.look.waves * 0.3 : 0, 0, 0)
     if (!live && !loose && !waters.length && !fields.length) return
-    const open = highest((w) => w.open && w.kind === 'ocean'); if (open) skyline(g, open.level); const cams = watch(g); press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, dt)
-    if (waters.length) { ripples ??= new Ripples(g); ripples.frame(waters, dt); const sees = (x: number, y: number, z: number, r: number) => { _s.center.set(x, y, z); _s.radius = r; return cams.some((_, i) => F[i].intersectsSphere(_s)) }; for (const w of waters) if (w.alive) w.frame(alpha, ripples, sees) }
+    const open = highest((w) => w.open && w.kind === 'ocean'); if (open) skyline(g, open.level); const cams = watch(g); press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, dt); if (waters.length) (ripples ??= new Ripples(g)).frame(waters, dt); wet(cams, alpha)
   },
   /** Grass is chosen plant by plant, so it waits until the cameras have moved for the last time. */
-  draw(g) { if (!live?.fields.length && !fields.length) return; const cams = watch(g); trail(g.render.gpu)?.press(); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F) },
+  draw(g) { const { jumped } = g.render; if (!jumped && !live?.fields.length && !fields.length) return; const cams = watch(g); if (jumped) { live?.frame(eyes, g.alpha); (live ?? loose)?.plants.crowd.frame(cams, 0); wet(cams, g.alpha) } trail(g.render.gpu)?.press(); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F) },
   card() { live?.renew(); for (const f of fields) f.renew() },
   sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = undefined; waters.length = fields.length = 0; ripples?.clear(); GLOBALS.gTide.value.y = 0; for (const p of GLOBALS.gPush.value) p.w = 0 },
 }
@@ -478,6 +477,8 @@ function skyline(g: Game, level: number) {
   const { rigs } = g.render; for (const { three: c } of rigs) if (c.far === 1200) { c.far = 3000; c.updateProjectionMatrix() }
   GLOBALS.gFogMix.value.y = rigs[0].three.far * 0.96 * (1 + Math.max(0, rigs[0].three.position.y - level) / 40)
 }
+/** The water that they see. */
+function wet(cams: unknown[], alpha: number) { if (!waters.length) return; const sees = (x: number, y: number, z: number, r: number) => { _s.center.set(x, y, z); _s.radius = r; return cams.some((_, i) => F[i].intersectsSphere(_s)) }; for (const w of waters) if (w.alive) w.frame(alpha, ripples!, sees) }
 /** The cameras of this picture, with where they stand (eyes) and what they see (F). */
 function watch(g: Game) {
   const r = g.render, cams = r.rigs.map((x) => x.three); eyes.length = 0

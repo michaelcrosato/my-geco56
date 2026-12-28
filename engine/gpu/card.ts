@@ -1,5 +1,6 @@
 // The graphics card of this machine, asked for once, before anything is unpacked. The engine draws with WebGPU; where a browser has none, a stand-in does the same with WebGL2 (webgl.ts).
 import { fail, report, warn } from '../core/errors'
+import { askFor, type Asked } from './ask'
 import { standIn } from './webgl'
 
 export interface Card {
@@ -14,11 +15,7 @@ export interface Card {
   /** Maker and family, as far as the browser tells: 'nvidia lovelace'. */ about: string
 }
 /** A promise of the card broke because the card itself is gone. Nobody has made a mistake then: whatever takes its place is given everything anew. */
-export const cardGone = (e: any) => !e?.message || e.name === 'AbortError' || /Instance (dropped|reference)|(device|context|instance)(?: "[^"]*"\])? (is|was|has been) (lost|destroyed|dropped)/i.test(e.message)
-/** What the engine uses where it is there. */
-const WANTED = ['timestamp-query', 'float32-filterable', 'float32-blendable', 'rg11b10ufloat-renderable', 'indirect-first-instance', 'texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc', 'shader-f16', 'subgroups', 'depth32float-stencil8', 'depth-clip-control', 'bgra8unorm-storage', 'clip-distances', 'dual-source-blending'] as GPUFeatureName[]
-const LIMITS = ['maxTextureDimension2D', 'maxTextureDimension3D', 'maxTextureArrayLayers', 'maxSampledTexturesPerShaderStage', 'maxSamplersPerShaderStage', 'maxStorageBuffersPerShaderStage', 'maxStorageTexturesPerShaderStage', 'maxStorageBufferBindingSize', 'maxUniformBufferBindingSize', 'maxBufferSize', 'maxVertexBuffers', 'maxVertexAttributes', 'maxInterStageShaderVariables', 'maxColorAttachments', 'maxColorAttachmentBytesPerSample', 'maxComputeWorkgroupStorageSize', 'maxComputeInvocationsPerWorkgroup', 'maxComputeWorkgroupSizeX', 'maxComputeWorkgroupSizeY', 'maxComputeWorkgroupSizeZ'] as const
-
+export const cardGone = (e: any) => !e?.message || e.name === 'AbortError' || /Instance (dropped|reference)|(device|context|instance|graphics card)(?: "[^"]*"\])? (is|was|has been) (lost|destroyed|dropped)/i.test(e.message)
 let found: Card | undefined, asked: Promise<Card> | undefined
 /** The card, once openCard() has found it. */
 export function card(): Card { return found ?? fail('The graphics card has not been asked for yet.', 'Wait for openCard() first; game() does so before anything else.') }
@@ -50,10 +47,9 @@ async function open(bytes: Bytes): Promise<Card> {
   return fail('This browser cannot draw 3D graphics: it has neither WebGPU nor WebGL2, or they are switched off.', 'Open the game in an up-to-date Chrome, Edge, Firefox or Safari, and turn on hardware acceleration.')
 }
 async function webgpu(canvas: HTMLCanvasElement): Promise<Card | null> {
-  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null); if (!adapter) return null
-  const requiredLimits: Record<string, number> = {}; for (const k of LIMITS) { const v = (adapter.limits as any)[k]; if (typeof v === 'number') requiredLimits[k] = v }
-  if (tool.hold) delete requiredLimits.maxSampledTexturesPerShaderStage // a shader that reads more than 16 pictures would be drawn here and refused by many a phone: whoever tests a game is told
-  const device = await adapter.requestDevice({ label: 'geco', requiredFeatures: WANTED.filter((f) => adapter.features.has(f)), requiredLimits }), context = canvas.getContext('webgpu'); if (!context) { device.destroy(); return null }
+  // The first page has asked already: see core/first.ts. That card is taken once, and only if it has not been lost meanwhile.
+  const page = (globalThis as any).__gecoLoad as { card?: Asked; asked?: boolean } | undefined; if (page) page.asked = true; const early = await page?.card?.catch(() => null); if (page) page.card = undefined; let gone = !early; void early?.device.lost.then(() => { gone = true }); await null
+  const got = gone ? await askFor(!!tool.hold) : early; if (!got) return null; const { adapter, device } = got, context = canvas.getContext('webgpu'); if (!context) { device.destroy(); return null }
   const { vendor = '', architecture = '', description = '' } = adapter.info ?? {}, who = `${vendor} ${architecture} ${description}`.toLowerCase(), software = /swiftshader|llvmpipe|basic render|microsoft/.test(who) || !!(adapter as any).isFallbackAdapter || !!(adapter.info as any)?.isFallbackAdapter, phone = phoneLike(), has = (f: string) => device.features.has(f as GPUFeatureName)
   const o = { device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' as const, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }; let glow = !!(tool.glow ?? (!tool.hold && display?.matches))
   if (glow) { context.configure({ ...o, format: 'rgba16float', toneMapping: { mode: 'extended' } } as GPUCanvasConfiguration); glow = (context.getConfiguration?.() as any)?.toneMapping?.mode === 'extended' /* a browser that does not know it leaves it out */ }

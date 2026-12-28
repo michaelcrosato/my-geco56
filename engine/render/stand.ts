@@ -1,6 +1,7 @@
 // Many copies of one model, each with a place, a size and a colour of its own: trees, rocks, props. Whoever scatters them (world/crowd.ts) or sets them down one by one (batch.ts) gives their places; which of them are in
 // sight, and how finely each is drawn, is found out in gpu/copies.ts. Trees give up their crowns here where these stand in the way of a camera (veil.ts): meanwhile they are drawn apart, and only their shadow stays.
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, type Material, type Object3D } from 'three'
+import { listOf } from '../core/corners'
 import type { Game } from '../game'
 import { Copies, type Form } from '../gpu/copies'
 import { Veil, crownOf, fading, type Crown, type Left } from './veil'
@@ -56,4 +57,4 @@ function apart(p: Piece): Piece[] {
   if (!Array.isArray(p.material)) return [p]; const { geo, material } = p; return geo.groups.flatMap((q) => { const m = material[q.materialIndex ?? 0]; if (!m) return []; const c = new BufferGeometry(); for (const [k, a] of Object.entries(geo.attributes)) c.setAttribute(k, a); const ix = geo.index, n = Math.min(q.count, (ix ? ix.count : geo.attributes.position.count) - q.start); c.setIndex(new BufferAttribute(Uint32Array.from({ length: n }, (_, i) => ix ? ix.getX(q.start + i) : q.start + i), 1)); return [{ ...p, geo: c, material: m }] })
 }
 /** The same numbers as a list that can be turned and moved. */
-const plain = (a: BufferAttribute) => { const d = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) d[i * a.itemSize + k] = a.getComponent(i, k); return new BufferAttribute(d, a.itemSize) }
+const plain = (a: BufferAttribute) => new BufferAttribute(listOf(a), a.itemSize)

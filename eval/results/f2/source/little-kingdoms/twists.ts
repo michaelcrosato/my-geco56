@@ -23,7 +23,7 @@ export function railway(g: Game, S: Siege, K: Kingdom, shop: Workshop): Rail {
 export interface Locks { lock(b: Built, how: 'ice' | 'dust', taps: number, seconds: number): void; free(b: Built): void; readonly list: Built[] }
 export function locks(g: Game, shop: Workshop): Locks {
   const on = new Map<Built, { how: string; left: number; until: number; body?: any; fx?: any; hit: number }>()
-  const free = (b: Built, tapped = false) => { const L = on.get(b); if (!L) return; on.delete(b); b.data.$held = undefined; if (b.alive && b.gun) b.gun.paused = false; L.body?.removeFromParent(); L.fx?.stop?.(); if (L.how === 'ice') { g.fx('debris', [b.pos.x, b.pos.y + 0.9, b.pos.z], { color: '#c8f0ff', scale: 0.9, sfx: false }); voice(g, 'shatter', b, { gap: 0 }) } if (tapped) g.hud.popup([b.pos.x, b.pos.y + 2.2, b.pos.z], L.how === 'ice' ? 'Thawed!' : 'Awake!', { color: '#bff0ff', crit: true }) }
+  const free = (b: Built, tapped = false) => { const L = on.get(b); if (!L) return; on.delete(b); b.free(); if (b.alive && b.gun) b.gun.paused = false; L.body?.removeFromParent(); L.fx?.stop?.(); if (L.how === 'ice') { g.fx('debris', [b.pos.x, b.pos.y + 0.9, b.pos.z], { color: '#c8f0ff', scale: 0.9, sfx: false }); voice(g, 'shatter', b, { gap: 0 }) } if (tapped) g.hud.popup([b.pos.x, b.pos.y + 2.2, b.pos.z], L.how === 'ice' ? 'Thawed!' : 'Awake!', { color: '#bff0ff', crit: true }) }
   g.update(() => { for (const [b, L] of on) { if (!b.alive || g.time > L.until) { free(b); continue } if (b.gun) b.gun.paused = true } })
   g.frame((dt) => { for (const [b, L] of on) { L.hit = Math.max(0, L.hit - dt * 5); if (L.body) { L.body.scale.setScalar(1 + L.hit * 0.1); L.body.position.x = b.pos.x + Math.sin(g.time * 60) * L.hit * 0.05 } } })
   return {
@@ -31,7 +31,7 @@ export function locks(g: Game, shop: Workshop): Locks {
     lock(b, how, taps, seconds) {
       if (on.has(b) || !b.gun || !b.ready) return; const L: any = { how, left: taps, until: g.time + seconds, hit: 0 }; on.set(b, L); b.gun.paused = true
       if (how === 'ice') { L.body = shop.ice().copy(); L.body.position.copy(b.pos); L.body.traverse((o: any) => { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.72; o.castShadow = false } }); g.scene.add(L.body); g.fx('frost', b, { scale: 0.9, sfx: false }); voice(g, 'frost_hit', b, { gap: 0.05 }) } else L.fx = g.fx('sleep' as any, [b.pos.x, b.pos.y + 1.8, b.pos.z], { seconds })
-      b.data.$held = () => { L.left--; L.hit = 1; g.fx(how === 'ice' ? 'hit_spark' : 'puff', [b.pos.x, b.pos.y + 1.1, b.pos.z], { scale: 0.9, sfx: false }); g.sfx({ body: 'glass', freq: 1300 + (taps - L.left) * 300, seconds: 0.18, hit: 0.001 } as any, { at: b, volume: 0.7 }); if (L.left <= 0) free(b, true) }
+      b.hold('none', { taps, seconds: seconds + 1, press: (left) => { L.left = left; L.hit = 1; g.fx(how === 'ice' ? 'hit_spark' : 'puff', [b.pos.x, b.pos.y + 1.1, b.pos.z], { scale: 0.9, sfx: false }); g.sfx({ body: 'glass', freq: 1300 + (taps - L.left) * 300, seconds: 0.18, hit: 0.001 } as any, { at: b, volume: 0.7 }) }, end: (freed) => free(b, freed) })
     },
   }
 }

@@ -2,6 +2,7 @@
 // towers. Where many of a kind stand together their rings run into one, as drops do, and instead of bars upon bars there is one for all of them, with their number.
 import { CanvasTexture, DoubleSide, DynamicDrawUsage, FrontSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, SRGBColorSpace, Vector3, type Color } from 'three'
 import type { Game } from '../game'
+import { canvas } from '../core/canvas'
 import type { Entity } from '../core/entity'
 import { damp, toColor } from '../core/math'
 import { Shader, type ShaderOptions } from '../gpu/shader'
@@ -17,7 +18,7 @@ export const signSvg = (n: string) => `<svg viewBox="0 0 24 24" fill="${SIGN_COL
 const NAMES = Object.keys(SIGNS), CELLS = 10; let atlas: CanvasTexture | undefined
 /** The signs in one row, the digits below. */
 function signs() {
-  if (atlas) return atlas; const c = document.createElement('canvas'), S = 64; c.width = S * CELLS; c.height = S * 2; const x = c.getContext('2d')!
+  if (atlas) return atlas; const S = 64, [c, x] = canvas(S * CELLS, S * 2)
   NAMES.forEach((n, i) => { x.save(); x.translate(i * S, 0); x.fillStyle = 'rgba(16,20,28,.92)'; x.beginPath(); x.arc(S / 2, S / 2, S / 2 - 2, 0, 7); x.fill(); x.translate(S * 0.2, S * 0.2); x.scale(S * 0.6 / 24, S * 0.6 / 24); x.fillStyle = SIGN_COLORS[n]; x.fill(new Path2D(SIGNS[n])); x.restore() })
   x.fillStyle = '#ffffff'; x.font = `800 ${S * 0.9}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 0; i < 10; i++) x.fillText(String(i), (i + 0.5) * S, S * 1.54); atlas = new CanvasTexture(c); atlas.colorSpace = SRGBColorSpace; return atlas
 }

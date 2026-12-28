@@ -60,3 +60,11 @@ test('the field, its people and marks are drawn', { timeout: 180000 }, async () 
   const s = await play(`(g as any).b = g.battle({ place: 'village', seed: 4, heroes: ['knight'], foes: '1 raider', music: false })`, { sees: true, page: { width: 480, height: 270 }, config: CONTROLS })
   await s.run(3); const n = await s.eval((g) => { const b = g.battles[0]; return { ground: b.stage.root.children.some((m) => m.name === 'battle ground'), marks: b.stage.root.children.filter((m) => m.name === 'battle mark' && m.visible).length, tags: document.querySelectorAll('.ui-bt-tag').length } }); assert.ok(n.ground); assert.ok(n.marks > 0); assert.equal(n.tags, 2); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('on an upright phone the card lies below the aim, however many lines that has, the numbers of the foes can be read, and the menus look as they did before the battle', async () => {
+  const s = await play(`(g as any).b = g.battle({ place: 'forest', seed: 5, heroes: ['knight', 'archer'], foes: '3 raider', music: false })`, { config: CONTROLS, device: 'portrait' }); await s.run(3)
+  const at = () => s.eval(async (g) => {
+    const hud = g.battles[0].hud, box = (q) => document.querySelector(q).getBoundingClientRect(), out = []; for (const more of [0, 5]) { for (let i = 0; i < more; i++) hud.aim.append(Object.assign(document.createElement('div'), { textContent: 'One more thing to see to' })); hud.card(null); hud.card(hud.unitCard(g.battles[0].rules.S.units[0])); out.push(box('.ui-bt-card').top - box('.ui-bt-aim').bottom) }
+    return { gaps: out, small: Math.min(...[...document.querySelectorAll('.ui-bt-plan u')].map((e) => parseFloat(getComputedStyle(e).fontSize))) }
+  }), r = await at(); assert.ok(r.gaps.every((x) => x >= 3 && x < 12), `${r.gaps} px between them`); assert.ok(r.small >= 11, `${r.small} px`)
+  await s.eval((g) => g.ui.shell.pause()); await s.run(0.3); const texts = await s.eval(() => [...document.querySelectorAll('.ui-btn .ui-bt')].filter((e) => e.offsetWidth).map((e) => getComputedStyle(e).position)); assert.ok(texts.length >= 3); assert.deepEqual([...new Set(texts)], ['static']); assert.deepEqual(await s.errors(), []); await s.close()
+})

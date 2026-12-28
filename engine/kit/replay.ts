@@ -165,7 +165,7 @@ export class Recorder {
       const a = (i % this.n) * T.size, b = (Math.min(i + 1, T.to) % this.n) * T.size, o = e._ob, L: Loan = { o, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone(), v: o.visible, out: !live }; this.loans.push(L); if (!live) g.scene.add(o); o.visible = true
       if (!e.parent || !live) { T.place(i, k, o.position); turn(d, a + 3, b + 3, k, o.quaternion); o.scale.set(d[a + 7] + (d[b + 7] - d[a + 7]) * k, d[a + 8] + (d[b + 8] - d[a + 8]) * k, d[a + 9] + (d[b + 9] - d[a + 9]) * k) }
       let p = ROOT; for (const x of T.nodes) { this.loans.push({ o: x, p: x.position.clone(), q: x.quaternion.clone(), v: x.visible }); x.position.set(d[a + p] + (d[b + p] - d[a + p]) * k, d[a + p + 1] + (d[b + p + 1] - d[a + p + 1]) * k, d[a + p + 2] + (d[b + p + 2] - d[a + p + 2]) * k); turn(d, a + p + 3, b + p + 3, k, x.quaternion); p += NODE }
-      const c = e as any; if (c.levels?.[c.lv]) { this.loans.push({ o: c.levels[c.lv], v: c.levels[c.lv].visible }); c.levels[c.lv].visible = true } if (c.slot && live) { o.updateMatrix(); g.batches.move(c.slot, o.matrix) }
+      const c = e as any; if (c.levels?.[c.lv]) for (const x of [c.levels[c.lv], c.pivot]) { this.loans.push({ o: x, v: x.visible }); x.visible = true } if (live) { o.updateMatrix(); e._lend(o.matrix) }
       if (T.beast) { if (c._row >= 0) herd.mesh.setVisibleAt(c._row, false); const A = T.row![i % this.n], B = T.row![Math.min(i + 1, T.to) % this.n] ?? A; if (!A) continue; if (T.ghost < 0) herd.mesh.each[T.ghost = herd.join(T.beast)].paint = g.materials.paint(o); herd.blend(T.ghost, T.beast, A, B, k)
         const M = _m.elements, ma = (i % this.n) * 16, mb = (Math.min(i + 1, T.to) % this.n) * 16; for (let j = 0; j < 16; j++) M[j] = T.mats![ma + j] + (T.mats![mb + j] - T.mats![ma + j]) * k; herd.level(T.ghost, T.beast, 0); herd.place(T.ghost, _m, true); herd.mesh.visible = true }
     }
@@ -173,7 +173,7 @@ export class Recorder {
     // What burst and banged then does so again, lower and softer.
     this.quiet = true; while (s.next < this.past.length && this.past[s.next].t <= t) { const x = this.past[s.next++]; if (x.t < s.from) continue; if (x.sound) g.sfx(x.name, { ...x.o, at: x.at, volume: (x.o.volume ?? 1) * 0.85, pitch: (x.o.pitch ?? 1) * 0.68 }); else g.fx(x.name, x.at!, { ...x.o, sfx: false }) } this.quiet = false
   }
-  private hide(e: Entity, herd: any) { const o = e._ob, c = e as any; if (o.visible) { this.loans.push({ o, v: true }); o.visible = false } if (c._row >= 0) herd.mesh.setVisibleAt(c._row, false); if (c.slot) this.g.batches.move(c.slot, _m.makeScale(0, 0, 0)) }
+  private hide(e: Entity, herd: any) { const o = e._ob, c = e as any; if (o.visible) { this.loans.push({ o, v: true }); o.visible = false } if (c._row >= 0) herd.mesh.setVisibleAt(c._row, false); e._lend(_m.makeScale(0, 0, 0)) }
   /** Everybody gets their own place back. */
   giveBack() { for (let j = this.loans.length - 1; j >= 0; j--) { const l = this.loans[j]; if (l.p) l.o.position.copy(l.p); if (l.q) l.o.quaternion.copy(l.q); if (l.s) l.o.scale.copy(l.s); l.o.visible = l.v; if (l.out) l.o.removeFromParent() } this.loans.length = 0 }
   /** Metres free of walls from a place in a direction. A post or a trunk may pass before the camera; a wall may not. */

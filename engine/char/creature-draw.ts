@@ -6,20 +6,14 @@ import type { Copy, Paint } from '../gpu/draw'
 import { hook, type Hook } from '../gpu/shader'
 import { part } from '../gpu/wgsl'
 import { Pane } from '../gpu/pane'
+import { nobody, type Body } from './creature-body'
+import { PARAMS, SLOT } from './creature-slots'
 import { HIDDEN } from './merge'
 import type { PortraitOptions, Sitter } from './creature'
 import type { CreatureKind } from './creature-kinds'
 
-/** Rows before the bones: as many as nine bones take. */
-export const PARAMS = 27
-/** Where things are in them. Colours 0 to 11 double as the palette for hard pieces. */
-export const SLOT = { main: 0, second: 1, belly: 2, accent: 3, dark: 4, horn: 5, iris: 6, white: 7, pupil: 8, hat: 9, hat2: 10, glow: 11, look: 13, lids: 14, mouth: 15, jaw: 16, cheek: 17, cheekColor: 18, skin: 19, lid: 20, size: 21, inner: 22, lash: 23, extra: 24 } as const
 /** Creatures that may have real fur at one time, and its layers. */
 export const FURRY = 6, SHELLS = 12
-/** Kinds of vertices: soft skin, an eye, a hard piece. */
-export const SKIN = 0, EYE = 1, HARD = 2
-/** Flavours of hard pieces. */
-export const MATTE = 0, GLOSS = 1, METAL = 2, GLOWS = 3, HORN = 4, WING = 5, SCREEN = 6
 
 part('limbs', /* wgsl */`
 #include object
@@ -167,8 +161,8 @@ const CREATURE: Hook = {
 const FUR: Hook = { ...CREATURE, name: 'creature fur', flags: { ...CREATURE.flags, FUR: 1, CUTS: 1 } }
 const skinMaterial = (fur = false) => { const m = hook(new MeshStandardMaterial({ alphaToCoverage: fur, alphaTest: fur ? 0.5 : 0 /* where a pixel has one sample only */ }), fur ? FUR : CREATURE); m.name = fur ? 'fur' : 'creature'; return m }
 
-/** Geometry of one creature at three levels of detail. */
-export interface Grown { ids: number[]; users: number; tris: number; /** How many bones it has. */ bones: number }
+/** Geometry of one creature at three levels of detail. ids: what is drawn of each, another one or nobody as long as it is still being grown. */
+export interface Grown { ids: number[]; /** Those that are there. */ own: (number | undefined)[]; users: number; /** How many bones it has. */ bones: number; body: Body }
 class Batch extends BatchedMesh { readonly each: Copy[] = [] }
 /** More copies in the shapes of the herd, in another material: fur over whoever is near, players behind walls, somebody who has their picture taken. */
 export class Twins extends Batch {
@@ -185,7 +179,7 @@ export class Twins extends Batch {
   end() { for (let i = this.used; i < this.most; i++) (this as any)._instanceInfo[i].visible = false; this.visible = this.used > 0 }
 }
 export class Herd {
-  readonly mesh: Batch; readonly fur: Twins; readonly behind: Twins; /** Only their shapes, which nobody sees and no sun: see outline.ts. */ readonly edges: Twins; /** Where one of them has its picture taken, all by itself: its body, its fur, the colour behind it, and what photographs are drawn on. */ readonly booth: { scene: Scene; body: Twins; fur: Twins; back: Color; pane: Pane }; /** Somebody sits for a picture that others take: on what, and what puts a camera before them. */ photo!: <T>(of: any, o: PortraitOptions, take: (stage: Object3D[], aim: (cam: PerspectiveCamera) => void) => T) => T; /** Somebody who sits there and lives, for a stage in a menu. */ sit!: (kind: CreatureKind, o: PortraitOptions) => Sitter; private grown = new Map<string, Grown>(); private verts = 24000; private inds = 140000; private all: Twins[]
+  readonly mesh: Batch; readonly fur: Twins; readonly behind: Twins; /** Only their shapes, which nobody sees and no sun: see outline.ts. */ readonly edges: Twins; /** Where one of them has its picture taken, all by itself: its body, its fur, the colour behind it, and what photographs are drawn on. */ readonly booth: { scene: Scene; body: Twins; fur: Twins; back: Color; pane: Pane }; /** Somebody sits for a picture that others take: on what, and what puts a camera before them. */ photo!: <T>(of: any, o: PortraitOptions, take: (stage: Object3D[], aim: (cam: PerspectiveCamera) => void) => T) => T; /** @internal A portrait for the interface, which can wait: see creature.ts. */ likeness!: (of: any, o: PortraitOptions, put: (src: string) => void) => void; /** Somebody who sits there and lives, for a stage in a menu. */ sit!: (kind: CreatureKind, o: PortraitOptions) => Sitter; /** Ends when the body of somebody is there who will have their picture taken; nothing if nobody has to wait for it. */ grow!: (of: any) => Promise<void> | undefined; private grown = new Map<string, Grown>(); private verts = 24000; private inds = 140000; private all: Twins[]
   constructor(readonly g: Game) {
     const m = this.mesh = new Batch(32, this.verts, this.inds, skinMaterial()); m.name = 'creatures'; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.userData.noCollide = true; m.matrixAutoUpdate = false
     this.fur = new Twins(m, FURRY * SHELLS, skinMaterial(true), 'fur'); for (const x of [m, this.fur]) Object.assign(x, { sits: true }) /* for its picture, see Drawer.ready() */; this.behind = new Twins(m, 8, HIDDEN, 'hidden'); this.edges = new Twins(m, 12, m.material as Material, 'edge'); this.edges.castShadow = true; this.edges.layers.set(5)
@@ -197,18 +191,27 @@ export class Herd {
   /** Has anybody been grown yet? */ get met() { return this.grown.size > 0 }
   /** Asks for the shaders of what may show up at any moment: fur up close, a player behind a wall, creatures at all. */
   ahead(on: Batch | Twins) { const P = this.g.render.pipeline; if (!P.coming.has(on)) void P.foresee([on], this.g.camera.three) }
+  /** @internal Are the shaders there for taking somebody's picture? If not they are asked for, and this ends when they have come. Tools do not ask: they have each made when it is needed. */
+  sitting(): Promise<unknown> | undefined {
+    const { mesh: m, booth: B } = this, { gpu, pipeline } = this.g.render; if (gpu.patient) return
+    this.nobody(); return pipeline.sitting(this.furry ? [B.body, B.fur] : [B.body])
+  }
   /** For g.prepare(): what draws the creatures that were made just now. */
   unseen(): Batch[] { return this.mesh.instanceCount ? [this.mesh] : [] }
+  private none = -1
+  /** The shape of whoever has no body yet. */
+  private nobody() { if (this.none < 0) { this.none = this.mesh.addGeometry(nobody()); for (const t of this.all) t.share() } return this.none }
   /** Geometry for a form, made once. */
-  form(key: string, bones: number, make: () => BufferGeometry[]): Grown {
-    let f = this.grown.get(key)
-    if (!f) {
-      const geos = make(), m = this.mesh, v = geos.reduce((s, g) => s + g.attributes.position.count, 0), n = geos.reduce((s, g) => s + g.index!.count, 0)
-      if (m.unusedVertexCount < v || m.unusedIndexCount < n) { for (const [k, x] of [...this.grown]) if (!x.users) { for (const id of x.ids) m.deleteGeometry(id); this.grown.delete(k) } m.optimize() }
-      if (m.unusedVertexCount < v || m.unusedIndexCount < n) { this.verts = Math.ceil((this.verts + v) * 1.6); this.inds = Math.ceil((this.inds + n) * 1.6); m.setGeometrySize(this.verts, this.inds) }
-      this.grown.set(key, f = { ids: geos.map((g) => m.addGeometry(g)), users: 0, tris: geos[0].index!.count / 3, bones }); for (const t of this.all) t.share()
-    }
-    return f
+  form(key: string, bones: number, body: Body): Grown {
+    let f = this.grown.get(key); if (f) return f; const it: Grown = f = { ids: [], own: body.made.map(() => undefined), users: 0, bones, body }
+    this.grown.set(key, it); this.fit(it); if (!body.there) body.tell(() => { if (this.grown.get(key) === it) this.fit(it) }); return it
+  }
+  /** Takes in what has been grown of it. */
+  private fit(f: Grown) {
+    const m = this.mesh, { made } = f.body, geos = made.filter((g, l): g is BufferGeometry => !!g && f.own[l] === undefined), v = geos.reduce((s, g) => s + g.attributes.position.count, 0), n = geos.reduce((s, g) => s + g.index!.count, 0)
+    if (m.unusedVertexCount < v || m.unusedIndexCount < n) { for (const [k, x] of [...this.grown]) if (!x.users && x !== f) { for (const id of x.own) if (id !== undefined) m.deleteGeometry(id); this.grown.delete(k) } m.optimize() }
+    if (m.unusedVertexCount < v || m.unusedIndexCount < n) { this.verts = Math.ceil((this.verts + v) * 1.6); this.inds = Math.ceil((this.inds + n) * 1.6); m.setGeometrySize(this.verts, this.inds) }
+    made.forEach((g, l) => { if (g) f.own[l] ??= m.addGeometry(g) }); const there = f.own.filter((x) => x !== undefined); f.ids = f.own.map((x, l) => x ?? f.own.slice(l).find((y) => y !== undefined) ?? there[there.length - 1] ?? this.nobody()); for (const t of this.all) t.share()
   }
   private room(f: { bones: number }) { return PARAMS / 3 + f.bones }
   /** Gives a creature its number, and room for what is to be known of it. */
@@ -235,7 +238,7 @@ export class Herd {
   blend(id: number, f: Grown, A: Float32Array, B: Float32Array, k: number) { const o = this.at(id) * 4, d = this.gpu.bones, skin = PARAMS * 4; for (let j = 0; j < A.length; j++) d[o + j] = j < skin ? A[j] : A[j] + (B[j] - A[j]) * k; this.touched(id, f) }
   /** The numbers behind a grown form, for copies of it. */
   shape(f: Grown, level: number) {
-    const m = this.mesh as any, info = m._geometryInfo[f.ids[Math.min(level, f.ids.length - 1)]], a = this.mesh.geometry.attributes, s = info.vertexStart, n = info.vertexCount, part = (k: string, size: number) => (a[k].array as any).subarray(s * size, (s + n) * size), idx = (this.mesh.geometry.index!.array as any).slice(info.indexStart, info.indexStart + info.indexCount)
+    f.body.whole(); const m = this.mesh as any, info = m._geometryInfo[f.ids[Math.min(level, f.ids.length - 1)]], a = this.mesh.geometry.attributes, s = info.vertexStart, n = info.vertexCount, part = (k: string, size: number) => (a[k].array as any).subarray(s * size, (s + n) * size), idx = (this.mesh.geometry.index!.array as any).slice(info.indexStart, info.indexStart + info.indexCount)
     for (let i = 0; i < idx.length; i++) idx[i] -= s; return { pos: part('position', 3) as Float32Array, bone: part('skinIndex', 4) as Uint8Array, wei: part('skinWeight', 4) as Uint8Array, part: part('aPart', 4) as Uint8Array, paint: part('aPaint', 4) as Int8Array, idx: idx as Uint32Array }
   }
 }

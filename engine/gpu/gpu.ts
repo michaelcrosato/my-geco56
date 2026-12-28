@@ -21,8 +21,9 @@ export const LAMPS = 16
 /** What a shader will take a picture for whose pixels are not there yet. */
 const flatOrNot = (t: any) => `texture_${t?.isCubeTexture ? 'cube' : t?.isData3DTexture ? '3d' : t?.isDataArrayTexture ? '2d_array' : '2d'}<f32>`
 const EYES = 96
-export interface Pipe { made: GPURenderPipeline | null; /** @internal It writes down how far away things are: its material may say something else by now, while the next shader is on its way. */ deep?: boolean; asked?: Promise<void>; /** @internal It waits in line; this has it translated at once. */ start?: () => void; /** It has a mistake and never draws: one faulty pipeline in a recording and the card throws the whole picture away. */ dead?: boolean; /** @internal It has drawn: see fresh(). */ used?: boolean; /** @internal Somebody will have it draw as soon as it is there. */ tried?: boolean }
-const NONE: Pipe = { made: null }
+export interface Pipe { made: GPURenderPipeline | null; /** @internal It writes down how far away things are: its material may say something else by now, while the next shader is on its way. */ deep?: boolean; asked?: Promise<void>; /** @internal It waits in line; this has it translated at once. */ start?: () => void; /** It has a mistake and never draws: one faulty pipeline in a recording and the card throws the whole picture away. */ dead?: boolean; /** @internal It has drawn: see fresh(). */ used?: boolean; /** @internal Somebody will have it draw as soon as it is there. */ tried?: boolean; /** @internal Its text. */ of?: Program }
+/** So many shaders at once are translated beside the game, on threads of the browser's own. */ const HANDS = Math.max(4, Math.min(12, (globalThis.navigator?.hardwareConcurrency ?? 8) >> 1))
+const NONE: Pipe = { made: null }, NOT_YET = undefined as unknown as GPUShaderModule /* until the browser is to read it */
 /** The pictures of bind group 0 that change with what is being drawn. Left out, a blank stands in. */
 export interface Shared { sunMap?: GPUTextureView; lampMap?: GPUTextureView; sceneColor?: GPUTextureView; sceneDepth?: GPUTextureView; airGrid?: GPUTextureView }
 
@@ -55,13 +56,13 @@ export class Gpu {
    */
   layout0!: GPUBindGroupLayout; private thingLayouts!: Record<Way, GPUBindGroupLayout>; private groups0 = new Map<string, GPUBindGroup>(); private blanks = new Map<string, Pic>(); private viewIds = new WeakMap<object, number>()
   private queries?: { set: GPUQuerySet; out: GPUBuffer; read: GPUBuffer; busy: boolean }; private timed = false
-  constructor(readonly card: Card) { this.pictures = new Pictures(card.device, card.kind === 'webgl2'); this.shapes = new Shapes(card.device, (x) => this.pictures.later(x), (b) => this.here(b)); this.chooser = new Chooser(this); this.start() }
+  constructor(readonly card: Card) { this.pictures = new Pictures(card.device, card.kind === 'webgl2'); this.shapes = new Shapes(card.device, (x) => this.pictures.later(x), (b) => this.here(b), () => this.gentle && !this.hurry); this.chooser = new Chooser(this); this.start() }
   /** Begins on the card's device: at first, and again when the old one was lost and another took its place. Then whatever only the card had is gone. Geometries, pictures of materials and shaders are sent when they are next needed. */
   start() {
     const { card } = this, again = !!this.device, d = this.device = card.device, align = Math.max(256, d.limits.minUniformBufferOffsetAlignment); this.mostLamps = card.kind === 'webgl2' ? LAMPS : 4096
-    if (again) { for (const x of [...this.dresses.values()]) x.leave(); for (const m of [this.layouts, this.programs, this.pipes, this.dresses, this.pipeLayouts, this.groups0, this.blanks, this.scraps]) m.clear(); this.todo.length = 0; this.asked.clear(); this.line = []; this.busy = 0; this.viewIds = new WeakMap(); this.bad = new WeakSet(); this.waiting = 0; this.queries = undefined; this.shapes.start(d); this.pictures.start(d, card.kind === 'webgl2') }
+    if (again) { for (const x of [...this.dresses.values()]) x.leave(); for (const m of [this.layouts, this.programs, this.pipes, this.dresses, this.pipeLayouts, this.groups0, this.blanks, this.scraps]) m.clear(); this.todo.length = 0; this.asked.clear(); this.line = []; this.busy = this.reading = 0; this.viewIds = new WeakMap(); this.bad = new WeakSet(); this.waiting = 0; this.queries = undefined; this.shapes.start(d); this.pictures.start(d, card.kind === 'webgl2') }
     this.pictures.packer = card.packs ? new Packer(d, this.pictures) : undefined
-    this.eyeStep = Math.ceil(this.eyeBlock.size * 4 / align) * align; this.eyes = d.createBuffer({ label: 'eyes', size: this.eyeStep * EYES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+    this.eyeBlock.anew(); this.eyeStep = Math.ceil(this.eyeBlock.size * 4 / align) * align; this.eyes = d.createBuffer({ label: 'eyes', size: this.eyeStep * EYES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE, gl = card.kind === 'webgl2', tex = (binding: number, viewDimension: GPUTextureViewDimension, sampleType: GPUTextureSampleType = 'float') => ({ binding, visibility: V | F | C, texture: { viewDimension, sampleType } })
     const entries: GPUBindGroupLayoutEntry[] = [
       { binding: 0, visibility: V | F | C, buffer: { hasDynamicOffset: true, minBindingSize: this.eyeBlock.size * 4 } }, { binding: 1, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: V | F, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: V | F | C, buffer: { type: gl ? 'uniform' : 'read-only-storage' } }, ...(gl ? [] : [{ binding: 4, visibility: V | F | C, buffer: { type: 'read-only-storage' as const } }]),
@@ -81,7 +82,7 @@ export class Gpu {
   // ---- recordings ----
   /** @internal One is being made, and no other can be until it is handed over. */ open = false
   /** Starts a recording. Everything until submit() belongs to it. */
-  begin() { if (this.open) fail('A picture is asked for in the middle of another one.', 'Ask for it in g.frame(() => …), which comes before the picture is drawn. In pipeline.stages and in onBeforeRender only p.work(…) and p.pass(…) go: they belong to the picture that is being made.'); this.open = true; this.eyed = 0; this.pace(); this.frame++; this.copied = 0; this.chooser.begin(); this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0, waits: 0 })
+  begin() { if (this.open) fail('A picture is asked for in the middle of another one.', 'Ask for it in g.frame(() => …), which comes before the picture is drawn. In pipeline.stages and in onBeforeRender only p.work(…) and p.pass(…) go: they belong to the picture that is being made.'); this.open = true; this.eyed = 0; this.frame++; this.copied = 0; this.chooser.begin(); this.shapes.frame = this.frame; this.encoder = this.device.createCommandEncoder({ label: 'picture' }); this.timed = false; Object.assign(this.count, { calls: 0, pieces: 0, triangles: 0, passes: 0, things: 0, waits: 0 })
     for (const f of this.todo.splice(0)) { const fresh = !!f.of && this.fresh(f.of); if (fresh) this.split(); f(this.worker); if (fresh) this.split() }
   }
   /** What the card is told to do, in its order. */
@@ -111,8 +112,9 @@ export class Gpu {
     if (ask) { q.busy = true; q.read.mapAsync(GPUMapMode.READ).then(() => { const [a, b] = new BigUint64Array(q.read.getMappedRange()); const t = Number(b - a) / 1e6; q.read.unmap(); q.busy = false; if (t > 0 && t < 1000) this.time = t }, () => { q.busy = false }) }
   }
   /** Pictures that the card has been given and has not finished. */ waiting = 0; /** Milliseconds until a picture is finished that was handed over, on the mean of some: the card works no longer than that on one. */ took = 0
+  /** @internal Resolves when the last picture that was handed over is finished. */ done: Promise<void> = Promise.resolve()
   /** Counts what was handed over as one picture under way. */
-  sent() { this.waiting++; const at = performance.now(); void this.device.queue.onSubmittedWorkDone().then(() => { this.waiting--; const ms = Math.min(250, performance.now() - at); this.took += (ms - this.took) * (this.took ? 0.1 : 1) }, () => { this.waiting = 0 }) }
+  sent() { this.waiting++; const at = performance.now(); this.done = this.device.queue.onSubmittedWorkDone().then(() => { this.waiting--; const ms = Math.min(250, performance.now() - at); this.took += (ms - this.took) * (this.took ? 0.1 : 1) }, () => { this.waiting = 0 }); this.pace(); if (this.line.length) this.go(this.hurry ? this.hands : 1) }
   /** Gives the first and the last pass of a picture the task of looking at the clock. */
   clock(end: boolean): GPURenderPassTimestampWrites | undefined { const q = this.queries; if (!q || q.busy) return; if (!end) { this.timed = true; return { querySet: q.set, beginningOfPassWriteIndex: 0 } } return this.timed ? { querySet: q.set, endOfPassWriteIndex: 1 } : undefined }
   /** Writes what has changed of things and bones since the last time. Gives back work for the card that comes before what is recorded. */
@@ -160,7 +162,7 @@ export class Gpu {
   /** Is there room for the eyes of one more picture in this recording? If not, what there is of it goes to the card now: these pictures would see through the eyes of later ones. Not within a pass. */
   spare() { if (this.eyed > EYES / 2) this.split() }
   /** Puts the values of an eye on the card. The number it returns is what group0() is bound with. */
-  eye(v: EyeValues): number { this.eyed++; fillGlobals(this.eyeBlock, v); const at = (this.eyeAt = (this.eyeAt + 1) % EYES) * this.eyeStep; this.device.queue.writeBuffer(this.eyes, at, this.eyeBlock.data); return at }
+  eye(v: EyeValues): number { if (!fillGlobals(this.eyeBlock, v)) return this.eyeAt * this.eyeStep /* it sees what the one before it sees */; this.eyed++; const at = (this.eyeAt = (this.eyeAt + 1) % EYES) * this.eyeStep; this.device.queue.writeBuffer(this.eyes, at, this.eyeBlock.data); return at }
 
   // ---- what shaders are given ----
   private id(o: object) { let n = this.viewIds.get(o); if (!n) this.viewIds.set(o, n = this.next()); return n }
@@ -195,14 +197,14 @@ export class Gpu {
   changed(): boolean { let some = false; for (const [m, d] of this.dresses) if (d.known !== m.version) { d.known = m.version; if (d.changes++ < 3) some = true } return some }
 
   // ---- shaders ----
-  /** Translates a finished WGSL text, once however often it is asked for. common: the shader reads what the scene has in common. */
+  /** Takes a finished WGSL text, once however often it is asked for. The browser reads it when somebody asks for its module: that takes milliseconds on the thread that hands pictures to the card. common: the shader reads what the scene has in common. */
   compile(name: string, text: string, where: string, common?: Common): Program {
-    let p = this.programs.get(text); if (p) return p; const r = readProgram(name, text, where), module = this.device.createShaderModule({ label: name, code: r.text }); p = { ...r, id: this.next(), module, common }; this.programs.set(text, p)
-    this.proofread(module, r.text, where); return p
+    let p = this.programs.get(text); if (p) return p; const r = readProgram(name, text, where), { device } = this, read = () => { const at = performance.now(), m = device.createShaderModule({ label: name, code: r.text }), done = () => { if (this.device !== device) return; const now = performance.now(); this.reading--; this.quiet = now + Math.min(250, 2 * (now - at)); if (this.hurry) this.go() }, p = this.proofread(m, r.text, where); if (!this.patient) { this.reading++; void p.then(done, done) } /* else everything waits for it anyway */ return m }; let module: GPUShaderModule | undefined
+    p = { ...r, id: this.next(), get module() { return module ??= read() }, get unread() { return !module }, common }; this.programs.set(text, p); return p
   }
   /** Reports what the browser finds wrong in a shader, with its lines. */
-  proofread(module: GPUShaderModule, text: string, where: string) {
-    void module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) }, () => {} /* the card is gone */)
+  async proofread(module: GPUShaderModule, text: string, where: string) {
+    await module.getCompilationInfo?.().then((i) => { const bad = i.messages.filter((x) => x.type === 'error'); if (!bad.length) return; const lines = text.split('\n'); report(new Error(`${where} has a mistake.\n${bad.slice(0, 4).map((x) => `  ${x.message.split('\n').slice(0, 2).join(' ').slice(0, 300)}\n    line ${x.lineNum}: ${(lines[x.lineNum - 1] ?? '').trim().slice(0, 200)}`).join('\n')}\n  Fix: correct the WGSL of that line. ./geco docs shaders shows how it differs from GLSL.`)) }, () => {} /* the card is gone */)
   }
   private pipeLayout(...groups: (GPUBindGroupLayout | undefined)[]) { const bindGroupLayouts = groups.filter((x) => x) as GPUBindGroupLayout[], key = bindGroupLayouts.map((x) => this.id(x)).join(' '); let l = this.pipeLayouts.get(key); if (!l) this.pipeLayouts.set(key, l = this.device.createPipelineLayout({ bindGroupLayouts })); return l }
   /** What draws a program on a kind of target: made once. way 'over': an effect over the whole picture. */
@@ -210,25 +212,37 @@ export class Gpu {
     if (!p.fragment) mirrored = false // both of its sides are the same
     const first = way === 'over' ? this.layout0 : this.thingLayouts[way], key = `${p.id}|${this.id(first)}|${p.free ? '' : this.id(own) /* the same text may belong to materials that wear more than it reads */}|${layout.key}|${state.key}|${topology}${mirrored ? '-' : ''}|${on.formats.join()}|${on.depthFormat}|${on.samples}`; let x = this.pipes.get(key); if (x?.start && !this.idle) x.start(); if (x && (x.made || x.dead || !this.patient)) return x; if (this.dry) { this.told.add(key); return NONE }
     const depth = on.depthFormat, st = depth?.includes('stencil') ? state.stencil : undefined, flat = !topology.startsWith('triangle'), d: GPURenderPipelineDescriptor = {
-      label: `${p.name} (${way})`, layout: this.pipeLayout(first, p.free ? undefined : own, p.common?.layout), vertex: { module: p.module, entryPoint: p.vertex, buffers: layout.buffers }, primitive: { topology, frontFace: mirrored ? 'cw' : 'ccw', cullMode: flat ? 'none' : state.cull }, multisample: { count: on.samples },
+      label: `${p.name} (${way})`, layout: this.pipeLayout(first, p.free ? undefined : own, p.common?.layout), vertex: { module: NOT_YET, entryPoint: p.vertex, buffers: layout.buffers }, primitive: { topology, frontFace: mirrored ? 'cw' : 'ccw', cullMode: flat ? 'none' : state.cull }, multisample: { count: on.samples },
       ...(depth ? { depthStencil: { format: depth, depthWriteEnabled: state.depthWrite, depthCompare: state.depth, depthBias: flat ? 0 : Math.round(state.bias[0]), depthBiasSlopeScale: flat ? 0 : state.bias[1], ...(st ? { stencilFront: st.face, stencilBack: st.face, stencilReadMask: st.read, stencilWriteMask: st.write } : {}) } } : {}),
-      ...(p.fragment ? { fragment: { module: p.module, entryPoint: p.fragment, targets: on.formats.map((format) => ({ format, blend: state.blend, writeMask: state.write })) } } : {}),
+      ...(p.fragment ? { fragment: { module: NOT_YET, entryPoint: p.fragment, targets: on.formats.map((format) => ({ format, blend: state.blend, writeMask: state.write })) } } : {}),
     }
     const bad = (it: Pipe, message: string) => { it.made = null; it.dead = true; if (!/is invalid due to a previous error|Invalid ShaderModule/i.test(message)) report(new Error(`The shader of "${p.name}" does not fit what it is drawn with: ${message}`)) } // what is wrong in its text is told by compile()
-    const now = (it: Pipe) => { this.device.pushErrorScope?.('validation'); it.made = this.device.createRenderPipeline(d); void this.device.popErrorScope?.()?.then((e) => { if (e) bad(it, e.message) }, () => {}); return it }
+    const whole = () => { d.vertex.module = p.module; if (d.fragment) d.fragment.module = p.module; return d }, now = (it: Pipe) => { this.device.pushErrorScope?.('validation'); it.made = this.device.createRenderPipeline(whole()); void this.device.popErrorScope?.()?.then((e) => { if (e) bad(it, e.message) }, () => {}); return it }
     if (x) return now(x) // it was asked for in the background, and now somebody waits for it
-    if (this.clockNow > 1 && way !== 'shadow' && !this.foreseen && !this.told.has(key)) { const what = `${p.name}${way === 'late' ? ', see-through' : ''}${mirrored ? ', mirrored' : ''}${on.samples > 1 ? '' : ', one sample'}`; if (!this.late.has(what)) this.late.set(what, this.clockNow) } x = { made: null, deep: state.depthWrite }; this.pipes.set(key, x); const it = x
+    if (this.clockNow > 1 && way !== 'shadow' && !this.foreseen && !this.told.has(key)) { const what = `${p.name}${way === 'late' ? ', see-through' : ''}${mirrored ? ', mirrored' : ''}${on.samples > 1 ? '' : ', one sample'}`; if (!this.late.has(what)) this.late.set(what, this.clockNow) } x = { made: null, deep: state.depthWrite, of: p }; this.pipes.set(key, x); const it = x
     if (this.patient) return now(it); const { device } = this
-    it.asked = new Promise((done) => { it.start = () => { it.start = undefined; this.busy++; void device.createRenderPipelineAsync(d).then((r) => { it.made = r }, (e) => { if (!cardGone(e)) bad(it, e.message) }).then(() => { this.busy = Math.max(0, this.busy - 1); this.came = true; done(); if (this.hands > 1 || performance.now() - this.last > 1000) this.next4() /* else the next picture says how long this one kept it waiting, and when to go on */ }) } })
-    if (this.idle) { this.line.push(it); this.next4() } else it.start!(); return it
+    it.asked = new Promise((done) => { it.start = () => { it.start = undefined; this.busy++; void device.createRenderPipelineAsync(whole()).then((r) => { it.made = r }, (e) => { if (!cardGone(e)) bad(it, e.message) }).then(() => { this.busy = Math.max(0, this.busy - 1); this.came = true; done(); if (this.hurry && this.hands > 1 || performance.now() - this.last > 1000) this.go() /* else the next picture says how long this one kept it waiting, and when to go on */ }) } })
+    if (this.idle) { this.line.push(it); if (this.hurry) this.go() } else it.start!(); return it
   }
   /** @internal What is asked for now may be needed at some moment. Such shaders are translated a few at a time, so that one that a picture needs now does not stand behind all of them. */ idle = false; private line: Pipe[] = []; private busy = 0
-  /** How many of them at once, and when the next one may begin; how far apart pictures usually are, and when the last one began. */ private hands = 4; private rest = 0; private usual = 16; private last = 0; /** Did one come since then? */ private came = false
-  private next4() { if (performance.now() >= this.rest) while (this.busy < this.hands && this.line.length) this.line.shift()!.start?.() }
+  /** @internal Nobody plays: they come as fast as they can. Else one is begun behind each picture, or many would hold up the same one. */ hurry = true
+  /** @internal Somebody plays, and sees every picture that comes late: see go(). In a menu it matters more that all is there when they press Play. */ gentle = false
+  /** Texts that the browser has not read yet. */ private reading = 0
+  /** How many of them at once, and when the next one may begin; how far apart pictures usually are, and when the last one began. */ private hands = HANDS; private rest = 0; private usual = 16; private last = -Infinity; /** Did one come since then? */ private came = false
+  /** Two texts at a time: a picture waits behind them. In play it is one, and then twice the time it took belongs to the pictures alone; shaders whose text has been read come meanwhile. */
+  private go(most = this.hands) {
+    const now = performance.now(); if (now < this.rest) return
+    while (most > 0 && this.busy < this.hands && this.reading < 2 && this.line.length) {
+      const i = this.gentle && !this.hurry && (this.reading || now < this.quiet) ? this.line.findIndex((x) => !x.of!.unread) : 0; if (i < 0) return
+      const s = this.line.splice(i, 1)[0].start; if (s) { s(); most-- }
+    }
+  }
+  /** No other text is read until then. */ private quiet = 0
+  /** @internal Until now it was not shaders that kept pictures waiting: a scene was built, or its first picture drawn. again: another scene. */ anew(again = false) { this.last = -Infinity; if (again) { this.hands = HANDS; this.rest = 0 } }
   /** Some browsers translate shaders in the way of the picture, as Firefox does, and the game would stand still for as long as there are any left. Where that is felt they come one by one, with pauses in which it runs evenly. */
   private pace() {
     const now = performance.now(), gap = now - this.last, worked = this.came || this.busy > 0; this.last = now; this.came = false; if (this.patient || gap > 4000) return
-    if (!worked) this.usual += (Math.min(gap, 150) - this.usual) * 0.1; else if (gap > this.usual * 2 + 40) { this.hands = 1; this.rest = now + Math.min(1500, gap * 6) } if (this.line.length) this.next4()
+    if (!worked) this.usual += (Math.min(gap, 150) - this.usual) * 0.1; else if (gap > this.usual * 2 + (this.hurry ? 250 : 40)) { this.hands = this.hurry ? 1 : Math.max(1, this.hands >> 1); this.rest = now + Math.min(1500, gap * (this.hurry ? 1 : 6)) }
   }
   /** @internal Nothing is translated, only written down: a player's loading screen would have made it ready. */ dry = false; private readonly told = new Set<string>()
   /** @internal Work that comes before the next thing drawn: see work.ts. */ readonly todo: (((pass: GPUComputePassEncoder) => void) & { of?: { used?: boolean } })[] = []; /** @internal Its shaders on their way. */ readonly asked = new Set<Promise<void>>()
@@ -237,6 +251,7 @@ export class Gpu {
   halvers(...makes: string[]) { if (!this.patient) this.wait(this.pictures.ahead(...makes)) }
   /** Asks for the shaders that make the smaller copies of every game's pictures. From now on nobody waits for those that pack them, either. */
   early() { this.halvers('rgba16float', 'rgba8unorm block', 'rgba8unorm', 'rgba8unorm-srgb'); this.pictures.calm = this.patient ? 0 : this.card.phone ? 1e8 : 5e8 }
+  /** Is the browser still reading shaders that nobody needs yet? */ get reads() { return this.line.length > 0 || this.busy > 0 }
   /** Shaders that are still being translated. idle: also those that nobody needs yet. */
   pending(idle = false) { const all: Promise<void>[] = [...this.asked]; for (const p of this.pipes.values()) if (!p.made && !p.dead && p.asked && (idle || !p.start)) all.push(p.asked); return all }
 

@@ -4,6 +4,7 @@ import { BatchedMesh, Matrix4, Object3D, type BufferGeometry, type Material, typ
 import type { Game } from '../../game'
 import { Entity, type EntityOptions } from '../../core/entity'
 import { partsOf, type Part } from '../../render/batch'
+import { grow, into } from '../../render/late'
 import { kin, METAL, plain, tone } from './mesh'
 
 interface Group { mesh: BatchedMesh; geos: Map<BufferGeometry, number>; verts: number; idx: number; count: number; maxV: number; maxI: number; maxN: number }
@@ -28,15 +29,15 @@ export class Pool {
     this.groups.set(id, G = { mesh, geos: new Map(), verts: 0, idx: 0, count: 0, maxV: 4096, maxI: 12288, maxN: 16 }); return G
   }
   private shape(G: Group, x: BufferGeometry): number {
-    const old = G.geos.get(x); if (old !== undefined) return old; const v = x.attributes.position.count, i = x.index!.count; if (G.verts + v > G.maxV || G.idx + i > G.maxI) { G.maxV = Math.max(G.maxV * 2, G.verts + v); G.maxI = Math.max(G.maxI * 2, G.idx + i); G.mesh.setGeometrySize(G.maxV, G.maxI) }
-    G.verts += v; G.idx += i; const id = G.mesh.addGeometry(x); G.geos.set(x, id); return id
+    const old = G.geos.get(x); if (old !== undefined) return old; const v = x.attributes.position.count, i = x.index!.count; if (G.verts + v > G.maxV || G.idx + i > G.maxI) { G.maxV = Math.max(G.maxV * 2, G.verts + v); G.maxI = Math.max(G.maxI * 2, G.idx + i); grow(G.mesh, G.maxV, G.maxI) }
+    G.verts += v; G.idx += i; const id = into(G.mesh, x); G.geos.set(x, id); return id
   }
   move(s: PoolSlot, m: Matrix4, visible = true) { const w = visible ? m : ZERO, e = w.elements, a = s.at; let same = true; for (let i = 0; i < 16; i++) if (Math.abs(a[i] - e[i]) > 1e-6 || a[i] !== a[i]) { same = false; a[i] = e[i] } if (same) return; for (const i of s.items) i.group.mesh.setMatrixAt(i.id, w); if (visible) { s.x = e[12]; s.y = e[13]; s.z = e[14] } }
   remove(s: PoolSlot) { const at = this.slots.indexOf(s); if (at < 0) return; this.slots.splice(at, 1); for (const i of s.items) { i.group.mesh.deleteInstance(i.id); i.group.count-- } s.items = [] }
   /** Simpler shapes further away from every eye. */
-  frame(eyes: Vector3[], zoom: number) {
-    const n = this.slots.length; if (!n) return; this.turn++
-    for (let k = this.turn % 5; k < n; k += 5) { const s = this.slots[k]; let d = Infinity; for (const e of eyes) d = Math.min(d, Math.hypot(s.x - e.x, s.y - e.y, s.z - e.z) - s.r); const shown = d < Math.min(s.far, Math.max(40, s.r * 150)) * zoom, lod = d < s.r * 12 * zoom ? 0 : d < s.r * 30 * zoom ? 1 : 2; if (shown !== s.shown) { s.shown = shown; for (const i of s.items) i.group.mesh.setVisibleAt(i.id, shown) } for (const i of s.items) { const l = Math.min(lod, i.geos.length - 1); if (l !== i.lod) { i.lod = l; i.group.mesh.setGeometryIdAt(i.id, i.geos[l]) } } }
+  frame(eyes: Vector3[], zoom: number, now = false) {
+    const n = this.slots.length, every = now ? 1 : 5; if (!n) return; this.turn++
+    for (let k = this.turn % every; k < n; k += every) { const s = this.slots[k]; let d = Infinity; for (const e of eyes) d = Math.min(d, Math.hypot(s.x - e.x, s.y - e.y, s.z - e.z) - s.r); const shown = d < Math.min(s.far, Math.max(40, s.r * 150)) * zoom, lod = d < s.r * 12 * zoom ? 0 : d < s.r * 30 * zoom ? 1 : 2; if (shown !== s.shown) { s.shown = shown; for (const i of s.items) i.group.mesh.setVisibleAt(i.id, shown) } for (const i of s.items) { const l = Math.min(lod, i.geos.length - 1); if (l !== i.lod) { i.lod = l; i.group.mesh.setGeometryIdAt(i.id, i.geos[l]) } } }
   }
   dispose() { for (const G of this.groups.values()) { G.mesh.removeFromParent(); G.mesh.dispose() } this.groups.clear(); this.kinds.clear(); this.slots = [] }
 }
@@ -53,9 +54,10 @@ export class Rig {
 }
 /** An entity that is one thing in the pool. Reading its object takes it out, so it can be changed freely. */
 export class Drawn extends Entity {
-  private slot?: PoolSlot; private shown = true
+  private slot?: PoolSlot; private shown = true; private lent = false
   constructor(g: Game, o: EntityOptions, key: string, private readonly make: () => Object3D, far = 400, shadow = true) { super(g, o, new Object3D()); this._ob.position.copy(this.pos); this._ob.quaternion.copy(this.quat); this._ob.scale.copy(this.scale); this._ob.updateMatrix(); this.slot = poolOf(g).add(key, make, this._ob.matrix, { far, shadow }); this._aside() }
   get object(): Object3D { if (this.slot) { poolOf(this.g).remove(this.slot); this.slot = undefined; this._back(); for (const c of [...this.make().children]) { c.traverse((x) => { x.castShadow = x.receiveShadow = true }); this._ob.add(c) } } return this._ob }
-  _place(alpha: number) { super._place(alpha); if (this.slot && (this._moved || this.shown !== this._ob.visible)) { this._ob.updateMatrix(); this._ob.matrixWorld.copy(this._ob.matrix); poolOf(this.g).move(this.slot, this._ob.matrix, this.shown = this._ob.visible) } }
+  _place(alpha: number) { super._place(alpha); if (this.slot && (this._moved || this.lent || this.shown !== this._ob.visible)) { this.lent = false; this._ob.updateMatrix(); this._ob.matrixWorld.copy(this._ob.matrix); poolOf(this.g).move(this.slot, this._ob.matrix, this.shown = this._ob.visible) } }
+  /** @internal */ _alone() { return this.slot ? this.make() : undefined } /** @internal */ _lend(to: Matrix4) { if (this.slot) { this.lent = true; poolOf(this.g).move(this.slot, to) } }
   /** @internal */ _dispose() { if (this.slot) { poolOf(this.g).remove(this.slot); this.slot = undefined } }
 }

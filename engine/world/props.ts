@@ -93,6 +93,7 @@ export class Prop extends Entity {
     return this._ob
   }
   _place(alpha: number) { super._place(alpha); if (!this.slot || !this._moved && this.shown === this._ob.visible && this.turn === this.slot.turn /* nobody else has moved it, as a replay does */) return; this._ob.updateMatrix(); this._ob.matrixWorld.copy(this._ob.matrix); if (!(this.shown = this._ob.visible)) _m.makeScale(0, 0, 0); this.g.batches.move(this.slot, this.shown ? this._ob.matrix : _m); this.turn = this.slot.turn }
+  /** @internal */ _alone() { return this.slot ? this.real() : undefined } /** @internal */ _lend(to: Matrix4) { if (this.slot) this.g.batches.move(this.slot, to) }
   /** @internal */ _dispose() { if (this.slot) { this.g.batches.remove(this.slot); this.slot = null } }
 }
 

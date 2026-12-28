@@ -184,6 +184,15 @@ test('pointing with fingers: taps beside small things, long touch, pinch, two fi
   await s.eval((g) => { g.state.turn = 0 }); for (let i = 1; i <= 5; i++) { const a = i * 0.12; await t.moves([[1, 420 - Math.cos(a) * 88, 200 - Math.sin(a) * 88], [2, 420 + Math.cos(a) * 88, 200 + Math.sin(a) * 88]]); await steps(s, 1) } near(await s.eval((g) => g.state.turn), 0.6, 0.05); await t.up(1); await t.up(2); await steps(s, 3); assert.deepEqual((await log(s)).filter((l) => l === 'tap'), []); await fine(s)
 })
 
+test('the mouse finds whoever stands there by their height and anything else by its size, also where it has been made bigger or smaller', async () => {
+  const s = await start(`{ pointer: true }`, { code: `g.plane({ size: [200, 0, 200], mat: 'olive' }); g.camera.follow([0, 0, 0], { mode: 'top', distance: 40 }); g.character('knight_m', { pos: [0, 0], tag: 'man' }); g.creature('wolf', { pos: [8, 0], tag: 'wolf' }); g.box({ pos: [-8, 0.5, 0], size: 1, scale: 4, tag: 'big', body: 'none' }).on('click', () => {}); g.box({ pos: [0, 0.5, 9], size: 4, scale: 0.25, tag: 'small', body: 'none' }).on('click', () => {}); g.state.thing = () => g.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()), { pos: [-9, 0.5, -9], tag: 'big' })` }); await steps(s, 3)
+  const over = async (at) => { const [x, y] = await where(s, at); await s.page.mouse.move(x, y); await steps(s, 2); return s.eval((g) => { const e = g.input.pointer.over; return ['man', 'wolf', 'big', 'small'].find((t) => e?.is(t)) ?? null }) }
+  assert.deepEqual([await over([0, 0.9, 0]), await over([8, 0.4, 0]), await over([-8, 0.5, 0]), await over([-9.6, 0.5, 1.6]), await over([0, 0.5, 9]), await over([0, 0.5, 14]), await over([14, 0, -9])], ['man', 'wolf', 'big', 'big', 'small', null, null])
+  // Whoever is small when the mouse first finds them and grows later, and a thing that is there for a step before the picture shows it.
+  await s.eval(async (g) => { const e = g.state.cub = g.creature('wolf', { pos: [0, -9], tall: 3, tag: 'small', physics: 'none', hp: 3 }); e.scale.setScalar(0.4); const p = g.state.pop = g.state.thing(); p.scale.setScalar(0.01); await __geco.tick(2) }); await steps(s, 2); await s.eval((g) => { g.state.cub.scale.setScalar(1); g.state.pop.scale.setScalar(4) }); await steps(s, 3)
+  assert.deepEqual([await over([0, 1.5, -9]), await over([2.2, 1.5, -9]), await over([-9, 0.5, -9]), await over([-10.5, 0.5, -7.4])], ['small', null, 'big', 'big']); await fine(s)
+})
+
 test('dragging a scene that turns takes hold of it: it goes the way of the fingers', async () => {
   const s = await start(`{ pointer: true }`, { code: TABLE(`{ mode: 'iso', distance: 34, turn: true, pitch: 1.1 }`), device: 'phone' }), t = await fingers(s), yaw = () => s.eval((g) => g.camera.yaw); await s.run(0.3)
   const a = await yaw(); await t.down(1, 400, 200); await steps(s, 1); await t.move(1, 440, 200); await steps(s, 1); await t.move(1, 480, 200); await steps(s, 2); await t.up(1); const b = await yaw(); assert.ok(b > a + 0.2, `${a} ${b}`); await s.run(0.2)

@@ -1,7 +1,7 @@
 // What every shader may read as g.something: time, sun, haze, wind, weather, and the eye that looks. Bind group 0 of everything that is drawn.
 import { Color, Matrix4, Vector2, Vector3, Vector4, type Texture } from 'three'
 import { solidTexture } from '../core/assets'
-import { Block, kindOf, part, type Field, type Uniforms } from './wgsl'
+import { Block, kindOf, part, type Field, type Uniforms, type Values } from './wgsl'
 
 const v3 = (x = 0, y = 0, z = 0) => ({ value: new Vector3(x, y, z) }), v4 = (x = 0, y = 0, z = 0, w = 0) => ({ value: new Vector4(x, y, z, w) })
 /** Values that every shader can read. Change .value here; shaders see gSunDir as g.sunDir, gTime as g.time and so on, from the next picture on. */
@@ -55,7 +55,8 @@ const FIELDS: Field[] = [...Object.entries(GLOBALS).map(([k, u]) => ({ name: sho
 const all: Uniforms = Object.fromEntries(Object.entries(GLOBALS).map(([k, u]) => [short(k), u]))
 /** One eye's values, written side by side as the card wants them. */
 export function globalsBlock() { return new Block('Globals', FIELDS) }
-export const fillGlobals = (b: Block, e: EyeValues) => b.fill({ ...all, ...e } as Uniforms)
+const known = new WeakMap<EyeValues, Values>()
+export const fillGlobals = (b: Block, e: EyeValues) => { let v = known.get(e); if (!v) known.set(e, v = b.of({ ...all, ...e } as Uniforms)); return b.write(v) }
 
 part('globals', /* wgsl */`
 ${globalsBlock().wgsl}

@@ -5,6 +5,7 @@ import { AnimationMixer, Box3, Vector3, type Object3D, type PerspectiveCamera, t
 import { Entity } from '../core/entity'
 import { check, fail, report, warn } from '../core/errors'
 import { toColor, type Tint } from '../core/math'
+import { packed } from '../gpu/pane'
 import { Sculpture } from '../render/sculpt'
 import type { Model, Studio } from './studio'
 
@@ -50,14 +51,14 @@ const sizeOf = (o: PictureOptions): [number, number] => {
 /** Where something is to be seen on it, that covers more than so much. */
 function seen({ width: w, height: h, data: d }: ImageData, most: number): Spot | null { let l = w, r = -1, t = h, b = -1; for (let y = 0, i = 3; y < h; y++) for (let x = 0; x < w; x++, i += 4) if (d[i] > most) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; b = y } return r < 0 ? null : [l, t, r - l + 1, b - t + 1] }
 /** Lays it into a picture of the wanted size, as large as it goes, with what the game wants around and behind it. */
-function lay(im: ImageData, o: PictureOptions): string {
+function lay(im: ImageData, o: PictureOptions): Promise<string> {
   const [W, H] = sizeOf(o), [out, x] = sheet(W, H), whole = o.view === 'face', own = !whole && o.shadow && seen(im, 205) /* a shadow is never as thick: the picture is as large as the thing, whatever that throws */, box: Spot | null = whole ? [0, 0, im.width, im.height] : own || seen(im, 12); if (o.background !== undefined) { x.fillStyle = css(o.background); x.fillRect(0, 0, W, H) }
   if (box) {
     const [from, f] = sheet(im.width, im.height); f.putImageData(im, 0, 0); const low = Math.min(W, H), line = o.outline ? Math.max(1.5, low * 0.022) : 0, free = low * (o.margin ?? (whole ? 0 : 0.05)) + line, k = Math.min((W - 2 * free) / box[2], (H - 2 * free) / box[3]), all: Spot = own ? [0, 0, im.width, im.height] : box, w = all[2] * k, h = all[3] * k, at = [(W - box[2] * k) / 2 - (box[0] - all[0]) * k, (H - box[3] * k) / 2 - (box[1] - all[1]) * k] as const
     if (line) { const [s, y] = sheet(W, H); y.imageSmoothingQuality = 'high'; y.drawImage(from, ...all, ...at, w, h); y.globalCompositeOperation = 'source-in'; y.fillStyle = o.outline === true ? '#fff' : css(o.outline as Tint); y.fillRect(0, 0, W, H); for (let i = 0; i < 28; i++) x.drawImage(s, Math.cos(i / 28 * Math.PI * 2) * line, Math.sin(i / 28 * Math.PI * 2) * line) }
     x.imageSmoothingQuality = 'high'; x.drawImage(from, ...all, ...at, w, h)
   }
-  return out.toDataURL('image/webp', 0.92)
+  return packed(out, 0.92)
 }
 
 export class Stills {
@@ -101,7 +102,7 @@ export class Stills {
   private take(s: Still) {
     let p: Promise<ImageData>; try { p = s.take!() } catch (e) { s.take = undefined; report(e, 'g.picture'); return }
     // Where the card is taken away in the middle of it, the next one draws it once more.
-    const done: Promise<void> = p.then((im) => { s.take = undefined; s.url = lay(im, s.o); this.show(s) }, (e) => { if (s.tries++ < 3) this.line.push(s); else report(e, 'g.picture') }).finally(() => { this.due.delete(done) }); this.due.add(done)
+    const done: Promise<void> = p.then((im) => { s.take = undefined; return lay(im, s.o).then((url) => { s.url = url; this.show(s) }) }, (e) => { if (s.tries++ < 3) this.line.push(s); else report(e, 'g.picture') }).finally(() => { this.due.delete(done) }); this.due.add(done)
   }
   /** Puts it wherever its place is held. One that is taken again takes the place of the one before. */
   private show(s: Still) { if (s.hold.startsWith('data:image/svg')) for (const e of document.querySelectorAll(HELD)) this.put(e); else for (const im of document.images) if (im.src === s.hold) im.src = s.url }
@@ -117,9 +118,9 @@ export class Stills {
     const { studio } = this, { g } = studio.ui, { o } = s, side = Math.min(1024, Math.ceil(Math.max(...sizeOf(o)) * 1.5)), ready = () => { s.ready = true }
     if (studio.grown(of)) { // A creature is grown on a stage of its own, and knows best how it stands.
       if (typeof of === 'object' && !(of instanceof Entity)) check(of, 'CreatureLookOptions', 'g.picture'); const { body, fur } = g.herd.booth
-      s.take = () => studio.lit('#000000', (cam) => g.herd.photo(of, { view: o.view === 'face' ? 'face' : 'body', expression: 'happy', turn: o.turn, move: o.move }, (stage, aim) => { aim(cam); studio.lights(-(o.turn ?? 0.42)); return studio.snap(stage, side, true) })); if (!this.patient) void studio.ahead([body, fur]).finally(ready); return
+      s.take = () => studio.lit('#000000', (cam) => g.herd.photo(of, { view: o.view === 'face' ? 'face' : 'body', expression: 'happy', turn: o.turn, move: o.move }, (stage, aim) => { aim(cam); studio.lights(-(o.turn ?? 0.42)); return studio.snap(stage, side, true) })); if (!this.patient) void Promise.all([studio.ahead([body, fur]), g.herd.grow(of)]).finally(ready); return
     }
-    const copy = of instanceof Entity && (of as any).slot /* drawn together with others like it: nothing of it stands in the scene by itself */, who = of instanceof Entity && !copy ? of as any : null, made = who ? null : copy ? { root: (of as any).real() } as Model : studio.build(of, 'g.picture'), root: Object3D = who ? who._ob : made?.root ?? fail('g.picture() got something that is no model.', 'Give it a g.model(…), an entity, the name of a library model or a creature in quotes, or a function that gives a three.js object: g.picture(() => mesh).')
+    const copy = of instanceof Entity ? of._alone() /* drawn together with others like it: nothing of it stands in the scene by itself */ : undefined, who = of instanceof Entity && !copy ? of as any : null, made = who ? null : copy ? { root: copy } as Model : studio.build(of, 'g.picture'), root: Object3D = who ? who._ob : made?.root ?? fail('g.picture() got something that is no model.', 'Give it a g.model(…), an entity, the name of a library model or a creature in quotes, or a function that gives a three.js object: g.picture(() => mesh).')
     if (made && o.move) { const rig = typeof of === 'string' ? g.assets.meta('model', of)?.rig : undefined, clip = rig && g.assets.clip(`${rig}/${o.move}`); if (!clip) fail(`g.picture(${typeof of === 'string' ? `'${of}'` : '…'}): there is no move '${o.move}' for it.`, `Look for one with: ./geco find move ${o.move}`); made.mixer?.stopAllAction(); const mixer = made.mixer = new AnimationMixer(root); mixer.clipAction(clip).play(); mixer.update(clip.duration * 0.4) }
     s.take = () => { const back = who && o.move ? studio.catch(who, o.move) : undefined; try { return studio.lit('#000000', (cam) => { this.aim(cam, root, o, !!who, !!who || !!made!.mixer); return studio.snap([root], side, !!who, o.shadow ? _box : undefined) }) } finally { back?.() } }
     if (!this.patient) void studio.ahead([root]).finally(ready)

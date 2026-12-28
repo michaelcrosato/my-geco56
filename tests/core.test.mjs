@@ -56,6 +56,23 @@ test('a body taken out by hand does not trouble the end of the scene', async () 
   const s = await play(`const gate = g.box({ pos: [0, 1, 0], body: 'static' }), b = gate.body!; b.remove(); g.state.none = gate.body === undefined && b.colliders.length === 0 /* nobody who still holds it reaches into shapes that are gone */; b.remove(); gate.remove(); g.character('knight_m', { pos: [3, 0] })`)
   await s.run(0.2); assert.equal(await s.eval((g) => g.state.none), true); await s.eval(async (g) => { await g._enter('play', {}) }); await s.run(0.5); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('things with the same corners share what the physics makes of them, and so does the next scene; each stands where it was put, and what a whole scene has not asked for goes', async () => {
+  const s = await play(`const { R } = g.physics, corners = new Float32Array([-1, 0, -1, 1, 0, -1, 0, 0, 1, 0, 1, 0]), order = new Uint32Array([0, 1, 3, 1, 2, 3, 2, 0, 3, 0, 2, 1])
+    window.raw = (net, big = 1, flags) => { const v = corners.map((x) => x * big); return (net ? new R.TriMesh(v, order.slice(), flags) : new R.ConvexPolyhedron(v, null)).intoRaw() }
+    window.look = () => [-6, 0, 6, 3].map((x) => { const h = g.physics.ray({ x, y: 5, z: 0 }, { x: 0, y: -1, z: 0 }, { max: 9 }); return h ? +h.dist.toFixed(3) : 0 }); window.put = (x) => g.physics.addWorld(R.ColliderDesc.trimesh(corners, order).setTranslation(x, 0, 0)); if (g.sceneParams?.bare) return
+    for (const [x, d] of [[-6, R.ColliderDesc.trimesh(corners, order)], [0, R.ColliderDesc.trimesh(corners, order)], [6, R.ColliderDesc.convexHull(corners)]]) g.physics.addWorld(d.setTranslation(x, 0, 0))`)
+  await s.run(0.1); assert.deepEqual(await s.eval(() => window.look()), [4, 4, 4, 0])
+  assert.deepEqual(await s.eval((g) => { const { raw } = window, one = window.held = raw(true); return [raw(true) === one, raw(false) === raw(false), raw(false) === one, raw(true, 2) === one, raw(true, 1, g.physics.R.TriMeshFlags.FIX_INTERNAL_EDGES) === one] }), [true, true, false, false, false])
+  await s.eval(async (g) => { await g._enter('play', {}) }); await s.run(0.1); assert.deepEqual(await s.eval(() => [window.look(), window.held === window.raw(true)]), [[4, 4, 4, 0], true])
+  await s.eval(async (g) => { await g._enter('play', { bare: true }) }); await s.run(0.1); assert.deepEqual(await s.eval(() => [window.look(), !!window.held.__wbg_ptr]), [[0, 0, 0, 0], true]); await s.eval(async (g) => { await g._enter('play', { bare: true }) }); await s.run(0.1); assert.deepEqual(await s.eval(() => [!!window.held.__wbg_ptr, window.held === window.raw(true), !!window.raw(true).__wbg_ptr]), [false, false, true])
+  // a scene that asks for more and more of them: what was asked for longest ago goes, and whoever stands there stands on
+  assert.deepEqual(await s.eval(() => { const { raw } = window, first = raw(true); window.put(0); const again = raw(true, 2); let last; for (let i = 0; i < 1000; i++) { last = raw(true, 3 + i); if (i === 500) raw(true, 2) } return [first, again, last].map((x) => !!x.__wbg_ptr).concat(raw(true, 1002) === last) }), [false, true, true, true]); await s.run(0.1); assert.deepEqual(await s.eval(() => window.look()), [0, 4, 0, 0])
+  assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('when the curtain opens for a player the game is a tenth of a second old, for its first steps take longest; not where it stands still, and tools see its first moment', async () => {
+  const age = async (code, o) => { const s = await play(`g.on('fade', (way) => { if (way === 'in') window.age = g.time }); ${code}`, o), r = await s.eval(async (g, live) => { window.age = undefined; if (live) g.go('play', {}); else await g._enter('play', {}); while (window.age === undefined) await new Promise((r) => setTimeout(r, 10)); return window.age }, !!o); assert.deepEqual(await s.errors(true), []); await s.close(); return r }
+  const lively = await age('', { live: true }); assert.ok(lively > 0.03 && lively < 0.101, `${lively} s`); assert.deepEqual([await age('g.speed = 0', { live: true }), await age('')], [0, 0])
+})
 test('what a plugin listens to from its install on stays when the scene changes; what a scene listens to ends with it', async () => {
   const s = await play(`import { game, type Plugin } from 'geco'
 const heard: string[] = []; (window as any).heard = heard
@@ -86,4 +103,16 @@ test('a call that is set like a value says so; a function may take its place', a
 test('the display keeps the time that is played, in many short runs as in one long one', async () => {
   const s = await play(`g.box({ pos: [0, 1] }); g.state.shown = 0; g.frame((dt) => { g.state.shown += dt })`), go = (sec, n) => s.eval(async (g, [sec, n]) => { const t = g.time, was = g.state.shown; for (let i = 0; i < n; i++) await window.__geco.run(sec); return (g.state.shown - was) / (g.time - t) }, [sec, n])
   for (const [sec, n] of [[0.05, 20], [1 / 60, 30], [1, 1], [0.1, 10]]) { const k = await go(sec, n); assert.ok(Math.abs(k - 1) < 0.07, `${n} runs of ${sec.toFixed(3)} s: shown ${k.toFixed(2)} of it`) } await s.close()
+})
+
+test('a device that is too slow for all steps of a picture plays more slowly instead of standing still', async () => {
+  const s = await play(`g.state.n = 0; g.state.most = 0; g.update(() => { const end = performance.now() + g.state.ms; while (performance.now() < end); g.state.n++ }); g.frame(() => { g.state.most = Math.max(g.state.most, g.state.n); g.state.n = 0 }); g.state.ms = 0`, { live: true })
+  const r = await s.eval(async (g) => { g.state.ms = 22; await new Promise((r) => setTimeout(r, 300)); g.state.most = 0; await new Promise((r) => setTimeout(r, 900)); const { most } = g.state; g.state.ms = 0; return most }); assert.ok(r >= 1 && r <= 2, `${r} steps in one picture`); await s.close()
+})
+test('after a step the physics does not go through all there is once more, and what has been taken away is in none of its lists', async () => {
+  const s = await play(`g.plane({ size: 200 }); for (let i = 0; i < 40; i++) g.box({ pos: [i * 2 - 40, 3, 0], tag: 'box' })`)
+  const r = await s.eval(async (g) => {
+    const w = g.physics.world, all = () => [w.bodies.len(), w.bodies.map.len(), w.colliders.len(), w.colliders.map.len()]; let n = 0; await __geco.tick(2); for (const [set, k] of [[w.bodies, 'mapNewBodies'], [w.colliders, 'mapNewColliders']]) { const was = set[k]; set[k] = function (...a) { n++; return was.apply(this, a) } }
+    const before = all(); await __geco.tick(20); g.all('box').slice(0, 10).forEach((e) => e.remove()); await __geco.tick(3); return { n, before, after: all() }
+  }); assert.equal(r.n, 0); assert.deepEqual(r.after, r.before.map((x) => x - 10)); assert.equal(r.after[2], r.after[3]); assert.deepEqual(await s.errors(), [])
 })

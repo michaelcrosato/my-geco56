@@ -65,14 +65,14 @@ export class Ghosts {
   }
   private copy(e: Entity, o: GhostOptions) {
     const g = this.g, most = g.render.quality.name === 'low' ? 4 : 14; while (this.live.length >= most) this.end(this.live.shift()!)
-    const { r, g: green, b } = toColor(o.color ?? '#7fc8ff', _c), x = e as any, batched = !!x.slot, ob: Object3D = batched ? x.real() : e._ob, ghost: Ghost = { meshes: [], age: 0, life: o.seconds ?? 0.35, look: new Vector4(r, green, b, 1), how: new Vector4(o.power ?? 1, Math.max(0.25, (x.radius ?? 0.4) * 1.8)) }; if (!batched) ob.updateWorldMatrix(true, true) /* its bones stand where they were in the last picture */
+    const { r, g: green, b } = toColor(o.color ?? '#7fc8ff', _c), x = e as any, own = e._alone(), ob = own ?? e._ob, ghost: Ghost = { meshes: [], age: 0, life: o.seconds ?? 0.35, look: new Vector4(r, green, b, 1), how: new Vector4(o.power ?? 1, Math.max(0.25, (x.radius ?? 0.4) * 1.8)) }; if (!own) ob.updateWorldMatrix(true, true) /* its bones stand where they were in the last picture */
     const add = (c: Mesh) => { (c as any).paint = { tint: ghost.look, flash: ghost.how }; c.frustumCulled = c.castShadow = false; c.renderOrder = 40; this.scene.add(c); ghost.meshes.push(c) }
     ob.traverseVisible((n) => {
       const m = n as SkinnedMesh; if (!m.isMesh || /_lod\d$/.test(m.name) || !(m.layers.mask & 1) || !m.geometry.attributes.normal) return; const a = m.material as any; if (!Array.isArray(a) && (a.transparent || a.visible === false)) return
       let c: any = this.spare.get(m)?.pop()
       if (!c) { if (m.isSkinnedMesh) { c = new SkinnedMesh(m.geometry, this.material); c.bindMode = m.bindMode; c.bind(new Skeleton(m.skeleton.bones.map((b) => ({ matrixWorld: b.matrixWorld.clone() }) as Bone), m.skeleton.boneInverses), m.bindMatrix) } else c = new Mesh(m.geometry, this.material); c.matrixAutoUpdate = false; c.userData.of = m }
       if (m.isSkinnedMesh) { m.skeleton.bones.forEach((b, i) => c.skeleton.bones[i].matrixWorld.copy(b.matrixWorld)); c.bindMatrixInverse.copy(m.bindMatrixInverse) }
-      if (batched) { m.updateMatrixWorld(); e._ob.updateMatrix(); c.matrix.multiplyMatrices(e._ob.matrix, m.matrixWorld) } else c.matrix.copy(m.matrixWorld)
+      if (own) { m.updateMatrixWorld(); e._ob.updateMatrix(); c.matrix.multiplyMatrices(e._ob.matrix, m.matrixWorld) } else c.matrix.copy(m.matrixWorld)
       c.matrixWorldNeedsUpdate = true; add(c)
     })
     // Creatures are drawn all together: a still copy of one stands in for it.

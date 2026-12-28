@@ -24,7 +24,8 @@ const has = (o: unknown, k: string) => !!o && typeof o === 'object' && Object.pr
 const table = (o: unknown): Record<string, any> => o && typeof o === 'object' ? o as Record<string, any> : {}
 /** A line that cannot be used counts as none: the original is shown. */
 const usable = (v: unknown): v is Line => typeof v === 'string' ? v !== '' : !!v && typeof v === 'object' && Object.values(v).length > 0 && Object.values(v).every((s) => typeof s === 'string' && s !== '')
-const block = (id: string): any => { try { return JSON.parse(document.getElementById(id)!.textContent!) } catch { return undefined /* there is none, or it is broken: the game goes on in its own language */ } }
+// Most games have none. Nothing is thrown then, not even to be caught: this runs while the program is still being started, and to say where an error came from the browser would read all of it once more, for a quarter of a second.
+const block = (id: string): any => { const text = document.getElementById?.(id)?.textContent; if (text) try { return JSON.parse(text) } catch { /* it is broken: the game goes on in its own language */ } }
 const KEPT = () => 'lang:' + location.pathname, chosen = () => { try { return localStorage.getItem(KEPT()) } catch { return null /* storage is blocked */ } }
 
 /** The first of what somebody wants that is there: in full, else the same language in the same writing, else the same language. */

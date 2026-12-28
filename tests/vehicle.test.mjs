@@ -1,5 +1,7 @@
 // Vehicles, tracks and races: driven by code, measured, and compared with what the docs promise.
 import assert from 'node:assert/strict'
+import path from 'node:path'
+import esbuild from 'esbuild'
 import { test } from './part.mjs'
 import { play } from './harness.mjs'
 
@@ -163,4 +165,15 @@ test('mistakes say how to fix them', async () => {
   const s = await play(`g.state.x = 1`, { ...small, config: 'physics: true' })
   const said = await s.eval((g) => { const say = (f) => { try { f(); return 'no error' } catch (e) { return e.message } }; return { kind: say(() => g.vehicle('kartt')), speed: say(() => g.vehicle('kart', { speeed: 3 })), style: say(() => g.vehicleModel({ kind: 'kart', style: 'bolted' })), points: say(() => g.track({ points: [[0, 0]] })), track: say(() => g.track({ style: 'asphallt' })), laps: say(() => g.race({ track: g.track({ seed: 1, scenery: 0 }), laps: 0 })), item: say(() => g.race({ track: g.track({ seed: 1, scenery: 0 }), items: { only: ['banana'] } })), cup: say(() => g.cup({ races: [] })) } })
   assert.match(said.kind, /Did you mean "kart"/); assert.match(said.speed, /speed/); assert.match(said.style, /bolt/); assert.match(said.points, /at least 3/); assert.match(said.track, /asphalt/); assert.match(said.laps, /from 1 up/); assert.match(said.item, /add/); assert.match(said.cup, /asphalt/); await s.close()
+})
+
+test('two that differ only in their number share a body: the second is what it would have been if it had been built by itself', async () => {
+  const ROOT = path.resolve(import.meta.dirname, '..'), built = await esbuild.build({ stdin: { contents: "export { atDetail, renumber, Shop } from './engine/kit/garage/bodyshop'; export { SHAPES } from './engine/kit/garage/shapes'", resolveDir: ROOT, loader: 'ts' }, bundle: true, write: false, format: 'esm', logLevel: 'silent' })
+  const { atDetail, renumber, Shop, SHAPES } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].contents).toString('base64')), make = (maker, number, driver, k) => atDetail(k, () => { const s = new Shop(), what = maker(s, { number, driver }); return { g: s.geometry(), marks: s.marks, what: JSON.stringify([what, s.bones]) } })
+  const told = (g) => ({ ...Object.fromEntries(Object.entries(g.attributes).map(([k, a]) => [k, [a.array.constructor.name, a.itemSize, a.normalized, Buffer.from(a.array.buffer).toString('base64')]])), index: Buffer.from(g.index.array.buffer).toString('base64'), box: g.boundingBox, ball: g.boundingSphere }); let numbered = 0, all = 0
+  for (const [kind, styles] of Object.entries(SHAPES)) for (const [style, maker] of Object.entries(styles)) for (const k of [1, 0.28]) for (const [a, b] of [['7', '3'], ['12', '90'], ['4x', '5x'], ['', '']]) {
+    const one = make(maker, a, 'racer', k), two = make(maker, b, 'racer', k), taken = renumber(one.g, one.marks, b), name = `${kind} ${style} ${a} → ${b} at ${k}`
+    assert.equal(one.what, two.what, name); assert.deepEqual(Object.keys(taken.attributes), Object.keys(two.g.attributes)); const x = told(taken), y = told(two.g); for (const key in y) assert.ok(typeof y[key] === 'string' ? x[key] === y[key] : JSON.stringify(x[key]) === JSON.stringify(y[key]), `${name}: ${key}`); all++; if (one.marks.length) { numbered++; assert.notEqual(told(one.g).uv[3], y.uv[3], name) }
+  }
+  assert.ok(numbered > 60 && all > numbered, `${numbered} of ${all}`)
 })

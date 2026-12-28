@@ -130,7 +130,7 @@ export class Drawer {
   /** How many things were in sight last. */ seen = 0; private root!: Object3D
   constructor(readonly gpu: Gpu) {}
   /** A new scene begins: everything in the one before is let go at once, not only when nobody has seen it for a while. What stays is found again. */
-  leave() { for (const t of this.all) t.drop(); this.all.clear(); this.things.length = this.lights.length = this.list.length = 0; (this as any).root = undefined }
+  leave() { for (const t of this.all) t.drop(); this.all.clear(); this.things.length = this.lights.length = this.list.length = 0; (this as any).root = undefined; this.gpu.shapes.leave() }
   /** Walks through a tree. late: all in it is drawn after what is solid. all: for making things ready, also what is hidden now but may show at any moment: levels of detail, and whatever says so itself (rests: true). */
   gather(root: Object3D, late = false, eye?: Camera, fresh = true, all = false) {
     if (fresh) { this.root = root; this.things.length = 0; this.lights.length = 0 } const { gpu, things, lights } = this, now = gpu.frame
@@ -175,10 +175,16 @@ export class Drawer {
     if (!was.length) { t.off?.(); const gone = () => { for (const a of [o.instanceMatrix, o.instanceColor, ...Object.values(o.perCopy ?? {})]) if (a) S.forget(a); t.extra = [] }; o.addEventListener('dispose', gone); t.off = () => o.removeEventListener('dispose', gone) } t.extra = [...now]; t.wearOf = ''
   }
   /** Asks for the shaders of all that is there, in sight or not; and for those of whoever may have their picture taken (sits: true), which is done in the sun, wherever the game is. */
-  ready(solid: On, late: On, skin: On, shadows: GPUTextureFormat[]) {
+  ready(solid: On, late: On, skin: On, shadows: GPUTextureFormat[]) { const { shapes } = this.gpu; shapes.asking = true; try { this.foretell(solid, late, skin, shadows) } finally { shapes.asking = false } }
+  private foretell(solid: On, late: On, skin: On, shadows: GPUTextureFormat[]) {
     const dark = shadows.map((f) => this.on({ ...DEPTH, depthFormat: f }))
     for (const t of this.things) for (const [g, m] of worn(t.o as any)) { if (!m) continue; const way = t.late || m.transparent || !!m.userData.late ? 'late' : 'solid', on = way === 'late' ? late : solid; if ((t.o as any).isInstancedMesh) t.many(t.o as any, t.late); if ((t.o as any).isThrong) { t.copies!.parts[t.part].forms.forEach((f, k) => { if (!f.geo) return; for (const c of sides(m, way)) this.rec(t, m, g, way, on, c, k, f.geo); if (t.o.castShadow && !f.flat) for (const d of dark) this.rec(t, m, g, 'shadow', d, undefined, k, f.geo) }); continue } for (const c of sides(m, way)) this.rec(t, m, g, way, on, c); if (goes(t, m, 'skin')) this.rec(t, m, g, 'skin', skin); if (t.o.castShadow && goes(t, m, 'shadow')) for (const d of dark) this.rec(t, m, g, 'shadow', d); if (m.userData.glass) this.rec(t, m.userData.glass, g, 'shadow', this.on(DEPTH)); if (this.shapes.has(t.o)) this.rec(t, m, g, 'shadow', this.on(DEPTH)) }
     const { turns } = this.gpu; if (turns.SUN) return; turns.SUN = true; const sunny = this.on(solid as On & Canvas); for (const t of this.things) if ((t.o as any).sits) this.rec(t, (t.o as any).material, -1, 'solid', sunny); turns.SUN = false
+  }
+  /** Asks for the shaders of a picture of these, all by themselves in the sun. Gives back those that are not there yet. */
+  sitting(who: Object3D[], solid: On, sun: GPUTextureFormat): Pipe[] {
+    const dark = this.on({ ...DEPTH, depthFormat: sun }), all: Pipe[] = []; who.forEach((o, i) => this.gather(o, false, undefined, !i, true))
+    const { shapes } = this.gpu; shapes.asking = true; try { for (const t of this.things) { const o = t.o as any, m = o.material as Material; for (const r of [this.rec(t, m, -1, 'solid', solid), o.castShadow ? this.rec(t, m, -1, 'shadow', dark) : undefined]) if (r && !r.pipe.made && !r.pipe.dead) all.push(r.pipe) } } finally { shapes.asking = false } return all
   }
   /** Whatever throws its shadow and is in here has its shape drawn for whoever wants its outline: see near(). */ readonly shapes = new Set<Object3D>()
   /** What draws the depth, and nothing else, of bodies one looks through (material.userData.glass), and of those in shapes. */

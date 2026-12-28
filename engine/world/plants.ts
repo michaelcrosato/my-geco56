@@ -3,6 +3,7 @@ import { BufferAttribute, BufferGeometry, Color, CylinderGeometry, Matrix4, Mesh
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { fail } from '../core/errors'
+import { Kept } from '../core/kept'
 import { Rng, clamp, noise2, smooth } from '../core/math'
 import { partsOf, type Part } from '../render/batch'
 import { Prop } from './props'
@@ -30,6 +31,7 @@ export interface PlantRule {
 }
 /** A circle of ground that is taken. */
 export interface Taken { x: number; z: number; r: number; tree?: boolean; rock?: boolean; item?: CrowdItem; body?: any; entity?: Entity; /** How far below the ground it stands. */ sink?: number; /** Kept free for a building: only what the game itself puts there may stand on it. */ site?: boolean; /** Grew by itself; nobody placed it. */ wild?: boolean; /** Has a height of its own, whatever the ground under it does. */ high?: boolean; /** Lies on water, and rises and falls with it. */ afloat?: boolean; /** An entity: how high the ground was where it was set down. */ foot?: number; /** Is not there any more. */ gone?: boolean; /** Light it throws on the ground. */ ember?: Ember }
+/** Shapes of plants and stones: a landscape has some two hundred. */ const grown = new Kept<BufferGeometry>(400), names = new Map<Species, number>()
 const NONE: Taken[] = [], weed = (t: Taken) => !!t.wild && !t.tree && t.r < 1.3
 const _m = new Matrix4(), _q = new Quaternion(), _q2 = new Quaternion(), _p = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0), _n = new Vector3()
 
@@ -45,7 +47,10 @@ export class Plants {
   /** What rocks are made of. */
   get stone() { if (!this._stone) this.mats.push(this._stone = this.rock()); return this._stone }
   /** One plant's geometry, in the style of this world. */
-  shape(sp: Species, variant: number, lod: number) { Shape.toy = this.toy; Shape.bare = this.g.render.quality.name === 'low'; try { return sp.make(variant, this.toy && sp.skin === 'stone' ? Math.min(2, lod + 1) : lod) } finally { Shape.toy = Shape.bare = false } }
+  shape(sp: Species, variant: number, lod: number) {
+    const bare = this.g.render.quality.name === 'low'; let n = names.get(sp); if (n === undefined) names.set(sp, n = names.size)
+    Shape.toy = this.toy; Shape.bare = bare; try { return grown.get([n, variant, lod, this.toy, bare].join(), () => sp.make(variant, this.toy && sp.skin === 'stone' ? Math.min(2, lod + 1) : lod)) } finally { Shape.toy = Shape.bare = false /* also for what a landmark makes next, whether it was there already or not */ }
+  }
   private kind(sp: Species, variant: number, name = ''): CrowdKind {
     if (sp.model) { const k = this.model(name); return { ...k, shadow: sp.shadow, far: sp.far ?? k.far, detail: sp.detail ?? k.detail, tinted: true } }
     const material = sp.skin === 'stone' ? this.stone : sp.skin === 'crystal' ? this.crystal : this.flora

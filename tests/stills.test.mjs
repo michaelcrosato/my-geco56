@@ -58,3 +58,28 @@ game({ title: 'Dress up', controls: ['jump'], players: { max: 4, bots: true }, m
   await s.eval(() => { document.querySelectorAll('.ui-seat')[0].querySelector('[data-d="1"][data-r="1"]').click() }); const b = await seen(); assert.notEqual(b.cards[0], a.cards[0], 'another hat, another picture'); assert.notEqual(b.strip[1], a.strip[1], 'every animal of the strip tries on the hat'); assert.equal(b.cards[1], a.cards[1])
   await s.eval(() => { [...document.querySelectorAll('.ui-lobby .ui-btn')].find((e) => /start/i.test(e.textContent)).click() }); await s.run(1.5); const who = await s.eval((g) => g.state.who()); assert.equal(who[0], JSON.stringify({ kind: 'fox', hat: 'wizard' })); assert.equal(who.length, 4); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('while somebody plays, the picture of a face does not hold the game up: it is read and packed beside it', async () => {
+  const s = await play(`g.plane({ size: 20 }); g.box({ pos: [0, 1, 0] })`, { config: "assets: ['knight_m']", live: true, tool: { quality: 'medium' } })
+  const r = await s.page.evaluate(async () => {
+    const { g } = __geco, el = document.createElement('i'), C = HTMLCanvasElement.prototype, was = C.toDataURL, size = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok([i.width > 100, i.width === i.height]); i.src = src }); let held = 0
+    C.toDataURL = function (...a) { held++; return was.apply(this, a) }; document.body.append(el); g.ui.studio.portrait(el, 'knight_m'); for (const end = performance.now() + 9000; !el.firstChild && performance.now() < end;) await new Promise(requestAnimationFrame); C.toDataURL = was
+    const src = el.querySelector('img')?.src ?? ''; return { held, kind: src.slice(0, 15), size: src && await size(src), card: g.render.gpu.card.kind, patient: g.render.gpu.patient }
+  }); assert.deepEqual(r, { held: 0, kind: 'data:image/webp', size: [true, true], card: 'webgpu', patient: false }); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('faces that are on their way when the graphics card is lost come from the next one, and then no more shaders are translated at once than before', async () => {
+  const s = await play(`g.plane({ size: 20 }); g.box({ pos: [0, 1, 0] })`, { config: "assets: ['knight_m']", live: true, tool: { quality: 'medium' } })
+  const r = await s.page.evaluate(async () => {
+    const { g } = __geco, el = document.createElement('i'), got = []; document.body.append(el); while (g.render.gpu.hurry) await new Promise(requestAnimationFrame); g.herd.likeness('fox', { size: 64, view: 'face' }, (src) => got.push(src)); g.ui.studio.portrait(el, 'knight_m'); const { studio } = g.ui, print = studio.print; let sent = 0
+    studio.print = function (...a) { const done = print.apply(this, a); if (done) sent++; return done }; for (const end = performance.now() + 9000; !sent && performance.now() < end;) await new Promise(requestAnimationFrame); g.herd.likeness('panda', { size: 64, view: 'face' }, (src) => got.push(src)); await g.render.lose()
+    for (const end = performance.now() + 9000; (got.length < 2 || !el.firstChild) && performance.now() < end;) await new Promise(requestAnimationFrame); return { faces: got.map((x) => x.slice(0, 15)), thing: el.querySelector('img')?.src.slice(0, 15), hurry: g.render.gpu.hurry }
+  }); assert.deepEqual(r, { faces: ['data:image/webp', 'data:image/webp'], thing: 'data:image/webp', hurry: false }); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('models that turn in a menu take turns where there is no time for all of them, and none is left out', async () => {
+  const s = await play(`g.plane({ size: 20 }); (window as any).model = () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())`, { live: true, tool: { quality: 'medium' } })
+  for (const n of [3, 5, 6]) {
+    const r = await s.page.evaluate(async (n) => {
+      const { studio } = __geco.g.ui, { shoot } = studio, did = new Map(), els = Array.from({ length: n }, () => { const e = document.createElement('div'); e.style.cssText = 'width:40px;height:40px;position:absolute'; document.body.append(e); return e }), shots = els.map((e) => { const x = studio.show(e, () => window.model()); x.spin = true; return x })
+      studio.shoot = function (x) { did.set(x, (did.get(x) ?? 0) + 1); for (const end = performance.now() + 2; performance.now() < end;); return shoot.call(this, x) }; for (let i = 0; i < 40; i++) await new Promise(requestAnimationFrame); delete studio.shoot; for (const x of shots) x.stop(); for (const e of els) e.remove(); return shots.map((x) => did.get(x) ?? 0)
+    }, n); assert.ok(Math.min(...r) > 4 && Math.max(...r) - Math.min(...r) <= Math.max(3, Math.max(...r) * 0.5), `${n} models: ${r}`)
+  } assert.deepEqual(await s.errors(), []); await s.close()
+})
