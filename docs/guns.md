@@ -21,6 +21,7 @@ game({ title: 'Dark Deck', look: 'horror', controls: ['fire', 'aim', 'reload', '
 ## Guns
 - **Kinds**: pistol revolver smg rifle shotgun sniper launcher laser plasma flame crossbow melee. Change any value: `hero.arm({ kind: 'laser', damage: 30, color: '#66ff88', model: 'rifle_scifi_1' })`.
 - **Any model fits the hand**: a gun's barrel points along +Z, a blade or tool stands along +Y, the grip at the origin. `hero.arm({ kind: 'melee', model: 'real_crowbar' })` chops, `model: 'sword_1'` cuts.
+- Scope, silencer, lamp: `fit: (gun) => { const p = g.assets.model('silencer_1').root.clone(); p.position.set(0, 0.045, 0.5); gun.add(p) }`, barrel along +Z; `zoom: 3` looks closer.
 - fire, aim, reload, next, light, inspect only need to be in `controls`.
 - `hero.gun`: `loaded, spare, give(12), reloading`; `hero.guns` all; `hero.on('last_shot')`.
 - `g.toss(hero, { look: 'bottle' | 'stone' | 'can' | 'flare' })`: hunters go and look where it fell.
