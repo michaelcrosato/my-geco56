@@ -39357,7 +39357,7 @@
     "flat": {
      "type": "FlatOptions[]",
      "optional": true,
-     "doc": "Places to make level, for buildings and arenas. Nothing grows on them. They level your own height as well, but keep a pit or mound it makes well inside them."
+     "doc": "Places to make level, for buildings and arenas: only grass grows on them. They level your own height as well, but keep a pit or mound it makes well inside them."
     },
     "paths": {
      "type": "false | Place[][]",

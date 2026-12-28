@@ -29,6 +29,7 @@ import type { SkyOptions } from './sky'
 import { installBoard } from './board'
 export { Board } from './board'
 export type { BoardBiome, BoardEdge, BoardOptions, BoardPool, BoardSight } from './board'
+import type { Prop } from './props'
 import { Water, courseOf, inspect, type WaterOptions } from './water'
 
 export type { BiomeName, WaterKind, GrassKind, Edge, Surface, WorldMap, Landmark }
@@ -68,7 +69,7 @@ export interface WorldOptions {
   grass?: number
   /** How many small things: flowers, ferns, pebbles, logs. */
   details?: number
-  /** Places to make level, for buildings and arenas. Nothing grows on them. They level your own height as well, but keep a pit or mound it makes well inside them. */
+  /** Places to make level, for buildings and arenas: only grass grows on them. They level your own height as well, but keep a pit or mound it makes well inside them. */
   flat?: FlatOptions[]
   /** Your own paths, each a list of points. Without them a few trails lead to the landmarks. false: no paths. */
   paths?: Place[][] | false
@@ -455,7 +456,7 @@ export const worldPlugin: Plugin = {
     installBoard(g, (plants, field) => { if (field) return void fields.push(field); if (live || loose) fail(`g.board() came after ${live ? 'g.world()' : 'g.scatter()'}.`, live ? 'A board is a landscape of its own: use one or the other.' : 'Call g.board() first; what you scatter then keeps off its roads and houses.'); loose = new Scenery(plants!) })
   },
   sceneReady(g) { overhead(g); live?.settle(); for (const w of waters) w.head() },
-  tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) mixed(g); if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { live?.rise(); for (const w of [...waters]) tell(g, w); float(g, dt); plunge(g) } },
+  tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) { mixed(g); buried(g) } if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { live?.rise(); for (const w of [...waters]) tell(g, w); float(g, dt); plunge(g) } },
   frame(g, dt, alpha) {
     const sea = highest((w) => w.wets); GLOBALS.gTide.value.set(sea?.level ?? 0, sea ? 0.1 + sea.look.waves * 0.3 : 0, 0, 0)
     if (!live && !loose && !waters.length && !fields.length) return
@@ -494,6 +495,16 @@ function mixed(g: Game) {
 function sunk(g: Game) {
   const w = live, e = w && !w.told && g.entities.find((x) => { const p = x.pos; return !x.parent && (x as any).grounded !== undefined && x.vel.y < -5 && w.inside(p.x, p.z) && p.y < w.height(p.x, p.z) - 3 && !g.physics.ground(p.x, p.z, p.y) }); if (!w || !e) return
   const x = e as any, who = x.name || x.modelName || x.kind; w.told = true; warn(`${who ? `"${who}"` : e.label} is under the land at [${Math.round(e.pos.x)}, ${Math.round(e.pos.z)}] and falls for ever: the ground there is ${w.height(e.pos.x, e.pos.z).toFixed(1)} m high.`, 'Give its place as [x, z], which rests on the ground. In [x, y, z] the height is exact: use g.groundAt(x, z) or more.')
+}
+/** A floor or a platform that lies under the land altogether is seen by nobody: say so, once. */
+function buried(g: Game) {
+  const w = live; if (!w) return
+  for (const e of g.entities) {
+    const m = /^(box|plane)([\d.]+),(?:([\d.]+),([\d.]+),)?([\d.]+)/.exec((e as unknown as Partial<Prop>)._like ?? ''); if (!m || e.parent) continue
+    const flat = m[1] === 'plane', a = +m[2] / 2 * e.scale.x, b = +(flat ? m[5] : m[4]) / 2 * e.scale.z, top = e.pos.y + (flat ? 0 : +m[3] / 2 * e.scale.y), si = Math.sin(e.yaw), co = Math.cos(e.yaw), { x, z } = e.pos; if (a < 2 || b < 2) continue
+    const over = [[0, 0], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]].map(([i, k]) => { const px = x + i * a * co + k * b * si, pz = z - i * a * si + k * b * co; return w.inside(px, pz) ? w.height(px, pz) - top : -1 }); if (over.some((h) => h < 0.05) || over[0] > 6) continue
+    warn(`${e.name ? `"${e.name}"` : `The ${flat ? 'plane' : 'box'}`} at [${Math.round(x)}, ${Math.round(z)}] lies under the land, where nobody sees it: the ground there is ${w.height(x, z).toFixed(1)} m high, and its top is at ${top.toFixed(1)}.`, `Lay it on top: pos: [${Math.round(x)}, g.groundAt(${Math.round(x)}, ${Math.round(z)}) + 0.1, ${Math.round(z)}]. Or level the land there at a height you know, which otherwise is the average of what was there: g.world({ flat: [{ at: [${Math.round(x)}, ${Math.round(z)}], r: ${Math.ceil(Math.hypot(a, b))}, height: 0 }] }).`); return
+  }
 }
 /** A game seen from above or from the side opens its wood towards the camera once. Not online, where every machine must keep the same trees whatever its own view is. */
 function overhead(g: Game) {
