@@ -16,6 +16,7 @@ import { Drawn } from './pool'
 import { cityPlan, dungeonPlan, housePlan, STREET } from './plans'
 import { STYLES, type LevelStyle } from './styles'
 import type { Town } from './town'
+import { trafficOf, type Traffic } from '../../kit/traffic'
 
 export interface DungeonOptions {
   /** What kind of place: 'dungeon', 'crypt', 'cave', 'castle', 'temple', 'sewer', 'mine', 'scifi', 'lab', 'toy' … Default 'dungeon'. */
@@ -77,45 +78,33 @@ export interface CityOptions {
   blocks?: [number, number]
   /** Same seed, same city. Default the scene's seed. */
   seed?: number | string
-  /** How many cars drive through the streets. Default 6. Parked cars come by themselves. */
+  /** How many cars drive through the streets. Default: as many as they take, up to 70. Parked cars come by themselves. */
   cars?: number
+  /** How many people walk there. Default: as many as fit, up to 120; none where cars is 0. */
+  people?: number
+  /** Whoever is on foot may take any car by its door. Default false. */
+  take?: boolean
   /** Share of blocks that are parks, 0 to 1. Default 0.18. */
   parks?: number
   /** Shops one can walk into. Default 1. */
   shops?: number
   /** Metres a block is long, from and to. Default [21, 33]. */
   block?: [number, number]
-  /** Anything g.level() takes: at, around, cars (parked), seed … */
+  /** Anything g.level() takes: at, around, cars (parked), traffic, seed … */
   level?: LevelMapOptions
 }
-export interface City extends Level { /** Middle of every stretch of street, on the road. */ streets: Vector3[]; /** Every street as a line in its middle, from end to end. g.roads knows the way along them. */ lines: [Vector3, Vector3][]; /** Middle of every park. */ parks: Vector3[]; traffic: Entity[] }
+export interface City extends Level { /** Middle of every stretch of street, on the road. */ streets: Vector3[]; /** Every street as a line in its middle, from end to end. g.roads knows the way along them. */ lines: [Vector3, Vector3][]; /** Middle of every park. */ parks: Vector3[]; /** Its cars, people and lights: what g.traffic() gives. */ readonly traffic: Traffic }
 export function makeCity(g: Game, make: (map: string[], o: LevelMapOptions) => Level, o: CityOptions): City {
   const seed = o.seed ?? g.seed, cell = o.level?.cell ?? STYLES.city.skin.cell, [cols, rows] = o.blocks ?? [3, 3], b = o.block ?? [21, 33]; if (!(cols >= 1 && rows >= 1 && cols * rows <= 100)) fail(`g.city: blocks is [${o.blocks}].`, 'Give 1 to 10 each way, such as [3, 3].')
-  const p = cityPlan(new Rng(`${seed}/city`), { cols, rows, block: [Math.max(5, Math.round(b[0] / cell)), Math.max(5, Math.round(b[1] / cell))], parks: o.parks ?? 0.18, shops: o.shops ?? 1 }), l = make(p.rows, { seed, ...o.level, style: 'city' }) as City
+  const p = cityPlan(new Rng(`${seed}/city`), { cols, rows, block: [Math.max(5, Math.round(b[0] / cell)), Math.max(5, Math.round(b[1] / cell))], parks: o.parks ?? 0.18, shops: o.shops ?? 1 }), life = { ...(o.cars !== undefined && { cars: o.cars }), ...(o.people !== undefined ? { people: o.people } : o.cars === 0 && { people: 0 }), ...(o.take && { take: true }) }, l = make(p.rows, { seed, ...o.level, ...(o.level?.traffic !== false && { traffic: { ...life, ...o.level?.traffic } }), style: 'city' }) as City
   const { xs, ys, X, Z, y } = crossings(l, p.blocks), last = <T>(a: T[]) => a.length - 1; l.lines = [...xs.map((_, i): [Vector3, Vector3] => [new Vector3(X(i), y, Z(0)), new Vector3(X(i), y, Z(last(ys)))]), ...ys.map((_, j): [Vector3, Vector3] => [new Vector3(X(0), y, Z(j)), new Vector3(X(last(xs)), y, Z(j))])]
-  l.streets = p.streets.map(([x, y]) => l.at(x, y)); l.parks = p.blocks.filter((q) => q.park).map((q) => l.at(q.x + (q.w >> 1), q.y + (q.h >> 1))); l.traffic = traffic(g, l, p.blocks, o.cars ?? 6, new Rng(`${seed}/cars`)); l.ends.push(() => { for (const e of l.traffic) e.remove() }); return l
+  l.streets = p.streets.map(([x, y]) => l.at(x, y)); l.parks = p.blocks.filter((q) => q.park).map((q) => l.at(q.x + (q.w >> 1), q.y + (q.h >> 1))); Object.defineProperty(l, 'traffic', { get: () => trafficOf(g) ?? fail('This city has no traffic.', 'It was built with level: { traffic: false }.') }); return l
 }
 /** Where the streets between the blocks run: the middle of each on the map, and in metres. */
 function crossings(l: Level, blocks: { x: number; y: number; w: number; h: number }[]) {
   const xs = [...new Set(blocks.flatMap((b) => [b.x - STREET / 2, b.x + b.w + STREET / 2]))].sort((a, b) => a - b), ys = [...new Set(blocks.flatMap((b) => [b.y - STREET / 2, b.y + b.h + STREET / 2]))].sort((a, b) => a - b)
   return { xs, ys, X: (i: number) => l.origin.x + (xs[i] - l.read.cols / 2) * l.cell, Z: (j: number) => l.origin.z + (ys[j] - l.read.rows / 2) * l.cell, y: l.origin.y - (l.style.town?.kerb ?? 0) }
 }
-/** Cars that drive along the streets, turn at crossings, and wait for whoever stands in front of them. */
-function traffic(g: Game, l: Level, blocks: { x: number; y: number; w: number; h: number }[], n: number, rng: Rng): Entity[] {
-  const C = l.cell, { xs, ys, X, Z, y } = crossings(l, blocks), names = ['low_car_taxi', 'low_car_sedan_blue', 'low_car_hatchback_red', 'low_car_suv_black', 'low_car_coupe_silver', 'low_car_sedan_white', 'low_car_hatchback_yellow', 'low_car_suv_green'].filter((q) => g.assets.has('model', q)), out: Entity[] = []; if (!names.length || xs.length < 2 || ys.length < 2) return out
-  const D = [[0, -1], [1, 0], [0, 1], [-1, 0]], lane = C * 0.5, can = (i: number, j: number, d: number) => { const a = i + D[d][0], b = j + D[d][1]; return a >= 0 && b >= 0 && a < xs.length && b < ys.length }
-  for (let k = 0; k < Math.min(n, 40); k++) {
-    let i = rng.int(0, xs.length - 1), j = rng.int(0, ys.length - 1), d = rng.pick([0, 1, 2, 3].filter((q) => can(i, j, q))), t = rng.range(0.25, 0.75), v = 0; const top = rng.range(6.5, 9.5), r = new Rng(`${l.seed}/car${k}`), a = new Vector3(), b = new Vector3(), dir = new Vector3()
-    const ends = () => { const [dx, dz] = D[d], ox = -dz * lane, oz = dx * lane; a.set(X(i) + dx * C * 1.6 + ox, y, Z(j) + dz * C * 1.6 + oz); b.set(X(i + dx) - dx * C * 1.6 + ox, y, Z(j + dz) - dz * C * 1.6 + oz) }; ends(); const at = new Vector3().lerpVectors(a, b, t), model = names[k % names.length], box = boundsOf(g, model), e = new Drawn(g, { pos: [at.x, at.y, at.z], rot: Math.atan2(D[d][0], D[d][1]), tag: ['car', 'traffic'], name: 'car' }, `model:${model}`, () => g.assets.model(model, 'g.city').root, 260); e.body = new Body(g.physics, e, { body: 'kinematic' }, [g.physics.R.ColliderDesc.cuboid(box.max.x * 0.94, (box.max.y - 0.2) / 2, box.max.z * 0.96).setTranslation(0, (box.max.y + 0.2) / 2, 0)]); let bend: { p: Vector3; q: Vector3; m: Vector3; s: number; len: number } | null = null
-    e.update = (dt) => {
-      dir.set(Math.sin(e.yaw), 0, Math.cos(e.yaw)); let want = bend ? top * 0.55 : top; const stop = (o: any, room: number) => { const dx = o.pos.x - e.pos.x, dz = o.pos.z - e.pos.z, f = dx * dir.x + dz * dir.z, s = Math.abs(dx * dir.z - dz * dir.x); if (f > 0.5 && f < 5 + v * 1.1 && s < room) want = Math.min(want, Math.max(0, (f - 5) * 1.2)) }; for (const o of out) if (o !== e) stop(o, 1.7); for (const p of g.players) if (p.entity?.alive) stop(p.entity, 1.9)
-      v += clamp(want - v, -14 * dt, 3.5 * dt); if (bend) { const w = bend; w.s = Math.min(1, w.s + v * dt / w.len); const u = 1 - w.s; e.pos.set(u * u * w.p.x + 2 * u * w.s * w.m.x + w.s * w.s * w.q.x, y, u * u * w.p.z + 2 * u * w.s * w.m.z + w.s * w.s * w.q.z); const tx = u * (w.m.x - w.p.x) + w.s * (w.q.x - w.m.x), tz = u * (w.m.z - w.p.z) + w.s * (w.q.z - w.m.z); if (tx * tx + tz * tz > 1e-6) e.yaw = Math.atan2(tx, tz); if (w.s >= 1) { bend = null; t = 0 } return }
-      const len = a.distanceTo(b); t += v * dt / len; if (t >= 1) { const from = b.clone(), dx = D[d][0], dz = D[d][1]; i += dx; j += dz; const back = (d + 2) % 4, l2 = [0, 1, 2, 3].filter((q) => q !== back && can(i, j, q)), next = l2.length ? r.pick(l2) : back, old = d; d = next; ends(); const m = new Vector3(), cross = (old - d) % 2 !== 0; if (cross) dx ? m.set(a.x, y, from.z) : m.set(from.x, y, a.z); else m.addVectors(from, a).multiplyScalar(0.5); bend = { p: from, q: a.clone(), m, s: 0, len: from.distanceTo(a) * (cross ? 1.12 : 1) } } else { e.pos.lerpVectors(a, b, t); e.yaw = Math.atan2(D[d][0], D[d][1]) }
-    }; out.push(e)
-  }
-  return out
-}
-
 export interface BuildingOptions {
   /** 'village' for timber houses, 'city' for brick blocks. Default 'village'. */
   style?: 'village' | 'city'

@@ -1,6 +1,7 @@
 // Streets and houses: turns the thick walls of a map into whole buildings, lays roads with kerbs, crossings and pavements,
 // plants parks, puts roofs on houses that can be entered, and adds land or a skyline beyond the edge of the map.
 import type { Vector3 } from 'three'
+import type { Street } from '../../kit/traffic/net'
 import { clamp, Rng } from '../../core/math'
 import { landOf } from './land'
 import type { Level } from './level'
@@ -40,7 +41,7 @@ export function buildTown(level: Level, t: Town) {
   // The strip in front of a house's walls lies in the cells of its walls.
   for (const q of rects(s.cells.filter((c) => c.house))) { const [x0, z0, x1, z1] = box(q); stills.sheet(t.walk, -1, false, false).slab(x0, z0, x1, z1, y - 0.012, true); shell.boxes.push({ x0, z0, x1, z1, y0: y - 0.6, y1: y, what: 'floor' }) }
   if (K) kerbs(level, t, (c, r) => is(c, r, 'road'), (c, r) => is(c, r, 'walk') || is(c, r, 'park'))
-  if (city) marks(level, t, (c, r) => is(c, r, 'road'))
+  if (city) { const road = (c: number, r: number) => is(c, r, 'road'); marks(level, t, road); level.roads = streets(level, t, road, (c, r) => is(c, r, 'walk')); if (level.roads.length && level.o.traffic !== false) (level.g as any)._lives?.({ ...level.o.traffic, ...(level.o.cars !== undefined && { parked: Math.min(1, level.o.cars * 0.5) }) }) }
   // ---- buildings ----
   const used: string[] = []; for (const q of rects(s.cells.filter((c) => c.kind === 'mass'))) lots(level, t, q, rng, used)
   roofs(level, t); if (!city) timber(level, t)
@@ -49,15 +50,13 @@ export function buildTown(level: Level, t: Town) {
   const door = (x: number, z: number) => level.cells.some((c) => (c.kind === 'door' || c.kind === 'arch') && Math.hypot(c.pos.x - x, c.pos.z - z) < 2.2) || level.read.marks.some((c) => Math.hypot(c.pos.x - x, c.pos.z - z) < 1.6)
   const solid = (name: string, x: number, z: number, yaw: number, o: { scale?: number; y?: number; far?: number } = {}) => { if (!level.canPlace(name)) return; level.place(name, x, y + (o.y ?? 0), z, yaw, { room: -1, scale: o.scale, solid: true, low: true, far: o.far ?? 160 }) }
   if (city) {
-    let n = 0; const cars = ['low_car_sedan_blue', 'low_car_hatchback_red', 'low_car_suv_black', 'low_car_coupe_silver', 'low_car_sedan_white', 'low_car_taxi']
+    let n = 0
     for (const c of s.cells) {
       if (kind.get(c) === 'walk' && isOpen(c.kind)) for (const [dx, dz] of DIRS) {
         if (!is(c.col + dx, c.row + dz, 'road')) continue; const x = c.pos.x + dx * (h - 0.55), z = c.pos.z + dz * (h - 0.55), yaw = Math.atan2(dx, dz), k = n++ % 6; if (door(x, z)) continue
         if (k === 0) level.fixture('street', x, y, z, yaw, c.room); else if (k === 2 || k === 4) { solid('planter_concrete', x, z, yaw, { scale: 0.62 }); if (trees.length) level.place(rng.pick(trees), x, y + 0.3, z, rng.range(0, 6), { scale: rng.range(0.55, 0.72), far: 260 }) } else if (k === 3 && rng.chance(0.6)) solid('bench', x, z, yaw + Math.PI, { scale: 0.75 }); else if (k === 5 && rng.chance(0.6)) solid('real_trash_can', x, z, yaw)
         break
       }
-      // Cars parked at the kerb of plain stretches of road.
-      if (kind.get(c) === 'road' && level.o.cars !== 0) for (const [dx, dz] of DIRS) if (is(c.col + dx, c.row + dz, 'walk') && is(c.col + dz, c.row + dx, 'road') && is(c.col - dz, c.row - dx, 'road') && is(c.col + dz * 2, c.row + dx * 2, 'road') && is(c.col - dz * 2, c.row - dx * 2, 'road') && !is(c.col + dz + dx, c.row + dx + dz, 'road') && !is(c.col - dz + dx, c.row - dx + dz, 'road') && (c.col * Math.abs(dz) + c.row * Math.abs(dx)) % Math.ceil(6 / C) === 0 && rng.chance(0.42)) { solid(rng.pick(cars), c.pos.x + dx * (h - 1.15), c.pos.z + dz * (h - 1.15), Math.atan2(dz, dx) + (rng.chance(0.85) ? 0 : Math.PI), { y: -K, far: 220 }); break }
     }
   } else {
     let n = 0; for (const c of s.cells) if (kind.get(c) === 'walk' && c.kind === 'floor') for (const [dx, dz] of DIRS) {
@@ -77,6 +76,18 @@ export function buildTown(level: Level, t: Town) {
 function kerbs(level: Level, t: Town, road: (c: number, r: number) => boolean, high: (c: number, r: number) => boolean) {
   const { stills } = level, s = level.read.storeys[0], C = level.cell, h = C / 2, y = level.origin.y, K = t.kerb, surf: Surf = { map: 'concrete', tint: '#c4c2bc', tone: 0.2 }, W = 0.2
   for (const [dx, dz] of DIRS) { const seen = new Set<LevelCell>(), sx = Math.abs(dz), sz = Math.abs(dx); for (const c of s.cells) { if (seen.has(c) || !road(c.col, c.row) || !high(c.col + dx, c.row + dz)) continue; let e = c; seen.add(c); for (;;) { const n = s.at(e.col + sx, e.row + sz); if (!n || !road(n.col, n.row) || !high(n.col + dx, n.row + dz)) break; seen.add(n); e = n } const L = Math.hypot(e.pos.x - c.pos.x, e.pos.z - c.pos.z) + C + W, x = (c.pos.x + e.pos.x) / 2 + dx * (h + W / 2 - 0.02), z = (c.pos.z + e.pos.z) / 2 + dz * (h + W / 2 - 0.02); stills.box(surf, dx ? W : L, K + 0.1, dx ? L : W, x, y - K / 2 - 0.04, z, { round: 0.03, far: 240, cast: false }) } }
+}
+/** Finds the streets on the map: bands of road, two to six cells wide, from the middle of one crossing to the middle of the last. */
+function streets(level: Level, t: Town, road: (c: number, r: number) => boolean, walk: (c: number, r: number) => boolean): Street[] {
+  const s = level.read.storeys[0], C = level.cell, out: Street[] = [], y = level.origin.y - t.kerb; for (const along of [true, false]) {
+    const at = (u: number, v: number) => along ? road(u, v) : road(v, u), U = along ? s.cols : s.rows, V = along ? s.rows : s.cols, run = (u: number, v: number, du: number, dv: number) => { let n = 1; for (const e of [1, -1]) for (let i = e; at(u + du * i, v + dv * i); i += e) n++; return n }, seen = new Set<string>()
+    for (let v = 0; v < V; v++) for (let u = 0; u < U; u++) {
+      if (!at(u, v) || at(u, v - 1)) continue; const w = run(u, v, 0, 1); if (w < 2 || w > 6 || run(u, v, 1, 0) <= Math.max(6, w)) continue; const key = `${v}/${w}`, full = (x: number) => { for (let k = 0; k < w; k++) if (!at(x, v + k)) return false; return true }, plain = (x: number) => full(x) && !at(x, v - 1) && !at(x, v + w)
+      let a = u, b = u; while (full(a - 1)) a--; while (full(b + 1)) b++; if (seen.has(`${key}/${a}`)) continue; seen.add(`${key}/${a}`); let e0 = 0, e1 = 0; while (a + e0 < b && !plain(a + e0)) e0++; while (b - e1 > a && !plain(b - e1)) e1++ // it ends in the middle of the street it comes to
+      const p = (x: number) => { const i = s.at(0, 0)!.pos, q = (n: number, o: number) => o + n * C; return along ? { x: q(x, i.x), y, z: q(v + (w - 1) / 2, i.z) } : { x: q(v + (w - 1) / 2, i.x), y, z: q(x, i.z) } }, x0 = a - 0.5 + e0 / 2, x1 = b + 0.5 - e1 / 2; if ((x1 - x0) * C < 12) continue
+      const paved = [a + e0, Math.round((a + b) / 2), b - e1].some((x) => along ? walk(x, v - 1) && walk(x, v + w) : walk(v - 1, x) && walk(v + w, x)); out.push({ pts: [p(x0), p(x1)], width: w * C, walk: paved ? C : 0, park: w * C >= 11 ? 2.4 : 0, kerb: t.kerb })
+    }
+  } return out
 }
 /** White paint: broken lines along the middle of roads, stripes where streets meet. */
 function marks(level: Level, t: Town, road: (c: number, r: number) => boolean) {

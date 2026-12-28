@@ -31,7 +31,7 @@
   "ai/ai": [".guard"],
   "audio/songs": [".rhythm", ":rhythm", ".song"],
   "char/carry": [".carry"],
-  "kit/traffic": [".traffic", ".city"], "kit/traffic/near": [".traffic", ".city"], "kit/traffic/talk": [".traffic", ".city"], "kit/ward": [".ward"],
+  "kit/traffic": [".traffic", ".city", "=city"], "kit/traffic/near": [".traffic", ".city", "=city"], "kit/traffic/talk": [".traffic", ".city", "=city"], "kit/ward": [".ward"],
   "kit/flask": ["flask", ".rest"],
   "kit/rest": [".rest"],
   "char/motion/eyes": ["habitNamed()"],

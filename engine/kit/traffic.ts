@@ -116,25 +116,28 @@ export class Traffic {
   /** @internal */ dispose() { this.fleet?.dispose(); this.crowd?.dispose(); this.signs?.dispose() }
 }
 
-const all = new WeakMap<Game, Traffic>()
+const all = new WeakMap<Game, Traffic>(), /** What the cities of a scene have asked for: it is made when all of them stand. */ asked = new WeakMap<Game, TrafficOptions>()
+function make(g: Game, o: TrafficOptions) { asked.delete(g); all.get(g)?.dispose(); const T = new Traffic(g, o, g.roads.streets().map((r): Street => ({ walk: o.walk ?? 0, park: 0, kerb: 0, ...r }))); all.set(g, T); return T }
 /** The traffic of a scene, if it has any. */
-export const trafficOf = (g: Game) => all.get(g)
+export const trafficOf = (g: Game) => { const o = asked.get(g); return o ? make(g, o) : all.get(g) }
 declare module '../game' {
   interface Game {
     /** Cars and people on all roads of the scene. g.city() has them by itself; a world with roads, a track and roads of your own (g.roads.add) get them by this. */
     traffic(o?: TrafficOptions): Traffic
+    /** @internal a city that wants to be alive says so */ _lives(o: TrafficOptions): void
   }
 }
 export const trafficPlugin: Plugin = {
   name: 'traffic', order: 6,
   install(g) {
     g.traffic = (o = {}) => {
-      check(o, 'TrafficOptions', 'g.traffic'); if (all.has(g)) fail('g.traffic(): this scene has traffic already.', 'g.city() brings its own: give it what you want, g.city({ cars: 40, people: 60, take: true }), or turn it off there with traffic: false.')
-      const s = g.roads.streets().map((r): Street => ({ walk: o.walk ?? 0, park: 0, kerb: 0, ...r })), T = new Traffic(g, o, s); all.set(g, T); return T
+      check(o, 'TrafficOptions', 'g.traffic'); if (all.has(g)) fail('g.traffic(): this scene has traffic already.', 'A city brings its own. Tell it what you want: g.city({ cars: 40, people: 60, take: true }), or call g.traffic({ … }) once, right after building all roads.'); return make(g, { ...asked.get(g), ...o })
     }
+    g._lives = (o) => { asked.set(g, { ...asked.get(g), ...o }) }
     g.on('noise', (at: Place, loud: number, by?: Entity) => { if (loud >= 20) all.get(g)?.scare(at, Math.min(34, loud * 0.55), by) })
   },
-  sceneEnd(g) { all.get(g)?.dispose(); all.delete(g) },
-  tick(g, dt) { all.get(g)?.tick(dt) },
+  sceneReady(g) { trafficOf(g) },
+  sceneEnd(g) { all.get(g)?.dispose(); all.delete(g); asked.delete(g) },
+  tick(g, dt) { trafficOf(g)?.tick(dt) },
   frame(g, dt, k) { all.get(g)?.frame(dt, k) },
 }

@@ -4,9 +4,8 @@ import { Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { fail } from '../core/errors'
 import { clamp, toVec, type Place } from '../core/math'
-import type { City } from './level/places'
+import type { Level } from './level/level'
 import { trackOf } from './track'
-import { STREET } from './level/plans'
 import type { Street } from '../kit/traffic/net'
 
 /** Metres from one point of a road to the next, as the search sees it. */
@@ -65,12 +64,12 @@ export class Roads {
     const { g } = this, land = g.land, track = trackOf(g), all: Road[] = [...this.own]
     for (const t of land?.land.trails ?? []) all.push({ width: t.width, pts: t.pts.map((p) => ({ x: p.x, y: land!.height(p.x, p.z), z: p.z })) })
     if (track) { const L = track.line; all.push({ width: track.width, closed: L.closed, pts: Array.from({ length: L.n }, (_, i) => ({ x: L.x[i], y: L.y[i], z: L.z[i] })) }) }
-    for (const c of this.cities()) for (const [a, b] of c.lines) all.push({ width: c.cell * (STREET - 2), walk: c.cell, park: 2.4, kerb: c.style.town?.kerb ?? 0, pts: [a, b] }); return all
+    for (const c of this.cities()) all.push(...c.roads); return all
   }
-  private cities() { return ((this.g as any)._levels?.() ?? []).filter((l: City) => l.lines) as City[] }
+  private cities() { return ((this.g as any)._levels?.() ?? []).filter((l: Level) => l.roads.length) as Level[] }
   /** Builds the network anew when a road has come. */
   private learn() {
-    const { g } = this, land = g.land, track = trackOf(g), sign = [land?.land.trails.length ?? 0, track ? track.line.n : 0, this.cities().map((c) => c.lines.length).join(), this.own.length].join('/'); if (sign === this.sign) return; this.sign = sign
+    const { g } = this, land = g.land, track = trackOf(g), sign = [land?.land.trails.length ?? 0, track ? track.line.n : 0, this.cities().map((c) => c.roads.length).join(), this.own.length].join('/'); if (sign === this.sign) return; this.sign = sign
     this.x = []; this.y = []; this.z = []; this.half = []; this.next = []; const of: number[] = []; this.streets().forEach((r, k) => this.lay(r, k, of)); this.join(of)
   }
   /** Points along one road, each joined with the next. */

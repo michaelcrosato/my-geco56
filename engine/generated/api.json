@@ -4264,8 +4264,8 @@
     },
     {
      "name": "traffic",
-     "sig": "traffic: Entity[]",
-     "doc": ""
+     "sig": "traffic: Traffic",
+     "doc": "Its cars, people and lights: what g.traffic() gives."
     }
    ],
    "up": "Level"
@@ -10699,6 +10699,11 @@
      "name": "remove",
      "sig": "remove()",
      "doc": "Takes the whole place out of the world."
+    },
+    {
+     "name": "roads",
+     "sig": "roads: Street[]",
+     "doc": "The streets of a city, one by one: their middle, width, pavement and kerb."
     },
     {
      "name": "roomAt",
@@ -24278,7 +24283,17 @@
     "cars": {
      "type": "number",
      "optional": true,
-     "doc": "How many cars drive through the streets. Default 6. Parked cars come by themselves."
+     "doc": "How many cars drive through the streets. Default: as many as they take, up to 70. Parked cars come by themselves."
+    },
+    "people": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many people walk there. Default: as many as fit, up to 120; none where cars is 0."
+    },
+    "take": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whoever is on foot may take any car by its door. Default false."
     },
     "parks": {
      "type": "number",
@@ -24298,7 +24313,7 @@
     "level": {
      "type": "LevelMapOptions",
      "optional": true,
-     "doc": "Anything g.level() takes: at, around, cars (parked), seed …"
+     "doc": "Anything g.level() takes: at, around, cars (parked), traffic, seed …"
     }
    }
   },
@@ -30317,6 +30332,11 @@
      "type": "number",
      "optional": true,
      "doc": "Cars at the kerbs of a city: 0 for none. Default 1."
+    },
+    "traffic": {
+     "type": "false | TrafficOptions",
+     "optional": true,
+     "doc": "Cars that drive and people who walk through the streets of a city: anything g.traffic() takes, or false for none. Default: as many as fit."
     },
     "around": {
      "type": "boolean",
@@ -40461,7 +40481,7 @@
    "doc": "One of a boss's attacks: the name of a built-in one, or your own. It may be async: use b.wait(seconds) to let time pass."
   },
   "BotKind": {
-   "is": "'fighter' | 'racer' | 'runner' | 'shooter' | 'collector' | 'brawler' | 'follower'",
+   "is": "'racer' | 'fighter' | 'runner' | 'shooter' | 'collector' | 'brawler' | 'follower'",
    "doc": ""
   },
   "BrainKind": {
@@ -40561,7 +40581,7 @@
    "doc": "Why a move ends."
   },
   "EngineKind": {
-   "is": "'car' | 'spaceship' | 'kart' | 'sport' | 'truck' | 'bike' | 'boat' | 'tank' | 'prop' | 'heli' | 'jet' | 'hover' | 'electric'",
+   "is": "'car' | 'kart' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'spaceship' | 'sport' | 'prop' | 'jet' | 'electric'",
    "doc": ""
   },
   "EntityEvent": {
@@ -40953,7 +40973,7 @@
    "doc": ""
   },
   "VehicleKind": {
-   "is": "'car' | 'kart' | 'truck' | 'bike' | 'boat' | 'tank' | 'heli' | 'hover' | 'racer' | 'buggy' | 'board' | 'plane' | 'ship'",
+   "is": "'car' | 'kart' | 'racer' | 'truck' | 'buggy' | 'bike' | 'hover' | 'board' | 'tank' | 'boat' | 'plane' | 'heli' | 'ship'",
    "doc": ""
   },
   "VoiceEffect": {
