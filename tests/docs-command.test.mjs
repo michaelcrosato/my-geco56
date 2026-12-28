@@ -9,6 +9,7 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
 const ASKED = {
+  'how do I give a house a roof': ['docs houses'], exterior: ['docs houses'], facade: ['docs houses'], cottage: ['docs houses'], 'house from outside': ['docs houses', 'outside'], 'chimney smoke': ['chimneys'], 'thatched roof': ['thatch', 'docs houses'], OutsideOptions: ['walls?', 'battlements'],
   'compose my own music': ['MusicStyleOptions'], 'own music arrangement': ['MusicStyleOptions'], 'change the instruments of the music': ['MusicStyleOptions'], 'picture of my model for a card': ['g.picture('], 'thumbnail of a model': ['g.picture('], 'inventory icons from my models': ['g.picture('], 'character with several choices in the lobby': ['figure'],
   'how do scenes change': ['scenes'], 'what is kept between scenes': ['g.session'], 'g.demo': ['title'], 'pause the game': ['g.pause'], 'scene transition': ['fade'],
   'g.settings': ['volume', 'quality'], brightness: ['g.settings'], 'master volume': ['volume'],
@@ -107,7 +108,7 @@ test('a list is answered as far as it is known', () => {
 })
 test('a long answer stops at a border and says how to go on', () => {
   const all = topics().map((t) => t.name), seen = []; let ask = all.join(' '), turns = 0
-  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 12) }
+  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 14) /* one answer more for every twenty-seven thousand characters of pages */ }
   assert.deepEqual(seen, all)
 })
 test('the guide sends nobody to more than one answer holds', () => {

@@ -1,5 +1,5 @@
 # Levels: rooms, dungeons, houses, cities, courses
-> `g.level(map, { style })` builds a furnished, lit place from letters; `g.dungeon`, `g.city`, `g.village`, `g.arena` draw the map for you.
+> `g.level(map, { style })` builds a furnished place from letters; `g.dungeon`, `g.city`, `g.village`, `g.arena` draw the map for you.
 
 ```ts
 const l = g.level(`
@@ -47,27 +47,29 @@ const l = g.level(`
 const radio = l.thing('radio', { room: 'A' }) // or { near: hero }
 g.use(radio, { label: 'Take', run: () => radio.take() })
 ```
-`l.things`: `name room pos yaw size top` (its upper side) `front lamp holds object`.
+`l.things`: `name room pos yaw size top front lamp holds object`.
+
+**From outside**, on a `g.world` or `g.plane`, it is a house (`outside: { … }`): docs houses.
 
 **Options**: `dress` 0 to 2 (furniture), `night`, `wall`, `floor`, `roof`, `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'` (lava and acid burn), `ceiling: false`, `cell`, `tall`, `at`, `seed`.
 
 `l.at(col, row, floor)`, `l.find('E')`, `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)`, `l.nearest(p)`, `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power`, `l.size`, `l.remove()`.
 
-**From above** ceilings vanish, walls before the floor are cut low (`cut: false`: not).
+**From above** ceilings vanish, walls before the floor are cut low (`cut: false`).
 
 **Rooms that lock**: `l.hold(room, { enter: () => spawn(), clear: () => reward() })` shuts all ways once every player is inside, until each `enemy` there and all `g.waves` of `enter` are beaten.
 
 **Doors** open for whoever comes near. `g.door({ at, look: 'bars', lock: 'red', auto: false })`: `.open() .close() .lock() .unlock()`, `on('open')`.
 
-**Drawn for you** (`at: [x, z]` levels a `g.world`):
+**Drawn for you** (`at` levels a `g.world`):
 ```ts
 const d = g.dungeon({ style: 'crypt', rooms: 10, keys: 2, secrets: 1, seed: 7,
   enemy: (at, depth) => spawn(at, 20 + depth * 40), treasure: (at, value) => chest(at, value), exit: (at) => boss(at) })
-// d.start d.end d.order (rooms) d.keys d.spots d.map; keys work by themselves
+// d.start d.end d.order (rooms) d.keys d.spots d.map
 g.city({ blocks: [4, 3], cars: 10, parks: 0.2, shops: 2 }) // .streets .parks .traffic
 g.village({ houses: 12, at: [40, -20] }) // .houses .doors .spots
 g.building({ style: 'village', size: [14, 10], floors: 2, enterable: true, at: [0, 30] }) // or closed: { model: 'tavern' }
 const a = g.arena({ shape: 'round', r: 16, style: 'temple', gates: 3, cover: 5 }) // a.gates[0].open(), a.random()
 ```
 
-**Courses**: `g.island({ at, r, style })`, `g.platform({ at, move: [[…]], seconds, size, style, spin, falls, waits, through, belt, grip })` carries people (ladders, ropes: heroes), `g.spring({ at, height })`, `g.bridge(a, b, { style: 'rope' })`, `g.stairs({ from, to })`, `g.fence(points, 'picket')`, `g.hazard('spikes' | 'saw' | 'crusher' | 'blade' | 'roller' | 'fire' | 'laser', { at, on, off, phase, move })`. Floors that fall, sweepers, ice and mud: docs arenas.
+**Courses**: `g.island({ at, r, style })`, `g.platform({ at, move: [[…]], seconds, size, style, spin, falls, waits, through, belt, grip })` carries people (ladders, ropes: heroes), `g.spring({ at, height })`, `g.bridge(a, b, { style: 'rope' })`, `g.stairs({ from, to })`, `g.fence(points, 'picket')`, `g.hazard('spikes' | 'saw' | 'crusher' | 'blade' | 'roller' | 'fire' | 'laser', { at, on, off, phase, move })`. More: docs arenas.
