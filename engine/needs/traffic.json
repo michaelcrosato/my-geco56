@@ -75,7 +75,7 @@
    "sfx:male_yeah",
    "sfx:tyre_skid_2"
   ],
-  "city": [
+  ".level+city": [
    "model:agent_f",
    "model:casual_f_1",
    "model:casual_f_2",
@@ -198,7 +198,7 @@
    "walk_relaxed",
    "walk_woman"
   ],
-  ".board": [
+  ".vehicle+.board": [
    "open_door",
    "throw",
    "sit",
@@ -206,7 +206,7 @@
    "run",
    "drive"
   ],
-  "city": [
+  ".level+city": [
    "angry",
    "die",
    "dodge",

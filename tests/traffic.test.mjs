@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { esbuild } from '../tools/bundle.mjs'
+import { buildGame } from '../tools/build.mjs'
 import { net } from '../tools/net.mjs'
 import { play } from './harness.mjs'
 import './part.mjs'
@@ -46,6 +47,10 @@ test('people leap out of the way, those who are struck get up again, and whoever
   const said = []; for (let s = -20; s < w.len + 6; s += 13 * DT) { w.path.at(s, q); L.step([{ who: 'me', x: q.x, y: q.y, z: q.z, vx: q.dx * 13, vz: q.dz * 13, speed: 13, long: 2.3, wide: 0.95 }]); said.push(...L.folk.news.splice(0).map((n) => n.what)) } assert.ok(said.filter((x) => x === 'leap').length >= 2, said.join()); assert.ok(said.filter((x) => x === 'struck').length * 3 <= said.filter((x) => x === 'leap').length, `most get away: ${said}`)
   for (let i = 0; i < 60 * 14; i++) { L.step(); said.push(...L.folk.news.splice(0).map((n) => n.what)) } assert.ok(said.includes('call'), 'and say what they think'); assert.ok(L.folk.people.every((p) => p.mood !== 'down' && p.mood !== 'dead'), 'all are on their feet')
   const p = L.folk.people.find((x) => x.calm && !x.walk.over), d = Math.hypot; L.folk.scare(p.x, p.z, 10); const x = p.x, z = p.z; for (let i = 0; i < 180; i++) L.step(); assert.ok(d(p.x - x, p.z - z) > 6, 'away from there')
+})
+test('cars, people and their moves come with streets, not with the word city', async () => {
+  const dir = path.join(ROOT, '.cache', 'tests', `needs-${process.pid}`), entry = path.join(dir, 'main.ts'); fs.mkdirSync(dir, { recursive: true }); const got = async (code) => { fs.writeFileSync(entry, `import { game } from 'geco'\ngame({ title: 'Needs', play(g) { g.character('knight_m'); ${code} } })\n`); const k = [...(await buildGame({ dir, entry, name: 'needs' }, { quick: true })).why.keys()]; return ['model:casual_f_1', 'model:real_sedan'].map((x) => k.includes(x)).concat(k.some((x) => /^clip:.*insult/i.test(x))) }
+  try { assert.deepEqual(await got(`g.track({ style: 'city' }); g.board({ biome: 'meadow' })`), [false, false, false]); for (const code of [`g.level(['###'], { style: 'city' })`, `g.city()`, `g.roads.add([[0, 0], [90, 0]], 9); g.traffic()`]) assert.deepEqual(await got(code), [true, true, true], code) } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 test('streets are found on any map, and roads of one’s own have traffic too', async () => {
   const s = await play(`g.sky(); const W = '#'.repeat(34), O = '#' + '.'.repeat(32) + '#', B = '#....########....########....####'.padEnd(34, '#'); g.state.l = g.level([W, O, O, O, O, B, B, B, B, B, O, O, O, O, W], { style: 'city', at: [0, 0] })`, { blind: true }); await s.run(3)
