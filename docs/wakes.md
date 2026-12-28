@@ -42,7 +42,7 @@ game({ title: 'Wake It Home', look: 'storybook', controls: { gas: true, brake: t
 A whole game of it, with a ferry, a lock and a flooded village: `examples/ducks`.
 
 ## Good to know
-- To carry something somewhere drive past it on the far side, at full speed, with a run-up of 25 m. Turning beside it pushes it the wrong way: come slowly.
+- To carry something somewhere drive past it on the far side, at full speed, with a run-up of 25 m. Turning beside it pushes it the wrong way: come slowly. For phones `auto: false`: then the boat waits for a thumb.
 - A wake goes on for five seconds and more. In a small basin waves come back from its walls.
 - Ships that throw others into the air: 15 m and longer, at 10 m/s; cross 20 m behind them.
 - `water.height` in a step of yours: for a hull ask at bow, stern and sides, or take `me.settle(dt)` (page `actors`).

@@ -11,7 +11,7 @@
 | bike | leans into bends | sport chopper scooter |
 | board | tap drift to jump, again for a trick; hills matter | skate snow jet |
 | hover | floats over land and water, slides | blade pod |
-| boat | needs water (`g.world` or `g.water`) | speed fan |
+| boat | needs water (`g.world` or `g.water`): ashore it only crawls | speed fan |
 | tank | turns on the spot, turret follows the view | heavy toy |
 | plane | banks, levels itself, lands and takes off | prop jet |
 | heli | stick leans it, `up` and `down` climb and sink | scout |

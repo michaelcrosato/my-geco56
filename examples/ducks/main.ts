@@ -2,11 +2,12 @@
 import { game, vec, type Entity, type Game, type Player, type Prop, type Vehicle, type Water } from 'geco'
 
 type XZ = [number, number]
+type Door = { at: XZ; r: number; by?: XZ }
 export const LEVELS = [
   { name: 'The bay', text: 'Wake them up', need: 4, time: 17.3 },
   { name: 'The ferry', text: 'Big ship, big waves', need: 3, time: 11 },
   { name: 'The mill lock', text: 'Up we go', need: 3, time: 9 },
-  { name: 'Spring tide', text: 'The sea comes to town', need: 3, time: 19.2 },
+  { name: 'Spring tide', text: 'The sea comes to town', need: 3, time: 17.9 },
 ]
 
 // ---- things ----
@@ -25,24 +26,25 @@ const bell = (g: Game) => g.model((m) => { m.paint('#ffcf52', 'gold'); m.lathe([
 /** Has anybody sounded it? */
 const horn = (g: Game) => g.players.some((p) => p.input.pressed('horn'))
 /** One round: a boat for each player, ducks that must not be touched, and a pen of floating logs in which they are home. */
-function herd(g: Game, level: typeof LEVELS[number], o: { boats: XZ; yaw: number; ducks: XZ[]; pen: { at: XZ; yaw: number; r?: number }; /** Where ducks swim to by themselves from close by. */ door?: { at: XZ; r: number } }) {
-  const S = g.state, { need } = level, r = o.pen.r ?? 7, top = (x: number, z: number) => g.water.height(x, z), [px, pz] = o.pen.at, turn = (x: number, z: number) => vec(px, 0, pz).add(vec(x, 0, z).applyAxisAngle(vec(0, 1, 0), o.pen.yaw)); S.home = 0; S.squeaks = 0; S.door = o.door ?? { at: o.pen.at, r: r + 13 }
-  const boats = S.boats = g.players.map((p: Player, i: number) => { const b = g.vehicle('boat', { style: 'speed', control: p, color: ['#e5402e', '#2f7fd0'][i % 2], pos: [o.boats[0] + Math.cos(o.yaw) * i * 4, top(...o.boats), o.boats[1] - Math.sin(o.yaw) * i * 4], rot: o.yaw }); return b }) as Vehicle[]
+function herd(g: Game, level: typeof LEVELS[number], o: { boats: XZ; yaw: number; ducks: XZ[]; pen: { at: XZ; yaw: number; r?: number }; /** Where ducks swim to by themselves from close by: by way of a place before it, unless they are in line with it. */ door?: Door }) {
+  const S = g.state, { need } = level, r = o.pen.r ?? 7, top = (x: number, z: number) => g.water.height(x, z), [px, pz] = o.pen.at, turn = (x: number, z: number) => vec(px, 0, pz).add(vec(x, 0, z).applyAxisAngle(vec(0, 1, 0), o.pen.yaw)); S.home = 0; S.squeaks = 0; S.door = o.door ?? { at: o.pen.at, r: r + 15 }
+  const boats = S.boats = g.players.map((p: Player, i: number) => { const b = g.vehicle('boat', { style: 'speed', auto: false /* on a phone it waits for a thumb: herding is a matter of patience */, control: p, color: ['#e5402e', '#2f7fd0'][i % 2], pos: [o.boats[0] + Math.cos(o.yaw) * i * 4, top(...o.boats), o.boats[1] - Math.sin(o.yaw) * i * 4], rot: o.yaw }); return b }) as Vehicle[]
   // Three sides of floating logs, which lie on the ground where there is no water yet; the fourth is open, with a wing to each side.
   for (const x of [-1, 1]) for (let i = 0; i < 3; i++) g.capsule({ r: 0.3, h: 2.6, pos: turn(x * (r + 1 + i * 1.9), r + 1 + i * 1.9), rot: [Math.PI / 2, o.pen.yaw + x * Math.PI / 4, 0], mat: i % 2 ? '#f3ead6' : '#d8452e' }).float()
   for (const [x, z, a] of [[-r, 0, 0], [r, 0, 0], [0, -r, Math.PI / 2]] as const) for (let i = 0, n = Math.round(r / 1.2); i < n; i++) { const d = (i + 0.5) / n * r * 2 - r; g.capsule({ r: 0.3, h: r * 2 / n - 0.1, pos: a ? turn(d, z) : turn(x, d), rot: [Math.PI / 2, o.pen.yaw + a, 0], mat: i % 2 ? '#f3ead6' : '#d8452e' }).float() }
   for (const x of [-r - 6, r + 6]) buoy(g, '#2fae66').put({ pos: turn(x, r + 6.4) }).float({ drift: 0.6 })
   const flag = S.pen = g.zone({ pos: turn(0, 0).setY(top(px, pz)), r: 1, tag: 'pen' })
+  const mid = vec() /* of those that are not home yet */; g.update(() => { const l = flock.filter((d) => !d.data.home); if (l.length) { mid.set(0, 0, 0); for (const d of l) mid.addScaledVector(d.pos, 1 / l.length) } })
   const flock = S.flock = o.ducks.map((at, i) => {
     const d = duck(g, i === 0).put({ pos: [at[0], Math.max(top(at[0], at[1]), g.groundAt(at[0], at[1])) + 0.4, at[1]], rot: g.range(0, 6), body: 'dynamic', mass: 12, tag: 'duck' }).float({ draught: 0.42 }); d.data.shy = 0; const start = d.pos.clone()
     d.on('touch', (who: Entity) => { // a hull makes it squeak, and that costs a star
       if (!boats.includes(who as Vehicle) || d.data.shy > g.time || d.data.home || who.vel.length() < 2.5) return; d.data.shy = g.time + 1.5; S.squeaks++; g.sfx('toy_squeak', { at: d, volume: 0.9, pitch: 1.2 }); g.water.splash(d.pos, 1); g.fx('feathers', d.pos); d.vel.y += 5; g.hud.toast('Do not *touch* them!', { icon: 'warning', kind: 'bad' })
     })
-    d.update = () => { // it looks where it swims, and is home once it is well inside
-      if (d.data.home || S.home >= need) return; const v = Math.hypot(d.vel.x, d.vel.z); if (v > 0.6 && d.body) d.body.twist(0, Math.max(-0.06, Math.min(0.06, Math.sin(Math.atan2(d.vel.x, d.vel.z) - d.yaw) * 0.08)), 0)
-      // A duck that sees its pen swims there by itself, one that has missed it comes back round, and none is lost at sea.
-      const q = d.pos.clone().sub(flag.pos).applyAxisAngle(vec(0, 1, 0), -o.pen.yaw), door = S.door as { at: XZ; r: number }, missed = !o.door && q.z < r + 2 && (Math.abs(q.x) > r || q.z < -r), lost = d.dist(start) > 45 && d.dist(flag) > 40
-      const to = missed ? turn(q.x, r + 20) : lost ? start : d.dist(door.at) < door.r ? vec(door.at[0], 0, door.at[1]) : null; if (to && g.water.depth(d.pos.x, d.pos.z) > 0.4) d.vel.addScaledVector(d.dirTo(to), 2.2 / 60)
+    d.update = () => { // it looks where it swims, and is home once it is well inside: there it stays
+      if (d.data.home) { if (d.dist(flag) > 3 && g.water.depth(d.pos.x, d.pos.z) > 0.4) d.vel.addScaledVector(d.dirTo(flag), 1.5 / 60); return } if (S.home >= need) return; const v = Math.hypot(d.vel.x, d.vel.z); if (v > 0.6 && d.body) d.body.twist(0, Math.max(-0.06, Math.min(0.06, Math.sin(Math.atan2(d.vel.x, d.vel.z) - d.yaw) * 0.08)), 0)
+      // A duck that sees its pen swims there by itself, one that has missed it comes back round, one that was driven far off returns to where it was, and all like to keep together.
+      const q = d.pos.clone().sub(flag.pos).applyAxisAngle(vec(0, 1, 0), -o.pen.yaw), door = S.door as Door, by = door.by && Math.abs(d.pos.x - door.by[0]) > 2.2 && Math.abs(d.pos.z - door.at[1]) > 11, missed = !o.door && q.z < r + 2 && (Math.abs(q.x) > r || q.z < -r), lost = d.dist(start) > 16 && d.dist(flag) > 24
+      const to = missed ? turn(q.x, r + 20) : lost ? start : d.dist(door.at) < door.r ? by ? vec(door.by![0], 0, door.by![1]) : vec(door.at[0], 0, door.at[1]) : d.dist(mid) > 5 ? mid : null; if (to && g.water.depth(d.pos.x, d.pos.z) > 0.4) d.vel.addScaledVector(d.dirTo(to), (to === mid ? 0.9 : 2.2) / 60)
       if (Math.abs(q.x) > r - 0.6 || Math.abs(q.z) > r - 0.9 || g.water.depth(d.pos.x, d.pos.z) < 0.4) return
       d.data.home = true; S.home++; g.fx('hearts', d); g.sfx('duck_quack_1', { at: d }); g.sfx('collect_1'); g.hud.toast(`${S.home} of ${need} ducks home`, { icon: 'check', kind: 'good' }); if (S.home >= need) done()
     }
@@ -62,7 +64,7 @@ const PLACES = [
     herd(g, L, { boats: [-22, s + 8], yaw: 0.4, ducks: [[1, s + 38], [-7, s + 37], [8, s + 37], [-12, s + 41], [14, s + 42], [4, s + 46]], pen: { at: [0, s + 12], yaw: 0, r: 9 } })
   },
   function crossing(g: Game, L: typeof LEVELS[number]) {
-    g.world({ biome: 'beach', size: 280, time: L.time, waves: 0.15, landmarks: false, seed: 'ferry' }); const s = deep(g), z = s + 62
+    g.world({ biome: 'beach', size: 320, time: L.time, waves: 0.15, landmarks: false, seed: 'ferry' }); const s = deep(g), z = s + 62
     const { boats } = herd(g, L, { boats: [20, s + 6], yaw: -0.4, ducks: [[-2, s + 41], [6, s + 43], [-9, s + 42], [12, s + 46], [-14, s + 47]], pen: { at: [0, s + 11], yaw: 0, r: 9 } })
     // The ferry goes to and fro, and rings hang where its waves throw a boat up.
     const ship = g.state.ferry = g.actor(ferry(g), { pos: [-95, 0, z], rot: Math.PI / 2, speed: 10, floats: true, step(dt, _i, me) { const way = me.data.way ?? (me.data.way = 1); if (me.pos.x * way > 95) { me.data.way = -way; g.sfx('ship_horn', { at: me }) } me.settle(dt); me.yaw += Math.atan2(Math.sin(me.data.way * Math.PI / 2 - me.yaw), Math.cos(me.data.way * Math.PI / 2 - me.yaw)) * dt; me.go(me.top, 3) } }); g.state.bells = 0
@@ -75,13 +77,11 @@ const PLACES = [
     const low = g.water({ level: 0, area: { at: [0, -42], size: [72, 58] }, dig: false }), high = g.water({ level: UP, area: { at: [0, 42], size: [66, 58] }, dig: false }), chamber: Water = g.state.chamber = g.water({ level: 0, area: { at: [0, 0.5], size: [8, 26] }, dig: false })
     for (const s of [-1, 1]) g.box({ pos: [s * 5.4, 1, 0.5], size: [3.6, 6.4, 28], mat: 'stone_wall' })
     const gate = (z: number, y: number) => g.box({ pos: [0, y, z], size: [7.2, 6.4, 0.5], mat: 'planks_old', body: 'kinematic' }), below = gate(-13, -5.4), above = gate(13.4, 1)
-    const { boats, flock } = herd(g, L, { boats: [-20, -50], yaw: 0.6, ducks: [[0, -26], [4, -27], [-4, -27], [8, -29], [-8, -29]], pen: { at: [0, 36], yaw: Math.PI, r: 9 }, door: { at: [0, -2], r: 19 } })
-    // Logs lead into it like a funnel.
-    for (const s of [-1, 1]) for (let i = 0; i < 2; i++) g.capsule({ r: 0.3, h: 2.9, pos: [s * (4.6 + i * 2.6), -14.5 - i * 1.9], rot: [Math.PI / 2, -s * 0.94, 0], mat: i % 2 ? '#f3ead6' : '#d8452e' }).float()
+    const { boats, flock } = herd(g, L, { boats: [-20, -50], yaw: 0.6, ducks: [[0, -26], [4, -27], [-4, -27], [8, -29], [-8, -29]], pen: { at: [0, 36], yaw: Math.PI, r: 9 }, door: { at: [0, -2], r: 21, by: [0, -19] } })
     const inside = (e: Entity) => Math.abs(e.pos.z) < 12.6 && Math.abs(e.pos.x) < 3.6; let busy = false
     g.state.work = async () => {
       if (busy) return; busy = true; const full = chamber.level > 1; g.sfx('ship_horn', { at: chamber.mesh.position }); if (!full) { g.tween(below.pos, { y: 1 }, 2.5); await g.wait(2.6) } else { g.tween(above.pos, { y: 1 }, 2.5); await g.wait(2.6) }
-      g.hud.toast(full ? 'Down we go' : 'Up we go', { icon: 'arrow_up' }); const z = full ? -12 : 12; g.every(0.12, () => { if (chamber.level > 0.05 && chamber.level < UP - 0.05) g.water.press([g.range(-2, 2), chamber.level, z], { r: 1, depth: -0.5, foam: 0.9 }) }); await chamber.rise(full ? low.level : high.level, 8); g.state.door = full ? { at: [0, -2], r: 19 } : { at: [0, 36], r: 30 }; g.tween((full ? below : above).pos, { y: -5.4 }, 3); await g.wait(3); busy = false
+      g.hud.toast(full ? 'Down we go' : 'Up we go', { icon: 'arrow_up' }); const z = full ? -12 : 12; g.every(0.12, () => { if (chamber.level > 0.05 && chamber.level < UP - 0.05) g.water.press([g.range(-2, 2), chamber.level, z], { r: 1, depth: -0.5, foam: 0.9 }) }); await chamber.rise(full ? low.level : high.level, 8); g.state.door = full ? { at: [0, -2], r: 21, by: [0, -19] } : { at: [0, 36], r: 30 }; g.tween((full ? below : above).pos, { y: -5.4 }, 3); await g.wait(3); busy = false
     }
     g.update(() => { if (!busy && g.state.home < L.need) { const n = flock.filter(inside).length, b = boats.some(inside); if (b && horn(g)) void g.state.work(); if (b && n) g.hud.hint(`[horn] works the lock: ${n} ${n === 1 ? 'duck is' : 'ducks are'} in it`) } })
     g.hud.goal('Bring the ducks into the *lock*, sound your horn, and herd them to the pond', { at: g.state.pen })
@@ -93,7 +93,7 @@ const PLACES = [
     const homes = ['house_1', 'house_2', 'house_small_1', 'house_3', 'house_small_2', 'house_4']; homes.forEach((n, i) => { const side = i % 2 ? 1 : -1, z = -10 - Math.floor(i / 2) * 15; g.prop(n, { pos: [side * 15.5, z], rot: -side * Math.PI / 2 }); g.prop('real_street_lamp', { pos: [side * 8.6, z + 6], lit: true }) })
     const { boats } = herd(g, L, { boats: [0, s + 26], yaw: Math.PI, ducks: [[0, 21], [-3.5, 23], [3.5, 22], [-7, 25], [7, 24]], pen: { at: [0, -6], yaw: 0, r: 10 } }); g.state.pen.pos.y = flood
     for (const b of boats) b.held = true; g.hud.goal('Low water. Wait for the *spring tide*', { at: g.state.pen }); g.music({ style: 'pirate' })
-    g.after(5, async () => { g.sky.set({ weather: 'rain', time: 19.7 }, 25); g.tween(sea, { waves: 0.4 }, 20); g.sfx('ship_horn'); g.hud.toast('The tide has turned!', { icon: 'waves' }); for (const b of boats) b.held = false; await sea.rise(flood, 24); g.hud.goal('The street is a canal. Wake them *home*!', { at: g.state.pen, value: () => `${g.state.home} / ${L.need}` }) })
+    g.after(5, async () => { g.sky.set({ weather: 'rain', time: 18.8 }, 25); g.tween(sea, { waves: 0.4 }, 20); g.sfx('ship_horn'); g.hud.toast('The tide has turned!', { icon: 'waves' }); for (const b of boats) b.held = false; await sea.rise(flood, 24); g.hud.goal('The street is a canal. Wake them *home*!', { at: g.state.pen, value: () => `${g.state.home} / ${L.need}` }) })
   },
 ]
 

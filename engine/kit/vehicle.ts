@@ -236,7 +236,7 @@ export class Vehicle extends Entity {
   rider?: Entity
   /** Stops all driving, as before a race starts. */
   held = false
-  /** Height of the water under a hull, a step ago. */ private sea = NaN; /** @internal Metres of a boat below its waterline. */ keel = 0
+  /** Height of the water under a hull, a step ago. */ private sea = NaN; /** @internal Metres of a boat below its waterline. */ keel = 0; /** How many of its corners the water carried a step ago. */ private wets = 4
   /** @internal */ readonly half = new Vector3(0.7, 0.4, 1); _chassis!: Object3D; _fx = true
   /** @internal per corner: height of the ground above its wheel line; front left, front right, back left, back right */ readonly _h = [0, 0, 0, 0]
   /** How a built model looks: style, colours, driver, number. */ look: { style?: string; color?: string; accent?: string; driver?: string | false; number?: string } = {}
@@ -479,12 +479,12 @@ export class Vehicle extends Entity {
   /** Finds the ground under each corner, where the next step will bring them. Returns how far it lies above the wheels, or NaN. */
   private probe(dt: number, f: number, r: number) {
     const w = this.g.physics.world, s = this.scale.x, up = 0.9 * s + 0.1, reach = up + this.tune.travel + 0.5, c = this.corners, h = this._h, water = this.kind === 'hover' || this.kind === 'boat' || this.kind === 'heli' || this.kind === 'plane' ? waterOf(this.g) : undefined
-    this.g.physics.flush(); P.copy(this.pos).addScaledVector(F, f * dt).addScaledVector(R, r * dt); let n = 0, sum = 0, top = -Infinity; N.set(0, 0, 0)
+    this.g.physics.flush(); P.copy(this.pos).addScaledVector(F, f * dt).addScaledVector(R, r * dt); let n = 0, sum = 0, top = -Infinity; N.set(0, 0, 0); this.wets = 0
     for (let i = 0; i < 4; i++) {
       B.set(c[i][0] * s, up, c[i][1] * s).applyQuaternion(this.quat).add(P); ray.origin.x = B.x; ray.origin.y = B.y; ray.origin.z = B.z; ray.dir.x = -U.x; ray.dir.y = -U.y; ray.dir.z = -U.z; h[i] = NaN
       const hit = w.castRayAndGetNormal(ray, reach, true, undefined, GROUPS.solidQuery, undefined, this.body!.rb, this.standable)
       if (hit && hit.timeOfImpact > 0.02) { const d = hit.normal.x * U.x + hit.normal.y * U.y + hit.normal.z * U.z; if (d > 0.45) { h[i] = up - hit.timeOfImpact; N.x += hit.normal.x; N.y += hit.normal.y; N.z += hit.normal.z } }
-      if (water) { const y = water(B.x, B.z); if (Number.isFinite(y)) { const k = (y - B.y) / Math.max(0.4, U.y) + up; if (!(h[i] > k) && k > -reach + up) { h[i] = k; N.y += 1 } } }
+      if (water) { const y = water(B.x, B.z); if (Number.isFinite(y)) { const k = (y - B.y) / Math.max(0.4, U.y) + up; if (!(h[i] > k) && k > -reach + up) { h[i] = k; N.y += 1; this.wets++ } } }
       if (!Number.isNaN(h[i])) { n++; sum += h[i]; top = Math.max(top, h[i]) }
     }
     if (!n) return NaN
@@ -503,9 +503,9 @@ export class Vehicle extends Entity {
     // Follow the slope, carrying the speed along; in the air, level out slowly.
     if (on) { tilt(this.quat, this.normal, 1 - Math.exp(-(this.kind === 'boat' ? 5 : 17) * dt)); axes(this.quat); if (U.y < 0.25 && Math.abs(f) < 9) { this.grounded = false; this.loose = 0.4 } }
     else { vel.y -= (this.kind === 'boat' ? 0.7 : 1) * grav * dt; N.copy(Y).addScaledVector(F, clamp(-vel.y * 0.012, -0.25, 0.3)).normalize(); tilt(this.quat, N, 1 - Math.exp(-2.4 * dt)); axes(this.quat); f = vel.dot(F); r = vel.dot(R); n = vel.dot(U) }
-    const boosting = this.boostT > 0, rough = boosting || this.kind === 'boat' ? 1 : lerp(S.speed, 1, T.offroad), hold = lerp(S.grip, 1, T.offroad * 0.4), small = this.shrinkT > 0 ? 0.62 : 1
+    const boosting = this.boostT > 0, ashore = this.kind === 'boat' && on && this.wets < 2 /* a screw drives nobody over land: it slides up a beach, and crawls back */, rough = ashore ? 0.08 : boosting || this.kind === 'boat' ? 1 : lerp(S.speed, 1, T.offroad), hold = lerp(S.grip, 1, T.offroad * 0.4), small = this.shrinkT > 0 ? 0.62 : 1
     // A graze costs little. Whoever lets a wall lead them round a bend is held back like on gravel.
-    const top = T.speed * this.pace * this._slow * rough * small * lerp(1, 0.55, smooth(0.25, 0.7, this.led)) * (boosting ? 1 + this.boostP : 1), pull = 1.83 * T.speed * this.pull / T.accel * (boosting ? 2.4 : 1) * lerp(0.55, 1, hold)
+    const top = T.speed * this.pace * this._slow * rough * small * lerp(1, 0.55, smooth(0.25, 0.7, this.led)) * (boosting && !ashore ? 1 + this.boostP : 1), pull = 1.83 * T.speed * this.pull / T.accel * (boosting ? 2.4 : 1) * lerp(0.55, 1, hold)
     const raw = lost ? 0 : c.steer, quick = Math.abs(raw) > Math.abs(this.steer) && raw * this.steer >= 0 ? 7.5 : 12; this.steer += clamp(raw - this.steer, -quick * dt, quick * dt)
     const gas = lost || this.dazed > 0 ? 0 : c.gas, brake = this.held ? 1 : lost ? 0 : c.brake, f0 = f
 
@@ -536,7 +536,7 @@ export class Vehicle extends Entity {
         const f1 = f * Math.cos(a) - r * Math.sin(a), r1 = r * Math.cos(a) + f * Math.sin(a), hold2 = T.grip * hold * (this.bumped > 0 ? 0.22 : 1) * (this.settle > 0 ? 0.6 : 1) * (lost && !this.held ? 0.12 : 1)
         r = r1 * Math.exp(-hold2 * dt); const t1 = Math.hypot(f1, r1), t2 = Math.hypot(f1, r); f = f1 * (t2 > 0.5 ? lerp(1, t1 / t2, 0.62) : 1); v = Math.abs(f)
         if (brake > 0 && f > 0.4) f = Math.max(0, f - T.brake * brake * lerp(0.4, 1, hold) * dt)
-        else if (brake > 0.05 && gas < 0.1 && !this.held && !this.parked) f = Math.max(-T.speed * 0.32, f - pull * 0.55 * brake * dt)
+        else if (brake > 0.05 && gas < 0.1 && !this.held && !this.parked) f = Math.max(-T.speed * (ashore ? 0.14 : 0.32), f - pull * 0.55 * brake * dt)
         else if (gas > 0) { if (f < top) f += pull * gas * (f < 0 ? 1.6 : 1 - (f / top) ** 2) * dt } else f -= Math.sign(f) * Math.min(Math.abs(f), (1.1 + 0.3 * Math.abs(f)) * (lost ? 1.6 : 1) * dt)
         if (this.held || this.parked && Math.abs(f) < 1.5) f = damp(f, 0, 12, dt)
       }

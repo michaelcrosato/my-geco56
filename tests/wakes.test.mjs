@@ -37,6 +37,12 @@ test('a crate rides the wake of a boat and is carried off a little; a second boa
   const over = await cross(true); await s.run(12); const flat = await cross(false); assert.ok(over.air > 6 && over.high > flat.high + 0.1 && flat.air === 0, `${JSON.stringify(over)}, over calm water ${JSON.stringify(flat)}`); assert.ok(over.rode > 0.15 && over.off > 0.1, JSON.stringify(over)); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
+test('a boat that runs ashore slides up the beach, only crawls there, and gets back by itself', async () => {
+  const s = await play(`const w = g.world({ biome: 'beach', size: 140, landmarks: false, trees: 0, waves: 0.15 }); let z = 0; while (g.water.depth(0, z) < 1.6) z++; g.state.b = g.vehicle('boat', { style: 'speed', pos: [0, 0, z + 12], rot: Math.PI }); g.state.b.drive({ gas: 1 })`, BLIND)
+  const r = await s.eval(async (g) => { const { b } = g.state, run = (sec) => __geco.run(sec), dry = () => g.water.depth(b.pos.x, b.pos.z) === 0; let fast = 0; for (let i = 0; i < 40 && !dry(); i++) { fast = b.speed; await run(0.1) } await run(3); const ashore = dry(), crawls = b.speed, z = b.pos.z; await run(1); const went = z - b.pos.z; b.drive({ gas: 0, brake: 1 }); await run(12); return { fast, ashore, crawls, went, back: g.water.depth(b.pos.x, b.pos.z) } })
+  assert.ok(r.fast > 10 && r.ashore && r.crawls > 0.5 && r.crawls < 4 && r.went < 4 && r.back > 0.5, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
 test('nothing pumps itself up: what lies still calms the water, and a boat that races round a basin for a minute leaves no more than waves', async () => {
   const s = await play(`${CALM} g.state.b = g.vehicle('boat', { pos: [0, 0, 0] }); g.vehicle('boat', { style: 'speed', pos: [7, 0, 0] }); for (let i = 0; i < 6; i++) g.box({ pos: [i * 2 - 5, 0.6, 5], size: 0.5 + i * 0.2, body: 'dynamic' }); g.ball({ pos: [0, 1, 8], r: 0.5, body: 'dynamic' }); g.box({ pos: [-8, 0, 0], size: [2, 1, 3], body: 'none', tag: 'raft' }).float({ drift: 1 }); g.character('adventurer_f', { pos: [3, 0, 9] }); for (const [x, z, w, d] of [[-14, 0, 1, 29], [14, 0, 1, 29], [0, -14, 29, 1], [0, 14, 29, 1]]) g.box({ pos: [x, 0, z], size: [w, 5, d] })`, BLIND); await s.eval(HELP); await s.run(25)
   const still = await s.eval((g) => ({ ...waves(), speed: Math.max(...g.entities.map((e) => e.alive && e.body?.kind === 'dynamic' ? Math.hypot(e.vel.x, e.vel.z) : 0)) })); assert.ok(still.speed < 0.12, `something still drifts at ${still.speed} m/s`)
