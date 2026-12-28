@@ -3,7 +3,7 @@
 import { cityControls, game, THREE, tune, type Entity, type Game, type Mission, type Vehicle } from 'geco'
 
 /** What it costs, in dollars: the room, a car's worth of dents, being caught. */
-const N = tune({ rent: 260, dents: 120, fine: 40, tip: 4 })
+const N = tune({ rent: 420, dents: 120, fine: 40, tip: 4 })
 /** What one of them knows about the drive: the car just now, and where somebody waits. */
 interface Drive { g: Game; m: Mission; car: () => Vehicle | undefined; stands: (at: Entity | number[], r: number) => boolean }
 interface Fare {
@@ -62,7 +62,7 @@ game({
     }
     const night = async () => {
       await g.wait(0.6); for (const f of FARES) { g.sky.set({ time: f.hour, weather: f.rain ? 'rain' : 'fair', amount: f.rain ?? 1 }, 8); cab.lights(f.hour > 18); await g.mission(f.title, (m) => run(m, f), { retry: true }) }
-      const stats = { Fares: `${s.fares} / ${FARES.length}`, Earned: `$${s.money}`, Borrowed: `${s.stolen} cars` }; if (s.money >= N.rent) g.win({ title: 'Rent paid', text: s.stolen > 3 ? 'The landlord counts the money, then the cars outside.' : 'The landlord counts it twice.', stats, stars: s.money >= N.rent * 1.7 ? 3 : s.money >= N.rent * 1.3 ? 2 : 1, best: { Money: s.money } }); else g.lose({ text: `$${N.rent} was the rent. There is always the cab to sleep in.`, stats })
+      const stats = { Fares: `${s.fares} / ${FARES.length}`, Earned: `$${s.money}`, Borrowed: `${s.stolen} cars` }; if (s.money >= N.rent) g.win({ title: 'Rent paid', text: s.stolen > 3 ? 'The landlord counts the money, then the cars outside.' : 'The landlord counts it twice.', stats, stars: s.money >= N.rent * 1.4 ? 3 : s.money >= N.rent * 1.2 ? 2 : 1, best: { Money: s.money } }); else g.lose({ text: `$${N.rent} was the rent. There is always the cab to sleep in.`, stats })
     }
     void night()
   },

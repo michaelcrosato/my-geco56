@@ -58,7 +58,7 @@ export class Traffic {
     this.rng = new Rng(`${o.seed ?? g.seed}/traffic`); const net = this.net = new Net(streets, o.left ? -1 : 1, { lights: o.lights, limit: o.speed ?? 11 }), { rng } = this; this.flow = new Flow(net, rng); this.folk = new Folk(net, rng); this.near = new Near(this); this.frames = KINDS.map((k) => frameOf(g, k))
     this.road = net.lanes.filter((l) => !l.turn && l.len > 9); this.ways = net.walks.filter((w) => !w.over && w.len > 1); this.want = { cars: o.cars ?? 90, people: o.people ?? 220 }; this.fill(true)
     for (const b of net.bays) if (rng.chance(o.parked ?? 0.5) && this.free(b.at.x, b.at.z, 3.4)) { const k = this.roll(KINDS, 4); this.parked.push({ coat: coatFor(KINDS, k, rng), x: b.at.x, y: b.at.y, z: b.at.z, yaw: Math.atan2(b.at.dx, b.at.dz), frame: this.frames[k] }) }
-    this.signs = new Signs(g, net)
+    this.signs = new Signs(g, net); if (o.take && !g.inputs.index.has('interact')) warn('take: true lets nobody take a car, for there is no button for it.', 'Add interact to the controls, or take them all from one place: game({ controls: cityControls() }).')
   }
   /** All cars that drive just now. */ get cars(): readonly Car[] { return this.flow.cars }
   /** Everybody on the pavements. */ get people(): readonly Person[] { return this.folk.people }
@@ -131,9 +131,9 @@ export class Traffic {
   private pals = new Map<Dress, Dress>()
   /** Who sits at which wheel. It is the same object every time: whoever asks reads it at once. */
   private *seats(F: Fleet): Generator<Seat> {
-    const s = this.seat, put = (key: object, dress: Dress, x: number, y: number, z: number, yaw: number, steer: number, at: [number, number, number], rides = false) => { s.key = key; s.dress = dress; s.x = x; s.y = y; s.z = z; s.yaw = yaw; s.steer = steer; s.at = at; s.rides = rides; return s }
-    for (const o of F.shown) { const d = o.car && o.far < 55 && this.drivers.get(o.car); if (d) { const at = F.shapeOf(o.coat).meta.seat ?? SEAT; yield put(o, d, o.x, o.y, o.z, o.yaw, o.steer, at); const w = o.far < 34 && d.style > 0.6 && at[0] < 0.6 && this.beside(d); if (w) yield put(w, w, o.x, o.y, o.z, o.yaw, 0, at, true) } }
-    for (const [v, d] of this.wheel) { const p = v._ob.position; yield put(v, d, p.x, p.y, p.z, v.yaw, v.steer, v.rig.motor?.meta.seat ?? SEAT) }
+    const s = this.seat, put = (key: object, dress: Dress, o: { x: number; y: number; z: number }, yaw: number, pitch: number, steer: number, at: [number, number, number], rides = false) => { s.key = key; s.dress = dress; s.x = o.x; s.y = o.y; s.z = o.z; s.yaw = yaw; s.pitch = pitch; s.steer = steer; s.at = at; s.rides = rides; return s }
+    for (const o of F.shown) { const d = o.car && o.far < 55 && this.drivers.get(o.car); if (d) { const at = F.shapeOf(o.coat).meta.seat ?? SEAT; yield put(o, d, o, o.yaw, o.pitch, o.steer, at); const w = o.far < 34 && d.style > 0.6 && at[0] < 0.6 && this.beside(d); if (w) yield put(w, w, o, o.yaw, o.pitch, 0, at, true) } }
+    for (const [v, d] of this.wheel) { _v.set(0, 0, 1).applyQuaternion(v._ob.quaternion); yield put(v, d, v._ob.position, v.yaw, -Math.asin(Math.max(-1, Math.min(1, _v.y))), v.steer, v.rig.motor?.meta.seat ?? SEAT) }
   }
   private seat = {} as Seat
   /** @internal */ dispose() { this.fleet?.dispose(); this.crowd?.dispose(); this.signs.dispose(); this.talk.end(); this.near.end() }

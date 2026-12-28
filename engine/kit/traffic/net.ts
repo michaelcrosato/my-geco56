@@ -8,7 +8,9 @@ import type { Car } from './flow'
 export interface Street {
   /** Its middle, from end to end. */ pts: { x: number; y: number; z: number }[]; /** Metres from edge to edge. */ width: number; closed?: boolean
   /** Metres of pavement on either side. 0: nobody walks there. */ walk: number; /** Metres at either edge where cars stand. */ park: number; /** So far the road lies below the pavement. */ kerb: number
+  /** How high it is at a place, where it lies on hills or leans in bends. y: about how high. */ high?: (x: number, y: number, z: number) => number
 }
+const onto = <T extends { x: number; y: number; z: number }>(s: Street, l: T[]) => { if (s.high) for (const p of l) p.y = s.high(p.x, p.y, p.z); return l }
 /** A place on a way, and the way it goes there (a flat unit vector). */
 export interface At { x: number; y: number; z: number; dx: number; dz: number }
 export const here = (): At => ({ x: 0, y: 0, z: 0, dx: 0, dz: 1 })
@@ -119,7 +121,7 @@ export class Net {
       for (let i = 1; i < l.length; i++) {
         const from = of.get(l[i - 1])!, to = of.get(l[i])!, s0 = l[i - 1].s, s1 = l[i].s; if (s1 - s0 < 1 || from === to && s1 - s0 < street.width * 3) continue
         const n = Math.max(2, Math.ceil((s1 - s0) / 3)), pts = Array.from({ length: n + 1 }, (_, q) => { const p = P.at((s0 + (s1 - s0) * q / n) % (street.closed ? P.len + 1e-6 : Infinity), here()); return { x: p.x, y: p.y, z: p.z } }); pts[0] = { x: from.x, y: from.y, z: from.z }; pts[n] = { x: to.x, y: to.y, z: to.z }
-        const straight = pts.every((p, q) => { const u = q / n; return Math.hypot(p.x - from.x - (to.x - from.x) * u, p.z - from.z - (to.z - from.z) * u) < 0.05 && Math.abs(p.y - from.y - (to.y - from.y) * u) < 0.05 }), e: Edge = { id: this.edges.length, from, to, path: new Path(straight ? [pts[0], pts[n]] : pts, 3), street, lanes: [] }; this.edges.push(e)
+        const straight = !street.high && pts.every((p, q) => { const u = q / n; return Math.hypot(p.x - from.x - (to.x - from.x) * u, p.z - from.z - (to.z - from.z) * u) < 0.05 && Math.abs(p.y - from.y - (to.y - from.y) * u) < 0.05 }), e: Edge = { id: this.edges.length, from, to, path: new Path(straight ? [pts[0], pts[n]] : pts, 3), street, lanes: [] }; this.edges.push(e)
         const out = e.path.at(1, here()), back = e.path.at(e.path.len - 1, here()), arm = (node: Node, first: boolean, x: number, z: number): Arm => ({ node, edge: e, first, a: Math.atan2(x, z), half: street.width / 2, mouth: 0, stop: 0, group: 0, ins: [], outs: [] }); from.arms.push(arm(from, true, out.dx, out.dz)); to.arms.push(arm(to, false, -back.dx, -back.dz))
       }
     })
@@ -137,7 +139,7 @@ export class Net {
     const { street, path } = e, half = wide(street), a = this.arm(e.from, e, true), b = this.arm(e.to, e, false), s0 = a.stop, s1 = path.len - b.stop; if (street.width < 4.4 || s1 - s0 < 4) return
     const n = clamp(Math.floor(half / LANE), 1, 3), w = half / n, made: Lane[][] = [[], []], { side } = this
     for (const d of [0, 1]) for (let i = 0; i < n; i++) { // the first direction goes along with the path
-      const off = w * (i + 0.5), pts = d ? path.part(s1, s0, -off * side) : path.part(s0, s1, off * side), l: Lane = { id: this.lanes.length, path: new Path(pts), len: 0, limit, edge: e, arm: d ? a : b, on: [], from: [], off, cars: [], stops: [] }; l.len = l.path.len; l.pace = paces(l.path, limit); this.lanes.push(l); made[d].push(l); e.lanes.push(l); (d ? a : b).ins.push(l); (d ? b : a).outs.push(l)
+      const off = w * (i + 0.5), pts = onto(street, d ? path.part(s1, s0, -off * side) : path.part(s0, s1, off * side)), l: Lane = { id: this.lanes.length, path: new Path(pts), len: 0, limit, edge: e, arm: d ? a : b, on: [], from: [], off, cars: [], stops: [] }; l.len = l.path.len; l.pace = paces(l.path, limit); this.lanes.push(l); made[d].push(l); e.lanes.push(l); (d ? a : b).ins.push(l); (d ? b : a).outs.push(l)
     }
     for (const d of [0, 1]) made[d].forEach((l, i) => { l.back = made[1 - d][0]; const inner = made[d][i - 1], outer = made[d][i + 1]; if (side > 0) { l.left = inner; l.right = outer } else { l.left = outer; l.right = inner } })
     if (street.park > 1.6) for (const d of [0, 1]) { const from = Math.max(a.mouth, 0) + (e.from.arms.length > 1 ? street.walk + 7 : 4), to = path.len - b.mouth - (e.to.arms.length > 1 ? street.walk + 7 : 4), L = made[d][n - 1]; for (let s = from; s <= to; s += 6.1) { const at = path.at(s, here(), (street.width / 2 - street.park / 2 - 0.05) * side * (d ? -1 : 1)); if (d) { at.dx = -at.dx; at.dz = -at.dz } this.bays.push({ at, edge: e, lane: L }) } }
@@ -150,7 +152,7 @@ export class Net {
         // Who turns goes into the lane that lies nearest: to the kerb side from the outer lane, across from the inner one.
         const near = way * side > 0; if (L > 1 && way && way !== 2 && !bend && k !== (near ? L - 1 : 0)) continue; const into = B.outs[way && !bend ? near ? B.outs.length - 1 : 0 : Math.min(k, B.outs.length - 1)]
         const p = lane.path.at(lane.len, here()), q = into.path.at(0, here()), D = Math.hypot(q.x - p.x, q.z - p.z), h = way === 2 ? Math.max(D * 0.9, 4) : D * (Math.abs(a) > 0.2 ? 0.39 : 0.33), pts: { x: number; y: number; z: number }[] = []; for (let i = 0; i <= 14; i++) { const u = i / 14, v = 1 - u, c0 = v * v * v, c1 = 3 * v * v * u, c2 = 3 * v * u * u, c3 = u * u * u; pts.push({ x: c0 * p.x + c1 * (p.x + p.dx * h) + c2 * (q.x - q.dx * h) + c3 * q.x, y: p.y + (q.y - p.y) * u, z: c0 * p.z + c1 * (p.z + p.dz * h) + c2 * (q.z - q.dz * h) + c3 * q.z }) }
-        const path = new Path(pts, 1.2), t: Lane = { id: this.lanes.length, path, len: path.len, limit: clamp(Math.sqrt(2.9 * path.len / Math.max(0.05, Math.abs(way === 2 ? Math.PI : a))), 2.6, limit), on: [into], from: [lane], off: 0, cars: [], stops: [], turn: { way, from: lane, into, node: n, meets: [], sweeps: [], forks: [], stripes: [] } }
+        const path = new Path(onto(A.edge.street, pts), 1.2), t: Lane = { id: this.lanes.length, path, len: path.len, limit: clamp(Math.sqrt(2.9 * path.len / Math.max(0.05, Math.abs(way === 2 ? Math.PI : a))), 2.6, limit), on: [into], from: [lane], off: 0, cars: [], stops: [], turn: { way, from: lane, into, node: n, meets: [], sweeps: [], forks: [], stripes: [] } }
         this.lanes.push(t); lane.on.push(t); into.from.push(t); turns.push(t)
       }
     }
@@ -180,7 +182,7 @@ export class Net {
         walk(p, r, way, Math.min(a.edge.street.walk, b.edge.street.walk) / 2, 1) } } // the arms are in the order of their yaw, which grows to the left
       if (k > 2) for (const a of A) { const e = ends.get(a); if (e) a.zebra = walk(e[0], e[1], [e[0], e[1]], a.edge.street.walk / 2 - 0.3, 0, a) }
     }
-    for (const e of this.edges) { const a = this.arm(e.from, e, true), b = this.arm(e.to, e, false), ea = ends.get(a), eb = ends.get(b); if (!ea || !eb) continue; const { street, path } = e, w = street.walk, s0 = e.from.arms.length === 1 ? -w / 2 : a.mouth + w / 2, s1 = path.len - (e.to.arms.length === 1 ? -w / 2 : b.mouth + w / 2); for (const m of [1, -1]) { const p = ea[m > 0 ? 0 : 1], r = eb[m > 0 ? 1 : 0], pts = path.part(s0, s1, (street.width / 2 + w / 2) * m); for (const x of pts) x.y += street.kerb; walk(p, r, pts, w / 2, m) } }
+    for (const e of this.edges) { const a = this.arm(e.from, e, true), b = this.arm(e.to, e, false), ea = ends.get(a), eb = ends.get(b); if (!ea || !eb) continue; const { street, path } = e, w = street.walk, s0 = e.from.arms.length === 1 ? -w / 2 : a.mouth + w / 2, s1 = path.len - (e.to.arms.length === 1 ? -w / 2 : b.mouth + w / 2); for (const m of [1, -1]) { const p = ea[m > 0 ? 0 : 1], r = eb[m > 0 ? 1 : 0], pts = onto(street, path.part(s0, s1, (street.width / 2 + w / 2) * m)); for (const x of pts) x.y += street.kerb; walk(p, r, pts, w / 2, m) } }
     // Every way across a node knows the crossings it goes over.
     for (const n of this.nodes) for (const A of n.arms) for (const lane of A.ins) for (const t of lane.on) for (const arm of new Set([A, n.arms.find((a) => a.outs.includes(t.turn!.into))!])) {
       const z = arm.zebra; if (!z) continue; const c = z.path.at(z.len / 2, here()), ux = Math.sin(arm.a), uz = Math.cos(arm.a), mid = (c.x - n.x) * ux + (c.z - n.z) * uz, w = z.half; let s0 = Infinity, s1 = -1, u = 0, m = 0

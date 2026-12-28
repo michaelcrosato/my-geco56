@@ -28,7 +28,7 @@ const MOVES: Record<Exclude<Mood, 'walk'>, string[]> = { wait: ['idle', 'idle_lo
 export const ALL_MOVES = [...new Set([...Object.values(MOVES).flat(), ...FIGURES.flatMap((f) => [...f.walk, f.run]), 'walk', 'walk_phone', 'sprint', 'drive', 'sit_idle', 'idle', HOLDS])]
 
 /** Somebody at a wheel: where the car is, and where in it the seat is. */
-export interface Seat { key: object; dress: Dress; x: number; y: number; z: number; yaw: number; steer: number; at: [number, number, number]; /** He only rides along, on the seat beside. */ rides?: boolean }
+export interface Seat { key: object; dress: Dress; x: number; y: number; z: number; yaw: number; pitch: number; steer: number; at: [number, number, number]; /** He only rides along, on the seat beside. */ rides?: boolean }
 interface Seen { who: Person; dress: Dress; body?: Extra; mood?: Mood; walks: string; /** Its umbrella, how far it is open, and where the hand is. */ roof?: number; open: number; hand?: [number, number, number] }
 export class Crowd {
   readonly extras: Extras; private seen = new Map<Person, Seen>(); private drivers = new Map<object, { body: Extra; hips: [number, number, number]; there: number }>(); private turn = 0
@@ -64,7 +64,7 @@ export class Crowd {
     // Whoever sits at a wheel.
     this.turn++; for (const o of seats) {
       let d = this.drivers.get(o.key); if (!d) { const w = o.dress, body = x.add(this.as[w.kind], w); if (!body) continue; const move = o.rides ? 'sit_idle' : 'drive'; x.play(body, move, 0.01); body.scale = w.scale * 0.97; this.drivers.set(o.key, d = { body, hips: x.hips(this.as[w.kind], move), there: 0 }) } d.there = this.turn
-      const b = d.body, S = b.scale, sx = (o.rides ? -o.at[0] : o.at[0]) - d.hips[0] * S, sz = o.at[2] - d.hips[2] * S, c = Math.cos(o.yaw), n = Math.sin(o.yaw); b.x = o.x + c * sx + n * sz; b.y = o.y + o.at[1] - d.hips[1] * S; b.z = o.z - n * sx + c * sz; b.yaw = o.yaw; b.look = damp(b.look, o.rides ? Math.sin(this.turn * 0.011 + o.dress.style * 9) * 0.7 : clamp(o.steer * 1.4, -0.7, 0.7), 5, dt)
+      const b = d.body, S = b.scale, sx = (o.rides ? -o.at[0] : o.at[0]) - d.hips[0] * S, up = o.at[1] - d.hips[1] * S, z0 = o.at[2] - d.hips[2] * S, p = Math.sin(o.pitch), sz = z0 + up * p, c = Math.cos(o.yaw), n = Math.sin(o.yaw); b.x = o.x + c * sx + n * sz; b.y = o.y + up - z0 * p; b.z = o.z - n * sx + c * sz; b.yaw = o.yaw; b.pitch = o.pitch; b.look = damp(b.look, o.rides ? Math.sin(this.turn * 0.011 + o.dress.style * 9) * 0.7 : clamp(o.steer * 1.4, -0.7, 0.7), 5, dt)
     } for (const [key, d] of this.drivers) if (d.there !== this.turn) { x.remove(d.body); this.drivers.delete(key) }
     x.frame(dt)
   }

@@ -18,7 +18,7 @@ export class Car {
   readonly half: number; /** Metres to the right of the middle of its lane, where it wants to be, and where its rear wheels are. */ side = 0; aside = 0; tail = 0; /** So far along its lane it stays there. */ till = 0
   /** Seconds it has stood because of others, and when it first asked for the crossing. */ wait = 0; since = Infinity; /** @internal The node it has set out to cross, and its way over it. */ goes?: Node; /** @internal */ way?: Lane; /** Why it stands. */ why: Why = ''
   /** -1 it says that it turns left, 1 right. */ blink = 0; /** Seconds for which it only wants to get away, and for which it keeps to the kerb for a siren. */ fear = 0; heed = 0; /** Its driver's way: 1 is average, more is quick. */ nerve: number; /** @internal Lanes it takes one after the other, instead of any. */ route?: Lane[]; /** It stays where it is: its driver gets out, or somebody holds the door. */ held = false; /** It has a siren: no light and no limit counts, and it takes the middle of the road. */ rush = false; /** @internal The vehicle that follows it: somebody drives by these sums (chauffeur.ts). */ led?: object
-  x = 0; y = 0; z = 0; yaw = 0; /** How far its front wheels are turned. */ steer = 0; /** Where it was one step ago. */ x0 = 0; y0 = 0; z0 = 0; yaw0 = 0; /** It has just been put somewhere. */ fresh = true
+  x = 0; y = 0; z = 0; yaw = 0; /** How far its nose is down. */ pitch = 0; /** How far its front wheels are turned. */ steer = 0; /** Where it was one step ago. */ x0 = 0; y0 = 0; z0 = 0; yaw0 = 0; /** It has just been put somewhere. */ fresh = true
   /** Metres it has driven: wheels turn by it. */ gone = 0; /** When it last sounded its horn. */ honked = -9; /** Yours to use. */ data: Record<string, unknown> = {}
   constructor(/** Which kind of the fleet. */ readonly kind: number, readonly frame: Frame, nerve = 1) { this.half = frame.len / 2; this.nerve = nerve }
 }
@@ -144,7 +144,7 @@ export class Flow {
   /** Where its way leads, so many metres on. */ ahead(c: Car, d: number, out: At) { this.on(c, d, c.aside, out); return out }
   /** Where its wheels are says where it is and how it is turned. */
   private stand(c: Car) {
-    const b = c.frame.base / 2; this.on(c, b, c.side, p); this.on(c, -b, c.tail, q); c.x = (p.x + q.x) / 2; c.y = (p.y + q.y) / 2; c.z = (p.z + q.z) / 2; c.yaw = Math.atan2(p.x - q.x, p.z - q.z); if (c.fresh) { c.fresh = false; c.x0 = c.x; c.y0 = c.y; c.z0 = c.z; c.yaw0 = c.yaw }
+    const b = c.frame.base / 2; this.on(c, b, c.side, p); this.on(c, -b, c.tail, q); c.x = (p.x + q.x) / 2; c.y = (p.y + q.y) / 2; c.z = (p.z + q.z) / 2; c.yaw = Math.atan2(p.x - q.x, p.z - q.z); c.pitch = Math.atan2(q.y - p.y, c.frame.base); if (c.fresh) { c.fresh = false; c.x0 = c.x; c.y0 = c.y; c.z0 = c.z; c.yaw0 = c.yaw }
     const w = p.dx * Math.cos(c.yaw) - p.dz * Math.sin(c.yaw); c.steer = clamp(-Math.asin(clamp(w, -1, 1)), -0.6, 0.6)
   }
   /** A place on its way so far ahead of its middle, or behind it. */

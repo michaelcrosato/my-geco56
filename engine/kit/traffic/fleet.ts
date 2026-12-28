@@ -27,8 +27,8 @@ export const coatFor = (kinds: Kind[], kind: number, rng: Rng): Coat => { const 
 /** Which lamps burn, a bit for each: what fleets and their lamps on the road read. */
 export const lit = { head: 1 << LAMPS.head | 1 << LAMPS.tail | 1 << LAMPS.sign, brake: 1 << LAMPS.brake, left: 1 << LAMPS.left, right: 1 << LAMPS.right, back: 1 << LAMPS.back, alarm: 1 << LAMPS.blue | 1 << LAMPS.red }
 /** One car as it is seen. */
-export interface Shown { readonly coat: Coat; /** Where it is drawn. */ x: number; y: number; z: number; yaw: number; nod: number; roll: number; spin: number; steer: number; bits: number; /** @internal */ slot: number; stand: number; /** How fast it was drawn last, for its springs. */ v: number; turn: number; beam?: Lamp; far: number; /** The car behind it, or none for one that stands at the kerb. */ car?: Car; there: number }
-const _m = new Matrix4(), _q = new Quaternion(), _e = new Vector3(), UP = new Vector3(0, 1, 0), _c = new Color()
+export interface Shown { readonly coat: Coat; /** Where it is drawn, and how it lies on the road. */ x: number; y: number; z: number; yaw: number; pitch: number; lean: number; nod: number; roll: number; spin: number; steer: number; bits: number; /** @internal */ slot: number; stand: number; /** How fast it was drawn last, for its springs. */ v: number; turn: number; beam?: Lamp; far: number; /** The car behind it, or none for one that stands at the kerb. */ car?: Car; there: number }
+const _m = new Matrix4(), _q = new Quaternion(), _e = new Vector3(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), SIDE = new Vector3(1, 0, 0), AHEAD = new Vector3(0, 0, 1), _c = new Color()
 
 export class Fleet {
   readonly root = new Object3D(); readonly shown = new Set<Shown>(); private stands: { stand: Stand; skin: Skin; shape: Shape; paint: Color; trim: Color }[] = []; private byModel = new Map<string, number>(); private beams: Lamp[] = []; /** Lamps are lit. */ night = 0
@@ -42,14 +42,14 @@ export class Fleet {
   shapeOf(coat: Coat) { return this.stands[this.standFor(this.kinds[coat.kind].model)].shape }
   /** fades: it has come during the play, and appears within a moment. */
   add(coat: Coat, car?: Car, fades = false): Shown {
-    const at = this.standFor(this.kinds[coat.kind].model), s = this.stands[at], o: Shown = { coat, x: 0, y: -1e3, z: 0, yaw: 0, nod: 0, roll: 0, spin: 0, steer: 0, bits: 0, slot: s.stand.add(_m.makeScale(0, 0, 0)), stand: at, v: 0, turn: 0, far: 0, car, there: fades ? 0 : 1 }, C = s.stand.copies
+    const at = this.standFor(this.kinds[coat.kind].model), s = this.stands[at], o: Shown = { coat, x: 0, y: -1e3, z: 0, yaw: 0, pitch: car?.pitch ?? 0, lean: 0, nod: 0, roll: 0, spin: 0, steer: 0, bits: 0, slot: s.stand.add(_m.makeScale(0, 0, 0)), stand: at, v: 0, turn: 0, far: 0, car, there: fades ? 0 : 1 }, C = s.stand.copies
     const p = coat.color ? toColor(coat.color, _c) : s.paint; C.row(o.slot, 0, p.r, p.g, p.b, coat.wear); this.shown.add(o); this.trim(o); return o
   }
   private trim(o: Shown) { const s = this.stands[o.stand], t = o.coat.trim ? toColor(o.coat.trim, _c) : s.trim; s.stand.copies.row(o.slot, 1, t.r, t.g, t.b, o.bits) }
   remove(o: Shown) { if (!this.shown.delete(o)) return; this.stands[o.stand].stand.remove(o.slot); this.dim(o) }
   private dim(o: Shown) { if (o.beam) { o.beam.enabled = false; this.beams.push(o.beam); o.beam = undefined } }
   /** Puts it where it is now. */
-  private place(o: Shown) { const { stand } = this.stands[o.stand]; _m.compose(_e.set(o.x, o.y, o.z), _q.setFromAxisAngle(UP, o.yaw), _s); stand.set(o.slot, _m); if (o.there < 1) stand.copies.put(o.slot, 27, 0.25 + 0.75 * o.there) }
+  private place(o: Shown) { const { stand } = this.stands[o.stand]; _q.setFromAxisAngle(UP, o.yaw); if (o.pitch || o.lean) _q.multiply(_r.setFromAxisAngle(SIDE, o.pitch)).multiply(_r.setFromAxisAngle(AHEAD, o.lean)); _m.compose(_e.set(o.x, o.y, o.z), _q, _s); stand.set(o.slot, _m); if (o.there < 1) stand.copies.put(o.slot, 27, 0.25 + 0.75 * o.there) }
   /** One that stands still. */
   park(o: Shown, x: number, y: number, z: number, yaw: number) { o.x = x; o.y = y; o.z = z; o.yaw = yaw; this.place(o) }
 
@@ -58,7 +58,7 @@ export class Fleet {
     const { g } = this, eyes = g.render.rigs.map((r) => r.three.position), dark = 1 - GLOBALS.gWhite.value, wet = GLOBALS.gRain?.value ?? 0; this.night = dark > 0.35 || wet > 0.25 ? 1 : 0; const t = GLOBALS.gTime.value, tick = t * 1.45 % 1 < 0.52
     for (const o of this.shown) {
       const c = o.car; if (!c) { o.far = Infinity; continue } o.x = c.x0 + (c.x - c.x0) * k; o.y = c.y0 + (c.y - c.y0) * k; o.z = c.z0 + (c.z - c.z0) * k; const yaw = c.yaw0 + wrapAngle(c.yaw - c.yaw0) * k, turned = wrapAngle(yaw - o.yaw); o.yaw = yaw
-      let far = Infinity; for (const e of eyes) far = Math.min(far, Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z)); o.far = far; if (o.there < 1) o.there = Math.min(1, o.there + dt * 1.6); this.place(o); if (far > 160) continue
+      let far = Infinity; for (const e of eyes) far = Math.min(far, Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z)); o.far = far; o.pitch = c.pitch; const high = far < 80 ? (c.lane.edge ?? c.lane.turn?.from.edge)?.street.high : undefined; if (high) { const w = c.frame.wide / 2, rx = Math.cos(yaw) * w, rz = -Math.sin(yaw) * w; o.lean = Math.atan2(high(o.x + rx, o.y, o.z + rz) - high(o.x - rx, o.y, o.z - rz), w * 2) } else o.lean = 0; if (o.there < 1) o.there = Math.min(1, o.there + dt * 1.6); this.place(o); if (far > 160) continue
       const s = this.stands[o.stand], hub = s.shape.bones.find((b) => /^wheel/.test(b.name))!; o.spin = (c.gone / hub.at.y) % (Math.PI * 2); o.steer = damp(o.steer, -c.steer, 10, dt); if (dt > 0) { const a = (c.v - o.v) / dt; o.v = c.v; o.turn = damp(o.turn, clamp(turned / dt, -1.5, 1.5), 8, dt); o.nod = damp(o.nod, clamp(-a * 0.0055, -0.03, 0.045), 5, dt); o.roll = damp(o.roll, clamp(-o.turn * c.v * 0.011, -0.05, 0.05), 5, dt) }
       s.stand.copies.row(o.slot, 2, o.spin, o.steer, o.nod, o.roll); const bits = (this.night ? lit.head : 0) | (c.a < -0.6 || c.v < 0.1 && c.a <= 0.05 ? lit.brake : 0) | (tick ? (c.blink < 0 || c.data.hazard ? lit.left : 0) | (c.blink > 0 || c.data.hazard ? lit.right : 0) : 0) | (c.data.alarm ? lit.alarm : 0); if (bits !== o.bits) { o.bits = bits; this.trim(o) }
     }
@@ -71,7 +71,7 @@ export class Fleet {
     for (const o of this.shown) if (o.beam && !near.includes(o)) this.dim(o)
     for (const o of near) {
       if (!this.shown.has(o)) continue; const at = this.stands[o.stand].shape.meta.lamps.head?.[0]; if (!at) continue; if (!o.beam) { o.beam = this.beams.pop() ?? this.lamp(); o.beam.enabled = true; o.beam._level = 0 } const s = Math.sin(o.yaw), c = Math.cos(o.yaw), d = at[2] + 0.2
-      o.beam.pos.set(o.x + s * d, o.y + at[1], o.z + c * d); o.beam.dir.set(s, -0.1, c).normalize(); o.beam.power = 4 * smooth(90, 65, o.far) * smooth(0.35, 0.7, dark)
+      o.beam.pos.set(o.x + s * d, o.y + at[1], o.z + c * d); o.beam.dir.set(s, -0.1 - o.pitch, c).normalize(); o.beam.power = 4 * smooth(90, 65, o.far) * smooth(0.35, 0.7, dark)
     }
   }
   /** Whose lamps throw light, chosen anew every few pictures. */ private nearest: Shown[] = []; private looked = 0

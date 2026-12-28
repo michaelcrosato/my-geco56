@@ -3370,6 +3370,11 @@
      "doc": "Its driver's way: 1 is average, more is quick."
     },
     {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": "How far its nose is down."
+    },
+    {
      "name": "rush",
      "sig": "rush: boolean",
      "doc": "It has a siren: no light and no limit counts, and it takes the middle of the road."
@@ -17191,6 +17196,11 @@
      "name": "closed",
      "sig": "closed: boolean",
      "doc": ""
+    },
+    {
+     "name": "high",
+     "sig": "high: (x: number, y: number, z: number) => number",
+     "doc": "How high it is at a place, where it lies on hills or leans in bends. y: about how high."
     },
     {
      "name": "kerb",

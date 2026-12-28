@@ -1,6 +1,6 @@
 // What of the traffic is there in earnest: only what is near a player has a body. A car on its lane is a hull that moves by the sums; as soon as something runs into it, or somebody takes it, it wakes and is a
 // vehicle like any other (kit/vehicle.ts), with weight, dents and a driver who has something to say. People near a player can be bumped into, struck and hurt. All of it in steps, for all players at once.
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import type { Game } from '../../game'
 import { Entity, type HurtOptions } from '../../core/entity'
 import { clamp, wrapAngle } from '../../core/math'
@@ -51,7 +51,7 @@ export function touch(ax: number, az: number, ay: number, al: number, aw: number
 /** A car that has left its lane: struck, taken or abandoned. */
 export interface Loose { v: Vehicle; coat: Coat; frame: Frame; /** Who sits at the wheel and is none of the players. */ dress?: Dress; t: number; state: 'hit' | 'back' | 'left' | 'ours'; by?: Entity; hard: number; pilot?: Chauffeur }
 
-const _p = new Vector3()
+const _p = new Vector3(), _q = new Quaternion()
 export class Near {
   readonly autos = new Map<Car | Parked, Auto>(); readonly walkers = new Map<Person, Walker>(); readonly loose: Loose[] = []; readonly threats: Threat[] = []; /** Where the players are, and those of them on foot. */ readonly eyes: Vector3[] = []; private spares: Vector3[] = []; private struck = new Map<Entity, number>(); private seen: Entity[] = []
   constructor(readonly T: Traffic) {}
@@ -109,7 +109,7 @@ export class Near {
   /** Makes a vehicle of a car, just as it is: where it stands, how fast it goes, in its paint. */
   wake(a: Auto): Loose {
     const { T } = this, { g } = T, c = a.of, coat = c instanceof Car ? T.coat(c)! : c.coat, dress = c instanceof Car ? T.driver(c) : undefined, kind = T.kinds[coat.kind], v = c instanceof Car ? c.v : 0
-    this.drop(c); T.forget(c); const e = g.vehicle('car', { body: kind.model, color: coat.color || undefined, wear: coat.wear, pos: [c.x, c.y, c.z], rot: c.yaw, breaks: true, tag: ['car', 'loose'], auto: false, name: t`Car` /* a car in the street, max 14 */ }); e.vel.set(Math.sin(c.yaw) * v, 0, Math.cos(c.yaw) * v); T.dressUp(e, coat)
+    this.drop(c); T.forget(c); const e = g.vehicle('car', { body: kind.model, color: coat.color || undefined, wear: coat.wear, pos: [c.x, c.y, c.z], rot: c.yaw, breaks: true, tag: ['car', 'loose'], auto: false, name: t`Car` /* a car in the street, max 14 */ }); e.vel.set(Math.sin(c.yaw) * v, 0, Math.cos(c.yaw) * v); if (c instanceof Car && c.pitch) { e.quat.multiply(_q.setFromAxisAngle(_p.set(1, 0, 0), c.pitch)); e._snap() } T.dressUp(e, coat)
     e.on('remove', () => l.pilot?.leave()); const l: Loose = { v: e, coat, frame: c.frame, dress, t: 0, state: dress ? 'hit' : 'left', hard: 0 }; e.on('dent', (i: { speed: number }) => { l.hard = Math.max(l.hard, i.speed); T.crashed(l, i.speed) }); e.on('enter', () => { l.state = 'ours'; l.dress = undefined; e.lights(T.dark ? true : {}) }); e.on('exit', () => { if (l.state === 'ours') { l.t = 0; l.state = 'left' } })
     e.on('remove', () => { const i = this.loose.indexOf(l); if (i >= 0) this.loose.splice(i, 1) }); this.loose.push(l); T.offers(e); if (dress) T.wheel.set(e, dress); if (!dress && c instanceof Car === false) T.alarm(e); return l
   }
