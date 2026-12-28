@@ -12775,6 +12775,11 @@
      "doc": "Fights the nearest thing with a tag. True when it is gone, false when the hero died first."
     },
     {
+     "name": "film",
+     "sig": "film(seconds?: number, label?: string, o?: { every?: number; tall?: number; of?: any }): Promise<void>",
+     "doc": "Films the hero, or `of`, as the player sees them: for so many seconds a picture every 3 steps, cut out round them, with the time, the move and the speed. The stick and the buttons stay as they are meanwhile. tall: how many of their heights a picture shows, 2.2 without a word."
+    },
+    {
      "name": "goTo",
      "sig": "goTo(to: any, o?: { near?: number; timeout?: number }): Promise<void>",
      "doc": "Walks to a tag, an entity or a place, around obstacles."

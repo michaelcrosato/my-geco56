@@ -43,6 +43,16 @@ export async function sheet(shots, file, o = {}) {
   }
   await sharp({ create: { width, height, channels: 3, background: '#16181d' } }).composite(await Promise.all(comp)).jpeg({ quality: 84 }).toFile(file); return file
 }
+/** A film of somebody, from t.film: ten pictures in a row, each with its time, move and speed. */
+export async function film({ frames, label }, file) {
+  const N = 10, w = LARGE ? 200 : 140, h = Math.round(w / 0.62), top = 18, rows = Math.ceil(frames.length / N), words = (x, y, t, size, color) => `<text x="${x}" y="${y}" font-size="${size}" font-family="DejaVu Sans, sans-serif" fill="${color}">${esc(t)}</text>`, comp = []; let svg = words(4, 14, label, 12, '#fff')
+  for (const [i, f] of frames.entries()) {
+    const x = i % N * w, y = top + Math.floor(i / N) * (h + 14), k = w / f.box[0]; svg += words(x + 3, y + 10, f.label, 9.5, '#cfd6e2')
+    if (f.png) comp.push({ input: await sharp(f.png).resize(Math.max(1, Math.min(w - 2, Math.round(f.size[0] * k))), Math.max(1, Math.min(h, Math.round(f.size[1] * k))), { fit: 'fill' }).toBuffer(), left: x + Math.max(0, Math.round(f.box[2] * k)), top: y + 13 + Math.max(0, Math.round(f.box[3] * k)) })
+  }
+  const width = Math.min(N, frames.length) * w, height = top + rows * (h + 14); fs.mkdirSync(path.dirname(file), { recursive: true })
+  await sharp({ create: { width: Math.max(width, 420), height, channels: 3, background: '#2a2d34' } }).composite([...comp, { input: Buffer.from(`<svg width="${Math.max(width, 420)}" height="${height}" xmlns="http://www.w3.org/2000/svg">${svg}</svg>`) }]).jpeg({ quality: 86 }).toFile(file); return file
+}
 const part = (file, i) => i ? file.replace(/(\.\w+)?$/, `-${i + 1}$1`) : file
 /** All pictures on one sheet; more sheets (name-2.jpg …) only when one would have to be shrunk until nothing can be read. */
 export async function sheets(shots, file, o = {}) {
@@ -52,7 +62,7 @@ export async function sheets(shots, file, o = {}) {
 /** Equal parts; with columns no row is torn. */
 const split = (list, n, columns = 1) => { const per = Math.ceil(list.length / n / columns) * columns; return Array.from({ length: Math.ceil(list.length / per) }, (_, i) => list.slice(i * per, (i + 1) * per)) }
 /** Takes away the pictures of an earlier run, so that nobody looks at those after a failure. */
-export function forget(file) { for (let i = 0; i < 9; i++) fs.rmSync(part(file, i), { force: true }) }
+export function forget(file) { for (let i = 0; i < 9; i++) fs.rmSync(part(file, i), { force: true }); const dir = path.dirname(file), old = `${path.basename(file).replace(/\.\w+$/, '')}-film-`; if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) if (f.startsWith(old) && /^\d+\.jpg$/.test(f.slice(old.length))) fs.rmSync(path.join(dir, f), { force: true }) }
 /** Brightness facts of a picture, 0..1. */
 export async function light(png) { const { data, info } = await sharp(png).resize(96, 54, { fit: 'fill' }).removeAlpha().raw().toBuffer({ resolveWithObject: true }); let sum = 0, dark = 0, bright = 0; const n = info.width * info.height; for (let i = 0; i < data.length; i += 3) { const l = (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255; sum += l; if (l < 0.03) dark++; if (l > 0.97) bright++ } return { mean: sum / n, dark: dark / n, bright: bright / n } }
 /** Is there next to nothing in a picture: a wall, or open sky? */

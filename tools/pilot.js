@@ -99,6 +99,16 @@
     view(from, at, fov) { const g = G(), c = g.camera; if (!from) { c.held = false; if (this.saved) { Object.assign(c, this.saved); c.fresh = true; this.saved = null } return } this.saved ??= { mode: c.mode, target: c.target, o: c.o }; c.held = false; c.look(from, at ?? [0, 1, 0], fov); c.held = true }
     /** Takes a picture; all pictures of a run come back on one sheet. */
     async shot(label = '') { if (!REAL) { G().render?.pipeline?.cut() /* the eye has got used to the light, as it would have in play */; G()._frame(1 / 60, 1) } await window.__gecoShot(String(label || `${G().time.toFixed(1)} s`)); last = 0 }
+    /** Films somebody as the player sees them: a picture every so many steps, cut out round them, with the time, the move and the speed. Stick and buttons stay as they are meanwhile. tall: how many of their heights a picture shows. */
+    async film(seconds = 1, label = '', { every = 3, tall = 2.2, of = this.hero } = {}) {
+      if (!of?.pos) throw new Error("film(): there is nobody to film. Say whom: await t.film(1, 'the boss', { of: boss })"); const g = G(), R = g.render, V = of.pos.constructor, eye = Math.max(0, R.rigs.findIndex((r) => r.player === this.p)), h = (of.height ?? 1.7) * tall
+      for (let i = 1; i <= Math.max(1, Math.round(seconds * 60 / every)); i++) {
+        if (REAL) await pass(every / 60); else for (let k = every; k--;) { if (window.__geco.halt) throw new Error(window.__geco.halt); if (!g.paused) await window.__geco.tick(1); if (!k) await g.assets.settled(); g._frame(1 / 60, 1, !k) }
+        const at = of._ob?.position ?? of.pos, up = (y) => R.toScreen(new V(at.x, at.y + y, at.z), eye), m = up(h / tall / 2), px = Math.hypot(up(h).x - up(0).x, up(h).y - up(0).y), v = of.vel, name = of.motion?.name ?? of.doing ?? ''
+        await window.__gecoRoll([m.x, m.y, Math.max(40, px)], `${(i * every / 60).toFixed(2)} ${name}${v ? ` ${Math.hypot(v.x, v.z).toFixed(1)}` : ''}`)
+      }
+      await window.__gecoRoll(null, String(label || `${g.time.toFixed(1)} s`))
+    }
     /** Saves the picture without the display into the game's own assets, for level cards and menus: then image: 'name'. */
     async picture(name, o = {}) {
       if (!/^[a-z0-9_]+$/.test(name ?? '')) throw new Error(`picture('${name}'): give it a name of small letters, digits and _, such as 'card_1'.`)
