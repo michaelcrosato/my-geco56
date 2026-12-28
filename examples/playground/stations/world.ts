@@ -1,6 +1,6 @@
 // Stations where the world pushes back: narrow places, fists and kerbs, walls, ice and coals, floors that move, wind, and the pond.
 // What is red here pushes, trips or hits. Hill, chute and raft are in lawn.ts.
-import { clamp, Rng, smooth, type Character, type Entity } from 'geco'
+import { clamp, Rng, smooth, type Character, type Entity, type RecipeOptions } from 'geco'
 import { SEA } from '../sizes'
 import { station, type Station, type Yard } from '../yard'
 
@@ -61,7 +61,7 @@ export const world: Station[] = [
     build(y) {
       const bed = y.model([0, 0, 0], (m) => {
         m.paint('#2b2422', 'stone'); m.box(9.2, 0.07, 1.9, 0.03).at(0, 0.02, 0); for (let i = 0; i < 90; i++) { const hot = m.rng.next() < 0.45; m.paint(hot ? '#ff5a14' : '#3a302c', hot ? 'glow' : 'stone'); m.rock(m.rng.range(0.1, 0.24), m.rng.range(0.05, 0.1)).at(m.rng.range(-4.4, 4.4), 0.05, m.rng.range(-0.8, 0.8)) }
-      }, { name: 'coals', tag: 'hot', sculpt: { shape: 'box' } }); bed.data.surface = 'stone'; small(y, bed); if (y.g.render.quality.name !== 'low') for (const x of [-3, 0, 3]) y.g.fx('embers', y.to(x, 0.1, 0), { scale: 0.7 })
+      }, { name: 'coals', tag: 'hot', sculpt: { shape: 'box' } }); bed.data.surface = 'stone'; small(y, bed); y.g.sfx('fire', { at: bed, loop: true, range: 13, volume: 0.8 }); if (y.g.render.quality.name !== 'low') for (const x of [-3, 0, 3]) y.g.fx('embers', y.to(x, 0.1, 0), { scale: 0.7 })
     } }),
 
   // ---- what moves ----
@@ -123,12 +123,14 @@ function surprise(y: Yard) {
   })
   y.g.frame(() => { lid.rotation.x = -Math.min(1.9, open * 2.2); jack.scale.setScalar(0.45 + 0.55 * Math.min(1, open)); jack.scale.y *= 0.3 + 0.7 * open; jack.rotation.z = Math.sin(y.g.time * 5) * 0.12 * open; jack.visible = open > 0.03 })
 }
+/** A motor under it hums, and every joint of the tread clacks as it goes over the roller. */
+const MOTOR: RecipeOptions = { seconds: 1.392, loop: true, volume: 0.32, layers: [{ wave: 'saw', freq: 47, seconds: 1.392, filter: 'low', cutoff: 230, volume: 0.7 }, { wave: 'noise', seconds: 1.392, filter: 'band', cutoff: 620, q: 0.7, volume: 0.22 }, ...[0.1, 0.448, 0.796, 1.144].map((delay) => ({ body: 'wood' as const, freq: 150, seconds: 0.09, delay, volume: 0.35 }))] }
 /** A tread that runs towards whoever comes. Its arrows come out from under one roller and go in under the other. */
 function belt(y: Yard) {
   const long = 6, speed = 2.3, apart = 0.8, e = y.model([0, 0, 0], (m) => {
     m.paint('#4a5058', 'rubber'); m.box(1.5, 0.14, long, 0.02).at(0, 0.07, 0); m.paint(RED, 'paint'); for (const s of [-1, 1]) m.box(1.6, 0.17, 0.56, 0.06).at(0, 0.085, s * (long / 2 - 0.1))
     m.part('arrows', [0, 0, 0], () => { m.paint(GOLD, 'paint'); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) m.box(0.12, 0.008, 0.62).turn(0, Math.PI / 2 + s * 0.75, 0).at(s * 0.21, 0.142, (3 - i) * apart - 0.02) })
-  }, { name: 'belt', sculpt: { shape: 'box' }, data: { belt: { x: 0, z: -speed }, surface: 'metal' } }), arrows = e.part('arrows'); y.g.frame(() => { arrows.position.z = -(y.g.time * speed % apart) })
+  }, { name: 'belt', sculpt: { shape: 'box' }, data: { belt: { x: 0, z: -speed }, surface: 'metal' } }), arrows = e.part('arrows'); y.g.sfx(MOTOR, { at: e, loop: true, range: 12 }); y.g.frame(() => { arrows.position.z = -(y.g.time * speed % apart) })
 }
 /** Up it goes with whoever stands on it, and down again when it has waited a while. */
 function lift(y: Yard) {
@@ -144,12 +146,17 @@ function blower(y: Yard) {
     m.paint(WOOD, 'wood'); m.box(0.7, 0.14, 1.7, 0.03).at(-0.1, 0.07, 0); for (const s of [-1, 1]) m.box(0.12, 1.1, 0.12).turn(0, 0, -0.18).at(-0.22, 0.6, s * 0.6); m.paint(RED, 'paint'); m.ring(0.92, 0.09).turn(0, 0, LEFT).at(0, 1.2, 0); m.paint(STEEL, 'metal'); for (let i = 0; i < 4; i++) m.cylinder(0.014, 1.8, { sides: 6 }).turn(i * Math.PI / 4, 0, 0).at(0.12, 1.2, 0)
     m.part('blades', [0, 1.2, 0], () => { m.paint(CREAM, 'paint'); for (let i = 0; i < 5; i++) m.group(() => m.box(0.05, 0.66, 0.34, 0.02).turn(0, 0.5, 0).at(0, 0.48, 0)).turn(i / 5 * 2 * Math.PI, 0, 0).at(0, 1.2, 0); m.paint(RED, 'paint'); m.ball(0.16).at(0, 1.2, 0) })
   }, { name: 'wind machine', sculpt: { shape: 'box' } }), blades = e.part('blades'), r = new Rng('gusts') /* only to be seen */; let puff = 0; small(y, e)
-  const gust = () => 4.5 + 0.7 * smooth(0.3, 1, Math.sin(y.g.time * 1.9)), blown = (o: Entity) => { const x = o.pos.x - e.pos.x, z = o.pos.z - e.pos.z; return x > 0.4 && x < 12 && Math.abs(z) < wide + 0.1 && o.pos.y < 2.2 ? clamp((12 - x) / 1.2) : 0 }
+  /* Now and then a squall that carries off whoever only runs. */ const squall = () => smooth(0.84, 0.96, Math.sin(y.g.time * 1.37)), gust = () => 4.3 + 0.7 * smooth(0.3, 1, Math.sin(y.g.time * 1.9)) + 2.6 * squall(), blown = (o: Entity) => { const x = o.pos.x - e.pos.x, z = o.pos.z - e.pos.z; return x > 0.4 && x < 12 && Math.abs(z) < wide + 0.1 && o.pos.y < 2.2 ? clamp((12 - x) / 1.2) : 0 }
   y.g.update((dt) => {
     for (const o of y.g.entities) { const h = o as Character, k = h.mover ? blown(h) : 0; if (k) h.mover!.blown.x += gust() * k }
-    const h = near(y, [0, 0, 0]); if ((puff -= dt) > 0 || !h || Math.abs(h.x) > 14 || Math.abs(h.z) > 12) return; puff = 0.08; y.g.fx('gust', y.to(far + r.range(0.5, 9), r.range(0.3, 1.9), r.range(-wide, wide)), { dir: [1, 0, 0], sfx: false })
+    const h = near(y, [0, 0, 0]); if ((puff -= dt) > 0 || !h || Math.abs(h.x) > 14 || Math.abs(h.z) > 12) return; puff = 0.08 - 0.05 * squall(); y.g.fx('gust', y.to(far + r.range(0.5, 9), r.range(0.3, 1.9), r.range(-wide, wide)), { dir: [1, 0, 0], sfx: false })
   })
-  y.g.frame((dt) => { blades.rotation.x += dt * (8 + 3 * gust()) })
+  // It howls where she is in it, and swells with every gust.
+  const gale = y.g.sfx('wind', { at: e, loop: true, range: 15 }); let heard = 0
+  y.g.frame((dt) => {
+    blades.rotation.x += dt * (8 + 3 * gust()); if ((heard -= dt) > 0) return; heard = 0.1
+    const h = near(y, [0, 0, 0]), k = (gust() - 4.3) / 3.3; gale.set({ at: y.to(clamp(h?.x ?? far, far, 5), 1.3, 0), volume: 0.8 + 1.1 * k, pitch: 0.75 + 0.45 * k })
+  })
 }
 /** A golden ring under water. Whoever swims through it rings it, and it comes back after a while. */
 function ring(y: Yard, at: Place) {

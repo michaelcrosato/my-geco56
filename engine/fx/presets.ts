@@ -175,6 +175,13 @@ export const PRESETS = {
       { sprite: 'puff', rate: 9, life: [2, 3.2], shape: 'disc', r: 0.15, go: 'up', spread: 0.3, speed: [1.3, 1.9], drag: 0.5, wind: 1, swirl: 1.2, size: [0.45, 2.1], color: ['#6f6b68', '#8f8b88'], alpha: [[0, 0], [0.12, 0.85], [0.5, 0.55], [1, 0]], wear: [[0, 0], [0.4, 0.1], [1, 0.8]], spin: 0.4 },
     ],
   },
+  singe: {
+    about: 'A sole touches something hot: a hiss of smoke and two sparks', color: '#d9d4cf', where: 'feet',
+    layers: [
+      { sprite: 'puff', count: 4, shape: 'disc', r: 0.06, go: 'up', spread: 0.9, speed: [0.5, 1.2], drag: 1.6, gravity: -0.8, life: [0.35, 0.75], size: [0.06, 0.34], color: ['#e8e4e0', '#b9b3ad'], alpha: [[0, 0.6], [0.4, 0.35], [1, 0]], wear: [0.05, 0.75], spin: 0.8, away: 1.5 },
+      { sprite: 'dot', count: 4, shape: 'disc', r: 0.08, go: 'up', spread: 1.3, speed: [0.8, 2.2], gravity: 5, life: [0.25, 0.5], size: 0.022, power: 3, color: '#ff8a2a' },
+    ],
+  },
   puff: { about: 'A soft white cloud that pops and is gone', sfx: 'pop', color: '#f2eee8', layers: [cloud(['#ffffff', '#ece8e2'], 14, 1.25, [1.2, 3.4], { shape: 'ball', r: 0.35, life: [0.4, 0.8], alpha: [[0, 1], [0.4, 0.9], [1, 0]], power: 0.12, lit: 1, add: 0 })] },
   steam: {
     about: 'A jet of white steam. Give dir', color: '#f0f4f6', loop: true,

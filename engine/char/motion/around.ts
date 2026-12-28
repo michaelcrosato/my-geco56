@@ -30,7 +30,7 @@ function knobOf(e: Entity) {
 
 export class Senses implements Around {
   private readonly front = told(wall()); private readonly sides = [told(wall()), told(wall())]; private readonly edge = told<Edge>({ at: v3(), out: v3(), along: v3(), y: 0, by: v3(), gap: 0 }); private readonly end = told<Landing>({ t: 0, at: v3(), out: v3(), speed: 0 })
-  private readonly fall = told({ y: 0, far: 0 }); private readonly wet = told({ depth: 0, top: 0 }); private readonly over = { tick: -1, y: Infinity, x: 0, z: 0, low: Infinity }; private readonly beam = { tick: -9, w: Infinity }; private next = 0; /** The landing was asked for when he had gone his way on this step already. */ private after = false; private best?: Entity; private near = 0
+  private readonly fall = told({ y: 0, far: 0 }); private readonly wet = told({ depth: 0, top: 0 }); private readonly over = { tick: -1, y: Infinity, x: 0, z: 0, low: Infinity }; private readonly beam = { tick: -9, w: Infinity, off: 0 }; private next = 0; /** The landing was asked for when he had gone his way on this step already. */ private after = false; private best?: Entity; private near = 0
   constructor(readonly b: Body) {}
   /** Has this been asked on this step already? */
   private known(a: Told<unknown>, of = 0) { const now = this.b.e.g.clock.tick; if (a.tick === now && a.of === of) return true; a.tick = now; a.of = of; a.yes = false; return false }
@@ -149,7 +149,17 @@ export class Senses implements Around {
   width() {
     // Seldom another from one step to the next: every fourth is enough.
     const a = this.beam, now = this.b.e.g.clock.tick; if (now - a.tick < 4) return a.w; a.tick = now; a.w = 0; const w = this.b.course, x = Math.cos(w), z = -Math.sin(w)
-    for (let k = -1; k < 2; k += 2) { let i = 1; while (i < 7 && this.below(x * k * i * 0.12, z * k * i * 0.12) < HELP.teeter[0]) i++; a.w += i < 7 ? (i - 0.5) * 0.12 : Infinity } return a.w
+    let off = 0; for (let k = -1; k < 2; k += 2) { let i = 1; while (i < 7 && this.below(x * k * i * 0.12, z * k * i * 0.12) < HELP.teeter[0]) i++; const far = i < 7 ? (i - 0.5) * 0.12 : Infinity; a.w += far; off += k * far / 2 } a.off = a.w < Infinity ? off : 0; return a.w
+  }
+  /** How far to his left its middle is, as width() found it. */ get middle() { return this.beam.off }
+  private readonly line = { tick: -9, yes: false }
+  /** On something narrow with nothing on either side: radians to turn, no further than so many, so that a way still has it under it a moment from now. 0 if it has it anyway, or there is nothing to stand on that way: then he wants to get off it, and NaN says so just before the edge. */
+  keeps(way: { x: number; z: number }, most: number): number {
+    const a = this.line, { b } = this, now = b.e.g.clock.tick, deep = HELP.teeter[0], half = HELP.beam[0] / 2 + 0.06, empty = (k: number) => this.below(way.z * k, -way.x * k) > deep
+    if (now - a.tick > 3) { a.tick = now; const l = empty(half), r = empty(-half); a.yes = l && r || l !== r && empty(l ? -1.7 * half : 1.7 * half) /* he stands on its one side */ } if (!a.yes) return 0
+    const far = Math.max(0.3, b.speed * HELP.keep[1]), w = Math.atan2(way.x, way.z); if (this.below(way.x * far, way.z * far) < deep) return 0
+    for (let i = 2; i < 12; i++) { const t = (i & 1 ? -1 : 1) * (i >> 1) / 5 * most, x = Math.sin(w + t), z = Math.cos(w + t), off = t > 0 ? 0.07 : -0.07; if (this.below(x * far, z * far) < deep && this.below(x * far - z * off, z * far + x * off) < deep) return t }
+    return this.below(way.x * 0.12, way.z * 0.12) < deep ? 0 : NaN
   }
   /** If it ends within a second and a half: the fall of the mover worked out ahead, with a ray along each quarter of a second of the way down. Looked for anew on every third step, and at once when his speed is not the one that was expected. Nothing while a wall is in the way: against it he will fall straight down. */
   landing(): Landing | null {

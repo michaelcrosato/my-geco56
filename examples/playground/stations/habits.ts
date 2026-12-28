@@ -1,5 +1,5 @@
 // Stations: a beam with a plank at its end, and a quiet place to be left alone. The hand along the wall has its own in lawn.ts.
-import { THREE, type Character } from 'geco'
+import { THREE, wrapAngle, type Character } from 'geco'
 import { SIZE } from '../sizes'
 import { station, type Station, type Yard } from '../yard'
 
@@ -24,19 +24,24 @@ export const habits: Station[] = [
     build(y) {
       // Paving with a low wall round half of it, a mask on a post, and a cat that comes and goes.
       y.shape('stone', new THREE.CylinderGeometry(1.9, 1.94, 0.09, 40).translate(-1.6, 0.015, 0)); for (let i = 0; i < 7; i++) { const a = Math.PI * (0.62 + i * 0.127), r = 2.45; y.block('rubble', [-1.6 + Math.sin(a - Math.PI / 2) * -r, 0.2, Math.cos(a - Math.PI / 2) * r * 0.78], [1.02, 0.4, 0.4], { turn: Math.PI / 2 - a }) }
+      y.g.camera.hint({ at: y.to(-1.3, 1, -0.7), r: 1.5, distance: 3.3, pitch: 0.14 }) // near enough to see a face
       mask(y); y.g.creature('cat', { pos: y.to(-2.9, 0, 0.9), rot: 1.2, name: 'cat', speed: 2.2, walk: 0.7, brain: 'wander' })
     } }),
 ]
 
 /** Which face he makes, and how the mask shows it: how far its mouth is bent, up or down, and its brows. */
 const MOODS = [['calm', 0.35, 0], ['joy', 1, 0.12], ['sad', -0.75, 0.42], ['stern', -0.12, -0.42]] as const
-/** A mask on a post. Whoever uses it is in the next mood until he goes away: what he does when he is left alone goes by that. */
+/** A mask on a post. Whoever uses it is in the next mood until he is far away: how he stands and goes, and what he does when he is left alone. */
 function mask(y: Yard) {
-  const face = y.model([-1.6, 0, 1.9], (m) => {
+  const face = y.model([-1.6, 0, -1.65], (m) => {
     m.paint('#8a5f38', 'wood'); m.cylinder(0.05, 1.3).at(0, 0.65, 0); m.paint('#fff0d2', 'paint'); m.ball(0.27, 22).scale(1, 1.12, 0.42).at(0, 1.42, 0); m.paint('#2b2422', 'paint'); for (const s of [-1, 1]) m.ball(0.035).scale(1, 1.3, 0.5).at(s * 0.095, 1.47, 0.105)
     m.part('mouth', [0, 1.33, 0.1], () => { m.ring(0.095, 0.016, Math.PI).turn(0, 0, Math.PI).at(0, 1.35, 0.1) }); for (const s of [-1, 1]) m.part(s < 0 ? 'right' : 'left', [s * 0.095, 1.565, 0.095], () => { m.box(0.1, 0.022, 0.02, 0.008).at(s * 0.095, 1.565, 0.095) })
-  }, { name: 'mask', rot: Math.PI, sculpt: { shape: 'cylinder' } }), mouth = face.part('mouth'), brows = [face.part('left'), face.part('right')]; let mood = 0, bent = MOODS[0][1] as number, frown = 0, who: Character | undefined
-  y.g.use(face, { label: 'Another mood', r: 2.2, run: (e) => { if (e !== y.g.player.entity) return; who = e as Character; mood = (mood + 1) % MOODS.length; who.feel(MOODS[mood][0], 0) } })
-  y.g.update(() => { if (!mood || who?.alive && who.dist(face) < 7) return; mood = 0; if (who?.alive) who.feel('calm', 0) })
-  y.g.frame((dt) => { const k = 1 - Math.exp(-9 * dt), [, m, b] = MOODS[mood]; bent += (m - bent) * k; frown += (b - frown) * k; mouth.rotation.z = bent < 0 ? Math.PI : 0; mouth.scale.y = Math.max(0.08, Math.abs(bent)); brows[0].rotation.z = -frown; brows[1].rotation.z = frown })
+  }, { name: 'mask', sculpt: { shape: 'cylinder' } }), mouth = face.part('mouth'), brows = [face.part('left'), face.part('right')]; let mood = 0, bent = MOODS[0][1] as number, frown = 0, who: Character | undefined, shows = 0, side = 1, yaw = 0
+  y.g.use(face, { label: 'Another mood', r: 2.7, run: (e) => { if (e !== y.g.player.entity) return; who = e as Character; mood = (mood + 1) % MOODS.length; who.feel(MOODS[mood][0], 0); shows = 2.4 } })
+  y.g.update(() => { if (!mood || who?.alive && who.dist(face) < 24) return; mood = 0; if (who?.alive) who.feel('calm', 0) })
+  y.g.frame((dt) => { const k = 1 - Math.exp(-9 * dt), [, m, b] = MOODS[mood]; bent += (m - bent) * k; frown += (b - frown) * k; mouth.rotation.z = bent < 0 ? Math.PI : 0; mouth.scale.y = Math.max(0.08, Math.abs(bent)); brows[0].rotation.z = -frown; brows[1].rotation.z = frown
+    // The view comes round to her face, unless she walks off or somebody turns it.
+    const rig = y.g.player.camera; if (shows <= 0 || !who) return; if (shows === 2.4) { yaw = rig.yaw; side = wrapAngle(rig.yaw - who.yaw - Math.PI) < 0 ? -1 : 1 } const { x, y: ahead } = y.g.player.input.move; if (x * x + ahead * ahead > 0.02 || Math.abs(wrapAngle(rig.yaw - yaw)) > 0.02) { shows = 0; return }
+    shows -= dt; yaw = rig.yaw = wrapAngle(rig.yaw + wrapAngle(who.yaw + Math.PI + side * 0.9 - rig.yaw) * (1 - Math.exp(-4 * dt)))
+  })
 }

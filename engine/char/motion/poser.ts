@@ -9,7 +9,7 @@ import type { Action, Rig } from '../anim'
 import type { Character } from '../character'
 import { Perch } from '../perch'
 import { FINGERS, Repertoire, type Table } from './clips'
-import { AT_ONCE, copy, Note, show, type Cue, type Hold, type Showing } from './cue'
+import { AT_ONCE, copy, fights, headwind, Note, show, type Cue, type Hold, type Showing } from './cue'
 import { limpOf, paceOf } from './drive'
 import { Legs, rowsFor, WAYS } from './gaits'
 import { Habits } from './habits'
@@ -196,7 +196,7 @@ export class Poser implements Look {
       this.bank = join.fresh ? roll : damp(this.bank, roll, 15, dt)
       q.turn = this.bank
     } else this.bank = 0
-    this.wet = damp(this.wet, now.wet, 9, dt); this.gale = damp(this.gale, now.wet > 0.1 /* that is a stream */ ? 0 : clamp((-(now.wind.x * Math.sin(now.yaw) + now.wind.z * Math.cos(now.yaw)) - HELP.brace[1] + 0.8) / 1.6), 5, dt); if (this.wet < 1e-3) this.wet = 0
+    this.wet = damp(this.wet, now.wet, 9, dt); this.gale = damp(this.gale, now.wet > 0.1 /* that is a stream */ ? 0 : Math.max(fights(now), clamp((headwind(now) - HELP.brace[1] + 0.8) / 1.6)), 5, dt); if (this.wet < 1e-3) this.wet = 0
     // Half a second before it is shallow enough to stand he lets his legs down for it.
     { const w = now.water, was = before.water, up = w && was && now.body.name === 'swim' ? (was.depth - w.depth) / STEP : 0, to = up > 0.2 ? smooth(0.42, 0.06, (w!.depth - 0.55 * c.height) / up) : 0; this.shoals = join.fresh ? to : damp(this.shoals, to, 16, dt) }
     { const n = q.floor.out, { lies } = this, f = q.floor; if (join.fresh || q.on === 'air') lies.set(n.x, n.y, n.z); else lies.lerp(n as Vector3, 1 - Math.exp(-13 * dt)).normalize(); if (now.body.move.look.feet === 'free') f.grade = -(lies.x * Math.sin(q.yaw) + lies.z * Math.cos(q.yaw)) / Math.max(0.2, lies.y) }
@@ -293,7 +293,7 @@ export class Poser implements Look {
     // A thin strip of trim below a wall can look like a full stair tread
     // from above. Check at head height before choosing the next footfall.
     limbs.wallOut.set(0, 0, 0)
-    if (!care && this.openGround !== q.tick && q.on === 'ground' && (q.body.name === 'go' && (q.going || q.job) || q.body.name === 'sidle')) {
+    if (!care && this.openGround !== q.tick && q.on === 'ground' && (q.body.name === 'go' && (q.going || q.job || q.asked > 0.3 /* a wall holds him */) || q.body.name === 'sidle')) {
       const at = _v.set(p.at[12], p.at[13] + 0.91 * c.height, p.at[14])
       if (c.g.physics.surface(at, limbs.wallAt, c, now.pickup) === 1) {
         const n = limbs.wallOut.subVectors(at, limbs.wallAt)
@@ -780,21 +780,23 @@ export class Poser implements Look {
   // the correction in world axes through a change of heading.
   private brace = 0
   private readonly headTilt = new Vector3()
-  private visor(p: BodyPose, q: Cue, dt: number, reset: boolean) {
+  private visor(p: BodyPose, q: Cue, dt: number, reset: boolean): boolean {
     const points = this.body.head
-    if (!points) return
+    if (!points) return false
     if (q.body.name === 'bars' && q.holds.handL && q.holds.handR && p.size.hip < 0.55 * p.size.shoulder) this.underRung(p, points)
     const { P, G, at: e } = p, scale = Math.hypot(e[4], e[5], e[6])
-    if (scale < 1e-5) return
+    if (scale < 1e-5) return false
     const c = e[10] / scale, s = e[8] / scale, j = 3 * B.head
     const job = q.job?.name, move = q.body.name, lip = move === 'lower' || move === 'pull_up'
     const check = move === 'go' && (!job || job === 'door' || job === 'take' || job === 'key' || job === 'gate') ||
-      lip || move === 'sidle' || move === 'jump' || move === 'air_jump' || move === 'two_steps' || move === 'ladder' || move === 'hang' || move === 'climb' || move === 'fall'
+      lip || move === 'rebuff' || move === 'sidle' || move === 'jump' || move === 'air_jump' || move === 'two_steps' || move === 'ladder' || move === 'hang' || move === 'climb' || move === 'fall'
     const ask = _want.set(0, 0, 0), v = this.headTilt
     // Both hands under a rising gate need more room in front of the face.
     // Share the lean with the chest until the shoulders have turned
     // away. Dropping it as the palms let go throws the head back.
-    this.brace = move === 'sidle' ? 1 : reset || move !== 'go' ? 0 : Math.max(0, this.brace - dt * 7.5)
+    // Whoever has long legs leans with his whole back, and that is what comes up again.
+    const palms = move === 'rebuff' || !!this.habits?.facing
+    this.brace = move === 'sidle' || p.size.hip >= 0.55 * p.size.shoulder ? 1 : reset || move !== 'go' && !palms ? 0 : palms ? Math.min(1, this.brace + dt * 15) : Math.max(0, this.brace - dt * 7.5)
     const gate = job === 'gate', through = gate ? 0.25 : lerp(TORSO, 0.74, smooth(0, 0.77, this.brace))
     if (check) {
       // Start inside the footprint so even a visor already through a thin
@@ -824,10 +826,11 @@ export class Poser implements Look {
     const rate = ask.lengthSq() > v.lengthSq() ? fast ? 126 : 90 : gate && q.going ? 15 : 18
     v.lerp(ask, reset ? 1 : 1 - Math.exp(-rate * dt))
     const angle = v.length()
-    if (angle < 1e-5) return
+    if (angle < 1e-5) return false
     const axis = _ca.set(v.x * c - v.z * s, 0, v.z * c + v.x * s).normalize()
     turn(p, B.spine, B.handR, _hr.setFromAxisAngle(axis, angle * through), _cp.fromArray(P, 3 * B.spine))
     turn(p, B.head, B.head, _hr.setFromAxisAngle(axis, angle * (1 - through)), _cp.fromArray(P, j))
+    return angle > 1e-3
   }
 
   private readonly kneeAngle = [0, 0]
@@ -838,10 +841,10 @@ export class Poser implements Look {
     else this.lastEdge = undefined
     const { P, at: e } = p, h = q.holds, size = this.body.size.hip, hand = planeOf(h.handL) ?? planeOf(h.handR); let g: Grip | undefined, nx = 0, ny = 0, nz = 0, far = 0
     const point = q.body.name === 'two_steps' ? (h.footL ?? h.footR)?.grip ?? this.limbs.lastStep : undefined
-    const flight = q.on === 'air' && (q.body.name === 'jump' || q.body.name === 'fall')
+    const flight = q.on === 'air' && (q.body.name === 'jump' || q.body.name === 'fall'), facing = q.on === 'ground' ? this.habits?.facing : undefined
     for (const [a, foot, other, side] of LEGS_) {
       // Round a corner each leg has the wall that its own foot is on.
-      const leg = side === 1 ? 0 : 1, on = planeOf(h[foot]) ?? hand ?? planeOf(h[other]) ?? point
+      const leg = side === 1 ? 0 : 1, on = planeOf(h[foot]) ?? hand ?? planeOf(h[other]) ?? point ?? facing
       const o = a * 3, j = o + 3, c = o + 6
       if (!on) {
         if (!q.ledge && !flight) { this.kneeAngle[leg] = 0; continue }

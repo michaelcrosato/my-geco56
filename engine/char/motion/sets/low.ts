@@ -53,10 +53,10 @@ export const low: MoveSet = {
 const _a = new Vector3()
 /** How far the stick points away from a wall: 1 is straight away. */
 const off = (b: Body, out: V3) => (b.pad.way.x * out.x + b.pad.way.z * out.z) * b.pad.push
-/** Both palms lie on the wall that is so far off, and go along with him: so high, in heights of his, and so many metres out from his shoulders. */
-function feels(b: Body, gap: number, high: number, out: number, face = b.out) {
+/** Both palms lie on the wall that is so far off, and go along with him: so high, in heights of his, so many metres out from his shoulders, and there after so many seconds. */
+export function feels(b: Body, gap: number, high: number, out: number, face: V3 = b.out, seconds = 0.22) {
   let g = b.grip; if (!g || g.host !== b.host || g.kind !== 'plane') b.grip = g = { host: b.host, kind: 'plane', palm: 'flat', at: { x: 0, y: 0, z: 0 }, out: { x: 0, y: 0, z: 0 } }
-  g.at.x = gap; g.at.y = high * b.h; g.at.z = out; wayOn(b.host, face, g.out); if (b.holds.handL?.grip !== g) b.hold('hands', g, 0.22)
+  g.at.x = gap; g.at.y = high * b.h; g.at.z = out; wayOn(b.host, face, g.out); if (b.holds.handL?.grip !== g) b.hold('hands', g, seconds)
 }
 /** Out of a slide on into a long jump: what a jump is there for whoever has no tricks, and where today's numbers rule. */
 export const LEAP: HeroMove = { of: 'slide', like: 'jump', say: text`[jump] while he slides.`, starts: { jump: 'ground' }, tap: true, air: 1, when: (b: Body) => b.body.name !== 'slide' ? 'he does not slide' : b.around.low() ? 'there is something above him' : undefined,

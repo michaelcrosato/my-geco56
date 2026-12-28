@@ -265,8 +265,8 @@ export class Runner implements Rules, Maker {
   /** His feet: half a round for each step, as many steps a second as his speed asks for. */
   private feet() {
     const { b, c } = this, { name } = b.body, heavy = name in LOW, stride = (this.low() ?? b.body.x.m).stride, swims = b.on === 'water' && !!this.ways.dives, m = b.m
-    // In the water arms and legs go on although a wall holds him; on ice his feet are quicker than he is; against a wind he takes the steps that bring him on.
-    const pace = swims ? Math.max(c.pacing, Math.abs(c.vel.y), 0.6 * b.asked) : m.grip < 0.7 && name === 'go' ? Math.max(c.pacing, 0.75 * b.asked) : m.gust.x || m.gust.z ? Math.hypot(c.vel.x + m.gust.x, c.vel.z + m.gust.z) : c.pacing, s = Math.max(pace, b.body.x.m.treads ?? 0)
+    // In the water arms and legs go on although a wall holds him; on ice his feet are quicker than he is; against a wind he takes the steps that bring him on, or treads on the spot where it holds him.
+    const pace = swims ? Math.max(c.pacing, Math.abs(c.vel.y), 0.6 * b.asked) : m.grip < 0.7 && name === 'go' ? Math.max(c.pacing, 0.75 * b.asked) : m.gust.x || m.gust.z ? Math.max(Math.hypot(c.vel.x + m.gust.x, c.vel.z + m.gust.z), b.flows ? Math.min(0.62 * b.asked, 1.4) : 0) : c.pacing, s = Math.max(pace, b.body.x.m.treads ?? 0)
     b.going = (m.grounded || swims) && s > (heavy ? 0.05 : 0.25) && !c.burst && (name === 'go' || name === 'crouch' || !!stride || heavy || name in ON); if (b.flows) b.limp += (limpOf(c) - b.limp) * 0.07; if (!b.going) { b.quick = 0; return }
     // Who limps takes shorter and quicker steps, and his bad foot, the right one, comes down later.
     const half = 0.5 + b.limp * LAME[s < 2.2 ? 0 : 1], was = b.phase < half ? 0 : 1, steps = paceOf(stride, b.flows && !stride && !heavy ? hurry(b, s) : s, c.height) * (heavy ? QUICK : 1), p = b.phase + (b.flows ? onTreads(b, s, steps) * (1 + 0.3 * b.limp) : steps) / 2 * STEP; b.phase = p >= 1 ? p - 1 : p; if (p < 1 && (p < half ? 0 : 1) === was) return

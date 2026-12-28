@@ -79,13 +79,20 @@ function trod(b: Body) {
   }
   const c = b.e as Character, g = c.g, s = c.pacing, surface = (b.m.ground?.data.surface as string) ?? g.surfaceAt?.(c.pos.x, c.pos.z) ?? 'stone', me = g.player?.entity; c.emit('step', surface, c, b.print); c.nerves?.tread(clamp(s / 3, 0.5, 1))
   if (c.player || me && c.dist(me) < 14) g.sfx?.('footstep_' + surface, { at: c, volume: (c.crouching ? 0.12 : c.sprinting ? 0.5 : 0.32) * clamp(s / 1.6, 0.3, 1) }); if (s > 5 && c.player) g.fx?.('step', c.pos, { amount: 0.6 })
+  // Whatever burns his soles hisses under each of them.
+  if (c.player && b.m.ground?.is('hot')) { g.sfx?.(SIZZLE, { at: c, volume: 0.6 }); g.fx?.('singe', [b.print.x, b.print.y, b.print.z], { scale: c.height / 1.78, sfx: false }) }
   if (c.player && b.since('swim') < 3) g.fx?.('drip', c.pos, { scale: 0.6, sfx: false }) // whoever has just swum leaves a trail
 }
+/** A sole on something hot. */
+const SIZZLE: RecipeOptions = { volume: 0.5, layers: [{ wave: 'noise', seconds: 0.34, attack: 0.004, filter: 'high', cutoff: 2600, cutoffTo: 6000, fade: 3, volume: 0.8 }, { wave: 'crackle', freq: 90, seconds: 0.2, filter: 'high', cutoff: 1800, volume: 0.7 }] }
 /** An arm goes through the water. */
 const STROKE: RecipeOptions = { wave: 'noise', seconds: 0.3, attack: 0.07, filter: 'band', cutoff: 700, cutoffTo: 1500, q: 0.8, fade: 2, volume: 0.6 }
+const PALMS: RecipeOptions = { volume: 0.8, layers: [0, 0.028].flatMap((delay) => [{ wave: 'noise' as const, delay, seconds: 0.05, attack: 0.001, filter: 'band' as const, cutoff: 1900, cutoffTo: 800, q: 0.9, fade: 4, volume: 1 }, { wave: 'sine' as const, delay, freq: 210, to: 95, seconds: 0.07, fade: 3, volume: 0.6 }]) }
 export const PEOPLE: Ways = {
   crisp, bound: (b) => b.slip > 0 || !!b.e.burst || !!b.e.swimming || wet(b), afloat: (b) => !!b.e.swimming, swim: [0.52, 0.75], dives: true, douses: (b) => wet(b) && carried(b), streams: (b) => streams(b, 0.8 * smooth(0.2, 0.6, b.sunk / b.h)), landed, trod, jolt: (b, kind, power, x, y, z) => (b.e as Character).cues.jolt(kind, power, x, y, z),
   bumps: (b, speed) => { if (!b.flows) return; const { e } = b; b.jolt('bump', clamp(speed / 7, 0.4, 1)); e.g.sfx?.('punch', { at: e, volume: 0.35 * clamp(speed / 7), pitch: 1.5 }) },
+  // Both palms slap on it, one right after the other.
+  meets: (b, speed) => { const c = b.e as Character, k = clamp(speed / 8.25); if (!b.flows || !c.player || speed < 0.6 * b.run) return; c.g.sfx?.(PALMS, { at: c, volume: 0.3 + 0.6 * k, pitch: 1.1 - 0.25 * k }); if (k > 0.9) sound(b, 'land', 0.4, 0.8); c.player.camera.shake(0.14 * k * k); c.player.input.rumble(0.15 + 0.4 * k * k, 0.07 + 0.05 * k) },
   roll: (b) => { const c = b.e as Character; c.dash({ move: 'roll', seconds: 0.55, speed: Math.max(7.5, c.speed * 1.45), safe: 0.4, drag: 1.1 }) },
   rolls: (b) => { sound(b, 'tumble', 0.45); (b.e as Character).g.fx?.('step', b.pos, { amount: 1.4 }) },
   slam: (b) => { const c = b.e as Character; c.cues.jolt('pound', 1.3, 0, 30); if (!b.flows) c.play('pound_land', { fade: 0.03 }) /* else his landing shows it */ },
@@ -102,8 +109,14 @@ export function dashed(c: Character, o: Dash) {
 }
 /** Somebody threw him. */
 export function thrown(b: Body, v: Vector3) { const c = b.e as Character; c.burst = undefined; c.vel.add(v); b.slip = Math.min(0.7, 0.18 + v.length() * 0.035); if (v.y > 1) { b.m.free = 0.1; b.m.grounded = false } }
+/** What a blow is to whoever plays him, beyond what the health it takes tells already (kit/combat.ts): the heavier, the deeper it sounds and the longer the picture holds its breath. */
+function jars(c: Character, info: Hurt, weight: number) {
+  const p = c.player, { g } = c, k = clamp(weight); if (!p || p.bot || k < 0.2 || info.amount > 0 && info.amount / Math.max(1, c.maxHp) > 0.6 * k) return
+  g.sfx?.(k > 0.45 ? 'hit_heavy' : 'punch', { at: c, volume: 0.35 + 0.6 * k, pitch: 1.15 - 0.3 * k }); p.camera.shake(0.1 + 0.35 * k); p.input.rumble(0.25 + 0.65 * k, 0.08 + 0.12 * k); if (k > 0.45 && g.players.filter((q) => !q.bot).length === 1) g.hitstop?.(k > 0.85 ? 0.08 : 0.045)
+}
 /** A blow that he outlived, of so much weight. thrown: a move of his shows what it does to him. */
 export function struck(c: Character, info: Hurt, weight: number, thrown: boolean, hangs = false) {
+  jars(c, info, weight)
   const d = info.dir, k = d && d.lengthSq() < 1.01 ? 4 : 1 /* a blow that pushes has its speed in it */; c.cues.jolt('hit', clamp(Math.max(weight, info.amount / Math.max(1, c.maxHp))), d ? d.x * k : 0, 0, d ? d.z * k : 0); if (thrown || hangs /* no clip knows of that: it is seen by his springs, and by the hand that slips */ || c.busy && info.amount < c.maxHp * 0.25) return
   if (c.can('hit')) c.play(info.amount > c.maxHp * 0.3 && c.can('hit_big') ? 'hit_big' : 'hit', { upper: c.pacing > 1 ? 0.8 : 0, speed: 1.25, fade: 0.05 })
 }

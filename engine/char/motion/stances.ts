@@ -576,6 +576,12 @@ export const STANCES: Record<string, Stance> = {
   startle: (s, b, c) => { s.film(STARTLED, b, c, c.body.t / c.body.seconds) },
   /** Over his right shoulder, while the legs go on. */
   look_back: (s, _b, c, u) => { const j = c.job, k = j?.beat === 'turn' ? smooth(u) : j?.beat === 'back' ? 1 - smooth(u) : 1; s.share(k).chest(0.12, -0.7).head(0.06, -1.7) },
+  /** Palms on the wall that he has run into: his elbows give and his chest goes on towards it, then they push him off. */
+  rebuffed: (s, b, c, u) => {
+    const h = b.hip, back = c.body.beat === 'back', give = back ? 1 - smooth(u / 0.5) : smooth(0.35 + u), off = back ? smooth(u / 0.6) * (1 - smooth((u - 0.7) / 0.3)) : 0
+    s.hips(0, (-0.12 * give - 0.04 * off) * h, (-0.12 - 0.05 * give) * h).body(0.12 * give - 0.06 * off).chest(0.2 * give - 0.16 * off).head(-0.3 * give + 0.1 * off, 0.5 * give)
+    s.footL(0.7 * b.wide, 0, 0.02 * h).soleL(0).kneeL(0.25, 0, 1).footR(-0.75 * b.wide, (0.05 + 0.05 * off) * h, (-0.62 + 0.3 * off) * h).soleR(0.75 - 0.5 * off).kneeR(-0.2, 0, 1)
+  },
   /** Up to his hips in water: elbows out, hands over it. */
   wade: (s, _b, c) => { const a = Math.sin(c.phase * TAU), k = c.going ? 1 : 0.2; s.chest(0.12, 0.3 * a * k, 0.1 * a * k).head(0.08, -0.15 * a * k); s.armL(0.68, -0.32 + 0.1 * a * k, 0.4 - 0.25 * a * k).armR(-0.68, -0.32 - 0.1 * a * k, 0.4 + 0.25 * a * k).elbowL(0.5, -1, -0.5).elbowR(-0.5, -1, -0.5) },
   /** A forearm before his eyes against the wind. */

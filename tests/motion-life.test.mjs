@@ -1,0 +1,57 @@
+// Her own life, and what places do to it (engine/char/motion/habits.ts, bearing.ts, sets/go.ts): a wall that she runs into, an edge under her
+// toes, a beam, a wind, a mood. Everything runs in this process, without a browser. To see one:
+// node tools/strip.mjs adventurer_f "sprint 1.5, stop 0.6" --hero "skills: true" --code "g.box({ pos: [0, 2, 6.5], size: [30, 4, 1] })" --view side
+import test from './part.mjs'
+import assert from 'node:assert/strict'
+import { bare } from '../tools/bare.mjs'
+import { film } from '../tools/strip.mjs'
+
+/** A lawn with somebody on it whom keys steer, and what stands there. */
+const lawn = (code = '', { who = 'adventurer_f', hero = '' } = {}) => bare(`g.plane({ size: [400, 0, 400], mat: 'olive' }); const hero: any = g.state.hero = g.character('${who}', { ${/\bpos:/.test(hero) ? '' : 'pos: [0, 0], '}skills: true, control: true, camera: { mode: 'third', yaw: 0 }, ${hero} })\n${code}`, { config: `controls: ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact']`, tool: { quality: 'high' } })
+const done = async (s) => { assert.deepEqual(s.errors(), []); await s.close() }
+/** How far ahead, along +Z, any part of the head is drawn: hair, hat and helmet as well. */
+const face = (h) => {
+  const L = h._look, o = L.body.outline(5), p = h.pos.clone(), j = h.pos.clone().fromArray(L.pose.P, 15), q = h.quat.clone().fromArray(L.pose.G, 20); let z = -Infinity; h._ob.updateWorldMatrix(true, true)
+  for (let k = 0; k < o.length; k += 3) z = Math.max(z, p.fromArray(o, k).applyQuaternion(q).add(j).applyMatrix4(h.pivot.matrixWorld).z); return z
+}
+
+test('a wall: hands first, and no face in it, walking, running and sprinting, straight and at a slant, for every body; at a sprint it pushes him half a step back', async () => {
+  const found = [], say = []
+  for (const [who, most] of [['adventurer_f', 0], ['knight_m', 0], ['goblin', 0], ['toy_knight', 0.08 /* his helmet is wider than he is, and he comes at 8 m/s */]]) for (const [keys, way] of [['walk 4', 0], ['run 1.9', 0], ['run 1.9', 20], ['sprint 1.6', 0]]) {
+    const s = await lawn(`g.box({ pos: [0, 2, 6.5], size: [30, 4, 1] })`, { who }), h = s.g.state.hero; let deep = -Infinity, near = Infinity, back = 0, lies = 0
+    const { frames } = await film(s, `turn ${way}, ${keys}, stop 0.4`, { take: () => { deep = Math.max(deep, face(h) - 6); const gap = 6 - h.pos.z; near = Math.min(near, gap); if (h.motion.name === 'rebuff') back = Math.max(back, gap - near); if (h._look.limbs.all.handL.held && h._look.limbs.all.handR.held) lies++; return false } })
+    say.push(`${who} ${keys} ${way}: face ${(deep * 100).toFixed(0)} cm in it, back ${back.toFixed(2)} m, hands on it in ${lies} pictures`); const moves = new Set(frames.map((f) => f.move)), sprints = keys.startsWith('sprint'); if (deep > most || lies < (way ? 4 : 10) || moves.has('rebuff') !== sprints || sprints && !(back > 0.12 && back < 0.4)) found.push(say.at(-1)); await done(s)
+  }
+  console.log(say.join('\n')); assert.deepEqual(found, [])
+})
+
+test('an edge: whoever stops with his toes over it fights for his balance, wherever they are, at every rate of pictures; and nobody does on a lawn', async () => {
+  for (const fps of [30, 60, 144]) {
+    const s = await lawn(`g.box({ pos: [0, 0.5, 0], size: [6, 1, 6] })`, { hero: 'pos: [0, 1, 0]' }), h = s.g.state.hero, T = () => h._look.habits.all.find((x) => x.name === 'teeter'), stops = []; let lawnish = 0
+    await film(s, 'stop 2.5', { fps, take: () => { if (T()?.on) lawnish++; return false } }); assert.equal(lawnish, 0, 'in the middle of the block, as the game begins')
+    for (const off of [0.17, 0.11, 0.06, 0.01]) { h.vel.set(0, 0, 0); h.pos.set(0.4, 1, 1.4); h.yaw = 0; h._snap(); let on = false; await film(s, `creep ${((1.6 - off) / 0.62).toFixed(2)}`, { fps, take: () => false }); h.pos.z = 3 - off; h._snap(); await film(s, 'creep 0.05, stop 0.9', { fps, take: () => { on ||= !!T().on; return false } }); stops.push(on) }
+    assert.deepEqual(stops, [true, true, true, true], `at ${fps} pictures a second`); await done(s)
+  }
+})
+
+test('a beam: his way is bent back onto it while the stick points roughly along it, still or rolling, at a walk and at a sprint; further aside he wavers first, and then he is off it', async () => {
+  const run = async (keys, roll) => { const s = await lawn(`const e = g.box({ pos: [0, 1.1, 10], size: [0.3, 0.2, 20.6], body: 'kinematic' }); e.update = () => { e.pos.x = ${roll} * Math.sin(g.time * 1.9) }`, { hero: 'pos: [0, 1.22, 0.4]' }), h = s.g.state.hero; let fell, waved = false; await film(s, keys, { take: (x) => { if (h.pos.y < 1) fell ??= x.t; waved ||= !!h._look.habits.all.find((q) => q.name === 'teeter')?.on; return false } }); const z = h.pos.z; await done(s); return { fell, waved, z } }
+  for (const [keys, far] of [['turn 8, walk 7', 12], ['turn -20, walk 7', 12], ['turn 15, run 3', 14], ['turn -20, sprint 2', 13]]) for (const roll of [0, 0.13]) { const r = await run(keys, roll); assert.ok(r.fell === undefined && r.z > far, `${keys}, rolls ${roll}: ${JSON.stringify(r)}`) }
+  const walks = await run('turn 45, walk 2', 0), runs = await run('turn 45, run 2', 0); assert.ok(walks.waved && walks.fell > 0.5 && walks.fell < 1.2, `at a walk: ${JSON.stringify(walks)}`); assert.ok(runs.fell < 0.5, `at a run he is over it: ${JSON.stringify(runs)}`)
+})
+
+test('a wind that is as strong as he is: he treads on the spot, leans into it, and has an arm before his eyes', async () => {
+  const lean = async (wind) => { const s = await lawn(`g.update(() => { hero.mover.blown.z -= ${wind} })`), h = s.g.state.hero, { frames } = await film(s, 'walk 2.5', { take: () => false }), f = frames.at(-1), [hips, chest, head] = f.joints, steps = h._rules.b.steps, hand = f.joints[4], z = h.pos.z; await done(s); return { z, steps, bend: Math.atan2(chest[2] - hips[2], chest[1] - hips[1]), arm: Math.hypot(hand[0] - head[0], hand[1] - head[1], hand[2] - head[2]) } }
+  const calm = await lean(0), gale = await lean(2.05); assert.ok(gale.z < 1.2 && gale.steps >= 3, `goes ${gale.z} m, ${gale.steps} steps`); assert.ok(gale.bend > calm.bend + 0.15, `leans ${gale.bend} against ${calm.bend}`); assert.ok(gale.arm < 0.35 && calm.arm > 0.5, `hand ${gale.arm} m from his face, else ${calm.arm}`)
+})
+
+test('moods are carried: head, chest and arms tell a sad one, a merry one and a stern one from a calm one, within half a second; one word turns that off, and no rule knows of it', async () => {
+  const R = {}; for (const mood of ['calm', 'sad', 'joy', 'stern', 'off']) {
+    const s = await lawn(mood === 'off' ? 'hero.habits.mood = false' : ''), h = s.g.state.hero, S = { nod: 0, swing: [9, -9], out: 0 }; await film(s, 'walk 1', { take: () => false }); h.feel(mood === 'off' ? 'sad' : mood, 0); await film(s, 'walk 0.4', { take: () => false })
+    const { frames } = await film(s, 'walk 1.2', { take: () => false }); for (const f of frames) { const [hips, chest, head, hand] = f.joints; S.nod += Math.atan2(head[2] - chest[2], head[1] - chest[1]) / frames.length; S.out += Math.abs(hand[0] - hips[0]) / frames.length; const z = Math.atan2(hand[2] - chest[2], chest[1] - hand[1]) /* radians round his shoulders */; S.swing = [Math.min(S.swing[0], z), Math.max(S.swing[1], z)] }
+    R[mood] = { nod: S.nod, swing: S.swing[1] - S.swing[0], out: S.out, z: h.pos.z }; await done(s)
+  }
+  console.log(JSON.stringify(R, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v)); const { calm, sad, joy, stern, off } = R
+  assert.ok(sad.nod > calm.nod + 0.2 && sad.swing < 0.7 * calm.swing, 'sad'); assert.ok(joy.nod < calm.nod - 0.04 && joy.swing > 1.2 * calm.swing, 'joy'); assert.ok(stern.out > calm.out + 0.05 && stern.swing < 0.9 * calm.swing, 'stern')
+  assert.ok(Math.abs(off.nod - calm.nod) < 0.01 && Math.abs(off.swing - calm.swing) < 0.02, 'turned off'); for (const m in R) assert.equal(R[m].z, calm.z, `${m} goes as far as calm`)
+})
