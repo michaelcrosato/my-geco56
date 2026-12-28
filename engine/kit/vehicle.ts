@@ -13,6 +13,8 @@ import { Player } from '../input/input'
 import type { CameraMode, CameraOptions, CameraRig } from '../render/camera'
 import { Sculpture } from '../render/sculpt'
 import { buildVehicle, flame, type VehicleModelOptions, type VehicleRig, type WheelRig } from './garage/model'
+import { Boarding } from './garage/board'
+import { Damage } from './garage/dents'
 import { WheelFx } from './garage/fx'
 import { Juice } from './garage/juice'
 import { trackOf, type Track, type TrackNear } from '../world/track'
@@ -128,6 +130,8 @@ export interface VehicleOptions extends EntityOptions, TuningOptions {
   body?: string
   /** Rust, dirt and dents of a realistic body: 0 is new, 1 a hulk. */
   wear?: number
+  /** Blows dent a realistic body, its doors and lids come loose and fly off, its lamps go out. v.damage says how much it has suffered, v.mend() makes it new. Default false. */
+  breaks?: boolean
   /** Lamps of a realistic body: true for head and tail lights, or { head, tail, hazard, alarm … }. Brake and reversing lights come by themselves. */
   lights?: boolean | MotorLights
   /** Racing number. */
@@ -249,6 +253,8 @@ export class Vehicle extends Entity {
   private safeSpots: [Vector3, number][] = []; private safeAt = 0
   /** @internal A boat rests on the water, not on its bed. */ _raise(by: number) { this.pos.y += by; if (this.kind === 'boat') this.pos.y = Math.max(this.pos.y, waterOf(this.g)?.(this.pos.x, this.pos.z) ?? -Infinity); this._snap() }
   /** The realistic body it wears, if it has one. */ get motor(): MotorModel | undefined { return this.rig.motor }
+  /** @internal */ _damage?: Damage; /** 0: as new, 1: it can take no more. Only what breaks is ever above 0. */ get damage() { return this._damage?.total ?? 0 }
+  /** Takes out all dents, and puts back what came off. */ mend() { this._damage?.mend(); return this }
   private beams?: Beams; private lit: MotorLights = {}; private turned = 0; private lastYaw = 0
 
   constructor(g: Game, o: VehicleOptions, model: Object3D, kind: VehicleKind) {
@@ -271,7 +277,7 @@ export class Vehicle extends Entity {
   /** Opens a door, the bonnet or the boot of a realistic body: v.open('door_l'). open(name, false) shuts it. */
   open(name = 'door_l', on = true, seconds = 0.6): Promise<unknown> { const m = this.rig.motor; if (!m) fail(`${this.label} has no doors.`, "Give it a realistic body: g.vehicle('car', { body: 'real_sedan' })."); const h = m!.hinge(name), to: any = h.slide ? h.ob.position : h.ob.rotation, rest = h.slide ? (h.ob.userData.rest ??= to[h.axis]) : 0; this.g.sfx?.(on ? 'car_door_1' : 'car_door_2', { at: this, volume: 0.6 }); return this.g.tween(to, { [h.axis]: rest + (on ? h.by : 0) }, seconds, { ease: on ? 'out' : 'in' } as any) as any }
   /** Rust, dirt and dents of a realistic body, 0 to 1. */ override wear(amount: number) { const m = this.rig.motor; if (m) m.skin.wear(amount); else super.wear(amount); return this }
-  /** @internal gives back what only this vehicle used on the graphics card */ _free() { if (this.rig.motor) { this.rig.motor.dispose(); kinds(this.g).models.delete(this.rig.motor) } const m = this.rig.mesh; if (m && this.rig.paint) { m.skeleton.dispose(); (m.material as Material).dispose() } }
+  /** @internal gives back what only this vehicle used on the graphics card */ _free() { this._damage?.end(); if (this.rig.motor) { this.rig.motor.dispose(); kinds(this.g).models.delete(this.rig.motor) } const m = this.rig.mesh; if (m && this.rig.paint) { m.skeleton.dispose(); (m.material as Material).dispose() } }
   /** Swaps the model, keeping everything else. */
   setModel(model: Object3D) {
     if (this.rig) this._free()
@@ -386,6 +392,13 @@ export class Vehicle extends Entity {
     s.add(who._ob); who._ob.position.set(0, 0, 0); who._ob.quaternion.identity(); if (typeof x.play === 'function' && (this.rig.pose !== 'board' || x.can?.('board'))) guard('vehicle rider', () => x.play(this.rig.pose, { loop: true }))
     if (p) this.control(p); this.emit('enter', who); return this
   }
+  /** @internal somebody gets in or out just now */ _boards?: Boarding; /** He got in by the door, and gets out by it. */ private byDoor = false
+  /** Has somebody get in by the door: he goes there, opens it, sits down and shuts it, in a second and a half. Whoever sat there leaves; pull is called when he is dragged out. car.enter(who) puts him in at once. Can be awaited: true when he sits. */
+  board(who: Entity, pull?: () => void): Promise<boolean> {
+    if (this._boards || seatOf(who) === (this as Seat)) return Promise.resolve(false); seatOf(who)?.leave(); if (this.rider && !pull) this.leave(); this.drive({ brake: 1 }); this.byDoor = true; this._boards = new Boarding(this, who, false, pull ?? undefined); return this._boards.done
+  }
+  /** Has them get out by the door. car.leave() puts them beside it at once. */
+  alight(): Promise<boolean> { const who = this.rider; if (!who || this._boards) return Promise.resolve(false); this.leave(); who.pos.copy(this.local(this.rig.seat.position.x, 0, this.rig.seat.position.z)); who._snap(); this._boards = new Boarding(this, who, true); (who as any)._move = (dt: number) => (who as any).anim?.advance?.(dt, 0); who.body?.rb.setEnabled(false); return this._boards.done }
   /** Lets them out beside it, back under their player's control. Returns who it was. */
   leave() {
     const who = this.rider, x = who as any, p = this.player; if (!who) return
@@ -394,6 +407,7 @@ export class Vehicle extends Entity {
     if (p) { this.control(false); if (typeof x.possess === 'function') x.possess(p); else { p.entity = who; if (p.local && !p.bot) p.camera.follow(who) } }
     this.controls.brake = 1; this.parked = true; this.emit('exit', who); return who
   }
+  /** He has asked to get out, and brakes for it. */ private wantsOut = false
   /** The game itself has given it the tag 'player': it keeps that, whoever drives. */ private named?: boolean
   /** Hands the controls to a player (true for the one at this device), or takes them away (false). */
   control(p: Player | boolean, camera?: CameraMode | CameraOptions | false) {
@@ -415,7 +429,7 @@ export class Vehicle extends Entity {
     const p = this.player; if (!p) return
     const i = p.input, c = this.controls, has = this.g.inputs.index, down = (a: string) => has.has(a) && i.down(a), val = (a: string) => has.has(a) ? i.value(a) : 0
     const { x, y } = i.move, m = Math.max(Math.abs(x), Math.abs(y)), sq = m > 0 ? Math.min(1, Math.hypot(x, y) / m) : 0, sx = clamp(x * sq, -1, 1), sy = clamp(y * sq, -1, 1)
-    c.steer = Math.sign(sx) * Math.abs(sx) ** 1.25; this.lookBack = down('lookback'); if (has.has('honk') && i.pressed('honk')) this.emit('honk'); if (this.rider && this.inside > 0.4 && has.has('interact') && i.pressed('interact', 0.05)) { this.leave(); return } c.boost = down('boost'); c.drift = down('drift') || (!has.has('drift') && down('jump'))
+    c.steer = Math.sign(sx) * Math.abs(sx) ** 1.25; this.lookBack = down('lookback'); if (has.has('honk') && i.pressed('honk')) this.emit('honk'); if (this.rider && this.inside > 0.4 && has.has('interact') && (i.pressed('interact', 0.05) || this.wantsOut)) { if (this.byDoor && Math.abs(this.speed) > 1.6) { this.wantsOut = true; c.gas = 0; c.brake = 1; return } this.wantsOut = false; if (this.byDoor) void this.alight(); else this.leave(); return } c.boost = down('boost'); c.drift = down('drift') || (!has.has('drift') && down('jump'))
     const flying = this.kind === 'plane' || this.kind === 'heli' || this.kind === 'ship'
     if (flying && has.has('roll') && i.pressed('roll', 0.12)) this.dodge(Math.abs(sx) > 0.15 ? Math.sign(sx) : -this.rollDir)
     // One thumb is enough: on a touch screen, and in a plane on every stick, the move stick also turns the view it flies by.
@@ -433,7 +447,7 @@ export class Vehicle extends Entity {
   }
   /** @internal the engine calls this on every step */
   _move(dt: number) {
-    this.inside += dt; if (!this.alive) { this.fall(dt); return } if (this.rider && !this.rider.alive) letGo(this); if (this.player) this.readPlayer(dt)
+    this.inside += dt; this._boards?.step(dt); if (!this.alive) { this.fall(dt); return } if (this.rider && !this.rider.alive) letGo(this); if (this.player) this.readPlayer(dt)
     const c = this.controls
     // Parked cars cost nothing.
     if (!this.player && !c.gas && !c.brake && !c.steer && this.grounded && this.vel.lengthSq() < 0.0004 && this.spinT <= 0) { if (++this.skip > 30) return } else this.skip = 0
@@ -636,7 +650,7 @@ export class Vehicle extends Entity {
     const other = this.hit; dv.divideScalar(jolt); axes(this.quat); const upward = dv.dot(U)
     if (jolt < 0.6) { if (Math.abs(upward) < 0.5 && this._contact > 0 && !(other instanceof Vehicle)) { this._contact = 0.18; this.wall.copy(dv) } return }
     if (upward > 0.75 && !(other instanceof Vehicle)) return
-    if (other instanceof Vehicle || other?.body?.kind === 'dynamic') { if (jolt > 1) { this.bumped = Math.min(0.35, 0.1 + jolt * 0.03); if (other instanceof Vehicle && this._contact <= 0) { this.emit('bump', { other, speed: jolt }); this._contact = 0.25 } } return }
+    if (other instanceof Vehicle || other?.body?.kind === 'dynamic') { if (jolt > 1) { this.bumped = Math.min(0.35, 0.1 + jolt * 0.03); if (other instanceof Vehicle && this._contact <= 0) { this.emit('bump', { other, speed: jolt, normal: dv.clone() }); this._contact = 0.25 } } return }
     // A wall: keep what runs along it, turn the nose to match, and lose speed by how square the hit was.
     const before = this.sent.length(), square = clamp(jolt / 1.22 / Math.max(1, before)), first = this._contact <= 0; this._contact = 0.18; this.wall.copy(dv); if (first && square > 0.6 && jolt > 5) this.dazed = 0.22
     if (first) v.multiplyScalar(1 - 0.3 * square * square); if (this.drifting && square > 0.4) this.endDrift(false)
@@ -714,7 +728,7 @@ export class Vehicle extends Entity {
     if (rig.head) rig.head.rotation.set(0, damp(rig.head.rotation.y, this.lookBack ? 0 : -this.steer * 0.45 - this.drifting * 0.35, 9, dt), 0)
     for (const x of rig.rotors) x.node.rotateOnAxis(x.axis, x.speed * dt * (this.kind === 'plane' ? 0.35 + this.throttle : 1))
     if (rig.turret) { rig.turret.rotation.y = wrapAngle(this.turretYaw - this.yaw); if (rig.barrel) { rig.barrel.rotation.x = this.turretPitch; this._recoil = damp(this._recoil, 0, 6, dt); rig.barrel.position.z = rig.barrelZ - this._recoil * 0.35 } }
-    if (rig.motor) { const m = rig.motor, L = this.lit, slow = this.controls.brake > 0.1 && this.driven; m.skin.lights = { ...L, brake: L.brake || slow && speed > -0.5, back: L.back || slow && speed < -0.3 }; if (this.kind === 'tank') m.skin.u.uBelt.value = (m.skin.u.uBelt.value + speed * dt / 0.2) % 1 + 1e-4; m.frame(GLOBALS.gTime.value); this.beams?.frame(m.skin.u.uLamp.value) }
+    if (rig.motor) { const m = rig.motor, L = this.lit, slow = this.controls.brake > 0.1 && this.driven; m.skin.lights = { ...L, brake: L.brake || slow && speed > -0.5, back: L.back || slow && speed < -0.3 }; if (this.kind === 'tank') m.skin.u.uBelt.value = (m.skin.u.uBelt.value + speed * dt / 0.2) % 1 + 1e-4; m.frame(GLOBALS.gTime.value); this.beams?.frame(m.skin.u.uLamp.value); this._damage?.frame(dt) }
     if (rig.paint) { rig.paint.uBelt.value = (rig.paint.uBelt.value + speed * dt) % 100; rig.paint.uBrake.value = this.controls.brake > 0.1 ? 1 : 0 }
     const flame = this.boostT > 0 ? 1.25 + this._flash * 0.6 : flying ? 0.35 + this.throttle * 0.3 : 0; for (const x of rig.flames) { x.scale.z = damp(x.scale.z, flame * (0.9 + 0.2 * Math.sin(t * 61 + this.id)), 16, dt); x.visible = x.scale.z > 0.04; x.scale.x = x.scale.y = Math.min(1, 0.45 + x.scale.z * 0.6) }
     this._flash = Math.max(0, this._flash - dt * 4)
@@ -783,9 +797,9 @@ export const vehiclePlugin: Plugin = {
       if (typeof o.driver === 'boolean' || typeof o.driver === 'string') looks.driver = o.driver
       let kind = o.kind, ob: Object3D, real = o.body ?? (typeof model === 'string' && g.assets.meta('model', model)?.motor ? model : undefined)
       if (o.body !== undefined && !g.assets.meta('model', o.body)?.motor) { g.assets.need('model', o.body, 'g.vehicle body'); fail(`g.vehicle: '${o.body}' is not one of the realistic vehicles.`, `They are: real_sedan, real_police_car, real_pickup, real_van, real_ambulance, real_truck, real_jeep, real_bus, real_tractor, real_forklift, real_snowcat, real_motorbike, real_helicopter, real_boat. Any other model is driven as g.vehicle('${o.body}', { kind: 'car' }).`) }
-      for (const k of ['wear', 'lights'] as const) if (o[k] !== undefined && !real) fail(`g.vehicle: only a realistic body takes ${k}.`, "g.vehicle('car', { body: 'real_pickup', wear: 0.4, lights: true }).")
+      for (const k of ['wear', 'lights', 'breaks'] as const) if (o[k] !== undefined && !real) fail(`g.vehicle: only a realistic body takes ${k}.`, "g.vehicle('car', { body: 'real_pickup', wear: 0.4, lights: true }).")
       if (real) {
-        const m = new MotorModel(g, real, { color: o.color, accent: o.accent, wear: o.wear, seed: typeof o.seed === 'number' ? o.seed : g.vehicles.length }), meta = m.meta; kinds(g).models.add(m); kind ??= typeof model === 'string' && model in VEHICLES && model !== 'kart' && (meta.kind === 'heli' || meta.kind === 'boat' || meta.kind === 'bike' || meta.kind === 'tank') === (model === meta.kind) ? model as VehicleKind : meta.kind as VehicleKind
+        const m = new MotorModel(g, real, { color: o.color, accent: o.accent, wear: o.wear, dents: o.breaks, seed: typeof o.seed === 'number' ? o.seed : g.vehicles.length }), meta = m.meta; kinds(g).models.add(m); kind ??= typeof model === 'string' && model in VEHICLES && model !== 'kart' && (meta.kind === 'heli' || meta.kind === 'boat' || meta.kind === 'bike' || meta.kind === 'tank') === (model === meta.kind) ? model as VehicleKind : meta.kind as VehicleKind
         ob = m.root; ob.userData.rig = m.rig(); ob.userData.tune = meta.tune; ob.userData.sound = meta.sound
       } else if (typeof model === 'string' && model in VEHICLES) { kind ??= model as VehicleKind; ob = buildVehicle(g, { kind: model as VehicleKind, ...looks }) }
       else if (typeof model === 'string') {
@@ -800,7 +814,7 @@ export const vehiclePlugin: Plugin = {
       const v = g._make(() => new Vehicle(g, o, ob, kind))
       if (o.driver instanceof Entity) v.enter(o.driver)
       if (real && (typeof o.driver === 'string' || o.driver === true)) v.enter(g.character(typeof o.driver === 'string' ? o.driver : fail("g.vehicle: driver: true does not say who sits in a realistic vehicle.", "Name a person: { driver: 'real_casual_m' }."), { pos: [v.pos.x, v.pos.y, v.pos.z] } as any), false)
-      if (real) v.lights(o.lights ?? false)
+      if (real) { v.lights(o.lights ?? false); if (o.breaks) v._damage = new Damage(v, v.rig.motor!) }
       if (o.control) v.control(o.control, o.camera)
       return v
     }

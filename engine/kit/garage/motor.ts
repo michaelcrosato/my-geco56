@@ -34,6 +34,7 @@ export interface MotorLights {
   work?: boolean
 }
 /** Lamps by number, as pipeline/motors/fit.mjs writes them. */
+/** So many blows are seen on one vehicle; a new one takes the place of the lightest. */ export const DENTS = 6
 export const LAMPS = { head: 1, tail: 2, brake: 3, left: 4, right: 5, back: 6, blue: 7, red: 8, dash: 9, work: 10, sign: 11 } as const, COUNT = 16
 export interface MotorMeta { kind: string; sound?: string; tune?: Record<string, number>; lamps: Partial<Record<keyof typeof LAMPS, [number, number, number][]>>; steer?: { at: [number, number, number]; tilt: number }; seat?: [number, number, number]; eye?: [number, number, number]; pose?: string; hinges: Record<string, ['x' | 'y' | 'z', number]>; exhaust?: [number, number, number]; boxes: [number, number, number, number, number, number][]; spin?: { part: string; axis: 'x' | 'y' | 'z'; speed: number }[]; wash?: number; alarm?: string }
 
@@ -62,7 +63,7 @@ export function shapeOf(md: ModelData): Shape {
 // ---- its surface
 /** What body and glass share. The corners bring color: light that gets there, which lamp it is, how much an edge is worn, which bone. It has bones, but is nobody: black stays black at night. */
 const SHEET: Hook = {
-  name: 'motor', alike: true, flags: { PEOPLE: 0, GREY: '0.8', PAINT: 'm.uPaint', TRIM: 'm.uPaint2', WEAR: 'm.uWear', SEED: 'm.uSeed', LAMP: 'lampOf(v.mark)' }, attrs: 'color: vec4f', vary: 'rest: vec3f, side: vec3f, mark: vec4f',
+  name: 'motor', alike: true, flags: { PEOPLE: 0, DENTS: 0, GREY: '0.8', PAINT: 'm.uPaint', TRIM: 'm.uPaint2', WEAR: 'm.uWear', SEED: 'm.uSeed', LAMP: 'lampOf(v.mark)' }, attrs: 'color: vec4f', vary: 'rest: vec3f, side: vec3f, mark: vec4f, bash: f32',
   defs: /* wgsl */`
 fn grain(q: vec2f) -> vec2f { return (textureSample(uNoise, uNoiseS, q).rg - 0.5) * 1.8 + 0.5; }
 fn spread(p: vec3f, n: vec3f, seed: vec2f) -> vec2f { let a = abs(n); return select(select(p.xy + 3.7, p.zy, a.x > a.z), p.xz, a.y > 0.62) + seed; }
@@ -70,7 +71,12 @@ fn lampOf(mark: vec4f) -> f32 { let i = u32(mark.g * 15.94); return m.uLamp[i >>
   // Old ones have dents in their panels, burnt ones everywhere.
   vertex: /* wgsl */`
     v.rest = p; v.side = n; v.mark = in.color;
-    if (in.color.a < 0.002 || m.uBurnt > 0.0) { p -= n * pow2(max(0.0, sin(p.z * 2.7 + $SEED.x * 9.0) * sin(p.y * 4.1 + $SEED.y * 7.0) * sin(p.x * 3.1 + $SEED.x * 5.0 + 1.2))) * (smoothstep(0.35, 1.0, $WEAR) * 0.05 + m.uBurnt * 0.06); }`,
+    if (in.color.a < 0.002 || m.uBurnt > 0.0) { p -= n * pow2(max(0.0, sin(p.z * 2.7 + $SEED.x * 9.0) * sin(p.y * 4.1 + $SEED.y * 7.0) * sin(p.x * 3.1 + $SEED.x * 5.0 + 1.2))) * (smoothstep(0.35, 1.0, $WEAR) * 0.05 + m.uBurnt * 0.06); }
+#if DENTS
+    // Where it was struck: two numbers of four for each blow, the place and how wide it is, how far it was pushed in and how hard the blow was. Panels fold there, lamps go out, the paint is off.
+    v.bash = 0.0; if (((u32(m.uRound) >> u32(in.color.a * 255.0 + 0.5)) & 1u) == 0u) { for (var i = 0; i < ${DENTS}; i++) { let d = m.uDents[i * 2]; if (d.w <= 0.0) { continue; } let r = v.rest - d.xyz; let k = exp(-dot(r, r) / (d.w * d.w)); let f = m.uDents[i * 2 + 1];
+      let fold = sin(dot(v.rest, vec3f(13.0, 9.0, 11.0)) + f.w * 40.0) * 0.35 + sin(dot(v.rest, vec3f(-7.0, 17.0, 23.0))) * 0.25; p += f.xyz * k * (0.85 + fold); n = normalize(n + (r * 2.0 * dot(f.xyz, n) / (d.w * d.w) + f.xyz * fold * 2.2) * k); v.bash = max(v.bash, saturate(k * f.w * 1.25)); } }
+#endif`,
 }
 const SOLID: Hook = {
   name: 'motor body', flags: { OWN_ORM: 1 },
@@ -89,7 +95,10 @@ const SOLID: Hook = {
       c = mix(c, mix(vec3f(0.115, 0.086, 0.056), vec3f(0.2, 0.165, 0.12), up * 0.6 + nc.x * 0.4), dirt * 0.88);
       if (m.uBurnt > 0.0) { c = mix(c, mix(mix(vec3f(0.014), rusty * 1.5, smoothstep(0.35, 0.75, big + (nc.x - 0.5) * 0.5)), vec3f(0.23, 0.2, 0.18), 0.55 * smoothstep(0.62, 0.85, nb.x * 0.7 + nd.x * 0.3)), m.uBurnt); rust = max(rust, m.uBurnt); }
     }
-    let dull = max(rust, dirt); s.albedo = c * mix(1.0, ao, 0.45); s.ao = ao; s.rough = mix(mix(s.rough * pack.g, 0.55, bare * 0.5), 0.93, dull); s.metal *= pack.b * (1.0 - dull); s.glow += (own + own * own) * lamp * $LAMP * (1.0 - m.uBurnt);
+#if DENTS
+    { let q = spread(v.rest, v.side, $SEED); let nc = grain(q * 1.9 + 0.7); let raw = smoothstep(0.42, 0.8, v.bash * (0.55 + nc.x)); c = mix(c, vec3f(0.3, 0.29, 0.28) * (0.5 + nc.y), raw * 0.85 * painted); bare = max(bare, raw); c = mix(c, c * 0.45, smoothstep(0.25, 0.9, v.bash) * 0.6); }
+#endif
+    let dull = max(rust, dirt); s.albedo = c * mix(1.0, ao, 0.45); s.ao = ao; s.rough = mix(mix(s.rough * pack.g, 0.55, bare * 0.5), 0.93, dull); s.metal *= pack.b * (1.0 - dull); s.glow += (own + own * own) * lamp * $LAMP * (1.0 - m.uBurnt) * smoothstep(0.55, 0.3, v.bash);
     s.coat *= max(painted, lamp) * (1.0 - max(rust, dirt * 0.95)) * (1.0 - 0.55 * wear) * smoothstep(0.1, 0.8, ao); s.coatRough = max(s.coatRough, 0.32 * wear);`,
   lit: EDGE,
 }
@@ -98,7 +107,10 @@ const GLASS: Hook = {
   name: 'motor glass', flags: { NO_AIR: 1 },
   surface: /* wgsl */`
     let q = spread(v.rest, v.side, $SEED); let film = $WEAR * smoothstep(0.25, 0.85, grain(q * 0.31).x * 0.6 + grain(q * 1.7).y * 0.4 + $WEAR * 0.25);
-    s.alpha = select(mix(s.alpha, 0.86, film * 0.85), mix(0.12, 0.6, film), v.mark.g > 0.06); s.albedo = mix(s.albedo, vec3f(0.2, 0.17, 0.125), film); s.rough = mix(s.rough, 0.7, film); s.glow += vec3f(1.0, 0.9, 0.72) * $LAMP * 1.4;`,
+    s.alpha = select(mix(s.alpha, 0.86, film * 0.85), mix(0.12, 0.6, film), v.mark.g > 0.06); s.albedo = mix(s.albedo, vec3f(0.2, 0.17, 0.125), film); s.rough = mix(s.rough, 0.7, film); s.glow += vec3f(1.0, 0.9, 0.72) * $LAMP * 1.4;
+#if DENTS
+    { let w = abs(grain(q * 1.1 + 0.2).x - 0.5); let crack = smoothstep(0.03, 0.0, w) * smoothstep(0.12, 0.5, v.bash); s.alpha = mix(s.alpha, 0.85, crack); s.albedo = mix(s.albedo, vec3f(0.8, 0.86, 0.86), crack); s.rough = mix(s.rough, 0.6, crack); }
+#endif`,
   ready: 's.albedo *= s.alpha;', end: 'let far = airAt(v.at, g.eye); color = mix(color, far.rgb * s.alpha, far.a);',
 }
 /** The same for many of one kind (kit/traffic/fleet.ts): each copy has paint, wear and lamps of its own, its wheels turn and steer, and its body leans on its springs. Which corner belongs to what says its bone. */
@@ -114,17 +126,17 @@ const FLEET: Hook = {
         if (hub.w < 1.5) { let e = cos(ride.y); let f = sin(ride.y); q = vec3f(q.x * e + q.z * f, q.y, q.z * e - q.x * f); n = vec3f(n.x * e + n.z * f, n.y, n.z * e - n.x * f); } p = q + hub.xyz; }
       else { let up = p.y - 0.4; p = vec3f(p.x - up * ride.w, p.y + p.x * ride.w - p.z * ride.z, p.z + up * ride.z); } }`,
 }
-export interface MotorLook { color?: Tint; accent?: Tint; wear?: number; wreck?: boolean; lights?: boolean | MotorLights; seed?: number }
+export interface MotorLook { color?: Tint; accent?: Tint; wear?: number; wreck?: boolean; lights?: boolean | MotorLights; seed?: number; /** Blows leave dents on it (dents.ts). */ dents?: boolean }
 const PAINTS = ['#7d1f1c', '#23405f', '#c9c6ba', '#4a5347', '#8c8f91', '#2a2d30', '#b59b62', '#5f2a1c', '#e2e2dd', '#35586a', '#6b6a3c', '#a8431f'], OWN: Record<string, [string, string?]> = { real_police_car: ['#f0f1f0', '#101418'], real_ambulance: ['#eeeeea', '#d2450f'], real_jeep: ['#474a31'], real_bus: ['#d9cfb4', '#8c2a20'], real_tractor: ['#a62a1c', '#d8d2c0'], real_forklift: ['#d8901a', '#26282a'], real_snowcat: ['#c2321c', '#e6e2d4'], real_helicopter: ['#e4e4de', '#a02a1c'], real_boat: ['#e9e8e2', '#1f4a63'], real_motorbike: ['#1d2f4c', '#c9c9c4'] }
 /** Paint, wear and lamps of one vehicle, or of a batch of equal ones. */
 export class Skin {
   readonly solid: MeshPhysicalMaterial; readonly glass: MeshPhysicalMaterial; lights: MotorLights = {}
-  readonly u = { uNoise: { value: null as any }, uWear: { value: 0 }, uBelt: { value: 0 }, uBurnt: { value: 0 }, uPaint: { value: new Color() }, uPaint2: { value: new Color() }, uSeed: { value: new Vector2() }, uLamp: { value: new Float32Array(COUNT) }, uHubs: { value: new Float32Array(64) } }
+  readonly u = { uNoise: { value: null as any }, uWear: { value: 0 }, uBelt: { value: 0 }, uBurnt: { value: 0 }, uPaint: { value: new Color() }, uPaint2: { value: new Color() }, uSeed: { value: new Vector2() }, uLamp: { value: new Float32Array(COUNT) }, uHubs: { value: new Float32Array(64) }, uDents: { value: new Float32Array(DENTS * 8) }, uRound: { value: 0 } }
   /** fleet: for many copies. */ constructor(readonly g: Game, name: string, o: MotorLook, fleet = false) {
     const low = g.render.quality.name === 'low', t = (k: string) => g.assets.texture(`motors/machines${k}`), pack = t('_pack'), s = this.solid = new MeshPhysicalMaterial({ map: t(''), normalMap: t('_n'), roughnessMap: pack, metalnessMap: pack, roughness: 1, metalness: 1, clearcoat: low ? 0 : 1, clearcoatRoughness: 0.035 }); s.name = 'motor'
     const gl = this.glass = new MeshPhysicalMaterial({ color: '#2c3633', roughness: 0.025, metalness: 0, transparent: true, opacity: 0.32, premultipliedAlpha: true, depthWrite: false, side: DoubleSide, envMapIntensity: 1.5 }); gl.name = 'motor glass'
     const own = OWN[name] ?? [], seed = o.seed ?? 0; toColor(o.color ?? own[0] ?? PAINTS[seed % PAINTS.length], this.u.uPaint.value); toColor(o.accent ?? own[1] ?? '#d9d6cb', this.u.uPaint2.value); this.u.uNoise.value = worldNoise(g); this.u.uSeed.value.set(seed * 0.37 % 5, seed * 0.61 % 5)
-    const { uHubs, ...own1 } = this.u, sheet: Hook = { ...SHEET, uniforms: own1 }, many: Hook = { ...FLEET, uniforms: { uHubs } }, on = (m: Material, h: Hook) => hook(fleet ? hook(hook(m, sheet), many) : hook(m, sheet), h); on(s, SOLID); on(gl, GLASS); this.wear(o.wreck ? Math.max(0.8, o.wear ?? 1) : o.wear ?? 0); this.u.uBurnt.value = o.wreck ? 1 : 0; this.lights = lightsOf(o.lights)
+    const { uHubs, uDents, uRound, ...plain } = this.u, sheet: Hook = { ...SHEET, uniforms: o.dents ? { ...plain, uDents, uRound } : plain, flags: { ...SHEET.flags, DENTS: o.dents ? 1 : 0 } }, many: Hook = { ...FLEET, uniforms: { uHubs } }, on = (m: Material, h: Hook) => hook(fleet ? hook(hook(m, sheet), many) : hook(m, sheet), h); on(s, SOLID); on(gl, GLASS); this.wear(o.wreck ? Math.max(0.8, o.wear ?? 1) : o.wear ?? 0); this.u.uBurnt.value = o.wreck ? 1 : 0; this.lights = lightsOf(o.lights)
   }
   wear(k: number) { if (!(k >= 0 && k <= 1)) fail(`wear is ${k}.`, '0 is new, 0.5 an old one in daily use, 1 a rusty hulk: { wear: 0.5 }.'); this.u.uWear.value = k }
   /** Indicators blink, turning lights turn. */

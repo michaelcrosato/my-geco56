@@ -7816,6 +7816,12 @@
      "file": "engine/world/track.ts"
     },
     {
+     "name": "traffic",
+     "sig": "traffic(o?: TrafficOptions): Traffic",
+     "doc": "Cars and people on all roads of the scene: g.city() has them by itself.",
+     "file": "engine/kit/traffic.ts"
+    },
+    {
      "name": "trail",
      "sig": "trail(what: Entity | Object3D | (() => Place), o?: TrailOptions): Trail",
      "doc": "A tail behind something that moves: a projectile, a dash, tyres, or a blade (give from and to).",
@@ -14958,6 +14964,11 @@
      "name": "route",
      "sig": "route(from: Place, to: Place, o?: RoadWishes): Vector3[]",
      "doc": "The way from one place to another along the roads, as a list of places: g.roads.route(car, shop, { wide: 3 }). Nothing where no road makes it any easier."
+    },
+    {
+     "name": "streets",
+     "sig": "streets(): Road[]",
+     "doc": "All roads there are now, one by one: what traffic drives on."
     }
    ]
   },
@@ -16892,6 +16903,42 @@
     }
    ]
   },
+  "Street": {
+   "file": "engine/kit/traffic/net.ts",
+   "doc": "A road as whoever built it knows it.",
+   "members": [
+    {
+     "name": "closed",
+     "sig": "closed: boolean",
+     "doc": ""
+    },
+    {
+     "name": "kerb",
+     "sig": "kerb: number",
+     "doc": "So far the road lies below the pavement."
+    },
+    {
+     "name": "park",
+     "sig": "park: number",
+     "doc": "Metres at either edge where cars stand."
+    },
+    {
+     "name": "pts",
+     "sig": "pts: { x: number; y: number; z: number }[]",
+     "doc": "Its middle, from end to end."
+    },
+    {
+     "name": "walk",
+     "sig": "walk: number",
+     "doc": "Metres of pavement on either side. 0: nobody walks there."
+    },
+    {
+     "name": "width",
+     "sig": "width: number",
+     "doc": "Metres from edge to edge."
+    }
+   ]
+  },
   "Sun": {
    "file": "engine/render/sun.ts",
    "doc": "",
@@ -18461,6 +18508,47 @@
     }
    ]
   },
+  "Traffic": {
+   "file": "engine/kit/traffic.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "dispose",
+     "sig": "dispose()",
+     "doc": ""
+    },
+    {
+     "name": "frame",
+     "sig": "frame(dt: number, k: number)",
+     "doc": ""
+    },
+    {
+     "name": "net",
+     "sig": "net: Net",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: TrafficOptions",
+     "doc": ""
+    },
+    {
+     "name": "rng",
+     "sig": "rng: Rng",
+     "doc": ""
+    },
+    {
+     "name": "tick",
+     "sig": "tick(dt: number)",
+     "doc": ""
+    },
+    {
+     "name": "wears",
+     "sig": "wears: Map<Person, Dress>",
+     "doc": ""
+    }
+   ]
+  },
   "Trail": {
    "file": "engine/fx/ribbons.ts",
    "doc": "The tail of something that moves.",
@@ -18985,6 +19073,11 @@
      "doc": "Seconds since it left the ground."
     },
     {
+     "name": "alight",
+     "sig": "alight(): Promise<boolean>",
+     "doc": "Has them get out by the door. car.leave() puts them beside it at once."
+    },
+    {
      "name": "arm",
      "sig": "arm(o?: ArmsKind | ArmsOptions): Arms",
      "doc": "Gives it a weapon: v.arm('pulse'), v.arm({ kind: 'missile', ammo: 6 }). A player's fire, missile and next actions then work by themselves; code calls v.fire()."
@@ -19008,6 +19101,11 @@
      "name": "big",
      "sig": "big: boolean",
      "doc": "Too large to be pushed about: its model is solid where its surface is."
+    },
+    {
+     "name": "board",
+     "sig": "board(who: Entity, pull?: () => void): Promise<boolean>",
+     "doc": "Has somebody get in by the door: he goes there, opens it, sits down and shuts it, in a second and a half. Whoever sat there leaves; pull is called when he is dragged out. car.enter(who) puts him in at once. Can be awaited: true when he sits."
     },
     {
      "name": "boost",
@@ -19043,6 +19141,11 @@
      "name": "cruise",
      "sig": "cruise: number",
      "doc": "Share of top speed a ship keeps with hands off."
+    },
+    {
+     "name": "damage",
+     "sig": "damage: number",
+     "doc": "0: as new, 1: it can take no more. Only what breaks is ever above 0."
     },
     {
      "name": "dodge",
@@ -19153,6 +19256,11 @@
      "name": "maxShield",
      "sig": "maxShield: number",
      "doc": ""
+    },
+    {
+     "name": "mend",
+     "sig": "mend(): this",
+     "doc": "Takes out all dents, and puts back what came off."
     },
     {
      "name": "mid",
@@ -37926,6 +38034,51 @@
     }
    }
   },
+  "TrafficOptions": {
+   "doc": "",
+   "props": {
+    "cars": {
+     "type": "number",
+     "optional": true,
+     "doc": "Cars on the road at the same time. Default: one for every 34 m of lane, 70 at most."
+    },
+    "people": {
+     "type": "number",
+     "optional": true,
+     "doc": "People on the pavements. Default: one for every 14 m, 110 at most."
+    },
+    "parked": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of the places at the kerb where a car stands, 0 to 1. Default 0.55."
+    },
+    "lights": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Traffic lights where streets cross. Default true."
+    },
+    "left": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Cars keep to the left. Default false."
+    },
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres per second that are allowed. Default 11, which is 40 km/h."
+    },
+    "walk": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres of pavement along roads that have none of their own, such as those of g.roads.add(). Default 0: nobody walks there."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "Same seed, same traffic. Default the scene's seed."
+    }
+   }
+  },
   "TrailOptions": {
    "doc": "",
    "props": {
@@ -38573,6 +38726,11 @@
      "type": "number",
      "optional": true,
      "doc": "Rust, dirt and dents of a realistic body: 0 is new, 1 a hulk."
+    },
+    "breaks": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Blows dent a realistic body, its doors and lids come loose and fly off, its lamps go out. v.damage says how much it has suffered, v.mend() makes it new. Default false."
     },
     "lights": {
      "type": "boolean | MotorLights",
@@ -39929,6 +40087,10 @@
   },
   "RhythmLook": {
    "is": "'ring' | 'road' | 'fall'",
+   "doc": ""
+  },
+  "Road": {
+   "is": "Pick<Street, 'pts' | 'width' | 'closed'> & Partial<Street>",
    "doc": ""
   },
   "RoomKind": {
