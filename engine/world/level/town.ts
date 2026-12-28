@@ -6,6 +6,7 @@ import { clamp, Rng } from '../../core/math'
 import { landOf } from './land'
 import type { Level } from './level'
 import type { WorldMap } from '../map'
+import { shadowOf, type Hull } from './hulls'
 import { DIRS, isOpen, isWall, type LevelCell } from './map'
 import { VOID } from './lattice'
 import { boundsOf } from './pieces'
@@ -45,7 +46,8 @@ export function buildTown(level: Level, t: Town) {
   if (K) kerbs(level, t, (c, r) => is(c, r, 'road'), (c, r) => is(c, r, 'walk') || is(c, r, 'park'))
   if (city) { const road = (c: number, r: number) => is(c, r, 'road'); marks(level, t, road); level.roads = streets(level, t, road, (c, r) => is(c, r, 'walk')); if (level.roads.length && level.o.traffic !== false) (level.g as any)._lives?.({ ...level.o.traffic, ...(level.o.cars !== undefined && { parked: Math.min(1, level.o.cars * 0.5) }) }, level) }
   // ---- buildings ----
-  const used: string[] = []; for (const q of rects(s.cells.filter((c) => c.kind === 'mass'))) lots(level, t, q, rng, used)
+  const used: string[] = [], hulls: Hull[] = []; for (const q of rects(s.cells.filter((c) => c.kind === 'mass'))) lots(level, t, q, rng, used, hulls)
+  if (hulls.length) { const m = shadowOf(hulls); level.g.scene.add(m); level.ends.push(() => { m.removeFromParent(); m.geometry.dispose() }) }
   if (!level.homes.length) { roofs(level, t); if (!city) timber(level, t) } // else they have faces of their own
   // ---- what stands in the street ----
   const trees = ['tree_oak_1', 'tree_oak_2', 'tree_beech_1'].filter((n) => level.canPlace(n)), some = (l: string[]) => { const q = l.filter((n) => level.canPlace(n)); return q.length ? rng.pick(q) : '' }
@@ -111,7 +113,7 @@ function marks(level: Level, t: Town, road: (c: number, r: number) => boolean) {
   }
 }
 /** Fills a block with buildings that look at the street. */
-function lots(level: Level, t: Town, q: Rc, rng: Rng, used: string[]) {
+function lots(level: Level, t: Town, q: Rc, rng: Rng, used: string[], hulls: Hull[]) {
   const { g, stills, shell } = level, C = level.cell, s = level.read.storeys[0], a = s.at(q.c0, q.r0)!.pos, b = s.at(q.c1, q.r1)!.pos, x0 = a.x - C / 2, z0 = a.z - C / 2, W = b.x + C / 2 - x0, D = b.z + C / 2 - z0, y = level.origin.y, nx = Math.max(1, Math.round(W / t.lot)), nz = Math.max(1, Math.round(D / t.lot)), w = W / nx, d = D / nz, names = t.houses.filter((n) => level.canPlace(n))
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + (i + 0.5) * w, z = z0 + (j + 0.5) * d, open = (e: number) => { const [dx, dz] = DIRS[e], c = level.under([x + dx * (w / 2 + C / 2), y, z + dz * (d / 2 + C / 2)], 0); return !!c && isOpen(c.kind) }, sides = [2, 0, 1, 3].filter((e) => (e === 2 ? j === nz - 1 : e === 0 ? j === 0 : e === 1 ? i === nx - 1 : i === 0)), face = sides.filter(open), dir = face.length ? face[(i + j) % face.length] : sides[0]
@@ -119,7 +121,9 @@ function lots(level: Level, t: Town, q: Rc, rng: Rng, used: string[]) {
     const turned = dir % 2 === 1, lw = turned ? d : w, ld = turned ? w : d, size = (n: string) => { const k = boundsOf(g, n); return [2 * Math.min(-k.min.x, k.max.x), -2 * k.min.z, k.max.y] }
     const best = names.map((n) => { const [mw, md] = size(n); return { n, v: Math.abs(Math.log(lw / mw)) * 1.3 + Math.abs(Math.log(ld / md)) + rng.range(0, 0.8) + (used.slice(-3).includes(n) ? 0.8 : 0) } }).sort((p, q) => p.v - q.v)[0].n, [mw, md, mh] = size(best); used.push(best)
     const tight = t.kind === 'city', sx = tight ? lw / mw * 0.99 : clamp(lw / mw * 0.9, 0.8, 1.25), sz = tight ? ld / md * 0.99 : clamp(ld / md * 0.9, 0.8, 1.25), sy = clamp(Math.sqrt(sx * sz), 0.85, 1.3) * rng.range(0.95, 1.06), yaw = Math.atan2(DIRS[dir][0], DIRS[dir][1]), hw = mw * sx / 2, hd = md * sz / 2
-    stills.model(best, stills.matrix3(x, y, z, yaw, sx, sy, sz), { far: 900 }); shell.boxes.push({ x0: x - (turned ? hd : hw), x1: x + (turned ? hd : hw), z0: z - (turned ? hw : hd), z1: z + (turned ? hw : hd), y0: y - 0.5, y1: y + mh * sy * 0.8, what: 'wall' })
+    // A house is thousands of triangles, and a small screen shows no window frame fifty metres away. Nor does it show the shadow of a cornice: there one plain shape throws those of all houses.
+    const { name } = g.render.quality, m = stills.matrix3(x, y, z, yaw, sx, sy, sz), all = stills.model(best, m, { far: 900, fine: name === 'medium' ? 0.55 : 1, cast: name === 'high' }); if (name !== 'high' && stills.sun) hulls.push({ shapes: all.map((s) => s.shape.lods[s.shape.lods.length - 1]), at: m })
+    shell.boxes.push({ x0: x - (turned ? hd : hw), x1: x + (turned ? hd : hw), z0: z - (turned ? hw : hd), z1: z + (turned ? hw : hd), y0: y - 0.5, y1: y + mh * sy * 0.8, what: 'wall' })
   }
 }
 /** Posts and braces on the outside of timber houses, wherever no door or window is. */
