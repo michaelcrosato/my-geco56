@@ -55,7 +55,7 @@ export interface Walk { id: number; path: Path; len: number; a: Spot; b: Spot; /
 /** Where several of these meet. */
 export interface Spot { id: number; x: number; y: number; z: number; walks: Walk[] }
 
-const NONE: never[] = [], LANE = 2.75, wide = (s: Street) => s.width / 2 - s.park
+const _h = here(), NONE: never[] = [], LANE = 2.75, wide = (s: Street) => s.width / 2 - s.park
 /** Where two roads leave a node a radians apart, their edges meet so far along the first. */
 const corner = (mine: number, other: number, a: number) => { const s = Math.sin(a); return s > 0.12 ? (other + mine * Math.cos(a)) / s : Math.cos(a) < 0 ? 0 : (mine + other) * 2 }
 
@@ -81,6 +81,16 @@ export class Net {
   near(x: number, z: number, r: number): readonly Lane[] { return this.found(this.cells, x, z, r, this.some) }
   /** The same for where people walk. */
   paths(x: number, z: number, r: number): readonly Walk[] { return this.found(this.paved, x, z, r, this.few) }
+
+  /** The lane somebody is on or beside, who looks along yaw, and how far along it. Never a way round a corner, unless he is in the middle of one. */
+  lane(x: number, z: number, yaw: number, r = 9): { lane: Lane; s: number; side: number } | undefined {
+    let best: { lane: Lane; s: number; side: number } | undefined, least = Infinity; for (const l of this.near(x, z, r)) { const n = l.path.near(x, z), p = l.path.at(n.s, _h), d = Math.hypot(p.x - x, p.z - z), k = p.dx * Math.sin(yaw) + p.dz * Math.cos(yaw), c = d + (1 - k) * 4 + (l.turn ? 1.5 : 0); if (d < r && k > -0.2 && c < least) { least = c; best = { lane: l, s: n.s, side: n.side } } } return best
+  }
+  /** Lanes from one to the place that is nearest to another place: the shortest way, rather without turning round. */
+  way(from: Lane, x: number, z: number): Lane[] {
+    let to = from, least = Infinity; for (const l of this.lanes) { if (l.turn) continue; const n = l.path.near(x, z), p = l.path.at(n.s, _h), d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < least) { least = d; to = l } } if (to === from || to === from.back) return [from]
+    const cost = new Map<Lane, number>([[from, 0]]), was = new Map<Lane, Lane>(), open = [from], done = new Set<Lane>(); while (open.length) { let k = 0; for (let i = 1; i < open.length; i++) if (cost.get(open[i])! < cost.get(open[k])!) k = i; const l = open.splice(k, 1)[0]; if (l === to || l === to.back) { const w = [l]; for (let q = was.get(l); q; q = was.get(q)) w.push(q); return w.reverse() } if (done.has(l)) continue; done.add(l); for (const n of l.on) { const c = cost.get(l)! + n.len + (n.turn?.way === 2 ? 120 : 0); if (c < (cost.get(n) ?? Infinity)) { cost.set(n, c); was.set(n, l); open.push(n) } } } return [from]
+  }
 
   // ---- roads into nodes and edges ----
   /** Cuts all roads where they meet, cross or end. */
@@ -154,9 +164,9 @@ export class Net {
   }
   /** Which arms have green together: those that lie across from each other. */
   private light(n: Node) {
-    const A = n.arms.filter((a) => a.ins.length); if (A.length < 3 || A.every((a) => !a.edge.street.walk) && A.length < 4) return; let g = 0; const left = [...A]
+    const A = n.arms.filter((a) => a.ins.length); if (A.length < 4) return /* where a street ends at another one, everybody gives way */; let g = 0; const left = [...A]
     while (left.length) { const a = left.shift()!; a.group = g; let k = -1, best = 2.4; left.forEach((b, i) => { const d = Math.abs(wrapAngle(b.a - a.a)); if (d > best) { best = d; k = i } }); if (k >= 0) left.splice(k, 1)[0].group = g; g++ } // of a T the road that goes through has its time together
-    if (g > 1) n.lights = { groups: g, green: g > 2 ? 9 : 11, shift: (n.id * 7.3) % 27 }
+    if (g > 1) n.lights = { groups: g, green: 9, shift: (n.id * 7.3) % 27 }
   }
 
   // ---- pavements ----

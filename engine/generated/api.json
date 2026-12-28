@@ -3357,7 +3357,7 @@
     {
      "name": "id",
      "sig": "id: number",
-     "doc": ""
+     "doc": "Its number in this scene, the same on every machine."
     },
     {
      "name": "kind",
@@ -3368,6 +3368,11 @@
      "name": "nerve",
      "sig": "nerve: number",
      "doc": "Its driver's way: 1 is average, more is quick."
+    },
+    {
+     "name": "rush",
+     "sig": "rush: boolean",
+     "doc": "It has a siren: no light and no limit counts, and it takes the middle of the road."
     },
     {
      "name": "side",

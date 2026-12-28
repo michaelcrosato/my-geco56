@@ -13,12 +13,11 @@ export type Why = '' | 'red' | 'room' | 'people' | 'others' | 'thing'
 const EASE = 3.2, HARD = 8.5, GAP = 1.7, BERTH = 3.6, BEHIND = 1.05, /** Metres from which on a car counts as a long one. */ LONG = 6
 /** Seconds after which a driver waves no more: whoever comes from the smaller road goes in turn, and people at the kerb let him go. */
 const PATIENCE = 7
-let numbers = 0
 export class Car {
-  readonly id = ++numbers; /** @internal metres along its lane */ s = 0; /** Metres per second. */ v = 0; /** What its foot does: metres per second squared. */ a = 0; /** @internal */ lane!: Lane; /** @internal Where it goes on: a way round a corner, or the lane behind that. */ next?: Lane; /** @internal Where it came from. */ was?: Lane
+  /** Its number in this scene, the same on every machine. */ id = 0; /** @internal metres along its lane */ s = 0; /** Metres per second. */ v = 0; /** What its foot does: metres per second squared. */ a = 0; /** @internal */ lane!: Lane; /** @internal Where it goes on: a way round a corner, or the lane behind that. */ next?: Lane; /** @internal Where it came from. */ was?: Lane
   readonly half: number; /** Metres to the right of the middle of its lane, where it wants to be, and where its rear wheels are. */ side = 0; aside = 0; tail = 0; /** So far along its lane it stays there. */ till = 0
   /** Seconds it has stood because of others, and when it first asked for the crossing. */ wait = 0; since = Infinity; /** @internal The node it has set out to cross, and its way over it. */ goes?: Node; /** @internal */ way?: Lane; /** Why it stands. */ why: Why = ''
-  /** -1 it says that it turns left, 1 right. */ blink = 0; /** Seconds for which it only wants to get away, and for which it keeps to the kerb for a siren. */ fear = 0; heed = 0; /** Its driver's way: 1 is average, more is quick. */ nerve: number; /** @internal Lanes it takes one after the other, instead of any. */ route?: Lane[]; /** It stays where it is: its driver gets out, or somebody holds the door. */ held = false
+  /** -1 it says that it turns left, 1 right. */ blink = 0; /** Seconds for which it only wants to get away, and for which it keeps to the kerb for a siren. */ fear = 0; heed = 0; /** Its driver's way: 1 is average, more is quick. */ nerve: number; /** @internal Lanes it takes one after the other, instead of any. */ route?: Lane[]; /** It stays where it is: its driver gets out, or somebody holds the door. */ held = false; /** It has a siren: no light and no limit counts, and it takes the middle of the road. */ rush = false; /** @internal The vehicle that follows it: somebody drives by these sums (chauffeur.ts). */ led?: object
   x = 0; y = 0; z = 0; yaw = 0; /** How far its front wheels are turned. */ steer = 0; /** Where it was one step ago. */ x0 = 0; y0 = 0; z0 = 0; yaw0 = 0; /** It has just been put somewhere. */ fresh = true
   /** Metres it has driven: wheels turn by it. */ gone = 0; /** When it last sounded its horn. */ honked = -9; /** Yours to use. */ data: Record<string, unknown> = {}
   constructor(/** Which kind of the fleet. */ readonly kind: number, readonly frame: Frame, nerve = 1) { this.half = frame.len / 2; this.nerve = nerve }
@@ -32,14 +31,14 @@ export const along = (c: Car) => c.lane === c.way ? c.s : c.was === c.way ? c.wa
 const p = here(), q = here()
 
 export class Flow {
-  readonly cars: Car[] = []; time = 0; private tick = 0; private touched: Lane[] = []; /** What somebody should hear of: a horn, brakes. */ readonly news: { what: 'honk' | 'brakes'; car: Car }[] = []
+  readonly cars: Car[] = []; private numbers = 0; time = 0; private tick = 0; private touched: Lane[] = []; /** What somebody should hear of: a horn, brakes. */ readonly news: { what: 'honk' | 'brakes'; car: Car }[] = []
   constructor(readonly net: Net, readonly rng: Rng) {}
 
   // ---- who is where ----
   /** Puts a car on a lane, if there is room for it. */
   put(car: Car, lane: Lane, s: number, v = lane.limit * 0.7): boolean {
     if (s < car.half + 0.3 || s > lane.len - car.half - 0.3) return false; const l = lane.cars; let i = 0; while (i < l.length && l[i].s > s) i++; const ahead = l[i - 1], behind = l[i]; if (ahead && ahead.s - ahead.half - s - car.half < GAP || behind && s - car.half - behind.s - behind.half < GAP + behind.v * 0.6) return false
-    l.splice(i, 0, car); car.lane = lane; car.s = s; car.v = Math.min(v, ahead ? Math.max(0, (ahead.s - ahead.half - s - car.half) * 0.5) : v, Math.sqrt(Math.max(0, lane.len - s - car.half) * 4)); car.was = car.goes = car.way = undefined; car.since = Infinity; car.wait = car.side = car.aside = car.tail = car.till = car.fear = 0; car.why = ''; car.fresh = true; this.choose(car); this.cars.push(car); this.stand(car); return true
+    car.id ||= ++this.numbers; l.splice(i, 0, car); car.lane = lane; car.s = s; car.v = Math.min(v, ahead ? Math.max(0, (ahead.s - ahead.half - s - car.half) * 0.5) : v, Math.sqrt(Math.max(0, lane.len - s - car.half) * 4)); car.was = car.goes = car.way = undefined; car.since = Infinity; car.wait = car.side = car.aside = car.tail = car.till = car.fear = 0; car.why = ''; car.fresh = true; this.choose(car); this.cars.push(car); this.stand(car); return true
   }
   /** Takes it off the road. */
   drop(car: Car) { const i = this.cars.indexOf(car); if (i < 0) return; this.cars.splice(i, 1); const l = car.lane.cars, k = l.indexOf(car); if (k >= 0) l.splice(k, 1); this.leave(car) }
@@ -61,7 +60,7 @@ export class Flow {
 
   // ---- one step ----
   step(dt: number) {
-    this.time += dt; this.tick++; const { cars } = this; for (const c of cars) if (Math.abs(c.side) > 1.1) this.strays(c)
+    this.time += dt; this.tick++; const { cars } = this; for (const c of cars) if (Math.abs(c.side) > 1.1 && !c.rush /* for a siren they have made room */) this.strays(c)
     for (const c of cars) this.think(c, dt); for (const c of cars) this.go(c, dt); for (const l of this.touched) l.stops.length = 0; this.touched.length = 0
   }
   /** Whoever swings out is in the way on the lane beside his own as well. */
@@ -70,31 +69,32 @@ export class Flow {
     if (inner && L.back) this.stop(L.back, { s: L.back.len - c.s * L.back.len / L.len, side: -c.side - (L.off + L.back.off) * m, half: c.half, wide: c.frame.wide / 2, v: -c.v, who: c })
   }
   private think(c: Car, dt: number) {
-    const { lane, v, frame: K } = c, scared = c.fear > 0, out = Math.abs(c.side) > 1, far = 14 + v * 3.2, pull = K.pull * (scared ? 1.5 : 1), front = lane.len - c.s - c.half, n = c.next, T = n?.turn, into = T?.into
-    const bend = lane.pace ? lane.pace[Math.min(lane.pace.length - 1, Math.max(0, Math.floor((c.s + c.half * 0.5) / 3)))] : Infinity, top = Math.max(1, Math.min(K.top, bend * (scared ? 1.2 : 1), lane.limit * c.nerve * (scared && !lane.turn ? 1.5 : 1)) * (out ? 0.45 : 1) * (c.heed > 0 ? 0.25 : 1))
+    const { lane, v, frame: K } = c, scared = c.fear > 0 || c.rush, out = Math.abs(c.side) > 1, far = 14 + v * 3.2, pull = K.pull * (scared ? 1.5 : 1), front = lane.len - c.s - c.half, n = c.next, T = n?.turn, into = T?.into
+    const bend = lane.pace ? lane.pace[Math.min(lane.pace.length - 1, Math.max(0, Math.floor((c.s + c.half * 0.5) / 3)))] : Infinity, top = Math.max(1, Math.min(K.top, bend * (scared ? 1.2 : 1), lane.limit * c.nerve * (c.rush ? lane.turn ? 1.35 : 2.2 : scared && !lane.turn ? 1.5 : 1)) * (out && !c.rush ? 0.45 : 1) * (c.heed > 0 && !c.rush && !lane.turn && c.s > c.half + 5 ? 0.25 : 1))
     let a = follow(v, top, 1e6, 0, pull), why = '' as Why, thing: Stop | undefined; const less = (x: number, w: Why) => { if (x < a) { a = x; why = w } }
     // Whoever drives ahead: on this lane, on the way over the crossing, on the lane behind it.
-    const l = lane.cars, i = l.indexOf(c), leads = i === 0 || !!l[i - 1].goes; let gap = Infinity, lead: Car | undefined; const behind = (o: Car | undefined, off: number) => { if (!o) return; const g = off + o.s - o.half - c.s - c.half; if (g < gap) { gap = g; lead = o } }
-    if (i > 0) behind(l[i - 1], 0); else if (n && front < far) { behind(n.cars[n.cars.length - 1], lane.len); if (into && !lead) behind(into.cars[into.cars.length - 1], lane.len + n.len) }
+    const l = lane.cars, i = l.indexOf(c), leads = i === 0 || c.rush || !!l[i - 1].goes; let gap = Infinity, lead: Car | undefined; const behind = (o: Car | undefined, off: number) => { if (!o || c.rush && Math.abs(o.side - c.aside) > (o.frame.wide + K.wide) / 2 + 0.2 && !o.lane.turn) return; const g = off + o.s - o.half - c.s - c.half; if (g < gap) { gap = g; lead = o } }
+    if (i > 0) { if (c.rush) for (let k = i - 1; k >= 0 && !lead; k--) behind(l[k], 0); else behind(l[i - 1], 0) } else if (n && front < far) { behind(n.cars[n.cars.length - 1], lane.len); if (into && !lead) behind(into.cars[into.cars.length - 1], lane.len + n.len) }
     if (T) { if (front < far) for (const f of T.forks) for (const o of f.with.cars) if (o.s - o.half < f.o1) behind(o, lane.len) } else if (lane.turn) for (const f of lane.turn.forks) for (const o of f.with.cars) if (o.s > c.s && o.s - o.half < f.o1) behind(o, 0)
     if (lead && gap < far) less(follow(v, top, gap, v - lead.v, pull), lead.why === 'thing' || lead.why === 'people' ? lead.why : 'others')
     // What stands or walks there. Past it is whoever has already swung out so far that it does not touch it.
-    const see = (L: Lane, off: number) => { for (const s of L.stops) { if (s.who === c) continue; const g = off + s.s - s.half - c.s - c.half; if (g < -s.half * 2 - c.half * 2 || g > far) continue; const gapTo = (side: number) => Math.abs(s.side - side) - s.wide - K.wide / 2; if (gapTo(L === lane ? c.aside : 0) > 0.2 && (g > 0 || gapTo(L === lane ? c.side : 0) > 0)) continue; const car = s.v > 1; less(follow(v, top, Math.max(0.05, g), v - s.v, pull, car ? GAP : BERTH), 'thing'); if (why === 'thing' && (!thing || g < off + thing.s - thing.half - c.s - c.half)) thing = L === lane ? s : undefined } }
+    const see = (L: Lane, off: number) => { for (const s of L.stops) { if (s.who === c || s.who === c.led) continue; const g = off + s.s - s.half - c.s - c.half; if (g < -s.half * 2 - c.half * 2 || g > far) continue; const gapTo = (side: number) => Math.abs(s.side - side) - s.wide - K.wide / 2; if (gapTo(L === lane ? c.aside : 0) > 0.2 && (g > 0 || gapTo(L === lane ? c.side : 0) > 0)) continue; const car = s.v > 1; less(follow(v, top, Math.max(0.05, g), v - s.v, pull, car ? GAP : BERTH), 'thing'); if (why === 'thing' && (!thing || g < off + thing.s - thing.half - c.s - c.half)) thing = L === lane ? s : undefined } }
     if (lane.stops.length) see(lane, 0); if (n?.stops.length && front < far) see(n, lane.len); if (into?.stops.length && front + n!.len < far) see(into, lane.len + n!.len)
     // The corner, and whoever comes first there.
     if (n && front < far + 6) {
-      const slow = T ? n.limit * Math.min(1.1, c.nerve) * (scared ? 1.3 : 1) : Infinity; if (v > slow) { const need = (v * v - slow * slow) / (2 * Math.max(0.5, front + c.half)); if (need > 1.5) less(-need, why) }
+      const slow = T ? n.limit * Math.min(1.1, c.nerve) * (c.rush ? 1.5 : scared ? 1.3 : 1) : Infinity; if (v > slow) { const need = (v * v - slow * slow) / (2 * Math.max(0.5, front + c.half)); if (need > 1.5) less(-need, why) }
+      if (T && c.rush && front < 32) for (const s of T.stripes) s.walk.hold = this.time + 1.5 // people let a siren pass
       if (T && !c.goes) {
         const asks = leads && front < 2 + v * 0.35 + v * v / (2 * EASE); if (asks && c.since === Infinity) c.since = this.time; const no = asks && !c.held ? this.may(c, n, T, front, scared) : ''
-        if (no === 'room' && c.wait > 3 && !c.route && (this.tick + c.id) % 60 === 0) this.choose(c) /* another way will do */; if (no) { less(follow(v, top, Math.max(0.03, front + 0.2), v, pull, 0.5), no); if (no === 'people' && c.wait > PATIENCE && front < 2) for (const s of T.stripes) if (this.busy(s, 1.7, 0)) s.walk.hold = this.time + 3 } else if (asks && !c.held) { c.goes = T.node; c.way = n; T.node.inside.push(c) }
+        if (no === 'room' && c.wait > 3 && !c.route && (this.tick + c.id) % 60 === 0) this.choose(c) /* another way will do */; if (no) { less(follow(v, top, Math.max(0.03, front + 0.2), v, pull, 0.5), no); if (no === 'people' && c.wait > PATIENCE && front < 2) for (const s of T.stripes) if (this.busy(s, 1.7, 0, 3, 0)) s.walk.hold = this.time + 3 } else if (asks && !c.held) { c.goes = T.node; c.way = n; T.node.inside.push(c) }
       }
     }
     // People on the crossings of the way that is his.
-    const W = lane.turn ? lane : c.goes && T ? n : undefined; if (W) for (const s of W.turn!.stripes) { const g = s.s0 - 0.4 - (W === lane ? c.s : c.s - lane.len) - c.half; if (g > -0.7 && g < far && this.busy(s, 1.7, g / Math.max(v, 2))) { less(follow(v, top, Math.max(0.05, g), v, pull, 0.4), 'people'); if (c.wait > PATIENCE) s.walk.hold = this.time + 3 } }
+    const W = lane.turn ? lane : c.goes && T ? n : undefined; if (W) for (const s of W.turn!.stripes) { const g = s.s0 - 0.4 - (W === lane ? c.s : c.s - lane.len) - c.half; if (g > -0.7 && g < far && this.busy(s, W.turn!.way ? 2.1 : 1.7, g, v, K.len)) { less(follow(v, top, Math.max(0.05, g), v, pull, 0.4), 'people'); if (c.wait > PATIENCE) s.walk.hold = this.time + 3 } }
     const was = c.a; c.a = c.held ? v > 0 ? -5 : 0 : clamp(a, -HARD, pull); if (c.a < -6.5 && was >= -6.5 && v > 5) this.news.push({ what: 'brakes', car: c })
     c.why = v < 0.6 ? why : ''; if (c.why && c.why !== 'red') c.wait += dt; else if (v > 1.5) c.wait = 0; if (c.fear > 0) c.fear -= dt; if (c.heed > 0) c.heed -= dt
     // Whoever has stood behind something for a while drives round it, and back when it lies behind him.
-    if (c.till && c.s - c.half > c.till) c.aside = c.till = 0; else if (c.heed > 0 && !c.till && !lane.turn) c.aside = this.net.side * Math.max(0, (lane.edge!.street.width / 2 - lane.edge!.street.park - lane.off) - K.wide / 2 - 0.15); else if (!c.till && !lane.turn) c.aside = 0
+    if (c.till && c.s - c.half > c.till) c.aside = c.till = 0; else if (c.rush && !c.till) c.aside = -this.net.side * (lane.turn ? 1 : lane.off - 0.15); else if (c.heed > 0 && !c.till && !lane.turn) c.aside = this.net.side * Math.max(0, (lane.edge!.street.width / 2 - lane.edge!.street.park - lane.off) - K.wide / 2 - 0.15); else if (!c.till && !lane.turn) c.aside = 0
     if (thing && !c.till && !lane.turn && v < 1.5 && Math.abs(thing.v) < 0.8 && c.wait > 1.4 + (c.id % 7) * 0.3) this.round(c, thing)
     if (c.why === 'thing' && c.wait > 2.4 + (c.id % 5) * 0.6 && c.honked < this.time - 4 - (c.id % 3)) { c.honked = this.time; this.news.push({ what: 'honk', car: c }) }
     c.blink = c.till ? c.aside < 0 ? -1 : 1 : lane.turn ? Math.abs(lane.turn.way) === 1 ? lane.turn.way : 0 : T && front < 34 && Math.abs(T.way) === 1 ? T.way : 0
@@ -109,19 +109,21 @@ export class Flow {
       for (const o of B.cars) if (beside ? o.s + o.half > a - o.v * 2 && o.s - o.half < b : o.s - o.half < b && o.s + o.half > a - 5 - o.v * 5) return; for (const s of B.stops) if (s.who !== t.who && s.who !== c && s.s + s.half > a && s.s - s.half < b) return; if (!beside && a < 12) for (const o of B.from) if (o.cars.length) return
     } c.aside = inner; c.till = end
   }
-  /** Is somebody on a crossing in the way, or soon will be? near: metres to either side; soon: seconds until one is there. */
-  private busy(s: Stripes, near: number, soon: number) { for (const w of s.walk.on) { const d = s.u - w.s; if (Math.abs(d) < near) return true; if (d * w.dir > 0 && Math.abs(d) < near + Math.max(w.v, 1.2) * Math.min(2.6, soon + 1.2)) return true } return false }
+  /** Is somebody on a crossing in the way, or will he be before one is over it? near: metres to either side; gap: metres to it, at so many metres per second, with a car so long. */
+  private busy(s: Stripes, near: number, gap: number, v: number, len: number) {
+    const L = Math.max(0, gap) + s.s1 - s.s0 + len, soon = Math.min(4, (Math.sqrt(v * v + 3 * L) - v) / 1.5); for (const w of s.walk.on) { const d = s.u - w.s; if (Math.abs(d) < near) return true; if (d * w.dir > 0 && Math.abs(d) < near + Math.max(w.v, 1.2) * soon) return true } return false
+  }
   /** What keeps a car from setting out across a node, or nothing. */
   private may(c: Car, W: Lane, t: Turn, front: number, scared: boolean): Why {
-    const { node, into } = t, arm = c.lane.arm!; let late = false; if (node.lights && !scared) { const g = Net.sign(arm, this.time); if (g.is === 'red') return 'red'; if (g.is === 'yellow') { late = front < 3 && c.wait > 1 && t.way === -this.net.side; if (!late && front > c.v * c.v / 8.4) return 'red' } }
+    const { node, into } = t, arm = c.lane.arm!; let late = false; const chased = c.heed > 0 && !c.rush && c.lane.cars.some((o) => o.rush && o.s < c.s); if (c.heed > 0 && !c.rush && !chased) return 'others' /* whoever hears a siren waits, but not before its nose */; scared ||= chased; if (node.lights && !scared) { const g = Net.sign(arm, this.time); if (g.is === 'red') return 'red'; if (g.is === 'yellow') { late = front < 3 && c.wait > 1 && t.way === -this.net.side; if (!late && front > c.v * c.v / 8.4) return 'red' } }
     for (const s of W.stops) if (Math.abs(s.side) < s.wide + c.frame.wide / 2 + 0.2) return 'thing'
     // Behind the crossing there has to be room for all who have been let go.
-    let need = c.frame.len + GAP; for (const o of node.inside) if (o.lane !== into && o.way!.turn!.into === into) need += o.frame.len + GAP; const last = into.cars[into.cars.length - 1]; if (last ? last.s - last.half + Math.max(0, last.v - 1.5) < need : into.len < need && need > c.frame.len + GAP + 0.1) return 'room'; for (const s of into.stops) if (s.s - s.half < need && Math.abs(s.side) < s.wide + 1.2) return 'room'
-    const [first, then] = t.stripes[1]?.s0 < t.stripes[0]?.s0 ? [t.stripes[1], t.stripes[0]] : t.stripes; if (first && this.busy(first, 1.7, front / Math.max(c.v, 2.5)) || then && then.s0 - first.s1 < c.frame.len + 0.6 /* else it would stand on the first */ && this.busy(then, 1.7, (front + then.s0) / Math.max(c.v, 3))) return 'people'
+    let need = c.rush ? 0 : c.frame.len + GAP; if (need) for (const o of node.inside) if (o.lane !== into && o.way!.turn!.into === into) need += o.frame.len + GAP; const last = into.cars[into.cars.length - 1]; if (need) if (last ? last.s - last.half + Math.max(0, last.v - 1.5) < need : into.len < need && need > c.frame.len + GAP + 0.1) return 'room'; if (need) for (const s of into.stops) if (s.s - s.half < need && Math.abs(s.side) < s.wide + 1.2) return 'room'
+    const [first, then] = t.stripes[1]?.s0 < t.stripes[0]?.s0 ? [t.stripes[1], t.stripes[0]] : t.stripes; if (first && this.busy(first, 1.7, front, c.v, c.frame.len) || then && then.s0 - first.s1 < c.frame.len + 0.6 /* else it would stand on the first */ && this.busy(then, 1.7, front + then.s0, Math.max(c.v, 2), c.frame.len)) return 'people'
     for (const o of node.inside) if (o !== c) for (const m of c.frame.len > LONG || o.frame.len > LONG ? t.sweeps : t.meets) if (o.way === m.with && along(o) - o.half < m.o1 + 0.3) return 'others'
     // Who goes first? Whoever is let go in front of others has to be over before they come.
     for (const m of t.meets) for (const o of m.with.turn!.from.cars) {
-      if (o.goes) continue; if (o.next !== m.with) break; const left = m.with.turn!.from.len - o.s - o.half; if (left > 40 || o.why === 'red' || o.why === 'room' || o.why === 'people' || o.why === 'thing' || o.held || !this.first(o, m.with.turn!, c, t, late)) break
+      if (o.goes) continue; if (o.next !== m.with) break; const left = m.with.turn!.from.len - o.s - o.half; if (left > 40 || o.why === 'red' || o.why === 'room' || o.why === 'people' || o.why === 'thing' || o.held || c.rush || !this.first(o, m.with.turn!, c, t, late)) break
       if ((left + m.o0) / Math.max(o.v, 3.5) < (front + m.s1 + c.frame.len) / clamp(c.v + 1.5, 3.5, 9) + 0.6) return 'others'; break
     } return ''
   }
@@ -136,9 +138,10 @@ export class Flow {
       const from = c.lane; from.cars.splice(from.cars.indexOf(c), 1); c.s -= from.len; c.was = from; c.lane = c.next; const l = c.lane.cars; let i = l.length; while (i > 0 && l[i - 1].s < c.s) i--; l.splice(i, 0, c); c.since = Infinity; c.aside = c.till = 0; if (c.lane.turn) c.next = c.lane.turn.into; else this.choose(c)
     } else if (c.s > c.lane.len) { c.s = c.lane.len; c.v = 0 }
     if (c.goes && c.goes === c.was?.turn?.node && c.s > c.half + 0.6) this.leave(c)
-    if (d) { const by = d * (c.v < 3 ? 0.75 : 0.75 * 3 / c.v); c.side += clamp(c.aside - c.side, -by, by); c.tail += (c.side - c.tail) * Math.min(1, d * 1.6 / c.frame.base) }
-    c.x0 = c.x; c.y0 = c.y; c.z0 = c.z; c.yaw0 = c.yaw; if (d || c.fresh) this.stand(c)
+    const creep = c.heed > 0 && Math.abs(c.aside - c.side) > 0.02 ? 0.45 * dt : 0 /* also whoever stands in a queue makes room for a siren */; if (d || creep) { const by = Math.max(creep, d * (c.v < 3 ? 0.75 : 0.75 * 3 / c.v)); c.side += clamp(c.aside - c.side, -by, by); c.tail += creep > d ? clamp(c.side - c.tail, -creep, creep) : (c.side - c.tail) * Math.min(1, d * 1.6 / c.frame.base) }
+    c.x0 = c.x; c.y0 = c.y; c.z0 = c.z; c.yaw0 = c.yaw; if (d || creep || c.fresh) this.stand(c)
   }
+  /** Where its way leads, so many metres on. */ ahead(c: Car, d: number, out: At) { this.on(c, d, c.aside, out); return out }
   /** Where its wheels are says where it is and how it is turned. */
   private stand(c: Car) {
     const b = c.frame.base / 2; this.on(c, b, c.side, p); this.on(c, -b, c.tail, q); c.x = (p.x + q.x) / 2; c.y = (p.y + q.y) / 2; c.z = (p.z + q.z) / 2; c.yaw = Math.atan2(p.x - q.x, p.z - q.z); if (c.fresh) { c.fresh = false; c.x0 = c.x; c.y0 = c.y; c.z0 = c.z; c.yaw0 = c.yaw }

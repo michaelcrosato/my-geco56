@@ -62,16 +62,16 @@ export class Near {
   /** Before the sums: who stands or drives where they go. */
   before() {
     const { T, eyes } = this, { g, flow } = T; eyes.length = 0; for (const p of g.players) if (p.entity && g.entities.includes(p.entity)) { const v = this.spares[eyes.length] ??= new Vector3(); eyes.push(v.copy(p.entity.parent ? p.entity.place : p.entity.pos)) }
-    this.threats.length = 0; for (const v of g.vehicles) { if (!v.alive || v.flies && v.pos.y > g.groundAt(v.pos.x, v.pos.z) + 3) continue; const s = Math.hypot(v.vel.x, v.vel.z); flow.block(v, v.pos.x, v.pos.y, v.pos.z, v.half.x, v.vel.x, v.vel.z, v.half.z, v.yaw); if (s > 2.2) this.threats.push({ who: v, x: v.pos.x, y: v.pos.y, z: v.pos.z, vx: v.vel.x, vz: v.vel.z, speed: s, long: v.half.z, wide: v.half.x }) }
+    this.threats.length = 0; const led = new Set(flow.cars.flatMap((c) => c.led ?? [])); for (const v of g.vehicles) { if (!v.alive || v.flies && v.pos.y > g.groundAt(v.pos.x, v.pos.z) + 3) continue; const s = Math.hypot(v.vel.x, v.vel.z); if (!led.has(v)) flow.block(v, v.pos.x, v.pos.y, v.pos.z, v.half.x, v.vel.x, v.vel.z, v.half.z, v.yaw); if (s > 2.2) this.threats.push({ who: v, x: v.pos.x, y: v.pos.y, z: v.pos.z, vx: v.vel.x, vz: v.vel.z, speed: s, long: v.half.z, wide: v.half.x }) }
     if (g.clock.tick % 6 === 0) this.seen = g.entities.filter((e) => e.alive && (e.actor || e.body?.kind === 'dynamic' && !(e instanceof Vehicle) && e.body.mass > 25) && !e.parent && this.far(e.pos.x, e.pos.z) < 80 * 80)
     for (const e of this.seen) if (e.alive && !e.parent) flow.block(e, e.pos.x, e.pos.y, e.pos.z, (e as any).radius ?? 0.4, e.vel.x, e.vel.z)
-    for (const p of T.folk.people) if ((p.ox || p.oz) && (p.mood !== 'walk' || Math.abs(p.ox) + Math.abs(p.oz) > 0.8) && this.far(p.x, p.z) < 70 * 70) flow.block(p, p.x, p.y, p.z, p.mood === 'down' || p.mood === 'dead' ? 0.8 : 0.35, p.vx, p.vz)
+    T.folk.astray((p, x, y, z, r, vx, vz) => flow.block(p, x, y, z, r, vx, vz))
     T.folk.guests.length = 0; for (const e of this.seen) if (e.actor && e.alive) T.folk.pass(e.pos.x, e.pos.y, e.pos.z, e.vel.x, e.vel.z)
   }
   /** After them: bodies go where the sums say, and whatever has touched something wakes. */
   after(dt: number) {
     const { T } = this, { g, flow, folk } = T, add = CARS * CARS, off = (CARS + MORE) ** 2, tick = g.clock.tick % 5 === 0
-    if (tick) { for (const c of flow.cars) if (!this.autos.has(c) && this.far(c.x, c.z) < add) this.hull(c); for (const c of T.parked) if (!this.autos.has(c) && this.far(c.x, c.z) < add) this.hull(c); for (const p of folk.people) if (!this.walkers.has(p) && this.far(p.x, p.z) < PEOPLE * PEOPLE) this.walkers.set(p, new Walker(T, p)) }
+    if (tick) { for (const c of flow.cars) if (!c.led && !this.autos.has(c) && this.far(c.x, c.z) < add) this.hull(c); for (const c of T.parked) if (!this.autos.has(c) && this.far(c.x, c.z) < add) this.hull(c); for (const p of folk.people) if (!this.walkers.has(p) && this.far(p.x, p.z) < PEOPLE * PEOPLE) this.walkers.set(p, new Walker(T, p)) }
     for (const [c, a] of this.autos) { if (tick && this.far(c.x, c.z) > off || c instanceof Car && !T.has(c)) this.drop(c); else a.goesOn() }
     for (const [p, w] of this.walkers) { if (p.out || tick && this.far(p.x, p.z) > (PEOPLE + MORE) ** 2) { w.remove(); this.walkers.delete(p) } else w.goesOn() }
     // Whatever drives into a hull wakes it: from the next step on it has weight.
@@ -113,8 +113,8 @@ export class Near {
   }
   /** Its driver gets out: thrown about if it was hard, else with a word for whoever did it. */
   leaves(l: Loose, pulled = false) {
-    const { T } = this, { v } = l, d = l.dress; if (l.state !== 'ours') l.state = 'left'; l.t = 0; if (!d) return; l.dress = undefined; T.wheel.delete(v); const s = v.rig.seat.position, side = s.x < 0 ? -1 : 1, at = v.local(side * (v.half.x + 0.55), 0, s.z - (pulled ? 0.5 : 0.1)); T.g.groundAt(at.x, at.z)
-    const who = T.enter(d, at.x, at.y, at.z, v.yaw + side * Math.PI / 2), by = l.by ?? v; who.by = by; who.ex = by.place.x; who.ez = by.place.z; if (pulled) { _p.set(Math.cos(v.yaw) * side, 0, -Math.sin(v.yaw) * side); T.folk.throws(who, _p.x * 3.2 - Math.sin(v.yaw) * 1.4, _p.z * 3.2 - Math.cos(v.yaw) * 1.4) } else if (l.hard > 11) T.folk.throws(who, 0, 0); else { T.folk.turn(who, 'angry', 5 + (v.id % 4)); T.folk.news.push({ what: 'call', who, by }) }
+    const { T } = this, { v } = l, d = l.dress; if (l.state !== 'ours') l.state = 'left'; v.halt(); l.t = 0; if (!d) return; l.dress = undefined; T.wheel.delete(v); const s = v.rig.seat.position, side = s.x < 0 ? -1 : 1, at = v.local(side * (v.half.x + 0.55), 0, s.z - (pulled ? 0.5 : 0.1)); T.g.groundAt(at.x, at.z)
+    const who = T.enter(d, at.x, at.y, at.z, v.yaw + side * Math.PI / 2), by = l.by ?? v; who.by = by; who.data.robbed = true; who.ex = by.place.x; who.ez = by.place.z; if (pulled) { _p.set(Math.cos(v.yaw) * side, 0, -Math.sin(v.yaw) * side); T.folk.throws(who, _p.x * 3.2 - Math.sin(v.yaw) * 1.4, _p.z * 3.2 - Math.cos(v.yaw) * 1.4) } else if (l.hard > 11) T.folk.throws(who, 0, 0); else { T.folk.turn(who, 'angry', 5 + (v.id % 4)); T.folk.news.push({ what: 'call', who, by }) }
     if (!pulled) { const door = doorOf(v); if (door) void v.open(door); v.lights({ hazard: true }) }
   }
   /** Back into its lane, when it was only nudged: it steers there, and the sums take it over where it is. */

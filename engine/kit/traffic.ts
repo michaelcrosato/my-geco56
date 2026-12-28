@@ -8,7 +8,7 @@ import { Rng, toVec, type Place } from '../core/math'
 import { Crowd, dressFor, FIGURES, type Dress, type Seat } from './traffic/crowd'
 import { coatFor, Fleet, frameOf, KINDS, type Coat, type Kind, type Shown } from './traffic/fleet'
 import { Car, Flow, type Frame } from './traffic/flow'
-import { Folk, Person } from './traffic/folk'
+import { Folk, Person, type Word } from './traffic/folk'
 import { Auto, Near, type Loose, type Parked } from './traffic/near'
 import { Net, type Lane, type Street, type Walk } from './traffic/net'
 import { Signs } from './traffic/signs'
@@ -49,6 +49,7 @@ const _v = new Vector3(), _w = new Vector3(), at0 = { x: 0, y: 0, z: 0, dx: 0, d
 export class Traffic {
   /** @internal */ readonly net: Net; /** @internal */ readonly flow: Flow; /** @internal */ readonly folk: Folk; /** @internal */ readonly rng: Rng; /** @internal */ readonly kinds: Kind[] = KINDS; private frames: Frame[]; private road: Lane[]; private ways: Walk[]; /** @internal */ readonly near: Near; /** Cars at the kerb. */ readonly parked: Parked[] = []
   private coats = new Map<Car, Coat>(); /** @internal */ readonly wears = new Map<Person, Dress>(); private drivers = new Map<Car, Dress>(); /** @internal Who sits in cars that have left their lane. */ readonly wheel = new Map<Vehicle, Dress>()
+  /** What has happened since the last picture: for ears and eyes. */ private words: Word[] = []; private horns: Flow['news'] = []
   private fleet?: Fleet; private crowd?: Crowd; private signs?: Signs; private talk?: Talk; private shown = new Map<Car | Parked, Shown>(); private want: { cars: number; people: number }
   /** @internal A game has asked for it, not only a city. */ asked = false
   constructor(readonly g: Game, readonly o: TrafficOptions, streets: Street[]) {
@@ -91,7 +92,7 @@ export class Traffic {
   /** Brings in who is missing, and forgets who is far away. */
   private fill(all = false) {
     const { rng, flow, folk, near, net } = this, reach = <T extends { path: Lane['path']; len: number }>(l: T[], r: number) => near.eyes.length ? l.filter((x) => { const a = x.path.at(x.len / 2, at0); return near.dist(a.x, a.z) < r + x.len / 2 }) : l
-    for (const c of [...flow.cars]) if (near.dist(c.x, c.z) > GONE.cars && near.eyes.length) this.forget(c); for (const p of [...folk.people]) if (near.eyes.length && (near.dist(p.x, p.z) > GONE.people || p.mood === 'dead' && p.t > 14 && near.dist(p.x, p.z) > 24 && this.hidden(p.x, p.y, p.z))) { folk.drop(p); this.wears.delete(p) }
+    for (const c of [...flow.cars]) if (!c.led && near.dist(c.x, c.z) > GONE.cars && near.eyes.length) this.forget(c); for (const p of [...folk.people]) if (near.eyes.length && (near.dist(p.x, p.z) > GONE.people || p.mood === 'dead' && p.t > 14 && near.dist(p.x, p.z) > 24 && this.hidden(p.x, p.y, p.z))) { folk.drop(p); this.wears.delete(p) }
     const road = reach(this.road, GONE.cars), ways = reach(this.ways, GONE.people), sum = (l: { len: number }[]) => l.reduce((a, x) => a + x.len, 0), cars = road.length ? this.o.cars ?? Math.min(this.want.cars, Math.round(sum(road) / 24)) : 0, people = ways.length ? this.o.people ?? Math.min(this.want.people, Math.round(sum(ways) / 7)) : 0; void net
     for (let i = 0, n = all ? cars * 30 : 6; i < n && flow.cars.length < cars; i++) { const k = this.roll(KINDS), l = rng.pick(road), f = this.frames[k], s = rng.range(f.len / 2 + 0.5, l.len - f.len / 2 - 0.5), q = l.path.at(s, at0); if (!Flow.fits(f, l) || !all && !this.fresh(q.x, q.y, q.z, 'cars')) continue; const c = this.make(k); if (flow.put(c.car, l, s)) this.take(c.car, c.coat, c.dress) }
     for (let i = 0, n = all ? people : 6; i < n && folk.people.length < people; i++) {
@@ -104,14 +105,14 @@ export class Traffic {
   tick(dt: number) {
     const { near, flow, folk, g } = this; near.before(); if (g.clock.tick % 12 === 0) this.fill(); for (const v of g.vehicles) if (v.data.$siren) flow.siren(v.pos.x, v.pos.z, 34)
     flow.step(dt); folk.step(dt, near.threats, (w) => near.dist(w.x, w.z) < 60); near.after(dt)
-    for (const n of folk.news) { if (n.what === 'struck') g.emit('struck', { who: near.walkers.get(n.who), person: n.who, by: n.by, speed: n.speed }); this.talk?.word(n) } for (const n of flow.news) this.talk?.horn(n); flow.news.length = folk.news.length = 0
+    for (const n of folk.news) { if (n.what === 'struck') g.emit('struck', { who: near.walkers.get(n.who), person: n.who, by: n.by, speed: n.speed }); if (this.words.length < 40) this.words.push(n) } for (const n of flow.news) if (this.horns.length < 40) this.horns.push(n); flow.news.length = folk.news.length = 0
   }
   /** @internal */
   frame(dt: number, k: number) {
     const { g } = this, F = this.fleet ??= new Fleet(g, KINDS), C = this.crowd ??= new Crowd(g, FIGURES, Math.min(900, this.want.people + 70)); this.signs ??= new Signs(g, this.net); this.talk ??= new Talk(this)
     for (const [c, s] of this.shown) if (c instanceof Car ? !this.coats.has(c) : !this.parked.includes(c)) { F.remove(s); this.shown.delete(c) }
     for (const [c, coat] of this.coats) if (!this.shown.has(c)) this.shown.set(c, F.add(coat, c)); for (const p of this.parked) if (!this.shown.has(p)) { const s = F.add(p.coat); this.shown.set(p, s); F.park(s, p.x, p.y, p.z, p.yaw) } C.keep(this.wears)
-    F.frame(dt, k); C.frame(dt, k, this.seats(F)); this.signs.frame(this.flow.time); this.talk.frame(dt, F)
+    F.frame(dt, k); C.frame(dt, k, this.seats(F)); this.signs.frame(this.flow.time); for (const n of this.words) this.talk.word(n); for (const n of this.horns) this.talk.horn(n); this.words.length = this.horns.length = 0; this.talk.frame(dt, F)
   }
   /** Who sits at which wheel. */
   private *seats(F: Fleet): Generator<Seat> {
@@ -142,8 +143,8 @@ export const trafficPlugin: Plugin = {
     // At the wheel through the streets, as a person would: on the right, with an eye on the others. On foot it goes to a car.
     teach('driver', (a, o, dt, m) => {
       const e = a.e, p = a.player, v = e instanceof Vehicle ? e : undefined, to = typeof o.to === 'function' ? o.to() : o.to ?? g.guide.of(p)?.at(p); if (!v) { if (to) a.legs.goTo(to, { near: 1 }); else a.legs.wander(20); return }
-      if (m.v !== v) { m.v = v; m.pilot = new Chauffeur(g, v, (c) => { const has = (x: string) => g.inputs.index.has(x), hold = [c.gas && has('gas') ? 'gas' : '', c.brake && has('brake') ? 'brake' : ''].filter(Boolean); p.input.set({ move: [Math.sign(c.steer) * Math.abs(c.steer) ** 0.8, has('gas') ? 0 : c.gas - c.brake], hold }) }) } const T = trafficOf(g)
-      if (to) { toVec(to, _w); m.goal = _w.clone() } else if (!m.goal || v.dist(m.goal) < 12) { const l = T && g.rng.pick(T.net.lanes), q = l?.path.at(l.len / 2, at0); m.goal = q ? new Vector3(q.x, q.y, q.z) : v.pos.clone().addScaledVector(v.forward, 60) } (m.pilot as Chauffeur).step(dt, m.goal, { side: (T?.net.side ?? 1) * 1.8, top: 9 + a.skill * 12 })
+      if (m.v !== v) { m.pilot?.leave(); m.v = v; m.pilot = new Chauffeur(g, v, (c) => { const has = (x: string) => g.inputs.index.has(x), hold = [c.gas && has('gas') ? 'gas' : '', c.brake && has('brake') ? 'brake' : ''].filter(Boolean); p.input.set({ move: [Math.sign(c.steer) * Math.abs(c.steer) ** 0.8, has('gas') ? 0 : c.gas - c.brake], hold }) }) } const T = trafficOf(g)
+      if (to) { toVec(to, _w); m.goal = _w.clone() } else if (!m.goal || v.dist(m.goal) < 12) { const l = T && g.rng.pick(T.net.lanes), q = l?.path.at(l.len / 2, at0); m.goal = q ? new Vector3(q.x, q.y, q.z) : v.pos.clone().addScaledVector(v.forward, 60) } (m.pilot as Chauffeur).step(dt, m.goal)
     })
     g.on('noise', (at: Place, loud: number, by?: Entity) => { if (loud >= 20) all.get(g)?.scare(at, Math.min(34, loud * 0.55), by) })
   },

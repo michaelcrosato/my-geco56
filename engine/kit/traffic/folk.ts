@@ -15,9 +15,8 @@ const CALM = new Set<Mood>(['walk', 'wait', 'window', 'phone', 'chat', 'stare'])
 const kerbOf = (a: Arm) => a.edge.street.walk / 2, STAND = 0.35
 /** Those who wait stand in rows, so many beside each other, the middle first. */
 const ROW = [0, -0.62, 0.62, -1.24, 1.24]
-let numbers = 0
 export class Person {
-  readonly id = ++numbers; /** @internal */ walk!: Walk; /** Metres from the beginning of the walk, and which way along it. */ s = 0; dir: 1 | -1 = 1; v = 0; /** Metres to the right of the middle of the walk, seen from its beginning, and where it wants to be. */ side = 0; aside = 0
+  /** Its number in this scene, the same on every machine. */ id = 0; /** @internal */ walk!: Walk; /** Metres from the beginning of the walk, and which way along it. */ s = 0; dir: 1 | -1 = 1; v = 0; /** Metres to the right of the middle of the walk, seen from its beginning, and where it wants to be. */ side = 0; aside = 0
   mood: Mood = 'walk'; /** Seconds in this mood, and how many of them there will be. */ t = 0; long = Infinity; /** Seconds for which it still runs away, and from where. */ fear = 0; fx = 0; fz = 0
   /** Its place among those who wait at the kerb, and seconds that a car has stood in its way. */ slot = -1; shut = 0; /** What it looks at. */ ex = 0; ez = 0; /** Who walks beside whom. */ lead?: Person; beside = 0; /** Whom it is angry with. */ by?: unknown
   /** Metres it is away from its walk, and how fast it flies while it leaps or falls. */ ox = 0; oy = 0; oz = 0; vx = 0; vy = 0; vz = 0
@@ -27,7 +26,7 @@ export class Person {
 }
 const p = here()
 export class Folk {
-  readonly people: Person[] = []; time = 0; private tick = 0; readonly news: Word[] = []; private on = new Map<Walk, Person[]>(); private readonly empty: Person[] = []
+  readonly people: Person[] = []; private numbers = 0; time = 0; private tick = 0; readonly news: Word[] = []; private on = new Map<Walk, Person[]>(); private readonly empty: Person[] = []
   /** Others who are on these ways and none of ours, in this step: a hero, a guard. */ readonly guests: { walk: Walk; s: number; side: number; v: number; dir: 1 | -1; mood: Mood; lead?: undefined }[] = []
   private readonly lists: (Person | Folk['guests'][number])[][] = [[], this.guests]
   constructor(readonly net: Net, readonly rng: Rng) {}
@@ -36,10 +35,13 @@ export class Folk {
   /** Who is on a walk. */ private there(w: Walk) { return this.on.get(w) ?? this.empty }
   private enter(who: Person, w: Walk) { let l = this.on.get(w); if (!l) this.on.set(w, l = []); l.push(who); who.walk = w }
   private leave(who: Person) { const l = this.on.get(who.walk), i = l ? l.indexOf(who) : -1; if (i >= 0) l!.splice(i, 1) }
-  put(who: Person, w: Walk, s: number, dir: 1 | -1 = 1) { this.enter(who, w); who.s = s; who.dir = dir; who.v = who.pace; who.side = who.aside = this.lane(w, this.rng.next()); who.fresh = true; who.ox = who.oy = who.oz = 0; this.people.push(who); this.stand(who, 1); return who }
+  put(who: Person, w: Walk, s: number, dir: 1 | -1 = 1) { who.id ||= ++this.numbers; this.enter(who, w); who.s = s; who.dir = dir; who.v = who.pace; who.side = who.aside = this.lane(w, this.rng.next()); who.fresh = true; who.ox = who.oy = who.oz = 0; this.people.push(who); this.stand(who, 1); return who }
   drop(who: Person) { const i = this.people.indexOf(who); if (i < 0) return; who.out = true; this.people.splice(i, 1); this.leave(who); for (const o of this.people) if (o.lead === who) o.lead = undefined }
   /** Where one walks: k 0 near the kerb, but clear of what stands there, 1 along the houses. */
   private lane(w: Walk, k: number) { return w.over ? (k * 2 - 1) * (w.half - 0.3) : w.wall ? w.wall * (-0.2 + k * Math.max(0.1, w.half - 0.2)) : 0 }
+
+  /** Whoever is on the road where no car expects him: beside a crossing, thrown there, on his way back from there. Cars have to be told, Flow.block. */
+  astray(tell: (who: Person, x: number, y: number, z: number, r: number, vx: number, vz: number) => void) { for (const w of this.people) { const down = w.mood === 'down' || w.mood === 'dead'; if (w.walk.over ? Math.abs(w.side) > w.walk.half + 0.1 || down : down || Math.abs(w.ox) + Math.abs(w.oz) > 0.8) tell(w, w.x, w.y, w.z, down ? 0.8 : 0.35, w.vx, w.vz) } }
 
   step(dt: number, threats: readonly Threat[], near: (who: Person) => boolean) {
     this.time += dt; this.tick++; for (const w of this.net.walks) if (w.on.length) w.on.length = 0
@@ -78,7 +80,7 @@ export class Folk {
     if (arm) {
       const stand = kerbOf(arm) - STAND; if ((inn < stand + 0.02 || who.mood === 'wait') && !runs && !this.may(who, w, arm)) {
         if (who.mood !== 'wait') { this.turn(who, 'wait'); this.queue(who, w) } const left = stand - Math.floor(who.slot / ROW.length) * 0.6 - inn; want = left <= 0 ? 0 : Math.min(want, 0.25 + left * 2); if (left < -0.05) who.v = 0
-      } else { if (who.mood === 'wait') this.turn(who, 'walk'); if (arm.node.lights && !runs) { const g = Net.sign(arm, this.time); if (g.is === 'red' && g.left < (w.len - stand - inn) / who.pace) want = who.pace * 1.5 } if (inn > stand && inn < w.len - kerbOf(arm)) { const to = this.past(who, arm, want, dt); if (to < want) { want = to; slide = 1.2 } } }
+      } else { if (who.mood === 'wait') this.turn(who, 'walk'); if (arm.node.lights && !runs) { const g = Net.sign(arm, this.time); if (g.is === 'red' && g.left < (w.len - stand - inn) / who.pace) want = who.pace * 1.5 } if (inn > stand && inn < w.len - kerbOf(arm)) { const to = this.past(who, arm, want, dt); if (to < want) slide = 1.2; want = to } }
     } else if (who.mood === 'wait') this.turn(who, 'walk')
     if ((this.tick + who.id) % 6 === 0 && !runs && !who.shut) want = Math.min(want, this.part(who, w)); else if (!runs && who.v < want * 0.7 && !arm) want = Math.min(want, who.v + 0.4) // whoever has slowed down for somebody does not rush ahead at once
     who.v += clamp(want - who.v, -5 * dt, (runs ? 9 : 2.6) * dt); const d = who.v * dt; who.s += who.dir * d; who.side += clamp(who.aside - who.side, -slide * dt, slide * dt) * (who.v > 0.2 || arm ? 1 : 0)
@@ -90,10 +92,10 @@ export class Folk {
   private queue(who: Person, w: Walk) { let had = 0; for (const o of this.there(w)) if (o !== who && o.mood === 'wait' && o.dir === who.dir) had |= 1 << o.slot; let k = 0; while (had >> k & 1 && k < 14) k++; who.slot = k; who.aside = ROW[k % ROW.length] + (who.id % 5 - 2) * 0.05 }
   /** Past a car that stands on the crossing, round its nearer end; one that moves is let go. How fast one gets on. */
   private past(who: Person, arm: Arm, want: number, dt: number): number {
-    const w = who.walk; w.path.at(who.s, p, who.side); let shut = false, beside = false; for (const c of arm.node.inside) {
+    const w = who.walk; w.path.at(who.s, p, who.side); let shut = false, beside = false, hurry = false; for (const c of arm.node.inside) {
       const rx = c.x - who.x, rz = c.z - who.z; if (rx * rx + rz * rz > 80) continue; const ahead = (rx * p.dx + rz * p.dz) * who.dir, off = rz * p.dx - rx * p.dz, k = Math.abs(Math.sin(c.yaw) * p.dx + Math.cos(c.yaw) * p.dz), n = Math.sqrt(Math.max(0, 1 - k * k)), deep = k * c.half + n * c.frame.wide / 2, long = n * c.half + k * c.frame.wide / 2
-      if (ahead + deep < -0.2 || ahead - deep > 1.1 || Math.abs(off) > long + 1.4) continue; if (Math.abs(off) > long + 0.3) { beside = true; continue } shut = true; if (c.v < 0.4 && (who.shut += dt) > 0.8) who.aside = who.side + (off > 0 ? off - long - 0.5 : off + long + 0.5); want = ahead - deep > 0.5 && c.v < 0.4 ? Math.min(want, 0.6) : 0
-    } if (!shut && beside && who.shut > 0) who.aside = who.side; else if (!shut && who.shut > 0) { who.shut = 0; who.aside = clamp(who.side, -w.half, w.half) } return want
+      if (ahead + deep < -0.2 || ahead - deep > 1.1 || Math.abs(off) > long + 1.4) continue; if (Math.abs(off) > long + 0.3) { beside = true; continue } if (c.v >= 0.4 && ahead < 0) { hurry = true; continue } /* it lies behind him: quickly out of its way */ shut = true; if (c.v < 0.4 && (who.shut += dt) > 0.8) { const a = off - long - 0.5, b = off + long + 0.5, out = Math.sin(arm.a) * -p.dz + Math.cos(arm.a) * p.dx > 0 ? 1 : -1; who.aside = who.side + (Math.abs(a) + (out < 0 ? 0 : 3) < Math.abs(b) + (out > 0 ? 0 : 3) ? a : b) } /* rather away from the crossing than into it */ want = ahead - deep > 0.5 && c.v < 0.4 ? Math.min(want, 0.6) : 0
+    } if (!shut && beside && who.shut > 0) who.aside = who.side; else if (!shut && who.shut > 0) { who.shut = 0; who.aside = clamp(who.side, -w.half, w.half) } return hurry && !shut ? who.pace * 1.4 : want
   }
   private pause(who: Person, mood: Mood) { const w = who.walk; who.aside = who.side; this.turn(who, mood, 5 + this.rng.next() * 9); w.path.at(who.s, p, w.wall * 9); if (mood === 'window') { who.ex = p.x; who.ez = p.z } else { who.ex = who.x + Math.sin(who.yaw) * 5; who.ez = who.z + Math.cos(who.yaw) * 5 } }
   /** Two who meet have something to tell each other. */
@@ -123,10 +125,10 @@ export class Folk {
     const rx = who.x - h.x, rz = who.z - h.z, far = rx * rx + rz * rz; if (far > 900 || who.mood === 'dead' || who.mood === 'down' || h.speed < 2.2 || Math.abs(who.y - h.y) > 2.2) return false
     const ux = h.vx / h.speed, uz = h.vz / h.speed, ahead = rx * ux + rz * uz, off = rx * -uz + rz * ux /* to the right of where it goes */, gap = Math.abs(off) - h.wide
     if (ahead > -h.long && ahead < h.long + 0.25 && gap < 0.22) { if (who.safe > 0) return false; this.strike(who, h); return true }
-    if (who.mood === 'leap' || who.mood === 'rise' || who.safe > 0) return false; const soon = (ahead - h.long) / h.speed; if (soon < 0 || soon > 0.5 + 0.55 * who.nerve || gap > 0.5) return false
+    if (who.mood === 'leap' || who.mood === 'rise' || who.safe > 0) return false; const soon = (ahead - h.long) / h.speed; if (soon < 0 || soon > 0.65 + 0.55 * who.nerve || gap > 0.45) return false
     // Away from where it comes, unless a wall is there.
     const w = who.walk; w.path.at(who.s, p, who.side); let m = off > 0 ? 1 : -1; const room = (k: number) => { if (w.over) return 9; const rightX = -p.dz, rightZ = p.dx, to = (-uz * rightX + ux * rightZ) * k * w.wall /* > 0: towards the houses */, free = w.half + 0.15 - (who.side + who.ox * rightX + who.oz * rightZ) * w.wall; return to > 0.2 ? free / to : 9 }, need = h.wide + 0.75 - Math.abs(off)
-    if (room(m) < need) m = -m; const go = Math.min(room(m), m > 0 === off > 0 ? need + 0.5 : h.wide + 0.9 + Math.abs(off)), fast = clamp(go / 0.5, 1.5, 6.5); who.lead = undefined; who.vx = -uz * m * fast; who.vz = ux * m * fast; who.yaw = Math.atan2(who.vx, who.vz); who.v = 0; who.by = h.who; who.ex = h.x; who.ez = h.z; this.turn(who, 'leap', 1.15 + (who.id % 4) * 0.1); who.safe = 0; this.news.push({ what: 'leap', who, by: h.who, speed: h.speed }); return true
+    if (room(m) < need - 0.45 /* pressed to the wall will do */) m = -m; const go = Math.min(room(m), m > 0 === off > 0 ? need + 0.5 : h.wide + 0.9 + Math.abs(off)), fast = clamp(go / 0.5, 1.5, 6.5); who.lead = undefined; who.vx = -uz * m * fast; who.vz = ux * m * fast; who.yaw = Math.atan2(who.vx, who.vz); who.v = 0; who.by = h.who; who.ex = h.x; who.ez = h.z; this.turn(who, 'leap', 1.15 + (who.id % 4) * 0.1); who.safe = 0; this.news.push({ what: 'leap', who, by: h.who, speed: h.speed }); return true
   }
   /** It was run into. */
   strike(who: Person, h: Threat) { who.lead = undefined; const k = Math.min(9, h.speed * 0.62); who.vx = h.vx / h.speed * k; who.vz = h.vz / h.speed * k; who.vy = Math.min(5, 1 + h.speed * 0.16); who.oy = Math.max(who.oy, 0.02); who.v = 0; who.yaw = Math.atan2(-h.vx, -h.vz); who.by = h.who; who.fx = h.x; who.fz = h.z; who.safe = 1.2; this.turn(who, 'down', 2.6 + Math.min(3, h.speed * 0.12)); this.news.push({ what: 'struck', who, by: h.who, speed: h.speed }) }
