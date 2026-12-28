@@ -5986,7 +5986,7 @@
     {
      "name": "pos",
      "sig": "pos: Vector3",
-     "doc": "Where it is. Write to it to move it: e.pos.x += 1, e.pos.set(0, 0, 5)."
+     "doc": "Where it is. Write to it to move it: e.pos.x += 1, e.pos = [0, 5]."
     },
     {
      "name": "power",
@@ -6031,7 +6031,7 @@
     {
      "name": "scale",
      "sig": "scale: Vector3",
-     "doc": ""
+     "doc": "How large it is: e.scale = 2."
     },
     {
      "name": "seen",
@@ -13018,7 +13018,7 @@
     {
      "name": "crowd",
      "sig": "crowd(...kinds: ('goal' | 'timer' | 'boss' | 'hint' | 'toast' | 'say' | 'prompt' | 'popup')[]): Promise<boolean>",
-     "doc": "Puts all on the display that may stand there at once, or what you name, over what is there. It stays: do it last."
+     "doc": "Puts all on the display that may stand there at once, or what you name. It stays: do it last."
     },
     {
      "name": "drag",
@@ -13053,7 +13053,7 @@
     {
      "name": "film",
      "sig": "film(seconds?: number, label?: string, o?: { every?: number; tall?: number; of?: any }): Promise<void>",
-     "doc": "Films the hero, or `of`, as the player sees them: for so many seconds a picture every 3 steps, cut out round them, with the time, the move and the speed. The stick and the buttons stay as they are meanwhile. tall: how many of their heights a picture shows, 2.2 without a word."
+     "doc": "Films the hero, or `of`, as the player sees them: a picture every 3 steps, cut out round them, `tall` heights high, with move and speed."
     },
     {
      "name": "goTo",
@@ -13078,7 +13078,7 @@
     {
      "name": "key",
      "sig": "key(code: string, seconds?: number | boolean): Promise<void>",
-     "doc": "Presses a real key by its place, for so many seconds of the game: 'KeyJ', 'Space', 'Escape', 'ShiftLeft+KeyW'. true leaves it down, false lets it go."
+     "doc": "Presses a real key by its place, for so many seconds: 'KeyJ', 'Space', 'Escape', 'ShiftLeft+KeyW'. true leaves it down, false lets go."
     },
     {
      "name": "log",
@@ -13097,8 +13097,8 @@
     },
     {
      "name": "menus",
-     "sig": "menus(o?: { /** Of real time at most. Default 60. */ seconds?: number; /** How many of a long list are tried. */ cards?: number }): Promise<{ pressed: number; screens: string[]; starts: number; left: string[]; bad: { text: string; error: boolean }[] }>",
-     "doc": "Goes through every menu once with mouse or finger and presses everything. bad: what broke (error), does nothing or cannot be pressed."
+     "sig": "menus(o?: { seconds?: number; cards?: number }): Promise<{ pressed: number; screens: string[]; starts: number; left: string[]; bad: { text: string; error: boolean }[] }>",
+     "doc": "Goes through every menu once with mouse or finger and presses everything, for 60 s of real time at most. bad: what broke (error), does nothing or cannot be pressed."
     },
     {
      "name": "mission",
@@ -13108,7 +13108,7 @@
     {
      "name": "mouse",
      "sig": "mouse(x: number, y: number, seconds?: number | boolean, button?: 'left' | 'right' | 'middle'): Promise<void>",
-     "doc": "The real mouse goes to x, y in 0..1, and with seconds it presses there; true leaves the button down, false lets it go."
+     "doc": "The real mouse goes to x, y in 0..1 and, with seconds, presses there; true leaves it down, false lets go."
     },
     {
      "name": "move",
@@ -13153,7 +13153,7 @@
     {
      "name": "real",
      "sig": "real(seconds?: number): Promise<void>",
-     "doc": "Lets real time pass, for what the page does by the clock on the wall: loading, setTimeout, a loop of its own. The game goes on meanwhile."
+     "doc": "Lets real time pass, for what goes by the clock on the wall: loading, setTimeout, a loop of your own."
     },
     {
      "name": "release",
@@ -13168,7 +13168,7 @@
     {
      "name": "solve",
      "sig": "solve(): Promise<void>",
-     "doc": "Enters the right code where a safe or keypad asks for one."
+     "doc": "Enters the right code into a safe or keypad."
     },
     {
      "name": "start",
@@ -13193,7 +13193,7 @@
     {
      "name": "use",
      "sig": "use(tag: any, action?: string): Promise<void>",
-     "doc": "Walks to a thing and uses it; what needs holding is held. Fails when the hand gets hold of something else."
+     "doc": "Walks to a thing and uses it; what needs holding is held. Fails when the hand gets something else."
     },
     {
      "name": "view",
@@ -39896,7 +39896,7 @@
     "flat": {
      "type": "FlatOptions[]",
      "optional": true,
-     "doc": "Places to make level, for buildings and arenas. Nothing grows on them. They level your own height as well, but keep a pit or mound it makes well inside them."
+     "doc": "Places to make level, for buildings and arenas: only grass grows on them. They level your own height as well, but keep a pit or mound it makes well inside them."
     },
     "paths": {
      "type": "false | Place[][]",

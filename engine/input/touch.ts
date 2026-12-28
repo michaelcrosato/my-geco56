@@ -233,7 +233,7 @@ export class Touch {
     d.heard(p, 'touch'); if (!(this.filming || this.ours(e.target)) || !d.playing(p)) return
     if (!this.filming) e.preventDefault(); try { window.focus() } catch { /* in a frame we may not */ }
     if (document.activeElement !== document.body) (document.activeElement as HTMLElement | null)?.blur?.()
-    const x = e.clientX - d.box.left, y = e.clientY - d.box.top, f: Finger = { id: e.pointerId, role: 'done', x0: x, y0: y, x, y, t: e.timeStamp || performance.now(), far: false, steps: 0 }
+    const x = e.clientX - d.box.left, y = e.clientY - d.box.top, f: Finger = { id: e.pointerId, role: 'done', x0: x, y0: y, x, y, t: d.when(e), far: false, steps: 0 }
     this.fingers.set(e.pointerId, f)
     // In a cutscene the controls are away, and a finger anywhere is just a finger.
     if (this.filming) { f.role = 'point'; this.points(p); return }
@@ -300,7 +300,7 @@ export class Touch {
   private end(e: PointerEvent, lost: boolean) {
     const f = this.fingers.get(e.pointerId), d = this.d, p = this.who; if (!f) return
     this.touchedAt = performance.now(); this.fingers.delete(e.pointerId); if (!p) return
-    const { point } = d.seat(p), short = !lost && !f.far, held = (e.timeStamp || performance.now()) - f.t /* when the finger left, not when a busy phone heard of it */
+    const { point } = d.seat(p), short = !lost && !f.far, held = d.when(e) - f.t
     // A short touch that went nowhere is a tap on the world, unless it was on the stick itself.
     const tap = d.inputs.taps && short && held < 260 && !d.inputs.usesPointer && !this.filming && Math.hypot(f.x - this.rest.x, f.y - this.rest.y) > this.rest.r * 1.15
     if (f.role === 'stick') { if (tap) point.tap(...d.view.spot(p, f.x, f.y)); this.sx = this.sy = 0; this.rim = false; this.home() }
@@ -381,7 +381,7 @@ export class Touch {
     for (const f of this.fingers.values()) {
       if (f.role === 'aim' || (f.role === 'button' && f.b!.a.aim)) { const s = d.seat(p!); if (f.far && s.aimUntil) s.aimUntil = now + 250 }
       // A finger held still is the second mouse button. Seen lying still in several pictures, that is: after a hitch the word that it has moved may still be on its way.
-      if (f.role === 'point' && !this.filming && !f.far && !this.pinch && (f.still = (f.still ?? 0) + 1) > 3 && now - f.t > 480) { f.role = 'done'; const s = d.seat(p!).point; s.release(false); s.alt(); d.keys.on.pulse('mouse2'); this.tick(18) }
+      if (f.role === 'point' && !this.filming && !f.far && !this.pinch && (f.still = (f.still ?? 0) + 1) > 3 && d.when() - f.t > 480) { f.role = 'done'; const s = d.seat(p!).point; s.release(false); s.alt(); d.keys.on.pulse('mouse2'); this.tick(18) }
     }
   }
 }

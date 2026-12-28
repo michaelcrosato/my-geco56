@@ -95,6 +95,12 @@ test('speeds are vectors or lists, and nothing else moves a thing out of sight',
     b.push([0, 5, 0]); c.launch([0, 6, 0]); g.state.v = [b.vel.y, c.vel.y]; g.state.e = [t(() => c.launch({ x: 1, y: NaN, z: 0 })), t(() => b.push(5 as any)), t(() => c.push([1, 2] as any))]`)
   const r = await s.eval((g) => [g.state.v, g.state.e]); assert.deepEqual(r[0], [5, 6]); for (const e of r[1]) assert.match(e, /speed in three directions.*\n {2}Fix: .*\[0, 8, 0\]/); await s.run(0.5); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('place, speed and size can be written like any value; what is no place says so, and the thing stays where it was', async () => {
+  const s = await play(`g.plane({ size: [40, 0, 40] }); g.box({ pos: [5, 0.5, 5], size: [4, 1, 4], body: 'static' }); const b = g.state.b = g.box({ pos: [0, 3, 0], body: 'dynamic', tag: 'b' }), v = b.pos, h = g.state.h = g.character('ranger_f', { pos: [-5, 0] }); b.pos = [1, 2, 3]; b.vel = [0, 0, 2]; b.scale = 2; h.pos = [5, 5]; g.state.same = v === b.pos
+    const say = (fn: () => void) => { try { fn(); return '' } catch (e: any) { return e.message } }; g.state.said = [() => { b.pos = 'there' as any }, () => { b.vel = 3 as any }, () => { b.scale = 'big' as any }, () => { b.scale = [1, 2] as any }].map(say); g.state.at = [...b.pos.toArray(), ...b.vel.toArray(), ...b.scale.toArray()]; b.pos = h; g.state.on = b.pos.y; b.pos = [1, 2, 3]`)
+  const r = await s.eval((g) => ({ at: g.state.at, same: g.state.same, said: g.state.said, on: g.state.on, h: g.state.h.pos.y })); assert.deepEqual(r.at, [1, 2, 3, 0, 0, 2, 2, 2, 2]); assert.ok(r.same, 'it is still the same vector'); assert.ok(Math.abs(r.h - 1) < 0.02 && Math.abs(r.on - 1) < 0.02, 'two numbers are a place on the ground, or on what stands there; an entity is a place too')
+  assert.match(r.said[0], /got there/); assert.match(r.said[1], /three directions/); assert.match(r.said[2], /Give one number/); assert.match(r.said[3], /Give one number/); assert.deepEqual(await s.errors(true), []); await s.close()
+})
 test('a call that is set like a value says so; a function may take its place', async () => {
   const s = await play(`const c: any = g.creature('cat', { pos: [0, 0] }), b: any = g.box({ pos: [3, 1] }), t = (f: () => void) => { try { f(); return '' } catch (e: any) { return e.message } }
     g.state.e = [t(() => { c.expression = 'joy' }), t(() => { b.tint = '#f00' })]; b.die = () => { g.state.own = 1 }; b.die(); c.expression('joy'); g.state.dist = b.dist([3, 1])`)

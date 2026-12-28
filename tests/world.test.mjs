@@ -71,6 +71,17 @@ test('whoever is given no place stands on the ground, whatever was made first, a
   for (const s of [after, before]) assert.deepEqual(await s.errors(true), []); assert.match((await under.errors(true)).join(), /"ranger_f" is under the land at \[0, 0\][\s\S]*Fix: Give its place as \[x, z\]/); for (const s of [after, before, under]) await s.close()
 })
 
+test('the land has no cracks where games put things: a ray down and people find it on every whole and half metre', async () => {
+  const s = await play(`g.world({ biome: 'meadow', seed: 3, size: 160, water: false, landmarks: false, trees: 0, details: 0, grass: 0 }); g.state.all = [[10, 10], [-7, 10], [9, 9], [11, 11], [0, -9], [24, -16]].map((pos) => g.character('ranger_f', { pos: pos as [number, number] }))`)
+  const r = await s.eval((g) => { let n = 0, missed = 0; const V = g.state.all[0].pos.constructor; for (let x = -40; x <= 40; x += 0.5) for (let z = -40; z <= 40; z += 0.5) { n++; if (!g.physics.ray(new V(x, g.land.height(x, z) + 0.3, z), new V(0, -1, 0), { max: 0.8, ignore: g.state.all })) missed++ } return { n, missed } })
+  assert.ok(r.missed < 4, `${r.missed} of ${r.n} rays fall through the land`); await s.run(1); const feet = await s.eval((g) => g.state.all.map((e) => [e.grounded, Math.abs(e.pos.y - g.land.height(e.pos.x, e.pos.z)) < 0.02])); assert.deepEqual(feet, feet.map(() => [true, true])); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('a floor that lies under the land is named, with its height; one on top of it, one that is carried and a foundation that shows are not', async () => {
+  const LAND = `const w = g.world({ biome: 'meadow', seed: 3, water: false, landmarks: false, trees: 0, details: 0, grass: 0, height: () => 1.8 })`, [hidden, fine] = await Promise.all([
+    play(`${LAND}; g.plane({ size: [20, 0, 20], pos: [4, 0.02, 0] })`), play(`${LAND}; g.plane({ size: [20, 0, 20], pos: [0, 1.9, 0] }); g.box({ size: [8, 2, 8], pos: [30, 1, 0] }); g.box({ size: [1, 1, 1], pos: [0, 0, 20] }); const b = g.box({ size: [4, 1, 4], pos: [0, 9, 30], body: 'none' }); b.attach(g.box({ size: [4, 0.2, 4], body: 'none' }), [0, 0, 0])`)])
+  await Promise.all([hidden, fine].map((s) => s.run(1))); assert.match((await hidden.errors(true)).join(), /The plane at \[4, 0\] lies under the land[^]*1\.\d m high[^]*Fix: Lay it on top: pos: \[4, g\.groundAt\(4, 0\) \+ 0\.1, 0\]/); assert.deepEqual(await fine.errors(true), []); for (const s of [hidden, fine]) await s.close()
+})
+
 test('water: things float on the height it reports, and unseen walls keep people in', async () => {
   const s = await play(`g.state.w = g.world({ biome: 'island', trees: 0, details: 0, grass: 0 }); const w = g.state.w; let p = [0, 0]; for (let d = 20; d < 100; d++) if (g.water.depth(0, d) > 3) { p = [0, d]; break } g.state.hits = []; g.on('splash', (e: any, i: any) => g.state.hits.push(i.kind)); g.state.b = g.box({ pos: [p[0], 1.5, p[1]], size: 0.8, body: 'dynamic' }); g.state.runner = g.ball({ pos: [0, 40, -60], r: 0.5, body: 'dynamic', gravity: 0 }); g.update(() => { g.state.runner.vel.set(0, 0, -30) })`)
   await s.run(6)

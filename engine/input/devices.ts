@@ -176,6 +176,8 @@ export class Devices {
     this.relabel(); this.g.emit('device', p)
   }
   relabel(words = false) { if (words) for (const x of [this.touch, this.touch2]) x.reword(); if (this.g.player) refresh(this) }
+  /** When a button or a finger went down or up, in milliseconds: as the browser saw it, not when a busy page heard of it. Where a tool holds the time that of the game counts, for two of its steps may last a second there. */
+  when(e?: Event): number { return this.g.tool.hold ? (globalThis as any).__geco.played * 1000 : e?.timeStamp || performance.now() }
   /** Keys in the hand of someone who has not used the mouse for a while: show them the key, not the mouse button. */
   get mouseIdle() { return this.keys.started && performance.now() - this.keys.movedAt > 60000 }
   /** The controller a player used last. */

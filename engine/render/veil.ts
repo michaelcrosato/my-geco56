@@ -1,6 +1,7 @@
 // Trees that stand between the eye and the player, or loom into a picture taken from above, give up their crown: it fades
-// as a whole, down to the trunk and the shadow, and comes back when it is out of the way. From behind the player, bushes go as
-// well, and a trunk that stands right before him.
+// as a whole, down to the trunk and the shadow, and comes back when it is out of the way. From behind the player only what
+// lies on the line of sight goes, of crowns, bushes and trunks alike (g.hole in gpu/surface.ts): the tree still stands, and
+// its leaves frame the picture.
 import { Matrix4, Vector3, type BufferGeometry, type Material, type PerspectiveCamera } from 'three'
 import { hook } from '../gpu/shader'
 import { Entity } from '../core/entity'

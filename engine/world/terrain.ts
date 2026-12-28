@@ -109,7 +109,8 @@ export class Terrain {
     for (let i = 0; i < h.length; i++) h[i] = snap(h[i])
     for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) H[j + i * (n + 1)] = h[(j + M) * N + i + M]
     if (this.body) w.removeCollider(this.body, false)
-    this.body = this.g.physics.addWorld(R.ColliderDesc.heightfield(n, n, H, { x: this.size, y: 1, z: this.size }, R.HeightFieldFlags.FIX_INTERNAL_EDGES)); this.body.setCollisionGroups(GROUPS.land); this.g.physics.land = this
+    // A ray that comes down exactly on the line between two of its triangles finds nothing: moved aside by less than a tenth of a millimetre these lines are not at whole metres, where games put things.
+    this.body = this.g.physics.addWorld(R.ColliderDesc.heightfield(n, n, H, { x: this.size, y: 1, z: this.size }, R.HeightFieldFlags.FIX_INTERNAL_EDGES).setTranslation(0.000087, 0, 0.000059)); this.body.setCollisionGroups(GROUPS.land); this.g.physics.land = this
   }
   /** @internal The nearest point of the ground, if it is closer than r. Under the ground, but not deep, it is the point straight above. */
   touch(x: number, y: number, z: number, r: number, out: Touch): boolean {
