@@ -9,6 +9,12 @@ export function callsIn(files) {
   for (const f of files) { const code = fs.readFileSync(f, 'utf8'); for (const m of code.matchAll(/(?<!\bthis)\.([a-z]\w*)\s*(?:\?\.\s*)?\(/g)) { if (!calls.has('.' + m[1])) calls.at.set('.' + m[1], [f, m.index]); calls.add('.' + m[1]) } for (const m of code.matchAll(/\b([a-z]\w*)\s*:\s*true\b/g)) calls.add(':' + m[1]); if (/\bskills\b/.test(code)) calls.add(':skills'); if (/\bcontrol\s*:(?!\s*false\b)/.test(code)) calls.add(':control') /* also control: player */; if (/\brhythm\s*:\s*\{/.test(code)) calls.add(':rhythm'); if (/\btown\s*:\s*(\{|true)/.test(code)) calls.add('.town'); if (/\bchallenges\s*:\s*\[/.test(code)) calls.add(':challenges'); if (/\boutside\s*:\s*\{/.test(code)) calls.add(':outside'); if (/\bbodies\s*:\s*\{/.test(code)) calls.add('.body'); if (/\bstyles\s*:\s*\{/.test(code) || /\bMusicStyleOptions\b/.test(code)) calls.add(':styles') }
   return calls
 }
+/** Options of game() that hold tables, and the call each stands for. */
+const TABLES = { bodies: '.body', town: '.town', rhythm: ':rhythm', challenges: ':challenges', styles: ':styles' }
+/** What game({ … }) is given counts however it got there: a cast in a file of its own is a cast. config: what a game says of itself, where that can be known; else its main file is asked. */
+export function addByOptions(calls, config, main) {
+  for (const [k, call] of Object.entries(TABLES)) if (config ? config[k] : new RegExp(`\\bgame\\s*\\(\\s*\\{[^]*?\\b${k}\\s*[,:}]`).test(fs.readFileSync(main, 'utf8'))) calls.add(call); return calls
+}
 /** Adds what the keys made of calls ask for. says(word) tells whether the game's code has a word. */
 export function addByCalls(table, calls, says, add) {
   const said = (part) => part.split('|').filter((w) => /^[.:]/.test(w) ? calls.has(w) : says(w)), all = Object.entries(table).filter(([k]) => /^[.:]/.test(k)), served = new Set()

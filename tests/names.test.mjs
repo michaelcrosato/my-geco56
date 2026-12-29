@@ -6,7 +6,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { loadCatalog } from '../tools/catalog.mjs'
 import { chooseAssets } from '../tools/build.mjs'
-import { callsIn } from '../tools/calls.mjs'
+import { addByOptions, callsIn } from '../tools/calls.mjs'
+import { readConfig } from '../tools/config.mjs'
 import { namesIn } from '../tools/names.mjs'
 
 const cat = loadCatalog(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'geco-names-'))
@@ -40,6 +41,12 @@ test('a word that is only a word can be left out', () => {
 test('whoever is played brings his voice, by whatever player he is steered, and nobody else does', () => {
   const said = (o) => { const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, `g.character('knight_m', { ${o} })`); return [...chooseAssets(Object.assign(namesIn([f]), { calls: callsIn([f]) }), cat).chosen.keys()].filter((k) => /^sfx:(male_|gasp)/.test(k)).length }
   const alone = said('control: true'); assert.ok(alone > 10); for (const o of ['control: player', 'control: g.players[1]', 'control: i ? p : true']) assert.equal(said(o), alone, o); assert.equal(said('control: false'), said('hp: 20'))
+})
+test('bodies of a game bring the moves of people however they are given to game(), and what they feel brings no music', async () => {
+  const moves = async (main, cast = '') => { const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, main); fs.writeFileSync(path.join(dir, 'cast.ts'), cast); const { files, config } = await readConfig(f).catch(() => ({ files: [f] })), k = [...chooseAssets(Object.assign(namesIn(files), { calls: addByOptions(callsIn(files), config, f) }), cat).chosen.keys()]; return [k.includes('clip:universal/idle') || k.some((x) => x.startsWith('clip:universal/')), k.some((x) => x.startsWith('data:band_'))].join() }
+  const head = "import { game } from 'geco'\n", cast = "export const CAST = { pia: [{ mood: 'calm' }, (b: any) => { b.hair('bun') }] }; export { CAST as bodies }"
+  for (const [main, c] of [["game({ bodies: { pia: (b) => {} } })"], ["import { CAST } from './cast'\ngame({ bodies: CAST })", cast], ["import { bodies } from './cast'\ngame({ bodies })", cast], ["game({ play(g) { g.body('pia') } })"], ["game({ assets: ['data:body_f'] })"], ["import { CAST } from './cast'\nnoSuchThing.at.all(CAST); game({ title: 'X', bodies: CAST, play() {} }) as", cast]]) assert.equal(await moves(head + main, c), 'true,false', main)
+  assert.equal(await moves(`${head}const bodies = [1, 2]; game({ title: 'X', play(g) { for (const b of bodies) g.box({ size: b }) } })`), 'false,false', 'a word is only a word')
 })
 // People bring roll with the whole set, toys only when it is named.
 test('moves named as controls are packed, in a list and in a table', () => { for (const c of [`['roll']`, `{ tapToWalk: true, bite: { label: 'Bite', key: 'Q' }, roll: true }`]) assert.ok(packed(`game({ controls: ${c} }); g.character('toy_knight')`).some((k) => /^clip:.*roll/i.test(k)), c); assert.ok(!packed(`game({ controls: { roll: false } }); g.character('toy_knight')`).some((k) => /^clip:.*roll/i.test(k))) })

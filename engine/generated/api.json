@@ -10616,6 +10616,11 @@
      "doc": "Before the material's own pictures are read. uv may be changed here."
     },
     {
+     "name": "clip",
+     "sig": "clip: string",
+     "doc": "Last of all, v.clip: v.clip = nearer(v.clip, v.at, 0.02) has it cover what lies up to 2 cm before it, without moving in the picture; below 0 it gives way to what lies behind it."
+    },
+    {
      "name": "corners",
      "sig": "corners: string",
      "doc": "For a surface of many pictures: the names of those that only corners read, and with a star behind them those that both read; all others are for pixels alone. Some cards allow each of the two no more than 16, and the engine needs 8 of them, in a level 10."

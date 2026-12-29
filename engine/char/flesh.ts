@@ -42,10 +42,12 @@ function make(g: Game, made: Map<string, { as: string; n: number }>, name: strin
   const { build = 'person', voice = build === 'child' || build === 'elder' || build === 'giant' ? build : who.woman ? 'woman' : 'man', moves, mood } = o, tall = f.n.tall, eyes = who.eyes[0]?.at[1] ?? tall * 0.93, wide = f.at('hand_l')[0] * 1.4
   g.assets.adopt(name, { name: n > 1 ? `${name}~${n}` : name, root, clips: [], whole: () => { skin.finish() }, outline: new Object3D().add(measured), meta: { type: 'character', rig: 'universal', style: 'hero', tall, eye: eyes, size: [wide, tall, wide * 0.6], col: 'capsule', stride: s, sex: /woman|girl/.test(voice) || voice === 'child' && who.woman ? 'f' : 'm', voice, colors: Object.fromEntries(Object.entries(f.colors).map(([r, c]) => [r, `#${new Color(...c).getHexString()}`])), sockets: socketsOf(f, h, worn, s), kin, ...(moves ? { instead: moves } : {}), ...(mood ? { face: mood } : {}) } as any }); return name
 }
+/** A cast by names, for game({ bodies }): what g.body is told of each, a function or [options, function]. In a file of its own: export const CAST = { … } satisfies Bodies. */
+export type Bodies = Record<string, ((b: BodyMaker) => void) | [o: FleshOptions, make?: (b: BodyMaker) => void]>
 declare module '../game' {
   interface GameConfig {
     /** Bodies of your own that are there from the title on, for menus and players' choices: { baker: (b) => { b.wear('chef') }, kid: [{ build: 'child' }, (b) => { b.hair('braids') }] }. The same as g.body. */
-    bodies?: Record<string, ((b: BodyMaker) => void) | [o: FleshOptions, make?: (b: BodyMaker) => void]>
+    bodies?: Bodies
   }
   interface Game {
     /** Makes a body of your own and gives its name, which works wherever the name of a person of the library does: g.body('baker', { build: 'dwarf' }, (b) => { b.wear('chef') }). See: ./geco docs bodies */
@@ -60,7 +62,7 @@ export const fleshPlugin: Plugin = {
       const where = `g.body('${name}')`; if (typeof name !== 'string' || !/^[a-z]\w*$/i.test(name)) fail(`g.body(${JSON.stringify(name)}): a body needs a name of letters and digits first.`, "Example: g.body('baker', { build: 'dwarf' }, (b) => { b.wear('chef') }). Then: g.character('baker', { pos: [0, 0] }).")
       if (typeof o === 'function') { tell = o; o = {} } check(o, 'FleshOptions', where); if (tell !== undefined && typeof tell !== 'function') fail(`${where}: what he looks like is told in a function.`, `Example: g.body('${name}', { build: 'child' }, (b) => { b.hair('curly', 'red').wear('raincoat') }).`)
       if (!made.has(name) && (Object.hasOwn(KINDS, name) || g.assets.has('model', name))) fail(`${where}: there is ${Object.hasOwn(KINDS, name) ? 'a kind of creature' : 'a model of the library'} of that name already.`, `Call yours something else: g.body('my_${name}', …).`)
-      if (o.voice !== undefined && !(VOICES as readonly string[]).includes(o.voice)) fail(`${where}: there is no voice "${o.voice}".`, suggest(o.voice, VOICES)); if (!library.packs.has('universal')) fail(`${where}: the moves of people are not in this build.`, "game({ assets: { only: […] } }) leaves them out: add 'data:body_f' and 'data:body_m' to that list."); return make(g, made, name, o, tell ?? (() => {}))
+      if (o.voice !== undefined && !(VOICES as readonly string[]).includes(o.voice)) fail(`${where}: there is no voice "${o.voice}".`, suggest(o.voice, VOICES)); if (!library.packs.has('universal')) fail(`${where}: the moves of people are not in this build, because it did not see that your code makes bodies.`, "Name them: game({ assets: ['data:body_f', 'data:body_m'] }), or both in the list of assets: { only: […] } if you have one."); return make(g, made, name, o, tell ?? (() => {}))
     }
     for (const [name, x] of Object.entries(g.config.bodies ?? {})) if (Array.isArray(x)) g.body(name, x[0], x[1]); else g.body(name, x)
   },
