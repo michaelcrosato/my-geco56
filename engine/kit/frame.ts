@@ -20,7 +20,7 @@ struct In { position: vec3f, slot: u32 }
 struct Vary { at: vec3f, h: f32 }
 @vertex fn corner(in: In) -> Vary { let o = thing(in.slot); var v: Vary; v.h = in.position.y; v.at = place(o, in.position); v.clip = g.viewProj * vec4f(v.at, 1); return v; }
 @fragment fn paint(v: Vary) -> @location(0) vec4f { let up = 1.0 - clamp(v.h, 0.0, 1.0); return vec4f(m.color * 1.3 * g.white, up * up * (0.34 + 0.08 * sin(g.time * 4.0)) * m.much * (1.0 - airAmount(v.at, g.eye))); }`
-let plate: BufferGeometry | undefined, sides: BufferGeometry | undefined
+let plate: BufferGeometry | undefined, sides: BufferGeometry | undefined; const asked = new WeakSet<Game>()
 const flat = (p: number[], i: number[]) => { const b = new BufferGeometry(); b.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); b.setIndex(i); return b }
 export class Frame {
   readonly mesh: Mesh; private curtain?: Mesh; private tall = 0; private readonly u = { wide: { value: new Vector3(0.5, 0.5, 0) }, color: { value: new Color('#fff3c4') }, much: { value: 0 } }; private want = 0; private readonly to = new Vector3(NaN); private sx = 0.5; private sz = 0.5; private tx = 0.5; private tz = 0.5
@@ -28,6 +28,8 @@ export class Frame {
     plate ??= flat([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1], [0, 1, 2, 0, 2, 3])
     const m = this.mesh = new Mesh(plate, new Shader({ name: 'frame on the ground', code: FRAME, transparent: true, depthWrite: false, uniforms: this.u })); m.name = 'frame on the ground'; m.userData.noCollide = true; m.renderOrder = 5; m.frustumCulled = false; m.visible = false; g.scene.add(m)
   }
+  /** Asks for its shaders before anybody needs one, once in a scene. */
+  static ahead(g: Game) { if (!g.render || asked.has(g)) return; asked.add(g); g.onEnd(() => { asked.delete(g) }); const f = new Frame(g); f.rises(); const all = [f.mesh, f.curtain!]; for (const m of all) { m.removeFromParent(); m.visible = true } void g.render.pipeline.foresee(all, g.camera.three) }
   /** Round these many metres, or nowhere. tall: light stands up from it as high as this. */
   show(at?: Vector3, yaw = 0, sx = 0.5, sz = 0.5, color: Tint = '#fff3c4', tall = 0) { this.want = at ? 1 : 0; if (!at) return; this.tall = tall; if (tall) this.rises(); if (this.u.much.value < 0.05) { this.mesh.position.copy(at); this.sx = sx; this.sz = sz } this.to.copy(at); this.mesh.rotation.y = yaw; this.tx = sx; this.tz = sz; toColor(color, this.u.color.value) }
   private rises() {

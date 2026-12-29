@@ -8,6 +8,7 @@ import { toVec, type Place } from '../core/math'
 import { Character } from '../char/character'
 import type { HeldOptions } from '../char/held'
 import type { Player } from '../input/input'
+import { lent } from '../input/rests'
 import { Prop } from '../world/props'
 import { Sculpture } from '../render/sculpt'
 import { shown, t } from '../ui/lines'
@@ -179,7 +180,7 @@ export class Bag implements BagLike {
   /** @internal */ tick() {
     const { g, o } = this; if (o.at || this.gone) return; for (const p of this.people) {
       const e = p.entity, i = p.input; if (!e?.alive || !this.bar) continue; if (!g.filming && !g.over) { if (i.pressed('next')) this.light(this.at(e) + 1, e); if (i.pressed('prev')) this.light(this.at(e) - 1, e); if (i.pressed('inventory')) this.open(e); if (g.inputs.index.has('item') && i.pressed('item')) this.use(this.at(e), e) }
-      if (p.local && !p.bot && !p.data.$places && g.inputs.index.has('item')) this.offers(p, this.held(e))
+      if (p.local && !p.bot && !lent.has(p) && g.inputs.index.has('item')) this.offers(p, this.held(e))
       if (o.hands !== false && e instanceof Character && !e.gun && !g.over) this.carries(e)
     }
     if (typeof o.keep === 'string' && this.turn !== this.kept && g.clock.tick % 60 === 0 && !g.demo && !g.challenge) { this.kept = this.turn; g.save[o.keep] = this.save() }

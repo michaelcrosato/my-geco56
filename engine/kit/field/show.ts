@@ -8,6 +8,7 @@ import { floraMaterial } from '../../world/flora'
 import type { Crop } from './crops'
 import { AT, LOOKS, plantShape, yieldShape } from './grow'
 import type { FieldSquare } from './rules'
+import { Frame } from '../frame'
 import { gardenTool } from './tools'
 
 /** What stands on one square just now. */
@@ -17,7 +18,7 @@ const _m = new Matrix4(), _q = new Quaternion(), _t = new Quaternion(), _p = new
 /** The plants of all fields of a scene. */
 export class Beds {
   readonly crowd: Crowd; readonly material: Material
-  constructor(readonly g: Game) { this.crowd = new Crowd(g); this.crowd.root.name = 'beds'; g.scene.add(this.crowd.root); this.material = floraMaterial(g, 1, true) }
+  constructor(readonly g: Game) { this.crowd = new Crowd(g); this.crowd.root.name = 'beds'; g.scene.add(this.crowd.root); this.material = floraMaterial(g, 1, true); Frame.ahead(g); this.crowd.add('radish/0/0', () => this.kind('radish', 0, 0), _m.makeScale(0, 0, 0), [1, 1, 1]) /* nobody sees it, but its shader is there before the first seed */ }
   kind(look: string, step: number, v: number): CrowdKind {
     const lods = [0, 1, 2].map((l) => [{ geo: plantShape(look, step, v, l), material: this.material }]), radius = lods[0][0].geo.boundingSphere!.radius
     return { lods, radius, tinted: true, yields: LOOKS[look].tall > 2, detail: 1.1, far: 60 + radius * 70 }

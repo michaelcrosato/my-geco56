@@ -6,12 +6,14 @@ import { Entity } from '../core/entity'
 import { check, fail, guard, pickNamed, suggest } from '../core/errors'
 import { toVec, wrapAngle, type Place, type Tint } from '../core/math'
 import type { Player } from '../input/input'
+import { lent, rests } from '../input/rests'
 import type { Lamp } from '../render/renderer'
 import { Sculpture } from '../render/sculpt'
 import { say, t } from '../ui/lines'
 import type { Prop } from '../world/props'
 import type { Bag } from './bag'
 import { bagOf, learn, type BagNote } from './bag/of'
+import { Frame } from './frame'
 import { keepsOf } from './keep'
 import { Ghost } from './placing/ghost'
 import { READY_NAMES, readyModel, readyOf, type ReadyThing } from './placing/ready'
@@ -75,7 +77,7 @@ export class Placing {
   /** All that was set down. */ readonly things: PlacedThing[] = []
   private readonly kinds = new Map<string, Kind>(); private readonly hands = new Map<Player, Hand>(); private readonly steps: Step[] = []; private readonly site: Site
   constructor(readonly g: Game, readonly o: PlacingOptions) {
-    const { things } = this, kind = (x: PlacedThing) => this.kinds.get(x.kind)!; this.site = { g, things, kind, reach: o.reach ?? 3.2, area: o.area, count: (k) => this.count(k) }
+    Frame.ahead(g); const { things } = this, kind = (x: PlacedThing) => this.kinds.get(x.kind)!; this.site = { g, things, kind, reach: o.reach ?? 3.2, area: o.area, count: (k) => this.count(k) }
     const said: [string, PlaceKindOptions][] = !o.kinds ? READY_NAMES.map((n) => [n, {}]) : Array.isArray(o.kinds) ? o.kinds.map((n) => [n, {}]) : Object.entries(o.kinds).map(([k, v]) => [k, v === true ? {} : v]); for (const [id, k] of said) this.kinds.set(id, this.read(id, k))
     learn(g, Object.fromEntries([...this.kinds.values()].map((k) => [k.id, { label: k.label, text: k.text, price: k.cost, ...(k.icon ? { icon: k.icon } : {}), model: () => this.look(k) }])))
     g.on('controls', () => { for (const h of this.hands.values()) h.told = undefined /* new buttons do not know yet what they are for */ })
@@ -178,8 +180,8 @@ export class Placing {
   /** What his buttons do now, on the display and under his thumb. */
   private says(p: Player, h: Hand, press: string, eats: boolean) {
     const { g } = this, { inputs: I } = g, { arranges } = h, set = !!h.kind, busy = set || arranges, near = !busy && !eats && !!this.before(p.entity!, p.entity!.yaw), back = busy && this.steps.some((s) => s.who === p), thumb = I.devices.kind(p) === 'touch', other = !!p.data.$use, bag = this.fromBag
-    const key = [set, arranges, near, eats, back, thumb, other].map(Number).join(''); if (key === h.told) return; const spoke = h.told?.[0] === '1' || h.told?.[1] === '1'; h.told = key; p.data.$places = busy || near
-    p.data.$rests = busy ? ['roll', 'crouch', 'next', 'prev', ...(set ? [] : ['rotate']), ...(back ? [] : ['undo']), ...(bag && set ? ['cancel'] : [])] : ['rotate', 'undo', 'cancel', ...(near || eats ? [] : [press])]
+    const key = [set, arranges, near, eats, back, thumb, other].map(Number).join(''); if (key === h.told) return; const spoke = h.told?.[0] === '1' || h.told?.[1] === '1'; h.told = key; if (busy || near) lent.add(p); else lent.delete(p)
+    rests.set(p, busy ? ['roll', 'crouch', 'next', 'prev', ...(set ? [] : ['rotate']), ...(back ? [] : ['undo']), ...(bag && set ? ['cancel'] : [])] : ['rotate', 'undo', 'cancel', ...(near || eats ? [] : [press])])
     if (busy || near) I.button(press, { show: true, label: set ? t`Set down` /* a button, max 14 */ : arranges ? t`Done` /* a button, max 14 */ : t`Move` /* a button: take up furniture and set it down elsewhere, max 14 */, icon: busy ? 'check' : 'hand', glow: set }); if (set && I.index.has('rotate')) I.button('rotate', { label: t`Turn` /* a button: turns furniture round, max 14 */ })
     if (busy && !other) g.emit('usable', p, { entity: p.entity, label: !set ? t`Done` : thumb || !I.index.has('rotate') ? t`Set down` : `${t`Set down`}  [rotate] ${t`Turn`}`, action: press }); else if (spoke && !other) g.emit('usable', p, null)
   }
@@ -209,7 +211,7 @@ export class Placing {
   /** @internal */ frame(dt: number) {
     for (const [p, h] of this.hands) { if (!p.local || p.bot) continue; const rests = !!h.spot?.why && at4(h.spot.pos) === h.last /* until he moves on from where he has just set one down */; (h.ghost ??= new Ghost(this.g, (k) => this.look(k, false))).shows(dt, h.kind ?? (h.over && this.kinds.get(h.over.kind)), rests ? undefined : h.kind && h.spot, h.over) }
   }
-  /** @internal */ end() { for (const h of this.hands.values()) h.ghost?.end() }
+  /** @internal */ end() { for (const [p, h] of this.hands) { h.ghost?.end(); rests.delete(p); lent.delete(p) } }
 }
 /** A lamp that is ready shows its flame, or its cold glass. */
 function lit(o: Object3D, on: boolean) { const cold = o.getObjectByName('unlit'), lamp = o.getObjectByName('lamp'); if (!cold || !lamp) return; lamp.visible = on; cold.visible = !on }

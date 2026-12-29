@@ -178,7 +178,7 @@ export class Days {
   ready() { const { g } = this; this.playing = this.o.music !== false && !g.music?.now && !g.demo; if (this.playing) this.tune(); const S = g.ui?.shell as unknown as Shell | undefined; if (S) S.keeps = this.own; if (!this.homes.size) for (const p of g.players) if (p.entity) this.homes.set(p, { at: p.entity.pos.clone(), yaw: p.entity.yaw }); if (!g.demo && this.waiting().length && !this.o.letterbox) g.after(1, () => void this.reads(g.players[0]?.entity)) }
   /** @internal */ tick() {
     const { g } = this; if (this.asleep || g.over || g.filming) return; if (!this.stands) { const h = STEP * this.rate; this.hour += h; this.owed += h }
-    if (g.clock.tick % 15 === 0 && this.owed) { hoursOf(g).pass(this.owed); this.owed = 0; this.sky(8) } if (this.o.weather !== false) g.sky?.set({ time: this.hour % 24 })
+    if (g.clock.tick % 15 === 0 && this.owed) { hoursOf(g).pass(this.owed); this.owed = 0; this.sky(8) } if (this.o.weather !== false && g.clock.tick % 6 === 0) g.sky?.set({ time: this.hour % 24 }) // the sun, ten times a second
     const h = Math.floor(this.hour); if (h !== Math.floor(this.lastHour)) g.emit('hour', h % 24, this); this.lastHour = this.hour; if (!this.dusk && this.hour >= 20) { this.dusk = true; g.emit('dusk', this.day, this) }
     if (!this.late && this.hour > this.to - 1) { this.late = true; if (!g.demo) g.hud?.toast(t`It is late. Time for bed.`, { icon: 'moon', kind: 'warn' }) } if (this.hour >= this.to) { if (g.demo) { this.hour = this.lastHour = this.from; return } void this.sleep(); return }
     if (this.own && g.time - this.saved > 10) this.saves()
