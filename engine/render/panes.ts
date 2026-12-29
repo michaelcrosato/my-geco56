@@ -148,7 +148,7 @@ export class Panes {
   /** Somebody sees a pane: their eye, the glimpse in which that is, and the pixels of the whole lens. */
   private enter(p: Pane, e: Eye, of: Glimpse | undefined, w: number, h: number, fresh = false) {
     if (!p.on) return; const r = this.part(p, e); if (!r) return; if (of) { const { offsetX: x, offsetY: y, width: a, height: b } = e.three.view!; r.set(Math.max(r.x, x / w), Math.max(r.y, y / h), Math.min(r.z, (x + a) / w), Math.min(r.w, (y + b) / h)) }
-    const share = (r.z - r.x) * (r.w - r.y); if (r.z <= r.x || (r.w - r.y) * h < (of ? 100 : 6)) return; /* a small one in the picture of another costs as much as a large one: there an older picture does */ const s = this.glimpse(p, e, of); s.need.copy(r); if (!of && !this.unhidden(s, e, fresh)) return
+    const share = (r.z - r.x) * (r.w - r.y); if (r.z <= r.x || (r.w - r.y) * h < (of ? 40 : 6)) return; const s = this.glimpse(p, e, of); s.need.copy(r); if (!of && !this.unhidden(s, e, fresh)) return
     const k = of ? 0.75 : (FINE[this.name] ?? 1) * p.fine; s.share = share; s.eye.coarse = e.coarse / k; this.lens(s, e.three, w * k, h * k); this.on.push(s)
   }
   /** The same lens as that of a camera, in a picture of so many pixels. */
@@ -170,8 +170,8 @@ export class Panes {
       const c = CLIP.set(l.x, l.y, 0, 1).applyMatrix4(p.frame).applyMatrix4(s.look); if (Math.abs(c.x) > c.w * 1.002 || Math.abs(c.y) > c.w * 1.002) return false
     } return true
   }
-  /** Seconds between two pictures of it, by how much of the display it covers. */
-  private pace(s: Glimpse) { return s.pane.every || (s.share > 0.06 ? 0 : s.share > 0.01 ? 1 / 32 : 1 / 16) * (s.of ? 2 : 1) }
+  /** Seconds between two pictures of it, by how much of the display it covers. A small one in the picture of another costs as much as a large one, and nobody looks at it for long. */
+  private pace(s: Glimpse) { return s.pane.every || (s.of ? s.share > 0.02 ? 1 / 16 : 1 / 4 : s.share > 0.06 ? 0 : s.share > 0.01 ? 1 / 32 : 1 / 16) }
   /** Has those painted whose turn it is, before the pictures of those who play. all: everything, however long it takes, for a tool that wants one picture. */
   paint(dt: number, all: boolean) {
     this.painted = 0; if (!this.all.length) return; this.time += dt; const { on, time } = this, left = on.filter((s) => s.at < 0 || s.pane.now || all && s.pane.every < Infinity || time - s.at >= this.pace(s) - 1e-3 || !s.of && s.by && !this.covers(s, s.by)); if (!left.length) return

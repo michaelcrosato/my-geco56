@@ -107,16 +107,16 @@ function rim(g: Game, w: number, h: number, round: boolean, look: 'ring' | 'fram
 
 /** Somebody seen a second time, where he comes out: the same shapes in the same clothes, moved by the same bones, drawn elsewhere. */
 class Twin {
-  readonly root = new Group(); private readonly pairs: [from: Mesh, to: Mesh][] = []; seen = 0
+  readonly root = new Group(); private readonly pairs: [from: Mesh, to: Mesh][] = []; seen = 0; /** What it is copied from: the thing itself, or, of one that is drawn together with others of its kind, one made for this. */ private readonly own: Object3D
   constructor(readonly e: Entity) {
-    this.root.name = 'twin'; e._ob.traverse((o) => {
+    this.own = (e as { _alone?(): Object3D | undefined })._alone?.() ?? e._ob; if (this.own !== e._ob) this.own.matrixAutoUpdate = false; this.root.name = 'twin'; this.own.traverse((o) => {
       const m = o as Mesh; if (!m.isMesh || m.name === 'pane' || (m as { isBatchedMesh?: boolean }).isBatchedMesh || (m as { isInstancedMesh?: boolean }).isInstancedMesh) return; const s = m as SkinnedMesh; let q: Mesh
       if (s.isSkinnedMesh) { const k = new SkinnedMesh(m.geometry, m.material); k.bindMode = 'detached'; k.bind(s.skeleton, s.bindMatrix); k.bindMatrixInverse.identity(); q = k } else q = new Mesh(m.geometry, m.material)
       q.matrixAutoUpdate = q.matrixWorldAutoUpdate = false; q.frustumCulled = false; q.castShadow = m.castShadow; q.receiveShadow = m.receiveShadow; q.layers.mask = m.layers.mask; q.renderOrder = m.renderOrder; q.userData.noCollide = true; this.root.add(q); this.pairs.push([m, q])
     })
   }
   /** Where he comes out now. */
-  follow(way: Matrix4) { const { _ob: top } = this.e; for (const [m, q] of this.pairs) { let on = true; for (let o: Object3D | null = m; o; o = o === top ? null : o.parent) on &&= o.visible; q.visible = on; (q as { paint?: unknown }).paint = (m as { paint?: unknown }).paint; m.updateWorldMatrix(true, false); if ((m as SkinnedMesh).isSkinnedMesh) q.matrixWorld.copy(way); else q.matrixWorld.multiplyMatrices(way, m.matrixWorld) } }
+  follow(way: Matrix4) { const { own: top, e: { _ob: ob } } = this; if (top !== ob) { ob.updateWorldMatrix(true, false); top.matrix.copy(ob.matrixWorld); top.matrixWorldNeedsUpdate = true } for (const [m, q] of this.pairs) { let on = true; for (let o: Object3D | null = m; o; o = o === top ? null : o.parent) on &&= o.visible; q.visible = on; (q as { paint?: unknown }).paint = (m as { paint?: unknown }).paint; m.updateWorldMatrix(true, false); if ((m as SkinnedMesh).isSkinnedMesh) q.matrixWorld.copy(way); else q.matrixWorld.multiplyMatrices(way, m.matrixWorld) } }
 }
 /** What is known of a camera: where it was in the last picture, the opening through which it looks at its hero, and how far it keeps from its place for that. */
 interface Looker { p: Vector3; gate?: Gate; off: Vector3; seen: boolean }
@@ -171,7 +171,7 @@ class Straddle {
       for (const l of g.render.lamps) if (l.enabled && !l.hole && !l.pane) if (l.cone <= 0) add(l, l.on ? l._w : l.pos, l.color, l.power, l.range); else {
         const d = from.before(l._w), into = -l._d.dot(from.front); if (d < 0.05 || into < 0.1) continue; const t = d / into, at = _a.copy(l._w).addScaledVector(l._d, t), wide = Math.min(t * Math.tan(Math.min(1.2, l.cone / 2)), from.half[0], from.half[1]), a = from.across(at), b = from.above(at), u = clamp(a, wide - from.half[0], from.half[0] - wide), v = clamp(b, wide - from.half[1], from.half[1] - wide); if (Math.hypot(a - u, b - v) < wide) add(l, l._w, l.color, l.power * 4.3, l.range, [u, v, wide])
       }
-      const day = this.day(from, x); if (day > 0.05) near.push({ of: p, at: from.at.clone().addScaledVector(from.front, 1.6).addScaledVector(from.up, 0.8), color: _day.copy(g.render.sun.color).lerp(g.render.hemi.color, 0.5), power: day * 2, range: 10 })
+      const day = this.day(from, x); if (day > 0.05) near.push({ of: p, at: from.at.clone().addScaledVector(from.front, 1.6).addScaledVector(from.up, 0.8), color: _day.copy(g.render.sun.color).lerp(g.render.hemi.color, 0.5), power: day * 6, range: 12 })
       for (const L of ((g as any)._levels?.() ?? []) as { lamps: { on: boolean; power: number; pos: Vector3; range: number; color: Shining['color']; live?: number }[] }[]) for (const l of L.lamps) if (l.on && l.pos.distanceToSquared(from.at) < 81) add(l, l.pos, l.color, l.power * (l.live ?? 1), l.range)
       const worth = (s: Shining) => (s.spot ? 9 : 1) * s.power / (1 + s.at.distanceToSquared(from.at)); near.sort((a, b) => worth(b) - worth(a))
       for (const { of, at, color, power, range, spot } of near.slice(0, 3)) {

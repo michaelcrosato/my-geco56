@@ -24,7 +24,7 @@ export class SideMirrors {
     if (!seen) { for (const x of on.splice(0)) x.remove(); return } if (on.length || this.bare) return
     for (const q of glassOf(M!.shape, eye!)) {
       const f = cut(q), at = new Vector3().setFromMatrixPosition(f.place), side = Math.sign(at.x), pane = new Pane(g, 'screen', f.shape, f.place, f.w, f.h), { skeleton: k, geometry: G } = M!.solid, bone = M!.shape.solid[0].attributes.skinIndex.getX(G.index ? M!.shape.solid[0].index!.getX(q.tris[0] * 3) : q.tris[0] * 3)
-      pane.mesh.matrixAutoUpdate = false; pane.mesh.matrix.copy(k.boneInverses[bone]); k.bones[bone].add(pane.mesh); g.render.panes.add(pane)
+      pane.mesh.matrixAutoUpdate = false; pane.mesh.matrix.copy(k.boneInverses[bone]); pane.mesh.matrixWorldNeedsUpdate = true; k.bones[bone].add(pane.mesh); g.render.panes.add(pane)
       on.push(watch(g, pane, { from: v, off: [-at.x, at.y, at.z - 0.09], yaw: Math.PI - side * OUT, pitch: -DOWN, fov: 2 * Math.atan(Math.tan(WIDE) * f.h / f.w) * 180 / Math.PI, every: 1 / 30, flip: true }, LINES))
     } this.bare = !on.length
   }

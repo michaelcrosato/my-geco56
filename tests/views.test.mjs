@@ -3,6 +3,7 @@ import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { play } from './harness.mjs'
+import { strict } from './strict.mjs'
 
 const TWO = `controls: ['jump'], players: { min: 2, max: 2, split: true }`, SHADERS = `import { GLOBALS } from 'geco/gpu/globals'; import { LV } from 'geco/world/level/wgsl'; Object.assign(globalThis, { GLOBALS, LV })`
 /** What the shaders are told for each picture of one frame: ask(g) runs in the page just before each. */
@@ -111,4 +112,14 @@ test('whatever decides what is drawn asks who looks, and never the cameras of th
   const fine = { 'char/veil.ts': 'the own hero behind a wall', 'char/outline.ts': 'heroes stand out for the camera from above that follows them', 'fx/effects.ts': 'shakes cameras', 'world/sky.ts': 'how far their lenses reach', 'world/world.ts': 'the same, and the first view of a land from above', 'world/board.ts': 'puts the camera of a board where all of it is seen' }, dir = new URL('../engine/', import.meta.url), found = []
   for (const part of ['char', 'fx', 'gpu', 'world', 'kit/traffic', 'kit/town', 'kit/garage']) for (const f of fs.readdirSync(new URL(part, dir), { recursive: true })) if (f.endsWith('.ts') && /render[?!]?\.rigs\b|\brigs\b[^=]*\} = (this\.)?g\.render/.test(fs.readFileSync(new URL(`${part}/${f}`, dir), 'utf8').replace(/^\s*\/\/.*$/gm, ''))) found.push(`${part}/${f}`)
   assert.deepEqual(found.filter((f) => !(f in fine) && f !== 'kit/garage/juice.ts' /* what one player hears and feels at the wheel */), [], 'ask g.render.eyes.list (all that look), .own (one for each player) or .far(place)')
+})
+test('the renderer by itself takes a glimpse as a strict card wants it: before the glass, of any size, and once more after the card was lost', async () => {
+  const s = await strict(), { THREE, P, gpu, scene, mesh } = s, eye = new THREE.PerspectiveCamera(60, 2, 0.05, 100), glass = new THREE.Plane(new THREE.Vector3(0, 0, 1), 2); mesh(); mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 })); eye.position.set(0, 1, -6); eye.lookAt(0, 0, 0); eye.updateMatrixWorld()
+  const take = () => { for (const [w, h] of [[128, 64], [64, 64], [192, 256]]) { eye.setViewOffset(400, 300, 20, 10, w, h); const sheet = gpu.pictures.sheet('glimpse', w, h, 'rgba16float'); P.now += 1 / 60; P.glimpse(scene, eye, sheet, glass); sheet.dispose() } s.draw(2) }
+  take(); assert.deepEqual(await s.said(), []); await s.lose(); await s.said(); take(); assert.deepEqual(await s.said(), [])
+})
+test('whoever and whatever stands in an opening is there on both sides of it', async () => {
+  const s = await play(`g.plane({ size: 80 }); for (const x of [0, 14]) g.box({ size: [10, 6, 0.5], pos: [x, 3, 6.25] }); g.portal({ at: [0, 5.98], yaw: Math.PI }, { at: [14, 5.98], yaw: Math.PI }, { size: [3.6, 3] }); g.box({ size: [0.8, 0.8, 0.8], pos: [-1, 0.4, 5.9], body: 'dynamic' }); g.character('monk', { pos: [1.2, 0, 5.8] }); g.creature('dog', { pos: [0.2, 0, 5.9] }); g.camera.look([7, 3, -4], [7, 1, 6], 80)`, { config: `controls: ['jump']`, blind: true }); await s.run(0.1)
+  const seen = await s.eval((g) => { __geco.draw(); const out = []; g.scene.traverse((o) => { if (o.name === 'twin') out.push(o.children[0].isSkinnedMesh ? 'monk' : o.children[0].matrixWorld.elements.slice(12, 15).map((v) => +v.toFixed(1)).join()) }); return [...out.sort(), g.scene.children.find((o) => o.name === 'through').used] })
+  assert.deepEqual(seen, ['15,0.4,6.1', 'monk', 1 /* the dog, drawn with its kind */]); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
 })

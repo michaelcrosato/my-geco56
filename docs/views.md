@@ -49,7 +49,7 @@ const photo = g.view({ on: frame, look: 'clean', every: Infinity }); photo.camer
 ## Portals
 `const [a, b] = g.portal({ at: [0, 5], yaw: Math.PI }, { at: [40, -3] })`: people, creatures, cars, balls, bullets, light and sound go through; the camera follows without a cut; whoever stands in one is seen on both sides; `goTo` and foes know the way.
 - `pitch: -Math.PI / 2` lies in the floor, `Math.PI / 2` hangs under the ceiling. The speed of a fall is kept: out of a wall it throws one far.
-- `a.put(g.ray(hero.eyes, hero.aim))` puts an end on whatever that hits; false where there is no room. `a.open = false` shuts both.
+- `a.put(g.ray(hero.eyes, hero.aim, { ignore: hero }))` puts an end on whatever that hits; false where there is no room. `a.open = false` shuts both.
 - `size` 1.4 by 2.3, a car wants `[4, 3]`; `look: 'ring' | 'frame' | 'none'`; `color: ['blue', 'orange']`; `walk: false` is a window to elsewhere.
 - `e.on('portal', (from) => …)`; `g.ray(p, dir, { through: true })` goes through.
 - **Endless corridor**: one at each end, facing each other, `look: 'none'`, as wide and high as the corridor.

@@ -89,7 +89,7 @@ export class Render {
   width = 1; height = 1
   /** What the quarter of the display shows that nobody has when three share it: 'all' everybody in one view, 'map', 'score' how they stand, 'title' the name of the game, or a camera of your own: new CameraRig(g). Default 'all', on weak devices the map. */
   fourth?: FourthPart
-  /** @internal Everybody who has a part of the display in this picture, and which: those who play, then that quarter. */ lookers: Eye[] = []; private parts: Part[] = []; private crowd?: { eye: Eye; who: Entity[]; turn: number }
+  /** @internal Everybody who has a part of the display in this picture, and which: those who play, then that quarter. */ lookers: Eye[] = []; private parts: Part[] = []; /** The size of the display they are parts of. */ private wide = 0; private tall = 0; private crowd?: { eye: Eye; who: Entity[]; turn: number }
   /** The eye in that quarter, if it shows a view. */
   private spare(): Eye | undefined {
     const { g } = this; if (this.rigs.length !== 3 || this.whole || g.demo) return; const kind = fourthOf(g); if (kind !== 'all' && kind !== 'camera') return; const rig = kind === 'camera' ? this.fourth as CameraRig : this.crowd?.eye.led ?? new CameraRig(g), C = this.crowd?.eye.led === rig ? this.crowd : this.crowd = { eye: Object.assign(new Eye(rig.three), { led: rig }), who: [], turn: -1 }
@@ -220,7 +220,7 @@ export class Render {
   /** @internal Says who looks at the scene in this picture: as a frame begins, for whoever decides then what is drawn, and once more when the cameras have moved. */
   gather(fresh = false) {
     const { eyes } = this, rigs = this.whole ? this.rigs.slice(0, 1) : this.rigs, R = this.whole ? [[0, 0, this.width, this.height]] : this.rects(), all = rigs.map((r) => eyes.of(r)), four = this.spare(); if (four) { R.push([this.width / 2, 0, this.width / 2, this.height / 2]); all.push(four) }
-    all.forEach((e, i) => { const { three } = e, [, , w, h] = R[i]; three.aspect = w / h; three.updateProjectionMatrix(); e.high = h; if (this.panes.all.length) e.look() }); this.lookers = all; this.parts = R as Part[]; const more = this.panes.look(all, R, fresh); return eyes.set(rigs, four ? [four, ...more] : more)
+    all.forEach((e, i) => { const { three } = e, [, , w, h] = R[i]; three.aspect = w / h; three.updateProjectionMatrix(); e.high = h; if (this.panes.all.length) e.look() }); this.lookers = all; this.parts = R as Part[]; this.wide = this.width; this.tall = this.height; const more = this.panes.look(all, R, fresh); return eyes.set(rigs, four ? [four, ...more] : more)
   }
   private one = false
   /** @internal For a while all of the display shows what the first camera sees, without lines between views: a replay for everybody. */
@@ -316,7 +316,7 @@ export class Render {
     const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
     if (this.gpu.turns.NEAR || this.gpu.turns.SHINE) pipeline.moved.look(this.g.entities)
     const seen = this.whole ? this.rigs.slice(0, 1) : this.rigs, single = this.quality.name === 'low' && seen.every((r) => /top|iso|side|chase|group/.test(r.mode)); if (single !== this.sun.single) { this.sun.single = single; this.fitSun() } // all views draw their shadows into the same maps
-    pipeline.lazy = !this.g.tool.hold && seen.length === 1; this.cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }; { const { own } = this.eyes; if (own.length !== seen.length || own.some((e, i) => e.rig !== seen[i])) this.gather() /* the display was divided since the frame began */ } this.panes.paint(dt, now); this.parts.forEach(([x, y, w, h], i) => {
+    pipeline.lazy = !this.g.tool.hold && seen.length === 1; this.cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }; { const { own } = this.eyes; if (own.length !== seen.length || this.wide !== this.width || this.tall !== this.height || own.some((e, i) => e.rig !== seen[i])) this.gather() /* the display was divided, or has another size, since the frame began */ } this.panes.paint(dt, now); this.parts.forEach(([x, y, w, h], i) => {
       const eye = this.lookers[i], rig = eye.rig ?? eye.led!, cam = rig.three; fog.w = start; this.g.emit('view', eye.rig ?? eye, eye); this.panes.viewed(eye) // show or hide what only one player may see, and give each the light and air of where they are
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       cam.updateProjectionMatrix(); cam.updateMatrixWorld(); if (Number.isNaN(cam.matrixWorld.determinant() + cam.position.x + cam.position.y + cam.position.z)) warn('The camera is nowhere: one of its numbers is NaN, so there is no picture.', 'Look for 0 / 0 or a missing number in what it was given last, or in the place of what it follows (g.camera.target.pos).'); GLOBALS.gGap.value.copy(rig.gap); GLOBALS.gHole.value.copy(rig.hole)
