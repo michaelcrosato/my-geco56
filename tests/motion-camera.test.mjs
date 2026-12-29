@@ -175,9 +175,9 @@ test('in narrow places it stays with him: over the top out of a corner, round on
 })
 
 test('no wall fills the picture while he goes in and out by doors that are capped with stone, and over an edge it goes along in one calm move', async () => {
-  const { s } = await yard('door'), { g } = s, h = g.player.entity, rig = g.player.camera, V = h.pos.constructor, UP = new V(0, 1, 0), P = g.physics
+  const { s } = await yard('door'), { g } = s, h = g.player.entity, rig = g.player.camera, V = h.pos.constructor, UP = new V(0, 1, 0), P = g.physics, past = [h, ...[...g.entities].filter((e) => e._soft)] /* the roof over the lane has thinned out by the time the eye comes through it */
   /** Share of the picture in which something solid stands before the lens, near enough to touch. */
-  const walled = () => { const cam = rig.three; cam.updateMatrixWorld(); let n = 0; for (const x of [-0.8, 0, 0.8]) for (const y of [-0.8, 0, 0.8]) if (P.ray(cam.position, new V(x, y, 0.5).unproject(cam).sub(cam.position), { max: 0.6, ignore: h })) n++; return n / 9 }
+  const walled = () => { const cam = rig.three; cam.updateMatrixWorld(); let n = 0; for (const x of [-0.8, 0, 0.8]) for (const y of [-0.8, 0, 0.8]) if (P.ray(cam.position, new V(x, y, 0.5).unproject(cam).sub(cam.position), { max: 0.6, ignore: past })) n++; return n / 9 }
   const go = async (steps, way, push, hold = [], each) => { for (let i = 0; i < steps; i++) { g.player.input.set({ dir: { x: Math.sin(way) * push, z: Math.cos(way) * push }, hold, press: i ? [] : hold.filter((k) => k === 'interact') }); await s.tick(1); s.frame(); if (each?.() === false) return } }, begin = async (pos, yaw) => { g.state.yard.begin({ id: '', pos, yaw }); await go(20, 0, 0) }
   const at = (id) => g.state.yard.stations.find((x) => x.id === id), { pos: [x, , z], yaw } = g.state.yard.start('door'), out = at('burst')
   for (const [what, from, way, push, seconds, use] of [['at a sprint', [x, 0, z], yaw, 1, 1.9, ['sprint']], ['at a run', [x, 0, z], yaw, 1, 2.6, []], ['at a walk', [x, 0, z], yaw, 0.5, 4, []], ['out of the house', [out.at[0], 0, out.at[1] - 4.5], 0, 1, 1.8, []]]) {

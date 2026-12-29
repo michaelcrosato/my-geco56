@@ -22,8 +22,8 @@ export const house: Station[] = [
   station({ id: 'door', at: [41, -25], face: BACK, from: [0, 9.3], sign: 'Four doors', post: [-1.7, 8.4], say: 'Do not slow down for any of them.', moves: ['door'], show: 'sprint 2.4, stop 0.5',
     build(y) {
       wall(y, [-2.2, -9], [-2.2, 9]); wall(y, [2.2, -9], [2.2, 9]); timber(y.turned([-2.33, 0, 7], -LEFT), 4, '\\/'); const doors = [[6, 'wood', 1.2], [2, 'manor', 2.2], [-2, 'wood', 1.2], [-6, 'manor', 2.2]] as const
-      for (const [z, look, w] of doors) { wall(y, [-2.2, z], [2.2, z], [[0, w]]); y.g.door({ at: y.to(0, 0, z), look, size: [w, 2.2] }) }
-      y.g.camera.hint({ at: y.to(0, 1, 0), size: [5, 4, 20], pitch: 0.42, distance: 5.4 }); lid(y, 4.4, 18, () => roof(y, [4.7, 18], 1.7, { over: 0.4 })) // over the walls, so that one sees the next door
+      for (const [z, look, w] of doors) { for (const s of [-1, 1]) wall(y, [s * 2.2, z], [s * w / 2, z], [], 2.2); y.g.door({ at: y.to(0, 0, z), look, size: [w, 2.2] }) }
+      y.g.camera.hint({ at: y.to(0, 1, 0), size: [5, 4, 20], pitch: 0.42, distance: 5.4 }); lid(y, 4.4, 18, () => { roof(y, [4.7, 18], 1.7, { over: 0.4 }); for (const [z] of doors) y.block('plaster', [0, 2.45, z], [4.4, 0.5, 0.26]) }) // over the walls, so that one sees the next door; what is above the doors goes with the roof
     } }),
 
   // The front of the house: three doors that wait, and behind them one room.
