@@ -12,7 +12,7 @@ const house = g.level(`
 const { entrance } = house                                       // outside, before its main door; its yaw looks at the door
 g.character('ranger_f', { pos: entrance, rot: entrance.yaw, control: true })
 ```
-**Every style has a face**: house (boards, plaster or brick), barn, tavern (timber, thatch), manor, castle, dungeon, crypt (a chapel), temple (columns all round), asylum, hospital, office, school, lab, warehouse, plant (saw roof, tall chimney), outpost, scifi, station, spaceship, toy. Caves, mines and sewers lie under a hill, a bunker behind earth. `seed` gives each its own: a dozen houses beside each other are a dozen different ones. `wear` ages them.
+**Every style has a face**: house (boards, plaster or brick), barn, tavern (timber, thatch), manor, castle, dungeon, crypt (a chapel), temple (columns all round), asylum, hospital, office, school, lab, warehouse, plant (saw roof, tall chimney), outpost, scifi, station, spaceship, toy. Caves, mines, sewers, metros and wine cellars lie under a hill, a bunker behind earth. `seed` gives each its own: a dozen houses beside each other are a dozen different ones. `wear` ages them.
 
 | `outside` | |
 |---|---|

@@ -3,7 +3,7 @@ import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
 import { angleTo, clamp, damp, fxRng, noise2, toVec, wrapAngle, type Place } from '../core/math'
-import { Behind } from './behind'
+import { Behind, overLand } from './behind'
 
 export type CameraMode = 'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 'orbit' | 'group' | 'rail' | 'fixed' | 'free'
 export interface CameraOptions {
@@ -339,8 +339,7 @@ export class CameraRig {
     cam.position.copy(this.seat).addScaledVector(dir, dist)
     // Too close to a wall behind it: look past the character instead of into its head.
     const body = (T as any)?.model; if (body && this.mode !== 'group') body.visible = dist > ((T as any).radius ?? 0.4) + 0.42
-    const floor = this.g.terrainHeight?.(cam.position.x, cam.position.z); if (floor !== undefined && cam.position.y < floor + 0.35) cam.position.y = floor + 0.35
-    cam.lookAt(this.seat); if (this.kickP) cam.rotateX(this.kickP)
+    overLand(this.g, cam.position, this.seat); cam.lookAt(this.seat); if (this.kickP) cam.rotateX(this.kickP)
     this.focus = dist; this.finish(dt, fov); this.fresh = false
   }
   // What several fight on: a platform, a ring, a deck.
@@ -408,7 +407,7 @@ export class CameraRig {
     const at = _c.copy(T._ob.position), h = at.dot(this.cu); this.rise = fresh || Math.abs(h - this.rise) > 6 ? h : clamp(this.rise + (h - this.rise) * k(air ? 9 : 13), h - 0.7, h + 0.55); at.addScaledVector(this.cu, this.rise - h + (o.height ?? D.height))
     const pitch = (o.pitch ?? D.pitch) * (1 - this.wide * 0.16) + (air ? 0.05 : 0), dir = this.aim.copy(this.cf).multiplyScalar(back ? 1 : -1).multiplyScalar(Math.cos(pitch)).addScaledVector(this.cu, Math.sin(pitch)); let dist = this.distance * (1 + this.wide * 0.16 + this.stretch * 0.2)
     if (o.collide ?? D.collide) { const want = Math.max(0.35, this.g.physics.room(at, dir, 0.25, dist, T) / dist); this.dolly = want < this.dolly ? damp(this.dolly, want, 24, dt) : damp(this.dolly, want, 4, dt); dist *= this.dolly }
-    cam.position.copy(at).addScaledVector(dir, dist); const floor = this.cu.y > 0.5 ? this.g.terrainHeight?.(cam.position.x, cam.position.z) : undefined; if (floor !== undefined && cam.position.y < floor + 0.5) cam.position.y = floor + 0.5
+    cam.position.copy(at).addScaledVector(dir, dist); if (this.cu.y > 0.5) overLand(this.g, cam.position, at, 0.5)
     this.lean += (clamp((T.steer ?? 0) * (T.kind === 'bike' || T.kind === 'hover' ? 0.075 : 0.03) * clamp(speed / 14), -0.1, 0.1) - this.lean) * k(4)
     cam.up.copy(this.cu); cam.lookAt(this.seat.copy(at).addScaledVector(this.cf, back ? -1.5 : 1.5)); cam.up.copy(UP); cam.rotateZ(-this.lean)
     if (this.kickP) cam.rotateX(this.kickP); this.yaw = Math.atan2(this.cf.x, this.cf.z) + (back ? Math.PI : 0); this.pitch = pitch; this.focus = dist; this.aim.copy(at); this.finish(dt, fov + this.wide * 13 + this.stretch * 11); this.fresh = false

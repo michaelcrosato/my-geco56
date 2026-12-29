@@ -10,12 +10,12 @@ const hold = (s, on) => s.eval((g, on) => { g.player.input.set({ hold: on ? ['in
 /** Every kind of kit in a few small scenes, each with something under way when it is left. */
 const KITS = `import { game, THREE } from 'geco'
 const ROAD = [[14, -4], [6, -4], [4, 0], [6, 4], [-2, 4], [-4, 0], [-8, 0], [-14, 0]] as any
-game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, cancel: true, interact: true, fire: true, jump: true, sprint: true, slam: true, dash: true, heal: true, hook: true, flask: true, bag: true, placing: true }, players: { max: 2, bots: true }, play(g) { g.plane({ size: 20 }) }, scenes: {
+game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, cancel: true, interact: true, fire: true, jump: true, sprint: true, slam: true, dash: true, heal: true, hook: true, flask: true, flare: true, bag: true, placing: true }, players: { max: 2, bots: true }, play(g) { g.plane({ size: 20 }) }, scenes: {
   ward(g: any) {
-    const l = g.level('#########\\n#...#...#\\n#...+...#\\n#...#...#\\n#########', { style: 'asylum' }), hero = g.character('real_nurse_f', { pos: l.at(2, 2), control: true, camera: 'first', hp: 100 }); hero.torch({ battery: 60 }); hero.arm('pistol'); hero.arm('shotgun')
+    const l = g.level('#########\\n#A..#a..#\\n#...+...#\\n#...#...#\\n#########', { style: 'asylum', rooms: { A: 'records', a: { twin: 'A', wear: 1 } } }), all = g.supply('flare', { count: 2 }), hero = g.character('real_nurse_f', { pos: l.at(2, 2), control: true, camera: 'first', hp: 100 }); hero.torch({ battery: 60 }); hero.arm('pistol'); hero.arm('shotgun')
     for (const [k, c, r] of [['safe', 1, 1], ['lever', 6, 1], ['valve', 7, 3], ['generator', 5, 3], ['fusebox', 7, 1]] as const) g.device(k, { at: l.at(c, r), ...(k === 'safe' ? { code: '1934' } : {}) })
     const h = g.hide({ at: l.at(1, 3) }); g.paper({ at: l.at(3, 3), title: 'A', text: 'Hello ' + g.time }); g.pickup({ shape: 'battery', pos: l.at(3, 2) }); g.pickup({ shape: 'medkit', pos: l.at(2, 3) }); g.pickup({ shape: 'coin', pos: l.at(3, 1) })
-    g.character('real_mannequin', { pos: l.at(6, 2) }).statue(); g.replay.keep(3); g.dread(0.5, 'cold'); g.after(0.3, () => { hero.hurt(20); g._usable.find((u: any) => u.e === h.entity).o.run(hero, h.entity) }); g.after(0.9, () => { void g.replay({ of: hero, seconds: 0.5 }) })
+    g.character('real_mannequin', { pos: l.at(6, 2) }).statue(); g.replay.keep(3); g.dread(0.5, 'cold'); all.drop(l.at(2, 1)); g.use([l.at(1, 2).x, 1, 0], { run() {} }); g.after(0.2, () => all.use()); g.after(1.4, () => l.cross(hero)); g.after(0.3, () => { hero.hurt(20); g._usable.find((u: any) => u.e === h.entity).o.run(hero, h.entity) }); g.after(0.9, () => { void g.replay({ of: hero, seconds: 0.5 }) })
   },
   watch(g: any) {
     g.plane({ size: 40 }); g.sky({ time: 'night' }); g.light({ pos: [0, 4, 5] }); g.character('toy_rogue_hooded', { pos: [0, 5], control: true, hp: 100 }); g.hide({ at: [6, 6], rot: 3 }); g.hud.eye()

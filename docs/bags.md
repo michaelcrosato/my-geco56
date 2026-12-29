@@ -49,6 +49,7 @@ game({
 - **Bench**: `await bag.make({ title: 'Anvil', recipes: { … } })`; a recipe may have `when: () => hot || 'The fire is out.'`
 - Events: `g.on('bag', (id, n, bag) => …)`, `'money'`, `'bought'`, `'sold'`, `'made'`.
 - Names of library models work without a table; a kit brings its own: seeds, tools, furniture.
+- A single kind with its own button, such as flares: `g.supply` (abilities).
 
 ## Furniture, fences, lamps, paths
 Fifteen things are ready: `fence gate lamp lantern path bench table stool bed chest shelf picture rug pot scarecrow`. What is lit in the bar is shown where it would stand, in red with the reason where it may not; `item` sets it down, `rotate` turns it, `undo` takes the last one back. With empty hands `item` moves what stands there. Without a bag: `home.choose()` opens a catalogue, paid from `g.state.coins`; `home.hold('lamp')` gives one.
