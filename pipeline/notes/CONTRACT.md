@@ -175,7 +175,8 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - **`bag/of.ts` is all that others know of bags**: `bagOf(g, who)`, and `learn(g, items)` for what a kit brings along, in any order: a bag that has guessed at a name takes the description later.
 - **The rules of a field are numbers alone** (`field/rules.ts`); `show.ts` and `earth.ts` read them. Work goes through `g.use` on a thing that nobody sees, one for each kind of work (`hands.ts`), so prompts, thumbs, taps and computer players know it already. As long as its `when` says no the move ends, also with the button held.
 - **A new plant** is an entry in `LOOKS` (`grow.ts`) and one in `TABLE` (`crops.ts`), with a name in `NAMES`.
-- **What a screen asks for** goes to every machine as a wish (`$bag`); a lone game stands still behind the screen, so there it is done at once.
+- **In first person** the thing out of the bag lies in `Character._shows`, which `_carry()` gives to his own hands as it does a gun.
+- **What a screen asks for** goes to every machine as a wish (`$bag`); a lone game stands still behind the screen, so there it is done at once. Behind a box of `g.say` the world goes on, but the clock of the days waits (`ui.talk.reading`).
 - **Where something may stand** (`placing/where.ts`) goes by `p.input` and shapes, never by a camera; what one sees beforehand is `ghost.ts`. Ground that says no: `spare(g, (x, z) => why)`.
 - **Seasons in the land** (`world/season.ts`): three colours in `GLOBALS`, `part('season')` in the shaders of leaves, grass, ground and hills behind the switch `SEASON`. What is green turns, as far as it is green. Snow keeps off warm earth because an unseen tent stands over it in the map of roofs alone (`tentsOf`).
 

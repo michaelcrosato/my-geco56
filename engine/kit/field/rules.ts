@@ -79,7 +79,8 @@ export class Plot {
       if (this.o.weeds && s.weeds < 1 && (s.weeds > 0 || this.rng.chance(day * 0.05))) s.weeds = Math.min(1, s.weeds + day * 0.7)
       if (!live || !k) continue
       if (w.frost && k.tender && !roofed && !this.o.warm) { s.dead = true; s.ripe = false; this.news.dead?.(s, 'frost'); continue }
-      const drinks = s.wet > DRY || k.thirst === 0, was = s.hours; s.hours += h; s.care = (s.care * was + (drinks ? h : 0)) / s.hours; if (s.ripe) continue
+      if (s.ripe) continue // it waits for whoever picks it, and needs nothing
+      const drinks = s.wet > DRY || k.thirst === 0, was = s.hours; s.hours += h; s.care = (s.care * was + (drinks ? h : 0)) / s.hours
       if (drinks) s.dry = Math.max(0, s.dry - day * 3); else if ((s.dry += day * k.thirst) >= withers) { s.dead = true; this.news.dead?.(s, 'dry'); continue } else continue
       if (!this.inSeason(s.crop!, w.season)) continue; s.age += day / k.days * (k.moon ? night ? 2.4 : 0.2 : 1) * (s.weeds > 0.5 ? 0.5 : 1)
       if (s.age > 1 - 1e-6) { s.age = 1; s.ripe = true; this.news.ripe?.(s) }

@@ -39,7 +39,7 @@ game({
       const y = ROOFS[i].y, e = chimney(g).put({ pos: [n.at[0], y, n.at[1]], rot: Math.PI, body: 'static', name: `the chimney of ${n.name}` }), wish = () => n.wants[S.gifts[i] % n.wants.length]
       g.use(e, {
         label: 'Send down', r: 1.5, needs: () => { const [crop, k, said] = wish(); return !bag.has(crop, k) && `${n.name} would like *${said}*.` }, run: (who: Entity) => {
-          const [crop, k] = wish(), worth = Math.round(bag.item(crop).price! * k * 1.6) + 10; bag.take(crop, k); bag.money += worth; S.gifts[i]++; S.fires[i] = Math.min(6, Math.max(0, S.fires[i]) + BURNS); g.fx('coins', e, { to: who }); g.sfx('fireball', { at: e, volume: 0.4 }); void g.say(n.name, n.thanks, { live: true })
+          const [crop, k] = wish(), worth = Math.round(bag.item(crop).price! * k * 1.6) + 10; bag.take(crop, k); bag.money += worth; S.gifts[i]++; S.fires[i] = Math.min(6, Math.max(0, S.fires[i]) + BURNS); g.fx('coins', e, { to: who }); g.sfx('fireball', { at: e, volume: 0.4 }); void g.say(n.name, n.thanks, { seconds: 5 })
         },
       })
       const top = vec3(n.at, y + 3), lamp = g.light({ pos: vec3(n.at, y + 3.3), color: '#ff9a4a', power: 0.8, range: 7, flicker: 0.4 }); let smoke: { stop(): void } | undefined

@@ -78,7 +78,7 @@ export class Days {
   /** Days since the beginning, from 1. */ day = 1
   /** The hour, with decimals: 13.5 is half past one. After midnight it goes on: 25 is one in the night. */ hour: number
   /** What today is like, and what tomorrow will be. */ today: DayPlan; tomorrow: DayPlan
-  /** Set true and the clock stands: for a talk, a feast, a cave. */ stands = false
+  /** Set true and the clock stands: for a feast, a cave. While somebody who plays alone reads what is said it does so by itself. */ stands = false
   /** Do they sleep just now? */ asleep = false
   readonly length: number; readonly from: number; readonly to: number; private readonly seasons: FieldSeason[]; private readonly rate: number; private sums = new Map<string, Counted>(); private post: DayLetterOptions[] = []; private readonly homes = new Map<Player, { at: Vector3; yaw: number }>(); private readonly beds: Entity[]; private readonly inBed = new Set<Player>(); private owed = 0; private late = false; private saved = -1e9; private wasSeason?: FieldSeason; private wasWeather = ''; private lastHour: number; private dusk = false; /** @internal Is it kept? */ readonly own: boolean
   constructor(readonly g: Game, readonly o: DaysOptions) {
@@ -183,7 +183,7 @@ export class Days {
   /** @internal The scene stands: is there music already, and what does everybody call his home? */
   ready() { const { g } = this; this.playing = this.o.music !== false && !g.music?.now && !g.demo; if (this.playing) this.tune(); const S = g.ui?.shell as unknown as Shell | undefined; if (S) S.keeps = this.own; if (!this.homes.size) for (const p of g.players) if (p.entity) this.homes.set(p, { at: p.entity.pos.clone(), yaw: p.entity.yaw }); if (!g.demo && this.waiting().length && !this.o.letterbox) g.after(1, () => void this.reads(g.players[0]?.entity)) }
   /** @internal */ tick() {
-    const { g } = this; if (this.asleep || g.over || g.filming) return; if (!this.stands) { const h = STEP * this.rate; this.hour += h; this.owed += h }
+    const { g } = this; if (this.asleep || g.over || g.filming) return; if (!this.stands && !g.ui?.talk.reading /* no conversation costs anybody who plays alone his afternoon */) { const h = STEP * this.rate; this.hour += h; this.owed += h }
     if (g.clock.tick % 15 === 0 && this.owed) { hoursOf(g).pass(this.owed); this.owed = 0; this.sky(8) } if (this.o.weather !== false && g.clock.tick % 6 === 0) g.sky?.set({ time: this.sunAt(this.hour) }) // the sun, ten times a second
     const h = Math.floor(this.hour); if (h !== Math.floor(this.lastHour)) g.emit('hour', h % 24, this); this.lastHour = this.hour; if (!this.dusk && this.hour > 12 && (this.sunAt(this.hour) >= 19.4 || this.hour >= 24)) { this.dusk = true; g.emit('dusk', this.day, this) }
     if (!this.late && this.hour > this.to - 1) { this.late = true; if (!g.demo) g.hud?.toast(t`It is late. Time for bed.`, { icon: 'moon', kind: 'warn' }) } if (this.hour >= this.to) { if (g.demo) { this.hour = this.lastHour = this.from; return } void this.sleep(); return }

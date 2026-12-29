@@ -5643,7 +5643,7 @@
     {
      "name": "stands",
      "sig": "stands: boolean",
-     "doc": "Set true and the clock stands: for a talk, a feast, a cave."
+     "doc": "Set true and the clock stands: for a feast, a cave. While somebody who plays alone reads what is said it does so by itself."
     },
     {
      "name": "to",

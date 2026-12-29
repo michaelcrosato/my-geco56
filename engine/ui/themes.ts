@@ -127,9 +127,8 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-btn.ui-on{border-image-source:${svg(96, 96, plaque(light(t.accent, 0.12), '#ffdf8a', '#ffd070'))};transform:scale(1.06);filter:drop-shadow(0 0 9u rgba(255,200,90,.75))}
 .ui-panel,.ui-box,.ui-card,.ui-stat,.ui-toast,.ui-seat{background:var(--g-tex);background-size:300u}
 .ui-panel,.ui-box,.ui-seat{border-radius:5u;box-shadow:0 0 0 2u #7d5320,0 0 0 6u #e9c879,0 0 0 8u #7d5320,0 16u 44u rgba(30,12,0,.55),inset 0 0 60u rgba(150,96,36,.28)}
-.ui-panel>header{justify-content:center}.ui-panel>header h2{color:var(--g-own,${dark(t.accent, 0.2)})}
-.ui-panel>header::after{content:'';position:absolute;left:26u;right:26u;top:64u;height:2u;background:linear-gradient(90deg,transparent,#b8894a 20%,#b8894a 80%,transparent)}
-.ui-short .ui-panel>header::after{top:44u}
+.ui-panel>header{justify-content:center;position:relative}.ui-panel>header h2{color:var(--g-own,${dark(t.accent, 0.2)})}
+.ui-panel>header::after{content:'';position:absolute;left:26u;right:26u;bottom:4u;height:2u;background:linear-gradient(90deg,transparent,#b8894a 20%,#b8894a 80%,transparent)}
 .ui-card{border-radius:5u;box-shadow:0 0 0 1.5u #7d5320,0 0 0 4u #e0bb69,0 0 0 5.5u #7d5320,0 8u 20u rgba(30,12,0,.4),inset 0 0 34u rgba(150,96,36,.25)}
 .ui-card.ui-on{box-shadow:0 0 0 1.5u #7d2010,0 0 0 5u #ffd873,0 0 0 7u var(--g-accent),0 14u 34u rgba(30,12,0,.5),0 0 30u rgba(255,206,110,.7)}
 .ui-card>.ui-pic:not(.ui-live){color:var(--g-own,#9a4a1c)}
@@ -174,9 +173,8 @@ export const THEMES: Record<ThemeName, Theme> = {
 .ui-btn.ui-on::after{transform:none}
 .ui-btn.ui-main{letter-spacing:.24em;min-width:300u}
 .ui-panel{border-radius:0;box-shadow:inset 0 0 0 1u #5d4f35,inset 0 0 0 5u rgba(0,0,0,.35),inset 0 0 0 6u ${fadeTo(t.accent, 0.28)},0 24u 70u rgba(0,0,0,.6)}
-.ui-panel>header{justify-content:center;text-align:center}.ui-panel>header h2{color:var(--g-own,#f3e6c8);font-size:28t}
-.ui-panel>header::after{content:'';position:absolute;left:20%;right:20%;top:62u;height:1u;background:linear-gradient(90deg,transparent,var(--g-accent),transparent)}
-.ui-short .ui-panel>header::after{top:42u}
+.ui-panel>header{justify-content:center;text-align:center;position:relative}.ui-panel>header h2{color:var(--g-own,#f3e6c8);font-size:28t}
+.ui-panel>header::after{content:'';position:absolute;left:20%;right:20%;bottom:4u;height:1u;background:linear-gradient(90deg,transparent,var(--g-accent),transparent)}
 .ui-row{border-radius:0}
 .ui-row.ui-on{background:linear-gradient(90deg,${fadeTo(t.accent, 0.05)},${fadeTo(t.accent, 0.4)} 50%,${fadeTo(t.accent, 0.05)});color:var(--g-ink)}
 .ui-panel .ui-btn,.ui-box .ui-btn{color:var(--g-ink);text-shadow:none}

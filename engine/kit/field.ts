@@ -117,7 +117,7 @@ export class Field {
   choose(crop: string, who?: Entity) { if (!this.crops.has(crop)) fail(`field.choose('${crop}'): nothing of that name grows here.`, suggest(crop, this.crops.keys()) || `There are: ${[...this.crops.keys()].join(', ')}.`); this.picks.set(who, crop) }
   /** @internal What a square asks of somebody: with a tool in his hand first of all what that is for. */
   asks(s: FieldSquare, who?: Entity, only?: FieldWork): FieldWork | undefined {
-    const { plot, season } = this, bag = bagOf(this.g, who), seed = this.seed(who), held = who?.data.$gardens ? undefined /* the computer goes by what a square needs, not by what is in its hand */ : bag?.held(who)?.item.tool as FieldWork | undefined; let work = held && held in WORKS && plot.can(held, s, seed, season) ? held : plot.wants(s, seed, season); if (only && work !== only && plot.can(only, s, seed, season) && only !== 'clear' && !(only === 'water' && (s.wet > 0.7 || !s.crop && !held))) work = only
+    const { plot, season } = this, bag = bagOf(this.g, who), seed = this.seed(who), held = who?.data.$gardens ? undefined /* the computer goes by what a square needs, not by what is in its hand */ : bag?.held(who)?.item.tool as FieldWork | undefined; let work = held && held in WORKS && plot.can(held, s, seed, season) && !(held === 'water' && s.ripe /* that is over for it */) ? held : plot.wants(s, seed, season); if (only && work !== only && plot.can(only, s, seed, season) && only !== 'clear' && !(only === 'water' && (s.wet > 0.7 || s.ripe || !s.crop && !held))) work = only
     return work && (!TOOLED.has(work) || !bag?.knows(work) || bag.tool(work, who)) ? work : undefined
   }
   /** @internal The squares that a stroke takes along: three across the way he goes with a tool for three. */
