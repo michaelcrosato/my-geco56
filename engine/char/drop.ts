@@ -14,10 +14,10 @@ type Body = Entity & { mover?: { grounded: boolean; air: number }; /** Creatures
 
 /** Once per drawn frame. From the side the ground is seen at a flat angle, so there it is wider and darker. */
 export function dropShadows(g: Game) {
-  let list = marks.get(g); if (!list) marks.set(g, list = new Map()); const eye = g.camera.three.position, flat = g.camera.mode === 'side' ? 1.25 : 1; let others = 0
+  let list = marks.get(g); if (!list) marks.set(g, list = new Map()); const { eyes } = g.render, flat = g.camera.mode === 'side' ? 1.25 : 1; let others = 0
   for (const e of g.entities as Body[]) {
     let hero = false; for (let i = 0; i < g.players.length; i++) if (g.players[i].entity === e) hero = true; if (!hero && !e.dropShadow && !(e.actor && e.mover)) continue
-    const m = e.mover, air = e.alive && !e.parent && e.visible && !(m ? m.grounded || m.air < 0.03 : e.grounded) && !(e.doing && HELD.has(e.doing)) && !e.walker?.swimming, near = hero || air && others < OTHERS && e._ob.position.distanceToSquared(eye) < NEAR * NEAR
+    const m = e.mover, air = e.alive && !e.parent && e.visible && !(m ? m.grounded || m.air < 0.03 : e.grounded) && !(e.doing && HELD.has(e.doing)) && !e.walker?.swimming, near = hero || air && others < OTHERS && eyes.near(e._ob.position) < NEAR
     let d = list.get(e); if (!air || !near) { if (d) { d.remove(0.12); list.delete(e) } continue } if (!hero) others++
     const at = e._ob.position, floor = g.physics.dirty ? undefined : g.physics.ground(at.x, at.z, at.y + 0.3, e), land = g.terrainHeight?.(at.x, at.z), sea = (g as any).water?.height?.(at.x, at.z) as number | undefined, y = Math.max(floor?.y ?? -Infinity, land !== undefined && land < at.y + 0.5 ? land : -Infinity, sea ?? -Infinity /* nobody comes down to the sea floor */), up = at.y - y, k = 1 - clamp(up / HIGH)
     if (g.physics.dirty && d) continue

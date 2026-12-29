@@ -188,7 +188,7 @@ export class MotorModel {
     const on = this.skin.lights.head, at = this.meta.lamps.head ?? []; if (on && !this.beams && at.length && this.g.render.quality.name !== 'low') { this.beams = beam(at); (this.bones.head ?? this.body).add(this.beams) } if (this.beams) this.beams.visible = !!on
   }
   frame(t: number) {
-    this.skin.frame(t); let d = Infinity; for (const r of this.g.render.rigs) d = Math.min(d, r.three.position.distanceTo(this.solid.getWorldPosition(_v)) * r.three.fov / 60)
+    this.skin.frame(t); let d = Infinity; this.solid.getWorldPosition(_v); for (const e of this.g.render.eyes.list) d = Math.min(d, e.far(_v) * e.three.fov / 60)
     const size = Math.max(4, this.shape.size.z) / 4.5 * this.g.render.quality.view, k = d < 13 * size ? 0 : d < 42 * size ? 1 : 2; if (k !== this.level) { this.level = k; this.solid.geometry = this.shape.solid[k]; this.glass.geometry = this.shape.glass[k] }
   }
   dispose() { this.skin.dispose(); this.solid.skeleton.dispose() }

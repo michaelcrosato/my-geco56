@@ -90,7 +90,7 @@ test('a landing round stairs is one room, and nobody gets a yard he did not ask 
 test('inside is under a ceiling: not on the roof, but up to the walls; a roof opens for whoever is under it, for his view alone', async () => {
   const g = await land(), l = g.make(HUT, { style: 'house' }), room = l.rooms[0], c = room.center, top = l.front.high(c.x, c.z), roof = l.origin.y + l.size.h - 0.1, { h } = g.state, rig = g.render.rigs[0], side = l.cells.find((q) => q.kind === 'wall' && q.row > 0 && q.row < 4 && !l.cells.some((n) => n.kind === 'window' && n.col === q.col && n.row === q.row)).pos, edge = [c.x + Math.sign(side.x - c.x) * (Math.abs(side.x - c.x) - l.skin.thick / 2 - 0.05), c.y, side.z]
   assert.ok(l.inside(c)); assert.equal(l.roomAt(edge), room, 'who leans on a wall is still in the room'); assert.equal(l.inside([c.x, top + 0.1, c.z]), false); assert.equal(l.roomAt([c.x, top + 0.1, c.z]), undefined)
-  g.camera.follow(h, 'iso'); const at = (x, y, z) => { h.pos.set(x, y, z); h._snap(); rig.three.position.set(x + 9, y + 14, z + 9); return l.opens(rig, roof) }
+  g.camera.follow(h, 'iso'); const at = (x, y, z) => { h.pos.set(x, y, z); h._snap(); rig.three.position.set(x + 9, y + 14, z + 9); return l.opens({ rig, from: rig.three.position }, roof) }
   assert.deepEqual([at(c.x, c.y + 0.05, c.z), at(c.x, top + 0.05, c.z), at(c.x + 30, 0.05, c.z)], [true, false, false]); g.camera.follow(h, 'third'); assert.equal(at(c.x, c.y + 0.05, c.z), false, 'whoever is followed closely keeps it'); at(60, 0, 60); l.remove()
 })
 test('panes stop who runs and the eye behind him, not shots and looks', async () => {

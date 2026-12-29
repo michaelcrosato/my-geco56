@@ -108,10 +108,10 @@ const TWO = `const l: any = g.level(['#########', '#...#...#', '#...+...#', '#..
 test('from above, walls in front of the room are cut low, its back wall stays, other rooms step back; behind somebody nothing changes', async () => {
   const s = await play(TWO + `g.camera.follow(hero, { mode: 'top' })`); await s.run(0.5)
   // How high things may stand (metres, 9 and more is all of it) and how bright they are, at a place of the map.
-  const at = (c, r) => s.eval((g, [c, r]) => { const l = g.state.l, C = l.cutter, p = l.read.storeys[0].at(c, r).pos, i = Math.floor((p.z - C.z0) * C.k) * C.nx + Math.floor((p.x - C.x0) * C.k); return [Math.round(C.to[i * 2] / 255 * C.high * 10) / 10, C.to[i * 2 + 1]] }, [c, r])
+  const at = (c, r) => s.eval((g, [c, r]) => { const l = g.state.l, C = l.cuts[0], p = l.read.storeys[0].at(c, r).pos, i = Math.floor((p.z - C.z0) * C.k) * C.nx + Math.floor((p.x - C.x0) * C.k); return [Math.round(C.to[i * 2] / 255 * C.high * 10) / 10, C.to[i * 2 + 1]] }, [c, r])
   const [front, , left, right] = [await at(2, 0), 0, await at(2, 2), await at(6, 2)], back = await at(2, 4); assert.ok(front[0] < 0.7 && back[0] > 5, `front ${front}, back ${back}`); assert.ok(left[1] > right[1] * 1.8, 'the other room is quieter')
   await s.eval((g) => { const p = g.state.l.at(6, 2); g.state.hero.pos.set(p.x, p.y, p.z) }); await s.run(0.3); const a = await at(2, 2), b = await at(6, 2); assert.ok(b[1] > a[1] * 1.8); assert.deepEqual(await s.errors(), []); await s.close()
-  for (const how of [`g.camera.follow(hero, { mode: 'third' })`, `g.camera.follow(hero, { mode: 'top' })`]) { const q = await play(TWO.replace('dress: 0', how.includes('top') ? 'dress: 0, cut: false' : 'dress: 0') + how); await q.run(0.3); assert.equal(await q.eval((g) => !!g.state.l.cutter), false); await q.close() }
+  for (const how of [`g.camera.follow(hero, { mode: 'third' })`, `g.camera.follow(hero, { mode: 'top' })`]) { const q = await play(TWO.replace('dress: 0', how.includes('top') ? 'dress: 0, cut: false' : 'dress: 0') + how); await q.run(0.3); assert.equal(await q.eval((g) => g.state.l.cuts.length), 0); await q.close() }
 })
 test('inside, nearest and free agree about walls and rock; whoever gets behind a wall comes back, whoever leaves by the door may go', async () => {
   const s = await play(TWO.replace(`'#########'], {`, `'##+######'], {`) + `g.plane({ pos: [0, -0.02, 0], size: 200 }); g.state.cave = g.level(['######', '#....#', '#....#', '######'], { style: 'cave', at: [60, 0, 0] })`)
@@ -180,9 +180,9 @@ test('who goes into a castle seen from above finds its walls cut low and the lan
   const out = await look(); await s.eval((g) => { g.state.hero.pos.copy(g.state.l.at(2, 1)) }); const inside = await look(); await s.eval((g) => { g.state.hero.pos.set(20, g.groundAt(20, 20), 20); g.state.l.remove() }); const bare = await look()
   for (const l of [out, inside]) assert.ok([1, 2, 3].every((k) => Math.abs(l[k] - bare[k]) < 12), JSON.stringify({ out, inside, bare })); assert.deepEqual([out[0], inside[0]], [false, true]); assert.deepEqual(await s.errors(true), []); await s.close()
 })
-test('two people on two halves of the screen both see the doors near them, and walls are cut low for two who look the same way', async () => {
+test('two people on two halves of the screen both see the doors near them, and walls are cut low for each of them', async () => {
   const s = await play(`g.plane({ size: 900 }); const l = g.state.l = g.level(['#########', '#...#...#', '#...+...#', '#...#...#', '#########'], { style: 'dungeon', dress: 0 }); g.state.far = g.door({ at: [200, 0, 0] }); g.players.forEach((p, i) => g.character('knight_m', { pos: l.at(2 + i * 4, 2), control: p, camera: 'top' }))`, { config: `players: { min: 2, max: 2, split: true }`, tool: { players: 2 }, blind: true })
-  const seen = () => s.eval((g) => [g.render.rigs.length, ...[g.state.l.doors[0], g.state.far].map((d) => d.leaves[0].slot.shown)]); await s.run(0.5); assert.deepEqual(await seen(), [2, true, false]); assert.ok(await s.eval((g) => !!g.state.l.cutter), 'walls are cut')
+  const seen = () => s.eval((g) => [g.render.rigs.length, ...[g.state.l.doors[0], g.state.far].map((d) => d.leaves[0].slot.shown)]); await s.run(0.5); assert.deepEqual(await seen(), [2, true, false]); assert.equal(await s.eval((g) => g.state.l.cuts.length), 2, 'walls are cut for each of them')
   await s.eval((g) => { g.players[1].entity.pos.set(200, 0, 3) }); await s.run(1.5); assert.deepEqual(await seen(), [2, true, true]); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('a portrait stands free, sees the whole body and gives the camera back; a shot out of a wall is called out', async () => {

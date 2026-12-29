@@ -3,13 +3,14 @@ import { DoubleSide, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAt
 import type { Game } from '../game'
 import type { Entity } from '../core/entity'
 import { Shader } from '../gpu/shader'
+import type { Eye } from '../render/eyes'
 import { LIGHT } from './garage/bodyshop'
 
 /** A shot as the layer sees it. */
 export interface Streak extends Entity { _glow: Color; _thick: number; _long: number }
 export class Streaks {
   readonly list: Streak[] = []; private mesh?: Mesh<InstancedBufferGeometry, Shader>; private a!: InstancedBufferAttribute; private b!: InstancedBufferAttribute; private c!: InstancedBufferAttribute; private room = 0
-  constructor(readonly g: Game) {}
+  constructor(readonly g: Game) { g.on('view', (_rig: unknown, eye: Eye) => { if (this.mesh) this.mesh.material.uniforms.uPixel.value = eye.pixel }) }
   private grow(n: number) {
     this.room = Math.max(64, n * 2); this.mesh?.geometry.dispose(); const g = new InstancedBufferGeometry(); g.setAttribute('position', new Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3])
     const make = (k: string) => { const a = new InstancedBufferAttribute(new Float32Array(this.room * 4), 4); a.setUsage(DynamicDrawUsage); g.setAttribute(k, a); return a }; this.a = make('head'); this.b = make('tail'); this.c = make('hue')
@@ -38,7 +39,7 @@ struct Vary { q: vec2f, @flat hue: vec4f, long: f32 }
       const v = s.vel, speed = v.length() || 1, k = s._jump ? 1 : alpha, { x, y, z } = s._ob.position, len = Math.min(s._long, speed * Math.max(0, s.age - (1 - k) / 60)) / speed, o = n++ * 4
       A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = s._thick * s.scale.x; B[o] = x - v.x * len; B[o + 1] = y - v.y * len; B[o + 2] = z - v.z * len; C[o] = s._glow.r; C[o + 1] = s._glow.g; C[o + 2] = s._glow.b; C[o + 3] = s.visible ? 1 : 0
     }
-    const m = this.mesh!, r = this.g.render; if (m.parent !== this.g.scene) this.g.scene.add(m); m.geometry.instanceCount = n; m.material.uniforms.uPixel.value = 2 * Math.tan(r.rigs[0].three.fov * Math.PI / 360) / Math.max(200, r.height)
+    const m = this.mesh!; if (m.parent !== this.g.scene) this.g.scene.add(m); m.geometry.instanceCount = n
     for (const a of [this.a, this.b, this.c]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true }
   }
   clear() { this.list.length = 0; this.mesh?.removeFromParent() }

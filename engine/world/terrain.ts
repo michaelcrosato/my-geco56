@@ -7,6 +7,7 @@ import { clamp } from '../core/math'
 import type { Strewn } from '../gpu/draw'
 import { part } from '../gpu/wgsl'
 import { GROUPS, type Touch } from '../physics/physics'
+import { EYES } from '../render/eyes'
 
 const Q = 8, TOP = 16, MARGIN = 28, GROW = 1.085, /** Numbers for each square: see spans. */ SPAN = 6
 const NEAR = new Vector3()
@@ -50,7 +51,7 @@ export class Terrain {
     this.h = new Float32Array(N * N); const two = new Uint8Array(N * N * 8); this.mask = two.subarray(0, N * N * 4); this.shine = two.subarray(N * N * 4); this.normals = new Uint16Array(N * N * 4); this.sea = new Float32Array(N * N).fill(-1000)
     const tex = (d: any, format: any, type: any, filter: any) => { const t = new DataTexture(d, N, N, format, type); t.magFilter = t.minFilter = filter; t.needsUpdate = true; return t }
     this.tHeight = tex(this.h, RedFormat, FloatType, NearestFilter); this.tNormal = tex(this.normals, RGBAFormat, HalfFloatType, LinearFilter); this.tMask = masks(two, N)
-    this.uniforms = { tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tMask: { value: this.tMask }, uGrid: { value: new Vector4(this.half, 1 / this.step, MARGIN, N) }, uGrow: { value: new Vector4(this.step, GROW, Math.log(GROW), T) }, uEyes: { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, 0, 0)) }, uLod: { value: new Vector4(48, 36, 0, 0) }, uGridAt: { value: new Vector2(0, 0) }, uShine: { value: 0 } }
+    this.uniforms = { tHeight: { value: this.tHeight }, tNormal: { value: this.tNormal }, tMask: { value: this.tMask }, uGrid: { value: new Vector4(this.half, 1 / this.step, MARGIN, N) }, uGrow: { value: new Vector4(this.step, GROW, Math.log(GROW), T) }, uEyes: { value: Array.from({ length: EYES }, () => new Vector4()) }, uLod: { value: new Vector4(48, 36, 0, 0) }, uGridAt: { value: new Vector2(0, 0) }, uShine: { value: 0 } }
   }
   private beyond(k: number) { let s = 0, c = 1; const n = Math.floor(k); for (let i = 0; i < n; i++) { s += c; c *= GROW } return (s + c * (k - n)) * this.step }
   private coord(i: number) { const { M, T, half, step } = this as any; return i < M ? -half - this.beyond(M - i) : i > T - M ? half + this.beyond(i - T + M) : -half + (i - M) * step }
@@ -164,14 +165,14 @@ export class Terrain {
   /** @internal picks which patches to draw for where the cameras are */
   frame(eyes: Vector3[], fine: number) {
     if (!this.mesh) return
-    const E = this.uniforms.uEyes.value; let key = `${fine}`
-    for (let i = 0; i < 4; i++) { const e = eyes[Math.min(i, eyes.length - 1)]; E[i].set(this.at(e.x), this.at(e.z), 0, 0); key += `,${E[i].x | 0},${E[i].y | 0}` }
+    const E = this.uniforms.uEyes.value, m = Math.min(EYES, eyes.length); let key = `${fine}`
+    for (let i = 0; i < m; i++) { E[i].set(this.at(eyes[i].x), this.at(eyes[i].z), 0, 0); key += `,${E[i].x | 0},${E[i].y | 0}` }
     // A level may only start to change where no patch of the finer level can still be: half its range plus a parent's diagonal.
-    this.uniforms.uLod.value.set(fine, fine / 2 + Q * Math.SQRT2 + 0.1, 0, 0)
+    this.uniforms.uLod.value.set(fine, fine / 2 + Q * Math.SQRT2 + 0.1, m, 0)
     if (key === this.key && !this.stale) return
     this.key = key; this.stale = false
     const a = this.patches.array as Float32Array, { balls, rise } = this.geo as Strewn, B = balls!, { xs, T } = this; let n = 0
-    const near = (i: number, j: number, s: number, r: number) => { const w = Q * s; for (let q = 0; q < eyes.length && q < 4; q++) { const x = E[q].x, y = E[q].y, dx = x < i ? i - x : x > i + w ? x - i - w : 0, dy = y < j ? j - y : y > j + w ? y - j - w : 0; if (dx * dx + dy * dy < r * r) return true } return false }
+    const near = (i: number, j: number, s: number, r: number) => { const w = Q * s; for (let q = 0; q < m; q++) { const x = E[q].x, y = E[q].y, dx = x < i ? i - x : x > i + w ? x - i - w : 0, dy = y < j ? j - y : y > j + w ? y - j - w : 0; if (dx * dx + dy * dy < r * r) return true } return false }
     const pick = (i: number, j: number, s: number, level: number) => {
       const w = Q * s; if (s > 1 && near(i, j, s, fine * s / 2)) { const k = w / 2; pick(i, j, s / 2, level - 1); pick(i + k, j, s / 2, level - 1); pick(i, j + k, s / 2, level - 1); pick(i + k, j + k, s / 2, level - 1); return }
       const k = n / 3 * 4, q = (j / w * (T / w) + i / w) * SPAN, S = this.spans[level], lo = S[q], hi = S[q + 1], x = xs[i], z = xs[j], X = xs[i + w], Z = xs[j + w]
@@ -205,7 +206,7 @@ part('terrain', /* wgsl */`
 #include grid
 /// A corner of the drawn ground in the world. q: its place on the grid, s: how many lines of the grid its patch skips. Far patches slide into the coarser shape before the next level takes over.
 fn terrainAt(q: vec2f, s: f32) -> vec3f {
-  let i = vec2i(q + 0.5); let n = i32(s + 0.5); var h = gridH(i); var d = 1e9; for (var e = 0; e < 4; e++) { d = min(d, distance(q, m.uEyes[e].xy)); }
+  let i = vec2i(q + 0.5); let n = i32(s + 0.5); var h = gridH(i); var d = 1e9; for (var e = 0; e < i32(m.uLod.z); e++) { d = min(d, distance(q, m.uEyes[e].xy)); }
   let k = select(clamp((d - m.uLod.y * s) / (m.uLod.x * s * 0.985 - m.uLod.y * s), 0.0, 1.0), 0.0, n >= ${TOP});
   if (k > 0.0) { let o = (i / n) & vec2i(1); if (o.x + o.y > 0) { let a = vec2i(o.x * n, -o.y * n); h = mix(h, 0.5 * (gridH(i - a) + gridH(i + a)), k); } }
   return vec3f(gridX(q.x), h, gridX(q.y));

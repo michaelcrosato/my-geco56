@@ -1,5 +1,5 @@
 import { Nerves, makeStatue, type StatueOptions } from './nerves'
-import { type Bone, Box3, Mesh, Object3D, Vector3, Frustum, Matrix4, Sphere, type SkinnedMesh } from 'three'
+import { type Bone, Box3, Mesh, Object3D, Vector3, Sphere, type SkinnedMesh } from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import type { Game, Plugin } from '../game'
 import { Entity, standing, type EntityOptions, type Hurt } from '../core/entity'
@@ -75,7 +75,7 @@ const INSTEAD: Record<string, string[]> = {
 }
 /** Finds the shared names among a model's own clip names. */
 const OWN: [string, RegExp][] = [['idle', /idle|stand|breath/i], ['walk', /walk/i], ['run', /run|gallop|sprint|trot/i], ['jump', /jump/i], ['fall', /fall|air/i], ['attack', /attack|bite|punch|headbutt|slash|weapon/i], ['hit', /hit|hurt|damage|rec[ei]+ve/i], ['die', /death|die|dead/i], ['fly', /fly|flap/i], ['swim', /swim/i], ['dance', /dance/i], ['yes', /yes/i], ['no', /^no$/i], ['wave', /wave/i], ['cast', /cast|spell/i], ['roar', /roar|howl/i]]
-const _v = new Vector3(), _w = new Vector3(), _m = new Matrix4(), _s = new Sphere()
+const _v = new Vector3(), _w = new Vector3(), _s = new Sphere()
 
 const reaches = new Map<string, number>(), slim = (r: Rig) => r.id === 'universal' // from the wrist to the middle of the hand
 
@@ -382,9 +382,9 @@ export const characterPlugin: Plugin = {
       for (const c of list) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = cells.get((Math.floor(c.pos.x / 2.5) + i) * 73856093 ^ (Math.floor(c.pos.z / 2.5) + j) * 19349663); if (l) for (const o of l) if (o.id > c.id) c._apart(o) }
     }
     /** Whom the cameras see. again: one of them has jumped since. */
-    const cams: { f: Frustum; p: Vector3 }[] = [], look = (gg: Game, dt: number, again: boolean) => {
-      const { rigs } = gg.render; cams.length = rigs.length; for (let i = 0; i < rigs.length; i++) { const c = rigs[i].three, q = cams[i] ??= { f: new Frustum(), p: c.position }; q.p = c.position; c.updateMatrixWorld(); q.f.setFromProjectionMatrix(_m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)) }
-      for (const e of gg.entities) if (e instanceof Character && !(again && (!e.unseen || !e.visible))) { const at = e.drawnAt /* also of one who sits in something */; let d = Infinity; for (const c of cams) d = Math.min(d, c.p.distanceTo(at)); _s.center.copy(at); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && cams.some((c) => c.f.intersectsSphere(_s) || c.p.distanceTo(_s.center) < 8); if (seen || !again) e._animate(dt, d, seen, frame, again) }
+    const look = (gg: Game, dt: number, again: boolean) => {
+      const { eyes } = gg.render
+      for (const e of gg.entities) if (e instanceof Character && !(again && (!e.unseen || !e.visible))) { const at = e.drawnAt /* also of one who sits in something */, d = eyes.far(at); _s.center.copy(at); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && (eyes.sees(_s.center.x, _s.center.y, _s.center.z, _s.radius) || eyes.near(_s.center) < 8); if (seen || !again) e._animate(dt, d, seen, frame, again) }
     }
     ;(this as Plugin).frame = (gg, dt) => { frame++; look(gg, dt, false) }; (this as Plugin).draw = (gg) => { if (gg.render.jumped) look(gg, 0, true) }
   },

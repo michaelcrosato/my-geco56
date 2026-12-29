@@ -7,6 +7,7 @@
 // in frames and is seen on this machine only: rules hear of a camera by nothing but its yaw and its pitch.
 import { Vector3 } from 'three'
 import type { Entity } from '../core/entity'
+import type { Gate } from '../physics/gates'
 import type { Physics } from '../physics/physics'
 import { angleTo, clamp, damp, lerp, smooth, wrapAngle } from '../core/math'
 import type { CameraRig } from './camera'
@@ -66,6 +67,7 @@ class Glide {
     const { was, left } = this, x = p.x - at.x, y = p.y - at.y, z = p.z - at.z, d = Math.hypot(x - was.x, y - was.y, z - was.z); if (fresh) left.set(0, 0, 0); else if (d > 0.1 + (11 + fast) * dt) { _k.copy(p).add(left); if (free(_b.set(at.x + was.x, at.y + was.y, at.z + was.z).add(left), _k)) left.add(_b.set(was.x - x, was.y - y, was.z - z)); else left.set(0, 0, 0) }
     was.set(x, y, z); left.multiplyScalar(Math.exp(-14 * dt)); if (left.lengthSq() < 1e-4) return; p.add(left); if (within(p)) { p.sub(left); left.set(0, 0, 0) }
   }
+  /** All of it is turned. */ turn(way: (v: Vector3) => Vector3) { way(this.was); way(this.left) }
 }
 
 export class Behind {
@@ -91,6 +93,11 @@ export class Behind {
   constructor(private readonly rig: CameraRig) {}
   private catching = false; private readonly previous = new Vector3(); private readonly stood = new Vector3(); private looked = 0; private readonly sight = new Vector3()
 
+  /** He has gone through an opening that stands upright, like the one he came out of: all that it knows of places, ways and heights goes with him, so nobody sees that he is elsewhere. turn: radians he was turned by. */
+  through(gate: Gate, turn: number) {
+    const place = (p: Vector3) => gate.place(p), way = (v: Vector3) => gate.way(v), up = gate.other.at.y - gate.at.y; for (const p of [this.pivot, this.seat, this.chest, this.soon, this.later, this.mid, this.next, this.previous, this.stood, this.sight]) place(p); for (const v of [this.lead, this.past, this.apart]) way(v); this.eyes.turn(way); this.looks.turn(way)
+    this.y += up; this.feet.x += up; this.level += up; this.was += up; this.lowest += up; if (this.end) this.end.y += up; this.goal += turn; this.looked += turn; this.otherWay += turn
+  }
   /** A new line of sight can put the eye several metres away in a single picture.
    * Catch up along the face of an obstacle. A cut takes effect at once, and it is
    * no leap to go along with him, however fast he rides, or round him with a turn. */

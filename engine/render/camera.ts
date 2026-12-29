@@ -2,7 +2,8 @@ import { Box3, CatmullRomCurve3, PerspectiveCamera, Quaternion, Vector3, Vector4
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
-import { angleTo, clamp, damp, fxRng, noise2, toVec, wrapAngle, type Place } from '../core/math'
+import { angleTo, clamp, damp, fxRng, noise2, toVec, wrapAngle, yawOf, type Place } from '../core/math'
+import type { Gate } from '../physics/gates'
 import { Behind } from './behind'
 
 export type CameraMode = 'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 'orbit' | 'group' | 'rail' | 'fixed' | 'free'
@@ -101,6 +102,7 @@ const _box = new Box3(), _at = new Vector3(), _first = new Vector3(), _d = new V
 /** Bones of heads. */
 const heads = new WeakMap<object, any>()
 /** What the chase view reads from the thing it follows, if it is there. */
+interface Hint { o: CameraHintOptions; at: Vector3 }
 interface ChaseTarget { kind?: string; steer?: number; boosting?: number; airTime?: number; spinning?: number; lookBack?: boolean; tune?: { speed: number } }
 /** A camera that knows how to follow, frame, shake and cut. */
 export class CameraRig {
@@ -123,8 +125,17 @@ export class CameraRig {
   /** The view is given in metres, so small screens may see less of it. */ private fits = false
   /** @internal What it looks at. */ readonly aim = new Vector3(); /** @internal Seconds since the player looked about himself. */ idle = 0; /** @internal Nothing has been seen yet of this view. */ fresh = true; private seat = new Vector3(); private near = 1; private dolly = 1
   /** Seconds since the last picture, also in a pause. */ private real = 0; private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private bob = 0; private lead = new Vector3()
-  private hints: { o: CameraHintOptions; at: Vector3; k: number }[] = []; private level = 0; private look1 = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
+  private readonly hints: Hint[] = []; private readonly heed = new Map<Hint, number>(); private level = 0; private look1 = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
   private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place; /** Metres above the feet it looks at, and degrees. */ up?: number; fov?: number; /** Goes along with somebody, from where they stood. */ on?: Entity; x?: number; z?: number }
+  /** @internal Whom it follows has gone through an opening: the view goes with them. What is left of the turn, when one of them lies on the floor, it takes back in half a second. */
+  through(gate: Gate) {
+    this.unbend(); const { three: cam } = this, a = gate.front, b = gate.other.front; for (const v of [this.aim, this.seat]) gate.place(v); gate.way(this.lead); const high = gate.at.dot(this.cu); gate.way(this.cu); gate.way(this.cf); this.rise += gate.other.at.dot(this.cu) - high; if (this.mode === 'chase') { gate.place(cam.position); gate.turn(cam.quaternion); return }
+    if (!gate.flat && !gate.other.flat) { const turn = wrapAngle(yawOf(-b.x, -b.z) - yawOf(a.x, a.z)); this.yaw = wrapAngle(this.yaw + turn); this.behind.through(gate, turn); gate.place(cam.position); gate.turn(cam.quaternion); if (this.from) { gate.place(this.from.p); gate.place(this.from.at); gate.turn(this.from.q) } this.level += gate.other.at.y - gate.at.y; return }
+    const p = gate.place(cam.position.clone()), q = gate.turn(cam.quaternion.clone()), look = gate.way(_c.set(0, 0, -1).applyQuaternion(cam.quaternion)); const flat = Math.hypot(look.x, look.z), T = this.target; if (flat > 0.5 || !(T instanceof Entity) && flat > 0.1) this.yaw = yawOf(look.x, look.z); else if (T instanceof Entity) this.yaw = T.yaw; const down = -Math.asin(clamp(look.y, -1, 1)); this.pitch = this.mode === 'first' ? clamp(down, -1.35, 1.35) : clamp(down, 0.12, 0.45); this.fresh = true; this.from = { p, q, t: 0, s: 0.55, at: this.aim.clone(), fov: cam.fov }
+  }
+  /** @internal Where the eye is while its picture is drawn, if there is an opening between it and its hero: it looks at him through that. */ private bent?: { p: Vector3; q: Quaternion; near: number }
+  bend(p: Vector3, q: Quaternion, near: number) { const { three: c } = this; this.bent ??= { p: c.position.clone(), q: c.quaternion.clone(), near: c.near }; c.position.copy(p); c.quaternion.copy(q); if (c.near !== near) { c.near = near; c.updateProjectionMatrix() } c.updateMatrixWorld() }
+  /** @internal */ unbend() { const { bent: b, three: c } = this; if (!b) return; this.bent = undefined; c.position.copy(b.p); c.quaternion.copy(b.q); c.near = b.near; c.updateProjectionMatrix(); c.updateMatrixWorld() }
   /** @internal Films from outside instead of the game's own view, as the clips of attract mode do: places the camera and what it looks at on every frame, and gives its degrees. */ director?: (cam: PerspectiveCamera, aim: Vector3, dt: number) => number
   /** Is a cutscene shot running? */
   get inShot() { return !!this.film || !!this.director }
@@ -196,7 +207,7 @@ export class CameraRig {
    */
   hint(o: CameraHintOptions): () => void {
     check(o, 'CameraHintOptions', 'g.camera.hint'); if (!o.r && !o.size) fail('g.camera.hint() needs the size of the place.', 'Give r, a radius, or size: [width, height, depth].')
-    const h = { o, at: toVec(o.at, new Vector3(), (x, z) => this.g.groundAt(x, z), 'g.camera.hint at'), k: 0 }; this.hints.push(h); return () => { const i = this.hints.indexOf(h); if (i >= 0) this.hints.splice(i, 1) }
+    const h = { o, at: toVec(o.at, new Vector3(), (x, z) => this.g.groundAt(x, z), 'g.camera.hint at') }; this.hints.push(h); return () => { const i = this.hints.indexOf(h); if (i >= 0) this.hints.splice(i, 1) }
   }
   private lay(path?: Place[]) {
     if (!Array.isArray(path) || path.length < 2) fail("g.camera.follow(): mode 'rail' needs a path of at least two places.", "Give the line the hero walks along: { mode: 'rail', path: [[0, 0], [0, 40], [30, 60]] }.")
@@ -266,8 +277,8 @@ export class CameraRig {
   /** @internal Parts of the level may ask for another view while its target is there, at p: that moves what it aims at, and says how much further off, higher, further round and how wide it shall be. */
   asks(at: Vector3, p: Vector3, fov: number, dt: number) {
     const A = this.asked; A.far = 1; A.tilt = A.firm = A.swing = 0; A.fov = fov
-    for (const x of this.hints) {
-      const q = x.o, s = q.size, inside = s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!; x.k = this.fresh ? +inside : damp(x.k, +inside, 2.3, dt); const k = x.k * x.k * (3 - 2 * x.k); if (k < 0.001) continue
+    const first = this.g.render.rigs[0].hints; for (const x of this === this.g.render.rigs[0] ? first : [...first, ...this.hints]) { // the place asks everybody who comes to it
+      const q = x.o, s = q.size, inside = s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!, now = this.fresh ? +inside : damp(this.heed.get(x) ?? 0, +inside, 2.3, dt), k = now * now * (3 - 2 * now); this.heed.set(x, now); if (k < 0.001) continue
       if (q.look !== undefined) { toVec(q.look, _k, (a, b) => this.g.groundAt(a, b)); if ((q.look as any).pos) _k.y += ((q.look as any).height ?? 1) * 0.5; at.lerp(_k, (q.share ?? 0.4) * k) } if (q.height) at.y += q.height * k; if (q.distance) A.far *= 1 + (q.distance / Math.max(0.1, this.distance) - 1) * k; if (q.pitch !== undefined) { A.tilt += (q.pitch - this.pitch) * k; A.firm = Math.max(A.firm, k) } if (q.yaw !== undefined) { if (this.mode !== 'third' || q.look !== undefined) A.swing += angleTo(this.yaw, q.yaw) * k; else if (this.idle > 0.8) this.yaw = wrapAngle(this.yaw + angleTo(this.yaw, q.yaw) * (1 - Math.exp(-3.4 * k * dt))) /* his own way of looking comes round, for the stick goes by that */ } if (q.fov) A.fov += (q.fov - A.fov) * k
     } return A
   }

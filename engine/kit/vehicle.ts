@@ -696,8 +696,8 @@ export class Vehicle extends Entity {
   private lod = 0; /** @internal pictures for which it shows all its detail, because its portrait is being taken */ _pose = 0
   private detail() {
     const { mesh, lods } = this.rig; if (!mesh || !lods) return
-    let d = Infinity; const rigs = this.g.render.rigs; for (const r of rigs) d = Math.min(d, r.three.position.distanceTo(this._ob.position) * r.three.fov / 60)
-    if (rigs.length > 1) d *= 1.5; const far = lods.length === 3 ? [17, 42] : [11], k = this._pose > 0 ? (this._pose--, 0) : far.filter((x, i) => d > x * (this.lod > i ? 0.9 : 1.05)).length; if (k !== this.lod) { this.lod = k; mesh.geometry = lods[k]; if (lods.length === 3) this.g.render.shades.set(mesh, lods[k ? 2 : 1]) }
+    let d = Infinity; const { list, own } = this.g.render.eyes; for (const e of list) d = Math.min(d, e.far(this._ob.position) * e.three.fov / 60)
+    if (own.length > 1) d *= 1.5; const far = lods.length === 3 ? [17, 42] : [11], k = this._pose > 0 ? (this._pose--, 0) : far.filter((x, i) => d > x * (this.lod > i ? 0.9 : 1.05)).length; if (k !== this.lod) { this.lod = k; mesh.geometry = lods[k]; if (lods.length === 3) this.g.render.shades.set(mesh, lods[k ? 2 : 1]) }
   }
   /** @internal springs, wheels and other moving parts, once per drawn frame */
   _frame(dt: number) {

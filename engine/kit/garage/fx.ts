@@ -128,7 +128,7 @@ export class WheelFx {
   }
   /** @internal once per drawn frame for each vehicle */
   emit(v: Vehicle, dt: number, def: { mark: string; dust: string | null; rough: number }) {
-    const rig = v.rig, ob = v._ob, kind = v.kind; let near = Infinity; for (const r of this.g.render.rigs) near = Math.min(near, r.three.position.distanceToSquared(ob.position)); this.shine(v, near)
+    const rig = v.rig, ob = v._ob, kind = v.kind; const near = this.g.render.eyes.near(ob.position) ** 2; this.shine(v, near)
     if (near > 90 * 90 || kind === 'heli' || kind === 'ship' || (kind === 'plane' && !v.grounded)) return
     this.ready(); const s = this.specks!, q = ob.quaternion, k = v.scale.x, now = GLOBALS.gTime.value, far = near > 45 * 45, speed = v.speed, fast = Math.abs(speed); _f.set(0, 0, 1).applyQuaternion(q); _u.set(0, 1, 0).applyQuaternion(q); _r.crossVectors(_f, _u)
     let strips = this.strips.get(v); const wheels = rig.wheels.length ? rig.wheels : undefined, marks = wheels ? wheels.length : kind === 'tank' || kind === 'board' || kind === 'boat' ? 2 : 0; if (!strips) this.strips.set(v, strips = Array.from({ length: marks }, () => ({ l: new Vector3(), r: new Vector3(), s: 0, on: false })))

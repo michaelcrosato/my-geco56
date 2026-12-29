@@ -114,8 +114,8 @@ test('a stream is heard beside whoever walks along it, one sound for all of its 
   assert.deepEqual(await loops(), ['river']); await w.eval((g) => g.state.w.sea.remove()); assert.deepEqual(await loops(), []); assert.deepEqual(await w.errors(true), []); await w.close()
 })
 test('of two people on one screen only the one who has dived sees murk', async () => {
-  const s = await play(`g.sky(); const w = g.state.w = g.water({ level: 0, kind: 'ocean', waves: 0 }); g.camera.look([0, -2, 0], [0, -2, 9])`, { blind: true }), under = () => s.eval((g) => g.state.w.veil.material.uniforms.uEyes.value.map((q) => q.w))
-  await s.run(0.1); assert.deepEqual(await under(), [1, 0, 0, 0]); await s.eval((g) => { g.render.split(2); g.render.rigs[1].look([9, 0.2, 0], [9, 0, 9]) }); await s.run(0.1); assert.deepEqual(await under(), [1, 0, 0, 0]); await s.eval((g) => { g.render.rigs[1].look([9, -0.2, 0], [9, 0, 9]) }); await s.run(0.1); assert.deepEqual(await under(), [1, 1, 0, 0]); assert.deepEqual([...await s.errors(), ...s.complaints], []); await s.close()
+  const s = await play(`g.sky(); const w = g.state.w = g.water({ level: 0, kind: 'ocean', waves: 0 }); g.camera.look([0, -2, 0], [0, -2, 9])`, { blind: true }), under = () => s.eval((g) => { const out = [], off = g.on('view', () => out.push(g.state.w.veil.material.uniforms.uEye.value.x)); __geco.draw(); off(); return out })
+  await s.run(0.1); assert.deepEqual(await under(), [1]); await s.eval((g) => { g.render.split(2); g.render.rigs[1].look([9, 0.2, 0], [9, 0, 9]) }); await s.run(0.1); assert.deepEqual(await under(), [1, 0]); await s.eval((g) => { g.render.rigs[1].look([9, -0.2, 0], [9, 0, 9]) }); await s.run(0.1); assert.deepEqual(await under(), [1, 1]); assert.deepEqual([...await s.errors(), ...s.complaints], []); await s.close()
 })
 
 test('ways follow the water: a flood cuts the valley off, the ebb opens it again', async () => {

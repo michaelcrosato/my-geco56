@@ -7,6 +7,7 @@ import { fail, warn } from '../core/errors'
 import { nameOf } from '../core/kept'
 import { toVec, type Place } from '../core/math'
 import { LEAST } from '../world/mist'
+import type { Gate, Gates } from './gates'
 
 /** False where the build has left the library out, because nothing in the game is solid: see none.ts. */
 const SOLID = !(RAPIER as any).none
@@ -46,7 +47,7 @@ export interface BodyOptions {
   /** Passes through characters. */
   ghost?: boolean
 }
-export interface RayHit { point: Vector3; normal: Vector3; dist: number; entity?: Entity }
+export interface RayHit { point: Vector3; normal: Vector3; dist: number; entity?: Entity; /** Openings it went through on its way: see through. */ via?: Gate[] }
 export interface RayOptions {
   /** How far to look, in metres. Default 200. */
   max?: number
@@ -56,6 +57,8 @@ export interface RayOptions {
   tag?: string
   /** Set false to look through the level itself. */
   solid?: boolean
+  /** Goes on through portals: point and normal are then where it ends, and via says which openings it went into. */
+  through?: boolean
 }
 
 /** How deep the stone lies that nobody ever meets. */
@@ -74,7 +77,7 @@ export const GROUPS = {
   /** What a walker cannot pass: also the unseen walls around a landscape. The land itself it asks directly (Physics.land). */ walkQuery: groups(0xffff, L.world | L.body | L.fence), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost | L.land),
 }
 
-const NO_TURN = { x: 0, y: 0, z: 0, w: 1 }, _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _inv = new Matrix4(), _s = new Vector3()
+const NO_TURN = { x: 0, y: 0, z: 0, w: 1 }, _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _inv = new Matrix4(), _s = new Vector3(), _w = new Vector3()
 const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.z - b.z) < 1e-6
 
 /** Square metres that hide a person: a camera looks past what stands alone and has no larger side. */
@@ -178,13 +181,14 @@ export class Physics {
   readonly bodies = new Set<Body>()
   /** @internal those that have not been through a step yet */ readonly fresh = new Set<Body>()
   dirty = false
+  /** @internal Openings that lead elsewhere, if there are any: see gates.ts. */ gates?: Gates
   /** @internal The landscape. The physics library would look at every one of its triangles to find the nearest point, so walkers ask the land itself. */ land?: { touch(x: number, y: number, z: number, r: number, out: Touch): boolean }
   private touching = new Map<string, [Entity, Entity]>()
   private hulls = new WeakMap<BufferGeometry, { points: Float32Array; index: Uint32Array }>()
   constructor(readonly g: Game) { this.reset() }
 
   reset() {
-    this.events?.free(); this.world?.free(); forget()
+    this.events?.free(); this.world?.free(); forget(); this.gates = undefined
     this.world = new RAPIER.World({ x: 0, y: -this.gravityValue, z: 0 }); this.world.timestep = 1 / 60
     const w = this.world, map = w.mapNewSoftBodies; w.mapNewSoftBodies = () => { if (w.softBodies.len()) map.call(w) } // else it would go through everything there is four times after each step, for soft bodies that have been torn
     this.events = new RAPIER.EventQueue(true); this.world.step(this.events) /* While it is empty: if the first step of a world were the one of no length in flush(), the library would break as soon as somebody new is removed or switched off (0.21). */; this.early = []; this.owners.clear(); this.bodies.clear(); this.fresh.clear(); this.touching.clear(); this.dirty = false; this.land = undefined
@@ -282,13 +286,16 @@ export class Physics {
   }
   /** @internal How far a camera can move away from a place, up to max. Nothing is made: cameras ask several times a frame. */
   room(from: Vector3, dir: Vector3, thin: number, max: number, hero?: Entity): number {
+    const x = this.gates?.all.length ? this.gates.cross(from, dir, max) : undefined; if (x) { const { d, gate } = x, near = d > 0.03 ? this.clearance(from, dir, thin, d, hero) : d; return near < d - 0.05 ? near : d + this.room(gate.place(from.clone().addScaledVector(dir, d + 1e-3)), gate.way(dir.clone()), thin, max - d, hero) } return this.clearance(from, dir, thin, max, hero)
+  }
+  private clearance(from: Vector3, dir: Vector3, thin: number, max: number, hero?: Entity): number {
     this.flush(); this.hero = hero; this.lens.radius = thin; const n = this.world.colliders.len(); if (n !== this.count) { this.count = n; this.lone = new WeakMap() }
     const cast = (groups: number) => this.world.castShape(from, NO_TURN, dir, this.lens, 0, max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups, undefined, undefined, this.blocks)?.time_of_impact ?? max; let far = cast(GROUPS.eyeQuery); if (this.doubts.length && this.mistaken()) far = cast(GROUPS.eyeQuery)
     return far > 0.02 ? far : cast(GROUPS.solidQuery) // whoever stands under a rib is seen as if it were not there
   }
   /** @internal The small thing that hides two places on somebody from an eye, if it does and is so far from him that an eye has room before it. */
   hides(eye: Vector3, high: Vector3, low: Vector3, room: number, hero?: Entity): RAPIER.Collider | undefined {
-    this.flush(); this.hero = hero; const first = (to: Vector3) => {
+    if (this.gates?.all.length) { const l = eye.distanceTo(high); if (this.gates.cross(high, _w.subVectors(eye, high).divideScalar(l || 1), l)) return /* he is seen through an opening */ } this.flush(); this.hero = hero; const first = (to: Vector3) => {
       const d = _v.subVectors(to, eye), l = d.length(); if (l < room) return; const hit = this.world.castRay(new RAPIER.Ray(eye, d.divideScalar(l)), l - room, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.eyeQuery, undefined, undefined, this.bars); return hit && this.lone.get(hit.collider) ? hit.collider : undefined
     }
     const c = first(high); return c && first(low) === c ? c : undefined
@@ -319,10 +326,15 @@ export class Physics {
     if (Array.isArray(dir)) dir = { x: dir[0], y: dir[1], z: dir[2] }
     this.flush(); const p = toVec(from), len = Math.hypot(dir.x, dir.y, dir.z)
     if (!(len > 1e-9)) fail('g.ray() needs a direction with some length.', 'Pass a vector such as hero.forward, or b.pos.clone().sub(a.pos).')
-    const d = { x: dir.x / len, y: dir.y / len, z: dir.z / len }
+    const d = { x: dir.x / len, y: dir.y / len, z: dir.z / len }; if (o.through && this.gates?.all.length) return this.beyond(p, _w.set(d.x, d.y, d.z).clone(), o)
     const h = this.world.castRayAndGetNormal(new RAPIER.Ray(p, d), o.max ?? 200, true, undefined, GROUPS.anyQuery, undefined, undefined, this.filter(o) as any)
     if (!h) return
     return { dist: h.timeOfImpact, point: new Vector3(p.x + d.x * h.timeOfImpact, p.y + d.y * h.timeOfImpact, p.z + d.z * h.timeOfImpact), normal: new Vector3(h.normal.x, h.normal.y, h.normal.z), entity: this.owners.get(h.collider.handle) }
+  }
+  /** A ray that goes on where an opening leads it. */
+  private beyond(p: Vector3, d: Vector3, o: RayOptions, via: Gate[] = []): RayHit | undefined {
+    const max = o.max ?? 200, x = via.length < 6 ? this.gates!.cross(p, d, max) : undefined, near = x?.d ?? max, gate = x?.gate, hit = this.ray(p, d, { ...o, through: false, max: near }); if (hit && (!gate || hit.dist < near - 0.04)) return via.length ? { ...hit, via } : hit
+    if (!gate) return; via.push(gate); const far = this.beyond(gate.place(p.clone().addScaledVector(d, near + 1e-3)), gate.way(d.clone()), { ...o, max: max - near }, via); if (far) far.dist += near; return far
   }
   /** Like ray, but as thick as a ball. */
   sweep(from: Place, dir: { x: number; y: number; z: number }, radius: number, o: RayOptions = {}): RayHit | undefined {
@@ -372,7 +384,7 @@ export class Physics {
       b._flush()
       if (b._push.length) { for (const [f, at] of b._push) { const i = { x: f.x / 60, y: f.y / 60, z: f.z / 60 }; at ? b.rb.applyImpulseAtPoint(i, at, true) : b.rb.applyImpulse(i, true) } b._push.length = 0 }
     }
-    w.step(this.events); this.dirty = false; this.fresh.clear()
+    const { gates } = this; if (gates?.all.length) gates.loosen(); w.step(this.events, gates?.busy ? gates.hooks as RAPIER.PhysicsHooks : undefined); this.dirty = false; this.fresh.clear()
     for (const b of this.bodies) if (b.kind === 'dynamic' && !b.rb.isSleeping()) b._read()
     const met = (h1: number, h2: number, started: boolean) => {
       const a = this.owners.get(h1), b = this.owners.get(h2)

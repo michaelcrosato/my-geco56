@@ -55,7 +55,7 @@ export class Fleet {
 
   /** Before every picture: k is how far it is between two steps. */
   frame(dt: number, k: number) {
-    const { g } = this, eyes = g.render.rigs.map((r) => r.three.position), dark = 1 - GLOBALS.gWhite.value, wet = GLOBALS.gRain?.value ?? 0; this.night = dark > 0.35 || wet > 0.25 ? 1 : 0; const t = GLOBALS.gTime.value, tick = t * 1.45 % 1 < 0.52
+    const { g } = this, { at: eyes } = g.render.eyes, dark = 1 - GLOBALS.gWhite.value, wet = GLOBALS.gRain?.value ?? 0; this.night = dark > 0.35 || wet > 0.25 ? 1 : 0; const t = GLOBALS.gTime.value, tick = t * 1.45 % 1 < 0.52
     for (const o of this.shown) {
       const c = o.car; if (!c) { o.far = Infinity; continue } o.x = c.x0 + (c.x - c.x0) * k; o.y = c.y0 + (c.y - c.y0) * k; o.z = c.z0 + (c.z - c.z0) * k; const yaw = c.yaw0 + wrapAngle(c.yaw - c.yaw0) * k, turned = wrapAngle(yaw - o.yaw); o.yaw = yaw
       let far = Infinity; for (const e of eyes) far = Math.min(far, Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z)); o.far = far; o.pitch = c.pitch; const high = far < 80 ? (c.lane.edge ?? c.lane.turn?.from.edge)?.street.high : undefined; if (high) { const w = c.frame.wide / 2, rx = Math.cos(yaw) * w, rz = -Math.sin(yaw) * w; o.lean = Math.atan2(high(o.x + rx, o.y, o.z + rz) - high(o.x - rx, o.y, o.z - rz), w * 2) } else o.lean = 0; if (o.there < 1) o.there = Math.min(1, o.there + dt * 1.6); this.place(o); if (far > 160) continue

@@ -1,12 +1,13 @@
 // g.world({ biome: 'meadow' }) makes a landscape: land, ground, water, plants, landmarks, light and air. The parts are
 // in the files beside this one; this one holds the options, the World object and what a game calls.
-import { Color, Frustum, Matrix4, Object3D, Vector3, Sphere, type PerspectiveCamera } from 'three'
+import { Color, Object3D, Vector3 } from 'three'
 import { GROUPS } from '../physics/physics'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed, suggest, warn } from '../core/errors'
 import { Rng, clamp, noise2, smooth, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS } from '../gpu/globals'
+import type { Eye } from '../render/eyes'
 import { BIOMES, type BiomeDef, type BiomeName, type WaterKind } from './biomes'
 import { GrassField, type GrassKind, type GrassLayer, type GroundSource } from './grass'
 import { Shape } from './flora'
@@ -147,7 +148,7 @@ export class Scatter {
 /** Plants and rocks without a landscape: what g.scatter uses in a level of your own. */
 class Scenery { constructor(readonly plants: Plants) {} }
 
-const F: Frustum[] = [], PM = new Matrix4(), _g = { x: 0, z: 0 }, WHITE = new Color('#ffffff')
+const _g = { x: 0, z: 0 }
 /** A floor that lies on the land: its middle, how wide and deep it is, and the height of the ground under it. */
 interface Floor { x: number; z: number; w: number; d: number; y: number }
 class World extends Scenery {
@@ -394,10 +395,10 @@ class World extends Scenery {
   private mow(x: number, z: number, r: number, to: number) { const m = this.terrain.mask; this.terrain.each(x - r - 1.5, z - r - 1.5, x + r + 1.5, z + r + 1.5, (k, a, b) => { const d = Math.hypot(a - x, b - z); m[k * 4 + 3] = Math.round(m[k * 4 + 3] * smooth(r - 0.5, r + 1.5, d) + to * 255 * (1 - smooth(r - 0.5, r + 1.5, d))) }) }
   private touch(shape: boolean) { this.dirty = true; this.mapped = false; if (shape) this.terrain.collide() }
   /** @internal */ settle() { if (!this.dirty) return; this.dirty = false; this.terrain.finish(); this.ground.paintMap(); this.shine() }
-  private glowing = ''; private lamp?: NearLamp; private nearest?: Ember
-  /** The glowing plant or crystal nearest to the player lights them, too. */
+  private glowing = ''; private lamp?: NearLamp
+  /** The glowing plant or crystal nearest to somebody who plays lights them, too. */
   private kindle() { return this.lamp ??= new NearLamp(this.g, 6, (who, out) => {
-    let near = 99, e = null as Ember | null; for (const x of this.plants.embers) { const d = Math.max(0, Math.hypot(x.x - who.x, x.y - who.y, x.z - who.z) - x.r * 0.2); if (x.power > 0.28 && d < near) { near = d; e = x } } if (e) { out.set(e.x, e.y + 0.6 + e.r * 0.12, e.z); this.nearest = e } return near
+    let near = 99, e = null as Ember | null; for (const x of this.plants.embers) { const d = Math.max(0, Math.hypot(x.x - who.x, x.y - who.y, x.z - who.z) - x.r * 0.2); if (x.power > 0.28 && d < near) { near = d; e = x } } if (e) { out.at.set(e.x, e.y + 0.6 + e.r * 0.12, e.z); out.color.copy(e.color); out.power = e.power * 0.9 } return near
   }) }
   /** Lets crystals, glowing plants and hot liquids light the land. */
   private shine() {
@@ -410,7 +411,7 @@ class World extends Scenery {
   /** A picture of the world from above, for a minimap. */
   get map(): WorldMap { this.settle(); this.g.render.settle(true); if (!this.mapped) { this.mapped = true; this.image = mapImage(this, this.image) } return this.image! }
   /** @internal */ frame(eyes: Vector3[], alpha: number) {
-    if (this.g.clock.tick % 16 === 0 && this.glowing !== `${waters.filter((w) => w.alive && w.look.hot && w.terrain === this.terrain).length}/${this.plants.embers.length}`) this.shine(); if (this.plants.embers.length) this.kindle().frame(this.nearest?.color ?? WHITE, (this.nearest?.power ?? 0) * 0.9)
+    if (this.g.clock.tick % 16 === 0 && this.glowing !== `${waters.filter((w) => w.alive && w.look.hot && w.terrain === this.terrain).length}/${this.plants.embers.length}`) this.shine(); if (this.plants.embers.length) this.kindle().frame()
     this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 28 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60; if (this.levels !== null) this.ground.uniforms.uTide.value.set(this.levels, this.level ?? -1e4); { let high = -1, own = false; for (const w of waters) if (w.alive && w.terrain === this.terrain && w.kind !== 'lava' && w.kind !== 'ice') { high = Math.max(high, w.waves); own ||= w.lights } if (high >= 0) this.ground.wet(high, own, ebbed - (this.level ?? ebbed)) }
     if (q !== this.quality) { this.quality = q; for (const f of this.fields.splice(0)) f.dispose(); this.sow(); this.shine() }
   }
@@ -474,8 +475,8 @@ declare module '../game' {
     readonly worldMap?: WorldMap
   }
 }
-let live: World | undefined, opened: World | undefined, loose: Scenery | undefined; const waters: Water[] = [], fields: GrassField[] = [], eyes: Vector3[] = []
-const _s = new Sphere(); /** Up to where the sea and what stands in it are still wet: where the water goes down it dries from the top. */ let ebbed = -1e9
+let live: World | undefined, opened: World | undefined, loose: Scenery | undefined; const waters: Water[] = [], fields: GrassField[] = []
+/** Up to where the sea and what stands in it are still wet: where the water goes down it dries from the top. */ let ebbed = -1e9
 /** Of two seas the higher one counts: the other lies below it. */
 const highest = (is: (w: Water) => boolean) => { let top: Water | undefined; for (const w of waters) if (w.alive && is(w) && !(top && top.level >= w.level)) top = w; return top }
 
@@ -496,15 +497,16 @@ export const worldPlugin: Plugin = {
     g.scatter = (names, o) => scatter(g, names, o); g.grass = (o = {}) => { check(o, 'GrassOptions', 'g.grass'); const f = lawn(g, o); fields.push(f); g.scene.add(f.root); f.gone = () => { const i = fields.indexOf(f); if (i >= 0) fields.splice(i, 1) }; return f }
     installBoard(g, (plants, field) => { if (field) return void fields.push(field); if (live || loose) fail(`g.board() came after ${live ? 'g.world()' : 'g.scatter()'}.`, live ? 'A board is a landscape of its own: use one or the other.' : 'Call g.board() first; what you scatter then keeps off its roads and houses.'); loose = new Scenery(plants!) })
   },
+  sceneStart(g) { g.on('view', (_rig: unknown, eye: Eye) => { for (const w of waters) if (w.alive) w.viewed(eye) }) },
   sceneReady(g) { overhead(g); live?.settle(); for (const w of waters) w.head() },
   tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) { mixed(g); buried(g) } if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { live?.rise(); for (const w of [...waters]) tell(g, w); wakesOf(g).tick(); float(g, dt); plunge(g) } },
   frame(g, dt, alpha) {
     const sea = highest((w) => w.wets), high = sea ? 0.1 + sea.look.waves * 0.3 : 0; ebbed = !sea ? -1e9 : Math.max(sea.level + high, ebbed < -1e6 ? -1e9 : ebbed - (0.012 + 0.025 * (ebbed - sea.level - high)) * Math.min(dt, 10)); GLOBALS.gTide.value.set(sea?.level ?? 0, sea ? ebbed - sea.level : 0, 0, 0)
     if (!live && !loose && !waters.length && !fields.length) return
-    const open = highest((w) => w.open && w.kind === 'ocean'); if (open) skyline(g, open.level); const cams = watch(g); press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, dt); wet(g, cams, alpha, dt)
+    const open = highest((w) => w.open && w.kind === 'ocean'); if (open) skyline(g, open.level); press(g); live?.frame(g.render.eyes.at, alpha); (live ?? loose)?.plants.crowd.frame(dt); wet(g, alpha, dt)
   },
   /** Grass is chosen plant by plant, so it waits until the cameras have moved for the last time. */
-  draw(g) { const { jumped } = g.render; if (!jumped && !live?.fields.length && !fields.length) return; const cams = watch(g); if (jumped) { live?.frame(eyes, g.alpha); (live ?? loose)?.plants.crowd.frame(cams, 0); wet(g, cams, g.alpha) } trail(g.render.gpu)?.press(); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F) },
+  draw(g) { const { jumped } = g.render; if (!jumped && !live?.fields.length && !fields.length) return; const { eyes } = g.render; if (jumped) { live?.frame(eyes.at, g.alpha); (live ?? loose)?.plants.crowd.frame(); wet(g, g.alpha) } trail(g.render.gpu)?.press(); if (live) for (const f of live.fields) f.frame(eyes); for (const f of fields) f.frame(eyes) },
   card() { live?.renew(); for (const f of fields) f.renew() },
   sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = undefined; waters.length = fields.length = 0; ebbed = -1e9; g._wakes?.clear(); if (g._wakes) ripplesOf(g).clear(); GLOBALS.gTide.value.y = 0; for (const p of GLOBALS.gPush.value) p.w = 0 },
 }
@@ -524,16 +526,10 @@ function tell(g: Game, w: Water) {
 /** An open sea goes on to the horizon, whatever the height it is seen from. Haze closes the world where the camera sees no further, so it has to stand back for that, and what lies on the sea must not end before it. */
 function skyline(g: Game, level: number) {
   const { rigs } = g.render; for (const { three: c } of rigs) if (c.far === 1200) { c.far = 3000; c.updateProjectionMatrix() }
-  GLOBALS.gFogMix.value.y = rigs[0].three.far * 0.96 * (1 + Math.max(0, rigs[0].three.position.y - level) / 40)
+  GLOBALS.gFogMix.value.y = rigs[0].three.far * 0.96 * (1 + Math.max(0, ...rigs.map((r) => r.three.position.y - level)) / 40)
 }
 /** The water that they see. */
-function wet(g: Game, cams: PerspectiveCamera[], alpha: number, dt = 0) { if (!waters.length) return; ripplesOf(g).frame(cams, highest((w) => w.wets)?.level ?? waters[0].level, alpha, dt); const sees = (x: number, y: number, z: number, r: number) => { _s.center.set(x, y, z); _s.radius = r; return cams.some((_, i) => F[i].intersectsSphere(_s)) }; for (const w of waters) if (w.alive) w.frame(alpha, sees) }
-/** The cameras of this picture, with where they stand (eyes) and what they see (F). */
-function watch(g: Game) {
-  const r = g.render, cams = r.rigs.map((x) => x.three); eyes.length = 0
-  ;(r.whole ? [[0, 0, r.width, r.height]] : r.rects()).forEach(([, , w, h], i) => { const c = cams[i]; if (!c) return; c.aspect = w / h; c.updateProjectionMatrix(); c.updateMatrixWorld(); eyes.push(c.position); (F[i] ??= new Frustum()).setFromProjectionMatrix(PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)) })
-  cams.length = eyes.length; return cams
-}
+function wet(g: Game, alpha: number, dt = 0) { if (!waters.length) return; const { eyes } = g.render; ripplesOf(g).frame(eyes.own, highest((w) => w.wets)?.level ?? waters[0].level, alpha, dt); const sees = (x: number, y: number, z: number, r: number) => eyes.sees(x, y, z, r); for (const w of waters) if (w.alive) w.frame(alpha, sees) }
 /** Scanned people in a painted wood look like stickers: say that the wood exists scanned as well. */
 function mixed(g: Game) {
   if (!live || live.real || live.plants.toy || !REAL[live.biome] || !['horror', 'cinematic', 'noir'].includes(g.render.lookName)) return; const e = g.entities.find((x) => /^real_/.test((x as any).modelName ?? '') || /^real_/.test(x.name ?? '')); if (!e) return
@@ -561,10 +557,10 @@ function overhead(g: Game) {
 }
 /** Grass bends away from players and from characters near the camera. */
 function press(g: Game) {
-  const P = GLOBALS.gPush.value, eye = eyes[0], T = trail(g.render.gpu), ground = live ?? fields[0]?.source, most = T?.who.length ?? 4; let n = 0; if (T) T.n = 0
+  const P = GLOBALS.gPush.value, { eyes } = g.render, T = trail(g.render.gpu), ground = live ?? fields[0]?.source, most = T?.who.length ?? 4; let n = 0; if (T) T.n = 0
   const add = (e: any) => { if (n >= most || !e?.alive) return; const p = e.drawnAt, r = clamp((e.radius ?? e.r ?? 0.4) + 0.5, 0.5, 2.4); if (n < 4) P[n].set(p.x, p.y, p.z, r); if (T && ground && Math.abs(ground.height(p.x, p.z) - p.y) < r + 1.2) T.add(p.x, p.y, p.z, r); n++ }
   for (const p of g.players ?? []) if (p.local || n < 2) add(p.entity)
-  if (n < most && eye) { const near: [number, any][] = []; for (const e of g.entities) if ((e as any).mover || (e as any).grounded !== undefined || (e.body?.kind === 'dynamic' && e.vel.lengthSq() > 0.3)) { const d = e._ob.position.distanceToSquared(eye); if (d < 900 && !g.players?.some((p) => p.entity === e)) near.push([d, e]) } near.sort((a, b) => a[0] - b[0]); for (const [, e] of near) add(e) }
+  if (n < most) { const near: [number, any][] = []; for (const e of g.entities) if ((e as any).mover || (e as any).grounded !== undefined || (e.body?.kind === 'dynamic' && e.vel.lengthSq() > 0.3)) { const d = eyes.near(e._ob.position); if (d < 30 && !g.players?.some((p) => p.entity === e)) near.push([d, e]) } near.sort((a, b) => a[0] - b[0]); for (const [, e] of near) add(e) }
   for (; n < 4; n++) P[n].w = 0
 }
 /** Scenery by the handful. */

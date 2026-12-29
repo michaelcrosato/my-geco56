@@ -2,10 +2,11 @@
 // meadow costs a few draw calls and no work per blade in the game. With WebGPU it does so once a picture for each plant (sow), keeps
 // those that are in sight and gives each the shape that suits its distance; what is drawn only bends their corners. WebGL2
 // has nothing of the kind: there every corner grows its plant anew.
-import { BufferAttribute, Color, DoubleSide, DynamicDrawUsage, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshLambertMaterial, Object3D, Sphere, UnsignedIntType, Vector3, Vector4, type PerspectiveCamera } from 'three'
+import { BufferAttribute, Color, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshLambertMaterial, Object3D, Sphere, UnsignedIntType, Vector3, Vector4 } from 'three'
 import type { Game } from '../game'
 import { Rng } from '../core/math'
 import type { DrawnBy } from '../gpu/draw'
+import { EYES, type Eye, type Eyes } from '../render/eyes'
 import { hook } from '../gpu/shader'
 import { part } from '../gpu/wgsl'
 import { Work } from '../gpu/work'
@@ -111,7 +112,7 @@ export class GrassField {
     })
     const four = (l: number[], or = 0) => ({ value: new Vector4(...[...l, or, or, or, or].slice(0, 4)) }), many = (n: number) => ({ value: Array.from({ length: n }, () => new Vector4()) })
     const sow = new Work(gpu, {
-      name: `sow ${this.o.kind}`, code: SOW, flags: { ...flags, LAND: 'uShine' in this.uniforms }, uniforms: { ...this.uniforms, /** Seeds per square, eyes, is there light on the ground. */ uSow: four([this.per, 1]), uEyes: many(4), uSides: many(16), uTurns: four(kinds.slice(1).map((r) => r.from), 1e9), uFirst: four(from), uMost: four(most) },
+      name: `sow ${this.o.kind}`, code: SOW, flags: { ...flags, LAND: 'uShine' in this.uniforms }, uniforms: { ...this.uniforms, /** Seeds per square, eyes, is there light on the ground. */ uSow: four([this.per, 1]), uEyes: many(EYES), uSides: many(EYES * 4), uTurns: four(kinds.slice(1).map((r) => r.from), 1e9), uFirst: four(from), uMost: four(most) },
       lists: { seeds: { buffer: seedsOn, type: 'array<vec4f>' }, jobs: { buffer: jobsOn, type: 'array<vec4f>' }, trail: trail(gpu)!.list, plants: { buffer: plants, type: 'array<u32>', write: true }, args: { buffer: argsOn, type: 'array<Args>', write: true } },
     })
     this.beds = { sow, jobs: new Float32Array(jobs * 4), jobsOn, args, argsOn, buffers: [plants, seedsOn, jobsOn, argsOn] }
@@ -124,44 +125,44 @@ export class GrassField {
       const geo = new InstancedBufferGeometry(), cells = new InstancedBufferAttribute(new Float32Array(2400), 3); cells.setUsage(DynamicDrawUsage); geo.setAttribute('position', new BufferAttribute(V, 3)); geo.setAttribute('seed', new BufferAttribute(S, 4)); geo.setAttribute('own', new BufferAttribute(O, 1)); geo.setAttribute('rank', new BufferAttribute(R, 1)); geo.setAttribute('cell', cells); geo.setIndex(new BufferAttribute(I, 1)); geo.instanceCount = 0; this.add(r, geo, cells)
     }
   }
-  /** @internal chooses the squares of ground that need grass for these cameras */
-  frame(cams: PerspectiveCamera[], frustums: Frustum[]) {
-    if (this.beds && cams.length > this.views) this.sow(undefined, cams.length)
+  /** @internal chooses the squares of ground that need grass for all who look */
+  frame(eyes: Eyes) {
+    const { list } = eyes, most = Math.min(EYES, eyes.most); if (this.beds && most > this.views) this.sow(undefined, most)
     const s = this.source, ox = s.x ?? 0, oz = s.z ?? 0, tall = this.o.tall ?? 0.42, B = this.beds; for (const r of this.rings) r.n = 0
-    const seen = cams.length > 1 ? new Set<string>() : null; let n = 0
-    cams.forEach((cam, c) => {
+    const seen = list.length > 1 ? new Map<number, number>() : null; let n = 0
+    for (const { three: cam, at: p, frustum, coarse } of list) {
       // What counts is how large a plant looks, so a long lens brings the meadow nearer. Only the ground inside the picture is searched.
-      const p = cam.position, z = Math.tan(cam.fov * Math.PI / 360) / 0.57735, R = this.far / z, drop = Math.max(2, p.y - s.height(p.x, p.z) + 24); let x0 = p.x, x1 = p.x, z0 = p.z, z1 = p.z
+      const z = Math.tan(cam.fov * Math.PI / 360) / 0.57735 * coarse, R = this.far / z, drop = Math.max(2, p.y - s.height(p.x, p.z) + 24); let x0 = p.x, x1 = p.x, z0 = p.z, z1 = p.z
       for (const [a, b] of CORNERS) { _v.set(a, b, 0.5).unproject(cam).sub(p).normalize(); const t = _v.y < -1e-3 ? Math.min(R, drop / -_v.y) : R, x = p.x + _v.x * t, q = p.z + _v.z * t; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, q); z1 = Math.max(z1, q) }
       const i0 = Math.floor(Math.max(ox - s.half, x0) / CELL) - 1, i1 = Math.floor(Math.min(ox + s.half - 0.01, x1) / CELL) + 1, j0 = Math.floor(Math.max(oz - s.half, z0) / CELL) - 1, j1 = Math.floor(Math.min(oz + s.half - 0.01, z1) / CELL) + 1
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const x = (i + 0.5) * CELL, q = (j + 0.5) * CELL, dx = x - p.x, dz = q - p.z; if (Math.abs(x - ox) > s.half + CELL * 0.5 || Math.abs(q - oz) > s.half + CELL * 0.5 || dx * dx + dz * dz > (R + CELL * 0.7) ** 2) continue
-        const y = s.height(x, q); _s.center.set(x, y + tall * 0.5, q); _s.radius = CELL * 0.9 + tall; if (!frustums[c].intersectsSphere(_s)) continue
+        const y = s.height(x, q); _s.center.set(x, y + tall * 0.5, q); _s.radius = CELL * 0.9 + tall; if (!frustum.intersectsSphere(_s)) continue
         const dy = y - p.y, d = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - CELL * 0.7) * z; if (d > this.far) continue
-        if (seen) { const k = i + ',' + j; if (seen.has(k)) continue; seen.add(k) }
-        if (B) {
-          if (n === SQUARES.length) continue; SQUARES[n] = Math.floor(d * 8) * 65536 + n; AT[n * 2] = i; AT[n * 2 + 1] = j
-          // about how much of it will be drawn: what is in sight of it, and what stands so far away
-          const mid = Math.sqrt(dx * dx + dy * dy + dz * dz) * z; let inside = 1, l = 0; for (const k of frustums[c].planes) inside = Math.min(inside, 0.5 + k.distanceToPoint(_s.center) / CELL); while (l < this.rings.length - 1 && mid >= this.rings[l].to) l++
-          n++; this.rings[l].n += Math.max(0, inside) * this.per * this.share(mid) / 1.08; continue
-        }
-        let l = 0; while (l < this.rings.length - 1 && d >= this.rings[l].to) l++; const r = this.rings[l]; if (r.n * 3 + 3 > r.cells!.array.length) continue
-        const a = r.cells!.array as Float32Array; a[r.n * 3] = i * CELL; a[r.n * 3 + 1] = j * CELL; a[r.n * 3 + 2] = wayOf(i, j); r.n++
+        if (seen) { const k = i * 65536 + j, had = seen.get(k); if (had !== undefined) { if (d < FAR[had]) FAR[had] = d /* it grows as thick as whoever is nearest wants it */; continue } seen.set(k, n) }
+        if (n === FAR.length) continue; FAR[n] = d; AT[n * 2] = i; AT[n * 2 + 1] = j; n++; if (!B) continue
+        // about how much of it will be drawn: what is in sight of it, and what stands so far away
+        const mid = Math.sqrt(dx * dx + dy * dy + dz * dz) * z; let inside = 1, l = 0; for (const k of frustum.planes) inside = Math.min(inside, 0.5 + k.distanceToPoint(_s.center) / CELL); while (l < this.rings.length - 1 && mid >= this.rings[l].to) l++
+        this.rings[l].n += Math.max(0, inside) * this.per * this.share(mid) / 1.08
       }
-    })
-    if (B) return this.ask(B, n, cams, frustums)
+    }
+    if (B) return this.ask(B, n, list)
+    for (let k = 0; k < n; k++) {
+      let l = 0; while (l < this.rings.length - 1 && FAR[k] >= this.rings[l].to) l++; const r = this.rings[l], i = AT[k * 2], j = AT[k * 2 + 1]; if (r.n * 3 + 3 > r.cells!.array.length) continue
+      const a = r.cells!.array as Float32Array; a[r.n * 3] = i * CELL; a[r.n * 3 + 1] = j * CELL; a[r.n * 3 + 2] = wayOf(i, j); r.n++
+    }
     for (const r of this.rings) { (r.mesh.geometry as InstancedBufferGeometry).instanceCount = r.n; r.mesh.visible = r.n > 0; r.cells!.clearUpdateRanges(); r.cells!.addUpdateRange(0, r.n * 3); r.cells!.needsUpdate = true }
   }
   /** Lets the card grow the plants of the squares found, the nearest first: so near blades hide those behind them before these cost anything. */
-  private ask(B: Beds, n: number, cams: PerspectiveCamera[], frustums: Frustum[]) {
+  private ask(B: Beds, n: number, list: readonly Eye[]) {
     if (this.g.render.off) return // what it would write to went with the card
-    SQUARES.subarray(0, n).sort(); const { jobs, sow } = B, u = sow.uniforms, { queue } = this.g.render.gpu.device; let k = 0
+    for (let q = 0; q < n; q++) SQUARES[q] = Math.floor(FAR[q] * 8) * 65536 + q; SQUARES.subarray(0, n).sort(); const { jobs, sow } = B, u = sow.uniforms, { queue } = this.g.render.gpu.device; let k = 0
     for (let q = 0; q < n; q++) {
       const at = SQUARES[q] % 65536, i = AT[at * 2], j = AT[at * 2 + 1], d = Math.floor(SQUARES[q] / 65536) / 8, want = Math.ceil(this.per * this.share(d))
       for (let first = 0; first < want && k * 4 < jobs.length; first += 64) { const a = k++ * 4; jobs[a] = i * CELL; jobs[a + 1] = j * CELL; jobs[a + 2] = wayOf(i, j); jobs[a + 3] = first }
     }
     for (const r of this.rings) { r.mesh.visible = k > 0; (r.mesh.geometry as DrawnBy).drawnBy!.about = r.n } if (!k) return
-    cams.forEach((c, i) => { if (i > 3) return; u.uEyes.value[i].set(c.position.x, c.position.y, c.position.z, Math.tan(c.fov * Math.PI / 360) / 0.57735); for (let s = 0; s < 4; s++) { const p = frustums[i].planes[s]; u.uSides.value[i * 4 + s].set(p.normal.x, p.normal.y, p.normal.z, p.constant) } }); u.uSow.value.y = Math.min(4, cams.length); u.uSow.value.z = u.uShine?.value ?? 0
+    list.forEach(({ three: c, at, frustum, coarse }, i) => { if (i >= EYES) return; u.uEyes.value[i].set(at.x, at.y, at.z, Math.tan(c.fov * Math.PI / 360) / 0.57735 * coarse); for (let s = 0; s < 4; s++) { const p = frustum.planes[s]; u.uSides.value[i * 4 + s].set(p.normal.x, p.normal.y, p.normal.z, p.constant) } }); u.uSow.value.y = Math.min(EYES, list.length); u.uSow.value.z = u.uShine?.value ?? 0
     queue.writeBuffer(B.jobsOn, 0, jobs, 0, k * 4); queue.writeBuffer(B.argsOn, 0, B.args); sow.run(k)
   }
   private drop() { for (const r of this.rings.splice(0)) { r.mesh.removeFromParent(); r.mesh.geometry.dispose() } if (this.beds) { this.beds.sow.dispose(); for (const b of this.beds.buffers) this.g.render.gpu.pictures.later(b) } }
@@ -174,8 +175,8 @@ export class GrassField {
 }
 /** Which way round the plants of a square lie: eight ways, so that no two neighbours look alike. */
 const wayOf = (i: number, j: number) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & 7
-/** Squares found for the picture being made: distance and number in one, and where they are. */
-const SQUARES = new Float64Array(4096), AT = new Int32Array(8192)
+/** Squares found for the picture being made: distance and number in one, the distance alone, and where they are. */
+const SQUARES = new Float64Array(4096), FAR = new Float64Array(4096), AT = new Int32Array(8192)
 const _s = new Sphere(), _v = new Vector3(), CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
 
 part('plant', /* wgsl */`

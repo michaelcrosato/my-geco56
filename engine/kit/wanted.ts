@@ -6,6 +6,7 @@ import type { Entity } from '../core/entity'
 import { check, fail, guard } from '../core/errors'
 import type { Player } from '../input/input'
 import { t } from '../ui/lines'
+import type { Hud } from '../ui/hud'
 import { styles } from '../ui/mirror'
 import { trafficOf, type Traffic } from './traffic'
 import type { Person } from './traffic/folk'
@@ -106,11 +107,15 @@ export class Wanted {
     const { g } = this, p = s.player; s.heat = 0; s.held = 0; s.seen = false; g.emit('busted', p); g.emit('wanted', p, 0); if (this.o.busted) { guard('g.wanted busted', () => this.o.busted!(p)); return }
     const e = p.entity!; if (e instanceof Vehicle) { e.leave(); } else seatOf(e)?.leave(); const h = p.entity!; h.pos.copy(s.home); h.vel.set(0, 0, 0); h._snap(); if (p.local) { g.hud?.toast?.(t`The police got you`, { icon: 'handcuffs', kind: 'bad' } as any); p.camera.cut?.() }
   }
-  private el?: HTMLElement; private shown = ''
-  /** @internal The stars: one's own, blinking while they do not know where one is. */
+  private readonly boards = new Map<Hud, { el: HTMLElement; shown: string }>()
+  /** @internal The stars: everybody sees their own, blinking while the police do not know where they are. */
   frame() {
-    const { g } = this; if (this.o.stars === false || g.demo) return; const s = this.suspects.find((x) => x.player === g.player), n = Math.floor(s?.heat ?? 0), most = this.o.most ?? 5, key = `${n}/${n && !s!.seen ? 1 : 0}`; if (key === this.shown) return; this.shown = key; if (!n && !this.el) return
-    const html = n ? `<b class="ui-heat${s!.seen ? '' : ' ui-heat-lost'}">${'<i>★</i>'.repeat(n)}${'<i class="ui-heat-none">★</i>'.repeat(Math.max(0, most - n))}</b>` : ''; if (!this.el) { styles('geco-wanted', CSS); this.el = g.hud.html('wanted', html, { at: 'top-right', plate: false } as any) } else this.el.innerHTML = html
+    const { g, boards } = this; if (this.o.stars === false || g.demo) return; const split = g.render.eyes.own.length > 1, most = this.o.most ?? 5, on = new Map((split ? g.players.filter((p) => p.local && !p.bot) : [g.player]).map((p) => [split ? p.hud : g.hud, p]))
+    for (const [hud, b] of boards) if (!on.has(hud)) { b.el.remove(); boards.delete(hud) }
+    for (const [hud, p] of on) {
+      const s = this.suspects.find((x) => x.player === p), n = Math.floor(s?.heat ?? 0), shown = `${n}/${n && !s!.seen ? 1 : 0}`; let b = boards.get(hud); if (b ? b.shown === shown : !n) continue
+      const html = n ? `<b class="ui-heat${s!.seen ? '' : ' ui-heat-lost'}">${'<i>★</i>'.repeat(n)}${'<i class="ui-heat-none">★</i>'.repeat(Math.max(0, most - n))}</b>` : ''; if (b) b.el.innerHTML = html; else { styles('geco-wanted', CSS); boards.set(hud, b = { el: hud.html('wanted', html, { at: 'top-right', plate: false } as any), shown }) } b.shown = shown
+    }
   }
   /** @internal */ end() { for (const u of this.units) u.siren?.stop() }
 }

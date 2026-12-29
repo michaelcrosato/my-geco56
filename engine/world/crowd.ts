@@ -1,5 +1,5 @@
 // What grows and lies about in a landscape, thousands of copies of a few hundred shapes. A forest costs some thirty draw calls, however many trees it has: see render/stand.ts.
-import { Matrix4, Object3D, Vector3, type BufferGeometry, type Material, type PerspectiveCamera } from 'three'
+import { Matrix4, Object3D, Vector3, type BufferGeometry, type Material } from 'three'
 import type { Game } from '../game'
 import { offAt, Stand } from '../render/stand'
 import { Veil } from '../render/veil'
@@ -42,7 +42,7 @@ export class Crowd {
   lift(it: CrowdItem, y: number) { const { stand: s } = it.group; _m.fromArray(s.mat, it.index * 16); _m.elements[13] = y; s.set(it.index, _m) }
   get count() { let n = 0; for (const g of this.groups.values()) n += g.n; return n }
   /** @internal crowns that hide the player go, others come back */
-  frame(cams: PerspectiveCamera[], dt = 0) { develop(this.g); this.veil.look(cams); const { quality } = this.g.render; for (const g of this.groups.values()) { g.reach(quality); g.stand.yield(this.veil, dt) } }
+  frame(dt = 0) { develop(this.g); this.veil.look(); const { quality } = this.g.render; for (const g of this.groups.values()) { g.reach(quality); g.stand.yield(this.veil, dt) } }
   clear() { for (const g of this.groups.values()) { g.stand.end(); for (const p of g.kind.lods.flat()) p.geo.dispose() } this.groups.clear() }
 }
 const _m = new Matrix4()

@@ -44,8 +44,8 @@ class Outlines {
   clear() { this.bodies.clear(); this.held = false }
   /** Once per drawn frame, when everybody has their pose. */
   frame() {
-    const { g, bodies } = this, { pipeline: P, rigs } = g.render, { shapes } = P.drawer, herd = g.herd.edges, T = rigs[0].target; this.n = 0; this.turn++; shapes.clear(); herd.begin()
-    if (rigs.some((r) => r.play > 0)) { for (const p of g.players) this.add(p.entity); if (rigs[0].mode === 'group' && Array.isArray(T)) for (const e of T as Entity[]) this.add(e); for (const e of g.entities) if (e.maxHp > 0 && (e.is('boss') || e.brain?.kind === 'boss')) this.add(e) }
+    const { g, bodies } = this, { pipeline: P, rigs } = g.render, { shapes } = P.drawer, herd = g.herd.edges; this.n = 0; this.turn++; shapes.clear(); herd.begin()
+    if (rigs.some((r) => r.play > 0)) { for (const p of g.players) this.add(p.entity); for (const { mode, target: T } of rigs) if (mode === 'group' && Array.isArray(T)) for (const e of T as Entity[]) this.add(e); for (const e of g.entities) if (e.maxHp > 0 && (e.is('boss') || e.brain?.kind === 'boss')) this.add(e) }
     herd.end(); if (herd.visible) shapes.add(herd); for (const [e, b] of bodies) if (b.seen !== this.turn) bodies.delete(e)
     const m = this.mesh, on = this.n > 0; if (m.parent !== P.late) P.late.add(m); m.visible = on; m.geometry.instanceCount = this.n; if (on) this.at.needsUpdate = this.wide.needsUpdate = true; if (on !== this.held) { this.held = on; P.needsCopy += on ? 1 : -1 }
   }

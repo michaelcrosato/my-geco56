@@ -18,6 +18,8 @@ import { lent, turned } from './spent'
 import { face, Pipeline, POST_DEFAULTS, QUALITIES, type PostSettings, type Quality, type View } from './pipeline'
 import type { Shine } from './lights'
 import { CameraRig } from './camera'
+import { Eyes, type Eye } from './eyes'
+import { Panes } from './panes'
 import { Halos, HALOS } from './halos'
 import { cone, CONES, placeCone, Sun, type ConeShadow } from './sun'
 import { Surroundings } from './surroundings'
@@ -50,7 +52,7 @@ export interface LightOptions {
 }
 /** A light you can change while it shines. */
 export class Lamp {
-  pos = new Vector3(); dir = new Vector3(0, -1, 0); color = new Color('#ffd9a8'); power = 1; range = 9; flicker = 0; cone = 0; shadow = false; glow = false; /** The light of a hand torch: hot middle, clear edge, soft spill as far as the cone goes. */ beam = false; /** The box its light stays in. */ room?: Box3; /** @internal The window that its light comes out of, so many metres before it. */ pane?: { min: Vector3; max: Vector3; deep: number }; on?: Entity; alive = true; enabled = true
+  pos = new Vector3(); dir = new Vector3(0, -1, 0); color = new Color('#ffd9a8'); power = 1; range = 9; flicker = 0; cone = 0; shadow = false; glow = false; /** The light of a hand torch: hot middle, clear edge, soft spill as far as the cone goes. */ beam = false; /** The box its light stays in. */ room?: Box3; /** @internal The window that its light comes out of, so many metres before it. */ pane?: { min: Vector3; max: Vector3; deep: number }; /** @internal The hole that it shines through, and which way: it is the image of a lamp before the other end of a portal. */ hole?: Shine['hole']; on?: Entity; alive = true; enabled = true
   /** @internal */ _w = new Vector3(); /** @internal */ _d = new Vector3(); /** @internal */ _f = 1; /** @internal how far it has come in, so that none pops up */ _level = 0; /** @internal */ _shine: Shine = { at: this._w, color: this.color, power: 0, range: 9, decay: 2 }; /** @internal */ _cone?: ConeShadow
   remove() { this.alive = false }
 }
@@ -76,17 +78,20 @@ export class Render {
   readonly sun = new Sun(0xffffff, 3)
   /** Light from the sky and ground when there is no environment picture. */
   readonly hemi = new HemisphereLight(0xffffff, 0x887766, 0)
-  readonly rigs: CameraRig[] = []
+  /** The camera of each player who has a part of the display. */ readonly rigs: CameraRig[] = []
+  /** Everything that looks at the scene in this picture: those cameras, mirrors, monitors, portals. Whatever decides what is drawn asks here. */ readonly eyes = new Eyes()
+  /** @internal Mirrors, monitors and portals: g.mirror, g.view and g.portal make them. */ readonly panes: Panes
   readonly lamps: Lamp[] = []
   /** Simpler shapes that some meshes have while shadows are drawn: g.render.shades.set(mesh, geometry). */ readonly shades = new Map<Mesh, BufferGeometry>()
   look: LookDef = LOOKS.natural; lookName: LookName = 'natural'
   width = 1; height = 1
-  /** How many screens share the display. */
-  views: View[] = []
+  /** The parts of the display in page pixels from its top left corner, one for each player who has one. */
+  get views() { return (this.whole ? [[0, 0, this.width, this.height]] : this.rects()).map(([x, y, w, h]) => ({ x, y: this.height - y - h, w, h })) }
   /** True when there is no graphics card and the processor draws. */
   software = false
   /** What the last picture cost: draw calls (a batch of many pieces counts as one), triangles, things and passes, and how many solid things in sight still wait for their shaders; shaders, pictures and shapes that are on the graphics card, late: names of shaders first needed in the middle of play, the megabytes of the pictures, and the milliseconds the card worked on it (0 where it does not say). */
   get info() { const { gpu, cost } = this; return { ...cost, triangles: Math.round(cost.triangles), shaders: gpu.shaders, pictures: gpu.pictures.count, shapes: gpu.shapes.kept, late: [...gpu.late.keys()], mb: Math.round(gpu.pictures.bytes / 1e5) / 10, ms: gpu.time } }
+  /** @internal */ spent(s: { calls: number; triangles: number; things: number; passes: number; waits: number }) { const { cost } = this; cost.calls += s.calls; cost.triangles += s.triangles; cost.things += s.things; cost.passes += s.passes; cost.waits += s.waits }
   private cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }; private asked: ((x: Promise<Uint8Array>) => void)[] = []
   /** The picture as numbers: red, green, blue and alpha of every pixel, row by row from the top. It is drawn anew for that, and the numbers arrive a moment later. */
   async pixels(): Promise<{ w: number; h: number; data: Uint8Array }> {
@@ -100,6 +105,7 @@ export class Render {
   private halos!: Halos; /** @internal */ around: Surroundings
   private slow = 0; private scale = 1; private lean = 0; /** So long it has to run well before something comes back, and how many seconds ago that was. */ private trust = 4; private back = Infinity; /** The picture is as coarse as it may get. */ private tight = false; private least = 1; private _v = new Vector3()
   constructor(readonly g: Game) {
+    this.panes = new Panes(g)
     const c = card(); this.canvas = c.canvas; this.canvas.className = 'geco-canvas'; g.root.prepend(this.canvas)
     this.gpu = new Gpu(c); this.gpu.patient = !!g.tool.hold; this.pipeline = new Pipeline(this.gpu); this.pipeline.sun = this.sun; this.pipeline.shades = this.shades; this.halos = new Halos(); this.around = new Surroundings(this.gpu, this.pipeline)
     this.software = c.software; this.pipeline.look = () => this.switches(); this.setQuality(g.tool.quality ?? g.save.$quality ?? c.name)
@@ -189,16 +195,20 @@ export class Render {
   prepare() {
     const s = this.g.scene; s.background = null; s.fog = null; s.environment = null; s.environmentIntensity = 1; this.around.from(null)
     this.better = undefined; this.gpu.clockNow = 0 /* what is painted while the scene is built does not come late */; this.lamps.length = 0; this.last = {}; this.pipeline.unseen = true; this.shades.clear(); this.pipeline.late.clear(); this.pipeline.late.add(this.halos.mesh); this.pipeline.needsCopy = 0; turned(); this.pipeline.coming.clear(); this.pipeline.cut(); this.pipeline.leave(); this.gpu.turnOver()
-    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.reach = 0; this.sunPower = 0; this.ambient = 1; this.lent = undefined; this.pipeline.dim = 1; this.pipeline.room = 0
+    this.sun.position.set(0.5, 1, 0.35); this.sun.intensity = 0; this.sun.castShadow = true; this.hemi.intensity = 0; this.size = 1; this.reach = 0; this.sunPower = 0; this.ambient = 1; this.pipeline.dim = 1; this.pipeline.room = 0
     s.add(this.sun)
     this.repaint(this.g.config.post) // what a scene did to the picture ends with it
-    this.rigs.length = 0; this.rigs.push(new CameraRig(this.g)); this.split(1)
+    this.rigs.length = 0; this.rigs.push(new CameraRig(this.g)); this.split(1); this.gather()
   }
   /** Divides the display between players: 1, 2, 3 or 4 cameras. */
   split(n: number) {
     if (!(n >= 1 && n <= 4)) fail(`split(${n}) is not possible.`, 'Use 1, 2, 3 or 4.')
     while (this.rigs.length < n) this.rigs.push(new CameraRig(this.g))
     this.rigs.length = n; this.g.emit('split', n)
+  }
+  /** @internal Says who looks at the scene in this picture: as a frame begins, for whoever decides then what is drawn, and once more when the cameras have moved. */
+  gather(fresh = false) {
+    const { eyes } = this, rigs = this.whole ? this.rigs.slice(0, 1) : this.rigs, R = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); rigs.forEach((r, i) => { const { three } = r, [, , w, h] = R[i]; three.aspect = w / h; three.updateProjectionMatrix(); const e = eyes.of(r); e.high = h; if (this.panes.all.length) e.look() }); return eyes.set(rigs, this.panes.look(rigs.map((r) => eyes.of(r)), R, fresh))
   }
   private one = false
   /** @internal For a while all of the display shows what the first camera sees, without lines between views: a replay for everybody. */
@@ -241,7 +251,7 @@ export class Render {
     this.lamps.push(l); return l
   }
   private updateLamps(dt: number) {
-    const list = this.lamps, P = this.pipeline, S = P.shines, C = P.cones, near = (l: Lamp) => { let d = Infinity; for (const r of this.rigs) d = Math.min(d, r.three.position.distanceToSquared(l._w)); return d } /* to whoever stands nearest: everybody's view counts */, nearest = (a: Lamp, b: Lamp) => near(a) - near(b); S.length = C.length = 0
+    const list = this.lamps, P = this.pipeline, S = P.shines, C = P.cones, nearest = (a: Lamp, b: Lamp) => this.eyes.near(a._w) - this.eyes.near(b._w) /* to whoever stands nearest: everybody's view counts */; S.length = C.length = 0
     for (let i = list.length - 1; i >= 0; i--) if (!list[i].alive || (list[i].on && !list[i].on!.alive)) list.splice(i, 1)
     const dark: Lamp[] = [], glow: Lamp[] = []
     for (const l of list) {
@@ -250,7 +260,7 @@ export class Render {
       if (l.flicker || l._f < 1) l._f += ((l.flicker ? 1 - l.flicker * 0.5 * fxRng.next() : 1) - l._f) * Math.min(1, dt * 14); const lit = l.enabled && l.power > 0; l._level = clamp(l._level + (lit ? dt * 12 : -1)); if (!lit) continue
       if (l.glow) glow.push(l)
       const s = l._shine; s.power = l.power * (l.cone ? 60 : 14) * l._f * l._level; s.range = l.range; s.box = l.room; s.pane = l.pane; s.shade = -1; s.dir = undefined; s.decay = 2
-      if (l.cone) { if (l.on) l._d.applyQuaternion(_turn); s.dir = l._d; s.outer = Math.min(1.5, l.cone / 2); s.inner = s.outer * 0.4; s.torch = l.beam; s.decay = 1.6; if (l.shadow) dark.push(l) }
+      if (l.cone) { if (l.on) l._d.applyQuaternion(_turn); s.dir = l._d; s.outer = Math.min(1.5, l.cone / 2); s.inner = s.outer * 0.4; s.torch = l.beam; s.decay = 1.6; if (l.shadow) dark.push(l) } if ((s.hole = l.hole)) s.dir = l._d
       S.push(s)
     }
     if (glow.length > HALOS) glow.sort(nearest); this.halos.begin(); for (const l of glow.slice(0, HALOS)) this.halos.add(l._w, l.color, Math.min(4, 1.3 * l.power * l._f), 0.35 + l.range * 0.11); this.halos.end()
@@ -265,17 +275,22 @@ export class Render {
     const l = this.look; this.sun.intensity = this.sunPower * (l.sun ?? 1); GLOBALS.gEnv.value.x = this.ambient * (l.ambient ?? 1); setColor(GLOBALS.gHemiSky, this.hemi.color, this.hemi.intensity); setColor(GLOBALS.gHemiGround, this.hemi.groundColor, this.hemi.intensity)
     GLOBALS.gSunDir.value.copy(this.sun.position).normalize(); setColor(GLOBALS.gSunColor, this.sun.color, this.sun.intensity); const rim = GLOBALS.gRim.value; GLOBALS.gWhite.value = clamp(Math.max(rim.x, rim.y, rim.z), 0.03, 1) ** 0.42 // the sky dims the rim light with the day
     this.updateLamps(dt)
-    const R = this.rects(), P = this.pipeline; this.jumped = false; this.rigs.forEach((r, i) => { const cam = r.three; cam.aspect = R[i][2] / R[i][3]; _was.copy(cam.position); r.update(dt); if (_was.distanceToSquared(cam.position) > 64) this.jumped = true }); if (this.cuts !== P.cuts) { this.cuts = P.cuts; this.jumped = true }
+    const R = this.rects(), P = this.pipeline; this.jumped = false; this.rigs.forEach((r, i) => { const cam = r.three; cam.aspect = R[i][2] / R[i][3]; r.unbend(); _was.copy(cam.position); r.update(dt); this.bend?.(r, dt); if (_was.distanceToSquared(cam.position) > 64) this.jumped = true }); if (this.cuts !== P.cuts) { this.cuts = P.cuts; this.jumped = true } if (this.gather()) this.jumped = true
     const small = this.rigs.some((r) => r.play > 0) // seen from above or from the side
     GLOBALS.gStyle.value.w = damp(GLOBALS.gStyle.value.w, small ? this.g.boards?.length ? 2.8 : 1.7 : 1, 5, dt)
   }
+  /** @internal Openings between a camera and its hero: see kit/portal.ts. */ bend?: (rig: CameraRig, dt: number) => void
   /** @internal In this picture a camera stands elsewhere than in the last one, as after a cut in a film. In frame() it still stood there: whoever leaves out what it does not see looks again in draw(), or the first picture of the new place would lack its people, or a wall. */ jumped = false; private cuts = 0
-  /** @internal In split screen one may sit in a house and another stand in front of it: gives the eye of a view the air and the light of where it is, before its picture is made. -1 is nobody: it takes them back. */ lent?: (view: number) => void
   private last: Partial<Record<keyof Gpu['turns'], number>> = {}
   /** Tells all shaders what there is in the scene: what it lacks they leave out. What goes away may come back in a moment, as the light does between sunset and moonrise. */
   private switches() {
-    const G = GLOBALS, now = G.gTime.value, need = (k: keyof Gpu['turns'], on: boolean) => { if (on) this.last[k] = now; this.pipeline.turn(k, on || now - (this.last[k] ?? -9) < 3) }, sun = G.gSunColor.value, { common } = this.gpu, L = common?.uniforms as any
-    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('TIDE', G.gTide.value.y > 0); need('ROOF', G.gShade.value.y > 0); this.pipeline.turn('AIR', this.pipeline.air.wanted); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0) || !!this.g.inputs?.index.has('light') /* somebody will have a torch: all shaders would be made anew when it is found */); { const P = this.pipeline, Q = P.quality, native = this.gpu.card.kind === 'webgpu'; this.pipeline.turn('NEAR', Q.ao && native && (P.post.ao > 0 || Q.bounce && P.post.bounce > 0)); this.pipeline.turn('SHINE', this.full.mirrors && native && P.post.mirrors > 0) } if (L) { need('LV_SUN', L.sun.value.w > 0.5); need('LV_AGE', L.wear.value.x + L.wear.value.y > 0); this.pipeline.turn('LV_CUT', L.cut.value.x > 0.5) }
+    const G = GLOBALS, now = G.gTime.value, need = (k: keyof Gpu['turns'], on: boolean) => { if (on) this.last[k] = now; this.pipeline.turn(k, on || now - (this.last[k] ?? -9) < 3) }, sun = G.gSunColor.value, asks = this.gpu.common?.asks
+    need('SUN', sun.x + sun.y + sun.z > 0); need('COVER', G.gCover.value.x + G.gCover.value.y > 0); need('TIDE', G.gTide.value.y > 0); need('ROOF', G.gShade.value.y > 0); this.pipeline.turn('AIR', this.pipeline.air.wanted); need('CONES', this.pipeline.aimed || this.lamps.some((l) => l.cone > 0 || l.hole) || !!this.g.inputs?.index.has('light') /* somebody will have a torch: all shaders would be made anew when it is found */); { const P = this.pipeline, Q = P.quality, native = this.gpu.card.kind === 'webgpu'; this.pipeline.turn('NEAR', Q.ao && native && (P.post.ao > 0 || Q.bounce && P.post.bounce > 0)); this.pipeline.turn('SHINE', this.full.mirrors && native && P.post.mirrors > 0) } if (asks) { need('LV_SUN', !!asks.LV_SUN); need('LV_AGE', !!asks.LV_AGE); this.pipeline.turn('LV_CUT', !!asks.LV_CUT) }
+  }
+  /** @internal A little light from the eye itself, or round whoever a camera follows: so nobody stands before a black wall. */
+  eyeLight(e: Eye) {
+    const { rig } = e, { players, player } = this.g, first = rig?.mode === 'first', on = first || rig?.mode === 'third' ? 3.4 * this.pipeline.post.eyes : 0, hero = (players[this.eyes.own.indexOf(e)] as any)?.entity ?? player
+    GLOBALS.gEyeLight.value.set(on * 0.78, on * 0.87, on * 0.95, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeLightAt.value.copy(e.three.position); else GLOBALS.gEyeLightAt.value.copy(hero.drawnAt).y += (hero.height ?? 1.7) * 0.8
   }
   /** @internal */ draw(dt: number, now = !!this.g.tool.hold) {
     // The card is behind: one more picture would only make all of them later, and the hands of the player with them.
@@ -289,18 +304,18 @@ export class Render {
     const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
     if (this.gpu.turns.NEAR || this.gpu.turns.SHINE) pipeline.moved.look(this.g.entities)
     const seen = this.whole ? this.rigs.slice(0, 1) : this.rigs, single = this.quality.name === 'low' && seen.every((r) => /top|iso|side|chase|group/.test(r.mode)); if (single !== this.sun.single) { this.sun.single = single; this.fitSun() } // all views draw their shadows into the same maps
-    pipeline.lazy = !this.g.tool.hold && seen.length === 1; const cost = this.cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }, views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
-      const rig = this.rigs[i], cam = rig.three; fog.w = start; this.lent?.(i); this.g.emit('view', rig) // show or hide what only one player may see
+    pipeline.lazy = !this.g.tool.hold && seen.length === 1; this.cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }; this.panes.paint(dt, now); const views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
+      const rig = this.rigs[i], cam = rig.three; fog.w = start; this.g.emit('view', rig, this.eyes.own[i]); this.panes.viewed(this.eyes.own[i]) // show or hide what only one player may see, and give each the light and air of where they are
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       cam.updateProjectionMatrix(); cam.updateMatrixWorld(); if (Number.isNaN(cam.matrixWorld.determinant() + cam.position.x + cam.position.y + cam.position.z)) warn('The camera is nowhere: one of its numbers is NaN, so there is no picture.', 'Look for 0 / 0 or a missing number in what it was given last, or in the place of what it follows (g.camera.target.pos).'); GLOBALS.gGap.value.copy(rig.gap); GLOBALS.gHole.value.copy(rig.hole)
-      { const first = rig.mode === 'first', on = first || rig.mode === 'third' ? 3.4 * post.eyes : 0, hero = (this.g.players[i] as any)?.entity ?? this.g.player; GLOBALS.gEyeLight.value.set(on * 0.78, on * 0.87, on * 0.95, on ? first ? 6.5 : 7.5 : 0); if (first || !hero?._ob) GLOBALS.gEyeLightAt.value.copy(cam.position); else GLOBALS.gEyeLightAt.value.copy(hero.drawnAt).y += (hero.height ?? 1.7) * 0.8 }
+      this.eyeLight(this.eyes.own[i])
       { const T = [rig.target].flat()[0], who: any = T instanceof Entity ? T : (this.g.players[i] as any)?.entity; if (who?._ob) { if (who.grounded !== false) pipeline.ground = this._v.copy(who.drawnAt).y } else pipeline.ground = T instanceof Vector3 ? T.y : this.g.terrainHeight?.(cam.position.x, cam.position.z) ?? 0 }
       const back = pipeline.backdrop = post.backdrop >= 0 ? post.backdrop : Math.max(rig.mode === 'side' ? 0.5 : 0, pipeline.quality.dof ? 0 : Math.min(0.9, post.dof * 1.2))
       if ((post.dof > 0 || back > 0) && post.focus === this.sharp) post.focus = this.sharp = rig.focus; this.sun.focus = rig.focus // a game that says how far away it is to be sharp has its way
       // A long lens far away, as in views from above, shows things as large as a near one: the air before them counts as little.
       fog.w = Math.max(rig.play, fog.w + Math.min(rig.focus, 200) * 0.9 * Math.max(0, 1 - Math.tan(cam.fov * Math.PI / 360) / 0.57735)) // and there is none before the last of those who play
-      pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0); const s = this.gpu.shown; cost.calls += s.calls; cost.triangles += s.triangles; cost.things += s.things; cost.passes += s.passes; cost.waits += s.waits
-    }); fog.w = start; this.lent?.(-1)
+      pipeline.render(this.g.scene, { camera: cam, x, y, w, h }, dt, this.sun.intensity > 0.2 ? Math.min(1, this.sun.intensity / 2) : 0, null, i === 0); this.spent(this.gpu.shown)
+    }); fog.w = start; this.panes.reveal(); this.g.emit('viewed'); for (const r of this.rigs) r.unbend()
     this.gpu.shapes.think(now ? Infinity : 1.5, now ? 6e4 : Infinity, now ? 8000 : 0); if (!now) { this.gpu.shapes.settle(1.5); this.gpu.sent(); this.pipeline.shown(); if (!this.gpu.reads) this.g.assets.pictures.more() }
     if (this.asked.length) { const p = this.gpu.pictures.read(this.gpu.card.context.getCurrentTexture()); for (const f of this.asked.splice(0)) f(p) }
   }
@@ -356,7 +371,7 @@ export const renderPlugin: Plugin = {
     g.light = (o) => r.addLamp(check(o, 'LightOptions', 'g.light') ?? {})
     r.setLook(g.config.look ?? 'natural', g.config.post); r.pipeline.early()
     // Before all other parts begin a scene: whatever they add then, a lamp or an effect, belongs to it.
-    g.plugins.push({ name: 'stage', order: -1e3, sceneStart(g) { r.prepare(); if (r.lookName !== (g.config.look ?? 'natural')) g.look(g.config.look ?? 'natural', g.config.post) } })
+    g.plugins.push({ name: 'stage', order: -1e3, sceneStart(g) { r.prepare(); if (r.lookName !== (g.config.look ?? 'natural')) g.look(g.config.look ?? 'natural', g.config.post) }, tick() { for (const rig of r.rigs) rig.unbend() /* the rules know a camera where its hero is */ }, frame() { r.gather(true) }, sceneEnd() { r.panes.clear() } })
   },
   sceneReady(g) { for (const r of g.render.rigs) r.opening() },
   frame(g, dt) { g.render.frame(dt) },

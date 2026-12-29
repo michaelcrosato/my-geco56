@@ -50,7 +50,7 @@ export class Beside {
   frame(ready: number, back: number, dt = 0, most = 10) {
     while (this.made.length && (this.made[0].n + 2) * CHUNK < back) for (const f of this.made.shift()!.drops) f()
     if (!this.jobs.length && (this.next + 1) * CHUNK < ready - (this.o.corners ? 40 : 0)) this.plan(this.next++)
-    for (let i = 0; i < most && this.jobs.length; i++) { const d = this.jobs.shift()!(); if (d) this.made[this.made.length - 1].drops.push(d) } this.plants?.crowd.frame(this.g.render.rigs.map((r) => r.three))
+    for (let i = 0; i < most && this.jobs.length; i++) { const d = this.jobs.shift()!(); if (d) this.made[this.made.length - 1].drops.push(d) } this.plants?.crowd.frame()
   }
   /** Everything there is to do for the first picture, and the shapes of all that will grow here. */ all(ready: number) {
     if (this.plants) for (const name of new Set(this.style.beside === 'street' ? TREES : this.style.beside === 'ruins' ? ['jungle_tree', 'palm', 'banana'] : BIOMES[this.style.land ?? 'meadow'].plants.flatMap((r) => r.float ? [] : r.what))) { const sp = SPECIES[name]; if (sp) for (let v = 0; v < (this.g.render.quality.name === 'low' ? 1 : sp.variants ?? 1); v++) for (const l of [0, 1, 2]) this.plants.shape(sp, v, l) } while ((this.next + 1) * CHUNK < ready - (this.o.corners ? 40 : 0) || this.jobs.length) this.frame(ready, -100, 0, 500) }

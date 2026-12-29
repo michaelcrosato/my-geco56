@@ -5,6 +5,7 @@ import { check, fail, pickNamed, warn } from '../core/errors'
 import type { AssetMeta } from '../core/assets'
 import { angleTo, clamp, lerp, Rng, smooth, TAU, toColor, toVec, type Place, type Tint } from '../core/math'
 import { GLOBALS, PICTURES } from '../gpu/globals'
+import type { Eye } from '../render/eyes'
 import { Bakery, BAKES, skyUniforms, type CloudLook } from './sky/bake'
 import { Heavens, type PlanetOptions } from './sky/heavens'
 import { indoorMood, LAMP, pictureMood, readPicture, SPACE, STAR } from './sky/modes'
@@ -242,11 +243,11 @@ export class Sky {
     this.bakery = new Bakery(g.render.pipeline, g.render.software ? BAKES.sketch : BAKES[q] ?? BAKES.high, this.u, (shaders, run) => g.render.soon(shaders, run)); this.heavens = new Heavens(this.u, () => this.bakery.volume, q === 'low' ? 1400 : 2800); if (early) this.bakery.early()
   }
   /** @internal Paints everything once more: the graphics card is another one. */ renew() { this.quality = '' }
-  /** @internal The picture of an eye comes next. */ next(eye: number) { this.view.look(eye) }
+  /** @internal The picture of an eye comes next. */ next(eye: Eye) { this.view.look(eye); this.deep.viewed(eye) }
   /** @internal */ frame(dt: number) {
     if (!this.live) return; const { g, s, now, u } = this, r = g.render, G = GLOBALS, out = this.open
     // Under a lamp the scene may be a table top: follow how far the camera has ever been from what it looks at.
-    this.widest = Math.max(this.widest, r.rigs[0].focus); r.size = s.room > 0.5 ? clamp(this.widest / 9, 0.06, 1) : 1; G.gFogMix.value.y = r.rigs[0].three.far * 0.96
+    this.widest = Math.max(this.widest, ...r.rigs.map((x) => x.focus)); r.size = s.room > 0.5 ? clamp(this.widest / 9, 0.06, 1) : 1; G.gFogMix.value.y = r.rigs[0].three.far * 0.96
     if (r.quality.name !== this.quality) { this.heavens.root.removeFromParent(); this.ready(); g.scene.add(this.heavens.root); this.extras(this.o, true); this.fresh = true }
     const all = this.fresh, moving = all || this.t < 1 || this.paintedLook !== r.lookName || Math.abs(now.hour - this.paintedHour) > 0.002; this.fresh = false
     if (all) r.pipeline.cut(); if (moving) this.paint()
@@ -262,7 +263,7 @@ export class Sky {
     this.view.frame(dt, { rain: now.rain, snow: now.snow, ash: s.w.ash * out, dust: s.w.dust * out, mist: smooth(4, 12, s.w.haze) * 0.7 * out }, roofs)
     r.pipeline.air.murk.set(0.03 * smooth(4, 10, s.w.haze) * out, 0.16) // fog drifts in banks
     if (this.look) for (const x of r.rigs) if (x.three.far === 1200) { x.three.far = 6000; x.three.near = 0.25; x.three.updateProjectionMatrix() } // nothing hides what is far away
-    this.deep.frame(dt, r.rigs[0].three, Math.max(s.space, s.picture))
+    this.deep.frame(dt, r.eyes.own, Math.max(s.space, s.picture))
     G.gCover.value.set(now.white * out, now.wet * out, s.w.shade * (1 - smooth(0.6, 1, this.mood.night)) * out, 0.0042)
     const f = this.view.flash; if (f > 0) { r.ambient *= 1 + f * 4; u.uAir.value.x += f * 0.6; u.uHi.value.multiplyScalar(1 + f * 2.5); u.uLo.value.multiplyScalar(1 + f * 2.5) } // lightning lights the clouds from inside
   }
@@ -354,7 +355,7 @@ export const skyPlugin: Plugin = {
     f.ofLand = (o: SkyOptions) => { const { ground, motes, moteAmount, moteColor } = o; s.land = { ground, motes, moteAmount, moteColor }; return f(o) }
     f.set = (o: SkyOptions, seconds?: number) => { s.set(o, seconds); asked = true; f.said = { ...f.said, ...o } }; f.strike = (at?: Place) => s.strike(at); f.falls = (to: Vector3) => s.falls(to); f.again = () => s.again(); f.room = (air: Tint) => { asked = true; return s.room(air) }; Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f
   },
-  sceneStart(g) { asked = false; (g.sky as any).said = undefined; GLOBALS.gFog.value.set(0, 0.008, 0, 0); GLOBALS.gFogMix.value.z = 0; g.on('view', (rig: (typeof g.render.rigs)[number]) => sky?.next(g.render.rigs.indexOf(rig))) },
+  sceneStart(g) { asked = false; (g.sky as any).said = undefined; GLOBALS.gFog.value.set(0, 0.008, 0, 0); GLOBALS.gFogMix.value.z = 0; g.on('view', (_rig: unknown, eye: Eye) => sky?.next(eye)) },
   sceneReady(g) { if (!asked) g.sky() },
   tick(_g, dt) { sky?.tick(dt) },
   frame(_g, dt) { sky?.frame(dt) },

@@ -2,6 +2,7 @@
 import { Vector3 } from 'three'
 import type { Game } from '../game'
 import type { Entity } from '../core/entity'
+import type { Gate } from '../physics/gates'
 import { GROUPS } from '../physics/physics'
 import { angleTo, clamp } from '../core/math'
 import { gripAt, slowed } from '../kit/grip'
@@ -82,19 +83,19 @@ export class Mover {
     else { const k = Math.exp(-0.7 * dt); this.carry.x *= k; this.carry.z *= k; _d.x += this.carry.x * dt; _d.z += this.carry.z * dt }
     const wind = this.blown; this.gust.copy(wind); if (wind.x || wind.z) { _d.x += wind.x * dt; _d.z += wind.z * dt; wind.set(0, 0, 0) }
     if (flat) _d[flat === 'x' ? 'z' : 'x'] = 0
-    const own = e.body?.rb, feet = e.pos.y, n = clamp(Math.ceil(_d.length() / (r * 0.45)), 1, 10); _d.divideScalar(n)
-    const skip = (c: any) => { const o = P.owners.get(c.handle); return !o || (o !== e && !this.ignore?.(o) && this.solid(o, feet)) }
+    const own = e.body?.rb, feet = e.pos.y, n = clamp(Math.ceil(_d.length() / (r * 0.45)), 1, 10), { gates } = P; let gate: Gate | undefined; _d.divideScalar(n)
+    const skip = (c: any) => { const o = P.owners.get(c.handle); return (!o || (o !== e && !this.ignore?.(o) && this.solid(o, feet))) && !(gate && gates!.behind(gate, c)) }
     for (let i = 0; i < n; i++) {
-      e.pos.add(_d)
+      if (gates?.all.length) gate = gates.round(e, r, s.height, _d); e.pos.add(_d); if (gate) gates!.hold(gate, e, r, s.height)
       const low = was && this.free <= 0 ? s.step : 0.06, bottom = Math.min(s.height - r, low + r), top = s.height - r, balls = Math.max(1, Math.ceil((top - bottom) / (r * 1.3)) + 1)
       for (let it = 0; it < 4; it++) {
         // As a rule nothing is near by. Then one question, asked from its middle, answers for all of these balls; and before it one that costs a tenth: does the box of anything reach so far?
         let hit = false, near = true, mid: ReturnType<typeof w.projectPoint> = null; const half = balls > 1 ? (top - bottom) / 2 : 0; _c.copy(e.pos); _c.y += bottom + half; bars = false; w.collidersWithAabbIntersectingAabb(_c, _half.setScalar(r + half + 0.01), inWay); near = bars
-        if (near && balls > 1) { mid = w.projectPoint(_c, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.walkQuery, undefined, own, skip); near = !!mid && (mid.isInside || _c.distanceTo(mid.point as Vector3) < r + half + 1e-3) } if (!near && !P.land) break
+        if (near && balls > 1) { mid = w.projectPoint(_c, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.walkQuery, undefined, own, skip); near = !!mid && (mid.isInside || _c.distanceTo(mid.point as Vector3) < r + half + 1e-3) } const land = gate?.flat ? undefined /* there is a hole in it */ : P.land; if (!near && !land) break
         for (let b = 0; b < balls; b++) {
           _c.copy(e.pos); _c.y += balls === 1 ? bottom : bottom + (top - bottom) * b / (balls - 1)
           let p: typeof LAND | ReturnType<typeof w.projectPoint> = !near ? null : b * 2 === balls - 1 && balls > 1 && !hit ? mid : w.projectPoint(_c, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.walkQuery, undefined, own, skip)
-          if (P.land?.touch(_c.x, _c.y, _c.z, r, LAND) && (!p || !p.isInside && (LAND.isInside || LAND.point.distanceToSquared(_c) < _n.copy(p.point as Vector3).distanceToSquared(_c)))) p = LAND; if (!p) continue
+          if (land?.touch(_c.x, _c.y, _c.z, r, LAND) && (!p || !p.isInside && (LAND.isInside || LAND.point.distanceToSquared(_c) < _n.copy(p.point as Vector3).distanceToSquared(_c)))) p = LAND; if (!p) continue
           _n.set(_c.x - p.point.x, _c.y - p.point.y, _c.z - p.point.z); let dist = _n.length()
           if (!p.isInside && dist >= r - 1e-4) continue
           // Small as he makes himself in a roll or a slide, he reaches down to where only steps are: what is no higher than one he goes up, and it is no wall.

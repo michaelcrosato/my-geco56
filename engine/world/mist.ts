@@ -158,9 +158,9 @@ export class Mists {
   clear(a: Vector3, b: Vector3): number { let sum = 0; for (const m of this.list) sum += m._along(a, b); return sum ? Math.exp(-sum * COVERS) : 1 }
   tick() { for (let i = this.list.length - 1; i >= 0; i--) if (!this.list[i]._tick()) this.list.splice(i, 1) }
   frame(dt: number) {
-    const { g, list } = this, { pipeline: P, rigs, quality } = g.render, { banks } = P.air; banks.length = 0; for (const m of list) { m._frame(dt); banks.push(m._bank) }
+    const { g, list } = this, { pipeline: P, eyes, quality } = g.render, { banks } = P.air; banks.length = 0; for (const m of list) { m._frame(dt); banks.push(m._bank) }
     // The light in the air shows them wherever there is any; elsewhere clouds take their place.
-    if (list.length && !P.air.wanted) { if (!this.puffs) { this.puffs = new Puffs(); P.late.add(this.puffs.mesh) } this.puffs.frame(list, rigs.map((r) => r.three.position), GLOBALS.gTime.value, quality.name === 'low' ? 90 : MOST) } else if (this.puffs) this.puffs.mesh.visible = false
+    if (list.length && !P.air.wanted) { if (!this.puffs) { this.puffs = new Puffs(); P.late.add(this.puffs.mesh) } this.puffs.frame(list, eyes.at, GLOBALS.gTime.value, quality.name === 'low' ? 90 : MOST) } else if (this.puffs) this.puffs.mesh.visible = false
   }
   end() { this.list.length = 0; this.g.render.pipeline.air.banks.length = 0; this.puffs?.dispose(); this.puffs = undefined }
 }

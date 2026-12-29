@@ -23,9 +23,9 @@ export const LV = {
   /** 1 when seen from above, how far the change is, height of the floor in view, metres at the top of the scale */ cut: { value: new Vector4() }, /** Colour of what is cut through; metres above the floor where the next storey begins. */ cutTop: { value: new Vector4(0, 0, 0, 1e6) },
   /** Faint light that is always there, so that a dark room still has walls, doors and people in it; it grows as the power goes. */ night: { value: new Color() },
   /** Colour that light leans to where no lamp reaches, and how far. */ lean: { value: new Vector4(1, 1, 1, 0) },
-  /** How worn the place is, how mouldy, how much power is on. */ wear: { value: new Vector4(0, 0, 1, 0) },
+  /** How worn the place is, how mouldy, how much power is on, and which of the plans seen from above is that of this eye. */ wear: { value: new Vector4(0, 0, 1, 0) },
   /** The people nearest to the camera: feet x, y, z and radius. */ body: { value: Array.from({ length: 8 }, () => new Vector4()) },
-  /** One texture for everything flat. For each storey a plan: distance to walls, distance to low things, their height, 1 indoors and a half under the sky. Below that the lamps of each cell, then the lamps; last the plan seen from above, once somebody looks from there (cut.ts). */ planMap: { value: one() as Texture },
+  /** One texture for everything flat. For each storey a plan: distance to walls, distance to low things, their height, 1 indoors and a half under the sky. Below that the lamps of each cell, then the lamps; last the plans seen from above, one for each eye that looks from there (cut.ts). */ planMap: { value: one() as Texture },
   /** The light that has bounced: for red, green and blue how much there is and where it comes from, one block above the other. */ softMap: { value: null as Data3DTexture | null, as: 'block' as const },
 }
 
@@ -59,7 +59,7 @@ fn lvFloor(f: f32) -> f32 { return lv.box.w + f * lv.grid.w; }
 /// The plan at a place: metres to the next wall, metres to the next low thing, how high that is, 1 + height of the ceiling (a half under the sky).
 fn lvAt(p: vec2f, f: f32) -> vec4f { let t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + f * lv.grid.y) / vec2f(textureDimensions(planMap)), 0); }
 /// Seen from above: how high things may stand there and how bright they are, before a change and after it.
-fn lvCut(p: vec2f) -> vec4f { let size = vec2f(textureDimensions(planMap)); var t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); if (lv.cut.x > 1.5) { t = floor(t) + 0.5; } /* a wall with a face of its own is hollow: it ends upright, not along a slope through which one sees */ return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + size.y - lv.grid.y) / size, 0); }
+fn lvCut(p: vec2f) -> vec4f { let size = vec2f(textureDimensions(planMap)); var t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); if (lv.cut.x > 1.5) { t = floor(t) + 0.5; } /* a wall with a face of its own is hollow: it ends upright, not along a slope through which one sees */ return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + size.y - lv.grid.y * (1.0 + lv.wear.w)) / size, 0); }
 fn lvTall(p: vec2f, f: f32) -> f32 { let a = lvAt(p, f).a; return select(lv.much.w, a - 1.0, a > 1.0); }
 fn lvList(i: i32, row: i32) -> vec4f { let w = i32(textureDimensions(planMap).x); return textureLoad(planMap, vec2i(i % w, row + i / w), 0); }
 /// Lamps in a ceiling shine down, and what is round them makes the pool of light smaller.

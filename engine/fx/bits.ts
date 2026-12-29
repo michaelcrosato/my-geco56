@@ -73,9 +73,9 @@ export class Bits {
     h.mesh.instanceColor!.setXYZ(i, 1, 1, 1); _c.copy(l.colors[Math.floor(R.next() * l.colors.length)]).multiplyScalar(R.range(0.82, 1.12)); h.mesh.setColorAt(i, _c); h.mesh.instanceColor!.needsUpdate = true
   }
   step(dt: number, wx: number, wz: number, em: Float32Array, EM: number) {
-    const { rigs, pipeline } = this.g.render, ink = pipeline.post.ink > 0
+    const { eyes: { own }, pipeline } = this.g.render, ink = pipeline.post.ink > 0
     /** What flies into an eye shrinks before it fills the picture. */
-    const clear = (x: number, y: number, z: number, size: number) => { let k = 1; for (const r of rigs) { const p = r.three.position, d = Math.hypot(p.x - x, p.y - y, p.z - z); if (d < size * 3 + 0.3) k = Math.min(k, Math.max(0, (d - size * 0.5) / (size * 2.5 + 0.3))) } return k }
+    const clear = (x: number, y: number, z: number, size: number) => { let k = 1; for (const { at: p } of own) { const d = Math.hypot(p.x - x, p.y - y, p.z - z); if (d < size * 3 + 0.3) k = Math.min(k, Math.max(0, (d - size * 0.5) / (size * 2.5 + 0.3))) } return k }
     for (const h of this.heaps.values()) {
       // Ink lines are drawn around everything in the depth picture, and would swallow such small things. Thin ones never need to be in it.
       const m = h.mesh.material as MeshStandardMaterial, out = ink || !!h.kind.flutter; if (m.transparent !== out) { m.transparent = out; m.depthWrite = !out }
