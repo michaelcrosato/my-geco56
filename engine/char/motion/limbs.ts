@@ -475,7 +475,7 @@ export class Limbs {
     if (!this.compact && this.downstairs(t, p, now, senses, dt, go && walking, v, limit)) return
     // On the way down look back at the riser just crossed. The picture may
     // cover several simulation ticks, or several pictures may share a tick.
-    if (go && walking && now.floor.out.y > 0.94 && v > 0.2 && drop > 0.51 * leg && drop < limit + 0.035 && t.last !== undefined) {
+    if (go && walking && now.floor.treads < 2 /* or he goes by the round of his gait */ && now.floor.out.y > 0.94 && v > 0.2 && drop > 0.51 * leg && drop < limit + 0.035 && t.last !== undefined) {
       const pos = now.pos
       const hit = senses.cast(pos.x, pos.y + 0.286 * leg, pos.z, -x, 0, -z, Math.max(0.7 * leg, v * dt + 0.07))
       if (hit && Math.abs(hit.normal.y) < 0.42 && hit.normal.x * x + hit.normal.z * z > 0.41 && (senses.owner(hit)?.body?.kind ?? 'static') === 'static') {
@@ -581,7 +581,7 @@ export class Limbs {
     const d = hit.timeOfImpact
     if (d <= 0.02) return 0
     let top = this.tread(root.x + x * (d + 0.06), base, root.z + z * (d + 0.06), limit + 0.03, 0.02, 0.97)
-    if (top === undefined) return 0
+    if (top === undefined || v > 5.7 * Math.sqrt(this.k) && top - base < (compact ? 0.86 : 0.33) * leg) return 0
     let tread = 0
     if (!compact && top - base > 0.105 * leg && top - base < 0.33 * leg && top > now.pos.y + 0.035 * leg) {
       const next = senses.cast(root.x + x * (d + 0.05), top + 0.095 * leg, root.z + z * (d + 0.05), x, 0, z, 0.51 * leg)
@@ -594,6 +594,8 @@ export class Limbs {
       }
     }
     if (top > base + limit + 0.003 || !tread && top <= Math.max(base, now.pos.y) + (compact ? 0.56 : 0.352) * leg) return 0
+    // Who takes more treads at a time than that leaps up them by the round of his gait.
+    if (now.floor.treads > (tread ? 2 : 1)) return 0
     normal.set(-hit.normal.x, 0, -hit.normal.z).normalize()
     edge.set(root.x + x * d, top, root.z + z * d)
     along.set(x, 0, z)
@@ -682,7 +684,7 @@ export class Limbs {
         }
       }
     }
-    if (base - top <= 0.136 * leg || base - top >= Math.min(limit + 0.023, 0.78 * leg)) return false
+    if (base - top <= 0.136 * leg || base - top >= Math.min(limit + 0.023, 0.78 * leg) || senses.b.treads > (tread ? 2 : 1)) return false
     // At a walk, finish the approach until there is a foot that can
     // support him near the edge. Otherwise the first stride splits.
     const [l, r] = this.feet

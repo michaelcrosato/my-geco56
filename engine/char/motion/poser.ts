@@ -905,7 +905,7 @@ export class Poser implements Look {
       const to = n.water, from = b.water ?? to; q.water = q.pool
       q.pool.bed = lerp(from.bed, to.bed, k); q.pool.depth = lerp(from.depth, to.depth, k); q.pool.room = lerp(from.room, to.room, k)
     } else q.water = undefined
-    q.floor.host = n.floor.host; between(q.floor.out, b.floor.out, n.floor.out, k); between(q.floor.push, b.floor.push, n.floor.push, k); q.floor.grade = lerp(b.floor.grade, n.floor.grade, k); q.plays = n.plays; q.holds = n.holds; q.look = n.look
+    q.floor.host = n.floor.host; between(q.floor.out, b.floor.out, n.floor.out, k); between(q.floor.push, b.floor.push, n.floor.push, k); q.floor.grade = lerp(b.floor.grade, n.floor.grade, k); q.floor.treads = n.floor.treads; q.plays = n.plays; q.holds = n.holds; q.look = n.look
     // A falling body can pass the ray's landing plane one tick before it is
     // grounded. Keep that last approach rather than flinging both arms back out.
     const last = !n.landing && n.on === 'air' && b.on === 'air' && n.vel.y <= 0 && b.landing && b.landing.t < 0.04 && n.pos.y >= b.landing.y - 0.15 ? b.landing : null
@@ -933,7 +933,7 @@ export class Poser implements Look {
     // recovery step come round under the chest while it pitches forward.
     if (q.body.name === 'stumble') this.way *= smooth(0, 0.14, q.body.t)
     // How fast his feet go round is told by the rules. Where they set the round anew it is worked out.
-    const own = paceOf(n.body.move.stride, v, c.height, leggy(c)), d = b.going && n.going ? (n.phase - b.phase + 1) % 1 * 120 : 0; this.pace = d > 0.1 && d < Math.max(7, 2 * own) ? d : own
+    const own = paceOf(n.body.move.stride, v, c.height, leggy(c)), d = b.going && n.going ? (n.phase - b.phase + 1) % 1 * 120 : 0; this.pace = d > 0.1 && d < Math.max(10, 2 * own) ? d : own
     // In flight the footfall clock may have stopped at a change of foot. Rewinding it
     // on every picture between ticks would alternate the leading knee on the way down.
     q.phase = this.phase = falls ? fall.phase : !n.going && n.phase === b.phase ? n.phase : (n.phase - late * this.pace / 2 + 1) % 1

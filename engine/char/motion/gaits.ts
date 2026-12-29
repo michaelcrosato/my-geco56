@@ -5,7 +5,7 @@
 // everything else.
 import { Vector3 } from 'three'
 import type { Table } from './clips'
-import { LAME } from './drive'
+import { LAME, stepsAt } from './drive'
 import { about, B, bear, norm, roll, swing, PARTS, Pose, reach, sample, sampleHip, swivel, type Build } from './pose'
 
 export interface Gait {
@@ -118,9 +118,10 @@ export class Legs {
     const back = Math.abs(way) > (was & 1 ? 1.83 : 2); if (back) way -= Math.sign(way) * Math.PI; this.gait = first * 2 + +back
     let i = first; while (i + 1 < rows.length && !rows[i + 1].row.change && rows[i + 1].row.at < s) i++; const a = rows[i], b = rows[i + 1] && !rows[i + 1].row.change ? rows[i + 1] : a, m = a === b ? 0 : clamp((s - a.row.at) / (b.row.at - a.row.at), 0, 1), mix = (x: number, y: number) => x + (y - x) * m
     const S = airs / Math.sqrt(size); i = first; while (i + 1 < rows.length && !rows[i + 1].row.change && rows[i + 1].row.at < S) i++; const from = rows[i], to = rows[i + 1] && !rows[i + 1].row.change ? rows[i + 1] : from, much = from === to ? 0 : clamp((S - from.row.at) / (to.row.at - from.row.at), 0, 1)
-    const { hip } = body.size, bob = mix(a.row.bob ?? 1, b.row.bob ?? 1), ahead = Math.max(0.2, Math.cos(back ? way + Math.PI : way)); go.knee = mix(a.row.knee ?? 1, b.row.knee ?? 1); go.low = mix(a.row.low ?? 0, b.row.low ?? 0) * hip; const { brake } = this; go.knee += (BRAKE.knee - go.knee) * brake; let far = 0, high = 0, n = 0, u = 0, level = 0; const { on, off, come, leave } = go; for (let k = 0; k < 2; k++) on[k] = off[k] = come[k] = leave[k] = 0; go.heel = ((from.row.heel ?? 0) * (1 - much) + (to.row.heel ?? 0) * much) * size; go.turn = clamp(way, -TWIST, TWIST); go.way = way; go.long = v * 2 / Math.max(0.2, pace)
-    // A foot stays down for as long as the leg can follow: aside that is not so far.
-    go.stand = Math.min(mix(stood(a), stood(b)), (1.2 - 0.5 * Math.abs(Math.sin(way - go.turn))) * body.size.footL / Math.max(0.01, go.long))
+    const { hip } = body.size, quick = pace / stepsAt(v, 2 * body.size.footL), bob = mix(a.row.bob ?? 1, b.row.bob ?? 1) / Math.max(1, quick / 1.3) ** 2, ahead = Math.max(0.2, Math.cos(back ? way + Math.PI : way)); go.knee = mix(a.row.knee ?? 1, b.row.knee ?? 1); go.low = mix(a.row.low ?? 0, b.row.low ?? 0) * hip; const { brake } = this; go.knee += (BRAKE.knee - go.knee) * brake; let far = 0, high = 0, n = 0, u = 0, level = 0; const { on, off, come, leave } = go; for (let k = 0; k < 2; k++) on[k] = off[k] = come[k] = leave[k] = 0; go.heel = ((from.row.heel ?? 0) * (1 - much) + (to.row.heel ?? 0) * much) * size; go.turn = clamp(way, -TWIST, TWIST); go.way = way; go.long = v * 2 / Math.max(0.2, pace)
+    // A foot stays down for as long as the leg can follow: aside that is not so far. Who takes far more steps than his speed asks for, as up a flight of stairs, leaves it there for more of the round.
+    const usual = mix(stood(a), stood(b))
+    go.stand = Math.min(Math.max(usual, Math.min(0.42, usual * quick / 1.5)), (1.2 - 0.5 * Math.abs(Math.sin(way - go.turn))) * body.size.footL / Math.max(0.01, go.long))
     // Braking holds his last foot on the ground longer. The arm swing still has
     // the full stride, even if there is almost no time between the two contacts.
     const swingStand = go.stand

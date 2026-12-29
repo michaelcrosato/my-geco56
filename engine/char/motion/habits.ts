@@ -77,17 +77,19 @@ const palms: HeroHabit = {
   say: text`Run straight at a wall.`, limb: 'arms', after: 0.05, out: 0.13, back: 0.22, patience: 0.1, mind: () => ({ at: new Vector3(), out: new Vector3(), high: 0, beam: 0 }),
   want: (f, _s, on) => {
     const { cue, size, reach: k, on: d, at, speed, mind: m } = f, asks = cue.asked > (on ? 0.3 : 0.8); if (cue.on !== 'ground' || cue.job /* a door, say */ || cue.tall < 0.9 || !asks && speed < 1.5) return false
-    const y = 0.58 * size.shoulder, near = f.wide + 0.3 * k, far = near + 0.2 * speed; let w = f.ray(at.x, at.y + y, at.z, d.x, 0, d.z, far), beam = 0
+    // He may be drawn lower than he is, on his way up stairs for one: inside a tread no ray finds the next.
+    const feet = Math.max(at.y, cue.pos.y), y = 0.58 * size.shoulder, near = f.wide + 0.3 * k, far = near + 0.2 * speed; let w = f.ray(at.x, feet + y, at.z, d.x, 0, d.z, far), beam = 0
     if (!w && (on ? m.beam : cue.roof === Infinity)) for (const b of BEAM) {
       // Long enough for both hands: a post with a button on it is none.
-      const h = at.y + b * size.shoulder, x = size.wide + 0.05 * k, there = (o: number) => f.ray(at.x + f.left.x * o, h, at.z + f.left.z * o, d.x, 0, d.z, far); if (there(x) && there(-x) && (w = there(0))) { beam = b * size.shoulder; break }
+      const h = at.y + b * size.shoulder, x = size.wide + 0.05 * k, there = (o: number) => f.ray(at.x + f.left.x * o, h, at.z + f.left.z * o, d.x, 0, d.z, far); if (!there(x) || !there(-x) || !(w = there(0))) continue
+      // Under one that he only has to duck for he runs on.
+      const duck = at.y + (HELP.roof[1] + 0.02) * f.who.height; if (h > duck && f.ray(w.at.x - 0.04 * w.out.x, duck - 0.01, w.at.z - 0.04 * w.out.z, 0, 1, 0, h - duck + 0.01)) { w = null; continue } beam = b * size.shoulder; break
     }
     if (!w || Math.abs(w.out.y) > 0.3) return false; m.beam = beam; const { out } = w, face = -(d.x * out.x + d.z * out.z), gap = (at.x - w.at.x) * out.x + (at.z - w.at.z) * out.z; if (face < (on ? 0.7 : 0.82)) return false
     m.at.copy(w.at); m.out.set(out.x, 0, out.z).normalize(); if (gap > near && speed < 1) return
-    // Steps are no wall: the lowest of them stands nearer than what is higher up.
-    if (!on && !beam) { const low = f.ray(at.x, at.y + 0.2 * k, at.z, d.x, 0, d.z, gap / face + 0.1); if (low && (at.x - low.at.x) * m.out.x + (at.z - low.at.z) * m.out.z < gap - 0.12) return }
-    // A low wall takes the hands on its edge.
+    // A low wall takes the hands on its edge. Steps are no wall: half way up to that edge one of them stands nearer. The foot of a wall is lower than that.
     if (beam) m.high = 0; else if (!on) { const h = 1.05 * size.shoulder, t = f.ray(m.at.x - m.out.x * 0.05, at.y + h, m.at.z - m.out.z * 0.05, 0, -1, 0, h - y); m.high = t && t.out.y > 0.8 ? t.at.y - at.y : 0
+      if (m.high) { const low = f.ray(at.x, Math.max(at.y + m.high / 2, feet + 0.2 * k), at.z, d.x, 0, d.z, gap / face + 0.1); if (low && (at.x - low.at.x) * m.out.x + (at.z - low.at.z) * m.out.z < gap - 0.12) return }
       // A tall step can be at chest height for a toy. Keep the hands
       // free if the controller will walk straight up onto it.
       if (m.high && at.y + m.high <= cue.pos.y + f.who.mover.s.step + 0.015) return false
