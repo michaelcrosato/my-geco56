@@ -9,6 +9,7 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
 const ASKED = {
+  'traffic lights': ['traffic'], 'cars that stop at red lights': ['docs cities'], pedestrians: ['docs cities'], 'people on the pavement': ['docs cities'], 'steal a car': ['take'], carjacking: ['take'], 'police chase': ['g.wanted'], 'wanted level': ['g.wanted'], 'open city like GTA': ['g.wanted'], 'car damage': ['breaks'], 'dents on a car': ['breaks'], 'get into a car through the door': ['board'], 'near miss': ['nearmiss'], 'taxi game': ['cities'], TrafficOptions: ['take?', 'people?'], WantedOptions: ['shoots?', 'patience?'], cityControls: ['cityControls('],
   'how do I give a house a roof': ['docs houses'], exterior: ['docs houses'], facade: ['docs houses'], cottage: ['docs houses'], 'house from outside': ['docs houses', 'outside'], 'chimney smoke': ['chimneys'], 'thatched roof': ['thatch', 'docs houses'], OutsideOptions: ['walls?', 'battlements'],
   'compose my own music': ['MusicStyleOptions'], 'own music arrangement': ['MusicStyleOptions'], 'change the instruments of the music': ['MusicStyleOptions'], 'picture of my model for a card': ['g.picture('], 'thumbnail of a model': ['g.picture('], 'inventory icons from my models': ['g.picture('], 'character with several choices in the lobby': ['figure'],
   'how do scenes change': ['scenes'], 'what is kept between scenes': ['g.session'], 'g.demo': ['title'], 'pause the game': ['g.pause'], 'scene transition': ['fade'],

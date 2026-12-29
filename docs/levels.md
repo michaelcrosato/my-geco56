@@ -15,7 +15,7 @@ const l = g.level(`
   rooms: { L: 'library' },
 })
 ```
-**Letters**: `#` wall, `.` floor, `+` door, `:` arch, `=` window, `~` water, `^ v < >` stairs up that way (out, on the top storey), `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`. Storeys: an array of maps, lowest first. Best: rooms of 2 to 5 cells.
+**Letters**: `#` wall, `.` floor, `+` door, `:` arch, `=` window, `~` water, `^ v < >` stairs up that way (out, on the top storey), `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), `,` pavement, space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`. Storeys: an array of maps, lowest first. Best: rooms of 2 to 5 cells.
 
 | style | cell, height | rooms |
 |---|---|---|
@@ -66,7 +66,7 @@ g.use(radio, { label: 'Take', run: () => radio.take() })
 const d = g.dungeon({ style: 'crypt', rooms: 10, keys: 2, secrets: 1, seed: 7,
   enemy: (at, depth) => spawn(at, 20 + depth * 40), treasure: (at, value) => chest(at, value), exit: (at) => boss(at) })
 // d.start d.end d.order (rooms) d.keys d.spots d.map
-g.city({ blocks: [4, 3], cars: 10, parks: 0.2, shops: 2 }) // .streets .parks .traffic
+g.city({ blocks: [4, 3], parks: 0.2, shops: 2 }) // .streets .parks; page cities
 g.village({ houses: 12, at: [40, -20] }) // .houses .doors .spots
 g.building({ style: 'village', size: [14, 10], floors: 2, enterable: true, at: [0, 30] }) // or closed: { model: 'tavern' }
 const a = g.arena({ shape: 'round', r: 16, style: 'temple', gates: 3, cover: 5 }) // a.gates[0].open(), a.random()

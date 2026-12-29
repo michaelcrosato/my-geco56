@@ -11,7 +11,7 @@ export interface LevelCell {
   /** Middle of the cell, on the floor. */ readonly pos: Vector3
   room?: LevelRoom
   /** For stairs the way up, for doors the way through: 0 to -Z (up in the map), 1 to +X, 2 to +Z, 3 to -X. */ dir: number
-  /** @internal covered with the second floor */ other?: boolean
+  /** @internal covered with the second floor */ other?: boolean; /** @internal pavement, whatever stands beside it */ paved?: boolean
   /** @internal part of a building with rooms */ house?: boolean
 }
 /** A room or a corridor. */
@@ -26,7 +26,7 @@ export class LevelRoom {
   /** Width and depth in metres. */ get size(): [number, number] { return [this.max.x - this.min.x, this.max.z - this.min.z] }
 }
 export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const
-const BUILT_IN = '#.+=~^v<> o*_:%'
+const BUILT_IN = '#.+=~^v<> o*_:%,'
 export const isWall = (k: CellKind) => k === 'wall' || k === 'mass' || k === 'window' || k === 'door' || k === 'arch'
 export const isOpen = (k: CellKind) => k === 'floor' || k === 'pool' || k === 'stairs' || k === 'pillar'
 
@@ -54,11 +54,11 @@ export interface Read { storeys: Storey[]; rooms: LevelRoom[]; marks: LevelCell[
 /** Turns rows of letters into cells. closed adds walls around open floor. */
 export function readMap(storeys: string[][], o: { cell: number; rise: number; at: Vector3; known: (ch: string) => CellKind | undefined; closed: boolean; /** Places under the sky with houses in them. */ town?: boolean; where?: string }): Read {
   const where = o.where ?? 'g.level()', rows = Math.max(...storeys.map((s) => s.length)), cols = Math.max(...storeys.flatMap((s) => s.map((r) => r.length))), marks: LevelCell[] = []
-  const KIND: Record<string, CellKind> = { '#': 'wall', '%': 'door', '.': 'floor', _: 'floor', '*': 'floor', '+': 'door', ':': 'arch', '=': 'window', '~': 'pool', '^': 'stairs', v: 'stairs', '<': 'stairs', '>': 'stairs', o: 'pillar', ' ': 'void' }
+  const KIND: Record<string, CellKind> = { '#': 'wall', '%': 'door', '.': 'floor', ',': 'floor', _: 'floor', '*': 'floor', '+': 'door', ':': 'arch', '=': 'window', '~': 'pool', '^': 'stairs', v: 'stairs', '<': 'stairs', '>': 'stairs', o: 'pillar', ' ': 'void' }
   const out = storeys.map((text, n) => new Storey(n, cols, rows, (c, r) => {
     const ch = r >= 0 && r < text.length && c >= 0 && c < text[r].length ? text[r][c] : ' ', own = o.known(ch), builtIn = BUILT_IN.includes(ch)
     if (!own && !builtIn) fail(`${where}: row ${r}, column ${c} of the map${storeys.length > 1 ? ` (storey ${n})` : ''} has "${ch}", which means nothing yet.`, `Say what stands there: legend: { ${/^[A-Za-z_$]/.test(ch) ? ch : `'${ch}'`}: (at) => g.prop('barrel', { pos: at }) }, a model name ('barrel'), or 'mark' to only find it with level.find('${ch}'). Built in: # wall, . floor, + door, : archway, = window, ~ water, ^ v < > stairs, o pillar, * light, _ second floor, % hidden door, space nothing.`)
-    const cell: LevelCell = { col: c, row: r, floor: n, ch, kind: own ?? KIND[ch], pos: new Vector3(o.at.x + (c - (cols - 1) / 2) * o.cell, o.at.y + n * o.rise, o.at.z + (r - (rows - 1) / 2) * o.cell), dir: Math.max(0, '^>v<'.indexOf(ch)), other: ch === '_' }
+    const cell: LevelCell = { col: c, row: r, floor: n, ch, kind: own ?? KIND[ch], pos: new Vector3(o.at.x + (c - (cols - 1) / 2) * o.cell, o.at.y + n * o.rise, o.at.z + (r - (rows - 1) / 2) * o.cell), dir: Math.max(0, '^>v<'.indexOf(ch)), other: ch === '_', paved: ch === ',' }
     if (own) marks.push(cell); return cell
   }))
   // Stairs need open space above them, and floor where they end.
