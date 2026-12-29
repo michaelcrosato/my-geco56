@@ -35,6 +35,11 @@ export class Gates {
   readonly all: Gate[] = []; private readonly far = new WeakMap<RAPIER.Collider, Map<Gate, boolean>>(); /** What does not meet in this step: loose things in an opening, and what lies behind that. */ private readonly apart = new Map<number, Set<number>>(); private marked: RAPIER.Collider[] = []
   readonly hooks = { filterContactPair: (a: number, b: number) => this.apart.get(a)?.has(b) || this.apart.get(b)?.has(a) ? null : 1 /* push as usual */, filterIntersectionPair: () => true }
   constructor(readonly g: Game) {}
+  /** The first opening on the way from one place to another, where that is clearly shorter as the crow flies than going straight there; there may be more of them in a row. */
+  shorter(a: Vector3, b: Vector3): Gate | undefined {
+    const l = this.all.filter((x) => x.open && x.walk), left = l.map((x) => x.other.at.distanceTo(b)); for (let n = 1; n < l.length; n++) l.forEach((x, i) => l.forEach((y, j) => { if (y !== x.other) left[i] = Math.min(left[i], x.other.at.distanceTo(y.at) + left[j]) }))
+    let best: Gate | undefined, least = a.distanceTo(b) * 0.8; l.forEach((x, i) => { const d = a.distanceTo(x.at) + left[i]; if (d < least) { least = d; best = x } }); return best
+  }
   /** They have been moved: what lay behind them is another wall now. */
   moved(...l: Gate[]) { for (const c of this.asked) for (const x of l) this.far.get(c)?.delete(x) } private readonly asked = new Set<RAPIER.Collider>()
   /** The first opening that a line goes into, and after how many metres. dir has length 1. */

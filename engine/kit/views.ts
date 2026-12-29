@@ -209,7 +209,7 @@ export class SceneView extends Shows {
   /** Yours to move: view.camera.look(from, at, fov), view.camera.follow(hero, { mode: 'top' }). */ readonly camera: CameraRig
   /** Where it is mounted, and whom it follows. */ from?: Entity; at?: Entity
   constructor(g: Game, pane: Pane, private readonly o: ViewOptions, high: number) {
-    super(g, pane, o.on instanceof Entity ? o.on : undefined); const c = this.camera = new CameraRig(g); c.three.aspect = o.aspect ?? (pane.mesh.parent ? pane.wide / pane.tall : 16 / 9); c.three.fov = o.fov ?? 60; c.three.near = 0.05; pane.camera = { three: c.three, high, rig: c, lamp: o.look === 'night' ? 16 : 0 }
+    super(g, pane, o.on instanceof Entity ? o.on : undefined); const c = this.camera = new CameraRig(g); c.three.aspect = o.aspect ?? (pane.mesh.parent ? pane.wide / pane.tall : 16 / 9); c.three.fov = o.fov ?? 60; c.three.near = 0.05; pane.camera = { three: c.three, high, rig: c, lamp: o.look === 'night' ? 16 : 0 }; pane.blank = o.every === Infinity && !o.from && !o.at /* nobody has said yet what it is to show */
     if (o.from instanceof Entity) { this.from = o.from; if (!(o.from instanceof Vehicle)) { void o.from.object; pane.own = o.from } } if (o.at instanceof Entity) this.at = o.at; if (!this.from && !this.at && o.from) c.look(o.from as Place, o.at as Place ?? _a.copy(toVec(o.from as Place)).add(_b.set(0, 0, 1)), o.fov ?? 60)
   }
   /** Takes a picture in this moment, whether anybody sees where it is shown or not. With every: Infinity it stays, as a photograph does: photo.camera.look(eye, face, 40); photo.take(). */

@@ -75,7 +75,7 @@ const _v = new Vector3(), _w = new Vector3()
 const FOOT = { gap: 2.3, from: 1.8, to: 24, w: 0.44, l: 0.5 }, ROAD = { gap: 7, from: 6, to: 80, w: 1.25, l: 2.3 }
 /** What one view shows: whoever looks through it, to where they are led, and the way there. */
 class Lead {
-  guide?: Guide; to?: Entity | Vector3; way: Vector3[] = []; private look?: GuideLook; private sign?: { remove(): void }; private k = 0; private wait = 0; private ask = 0; private arrows: GroundMark[] = []; private set: GroundMark[] = []; private at = new Vector3(); private drives = false; /** ?noui: a picture without any signs. */ private readonly bare = document.documentElement.classList.contains('geco-noui')
+  guide?: Guide; to?: Entity | Vector3; way: Vector3[] = []; /** The portal through which the way goes first: the sign stands there. */ private via?: Vector3; private look?: GuideLook; private sign?: { remove(): void }; private k = 0; private wait = 0; private ask = 0; private arrows: GroundMark[] = []; private set: GroundMark[] = []; private at = new Vector3(); private drives = false; /** ?noui: a picture without any signs. */ private readonly bare = document.documentElement.classList.contains('geco-noui')
   constructor(readonly g: Game, readonly view: number) {}
   /** The people who look through this view. */
   get who(): Player[] { const { g } = this, n = g.render.rigs.length, l = g.players.filter((p) => p.local && !p.bot && (n === 1 || p.view === this.view)); return l.length ? l : [g.player] }
@@ -90,7 +90,8 @@ class Lead {
     this.k = off ? damp(this.k, 0, 12, dt) : damp(this.k, there ? 0.3 : 1, 6, dt); look.k.value = this.k; if (!to || this.k < 0.01) { this.way = []; look.lay([]); return }
     const thing = to instanceof Entity, high = thing ? tallness(to) + 0.35 : 0; look.foot.copy(this.at).y += high; look.r.value = thing ? 0.4 : clamp(r * 0.24, 0.55, 1.3); look.tall.value = thing ? 5 : 8; look.beam = G.o.beam ?? g.render.lookName !== 'horror'
     const drives = mine instanceof Vehicle && !mine.flies && mine.kind !== 'boat', route = !off && !there && from && !(mine as any)?.flies && (G.o.route ?? (drives && g.roads.any(3)))
-    if (!route) { this.way = []; this.arrows.length = 0 } else if ((this.ask -= dt) <= 0) { const t = performance.now(); this.find(mine!, to, d, drives); this.ask = Math.min(3, 0.4 + (performance.now() - t) / 8) }
+    // Where portals are the way may lead through one, and then the sign stands there, with or without arrows on the ground.
+    const doors = !!from && !!g.physics.gates?.all.some((x) => x.open && x.walk); if (!doors) this.via = undefined; if (!route) { this.way = []; this.arrows.length = 0 } if ((route || doors) && (this.ask -= dt) <= 0) { const t = performance.now(); this.find(mine!, to, d, drives); if (!route) { this.way = []; this.arrows.length = 0 } this.ask = Math.min(3, 0.4 + (performance.now() - t) / 8) }
     // Where the ring lies: on the ground below whatever it is, unless somebody carries that.
     const all = this.set; all.length = 0; if (!(thing && to.parent) && (thing || !(mine as any)?.flies)) all.push(this.ring(r)); const K = this.drives ? ROAD : FOOT
     for (const a of this.arrows) { const x = a.x - from!.x, z = a.z - from!.z, e = Math.hypot(x, z); a.k = x * a.dx + z * a.dz < 0 && e < 14 ? 0 : 0.95 * smooth(K.from, K.from + K.gap, e) * smooth(K.to, K.to * 0.6, e); if (a.k > 0.02) all.push(a) } look.lay(all)
@@ -107,14 +108,15 @@ class Lead {
     this.guide = G; this.sign?.remove(); this.sign = undefined; this.to = undefined; this.wait = this.ask = 0; this.way = []; this.arrows.length = 0; if (!G) { this.look?.remove(); this.look = undefined; this.k = 0; return }
     const { g } = this, { o } = G; this.look ??= new GuideLook(g.render.pipeline.late); this.k = 0; const c = toColor(o.color ?? g.ui.current.accent, this.look.color); c.multiplyScalar(1 / Math.max(c.r, c.g, c.b, 0.05)) /* light of a dark colour shines all the same */; if (g.attract?.now) return // a clip shows the place, but no signs
     // Over somebody it stands above the head, at a place in the column until one is there.
-    const self = this, sign = { icon: o.icon ?? 'flag', color: o.color, label: o.label, distance: true, get height() { return self.to instanceof Entity ? undefined : 2.2 }, get near() { return self.to instanceof Vector3 ? G.reach(self.to) : 0 } }; if (G.quest) SIGNS.add(sign)
-    this.choose(G, this.who[0].entity && root(this.who[0].entity)); this.sign = this.hud.marker(() => self.hidden ? undefined : self.to, sign)
+    const self = this, sign = { icon: o.icon ?? 'flag', color: o.color, label: o.label, distance: true, get height() { return self.via ? 0 : self.to instanceof Entity ? undefined : 2.2 }, get near() { return self.to instanceof Vector3 ? G.reach(self.to) : 0 } }; if (G.quest) SIGNS.add(sign)
+    this.choose(G, this.who[0].entity && root(this.who[0].entity)); this.sign = this.hud.marker(() => self.hidden ? undefined : self.via ?? self.to, sign)
   }
   /** Is it what the player steers himself? */ private get hidden() { const e = this.who[0].entity; return this.to instanceof Entity && !!e && root(this.to) === root(e) }
   /** Finds the way, and lays arrows along it. They count from its end, so that they stay where they are while one goes along. */
   private find(me: Entity, to: Entity | Vector3, d: number, drives: boolean) {
     const { g } = this, a = me.pos, b = spotOf(to); this.arrows.length = 0; this.drives = drives; const road = drives || d > 90 ? g.roads.route(a, b, { wide: drives ? 3 : 0, ...(drives ? { yaw: me.yaw } : {}) }) : undefined
-    const way = this.way = road ?? (drives || d > 160 ? [] : g.nav.path(a, to, { as: me, partial: true }) ?? []), K = drives ? ROAD : FOOT; if (way.length < 2) return
+    const way = this.way = road ?? (drives || d > 160 ? [] : g.nav.path(a, to, { as: me, partial: true }) ?? []), K = drives ? ROAD : FOOT, { gates } = g.physics
+    if (gates?.all.length) { this.via = undefined; for (let i = 1; i < way.length && !this.via; i++) { const x = gates.all.find((x) => x.open && way[i - 1].distanceTo(x.at) < 2.5 && way[i].distanceTo(x.other.at) < 2.5); if (x) { this.via = x.at; way.length = i } } if (!way.length) this.via = gates.shorter(a, b)?.at } if (way.length < 2) return
     const far = [0]; for (let i = 1; i < way.length; i++) far.push(far[i - 1] + way[i].distanceTo(way[i - 1])); const all = far[far.length - 1]; let i = 1
     const at = (s: number, out: Vector3) => { let k = i; while (k > 1 && far[k - 1] > s) k--; while (k < way.length - 1 && far[k] < s) k++; return out.lerpVectors(way[k - 1], way[k], clamp((s - far[k - 1]) / Math.max(1e-6, far[k] - far[k - 1]))) }
     for (let s = all % K.gap + (all % K.gap < K.from * 0.5 ? K.gap : 0), n = 0; s < Math.min(all - (this.guide?.reach(to) ?? 1) - K.l, K.to) && n < 16; s += K.gap, n++) {

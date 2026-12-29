@@ -27,7 +27,7 @@ fn seen(at: vec3f) -> vec3f { let q = m.look * vec4f(at + normalize(at - g.eye) 
   if (m.on > 0.5) { c = seen(at); } else { c = mirror(reflect(-to, m.front), 0.02); }
   c *= m.tint * (1.0 - 0.75 * slant * 0.4); c = mix(c, vec3f(dot(c, vec3f(0.3, 0.59, 0.11))) * vec3f(1.0, 0.94, 0.8) * 0.75, veil * 0.6); c *= 1.0 - 0.9 * spots; c += ambient(m.front) * vec3f(0.5, 0.45, 0.36) * (veil * 0.05 + spots * 0.05);
 #elif SCREEN
-  let line = v.uv.y * m.lines; if (m.on > 0.5) { c = seen(v.at) * m.gain; } let grey = dot(c, vec3f(0.3, 0.59, 0.11)); c = mix(c, (1.0 - exp(-1.6 * grey)) * 0.85 * m.tint, m.plain.x);
+  let line = v.uv.y * m.lines; if (m.on > 0.5) { c = seen(v.at) * m.gain; } else if (m.on < -0.5) { return vec4f(through(vec3f(0.86, 0.83, 0.76) * (ambient(m.front) + 0.05) * 0.8, v.at), 1); /* paper */ } let grey = dot(c, vec3f(0.3, 0.59, 0.11)); c = mix(c, (1.0 - exp(-1.6 * grey)) * 0.85 * m.tint, m.plain.x);
   let rest = fract(line) - 0.5; c *= 1.0 - m.plain.y * (0.22 + 0.2 * step(0.0, rest)); c += m.plain.z * (hash21(floor(vec2f(v.uv.x * m.lines * m.size.x / m.size.y, line)) + fract(g.time * 7.3) * 91.0) - 0.4) * (0.05 + c * 0.5); // lines and noise of a cheap camera
   let q = v.uv * 2.0 - 1.0; c = max(c, vec3f(0)) * (1.0 - 0.28 * dot(q * q, q * q)); c += mirror(reflect(-to, m.front), 0.12) * 0.035;
 #else
@@ -71,7 +71,7 @@ export interface PaneLook { /** Colour of the glass, or of what shines there. */
 export class Pane {
   readonly mesh: Mesh<BufferGeometry, Shader>; /** Metres from side to side and from foot to top. */ readonly size = new Vector2(1, 1); /** Its middle in the world, turned as it is: x to the right for whoever stands before it, z towards them. */ readonly frame = new Matrix4()
   readonly at = new Vector3(); readonly front = new Vector3(0, 0, 1); readonly right = new Vector3(1, 0, 0); readonly up = new Vector3(0, 1, 0); /** An oval. */ readonly round: boolean
-  /** Pixels for each pixel of the display. */ fine = 1; /** Seconds between two pictures; 0: as often as it needs, by its size; Infinity: one, and that stays. */ every = 0; /** Its picture is wanted in this moment, whether anybody sees it or not. */ now = false; /** Show nothing. */ on = true
+  /** Pixels for each pixel of the display. */ fine = 1; /** Seconds between two pictures; 0: as often as it needs, by its size; Infinity: one, and that stays. */ every = 0; /** Its picture is wanted in this moment, whether anybody sees it or not. */ now = false; /** Show nothing. */ on = true; /** Blank paper until its picture is asked for. */ blank = false
   /** Where one comes out who goes in: for a portal. */ exit?: Pane; /** What a screen shows: a camera of its own, and how many pixels high that is taken. */ camera?: { three: PerspectiveCamera; high: number; rig?: CameraRig; /** Metres that a lamp beside its lens reaches whose light nobody else sees: infrared. */ lamp?: number }
   /** Its own rim, which whoever looks out of it does not see. */ rim?: Object3D; /** Whom only this one shows, and whom it does not show. */ readonly only = new Set<Entity>(); readonly not = new Set<Entity>(); /** Whom only this one shows has a body all the same. */ solid = false; /** Whoever its camera sits in: it would see him from within. */ own?: Entity
   /** Left and right turned round. */ flip = false; readonly glimpses = new Map<Eye | undefined, Glimpse>()
@@ -101,7 +101,7 @@ export class Pane {
   /** It has a new picture. */
   taken(s: Glimpse) { const { skin: k } = this; if (!k || !s.sheet) return; const U = k.paint.uniforms; U.tMap.value = s.sheet; U.gain.value = this.mesh.material.uniforms.gain.value; U.flip.value = this.flip ? 1 : 0; this.g.render.pipeline.paint(k.paint, k.sheet) }
   /** Shows a glimpse, or what it is when there is none. A screen shows its whole picture from rim to rim, wherever it is carried. lent: the picture was taken for somebody else. */
-  show(s?: Glimpse, lent = false) { const U = this.mesh.material.uniforms, on = this.on && (this.kind !== 'door' || !!this.exit) && !!s?.sheet && s.at >= 0; U.on.value = on ? 1 : 0; U.picture.value = on ? s!.sheet : null; if (!on) return; if (this.camera) U.look.value.makeScale((this.flip ? -2 : 2) / this.wide, 2 / this.tall, 1).multiply(_n.copy(this.frame).invert()); else U.look.value.copy(s!.look); U.deep.value = this.camera || lent ? 0 : s!.deep }
+  show(s?: Glimpse, lent = false) { const U = this.mesh.material.uniforms, on = this.on && !this.blank && (this.kind !== 'door' || !!this.exit) && !!s?.sheet && s.at >= 0; U.on.value = on ? 1 : this.blank ? -1 : 0; U.picture.value = on ? s!.sheet : null; if (!on) return; if (this.camera) U.look.value.makeScale((this.flip ? -2 : 2) / this.wide, 2 / this.tall, 1).multiply(_n.copy(this.frame).invert()); else U.look.value.copy(s!.look); U.deep.value = this.camera || lent ? 0 : s!.deep }
   dispose() { this.skin?.sheet.dispose(); this.skin?.paint.dispose(); for (const s of this.glimpses.values()) s.end(); this.glimpses.clear(); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose() }
 }
 
@@ -120,14 +120,14 @@ export class Panes {
     for (const p of all) if (!this.there(p)) continue; else if (p.camera) { if (this.wants(p, own, fresh)) this.screen(p, pr) } else if (p.exit || p.kind === 'glass') own.forEach((e, i) => this.enter(p, e, undefined, rects[i][2] * pr, rects[i][3] * pr, fresh))
     // What a pane shows in the picture of another: as large as it is there. Only the largest get a picture of their own, all others show an older one of the same pane.
     const claim = (s: Glimpse) => s.at < 0 ? 9 : s.share + (s.pane.camera && s.pane.every < 1 && this.time - s.at > 1 ? 1 : 0) /* more screens than have room take turns */; on.sort((a, b) => claim(b) - claim(a)); on.length = Math.min(on.length, MOST[this.name] ?? 8); for (const s of on) this.aim(s)
-    if (/high|ultra/.test(this.name)) { const n = on.length; for (const s of on.slice()) if (s.share > 0.04 && !s.pane.camera) for (const p of all) if (p !== (s.pane.exit ?? s.pane) && !p.camera && (p.exit || p.kind === 'glass') && this.there(p)) this.enter(p, s.eye, s, s.eye.three.view!.fullWidth, s.eye.three.view!.fullHeight); const more = on.splice(n).sort((a, b) => b.share - a.share); for (const s of more.slice(0, MOST.high - n)) { this.aim(s); on.push(s) } }
+    { const n = on.length, strong = /high|ultra/.test(this.name); for (const s of on.slice()) if (s.share > 0.04 && !s.pane.camera) for (const p of all) if (p !== (s.pane.exit ?? s.pane) && !p.camera && (p.exit || p.kind === 'glass') && this.there(p)) this.enter(p, s.eye, s, s.eye.three.view!.fullWidth, s.eye.three.view!.fullHeight); const more = on.splice(n).sort((a, b) => b.share - a.share); for (const s of more.slice(0, strong ? MOST.high - n : 2)) { this.aim(s); on.push(s) } }
     for (const s of on) eyes.push(s.eye); return eyes
   }
   /** Is it in the scene? What carries it may have been taken away, or hidden. One without a place is only worn. */
   there({ mesh, exit }: Pane): boolean { if (!mesh.parent) return true; let o: Object3D | null = mesh; for (; o; o = o.parent) if (o === this.g.scene) return !exit || !!exit.mesh.parent; else if (!o.visible && o !== mesh) return false; return false }
   /** The screen of a camera is wanted when somebody sees one, or wears what it shows. */
   private wants(p: Pane, own: readonly Eye[], fresh: boolean): boolean {
-    const s = this.glimpse(p, undefined); s.share = p.now ? 1 : p.worn >= this.g.render.gpu.frame - 60 ? 0.05 : 0; if (!p.on) return false
+    const s = this.glimpse(p, undefined); if (p.blank && !p.now) return false; s.share = p.now ? 1 : p.worn >= this.g.render.gpu.frame - 60 ? 0.05 : 0; if (!p.on) return false
     if (p.mesh.parent) for (const e of own) { const r = this.part(p, e); if (r && this.unhidden(s, e, fresh)) s.share = Math.max(s.share, (r.z - r.x) * (r.w - r.y)) } return s.share > 0
   }
   private glimpse(p: Pane, by: Eye | undefined, of?: Glimpse): Glimpse { const l = of ? of.within : p.glimpses, k = of ? p : by; let s = (l as Map<unknown, Glimpse>).get(k); if (!s) (l as Map<unknown, Glimpse>).set(k, s = new Glimpse(p, by, of)); return s }
@@ -181,8 +181,8 @@ export class Panes {
   private depth({ pane: p, by, need: n, eye }: Glimpse): number {
     let sum = 0; p.way(_m); for (const [x, y] of [[0.5, 0.45], [0.2, 0.75], [0.8, 0.75]]) { if (!this.spot(p, by!, n.x + (n.z - n.x) * x, n.y + (n.w - n.y) * y, Z)) return 0; Z.applyMatrix4(_m); const to = Y.copy(Z).sub(eye.three.position).normalize(); sum += 1 / (0.3 + this.g.physics.room(Z.addScaledVector(to, 0.05), to, 0.02, 60)) } return 3 / sum
   }
-  /** Seconds between two pictures of it, by how much of the display it covers. A small one in the picture of another costs as much as a large one, and nobody looks at it for long. */
-  private pace(s: Glimpse) { return s.pane.every || (s.of ? s.share > 0.02 ? 1 / 16 : 1 / 4 : s.share > 0.06 ? 0 : s.share > 0.01 ? 1 / 32 : 1 / 16) }
+  /** Seconds between two pictures of it, by how much of the display it covers. A small one in the picture of another costs as much as a large one, and nobody looks at it for long: weak devices paint it once a second. */
+  private pace(s: Glimpse) { return s.pane.every || (s.of ? !/high|ultra/.test(this.name) ? 1 : s.share > 0.02 ? 1 / 16 : 1 / 4 : s.share > 0.06 ? 0 : s.share > 0.01 ? 1 / 32 : 1 / 16) }
   /** Milliseconds that a picture of those who play takes the card, and one of a pane this thread, on the mean. */ private work = 0; private toll = 0
   /** Has those painted whose turn it is, before the pictures of those who play. all: everything, however long it takes, for a tool that wants one picture. */
   paint(dt: number, all: boolean) {
@@ -204,7 +204,7 @@ export class Panes {
     const G = GLOBALS, fog = G.gFog.value, start = fog.w, held = [G.gGap, G.gHole, G.gEyeLight, G.gEyeLightAt].map((u) => [u.value, u.value.clone()] as const), was = out.mesh.visible; g.emit('view', eye, eye); if (!p.camera) out.mesh.visible = false; const rim = p.exit?.rim, had = rim?.visible; if (rim) rim.visible = false; for (const q of this.all) { const x = this.inside(q, s); q.show(x === s && !self ? undefined /* nobody paints on what he looks at */ : x, x?.of !== s) } this.cast(p)
     G.gGap.value.w = G.gHole.value.w = 0; if (p.camera) { const { lamp = 0 } = p.camera; G.gEyeLight.value.set(8, 8, 8, lamp); G.gEyeLightAt.value.copy(eye.at) } else { if (eye.root) R.eyeLight(eye.root); else G.gEyeLight.value.set(0, 0, 0, 0); if (p.exit) G.gEyeLightAt.value.applyMatrix4(p.way(_m)); fog.w = Math.max(fog.w, eye.at.distanceTo(out.at)) } // the air before the glass counts where the glass is seen
     P.glimpse(g.scene, c, sheet, eye.cut, !p.camera && s.share > AIRY); R.spent(gpu.shown); s.calls = gpu.shown.calls; this.drawn += s.calls; out.mesh.visible = was; if (rim) rim.visible = had!; fog.w = start; for (const [v, old] of held) v.copy(old as any)
-    s.turn(sheet); if (!p.camera) s.deep = this.depth(s); s.at = this.time; p.now = false; this.painted++; if (p.camera) p.taken(s); else s.look.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).multiply(p.way(_m))
+    s.turn(sheet); p.blank = false; if (!p.camera) s.deep = this.depth(s); s.at = this.time; p.now = false; this.painted++; if (p.camera) p.taken(s); else s.look.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).multiply(p.way(_m))
   }
   /** What a pane shows in a glimpse, or to a player: its own picture for that eye, or an older one of the same pane, from the glimpse in which this one is seen. */
   private inside(p: Pane, s?: Glimpse): Glimpse | undefined { if (p.camera) return p.glimpses.get(undefined); if (!s) return; const own = s.within.get(p); if (own && own.at >= 0) return own; for (let q: Glimpse | undefined = s; q; q = q.of) if (q.pane === p && q.at >= 0) return q; const root = s.eye.root, r = root && p.glimpses.get(root); return r && r.at >= 0 ? r : undefined }
