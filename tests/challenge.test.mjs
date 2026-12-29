@@ -2,7 +2,7 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { build } from 'esbuild'
+import { esbuild as build } from '../tools/bundle.mjs'
 import { ROOT, buildGame, findGame } from '../tools/build.mjs'
 import { testFiles } from '../tools/check.mjs'
 import { verdict } from '../tools/dares.mjs'

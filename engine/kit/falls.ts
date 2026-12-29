@@ -20,7 +20,7 @@ export const fallsPlugin: Plugin = {
   tick(g) {
     const T = g.clock.tick
     for (const e of g.entities as any[]) {
-      if ((T + e.id) % 10 || !e.alive || e.parent || !(e.mover || e.actor)) continue
+      if ((T + e.id) % 10 || !e.alive || e.parent || !(e.mover || e.actor) || e.data.runner /* g.runner has him, and says itself when he falls */) continue
       const s = stood.get(e)
       if (e.grounded ?? e.mover?.grounded) {
         // Not on things that move or give way.

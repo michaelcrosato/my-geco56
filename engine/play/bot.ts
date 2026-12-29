@@ -247,7 +247,7 @@ export class Bot {
       g.on('hurt', (e: Entity, i: { from?: Entity; kind?: string; amount: number }) => { if (mine(e)) { lastHit = i.from ? kind(i.from) : i.kind || 'the world'; if (i.from && !mine(i.from)) row(i.from).taken += i.amount } else if (rival(e) || met.has(e)) row(e).dealt += i.amount })
       g.on('death', (e: Entity) => { if (met.has(e)) { row(e).beaten++; news++ } }); if (typeof until === 'string') g.on(until, () => { heard = true })
     }
-    const out = (end: string, more: Partial<Explored> = {}): Explored => { if (player.entity) g.autopilot(player).stop(); g.race.now?.pilots.get(player)?.rest(); this.foe = undefined; this.release(); for (const r of Object.values(foes)) for (const k in r) r[k as keyof Foes] = Math.round(r[k as keyof Foes] * 10) / 10; return { end, seconds: Math.round(spent), ...more, foes } }
+    const out = (end: string, more: Partial<Explored> = {}): Explored => { if (player.entity) g.autopilot(player).stop(); g.race.now?.pilots.get(player)?.rest(); player.entity?.data.runner?.drive(false); this.foe = undefined; this.release(); for (const r of Object.values(foes)) for (const k in r) r[k as keyof Foes] = Math.round(r[k as keyof Foes] * 10) / 10; return { end, seconds: Math.round(spent), ...more, foes } }
     for (;;) {
       if (g.time < was - 0.001) listen(); was = g.time; const h = player.entity as Entity & { hiding?: unknown; gun?: unknown; height?: number } | undefined
       if (g.over) return g.won ? out('won') : out('lost', { killedBy: lastHit })
@@ -256,6 +256,7 @@ export class Bot {
       await this.pass(STEP); spent += STEP
       // Menus and conversations: something new each time, and out again after a while. Where somebody watches, attract mode answers, once they could be read.
       if (g.ui?.busy) { goal = null; if (this.quick) this.answer(); await this.pass(0.1); spent += 0.1; continue }
+      if (h?.data.runner) { const w = h.data.runner; if (!w.pilot) w.drive(0.85); continue } // whoever runs by himself only steps aside, jumps and ducks
       const race = h?.data.racer && g.race.now; if (race) { if (!h.data.racer.done && !race.pilots.get(player)?.on) g.race.drive({}, player); continue } // a race is driven
       const R = g.rhythm?.now; if (R && !g.demo) { if (this.song !== R) { this.song = R; R.tracks.forEach((_, i) => { if (!g.players[i]?.bot) R.play(0.85, i) }) } continue } // a song is played through by somebody who is good, not perfect
       if (skips && !g.filming) { this.release(skips); skips = '' }

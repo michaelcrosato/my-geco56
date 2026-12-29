@@ -42,6 +42,8 @@ g.sfx('sword_hit', { at: enemy });  g.ambience('forest');  g.music.mood(fighting
 ```ts
 game({ title: 'Lane', styles: { lane: { like: 'folk', bpm: 96, without: ['banjo'], chords: { A: 'I|V/3|vi|IV' }, parts: [{ inst: 'celesta', role: 'melody', on: 'A' }] } }, play(g) { g.music({ style: 'lane' }) } })
 ```
+**One note**: `g.music.note('harp', 'E4', { seconds, volume, delay })`: a piano, bells, a tune of your own. Who can play: docs MusicPartOptions, `inst`. Ask once with `volume: 0` while the scene is built.
+
 `g.music.mood(0…1)` makes a game feel alive: layers come and go with danger or speed, recordings gain drums. `seed: 2, 3 …` gives other pieces in a style. `g.music.stinger('discovery' | 'danger' | 'win' | 'lose')` plays a flourish in key. To the beat: `g.on('beat', fn)`, `g.beat`, `g.onBeat()`, `g.dance(who)`; whole rhythm games: page `rhythm`.
 
 ## Places, motors, voices
