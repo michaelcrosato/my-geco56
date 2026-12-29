@@ -53,13 +53,13 @@ export class Nature {
   }
   /** The heights of a piece. own: the game's own height(), and given: nature at its points, if somebody has worked that out already. */
   piece(X: number, Z: number, step: number, h: Float32Array, own?: (x: number, z: number, natural: number) => number, given?: Float64Array) {
-    const { base, k, off, w } = Nature.net(step), S = given ?? this.points(X, Z, step, NET), V = own ? OWN : S, cut = RAIN; if (own) for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) V[q] = own(X + (i - off) * base, Z + (j - off) * base, S[q])
+    const { base, k, off, w } = Nature.net(step), S = given ?? this.points(X, Z, step, NET), V = own ? OWN : S, cut = RAIN, low = this.o.level ?? -1e9; if (own) for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) V[q] = own(X + (i - off) * base, Z + (j - off) * base, S[q])
     // Seen at so few points a steep wall that runs across them would be a row of teeth. So each point stands for the ground round it; but where people walk a game's own heights are what it says.
     if (!own || k === 1) even(V, w); this.rain(V, X, Z, step, cut)
     if (k === 1) { for (let j = 0, q = 0; j < SIDE; j++) for (let i = 0, o = (j + off - PAD) * w + off - PAD; i < SIDE; i++, q++, o++) h[q] = V[o] + cut[o]; return }
     // Where people walk its points lie closer together than nature is worked out for: between those the land is drawn round, with small dents of its own.
     if (!own) for (let q = 0; q < w * w; q++) SUM[q] = S[q] + cut[q]; rounded(own ? S : SUM, w, k, off, FINE); if (own) rounded(cut, w, k, off, DEEP)
-    for (let j = 0, q = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q++) { const x = X + (i - PAD) * step, z = Z + (j - PAD) * step, y = FINE[q] + noise2(x / 4, z / 4, 61) * 0.16 + noise2(x / 2, z / 2, 62) * 0.06; h[q] = own ? own(x, z, y) + DEEP[q] : y }
+    for (let j = 0, q = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q++) { const x = X + (i - PAD) * step, z = Z + (j - PAD) * step, y = FINE[q] + noise2(x / 4, z / 4, 61) * 0.16 + noise2(x / 2, z / 2, 62) * 0.06; if (!own) { h[q] = y; continue } const o = own(x, z, y), d = Math.min(0, DEEP[q]) /* a round line through the cuts swings above them at an edge */; h[q] = o > low ? Math.max(o + d, Math.min(o, low + 0.4)) : o + d }
   }
   /** How deep rain has cut into the slopes. It only takes away: ridges stay as high as they were. Nowhere does it dig deeper than the lowest ground close by, so the foot of a wall and a rim stay what they are, and dry land stays dry. */
   private rain(V: Float64Array, X: number, Z: number, step: number, cut: Float64Array) {

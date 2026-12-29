@@ -1,6 +1,7 @@
 // Lands of kilometres: the same for everybody whoever looks at what first, without a gap between their pieces, solid under whoever is fast, and as exact at their far end as in the middle.
 import test from './part.mjs'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { play } from './harness.mjs'
 
 const LAND = (o = '') => `g.state.w = g.world({ biome: 'pinewood', size: 4000, seed: 'far', sky: false, ambience: false, ${o} })`
@@ -111,4 +112,29 @@ for (const [size, biome] of [[4000, 'island'], [4000, 'meadow'], [700, 'island']
   const r = await s.eval((g) => ({ hits: g.state.hits, craft: Object.entries(g.state.log).map(([k, { v, most }]) => ({ k, most, low: v.pos.y - g.groundAt(v.pos.x, v.pos.z), z: v.pos.z })), walker: g.state.walker.pos.x, stray: g.state.stray.pos.x }))
   assert.equal(r.hits, 0, `${r.hits} crashes on nothing`); for (const c of r.craft) assert.ok(c.most > size / 2 + 100 && c.most < rim.far + 60, `${c.k} came ${c.most.toFixed(0)} m far, the wind lets go on up to ${rim.far.toFixed(0)}: ${JSON.stringify(c)}`)
   if (size < 1200 || biome === 'meadow') assert.ok(r.walker < size / 2 + 2, `on foot ${r.walker}`) /* in a sea of kilometres one swims on */; assert.ok(r.stray > -size / 2 + 20, `from outside ${r.stray}`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('the example of the page flies: with nothing but the throttle a plane is off the strip that one line lays, over the trees, and nobody has met anything', async () => {
+  const page = fs.readFileSync(new URL('../docs/open-world.md', import.meta.url), 'utf8'), s = await play(/```ts\n([\s\S]*?)```/.exec(page)[1], { blind: true, page: { width: 900, height: 600 } })
+  const L = await s.eval((g) => { const { strips, trails } = g.land.land, [q] = strips, ys = []; for (let i = -15; i <= 295; i += 5) for (const x of [-12, 0, 12]) ys.push(g.groundAt(q.a.x + x, q.a.z + i)); g.state.hits = 0; const v = g.vehicles[0]; v.on('crash', () => g.state.hits++); v.enter(g.player.entity); let n = 0; g.land.soil.trunks(-22, 20, 22, 380, (x, _y, _z, r) => { if (Math.abs(x) - r < 18) n++ }); return { level: Math.max(...ys) - Math.min(...ys), n, trails: trails.length, y: q.y } })
+  assert.ok(L.level < 0.15 && L.n === 0, `level to ${L.level} m, ${L.n} trunks`); await s.page.keyboard.down('Shift'); await s.run(4); const up = await s.eval((g) => ({ flies: !g.vehicles[0].grounded, z: g.vehicles[0].pos.z })); await s.run(8)
+  const r = await s.eval((g) => { const v = g.vehicles[0]; return { hits: g.state.hits, over: v.pos.y - g.groundAt(v.pos.x, v.pos.z), z: v.pos.z } }); assert.ok(up.flies && up.z < 340, JSON.stringify(up)); assert.ok(r.hits === 0 && r.over > 25 && r.z > 400, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+test('a level site is bare up to its rim, in a small land and in a large one; a way over levelled ground goes straight', async () => {
+  for (const size of [400, 3000]) {
+    const s = await play(`const w = g.state.w = g.world({ biome: 'forest', size: ${size}, seed: 'flat', sky: false, ambience: false, landmarks: false, rivers: false, height: (x, z, y) => y + Math.max(0, 60 - Math.abs(z - 80)) * 0.4, flat: [{ at: [0, 60], r: 60 }, ...[0, 40, 80, 120].map((x) => ({ at: [x, 60] as [number, number], r: 34, height: 8 }))], paths: false }); w.path([[-20, 60], [130, 60]])`, { blind: true })
+    const r = await s.eval((g) => { const { w } = g.state, pts = w.land.trails.at(-1).pts, trees = w.soil.wide ? (() => { const l = []; w.soil.trunks(-70, -10, 70, 130, (x, _y, z) => l.push({ x, z })); return l })() : w.plants.taken.filter((t) => t.wild && (t.tree || t.rock)); return { inside: trees.filter((t) => Math.hypot(t.x, t.z - 60) < 59).length, round: trees.length, off: Math.max(...pts.map((p) => Math.abs(p.z - 60))) } })
+    assert.ok(r.inside === 0 && r.round > 0, `${size} m: ${JSON.stringify(r)}`); assert.ok(r.off < 0.5, `the way swings out ${r.off} m`); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+})
+test('rain only takes away, and digs no dry land under water; a river runs in the valley that a game has shaped, however narrow, and one that is drawn runs downhill', async () => {
+  const VALLEY = `(x, z, y) => { const d = Math.max(0, Math.abs(z - 600 - 200 * Math.sin(x / 300)) - 16); return Math.min(95, 8 + x * 0.012 + d * 2.4) + 0 * y }`, land = (o) => `g.state.w = g.world({ biome: 'island', size: 3000, seed: 'rain', sky: false, ambience: false, landmarks: false, paths: false, trees: 0, details: 0, grass: 0, ${o} })`, at = `(g) => { const l = []; for (let x = -1400; x <= 1400; x += 23) for (let z = 180; z <= 1020; z += 13) l.push(g.state.w.height(x, z)); return l }`
+  const heights = []; for (const o of ['rain: 0, rivers: false', 'rivers: false']) { const s = await play(land(`height: ${VALLEY}, ${o}`), { blind: true }); heights.push(await s.page.evaluate(`(${at})(window.__geco.g)`)); assert.deepEqual(await s.errors(), []); await s.close() } const [dry, wet] = heights
+  assert.ok(Math.max(...wet.map((y, i) => y - dry[i])) < 0.02, 'nothing is lifted'); assert.ok(wet.filter((y, i) => y < dry[i] - 2).length > 40, 'there are gullies'); assert.equal(wet.filter((y, i) => y < 0 && dry[i] > 0.1).length, 0, 'dry places under water')
+  const s = await play(land(`height: ${VALLEY}`), { blind: true }), r = await s.eval((g) => { const [r] = g.state.w.land.rivers, low = r.filter((p) => p.y < 22) /* once it has come down from the heights */; return { n: low.length, off: Math.max(...low.map((p) => Math.abs(p.z - 600 - 200 * Math.sin(p.x / 300)))), cut: Math.max(...low.map((p) => p.cut)) } }); assert.ok(r.n > 400 && r.off < 15 && r.cut < 2, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
+  const d = await play(land(`rivers: [[[-900, 0], [0, 100], [700, 0]]], height: (x) => 30 + x * 0.02`), { blind: true }), q = await d.eval((g) => { const [r] = g.state.w.land.rivers; return { from: r[0].x, to: r.at(-1).x, falls: r.every((p, i) => !i || p.y <= r[i - 1].y), n: g.state.w.land.rivers.length } }); assert.ok(q.n === 1 && q.from > 600 && q.to < -800 && q.falls, JSON.stringify(q)); assert.deepEqual(await d.errors(true), []); await d.close()
+})
+test('no sight comes twice before all that suit the land have been there, each stands where it belongs, and what a game builds is seen from as far as it can be made out', async () => {
+  const s = await play(`const w = g.state.w = g.world({ biome: 'island', size: 4000, seed: 'sights', sky: false, ambience: false }); g.state.far = [g.box({ pos: [900, w.height(900, 0), 0], size: 20 }), g.model((m) => { m.box(4, 30, 4).at(0, 15, 0) }).put({ pos: [900, 60] })].map((e: any) => e.far); g.state.deer = g.creature('deer', { pos: [900, 40], sleeps: false })`, { blind: true }); await s.run(0.5)
+  const r = await s.eval((g) => { const { w } = g.state, l = w.landmarks.map((m) => m.name), ship = w.landmarks.find((m) => m.name === 'shipwreck'), near = (m, d) => { for (let a = 0; a < 6.28; a += 0.3) if (w.height(m.x + Math.cos(a) * d, m.z + Math.sin(a) * d) < w.level) return true; return false }; return { l, shore: !ship || near(ship, 40) || near(ship, 80), far: g.state.far, deer: g.state.deer.asleep } })
+  assert.ok(r.l.length > 8 && new Set(r.l).size === r.l.length, r.l.join(' ')); assert.ok(r.shore, 'a wreck lies on the shore'); assert.ok(r.far.every((f) => f === null || f > 1e6), `drawn as far as ${r.far}`); assert.equal(r.deer, false); assert.deepEqual(await s.errors(true), []); await s.close()
 })

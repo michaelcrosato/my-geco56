@@ -10647,7 +10647,7 @@
     {
      "name": "minimap",
      "sig": "minimap(o?: HudMinimapOptions): HTMLElement",
-     "doc": "A map around the player, with everything that has one of the given tags."
+     "doc": "A map around the player, with everything that has one of the given tags. In split screen everybody gets one of their own in their part."
     },
     {
      "name": "player",
@@ -45647,7 +45647,7 @@
     "rain": {
      "type": "number",
      "optional": true,
-     "doc": "How deep rain has cut gullies into steep slopes: 0 not at all, 1 what suits the biome, 2 wild. In a land of over 1200 m those of your own height() get them too; with 0 it stays as you say."
+     "doc": "How deep rain has cut gullies into steep slopes: 0 not at all, 1 what suits the biome, 2 wild. In a land of over 1200 m those of your own height() get them too, 0.6 deep unless you say otherwise. It only takes away, and digs nothing dry below the water; with 0 every height stays as you say."
     },
     "trees": {
      "type": "number",
