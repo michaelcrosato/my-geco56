@@ -35,6 +35,13 @@ test('texts, counters and buttons show a picture by its name, and an address tha
   assert.match(await s.eval(async (g) => { const im = new Image(); im.src = g.state.early; g.root.append(im); const d = document.createElement('div'); d.innerHTML = `<i style='background-image:url("${g.state.early}")'></i>`; g.root.append(d); await new Promise((r) => setTimeout(r, 50)); return im.src.slice(0, 15) + d.firstChild.style.backgroundImage.slice(0, 20) }), /^data:image\/webp.*data:image\/web/); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
+test('a picture painted for the display changes nothing in the shaders of the game: one made while it opened had all of them made twice', async () => {
+  const s = await play(`g.sky({ time: 13 }); g.plane({ size: 40 }); const hero = g.character('ranger_f', { control: true }); g.hud.html('tray', '<img src="' + g.picture(hero, { size: 64 }) + '">')`, { live: true, blind: true, config: "assets: ['ranger_f']", tool: { quality: 'medium' } })
+  // Every change of a switch is written down for as long as one that nobody needs would go on.
+  const seen = await s.eval(async (g) => { const T = g.render.gpu.turns, was = { ...T }, out = []; while (g.time < 4) { await new Promise((r) => setTimeout(r, 40)); for (const k in T) if (T[k] !== was[k]) { out.push(`${k} ${T[k]} at ${g.time.toFixed(1)}`); was[k] = T[k] } } return { out, roof: T.ROOF, stills: document.querySelectorAll('img[src^="data:image/webp"]').length } })
+  assert.deepEqual(seen, { out: [], roof: false, stills: 1 }); assert.deepEqual(await s.errors(), []); await s.close()
+})
+
 test('what a round has made goes with it, whatever pictures were taken of it', async () => {
   const s = await play(`const w = window as any, mine: any[] = []; (w.made ??= []).push(mine); const made = <T extends object>(x: T): T => { mine.push(new WeakRef(x)); return x }
     const soup = made(g.model((m) => { m.paint('#b5532e'); m.ball(0.3) })), hero = made(g.character('ranger_f', { control: true })), box = made(() => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()))
