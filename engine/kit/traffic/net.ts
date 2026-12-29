@@ -88,6 +88,8 @@ export class Net {
   lane(x: number, z: number, yaw: number, r = 9): { lane: Lane; s: number; side: number } | undefined {
     let best: { lane: Lane; s: number; side: number } | undefined, least = Infinity; for (const l of this.near(x, z, r)) { const n = l.path.near(x, z), p = l.path.at(n.s, _h), d = Math.hypot(p.x - x, p.z - z), k = p.dx * Math.sin(yaw) + p.dz * Math.cos(yaw), c = d + (1 - k) * 4 + (l.turn ? 1.5 : 0); if (d < r && k > -0.2 && c < least) { least = c; best = { lane: l, s: n.s, side: n.side } } } return best
   }
+  /** Is there a lane within so many metres, whichever way it goes? */
+  beside(x: number, z: number, r: number) { return this.near(x, z, r).some((l) => { if (l.turn) return false; const n = l.path.near(x, z), p = l.path.at(n.s, _h); return (p.x - x) ** 2 + (p.z - z) ** 2 < r * r }) }
   /** Lanes from one to the place that is nearest to another place: the shortest way, rather without turning round. s: so far along the first one is already; then the last one is that on whose side the place lies, also if one has to go round the block for it. */
   way(from: Lane, x: number, z: number, s?: number): Lane[] {
     let to = from, least = Infinity; for (const l of this.lanes) { if (l.turn) continue; const n = l.path.near(x, z), p = l.path.at(n.s, _h), d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < least) { least = d; to = l } } const past = s !== undefined && to === from && to.path.near(x, z).s < s; if (to === from && !past || s === undefined && to === from.back) return [from]
