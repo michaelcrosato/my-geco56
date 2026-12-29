@@ -12,7 +12,7 @@ interface Fare {
   /** What is special about it. Gives back what the tip is, once they are there. */ wish?: (d: Drive) => Promise<() => number> | (() => number)
 }
 const FARES: Fare[] = [
-  { who: 'Wilma', model: 'casual_f_2', title: 'Aunt Wilma', hi: 'To the *park*, dear. And mind the pigeons.', bye: 'You drive like my late husband. Keep the change.', pay: 25, seconds: 100, from: 9, to: 22, place: 'the park', hour: 17.4 },
+  { who: 'Wilma', model: 'casual_f_2', title: 'Aunt Wilma', hi: 'To the *park*, dear. And mind the pigeons.', bye: 'You drive like my late husband. Keep the change.', pay: 25, seconds: 130, from: 9, to: 22, place: 'the park', hour: 17.4 },
   { who: 'Kit', model: 'agent_m', title: 'Late for a wedding', hi: 'My own wedding! *Two minutes ago!* Every car you nearly hit is worth four dollars to me.', bye: 'Wish me luck!', pay: 30, seconds: 62, from: 23, to: 4, place: 'the chapel', hour: 18.2, wish: close },
   { who: 'Professor Oolong', model: 'scientist_m', title: 'A pot of soup', hi: 'Forty litres of *onion soup*, no lid. Gently now.', bye: 'Hardly a drop! Remarkable.', pay: 40, seconds: 130, from: 5, to: 30, place: 'the institute', hour: 18.9, wish: soup },
   { who: 'Olga', model: 'mechanic_f', title: 'The wardrobe', hi: 'Four men could not carry it, but I could.', bye: 'Left a bit … perfect.', pay: 45, seconds: 120, from: 31, to: 12, place: 'the third floor', hour: 19.6, no: (v) => /pickup|truck/.test(v.rig.motor?.name ?? '') ? undefined : 'This is a handbag. I have a *wardrobe*. Find me a *pickup*!', look: 'real_pickup' },
@@ -43,12 +43,12 @@ game({
   menu: { options: { difficulty: ['Easy', 'Normal', 'Hard'] }, howto: 'Stop beside whoever waves. Any car will do: walk up to its door. Dents cost money, and whoever takes a car is looked for.' },
   play(g) {
     const s = g.state; Object.assign(s, { money: 0, fares: 0, stolen: 0 }); g.sky({ time: 17 }); g.music({ style: 'jazz', mood: 0.35 })
-    const city = g.city({ blocks: [5, 4], seed: 12, parks: 0.2, take: true }), law = s.law = g.wanted({ most: 3, busted: () => { const v = hero.parent as Vehicle | undefined; s.money = Math.max(0, s.money - N.fine); void v?.alight(); g.hud.toast(`The police let you go for $${N.fine}`, { icon: 'police_badge', kind: 'bad' }) } })
+    const city = g.city({ blocks: [5, 4], seed: 12, parks: 0.2, take: true }), law = s.law = g.wanted({ most: 3, busted: () => { s.money = Math.max(0, s.money - N.fine); void hero.vehicle?.alight(); g.hud.toast(`The police let you go for $${N.fine}`, { icon: 'police_badge', kind: 'bad' }) } })
     // Streets lie on two sides of every block: those with even numbers above it, the others to its left. The pavement of the block is seven metres from the middle.
     const kerb = (i: number): [number, number] => { const p = city.streets[i % city.streets.length]; return i % 2 ? [p.x + 7.3, p.z] : [p.x, p.z + 7.3] }, a = city.streets[8]
     const cab = g.vehicle('car', { body: 'real_sedan', color: '#f2b01e', pos: [a.x - 4, a.z + 0.4], rot: Math.PI / 2, breaks: true, lights: true, name: 'Cab' }), hero = g.character('casual_m_3', { control: true, pos: [a.x, a.z + 7], hp: 100, name: 'You' }); cab.enter(hero); s.hero = hero
-    const car = () => hero.parent as Vehicle | undefined, stands = (at: Entity | number[], r: number) => { const v = car(); return !!v && v.dist(at as Entity) < r && Math.abs(v.speed) < 1.2 }, ease = [1.4, 1, 0.8][['Easy', 'Normal', 'Hard'].indexOf(g.option('difficulty'))] ?? 1
-    g.on('theft', () => { s.stolen++ }); g.update(() => { const v = car(); if (v && v.damage >= 1 && v.tune.speed > 6) { v.tune.speed = 6; g.hud.hint('This one is *finished*. Take another', { seconds: 5 }) } g.music.mood(law.level() ? 1 : 0.35) })
+    const car = () => hero.vehicle, stands = (at: Entity | number[], r: number) => { const v = car(); return !!v && v.dist(at as Entity) < r && Math.abs(v.speed) < 1.2 }, ease = [1.4, 1, 0.8][['Easy', 'Normal', 'Hard'].indexOf(g.option('difficulty'))] ?? 1
+    hero.on('death', () => g.lose({ text: 'The cab stands at the kerb, and nobody comes back to it.' })); g.on('theft', () => { s.stolen++ }); g.update(() => { const v = car(); if (v && v.damage >= 1 && v.tune.speed > 6) { v.tune.speed = 6; g.hud.hint('This one is *finished*. Take another', { seconds: 5 }) } g.music.mood(law.level() ? 1 : 0.35) })
     g.hud.count('money', { value: () => s.money, icon: 'coin', format: (n) => `$${n}` }); let last = cab; g.hud.bar('car', { value: () => 1 - (last = car() ?? last).damage, icon: 'car', label: 'Car' }); g.hud.minimap({ range: 75, icons: { police: '#5aa0ff', fare: { color: '#ffc21a', edge: true } } })
 
     /** One fare from the first wave to the last word. */

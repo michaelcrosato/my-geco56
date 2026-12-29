@@ -7,7 +7,7 @@ import { landOf } from './land'
 import type { Level } from './level'
 import type { WorldMap } from '../map'
 import { shadowOf, type Hull } from './hulls'
-import { DIRS, isOpen, isWall, type LevelCell } from './map'
+import { DIRS, isOpen, isWall, type LevelCell, type LevelRoom } from './map'
 import { VOID } from './lattice'
 import { boundsOf } from './pieces'
 import type { P3 } from './mesh'
@@ -52,13 +52,13 @@ export function buildTown(level: Level, t: Town) {
   // ---- what stands in the street ----
   const trees = ['tree_oak_1', 'tree_oak_2', 'tree_beech_1'].filter((n) => level.canPlace(n)), some = (l: string[]) => { const q = l.filter((n) => level.canPlace(n)); return q.length ? rng.pick(q) : '' }
   const door = (x: number, z: number) => level.cells.some((c) => (c.kind === 'door' || c.kind === 'arch') && Math.hypot(c.pos.x - x, c.pos.z - z) < 2.2) || level.read.marks.some((c) => Math.hypot(c.pos.x - x, c.pos.z - z) < 1.6)
-  const solid = (name: string, x: number, z: number, yaw: number, o: { scale?: number; y?: number; far?: number } = {}) => { if (!level.canPlace(name)) return; level.place(name, x, y + (o.y ?? 0), z, yaw, { room: -1, scale: o.scale, solid: true, low: true, far: o.far ?? 160 }) }
+  const solid = (name: string, x: number, z: number, yaw: number, o: { scale?: number; y?: number; far?: number } = {}, of?: LevelRoom) => { if (level.canPlace(name)) level.place(name, x, y + (o.y ?? 0), z, yaw, { room: -1, of, scale: o.scale, solid: true, low: true, far: o.far ?? 160 }) }
   if (city) {
     let n = 0; const type = kindOfRoad((c, r) => is(c, r, 'road'))
     for (const c of s.cells) {
       if (kind.get(c) === 'walk' && isOpen(c.kind)) for (const [dx, dz] of DIRS) {
         if (!is(c.col + dx, c.row + dz, 'road')) continue; const x = c.pos.x + dx * (h - 0.55), z = c.pos.z + dz * (h - 0.55), yaw = Math.atan2(dx, dz); if (door(x, z) || [-2, -1, 0, 1, 2].some((i) => type(c.col + dx + dz * i, c.row + dz + dx * i) === 3)) continue /* corners stay clear: people wait there, and one wants to see the crossing */; const k = n++ % 6
-        if (k === 0) level.fixture('street', x, y, z, yaw, c.room); else if (k === 2 || k === 4) { solid('planter_concrete', x, z, yaw, { scale: 0.62 }); if (trees.length) level.place(rng.pick(trees), x, y + 0.3, z, rng.range(0, 6), { scale: rng.range(0.55, 0.72), far: 260 }) } else if (k === 3 && rng.chance(0.6)) solid('bench', x, z, yaw + Math.PI, { scale: 0.75 }); else if (k === 5 && rng.chance(0.6)) solid('real_trash_can', x, z, yaw)
+        if (k === 0) level.fixture('street', x, y, z, yaw, c.room); else if (k === 2 || k === 4) { solid('planter_concrete', x, z, yaw, { scale: 0.62 }); if (trees.length) level.place(rng.pick(trees), x, y + 0.3, z, rng.range(0, 6), { scale: rng.range(0.55, 0.72), far: 260 }) } else if (k === 3 && rng.chance(0.6)) solid('bench', x, z, yaw + Math.PI, { scale: 0.75 }, c.room); else if (k === 5 && rng.chance(0.6)) solid('real_trash_can', x, z, yaw, {}, c.room)
         break
       }
     }
@@ -71,7 +71,7 @@ export function buildTown(level: Level, t: Town) {
   }
   const lawn = s.cells.filter((c) => kind.get(c) === 'park'); for (const c of lawn) {
     const spot = (): [number, number] => [c.pos.x + rng.range(-h, h) * 0.8, c.pos.z + rng.range(-h, h) * 0.8], [x, z] = spot(); if (door(x, z)) continue
-    if (rng.chance(0.13 * C / 3)) { const name = some(trees); if (name) { const k = rng.range(0.85, 1.15); level.place(name, x, y, z, rng.range(0, 6), { scale: k, far: 300 }); shell.boxes.push({ x0: x - 0.22, x1: x + 0.22, z0: z - 0.22, z1: z + 0.22, y0: y, y1: y + 3, what: 'wall' }) } } else if (rng.chance(0.2)) { const n = some(['bush_1', 'bush_3', 'bush_flowers']); if (n) level.place(n, x, y, z, rng.range(0, 6), { scale: rng.range(0.6, 0.9), far: 120 }) } else if (city && rng.chance(0.06)) solid('bench', x, z, rng.int(0, 3) * Math.PI / 2, { scale: 0.75 })
+    if (rng.chance(0.13 * C / 3)) { const name = some(trees); if (name) { const k = rng.range(0.85, 1.15); level.place(name, x, y, z, rng.range(0, 6), { scale: k, far: 300 }); shell.boxes.push({ x0: x - 0.22, x1: x + 0.22, z0: z - 0.22, z1: z + 0.22, y0: y, y1: y + 3, what: 'wall' }) } } else if (rng.chance(0.2)) { const n = some(['bush_1', 'bush_3', 'bush_flowers']); if (n) level.place(n, x, y, z, rng.range(0, 6), { scale: rng.range(0.6, 0.9), far: 120 }) } else if (city && rng.chance(0.06)) solid('bench', x, z, rng.int(0, 3) * Math.PI / 2, { scale: 0.75 }, c.room)
     for (let i = 0; i < 2; i++) { const [a, b] = spot(), n = some(['flower_cream_group', 'flower_yellow_group', 'flower_violet_group', 'flower_red_group']); if (rng.chance(0.35) && n) level.place(n, a, y, b, rng.range(0, 6), { far: 45, scale: 0.8 }) }
   }
   if (level.o.around !== false && !landOf(level.g)) beyond(level, t, rng)

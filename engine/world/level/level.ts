@@ -10,6 +10,7 @@ import { Common } from '../../gpu/common'
 import { GLOBALS, PICTURES, setColor } from '../../gpu/globals'
 import type { Sheet } from '../../gpu/pictures'
 import { DUST } from '../../render/air'
+import { partsOf } from '../../render/batch'
 import { LOOKS } from '../../render/looks'
 import type { CameraRig } from '../../render/camera'
 import { boxGeometry } from '../props'
@@ -129,7 +130,7 @@ export interface LevelHoldOptions {
   /** What closes archways without a door. Default 'bars'. */
   look?: DoorLook
 }
-export interface PlaceOptions { /** Turned, scaled and lifted so that it lies well: x, y, z say where it rests. */ pose?: Pose; /** What it stands on. */ on?: LevelThing;  room?: number; floor?: number; scale?: number; solid?: boolean; low?: boolean; top?: boolean; far?: number; tint?: Color; /** Lies on its side. */ roll?: number; /** Longer or shorter along the wall. */ stretch?: number }
+export interface PlaceOptions { /** Turned, scaled and lifted so that it lies well: x, y, z say where it rests. */ pose?: Pose; /** What it stands on. */ on?: LevelThing; room?: number; /** Counted among the things of this room, though it is drawn with the open air. */ of?: LevelRoom; floor?: number; scale?: number; solid?: boolean; low?: boolean; top?: boolean; far?: number; tint?: Color; /** Lies on its side. */ roll?: number; /** Longer or shorter along the wall. */ stretch?: number }
 /** How a thing lies: its size then, how it is turned, and where its origin comes to be. */
 export interface Pose { size: [number, number, number]; k: number; pitch: number; roll: number; lift: number; along: number; aside: number; /** Turned about its own upright axis first. */ spin?: number }
 let surfaces: Surfaces | undefined, lit: Level | undefined
@@ -234,8 +235,11 @@ export class Level {
     const is = namedLike(name), all = this.things.filter((t) => t.here && (!room || t.room.main === room.main)), l = all.filter((t) => is(t.name)); if (l.length) { if (o.near === undefined) return l.find((t) => t.name === name) ?? l.sort((a, b) => b.size[0] * b.size[1] * b.size[2] - a.size[0] * a.size[1] * a.size[2])[0]; const v = toVec(o.near).clone(); return l.sort((a, b) => a.pos.distanceToSquared(v) - b.pos.distanceToSquared(v))[0] }
     const names = [...new Set(all.map((t) => t.name))].sort(), at = room && this.cells.find((c) => c.room === room && /[A-Za-z0-9]/.test(c.ch))?.ch; return fail(`level.thing('${name}'): nothing with that name stands in ${room ? `the room${room.theme ? ` '${room.theme}'` : ''}` : 'the level'}.`, `${names.length ? `There is: ${names.join(', ')}. ` : ''}To be sure of a thing, ask for it: g.level(map, { has: { ${at ?? 'A'}: ['${this.g.assets.has('model', 'real_' + name) ? 'real_' + name : 'real_generator'}'] } }).`)
   }
+  private rootOf(name: string) { return name in FURNITURE ? this.furniture(name).root : this.g.assets.model(name, 'level.thing').root }
+  /** @internal A thing as it was made, at the origin and as large as it is here: hands and whoever sits down measure it. */
+  as(t: LevelThing): Object3D { const o = new Object3D(), root = this.rootOf(t.name).clone(true), high = t.name in FURNITURE ? this.furniture(t.name).size[1] : this.g.assets.meta('model', t.name)?.size?.[1]; o.add(root); o.scale.setScalar(high ? t.size[1] / high : 1); return o }
   /** @internal A copy of a thing as a model of its own. */
-  lift(t: LevelThing): Object3D { const o = new Object3D(), m = t.stills[0]?.m, root = t.name in FURNITURE ? this.furniture(t.name).root.clone(true) : this.g.assets.model(t.name, 'level.thing').root.clone(true); o.add(root); o.name = t.name; if (m) { m.decompose(o.position, o.quaternion, o.scale) } else o.position.copy(t.pos); return o }
+  lift(t: LevelThing): Object3D { const o = new Object3D(), m = t.stills[0]?.m; o.add(this.rootOf(t.name).clone(true)); o.name = t.name; if (m) { m.decompose(o.position, o.quaternion, o.scale) } else o.position.copy(t.pos); return o }
   /** @internal */
   drop(t: LevelThing) {
     this.stills.hide(t.stills); if (t.lamp) { t.lamp.on = false; t.lamp.power = 0 } const c = t.solid >= 0 ? this.block?.body?.colliders[t.solid] : undefined; if (c) { c.setEnabled(false); this.g.physics.dirty = true; (this.g as any).nav?.dirty?.(t.pos, Math.hypot(t.size[0], t.size[2]) / 2 + 1) }
@@ -379,8 +383,11 @@ export class Level {
       const R = o.room !== undefined && o.room >= 0 ? this.rooms[o.room] : undefined, e = this.g.prop(name as any, { pos: [x, y, z], rot: yaw, wear: Math.min(1, this.wear + 0.15) } as any) as unknown as Entity, [w, h, d] = meta!.size!; this.used.add(name); this.parked.push(e); const low: Low = { x, z, hx: w / 2 * 0.9, hz: d / 2 * 0.94, yaw, h: h * 0.6, round: false, floor: o.floor ?? 0 }; this.lows.push(low); this.bulk.push({ shape: 'box', x, y: y + 0.3, z, w: w * 0.86, h: h * 0.62, d: d * 0.9, yaw }); if (!R) return undefined
       const t = new LevelThing(this, name, R, new Vector3(x, y, z), yaw, [w, h, d], y + h); t.ent = e; t.low = low; t.solid = this.bulk.length - 1; this.things.push(t); return t
     }
+    if ((meta as any)?.col === 'trunk' && !(o.room! >= 0)) { // a tree in the open makes way for whoever looks from behind somebody, as those of a land do
+      const slot = this.g.batches.add(`level tree ${name}`, () => partsOf(this.g.assets.model(name, 'level').root), m, 300, true); this.used.add(name); this.ends.push(() => this.g.batches.remove(slot)); return undefined
+    }
     if (name in FURNITURE) { const f = this.furniture(name); size = f.size; round = f.round; stills = this.stills.object('furniture:' + name, () => f.root, m, { ...put, fine: 0.3 }); const hay = hayOf(name); if (hay) stills.push(...this.stills.geometry(this.stills.surfaces.has(STRAW) ? STRAW : { tint: '#b8964c' }, hay, m, put, 'hay:' + name)) } else { if (!this.g.assets.has('model', name)) { this.g.assets.need('model', name, 'level'); return undefined } size = this.g.assets.meta('model', name)!.size ?? [1, 1, 1]; round = this.g.assets.meta('model', name)!.col === 'cylinder'; stills = this.stills.model(name, m, put) }
-    this.used.add(name); const [w, h, d] = size, R = o.room !== undefined && o.room >= 0 ? this.rooms[o.room] : undefined, flat = (TOPS as unknown as Record<string, number[][]>)[name]?.[0], t = R && new LevelThing(this, name, R, new Vector3(x, y, z), yaw, P ? P.size : o.roll ? [h * k, w * k, d * k] : [w * k * (o.stretch ?? 1), h * k, d * k], y + (P ? P.size[1] : o.roll ? w * k / 2 : flat && flat[0] > h * 0.5 ? flat[0] * k : WALL.has(name) || (meta as any)?.mount ? h * k / 2 : h * k)); if (t) { t.stills = stills; this.things.push(t); if (o.on) { t.base = o.on; o.on.holds.push(t) } }
+    this.used.add(name); const [w, h, d] = size, R = o.of ?? (o.room !== undefined && o.room >= 0 ? this.rooms[o.room] : undefined), flat = (TOPS as unknown as Record<string, number[][]>)[name]?.[0], t = R && new LevelThing(this, name, R, new Vector3(x, y, z), yaw, P ? P.size : o.roll ? [h * k, w * k, d * k] : [w * k * (o.stretch ?? 1), h * k, d * k], y + (P ? P.size[1] : o.roll ? w * k / 2 : flat && flat[0] > h * 0.5 ? flat[0] * k : WALL.has(name) || (meta as any)?.mount ? h * k / 2 : h * k)); if (t) { t.stills = stills; this.things.push(t); if (o.on) { t.base = o.on; o.on.holds.push(t) } }
     if (o.low) { const low: Low = { x, z, hx: w * k / 2 * (round ? 1 : 0.94), hz: d * k / 2 * 0.94, yaw, h: h * k, round, floor: o.floor ?? 0 }; this.lows.push(low); if (t) t.low = low }
     if (o.solid) { if (t) t.solid = this.bulk.length; this.bulk.push({ shape: round ? 'drum' : 'box', x, y, z, w: w * k, h: h * k, d: d * k, yaw }) }
     return t
