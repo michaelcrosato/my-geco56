@@ -6,6 +6,7 @@ import { canvas } from '../core/canvas'
 import type { Entity } from '../core/entity'
 import { damp, toColor } from '../core/math'
 import { Shader, type ShaderOptions } from '../gpu/shader'
+import type { Eye } from '../render/eyes'
 
 /** Small pictures for traits, as paths in a 24 × 24 box. */
 export const SIGNS: Record<string, string> = {
@@ -34,12 +35,13 @@ export class Marks {
     const plane = new PlaneGeometry(2, 2), make = (names: string[]) => { const geo = new InstancedBufferGeometry(); geo.index = plane.index; geo.setAttribute('position', plane.attributes.position); geo.instanceCount = 0; const l = names.map((n) => { const x = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4); x.setUsage(DynamicDrawUsage); geo.setAttribute(n, x); return x }); return { geo, l } }, feet = make(['at', 'hue', 'say', 'near', 'far']), heads = make(['at', 'say']); this.rings = feet.l; this.bars = heads.l
     const uniforms = this.uniforms, add = (name: string, geo: InstancedBufferGeometry, code: string, order: number, o: Partial<ShaderOptions> = {}) => { const m = new Mesh(geo, new Shader({ name, code, uniforms, transparent: true, depthWrite: false, depthTest: false, side: DoubleSide, ...o })); m.frustumCulled = false; m.renderOrder = order; m.name = name; m.userData.noCollide = m.userData.noRoof = true; Object.assign(m, { rests: true }) /* unseen until the first foe comes: its shader is asked for before */; g.scene.add(m); this.meshes.push(m) }
     add('foe backs', feet.geo, FOE + BACK, 1); add('foe rings', feet.geo, FOE + RING, 2, { side: FrontSide }); add('foe bars', heads.geo, BAR, 7); g.onEnd(() => { feet.geo.dispose(); heads.geo.dispose(); for (const m of this.meshes) m.material.dispose() })
+    g.on('view', (_rig: unknown, eye: Eye) => { this.uniforms.uPixel.value = eye.pixel })
   }
   private uniforms = { uPixel: { value: 0.001 }, uNight: { value: 0 }, tSigns: { value: signs() } }
   add(e: Entity, o: { color: string; r: number; signs: string[]; fly?: number; tall: number; boss?: boolean }) { const at = o.signs.map((s) => NAMES.indexOf(s)).filter((i) => i >= 0); this.list.push({ e, color: toColor(o.color).clone(), r: o.r, signs: [at[0] ?? -1, at[1] ?? -1], fly: o.fly ?? 0, tall: o.tall, late: 1, thick: o.boss ? 1.5 : 1, hp: 1 }) }
   frame(dt: number) {
-    const L = this.list, { g } = this, r = g.render, rig = r.rigs[0].three; for (let i = L.length - 1; i >= 0; i--) if (!L[i].e.alive) { L[i] = L[L.length - 1]; L.pop() } if (L.length > MOST) L.length = MOST
-    this.uniforms.uPixel.value = 2 * Math.tan(rig.fov * Math.PI / 360) / Math.max(200, r.height); this.uniforms.uNight.value = Math.min(1, g.sky.now.dark * 1.3); for (const m of L) { m.hp = m.e.maxHp > 0 && m.e !== this.chief && !g.hud.chiefly(m.e) ? m.e.hp / m.e.maxHp : 1; m.late += (m.hp - m.late) * Math.min(1, dt * 7); const f = m.e._route; if (f && m.fly) m.fly = Math.max(1e-3, f.now ?? f.o.height ?? 0) }
+    const L = this.list, { g } = this; for (let i = L.length - 1; i >= 0; i--) if (!L[i].e.alive) { L[i] = L[L.length - 1]; L.pop() } if (L.length > MOST) L.length = MOST
+    this.uniforms.uNight.value = Math.min(1, g.sky.now.dark * 1.3); for (const m of L) { m.hp = m.e.maxHp > 0 && m.e !== this.chief && !g.hud.chiefly(m.e) ? m.e.hp / m.e.maxHp : 1; m.late += (m.hp - m.late) * Math.min(1, dt * 7); const f = m.e._route; if (f && m.fly) m.fly = Math.max(1e-3, f.now ?? f.o.height ?? 0) }
     // ---- rings: each of them knows the four nearest of its kind
     const [A, B, C, D, E] = this.rings.map((a) => a.array as Float32Array); for (const [i, m] of L.entries()) {
       const p = m.e._ob.position, k = i * 4; A[k] = p.x; A[k + 1] = p.y - m.fly; A[k + 2] = p.z; A[k + 3] = m.r; B[k] = m.color.r; B[k + 1] = m.color.g; B[k + 2] = m.color.b; B[k + 3] = m.late; C[k + 2] = m.fly + m.tall + 0.16; C[k + 3] = m.thick; let n = 0
@@ -49,7 +51,7 @@ export class Marks {
   private send(l: InstancedBufferAttribute[], first: number, n: number) { for (const a of l) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true } this.meshes[first].geometry.instanceCount = n; for (let i = first; i < (first ? 3 : 2); i++) this.meshes[i].visible = n > 0 }
   /** Who has a bar, and who shares one. Whoever has joined others stays with them until he is well away. */
   private crowd(dt: number) {
-    const rig = this.g.render.rigs[0].three, e = rig.matrixWorld.elements, px = this.uniforms.uPixel.value, all = this.crowds, eye = rig.position, now = this.g.time
+    const [me] = this.g.render.eyes.own, e = me.three.matrixWorld.elements, px = me.pixel, all = this.crowds, eye = me.at, now = this.g.time
     for (const c of all) { c.was = c.n; c.n = c.hp = c.full = 0; c.high = -1e9; c.lead = undefined; c.sum.set(0, 0, 0) }
     for (const m of this.list) {
       const p = m.e._ob.position, top = p.y + m.tall + 0.16, x = p.x - eye.x, y = top - eye.y, z = p.z - eye.z, u = x * e[0] + y * e[1] + z * e[2], v = x * e[4] + y * e[5] + z * e[6], s = Math.max(0.5, -21 * px * (x * e[8] + y * e[9] + z * e[10])), alone = m.thick > 1

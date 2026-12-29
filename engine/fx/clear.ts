@@ -24,7 +24,7 @@ export class Clear {
   /** Whom one should see, asked anew a few times a second. */
   private choose() {
     const { g, list } = this, heroes: Entity[] = [], round: Vector3[] = []; for (const p of g.players) if (p.entity?.alive) { const e = whole(p.entity); heroes.push(e); round.push(e.drawnAt) }
-    if (!heroes.length) for (const r of g.render.rigs) round.push(r.three.getWorldDirection(new Vector3()).multiplyScalar(r.focus).add(r.three.position)) // nobody in particular: what is looked at
+    if (!heroes.length) for (const { three, at, rig } of g.render.eyes.own) round.push(three.getWorldDirection(new Vector3()).multiplyScalar(rig!.focus).add(at)) // nobody in particular: what is looked at
     const want = (e: Entity, far: number) => { const x = list.find((q) => q.e === e); if (x) { x.wanted = true; x.far = far } else list.push({ e, k: 0, far, wanted: true, covered: false, mid: new Vector3(), tall: 0, wide: 0 }) }
     for (const x of list) x.wanted = false; for (const e of heroes) want(e, 0)
     for (const e of g.entities) {
@@ -38,7 +38,7 @@ export class Clear {
     const { g, list, lines, fx } = this, { d, n } = fx.particles; lines.length = 0
     for (let i = 0; i < list.length; i++) {
       const x = list[i]; x.covered = false; if (i >= MOST || !x.wanted || !this.place(x)) continue; if (fx.ribbons.busy) { x.covered = true; continue }
-      for (const { three: c } of g.render.rigs) { const e = c.matrixWorld.elements, dx = x.mid.x - e[12], dy = x.mid.y - e[13], dz = x.mid.z - e[14]; lines.push({ x, ex: e[12], ey: e[13], ez: e[14], dx, dy, dz, long: dx * dx + dy * dy + dz * dz }) }
+      for (const { three: c } of g.render.eyes.own /* only their pictures do without the glare */) { const e = c.matrixWorld.elements, dx = x.mid.x - e[12], dy = x.mid.y - e[13], dz = x.mid.z - e[14]; lines.push({ x, ex: e[12], ey: e[13], ez: e[14], dx, dy, dz, long: dx * dx + dy * dy + dz * dz }) }
     }
     if (lines.length) for (let i = 0, k = 0; i < n; i++, k += P) {
       const half = d[k + F.r] / 0.6; if (half < THIN) continue

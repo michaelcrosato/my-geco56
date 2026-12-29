@@ -1,5 +1,5 @@
 // Batteries, bandages and rounds: they know themselves what they are good for, and stay where they lie while nobody needs them. And what is thrown, as it flies and as it lies there.
-import { AdditiveBlending, CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3, type Object3D } from 'three'
+import { AdditiveBlending, CanvasTexture, Sprite, SpriteMaterial, type Object3D } from 'three'
 import type { Game } from '../game'
 import { canvas } from '../core/canvas'
 import { fail } from '../core/errors'
@@ -42,15 +42,14 @@ export function found(g: Game, shape: string): Supply | undefined {
 }
 /** The thing itself, a little larger than life so that a torch finds it. */
 export const supply = (kind: string): Object3D => { const m = new Maker(7); SUPPLIES[kind].build(m); return finishSculpt(m, { fade: 0.05, vary: 0.04, shade: 0.8 }, 12) }
-interface Glint { e: Entity; star: Mesh<PlaneGeometry, MeshBasicMaterial>; at: number; size: number }
+interface Glint { e: Entity; star: Sprite; at: number; size: number }
 const all = new WeakMap<Game, Set<Glint>>(); let star: CanvasTexture | undefined
-const QUAD = new PlaneGeometry(1, 1), _q = new Quaternion(), _r = new Quaternion(), Z = new Vector3(0, 0, 1)
 const rays = () => { if (star) return star; const [c, x] = canvas(64, 64), f = (rx: number, ry: number, a: number) => { x.save(); x.translate(32, 32); x.scale(rx, ry); const q = x.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(255,255,255,${a})`); q.addColorStop(0.35, `rgba(255,255,255,${a * 0.28})`); q.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = q; x.fillRect(-1, -1, 2, 2); x.restore() }; f(32, 2.6, 1); f(2.6, 32, 1); f(9, 9, 0.8); return star = new CanvasTexture(c) }
 /** Small things in the dark catch the light now and then, so that nobody has to search the floor. Returns what ends it. */
 export function glint(g: Game, e: Entity, up = 0.08, size = 0.22): () => void {
-  let S = all.get(g); if (!S) all.set(g, S = new Set()); const s = new Mesh(QUAD, new MeshBasicMaterial({ map: rays(), color: '#fff1d0', blending: AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, fog: false })); s.position.y = up; s.castShadow = false; s.userData.noCollide = true; s.visible = false; e._ob.add(s); const G: Glint = { e, star: s, at: (e.id * 0.37) % 1, size }; S.add(G); return () => { S.delete(G); s.removeFromParent(); s.material.dispose() }
+  let S = all.get(g); if (!S) all.set(g, S = new Set()); const s = new Sprite(new SpriteMaterial({ map: rays(), color: '#fff1d0', blending: AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, fog: false })); s.position.y = up; s.userData.noCollide = true; s.visible = false; e._ob.add(s); const G: Glint = { e, star: s, at: (e.id * 0.37) % 1, size }; S.add(G); return () => { S.delete(G); s.removeFromParent(); s.material.dispose() }
 }
 export function glints(g: Game) {
-  const S = all.get(g); if (!S?.size) return; const cam = g.camera.three.quaternion, eye = g.player?.entity?.pos, T = g.time
-  for (const G of S) { if (!G.e.alive || !g.entities.includes(G.e)) { S.delete(G); G.star.material.dispose(); continue } const d = eye ? eye.distanceTo(G.e.pos) : 99, t = (T / 2.6 + G.at) % 1, k = d < 14 ? Math.sin(Math.min(1, t / 0.24) * Math.PI) : 0; G.star.visible = k > 0.02; if (!G.star.visible) continue; G.star.material.opacity = k * 0.75; G.star.quaternion.copy(G.e._ob.getWorldQuaternion(_q).invert()).multiply(cam).multiply(_r.setFromAxisAngle(Z, t * 1.4)); G.star.scale.setScalar(G.size * (0.55 + 0.45 * k) * (1 + d * 0.07)) }
+  const S = all.get(g); if (!S?.size) return; const who = g.players.filter((p) => p.local && !p.bot && p.entity).map((p) => p.entity!.pos), T = g.time
+  for (const G of S) { if (!G.e.alive || !g.entities.includes(G.e)) { S.delete(G); G.star.material.dispose(); continue } const d = Math.min(99, ...who.map((p) => p.distanceTo(G.e.pos))), t = (T / 2.6 + G.at) % 1, k = d < 14 ? Math.sin(Math.min(1, t / 0.24) * Math.PI) : 0; G.star.visible = k > 0.02; if (!G.star.visible) continue; G.star.material.opacity = k * 0.75; G.star.material.rotation = t * 1.4; G.star.scale.setScalar(G.size * (0.55 + 0.45 * k) * (1 + d * 0.07)) }
 }

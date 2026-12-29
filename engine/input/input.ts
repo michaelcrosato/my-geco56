@@ -14,6 +14,7 @@ import { PadExtras } from './pads'
 import { hubSettings } from '../core/hub'
 import { t } from '../ui/lines'
 
+const _up = new Vector3(0, 1, 0)
 export type { ActionOptions, PadButton, Controller, HelpRow, TouchButtonOptions }
 export type { MenuKey } from './menu'
 export type { Finger, PadParts, PadSoundOptions, TriggerOptions } from './pads'
@@ -179,6 +180,8 @@ export class Input {
   _thumb(action: string, on: boolean) { const f: Forced = this.forced ??= { hold: new Set(), press: new Set(), down: false, tap: 0 }; if (on) { this.bit(action, 'set'); f.hold.add(action) } else f.hold.delete(action) }
   /** Gives control back to the person. */
   free() { this.forced = null }
+  /** @internal Whoever it moves has been turned by so many radians, as in a portal: ahead is still ahead. */
+  _turned(by: number) { this.yaw = wrapAngle(this.yaw + by); const f = this.forced; if (f?.yaw !== undefined) f.yaw += by; if (f?.dir) f.dir.applyAxisAngle(_up, by) }
   get isForced() { return !!this.forced }
   /** A menu or a conversation has this player's buttons. */ private get inMenu() { return this.player.local && !this.player.bot && this.g.inputs.devices.menus.holds(this.player) }
   /** @internal Did a script press something while a menu was open? That is meant for the menu, as with real buttons. */

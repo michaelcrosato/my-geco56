@@ -3,6 +3,7 @@ import { Box3, BufferGeometry, CircleGeometry, Color, Mesh, MeshBasicMaterial, M
 import type { Game } from '../../../game'
 import { Entity } from '../../../core/entity'
 import { clamp, Rng } from '../../../core/math'
+import type { Eye } from '../../../render/eyes'
 import type { Lamp } from '../../../render/renderer'
 import { CASTS } from '../../../render/sun'
 import { Body } from '../../../physics/physics'
@@ -245,16 +246,18 @@ export class Outside {
   /** Lamps that somebody has put out leave their windows dark. */
   private brighten(all = false) { this.panes.forEach((p, i) => { if (!all && (i + this.turn) % 8) return; const c = this.lightOf(p), was = this.lit[i]; if (was && Math.abs(was.r - c.r) + Math.abs(was.g - c.g) + Math.abs(was.b - c.b) < 0.02) return; this.lit[i] = c; this.glass!.light(i, c) }) }
   /** What is seen of it, for the eyes of this picture. above: somebody looks into it from there. mine: its own light falls on its rooms. */
-  frame(eyes: Vector3[], above: boolean, mine: boolean, dt: number) {
-    const { g, l } = this, q = g.render.quality, [far, room, most] = FAR[q.name] ?? FAR.high, zoom = 60 / Math.max(10, g.render.rigs[0].three.fov) * q.view, d = Math.min(...eyes.map((e) => l.distanceTo(e))), off = d > far * zoom, dark = g.sky?.now?.dark ?? 0, on = Math.min(1, Math.max(0, l.power)); this.turn++
-    if (this.glass) this.glass.mesh.visible = !off; if (this.distant) this.distant.visible = off; this.off = off; this.bare(above); const lit = clamp(dark * 1.7); this.shine.value = on * (0.06 + 1.5 * lit) /* at dusk they are the first to be seen */; if (!off) this.stills.frame(eyes, above, null, zoom)
-    this.mine = clamp(this.mine + (mine ? dt : -dt) * 3); if (this.glass) { this.glass.house.x = this.mine; this.glass.house.y = room * zoom; this.glass.sun.x = on * (0.1 + 1.2 * lit); this.glass.sun.y = 0.62 - 0.44 * dark; if (!off) this.brighten() }
+  frame(eyes: readonly Eye[], above: boolean, mine: boolean, dt: number) {
+    const { g, l } = this, q = g.render.quality, [far, room, most] = FAR[q.name] ?? FAR.high, d = Math.min(...eyes.map((e) => l.distanceTo(e.at))), off = Math.min(...eyes.map((e) => l.distanceTo(e.at) / e.zoom)) > far * q.view, dark = g.sky?.now?.dark ?? 0, on = Math.min(1, Math.max(0, l.power)); this.turn++
+    if (this.glass) this.glass.mesh.visible = !off; if (this.distant) this.distant.visible = off; this.off = off; this.bare(above); const lit = clamp(dark * 1.7); this.shine.value = on * (0.06 + 1.5 * lit) /* at dusk they are the first to be seen */; if (!off) this.stills.frame(eyes, above, null)
+    this.mine = clamp(this.mine + (mine ? dt : -dt) * 3); if (this.glass) { this.glass.house.x = this.mine; this.glass.house.y = room * Math.max(...eyes.map((e) => e.zoom)) * q.view; this.glass.sun.x = on * (0.1 + 1.2 * lit); this.glass.sun.y = 0.62 - 0.44 * dark; if (!off) this.brighten() }
     const night = on * clamp(dark * 1.5 - 0.1); this.glow.emissiveIntensity = 0; for (const m of this.stills.lit) m.emissiveIntensity = 0.5 * night /* a sign is lit as well */; if (this.sky) this.sky.emissive.set('#16213f').lerp(DAY, (1 - dark) ** 1.6); for (const { l, own, glass } of this.lights) { const p = own.on ? Math.max(0, own.power) : 0; l.power = d < 70 ? p * night : 0; glass.emissiveIntensity = Math.max(glass === this.glow ? glass.emissiveIntensity : 0, 3.2 * on * Math.min(1, p * 1.5) * clamp(dark * 1.6 - 0.12)) }
     // The light of its rooms falls out of the windows nearest to somebody.
     if (night > 0.02 && d < 34) { if (!this.beams.length) this.cast(most); for (const b of this.beams) { const c = this.lit[b.pane], k = c ? Math.max(c.r, c.g, c.b) : 0; b.l.power = k * night * 0.32; if (k > 0) b.l.color.copy(c).multiplyScalar(1 / k) } } else for (const b of this.beams) b.l.power = 0
-    for (const s of this.smokes) { const { thing } = s, lamp = thing?.lamp, burns = (thing ? thing.here && (!lamp || lamp.on && lamp.power > 0) : on > 0.2) && Math.min(...eyes.map((e) => Math.hypot(e.x - s.at[0], e.z - s.at[2]))) < 130; if (burns && !s.fx) s.fx = g.fx?.('_chimney', s.at, { sfx: false, light: false, shake: false }); else if (!burns && s.fx) { s.fx.stop(); s.fx = undefined } }
+    for (const s of this.smokes) { const { thing } = s, lamp = thing?.lamp, burns = (thing ? thing.here && (!lamp || lamp.on && lamp.power > 0) : on > 0.2) && eyes.some(({ at }) => Math.hypot(at.x - s.at[0], at.z - s.at[2]) < 130); if (burns && !s.fx) s.fx = g.fx?.('_chimney', s.at, { sfx: false, light: false, shake: false }); else if (!burns && s.fx) { s.fx.stop(); s.fx = undefined } }
   }
   private off = false
+  /** Whether the picture that comes next has the light of its rooms: then they are seen through the panes as they are. */
+  viewed(lit: boolean) { if (this.glass) this.glass.house.x = lit ? this.mine : 0 }
   /** Its roof is there, or out of the way of whoever looks in from above: in split screen each view has its own answer. */
   bare(above: boolean) { const { off } = this; this.stills.root.visible = !off && !(above && this.look.kind === 'mound'); this.stills.open(above); this.glass?.open(above); if (this.distant) { this.shade!.visible = !off && !above; if (above !== this.bared) this.stills.cast(this.bared = above) } this.hill?.show(above); for (const { door } of this.gates) door.visible = !above }
   private cast(most: number) {

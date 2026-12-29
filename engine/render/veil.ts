@@ -2,7 +2,7 @@
 // as a whole, down to the trunk and the shadow, and comes back when it is out of the way. From behind the player only what
 // lies on the line of sight goes, of crowns, bushes and trunks alike (g.hole in gpu/surface.ts): the tree still stands, and
 // its leaves frame the picture.
-import { Matrix4, Vector3, type BufferGeometry, type Material, type PerspectiveCamera } from 'three'
+import { Matrix4, Vector3, type BufferGeometry, type Material } from 'three'
 import { hook } from '../gpu/shader'
 import { Entity } from '../core/entity'
 import type { Game } from '../game'
@@ -34,10 +34,11 @@ export class Veil {
   private eyes: Eye[] = []; private n = 0
   /** True in the frame after a cut: crowns change at once instead of fading. */ cut = true
   constructor(readonly g: Game) {}
-  look(cams: PerspectiveCamera[]) {
-    this.cut = this.n !== cams.length; this.n = 0; const rigs = this.g.render.rigs
-    cams.forEach((c, i) => {
-      const rig = rigs[i]; if (!rig) return; const e = this.eyes[this.n++] ??= { at: new Vector3(), look: new Vector3(), reach: 0, open: 1, aspect: 1, aside: false, behind: false, heroes: [] }, m = c.matrixWorld.elements
+  /** Whoever plays has to be seen: so this goes by their cameras alone, and a tree in a mirror is as open as before it. */
+  look() {
+    const { own } = this.g.render.eyes; this.cut = this.n !== own.length; this.n = 0
+    own.forEach(({ three: c, rig: by }, i) => {
+      const rig = by!, e = this.eyes[this.n++] ??= { at: new Vector3(), look: new Vector3(), reach: 0, open: 1, aspect: 1, aside: false, behind: false, heroes: [] }, m = c.matrixWorld.elements
       if (Math.abs(e.at.x - m[12]) + Math.abs(e.at.y - m[13]) + Math.abs(e.at.z - m[14]) > 3) this.cut = true; e.at.set(m[12], m[13], m[14]); e.look.set(-m[8], -m[9], -m[10]); e.open = Math.tan(c.fov * Math.PI / 360); e.aspect = c.aspect; let k = 0; const f = rig.inShot ? undefined : this.of(rig, i)
       for (const h of f ?? NONE) { if (!h?.alive || k > 3) continue; const s = e.heroes[k++] ??= { p: new Vector3(), depth: 0 }; s.p.copy(h.drawnAt).y += Math.min(1.1, ((h as any).height ?? 1.4) * 0.6); s.depth = _v.copy(s.p).sub(e.at).dot(e.look); if (s.depth < 0.3) k-- }
       e.behind = !rig.inShot && (rig.mode === 'third' || rig.mode === 'chase')

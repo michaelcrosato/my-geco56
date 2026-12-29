@@ -35,7 +35,9 @@ const BASE = /* css */`
 .ui-screen,.ui-talk{z-index:2}.ui-screen.ui-part{z-index:0}.ui-reportscreen.ui-part{z-index:1}.ui-hud.ui-all{z-index:1}
 .ui-cut{position:absolute;inset:0}.ui-cut>i{position:absolute;background:rgb(var(--g-shade))}
 .ui-cut .ui-v{left:50%;top:0;bottom:0;width:4u;margin-left:-2u}.ui-cut .ui-h{top:50%;left:0;right:0;height:4u;margin-top:-2u}
-.ui-cut .ui-rest{position:absolute;left:50%;top:50%;right:0;bottom:0;display:grid;place-items:center;background:var(--g-stage)}
+.ui-cut .ui-rest{position:absolute;left:50%;top:50%;right:0;bottom:0;display:grid;place-items:center;background:var(--g-stage)}.ui-cut .ui-clear{background:none}
+.ui-fourth{display:grid;gap:10u;min-width:62%}.ui-fourth p{display:flex;align-items:center;gap:12u;margin:0;font-size:22t}.ui-fourth i{width:14u;height:14u;border-radius:50%;background:var(--c)}.ui-fourth b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ui-fourth span{font-variant-numeric:tabular-nums;font-weight:700}
+.ui-fourthmap{position:absolute;inset:0;width:100%;height:100%}
 
 /* ---- screens ---- */
 .ui-screen{position:absolute;inset:0;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16u;padding:var(--g-top) var(--g-right) var(--g-bottom) var(--g-left)}
