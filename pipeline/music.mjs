@@ -48,7 +48,7 @@ export async function music(cat, { only, engine, encode, effect, lufs, OUT, TUNE
       if (bpm) { const beats = Math.round(long * bpm / 60), exact = beats * 60 / long; if (Math.abs(exact / bpm - 1) < 0.006) bpm = exact; off = drift(onsets(x.map((c) => c.subarray(a, b))), bpm, 0) }
       // a long beginning is left out, and the file starts on the bar the loop starts on
       const from = a / SR > 16 && b / SR > 100 ? a - Math.round(0.03 * SR) : 0, ring = loose ? Math.round(1.8 * SR) : 0, tail = Math.max(ring, Math.round(SEAM * SR)), pre = Math.min(a, Math.round((/1-2 s/.test(notes) ? 0.9 : loose ? 0.25 : 0.035) * SR)), y = x.map(() => new Float32Array(b - from + tail + Math.round(KEEP * SR)))
-      const echo = ring ? dsp.reverberate(x.map((c) => { const z = c.slice(b - Math.round(0.9 * SR), b); for (let i = 0; i < z.length; i++) z[i] *= Math.min(1, i / (0.4 * SR)) * Math.min(1, (z.length - i) / 200); return z }), SR, 1.9, 1.3, 1, 0.45, 0) : null, skip = Math.round(0.9 * SR)
+      const echo = ring ? dsp.run(dsp.reverberate(x.map((c) => { const z = c.slice(b - Math.round(0.9 * SR), b); for (let i = 0; i < z.length; i++) z[i] *= Math.min(1, i / (0.4 * SR)) * Math.min(1, (z.length - i) / 200); return z }), SR, 1.9, 1.3, 1, 0.45, 0)) : null, skip = Math.round(0.9 * SR)
       let loud = 1; if (echo) { const rms = (c, i, k) => { let s = 1e-9; for (let j = i; j < i + k; j++) s += (c[j] ?? 0) ** 2; return Math.sqrt(s / k) }, k = Math.round(0.25 * SR); loud = 0.36 * (rms(x[0], b - k * 2, k * 2) + rms(x[1], b - k * 2, k * 2)) / (rms(echo[0], skip, k) + rms(echo[1], skip, k)) }
       y.forEach((o, c) => {
         o.set(x[c].subarray(from, b)); const end = b - from, again = x[c].subarray(a, a + o.length - end); o.set(again, end)
