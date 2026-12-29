@@ -70,7 +70,7 @@ const unseen = new MeshBasicMaterial(); unseen.name = 'shadow'
 export function shadowBody(box: Object3D, key: string): SkinnedMesh | null {
   const all: SkinnedMesh[] = []; box.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) all.push(o as SkinnedMesh) })
   if (!all.length || all.some((m) => m.skeleton !== all[0].skeleton || m.morphTargetInfluences?.length)) return null
-  const id = key + '|shadow'; let geo = cache.get(id)
+  const id = key + '|shadow'; let geo = all.length === 1 && all[0].geometry.userData.whole ? all[0].geometry : cache.get(id) /* one that is a whole body already casts its own shadow, also when it is filled in later */
   if (!geo) {
     let n = 0, k = 0; for (const m of all) { n += m.geometry.attributes.position.count; k += m.geometry.index?.count ?? m.geometry.attributes.position.count }
     const pos = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), index = new Uint32Array(k); let v = 0, i = 0

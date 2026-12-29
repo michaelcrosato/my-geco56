@@ -337,6 +337,15 @@ function smoothNormals(r: Raw) {
   }
   return { pos: pos.subarray(0, made * 3), nor: nor.subarray(0, made * 3), idx: idx.subarray(0, used), fit, shade }
 }
+/** One piece of a model by itself, with everything its corners need: for bodies that wear it (char/flesh). */
+export interface Solid { pos: Float32Array; nor: Float32Array; idx: Uint32Array; col: Float32Array; rough: number; metal: number; glow: number; /** What it is made of: see SURFACES. */ skin: number }
+/** The pieces of a maker, shaded smoothly and painted. */
+export function solids(m: Maker): Solid[] {
+  measure(m); const out = m.raws.map((r): Solid => {
+    const { pos, nor, idx } = smoothNormals(r), col = new Float32Array(pos.length), t = r.top ?? r.color; let lo = Infinity, hi = -Infinity; for (let i = 1; i < pos.length; i += 3) { lo = Math.min(lo, pos[i]); hi = Math.max(hi, pos[i]) }
+    for (let i = 0; i < pos.length; i += 3) { const up = (pos[i + 1] - lo) / (hi - lo || 1); for (let j = 0; j < 3; j++) col[i + j] = r.color[j] + (t[j] - r.color[j]) * up } return { pos: pos.slice(), nor: nor.slice(), idx: idx.slice(), col, rough: r.rough, metal: r.metal, glow: r.glow, skin: r.skin }
+  }); for (const x of [floats, wide, whole, counts]) x.empty(); return out
+}
 /** Do two corners lie at the same place on their face? */
 const alike = (a: Float32Array, i: number, b: Float32Array, j: number) => { for (let q = 0; q < 4; q++) if (Math.abs(a[i * 4 + q] - b[j * 4 + q]) > 0.002) return false; return true }
 

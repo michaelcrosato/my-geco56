@@ -1,7 +1,9 @@
 // Living faces: blinking, looking about, talking and feelings on the universal
-// rig, and the two painted eyes on those toys that have them.
+// rig, and the two painted eyes on those toys that have them. Bodies of a game's
+// own (g.body) have a face of their own: flesh/mien.ts.
 import { Bone, Box3, type BufferGeometry, Matrix4, Object3D, Quaternion, Skeleton, Vector3, type AnimationClip, type BufferAttribute, type SkinnedMesh } from 'three'
 import type { Game } from '../game'
+import { Mien } from './flesh/mien'
 import { reskin } from './merge'
 const BONES = ['eye_l', 'eye_r', 'lids', 'jaw', 'brow_l', 'brow_r', 'mouth_l', 'mouth_r'], q = new Quaternion()
 const JAW = 3, wide = new Quaternion(), /** From which face a yawn takes the mouth and the lids. */ YAWNS = [[JAW, 'shout'], [2, 'asleep']] as const
@@ -9,28 +11,29 @@ interface Look { name: string; dur: number; loop: boolean; at: (((t: number) => 
 const looks = new Map<AnimationClip, Look>()
 /** Plays expressions: hero.feel('smile'). Goes back to the calm face, or the one set as usual. */
 export class Face {
-  private dots?: ToyEyes
+  private dots?: ToyEyes; private mien?: Mien; /** Seconds that a body of one's own still talks. */ private talks = 0
   private bones: (Object3D | undefined)[]; private rest: Quaternion[]; private now?: Look; private t = 0; private fade = 1; private from: Quaternion[]; private until = 0
   /** Expression when nothing else happens. */ usual = 'calm'
   /** Radians that its eyes are turned to his left and down, on top of what the face shows. */ readonly eyes = { left: 0, down: 0 }
   /** How far he yawns, 0..1: over what the face shows his mouth opens and his eyes close. */ yawn = 0
-  private gape = 0
-  /** What it shows until it is told otherwise: the mood he is in. */ get lasting() { return this.until ? this.usual : this.dots?.asleep ? 'asleep' : this.now?.name ?? this.usual }
+  private gape = 0; private first = true
+  /** What it shows until it is told otherwise: the mood he is in. */ get lasting() { return this.until ? this.usual : this.dots?.asleep ? 'asleep' : this.mien?.name ?? this.now?.name ?? this.usual }
   /** How open the mouth is while it talks, 0..1, if a voice says so. */ level?: () => number
-  constructor(readonly g: Game, root: Object3D, readonly family: string, id = 0) { this.bones = BONES.map((n) => root.getObjectByName(n)); this.rest = this.bones.map((b) => b?.quaternion.clone() ?? new Quaternion()); this.from = this.rest.map((r) => r.clone()); this.t = id * 1.37 % 5
+  constructor(readonly g: Game, root: Object3D, readonly family: string, id = 0) { this.bones = BONES.map((n) => root.getObjectByName(n)); this.rest = this.bones.map((b) => b?.quaternion.clone() ?? new Quaternion()); this.from = this.rest.map((r) => r.clone()); this.t = id * 1.37 % 5; if (family === 'universal') this.mien = Mien.of(root, id)
     if (!this.bones[0] && family === 'toy') {
       const eyes = new ToyEyes(id)
       if (eyes.fit(root)) this.dots = eyes
     }
   }
   /** @internal Attach the same lids to a change of clothing. */ redress(root: Object3D) { this.dots?.fit(root) }
-  get alive() { return !!this.bones[0] || !!this.dots }
+  get alive() { return !!this.bones[0] || !!this.dots || !!this.mien }
   private look(name: string): Look | undefined {
     const c = this.g.assets.clip(`${this.family}/face_${name}`); if (!c) return; let l = looks.get(c)
     if (!l) looks.set(c, l = { name, dur: c.duration || 0.01, loop: !!this.g.assets.meta('clip', `${this.family}/face_${name}`)?.loop, at: BONES.map((b) => { const tr = c.tracks.find((x) => x.name === b + '.quaternion'), i = (tr as any)?.createInterpolant(); return i ? (t: number) => i.evaluate(t) : null }) }); return l
   }
   /** Shows a feeling for some seconds (0: until told otherwise). Unknown names are ignored. */
   show(name: string, seconds = 1.2) {
+    if (this.mien) { if (name === 'talk') this.talks = seconds || Infinity; else if (this.mien.has(name)) { this.mien.show(name); this.until = seconds; this.first = false } return }
     if (this.dots) {
       if (name !== 'asleep' && !this.dots.asleep && name !== this.usual) return
       this.dots.asleep = name === 'asleep'
@@ -39,6 +42,7 @@ export class Face {
     }
     const l = this.look(name); if (!l || (this.now === l && l.loop)) { if (l) this.until = seconds ? this.until + 0 : 0; return } this.bones.forEach((b, i) => { if (b) this.from[i].copy(b.quaternion) }); this.now = l; this.t = l.loop ? this.t : 0; this.fade = 0; this.until = seconds }
   update(dt: number) {
+    if (this.mien) { if (this.until > 0 && (this.until -= dt) <= 0) { this.until = 0; this.mien.show(this.usual) } else if (this.first) { this.first = false; this.mien.show(this.usual) } if (this.talks > 0 && (this.talks -= dt) <= 0) this.level = undefined; this.mien.update(dt, this.eyes, this.yawn, this.talks > 0, this.level); return }
     if (this.dots) {
       if (this.until > 0 && (this.until -= dt) <= 0) this.show(this.usual, 0)
       this.dots.update(dt, this.yawn)
