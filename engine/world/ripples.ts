@@ -37,6 +37,7 @@ export class Ripples {
   private views: View[] = []; private laid?: Sheet
   /** What the shaders of water read: height, slopes along x and z, foam, which is below 0 within a hull. For each eye a layer for the wide square, and behind it one for what lies close by, ripples and all. */ readonly map = { value: null as Sheet | null, as: 'layers' as const }
   /** For each layer the middle of its square, one over its metres, and 1 where there is anything in it. The ninth is that of the trails behind ships: it says there which layer that is, plus one. */ readonly boxes = { value: Array.from({ length: 9 }, () => new Vector4()) }; private readonly sails: Sails
+  /** Who of those who play lies in the water, one after the other: his middle, and how wide he is, 0 after the last. He stays in sight: foam and murk before him thin out (water.ts: sight). */ readonly heads = { value: Array.from({ length: 4 }, () => new Vector4()) }; private readonly lies = new WeakMap<Entity, number>()
   constructor(readonly g: Game, readonly wakes: Wakes) { this.sails = new Sails(g, wakes); this.fit(1); const [v] = this.views; void g.render.pipeline.ahead(g.render.quality.name === 'low' ? [v.paint, this.sails.paint] : [v.paint, v.stirs, this.sails.paint], face(this.laid!)) /* its shaders are there before anybody falls in */ }
   /** So many eyes, as fine as the quality wants. */
   private fit(eyes: number) {
@@ -72,9 +73,15 @@ export class Ripples {
     f.idle = n ? 0 : f.idle + f.due; if (f.idle > 4) { f.fresh = true; f.due = 0; return true }
     const u = v.stirs.uniforms; for (let k = 0; f.due >= 1 / 60; k++) { f.due -= 1 / 60; u.uShift.value.set(k || f.fresh ? 0 : (x - f.x) / NEAR, k || f.fresh ? 0 : (z - f.z) / NEAR); f.x = x; f.z = z; u.uMid.value.set(x, z, NEAR, f.fresh ? 0 : 1); f.fresh = false; u.tWas.value = f.at[f.n]; pipeline.paint(v.stirs, f.at[f.n ^= 1]) } return true
   }
+  private heed(dt: number) {
+    const { g } = this, { value: heads } = this.heads; let n = 0; for (const { entity } of g.players) {
+      const e = entity as Entity & { half?: { x: number; y: number; z: number }; height?: number; swimming?: boolean } | undefined; if (!e || n > 3) continue; const p = e.drawnAt, tall = e.half ? e.half.y * 2 : e.height ?? 1.7, y = p.y + (e.half || e.swimming ? 0 : tall * 0.45)
+      const within = e.alive && !e.parent && e.visible && g.water.height(p.x, p.z) > y + tall * (e.half ? 0.3 : -0.3), k = clamp((this.lies.get(e) ?? 0) + (within ? 4 : -4) * dt); this.lies.set(e, k); if (k > 0) heads[n++].set(p.x, y, p.z, k * (e.half ? Math.max(e.half.x, e.half.y, e.half.z) : tall * 0.62))
+    } for (; n < 4; n++) heads[n].w = 0
+  }
   /** Lays out the waves before every eye. */
   frame(cams: PerspectiveCamera[], level: number, alpha: number, dt: number) {
-    const { waves } = this.wakes, share = this.wakes.share(alpha), { value: boxes } = this.boxes, n = Math.max(1, cams.length); this.sails.frame(cams.map((c) => c.position), dt, () => { this.fit(n); return this.laid! }, n * 2, boxes[8]); for (let i = 0; i < 8; i++) boxes[i].w = 0; const { fresh } = this.wakes; let k = 0, seen = false; for (const h of fresh) if (h.n++ < 9) fresh[k++] = h /* the water stirs a few steps after the stone went in */; fresh.length = k; if (!waves.tiles.length) return; this.fit(n)
+    this.heed(dt); const { waves } = this.wakes, share = this.wakes.share(alpha), { value: boxes } = this.boxes, n = Math.max(1, cams.length); this.sails.frame(cams.map((c) => c.position), dt, () => { this.fit(n); return this.laid! }, n * 2, boxes[8]); for (let i = 0; i < 8; i++) boxes[i].w = 0; const { fresh } = this.wakes; let k = 0, seen = false; for (const h of fresh) if (h.n++ < 9) fresh[k++] = h /* the water stirs a few steps after the stone went in */; fresh.length = k; if (!waves.tiles.length) return; this.fit(n)
     cams.forEach((c, i) => {
       if (i > 3) return; const e = c.matrixWorld.elements, dx = -e[8], dy = -e[9], dz = -e[10], flat = Math.hypot(dx, dz) || 1, far = Math.min(SPAN * 0.3, dy < -0.05 ? Math.max(0, (c.position.y - level) / -dy * flat) : 1e9), x = c.position.x + dx / flat * far, z = c.position.z + dz / flat * far
       const v = this.views[i], x0 = Math.round(x / TILE) - TILES / 2, z0 = Math.round(z / TILE) - TILES / 2; this.fill(v, x0, z0); if (!v.full) return
