@@ -93,12 +93,13 @@ export class Twins {
   }
 
   // ---- from one time to the other ----
-  private pick(r: LevelRoom, to?: string): LevelRoom | undefined { const all = this.all(r); if (all.length < 2) return; if (to === undefined) return all[(all.indexOf(r) + 1) % all.length]; const q = this.letters.get(to); if (!q) fail(`level.cross: there is no room "${to}".`, `Give the letter of a room: ${[...this.letters.keys()].join(', ')}.`); return all.find((o) => o === q) ?? all.find((o) => o !== r && this.near(o, q)) }
+  private pick(r: LevelRoom, to?: string): LevelRoom | undefined { const all = this.all(r); if (all.length < 2) return; if (to === undefined) return all[(all.indexOf(r) + 1) % all.length]; const q = this.letters.get(to); if (!q) fail(`level.cross: there is no room "${to}".`, `Give the letter of a room: ${[...this.letters.keys()].join(', ')}.`); return all.find((o) => o === q) ?? all.find((o) => o !== r && this.together(o, q)) }
   /** Do two rooms belong to the same time: are they as far away from their firsts? */
-  private near(a: LevelRoom, b: LevelRoom) { const z = [0, 0, 0], p = this.by.get(a)?.by ?? z, q = this.by.get(b)?.by ?? z; return p.every((v, i) => v === q[i]) }
+  together(a: LevelRoom, b: LevelRoom) { const z = [0, 0, 0], p = this.by.get(a)?.by ?? z, q = this.by.get(b)?.by ?? z; return p.every((v, i) => v === q[i]) }
   private shift(r: LevelRoom) { return this.by.get(r)?.d ?? _zero }
+  /** Where a place of one room lies in another that is the same. */ onto(p: Vector3, from: LevelRoom, to: LevelRoom) { return p.clone().sub(this.shift(from)).add(this.shift(to)) }
   /** The same place at another time, and the room it lies in. */
-  place(p: Place, to?: string): { at: Vector3; room: LevelRoom } | undefined { const at = toVec(p, new Vector3()).clone(), r = this.l.roomAt(at) ?? this.l.under(at)?.room, q = r && this.pick(r, to); return q && q !== r ? { at: at.sub(this.shift(r)).add(this.shift(q)), room: q } : undefined }
+  place(p: Place, to?: string): { at: Vector3; room: LevelRoom } | undefined { const at = toVec(p, new Vector3()).clone(), r = this.l.roomAt(at) ?? this.l.under(at)?.room, q = r && this.pick(r, to); return q && q !== r ? { at: this.onto(at, r, q), room: q } : undefined }
   cross(who: Entity | Entity[], o: LevelCrossOptions): LevelRoom | undefined {
     check(o, 'LevelCrossOptions', 'level.cross'); const { g } = this.l, list = [who].flat(), look = o.look ?? 'flash'; let into: LevelRoom | undefined, seen = false
     for (const e of list as any[]) {

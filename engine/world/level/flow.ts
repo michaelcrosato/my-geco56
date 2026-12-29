@@ -28,14 +28,14 @@ export class Flows {
     for (const { cell: K, u, v, tee } of corners) if (!tee) {
       const S = l.stills.sheetOf(water, 1, K.room!.id, false, false), x0 = K.pos.x + (u[0] + v[0]) * half, z0 = K.pos.z + (u[1] + v[1]) * half, n = 6, base = this.far.get(K)!, toU = this.far.get(s.at(K.col + u[0], K.row + u[1])!)! > base ? 1 : -1, id = S.pos.length / 3
       for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const a = i / n * 2 * half, b = j / n * 2 * half, turn = Math.atan2(b, a) / (Math.PI / 2) /* 0 at the side of u */, r = Math.hypot(a, b); S.vert(x0 - v[0] * a - u[0] * b, y, z0 - v[1] * a - u[1] * b, 0, 1, 0, -(base + toU * half * (1 - 2 * (a + b ? turn : 0.5))), r) }
-      const flip = u[0] * v[1] - u[1] * v[0] > 0; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = id + j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; if (flip) S.idx.push(a, c, b, b, c, d); else S.idx.push(a, b, c, b, d, c) }
+      const up = u[0] * v[1] - u[1] * v[0] > 0; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = id + j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; if (up) S.idx.push(a, b, c, b, d, c); else S.idx.push(a, c, b, b, c, d) }
     }
   }
-  /** Whoever stands in it is pushed a little towards the outlet. */
+  /** Whoever stands in it is pushed a little towards the outlet, and what floats goes there. */
   tick() {
     const { l } = this, deep = l.skin.pool.level + 0.08; for (const e of l.g.entities as (Entity & { mover?: { grounded: boolean; blown: { x: number; z: number } } })[]) {
-      if (!e.mover?.grounded || e.parent) continue; const c = l.under(e.pos), d = c && this.far.get(c); if (d === undefined || e.pos.y > l.origin.y + c!.floor * l.shell.rise - deep) continue
-      for (const [x, z] of DIRS) { const q = l.read.storeys[c!.floor].at(c!.col + x, c!.row + z); if (q && (this.far.get(q) ?? 1e9) < d) { e.mover.blown.x += x * DRAG; e.mover.blown.z += z * DRAG; break } }
+      const swims = e.body?.kind === 'dynamic'; if (!swims && !e.mover?.grounded || e.parent) continue; const c = l.under(e.pos), d = c && this.far.get(c); if (d === undefined || e.pos.y > l.origin.y + c!.floor * l.shell.rise - deep) continue
+      for (const [x, z] of DIRS) { const q = l.read.storeys[c!.floor].at(c!.col + x, c!.row + z); if (q && (this.far.get(q) ?? 1e9) < d) { if (swims) { e.vel.x += (x * DRAG * 2 - e.vel.x) * 0.3; e.vel.z += (z * DRAG * 2 - e.vel.z) * 0.3 } else { e.mover!.blown.x += x * DRAG; e.mover!.blown.z += z * DRAG } break } }
     }
   }
   frame() { for (const m of this.songs) m.frame() }
