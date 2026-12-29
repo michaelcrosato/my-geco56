@@ -67,8 +67,8 @@ export class Aloft {
     let t = 0, y = 0, n: { x: number; y: number; z: number } | undefined
     if (glides) { if (v.y < -0.3 && !g.physics.dirty) { const h = g.physics.ray(at, v, { max: AHEAD * Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z), ignore: c }); if (h && h.normal.y > 0.5) { t = (at.y - h.point.y) / -v.y; y = h.point.y; n = h.normal } } }
     else if (L && (this.long ||= this.from - L.y > LOW)) { t = L.t; y = L.y }
-    if (!t) { this.mark?.remove(0.2); this.mark = undefined; return }
-    const x = at.x + v.x * t, z = at.z + v.z * t, wide = c.radius * (1.7 + 2.2 * Math.min(1, t)); let d = this.mark; if (!d) { d = this.mark = g.decal('halo', [x, y, z], { seconds: 0, normal: [0, 1, 0], color: '#ffffff', glow: 0.5, rot: 0, size: wide, opacity: 0 }); d.pos.set(x, y, z) }
+    const x = at.x + v.x * t, z = at.z + v.z * t; if (!t || (g.water?.height(x, z) ?? -Infinity) > y + 0.3 /* he comes down in the water, not on what lies under it: that throws up rings of its own */) { this.mark?.remove(0.2); this.mark = undefined; return }
+    const wide = c.radius * (1.7 + 2.2 * Math.min(1, t)); let d = this.mark; if (!d) { d = this.mark = g.decal('halo', [x, y, z], { seconds: 0, normal: [0, 1, 0], color: '#ffffff', glow: 0.5, rot: 0, size: wide, opacity: 0 }); d.pos.set(x, y, z) }
     // Steering moves it along; what the ground does under it, it does at once.
     const e = 1 - Math.exp(-18 * dt); d.pos.set(d.pos.x + (x - d.pos.x) * e, y, d.pos.z + (z - d.pos.z) * e); if (n) d.normal.set(n.x, n.y, n.z); d.w = d.l = damp(d.w, wide, 14, dt); d.opacity = damp(d.opacity, 0.35 + 0.45 * clamp(1 - t / 0.9), 7, dt)
   }

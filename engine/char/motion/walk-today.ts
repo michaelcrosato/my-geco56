@@ -150,10 +150,10 @@ export class WalkToday implements Rules {
       // Back on its feet where it gets shallow: the body stands at once, the picture follows.
       if (was && c.alive && depth > 0 && this.dive <= 0) { const rise = p.y - (top - depth); if (rise > 0 && rise < h) { p.y -= rise; m.lift += rise; c.vel.y = 0 } } return false
     }
-    if (!was) { c.crouching = c.blocking = false; if (c.vel.y < -6) c.g.fx?.('splash', [p.x, top, p.z], { scale: clamp(-c.vel.y / 14, 0.5, 1.6) }) }
+    if (!was) { c.crouching = c.blocking = false; if (c.vel.y < -6) c.g.fx?.('plunge', [p.x, top, p.z], { scale: clamp(-c.vel.y / 10, 0.6, 1.4) }) }
     // In the water the origin of the moves is the surface.
     c.vel.y += ((top - 0.06 - p.y) * 34 - c.vel.y * 9) * dt; m.free = Math.max(m.free, 0.04); this.rising = false
-    if (c.player && c.steers && c.g.inputs.index.has('jump') && c.player.input.pressed('jump', 0.1)) { this.dive = 0.45; c.swimming = false; m.grounded = false; c.jumpUp(c.jumpHeight * 0.95); c.g.fx?.('splash', [p.x, top, p.z], { scale: 0.6 }); return false }
+    if (c.player && c.steers && c.g.inputs.index.has('jump') && c.player.input.pressed('jump', 0.1)) { this.dive = 0.45; c.swimming = false; m.grounded = false; c.jumpUp(c.jumpHeight * 0.95); c.g.fx?.('plunge', [p.x, top, p.z], { scale: 0.6 }); return false }
     return true
   }
   private steps(dt: number) {

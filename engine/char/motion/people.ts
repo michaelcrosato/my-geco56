@@ -49,7 +49,7 @@ export function carried(b: Body): boolean {
     // Back on its feet where it gets shallow: the body stands at once, the picture follows.
     if (was && c.alive && depth > 0 && b.dry <= 0) { const rise = p.y - (top - depth); if (rise > 0 && rise < c.height) { p.y -= rise; b.m.lift += rise; c.vel.y = 0 } } return false
   }
-  if (!was) { c.crouching = c.blocking = false; if (c.vel.y < -6) g.fx?.('splash', [p.x, top, p.z], { scale: clamp(-c.vel.y / 14, 0.5, 1.6) }) } return true
+  if (!was) { c.crouching = c.blocking = false; if (c.vel.y < -6) g.fx?.('plunge', [p.x, top, p.z], { scale: clamp(-c.vel.y / 10, 0.6, 1.4) }) } return true
 }
 /** One step in deep water by today's numbers: he rises to the surface and stays there. False when he stands, falls or has leapt out. */
 function afloat(b: Body): boolean {
@@ -60,7 +60,7 @@ function afloat(b: Body): boolean {
   return true
 }
 /** Out of the water: the body stands no more in it, and a jump carries him. */
-export function leapOut(b: Body) { const e = b.e, p = e.pos; b.dry = 0.45; e.swimming = false; b.m.grounded = false; b.leap(0.95); e.g.fx?.('splash', [p.x, seaOf(b)?.height(p.x, p.z) ?? p.y, p.z], { scale: 0.6 }) }
+export function leapOut(b: Body) { const e = b.e, p = e.pos; b.dry = 0.45; e.swimming = false; b.m.grounded = false; b.leap(0.95); e.g.fx?.('plunge', [p.x, seaOf(b)?.height(p.x, p.z) ?? p.y, p.z], { scale: 0.6 }) }
 
 function landed(b: Body, hard: number) {
   const c = b.e as Character, v = c.vel, g = c.g; b.jumps = c.jumps - 1; b.down = g.clock.tick; b.hard = Math.max(0, (hard * hard / 58 - 0.17) / 3.4); c.cues.jolt('land', b.hard, v.x, hard, v.z); c.emit('land', hard)
@@ -78,7 +78,7 @@ function trod(b: Body) {
 /** An arm goes through the water. */
 const STROKE: RecipeOptions = { wave: 'noise', seconds: 0.3, attack: 0.07, filter: 'band', cutoff: 700, cutoffTo: 1500, q: 0.8, fade: 2, volume: 0.6 }
 export const PEOPLE: Ways = {
-  crisp, bound: (b) => b.slip > 0 || !!b.e.burst || !!b.e.swimming || wet(b), afloat: (b) => !!b.e.swimming, swim: [0.52, 0.75], dives: true, douses: (b) => wet(b) && carried(b), streams: (b) => streams(b, 0.8 * smooth(0.2, 0.6, b.sunk / b.h)), landed, trod, jolt: (b, kind, power, x, y, z) => (b.e as Character).cues.jolt(kind, power, x, y, z),
+  crisp, bound: (b) => b.slip > 0 || !!b.e.burst || !!b.e.swimming || wet(b), afloat: (b) => !!b.e.swimming, swim: [0.52, 0.75], dives: true, douses: (b) => wet(b) && carried(b), streams: (b) => streams(b, 0.5 * smooth(0.25, 0.7, b.sunk / b.h)) /* on his feet he stands up to it, and gives way step by step */, landed, trod, jolt: (b, kind, power, x, y, z) => (b.e as Character).cues.jolt(kind, power, x, y, z),
   bumps: (b, speed) => { if (!b.flows) return; const { e } = b; b.jolt('bump', clamp(speed / 7, 0.4, 1)); e.g.sfx?.('punch', { at: e, volume: 0.35 * clamp(speed / 7), pitch: 1.5 }) },
   roll: (b) => { const c = b.e as Character; c.dash({ move: 'roll', seconds: 0.55, speed: Math.max(7.5, c.speed * 1.45), safe: 0.4, drag: 1.1 }) },
   rolls: (b) => { sound(b, 'tumble', 0.45); (b.e as Character).g.fx?.('step', b.pos, { amount: 1.4 }) },
