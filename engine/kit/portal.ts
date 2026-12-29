@@ -1,6 +1,6 @@
 // Portals: two openings, and whoever goes into one comes out of the other. The rules stand in physics/gates.ts, the pictures in render/panes.ts. Here is what a game calls, and all that makes one believe it: whoever stands in
 // an opening is seen on both sides, lamps shine through, sounds come through, walkers and the computer's own players know the way, and the camera of whoever goes through does not jump.
-import { BoxGeometry, BufferGeometry, Group, Material, Matrix4, Mesh, type Object3D, Quaternion, SkinnedMesh, TorusGeometry, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, Color, Group, Material, Matrix4, Mesh, type Object3D, Quaternion, SkinnedMesh, TorusGeometry, Vector3 } from 'three'
 import { Twins } from '../char/creature-draw'
 import { Entity } from '../core/entity'
 import { check, fail, guard } from '../core/errors'
@@ -49,7 +49,7 @@ declare module '../game' {
     portal(a?: PortalPlace | Place | null, b?: PortalPlace | Place | null, o?: PortalOptions): [Portal, Portal]
   }
 }
-const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _n = new Matrix4(), UP = new Vector3(0, 1, 0)
+const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _n = new Matrix4(), UP = new Vector3(0, 1, 0), _day = new Color()
 
 /** One end of a portal. Made by g.portal(). */
 export class Portal extends Shows {
@@ -157,6 +157,12 @@ class Straddle {
     if (s.seen && s.p.distanceToSquared(p) > 0.6) for (const o of all) if (o.gate.place(_b.copy(s.p)).distanceToSquared(p) < 0.6) { g.render.pipeline.carried(c, this.through(o)); break } s.p.copy(p); s.seen = true
     if (bent || near < c.near - 1e-6) rig.bend(p, q, Math.min(near, c.near))
   }
+  private readonly days = new WeakMap<Gate, number>()
+  /** The daylight before one end, 0 to 1, where that stands in the open and the other one in a room: it falls in as through a window. Looked at now and then. */
+  private day(from: Gate, to: Gate): number {
+    let v = this.days.get(from); if (v !== undefined && this.turn % 20) return v; const rooms = ((this.g as any)._levels?.() ?? []) as { inside(p: Vector3): boolean }[], at = (x: Gate) => x.at.clone().addScaledVector(x.front, 0.8), a = at(from), b = at(to)
+    v = rooms.some((l) => l.inside(b)) && !rooms.some((l) => l.inside(a)) ? this.g.lit(a) : 0; this.days.set(from, v); return v
+  }
   /** Lamps near one end shine out of the other: each has an image behind it, whose light comes only through the opening. Of a torch it is the spot that its beam makes there. */
   shine() {
     const { g, all, beams } = this, seen = new Set<string>(); let n = 0; const most = { low: 0, medium: 4, high: 8, ultra: 8 }[g.render.quality.name as 'low'] ?? 4
@@ -165,6 +171,7 @@ class Straddle {
       for (const l of g.render.lamps) if (l.enabled && !l.hole && !l.pane) if (l.cone <= 0) add(l, l.on ? l._w : l.pos, l.color, l.power, l.range); else {
         const d = from.before(l._w), into = -l._d.dot(from.front); if (d < 0.05 || into < 0.1) continue; const t = d / into, at = _a.copy(l._w).addScaledVector(l._d, t), wide = Math.min(t * Math.tan(Math.min(1.2, l.cone / 2)), from.half[0], from.half[1]), a = from.across(at), b = from.above(at), u = clamp(a, wide - from.half[0], from.half[0] - wide), v = clamp(b, wide - from.half[1], from.half[1] - wide); if (Math.hypot(a - u, b - v) < wide) add(l, l._w, l.color, l.power * 4.3, l.range, [u, v, wide])
       }
+      const day = this.day(from, x); if (day > 0.05) near.push({ of: p, at: from.at.clone().addScaledVector(from.front, 1.6).addScaledVector(from.up, 0.8), color: _day.copy(g.render.sun.color).lerp(g.render.hemi.color, 0.5), power: day * 2, range: 10 })
       for (const L of ((g as any)._levels?.() ?? []) as { lamps: { on: boolean; power: number; pos: Vector3; range: number; color: Shining['color']; live?: number }[] }[]) for (const l of L.lamps) if (l.on && l.pos.distanceToSquared(from.at) < 81) add(l, l.pos, l.color, l.power * (l.live ?? 1), l.range)
       const worth = (s: Shining) => (s.spot ? 9 : 1) * s.power / (1 + s.at.distanceToSquared(from.at)); near.sort((a, b) => worth(b) - worth(a))
       for (const { of, at, color, power, range, spot } of near.slice(0, 3)) {

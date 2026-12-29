@@ -32,7 +32,7 @@ export const MAY = {
   'char/anim.ts new': 'measures the skeleton at rest', 'char/creature-draw.ts ahead': 'makes shaders ready ahead', 'char/hero.ts *': 'measures the model before anything moves', 'char/lively.ts new': 'measures the model before anything moves', 'char/skills.ts new': 'an option of the game, no camera', 'physics/physics.ts shapesOf': 'the shape of a model, measured from its own middle',
   // fights and fear
   'kit/combat.ts sceneStart': 'how red the picture gets', 'kit/combat.ts respawn': 'turns the own camera', 'kit/deeds.ts deedsStart': 'a count and a cross on the display, and a shake', 'kit/deeds.ts wounded': 'where a wound is painted', 'kit/falls.ts tick': 'whose camera cuts', 'kit/point.ts restore': 'turns the own camera',
-  'kit/views.ts flatFront': 'measures a thing as it was made', 'kit/portal.ts postTick': 'takes the own camera through with whom it follows',
+  'kit/views.ts pieces': 'measures a thing as it was made', 'kit/views.ts cut': 'the same', 'kit/portal.ts postTick': 'takes the own camera through with whom it follows',
   'kit/hide.ts run': 'turns the own camera, and remembers where it was for the picture', 'kit/hide.ts hide': 'holds the own camera to the slats', 'kit/hide.ts boxOf': 'measured from its own middle', 'kit/hook/aim.ts boxOf': 'one like it, as it was made', 'kit/story.ts shatter': 'after _true()', 'kit/code.ts judge': 'starts an animation of the page again', 'kit/papers.ts *': 'the sheet on the screen',
   // games
   'kit/challenge/screen.ts *': 'how long somebody has been reading, for whoever plays alone; in a session steps are counted', 'kit/challenge.ts pass': 'lets the page draw a breath; never in a session', 'kit/challenge.ts put': 'turns the own camera',

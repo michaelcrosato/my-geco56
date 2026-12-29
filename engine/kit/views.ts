@@ -138,7 +138,8 @@ export class Stand {
   readonly at = new Vector3(); readonly right = new Vector3(1, 0, 0); readonly up = new Vector3(0, 1, 0); /** The way it looks. */ readonly front = new Vector3(0, 0, 1); /** Half its width and height. */ readonly half: [number, number]
   /** The same as its carrier has it, in metres. */ private readonly own: [at: Vector3, right: Vector3, up: Vector3, front: Vector3]
   constructor(p: Pane, readonly by?: Entity) {
-    p.settle(); this.half = [p.wide / 2, p.tall / 2]; const at = p.at.clone(), axes = [0, 1, 2].map((i) => new Vector3().setFromMatrixColumn(p.frame, i)); if (by) { const q = by._ob.getWorldQuaternion(new Quaternion()).invert(); at.sub(by._ob.getWorldPosition(_a)); for (const v of [at, ...axes]) v.applyQuaternion(q) } this.own = [at, axes[0], axes[1], axes[2]]; this.now()
+    const M = p.within(by?._ob); if (by) M.premultiply(_m.makeScale(by.scale.x, by.scale.y, by.scale.z)); const at = new Vector3().setFromMatrixPosition(M), [x, y] = [0, 1].map((i) => new Vector3().setFromMatrixColumn(M, i)), z = new Vector3().crossVectors(x, y).normalize()
+    this.half = [p.size.x * x.length() / 2, p.size.y * y.length() / 2]; x.normalize(); y.crossVectors(z, x); this.own = [at, x, y, z]; this.now()
   }
   /** Where it is in this step. */
   now(): this { const { own: [p, x, y, z], by, at, right, up, front } = this; if (by) at.copy(by.local(p.x, p.y, p.z)); else at.copy(p); right.copy(x); up.copy(y); front.copy(z); if (by) for (const v of [right, up, front]) by._abroad(v); return this }

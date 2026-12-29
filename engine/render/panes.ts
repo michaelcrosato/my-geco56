@@ -85,6 +85,8 @@ export class Pane {
     this.mesh.updateWorldMatrix(true, false); this.frame.multiplyMatrices(this.mesh.matrixWorld, this.place); const e = this.frame.elements, U = this.mesh.material.uniforms; X.set(e[0], e[1], e[2]); Y.set(e[4], e[5], e[6]); Z.crossVectors(X, Y)
     U.size.value.x = this.size.x * X.length(); U.size.value.y = this.size.y * Y.length(); X.normalize(); Z.normalize(); Y.crossVectors(Z, X); this.at.setFromMatrixPosition(this.frame); this.frame.makeBasis(X, Y, Z).setPosition(this.at); this.front.copy(Z); U.right.value.copy(X); U.up.value.copy(Y)
   }
+  /** Its middle and sides as whatever carries it has them, or the world: put together from the steps between the two, so it is the same on every machine wherever that is drawn now. */
+  within(top?: Object3D): Matrix4 { const M = this.place.clone(); for (let o: Object3D | null = this.mesh; o && o !== top; o = o.parent) { if (o.matrixAutoUpdate) o.updateMatrix(); M.premultiply(o.matrix) } return M }
   /** Its true size, however the thing is scaled that carries it. */ get wide(): number { return this.mesh.material.uniforms.size.value.x } get tall(): number { return this.mesh.material.uniforms.size.value.y }
   /** Takes the world before it to where it is seen behind it: for a mirror turned inside out, for a portal behind its other end. */
   way(to: Matrix4): Matrix4 { const X = this.exit; return X ? to.copy(X.frame).multiply(TURN).multiply(_n.copy(this.frame).invert()) : to.copy(this.frame).multiply(BACK).multiply(_n.copy(this.frame).invert()) }
