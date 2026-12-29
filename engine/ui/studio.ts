@@ -14,6 +14,7 @@ import { effect } from '../render/passes'
 import { face } from '../render/pipeline'
 import { Sculpture } from '../render/sculpt'
 import type { Sitter } from '../char/creature'
+import { Sway } from '../char/flesh/sway'
 import { KINDS, type CreatureKind, type CreatureLookOptions } from '../char/creature-kinds'
 import type { Ui } from './ui'
 import { Stills } from './stills'
@@ -114,7 +115,7 @@ export class Studio {
     if (model instanceof Sculpture) return { root: model.copy() }; if ((model as any).isObject3D) return { root: cloneSkinned(model as any) as Object3D }
     const md = g.assets.model(model as string, where); md.whole?.(); const root = cloneSkinned(md.root) as Object3D; for (const k of [...root.children]) if (/_lod\d$/.test(k.name)) root.remove(k)
     const idle = md.clips.find((c) => /idle/i.test(c.name)) ?? (md.meta.rig ? this.standing(md.meta) ?? g.assets.clip(`${md.meta.rig}/idle`) ?? g.assets.names('clip').filter((n) => n.startsWith(md.meta.rig + '/') && /idle/.test(n)).map((n) => g.assets.clip(n))[0] : undefined)
-    let mixer: AnimationMixer | undefined; if (idle) { mixer = new AnimationMixer(root); mixer.clipAction(idle).play(); mixer.update(0.01) } return { root, mixer }
+    let mixer: AnimationMixer | undefined; if (idle) { mixer = new AnimationMixer(root); mixer.clipAction(idle).play(); mixer.update(0.01); Sway.of(root)?.settle() } return { root, mixer }
   }
   /** How a body of the game's own stands about, if not as all do. */ private standing({ rig, instead }: any) { const { assets } = this.ui.g, n = instead?.idle; return n && assets.clip(`${rig}/${(assets.manifest[`data:rig/${rig}`] as any)?.moves?.[n] ?? n}`) }
   /** Measures a model once, and decides how it is best seen: people upright, long things slanting across the picture. */

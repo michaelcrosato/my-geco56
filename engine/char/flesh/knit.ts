@@ -35,7 +35,7 @@ export interface Patch extends Stuff {
   /** All of it goes with one bone; or each corner as the skin near it, by the field of the first layer; or all of it as the skin at one place. */ bone?: number; root?: V3; /** Bones and shares, four for each corner. */ bones?: Uint8Array; shares?: Float32Array; /** Metres round it, for patterns. */ girth?: number
   last: number; /** Its shade is found out. */ dim: boolean
 }
-export interface Plan { layers: Layer[]; patches: Patch[]; chains: Chain[]; zones: Zone[]; /** The bone on his other side for each bone; those in the middle are their own. */ mates: Uint8Array; /** Metres that he is tall. */ tall: number }
+export interface Plan { layers: Layer[]; patches: Patch[]; chains: Chain[]; zones: Zone[]; /** The bone on his other side for each bone; those in the middle are their own. */ mates: Uint8Array; /** The colour of each region, and the number of the one for what has quite another colour than its region: a golden hem stays golden on a coat that is dyed. */ colors: V3[]; trim: number; /** Metres that he is tall. */ tall: number }
 /** What the card gets, see dress() in flesh.ts. */
 export interface Knit { pos: Float32Array; nor: Int16Array; col: Uint16Array; mat: Uint8Array; lie: Int16Array; dye: Uint8Array; bone: Uint8Array; wei: Uint8Array; region: Uint8Array; idx: Uint16Array | Uint32Array }
 
@@ -48,7 +48,7 @@ const unit = (x: number) => x < 0 ? 0 : x > 1 ? 1 : x, ease = (x: number) => { x
 class Bulk<T extends Float32Array | Int16Array | Uint16Array | Uint8Array | Uint32Array> { n = 0; constructor(public a: T) {} room(more: number) { if (this.n + more > this.a.length) { const b = new (this.a.constructor as any)(Math.max(this.n + more, this.a.length * 2)); b.set(this.a); this.a = b } return this.a } }
 
 /** Is a place in a zone? */
-const within = (z: Zone, x: number, y: number, p: number, more = 0) => dot(z.n, x, y, p) > z.d - more && (x - z.c[0]) ** 2 + (y - z.c[1]) ** 2 + (p - z.c[2]) ** 2 < (z.r + more) ** 2
+const within = (z: Zone, x: number, y: number, p: number, more = 0) => z.r + more > 0 && dot(z.n, x, y, p) > z.d - more && (x - z.c[0]) ** 2 + (y - z.c[1]) ** 2 + (p - z.c[2]) ** 2 < (z.r + more) ** 2
 const zoneOf = (zones: Zone[], x: number, y: number, z: number) => { for (let i = 0; i < zones.length; i++) if (within(zones[i], x, y, z)) return i + 1; return 0 }
 
 /** What of some fields counts within r metres of a place, found once for every cube of space that is asked about. */
@@ -124,6 +124,9 @@ export function knit(plan: Plan, level: number): Knit {
   }
   const paint = (v: number, r: number, g: number, b: number) => { col.a[v * 4] = unit(r) * 65535; col.a[v * 4 + 1] = unit(g) * 65535; col.a[v * 4 + 2] = unit(b) * 65535; col.a[v * 4 + 3] = 65535 }
 
+  /** Which region a corner of a colour belongs to. */
+  const partOf = (r: number, c: number, d: number, e: number) => { const b = plan.colors[r], x = (c + 0.01) / (b[0] + 0.01), y = (d + 0.01) / (b[1] + 0.01), z = (e + 0.01) / (b[2] + 0.01), hi = Math.max(x, y, z); return hi > 1.9 || hi > 2.1 * Math.min(x, y, z) ? plan.trim : r }
+
   layers.forEach((l, li) => {
     const f = fields[li], blobs = blobsOf[li], h = l.h * k * big, own = l.zone, zone = own ? zones[own - 1] : undefined, half = l.even && !(zone && zone.c[0]) /* a hand is not alike on both sides */
     const s = hide(f, blobs, h, half, own === undefined ? undefined : zone ? { c: zone.c, r: zone.r, wants: (x, y, z, r) => within(zone, x, y, z, r + h) } : { wants: (x, y, z, r) => !zones.some((q) => within(q, x, y, z, -r - h)) })
@@ -147,7 +150,7 @@ export function knit(plan: Plan, level: number): Knit {
       put(w, l, chains[c0].girth, l.region, x, y, z, a, b, c); let [r, g, bl] = l.c; if (l.dabs) for (const p of l.dabs) { const px = p.both ? Math.abs(x) : x, d = Math.hypot((px - p.at[0]) / p.r[0], (y - p.at[1]) / p.r[1], (z - p.at[2]) / p.r[2]); if (d >= 1) continue; const t = p.much * ease((1 - d) / Math.max(0.01, p.soft)); r += (p.c[0] - r) * t; g += (p.c[1] - g) * t; bl += (p.c[2] - bl) * t }
       if (l.inks) for (const p of l.inks) { let d = 1e9; for (let i = p.from; i < p.to; i++) d = Math.min(d, f.one(i, x, y, z)); if (d >= p.reach) continue; const t = p.much * ease(1 - d / p.reach); r += (p.c[0] - r) * t; g += (p.c[1] - g) * t; bl += (p.c[2] - bl) * t }
       if (l.maw) { const p = l.maw, d = Math.hypot((x - p.at[0]) / p.r[0], (y - p.at[1]) / p.r[1], (z - p.at[2]) / p.r[2]), t = ease((1.06 - d) / 0.12); r += (p.c[0] - r) * t; g += (p.c[1] - g) * t; bl += (p.c[2] - bl) * t }
-      const o = shade(x, y, z, a, b, c, l.sky); paint(w, r * (o + (1 - o) * l.deep[0]), g * (o + (1 - o) * l.deep[1]), bl * (o + (1 - o) * l.deep[2])); return w
+      region.a[w] = partOf(l.region, r, g, bl); const o = shade(x, y, z, a, b, c, l.sky); paint(w, r * (o + (1 - o) * l.deep[0]), g * (o + (1 - o) * l.deep[1]), bl * (o + (1 - o) * l.deep[2])); return w
     }
     const far = (a: number, b: number) => (Q[a * 3] - Q[b * 3]) ** 2 + (Q[a * 3 + 1] - Q[b * 3 + 1]) ** 2 + (Q[a * 3 + 2] - Q[b * 3 + 2]) ** 2, tri = (a: number, b: number, c: number) => {
       if (!keep(a, b, c)) return; idx.room(6); const i = idx.a; let o = idx.n; i[o++] = corner(a, 0); i[o++] = corner(b, 0); i[o++] = corner(c, 0); if (half) { i[o++] = corner(a, 1); i[o++] = corner(c, 1); i[o++] = corner(b, 1) } idx.n = o
@@ -162,7 +165,7 @@ export function knit(plan: Plan, level: number): Knit {
       const v = ix[i]; if (to[v] < 0) {
         const w = to[v] = count++; add(1); const x = p.pos[v * 3], y = p.pos[v * 3 + 1], z = p.pos[v * 3 + 2], a = p.nor[v * 3], b = p.nor[v * 3 + 1], c = p.nor[v * 3 + 2]
         if (p.bones) { let left = 255; for (let q = 3; q >= 0; q--) { const s = q ? Math.min(left, Math.round(p.shares![v * 4 + q] * 255)) : left; bone.a[w * 4 + q] = p.bones[v * 4 + q]; wei.a[w * 4 + q] = s; left -= s } } else if (p.bone !== undefined) { bone.a[w * 4] = p.bone; wei.a[w * 4] = 255 } else { if (!p.root) weigher.at(f, blobs, everywhere, x, y, z); weigher.write(bone.a, wei.a, w * 4) }
-        if (p.lie) { L[0] = p.lie[v * 3]; L[1] = p.lie[v * 3 + 1]; L[2] = p.lie[v * 3 + 2] } put(w, p.mat ? { ...p, rough: p.mat[v * 3], metal: p.mat[v * 3 + 1], glow: p.mat[v * 3 + 2] } : p, p.girth ?? 0, p.region, x, y, z, a, b, c); const o = p.dim ? 0.25 + 0.75 * shade(x, y, z, a, b, c) : 1, q = p.col; paint(w, p.c[0] * o * (q ? q[v * 3] : 1), p.c[1] * o * (q ? q[v * 3 + 1] : 1), p.c[2] * o * (q ? q[v * 3 + 2] : 1))
+        if (p.lie) { L[0] = p.lie[v * 3]; L[1] = p.lie[v * 3 + 1]; L[2] = p.lie[v * 3 + 2] } put(w, p.mat ? { ...p, rough: p.mat[v * 3], metal: p.mat[v * 3 + 1], glow: p.mat[v * 3 + 2] } : p, p.girth ?? 0, p.region, x, y, z, a, b, c); const o = p.dim ? 0.25 + 0.75 * shade(x, y, z, a, b, c) : 1, q = p.col; region.a[w] = partOf(p.region, p.c[0] * (q ? q[v * 3] : 1), p.c[1] * (q ? q[v * 3 + 1] : 1), p.c[2] * (q ? q[v * 3 + 2] : 1)); paint(w, p.c[0] * o * (q ? q[v * 3] : 1), p.c[1] * o * (q ? q[v * 3 + 1] : 1), p.c[2] * o * (q ? q[v * 3 + 2] : 1))
       } idx.a[idx.n++] = to[v]
     }
   }
@@ -173,7 +176,7 @@ export function knit(plan: Plan, level: number): Knit {
 export function outline(plan: Plan): Pick<Knit, 'pos' | 'bone' | 'wei'> {
   const pos: number[] = [], bone: number[] = [], wei: number[] = [], weigher = new Weigher(plan.chains), b4 = new Uint8Array(4), w4 = new Uint8Array(4), put = (x: number, y: number, z: number) => { b4.fill(0); w4.fill(0); weigher.write(b4, w4, 0); pos.push(x, y, z); bone.push(...b4); wei.push(...w4) }
   for (const l of plan.layers) { if (l.zone) continue; const f = new Field(l.blobs), all = l.blobs.map((_, i) => i); l.blobs.forEach((b, i) => { // from outside towards the middle of each blob, until it is met
-    if (b.carve || b.fine) return; for (const c of b.to ? [b.at, b.to] : [b.at]) for (let q = 0; q < 26; q++) { const n = q < 13 ? q : q + 1, X = n % 3 - 1, Y = Math.floor(n / 3) % 3 - 1, Z = Math.floor(n / 9) - 1, m = 1 / Math.hypot(X, Y, Z); let t = f.reach[i] + 0.02; for (let k = 0; k < 7; k++) t -= f.one(i, c[0] + X * m * t, c[1] + Y * m * t, c[2] + Z * m * t); const x = c[0] + X * m * t, y = c[1] + Y * m * t, z = c[2] + Z * m * t; if (f.at(x, y, z, all) < -0.004) continue; weigher.at(f, l.blobs, all, x, y, z); put(x, y, z) }
+    if (b.carve || b.fine) return; for (const c of b.to ? [b.at, b.to] : [b.at]) for (let q = 0; q < 26; q++) { const n = q < 13 ? q : q + 1, X = n % 3 - 1, Y = Math.floor(n / 3) % 3 - 1, Z = Math.floor(n / 9) - 1, m = 1 / Math.hypot(X, Y, Z); let t = f.reach[i] + 0.02; let v = 1; for (let k = 0; k < 24 && Math.abs(v) > 5e-4; k++) t -= v = f.one(i, c[0] + X * m * t, c[1] + Y * m * t, c[2] + Z * m * t); if (Math.abs(v) > 3e-3) continue; const x = c[0] + X * m * t, y = c[1] + Y * m * t, z = c[2] + Z * m * t; if (f.at(x, y, z, all) < -0.004) continue; weigher.at(f, l.blobs, all, x, y, z); put(x, y, z) }
   }) }
   for (const p of plan.patches) { const n = p.pos.length / 3, step = Math.max(1, Math.floor(n / 160)); if (p.last < 1) continue; for (let v = 0; v < n; v += step) { let left = 255; const at = [0, 1, 2, 3].map((q) => p.bones ? p.bones[v * 4 + q] : q ? 0 : p.bone ?? -1), s = [3, 2, 1, 0].map((q) => { const x = p.bones ? q ? Math.min(left, Math.round(p.shares![v * 4 + q] * 255)) : left : q ? 0 : 255; left -= x; return x }).reverse(); if (at[0] < 0) continue; pos.push(p.pos[v * 3], p.pos[v * 3 + 1], p.pos[v * 3 + 2]); bone.push(...at); wei.push(...s) } }
   return { pos: Float32Array.from(pos), bone: Uint8Array.from(bone), wei: Uint8Array.from(wei) }

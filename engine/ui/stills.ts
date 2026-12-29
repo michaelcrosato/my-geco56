@@ -2,6 +2,7 @@
 // The card draws it at once, if its shaders are there, and sends it a moment later, so that nothing waits for it. Until then the game has the address of an empty picture with a number in it,
 // and wherever that address stands on the page the real one takes its place.
 import { AnimationMixer, Box3, Vector3, type Object3D, type PerspectiveCamera, type SkinnedMesh } from 'three'
+import { Sway } from '../char/flesh/sway'
 import { Entity } from '../core/entity'
 import { check, fail, report, warn } from '../core/errors'
 import { toColor, type Tint } from '../core/math'
@@ -121,7 +122,7 @@ export class Stills {
       s.take = () => studio.lit('#000000', (cam) => g.herd.photo(of, { view: o.view === 'face' ? 'face' : 'body', expression: 'happy', turn: o.turn, move: o.move }, (stage, aim) => { aim(cam); studio.lights(-(o.turn ?? 0.42)); return studio.snap(stage, side, true) })); if (!this.patient) void Promise.all([studio.ahead([body, fur]), g.herd.grow(of)]).finally(ready); return
     }
     const copy = of instanceof Entity ? of._alone() /* drawn together with others like it: nothing of it stands in the scene by itself */ : undefined, who = of instanceof Entity && !copy ? of as any : null, made = who ? null : copy ? { root: copy } as Model : studio.build(of, 'g.picture'), root: Object3D = who ? who._ob : made?.root ?? fail('g.picture() got something that is no model.', 'Give it a g.model(…), an entity, the name of a library model or a creature in quotes, or a function that gives a three.js object: g.picture(() => mesh).')
-    if (made && o.move) { const rig = typeof of === 'string' ? g.assets.meta('model', of)?.rig : undefined, clip = rig && g.assets.clip(`${rig}/${o.move}`); if (!clip) fail(`g.picture(${typeof of === 'string' ? `'${of}'` : '…'}): there is no move '${o.move}' for it.`, `Look for one with: ./geco find move ${o.move}`); made.mixer?.stopAllAction(); const mixer = made.mixer = new AnimationMixer(root); mixer.clipAction(clip).play(); mixer.update(clip.duration * 0.4) }
+    if (made && o.move) { const rig = typeof of === 'string' ? g.assets.meta('model', of)?.rig : undefined, clip = rig && g.assets.clip(`${rig}/${o.move}`); if (!clip) fail(`g.picture(${typeof of === 'string' ? `'${of}'` : '…'}): there is no move '${o.move}' for it.`, `Look for one with: ./geco find move ${o.move}`); made.mixer?.stopAllAction(); const mixer = made.mixer = new AnimationMixer(root); mixer.clipAction(clip).play(); mixer.update(clip.duration * 0.4); Sway.of(root)?.settle() }
     s.take = () => { const back = who && o.move ? studio.catch(who, o.move) : undefined; try { return studio.lit('#000000', (cam) => { this.aim(cam, root, o, !!who, !!who || !!made!.mixer); return studio.snap([root], side, !!who, o.shadow ? _box : undefined) }) } finally { back?.() } }
     if (!this.patient) void studio.ahead([root]).finally(ready)
   }

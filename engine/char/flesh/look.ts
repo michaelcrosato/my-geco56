@@ -14,8 +14,8 @@ export const PATTERNS: Record<string, number> = { stripes: 1, hoops: 2, checks: 
 
 const DEFS = /* wgsl */`
 #include noise, bump
-/// What the pixel is made of, for all that comes after its surface; and which way the strands of hair run there.
-var<private> fStuff: i32; var<private> fWay: vec3f;
+/// What the pixel is made of, for all that comes after its surface.
+var<private> fStuff: i32;
 /// How much of a band of a pattern covers this pixel: x in repeats, on for a share of each. w: repeats that a pixel covers.
 fn bandAt(x: f32, share: f32, w: f32) -> f32 { let d = abs(fract(x) - 0.5) - share * 0.5; return mix(saturate(0.5 - d / max(w, 1e-4)), share, saturate(w * 1.6 - 0.4)); }
 /// Patterns of cloth. q: repeats along the limb and round it. The answer says how much of the second colour is there.
@@ -54,7 +54,7 @@ const FLESH: Hook = {
       case 3, 13: { let n = noise3(p * 21.0) * 0.6 + noise3(p * 63.0) * 0.4; s.albedo *= 0.93 + 0.14 * n; let a = abs(spot.flat); var q = p.xy; if (a.y > max(a.x, a.z)) { q = p.xz; } else if (a.x > a.z) { q = p.zy; } let w = sin(q.x * 2100.0) * sin(q.y * 2100.0); s.albedo *= 1.0 + 0.1 * w * fine; h = w * 0.00016 * fine; if (stuff == 3) { s.sheen = 0.25; } else { s.sheen = 0.5; s.albedo *= 1.05; } }
       case 4: { let q = vec2f(along * 118.0, turn * max(count, 24.0)); let c = fract(q.y); let e = q.x + abs(c - 0.5) * 1.1; let st = (0.5 + 0.5 * cos(e * 6.2832)) * sin(c * PI); let see = saturate(0.0042 / px); if (count > 0.0) { h = st * 0.0022 * see; s.albedo *= mix(0.94, 0.72 + 0.42 * st, see); } else { let n = noise3(p * 260.0); h = n * 0.0011 * mid; s.albedo *= 0.86 + 0.26 * n; } s.albedo *= 0.94 + 0.12 * noise3(p * 90.0); s.sheen = 0.5; }
       case 5: { let n = noise3(p * 190.0); let c = noise3(p * 46.0); let worn = noise3(p * 17.0); s.albedo *= 0.8 + 0.32 * worn + 0.12 * (n - 0.5) * mid; s.rough += 0.22 * (0.5 - c); h = (abs(n - 0.5) * 0.0011 + c * 0.0009) * mid; }
-      case 6: { let q = v.lie.y * 30.0; let l = along * 5.0; let a = noise2(vec2f(q, l)); let b = noise2(vec2f(q * 2.3 + 9.0, l * 1.7)); let see = saturate(0.0034 / px - 0.5); s.albedo *= mix(1.0, 0.7 + 0.42 * a + 0.18 * b, 0.3 + 0.7 * see); h = a * 0.0012 * saturate(0.0024 / px - 0.6); s.rough = 0.62; }
+      case 6: { let q = select(abs(v.lie.y), 0.5 - abs(v.lie.z), turnsB < turnsA) * 30.0; let l = along * 5.0; /* alike on both sides, so that no seam shows behind */  let a = noise2(vec2f(q, l)); let b = noise2(vec2f(q * 2.3 + 9.0, l * 1.7)); let see = saturate(0.0034 / px - 0.5); s.albedo *= mix(1.0, 0.7 + 0.42 * a + 0.18 * b, 0.3 + 0.7 * see); h = a * 0.0012 * saturate(0.0024 / px - 0.6); s.rough = 0.62; }
       case 7: { let n = noise3(p * vec3f(330.0, 120.0, 330.0)); let c = noise3(p * 60.0); s.albedo *= mix(0.96, 0.66 + 0.42 * n, 0.4 + 0.6 * mid) * (0.86 + 0.28 * c); h = (n * 0.0016 + c * 0.002) * mid; s.sheen = 1.0; }
       case 8: { let a = abs(spot.flat); var q = p.xy; if (a.x > max(a.y, a.z)) { q = p.zy; } else if (a.y > a.z) { q = p.xz; } q *= vec2f(62.0, 62.0); let row = floor(q.y); q.x += 0.5 * (row - 2.0 * floor(row * 0.5)); let c = vec2f(fract(q.x) - 0.5, fract(q.y)); let d = length(vec2f(c.x, max(0.0, c.y - 0.0) * 0.62 - 0.12)); let edge = smoothstep(0.62, 0.38, d); let see = saturate(0.006 / px); s.albedo *= mix(0.9, (0.62 + 0.46 * edge) * (0.86 + 0.28 * hash21(floor(q))), see); h = edge * 0.0016 * see; s.rough = 0.38; }
       case 9: { let n = fbm3(p * 11.0, 4); let g1 = noise3(p * 160.0); let c = abs(noise3(p * 6.5 + 3.0) - 0.5); let crack = smoothstep(0.022, 0.004, c * (0.7 + 0.6 * n)); s.albedo *= (0.62 + 0.72 * n) * (0.9 + 0.2 * g1) * (1.0 - 0.62 * crack); h = n * 0.012 + g1 * 0.0012 * mid - crack * 0.006; if (much > 0.0) { let m = smoothstep(0.42, 0.6, fbm3(p * 7.0 + 5.0, 3) + 0.34 * saturate(s.normal.y) - 0.1) * much; s.albedo = mix(s.albedo, dye * (0.6 + 0.8 * noise3(p * 120.0)), m); h += m * 0.006 * noise3(p * 90.0); } }
@@ -65,12 +65,11 @@ const FLESH: Hook = {
       default: { s.albedo *= 0.965 + 0.07 * noise3(p * 38.0); }
     }
     if (stuff == 7 && much > 0.0) { let c = p * 19.0; let i = floor(c); let d = length(fract(c) - 0.5 - 0.35 * (hash33(i) - 0.5)); s.albedo = mix(s.albedo, dye, much * smoothstep(0.4, 0.3, d + 0.1 * noise3(p * 90.0)) * step(0.42, hash31(i))); }
-    if (h != 0.0) { s.normal = raised(s.normal, spot.flat, ax, ay, vec2f(dpdx(h), dpdy(h) * $UP)); }
-    if (stuff == 6) { fWay = ax * dpdx(v.lie.x) + ay * dpdy(v.lie.x) * $UP; }`,
+    if (h != 0.0) { s.normal = raised(s.normal, spot.flat, ax, ay, vec2f(dpdx(h), dpdy(h) * $UP)); }`,
   // Light goes a little way through skin: it is redder where it turns away from the light. Strands throw it back in a ring. An eye has a gleam that stays with whoever looks.
   lit: /* wgsl */`
     if (fStuff == 2) { let come = parts.dull / max(s.albedo, vec3f(0.04)); let full = max(lum(g.sunColor) * 0.3, 1e-4); color += parts.dull * vec3f(0.55, 0.06, -0.02) * saturate(1.0 - lum(come) / full) + s.albedo * vec3f(0.5, 0.16, 0.1) * parts.given * 0.12 * pow2(1.0 - saturate(dot(spot.view, s.normal))); }
-    if (fStuff == 6) { let l = dot(fWay, fWay); if (l > 1e-20) { let T = normalize(normalize(fWay) + s.normal * 0.12); let H = normalize(spot.view + g.sunDir); let th = dot(T, H); let ring = pow(max(1e-4, 1.0 - th * th), 48.0); color += (parts.dull * 1.5 + parts.given * 0.25) * ring * 0.9; } }
+    if (fStuff == 6) { let D = vec3f(0.06, -1.0, 0.09); let T = normalize(D - s.normal * (dot(D, s.normal) - 0.12)); let H = normalize(spot.view + g.sunDir); let th = dot(T, H); let ring = pow(max(1e-4, 1.0 - th * th), 48.0); color += (parts.dull * 1.5 + parts.given * 0.25) * ring * 0.9; } /* strands hang down on whatever they lie */
     if (fStuff == 1) { let r = reflect(-spot.view, s.normal); let up = normalize(g.toWorld[1].xyz * 0.75 + g.toWorld[0].xyz * -0.55 + spot.view * 0.75); color += vec3f(1.0) * g.white * smoothstep(0.93, 0.955, dot(r, up)) * 0.9; }`,
 }
 let shared: MeshStandardMaterial | undefined

@@ -110,7 +110,7 @@ export class Character extends Entity {
 
   constructor(g: Game, model: string, o: CharacterOptions) {
     super(g, standing(o), new Object3D())
-    this.opts = o; const md = g.assets.model(model, 'g.character'); this.modelName = md.name
+    this.opts = o; const md = g.assets.model(model, 'g.character'); this.modelName = md.name; if (md.whole) this.dense = 1.4
     this.model = cloneSkinned(md.root); this.pivot.add(this.model); this._ob.add(this.pivot)
     const own = md.meta.tall ?? md.meta.size?.[1] ?? new Box3().setFromObject(this.model).getSize(new Vector3()).y, fam = md.meta.rig, k = o.tall ? o.tall / own : (fam && (g.assets.manifest[`data:rig/${fam}`] as any)?.fit) || 1 // toys are made for a world of their own, a third larger than life
     this.model.scale.multiplyScalar(this.fit = k); this.height = own * k; this.eye = (md.meta.eye ?? own * 0.92) * k; this.radius = o.radius ?? clamp(this.height * 0.19, 0.2, 0.9); if (this._rests) { this.pos = [this.pos.x, this.pos.z]; this._snap() } // now that he is so tall one knows whether he can stand there
@@ -145,7 +145,7 @@ export class Character extends Entity {
     return this
   }
 
-  /** Its size, beside the model's own. */ private fit = 1
+  /** Its size, beside the model's own. */ private fit = 1; /** Bodies of the game's own are made of three times as many triangles: they take the simpler form sooner. */ private dense = 1
   /** @internal Metres of walking per metre of the recorded walk: long legs take long steps. */ readonly stride: number = 1
   /** Its expression, for the painted people. */ mood: Face
   private hidden: SkinnedMesh[] = []; private ghosted?: Object3D; private veil = new Veil(this)
@@ -277,7 +277,7 @@ export class Character extends Entity {
     if (veil && from && this.ghosted !== from) { this.hidden[0]?.removeFromParent(); this.ghosted = from; this.model.add(this.hidden[0] = hiddenBody(from)); this._ob.traverse((x) => { if ((x as Mesh).isMesh && x !== this.hidden[0]) x.renderOrder = 2 }) }
     if (this.hidden.length) showHidden(this.hidden, veil, this.veil.color)
     this.levels[this.lv].visible = seen; const shade = this.shades[this.lv]; if (shade) shade.visible = near && (seen || d < 14); if (!seen && (!this.unseen || (frame + this.id) % 16 === 0 /* somebody may have given it one meanwhile */)) { this.unseen = true; this.shines = false; this.pivot.traverse((x) => { if ((x as any).isLight) this.shines = true }) } this.pivot.visible = seen || this.shines || !!shade?.visible; if (!seen) return
-    const far = d / Math.max(0.6, this.height) * (Q.name === 'low' ? 1.7 : Q.view < 1 ? 1.3 : 1), lv = Math.min(this.levels.length - 1, far > 26 ? 2 : far > 11 ? 1 : 0); if (lv !== this.lv && lv >= 0) { this.levels[this.lv].visible = false; if (shade) shade.visible = false; this.levels[this.lv = lv].visible = true; if (this.shades[lv]) this.shades[lv]!.visible = near } const every = d > 60 ? 4 : d > 32 ? 2 : 1; if (!this.unseen && (frame + this.id) % every) return
+    const far = d / Math.max(0.6, this.height) * (Q.name === 'low' ? 1.7 : Q.view < 1 ? 1.3 : 1) * this.dense, lv = Math.min(this.levels.length - 1, far > 26 ? 2 : far > 11 ? 1 : 0); if (lv !== this.lv && lv >= 0) { this.levels[this.lv].visible = false; if (shade) shade.visible = false; this.levels[this.lv = lv].visible = true; if (this.shades[lv]) this.shades[lv]!.visible = near } const every = d > 60 ? 4 : d > 32 ? 2 : 1; if (!this.unseen && (frame + this.id) % every) return
     if (this.unseen) { this.unseen = false; this.pivot.updateWorldMatrix(true, true); this._look.snap?.() } const { before, now } = this.cues; this._look.frame(before, now, this.g.alpha, dt * every, careFor(this, d / Math.max(0.6, this.height), Q.name === 'low' || Q.view < 1)); if (far < 9) this.mood.update(dt * every)
   }
   /** @internal Nobody has seen him in the last picture. */ unseen = false; /** Carries a lamp, whose light may fall into the picture when the hand does not. */ private shines = false

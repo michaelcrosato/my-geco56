@@ -259,7 +259,7 @@ export class BodyMaker {
   /** Something of your own, made with the words of g.model: b.put('head', (m) => { m.paint('copper'); m.ball(0.16).at(0, 0.16) }). Each place has its own zero: x to his left, y up, z ahead, as he stands with his arms down; sizes are metres of somebody 1.8 m tall. */
   put(place: FleshPlace, make: (m: Maker) => void, o: FleshPutOptions = {}) {
     if (!PLACES.includes(place)) fail(`${this.where}: b.put('${place}'): a body has no such place.`, suggest(place, PLACES)); if (typeof make !== 'function') fail(`${this.where}: b.put('${place}') needs a function that builds it.`, `Example: b.put('${place}', (m) => { m.paint('gold'); m.ball(0.05) }).`); check(o, 'FleshPutOptions', `${this.where}: b.put`)
-    const m = new Maker(this.recipe.own.length + 1); make(m); if (!m.raws.length) fail(`${this.where}: b.put('${place}'): nothing was made.`, `Add pieces in the function: b.put('${place}', (m) => { m.paint('gold'); m.ball(0.05) }).`); this.recipe.own.push({ place, soft: !!o.soft, solids: solids(m) }); return this
+    const m = new Maker(this.recipe.own.length + 1); m.near = true; make(m); if (!m.raws.length) fail(`${this.where}: b.put('${place}'): nothing was made.`, `Add pieces in the function: b.put('${place}', (m) => { m.paint('gold'); m.ball(0.05) }).`); this.recipe.own.push({ place, soft: !!o.soft, solids: solids(m) }); return this
   }
   /** More flesh that melts into the body: b.add('back').ball(0.14).at(0, 0.1, -0.05) is a hump. */
   add(place: FleshPlace) { if (!PLACES.includes(place)) fail(`${this.where}: b.add('${place}'): a body has no such place.`, suggest(place, PLACES)); return new LumpMaker(this.recipe.lumps, place) }
