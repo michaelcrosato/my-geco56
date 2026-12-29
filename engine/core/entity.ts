@@ -107,6 +107,7 @@ export class Entity {
   /** Nobody hurts their own team, and minds hunt the others. */ team?: string
   /** Your own values. */ data: Record<string, any>
   /** False once it has died or was removed. */ alive = true; /** How often it has died: more than once if it was brought back. */ deaths = 0
+  /** In a land of kilometres whoever is far from everybody who plays stands still, thinks nothing and is not drawn, until somebody comes nearer. */ asleep = false
   /** @internal walks, looks and fights by itself: a character or a creature */ actor = false
   /** Seconds during which it cannot be hurt. */
   safe = 0

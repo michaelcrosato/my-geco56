@@ -144,22 +144,22 @@ export class Pictures {
     const block = key.endsWith(' block'), format = key.replace(' block', '') as GPUTextureFormat, module = block ? this.block ??= this.device.createShaderModule({ label: 'halve block', code: HALVE_BLOCK }) : this.module ??= this.device.createShaderModule({ label: 'halve', code: HALVE })
     return { label: `halve ${key}`, layout: 'auto', vertex: { module, entryPoint: 'corner' }, fragment: { module, entryPoint: 'paint', targets: [{ format }] } }
   }
-  /** Shaders for smaller copies that are on their way, and the pictures that wait for them. */ private readonly coming = new Map<string, { tex: GPUTexture; f: GPUTextureFormat }[]>()
+  /** Shaders for smaller copies that are on their way, and the pictures that wait for them. */ private readonly coming = new Map<string, { tex: GPUTexture; f: GPUTextureFormat; only?: number }[]>()
   /** Has the shaders translated that make smaller copies of pictures of these makes ('… block' for one with depth), while nobody waits for them. */
   ahead(...makes: string[]): Promise<void>[] {
     const { device } = this; return this.standIn ? [] : makes.filter((k) => !this.halvers.has(k) && !this.coming.has(k)).map((k) => {
-      const list: { tex: GPUTexture; f: GPUTextureFormat }[] = []; this.coming.set(k, list)
-      return device.createRenderPipelineAsync(this.halver(k)).then((p) => { if (this.device === device && !this.halvers.has(k)) this.halvers.set(k, p) }, () => { /* then it is made when it is needed, and says what is wrong */ }).then(() => { if (this.coming.get(k) !== list) return; this.coming.delete(k); for (const x of list) this.halve(x.tex, undefined, x.f) })
+      const list: { tex: GPUTexture; f: GPUTextureFormat; only?: number }[] = []; this.coming.set(k, list)
+      return device.createRenderPipelineAsync(this.halver(k)).then((p) => { if (this.device === device && !this.halvers.has(k)) this.halvers.set(k, p) }, () => { /* then it is made when it is needed, and says what is wrong */ }).then(() => { if (this.coming.get(k) !== list) return; this.coming.delete(k); for (const x of list) this.halve(x.tex, undefined, x.f, false, x.only) })
     })
   }
   /** Makes the smaller copies of a picture. */
-  halve(tex: GPUTexture, into?: GPUCommandEncoder, /** How its colours are meant, if not as it is made. */ f: GPUTextureFormat = tex.format, /** Nobody reads them before the next picture: it may wait for its shader. */ calm = false) {
+  halve(tex: GPUTexture, into?: GPUCommandEncoder, /** How its colours are meant, if not as it is made. */ f: GPUTextureFormat = tex.format, /** Nobody reads them before the next picture: it may wait for its shader. */ calm = false, /** Of a stack only this layer. */ only?: number) {
     if (this.standIn) { const e: any = into ?? this.device.createCommandEncoder(); e.halve(tex); if (!into) this.device.queue.submit([e.finish()]); return }
-    const wait = calm && this.coming.get(tex.dimension === '3d' ? `${tex.format} block` : f); if (wait) { wait.push({ tex, f }); return }
+    const wait = calm && this.coming.get(tex.dimension === '3d' ? `${tex.format} block` : f); if (wait) { wait.push({ tex, f, only }); return }
     if (tex.dimension === '3d') return this.halveBlock(tex, into); const { device } = this; let pipe = this.halvers.get(f)
     if (!pipe) this.halvers.set(f, pipe = device.createRenderPipeline(this.halver(f)))
     const e = into ?? device.createCommandEncoder(), soft = this.sampler(SOFT)
-    for (let layer = 0; layer < tex.depthOrArrayLayers; layer++) for (let i = 1; i < tex.mipLevelCount; i++) {
+    for (let layer = only ?? 0, end = only === undefined ? tex.depthOrArrayLayers : only + 1; layer < end; layer++) for (let i = 1; i < tex.mipLevelCount; i++) {
       const one = (level: number) => tex.createView({ dimension: '2d', format: f, baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1 })
       const p = e.beginRenderPass({ colorAttachments: [{ view: one(i), loadOp: 'clear', storeOp: 'store' }] }); p.setPipeline(pipe); p.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: one(i - 1) }, { binding: 1, resource: soft }] })); p.draw(3); p.end()
     }

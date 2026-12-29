@@ -38,7 +38,7 @@ export interface Hook {
   /** Changes color after the light. */ lit?: string
   /** Changes color after the air. */ end?: string
   /** What the shadow of a thing with holes needs of surface: lines that set s.alpha. */ holes?: string
-  /** For a surface of many pictures: the names of those that only corners read; all others are for pixels alone. Some cards allow each of the two no more than 16, and the engine needs 8 of them, in a level 10. */ corners?: string
+  /** For a surface of many pictures: the names of those that only corners read, and with a star behind them those that both read; all others are for pixels alone. Some cards allow each of the two no more than 16, and the engine needs 8 of them, in a level 10. */ corners?: string
   /** vertex and world move corners that lie beside each other alike: so what is small in the picture may be drawn with fewer of them. Say it of whatever sways, bends or grows as a whole, and not of waves on a flat sheet. */ alike?: boolean
 }
 /** Adds a hook to a material, also to one that many things share. Give the same hook object to several materials and they share the shader. */
@@ -157,7 +157,7 @@ export class Dress {
     this.block = new Block('Values', Object.entries(values).map(([k, u]): Field => ({ name: k, ...kindOf(u.value, k, where)! })), where)
     this.buffer = gpu.device.createBuffer({ label: m.name || m.type, size: this.block.size * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.fields = this.block.of(values); this.block.write(this.fields); gpu.device.queue.writeBuffer(this.buffer, 0, this.block.data)
     // Every picture gets its place and, where the code asks for it by name, its sampler.
-    const who = (name: string) => { const h = hooks.find((h) => h.corners !== undefined && h.uniforms?.[name]); return !h ? BOTH_STAGES : h.corners!.split(' ').includes(name) ? 1 : 2 }
+    const who = (name: string) => { const h = hooks.find((h) => h.corners !== undefined && h.uniforms?.[name]); return !h ? BOTH_STAGES : h.corners!.split(' ').includes(name) ? 1 : h.corners!.includes(`${name}*`) ? BOTH_STAGES : 2 }
     let at = 1; const lines = [this.block.wgsl, '@group(1) @binding(0) var<uniform> m: Values;'], entries: GPUBindGroupLayoutEntry[] = [{ binding: 0, visibility: BOTH_STAGES, buffer: {} }]
     this.pics = Object.entries(pics).map(([name, u]) => {
       const pic = gpu.picture(u.value, u.as && (u.as === 'depth' && gpu.card.kind === 'webgl2' ? 'texture_2d<f32>' : KINDS[u.as])), soft = !this.own && !given[name] || new RegExp(`\\b${name}S\\b`).test(code), visibility = who(name); lines.push(`@group(1) @binding(${at}) var ${name}: ${pic.type};`); entries.push({ binding: at++, visibility, texture: { sampleType: pic.sample, viewDimension: pic.dim, multisampled: !!pic.multi } })

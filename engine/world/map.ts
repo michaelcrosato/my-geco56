@@ -11,7 +11,7 @@ export interface WorldMap {
 }
 const MAP = /* wgsl */`#include grid
 fn paint(uv0: vec2f, px: vec2f) -> vec4f {
-  let xz = (uv0 * 2.0 - 1.0) * m.uHalf; let uv = gridUv(xz); let y = groundY(xz); var c = textureSample(tColor, tColorS, uv).rgb * (clamp(0.72 + dot(groundN(uv), normalize(vec3f(-0.6, 0.55, -0.6))) * 0.62, 0.3, 1.5) * 1.5);
+  let xz = (uv0 * 2.0 - 1.0) * m.uHalf; let uv = gridUv(xz); let y = groundY(xz); var c = textureSample(tColor, tColorS, uv).rgb * (clamp(0.72 + dot(groundN(xz), normalize(vec3f(-0.6, 0.55, -0.6))) * 0.62, 0.3, 1.5) * 1.5);
   if (y < m.uLow) { c = mix(mix(m.uShallow, c, 0.25), m.uDeep, smoothstep(0.0, 3.0, m.uLow - y) * 0.8) * 0.9; } c += smoothstep(0.25, 0.0, abs(y - m.uLow)) * 0.12; return vec4f(pow(clamp(c, vec3f(0), vec3f(1)), vec3f(1.0 / 2.2)), 1);
 }`
 /** @internal The canvas is there at once, and the picture on it as soon as the graphics card has handed it over: a moment later. was: a map to paint anew. */

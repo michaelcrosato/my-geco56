@@ -2,7 +2,7 @@
 import { Rng, TAU, clamp, noise2, smooth } from '../core/math'
 import type { XZ } from './land'
 import type { Plants } from './plants'
-import type { Terrain } from './terrain'
+import type { Grid } from './wide/tile'
 
 /** The outline of a pool: round or square as asked, bent as nature would. */
 export class Shore {
@@ -33,27 +33,39 @@ const bank = (level: number, h: number, e: number, step: number, far = 13) => { 
 /** Depth of the water i metres from the shore. */
 const hollow = (depth: number, i: number, wide: number) => { const shelf = Math.min(depth, 0.4); return Math.min(shelf, i * RISE) + (depth - shelf) * smooth(0.7, wide, i) }
 /** What the edge of the water does to the ground: mud or pebbles, no path, no grass in the bed. */
-function soak(t: Terrain, k: number, x: number, z: number, e: number, level: number) {
+function soak(t: Grid, k: number, x: number, z: number, e: number, level: number) {
   const n = noise2(x / 2.6, z / 2.6, 31) * 0.55 + noise2(x / 7, z / 7, 32) * 0.45, m = t.mask, wet = 1 - smooth(0.05, 1.35, e + n * 1.7)
   if (e < 7) t.sea[k] = level
   m[k * 4 + 2] = Math.max(m[k * 4 + 2], Math.round(wet * 240)); m[k * 4 + 1] = Math.round(m[k * 4 + 1] * smooth(-0.3, 0.6, e)); m[k * 4 + 3] = Math.round(m[k * 4 + 3] * smooth(0.1, 1.15, e + n * 1.5))
 }
 /** Digs a pool. far is how many metres away its banks may end. */
-export function digPool(t: Terrain, s: Shore, level: number, depth: number, far = 13) {
+export function digPool(t: Grid, s: Shore, level: number, depth: number, far = 13) {
   const out = s.far + far + 2, wide = clamp(depth * 2.8, 1.4, Math.max(1.4, s.near * 0.9))
   t.each(s.x - out, s.z - out, s.x + out, s.z + out, (k, x, z) => { const e = s.edge(x, z); if (e > far + 1) return; t.h[k] = e < 0 ? depth < 0.1 ? level - depth : Math.min(t.h[k], level - hollow(depth, -e, wide)) : bank(level, t.h[k], e, t.step, far); soak(t, k, x, z, e, level) })
 }
-/** A stream's course, a point every 0.8 m or so, each with the height of its surface. */
-export type Course = (XZ & { y: number })[]
+/** A stream's course, a point every 0.8 m or so, each with the height of its surface, and how wide it is there if not as wide as everywhere. */
+export type Course = (XZ & { y: number; w?: number })[]
+/** Metres from the first point of a line to each of its points. */
+export const along = (line: XZ[]) => { const at = [0]; for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z)); return at }
 /** Digs the bed of a stream. free: the heights were given, so where it hangs far above the land the land stays. */
-export function digBed(t: Terrain, line: Course, width: number, depth: number, free: boolean, ends: [boolean, boolean]) {
-  const at = [0]; for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z)); const L = at[at.length - 1], src = t.h.slice(); let q = 0
+export function digBed(t: Grid, line: Course, width: number, depth: number, free: boolean, ends: [boolean, boolean]) {
+  const at = along(line), L = at[at.length - 1], src = t.h.slice(); let q = 0
   t.along(line, width / 2 + 14, (k, d, run, x, z) => {
     while (q > 0 && at[q] > run) q--; while (q < at.length - 2 && at[q + 1] < run) q++
     const f = clamp((run - at[q]) / Math.max(1e-6, at[q + 1] - at[q])), y = line[q].y + (line[q + 1].y - line[q].y) * f, taper = (ends[0] ? 1 : smooth(-0.6, 3.5, run)) * (ends[1] ? 1 : smooth(-0.6, 3.5, L - run))
     if (free && y - src[k] > 0.9) return
     const w = width / 2 * (0.25 + 0.75 * taper) * (1 + 0.26 * noise2(run / 6.5, 3.7, 7)), e = d - w + noise2(x / 5, z / 5, 44) * 0.25; if (e > 14) return
     t.h[k] = e < 0 ? Math.min(src[k], y - hollow(depth * (0.3 + 0.7 * taper), -e, w * 0.95)) : bank(y, src[k], e, t.step); soak(t, k, x, z, e, y)
+  })
+}
+/** Cuts the valley of a river into a land of kilometres: its bed, and banks that rise the gentler the wider they have to reach. From afar, where the points of the land lie farther apart than it is wide, it stays as a dent. */
+export function digValley(t: Grid, line: (XZ & { y: number; w: number })[], at: number[]) {
+  const h = t.h, wide = t.step * 0.7; let q = 0
+  t.along(line, 74, (k, d, run, x, z) => {
+    while (q > 0 && at[q] > run) q--; while (q < at.length - 2 && at[q + 1] < run) q++
+    const f = clamp((run - at[q]) / Math.max(1e-6, at[q + 1] - at[q])), a = line[q], b = line[q + 1], y = a.y + (b.y - a.y) * f, w = Math.max((a.w + (b.w - a.w) * f) / 2 * (1 + 0.2 * noise2(run / 17, 3.7, 7)), wide), e = d - w + noise2(x / 6, z / 6, 44) * Math.min(0.5, w * 0.1), deep = 0.35 + w * 0.13, was = h[k], reach = clamp(Math.abs(was - y) * 1.5, 5, 66)
+    if (e < 0) h[k] = Math.min(was, y - hollow(deep, -e, w * 0.9)); else if (e < reach) { const v = y + Math.min(0.5, e * RISE) + (was - y) * smooth(0.6, reach, e); h[k] = e < 1.4 + t.step ? Math.max(v, y + Math.min(0.2, e * RISE)) : was > y ? Math.min(was, v) : v } else return
+    if (e < 7) soak(t, k, x, z, e, y)
   })
 }
 /** Reeds in clumps, stones half in the water and lilies where it lies still. Most of the shore stays open. */

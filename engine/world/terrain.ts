@@ -7,11 +7,12 @@ import { clamp } from '../core/math'
 import type { Strewn } from '../gpu/draw'
 import { part } from '../gpu/wgsl'
 import { GROUPS, type Touch } from '../physics/physics'
+import { CELLS, DOTS, RIM, type Grid } from './wide/tile'
 
 const Q = 8, TOP = 16, MARGIN = 28, GROW = 1.085, /** Numbers for each square: see spans. */ SPAN = 6
-const NEAR = new Vector3()
+/** @internal */ export const NEAR = new Vector3()
 /** The point of a triangle nearest to p, into NEAR. Returns the square of the distance. */
-function closest(px: number, py: number, pz: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number): number {
+export function closest(px: number, py: number, pz: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number): number {
   const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az, d1 = ux * (px - ax) + uy * (py - ay) + uz * (pz - az), d2 = vx * (px - ax) + vy * (py - ay) + vz * (pz - az); let s = 0, t = 0
   if (d1 > 0 || d2 > 0) {
     const d3 = ux * (px - bx) + uy * (py - by) + uz * (pz - bz), d4 = vx * (px - bx) + vy * (py - by) + vz * (pz - bz), d5 = ux * (px - cx) + uy * (py - cy) + uz * (pz - cz), d6 = vx * (px - cx) + vy * (py - cy) + vz * (pz - cz), A = d3 * d6 - d5 * d4, B = d5 * d2 - d1 * d6, C = d1 * d4 - d3 * d2
@@ -28,7 +29,8 @@ export const snap = (h: number) => Math.round(h * 1024) / 1024
 
 /** What follows from the heights of the last landscapes. */ const known = new Kept<{ normals: Uint16Array; spans: Float32Array[] }>(2)
 
-export class Terrain {
+export class Terrain implements Grid {
+  readonly wide = false; readonly flags = {}
   readonly half: number; readonly step: number; readonly cells: number
   /** Cells along one side including the part beyond the play area, and points along one side. */ readonly T: number; readonly N: number
   readonly M = MARGIN
@@ -98,6 +100,8 @@ export class Terrain {
     for (const [k, [d, s]] of best) fn(k, d, s, this.xs[k % N], this.xs[(k / N) | 0])
   }
 
+  /** Changes the land within a box: see Wide.stamp(). */
+  stamp(_box: readonly number[], fn: (t: Grid) => void) { fn(this) }
   /** Water that lay at one height within a square lies at another now. Land that is lower, but where it does not reach, stays dry to the eye. */
   soak(x0: number, z0: number, x1: number, z1: number, was: number | ((k: number, x: number, z: number) => boolean), now: number, reaches: (x: number, z: number) => boolean) {
     const { N, h, sea, normals } = this, old = typeof was === 'number' ? Math.fround(was) : 0, mine = typeof was === 'number' ? (k: number) => sea[k] === old : was; let a = N, b = 0; this.each(x0, z0, x1, z1, (k, x, z) => { if (!mine(k, x, z)) return; sea[k] = now; normals[k * 4 + 3] = DataUtils.toHalfFloat(h[k] < now && !reaches(x, z) ? -1000 : now); const j = (k / N) | 0; if (j < a) a = j; if (j > b) b = j })
@@ -186,6 +190,9 @@ export class Terrain {
 
 /** Reads the ground, for every shader whose material has the uniforms of a Terrain: from a place in the world to the grid, its height and which way it faces, and back. */
 part('grid', /* wgsl */`
+#if WIDE
+#include pieces
+#else
 fn gridH(q: vec2i) -> f32 { return textureLoad(tHeight, clamp(q, vec2i(0), vec2i(i32(m.uGrow.w))), 0).r; }
 fn gridOut(k: f32) -> f32 { return m.uGrow.x * (pow(m.uGrow.y, k) - 1.0) / (m.uGrow.y - 1.0); }
 /// World x or z of a line of the grid, and the other way round.
@@ -198,11 +205,58 @@ fn groundY(at: vec2f) -> f32 {
   let p = at - m.uGridAt; let q = clamp(vec2f(gridAt(p.x), gridAt(p.y)), vec2f(0), vec2f(m.uGrow.w - 0.001)); let f = fract(q); let i = vec2i(q); let b = gridH(i + vec2i(1, 0)); let c = gridH(i + vec2i(0, 1));
   if (f.x + f.y < 1.0) { let a = gridH(i); return a + f.x * (b - a) + f.y * (c - a); } let d = gridH(i + 1); return d + (1.0 - f.x) * (c - d) + (1.0 - f.y) * (b - d);
 }
-/// Which way it faces. uv: see gridUv.
-fn groundN(uv: vec2f) -> vec3f { let n = textureSampleLevel(tNormal, tNormalS, uv, 0).xy; return vec3f(n.x, sqrt(max(0.0, 1.0 - dot(n, n))), n.y); }
+/// What the pictures of the ground know of a place in the world: its slopes, how sunken it lies and how high the water beside it stands.
+fn landSlope(at: vec2f) -> vec4f { return textureSampleLevel(tNormal, tNormalS, gridUv(at), 0); }
+/// How many meshes of the land's net lie between a place and its rim, below 0 inside. Beyond it nobody knows how deep the water is.
+fn landRim(at: vec2f) -> f32 { let p = at - m.uGridAt; let q = abs(vec2f(gridAt(p.x), gridAt(p.y)) - m.uGrow.w * 0.5); return max(q.x, q.y) - m.uGrow.w * 0.5; }
+#endif
+/// Which way it faces.
+fn facing(n: vec2f) -> vec3f { return vec3f(n.x, sqrt(max(0.0, 1.0 - dot(n, n))), n.y); }
+fn groundN(at: vec2f) -> vec3f { return facing(landSlope(at).xy); }
+`)
+/** The same of a land of kilometres, whose pictures lie in pieces: see wide/sheets.ts. Places are counted from its corner in here. */
+part('pieces', /* wgsl */`
+/// The finest piece there is at a place: its layer, its corner and its side.
+struct Piece { layer: i32, corner: vec2f, side: f32 }
+fn pieceOf(corner: vec2f, level: f32, layer: f32) -> Piece { let side = ${CELLS}.0 * exp2(level); return Piece(i32(layer), floor(corner / side) * side, side); }
+fn pieceAt(p: vec2f) -> Piece { let t = textureLoad(tWhere, vec2i(p / ${CELLS}.0), 0); return pieceOf(p, f32(t.g), f32(t.r)); }
+fn fromCorner(at: vec2f) -> vec2f { return clamp(at + m.uRoot.x, vec2f(0.01), vec2f(m.uRoot.x * 2.0 - 0.01)); }
+fn pieceH(l: i32, q: vec2i) -> f32 { return textureLoad(tHeight, q, l, 0).r; }
+/// Its height there: the same two triangles per square as it is drawn with.
+fn pieceY(p: vec2f, P: Piece) -> f32 {
+  let q = (p - P.corner) / P.side * ${CELLS}.0; let i = vec2i(clamp(q, vec2f(0), vec2f(${CELLS - 1}))); let f = q - vec2f(i); let b = pieceH(P.layer, i + vec2i(1, 0)); let c = pieceH(P.layer, i + vec2i(0, 1));
+  if (f.x + f.y <= 1.0) { let a = pieceH(P.layer, i); return a + f.x * (b - a) + f.y * (c - a); } let d = pieceH(P.layer, i + 1); return d + (1.0 - f.x) * (c - d) + (1.0 - f.y) * (b - d);
+}
+fn pieceUv(p: vec2f, P: Piece) -> vec2f { return ((p - P.corner) / P.side * ${CELLS}.0 + 0.5) / ${CELLS + 1}.0; }
+fn dyeUv(p: vec2f, P: Piece) -> vec2f { return ((p - P.corner) / P.side * ${DOTS - 2 * RIM}.0 + ${RIM}.0) / ${DOTS}.0; }
+/// How far the next coarser piece has taken over so far from an eye: all of it before this one goes, and it comes in slowly where it comes late.
+fn pieceGone(far: f32, side: f32, born: f32) -> f32 { return max(smoothstep(0.6, 0.97, far / (side * m.uRoot.z)), 1.0 - clamp((g.time - born) * 1.6, 0.0, 1.0)); }
+fn groundY(at: vec2f) -> f32 { let p = fromCorner(at); return pieceY(p, pieceAt(p)); }
+fn landSlope(at: vec2f) -> vec4f { let p = fromCorner(at); let P = pieceAt(p); return textureSampleLevel(tNormal, tNormalS, pieceUv(p, P), P.layer, 0); }
+fn landRim(at: vec2f) -> f32 { return (max(abs(at.x), abs(at.y)) - m.uRoot.x) / 32.0; }
+`)
+/** More of what the pictures of the ground know of a place: its masks (see Terrain.mask); its colour from above and how much grass grows there. A part of its own, for whatever a text names is one picture more for the card. */
+part('lands', /* wgsl */`
+#include grid
+#if WIDE
+fn landMask(at: vec2f) -> vec4f { let p = fromCorner(at); let P = pieceAt(p); return textureSampleLevel(tMask, tMaskS, pieceUv(p, P), P.layer, 0); }
+fn landColor(at: vec2f) -> vec4f { let p = fromCorner(at); let P = pieceAt(p); return textureSampleLevel(tColor, tColorS, dyeUv(p, P), P.layer, 0); }
+#else
+fn landMask(at: vec2f) -> vec4f { return textureSampleLevel(tMask, tMaskS, gridUv(at), 0, 0); }
+fn landColor(at: vec2f) -> vec4f { return textureSampleLevel(tColor, tColorS, gridUv(at), 0); }
+#endif
 `)
 part('terrain', /* wgsl */`
 #include grid
+#if WIDE
+/// A corner of the drawn ground in the world. p: its place from the corner of the land, corner: that of its patch, s: how many metres lie between the patch's corners. tile: its piece, the coarser one below, and since when it is there.
+fn wideAt(p: vec2f, corner: vec2f, s: f32, level: f32, tile: vec4f) -> vec3f {
+  let P = pieceOf(corner, level, tile.x); let U = pieceOf(corner, level + 1.0, tile.y); var y = pieceY(p, P); let at = p - m.uRoot.x; var d = 1e9; for (var e = 0; e < 4; e++) { d = min(d, distance(vec3f(at.x, y, at.y), m.uEyes[e].xyz) * m.uEyes[e].w); }
+  let gone = select(pieceGone(d, P.side, tile.z), 0.0, tile.y < 0.0); let k = clamp((d - m.uLod.y * s) / (m.uLod.x * s * 0.985 - m.uLod.y * s), 0.0, 1.0); let o = vec2f(vec2i(p / s + 0.5) & vec2i(1)); let a = vec2f(o.x, -o.y) * s; let odd = k > 0.0 && o.x + o.y > 0.0;
+  if (odd) { y = mix(y, 0.5 * (pieceY(p - a, P) + pieceY(p + a, P)), k); }
+  if (gone > 0.0) { var u = pieceY(p, U); if (odd) { u = mix(u, 0.5 * (pieceY(p - a, U) + pieceY(p + a, U)), k); } y = mix(y, u, gone); } return vec3f(at.x, y, at.y);
+}
+#else
 /// A corner of the drawn ground in the world. q: its place on the grid, s: how many lines of the grid its patch skips. Far patches slide into the coarser shape before the next level takes over.
 fn terrainAt(q: vec2f, s: f32) -> vec3f {
   let i = vec2i(q + 0.5); let n = i32(s + 0.5); var h = gridH(i); var d = 1e9; for (var e = 0; e < 4; e++) { d = min(d, distance(q, m.uEyes[e].xy)); }
@@ -210,4 +264,5 @@ fn terrainAt(q: vec2f, s: f32) -> vec3f {
   if (k > 0.0) { let o = (i / n) & vec2i(1); if (o.x + o.y > 0) { let a = vec2i(o.x * n, -o.y * n); h = mix(h, 0.5 * (gridH(i - a) + gridH(i + a)), k); } }
   return vec3f(gridX(q.x), h, gridX(q.y));
 }
+#endif
 `)

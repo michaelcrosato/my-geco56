@@ -73,7 +73,7 @@ export const GROUPS = {
   /** What a walker cannot pass: also the unseen walls around a landscape. The land itself it asks directly (Physics.land). */ walkQuery: groups(0xffff, L.world | L.body | L.fence), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost | L.land),
 }
 
-const NO_TURN = { x: 0, y: 0, z: 0, w: 1 }, _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _inv = new Matrix4(), _s = new Vector3()
+const NO_TURN = { x: 0, y: 0, z: 0, w: 1 }, DOWN = { x: 0, y: -1, z: 0 }, _n = new Vector3(), _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4(), _inv = new Matrix4(), _s = new Vector3()
 const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.z - b.z) < 1e-6
 
 /** Square metres that hide a person: a camera looks past what stands alone and has no larger side. */
@@ -169,6 +169,11 @@ export class Body {
 
 /** Where something touches the land. isInside: it is under the ground, and the point is straight above it. */
 export interface Touch { point: Vector3; isInside: boolean }
+/** What physics wants of a landscape. One of kilometres (wide) is solid only where somebody moves; whoever looks further asks it for its heights, which come out the same whatever is solid just now. */
+export interface Land {
+  touch(x: number, y: number, z: number, r: number, out: Touch): boolean; height(x: number, z: number): number; wide?: boolean
+  hold?(x: number, z: number, vx: number, vz: number): void; rest?(): void; cast?(from: Vector3, dir: { x: number; y: number; z: number }, most: number, normal?: Vector3): number
+}
 export class Physics {
   world!: RAPIER.World
   readonly R = RAPIER
@@ -177,7 +182,7 @@ export class Physics {
   readonly bodies = new Set<Body>()
   /** @internal those that have not been through a step yet */ readonly fresh = new Set<Body>()
   dirty = false
-  /** @internal The landscape. The physics library would look at every one of its triangles to find the nearest point, so walkers ask the land itself. */ land?: { touch(x: number, y: number, z: number, r: number, out: Touch): boolean }
+  /** @internal The landscape. The physics library would look at every one of its triangles to find the nearest point, so walkers ask the land itself. */ land?: Land
   private touching = new Map<string, [Entity, Entity]>()
   private hulls = new WeakMap<BufferGeometry, { points: Float32Array; index: Uint32Array }>()
   constructor(readonly g: Game) { this.reset() }
@@ -203,10 +208,12 @@ export class Physics {
   flush() {
     if (!this.dirty || !this.g._inTick && !this.g.tool.hold) return
     for (const b of this.fresh) b._flush()
-    this.dirty = false
+    this.firm(); this.dirty = false
     // Twice, because after the first step of no length it mostly sees again what it has lost; and as often as it takes.
     const t = this.world.timestep; this.world.timestep = 0; for (let i = 0; i < 2 || i < 9 && !this.sees; i++) { this.world.step(this.events); this.events.drainCollisionEvents((a, b, started) => { if (started || !this.over(a, b)) this.early.push([a, b, started]) }) } this.world.timestep = t
   }
+  /** A land of kilometres gets solid under everybody who moves. */
+  private firm() { const { land } = this; if (!land?.wide) return; for (const e of this.g.entities) if (!e.parent && !e.asleep && (e.actor || (e as any)._move || e.body?.kind === 'dynamic' && !e.body.rb.isSleeping())) land.hold!(e.pos.x, e.pos.z, e.vel.x, e.vel.z); land.rest!() }
   /** Touches that began in flush(), told with those of the next step. */ private early: [number, number, boolean][] = []
   /** Forgets one that is over before anybody was told of it: something was made in one place and then put in another. */
   private over(a: number, b: number) { const i = this.early.findIndex((m) => m[2] && (m[0] === a && m[1] === b || m[0] === b && m[1] === a)); if (i >= 0) this.early.splice(i, 1); return i >= 0 }
@@ -319,15 +326,15 @@ export class Physics {
     this.flush(); const p = toVec(from), len = Math.hypot(dir.x, dir.y, dir.z)
     if (!(len > 1e-9)) fail('g.ray() needs a direction with some length.', 'Pass a vector such as hero.forward, or b.pos.clone().sub(a.pos).')
     const d = { x: dir.x / len, y: dir.y / len, z: dir.z / len }
-    const h = this.world.castRayAndGetNormal(new RAPIER.Ray(p, d), o.max ?? 200, true, undefined, GROUPS.anyQuery, undefined, undefined, this.filter(o) as any)
-    if (!h) return
+    const h = this.world.castRayAndGetNormal(new RAPIER.Ray(p, d), o.max ?? 200, true, undefined, GROUPS.anyQuery, undefined, undefined, this.filter(o) as any), land = this.land?.wide && o.solid !== false ? this.land.cast!(p, d, h?.timeOfImpact ?? o.max ?? 200, _n) : -1
+    if (land >= 0) return { dist: land, point: new Vector3(p.x + d.x * land, p.y + d.y * land, p.z + d.z * land), normal: _n.clone() }; if (!h) return
     return { dist: h.timeOfImpact, point: new Vector3(p.x + d.x * h.timeOfImpact, p.y + d.y * h.timeOfImpact, p.z + d.z * h.timeOfImpact), normal: new Vector3(h.normal.x, h.normal.y, h.normal.z), entity: this.owners.get(h.collider.handle) }
   }
   /** Like ray, but as thick as a ball. */
   sweep(from: Place, dir: { x: number; y: number; z: number }, radius: number, o: RayOptions = {}): RayHit | undefined {
     this.flush(); const p = toVec(from), len = Math.hypot(dir.x, dir.y, dir.z) || 1, d = { x: dir.x / len, y: dir.y / len, z: dir.z / len }
-    const h = this.world.castShape(p, { x: 0, y: 0, z: 0, w: 1 }, d, new RAPIER.Ball(radius), 0, o.max ?? 200, true, undefined, GROUPS.anyQuery, undefined, undefined, this.filter(o) as any)
-    if (!h) return
+    const h = this.world.castShape(p, { x: 0, y: 0, z: 0, w: 1 }, d, new RAPIER.Ball(radius), 0, o.max ?? 200, true, undefined, GROUPS.anyQuery, undefined, undefined, this.filter(o) as any), land = this.land?.wide && o.solid !== false ? this.land.cast!(_v.copy(p).setY(p.y - radius), d, h?.time_of_impact ?? o.max ?? 200, _n) : -1
+    if (land >= 0) return { dist: land, point: new Vector3(p.x + d.x * land, p.y - radius + d.y * land, p.z + d.z * land), normal: _n.clone() }; if (!h) return
     const t = h.time_of_impact
     return { dist: t, point: new Vector3().copy(h.witness1 as any), normal: new Vector3().copy(h.normal1 as any), entity: this.owners.get(h.collider.handle) }
   }
@@ -342,15 +349,17 @@ export class Physics {
     this.world.intersectionsWithPoint(p, () => { on = true; return false }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.anyQuery, undefined, undefined, (c) => this.owners.get(c.handle) === e); return on
   }
   /** Height of the ground at x, z, looking down from fromY. */
-  ground(x: number, z: number, fromY = 500, ignore?: Entity): { y: number; normal: Vector3; entity?: Entity } | undefined {
+  ground(x: number, z: number, fromY = this.land?.wide ? this.land.height(x, z) + 400 : 500, ignore?: Entity): { y: number; normal: Vector3; entity?: Entity } | undefined {
     this.flush()
     const h = this.world.castRayAndGetNormal(new RAPIER.Ray({ x, y: fromY, z }, { x: 0, y: -1, z: 0 }), 2000, true, undefined, GROUPS.solidQuery, undefined, undefined, (c) => { const e = this.owners.get(c.handle); return !e || (e !== ignore && e.body?.kind !== 'dynamic') })
+    const land = this.land?.wide ? this.land.cast!(_v.set(x, fromY, z), DOWN, h?.timeOfImpact ?? 2000, _n) : -1; if (land >= 0) return { y: fromY - land, normal: _n.clone() }
     if (h) return { y: fromY - h.timeOfImpact, normal: new Vector3(h.normal.x, h.normal.y, h.normal.z), entity: this.owners.get(h.collider.handle) }
   }
   /** The lowest surface at x, z where somebody could stand: the floor of a room rather than its roof, the top of a rock rather than its inside. A g.floor is there to be stood on, whatever lies below it: its top storey comes first. */
   floor(x: number, z: number, room = 1.2): number | undefined {
     this.flush(); const tops: number[] = [], bottoms: number[] = [], R = RAPIER, skip = (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); return !e || (e.body?.kind !== 'dynamic' && !e.is('player')) }
-    for (let y = 500, i = 0; i < 24 && y > -500; i++) { const h = this.world.castRayAndGetNormal(new R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, skip); if (!h) break; const at = y - h.timeOfImpact; if (h.normal.y > 0.02 && typeof (this.owners.get(h.collider.handle) as { firm?: unknown } | undefined)?.firm === 'function') return at; (h.normal.y > 0.02 && !h.collider.containsPoint({ x, y: at + 0.003, z }) ? tops : bottoms).push(at); y = at - 0.004 } // leaving a thick thing at its underside is no floor
+    const land = this.land?.wide ? this.land.height(x, z) : undefined, top = land === undefined ? 500 : land + 400; for (let y = top, i = 0; i < 24 && y > top - 1000; i++) { const h = this.world.castRayAndGetNormal(new R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, skip); if (!h) break; const at = y - h.timeOfImpact; if (h.normal.y > 0.02 && typeof (this.owners.get(h.collider.handle) as { firm?: unknown } | undefined)?.firm === 'function') return at; (h.normal.y > 0.02 && !h.collider.containsPoint({ x, y: at + 0.003, z }) ? tops : bottoms).push(at); y = at - 0.004 } // leaving a thick thing at its underside is no floor
+    if (land !== undefined && !tops.some((t) => Math.abs(t - land) < 0.01)) tops.push(land)
     // A surface counts when nothing hangs too low above it.
     const buried = (y: number) => { let on = false; this.world.intersectionsWithPoint({ x, y: y + 0.25, z }, () => { on = true; return false }, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.thickQuery, undefined, undefined, skip); return on }
     for (const t of [...tops].sort((a, b) => a - b)) if (!buried(t) && !tops.some((o) => o > t + 0.01 && o < t + room) && !bottoms.some((o) => o > t + 0.01 && o < t + room)) return t
@@ -371,7 +380,7 @@ export class Physics {
       b._flush()
       if (b._push.length) { for (const [f, at] of b._push) { const i = { x: f.x / 60, y: f.y / 60, z: f.z / 60 }; at ? b.rb.applyImpulseAtPoint(i, at, true) : b.rb.applyImpulse(i, true) } b._push.length = 0 }
     }
-    w.step(this.events); this.dirty = false; this.fresh.clear()
+    this.firm(); w.step(this.events); this.dirty = false; this.fresh.clear()
     for (const b of this.bodies) if (b.kind === 'dynamic' && !b.rb.isSleeping()) b._read()
     const met = (h1: number, h2: number, started: boolean) => {
       const a = this.owners.get(h1), b = this.owners.get(h2)
