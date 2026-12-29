@@ -93,7 +93,7 @@ export function rowsFor(has: (clip: string) => boolean): readonly Gait[] {
   return [...one('walk', GAITS.slice(0, runs), 1.4), ...one('run', GAITS.slice(runs, last), 5.5), ...one('sprint', GAITS.slice(last), 8.25)]
 }
 /** Who stops leans back against his own speed: radians ahead that are left of his lean, what is left of a high knee, how far his hips are lower and behind, in heights of them, and what a foot in the air loses of its height. */
-const BRAKE = { lean: -0.17, knee: 0.1, low: 0.01, back: 0.045, heel: 0.55 }
+const BRAKE = { lean: -0.17, knee: 0.1, low: 0.01, back: 0.045, heel: 0.35 }
 /** The legs of one body. */
 export class Legs {
   /** The first of the rows that mix with one another, twice, and one more when he goes backwards. A change of this is a leap. */ gait = 0
@@ -151,7 +151,7 @@ export class Legs {
       const thigh = k ? B.thighR : B.thighL, foot = thigh + 2, F = foot * 3, T = (thigh + 3) * 3, A = thigh * 3, stand = both + (k ? -lame : lame), soft = 0.2 * stand, t = wrap(phase + k * (0.5 - lame)), short = (long * stand - on[k] + off[k]) / 2, along = P[T] * fx + P[T + 2] * fz; let g = on[k] + short - long * t
       // It leaves as fast as the ground went, and is that fast again before it comes down: so nothing jerks when it takes hold or lets go.
       if (t >= stand) { const u = Math.min(1, (t - stand) / SOON), v = Math.min(1, (1 - t) / SOON); g = along * stretch + short * (2 * ramp((t - stand) / (1 - stand)) - 1) - (long + leave[k]) * SOON * u * (1 - u) * (1 - u) + (long + come[k]) * SOON * v * (1 - v) * (1 - v) }
-      const down = t < stand ? ramp((stand - t) / 0.05 + 0.4) * ramp(t / 0.04 + 0.4) : Math.max(ramp((stand - t) / 0.05 + 0.4), ramp((t - 1) / 0.04 + 0.4)); let bx = P[T] - along * fx + g * gx, bz = P[T + 2] - along * fz + g * gz, ax = P[F] - P[T], ay = P[F + 1] - P[T + 1], az = P[F + 2] - P[T + 2], by = P[T + 1]; by = by < toe ? toe : by + (toe - by) * down; if (t > stand) by -= this.brake * BRAKE.heel * (by - toe) /* who brakes puts the next foot down, he does not kick his heels */; if (this.raise && t > stand) by += this.raise * Math.sin(Math.PI * (t - stand) / (1 - stand))
+      const down = t < stand ? ramp((stand - t) / 0.05 + 0.4) * ramp(t / 0.04 + 0.4) : Math.max(ramp((stand - t) / 0.05 + 0.4), ramp((t - 1) / 0.04 + 0.4)); let bx = P[T] - along * fx + g * gx, bz = P[T + 2] - along * fz + g * gz, ax = P[F] - P[T], ay = P[F + 1] - P[T + 1], az = P[F + 2] - P[T + 2], by = P[T + 1]; by = by < toe ? toe : by + (toe - by) * down; if (t > stand) by -= Math.max(this.brake * BRAKE.heel, low > 0 ? 0.3 : 0) * (by - toe) /* who brakes puts the next foot down, he does not kick his heels; nor does he who sneaks, so near over the ground */; if (this.raise && t > stand) by += this.raise * Math.sin(Math.PI * (t - stand) / (1 - stand))
       if (heel) { // up on the balls of his feet: the foot turns about them
         // A foot already pointing down needs no more lift. Its horizontal direction can
         // reverse there, which otherwise snaps the ankle back the other way in mid-stride.

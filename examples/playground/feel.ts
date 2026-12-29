@@ -13,7 +13,8 @@ const PARTS: Record<string, string[]> = {
   sprint: ['begins', 'full'], turn: ['standing', 'running', 'sprinting'], tight: ['costs', 'from'], skid: ['from', 'above', 'brakes'], cap: ['level', 'downhill'], grade: ['uphill', 'downhill'],
   wall: ['before', 'after'], toes: ['metres', 'share'], short: ['metres', 'faster'], use: ['metres', 'seconds', 'keeps'], lip: ['lowest', 'highest'], roof: ['ducks', 'knees', 'belly', 'least'], into: ['begins', 'ends'], straight: ['begins', 'ends'], beam: ['begins', 'ends'], teeter: ['deep', 'near'], trail: ['begins', 'ends', 'least'], hill: ['grade', 'seconds'], brace: ['floor', 'wind'],
   hop: ['share', 'above', 'below'], landing: ['metres', 'seconds'], duck: ['rate', 'seconds'], after: ['feet', 'look', 'mouse'], slope: ['down', 'up'], patience: ['post', 'wall'], corner: ['rate', 'tight', 'seconds'], lock: ['rate', 'most'],
-  steep: ['free', 'seconds', 'takes'], rise: ['feet', 'air'], towards: ['further', 'down', 'ahead'], 'OPERATOR.round': ['after', 'takes', 'rate'],
+  steep: ['free', 'seconds', 'takes'], rise: ['feet', 'air'], towards: ['further', 'down', 'ahead'], 'OPERATOR.round': ['after', 'takes', 'rate'], small: ['seconds', 'metres'],
+  links: ['within', 'lasts', 'loses', 'gives'],
   'OPERATOR.sprint': ['degrees', 'distance', 'ahead', 'rate'], 'OPERATOR.turn': ['keys', 'touch'],
 }
 /** Every number with its slider and the place it belongs to: one of a list is called after both, turnRunning. */
