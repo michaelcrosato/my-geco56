@@ -51,4 +51,4 @@ for (const m of barn.things.filter((t) => t.name === 'manger')) g.creature('hors
 
 **In a village or a city** (`style: 'village'`, `g.building({ enterable: true, rot })`) every house with rooms gets a face of its own, too. Closed houses for whole streets: `g.village`, `g.city` (docs levels); a town that grows: docs towns.
 
-**Cost**: some fifteen draw calls close by, one from afar. To build one takes about 0.1 s: do it in `play(g)` or while something else holds the eye.
+**Cost**: its outside takes some twenty-five draw calls close by, shadows included, and about five from afar; its rooms cost what a level costs while one sees into them. To build one takes about 0.1 s: do it in `play(g)` or while something else holds the eye.
