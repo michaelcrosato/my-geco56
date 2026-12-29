@@ -650,7 +650,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 #else
   var col = body * (1.0 - see); show = min(lum(tint) * gathers, 1.0);
 #endif
-  col += light * shallows * 0.38 * smoothstep(0.2, 3.2, -bend); // fine rings more than broad waves
+  col += light * shallows * 0.4 * smoothstep(0.8, 5.0, -bend); // fine rings more than broad waves
 #if ICE // clouded depths, white cracks, and snow blown over it that the ground below lends its light and shade
   let some = smoothstep(0.4, 0.62, ic.a); let crack = smoothstep(0.72, 1.0, ia.b) * mix(0.12, 0.62, some) + smoothstep(0.8, 1.0, ib.b) * 0.14 * some + smoothstep(0.62, 0.9, ia.a * 0.6 + ib.a * 0.5) * 0.22; var drift = smoothstep(0.52, 0.74, ic.a * 0.75 + ib.a * 0.3);
 #if SHORE || STREAM // it lies thickest along the banks: metres to them, and how small the water is
