@@ -3,6 +3,7 @@
 import { Euler, InstancedMesh, Matrix4, Object3D, Vector3, type BufferGeometry, type Material, type Mesh, type MeshStandardMaterial } from 'three'
 import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
+import { guard } from '../../core/errors'
 import { clamp } from '../../core/math'
 import { GLOBALS } from '../../gpu/globals'
 import { hook } from '../../gpu/shader'
@@ -112,8 +113,8 @@ export class Show {
   private gift(x: GiftSpot) { const c = GIFTS[x.kind] ?? GIFTS.box, own = this.run.o.options.gifts, o = own && !Array.isArray(own) && typeof own === 'object' ? (own as Record<string, { model?: RunnerModel }>)[x.kind] : undefined; if (typeof o === 'object' && o.model) { const e = figure(this.g, o.model, `g.runner gifts.${x.kind}`, { tall: 0.8 }); this.run.way.place(x.s, x.x, x.y - 0.4, e.pos); e._snap(); this.scenes.push({ s: x.s, drop: () => e.remove() }); this.given.set(x, () => e.remove()); return } const slot = this.place(`gift/${x.kind in GIFTS ? x.kind : 'box'}`, c, x.s, x.x, x.y, 1, 1, 1, 1, 200); this.gifts.push({ spot: x, slot, s: x.s }) }
   private readonly given = new Map<GiftSpot, () => void>()
   private scene(x: Scene) {
-    const { g, run } = this, { way } = run, pos = way.place(x.s, x.x, x.y, new Vector3()), rot = way.yaw(x.s) + Math.PI + x.turn; let out: Entity[]
-    if (typeof x.what === 'function') { const r = (x.what as (at: unknown) => unknown)({ pos: [pos.x, pos.y, pos.z], rot, s: x.s }); out = [r].flat().filter((e): e is Entity => !!e && typeof e === 'object' && 'pos' in e) } else { const e = figure(g, x.what as never, 'g.runner put'); e.pos.copy(pos); e.yaw = rot; if (x.scale !== 1) e.scale.multiplyScalar(x.scale); e._snap(); out = [e] }
+    const { g, run } = this, { way } = run, pos = way.place(x.s, x.x, x.y, new Vector3()), rot = way.yaw(x.s) + Math.PI + x.turn; let out: Entity[] = []
+    if (typeof x.what === 'function') { const r = guard('g.runner put', () => (x.what as (at: unknown, metres: number) => unknown)({ pos: [pos.x, pos.y, pos.z], rot }, x.s)); out = [r].flat().filter((e): e is Entity => !!e && typeof e === 'object' && 'pos' in e) } else { const e = figure(g, x.what as never, 'g.runner put'); e.pos.copy(pos); e.yaw = rot; if (x.scale !== 1) e.scale.multiplyScalar(x.scale); e._snap(); out = [e] }
     this.scenes.push({ s: x.s, drop: () => { for (const e of out) if (e.alive) e.remove() } })
   }
   /** Gates across the way that are not there yet: the finish, the best run so far. */ private readonly marks: { s: number; key: string; make: (m: Maker) => void }[] = []

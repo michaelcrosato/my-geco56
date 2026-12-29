@@ -52,6 +52,9 @@ game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, ca
     g.plane({ size: 60 }); const hero = g.character('knight_m', { pos: [0, 0], control: true, hp: 100, hold: 'sword_1', fight: true }), h = g.hook(hero), ring = g.hook.post([0, 6, 8]), foe = g.creature('slime', { pos: [3, 5], hp: 30, tag: 'enemy', brain: 'melee' }), camp = g.rest([-2, 1], { name: 'Camp', upgrades: [{ id: 'a', run() {} }] })
     g.hook.post([4, 9]); hero.flask = { of: 2 }; hero.hp = 50; hero.target = foe; foe.ward({ breaks: 'fire', back: 0.5 }); g.creature('fox', { pos: [9, 9], hp: 5, tag: 'enemy', brain: 'melee' }).die(); g.after(0.1, () => hero.flask.drink()); g.after(0.4, () => { foe.ward().break(); h.throw(ring) }); g.after(0.8, () => { void camp.rest(hero) })
   },
+  way(g: any) {
+    g.save.$ran = true; const hero = g.creature('fox', { control: g.players[0], tall: 1.5 }); g.runner(hero, { style: 'forest', seed: 1, chaser: 'bear', hearts: 2, ride: 'board', pieces: { all(p: any) { p.low(6, 'left'); p.high(9, 'middle'); p.gap(14); p.mover(20, 'left', { model: { kind: 'pig' } }); p.gift(12, 'middle', 'wings'); p.target(8, 'left'); p.put((at: any) => g.creature('duck', at), 10, 6) } }, patterns: 0.3 }); g.bot(g.players[0], 'runner', { skill: 1 }); hero.power('magnet', { seconds: 1 })
+  },
   yard(g: any) {
     g.world({ biome: 'meadow', size: 80 }); const hero = g.character('knight_m', { pos: [0, 0], control: true, hold: { right: 'sword_long' }, fight: true }); for (let i = 0; i < 9; i++) g.box({ pos: [i - 4, 3 + i, 6], size: 0.5 + i / 9, body: 'dynamic' }); g.foe = g.character('orc', { pos: [3, 3], brain: 'melee', hp: 9, corpse: 0.1 })
     const mesh = new THREE.Mesh(new THREE.TorusGeometry(1, 0.2), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(document.createElement('canvas')) })); g.scene.add(mesh); const many = new THREE.InstancedMesh(new THREE.BoxGeometry(), mesh.material, 9); g.scene.add(many); g.after(0.3, () => { g.foe.die(); g.shatter(g.box({ pos: [2, 1, 2] })) })
@@ -60,7 +63,7 @@ game({ title: 'Rounds', controls: { move: true, pointer: true, confirm: true, ca
 test('six rounds of every kit leave as much behind as one: nothing', async () => {
   const s = await play(KITS, { tool: { scene: 'ward' } })
   const round = (name) => s.eval(async (g, name) => { g.over = false; g.go(name, {}, 0); await __geco.run(1.7); const m = g.render.info; let nodes = 0; g.scene.traverse(() => nodes++); return { geometries: m.shapes, textures: m.pictures, entities: g.entities.length, nodes, bodies: g.physics.world.bodies.len(), lamps: g.render.lamps.length, page: document.querySelectorAll('*').length } }, name)
-  const most = (a) => Object.fromEntries(Object.keys(a[0]).map((k) => [k, Math.max(...a.map((x) => x[k]))])), names = ['ward', 'watch', 'board', 'track', 'gates', 'finale', 'ring', 'arena', 'errand', 'spells', 'camp', 'yard'], bad = []
+  const most = (a) => Object.fromEntries(Object.keys(a[0]).map((k) => [k, Math.max(...a.map((x) => x[k]))])), names = ['ward', 'watch', 'board', 'track', 'gates', 'finale', 'ring', 'arena', 'errand', 'spells', 'camp', 'yard', 'way'], bad = []
   for (const name of names) { const r = []; for (let i = 0; i < 7; i++) r.push(await round(name)); const first = most(r.slice(1, 4)), last = most(r.slice(4)); for (const k in last) if (last[k] > first[k] + (k === 'nodes' || k === 'entities' || k === 'page' ? 6 : 0)) bad.push(`${name}: ${k} ${r.map((x) => x[k]).join(' ')}`) }
   assert.deepEqual(bad, []); assert.deepEqual(await s.errors(), []); await s.close()
 })

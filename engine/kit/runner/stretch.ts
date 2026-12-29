@@ -89,9 +89,9 @@ export class RunnerThing {
   constructor(/** 'low' 'high' 'wall' 'deck' 'ramp' 'rail' 'gap' 'side' 'comes' 'rolls' */ readonly kind: ThingKind, readonly o: RunnerThingOptions = {}) {}
 }
 /** @internal What lies or stands there and stops nobody. */
-export interface Scene { what: RunnerModel | ((at: Placed) => unknown); s: number; x: number; y: number; turn: number; scale: number; /** Its look belongs to the style. */ style?: string }
+export interface Scene { what: RunnerModel | ((at: Placed, metres: number) => unknown); s: number; x: number; y: number; turn: number; scale: number; /** Its look belongs to the style. */ style?: string }
 /** What a function given to p.put is told: where to make it. */
-export interface Placed { /** The place in the world. */ pos: [number, number, number]; /** So turned that it looks back along the way. */ rot: number; /** Metres along the way. */ s: number }
+export interface Placed { /** The place in the world. */ pos: [number, number, number]; /** So turned that it looks back along the way. */ rot: number }
 /** @internal */ export interface CoinRow { s0: number; s1: number; lane?: number; x?: number; row?: number; y?: number; count?: number }
 /** @internal */ export interface Bit { s: number; x: number; y: number }
 /** @internal */ export interface GiftSpot extends Bit { kind: string }
@@ -109,13 +109,13 @@ export class RunnerPiece {
   /** How many lanes there are; 0 where one steers freely. */ get lanes() { return this.g.free ? 0 : this.g.m.lanes }
   /** Metres from the middle of the way to its edge. */ get edge() { const { m, free } = this.g; return free ? m.edge : m.lanes * m.wide / 2 }
 
-  private place(at: number, who: string) { if (!(at >= 0 && at < 5000)) fail(`runner piece "${this.name}": p.${who}(${at}) is not on it.`, `Say how many metres from its beginning: p.${who}(20).`); return this.s + at * this.stretch }
+  private place(at: number, who: string) { if (!(at >= 0 && at < 5000)) fail(`p.${who}(${at}) is not on it.`, `Say how many metres from its beginning: p.${who}(20).`); return this.s + at * this.stretch }
   /** The numbers of lanes, counted from the left. */
   private lanesOf(l: RunnerLanes, who: string): number[] {
     const n = this.g.m.lanes; if (l === 'all') return Array.from({ length: n }, (_, i) => i); if (Array.isArray(l)) return [...new Set(l.flatMap((x) => this.lanesOf(x, who)))].sort((a, b) => a - b)
     if (l === 'left') return [0]; if (l === 'right') return [n - 1]; if (l === 'middle') return [n >> 1]
-    if (typeof l !== 'number') fail(`runner piece "${this.name}": p.${who} knows no lane "${l}".`, `${suggest(String(l), ['left', 'middle', 'right', 'all'])} Or a number: 0 is the middle, -1 the lane to its left.`)
-    const i = Math.round(l) + (n >> 1); if (i < 0 || i >= n) fail(`runner piece "${this.name}": p.${who} asks for lane ${l}, and there are ${n}.`, `Lanes go from ${-(n >> 1)} to ${n - 1 - (n >> 1)}, 0 is the middle.`); return [i]
+    if (typeof l !== 'number') fail(`p.${who} knows no lane "${l}".`, `${suggest(String(l), ['left', 'middle', 'right', 'all'])} Or a number: 0 is the middle, -1 the lane to its left.`)
+    const i = Math.round(l) + (n >> 1); if (i < 0 || i >= n) fail(`p.${who} asks for lane ${l}, and there are ${n}.`, `Lanes go from ${-(n >> 1)} to ${n - 1 - (n >> 1)}, 0 is the middle.`); return [i]
   }
   /** Metres from the left and to the right that something takes up where one steers freely. */
   private across(l: RunnerLanes, wide: number): [number, number][] {
@@ -123,7 +123,7 @@ export class RunnerPiece {
   }
   /** Puts a thing on the way: one box for each stretch of lanes that lie side by side, so that whatever stands there is as wide as they are. */
   private thing(kind: ThingKind, solid: SolidKind, at: number, lanes: RunnerLanes, o: RunnerThingOptions): RunnerThing[] {
-    this.g.knows(o.model, `runner piece "${this.name}"`); const { m, free } = this.g, d = THINGS[kind], h = o.h ?? d.h, long = o.long === undefined ? d.long * (d.long > 2 ? this.stretch : 1) : o.long * (o.long > 2 ? this.stretch : 1), s = this.place(at, kind === 'comes' ? 'mover' : kind === 'rolls' ? 'roller' : kind), out: RunnerThing[] = []
+    this.g.knows(o.model, `p.${kind === 'comes' ? 'mover' : kind === 'rolls' ? 'roller' : kind}`); const { m, free } = this.g, d = THINGS[kind], h = o.h ?? d.h, long = o.long === undefined ? d.long * (d.long > 2 ? this.stretch : 1) : o.long * (o.long > 2 ? this.stretch : 1), s = this.place(at, kind === 'comes' ? 'mover' : kind === 'rolls' ? 'roller' : kind), out: RunnerThing[] = []
     const spans: { x0: number; x1: number; lanes: number[] }[] = []
     if (free) for (const [x0, x1] of this.across(lanes, o.wide ?? 2.2)) spans.push({ x0, x1, lanes: [] })
     else for (const i of this.lanesOf(lanes, kind)) { const x = laneX(m, i), w = m.wide / 2 - 0.07, was = spans[spans.length - 1]; if (was && was.lanes[was.lanes.length - 1] === i - 1) { was.x1 = x + w; was.lanes.push(i) } else spans.push({ x0: x - w, x1: x + w, lanes: [i] }) }
@@ -172,16 +172,16 @@ export class RunnerPiece {
   }
   /** Something good to take: 'magnet' 'shield' 'boots' 'double' 'ride' 'heart' or one of your own gifts. Without a name the dice choose. */
   gift(at: number, lane: RunnerLane = 'middle', kind?: string) {
-    const { gifts, m, free } = this.g; if (kind !== undefined && !gifts.includes(kind)) fail(`runner piece "${this.name}": there is no gift "${kind}".`, `${suggest(kind, gifts)} Your own go into gifts: { feather: { … } }.`); if (!gifts.length) return
+    const { gifts, m, free } = this.g; if (kind !== undefined && !gifts.includes(kind)) fail(`p.gift: there is no gift "${kind}".`, `${suggest(kind, gifts)} Your own go into gifts: { feather: { … } }.`); if (!gifts.length) return
     const s = this.place(at, 'gift'), x = free ? (this.across(lane, 0)[0][0]) : laneX(m, this.lanesOf(lane, 'gift')[0]); this.gifts.push({ s, x, y: m.rows ? rowY(m, m.rows >> 1) + 0.4 : 1, kind: kind ?? this.rng.pick(gifts) }); this.end = Math.max(this.end, s)
   }
   /** Something beside the way that wants to be hit by what one throws. */
-  target(at: number, side: 'left' | 'right' = this.rng.chance(0.5) ? 'left' : 'right', o: RunnerTargetOptions = {}) { this.g.knows(o.model, `runner piece "${this.name}"`); const s = this.place(at, 'target'), d = side === 'left' ? -1 : 1; this.targets.push({ s, x: d * (this.edge + (o.away ?? 2)), y: o.y ?? 1.3, side: d, o }); this.end = Math.max(this.end, s) }
+  target(at: number, side: 'left' | 'right' = this.rng.chance(0.5) ? 'left' : 'right', o: RunnerTargetOptions = {}) { this.g.knows(o.model, 'p.target'); const s = this.place(at, 'target'), d = side === 'left' ? -1 : 1; this.targets.push({ s, x: d * (this.edge + (o.away ?? 2)), y: o.y ?? 1.3, side: d, o }); this.end = Math.max(this.end, s) }
   /** Puts anything there, only to be seen: a library name, a model of your own, or a function that makes something at the place it is told: p.put((at) => g.character('monk', at), 12, 'left'). It goes when it lies far behind. */
-  put(what: RunnerModel | ((at: Placed) => Entity | Entity[]), at: number, lane: RunnerLane = 'middle', o: RunnerPutOptions = {}) { this.g.knows(what, `runner piece "${this.name}"`); const { m, free } = this.g, x = free || typeof lane === 'number' && Math.abs(lane) > m.lanes / 2 ? (typeof lane === 'number' ? lane : this.across(lane, 0)[0][0]) : laneX(m, this.lanesOf(lane, 'put')[0]); this.scenes.push({ what, s: this.place(at, 'put'), x, y: o.y ?? 0, turn: o.turn ?? 0, scale: o.scale ?? 1 }) }
+  put(what: RunnerModel | ((at: Placed, metres: number) => Entity | Entity[]), at: number, lane: RunnerLane = 'middle', o: RunnerPutOptions = {}) { this.g.knows(what, 'p.put'); const { m, free } = this.g, x = free || typeof lane === 'number' && Math.abs(lane) > m.lanes / 2 ? (typeof lane === 'number' ? lane : this.across(lane, 0)[0][0]) : laneX(m, this.lanesOf(lane, 'put')[0]); this.scenes.push({ what, s: this.place(at, 'put'), x, y: o.y ?? 0, turn: o.turn ?? 0, scale: o.scale ?? 1 }) }
   /** Rows of something beside the way: p.beside('market_stall', { every: 7 }). */
-  beside(what: RunnerModel | ((at: Placed) => Entity | Entity[]), o: RunnerBesideOptions = {}) {
-    this.g.knows(what, `runner piece "${this.name}"`); const every = Math.max(1, o.every ?? 8), from = o.from ?? every / 2, to = o.to ?? (this.long || (this.end - this.s) / this.stretch), sides = o.side === 'left' ? [-1] : o.side === 'right' ? [1] : [-1, 1]; let i = 0
+  beside(what: RunnerModel | ((at: Placed, metres: number) => Entity | Entity[]), o: RunnerBesideOptions = {}) {
+    this.g.knows(what, 'p.beside'); const every = Math.max(1, o.every ?? 8), from = o.from ?? every / 2, to = o.to ?? (this.long || (this.end - this.s) / this.stretch), sides = o.side === 'left' ? [-1] : o.side === 'right' ? [1] : [-1, 1]; let i = 0
     for (let at = from; at <= to + 1e-6; at += every, i++) for (const d of sides) this.scenes.push({ what, s: this.place(at, 'beside'), x: d * (this.edge + (o.away ?? 1.6)), y: 0, turn: (o.turn ?? 0) + d * Math.PI / 2, scale: o.scale ?? 1 })
   }
   /** The way turns by a quarter at the end of this piece: whoever does not press that way in time runs into the wall. */

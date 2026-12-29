@@ -284,7 +284,7 @@ export class Touch {
     const x = e.clientX - d.box.left, y = e.clientY - d.box.top, dx = x - f.x, dy = y - f.y; f.x = x; f.y = y
     if (!f.far && Math.hypot(x - f.x0, y - f.y0) > 9) f.far = true
     if (f.role === 'stick') this.steer(f)
-    else if (f.role === 'stroke') this.stroke(f)
+    else if (f.role === 'stroke') this.stroke(f, Math.hypot(dx, dy))
     else if (f.role === 'point') {
       const { point } = d.seat(p); if (this.count('point') > 1) { this.spread(p, 'point'); return }
       if (f.far && point.down) { const [nx, ny] = d.view.spot(p, x, y); d.view.drag(p, point.x, point.y, nx, ny); point.move(nx, ny) }
@@ -346,11 +346,12 @@ export class Touch {
   /** A finger on the picture itself: the mark is there, and once it slides a little above, where it can be seen. */
   private mark(p: Player, f: Finger) { const s = this.d.seat(p), far = Math.hypot(f.x - f.x0, f.y - f.y0); s.pull = { x: 0, y: 0 }; s.point.move(...this.d.view.spot(p, f.x, f.y - 46 * this.unit * clamp(far / (50 * this.unit)))) }
   /**
-   * A stroke counts as soon as it is one: the thumb need not be lifted, and may go on to the next from where it is. The same way again it has to have rested for a moment, or one long stroke would be two.
+   * A stroke counts as soon as it is one: the thumb need not be lifted, and may go on to the next from where it is. The same way again it has to have rested for a moment, or one long stroke would be two:
+   * nothing was heard of it, and it sets out slowly. After a hitch of the page nothing was heard of it either, but then it is far away at once.
    * Whoever steers to any place does that by how far the thumb is from where it went down, which comes along when it goes too far.
    */
-  private stroke(f: Finger) {
-    const u = this.unit, now = performance.now(), rested = now - (f.moved ?? now) > 70, free = this.strokes === 'free', x = f.x - f.x0, y = f.y - f.y0, side = !free && Math.abs(x) > Math.abs(y), far = side ? Math.abs(x) : Math.abs(y), way = side ? x > 0 ? 'right' : 'left' : y > 0 ? 'down' : 'up'; f.moved = now
+  private stroke(f: Finger, by: number) {
+    const u = this.unit, now = performance.now(), rested = now - (f.moved ?? now) > 70 && by < 9 * u, free = this.strokes === 'free', x = f.x - f.x0, y = f.y - f.y0, side = !free && Math.abs(x) > Math.abs(y), far = side ? Math.abs(x) : Math.abs(y), way = side ? x > 0 ? 'right' : 'left' : y > 0 ? 'down' : 'up'; f.moved = now
     if (free) { const R = 54 * u, d = f.x - f.from!; if (Math.abs(d) > R * 1.15) f.from = f.x - Math.sign(d) * R * 1.15; this.sx = clamp((f.x - f.from!) / R, -1, 1); if (Math.abs(this.sx) < 0.08) this.sx = 0 }
     if (f.went === way && !rested) { f.x0 = f.x; f.y0 = f.y; return } if (far < (free ? 30 : 20) * u || free && Math.abs(y) < Math.abs(x) * 0.9) { if (rested && f.went && far > 6 * u) f.went = undefined; return }
     f.went = way; f.x0 = f.x; f.y0 = f.y; if (this.beats.length < 3) { this.beats.push([side ? x > 0 ? 1 : -1 : 0, side ? 0 : y > 0 ? -1 : 1, 3]); this.tick(7) }
