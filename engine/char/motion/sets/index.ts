@@ -19,8 +19,8 @@ import { aim } from './aim'
 import { stealth } from './stealth'
 import { two } from './two'
 import { feelings } from './feelings'
-import { ails } from './ails'
-import { toys } from './toys'
+import { ailing } from './ails'
+import { riding } from './toys'
 
-export const SETS: Record<string, MoveSet> = { go, tricks, dive, air, wall, ledge, climb, hook, low, falls, water, hands, blade, fists, guard, aim, stealth, two, feelings, ails, toys }
+export const SETS: Record<string, MoveSet> = { go, tricks, dive, air, wall, ledge, climb, hook, low, falls, water, hands, blade, fists, guard, aim, stealth, two, feelings, ails: ailing, toys: riding }
 for (const set of Object.values(SETS)) defineMoves(set)

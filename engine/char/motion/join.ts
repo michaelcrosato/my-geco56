@@ -7,6 +7,7 @@ import type { Entity } from '../../core/entity'
 import { lerp, smooth, wrapAngle } from '../../core/math'
 import { STEP } from '../../core/time'
 import { showing, type Cue } from './cue'
+import { bodyOf } from './pairs'
 import { PARTS, Pose, swivel, type Build, type Region } from './pose'
 
 /** How sharp a join is: seconds for each metre the furthest joint has to go, and the least and the most of them; how many more for each metre that his hips have to be lifted, beyond a quarter: getting up is work; and for a heading that he has at once, seconds and seconds more for each radian, for somebody who only turns: whoever runs off that way takes a third less. */
@@ -184,7 +185,7 @@ export class Round {
   private readonly turn = new Turn(); /** Radians that the picture is off his heading. */ get off() { return this.turn.off } /** What the rules had turned him at once by the last picture, and the step in which that was. */ private known = 0; private at = -1
   /** Turns the body that is drawn, once it has been put between the last two steps. spun: what the rules have turned him at once, all together; tall: his size against that of a grown person, for long arms take longer. */
   lay(e: Entity, spun: number, tall: number, dt: number) {
-    const by = spun - this.known, { turn } = this, { tick } = e.g.clock, q = e._ob.quaternion; this.known = spun; if (e._jump || e.parent /* who rides is not put there anew for each picture */) turn.clear()
+    const by = spun - this.known, { turn } = this, { tick } = e.g.clock, q = e._ob.quaternion; this.known = spun; if (e._jump || e.parent || bodyOf(e)?.rider /* who rides is not put there anew for each picture, and goes round with what bears him */) turn.clear()
     else if (by) { this.at = tick; turn.turned(by, roundIn(wrapAngle(turn.off - by), 0.5) * Math.max(1, tall)) }
     if (!turn.off) return; if (this.at === tick) q.copy(e.quat); q.multiply(_q.setFromAxisAngle(UP, turn.go(dt)))
   }
