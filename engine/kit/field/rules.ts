@@ -65,7 +65,7 @@ export class Plot {
       case 'clear': this.empty(s); return 0
       case 'sow': this.empty(s); s.crop = seed; s.look = this.rng.int(0, 2); s.giant = this.rng.chance(this.o.giants); return 0
       case 'reap': {
-        const k = this.o.crops.get(s.crop!)!, n = (this.rng.int(k.gives[0], k.gives[1]) + (s.care > 0.9 ? 1 : 0)) * (s.giant ? 5 : 1)
+        const k = this.o.crops.get(s.crop!)!, all = this.rng.int(k.gives[0], k.gives[1]), more = s.care > 0.9 ? all / 4 : 0, n = (all + Math.floor(more) + +this.rng.chance(more % 1)) * (s.giant ? 5 : 1)
         if (k.again > 0) { s.ripe = false; s.age = Math.max(0, 1 - k.again / k.days); s.giant = false } else this.empty(s); return n
       }
     }

@@ -5371,6 +5371,11 @@
      "doc": ""
     },
     {
+     "name": "said",
+     "sig": "said: boolean",
+     "doc": "Its days were given by the game, which nobody changes."
+    },
+    {
      "name": "seasons",
      "sig": "seasons: readonly FieldSeason[]",
      "doc": ""
@@ -5810,7 +5815,7 @@
     {
      "name": "day",
      "sig": "day: number",
-     "doc": "Days since the beginning, from 1."
+     "doc": "Days since the beginning, from 1. Set it to be there at once, with its season and weather: days.day = 22 is the first day of winter. Nothing grows by that; whoever wants the nights as well calls days.sleep()."
     },
     {
      "name": "each",
@@ -5830,7 +5835,7 @@
     {
      "name": "hour",
      "sig": "hour: number",
-     "doc": "The hour, with decimals: 13.5 is half past one. After midnight it goes on: 25 is one in the night."
+     "doc": "The hour, with decimals: 13.5 is half past one. After midnight it goes on: 25 is one in the night. Set it to be there at once: days.hour = 20."
     },
     {
      "name": "length",
@@ -28615,7 +28620,7 @@
     "days": {
      "type": "number",
      "optional": true,
-     "doc": "Days from the seed to the harvest."
+     "doc": "Days from the seed to the harvest. Ready plants are quicker where g.days has seasons of less than seven days."
     },
     "again": {
      "type": "number",
@@ -28635,7 +28640,7 @@
     "gives": {
      "type": "number | [number, number]",
      "optional": true,
-     "doc": "Pieces to a harvest: 3, or [2, 4]. Whoever never let it run dry gets one more."
+     "doc": "Pieces to a harvest: 3, or [2, 4]. Whoever never let it run dry gets a quarter more."
     },
     "price": {
      "type": "number",
@@ -46647,7 +46652,7 @@
   },
   "CropName": {
    "is": "'mushroom' | 'pumpkin' | 'strawberry' | 'carrot' | 'mint' | 'cherry' | 'wheat' | 'tulip' | 'lavender' | 'radish' | 'beet' | 'turnip' | 'potato' | 'onion' | 'leek' | 'lettuce' | 'cabbage' | 'kale' | 'tomato' | 'bean' | 'pea' | 'cucumber' | 'grape' | 'pepper' | 'eggplant' | 'blueberry' | 'melon' | 'zucchini' | 'maize' | 'sunflower' | 'poppy' | 'rose' | 'moonbell' | 'apple' | 'orange'",
-   "doc": ""
+   "doc": "The ready plants: days, seasons, harvest and prices of each on the page crops."
   },
   "Crosshair": {
    "is": "'none' | 'circle' | 'dot' | 'cross' | 'brackets'",

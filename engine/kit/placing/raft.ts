@@ -5,7 +5,7 @@ import { Quaternion, Vector3 } from 'three'
 import type { Game } from '../../game'
 import { clamp } from '../../core/math'
 import type { PlacedThing } from '../placing'
-import { covers, touches, type Kind } from './where'
+import { AFLOAT, covers, touches, type Kind } from './where'
 
 /** How far apart two decks may lie and still be one raft; how much of the slope of the water it goes along with, and how far it leans at most. */
 const JOINS = 0.35, LEANS = 0.5, MOST = 0.075
@@ -28,7 +28,7 @@ export class Rafts {
       const n = decks.length, x = decks.reduce((s, d) => s + d.pos.x, 0) / n, y = decks.reduce((s, d) => s + d.pos.y, 0) / n, z = decks.reduce((s, d) => s + d.pos.z, 0) / n, old = was.find((r) => r.decks.some((d) => decks.includes(d))), far = Math.max(1, ...decks.map((d) => Math.sqrt((d.pos.x - x) ** 2 + (d.pos.z - z) ** 2)))
       // One more plank does not make it start: it goes on from how it lay.
       this.all.push({ decks, load: this.things.filter((t) => !decks.includes(t) && !this.kind(t).floats && decks.some((d) => covers(this.kind(d), d, t.pos.x, t.pos.z, 0.02))), x, y, z, up: old ? old.up - old.nx * (x - old.x) - old.nz * (z - old.z) : this.g.water.height(x, z) - y, v: old?.v ?? 0, nx: old?.nx ?? 0, nz: old?.nz ?? 0, vx: 0, vz: 0, quick: clamp(5 / Math.sqrt(far), 1.4, 4), q: new Quaternion() })
-      for (const t of [...decks, ...this.all.at(-1)!.load]) t.e.body?._loosen()
+      for (const t of [...decks, ...this.all.at(-1)!.load]) t.e.body?._loosen(); for (const t of decks) t.e.addTag(AFLOAT)
     }
   }
   tick(dt: number) {

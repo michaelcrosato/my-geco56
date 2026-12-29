@@ -103,7 +103,7 @@ export class Placing {
 
   // ---- by code ----
   /** Sets something down, whatever is there: home.put('bed', [4, 2], { yaw: 1.6 }). For what stands there at the start. */
-  put(kind: string, at: Place, o: { yaw?: number } = {}): PlacedThing { const k = this.kindOf(kind, 'placing.put()'); return this.make(k, toVec(at, new Vector3(), (x, z) => this.g.groundAt(x, z), 'placing.put at'), o.yaw ?? 0) }
+  put(kind: string, at: Place, o: { yaw?: number } = {}): PlacedThing { const k = this.kindOf(kind, 'placing.put()'); return this.make(k, toVec(at, new Vector3(), (x, z) => k.where.includes('water') && this.g.water.depth(x, z) > 0.1 ? this.rafts.still(x, z) : this.g.groundAt(x, z) - (this.rafts.lift(x, z) ?? 0), 'placing.put at'), o.yaw ?? 0) }
   /** Takes something away for good. */
   remove(x: PlacedThing | Entity) { const T = x instanceof Entity ? this.of(x) : x; if (T) this.away(T) }
   /** The thing that an entity is. */ of(e: Entity): PlacedThing | undefined { return this.things.find((x) => x.e === e) }

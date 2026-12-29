@@ -31,14 +31,16 @@
     /** Enters a scene at once, as if chosen from the menu, or a challenge by its id, whose clock then runs: start('challenge', 'three-coins'). params.level and params.mode name entries of menu.levels and menu.modes, a name from menu.options sets that option, players: 2 seats a second person. */
     async start(scene = 'play', params = {}, more) { if (scene === 'challenge' && typeof params === 'string') await window.__gecoStart(G().challenges.get(params).scene, { ...more, challenge: params }); else await window.__gecoStart(scene, { ...params, ...more /* players: 2 is meant the same wherever it stands */ }); this.bots.clear(); this.who = 0; await run(1 / 60) }
     // ---- what a person has in the hands: real events, for menus and controls of the game's own ----
+    /** @internal Whoever takes the keys, a controller or the screen in his hands steers from there on: what goTo, move or look said last would go before every device. What the script still holds stays held. */
+    lets() { const p = this.p, b = this.bots.get(p); if (p.input.isForced && !b?.held.size) { if (p.entity) G().autopilot(p).free(); else p.input.free() } }
     /** Presses a key of the real keyboard by its place: 'KeyJ', 'Space', 'Escape', 'ShiftLeft+KeyW'. For so many seconds of the game; true leaves it down, false lets it go. */
-    async key(code, seconds) { await H().key(code, seconds) }
+    async key(code, seconds) { if (seconds !== false) this.lets(); await H().key(code, seconds) }
     /** A controller, 0 to 3, there from the first time it is named: await t.pad(0).press('cross'); t.pad(1).move(0, 1). make: 'xbox', 'playstation' or 'nintendo'. */
     pad(n = 0, make) { return new (H().Pad)(this, n, make) }
     /** A finger on the screen at x, y in 0..1, for some seconds. true leaves it there: const f = await t.touch(0.2, 0.8, true); await f.to(0.3, 0.7, 0.5); await f.up(). */
-    async touch(x, y, seconds) { return H().touch(this, x, y, seconds) }
+    async touch(x, y, seconds) { this.lets(); return H().touch(this, x, y, seconds) }
     /** The mouse goes to x, y in 0..1, and with seconds it presses there; true leaves the button down, false lets it go. button: 'left', 'right', 'middle'. */
-    async mouse(x, y, seconds, button) { await H().mouse(x, y, seconds, button) }
+    async mouse(x, y, seconds, button) { if (seconds !== false) this.lets(); await H().mouse(x, y, seconds, button) }
     /** Rolls the mouse wheel by some notches. */
     async wheel(notches) { await H().wheel(notches) }
     /** Lets real time pass, as in a browser: for what the page does by the clock on the wall, such as loading, setTimeout or a loop of its own. The game goes on meanwhile. */
@@ -129,7 +131,7 @@
   // Buttons and errands: press, hold, release, move, look, jump, goTo, drive, fight, cast, hook, use, explore, mission, command.
   for (const k of ['press', 'hold', 'release', 'move', 'look', 'jump', 'goTo', 'drive', 'fight', 'cast', 'hook', 'use', 'explore', 'mission', 'command']) Pilot.prototype[k] = function (...a) { return this.bot[k](...a) }
   // Remembers where in the script the last call was made: an error that comes from the game's own code later does not know.
-  const METHODS = Object.getOwnPropertyNames(Pilot.prototype).filter((k) => !['constructor', 'on', 'off', 'beat', 'alongside', 'stuck'].includes(k) && typeof Object.getOwnPropertyDescriptor(Pilot.prototype, k).value === 'function')
+  const METHODS = Object.getOwnPropertyNames(Pilot.prototype).filter((k) => !['constructor', 'on', 'off', 'beat', 'alongside', 'stuck', 'lets'].includes(k) && typeof Object.getOwnPropertyDescriptor(Pilot.prototype, k).value === 'function')
   // Whoever plays by themselves answers menus on the way.
   // A siege that nobody looks at gets a picture every four seconds of play instead of thirty a second: rules never ask a frame, and most of the time went into them.
   for (const k of ['explore', 'command']) { const f = Pilot.prototype[k]; Pilot.prototype[k] = async function (...a) { const geco = window.__geco, was = geco.stride; this.roams = true; if (k === 'command' && window.__blind && G().sieges?.length) geco.stride = 240; try { return await f.apply(this, a) } finally { this.roams = false; geco.stride = was } } }

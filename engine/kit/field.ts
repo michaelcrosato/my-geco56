@@ -2,7 +2,7 @@
 import { BoxGeometry, Mesh, MeshBasicMaterial, Vector3, type Object3D } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
-import { check, fail, pickNamed, suggest } from '../core/errors'
+import { check, fail, pickNamed, suggest, warn } from '../core/errors'
 import { smooth, toVec, type Place, type Tint } from '../core/math'
 import type { Sculpture } from '../render/sculpt'
 import type { HeldOptions } from '../char/held'
@@ -10,9 +10,9 @@ import { teach as teaches } from '../ai/bots'
 import type { Player } from '../input/input'
 import { say, t, texts } from '../ui/lines'
 import { tentsOf } from '../world/sky/weather'
-import { bagOf, learn, noShelf } from './bag/of'
+import { bagOf, learn, noShelf, shelfOf } from './bag/of'
 import { hoursOf, noHours } from './days/hours'
-import { ALL_SEASONS, CROP_NAMES, readCrops, type Crop, type CropName, type CropOptions, type FieldSeason } from './field/crops'
+import { ALL_SEASONS, CROP_NAMES, paced, readCrops, type Crop, type CropName, type CropOptions, type FieldSeason } from './field/crops'
 import { Crows } from './field/crows'
 import { Earth } from './field/earth'
 import { Flights, pours } from './field/flights'
@@ -80,7 +80,7 @@ export class Field {
     if (this.top) this.body = frameModel(g, cols * cell, rows * cell, o.bed === 'stones').put({ pos: [at.x, at.y, at.z], rot: this.yaw, tag: 'bed', body: 'static' })
     else if (lies && o.edge !== false) this.body = cordModel(g, cols * cell + 0.3, rows * cell + 0.3).put({ pos: [at.x, at.y, at.z], rot: this.yaw, body: 'none' })
     if (o.crows) this.crows = new Crows(this); const hours = hoursOf(g); if (o.day !== undefined) { if (!(o.day > 0)) fail(`g.field(): a day of ${o.day} s is no day.`, 'Give seconds: day: 120.'); hours.day = o.day } this.leave.push(hours.on((h, weather) => this.pass(h, weather))); this.leave.push(keepsOf(g).put('field', { get: () => this.plot.save(), set: (v) => { this.plot.load(v ?? {}); this.draw(true) } }))
-    this.leave.push(spare(g, (x, z) => this.alive && this.at([x, z]) ? t`Something grows there.` /* why a table or a fence cannot stand on this ground */ : undefined)); this.draw(true); teach(g, this); if (o.warm) this.warm = true
+    this.leave.push(spare(g, (x, z) => this.alive && this.at([x, z]) ? t`Something grows there.` /* why a table or a fence cannot stand on this ground */ : undefined)); this.draw(true); teach(g, this); hours.begun(() => { const { season } = hours.led!; if (!season || o.roofed || !this.alive) return; const { items } = shelfOf(g), was = [...this.crops.values()].map((k) => [k, sowing(this, k)] as const); paced(this.crops, season); for (const [k, text] of was) { const x = items.get(`${k.id}_seeds`); if (x?.text === text) x.text = sowing(this, k) } }); if (o.warm) this.warm = true
   }
   /** Is its earth warm? No frost and no snow then, and every season is right. */
   get warm() { return !!this.plot.o.warm }
@@ -201,6 +201,11 @@ export class Field {
     } for (let i = n; i < this.marks.length; i++) this.marks[i].show(); for (const m of this.marks) m.frame(dt)
   }
   /** Is this place dug earth? For feet: 'mud' where it is wet. */ /** @internal */ ground(x: number, z: number) { const s = this.at([x, z]); return s?.dug ? s.wet > 0.6 ? 'mud' : 'dirt' : undefined }
+  /** @internal For check: what stands on it where something should grow. */
+  blocked() {
+    const { g } = this, on = new Map<string, number>(); let n = 0; for (const s of this.squares) { const p = this.place(s, _w), hit = g.physics.ray([p.x, p.y + this.top + 1.4, p.z], [0, -1, 0], { max: 1.1, ignore: [...(this.body ? [this.body] : []), ...g.entities.filter((e) => e.actor)] }); if (hit) { n++; const what = hit.entity?.label ?? 'something solid'; on.set(what, (on.get(what) ?? 0) + 1) } }
+    if (n) warn(`g.field() at [${Math.round(this.pos.x)}, ${Math.round(this.pos.z)}]: ${n} of its ${this.squares.length} squares ${n === 1 ? 'has' : 'have'} something standing on them (${[...on.keys()].slice(0, 3).join(', ')}).`, 'Move it or give it another size. The rooms of a g.level come with furniture: dress: 0 leaves them empty.')
+  }
   /** Takes it away, with all that grows there. */
   remove() { if (!this.alive) return; this.alive = false; for (const f of this.leave) f(); for (const w of this.workers.values()) w.end(); for (const f of [...this.framed.values(), ...this.marks]) f.dispose(); this.plants?.clear(); this.crows?.clear(); this.warm = false; this.tent?.removeFromParent(); this.tent?.geometry.dispose(); this.tent?.material.dispose(); this.earth?.dispose(); this.body?.remove() }
 }
@@ -232,14 +237,18 @@ function cordModel(g: Game, w: number, d: number): Sculpture {
 /** What a field brings into bags: what grows, the seeds for it, and the tools, a plain one of each and one that takes three squares. */
 function teach(g: Game, F: Field) {
   const all: Parameters<typeof learn>[1] = {}; for (const k of F.crops.values()) {
-    const seasons = k.seasons.length === 4 || F.o.roofed ? '' : seasonsOf(k), days = t.n(k.days, { one: '{count} day', other: '{count} days' } /* how long a plant takes to ripen */)
     all[k.id] = { label: k.label, text: k.text, model: () => yieldMesh(g, k.look, dyeOf(k)), price: k.price, pays: 1 }
-    all[`${k.id}_seeds`] = { label: t`${k.label} seeds` /* a bag of seeds: Carrot seeds */, text: seasons ? t`Sow in ${seasons}. ${days}.` /* on a bag of seeds: Sow in spring and autumn. 3 days. */ : `${days}.`, model: () => packet(g, k.look, dyeOf(k)), price: k.seeds, tool: 'sow', of: k.id, hold: HANGS.seeds, now: () => F.plot.inSeason(k.id, hoursOf(g).weather.season) }
+    all[`${k.id}_seeds`] = { label: t`${k.label} seeds` /* a bag of seeds: Carrot seeds */, text: sowing(F, k), model: () => packet(g, k.look, dyeOf(k)), price: k.seeds, tool: 'sow', of: k.id, hold: HANGS.seeds, now: () => F.plot.inSeason(k.id, hoursOf(g).weather.season) }
   }
   learn(g, { ...all,
     spade: { label: t`Spade`, model: () => gardenTool(g, 'spade').copy(), stack: 1, price: 60, tool: 'dig' }, can: { label: t`Watering can`, model: () => gardenTool(g, 'can').copy(), stack: 1, price: 60, tool: 'water', hold: HANGS.can },
     broad_spade: { label: t`Broad spade`, text: t`Turns three squares at a stroke.`, model: () => gardenTool(g, 'spade').copy(), stack: 1, price: 600, tool: 'dig', power: 3, hold: { scale: 1.2 } }, long_can: { label: t`Long can`, text: t`Waters three squares at once.`, model: () => gardenTool(g, 'can').copy(), stack: 1, price: 600, tool: 'water', power: 3, hold: { ...HANGS.can, scale: 1.2 } },
   })
+}
+/** What stands on its bag of seeds. */
+function sowing(F: Field, k: Crop): string {
+  const seasons = k.seasons.length === 4 || F.o.roofed ? '' : seasonsOf(k), days = t.n(k.days, { one: '{count} day', other: '{count} days' } /* how long a plant takes to ripen */)
+  return seasons ? t`Sow in ${seasons}. ${days}.` /* on a bag of seeds: Sow in spring and autumn. 3 days. */ : `${days}.`
 }
 /** The seasons in which it can be sown, in words. */ const seasonsOf = (k: Crop) => t.list(k.seasons.map((s) => say(SEASONS[s])))
 /** Water above which earth asks for no more. */ const SOAKED = 0.7
@@ -259,7 +268,7 @@ export const fieldPlugin: Plugin = {
     const was = g.surfaceAt; g.surfaceAt = (x, z) => { for (const f of beds.get(g)?.all ?? []) { const s = f.alive && f.ground(x, z); if (s) return s } return was?.(x, z) ?? 'stone' }
   },
   sceneStart(g) { beds.set(g, { all: [] }) },
-  tick(g) { hoursOf(g).tick(); for (const f of beds.get(g)!.all) f.tick() },
+  tick(g) { hoursOf(g).tick(); for (const f of beds.get(g)!.all) { f.tick(); if (g.tool.catalog && g.clock.tick === 30) f.blocked() } },
   frame(g, dt) { const S = beds.get(g); if (!S?.beds) return; for (const f of S.all) f.frame(dt); S.beds.frame(dt); S.flights!.frame(dt) },
   draw(g) { const S = beds.get(g); if (S?.beds && g.render.jumped) S.beds.frame(0) },
   sceneEnd(g) { const S = beds.get(g); for (const f of S?.all ?? []) f.remove(); S?.flights?.clear(); S?.beds?.dispose(); beds.delete(g); noHours(g); noKeeps(g); noShelf(g) },

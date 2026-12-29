@@ -1,4 +1,12 @@
 {
+ "moves": {
+  ".days|.placing": [
+   "sit",
+   "sit_idle",
+   "sleep",
+   "stand_up"
+  ]
+ },
  "words": {
   ".days": [
    "data:band_guitar",

@@ -146,7 +146,12 @@ const root = (w) => { const r = w.replace(/(ings?|ies|ed|es|s|y)$/, ''); return 
 const TOUR = 'finish'
 /** Classes of the renderer that a game works with. The others stand behind everything else in a search. */
 const DRAWS = new Set(['CameraRig', 'Lamp', 'Maker', 'Piece', 'Sculpture', 'Materials', 'Quality', 'Render', 'Shader', 'Work'])
-const rows = () => { const a = api(), out = []; for (const t of topics()) for (const l of text(t.name).split('\n')) if (l.length > 8 && !/^[-|\s]+$|^```|^> |^import /.test(l)) out.push({ at: `docs ${t.name}`, l: l.replace(/^[-|]\s*/, '').trim(), k: t.name === TOUR ? 0.7 : 1.15 })
+const cells = (l) => l.replace(/^\|\s*|\s*\|$/g, '').split(/\s*\|\s*/)
+/** The lines of a page. A row of numbers under many heads says nothing by itself: it brings them along. */
+function linesOf(page) {
+  let head; return page.split('\n').map((l) => { if (l[0] !== '|') { head = undefined; return l } const all = cells(l); if (!head) { head = all; return l } return head.length < 6 || /^[-|\s]+$/.test(l) ? l : `${all[0]}: ${all.slice(1).map((x, i) => `${head[i + 1]} ${x}`).join(' · ')}` })
+}
+const rows = () => { const a = api(), out = []; for (const t of topics()) for (const l of linesOf(text(t.name))) if (l.length > 8 && !/^[-|\s]+$|^```|^> |^import /.test(l)) out.push({ at: `docs ${t.name}`, l: l.replace(/^[-|]\s*/, '').trim(), k: t.name === TOUR ? 0.7 : 1.15 })
   for (const [c, x] of Object.entries(a.classes)) for (const m of x.members) if (m.doc || c === 'Game') out.push({ at: `${shown(c)}.${m.name}`, l: m.doc || m.sig, name: [c, m.name], k: c === 'Game' ? 1.2 : /^engine\/(gpu|render)\//.test(x.file) && !DRAWS.has(c) ? 0.45 : 1 })
   for (const [n, x] of Object.entries(a.exports)) if (x.doc) out.push({ at: `import { ${n} } from 'geco'`, l: `${x.sig.replace(/^(\w+): (\(.*?\)) => .*$/, '$1$2').replace(/\): .*$/, ')')}   ${x.doc}`, name: ['', n], k: 0.75 })
   for (const [n, o] of Object.entries(a.options)) for (const [k, p] of Object.entries(o.props)) if (!p.from) out.push({ at: `${n === 'GameConfig' ? 'game()' : n}.${k}`, l: p.doc || p.type, name: [n, k], k: 1 })

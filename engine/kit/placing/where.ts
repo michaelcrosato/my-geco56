@@ -17,7 +17,8 @@ export interface Spot { pos: Vector3; yaw: number; lift?: number; on?: PlacedThi
 export interface Site { readonly g: Game; readonly things: PlacedThing[]; readonly reach: number; readonly area?: { at: Place; r: number } | ((at: Vector3, kind: string) => boolean | string); kind(x: PlacedThing): Kind; count(kind: string): number; readonly rafts: { lift(x: number, z: number, more?: number): number | undefined; still(x: number, z: number): number } }
 
 /** How far a thing may stick out over an edge, and ground may rise under it; half the width of a gap that it bridges. */ const HANGS = 0.35, RISES = 0.3, GAP = 0.12
-const NOBODY = '\0none', _v = new Vector3()
+/** Rays that look for a floor meet what stands still, and the decks of rafts, which bear this tag. */ export const AFLOAT = '$afloat'
+const _v = new Vector3()
 /** From the space of a thing to the world, above the ground. */
 export const turned = (x: number, z: number, yaw: number): [number, number] => { const c = Math.cos(yaw), s = Math.sin(yaw); return [x * c + z * s, z * c - x * s] }
 /** The middle of its feet. */
@@ -59,7 +60,7 @@ function before(k: Kind, p: Player, looks: number, eye: number, reach: number): 
   const [x, z] = turned(view === 'third' ? k.snap ? -0.15 : -0.45 - Math.min(0.5, k.size.x / 3) : 0, Math.min(reach, Math.max(least, far)), looks); return new Vector3(e.pos.x + x, e.pos.y, e.pos.z + z)
 }
 /** What a thing could stand on there: the land, a floor, a path, but not the table that stands on it. */
-function floorAt(S: Site, x: number, z: number, from: number): number | undefined { return S.g.physics.ray([x, from, z], [0, -1, 0], { max: 3.2, tag: NOBODY, ignore: S.things.filter((q) => !S.kind(q).flat).map((q) => q.e) })?.point.y }
+function floorAt(S: Site, x: number, z: number, from: number): number | undefined { return S.g.physics.ray([x, from, z], [0, -1, 0], { max: 3.2, tag: AFLOAT, ignore: S.things.filter((q) => !S.kind(q).flat).map((q) => q.e) })?.point.y }
 /** The height of what carries it there. A gap between two boards does as they do, if they lie on both sides of it. enough: so high it need not look for one. */
 function carries(S: Site, x: number, z: number, from: number, enough = Infinity): number {
   const { g } = S, at = (x: number, z: number) => { const y = floorAt(S, x, z, from); if (y !== undefined) return y; const deep = g.water.depth(x, z); return deep > 0.1 ? g.water.height(x, z) - deep : g.groundAt(x, z) }; let y = at(x, z); if (y >= enough) return y
@@ -109,7 +110,7 @@ function against(S: Site, k: Kind, pos: Vector3, yaw: number, e: Entity, on?: Pl
   const { g } = S, Y = pos.y + lift, W = k.size.x / 2, D = k.size.z / 2, [mx, mz] = middle(k, pos, yaw), no = forbids(S, k, pos); if (no) return no
   if (!on && !floats) { const { min: A, max: B } = k.feet; for (const [a, b] of [[0.5, 0.5], [0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]]) {
     const [dx, dz] = turned(A.x + (B.x - A.x) * a, A.z + (B.z - A.z) * b, yaw), x = pos.x + dx, z = pos.z + dz, why = sparedAt(g, x, z); if (why) return why; const y = carries(S, x, z, Y + 0.7, Y - 0.05)
-    if (y < Y - HANGS) return t`It would hang over the edge.`; if (g.water.depth(x, z) > 0.08 && y < g.water.height(x, z)) return t`Not in the water.` /* why something cannot be set down here */
+    if (y < Y - HANGS) return t`It would hang over the edge.`; if (g.water.depth(x, z) > 0.08 && y < S.rafts.still(x, z) + lift) return t`Not in the water.` /* why something cannot be set down here */
     if (y > Y + (k.flat ? RISES - 0.1 : RISES)) return t`The ground is too uneven.`
   } }
   for (const x of S.things) {

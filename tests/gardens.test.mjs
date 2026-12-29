@@ -3,6 +3,8 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { bare } from '../tools/bare.mjs'
+import { esbuild } from '../tools/bundle.mjs'
+import { table, written } from '../tools/crops.mjs'
 import { play } from './harness.mjs'
 
 const CONTROLS = `controls: ['hero', 'bag', 'placing']`
@@ -18,7 +20,27 @@ test('what is watered ripens in its days, what is dry waits and then dies, frost
   for (let day = 0; day < 3; day++) { f.do('water', a); f.do('water', c); f.do('water', d); f.pass(15); f.pass(9, { dark: 1 }) } assert.ok(a.ripe, `a carrot takes three days: ${a.age}`); assert.ok(d.ripe && !c.ripe); assert.ok(b.dry > 0.5 && !b.dead && b.age < 0.75, `dry: ${b.dry} days, ${b.age}`)
   assert.ok(f.do('reap', a) >= 4); assert.equal(a.crop, undefined, 'a harvest is its end'); assert.equal(f.store.carrot, f.store.carrot | 0); f.pass(24 * 3); assert.ok(b.dead); assert.match(news.join('|'), /withered carrot dry/); assert.equal(f.count('clear'), 2)
   for (const q of house.squares) { house.do('dig', q); house.do('sow', q); house.do('water', q) } f.do('clear', c); f.do('sow', c, { crop: 'tomato' }); f.do('water', c); for (const F of [f, house]) F.pass(6, { frost: true, dark: 1, rain: 1 }); assert.ok(c.dead, 'out in the frost'); assert.ok(house.squares.every((q) => !q.dead), 'under a roof'); assert.ok(d.wet > 0.9 && house.squares[0].wet < 0.9, 'and no rain comes in')
-  for (let i = 0; i < 6; i++) { house.do('water', house.squares[0]); house.pass(24) } const q = house.squares[0]; assert.ok(q.ripe); house.do('reap', q); assert.ok(q.crop === 'tomato' && !q.ripe && q.age > 0.5, 'a tomato bears again'); assert.deepEqual(s.errors(), []); await s.close()
+  for (let i = 0; i < 6; i++) { house.do('water', house.squares[0]); house.pass(24) } const q = house.squares[0]; assert.ok(q.ripe); house.do('reap', q); assert.ok(q.crop === 'tomato' && !q.ripe && q.age >= 0.5, 'a tomato bears again'); assert.deepEqual(s.errors(), []); await s.close()
+})
+
+test('every plant bears in the season in which it is sown, however short the seasons are; what the game says itself stays, and is told where that cannot work', async () => {
+  const YEAR = ['spring', 'summer', 'autumn', 'winter', 'spring', 'summer', 'autumn', 'winter', 'spring']; for (const length of [7, 4, 2]) {
+    const s = await yard(`S.f.remove(); S.f = g.field({ at: [0, 9], size: [7, 5], giants: false, withers: false }); S.days = g.days({ length: ${length}, music: false, weather: () => 'fair' })`), { f } = s.g.state, [q] = f.squares, late = []; for (const c of f.crops.values()) {
+      if (/apple|orange|cherry/.test(c.id)) continue; const first = Math.max(0, YEAR.findIndex((x, i) => i > 0 && c.seasons.includes(x) && !c.seasons.includes(YEAR[i - 1]))), at = (day) => YEAR[first + Math.floor(day / length)]; f.plot.load({}); f.do('dig', q); assert.equal(f.plot.do('sow', q, c.id, at(0)), 0, c.id); let day = 0
+      for (; !q.ripe && c.seasons.includes(at(day)) && day < 4 * length; day++) { q.wet = 1; f.pass(day ? 15 : 13, { season: at(day) }); f.pass(9, { season: at(day), dark: 1 }) } if (!q.ripe) late.push(`${c.id}, ${c.days} days`)
+    } assert.deepEqual(late, [], `in seasons of ${length} days`); assert.equal(f.crops.get('radish').days, { 7: 2, 4: 1, 2: 1 }[length]); assert.deepEqual(s.errors(), []); await s.close()
+  }
+  const s = await yard(`S.f.remove(); S.days = g.days({ length: 4, music: false }); S.f = g.field({ at: [0, 9], crops: { melon: { days: 9 }, pea: { days: 3 }, bean: true } })`), { f } = s.g.state; assert.deepEqual([...f.crops.values()].map((c) => c.days), [9, 3, 2]); assert.match(s.errors(true).join(), /melon takes 9 days and has only 4 in a row to grow in/); assert.doesNotMatch(s.errors(true).join(), /pea takes/); await s.close()
+})
+
+test('the table in docs/crops.md has the numbers of the plants', async () => { assert.equal(written(), await table(), 'node tools/crops.mjs writes it anew') })
+
+test('no plant is smaller in a step of its growth than in the one before, and its own colour is in what it bears', async () => {
+  const out = await esbuild({ stdin: { contents: "export { LOOKS, AT, plantShape, yieldShape } from './grow'; export { stepOf } from './show'", resolveDir: 'engine/kit/field', loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], logLevel: 'error' }), { LOOKS, AT, plantShape, yieldShape, stepOf } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'))
+  const tall = (g) => { const p = g.attributes.position; let y = 0; for (let i = 0; i < p.count; i++) y = Math.max(y, p.getY(i)); return y }, paint = (g) => [...g.attributes.color.array].map((x) => x.toFixed(2)).join(), bad = []; for (const n of Object.keys(LOOKS).filter((n) => n !== 'weed')) {
+    const H = AT.map((_, i) => (tall(plantShape(n, i, 0, 0)) + tall(plantShape(n, i, 1, 0)) + tall(plantShape(n, i, 2, 0))) / 3); let was = 0; for (let age = 0; age <= 1; age += 0.05) { const [i, k] = stepOf({ age, ripe: age > 0.999 }, LOOKS[n].staked), h = H[i] * k; if (h < was * 0.96) bad.push(`${n} at ${age.toFixed(2)}: ${was.toFixed(2)} m, then ${h.toFixed(2)}`); was = Math.max(was, h) }
+    if (paint(yieldShape(n, '#2030ff')) === paint(yieldShape(n))) bad.push(`${n} does not take a colour`); if (paint(plantShape(n, AT.length - 1, 0, 0, '#2030ff')) === paint(plantShape(n, AT.length - 1, 0, 0))) bad.push(`${n} on the field does not take a colour`)
+  } assert.deepEqual(bad, [])
 })
 
 test('saved in the middle of its growth and loaded into another garden it goes on as if nothing had been', async () => {
@@ -99,6 +121,22 @@ test('a gap between two boards is no edge, and a mast stands where its foot does
   const why = async (x, z, yaw) => { who.pos.set(x, 0.71, z); who.yaw = yaw; who._snap(); g.player.input.set({ yaw, pitch: 0.3, dir: { x: 0, z: 0 } }); await s.tick(2); const { spot } = [...home.hands.values()][0]; return [spot.why, spot.pos] }
   home.hold('stool'); let over = 0; for (let z = 1.2; z < 1.8; z += 0.03) { const [no, at] = await why(-0.57 + 0.1 * (z - 1.5), z, Math.PI); assert.equal(no, '', `at ${at.toArray()}`); assert.ok(Math.abs(at.y - 0.7) < 0.02, `on the boards: ${at.y}`); if (Math.abs(at.z) < 0.02 && Math.abs(at.x) < 0.02) over++ } assert.ok(over, 'one of them right over the place where four of them meet')
   home.hold('mast'); const [no, at] = await why(0.2, 1.5, Math.PI); assert.equal(no, '', `its foot at ${at.toArray()}`); home.hold('stool'); const said = []; for (let x = 1; x < 1.6; x += 0.04) said.push((await why(x, 1.5, Math.PI))[0]); assert.equal(said[0], ''); assert.ok(said.includes('It would hang over the edge.'), said.join('|')); assert.deepEqual(s.errors(), []); await s.close()
+})
+
+test('decks that touch are one raft: it carries whoever steps on it, rides the waves with all that stands on it, and is kept as if the sea lay still; a jetty stands', async () => {
+  const s = await yard(`g.water({ level: 2, waves: 0.6 }); S.home = g.placing({ kinds: { deck: true, table: true, lantern: true, fence: true, jetty: { model: g.model((m) => { m.box(2, 0.3, 2) }), on: 'water', flat: true, floats: false }, plank: { model: g.model((m) => { m.box(2, 0.3, 2) }), on: 'water', flat: true } } }); for (const [x, z] of [[0, -20], [2, -20], [0, -22], [0, -30]]) S.home.put('deck', [x, z]); S.home.put('jetty', [30, -20]); S.home.put('plank', [40, -20]); S.home.put('table', [2, -20]); const w = S.who[0]; w.pos.set(0, 3, -20); w._snap()`, { field: '' }), { home, who: [who] } = s.g.state, g = s.g, [a, b, c, far, jetty, plank, table] = home.things
+  const note = () => JSON.stringify(home.things.map((x) => [x.kind, ...x.pos.toArray()])), was = note(), gap = (x, y) => x.e.pos.distanceTo(y.e.pos); await s.run(1.5); const w = [gap(a, b), gap(b, c), gap(a, table)]; let low = 9, high = -9, most = 0, least = 9, apart = 0
+  for (let i = 0; i < 80; i++) { await s.run(0.1); low = Math.min(low, a.e.pos.y); high = Math.max(high, a.e.pos.y); const on = who.pos.y - a.e.pos.y; most = Math.max(most, on); least = Math.min(least, on); apart = Math.max(apart, Math.abs(a.e.pos.y - far.e.pos.y)); [gap(a, b), gap(b, c), gap(a, table)].forEach((x, i) => assert.ok(Math.abs(x - w[i]) < 0.002, 'as one piece')) }
+  assert.ok(high - low > 0.08, `it moves by ${high - low}`); assert.ok(least > 0.2 && most < 0.5 && !who.swimming, `he stands ${least} to ${most} above it`); assert.ok(apart > 0.03, 'another raft goes by itself'); assert.equal(jetty.e.pos.y, 2); assert.ok(plank.e.body, 'whatever lies on water carries'); assert.equal(note(), was, 'the places it was given are still water')
+  const stand = async (x, z, yaw) => { who.pos.set(x, a.e.pos.y + 0.4, z); who.yaw = yaw; who._snap(); g.player.input.set({ yaw, pitch: 0.3, dir: { x: 0, z: 0 } }); await s.tick(4); return [...home.hands.values()][0].spot }; home.hold('deck'); const more = await stand(0, -22.4, Math.PI); assert.deepEqual([more.why, more.pos.toArray()], ['', [0, 2, -24]], 'the next one goes on straight before him')
+  home.hold('fence'); const rail = await stand(2.2, -20.3, 0); assert.equal(rail.why, '', 'a fence finds the edge'); assert.ok(Math.abs(rail.pos.z + 19.08) < 0.01, `${rail.pos.toArray()}`); home.hold('lantern'); const top = await stand(2.9, -21.4, 0); assert.equal(top.on, table); home.hold('table'); assert.equal((await stand(0, -21.1, Math.PI)).why, 'It would hang over the edge.'); assert.equal((await stand(0, -22.7, Math.PI)).why, 'Not in the water.'); assert.deepEqual(s.errors(), []); await s.close()
+})
+
+test('whoever lies in a bed lies on its mattress with his head on the pillow, from whichever side he comes', async () => {
+  const s = await yard(`S.home = g.placing({ kinds: { bed: true } }); S.home.put('bed', [6, -3])`), { home, who: [e] } = s.g.state, [bed] = home.things, head = []; for (const x of [-1.5, 1.5]) {
+    e.pos.set(6 + x, 0.05, -3); e._snap(); await s.run(0.2); void e.do('lie', bed.e); await s.run(2.5); const { body, seat } = e.skills.by.b; s.frame(); assert.equal(`${body.name} ${body.beat}`, 'lying rest'); assert.ok(seat.floor > 0.45 && seat.floor < 0.6, `the mattress is ${seat.floor} m high`); assert.ok(seat.pillow > 0.6, `the pillow lies ${seat.pillow} m from his middle`); head.push(seat.yaw + seat.turn); assert.ok(bed.cover.visible, 'and a blanket over him')
+    push(s, 0, { dir: { x: Math.sign(x), z: 0 } }); await s.run(1.2); push(s, 0, {}); s.frame(); assert.ok(!bed.cover.visible, 'up again')
+  } assert.ok(Math.abs(Math.sin((head[0] - head[1]) / 2)) < 0.05, `the same way round: ${head}`); assert.deepEqual(s.errors(), []); await s.close()
 })
 
 test('a day has an end: two must both go to bed, the night waters and ripens, letters come, seasons turn, and all of it is there again', async () => {
