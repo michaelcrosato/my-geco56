@@ -22,7 +22,7 @@ export function strings(g: Game) {
     m.paint(GOLD, 'gold'); m.box(5 * WIDE + 0.4, 0.09, 0.13, 0.03).at(0, -0.16, -BEAT / 2 + 0.1); m.paint('#f3efe4', 'gloss'); m.both(() => m.cylinder(0.2, 0.03, { sides: 28 }).at(WIDE * 0.5, -0.165, 0))
   }).copy(); tile.add(neck)
   at.forEach((v, i) => {
-    const r = 0.095 - i * 0.013, geo = new THREE.CylinderGeometry(r, r, BEAT, 10, 22, true).rotateX(Math.PI / 2), mat = hook(new THREE.MeshStandardMaterial({ color: i < 3 ? '#c98f4e' : '#e6dccb', roughness: 0.32, metalness: 0.85 }), {
+    const r = 0.095 - i * 0.013, geo = new THREE.CylinderGeometry(r, r, BEAT, 8, 8, true).rotateX(Math.PI / 2), mat = hook(new THREE.MeshStandardMaterial({ color: i < 3 ? '#c98f4e' : '#e6dccb', roughness: 0.32, metalness: 0.85 }), {
       name: 'string', uniforms: { hit: { value: v } }, defs: 'fn swing(at: vec3f, h: vec4f) -> vec2f { let d = distance(at, h.xyz); let front = h.w * 70.0; let on = smoothstep(front, front - 4.0, d) * exp(-d * 0.02); return vec2f(on * exp(-h.w * 2.4) * smoothstep(0.0, 3.0, d), exp(-abs(d - front) * 0.45) * exp(-h.w * 1.1)); }',
       world: 'w += wn * swing(w, m.hit).x * 0.13 * (0.6 + 0.4 * sin(g.time * 90.0 + w.x + w.z));', surface: `${i < 3 ? 's.albedo *= 0.78 + 0.3 * abs(sin(v.at.x * 46.0 + v.at.z * 46.0)) * exp(-spot.depth * 0.12);' : ''} let q = swing(v.at, m.hit); s.glow += vec3f(1.0, 0.62, 0.22) * (q.x * 1.6 + q.y * 7.0);`,
     }); add(geo, mat, (2 - i) * WIDE, 0, 0)
