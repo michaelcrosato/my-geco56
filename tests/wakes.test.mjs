@@ -102,3 +102,13 @@ test('the first stone that falls into a still pool draws rings that everybody se
   const ring = () => s.eval(async (g) => { __geco.draw(0); __geco.draw(0); return colourAt(Array.from({ length: 160 }, (_, i) => { const a = i * 0.618 * 6.2832, r = 0.7 + i / 160; return [Math.sin(a) * r, 0.8, Math.cos(a) * r] })) }), apart = (a, b) => a.reduce((n, c, i) => n + Math.abs(c[1] - b[i][1]), 0) / a.length
   const still = await ring(); await s.run(0.5); const calm = apart(still, await ring()); await s.eval((g) => g.water.press([0, 0.8, 0], { r: 0.7, depth: 0.5, foam: 0 })); await s.run(1.1); const rings = apart(still, await ring()); assert.ok(rings > calm * 1.6, `with rings the pool differs by ${rings.toFixed(1)}, without by ${calm.toFixed(1)}`); assert.deepEqual([...await s.errors(), ...s.complaints], []); await s.close()
 })
+
+test('whoever plays and has dived stays in sight, under foam and in murky water', async () => {
+  for (const quality of ['high', 'low']) {
+    const s = await play(`g.sky({ time: 'noon', weather: 'clear' }); const sea = g.water({ level: 0, kind: 'ocean', waves: 0.5, clear: 2.5 }); sea.waves = 0; g.state.two = [-1.6, 1.6].map((x) => g.character('adventurer_f', { pos: [x, -1.6, 6], control: x < 0, camera: false })); g.render.pipeline.post.grain = 0; g.camera.look([0, 3, 0], [0, -0.8, 6], 50)`, { ...SEEN(quality), config: `controls: ['jump'], assets: ['adventurer_f']` }); await s.eval(PIXELS)
+    const [own, other] = await s.eval(async (g) => {
+      const { two } = g.state, hold = () => two.forEach((e, i) => { e.pos = [i ? 1.6 : -1.6, -1.6, 6]; e.vel = [0, 0, 0]; e._snap() }); for (let i = 0; i < 60; i++) { hold(); if (i > 40) for (const x of [-1.6, 1.6]) g.water.press([x, 5], { r: 2.4, depth: 0.02, foam: 0.8 }); await __geco.tick(1); if (i % 2) __geco.draw(1 / 30) } hold()
+      const at = (x) => Array.from({ length: 40 }, (_, i) => [x + ((i * 0.618) % 1 - 0.5) * 0.4, -1.6 + ((i + 0.5) / 40 - 0.5) * 1.1, 6]), all = [...at(-1.6), ...at(1.6)], see = () => { __geco.draw(0); __geco.draw(0); return colourAt(all) }, seen = await see(); for (const e of two) e.visible = false; const gone = await see(), off = all.map((_, i) => seen[i].reduce((n, c, k) => n + Math.abs(c - gone[i][k]), 0)); return [off.slice(0, 40), off.slice(40)].map((l) => l.reduce((a, b) => a + b) / 40)
+    }); assert.ok(own > 3 && own > other * 2.5, `${quality}: who plays differs from the water by ${own.toFixed(1)}, somebody else as deep by ${other.toFixed(1)}`); assert.deepEqual([...await s.errors(), ...s.complaints], []); await s.close()
+  }
+})

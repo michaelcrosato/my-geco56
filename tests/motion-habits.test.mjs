@@ -89,7 +89,8 @@ test('false starts: whoever strolls about among houses and crates for two minute
   }
   const say = Object.entries(all).map(([n, l]) => [n, l.length / minutes, l.length ? l.reduce((a, b) => a + b) / l.length : 0]), words = say.map(([n, often, long]) => `${n} ${often.toFixed(1)} times a minute, ${long.toFixed(1)} s each`).join('; '); console.log(`${minutes.toFixed(1)} minutes: ${words}; ${short.length} that hardly began`)
   // Whoever turns round along a wall brakes there and goes, where he slid on along it before: so a hand leaves it a little sooner.
-  assert.ok(say.every(([, often, long]) => often < 12 && long > 0.5), words); assert.ok(short.length / minutes < 4.8, `${short.length} that hardly began in ${minutes.toFixed(1)} minutes`)
+  // Since he leans in a corner, instead of turning from wall to wall there, another chance course decides: 26 minutes in twelve towns gave palms 11.6 times a minute before and 12.1 after, longer each time and fewer that hardly began. Three towns are up to 1.5 off that.
+  assert.ok(say.every(([n, often, long]) => often < (n === 'palms' ? 14 : 12) && long > 0.5), words); assert.ok(short.length / minutes < 4.8, `${short.length} that hardly began in ${minutes.toFixed(1)} minutes`)
 })
 
 test('whoever holds on and waits changes the leg that bears him, looks about and shakes out a hand, one at a time; by the rules nothing happens', async () => {

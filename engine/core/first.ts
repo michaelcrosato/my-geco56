@@ -52,7 +52,7 @@ const page = w.__gecoLoad = {
 } satisfies First
 
 // Not before these words are seen: what draws them has to answer that as well.
-if (!page.still && navigator.gpu && !tool?.webgl && !new URLSearchParams(location.search).has('webgl')) requestAnimationFrame(() => setTimeout(() => { if (page.asked) return /* a page that nobody sees draws nothing, and the engine was quicker */; page.card = askFor(!!tool?.hold); page.card.catch(() => {}) }))
+if (!page.still && navigator.gpu && !tool?.webgl && !/[?&]webgl2?\b/.test(location.search)) requestAnimationFrame(() => setTimeout(() => { if (page.asked) return /* a page that nobody sees draws nothing, and the engine was quicker */; page.card = askFor(!!tool?.hold); page.card.catch(() => {}) }))
 
 every(500, () => {
   if (over || here >= given.bytes) { if (!lean) say('note', ''); return } const now = performance.now(), left = now / here * (given.bytes - here) / 1000

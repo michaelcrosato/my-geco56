@@ -39,7 +39,7 @@ export interface Explored {
 /** Parts of the engine that have no public name, as far as the explorer looks at them. */
 type Inside = Game & { _usable?: Use[]; _levels?(): { rooms: Room[]; roomAt(at: Place): Room | undefined }[]; _pickers?: unknown[] }
 interface Room { center: { x: number; y: number; z: number } }
-interface Use { e: Entity; done: boolean; o: { label?: string; action?: string; hold?: number; r?: number; when?(who: Entity): unknown; needs?(who: Entity): unknown }; $used?: number }
+interface Use { e: Entity; done: boolean; o: { label?: string | ((who: Entity) => string); action?: string; hold?: number; r?: number; when?(who: Entity): unknown; needs?(who: Entity): unknown }; $used?: number }
 /** What it is on its way to. asked: it does what the game asks for, as long as that is the same. */
 interface Goal { what: unknown; name: string; t: number; most: number; fights?: boolean; done?: boolean; bad?: string; foe?: Entity; thing?: Entity; asked?: string; arrive?(): Promise<void> }
 /** What the game asks for just now: the goal of a mission or of the display, a lesson, where a guide leads. */
@@ -112,7 +112,7 @@ export class Bot {
 
   // ---- errands ----
   /** A car in the streets of a city is only a place from afar; near it, it is a thing with a door. */
-  private async close(x: Place, o?: AutopilotOptions): Promise<Place | Entity> { const { g } = this, e = isThing(x) ? x : g._stands?.(x); if (e || !('lane' in x)) return e ?? x; await this.goTo(spot(x), { ...o, near: 14 }); return g._stands?.(x) ?? x }
+  private close(x: Place, o?: AutopilotOptions): Place | Entity | Promise<Place | Entity> { const { g } = this, e = isThing(x) ? x : g._stands?.(x); return e || !('lane' in x) ? e ?? x /* at once: whoever asks right away whether it has something to do sees it go */ : this.goTo(spot(x), { ...o, near: 14 }).then(() => g._stands?.(x) ?? x) }
   /** The nearest thing with a tag, or somebody by the name that players read. */
   private nearest(tag: string, who: string): Entity {
     const { g, hero } = this, called = () => g.entities.filter((e) => e.name === tag && e.alive && e !== hero).sort((a, b) => a.dist(hero) - b.dist(hero))[0]
@@ -120,7 +120,7 @@ export class Bot {
   }
   /** Walks, drives or flies to a place, an entity or the nearest thing with a tag, around what is in the way. Fails with the reason when there is no way. */
   async goTo(to: Place | string, o: AutopilotOptions = {}) {
-    const { g, player } = this, at = typeof to === 'string' ? this.nearest(to, 'goTo') : await this.close(to, o); let done = false, bad: unknown; this.looks++
+    const { g, player } = this, near = typeof to === 'string' ? this.nearest(to, 'goTo') : this.close(to, o), at = near instanceof Promise ? await near : near; let done = false, bad: unknown; this.looks++
     g.autopilot(player).goTo(at, o).then(() => { done = true }, (e) => { bad = e }); if (this.held.size) this.hold() // what it holds it goes on holding: sprint
     await this.until(() => { if (bad) throw bad; return done }, o.timeout ?? 60, `reach ${typeof to === 'string' ? to : Array.isArray(to) ? `(${to.join(', ')})` : 'pos' in to ? (to as Entity).label ?? place(to.pos) : place(to)}`); this.move(0, 0)
   }
@@ -130,12 +130,13 @@ export class Bot {
     a.attack(foe, o).then(() => { done = true }, (e) => { bad = e }); const over = () => done || !foe.alive || !h.alive || g.over || g.time < from
     try { await this.until(() => { if (over()) return true; if (bad) throw bad }, o.timeout ?? 60, `beat ${foe.label}, which has ${Math.ceil(foe.hp)} of ${foe.maxHp} health left`) } finally { this.foe = undefined; if (h.alive) a.stop(); this.release(); this.move(0, 0) } return !foe.alive
   }
+  /** What the button says of a thing. */ private word({ o: { label } }: Use) { return typeof label === 'function' ? label(this.hero) : label ?? 'Use' }
   /** Goes up to a thing, or the nearest one with a tag, looks at it and uses it. What takes a while is held that long. Fails with the reason when the hand gets hold of something else. */
   async use(what: Entity | Place | string, action = 'interact') {
     const e = typeof what === 'string' ? this.nearest(what, 'use') : await this.close(what), { data } = this.player; if (!isThing(e)) fail('use(): at that place is nothing to use.', 'Give it the thing itself, or its tag. A car of a city can be used where take is on: g.city({ take: true }).'); const said = typeof what === 'string' ? `'${what}'` : e.label; await this.goTo(e, { near: 1.4 }); await this.look(e)
     const can = this.in._usable?.some((x) => x.e === e && !x.done && (!x.o.when || x.o.when(this.hero))), held = () => data.$use as Use | undefined; data.$want = e // of two things side by side it takes this one
     try {
-      if (can) for (let i = 0; held()?.e !== e; i++) { if (i > 15) { const other = held(); fail(`use(${said}): the hand does not reach it${other?.e ? `, but "${other.o.label ?? 'Use'}" of ${other.e.label}` : ` from ${this.hero.dist(e).toFixed(1)} m away`}.`, `${other?.e ? 'Give it more room' : 'Look whether a wall or its height is in the way'}, or let it be used from further away: g.use(…, { r: 3 }).`) } await this.pass(1 / 60) }
+      if (can) for (let i = 0; held()?.e !== e; i++) { if (i > 15) { const other = held(); fail(`use(${said}): the hand does not reach it${other?.e ? `, but "${this.word(other)}" of ${other.e.label}` : ` from ${this.hero.dist(e).toFixed(1)} m away`}.`, `${other?.e ? 'Give it more room' : 'Look whether a wall or its height is in the way'}, or let it be used from further away: g.use(…, { r: 3 }).`) } await this.pass(1 / 60) }
       const o = can ? held()?.o : undefined, act = o?.action ?? action; if (o?.hold) { await this.pass(0.1); this.hold(act); await this.pass(o.hold + 0.4); this.release(act) } else this.press(act); await this.pass(0.3); for (let i = 0; i < 24 && reaches(this.hero, e); i++) await this.pass(0.05)
     } finally { data.$want = undefined }
   }
@@ -289,7 +290,7 @@ export class Bot {
       if (g._gardens?.(player)) { idle = 0; dull = 0; continue } // a field that asks for something
       const item = pick(wanted.filter((e) => !rival(e)), 3) ?? pick(items, 2, 16) ?? pick(items.filter((e) => e.is('key') || e.data.key), 3); if (item) { const hand = use.some((u) => u.e === item); to(item, item.label, item, 14, { near: hand ? 1.4 : 0.15, thing: item, arrive: async () => { if (hand) { await this.look(item); await this.pass(0.1); this.press('interact'); await this.pass(0.3) } tries.set(item, tried(item) + 1); news++ } }); continue }
       const ready = use.filter((u) => !u.done && u.e.alive && !u.$used && (!u.o.when || u.o.when(h)) && !u.o.needs?.(h) && !u.e.is('hideout') && !u.e.data.$inside), byE = new Map(ready.map((u) => [u.e, u])), thing = pick([...byE.keys()], 2); if (thing) {
-        const u = byE.get(thing)!; to(thing, `${u.o.label ?? 'Use'} (${thing.label})`, thing, 30, { near: Math.min(1.5, (u.o.r ?? 2.2) * 0.7), arrive: async () => { await this.look(thing); await this.handle(u); u.$used = round + 1; news++; tries.set(thing, tried(thing) + 0.5) } }); continue
+        const u = byE.get(thing)!; to(thing, `${this.word(u)} (${thing.label})`, thing, 30, { near: Math.min(1.5, (u.o.r ?? 2.2) * 0.7), arrive: async () => { await this.look(thing); await this.handle(u); u.$used = round + 1; news++; tries.set(thing, tried(thing) + 0.5) } }); continue
       }
       const zones = g.entities.filter((e) => e.alive && e.data.$zone && h.is(e.data.$zone)), zone = pick(zones.filter((z) => !seen.has(z)), 1), rooms = L.flatMap((l) => l.rooms).filter((r) => !seen.has(r) && tried(r) < 2).map((r) => ({ r, pos: r.center, dist: (e: Entity) => Math.hypot(r.center.x - e.pos.x, r.center.z - e.pos.z) })).sort((x, y) => near(x) - near(y)), room = rooms.slice(0, 14).find((q) => { if (g.nav.reachable(h, q.pos, { as: h })) return true; tries.set(q.r, tried(q.r) + 0.2); return false })
       if (room) { to(room.r, `the room at ${place(room.pos)}`, room.pos, 30, { near: 1.2, arrive: async () => { seen.add(room.r) } }); continue }
@@ -302,7 +303,7 @@ export class Bot {
       const patient = !ask && !!g.missions.now /* a mission that says nothing just now goes on by itself */; if (!L.length && dull < 14 && !patient) { dull++; const p = g.nav.random(h, 34); if (p) { to(p, 'somewhere else', p, 20, { near: 2 }); continue } }
       // The end of a round, a door that opens or a wave may take a moment.
       if ((idle += STEP) < (patient ? 40 : 5)) continue
-      const left = [...enemies, ...use.filter((u) => !u.done && !u.$used && u.e.alive).map((u) => u.e), ...items].filter((e, i, l) => l.indexOf(e) === i).slice(0, 4), locked = use.filter((u) => u.e.alive && !u.done && u.o.when && !u.o.when(h)).slice(0, 3).map((u) => `"${u.o.label ?? 'Use'}" at ${place(u.e.pos)} cannot be used yet`)
+      const left = [...enemies, ...use.filter((u) => !u.done && !u.$used && u.e.alive).map((u) => u.e), ...items].filter((e, i, l) => l.indexOf(e) === i).slice(0, 4), locked = use.filter((u) => u.e.alive && !u.done && u.o.when && !u.o.when(h)).slice(0, 3).map((u) => `"${this.word(u)}" at ${place(u.e.pos)} cannot be used yet`)
       return out('stuck', { stuckAt: [`at ${place(h.place)}, with nothing left to do`, ...(ask ? [`the goal "${ask.what}"${ask.thing ? `, ${ask.thing.label}: ${a.can(ask.thing) ? 'it was there, but nothing came of it' : a.why(ask.thing)}` : ask.at ? `: it was at ${place(spot(ask.at))}, but nothing came of it` : ''}`] : []), ...left.map((e) => `${e.label}: ${a.why(e)}`), ...locked].join('; ') })
     }
   }

@@ -151,7 +151,7 @@ export interface EndOptions {
   tip?: string
   /** How it feels: 'bleak' a slow dark close over the last picture, 'calm' the same in peace, 'proud' fanfare, rays and confetti. Default 'proud', in the looks horror, noir, cinematic and western (dusty) 'bleak'. */
   mood?: Mood
-  /** What to show for it, by name: { Time: '1:23', Coins: 40 }. They count up one after the other. */
+  /** What to show for it, by name: { Time: '1:23', Coins: 40 }; a name may be a picture: { ':gem:': 3 }. They count up one after the other. */
   stats?: Record<string, string | number>
   /** 0 to 3. Kept for the level that was played. */
   stars?: number
@@ -684,7 +684,7 @@ export class Shell {
     if (o.text) res.appendChild(div('ui-txt', ui.rich(o.text), 'p')); if (o.tip) res.appendChild(div('ui-txt', `<i>${ui.rich(o.tip)}</i>`, 'p'))
     if (o.scores?.length) { const list = div(''); table = ui.standings.list(list, o.scores, won ? 'g.win' : 'g.lose'); res.appendChild(list) }
     if (own) res.appendChild(own.body); const stats = Object.entries(o.stats ?? {}); if (!own && (stats.length || this.marks.length)) { const box = div('ui-stats'), tally = new Tally(ui, 0.35 + (o.stars ? 0.45 + o.stars * 0.3 : 0)); res.appendChild(box); this.fx.push((dt) => { tally.frame(dt); return !tally.done }); for (const m of this.marks) box.appendChild(div(`ui-stat ui-best ${m.fresh ? 'ui-fresh' : ''}`, `<b>${esc(amount(m.name, m.value))}</b><span>${esc(m.name)}</span><i>${m.fresh ? `${ui.icon('star')}${esc(this.word('record'))}` : m.was === undefined ? '' : esc(this.record(amount(m.name, m.now)))}</i>`)); if (this.marks.some((m) => m.fresh)) ui.later(0.9, () => ui.sound('ui_ok'))
-      for (const [k, v] of stats) if (!this.marks.some((m) => m.name === sourceOf(k))) { const s = div('ui-stat', `<b></b><span>${esc(k)}</span>`); box.appendChild(s); tally.add(s, s.firstElementChild as HTMLElement, v) } }
+      for (const [k, v] of stats) if (!this.marks.some((m) => m.name === sourceOf(k))) { const s = div('ui-stat', `<b></b><span>${ui.rich(k)}</span>`); box.appendChild(s); tally.add(s, s.firstElementChild as HTMLElement, v) } }
     if (!this.counts && !own) res.appendChild(div('ui-txt ui-uncounted', esc(g.dev.uncounted), 'p'))
     const at = this.run.level ? this.run.list.indexOf(this.run.level) : -1, after = at >= 0 ? this.run.list[at + 1] : undefined, nx = o.next === false ? undefined : o.next ?? (won && after ? { label: undefined } : undefined), btns = div('ui-btns')
     if (nx) btns.appendChild(this.button(nx.label ?? this.word('next'), 'next', () => { if (o.next) this.go(nx.scene ?? g.sceneName, nx.params ?? g.sceneParams); else this.start(this.run.mode, after!, this.run.list) }, 'ui-lead'))

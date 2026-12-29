@@ -90,7 +90,11 @@ export class Entity {
   /** Change them with addTag and removeTag. */ readonly tags = new Set<string>()
   /** @internal */ readonly _pos = new Vector3(); /** @internal */ readonly _vel = new Vector3(); /** @internal */ readonly _scale = new Vector3(1, 1, 1)
   /** Where it is. Write to it to move it: e.pos.x += 1, e.pos = [0, 5]. */
-  get pos(): Vector3 { return this._pos } set pos(to: Place) { toVec(to, this._pos, (x, z) => this.g.groundAt(x, z), 'pos') }
+  get pos(): Vector3 { return this._pos } set pos(to: Place) { toVec(to, this._pos, (x, z) => this._level(x, z), 'pos') }
+  /** @internal How high it is where only x and z are given: on the ground, and what is loose or has been told to float on the water over that. */
+  _level(x: number, z: number): number { const y = this.g.groundAt(x, z); return this._afloat || this.body?.kind === 'dynamic' && !this.tags.has('sinks') ? Math.max(y, this.g.water?.height(x, z) ?? -Infinity) : y }
+  /** @internal The same for somebody so tall: where it is too deep to stand he swims, with that share of him under the surface. */
+  protected _swims(x: number, z: number, tall: number, share: number) { const y = this.g.groundAt(x, z), top = this.g.water?.height(x, z) ?? -Infinity; return top - y > tall * 0.75 ? top - tall * share : y }
   readonly quat = new Quaternion()
   /** How large it is: e.scale = 2. */
   get scale(): Vector3 { return this._scale } set scale(to: number | [number, number, number] | Vector3) {
@@ -262,7 +266,7 @@ export class Entity {
   /** @internal the ground it rests on lies higher by so much */
   _raise(by: number) { this.pos.y += by; this._snap() }
   /** @internal jump to the current place without smoothing */
-  _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true }
+  _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true; if (this.body) this.body._put = true }
   /** @internal What a blow against something does to its own body, whoever listens to 'impact': speed in metres per second. */ _met?(i: { other?: Entity; speed: number }): void
   /** @internal A step begins: from here to where it is at the end of it it is drawn. */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat) }
   /** @internal Was it put somewhere else for this picture than for the last one? What rests costs nothing. */ _moved = true

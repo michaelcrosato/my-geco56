@@ -146,7 +146,7 @@ export const film = async (g, { keys, seconds, dry, full }) => {
     both('time', g.time); both('dice', g.rng.a); both('dice', g.rng.b); both('dice', g.rng.c)
     for (const e of g.entities) { who = `${e.modelName ?? e.name} ${e.id}: `
       both('id', e.id); both('alive', e.alive); for (const l of [R, A]) { vec(l, 'pos', e.pos); vec(l, 'vel', e.vel); turn(l, 'quat', e.quat) } both('hp', e.hp); both('safe', e.safe); if (!e.actor) continue
-      for (const k of VALUES) if (k in e) (INNER.has(k) ? inner : both)(k, e[k]); if (e.wish) vec(R, 'wish', e.wish)
+      for (const k of VALUES) if (k in e && (k !== 'swimming' || !e._pose || e.swimming) /* creatures tell it since most runs were recorded: noted while they do swim */) (INNER.has(k) ? inner : both)(k, e[k]); if (e.wish) vec(R, 'wish', e.wish)
       const m = e.mover, s = e.skills; if (m) { both('grounded', m.grounded); note(R, 'air', m.air); note(R, 'free', m.free); note(R, 'wall', m.wall); vec(R, 'wallNormal', m.wallNormal); vec(R, 'normal', m.normal); note(R, 'lift', m.lift); vec(R, 'carry', m.carry); note(R, 'on', m.ground?.id); note(R, 'tall', m.s.height); note(R, 'heavy', m.heavy) }
       if (s) for (const k of ['state', 't', 'span', 'tilt', 'rate', 'flips', 'spring', 'plane']) note(R, k, s[k])
       if (e.anim) for (const a of e.anim.actions) { note(R, 'plays', a.clip.name); for (const k of ['t', 'speed', 'loop', 'hold', 'upper', 'ending']) note(R, k, a[k]) }

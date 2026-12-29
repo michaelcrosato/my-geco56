@@ -37,6 +37,10 @@ test('a word that is only a word can be left out', () => {
   const code = (more, word = "'lab'") => `game({ title: 'X', ${more} play(g) { const l = g.level('#', { style: 'outpost' }); tell(${word}); l.doors[0].lock('lab') } })`, much = all(code('')), less = all(code("assets: ['!lab'],"))
   assert.ok(much.length > less.length + 10, `${much.length} and ${less.length}`); assert.deepEqual(less, all(code('', '')), 'the key of a lock is never a room')
 })
+test('whoever is played brings his voice, by whatever player he is steered, and nobody else does', () => {
+  const said = (o) => { const f = path.join(dir, 'main.ts'); fs.writeFileSync(f, `g.character('knight_m', { ${o} })`); return [...chooseAssets(Object.assign(namesIn([f]), { calls: callsIn([f]) }), cat).chosen.keys()].filter((k) => /^sfx:(male_|gasp)/.test(k)).length }
+  const alone = said('control: true'); assert.ok(alone > 10); for (const o of ['control: player', 'control: g.players[1]', 'control: i ? p : true']) assert.equal(said(o), alone, o); assert.equal(said('control: false'), said('hp: 20'))
+})
 // People bring roll with the whole set, toys only when it is named.
 test('moves named as controls are packed, in a list and in a table', () => { for (const c of [`['roll']`, `{ tapToWalk: true, bite: { label: 'Bite', key: 'Q' }, roll: true }`]) assert.ok(packed(`game({ controls: ${c} }); g.character('toy_knight')`).some((k) => /^clip:.*roll/i.test(k)), c); assert.ok(!packed(`game({ controls: { roll: false } }); g.character('toy_knight')`).some((k) => /^clip:.*roll/i.test(k))) })
 test('a game that names nothing stays small', () => { const got = packed(`g.box({ size: 1, mat: '#c33' })`), always = packed(''); assert.deepEqual(got, always) })

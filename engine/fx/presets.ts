@@ -469,6 +469,12 @@ export const PRESETS = {
       { sprite: 'puff', count: 9, shape: 'ring', r: 0.3, go: 'dir', spread: 1, speed: [1.5, 3.5], gravity: 5, drag: 2, life: [0.3, 0.6], size: [0.2, 0.7], color: '#ffffff', alpha: [0.6, 0], wear: [0.05, 0.85], away: 3 },
     ],
   },
+  bow: {
+    about: 'Water that the bow of a ship throws aside, again and again. dir: where to', color: '#cfeaff', where: 'feet', layers: [
+      { swarm: 'drop', count: 40, shape: 'disc', r: 0.35, go: 'dir', spread: 0.7, speed: [1.5, 5], life: [0.4, 0.8], size: 0.03, color: '#e8f6ff', away: 2 },
+      { sprite: 'puff', count: 4, shape: 'disc', r: 0.3, go: 'dir', spread: 0.5, speed: [1.5, 4.5], gravity: 7, drag: 1, life: [0.22, 0.45], size: [0.3, 1], color: '#ffffff', alpha: [0.7, 0], wear: [0.05, 0.8], away: 2 },
+    ],
+  },
   paddle: {
     about: 'A hand, a foot or an oar goes into the water', color: '#cfeaff', where: 'feet', layers: [
       { swarm: 'drop', count: 60, shape: 'disc', r: 0.09, go: 'up', spread: 1, speed: [0.6, 2.4], life: [0.4, 0.7], size: 0.017, color: '#e2f4ff', away: 3 },

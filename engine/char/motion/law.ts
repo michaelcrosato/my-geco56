@@ -20,7 +20,7 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   world: {
     ground: ['land_roll', 'land_hard', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'burst' /* a shut door, at a sprint */, 'rebuff' /* a wall, at a sprint */, 'vault' /* sprinting at it */, 'ladder', 'rope', 'climb' /* a wall made for it that he pushes against */, 'lower' /* over an edge with crouch held */, 'push' /* a crate that he runs against */, 'squeeze', 'sidle', 'whirl', 'skid', 'go'],
     air: ['tread', 'stomp', 'pull_up' /* a low lip */, 'hang', 'toes', 'ladder', 'rope', 'pole', 'bars', 'high_bar', 'rail', 'zip', 'climb', 'wall_run', 'two_steps', 'bonk', 'wall_slide', 'whirl', 'fall'],
-    hold: ['grip_slip'], water: ['dive_in', 'swim'],
+    hold: ['grip_slip'], water: ['dive_in', 'ladder' /* that he swims against */, 'swim'],
   },
 }
 /** Moves that no list asks for: others lead to them, a blow does, or the game itself (hero.do). Sets may bring more such moves; one that says what starts it has to stand in a list above. */
@@ -53,7 +53,7 @@ export const HELP = {
   /** Toes find an edge this much too high: metres, and share of his height. */ toes: [0.24, 0.11],
   /** A jump that would miss a top by so many metres gets at most this share of speed more, never another way. */ short: [0.35, 0.12],
   /** Reach of use: metres, seconds of his speed on top, and how much further for the thing he has already. */ use: [2.2, 0.16, 1.25],
-  /** Heights of an edge over his feet at which hands take it, in body heights. */ lip: [0.55, 1.12],
+  /** Heights of an edge over his feet at which hands take it, in body heights; and how much higher at the top of a leap, for who has lost a hand's breadth at an overhang. */ lip: [0.55, 1.12, 0.025],
   /** Low roofs, in body heights: under the first he ducks at full pace, under the second he goes on hands and knees, under the third on his belly, under the last he does not go. */ roof: [1, 0.62, 0.45, 0.25],
   /** The narrowest gap that he squeezes through, in metres. */ slot: 0.32,
   /** Stick against a thing that he climbs, sits on or pushes. */ into: [0.5, 0.3],
