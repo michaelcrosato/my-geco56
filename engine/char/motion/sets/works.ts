@@ -48,7 +48,7 @@ function strikes(b: Body, e: Entity, down: boolean): V3 | undefined {
 /** Something said with the hands or the head while the legs go on. */
 const says = (say: string, seconds: number, look: HeroJob['look'], hands: 0 | 1 | 2 = 1): HeroJob => ({ of: 'go', like: 'stand', say, hands, legs: 1, beats: { say: seconds }, cut: LIGHT, begin: (b: Body) => { if (b.target) { b.found = new Work(b.target, { how: 'talk' }); turns(b) } b.now.side = 1 }, step: () => {}, look })
 /** He turns to whom he means, if he stands. */
-const turns = (b: Body) => { const e = b.target!, p = e.place; if (b.speed < 0.3) b.yaw = Math.atan2(p.x - b.pos.x, p.z - b.pos.z) }
+const turns = (b: Body, e = b.target!) => { const p = e.place; if (b.speed < 0.3) b.yaw = Math.atan2(p.x - b.pos.x, p.z - b.pos.z) }
 
 export const works: MoveSet = {
   chop: labour('chop', text`[use] at a tree or a log. Hold it to go on.`, 'chop', [0.62, 1.14, 1.59], [1.14, 0.967], 0.35, {}, { clip: 'mine', cut: { swing: [0, 0.53], back: [0.53, 1.5] }, as: [0.53, 1.5] }),
@@ -69,7 +69,7 @@ export const works: MoveSet = {
   beckon: says(text`Waves somebody nearer: hero.do('beckon', who).`, 1.2, { stance: 'beckon', part: 'arm', side: 'hand', palm: 'flat' }),
   shrug: says(text`Shrugs, who knows: hero.do('shrug').`, 0.9, { stance: 'shrug', part: 'arms', palm: 'loose' }, 2),
   // Held out to somebody: it is his when the hand is there.
-  give: { ...says(text`[use] at somebody who gets something, or hero.do('give', who).`, 1, { stance: 'give', part: 'arm', side: 'hand', palm: 'loose' }), beats: { out: 0.28, there: 0.3, back: 0.15 }, when: (b: Body) => b.target ? undefined : 'there is nobody to give it to',
-    begin: (b: Body) => { b.work = b.found instanceof Work ? b.found : new Work(b.target!, { how: 'give', run: runOf(b, b.target!) }); turns(b); b.now.side = 1; const p = b.target!.place, d = Math.hypot(p.x - b.pos.x, p.z - b.pos.z), near = 1.6 * reachOf(b, b.pos.y + b.shoulder); if (d > near && b.pad.push < 0.15) b.lead = { x: p.x - (p.x - b.pos.x) / d * near, z: p.z - (p.z - b.pos.z) / d * near, yaw: b.yaw, t: TRY } },
+  give: { ...says(text`[use] at somebody who gets something, or hero.do('give', who).`, 1, { stance: 'give', part: 'arm', side: 'hand', palm: 'loose' }), beats: { out: 0.28, there: 0.3, back: 0.15 }, when: (b: Body) => b.target || b.found instanceof Work ? undefined : 'there is nobody to give it to',
+    begin: (b: Body) => { const w = b.work = b.found instanceof Work ? b.found : new Work(b.target!, { how: 'give', run: runOf(b, b.target!) }); turns(b, w.e); b.now.side = 1; const p = w.e.place, d = Math.hypot(p.x - b.pos.x, p.z - b.pos.z), near = 1.6 * reachOf(b, b.pos.y + b.shoulder); if (d > near && b.pad.push < 0.15) b.lead = { x: p.x - (p.x - b.pos.x) / d * near, z: p.z - (p.z - b.pos.z) / d * near, yaw: b.yaw, t: TRY } },
     step: (b: Body) => { const w = b.work!; w.t += STEP; if (b.lead && w.t < TRY) b.now.t = 0; if (b.at('there') || w.t > 0.6) w.does() }, end: (b: Body) => { b.work = undefined; b.lead = undefined } },
 }
