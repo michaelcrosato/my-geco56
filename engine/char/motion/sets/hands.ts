@@ -2,7 +2,7 @@
 // carried, pushed and sat on stands in the files beside this one. Rows 28 to 36 of the plan. A press begins one of these jobs at once; its time stands
 // still until his hands can set out for the thing (work.ts), and what the thing does follows when they are on it.
 import { Vector3 } from 'three'
-import { clamp, smooth } from '../../../core/math'
+import { clamp, smooth, yawOf } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
 import type { Door } from '../../../world/level/doors'
@@ -124,6 +124,7 @@ const wants = (b: Body, n: Vector3) => { const w = stick(b); return pushes(b) < 
 function approach(b: Body) {
   takes(b)
   const w = b.work!, d = w.e as Door
+  if ('latch' in d && d.swings && d.opens && b.flows) { shuts(b, w, d); return }
   if (!('latch' in d) || !d.swings || !d.swing || d.locked || d.t >= 0.3 || d.depth(b.e) <= 0) return
   w.pulling = true
   const l = w.spot.left, normal = gripWay(l, l.out, _w), held = pushes(b) >= 0.15
@@ -143,6 +144,24 @@ function approach(b: Body) {
   }
 }
 
+/** An open leaf he takes by its latch, from past its end, and swings it shut; from behind it he pushes. From the other side of the wall, or in passing, he only waves it to. */
+function shuts(b: Body, w: Work, d: Door) {
+  const near = d.depth(b.e) < 0.1, there = PAST_END.find((k) => !d.outside(b.e, k, _v) || near || b.around.wide(0.94 * b.r, _v))
+  w.shuts = true
+  if (pushes(b) >= 0.15 || there === undefined) { b.lead = undefined; w.near = Infinity; return }
+  if (!d.outside(b.e, there, _v)) return
+  const { x, z } = _v, at = nearer(w, x, z)
+  w.spot = { left: at, right: at, both: false }
+  gripPlace(at, _w)
+  w.turn = yawOf(_w.x - x, _w.z - z)
+  b.lead = { x, z, yaw: w.turn, t: w.last }
+  w.near = near ? Infinity : Math.hypot(_w.x - x, _w.z - z) + 0.045
+}
+/** Radians before the end of an open leaf at which he looks for room to stand. */
+const PAST_END = [0.1, 0.3, 0.5]
+/** Of the two places for his hands the one that is nearer to there. */
+const nearer = (w: Work, x: number, z: number) => { const { left, right } = w.spot, a = gripPlace(left, _w), far = Math.hypot(a.x - x, a.z - z), c = gripPlace(right, _w); return Math.hypot(c.x - x, c.z - z) < far ? right : left }
+
 /** Once a swinging leaf is beyond arm's reach, the palm comes back to his side. */
 function beyond(b: Body, w: Work) {
   const k = 0.09 * b.h, c = Math.cos(b.yaw) * k, s = Math.sin(b.yaw) * k
@@ -157,8 +176,8 @@ function beyond(b: Body, w: Work) {
 /** Through a door. A hand on a locked door comes away when he turns away. */
 function through(b: Body): string | void {
   const w = b.work!, d = w.e as Door
-  // He has pressed on the run: it gives way under his hand as one does that opens by itself.
-  if ('latch' in d && !w.pulling && b.flows && b.speed > 0.4 && d.nears(b.e)) { w.does(); d.pushedBy(b.e) }
+  // He has pressed on the run: it gives way under his hand as one does that opens by itself. An open one he goes to, to shut it.
+  if ('latch' in d && !w.shuts && !w.pulling && b.flows && b.speed > 0.4 && d.nears(b.e)) { w.does(); d.pushedBy(b.e) }
   const there = onIt(b, 'push')
   if (there === '') return ''
   // Until his hand has hold of what he pulls, and it is open, he stands.
@@ -172,6 +191,8 @@ function through(b: Body): string | void {
     }
     return b.t > 0.6 ? '' : undefined
   }
+  // It swings away from under his hand, or into it from the other side.
+  if (w.shuts) { if (d.t < 0.1 || w.near < Infinity && beyond(b, w)) w.lets(b); return w.limbs.length ? undefined : '' }
   if (w.pulling) {
     if (d.two && b.at('push')) {
       const l = w.spot.left, n = gripWay(l, l.out, _w)

@@ -35,7 +35,7 @@ export class Lane {
   /** It, as he shows it now. */ get shown(): HeroMove { return this.x.looks[this.take] ?? this.x.m }
   get beat() { return this.x.beats[this.i] ?? '' }
   /** Seconds in all, Infinity when something else ends it. */ get seconds() { const { ends } = this.x; return ends.length ? ends[ends.length - 1] * this.stretch : Infinity }
-  set(x: Entry) { this.x = x; this.t = this.u = this.i = this.own = 0; this.struck = false; this.fresh = true; this.stretch = 1 }
+  set(x: Entry) { this.x = x; this.t = this.u = this.i = this.own = this.take = 0; this.struck = false; this.fresh = true; this.stretch = 1 }
   /** Time goes on. True when its last moment is over. */
   tick(dt: number) {
     const { ends } = this.x, k = this.stretch, t = this.t += dt; let i = 0; while (i < ends.length && t >= ends[i] * k) i++

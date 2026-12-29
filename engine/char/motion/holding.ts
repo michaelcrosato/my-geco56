@@ -19,11 +19,12 @@ export class Grasp {
   /** Which way along the wall the stick has meant since he came to a corner (1: to his right), and where it pointed then. */ way = 0; x = 0; z = 0
   /** Seconds until the hand and the foot that were behind come after onto the new face. */ swap = 0
   /** Metres he has gone along this face since his hands took it, to his right above 0; and how far he may go on to either side, as far as he knows. */ s = 0
+  /** Metres that he still comes in from the very end of an edge that he has caught there, to his right above 0. */ comes = 0
   /** What his hands and feet are on. Nothing: the move has to find that on the face that is new to him, which begins at edge, or goes on there if the wall is only bent. */ hands?: Rungs; feet?: Rungs; bent = false
   /** The same before the corner. */ hands0?: Rungs; feet0?: Rungs; host0?: Entity; s0 = 0
   /** What the stick goes on to mean as he held it when he came here, 1 up, -1 down, 0 nothing; undefined: he has let it go since, or turned it. And where it pointed. */ meant?: number; px = 0; pz = 0
   /** What he lacked to his place when he took hold, how much faster than that place he was, and how quickly both go. */ readonly off = new Vector3(); readonly speed = new Vector3(); quick = 0; fresh = false
-  clear() { this.meant = undefined; this.all = this.done = this.way = this.swap = this.s = 0; this.bent = true; this.hands = this.feet = this.hands0 = this.feet0 = this.host0 = undefined }
+  clear() { this.meant = undefined; this.all = this.done = this.way = this.swap = this.s = this.comes = 0; this.bent = true; this.hands = this.feet = this.hands0 = this.feet0 = this.host0 = undefined }
 }
 
 // ---- things that move ----
@@ -93,6 +94,19 @@ function leaves(b: Body, x: number, z: number, far: number, y: number): number {
   _n.set(h.normal.x, 0, h.normal.z).normalize(); _host = b.around.owner(h); const along = x * _n.x + z * _n.z; if (along < 0.15) return Infinity
   // Where both faces meet.
   const q = h.timeOfImpact, s = ((X - x * q - p.x + n.x * far) * _n.x + (Z - z * q - p.z + n.z * far) * _n.z) / along; _b.set(p.x - n.x * far + x * s, y, p.z - n.z * far + z * s); return Math.max(0, s)
+}
+
+// ---- how far it goes ----
+/** Metres to either side of his middle that his hands can be. */ const SPAN = 0.7
+/** Metres that a wall or an edge goes on from a place to one side of him, 1 is his right; Infinity if that is further than a hand goes; below 0 if it has ended before that place. */
+function goesOn(b: Body, at: Vector3, n: Vector3, side: number, holds: Holds): number {
+  const x = n.z * side, z = -n.x * side, on = (d: number) => holds(b, n, _p.set(at.x + x * d, at.y, at.z + z * d)); if (on(SPAN)) return Infinity
+  let lo = -SPAN, hi = SPAN; for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (on(mid)) lo = mid; else hi = mid } return lo
+}
+/** Whoever takes hold at a place keeps his hands on what is there, also where it ends. Gives the metres that he has to come in from there himself, to his right above 0. grip: that of his hands, once they have one; it begins at that place. */
+export function within(b: Body, at: Vector3, n: Vector3, holds: Holds, grip?: Rungs): number {
+  const l = goesOn(b, at, n, -1, holds), r = goesOn(b, at, n, 1, holds), short = l + r < 2 * END; if (grip) grip.ends = [l === Infinity ? -99 : Math.min(r - RIM, RIM - l), r === Infinity ? 99 : Math.max(RIM - l, r - RIM)]
+  return short ? (r - l) / 2 : r < END ? r - END : l < END ? END - l : 0
 }
 
 // ---- hands and feet ----

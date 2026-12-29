@@ -35,7 +35,7 @@ const SAYS: readonly (readonly [RegExp, How | 'open'])[] = [
   [/\b(talk|speak|ask|greet|chat|trade|buy|sell|shop|hire|pay|bribe)\b/, 'talk'], [/\bknock\b/, 'knock'], [/\b(unlock|key)\b/, 'key'], [/\b(valve|tap|wheel)\b/, 'valve'], [/\b(crank|winch|wind)\b/, 'crank'], [/\bpump\b/, 'pump'], [/\b(bell|cord|rope|chain|curtain)\b/, 'cord'], [/\b(lever|pull)\b/, 'lever'],
   [/\b(drawer|cupboard|cabinet|locker|fridge|wardrobe)\b/, 'drawer'], [/\b(chest|lid|coffin|safe|hatch|trapdoor)\b/, 'chest'], [/\b(lift|raise|heave)\b.*\b(gate|grate|shutter|portcullis|barrier)\b/, 'gate'], [/\b(door|gate|enter|leave|exit)\b/, 'door'], [/\b(press|button|call|ring|start|activate|switch|power|turn (on|off)|code|play)\b/, 'button'], [/\b(sleep|lie|nap|to bed)\b/, 'lie'], [/\b(sit|rest)\b/, 'sit'], [/\b(kneel|pray)\b/, 'kneel'], [/\blean\b/, 'lean'],
   [/\b(read|note|letter|book|map|sign)\b/, 'read'], [/\b(look|see|watch|examine|inspect|study)\b/, 'look'], [/\b(take|pick|grab|collect|loot|gather|get|steal|catch)\b/, 'take'], [/\b(harvest|pluck|reap)\b/, 'pluck'], [/\b(chop|fell|split)\b/, 'chop'], [/\bmine\b/, 'mine'], [/\b(dig|bury|shovel)\b/, 'dig'], [/\b(hammer|forge|nail)\b/, 'hammer'], [/\b(sweep|mop|rake)\b/, 'sweep'], [/\bwater\b/, 'pour'], [/\b(plant|sow)\b/, 'plant'], [/\b(eat|bite)\b/, 'eat'], [/\bdrink\b/, 'drink'],
-  [/\b(put|place|drop|insert|fit|plug|load|hang|set|give|feed|fill|pour)\b/, 'put'], [/\bopen\b/, 'open'],
+  [/\b(put|place|drop|insert|fit|plug|load|hang|set|give|feed|fill|pour)\b/, 'put'], [/\b(open|close|shut)\b/, 'open'],
   [/\b(cook|stir|work|repair|fix|mend|build|forge|brew|craft|mix|clean|wash|search|dig|chop|mine|plant|water|heal|help|free|untie|tie|cut|saw|light|kindle|relight|burn|charge)\b/, 'work'],
 ]
 /** Parts of a model by the names that they have, for each way of working it, and the way they speak for by themselves. */
@@ -114,6 +114,9 @@ export function guess(e: Entity, label = ''): How {
   if (one && one !== 'open' && !(one === 'lever' && /\bpull\b/.test(said) && !/lever/.test(said))) return one; const { pieces } = shapeOf(e); for (const [how, r] of Object.entries(PARTS)) for (const n of pieces.keys()) if (r.test(n.toLowerCase())) return how as How
   const two = by(called); return two && two !== 'open' && two !== 'talk' ? two : one === 'open' ? /box|crate|barrel|bag|sack/.test(called) ? 'chest' : 'touch' : one ?? 'touch'
 }
+
+/** The part of a thing that hands have opened, pulled out or down, with how far that is by now, 0 to 1. */ export const opened = new WeakMap<Entity, { readonly k: number }>()
+/** Does it stand open, so that the next hand on it shuts it? */ export const ajar = (e: Entity) => (opened.get(e)?.k ?? 0) > 0.5
 
 /** A part of a thing as a place. For the rules it stands as it was made, turned and moved with the thing; the picture has it where it is by now (grips.ts). */
 export class PartKnob implements Knob {

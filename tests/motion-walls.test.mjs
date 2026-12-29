@@ -4,6 +4,7 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { keys, lawn, seen, share } from './motion-kit.mjs'
+import { bare } from '../tools/bare.mjs'
 import { yard } from '../tools/strip.mjs'
 
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), over = (l, from = 0.2) => { const t0 = l[0]?.t ?? 0; return l.filter((x) => x.t > t0 + from) }
@@ -211,6 +212,17 @@ test('whoever sneaks over a deep edge, or has pressed it a step too early, lets 
   did(await film(wall(3.2, undefined, 5, 3), 'run 0.45, jump 0.35, until hang, left+run 0.9, left+jump 0.1, until go'), 'hang', 'pull_up')
 })
 
+test('an edge ends, and both his hands stay on it: caught at its very corner, let down beside it, or leapt along to its end', async () => {
+  for (const [who, top] of [['adventurer_f', 3.2], ['goblin', 2.56], ['toy_knight', 2.75]]) {
+    const s = await bare(`g.plane({ size: [200, 0, 200], mat: 'olive' }); g.box({ pos: [0, ${top / 2}, 5], size: [3, ${top}, 2], body: 'static' }); g.state.hero = g.character('${who}', { pos: [0, 0], control: true, skills: true, camera: { mode: 'third', yaw: 0 } })`, { config: `controls: ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact']`, tool: { quality: 'high' } }), { g } = s, h = g.state.hero, i = g.player.input
+    const go = async (n, dir = [0, 0], press = [], until) => { for (let k = 0; k < n && !until?.(); k++) { i.set({ dir: { x: dir[0], z: dir[1] }, press: k ? [] : press, hold: press }); await s.tick(1); s.frame(1 / 60, 1) } }, put = async (x, y, z, yaw) => { i.set({ dir: { x: 0, z: 0 }, press: [], hold: [] }); h.skills.stop(); h.pos.set(x, y, z); h.vel.set(0, 0, 0); h.yaw = yaw; h._snap(); await go(12) }
+    const hangs = () => h.motion.name === 'hang', held = (what) => { assert.ok(hangs(), `${who}, ${what}: he does ${h.motion.name}`); for (const q of h._look.limbs.hands) { const p = q.at.clone().applyMatrix4(h.pivot.matrixWorld), by = Math.abs(p.x) - 1.5; assert.ok(q.held && by < 0.01, `${who}, ${what}: ${q.name} is ${(by * 100).toFixed(0)} cm beside the edge, held: ${q.held}`) } assert.ok(Math.abs(h.pos.x) < 1.5 - 0.2, `${who}, ${what}: he hangs at ${h.pos.x.toFixed(2)}`) }
+    for (const x of [-1.4, -1.25, 1.35]) { await put(x, 0, 2.6, 0); await go(10, [0, 1]); await go(80, [0, 1], ['jump'], hangs); await go(35); held(`caught at ${x}`) }
+    for (const x of [-1.4, 1.4]) { await put(x, top + 0.02, 5, Math.PI); await go(120, [0, -0.6], ['crouch'], hangs); await go(35); held(`let down at ${x}`) }
+    for (const [x, way] of [[0.4, -1], [-0.3, 1], [0.1, -1]]) { await put(x, 0, 2.6, 0); await go(10, [0, 1]); await go(80, [0, 1], ['jump'], hangs); await go(14); await go(3, [way, 0], ['jump']); const leapt = h.motion.name === 'edge_leap'; await go(70, [0, 0], [], () => leapt && hangs()); await go(35); assert.ok(leapt, `${who}: no leap from ${x}`); held(`leapt from ${x}`) }
+    assert.deepEqual(await s.errors(true), []); await s.close()
+  }
+})
 test('a wall that names its knobs has his hands and feet on them', async () => {
   const s = await lawn(`const holds: [number, number, number][] = []; for (let r = 0; r < 12; r++) for (let c = 0; c < 11; c++) holds.push([-2.7 + c * 0.54 + (r % 2) * 0.2, -2.7 + r * 0.48, -1.05]); g.state.rock = g.box({ pos: [0, 3, 5], size: [6, 6, 2], body: 'static', climb: { holds } })`, { hero: 'skills: true' })
   await keys(s, 'run 0.5, jump 0.3, until climb, run 0.9, stop 0.6, right+run 0.7, stop 0.6')

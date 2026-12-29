@@ -12,7 +12,7 @@ import { FREE } from './go'
 
 const _d = new Vector3(), _p = new Vector3()
 /** What can be pushed about: loose, no ball, neither light enough to kick nor too heavy to move, in kilograms. Seconds that he leans on it before he takes hold; metres a second at which it goes, for each push; metres from his middle to it, in body heights, and as he pulls it. */
-const WEIGHT = [9, 900], LEAN = 0.22, PACE = 1.4, ARM = 0.31, NEAR = 0.165, /** Seconds until his hands are on it: before that it does not move. */ REACH = 0.14
+const WEIGHT = [9, 900], LEAN = 0.22, PACE = 1.4, ARM = 0.31, NEAR = 0.21, /** Seconds until his hands are on it: before that it does not move. */ REACH = 0.14, /** m/s with which he leans on what stands: more than its friction takes from it in a step. */ STRAIN = 0.35
 const mass = (e: Entity) => e.body!.rb.mass()
 function crate(e: Entity | undefined): e is Entity { const c = e?.alive && !e.actor && e.body?.kind === 'dynamic' ? e.body.colliders[0] : undefined; return !!c && c.isEnabled() && c.shapeType() !== 0 /* a ball */ && mass(e!) > WEIGHT[0] && mass(e!) < WEIGHT[1] && lieOf(e!).level }
 /** Which side of it he is at: writes the way in there to _d, and gives how far it is from his middle to that side. */
@@ -35,8 +35,8 @@ function has(b: Body, e: Entity, gap: number) {
 /** One step with it: how much he pushes, 1 with all he has, below 0 he pulls. */
 function shoves(b: Body, share: number): string | void {
   const e = b.host!, v = e.vel, gap = side(b, e), n = _d, m = mass(e), top = PACE * clamp(70 / m, 0.4, 1.25) * b.e.speed / 5.5 * (share < 0 ? 0.8 : 1); if (v.y < -1.5 || gap > Math.max((ARM + 0.3) * b.h, b.r + 0.8) || Math.abs(e.pos.y - b.pos.y) > 1.2 * b.h) return ''
-  // How fast it really went: something may stand in its way.
-  const went = clamp(((e.pos.x - b.hostAt.x) * n.x + (e.pos.z - b.hostAt.z) * n.z) / STEP, -4, 4), held = has(b, e, gap), on = held >= 0, want = on ? share * top : 0, now = b.mark + clamp(want - b.mark, -9 * STEP, 5 * STEP); b.hostAt.copy(e.pos); b.mark = Math.abs(went) < Math.abs(b.mark) * 0.5 && held > 0.2 ? went : now
+  // How fast it really went: something may stand in its way. Then he only leans on it, just hard enough to get it going if that gives way.
+  const went = clamp(((e.pos.x - b.hostAt.x) * n.x + (e.pos.z - b.hostAt.z) * n.z) / STEP, -4, 4), held = has(b, e, gap), on = held >= 0, want = on ? share * top : 0, now = b.mark + clamp(want - b.mark, -9 * STEP, 5 * STEP); b.hostAt.copy(e.pos); b.mark = Math.abs(went) < Math.abs(b.mark) * 0.5 ? Math.sign(now) * Math.min(Math.abs(now), Math.max(Math.abs(went), STRAIN)) : now
   v.x = n.x * now; v.z = n.z * now; e.body!.rb.wakeUp(); const quick = on ? 1.6 : 3, back = clamp((gap - farOf(b)) * (on ? 9 : 16), -quick, quick), go = went + back; b.vel.x = n.x * go; b.vel.z = n.z * go; b.face(n.x, n.z, 16); b.glide(0)
   if (Math.abs(went) > 0.25 && (b.dust -= STEP) < 0) { b.dust = 0.42; const g = b.e.g, { box } = lieOf(e); g.sfx?.('skid', { at: e, volume: 0.22, pitch: 0.42 + 0.08 * Math.abs(went) }); g.fx?.('step', [e.pos.x - n.x * box.max.x, e.pos.y + box.min.y, e.pos.z - n.z * box.max.z], { amount: 0.7 }) }
 }

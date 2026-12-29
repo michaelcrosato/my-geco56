@@ -126,6 +126,7 @@ export class Body {
   }
   /** @internal Takes a shape in place of one it had, for what loses pieces while others stand on it. */
   _swap(old?: RAPIER.Collider, shape?: RAPIER.ColliderDesc): RAPIER.Collider | undefined { const { physics: P, colliders: l } = this; P.dirty = true; if (old) { P.owners.delete(old.handle); P.world.removeCollider(old, true); l.splice(l.indexOf(old), 1) } if (!shape) return; this.dress([shape]); return l[l.length - 1] }
+  /** @internal It was put where it is, without a way there. */ _put = false
   /** @internal */ _keep() { this._pos.copy(this.e.pos); this._vel.copy(this.e.vel); this._quat.copy(this.e.quat); this._spin.copy(this.spin) }
   /** Pushes a dynamic body with an instant kick (kg·m/s), at a point if given. */
   impulse(v: Vector3, at?: Vector3) { this._flush(); at ? this.rb.applyImpulseAtPoint(v, at, true) : this.rb.applyImpulse(v, true); this._read() }
@@ -146,8 +147,8 @@ export class Body {
       if (!near(e.vel, this._vel)) rb.setLinvel(e.vel, true)
       if (!near(this.spin, this._spin)) rb.setAngvel(this.spin, true)
     } else if (this.kind === 'kinematic') {
-      // Made in one place and put in another before its first step, or put two metres off within one: it did not fly there, and shoots away nothing that it has touched.
-      if (this.physics.fresh.has(this) || this._pos.distanceToSquared(e.pos) > 4) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true) } else { rb.setNextKinematicTranslation(e.pos); rb.setNextKinematicRotation(e.quat) }
+      // Put there at once, or two metres off within a step: it did not fly there, and shoots away nothing that lies between.
+      if (this.physics.fresh.has(this) || this._put || this._pos.distanceToSquared(e.pos) > 4) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true); this._put = false } else { rb.setNextKinematicTranslation(e.pos); rb.setNextKinematicRotation(e.quat) }
     }
     else if (!near(e.pos, this._pos) || Math.abs(e.quat.dot(this._quat)) < 0.9999999) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true); this.physics.dirty = true }
     this._keep()

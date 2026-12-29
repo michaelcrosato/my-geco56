@@ -41285,9 +41285,9 @@
    "doc": "",
    "props": {
     "label": {
-     "type": "string",
+     "type": "string | ((who: any) => string)",
      "optional": true,
-     "doc": "Said on the prompt: 'Open', 'Talk', 'Pull the lever'."
+     "doc": "Said on the prompt: 'Open', 'Talk', 'Pull the lever'. Give a function where that changes: () => gate.isOpen ? 'Close' : 'Open'. What hands open (see how) says Close by itself while it is open."
     },
     "r": {
      "type": "number",

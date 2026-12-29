@@ -49,6 +49,15 @@ test('a door that waits: the button, a pull from the side to which it swings, a 
   await L.put(30, 0); let least = 99; await L.go(1.6, { dir: V(0, 1), hold: ['sprint'], each: () => { if (h.pos.z > 6) least = Math.min(least, h.vel.z) } }); assert.ok(moves.includes('burst') && said.includes('shut burst') && h.pos.z > 9 && least > 6.5, `${moves}, ${least}`); await L.close()
 })
 
+test('the next press shuts an open door: from past the end of its leaf, never through that, and on his own side of the wall; in a narrow passage and with two leaves as well', async () => {
+  const L = await lawn(`g.state.doors = [0, 20, 40].map((x) => g.door({ at: [x, 8], auto: false, swing: 1, ...(x === 20 && { look: 'manor', size: [2.2, 2.2] }) })); for (const s of [-1, 1]) g.box({ pos: [40 + s * 0.85, 0.5, 9.6], size: [0.1, 1, 3], body: 'static' })`), { g, h } = L
+  for (const [i, d] of g.state.doors.entries()) for (const z of [7, 7.8, 8.4, 9]) {
+    await L.put(i * 20, 0); d.open(); await L.go(1); await L.put(i * 20, z, z < 8 ? 0 : Math.PI); let shut = 0, n = 0, through = 0
+    await L.go(1.6, { press: ['interact'], each: () => { n++; if (!shut && d.t === 0) shut = n; const own = h.pos.x - i * 20, deep = h.pos.z - 8; if (d.t === 1 && i !== 1 && deep > 0.1 && deep < 1.1 && Math.abs(own - 0.68) < 0.1) through++ } })
+    const say = `${['one leaf', 'two leaves', 'a passage'][i]}, from ${(z - 8).toFixed(1)} m: shut after ${(shut / 60).toFixed(2)} s, he is at ${(h.pos.x - i * 20).toFixed(2)}, ${(h.pos.z - 8).toFixed(2)}`; assert.ok(shut && shut < 80, say); assert.ok(z < 8 ? h.pos.z < 7.75 : h.pos.z > 8.3, say); assert.equal(through, 0, say)
+  } await L.close()
+})
+
 test('how a thing is worked is guessed from its prompt, its name and its parts, and it answers when a hand is on it, no sooner and hardly later', async () => {
   const L = await lawn(`g.state.guess = guess; const box = (name: string, size: any) => g.box({ pos: [60, 1, 60], size, name }); g.state.t = { crate: box('crate', 0.8), man: g.character('ranger_m', { pos: [64, 60] }) }`), { g, h } = L, { guess, t } = g.state
   for (const [label, how] of Object.entries({ 'Pull the lever': 'lever', 'Turn the valve': 'valve', 'Wind it up': 'crank', Pump: 'pump', Unlock: 'key', 'Ring the bell': 'cord', 'Press the button': 'button', 'Call the lift': 'button', 'Open the drawer': 'drawer', 'Open the chest': 'chest', 'Open the hatch': 'chest', 'Open the gate': 'door', 'Lift the gate': 'gate', 'Read the note': 'read', 'Look at it': 'look', 'Take the key': 'key', 'Pick up': 'take', 'Put it down': 'put', Cook: 'work', 'Sit down': 'sit', Sleep: 'lie', Pray: 'kneel', Chop: 'chop', Mine: 'mine', Dig: 'dig', 'Water the flowers': 'pour', Hmm: 'touch' })) assert.equal(guess(t.crate, label), how, label)
@@ -62,6 +71,12 @@ test('how a thing is worked is guessed from its prompt, its name and its parts, 
   }
   // Pressed is pressed: also if a jump takes him away before his hand is there. Who hammers on the button uses it once more, and not twice more.
   const e = g.state.make.lever([0, 0, 1.6]); await L.put(0, 0); await L.go(0.07, { press: ['interact'] }); await L.go(1, { press: ['jump'] }); assert.equal(e.data.n, 1, 'a use, and a jump at once'); await L.put(0, 0); await L.go(0.12, { press: ['interact'] }); await L.go(1.4, { press: ['interact'] }); assert.equal(e.data.n, 2, 'pressed twice in a tenth of a second'); await L.close()
+})
+
+test('the button says what the next press does: Close at a door or a drawer that is open, and whatever a game says by a function', async () => {
+  const L = await lawn(`const S: any = g.state; S.said = []; g.on('usable', (_: any, u: any) => { if (u) S.said.push(u.label) }); g.door({ at: [0, 8], auto: false }); M.drawer([20, 0, 1.1], { label: 'Open' }); M.lever([40, 0, 1.1], { label: () => S.on ? 'Lights off' : 'Lights on', run: () => { S.on = !S.on } })`), { said } = L.g.state
+  for (const [x, z, shut, open] of [[0, 7, 'Open', 'Close'], [20, 0, 'Open', 'Close'], [40, 0, 'Lights on', 'Lights off']]) { said.length = 0; await L.put(x, z); for (let i = 0; i < 3; i++) await L.go(1.5, { press: ['interact'] }); assert.deepEqual(said, [shut, open, shut, open]) }
+  await L.close()
 })
 
 test('in passing the nearer hand slaps it: at once, without a lost step, and its part goes all the way; who walks makes haste, who presses too late turns back to it; hammering on the button is answered again and again', async () => {
@@ -366,6 +381,24 @@ test('a tool comes down on top of what is worked on, however high that is, and o
       const far = Math.max(...all.map((x) => x[0])); hits.push([Math.min(...all.filter((x) => x[0] > 0.8 * far).map((x) => x[1])) - high, blow.y - high, blow.z]); blow = undefined
     } })
     assert.ok(hits.length >= 2, `${hits.length} blows`); for (const [low, y, z] of hits) assert.ok(Math.abs(low) < 0.09 && Math.abs(y) < 0.01 && z > 1 && z < 1.95, `${tool} at ${high} m: its head is ${cm(low)} over it, the place ${cm(y)}, at ${z.toFixed(2)}`); await L.close()
+  }
+})
+
+test('a crate comes with him whenever he begins to pull, and goes on as soon as nothing stands in its way; whoever is put somewhere at once pushes nothing on the way', async () => {
+  const L = await lawn(`g.state.c = [20, 60, 200].map((mass, i) => g.box({ pos: [i * 10, 0.5, 1.4], size: 1, body: 'dynamic', mass })); g.state.wall = g.box({ pos: [0, 1, 2.6], size: [4, 2, 0.6], body: 'static' })`), { g, h } = L, { c, wall } = g.state, use = { hold: ['interact'] }
+  for (const [i, e] of c.entries()) { const far = []; for (const wait of [0.1, 0.5, 1.5]) { await L.put(i * 10, 0.3); await L.go(0.02, { press: ['interact'], ...use }); await L.go(wait, use); const z = e.pos.z; await L.go(1.2, { dir: V(0, -1), ...use }); far.push(z - e.pos.z); e.pos.z = 1.4; e.vel.set(0, 0, 0); await L.put(i * 10, -2) } assert.ok(Math.min(...far) > (i < 2 ? 1 : 0.3) && Math.max(...far) - Math.min(...far) < 0.15, `${[20, 60, 200][i]} kg came ${far.map((x) => x.toFixed(2))} m`) }
+  await L.put(0, 0.3); await L.go(3, { dir: V(0, 1) }); assert.ok(Math.abs(c[0].pos.z - 1.8) < 0.02, `against the wall: ${c[0].pos.z}`); wall.remove(); await L.go(1, { dir: V(0, 1) }); assert.ok(c[0].pos.z > 2.6, `the wall has gone: ${c[0].pos.z}`)
+  await L.put(10, 3); h.pos.set(10, 0, -0.3); h._snap(); await L.go(0.5); assert.ok(Math.abs(c[1].pos.z - 1.4) < 0.05, `he was put on its other side, and it is at ${c[1].pos.z}`); await L.close()
+})
+
+test('the blade of an axe goes into the bark and no further, from wherever he comes; on what is low it comes down from above', async () => {
+  for (const [who, high, r] of [['adventurer_f', 2.6, 0.28], ['adventurer_f', 2.6, 0.5], ['adventurer_f', 0.9, 0.28], ['knight_m', 2.6, 0.16], ['knight_m', 0.6, 0.3], ['toy_knight', 2.6, 0.28]]) for (const from of [1.5, r + 0.4]) {
+    const L = await lawn(`const e = g.cylinder({ pos: [0, ${high / 2}, 2], r: ${r}, h: ${high}, mat: '#8a6a44', body: 'static' }); g.use(e, { label: 'Chop', how: 'chop', run() {} }); hero.hold('right', 'axe_small'); void g.prepare(() => { g.prop('axe_small', { pos: [0, 0, 90], body: 'none' }) })`, { slow: true, who }), { g, h } = L, v = h.pos.clone(), hand = h.pos.clone(), low = high < 0.7 * h.height; let blow, was, hits = 0
+    h.on('work', () => { blow = true }); await L.put(0, 2 - from); await L.go(2.2, { press: ['interact'], hold: ['interact'], each: () => {
+      if (!blow) return; blow = false; hits++; h._ob.updateWorldMatrix(true, true); h.anim.bones[h.rig.bones.handR].getWorldPosition(hand); const all = []; h.holding('right').traverse((o) => { const P = o.geometry?.attributes.position; if (P) for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); all.push([v.distanceTo(hand), v.y, r - Math.hypot(v.x, v.z - 2)]) } }); const far = Math.max(...all.map((x) => x[0])), head = all.filter((x) => x[0] > 0.8 * far)
+      was = { deep: Math.max(...head.map((x) => x[2])), over: Math.min(...head.map((x) => x[1])) - high, hand: r - Math.hypot(hand.x, hand.z - 2) }
+    } }); const say = `${who}, a trunk ${2 * r} m thick and ${high} m high, from ${from.toFixed(1)} m: ${JSON.stringify(was, (_, x) => typeof x === 'number' ? +x.toFixed(2) : x)}`
+    assert.ok(hits >= 2, `${say}: ${hits} blows`); assert.ok(low ? Math.abs(was.over) < 0.09 && was.deep > 0 : was.deep > 0.02 && was.deep < 0.26 && was.hand < -0.04, say); await L.close()
   }
 })
 

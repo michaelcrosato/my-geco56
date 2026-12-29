@@ -97,7 +97,7 @@ export class Senses implements Around {
     if (seconds) { p.addScaledVector(e.vel, seconds); p.y -= m.pull(e.vel.y, b.held) * seconds * seconds / 2 }
     if (m.wall) n.copy(m.wallNormal); else if (w.lengthSq() > 0.1) n.copy(w).normalize().negate(); else return null
     if (w.dot(n) > (b.body.x.m.like === 'wall' ? 0.3 : -0.25)) return null
-    const top = this.top(n, H * 1.2, 0.75, p); if (top === undefined) return null; const rel = top - p.y; if (rel < H * HELP.lip[0] || rel > H * HELP.lip[1]) return null
+    const top = this.top(n, H * 1.2, 0.75, p); if (top === undefined) return null; const rel = top - p.y, most = HELP.lip[1] + (b.flows && Math.abs(e.vel.y) < 1.2 /* at the top of a leap */ ? HELP.lip[2] : 0); if (rel < H * HELP.lip[0] || rel > H * most) return null
     const face = this.cast(p.x, top - 0.12, p.z, -n.x, 0, -n.z, b.r + 0.35); if (!face || Math.abs(face.normal.y) > 0.3) return null; out.set(face.normal.x, 0, face.normal.z).normalize()
     k.gap = face.timeOfImpact - b.r * 0.96; k.y = k.at.y = top; k.at.x = p.x - n.x * face.timeOfImpact; k.at.z = p.z - n.z * face.timeOfImpact; k.along.x = out.z; k.along.z = -out.x; k.host = this.owner(face); a.yes = true; return k
   }
