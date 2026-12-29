@@ -53,12 +53,14 @@ export interface PoleOptions {
   color?: Tint
   tag?: string | string[]
 }
+/** Hands close round a pole up to so many metres from its middle to its side; on a thicker one they lie flat. */
+export const THICK = 0.09
 /** An upright pole: jump at it, climb, go round it, slide down, stand on its top. */
 export function makePole(g: Game, o: PoleOptions): Entity {
   const { h, r = 0.05 } = o; if (!(h > 1)) fail(`g.pole: h is ${h}.`, 'Give the metres it reaches up, at least 1: g.pole({ at: [4, 0], h: 5 }).'); if (!(r > 0.01 && r < 0.4)) fail(`g.pole: r is ${r}.`, 'Give the metres from its middle to its side: 0.05 is a pole for hands, 0.2 a trunk.')
   const e = new Drawn(g, { pos: o.at, tag: tags(o.tag, 'pole'), name: 'pole' }, `pole:${h},${r},${o.color ?? ''}`, () => {
     const m = new Maker(5); m.paint(o.color ?? '#ffc23d', 'paint'); m.cylinder(r, h, { sides: 14, bevel: 0.01 }).at(0, h / 2); m.paint('#4a5260', 'metal'); m.cylinder(r * 1.7, 0.07, { sides: 14 }).at(0, h - 0.035); m.cylinder(r + 0.14, 0.09, { top: r + 0.09, sides: 16 }).at(0, 0.045); return finishSculpt(m, { shade: 0.2 }, 6)
-  }); solid(g, e, [[0, h / 2, 0, h / 2, r]]); hold(g, { e, kind: 'pole', long: h, half: r, rise: 0, every: 0 }); return e
+  }); solid(g, e, [[0, h / 2, 0, h / 2, r]]); hold(g, { e, kind: 'pole', long: h, half: r, rise: 0, every: 0, trunk: r > THICK ? { at: (_y, out) => out.set(0, 0, 0), thick: () => r } : undefined }); return e
 }
 
 export interface BarsOptions {

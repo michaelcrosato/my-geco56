@@ -9,6 +9,8 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
 const ASKED = {
+  // what grows and is climbed
+  'climb a tree': ['docs heroes', 'up every tree'], 'can the player climb trees': ['Climbs poles, trees, ivy'], ivy: ['g.ivy'], 'climbing plants on a wall': ['g.ivy'], 'g.ivy': ['size: [number, number]', 'round?', 'bloom?'],
   // somebody runs on and on
   'endless runner': ['docs runner', 'g.runner'], 'infinite runner': ['docs runner'], 'temple run': ['docs runner'], 'subway surfers': ['docs runner'], downhill: ['docs runner'], paperboy: ['docs runner'], skiing: ['docs runner'], 'river raft': ['docs runner'], 'how do I make an endless runner': ['g.runner'], 'how do I make the player swipe to change lanes': ['docs runner'], 'fly through a corridor': ['docs runner'], runner: ['# Endless runners'], 'play a note': ['MusicPlayer.note'], 'g.music.note': ['seconds?'], 'g.runner': ['RunnerOptions:', 'chaser?', 'Gives back RunnerGame'], RunnerPiece: ['low(', 'coins('], RunnerOptions: ['pieces?', 'style?'], RunnerStyleOptions: ['road?', 'things?'],
   'recenter camera': ['recenter'], 'camera behind the player': ['recenter'], 'reset the camera': ['recenter'],

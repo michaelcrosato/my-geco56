@@ -258,7 +258,7 @@ export class Physics {
   /** Adds level geometry that belongs to no entity. */
   /** slim: a trunk or a post, which cameras look past. */
   addWorld(desc: RAPIER.ColliderDesc, slim = false) { desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }
-  private slim = new Set<number>(); private bulk = new WeakMap<RAPIER.Collider, boolean | number>(); private lens = new RAPIER.Ball(0.18); private hero?: Entity
+  private slim = new Set<number>(); /** @internal Is this the trunk of a tree, or a mast? */ trunk(handle: number) { return this.slim.has(handle) } private bulk = new WeakMap<RAPIER.Collider, boolean | number>(); private lens = new RAPIER.Ball(0.18); private hero?: Entity
   /** What is big enough to be in somebody's way: the level, landscapes, and whatever is as big as a gate, also while it moves; a roof however thin, with its long rims, and the floor he stands on, but not a deck beside which he falls or swims. Not people and creatures, trees, posts and loose things. */
   private bars = (c: RAPIER.Collider) => {
     const e = this.owners.get(c.handle); if (!e) return !this.slim.has(c.handle); if (e === this.hero || e.actor || e._soft || (e as any).tree || e.body?.kind === 'sensor' || e.body?.kind === 'dynamic') return false; if (e.tags.has('level')) return true

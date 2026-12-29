@@ -1,6 +1,7 @@
 // What a move is: one record that says who starts it, when, what it does to speed and height, what follows, and how it looks. All moves
 // of the engine and those of a game's own are such records (sets/*.ts); the runner, the look, the docs, the signs of the Playground and
 // the tests know them from here only. Metres, seconds, radians; speeds in shares of his run, so that a move fits every body.
+import type { Vector3 } from 'three'
 import type { Entity } from '../../core/entity'
 import { fail, suggest } from '../../core/errors'
 import type { Doing, Nimble } from '../skills'
@@ -34,6 +35,7 @@ export interface Grip {
  */
 export interface Rungs extends Grip {
   every?: number; aside?: number; ends?: [from: number, to: number]
+  /** The bark of a trunk is no straight line: how far it is off one, so many metres along it, on the side that looks this way. */ bent?(s: number, way: V3, out: Vector3): Vector3
   /** Metres a planted hand reaches beyond the lip. */ inset?: number
   /** Distance from an overhead rung to the feet in a settled hang. */ drop?: number
 }

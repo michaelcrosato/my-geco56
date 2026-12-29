@@ -164,7 +164,7 @@ export const heroPlugin: Plugin = {
     g.pole = (o) => makePole(g, check(o, 'PoleOptions', 'g.pole')); g.bars = (from, to, o = {}) => makeBars(g, from, to, check(o, 'BarsOptions', 'g.bars')); g.bar = (o) => makeBar(g, check(o, 'BarOptions', 'g.bar'))
     g.rail = (points, o = {}) => makeRail(g, points, check(o, 'RailOptions', 'g.rail')); g.updraft = (o) => makeUpdraft(g, check(o, 'UpdraftOptions', 'g.updraft')); g.carry = (e, o = {}) => makeCarry(g, e, check(o, 'CarryOptions', 'g.carry')); g.run = (who, o = {}) => makeRun(g, who, check(o, 'RunOptions', 'g.run'))
   },
-  sceneStart(g) { clearDrops(g); const x = gearOf(g); x.climb.length = x.rails.length = x.bars.length = 0; loadsOf(g).length = runsOf(g).length = 0 },
+  sceneStart(g) { clearDrops(g); const x = gearOf(g); x.climb.length = x.rails.length = x.bars.length = x.woods.length = 0; loadsOf(g).length = runsOf(g).length = 0 },
   postTick(g, dt) { if (loadsOf(g).length) stepLoads(g, dt); for (const r of runsOf(g)) r.tick(dt) },
   frame(g, dt) { if (!g.paused) dropShadows(g); for (const p of g.players) if (p.entity && (p.entity as any).skills?.glide && (p.entity instanceof Character || (p.entity as Hero).skills.glider && p.entity instanceof Hero)) showGlider(g, p.entity, g.paused ? 0 : dt); for (const p of g.players) if (p.entity instanceof Character) showWheel(g, p.entity); for (const r of runsOf(g)) r.frame(g.paused ? 0 : dt) },
 }

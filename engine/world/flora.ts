@@ -104,12 +104,19 @@ export interface TreeSpec {
   /** 0..1: where the crown begins. */ from: number; puffs: number; puffR: number; squash?: number; card?: number; /** round, flat like an acacia, tall like a poplar, hanging like a willow. */ form?: 'round' | 'flat' | 'tall' | 'weep' | 'bare'
   bend?: number; stems?: number; roots?: number; vines?: LeafColors; twist?: number
 }
+/** The way a trunk goes: its middle and how thick it is at a share of its height, and of how many straight pieces it is drawn close by; how high the tree is, and so many metres below that stands whoever has climbed it: with his shoulders over the leaves. */
+export interface Stem { axis(t: number): P3; thick(t: number): number; pieces: number; tall: number; under: number; leaf?: string }
+/** The trunk of a broadleaf tree. Its dice are thrown before all others, so that whoever climbs it finds it without growing the tree again. */
+function trunk(o: TreeSpec, r: Rng): Stem & { lean: number; share: number } {
+  const H = o.tall, form = o.form ?? 'round', lean = r.range(0, 6.283), bend = (o.bend ?? 0.12) * H, share = form === 'bare' ? 0.86 : lerp(o.from, 1, form === 'tall' ? 0.8 : 0.42), wob = r.range(0, 9), twist = o.twist ?? 1
+  return { lean, share, pieces: 7, tall: form === 'bare' ? H * share : H, under: form === 'bare' ? 0 : 1, leaf: o.leaf?.mid, axis: (t) => [Math.cos(lean) * bend * t * t + noise3(wob, t * 2.2, 1) * H * 0.05 * twist, t * H * share, Math.sin(lean) * bend * t * t + noise3(wob, t * 2.2, 5) * H * 0.05 * twist], thick: (t) => o.trunk * (1 + 0.75 * Math.max(0, 1 - t * 6)) * lerp(1, 0.42, t) }
+}
+export const treeStem = (seed: number, o: TreeSpec): Stem => { const r = new Rng(`tree${seed}`); barkCol(BARKS[o.bark], r); return trunk(o, r) }
 /** A broadleaf tree at one of three levels of detail. */
 export function tree(seed: number, o: TreeSpec, lod: number): BufferGeometry {
   const r = new Rng(`tree${seed}`), s = new Shape(o.tall, 1), H = o.tall, form = o.form ?? 'round', bark = BARKS[o.bark] as Bark, bc = barkCol(bark, r), pic = o.pic ?? 'round', q = o.squash ?? 0.8, tubePic = bark.pic ?? 'bark'
-  const lean = r.range(0, 6.283), bend = (o.bend ?? 0.12) * H, trunkTop = form === 'bare' ? 0.86 : lerp(o.from, 1, form === 'tall' ? 0.8 : 0.42), seg = [7, 4, 2][lod], sides = [8, 6, 4][lod], pts: P3[] = [], rad: number[] = []
-  const wob = r.range(0, 9), axis = (t: number): P3 => [Math.cos(lean) * bend * t * t + noise3(wob, t * 2.2, 1) * H * 0.05 * (o.twist ?? 1), t * H * trunkTop, Math.sin(lean) * bend * t * t + noise3(wob, t * 2.2, 5) * H * 0.05 * (o.twist ?? 1)]
-  for (let k = 0; k <= seg; k++) { const t = k / seg; pts.push(k ? axis(t) : [0, -0.25, 0]); rad.push(o.trunk * (1 + 0.75 * Math.max(0, 1 - t * 6)) * lerp(1, 0.42, t)) }
+  const { lean, share: trunkTop, axis, thick, pieces } = trunk(o, r), seg = [pieces, 4, 2][lod], sides = [8, 6, 4][lod], pts: P3[] = [], rad: number[] = []
+  for (let k = 0; k <= seg; k++) { const t = k / seg; pts.push(k ? axis(t) : [0, -0.25, 0]); rad.push(thick(t)) }
   s.tube(pts, rad, sides, (t, a) => bc(t, a), tubePic, Math.max(1, Math.round(o.trunk * 4)), 1.6, o.roots ?? 0.35, form === 'bare')
   const top = pts[pts.length - 1], base = o.from * H, crown: P3 = [top[0], lerp(base, H, 0.42), top[2]], lift: [number, number] = [base - o.puffR * 0.6, H], heads: { at: P3; r: number }[] = []
   // Where the leaves sit: slim crowns follow the bend of their trunk.
@@ -134,8 +141,10 @@ export function tree(seed: number, o: TreeSpec, lod: number): BufferGeometry {
   if (veil && !Shape.toy) { const cs = [rgb(veil.c.light), rgb(veil.c.mid), rgb(veil.c.dark)]; for (let k = 0; k < veil.n; k++) { const a = k * 2.39996, rr = o.r * r.range(0.62, 1.02), y = lerp(base, H, 0.55) - rr / o.r * H * 0.1, l = Math.min(veil.l * r.range(0.6, 1.1), y - 0.5), x: P3 = [-Math.sin(a) * 0.62 * [1, 1.6, 2.6][lod], 0, Math.cos(a) * 0.62 * [1, 1.6, 2.6][lod]], at: P3 = [crown[0] + Math.cos(a) * rr, y - l / 2, crown[2] + Math.sin(a) * rr]; s.card(at, x, [0, l / 2, 0], veil.p, (p) => ramp(cs, clamp((y - p[1]) / l)), (p) => norm([p[0] - crown[0], 1.6, p[2] - crown[2]]), 1, k & 1) } }
   return s.build()
 }
+export interface PineSpec { tall: number; r: number; trunk: number; leaf: LeafColors; from?: number; droop?: number; bark?: BarkName; snow?: number }
+export const pineStem = (seed: number, o: PineSpec): Stem => { const r = new Rng(`pine${seed}`); barkCol(BARKS[o.bark ?? 'pine'], r); const tilt = r.range(-0.03, 0.03) * o.tall; return { pieces: 5, tall: o.tall, under: 1, leaf: o.leaf.mid, axis: (t) => [tilt * t * t, t * o.tall * 0.97, 0], thick: (t) => o.trunk * lerp(1.25, 0.12, Math.sqrt(t)) } }
 /** A conifer: whorls of drooping branches, thinner to the top. */
-export function pine(seed: number, o: { tall: number; r: number; trunk: number; leaf: LeafColors; from?: number; droop?: number; bark?: BarkName; snow?: number }, lod: number): BufferGeometry {
+export function pine(seed: number, o: PineSpec, lod: number): BufferGeometry {
   const r = new Rng(`pine${seed}`), H = o.tall, s = new Shape(H, 0.7), bc = barkCol(BARKS[o.bark ?? 'pine'], r), tilt = r.range(-0.03, 0.03) * H, from = o.from ?? 0.16, droop = o.droop ?? 0.3, cols = [rgb(o.leaf.dark), rgb(o.leaf.mid), rgb(o.leaf.light)], white = rgb('#eef4fb')
   const pts: P3[] = [], rad: number[] = [], seg = [5, 3, 2][lod]; for (let k = 0; k <= seg; k++) { const t = k / seg; pts.push([tilt * t * t, k ? t * H * 0.97 : -0.25, 0]); rad.push(o.trunk * lerp(1.25, 0.12, Math.sqrt(t)) * (k ? 1 : 1.35)) }
   s.tube(pts, rad, [7, 5, 3][lod], (t, a) => bc(t * 0.7, a), 'bark', 2, 1.6, 0.3)
@@ -160,8 +169,10 @@ export function pine(seed: number, o: { tall: number; r: number; trunk: number; 
   for (const a of lod === 2 ? [0] : [0, 1.57]) { const w = 0.016 * H + 0.03, top: P3 = [tilt, H * 0.985, 0]; s.card(top, [Math.cos(a) * w, 0, Math.sin(a) * w], [0, H * 0.032 + 0.05, 0], 'pine', () => o.snow ? mixc(ramp(cols, 0.7), white, 0.85) : ramp(cols, 0.7), () => [0, 1, 0], 1) }
   return s.build()
 }
+export interface PalmSpec { tall: number; r: number; trunk: number; leaf: LeafColors; fronds?: number; nuts?: boolean; bend?: number }
+export const palmStem = (seed: number, o: PalmSpec): Stem => { const r = new Rng(`palm${seed}`); barkCol(BARKS.palm, r); const a = r.range(0, 6.283), b = (o.bend ?? 0.26) * o.tall * r.range(0.4, 1.1); return { pieces: 9, tall: o.tall, under: 0, leaf: o.leaf.mid, axis: (t) => [Math.cos(a) * b * t ** 1.8, o.tall * t, Math.sin(a) * b * t ** 1.8], thick: (t) => o.trunk * (1 + 0.8 * Math.max(0, 1 - t * 7)) * lerp(1, 0.62, t) } }
 /** A palm: a leaning ringed trunk and arching fronds. */
-export function palm(seed: number, o: { tall: number; r: number; trunk: number; leaf: LeafColors; fronds?: number; nuts?: boolean; bend?: number }, lod: number): BufferGeometry {
+export function palm(seed: number, o: PalmSpec, lod: number): BufferGeometry {
   const r = new Rng(`palm${seed}`), H = o.tall, s = new Shape(H, 1.5), bc = barkCol(BARKS.palm, r), a0 = r.range(0, 6.283), b = (o.bend ?? 0.26) * H * r.range(0.4, 1.1), pts: P3[] = [], rad: number[] = [], seg = [9, 5, 3][lod]
   for (let k = 0; k <= seg; k++) { const t = k / seg; pts.push([Math.cos(a0) * b * t ** 1.8, k ? H * t : -0.3, Math.sin(a0) * b * t ** 1.8]); rad.push(o.trunk * (1 + 0.8 * Math.max(0, 1 - t * 7)) * lerp(1, 0.62, t)) }
   s.tube(pts, rad, [8, 6, 4][lod], (t, a) => bc(t, a), 'scale', 2, 0.9, 0.1); const top = pts[seg], cols = [rgb(o.leaf.dark), rgb(o.leaf.mid), rgb(o.leaf.light)], n = [o.fronds ?? 13, 10, 7][lod]
@@ -183,6 +194,18 @@ export function bush(seed: number, o: { r: number; tall: number; leaf: LeafColor
   for (let k = 0; k < n; k++) { const a = k * 2.4 + r.next(), d = k ? o.r * 0.5 : 0, q = o.r * (k ? r.range(0.42, 0.62) : 0.66); heads.push({ at: [Math.cos(a) * d, k ? o.tall * r.range(0.28, 0.5) : o.tall * 0.58, Math.sin(a) * d], r: q }) }
   const sq = o.tall / (o.r * 1.5); for (const h of heads) puff(s, r, h.at, h.r, sq, [11, 5, 3][lod], h.r * (o.card ?? 0.72) * [1, 1.45, 1.9][lod], o.leaf, o.pic ?? 'small', [0, o.tall * 0.2, 0], [-o.tall * 0.1, o.tall], lod ? 0 : 1, 0.6)
   if (o.bloom && lod < 2) for (let k = 0; k < (lod ? 8 : 22); k++) { const h = r.pick(heads), d = sphereDir(k, 22, 1); if (d[1] < -0.2) continue; const c = add(h.at, [d[0], d[1] * sq, d[2]], h.r * 0.98), nr = norm(d), x = norm(cross([0, 1, 0.01], nr)), y = cross(nr, x), w = o.r * 0.12; const col = rgb(r.pick(o.bloom)); s.card(c, [x[0] * w, x[1] * w, x[2] * w], [y[0] * w, y[1] * w, y[2] * w], 'blossom', () => col, () => nr, 0.6) }
+  return s.build()
+}
+/** A patch of ivy on a wall that stands behind it at z = 0, its lower edge at y = 0: sprays that hang over each other like tiles, thickest in the middle, and blossoms on them. */
+export function ivy(seed: number, o: { wide: number; tall: number; leaf: LeafColors; bloom?: string[] }, lod: number): BufferGeometry {
+  const r = new Rng(`ivy${seed}`), s = new Shape(o.tall, 0.12), cols = [rgb(o.leaf.dark), rgb(o.leaf.mid), rgb(o.leaf.light)], n = Math.round(o.wide * o.tall * [15, 7, 3][lod]), size = [0.27, 0.38, 0.6][lod], turn = r.next()
+  if (Shape.toy) { for (let k = 0; k < n; k++) { const at: P3 = [(((k * 0.618 + turn) % 1) - 0.5) * o.wide, (k + 0.5) / n * o.tall, 0.06], q = r.range(0.2, 0.3), t = r.range(0.3, 0.9); s.ball(at, [q, q * 0.8, 0.12], [2, 1, 0][lod], () => ramp(cols, t), 'plain', 0.15) } }
+  // From below upwards, so that whatever hangs higher lies over what is lower; behind them it is dark.
+  else for (let k = 0; k < n; k++) {
+    const u = (k + 0.5) / n, x = ((k * 0.618 + turn) % 1 - 0.5) * o.wide, y = u * o.tall, w = size * r.range(0.85, 1.25), h = w * 1.45, off = 0.03 + 0.1 * r.next(), lean = r.range(0.16, 0.42), side = r.range(-0.4, 0.4), nr = norm([side, lean * 0.5, 1]), tone = clamp(0.18 + off * 4.2 + r.range(-0.14, 0.2))
+    s.card([x, y, off + 0.02], [w, 0, -side * w * 0.5], [r.range(-0.12, 0.12) * h, h, -lean * h * 0.5], 'ivy', (p) => ramp(cols, clamp(tone + (p[1] - y) / h * 0.22)), () => nr, 0.8, k & 1)
+  }
+  if (o.bloom && lod < 2) for (let k = 0, m = Math.round(o.wide * o.tall * (lod ? 5 : 9)); k < m; k++) { const w = r.range(0.045, 0.075) * (lod ? 1.4 : 1), nr = norm([r.range(-0.5, 0.5), r.range(0, 0.6), 1]), x = norm(cross([0, 1, 0.01], nr)), y = cross(nr, x), col = rgb(r.pick(o.bloom)); s.card([((k * 0.618 + 0.31 + turn) % 1 - 0.5) * o.wide, r.next() * o.tall, 0.17], [x[0] * w, x[1] * w, x[2] * w], [y[0] * w, y[1] * w, y[2] * w], 'blossom', () => col, () => nr, 0.6) }
   return s.build()
 }
 /** Fronds or big leaves around one point: ferns, banana plants, agaves, monstera. */

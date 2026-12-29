@@ -7562,6 +7562,12 @@
      "file": "engine/world/level.ts"
     },
     {
+     "name": "ivy",
+     "sig": "ivy(o: IvyOptions): Prop",
+     "doc": "Grows ivy on a wall that stands there already, for heroes to climb: g.ivy({ at: [4, 0, 6], size: [4, 5], rot: Math.PI }). remove() takes it away.",
+     "file": "engine/world/world.ts"
+    },
+    {
      "name": "journal",
      "sig": "journal()",
      "doc": "Opens the journal with everything read in this visit, and the map. The action 'journal' does it too.",
@@ -31186,6 +31192,46 @@
     }
    }
   },
+  "IvyOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": false,
+     "doc": "The middle of its foot, on the wall it grows on: [4, 0, 6]."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": false,
+     "doc": "How wide and how high it grows, in metres: [4, 5]."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "The way it faces, in radians. Default 0: towards +Z, with the wall behind it."
+    },
+    "round": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius of a round tower that it grows on, whose middle is behind at: it goes round it."
+    },
+    "bloom": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Yellow blossoms among its leaves."
+    },
+    "climb": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whoever has the skill 'climb' goes up it. Default true."
+    },
+    "tag": {
+     "type": "string | string[]",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "LadderOptions": {
    "doc": "",
    "props": {
@@ -38905,7 +38951,7 @@
     "climb": {
      "type": "SkillValue",
      "optional": true,
-     "doc": "Climbs what is marked for it, and poles."
+     "doc": "Climbs poles, trees, ivy and whatever is marked for it."
     },
     "swing": {
      "type": "SkillValue",

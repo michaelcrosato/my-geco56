@@ -64,6 +64,7 @@ export const AIRS: Record<string, FxRecipeOptions> = {
   _snowflakes: { layers: [{ swarm: 'snow', gravity: 1.6, wind: 0.5, swirl: 1.2, size: 0.042, vary: 0.5, life: [1, 4] }] },
   _leaves: { layers: [{ swarm: 'leaf', life: [10, 26] }] },
   _petals: { layers: [{ swarm: 'petal', life: [10, 26] }] },
+  /** Not weather: what somebody shakes out of a crown as he climbs in it. */ _shaken: { layers: [{ swarm: 'leaf', count: 70, life: [4, 8], shape: 'ball', r: 1, go: 'out', speed: [0.2, 1.6], land: 'lie' }] },
 }
 
 export const PRESETS = {

@@ -1766,6 +1766,7 @@ export class Limbs {
     const arc = g.drop !== undefined ? Math.min(0.22 * arm, 0.228 * every) : (foot ? 0.09 : 0.05) * this.k
     goal.copy(at).addScaledVector(run, t.to.x).addScaledVector(over, t.to.y); if (wall) goal.addScaledVector(face, t.toOut)
     at.addScaledVector(run, lerp(t.on.x, t.to.x, x)).addScaledVector(over, lerp(t.on.y, t.to.y, x)).addScaledVector(face, arc * 4 * x * (1 - x) + (wall ? lerp(t.onOut, t.toOut, x) : 0))
+    if (g.bent) { goal.add(g.bent(t.to.x, g.out, _a)); at.addScaledVector(_a, x).addScaledVector(g.bent(t.on.x, g.out, _a), 1 - x) }
     if (every) run.copy(over).multiplyScalar(about)
   }
   /** Moves the place that a limb goes to onto the nearest knob of the wall, if there is one within reach, and beside a limb that has it already. Returns how far that stands out. at: the wall right before the middle of what it belongs to. */

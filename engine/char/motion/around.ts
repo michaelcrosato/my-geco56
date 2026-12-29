@@ -70,7 +70,7 @@ export class Senses implements Around {
   }
   /** Height of the top of the wall in front, if it ends within reach and there is room above it. n points away from the wall. */
   top(n: Vector3Like, reach: number, room = 0.75, p: Vector3Like = this.b.e.pos): number | undefined {
-    const { b } = this, k = b.r + 0.2, x = p.x - n.x * k, z = p.z - n.z * k, y = p.y + reach, h = this.cast(x, y, z, 0, -1, 0, reach - 0.04); if (!h || h.timeOfImpact < 1e-3 || h.normal.y < 0.7) return undefined
+    const { b } = this, k = b.r + 0.2, x = p.x - n.x * k, z = p.z - n.z * k, y = p.y + reach, h = this.cast(x, y, z, 0, -1, 0, reach - 0.04); if (!h || h.timeOfImpact < 1e-3 || h.normal.y < 0.7 || b.e.g.physics.trunk(h.collider.handle) /* it goes on into its crown, only what stops people ends there */) return undefined
     const t = y - h.timeOfImpact; return this.cast(p.x, t + 0.12, p.z, -n.x, 0, -n.z, k + b.r) || this.cast(x, t + 0.05, z, 0, 1, 0, b.h * room) ? undefined : t
   }
   /** Metres down to what is under a place beside him, 20 at most. */
