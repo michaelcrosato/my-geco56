@@ -205,7 +205,7 @@ export class Runner implements Rules, Maker {
   /** What has come of the step, and what follows from it. */
   private facts(over: boolean) {
     const { b, c } = this, l = b.body, m = l.x.m, T = m.then, on = stanceOf(m), M = b.m; let why: End | undefined
-    if ((on === 'water') !== (this.ways.afloat(b) || on === 'air' && b.flows && !!this.ways.douses?.(b))) why = 'water'; else if (on === 'hold' && T?.gone && gone(b)) why = 'gone'
+    if ((on === 'water') !== (this.ways.afloat(b) || (on === 'air' || on === 'down') && b.flows && !!this.ways.douses?.(b))) why = 'water'; else if (on === 'hold' && T?.gone && gone(b)) why = 'gone'
     else if (on === 'air' && M.grounded && (T?.land || !c.skills.state)) why = 'land'; else if ((on === 'ground' || on === 'down') && T?.left && !M.grounded && M.air > 0.05) why = 'left'
     else if (T?.wall && (b.met > HEAD_ON * c.speed || on === 'air' && this.headlong(T.wall)) && this.find(T.wall)) why = 'wall'; else if (over) why = 'time'
     else if (on === 'ground' && (m.open !== undefined || m.cut?.stick !== undefined) && b.pad.push > 0.3 && this.open(l, 'stick')) why = 'time'
@@ -247,7 +247,7 @@ export class Runner implements Rules, Maker {
     if (own > 0.2) { v.x *= s / own; v.z *= s / own } else { v.x = Math.sin(a) * s; v.z = Math.cos(a) * s }
   }
   private side(m: HeroMove): Side {
-    const { b } = this, y = b.yaw; switch (m.look.side) { case 'wall': return Math.cos(y) * b.out.x - Math.sin(y) * b.out.z < 0 ? 0 : 1; case 'turn': { const n = b.pad.round; return (Math.abs(n) > 0.5 ? n < 0 : b.pad.turn > 0) ? 0 : 1 } default: return b.phase < 0.5 ? 0 : 1 }
+    const { b } = this, y = b.yaw; switch (m.look.side) { case 'wall': return Math.cos(y) * b.out.x - Math.sin(y) * b.out.z < 0 ? 0 : 1; case 'turn': { const n = b.pad.round; return (Math.abs(n) > 0.5 ? n < 0 : b.pad.turn > 0) ? 0 : 1 } case 'way': return b.vel.x * Math.sin(y) + b.vel.z * Math.cos(y) < 0 ? 1 : 0; default: return b.phase < 0.5 ? 0 : 1 }
   }
   /** Does anybody listen for this? Moves come and go all the time; nobody pays for telling who does not ask. */
   private heard(event: string) { return this.c._has(event) || (this.c.g as any).listeners.has(event) }

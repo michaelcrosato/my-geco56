@@ -26,12 +26,13 @@ export const dive: MoveSet = {
       o.x = path + ((L && L.speed > STEEP ? 0.62 : 0) - path) * near
     }, palm: 'flat', feet: 'free' } },
   belly: { of: 'dive', like: 'slide', on: 'down', say: text`A dive ends in it. Hold the stick: you roll out of it running.`,
-    tall: 0.35, beats: { down: 0.12, on: Infinity }, open: 'on', nums: { grip: 15 }, cut: { jump: 0, roll: 0, world: false },
+    tall: 0.35, middle: [0.24, 0.11, 0.07], beats: { down: 0.12, on: Infinity }, open: 'on', nums: { grip: 15 }, cut: { jump: 0, roll: 0, world: false },
     begin: (b: Body) => { sound(b, 'skim', clamp(b.speed / 14, 0.2, 0.65)); b.e.player?.input.rumble(0.3, 0.09) },
-    step: (b: Body) => { b.glide(b.n.grip, 0.3); if (every(b, 0.05) && b.speed > 2) b.e.g.fx?.('step', b.pos, { amount: 0.9 }); return b.beat === 'on' && b.pad.push > 0.3 ? 'roll_on' : b.speed < 0.8 ? 'belly_up' : undefined }, then: { left: 'fall' },
+    // With his head under water he does not wait until he lies still.
+    step: (b: Body) => { const under = b.sunk > 0.25 * b.h; b.glide(b.n.grip + (under ? 10 : 0), 0.3); if (every(b, 0.05) && b.speed > 2) b.e.g.fx?.('step', b.pos, { amount: 0.9 }); return b.beat === 'on' && b.pad.push > 0.3 ? 'roll_on' : b.speed < 0.8 || under && b.beat === 'on' ? 'belly_up' : undefined }, then: { left: 'fall' },
     look: { stance: 'belly', palm: 'flat', feet: 'free' } },
   // Nobody hurries him: on his hands, one foot under him, and up.
-  belly_up: { of: 'dive', like: 'crouch', on: 'down', say: text`A dive that has come to rest: he gets on his feet.`, tall: 0.5, beats: { hands: 0.17, foot: 0.37 }, open: 'foot', cut: { jump: 0, roll: 0, world: false },
+  belly_up: { of: 'dive', like: 'crouch', on: 'down', say: text`A dive that has come to rest: he gets on his feet.`, tall: 0.5, middle: [0.11, 0.5, 0.54], beats: { hands: 0.17, foot: 0.37 }, open: 'foot', cut: { jump: 0, roll: 0, world: false },
     step: (b) => { b.glide(30, 0.3); return b.beat === 'hands' && b.pad.push > 0.3 ? 'roll_on' : undefined }, then: { left: 'fall' }, look: { stance: 'belly_up', palm: 'flat', feet: 'free' } },
   roll_on: { of: 'dive', like: 'dash', say: text`A dive ends in it if you hold the stick.`, starts: { roll: 'down' }, after: { belly: [9, 0], belly_up: [9, 0] }, least: 1.15, tall: 0.5, safe: [0, 0.3], beats: { over: 0.34, up: 0.09 }, open: 'up', cut: { jump: 0.26, roll: 0.26 },
     begin: (b: Body) => b.ways.rolls?.(b), step: (b) => b.glide(b.pad.push > 0.3 ? 0 : 12, 0.4), then: { left: 'fall' },

@@ -77,6 +77,15 @@ test('where one can swim one can dive: under in water that only reaches his shou
   const { frames } = await film(s, 'drop crouch, walk 1.6', { take: () => false }); assert.equal(frames.at(-1).move, 'swim'); await done(s)
 })
 
+test('thrown or diving into water that he could stand in: he is not left lying on the bed, comes up at once by himself, and nothing of him leaps on the way', async () => {
+  const POOLS = [[-20, 0.7], [0, 1.05], [20, 1.2]], s = await lawn(`for (const [x, level] of ${JSON.stringify(POOLS)}) { g.water({ level, kind: 'lake', area: { at: [x, 0], size: [16, 24] }, dig: false, plants: false }); g.box({ pos: [x, (level + 0.2) / 2, -8.5], size: [6, level + 0.2, 7] }) }`), h = s.g.state.hero, bone = h.model.getObjectByName('head'), at = h.pos.clone()
+  for (const [x, level] of POOLS) for (const what of ['from behind', 'from the front', 'dive']) {
+    const dives = what === 'dive', back = what === 'from behind' ? -1 : 1; h.vel.set(0, 0, 0); h.pos.set(x, dives ? level + 0.2 : 0, dives ? -11 : -2); h.yaw = 0; h._snap(); await film(s, dives ? 'stop 0.3, sprint 0.6' : 'stop 0.4', { take: () => false }); if (!dives) h.hurt(0, { weight: 1, push: 6, lift: 4, from: [x, 0, -2 + back], kind: 'fist' })
+    let under = 0, leap = 0, was; const moves = []; await film(s, dives ? 'roll 0.1, stop 2.6' : 'stop 2.4', { take: () => { const m = h.motion.name; if (moves.at(-1) !== m) moves.push(m); const { y } = bone.getWorldPosition(at); if (y < level) under++; if (was !== undefined) leap = Math.max(leap, Math.abs(y - was)); was = y; return false } })
+    const say = `${what}, ${level} m deep: ${(under / 60).toFixed(2)} s under, ${(100 * leap).toFixed(0)} cm in one picture, ${moves}`; if (process.env.SAY) console.log(say); assert.ok(under / 60 < (dives && level > 1 ? 1.45 /* he asked for it: as long as in deep water */ : 0.85), say); assert.ok(leap < 0.22, say); assert.match(moves.at(-1), /^(go|swim)$/, say)
+  } await done(s)
+})
+
 test('a place that turns the view turns the way the stick goes with it, unless a hand has just turned that', async () => {
   const s = await lawn(`g.camera.hint({ at: [0, 1, 0], r: 6, yaw: 1.4 })`), rig = s.g.player.camera; await film(s, 'stop 3', { take: () => false }); assert.ok(Math.abs(rig.yaw - 1.4) < 0.1, `${rig.yaw}`); rig.yaw = 0; rig.idle = 0; await film(s, 'stop 0.6', { take: () => false }); assert.ok(rig.yaw < 0.05, `at once: ${rig.yaw}`); await done(s)
 })

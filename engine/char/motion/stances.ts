@@ -656,9 +656,14 @@ export const STANCES: Record<string, Stance> = {
     s.hips(0, -h, 0).body(0.05 + 0.1 * k + on).chest(0.02 + 0.12 * k + 0.1 * r + on).head(-0.05 - 0.15 * k - 0.15 * r); s.armL(x - 0.12 * r, up - 1.25 * r, 0.05 + 0.2 * r).armR(-x + 0.12 * r, up - 0.24 * k - 1.2 * r, 0.05 + 0.2 * r).elbowL(1, 0, -0.3 - 0.5 * r).elbowR(-1, 0, -0.3 - 0.5 * r)
     s.footL(0.55 * b.wide, (-0.98 + 0.16 * k) * h, (0.03 + 0.17 * k * (1 - r) + beat) * h).soleL(0.9).kneeL(0.2, 0.2, 1).footR(-0.55 * b.wide, (-0.96 + 0.05 * r) * h, (-0.12 * k * (1 - r) - beat) * h).soleR(1).kneeR(-0.2, 0.2, 1)
   },
-  /** As flat as a board, arms and legs spread; then he drifts, limp. */
+  /** As flat as a board, arms and legs spread; then he drifts, limp. Whoever was thrown backwards does it on his back, legs up, and sits up in it. */
   belly_flop: (s, b, c) => {
-    const T = b.shoulder - b.hip, k = smooth((c.body.t - 0.12) / 0.4), w = 0.03 * wave(c.body.t, 1.1) * b.hip; s.hips(0, (0.02 - 0.05 * k) * b.hip - b.hip, 0).body(1.55 - 0.05 * k).chest(1.4 + 0.15 * k).head(1 + 0.5 * k); s.handL(b.wide + (0.8 - 0.25 * k) * b.handL, (0.05 - 0.2 * k) * b.hip, T * (1.1 - 0.1 * k) + w).handR(-b.wide - (0.8 - 0.3 * k) * b.handR, (0.05 - 0.22 * k) * b.hip, T * (1.15 - 0.1 * k) - w).elbowL(0.3, 1, -0.4).elbowR(-0.3, 1, -0.4)
+    const T = b.shoulder - b.hip, k = smooth((c.body.t - 0.12) / 0.4), w = 0.03 * wave(c.body.t, 1.1) * b.hip
+    if (c.body.side) {
+      const up = Math.exp(-6 * c.body.t); s.hips(0, (-0.02 - 0.08 * k) * b.hip - b.hip, 0).body(-1.5 + 0.55 * k).chest(-1.42 + 0.6 * k).head(-1.15 + 0.75 * k); s.handL(b.wide + 0.72 * b.handL, (0.06 - 0.1 * k) * b.hip + w, -T * (0.95 - 0.45 * k)).handR(-b.wide - 0.7 * b.handR, (0.05 - 0.12 * k) * b.hip - w, -T * (0.9 - 0.45 * k)).elbowL(0.5, -0.6, -0.5).elbowR(-0.5, -0.6, -0.5)
+      s.footL(1.1 * b.wide, (0.1 + 0.4 * up - 0.45 * k) * b.hip, (0.92 - 0.12 * k) * b.footL).soleL(-0.9, 0.2).kneeL(0.3, 1, 0.1).footR(-1.2 * b.wide, (0.06 + 0.5 * up - 0.6 * k) * b.hip, (0.8 - 0.14 * k) * b.footR).soleR(-0.7, -0.15).kneeR(-0.2, 1, 0.3); return
+    }
+     s.hips(0, (0.02 - 0.05 * k) * b.hip - b.hip, 0).body(1.55 - 0.05 * k).chest(1.4 + 0.15 * k).head(1 + 0.5 * k); s.handL(b.wide + (0.8 - 0.25 * k) * b.handL, (0.05 - 0.2 * k) * b.hip, T * (1.1 - 0.1 * k) + w).handR(-b.wide - (0.8 - 0.3 * k) * b.handR, (0.05 - 0.22 * k) * b.hip, T * (1.15 - 0.1 * k) - w).elbowL(0.3, 1, -0.4).elbowR(-0.3, 1, -0.4)
     s.footL(2.4 * b.wide, (0.1 - 0.35 * k) * b.hip, -0.9 * b.footL).soleL(2.6, 0.25).kneeL(0.6, -1, 0).footR(-2.4 * b.wide, (0.06 - 0.3 * k) * b.hip, -0.92 * b.footR).soleR(2.6, -0.25).kneeR(-0.6, -1, 0)
   },
   /** Arms down from over his head to his sides, legs like scissors: up he goes. */

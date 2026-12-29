@@ -9271,6 +9271,11 @@
      "doc": ""
     },
     {
+     "name": "middle",
+     "sig": "middle: [from: number, to: number, seconds: number]",
+     "doc": "How high his hips are over his place when he does not stand: from, to, in shares of his height, within so many seconds. There the water takes him that he falls into."
+    },
+    {
      "name": "nums",
      "sig": "nums: Record<string, number>",
      "doc": "Its numbers, tuned with skills: { slide: { grip: 4 } }; a plain number sets the first."
@@ -11749,8 +11754,8 @@
     },
     {
      "name": "side",
-     "sig": "side: 'foot' | 'hand' | 'wall' | 'turn'",
-     "doc": "Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn."
+     "sig": "side: 'foot' | 'hand' | 'wall' | 'turn' | 'way'",
+     "doc": "Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn; way: 1 when he goes backwards."
     },
     {
      "name": "stance",

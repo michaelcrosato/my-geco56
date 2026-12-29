@@ -336,6 +336,7 @@ export class Mixer {
       this.ears.push({ p, f, r: new Vector3(1, 0, 0).applyQuaternion(q), u: new Vector3(0, 1, 0).applyQuaternion(q), near: 3.5 + focus * 0.45 })
     }
   }
+  /** @internal Who made a sound that is in the log. */ readonly makers = new WeakMap<Heard, Entity>()
   /** @internal */ note(h: Heard) { this.log.push(h); if (this.log.length > 4000) this.log.splice(0, 1000); return h }
 
   /** While the game is held the world is silent. What starts then and has no place in the world belongs to a screen, and is heard. */
@@ -350,7 +351,7 @@ export class Mixer {
     const ent = o.at instanceof Entity ? o.at : undefined, p = o.at === undefined ? undefined : ent ? ent.place : toVec(o.at as Place, new Vector3(), (x, z) => this.g.groundAt(x, z), `${where}('${d.name}') at`)
     const vary = o.vary ?? d.vary ?? (bus === 'sfx' ? 0.35 : 0), range = o.range ?? d.range ?? 45, near = p ? Emitter.loudness(this, p, range) : 1
     s._gain = soft(o.volume ?? 1) * d.gain * 10 ** (vary * (fxRng.next() * 2 - 1) * 2 / 20); s._rate = clamp((o.pitch ?? 1) * 2 ** (vary * (fxRng.next() * 2 - 1) * 1.6 / 12), 0.05, 16); s._priority = o.priority ?? d.priority ?? 4; s._birth = this.time
-    s._at = ent ?? p; const t = this.pickTake(d), log = this.note({ name: d.name, time: +this.g.time.toFixed(3), volume: +(s._gain * near).toFixed(3), at: p ? [+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)] : undefined, bus, from: t?.lib ? 'library' : 'synth' })
+    s._at = ent ?? p; const t = this.pickTake(d), log = this.note({ name: d.name, time: +this.g.time.toFixed(3), volume: +(s._gain * near).toFixed(3), at: p ? [+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)] : undefined, bus, from: t?.lib ? 'library' : 'synth' }); if (ent) this.makers.set(log, ent)
     const lost = (why: string) => { log.lost = why; log.volume = 0; s._over = true; s.playing = false; return s }
     if (!t || t.bad) return lost('off')
     if (Number.isNaN(s._gain + s._rate)) { warn(`${where}('${d.name}') was given NaN as volume or pitch.`, 'Check the numbers that feed it.'); return lost('off') }

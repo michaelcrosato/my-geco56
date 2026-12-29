@@ -11,6 +11,8 @@ import type { HeroJob, MoveSet } from '../move'
 import { FREE } from './go'
 
 const pushed = (b: Body) => b.pad.push > 0.3
+/** Nobody lies about with his head under water: he gets up as fast as with the stick held. */
+const hurries = (b: Body) => pushed(b) || b.sunk > 0.25 * b.h
 /** What a blow takes along goes the way of it, so many runs fast. He is turned so that he goes backwards or forwards, whichever is nearer: true if that is forwards. */
 function taken(b: Body, least: number, most: number): boolean {
   const v = b.vel, d = b.from; d.y = 0; if (d.lengthSq() < 1e-6) d.set(-Math.sin(b.yaw), 0, -Math.cos(b.yaw)); d.normalize()
@@ -31,7 +33,7 @@ const TUMBLES = new Set(['knockdown', 'pitched', 'flung', 'bonk', 'slumped']), L
 const THROWN = { dash: 0.15, jump: 0.15, roll: 0, crouch: false, use: false, attack: false, world: false, hit: false } as const
 const thud = (b: Body) => { const { e } = b, g = e.g; g.sfx?.('land', { at: e, volume: 0.6, pitch: 0.8 }); g.fx?.('land', e.pos, { scale: 0.9, sfx: false }); e.player?.camera.shake(0.18); b.vel.y = 0 }
 /** Metres of a step of somebody whose feet are in a hurry. */ const quick = (v: number) => Math.max(0.22, v / 4.8)
-const quicker = (b: Body) => { b.body.stretch = pushed(b) ? 0.72 : 1 }
+const quicker = (b: Body) => { b.body.stretch = hurries(b) ? 0.72 : 1 }
 /** On his last metre before a wall he comes upright. There it shakes him, he sticks to it for a moment, and comes off it again. front: with his face to it. */
 function nears(b: Body, front: boolean) { b.stick = 0; b.off = 1; b.rising = false; b.noted('dive', false); b.mark = 0; if (b.m.wall) smacks(b, front) }
 function smacks(b: Body, front: boolean) {
@@ -50,24 +52,24 @@ export const falls: MoveSet = {
   stagger: { of: 'falls', like: 'walk', say: text`A hard blow.`, stride: 0.62, beats: { reel: 0.26, catch: 0.24 }, open: 'catch', cut: { jump: 0.12, roll: 0.12, dash: 0.12, world: false }, then: { left: 'fall' },
     begin: (b: Body) => { taken(b, 0.55, 1.2); b.vel.y = b.m.free = 0; b.m.grounded = true }, step: (b) => b.glide(8), look: { face: 'pain', clip: 'idle_calm', stance: 'stagger', part: 'upper', join: 0.2 } },
   // Off his feet, onto his back or onto his face.
-  knockdown: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.55, say: text`A very hard blow. [roll] or [jump] just before you hit the ground.`, cut: THROWN, then: { land: 'floored', wall: 'slumped' },
+  knockdown: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.55, middle: [0.46, 0.15, 0.2], say: text`A very hard blow. [roll] or [jump] just before you hit the ground.`, cut: THROWN, then: { land: 'floored', wall: 'slumped' },
     begin: (b: Body) => { const front = taken(b, 0.75, 2.4); lost(b, 3.4); if (b.vel.y > 6.5) b.becomes('flung'); else if (front) b.becomes('pitched') }, step: (b) => flight(b as Body), look: { face: 'shock', stance: 'knocked', feet: 'free' } },
-  pitched: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.55, say: text`A very hard blow from behind.`, cut: THROWN, then: { land: 'face_down', wall: 'bonk' }, begin: (b: Body) => lost(b, 0), step: (b) => flight(b as Body), look: { face: 'shock', stance: 'pitched', feet: 'free' } },
+  pitched: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.55, middle: [0.46, 0.18, 0.2], say: text`A very hard blow from behind.`, cut: THROWN, then: { land: 'face_down', wall: 'bonk' }, begin: (b: Body) => lost(b, 0), step: (b) => flight(b as Body), look: { face: 'shock', stance: 'pitched', feet: 'free' } },
   // Thrown up high he turns over on the way.
   flung: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.55, say: text`Thrown high into the air. [roll] or [jump] just before you hit the ground.`, cut: THROWN, then: { land: 'floored', wall: 'slumped' }, begin: (b: Body) => lost(b, 0), step: (b) => flight(b as Body),
     look: { face: 'shock', stance: 'flung', turn: { axis: 'x', rounds: -1, by: 1 }, feet: 'free' } },
-  floored: { of: 'falls', like: 'crouch', on: 'down', tall: 0.35, say: text`Knocked down: [jump] springs you up, [roll] rolls you aside.`, beats: { hit: 0.16, lie: 0.5 }, safe: [0, 0.66], cut: { jump: 0.06, roll: 0.06, hit: false, world: false }, then: { time: 'get_up', left: 'fall' },
-    begin: thud, step: (b) => { b.glide(13); return b.t > 0.24 && b.pad.push > 0.3 ? 'get_up' : undefined }, look: { face: 'dazed', stance: 'floored', feet: 'free' } },
-  face_down: { of: 'falls', like: 'crouch', on: 'down', tall: 0.35, say: text`Knocked onto your face: [jump] springs you up, [roll] rolls you aside.`, beats: { hit: 0.16, lie: 0.45 }, safe: [0, 0.6], cut: { jump: 0.06, roll: 0.06, hit: false, world: false }, then: { time: 'push_up', left: 'fall' },
-    begin: thud, step: (b) => { b.glide(13); return b.t > 0.24 && b.pad.push > 0.3 ? 'push_up' : undefined }, look: { face: 'pain', stance: 'face_down', palm: 'flat', feet: 'free' } },
+  floored: { of: 'falls', like: 'crouch', on: 'down', tall: 0.35, middle: [0.2, 0.07, 0.07], say: text`Knocked down: [jump] springs you up, [roll] rolls you aside.`, beats: { hit: 0.16, lie: 0.5 }, safe: [0, 0.66], cut: { jump: 0.06, roll: 0.06, hit: false, world: false }, then: { time: 'get_up', left: 'fall' },
+    begin: thud, step: (b) => { b.glide(13); return b.t > 0.24 && hurries(b as Body) ? 'get_up' : undefined }, look: { face: 'dazed', stance: 'floored', feet: 'free' } },
+  face_down: { of: 'falls', like: 'crouch', on: 'down', tall: 0.35, middle: [0.24, 0.1, 0.07], say: text`Knocked onto your face: [jump] springs you up, [roll] rolls you aside.`, beats: { hit: 0.16, lie: 0.45 }, safe: [0, 0.6], cut: { jump: 0.06, roll: 0.06, hit: false, world: false }, then: { time: 'push_up', left: 'fall' },
+    begin: thud, step: (b) => { b.glide(13); return b.t > 0.24 && hurries(b as Body) ? 'push_up' : undefined }, look: { face: 'pain', stance: 'face_down', palm: 'flat', feet: 'free' } },
   // Up again by himself: over one hand, or from his hands and knees. With the stick held he is quicker.
-  get_up: { of: 'falls', like: 'crouch', on: 'down', tall: 0.6, say: text`You get up by yourself. Hold the stick to be quicker.`, beats: { rise: 0.42, stand: 0.28 }, safe: [0, 0.2], cut: { jump: 0.08, roll: 0.08, world: false }, then: { left: 'fall' }, begin: quicker,
+  get_up: { of: 'falls', like: 'crouch', on: 'down', tall: 0.6, middle: [0.07, 0.35, 0.7], say: text`You get up by yourself. Hold the stick to be quicker.`, beats: { rise: 0.42, stand: 0.28 }, safe: [0, 0.2], cut: { jump: 0.08, roll: 0.08, world: false }, then: { left: 'fall' }, begin: quicker,
     step: (b) => { b.glide(13); return b.beat === 'stand' && b.pad.push > 0.3 ? '' : undefined }, look: { face: 'effort', clip: 'get_up', cut: { rise: [0.3, 0.8], stand: [0.8, 1.15] }, feet: 'free' } },
-  push_up: { of: 'falls', like: 'crouch', on: 'down', tall: 0.6, say: text`You get up by yourself. Hold the stick to be quicker.`, beats: { rise: 0.36, stand: 0.24 }, safe: [0, 0.2], cut: { jump: 0.08, roll: 0.08, world: false }, then: { left: 'fall' }, begin: quicker,
+  push_up: { of: 'falls', like: 'crouch', on: 'down', tall: 0.6, middle: [0.1, 0.45, 0.6], say: text`You get up by yourself. Hold the stick to be quicker.`, beats: { rise: 0.36, stand: 0.24 }, safe: [0, 0.2], cut: { jump: 0.08, roll: 0.08, world: false }, then: { left: 'fall' }, begin: quicker,
     step: (b) => { b.glide(13); return b.beat === 'stand' && b.pad.push > 0.3 ? '' : undefined }, look: { face: 'effort', stance: 'push_up', palm: 'flat', feet: 'free' } },
   spring_up: { of: 'falls', like: 'jump', on: 'down', say: text`[jump] on the ground, after a fall.`, starts: { jump: 'down' }, when: (b: Body) => LYING.has(b.body.name) ? undefined : 'he does not lie on the ground', beats: { load: 0.09 }, cut: { world: false }, then: { time: 'kip_up', left: 'fall' }, step: (b) => b.glide(14), look: { face: 'effort', stance: 'spring_load', feet: 'free' } },
   kip_up: { of: 'falls', like: 'jump', say: text`[jump] on the ground, after a fall.`, rise: 0.2, air: 0.8, safe: [0, 0.3], begin: (b: Body) => { const { way } = b.pad; if (pushed(b)) { b.vel.x = way.x * 0.6 * b.run; b.vel.z = way.z * 0.6 * b.run } }, look: { stance: 'kip_up', feet: 'free' } },
-  roll_aside: { of: 'falls', like: 'dash', on: 'down', tall: 0.35, say: text`[roll] on the ground, after a fall, and the stick to one side.`, starts: { roll: 'down' }, when: (b: Body) => LYING.has(b.body.name) ? undefined : 'he does not lie on the ground', beats: { round: 0.34 }, safe: [0, 0.34], cut: { jump: 0.2, world: false }, then: { time: 'get_up', left: 'fall' },
+  roll_aside: { of: 'falls', like: 'dash', on: 'down', tall: 0.35, middle: [0.1, 0.1, 1], say: text`[roll] on the ground, after a fall, and the stick to one side.`, starts: { roll: 'down' }, when: (b: Body) => LYING.has(b.body.name) ? undefined : 'he does not lie on the ground', beats: { round: 0.34 }, safe: [0, 0.34], cut: { jump: 0.2, world: false }, then: { time: 'get_up', left: 'fall' },
     begin: (b: Body) => { const y = b.yaw, s = pushed(b) ? Math.sign(b.pad.way.x * Math.cos(y) - b.pad.way.z * Math.sin(y)) || 1 : b.phase < 0.5 ? 1 : -1; b.along.set(Math.cos(y) * s, 0, -Math.sin(y) * s); b.body.side = s > 0 ? 0 : 1 },
     step: (b: Body) => { const k = 0.85 * b.e.speed; b.vel.x = b.along.x * k; b.vel.z = b.along.z * k; b.glide(0) }, look: { face: 'effort', stance: 'log_roll', side: 'turn', feet: 'free' } },
   // Whoever is thrown rolls it off if he presses in time, and is up at once.
@@ -81,8 +83,8 @@ export const falls: MoveSet = {
     begin: (b: Body) => nears(b, true), step: (b) => sticks(b as Body, true, 1.7), look: { face: 'pain', stance: 'bonk', palm: 'flat', feet: 'free', join: 0.15 } },
   slumped: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.8, say: text`Thrown against a wall.`, cut: { ...THROWN, jump: 0.1 }, then: { land: 'dazed' },
     begin: (b: Body) => nears(b, false), step: (b) => sticks(b as Body, false, 0.2), look: { face: 'pain', stance: 'slumped', palm: 'flat', feet: 'free', join: 0.15 } },
-  dazed: { of: 'falls', like: 'crouch', on: 'down', tall: 0.5, say: text`Stars round your head. [jump] and you are up again.`, beats: { sit: 0.16, see: 0.7 }, safe: [0, 0.5], cut: { jump: 0.04, roll: 0.04, hit: false, world: false }, then: { time: 'get_up', left: 'fall' },
-    begin: thud, step: (b) => { b.glide(13); return b.t > 0.3 && b.pad.push > 0.3 ? 'get_up' : undefined }, look: { face: 'dazed', stance: 'dazed', palm: 'flat', feet: 'free' } },
+  dazed: { of: 'falls', like: 'crouch', on: 'down', tall: 0.5, middle: [0.2, 0.12, 0.2], say: text`Stars round your head. [jump] and you are up again.`, beats: { sit: 0.16, see: 0.7 }, safe: [0, 0.5], cut: { jump: 0.04, roll: 0.04, hit: false, world: false }, then: { time: 'get_up', left: 'fall' },
+    begin: thud, step: (b) => { b.glide(13); return b.t > 0.3 && hurries(b as Body) ? 'get_up' : undefined }, look: { face: 'dazed', stance: 'dazed', palm: 'flat', feet: 'free' } },
   // His legs go on and catch him: it costs a little speed and no say.
   stumble: { of: 'falls', like: 'run', say: text`Run over something that trips you, or land hard with the stick held.`, starts: { world: 'ground' }, stride: 1.1, beats: { trip: 0.2, catch: 0.28 }, open: 'trip', cut: { ...FREE, stick: false }, then: { left: 'fall' },
     when: (b: Body) => !pushed(b) || b.speed < 0.6 * b.e.speed ? 'too slow for it' : b.hard > 0.8 && b.hard < 1 ? undefined : b.m.ground?.is('trips') ? b.since('stumble') < 0.1 ? 'he has just stumbled' : undefined : 'nothing trips him',
