@@ -6,7 +6,7 @@ import { noise3 } from '../../core/math'
 import { Field, hide, type Blob, type V3 } from '../creature-mesh'
 
 /** What a surface is made of. c: its colour, d: a second one for its pattern (all as light, not as they look on a screen). stuff: what the shader knows it by, see STUFF in look.ts. */
-export interface Stuff { c: V3; rough: number; metal: number; glow: number; stuff: number; d: V3; /** How strongly the pattern shows. */ much: number; /** Metres from one repeat of the pattern to the next; of an eye the kind of pupil. */ size: number }
+export interface Stuff { c: V3; rough: number; metal: number; glow: number; stuff: number; d: V3; /** How strongly the pattern of what it is made of shows: spots, moss. */ much: number; /** Metres from one repeat of a pattern of cloth to the next, up to half a metre; of an eye the kind of pupil. */ size: number }
 /** A soft patch of another colour. both: on the other side as well. */
 export interface Dab { at: V3; r: V3; c: V3; much: number; /** Share of it over which it fades. */ soft: number; both?: boolean }
 /** Another colour where some of the fields of a layer come to the surface, from one to another in its list: lips, a nose in the cold. reach: metres over which it fades. */
@@ -120,7 +120,7 @@ function lift(folds: Fold[], x: number, y: number, z: number): number {
 /** Something worn as it would be if all its openings were wider and its ends higher: what lies under that is never seen, whoever bends. */
 const shorter = (b: Blob, m: number): Blob => b.carve ? { ...b, r: b.r.map((r) => r + m) } : b.cut ? { ...b, cut: [b.cut[0] + m, b.cut[1]] } : b
 
-/** One more whenever something else comes out of the same plan: browsers keep what was made. */ export const EDITION = 2
+/** One more whenever something else comes out of the same plan: browsers keep what was made. */ export const EDITION = 3
 /** Degrees of detail. */ export const LEVELS = COARSE.length
 /** Makes all of them, from fine to coarse. */ export const knitted = (plan: Plan): Knit[] => COARSE.map((_, level) => knit(plan, level))
 /** Makes one degree of detail: 0 is the finest. */
@@ -137,7 +137,7 @@ export function knit(plan: Plan, level: number): Knit {
   const twin = (a: number, b: number) => { for (let i = 0; i < 3; i++) pos.a[b * 3 + i] = pos.a[a * 3 + i]; for (const l of fours) for (let i = 0; i < 4; i++) l.a[b * 4 + i] = l.a[a * 4 + i]; pos.a[b * 3] *= -1; nor.a[b * 4] *= -1; lie.a[b * 4 + 1] *= -1; lie.a[b * 4 + 2] *= -1; for (let i = 0; i < 4; i++) bone.a[b * 4 + i] = plan.mates[bone.a[a * 4 + i]]; region.a[b] = region.a[a] }
   const put = (v: number, s: Stuff, girth: number, r: number, x: number, y: number, z: number, a: number, b: number, c: number) => {
     pos.a[v * 3] = x; pos.a[v * 3 + 1] = y; pos.a[v * 3 + 2] = z; nor.a[v * 4] = a * 32767; nor.a[v * 4 + 1] = b * 32767; nor.a[v * 4 + 2] = c * 32767; mat.a[v * 4] = unit(s.rough) * 255; mat.a[v * 4 + 1] = unit(s.metal) * 255; mat.a[v * 4 + 2] = unit(s.glow / 4) * 255; mat.a[v * 4 + 3] = s.stuff
-    for (let i = 0; i < 3; i++) dye.a[v * 4 + i] = Math.sqrt(unit(s.d[i])) * 255; dye.a[v * 4 + 3] = unit(s.much) * 255; region.a[v] = r; const print = s.stuff >> 4; lie.a[v * 4] = Math.max(-1, Math.min(1, print ? L[0] / s.size / 64 : L[0] / 4)) * 32767; lie.a[v * 4 + 1] = L[1] * 32767; lie.a[v * 4 + 2] = L[2] * 32767
+    for (let i = 0; i < 3; i++) dye.a[v * 4 + i] = Math.sqrt(unit(s.d[i])) * 255; const print = s.stuff >> 4; dye.a[v * 4 + 3] = unit(print ? s.size * 2 : s.much) * 255; region.a[v] = r; lie.a[v * 4] = Math.max(-1, Math.min(1, print ? L[0] / s.size / 64 : L[0] / 4)) * 32767; lie.a[v * 4 + 1] = L[1] * 32767; lie.a[v * 4 + 2] = L[2] * 32767
     lie.a[v * 4 + 3] = Math.min(255, s.stuff === 1 ? s.size : girth ? Math.max(2, Math.round(girth / (print ? s.size : 0.0095) / 2) * 2) : 0) * 128
   }
   const paint = (v: number, r: number, g: number, b: number, near = 0) => { col.a[v * 4] = unit(r) * 65535; col.a[v * 4 + 1] = unit(g) * 65535; col.a[v * 4 + 2] = unit(b) * 65535; col.a[v * 4 + 3] = unit(nearly(near)) * 65535 }

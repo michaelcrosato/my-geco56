@@ -15,7 +15,7 @@ const GROWN: Numbers = { tall: 1.78, head: 1.12, neck: 1, trunk: 1, legs: 1, arm
 export const BUILDS: Record<string, Partial<Numbers>> = {
   person: {},
   hero: { tall: 1.86, head: 1.04, legs: 1.06, shoulders: 1.14, thick: 1.06, muscle: 0.8, fat: 0.12, hands: 1.16 },
-  child: { tall: 1.16, head: 1.62, neck: 0.75, legs: 0.84, arms: 0.9, trunk: 0.94, shoulders: 0.86, hands: 1.12, feet: 1.16, thick: 1.12, fat: 0.35, muscle: 0 },
+  child: { tall: 1.16, head: 1.86, neck: 0.95, legs: 0.86, arms: 0.84, trunk: 0.92, shoulders: 0.74, hips: 0.92, hands: 0.98, feet: 1.06, thick: 0.96, fat: 0.32, muscle: 0 },
   toy: { tall: 1.3, head: 2.5, neck: 0.35, legs: 0.6, arms: 0.8, trunk: 0.86, shoulders: 0.92, hips: 1.05, hands: 1.5, feet: 1.5, thick: 1.45, fat: 0.4, muscle: 0 },
   elder: { tall: 1.6, head: 1.24, neck: 0.85, legs: 0.93, shoulders: 0.94, hands: 1.16, feet: 1.1, fat: 0.36, muscle: 0.05, hunch: 0.5 },
   dwarf: { tall: 1.3, head: 1.62, neck: 0.6, legs: 0.62, arms: 0.88, trunk: 1.02, shoulders: 1.22, hips: 1.16, hands: 1.5, feet: 1.42, thick: 1.42, fat: 0.5, muscle: 0.6 },
