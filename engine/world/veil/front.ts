@@ -31,16 +31,16 @@ const HEARD: Partial<Record<Look['kind'], { name: string; volume: number; pitch:
 const RATE: Record<string, number> = { low: 4, medium: 12, high: 24, ultra: 30 }, FAR = 38, _p = new Vector3()
 
 export class Front {
-  private due = 0; private sound?: Sound; private knock = 0; private readonly near: Tile[] = []; private readonly heard = new Vector3()
-  constructor(readonly g: Game, private readonly look: Look) {}
+  private due = 0; private sound?: Sound; private knock = 0; private readonly near: Tile[] = []; private readonly heard = new Vector3(); /** What flies at its edge: a look of one's own that covers things throws dust. */ private readonly kind: string
+  constructor(readonly g: Game, private readonly look: Look) { this.kind = look.kind === 'plain' && look.cover[1] ? 'powder' : look.kind }
   /** Has the shaders of its effects ready before an edge runs. */
-  ready() { const s = this.g.fx?.system; if (s) for (const k in EDGES) if (!s.recipes.has(k)) s.define(k, EDGES[k], true); const l = this.look; for (const k of [`_edge_${l.kind}`, '_edge_gone']) if (k in EDGES) this.g.fx?.(k, [0, -9e3, 0], { sfx: false, light: false }) }
+  ready() { const s = this.g.fx?.system; if (s) for (const k in EDGES) if (!s.recipes.has(k)) s.define(k, EDGES[k], true); for (const k of [`_edge_${this.kind}`, '_edge_gone']) if (k in EDGES) this.g.fx?.(k, [0, -9e3, 0], { sfx: false, light: false }) }
   frame(c: Cells, dt: number) {
-    const { g, near, look } = this, { eyes, quality } = g.render, half = c.side / 2; near.length = 0; for (const t of c.edges) { if (c.now - t.hot > 24) { c.edges.delete(t); continue } _p.set(c.x0 + (t.key % c.n) * c.side + half, 0, c.z0 + Math.floor(t.key / c.n) * c.side + half); _p.y = this.ground(_p.x, _p.z); if (eyes.near(_p) < FAR + half * 1.5) near.push(t) }
+    const { g, near, look } = this, { eyes, quality } = g.render, half = c.side / 2; near.length = 0; for (const t of c.edges) { if (c.now - t.hot > 24) { c.edges.delete(t); continue } _p.set(c.x0 + (t.key % c.n) * c.side + half, 0, c.z0 + Math.floor(t.key / c.n) * c.side + half); _p.y = this.ground(_p.x, _p.z); if (eyes.looks(_p) < FAR + half * 1.5) near.push(t) }
     if (!near.length) { this.quiet(); return } this.due += dt * (RATE[quality.name] ?? 20) * Math.min(1, near.length / 3); let best = Infinity
     for (let i = Math.floor(this.due); i > 0; i--) {
-      const at = this.place(c, near[Math.floor(fxRng.next() * near.length)]); if (!at) continue; const far = eyes.near(_p); if (far < best) { best = far; this.heard.copy(_p) }
-      const [hue, much] = at > 0 ? look.edge : look.gone, name = at > 0 ? `_edge_${look.kind}` : '_edge_gone'; if (!(name in EDGES) || at < 0 && !much) continue; g.fx?.(name, _p, { color: at < 0 || look.kind === 'veins' || look.kind === 'moss' ? hue : look.kind === 'char' ? undefined : look.cover[0], sfx: false, light: false, scale: at > 0 && look.kind === 'char' ? 0.8 + fxRng.next() * 0.7 : 1 })
+      const at = this.place(c, near[Math.floor(fxRng.next() * near.length)]); if (!at) continue; const far = eyes.looks(_p); if (far < best) { best = far; this.heard.copy(_p) }
+      const [hue, much] = at > 0 ? look.edge : look.gone, name = at > 0 ? `_edge_${this.kind}` : '_edge_gone'; if (!(name in EDGES) || at < 0 && !much) continue; g.fx?.(name, _p, { color: at < 0 || look.kind === 'veins' || look.kind === 'moss' ? hue : look.kind === 'char' ? undefined : look.cover[0], sfx: false, light: false, scale: at > 0 && look.kind === 'char' ? 0.8 + fxRng.next() * 0.7 : 1 })
     } this.due %= 1; if (best < Infinity) this.hear(dt)
   }
   /** A place over which the edge went a moment ago, into _p: above 0 it came, below 0 it went, 0 if none was found. */

@@ -82,7 +82,7 @@ fn laid(q: vec2f, px: f32) -> Laid {
 fn round_(x: f32) -> f32 { return floor(x + 0.5); }
 fn pow5(x: f32) -> f32 { return x * x * x * x * x; }`,
   surface: `if (spot.flat.y > 0.5) { let o = laid(v.lie.xz, spot.perPixel * 0.5); s.albedo = o.hue; s.rough = o.rough; s.glow += o.glow; s.coat = o.shiny; s.coatRough = 0.06; let b = vec2f(o.bump.x * m.uTurn.x + o.bump.y * m.uTurn.y, -o.bump.x * m.uTurn.y + o.bump.y * m.uTurn.x); s.normal = normalize(s.normal + vec3f(b.x, 0.0, b.y)); }
-  else { s.albedo = m.uHue * select(0.55, 0.4, PAVED_DARK) * (0.8 + 0.4 * noise2(vec2f(v.lie.x + v.lie.z, v.lie.y * 6.0) * 4.0)); }`.replace('PAVED_DARK', look === 0 ? 'false' : 'true'),
+  else { s.albedo = m.uHue * (${look ? 0.4 : 0.55} * (0.8 + 0.4 * noise2(vec2f(v.lie.x + v.lie.z, v.lie.y * 6.0) * 4.0))); }`,
 })
 
 function lay(g: Game, what: string, o: PaveOptions): Entity | undefined {

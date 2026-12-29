@@ -13,7 +13,7 @@ const _a = new Vector3()
 export function follows(b: Brain, dt: number): boolean {
   const { g, e, senses: S, mem: M } = b; if (b.level === 'alert' || b.sees || M.mate || M.nook || !e._legs || S.shut) { M.$trail = undefined; return false }
   let T: Trail | undefined = M.$trail; if (!T) {
-    if ((g.clock.tick + e.id) % 15) return false; const at = finds(b); if (!at) return false; M.$trail = T = { at, t: 0, stuck: 0, best: Infinity }; M.goal = undefined; e._legs.stop(); if (b.level === 'lost') T.t = LOOKS; else S.wonder('print', at.place, at.who)
+    if ((g.clock.tick + e.id) % 15) return false; const at = finds(b); if (!at) return false; M.$trail = T = { at, t: 0, stuck: 0, best: Infinity }; e._legs.stop(); if (b.level === 'lost') T.t = LOOKS; else S.wonder('print', at.place, at.who)
   }
   S.since = g.time; T.t += dt; if (T.t < LOOKS) { e._legs.stop(); b.face(T.at.place, 5); if (T.t < 0.1) gaze(e, T.at.place) /* it bends its head over them */; return true }
   let d = e.dist(T.at.place); const near = 1.7 + b.size(e); /* the next but one: so it runs, and does not go from dot to dot */ while (d < near) { const next = g.prints.next(T.at); if (!next || next.surface === 'wet' && next.left < 0.1) { ends(b, T); return false } T.at = next; T.best = Infinity; T.stuck = 0; d = e.dist(next.place) }

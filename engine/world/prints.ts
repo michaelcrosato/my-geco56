@@ -42,7 +42,7 @@ export class Prints {
   /** @internal */ readonly x = new Float64Array(ALL); /** @internal */ readonly y = new Float64Array(ALL); /** @internal */ readonly z = new Float64Array(ALL); /** @internal */ readonly yaw = new Float64Array(ALL); /** @internal */ readonly size = new Float32Array(ALL)
   /** @internal The number it has among all, 0 for none. */ readonly n = new Int32Array(ALL); /** @internal */ readonly tick = new Int32Array(ALL); /** @internal */ readonly kind = new Uint8Array(ALL); /** @internal */ readonly foot = new Uint8Array(ALL); /** @internal */ readonly soil = new Uint8Array(ALL)
   /** @internal How far its ground had filled up when it was left. */ readonly was = new Float64Array(ALL); /** @internal That now, for each soil: 1 more, and a print is gone. */ readonly fill = new Float64Array(SOILS.length)
-  /** @internal */ last = 0; private readonly head = [0, 0, 0]; private look = 0; private soles = new WeakMap<Entity, number>(); private rolled = new WeakMap<Entity, { x: number; z: number; n: number }>(); /** @internal */ readonly stamps = new Stamps(this)
+  /** @internal */ last = 0; private readonly head = [0, 0, 0]; private look = 0; private soles = new WeakMap<Entity, number>(); private rolled = new WeakMap<Entity, { x: number; z: number }>(); /** @internal */ readonly stamps = new Stamps(this)
   /** @internal */ constructor(readonly g: Game) {}
 
   // ---- questions ----
@@ -84,8 +84,7 @@ export class Prints {
   /** @internal He is in the water, and his soles will be wet. */ _wets(e: Entity) { this.soles.set(e, 1) }
   /** @internal Something rolls or slides over the ground; asked in every step. wide: metres between its two tracks. */
   _rolls(e: Entity, kind: string, surface: string, wide: number) {
-    if (!this.on) return; let r = this.rolled.get(e); const { pos: p } = e, d = r ? (p.x - r.x) ** 2 + (p.z - r.z) ** 2 : Infinity; if (d < ROLLS * ROLLS) return; const s = this.soilAt(p.x, p.y, p.z, surface); if (!r) this.rolled.set(e, r = { x: 0, z: 0, n: 0 }); r.x = p.x; r.z = p.z; if (s < 0) { r.n = 0; return }
-    this.add(2, e, PRINT_KINDS.indexOf(WHEELS[kind] ?? 'wheel'), 0, p.x, p.y, p.z, e.yaw, wide, s); r.n = this.last
+    if (!this.on) return; const r = this.rolled.get(e); const { pos: p } = e, d = r ? (p.x - r.x) ** 2 + (p.z - r.z) ** 2 : Infinity; if (d < ROLLS * ROLLS) return; const s = this.soilAt(p.x, p.y, p.z, surface); if (r) { r.x = p.x; r.z = p.z } else this.rolled.set(e, { x: p.x, z: p.z }); if (s >= 0) this.add(2, e, PRINT_KINDS.indexOf(WHEELS[kind] ?? 'wheel'), 0, p.x, p.y, p.z, e.yaw, wide, s)
   }
   /** @internal Is a track in that ground pressed into it? Then nobody paints one on it. */ _keeps(surface: string) { return this.on && /snow|sand|mud|ash/.test(surface) }
   /** @internal */ _tick() {

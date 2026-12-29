@@ -200,7 +200,7 @@ export const veilPlugin: Plugin & { ice?: Ice } = {
     g._slips = (x, z) => { if (!all.length) return undefined; if (ice.at(x, z) !== undefined) return ice.of!._o.surface ? undefined : 0.3; for (let i = all.length; i--;) { const v = all[i], k = v._o.grip; if (k !== undefined && k !== 1 && v.at(x, z) > 0.5 && (v._o.kind !== 'crystal' || HARD.test(g._under(x, z)))) return k } return undefined }
     g.veil = (look, more) => {
       const o = typeof look === 'string' ? { ...more, look } : { ...look, ...more }; check(o, 'VeilOptions', 'g.veil'); if (g._veils.length >= MOST) fail(`g.veil(): there are ${MOST} already.`, 'One veil may lie in any number of places: const ash = g.veil(\'ash\'), then ash.spread(…) again and again. Take away what is over with veil.remove().')
-      const v = new Veil(g, o); g._veils.push(v); g.render.gpu.wants.veil = true /* before the first picture, so that all shaders know of it */; return v
+      const v = new Veil(g, o); g._veils.push(v); g.render.gpu.wants.veil = true /* before the first picture, so that all shaders know of it */; g.prints.stamps.ahead(); return v
     }
   },
   postTick(g) { if (!g._veils.length) return; for (const v of [...g._veils]) v._tick(); this.ice!.tick(g._veils) },

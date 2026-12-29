@@ -6937,6 +6937,11 @@
      "doc": "All that look at the scene in this picture: first one for each part of the display, then all others."
     },
     {
+     "name": "looks",
+     "sig": "looks(p: Vector3): number",
+     "doc": "The same, as large as it looks through its lens: from high above with a long one people are as near as from behind them."
+    },
+    {
      "name": "most",
      "sig": "most: number",
      "doc": "So many of them at once at most, as things are now: whoever makes room for each of them makes it for all."
