@@ -64,6 +64,15 @@ const hinge = (m: Maker, x: number, y: number, z: number, h = 0.07) => { m.paint
 const dial = (m: Maker, x: number, y: number, z: number, r = 0.05) => { m.paint(BLACK, 'metal'); m.cylinder(r, 0.03, { sides: 18, bevel: 0.004 }).turn(X, 0, 0).at(x, y, z + 0.015); m.paint('#a9a48f', 'print'); m.cylinder(r * 0.84, 0.004, { sides: 18, bevel: 0 }).turn(X, 0, 0).at(x, y, z + 0.0315); m.paint(BLACK); const a = m.rng.range(-1.9, 1.9); for (let i = 0; i < 9; i++) { const q = -2.1 + i * 0.525; m.box(r * 0.03, r * 0.16, 0.001, 0).turn(0, 0, -q).at(x + Math.sin(q) * r * 0.68, y + Math.cos(q) * r * 0.68, z + 0.0345) } m.box(r * 0.05, r * 0.7, 0.002, 0).at(0, r * 0.26, 0).turn(0, 0, -a).at(x, y, z + 0.0355) }
 const bolts = (m: Maker, l: [number, number][], z: number, r = 0.008) => { m.paint(IRON, 'metal'); for (const [x, y] of l) m.cylinder(r, 0.007, { sides: 6 }).turn(X, 0, 0).at(x, y, z) }
 
+/** A bed on wheels with straps and a sheet, and what somebody has left on that. */
+function gurney(m: Maker, spoilt = false) {
+  m.paint(STEEL, 'metal'); for (const s of [-1, 1]) { barZ(m, 0.016, 1.9, s * 0.29, 0.75, 0); barZ(m, 0.012, 1.5, s * 0.25, 0.26, 0); m.pipe([[s * 0.29, 0.75, -0.5], [s * 0.31, 0.95, -0.5], [s * 0.31, 0.95, 0.45], [s * 0.29, 0.75, 0.45]], 0.009, 0.05); for (const z of [-0.2, 0.15]) m.cylinder(0.006, 0.2, { sides: 7 }).at(s * 0.305, 0.85, z); for (const z of [-0.72, 0.72]) m.pipe([[s * 0.27, 0.74, z * 0.85], [s * 0.25, 0.26, z], [s * 0.25, 0.14, z]], 0.012, 0.04) }
+  for (const z of [-0.95, -0.4, 0.3, 0.95]) barX(m, 0.013, 0.58, 0, 0.75, z); for (const z of [-0.72, 0.72]) barX(m, 0.011, 0.5, 0, 0.26, z); m.box(0.46, 0.012, 1.3, 0).at(0, 0.27, 0)
+  for (const x of [-0.25, 0.25]) for (const z of [-0.72, 0.72]) { const a = m.rng.range(0, 6); m.group(() => { m.paint(IRON, 'metal'); m.box(0.036, 0.075, 0.004, 0).at(0, 0.1, 0.018); m.box(0.036, 0.075, 0.004, 0).at(0, 0.1, -0.018); m.paint(BLACK, 'rubber'); barZ(m, 0.07, 0.026, 0.02, 0.07, 0) }).turn(0, a, 0).at(x, 0, z) }
+  m.paint('#26302c', 'leather'); m.box(0.58, 0.075, 1.86, 0.03).noise(0.008, 6).at(0, 0.8, 0); m.paint('#8f8c7f', 'cloth'); pillow(m, 0.42, 0.1, 0.3, 2).at(0.02, 0.875, -0.72)
+  drape(m, 0.6, 1.05, 0.842, [0.24, 0.02], (x, z) => 0.05 * Math.exp(-((z + 0.45) ** 2) * 40) + 0.02 * Math.max(0, Math.sin(x * 14 + z * 9)), { seed: 6, crease: 0.016, hue: (x, z) => { const d = Math.hypot(x + 0.05, (z + 0.1) * 0.8) + 0.03 * Math.sin(x * 40 + z * 23), k = !spoilt ? 1 : d < 0.15 ? 0.3 : d < 0.18 ? 0.2 : 1; return k < 1 ? [k * 1.35, k * 0.75, k * 0.6] : [1, 1, 1] } }).at(0, 0, 0.32)
+  m.paint('#4a3524', 'leather'); for (const z of [-0.42, 0.1]) m.box(0.61, 0.006, 0.045, 0).at(0, 0.846, z); m.paint(STEEL, 'metal'); for (const z of [-0.42, 0.1]) m.box(0.05, 0.01, 0.06, 0.003).at(0.14, 0.851, z)
+}
 export const MADE: Record<string, (m: Maker) => void> = {
   bunk_army(m) {
     const C = '#4b5042'; m.paint(C, 'paint'); for (const z of [-0.97, 0.97]) { for (const x of [-0.41, 0.41]) { m.cylinder(0.021, 1.74, { sides: 12 }).at(x, 0.87, z); m.paint(BLACK, 'rubber'); m.cylinder(0.026, 0.03, { sides: 10 }).at(x, 0.015, z); m.paint(C, 'paint') } for (const y of [0.42, 0.62, 1.3, 1.52, 1.7]) barX(m, 0.015, 0.82, 0, y, z) }
@@ -73,14 +82,7 @@ export const MADE: Record<string, (m: Maker) => void> = {
   },
   bed_iron(m) { iron(m, '#8d8f84'); bedding(m, 0.82, 1.88, 0.415, '#8f8a72', '#6a675a', false, 5) },
   bed_frame(m) { iron(m, '#6e6f68'); m.paint('#8f8a72', 'cloth'); m.box(0.8, 0.11, 1.2, 0.045).noise(0.03, 3, 2).turn(0.05, 0.06, 0).at(0.03, 0.47, 0.28); m.paint('#77725c', 'cloth'); skin(m, 8, 8, (u, v) => [(u - 0.5) * 0.7, 0.545 + 0.02 * waves(u, v, 2), 0.1 + v * 0.7], (u, v) => { const k = 0.5 + 0.5 * Math.min(1, Math.hypot(u - 0.5, v - 0.5) * 2); return [k, k * 0.9, k * 0.8] }) },
-  gurney(m) {
-    m.paint(STEEL, 'metal'); for (const s of [-1, 1]) { barZ(m, 0.016, 1.9, s * 0.29, 0.75, 0); barZ(m, 0.012, 1.5, s * 0.25, 0.26, 0); m.pipe([[s * 0.29, 0.75, -0.5], [s * 0.31, 0.95, -0.5], [s * 0.31, 0.95, 0.45], [s * 0.29, 0.75, 0.45]], 0.009, 0.05); for (const z of [-0.2, 0.15]) m.cylinder(0.006, 0.2, { sides: 7 }).at(s * 0.305, 0.85, z); for (const z of [-0.72, 0.72]) m.pipe([[s * 0.27, 0.74, z * 0.85], [s * 0.25, 0.26, z], [s * 0.25, 0.14, z]], 0.012, 0.04) }
-    for (const z of [-0.95, -0.4, 0.3, 0.95]) barX(m, 0.013, 0.58, 0, 0.75, z); for (const z of [-0.72, 0.72]) barX(m, 0.011, 0.5, 0, 0.26, z); m.box(0.46, 0.012, 1.3, 0).at(0, 0.27, 0)
-    for (const x of [-0.25, 0.25]) for (const z of [-0.72, 0.72]) { const a = m.rng.range(0, 6); m.group(() => { m.paint(IRON, 'metal'); m.box(0.036, 0.075, 0.004, 0).at(0, 0.1, 0.018); m.box(0.036, 0.075, 0.004, 0).at(0, 0.1, -0.018); m.paint(BLACK, 'rubber'); barZ(m, 0.07, 0.026, 0.02, 0.07, 0) }).turn(0, a, 0).at(x, 0, z) }
-    m.paint('#26302c', 'leather'); m.box(0.58, 0.075, 1.86, 0.03).noise(0.008, 6).at(0, 0.8, 0); m.paint('#8f8c7f', 'cloth'); pillow(m, 0.42, 0.1, 0.3, 2).at(0.02, 0.875, -0.72)
-    drape(m, 0.6, 1.05, 0.842, [0.24, 0.02], (x, z) => 0.05 * Math.exp(-((z + 0.45) ** 2) * 40) + 0.02 * Math.max(0, Math.sin(x * 14 + z * 9)), { seed: 6, crease: 0.016, hue: (x, z) => { const d = Math.hypot(x + 0.05, (z + 0.1) * 0.8) + 0.03 * Math.sin(x * 40 + z * 23), k = d < 0.15 ? 0.3 : d < 0.18 ? 0.2 : 1; return k < 1 ? [k * 1.35, k * 0.75, k * 0.6] : [1, 1, 1] } }).at(0, 0, 0.32)
-    m.paint('#4a3524', 'leather'); for (const z of [-0.42, 0.1]) m.box(0.61, 0.006, 0.045, 0).at(0, 0.846, z); m.paint(STEEL, 'metal'); for (const z of [-0.42, 0.1]) m.box(0.05, 0.01, 0.06, 0.003).at(0.14, 0.851, z)
-  },
+  gurney: (m) => gurney(m, true), gurney_clean: (m) => gurney(m),
   slab_body(m) {
     m.paint('#8b9294', 'metal'); m.box(0.8, 0.03, 2.1, 0.006).at(0, 0.84, 0); for (const s of [-1, 1]) { m.box(0.03, 0.06, 2.1, 0.008).at(s * 0.4, 0.87, 0); m.box(0.82, 0.06, 0.03, 0.008).at(0, 0.87, s * 1.045) } m.box(0.3, 0.66, 0.5, 0.012).at(0, 0.5, 0); m.box(0.46, 0.17, 0.72, 0.012).at(0, 0.085, 0); bolts(m, [[-0.11, 0.7], [0.11, 0.7], [-0.11, 0.25], [0.11, 0.25]], 0.253); m.paint(STEEL, 'metal'); m.pipe([[0.12, 0.8, 0.98], [0.12, 0.72, 0.98], [0.12, 0.72, 0.6], [0.1, 0.06, 0.3]], 0.02, 0.05); m.pipe([[-0.36, 0.9, -1.03], [-0.36, 1.16, -1.03], [-0.36, 1.16, -0.86]], 0.011, 0.05)
     m.paint('#6b5a4c', 'wood'); m.box(0.3, 0.07, 0.12, 0.02).at(0, 0.89, -0.78)

@@ -7,6 +7,7 @@ import { Entity } from '../core/entity'
 import { check, fail, guard, suggest, warn } from '../core/errors'
 import { clamp, damp, smooth, toColor, toVec, type Place } from '../core/math'
 import { SIGNS, tallness, type Hud } from '../ui/hud'
+import { t } from '../ui/lines'
 import { GuideLook, type GroundMark } from './guide/look'
 import { Vehicle } from './vehicle'
 
@@ -70,12 +71,14 @@ const whereIs = (p: Player): Vector3 | undefined => p.entity && spotOf(p.entity)
 const bulk = (e: Entity): number => { const x = e as Entity & { half?: Vector3; radius?: number }; return x.half ? Math.max(x.half.x, x.half.z) * 0.8 : x.radius ?? Math.min(3, Math.max(...(e.g.assets.meta('model', e.name)?.size ?? [1, 1, 1]).filter((_: number, i: number) => i !== 1)) / 2 * e.scale.x) }
 const root = (e: Entity): Entity => { while (e.parent) e = e.parent; return e }
 const _v = new Vector3(), _w = new Vector3()
+/** Of a place at another time of a level (level.cross) where it lies in the time of whoever looks: nobody can follow a sign through the rock between them. */
+const folded = (g: Game, to: Vector3, from: Vector3): Vector3 | undefined => { for (const l of (g as any)._levels?.() ?? []) { const q = l.apart?.(to, from); if (q) return q.at } }
 
 /** Metres between two arrows, how near the player the first and how far away the last one lies, and half their width and length: on foot and at the wheel. */
 const FOOT = { gap: 2.3, from: 1.8, to: 24, w: 0.44, l: 0.5 }, ROAD = { gap: 7, from: 6, to: 80, w: 1.25, l: 2.3 }
 /** What one view shows: whoever looks through it, to where they are led, and the way there. */
 class Lead {
-  guide?: Guide; to?: Entity | Vector3; way: Vector3[] = []; private look?: GuideLook; private sign?: { remove(): void }; private k = 0; private wait = 0; private ask = 0; private arrows: GroundMark[] = []; private set: GroundMark[] = []; private at = new Vector3(); private drives = false; /** ?noui: a picture without any signs. */ private readonly bare = document.documentElement.classList.contains('geco-noui')
+  guide?: Guide; to?: Entity | Vector3; way: Vector3[] = []; private look?: GuideLook; private sign?: { remove(): void }; private k = 0; private wait = 0; private ask = 0; private arrows: GroundMark[] = []; private set: GroundMark[] = []; private at = new Vector3(); private drives = false; /** What it leads to is at another time, and only its place is shown. */ private then = false; /** ?noui: a picture without any signs. */ private readonly bare = document.documentElement.classList.contains('geco-noui')
   constructor(readonly g: Game, readonly view: number) {}
   /** The people who look through this view. */
   get who(): Player[] { const { g } = this, n = g.render.rigs.length, l = g.players.filter((p) => p.local && !p.bot && (n === 1 || p.view === this.view)); return l.length ? l : [g.player] }
@@ -99,16 +102,19 @@ class Lead {
   private ring(r: number): GroundMark { const m = this.round, a = this.at; if (m.x !== a.x || m.z !== a.z || m.w !== r) { const y = this.g.physics.ground(a.x, a.z, a.y + 0.6)?.y; m.x = a.x; m.y = y !== undefined && a.y - y < 6 ? y : a.y; m.z = a.z; m.w = m.l = r; m.deep = 0.5 + r * 0.12 } return m }
   /** Of several the nearest; the one shown now stays until another one is clearly nearer. */
   private choose(G: Guide, mine?: Entity) {
-    const p = mine && spotOf(mine), was = this.to, same = (x: Entity | Vector3) => x === was || x instanceof Vector3 && was instanceof Vector3 && x.distanceToSquared(was) < 4; let best: Entity | Vector3 | undefined, least = Infinity
-    for (const x of G.all) { const q = spotOf(x), d = p ? (Math.hypot(q.x - p.x, q.z - p.z) + Math.abs(q.y - p.y) * 1.5) * (same(x) ? 0.85 : 1) : 0; if (d < least) { least = d; best = x } }
-    if (best && same(best)) { if (best instanceof Vector3) (was as Vector3).copy(best); return } this.to = best; this.ask = 0; this.k = Math.min(this.k, 0.3)
+    const p = mine && spotOf(mine), was = this.to, same = (x: Entity | Vector3) => x === was || x instanceof Vector3 && was instanceof Vector3 && x.distanceToSquared(was) < 4; let best: Entity | Vector3 | undefined, least = Infinity, then = false
+    for (const x of G.all) { const off = p && folded(this.g, spotOf(x), p), to = off ?? x, q = spotOf(to), d = p ? (Math.hypot(q.x - p.x, q.z - p.z) + Math.abs(q.y - p.y) * 1.5) * (same(to) ? 0.85 : 1) : 0; if (d < least) { least = d; best = to; then = !!off } }
+    if (then !== this.then) { this.then = then; if (this.sign) this.raise(G) } if (best && same(best)) { if (best instanceof Vector3) (was as Vector3).copy(best); return } this.to = best; this.ask = 0; this.k = Math.min(this.k, 0.3)
   }
   private change(G?: Guide) {
     this.guide = G; this.sign?.remove(); this.sign = undefined; this.to = undefined; this.wait = this.ask = 0; this.way = []; this.arrows.length = 0; if (!G) { this.look?.remove(); this.look = undefined; this.k = 0; return }
     const { g } = this, { o } = G; this.look ??= new GuideLook(g.render.pipeline.late); this.k = 0; const c = toColor(o.color ?? g.ui.current.accent, this.look.color); c.multiplyScalar(1 / Math.max(c.r, c.g, c.b, 0.05)) /* light of a dark colour shines all the same */; if (g.attract?.now) return // a clip shows the place, but no signs
-    // Over somebody it stands above the head, at a place in the column until one is there.
-    const self = this, sign = { icon: o.icon ?? 'flag', color: o.color, label: o.label, distance: true, get height() { return self.to instanceof Entity ? undefined : 2.2 }, get near() { return self.to instanceof Vector3 ? G.reach(self.to) : 0 } }; if (G.quest) SIGNS.add(sign)
-    this.choose(G, this.who[0].entity && root(this.who[0].entity)); this.sign = this.hud.marker(() => self.hidden ? undefined : self.to, sign)
+    this.choose(G, this.who[0].entity && root(this.who[0].entity)); this.raise(G)
+  }
+  /** Puts up its sign. Over somebody it stands above the head, at a place in the column until one is there. */
+  private raise(G: Guide) {
+    const { o } = G, self = this, sign = { icon: this.then ? 'hourglass' : o.icon ?? 'flag', color: o.color, label: this.then ? t`Another time` /* below the sign of a goal that lies in this place, but in the past or the future, max 18 */ : o.label, distance: true, get height() { return self.to instanceof Entity ? undefined : 2.2 }, get near() { return self.to instanceof Vector3 && !self.then ? G.reach(self.to) : 0 } }; if (G.quest) SIGNS.add(sign)
+    this.sign?.remove(); this.sign = this.hud.marker(() => self.hidden ? undefined : self.to, sign)
   }
   /** Is it what the player steers himself? */ private get hidden() { const e = this.who[0].entity; return this.to instanceof Entity && !!e && root(this.to) === root(e) }
   /** Finds the way, and lays arrows along it. They count from its end, so that they stay where they are while one goes along. */

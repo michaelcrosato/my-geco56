@@ -37,7 +37,10 @@ export interface Explored {
   /** By the name of the enemy. */ foes: Record<string, Foes>
 }
 /** Parts of the engine that have no public name, as far as the explorer looks at them. */
-type Inside = Game & { _usable?: Use[]; _levels?(): { rooms: Room[]; roomAt(at: Place): Room | undefined }[]; _pickers?: unknown[] }
+type Inside = Game & { _usable?: Use[]; _levels?(): Rooms[]; _pickers?: unknown[] }
+/** A level, as far as somebody looks at it who goes about in it. */
+interface Rooms { rooms: Room[]; roomAt(at: Place): Room | undefined; apart?(p: Spot, from: Spot): { over?: Spot } | undefined; twins?: { how?: { action?: string; thing?: Entity } } }
+interface Spot { x: number; y: number; z: number }
 interface Room { center: { x: number; y: number; z: number } }
 interface Use { e: Entity; done: boolean; o: { label?: string | ((who: Entity) => string); action?: string; hold?: number; r?: number; when?(who: Entity): unknown; needs?(who: Entity): unknown }; $used?: number }
 /** What it is on its way to. asked: it does what the game asks for, as long as that is the same. */
@@ -51,6 +54,8 @@ const isThing = (x: unknown): x is Entity => typeof x === 'object' && x !== null
 const spot = (at: Place): { x: number; y: number; z: number } => Array.isArray(at) ? { x: at[0], y: at.length > 2 ? at[1] : 0, z: at.at(-1)! } : isThing(at) ? at.place : 'pos' in at ? at.pos as { x: number; y: number; z: number } : at
 /** He has pressed for it, and his hand is still on its way: what it does comes when that is there. Asked without a word of the engine's classes, for scripts bring this file along by itself. */
 export const reaches = (who: Entity, e: Entity): boolean => { const w = (who as { skills?: { by?: { b?: { work?: { e: Entity; over: boolean } } } } }).skills?.by?.b?.work; return !!w && w.e === e && !w.over }
+/** What a button may be called that takes somebody to another time. */
+const TIMES = /cross|time|shift|warp|travel|swi[tc]|phase|past|future|flip|blink|over/i
 /** Things that lead on. */
 const DOORS = ['exit', 'stairs', 'portal', 'goal', 'door_exit']
 
@@ -118,11 +123,23 @@ export class Bot {
     const { g, hero } = this, called = () => g.entities.filter((e) => e.name === tag && e.alive && e !== hero).sort((a, b) => a.dist(hero) - b.dist(hero))[0]
     return g.nearest(hero.pos, tag, Infinity, this.player.entity) ?? called() ?? fail(`${who}('${tag}'): nothing has that tag or name.`, this.tags())
   }
-  /** Walks, drives or flies to a place, an entity or the nearest thing with a tag, around what is in the way. Fails with the reason when there is no way. */
+  /** The level in which a place lies at another time than whoever is played, where rooms are there at two of them. */
+  private elsewhere(at: Place): Rooms | undefined { const p = spot(at), h = this.player.entity; return h && this.in._levels?.().find((l) => l.apart?.(p, h.place)) }
+  /** Goes over to the time in which a place is, the way the game has a person do it: with its button, or with the thing that did it before. */
+  private async over(at: Place) {
+    const { g } = this, l = this.elsewhere(at); if (!l) return; const { over } = l.apart!(spot(at), this.hero.place)!, how = l.twins?.how, there = () => this.elsewhere(at) !== l; if (how?.thing?.alive) { await this.use(how.thing); await this.pass(0.4); if (there()) return }
+    if (over && Math.hypot(over.x - this.hero.place.x, over.z - this.hero.place.z) > 0.8) await this.walk(over as Place, {})
+    for (const a of how?.action ? [how.action] : g.inputs.actions.filter((a) => TIMES.test(a.name) || TIMES.test(a.label ?? '')).map((a) => a.name)) { this.press(a); await this.pass(0.3); if (there()) return }
+    fail('It is at another time of this level, and nobody has shown yet how one gets there.', "level.cross(hero) takes somebody over. Do in the script once what a player does for that, such as t.press('cross'), and it finds the way from then on.")
+  }
+  /** Walks, drives or flies to a place, an entity or the nearest thing with a tag, around what is in the way, also to the other time of a room that is there twice. Fails with the reason when there is no way. */
   async goTo(to: Place | string, o: AutopilotOptions = {}) {
-    const { g, player } = this, near = typeof to === 'string' ? this.nearest(to, 'goTo') : this.close(to, o), at = near instanceof Promise ? await near : near; let done = false, bad: unknown; this.looks++
+    const near = typeof to === 'string' ? this.nearest(to, 'goTo') : this.close(to, o), at = near instanceof Promise ? await near : near; if (this.elsewhere(at)) await this.over(at); await this.walk(at, o, typeof to === 'string' ? to : undefined)
+  }
+  private async walk(at: Place, o: AutopilotOptions, name?: string) {
+    const { g, player } = this; let done = false, bad: unknown; this.looks++
     g.autopilot(player).goTo(at, o).then(() => { done = true }, (e) => { bad = e }); if (this.held.size) this.hold() // what it holds it goes on holding: sprint
-    await this.until(() => { if (bad) throw bad; return done }, o.timeout ?? 60, `reach ${typeof to === 'string' ? to : Array.isArray(to) ? `(${to.join(', ')})` : 'pos' in to ? (to as Entity).label ?? place(to.pos) : place(to)}`); this.move(0, 0)
+    await this.until(() => { if (bad) throw bad; return done }, o.timeout ?? 60, `reach ${name ?? (Array.isArray(at) ? `(${at.join(', ')})` : 'pos' in at ? (at as Entity).label ?? place(at.pos) : place(at))}`); this.move(0, 0)
   }
   /** Fights somebody, or the nearest one with a tag that can be reached. True once they are beaten, false when the hero died first. Fails at once with the reason when nobody can be reached. */
   async fight(who: Entity | string = 'enemy', o: AutopilotOptions = {}): Promise<boolean> {
@@ -130,10 +147,11 @@ export class Bot {
     a.attack(foe, o).then(() => { done = true }, (e) => { bad = e }); const over = () => done || !foe.alive || !h.alive || g.over || g.time < from
     try { await this.until(() => { if (over()) return true; if (bad) throw bad }, o.timeout ?? 60, `beat ${foe.label}, which has ${Math.ceil(foe.hp)} of ${foe.maxHp} health left`) } finally { this.foe = undefined; if (h.alive) a.stop(); this.release(); this.move(0, 0) } return !foe.alive
   }
+  /** What g.use offers at a place, or right beside it. */ private offered(at: Place): Entity | undefined { const p = spot(at), far = ({ e }: Use) => Math.hypot(e.place.x - p.x, (e.place.y - p.y) * 0.5, e.place.z - p.z); return (this.in._usable ?? []).filter((u) => u.e.alive && !u.done && far(u) < 2).sort((a, b) => far(a) - far(b))[0]?.e }
   /** What the button says of a thing. */ private word({ o: { label } }: Use) { return typeof label === 'function' ? label(this.hero) : label ?? 'Use' }
   /** Goes up to a thing, or the nearest one with a tag, looks at it and uses it. What takes a while is held that long. Fails with the reason when the hand gets hold of something else. */
   async use(what: Entity | Place | string, action = 'interact') {
-    const e = typeof what === 'string' ? this.nearest(what, 'use') : await this.close(what), { data } = this.player; if (!isThing(e)) fail('use(): at that place is nothing to use.', 'Give it the thing itself, or its tag. A car of a city can be used where take is on: g.city({ take: true }).'); const said = typeof what === 'string' ? `'${what}'` : e.label; await this.goTo(e, { near: 1.4 }); await this.look(e)
+    const near = typeof what === 'string' ? this.nearest(what, 'use') : await this.close(what), { data } = this.player, e = isThing(near) ? near : this.offered(near) ?? fail(`use(): within two metres of ${place(spot(near))} nothing can be used.`, 'Give it the place that g.use([x, y, z], …) was given, the thing itself, or its tag. A car of a city can be used where take is on: g.city({ take: true }).'); const said = typeof what === 'string' ? `'${what}'` : e.label; await this.goTo(e, { near: 1.4 }); await this.look(e)
     const can = this.in._usable?.some((x) => x.e === e && !x.done && (!x.o.when || x.o.when(this.hero))), held = () => data.$use as Use | undefined; data.$want = e // of two things side by side it takes this one
     try {
       if (can) for (let i = 0; held()?.e !== e; i++) { if (i > 15) { const other = held(); fail(`use(${said}): the hand does not reach it${other?.e ? `, but "${this.word(other)}" of ${other.e.label}` : ` from ${this.hero.dist(e).toFixed(1)} m away`}.`, `${other?.e ? 'Give it more room' : 'Look whether a wall or its height is in the way'}, or let it be used from further away: g.use(…, { r: 3 }).`) } await this.pass(1 / 60) }
@@ -189,6 +207,7 @@ export class Bot {
   private errand(ask: Asked, use: Use[], rival: (e: Entity) => boolean, count: (n: number) => void): Goal {
     const { g, player } = this, h = this.hero as Entity & { rider?: Entity; speed?: number; drive?: unknown }, a = g.autopilot(player), { thing, at, r } = ask, wheel = typeof h.drive === 'function', seated = wheel && !!h.rider
     const q: Goal = { what: ask.key, asked: ask.key, name: ask.what, t: 0, most: 60, fights: true }, ends = [() => { q.done = true }, (e: Error) => { q.done = true; q.bad = e?.message ?? String(e) }] as const, go = (how: () => unknown, most: number, cost: number) => { q.most = most; q.arrive = async () => { count(cost) }; void (async () => how())().then(...ends); return q }
+    if (at !== undefined && this.elsewhere(at)) return go(() => this.over(at), 45, 0.4)
     if (ask.play) return go(() => ask.play!(g, this), 120, 1); if (ask.acts?.length) return go(() => this.practise(ask.acts!, ask.times, ask.seconds), 60, 0.5); if (at === undefined) return go(() => {}, 1, 1)
     if (thing && rival(thing)) { q.foe = this.foe = thing; q.most = 90; a.attack(thing, { timeout: 100 }).then(...ends); return q }
     const u = thing && use.find((x) => x.e === thing && !x.done && (!x.o.when || x.o.when(h.rider ?? h))), far = h.dist(at), alight = async () => { this.press('interact'); await this.pass(0.8) }; if (u && seated && far < 9) return go(alight, 5, 0.3) // one uses things on foot
@@ -293,6 +312,8 @@ export class Bot {
       }
       const zones = g.entities.filter((e) => e.alive && e.data.$zone && h.is(e.data.$zone)), zone = pick(zones.filter((z) => !seen.has(z)), 1), rooms = L.flatMap((l) => l.rooms).filter((r) => !seen.has(r) && tried(r) < 2).map((r) => ({ r, pos: r.center, dist: (e: Entity) => Math.hypot(r.center.x - e.pos.x, r.center.z - e.pos.z) })).sort((x, y) => near(x) - near(y)), room = rooms.slice(0, 14).find((q) => { if (g.nav.reachable(h, q.pos, { as: h })) return true; tries.set(q.r, tried(q.r) + 0.2); return false })
       if (room) { to(room.r, `the room at ${place(room.pos)}`, room.pos, 30, { near: 1.2, arrive: async () => { seen.add(room.r) } }); continue }
+      // Here everything has been seen: the rooms at another time are still to come.
+      const then = rooms.find((q) => tried(q.r) < 2 && this.elsewhere(q.pos as Place)); if (then) { const q: Goal = goal = { what: then.r, name: 'the other time of these rooms', t: 0, most: 45, arrive: async () => { tries.set(then.r, tried(then.r) + 1); news++ } }; this.over(then.pos as Place).then(...ends(q)); continue }
       const other = pick(enemies, 4); if (other) { to(other, kind(other), other, 40, { near: 5 }); tries.set(other, tried(other) + 0.5); continue }
       if (zone) { seen.add(zone); to(zone, zone.label, zone, 30, { near: 0.3 }); continue }
       // Whoever has a map to fill goes and looks.
