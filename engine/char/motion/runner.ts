@@ -18,7 +18,7 @@ import { allMoves, moveNamed, movesToCome, stanceOf, type Act, type End, type He
 import { dashed, PEOPLE, struck, thrown } from './people'
 import './sets'
 import { barAhead } from './sets/climb'
-import { before } from './sets/crates'
+import { before, crate } from './sets/crates'
 import { CARRIED, CRISP } from './sets/go'
 import { LEAP } from './sets/low'
 import { CROUCH_FIRST, PRESSES } from './wishes'
@@ -49,10 +49,17 @@ const UP = { x: 0, y: 1, z: 0 }
 
 export class Runner implements Rules, Maker {
   readonly b: Body; private lists!: Lists; private readonly both: (Lists | undefined)[] = [undefined, undefined]; private version = -1
-  spun = 0; private order?: Order; private blow = 0; private readonly from = { x: 0, y: 0, z: 0 }; /** Where he was when the last step ended. */ private readonly at = { x: 0, y: 0, z: 0 }
+  spun = 0; private order?: Order; private blow = 0; private kicked?: Entity; private readonly from = { x: 0, y: 0, z: 0 }; /** Where he was when the last step ended. */ private readonly at = { x: 0, y: 0, z: 0 }
   constructor(readonly c: Nimble, readonly ways: Ways = PEOPLE, private readonly handling: 'flow' | 'crisp' | HandlingOptions | undefined = (c as Character).opts?.handling) {
     const b = this.b = new Body(c, ways); b.becomes = (name) => { const x = this.find(name); if (x && 'legs' in x.m) this.puts(x); else this.to(x) }; if (handling && typeof handling === 'object') b.hand = tuned(handling)
-    c.skills.by = this; this.sort(); b.body.set(this.find('go')!)
+    c.skills.by = this; this.sort(); b.body.set(this.find('go')!); b.m.spares = (e, mass) => b.flows && !!c.skills.hands && mass >= EASY && crate(e); c.on('touch', (e: Entity) => { if (e) this.kicks(e) })
+  }
+
+  /** What is light flies off before whoever runs into it, for as long as he touches it: it never comes under his feet. */
+  private kicks(e: Entity) {
+    const { b } = this, { body, vel: v } = e; this.kicked = undefined; if (!b.flows || !b.m.strength || body?.kind !== 'dynamic' || body.rb.mass() > KICKS[0] || !b.e.g.physics.isTouching(b.e, e)) return; this.kicked = e
+    const x = e.pos.x - b.pos.x, z = e.pos.z - b.pos.z, d = Math.hypot(x, z) || 1, s = KICKS[1] * (b.vel.x * x + b.vel.z * z) / d, more = s - (v.x * x + v.z * z) / d; if (s < 2 || more <= 0) return
+    v.x += x / d * more; v.z += z / d * more; v.y = Math.max(v.y, 0.1 * s)
   }
 
   // ---- which moves he has ----
@@ -78,11 +85,12 @@ export class Runner implements Rules, Maker {
 
   // ---- one step ----
   step() {
-    const { b, c } = this, m = b.m, S = c.skills, now = c.g.clock.tick; if (c.parent) { if (S.state) this.to(undefined, true); return }
+    const { b, c } = this, m = b.m, S = c.skills, now = c.g.clock.tick; if (c.parent) { if (S.state) this.to(undefined, true); if (b.busy) this.puts(); return }
     if ((c as any)._route && c.alive) { m.grounded = true; m.air = 0; this.clocks(); return }
-    m.strength = b.work?.past ? 0 : c.skills.hands && b.flows ? EASY : 90; if (c._ice && m.grounded) { c.vel.set(0, 0, 0); if (c.rooted > 0) c.rooted -= STEP; return }
+    m.strength = b.work?.past ? 0 : 90; if (c._ice && m.grounded) { c.vel.set(0, 0, 0); if (c.rooted > 0) c.rooted -= STEP; return }
+    if (this.kicked) this.kicks(this.kicked)
     // Whoever was put somewhere else holds on to nothing there, and may take hold of what is; and a move that takes him from one place to another, over a fence say, is over. However deep he fell before, he does not land from it.
-    if (Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) { if (b.on === 'hold' || b.flows && !b.carried && S.state !== 'glide') this.to(undefined, true); b.lead = undefined; if (b.flows) { b.again = 0; b.fell = Math.min(0, c.vel.y) } }
+    if (Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) { if (b.on === 'hold' || b.flows && !b.carried && S.state !== 'glide') this.to(undefined, true); b.lead = undefined; if (b.work) { b.work.called = true; this.puts() } if (b.flows) { b.again = 0; b.fell = Math.min(0, c.vel.y) } }
     this.sort(); const { yaw } = c; b.moved = false; b.locked = c.rooted > 0 || b.flows && !!this.ways.held?.(b); this.wishes(); this.blows(); this.orders()
     // A rope comes before everything else: it hears its buttons, and does what it does while it has not got hold of him.
     const { tow } = S; if (tow && c.alive && !S.floats) { if (b.steered && tow.read(c.player!)) b.pad.eat('crouch'); if (!ROPED.has(S.state)) tow.step(STEP) }
@@ -402,7 +410,7 @@ export class Runner implements Rules, Maker {
     if (b.locked && !this.c.skills.state) return l.name === 'roll' || l.name === 'dash' ? `${l.name} is not over yet` : 'something holds him'; if (!S.some(([act]) => this.open(l, act as Act))) return `${l.name} is not over yet`; const no = this.against(x); return no === AFTER ? `only right after ${Object.keys(m.after!).join(' or ')}` : no ?? ''
   }
 }
-/** Kilograms that somebody with hands runs out of his way; what is heavier he takes hold of and pushes. */ const EASY = 20
+/** Kilograms that somebody with hands runs out of his way; a crate that is heavier he takes hold of and pushes. And what flies off before his feet: up to so many, so much faster than he comes. */ const EASY = 20, KICKS = [9, 1.2]
 /** Ways of going in which his feet push: they go round however slow he is. */ const LOW: Record<string, true> = { push: true, pull: true, drag: true }; /** And in short steps, so many times as quick. */ const QUICK = 1.45, /** In these his legs go as he goes. */ ON: Record<string, true> = { go: true, crouch: true, burst: true }
 /** Seconds that a press of the button for his hands waits until they are free. */ const LATE = 0.5
 /** What he held on to is no more. */ const gone = (b: Body) => { const h = b.grip?.host, e = h && 'matrix' in h ? h.e : h; return !!e && !e.alive }

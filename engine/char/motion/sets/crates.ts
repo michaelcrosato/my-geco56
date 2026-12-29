@@ -14,7 +14,7 @@ const _d = new Vector3(), _p = new Vector3()
 /** What can be pushed about: loose, no ball, neither light enough to kick nor too heavy to move, in kilograms. Seconds that he leans on it before he takes hold; metres a second at which it goes, for each push; metres from his middle to it, in body heights, and as he pulls it. */
 const WEIGHT = [9, 900], LEAN = 0.22, PACE = 1.4, ARM = 0.31, NEAR = 0.21, /** Seconds until his hands are on it: before that it does not move. */ REACH = 0.14, /** m/s with which he leans on what stands: more than its friction takes from it in a step. */ STRAIN = 0.35
 const mass = (e: Entity) => e.body!.rb.mass()
-function crate(e: Entity | undefined): e is Entity { const c = e?.alive && !e.actor && e.body?.kind === 'dynamic' ? e.body.colliders[0] : undefined; return !!c && c.isEnabled() && c.shapeType() !== 0 /* a ball */ && mass(e!) > WEIGHT[0] && mass(e!) < WEIGHT[1] && lieOf(e!).level }
+export function crate(e: Entity | undefined): e is Entity { const c = e?.alive && !e.actor && e.body?.kind === 'dynamic' ? e.body.colliders[0] : undefined; return !!c && c.isEnabled() && c.shapeType() !== 0 /* a ball */ && mass(e!) > WEIGHT[0] && mass(e!) < WEIGHT[1] && lieOf(e!).level }
 /** Which side of it he is at: writes the way in there to _d, and gives how far it is from his middle to that side. */
 function side(b: Body, e: Entity): number {
   const { box: { min, max }, yaw: y } = lieOf(e), c = Math.cos(y), s = Math.sin(y), x = b.pos.x - e.pos.x, z = b.pos.z - e.pos.z, u = x * c - z * s, v = x * s + z * c, a = u < min.x ? min.x - u : u > max.x ? u - max.x : 0, d = v < min.z ? min.z - v : v > max.z ? v - max.z : 0

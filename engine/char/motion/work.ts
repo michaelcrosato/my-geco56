@@ -91,8 +91,11 @@ export class Work {
   /** Pressed again while he works on it: that waits until this is done, and then his hands go on from where they are. */ next?: Use; /** What they were on before, if this is such a thing. */ after?: Work
   /** Where the head of his tool meets it, in the world; and is it led there, or does a stroke from the side find it by itself? */ hit?: V3; led = false
   /** Puts back what spares() has changed. */ past?: () => void
-  /** What he is about to pick up he does not kick away. */
-  spares() { const all = this.e.body?.colliders.map((c) => [c, c.collisionGroups()] as const) ?? []; for (const [c] of all) c.setCollisionGroups(GROUPS.spared); this.past = () => { this.past = undefined; if (this.e.alive) for (const [c, was] of all) c.setCollisionGroups(was) } }
+  /** What he is about to pick up he does not kick away; for as long as he is about to. */
+  spares(b: Body) {
+    const all = this.e.body?.colliders.map((c) => [c, c.collisionGroups()] as const) ?? [], minds = b.e.g.clock.every(STEP, () => { if (b.work !== this || !b.e.alive || b.e.parent) this.past?.() }); for (const [c] of all) c.setCollisionGroups(GROUPS.spared)
+    this.past = () => { this.past = undefined; minds.cancel(); if (this.e.alive) for (const [c, was] of all) c.setCollisionGroups(was) }
+  }
   /** Which way the stick was held as he pressed, if it was; and seconds that it has been pushed another way since he stopped before it. */ way0?: V3; other = 0
   /** The stick has called him off it before a hand was there. */ called = false; /** He has been in the air since the press. */ flew = false
   /** A pickup can disappear before a picture reaches the moment of contact. */
