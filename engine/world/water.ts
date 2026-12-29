@@ -430,7 +430,7 @@ fn awayAt(p: vec3f) -> f32 {
 #else
   let bed = bedDepth(p.xz); var calm = smoothstep(0.0, 0.6 + m.uSea.y * 3.4, bed) * hush(p.xz);
 #if VEIL && !LAVA
-  calm *= 1.0 - smoothstep(0.25, 0.55, frozenAt(p.xz)); // ice lies still
+  calm *= 1.0 - smoothstep(0.25, 0.55, frozenAt(p)); // ice lies still
 #endif
   let away = awayAt(p); var d = vec3f(0); var top = 0.0; var turns: array<f32, ${WAVES}>;
   for (var i = 0; i < ${WAVES}; i++) { let w = m.uWave[i]; let l = length(w.xy); let a = dot(w.xy, p.xz) - w.w; turns[i] = a - 0.25; let s = swing(a) * w.z; let y = swing(a - 0.25) * w.z; top += y; d += vec3f(w.xy / l * s, y).xzy * smoothstep(0.42, 0.2, cell * l); }

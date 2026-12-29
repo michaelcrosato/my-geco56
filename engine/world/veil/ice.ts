@@ -27,7 +27,7 @@ export class Ice {
     const { g } = this, v = this.of?.alive ? this.of : veils.find((v) => v._o.freezes); if (v !== this.of) { this.clear(); this.of = v } if (!v) return; const { tick } = g.clock, { all } = g.water
     const c = v._cells, { n } = c; if (all.length !== this.asked || tick % 60 === 0) {
       // Water that has come, gone or risen: all sheets are looked at anew.
-      this.asked = all.length; let sum = 0; this.pools = all.filter((w) => w.alive && w.kind !== 'lava' && w.kind !== 'ice'); for (const w of this.pools) sum = sum * 1.7 + w.level + 9; if (sum !== this.sum) { this.sum = sum; for (const [k, s] of this.sheets) if (this.pools.length) s.was = NaN; else this.drop(k, s, c) }
+      this.asked = all.length; let sum = 0; this.pools = all.filter((w) => w.alive && w.kind !== 'lava' && w.kind !== 'ice' && v._spans(w.level)); for (const w of this.pools) sum = sum * 1.7 + w.level + 9; if (sum !== this.sum) { this.sum = sum; for (const [k, s] of this.sheets) if (this.pools.length) s.was = NaN; else this.drop(k, s, c) }
     }
     if (!this.pools.length) return; const first = tick < 3; let left = first ? Infinity : FEW
     if (!this.wide) { for (let i = first ? n * n : LOOKS; i > 0 && left > 0; i--) { this.next = (this.next + 1) % (n * n); if (this.lay(this.next, c)) left-- } return }

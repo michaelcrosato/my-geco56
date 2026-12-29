@@ -6,9 +6,9 @@ import { SIDE } from './cells'
 
 interface Sheet { canvas: HTMLCanvasElement; x: CanvasRenderingContext2D; dots: ImageData; /** What each square was when it was painted. */ was: Float64Array; turn: number }
 const sheets = new WeakMap<Veil, Sheet>(), _c = new Color(), _d = new Color()
-/** Lays all regions over a map that has cx, cz in the middle, k pixels for a metre. */
-export function drawVeils(x: CanvasRenderingContext2D, g: Game, cx: number, cz: number, k: number) {
-  for (const v of g._veils) { const c = v._cells, wide = c.n * c.side; x.drawImage(paint(v).canvas, (c.x0 - cx) * k, (c.z0 - cz) * k, wide * k, wide * k) }
+/** Lays all regions over a map that has cx, cz in the middle, k pixels for a metre. y: how high whoever reads it stands: down in a cellar and on the land there are others. */
+export function drawVeils(x: CanvasRenderingContext2D, g: Game, cx: number, cz: number, k: number, y = g.terrainHeight?.(cx, cz) ?? 0) {
+  for (const v of g._veils) { if (!v._spans(y)) continue; const c = v._cells, wide = c.n * c.side; x.drawImage(paint(v).canvas, (c.x0 - cx) * k, (c.z0 - cz) * k, wide * k, wide * k) }
 }
 function paint(v: Veil): Sheet {
   const c = v._cells, l = v._o, { n } = c, D = n > 128 ? 4 : 8, step = SIDE / D; let s = sheets.get(v)

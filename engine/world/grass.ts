@@ -198,7 +198,7 @@ fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f,
   var want = select(below.a, landMask(xz).b * 1.4 - 0.25, m.uLeaf.z > 0.5) * step(m.uLeaf.z, 1.5) * mix(1.0, smoothstep(0.5, 0.62, spots.g * 0.6 + spots.r * 0.4), m.uBlade.w);
 #if VEIL // each blade gives way at a moment of its own: so a meadow falls, and stands up again, one by one
   P.rime = smoothstep(0.0, 0.6, g.cover.x); var high = 1.0; var few1 = 1.0; var hue = vec4f(0); let own = fract(k * 3.77 + seed.w); for (var v = 0u; v < veils(); v++) {
-    let x = veilAt(v, xz).x; if (x <= 0.0) { continue; } let t = smoothstep(own * 0.65, own * 0.65 + 0.35, x); let r = veilRow(v, 9u); let c = veilRow(v, 8u); high *= mix(1.0, r.x, t); few1 *= mix(1.0, min(r.y, 1.0)
+    let x = veilHere(v, root).x; if (x <= 0.0) { continue; } let t = smoothstep(own * 0.65, own * 0.65 + 0.35, x); let r = veilRow(v, 9u); let c = veilRow(v, 8u); high *= mix(1.0, r.x, t); few1 *= mix(1.0, min(r.y, 1.0)
 #if !TINY
       * mix(0.3, 1.0, step(1.0, r.y)) // flowers go before the grass does
 #endif

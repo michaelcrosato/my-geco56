@@ -45,10 +45,24 @@ test('frost lays ice on a lake: whoever walks over it does not get wet, and fall
   assert.ok(r.deep > 1.5 && r.now === 0 && r.on === 'ice', JSON.stringify(r)); assert.ok(!r.stood[0] && Math.abs(r.stood[1] - 14) < 1, JSON.stringify(r)); assert.ok(r.swims && r.again > 1.5, JSON.stringify(r)); assert.deepEqual(r.iced, [0, 0, 5, 'none']); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
-test('a room fills up to its walls and not behind them; what grows finds the door', async () => {
-  const s = await play(`const l = g.state.l = g.level(\`\n#########\n#...#...#\n#.A.#.B.#\n#...+...#\n#...#...#\n#########\`, { legend: { A: 'mark', B: 'mark' } }); const v = g.state.v = g.veil('corrupt'); v.spread(l.roomAt(l.find('A')[0]), { seconds: 0 })`, BLIND)
-  const r = await s.eval(async (g) => { const { l, v } = g.state, [a] = l.find('A'), [b] = l.find('B'), R = l.roomAt(a), corner = v.at(R.min.x + 0.5, R.min.z + 0.5), now = [v.at(a), v.at(b)]; let leak = 0; for (let z = R.min.z; z < R.max.z; z += 0.5) leak = Math.max(leak, v.at(l.roomAt(b).min.x + 0.5, z)); v.grows = 2; await __geco.run(12); return { corner, now, leak, later: v.at(b), step: l.roomAt(a) === R } })
-  assert.ok(r.corner > 0.9 && r.now[0] === 1 && r.now[1] === 0 && r.leak < 0.1, JSON.stringify(r)); assert.ok(r.later > 0.9, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
+test('a room fills up to its walls and not behind them; what grows finds the door, however thin the walls are, and from the lawn the way into a house', async () => {
+  const s = await play(`g.world({ biome: 'meadow', size: 90, landmarks: false, trees: 0, details: 0, water: false, flat: [{ at: [0, 0], r: 34 }] }); const map = \`\n#########\n#...#...#\n#.A.#.B.#\n#...+...#\n#...#...#\n#########\n#.......#\n#...C...+\n#########\`, o = { style: 'office', legend: { A: 'mark', B: 'mark', C: 'mark' } }
+    g.state.l = g.level(map, { ...o, at: [-14, 0] }); g.state.m = g.level(map, { ...o, at: [14, 0] }); const v = g.state.v = g.veil('corrupt'); v.spread(g.state.l.roomAt(g.state.l.find('A')[0]), { seconds: 0 })`, BLIND)
+  const r = await s.eval(async (g) => {
+    const { l, m, v } = g.state, [a] = l.find('A'), [b] = l.find('B'), R = l.roomAt(a), corner = v.at(R.min.x + 0.5, R.min.z + 0.5), now = [v.at(a), v.at(b)]; let leak = 0; for (let z = R.min.z; z < R.max.z; z += 0.5) leak = Math.max(leak, v.at(l.roomAt(b).min.x + 0.5, z)); v.grows = 2; await __geco.run(12); const rooms = [v.at(b), v.at(l.find('C')[0])]
+    v.clear(); v.spread([m.entrance.x + 3, m.entrance.z], { r: 2, seconds: 0 }); await __geco.run(16); return { corner, now, leak, rooms, house: [v.at(m.find('C')[0]), v.at(m.find('A')[0]), v.at(m.origin.x, m.origin.z - m.size.d / 2)] }
+  })
+  assert.ok(r.corner > 0.9 && r.now[0] === 1 && r.now[1] === 0 && r.leak < 0.1, JSON.stringify(r)); assert.ok(r.rooms[0] > 0.9 && r.rooms[1] === 0, JSON.stringify(r)); assert.ok(r.house[0] > 0.9 && r.house[1] === 0 && r.house[2] > 0.8, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+
+test('a cellar has its own regions: what lies on the land keeps out of it, what is spread in it keeps to it, and no snow lies under a roof', async () => {
+  const s = await play(`g.world({ biome: 'meadow', size: 100, landmarks: false, trees: 0, details: 0, water: false, flat: [{ at: [0, 0], r: 30 }] }); const inn = g.state.inn = g.level('########\\n#......#\\n#.H....#\\n#......+\\n########', { style: 'tavern', at: [0, 6], legend: { H: 'hatch' } }), low = g.state.low = g.level('##########\\n#...#....#\\n#.L.+..T.#\\n#...#....#\\n##########', { style: 'winecellar', under: inn, legend: { L: 'ladder', T: 'mark' } }); ${ME}
+    const v = g.state.v = { snow: g.veil('snow'), corrupt: g.veil('corrupt'), dry: g.veil('dry', { grows: 1.5 }) }; v.snow.fill(); v.corrupt.fill(); v.dry.spread(low.roomAt(low.find('T')[0]), { seconds: 0 })`, { ...BLIND, config: 'controls: { interact: true }' })
+  const r = await s.eval(async (g) => {
+    const { inn, low, a, v } = g.state, [T] = low.find('T'), [L] = low.find('L'), put = async (p) => { a.pos.copy(p); a._snap(); await __geco.run(0.2); return [v.snow, v.corrupt, v.dry].map((x) => Math.round(x.at(a))).join('') + ' ' + g._lies(a.pos.x, a.pos.z, a.pos.y) }, share = v.dry.share()
+    const yard = await put({ x: T.x, y: g.terrainHeight(T.x, -8) + 0.1, z: -8 }), swept = (v.snow.clear(a.pos, { r: 3, seconds: 0 }), v.snow.at(a)), room = await put(inn.find('H')[0].clone().add({ x: 3, y: 0.1, z: 0 })), below = await put(T.clone()), beside = v.dry.at(L); await __geco.run(8); const floor = v.dry._floor(T.x, T.z) - T.y; v.corrupt.spread(T, { r: 2 }); return { yard, swept, room, below, share, beside, later: v.dry.at(L), floor }
+  })
+  assert.deepEqual([r.yard, r.room, r.below], ['110 mud', '010 mud', '001 dirt'], JSON.stringify(r)); assert.ok(r.swept < 0.1 && r.share > 0.3 && r.share < 0.8 && r.beside < 0.1 && r.later > 0.9 && Math.abs(r.floor) < 0.2, JSON.stringify(r)); assert.match((await s.errors(true)).join('\n'), /this veil lies on the land, and that place in a cellar/); await s.close()
 })
 
 test('a zone with a name greets at the first visit only, tells the rules, and brings its own sky, which goes with it', async () => {

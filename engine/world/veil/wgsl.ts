@@ -29,6 +29,8 @@ fn veilAt(v: u32, p: vec2f) -> vec3f {
   let q = u - t * ${SIDE}.0; let i = floor(q); let f = q - i; let at = ${COVER}u + (e - 8388608u) * ${LEAF}u + u32(i.x) + u32(i.y) * ${EDGE}u; let cool = veilRow(v, 2u).yz;
   return mix(mix(veilPoint(bookWord(at), cool), veilPoint(bookWord(at + 1u), cool), f.x), mix(veilPoint(bookWord(at + ${EDGE}u), cool), veilPoint(bookWord(at + ${EDGE + 1}u), cool), f.x), f.y);
 }
+/// The same at a height: other storeys, and what lies under or over it, have none.
+fn veilHere(v: u32, p: vec3f) -> vec3f { if (p.y < veilRow(v, 1u).w || p.y > veilRow(v, 2u).x) { return vec3f(0); } return veilAt(v, p.xz); }
 /// Where an amount shows: nowhere at 0, everywhere at 1, and in between in patches that grow together. n: the noise that shapes them, w: how soft they end.
 fn veilMask(a: f32, n: f32, w: f32) -> f32 { return smoothstep(n - w, n + w, a * (1.0 + 2.0 * w) - w); }
 /// Soft patches of two sizes. per: how much of the pattern a pixel covers: from afar one sees their mean.
@@ -39,7 +41,7 @@ fn veilCells(x: vec2f) -> vec3f {
 }
 fn veilHash(x: vec2f) -> vec3f { var p = fract(vec3f(x.xyx) * vec3f(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yzz) * p.zyx); }
 /// Only the darkness of a region: for people, and for whatever has its colours from somewhere else.
-fn veilShade(at: vec3f) { for (var v = 0u; v < veils(); v++) { let k = veilRow(v, 11u); if (k.y <= 0.0) { continue; } let h = veilRow(v, 1u).w; let top = veilRow(v, 2u).x; if (at.y < h || at.y > top) { continue; } let m = k.y * smoothstep(0.08, 0.92, veilAt(v, at.xz).x); sunLeft *= 1.0 - 0.985 * m; skyLeft *= mix(vec3f(1), vec3f(0.05, 0.065, 0.12), m); } }
+fn veilShade(at: vec3f) { for (var v = 0u; v < veils(); v++) { let k = veilRow(v, 11u); if (k.y <= 0.0) { continue; } let m = k.y * smoothstep(0.08, 0.92, veilHere(v, at).x); sunLeft *= 1.0 - 0.985 * m; skyLeft *= mix(vec3f(1), vec3f(0.05, 0.065, 0.12), m); } }
 `)
 /** For what has leaves: how much of them is left at a place in the crown, for a tree changes as a whole, by the ground that it is rooted in; and the glow of those that are just going (rgb). */
 part('leaving', /* wgsl */`
@@ -48,7 +50,7 @@ part('leaving', /* wgsl */`
 #endif
 fn leavesLeft(id: u32, at: vec3f) -> vec4f {
   let root = standsAt(id); var left = 1.0; var glow = vec3f(0); for (var v = 0u; v < veils(); v++) {
-    let few = veilRow(v, 9u).w; let melts = veilRow(v, 11u).w * step(1e-3, g.cover.x); if (few > 0.99 && melts <= 0.0) { continue; } let x = veilAt(v, root.xz); if (x.x <= 0.0) { continue; } snowLeft *= 1.0 - melts * x.x; if (few > 0.99) { continue; }
+    let few = veilRow(v, 9u).w; let melts = veilRow(v, 11u).w * step(1e-3, g.cover.x); if (few > 0.99 && melts <= 0.0) { continue; } let x = veilHere(v, root); if (x.x <= 0.0) { continue; } snowLeft *= 1.0 - melts * x.x; if (few > 0.99) { continue; }
     let n = veilPatches(at.xz * 0.13 + root.xz * 0.37, 0.0) + veilPatches(vec2f(at.x * 0.7 - at.z * 0.7, at.y) * 0.17 + root.zx * 0.31, 0.0); let gone = veilMask(x.x * (1.0 - few), clamp((n.x * 0.35 + n.y * 0.65 - 1.0) * 1.7 + 0.5, 0.02, 0.98), 0.05); left *= 1.0 - gone; glow += veilRow(v, 6u).rgb * (gone * (1.0 - gone) * 4.0 * smoothstep(0.05, 0.5, x.y) * (1.0 - few));
   } return vec4f(glow, left);
 }
@@ -107,12 +109,12 @@ part('frozen', /* wgsl */`
 #include prints
 #endif
 /// How far the water is frozen at a place, 0 to 1.
-fn frozenAt(p: vec2f) -> f32 { var f = 0.0; for (var v = 0u; v < veils(); v++) { let k = bookFloat(${FIRST}u + v * ${ROW}u + 48u); if (k > 0.0) { f = max(f, veilAt(v, p).x); } } return f; }
+fn frozenAt(p: vec3f) -> f32 { var f = 0.0; for (var v = 0u; v < veils(); v++) { let k = bookFloat(${FIRST}u + v * ${ROW}u + 48u); if (k > 0.0) { f = max(f, veilHere(v, p).x); } } return f; }
 /// What becomes of the colour of the water, and how much of it is ice (a). light: what falls on it, per: metres that a pixel covers.
 fn onWater(was: vec4f, at: vec3f, light: vec3f, px: vec2f, per: f32) -> vec4f {
   let q = at.xz;
   var c = was.rgb; var ice = 0.0; for (var v = 0u; v < veils(); v++) {
-    let x = veilAt(v, q); if (x.x + x.y + x.z < 0.002) { continue; } let last = veilRow(v, 11u); c *= mix(vec3f(1), vec3f(0.05, 0.065, 0.12), last.y * smoothstep(0.08, 0.92, x.x)); if (last.y > 0.5) { continue; }
+    let x = veilHere(v, at); if (x.x + x.y + x.z < 0.002) { continue; } let last = veilRow(v, 11u); c *= mix(vec3f(1), vec3f(0.05, 0.065, 0.12), last.y * smoothstep(0.08, 0.92, x.x)); if (last.y > 0.5) { continue; }
     if (bookFloat(${FIRST}u + v * ${ROW}u + 48u) <= 0.0) { let dye = veilRow(v, 4u); c = mix(c, dye.rgb * lum(c) / max(lum(dye.rgb), 0.05), dye.a * 0.8 * smoothstep(0.1, 0.8, x.x)); continue; }
     let a = veilPatches(q * 0.041, per * 0.041); let b = veilPatches(q * 0.23 + 0.37, per * 0.23); let d = veilPatches(q * 1.31 + 0.71, per * 1.31); let n = clamp(vec3f(a.x * 0.6 + a.y * 0.4, b.x * 0.55 + b.y * 0.45, d.x * 0.5 + d.y * 0.5) * 2.1 - 0.55, vec3f(0.02), vec3f(0.98));
     let fine = smoothstep(0.08, 0.01, per); let needle = pow4(1.0 - abs(2.0 * fract(n.y * 1.7 + n.z * 0.5) - 1.0)); let plate = veilCells(q * 0.21 + (n.yz - 0.5) * 0.35); let split = veilCells(q * 1.15 + (n.yz - 0.5) * 0.4); let grows = x.y * step(x.z, x.y); // it closes with needles, and breaks up into floes

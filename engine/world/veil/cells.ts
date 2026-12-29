@@ -17,6 +17,7 @@ export interface Tile {
   /** The youngest of these, without its sign. */ hot: number
   /** How far an edge runs ahead or stays behind here, -1 to 1: no edge of anything that grows is a circle. */ rough: Float32Array
   /** What growth makes of each place: 0 nothing gets in, 1 as fast as anywhere. */ may?: Float32Array
+  /** Where nothing gets on from one place to the next, for a wall or what stops it: 1 to the right, 2 to the next row. Laid out as P is, and there only if there is such a thing. */ shut?: Uint8Array
   /** Another number after each change, that no square ever had before: for whoever shows it. */ turn: number
 }
 /** Something that comes or goes at a place: a round one, a rectangle, or a line. */
@@ -33,6 +34,8 @@ export interface Stroke {
   /** Leaves out places for which this is false: another room behind the wall. */ only?: (x: number, z: number) => boolean
 }
 
+type Wall = (x0: number, z0: number, x1: number, z1: number) => boolean
+
 export class Cells {
   /** One number for each square that is alike all over; what the others have stands in tiles. */ readonly even: Float32Array
   readonly tiles: (Tile | undefined)[]; /** How many there are. */ many = 0
@@ -43,6 +46,7 @@ export class Cells {
   /** Squares in which an edge runs, for whoever shows it: no rule looks at them. */ readonly edges = new Set<Tile>()
   /** The step it is now. */ now = 0
   /** How well something grows at a place, 0 to 1; asked once for each. Without it, everywhere alike. */ may?: (x: number, z: number) => number
+  /** The walls that stand in a box, if there are any: is one of them at a place, or between two that lie beside each other? It may be thinner than they are apart. */ walls?: (x0: number, z0: number, x1: number, z1: number) => Wall | undefined
   /** cell: metres of a place. n: squares along the land. x0, z0: its corner. */
   constructor(readonly cell: number, readonly n: number, readonly x0: number, readonly z0: number, readonly seed = 0) { this.even = new Float32Array(n * n); this.tiles = new Array(n * n).fill(undefined) }
   /** Metres of a square. */ get side() { return this.cell * SIDE }
@@ -141,11 +145,14 @@ export class Cells {
         const e = even[k], X = u * SIDE, Z = v * SIDE; let edge = false; for (let i = 0; i < SIDE && !edge; i += 1) edge = Math.abs(this.get(X - 1, Z + i) - e) > LEAST || Math.abs(this.get(X + SIDE, Z + i) - e) > LEAST || Math.abs(this.get(X + i, Z - 1) - e) > LEAST || Math.abs(this.get(X + i, Z + SIDE) - e) > LEAST
         if (!edge || (back ? e === 0 : e === 1)) { front.delete(k); continue } t = this.open(k)
       }
-      const may = t.may ??= this.soil(t); let moved = 0, lo = 2, hi = -1
+      const may = t.may ??= this.soil(t), { shut: s } = t; let moved = 0, lo = 2, hi = -1
       for (let p = 0; p < parts; p++) {
         for (let i = 0; i < SIDE; i++) { P[(i + 1) * WIDE] = this.get(u * SIDE - 1, v * SIDE + i); P[(i + 1) * WIDE + SIDE + 1] = this.get(u * SIDE + SIDE, v * SIDE + i); P[i + 1] = this.get(u * SIDE + i, v * SIDE - 1); P[(SIDE + 1) * WIDE + i + 1] = this.get(u * SIDE + i, v * SIDE + SIDE) } for (let j = 0; j < SIDE; j++) P.set(t.a.subarray(j * SIDE, j * SIDE + SIDE), (j + 1) * WIDE + 1)
         lo = 2; hi = -1; for (let j = 0, o = 0, m = WIDE + 1; j < SIDE; j++, m += 2) for (let i = 0; i < SIDE; i++, o++, m++) {
-          const f = may[o], b = P[m]; let a = b; if (f > 0) { a += q * f * (D * (P[m - 1] + P[m + 1] + P[m - WIDE] + P[m + WIDE] - 4 * b) + (back ? -K * b * (1 - b) * (1 - b) : K * b * b * (1 - b))); a = a < LEAST ? 0 : a > 1 - LEAST ? 1 : a; const d = Math.abs(a - b); if (d > moved) moved = d; if (b < 0.5 !== a < 0.5) { t.when[o] = back ? -now : now; t.hot = now; this.edges.add(t) } t.a[o] = a }
+          const f = may[o], b = P[m]; let a = b; if (f > 0) {
+            const by = s ? (s[m - 1] & 1 ? 0 : P[m - 1] - b) + (s[m] & 1 ? 0 : P[m + 1] - b) + (s[m - WIDE] & 2 ? 0 : P[m - WIDE] - b) + (s[m] & 2 ? 0 : P[m + WIDE] - b) : P[m - 1] + P[m + 1] + P[m - WIDE] + P[m + WIDE] - 4 * b
+            a += q * f * (D * by + (back ? -K * b * (1 - b) * (1 - b) : K * b * b * (1 - b))); a = a < LEAST ? 0 : a > 1 - LEAST ? 1 : a; const d = Math.abs(a - b); if (d > moved) moved = d; if (b < 0.5 !== a < 0.5) { t.when[o] = back ? -now : now; t.hot = now; this.edges.add(t) } t.a[o] = a
+          }
           if (a < lo) lo = a; if (a > hi) hi = a
         }
       }
@@ -153,12 +160,13 @@ export class Cells {
       if (lo === hi && !t.hot) { this.close(t, lo); front.delete(k) }
     }
   }
-  /** How well it grows at each place of a square: never quite the same, so that no front is a line. */
+  /** How well it grows at each place of a square: never quite the same, so that no front is a line. And where nothing gets through. */
   private soil(t: Tile) {
-    const { n, cell, side, seed, may } = this, X = this.x0 + (t.key % n) * side, Z = this.z0 + Math.floor(t.key / n) * side, f = new Float32Array(ALL); for (let j = 0, o = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, o++) { const x = X + (i + 0.5) * cell, z = Z + (j + 0.5) * cell, k = 1 + 0.55 * noise2(x * 0.21, z * 0.21, seed + 11) + 0.3 * noise2(x * 0.7, z * 0.7, seed + 17); f[o] = Math.max(0.12, k) * (may ? may(x, z) : 1) } return f
+    const { n, cell, side, seed } = this, X = this.x0 + (t.key % n) * side, Z = this.z0 + Math.floor(t.key / n) * side, wall = this.walls?.(X - cell, Z - cell, X + side + cell, Z + side + cell), may = (x: number, z: number) => wall?.(x, z, x, z) ? 0 : this.may ? this.may(x, z) : 1, f = new Float32Array(ALL); for (let j = 0, o = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, o++) { const x = X + (i + 0.5) * cell, z = Z + (j + 0.5) * cell, k = 1 + 0.55 * noise2(x * 0.21, z * 0.21, seed + 11) + 0.3 * noise2(x * 0.7, z * 0.7, seed + 17); f[o] = Math.max(0.12, k) * may(x, z) } if (!wall && !this.may) return f
+    const shut = new Uint8Array(WIDE * WIDE), at = (i: number) => (i - 0.5) * cell; let any = false; for (let j = 0, m = 0; j < WIDE; j++) for (let i = 0; i < WIDE; i++, m++) P[m] = i && j && i <= SIDE && j <= SIDE ? f[(j - 1) * SIDE + i - 1] : may(X + at(i), Z + at(j))
+    for (let j = 0, m = 0; j < WIDE; j++) for (let i = 0; i < WIDE; i++, m++) { const x = X + at(i), z = Z + at(j); let s = 0; if (i <= SIDE && (!P[m] || !P[m + 1] || wall?.(x, z, x + cell, z))) s = 1; if (j <= SIDE && (!P[m] || !P[m + WIDE] || wall?.(x, z, x, z + cell))) s |= 2; if (s) any = true; shut[m] = s }
+    if (any) t.shut = shut; return f
   }
-  /** What stops it has changed within a box: it is asked for anew. */
-  heed(x0: number, z0: number, x1: number, z1: number) { const { n, side } = this; for (const t of this.tiles) if (t) { const X = this.x0 + (t.key % n) * side, Z = this.z0 + Math.floor(t.key / n) * side; if (X < x1 && X + side > x0 && Z < z1 && Z + side > z0) { t.may = undefined; this.wake(t.key) } } }
   /** Everything gets so much more of it, up to a share: snow that falls. */
   rise(by: number, most: number) {
     if (this.rim < most) this.rim = Math.min(most, this.rim + by); const { even } = this

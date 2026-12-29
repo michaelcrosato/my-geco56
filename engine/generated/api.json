@@ -46095,7 +46095,7 @@
     "between": {
      "type": "[number, number]",
      "optional": true,
-     "doc": "Only between these heights, [from, to], as on one storey of a house. Default: everywhere above and below a place."
+     "doc": "Only between these heights, [from, to], as on one storey of a house. Default: everywhere above and below a place, but for cellars deep under a house (level under): what is spread in one first lies in there alone, and everything else keeps out of them."
     },
     "tint": {
      "type": "Tint",

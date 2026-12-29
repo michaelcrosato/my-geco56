@@ -32,11 +32,12 @@ const RATE: Record<string, number> = { low: 4, medium: 12, high: 24, ultra: 30 }
 
 export class Front {
   private due = 0; private sound?: Sound; private knock = 0; private readonly near: Tile[] = []; private readonly heard = new Vector3(); /** What flies at its edge: a look of one's own that covers things throws dust. */ private readonly kind: string
-  constructor(readonly g: Game, private readonly look: Look) { this.kind = look.kind === 'plain' && look.cover[1] ? 'powder' : look.kind }
+  /** floor: how high it lies at a place, without asking anything solid, for this is only a picture. */
+  constructor(readonly g: Game, private readonly look: Look, private readonly floor: (x: number, z: number) => number) { this.kind = look.kind === 'plain' && look.cover[1] ? 'powder' : look.kind }
   /** Has the shaders of its effects ready before an edge runs. */
   ready() { const s = this.g.fx?.system; if (s) for (const k in EDGES) if (!s.recipes.has(k)) s.define(k, EDGES[k], true); for (const k of [`_edge_${this.kind}`, '_edge_gone']) if (k in EDGES) this.g.fx?.(k, [0, -9e3, 0], { sfx: false, light: false }) }
   frame(c: Cells, dt: number) {
-    const { g, near, look } = this, { eyes, quality } = g.render, half = c.side / 2; near.length = 0; for (const t of c.edges) { if (c.now - t.hot > 24) { c.edges.delete(t); continue } _p.set(c.x0 + (t.key % c.n) * c.side + half, 0, c.z0 + Math.floor(t.key / c.n) * c.side + half); _p.y = this.ground(_p.x, _p.z); if (eyes.looks(_p) < FAR + half * 1.5) near.push(t) }
+    const { g, near, look } = this, { eyes, quality } = g.render, half = c.side / 2; near.length = 0; for (const t of c.edges) { if (c.now - t.hot > 24) { c.edges.delete(t); continue } _p.set(c.x0 + (t.key % c.n) * c.side + half, 0, c.z0 + Math.floor(t.key / c.n) * c.side + half); _p.y = this.floor(_p.x, _p.z); if (eyes.looks(_p) < FAR + half * 1.5) near.push(t) }
     if (!near.length) { this.quiet(); return } this.due += dt * (RATE[quality.name] ?? 20) * Math.min(1, near.length / 3); let best = Infinity
     for (let i = Math.floor(this.due); i > 0; i--) {
       const at = this.place(c, near[Math.floor(fxRng.next() * near.length)]); if (!at) continue; const far = eyes.looks(_p); if (far < best) { best = far; this.heard.copy(_p) }
@@ -44,9 +45,7 @@ export class Front {
     } this.due %= 1; if (best < Infinity) this.hear(dt)
   }
   /** A place over which the edge went a moment ago, into _p: above 0 it came, below 0 it went, 0 if none was found. */
-  private place(c: Cells, t: Tile): number { for (let i = 0; i < 24; i++) { const k = Math.floor(fxRng.next() * SIDE * SIDE), w = t.when[k]; if (!w || c.now - Math.abs(w) > 14) continue; _p.x = c.x0 + ((t.key % c.n) * SIDE + (k & 31) + fxRng.next()) * c.cell; _p.z = c.z0 + (Math.floor(t.key / c.n) * SIDE + (k >> 5) + fxRng.next()) * c.cell; _p.y = this.ground(_p.x, _p.z) + 0.04; return w } return 0 }
-  /** The ground, without asking anything solid: this is only a picture. */
-  private ground(x: number, z: number) { const { g } = this, y = g.terrainHeight?.(x, z); if (y !== undefined) return Math.max(y, g._iced?.(x, z) ?? -Infinity); return ((g as any)._levels?.() as { origin: Vector3 }[] | undefined)?.[0]?.origin.y ?? 0 }
+  private place(c: Cells, t: Tile): number { for (let i = 0; i < 24; i++) { const k = Math.floor(fxRng.next() * SIDE * SIDE), w = t.when[k]; if (!w || c.now - Math.abs(w) > 14) continue; _p.x = c.x0 + ((t.key % c.n) * SIDE + (k & 31) + fxRng.next()) * c.cell; _p.z = c.z0 + (Math.floor(t.key / c.n) * SIDE + (k >> 5) + fxRng.next()) * c.cell; _p.y = this.floor(_p.x, _p.z) + 0.04; return w } return 0 }
   private hear(dt: number) {
     const h = HEARD[this.look.kind], { g } = this; if (!h) return; if (h.every) { if ((this.knock -= dt) > 0) return; this.knock = h.every * (0.5 + fxRng.next()); g.sfx?.(h.name, { at: this.heard.clone(), volume: h.volume, pitch: h.pitch * (0.85 + fxRng.next() * 0.3), range: 24, bus: 'ambience' } as object); return }
     if (this.sound?.playing) this.sound.set({ at: this.heard }); else this.sound = g.sfx?.(h.name, { at: this.heard.clone(), loop: true, volume: h.volume, pitch: h.pitch, range: 26, fade: 0.6, bus: 'ambience' } as object)

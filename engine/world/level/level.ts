@@ -16,7 +16,7 @@ import type { Eye } from '../../render/eyes'
 import { boxGeometry } from '../props'
 import type { MaterialLike } from '../../render/materials'
 import { finishSculpt, Maker } from '../../render/sculpt'
-import { SOLID } from './lattice'
+import { SOLID, VOID } from './lattice'
 import { DIRS, isOpen, mouthsOf, readMap, rowsOf, type LevelCell, type LevelRoom, type MapText, type Read } from './map'
 import { Shell, type Paint, type Skin } from './shell'
 import { Stills, type Still } from './mesh'
@@ -304,6 +304,8 @@ export class Level {
   /** @internal Is there dust in the air of a room, so that light can be seen in it? */ dusty(r?: LevelRoom) { return !this.young(r) && ((r ? this.wearOf(r) : this.wear) > 0.25 || this.style.mood.haze > 0.004) }
   /** Metres from floor to ceiling in a room. */
   tallOf(room: LevelRoom) { return this.shell.tall(room.id) }
+  /** @internal Does a wall stand there, or rock? Doorways are open, and out of doors there is none. */
+  walled(p: Place): boolean { const v = toVec(p, _p), c = this.under(v); return !!c && c.kind !== 'void' && this.shell.lattices[c.floor].kind[this.part(v, c)] !== VOID && !this.inside(p) }
   /** @internal Height of the ceiling over a place, or Infinity under the sky. */
   ceiling(p: Vector3) { const c = this.under(p), r = c && this.roomOn(p, c); return r ? this.over(r, p) : Infinity }
   /** The closest place to stand, on the inside of the walls: for landing after a leap or a throw. */
