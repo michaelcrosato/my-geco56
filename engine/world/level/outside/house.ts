@@ -1,5 +1,5 @@
 // A level seen from the land it stands on: walls, roofs, windows and doors as a house of its kind has them. It is made once, from the plan of the level and from what stands in it.
-import { BufferGeometry, Color, Mesh, MeshBasicMaterial, MeshStandardMaterial, Vector3, type CanvasTexture } from 'three'
+import { Box3, BufferGeometry, CircleGeometry, Color, Mesh, MeshBasicMaterial, MeshStandardMaterial, Vector3, type CanvasTexture } from 'three'
 import type { Game } from '../../../game'
 import { Entity } from '../../../core/entity'
 import { clamp, Rng } from '../../../core/math'
@@ -7,6 +7,7 @@ import type { Lamp } from '../../../render/renderer'
 import { CASTS } from '../../../render/sun'
 import { Body } from '../../../physics/physics'
 import { Glow } from '../glow'
+import { LevelLamp } from '../light'
 import { cutHoles, SOLID, type Hole, type Run } from '../lattice'
 import type { Door } from '../doors'
 import type { Level } from '../level'
@@ -14,19 +15,19 @@ import { DIRS, type LevelRoom } from '../map'
 import { Stills } from '../mesh'
 import { wallFace } from '../shell'
 import type { LevelThing } from '../things'
-import { CHIMNEY, chimneys, lantern, machines, named, stairhead, towers } from './extras'
+import { CHIMNEY, chimneys, type Corner, lantern, machines, named, stairhead, towers } from './extras'
 import { doorway, place, trimmed, windowed, type Front, type Pane } from './fronts'
 import type { Look } from './looks'
 import { dressed } from './orders'
 import { farMaterial, Panes } from './panes'
-import { aged, flatRoof, heightOver, pitched, raise, rowsOf, seamed, steepness, type Built, type RoofLook } from './roof'
-import { dot, facesOf, type Face, type V3 } from './solid'
+import { aged, edgeOf, flatRoof, heightOver, pitched, raise, rowsOf, seamed, steepness, type Built, type RoofLook } from './roof'
+import { dot, facesOf, lines, side, type Face, type Solid, type V3 } from './solid'
 import { Stuff } from './stuff'
 import { Hill } from './hill'
 import { grounds } from './yard'
 import { boxesOf, HOUSE, less, NONE, outline, pieces, planOf, WALL, wingsOf, YARD, type Box, type Plan, type Wing } from './wings'
 
-const SHADE = new MeshBasicMaterial(); SHADE.name = 'shadow'
+const DAY = new Color('#c4d8ff').multiplyScalar(1.3), SHADE = new MeshBasicMaterial(); SHADE.name = 'shadow'
 /** So deep walls go into the ground, so thick is the floor of an upper storey, and so high is the wall round a yard. */
 const FOOT = 0.5, SLAB = 0.35, FENCE = 3.2
 /** From so many metres on one shape of plain colours stands there; so near one looks into the rooms; and so many windows throw their light on the ground. */
@@ -34,25 +35,28 @@ const FAR: Record<string, [far: number, room: number, windows: number]> = { low:
 /** An opening through which an eye outside looks into a room. */
 interface Way { x: number; z: number; nx: number; nz: number; w: number; room: number; door: boolean }
 
+/** Where words can be read: metres before the wall of the main door, the height of their middle, and how wide and high a board fits there. top: it goes with the roof. */
+export interface Board { d: number; y: number; wide: number; high: number; top?: boolean }
 /** What one house looks like, and which rooms belong to it: all, unless there are several. */
 export interface Home { look: Look; seed: number | string; rooms?: Set<number> }
 export class Outside {
   readonly g: Game; readonly stills: Stills; readonly stuff: Stuff; rng: Rng; readonly wear: number; look: Look
   /** What stands there, storey by storey, its walls and its roofs. While several houses are built, those of the one that is just begun. */ plans: Plan[] = []; fronts: Front[] = []; roofs: Built[] = []; decks: { b: Box; y: number }[] = []
-  /** Glass, lamps at doors, chimneys with a fire below them. */ readonly panes: Pane[] = []; readonly lamps: { at: V3; n: V3; hang: boolean; main: boolean; /** It stands on the roof, and goes with it. */ top?: boolean }[] = []; readonly smokes: { at: V3; thing?: LevelThing; fx?: any }[] = []
+  /** Glass, lamps at doors, chimneys with a fire below them. */ readonly panes: Pane[] = []; readonly lamps: { at: V3; n: V3; /** Metres before the wall. */ off: number; hang: boolean; main: boolean; /** It stands on the roof, and goes with it. */ top?: boolean }[] = []; readonly smokes: { at: V3; thing?: LevelThing; fx?: any }[] = []
   /** The glass of lamps. */ readonly glow = new MeshStandardMaterial({ color: '#ffe2b0', emissive: '#ffb765', emissiveIntensity: 0, roughness: 0.3 })
   /** Torches. */ readonly fire: { at: V3; size: number }[] = []; private readonly flames: Glow; private words: CanvasTexture[] = []; /** The rooms of the house that is built, where there are several. */ private rooms?: Set<number>
-  /** The way in: its wall, how far along that it is, and how high it reaches. */ main?: { r: Front; s: number; y: number; w: number }
-  /** Doors on to its roof, and the room whose stairs lead there. */ readonly gates: { door: Door; room: number }[] = []; private bodies: Entity[] = []; private boxes: { x: number; y: number; z: number; w: number; h: number; d: number; round?: boolean }[] = []; private porches: { w: Wing; L: RoofLook }[] = []
-  private glass?: Panes; private distant?: Mesh; private shade?: Mesh; /** Its roof is away. */ private bared = false; private readonly shine = { value: 0 }; private lights: { l: Lamp; power: number }[] = []; private beams: { l: Lamp; pane: number }[] = []; private turn = 0; private lit: Color[] = []; /** @internal How far its rooms are drawn by the level's own light. */ mine = 0
+  /** The way in: its wall, how far along that it is, and how high it reaches. */ main?: { r: Front; s: number; y: number; w: number }; /** The best place for a sign, if something stands before the wall there. */ board?: Board
+  /** Doors on to its roof, and the room whose stairs lead there. */ readonly gates: { door: Door; room: number }[] = []; private bodies: Entity[] = []; private boxes: { x: number; y: number; z: number; w: number; h: number; d: number; round?: boolean }[] = []; private porches: { w: Wing; at: Front; L: RoofLook }[] = []
+  private glass?: Panes; private distant?: Mesh; private shade?: Mesh; /** Its roof is away. */ private bared = false; private readonly shine = { value: 0 }; private lights: { l: Lamp; own: LevelLamp }[] = []; private beams: { l: Lamp; pane: number }[] = []; private turn = 0; private lit: Color[] = []; /** @internal How far its rooms are drawn by the level's own light. */ mine = 0
   get roof() { return this.look.roof } get gable() { return this.look.gable }
+  /** Over the doors of such houses is a plate, not a little roof of tiles. */ get plated() { const { kind, roof } = this.look; return roof.form === 'flat' || roof.form === 'vault' || kind === 'base' || kind === 'ship' }
   constructor(readonly l: Level, houses: Home[]) {
     const { g, stills: { surfaces: S } } = l; this.g = g; this.wear = l.wear; this.stills = new Stills(g, S, 'outside'); this.stuff = new Stuff(this.stills); this.glow.name = 'lamp glass'; this.flames = new Glow(g); this.look = houses[0].look; this.rng = new Rng(0)
     if (g.fx && !g.fx.system.recipes.has('_chimney')) g.fx.system.define('_chimney', CHIMNEY as any, true)
     const all = { fronts: [] as Front[], roofs: [] as Built[], decks: [] as { b: Box; y: number }[] }, mains: Outside['main'][] = []
     for (const { look, seed, rooms } of houses) {
-      this.look = look; this.rng = new Rng(`${seed}/outside`); this.rooms = rooms; this.plans = []; this.fronts = []; this.roofs = []; this.decks = []; this.porches = []; this.lamps.length = 0; this.main = undefined
-      this.heights(); this.walls(); if (look.kind === 'mound' || look.kind === 'bunker') this.hill = new Hill(this); if (look.kind !== 'mound') this.cover(); dressed(this); this.shed(); if (look.sign) this.words.push(named(this, look.sign)!); if (!rooms) grounds(this)
+      this.look = look; this.rng = new Rng(`${seed}/outside`); this.rooms = rooms; this.plans = []; this.fronts = []; this.roofs = []; this.decks = []; this.porches = []; this.lamps.length = 0; this.main = this.board = undefined
+      this.heights(); this.walls(); this.portholes(); if (look.kind === 'mound' || look.kind === 'bunker') this.hill = new Hill(this); if (look.kind !== 'mound') this.cover(); dressed(this); this.shed(); if (look.sign) this.words.push(named(this, look.sign)!); if (!rooms) grounds(this)
       all.fronts.push(...this.fronts); all.roofs.push(...this.roofs); all.decks.push(...this.decks); mains.push(this.main)
     }
     Object.assign(this, all); this.main = mains[0]; this.solid(); const { look } = this; this.panes.sort((a, b) => +(a.room < 0) - +(b.room < 0))
@@ -112,7 +116,7 @@ export class Outside {
     }
     // The way in: a door of the lowest storey that one sees from the front, into the room that leads on to most others.
     const rank = ({ r, h }: { r: Front; h: Hole }) => (r.nz > 0 ? 3 : 0) + Math.min(4, l.rooms[this.behind(r, (h.s0 + h.s1) / 2)]?.next.length ?? 0) - (h.cell.kind === 'arch' ? 1 : 0), main = ways.filter(({ r }) => !r.f).sort((a, b) => rank(b) - rank(a))[0]; this.main = main && { r: main.r, s: (main.h.s0 + main.h.s1) / 2, y: main.h.y1, w: main.h.s1 - main.h.s0 }
-    for (const w of ways) { const roof = doorway(this, w.r, w.h, w === main), R = this.roof; if (roof && R.form !== 'flat') this.porches.push({ w: roof, L: { ...R, form: 'gables', pitch: clamp(R.pitch, 0.45, 0.85), low: 0.3, high: 1.5, thick: Math.min(0.13, R.thick), eave: 0.2, verge: 0.2, rafters: undefined, gutter: undefined, ridge: R.ridge === 'roll' ? 'none' : R.ridge } }); else if (roof) this.canopy(roof) }
+    for (const w of ways) { const roof = doorway(this, w.r, w.h, w === main), R = this.roof; if (roof && !this.plated) this.porches.push({ w: roof, at: w.r, L: { ...R, form: 'gables', pitch: clamp(R.pitch, 0.45, 0.85), low: 0.3, high: 1.5, thick: Math.min(0.13, R.thick), eave: 0.2, verge: 0.2, rafters: undefined, gutter: undefined, ridge: R.ridge === 'roll' ? 'none' : R.ridge } }); else if (roof) this.canopy(roof, w.r.y1) }
   }
   /** The base of a wall stands out a little and sheds the rain. */
   private foot(r: Front, s: Look['base'] & {}) {
@@ -122,12 +126,16 @@ export class Outside {
   /** Where a long wall has no window: one that is shut, walled up, or only a slit, as every old house has some. */
   private blanks(r: Front): Hole[] {
     const { look: K, l: { skin: { window: W } }, rng } = this, out: Hole[] = [], slit = K.blank === 'slit', panel = K.blank === 'panel'; if (K.blank === 'none') return out; const w = slit ? 0.17 : Math.min(W.w, panel ? 2.4 : 1.5), y0 = slit ? r.y + 1.3 : r.y + (W.sill ?? 0.9), y1 = slit ? r.y + 2.45 : r.y + W.h; let a = 0; if (y1 > r.y1 - 0.15) return out
-    for (const h of [...r.holes, undefined]) { const b = h ? h.s0 : r.len, free = b - a, n = Math.floor((free - 1.3) / (w + (slit ? 3.2 : panel ? 1.2 : 2.3))); for (let i = 0; i < n; i++) { const s = a + free * (i + 0.5) / n; if (!slit && !panel && n > 1 && rng.chance(0.4)) continue; out.push({ s0: s - w / 2, s1: s + w / 2, y0, y1, top: 'flat', cell: undefined as any }) } a = h ? h.s1 : a } r.holes.push(...out); r.holes.sort((p, q) => p.s0 - q.s0); return out
+    const eyes = this.l.rounds.map(({ at }) => (Math.abs((at.x - r.x) * r.nx + (at.z - r.z) * r.nz) < this.l.skin.thick + 0.2 ? (at.x - r.x) * r.dx + (at.z - r.z) * r.dz : -9)); for (const h of [...r.holes, undefined]) { const b = h ? h.s0 : r.len, free = b - a, n = Math.floor((free - 1.3) / (w + (slit ? 3.2 : panel ? 1.2 : 2.3))); for (let i = 0; i < n; i++) { const s = a + free * (i + 0.5) / n; if (!slit && !panel && n > 1 && rng.chance(0.4) || eyes.some((e) => Math.abs(e - s) < w / 2 + 0.9)) continue; out.push({ s0: s - w / 2, s1: s + w / 2, y0, y1, top: 'flat', cell: undefined as any }) } a = h ? h.s1 : a } r.holes.push(...out); r.holes.sort((p, q) => p.s0 - q.s0); return out
   }
-  /** A flat roof over a door, held by two rods. */
-  private canopy(w: Wing) {
-    const { stuff, look: K } = this, y = w.y, [ox, oz] = DIRS[(w.by.indexOf('wall') + 2) % 4], T = { top: true }, x = (w.x0 + w.x1) / 2, z = (w.z0 + w.z1) / 2, wide = w.x1 - w.x0, deep = w.z1 - w.z0, d = (ox ? wide : deep) / 2; stuff.box(K.trim, wide, 0.14, deep, x, y + 0.07, z, T)
-    for (const e of [-0.42, 0.42]) { const a = x + (oz ? e * wide : 0), c = z + (ox ? e * deep : 0); stuff.tube(this.roof.valley, [a - ox * d, y + 0.8, c - oz * d], [a + ox * d * 0.7, y + 0.12, c + oz * d * 0.7], 0.014, { ...T, sides: 5 }) } this.boxes.push({ x, y: y + 0.07, z, w: wide, h: 0.14, d: deep })
+  /** A flat roof over a door, held by two rods, or by struts where the wall ends right over it. high: top of the wall. */
+  private canopy(w: Wing, high: number) {
+    const { stuff, look: K } = this, y = w.y, [ox, oz] = DIRS[(w.by.indexOf('wall') + 2) % 4], T = { top: true }, x = (w.x0 + w.x1) / 2, z = (w.z0 + w.z1) / 2, wide = w.x1 - w.x0, deep = w.z1 - w.z0, d = (ox ? wide : deep) / 2, up = Math.min(0.8, high - y - 0.12); stuff.box(K.trim, wide, 0.14, deep, x, y + 0.07, z, T)
+    for (const e of [-0.42, 0.42]) { const a = x + (oz ? e * wide : 0), c = z + (ox ? e * deep : 0); stuff.tube(this.roof.valley, [a - ox * d, y + (up > 0.35 ? up : -0.55), c - oz * d], [a + ox * d * 0.7, y + (up > 0.35 ? 0.12 : 0.02), c + oz * d * 0.7], up > 0.35 ? 0.014 : 0.024, { ...T, sides: 6 }) } this.boxes.push({ x, y: y + 0.07, z, w: wide, h: 0.14, d: deep })
+  }
+  /** Can somebody who comes up to a wall see a place before it, or is a roof in the way? */
+  clear(r: Front, s: number, y: number, d: number) {
+    const eye = place(r, s, r.y + 1.65, 9), p = place(r, s, y, d), all = this.roofs.map(({ w, skin, L, pitch }): Solid => [...skin, side('in', [0, -1, 0], [0, w.y - L.eave * pitch - 0.02, 0])]), l = lines(eye, p, all), far = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); return l.length === 1 && far(l[0][0], eye) + far(l[0][1], p) < 0.05
   }
 
   // ---- roofs ----
@@ -144,16 +152,21 @@ export class Outside {
       }
     })
     const high = (w: Wing) => Math.min(R.high, w.y < top - 1.5 && w.by.includes('wall') ? 1.25 : Math.max(2.4, (w.y - l.origin.y) * R.hat)), steep = steepness(wings, R, high); this.roofs = wings.map((w) => raise(w, R, high(w), high(w) < 1.3 ? undefined : steep))
-    if (!flat) this.lively(top); this.roofs.push(...this.porches.map(({ w, L }) => raise(w, L)))
+    if (!flat) this.lively(top); for (const { w, at, L } of this.porches) { this.behindIt(w, at, L); this.roofs.push(raise(w, L)) }
     const { seams, lying } = pitched(this, this.roofs); seamed(this, seams); if (!K.snow) aged(this, lying)
     // Where snow lies on the land it lies on the roofs, a hand deep and not quite to their edges.
     if (K.snow) { const white = K.snow; pitched(this, this.roofs.map(({ w, L, most, pitch, foot, front }) => ({ ...raise(w, { ...L, thick: L.thick + (w.rank === 9 ? 0.09 : 0.14), eave: L.eave - 0.05, verge: L.verge - 0.05, cover: white, edge: white, deck: white }, most, pitch), foot, front })), true) }
     chimneys(this); if (K.towers) towers(this, this.corners())
   }
+  /** The roof of a porch that rises over the eaves runs on into the roof behind it, unless a gable stands there. */
+  private behindIt(w: Wing, r: Front, L: RoofLook) {
+    const e = w.by.indexOf('wall'), k = e % 2 ? 'z' : 'x', high = w.y + L.pitch * (w[`${k}1`] - w[`${k}0`]) / 2 + 0.3, P = this.plans[r.f], [x, , z] = place(r, r.len / 2, 0, -0.1), i = this.square(P, x, z); if (high < r.y1 || i >= 0 && P.over[i] || heightOver(this.roofs, x, z) < r.y1 /* a terrace */ || this.roofs.some((b) => b.w.rank === 2 && b.foot === undefined && Math.abs(edgeOf(b.w, (e + 2) % 4) + edgeOf(w, e)) < 0.01 && b.w[`${k}0`] < w[`${k}1`] && b.w[`${k}1`] > w[`${k}0`])) return
+    const far = Math.min(3, (high - r.y1) / this.roof.low); if (e === 0) w.z0 -= far; else if (e === 1) w.x1 += far; else if (e === 2) w.z1 += far; else w.x0 -= far
+  }
   /** Where walls meet at the outer corners of the lowest storey, away from doors, and how high they go there. */
-  private corners() {
+  private corners(): Corner[] {
     const doors = this.fronts.filter((r) => !r.f).flatMap((r) => r.holes.filter((h) => h.cell && h.cell.kind !== 'window').map((h) => place(r, (h.s0 + h.s1) / 2, 0, 0)))
-    return this.fronts.filter((r) => !r.f && !r.step && r.right === 'out' && r.len > 3).map((r) => { const [x, , z] = place(r, r.len, 0, 0), [a, , b] = place(r, r.len - 0.1, 0, -0.1); return { x, z, y0: r.y0, y1: Math.max(r.y1, ...this.plans.map((P) => P.top[this.square(P, a, b)]).filter((t) => t === t)) } }).filter((c) => !doors.some(([x, , z]) => Math.hypot(x - c.x, z - c.z) < 3))
+    return this.fronts.filter((r) => !r.f && !r.step && r.right === 'out' && r.len > 3).map((r) => { const [x, , z] = place(r, r.len, 0, 0), [a, , b] = place(r, r.len - 0.1, 0, -0.1); return { x, z, into: Math.atan2(-r.nx - r.dx, -r.nz - r.dz), y0: r.y0, y1: Math.max(r.y1, ...this.plans.map((P) => P.top[this.square(P, a, b)]).filter((t) => t === t)) } }).filter((c) => !doors.some(([x, , z]) => Math.hypot(x - c.x, z - c.z) < 3))
   }
   /** A long plain roof gets a gable over the way in, or dormers. */
   private lively(top: number) {
@@ -174,10 +187,16 @@ export class Outside {
   }
   /** Height of what covers a place, or -Infinity beside the house. */
   high(x: number, z: number) { let h = Math.max(this.hill?.high(x, z) ?? -Infinity, heightOver(this.roofs, x, z)); for (const { b, y } of this.decks) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) h = Math.max(h, y); return h }
-  /** A window in a gable or a dormer. */
-  eye(at: V3, n: V3, w: number, h: number, round: boolean) {
+  /** Round windows that a room has beside those of the map. Outside they are like the ones in gables; inside their glass is as bright as the sky. */
+  private portholes() {
+    const { l } = this; if (!l.rounds.length) return; const glass = new CircleGeometry(0.71, 28); this.sky = new MeshStandardMaterial({ color: '#0a0c10', roughness: 0.3, emissive: '#000000' }); this.sky.name = 'sky in a round window'
+    for (const { at, nx, nz, room } of l.rounds) { l.stills.geometry(this.sky, glass, l.stills.matrix(at.x + nx * 0.02, at.y, at.z + nz * 0.02, Math.atan2(nx, nz)), { room, far: 60 }, 'sky in a round window'); this.eye([at.x - nx * l.skin.thick, at.y, at.z - nz * l.skin.thick], [-nx, 0, -nz], 0.62, 0.62, true, room) }
+  }
+  private sky?: MeshStandardMaterial
+  /** A window in a gable or a dormer, or in the wall of a room. */
+  eye(at: V3, n: V3, w: number, h: number, round: boolean, room = -1) {
     const { look: K, stuff } = this, t: V3 = [n[2], 0, -n[0]], T = { top: true }, P = (a: number, v: number, d: number): V3 => [at[0] + t[0] * a + n[0] * d, at[1] + v, at[2] + t[2] * a + n[2] * d], s = K.casing === 'stone' ? K.stone : K.casing === 'timber' ? K.beam! : K.trim, yaw = Math.atan2(n[0], n[2]), bar = (s: Look['trim'], w: number, h: number, d: number, p: V3) => stuff.box(s, w, h, d, ...p, { ...T, yaw })
-    this.panes.push({ at: P(0, 0, 0.012), n, w, h, up: 1.3, room: -1, round, dark: this.rng.chance(this.wear > 0.5 ? 0.85 : 0.45), below: this.l.under([at[0] - n[0] * 1.4, this.l.origin.y, at[2] - n[2] * 1.4], this.plans.length - 1)?.room?.id }); bar(K.frame, w * 2, 0.035, 0.03, P(0, round ? 0 : h * 0.15, 0.028)); bar(K.frame, 0.035, h * 2, 0.03, P(0, 0, 0.03))
+    this.panes.push({ at: P(0, 0, 0.012), n, w, h, up: 1.3, room, round, dark: this.rng.chance(this.wear > 0.5 ? 0.85 : 0.45), below: this.l.under([at[0] - n[0] * 1.4, this.l.origin.y, at[2] - n[2] * 1.4], this.plans.length - 1)?.room?.id }); bar(K.frame, w * 2, 0.035, 0.03, P(0, round ? 0 : h * 0.15, 0.028)); bar(K.frame, 0.035, h * 2, 0.03, P(0, 0, 0.03))
     if (round) { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832, b = (i + 1) / 12 * 6.2832, r = w + 0.05; stuff.beam(s, P(Math.sin(a) * r, Math.cos(a) * r, 0.025), P(Math.sin(b) * r, Math.cos(b) * r, 0.025), 0.12, 0.09, n, T) } return }
     for (const e of [-1, 1]) bar(s, 0.085, h * 2 + 0.08, 0.06, P(e * (w + 0.03), 0, 0.03)); bar(s, w * 2 + 0.24, 0.1, 0.07, P(0, h + 0.04, 0.035)); bar(s, w * 2 + 0.26, 0.06, 0.12, P(0, -h - 0.03, 0.055))
   }
@@ -193,18 +212,27 @@ export class Outside {
   block(r: Run, s0: number, s1: number, y0: number, y1: number, d0: number, d1: number) { const a = place(r, s0, y0, d0), b = place(r, s1, y1, d1); this.solidBox(Math.min(a[0], b[0]), Math.max(a[0], b[0]), y0, y1, Math.min(a[2], b[2]), Math.max(a[2], b[2])) }
   solidBox(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) { this.boxes.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, w: x1 - x0, h: y1 - y0, d: z1 - z0 }) }
   drum(x: number, z: number, r: number, y0: number, y1: number) { this.boxes.push({ x, y: (y0 + y1) / 2, z, w: r * 2, h: y1 - y0, d: r * 2, round: true }) }
+  /** A quarter of a drum: a is the way its middle looks. */
+  wedge(x: number, z: number, r: number, a: number, y0: number, y1: number) { const p: number[] = []; for (const y of [y0, y1]) { p.push(x, y, z); for (let i = 0; i <= 4; i++) { const b = a + (i / 4 - 0.5) * Math.PI / 2; p.push(x + Math.sin(b) * r, y, z + Math.cos(b) * r) } } this.hulls.push(new Float32Array(p)) }
+  private hulls: Float32Array[] = []
   /** One can stand on the roof, and nothing flies through it. */
   private solid() {
     const { g } = this, R = g.physics.R, make = (name: string, list: any[], surface: string) => { list = list.filter((d) => !!d); if (!list.length) return; const e = new Entity(g, { pos: [0, 0, 0], tag: 'level', name, data: { surface } }); e.body = new Body(g.physics, e, { body: 'static', friction: 0.9 }, list); this.bodies.push(e); return e }
     this.lid = make('roof', [...this.roofs.map((b) => { const p: number[] = []; for (const f of facesOf([...b.skin, { n: [0, -1, 0] as V3, d: -((b.foot ?? b.w.y) - 0.3), tag: 'in' }])) for (const q of f.p) p.push(...q); return p.length > 11 ? R.ColliderDesc.convexHull(new Float32Array(p)) : null }), ...this.decks.map(({ b, y }) => R.ColliderDesc.cuboid((b.x1 - b.x0) / 2, 0.1, (b.z1 - b.z0) / 2).setTranslation((b.x0 + b.x1) / 2, y - 0.08, (b.z0 + b.z1) / 2))], this.roof.thick > 0.28 ? 'grass' : 'stone')
     if (this.hill) { const [over, round] = [this.hill.over, this.hill.round].map((m) => m && make('hill', [R.ColliderDesc.trimesh(m.geometry.attributes.position.array as Float32Array, new Uint32Array(m.geometry.index!.array))], 'grass')); this.lid ??= over ?? round }
-    make('outside', this.boxes.map((b) => (b.round ? R.ColliderDesc.cylinder(b.h / 2, b.w / 2) : R.ColliderDesc.cuboid(b.w / 2, b.h / 2, b.d / 2)).setTranslation(b.x, b.y, b.z)), 'stone')
+    make('outside', [...this.boxes.map((b) => (b.round ? R.ColliderDesc.cylinder(b.h / 2, b.w / 2) : R.ColliderDesc.cuboid(b.w / 2, b.h / 2, b.d / 2)).setTranslation(b.x, b.y, b.z)), ...this.hulls.map((p) => R.ColliderDesc.convexHull(p))], 'stone')
   }
   /** What stands on it goes with it when a camera looks in from above. */ lid?: Entity
   /** The earth over it, or round it. */ hill?: Hill
 
   // ---- light ----
-  private shed() { const { g, look: K } = this; for (const q of this.lamps) { const at = lantern(this, q.at, q.n, q.hang, q.top), l = g.light({ pos: [at[0], at[1], at[2]], color: K.lamp === 'bulkhead' ? '#ffdcae' : '#ffb765', power: 0, range: q.main ? 10 : 7, flicker: K.lamp === 'torch' ? 0.3 : 0, glow: true }); l._looks = true; this.lights.push({ l, power: q.main ? 1.15 : 0.7 }) } }
+  private shed() {
+    const { g, look: K } = this; for (const q of this.lamps) {
+      const at = lantern(this, q.at, q.n, q.hang, q.top), l = g.light({ pos: [at[0], at[1], at[2]], color: K.lamp === 'bulkhead' ? '#ffdcae' : '#ffb765', power: 0, range: q.main ? 10 : 7, flicker: K.lamp === 'torch' ? 0.3 : 0, glow: true }); l._looks = true; const own = new LevelLamp(l.pos, l.color, q.main ? 1.15 : 0.7, l.range, 0.1, 0, false, 0, true); this.l.lamps.push(own); this.lights.push({ l, own })
+      // It lights the wall and the leaf of the door, and nothing in the rooms behind them, nor in those below a terrace.
+      const far = 60, below = this.decks.find(({ b, y }) => y < q.at[1] && y > q.at[1] - 4 && q.at[0] + q.n[0] > b.x0 && q.at[0] + q.n[0] < b.x1 && q.at[2] + q.n[2] > b.z0 && q.at[2] + q.n[2] < b.z1), room = l.room = new Box3(new Vector3(...q.at).addScalar(-far), new Vector3(...q.at).addScalar(far)), back = q.off + this.l.skin.thick / 2 - 0.02; if (below) room.min.y = below.y - 0.25; if (q.n[0] > 0) room.min.x += far - back; else if (q.n[0] < 0) room.max.x -= far - back; if (q.n[2] > 0) room.min.z += far - back; else if (q.n[2] < 0) room.max.z -= far - back
+    }
+  }
   /** What the lamps of a room make of its windows. */
   private lightOf(p: Pane): Color {
     const c = new Color(0, 0, 0), { l } = this, burns = (room: number) => l.lamps.some((q) => q.room === room && q.on && !q.backup && !q.always && q.power > 0); if (p.room < 0) return p.dark || p.below !== undefined && !burns(p.below) ? c : c.setRGB(0.4, 0.24, 0.11); const r = l.rooms[p.room]; let sum = 0; for (const q of l.lamps) if (q.room === p.room && q.on && !q.backup && !q.always && q.power > 0) { const k = q.power * (q.down ? 0.7 : 1); sum += k; c.r += q.color.r * k; c.g += q.color.g * k; c.b += q.color.b * k } if (!sum) return c.setRGB(0, 0, 0)
@@ -217,7 +245,7 @@ export class Outside {
     const { g, l } = this, q = g.render.quality, [far, room, most] = FAR[q.name] ?? FAR.high, zoom = 60 / Math.max(10, g.render.rigs[0].three.fov) * q.view, d = Math.min(...eyes.map((e) => l.distanceTo(e))), off = d > far * zoom, dark = g.sky?.now?.dark ?? 0, on = Math.min(1, Math.max(0, l.power)); this.turn++
     if (this.glass) this.glass.mesh.visible = !off; if (this.distant) this.distant.visible = off; this.off = off; this.bare(above); const lit = clamp(dark * 1.7); this.shine.value = on * (0.06 + 1.5 * lit) /* at dusk they are the first to be seen */; this.glow.emissiveIntensity = 3.2 * on * clamp(dark * 1.6 - 0.12); if (!off) this.stills.frame(eyes, above, null, zoom)
     this.mine = clamp(this.mine + (mine ? dt : -dt) * 3); if (this.glass) { this.glass.house.x = this.mine; this.glass.house.y = room * zoom; this.glass.sun.x = on * (0.1 + 1.2 * lit); this.glass.sun.y = 0.62 - 0.44 * dark; if (!off) this.brighten() }
-    const night = on * clamp(dark * 1.5 - 0.1); for (const { l, power } of this.lights) l.power = d < 70 ? power * night : 0
+    const night = on * clamp(dark * 1.5 - 0.1); for (const m of this.stills.lit) m.emissiveIntensity = 0.5 * night /* a sign is lit as well */; if (this.sky) this.sky.emissive.set('#16213f').lerp(DAY, (1 - dark) ** 1.6); for (const { l, own } of this.lights) l.power = d < 70 && own.on ? Math.max(0, own.power) * night : 0
     // The light of its rooms falls out of the windows nearest to somebody.
     if (night > 0.02 && d < 34) { if (!this.beams.length) this.cast(most); for (const b of this.beams) { const c = this.lit[b.pane], k = c ? Math.max(c.r, c.g, c.b) : 0; b.l.power = k * night * 0.32; if (k > 0) b.l.color.copy(c).multiplyScalar(1 / k) } } else for (const b of this.beams) b.l.power = 0
     for (const s of this.smokes) { const { thing } = s, lamp = thing?.lamp, burns = (thing ? thing.here && (!lamp || lamp.on && lamp.power > 0) : on > 0.2) && Math.min(...eyes.map((e) => Math.hypot(e.x - s.at[0], e.z - s.at[2]))) < 130; if (burns && !s.fx) s.fx = g.fx?.('_chimney', s.at, { sfx: false, light: false, shake: false }); else if (!burns && s.fx) { s.fx.stop(); s.fx = undefined } }
@@ -233,5 +261,5 @@ export class Outside {
   ways(): Way[] { return this.seen ??= this.fronts.filter((r) => !r.step).flatMap((r) => r.holes.filter((h) => h.cell).map((h) => { const s = (h.s0 + h.s1) / 2, p = place(r, s, 0, 0); return { x: p[0], z: p[2], nx: r.nx, nz: r.nz, w: (h.s1 - h.s0) / 2, room: this.behind(r, s), door: h.cell.kind !== 'window' } })) }
   private seen?: Way[]
   /** How near a window has to be for its room to be drawn. */ get reach() { const { quality } = this.g.render; return (FAR[quality.name] ?? FAR.high)[1] * quality.view }
-  dispose() { this.stills.dispose(); this.hill?.dispose(); this.flames.dispose(); for (const w of this.words) w?.dispose(); this.glass?.dispose(); this.glow.dispose(); if (this.distant) { this.shade!.removeFromParent(); this.shade!.geometry.dispose(); this.distant.removeFromParent(); this.distant.geometry.dispose(); (this.distant.material as MeshStandardMaterial).dispose() } for (const { l } of [...this.lights, ...this.beams]) l.remove(); for (const s of this.smokes) s.fx?.stop(); for (const e of this.bodies) e.remove() }
+  dispose() { this.stills.dispose(); this.hill?.dispose(); this.flames.dispose(); for (const w of this.words) w?.dispose(); this.glass?.dispose(); this.sky?.dispose(); this.glow.dispose(); if (this.distant) { this.shade!.removeFromParent(); this.shade!.geometry.dispose(); this.distant.removeFromParent(); this.distant.geometry.dispose(); (this.distant.material as MeshStandardMaterial).dispose() } for (const { l } of [...this.lights, ...this.beams]) l.remove(); for (const s of this.smokes) s.fx?.stop(); for (const e of this.bodies) e.remove() }
 }

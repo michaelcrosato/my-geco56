@@ -82,7 +82,7 @@ export const WALLS: Record<WallName, Wall> = {
   hull: { main: (t, w) => ({ map: 'scifi_hull', tile: 6, tint: t ?? '#a7b0b8', metal: 0.2, rough: 0.55, tone: 0.2, grime: 0.2 + w * 0.6 }), tint: '#969ca2', base: CAST, foot: 0.3, corner: 'flash', casing: 'steel', rhythm: 'ribs' },
 }
 interface Cover { s(tint: Tint | undefined, wear: number): Surf; tint: Tint; pitch: number; low: number; thick: number; eave: number; verge: number; ridge: RoofLook['ridge']; cap?: Tint; gutter: boolean }
-const LEAD = steel('#5d6266')
+/** Dull: a strip that mirrors the sky is the brightest thing on a roof. */ const LEAD: Surf = { tint: '#5b5f62', rough: 0.85, tone: 0.2, grime: 0.25 }
 export const COVERS: Record<Exclude<RoofName, 'flat' | 'battlements'> | 'toy', Cover> = {
   tiles: { s: (t, w) => ({ map: 'roof_red', tile: 2.4, tint: t ?? '#d9b3a2', tone: 0.4, moss: 0.1 + w * 0.7 }), tint: '#a55d43', pitch: 0.95, low: 0.5, thick: 0.18, eave: 0.45, verge: 0.32, ridge: 'tiles', gutter: true },
   clay: { s: (t, w) => ({ map: 'roof_clay', tile: 2.6, tint: t ?? '#e2cbb8', tone: 0.3, moss: w * 0.5 }), tint: '#a4643f', pitch: 0.5, low: 0.36, thick: 0.18, eave: 0.5, verge: 0.26, ridge: 'tiles', gutter: true },
