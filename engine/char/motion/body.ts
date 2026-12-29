@@ -122,6 +122,8 @@ export class Body implements Moving {
   /** The top of his leap is a round one. */ get held() { return this.rising || this.whole }
   /** Out of the wall he kicked off last, out of the one he slid along last, and when that was. */ readonly same = new Vector3(); readonly beside = new Vector3(); besideAt = -9; /** Out of the wall that he has run along on this flight: no wall twice. */ readonly ran = new Vector3()
 
+  /** The corner that he was in last: out of the one wall, out of the other, and where he stood in it. */ readonly nook = { a: new Vector3(), b: new Vector3(), at: new Vector3(Infinity) }
+
   // ---- what he holds on to ----
   /** Out of the wall, where he comes from and where he goes over an edge, the way along a rail or of a dash. */ readonly out = new Vector3(); readonly from = new Vector3(); readonly to = new Vector3(); readonly along = new Vector3()
   /** What it belongs to, and where that was. */ host?: Entity; readonly hostAt = new Vector3(); hostYaw = 0; /** Where he is on it, with hands and feet. */ readonly grasp = new Grasp()

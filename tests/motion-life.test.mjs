@@ -26,6 +26,17 @@ test('a wall: hands first, and no face in it, walking, running and sprinting, st
   console.log(say.join('\n')); assert.deepEqual(found, [])
 })
 
+test('walls and corners: whoever runs into one leans there and is still, however sharp the corner and a little off the straight too; he does not turn from the one wall to the other on every step, and gets out along either', async () => {
+  const D = Math.PI / 180, bad = []; for (const open of [60, 90, 120, 150, 180]) {
+    const wall = (s) => { const x = Math.sin(s * open / 2 * D), z = -Math.cos(open / 2 * D); return `g.box({ pos: [${4 * x - 0.2 * s * z * -1}, 1.5, ${6 + 4 * z + 0.2 * s * x}], size: [0.4, 3, 8.2], rot: ${Math.atan2(x, z)} })` }, s = await lawn(`${wall(1)}; ${wall(-1)}`), h = s.g.state.hero, bone = h.model.getObjectByName('head'), at = h.pos.clone()
+    for (const keys of ['run', 'walk', 'sprint']) for (const aside of [0, 4, 12]) {
+      h.vel.set(0, 0, 0); h.pos.set(0, 0, 0); h.yaw = 0; h._snap(); await film(s, `${keys} ${keys === 'walk' ? 2.6 : 1.2}, turn ${aside}, ${keys} 0.8`, { take: () => false }); let turns = 0, jump = 0, yaw = h.yaw, was; await film(s, `turn ${aside}, ${keys} 1`, { take: () => { if (Math.abs(h.yaw - yaw) > 0.3) turns++; yaw = h.yaw; const p = bone.getWorldPosition(at).clone(); if (was) jump = Math.max(jump, p.distanceTo(was)); was = p; return false } })
+      if (turns > 1 || jump > 0.05) bad.push(`${open} degrees, ${keys}, ${aside} aside: turns ${turns} times, his head goes ${(100 * jump).toFixed(0)} cm in a picture`)
+    }
+    h.pos.set(0, 0, 0); h._snap(); await film(s, `run 1.6, turn ${open / 2 + 150}, run 0.8`, { take: () => false }); if (Math.hypot(h.pos.x, h.pos.z - 6) < 2.5) bad.push(`${open} degrees: does not get out, ${h.pos.x.toFixed(1)}, ${h.pos.z.toFixed(1)}`); await done(s)
+  } assert.deepEqual(bad, [])
+})
+
 test('an edge: whoever stops with his toes over it fights for his balance, wherever they are, at every rate of pictures; and nobody does on a lawn', async () => {
   for (const fps of [30, 60, 144]) {
     const s = await lawn(`g.box({ pos: [0, 0.5, 0], size: [6, 1, 6] })`, { hero: 'pos: [0, 1, 0]' }), h = s.g.state.hero, T = () => h._look.habits.all.find((x) => x.name === 'teeter'), stops = []; let lawnish = 0
