@@ -83,7 +83,7 @@ export const lawn: Station[] = [
     } }),
 
   station({ id: 'raft', at: [-6.5, -26.5], face: BACK, from: [0, 7.2], sign: 'The raft', post: [-2.6, 5.7], say: 'Jump aboard, and off again over there.', moves: ['jump'], show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, run 0.3, stop 0.6',
-    ready: (g) => Math.abs(g.time % 3.5 - 2.25) > 0.65, // it is just coming over, and one would meet its side
+    ready: (g) => Math.abs(g.state.raft % 3.5 - 2.25) > 0.65, // it is just coming over, and one would meet its side
     build(y) {
       // Quays round the water, and the raft between them.
       const [x, z, w, d] = [HARBOUR[0] + 6.5, HARBOUR[1] + 26.5, HARBOUR[2], HARBOUR[3]], quay = (at: [number, number], size: [number, number]) => y.block('stone', [at[0], -0.11, at[1]], [size[0] + 0.2, 0.22, size[1] + 0.2], { round: 0.03 }).block('rubble', [at[0], -1.6, at[1]], [size[0], 2.8, size[1]])
@@ -92,8 +92,9 @@ export const lawn: Station[] = [
         m.paint('#a8773f', 'wood'); m.row(9, 0.5, () => m.box(0.47, 0.12, 4.2, 0.02).at(0, 0.24, 0)); m.paint('#7d5630', 'wood'); for (const s of [-1.5, 1.5]) m.box(4.5, 0.16, 0.2).at(0, 0.1, s); m.paint('#3f6f9a', 'paint'); for (const a of [-1, 1]) for (const b of [-1.35, 0, 1.35]) m.cylinder(0.3, 1.2, { sides: 14 }).turn(0, 0, LEFT).at(a * 1.35, -0.12, b)
         m.paint('#8a5f38', 'wood'); for (const a of [-1, 1]) for (const b of [-1, 1]) m.cylinder(0.05, 0.98).at(a * 2.12, 0.78, b * 1.9); m.paint('#ffb400', 'cloth'); for (const a of [-2.12, 2.12]) m.tube([[a, 1.2, -1.9], [a, 1.06, 0], [a, 1.2, 1.9]], 0.032)
       }, { name: 'raft', body: 'kinematic', sculpt: { shape: 'mesh' }, data: { surface: 'wood' } })
-      // From side to side, with a rest at each: it is always somewhere under whoever jumps straight across.
-      const x0 = raft.pos.x; raft.update = () => { if (!y.g.players.some((p) => p.entity && p.entity.pos.distanceTo(raft.pos) < 60)) return /* nobody sees it, nor the waves it makes */; const t = y.g.time % 7 / 3.5, way = smooth(0.12, 0.88, t % 1); raft.pos.x = x0 + 2 * (t < 1 ? way * 2 - 1 : 1 - way * 2); raft.pos.y = -0.32 + Math.sin(y.g.time * 1.3) * 0.015 }
+      // From side to side, with a rest at each: it is always somewhere under whoever jumps straight across. It goes while somebody is near; else the water rests.
+      const x0 = raft.pos.x, { state, players } = y.g; state.raft = 0; raft.float({ draught: 0.19, bob: 0.4, sway: 0.4 })
+      raft.update = (dt) => { if (!players.some((p) => p.entity && p.entity.pos.distanceTo(raft.pos) < 18)) return; const t = (state.raft += dt) % 7 / 3.5, way = smooth(0.12, 0.88, t % 1); raft.pos.x = x0 + 2 * (t < 1 ? way * 2 - 1 : 1 - way * 2) }
     } }),
 ]
 

@@ -16,8 +16,14 @@ export type Mat = keyof typeof MAT
 
 export type V3 = readonly [number, number, number]
 export interface BlockOptions { /** Turned to the left, and tipped so that its far end (+Z) is lower. */ turn?: number; tip?: number; /** Metres its edges are rounded: 0.02 if not said. Weak phones leave out what is less than 0.05. */ round?: number; /** Only to be seen. */ air?: boolean; /** Only to stand on and run into: for what is drawn as another shape. */ bare?: boolean }
-/** Metres of a square that is drawn as a whole. */ const SQUARE = 11
+/** Metres of a square that is drawn as a whole. */ const SQUARE = 22
 const all = (v: THREE.BufferGeometry) => new Float32Array(v.attributes.position.array), _c = new THREE.Color()
+
+/** Tells a batch how much is there of each of its shapes, but only while one of them comes or goes: else it would be looked at anew for every picture. */
+export function thinning(g: Game, all: THREE.BatchedMesh, looks: readonly ({ paint: { there: number } } | undefined)[]) {
+  const own = Object.assign(all as THREE.Object3D, { paint: { there: 1 }, each: undefined as unknown }); let left = 3; all.userData.looks = looks
+  g.frame(() => { left = looks.some((l) => l && l.paint.there < 1) ? 3 : left - 1; own.each = left > 0 ? looks : undefined })
+}
 
 export class Mason {
   private heaps = new Map<string, Map<string, THREE.BufferGeometry[]>>(); private owners = new Map<string, Entity>(); private dice = new Rng('stones'); private lids: { paint: { there: number } }[] = []; private lid = -1
@@ -67,7 +73,7 @@ export class Mason {
   done() {
     for (const [base, squares] of this.heaps) {
       const mat = this.g.mat({ base }).clone(), shapes = [...squares.values()].map((l) => mergeGeometries(l)), all = new THREE.BatchedMesh(shapes.length, shapes.reduce((n, s) => n + s.attributes.position.count, 0), shapes.reduce((n, s) => n + s.index!.count, 0), mat)
-      mat.vertexColors = true; for (const s of shapes) all.addInstance(all.addGeometry(s)); const each = [...squares.keys()].map((k) => k.startsWith('lid') ? this.lids[+k.slice(4)] : undefined); if (each.some(Boolean)) Object.assign(all, { each, paint: { there: 1 } }); all.castShadow = all.receiveShadow = true; all.name = base; this.g.scene.add(all)
+      mat.vertexColors = true; for (const s of shapes) all.addInstance(all.addGeometry(s)); const each = [...squares.keys()].map((k) => k.startsWith('lid') ? this.lids[+k.slice(4)] : undefined); if (each.some(Boolean)) thinning(this.g, all, each); all.castShadow = all.receiveShadow = true; all.name = base; this.g.scene.add(all)
     } this.heaps.clear()
   }
 }

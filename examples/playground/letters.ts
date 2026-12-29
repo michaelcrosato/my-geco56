@@ -1,6 +1,7 @@
 // All that is written in the yard: heights and distances in chalk on walls and ground, and the boards of the signs. One picture, two draws.
 import { boxGeometry, THREE, type Game } from 'geco'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { thinning } from './mason'
 
 interface Word { text: string; /** Metres that it is high. */ tall: number; /** Where it stands; a board has a place of its own. */ at?: THREE.Matrix4 }
 /** A board: metres wide and high, how far its middle is over the ground, and how far it leans back towards whoever reads it, in radians. */
@@ -31,7 +32,7 @@ export class Letters {
     const paint = (s: THREE.BufferGeometry, color: string) => { const { r, g, b } = new THREE.Color(color), n = s.attributes.position.count; s.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, k) => [r, g, b][k % 3]), 3)); return s }, wood = (w: number, h: number, d: number, color: string) => { const s = boxGeometry(w, h, d, 0.02), { uv } = s.attributes; for (let k = 0; k < uv.count; k++) uv.setXY(k, 20 / WIDE, 1 - 100 / cv.height); return paint(s, color) }
     if (words.length) g.mesh(mergeGeometries(words.map((w, i) => sheet(i + 1, w.tall).applyMatrix4(w.at!))), { pos: [0, 0, 0], mat, body: 'none', shadow: false })
     if (!boards.length) return { put() {} }; const shapes = boards.map((w, i) => { const { wide, tall, up, back } = BOARD, face = [wood(wide + 0.09, tall + 0.09, 0.05, '#9a6a3c'), sheet(1 + words.length + i, w.tall).rotateY(Math.PI).translate(0, 0, -0.027)].map((s) => s.rotateX(back).translate(0, up, 0)); return mergeGeometries([wood(0.09, up, 0.09, '#7d5631').translate(0, up / 2 - 0.02, 0.03), ...face]) })
-    const all = new THREE.BatchedMesh(boards.length, shapes.reduce((n, s) => n + s.attributes.position.count, 0), shapes.reduce((n, s) => n + s.index!.count, 0), mat), looks = shapes.map((s) => { all.addInstance(all.addGeometry(s)); return { paint: { there: 1 } } }); all.castShadow = all.receiveShadow = true; Object.assign(all, { each: looks, paint: { there: 1 } }); g.scene.add(all)
+    const all = new THREE.BatchedMesh(boards.length, shapes.reduce((n, s) => n + s.attributes.position.count, 0), shapes.reduce((n, s) => n + s.index!.count, 0), mat), looks = shapes.map((s) => { all.addInstance(all.addGeometry(s)); return { paint: { there: 1 } } }); all.castShadow = all.receiveShadow = true; g.scene.add(all); thinning(g, all, looks)
     return { put(i, at, there) { all.setMatrixAt(i, at); looks[i].paint.there = there } }
   }
 }

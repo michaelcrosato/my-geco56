@@ -50,3 +50,8 @@ export function lid(y: Yard, w: number, d: number, build: () => void) {
     const on = g.players.some((p) => { const e = p.camera.target as Partial<Entity> | undefined; if (!e?.pos) return false; const [x, up, z] = y.from(e.pos); return up > -1 && up < HIGH - 0.3 && beyond(room, x, z) < 0 }), k = damp(look.there, +!on, on ? 9 : 5, dt); look.there = k < 0.02 && on ? 0 : k > 0.985 && !on ? 1 : k
   })
 }
+/** Somebody who is there while anybody is near enough to see him, and costs nothing else. */
+export function lives(y: Yard, at: V3, make: () => Entity, far = 30) {
+  const { g } = y, [x, , z] = y.to(...at); let e: Entity | undefined; void g.prepare(make)
+  g.update(() => { const d = Math.min(...g.players.map((p) => p.entity ? Math.hypot(p.entity.pos.x - x, p.entity.pos.z - z) : Infinity)); if (!e && d < far) e = make(); else if (e && d > far + 8) { e.remove(); e = undefined } })
+}

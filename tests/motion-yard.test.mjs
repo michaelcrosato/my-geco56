@@ -47,7 +47,7 @@ test('signs are few and low: none near the track or near another, each with a ca
   const s = await open(), r = await s.eval(async (g) => {
     const { ALL, along, post, linesOf } = g.state.T, bad = [], track = along(), signs = ALL.filter((s) => s.sign).map((s) => ({ s, ...post(s) })), h = g.player.entity, home = g.state.yard.start('').pos
     if (signs.length > ALL.length / 2) bad.push(`${signs.length} signs for ${ALL.length} stations are a forest`)
-    const all = g.scene.children.find((o) => o.isBatchedMesh && o.each?.length === signs.length), leans = (i) => { const m = h.object.matrix.clone(); all.getMatrixAt(i, m); return Math.acos(Math.min(1, m.elements[5])) }
+    const all = g.scene.children.find((o) => o.userData.looks?.length === signs.length), leans = (i) => { const m = h.object.matrix.clone(); all.getMatrixAt(i, m); return Math.acos(Math.min(1, m.elements[5])) }
     for (const [i, { s, x, z, a }] of signs.entries()) {
       const way = Math.min(...track.map((p) => Math.hypot(p.x - x, p.z - z))), next = Math.min(...signs.filter((q) => q.s !== s).map((q) => Math.hypot(q.x - x, q.z - z))); if (way < 2) bad.push(`${s.sign} stands ${way.toFixed(1)} m from the middle of the track`); if (next < 3) bad.push(`${s.sign} stands ${next.toFixed(1)} m from another sign`); if (Math.hypot(home[0] - x, home[2] - z) < 5) bad.push(`${s.sign} talks to whoever has just begun`)
       const y = g.groundAt(x, z); if (g.physics.overlap([x, y + 0.7, z], 0.3).some((e) => e !== h)) bad.push(`${s.sign} stands in something`)
@@ -56,7 +56,7 @@ test('signs are few and low: none near the track or near another, each with a ca
       if (i % 6) continue; g.player.input.set({ move: [0, 1], hold: ['sprint'] }); let most = 0; for (let k = 0; k < 24; k++) { await window.__geco.tick(1); window.__geco.draw(); most = Math.max(most, leans(i)) } g.player.input.free(); await window.__geco.run(2); window.__geco.draw(); const left = leans(i); if (most < 0.3 || left > 0.03) bad.push(`${s.sign} leans ${most.toFixed(2)} as she runs into it, and ${left.toFixed(2)} later`)
     }
     // Between the eye and her it is hardly there.
-    const { x, z, a } = signs[0], thin = async (d) => { g.state.yard.begin({ id: '', pos: [x + Math.sin(a) * d, g.groundAt(x, z), z + Math.cos(a) * d], yaw: a }); for (let i = 0; i < 40; i++) { await window.__geco.tick(1); window.__geco.draw() } return all.each[0].paint.there }; const before = await thin(2.4), beside = await thin(-1.5); if (!(before < 0.2 && beside > 0.95)) bad.push(`a sign before her is there by ${before}, one behind her by ${beside}`)
+    const { x, z, a } = signs[0], thin = async (d) => { g.state.yard.begin({ id: '', pos: [x + Math.sin(a) * d, g.groundAt(x, z), z + Math.cos(a) * d], yaw: a }); for (let i = 0; i < 40; i++) { await window.__geco.tick(1); window.__geco.draw() } return all.userData.looks[0].paint.there }; const before = await thin(2.4), beside = await thin(-1.5); if (!(before < 0.2 && beside > 0.95)) bad.push(`a sign before her is there by ${before}, one behind her by ${beside}`)
     return bad
   }); assert.deepEqual(r, []); await fine(s)
 })
@@ -129,7 +129,7 @@ test('two ways without a foot on the ground that no sign tells of, ten moves up 
 
 test('a roof is a roof until somebody comes in; the town has a door that opens and somebody behind it, and its tower leads home', async () => {
   const s = await open(), r = await s.eval(async (g) => {
-    const lids = g.scene.children.filter((o) => o.isBatchedMesh && o.each?.some((x) => x && x !== undefined) && /tiles|roof/.test(o.name)).flatMap((o) => o.each.filter(Boolean)), there = () => lids.map((l) => Math.round(l.paint.there)), at = async (pos, yaw = 0, sec = 2.4) => { g.state.yard.begin({ id: '', pos, yaw }); for (let i = 0; i < sec * 60; i++) { await window.__geco.tick(1); if (i % 4 === 0) window.__geco.draw() } return there() }
+    const lids = g.scene.children.filter((o) => o.userData.looks && /roof/.test(o.name)).flatMap((o) => o.userData.looks.filter(Boolean)), there = () => lids.map((l) => Math.round(l.paint.there)), at = async (pos, yaw = 0, sec = 2.4) => { g.state.yard.begin({ id: '', pos, yaw }); for (let i = 0; i < sec * 60; i++) { await window.__geco.tick(1); if (i % 4 === 0) window.__geco.draw() } return there() }
     const out = { away: await at([0, 0, 0]), house: await at([33, 0.1, -26]), lane: await at([41, 0.1, -25]), roof: await at([31, 6, -27]) }; out.stands = g.player.entity.pos.y; const { drive, keys } = g.state.T
     // Up the way from the gate, through the town, to the door of the hut.
     g.state.yard.begin({ id: '', pos: [-29.4, 6.5, 74.3], yaw: 4 }); await window.__geco.run(1.5); out.hut = await window.watch(drive(g, keys('run 1.6, stop 0.4, use, wait 1, stop 0.3', 4))); for (let i = 0; i < 100; i++) { await window.__geco.tick(1); if (i % 3 === 0) window.__geco.draw() } out.inside = there(); out.says = g.root.textContent.includes('The king')

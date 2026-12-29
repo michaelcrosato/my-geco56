@@ -2,7 +2,7 @@
 // and proof, where it all comes in one run. Whatever a hand is on does something, and is ready again by itself. A phone draws all of it:
 // what stands still is built of the yard's own blocks, which cost nothing more, and only what moves is a thing of its own, seen from near.
 import { clamp, THREE, type Door, type Entity, type Maker, type Prop, type PropOptions } from 'geco'
-import { lid, roof, timber, wall } from '../houses'
+import { lid, lives, roof, timber, wall } from '../houses'
 import type { Body } from '../keys'
 import type { V3 } from '../mason'
 import { station, type Station, type Yard } from '../yard'
@@ -65,8 +65,8 @@ export const house: Station[] = [
     } }),
   station({ id: 'talk', at: [34.3, -33.4], face: BACK, from: [0, 3.4], moves: ['talk', 'wave', 'give'], show: 'run 0.42, stop 0.05, use, wait 1.4, use, wait 1.2, back+run 0.9, stop 0.3',
     build(y) {
-      const { g } = y, who = g.character('ranger_m', { pos: y.to(0, 0.03, 0), skills: true }), lines = ['wave', 'nod', 'shrug', 'point'] as const; let n = 0
-      g.use(who, { label: 'Talk', run: (by: any) => { who.look(by); g.after(0.35, () => { who.do(lines[n++ % lines.length], by) }) } })
+      const { g } = y, lines = ['wave', 'nod', 'shrug', 'point'] as const; let n = 0
+      lives(y, [0, 0, 0], () => { const who = g.character('ranger_m', { pos: y.to(0, 0.03, 0), skills: true }); return g.use(who, { label: 'Talk', run: (by: any) => { who.look(by); g.after(0.35, () => { who.do(lines[n++ % lines.length], by) }) } }), who })
     } }),
 
   // ---- beside the house: what hands do ----
@@ -85,7 +85,7 @@ export const house: Station[] = [
   station({ id: 'work', at: [18.6, -29.8], face: BACK, from: [0, 2.2], with: 'handles', say: 'Hold [interact] at trunk, rock and anvil: you work on.', moves: ['chop', 'mine', 'hammer'], show: 'run 0.2, stop 0.05, use 2.2, wait 0.7, left+run 0.42, stop 0.05, use, wait 1.1, right+run 0.78, stop 0.05, use, wait 1.2, back+run 0.4', build: jobs }),
 
   // ---- all of it in one run ----
-  station({ id: 'proof', at: [-6.5, -26.5], face: BACK, from: [0.8, 7.2], with: 'raft', say: 'Then pull the lever as you pass, and run!', moves: ['jump', 'lever', 'door'], show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, right+run 0.26, use, right+run 1.4, stop 0.5', ready: (g) => Math.abs(g.time % 7 - 1.75) < 0.7, // the raft is in the middle twice in seven seconds, and one of them suits
+  station({ id: 'proof', at: [-6.5, -26.5], face: BACK, from: [0.8, 7.2], with: 'raft', say: 'Then pull the lever as you pass, and run!', moves: ['jump', 'lever', 'door'], show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, right+run 0.26, use, right+run 1.4, stop 0.5', ready: (g) => Math.abs(g.state.raft % 7 - 1.75) < 0.7, // the raft is in the middle twice in seven seconds, and one of them suits
     build(y) {
       wall(y, [5.1, -7.6], [5.1, -4], [[-5.6, 1.2]]); const d = y.g.door({ at: y.to(5.1, 0, -5.6), rot: LEFT, look: 'wood', auto: false, seconds: 0.3 }); shuts(y, d, 2.2)
       const e = lever(y, [3.5, 0, -6.2]); use(y, e, 'Pull', 'lever', () => { d.open(); ding(y, e) })

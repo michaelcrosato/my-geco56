@@ -1,5 +1,6 @@
 // Stations: a beam with a plank at its end, and a quiet place to be left alone. The hand along the wall has its own in lawn.ts.
 import { THREE, wrapAngle, type Character } from 'geco'
+import { lives } from '../houses'
 import { SIZE } from '../sizes'
 import { station, type Station, type Yard } from '../yard'
 import { small } from './world'
@@ -26,7 +27,7 @@ export const habits: Station[] = [
       // Paving with a low wall round half of it, a mask on a post, and a cat that comes and goes.
       y.shape('stone', new THREE.CylinderGeometry(1.9, 1.94, 0.09, 40).translate(-1.6, 0.015, 0)); for (let i = 0; i < 7; i++) { const a = Math.PI * (0.62 + i * 0.127), r = 2.45; y.block('rubble', [-1.6 + Math.sin(a - Math.PI / 2) * -r, 0.2, Math.cos(a - Math.PI / 2) * r * 0.78], [1.02, 0.4, 0.4], { turn: Math.PI / 2 - a }) }
       y.g.camera.hint({ at: y.to(-1.3, 1, -0.7), r: 1.5, distance: 3.3, pitch: 0.14 }) // near enough to see a face
-      mask(y); cat(y, [-2.9, 0, 0.9])
+      mask(y); lives(y, [0, 0, 0], () => cat(y, [-2.9, 0, 0.9]), 26)
     } }),
 ]
 
@@ -64,5 +65,5 @@ function cat(y: Yard, at: [number, number, number]) {
     strolls: (b) => { e.wander(4); if (b.t > 1 && who()) return 'comes' },
     comes: (b) => { const h = who(); if (!h) return 'strolls'; e.chase(h, { near: 0.62 }); if (h.dist(e) < 0.95) return 'purrs' },
     purrs: { enter: () => { purr = g.sfx({ wave: 'saw', freq: 27, seconds: 1.48, loop: true, filter: 'low', cutoff: 700, gust: [1.35, 0.6], volume: 0.13 }, { at: e, loop: true, fade: 0.4 }); g.fx('hearts', e, { scale: 0.6 }); const h = who(); if (h) round(h, 1.9); back = g.camera.hint({ at: e, r: 9, distance: 2.7, pitch: 0.24 }) /* as long as it purrs */ }, exit: () => { purr?.stop(0.5); back?.() }, tick: (b) => { const h = who(); if (!h || h.dist(e) > 1.4) return 'strolls'; e.face(h); if (b.every('heart', 2.6)) g.fx('hearts', e, { scale: 0.4 }) } },
-  } })
+  } }); return e
 }
