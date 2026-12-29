@@ -558,8 +558,10 @@ fn wasAt(at: vec3f) -> vec3f {
 /// loose: by how many metres its depth changes from pixel to pixel. fits: 0 where the last picture showed something else.
 fn nearFound(at: vec3f, loose: f32, fits: ptr<function, f32>) -> vec4f {
   *fits = 0.0; if (g.seen <= 0.0) { return vec4f(0, 0, 0, 1); } let c = g.before * vec4f(wasAt(at), 1); if (c.w <= 0.0) { return vec4f(0, 0, 0, 1); }
-  let all = vec2f(textureDimensions(sceneColor)); let q = clamp((vec2f(c.x, -c.y) / c.w * 0.25 + 0.25) * g.size - 0.25, vec2f(0.5), smallSize() - 0.51); let off = abs(textureGather(3, sceneColor, soft, q / all) - c.w) / (0.02 * c.w + 0.03 * g.soft.w + loose);
-  let side = min(off.xy, off.wz); var u = q; if (max(max(off.x, off.y), max(off.z, off.w)) > 1.0) { let right = side.y < side.x; u = floor(q - 0.5) + 0.5 + vec2f(select(0.0, 1.0, right), select(0.0, 1.0, select(off.x < off.w, off.y < off.z, right))); } // at the rim of a thing: the one pixel that lies as far away as this place
+  let all = vec2f(textureDimensions(sceneColor)); let q = clamp((vec2f(c.x, -c.y) / c.w * 0.25 + 0.25) * g.size - 0.25, vec2f(0.5), smallSize() - 0.51);
+  let four = min(floor(q - 0.49), smallSize() - 2.0); // the upper left one of the four pixels around it, which are asked where they meet: in the very middle of a pixel, where whatever stands still is, cards do not agree which four those are
+  let off = abs(textureGather(3, sceneColor, soft, (four + 1.0) / all) - c.w) / (0.02 * c.w + 0.03 * g.soft.w + loose);
+  let side = min(off.xy, off.wz); var u = q; if (max(max(off.x, off.y), max(off.z, off.w)) > 1.0) { let right = side.y < side.x; u = four + 0.5 + vec2f(select(0.0, 1.0, right), select(0.0, 1.0, select(off.x < off.w, off.y < off.z, right))); } // at the rim of a thing: the one pixel that lies as far away as this place
   *fits = saturate(2.0 - min(side.x, side.y)); return textureSampleLevel(sceneColor, soft, u / all + vec2f(0, 0.5), 0);
 }
 /// The same for what is drawn: where something moved out of the way, whatever lies beside it at the same distance says what it may be like.
