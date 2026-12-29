@@ -1,10 +1,11 @@
 // What places leave on him for a while: wet clothes that drip and dry, mud on his boots or all over him, soles that smoke from hot coals, and the
 // prints of all that behind him. To be looked at and nothing else: no rule knows of it. Whoever never gets wet or dirty costs nothing, for only
 // then his materials get the lines that draw it; until their shader is there he goes on as he is. It is one of his habits (traces), so one word turns it off.
-import { Color, Vector3, Vector4, type Material, type Mesh } from 'three'
-import { clamp, fxRng, smooth, type Tint } from '../../core/math'
+import { Color, Vector3, Vector4, type Material, type SkinnedMesh } from 'three'
+import { clamp, fxRng, smooth } from '../../core/math'
 import { hook, type Hook } from '../../gpu/shader'
 import { puddleAt } from '../../kit/grip'
+import type { Entity } from '../../core/entity'
 import type { Character } from '../character'
 import type { Cue } from './cue'
 import type { Limbs } from './limbs'
@@ -55,23 +56,23 @@ export class Traces {
     if (q.on === 'ground' || q.on === 'down') {
       if (lies && lies.kind === 'mud') { const up = low ? 1.3 * this.body.size.shoulder : clamp(0.24 + 0.05 * Math.hypot(q.vel.x, q.vel.z), 0.24, 0.55); this.high = Math.max(this.high, up * this.body.size.hip / 0.932); this.mud = Math.min(1, this.mud + dt * (low ? 2.5 : 1.2)); this.dirt.value.copy(lies.hue); this.put('mud', 1) }
       else if (lies && lies.kind === 'oil') this.put('oil', 1); else if (lies && lies.kind === 'water') { this.put('wet', 1); this.wet = Math.max(this.wet, 0.8); this.line = Math.max(this.line, low ? 1 : 0.12) }
-      else if (q.floor.host && 'is' in q.floor.host && (q.floor.host as any).is('hot')) { this.burns = SMOKES; this.put('soot', 1) }
+      else if (q.floor.host && 'is' in q.floor.host && (q.floor.host as Entity).is('hot')) { this.burns = SMOKES; this.put('soot', 1) }
     }
     const { soil } = this, { value: s } = soil; s.set(this.line, smooth(0, 0.35, this.wet), this.high, this.mud); if (s.y + s.w > 0) this.paint()
     if (g.render?.quality.name !== 'low') this.prints(q); this.drips(p, dt); this.smokes(p, dt)
   }
   private put(what: Sole, much: number) { this.on = what; this.much = much }
-  /** Gives his materials what draws it: a copy of his own first, for others wear the same, and the lines when that is on. */
+  /** Gives his materials, which are his own, the lines that draw it; and now and then those of what he has put on since. */
   private paint() {
-    const { c } = this; if (c.g.render?.quality.name === 'low' || !c.g.materials) return; if (!this.wears++) { c.g.materials.own(c.model); return } if (this.wears < 4 || this.wears % 30 !== 4) return // now and then: he may have put on something else
-    c.model.traverse((o) => { const m = (o as Mesh & { isSkinnedMesh?: boolean }).isSkinnedMesh ? (o as Mesh).material as Material & { isMeshStandardMaterial?: boolean } : undefined; if (m && !Array.isArray(m) && m.isMeshStandardMaterial && !this.known.has(m)) { this.known.add(m); hook(m, this.own) } })
+    const { c } = this; if (this.wears++ % 30 || c.g.render?.quality.name === 'low') return
+    c.model.traverse((o) => { const m = o as SkinnedMesh, x = m.material as Material & { isMeshStandardMaterial?: boolean }; if (m.isSkinnedMesh && x?.isMeshStandardMaterial && !this.known.has(x)) { this.known.add(x); hook(x, this.own) } })
   }
   /** A print where a foot has just come down, for as long as there is something on its sole. */
   private prints(q: Cue) {
     for (let i = 0 as 0 | 1; i < 2; i++) {
       const way = this.limbs.print(i, _a), was = this.down[i]; this.down[i] = way !== undefined; if (way === undefined || was || !this.on || q.on !== 'ground') continue
       const [color, takes, seconds] = SOLES[this.on], { g } = this.c, long = 0.47 * this.body.size.hip * this.c.scale.y, host = q.floor.host && 'data' in q.floor.host ? q.floor.host : undefined, on = host?.data.surface as string | undefined ?? g.surfaceAt?.(_a.x, _a.z) ?? 'stone'
-      if (this.much > 0.06 && !(this.on === 'wet' && DRINKS.test(on)) && !puddleAt(g, _a)) g.decal?.('foot', [_a.x - Math.sin(way) * 0.2 * long, _a.y, _a.z - Math.cos(way) * 0.2 * long], { size: [0.85 * long, long], rot: way, color: color || _c.copy(this.dirt.value).lerp(WHITE, 0.04) as Tint, seconds, opacity: Math.min(1, 1.15 * this.much), on: moves(host) ? host : undefined })
+      if (this.much > 0.06 && !(this.on === 'wet' && DRINKS.test(on)) && !puddleAt(g, _a)) g.decal?.('foot', [_a.x - Math.sin(way) * 0.2 * long, _a.y, _a.z - Math.cos(way) * 0.2 * long], { size: [0.85 * long, long], rot: way, color: color || this.dirt.value, seconds, opacity: Math.min(1, 1.15 * this.much), on: moves(host) ? host : undefined })
       this.much = Math.max(0, this.much - takes); if (!this.much) this.on = undefined
     }
   }
@@ -88,4 +89,4 @@ export class Traces {
   /** He is somebody else's now, or somewhere else. */
   clear() { this.wet = this.line = this.mud = this.high = this.much = this.burns = 0; this.on = undefined; this.soil.value.set(0, 0, 0, 0) }
 }
-const FROM = [B.handL, B.handR, B.handL, B.handR, B.forearmL, B.forearmR, B.hips, B.hips, B.head], WHITE = new Color('#ffffff'), _a = new Vector3(), _c = new Color()
+const FROM = [B.handL, B.handR, B.handL, B.handR, B.forearmL, B.forearmR, B.hips, B.hips, B.head], _a = new Vector3()
