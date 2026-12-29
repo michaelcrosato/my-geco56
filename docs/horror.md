@@ -1,7 +1,7 @@
 # Horror: realistic people, frightening creatures
 > `g.character('real_gaunt', { pos: [0, 14], brain: 'melee', hp: 80, team: 'foe', tag: 'enemy' })` breathes, comes, strikes and falls in its own way.
 
-Hands, torch, hiding: docs guns. A metro: `./geco new x --from bend`.
+Hands, torch, hiding: docs guns. Mirrors: docs views. A metro: `./geco new x --from bend`.
 
 ## Creatures
 | | tall | |
@@ -39,9 +39,9 @@ g.supply('flare', { count: 3 }).drop(l.at(7, 4)) // docs abilities
 
 ## Fair by itself
 Also your own creatures, if they strike with `hero.hurt(20, { from: it })`:
-- In first person one strikes at a time, from behind 0.7 s after a growl and a mark; none takes over a third of the health, on easy a quarter (`hero.die({ amount: 0, from: it })` kills); then a second of safety, two if it came unseen. `game({ fair: false })`: none of it.
+- In first person one strikes at a time, from behind 0.7 s after a growl and a mark; none takes over a third of the health, on easy a quarter (`hero.die({ amount: 0, from: it })` kills); then a second of safety, two if it came unseen. `game({ fair: false })`: not.
 - The world waits for questions, codes, papers (`{ live: true }`: not); death closes them.
-- **Checkpoints** come at each new `g.hud.goal` and room while nothing hunts. "Try again" goes on in the same world, after three deaths softer. `checkpoints: false`. `g.checkpoint('Ward 6')` also gives *Continue* on the title. Devices, doors, papers, `g.state` are kept; set the rest right in `g.on('resume', …)`.
+- **Checkpoints** come at each new `g.hud.goal` and room while nothing hunts. "Try again" goes on in the same world, after three deaths softer. `checkpoints: false`. `g.checkpoint('Ward 6')` gives *Continue* on the title. Devices, doors, papers, `g.state` are kept; set the rest right in `g.on('resume', …)`.
 
 ## People
 `g.character('real_nurse_f', { pos: [2, 3], voice: 'nova', name: 'Ada' })`. After `real_`: doctor_f doctor_m nurse_f scientist_f patient_m · engineer_m guard_m soldier_m detective_m · casual_f casual_m elegant_f elegant_m old_m · survivor_f survivor_m.

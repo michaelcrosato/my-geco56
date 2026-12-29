@@ -2928,6 +2928,11 @@
    "doc": "A camera that knows how to follow, frame, shake and cut.",
    "members": [
     {
+     "name": "bend",
+     "sig": "bend(p: Vector3, q: Quaternion, near: number)",
+     "doc": ""
+    },
+    {
      "name": "cut",
      "sig": "cut()",
      "doc": "Jumps to the right place at once, without gliding."
@@ -4368,6 +4373,11 @@
    "doc": "",
    "members": [
     {
+     "name": "asks",
+     "sig": "asks: Partial<Record<keyof Gpu['turns'], boolean>>",
+     "doc": "Which of the switches of all shaders this needs in the picture that comes next."
+    },
+    {
      "name": "dispose",
      "sig": "dispose()",
      "doc": "The scene is over."
@@ -5065,8 +5075,8 @@
     },
     {
      "name": "floor",
-     "sig": "floor: { host?: Entity; out: V3; push: V3; grade: number }",
-     "doc": "What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far)."
+     "sig": "floor: { host?: Entity; out: V3; push: V3; grade: number; treads: number }",
+     "doc": "What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far); on stairs how many treads he takes with one step."
     },
     {
      "name": "going",
@@ -5097,6 +5107,11 @@
      "name": "landing",
      "sig": "landing: { t: number; y: number; speed: number } | null",
      "doc": "Where this flight ends, or the pull over an edge: in how many seconds, how high, how fast he falls then."
+    },
+    {
+     "name": "leaps",
+     "sig": "leaps: number",
+     "doc": "How often that was: not every step is drawn."
     },
     {
      "name": "ledge",
@@ -6347,6 +6362,148 @@
      "name": "stuckAt",
      "sig": "stuckAt: string",
      "doc": "Where it was and why it could not go on."
+    }
+   ]
+  },
+  "Eye": {
+   "file": "engine/render/eyes.ts",
+   "doc": "One that looks. For every player there is one, as long as their camera lasts, so whoever keeps something for an eye keeps it by this.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3",
+     "doc": "Where it stands."
+    },
+    {
+     "name": "by",
+     "sig": "by: Eye",
+     "doc": "Whose picture it is in: the eye before the glass."
+    },
+    {
+     "name": "coarse",
+     "sig": "coarse: number",
+     "doc": "So many times as coarse as the picture of a player are its pixels: simpler shapes will do."
+    },
+    {
+     "name": "cut",
+     "sig": "cut: Plane",
+     "doc": "Nothing on the far side of this is seen: the glass of a mirror."
+    },
+    {
+     "name": "far",
+     "sig": "far(p: Vector3): number",
+     "doc": "Metres to a place, more for one whose picture is coarse."
+    },
+    {
+     "name": "from",
+     "sig": "from: Vector3",
+     "doc": "Where its view begins: the same place, but for a mirror a place before the glass, and for a portal one before its other end. What stands between the two is not seen. Rooms and their air go by this one."
+    },
+    {
+     "name": "frustum",
+     "sig": "frustum: Frustum",
+     "doc": "What it sees."
+    },
+    {
+     "name": "high",
+     "sig": "high: number",
+     "doc": "Page pixels from the top to the bottom of what its lens sees."
+    },
+    {
+     "name": "led",
+     "sig": "led: CameraRig",
+     "doc": "The camera behind a monitor, if that is one that follows somebody as those of players do."
+    },
+    {
+     "name": "look",
+     "sig": "look()",
+     "doc": "Looks again: its camera has been moved."
+    },
+    {
+     "name": "pixel",
+     "sig": "pixel: number",
+     "doc": "Metres that a page pixel covers one metre ahead: for lines that shall never get thinner than one."
+    },
+    {
+     "name": "rig",
+     "sig": "rig: CameraRig",
+     "doc": "The camera of a player, if it is one."
+    },
+    {
+     "name": "root",
+     "sig": "root: Eye",
+     "doc": "The player's eye that it belongs to: itself, or the one that sees it in a mirror. Nobody's for a monitor."
+    },
+    {
+     "name": "sees",
+     "sig": "sees(x: number, y: number, z: number, r: number): boolean",
+     "doc": "Is any of a ball in its picture?"
+    },
+    {
+     "name": "three",
+     "sig": "three: PerspectiveCamera",
+     "doc": ""
+    },
+    {
+     "name": "zoom",
+     "sig": "zoom: number",
+     "doc": "So many times as large as through the usual lens is what it sees: things can be told apart as much farther away."
+    }
+   ]
+  },
+  "Eyes": {
+   "file": "engine/render/eyes.ts",
+   "doc": "Who looks at the scene in this picture.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3[]",
+     "doc": "Where all of them stand, in the same order."
+    },
+    {
+     "name": "far",
+     "sig": "far(p: Vector3): number",
+     "doc": "The same, as large as it looks: a coarse picture counts as farther away."
+    },
+    {
+     "name": "list",
+     "sig": "list: Eye[]",
+     "doc": "All that look at the scene in this picture: first one for each part of the display, then all others."
+    },
+    {
+     "name": "most",
+     "sig": "most: number",
+     "doc": "So many of them at once at most, as things are now: whoever makes room for each of them makes it for all."
+    },
+    {
+     "name": "near",
+     "sig": "near(p: Vector3): number",
+     "doc": "Metres from the nearest of them to a place."
+    },
+    {
+     "name": "nearest",
+     "sig": "nearest(p: Vector3): Eye",
+     "doc": "The nearest of them."
+    },
+    {
+     "name": "of",
+     "sig": "of(rig: CameraRig): Eye",
+     "doc": "The eye behind a camera."
+    },
+    {
+     "name": "own",
+     "sig": "own: Eye[]",
+     "doc": "Those of the players alone, one for each part of the display. For what hangs on whom a camera follows, never for whether something is drawn."
+    },
+    {
+     "name": "sees",
+     "sig": "sees(x: number, y: number, z: number, r: number): boolean",
+     "doc": "Does any of them see some of a ball?"
+    },
+    {
+     "name": "set",
+     "sig": "set(rigs: readonly CameraRig[], others: readonly Eye[]): boolean",
+     "doc": "Says who looks: the cameras of the display, and who else. Is there somebody among them whom nobody knew of until now?"
     }
    ]
   },
@@ -7675,6 +7832,12 @@
      "file": "engine/world/props.ts"
     },
     {
+     "name": "mirror",
+     "sig": "mirror(what: Entity | Object3D | LevelThing | MirrorOptions, o?: MirrorOptions): Mirror",
+     "doc": "A mirror: g.mirror({ at: [0, 1.4, 5], yaw: Math.PI, size: [0.8, 1.8] }), or the flat front of a thing that is there: g.mirror(wardrobe). It shows what stands before it, also what nobody sees otherwise: mirror.shows(ghost), mirror.hides(vampire). mirror.sees(hero, ghost) says whether he can see her in it. See: ./geco docs views",
+     "file": "engine/kit/views.ts"
+    },
+    {
      "name": "mission",
      "sig": "mission(name: string, script: (m: Mission, g: Game) => unknown, o?: MissionOptions): MissionRun",
      "doc": "A mission, a job, a quest: plain code that waits. const won = await g.mission('Night delivery', async (m) => { m.goal('Get into the van', { at: van }); await m.until(() => van.rider === hero); m.limit(90); m.goal('Bring it to the pier', { at: pier }); await m.near(pier, 6); m.pay(200) }). Coming to the end of the script is success. Whoever fails is asked whether to try again, from its start and in the same world. What m.own() was given goes with it. Several may run side by side; one of them is shown.",
@@ -7860,6 +8023,12 @@
      "sig": "pole(o: PoleOptions): Entity",
      "doc": "An upright pole: jump at it, climb, go round it, slide down, stand on its top.",
      "file": "engine/char/hero.ts"
+    },
+    {
+     "name": "portal",
+     "sig": "portal(a?: PortalPlace | Place | null, b?: PortalPlace | Place | null, o?: PortalOptions): [Portal, Portal]",
+     "doc": "Two openings that lead into each other: const [a, b] = g.portal({ at: [0, 5], yaw: Math.PI }, { at: [40, -3] }). One sees, walks, drives, shoots and throws through, light and sound come through, and one in the floor keeps the speed of a fall. An end may be left out and put somewhere later, onto what a ray has hit as well: a.put(g.ray(eye, dir)). See: ./geco docs views",
+     "file": "engine/kit/portal.ts"
     },
     {
      "name": "portrait",
@@ -8328,6 +8497,12 @@
      "file": "engine/kit/vehicle.ts"
     },
     {
+     "name": "view",
+     "sig": "view(o: ViewOptions): SceneView",
+     "doc": "A camera that films all the time: g.view({ from: [4, 3, 0], at: hero, on: tv }) shows it on the front of a thing, view.map in any material, view.camera follows whom you like. It costs nothing while nobody sees where it is shown.",
+     "file": "engine/kit/views.ts"
+    },
+    {
      "name": "village",
      "sig": "village(o?: VillageOptions): Village",
      "doc": "Houses round a square, on any ground, with ways, lamps, a well and a market.",
@@ -8385,7 +8560,7 @@
     {
      "name": "worldMap",
      "sig": "worldMap: WorldMap",
-     "doc": "What stands here seen from above, for maps: { image, x, z, w, h } in metres. The land or the streets, else a picture that the engine takes from above. Only for looks: every machine has its own. Set a picture of your own instead: g.worldMap = { image: 'island', area: [-200, -200, 200, 200] }, that is [minX, minZ, maxX, maxZ]; null brings the engine's back.",
+     "doc": "What stands here seen from above, for maps: { image, x, z, w, h } in metres. The land or the streets, else a picture that the engine takes from above, but for games with a journal: there a map has to be found or drawn. Only for looks: every machine has its own. Set a picture of your own instead: g.worldMap = { image: 'island', area: [-200, -200, 200, 200] }, that is [minX, minZ, maxX, maxZ]; null brings the engine's back.",
      "file": "engine/world/world.ts"
     },
     {
@@ -11932,6 +12107,23 @@
     }
    ]
   },
+  "Mirror": {
+   "file": "engine/kit/views.ts",
+   "doc": "A mirror. Made by g.mirror().",
+   "members": [
+    {
+     "name": "age",
+     "sig": "age: number",
+     "doc": "0 new, 1 blind with age."
+    },
+    {
+     "name": "sees",
+     "sig": "sees(who: Entity, what: Entity | Place): boolean",
+     "doc": "Can somebody see something in it: is there a way from their eyes to the glass and on to it? A question about places, the same on every machine."
+    }
+   ],
+   "up": "Shows"
+  },
   "Mission": {
    "file": "engine/kit/mission.ts",
    "doc": "One try of a mission: what its script gets.",
@@ -14204,6 +14396,11 @@
      "doc": ""
     },
     {
+     "name": "glimpse",
+     "sig": "glimpse(scene: Scene, cam: PerspectiveCamera, to: Sheet, cut?: Plane)",
+     "doc": "What one of the others sees who look at the scene: a mirror, a monitor, a portal (panes.ts). The same things in the same light as for those who play, solid and seen through, but without what only a whole picture has: glow, light that goes from thing to thing, focus and the colours of the look, for all that is added to the picture in which it is shown. So to holds light, not colours. cut: nothing on the far side of that is seen."
+    },
+    {
      "name": "glow",
      "sig": "glow: boolean",
      "doc": "Brighter than white (HDR), if they want it and the display can."
@@ -14721,6 +14918,64 @@
      "name": "tick",
      "sig": "tick(g: Game, dt: number)",
      "doc": "Every step, before entities."
+    }
+   ]
+  },
+  "Portal": {
+   "file": "engine/kit/portal.ts",
+   "doc": "One end of a portal. Made by g.portal().",
+   "members": [
+    {
+     "name": "open",
+     "sig": "open: boolean",
+     "doc": "Is it somewhere, and does it lead somewhere? Set false to shut it: then it is a wall of its colour."
+    },
+    {
+     "name": "other",
+     "sig": "other: Portal",
+     "doc": "Where one comes out."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": "The middle of the opening."
+    },
+    {
+     "name": "put",
+     "sig": "put(to: PortalPlace | Place | RayHit, up?: Vector3): boolean",
+     "doc": "Puts it somewhere: a place, a place with yaw and pitch, or what a ray has hit, where it hangs flat on that. up: which way is up on a floor, such as hero.forward. Where a wall is too small for it nothing happens and the answer is false."
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes both ends away."
+    },
+    {
+     "name": "size",
+     "sig": "size: [number, number]",
+     "doc": "Metres wide and high."
+    }
+   ],
+   "up": "Shows"
+  },
+  "PortalPlace": {
+   "file": "engine/kit/portal.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Place",
+     "doc": "The middle of the opening; [x, z] stands it on the ground."
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": "Leans it back, in radians: -1.57 lies in the floor and looks up, 1.57 hangs under the ceiling and looks down. Default 0."
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "Which way it looks, in radians: 0 along +Z, as entities do. One steps in from there. Default 0."
     }
    ]
   },
@@ -15540,6 +15795,11 @@
      "name": "point",
      "sig": "point: Vector3",
      "doc": ""
+    },
+    {
+     "name": "via",
+     "sig": "via: Gate[]",
+     "doc": "Openings it went through on its way: see through."
     }
    ]
   },
@@ -15712,6 +15972,16 @@
      "doc": "Picture pixels per page pixel."
     },
     {
+     "name": "eyes",
+     "sig": "eyes: Eyes",
+     "doc": "Everything that looks at the scene in this picture: those cameras, mirrors, monitors, portals. Whatever decides what is drawn asks here."
+    },
+    {
+     "name": "fourth",
+     "sig": "fourth: FourthPart",
+     "doc": "What the quarter of the display shows that nobody has when three share it: 'all' everybody in one view, 'map', 'score' how they stand, 'title' the name of the game, or a camera of your own: new CameraRig(g). Default 'all', on weak devices the map."
+    },
+    {
      "name": "fps",
      "sig": "fps: number",
      "doc": "Average frames per second."
@@ -15799,7 +16069,7 @@
     {
      "name": "rigs",
      "sig": "rigs: CameraRig[]",
-     "doc": ""
+     "doc": "The camera of each player who has a part of the display."
     },
     {
      "name": "setEnvironment",
@@ -15858,8 +16128,8 @@
     },
     {
      "name": "views",
-     "sig": "views: View[]",
-     "doc": "How many screens share the display."
+     "sig": "views: { x: number; y: number; w: number; h: number; }[]",
+     "doc": "The parts of the display in page pixels from its top left corner, one for each player who has one."
     },
     {
      "name": "width",
@@ -17077,6 +17347,48 @@
     }
    ]
   },
+  "SceneView": {
+   "file": "engine/kit/views.ts",
+   "doc": "A camera whose picture is shown somewhere. Made by g.view().",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Entity",
+     "doc": ""
+    },
+    {
+     "name": "camera",
+     "sig": "camera: CameraRig",
+     "doc": "Yours to move: view.camera.look(from, at, fov), view.camera.follow(hero, { mode: 'top' })."
+    },
+    {
+     "name": "every",
+     "sig": "every: number",
+     "doc": "Seconds between two pictures; Infinity keeps the one it has."
+    },
+    {
+     "name": "from",
+     "sig": "from: Entity",
+     "doc": "Where it is mounted, and whom it follows."
+    },
+    {
+     "name": "map",
+     "sig": "map: Texture",
+     "doc": "What it sees, for a material of yours: g.mat({ map: view.map }). It is painted while somebody can see that."
+    },
+    {
+     "name": "sees",
+     "sig": "sees(what: Entity | Place): boolean",
+     "doc": "Is somebody in its picture, with nothing before them? So a camera raises the alarm: if (cam.on && cam.sees(hero)) … A question about places, the same on every machine: for one with a place or an entity as its from, not for one that view.camera moves."
+    },
+    {
+     "name": "take",
+     "sig": "take(): this",
+     "doc": "Takes a picture in this moment, whether anybody sees where it is shown or not. With every: Infinity it stays, as a photograph does: photo.camera.look(eye, face, 40); photo.take()."
+    }
+   ],
+   "up": "Shows"
+  },
   "Scenery": {
    "file": "engine/world/world.ts",
    "doc": "Plants and rocks without a landscape: what g.scatter uses in a level of your own.",
@@ -17488,6 +17800,11 @@
      "doc": "Which way a cone points."
     },
     {
+     "name": "hole",
+     "sig": "hole: { at: Vector3; right: Vector3; high: number; round: boolean; deep: number }",
+     "doc": "The hole that its light comes through: its middle, the way to its right rim, half its height, and how far that is before the lamp."
+    },
+    {
      "name": "inner",
      "sig": "inner: number",
      "doc": ""
@@ -17711,6 +18028,47 @@
      "name": "yaw",
      "sig": "yaw: number",
      "doc": ""
+    }
+   ]
+  },
+  "Shows": {
+   "file": "engine/kit/views.ts",
+   "doc": "What mirrors, screens and portals have in common.",
+   "members": [
+    {
+     "name": "alive",
+     "sig": "alive: boolean",
+     "doc": "False once it is gone."
+    },
+    {
+     "name": "entity",
+     "sig": "entity: Entity",
+     "doc": "The entity that carries it: move it, tag it, let it swing. Nothing for a thing that is none."
+    },
+    {
+     "name": "forgets",
+     "sig": "forgets(...who: Entity[]): this",
+     "doc": "They are seen again as everybody is. Nobody given: all of them."
+    },
+    {
+     "name": "hides",
+     "sig": "hides(...who: Entity[]): this",
+     "doc": "Whoever is given here is not seen in it."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "Is it on? Off it shows nothing and costs nothing."
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes it away. A thing that was made a mirror stays, as it was."
+    },
+    {
+     "name": "shows",
+     "sig": "shows(...who: Entity[]): this",
+     "doc": "Whoever is given here is seen in it and nowhere else."
     }
    ]
   },
@@ -22449,7 +22807,7 @@
      "doc": "The move it is played with: 'attack', 'bow_shoot', 'cast' … Default suits the parts."
     },
     "shot": {
-     "type": "'bomb' | 'none' | 'stone' | 'bolt' | 'arrow' | 'orb' | 'beam' | 'bullet'",
+     "type": "'stone' | 'bomb' | 'none' | 'bolt' | 'arrow' | 'orb' | 'beam' | 'bullet'",
      "optional": true,
      "doc": "What flies: 'arrow', 'bolt', 'bullet', 'orb', 'stone', 'bomb', 'beam', 'none'."
     },
@@ -24287,7 +24645,7 @@
      "doc": "Metres wide. Default 2.2."
     },
     "style": {
-     "type": "'scifi' | 'metal' | 'wood' | 'stone' | 'rope'",
+     "type": "'metal' | 'wood' | 'stone' | 'scifi' | 'rope'",
      "optional": true,
      "doc": "'wood' planks between posts, 'rope' hanging between them, 'stone' in an arch, 'metal' or 'scifi'. Default 'wood'."
     },
@@ -26036,7 +26394,7 @@
      "doc": "Any colours you want to choose yourself."
     },
     "material": {
-     "type": "'soft' | 'metal' | 'stone' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
+     "type": "'metal' | 'stone' | 'soft' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
      "optional": true,
      "doc": "What it seems to be made of."
     },
@@ -26476,7 +26834,7 @@
      "from": "CreatureLookOptions"
     },
     "material": {
-     "type": "'soft' | 'metal' | 'stone' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
+     "type": "'metal' | 'stone' | 'soft' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
      "optional": true,
      "doc": "What it seems to be made of.",
      "from": "CreatureLookOptions"
@@ -28586,7 +28944,7 @@
      "doc": "Eats its shape away, over its life, 0..1."
     },
     "shape": {
-     "type": "'body' | 'box' | 'ring' | 'line' | 'ball' | 'shell' | 'disc'",
+     "type": "'box' | 'body' | 'ring' | 'line' | 'ball' | 'shell' | 'disc'",
      "optional": true,
      "doc": "Where they start: in a ball, on its shell, on a disc or ring around the direction, along a line, in a box, or on the body it follows."
     },
@@ -29011,7 +29369,7 @@
      "doc": "Arrangements of your own by name: { lane: { like: 'folk', bpm: 96, parts: […] } }, then g.music({ style: 'lane' })."
     },
     "sounds": {
-     "type": "Record<string, string | string[] | RecipeOptions | null>",
+     "type": "Record<string, string | RecipeOptions | string[] | null>",
      "optional": true,
      "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
     },
@@ -30511,7 +30869,7 @@
      "doc": "The model that wrote the game, by the name its maker gives it: 'Claude Opus 5.5'."
     },
     "effort": {
-     "type": "'medium' | 'low' | 'high' | 'xhigh' | 'max' | 'ultra'",
+     "type": "'low' | 'high' | 'medium' | 'xhigh' | 'max' | 'ultra'",
      "optional": true,
      "doc": "How hard it thought: 'low', 'medium', 'high', 'xhigh', 'max' or 'ultra'."
     },
@@ -31280,7 +31638,7 @@
      "doc": "Radius in metres. Default 5."
     },
     "style": {
-     "type": "'snow' | 'stone' | 'lava' | 'sand' | 'toy' | 'grass'",
+     "type": "'stone' | 'snow' | 'lava' | 'sand' | 'toy' | 'grass'",
      "optional": true,
      "doc": "'grass', 'sand', 'snow', 'stone', 'toy' or 'lava' rock. Default 'grass'."
     },
@@ -32641,6 +32999,71 @@
     }
    }
   },
+  "MirrorOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where the middle of a new mirror hangs; [x, z] stands it on the ground. Without it g.mirror() needs a thing whose flat front becomes one."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Metres wide and high of a new one. Default [0.8, 1.7]."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Which way a new one looks, in radians: 0 along +Z, as entities do. Default 0."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Leans a new one back, in radians: -1.57 lies on the ground and shows the sky. Default 0."
+    },
+    "round": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Round instead of square corners: an oval as wide and high as its size."
+    },
+    "frame": {
+     "type": "'wood' | 'none' | 'gold' | 'steel' | 'black'",
+     "optional": true,
+     "doc": "What a new one is framed with. Default 'wood'."
+    },
+    "tint": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the glass. Default a little green, as silvered glass is."
+    },
+    "age": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 new, 1 blind with age: spots where the silver has gone, and a veil. Default 0."
+    },
+    "shows": {
+     "type": "Entity | Entity[]",
+     "optional": true,
+     "doc": "Who is seen in it and nowhere else, as a ghost is. More later: mirror.shows(ghost)."
+    },
+    "hides": {
+     "type": "Entity | Entity[]",
+     "optional": true,
+     "doc": "Who is not seen in it, as a vampire is not. More later: mirror.hides(count)."
+    },
+    "fine": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fine its picture is: pixels for each pixel of the display. Default 1; 0.5 costs a quarter."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between two pictures. Default: as often as its size on the display asks for."
+    }
+   }
+  },
   "MissionOptions": {
    "doc": "",
    "props": {
@@ -33075,7 +33498,7 @@
      "doc": "Notes the tunes are made of: major minor dorian phrygian lydian mixolydian harmonic pentatonic minpent blues hirajoshi insen gypsy."
     },
     "meter": {
-     "type": "4 | 3",
+     "type": "3 | 4",
      "optional": true,
      "doc": "Beats in a bar: 4, or 3 for a waltz."
     },
@@ -34467,6 +34890,46 @@
     }
    }
   },
+  "PortalOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Metres wide and high, both ends alike. Default [1.4, 2.3]; a car wants [4, 3]."
+    },
+    "round": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "An oval as wide and high as its size. Default false."
+    },
+    "walk": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Do people, creatures, cars, shots and thrown things go through? false: one only looks through it, as through a window to elsewhere. Default true."
+    },
+    "look": {
+     "type": "'none' | 'ring' | 'frame'",
+     "optional": true,
+     "doc": "What is seen of the opening itself: 'ring' a shining rim, 'frame' a door frame, 'none' nothing. Default 'ring'."
+    },
+    "color": {
+     "type": "Tint | [Tint, Tint]",
+     "optional": true,
+     "doc": "Colour of the rim, or one for each end. Default ['#3aa0ff', '#ff8a2a']."
+    },
+    "sfx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "Sound when somebody goes through, such as 'portal_wobble_arcade'; false is none. Default 'whoosh'."
+    },
+    "fine": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fine what lies behind it is drawn: pixels for each pixel of the display. Default 1."
+    }
+   }
+  },
   "PortraitOptions": {
    "doc": "",
    "props": {
@@ -34669,7 +35132,7 @@
      "from": "CreatureLookOptions"
     },
     "material": {
-     "type": "'soft' | 'metal' | 'stone' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
+     "type": "'metal' | 'stone' | 'soft' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
      "optional": true,
      "doc": "What it seems to be made of.",
      "from": "CreatureLookOptions"
@@ -35736,6 +36199,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Set false to look through the level itself."
+    },
+    "through": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Goes on through portals: point and normal are then where it ends, and via says which openings it went into."
     }
    }
   },
@@ -36128,7 +36596,7 @@
      "doc": "Leaves out this many of the very last seconds, when nothing more happened. Default 0."
     },
     "camera": {
-     "type": "Place | 'front' | 'low' | 'high' | 'film'",
+     "type": "'low' | 'high' | Place | 'front' | 'film'",
      "optional": true,
      "doc": "Where it is seen from: 'low' beside them near the ground, 'high' from above, 'front' in their way, or a place that looks at them. Default 'low', on the side with a free view. Of a recording 'film': cameras that change every few seconds."
     },
@@ -37895,7 +38363,7 @@
      "doc": "How worn 'hull' looks, 0 fresh from the yard to 1. Default 0.5."
     },
     "shape": {
-     "type": "'none' | 'box' | 'ball' | 'hull' | 'cylinder' | 'mesh'",
+     "type": "'box' | 'none' | 'ball' | 'hull' | 'cylinder' | 'mesh'",
      "optional": true,
      "doc": "How it is solid when placed: 'box', 'hull', 'mesh', 'cylinder' or 'none'. Default 'hull'."
     }
@@ -40428,7 +40896,7 @@
      "doc": "Numbers of the game's tune() for this test: { run: 7, 'guard.sight': 14 }."
     },
     "quality": {
-     "type": "'medium' | 'low' | 'high' | 'ultra'",
+     "type": "'low' | 'high' | 'medium' | 'ultra'",
      "optional": true,
      "doc": ""
     },
@@ -42422,6 +42890,86 @@
     }
    }
   },
+  "ViewOptions": {
+   "doc": "",
+   "props": {
+    "from": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "Where the camera stands, or an entity it is mounted on: then it looks where that looks. Default: it stands free, move it with view.camera."
+    },
+    "at": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "What it looks at. An entity is followed, as by a guard's camera."
+    },
+    "off": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Metres off the middle of the entity it is mounted on: right, up, ahead. Default [0, 0, 0]."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turned off the way that entity looks, in radians to its left: Math.PI looks back, as the mirror of a car does. Default 0."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Tilted up from the way that entity looks, in radians. Default 0."
+    },
+    "fov": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much it sees from top to bottom, in degrees: 90 is a wide room, 8 the scope of a rifle. Default 60."
+    },
+    "on": {
+     "type": "Entity | Object3D | LevelThing",
+     "optional": true,
+     "doc": "The thing whose flat front is the screen. Without it wear the picture yourself: g.mat({ map: view.map })."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "Pixels from top to bottom of the picture. Default 256."
+    },
+    "aspect": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of the picture by its height. Default that of the screen, else 16 / 9."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between two pictures. Default 0.1; 0 is as often as its size on the display asks for, up to every picture; Infinity is one that stays: a photograph, see take()."
+    },
+    "look": {
+     "type": "'clean' | 'night' | 'camera'",
+     "optional": true,
+     "doc": "'clean', 'camera' with the lines and the noise of a cheap one, or 'night': green, and it sees in the dark. Default 'camera' on a screen."
+    },
+    "bright": {
+     "type": "number",
+     "optional": true,
+     "doc": "How bright the picture shines, 1 as bright as what it shows. Default 1, at night 2.5."
+    },
+    "flip": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Turns left and right round, as in the mirror of a car."
+    },
+    "shows": {
+     "type": "Entity | Entity[]",
+     "optional": true,
+     "doc": "Who is seen in it and nowhere else."
+    },
+    "hides": {
+     "type": "Entity | Entity[]",
+     "optional": true,
+     "doc": "Who is not seen in it."
+    }
+   }
+  },
   "VillageOptions": {
    "doc": "",
    "props": {
@@ -43210,7 +43758,7 @@
    "doc": ""
   },
   "BodyShape": {
-   "is": "'auto' | 'none' | 'box' | 'cone' | 'ball' | 'hull' | 'capsule' | 'cylinder' | 'mesh'",
+   "is": "'box' | 'auto' | 'none' | 'cone' | 'ball' | 'hull' | 'capsule' | 'cylinder' | 'mesh'",
    "doc": ""
   },
   "BossAttack": {
@@ -43262,11 +43810,11 @@
    "doc": "A camera of a clip: its view, or [view, seconds], or [view, seconds, whom it films: a tag]."
   },
   "ClipView": {
-   "is": "'side' | 'behind' | 'face' | 'play' | 'front' | 'low' | 'high' | 'turn' | 'stand'",
+   "is": "'low' | 'high' | 'side' | 'behind' | 'face' | 'play' | 'front' | 'turn' | 'stand'",
    "doc": "'play' is the player's own view. The others film from outside: 'front' ahead of them, 'side' beside them, 'behind', 'low' from the ground up, 'high' from far above, 'turn' round them, 'stand' from one spot that they pass, 'face' close up."
   },
   "CourseStyle": {
-   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'ice' | 'toy' | 'grass'",
+   "is": "'metal' | 'wood' | 'stone' | 'scifi' | 'ice' | 'toy' | 'grass'",
    "doc": ""
   },
   "CreatureKind": {
@@ -43282,7 +43830,7 @@
    "doc": ""
   },
   "DecalName": {
-   "is": "'heart' | 'rays' | 'star' | 'target' | 'square' | 'circle' | 'ring' | 'glow' | 'burst' | 'wave' | 'swirl' | 'flake' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole' | 'halo'",
+   "is": "'square' | 'heart' | 'rays' | 'star' | 'target' | 'circle' | 'ring' | 'glow' | 'burst' | 'wave' | 'swirl' | 'flake' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole' | 'halo'",
    "doc": ""
   },
   "DeviceKind": {
@@ -43302,7 +43850,7 @@
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
-   "is": "'scifi' | 'wood' | 'glass' | 'stone' | 'wall' | 'planks' | 'barn' | 'manor' | 'office' | 'panel' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
+   "is": "'wood' | 'glass' | 'stone' | 'scifi' | 'wall' | 'steel' | 'planks' | 'barn' | 'manor' | 'office' | 'panel' | 'bars' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
    "doc": ""
   },
   "DreadKind": {
@@ -43362,12 +43910,16 @@
    "doc": ""
   },
   "FloorStyle": {
-   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'ice' | 'toy' | 'grass' | 'cake' | 'glue'",
+   "is": "'metal' | 'wood' | 'stone' | 'scifi' | 'ice' | 'toy' | 'grass' | 'cake' | 'glue'",
    "doc": ""
   },
   "FoeName": {
    "is": "'ghost' | 'slime' | 'shell' | 'swarm' | 'healer' | 'bat' | 'grunt' | 'runner' | 'brute' | 'warlord' | 'drake'",
    "doc": ""
+  },
+  "FourthPart": {
+   "is": "'all' | 'map' | 'score' | 'title' | CameraRig",
+   "doc": "What that quarter shows."
   },
   "FxCurve": {
    "is": "number | number[] | [number, number][]",
@@ -43430,7 +43982,7 @@
    "doc": ""
   },
   "How": {
-   "is": "'key' | 'plate' | 'lie' | 'look' | 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'touch' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give'",
+   "is": "'plate' | 'key' | 'lie' | 'look' | 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'touch' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give'",
    "doc": "How hands work a thing; each is a move of that name (sets/hands.ts). What a game does not say is guessed from the thing and from the words on its prompt."
   },
   "HubGenre": {
@@ -43522,7 +44074,7 @@
    "doc": ""
   },
   "Need": {
-   "is": "'side' | 'rail' | 'low' | 'high' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'lanes'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'lanes'",
    "doc": "What there can be in a style: words of what the phrases need."
   },
   "NetNews": {
@@ -43534,7 +44086,7 @@
    "doc": ""
   },
   "Notice": {
-   "is": "'body' | 'noise' | 'door' | 'touch' | 'light' | 'step' | 'blow' | 'sight' | 'lamp' | 'call'",
+   "is": "'noise' | 'body' | 'door' | 'touch' | 'light' | 'step' | 'blow' | 'sight' | 'lamp' | 'call'",
    "doc": "What made somebody look up."
   },
   "OutKind": {
@@ -43558,7 +44110,7 @@
    "doc": ""
   },
   "Palm": {
-   "is": "'fist' | 'bar' | 'flat' | 'hook' | 'point' | 'clip' | 'loose' | 'brush'",
+   "is": "'bar' | 'fist' | 'flat' | 'hook' | 'point' | 'clip' | 'loose' | 'brush'",
    "doc": "brush: only the fingers lie on it, bent back a little, as on something one runs along."
   },
   "PathName": {
@@ -43570,7 +44122,7 @@
    "doc": ""
   },
   "PickupShape": {
-   "is": "'key' | 'heart' | 'star' | 'stone' | 'coin' | 'flare' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo' | 'bottle' | 'can'",
+   "is": "'stone' | 'coin' | 'key' | 'heart' | 'star' | 'flare' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo' | 'bottle' | 'can'",
    "doc": ""
   },
   "Place": {
@@ -43606,7 +44158,7 @@
    "doc": ""
   },
   "RoofName": {
-   "is": "'clay' | 'metal' | 'flat' | 'iron' | 'tiles' | 'slate' | 'shingles' | 'thatch' | 'copper' | 'turf' | 'battlements'",
+   "is": "'metal' | 'clay' | 'flat' | 'iron' | 'tiles' | 'slate' | 'shingles' | 'thatch' | 'copper' | 'turf' | 'battlements'",
    "doc": ""
   },
   "RoomKind": {
@@ -43650,7 +44202,7 @@
    "doc": ""
   },
   "RunnerThingName": {
-   "is": "'side' | 'rail' | 'low' | 'high' | 'wall' | 'roller' | 'gap' | 'deck' | 'ramp' | 'mover'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'roller' | 'gap' | 'deck' | 'ramp' | 'mover'",
    "doc": ""
   },
   "RunnerView": {
@@ -43690,7 +44242,7 @@
    "doc": ""
   },
   "SolidKind": {
-   "is": "'side' | 'rail' | 'low' | 'high' | 'wall' | 'gap' | 'deck' | 'ramp' | 'corner'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'gap' | 'deck' | 'ramp' | 'corner'",
    "doc": ""
   },
   "SpaceName": {
@@ -43702,7 +44254,7 @@
    "doc": ""
   },
   "SpriteName": {
-   "is": "'heart' | 'rays' | 'star' | 'square' | 'ring' | 'puff' | 'ball' | 'wisp' | 'splash' | 'drop' | 'glow' | 'dot' | 'spark' | 'glint' | 'flare' | 'pillar' | 'burst' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole'",
+   "is": "'square' | 'heart' | 'rays' | 'star' | 'ring' | 'puff' | 'ball' | 'wisp' | 'splash' | 'drop' | 'glow' | 'dot' | 'spark' | 'glint' | 'flare' | 'pillar' | 'burst' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole'",
    "doc": ""
   },
   "Stance": {
@@ -43738,7 +44290,7 @@
    "doc": ""
   },
   "ThingKind": {
-   "is": "'side' | 'rail' | 'low' | 'high' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'corner'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'corner'",
    "doc": ""
   },
   "Tint": {

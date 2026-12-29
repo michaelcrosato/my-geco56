@@ -18,7 +18,7 @@ export class Murmur {
   frame() {
     const { g, o, at, to } = this; if (this.mute || this.turn++ % 6 && !this.sound) return
     if (this.turn % 6 === 1) {
-      let near = Infinity; const hear = (who: Vector3) => { const d = beside(this.line, this.level, who, _v); if (d < near) { near = d; to.copy(_v) } }; for (const p of g.players ?? []) if (p.local && p.entity?.alive) hear(p.entity.drawnAt); if (near === Infinity) hear(g.render.rigs[0].three.position)
+      let near = Infinity; const hear = (who: Vector3) => { const d = beside(this.line, this.level, who, _v); if (d < near) { near = d; to.copy(_v) } }; for (const p of g.players ?? []) if (p.local && p.entity?.alive) hear(p.entity.drawnAt); if (near === Infinity) for (const e of g.render.eyes.own) hear(e.at)
       if (near > o.range * 1.25) { this.stop(); return }
       if (!this.sound?.playing) { try { this.sound = (g as any).sfx?.(o.name, { at: at.copy(to), loop: true, bus: 'ambience', volume: o.volume, range: o.range, pitch: o.pitch, fade: 0.8 }) } catch { this.mute = true /* this build has no such sound */ } return }
     }

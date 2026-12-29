@@ -72,7 +72,7 @@ export class Posts {
   frame(dt: number) {
     const { race, course, posts, lamps } = this, { g } = race; for (const [i, f] of this.flash) if ((f.t += dt) > 1.1) this.flash.delete(i)
     const seen = race.racers.filter((r) => r.player?.local && !r.done), next = new Set(seen.map((r) => r.gate).filter((q): q is Gate => !!q)), after = new Set([...next].map((q) => course.gate(q.i + 1)).filter((q) => course.closed || q.i)); for (const [r, v] of this.veils) if (seen.includes(r) && race.state !== 'over') this.veil(r, v, dt); else { v.mesh.visible = false; v.light?.remove(); v.light = undefined }
-    if (!lamps) return; const eyes = g.render.rigs.map((r) => r.three.position), near = (p: Vector3, d: number) => eyes.some((e) => e.distanceToSquared(p) < d * d), water = course.ground === 'water' ? g.water : undefined, on = race.state !== 'over'
+    if (!lamps) return; const { eyes } = g.render, near = (p: Vector3, d: number) => eyes.near(p) < d, water = course.ground === 'water' ? g.water : undefined, on = race.state !== 'over'
     for (const [i, p] of posts.entries()) {
       const { lean: l, swing: w, at } = p, close = near(at, 120); _p.copy(at); if (close && this.kind !== 'rings') {
         // Whoever brushes a post knocks it over, and it swings back. On water it rides on the waves.

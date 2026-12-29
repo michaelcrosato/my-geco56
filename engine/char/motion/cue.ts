@@ -24,7 +24,7 @@ export interface Jolt { /** They are counted: a look has seen those up to a numb
 
 export interface Cue {
   tick: number
-  /** Put there by hand: joins and holds are dropped. */ still: boolean
+  /** Put there by hand: joins and holds are dropped. */ still: boolean; /** How often that was: not every step is drawn. */ leaps: number
   on: Stance; pos: V3; yaw: number; /** Over the ground: with what a wind takes from him. */ vel: V3
   /** What changes his speed, m/s². */ push: V3
   /** Radians a second he turns. */ turn: number; /** Metres a second he wants to go. */ asked: number
@@ -32,7 +32,7 @@ export interface Cue {
   /** How low it is over him and just ahead: metres over his feet. Infinity where he does not have to mind his head. */ roof: number
   /** Goes on his own feet. */ going: boolean
   /** Through two steps: 0 the left foot comes down, .5 the right. */ phase: number; /** Feet that have come down so far. */ steps: number
-  /** What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far). */ floor: { host?: Entity; out: V3; push: V3; grade: number }
+  /** What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far); on stairs how many treads he takes with one step. */ floor: { host?: Entity; out: V3; push: V3; grade: number; treads: number }
   /** What blows on him, m/s, and how many metres his feet are in water or in mud. */ wind: V3; wet: number
   /** While swimming, the height of the bed, depth of water, and room ahead for a stroke, in metres. */ water?: { bed: number; depth: number; room: number }
   /** How far he has raised his arms towards a bar his jump can reach, from 0 to 1. */ overhead?: number
@@ -59,8 +59,8 @@ const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', l
 /** A place for a move. */ export const showing = (): Showing => ({ move: NONE, name: '', t: 0, seconds: Infinity, stretch: 1, beat: '', u: 0, side: 0, way: 0, loop: true })
 /** The record as rules write it: with room of its own for what is not always there, so that no step makes anything anew. */
 export class Note implements Cue {
-  tick = -1; still = true; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; roof = Infinity; going = false; phase = 0; steps = 0
-  floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0 }; readonly wind = xyz(); wet = 0; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3; load?: Load; seat?: Cue['seat']
+  tick = -1; still = true; leaps = 0; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; roof = Infinity; going = false; phase = 0; steps = 0
+  floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0, treads: 0 }; readonly wind = xyz(); wet = 0; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3; load?: Load; seat?: Cue['seat']
   pickup?: Entity; hit?: V3
   part?: Cue['part']
   overhead = 0
@@ -74,7 +74,7 @@ export class Note implements Cue {
     this.overhead = b.overhead
     this.ledge = b.ledge && Object.assign(this.lip, b.ledge)
     this.water = b.water && Object.assign(this.pool, b.water)
-    this.on = b.on; this.asked = b.asked; this.tall = b.tall; this.going = b.going; this.phase = b.phase; this.steps = b.steps; const f = this.floor, was = b.floor; f.host = was.host; copy(f.out, was.out); copy(f.push, was.push); f.grade = was.grade; copy(this.wind, b.wind); this.wet = b.wet
+    this.on = b.on; this.asked = b.asked; this.tall = b.tall; this.going = b.going; this.phase = b.phase; this.steps = b.steps; const f = this.floor, was = b.floor; f.host = was.host; copy(f.out, was.out); copy(f.push, was.push); f.grade = was.grade; f.treads = was.treads; copy(this.wind, b.wind); this.wet = b.wet
     Object.assign(this.body, b.body); this.job = b.job && Object.assign(this.hands, b.job); this.landing = b.landing && Object.assign(this.end, b.landing); Object.assign(this.holds, b.holds)
   }
 }
@@ -89,7 +89,7 @@ export class Cues {
   next(e: Body, byHand: boolean): Note {
     const b = this.now, q = this.before, first = b.tick < 0; this.before = b; this.now = q; q.follow(b); q.tick = e.g.clock.tick
     // Whoever is put somewhere at once is counted. A game that only writes into pos is seen by the distance: no move takes him so far in a step, not even a grasp at an edge.
-    q.still = first || byHand || e._put !== this.put || Math.abs(e.pos.x - b.pos.x) + Math.abs(e.pos.y - b.pos.y) + Math.abs(e.pos.z - b.pos.z) > Math.max(2, e.height); this.put = e._put
+    q.still = first || byHand || e._put !== this.put || Math.abs(e.pos.x - b.pos.x) + Math.abs(e.pos.y - b.pos.y) + Math.abs(e.pos.z - b.pos.z) > Math.max(2, e.height); q.leaps = b.leaps + (q.still ? 1 : 0); this.put = e._put
     copy(q.pos, e.pos); copy(q.vel, e.vel); q.yaw = e.yaw; q.plays = e.anim.actions
     if (q.still) { q.push.x = q.push.y = q.push.z = q.turn = 0 } else { q.push.x = (e.vel.x - b.vel.x + b.wind.x) * 60; q.push.y = (e.vel.y - b.vel.y) * 60; q.push.z = (e.vel.z - b.vel.z + b.wind.z) * 60; q.turn = Math.atan2(Math.sin(q.yaw - b.yaw), Math.cos(q.yaw - b.yaw)) * 60 }
     const at = e.watching as (Place & { height?: number; eye?: number }) | undefined; if (at && e.alive) { toVec(at, _v); q.look = copy(q.eyes, _v); if (at.height) q.look.y += at.eye ?? at.height * 0.9 } else q.look = undefined

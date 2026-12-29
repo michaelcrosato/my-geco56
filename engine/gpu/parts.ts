@@ -232,7 +232,7 @@ fn sunPlain(at: vec3f, depth: f32) -> f32 { if (depth >= g.sunParts.y) { return 
 
 part('lamps', /* wgsl */`
 #include globals, maths
-/// A lamp: kind 0 shines all around, 1 is a cone, 2 a hand torch. Its light stays inside the box lo … hi. 3 stands in a room and shines out of its window, which has the corners lo and hi and is deep metres before it.
+/// A lamp: kind 0 shines all around, 1 is a cone, 2 a hand torch. Its light stays inside the box lo … hi. 3 stands in a room and shines out of its window, which has the corners lo and hi and is deep metres before it. 4 shines through a hole that may be turned as it likes: lo is its middle, hi the way to its right rim, inner half its height, m1 is 1 if it is round.
 struct Lamp { at: vec3f, range: f32, color: vec3f, decay: f32, dir: vec3f, outer: f32, lo: vec3f, inner: f32, hi: vec3f, kind: f32, shade: f32, deep: f32, m1: f32, m2: f32 }
 #if GL
 struct LampList { list: array<Lamp, 16> }
@@ -281,6 +281,10 @@ fn beamOf(light: vec3f) -> vec3f { let l = max3(light); return light * (l / (l +
 fn lampLight(l: Lamp, at: vec3f, n: vec3f, dir: ptr<function, vec3f>) -> vec3f {
   let v = l.at - at; let d = length(v); *dir = v / max(d, 1e-5);
 #if CONES
+  if (l.kind > 3.5) {
+    let ahead = dot(v, l.dir); if (ahead <= l.deep || d >= l.range) { return vec3f(0); } let q = l.at - v * (l.deep / ahead) - l.lo; let soft = 0.012 + 0.1 * (1.0 - l.deep / ahead); let wide = length(l.hi); let r = l.hi / wide; let p = abs(vec2f(dot(q, r) / wide, dot(q, cross(r, l.dir)) / l.inner));
+    let e = saturate(0.5 - (p - 1.0) * vec2f(wide, l.inner) / (2.0 * soft)); return l.color * (select(e.x * e.y, saturate(0.5 - (length(p) - 1.0) * min(wide, l.inner) / (2.0 * soft)), l.m1 > 0.5) * fall(d, l.range, l.decay));
+  }
   if (l.kind > 2.5) { // a picture of the window on whatever stands before it, less sharp the further away that is
     let ahead = dot(v, l.dir); if (ahead <= l.deep || d >= l.range) { return vec3f(0); } let q = l.at - v * (l.deep / ahead); let soft = 0.012 + 0.1 * (1.0 - l.deep / ahead); let half = (l.hi - l.lo) * 0.5; let off = abs(q - l.lo - half); let e = off - half - abs(l.dir) * 1e3; let s = saturate(0.5 - e / (2.0 * soft));
     let across = vec2f(dot(off, 1.0 - abs(l.dir) - vec3f(0, 1, 0)), abs(q.y - l.lo.y - half.y * 1.1)); let bar = 1.0 - 0.75 * smoothstep(0.03 + soft * 0.5, 0.012, min(across.x, across.y)) * (0.04 / (0.04 + soft)); return l.color * (s.x * s.y * s.z * bar * fall(d, l.range, 1.7));
@@ -696,13 +700,15 @@ part('behind', /* wgsl */`
 #include globals
 /// Metres straight ahead to what a depth says.
 fn metres(d: f32) -> f32 { return select(g.lens.z + d * g.lens.w, g.lens.x / (d + g.lens.y), g.lens.x != 0.0); }
+/// The same at a place on the screen (0..1): in a mirror the view begins at the glass, however much that is turned, and one depth means more metres here than there.
+fn metresAt(d: f32, uv: vec2f) -> f32 { return select(metres(d), g.lens.x / max(d + g.lens.y + dot(g.lens.zw, uv), g.lens.x / g.nearFar.y), g.lens.x != 0.0); }
 /// The solid picture behind a place on the screen (0..1), and how far away it is.
 fn behindColor(uv: vec2f) -> vec3f { return textureSampleLevel(sceneColor, soft, min(max(uv, vec2f(0)) * g.part.xy, g.part.zw), 0).rgb; }
 fn behindDepth(uv: vec2f) -> f32 { let at = vec2i(clamp(uv, vec2f(0), vec2f(0.99999)) * vec2f(textureDimensions(sceneDepth)));
 #if GL
-  return metres(textureLoad(sceneDepth, at, 0).r);
+  return metresAt(textureLoad(sceneDepth, at, 0).r, uv);
 #else
-  return metres(textureLoad(sceneDepth, at, 0));
+  return metresAt(textureLoad(sceneDepth, at, 0), uv);
 #endif
 }
 /// Where on the screen a pixel is, 0..1 from the top left.

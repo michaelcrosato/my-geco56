@@ -1,11 +1,12 @@
 // What the eye sees of the waves that things make (waves.ts): each eye has a square of water before it, in which their heights, slopes and foam are laid out as finely as its quality allows. Shaders of water read it there.
 // It is the same curve through the same cells as the one that carries boats and swimmers, so nothing floats beside what is seen. Close by, better devices add ripples that are too small to carry anything: rings round whoever
 // wades, bobs or falls in. While nothing moves in the water all of this rests.
-import { DataTexture, HalfFloatType, LinearFilter, RepeatWrapping, RGFormat, Vector2, Vector4, type PerspectiveCamera } from 'three'
+import { DataTexture, HalfFloatType, LinearFilter, RepeatWrapping, RGFormat, Vector2, Vector4 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import type { Sheet } from '../gpu/pictures'
 import type { Shader } from '../gpu/shader'
+import type { Eye } from '../render/eyes'
 import { effect } from '../render/passes'
 import { clamp } from '../core/math'
 import { face } from '../render/pipeline'
@@ -59,10 +60,10 @@ export class Ripples {
     near.sort((a, b) => a[0] - b[0]).slice(0, HULLS).forEach(([, e, w, l], i) => { to[i * 2].set(e.drawnAt.x, e.drawnAt.z, e._afloat!.sin, e._afloat!.cos); to[i * 2 + 1].set(w, l, 0, 1) })
   }
   /** Moves the small ripples before an eye on, and has whoever is in the water stir them. True once it has seen what was pressed. */
-  private ripple(v: View, i: number, cam: PerspectiveCamera, far: number, dt: number): boolean {
-    const { g } = this, { pipeline, gpu, quality, rigs } = g.render; if (quality.name === 'low') { if (v.fine) { for (const s of v.fine.at) s.dispose(); v.fine = undefined } return true }
+  private ripple(v: View, { three: cam, rig }: Eye, far: number, dt: number): boolean {
+    const { g } = this, { pipeline, gpu, quality } = g.render; if (quality.name === 'low') { if (v.fine) { for (const s of v.fine.at) s.dispose(); v.fine = undefined } return true }
     v.fine ??= { at: [0, 1].map(() => gpu.pictures.sheet('ripples', POINTS, POINTS, 'rgba16float')) as [Sheet, Sheet], n: 0, x: 0, z: 0, due: 0, idle: 9, fresh: true, was: new WeakMap() }
-    const f = v.fine, step = NEAR / POINTS, who = rigs[i]?.target, on = who instanceof Entity ? who.drawnAt : undefined, e = cam.matrixWorld.elements, flat = Math.hypot(e[8], e[10]) || 1, x = Math.round((on?.x ?? cam.position.x - e[8] / flat * far) / step) * step, z = Math.round((on?.z ?? cam.position.z - e[10] / flat * far) / step) * step; f.due = Math.min(f.due + dt, 0.05); let n = 0
+    const f = v.fine, step = NEAR / POINTS, who = rig?.target, on = who instanceof Entity ? who.drawnAt : undefined, e = cam.matrixWorld.elements, flat = Math.hypot(e[8], e[10]) || 1, x = Math.round((on?.x ?? cam.position.x - e[8] / flat * far) / step) * step, z = Math.round((on?.z ?? cam.position.z - e[10] / flat * far) / step) * step; f.due = Math.min(f.due + dt, 0.05); let n = 0
     if (f.due < 1 / 60) return false; const { drops } = v; for (const d of drops) d.w = 0
     for (const h of this.wakes.fresh) if (n < MOST) drops[n++].set(h.x, h.z, clamp(0.12 + h.r * 0.15, 0.18, 0.6), Math.min(4, 1.2 + h.depth * 3))
     for (const q of g.entities) {
@@ -79,13 +80,13 @@ export class Ripples {
       const within = e.alive && !e.parent && e.visible && g.water.height(p.x, p.z) > y + tall * (e.half ? 0.3 : -0.3), k = clamp((this.lies.get(e) ?? 0) + (within ? 4 : -4) * dt); this.lies.set(e, k); if (k > 0) heads[n++].set(p.x, y, p.z, k * (e.half ? Math.max(e.half.x, e.half.y, e.half.z) : tall * 0.62))
     } for (; n < 4; n++) heads[n].w = 0
   }
-  /** Lays out the waves before every eye. */
-  frame(cams: PerspectiveCamera[], level: number, alpha: number, dt: number) {
-    this.heed(dt); const { waves } = this.wakes, share = this.wakes.share(alpha), { value: boxes } = this.boxes, n = Math.max(1, cams.length); this.sails.frame(cams.map((c) => c.position), dt, () => { this.fit(n); return this.laid! }, n * 2, boxes[8]); for (let i = 0; i < 8; i++) boxes[i].w = 0; const { fresh } = this.wakes; let k = 0, seen = false; for (const h of fresh) if (h.n++ < 9) fresh[k++] = h /* the water stirs a few steps after the stone went in */; fresh.length = k; if (!waves.tiles.length) return; this.fit(n)
-    cams.forEach((c, i) => {
-      if (i > 3) return; const e = c.matrixWorld.elements, dx = -e[8], dy = -e[9], dz = -e[10], flat = Math.hypot(dx, dz) || 1, far = Math.min(SPAN * 0.3, dy < -0.05 ? Math.max(0, (c.position.y - level) / -dy * flat) : 1e9), x = c.position.x + dx / flat * far, z = c.position.z + dz / flat * far
+  /** Lays out the waves before the eyes of those who play. Whoever sees water in a mirror stands beside it, and sees theirs. */
+  frame(eyes: readonly Eye[], level: number, alpha: number, dt: number) {
+    this.heed(dt); const { waves } = this.wakes, share = this.wakes.share(alpha), { value: boxes } = this.boxes, n = Math.max(1, eyes.length); this.sails.frame(eyes.map((e) => e.at), dt, () => { this.fit(n); return this.laid! }, n * 2, boxes[8]); for (let i = 0; i < 8; i++) boxes[i].w = 0; const { fresh } = this.wakes; let k = 0, seen = false; for (const h of fresh) if (h.n++ < 9) fresh[k++] = h /* the water stirs a few steps after the stone went in */; fresh.length = k; if (!waves.tiles.length) return; this.fit(n)
+    eyes.forEach((eye, i) => {
+      if (i > 3) return; const { three: c } = eye, e = c.matrixWorld.elements, dx = -e[8], dy = -e[9], dz = -e[10], flat = Math.hypot(dx, dz) || 1, far = Math.min(SPAN * 0.3, dy < -0.05 ? Math.max(0, (c.position.y - level) / -dy * flat) : 1e9), x = c.position.x + dx / flat * far, z = c.position.z + dz / flat * far
       const v = this.views[i], x0 = Math.round(x / TILE) - TILES / 2, z0 = Math.round(z / TILE) - TILES / 2; this.fill(v, x0, z0); if (!v.full) return
-      seen = this.ripple(v, i, c, Math.min(far, 9), dt) || seen; const f = v.fine, u = v.paint.uniforms; u.tFine.value = f?.at[f.n] ?? null; if (f) u.uFine.value.set(f.x, f.z, 1 / NEAR, f.idle < 4 ? 1 : 0); else u.uFine.value.w = 0
+      seen = this.ripple(v, eye, Math.min(far, 9), dt) || seen; const f = v.fine, u = v.paint.uniforms; u.tFine.value = f?.at[f.n] ?? null; if (f) u.uFine.value.set(f.x, f.z, 1 / NEAR, f.idle < 4 ? 1 : 0); else u.uFine.value.w = 0
       this.hulls(u.uHull.value, x, z)
       const lay = (layer: number, x: number, z: number, span: number) => { const step = span / this.laid!.w, mx = Math.round(x / step) * step, mz = Math.round(z / step) * step; u.uAt.value.set(mx, mz, span, share); u.uWide.value = span === SPAN ? 1 : 0; this.g.render.pipeline.paint(v.paint, this.laid!, { side: layer }); boxes[layer].set(mx, mz, 1 / span, 1) }
       lay(i * 2, x, z, SPAN); if (f && f.idle < 4) lay(i * 2 + 1, f.x, f.z, NEAR * 0.94)

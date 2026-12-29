@@ -18,12 +18,12 @@ const quad = (list: { x: number; y: number; z: number; size: number; color: Colo
 }
 /** Flames and halos go with the wall they hang on when it is cut low, and are weaker in rooms nobody is in. */
 const CUT = /* wgsl */`
-fn cutAt(t: vec2f) -> vec4f { let size = vec2f(textureDimensions(planMap)); return textureSampleLevel(planMap, planMapS, (clamp(t, vec2f(0.5), m.grid.xy - 0.5) + vec2f(0, size.y - m.grid.y)) / size, 0); } // as lvCut()
+fn cutAt(t: vec2f) -> vec4f { let size = vec2f(textureDimensions(planMap)); return textureSampleLevel(planMap, planMapS, (clamp(t, vec2f(0.5), m.grid.xy - 0.5) + vec2f(0, size.y - m.grid.y * (1.0 + m.nth))) / size, 0); } // as lvCut()
 fn still(p: vec3f) -> f32 {
   if (m.cut.x < 0.5) { return 1.0; } let h = p.y - m.cut.z; let t = (p.xz - m.box.xy) * m.box.z; let d = 0.45 * m.box.z; let c = cutAt(t);
   let low = min(c, min(min(cutAt(t + vec2f(d, 0)), cutAt(t - vec2f(d, 0))), min(cutAt(t + vec2f(0, d)), cutAt(t - vec2f(0, d))))); let top = mix(low.r, low.b, m.cut.y);
   return select(mix(c.g, c.a, m.cut.y), 0.0, h > m.cut.w + 1.0 || (top < 0.99 && h > top * m.cut.w + 0.15));
-}`, CUTS = { planMap: LV.planMap, cut: LV.cut, box: LV.box, grid: LV.grid }
+}`, CUTS = { planMap: LV.planMap, cut: LV.cut, box: LV.box, grid: LV.grid, nth: LV.nth }
 const SNOW = new Color('#ffffff')
 export class Glow {
   flames: Flame[] = []; halos: Halo[] = []; private rays: { pos: number[]; q: number[]; col: number[]; idx: number[] } = { pos: [], q: [], col: [], idx: [] }; private meshes: Mesh[] = []

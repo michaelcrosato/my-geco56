@@ -1,6 +1,6 @@
 // Creatures grown from a description: g.creature('panda', { pos: [2, 3] }). See creature-kinds.ts for what they can be,
 // creature-grow.ts for how a description becomes a body, creature-moves.ts for what they can do.
-import { BufferGeometry, Color, Euler, Float32BufferAttribute, Frustum, Matrix4, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Quaternion, Sphere, Vector3, Vector4 } from 'three'
+import { BufferGeometry, Color, Euler, Float32BufferAttribute, Matrix4, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Quaternion, Sphere, Vector3, Vector4 } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity, standing, type EntityOptions, type Hurt } from '../core/entity'
 import { check, fail, report, suggest, warn } from '../core/errors'
@@ -512,8 +512,8 @@ export class Creature extends Entity {
     const herd = this.g.herd, ob = this._ob, P = this._pose, R = this.plant.rig, M = this.walker?.mover; if (M?.lift && !this.parent) ob.position.y += M.lift; if (this.runner) this.round.lay(this, this.runner.spun, this.height / 1.8, dt); // Moved by the game itself: it stands on what is near below it, or holds on to an edge.
     const plan = this.made.look.plan, led = !M && !this.parent && this.alive && !this.grab && plan !== 'fly' && plan !== 'float' && plan !== 'swim' && this.mime?.grounded !== false; if (led || this.perch) { const p = this.perch ??= new Perch(this, () => this.height, () => this.radius, () => this._reach); p.update(dt, led, this.acting); ob.position.add(p.off); if (p.turn) ob.quaternion.multiply(_q.setFromAxisAngle(_up, p.turn)); const on = p.kind === 'hang'; if (on !== !!this.clings) { if (on) this._pose.plays.push(this.clings = { move: findMove('hang', false)!, t: 0, speed: 1, w: 0, ending: false, upper: false, fade: 0.2, loop: true }); else { this.clings!.ending = true; this.clings = undefined } } if (this.clings) this.clings.t += dt }
     if (this.parent) ob.updateWorldMatrix(true, false); else ob.updateMatrix(); let seen = ob.visible; for (let x = ob.parent; seen && x && this.parent; x = x.parent) seen = x.visible
-    _m.copy(this.parent ? ob.matrixWorld : ob.matrix); const views = this.g.render.rigs; let inView = false, px = 0
-    if (seen) { _sphere.center.setFromMatrixPosition(_m); _sphere.center.y += this.height * 0.5; _sphere.radius = Math.max(this.height * 1.15, this.radius * 2.6) + (this.grab ? this.grab.to.distanceTo(ob.position) : 0); for (let i = 0; i < views.length; i++) { const cam = views[i].three, d = Math.max(0.1, cam.position.distanceTo(_sphere.center)); px = Math.max(px, this.height / d / Math.tan(cam.fov * 0.00873) * 0.5 * this.g.render.height / (views.length > 2 ? 2 : 1)); if (d < this.height * 2 || frusta[i]?.intersectsSphere(_sphere)) inView = true } if (px < 2.5) seen = false }
+    _m.copy(this.parent ? ob.matrixWorld : ob.matrix); let inView = false, px = 0
+    if (seen) { _sphere.center.setFromMatrixPosition(_m); _sphere.center.y += this.height * 0.5; _sphere.radius = Math.max(this.height * 1.15, this.radius * 2.6) + (this.grab ? this.grab.to.distanceTo(ob.position) : 0); const { x, y, z } = _sphere.center; for (const e of this.g.render.eyes.list) { const d = Math.max(0.1, e.at.distanceTo(_sphere.center)); px = Math.max(px, this.height / d / Math.tan(e.three.fov * 0.00873) * 0.5 * e.high); if (d < this.height * 2 || e.sees(x, y, z, _sphere.radius)) inView = true } if (px < 2.5) seen = false }
     herd.place(this._row, _m, seen); this.unseen = !seen; if (!seen) return
     // Those out of sight or far away move less often.
     this.wait += dt; const pace = !inView ? 5 : px < 26 ? 3 : px < 60 ? 2 : 1; if (P.out && (turn + this._row) % pace) { this.put(herd, P, false); return } dt = Math.min(0.12, this.wait); this.wait = 0
@@ -554,7 +554,7 @@ export class Creature extends Entity {
 const SHOWN: Record<string, string> = { wall: 'cling', hang: 'hang', pull: 'climb', climb: 'climb', rope: 'climb', rail: 'surf', zip: 'hang', hook: 'reel', swing: 'hang', glide: 'glide', pound: 'tuck', slide: 'skid', dash: 'dash', triple: 'roll', roll_out: 'roll', backflip: 'over_back', sideflip: 'over_back', whirl: 'spin', spin_jump: 'spin', pound_jump: 'spin', dive: 'dive', belly: 'belly', roll: 'roll', land_roll: 'roll', roll_on: 'roll' }
 /** Those of them that are moves by name (motion/law.ts), which count before what they are like: how many seconds they take, 0 for as long as the leap lasts. */
 const LEAPS: Record<string, number> = { triple: 0, roll_out: 0, backflip: 0, sideflip: 0, spin_jump: 0, pound_jump: 0, whirl: 0.45, dive: 0.3, belly: 0.2, roll: 0.38, land_roll: 0.38, roll_on: 0.34 }
-const _c = new Color(), _at = new Vector3(), frusta: Frustum[] = []
+const _c = new Color(), _at = new Vector3()
 /** Writes colours, materials and face into a creature's row. */
 function dress(h: Herd, r: number, made: Resolved, plant: Plant, height: number) {
   const c = made.colors, l = made.look, f = plant.rig.face, [rough, sheen, fuzz] = MATERIALS[l.material] ?? MATERIALS.soft, eye = l.eyes, style = eye === 'big' || eye === 'slit' ? 1 : eye === 'glow' ? 2 : eye === 'led' ? 3 : 0, marked = !['plain', 'socks', 'eyes'].includes(l.pattern), soft = l.material === 'fuzzy' ? 0.05 : 0
@@ -684,9 +684,8 @@ export const creaturePlugin: Plugin = {
       const d2 = dx * dx + dz * dz; if (d2 >= r * r || Math.abs(a.pos.y - b.pos.y) > (a.height + b.height) / 2) continue; const d = Math.sqrt(d2) || 0.01, k = (r - d) * 0.35 / d, s = a.weight / (a.weight + b.weight); a.pos.x -= dx * k * (1 - s); a.pos.z -= dz * k * (1 - s); b.pos.x += dx * k * s; b.pos.z += dz * k * s
     }
   },
-  draw(g) { if (!g.render.jumped) return; watch(g); for (const e of g.entities) if (e instanceof Creature && e.unseen) { e._place(g.alpha); e._show(0, g.alpha, count) } },
+  draw(g) { if (!g.render.jumped) return; for (const e of g.entities) if (e instanceof Creature && e.unseen) { e._place(g.alpha); e._show(0, g.alpha, count) } },
   frame(g, dt, alpha) {
-    watch(g)
     const turn = ++count; let any = false; for (const e of g.entities) if (e instanceof Creature) { e.furry = 0; e._show(g.paused ? 0 : dt * g.speed, alpha, turn); any = true; if (e.furry > 105) coats.push(e) } g.herd.mesh.visible = any
     const B = g.herd.behind; B.begin(); if (any) for (const p of g.players) if (p.entity instanceof Creature && p.entity._row >= 0) p.entity._hide(g.herd, dt); B.end()
     // Real fur for the nearest few.
@@ -694,7 +693,6 @@ export const creaturePlugin: Plugin = {
   },
 }
 let count = 0; const coats: Creature[] = []
-function watch(g: Game) { const { rigs } = g.render; frusta.length = rigs.length; rigs.forEach((r, i) => { r.three.updateMatrixWorld(); (frusta[i] ??= new Frustum()).setFromProjectionMatrix(_m.multiplyMatrices(r.three.projectionMatrix, r.three.matrixWorldInverse)) }) }
 /** Anybody who walks, also those who are not creatures. */
 type Walking = Entity & { radius: number; height: number; weight: number }
 const crowd: Walking[] = []

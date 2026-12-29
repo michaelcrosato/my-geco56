@@ -76,7 +76,7 @@ export class Materials {
       const glow = tex('glow'); if (glow) { m.emissiveMap = glow; m.emissive.set('#ffffff'); m.emissiveIntensity = o.power ?? lib.glow ?? 1.6 }
       if (lib.cut) { m.alphaToCoverage = true; m.alphaTest = lib.cut /* where a pixel has one sample only: the player may change the quality at any time */; m.side = DoubleSide }
     }
-    if (o.map) { m.map = o.map; m.map.wrapS = m.map.wrapT = RepeatWrapping }
+    if (o.map) { m.map = o.map; m.map.wrapS = m.map.wrapT = RepeatWrapping; if (o.map.userData.whole) m.userData.tile = 0 }
     if (o.tile) m.userData.tile = o.tile
     if (o.glow !== undefined) { toColor(o.glow, m.emissive); m.emissiveIntensity = o.power ?? 1.6 }
     if ((o.opacity ?? 1) < 1) { m.transparent = true; m.opacity = o.opacity }
