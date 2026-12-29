@@ -9,6 +9,8 @@ import { furnishKind, KINDS, type Kind } from './grim'
 import { fit } from './fittings'
 import { MORE_SETS } from './sets'
 import { ceilingLights, wallLights } from './hang'
+import { mineRails } from './track'
+import { ROOMS } from './under'
 import type { Tint } from '../../core/math'
 import type { Bay } from './shell'
 
@@ -70,6 +72,7 @@ function spine(d: Dresser): { x0: number; z0: number; x1: number; z1: number; lo
 const carpet = (d: Dresser, off: number, w: number) => { const s = spine(d), x = s.x1 > s.x0 ? off : 0, z = s.z1 > s.z0 ? off : 0; runner(d, s.x0 + x, s.z0 + z, s.x1 - x, s.z1 - z, w) }
 /** A drain with a grating down the middle of the floor, dark water glinting below. */
 function gutter(d: Dresser) {
+  if (d.room.cells.some((c) => d.level.shell.channel(c))) return // there the water runs in the open
   const s = spine(d), x = s.x1 - s.x0 > s.z1 - s.z0, w = 0.32, y = d.y, [a, b] = x ? [s.x0, s.x1] : [s.z0, s.z1], v = x ? s.z0 : s.x0, S = d.level.stills, bar = S.sheet({ tint: '#4b4f49', metal: 0.7, rough: 0.55 }, d.room.id, false, false), put = (sheet: Sheet, u0: number, u1: number, v0: number, v1: number, h: number) => x ? sheet.slab(u0, v0, u1, v1, y + h, true) : sheet.slab(v0, u0, v1, u1, y + h, true)
   put(S.sheet({ tint: '#0b120d', rough: 0.06 }, d.room.id, false, false), a, b, v - w, v + w, 0.004); for (const e of [-1, 1]) put(bar, a, b, v + e * w - 0.045, v + e * w + 0.045, 0.012); for (let u = a + 0.06; u < b; u += 0.13) put(bar, u - 0.03, u + 0.03, v - w, v + w, 0.01)
 }
@@ -122,7 +125,7 @@ export const THEMES: Record<string, Theme> = {
   dig(d) { colonnade(d); d.corner(['ore', 'ore', 'crate_wood'], 3); d.corner(['ore', 'barrel'], 2); d.wall(['minecart', 'crate_metal', 'ore'], 3); d.strew(['pickaxe_bronze', 'bucket_metal', 'rope_coil_2'], 3, { edge: true }); const m = d.middle(1.6, 1.3); if (m) d.put('minecart', m.x, m.z, m.yaw) },
   minestore(d) { colonnade(d); crates(d, 3); d.wall(['barrel_rack', 'crate_metal', 'barrel', 'workbench'], 4); d.strew(['pickaxe_bronze', 'rope_coil_1'], 2, { edge: true }) },
   camp(d) { colonnade(d); const m = d.middle(3, 3); if (m) { d.lamp('campfire', m.x, 0, m.z); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.5; d.put(d.rng.pick(['stool', 'crate_wood', 'sack']), m.x + Math.sin(a) * 1.5, m.z + Math.cos(a) * 1.5, a + 3.14) } } d.corner(['crate_wood', 'barrel', 'sack'], 3); d.wall(['bed_2', 'chest'], 2) },
-  track(d) { const long = d.w > d.d; if (Math.min(d.w, d.d) < 7) { const C = d.level.cell; for (const c of d.room.cells) for (let k = 0; k < C / 2.1; k++) { const o = (k + 0.5) * 2.1 - C / 2; d.put('rails', c.pos.x + (long ? o : 0), c.pos.z + (long ? 0 : o), long ? Math.PI / 2 : 0, { free: true, solid: false, far: 60 }) } } d.wall(['minecart', 'ore', 'crate_wood', 'barrel'], Math.round(Math.max(d.w, d.d) / 9)) },
+  track(d) { if (d.room.narrow || Math.min(d.w, d.d) < 7) for (const { x, z, yaw } of mineRails(d.level, d.room, d.rng)) if (d.rng.chance(0.7)) d.put('minecart', x, z, yaw, { force: true, y: 0.05 }); d.wall(['minecart', 'ore', 'crate_wood', 'barrel'], Math.round(Math.max(d.w, d.d) / 9)) },
   cavern(d) { const k = d.level.rock[d.room.floor]; if (k) dripstones(d, k); d.strew(['rubble', 'stone_block_3', 'skulls', 'rubble'], Math.round(d.w * d.d / 40), { edge: true }) },
   // ---- taverns ----
   taproom(d) {
@@ -190,6 +193,7 @@ export const THEMES: Record<string, Theme> = {
   // ---- stores ----
   racks(d) { lines(d, [['#d9a92c', -1.35, 0.1], ['#d9a92c', 1.35, 0.1]]); const y = d.w > d.d ? 0 : Math.PI / 2; rows(d, 'rack_pallet', 2.86, 4.2, y, { margin: 1.4 }); d.corner(['pallet_boxes', 'pallet'], 2); d.corner(['drum', 'drum', 'drum'], 3); d.wall(['pallet_boxes', 'pallet', 'workbench_steel'], 2); d.strew(['cone'], 3, { edge: true, free: false, solid: true }) },
   loading(d) { lines(d, [['#d9a92c', -1.6, 0.1], ['#d9a92c', 1.6, 0.1]]); const m = d.middle(3, 4); if (m) d.put('forklift', m.x, m.z, m.yaw + 0.5); rows(d, 'pallet_boxes', 2.3, 2.3, 0, { margin: 1.4, skip: 0.45 }); d.corner(['drum', 'drum', 'drum', 'drum'], 5); d.corner(['box_card_2', 'box_card_1', 'box_card_2'], 4); d.strew(['cone', 'pallet'], 5, { edge: true, free: false }) },
+  ...ROOMS,
   workshop(d) { d.wall(['workbench_steel', 'cabinet_files', 'workbench_steel', 'rack_pallet'], 5); d.corner(['drum', 'crate_metal'], 3); d.corner(['ladder'], 1); const m = d.middle(2, 1.2); if (m) d.put('workbench_steel', m.x, m.z, m.yaw); d.adorn('clock', 1, 2.4) },
 }
 /** Stalls along the walls, wherever they leave the ways clear: two sides, a manger with hay, and straw to stand on. */

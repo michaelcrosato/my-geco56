@@ -5569,7 +5569,7 @@
     },
     {
      "name": "lock",
-     "sig": "lock(key?: string): this",
+     "sig": "lock(key?: string | { key?: string; says?: string }): this",
      "doc": "Locks it, with a key's name if you like."
     },
     {
@@ -5586,6 +5586,11 @@
      "name": "open",
      "sig": "open(by?: Entity): boolean",
      "doc": "Opens it, away from whoever opens it, or else from whoever is near. A locked door only rattles."
+    },
+    {
+     "name": "says",
+     "sig": "says: string",
+     "doc": "What whoever tries it meanwhile is told."
     },
     {
      "name": "swing",
@@ -8203,6 +8208,12 @@
      "file": "engine/game.ts"
     },
     {
+     "name": "supply",
+     "sig": "supply(name: SupplyKind | (string & {}), o?: SupplyOptions): Supply",
+     "doc": "Something that is carried, counted and used up, with a button and a number: const flares = g.supply('flare', { count: 3 }). Known: 'flare', 'stone', 'bottle', 'can', 'battery', 'medkit'; any other name with run.",
+     "file": "engine/kit/supply.ts"
+    },
+    {
      "name": "surfaceAt",
      "sig": "surfaceAt(x: number, z: number): string  or  surfaceAt(x: number, z: number): string",
      "doc": "What the ground is made of at a place, for footsteps and rules. What the ground is made of at a place, for footsteps.",
@@ -8294,7 +8305,7 @@
     },
     {
      "name": "use",
-     "sig": "use(e: Entity | LevelThing, o: UseOptions): { remove(): void }",
+     "sig": "use(e: Entity | LevelThing | Place, o: UseOptions): { remove(): void }",
      "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). remove() of what it gives back takes the offer away again.",
      "file": "engine/kit/combat.ts"
     },
@@ -8702,8 +8713,8 @@
     },
     {
      "name": "turns",
-     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; SHINE: boolean; }",
-     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. NEAR: things that stand close to each other darken and light each other (render/bounce.ts). SHINE: what is wet or polished mirrors what stands around it (mirrored() in parts.ts)."
+     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; SHINE: boolean; LV_YEARS: boolean; }",
+     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. LV_YEARS: not all of its rooms are of the same age. NEAR: things that stand close to each other darken and light each other (render/bounce.ts). SHINE: what is wet or polished mirrors what stands around it (mirrored() in parts.ts)."
     },
     {
      "name": "unslot",
@@ -10701,7 +10712,7 @@
     {
      "name": "at",
      "sig": "at(col: number, row: number, floor?: number): Vector3",
-     "doc": "Middle of a cell, on the floor."
+     "doc": "Middle of a cell, on the floor. Halves lie between two cells: level.at(12.5, 3)."
     },
     {
      "name": "canPlace",
@@ -10717,6 +10728,11 @@
      "name": "cells",
      "sig": "cells: LevelCell[]",
      "doc": ""
+    },
+    {
+     "name": "cross",
+     "sig": "cross(who: Entity | Entity[], o?: LevelCrossOptions): LevelRoom",
+     "doc": "Takes somebody, or several, to the same place in the same room at its other time: if (g.input.pressed('cross')) level.cross(hero). Rooms are there twice through rooms: { A: 'library', a: { twin: 'A', wear: 1 } }. Gives back the room they come to, or nothing where there is no other time."
     },
     {
      "name": "distanceTo",
@@ -10847,6 +10863,11 @@
      "name": "things",
      "sig": "things: LevelThing[]",
      "doc": "Everything that stands, lies or hangs here: name, room, pos, yaw, top (height of its upper side), size, object; take() removes it."
+    },
+    {
+     "name": "twin",
+     "sig": "twin(p: Place, to?: string): Vector3",
+     "doc": "The same place at the other time of its room, so that what somebody leaves in one is found in the other: chest.pos.copy(level.twin(crate.pos)). Nothing where a room is there only once."
     },
     {
      "name": "under",
@@ -11091,6 +11112,11 @@
      "name": "theme",
      "sig": "theme: string",
      "doc": "What it is furnished as, such as 'library'."
+    },
+    {
+     "name": "twins",
+     "sig": "twins: LevelRoom[]",
+     "doc": "This room at its other times: see level.cross."
     }
    ]
   },
@@ -11167,6 +11193,11 @@
      "name": "top",
      "sig": "top: number",
      "doc": "Height of its upper side in the world: what you put there stands on it."
+    },
+    {
+     "name": "twin",
+     "sig": "twin: LevelThing",
+     "doc": "The same thing at the other time of its room, unless the years have taken it."
     },
     {
      "name": "yaw",
@@ -18830,6 +18861,67 @@
      "name": "taken",
      "sig": "taken: number",
      "doc": "How many maps the last view took."
+    }
+   ]
+  },
+  "Supply": {
+   "file": "engine/kit/supply.ts",
+   "doc": "Something the players carry, as g.supply gives it.",
+   "members": [
+    {
+     "name": "action",
+     "sig": "action: string",
+     "doc": "The action of its button."
+    },
+    {
+     "name": "count",
+     "sig": "count: number",
+     "doc": "How many the player at this device has, or the first one. Set it to give or take."
+    },
+    {
+     "name": "drop",
+     "sig": "drop(at: Place, n?: number): Entity",
+     "doc": "So many lie at a place, for whoever comes: flares.drop(level.at(4, 2), 2)."
+    },
+    {
+     "name": "give",
+     "sig": "give(n?: number, who?: Entity): number",
+     "doc": "Gives somebody some, the first player if nobody is named. Gives back how many there was room for."
+    },
+    {
+     "name": "icon",
+     "sig": "icon: string",
+     "doc": ""
+    },
+    {
+     "name": "label",
+     "sig": "label: string",
+     "doc": ""
+    },
+    {
+     "name": "max",
+     "sig": "max: number",
+     "doc": "How many one can carry."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: SupplyOptions",
+     "doc": ""
+    },
+    {
+     "name": "of",
+     "sig": "of(who: Entity): number",
+     "doc": "How many somebody has: flares.of(hero)."
+    },
+    {
+     "name": "use",
+     "sig": "use(who?: Entity): boolean",
+     "doc": "Uses one now, by code. False if there is none, or it cannot be used now."
     }
    ]
   },
@@ -26978,6 +27070,11 @@
      "optional": true,
      "doc": "Name of the key it needs, such as 'gold' or 'red'. It stays shut until door.unlock(). The name also colours the lock when it is a colour."
     },
+    "says": {
+     "type": "string",
+     "optional": true,
+     "doc": "What whoever tries it is told while it is locked: 'It is bolted from the other side'."
+    },
     "auto": {
      "type": "boolean",
      "optional": true,
@@ -31594,6 +31691,26 @@
     }
    }
   },
+  "LevelCrossOptions": {
+   "doc": "",
+   "props": {
+    "to": {
+     "type": "string",
+     "optional": true,
+     "doc": "Which time to go to, by the letter of its room, where there are more than two. Default the next one."
+    },
+    "look": {
+     "type": "'flash' | 'none' | 'dark'",
+     "optional": true,
+     "doc": "What the eye notices of it: 'flash' (default), 'dark' for a blink, or 'none'."
+    },
+    "sfx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "What is heard: a sound of the library, or false for nothing. Default 'reverse_whoosh_medium_strong'."
+    }
+   }
+  },
   "LevelHoldOptions": {
    "doc": "",
    "props": {
@@ -31696,6 +31813,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Set false for no roof: courtyards and ruins under the sky. From above, ceilings are never drawn."
+    },
+    "vault": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Round ceilings between ribs. metro, winecellar, crypt and sewer have them unless you say false; true gives them to any style of plain walls."
     },
     "outside": {
      "type": "boolean | OutsideOptions",
@@ -31829,8 +31951,33 @@
    "props": {
     "theme": {
      "type": "string",
-     "optional": false,
-     "doc": "What the room is for: 'morgue'."
+     "optional": true,
+     "doc": "What the room is for: 'morgue'. Without it one is chosen that suits the style; a twin is what the first is."
+    },
+    "twin": {
+     "type": "string",
+     "optional": true,
+     "doc": "This is the room with that letter at another time: { twin: 'A', wear: 1 }. Draw it alike, somewhere else on the map: it gets the same things in the same places, as so many years have left them. What lies behind its doors and is drawn alike as well comes along. level.cross(hero) takes somebody from one to the other."
+    },
+    "wear": {
+     "type": "number",
+     "optional": true,
+     "doc": "How worn this room is, 0 to 1. Default as the level."
+    },
+    "blood": {
+     "type": "number",
+     "optional": true,
+     "doc": "Blood on this floor, 0 to 1."
+    },
+    "mould": {
+     "type": "number",
+     "optional": true,
+     "doc": "Mould in this room, 0 to 1."
+    },
+    "light": {
+     "type": "number",
+     "optional": true,
+     "doc": "Strength of its lamps, 1 as the others, 0 for none."
     },
     "sign": {
      "type": "string | false",
@@ -33772,6 +33919,11 @@
      "type": "(who: any, self: any) => void",
      "optional": true,
      "doc": "Runs when it is taken."
+    },
+    "when": {
+     "type": "(who: any) => boolean",
+     "optional": true,
+     "doc": "Can they take it now? Otherwise it stays where it lies."
     },
     "tag": {
      "type": "string | string[]",
@@ -40062,6 +40214,66 @@
     }
    }
   },
+  "SupplyOptions": {
+   "doc": "",
+   "props": {
+    "count": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many each player has at first. Default 3; 0 for a thing that has to be found: its button comes with the first one."
+    },
+    "max": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many one can carry; more stay where they lie. Default 5."
+    },
+    "action": {
+     "type": "string",
+     "optional": true,
+     "doc": "The action whose button uses it. Default: 'flare', 'battery', 'heal' for a medkit, 'throw' for stones, bottles and cans; for your own the name you gave it."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is called, on its button and when one is found."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "model": {
+     "type": "Held",
+     "optional": true,
+     "doc": "What it looks like where it lies: a library model, or one of your own. The six that the engine knows have a look."
+    },
+    "run": {
+     "type": "(who: any, at: Vector3) => unknown",
+     "optional": true,
+     "doc": "What it does. at is the place where whoever uses it stands. Give back false and it is not used up. The six that the engine knows do something by themselves."
+    },
+    "toss": {
+     "type": "TossOptions",
+     "optional": true,
+     "doc": "How it flies, for what is thrown: { seconds: 40 } for a flare that burns longer, { noise: 25 }, { land: (at) => … }."
+    },
+    "when": {
+     "type": "(who: any) => boolean | string",
+     "optional": true,
+     "doc": "Can it be used now? False, or the reason why not, which is shown."
+    },
+    "hint": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "Explains it when somebody has one for the first time, and never again: 'Salt keeps them out. Lay it down with [salt].' false for no word."
+    },
+    "bot": {
+     "type": "false | ((me: any, foes: Entity[]) => boolean)",
+     "optional": true,
+     "doc": "When a computer player uses one: false for never, or (me, foes) => true."
+    }
+   }
+  },
   "SweepOptions": {
    "doc": "",
    "props": {
@@ -40481,7 +40693,7 @@
    "doc": "",
    "props": {
     "look": {
-     "type": "'stone' | 'flare' | 'can' | 'bottle'",
+     "type": "'stone' | 'flare' | 'bottle' | 'can'",
      "optional": true,
      "doc": "Default 'bottle': breaks. 'stone' and 'can' bounce and roll, 'flare' burns where it comes to rest."
     },
@@ -43030,8 +43242,8 @@
    "doc": ""
   },
   "CellKind": {
-   "is": "'pillar' | 'pool' | 'hole' | 'wall' | 'door' | 'arch' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
-   "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
+   "is": "'pillar' | 'pool' | 'hole' | 'wall' | 'door' | 'arch' | 'void' | 'mass' | 'floor' | 'window' | 'track' | 'stairs'",
+   "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter, 'track' the bed of rails, deeper than the floor."
   },
   "ChallengeKind": {
    "is": "'reach' | 'hold' | 'most'",
@@ -43262,7 +43474,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'spaceship' | 'barn' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'spaceship' | 'barn' | 'metro' | 'winecellar' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LimbName": {
@@ -43358,7 +43570,7 @@
    "doc": ""
   },
   "PickupShape": {
-   "is": "'key' | 'heart' | 'star' | 'coin' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo'",
+   "is": "'key' | 'heart' | 'star' | 'stone' | 'coin' | 'flare' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo' | 'bottle' | 'can'",
    "doc": ""
   },
   "Place": {
@@ -43504,6 +43716,10 @@
   "Steered": {
    "is": "{ control: boolean | Player }",
    "doc": "Something with legs: control says who steers it."
+  },
+  "SupplyKind": {
+   "is": "'stone' | 'flare' | 'battery' | 'medkit' | 'bottle' | 'can'",
+   "doc": ""
   },
   "Surface": {
    "is": "'snow' | 'ice' | 'rock' | 'leaves' | 'sand' | 'water' | 'grass' | 'path' | 'mud' | 'dirt' | 'gravel'",
