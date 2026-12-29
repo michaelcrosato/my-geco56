@@ -27,7 +27,7 @@ game({
     g.music('witch_waltz', { volume: 0.25 })
 
     const me = (g.player.data.who as Guest) ?? 'pip', hero = g.character(me, { pos: [0, -4.4], control: true, name: GUESTS[me].name }), maestro = g.character('maestro', { pos: [0, 0.7, 7.6], rot: Math.PI })
-    const guests = ids.filter((id) => id !== me), floor = guests.map((_, i): [number, number] => [Math.sin(i * Math.PI / 2 + 0.8) * 3.2, Math.cos(i * Math.PI / 2 + 0.8) * 3.2]), seats: [number, number, number][] = [[7.2, 3.1, 3.6], [7.3, -0.4, 4.6], [-7.2, 0.6, 1.4], [-7, 3.6, 2.2]]
+    const guests = ids.filter((id) => id !== me), floor = guests.map((_, i): [number, number] => [Math.sin(i * Math.PI / 2 + 0.8) * 3.2, Math.cos(i * Math.PI / 2 + 0.8) * 3.2]), seats: [number, number, number][] = [[7.2, 3.1, 3.6], [7.3, -0.4, 4.6], [-6.7, 0.2, 1.4], [-7, 3.6, 2.2]]
     const dances = (who: Character, id: Guest) => { who.feel('joy', 0); void who.play(GUESTS[id].dance, { loop: true }) }; let on = 0
     guests.forEach((id, i) => {
       const { name, first, yes, dance } = GUESTS[id], [x, z, rot] = seats[i], e = g.character(id, { pos: [x, z], rot, name, tag: 'guest' })
