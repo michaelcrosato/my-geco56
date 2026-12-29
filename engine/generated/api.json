@@ -8366,7 +8366,7 @@
     {
      "name": "toy",
      "sig": "toy(kind: ToyKind, o?: ToyOptions): Prop",
-     "doc": "Something to play with: 'board', 'skates' or 'sledge' to ride on, 'guitar' or 'drum' to make music. It lies there until somebody uses it: g.toy('board', { pos: [2, 0] }). By code: hero.do('ride', board), hero.do('gets_off'), hero.do('guitar', guitar).",
+     "doc": "Something to play with: 'board', 'skates' or 'sledge' to ride on, 'guitar' or 'drum' to make music, 'rod' to fish with. It lies there until somebody uses it: g.toy('board', { pos: [2, 0] }). By code: hero.do('ride', board), hero.do('gets_off'), hero.do('guitar', guitar), hero.do('fish', rod).",
      "file": "engine/kit/toys.ts"
     },
     {
@@ -20171,9 +20171,24 @@
    "doc": "",
    "members": [
     {
+     "name": "drift",
+     "sig": "drift: Vector3",
+     "doc": ""
+    },
+    {
      "name": "e",
      "sig": "e: Entity",
      "doc": ""
+    },
+    {
+     "name": "float",
+     "sig": "float: Vector3",
+     "doc": "Of a rod: where its float is by the rules, on this step and the one before; until it is thrown it hangs from the tip."
+    },
+    {
+     "name": "hooked",
+     "sig": "hooked: boolean",
+     "doc": "Something hangs on it."
     },
     {
      "name": "kind",
@@ -20187,8 +20202,8 @@
     },
     {
      "name": "leaves",
-     "sig": "leaves()",
-     "doc": "He is off it, and it stands where he was."
+     "sig": "leaves(at?: { x: number; y: number; z: number })",
+     "doc": "He is off it, and it stands beside him, or where he was before somebody put him elsewhere."
     },
     {
      "name": "lies",
@@ -20199,6 +20214,11 @@
      "name": "n",
      "sig": "n: Numbers",
      "doc": "By which numbers it rolls. An instrument has none."
+    },
+    {
+     "name": "out",
+     "sig": "out: boolean",
+     "doc": ""
     },
     {
      "name": "rider",
@@ -41223,7 +41243,7 @@
     "label": {
      "type": "string",
      "optional": true,
-     "doc": "Said on the prompt. Default 'Ride' or 'Play'."
+     "doc": "Said on the prompt. Default 'Ride', 'Play' or 'Fish'."
     },
     "model": {
      "type": "Sculpture",
@@ -43791,8 +43811,8 @@
    "doc": "A place: [x, y, z], [x, z] (on the ground), a Vector3, or anything with a pos."
   },
   "Plays": {
-   "is": "'drum' | 'guitar'",
-   "doc": "What he has in his hands to make music with."
+   "is": "'drum' | 'guitar' | 'rod'",
+   "doc": "What he has in his hands."
   },
   "PorchName": {
    "is": "'none' | 'porch' | 'hood' | 'portico'",
@@ -43983,7 +44003,7 @@
    "doc": ""
   },
   "ToyKind": {
-   "is": "'drum' | 'guitar' | 'board' | 'skates' | 'sledge'",
+   "is": "'drum' | 'guitar' | 'board' | 'skates' | 'sledge' | 'rod'",
    "doc": ""
   },
   "TrackStyle": {

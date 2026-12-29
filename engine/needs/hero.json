@@ -52,6 +52,12 @@
   "downed": [
    "get_up"
   ],
+  "fish": [
+   "fish_cast",
+   "fish_idle",
+   "fish_reel",
+   "fish_catch"
+  ],
   "pour": [
    "water"
   ],
