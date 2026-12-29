@@ -39329,7 +39329,7 @@
      "doc": "Skid marks, smoke, sparks and flames. Default true."
     },
     "arms": {
-     "type": "ArmsKind | ArmsOptions | (ArmsKind | ArmsOptions)[]",
+     "type": "ArmsOptions | ArmsKind | (ArmsOptions | ArmsKind)[]",
      "optional": true,
      "doc": "Weapons it carries: 'pulse', { kind: 'cannon', damage: 8 }, or a list. The same as v.arm()."
     },
@@ -40421,7 +40421,7 @@
    "doc": "Why a move ends."
   },
   "EngineKind": {
-   "is": "'car' | 'kart' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'spaceship' | 'sport' | 'prop' | 'jet' | 'electric'",
+   "is": "'car' | 'kart' | 'truck' | 'bike' | 'hover' | 'tank' | 'boat' | 'heli' | 'sport' | 'prop' | 'jet' | 'electric' | 'spaceship'",
    "doc": ""
   },
   "EntityEvent": {
@@ -40569,7 +40569,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'spaceship' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'spaceship' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LimbName": {
@@ -40841,7 +40841,7 @@
    "doc": "Recorded voices, by first name."
   },
   "WallName": {
-   "is": "'stone' | 'plaster' | 'boards' | 'planks' | 'logs' | 'timber' | 'brick' | 'blocks' | 'sandstone' | 'concrete' | 'iron' | 'panels' | 'hull'",
+   "is": "'stone' | 'blocks' | 'plaster' | 'boards' | 'planks' | 'logs' | 'timber' | 'brick' | 'sandstone' | 'concrete' | 'iron' | 'panels' | 'hull'",
    "doc": ""
   },
   "WaterKind": {

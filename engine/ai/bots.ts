@@ -1,6 +1,7 @@
 // Players played by the computer. The autopilot presses a player's own buttons to walk somewhere, fight or use things,
 // so that tests can play a game through and empty places can be filled.
 import { gapTo, walled } from '../kit/combat'
+import { reaches } from '../play/bot'
 import { Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
@@ -171,7 +172,7 @@ export class Autopilot {
   /** Goes up to a thing, looks at it and presses the use button. */
   async use(e: Entity, o: AutopilotOptions = {}): Promise<void> {
     await this.goTo(e, { near: 1.5, ...o }); this.turnTo(e); const a = this.first('interact', 'grab', 'confirm') ?? fail('autopilot.use(): the game has no interact action.', 'Add it: game({ controls: { interact: true } }).')
-    await this.g.wait(0.1); this.player.input.set({ press: [a] }); await this.g.wait(0.25)
+    await this.g.wait(0.1); this.player.input.set({ press: [a] }); await this.g.wait(0.25); for (let i = 0; i < 24 && reaches(this.e, e); i++) await this.g.wait(0.05)
   }
 
   // ---- hands, one step at a time ----

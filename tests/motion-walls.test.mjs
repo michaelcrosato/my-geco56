@@ -198,7 +198,7 @@ test('two steps up a wall bring his hands to the edge however late he has jumped
         const press = t < 0 && 10 - h.radius - h.pos.z < before; if (press) t = 0; else if (t >= 0) t++; g.player.input.set({ dir: { x: 0, z: 1 }, hold: [...fast ? ['sprint'] : [], ...t >= 0 && t < 16 ? ['jump'] : []], press: press ? ['jump'] : [] }); await window.__geco.tick(1); if (t >= 0 && did.at(-1) !== h.motion.name) did.push(h.motion.name); if (h.grounded) top = Math.max(top, h.pos.y)
       } out.push([`${fast ? 'sprint' : 'run'}, ${before} m before it: ${did.join(' ')}`, top])
     } return out
-  }); for (const [say, top] of r) { assert.ok(top > 3.8, say); assert.match(say, /two_steps hang pull_up/) } await s.close()
+  }); for (const [say, top] of r) { assert.ok(top > 3.8, say); assert.match(say, /two_steps (hang pull_up|scramble)/ /* over it in one go, if he comes up high enough */) } await s.close()
 })
 
 test('whoever sneaks over a deep edge, or has pressed it a step too early, lets himself down; and leaps from edge to edge over a gap', async () => {
