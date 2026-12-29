@@ -39,18 +39,24 @@ export function band(H: Heap, line: Spot[], wide: number | ((t: number) => numbe
 /** The pins of a sheet: rows of bones that it hangs on, the first row held fast by what it hangs from. */
 export interface Pins { cols: number; rows: number; closed: boolean; bones: number[]; /** The bone that holds the first row. */ on: number }
 /** Makes them. at: where the sheet is at a share of the way across and down. stiff: how soon it comes back to its shape; legs: they push it. */
-export function pinned(f: Figure, name: string, on: string, cols: number, rows: number, closed: boolean, at: (u: number, t: number) => V3, stiff = 1, legs = false): Pins {
+export function pinned(f: Figure, name: string, on: string, cols: number, rows: number, closed: boolean, at: (u: number, t: number) => V3, stiff = 1, legs = false, deep = 0.01 * f.k): Pins {
   const place = (i: number, j: number) => at(cols > 1 ? i / (closed ? cols : cols - 1) : 0, j / rows), bones: number[] = [], n = f.drapes.length; for (let j = 1; j <= rows; j++) for (let i = 0; i < cols; i++) bones.push(f.frame.add({ name: `${name}_${n}_${j}_${i}`, up: on, at: place(i, j) }))
-  f.drapes.push({ on, cols, rows, closed, pins: bones, top: Array.from({ length: cols }, (_, i) => place(i, 0)), stiff, legs }); return { cols, rows, closed, bones, on: f.bone(on) }
+  f.drapes.push({ on, cols, rows, closed, pins: bones, top: Array.from({ length: cols }, (_, i) => place(i, 0)), stiff, legs, deep }); return { cols, rows, closed, bones, on: f.bone(on) }
+}
+/** Four bones and their shares. */ export type Grip = [bones: number[], shares: number[]]
+/** Which pins hold a place of a sheet, at a share of the way across and down. */
+export function gripOf({ cols: C, rows: R, closed, bones, on }: Pins, u: number, t: number): Grip {
+  const x = u * (closed ? C : C - 1), y = Math.min(R, t * R), a = Math.min(closed ? C - 1 : C - 2, Math.floor(x + 1e-9)), b = closed ? (a + 1) % C : a + 1, w = Math.max(0, x - a), r = Math.min(R - 1, Math.floor(y + 1e-9)), v = Math.max(0, y - r), pin = (c: number, q: number) => q <= 0 ? on : bones[(q - 1) * C + c]
+  return [[pin(a, r), pin(b, r), pin(a, r + 1), pin(b, r + 1)], [(1 - w) * (1 - v), w * (1 - v), (1 - w) * v, w * v]]
 }
 /** Where the rows of a sheet lie, as shares of the way down: so many, and a crisp line where its hem begins. */
 export const rowsOf = (n: number, hem = 0): number[] => { const l = Array.from({ length: n + 1 }, (_, i) => i / n * (1 - hem)); return hem ? [...l, 1 - hem, 1] : l }
 /** A sheet from a line of places downwards. at(u, t): where it is at a share of the way across and down; with a back side and a rim. pins: how it swings; without them it goes with the skin. hem: another colour from a row on, as a share of the usual one. */
-export function sheet(H: Heap, cols: number, ts: number[], at: (u: number, t: number) => V3, thick: number, o: { closed?: boolean; pins?: Pins; hem?: { from: number; c: V3 }; c?: (u: number, t: number) => number; back?: V3 } = {}) {
+export function sheet(H: Heap, cols: number, ts: number[], at: (u: number, t: number) => V3, thick: number, o: { closed?: boolean; pins?: Pins; /** Goes along with another sheet, where that is under it. */ grip?(u: number, t: number): Grip | undefined; hem?: { from: number; c: V3 }; c?: (u: number, t: number) => number; back?: V3 } = {}) {
   const rows = ts.length - 1, n = o.closed ? cols : cols + 1, P: V3[][] = ts.map((t) => Array.from({ length: n }, (_, i) => at(i / cols, t))), run = new Float64Array(n)
   const up = (j: number, i: number): V3 => { const a = P[j][o.closed ? (i + n - 1) % n : Math.max(0, i - 1)], b = P[j][o.closed ? (i + 1) % n : Math.min(n - 1, i + 1)]; let j0 = Math.max(0, j - 1), j1 = Math.min(rows, j + 1); while (j1 < rows && ts[j1] === ts[j]) j1++; while (j0 > 0 && ts[j0] === ts[j]) j0--; return unit(cross(sub(P[j1][i], P[j0][i]), sub(b, a))) }
   const paint = (u: number, j: number, k = 1): V3 => { const c = (o.c?.(u, ts[j]) ?? 1) * k, h = o.hem && j >= o.hem.from ? o.hem.c : [1, 1, 1]; return [h[0] * c, h[1] * c, h[2] * c] }
-  const hold = (u: number, t: number) => { if (!o.pins) return; const { cols: C, rows: R, bones, on } = o.pins, x = u * (o.pins.closed ? C : C - 1), y = t * R, a = Math.min(o.pins.closed ? C - 1 : C - 2, Math.floor(x + 1e-9)), b = o.pins.closed ? (a + 1) % C : a + 1, w = Math.max(0, x - a), r = Math.min(R - 1, Math.floor(y + 1e-9)), v = Math.max(0, y - r), pin = (c: number, q: number) => q <= 0 ? on : bones[(q - 1) * C + c]; H.bones.push(pin(a, r), pin(b, r), pin(a, r + 1), pin(b, r + 1)); H.shares.push((1 - w) * (1 - v), w * (1 - v), (1 - w) * v, w * v) }
+  const hold = (u: number, t: number) => { const g = o.grip?.(u, t) ?? (o.pins && gripOf(o.pins, u, t)); if (g) { H.bones.push(...g[0]); H.shares.push(...g[1]) } }
   const first = H.n
   for (const back of [0, 1]) for (let j = 0; j <= rows; j++) for (let i = 0; i < n; i++) { const w = up(j, i), p = P[j][i], u = i / cols, c = paint(u, j, back ? 0.72 : 1); if (!back && j) run[i] += size(sub(p, P[j - 1][i])); H.corner(back ? add(p, w, -thick) : p, back ? [-w[0], -w[1], -w[2]] : w, back && o.back ? [c[0] * o.back[0], c[1] * o.back[1], c[2] * o.back[2]] : c, [run[i], u - 0.5, u < 0.5 ? u : u - 1]); hold(u, ts[j]) }
   const L = (rows + 1) * n; for (const back of [0, 1]) for (let j = 0; j < rows; j++) if (ts[j + 1] > ts[j]) for (let i = 0; i < cols; i++) { const a = first + back * L + j * n + i, b = first + back * L + j * n + (i + 1) % n; H.quad(a, b, b + n, a + n) }

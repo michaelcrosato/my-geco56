@@ -16,6 +16,6 @@ export async function lookBodies(built, names, file, moves = []) {
         const g = window.__geco.g, of = still ? () => { const m = g.ui.studio.build(n); m.mixer?.stopAllAction(); return m.root } : n, ask = () => g.picture(of, { size: [384, 480], background: '#cfd6dc', shadow: true, ...o, ...(still ? { name } : {}) })
         try { for (let i = 0; i < 400; i++) { const url = ask(); if (!url.includes('geco-still-')) return url; await window.__geco.run(1 / 60); await new Promise((r) => setTimeout(r, 4)) } } catch (e) { return String(e.message).split('\n')[0] }
       }, [n, o, `body_${n}`]); if (png?.startsWith('data:')) shots.push({ png: Buffer.from(png.slice(png.indexOf(',') + 1), 'base64'), label: `${n}, ${label}` }); else if (png) console.log(png)
-    } return await sheet(shots, file, { columns: VIEWS.length + (moves.length || MOVES.length) })
+    } const each = VIEWS.length + (moves.length || MOVES.length); return await sheet(shots, file, { columns: some.length > 1 ? each : Math.ceil(each / 2) /* one alone is seen larger */ })
   } finally { await s.close() }
 }
