@@ -1,0 +1,186 @@
+// The picture of a run: ground, sky, what stands on the way and beside it, coins, and what is seen and heard when somebody takes, breaks or meets something.
+// Everything is ready long before anybody comes there, a little of it with every picture, and what lies behind is used again.
+import { Euler, InstancedMesh, Matrix4, Object3D, Vector3, type BufferGeometry, type Material, type Mesh, type MeshStandardMaterial } from 'three'
+import type { Game } from '../../game'
+import type { Entity } from '../../core/entity'
+import { clamp } from '../../core/math'
+import { GLOBALS } from '../../gpu/globals'
+import { hook } from '../../gpu/shader'
+import { partsOf, type Slot } from '../../render/batch'
+import type { Maker, Sculpture } from '../../render/sculpt'
+import { figure } from '../figure'
+import { along, Beside, PAVED } from './beside'
+import type { Prize } from './fair'
+import type { Laid } from './lay'
+import { SHAPES, type Palette, type RunnerShapeName, type Shape } from './models'
+import { Ride } from './rides'
+import type { RunnerGame, RunnerState } from './run'
+import type { GiftSpot, RunnerModel, RunnerThing, Scene, ThingKind } from './stretch'
+import { landStrip, roadStrip, waterStrip, type Hole, type Strip } from './strip'
+import type { RunnerThings } from './styles'
+import { BIOMES } from '../../world/biomes'
+import { SPECIES } from '../../world/species'
+
+const _m = new Matrix4(), _r = new Matrix4(), _e = new Euler(), _p = new Vector3(), _v = new Vector3(), _s = new Vector3()
+/** What each kind of thing is called in a style. */
+const NAMES: Record<Exclude<ThingKind, 'gap' | 'corner'>, keyof RunnerThings> = { low: 'low', high: 'high', wall: 'wall', deck: 'deck', ramp: 'ramp', rail: 'rail', side: 'side', comes: 'mover', rolls: 'roller' }
+/** Shapes that turn as they go. */ const ROUND = new Set<string>(['roundStone', 'barrel', 'rollingLog'])
+/** Metres ahead at which there is something to see, and behind at which it goes. */ const FAR = 165, BACK = 26
+/** Coins that can lie there at once. */ const COINS = 640
+/** How a thing is shown: one copy among many, or somebody of flesh and blood. */
+interface Shown { t: RunnerThing; slot?: Slot; e?: Entity; more?: Slot[]; /** Stretched to the metre. */ sx: number; sz: number; sy: number; round: boolean; /** Seconds since it was hit, how it falls, which way. */ hit: number; tips: boolean; way: number; speed: number; turned: number }
+
+export class Show {
+  readonly root = new Object3D(); private readonly shown = new Map<RunnerThing, Shown>(); private readonly live: Shown[] = []; private readonly holes: Hole[] = []; private readonly walls: (Hole & { d: number })[] = []; private readonly strips: Strip[] = []; private readonly beside: Beside; readonly pal: Palette; private readonly models = new Map<string, Sculpture>()
+  private readonly coins: Coins; private readonly gifts: { spot: GiftSpot; slot: Slot; s: number }[] = []; private readonly scenes: { s: number; drop: () => void }[] = []; private readonly half: number; private front = 0; private readonly rides: Ride[] = []
+  constructor(readonly g: Game, readonly run: RunnerGame) {
+    const { style, options } = run.o, { m, free } = run.ground, fine = run.o.corners > 0, half = this.half = free ? m.edge + 0.5 : m.lanes * m.wide / 2, seed = run.o.bends.seed, wings = run.o.wings; this.pal = style.palette as Palette; this.root.name = 'run'; g.scene.add(this.root)
+    if (options.style || !(g as { _sky?: unknown })._sky) g.sky({ ...(style.sky?.space ? {} : { sunYaw: run.way.yaw(0) + Math.PI - 0.42 }), ...style.sky } /* the sun stands behind whoever runs, a little to the side: it lights what comes and shines into streets */)
+    const land = style.beside === 'land' || style.beside === 'river', biome = BIOMES[style.land ?? 'meadow'], lay = style.hills === undefined ? style.lay ?? {} : { ...style.lay, hills: style.hills }
+    if (!style.water && !wings) this.strips.push(roadStrip(run.way, { ...style.line, pattern: style.road ?? 'asphalt', a: style.colors?.[0] ?? '#4a4d54', b: style.colors?.[1] ?? '#5d6068', ...(land ? { soil: [biome.ground.layers.a.colors[0], biome.ground.layers.a.colors[1]] } : {}) }, half, { verge: style.beside === 'street' ? 3.6 : style.beside === 'roofs' ? 1.3 : land ? 0.9 : 0.8, fine, melts: land, open: true, lanes: free ? 0 : m.lanes, paved: style.beside === 'street' ? PAVED : 0 }))
+    if (land) { const L = biome.ground.layers; this.strips.push(landStrip(g, run.way, { a: L.a, b: L.b, cliff: L.cliff, path: L.path }, { ...lay, half, seed, tints: biome.ground.tints, bands: biome.ground.bands, cliff: biome.ground.cliff })) }
+    if (style.water) this.strips.push(waterStrip(g, run.way, half, biome.tone ?? { color: '#6fae9a', deep: '#153f45' })); if (run.o.ride) for (const w of run.all) this.rides.push(new Ride(g, run, w, run.o.ride, this.pal))
+    for (const s of this.strips) this.root.add(s.root); this.beside = new Beside(g, run.way, style, { half, seed, lay, pal: this.pal, corners: fine, holes: this.holes, walls: this.walls }); this.coins = new Coins(g, this, run.o.options.coins)
+    for (const l of run.laid.splice(0)) this.adds(l); this.builds(true); this.beside.all(Math.min(run.layer.ready, FAR)); if (g.surfaceAt === undefined || style.surface) g.surfaceAt = () => style.surface ?? 'stone'
+  }
+
+  // ---- what lies ahead ----
+  /** One more stretch of way is known. */
+  adds(l: Laid) {
+    for (const t of l.piece.things) { if (t.kind === 'gap') this.gap(t); else this.puts(t) }
+    for (const t of l.piece.things) if (t.kind === 'side') this.walls.push({ s0: t.s, s1: t.s + t.long, d: t.side }); while (this.walls.length && this.walls[0].s1 < this.front - 60) this.walls.shift()
+    this.coins.add(l.coins); for (const x of l.piece.gifts) this.gift(x); for (const x of l.piece.scenes) this.scene(x)
+  }
+  private gap(t: RunnerThing) {
+    this.holes.push({ s0: t.s, s1: t.s + t.long }); const { g } = this, { m, free } = this.run.ground, { style } = this.run.o
+    if (style.beside === 'street') { const l = Math.max(2, Math.round(t.long)), w = this.half * 2 + 7.2, slot = this.place(`pit/${l}`, (q) => pit(q, w, l, this.pal), t.s, 0, 0, 1, 1, t.long / l); this.scenes.push({ s: t.s + t.long, drop: () => g.batches.remove(slot) }) }
+    // Where some lanes go on, planks lie over the gap.
+    if (free || !t.lanes.length) return; let from = -1; for (let i = 0; i <= m.lanes; i++) { const there = i < m.lanes && !t.lanes.includes(i); if (there && from < 0) from = i; if (!there && from >= 0) { const w = (i - from) * m.wide - 0.1, x = ((from + i - 1) / 2 - (m.lanes - 1) / 2) * m.wide, l = Math.round(t.long + 1.2), stone = style.beside === 'ruins'; const slot = this.place(`bridge/${w.toFixed(1)}/${l}`, (q) => bridge(q, w, l, this.pal, stone), t.s - 0.6, x, 0, 1, 1, (t.long + 1.2) / l); this.scenes.push({ s: t.s + t.long, drop: () => g.batches.remove(slot) }); from = -1 } }
+  }
+  /** Which model a thing has: what its piece says, else what the style has for its kind. */
+  private puts(t: RunnerThing) {
+    const { run } = this, own = t.o.model, list = run.o.style.things?.[NAMES[t.kind as keyof typeof NAMES]], all = own !== undefined ? own : Array.isArray(list) ? list[Math.floor(t.dice * list.length) % list.length] : list, x: Shown = { t, sx: 1, sy: 1, sz: 1, round: false, hit: -1, tips: false, way: 0, speed: 0, turned: 0 }; if (all === undefined) return
+    if (run.o.wings && t.solids.length > 1 && typeof all === 'string' && all in SHAPES) {
+      // Closed above and below, open in between: each part by itself.
+      const w = Math.round(t.wide * 2) / 2, l = Math.max(1, Math.round(t.long)); for (const q of t.solids) { const h = Math.round((q.y1 - q.y0) * 10) / 10, slot = this.place(`${all}/${w}/${h}/${l}/open`, (m) => SHAPES[all as RunnerShapeName](m, { w, h, l, y: 0, n: 1, pal: this.pal, rng: m.rng }), t.s, t.x, q.y0, t.wide / w, 1, 1); if (x.slot) (x.more ??= []).push(slot); else x.slot = slot } this.shown.set(t, x); return
+    }
+    if (typeof all === 'string' && all in SHAPES) {
+      // Drawn anew for each width and length there is, in steps; the rest is a little stretching.
+      const w = t.wide > 6.5 ? Math.round(t.wide) : Math.round(t.wide * 2) / 2, l = t.long > 2 ? Math.max(2, Math.round(t.long / 2) * 2) : Math.max(0.3, Math.round(t.long * 10) / 10), h = Math.round(t.h * 10) / 10, y = t.kind === 'high' || t.y > 0.3 && run.o.wings ? Math.round(t.y * 10) / 10 : 0, v = Math.floor(t.dice * 997) % 3, shape: Shape = SHAPES[all as RunnerShapeName], n = Math.max(1, t.lanes.length)
+      const right = t.kind === 'side' && t.side > 0; x.sx = t.kind === 'side' ? 1 : t.wide / w; x.sy = h && t.h ? t.h / h : 1; x.sz = t.long / l; if (y) x.sy = 1; x.round = ROUND.has(all); x.slot = this.place(`${all}/${w}/${h}/${l}/${y}/${v}${right ? '/right' : ''}`, (m) => { const o = { w, h, l, y, n, pal: this.pal, rng: m.rng }; if (right) m.group(() => shape(m, o)).scale(-1, 1, 1) /* it is drawn for the left side, looking at the way */; else shape(m, o) }, t.s, t.x, 0, x.sx, x.sy, x.sz, v + 1)
+    } else this.fits(x, all)
+    this.shown.set(t, x); if (t.kind === 'comes' || t.kind === 'rolls') this.live.push(x)
+  }
+  /** Something of the library or of the game's own, made to fill its place. Living beings stand there themselves. */
+  private fits(x: Shown, model: RunnerModel) {
+    if (typeof model === 'string' && model in SPECIES) { this.grown(x, model); return } const { g } = this, { t } = x, name = typeof model === 'string' ? model : '', made = typeof model === 'function' ? (model as () => RunnerModel)() : model, key = name || (made as { shape?: object }).shape, still = typeof made === 'string' ? g.assets.has('model', made) && !g.assets.meta('model', made)?.rig : !(made as { alive?: boolean }).alive && !(made as { kind?: string }).kind
+    if (still) {
+      const root = typeof made === 'string' ? g.assets.model(made, 'g.runner').root : (made as Sculpture).copy?.() ?? made as Object3D, id = typeof made === 'string' ? made : keyOf((key ?? made) as object); let b = this.boxes.get(id); if (!b) { b = size(root); this.boxes.set(id, b) }
+      // As many side by side as fill it, so that nothing is squashed.
+      const k = t.h / b.h, n = Math.max(1, Math.round(t.wide / Math.max(0.2, b.w * k))), step = t.wide / n; x.sy = k; x.sx = Math.min(k * 1.5, step / b.w); x.sz = Math.min(k * 1.5, Math.max(t.long, 0.5) / b.d) > k * 0.6 ? Math.min(k * 1.5, Math.max(t.long, 0.5) / b.d) : k
+      for (let i = 0; i < n; i++) { const slot = g.batches.add(`run:own/${id}`, () => partsOf(root), this.at(t.s + t.long / 2, t.x + (i - (n - 1) / 2) * step, t.y, x), 220); if (i) (x.more ??= []).push(slot); else x.slot = slot } return
+    }
+    const e = x.e = figure(g, made as never, 'g.runner', { tall: Math.max(0.6, Math.min(3, t.h)) }); this.run.way.place(t.s + t.long / 2, t.x, t.y, e.pos); e.yaw = this.run.way.yaw(t.s) + Math.PI; e._snap()
+  }
+  /** A stone or a log, as they lie about in a landscape, as large as it has to be. */
+  private grown(x: Shown, name: string) {
+    const { t } = x, v = Math.floor(t.dice * 97) % (SPECIES[name].variants ?? 1), id = `grown/${name}/${v}`, parts = this.beside.species(name, v), geo = parts[0].lods[0]; let b = this.boxes.get(id); if (!b) { if (!geo.boundingBox) geo.computeBoundingBox(); const q = geo.boundingBox!; this.boxes.set(id, b = { w: q.max.x - q.min.x, h: q.max.y, d: q.max.z - q.min.z }) }
+    // Long ones lie across the way; no thing is deeper than it stops anybody, by much.
+    const lies = b.d > b.w * 1.25 && t.wide > t.long * 1.5, w = lies ? b.d : b.w, d = lies ? b.w : b.d, k = t.h / b.h, n = Math.max(1, Math.round(t.wide / (w * k * 1.25))), sx = t.wide / n * 1.04 / w, sz = clamp((Math.max(t.long, 0.5) * 1.35) / d, k * 0.4, k * 1.4); x.sx = lies ? sz : sx; x.sz = lies ? sx : sz; x.sy = k
+    for (let i = 0; i < n; i++) { along(this.run.way, t.s + t.long / 2, t.x + (i - (n - 1) / 2) * t.wide / n, t.y - 0.04 - (this.run.o.style.water ? 0.35 : 0), (lies ? Math.PI / 2 : 0) + (i + v) % 2 * Math.PI, 1, _m).scale(_s.set(x.sx, x.sy, x.sz)); const slot = this.g.batches.add(`run:${id}`, () => parts, _m, 240); if (i) (x.more ??= []).push(slot); else x.slot = slot }
+  }
+  private readonly boxes = new Map<string, { w: number; h: number; d: number }>()
+  /** Puts one of our own drawings somewhere. */
+  private place(key: string, make: (m: Maker) => void, s: number, x: number, y: number, sx = 1, sy = 1, sz = 1, seed = 1, far = 240): Slot { let q = this.models.get(key); if (!q) this.models.set(key, q = this.g.model(make, { seed })); return this.g.batches.add(`run:${key}`, () => partsOf(q!.copy()), this.where(s, x, y, sx, sy, sz), far) }
+  private where(s: number, x: number, y: number, sx: number, sy: number, sz: number) { along(this.run.way, s, x, y, 0, 1, _m); return _m.scale(_s.set(sx, sy, sz)) }
+  private at(s: number, x: number, y: number, k: Shown) { along(this.run.way, s, x, y, Math.PI, 1, _m); return _m.scale(_s.set(k.sx, k.sy, k.sz)) }
+  private gift(x: GiftSpot) { const c = GIFTS[x.kind] ?? GIFTS.box, own = this.run.o.options.gifts, o = own && !Array.isArray(own) && typeof own === 'object' ? (own as Record<string, { model?: RunnerModel }>)[x.kind] : undefined; if (typeof o === 'object' && o.model) { const e = figure(this.g, o.model, `g.runner gifts.${x.kind}`, { tall: 0.8 }); this.run.way.place(x.s, x.x, x.y - 0.4, e.pos); e._snap(); this.scenes.push({ s: x.s, drop: () => e.remove() }); this.given.set(x, () => e.remove()); return } const slot = this.place(`gift/${x.kind in GIFTS ? x.kind : 'box'}`, c, x.s, x.x, x.y, 1, 1, 1, 1, 200); this.gifts.push({ spot: x, slot, s: x.s }) }
+  private readonly given = new Map<GiftSpot, () => void>()
+  private scene(x: Scene) {
+    const { g, run } = this, { way } = run, pos = way.place(x.s, x.x, x.y, new Vector3()), rot = way.yaw(x.s) + Math.PI + x.turn; let out: Entity[]
+    if (typeof x.what === 'function') { const r = (x.what as (at: unknown) => unknown)({ pos: [pos.x, pos.y, pos.z], rot, s: x.s }); out = [r].flat().filter((e): e is Entity => !!e && typeof e === 'object' && 'pos' in e) } else { const e = figure(g, x.what as never, 'g.runner put'); e.pos.copy(pos); e.yaw = rot; if (x.scale !== 1) e.scale.multiplyScalar(x.scale); e._snap(); out = [e] }
+    this.scenes.push({ s: x.s, drop: () => { for (const e of out) if (e.alive) e.remove() } })
+  }
+  /** Ground for the next stretches. all: everything there is to do at once. */
+  private builds(all = false) { const { run } = this, ready = Math.min(run.layer.ready, this.front + 215); for (const s of this.strips) { while (s.lay(ready, this.front - 34, this.holes)) if (!all) return } while (this.holes.length && this.holes[0].s1 < this.front - 60) this.holes.shift() }
+
+  // ---- once a step, once a picture ----
+  tick() {
+    const { run, g } = this, back = this.back() - BACK; this.front = run.metres
+    for (const [t, x] of this.shown) { if (t.s + t.long > back) break; this.drop(x); this.shown.delete(t); const i = this.live.indexOf(x); if (i >= 0) this.live.splice(i, 1) }
+    while (this.gifts.length && this.gifts[0].s < back) g.batches.remove(this.gifts.shift()!.slot); while (this.scenes.length && this.scenes[0].s < back - 6) this.scenes.shift()!.drop(); this.coins.tick(back)
+  }
+  /** The last of those who still run. */ private back() { let s = Infinity; for (const w of this.run.all) if (w.alive || this.run.over) s = Math.min(s, w.s); return s === Infinity ? this.run.metres : s }
+  private drop(x: Shown) { const { batches } = this.g; if (x.slot) batches.remove(x.slot); for (const s of x.more ?? []) batches.remove(s); x.e?.remove() }
+  frame(dt: number) {
+    const { run, g } = this, w = run.all.find((x) => x.player?.local && x.alive) ?? run.all[0], s = w.was + (w.s - w.was) * g.alpha; this.builds(); this.beside.frame(Math.min(run.layer.ready, this.front + FAR + 60), this.front - 40, dt); GLOBALS.gFog.value.z = run.way.level(s) - 6
+    for (const x of this.live) this.moves(x, s, w); this.coins.frame(dt); for (const r of this.rides) r.frame(dt); const t = g.time + g.alpha / 60; for (const q of this.gifts) { if (q.s > s + 110) break; along(run.way, q.s, q.spot.x, q.spot.y + Math.sin(t * 2.6 + q.s) * 0.12, t * 1.9, 1, _m); g.batches.move(q.slot, _m) }
+    for (let i = this.falls.length - 1; i >= 0; i--) if (this.falling(this.falls[i], dt)) this.falls.splice(i, 1)
+  }
+  /** What comes towards somebody, or crosses his way: it is there just when he is. */
+  private moves(x: Shown, s: number, w: RunnerState) {
+    if (x.hit >= 0 || !x.slot) return; const { t } = x, d = t.s - s, far = 95; if (d > far && x.turned) return; const r = Math.max(0.3, t.h / 2), k = Math.max(-34, Math.min(d, far)); let at = t.s, side = t.x
+    if (t.kind === 'comes') at += k * t.speed; else { const e = this.half + 3.2, v = Math.max(6, w.speed); side = clamp(w.legs.x + t.side * k / v * 5.2, -e, e); if (Math.abs(side) >= e && k < 0) side = Math.sign(side) * (e + (-k) * 0.3) }
+    const turn = t.kind === 'comes' ? -at / r : (side - t.x) / r; x.turned = 1; along(this.run.way, at, side, t.kind === 'comes' && this.run.o.style.water ? Math.sin(this.g.time * 1.8 + t.dice * 9) * 0.1 - 0.12 : 0, 0, 1, _m)
+    if (x.round) { _m.multiply(_r.makeTranslation(0, r, t.long / 2)); _m.multiply(t.kind === 'comes' ? _r.makeRotationX(turn) : _r.makeRotationZ(turn)); _m.multiply(_r.makeTranslation(0, -r, -t.long / 2)) } _m.scale(_s.set(x.sx, x.sy, x.sz)); this.g.batches.move(x.slot, _m)
+  }
+
+  // ---- what happens to things ----
+  private readonly falls: Shown[] = []
+  /** Something was run into. tips: it falls over; else it flies in pieces. */
+  breaks(t: RunnerThing | undefined, by: RunnerState, tips: boolean) {
+    const x = t && this.shown.get(t), { g } = this; if (!t || !x || x.hit >= 0) return; x.hit = 0; x.tips = tips; x.way = Math.sign(t.x - by.legs.x) || 1; x.speed = by.speed; const at = this.run.way.place(t.s, by.legs.x, 0.8, _p)
+    if (tips) { g.sfx('hit_heavy', { at, volume: 0.5, vary: 0.1 }); g.fx('dust', at, { scale: 0.9, sfx: false }) } else { g.fx('debris', at, { scale: clamp(t.h, 0.8, 2) }); g.sfx('impact_wood', { at, volume: 0.8 }) } this.falls.push(x)
+  }
+  clears(t: RunnerThing) { const x = this.shown.get(t); if (x && x.hit < 0) { x.hit = 0; x.tips = false; x.way = 0; x.speed = 0; this.falls.push(x) } }
+  private falling(x: Shown, dt: number): boolean {
+    x.hit += dt; const { t } = x, k = x.hit; if (!x.slot) { if (k > 0.05) x.e?.remove(); return true } if (!this.shown.has(t)) return true
+    along(this.run.way, t.s + (x.way ? Math.min(k, 0.8) * x.speed * (x.tips ? 0.45 : 1.25) : 0), t.x + (x.tips ? 0 : x.way * k * 3.4), x.tips ? 0 : x.way ? k * 5.2 - k * k * 11 : -k * k * 7, 0, 1, _m)
+    if (x.tips) { const a = Math.min(1.5, k * k * 26); _m.multiply(_r.makeRotationX(a)); if (t.y > 0.3) _m.setPosition(_v.setFromMatrixPosition(_m).setY(_v.y - Math.min(t.y, k * k * 13))) } else if (x.way) _m.multiply(_r.makeRotationFromEuler(_e.set(k * 9, k * 5 * x.way, k * 4)))
+    _m.scale(_s.set(x.sx, x.sy, x.sz)); this.g.batches.move(x.slot, _m); if (k < (x.tips ? 1.2 : 0.9)) return false; if (!x.tips) { this.g.batches.remove(x.slot); x.slot = undefined } return true
+  }
+  hurt(w: RunnerState) { const { g } = this; g.shake(0.35, w.who); w.player?.input.rumble(0.6, 0.18); g.sfx('hurt', { at: w.who, volume: 0.35 }) }
+  leaves(w: RunnerState) { const { g } = this; if (w.end === 'finish') return; g.shake(w.end === 'fell' ? 0.2 : 0.7, w.who); w.player?.input.rumble(0.9, 0.3); if (w.end !== 'fell') { g.sfx('impact_soft', { at: w.who, volume: 0.9 }); g.fx('stars', w.who, { sfx: false }) } else g.sfx('whoosh', { at: w.who, pitch: 0.6 }) }
+  takes(c: Prize, by: RunnerState, pulls: boolean) { this.coins.takes(c, by, pulls); if (by.player?.local || !by.player) this.g.sfx('coin', { volume: 0.32, pitch: 1 + Math.min(14, by.row) * 0.035 }) }
+  gives(x: GiftSpot) { const i = this.gifts.findIndex((q) => q.spot === x); if (i >= 0) this.g.batches.remove(this.gifts.splice(i, 1)[0].slot); this.given.get(x)?.(); this.given.delete(x) }
+  /** Coins that were not there before. */ strews(l: readonly Prize[]) { this.coins.add(l) }
+  /** Everything of it goes. */ dispose() { this.beside.dispose(); for (const r of this.rides) r.dispose(); for (const s of this.strips) s.dispose(); this.coins.dispose(); this.root.removeFromParent() }
+}
+
+// ---- coins ----
+class Coins {
+  readonly mesh: InstancedMesh; private readonly free: number[] = []; private readonly there: { c: Prize; i: number; /** Seconds since somebody has it, and who. */ t: number; by?: RunnerState }[] = []; private first = 0; private readonly flies: (typeof this.there)[number][] = []
+  constructor(readonly g: Game, readonly show: Show, own?: RunnerModel | false) {
+    const made = own ? typeof own === 'string' ? g.assets.model(own, 'g.runner coins').root : typeof own === 'function' ? (own as () => Sculpture)() : own as Sculpture : g.model(coin), part = partsOf((made as Sculpture).copy?.() ?? made as Object3D)[0], geo = part.lods[0].clone().applyMatrix4(part.local) as BufferGeometry, material = (Array.isArray(part.material) ? part.material[0] : part.material).clone() as MeshStandardMaterial; if (own) { geo.computeBoundingBox(); const b = geo.boundingBox!, k = 0.62 / Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z); geo.translate(-(b.max.x + b.min.x) / 2, -(b.max.y + b.min.y) / 2, -(b.max.z + b.min.z) / 2).scale(k, k, k) }
+    // They turn in the shader, each a little after the one before it: nothing has to be sent for it.
+    hook(material as Material, { name: 'coins', surface: 's.glow += s.albedo * 0.35;', vertex: 'let ca = g.time * 3.4 + in.im3.x * 0.35 + in.im3.z * 0.35; let cc = cos(ca); let cs = sin(ca); p = vec3f(p.x * cc + p.z * cs, p.y + sin(g.time * 2.2 + in.im3.x + in.im3.z) * 0.05, p.z * cc - p.x * cs); n = vec3f(n.x * cc + n.z * cs, n.y, n.z * cc - n.x * cs);' })
+    const m = this.mesh = new InstancedMesh(geo, material, COINS); m.name = 'coins'; m.frustumCulled = false; m.castShadow = true; m.matrixAutoUpdate = false; m.userData.noCollide = true; for (let i = COINS - 1; i >= 0; i--) { this.free.push(i); m.setMatrixAt(i, GONE) } m.count = 0; show.root.add(m)
+  }
+  add(l: readonly Prize[]) { for (const c of l) { const i = this.free.pop(); if (i === undefined) return; this.show.run.way.place(c.s, c.x, c.y, _p); this.mesh.setMatrixAt(i, _m.makeTranslation(_p.x, _p.y, _p.z)); this.there.push({ c, i, t: -1 }); this.mesh.count = Math.max(this.mesh.count, i + 1) } this.mesh.instanceMatrix.needsUpdate = true; const { there, first } = this; for (let k = Math.max(first + 1, there.length - l.length); k < there.length; k++) if (there[k].c.s < there[k - 1].c.s) { there.push(...there.splice(first).sort((a, b) => a.c.s - b.c.s)); break } }
+  takes(c: Prize, by: RunnerState, pulls: boolean) { const { there } = this; for (let k = this.first; k < there.length; k++) if (there[k].c === c) { const x = there[k]; x.t = 0; x.by = by; if (pulls) this.flies.push(x); else this.ends(x, true); return } }
+  private ends(x: (typeof this.there)[number], shines: boolean) { x.t = 9; this.mesh.setMatrixAt(x.i, GONE); this.mesh.instanceMatrix.needsUpdate = true; if (shines) { const { g } = this; this.show.run.way.place(x.c.s, x.c.x, x.c.y, _p); g.fx('sparkle', _p, { scale: 0.45, color: '#ffd76a', sfx: false }) } }
+  tick(back: number) { const { there } = this; while (this.first < there.length && there[this.first].c.s < back) { const x = there[this.first++]; if (x.t < 9) this.ends(x, false); this.free.push(x.i) } if (this.first > 256) { there.splice(0, this.first); this.first = 0 } }
+  /** Those that a magnet draws fly to whoever has it. */
+  frame(dt: number) { for (let k = this.flies.length - 1; k >= 0; k--) { const x = this.flies[k]; x.t += dt; if (x.t >= 0.22 || !x.by) { this.flies.splice(k, 1); this.ends(x, false); continue } const u = (x.t / 0.22) ** 2, to = x.by.who.drawnAt; this.show.run.way.place(x.c.s, x.c.x, x.c.y, _p); _p.lerp(_v.set(to.x, to.y + x.by.height * 0.5, to.z), u); this.mesh.setMatrixAt(x.i, _m.makeTranslation(_p.x, _p.y, _p.z)); this.mesh.instanceMatrix.needsUpdate = true } }
+  dispose() { this.mesh.geometry.dispose(); (this.mesh.material as Material).dispose(); this.mesh.dispose() }
+}
+const GONE = new Matrix4().makeTranslation(0, -900, 0)
+/** Hundreds of them are drawn at once, so few corners do: a disc with a rim and a star on both sides. */
+const coin = (m: Maker) => { m.paint('#ffc42e', 'gold'); m.cylinder(0.29, 0.07, { sides: 18, bevel: 0 }).turn(Math.PI / 2, 0, 0); const star = Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5 + Math.PI / 2, r = i % 2 ? 0.085 : 0.19; return [Math.cos(a) * r, Math.sin(a) * r] as [number, number] }); m.paint('#fff0a8', 'gold'); m.plate(star, 0.1, 0) }
+const bridge = (m: Maker, w: number, l: number, p: Palette, stone: boolean) => { if (stone) { m.paint(p.stone, 'stone'); m.box(w, 0.5, l, 0.06).noise(0.02, 2).at(0, -0.24, l / 2); m.paint(p.top); m.box(w * 0.4, 0.03, l * 0.5, 0.01).at(w * 0.2, 0.012, l * 0.4); return } const n = Math.round(l / 0.42); m.row(n, l / n, () => { m.paint(p.wood, 'wood'); m.box(w, 0.09, l / n - 0.04, 0.015).turn(0, m.rng.range(-0.012, 0.012), 0) }, 'z').at(0, -0.035, l / 2); m.paint(p.bark, 'wood'); m.both(() => m.box(0.14, 0.2, l, 0.02).at(w / 2 - 0.2, -0.17, l / 2)) }
+/** Where a street is dug up: earth, pipes and what holds it back. */
+const pit = (m: Maker, w: number, l: number, p: Palette) => { m.paint('#6b4f37', 'clay'); m.box(w, 0.3, l + 1, 0).noise(0.06, 2).at(0, -3.4, l / 2); for (const z of [-0.12, l + 0.12]) { m.paint('#7a5b40', 'clay'); m.box(w, 3.3, 0.24, 0).noise(0.03, 1).at(0, -1.72, z); m.paint('#8a8d92', 'stone'); m.box(w, 0.34, 0.26, 0.02).at(0, -0.2, z) } for (const [x, y, r, c] of [[-0.6, -2.3, 0.34, p.metal], [w * 0.2, -1.7, 0.2, '#b5694c'], [-w * 0.28, -2.8, 0.26, '#4f7f8f']] as const) { m.paint(c, 'metal'); m.cylinder(r, l + 0.3, { sides: 12, bevel: 0 }).turn(Math.PI / 2, 0, 0).at(x, y, l / 2); m.cylinder(r + 0.06, 0.18, { sides: 12 }).turn(Math.PI / 2, 0, 0).at(x, y, l * 0.5) } m.paint('#75573d', 'clay'); m.both(() => m.box(0.3, 3.3, l, 0).noise(0.04, 1).at(w / 2, -1.6, l / 2)); m.paint(p.accent, 'paint'); for (const z of [-0.5, l + 0.5]) m.box(w * 0.86, 0.02, 0.16, 0).at(0, 0.012, z) }
+/** What gifts look like: something in a ring of light, seen from afar. */
+const halo = (m: Maker, c: string) => { m.paint(c, 'neon'); m.ring(0.56, 0.03).turn(Math.PI / 2, 0, 0) }
+const GIFTS: Record<string, (m: Maker) => void> = {
+  magnet: (m) => { halo(m, '#ff5a6a'); m.paint('#e0342f', 'gloss'); m.tube(Array.from({ length: 9 }, (_, i) => { const a = Math.PI * i / 8; return [Math.cos(a) * 0.23, Math.sin(a) * 0.23 + 0.04, 0] as [number, number, number] }), 0.095, 12); m.both(() => { m.cylinder(0.095, 0.16, { sides: 12, bevel: 0 }).at(0.23, -0.03, 0); m.paint('#f2f4f6', 'metal'); m.cylinder(0.1, 0.13, { sides: 12 }).at(0.23, -0.17, 0); m.paint('#e0342f', 'gloss') }) },
+  shield: (m) => { halo(m, '#5ad0ff'); m.paint('#2f7fd0', 'gloss'); m.plate([[-0.27, 0.26], [0, 0.34], [0.27, 0.26], [0.25, -0.06], [0, -0.34], [-0.25, -0.06]], 0.1); m.paint('#f2f4f6', 'metal'); m.plate([[-0.17, 0.17], [0, 0.22], [0.17, 0.17], [0.15, -0.04], [0, -0.21], [-0.15, -0.04]], 0.14) },
+  boots: (m) => { halo(m, '#7dff9a'); m.both(() => { m.paint('#3fae5a', 'leather'); m.box(0.16, 0.3, 0.18, 0.05).at(0.13, 0.08, -0.04); m.box(0.17, 0.14, 0.34, 0.06).at(0.13, -0.1, 0.04); m.paint('#f2f4f6', 'metal'); m.ring(0.07, 0.02).at(0.13, -0.21, 0.04); m.ring(0.07, 0.02).at(0.13, -0.27, 0.04) }) },
+  double: (m) => { halo(m, '#ffd23f'); for (const [x, y, z] of [[-0.12, 0.09, 0.03], [0.12, -0.09, -0.03]]) { m.group(() => coin(m)).scale(0.72).at(x, y, z) } },
+  wings: (m) => { halo(m, '#ffffff'); m.paint('#fdfdff', 'cloth'); m.both(() => { for (let i = 0; i < 4; i++) m.plate([[0, 0], [0.34 - i * 0.05, 0.16 - i * 0.05], [0.44 - i * 0.07, 0.04 - i * 0.07], [0.1, -0.06]], 0.05).turn(0, 0, -i * 0.3).at(0.03, 0.12 - i * 0.07, i * 0.02) }); m.paint('#ffd23f', 'gold'); m.ball(0.09, 12) },
+  heart: (m) => { halo(m, '#ff7aa0'); m.paint('#e8324f', 'gloss'); m.blob([[-0.12, 0.1, 0, 0.17], [0.12, 0.1, 0, 0.17], [0, -0.05, 0, 0.17], [0, -0.17, 0, 0.09]], 0.12, 24) },
+  box: (m) => { halo(m, '#ffb0f0'); m.paint('#8a5cf0', 'paint'); m.box(0.44, 0.38, 0.44, 0.04); m.paint('#ffd23f', 'cloth'); m.box(0.46, 0.4, 0.1, 0.01); m.box(0.1, 0.4, 0.46, 0.01); m.both(() => m.ring(0.09, 0.03).turn(Math.PI / 2, 0, 0.5).at(0.08, 0.25, 0)) },
+}
+const keys = new WeakMap<object, string>(); let count = 0
+const keyOf = (o: object) => { let k = keys.get(o); if (!k) keys.set(o, k = `own${count++}`); return k }
+const size = (root: Object3D) => { root.updateMatrixWorld(true); let x0 = Infinity, x1 = -Infinity, y1 = 0, z0 = Infinity, z1 = -Infinity; root.traverse((o) => { const g = (o as Mesh).geometry; if (!g || /_lod\d$/.test(o.name)) return; g.computeBoundingBox(); const b = g.boundingBox!; for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) { _v.set(x, y, z).applyMatrix4(o.matrixWorld); x0 = Math.min(x0, _v.x); x1 = Math.max(x1, _v.x); y1 = Math.max(y1, _v.y); z0 = Math.min(z0, _v.z); z1 = Math.max(z1, _v.z) } }); return { w: Math.max(0.1, x1 - x0), h: Math.max(0.1, y1), d: Math.max(0.1, z1 - z0) } }

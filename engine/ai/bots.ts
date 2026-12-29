@@ -272,8 +272,8 @@ const BOTS: Partial<Record<BotKind, Think>> & Pick<Record<BotKind, Think>, 'figh
   },
   brawler(a, o, dt, m) { brawl(a, o, dt, m, foes(a, o)) },
 }
-/** @internal A kit brings a kind of its own. */
-export const teach = (kind: BotKind, think: Think) => { BOTS[kind] = think }
+/** @internal A kit brings a kind of its own, or a better one where it is at work: it is given what there was. */
+export const teach = (kind: BotKind, think: Think) => { const was = BOTS[kind]; BOTS[kind] = think; return was }
 declare module '../game' {
   interface Game {
     /** Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer; or your own function, which calls p.input.set({ … }). */
