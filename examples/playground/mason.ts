@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 interface Look { /** A surface of the library: ./geco find --kind material stone */ base: string; color: string; /** How much lighter than its picture. */ light?: number; /** Metres of one repeat. */ tile: number; /** How a step on it sounds. */ sound: string; /** Old walls are darker and greener at their foot, and no two stones alike. */ old?: boolean }
 /** What the yard is made of. Yellow takes hands, blue is run on, red pushes back: nothing else has these colours. */
 export const MAT = {
-  stone: { base: 'stone_blocks', color: '#fbe9c4', tile: 3.2, sound: 'stone', old: true }, rubble: { base: 'stone_wall', color: '#fff2da', tile: 2.6, sound: 'stone', old: true }, paving: { base: 'sandstone_blocks', color: '#fff3dc', tile: 3, sound: 'stone' },
+  stone: { base: 'stone_blocks', color: '#fff0d6', light: 1.22, tile: 3.2, sound: 'stone', old: true }, rubble: { base: 'stone_wall', color: '#fff4e2', light: 1.12, tile: 2.6, sound: 'stone', old: true }, paving: { base: 'sandstone_blocks', color: '#fff3dc', tile: 3, sound: 'stone' },
   oak: { base: 'planks_oak', color: '#ffffff', tile: 2, sound: 'wood' }, slate: { base: 'roof_dark', color: '#c3a4d8', tile: 2.4, sound: 'stone' }, tiles: { base: 'roof_dark', color: '#ff9364', light: 2.5, tile: 2.6, sound: 'stone' }, hedge: { base: 'hedge', color: '#ffffff', tile: 2, sound: 'leaves' },
   trim: { base: 'stucco', color: '#f3e8d0', tile: 1.4, sound: 'stone' }, plaster: { base: 'stucco', color: '#ffeccb', tile: 1.4, sound: 'stone' }, dark: { base: 'stucco', color: '#2c2723', tile: 1.4, sound: 'stone' }, chalk: { base: 'stucco', color: '#f6f3ea', tile: 1.4, sound: 'grass' }, cloth: { base: 'stucco', color: '#7d5bb5', tile: 1.4, sound: 'cloth' }, glass: { base: 'stucco', color: '#53697a', tile: 1.4, sound: 'glass' }, leaf: { base: 'stucco', color: '#6f9468', tile: 1.4, sound: 'wood' },
   run: { base: 'stucco', color: '#2f86dd', tile: 1.4, sound: 'dirt' }, hands: { base: 'stucco', color: '#ffc020', tile: 1.4, sound: 'wood' }, push: { base: 'stucco', color: '#e23c28', tile: 1.4, sound: 'wood' },
@@ -15,7 +15,7 @@ export const MAT = {
 export type Mat = keyof typeof MAT
 
 export type V3 = readonly [number, number, number]
-export interface BlockOptions { /** Turned to the left, and tipped so that its far end (+Z) is lower. */ turn?: number; tip?: number; /** Metres its edges are rounded: 0.02 if not said. Weak phones leave out what is less than 0.05. */ round?: number; /** Only to be seen. */ air?: boolean }
+export interface BlockOptions { /** Turned to the left, and tipped so that its far end (+Z) is lower. */ turn?: number; tip?: number; /** Metres its edges are rounded: 0.02 if not said. Weak phones leave out what is less than 0.05. */ round?: number; /** Only to be seen. */ air?: boolean; /** Only to stand on and run into: for what is drawn as another shape. */ bare?: boolean }
 /** Metres of a square that is drawn as a whole. */ const SQUARE = 11
 const all = (v: THREE.BufferGeometry) => new Float32Array(v.attributes.position.array), _c = new THREE.Color()
 
@@ -25,7 +25,7 @@ export class Mason {
   /** A block, by its middle and its size. */
   block(mat: Mat, [x, y, z]: V3, [w, h, d]: V3, o: BlockOptions = {}) {
     const fine = o.round ?? 0.02, round = fine < 0.05 && this.g.render.quality.name === 'low' ? 0 : fine, turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.tip ?? 0, o.turn ?? 0, 0, 'YXZ')), R = this.g.physics.R
-    this.heap(mat, boxGeometry(w, h, d, round, MAT[mat].tile).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn, new THREE.Vector3(1, 1, 1))))
+    if (!o.bare) this.heap(mat, boxGeometry(w, h, d, round, MAT[mat].tile).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn, new THREE.Vector3(1, 1, 1))))
     if (!o.air) this.body(mat, R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z).setRotation(turn)); return this
   }
   /** Something round that stands upright, by the middle of its foot: a tower, or with another radius at its top a roof. */
@@ -58,7 +58,7 @@ export class Mason {
   /** Puts a shape to those of its surface and its square: every corner by itself, in the colour of its stone, darker and greener where that has long stood in the grass. */
   private heap(mat: Mat, geo: THREE.BufferGeometry) {
     const { base, color, light = 1, old }: Look = MAT[mat], f = geo.clone(), { x, z } = new THREE.Box3().setFromBufferAttribute(f.attributes.position as THREE.BufferAttribute).getCenter(new THREE.Vector3()), n = f.attributes.position.count, tint = new Float32Array(n * 3), own = light * (1 + (this.dice.next() - 0.5) * (old ? 0.12 : 0.05)); _c.set(color)
-    for (let i = 0; i < n; i++) { const y = f.attributes.position.getY(i), k = old ? 1 - 0.42 * smooth(1.6, -0.3, y) : 1; tint[i * 3] = _c.r * own * k; tint[i * 3 + 1] = _c.g * own * (0.3 + 0.7 * k); tint[i * 3 + 2] = _c.b * own * k * k }
+    for (let i = 0; i < n; i++) { const y = f.attributes.position.getY(i), k = old ? 1 - 0.34 * smooth(1.5, -0.3, y) : 1; tint[i * 3] = _c.r * own * k; tint[i * 3 + 1] = _c.g * own * (0.25 + 0.75 * k); tint[i * 3 + 2] = _c.b * own * k * (0.3 + 0.7 * k) }
     for (const name of Object.keys(f.attributes)) if (!['position', 'normal', 'uv'].includes(name)) f.deleteAttribute(name); f.setAttribute('color', new THREE.BufferAttribute(tint, 3))
     if (!f.index) f.setIndex(Array.from({ length: n }, (_, k) => k)); let h = this.heaps.get(base); if (!h) this.heaps.set(base, h = new Map()); const key = this.lid >= 0 ? `lid ${this.lid}` : `${Math.floor(x / SQUARE)}|${Math.floor(z / SQUARE)}`, l = h.get(key); if (l) l.push(f); else h.set(key, [f])
   }

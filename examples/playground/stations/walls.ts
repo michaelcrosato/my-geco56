@@ -1,6 +1,7 @@
 // Stations: shaft, ledges, terrace, twosteps, lower, ladders, pole, cliff, rope, bars, highbar, rail, zip, glide, vault, wallrun: all that
 // one goes up, along and over with hands and feet. In the north they lean against one long house: on its roof the lap goes on.
 import { clamp } from 'geco'
+import { ruin } from '../castle'
 import type { Body } from '../keys'
 import type { Mat, V3 } from '../mason'
 import { SIZE } from '../sizes'
@@ -21,7 +22,7 @@ function loose(y: Yard, x: number, z: number) {
   }
 }
 /** Blue on a wall: here feet go on it. */
-const blue = (y: Yard, at: V3, size: V3) => y.block('run', at, size, { air: true, round: 0.006 })
+const blue = (y: Yard, [x, up, z]: V3, [w, h, d]: V3) => { y.block('run', [x, up, z], [w, h, d], { air: true, round: 0.006 }); for (const s of [-1, 1]) y.block('trim', [x, up + s * (h / 2 + 0.06), z], [w + 0.05 + 0.14 * +(w > d), 0.12, d + 0.05 + 0.14 * +(d > w)], { air: true }) }
 
 export const walls: Station[] = [
   station({ id: 'shaft', at: [35, 29], from: [0, -5.6], sign: 'The chimney', post: [2.8, -4.6], say: '[jump] from wall to wall, all the way up.', moves: ['wall_kick', 'wall_slide'], show: 'run 0.75, left+run 0.1, jump 0.25, wait 0.05, jump 0.25, wait 0.1, jump 0.25, wait 0.1, jump 0.25, ahead+run 0.5, stop 0.6',
@@ -32,7 +33,7 @@ export const walls: Station[] = [
     } }),
 
   station({ id: 'ledges', at: [29.4, 25.4], from: [0, -5], sign: 'Yellow edges', post: [-1.9, -3.6], say: 'Jump, and you hang. Then go along, round every corner.', moves: ['hang', 'pull_up', 'edge_leap', 'kick_off'], show: 'run 0.5, jump 0.35, until hang, left+run 0.6, left+jump 0.1, left+run 0.5, stop 0.5, right+run+jump 0.1, right+run 3.6, stop 0.2, jump, until go, stop 0.6',
-    build(y) { stack(y, 0, 0, 2.6, 2.6, HANG, 'plaster'); stack(y, 0.7, 2.45, 1.2, 2.3, HANG); loose(y, 3.2, -0.385) /* up to the wall of the shaft: no gap to get caught in */ } }),
+    build(y) { stack(y, 0, 0, 2.6, 2.6, HANG); stack(y, 0.7, 2.45, 1.2, 2.3, HANG); loose(y, 3.2, -0.385) /* up to the wall of the shaft: no gap to get caught in */ } }),
 
   station({ id: 'terrace', at: [25.4, 26.2], from: [0, -5.4], with: 'ledges', say: 'The low one you climb in one go.', moves: ['scramble', 'hop_down'], show: 'run 0.55, jump 0.3, until go, right+walk 0.62, jump, until land, walk 0.4, stop 0.5',
     build(y) { stack(y, 0, 0, 2.4, 2.6, LOW) } }),
@@ -75,7 +76,7 @@ export const walls: Station[] = [
       y.block('rubble', [0, 0.38, 1.9], [3.3, 0.76, 0.34]).block('hands', [0, 0.82, 1.9], [3.36, 0.12, 0.42], { round: 0.03 }).block('rubble', [2.6, 0.44, 2.4], [1.7, 0.88, 1.7]).block('hands', [2.6, 0.94, 2.4], [1.76, 0.12, 1.76], { round: 0.03 }); for (const s of [-1, 1]) y.block('oak', [-2.6 + s * 0.78, 0.36, 1.9], [0.1, 0.72, 0.1]); y.block('oak', [-2.6, 0.33, 1.9], [1.5, 0.4, 0.06]).block('hands', [-2.6, 0.64, 1.9], [1.7, 0.12, 0.12], { round: 0.03 })
     } }),
   station({ id: 'wallrun', at: [25.6, -4], from: [0.5, -7], sign: 'The blue wall', post: [2.9, -6.9], say: 'Sprint beside it and [jump]: you run along it.', moves: ['wall_run'], pits: [{ at: [-0.1, 0.4, 2.6, 5.6], deep: 0.8 }], show: 'sprint 0.55, turn 16, jump 0.3, sprint 0.9, until land, ahead+run 0.4, stop 0.5',
-    build(y) { y.block('rubble', [1.85, 1.75, 0], [0.5, 3.5, 13]).block('stone', [1.85, 3.58, 0], [0.7, 0.16, 13.2], { round: 0.04 }); blue(y, [1.59, 1.75, 0.4], [0.04, 2.2, 8.4]) } }),
+    build(y) { ruin(y, [1.85, 0], 13, [2.9, 3.9, 4.3, 4.3, 3.7, 3.7, 4.4, 4.4, 4, 3.4, 2.6], { turn: LEFT }); blue(y, [1.59, 1.6, 0.4], [0.04, 1.6, 8.4]); for (const z of [-4.6, 0.4, 5.2]) y.block('stone', [2.25, 1.2, z], [0.5, 2.6, 0.7]).block('trim', [2.25, 2.54, z], [0.62, 0.1, 0.82]) } }),
 ]
 
 /** Bars for hands under a roof of roses. */

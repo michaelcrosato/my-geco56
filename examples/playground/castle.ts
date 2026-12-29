@@ -15,8 +15,15 @@ function teeth(y: Yard, [x0, z0]: readonly [number, number], [x1, z1]: readonly 
   const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 1.45)), turn = Math.atan2(x1 - x0, z1 - z0)
   for (let i = 0; i < n; i++) { const u = (i + 0.5) / n, x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * u; y.block('stone', [x, up + 0.34, z], [0.44, 0.7, 0.84], { turn, round: 0.03 }).block('trim', [x, up + 0.72, z], [0.54, 0.09, 0.94], { turn, round: 0.03 }) }
 }
+/** What is left of a wall along x: how high it still is, at places equally far apart, and pointed windows that one sees through: metres from its middle. */
+export function ruin(y: Yard, [x, z]: readonly [number, number], long: number, tops: readonly number[], o: { turn?: number; windows?: readonly number[]; thick?: number; sill?: number } = {}) {
+  const n = tops.length, at = (i: number) => (i / n - 0.5) * long, line: [number, number][] = [[-long / 2, -0.3], [long / 2, -0.3]], sill = o.sill ?? 1.2, thick = o.thick ?? 0.5; for (let i = n - 1; i >= 0; i--) line.push([at(i + 1), tops[i]], [at(i), tops[i] - (i % 2) * 0.12])
+  const hole = (u: number, a: number): [number, number][] => [[u - a, sill - (a - 0.42)], [u - a, sill + 1.1], [u - a * 0.7, sill + 1.1 + a * 0.8], [u, sill + 1.1 + a * 1.5], [u + a * 0.7, sill + 1.1 + a * 0.8], [u + a, sill + 1.1], [u + a, sill - (a - 0.42)]], holes = (o.windows ?? []).map((u) => hole(u, 0.42))
+  const { turn = 0 } = o, c = Math.cos(turn), v = Math.sin(turn); tops.forEach((h, i) => { const u = at(i + 0.5); y.block('stone', [x + u * c, h / 2 - 0.15, z - u * v], [long / n, h + 0.3, thick], { turn, bare: true }) }) // solid, for a shell is a gap to whoever squeezes through gaps
+  y.prism('stone', line, thick, [x, 0, z], turn, { air: true, holes }); for (const u of o.windows ?? []) y.prism('trim', hole(u, 0.56), thick + 0.12, [x, 0, z], turn, { air: true, holes: [hole(u, 0.42)] })
+}
 /** A window with a pointed arch, by the middle of its sill on the wall, and the way it looks out. */
-function pane(y: Yard, [x, up, z]: V3, face: number, w = 0.7, h = 1.1) {
+export function pane(y: Yard, [x, up, z]: V3, face: number, w = 0.7, h = 1.1) {
   const arch = (a: number, b: number): [number, number][] => [[-a, -b], [a, -b], [a, h], [a * 0.72, h + a * 0.75], [0, h + a * 1.5], [-a * 0.72, h + a * 0.75], [-a, h]], out = (d: number): V3 => [x + Math.sin(face) * d, up, z + Math.cos(face) * d]
   y.prism('dark', arch(w / 2, 0), 0.05, out(0.005), face, { air: true }).prism('trim', arch(w / 2 + 0.13, 0), 0.12, out(0.03), face, { air: true, holes: [arch(w / 2, 0)] }).block('trim', [out(0.08)[0], up - 0.07, out(0.08)[2]], [w + 0.5, 0.14, 0.22], { turn: face, air: true })
 }
@@ -52,7 +59,7 @@ export function castle(y: Yard) {
 /** What is left of the chapel: the wall with the round window, through which one sees the mountains. */
 function chapel(y: Yard) {
   const round = (r: number, up: number) => Array.from({ length: 20 }, (_, i): [number, number] => [Math.sin(i / 10 * Math.PI) * r, up + Math.cos(i / 10 * Math.PI) * r])
-  y.block('stone', [10, 4.2, 34.4], [8.8, 8.4, 0.6]).block('run', [10, 6.9, 34.08], [8, 2.4, 0.04], { air: true, round: 0.006 }).block('stone', [1, ROOF + 0.1, 32.5], [0.3, 0.2, 6.9], { round: 0.03 })
+  y.block('stone', [10, 4.2, 34.4], [8.8, 8.4, 0.6]).block('run', [10, 6.6, 34.08], [8.2, 1.3, 0.04], { air: true, round: 0.006 }).block('trim', [10, 7.32, 34.06], [8.6, 0.14, 0.12], { air: true }).block('trim', [10, 5.88, 34.06], [8.6, 0.14, 0.12], { air: true }).block('stone', [1, ROOF + 0.1, 32.5], [0.3, 0.2, 6.9], { round: 0.03 })
   y.prism('stone', [[-4.4, 0], [4.4, 0], [4.4, 0.9], [0.3, 4.9], [-0.5, 4.2], [-1.3, 4.1], [-1.7, 3.1], [-2.6, 2.6], [-2.9, 1.5], [-4.4, 0.7]], 0.6, [10, 8.4, 34.4], 0, { holes: [round(1.25, 2)] }).prism('trim', round(1.5, 2), 0.72, [10, 8.4, 34.4], 0, { air: true, holes: [round(1.22, 2)] })
   for (const a of [0, 1, 2]) y.block('trim', [10, 10.4, 34.4], [0.1, 2.5, 0.14], { air: true }).prism('trim', [[-1.25, -0.05], [1.25, -0.05], [1.25, 0.05], [-1.25, 0.05]].map(([u, v]): [number, number] => { const c = Math.cos(a * Math.PI / 3), s = Math.sin(a * Math.PI / 3); return [u * c - v * s, 2 + u * s + v * c] }), 0.14, [10, 8.4, 34.4], 0, { air: true })
 }

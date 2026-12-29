@@ -1,6 +1,7 @@
 // Stations: ring, trail, target, drops, beams, stairs, slopes, hill, lip, raft: what everybody can do without a word in skills.
 import { smooth, type Entity } from 'geco'
 import { bell } from '../bells'
+import { ruin } from '../castle'
 import { sheet } from '../garden'
 import { HARBOUR } from '../land'
 import { leap } from '../leap'
@@ -44,6 +45,7 @@ export const lawn: Station[] = [
       // How high each is, where one lands who comes down from it.
       const say = (i: number, x: number, z: number, face: number) => y.paint(`${SIZE.drops[i]}`, [x, SIZE.drops[i] - 0.12 - (i ? 0.42 : 0.29), z], { face, tall: i ? 0.42 : 0.3 }), off = 0.006
       say(0, 4.5 + off, -3, RIGHT); say(1, 0, -4.5 - off, 0); say(2, -3, -4.5 - off, 0); say(2, -4.5 - off, -1.5, LEFT); say(3, -1.5, 4.5 + off, BACK); say(3, -4.5 - off, 3, LEFT); say(4, 1.5 + off, 0, RIGHT)
+      ruin(y, [3.4, 4.26], 3.8, [3.8, 3.5, 2.6, 1.6, 0.9], { windows: [-0.9], sill: 0.9 })
     } }),
 
   station({ id: 'beams', at: [35, -9], from: [0, -5], sign: 'Under and over', post: [2.7, -4.6], say: '[crouch] at a run, and you slide under.', moves: ['crouch', 'slide'], show: 'sprint 0.45, crouch 0.6, wait 0.2, stop 0.8',

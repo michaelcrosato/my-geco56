@@ -1,6 +1,7 @@
 // Stations where the world pushes back: narrow places, fists and kerbs, walls, ice and coals, floors that move, wind, and the pond.
 // What is red here pushes, trips or hits. Hill, chute and raft are in lawn.ts.
 import { clamp, Rng, smooth, type Character, type Entity, type RecipeOptions } from 'geco'
+import { pane, ruin } from '../castle'
 import { SEA } from '../sizes'
 import { station, type Station, type Yard } from '../yard'
 
@@ -23,7 +24,7 @@ export const world: Station[] = [
     build(y) {
       // Two steps up, then a ledge too narrow to walk on, with a wall at his back.
       const top = 1.26, w = 0.21; y.block('stone', [-0.4, 0.21, 3.95], [1.22, 0.42, 0.52]).block('stone', [-0.4, 0.42, 3.45], [1.22, 0.84, 0.52]); for (const [z, d] of [[2.35, 1.7], [-2.3, 1.6]]) y.block('stone', [-0.4, top / 2, z], [1.22, top, d])
-      y.block('rubble', [0, top / 2, 0], [2 * w, top, 3.1]).block('plaster', [w + 0.2, 2, 0], [0.4, 4, 6.3]).block('stone', [w + 0.2, 4.06, 0], [0.56, 0.14, 6.5], { round: 0.03 }).block('hands', [w - 0.004, top + 1.08, 0], [0.012, 0.2, 3.1], { round: 0, air: true })
+      y.block('rubble', [0, top / 2, 0], [2 * w, top, 3.1]).block('hands', [w - 0.004, top + 1.08, 0], [0.012, 0.2, 3.1], { round: 0, air: true }); ruin(y, [w + 0.22, 0], 6.4, [3.4, 4.2, 4.6, 4.6, 5.2, 4.4, 3.6], { turn: LEFT, thick: 0.44 }); for (const z of [-1.9, 0, 1.9]) pane(y, [w + 0.44, 1.5, z], LEFT, 0.7, 1.3)
     } }),
 
   // ---- blows ----
@@ -53,7 +54,9 @@ export const world: Station[] = [
     build(y) { for (const [r, c] of [[0.72, 0], [0.5, 1], [0.27, 0]]) y.block(c ? 'chalk' : 'push', [-0.004 - (0.72 - r) * 0.02, 1.15, 0], [0.02, r * 2, r * 2], { round: 0, air: true }) } }), // on the end of the castle, as high as nobody jumps
 
   // ---- underfoot ----
-  station({ id: 'ice', at: [-18, -6.9], face: RIGHT, from: [6.6, 0], sign: 'Four beds', post: [5.8, -1.7], say: 'Ice, mud, oil, embers: how do you get across?', moves: ['slip'], show: 'sprint 0.75, stop 0.5, back+run 1.1, ahead+run 0.8, stop 0.9', build: (y) => { y.g.puddle('ice', { at: y.to(0, 0, 0), size: [9.4, 2] }) } }),
+  station({ id: 'ice', at: [-18, -6.9], face: RIGHT, from: [6.6, 0], sign: 'Four beds', post: [5.8, -1.7], say: 'Ice, mud, oil, embers: how do you get across?', moves: ['slip'], show: 'sprint 0.75, stop 0.5, back+run 1.1, ahead+run 0.8, stop 0.9', build(y) {
+      y.g.puddle('ice', { at: y.to(0, 0, 0), size: [9.4, 2] }); const flat = { air: true, round: 0 }; for (let i = 0; i < 5; i++) y.block('paving', [0, 0.012, -1.175 + 2.35 * i], [9.4, 0.024, 0.33], flat); for (const x of [-4.86, 4.86]) y.block('paving', [x, 0.013, 3.525], [0.34, 0.024, 9.73], flat) // all four of them between flagstones
+    } }),
   station({ id: 'mud', at: [-18, -4.55], face: RIGHT, from: [6.6, 0], with: 'ice', moves: ['go'], show: 'run 2.4, jump 0.2, until land, run 0.6, stop 0.4', build: (y) => { y.g.puddle('mud', { at: y.to(0, 0, 0), size: [9.4, 2] }) } }),
   station({ id: 'oil', at: [-18, -2.2], face: RIGHT, from: [6.6, 0], with: 'ice', moves: ['slip'], show: 'sprint 0.9, back+sprint 0.4, stop 1.9, run 0.5, stop 0.6', build: (y) => { y.g.puddle('oil', { at: y.to(0, 0, 0), size: [9.4, 2] }) } }),
   station({ id: 'coals', at: [-18, 0.15], face: RIGHT, from: [6.6, 0], with: 'ice', moves: ['hot_foot'], show: 'run 1, stop 0.8, run 1.6, stop 0.5',

@@ -156,7 +156,7 @@ export class CameraRig {
   /** @internal How often the game has placed the view itself, and whether a test holds it. */ looks = 0; held = false; /** @internal How the game is played while a test looks from somewhere else: a hero seen in third person moves as one then too. */ plays?: CameraMode
   /** Stands somewhere and looks at something. It stays there until you follow or look again. */
   look(from: Place, at: Place, fov = 50) {
-    if (this.held) return this; this.looks++; this.mode = 'free'; this.target = undefined; this.film = undefined; const gr = (x: number, z: number) => this.g.groundAt(x, z)
+    if (this.held) return this; this.looks++; this.mode = 'free'; this.target = undefined; this.film = undefined; if (this.from?.way) this.from = undefined; const gr = (x: number, z: number) => this.g.groundAt(x, z)
     this.three.position.copy(toVec(from, _a, gr, 'camera from')); this.aim.copy(toVec(at, _b, gr, 'camera at')); this.three.lookAt(this.aim); this.three.fov = fov; this.focus = _a.distanceTo(_b); this.syncAngles(); return this
   }
   /** A moving shot for cutscenes: glides from one view to another. Await it; the old camera comes back after. */
