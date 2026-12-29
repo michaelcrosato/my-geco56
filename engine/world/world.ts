@@ -296,8 +296,11 @@ class World extends Scenery {
     const f: Floor = { x: at.x, z: at.z, w, d, y: y ?? 0 }; if (y === undefined) {
       const own = Math.max(this.land.mean(f.x, f.z, r), (this.level ?? -1e9) + 0.6), gap = (q: Floor) => Math.hypot(Math.max(0, Math.abs(q.x - f.x) - (q.w + w) / 2), Math.max(0, Math.abs(q.z - f.z) - (q.d + d) / 2)), by = this.floors.filter((q) => gap(q) < 14 && Math.abs(q.y - own) < 2.2).sort((a, b) => gap(a) - gap(b))[0]
       this.even(f, r, f.y = by?.y ?? own, f)
-    } this.floors.push(f); return f
+    } this.floors.push(f)
+    // Trails end before its walls: whoever builds it leads them round (level/outside/yard.ts).
+    const { terrain: t } = this, far = 3.4; let any = false; t.each(f.x - w / 2 - far, f.z - d / 2 - far, f.x + w / 2 + far, f.z + d / 2 + far, (k, x, z) => { const a = Math.max(0, Math.abs(x - f.x) - w / 2), b = Math.max(0, Math.abs(z - f.z) - d / 2), i = k * 4 + 1, v = t.mask[i]; if (v) { t.mask[i] = Math.round(v * smooth(1.8, far, Math.sqrt(a * a + b * b))); any = true } }); if (any) this.touch(false); return f
   }
+  /** @internal Does a house stand there, or no more than a step away? */ built(x: number, z: number) { return this.floors.some((f) => Math.abs(x - f.x) < f.w / 2 + 1 && Math.abs(z - f.z) < f.d / 2 + 1) }
   /** @internal The house has gone. */ leave(f: Floor) { const i = this.floors.indexOf(f); if (i >= 0) this.floors.splice(i, 1) }
   /** Changes the heights of the land, but not under floors that stand there: earth would come up through them. mine: the floor it is done for. Between two that lie at different heights the ground goes over from one to the other. */
   private mould(change: () => void, mine?: Floor) {

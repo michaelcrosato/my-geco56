@@ -6,11 +6,13 @@ import { clamp, Rng } from '../../../core/math'
 import type { Lamp } from '../../../render/renderer'
 import { CASTS } from '../../../render/sun'
 import { Body } from '../../../physics/physics'
+import type { Taken } from '../../plants'
 import { Glow } from '../glow'
 import { LevelLamp } from '../light'
 import { cutHoles, SOLID, type Hole, type Run } from '../lattice'
 import type { Door } from '../doors'
 import type { Level } from '../level'
+import { landOf } from '../land'
 import { DIRS, type LevelRoom } from '../map'
 import { Stills } from '../mesh'
 import { wallFace } from '../shell'
@@ -42,6 +44,7 @@ export interface Home { look: Look; seed: number | string; rooms?: Set<number> }
 export class Outside {
   readonly g: Game; readonly stills: Stills; readonly stuff: Stuff; rng: Rng; readonly wear: number; look: Look
   /** What stands there, storey by storey, its walls and its roofs. While several houses are built, those of the one that is just begun. */ plans: Plan[] = []; fronts: Front[] = []; roofs: Built[] = []; decks: { b: Box; y: number }[] = []
+  /** Bushes and boulders at the foot of its walls, which go when it goes. */ readonly planted: Taken[] = []
   /** Glass, lamps at doors, chimneys with a fire below them. */ readonly panes: Pane[] = []; readonly lamps: { at: V3; n: V3; /** Metres before the wall. */ off: number; hang: boolean; main: boolean; /** It stands on the roof, and goes with it. */ top?: boolean }[] = []; readonly smokes: { at: V3; thing?: LevelThing; fx?: any }[] = []
   /** The glass of lamps. */ readonly glow = new MeshStandardMaterial({ color: '#ffe2b0', emissive: '#ffb765', emissiveIntensity: 0, roughness: 0.3 })
   /** Torches. */ readonly fire: { at: V3; size: number }[] = []; private readonly flames: Glow; private words: CanvasTexture[] = []; /** The rooms of the house that is built, where there are several. */ private rooms?: Set<number>
@@ -261,5 +264,5 @@ export class Outside {
   ways(): Way[] { return this.seen ??= this.fronts.filter((r) => !r.step).flatMap((r) => r.holes.filter((h) => h.cell).map((h) => { const s = (h.s0 + h.s1) / 2, p = place(r, s, 0, 0); return { x: p[0], z: p[2], nx: r.nx, nz: r.nz, w: (h.s1 - h.s0) / 2, room: this.behind(r, s), door: h.cell.kind !== 'window' } })) }
   private seen?: Way[]
   /** How near a window has to be for its room to be drawn. */ get reach() { const { quality } = this.g.render; return (FAR[quality.name] ?? FAR.high)[1] * quality.view }
-  dispose() { this.stills.dispose(); this.hill?.dispose(); this.flames.dispose(); for (const w of this.words) w?.dispose(); this.glass?.dispose(); this.sky?.dispose(); this.glow.dispose(); if (this.distant) { this.shade!.removeFromParent(); this.shade!.geometry.dispose(); this.distant.removeFromParent(); this.distant.geometry.dispose(); (this.distant.material as MeshStandardMaterial).dispose() } for (const { l } of [...this.lights, ...this.beams]) l.remove(); for (const s of this.smokes) s.fx?.stop(); for (const e of this.bodies) e.remove() }
+  dispose() { const plants = landOf(this.g)?.plants; if (plants) for (const t of this.planted) plants.remove(t); this.stills.dispose(); this.hill?.dispose(); this.flames.dispose(); for (const w of this.words) w?.dispose(); this.glass?.dispose(); this.sky?.dispose(); this.glow.dispose(); if (this.distant) { this.shade!.removeFromParent(); this.shade!.geometry.dispose(); this.distant.removeFromParent(); this.distant.geometry.dispose(); (this.distant.material as MeshStandardMaterial).dispose() } for (const { l } of [...this.lights, ...this.beams]) l.remove(); for (const s of this.smokes) s.fx?.stop(); for (const e of this.bodies) e.remove() }
 }

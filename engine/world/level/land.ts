@@ -2,14 +2,15 @@
 import { Vector3 } from 'three'
 import type { Game } from '../../game'
 import { toVec, type Place } from '../../core/math'
+import type { Taken } from '../plants'
 
-interface Land { flatten(at: Place, r: number, height?: number): number; clear(at: Place, r: number): unknown; found(at: { x: number; z: number }, r: number, w: number, d: number, y?: number): Ground; leave(f: Ground): void }
+interface Land { flatten(at: Place, r: number, height?: number): number; clear(at: Place, r: number): unknown; found(at: { x: number; z: number }, r: number, w: number, d: number, y?: number): Ground; leave(f: Ground): void; plants?: { remove(t: Taken): void } }
 /** The ground under a house: whatever is built later beside it, no earth comes up through the floor. */
-export interface Ground { y: number }
+export interface Ground { x: number; z: number; w: number; d: number; y: number }
 /** The landscape of this scene, if there is one. */
 export const landOf = (g: Game): Land | undefined => (g as any).land
 /** Does snow lie on it the whole year? */
-export const whiteLand = (g: Game): boolean => (landOf(g) as any)?.ground?.spec.layers.a?.paint === 'snow'
+export const whiteLand = (g: Game): boolean => (landOf(g) as any)?.ground?.spec.layers.a?.surface === 'snow'
 /** Where something r metres around will stand. A landscape is made level and bare there first, unless the place says how high it is. */
 export function siteOf(g: Game, at: Place | undefined, r: number, who: string): Vector3 {
   const p = toVec(at ?? [0, 0], new Vector3(), (x, z) => g.groundAt(x, z), who), land = landOf(g); if (land && (at === undefined || (Array.isArray(at) && at.length === 2))) p.y = land.flatten([p.x, p.z], r) + 0.04; return p
