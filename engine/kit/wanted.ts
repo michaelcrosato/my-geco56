@@ -85,7 +85,7 @@ export class Wanted {
 
   /** @internal */
   tick(dt: number) {
-    const { g } = this, T = trafficOf(g); if (!T) return; for (const p of g.players) if (p.entity && !this.find(p)) this.of(p) // where he is now his round has begun
+    const { g } = this, T = trafficOf(g); if (!T) return; for (const p of g.players) if (p.entity) p.data.$stars = Math.floor((this.find(p) ?? this.of(p) /* where he is now his round has begun */).heat)
     for (const c of [...this.calls]) { if (c.who.mood === 'down' || c.who.mood === 'dead' || c.who.out) { this.calls.splice(this.calls.indexOf(c), 1); continue } if ((c.t -= dt) <= 0) { this.calls.splice(this.calls.indexOf(c), 1); this.add(c.of, c.worth, c.at) } else if (c.t < 2.6 && c.who.fear <= 0 && c.who.mood === 'walk') T.folk.turn(c.who, 'phone', 5) }
     for (const s of this.suspects) { if (s.taken !== undefined) this.takes(s, dt); else { if (s.heat >= 1) this.hunt(s, T, dt); this.clocks(s, T, dt) } } for (const u of [...this.units]) this.drive(u, T, dt)
   }

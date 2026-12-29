@@ -6,7 +6,7 @@ import type { Entity } from '../../core/entity'
 import { Stand } from '../../render/stand'
 import { Net, type Arm } from './net'
 
-const RED = [1, 0.09, 0.05], AMBER = [1, 0.5, 0.05], GREEN = [0.08, 1, 0.42], DARK = [0.05, 0.05, 0.05], REACH = 2.9
+const RED = [1, 0.09, 0.05], AMBER = [1, 0.5, 0.05], GREEN = [0.08, 1, 0.42], DARK = [0.05, 0.05, 0.05], REACH = 2.9, /** Seconds for which the walkers' green blinks. */ BLINKS = 3.5
 interface Bulb { arm: Arm; /** 0 red, 1 yellow, 2 green; 3 and 4 stop and walk for those on foot. */ is: number; slot: number; on?: boolean }
 const _m = new Matrix4(), _q = new Quaternion(), _p = new Vector3(), _o = new Vector3(), UP = new Vector3(0, 1, 0), _s = new Vector3(1, 1, 1)
 export class Signs {
@@ -27,9 +27,9 @@ export class Signs {
     const { ColliderDesc } = g.physics.R; for (const e of this.masts) this.posts.push(g.physics.addWorld(ColliderDesc.cylinder(1.6, 0.11).setTranslation(e.pos.x, e.pos.y + 1.6, e.pos.z), true))
   }
   frame(time: number) {
-    const C = this.stand?.copies; if (!C || Math.abs(time - this.was) < 0.09) return; this.was = time; const blink = time * 2.2 % 1 < 0.5
+    const C = this.stand?.copies; if (!C || Math.abs(time - this.was) < 0.09) return; this.was = time; const blink = time * 1.6 % 1 < 0.55
     for (const b of this.bulbs) {
-      const s = Net.sign(b.arm, time), long = (b.arm.half * 2) / 1.3, on = b.is === 0 ? s.is === 'red' : b.is === 1 ? s.is === 'yellow' : b.is === 2 ? s.is === 'green' : b.is === 4 ? s.is === 'red' && (s.left > long + 0.5 || s.left > 1.2 && blink) : s.is !== 'red' || s.left <= 1.2 || s.left <= long + 0.5 && !blink; if (on === b.on) continue
+      const s = Net.sign(b.arm, time), late = (b.arm.half * 2) / 1.3 + 0.5 /* from here on it is late to set out: green blinks, and then it is red for those who are still at the kerb */, on = b.is === 0 ? s.is === 'red' : b.is === 1 ? s.is === 'yellow' : b.is === 2 ? s.is === 'green' : b.is === 4 ? s.is === 'red' && (s.left > late || s.left > late - BLINKS && blink) : s.is !== 'red' || s.left <= late - BLINKS; if (on === b.on) continue
       b.on = on; const c = b.is === 0 || b.is === 3 ? RED : b.is === 1 ? AMBER : GREEN, d = on ? c : DARK; C.color(b.slot, d[0], d[1], d[2]); C.put(b.slot, 24, on ? 5 : 0)
     }
   }

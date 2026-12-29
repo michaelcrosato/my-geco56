@@ -2388,7 +2388,7 @@
     },
     {
      "name": "use",
-     "sig": "use(what: Entity | string, action?: string): Promise<void>",
+     "sig": "use(what: Entity | Place | string, action?: string): Promise<void>",
      "doc": "Goes up to a thing, or the nearest one with a tag, looks at it and uses it. What takes a while is held that long. Fails with the reason when the hand gets hold of something else."
     },
     {
@@ -18882,7 +18882,7 @@
     {
      "name": "nearest",
      "sig": "nearest(place: Place, what?: string): Car | Parked",
-     "doc": "The nearest car, also one at the kerb: any, or one of a kind: 'taxi', 'bus', 'police', 'real_pickup', 'real_van'. For g.guide(() => city.traffic.nearest(hero, 'real_van'))."
+     "doc": "The nearest car, rather one at the kerb than one that drives away: any, or one of a kind: 'taxi', 'bus', 'police', 'real_pickup', 'real_van'. For a goal, g.guide(() => city.traffic.nearest(hero, 'real_van')) and t.use(…) in tests."
     },
     {
      "name": "o",
@@ -32105,6 +32105,11 @@
     },
     "room": {
      "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "of": {
+     "type": "LevelRoom",
      "optional": true,
      "doc": ""
     },
