@@ -25576,6 +25576,11 @@
      "optional": true,
      "doc": "How many people walk there. Default: as many as fit, up to 220; none where cars is 0."
     },
+    "folk": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Who they are: names of painted people, or of bodies of your own: ['baker', 'granny']. Default: people of the library in many colours."
+    },
     "take": {
      "type": "boolean",
      "optional": true,
@@ -41704,6 +41709,11 @@
      "type": "number",
      "optional": true,
      "doc": "People on the pavements. Default: one for every 7 m, 220 at most."
+    },
+    "folk": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "Who walks the streets and sits in the cars: names of painted people, or of bodies of your own: ['baker', 'granny']. Default: people of the library in many colours."
     },
     "parked": {
      "type": "number",

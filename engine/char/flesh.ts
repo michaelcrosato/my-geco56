@@ -5,6 +5,7 @@ import { BufferAttribute, BufferGeometry, Color, Matrix4, Object3D, Skeleton, Sk
 import type { Game, Plugin } from '../game'
 import { VOICES } from '../audio/voice'
 import { check, fail, suggest } from '../core/errors'
+import { digest } from '../core/stored'
 import { KINDS } from './creature-kinds'
 import { bonesOf } from './flesh/bones'
 import { compose } from './flesh/compose'
@@ -23,8 +24,6 @@ import { library } from './motion/clips'
 /** How the bones of the family are turned in one another. */ const turnsOf = () => new Map(library.packs.get('universal')!.head.bones.map(([n, , ...q]) => [n, q as readonly number[]]))
 /** A skeleton as the library's people have it: what is worked out once for all of them must not come from a child or a giant. */ let usual: Object3D | undefined
 const kin = () => usual ??= new Object3D().add(bonesOf(new Frame(numbers(), turnsOf()), HIPS).root)
-/** A recipe in short: the same words make the same body, and nobody has to make that again. */
-function digest(r: Recipe): string { let h = 2166136261; const text = JSON.stringify(r, (_, v) => { if (!ArrayBuffer.isView(v)) return v; const b = new Uint32Array(v.buffer, v.byteOffset, v.byteLength >> 2); for (const x of b) h = Math.imul(h ^ x, 16777619); return b.length }); return `${h} ${text}` }
 
 /** What swings on him, by the names of its bones. */
 function hangsOf({ frame: { list }, drapes, wings, n, k, t, over, skirt }: Figure, s: number): Hangs {
@@ -32,7 +31,7 @@ function hangsOf({ frame: { list }, drapes, wings, n, k, t, over, skirt }: Figur
 }
 /** Makes a body and enters it under its name, as if it were one of the library. */
 function make(g: Game, made: Map<string, { as: string; n: number }>, name: string, o: FleshOptions, tell: (b: BodyMaker) => void): string {
-  const recipe: Recipe = { o, seed: String(o.seed ?? name), wear: [], bare: [], without: [], lumps: [], own: [] }; tell(new BodyMaker(recipe, `g.body('${name}')`)); const as = digest(recipe), was = made.get(name); if (was?.as === as) return name
+  const recipe: Recipe = { o, seed: String(o.seed ?? name), wear: [], bare: [], without: [], lumps: [], own: [] }; tell(new BodyMaker(recipe, `g.body('${name}')`)); const as = digest(recipe), was = made.get(name); if (was?.as === as) return name // the same words make the same body
   const { f, who, h, features, worn } = compose(recipe, turnsOf()), plan = f.plan(), { root: carry, bones, undo, s } = bonesOf(f.frame, HIPS), root = new Object3D(), n = (was?.n ?? 0) + 1, skin = new Skin(plan, f.regions), skeleton = new Skeleton(bones as any, undo); made.set(name, { as, n }); root.name = name; root.add(carry); if (features) carry.userData.features = { ...features, K: f.K / s } satisfies Features; if (f.drapes.length || f.wings.length) carry.userData.hangs = hangsOf(f, s)
   skin.shapes.forEach((shape, i) => { const m = new SkinnedMesh(shape, fleshMaterial()); m.name = i ? `body_lod${i}` : 'body'; m.bind(skeleton, new Matrix4()); root.add(m) }); skin.begin(!!g.tool.hold)
   const o3 = outline(plan), points = new BufferGeometry().setAttribute('position', new BufferAttribute(o3.pos, 3)).setAttribute('skinIndex', new BufferAttribute(o3.bone, 4)).setAttribute('skinWeight', new BufferAttribute(o3.wei, 4, true)), measured = new SkinnedMesh(points); measured.bind(skeleton, new Matrix4())

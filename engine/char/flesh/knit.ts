@@ -105,6 +105,7 @@ function lift(folds: Fold[], x: number, y: number, z: number): number {
   } return s
 }
 
+/** One more whenever something else comes out of the same plan: browsers keep what was made. */ export const EDITION = 1
 /** Degrees of detail. */ export const LEVELS = COARSE.length
 /** Makes all of them, from fine to coarse. */ export const knitted = (plan: Plan): Knit[] => COARSE.map((_, level) => knit(plan, level))
 /** Makes one degree of detail: 0 is the finest. */

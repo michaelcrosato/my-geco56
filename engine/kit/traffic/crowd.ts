@@ -1,5 +1,6 @@
 // How the people of a city look: who they are, what they wear, and which move goes with what they do (Folk). Drawn by the hundred (char/extras.ts). Nothing here is a rule.
 import type { Game } from '../../game'
+import { fail } from '../../core/errors'
 import { angleTo, clamp, damp, toColor, wrapAngle, type Rng, type Tint } from '../../core/math'
 import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Matrix4, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -9,7 +10,7 @@ import { Stand } from '../../render/stand'
 import type { Mood, Passer } from './folk'
 
 /** A figure of the library, how many of a hundred look like that, and how it walks. */
-export interface Figure { model: string; often: number; walk: string[]; run: string; tops?: Tint[]; legs?: Tint[]; hair?: Tint[]; /** Of a cap or a pack. */ gear?: Tint[]; /** Default all; a figure that is painted dark cannot be made very pale. */ skins?: Tint[] }
+export interface Figure { model: string; often: number; walk: string[]; run: string; tops?: Tint[]; legs?: Tint[]; hair?: Tint[]; /** Of a cap or a pack. */ gear?: Tint[]; /** Default all; a figure that is painted dark cannot be made very pale. */ skins?: Tint[]; /** Named by the game: it keeps its colours, and its steps are as long as its legs. */ own?: boolean }
 const TOPS: Tint[] = ['#8c3b2e', '#2f4f6b', '#d9d2c3', '#3f5a42', '#c78a3a', '#6b4a6e', '#23262b', '#a9b4b8', '#b5533c', '#4d7a86', '#e3c7a8', '#7a2f3d'], LEGS: Tint[] = ['#26303f', '#3b3a38', '#5a4c3c', '#1d2024', '#6d6a5f', '#39465a'], HAIR: Tint[] = ['#2a1d15', '#14110f', '#5b3a22', '#8a6237', '#c9a66b', '#7d7a76', '#6e2f1b'], SKIN: Tint[] = ['#f1c7a5', '#e0a982', '#c98a62', '#a76b46', '#7a4a2e', '#553421'], YOUNG: Tint[] = ['#d8c23a', '#c9503f', '#3f7fb5', '#4f9a6a', '#e8e2d6', '#e08a3c', '#7a5aa0', '#2b2e36', '#d97b9a', '#8fb8c9'], SHORTS: Tint[] = ['#5a5a4a', '#3d4f6b', '#8a7a5c', '#2a2c31', '#6f7d86', '#7a4f3a'], PACKS: Tint[] = ['#c8452f', '#2f5f8a', '#3f7a5a', '#33363d', '#c9922f', '#6f4a86', '#8a8f96'], SUITS: Tint[] = ['#2f3b52', '#23262b', '#4a4640', '#5a3f3f', '#6b6f78', '#7a6a55']
 const her = ['walk_woman', 'walk', 'walk_relaxed'], his = ['walk', 'walk_relaxed', 'walk_happy']
 export const FIGURES: Figure[] = [
@@ -19,9 +20,11 @@ export const FIGURES: Figure[] = [
   { model: 'police_m', often: 0, walk: ['walk'], run: 'run' }, // at the wheel of police cars
 ]
 /** What one of them wears: rolled once, by the rules, for whoever is pulled out of a car keeps his face. */
-export interface Dress { kind: number; top?: Tint; legs?: Tint; hair?: Tint; gear?: Tint; skin: Tint; scale: number; style: number }
-export const dressFor = (figures: Figure[], kind: number, rng: Rng): Dress => { const f = figures[kind], of = (l?: Tint[]) => l && rng.pick(l); return { kind, top: of(f.tops), legs: of(f.legs), hair: of(f.hair), gear: of(f.gear), skin: rng.pick(f.skins ?? SKIN), scale: rng.range(0.95, 1.05), style: rng.next() } }
+export interface Dress { kind: number; top?: Tint; legs?: Tint; hair?: Tint; gear?: Tint; skin?: Tint; scale: number; style: number }
+export const dressFor = (figures: Figure[], kind: number, rng: Rng): Dress => { const f = figures[kind], of = (l?: Tint[]) => l && rng.pick(l); return { kind, top: of(f.tops), legs: of(f.legs), hair: of(f.hair), gear: of(f.gear), skin: f.own ? undefined : rng.pick(f.skins ?? SKIN), scale: rng.range(0.95, 1.05), style: rng.next() } }
 
+/** Figures of the names that a game gives: painted people, or bodies of its own, each with its own walk. The police stays as it is. */
+export const figuresOf = (g: Game, names?: string[]): Figure[] => !names?.length ? FIGURES : [...names.map((model): Figure => { const m = g.assets.model(model, 'folk').meta as { rig?: string; instead?: Record<string, string> }; if (m.rig !== 'universal') fail(`folk: "${model}" is no person.`, "Name painted people such as 'casual_f_1', or bodies of your own: g.body('baker', …)."); return { model, often: 100 / names.length, walk: [m.instead?.walk ?? 'walk'], run: m.instead?.run ?? 'run', own: true } }), FIGURES[FIGURES.length - 1]]
 /** How an umbrella is held. */ const HOLDS = 'idle_torch', BROLLY: Tint[] = ['#1b1d22', '#1b1d22', '#23304a', '#7c1f24', '#3b4a3c', '#c9a227', '#8d3f6a', '#2f6f74']
 /** The moves for each mood; for the first ones the walk of the figure stands in. */
 const MOVES: Record<Exclude<Mood, 'walk'>, string[]> = { wait: ['idle', 'idle_look', 'idle_calm'], window: ['idle_look', 'think'], phone: ['phone'], chat: ['talk', 'idle_calm', 'nod', 'talk'], stare: ['idle_alert', 'point'], leap: ['dodge'], down: ['knockdown', 'fall_side'], rise: ['get_up'], angry: ['insult', 'angry'], cower: ['scared'], dead: ['die', 'fall_heap'] }
@@ -34,7 +37,7 @@ export class Crowd {
   readonly extras: Extras; private seen = new Map<Passer, Seen>(); private drivers = new Map<object, { body: Extra; hips: [number, number, number]; there: number }>(); private turn = 0
   private brollies?: { stand: Stand; mat: MeshStandardMaterial }; private spare: number[] = []; private cells?: { stand: Stand; mat: MeshStandardMaterial }; private idle: number[] = []
   /** Which of the figures drawn stands for which: weak devices draw five instead of nine, for each is a few draw calls. */ private as: number[]
-  constructor(readonly g: Game, readonly figures: Figure[], readonly most: number) { const few = g.render.quality.name === 'low' ? [0, 1, 0, 1, 4, 5, 0, 1, 8] : figures.map((_, i) => i), used = [...new Set(few)]; this.as = few.map((k) => used.indexOf(k)); this.extras = new Extras(g, used.map((k) => figures[k].model), most, ALL_MOVES) }
+  constructor(readonly g: Game, readonly figures: Figure[], readonly most: number) { const few = g.render.quality.name === 'low' && figures === FIGURES ? [0, 1, 0, 1, 4, 5, 0, 1, 8] : figures.map((_, i) => i), used = [...new Set(few)]; this.as = few.map((k) => used.indexOf(k)); this.extras = new Extras(g, used.map((k) => figures[k].model), most, figures === FIGURES ? ALL_MOVES : [...ALL_MOVES, ...figures.flatMap((f) => [...f.walk, f.run])]) }
   /** For g.prepare: umbrellas, too, before it rains. */ ready() { this.brollies ??= brolly(this.g, this.extras.root); this.cells ??= cell(this.g, this.extras.root) }
   /** Shows exactly these. */ keep(all: Map<Passer, Dress>) { for (const who of this.seen.keys()) if (!all.has(who)) this.remove(who); for (const [who, d] of all) if (!this.seen.has(who)) this.add(who, d, this.turn > 0 && !who.data.robbed) }
   add(who: Passer, dress: Dress, fades = false) { const f = this.figures[dress.kind], body = this.extras.add(this.as[dress.kind], dress); if (body) { body.scale = dress.scale; if (fades) body.there = 0 } this.seen.set(who, { who, dress, body, open: 0, walks: dress.style > 0.93 ? 'walk_phone' : f.walk[Math.floor(dress.style * 97) % f.walk.length] }) }
@@ -54,7 +57,7 @@ export class Crowd {
   private move(s: Seen): void {
     const { who, body: b, dress: d } = s, x = this.extras; if (!b) return
     if (who.mood === 'walk') {
-      const f = this.figures[d.kind], fast = who.v > 2.3, name = who.v < 0.12 ? 'idle' : fast ? who.v > 4.6 ? 'sprint' : f.run : s.walks; x.play(b, name, 0.22); const m = x.about(b.move); b.rate = m?.speed ? clamp(who.v / m.speed, 0.4, 1.9) : 1; s.mood = 'walk'; return
+      const f = this.figures[d.kind], fast = who.v > 2.3, name = who.v < 0.12 ? 'idle' : fast ? who.v > 4.6 ? 'sprint' : f.run : s.walks; x.play(b, name, 0.22); const m = x.about(b.move); b.rate = m?.speed ? f.own ? clamp(who.v / m.speed / x.stride(b.kind), 0.4, 2.6) : clamp(who.v / m.speed, 0.4, 1.9) : 1; s.mood = 'walk'; return
     }
     const l = MOVES[who.mood]; if (s.mood !== who.mood) { s.mood = who.mood; x.play(b, l[who.id % l.length], who.mood === 'leap' || who.mood === 'down' ? 0.08 : 0.25); if (who.mood === 'rise') b.rate = Math.max(0.6, (x.about('get_up')?.dur ?? 1.3) / who.long) } else if (who.mood === 'chat') { const k = (Math.floor(who.t / 2.6) + who.id) % l.length; x.play(b, l[k], 0.35) }
   }

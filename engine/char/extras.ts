@@ -123,6 +123,7 @@ export class Extras {
     if (!row) fail('There are no moves for people in this build.', "Write their names in quotes in your code: game({ assets: ['walk', 'idle'] }).")
     this.table = new Float32Array(row * (N + 1) * 4); let at = 0; for (const d of rows) { this.table.set(d, at); at += d.length } const half = Uint16Array.from(this.table, (v) => DataUtils.toHalfFloat(v)); this.film = new DataTexture(half, N + 1, row, RGBAFormat, HalfFloatType); this.film.minFilter = this.film.magFilter = NearestFilter; this.film.generateMipmaps = false; this.film.needsUpdate = true
   }
+  /** How long the legs of such a figure are beside those that the moves were made for. */ stride(kind: number) { return this.figures[kind].hips }
   /** Is this move there? */ has(move: string) { return this.moves.has(move) }
   /** Seconds a move takes, and metres per second it walks at its own pace; 0: it stays where it is. */
   about(move: string): Readonly<Move> | undefined { return this.moves.get(move) }
