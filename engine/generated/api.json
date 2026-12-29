@@ -8613,6 +8613,12 @@
      "file": "engine/game.ts"
     },
     {
+     "name": "prints",
+     "sig": "prints: Prints",
+     "doc": "Prints in snow, ash, sand and mud, and those of wet soles: g.prints.near(hero, 8) gives { who, kind, foot, place, yaw, age, surface, left }, the newest first; g.prints.of(thief), g.prints.next(print) to follow a trail, g.prints.lay(points, { kind: 'paw' }) for one that is there already. They come by themselves; g.prints.on = false, or prints: false for g.world, turns them off.",
+     "file": "engine/world/prints.ts"
+    },
+    {
      "name": "problems",
      "sig": "problems: Report[]",
      "doc": "Problems found so far, newest last.",
@@ -9831,6 +9837,52 @@
      "name": "why",
      "sig": "why: string",
      "doc": ""
+    }
+   ]
+  },
+  "GroundPrint": {
+   "file": "engine/world/prints.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "age",
+     "sig": "age: number",
+     "doc": "Seconds since then."
+    },
+    {
+     "name": "foot",
+     "sig": "foot: 0 | 1",
+     "doc": "0 a left foot, 1 a right one."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: PrintKind",
+     "doc": ""
+    },
+    {
+     "name": "left",
+     "sig": "left: number",
+     "doc": "How much of it is left, 1 to 0: snow, wind and rain fill it."
+    },
+    {
+     "name": "place",
+     "sig": "place: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "surface",
+     "sig": "surface: Soil",
+     "doc": "What it was left in: 'snow', 'ash', 'sand', 'mud', 'dust', or 'wet' for a wet sole on a hard floor."
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": "Who has left it, if that was somebody of this scene."
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "Which way whoever left it was looking."
     }
    ]
   },
@@ -15763,6 +15815,42 @@
      "name": "who",
      "sig": "who: Entity",
      "doc": ""
+    }
+   ]
+  },
+  "Prints": {
+   "file": "engine/world/prints.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "clear",
+     "sig": "clear(at?: Place, r?: number)",
+     "doc": "Wipes them away: around a place, or all."
+    },
+    {
+     "name": "lay",
+     "sig": "lay(points: Place[], o?: LayPrintsOptions)",
+     "doc": "Lays a trail that somebody has left before the scene began: g.prints.lay([[0, 0], [10, 4], [18, 0]], { kind: 'paw', who: wolf }). The last point is the newest end."
+    },
+    {
+     "name": "near",
+     "sig": "near(at: Place, r?: number): GroundPrint[]",
+     "doc": "Prints around a place or somebody, the newest first: g.prints.near(hero, 8)."
+    },
+    {
+     "name": "next",
+     "sig": "next(p: GroundPrint): GroundPrint",
+     "doc": "The one that the same walker left after this one, or nothing: so one follows a trail."
+    },
+    {
+     "name": "of",
+     "sig": "of(who: Entity): GroundPrint[]",
+     "doc": "All that somebody has left, the newest first."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "Set it to false and nobody leaves any more, seen or not."
     }
    ]
   },
@@ -23272,6 +23360,11 @@
      "doc": "Takes away the wild trees that would hide paths, level sites and the start from a camera that looks down along yaw at the given pitch (radians). An 'iso' or 'top' camera does this by itself when the scene starts; call it for a camera you move yourself."
     },
     {
+     "name": "painted",
+     "sig": "painted(x: number, z: number): string",
+     "doc": "What its ground is painted with there, whatever feet call it: a path through snow is snow as well."
+    },
+    {
      "name": "path",
      "sig": "path(points: Place[], o?: PathOptions): this",
      "doc": "Adds a path along some points, pressed into the land."
@@ -25598,6 +25691,11 @@
      "type": "'freeze' | 'flee' | 'seek'",
      "optional": true,
      "doc": "What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it."
+    },
+    "tracks": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Follows prints in snow, ash, sand and mud, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }."
     },
     "calls": {
      "type": "number",
@@ -31381,6 +31479,12 @@
      "doc": "What light does to it. 'seek': lamps, flares and whoever carries a torch draw it. 'flee': it keeps to the dark and backs away from a beam. 'freeze': it cannot move while light is on it.",
      "from": "BrainOptions"
     },
+    "tracks": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Follows prints in snow, ash, sand and mud, and those of wet soles, to whoever left them (docs regions). Default: guards of g.guard do; a hound or a hunter with { tracks: true }.",
+     "from": "BrainOptions"
+    },
     "calls": {
      "type": "number",
      "optional": true,
@@ -33366,6 +33470,36 @@
      "type": "number",
      "optional": false,
      "doc": ""
+    }
+   }
+  },
+  "LayPrintsOptions": {
+   "doc": "",
+   "props": {
+    "kind": {
+     "type": "PrintKind",
+     "optional": true,
+     "doc": "Whose: 'foot', 'paw', 'hoof', 'claw', 'bird', 'wheel', 'runner' … Default 'foot'."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "How tall whoever left them is, in metres; for wheels how far they stand apart. Default 1.78."
+    },
+    "stride": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from one print to the next. Default: what suits the size."
+    },
+    "age": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds since the last of them was left. Default 0."
+    },
+    "who": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "Whose they are: g.prints.of(thief) finds them, and whoever follows them finds the thief."
     }
    }
   },
@@ -45281,6 +45415,11 @@
      "optional": true,
      "doc": "Library materials instead of the painted ground: { path: 'cobblestone' }. Search: ./geco find --kind material ground"
     },
+    "prints": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: no feet, paws or wheels leave prints in snow, sand and mud (docs regions)."
+    },
     "edge": {
      "type": "Edge",
      "optional": true,
@@ -45807,7 +45946,7 @@
    "doc": ""
   },
   "Notice": {
-   "is": "'noise' | 'body' | 'door' | 'touch' | 'light' | 'step' | 'blow' | 'lamp' | 'sight' | 'call'",
+   "is": "'noise' | 'body' | 'door' | 'touch' | 'light' | 'step' | 'blow' | 'lamp' | 'sight' | 'print' | 'call'",
    "doc": "What made somebody look up."
   },
   "On": {
@@ -45861,6 +46000,10 @@
   "PowerKind": {
    "is": "'auto' | 'shield' | 'double' | 'steal'",
    "doc": ""
+  },
+  "PrintKind": {
+   "is": "'foot' | 'paw' | 'claw' | 'trail' | 'round' | 'hoof' | 'web' | 'bird' | 'runner' | 'horseshoe' | 'wheel' | 'belt'",
+   "doc": "What has left a print. 'belt' is a tank's, 'runner' a sledge's, 'trail' that of whoever has no feet."
   },
   "PuddleKind": {
    "is": "'ice' | 'water' | 'mud' | 'oil' | 'glue'",
@@ -45969,6 +46112,10 @@
   "SkyTime": {
    "is": "'dusk' | 'dawn' | 'morning' | 'noon' | 'afternoon' | 'golden' | 'sunset' | 'night' | 'midnight'",
    "doc": ""
+  },
+  "Soil": {
+   "is": "'snow' | 'dust' | 'ash' | 'sand' | 'mud' | 'wet'",
+   "doc": "Ground that keeps prints, and 'wet' for water on a hard floor."
   },
   "SolidKind": {
    "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'gap' | 'deck' | 'ramp' | 'corner'",

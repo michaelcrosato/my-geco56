@@ -216,10 +216,10 @@ export class Game {
   private tell(event: string, who: Entity | undefined, fn: (...a: any[]) => void, data: any[]) { const run = () => this.clock.own(() => guard(`g.on('${event}')`, () => fn(...data)), false), { _echo: echo } = this; if (echo) echo(event, who, !!(fn as Shows).shows, run); else run() }
   /** @internal Set while somebody is played on ahead of the world, and while the world comes to what was seen already (net/hub/ahead.ts): decides who hears of an event. */ _echo?: (event: string, who: Entity | undefined, shows: boolean, run: () => void) => void
   /** @internal Somebody is played on ahead of the world: nobody is hurt or healed by it. */ _alone = false
-  /** @internal */ _emit(event: string, e: Entity, a: any) {
+  /** @internal */ _emit(event: string, e: Entity, a: any, more?: any) {
     const list = this.listeners.get(event); if (!list) return
     const fits = (x: any, w: any) => w === undefined || x === w || (typeof w === 'string' && x instanceof Entity && x.is(w))
-    for (const l of [...list]) if (fits(e, l.a) && fits(a, l.b)) this.tell(event, e, l.fn, [e, a])
+    for (const l of [...list]) if (fits(e, l.a) && fits(a, l.b)) this.tell(event, e, l.fn, more === undefined ? [e, a] : [e, a, more])
   }
 
   // ---- scenes ----

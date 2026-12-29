@@ -6,6 +6,8 @@ import type { Hurt } from '../../core/entity'
 import { clamp, dampAngle, yawOf } from '../../core/math'
 import { STEP } from '../../core/time'
 import { GROUPS, type Physics } from '../../physics/physics'
+import { underfoot } from '../../world/underfoot'
+import type { Print } from './body'
 import type { Character } from '../character'
 import type { Mover } from '../controller'
 import { PRESSED, type Doing } from '../skills'
@@ -156,11 +158,12 @@ export class WalkToday implements Rules {
     if (c.player && c.steers && c.g.inputs.index.has('jump') && c.player.input.pressed('jump', 0.1)) { this.dive = 0.45; c.swimming = false; m.grounded = false; c.jumpUp(c.jumpHeight * 0.95); c.g.fx?.('plunge', [p.x, top, p.z], { scale: 0.6 }); return false }
     return true
   }
+  private readonly print: Print = { foot: 0, x: 0, y: 0, z: 0, yaw: 0 }
   private steps(dt: number) {
     const c = this.c, s = c.pacing, beast = c.nerves?.beast; if (!c.mover.grounded || s < (beast ? 0.35 : 1.2) || c.burst) return
     // Creatures are heard when a foot comes down, however slowly they go.
     this.stepT += dt * s; const stride = c.crouching ? 1.4 : clamp(1.05 + s * 0.17, 1.2, 2.6) * (c.height / 1.8), half = Math.floor(c.anim.phase * 2)
-    if (beast ? half !== this.half : this.stepT > stride) { this.half = half; this.stepT = 0; const surface = (c.mover.ground?.data.surface as string) ?? c.g.surfaceAt?.(c.pos.x, c.pos.z) ?? 'stone'; c.emit('step', surface); c.nerves?.tread(clamp(s / 3, 0.5, 1)); if (c.player || c.g.player?.entity && c.dist(c.g.player.entity) < 14) c.g.sfx?.('footstep_' + surface, { at: c, volume: c.crouching ? 0.12 : c.sprinting ? 0.5 : 0.32 }); if (s > 5 && c.player) c.g.fx?.('step', c.pos, { amount: 0.6 }) }
+    if (beast ? half !== this.half : this.stepT > stride) { this.half = half; this.stepT = 0; const surface = underfoot(c.g, c.pos, c.mover.ground), P = this.print, foot = P.foot = beast ? half % 2 as Side : P.foot ? 0 : 1, k = (foot ? -0.055 : 0.055) * c.height; P.yaw = c.yaw; P.x = c.pos.x + Math.cos(c.yaw) * k; P.y = c.pos.y; P.z = c.pos.z - Math.sin(c.yaw) * k; c.emit('step', surface, c, P); c.nerves?.tread(clamp(s / 3, 0.5, 1)); if (c.player || c.g.player?.entity && c.dist(c.g.player.entity) < 14) c.g.sfx?.('footstep_' + surface, { at: c, volume: c.crouching ? 0.12 : c.sprinting ? 0.5 : 0.32 }); if (s > 5 && c.player) c.g.fx?.('step', c.pos, { amount: 0.6 }) }
   }
 
   // ---- what the cue says of them ----

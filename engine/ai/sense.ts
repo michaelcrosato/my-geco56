@@ -3,11 +3,12 @@ import { Vector3 } from 'three'
 import type { Game } from '../game'
 import type { Entity } from '../core/entity'
 import { angleTo, clamp, toVec, yawOf, type Place } from '../core/math'
+import { underfoot } from '../world/underfoot'
 
 /** calm, suspicious (it noticed something and looks), alert (it knows and acts), lost (it knew, and searches). */
 export type Alert = 'calm' | 'suspicious' | 'alert' | 'lost'
 /** What made somebody look up. */
-export type Notice = 'sight' | 'step' | 'noise' | 'door' | 'body' | 'lamp' | 'light' | 'call' | 'touch' | 'blow'
+export type Notice = 'sight' | 'step' | 'print' | 'noise' | 'door' | 'body' | 'lamp' | 'light' | 'call' | 'touch' | 'blow'
 export interface SenseSettings { sight: number; fov: number; hearing: number; notice: number; memory: number; shadows?: boolean }
 
 const _a = new Vector3(), _b = new Vector3(), _v = new Vector3()
@@ -16,7 +17,7 @@ const eyes = (e: any, out: Vector3) => out.set(e.pos.x, e.pos.y + (e.eye ?? (e.h
 export const stepNoise = (e: any) => { const v = Math.hypot(e.vel.x, e.vel.z); return v < 0.4 ? 0 : e.crouching ? v * 0.45 : v * 1.55 }
 /** How much louder or quieter a floor is than stone, for ears that care. */
 const FLOOR: Record<string, number> = { metal: 1.35, water: 1.25, gravel: 1.2, leaves: 1.2, wood: 1.1, glass: 1.1, dirt: 0.8, mud: 0.8, snow: 0.8, grass: 0.75, sand: 0.7, carpet: 0.55 }
-const under = (g: Game, e: any) => FLOOR[e.mover?.ground?.data.surface ?? g.surfaceAt?.(e.pos.x, e.pos.z)] ?? 1
+const under = (g: Game, e: any) => FLOOR[underfoot(g, e.pos, e.mover?.ground)] ?? 1
 /** How far one sees somebody on whom that much light falls, as a share of plain sight: 1 under a lamp, half in moonlight, a fifth in the dark. */
 export const byLight = (lit: number) => 0.2 + 0.8 * Math.min(1, lit * 2) ** 0.8 + 0.5 * Math.max(0, lit - 0.5)
 /** The same for somebody as they are now: light, crouching, moving, what hides them, and the air. 1.25 at most in the sun, 1.56 for somebody who sprints there. */

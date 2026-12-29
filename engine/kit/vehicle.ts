@@ -470,6 +470,7 @@ export class Vehicle extends Entity {
     if (this.track) { const n = this.track.nearest(this.pos, this._hint, this.near); this._hint = n.i; if (look) this.surface = n.dist < 6 || !this.g.terrainHeight ? this.track.surfaceAt(n) : surfaceUnder(this); if (this.grounded && this.padT <= 0 && n.cut < 0) this.pads() }
     else if (look) this.surface = surfaceUnder(this)
     if (look && this.kind !== 'hover' && this.kind !== 'boat') this.wade(dt * 4)
+    if (this.grounded && ROLLING.has(this.kind)) this.g.prints._rolls(this, this.kind, this.surface, this.half.x * 1.5)
     if (this.kind === 'ship') this.space(dt); else if (this.kind === 'heli') this.hoverfly(dt); else if (this.kind === 'plane' && !this.grounded) this.fly(dt); else this.roll(dt)
     this.up.copy(U); this.sent.copy(this.vel); this.hit = undefined; if (this.big) this.pos.addScaledVector(this.vel, dt)
     if (this.rig.turret) { const q = 2.4 * dt; this.turretYaw += clamp(wrapAngle(this.aimYaw - this.turretYaw), -q, q); const flat = clamp(this.aimPitch, -0.45, 0.16); this.turretPitch += clamp(flat - this.turretPitch, -q, q) }
@@ -755,6 +756,7 @@ function named(o: Object3D, like: RegExp): Object3D | undefined { if (like.test(
 /** Rolls a flying thing upright again. */
 function tiltLevel(q: Quaternion, dt: number) { axes(q); const b = Math.atan2(R.y, U.y); spin(q, F, b * (1 - Math.exp(-2.5 * dt))) }
 const lists = new WeakMap<Game, Vehicle[]>()
+/** Those that leave tracks in snow and sand. */ const ROLLING = new Set<VehicleKind>(['kart', 'car', 'racer', 'buggy', 'truck', 'bike', 'tank', 'board', 'plane'])
 const vehiclesOf = (g: Game) => { let l = lists.get(g); if (!l) lists.set(g, l = []); return l }
 /** Height of the water at a place, from whichever module has some. */
 export function waterOf(g: Game): ((x: number, z: number) => number) | undefined { const w = (g as any).water; return typeof w?.height === 'function' ? (x, z) => { const y = w.height(x, z); return typeof y === 'number' ? y : -Infinity } : undefined }

@@ -48,6 +48,7 @@ export type { BiomeName, WaterKind, GrassKind, Edge, Surface, WorldMap, Landmark
 export type { WaterArea, WaterOptions } from './water'
 export type { RoadsideOptions }
 export { World, Water }
+/** What a layer of the ground is called that has no name: two grounds, cliff, path, shore, heights; and the number of ice that lies on it. */ const BARE: Surface[] = ['grass', 'grass', 'rock', 'path', 'sand', 'snow'], ICE = -1
 export interface FlatOptions {
   /** The middle. */ at: Place
   /** Radius in metres. */ r: number
@@ -93,6 +94,8 @@ export interface WorldOptions {
   width?: number
   /** Library materials instead of the painted ground: { path: 'cobblestone' }. Search: ./geco find --kind material ground */
   materials?: GroundOptions
+  /** false: no feet, paws or wheels leave prints in snow, sand and mud (docs regions). */
+  prints?: boolean
   /** How the world ends. Default: what suits the biome. */
   edge?: Edge
   /** What stands far away. Default: what suits the biome. High ones hide a low sun: for a sunrise over snow take { biome: 'snow', edge: 'none', horizon: 'plain' }, or 'sea'. */
@@ -270,15 +273,18 @@ class World extends Scenery {
     }
   }
   /** What the ground is made of: 'grass', 'rock', 'sand', 'snow', 'path', 'water', 'mud', 'dirt', 'leaves', 'gravel' … */
-  surface(x: number, z: number): Surface {
-    const t = this.terrain, L = this.ground.layers, s = this.def.ground, y = t.height(x, z), sea = this.waterAt(x, z), low = sea < -999 ? this.level : sea, name = (l: typeof L[0], or: Surface) => l?.surface ?? or
-    if (waters.some((w) => w.alive && w.kind === 'ice' && (w.shore ? w.shore.edge(x, z) < 0 : w.covers(x, z) && (!w.open || y < w.level)))) return 'ice'; if (low !== null && y < low - 0.12 && this.def.water !== 'ice') return 'water'
-    if (L[3] && t.read(1, x, z) > 0.5) return 'path'
-    const cl = s.cliff ?? [0.62, 0.95]; if (this.slope(x, z) > (cl[0] + cl[1]) / 2) return name(L[2], 'rock')
+  surface(x: number, z: number): Surface { const i = this.layer(x, z); return i === 3 ? 'path' : i < 0 ? i === ICE ? 'ice' : 'water' : this.ground.layers[i]?.surface ?? BARE[i] }
+  /** What its ground is painted with there, whatever feet call it: a path through snow is snow as well. */
+  painted(x: number, z: number): string { const i = this.layer(x, z); return i < 0 ? i === ICE ? 'ice' : 'water' : this.ground.layers[i]?.paint ?? BARE[i] }
+  private layer(x: number, z: number): number {
+    const t = this.terrain, L = this.ground.layers, s = this.def.ground, y = t.height(x, z), sea = this.waterAt(x, z), low = sea < -999 ? this.level : sea
+    if (waters.some((w) => w.alive && w.kind === 'ice' && (w.shore ? w.shore.edge(x, z) < 0 : w.covers(x, z) && (!w.open || y < w.level)))) return ICE; if (low !== null && y < low - 0.12 && this.def.water !== 'ice') return -2
+    if (L[3] && t.read(1, x, z) > 0.5) return 3
+    const cl = s.cliff ?? [0.62, 0.95]; if (this.slope(x, z) > (cl[0] + cl[1]) / 2) return 2
     // The shore is where one sees it: painted round pools and streams, and as high as the sea reaches. A lawn that lies as low, far from any water, is a lawn.
-    if (L[4]) { const high = s.shore ?? 0.9; if (Math.max(t.read(2, x, z), 1 - smooth(high * 0.55, high, y - this.ground.uniforms.uLevel.value)) > 0.5) return name(L[4], 'sand') }
-    if (L[5] && s.top && y > s.top[0] + s.top[1] * 0.5) return name(L[5], 'snow')
-    return name(L[1] && t.read(0, x, z) > 0.5 ? L[1] : L[0], 'grass')
+    if (L[4]) { const high = s.shore ?? 0.9; if (Math.max(t.read(2, x, z), 1 - smooth(high * 0.55, high, y - this.ground.uniforms.uLevel.value)) > 0.5) return 4 }
+    if (L[5] && s.top && y > s.top[0] + s.top[1] * 0.5) return 5
+    return L[1] && t.read(0, x, z) > 0.5 ? 1 : 0
   }
   /** Is this inside the part people can reach? */
   inside(x: number, z: number, margin = 0) { return this.land.out(x, z) < -margin }
@@ -532,7 +538,7 @@ export const worldPlugin: Plugin = {
   name: 'world', order: 0,
   install(g) {
     floats(); g.world = (o = {}) => { check(o, 'WorldOptions', 'g.world'); if (live) fail('g.world() was called twice in one scene.', 'Make one world per scene; use g.go() to change to another.'); if (g.boards.length) fail('g.world() came after g.board().', 'A board is a landscape of its own: use one or the other.')
-      const before = loose ? 'g.scatter()' : fields.length ? 'g.grass()' : waters.length ? 'g.water()' : ''; if (before) warn(`g.world() came after ${before}, so the land does not know of that: it stands on the ground that was there before.`, `Call g.world() first, then ${before}.`); const early = g.entities.filter((e) => e._rests && !e.parent); live = new World(g, o); for (const e of early) e._raise(live.height(e.pos.x, e.pos.z)); lost(g, live); return live }
+      const before = loose ? 'g.scatter()' : fields.length ? 'g.grass()' : waters.length ? 'g.water()' : ''; if (before) warn(`g.world() came after ${before}, so the land does not know of that: it stands on the ground that was there before.`, `Call g.world() first, then ${before}.`); const early = g.entities.filter((e) => e._rests && !e.parent); live = new World(g, o); if (o.prints !== undefined) g.prints.on = o.prints; for (const e of early) e._raise(live.height(e.pos.x, e.pos.z)); lost(g, live); return live }
     const water = ((o: WaterOptions = {}) => { check(o, 'WaterOptions', 'g.water'); const w = live ? live.pour(o) : new Water(g, o); waters.push(w); const apart = meet(w, waters); if (apart && g.tool.catalog) warn(`g.water(): between the pools at [${mid(w)}] and [${mid(apart.other)}] a gap of ${apart.gap.toFixed(1)} m stays dry: one looks down through it.`, 'Two waters with a gate between them touch right under it: let the area of one end where that of the other begins.'); if (g.tool.catalog && o.area) g.after(0.4, () => inspect(w, o)); return w }) as WaterCall
     water.all = waters; water.height = (x, z, t) => { let y = -Infinity; if (g._iced?.(x, z) !== undefined) return y; for (const w of waters) if (w.alive && w.kind !== 'ice') { const h = w.height(x, z, t); if (h > y) y = h } return y }
     /** What lies under a place, if anything does. */ const bed = (x: number, z: number) => g.physics.floor(x, z) ?? g.terrainHeight?.(x, z)
@@ -541,7 +547,7 @@ export const worldPlugin: Plugin = {
     water.splash = (at, power = 1) => { if (!(power >= 0)) fail(`g.water.splash() was given the power ${JSON.stringify(power)}.`, 'Give a number: 0.2 for a pebble, 1 for a person, 2 for a boulder. g.water.splash([4, 10], 1)'); const p = toVec(at, new Vector3(), undefined, 'g.water.splash'), y = water.height(p.x, p.z); if (y > -Infinity) spray(g, p.set(p.x, y, p.z), power) }
     water.press = (at, o = {}) => { check(o, 'PressOptions', 'g.water.press'); if (!((o.r ?? 1) > 0 && (o.r ?? 1) <= 20)) fail(`g.water.press() was given r: ${o.r}.`, 'It is a radius in metres, up to 20. More water than that rises or falls: sea.rise(2, 40).'); if (Math.abs(o.depth ?? 0) > 3) warn(`g.water.press() was given depth: ${o.depth}, but waves are no higher than 3 m.`, 'Take a larger r for a mightier one: { r: 8, depth: 3 }.'); const p = toVec(at, new Vector3(), undefined, 'g.water.press'); wakesOf(g).hold(p.x, p.z, o.r ?? 1, o.depth ?? 0.5, o.seconds ?? 0.15, o.foam ?? 0) }
     water.struck = (from, to, power) => struck(g, from, to, power); water.slapped = (at, power, vel, r) => { const y = water.height(at.x, at.z); if (y > -Infinity) spray(g, new Vector3(at.x, y, at.z), power, vel, r) }; g.water = water
-    g.surfaceAt = (x, z) => { if (water.depth(x, z) > 0.12) return 'water'; return g._lies?.(x, z) ?? g._under(x, z) }; g._under = (x, z) => live?.surface(x, z) ?? 'stone'
+    g.surfaceAt = (x, z) => { if (water.depth(x, z) > 0.12) return 'water'; return g._lies?.(x, z) ?? g._under(x, z) }; g._under = (x, z) => live?.surface(x, z) ?? 'stone'; g._earth = (x, z) => live?.painted(x, z)
     // Whoever keeps a journal has the maps that he was given, or has drawn himself of the rooms he has seen: nobody looks from above into a place that he is afraid of.
     const chart = () => ((g as any)._levels?.() as { _chart?: WorldMap }[] | undefined)?.find((l) => l._chart)?._chart, kept = () => g.inputs.index.has('journal'); Object.defineProperty(g, '_mapped', { configurable: true, get: () => !!(own ?? live ?? chart()) || !kept() })
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => own ?? live?.map ?? chart() ?? (g.demo || kept() ? undefined : (above ??= new Above(g)).look()), set: (m: MapImage | WorldMap | null | undefined) => { own = m ? ownMap(g, m, 'g.worldMap') : undefined } })

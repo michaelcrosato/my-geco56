@@ -67,6 +67,9 @@ diagnostic(off, derivative_uniformity);
 #if VEIL
 #include veiled
 #endif
+#if PRINTS
+#include printed
+#endif
 //!material
 struct In {
   position: vec3f,
@@ -296,6 +299,9 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #endif
 #elif VEIL
   s = veiled(s, spot, v.id);
+#endif
+#if PRINTS && !PEOPLE && !OWN_VEIL && !THIN
+  s = printed(s, spot);
 #endif
   //!ready
   var color = shade(s, spot);

@@ -131,6 +131,7 @@ export class Veil {
   // ---- questions ----
   /** How much of it lies at a place, 0 to 1, as it is seen there: ash.at(hero) > 0.5, or ash.at(x, z). */
   at(p: Place | Entity | number, z?: number): number { if (typeof p === 'number') return this._cells.at(p, z ?? 0); const q = toVec(p, _v, undefined, 'veil.at'); return this._cells.at(q.x, q.z) }
+  /** @internal Is it there at that height? */ _spans(y: number) { return y >= this.between[0] - 0.3 && y <= this.between[1] }
   /** The share of the land that it covers, 0 to 1; or of a circle: ash.share(village, 30). */
   share(at?: Place | Entity, r = 10): number {
     const c = this._cells; if (at === undefined) { const l = this.g.land, half = l ? l.size / 2 : c.n * c.side / 2, x = c.x0 + c.n * c.side / 2, z = c.z0 + c.n * c.side / 2, key = c.turn; if (this.sum?.turn !== key || this.g.clock.tick - this.sum.at > 600) this.sum = { turn: key, at: this.g.clock.tick, is: c.share(x - half, z - half, x + half, z + half, l && !l.soil.wide ? (a, b) => l.inside(a, b) : undefined) }; return this.sum.is }
@@ -174,22 +175,24 @@ declare module '../game' {
     veil(look?: VeilLook | VeilOptions, o?: VeilOptions): Veil
     /** @internal All of them, the oldest first. */ _veils: Veil[]
     /** @internal What the ground is made of, without any veil on it. */ _under(x: number, z: number): string
-    /** @internal What lies on it: ice, snow that has fallen, a veil. */ _lies?(x: number, z: number): string | undefined
+    /** @internal What lies on it: ice, snow that has fallen, a veil. */ _lies?(x: number, z: number, y?: number): string | undefined
     /** @internal The height of the ice on water that is frozen there. */ _iced?(x: number, z: number): number | undefined
     /** @internal How firmly feet hold on what lies there, if not as ever. */ _slips?(x: number, z: number, y: number): number | undefined
   }
 }
 /** Is there a roof over the ground? */
-const roofed = (g: Game, x: number, z: number) => isFinite((g as any).roofAt?.(_v.set(x, (g.terrainHeight?.(x, z) ?? 0) + 0.5, z)) ?? Infinity)
+const roofed = (g: Game, x: number, z: number, y = g.terrainHeight?.(x, z) ?? 0) => isFinite((g as any).roofAt?.(_v.set(x, y + 0.5, z)) ?? Infinity)
 /** So many at once are drawn. */ const MOST = 7, /** Grounds on which frost is slippery: grass and earth hold feet all the same. */ HARD = /stone|rock|path|ice|wood|metal|tile|glass|concrete/
 export const veilPlugin: Plugin & { ice?: Ice } = {
   name: 'veil', order: -2 /* grass asks the card for it when it is drawn */,
   install(g) {
     const all: Veil[] = g._veils = [], ice = this.ice = new Ice(g); g._iced = (x, z) => ice.at(x, z)
-    g._lies = (x, z) => {
-      if (ice.at(x, z) !== undefined) return 'ice'; const { white } = g.sky.now; let fallen = white > 0.55 && !all.some((v) => v.look === 'snow'); for (let i = all.length; i--;) { const v = all[i], l = v._o; if ((l.surface || fallen && l.melts) && v.at(x, z) > 0.5) { if (l.surface) return l.surface; fallen = false } }
-      return fallen && !roofed(g, x, z) ? 'snow' : undefined
+    // What lies uppermost at a place that one walks on.
+    const upon = (x: number, z: number, y?: number): Veil | 'ice' | 'snow' | undefined => {
+      const top = ice.at(x, z); if (top !== undefined && (y === undefined || Math.abs(y - top) < 0.6)) return 'ice'; const { white } = g.sky.now; let fallen = white > 0.55 && !all.some((v) => v.look === 'snow')
+      for (let i = all.length; i--;) { const v = all[i], l = v._o; if ((l.surface || fallen && l.melts) && (y === undefined || v._spans(y)) && v.at(x, z) > 0.5) { if (l.surface) return v; fallen = false } } return fallen && !roofed(g, x, z, y) ? 'snow' : undefined
     }
+    g._lies = (x, z, y) => { const u = upon(x, z, y); return u instanceof Veil ? u._o.surface : u }; g._soil = (x, z, y) => { const u = upon(x, z, y); return u instanceof Veil ? u._o.soil : u }
     g._slips = (x, z) => { if (!all.length) return undefined; if (ice.at(x, z) !== undefined) return 0.3; for (let i = all.length; i--;) { const v = all[i], k = v._o.grip; if (k !== undefined && k !== 1 && v.at(x, z) > 0.5 && (v._o.kind !== 'crystal' || HARD.test(g._under(x, z)))) return k } return undefined }
     g.veil = (look, more) => {
       const o = typeof look === 'string' ? { ...more, look } : { ...look, ...more }; check(o, 'VeilOptions', 'g.veil'); if (g._veils.length >= MOST) fail(`g.veil(): there are ${MOST} already.`, 'One veil may lie in any number of places: const ash = g.veil(\'ash\'), then ash.spread(…) again and again. Take away what is over with veil.remove().')

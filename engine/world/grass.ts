@@ -60,13 +60,13 @@ interface Kind { from: number; to: number; lod: number }
 /** What draws them. cells: the squares it covers, where the corners grow the plants. */
 interface Ring extends Kind { mesh: Mesh; cells?: InstancedBufferAttribute; n: number }
 /** What the card needs to grow the plants by itself: which seeds of which squares to look at, 64 at a time, and how much there is to draw of each shape. */
-interface Beds { sow: Work; jobs: Float32Array<ArrayBuffer>; jobsOn: GPUBuffer; args: Uint32Array<ArrayBuffer>; argsOn: GPUBuffer; buffers: GPUBuffer[] }
+interface Beds { sow: Work; /** Another one, for what lies on the land now: it takes over when its shader is there. */ next?: Work; make(): Work; jobs: Float32Array<ArrayBuffer>; jobsOn: GPUBuffer; args: Uint32Array<ArrayBuffer>; argsOn: GPUBuffer; buffers: GPUBuffer[] }
 const WORDS = 10
 
 /** One kind of plant all over the ground. */
 export class GrassField {
   readonly root = new Object3D()
-  private rings: Ring[] = []; private beds?: Beds; /** Do regions lie on the land? Then it has to be asked for each plant. */ private veiled = false; readonly material: MeshLambertMaterial
+  private rings: Ring[] = []; private beds?: Beds; /** Do regions lie on the land, or prints? Then it has to be asked for each plant. */ private veiled = false; private trod = false; readonly material: MeshLambertMaterial
   readonly uniforms: Record<string, { value: any }>
   readonly far: number; /** Seeds per square. */ private per: number; private turns: number[]; private thin: number[]; private kinds: Kind[]; /** Screens there is room for. */ private views = 0
   constructor(readonly g: Game, readonly source: GroundSource, readonly o: GrassLayer) {
@@ -111,11 +111,11 @@ export class GrassField {
       ;[4, 4, 2].forEach((n, k) => geo.setAttribute(`p${k}`, Object.assign(new InterleavedBufferAttribute(list, n, k * 4), { gpuType: UnsignedIntType }))); (geo as DrawnBy).drawnBy = { buffer: argsOn, at: i * 20, about: 0 }; args[i * 5] = plant.i.length; this.add(r, geo)
     })
     const four = (l: number[], or = 0) => ({ value: new Vector4(...[...l, or, or, or, or].slice(0, 4)) }), many = (n: number) => ({ value: Array.from({ length: n }, () => new Vector4()) })
-    const sow = new Work(gpu, {
-      name: `sow ${this.o.kind}`, code: SOW, flags: { ...flags, LAND: 'uShine' in this.uniforms, VEIL: this.veiled, LENT: 1 }, uniforms: { ...this.uniforms, /** Seeds per square, eyes, is there light on the ground. */ uSow: four([this.per, 1]), uEyes: many(EYES), uSides: many(EYES * 4), uTurns: four(kinds.slice(1).map((r) => r.from), 1e9), uFirst: four(from), uMost: four(most) },
-      lists: { seeds: { buffer: seedsOn, type: 'array<vec4f>' }, jobs: { buffer: jobsOn, type: 'array<vec4f>' }, trail: trail(gpu)!.list, ...(this.veiled ? { landBook: { buffer: gpu.book.buffer, type: 'array<u32>' } } : {}), plants: { buffer: plants, type: 'array<u32>', write: true }, args: { buffer: argsOn, type: 'array<Args>', write: true } },
+    const uniforms = { ...this.uniforms, /** Seeds per square, eyes, is there light on the ground. */ uSow: four([this.per, 1]), uEyes: many(EYES), uSides: many(EYES * 4), uTurns: four(kinds.slice(1).map((r) => r.from), 1e9), uFirst: four(from), uMost: four(most) }, make = () => new Work(gpu, {
+      name: `sow ${this.o.kind}`, code: SOW, flags: { ...flags, LAND: 'uShine' in this.uniforms, VEIL: this.veiled, PRINTS: this.trod, LENT: 1 }, uniforms,
+      lists: { seeds: { buffer: seedsOn, type: 'array<vec4f>' }, jobs: { buffer: jobsOn, type: 'array<vec4f>' }, trail: trail(gpu)!.list, ...(this.veiled || this.trod ? { landBook: { buffer: gpu.book.buffer, type: 'array<u32>' } } : {}), plants: { buffer: plants, type: 'array<u32>', write: true }, args: { buffer: argsOn, type: 'array<Args>', write: true } },
     })
-    this.beds = { sow, jobs: new Float32Array(jobs * 4), jobsOn, args, argsOn, buffers: [plants, seedsOn, jobsOn, argsOn] }
+    this.beds = { sow: make(), make, jobs: new Float32Array(jobs * 4), jobsOn, args, argsOn, buffers: [plants, seedsOn, jobsOn, argsOn] }
   }
   /** WebGL2: every square is one copy of all its plants, and the corners grow them. */
   private build() {
@@ -127,7 +127,8 @@ export class GrassField {
   }
   /** @internal chooses the squares of ground that need grass for all who look */
   frame(eyes: Eyes) {
-    const { list } = eyes, most = Math.min(EYES, eyes.most), { veil } = this.g.render.gpu.wants; if (this.beds && (most > this.views || veil !== this.veiled)) { this.veiled = veil; this.sow(undefined, Math.max(most, this.views)) }
+    const { list } = eyes, most = Math.min(EYES, eyes.most), { veil, prints } = this.g.render.gpu.wants, other = veil !== this.veiled || prints !== this.trod; this.veiled = veil; this.trod = prints
+    if (this.beds) { if (most > this.views) this.sow(undefined, most); else if (other) { this.beds.next?.dispose(); this.beds.next = this.beds.make() } const { beds: b } = this; if (b.next?.ready) { b.sow.dispose(); b.sow = b.next; b.next = undefined } }
     const s = this.source, ox = s.x ?? 0, oz = s.z ?? 0, tall = this.o.tall ?? 0.42, B = this.beds; for (const r of this.rings) r.n = 0
     const seen = list.length > 1 ? new Map<number, number>() : null; let n = 0
     for (const { three: cam, at: p, frustum, coarse } of list) {
@@ -156,7 +157,7 @@ export class GrassField {
   /** Lets the card grow the plants of the squares found, the nearest first: so near blades hide those behind them before these cost anything. */
   private ask(B: Beds, n: number, list: readonly Eye[]) {
     const { render } = this.g; if (render.off) return // what it would write to went with the card
-    for (let q = 0; q < n; q++) SQUARES[q] = Math.floor(FAR[q] * 8) * 65536 + q; SQUARES.subarray(0, n).sort(); const { jobs, sow } = B, u = sow.uniforms, { queue } = render.gpu.device; if (this.veiled) sow.lend({ landBook: render.gpu.book.buffer }); let k = 0
+    for (let q = 0; q < n; q++) SQUARES[q] = Math.floor(FAR[q] * 8) * 65536 + q; SQUARES.subarray(0, n).sort(); const { jobs, sow } = B, u = sow.uniforms, { queue } = render.gpu.device; if ('landBook' in sow.o.lists!) sow.lend({ landBook: render.gpu.book.buffer }); let k = 0
     for (let q = 0; q < n; q++) {
       const at = SQUARES[q] % 65536, i = AT[at * 2], j = AT[at * 2 + 1], d = Math.floor(SQUARES[q] / 65536) / 8, want = Math.ceil(this.per * this.share(d))
       for (let first = 0; first < want && k * 4 < jobs.length; first += 64) { const a = k++ * 4; jobs[a] = i * CELL; jobs[a + 1] = j * CELL; jobs[a + 2] = wayOf(i, j); jobs[a + 3] = first }
@@ -165,7 +166,7 @@ export class GrassField {
     list.forEach(({ three: c, at, frustum, coarse }, i) => { if (i >= EYES) return; u.uEyes.value[i].set(at.x, at.y, at.z, Math.tan(c.fov * Math.PI / 360) / 0.57735 * coarse); for (let s = 0; s < 4; s++) { const p = frustum.planes[s]; u.uSides.value[i * 4 + s].set(p.normal.x, p.normal.y, p.normal.z, p.constant) } }); u.uSow.value.y = Math.min(EYES, list.length); u.uSow.value.z = u.uShine?.value ?? 0
     queue.writeBuffer(B.jobsOn, 0, jobs, 0, k * 4); queue.writeBuffer(B.argsOn, 0, B.args); sow.run(k)
   }
-  private drop() { for (const r of this.rings.splice(0)) { r.mesh.removeFromParent(); r.mesh.geometry.dispose() } if (this.beds) { this.beds.sow.dispose(); for (const b of this.beds.buffers) this.g.render.gpu.pictures.later(b) } }
+  private drop() { for (const r of this.rings.splice(0)) { r.mesh.removeFromParent(); r.mesh.geometry.dispose() } if (this.beds) { this.beds.sow.dispose(); this.beds.next?.dispose(); for (const b of this.beds.buffers) this.g.render.gpu.pictures.later(b) } }
   /** Triangles drawn: with WebGPU about so many, only the card knows. */
   get triangles() { return this.rings.reduce((t, r) => t + r.n * r.mesh.geometry.index!.count / 3, 0) }
   /** @internal the graphics card is another one, and only the old one had the lists */ renew() { if (this.beds) this.sow(undefined, this.views) }
@@ -183,6 +184,9 @@ part('plant', /* wgsl */`
 #include maths, globals, lands
 #if VEIL
 #include veil
+#endif
+#if PRINTS
+#include prints
 #endif
 /// All of a plant that is the same for its corners. tall 0: none grows here. wide: half a blade; bend: where the wind and what walks here lean its tip; side: across the blade; up: which way the ground faces; r1, r2, lot: numbers of its own; wave: how hard the gust blows; petal: which colour; soil: what the ground and the grass from afar look like; rime: how white it is of snow and frost, where a region lies on it (veil.ts); own: how much of its own colours it has left there.
 struct Plant { root: vec3f, tall: f32, wide: f32, bend: vec2f, side: vec2f, up: vec3f, r1: f32, r2: f32, lot: f32, wave: f32, soil: vec3f, petal: f32, shine: vec3f, rime: f32, own: f32 }
@@ -211,6 +215,9 @@ fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f,
   here *= smoothstep(k * 0.75, k * 0.75 + 0.22, want * (1.0 - g.cover.x * 0.75)); let size = 1.0;
 #endif
   var tall = m.uBlade.x * (0.62 + 0.62 * r2 * r2 + 0.2 * seed.w) * here * size * (1.0 - 0.35 * g.cover.x); if (tall < 0.012) { return P; }
+#if PRINTS // trodden down where feet and wheels went
+  tall *= 1.0 - 0.88 * printHere(root);
+#endif
   let a = (k + seed.w * 0.6) * 6.2832; let dir = vec2f(cos(a), sin(a)); P.side = vec2f(-dir.y, dir.x); P.soil = below.rgb;
 #if TINY
   P.soil = mix(P.soil, m.uGrassFar.rgb, 0.85 * m.uGrassFar.w * (1.0 - smoothstep(0.2, 0.75, dense))); // not the brown of the path
