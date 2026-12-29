@@ -159,6 +159,16 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - **A stroke of a finger is a flick of the stick** (`touch.ts`: two steps on, one off): recordings, challenges and online play know nothing of fingers.
 - **A new style** is an entry in `styles.ts`, then `node tools/runner-needs.mjs`.
 
+## Gardens, days, bags, furniture (engine/kit/field.ts, days.ts, bag.ts, placing.ts)
+- **Whatever goes on another day** says so in `kit/keep.ts`: `keepsOf(g).put('field', { get, set })`, plain values. `g.days` and checkpoints keep all of it and give it back in the order in which it was made. A kit whose things are kept by another one (the chest that was set down) takes its own entry away.
+- **Whatever ripens, dries or gets hungry** listens to the hours: `hoursOf(g).on((hours, weather) => …)`. `g.days` counts them, else the sun, else a pace of their own. A night comes in a few large pieces, so rules cut time themselves (`Plot.pass`).
+- **`bag/of.ts` is all that others know of bags**: `bagOf(g, who)`, and `learn(g, items)` for what a kit brings along, in any order: a bag that has guessed at a name takes the description later.
+- **The rules of a field are numbers alone** (`field/rules.ts`); `show.ts` and `earth.ts` read them. Work goes through `g.use` on a thing that nobody sees, one for each kind of work (`hands.ts`), so prompts, thumbs, taps and computer players know it already. As long as its `when` says no the move ends, also with the button held.
+- **A new plant** is an entry in `LOOKS` (`grow.ts`) and one in `TABLE` (`crops.ts`), with a name in `NAMES`.
+- **What a screen asks for** goes to every machine as a wish (`$bag`); a lone game stands still behind the screen, so there it is done at once.
+- **Where something may stand** (`placing/where.ts`) goes by `p.input` and shapes, never by a camera; what one sees beforehand is `ghost.ts`. Ground that says no: `spare(g, (x, z) => why)`.
+- **Seasons in the land** (`world/season.ts`): three colours in `GLOBALS`, `part('season')` in the shaders of leaves, grass, ground and hills behind the switch `SEASON`. What is green turns, as far as it is green. Snow keeps off warm earth because an unseen tent stands over it in the map of roofs alone (`tentsOf`).
+
 ## Houses seen from outside (engine/world/level/outside/)
 - `Outside` (house.ts) is made once, in the constructor of `Level`, from the lattices of its plan: how high which wall goes (`heights`), fronts, a roof over every piece or a hill, what one kind alone has (orders.ts), lamps, sign, what grows round it (yard.ts). A village has one for all its houses: they are built one after the other with looks of their own. The Shell leaves the outer faces to it (`outside: false`, `homes`).
 - **Roofs** (wings.ts, solid.ts, roof.ts): the plan falls into rectangles, each gets a convex solid of half-spaces, and every face is drawn less what lies in the solids of the others. Valleys, dormers and porches come from that by themselves; two roofs in one plane belong to the first one.

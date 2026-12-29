@@ -40,7 +40,7 @@ test('with a bag the garden takes seeds and tools out of it, and the harvest goe
   const s = await yard(`S.bag = g.bag({ start: { spade: 1, can: 1, carrot_seeds: 3 } }); S.mira = g.character('villager_f_1', { pos: [3, 1] })`), { f, bag, mira, news } = s.g.state, [a, b, c, d] = f.squares
   for (const q of [a, b, c, d]) f.do('dig', q); assert.equal(f.count('sow'), 4); const who = s.g.player.entity; for (const q of [a, b, c]) assert.equal(f.do('sow', q, { who }), 0); assert.equal(bag.count('carrot_seeds'), 0); assert.equal(f.do('sow', d, { who }), -1, 'no seeds, no plant'); assert.equal(f.asks(d), undefined)
   bag.take('can'); assert.equal(f.asks(a), undefined, 'nobody waters without a can'); bag.add('can', 1); assert.equal(f.asks(a), 'water'); const help = f.help(mira, ['water']); await s.run(16); assert.equal(f.count('water'), 0, 'she has watered them'); help.stop(); assert.ok(news.filter((x) => x === 'watered').length === 3)
-  for (let i = 0; i < 4; i++) f.pass(24, { rain: 0.5 }); f.do('reap', a, { who: s.g.player.entity }); assert.ok(bag.count('carrot') >= 4); assert.deepEqual(s.errors(), []); await s.close()
+  for (let i = 0; i < 4; i++) f.pass(24, { rain: 0.5 }); for (const q of [a, b, c]) f.do('reap', q, { who: s.g.player.entity }); assert.ok(bag.count('carrot') >= 12); bag.take('spade'); bag.add('broad_spade', 1); const { entity: e } = s.g.player; e.pos.set(0, 0.2, 2.4); e._snap(); await s.run(0.3); push(s, 0, { hold: ['interact'] }); const was = f.squares.filter((q) => q.dug).length; await s.run(5); push(s, 0, {}); await s.run(0.5); const more = f.squares.filter((q) => q.dug).length - was; assert.ok(more >= 9, `a broad spade turned ${more} squares in five seconds`); assert.deepEqual(s.errors(), []); await s.close()
 })
 
 test('a bag for every kind of game: stacks, what finds no room, all or nothing, tools, chests, a shop with a stock, a bench', async () => {
@@ -69,9 +69,16 @@ test('a day has an end: two must both go to bed, the night waters and ripens, le
   g.state.gold = 7; days.saves(); const N = JSON.parse(JSON.stringify(g.save.$days)); assert.equal(N.name, 'Summer 1'); g.state.gold = 0; bag.slots.fill(null); for (const x of [...home.things]) home.remove(x); f.plot.load({}); days.resumes(N); assert.deepEqual([g.state.gold, bag.count('pea_seeds'), home.count('bed'), f.squares[0].crop, days.day], [7, 3, 1, 'radish', 3]); assert.deepEqual(s.errors(), []); await s.close()
 })
 
+test('crows come by day for seeds that lie open, flee from whoever comes near, and keep away from a scarecrow', async () => {
+  const s = await yard(`g.sky({ time: 'noon' }); S.f.remove(); S.f = g.field({ at: [0, 9], size: [5, 3], crows: true, giants: false }); S.scared = 0; g.on('scared', () => { S.scared++ }); for (const q of S.f.squares) { S.f.do('dig', q); S.f.do('sow', q, { crop: 'apple' }); S.f.do('water', q) }`), { f, news, who } = s.g.state, eaten = () => news.filter((x) => x === 'eaten apple').length
+  who[0].pos.set(0, 0, -20); who[0]._snap(); await s.run(260); assert.ok(eaten() >= 1, 'nobody was there'); assert.equal(f.squares.filter((q) => q.crop).length, 15 - eaten()); const was = eaten()
+  for (let i = 0; i < 300 && !s.g.state.scared; i++) { const c = f.crows.here[0]; if (c?.phase === 'eats') { const p = f.place(c.s); who[0].pos.set(p.x + 1.5, 0.2, p.z) } await s.run(1) } assert.ok(s.g.state.scared, 'one flew off as he came'); assert.equal(eaten(), was)
+  const post = s.g.box({ pos: [0, 0.5, 9], tag: 'scarecrow', body: 'none' }); who[0].pos.set(0, 0, -20); await s.run(20); const now = eaten(); await s.run(260); assert.equal(eaten(), now, 'none of them dares'); post.remove(); assert.deepEqual(s.errors(), []); await s.close()
+})
+
 test('the computer gets through a garden day by itself, digs no more than it can sow, and sends nobody else to bed', async () => {
   const s = await yard(`S.bag = g.bag({ start: { spade: 1, can: 1, radish_seeds: 6 } }); S.days = g.days({ minutes: 4, seasons: false, weather: () => 'fair', music: false, report: false }); g.players[0].bot = true; g.bot(g.player, 'gardener')`), { f, bag, days } = s.g.state
-  await s.run(150); assert.equal(bag.count('radish_seeds'), 0, 'all are sown'); assert.equal(f.count('growing') + f.count('ripe'), 6); assert.equal(f.count('water'), 0, 'and watered'); assert.ok(f.squares.filter((q) => q.dug).length <= 14); await s.run(130); assert.ok(days.day >= 2, `${days.name} ${days.clock}`); assert.deepEqual(s.errors(), []); await s.close()
+  await s.run(90); assert.equal(bag.count('radish_seeds'), 0, 'all are sown'); assert.equal(f.count('growing') + f.count('ripe'), 6); assert.ok(s.g.state.news.filter((x) => x === 'watered').length >= 6, 'and watered'); assert.ok(f.squares.filter((q) => q.dug).length <= 14); await s.run(190); assert.ok(days.day >= 2, `${days.name} ${days.clock}`); assert.deepEqual(s.errors(), []); await s.close()
 })
 
 test('on the screen: the bag opens and closes with its key, a stack moves, plants and furniture are drawn, and the title goes on with the day', async () => {

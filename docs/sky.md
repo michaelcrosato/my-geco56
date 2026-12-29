@@ -20,7 +20,7 @@ The sun suits a camera looking along +Z: it rises ahead on the right, passes beh
 | `snow` `blizzard` | flakes, and snow that settles on everything facing up: ground, roofs, tree crowns, grass |
 | `dust` `ash` | sand storm; grey fall with glowing specks |
 
-Roofs work by themselves: under them it stays dry and gets darker. `amount: 0.4` weakens a weather. `clouds`, `wind` and `haze` override single parts.
+Roofs work by themselves: under them it stays dry and gets darker. `amount: 0.4` weakens a weather, `snowed: 0.8` lays snow whatever falls. `clouds`, `wind` and `haze` override single parts.
 
 ## Changing it while playing
 ```ts

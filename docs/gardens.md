@@ -54,7 +54,7 @@ game({
 |---|---|
 | A clock from six until two in the night; date, hour and weather in a corner | `from: 6`, `to: 26`, `hud: false`; `days.stands = true` stops it |
 | Whoever uses the bed ends the day: a report, the night passes for all that grows, he wakes beside it. Several players must all go to bed; in the end everybody falls asleep | `bed`, a list for several, or `home.put('bed')`; `report: false` |
-| Four seasons of seven days: leaves, grass, snow, music, what grows | `seasons: ['summer', 'winter']` or `false`, `length`, `land: false`, `music: false` |
+| Four seasons of seven days: leaves, grass, snow, early dusk, music, what grows | `seasons: ['summer', 'winter']` or `false`, `length`, `land: false`, `music: false` |
 | Weather, announced the evening before | `weather: { summer: { clear: 4, storm: 1 } }`, `(day) => 'rain'`, `false`; `frost: true` kills tender plants |
 | The harvest, sold and bought are counted for the report | `days.count('fish', 1, { icon: 'fish', label: 'Fish' })` |
 | Letters are read on waking | `letterbox: thing` |

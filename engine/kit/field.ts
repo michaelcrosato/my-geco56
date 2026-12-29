@@ -54,6 +54,7 @@ export interface FieldOptions {
 declare module '../game' {
   interface Game {
     /** @internal Whoever plays a game by itself keeps its gardens, and goes to bed: rest. False: nothing asks for it. */ _gardens?(p: Player, rest?: boolean): boolean
+    /** @internal What stands for the square of a field under a tap, if that asks for something. */ _plots?(at: Vector3, who: Entity): Entity | undefined
     /** Ground in squares to dig, sow, water and reap, with 35 plants that grow by the hour: g.field({ at: [0, 8], crops: ['carrot', 'tomato'] }). interact does what the square before one asks for; held, it goes on along the row. */
     field(o?: FieldOptions): Field
   }
@@ -223,7 +224,7 @@ export const fieldPlugin: Plugin = {
   install(g) {
     g.field = (o = {}) => { check(o, 'FieldOptions', 'g.field'); const S = beds.get(g)!; if (g.render && !S.beds) { S.beds = new Beds(g); S.flights = new Flights(g, S.beds) } const f = new Field(g, o, S.beds, S.flights); S.all.push(f); return f }
     const minds = new WeakMap<Player, Gardener>(), of = (p: Player) => { let m = minds.get(p); if (!m) minds.set(p, m = new Gardener(g.autopilot(p))); return m }
-    teaches('gardener', (a, _o, dt) => { if (!of(a.player).tick(dt)) { a.legs.wander(5, { walk: true, rest: [1, 4] }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt) } }); g._gardens = (p, rest) => fieldsOf(g).length > 0 && (rest ? of(p).rests(0.2) : of(p).tick(0.2))
+    teaches('gardener', (a, _o, dt) => { if (!of(a.player).tick(dt)) { a.legs.wander(5, { walk: true, rest: [1, 4] }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt) } }); g._plots = (at, who) => { for (const f of fieldsOf(g)) { const s = f.at(at), work = s && f.asks(s, who); if (work) return f.worker(who).wants(s, work) } }; g._gardens = (p, rest) => fieldsOf(g).length > 0 && (rest ? of(p).rests(0.2) : of(p).tick(0.2))
     const was = g.surfaceAt; g.surfaceAt = (x, z) => { for (const f of beds.get(g)?.all ?? []) { const s = f.alive && f.ground(x, z); if (s) return s } return was?.(x, z) ?? 'stone' }
   },
   sceneStart(g) { beds.set(g, { all: [] }) },

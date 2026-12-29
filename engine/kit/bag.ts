@@ -191,7 +191,11 @@ export class Bag implements BagLike {
   }
   /** @internal */ readonly offered = new Map<Player, string>()
   /** What the bar has lit is in his hand. */
-  private carries(e: Character) { const h = this.held(e), key = h && h.item.hold !== false ? h.id : ''; if ((this.inHand.get(e) ?? '') === key) return; this.inHand.set(e, key); const m = key ? h!.model() : undefined; if (!m) { e.hold('right'); return } const own = h!.item.hold || {}, k = h!.item.tool ? 1 : fit(m, 0.3); e.hold('right', m, { ...own, scale: (own.scale ?? 1) * k } as HeldOptions) }
+private carries(e: Character) {
+    const h = this.held(e), own = e.player, first = !!own?.local && own.input.view === 'first', key = h && h.item.hold !== false ? `${h.id}${first ? ' before his eyes' : ''}` : first ? ' ' : ''; if ((this.inHand.get(e) ?? '') === key) return
+    this.inHand.set(e, key); const m = h && key.trim() ? h.model() : undefined, hold = h?.item.hold || {}, k = h?.item.tool ? 1 : m ? fit(m, 0.3) : 1; e._shows = undefined; if (first && m) { e.hold('right'); const o = new Object3D(); m.scale.multiplyScalar(k); if (hold.rot) m.rotation.set(hold.rot[0] + Math.PI / 2, hold.rot[1], hold.rot[2]); m.position.y += Math.max(0, 0.2 - topOf(m)) /* what hangs from the hand is held up, or he would not see it */; o.add(m); e._shows = { object: o, way: 'tool', sight: 0, muzzle: new Vector3(0, 0, 0.3), kind: 'thing', tip: 0.5 } }
+    if (first || e._fp?.on) e._carry(); if (first) return; if (!m) { e.hold('right'); return } e.hold('right', m, { ...hold, scale: (hold.scale ?? 1) * k } as HeldOptions)
+  }
   /** @internal */ save(): BagNote { return { s: this.slots.map((s) => s ? [s.id, s.n] : 0), m: this.coins, l: this.at(), h: [...this.had] } }
   /** @internal */ load(v: BagNote) { v.s?.forEach((s, i) => { if (i < this.slots.length) this.slots[i] = s ? { id: s[0], n: s[1] } : null }); if (v.m !== undefined) { this.coins = v.m; this.rich ||= v.m > 0 } for (const w of v.h ?? []) this.had.add(w); if (v.l !== undefined) for (const p of this.people) this.lit.set(p, v.l); this.turn++ }
 }
@@ -202,6 +206,8 @@ function modelOf(g: Game, x: BagItem): Object3D | undefined {
   const m = x.model; if (m === undefined || !g.render) return undefined; if (typeof m === 'string') { const r = g.assets.model(m, `the bag's ${x.id}`).root.clone(true); for (const c of [...r.children]) if (/_lod\d$/.test(c.name)) r.remove(c); return r }
   const o = typeof m === 'function' ? m() : m; return o instanceof Sculpture ? o.copy() : o instanceof Prop ? o._made() : (o as Object3D)?.isObject3D ? o === m ? o.clone(true) : o : fail(`The bag's ${x.id} has a model that is none.`, 'Give the name of a library model, a g.model, or a function that gives one of these or a three.js object.')
 }
+/** How far it reaches up from the hand. */
+const topOf = (o: Object3D) => { o.updateMatrixWorld(true); return _b.setFromObject(o).max.y }
 /** How much smaller it has to be for a hand. */
 const fit = (o: Object3D, most: number) => { o.updateMatrixWorld(true); const s = _b.setFromObject(o).getSize(_v); return Math.min(1, most / Math.max(0.01, s.x, s.y, s.z)) }
 

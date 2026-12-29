@@ -25,9 +25,11 @@ export class Worker {
   /** Squares in a row without a stop: the more, the higher the notes. */ row = 0
   /** What is in his hands because of it. */ doing?: FieldWork; tool?: ReturnType<Character['_borrow']>; /** For the picture: how far his can bows, and what runs out of it. */ tilt = 0; shower?: Effect
   /** The square he has begun on: that one it is, wherever he looks meanwhile. */ private on?: { s: FieldSquare; work: FieldWork; since: number; until: number; struck: number }
-  private readonly spots = new Map<FieldWork, Entity>(); /** The way he works along, in squares. */ private c = 0; private r = 1; private lent: { back(): void }[] = []; private crop?: string; private stop = 0; private told?: (ok: boolean) => void
+  private readonly spots = new Map<FieldWork, Entity>(); /** The way he works along, in squares. */ private c = 0; private r = 1; private lent: { back(): void }[] = []; private crop?: string; private last?: FieldWork; private wish?: { s: FieldSquare; work: FieldWork; until: number }; private stop = 0; private told?: (ok: boolean) => void
   constructor(readonly field: Field, readonly e: Entity, readonly player?: Player) {}
   private get g() { return this.field.g }
+  /** Metres to the next square that he takes without a step of his own. A person's feet carry him along the row; those of the computer do not, nor those of whoever sees through his own eyes: he walks himself. */
+  private get arm() { const { player: p } = this, { cell } = this.field; return !p ? Infinity : p.bot ? cell + 0.6 : p.input.view === 'first' ? cell + 1.4 : Infinity }
   /** Has he begun on a square? */ get busy() { return !!this.on }
   /** Does water run out of his can just now? Not on his way to the square. */
   get pouring() { const { on, e } = this, at = this.spots.get('water')?.pos; return this.doing === 'water' && !!on && !!at && Math.hypot(at.x - e.pos.x, at.z - e.pos.z) < 0.75 + this.field.cell * 0.6 && (on.struck < 0 || this.g.time - on.struck < 0.45) }
@@ -37,7 +39,7 @@ export class Worker {
       const at = this.busyWith(this.spots.get(on.work)!); if (at && now < on.since + LONG) on.until = now + LATE; if (on.struck < 0) { if (now > on.until) this.leaves(false) } else if (now >= on.struck + WORKS[on.work].on && !this.goesOn(on)) { this.work = undefined /* nothing more in this row: his hands come to rest */; if (!at) this.leaves(true) }
     }
     if (!this.on && p) {
-      const m = this.can ? this.means() : undefined; this.at = m?.s; this.work = m?.work; if (m) { const x = this.spot(m.work); this.stands(x, m.s); if (this.busyWith(x)) this.begins(m.s, m.work) }
+      const m = this.can ? this.means() : undefined; this.at = m?.s; this.work = m?.work; if (m) { const x = this.spot(m.work); this.stands(x, m.s); if (this.busyWith(x)) this.begins(m.s, m.work); else if (this.row && now < this.stop && m.work === this.last && p.input.down('interact')) this.does1(m.s, m.work) /* he has held on and come to the next one */ }
     }
     if (now > this.stop) { this.empty(); this.row = 0 }
   }
@@ -45,9 +47,11 @@ export class Worker {
   private get can() { const { e, g } = this; return e.alive && !e.parent && (e as Character).steers !== false && !g.over && !g.filming }
   /** The way he looks, from above. */
   private get yaw() { const { player: p, e } = this; return p?.input.view === 'first' ? p.input.yaw : e.yaw }
+  /** Somebody has tapped on a square: that one it is, until it is done or the stick says otherwise. Gives what stands for it, to go to and use. */
+  wants(s: FieldSquare, work: FieldWork): Entity { this.wish = { s, work, until: this.g.time + 9 }; this.at = s; this.work = work; const x = this.spot(work); this.stands(x, s); return x }
   /** The square he means: one that asks for something, as near as can be to where his hands would come down, or to where he points. */
   private means(): { s: FieldSquare; work: FieldWork } | undefined {
-    const { field: F, e, player: p } = this; if (!F.near(e.pos, FAR)) return; const q = p!.input.pointer, points = !p!.input.view && q.active && Math.hypot(q.ground.x - e.pos.x, q.ground.z - e.pos.z) < FAR + 0.6 && Math.abs(q.ground.y - e.pos.y) < 1, { yaw } = this
+    const { field: F, e, player: p, wish } = this; if (wish) { if (F.asks(wish.s, e) === wish.work && this.g.time < wish.until && Math.hypot(p!.input.move.x, p!.input.move.y) < 0.25) return wish; this.wish = undefined } if (!F.near(e.pos, FAR)) return; const q = p!.input.pointer, points = !p!.input.view && q.active && Math.hypot(q.ground.x - e.pos.x, q.ground.z - e.pos.z) < FAR + 0.6 && Math.abs(q.ground.y - e.pos.y) < 1, { yaw } = this
     const x = points ? q.ground.x : e.pos.x + Math.sin(yaw) * AHEAD, z = points ? q.ground.z : e.pos.z + Math.cos(yaw) * AHEAD; let best: FieldSquare | undefined, what: FieldWork | undefined, least = 1.35 * F.cell
     for (const s of F.round(e.pos, FAR)) { const at = F.place(s, _v), d = Math.hypot(at.x - x, at.z - z) - (s === this.at ? 0.18 : 0); if (d >= least) continue; const work = F.asks(s, e); if (work) { least = d; best = s; what = work } }
     return best && { s: best, work: what! }
@@ -70,8 +74,8 @@ export class Worker {
 
   /** The blow: the square under it, and those beside it that his tool takes along. */
   private strikes(work: FieldWork) {
-    const { field: F, g, e } = this, s = this.on?.s ?? this.at; if (!s) return; if (!this.on) this.begins(s, work); if (this.row === 0) this.along(); if (work === 'sow') this.crop = F.seed(e)
-    let any = false; for (const q of F.covers(s, work, e, this.c, this.r)) if (F.act(work, q, e, this.row) >= 0) any = true; if (any) { this.row++; this.on!.struck = g.time; this.stop = g.time + KEEPS } else this.leaves(false)
+    const { field: F, g, e } = this, s = this.on?.s ?? this.at; this.wish = undefined; if (!s) return; if (!this.on) this.begins(s, work); if (this.row === 0) this.along(); if (work === 'sow') this.crop = F.seed(e)
+    let any = false; for (const q of F.covers(s, work, e, this.c, this.r)) if (F.act(work, q, e, this.row) >= 0) any = true; if (any) { this.last = work; if (this.player?.input.view === 'first') (e as Character)._fp?.strike(); this.row++; this.on!.struck = g.time; this.stop = g.time + KEEPS } else this.leaves(false)
   }
   /** On to the next square of the row, as long as the button is held or was pressed again. At the end of it he turns round into the next one. */
   private goesOn({ s, work }: { s: FieldSquare; work: FieldWork }): boolean {
@@ -84,7 +88,7 @@ export class Worker {
   private after(s: FieldSquare, work: FieldWork): FieldSquare | undefined {
     const { field: F, e } = this; if (work === 'sow' && F.seed(e) !== this.crop) return // that bag is empty: another kind is not what he meant
     let best: FieldSquare | undefined, least = 3.7; for (const q of F.beside(s, 3)) {
-      if (q === s || F.asks(q, e, work) !== work || this.player?.bot && e.dist(F.place(q, _v)) > 1.1 * F.cell + 0.4 /* only a person's feet take him there by themselves */) continue; const dc = q.c - s.c, dr = q.r - s.r, on = dc * this.c + dr * this.r, d = Math.hypot(dc, dr) + (on > 0 ? Math.abs(dc * this.r - dr * this.c) * 0.7 : on === 0 ? 0.6 : 1.3); if (d < least) { least = d; best = q }
+      if (q === s || F.asks(q, e, work) !== work || e.dist(F.place(q, _v)) > this.arm) continue; const dc = q.c - s.c, dr = q.r - s.r, on = dc * this.c + dr * this.r, d = Math.hypot(dc, dr) + (on > 0 ? Math.abs(dc * this.r - dr * this.c) * 0.7 : on === 0 ? 0.6 : 1.3); if (d < least) { least = d; best = q }
     } return best
   }
   private does1(s: FieldSquare, work: FieldWork) {

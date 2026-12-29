@@ -70,6 +70,8 @@ const SIGNS: Record<WeatherName, string> = { clear: 'sun', fair: 'sun', cloudy: 
 const FALLS = new Set<WeatherName>(['rain', 'storm', 'snow', 'blizzard', 'dust', 'ash'])
 const TUNES: Record<FieldSeason, { style: 'folk' | 'calm' | 'winter'; seed: number; intensity: number }> = { spring: { style: 'folk', seed: 3, intensity: 0.35 }, summer: { style: 'folk', seed: 8, intensity: 0.5 }, autumn: { style: 'calm', seed: 5, intensity: 0.4 }, winter: { style: 'winter', seed: 2, intensity: 0.35 } }
 const CSS = '.ui-days{display:flex;align-items:center;gap:calc(8*var(--u));font:700 calc(17*var(--u))/1.1 var(--g-font);white-space:nowrap}.ui-days b{font-weight:800}.ui-days span{font-variant-numeric:tabular-nums}.ui-days .ui-ic{font-size:calc(21*var(--u))}'
+/** When the sun rises and sets in each season; the sky's own day goes from six to seven in the evening. */
+const SUN: Record<FieldSeason, [number, number]> = { spring: [6, 19], summer: [5.4, 20.6], autumn: [6.2, 18], winter: [6.8, 16.8] }
 interface Counted { n: number; label: string; icon?: string; kind?: ReportRowOptions['kind'] }
 
 export class Days {
@@ -110,7 +112,11 @@ export class Days {
   get weather(): Weather { const n = this.g.sky?.now; return { season: this.seasons.length ? this.season : undefined, rain: this.o.weather === false || this.raining ? Math.max(n?.rain ?? 0, this.o.weather !== false ? 0.6 : 0) : 0, dark: this.dark(this.hour), frost: this.frosty(this.hour) } }
   private get raining() { return /rain|storm/.test(this.today.weather) && this.falls(this.hour) }
   private falls(h: number) { return h >= this.today.from && h < this.today.to }
-  private dark(h: number) { const x = h % 24; return x < 5.5 || x > 20 ? 1 : 0 }
+  private dark(h: number) { const x = this.sunAt(h); return x < 5.5 || x > 20 ? 1 : 0 }
+  /** The hour by the sun: a winter's day is over early, a summer's evening is long. */
+  private sunAt(h: number): number {
+    const x = h % 24; if (this.o.land === false || this.seasons.length < 2) return x; const [up, down] = SUN[this.season], long = down - up; return x >= up && x <= down ? 6 + (x - up) / long * 13 : (19 + (x > down ? x - down : x + 24 - down) / (24 - long) * 11) % 24
+  }
   /** The frost of a night belongs to the morning after it. */
   private frosty(h: number) { return h >= 24 ? this.tomorrow.frost && h > 25 : this.today.frost && h < 6 }
 
@@ -167,7 +173,7 @@ export class Days {
   private playing = false
   private tune() { const { g } = this; g.music?.(TUNES[this.season], { fade: 3 }) }
   private sky(seconds: number) {
-    const { g, today: T } = this, now: WeatherName = FALLS.has(T.weather) ? this.falls(this.hour) ? T.weather : this.hour < T.from ? 'cloudy' : 'fair' : T.weather, white = this.o.land !== false && this.season === 'winter' && this.seasons.length > 1 ? 0.85 : undefined, key = `${now}${white}`; if (key === this.wasWeather || !g.sky) return; this.wasWeather = key; g.sky.set({ weather: now, snowed: white ?? 0, time: this.hour % 24 }, seconds)
+    const { g, today: T } = this, now: WeatherName = FALLS.has(T.weather) ? this.falls(this.hour) ? T.weather : this.hour < T.from ? 'cloudy' : 'fair' : T.weather, white = this.o.land !== false && this.season === 'winter' && this.seasons.length > 1 ? 0.85 : undefined, key = `${now}${white}`; if (key === this.wasWeather || !g.sky) return; this.wasWeather = key; g.sky.set({ weather: now, snowed: white ?? 0, time: this.sunAt(this.hour) }, seconds)
   }
   /** @internal Everything as it was written down. */
   resumes(N: DaysNote) {
@@ -178,8 +184,8 @@ export class Days {
   ready() { const { g } = this; this.playing = this.o.music !== false && !g.music?.now && !g.demo; if (this.playing) this.tune(); const S = g.ui?.shell as unknown as Shell | undefined; if (S) S.keeps = this.own; if (!this.homes.size) for (const p of g.players) if (p.entity) this.homes.set(p, { at: p.entity.pos.clone(), yaw: p.entity.yaw }); if (!g.demo && this.waiting().length && !this.o.letterbox) g.after(1, () => void this.reads(g.players[0]?.entity)) }
   /** @internal */ tick() {
     const { g } = this; if (this.asleep || g.over || g.filming) return; if (!this.stands) { const h = STEP * this.rate; this.hour += h; this.owed += h }
-    if (g.clock.tick % 15 === 0 && this.owed) { hoursOf(g).pass(this.owed); this.owed = 0; this.sky(8) } if (this.o.weather !== false && g.clock.tick % 6 === 0) g.sky?.set({ time: this.hour % 24 }) // the sun, ten times a second
-    const h = Math.floor(this.hour); if (h !== Math.floor(this.lastHour)) g.emit('hour', h % 24, this); this.lastHour = this.hour; if (!this.dusk && this.hour >= 20) { this.dusk = true; g.emit('dusk', this.day, this) }
+    if (g.clock.tick % 15 === 0 && this.owed) { hoursOf(g).pass(this.owed); this.owed = 0; this.sky(8) } if (this.o.weather !== false && g.clock.tick % 6 === 0) g.sky?.set({ time: this.sunAt(this.hour) }) // the sun, ten times a second
+    const h = Math.floor(this.hour); if (h !== Math.floor(this.lastHour)) g.emit('hour', h % 24, this); this.lastHour = this.hour; if (!this.dusk && this.hour > 12 && (this.sunAt(this.hour) >= 19.4 || this.hour >= 24)) { this.dusk = true; g.emit('dusk', this.day, this) }
     if (!this.late && this.hour > this.to - 1) { this.late = true; if (!g.demo) g.hud?.toast(t`It is late. Time for bed.`, { icon: 'moon', kind: 'warn' }) } if (this.hour >= this.to) { if (g.demo) { this.hour = this.lastHour = this.from; return } void this.sleep(); return }
     if (this.own && g.time - this.saved > 10) this.saves()
   }

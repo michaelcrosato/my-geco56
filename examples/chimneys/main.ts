@@ -5,9 +5,9 @@ import { ROOFS, build, chimney, hoist, letterbox, roofAt, topHat } from './town'
 
 /** Who lives below, where their chimney stands and the bed beside it, and what they would like, one after the other. */
 const NEIGHBOURS = [
-  { name: 'Tilda', at: [-5.6, 3.9], bed: [-2.4, 3.7], wants: { radish: 4, carrot: 6, leek: 4, pea: 6 }, thanks: 'Soup! I shall keep the stove going.' },
-  { name: 'Mr Ambrose', at: [20.4, 4.6], bed: [16.9, 4.2], wants: { turnip: 4, beet: 4, kale: 3, strawberry: 5 }, thanks: 'Most kind. I had been burning my chairs.' },
-  { name: 'The twins', at: [6, 17.4], bed: [2.3, 17], wants: { carrot: 4, pumpkin: 1, tomato: 4, sunflower: 1 }, thanks: 'We are baking! Can you smell it?' },
+  { name: 'Tilda', at: [-5.6, 3.9], bed: [-2.4, 3.7], wants: [['radish', 4, 'four radishes'], ['carrot', 6, 'six carrots'], ['leek', 4, 'four leeks'], ['pea', 6, 'a bowl of peas']], thanks: 'Soup! I shall keep the stove going.' },
+  { name: 'Mr Ambrose', at: [20.4, 4.6], bed: [16.9, 4.2], wants: [['turnip', 4, 'four turnips'], ['beet', 4, 'four beetroots'], ['kale', 3, 'some kale'], ['strawberry', 5, 'five strawberries']], thanks: 'Most kind. I had been burning my chairs.' },
+  { name: 'The twins', at: [6, 17.4], bed: [2.3, 17], wants: [['carrot', 4, 'four carrots'], ['pumpkin', 1, 'a pumpkin'], ['tomato', 4, 'four tomatoes'], ['sunflower', 1, 'a sunflower']], thanks: 'We are baking! Can you smell it?' },
 ] as const
 const CROPS = ['radish', 'carrot', 'turnip', 'beet', 'leek', 'kale', 'pumpkin', 'lettuce', 'pea', 'strawberry', 'tomato', 'sunflower', 'tulip'] as const
 /** Days for which one gift keeps a stove burning. */ const BURNS = 3
@@ -36,9 +36,9 @@ game({
     g.use(market, { label: 'Market', run: (who) => void bag.trade({ who, title: 'Up from the market', sells: ['radish_seeds', ...CROPS.slice(1).filter((c) => beds[0].crops.get(c)!.seasons.includes(days.season)).map((c) => `${c}_seeds`), 'lamp', 'lantern', 'bench', 'table', 'pot', 'fence', 'path', 'rug', 'long_can', 'broad_spade'] }) })
 
     const stoves = NEIGHBOURS.map((n, i) => {
-      const y = ROOFS[i].y, e = chimney(g).put({ pos: [n.at[0], y, n.at[1]], rot: Math.PI, body: 'static', name: `the chimney of ${n.name}` }), all = Object.entries(n.wants), wish = () => all[S.gifts[i] % all.length]
+      const y = ROOFS[i].y, e = chimney(g).put({ pos: [n.at[0], y, n.at[1]], rot: Math.PI, body: 'static', name: `the chimney of ${n.name}` }), wish = () => n.wants[S.gifts[i] % n.wants.length]
       g.use(e, {
-        label: 'Send down', r: 1.5, needs: () => { const [crop, k] = wish(); return !bag.has(crop, k) && `${n.name} would like *${k} ${bag.item(crop).label.toLowerCase()}*.` }, run: (who: Entity) => {
+        label: 'Send down', r: 1.5, needs: () => { const [crop, k, said] = wish(); return !bag.has(crop, k) && `${n.name} would like *${said}*.` }, run: (who: Entity) => {
           const [crop, k] = wish(), worth = Math.round(bag.item(crop).price! * k * 1.6) + 10; bag.take(crop, k); bag.money += worth; S.gifts[i]++; S.fires[i] = Math.min(6, Math.max(0, S.fires[i]) + BURNS); g.fx('coins', e, { to: who }); g.sfx('fireball', { at: e, volume: 0.4 }); void g.say(n.name, n.thanks, { live: true })
         },
       })
