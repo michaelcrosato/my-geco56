@@ -73,6 +73,7 @@ export function explode(g: Game, at: Place, o: ExplodeOptions = {}): Entity[] {
     if (push && (e.body?.kind === 'dynamic' || typeof (e as any)._move === 'function')) { const heavy = e.body?.kind === 'dynamic' ? Math.min(1, Math.max(0.25, 60 / Math.max(1, e.body.mass))) : 1, v = push * k * heavy; e.push(new Vector3(dir.x * v, v * 0.55, dir.z * v)); if (e.body?.kind === 'dynamic') e.body.twist(dir.z * v * 0.8, 0, -dir.x * v * 0.8) }
     if (o.damage) e.hurt(Math.max(1, Math.round(o.damage * k)), { from: o.from, point: p.clone(), kind: 'explosion' })
   }
+  const sea = g.water?.height(p.x, p.z) ?? -Infinity; if (Math.abs(p.y - sea) < r * 0.8) { g.water.press([p.x, p.y, p.z], { r: r * 0.6, depth: Math.min(3, r * 0.65), seconds: 0.26, foam: 0.95 }); if (o.fx !== false) g.fx('plunge', [p.x, sea, p.z], { scale: Math.min(2.6, 0.6 + r * 0.32) }) }
   if (o.fx !== false) g.fx(o.fx ?? 'explosion', [p.x, p.y, p.z], { scale: r / 4, color: o.color, sfx: o.sfx, shake: o.shake, light: o.light }); (g as any).noise?.(p, r * 6)
   return hit
 }
