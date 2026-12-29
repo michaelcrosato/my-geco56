@@ -4993,6 +4993,42 @@
    ],
    "up": "Entity"
   },
+  "Crossing": {
+   "file": "engine/world/wide/ways.ts",
+   "doc": "Where a way goes over a river: its two ends on the banks, metres along the way there, and how high the water stands.",
+   "members": [
+    {
+     "name": "a",
+     "sig": "a: { x: number; z: number } & { y: number }",
+     "doc": ""
+    },
+    {
+     "name": "b",
+     "sig": "b: { x: number; z: number } & { y: number }",
+     "doc": ""
+    },
+    {
+     "name": "from",
+     "sig": "from: number",
+     "doc": ""
+    },
+    {
+     "name": "to",
+     "sig": "to: number",
+     "doc": ""
+    },
+    {
+     "name": "water",
+     "sig": "water: number",
+     "doc": ""
+    },
+    {
+     "name": "width",
+     "sig": "width: number",
+     "doc": ""
+    }
+   ]
+  },
   "Cue": {
    "file": "engine/char/motion/cue.ts",
    "doc": "",
@@ -10268,6 +10304,11 @@
    "doc": "",
    "members": [
     {
+     "name": "bridges",
+     "sig": "bridges: Crossing[]",
+     "doc": "Where ways go over them."
+    },
+    {
      "name": "cover",
      "sig": "cover()",
      "doc": "Fills the masks that follow from the shape: which ground, how wet, how much grass."
@@ -10286,6 +10327,11 @@
      "name": "lakes",
      "sig": "lakes: { x: number; z: number; r: number; /** The line of the ice, in frozen worlds. */ shore?: Shore }[]",
      "doc": ""
+    },
+    {
+     "name": "lead",
+     "sig": "lead(p: { x: number; z: number }[], width: number): { x: number; z: number }[]",
+     "doc": "Points that lie far apart are joined by a way that goes round what is steep and wet."
     },
     {
      "name": "level",
@@ -10329,7 +10375,7 @@
     },
     {
      "name": "sights",
-     "sig": "sights: { x: number; z: number }[]",
+     "sig": "sights: ({ x: number; z: number } & { /** The last place of the way there, before it. */ from?: { x: number; z: number } })[]",
      "doc": "Good places for something worth finding, far apart, at the ends of the trails."
     },
     {
@@ -13188,12 +13234,17 @@
     {
      "name": "addWorld",
      "sig": "addWorld(desc: RAPIER.ColliderDesc, slim?: boolean): RAPIER.Collider",
-     "doc": "slim: a trunk or a post, which cameras look past."
+     "doc": "Adds level geometry that belongs to no entity. slim: a trunk or a post, which cameras look past."
     },
     {
      "name": "bodies",
      "sig": "bodies: Set<Body>",
      "doc": ""
+    },
+    {
+     "name": "brief",
+     "sig": "brief: Set<number>",
+     "doc": "Of a land of kilometres: solid only while somebody moves near by, and taken away again. Paths ask the land instead."
     },
     {
      "name": "clear",
@@ -18733,7 +18784,7 @@
     },
     {
      "name": "soak",
-     "sig": "soak(x0: number, z0: number, x1: number, z1: number, was: number | ((k: number, x: number, z: number) => boolean), now: number, reaches: (x: number, z: number) => boolean)",
+     "sig": "soak(x0: number, z0: number, x1: number, z1: number, was: number | ((x: number, z: number, sea: number) => boolean), now: number, reaches: (x: number, z: number) => boolean)",
      "doc": "Water that lay at one height within a square lies at another now. Land that is lower, but where it does not reach, stays dry to the eye."
     },
     {
@@ -42341,7 +42392,7 @@
     "size": {
      "type": "number",
      "optional": true,
-     "doc": "Side of the square people play in, in metres. Default 200. The view goes on far beyond."
+     "doc": "Side of the square people play in, in metres, up to 8000. Default 200. The view goes on far beyond. Over 1200 m it gets mountains, rivers, lakes and deep woods of its own, and whoever is far from every player rests (docs open-world)."
     },
     "seed": {
      "type": "string | number",
@@ -42377,6 +42428,16 @@
      "type": "boolean",
      "optional": true,
      "doc": "Set false to leave the sky alone, when you call g.sky yourself."
+    },
+    "rivers": {
+     "type": "number | false",
+     "optional": true,
+     "doc": "How many rivers run down from the heights of a land of over 1200 m. Default: about one for each kilometre, where it is not dry. false: none."
+    },
+    "rain": {
+     "type": "number",
+     "optional": true,
+     "doc": "How deep rain has cut gullies into steep slopes: 0 not at all, 1 what suits the biome, 2 wild. In a land of over 1200 m those of your own height() get them too; with 0 it stays as you say."
     },
     "trees": {
      "type": "number",
@@ -42431,7 +42492,7 @@
     "height": {
      "type": "(x: number, z: number, natural: number) => number",
      "optional": true,
-     "doc": "Your own heights: (x, z, natural) => metres. Add to natural, or ignore it."
+     "doc": "Your own heights: (x, z, natural) => metres. Add to natural, or ignore it. The same place must always get the same height: a large land is worked out while people walk through it."
     },
     "motes": {
      "type": "boolean",

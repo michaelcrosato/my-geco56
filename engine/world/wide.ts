@@ -16,7 +16,7 @@ import type { Woods } from './wide/woods'
 const MOST = 480, REST = 300, /** So far beside whoever moves the land is solid. */ REACH = 14
 export type Box = [number, number, number, number]
 /** What the rough plan of the whole land knows: see ways.ts. */
-export interface Plan { readonly step: number; top(x: number, z: number): number; touch(box: Box): void }
+export interface Plan { readonly step: number; top(x: number, z: number): number; peak(x: number, z: number, side: number): number; touch(box: Box): void }
 
 export class Wide {
   readonly wide = true; readonly half: number; /** Metres between the points on which people walk. */ readonly step = 1; /** Metres from the middle to where the land ends altogether, well beyond the border. */ readonly reach: number; /** The level of the one piece that has all of it. */ readonly top: number

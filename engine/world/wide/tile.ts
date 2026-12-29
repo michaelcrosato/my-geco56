@@ -14,6 +14,8 @@ export interface Grid {
 }
 /** The numbers for each block of 8 by 8 squares, for its quarters put together, and so on: lowest and highest place, and how much it rises towards x and towards z, at least and at most. */
 export const SPAN = 6, LAYERS = [0, 64, 80, 84], BLOCKS = 85
+/** The map of pieces tells since when one is there: in so many parts of a second, counted round and round; 0 once it is no longer new. */
+export const BEAT = 32, ROUND = 250
 
 export class Tile implements Grid {
   readonly h = new Float32Array(SIDE * SIDE); readonly mask = new Uint8Array(SIDE * SIDE * 4); readonly sea = new Float32Array(SIDE * SIDE); readonly step: number

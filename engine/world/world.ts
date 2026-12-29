@@ -57,7 +57,7 @@ export interface PathOptions {
 export interface WorldOptions {
   /** Which landscape. Default 'meadow'. */
   biome?: BiomeName
-  /** Side of the square people play in, in metres. Default 200. The view goes on far beyond. */
+  /** Side of the square people play in, in metres, up to 8000. Default 200. The view goes on far beyond. Over 1200 m it gets mountains, rivers, lakes and deep woods of its own, and whoever is far from every player rests (docs open-world). */
   size?: number
   /** Same seed, same world. Default: the game's seed. */
   seed?: number | string
@@ -73,6 +73,10 @@ export interface WorldOptions {
   weather?: string
   /** Set false to leave the sky alone, when you call g.sky yourself. */
   sky?: boolean
+  /** How many rivers run down from the heights of a land of over 1200 m. Default: about one for each kilometre, where it is not dry. false: none. */
+  rivers?: number | false
+  /** How deep rain has cut gullies into steep slopes: 0 not at all, 1 what suits the biome, 2 wild. In a land of over 1200 m those of your own height() get them too; with 0 it stays as you say. */
+  rain?: number
   /** How many trees and other large plants, compared with normal. */
   trees?: number
   /** How dense the grass is: 0 none, 1 normal. */
@@ -93,7 +97,7 @@ export interface WorldOptions {
   horizon?: Horizon
   /** Set false for no landmarks, or name the ones you want: 'arch', 'ruin', 'giant_tree', 'stone_circle', 'temple' … */
   landmarks?: boolean | string[]
-  /** Your own heights: (x, z, natural) => metres. Add to natural, or ignore it. */
+  /** Your own heights: (x, z, natural) => metres. Add to natural, or ignore it. The same place must always get the same height: a large land is worked out while people walk through it. */
   height?: (x: number, z: number, natural: number) => number
   /** Set false for clear air: no pollen, leaves or fireflies. */
   motes?: boolean
@@ -175,7 +179,7 @@ class World extends Scenery {
     const size = o.size ?? 200; if (!(size >= 40 && size <= 8000)) fail(`g.world(): size ${size} is out of range.`, 'Use 40 to 8000 metres: 200 is a good size to walk, 500 to drive, 4000 to fly and to explore.')
     let seed = 2166136261; for (const c of `${o.seed ?? g.seed}/${name}`) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0
     const wide = size > SMALL, terrain = wide ? new Wide(g, size) : new Terrain(g, size), level = o.water === false ? null : typeof o.water === 'number' ? o.water : b.level, given = o.paths ? o.paths.map((p, i) => { if (!Array.isArray(p) || p.length < 2) fail(`g.world(): paths[${i}] needs at least two points.`, 'Example: paths: [[[0, 0], [20, 10], [40, 0]]].'); return p.map((q) => { const v = toVec(q, new Vector3(), undefined, 'path'); return { x: v.x, z: v.z } }) }) : undefined
-    const land = new Land(terrain, { shape: b.shape, edge: pickNamed(EDGES, o.edge ?? b.edge, 'edge', 'g.world'), horizon: o.horizon ? pickNamed(HORIZONS, o.horizon, 'horizon', 'g.world') : o.edge === 'water' && b.edge !== 'water' ? 'islands' : b.horizon, far: b.far, erode: b.erode, level, ice: b.water === 'ice', hills: o.hills ?? 1, seed, river: level === null ? undefined : b.river, lakes: level === null ? undefined : b.lakes, trails: o.paths === false || given ? 0 : b.trails, trail: o.width ?? b.trail, paths: given, flat: (o.flat ?? []).map((f) => { const v = toVec(f.at); return { x: v.x, z: v.z, r: f.r, y: f.height } }), cone: wide && name === 'volcano' && !o.height ? coneOf(seed, size / 2) : undefined, rivers: level === null || b.water === 'ice' || b.water === 'ocean' && !o.height && name === 'beach' ? 0 : Math.round(size / 1100), ocean: b.water === 'ocean', cover: b.cover, patchy: b.patchy, dry: b.water === 'ocean' ? (b.ground.shore ?? 0.9) * 0.95 : undefined, height: o.height })
+    const land = new Land(terrain, { shape: b.shape, edge: pickNamed(EDGES, o.edge ?? b.edge, 'edge', 'g.world'), horizon: o.horizon ? pickNamed(HORIZONS, o.horizon, 'horizon', 'g.world') : o.edge === 'water' && b.edge !== 'water' ? 'islands' : b.horizon, far: b.far, erode: (b.erode ?? 0) * (o.rain ?? 1), level, ice: b.water === 'ice', hills: o.hills ?? 1, seed, river: level === null ? undefined : b.river, lakes: level === null ? undefined : b.lakes, trails: o.paths === false || given ? 0 : b.trails, trail: o.width ?? b.trail, paths: given, flat: (o.flat ?? []).map((f) => { const v = toVec(f.at); return { x: v.x, z: v.z, r: f.r, y: f.height } }), cone: wide && name === 'volcano' && !o.height ? coneOf(seed, size / 2) : undefined, rivers: o.rivers === false || level === null || b.water === 'ice' ? 0 : o.rivers ?? (name === 'beach' && !o.height ? 0 : Math.round(size / 1100)), ocean: b.water === 'ocean', cover: b.cover, patchy: b.patchy, dry: b.water === 'ocean' ? (b.ground.shore ?? 0.9) * 0.95 : undefined, height: o.height })
     land.sculpt(); lap('land', timing); g.terrainHeight = (x, z) => terrain.height(x, z)
     const toy = o.style === 'toy', spec = wide ? topped(b) : b.ground, ground = new Ground(g, terrain, o.materials ? dressed(g, spec, o.materials) : spec, level ?? -1e4, toy, b.leaf); lap('ground', timing)
     super(new Plants(g, terrain, ground, { crystals: b.crystals, mossy: b.mossy, glow: b.glow, toy }))

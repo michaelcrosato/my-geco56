@@ -7,7 +7,7 @@ import { clamp } from '../core/math'
 import type { Strewn } from '../gpu/draw'
 import { part } from '../gpu/wgsl'
 import { GROUPS, type Touch } from '../physics/physics'
-import { CELLS, DOTS, RIM, type Grid } from './wide/tile'
+import { BEAT, CELLS, DOTS, RIM, ROUND, type Grid } from './wide/tile'
 
 const Q = 8, TOP = 16, MARGIN = 28, GROW = 1.085, /** Numbers for each square: see spans. */ SPAN = 6
 /** @internal */ export const NEAR = new Vector3()
@@ -225,12 +225,20 @@ fn pieceH(l: i32, q: vec2i) -> f32 { return textureLoad(tHeight, q, l, 0).r; }
 /// Its height there: the same two triangles per square as it is drawn with.
 fn pieceY(p: vec2f, P: Piece) -> f32 {
   let q = (p - P.corner) / P.side * ${CELLS}.0; let i = vec2i(clamp(q, vec2f(0), vec2f(${CELLS - 1}))); let f = q - vec2f(i); let b = pieceH(P.layer, i + vec2i(1, 0)); let c = pieceH(P.layer, i + vec2i(0, 1));
-  if (f.x + f.y <= 1.0) { let a = pieceH(P.layer, i); return a + f.x * (b - a) + f.y * (c - a); } let d = pieceH(P.layer, i + 1); return d + (1.0 - f.x) * (c - d) + (1.0 - f.y) * (b - d);
+  // Written so that on a line between two pieces both come to the very same number.
+  if (f.x + f.y <= 1.0) { return pieceH(P.layer, i) * (1.0 - f.x - f.y) + b * f.x + c * f.y; } return pieceH(P.layer, i + 1) * (f.x + f.y - 1.0) + c * (1.0 - f.x) + b * (1.0 - f.y);
 }
 fn pieceUv(p: vec2f, P: Piece) -> vec2f { return ((p - P.corner) / P.side * ${CELLS}.0 + 0.5) / ${CELLS + 1}.0; }
 fn dyeUv(p: vec2f, P: Piece) -> vec2f { return ((p - P.corner) / P.side * ${DOTS - 2 * RIM}.0 + ${RIM}.0) / ${DOTS}.0; }
 /// How far the next coarser piece has taken over so far from an eye: all of it before this one goes, and it comes in slowly where it comes late.
 fn pieceGone(far: f32, side: f32, born: f32) -> f32 { return max(smoothstep(0.6, 0.97, far / (side * m.uRoot.z)), 1.0 - clamp((g.time - born) * 1.6, 0.0, 1.0)); }
+/// Where up to four pieces meet all must lay a point in the same place, so there the newest of them counts: 1 as long as it has only just come, then less and less. 2: one of them is a coarser one.
+fn pieceMeet(p: vec2f, level: f32) -> f32 {
+  var k = 0.0; let n = i32(m.uRoot.y + 0.5); for (var e = 0; e < 4; e++) {
+    let c = vec2i(floor((p + vec2f(f32(e & 1), f32(e >> 1)) - 0.5) / ${CELLS}.0)); if (min(c.x, c.y) < 0 || max(c.x, c.y) >= n) { continue; } let t = textureLoad(tWhere, c, 0); let l = f32(t.g); if (l > level + 0.5) { return 2.0; }
+    if (l > level - 0.5 && t.a > 0u) { let a = g.time * ${BEAT}.0 - f32(t.a) + 1.0; k = max(k, 1.0 - clamp((a - ${ROUND}.0 * floor(a / ${ROUND}.0)) / ${BEAT}.0 * 1.6, 0.0, 1.0)); }
+  } return k;
+}
 fn groundY(at: vec2f) -> f32 { let p = fromCorner(at); return pieceY(p, pieceAt(p)); }
 fn landSlope(at: vec2f) -> vec4f { let p = fromCorner(at); let P = pieceAt(p); return textureSampleLevel(tNormal, tNormalS, pieceUv(p, P), P.layer, 0); }
 fn landRim(at: vec2f) -> f32 { return (max(abs(at.x), abs(at.y)) - m.uRoot.x) / 32.0; }
@@ -249,13 +257,22 @@ fn landColor(at: vec2f) -> vec4f { return textureSampleLevel(tColor, tColorS, gr
 part('terrain', /* wgsl */`
 #include grid
 #if WIDE
-/// A corner of the drawn ground in the world. p: its place from the corner of the land, corner: that of its patch, s: how many metres lie between the patch's corners. tile: its piece, the coarser one below, and since when it is there.
+/// A corner of the drawn ground in the world. p: its place from the corner of the land, corner: that of its patch, s: how many metres lie between the patch's corners. tile: its piece, the coarser one below, since when it is there, and the one below that.
 fn wideAt(p: vec2f, corner: vec2f, s: f32, level: f32, tile: vec4f) -> vec3f {
-  let P = pieceOf(corner, level, tile.x); let U = pieceOf(corner, level + 1.0, tile.y); var y = pieceY(p, P); let at = p - m.uRoot.x; var d = 1e9; for (var e = 0; e < 4; e++) { d = min(d, distance(vec3f(at.x, y, at.y), m.uEyes[e].xyz) * m.uEyes[e].w); }
-  let gone = select(pieceGone(d, P.side, tile.z), 0.0, tile.y < 0.0); let k = clamp((d - m.uLod.y * s) / (m.uLod.x * s * 0.985 - m.uLod.y * s), 0.0, 1.0); let o = vec2f(vec2i(p / s + 0.5) & vec2i(1)); let a = vec2f(o.x, -o.y) * s; let odd = k > 0.0 && o.x + o.y > 0.0;
-  if (odd) { y = mix(y, 0.5 * (pieceY(p - a, P) + pieceY(p + a, P)), k); }
-  if (gone > 0.0) { var u = pieceY(p, U); if (odd) { u = mix(u, 0.5 * (pieceY(p - a, U) + pieceY(p + a, U)), k); } y = mix(y, u, gone); } return vec3f(at.x, y, at.y);
+  let P = pieceOf(corner, level, tile.x); let U = pieceOf(corner, level + 1.0, tile.y);
+  // Before the next coarser patch takes over every second corner has slid into its neighbour: then both have the very same corners, and no point of the picture falls between them. Where that one slides as well, so do they.
+  var to = p; var each = s; for (var n = 0; n < 3; n++) { let k = clamp((wideFar(to, P, U, wideNew(to, P, level, tile)) - m.uLod.y * each) / (m.uLod.x * each * 0.985 - m.uLod.y * each), 0.0, 1.0); let o = vec2f(vec2i(to / each + 0.5) & vec2i(1)); to -= vec2f(o.x, -o.y) * each * k; if (k < 1.0) { break; } each *= 2.0; }
+  // From here on only the place counts to which it has slid.
+  let fresh = wideNew(to, P, level, tile); let d = wideFar(to, P, U, fresh); var y = pieceY(to, P); let gone = select(max(smoothstep(0.6, 0.97, d / (P.side * m.uRoot.z)), min(fresh, 1.0)), 0.0, tile.y < 0.0); if (gone > 0.0) {
+    var u = pieceY(to, U); let on = smoothstep(0.6, 0.97, d / (U.side * m.uRoot.z)); if (on > 0.0 && tile.w >= 0.0) { u = mix(u, pieceY(to, pieceOf(corner, level + 2.0, tile.w)), on); } y = mix(y, u, gone); // the coarser one may already be on its way into the next
+  } return vec3f(to.x - m.uRoot.x, y, to.y - m.uRoot.x);
 }
+/// How new its piece is at a corner: see pieceMeet.
+fn wideNew(p: vec2f, P: Piece, level: f32, tile: vec4f) -> f32 {
+  if (tile.y < 0.0) { return 0.0; } let q = p - P.corner; if (min(min(q.x, q.y), min(P.side - q.x, P.side - q.y)) < 0.01) { return pieceMeet(p, level); } return 1.0 - clamp((g.time - tile.z) * 1.6, 0.0, 1.0);
+}
+/// How far a corner is from the nearest eye. Both sides of a seam have to come to the same number: beside a coarser piece it is measured from that one.
+fn wideFar(p: vec2f, P: Piece, U: Piece, fresh: f32) -> f32 { let at = p - m.uRoot.x; var y = 0.0; if (fresh > 1.5) { y = pieceY(p, U); } else { y = pieceY(p, P); } var d = 1e9; for (var e = 0; e < 4; e++) { d = min(d, distance(vec3f(at.x, y, at.y), m.uEyes[e].xyz) * m.uEyes[e].w); } return d; }
 #else
 /// A corner of the drawn ground in the world. q: its place on the grid, s: how many lines of the grid its patch skips. Far patches slide into the coarser shape before the next level takes over.
 fn terrainAt(q: vec2f, s: f32) -> vec3f {

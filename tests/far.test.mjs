@@ -1,0 +1,62 @@
+// Lands of kilometres: the same for everybody whoever looks at what first, without a gap between their pieces, solid under whoever is fast, and as exact at their far end as in the middle.
+import test from './part.mjs'
+import assert from 'node:assert/strict'
+import { play } from './harness.mjs'
+
+const LAND = (o = '') => `g.state.w = g.world({ biome: 'pinewood', size: 4000, seed: 'far', sky: false, ambience: false, ${o} })`
+
+test('a large land is the same on two machines, whoever goes where first: ground, masks, water, trunks', async () => {
+  const seen = [], look = `(g, turned) => {
+    const w = g.state.w, l = [], soil = w.soil; for (let k = 0; k < 160; k++) l.push([(((k * 7919) % 1000) / 1000 - 0.5) * 3900, (((k * 104729) % 1000) / 1000 - 0.5) * 3900]); for (const p of w.land.trails) l.push([p.pts[40].x, p.pts[40].z]); for (const r of w.land.rivers) l.push([r[90].x, r[90].z])
+    // One comes from the one side, the other from the other, and flies over half of it before; the first one also forgets on the way what it has seen.
+    const all = l.map((_, i) => i); if (turned) { all.reverse(); for (let x = -1900; x < 1900; x += 130) { g.camera.look([x, 260, x * 0.4], [x + 60, 200, x * 0.4], 60); g._frame(1 / 60, 1, false) } } else for (let i = 0; i < 520; i++) w.height((i % 24 - 12) * 150, ((i / 24 | 0) - 11) * 150)
+    const out = []; for (const i of all) { const [x, z] = l[i], trunks = []; soil.trunks(x - 20, z - 20, x + 20, z + 20, (...t) => trunks.push(t)); out[i] = [w.height(x, z), soil.read(0, x, z), soil.read(1, x, z), soil.read(3, x, z), soil.seaAt(x, z), w.surface(x, z), trunks.sort((a, b) => a[0] - b[0] || a[2] - b[2])] }
+    return { out, marks: w.landmarks, rivers: w.land.rivers.length, trunks: out.reduce((n, o) => n + o[6].length, 0) } }`
+  for (const turned of [false, true]) { const s = await play(LAND(), { blind: true }); seen.push(await s.page.evaluate(`(${look})(window.__geco.g, ${turned})`)); assert.deepEqual(await s.errors(), []); await s.close() }
+  const [a, b] = seen; assert.ok(a.rivers > 1 && a.marks.length > 5 && a.trunks > 60, JSON.stringify([a.rivers, a.marks.length, a.trunks])); assert.deepEqual(a, b)
+})
+test('its pieces meet: neighbours have the same heights along their border, near and far, and a coarser one passes through the points of a finer one', async () => {
+  const s = await play(LAND(), { blind: true })
+  const r = await s.eval((g) => {
+    const { soil, land } = g.state.w, SIDE = 69, PAD = 2, at = (t, i, j) => t.h[(j + PAD) * SIDE + i + PAD]; let worst = 0, n = 0, apart = 0, sum = 0, m = 0; const spots = [[0, 0], [1300, -900], [-1700, 1500]]; for (const q of land.trails) spots.push([q.pts[60].x, q.pts[60].z]); for (const q of land.rivers) spots.push([q[60].x, q[60].z]); for (const q of g.state.w.landmarks) spots.push([q.x, q.z])
+    for (const [x, z] of spots) for (let level = 0; level < soil.top; level++) {
+      const side = 64 << level, i = Math.floor((x + soil.reach) / side), j = Math.floor((z + soil.reach) / side), a = soil.piece(level, i, j), b = soil.piece(level, i + 1, j), c = soil.piece(level, i, j + 1); for (let k = 0; k <= 64; k++) { worst = Math.max(worst, Math.abs(at(a, 64, k) - at(b, 0, k)), Math.abs(at(a, k, 64) - at(c, k, 0))); n += 2 }
+      // Where people walk the next coarser piece is the same land with fewer points: whoever goes there sees nothing jump.
+      if (!level) { const up = soil.piece(level + 1, i >> 1, j >> 1), ox = (i & 1) * 32, oz = (j & 1) * 32; for (let k = 0; k <= 32; k += 4) for (let l = 0; l <= 32; l += 4) { const d = Math.abs(at(a, k * 2, l * 2) - at(up, ox + k, oz + l)); apart = Math.max(apart, d); sum += d; m++ } }
+    } return { worst, n, apart, mean: sum / m, m }
+  }); assert.ok(r.n > 5000 && r.m > 1000); assert.equal(r.worst, 0, `a gap of ${r.worst} m`); assert.ok(r.apart < 1.8 && r.mean < 0.05, `the next coarser piece lies ${r.apart} m off, ${r.mean} on average`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('nobody falls through: not from the sky at 100 m/s, not along the ground, not at the far end; and nothing trembles there', async () => {
+  const s = await play(`${LAND('trees: 0, details: 0, flat: [{ at: [1800, 1800], r: 9 }]')}; const w = g.state.w, S = g.state; S.all = []; const put = (x: number, z: number, up: number, vel: [number, number, number]) => { const e = g.ball({ r: 0.4, pos: [x, w.height(x, z) + up, z], body: 'dynamic' }); e.vel.set(...vel); S.all.push(e) }
+    for (let i = 0; i < 12; i++) { const a = i * 2.4, d = 250 + i * 140; put(Math.cos(a) * d, Math.sin(a) * d, 60, [0, -100, 0]); put(Math.cos(a) * d * 0.8, Math.sin(a) * d * 0.8, 3, [Math.cos(a + 2) * 100, -4, Math.sin(a + 2) * 100]) }
+    S.hero = g.character('ranger_f', { pos: [1800, 1800], control: true }); S.box = g.box({ size: 0.08, pos: [1798, w.height(1798, 1800) + 0.05, 1800], body: 'dynamic' })`, { blind: true })
+  await s.eval((g) => { g.state.low = 0; g.update(() => { for (const e of g.state.all) g.state.low = Math.min(g.state.low, e.pos.y - g.state.w.height(e.pos.x, e.pos.z)) }) }); await s.run(6)
+  const r = await s.eval((g) => ({ low: g.state.low, far: Math.max(...g.state.all.map((e) => Math.hypot(e.pos.x, e.pos.z))), hero: g.state.hero.pos.toArray(), box: g.state.box.pos.toArray(), solid: g.physics.brief.size })); assert.ok(r.low > -0.45, `a ball was ${r.low} m below the ground`); assert.ok(r.solid < 200, `${r.solid} pieces are solid at once`)
+  await s.run(2); const now = await s.eval((g) => ({ hero: g.state.hero.pos.toArray(), box: g.state.box.pos.toArray() })); for (const k of ['hero', 'box']) assert.ok(now[k].every((v, i) => Math.abs(v - r[k][i]) < 1e-5), `${k}: ${now[k]} was ${r[k]}`); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('whoever is far from every player rests: takes no steps and thinks nothing, and is up again before anybody comes near; what must go on says so', async () => {
+  const s = await play(`${LAND('trees: 0, details: 0')}; const S = g.state; g.character('ranger_f', { pos: [0, 0], control: true }); const guard = (x: number, o = {}) => g.character('orc', { pos: [x, 30], brain: { kind: 'guard', patrol: [[x, 30], [x + 9, 30]] }, ...o })
+    S.near = guard(60); S.far = guard(900); S.keen = guard(-900, { sleeps: false }); S.car = g.vehicle('car', { pos: [900, 60] })`, { blind: true }); await s.run(1.5)
+  const look = () => s.eval((g) => { const { near, far, keen, car } = g.state; return { asleep: [near, far, keen, car].map((e) => e.asleep), x: far.pos.x, seen: far.visible } }), a = await look(); await s.run(3); const b = await look(); assert.deepEqual(b.asleep, [false, true, false, true]); assert.equal(a.x, b.x)
+  await s.eval((g) => { g.player.entity.pos = [900 - 380, g.groundAt(520, 30), 30] }); await s.run(0.3); assert.equal((await look()).asleep[1], true, 'still too far to be made out'); await s.eval((g) => { g.player.entity.pos = [900 - 350, g.groundAt(550, 30), 30] }); await s.run(3); const c = await look(); assert.deepEqual(c.asleep, [true, false, false, false]); assert.notEqual(c.x, b.x, 'and goes on with what it did'); assert.deepEqual(await s.errors(), []); await s.close()
+})
+test('four kilometres out a picture is the same as at the origin, shadows and small things as well', async () => {
+  const shots = []; for (const X of [0, 4096]) {
+    const s = await play(`g.sky({ time: 'morning', weather: 'clear', motes: [], wind: 0, clouds: 0 } as any); g.plane({ size: [30, 0, 30], pos: [${X}, 0, ${X}], mat: '#9a8a70' }); g.box({ size: 0.4, pos: [${X}, 0.2, ${X}], mat: '#7a4a2c' }); g.prop('barrel', { pos: [${X} + 0.9, 0, ${X}] }); g.camera.look([${X} + 0.2, 1.1, ${X} - 1.6], [${X}, 0.5, ${X}], 50)`, { sees: true, page: { width: 480, height: 270 } }); await s.run(0.6)
+    shots.push(await s.eval(async (g) => Array.from((await g.render.pixels()).data))); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+  const [a, b] = shots; let sum = 0, big = 0; for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); sum += d; if (d > 24) big++ } const n = a.length / 4; assert.ok(sum / n < 0.6 && big < n * 0.001, `${(sum / n).toFixed(2)} levels apart on average, ${big} of ${n} points clearly`)
+})
+test('nowhere does the sky shine through the land: not at rest, near or from high above, and not in flight, while pieces come and go', async () => {
+  const s = await play(LAND('trees: 0, details: 0, grass: 0'), { sees: true, page: { width: 480, height: 270 } }); await s.run(0.2)
+  // Only the land is drawn, on nothing: whatever is empty afterwards is a gap. All these views look down so far that no horizon is in them.
+  const gaps = await s.eval(async (g) => {
+    const { pipeline, gpu } = g.render, { w } = g.state, land = w.soil, cam = g.render.rigs[0].three, out = [], sheet = gpu.pictures.sheet('gaps', 480, 270, 'rgba8unorm'), depth = gpu.pictures.sheet('gaps, depth', 480, 270, 'depth32float'), look = async (at, to) => {
+      g.camera.look(at, to, 60); await __geco.run(1 / 60); let ok = false; for (let k = 0; k < 90 && !ok; k++) { ok = pipeline.picture(g.scene, cam, { w: 480, h: 270, colors: [sheet.faces[0]], fine: [], depth: depth.faces[0], formats: [sheet.made], depthFormat: depth.made, samples: 1 }, { want: (o) => o === land.mesh }); if (!ok) await new Promise((r) => setTimeout(r, 30)) }
+      const px = await gpu.pictures.read(sheet.tex); let n = 0; for (let i = 3; i < px.length; i += 4) if (px[i] < 128) n++; out.push(ok ? n : -1) }
+    for (const [x, z, up, down] of [[0, 0, 30, 0.9], [400, -300, 160, 0.8], [-1200, 900, 420, 1.1], [1500, 1500, 90, 0.7], [700, 700, 900, 1.5]]) { const y = g.groundAt(x, z) + up; await look([x, y, z], [x + Math.cos(down) * 50, y - Math.sin(down) * 50, z + 1]) }
+    // Eight metres a picture, with hardly any time for new pieces: they come late, and fade in beside others that are there.
+    w.slice = 1.5; let y = 0, busy = 0; for (let i = 0; i < 120; i++) { const x = -1000 + i * 8, z = 300 + Math.sin(i * 0.05) * 300, h = g.groundAt(x, z) + 90; y = i ? y + (Math.max(h, y - 3) - y) * 0.3 : h; if (i % 6) { g.camera.look([x, y, z], [x + 40, y - 38, z + 6], 60); await __geco.run(1 / 60) } else await look([x, y, z], [x + 40, y - 38, z + 6]); busy += [...land.sheets.on.values()].some((l) => l.young) }
+    return { out, busy }
+  }); assert.ok(gaps.busy > 60, `pieces were fading in on ${gaps.busy} pictures`); assert.deepEqual(gaps.out.filter((n) => n), [], 'points without land, picture by picture'); assert.equal(gaps.out.length, 25); assert.deepEqual(await s.errors(), []); await s.close()
+})

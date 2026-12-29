@@ -33,6 +33,8 @@ export class Plan implements High {
   private cell(x: number, z: number) { const i = Math.floor((x - this.from) / this.step), j = Math.floor((z - this.from) / this.step), w = this.n - 1; return i < 0 || j < 0 || i >= w || j >= w ? -1 : j * w + i }
   /** No land around there is higher than this. */
   top(x: number, z: number): number { const k = this.cell(x, z); return k < 0 ? Infinity : this.tops[k] }
+  /** About how high it rises within a square. */
+  peak(x: number, z: number, side: number): number { const { h, n, step, from } = this, c = (v: number) => clamp(Math.round((v - from) / step), 0, n - 1), each = Math.max(1, Math.floor(side / step / 32)); let y = -Infinity; for (let j = c(z); j <= c(z + side); j += each) for (let i = c(x); i <= c(x + side); i += each) y = Math.max(y, h[j * n + i]); return y + 6 }
   /** Somebody has shaped the land in a box: whoever wants to know has to look closely there. */
   touch([x0, z0, x1, z1]: Box) { const w = this.n - 1, c = (v: number) => Math.floor((v - this.from) / this.step); for (let j = Math.max(0, c(z0)); j <= Math.min(w - 1, c(z1)); j++) for (let i = Math.max(0, c(x0)); i <= Math.min(w - 1, c(x1)); i++) this.tops[j * w + i] = Infinity }
   /** About how high the land is. */
