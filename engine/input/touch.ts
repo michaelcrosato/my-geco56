@@ -49,7 +49,7 @@ export function placeButtons(list: { big: boolean; quiet: boolean; /** One of g.
   return { buttons: out, stick, unit: u }
 }
 
-interface Finger { id: number; role: 'stick' | 'look' | 'aim' | 'button' | 'point' | 'mark' | 'done'; /** It has pulled a mark out of its button. */ out?: boolean; /** The folded button this finger is over. */ over?: Button; x0: number; y0: number; x: number; y: number; t: number; far: boolean; /** Pictures in which it lay still. */ still?: number; b?: Button; /** What it switched on goes off with it. */ holds?: boolean; /** Steps for which it has been down. */ steps: number }
+interface Finger { id: number; role: 'stick' | 'look' | 'aim' | 'button' | 'point' | 'mark' | 'stroke' | 'done'; /** The way of its last stroke, and when it moved last. */ went?: string; moved?: number; /** Where the thumb went down that steers. */ from?: number; /** It has pulled a mark out of its button. */ out?: boolean; /** The folded button this finger is over. */ over?: Button; x0: number; y0: number; x: number; y: number; t: number; far: boolean; /** Pictures in which it lay still. */ still?: number; b?: Button; /** What it switched on goes off with it. */ holds?: boolean; /** Steps for which it has been down. */ steps: number }
 /** At most five buttons stand around the thumb and two above the stick; what is needed less often is folded behind one more. */
 const needed = (a: { name?: string; skill?: boolean }) => a.skill || /^(light|torch|shoot|fire|attack|interact|use|reload)$/.test(a.name ?? '')
 export function foldButtons<T extends { quiet: boolean; name?: string; skill?: boolean }>(all: T[]): { shown: T[]; folded: T[]; /** Where the button that opens the fold stands: among the loud ones or the quiet ones. */ more?: 'loud' | 'quiet' } {
@@ -118,7 +118,7 @@ export class Touch {
   private buttons: Button[] = []; private fingers = new Map<number, Finger>()
   private rest: Spot = { x: 90, y: 300, r: 54 }; private unit = 1; private touchedAt = -1e9
   private sx = 0; private sy = 0; private rim = false; private shown = false; private had = ''
-  private pinch: { x: number; y: number; d: number; a: number } | null = null
+  private pinch: { x: number; y: number; d: number; a: number } | null = null; /** The last short tap of a thumb that looks. */ private readonly tapped = { t: -1e9, x: 0, y: 0 }
   /** The page reports notches here. */ private safe = document.createElement('div')
   /** The fold is open. */ private open = false; private peek?: Spot
   /** Whoever these controls belong to. */ private get who() { return this.d.touchers[this.which] }
@@ -163,7 +163,9 @@ export class Touch {
     if (!r && this.d.touchers[1]) { const { width: w, height: h } = box, side = w > h; return { x: side ? this.which * w / 2 : 0, y: side ? 0 : (1 - this.which) * h / 2, w: side ? w / 2 : w, h: side ? h : h / 2 } }
     return r ? { x: r[0], y: box.height - r[1] - r[3], w: r[2], h: r[3] } : { x: 0, y: 0, w: box.width, h: box.height }
   }
-  private get hasStick() { return this.d.inputs.usesMove }
+  private get hasStick() { return this.d.inputs.usesMove && !this.strokes }
+  /** How fingers steer that stroke over the picture, if they do: see Seat. */ private get strokes() { const p = this.who; return p && this.d.seat(p).strokes }
+  /** Strokes that are still to be told, each for two steps with one between them: rules see a stick that is pushed and let go. */ private readonly beats: [x: number, y: number, steps: number][] = []
   /** A new scene starts with every button there and ready. */
   reset() { this.early = true; this.wait = 0; this.release(); this.unfold(false); this.offered = undefined; this.counts.clear(); for (const b of this.buttons) { b.look = {}; this.draw(b) } }
   private draw(b: Button) { dress(this.d.g, b); if (b.look.show === false && b.on) this.let(b); if (b.fold) this.settle() }
@@ -240,6 +242,7 @@ export class Touch {
     // In a divided display the other half is somebody else's.
     const A = this.area, { w, h } = A; if (x < A.x || x > A.x + w || y < A.y || y > A.y + h) return
     const direct = this.near(x, y, 1.18, 7 * this.unit); if (this.open && !direct?.fold) { this.unfold(false); if (!direct || direct.more) return } if (direct) { this.press(direct, f); return }
+    if (this.strokes) { f.role = 'stroke'; f.from = x; f.moved = performance.now(); return }
     // Somebody sets a mark, and nothing is held: it goes where the finger is.
     if (d.seat(p).aims?.stays && !d.seat(p).aims!.winds) { if (!this.has('mark')) { f.role = 'mark'; this.mark(p, f) } return }
     const { usesPointer, usesMove, settings } = d.inputs, tall = h > w, across = settings.lefty ? A.x + w - x : x - A.x
@@ -281,6 +284,7 @@ export class Touch {
     const x = e.clientX - d.box.left, y = e.clientY - d.box.top, dx = x - f.x, dy = y - f.y; f.x = x; f.y = y
     if (!f.far && Math.hypot(x - f.x0, y - f.y0) > 9) f.far = true
     if (f.role === 'stick') this.steer(f)
+    else if (f.role === 'stroke') this.stroke(f, Math.hypot(dx, dy))
     else if (f.role === 'point') {
       const { point } = d.seat(p); if (this.count('point') > 1) { this.spread(p, 'point'); return }
       if (f.far && point.down) { const [nx, ny] = d.view.spot(p, x, y); d.view.drag(p, point.x, point.y, nx, ny); point.move(nx, ny) }
@@ -303,13 +307,18 @@ export class Touch {
     const { point } = d.seat(p), short = !lost && !f.far, held = d.when(e) - f.t
     // A short touch that went nowhere is a tap on the world, unless it was on the stick itself.
     const tap = d.inputs.taps && short && held < 260 && !d.inputs.usesPointer && !this.filming && Math.hypot(f.x - this.rest.x, f.y - this.rest.y) > this.rest.r * 1.15
-    if (f.role === 'stick') { if (tap) point.tap(...d.view.spot(p, f.x, f.y)); this.sx = this.sy = 0; this.rim = false; this.home() }
+    if (f.role === 'stroke') { this.sx = 0; if (short && held < 260) { if (this.strokes === 'tap') this.beats.push([0, 1, 3]); else if (d.inputs.taps) point.tap(...d.view.spot(p, f.x, f.y)) } }
+    else if (f.role === 'stick') { if (tap) point.tap(...d.view.spot(p, f.x, f.y)); this.sx = this.sy = 0; this.rim = false; this.home() }
     // Out of the fold: slide onto one and let go, or let go and tap it.
     else if (f.role === 'button' && f.b!.more) { f.b!.el.classList.remove('ui-on'); const o = f.over; if (o) { o.el.classList.remove('ui-on'); if (o.a.toggle) { o.on = !o.on; this.on.set(o.a.name, o.on) } else this.on.pulse(o.a.name); this.unfold(false) } else if (f.far) this.unfold(false) }
     else if (f.role === 'mark') { const s = d.seat(p); if (lost) s.off = true; else s.go = true }
     else if (f.role === 'button') { const b = f.b!; if (d.seat(p).pulls.has(b.a.name)) { if (lost || f.out && !d.seat(p).pull) d.seat(p).off = true; d.seat(p).back = false; this.pullEl.classList.remove('ui-on'); b.el.classList.remove('ui-back') } if (b.fold && this.open) this.unfold(false); if (b.finger === f.id && (f.holds || b.a.brief && f.steps > LONG)) this.let(b); if (b.a.aim) this.aimEl.classList.remove('ui-on') }
     else if (f.role === 'aim' || f.role === 'done') { this.aimEl.classList.remove('ui-on'); if (tap && !this.filming) point.tap(...d.view.spot(p, f.x, f.y)) }
-    else if (f.role === 'look') { this.pinch = null; if (short && held < 260) point.tap(...d.view.spot(p, f.x, f.y)) }
+    else if (f.role === 'look') {
+      this.pinch = null; if (!short || held > 260) return; point.tap(...d.view.spot(p, f.x, f.y))
+      // Two quick taps of the thumb that looks put the view behind him.
+      const twice = f.t - this.tapped.t < 380 && Math.hypot(f.x0 - this.tapped.x, f.y0 - this.tapped.y) < 60 * this.unit; this.tapped.t = twice ? -1e9 : f.t; this.tapped.x = f.x0; this.tapped.y = f.y0; if (twice && d.view.ahead(p, 'touch')) { p.camera.recenter(); this.tick() }
+    }
     else if (f.role === 'point' && !this.pinch) point.release(short && held < 450)
     else if (f.role === 'point') {
       // One of two fingers went: the other goes on dragging.
@@ -340,6 +349,17 @@ export class Touch {
   }
   /** A finger on the picture itself: the mark is there, and once it slides a little above, where it can be seen. */
   private mark(p: Player, f: Finger) { const s = this.d.seat(p), far = Math.hypot(f.x - f.x0, f.y - f.y0); s.pull = { x: 0, y: 0 }; s.point.move(...this.d.view.spot(p, f.x, f.y - 46 * this.unit * clamp(far / (50 * this.unit)))) }
+  /**
+   * A stroke counts as soon as it is one: the thumb need not be lifted, and may go on to the next from where it is. The same way again it has to have rested for a moment, or one long stroke would be two:
+   * nothing was heard of it, and it sets out slowly. After a hitch of the page nothing was heard of it either, but then it is far away at once.
+   * Whoever steers to any place does that by how far the thumb is from where it went down, which comes along when it goes too far.
+   */
+  private stroke(f: Finger, by: number) {
+    const u = this.unit, now = performance.now(), rested = now - (f.moved ?? now) > 70 && by < 9 * u, free = this.strokes === 'free', x = f.x - f.x0, y = f.y - f.y0, side = !free && Math.abs(x) > Math.abs(y), far = side ? Math.abs(x) : Math.abs(y), way = side ? x > 0 ? 'right' : 'left' : y > 0 ? 'down' : 'up'; f.moved = now
+    if (free) { const R = 54 * u, d = f.x - f.from!; if (Math.abs(d) > R * 1.15) f.from = f.x - Math.sign(d) * R * 1.15; this.sx = clamp((f.x - f.from!) / R, -1, 1); if (Math.abs(this.sx) < 0.08) this.sx = 0 }
+    if (f.went === way && !rested) { f.x0 = f.x; f.y0 = f.y; return } if (far < (free ? 30 : 20) * u || free && Math.abs(y) < Math.abs(x) * 0.9) { if (rested && f.went && far > 6 * u) f.went = undefined; return }
+    f.went = way; f.x0 = f.x; f.y0 = f.y; if (this.beats.length < 3) { this.beats.push([side ? x > 0 ? 1 : -1 : 0, side ? 0 : y > 0 ? -1 : 1, 3]); this.tick(7) }
+  }
   private steer(f: Finger) {
     const R = this.rest.r, { actions } = this.d.inputs, runs = actions.some((a) => a.touch === 'stick' && a.name !== 'gas' && a.name !== 'brake'), reach = R * (runs ? 1.75 : 1.15)
     // The stick follows a thumb that wanders off, so turning back works at once.
@@ -365,13 +385,13 @@ export class Touch {
       // Driving: a thumb on the stick is a foot on the gas, pulling it back brakes.
       if (a.name === 'gas') { if (this.sy > -0.4) m.press(i) } else if (a.name === 'brake') { if (this.sy <= -0.4) m.press(i, clamp((-this.sy - 0.3) * 1.8)) } else if (this.rim) m.press(i)
     }
-    if (held) m.steer(this.sx, this.sy)
+    if (held) m.steer(this.sx, this.sy); if (this.strokes) { const b = this.beats[0], on = b && b[2] > 1; m.steer(on && b[0] || this.sx, on ? b[1] : 0); if (b && --b[2] <= 0) this.beats.shift() } else this.beats.length = 0
   }
   /** @internal */ frame() {
     const d = this.d, p = this.who, on = !!p && d.kind(p) === 'touch' && d.playing(p) && !this.filming
     if (on !== this.shown) { this.shown = on; this.el.classList.toggle('ui-show', on); if (!on) { this.release(); this.unfold(false) } d.g.emit('controls') }
     if (!on && !this.filming) return
-    const now = performance.now(), wants = `${d.inputs.settings.touchSize}${d.inputs.settings.lefty}${d.g.render.rigs.length}${p?.view}${!!p && d.inputs.sideways(p)}${!!d.touchers[1]}`; if (wants !== this.had) { this.had = wants; this.place() }
+    const now = performance.now(), wants = `${d.inputs.settings.touchSize}${d.inputs.settings.lefty}${d.g.render.rigs.length}${p?.view}${!!p && d.inputs.sideways(p)}${!!d.touchers[1]}${this.strokes}`; if (wants !== this.had) { this.had = wants; this.stickEl.style.display = this.hasStick ? '' : 'none'; this.place(); this.wait = 0 }
     if ((this.wait -= 1) <= 0) { this.wait = 12; const c = p?.entity as any, was = [...this.idle].join(); this.idle = c ? idleOf(d.g, p!, c) : this.idle; if ([...this.idle].join() !== was) { this.build(!this.early); this.early = false } else if (c && d.g.time > 1) this.early = false }
     // The button for using things is there while there is something to use; its place stays free. At the wheel it is the way out.
     const hand = this.buttons.find((b) => b.a.name === 'interact'); if (hand && p) { const none = (p.camera?.mode === 'first' || !!hand.a.shy && !(p.entity as any)?.controls) && !this.offered && !p.input._asked.has('interact') && hand.look.show === undefined; if (none !== !!hand.none) { hand.none = none; hand.el.classList.toggle('ui-off', none); d.g.emit('controls') } }
@@ -392,7 +412,7 @@ const FEET = ['jump', 'dash', 'roll', 'crouch', 'sprint', 'attack', 'heavy', 'bl
  * (g.input.pressed('fire') without a gun of the engine), and abilities, are always there.
  */
 function idleOf(g: any, p: Player, c: any): Set<string> {
-  const out = new Set<string>(); if (g.inputs.usesPointer) return out; const asked = p.input._asked, has = g.inputs.index as Map<string, number>, no = (a: string, idle: boolean) => { if (idle && !asked.has(a)) out.add(a) }
+  const out = new Set<string>(); if (g.inputs.devices.seat(p).strokes) for (const a of ['jump', 'slide', 'crouch', 'roll', 'up', 'down', 'rise', 'dive']) out.add(a); if (g.inputs.usesPointer) return out; const asked = p.input._asked, has = g.inputs.index as Map<string, number>, no = (a: string, idle: boolean) => { if (idle && !asked.has(a)) out.add(a) }
   const drives = !!c.controls && !!c.tune, flies = /^(plane|heli|ship)$/.test(c.kind), skill = (a: string) => !!g.inputs.devices.order.find((x: Action) => x.name === a)?.skill
   if (drives || c.actor) for (const a of drives ? FEET : WHEELS) if (has.has(a) && !skill(a)) no(a, !drives || !(flies && /^(jump|crouch|roll)$/.test(a) || a === 'jump' && !has.has('drift')))
   if (p.camera?.mode !== 'first') return out; const gun = c.gun, shoots = gun && gun.o?.kind !== 'melee'

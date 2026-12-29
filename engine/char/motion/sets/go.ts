@@ -5,8 +5,10 @@ import { t as text } from '../../../ui/lines'
 import { dreads, offNothing, strains } from '../airs'
 import type { Body } from '../body'
 import type { Cue } from '../cue'
+import { DRIVE } from '../drive'
 import { HELP } from '../law'
 import type { HeroMove, MoveSet } from '../move'
+import { rustle, scuff } from '../small'
 import { air, TODAY as HEADS } from './air'
 import { TODAY as GEAR } from './climb'
 import { TODAY as EDGES } from './ledge'
@@ -23,11 +25,11 @@ const pushed = (b: Body) => b.pad.push > 0.3
 
 export const go: MoveSet = {
   go: { of: 'go', like: 'walk', say: text`Push the stick: a little to tiptoe, halfway to walk, all the way to run. With [sprint] faster still.`, starts: { world: 'ground' }, step: (b) => b.go(), then: { left: 'fall' }, look: {} },
-  crouch: { of: 'go', like: 'crouch', say: text`Hold [crouch].` /* tip: how one crouches */, starts: { crouch: 'ground' }, stride: (v) => 0.16 + 0.26 * v /* quicker steps than on straight legs */, step: (b) => b.go(), then: { left: 'fall' }, look: { clip: 'crouch', join: 0.24 } },
+  crouch: { of: 'go', like: 'crouch', say: text`Hold [crouch].` /* tip: how one crouches */, starts: { crouch: 'ground' }, stride: (v, legs) => (0.16 + 0.26 * v) * Math.sqrt(legs) /* quicker steps than on straight legs */, begin: (b) => rustle(b as Body), step: (b) => b.go(), end: (b) => rustle(b as Body, 0.3), then: { left: 'fall' }, look: { stance: 'crouched', instead: 'crouch', join: 0.24 } },
   // The stick thrown back at a run: he brakes on his heels, and the first step the new way comes on the step on which he stands.
   skid: { of: 'go', like: 'run', say: text`Run, and throw the stick back.`, starts: { world: 'ground' }, cut: { ...FREE, world: 0 }, then: { left: 'fall' },
     when: (b: Body) => !pushed(b) ? 'the stick is at rest' : b.speed < b.hand.skid[1] * b.e.speed ? 'too slow for it' : Math.abs(b.pad.turn) < b.hand.skid[0] ? 'the stick does not point back' : b.m.wall ? 'a wall is in the way' : undefined,
-    begin: (b: Body) => { b.e.g.sfx?.('skid', { at: b.e, volume: clamp(b.speed / 28, 0.12, 0.35) }); b.dust = 0; b.jolt('skid', b.speed / b.sprint, b.vel) },
+    begin: (b: Body) => { scuff(b, 1.2 * b.speed / b.sprint, true); b.dust = 0; b.jolt('skid', b.speed / b.sprint, b.vel) },
     step: (b: Body) => {
       const s = b.speed, now = s - b.hand.skid[2] * b.e.speed / 5.5 * STEP; if (now <= 0 || pushed(b) && Math.abs(b.pad.turn) < 1.2) { if (now <= 0) b.vel.x = b.vel.z = 0; return 'go' }
       if ((b.dust -= STEP) < 0) { b.dust = 0.05; b.e.g.fx?.('step', b.pos, { amount: 0.9 }) } b.glide(b.hand.skid[2])
@@ -65,7 +67,7 @@ export const go: MoveSet = {
       const { e, m, along: d, pad } = b, k = b.plane, w = e.wish; b.stand(); d.set(w.x, 0, w.z); if (k && (Math.abs(pad.y) > 0.4 && !m.grounded || pad.y > 0.4)) d.set(k === 'x' ? Math.sign(Math.abs(w.x) > 0.3 ? w.x : 0) : 0, Math.sign(pad.y), k === 'z' ? Math.sign(Math.abs(w.z) > 0.3 ? w.z : 0) : 0)
       if (d.lengthSq() < 0.05) { if (b.clung === 'wall' || b.clung === 'hang') d.copy(b.out); else d.set(Math.sin(e.yaw), 0, Math.cos(e.yaw)) } d.normalize(); if (!m.grounded) b.dashes--
       b.cool = b.n.rest; b.lock = 0; b.safe(0.2); if (!e.strafe && Math.abs(d.x) + Math.abs(d.z) > 0.1) e.yaw = yawOf(d.x, d.z)
-      const g = e.g as any; g.sfx?.('dash', { at: e, volume: 0.5 }); g.ghost?.(e, { count: 4, every: 0.045, seconds: 0.28, color: e.player?.color ?? '#9fd8ff' }); if (m.grounded) g.fx?.('dash', e.pos, { scale: e.height * 0.6, sfx: false }); m.free = 0.05
+      const g = e.g as any; g.sfx?.('dash', { at: e, volume: 0.5 }); dusts(b); m.free = 0.05
     },
     step: (b: Body) => {
       const { e, m, along: d } = b, v = e.vel, k = b.t / 0.17, speed = Math.max(15, e.speed * 2.7) * (k < 0.75 ? 1 : 0.8); v.copy(d).multiplyScalar(speed); if (v.y) v.y *= 0.85; m.free = 0.03; if (m.grounded && !d.y) { m.free = 0; v.y = 0 } b.shift(); if (!d.y && !m.grounded) v.y = 0
@@ -73,10 +75,12 @@ export const go: MoveSet = {
     },
     end: (b: Body) => { if (b.flows && b.t < 0.17) slows(b, b.speed) },
     // Ahead it is one long stride, chest first and arms behind him; who looks elsewhere leaps aside.
-    look: { clip: (c) => { const a = aslant(c); return Math.abs(a) < 0.9 ? 'jump_run' : Math.abs(a) > 2.3 ? 'dodge' : a > 0 === c.body.side > 0 /* else it is shown in the mirror */ ? 'dodge_left' : 'dodge_right' }, cut: [0.14, 0.34], hips: 'level', tilt: (c, o) => { if (Math.abs(aslant(c)) < 0.9) o.x = 0.42 }, side: 'foot', feet: 'free' } },
+    look: { clip: (c) => { const a = aslant(c); return Math.abs(a) < 0.9 ? 'jump_run' : Math.abs(a) > 2.3 ? 'dodge' : a > 0 === c.body.side > 0 /* else it is shown in the mirror */ ? 'dodge_left' : 'dodge_right' }, cut: [0.14, 0.34], hips: 'level', tilt: (c, o) => { if (Math.abs(aslant(c)) < 0.9) o.x = 0.42 }, side: 'foot', feet: 'free', wind: ['handL', 'handR'] } },
 }
+/** What a dash leaves behind: pale copies, in the colours of the players only where there are several, and dust under the foot that pushed off. */
+function dusts(b: Body) { const { e } = b, g = e.g as any; g.ghost?.(e, { count: 4, every: 0.04, seconds: 0.24, power: 0.8, color: g.players.length > 1 && e.player?.color || '#d5e6ee' }); if (b.m.grounded) g.fx?.('step', b.pos, { amount: 2.4, sfx: false }) }
 /** What is left of a dash when it ends, or when a jump cuts it. */
-function slows(b: Body, speed: number) { const e = b.e, v = e.vel, d = b.along, s = Math.min(speed, e.speed * 1.35); v.x = d.x * s; v.z = d.z * s; if (d.y > 0) v.y = Math.min(v.y, b.m.rise(e.jumpHeight) * 0.62); b.lock = 0.08 }
+function slows(b: Body, speed: number) { const e = b.e, v = e.vel, d = b.along, s = Math.min(speed, Math.max(e.speed * 1.35, b.flows && b.pad.sprint > 0 && !d.y ? DRIVE.cap[0] * b.sprint : 0)); v.x = d.x * s; v.z = d.z * s; if (d.y > 0) v.y = Math.min(v.y, b.m.rise(e.jumpHeight) * 0.62); b.lock = 0.08 }
 /** Something carries him: a dash or a roll that somebody asks for from outside, and the roll of those who go by today's numbers. He goes on as he is. */
 const carried = (say: string, clip: string): HeroMove => ({ of: 'go', like: 'run', say, beats: { over: 0.55 }, cut: { world: 0 }, step: (b) => b.go(), look: { clip } })
 export const CARRIED = { roll: carried('hero.dash({ move: \'roll\' })', 'roll'), dash: carried('hero.dash()', 'dodge') }

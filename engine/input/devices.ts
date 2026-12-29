@@ -56,6 +56,7 @@ export class Seat {
   /** Buttons of the display that they click, by action, and the finger that holds one: only it lets go. */ readonly clicks = new Switches(); finger?: number
   /** What aiming is helped towards, and where it was. */ assisted?: Entity; assistYaw = 0; assistPitch = 0
   /** 0..1: from tiptoe to a walk, with the key for walking held. */ gone = 0
+  /** Fingers stroke over the picture instead of pushing a stick: from lane to lane, to any place with a finger that stays down, or a tap is all there is. */ strokes?: 'lanes' | 'free' | 'tap'
   /** Can a crouch that was only tapped go on? Not off the ground or in the water, nor once a slide is over. */ low = true; private slid = false; private up = 0
   constructor(kind: InputDevice) { this.kind = kind }
   /** @internal once a step: how whoever is played stands */
@@ -271,6 +272,7 @@ export class Devices {
     const asks = !repeat && (code === 'Escape' || code === 'KeyP') && !this.bound.has(code); if (asks && !this.engineMenus) { this.wantPause(p); return false } // and the page hears the key as well
     if (!this.playing(p)) return false
     if (asks) { this.wantPause(p); return 'taken' }
+    if (p && !repeat && this.view.puts(p, code)) return true
     return this.bound.has(code)
   }
   /** A controller button changed. */
@@ -289,6 +291,7 @@ export class Devices {
     if (!this.playing(p)) { if (down && nav) this.menus.send(nav, p, this.controller(`pad:${pad.index}`)); return }
     if (name === 'start') { if (down) this.wantPause(p); return }
     if (down && this.said(p, name, pad)) { pad.mute[PAD[name]] = true; return }
+    if (down && name === 'r3') this.view.puts(p, name)
     if (this.inputs.usesPointer) { if (name === 'a' && !(down && this.inputs.stepping)) this.view.cursorPress(p, down); else if (name === 'b' && down && this.freePad('b')) this.seat(p).point.alt() }
   }
   padMoved(pad: Pad) { pad.usedAt = performance.now(); this.stir?.(); const p = this.ownerOf(pad); if (p) this.heard(p, 'gamepad') }
@@ -329,6 +332,7 @@ export class Devices {
     const s = this.seat(p), m = this.mix.clear(), acts = this.inputs.actions, cam = p.camera
     if (this.playing(p)) { s.stands(p.entity); if (s.keys) this.keys.read(m, s.keys); for (const pad of s.pads) this.pads.step(m, pad, s.low); if (s.touch) (s.touch === 2 ? this.touch2 : this.touch).read(m); for (let i = 0; i < acts.length; i++) if (s.clicks.is(acts[i].name)) m.press(i) }
     // Keys know only all or nothing. With the one for walking held he sets out on tiptoe and walks within a second; whoever taps goes on on his toes, and whoever ran walks at once.
+    if (cam?.mode === 'third') cam.meant(m)
     const slow = this.inputs.slow, goes = m.x !== 0 || m.y !== 0; if (slow >= 0) { const on = goes && m.v[slow] > 0.5; s.gone = !goes ? 0 : on ? Math.min(1, s.gone + STEP / 0.9) : 1; if (on) { const k = 0.16 + 0.34 * s.gone; m.x *= k; m.y *= k } }
     let bits = 0, n = 0
     for (let i = 0; i < acts.length; i++) { const x = m.v[i], a = acts[i]; if (x > (a.analog ? 0.08 : 0.5)) bits |= 1 << i; if (a.analog && n < 4) v.setUint8(4 + n++, Math.round(clamp(x) * 255)) }

@@ -20,10 +20,10 @@ const FIXES = [
 ]
 /** The game's variables outside its scenes that change while it is played: they still have their value in the next round, but not on the machine of someone who joins later. */
 async function leftovers(dir) {
-  const { transform } = await import('esbuild'), list = { let: [], const: [] }
+  const { translate } = await import('./bundle.mjs'), list = { let: [], const: [] }
   for (const f of fs.readdirSync(dir, { recursive: true }).map((f) => f.split(path.sep).join('/'))) {
     if (!/(?<!\.d)\.ts$/.test(f) || /(^|\/)(dist|tests|node_modules)\//.test(f)) continue
-    const src = fs.readFileSync(path.join(dir, f), 'utf8').split('\n'), js = (await transform(src.join('\n'), { loader: 'ts', format: 'esm', target: 'esnext' })).code // now everything outside of functions begins at the edge
+    const src = fs.readFileSync(path.join(dir, f), 'utf8').split('\n'), js = (await translate(src.join('\n'), { loader: 'ts', format: 'esm', target: 'esnext' })).code // now everything outside of functions begins at the edge
     for (const m of js.matchAll(/^(?:export )?(let|var|const) /gm)) {
       const names = []; let depth = 0, from = m.index + m[0].length, quote = ''
       for (let i = from; i < js.length; i++) { const c = js[i]; if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue } if (/["'`]/.test(c)) quote = c; else if (/[([{]/.test(c)) depth++; else if (/[)\]}]/.test(c)) depth--; else if (!depth && (c === ',' || c === ';')) { names.push(js.slice(from, i)); from = i + 1; if (c === ';') break } }

@@ -76,7 +76,7 @@ const pinch = `<b class="geco-tap">${svg('0 0 32 32', '<path fill="currentColor"
 /** What else buttons do in menus: change a value, put it back, turn to the page before and the next. */
 const TURNS: Record<string, [keys: string[], pad: (f: PadFamily) => string]> = { turn: [['←', '→'], () => cross('left', 'right')], undo: [['X'], (f) => padChip('x', f)], prev: [['Q'], (f) => padChip('lb', f)], next: [['E'], (f) => padChip('rb', f)] }
 /** Things every game has, beside its own actions. */
-const EVERY = ['move', 'look', 'pause', 'ok', 'back', 'tap', 'alt', 'zoom', 'pan']
+const EVERY = ['move', 'look', 'ahead', 'pause', 'ok', 'back', 'tap', 'alt', 'zoom', 'pan']
 /** The chip for an action on the device a player holds, without its frame. */
 function chip(d: Devices, name: string, p: Player, tall = false): string {
   const menu = name[0] === '$'; if (menu) name = name.slice(1) // what a button does in menus, also where the game has an action of that name
@@ -89,7 +89,7 @@ function chip(d: Devices, name: string, p: Player, tall = false): string {
     const typed = a[half].find((c) => !c.startsWith('mouse')); return keyChip(d, d.mouseIdle && typed ? typed : a[half][0])
   }
   if (!EVERY.includes(name)) fail(`g.glyph('${name}'): the game has no action called "${name}".`, `${suggest(name, [...d.inputs.index.keys(), ...EVERY])} Add it in game({ controls: { ${name}: true } }).`)
-  const flat = d.inputs.sideways(p)
+  const flat = d.inputs.sideways(p); if (name === 'ahead') { const b = d.view.ahead(p) ?? 'r3'; return kind === 'gamepad' ? padChip(b as PadButton, fam) : kind === 'touch' ? finger('tap') : keyChip(d, b) }
   // On Nintendo controllers the button marked A is the one on the right.
   const [ok, back] = fam === 'nintendo' ? ['b', 'a'] as const : ['a', 'b'] as const
   if (kind === 'gamepad') return { move: stick('L'), look: stick('R'), pause: padChip('start', fam), ok: padChip(ok, fam), back: padChip(back, fam), tap: padChip('a', fam), alt: padChip('b', fam), zoom: padChip('lt', fam) + padChip('rt', fam), pan: stick('R') }[name]!
@@ -123,21 +123,24 @@ const DRIVING = texts({
   steer: 'Steer' /* what the keys or the stick do: in a vehicle */, aloneleft: 'It drives by itself: slide on the left side to steer, pull back to brake', aloneright: 'It drives by itself: slide on the right side to steer, pull back to brake',
   holdleft: 'Hold the left side to drive, slide to steer, pull back to brake', holdright: 'Hold the right side to drive, slide to steer, pull back to brake',
 })
+/** Where fingers stroke over the picture instead of pushing a stick. */
+const STROKES = texts({ lanes: 'Swipe left, right, up and down' /* with a finger, on a phone */, free: 'Slide your thumb left and right, swipe up and down' /* with a finger, on a phone */, tap: 'Tap to jump' /* with a finger, on a phone */ }), BY_STROKES = /^(jump|slide|crouch|roll|up|down|rise|dive)$/
 export function help(d: Devices, p: Player): HelpRow[] {
-  const { usesMove, usesPointer, usesLook, aimed, actions, settings } = d.inputs, { kind, keys } = d.seat(p), cam = p.camera, turns = d.view.turns(p), touch = kind === 'touch', drives = d.drives && usesMove
+  const { usesMove, usesPointer, usesLook, aimed, actions, settings } = d.inputs, { kind, keys, strokes } = d.seat(p), cam = p.camera, turns = d.view.turns(p), touch = kind === 'touch', drives = d.drives && usesMove
   const rows: HelpRow[] = [], { lefty } = settings, add = (action: string, label: string, how?: string) => { rows.push({ action, label, glyph: glyph(d, action, p, true), how: touch ? how : undefined }) }
   // Under a thumb a vehicle holds the pedal itself, unless it flies or was told not to. The title does not know it yet.
   const v = p.entity as any, alone = v?.flies ? false : v?.automatic ?? d.inputs.actions.find((a) => a.name === 'gas')?.touch !== 'stick'
-  if (usesMove) add('move', drives ? say(DRIVING.steer) : t`Move` /* what the keys or the stick do: walk about */, drives ? say(DRIVING[`${alone ? 'alone' : 'hold'}${lefty ? 'right' : 'left'}`]) : lefty ? t`Drag on the right side` /* with a finger, on a phone */ : t`Drag on the left side` /* with a finger, on a phone */)
+  if (usesMove) add('move', drives ? say(DRIVING.steer) : t`Move` /* what the keys or the stick do: walk about */, strokes ? say(STROKES[strokes]) : drives ? say(DRIVING[`${alone ? 'alone' : 'hold'}${lefty ? 'right' : 'left'}`]) : lefty ? t`Drag on the right side` /* with a finger, on a phone */ : t`Drag on the left side` /* with a finger, on a phone */)
   if (d.inputs.taps) add('tap', t`Walk there` /* what a click or a tap on the ground does */, t`Tap the ground`)
   if (usesPointer) {
     add('tap', t`Select` /* what a click or a tap on a thing does */, t`Tap` /* with a finger */)
     if (cam?.o.pan || turns) add('pan', cam.o.pan ? t`Move the view` : t`Turn the view`, t`Drag` /* with a finger */)
     if (cam?.o.zoom) add('zoom', t`Zoom` /* what the mouse wheel does: nearer and farther */, t`Pinch` /* with two fingers */)
   } else if (usesLook && (turns || (aimed && d.view.aims(p))) && (kind !== 'keyboard' || keys === 'keys')) add('look', turns ? t`Look` /* what the mouse or the right stick does: turns the view */ : t`Aim` /* what the mouse or the right stick does */, lefty ? t`Drag on the left side` : t`Drag on the right side`)
+  if (d.view.ahead(p) && (kind !== 'keyboard' || keys === 'keys' && d.mouseIdle /* with a mouse in the hand nobody needs it */)) add('ahead', t`Look ahead` /* a button: the view comes round behind who is played */, lefty ? t`Tap twice on the left side` /* with a finger, on a phone */ : t`Tap twice on the right side` /* with a finger, on a phone */)
   for (const a of actions) {
     // What the stick does by itself is not worth a line.
-    if (kind === 'gamepad' && !a.pads.length || touch && (!a.touch || (drives && a.touch === 'stick' && (a.name === 'gas' || a.name === 'brake')))) continue
+    if (kind === 'gamepad' && !a.pads.length || touch && (!a.touch || strokes && BY_STROKES.test(a.name) || (drives && a.touch === 'stick' && (a.name === 'gas' || a.name === 'brake')))) continue
     add(a.name, a.label, a.touch === 'stick' && usesMove ? t`Push the stick all the way` : undefined)
   }
   add('pause', t`Pause` /* what the key does: the game stands still */); return rows

@@ -39,7 +39,7 @@ test('what a round has made goes with it, whatever pictures were taken of it', a
   const s = await play(`const w = window as any, mine: any[] = []; (w.made ??= []).push(mine); const made = <T extends object>(x: T): T => { mine.push(new WeakRef(x)); return x }
     const soup = made(g.model((m) => { m.paint('#b5532e'); m.ball(0.3) })), hero = made(g.character('ranger_f', { control: true })), box = made(() => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()))
     for (const o of [{}, { again: true }]) for (const x of [soup, hero, box]) g.picture(x, o); g.ui.studio.portrait(null, hero); g.ui.studio.portrait(null, box)`)
-  for (let i = 0; i < 3; i++) { await s.run(0.5); await s.eval((g) => g.restart(0)) } await s.run(0.5); await (await s.ctx.newCDPSession(s.page)).send('HeapProfiler.collectGarbage')
+  for (let i = 0; i < 3; i++) { await s.run(0.5); await s.eval((g) => g.restart(0)) } await s.run(1.2) /* the voice of whoever fell fades out for most of a second, and knows until then whose it is */; await (await s.ctx.newCDPSession(s.page)).send('HeapProfiler.collectGarbage')
   assert.deepEqual(await s.eval(() => window.made.slice(0, -1).map((l) => l.map((x) => !!x.deref()))), Array(3).fill([false, false, false]), 'a model, somebody, a function'); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
