@@ -56,7 +56,7 @@ export function land(g: Game, o: LandOptions) {
     const cut = Math.min(o.mown(x, z), way); m[k * 4] *= 0.75 + 0.25 * smooth(0, 2, cut)
     m[k * 4 + 3] = 235 * smooth(0, 1.2, cut) * smooth(-0.3, -0.05, y)
   })
-  world.ground.wet(0.03); world.clear([0, 0], 1); gulls(g); if (g.render.quality.name !== 'low') g.fx('smoke', [-31.4, world.height(-34, 78) + 9.4, 79], { scale: 0.9, color: '#f2eee8' })
+  world.ground.wet(0.03); world.clear([0, 0], 1); gulls(g);
 }
 /** Gulls over the shore. They glide in wide rings, lean into the turn, and beat their wings now and then. */
 function gulls(g: Game) {

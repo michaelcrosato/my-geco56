@@ -40,7 +40,7 @@ export const world: Station[] = [
     build(y) {
       const x = 2.5, e = y.block('oak', [x, 0.03, 0], [1.7, 0.06, 1.5]).model([x, 0, 0], (m) => {
         m.part('flap', [0, 0.1, -0.75], () => { m.paint(RED, 'paint'); m.box(1.3, 0.07, 1.5, 0.03).at(0, 0.11, 0); m.paint(CREAM, 'paint'); for (const z of [-0.36, 0, 0.36]) m.box(0.9, 0.012, 0.1).at(0, 0.148, z) })
-      }, { name: 'flap', rot: LEFT, sculpt: { shape: 'box' } }), flap = e.part('flap'); let up = 0, rest = 0; small(y, e)
+      }, { name: 'flap', shadow: false, rot: LEFT, sculpt: { shape: 'box' } }), flap = e.part('flap'); let up = 0, rest = 0; small(y, e)
       y.g.update((dt) => {
         rest -= dt; up = up > 0.01 && rest < 0.8 ? up * Math.exp(-6 * dt) : up; const h = near(y, [x, 0.14, 0]); if (!h || rest > 0 || !h.e.grounded || Math.abs(h.x) > 0.8 || Math.abs(h.z) > 0.75 || h.y > 0.2) return
         // However fast he comes, he flies five metres.
@@ -69,7 +69,7 @@ export const world: Station[] = [
   // ---- what moves ----
   station({ id: 'belt', at: [-24, -2], from: [0, -4.6], with: 'ice', moves: ['go'], show: 'run 0.4, walk 1.3, run 1.9, stop 0.5, back+walk 1, stop 1',
     build: belt }),
-  station({ id: 'lift', at: [-10.8, -33.05], face: RIGHT, from: [2.5, 0], sign: 'Lift and wind', post: [2.6, -1.7], say: 'Jump while it rises, and you fly higher.', moves: ['go'], show: 'walk 1.15, stop 1.1, back+run 0.35, jump 0.3, until land, run 0.5, stop 0.6',
+  station({ id: 'lift', at: [-10.8, -33.05], face: RIGHT, from: [2.5, 0], sign: 'Lift and wind', post: [2.4, 1.2], say: 'Jump while it rises, and you fly higher.', moves: ['go'], show: 'walk 1.15, stop 1.1, back+run 0.35, jump 0.3, until land, run 0.5, stop 0.6',
     build: lift }),
   station({ id: 'wind', at: [-6, -35], face: RIGHT, from: [6, 0], with: 'lift', say: 'Into the wind you get only with [sprint].', moves: ['go'], show: 'walk 0.8, run 2.2, sprint 2.4, stop 1.2', build: blower }),
 
@@ -99,7 +99,7 @@ function fist(y: Yard, at: Place, way: 1 | -1, blow: { weight: number; push: num
       m.paint(STEEL, 'metal'); m.tube(Array.from({ length: 73 }, (_, i) => [Math.cos(i * 0.785) * size * 0.42, Math.sin(i * 0.785) * size * 0.42, 0.34 - i / 72 * 1.62]), 0.018); m.paint(CREAM, 'cloth'); m.cylinder(size * 0.62, 0.12, { sides: 16 }).turn(LEFT).at(0, 0, 0.35)
       m.paint(RED, 'gloss'); m.ball(size).scale(1, 0.95, 1.15).at(0, 0, 0.38 + size); m.capsule(size * 0.32, size * 0.7).turn(0.5, 0, 0.9).at(size * 0.75, size * 0.42, 0.36 + size * 0.7)
     })
-  }, { name: 'fist', rot: way < 0 ? BACK : 0, sculpt: { shape: 'none' } }), glove = e.part('glove'); let t = 9, out = 0, met = true, left = true; small(y, e)
+  }, { name: 'fist', shadow: false, rot: way < 0 ? BACK : 0, sculpt: { shape: 'none' } }), glove = e.part('glove'); let t = 9, out = 0, met = true, left = true; small(y, e)
   y.g.update((dt) => {
     // It waits, trembles, shoots out, and is drawn back in.
     t += dt; const h = near(y, [at[0], 0, at[2]]), here = !!h && Math.abs(h.x) < 1.15 && h.z * way > 0 && h.z * way < 2.6 && h.y < 1.4; if (!here) left = true; else if (t > 1.6 && left) { t = 0; met = left = false; y.g.sfx('click', { at: e, volume: 0.7 }) }
@@ -117,7 +117,7 @@ function surprise(y: Yard) {
       m.paint(STEEL, 'metal'); m.tube(Array.from({ length: 57 }, (_, i) => [Math.cos(i * 0.785) * 0.12, 0.3 + i / 56 * 0.42, Math.sin(i * 0.785) * 0.12]), 0.016); m.paint('#ffd9b0', 'matte'); m.ball(0.2).at(0, 0.88, 0); m.paint(RED, 'gloss'); m.ball(0.06).at(0, 0.86, 0.2); m.both(() => { m.paint('#23405f', 'gloss'); m.ball(0.032).at(0.08, 0.94, 0.17); m.paint(GOLD, 'cloth'); m.ball(0.1).at(0.2, 0.92, -0.02) })
       m.paint('#2f86dd', 'cloth'); m.cone(0.15, 0.34, 14).at(0, 1.17, -0.02); m.paint(CREAM, 'cloth'); m.ball(0.05).at(0, 1.35, -0.02); m.lathe([[0.02, 0], [0.24, -0.03], [0.26, 0.02], [0.02, 0.06]]).at(0, 0.7, 0)
     })
-  }, { name: 'red box', sculpt: { shape: 'box' } }), lid = e.part('lid'), jack = e.part('jack'); let open = 0, speed = 0, out = false; small(y, e)
+  }, { name: 'red box', shadow: false, sculpt: { shape: 'box' } }), lid = e.part('lid'), jack = e.part('jack'); let open = 0, speed = 0, out = false; small(y, e)
   y.g.update((dt) => {
     const h = near(y, [0, 0, -0.9]), far = h ? Math.hypot(h.x, h.z) : 9; if (!out && far < 1.75) { out = true; y.g.sfx('bounce', { at: e, volume: 0.9, pitch: 1.3 }); y.g.fx('confetti', y.to(0, 1, -0.9), { scale: 0.5 }); void h!.e.do('startle', e) } else if (out && far > 5) out = false
     // Out it comes on its spring, and dances until everybody has gone.
@@ -147,7 +147,7 @@ function blower(y: Yard) {
   const far = -6.1, wide = 0.95, e = y.model([far, 0, 0], (m) => {
     m.paint(WOOD, 'wood'); m.box(0.7, 0.14, 1.7, 0.03).at(-0.1, 0.07, 0); for (const s of [-1, 1]) m.box(0.12, 1.1, 0.12).turn(0, 0, -0.18).at(-0.22, 0.6, s * 0.6); m.paint(RED, 'paint'); m.ring(0.92, 0.09).turn(0, 0, LEFT).at(0, 1.2, 0); m.paint(STEEL, 'metal'); for (let i = 0; i < 4; i++) m.cylinder(0.014, 1.8, { sides: 6 }).turn(i * Math.PI / 4, 0, 0).at(0.12, 1.2, 0)
     m.part('blades', [0, 1.2, 0], () => { m.paint(CREAM, 'paint'); for (let i = 0; i < 5; i++) m.group(() => m.box(0.05, 0.66, 0.34, 0.02).turn(0, 0.5, 0).at(0, 0.48, 0)).turn(i / 5 * 2 * Math.PI, 0, 0).at(0, 1.2, 0); m.paint(RED, 'paint'); m.ball(0.16).at(0, 1.2, 0) })
-  }, { name: 'wind machine', sculpt: { shape: 'box' } }), blades = e.part('blades'), r = new Rng('gusts') /* only to be seen */; let puff = 0; small(y, e, 40)
+  }, { name: 'wind machine', shadow: false, sculpt: { shape: 'box' } }), blades = e.part('blades'), r = new Rng('gusts') /* only to be seen */; let puff = 0; small(y, e, 40)
   /* Now and then a squall that carries off whoever only runs. */ const squall = () => smooth(0.84, 0.96, Math.sin(y.g.time * 1.37)), gust = () => 4.3 + 0.7 * smooth(0.3, 1, Math.sin(y.g.time * 1.9)) + 2.6 * squall(), blown = (o: Entity) => { const x = o.pos.x - e.pos.x, z = o.pos.z - e.pos.z; return x > 0.4 && x < 12 && Math.abs(z) < wide + 0.1 && o.pos.y < 2.2 ? clamp((12 - x) / 1.2) : 0 }
   y.g.update((dt) => {
     for (const o of y.g.entities) { const h = o as Character, k = h.mover ? blown(h) : 0; if (k) h.mover!.blown.x += gust() * k }
@@ -162,7 +162,7 @@ function blower(y: Yard) {
 }
 /** A golden ring under water. Whoever swims through it rings it, and it comes back after a while. */
 function ring(y: Yard, at: Place) {
-  const e = y.model(at, (m) => { m.part('ring', [0, 0, 0], () => { m.paint('gold'); m.ring(0.55, 0.06).turn(LEFT); m.paint(GOLD, 'glow'); for (let i = 0; i < 8; i++) m.ball(0.035).at(Math.cos(i * 0.785) * 0.55, Math.sin(i * 0.785) * 0.55, 0.055) }) }, { name: 'ring', sculpt: { shape: 'none' } }), part = e.part('ring'); let rest = 0; small(y, e); small(y, e)
+  const e = y.model(at, (m) => { m.part('ring', [0, 0, 0], () => { m.paint('gold'); m.ring(0.55, 0.06).turn(LEFT); m.paint(GOLD, 'glow'); for (let i = 0; i < 8; i++) m.ball(0.035).at(Math.cos(i * 0.785) * 0.55, Math.sin(i * 0.785) * 0.55, 0.055) }) }, { name: 'ring', shadow: false, sculpt: { shape: 'none' } }), part = e.part('ring'); let rest = 0; small(y, e); small(y, e)
   y.g.update((dt) => { rest -= dt; const h = near(y, at); if (rest > 0 || !h || Math.hypot(h.x, h.y, h.z) > 0.9) return; rest = 6; y.g.sfx('bell_ding', { at: e }); y.g.fx('sparkle', y.to(...at)); y.g.emit('bell', at) })
   y.g.frame((dt) => { part.rotation.y += dt * 1.4; part.scale.setScalar(rest > 0 ? 0.001 : 1) })
 }

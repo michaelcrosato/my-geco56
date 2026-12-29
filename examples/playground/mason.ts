@@ -21,22 +21,23 @@ const all = (v: THREE.BufferGeometry) => new Float32Array(v.attributes.position.
 
 export class Mason {
   private heaps = new Map<string, Map<string, THREE.BufferGeometry[]>>(); private owners = new Map<string, Entity>(); private dice = new Rng('stones'); private lids: { paint: { there: number } }[] = []; private lid = -1
-  constructor(readonly g: Game) {}
+  /** Weak phones get rounder things with fewer corners. */ private readonly low: boolean
+  constructor(readonly g: Game) { this.low = g.render.quality.name === 'low' }
   /** A block, by its middle and its size. */
   block(mat: Mat, [x, y, z]: V3, [w, h, d]: V3, o: BlockOptions = {}) {
-    const fine = o.round ?? 0.02, round = fine < 0.05 && this.g.render.quality.name === 'low' ? 0 : fine, turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.tip ?? 0, o.turn ?? 0, 0, 'YXZ')), R = this.g.physics.R
+    const fine = o.round ?? 0.02, round = fine < 0.05 && this.low ? 0 : fine, turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.tip ?? 0, o.turn ?? 0, 0, 'YXZ')), R = this.g.physics.R
     if (!o.bare) this.heap(mat, boxGeometry(w, h, d, round, MAT[mat].tile).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn, new THREE.Vector3(1, 1, 1))))
     if (!o.air) this.body(mat, R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z).setRotation(turn)); return this
   }
   /** Something round that stands upright, by the middle of its foot: a tower, or with another radius at its top a roof. */
   drum(mat: Mat, [x, y, z]: V3, r: number, h: number, o: { top?: number; sides?: number; air?: boolean } = {}) {
-    const top = o.top ?? r, geo = new THREE.CylinderGeometry(Math.max(top, 0.01), Math.max(r, 0.01), h, o.sides ?? 28), { uv, normal } = geo.attributes, { tile } = MAT[mat], round = Math.max(1, Math.round(2 * Math.PI * Math.max(r, top) / tile)), R = this.g.physics.R
+    const top = o.top ?? r, geo = new THREE.CylinderGeometry(Math.max(top, 0.01), Math.max(r, 0.01), h, Math.min(o.sides ?? 28, this.low ? 18 : 99)), { uv, normal } = geo.attributes, { tile } = MAT[mat], round = Math.max(1, Math.round(2 * Math.PI * Math.max(r, top) / tile)), R = this.g.physics.R
     for (let i = 0; i < uv.count; i++) if (Math.abs(normal.getY(i)) > 0.99) uv.setXY(i, uv.getX(i) * 2 * r / tile, uv.getY(i) * 2 * r / tile); else uv.setXY(i, uv.getX(i) * round, uv.getY(i) * Math.hypot(h, r - top) / tile)
     this.heap(mat, geo.translate(x, y + h / 2, z)); if (!o.air) this.body(mat, top === r ? R.ColliderDesc.cylinder(h / 2, r).setTranslation(x, y + h / 2, z) : R.ColliderDesc.convexHull(all(geo))!); return this
   }
   /** A flat ring, or a piece of one, by the middle of its foot: the ledge of a tower, a balcony. From one radius to another, so high, from one direction to another as yaw goes. */
-  ring(mat: Mat, [x, y, z]: V3, [r0, r1]: readonly [number, number], h: number, [from, to]: readonly [number, number] = [0, 2 * Math.PI], o: { air?: boolean } = {}) {
-    const whole = to - from > 6.28, n = Math.max(3, Math.round((to - from) * 6)), arc = (r: number, back = false) => Array.from({ length: n + (whole ? 0 : 1) }, (_, k) => { const a = from + (to - from) * (back ? n - k : k) / n; return new THREE.Vector2(Math.sin(a) * r, -Math.cos(a) * r) }), s = new THREE.Shape(whole ? arc(r1) : [...arc(r1), ...arc(r0, true)]); if (whole) s.holes.push(new THREE.Path(arc(r0, true)))
+  ring(mat: Mat, [x, y, z]: V3, [r0, r1]: readonly [number, number | ((u: number) => number)], h: number, [from, to]: readonly [number, number] = [0, 2 * Math.PI], o: { air?: boolean } = {}) {
+    const whole = to - from > 6.28, n = Math.max(typeof r1 === 'number' ? 3 : 14, Math.round((to - from) * (this.low ? 3.5 : 6))), arc = (far: number | ((u: number) => number), back = false) => Array.from({ length: n + (whole ? 0 : 1) }, (_, k) => { const u = (back ? n - k : k) / n, a = from + (to - from) * u, r = typeof far === 'number' ? far : far(u); return new THREE.Vector2(Math.sin(a) * r, -Math.cos(a) * r) }), s = new THREE.Shape(whole ? arc(r1) : [...arc(r1), ...arc(r0, true)]); if (whole) s.holes.push(new THREE.Path(arc(r0, true)))
     return this.shape(mat, this.pull(mat, s, h).rotateX(-Math.PI / 2).translate(x, y, z), o)
   }
   /** An outline of x and y, pulled out to a depth along z: ramps, gables, walls with holes in them. It stands with its middle at a place, turned to the left. */

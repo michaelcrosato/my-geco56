@@ -12,7 +12,7 @@ game({
   controls: { hero: true, dash: { key: 'KeyV', pad: 'y', touch: 'small' }, show: { label: 'Show me', icon: 'play', key: 'KeyH', pad: 'lb', touch: 'small' }, ...TOOLS },
   play(g, { at }) {
     const place = yard(g, STATIONS), { id, pos, yaw, look, pitch = 0.15 } = place.start(at)
-    const hero = g.character('adventurer_f', { pos, rot: yaw, control: true, skills: true, camera: { mode: 'third', pitch, yaw: look } }); hero.wear('cape', false)
+    const hero = g.character('adventurer_f', { pos, rot: yaw, control: true, skills: true, handling: 'flow', camera: { mode: 'third', pitch, yaw: look } }); hero.wear('cape', false)
     if (g.demo) { title(g); hero.possess(bot(g, run(LAP, 'round')), false) } else if (!id && !g.attract.now) void arrive(g) // behind the title she runs the lap by herself
     tools(g, place)
   },

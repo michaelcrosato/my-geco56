@@ -41,7 +41,7 @@ function mask(y: Yard) {
       for (const s of [-1, 1]) m.ball(0.035).scale(1, 1.3, 0.5).at(s * 0.095, 1.47, z * 0.105)
       m.part('mouth' + z, [0, 1.33, z * 0.1], () => { m.ring(0.095, 0.016, Math.PI).turn(Math.PI / 2).at(0, 1.35, z * 0.1) }); for (const s of [-1, 1]) m.part(`brow${s}${z}`, [s * 0.095, 1.565, z * 0.095], () => { m.box(0.1, 0.022, 0.02, 0.008).at(s * 0.095, 1.565, z * 0.095) })
     }
-  }, { name: 'mask', sculpt: { shape: 'cylinder' } }), sides = [1, -1].map((z) => ({ mouth: face.part('mouth' + z), brows: [1, -1].map((s) => face.part(`brow${s}${z}`)) })); let mood = 0, bent = MOODS[0][1] as number, frown = 0, who: Character | undefined; const round = turner(y); small(y, face)
+  }, { name: 'mask', shadow: false, sculpt: { shape: 'cylinder' } }), sides = [1, -1].map((z) => ({ mouth: face.part('mouth' + z), brows: [1, -1].map((s) => face.part(`brow${s}${z}`)) })); let mood = 0, bent = MOODS[0][1] as number, frown = 0, who: Character | undefined; const round = turner(y); small(y, face)
   y.g.use(face, { label: 'Another mood', r: 2.7, run: (e) => { if (e !== y.g.player.entity) return; who = e as Character; mood = (mood + 1) % MOODS.length; who.feel(MOODS[mood][0], 0); round(who, Math.PI - 0.9) } })
   y.g.update(() => { if (!mood || who?.alive && who.dist(face) < 24) return; mood = 0; if (who?.alive) who.feel('calm', 0) })
   y.g.frame((dt) => { const k = 1 - Math.exp(-9 * dt), [, m, b] = MOODS[mood]; bent += (m - bent) * k; frown += (b - frown) * k; for (const { mouth, brows } of sides) { mouth.rotation.z = bent < 0 ? Math.PI : 0; mouth.scale.y = Math.max(0.08, Math.abs(bent)); brows[0].rotation.z = -frown; brows[1].rotation.z = frown } })

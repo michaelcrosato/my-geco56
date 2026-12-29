@@ -89,7 +89,7 @@ function tower(y: Yard) {
   // Onto the first storey: ivy, from the roof of the castle.
   y.block('stone', [18.4, ROOF - 0.4, 36.4], [2.2, 0.8, 0.8]).block('paving', [18.4, ROOF - 0.05, 36.4], [2.2, 0.1, 0.8]); g.ivy({ at: y.to(...onTower(-46, r[0] + 0.02, ROOF - 0.4)), size: [3, up[0] - ROOF + 0.4], rot: away(-46), round: r[0], bloom: true })
   // A buttress leaves only a ledge there. Behind it an edge for hands, onto the second; that one it shuts, and bars lead past it to a pole.
-  y.ring('stone', [x, up[0], z], [3, 4.4], up[1] - up[0] + 3.6, part(-25, -8)); y.ring('hands', [x, up[1] - 0.2, z], [3.7, 4.12], 0.21, part(6, 46)); y.ring('stone', [x, up[1], z], [3, 4.05], 3.4, part(50, 61))
+  y.ring('stone', [x, up[0], z], [3, (u) => 3.98 + 0.42 * Math.min(1, 4.4 * Math.min(u, 1 - u))], up[1] - up[0] + 3.6, part(-34, 1)) /* without a corner in which somebody could be caught */; y.ring('hands', [x, up[1] - 0.2, z], [3.7, 4.12], 0.21, part(6, 46)); y.ring('stone', [x, up[1], z], [3, 4.05], 3.4, part(50, 61))
   g.bars(y.to(...onTower(8, 5, up[1] + 2.6)), y.to(...onTower(-37, 5, up[1] + 2.6)), { posts: false, w: 1.3 }); for (const a of [6, -35]) y.block('oak', onTower(a, 4.1, up[1] + 2.72), [0.14, 0.14, 2.8], { turn: away(a), air: true })
   g.pole({ at: y.to(...onTower(-82, 4.5, up[1] - 0.4)), h: 5.2, r: 0.055 }); y.block('oak', onTower(-82, 3.9, up[1] - 0.45), [0.3, 0.16, 1.5], { turn: away(-82) })
   // Along the third to a bar, off which one swings over to the lesser tower; and two steps up from there lies the top.
@@ -102,5 +102,7 @@ function tower(y: Yard) {
   for (let i = 0; i < 8; i++) y.drum('trim', onTower(i * 45 + 22.5, 2.35, floor), 0.13, 3.4, { sides: 10 }); y.ring('trim', [x, floor + 3.4, z], [1.9, 2.75], 0.3).drum('slate', [x, floor + 3.7, z], 3.5, 6, { top: 0, sides: 36 }).drum('oak', [x, floor + 9.3, z], 0.05, 1.8, { sides: 8 }).block('oak', [x, floor + 3.45, z], [4.4, 0.24, 0.24]); greatBell(y, [x, floor + 2.2, z])
   y.notes(Array.from({ length: 16 }, (_, i): V3 => { const s = 7 + i * 4.3, [a, , b] = onTower(-38, s, 0); return [a, floor + 1.9 - (s - 4.5) * 0.314, b] }))
   y.block('oak', onTower(-38, 3.3, floor - 0.12), [0.9, 0.12, 3], { turn: away(-38) }).block('run', onTower(-38, 3.3, floor - 0.03), [0.8, 0.06, 2.9], { turn: away(-38) })
+  // Whoever stands on the lesser tower sees where it goes on, and whoever is at the top the plank and all of the garden, from under the bell.
+  g.camera.hint({ at: y.to(side[0], to + 1, side[2]), r: 2.2, yaw: away(82) + BACK, pitch: 0.06 }); g.camera.hint({ at: y.to(x, floor + 1, z), r: 2.7, yaw: away(-38), pitch: 0.02 })
   for (const [deg, k, h] of [[14, 0, 5.6], [-68, 1, 10], [72, 1, 10.2], [36, 2, 14.6], [-34, 2, 15.6], [-6, 3, 20.6], [50, 3, 21.4]] as const) pane(y, onTower(deg, r[k] - 0.01, h), away(deg), 0.5, 1)
 }
