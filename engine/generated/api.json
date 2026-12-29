@@ -5861,6 +5861,11 @@
      "doc": "Metres travelled along its route."
     },
     {
+     "name": "asleep",
+     "sig": "asleep: boolean",
+     "doc": "Does it rest just now?"
+    },
+    {
      "name": "attach",
      "sig": "attach(child: T, offset?: [number, number, number]): T",
      "doc": "Carries another entity along with this one."
@@ -6139,6 +6144,11 @@
      "name": "setRot",
      "sig": "setRot(r: number | [number, number, number]): this",
      "doc": ""
+    },
+    {
+     "name": "sleeps",
+     "sig": "sleeps: boolean",
+     "doc": "In a land of over 1200 metres people, creatures and parked cars more than 400 m from every player rest: no steps, no thoughts, not drawn, until somebody comes nearer. False keeps this one going: e.sleeps = false."
     },
     {
      "name": "stop",
@@ -9549,7 +9559,7 @@
     {
      "name": "corners",
      "sig": "corners: string",
-     "doc": "For a surface of many pictures: the names of those that only corners read; all others are for pixels alone. Some cards allow each of the two no more than 16, and the engine needs 8 of them, in a level 10."
+     "doc": "For a surface of many pictures: the names of those that only corners read, and with a star behind them those that both read; all others are for pixels alone. Some cards allow each of the two no more than 16, and the engine needs 8 of them, in a level 10."
     },
     {
      "name": "defs",
@@ -10263,8 +10273,8 @@
     },
     {
      "name": "full",
-     "sig": "full: (x: number, z: number) => number",
-     "doc": "Height anywhere, out to the horizon."
+     "sig": "full: Nature['full']",
+     "doc": ""
     },
     {
      "name": "key",
@@ -10287,9 +10297,19 @@
      "doc": "Average height near a place."
     },
     {
+     "name": "nature",
+     "sig": "nature: Nature",
+     "doc": "What there was before anybody built or dug."
+    },
+    {
      "name": "out",
-     "sig": "out: (x: number, z: number) => number",
-     "doc": "Metres beyond the natural border of the play area; below 0 inside. The border wanders so the world does not look square."
+     "sig": "out: Nature['out']",
+     "doc": ""
+    },
+    {
+     "name": "plan",
+     "sig": "plan: Plan",
+     "doc": "Of a land of kilometres: its rough plan, and its rivers."
     },
     {
      "name": "river",
@@ -10312,11 +10332,6 @@
      "doc": "Good places for something worth finding, far apart, at the ends of the trails."
     },
     {
-     "name": "t",
-     "sig": "t: Terrain",
-     "doc": ""
-    },
-    {
      "name": "trail",
      "sig": "trail(raw: { x: number; z: number }[], width: number, mark?: number)",
      "doc": "Presses a path into the land: level across, gentle along, marked in the mask."
@@ -10330,6 +10345,11 @@
      "name": "valley",
      "sig": "valley(x: number, z: number, h: number): number",
      "doc": "The river's valley beyond the grid, where only the far hills are."
+    },
+    {
+     "name": "woods",
+     "sig": "woods: { cover(x: number, z: number, y: number, slope: number): number; from: number }",
+     "doc": "Of a land of kilometres: how much of a place woods hide, from which level on they are seen as a colour."
     }
    ]
   },
@@ -12313,6 +12333,37 @@
     }
    ]
   },
+  "Nature": {
+   "file": "engine/world/wide/nature.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "full",
+     "sig": "full: (x: number, z: number, cell?: number) => number",
+     "doc": "Height anywhere, out to the horizon."
+    },
+    {
+     "name": "half",
+     "sig": "half: number",
+     "doc": ""
+    },
+    {
+     "name": "out",
+     "sig": "out: (x: number, z: number) => number",
+     "doc": "Metres beyond the natural border of the play area; below 0 inside. The border wanders so the world does not look square."
+    },
+    {
+     "name": "piece",
+     "sig": "piece(X: number, Z: number, step: number, h: Float32Array, own?: (x: number, z: number, natural: number) => number, given?: Float64Array)",
+     "doc": "The heights of a piece. own: the game's own height(), and given: nature at its points, if somebody has worked that out already."
+    },
+    {
+     "name": "points",
+     "sig": "points(x: number, z: number, step: number, out: Float64Array): Float64Array",
+     "doc": "Nature at those points. x, z: the corner of the piece."
+    }
+   ]
+  },
   "Nav": {
    "file": "engine/ai/nav.ts",
    "doc": "",
@@ -14143,6 +14194,11 @@
      "name": "postTick",
      "sig": "postTick(g: Game, dt: number)",
      "doc": "Every step, after entities and physics."
+    },
+    {
+     "name": "sceneBuilt",
+     "sig": "sceneBuilt(g: Game): Promise<void> | void",
+     "doc": "After that, before anybody sees the scene: for what takes long and can be done in slices, while the loading screen goes on."
     },
     {
      "name": "sceneEnd",
@@ -18553,6 +18609,11 @@
      "doc": "Call after changing heights or masks: collider, normals (with hollows and the height of the water beside them), and the pictures the shaders read."
     },
     {
+     "name": "flags",
+     "sig": "flags: {}",
+     "doc": ""
+    },
+    {
      "name": "gradient",
      "sig": "gradient(x: number, z: number, out?: { x: number; z: number; }): { x: number; z: number; }",
      "doc": "Rise per metre towards +X and +Z."
@@ -18618,9 +18679,14 @@
      "doc": "Water that lay at one height within a square lies at another now. Land that is lower, but where it does not reach, stays dry to the eye."
     },
     {
+     "name": "stamp",
+     "sig": "stamp(_box: readonly number[], fn: (t: Grid) => void)",
+     "doc": "Changes the land within a box: see Wide.stamp()."
+    },
+    {
      "name": "step",
      "sig": "step: number",
-     "doc": ""
+     "doc": "Metres between its points."
     },
     {
      "name": "tHeight",
@@ -18646,6 +18712,11 @@
      "name": "uniforms",
      "sig": "uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 }; /** 1 once something glows. */ uShine: { value: number } }",
      "doc": "Shared by every shader that stands on the ground. uGrid: half size, 1 / step, margin, points. uFar: step, growth, log(growth), top."
+    },
+    {
+     "name": "wide",
+     "sig": "wide: false",
+     "doc": ""
     },
     {
      "name": "xs",
@@ -21131,11 +21202,6 @@
      "doc": "Where it meets the land, when it dug its own bed."
     },
     {
-     "name": "terrain",
-     "sig": "terrain: Terrain",
-     "doc": ""
-    },
-    {
      "name": "tint",
      "sig": "tint: string",
      "doc": "Its colour where it is shallow."
@@ -21653,7 +21719,7 @@
     {
      "name": "terrain",
      "sig": "terrain: Terrain",
-     "doc": "Height grid, drawn ground and collider."
+     "doc": "Height grid, drawn ground and collider. A land of kilometres has no grid of all of it: change it with stamp(), which every piece gets."
     },
     {
      "name": "timing",
@@ -22172,6 +22238,12 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
      "from": "EntityOptions"
     },
     "brain": {
@@ -24828,6 +24900,12 @@
      "doc": "Seconds until it removes itself.",
      "from": "EntityOptions"
     },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
+     "from": "EntityOptions"
+    },
     "brain": {
      "type": "BrainKind | BrainOptions",
      "optional": true,
@@ -25672,6 +25750,12 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
      "from": "EntityOptions"
     },
     "brain": {
@@ -26977,6 +27061,11 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself."
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes."
     },
     "brain": {
      "type": "BrainKind | BrainOptions",
@@ -34444,6 +34533,12 @@
      "doc": "Seconds until it removes itself.",
      "from": "EntityOptions"
     },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
+     "from": "EntityOptions"
+    },
     "brain": {
      "type": "BrainKind | BrainOptions",
      "optional": true,
@@ -37559,6 +37654,12 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
      "from": "EntityOptions"
     },
     "brain": {
@@ -41516,6 +41617,12 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
      "from": "EntityOptions"
     },
     "brain": {

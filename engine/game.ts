@@ -331,7 +331,7 @@ export class Game {
     for (const f of [...this.updates]) guard('g.update()', () => f(dt))
     if (this.config.update) guard('update', () => this.config.update!(this, dt))
     for (const e of [...this.entities]) {
-      if (!e.alive && !e.tags.has('corpse')) continue
+      if (!e.alive && !e.tags.has('corpse') || e.asleep) continue
       e._v0.copy(e.vel); e._jump = false; e.age += dt; if (e.safe > 0) e.safe -= dt
       this._step(e, dt)
       if (e.update) guard(`${e.label} update`, () => e.update!(dt, e))
