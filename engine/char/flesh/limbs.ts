@@ -42,7 +42,7 @@ export function leg(f: Figure, i: 0 | 1, grow = 0, to = 2, o: { loose?: number; 
   const th = (0.084 + 0.03 * (n.fat - 0.22)) * t * m * (0.45 + 0.55 * n.hips), kn = 0.0545 * t, an = 0.036 * t, low = Math.min(1, to), wide = (o.flare ?? 0) * to, top = add(H, [0, -0.02 * k, 0.012 * k])
   if (first) out.push({ ...limb(c, q, top, th + (kn - th) * low + g + wide, th + g, K), cut: [0, o.end ?? 0.007 * k] }); else out.push(limb(c, top, N, th + g, kn + g, K))
   if (!first) {
-    const e = mix(N, A, lower), r = kn * 0.96 + (an - kn * 0.96) * lower; out.push(g ? { ...limb(c, e, N, r + g + wide, kn * 0.98 + g, K), cut: [0, o.end ?? 0.007 * k] } : limb(c, N, A, kn * 0.96, an, K))
+    const e = mix(N, A, lower), r = kn * 0.96 + (an - kn * 0.96) * lower; out.push(g || lower < 1 ? { ...limb(c, e, N, r + g + wide, kn * 0.98 + g, K), cut: [0, o.end ?? 0.007 * k] } : limb(c, N, A, kn * 0.96, an, K))
     if (lower > 0.3) out.push(limb(c, add(mix(N, A, 0.16), [0, 0, -0.014 * k]), add(mix(N, A, 0.42), [0, 0, -0.016 * k]), 0.047 * t * m + g * 0.8, 0.041 * t * m + g * 0.8, 0.05 * k))
   } return out
 }
