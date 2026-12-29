@@ -2,17 +2,12 @@
 // and proof, where it all comes in one run. Whatever a hand is on does something, and is ready again by itself. A phone draws all of it:
 // what stands still is built of the yard's own blocks, which cost nothing more, and only what moves is a thing of its own, seen from near.
 import { clamp, THREE, type Door, type Entity, type Maker, type Prop, type PropOptions } from 'geco'
+import { lid, roof, timber, wall } from '../houses'
 import type { Body } from '../keys'
 import type { V3 } from '../mason'
 import { station, type Station, type Yard } from '../yard'
 
-const BACK = Math.PI, LEFT = Math.PI / 2, HIGH = 2.6
-/** A wall along x or z between two places, with holes for doors: where along it, how wide, how high. */
-function wall(y: Yard, [x0, z0]: readonly [number, number], [x1, z1]: readonly [number, number], holes: readonly (readonly [at: number, wide: number, high?: number])[] = [], high = HIGH) {
-  const along = Math.abs(x1 - x0) > Math.abs(z1 - z0), a = along ? Math.min(x0, x1) : Math.min(z0, z1), b = along ? Math.max(x0, x1) : Math.max(z0, z1)
-  const put = (mat: 'plaster' | 'rubble' | 'stone', from: number, to: number, low: number, top: number, thick: number) => { if (to - from > 0.02) y.block(mat, along ? [(from + to) / 2, (low + top) / 2, z0] : [x0, (low + top) / 2, (from + to) / 2], along ? [to - from, top - low, thick] : [thick, top - low, to - from]) }
-  let at = a; for (const [p, w, h = 2.2] of [...holes].sort((p, q) => p[0] - q[0])) { put('plaster', at, p - w / 2, 0, high, 0.26); put('rubble', at, p - w / 2, 0, 0.36, 0.34); put('plaster', p - w / 2, p + w / 2, h, high, 0.26); at = p + w / 2 } put('plaster', at, b, 0, high, 0.26); put('rubble', at, b, 0, 0.36, 0.34); put('stone', a - 0.1, b + 0.1, high, high + 0.1, 0.42)
-}
+const BACK = Math.PI, LEFT = Math.PI / 2
 /** Shuts by itself some seconds after somebody opened it the last time, when nobody is in it. */
 const shuts = (y: Yard, d: Door, seconds: number) => { let n = 0; d.on('open', () => { const i = ++n; y.g.after(seconds, () => { if (i === n) d.close() }) }); return d }
 /** Something with a part that a hand moves. what it does happens when the hand is there. */
@@ -26,9 +21,9 @@ const ding = (y: Yard, at: Entity, pitch = 1) => y.g.sfx('bell_ding', { at, pitc
 export const house: Station[] = [
   station({ id: 'door', at: [41, -25], face: BACK, from: [0, 9.3], sign: 'Four doors', post: [-1.7, 8.4], say: 'Do not slow down for any of them.', moves: ['door'], show: 'sprint 2.4, stop 0.5',
     build(y) {
-      wall(y, [-2.2, -9], [-2.2, 9]); wall(y, [2.2, -9], [2.2, 9]); const doors = [[6, 'wood', 1.2], [2, 'manor', 2.2], [-2, 'wood', 1.2], [-6, 'manor', 2.2]] as const
+      wall(y, [-2.2, -9], [-2.2, 9]); wall(y, [2.2, -9], [2.2, 9]); timber(y.turned([-2.33, 0, 7], -LEFT), 4, '\\/'); const doors = [[6, 'wood', 1.2], [2, 'manor', 2.2], [-2, 'wood', 1.2], [-6, 'manor', 2.2]] as const
       for (const [z, look, w] of doors) { wall(y, [-2.2, z], [2.2, z], [[0, w]]); y.g.door({ at: y.to(0, 0, z), look, size: [w, 2.2] }) }
-      y.g.camera.hint({ at: y.to(0, 1, 0), size: [5, 4, 20], pitch: 0.42, distance: 5.4 }) // over the walls, so that one sees the next door
+      y.g.camera.hint({ at: y.to(0, 1, 0), size: [5, 4, 20], pitch: 0.42, distance: 5.4 }); lid(y, 4.4, 18, () => roof(y, [4.7, 18], 1.7, { over: 0.4 })) // over the walls, so that one sees the next door
     } }),
 
   // The front of the house: three doors that wait, and behind them one room.
@@ -36,6 +31,9 @@ export const house: Station[] = [
     build(y) {
       wall(y, [-1.7, 0], [9.6, 0], [[0, 1.2], [3.4, 1.2], [6.8, 1.2]]); wall(y, [-1.7, 0], [-1.7, -14.4]); wall(y, [-1.7, -14.4], [9.6, -14.4]); wall(y, [9.6, 0], [9.6, -14.4]); y.block('oak', [3.95, 0.015, -7.2], [11.1, 0.03, 14.2], { round: 0 })
       shuts(y, y.g.door({ at: y.to(0, 0, 0), look: 'wood', swing: 1, auto: false }), 4); y.g.camera.hint({ at: y.to(4, 1, -7), size: [11, 4, 14], pitch: 0.5, distance: 5.6 })
+      // Its timber, and its roof.
+      timber(y.turned([3.95, 0, 0.13], 0), 11.3, 'xdw.d.wdwx'); timber(y.turned([-1.83, 0, -7.2], -LEFT), 14.4, '\\w.wx.w/')
+      lid(y.turned([3.95, 0, -7.2], 0), 11.3, 14.4, () => roof(y.turned([3.95, 0, -7.2], 0), [11.3, 14.4], 3.5, { hold: [-1], chimney: [4.2, 5, -6.4] }))
     } }),
   station({ id: 'locked', at: [32.4, -20], face: BACK, from: [0, 3.4], with: 'pull', say: 'The second is locked: the key hangs beside it.', moves: ['door', 'take'], show: 'run 0.36, stop 0.05, use, wait 0.8, left+walk 0.5, stop 0.05, use, wait 0.7, right+walk 0.5, stop 0.05, use, wait 0.6, ahead+run 1.2, stop 0.4',
     build(y) {

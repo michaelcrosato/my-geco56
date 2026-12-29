@@ -12,6 +12,7 @@ import { Letters } from './letters'
 import { Mason, type BlockOptions, type Mat, type V3 } from './mason'
 import { Notes } from './notes'
 import { signs } from './signs'
+import { town } from './town'
 
 export interface Station {
   /** Also its address: #flips. */ id: string
@@ -41,25 +42,31 @@ export const placeOf = (s: Station) => Object.values(PLACES).find((p) => beyond(
 
 /** What a station builds with. All places are seen from its middle; heights count from the lawn. */
 export class Yard {
-  constructor(readonly g: Game, private readonly mason: Mason, private readonly letters: Letters, private readonly air: Notes, readonly at: readonly [number, number]) {}
+  constructor(readonly g: Game, private readonly mason: Mason, private readonly letters: Letters, private readonly air: Notes, readonly at: readonly [number, number], private readonly up = 0, readonly turn = 0) {}
   /** The same place in the world, for everything of g. */
-  to(x: number, y: number, z: number): [number, number, number] { return [this.at[0] + x, y, this.at[1] + z] }
+  to(x: number, y: number, z: number): [number, number, number] { const c = Math.cos(this.turn), s = Math.sin(this.turn); return [this.at[0] + x * c + z * s, this.up + y, this.at[1] - x * s + z * c] }
+  /** And a place in the world as it is seen from here. */
+  from({ x, y, z }: { x: number; y: number; z: number }): [number, number, number] { const c = Math.cos(this.turn), s = Math.sin(this.turn), a = x - this.at[0], b = z - this.at[1]; return [a * c - b * s, y - this.up, a * s + b * c] }
+  /** The yard as seen from another place, turned to the left: for houses that stand askew, or higher up. */
+  turned([x, y, z]: V3, turn: number) { const [a, b, c] = this.to(x, y, z); return new Yard(this.g, this.mason, this.letters, this.air, [a, c], b, this.turn + turn) }
   /** A block that stands still, by its middle and its size: stone, rubble, plaster, oak; run (blue), hands (yellow), push (red), chalk. */
-  block(mat: Mat, [x, y, z]: V3, size: V3, o?: BlockOptions) { this.mason.block(mat, this.to(x, y, z), size, o); return this }
+  block(mat: Mat, [x, y, z]: V3, size: V3, o: BlockOptions = {}) { this.mason.block(mat, this.to(x, y, z), size, { ...o, turn: (o.turn ?? 0) + this.turn }); return this }
   /** Something round that stands upright, by the middle of its foot: a tower, or with { top: 0 } a pointed roof. */
   drum(mat: Mat, [x, y, z]: V3, r: number, h: number, o?: { top?: number; sides?: number; air?: boolean }) { this.mason.drum(mat, this.to(x, y, z), r, h, o); return this }
   /** A ledge round a tower, from one radius to another; part: from which way to which, as yaw is. */
-  ring(mat: Mat, [x, y, z]: V3, r: readonly [number, number], h: number, part?: readonly [number, number], o?: { air?: boolean }) { this.mason.ring(mat, this.to(x, y, z), r, h, part, o); return this }
+  ring(mat: Mat, [x, y, z]: V3, r: readonly [number, number], h: number, part?: readonly [number, number], o?: { air?: boolean }) { this.mason.ring(mat, this.to(x, y, z), r, h, part && [part[0] + this.turn, part[1] + this.turn], o); return this }
   /** An outline of x and y with a depth along z, by its middle: ramps, gables, and walls with holes in them. */
-  prism(mat: Mat, outline: readonly (readonly [number, number])[], deep: number, [x, y, z]: V3, turn?: number, o?: { air?: boolean; holes?: readonly (readonly (readonly [number, number])[])[] }) { this.mason.prism(mat, outline, deep, this.to(x, y, z), turn, o); return this }
+  prism(mat: Mat, outline: readonly (readonly [number, number])[], deep: number, [x, y, z]: V3, turn = 0, o?: { air?: boolean; holes?: readonly (readonly (readonly [number, number])[])[] }) { this.mason.prism(mat, outline, deep, this.to(x, y, z), turn + this.turn, o); return this }
   /** A shape of your own. air: only to be seen. */
-  shape(mat: Mat, geo: THREE.BufferGeometry, o?: { air?: boolean }) { this.mason.shape(mat, geo.translate(this.at[0], 0, this.at[1]), o); return this }
+  shape(mat: Mat, geo: THREE.BufferGeometry, o?: { air?: boolean }) { this.mason.shape(mat, geo.rotateY(this.turn).translate(this.at[0], this.up, this.at[1]), o); return this }
+  /** What build() makes can thin out as a whole, as a roof does over whoever comes in: set there, 0 to 1. */
+  over(build: () => void) { return this.mason.over(build) }
   /** Words in chalk on a wall, or flat on the ground: '1.4 m'. face: the way one looks who reads it. */
-  paint(text: string, [x, y, z]: V3, o?: { tall?: number; face?: number; flat?: boolean }) { this.letters.paint(text, this.to(x, y, z), o); return this }
+  paint(text: string, [x, y, z]: V3, o: { tall?: number; face?: number; flat?: boolean } = {}) { this.letters.paint(text, this.to(x, y, z), { ...o, face: (o.face ?? 0) + this.turn }); return this }
   /** Notes in the air, in the order in which a good leap passes them. whole: when he has taken all of them in one go. */
   notes(at: readonly V3[], whole?: () => void) { this.air.add(at.map((p) => this.to(...p)), whole); return this }
   /** A sculpted thing (docs: models) at a place. */
-  model([x, y, z]: V3, make: (m: Maker) => void, o: PropOptions & { sculpt?: SculptOptions } = {}): Prop { const { sculpt, ...put } = o; return this.g.model(make, sculpt).put({ pos: this.to(x, y, z), ...put }) }
+  model([x, y, z]: V3, make: (m: Maker) => void, o: PropOptions & { sculpt?: SculptOptions } = {}): Prop { const { sculpt, ...put } = o; return this.g.model(make, sculpt).put({ ...put, pos: this.to(x, y, z), rot: (typeof put.rot === 'number' ? put.rot : 0) + this.turn }) }
 }
 
 /** Where somebody begins: a place, and the way he looks, and the view if that is another one. */
@@ -81,7 +88,7 @@ export function yard(g: Game, stations: readonly Station[]): Place {
   // The trodden way from the green to the gate, and on to the town.
   const way = (x: number, z: number) => Math.abs(x + 14.5 + Math.sin(z / 6) * 0.5 + Math.max(0, z - 40) * 0.17) - 1.05 + Math.max(0, 11 - z) * 9 + Math.max(0, z - 70) * 9
   land(g, { mown, way, pits: stations.flatMap((s) => (s.pits ?? []).map((p) => ({ deep: p.deep, at: [p.at[0] + s.at[0], p.at[1] + s.at[1], p.at[2], p.at[3]] as Plot }))) })
-  const mason = new Mason(g), letters = new Letters(g), notes = new Notes(g); const all = new Yard(g, mason, letters, notes, [0, 0]); garden(g, all); castle(all); for (const s of stations) { const y = new Yard(g, mason, letters, notes, s.at); s.build?.(y); if (s.bell) bell(y, s.bell, s.face) }
+  const mason = new Mason(g), letters = new Letters(g), notes = new Notes(g); const all = new Yard(g, mason, letters, notes, [0, 0]); garden(g, all); castle(all); town(all); for (const s of stations) { const y = new Yard(g, mason, letters, notes, s.at); s.build?.(y); if (s.bell) bell(y, s.bell, s.face) }
   const start = (id = location.hash.slice(1)): Start => { const s = stations.find((x) => x.id === id); if (!s) return HOME; const x = s.at[0] + s.from[0], z = s.at[1] + s.from[1]; return { id, pos: [x, g.groundAt(x, z), z], yaw: s.face ?? 0, look: s.look } }
   const begin = ({ pos, yaw, look = yaw }: Start) => { const e = g.player.entity as Body, cam = g.player.camera; release(g.player); e.pos.set(...pos); e.vel.set(0, 0, 0); e.yaw = yaw; e._snap(); cam.yaw = look; cam.cut() }
   const show = (id: string) => { const s = stations.find((x) => x.id === id) ?? fail(`There is no station "${id}".`, `Stations: ${stations.map((x) => x.id).join(', ')}.`); begin(start(id)); return drive(g, showing(g, s)) }

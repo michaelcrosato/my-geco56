@@ -7,7 +7,7 @@ import type { V3 } from './mason'
 import { SIZE } from './sizes'
 import type { Yard } from './yard'
 
-const { roof: ROOF } = SIZE, RIGHT = -Math.PI / 2, LEFT = Math.PI / 2, BACK = Math.PI, RAD = Math.PI / 180, VIOLET = '#7d5bb5'
+const { roof: ROOF } = SIZE, LEFT = Math.PI / 2, BACK = Math.PI, RAD = Math.PI / 180, VIOLET = '#7d5bb5'
 
 // ---- what castles are made of ----
 /** Teeth along the edge of a roof. */
@@ -26,7 +26,7 @@ function banner(y: Yard, [x, up, z]: V3, face: number, long = 2.2) {
   y.prism('chalk', [[0, -0.42], [0.24, -0.8], [0, -1.18], [-0.24, -0.8]], 0.03, out(0.075), face, { air: true }).block('oak', [out(0.08)[0], up + 0.02, out(0.08)[2]], [1.1, 0.07, 0.07], { turn: face, air: true })
 }
 /** A round tower that has teeth, or under a pointed roof none. */
-function turret(y: Yard, [x, z]: readonly [number, number], r: number, h: number, roof = 0) {
+export function turret(y: Yard, [x, z]: readonly [number, number], r: number, h: number, roof = 0) {
   y.drum('stone', [x, -0.6, z], r, h + 0.6).drum('stone', [x, h - 0.7, z], r, 0.5, { top: r + 0.28 }).drum('stone', [x, h - 0.2, z], r + 0.28, 0.5).ring('trim', [x, h + 0.3, z], [r - 0.2, r + 0.36], 0.08)
   if (roof) return void y.drum('slate', [x, h + 0.38, z], r + 0.55, roof, { top: 0 })
   for (let i = 0; i < 7; i++) { const a = i / 7 * 2 * Math.PI; y.block('stone', [x + Math.sin(a) * (r + 0.1), h + 0.7, z + Math.cos(a) * (r + 0.1)], [0.8, 0.66, 0.36], { turn: a, round: 0.03 }) }
@@ -97,4 +97,3 @@ function tower(y: Yard) {
   y.block('oak', onTower(-38, 3.3, floor - 0.12), [0.9, 0.12, 3], { turn: away(-38) }).block('run', onTower(-38, 3.3, floor - 0.03), [0.8, 0.06, 2.9], { turn: away(-38) })
   for (const [deg, k, h] of [[14, 0, 5.6], [-68, 1, 10], [72, 1, 10.2], [36, 2, 14.6], [-34, 2, 15.6], [-6, 3, 20.6], [50, 3, 21.4]] as const) pane(y, onTower(deg, r[k] - 0.01, h), away(deg), 0.5, 1)
 }
-export const SIDES = { RIGHT, LEFT }

@@ -39,13 +39,13 @@ export interface LandOptions {
   /** Metres to the trodden way. */ way(x: number, z: number): number
   pits: readonly Pit[]
 }
-/** Houses beyond the gate, which give the way a goal: name, x, z, turn. */
-export const TOWN: readonly (readonly [string, number, number, number])[] = [['chapel', -22, 82, 3.4], ['tavern', -34, 78, 2.9], ['house_1', -12, 84, 3.5], ['house_2', -44, 82, 2.6], ['house_3', -28, 90, 3.2], ['house_4', -2, 88, 3.6], ['house_small_1', -26, 72, 2.9], ['house_small_2', -12, 73, 3.4], ['house_small_3', -52, 74, 2.4]]
+/** The middle of the town beyond the gate, to which the way leads. */
+export const TOWN = [-22, 80] as const
 export function land(g: Game, o: LandOptions) {
-  const world = g.world({ biome: 'meadow', seed: 3, sky: false, water: false, paths: false, landmarks: false, trees: 0.6, height: heights(o.pits) })
+  const world = g.world({ biome: 'meadow', seed: 3, sky: false, water: false, paths: false, landmarks: false, trees: 0.6, height: heights(o.pits), edge: 'cliffs' })
   g.sky({ time: 15, sunYaw: 3.75, weather: 'fair', clouds: 0.34, motes: 'pollen', moteAmount: 0.4, ground: '#6d8a4a' })
   g.water({ level: SEA, kind: 'lake', clear: 4, area: { at: [-15, -27], size: [186, 152] }, dig: false, plants: false })
-  for (const [, x, z] of TOWN) world.flatten([x, z], 4.5)
+  world.flatten([...TOWN], 19)
   const t = world.terrain, yard: Plot = [0, 0, HALF[0] * 2, HALF[1] * 2]
   world.plants.cut((p) => beyond(yard, p.x, p.z) < 1.6 || world.height(p.x, p.z) < SEA + 0.35 || o.way(p.x, p.z) < 1.5)
   // What the ground is painted with: 0 which of two greens, 1 path, 2 shingle, 3 long grass and flowers.

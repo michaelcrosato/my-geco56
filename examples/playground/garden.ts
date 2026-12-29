@@ -1,6 +1,6 @@
 // The garden the stations stand in: the old wall with its gate, the blue track that leads round, the ring on the green, trees.
 import { THREE, type Game } from 'geco'
-import { HALF, TOWN } from './land'
+import { HALF } from './land'
 import { HILL } from './sizes'
 import type { Yard } from './yard'
 
@@ -40,7 +40,6 @@ export function mark(outline: readonly (readonly [number, number])[], x: number,
 export const ring = (r: number, wide: number, y = 0.01) => new THREE.RingGeometry(r - wide / 2, r + wide / 2, 96).rotateX(-Math.PI / 2).translate(0, y, 0)
 
 export function garden(g: Game, y: Yard) {
-  for (const [name, x, z, rot] of TOWN) g.prop(name, { pos: [x, z], rot, body: 'static' })
   track(g, y); wall(y); trees(g); y.shape('chalk', ring(8, 0.14), { air: true }).shape('chalk', ring(0.14, 0.28), { air: true })
 }
 /** Blue rubber between white lines, open where a station has dug. Arrows tell which way round. */
