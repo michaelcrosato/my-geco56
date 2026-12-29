@@ -795,7 +795,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   let bubble = smoothstep(0.55, 0.9, textureSample(tRip, tRipS, q * 0.07 + m.uScroll.xy * 0.4).a); col += m.uGlowCol * m.uClear.z * (0.35 + bubble * 0.9) * (0.85 + 0.15 * sin(time * 1.3 + q.x * 0.4));
 #endif
 #if VEIL && !ICE
-  { let there = onWater(vec4f(col, 1), q, light, px, dist * 2.0 * g.texel.y / g.proj[1][1]); col = mix(there.rgb, mir, F * there.a * 0.5); alpha = mix(alpha, 1.0, there.a * smoothstep(-0.02, 0.05, thick)); show *= 1.0 - there.a; }
+  { let there = onWater(vec4f(col, 1), v.at, light, px, dist * 2.0 * g.texel.y / g.proj[1][1]); col = mix(there.rgb, mir, F * there.a * 0.5); alpha = mix(alpha, 1.0, there.a * smoothstep(-0.02, 0.05, thick)); show *= 1.0 - there.a; }
 #endif
   return vec4f(mix(col, air.rgb, air.a) * alpha, alpha * (1.0 - show * (1.0 - air.a)));
 #endif

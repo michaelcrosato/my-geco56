@@ -47,6 +47,8 @@ export interface VeilOptions {
   dark?: number
   /** How firmly feet hold on hard floors there: 1 as ever, 0.2 ice. Default 0.45 for 'frost', else 1. */
   grip?: number
+  /** Lakes and streams under it turn to ice that carries, until it goes. Default: 'frost' does that. */
+  freezes?: boolean
 }
 export interface VeilStrokeOptions {
   /** Metres from the middle to the edge. Default 8. */
@@ -96,7 +98,7 @@ export class Veil {
   /** @internal */ constructor(readonly g: Game, o: VeilOptions) {
     const base: Look = o.look ? pickNamed(LOOKS, o.look, 'look', 'g.veil') : { ...LOOKS.dry, kind: 'plain', surface: undefined, cover: ['#ffffff', 0], dye: ['#ffffff', 0], sat: 1, light: 1, grass: ['#ffffff', 0], tall: 1, thick: 1, leaf: ['#ffffff', 0], leaves: 1 }, l = this._o = structuredClone(base), hex = (t: Tint) => `#${toColor(t).getHexString()}`; this.look = o.look
     if (o.tint !== undefined) { l.dye = [hex(o.tint), Math.max(0.6, base.dye[1])]; if (!o.look) { l.grass = [hex(o.tint), 0.7]; l.leaf = [hex(o.tint), 0.7] } } if (o.cover !== undefined) { l.cover = [hex(o.cover), base.cover[1] || 0.92]; if (o.look !== 'frost') l.grass = [hex(o.cover), Math.max(0.6, l.grass[1])] } if (o.glow !== undefined) l.edge = [hex(o.glow), base.edge[1] || 4]
-    if (o.saturation !== undefined) l.sat = o.saturation; if (o.light !== undefined) l.light = o.light; if (o.leaves !== undefined) l.leaves = clamp(o.leaves); if (o.grass !== undefined) { l.tall = Math.max(0, o.grass); l.thick = o.grass > 1 ? 2 : Math.min(1, 0.4 + o.grass * 0.6) } if (o.dark !== undefined) { l.dark = clamp(o.dark); l.who = Math.max(l.who, l.dark) } if (o.grip !== undefined) l.grip = o.grip
+    if (o.saturation !== undefined) l.sat = o.saturation; if (o.light !== undefined) l.light = o.light; if (o.leaves !== undefined) l.leaves = clamp(o.leaves); if (o.grass !== undefined) { l.tall = Math.max(0, o.grass); l.thick = o.grass > 1 ? 2 : Math.min(1, 0.4 + o.grass * 0.6) } if (o.dark !== undefined) { l.dark = clamp(o.dark); l.who = Math.max(l.who, l.dark) } if (o.grip !== undefined) l.grip = o.grip; if (o.freezes !== undefined) l.freezes = o.freezes
     this.speed = o.grows ?? 0; this.lasts = o.lasts ?? 0; if (o.lasts !== undefined && !(o.lasts > 0)) fail(`g.veil(): lasts is ${o.lasts}.`, 'Give the seconds until a place has got rid of it, or leave it out: then it stays.'); this.stops = new Set(o.stops ?? (o.look === 'burnt' ? ['water', 'rock', 'path', 'sand', 'snow', 'ice'] : [])); this.between = o.between ?? [-1e6, 1e6]
   }
   /** @internal Its numbers. They are laid out when they are first needed, for the land may be made after it. */
@@ -191,11 +193,11 @@ export const veilPlugin: Plugin & { ice?: Ice } = {
     const all: Veil[] = g._veils = [], ice = this.ice = new Ice(g); g._iced = (x, z) => ice.at(x, z)
     // What lies uppermost at a place that one walks on.
     const upon = (x: number, z: number, y?: number): Veil | 'ice' | 'snow' | undefined => {
-      const top = ice.at(x, z); if (top !== undefined && (y === undefined || Math.abs(y - top) < 0.6)) return 'ice'; const { white } = g.sky.now; let fallen = white > 0.55 && !all.some((v) => v.look === 'snow')
+      const top = ice.at(x, z); if (top !== undefined && (y === undefined || Math.abs(y - top) < 0.6)) return ice.of!._o.surface ? ice.of : 'ice' /* snow lies on it */; const { white } = g.sky.now; let fallen = white > 0.55 && !all.some((v) => v.look === 'snow')
       for (let i = all.length; i--;) { const v = all[i], l = v._o; if ((l.surface || fallen && l.melts) && (y === undefined || v._spans(y)) && v.at(x, z) > 0.5) { if (l.surface) return v; fallen = false } } return fallen && !roofed(g, x, z, y) ? 'snow' : undefined
     }
     g._lies = (x, z, y) => { const u = upon(x, z, y); return u instanceof Veil ? u._o.surface : u }; g._soil = (x, z, y) => { const u = upon(x, z, y); return u instanceof Veil ? u._o.soil : u }
-    g._slips = (x, z) => { if (!all.length) return undefined; if (ice.at(x, z) !== undefined) return 0.3; for (let i = all.length; i--;) { const v = all[i], k = v._o.grip; if (k !== undefined && k !== 1 && v.at(x, z) > 0.5 && (v._o.kind !== 'crystal' || HARD.test(g._under(x, z)))) return k } return undefined }
+    g._slips = (x, z) => { if (!all.length) return undefined; if (ice.at(x, z) !== undefined) return ice.of!._o.surface ? undefined : 0.3; for (let i = all.length; i--;) { const v = all[i], k = v._o.grip; if (k !== undefined && k !== 1 && v.at(x, z) > 0.5 && (v._o.kind !== 'crystal' || HARD.test(g._under(x, z)))) return k } return undefined }
     g.veil = (look, more) => {
       const o = typeof look === 'string' ? { ...more, look } : { ...look, ...more }; check(o, 'VeilOptions', 'g.veil'); if (g._veils.length >= MOST) fail(`g.veil(): there are ${MOST} already.`, 'One veil may lie in any number of places: const ash = g.veil(\'ash\'), then ash.spread(…) again and again. Take away what is over with veil.remove().')
       const v = new Veil(g, o); g._veils.push(v); g.render.gpu.wants.veil = true /* before the first picture, so that all shaders know of it */; return v

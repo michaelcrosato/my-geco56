@@ -16,9 +16,6 @@ fn printLeft(at: u32) -> f32 { return exp2(bookFloat(at + 4u) - bookFloat(${FIRS
 fn printCell(at: u32, q: u32) -> f32 { return f32((bookWord(at + ${HEAD}u + q / 3u) >> ((q % 3u) * 8u)) & 255u) / 255.0; }
 /// How deep somebody has trodden at a place, 0 to 1: for grass.
 fn printHere(p: vec3f) -> f32 { let t = floor(p.xz / ${TILE}); let at = printTile(p, t); if (at == 0u) { return 0.0; } let i = vec2u(clamp((p.xz / ${TILE} - t) * ${SIDE}.0, vec2f(0), vec2f(${SIDE - 1}.0))) + 1u; return smoothstep(0.08, 0.36, printCell(at, i.y * ${WIDE}u + i.x) * printLeft(at)); }
-`)
-part('printed', /* wgsl */`
-#include maths, prints, veilLight, paint, cover
 /// The field of prints at a place (x), how it changes along a metre (yz), and in which soil they are (w, below 0: there are none).
 fn printAt(p: vec3f) -> vec4f {
   let t = floor(p.xz / ${TILE}); let at = printTile(p, t); if (at == 0u) { return vec4f(0, 0, 0, -1); } let left = printLeft(at); let u = (p.xz / ${TILE} - t) * ${SIDE}.0; let i = clamp(floor(u), vec2f(0), vec2f(${SIDE - 1}.0)); let f = u - i;
@@ -26,6 +23,9 @@ fn printAt(p: vec3f) -> vec4f {
   var h = 0.0; var d = vec2f(0); for (var z = 0u; z < 3u; z++) { for (var x = 0u; x < 3u; x++) { let v = printCell(at, (u32(i.y) + z) * ${WIDE}u + u32(i.x) + x); h += v * X[x] * Z[z]; d += v * vec2f(dX[x] * Z[z], X[x] * dZ[z]); } }
   return vec4f(h * left, d * left * ${SIDE / TILE}, f32(bookWord(at + 3u)));
 }
+`)
+part('printed', /* wgsl */`
+#include maths, prints, veilLight, paint, cover
 /// Height of the ground at a value of the field, in metres. how: depth, how steep its walls are, height of its lip.
 fn printHigh(f: f32, how: vec4f) -> f32 { return how.z * smoothstep(-0.42, -0.04, f) - (how.x + how.z) * smoothstep(-0.05, how.y, f); }
 /// Lays the prints of feet and wheels on a ground.

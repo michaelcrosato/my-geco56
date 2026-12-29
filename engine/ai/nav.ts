@@ -396,11 +396,13 @@ export class Nav {
     }
     start[N * N] = n
     const y = Y.slice(0, n), area = A.slice(0, n), rect = new Uint16Array(n), next = new Uint16Array(n * 4).fill(NONE), reach = Math.max(L.step + 0.05, s * Math.tan(Math.acos(L.cos)) + 0.05)
+    // Whoever swims is at the surface, and gets out onto ice from there, however deep the bed lies.
+    const icy = wet !== null && this.icy, out = (f: number, c: number, q: number, d: number) => icy && (area[f] === 1 && this.ice(ox + (d % N + 0.5) * s, oz + ((d / N | 0) + 0.5) * s, y[q]) || area[q] === 1 && this.ice(ox + (c % N + 0.5) * s, oz + ((c / N | 0) + 0.5) * s, y[f]))
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const c = j * N + i
       for (let f = start[c]; f < start[c + 1]; f++) {
-        if (i < N - 1) for (let q = start[c + 1]; q < start[c + 2]; q++) if (Math.abs(y[q] - y[f]) <= reach) { next[f * 4] = q; next[q * 4 + 2] = f; break }
-        if (j < N - 1) for (let q = start[c + N]; q < start[c + N + 1]; q++) if (Math.abs(y[q] - y[f]) <= reach) { next[f * 4 + 1] = q; next[q * 4 + 3] = f; break }
+        if (i < N - 1) for (let q = start[c + 1]; q < start[c + 2]; q++) if (Math.abs(y[q] - y[f]) <= reach || out(f, c, q, c + 1)) { next[f * 4] = q; next[q * 4 + 2] = f; break }
+        if (j < N - 1) for (let q = start[c + N]; q < start[c + N + 1]; q++) if (Math.abs(y[q] - y[f]) <= reach || out(f, c, q, c + N)) { next[f * 4 + 1] = q; next[q * 4 + 3] = f; break }
       }
     }
     const p = new Patch(keyOf(cx, cz), this.made, cx, cz, ox, oz, start, y, area, rect, next); this.rects(p); L.patches.set(p.id, p); return p
@@ -434,10 +436,15 @@ export class Nav {
   private stepTo(L: Layer, s: Spot, d: number): boolean {
     const f = s.p.next[s.f * 4 + d]; if (f !== NONE) { s.f = f; s.i += DX[d]; s.j += DZ[d]; return true }
     const i = s.i + DX[d], j = s.j + DZ[d]; if (i >= 0 && j >= 0 && i < N && j < N) return false
-    const q = this.patch(L, s.p.cx + DX[d], s.p.cz + DZ[d]), k = this.meet(L, s.p.y[s.f], q, (i + N) % N, (j + N) % N); if (k === NONE) return false
+    const q = this.patch(L, s.p.cx + DX[d], s.p.cz + DZ[d]), k = this.meet(L, s.p.y[s.f], q, (i + N) % N, (j + N) % N, s.p.area[s.f]); if (k === NONE) return false
     s.p = q; s.f = k; s.i = (i + N) % N; s.j = (j + N) % N; return true
   }
-  private meet(L: Layer, y: number, q: Patch, i: number, j: number) { const c = j * N + i, reach = Math.max(L.step + 0.05, L.s * Math.tan(Math.acos(L.cos)) + 0.05); for (let k = q.start[c]; k < q.start[c + 1]; k++) if (Math.abs(q.y[k] - y) <= reach) return k; return NONE }
+  private meet(L: Layer, y: number, q: Patch, i: number, j: number, area = 0) {
+    const c = j * N + i, reach = Math.max(L.step + 0.05, L.s * Math.tan(Math.acos(L.cos)) + 0.05); for (let k = q.start[c]; k < q.start[c + 1]; k++) if (Math.abs(q.y[k] - y) <= reach) return k
+    if (this.icy) for (let k = q.start[c]; k < q.start[c + 1]; k++) if (area === 1 && this.ice(q.ox + (i + 0.5) * L.s, q.oz + (j + 0.5) * L.s, q.y[k]) || q.area[k] === 1 && area !== 1 && Math.abs((this.g.water.height(q.ox + (i + 0.5) * L.s, q.oz + (j + 0.5) * L.s)) - y) < 0.2) return k; return NONE
+  }
+  /** Is there water that can freeze? */ private get icy() { return this.g._veils?.some((v) => v._o.freezes) }
+  /** Is that floor the ice on a lake? */ private ice(x: number, z: number, y: number) { const h = this.g._iced?.(x, z); return h !== undefined && Math.abs(h - y) < 0.15 }
   /** @internal */ edgesOf(L: Layer, r: Rect): Edge[] {
     if (r.edges && (r.seen < 0 || r.seen === L.deaths)) return r.edges
     const p = r.p, { start, next, rect } = p, out: Edge[] = [], s = L.s; r.seen = -1
@@ -447,7 +454,7 @@ export class Nav {
       if (out0) r.seen = L.deaths
       for (let k = n0; k <= n1; k++) {
         const c = along ? fix * N + k : k * N + fix; let f = start[c]; while (rect[f] !== id) f++
-        const t = out0 ? this.meet(L, p.y[f], q, along ? k : side === 0 ? 0 : N - 1, along ? (side === 1 ? 0 : N - 1) : k) : next[f * 4 + side]
+        const t = out0 ? this.meet(L, p.y[f], q, along ? k : side === 0 ? 0 : N - 1, along ? (side === 1 ? 0 : N - 1) : k, p.area[f]) : next[f * 4 + side]
         if (t === NONE) { open = null; continue }
         const to = q.rects[q.rect[t]], at = (along ? p.ox : p.oz) + (k + 0.5) * s
         if (open && open.to === to) open.b = at; else out.push(open = { to, side, line, a: at, b: at })

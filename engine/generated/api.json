@@ -45406,6 +45406,11 @@
      "type": "number",
      "optional": true,
      "doc": "How firmly feet hold on hard floors there: 1 as ever, 0.2 ice. Default 0.45 for 'frost', else 1."
+    },
+    "freezes": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Lakes and streams under it turn to ice that carries, until it goes. Default: 'frost' does that."
     }
    }
   },

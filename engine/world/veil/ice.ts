@@ -4,10 +4,10 @@ import type { Game } from '../../game'
 import type { Veil } from '../veil'
 import { SIDE } from './cells'
 
-/** From so much frost on water carries. */ const FIRM = 0.6, /** Metres below the water to which its sheet goes down where there is none. */ PIT = 60, /** So many squares are looked at in a step. */ FEW = 4
+/** From so much frost on water carries, and it carries until there is less than that: at an edge that a fire holds, both change with every step. */ const FIRM = 0.6, THAWS = 0.42, /** Metres below the water to which its sheet goes down where there is none. */ PIT = 60, /** So many squares are looked at in a step. */ FEW = 4
 interface Sheet { body?: any; /** For each corner the height of the ice, NaN where there is none. */ y: Float32Array }
 export class Ice {
-  private readonly sheets = new Map<number, Sheet>(); private of?: Veil
+  private readonly sheets = new Map<number, Sheet>(); /** The veil that it belongs to. */ of?: Veil
   constructor(readonly g: Game) {}
   /** The height of the ice at a place, if there is any: the same triangles that people stand on. */
   at(x: number, z: number): number | undefined {
@@ -24,7 +24,7 @@ export class Ice {
   private lay(k: number, pools: Game['water']['all']): boolean {
     const { g, sheets } = this, c = this.of!._cells, { n, cell, side } = c, X = c.x0 + (k % n) * side, Z = c.z0 + Math.floor(k / n) * side, was = sheets.get(k), t = c.tiles[k], here = pools.filter((w) => { const b = w.bounds; return b[0] < X + side + 1 && b[2] > X - 1 && b[1] < Z + side + 1 && b[3] > Z - 1 })
     if (!here.length || !t && c.even[k] < FIRM && !was) return false; const y = new Float32Array(WIDE * WIDE).fill(NaN), u = k % n * SIDE, v = Math.floor(k / n) * SIDE; let any = false, wet = false
-    for (let j = 0, o = 0; j < WIDE; j++) for (let i = 0; i < WIDE; i++, o++) if (c.get(u + i, v + j) >= FIRM) { const x = X + (i + 0.5) * cell, z = Z + (j + 0.5) * cell; for (const w of here) { const h = w.line ? w.still(x, z) : w.shore ? w.shore.edge(x, z) < 2 ? w.level : -Infinity : w.still(x, z); if (h > -1e5 && !(h <= y[o])) { y[o] = h; any = true; wet ||= (g.terrainHeight?.(x, z) ?? -1e9) < h } } }
+    for (let j = 0, o = 0; j < WIDE; j++) for (let i = 0; i < WIDE; i++, o++) if (c.get(u + i, v + j) >= (was && was.y[o] === was.y[o] ? THAWS : FIRM)) { const x = X + (i + 0.5) * cell, z = Z + (j + 0.5) * cell; for (const w of here) { const h = w.line ? w.still(x, z) : w.shore ? w.shore.edge(x, z) < 2 ? w.level : -Infinity : w.still(x, z); if (h > -1e5 && !(h <= y[o])) { y[o] = h; any = true; wet ||= (g.terrainHeight?.(x, z) ?? -1e9) < h } } }
     if (!any || !wet) { if (!was) return true; this.drop(k, was); return true } if (was && was.y.every((h, i) => h === y[i] || h !== h && y[i] !== y[i])) return true
     let low = Infinity; for (const h of y) if (h < low) low = h; const R = g.physics.R, H = new Float32Array(WIDE * WIDE); for (let j = 0; j < WIDE; j++) for (let i = 0; i < WIDE; i++) { const h = y[j * WIDE + i]; H[j + i * WIDE] = h === h ? h : low - PIT }
     // Moved aside by less than a tenth of a millimetre: see Terrain.collide().
