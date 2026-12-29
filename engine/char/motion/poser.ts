@@ -22,7 +22,7 @@ import { Sway } from '../flesh/sway'
 import type { Care, Look } from './halves'
 import { Climb, Fall, Join, roundIn } from './join'
 import { gripOn } from './knobs'
-import { HELP } from './law'
+import { ASKED, HELP } from './law'
 import { gripDrawn, Limbs, palmsOf, turn, wayDrawn } from './limbs'
 import { allMoves, stanceOf, type Grip, type LimbName, type MoveLook, type Palm, type Rungs, type V3 } from './move'
 import { B, bear, Build, type BodyPose, flatten, norm, PARTS, Pose, reach, roll, sample, sampleHip, type Region } from './pose'
@@ -61,7 +61,9 @@ export class Poser implements Look {
   readonly seen: Seen = { slip: 0, under: 0, short: 0, held: { handL: false, handR: false, footL: false, footR: false }, leap: 0 }
   /** Leads the head of a tool onto what he works on; and whether it does in this picture. */ private blow?: Blow; private strikes = false
   readonly clips: Repertoire; readonly body: Build; readonly pose: Pose; readonly join: Join; readonly climb: Climb; readonly fall: Fall; readonly springs: Springs; readonly limbs: Limbs; /** What he does by himself, once somebody has seen him from near by. */ habits?: Habits; /** Hair that swings, if he has some. */ private hair?: Hair | null; /** What water, mud and embers have left on him. */ private traces?: Traces
-  /** Whoever has no such body, or no clips for it (four legs, toys, realistic creatures with nerves of their own), is drawn as before. */ private readonly old?: ShowToday
+  /** Whoever has no such body, or no clips for it (four legs, realistic ones with nerves of their own), is drawn as before. */ private readonly old?: ShowToday
+  /** Realistic people whom somebody asks for a move by its name, or who do one with somebody else, are drawn like all others meanwhile, for the look of before knows nothing of those: how much of them, 0..1. */ private much = 0; private readonly able: boolean
+  /** What the look of before made of them: the turns of all bones, and where their hips are. */ private readonly kept: Quaternion[] = []; private readonly sat = new Vector3(); private readonly stood = { at: new Vector3(), turn: new Quaternion(), size: new Vector3() }
   /** A climber's change of direction as seen in the shoulders and head. */ private readonly climbing = new Vector3()
   private openGround = -1
   private bank = 0
@@ -111,7 +113,7 @@ export class Poser implements Look {
     this.limbs = new Limbs(this.body, (at, up, down, g) => { const P = c.g.physics, h = P.ground(at.x, at.z, at.y + up, c); if (!h || h.normal.y <= 0 || h.y < at.y - down) return false; const on = gripOn(h.entity, 'point', 'flat', _v.set(at.x, h.y, at.z), h.normal); g.host = on.host; copy(g.at, on.at); copy(g.out, on.out); return true }, palmsOf(c.pivot, c.g.assets.meta('model', c.modelName)?.sockets, [this.body.bones[B.handL], this.body.bones[B.handR]], (n) => { const i = rig.index.get(n); return i === undefined ? undefined : anim.bones[i] }), (p, q, dt, fresh) => this.visor(p, q, dt, fresh))
     const breast = this.breast = this.body.hip.clone(); for (const i of [B.spine, B.middle, B.chest]) { breast.x += this.body.off[i * 3]; breast.y += this.body.off[i * 3 + 1]; breast.z += this.body.off[i * 3 + 2] }
     let neck = this.body.hip.y; for (const i of [B.spine, B.middle, B.chest, B.neck, B.head]) neck += this.body.off[i * 3 + 1]; this.crown = (this.springs.upright = c.mover.s.height) - neck; this.springs.deep = 0.6 * this.crown
-    this.age = c.id * 1.37 % 7; const pose = anim.pose.bind(anim); if (c.nerves || !this.body.whole || !this.clips.get('idle') || !this.clips.get('walk')) this.old = new ShowToday(c)
+    this.age = c.id * 1.37 % 7; const pose = anim.pose.bind(anim); this.able = this.body.whole && !!this.clips.get('idle') && !!this.clips.get('walk'); if (c.nerves || !this.able) this.old = new ShowToday(c)
     // Whoever puts him into a move by hand and calls pose() of the animator, a photographer say, sees him as things stand at that moment. Loops of the animator are its own business.
     else anim.pose = () => { if (anim.base.length) pose(); else { const { before, now } = c.cues; this.snap(); this.frame(before, now, c.g.alpha, 0, 0) } }
   }
@@ -139,7 +141,7 @@ export class Poser implements Look {
     const { before, now } = this.c.cues; this.frame(before, now, 1, 0, 0); this.snap()
   }
   count(dt: number) {
-    if (this.old) { this.old.count(dt); return } const { c, from } = this; this.spins(c.cues.before, c.cues.now); if (!c._ice) this.age += dt; if (this.soon.length) this.clips.get(this.soon.pop()!, true)
+    if (this.old) { this.old.count(dt); if (!this.much && !this.called(this.c.cues.now)) return } const { c, from } = this; this.spins(c.cues.before, c.cues.now); if (!c._ice) this.age += dt; if (this.soon.length) this.clips.get(this.soon.pop()!, true)
     const x = c.pos.x - from.x, y = c.pos.y - from.y, z = c.pos.z - from.z, flat = Math.sqrt(x * x + z * z); from.copy(c.pos); this.went = flat + Math.abs(y) > 1 ? 0 : c.cues.now.on === 'hold' && Math.abs(y) > flat ? y : flat; this.gone += this.went; const { before, now } = c.cues; this.falling(before, now); this.rose = this.rise(before, now); this.midst = this.middle(before, now); this.flown = this.flight(before, now); this.aired = this.carry(before, now); this.liked = this.gather(before, now); this.stops(now); this.climb.pull = c.mover.pull(-1, false); this.climb.count(before, now)
     { const { swift } = this, { vel: v } = c.cues.now; swift[0] = swift[1]; swift[1] = Math.max(Math.sqrt(v.x * v.x + v.z * v.z), swift[1] - 0.4) }
     if (c.player && (c._rules as Runner).b?.flows) (this.aloft ??= new Aloft(c)).count(before, now, dt); else if (this.aloft) { this.aloft.clear(); this.aloft = undefined }
@@ -164,7 +166,7 @@ export class Poser implements Look {
   private stops(n: Cue) { const v = Math.sqrt(n.vel.x * n.vel.x + n.vel.z * n.vel.z) / Math.sqrt(this.body.size.hip / 0.932), on = n.going && n.asked < 0.1; this.fast = on ? Math.max(this.fast, v) : 0; this.brakes = n.going ? this.brakes + ((on ? clamp((this.fast - 2.2) / 5) : 0) - this.brakes) * 0.2 : 0; this.quick = n.going ? this.quick + ((n.floor.treads ? this.pace / Math.max(0.5, stepsAt(v * Math.sqrt(this.body.size.hip / 0.932), 2 * this.body.size.footL)) : 1) - this.quick) * 0.2 : 1 }
   private carry(b: Cue, n: Cue) { const to = this.gather(b, n), was = this.aired, most = Math.max(was, to) > 3 ? 0.25 : 0.1; return !b.going || !n.going ? to : was + clamp(to - was, -most, most) }
   place(dt: number) {
-    if (this.old) { this.old.place(dt); return } const { c } = this, P = c.pivot; this.posture.swift = this.swift[1]; if (this.habits?.busy && c.g.time - this.drawn > 0.2) this.habits.clear() /* nobody sees him any more */
+    const { c } = this, P = c.pivot; if (this.old) { this.old.place(dt); if (!this.much) return; const { at, turn, size } = this.stood; at.copy(P.position); turn.copy(P.quaternion); size.copy(P.scale) } this.posture.swift = this.swift[1]; if (this.habits?.busy && c.g.time - this.drawn > 0.2) this.habits.clear() /* nobody sees him any more */
     if (c.lifted > 9 || this.perch_) { const p = this.perch_ ??= new Perch(c, () => c.height, () => c.radius, () => c._reach), a = c.anim.actions.find((x) => !x.ending && x.upper < 0.5); p.update(dt, c.lifted > 9 && !c.skills.state && c.alive, a?.clip.name.replace(/^.*[/:]/, '')); c._ob.position.add(p.off); if (p.turn) c._ob.quaternion.multiply(_q.setFromAxisAngle(UP, p.turn)); if (!c.lifted && !p.off.lengthSq()) this.perch_ = undefined }
     P.rotation.set(0, 0, 0); P.scale.setScalar(1); P.position.x = P.position.z = 0; this.hangs(dt)
   }
@@ -174,11 +176,18 @@ export class Poser implements Look {
     const h = c.height, P = c.pivot; P.quaternion.setFromUnitVectors(UP, _w.copy(rope).applyQuaternion(_q.copy(c._ob.quaternion).invert())).slerp(_q.identity(), 1 - k); _v.set(0, -h, 0).applyQuaternion(P.quaternion); P.position.x = _v.x; P.position.z = _v.z; this.high = _v.y + h
   }
   private hung = 0; private high = 0; /** Metres that he is higher because of what is under his feet on a rail. */ private deck = 0; private readonly rope = new Vector3(0, 1, 0)
-  snap() { this.sway?.clear(); if (this.old) return; this.spun = 0; this.rising = false; this.dismount = undefined; this.lastEdge = undefined; this.seatLift = this.downhill = this.afterSlide = 0; this.openGround = this.slopeTime = -1; this.toeBend.fill(0); this.kneeAngle.fill(0); this.streaks(); this.aloft?.clear(); this.join.clear(); this.springs.clear(); this.limbs.clear(); this.habits?.clear(); this.hair?.clear(); this.cape?.clear(); this.mantle?.clear() }
+  snap() { this.sway?.clear(); if (this.old && !this.much) return; this.spun = 0; this.rising = false; this.dismount = undefined; this.lastEdge = undefined; this.seatLift = this.downhill = this.afterSlide = 0; this.openGround = this.slopeTime = -1; this.toeBend.fill(0); this.kneeAngle.fill(0); this.streaks(); this.aloft?.clear(); this.join.clear(); this.springs.clear(); this.limbs.clear(); this.habits?.clear(); this.hair?.clear(); this.cape?.clear(); this.mantle?.clear() }
 
   frame(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
-    now.part?.show(alpha)
-    if (this.old) { this.old.frame(before, now, alpha, dt); return }
+    now.part?.show(alpha); const { old, c: { pivot: P, anim, rig } } = this; if (!old) { this.draw(before, now, alpha, dt, care); return }
+    // From the one look to the other within a few pictures.
+    this.much = clamp(this.much + (this.called(now) ? dt : -dt) / 0.18); const k = this.much; if (k < 1) old.frame(before, now, alpha, dt); if (!k) return
+    const { kept, sat, stood } = this, hips = anim.bones[rig.bones.hips], e = 1 - k * k * (3 - 2 * k); if (k < 1) { anim.bones.forEach((b, i) => (kept[i] ??= new Quaternion()).copy(b.quaternion)); sat.copy(hips.position) }
+    this.draw(before, now, alpha, dt, care); if (k < 1) { anim.bones.forEach((b, i) => { b.quaternion.slerp(kept[i], e) }); hips.position.lerp(sat, e); P.position.lerp(stood.at, e); P.quaternion.slerp(stood.turn, e); P.scale.lerp(stood.size, e) }
+  }
+  /** Does he do what the look of before knows nothing of? */
+  private called({ body, job, mate, rider, load, toy, ail }: Cue) { return this.able && this.c.nerves!.human && this.c.alive && (ASKED.has(body.name) || !!job && ASKED.has(job.name) || !!(mate || rider || load || toy) || ail === 'drunk' || ail === 'dizzy') }
+  private draw(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
     if (now.leaps !== this.still) { this.still = now.leaps; this.snap() }
     this.posture.swift = this.swift[0] + (this.swift[1] - this.swift[0]) * alpha; this.posture.knee = this.limbs.knee
     this.falling(before, now)

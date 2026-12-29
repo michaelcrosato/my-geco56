@@ -3,7 +3,7 @@
 // Mover once; what has come of it (landed, left the ground, met a wall); feet. When everybody has moved, the cue is written.
 import type { Vector3 } from 'three'
 import type { Entity, Hurt } from '../../core/entity'
-import { fail, suggest } from '../../core/errors'
+import { fail, suggest, warn } from '../../core/errors'
 import { angleTo, clamp } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Character } from '../character'
@@ -15,9 +15,9 @@ import { ask, DRIVE, hurry, LAME, limpOf, onTreads, paceOf, pushFor, tuned } fro
 import type { Dash, Rules } from './halves'
 import { ailOf, astray } from './ills'
 import { seenOf } from './knobs'
-import { HELP, LAW, NAMES } from './law'
+import { ASKED, HELP, LAW, NAMES } from './law'
 import { allMoves, moveNamed, movesToCome, stanceOf, type Act, type End, type HeroMove, type LimbName, type Side, type Stance, type V3 } from './move'
-import { bodyOf, joins } from './pairs'
+import { able, bodyOf, joins } from './pairs'
 import { dashed, PEOPLE, struck, thrown } from './people'
 import './sets'
 import { barAhead } from './sets/climb'
@@ -401,6 +401,11 @@ export class Runner implements Rules, Maker {
   }
   private late?: { x: Entry; at: Entity; o: Use; until: number }
   private reaches(x: Entry, at: Entity, o: Use) { const { b } = this; b.found = new Work(at, { how: x.name as Use['how'], ...o }); const no = this.against(x); if (!no) { this.shows(x); this.begins(x) } b.found = undefined; return !no }
+  /** Whose body has no poses for such moves shows the recording, if there is one that he can play. Else nothing would be seen, and that is said. */
+  private mimes(x: Entry): Promise<boolean> {
+    const c = this.c as unknown as { _plays(clip: string): boolean; play(clip: string): Promise<void> }, clip = [x.m.look.clip, x.name].find((n) => typeof n === 'string' && c._plays(n)); if (clip) return c.play(clip as string).then(() => true)
+    warn(`${this.c.label}.do('${x.name}') shows nothing: this body has no such move.`, "Bodies with two arms and two legs have it. hero.can(name) tells, and hero.play(name) shows what a model brings along."); return Promise.resolve(false)
+  }
   /** A recording that a move shows and this game does not hold is told once, with the cure: else he stands there with still hands, and nobody knows why. */
   private shows(x: Entry) {
     if (this.looked.has(x.m)) return; this.looked.add(x.m); const all = [x.m.look, ...x.m.look.also ?? []], c = this.c as unknown as { _misses?(clip: string, move: string, others: boolean): void }
@@ -438,14 +443,19 @@ export class Runner implements Rules, Maker {
   get job() { return this.b.busy ? this.b.job.name : '' }
   did(move: string, seconds: number) { return this.b.since(move) <= seconds + 1e-9 }
   do(move: string, at?: Entity): Promise<boolean> {
-    this.sort(); const x = this.find(move); if (!x) fail(`${this.c.label}.do('${move}'): ${this.unknown(move)}`, 'hero.why(name) tells what a move waits for.'); this.shows(x!)
+    this.sort(); const x = this.find(move); if (!x) fail(`${this.c.label}.do('${move}'): ${this.unknown(move)}`, 'hero.why(name) tells what a move waits for.'); if (!able(this.b) && ASKED.has(move)) return this.mimes(x!)
+    this.shows(x!)
     this.finish(false); return new Promise((done) => { this.order = { x: x!, at, done, on: false } })
   }
   private unknown(move: string) { return movesToCome().has(move) ? 'that move is planned, and not written yet.' : `there is no such move. ${suggest(move, [...this.lists.by.keys()])}` }
+  knows(move: string): boolean {
+    this.sort(); const x = this.find(move), c = this.c as unknown as { _clip?(clip: string): unknown }; if (!x || !able(this.b) && ASKED.has(move) || !this.c.skills.tells(move, x.m.of, this.b.flows)) return false
+    return [x.m.look, ...x.m.look.also ?? []].some((l) => l.stance || x.m.look.stance || typeof l.clip !== 'string' || !c._clip || !!c._clip(l.clip))
+  }
   why(move: string): string {
     this.sort(); const { b } = this, x = this.find(move); if (!x) return this.unknown(move); const m = x.m, l = b.body; if (l.x === x || b.job.x === x) return 'he is doing it'
     if (!this.c.skills.tells(move, m.of, b.flows)) return `it is switched off: skills: ['${m.of}'] brings it`
-    const S = Object.entries(m.starts ?? {}).filter(([, on]) => [on].flat().includes(b.on as never)); if (!m.starts) return 'other moves lead to it'; if (!S.length) return `it begins ${[...new Set(Object.values(m.starts).flat())].map((s) => WHERE[s!]).join(' or ')}, and he is ${WHERE[b.on]}`
+    const S = Object.entries(m.starts ?? {}).filter(([, on]) => [on].flat().includes(b.on as never)); if (!m.starts) return ASKED.has(move) ? `it is asked for by its name: do('${move}')` : 'other moves lead to it'; if (!S.length) return `it begins ${[...new Set(Object.values(m.starts).flat())].map((s) => WHERE[s!]).join(' or ')}, and he is ${WHERE[b.on]}`
     if (b.locked && !this.c.skills.state) return l.name === 'roll' || l.name === 'dash' ? `${l.name} is not over yet` : 'something holds him'; if (!S.some(([act]) => this.open(l, act as Act))) return `${l.name} is not over yet`; const no = this.against(x); return no === AFTER ? `only right after ${Object.keys(m.after!).join(' or ')}` : no ?? ''
   }
 }

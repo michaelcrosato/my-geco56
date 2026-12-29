@@ -12,7 +12,7 @@ import type { Body } from '../body'
 import { carry } from '../drive'
 import { boxOf, gripOn } from '../knobs'
 import type { HeroJob, HeroMove, LimbName, MoveSet } from '../move'
-import { bodyOf, clasps, faces, Flesh, joins, kneels, leaves, Meet, on, parts, stands, stoops, UPWARDS, type Bone, type Pair } from '../pairs'
+import { able, bodyOf, clasps, faces, Flesh, joins, kneels, leaves, Meet, on, parts, stands, stoops, UPWARDS, type Bone, type Pair } from '../pairs'
 import { runOf, Work } from '../work'
 import { stirs } from './ails'
 import { lowTop } from './ledge'
@@ -27,7 +27,7 @@ interface Meeting {
 }
 /** With whom: whoever the game or the button names. Or in words why not. */
 export function mateOf(b: Body): Body | string {
-  const e = b.found instanceof Work ? b.found.e : b.target, m = bodyOf(e); if (!e) return 'there is nobody to do it with'; if (!m || m === b) return `${e.label} cannot do that`
+  const e = b.found instanceof Work ? b.found.e : b.target, m = bodyOf(e); if (!e) return 'there is nobody to do it with'; if (!m || m === b || !able(m)) return `${e.label} cannot do that`
   return b.e.g._alone ? 'this step is only foreseen' : e.parent ? 'he sits in something' : m.pair || b.pair || m.rider ? 'he is busy with somebody' : b.on !== 'ground' ? 'he does not stand' : m
 }
 /** Is he on his feet, and has a mind for it? */

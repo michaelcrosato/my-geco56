@@ -4134,7 +4134,7 @@
     {
      "name": "can",
      "sig": "can(move: string): boolean",
-     "doc": "Can it do this move?"
+     "doc": "Has it this move, be it for play() or for do()? Whether it is the moment for it, do() tells."
     },
     {
      "name": "center",
@@ -4384,7 +4384,7 @@
     {
      "name": "stop",
      "sig": "stop(move?: string | number, fade?: number)",
-     "doc": "Ends what play() shows, or only that move."
+     "doc": "Ends what play() shows and what do() has begun without an end of its own, a dance say, or only that move."
     },
     {
      "name": "strafe",
@@ -5026,7 +5026,7 @@
     {
      "name": "can",
      "sig": "can(move: string): boolean",
-     "doc": "Can it do this move?"
+     "doc": "Has it this move, be it for play() or for do()?"
     },
     {
      "name": "center",
@@ -10424,6 +10424,11 @@
      "name": "begin",
      "sig": "begin(b: Moving)",
      "doc": ""
+    },
+    {
+     "name": "button",
+     "sig": "button(b: Moving): string | void",
+     "doc": "What [use] does while it lasts, for the button and the prompt: 'Get off'. Nothing: that is for whatever lies near."
     },
     {
      "name": "cut",
@@ -21600,7 +21605,7 @@
     {
      "name": "sounds",
      "sig": "sounds: (by: Entity, n: number) => void",
-     "doc": "What is heard of an instrument, on every half beat."
+     "doc": "What is heard of an instrument, on every half beat; and of a rod, when something bites."
     },
     {
      "name": "step",

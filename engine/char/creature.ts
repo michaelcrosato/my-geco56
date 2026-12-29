@@ -25,6 +25,7 @@ import { leave, type Leaves } from '../kit/status'
 import { openAt } from '../ai/body'
 import { ruled, Skills, type HeroOptions } from './skills'
 import { Round } from './motion/join'
+import { RECORDED } from './motion/law'
 import { Runner } from './motion/runner'
 import type { SkillsToday } from './motion/skills-today'
 import { Veil } from './veil'
@@ -298,8 +299,9 @@ export class Creature extends Entity {
   /** What a name means for this body. Without arms, blows of the hand become its own attack. */
   private known(name: string) { let n = moveName(name, this.own); if (n === 'attack' && !this.own?.attack) n = this.made.attack; if ((n === 'swipe' || n === 'snap') && !this.plant.rig.arms.length && this.made.look.plan !== 'quadruped' && !this.own?.[n]) n = this.made.attack === n ? 'butt' : this.made.attack; return n }
   private find(name: string) { const n = this.known(name); return n ? findMove(n, this.made.look.plan === 'quadruped', this.own) : undefined }
-  /** Can it do this move? */
-  can(move: string) { return !!this.known(move) }
+  /** @internal Is there something that play() shows by this name? */ _plays(move: string) { return !!this.known(move) }
+  /** Has it this move, be it for play() or for do()? */
+  can(move: string) { return !!this.known(move) || !RECORDED.has(move) && !!this.skills.by?.knows(move) }
   /** Seconds a move takes, and the moment it strikes. */
   timing(move = 'attack') { const m = this.find(move); return m ? { seconds: m.dur, hit: m.hit >= 0 ? m.hit * m.dur : m.dur * 0.4 } : { seconds: 0.5, hit: 0.2 } }
   /**

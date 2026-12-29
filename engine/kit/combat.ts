@@ -362,7 +362,7 @@ export const combatPlugin: Plugin = {
       const near = this.target?.alive ? this.target : F?.assist ? closestFoe(this, F.assist, o.tag) : undefined
       const here = standing(this), wide = near ? openAt(near, here, _at) : 0; if (near) this.face(_at); else if (this.player && !this.strafe && this.player.input.dir.lengthSq() > 0.1) this.yaw = yawOf(this.player.input.dir.x, this.player.input.dir.z)
       const lunge = o.lunge ?? 0.8, gap = near ? Math.hypot(_at.x - here.x, _at.z - here.z) - wide - this.radius - 0.35 : Infinity, go = Math.min(lunge, Math.max(0, gap)); if (go > 0.05) { const f = this.forward, v = go / Math.max(0.12, lands) * 1.2; this.vel.x = f.x * v; this.vel.z = f.z * v; (this as any).burst = { v: new Vector3(f.x * v, 0, f.z * v), t: 0, total: lands + 0.06, drag: 3 } }
-      if (this.can(move)) this.play(move, { speed, fade: 0.07 })
+      if (this._plays(move)) this.play(move, { speed, fade: 0.07 })
       g.sfx?.(o.sfx ?? 'whoosh', { at: this, volume: 0.45 }); if (o.trail !== false && (o.trail || !this.nerves?.beast)) (g as any).trail?.(this, { color: o.trail ?? '#ffffff', kind: 'swing', seconds: 0.22, reach: o.range ?? 2.1, delay: Math.max(0, lands - 0.12) })
       if (!this.player) (g as any)._strikes?.(this, near, lands)
       const broke = T.broke
@@ -504,7 +504,7 @@ export const combatPlugin: Plugin = {
       // What he is on or plays with says itself what the button does. If it takes both of his hands, nothing else is offered.
       const maker = load || seated ? undefined : w.skills?.by as Maker | undefined, own = maker?.says; if (own && maker!.free < 1) best = undefined
       const was = p.data.$use as Usable | undefined, says = best ? saysOf(best, w) : own; if (best !== was || says !== p.data.$says) { p.data.$use = best; p.data.$says = says; g.emit('usable', p, best ? { entity: best.e, label: says, action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best!, p) : undefined } : own ? { entity: w, label: own, action: 'interact' } : null) }
-      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false; const by = best.o.how !== false && !seated && (p.input.view !== 'first' || WHOLE.has(howOf(best, w))) ? handsOf(w) : undefined
+      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false; const all = WHOLE.has(howOf(best, w)), by = best.o.how !== false && !seated && (p.input.view !== 'first' || all) ? handsOf(w, all) : undefined
       if (best.o.hold && by && !go) tends(p, by, w, best, a)
       if (go && by && (best.o.hold ? by.work?.e === best.e : by.offers(howOf(best, w), best.e, uses(g, w, best)))) { if (best.o.hold) { if (best.o.once) best.done = true; g.sfx?.('use', { at: best.e }); by.work!.over = true; best.o.run(w, best.e); best.e.emit('interact', w) } continue }
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) { const how = seenOf(howOf(best, w)); if (how) (w as any).reach(best.e, how) } best.o.run(w, best.e); best.e.emit('interact', w) }
@@ -526,7 +526,7 @@ function fights(g: Game, e: Character, dt: number) {
   i._own = false
 }
 /** Whoever makes the moves of somebody who has hands: people whose limbs hold on to things. */
-const handsOf = (w: any): Maker | undefined => w instanceof Character && !w.nerves && w.alive && !w.swimming ? w.skills.by : undefined
+const handsOf = (w: any, whole = false): Maker | undefined => w instanceof Character && !(w.nerves && !(whole && w.nerves.human)) && w.alive && !w.swimming ? w.skills.by : undefined
 /** A place where nothing stands: a switch that is painted on a wall, a hole in the floor. Without a height it is as high as a hand. */
 function spotOf(g: Game, p: Place, label: UseOptions['label']): Entity { if (!p || typeof p !== 'object' || !(Array.isArray(p) || 'x' in p || 'pos' in p)) fail('g.use() needs a thing or a place first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … }), or a place on a wall: g.use([4, 1.2, 2], { … })."); const e = new Entity(g, { pos: toVec(p, new Vector3(), (x, z) => g.groundAt(x, z) + 1, 'g.use'), tag: 'spot' }); e.name = typeof label === 'string' ? label : 'a place'; return e }
 /** What one can do with both hands full: and whoever puts or gives something away has it in his hands. */ const EITHER = new Set<How>(['put', 'give', 'talk', 'look', 'sit', 'lie', 'lean', 'kneel'])

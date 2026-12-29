@@ -29,6 +29,10 @@ const FOLLOW = ['belly', 'belly_up', 'stagger', 'knockdown', 'scramble', 'climb_
   // With somebody else (sets/two.ts): what one asks for, and what the two of them do then.
   'high_five', 'handshake', 'hug', 'help_up', 'carry', 'shoulder', 'lead', 'leg_up', 'boost', 'cups', 'hand_up', 'take_hand', 'catch', 'pet', 'pets', 'petted', 'tackle', 'throw', 'fives', 'fived', 'shakes', 'shaken', 'hugs', 'hugged', 'wakes', 'helps_up', 'helped_up', 'hoists', 'borne', 'set_off', 'leads', 'led', 'climbs', 'boosts', 'boosted', 'reaches_down', 'pulls_up', 'pulled_up', 'tackles', 'tackled', 'throws', 'thrown_over', 'hauls', 'hauled',
   'asleep', 'downed', 'comes_to', 'cower', 'dizzy', 'drunk', 'sick', 'ride', 'gets_off', 'fish', 'reels', 'saw', 'dance', 'sing', 'guitar', 'drums', 'cheer', 'clap', 'laugh', 'rage', 'weep', 'tremble', 'bow', 'salute', 'pray'] as const
+/** What he does because somebody asks for it by its name, by code or by what a prompt says; and what follows from that. */
+export const ASKED: ReadonlySet<string> = new Set(FOLLOW.slice(FOLLOW.indexOf('touch')).filter((n) => n !== 'pull' && n !== 'drag' /* crates, which anybody may push about */))
+/** Names of moves that people have recordings of as well: can() answers for those, for what is found there may be played. */
+export const RECORDED: ReadonlySet<string> = new Set(['dash', 'backflip', 'jump', 'glide', 'roll', 'slide', 'crouch', 'climb', 'push', 'wall_run', 'fall', 'swim', 'knockdown', 'hook', 'work', 'talk', 'pull', 'sit', 'lean', 'kneel', 'stand_up', 'chop', 'mine', 'hammer', 'dig', 'plant', 'eat', 'drink', 'wave', 'nod', 'point', 'carry', 'throw', 'ride', 'dance', 'sing', 'guitar', 'drums', 'cheer', 'clap', 'laugh', 'bow', 'salute', 'pray', 'get_up'])
 /** Every move of the plan. */
 export const NAMES: readonly string[] = [...new Set([...Object.values(LAW).flatMap((on) => Object.values(on).flat()), ...FOLLOW])]
 

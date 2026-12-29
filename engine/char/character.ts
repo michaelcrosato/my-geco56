@@ -26,6 +26,7 @@ import type { Gate } from '../physics/gates'
 import { Cues, type Note } from './motion/cue'
 import { renewed, type Look, type Rules } from './motion/halves'
 import { none } from './motion/clips'
+import { RECORDED } from './motion/law'
 import type { V3 } from './motion/move'
 import { chosen, type Habit, type HabitsOptions } from './motion/habits'
 import { careFor, Poser } from './motion/poser'
@@ -198,14 +199,16 @@ export class Character extends Entity {
   private lacks(move: string, how: string): [string, string] {
     const a = this.g.assets, md = a.model(this.modelName), fam = md.meta.rig, moves: Record<string, string> = (fam && (a.manifest[`data:rig/${fam}`] as any)?.moves) || {}, all = Object.keys(moves), have = [...new Set([...all.filter((m) => a.clip(`${fam}/${moves[m]}`)), ...md.clips.map((c) => c.name)])], lib: string[] = (this.g.tool.catalog?.clip ?? []).filter((c: string) => c.startsWith(fam + '/')).map((c: string) => c.slice(fam!.length + 1))
     if (all.includes(move) || lib.includes(move)) return [`${this.label}.${how}: that move is in the library but not in this build, because your code puts its name together while running.`, `Add it to your game: game({ assets: ['${move}'], … }).`]
+    if (how.startsWith('play') && this.can(move)) return [`${this.label}.${how}: that is no recording, but a move that is done.`, `Write ${this.label}.do('${move}'), with whom or what if it needs somebody or something. docs: moves.`]
     const near = closest(move, [...all, ...lib, ...have], 5); return [`${this.label}.${how}: "${this.modelName}" has no such move.`, `${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}It can: ${have.slice(0, 40).join(', ')}.`]
   }
   /** @internal A move by its name shows this recording: says so if there is none, nor anything like it. others: there are more of them, and what this skeleton has never had is not missed. */
   _misses(clip: string, move: string, others: boolean) { if (none(clip, (n) => !!this.clip(n)) && !(others && !this.known(clip))) warn(...this.lacks(clip, `do('${move}')`)) }
   /** Has the library a recording of that name for his skeleton? */
   private known(move: string) { const fam = this.rig.id; return !!(this.g.assets.manifest[`data:rig/${fam}`] as any)?.moves?.[move] || !!this.g.tool.catalog?.clip?.includes(`${fam}/${move}`) }
-  /** Can it do this move? */
-  can(move: string) { return !!this.clip(move) }
+  /** @internal Is there something that play() shows by this name? */ _plays(move: string) { return !!this.clip(move) }
+  /** Has it this move, be it for play() or for do()? Whether it is the moment for it, do() tells. */
+  can(move: string) { return !!this.clip(move) || !RECORDED.has(move) && !!this._rules.knows?.(move) }
   /** Seconds a move takes, and the moment it strikes. */
   timing(move: string) { const c = this.clip(move); return c ? { seconds: c.dur, hit: c.hit ?? c.dur * 0.4 } : { seconds: 0.5, hit: 0.2 } }
   /** Plays a move, once or in a loop: await hero.play('wave'). */

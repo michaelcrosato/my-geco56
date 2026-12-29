@@ -43,6 +43,8 @@ export const on = (host: Knob, palm: Palm, back = false): Grip => ({ host, kind:
 // ---- two of them ----
 /** Whoever has legs and moves by the rules of motion, be it a person, a creature or a model of a game's own. */
 export const bodyOf = (e?: Entity): Body | undefined => ((e as Nimble | undefined)?.skills?.by as { b?: Body } | undefined)?.b
+/** Has he a body that such moves can be seen on? Realistic monsters on four legs, on stilts or with two trunks have none. */
+export const able = (b: Body) => (b.e as { nerves?: { human: boolean } }).nerves?.human !== false
 /** How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, and how high the shoulders of the other one are, in those of his own; how far away, and how much higher he stands, in metres. */
 export interface Mate { h: number; low: number; off: number; up: number }
 export class Pair {

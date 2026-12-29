@@ -156,7 +156,7 @@ export function installStatus(g: Game) {
     ill.set(what, s); own(this); pace(this)
     if (!was) { if (K.fx) s.fx = g.fx?.(K.fx, this, { on: this, scale: Math.max(0.6, ((this as any).height ?? 1.4) / 1.8) }); if (K.start) g.fx?.(K.start, this, { scale: Math.max(0.6, ((this as any).height ?? 1.4) / 1.8) }); if (K.sfx) g.sfx?.(K.sfx, { at: this, volume: 0.6 }); dye(this) }
     // Whatever it was about to do comes to nothing.
-    const x = this as any; if (what === 'sleep') { if (this.brain?.sleep) this.brain.sleep(seconds); else if (x.motion?.name === 'lying' /* in his bed he sleeps where he is */) this.emit('stun', seconds); else if (x.do) void x.do('asleep'); else this.emit('stun', seconds) } else if (held) { if (what === 'stun' && typeof x.stun === 'function') x.stun(seconds); else this.emit('stun', seconds) }
+    const x = this as any; if (what === 'sleep') { if (this.brain?.sleep) this.brain.sleep(seconds); else if (x.motion?.name === 'lying' /* in his bed he sleeps where he is */) this.emit('stun', seconds); else if (x.do && x.can('asleep')) void x.do('asleep'); else this.emit('stun', seconds) } else if (held) { if (what === 'stun' && typeof x.stun === 'function') x.stun(seconds); else this.emit('stun', seconds) }
     // Whoever has a mind of his own runs by that (ai/brain.ts).
     if (what === 'fear' && !this.brain && !playerOf(this)) x.flee?.(s.from ?? this.pos.clone(), { far: 14 })
     this.emit('afflict', { name: what, seconds, from: o.from }); return true
