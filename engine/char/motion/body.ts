@@ -133,6 +133,8 @@ export class Body implements Moving {
   /** The top of his leap is a round one. */ get held() { return this.rising || this.whole }
   /** Out of the wall he kicked off last, out of the one he slid along last, and when that was. */ readonly same = new Vector3(); readonly beside = new Vector3(); besideAt = -9; /** Out of the wall that he has run along on this flight: no wall twice. */ readonly ran = new Vector3()
 
+  /** The corner that he was in last: out of the one wall, out of the other, and where he stood in it. */ readonly nook = { a: new Vector3(), b: new Vector3(), at: new Vector3(Infinity) }
+
   // ---- what he holds on to ----
   /** Out of the wall, where he comes from and where he goes over an edge, the way along a rail or of a dash. */ readonly out = new Vector3(); readonly from = new Vector3(); readonly to = new Vector3(); readonly along = new Vector3()
   /** What it belongs to, and where that was. */ host?: Entity; readonly hostAt = new Vector3(); hostYaw = 0; /** Where he is on it, with hands and feet. */ readonly grasp = new Grasp()
@@ -150,7 +152,7 @@ export class Body implements Moving {
 
   // ---- his feet ----
   /** The speed by which they go, m/s: hurry() in drive.ts. */ quick = 0; /** He has let go of the stick. */ stops = true
-  /** How steep it is where he goes, also on stairs; the length of a tread there, the way he goes, 0 where there are none; and of the flight that he is on the stairs so far, the metres from the first to the last of them, and those since. */ grade = 0; tread = 0; /** How much he limps, 0..1. */ limp = 0; /** Seconds that he has fought for his balance at the edge of a beam. */ wavers = 0; readonly flight = { n: 0, long: 0, since: 9, rise: 0 }
+  /** How steep it is where he goes, also on stairs; the length of a tread there, the way he goes, 0 where there are none; and of the flight that he is on the stairs so far, the metres from the first to the last of them, and those since. */ grade = 0; tread = 0; /** How much he limps, 0..1. */ limp = 0; /** Seconds that he has fought for his balance at the edge of a beam. */ wavers = 0; /** Seconds that something else than the stick has been turning him: a wall, say. */ taken = 0; readonly flight = { n: 0, long: 0, since: 9, rise: 0 }
   /** Goes on them; through two steps: 0 the left foot comes down, .5 the right; and how many have come down. */ going = false; phase = 0; steps = 0; /** Where the last one is. */ readonly print: Print = { foot: 0, x: 0, y: 0, z: 0, yaw: 0 }
 
   // ---- what moves do ----
