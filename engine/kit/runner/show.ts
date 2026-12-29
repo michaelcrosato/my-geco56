@@ -15,7 +15,7 @@ import type { Laid } from './lay'
 import { SHAPES, type Palette, type RunnerShapeName, type Shape } from './models'
 import { Ride } from './rides'
 import type { RunnerGame, RunnerState } from './run'
-import type { GiftSpot, RunnerModel, RunnerThing, Scene, ThingKind } from './stretch'
+import { THINGS, type GiftSpot, type RunnerModel, type RunnerThing, type Scene, type ThingKind } from './stretch'
 import { FarLand, landStrip, roadStrip, waterStrip, type Hole, type Strip } from './strip'
 import type { RunnerThings } from './styles'
 import { BIOMES } from '../../world/biomes'
@@ -44,18 +44,27 @@ export class Show {
     if (land) { const L = biome.ground.layers; this.strips.push(landStrip(g, run.way, { a: L.a, b: L.b, cliff: L.cliff, path: L.path }, { ...lay, half, seed, tints: biome.ground.tints, bands: biome.ground.bands, cliff: biome.ground.cliff })); const material = this.strips[this.strips.length - 1].o.material, H = HILLS[biome.horizon]; this.far = new FarLand(run.way, material, { half, seed, high: H[0], steps: H[1], down: run.way.o.down, round: run.way.o.round, sea: run.way.o.round ? { color: '#3fb8b0', deep: '#0e5a78' } : undefined }, g); this.root.add(this.far.mesh); if (this.far.sea) this.root.add(this.far.sea) }
     if (style.water) this.strips.push(waterStrip(g, run.way, half, biome.tone ?? { color: '#6fae9a', deep: '#153f45' })); if (run.o.ride) for (const w of run.all) this.rides.push(new Ride(g, run, w, run.o.ride, this.pal))
     for (const s of this.strips) this.root.add(s.root); this.beside = new Beside(g, run.way, style, { half, seed, lay, pal: this.pal, corners: fine, holes: this.holes, walls: this.walls }); this.coins = new Coins(g, this, run.o.options.coins)
-    for (const l of run.laid.splice(0)) this.adds(l); this.builds(true); this.beside.all(Math.min(run.layer.ready, FAR)); if (run.o.long) this.mark('finish', run.o.long); if (g.surfaceAt === undefined || style.surface) g.surfaceAt = () => style.surface ?? 'stone'
+    for (const l of run.laid.splice(0)) this.adds(l); this.works(1e9); this.foresees(); this.builds(true); this.beside.all(Math.min(run.layer.ready, FAR)); if (run.o.long) this.mark('finish', run.o.long); if (g.surfaceAt === undefined || style.surface) g.surfaceAt = () => style.surface ?? 'stone'
   }
 
+  /** Draws while the scene is built what the kit itself will lay on the way again and again, so that nobody waits for it later. */
+  private foresees() {
+    const { run, models, g } = this, { m, free } = run.ground, L = m.lanes; for (const k of run.ground.gifts) if (k in GIFTS && !models.has(`gift/${k}`)) { const q = g.model(GIFTS[k], { seed: 1 }); models.set(`gift/${k}`, q); q.copy() }
+    if (!run.o.phrases || free || m.rows) return; for (const kind of ['low', 'high', 'wall'] as const) { const list = [run.o.style.things?.[kind] ?? []].flat(), T = THINGS[kind]; for (const name of new Set(list)) if (typeof name === 'string' && name in SHAPES) for (let n = 1; n <= Math.min(3, L); n++) for (const v of [0, 1]) {
+      const w = Math.round((n * m.wide - 0.14) * 2) / 2, h = Math.round(T.h * 10) / 10, l = Math.max(0.3, Math.round(T.long * 10) / 10), y = kind === 'high' ? Math.round(Math.max(m.low * 1.3, Math.min(1.12, m.tall * 0.63)) * 10) / 10 : 0, key = `${name}/${w}/${h}/${l}/${y}/${v}`; if (!models.has(key)) { const q = g.model((k) => SHAPES[name as RunnerShapeName](k, { w, h, l, y, n, pal: this.pal, rng: k.rng }), { seed: v + 1 }); models.set(key, q); q.copy() }
+    } }
+  }
   // ---- what lies ahead ----
   /** One more stretch of way is known. */
   adds(l: Laid) {
-    for (const t of l.piece.things) { if (t.kind === 'gap') this.gap(t); else this.puts(t) }
+    for (const t of l.piece.things) { if (t.kind === 'gap') { this.holes.push({ s0: t.s, s1: t.s + t.long }); this.jobs.push(() => this.gap(t)) } else this.jobs.push(() => { if (!t.hit) this.puts(t) }) }
     for (const t of l.piece.things) if (t.kind === 'side') this.walls.push({ s0: t.s, s1: t.s + t.long, d: t.side }); while (this.walls.length && this.walls[0].s1 < this.front - 60) this.walls.shift()
-    this.coins.add(l.coins); for (const x of l.piece.gifts) this.gift(x); for (const x of l.piece.scenes) this.scene(x)
+    this.coins.add(l.coins); for (const x of l.piece.gifts) this.jobs.push(() => this.gift(x)); for (const x of l.piece.scenes) this.scene(x)
   }
+  /** What is to be set down yet: it is far ahead, so there is time. A few with each picture, and of those that have to be drawn first only one. */ private readonly jobs: (() => void)[] = []; private drawn = 0
+  private works(most: number) { this.drawn = 0; for (let i = 0; i < most && this.jobs.length && this.drawn < (most > 9 ? 1e9 : 1); i++) this.jobs.shift()!() }
   private gap(t: RunnerThing) {
-    this.holes.push({ s0: t.s, s1: t.s + t.long }); const { g } = this, { m, free } = this.run.ground, { style } = this.run.o
+    const { g } = this, { m, free } = this.run.ground, { style } = this.run.o
     if (style.beside === 'street') { const l = Math.max(2, Math.round(t.long)), w = this.half * 2 + 7.2, slot = this.place(`pit/${l}`, (q) => pit(q, w, l, this.pal), t.s, 0, 0, 1, 1, t.long / l); this.scenes.push({ s: t.s + t.long, drop: () => g.batches.remove(slot) }) }
     // Where some lanes go on, planks lie over the gap.
     if (free || !t.lanes.length) return; let from = -1; for (let i = 0; i <= m.lanes; i++) { const there = i < m.lanes && !t.lanes.includes(i); if (there && from < 0) from = i; if (!there && from >= 0) { const w = (i - from) * m.wide - 0.1, x = ((from + i - 1) / 2 - (m.lanes - 1) / 2) * m.wide, l = Math.round(t.long + 1.2), stone = style.beside === 'ruins'; const slot = this.place(`bridge/${w.toFixed(1)}/${l}`, (q) => bridge(q, w, l, this.pal, stone), t.s - 0.6, x, 0, 1, 1, (t.long + 1.2) / l); this.scenes.push({ s: t.s + t.long, drop: () => g.batches.remove(slot) }); from = -1 } }
@@ -69,7 +78,7 @@ export class Show {
     }
     if (typeof all === 'string' && all in SHAPES) {
       // Drawn anew for each width and length there is, in steps; the rest is a little stretching.
-      const w = t.wide > 6.5 ? Math.round(t.wide) : Math.round(t.wide * 2) / 2, l = t.long > 2 ? Math.max(2, Math.round(t.long / 2) * 2) : Math.max(0.3, Math.round(t.long * 10) / 10), h = Math.round(t.h * 10) / 10, y = t.kind === 'high' || t.y > 0.3 && run.o.wings ? Math.round(t.y * 10) / 10 : 0, v = Math.floor(t.dice * 997) % 3, shape: Shape = SHAPES[all as RunnerShapeName], n = Math.max(1, t.lanes.length)
+      const w = t.wide > 6.5 ? Math.round(t.wide) : Math.round(t.wide * 2) / 2, l = t.long > 7 ? Math.round(t.long / 4) * 4 : t.long > 2 ? Math.max(2, Math.round(t.long / 2) * 2) : Math.max(0.3, Math.round(t.long * 10) / 10), h = Math.round(t.h * 10) / 10, y = t.kind === 'high' || t.y > 0.3 && run.o.wings ? Math.round(t.y * 10) / 10 : 0, v = t.long > 7 ? 0 : Math.floor(t.dice * 997) % 2, shape: Shape = SHAPES[all as RunnerShapeName], n = Math.max(1, t.lanes.length)
       const right = t.kind === 'side' && t.side > 0; x.sx = t.kind === 'side' ? 1 : t.wide / w; x.sy = h && t.h ? t.h / h : 1; x.sz = t.long / l; if (y) x.sy = 1; x.round = ROUND.has(all); x.slot = this.place(`${all}/${w}/${h}/${l}/${y}/${v}${right ? '/right' : ''}`, (m) => { const o = { w, h, l, y, n, pal: this.pal, rng: m.rng }; if (right) m.group(() => shape(m, o)).scale(-1, 1, 1) /* it is drawn for the left side, looking at the way */; else shape(m, o) }, t.s, t.x, 0, x.sx, x.sy, x.sz, v + 1)
     } else this.fits(x, all)
     this.shown.set(t, x); if (t.kind === 'comes' || t.kind === 'rolls') this.live.push(x)
@@ -94,7 +103,7 @@ export class Show {
   }
   private readonly boxes = new Map<string, { w: number; h: number; d: number }>()
   /** Puts one of our own drawings somewhere. */
-  private place(key: string, make: (m: Maker) => void, s: number, x: number, y: number, sx = 1, sy = 1, sz = 1, seed = 1, far = 240): Slot { let q = this.models.get(key); if (!q) this.models.set(key, q = this.g.model(make, { seed })); return this.g.batches.add(`run:${key}`, () => partsOf(q!.copy()), this.where(s, x, y, sx, sy, sz), far) }
+  private place(key: string, make: (m: Maker) => void, s: number, x: number, y: number, sx = 1, sy = 1, sz = 1, seed = 1, far = 240): Slot { let q = this.models.get(key); if (!q) { this.models.set(key, q = this.g.model(make, { seed })); this.drawn++ } return this.g.batches.add(`run:${key}`, () => partsOf(q!.copy()), this.where(s, x, y, sx, sy, sz), far) }
   private where(s: number, x: number, y: number, sx: number, sy: number, sz: number) { along(this.run.way, s, x, y, 0, 1, _m); return _m.scale(_s.set(sx, sy, sz)) }
   private at(s: number, x: number, y: number, k: Shown) { along(this.run.way, s, x, y, Math.PI, 1, _m); return _m.scale(_s.set(k.sx, k.sy, k.sz)) }
   private gift(x: GiftSpot) { const c = GIFTS[x.kind] ?? GIFTS.box, own = this.run.o.options.gifts, o = own && !Array.isArray(own) && typeof own === 'object' ? (own as Record<string, { model?: RunnerModel }>)[x.kind] : undefined; if (typeof o === 'object' && o.model) { const e = figure(this.g, o.model, `g.runner gifts.${x.kind}`, { tall: 0.8 }); this.run.way.place(x.s, x.x, x.y - 0.4, e.pos); e._snap(); this.scenes.push({ s: x.s, drop: () => e.remove() }); this.given.set(x, () => e.remove()); return } const slot = this.place(`gift/${x.kind in GIFTS ? x.kind : 'box'}`, c, x.s, x.x, x.y, 1, 1, 1, 1, 200); this.gifts.push({ spot: x, slot, s: x.s }) }
@@ -120,7 +129,7 @@ export class Show {
   /** The last of those who still run. */ private back() { let s = Infinity; for (const w of this.run.all) if (w.alive || this.run.over) s = Math.min(s, w.s); return s === Infinity ? this.run.metres : s }
   private drop(x: Shown) { const { batches } = this.g; if (x.slot) batches.remove(x.slot); for (const s of x.more ?? []) batches.remove(s); x.e?.remove() }
   frame(dt: number) {
-    const { run, g } = this, w = run.all.find((x) => x.player?.local && x.alive) ?? run.all[0], s = w.was + (w.s - w.was) * g.alpha; this.builds(); this.beside.frame(Math.min(run.layer.ready, this.front + FAR + 60), this.front - 40, dt); GLOBALS.gFog.value.z = run.way.level(s) - 6; this.far?.frame(s, run.way.level(0) - 1.5)
+    const { run, g } = this, w = run.all.find((x) => x.player?.local && x.alive) ?? run.all[0], s = w.was + (w.s - w.was) * g.alpha; this.works(4); this.builds(); this.beside.frame(Math.min(run.layer.ready, this.front + FAR + 60), this.front - 40, dt); GLOBALS.gFog.value.z = run.way.level(s) - 6; this.far?.frame(s, run.way.level(0) - 1.5)
     for (const x of this.live) this.moves(x, s, w); this.coins.frame(dt); for (const r of this.rides) r.frame(dt); const t = g.time + g.alpha / 60; for (const q of this.gifts) { if (q.s > s + 110) break; along(run.way, q.s, q.spot.x, q.spot.y + Math.sin(t * 2.6 + q.s) * 0.12, t * 1.9, 1, _m); g.batches.move(q.slot, _m) }
     for (let i = this.falls.length - 1; i >= 0; i--) if (this.falling(this.falls[i], dt)) this.falls.splice(i, 1)
   }

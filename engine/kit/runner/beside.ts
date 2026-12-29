@@ -52,7 +52,8 @@ export class Beside {
     if (!this.jobs.length && (this.next + 1) * CHUNK < ready - (this.o.corners ? 40 : 0)) this.plan(this.next++)
     for (let i = 0; i < most && this.jobs.length; i++) { const d = this.jobs.shift()!(); if (d) this.made[this.made.length - 1].drops.push(d) } this.plants?.crowd.frame(this.g.render.rigs.map((r) => r.three))
   }
-  /** Everything there is to do for the first picture. */ all(ready: number) { while ((this.next + 1) * CHUNK < ready - (this.o.corners ? 40 : 0) || this.jobs.length) this.frame(ready, -100, 0, 500) }
+  /** Everything there is to do for the first picture, and the shapes of all that will grow here. */ all(ready: number) {
+    if (this.plants) for (const name of new Set(this.style.beside === 'street' ? TREES : this.style.beside === 'ruins' ? ['jungle_tree', 'palm', 'banana'] : BIOMES[this.style.land ?? 'meadow'].plants.flatMap((r) => r.float ? [] : r.what))) { const sp = SPECIES[name]; if (sp) for (let v = 0; v < (this.g.render.quality.name === 'low' ? 1 : sp.variants ?? 1); v++) for (const l of [0, 1, 2]) this.plants.shape(sp, v, l) } while ((this.next + 1) * CHUNK < ready - (this.o.corners ? 40 : 0) || this.jobs.length) this.frame(ready, -100, 0, 500) }
   private plan(n: number) { this.made.push({ n, drops: [] }); const s = n * CHUNK; switch (this.style.beside) { case 'street': this.street(s); break; case 'roofs': this.roofs(s); break; case 'ruins': this.ruins(s); break; case 'stars': this.stars(s); break; default: this.land(s) } }
   /** Is a place far enough from every other stretch of the way? Where it turns corners it comes near itself. */
   private clear(s: number, x: number, r: number) { if (!this.o.corners) return true; const p = this.way.place(s, x, 0, _a); for (let q = s - 48; q <= s + 60; q += 1.5) { this.way.place(q, 0, 0, _b); if ((_b.x - p.x) ** 2 + (_b.z - p.z) ** 2 < (r + this.o.half + 1) ** 2) return false } return true }
@@ -87,7 +88,7 @@ export class Beside {
         this.jobs.push(() => { const p = this.way.place(at, d * (front + depth / 2), 0, _a); return H.put(p.x, p.y - 1.2, p.z, this.way.yaw(at) + d * Math.PI / 2, w + 0.05, h + 1.2, depth, c) })
         if (w > 6) this.jobs.push(() => this.model(`front${kind}`, (m) => shopfront(m, kind, o.pal), at, d * (front - 0.02), PAVED, d * Math.PI / 2, 1, 130)) }
       for (let i = 0; i < 2; i++) { const at = s0 + rng.range(0, CHUNK), x = d * (front + rng.range(22, 60)), w = rng.range(13, 22); if (this.clear(at, x, w * 0.7)) { const h = rng.range(24, 62), c = rng.pick(WALLS); this.jobs.push(() => { const p = this.way.place(at, x, 0, _a); return H.put(p.x, p.y - 2, p.z, this.way.yaw(at), w, h, w, c) }) } }
-      const kerb = o.half + 0.75; for (let q = s0 + (d > 0 ? 3 : 11); q < s0 + CHUNK; q += 16) { const free = (at: number) => !this.walled(at, d) && !this.gapes(at, 0.4); if (free(q)) this.jobs.push(() => this.model('lamp', lamp, q, d * kerb, PAVED, d * Math.PI / 2, 1, 200)); const at = q + 8; if (free(at) && this.clear(at, d * (kerb + 0.5), 0.5)) this.jobs.push(() => this.grow(['birch', 'cherry_tree', 'birch', 'maple'][n4++ % 4], at, d * (kerb + 1.5), PAVED, 0.52)); for (const k of [3, 5.4, 11.2]) if (rng.chance(0.55)) { const w = rng.int(0, 4), x = d * (kerb + rng.range(0.1, 0.9)); if (free(q + k)) this.jobs.push(() => this.model(`piece${w}`, (m) => pavement(m, w, o.pal), q + k, x, PAVED, d * Math.PI / 2, 1, 80)) } }
+      const kerb = o.half + 0.75; for (let q = s0 + (d > 0 ? 3 : 11); q < s0 + CHUNK; q += 16) { const free = (at: number) => !this.walled(at, d) && !this.gapes(at, 0.4); if (free(q)) this.jobs.push(() => this.model('lamp', lamp, q, d * kerb, PAVED, d * Math.PI / 2, 1, 200)); const at = q + 8; if (free(at) && this.clear(at, d * (kerb + 0.5), 0.5)) this.jobs.push(() => this.grow(TREES[n4++ % 4], at, d * (kerb + 1.5), PAVED, 0.52)); for (const k of [3, 5.4, 11.2]) if (rng.chance(0.55)) { const w = rng.int(0, 4), x = d * (kerb + rng.range(0.1, 0.9)); if (free(q + k)) this.jobs.push(() => this.model(`piece${w}`, (m) => pavement(m, w, o.pal), q + k, x, PAVED, d * Math.PI / 2, 1, 80)) } }
     }
     if (rng.chance(0.5)) { const at = s0 + rng.range(4, 28); this.jobs.push(() => this.model('garland', garland(front, o.pal), at, 0, 7.2, 0, 1, 170)) }
   }
@@ -119,6 +120,7 @@ export class Beside {
   dispose() { for (const c of this.made) for (const f of c.drops) f(); this.houses?.dispose(); if (this.plants) { this.plants.crowd.root.removeFromParent(); this.plants.dispose?.() } }
 }
 const _a = new Vector3(), _b = new Vector3(), { PI } = Math; let n4 = 0
+/** Along a street. */ const TREES = ['birch', 'cherry_tree', 'birch', 'maple']
 
 // ---- small models: x is to the left and right of whoever looks at them, z towards him ----
 const lamp = (m: Maker) => { m.paint('#39424d', 'metal'); m.cylinder(0.13, 0.5, { sides: 10 }).at(0, 0.25, 0); m.cylinder(0.055, 5.2, { sides: 8 }).at(0, 2.8, 0); m.pipe([[0, 5.3, 0], [0, 5.75, 0], [0, 5.75, 1.5]], 0.045, 0.4); m.box(0.24, 0.1, 0.62, 0.04).at(0, 5.72, 1.6); m.paint('#ffe9b8', 'lamp'); m.box(0.18, 0.04, 0.5, 0.01).at(0, 5.66, 1.6) }
