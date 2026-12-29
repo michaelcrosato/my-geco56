@@ -3907,7 +3907,7 @@
     {
      "name": "center",
      "sig": "center: Vector3",
-     "doc": "Middle of the body, for aiming and effects."
+     "doc": "Middle of the body."
     },
     {
      "name": "cling",
@@ -3982,12 +3982,12 @@
     {
      "name": "hold",
      "sig": "hold(slot: HoldPlace, what?: Held | Entity | null, o?: HeldOptions): Object3D",
-     "doc": "Puts something in a hand, on the back, the head or elsewhere on the body, where it follows every move: hero.hold('right', 'sword_long'), hero.hold('shoulderL', parrot). What is worn stands upright, x to his left and z ahead. Nothing empties it."
+     "doc": "Puts something in a hand or on the body: hero.hold('right', sword), hero.hold('shoulderL', parrot). Nothing empties it."
     },
     {
      "name": "holding",
-     "sig": "holding(slot: HoldPlace): Object3D<Object3DEventMap>",
-     "doc": "What it holds in a place, as a three.js object."
+     "sig": "holding(slot: HoldPlace): Object3D",
+     "doc": "What it holds there."
     },
     {
      "name": "inspect",
@@ -4162,7 +4162,7 @@
     {
      "name": "strike",
      "sig": "strike(o?: StrikeOptions): boolean",
-     "doc": "Swings a weapon or a fist. Returns false if it is not ready."
+     "doc": "Swings a weapon or a fist. False: it is not ready."
     },
     {
      "name": "stun",
@@ -4172,7 +4172,7 @@
     {
      "name": "swimming",
      "sig": "swimming: boolean",
-     "doc": "Does deep water carry it? Jump leaps out of it."
+     "doc": "Does deep water carry it?"
     },
     {
      "name": "talk",
@@ -4212,7 +4212,7 @@
     {
      "name": "watching",
      "sig": "watching: Place",
-     "doc": "Entity or place its head turns to."
+     "doc": "What its head turns to."
     },
     {
      "name": "wear",
@@ -43611,7 +43611,7 @@
    "doc": ""
   },
   "FleshPlace": {
-   "is": "'back' | 'top' | 'face' | 'foot' | 'head' | 'shoulder' | 'chest' | 'arm' | 'neck' | 'hand' | 'hips' | 'shoulderL' | 'shoulderR' | 'handL' | 'handR' | 'footL' | 'footR' | 'seat' | 'belly' | 'forearm' | 'thigh' | 'shin' | 'armL' | 'armR' | 'forearmL' | 'forearmR' | 'thighL' | 'thighR' | 'shinL' | 'shinR'",
+   "is": "'back' | 'top' | 'face' | 'foot' | 'head' | 'shoulder' | 'chest' | 'arm' | 'neck' | 'hand' | 'hips' | 'belly' | 'seat' | 'forearm' | 'thigh' | 'shin' | 'footL' | 'footR' | 'shoulderL' | 'shoulderR' | 'armL' | 'armR' | 'handL' | 'handR' | 'forearmL' | 'forearmR' | 'thighL' | 'thighR' | 'shinL' | 'shinR'",
    "doc": "Places on a body. Without L or R: both sides, the right one mirrored."
   },
   "FleshStuff": {
@@ -43703,8 +43703,8 @@
    "doc": ""
   },
   "HoldPlace": {
-   "is": "'back' | 'left' | 'right' | 'face' | 'head' | 'chest' | 'hips' | 'shoulderL' | 'shoulderR' | 'handL' | 'handR' | 'footL' | 'footR'",
-   "doc": "Places on a body: the hands, also by the names 'handR' and 'handL', and where something is worn."
+   "is": "'back' | 'left' | 'right' | 'face' | 'head' | 'chest' | 'hips' | 'footL' | 'footR' | 'shoulderL' | 'shoulderR' | 'handL' | 'handR'",
+   "doc": ""
   },
   "HoleTop": {
    "is": "'cut' | 'flat' | 'arch' | 'point'",
@@ -43763,7 +43763,7 @@
    "doc": ""
   },
   "LimbName": {
-   "is": "'handL' | 'handR' | 'footL' | 'footR'",
+   "is": "'footL' | 'footR' | 'handL' | 'handR'",
    "doc": ""
   },
   "Local": {
@@ -44107,7 +44107,7 @@
    "doc": "Which way a thing is drawn. skin: only its depth, once more after all that is late: see Pipeline.render()."
   },
   "WearKind": {
-   "is": "'top' | 'santa' | 'patch' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'chef' | 'helmet' | 'hood' | 'heavy' | 'armour' | 'pointed' | 'shirt' | 'tshirt' | 'blouse' | 'jumper' | 'hoodie' | 'tunic' | 'dress' | 'gown' | 'robe' | 'skirt' | 'trousers' | 'shorts' | 'breeches' | 'leggings' | 'dungarees' | 'waistcoat' | 'jacket' | 'tailcoat' | 'coat' | 'raincoat' | 'cape' | 'apron' | 'scarf' | 'shawl' | 'ruff' | 'tie' | 'bowtie' | 'belt' | 'sash' | 'gloves' | 'shoes' | 'boots' | 'wellies' | 'trainers' | 'clogs' | 'slippers' | 'glasses' | 'monocle' | 'bag' | 'satchel' | 'flatcap' | 'straw' | 'bowler' | 'tricorne' | 'captain' | 'rainhat' | 'headscarf' | 'beret'",
+   "is": "'top' | 'santa' | 'patch' | 'cap' | 'crown' | 'party' | 'wizard' | 'beanie' | 'cowboy' | 'viking' | 'chef' | 'helmet' | 'hood' | 'shirt' | 'tshirt' | 'blouse' | 'jumper' | 'hoodie' | 'tunic' | 'dress' | 'gown' | 'robe' | 'skirt' | 'trousers' | 'shorts' | 'breeches' | 'leggings' | 'dungarees' | 'waistcoat' | 'jacket' | 'tailcoat' | 'coat' | 'raincoat' | 'cape' | 'apron' | 'scarf' | 'shawl' | 'ruff' | 'tie' | 'bowtie' | 'belt' | 'sash' | 'armour' | 'gloves' | 'shoes' | 'boots' | 'wellies' | 'trainers' | 'clogs' | 'slippers' | 'pointed' | 'heavy' | 'glasses' | 'monocle' | 'bag' | 'satchel' | 'flatcap' | 'straw' | 'bowler' | 'tricorne' | 'captain' | 'rainhat' | 'headscarf' | 'beret'",
    "doc": "Clothes, hats and what else somebody wears."
   },
   "WeatherName": {

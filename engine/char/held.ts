@@ -5,7 +5,6 @@ import { Sculpture } from '../render/sculpt'
 
 /** A library model by its name, one of g.model, or a three.js object: its origin is the grip, a blade points up. */
 export type Held = string | Sculpture | Object3D
-/** Places on a body: the hands, also by the names 'handR' and 'handL', and where something is worn. */
 export type HoldPlace = 'right' | 'left' | 'back' | 'head' | 'face' | 'chest' | 'shoulderL' | 'shoulderR' | 'hips' | 'handL' | 'handR' | 'footL' | 'footR'
 /** @internal What each of them is called inside. */
 export const HOLDS: Record<HoldPlace, HoldPlace> = { right: 'right', left: 'left', back: 'back', head: 'head', face: 'face', chest: 'chest', shoulderL: 'shoulderL', shoulderR: 'shoulderR', hips: 'hips', handL: 'left', handR: 'right', footL: 'footL', footR: 'footR' }

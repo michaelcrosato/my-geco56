@@ -30,7 +30,7 @@ test('the samples fit the engine', () => {
   assert.deepEqual(bad, [], bad.join('\n'))
 })
 test('the library names in the samples exist', () => {
-  const cat = loadCatalog(), bad = [], look = (s, re, ...kinds) => { for (const m of s.code.matchAll(re)) if (!kinds.some((k) => cat.has(k, m[1]))) bad.push(`${s.page}:${s.line}  no ${kinds.join(' or ')} "${m[1]}"`) }
+  const cat = loadCatalog(), bad = [], look = (s, re, ...kinds) => { const own = new Set([...s.code.matchAll(/\bg\.body\('(\w+)'/g)].map((m) => m[1])) /* the sample has made it */; for (const m of s.code.matchAll(re)) if (!own.has(m[1]) && !kinds.some((k) => cat.has(k, m[1]))) bad.push(`${s.page}:${s.line}  no ${kinds.join(' or ')} "${m[1]}"`) }
   for (const s of samples) { look(s, /g\.(?:prop|character)\('([\w]+)'/g, 'model'); look(s, /\b(?:hold|model): '([\w]+)'/g, 'model'); look(s, /\b(?:right|left): '(\w+)' ?[,}]/g, 'model'); look(s, /hold\('\w+', '(\w+)'/g, 'model') }
   assert.deepEqual(bad, [], bad.join('\n'))
 })

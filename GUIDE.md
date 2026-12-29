@@ -88,24 +88,24 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | farm, life, story | world houses characters story |
 | your own rules | actors engine controls |
 
-More pages: **`finish`** all that goes round a game, instead of `challenges` `attract` `dev` `page` `words` `52in1` · `abilities` cooldowns · `rest` fires, shells, hooks · `missions` jobs · `menus` settings, screens · `html` title, menus, input · `heroes` own model · `looks` style, fog · `sky` · `water` `wakes` · `shapes` lamps, mirrors · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins.
+More pages: **`finish`** all that goes round a game, instead of `challenges` `attract` `dev` `page` `words` `52in1` · `abilities` cooldowns · `rest` fires, shells, hooks · `missions` jobs · `menus` settings, screens · `html` title, menus, input · `bodies` people of your own · `heroes` own model · `looks` style, fog · `sky` · `water` `wakes` · `shapes` lamps, mirrors · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
 - **Everything is an entity**: `pos` (write to it to move it), `yaw`, `vel`, `hp`, `team`, `data`, `on(event)`, `hurt`, `dist`, `dirTo`, `remove`. Give it a `tag` and find it: `g.all('enemy')`, `g.near(hero, 8, 'enemy')`, `g.on('death', 'enemy', fn)`.
 - **Places**: `[x, z]` rests on the ground, `[x, y, z]` is exact; an entity or vector works too. Metres, seconds, radians. `yaw` 0 looks along +Z, the camera's usual direction; then **+X is on the LEFT** of the picture, and yaw grows to the left.
 - **Time**: `g.update(dt)` for rules (always 60 a second), `g.frame` for looks. `g.after(2, fn)`, `g.every(1, fn)`, `await g.wait(1)`, `g.tween(door.pos, { y: 3 }, 0.6)`. Never `setTimeout` or `Date.now`.
-- **State**: `g.state` this round, `g.session` this visit, `g.save` for good. Not in variables outside `play`: they survive a restart.
+- **State**: `g.state` this round, `g.session` this visit, `g.save` for good. Variables outside `play` survive a restart.
 - **Real voices**: `voice: 'nova'` on a character, or `cast: { Mira: 'nova', Radio: { voice: 'fenrir', as: 'radio' } }` in `game()`, and the build records every line they say in `g.say` (box) and `g.speak` (only heard). Twenty voices: **story**.
 - **On the screen**: teach with `g.hud.hint('[jump] twice to glide')`, say where to go with `g.hud.goal('Find Mira', { at: mira })`, end a day or a wave with `g.report`, keep records with `g.win({ best: { Time: g.time } })`. `theme: { accent, paper }` recolours all of it. From above, `controls: { tapToWalk: true }` adds walking by tap.
 - **The library**: `g.prop('barrel', { pos: [2, 4] })`. Names in quotes pack themselves, names put together while running go into `assets: ['tree_*']`.
-- **More files**: `import { THREE, vec, type Game } from 'geco'` and `export function town(g: Game) { … }`. Never write `as any`, not for tables of levels either: then one check names every wrong option, with the right one. So do not look option lists up in advance; guess.
-- What your own code moves: `g.actor`. Any part can be bypassed: `g.scene`, `THREE` (page `engine`).
+- **More files**: `import { THREE, vec, type Game } from 'geco'` and `export function town(g: Game) { … }`. Never write `as any`, not for tables of levels either: then one check names every wrong option, with the right one. So guess, and look no lists up.
+- What your own code moves: `g.actor`. Any part can be bypassed: `g.scene`, `THREE` (`engine`).
 
 ## What makes it good
 Any game looks decent here; a player must want to tell a friend about it.
 1. **Its own idea.** One rule nobody expects, with consequences. Two or three systems that act on each other beat ten that do not.
-2. **Its own face.** Pick a `look`, three colours and an accent for what matters. Build the ten things players look at most with `g.model` and `g.creature` in one style; use the library for the rest. Name places and people.
+2. **Its own face.** Pick a `look`, three colours and an accent for what matters. Build the ten things players look at most with `g.model`, `g.body` and `g.creature` in one style; use the library for the rest. Name places and people.
 3. **Every action answers**: a move, an effect, a sound, a bit of camera. Hits stop time for a moment, pickups fly to you, doors creak.
 4. **It grows.** Something new every minute or level: an enemy, a tool, a place, a twist. It teaches by playing, warns before it hurts, gets harder, and ends in a finale.
 5. **It breathes.** Things move everywhere: wind, birds, smoke, people at work, weather that turns, music that follows the danger (`g.music.mood`).
