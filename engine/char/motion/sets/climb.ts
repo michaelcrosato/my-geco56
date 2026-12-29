@@ -7,7 +7,7 @@ import type { RecipeOptions } from '../../../audio/dsp'
 import { GLIDES, HANGS } from '../../gear'
 import { gearOf, type Bar, type Climbable, type Track } from '../../skills'
 import { t as text } from '../../../ui/lines'
-import { rings, strains } from '../airs'
+import { chimes, strains } from '../airs'
 import type { Body } from '../body'
 import { asideOf, follows, goAlong, keeps, meant, means, rideOn, rides, STAYS, takes, TURNS, wallAt, type Holds } from '../holding'
 import type { Grip, HeroMove, MoveSet, Palm, Rungs, V3 } from '../move'
@@ -109,7 +109,7 @@ function ripens(b: Body, [from, to]: readonly number[], a: number, v: number) {
   const { g } = b.e, now = g.clock.tick; if (a < from || a > to || v < FAST) return; if (b.steered && now - b.ripe > 2) { const p = b.pos; g.fx?.('pickup', [p.x, p.y + 1.05 * b.h, p.z], { scale: 0.3 * b.h / 1.78, sfx: false }); g.sfx?.(CREAK, { at: b.e, volume: 0.4 }) } b.ripe = now
 }
 /** He has let go in that moment, or a step or two after it: on he goes, with a note, and on('perfect') hears of it. */
-function perfect(b: Body): boolean { if (!b.steered || b.e.g.clock.tick - b.ripe > 4) return false; b.ripe = -1e9; rings(b, 0.6); return true }
+function perfect(b: Body): boolean { if (!b.steered || b.e.g.clock.tick - b.ripe > 4) return false; b.ripe = -1e9; chimes(b, b.prompt = Math.max(b.prompt, b.links) + 1); return true }
 
 // ---- poles and bars ----
 /** One that he may take hold of now. Of that which he has let go of he does so again only after something else, or from the ground. */

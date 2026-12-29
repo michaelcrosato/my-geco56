@@ -149,7 +149,7 @@ export class Springs {
     // A floor that starts or stops under him takes the feet first.
     const jx = f.x - this.floor.x, jz = f.z - this.floor.z, jerk = flat(jx, jz); if (jerk > 3) this.push('brace', Math.min(0.3, 0.015 * jerk), _v.set(jx, 0, jz)); if (Math.abs(f.y - this.floor.y) > 2) this.push('rise', clamp(0.05 * (f.y - this.floor.y), -0.3, 0.9), _v.set(0, 0, 0)); this.floor.copy(f as Vector3)
     // His feet stop, his chest goes on: from the last two fifths of the braking, so that it is furthest when he stands.
-    if (!stands || now.asked > pace - 0.3 && pace > 0.3 || pace > this.top) this.top = pace; else if (this.top > 2) { const lost = Math.min(this.paced, 0.4 * this.top) - pace; if (lost > 0) { this.v[BEND] += 0.18 * own * (1 - 0.75 * this.caught) * lost / PEAK; this.v[DOWN] += 0.018 * own * lost / PEAK } } this.paced = pace
+    if (!stands || now.asked > pace - 0.3 && pace > 0.3 || pace > this.top) this.top = pace; else if (this.top > 2) { const lost = Math.min(this.paced, 0.4 * this.top) - pace; if (lost > 0) { this.v[BEND] += 0.18 * own * (1 - 0.75 * this.caught) * lost / PEAK; this.v[DOWN] += 0.008 * own * lost / PEAK } } this.paced = pace
   }
   /** Hands that take hold stop him and the rest swings on. Pressing up on
    * a ledge already carries the body over the lip in the pose itself. */

@@ -26,13 +26,14 @@ The same for characters, creatures and own models. Always there: a jump pressed 
 | `climb` | up poles, and what has `climb: true` (ivy, rock) or names its knobs: `climb: { holds: [[x, y, z]] }` |
 | `swing` | hand over hand under bars, round a high bar; let go as it glints and fly further |
 
+At a sprint one thing leads to another: a slide just as a dash ends, a leap out of the slide, a roll as he lands. In time and never the same twice it keeps his speed.
 People (`g.character`) in third person do more: round corners, backwards over the edge with crouch, sliding off a ladder; hands and feet hold on to what moves.
 
 `skills: true` is all. Learn one later: `hero.skills.glide = true`; numbers limit or arm it: `glide: 1.4` seconds, `pound: 30` damage. `dashes: 2` in the air. Events carry the names: `on('wall')`, `on('glide')`, `on('dash')`, `on('stomp', (foe) => …)`, `on('jump', (how) => …)` with ground air wall ladder rope rail slide stomp hook.
 **Side-scrollers**: `camera: 'side'` keeps the hero on a line along x (`plane: false` gives depth). `camera: { mode: 'side', tall: 9 }` shows 9 m from top to bottom; phones get closer by themselves. Dashes go eight ways, down and jump drops through thin platforms.
 **Jumps reach**: with `speed` 7, `jump` 2.2 a gap of 5 m, a ledge 3.2 m up with `ledge`; two walls 3 m apart can be climbed for ever.
 
-**Whoever is played in third person is heard**: sounds of effort that climb with a chain, wind in deep falls and under the cloth; a ring shows where a long flight ends. A man's or a woman's voice comes with the model, deeper for giants; `voice: 'woman'`, `voice: { pitch: 1.2 }` change it, `voice: { efforts: false }` leaves only his speech, `voice: false` nothing. A leap just as he lands, or off a swing as it glints, sparks and rings: `on('perfect', (n) => …)` hears how many in a row.
+**Whoever is played in third person is heard**: sounds of effort that climb with a chain, wind in deep falls and under the cloth; a ring shows where a long flight ends. A man's or a woman's voice comes with the model, deeper for giants; `voice: 'woman'`, `voice: { pitch: 1.2 }` change it, `voice: { efforts: false }` leaves only his speech, `voice: false` nothing. A leap just as he lands, one thing that leads to another, and a swing let go as it glints spark and ring: `on('perfect', (n) => …)` hears how many in a row.
 
 **What characters do by themselves** near the camera, for the eye only. Off with `habits: false`; or `habits: ['trail', 'look']`, `habits: { idle: false }`, and while playing `hero.habits.idle = false`: `trail` a hand runs along walls and fences · `palms` on a wall they run into · `reach` for an edge · `beam` arms out · `teeter` at a brink · `flail` in a long fall · `ready` for the ground · `look` where they will turn and land, at people and things · `nod` under low beams · `shoulder` past people · `hill` leaning · `breath` · `hang` changes legs and shakes out a hand · `idle` something to do when left alone, by mood (`hero.feel('sad', 0)`), health and weather; a player's sits down in the end and nods off.
 

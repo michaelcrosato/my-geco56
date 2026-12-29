@@ -97,6 +97,8 @@ export class Mover {
           if (P.land?.touch(_c.x, _c.y, _c.z, r, LAND) && (!p || !p.isInside && (LAND.isInside || LAND.point.distanceToSquared(_c) < _n.copy(p.point as Vector3).distanceToSquared(_c)))) p = LAND; if (!p) continue
           _n.set(_c.x - p.point.x, _c.y - p.point.y, _c.z - p.point.z); let dist = _n.length()
           if (!p.isInside && dist >= r - 1e-4) continue
+          // Small as he makes himself in a roll or a slide, he reaches down to where only steps are: what is no higher than one he goes up, and it is no wall.
+          if (this.skims && was && !p.isInside && this.free <= 0 && bottom < low + r - 1e-6 && p.point.y <= (p.point.y > feet + low ? this.tread(feet, own, skip) : feet) + low + 0.01) continue
           if (dist < 1e-6) { _n.copy(e.vel).multiplyScalar(-1).setY(0); if (_n.lengthSq() < 1e-6) _n.set(0, 1, 0); _n.normalize(); dist = 0 } else _n.divideScalar(p.isInside ? -dist : dist)
           if (flat) { _n[flat === 'x' ? 'z' : 'x'] = 0; const l = _n.length(); if (l < 0.2) continue; _n.divideScalar(l) }
           let push = p.isInside ? dist + r : r - dist; hit = true
@@ -127,6 +129,8 @@ export class Mover {
     if (this.grounded && was && !(plat && (plat.body?.kind ?? 'static') !== 'static')) { const dy = e.pos.y - y0 - e.vel.y * dt; if (Math.abs(dy) > 0.06) this.lift = clamp(this.lift - dy, -s.step * 1.2, s.step * 1.2) }
     this.lift *= Math.exp(-14 * dt); if (Math.abs(this.lift) < 0.002) this.lift = 0
   }
+  /** How high he is about to stand: on the next step already, if his middle is over that. */
+  private tread(feet: number, own: any, skip: (c: any) => boolean) { const { e: { pos }, s, g: { physics: P } } = this, up = s.step + 0.08, h = P.world.castRay(new P.R.Ray({ x: pos.x, y: feet + up, z: pos.z }, { x: 0, y: -1, z: 0 }), up, true, P.R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, own, skip); return h && h.timeOfImpact > 1e-4 ? feet + up - h.timeOfImpact : feet }
   /** Whoever was put into a thing, a table say, is not pushed out of it through the floor: the nearest place beside it that has room and a floor as high as here, or on top of it. */
   private beside(x: number, y: number, z: number, own: any, skip: (c: any) => boolean) {
     const { e, s } = this, k = s.radius; for (let d = 1; d <= 12; d++) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, X = x + Math.sin(a) * k * d, Z = z + Math.cos(a) * k * d, floor = this.g.physics.ground(X, Z, y + s.step, e)?.y; if (floor !== undefined && Math.abs(floor - y) < s.step - 1e-3 /* there the ray began in the thing itself */ && this.fits(X, floor, Z, own, skip)) { e.pos.set(X, floor, Z); return } }
