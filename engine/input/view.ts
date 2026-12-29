@@ -8,6 +8,8 @@ import { look, onPlane } from './pointer'
 import { PAD } from './gamepad'
 
 const MOUSE = 0.0024, FINGER = 0.0062
+/** Keys and mouse buttons that put the view behind whoever is played, if the game has nothing else for them. */
+const AHEAD = ['KeyX', 'mouse1']
 /** A white ring with a dark rim, seen on any ground, and a dot in the player's colour. */
 const CURSOR = ['r="15" fill="none" stroke="#0b0e14" stroke-opacity=".55" stroke-width="8"', 'r="15" fill="none" stroke="#fff" stroke-width="4"', 'r="4.5" fill="currentColor" stroke="#fff" stroke-width="2"'].map((c) => `<circle cx="24" cy="24" ${c}/>`).join('')
 const _a = new Vector3(), _b = new Vector3(), _g = new Vector3(), at = { x: 0, y: 0, moved: false }
@@ -24,6 +26,13 @@ export class View {
   /** Seen from above or the side, looking means pointing: the right stick and the right thumb aim around the character. */
   aims(p: Player) { return this.d.inputs.usesLook && !this.d.inputs.usesPointer && !this.turns(p) }
 
+  /** What puts the view behind this player on a device: a click of the right stick, a key, two taps. Nothing where that button has another meaning, or the view is no such one. */
+  ahead(p: Player, kind = this.d.seat(p).kind): string | undefined {
+    const { inputs } = this.d; if (inputs.usesPointer || p.camera?.mode !== 'third' || !this.turns(p)) return
+    const free = (b: string) => !inputs.actions.some((a) => (a.pads as string[]).includes(b) || a.keys.includes(b)); return kind === 'gamepad' ? free('r3') ? 'r3' : undefined : kind === 'touch' ? inputs.taps ? undefined : 'tap' : AHEAD.find(free)
+  }
+  /** Was that such a button? Then the view goes there. */
+  puts(p: Player, b: string): boolean { const is = b === 'r3' ? !!this.ahead(p, 'gamepad') : AHEAD.includes(b) && !!this.ahead(p, 'keyboard') && !this.d.inputs.actions.some((a) => a.keys.includes(b)); if (is) p.camera.recenter(); return is }
   /** Turns a player's view: x to the right, y down, in radians before the player's own settings. */
   turn(p: Player, x: number, y: number) {
     const s = this.d.seat(p), set = this.d.inputs.settings, cam = p.camera; if (!cam) return

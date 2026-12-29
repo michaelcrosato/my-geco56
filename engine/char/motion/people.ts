@@ -6,11 +6,12 @@ import type { Hurt } from '../../core/entity'
 import { clamp, dampAngle, smooth, yawOf } from '../../core/math'
 import { STEP } from '../../core/time'
 import type { Character } from '../character'
-import { sound } from './airs'
+import { chimes, sound } from './airs'
 import type { Body, Ways } from './body'
 import { carry, DRIVE } from './drive'
 import type { Dash } from './halves'
 import { HELP } from './law'
+import { heard, scuff, underfoot } from './small'
 
 const _v = new Vector3()
 
@@ -71,8 +72,9 @@ function landed(b: Body, hard: number) {
 }
 function trod(b: Body) {
   if (b.on === 'water') { b.e.g.sfx?.(STROKE, { at: b.e, volume: 0.35 * clamp(b.speed / 2.5, 0.4, 1), pitch: b.steps % 2 ? 1 : 0.88 }); return }
-  const c = b.e as Character, g = c.g, s = c.pacing, surface = (b.m.ground?.data.surface as string) ?? g.surfaceAt?.(c.pos.x, c.pos.z) ?? 'stone', me = g.player?.entity; c.emit('step', surface, c, b.print); c.nerves?.tread(clamp(s / 3, 0.5, 1))
-  if (c.player || me && c.dist(me) < 14) g.sfx?.('footstep_' + surface, { at: c, volume: (c.crouching ? 0.12 : c.sprinting ? 0.5 : 0.32) * clamp(s / 1.6, 0.3, 1) }); if (s > 5 && c.player) g.fx?.('step', c.pos, { amount: 0.6 })
+  const c = b.e as Character, g = c.g, s = c.pacing, surface = underfoot(b); c.emit('step', surface, c, b.print); c.nerves?.tread(clamp(s / 3, 0.5, 1))
+  // Short legs take more steps than others, and lighter ones.
+  const light = b.leggy / c.height; if (heard(b)) g.sfx?.('footstep_' + surface, { at: c, volume: (c.crouching ? 0.12 : c.sprinting ? 0.5 : 0.32) * clamp(s / 1.6, 0.3, 1) * (0.5 + 0.5 * light), ...(light < 0.9 && { pitch: 1.3 - 0.3 * light }) }); if (s > 5 && c.player) g.fx?.('step', c.pos, { amount: 0.6 * light })
   if (c.player && b.since('swim') < 3) g.fx?.('drip', c.pos, { scale: 0.6, sfx: false }) // whoever has just swum leaves a trail
 }
 /** An arm goes through the water. */
@@ -81,6 +83,8 @@ export const PEOPLE: Ways = {
   crisp, bound: (b) => b.slip > 0 || !!b.e.burst || !!b.e.swimming || wet(b), afloat: (b) => !!b.e.swimming, swim: [0.52, 0.75], dives: true, douses: (b) => wet(b) && carried(b), streams: (b) => streams(b, 0.5 * smooth(0.25, 0.7, b.sunk / b.h)) /* on his feet he stands up to it, and gives way step by step */, landed, trod, jolt: (b, kind, power, x, y, z) => (b.e as Character).cues.jolt(kind, power, x, y, z),
   bumps: (b, speed) => { if (!b.flows) return; const { e } = b; b.jolt('bump', clamp(speed / 7, 0.4, 1)); e.g.sfx?.('punch', { at: e, volume: 0.35 * clamp(speed / 7), pitch: 1.5 }) },
   roll: (b) => { const c = b.e as Character; c.dash({ move: 'roll', seconds: 0.55, speed: Math.max(7.5, c.speed * 1.45), safe: 0.4, drag: 1.1 }) },
+  links: chimes,
+  brakes: (b, s) => { scuff(b, 0.8 * s / b.sprint); if ((b.e as Character).player) (b.e as Character).g.fx?.('step', b.pos, { amount: 0.9 * b.leggy / b.h }) },
   rolls: (b) => { sound(b, 'tumble', 0.45); (b.e as Character).g.fx?.('step', b.pos, { amount: 1.4 }) },
   slam: (b) => { const c = b.e as Character; c.cues.jolt('pound', 1.3, 0, 30); if (!b.flows) c.play('pound_land', { fade: 0.03 }) /* else his landing shows it */ },
   again: (b) => { const c = b.e as Character; if (c.can('roll')) c.play('roll', { seconds: 0.5, fade: 0.08 }) },

@@ -8,6 +8,7 @@ import { closest } from './words.mjs'
 /** 'theirs also': 'ours', by class; an answer that begins with g. or with the name of a class is somewhere else. A class knows the words of those it is made of as well. */
 const OURS = {
   Game: {
+    'endless endlessrunner infiniterunner autorunner autorun lanerunner runnergame temple subway lanes downhill ski skiing descent rafting treadmill': 'runner',
     'sphere addsphere createsphere': 'ball', 'cube addbox addcube createbox cuboid': 'box', 'ground createfloor createground': 'plane', 'createentity addentity addobject': 'add', 'createcharacter human person npc': 'character', 'car kart plane3 addvehicle': 'vehicle', 'tree trees rocks foliage': 'scatter', 'terrain landscape heightmap': 'world',
     'thumbnail snapshot screenshotof rendertoimage rendericon iconof previewof modelicon': 'picture', 'playsound playsfx sound playaudio audioclip': 'sfx', 'playmusic setmusic bgm': 'music', 'settimeout delay timeout schedule later invoke': 'after', 'setinterval interval repeat loop': 'every', 'sleep': 'wait', 'onupdate tick everyframe': 'update', 'onframe onrender lateupdate': 'frame',
     'random rand randomrange randfloat uniform': 'range', 'randint randomint randrange': 'int', 'choice choose sample randomchoice randompick randomitem': 'pick', 'raycast castray': 'ray', 'lineofsight cansee2 visiblefrom': 'canSee', 'closest findnearest getnearest': 'nearest', 'overlap overlapsphere inradius nearby getnearby': 'near', 'findall findbytag getbytag getentitiesbytag query withtag tagged findobjectswithtag': 'all', 'get getentity getobject': 'find',
@@ -100,6 +101,7 @@ export function lacking(text) {
 }
 /** Options that belong somewhere else, or that nobody needs here. */
 const APART = {
+  RunOptions: { 'lanes pieces style chaser gifts coins speed hearts long goals corners ride': "g.run is a clock with a ghost for a way that is there already. Somebody who runs by himself along a way that builds itself: g.runner(hero, { style: 'forest', lanes: 3 })." },
   GameConfig: {
     'camera': "The camera comes with whom it follows: g.character('ranger_f', { control: true, camera: 'top' }), or g.camera.follow(hero, { mode: 'third' }).",
     'background sky environment world': "That is made in play: g.sky({ time: 'dusk' }) or g.world({ biome: 'forest' }).", 'gravity': 'In play: g.physics.gravity = 30.', 'author credits': "menu: { credits: 'Music by …' }.",

@@ -253,7 +253,8 @@ class World extends Scenery {
     if (waters.some((w) => w.alive && w.kind === 'ice' && (w.shore ? w.shore.edge(x, z) < 0 : w.covers(x, z)))) return 'ice'; if (low !== null && y < low - 0.12 && this.def.water !== 'ice') return 'water'
     if (L[3] && t.read(1, x, z) > 0.5) return 'path'
     const cl = s.cliff ?? [0.62, 0.95]; if (this.slope(x, z) > (cl[0] + cl[1]) / 2) return name(L[2], 'rock')
-    if (L[4] && low !== null && y - low < (s.shore ?? 0.9) * 0.8) return name(L[4], 'sand')
+    // The shore is where one sees it: painted round pools and streams, and as high as the sea reaches. A lawn that lies as low, far from any water, is a lawn.
+    if (L[4]) { const high = s.shore ?? 0.9; if (Math.max(t.read(2, x, z), 1 - smooth(high * 0.55, high, y - this.ground.uniforms.uLevel.value)) > 0.5) return name(L[4], 'sand') }
     if (L[5] && s.top && y > s.top[0] + s.top[1] * 0.5) return name(L[5], 'snow')
     return name(L[1] && t.read(0, x, z) > 0.5 ? L[1] : L[0], 'grass')
   }

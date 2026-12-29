@@ -12,10 +12,13 @@ export function push(b: Body, amount = 1) { const v = b.vel, s = 0.25 * b.speed 
 /** A ring of air about him; and one under his feet, where he has pushed off from nothing. */
 export function offNothing(b: Body) { b.e.g.fx?.('spin', b.pos, { scale: 0.62 * b.h / 1.78, sfx: false }); sound(b, 'flip', 0.4, 1.3) }
 export function gust(b: Body) { b.e.g.fx?.('spin', b.e, { scale: b.h / 1.78, sfx: false }) }
-/** A leap that comes just as he is down again, pressed no more than two steps before or after: a spark at his feet, a note that climbs with each in one go, and on('perfect') hears how many. */
+/** A leap that comes just as he is down again, pressed no more than two steps before or after. */
 export function prompt(b: Body, how: string) {
-  const { e } = b, { g } = e; if (how === 'air' || how === 'wall') return; if (g.clock.tick - b.down > 2 || b.pad.since('jump') > 2.5 * STEP) { b.prompt = 0; return } const n = b.prompt++
-  g.fx?.('pickup', b.pos, { scale: 0.42 * b.h / 1.78, sfx: false }); g.sfx?.(NOTE, { at: e, volume: 0.55, pitch: 2 ** (STEPS[Math.min(n, STEPS.length - 1)] / 12) }); b.tell('perfect', b.prompt)
+  if (how === 'air' || how === 'wall') return; if (b.e.g.clock.tick - b.down > 2 || b.pad.since('jump') > 2.5 * STEP) { b.prompt = 0; return } chimes(b, b.prompt = Math.max(b.prompt, b.links) + 1)
+}
+/** He had the moment: a spark at his feet, a note that climbs with each in one go, and on('perfect') hears how many. */
+export function chimes(b: Body, n: number) {
+  b.e.g.fx?.('pickup', b.pos, { scale: 0.42 * b.h / 1.78, sfx: false }); b.e.g.sfx?.(NOTE, { at: b.e, volume: 0.55, pitch: 2 ** (STEPS[Math.min(n, STEPS.length) - 1] / 12) }); b.tell('perfect', n)
 }
 const NOTE: RecipeOptions = { body: 'glock', freq: 'E6', seconds: 0.8, hit: 0.0008, ring: 0.5, volume: 0.6 }, STEPS = [0, 2, 4, 7, 9, 12, 14, 16]
 /** What his face says in a leap: what it costs him, and how he likes it until he looks for the ground. In a fall his eyes grow wide. */

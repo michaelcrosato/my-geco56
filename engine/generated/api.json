@@ -1793,6 +1793,11 @@
      "doc": ""
     },
     {
+     "name": "thing",
+     "sig": "thing(i: number): Thing",
+     "doc": ""
+    },
+    {
      "name": "unit",
      "sig": "unit(id: number): BattleUnit",
      "doc": ""
@@ -2094,6 +2099,42 @@
     }
    ]
   },
+  "Bends": {
+   "file": "engine/kit/runner/way.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "down",
+     "sig": "down: number",
+     "doc": "Metres it goes down with every metre, below 0 up; and how much it waves up and down besides."
+    },
+    {
+     "name": "home",
+     "sig": "home: number",
+     "doc": "It comes round again before it is so many metres from where it began: numbers far from the middle of the world are coarse."
+    },
+    {
+     "name": "radius",
+     "sig": "radius: number",
+     "doc": "Metres of the radius of its tightest bend; 0: it goes straight on."
+    },
+    {
+     "name": "round",
+     "sig": "round: number",
+     "doc": "It goes round an island: the sea is always on the right, and the middle of the island so many metres to the left."
+    },
+    {
+     "name": "seed",
+     "sig": "seed: number",
+     "doc": ""
+    },
+    {
+     "name": "waves",
+     "sig": "waves: number",
+     "doc": ""
+    }
+   ]
+  },
   "Board": {
    "file": "engine/world/board.ts",
    "doc": "A finished board.",
@@ -2373,8 +2414,8 @@
     },
     {
      "name": "press",
-     "sig": "press(...actions: string[])",
-     "doc": "Presses actions for one step: bot.press('dash')."
+     "sig": "press(...actions: string[])  or  press(action: string, seconds: number): Promise<void>",
+     "doc": "Presses actions for one step: bot.press('dash'). With a number at the end it holds them for so many seconds: await bot.press('hook', 1.2)."
     },
     {
      "name": "release",
@@ -2975,6 +3016,11 @@
      "name": "punch",
      "sig": "punch(degrees?: number)",
      "doc": "Widens the view for a moment."
+    },
+    {
+     "name": "recenter",
+     "sig": "recenter()",
+     "doc": "Puts the view behind whom it follows, looking the way they go or look. In third person players do it with a click of the right stick, X, the middle mouse button or two quick taps where they look, as far as the game has nothing else for those."
     },
     {
      "name": "rival",
@@ -4123,6 +4169,37 @@
      "name": "to",
      "sig": "to: number",
      "doc": "A slide: the lane it ends on after d beats. A finger moves over, keys and buttons are pressed one after the other."
+    }
+   ]
+  },
+  "Chaser": {
+   "file": "engine/kit/runner/chaser.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "e",
+     "sig": "e: Entity",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: RunnerChaserOptions",
+     "doc": ""
+    },
+    {
+     "name": "run",
+     "sig": "run: RunnerGame",
+     "doc": ""
+    },
+    {
+     "name": "stop",
+     "sig": "stop()",
+     "doc": ""
+    },
+    {
+     "name": "tick",
+     "sig": "tick(dt: number)",
+     "doc": ""
     }
    ]
   },
@@ -6314,6 +6391,47 @@
     }
    ]
   },
+  "Field": {
+   "file": "engine/kit/runner/rules.ts",
+   "doc": "What lies along the way, in the order in which one comes to it, and what of it is near a place.",
+   "members": [
+    {
+     "name": "add",
+     "sig": "add(q: Solid): Solid",
+     "doc": ""
+    },
+    {
+     "name": "all",
+     "sig": "all: Solid[]",
+     "doc": ""
+    },
+    {
+     "name": "forget",
+     "sig": "forget(s: number)",
+     "doc": "Lets go of what lies behind."
+    },
+    {
+     "name": "look",
+     "sig": "look(from: number, to: number): number",
+     "doc": "What lies between two places."
+    },
+    {
+     "name": "n",
+     "sig": "n: number",
+     "doc": ""
+    },
+    {
+     "name": "near",
+     "sig": "near: Solid[]",
+     "doc": "Those near the place asked for last, and how many: the list is used again and again."
+    },
+    {
+     "name": "remove",
+     "sig": "remove(q: Solid)",
+     "doc": ""
+    }
+   ]
+  },
   "Flask": {
    "file": "engine/kit/flask.ts",
    "doc": "Somebody's flask, as hero.flask gives it.",
@@ -7838,6 +7956,12 @@
      "file": "engine/char/hero.ts"
     },
     {
+     "name": "runner",
+     "sig": "runner(who: Entity | Entity[], o?: RunnerOptions): RunnerGame",
+     "doc": "An endless runner: hero runs by himself along a way that builds itself ahead, always fair, and steps aside, jumps and ducks by swipes, keys or stick: g.runner(hero, { style: 'forest' }).",
+     "file": "engine/kit/runner.ts"
+    },
+    {
      "name": "rush",
      "sig": "rush(amount?: number, seconds?: number)",
      "doc": "The feeling of speed: the picture streaks at its edges. 0..1, until you change it, or for some seconds.",
@@ -8786,41 +8910,35 @@
    ]
   },
   "Ground": {
-   "file": "engine/ai/footing.ts",
-   "doc": "A floor that can say what will become of it.",
+   "file": "engine/kit/runner/stretch.ts",
+   "doc": "What the whole run tells each of its pieces.",
    "members": [
     {
-     "name": "firm",
-     "sig": "firm(x: number, y: number, z: number, soon: number): boolean",
-     "doc": "Is it there, at this height, and will it still be in so many seconds?"
+     "name": "free",
+     "sig": "free: boolean",
+     "doc": "Can one steer to any place?"
     },
     {
-     "name": "goes",
-     "sig": "goes(x: number, y: number, z: number, soon: number): boolean",
-     "doc": "There now, and not any more in so many seconds, for whoever is there then?"
+     "name": "gifts",
+     "sig": "gifts: readonly string[]",
+     "doc": ""
     },
     {
-     "name": "lowest",
-     "sig": "lowest: number",
-     "doc": "Height of its lowest storey."
+     "name": "knows",
+     "sig": "knows(model: unknown, where: string)",
+     "doc": "Says what is wrong with the name of a model that is not there."
     },
     {
-     "name": "mend",
-     "sig": "mend()",
-     "doc": "Whole again, at once."
+     "name": "m",
+     "sig": "m: Manner",
+     "doc": ""
     },
     {
-     "name": "r",
-     "sig": "r: number",
-     "doc": "Metres from its middle to the edge."
-    },
-    {
-     "name": "refuge",
-     "sig": "refuge(at: Vector3 | Entity, soon?: number, care?: number, bad?: (x: number, z: number) => boolean): Vector3",
-     "doc": "A place on it near by that stays."
+     "name": "v0",
+     "sig": "v0: number",
+     "doc": ""
     }
-   ],
-   "up": "Entity"
+   ]
   },
   "Guide": {
    "file": "engine/kit/guide.ts",
@@ -9327,8 +9445,8 @@
     },
     {
      "name": "stride",
-     "sig": "stride: number | true | ((v: number) => number)",
-     "doc": "He goes on his feet, or on his knees, with steps of so many metres for somebody 1.78 m tall; true: as he does at that speed anyway; a function gives them for m/s. A stance finds in c.phase where he is between two of them."
+     "sig": "stride: number | true | ((v: number, legs: number) => number)",
+     "doc": "He goes on his feet, or on his knees, with steps of so many metres for somebody 1.78 m tall; true: as he does at that speed anyway; a function gives them for m/s, and for how much of the usual share of him is legs, 0..1. A stance finds in c.phase where he is between two of them."
     },
     {
      "name": "tall",
@@ -10017,6 +10135,37 @@
     }
    ]
   },
+  "Laid": {
+   "file": "engine/kit/runner/lay.ts",
+   "doc": "A piece that has been proven.",
+   "members": [
+    {
+     "name": "coins",
+     "sig": "coins: Prize[]",
+     "doc": ""
+    },
+    {
+     "name": "from",
+     "sig": "from: number",
+     "doc": ""
+    },
+    {
+     "name": "path",
+     "sig": "path: Press[]",
+     "doc": "What brings one through it."
+    },
+    {
+     "name": "piece",
+     "sig": "piece: RunnerPiece",
+     "doc": ""
+    },
+    {
+     "name": "to",
+     "sig": "to: number",
+     "doc": ""
+    }
+   ]
+  },
   "Lamp": {
    "file": "engine/render/renderer.ts",
    "doc": "A light you can change while it shines.",
@@ -10176,6 +10325,32 @@
      "name": "valley",
      "sig": "valley(x: number, z: number, h: number): number",
      "doc": "The river's valley beyond the grid, where only the far hills are."
+    }
+   ]
+  },
+  "Lay": {
+   "file": "engine/kit/runner/strip.ts",
+   "doc": "How the land lies on either side of the way.",
+   "members": [
+    {
+     "name": "bed",
+     "sig": "bed: number",
+     "doc": "The way is water, so many metres deep."
+    },
+    {
+     "name": "hills",
+     "sig": "hills: number",
+     "doc": "Metres that hills beside it go up and down."
+    },
+    {
+     "name": "left",
+     "sig": "left: [rise: number, from: number, over: number]",
+     "doc": "It rises to so many metres, beginning so far from the way and done so much further out: left and right. Below 0 it falls."
+    },
+    {
+     "name": "right",
+     "sig": "right: [rise: number, from: number, over: number]",
+     "doc": ""
     }
    ]
   },
@@ -11176,6 +11351,117 @@
     }
    ]
   },
+  "Manner": {
+   "file": "engine/kit/runner/rules.ts",
+   "doc": "What he can do, with the numbers for the speed he has.",
+   "members": [
+    {
+     "name": "ahead",
+     "sig": "ahead: number",
+     "doc": "What he is let off with, in metres: before and behind a thing, beside it, over it and under it. Above 0 for a player, below 0 for a proof, which has to do better than that."
+    },
+    {
+     "name": "aside",
+     "sig": "aside: number",
+     "doc": ""
+    },
+    {
+     "name": "beside",
+     "sig": "beside: number",
+     "doc": ""
+    },
+    {
+     "name": "change",
+     "sig": "change: number",
+     "doc": ""
+    },
+    {
+     "name": "duck",
+     "sig": "duck: number",
+     "doc": ""
+    },
+    {
+     "name": "ducks",
+     "sig": "ducks: boolean",
+     "doc": ""
+    },
+    {
+     "name": "edge",
+     "sig": "edge: number",
+     "doc": ""
+    },
+    {
+     "name": "fall",
+     "sig": "fall: number",
+     "doc": ""
+    },
+    {
+     "name": "floor",
+     "sig": "floor: number",
+     "doc": "Height of the lowest row."
+    },
+    {
+     "name": "high",
+     "sig": "high: number",
+     "doc": ""
+    },
+    {
+     "name": "jumps",
+     "sig": "jumps: boolean",
+     "doc": ""
+    },
+    {
+     "name": "lanes",
+     "sig": "lanes: number",
+     "doc": "Lanes, or 0: he steers freely. Rows, one over the other, for whoever flies; 0: he runs."
+    },
+    {
+     "name": "leap",
+     "sig": "leap: number",
+     "doc": "m/s up, and m/s² on the way up and down again."
+    },
+    {
+     "name": "low",
+     "sig": "low: number",
+     "doc": ""
+    },
+    {
+     "name": "over",
+     "sig": "over: number",
+     "doc": ""
+    },
+    {
+     "name": "quick",
+     "sig": "quick: boolean",
+     "doc": "Where he steers freely he goes aside at once at that speed, as a proof has it, for which he is slower."
+    },
+    {
+     "name": "rows",
+     "sig": "rows: number",
+     "doc": ""
+    },
+    {
+     "name": "tall",
+     "sig": "tall: number",
+     "doc": ""
+    },
+    {
+     "name": "under",
+     "sig": "under: number",
+     "doc": ""
+    },
+    {
+     "name": "up",
+     "sig": "up: number",
+     "doc": ""
+    },
+    {
+     "name": "wide",
+     "sig": "wide: number",
+     "doc": "Metres from lane to lane, and from row to row; and half the way where he steers freely."
+    }
+   ]
+  },
   "Match": {
    "file": "engine/kit/match.ts",
    "doc": "A match in progress.",
@@ -11999,6 +12285,11 @@
      "name": "mood",
      "sig": "mood(level: number, seconds?: number)",
      "doc": "Follows the action, 0 calm to 1 fierce: layers come and go in a composed piece, a library track opens up and gains drums. Call it as often as you like. It rises within a second and settles over a few, unless you give seconds."
+    },
+    {
+     "name": "note",
+     "sig": "note(inst: string, pitch?: string | number, o?: MusicNoteOptions)",
+     "doc": "One note of one instrument, now: g.music.note('harp', 'E4'). A note is a name or a number, 60 is the C in the middle of a piano; drums need none. Who there is stands at MusicPartOptions.inst. Each is made or unpacked when it is asked for first: ask once with volume 0 while the scene is built."
     },
     {
      "name": "notes",
@@ -13172,8 +13463,8 @@
     },
     {
      "name": "press",
-     "sig": "press(...actions: string[])",
-     "doc": "Presses actions for one step; 'pause' opens the pause menu, or closes it."
+     "sig": "press(...actions: string[])  or  press(action: string, seconds: number): Promise<void>",
+     "doc": "Presses actions for one step; 'pause' opens the pause menu, or closes it. Holds a button for so many seconds: await t.press('hook', 1.2)."
     },
     {
      "name": "read",
@@ -13503,6 +13794,73 @@
      "name": "work",
      "sig": "work(x: Work, groups: [x: number, y?: number, z?: number], round?: number)",
      "doc": "Runs a compute shader in the middle of a view's picture, in x times y times z groups. round: the so many-th time within this picture, for those that gather: g.frame is another number each time."
+    }
+   ]
+  },
+  "Placed": {
+   "file": "engine/kit/runner/stretch.ts",
+   "doc": "What a function given to p.put is told: where to make it.",
+   "members": [
+    {
+     "name": "pos",
+     "sig": "pos: [number, number, number]",
+     "doc": "The place in the world."
+    },
+    {
+     "name": "rot",
+     "sig": "rot: number",
+     "doc": "So turned that it looks back along the way."
+    }
+   ]
+  },
+  "Plan": {
+   "file": "engine/kit/runner/lay.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "build",
+     "sig": "build(p: RunnerPiece)",
+     "doc": ""
+    },
+    {
+     "name": "from",
+     "sig": "from: number",
+     "doc": ""
+    },
+    {
+     "name": "hard",
+     "sig": "hard: [number, number]",
+     "doc": "Only the kit's own know how hard they are."
+    },
+    {
+     "name": "long",
+     "sig": "long: number",
+     "doc": "Metres at the first speed; 0: as long as what lies on it."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "once",
+     "sig": "once: boolean",
+     "doc": ""
+    },
+    {
+     "name": "own",
+     "sig": "own: boolean",
+     "doc": ""
+    },
+    {
+     "name": "to",
+     "sig": "to: number",
+     "doc": ""
+    },
+    {
+     "name": "weight",
+     "sig": "weight: number",
+     "doc": ""
     }
    ]
   },
@@ -13896,6 +14254,68 @@
     {
      "name": "who",
      "sig": "who: Entity",
+     "doc": ""
+    }
+   ]
+  },
+  "Press": {
+   "file": "engine/kit/runner/fair.ts",
+   "doc": "A press and where it comes.",
+   "members": [
+    {
+     "name": "act",
+     "sig": "act: number",
+     "doc": ""
+    },
+    {
+     "name": "lift",
+     "sig": "lift: number",
+     "doc": ""
+    },
+    {
+     "name": "s",
+     "sig": "s: number",
+     "doc": ""
+    },
+    {
+     "name": "steer",
+     "sig": "steer: number",
+     "doc": "Of whoever steers freely: where to, -1 to 1."
+    }
+   ]
+  },
+  "Prize": {
+   "file": "engine/kit/runner/fair.ts",
+   "doc": "Something worth going to, for whoever looks for more than a way through: a coin.",
+   "members": [
+    {
+     "name": "gift",
+     "sig": "gift: unknown",
+     "doc": "It is no coin but this gift."
+    },
+    {
+     "name": "got",
+     "sig": "got: boolean",
+     "doc": "Somebody has it already."
+    },
+    {
+     "name": "s",
+     "sig": "s: number",
+     "doc": ""
+    },
+    {
+     "name": "worth",
+     "sig": "worth: number",
+     "doc": ""
+    },
+    {
+     "name": "x",
+     "sig": "x: number",
+     "doc": ""
+    },
+    {
+     "name": "y",
+     "sig": "y: number",
      "doc": ""
     }
    ]
@@ -15548,6 +15968,601 @@
     }
    ]
   },
+  "RunnerGame": {
+   "file": "engine/kit/runner/run.ts",
+   "doc": "What g.runner gives: the run that is on.",
+   "members": [
+    {
+     "name": "all",
+     "sig": "all: RunnerState[]",
+     "doc": "Those who run, in the order in which they were given."
+    },
+    {
+     "name": "chaser",
+     "sig": "chaser: Chaser",
+     "doc": "Who comes after them."
+    },
+    {
+     "name": "coins",
+     "sig": "coins: number",
+     "doc": ""
+    },
+    {
+     "name": "count",
+     "sig": "count: number",
+     "doc": ""
+    },
+    {
+     "name": "laid",
+     "sig": "laid: Laid[]",
+     "doc": "What is not shown yet."
+    },
+    {
+     "name": "layer",
+     "sig": "layer: Layer",
+     "doc": ""
+    },
+    {
+     "name": "metres",
+     "sig": "metres: number",
+     "doc": "Metres of whoever is ahead."
+    },
+    {
+     "name": "of",
+     "sig": "of(who?: Entity): RunnerState",
+     "doc": "How somebody is doing: run.of(hero).coins. Without a name the first of them."
+    },
+    {
+     "name": "over",
+     "sig": "over: boolean",
+     "doc": "It is over for everybody."
+    },
+    {
+     "name": "rng",
+     "sig": "rng: Rng",
+     "doc": "For whoever shows it."
+    },
+    {
+     "name": "score",
+     "sig": "score: number",
+     "doc": ""
+    },
+    {
+     "name": "speedAt",
+     "sig": "speedAt(s: number): number",
+     "doc": "m/s at so many metres."
+    },
+    {
+     "name": "stop",
+     "sig": "stop()",
+     "doc": "Ends it and takes it all away: the way, what stands on it, whoever comes after them, the display. Whoever ran walks on his own feet again: put him where your game goes on."
+    },
+    {
+     "name": "time",
+     "sig": "time: number",
+     "doc": "Seconds since it began."
+    },
+    {
+     "name": "times",
+     "sig": "times: number",
+     "doc": "What every metre and coin is worth: grows with the goals that were reached."
+    },
+    {
+     "name": "waits",
+     "sig": "waits: boolean",
+     "doc": "Everybody waits."
+    },
+    {
+     "name": "way",
+     "sig": "way: Way",
+     "doc": ""
+    }
+   ]
+  },
+  "RunnerPiece": {
+   "file": "engine/kit/runner/stretch.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: number",
+     "doc": "Metres from the beginning of the run."
+    },
+    {
+     "name": "beside",
+     "sig": "beside(what: RunnerModel | ((at: Placed, metres: number) => Entity | Entity[]), o?: RunnerBesideOptions)",
+     "doc": "Rows of something beside the way: p.beside('market_stall', { every: 7 })."
+    },
+    {
+     "name": "but",
+     "sig": "but(...lanes: RunnerLane[]): RunnerLane[]",
+     "doc": "All lanes but these."
+    },
+    {
+     "name": "chance",
+     "sig": "chance(p: number): boolean",
+     "doc": "True with this probability, 0 to 1."
+    },
+    {
+     "name": "coins",
+     "sig": "coins(at: number, lane?: RunnerLane, o?: RunnerCoinsOptions)",
+     "doc": "Coins in a row. Without a lane they lie along the way that leads through, and so show it."
+    },
+    {
+     "name": "corner",
+     "sig": "corner(way?: 'left' | 'right')",
+     "doc": "The way turns by a quarter at the end of this piece: whoever does not press that way in time runs into the wall."
+    },
+    {
+     "name": "deck",
+     "sig": "deck(at: number, lanes?: RunnerLanes, o?: RunnerDeckOptions): RunnerThing",
+     "doc": "Something long that one runs on top of, from a ramp or from another one beside it: p.deck(10, 'left', { long: 14, ramp: true })."
+    },
+    {
+     "name": "edge",
+     "sig": "edge: number",
+     "doc": "Metres from the middle of the way to its edge."
+    },
+    {
+     "name": "end",
+     "sig": "end: number",
+     "doc": ""
+    },
+    {
+     "name": "gap",
+     "sig": "gap(at: number, long?: number, lanes?: RunnerLanes): RunnerThing",
+     "doc": "A hole in the ground, so many metres long: one jumps it, or falls. Longer than a jump it needs a rail, a deck or a wall to run along."
+    },
+    {
+     "name": "gift",
+     "sig": "gift(at: number, lane?: RunnerLane, kind?: string)",
+     "doc": "Something good to take: 'magnet' 'shield' 'boots' 'double' 'ride' 'heart' or one of your own gifts. Without a name the dice choose."
+    },
+    {
+     "name": "hard",
+     "sig": "hard: number",
+     "doc": "How hard it may be: 0 at the beginning, 1 at the last speed."
+    },
+    {
+     "name": "harder",
+     "sig": "harder(a: number, b: number): number",
+     "doc": "A number that grows with the difficulty of the run, from a at the beginning to b at the last speed."
+    },
+    {
+     "name": "high",
+     "sig": "high(at: number, lanes?: RunnerLanes, o?: RunnerThingOptions): RunnerThing",
+     "doc": "Something that hangs low, to slide under: p.high(34, 'middle')."
+    },
+    {
+     "name": "lane",
+     "sig": "lane(...not: RunnerLane[]): RunnerLane",
+     "doc": "A lane by chance, other than these."
+    },
+    {
+     "name": "lanes",
+     "sig": "lanes: number",
+     "doc": "How many lanes there are; 0 where one steers freely."
+    },
+    {
+     "name": "long",
+     "sig": "long: number",
+     "doc": "Its length, if the piece says one."
+    },
+    {
+     "name": "low",
+     "sig": "low(at: number, lanes?: RunnerLanes, o?: RunnerThingOptions): RunnerThing",
+     "doc": "Something low, to be jumped over, in one lane, in some or in all: p.low(20, 'left')."
+    },
+    {
+     "name": "mover",
+     "sig": "mover(at: number, lane?: RunnerLanes, o?: RunnerMoverOptions): RunnerThing",
+     "doc": "Something that comes along a lane towards whoever runs, to be gone round."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "pick",
+     "sig": "pick(list: readonly T[]): T",
+     "doc": "One of a list."
+    },
+    {
+     "name": "put",
+     "sig": "put(what: RunnerModel | ((at: Placed, metres: number) => Entity | Entity[]), at: number, lane?: RunnerLane, o?: RunnerPutOptions)",
+     "doc": "Puts anything there, only to be seen: a library name, a model of your own, or a function that makes something at the place it is told: p.put((at) => g.character('monk', at), 12, 'left'). It goes when it lies far behind."
+    },
+    {
+     "name": "rail",
+     "sig": "rail(at: number, lanes?: RunnerLanes, o?: RunnerThingOptions): RunnerThing",
+     "doc": "A rail: whoever lands on it slides along, over whatever lies below."
+    },
+    {
+     "name": "ramp",
+     "sig": "ramp(at: number, lanes?: RunnerLanes, o?: RunnerRampOptions): RunnerThing",
+     "doc": "A ramp: it throws whoever runs over it into the air, or leads up onto a deck."
+    },
+    {
+     "name": "range",
+     "sig": "range(a: number, b: number): number",
+     "doc": "A number from a to b."
+    },
+    {
+     "name": "rng",
+     "sig": "rng: Rng",
+     "doc": "Dice of its own: the same piece at the same place comes out alike on every machine."
+    },
+    {
+     "name": "roller",
+     "sig": "roller(at: number, from?: 'left' | 'right', o?: RunnerThingOptions): RunnerThing",
+     "doc": "Something low that rolls across the way from one side to the other just as one comes: it has to be jumped, in whatever lane."
+    },
+    {
+     "name": "side",
+     "sig": "side(at: number, side: 'left' | 'right', o?: RunnerThingOptions): RunnerThing",
+     "doc": "A wall beside the way to run along: whoever presses towards it from the outer lane is on it until its end or a jump."
+    },
+    {
+     "name": "stretch",
+     "sig": "stretch: number",
+     "doc": "Metres of the way for each metre said here: 1 at the first speed."
+    },
+    {
+     "name": "target",
+     "sig": "target(at: number, side?: 'left' | 'right', o?: RunnerTargetOptions)",
+     "doc": "Something beside the way that wants to be hit by what one throws."
+    },
+    {
+     "name": "things",
+     "sig": "things: RunnerThing[]",
+     "doc": ""
+    },
+    {
+     "name": "wall",
+     "sig": "wall(at: number, lanes?: RunnerLanes, o?: RunnerThingOptions): RunnerThing",
+     "doc": "Something that has to be gone round: p.wall(48, ['left', 'right'])."
+    },
+    {
+     "name": "when",
+     "sig": "when(at: number, run: (who: Entity, metres: number) => void)",
+     "doc": "Something happens as soon as somebody gets there, for each of those who run: a hint, a sound, a light: p.when(20, (who) => g.hud.toast('Mind the geese'))."
+    }
+   ]
+  },
+  "RunnerSetup": {
+   "file": "engine/kit/runner/setup.ts",
+   "doc": "All that a run goes by, with nothing left open.",
+   "members": [
+    {
+     "name": "bends",
+     "sig": "bends: Bends",
+     "doc": ""
+    },
+    {
+     "name": "camera",
+     "sig": "camera: CameraOptions",
+     "doc": ""
+    },
+    {
+     "name": "chaser",
+     "sig": "chaser: RunnerChaserOptions",
+     "doc": ""
+    },
+    {
+     "name": "clear",
+     "sig": "clear: number",
+     "doc": ""
+    },
+    {
+     "name": "corners",
+     "sig": "corners: number",
+     "doc": ""
+    },
+    {
+     "name": "ends",
+     "sig": "ends(run: RunnerGame, last: RunnerState, since: number): boolean",
+     "doc": "Nobody runs any more, since so many seconds. True once the run is over for good."
+    },
+    {
+     "name": "ground",
+     "sig": "ground: Ground",
+     "doc": ""
+    },
+    {
+     "name": "has",
+     "sig": "has: ReadonlySet<Need>",
+     "doc": ""
+    },
+    {
+     "name": "hearts",
+     "sig": "hearts: number",
+     "doc": ""
+    },
+    {
+     "name": "long",
+     "sig": "long: number",
+     "doc": ""
+    },
+    {
+     "name": "options",
+     "sig": "options: RunnerOptions",
+     "doc": ""
+    },
+    {
+     "name": "phrases",
+     "sig": "phrases: number",
+     "doc": ""
+    },
+    {
+     "name": "plans",
+     "sig": "plans: Plan[]",
+     "doc": ""
+    },
+    {
+     "name": "ride",
+     "sig": "ride: RunnerRide | RunnerModel",
+     "doc": ""
+    },
+    {
+     "name": "seed",
+     "sig": "seed: number | string",
+     "doc": ""
+    },
+    {
+     "name": "speed",
+     "sig": "speed: [number, number]",
+     "doc": ""
+    },
+    {
+     "name": "stops",
+     "sig": "stops()",
+     "doc": "Somebody has stopped it: what is seen and heard of it goes."
+    },
+    {
+     "name": "style",
+     "sig": "style: RunnerStyleOptions",
+     "doc": ""
+    },
+    {
+     "name": "tap",
+     "sig": "tap: boolean",
+     "doc": "One verb is enough: a tap does it."
+    },
+    {
+     "name": "together",
+     "sig": "together: boolean",
+     "doc": "All in one picture."
+    },
+    {
+     "name": "view",
+     "sig": "view: RunnerView | null",
+     "doc": ""
+    },
+    {
+     "name": "wings",
+     "sig": "wings: boolean",
+     "doc": ""
+    }
+   ]
+  },
+  "RunnerState": {
+   "file": "engine/kit/runner/run.ts",
+   "doc": "One of those who run. Its events come from the body: hero.on('stumble', …).",
+   "members": [
+    {
+     "name": "alive",
+     "sig": "alive: boolean",
+     "doc": "Still running."
+    },
+    {
+     "name": "aloft",
+     "sig": "aloft: number",
+     "doc": "Above everything, 0 to 1."
+    },
+    {
+     "name": "chased",
+     "sig": "chased: number",
+     "doc": "0: whoever chases him is far behind; 1: right behind him."
+    },
+    {
+     "name": "coins",
+     "sig": "coins: number",
+     "doc": ""
+    },
+    {
+     "name": "doing",
+     "sig": "doing: RunnerDoing",
+     "doc": "What he does: 'run' 'jump' 'slide' 'rail' 'wall' 'out'."
+    },
+    {
+     "name": "drive",
+     "sig": "drive(skill?: number | false)",
+     "doc": "Lets the computer run for him, as well as somebody of that skill, 0 to 1; false: himself again."
+    },
+    {
+     "name": "end",
+     "sig": "end: string",
+     "doc": "How it ended: 'front' 'fell' 'caught' 'finish'."
+    },
+    {
+     "name": "hearts",
+     "sig": "hearts: number",
+     "doc": "Hearts left, in a run with hearts."
+    },
+    {
+     "name": "height",
+     "sig": "height: number",
+     "doc": "His height, for what he fits under."
+    },
+    {
+     "name": "index",
+     "sig": "index: number",
+     "doc": ""
+    },
+    {
+     "name": "lag",
+     "sig": "lag: number",
+     "doc": ""
+    },
+    {
+     "name": "lane",
+     "sig": "lane: number",
+     "doc": "The lane he is in: 0 is the middle. Where one steers freely, metres to the right of it."
+    },
+    {
+     "name": "last",
+     "sig": "last: number",
+     "doc": ""
+    },
+    {
+     "name": "legs",
+     "sig": "legs: Legs",
+     "doc": ""
+    },
+    {
+     "name": "m",
+     "sig": "m: Manner",
+     "doc": ""
+    },
+    {
+     "name": "metres",
+     "sig": "metres: number",
+     "doc": "Metres so far."
+    },
+    {
+     "name": "near",
+     "sig": "near: number",
+     "doc": ""
+    },
+    {
+     "name": "player",
+     "sig": "player: Player",
+     "doc": ""
+    },
+    {
+     "name": "pressed",
+     "sig": "pressed: number",
+     "doc": "Seconds since his last press, and what it was."
+    },
+    {
+     "name": "queue",
+     "sig": "queue: number[]",
+     "doc": ""
+    },
+    {
+     "name": "row",
+     "sig": "row: number",
+     "doc": "Coins in a row, for the sound."
+    },
+    {
+     "name": "rowAt",
+     "sig": "rowAt: number",
+     "doc": ""
+    },
+    {
+     "name": "run",
+     "sig": "run: RunnerGame",
+     "doc": ""
+    },
+    {
+     "name": "safe",
+     "sig": "safe: number",
+     "doc": "Seconds in which nothing can stop him."
+    },
+    {
+     "name": "score",
+     "sig": "score: number",
+     "doc": "Points: metres, coins and what was praised, times the multiplier."
+    },
+    {
+     "name": "speed",
+     "sig": "speed: number",
+     "doc": "m/s now."
+    },
+    {
+     "name": "stumbles",
+     "sig": "stumbles: number",
+     "doc": "Times that he stumbled."
+    },
+    {
+     "name": "was",
+     "sig": "was: number",
+     "doc": ""
+    },
+    {
+     "name": "wasX",
+     "sig": "wasX: number",
+     "doc": ""
+    },
+    {
+     "name": "wasY",
+     "sig": "wasY: number",
+     "doc": ""
+    },
+    {
+     "name": "who",
+     "sig": "who: Entity",
+     "doc": ""
+    }
+   ]
+  },
+  "RunnerThing": {
+   "file": "engine/kit/runner/stretch.ts",
+   "doc": "One of the things on the way.",
+   "members": [
+    {
+     "name": "h",
+     "sig": "h: number",
+     "doc": ""
+    },
+    {
+     "name": "hit",
+     "sig": "hit: boolean",
+     "doc": "Somebody has run into it."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: ThingKind",
+     "doc": "'low' 'high' 'wall' 'deck' 'ramp' 'rail' 'gap' 'side' 'comes' 'rolls'"
+    },
+    {
+     "name": "long",
+     "sig": "long: number",
+     "doc": "How large it is, in metres."
+    },
+    {
+     "name": "o",
+     "sig": "o: RunnerThingOptions",
+     "doc": ""
+    },
+    {
+     "name": "rows",
+     "sig": "rows: number[]",
+     "doc": ""
+    },
+    {
+     "name": "s",
+     "sig": "s: number",
+     "doc": "Metres along the way, to the right of its middle and over the ground: the middle of its foot."
+    },
+    {
+     "name": "wide",
+     "sig": "wide: number",
+     "doc": ""
+    },
+    {
+     "name": "x",
+     "sig": "x: number",
+     "doc": ""
+    },
+    {
+     "name": "y",
+     "sig": "y: number",
+     "doc": ""
+    }
+   ]
+  },
   "Scatter": {
    "file": "engine/world/world.ts",
    "doc": "Scenery made by g.scatter.",
@@ -16795,6 +17810,62 @@
     {
      "name": "windYaw",
      "sig": "windYaw: number",
+     "doc": ""
+    }
+   ]
+  },
+  "Solid": {
+   "file": "engine/kit/runner/rules.ts",
+   "doc": "Something on the way, as a box: from s0 to s1 along it, from x0 to x1 aside (to the right above 0), from y0 to y1 over it. A gap is a hole in the ground, a side a wall beside the way that one can run along, a corner has to be turned.",
+   "members": [
+    {
+     "name": "kind",
+     "sig": "kind: SolidKind",
+     "doc": ""
+    },
+    {
+     "name": "of",
+     "sig": "of: unknown",
+     "doc": "What it belongs to."
+    },
+    {
+     "name": "off",
+     "sig": "off: boolean",
+     "doc": "Taken out of the way: broken, thinned out."
+    },
+    {
+     "name": "s0",
+     "sig": "s0: number",
+     "doc": ""
+    },
+    {
+     "name": "s1",
+     "sig": "s1: number",
+     "doc": ""
+    },
+    {
+     "name": "to",
+     "sig": "to: number",
+     "doc": "Of a ramp: throws him up at its end, in shares of a jump. Of a corner: its way, -1 or 1."
+    },
+    {
+     "name": "x0",
+     "sig": "x0: number",
+     "doc": ""
+    },
+    {
+     "name": "x1",
+     "sig": "x1: number",
+     "doc": ""
+    },
+    {
+     "name": "y0",
+     "sig": "y0: number",
+     "doc": ""
+    },
+    {
+     "name": "y1",
+     "sig": "y1: number",
      "doc": ""
     }
    ]
@@ -20189,6 +21260,72 @@
     }
    ]
   },
+  "Way": {
+   "file": "engine/kit/runner/way.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "bend",
+     "sig": "bend(s: number): number",
+     "doc": "How hard it bends there: radians to the left for each metre."
+    },
+    {
+     "name": "corner",
+     "sig": "corner(at: number, to: number)",
+     "doc": "Turns by a quarter there, to the left (-1) or to the right (1): the middle of the bend lies at `at`."
+    },
+    {
+     "name": "end",
+     "sig": "end: number",
+     "doc": "So far it is known, in metres."
+    },
+    {
+     "name": "grow",
+     "sig": "grow(to: number)",
+     "doc": "Works out what comes, up to a place."
+    },
+    {
+     "name": "level",
+     "sig": "level(s: number): number",
+     "doc": "Height of the way itself."
+    },
+    {
+     "name": "mid",
+     "sig": "mid: { x: number; z: number; }",
+     "doc": "The middle of the island."
+    },
+    {
+     "name": "nearest",
+     "sig": "nearest(p: { x: number; z: number }, guess: number, reach?: number): number",
+     "doc": "Where along it a place in the world is, near a guess: for what comes from outside."
+    },
+    {
+     "name": "o",
+     "sig": "o: Bends",
+     "doc": ""
+    },
+    {
+     "name": "place",
+     "sig": "place(s: number, right: number, up: number, out: T): T",
+     "doc": "The place in the world so many metres along, to the right of the middle and over the ground. Before its beginning it goes straight back."
+    },
+    {
+     "name": "rise",
+     "sig": "rise(s: number): number",
+     "doc": "How it rises there: metres up for each metre on."
+    },
+    {
+     "name": "straight",
+     "sig": "straight(from: number, to: number)",
+     "doc": "Goes straight and level there: over a gap, on a bridge. Say it before the way gets there."
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw(s: number): number",
+     "doc": "Which way it goes there, in radians: 0 along +Z, growing to the left."
+    }
+   ]
+  },
   "Wearer": {
    "file": "engine/gpu/shader.ts",
    "doc": "What kind of thing wears a material, as far as its shader cares.",
@@ -20603,7 +21740,7 @@
      "doc": "Length of a line or cone, radius of a blast, jumps of a chain."
     },
     "at": {
-     "type": "'free' | 'any' | 'foe' | 'friend' | 'self' | 'fallen'",
+     "type": "'free' | 'any' | 'foe' | 'friend' | 'fallen' | 'self'",
      "optional": true,
      "doc": "Who or what may be chosen. Default 'foe', or 'friend' for heal, shield, cure, again, 'fallen' for raise, 'free' squares for leap, put and summon, 'self' with reach 0."
     },
@@ -29777,6 +30914,81 @@
     }
    }
   },
+  "LayOptions": {
+   "doc": "",
+   "props": {
+    "field": {
+     "type": "Field",
+     "optional": false,
+     "doc": ""
+    },
+    "way": {
+     "type": "Way",
+     "optional": false,
+     "doc": ""
+    },
+    "ground": {
+     "type": "Ground",
+     "optional": false,
+     "doc": ""
+    },
+    "speed": {
+     "type": "number",
+     "optional": false,
+     "doc": "m/s at a place, and how far the run has got towards its last speed there, 0 to 1."
+    },
+    "share": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "height": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "has": {
+     "type": "ReadonlySet<Need>",
+     "optional": false,
+     "doc": ""
+    },
+    "plans": {
+     "type": "Plan[]",
+     "optional": false,
+     "doc": ""
+    },
+    "phrases": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "corners": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "gifts": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": false,
+     "doc": ""
+    },
+    "clear": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "long": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    }
+   }
+  },
   "LessonOptions": {
    "doc": "",
    "props": {
@@ -30954,6 +32166,31 @@
      "type": "Sculpture | Object3D",
      "optional": true,
      "doc": "Your own model; a part called 'gun' turns towards the target, its barrel along +Z."
+    }
+   }
+  },
+  "MusicNoteOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long it is held, in seconds, by whoever bows, blows or sings. Default 0.5. What is plucked or struck rings on by itself."
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "How hard it is played, 0 to 1. Default 0.7; 0 only gets it ready."
+    },
+    "delay": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds from now."
+    },
+    "pan": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where it stands: -1 left to 1 right."
     }
    }
   },
@@ -34819,6 +36056,774 @@
     }
    }
   },
+  "RunnerBesideOptions": {
+   "doc": "",
+   "props": {
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from one to the next. Default 8."
+    },
+    "side": {
+     "type": "'left' | 'right' | 'both'",
+     "optional": true,
+     "doc": "On which side. Default 'both'."
+    },
+    "away": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the edge of the way. Default 1.6."
+    },
+    "from": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where along the piece it begins and ends. Default all of it."
+    },
+    "to": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turned so much, in radians. Default: it faces the way."
+    },
+    "scale": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "RunnerChaserOptions": {
+   "doc": "",
+   "props": {
+    "model": {
+     "type": "Figure",
+     "optional": false,
+     "doc": "Who it is: a kind of creature, a person or model of the library, one of your own."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres high, for creatures and people."
+    },
+    "gap": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it keeps behind when it is near. Default 2.6."
+    },
+    "y": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres over the ground, for what flies."
+    },
+    "move": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it does while it comes: a move or clip. Default it runs."
+    }
+   }
+  },
+  "RunnerCoinsOptions": {
+   "doc": "",
+   "props": {
+    "over": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres over which they lie. Default 12."
+    },
+    "count": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many. Default as many as make a good row."
+    },
+    "y": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres over the ground. Default they lie low, and in an arc over whatever has to be jumped there."
+    }
+   }
+  },
+  "RunnerDeckOptions": {
+   "doc": "",
+   "props": {
+    "ramp": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A ramp leads up to it. Default false: one jumps onto it from another, or goes round."
+    },
+    "model": {
+     "type": "RunnerModel",
+     "optional": true,
+     "doc": "What it looks like, in place of what the style has: a library model, one of your own from g.model, a kind of creature. It is made to fill the place.",
+     "from": "RunnerThingOptions"
+    },
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres high.",
+     "from": "RunnerThingOptions"
+    },
+    "long": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres along the way.",
+     "from": "RunnerThingOptions"
+    },
+    "wide": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across, where one steers freely. Default 2.2.",
+     "from": "RunnerThingOptions"
+    },
+    "rows": {
+     "type": "number | number[]",
+     "optional": true,
+     "doc": "Which rows it closes for whoever flies: 0 is the lowest. Default the lowest for low, the highest for high, all for a wall.",
+     "from": "RunnerThingOptions"
+    },
+    "firm": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It does not move aside or fall over when it is hit.",
+     "from": "RunnerThingOptions"
+    }
+   }
+  },
+  "RunnerGiftOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds it lasts. Left out: what take does is all of it."
+    },
+    "take": {
+     "type": "(who: Entity, run: RunnerGame) => void",
+     "optional": true,
+     "doc": "Runs for whoever takes it: (who, run) => { … }."
+    },
+    "end": {
+     "type": "(who: Entity, run: RunnerGame) => void",
+     "optional": true,
+     "doc": "Runs when its time is over."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its picture on the display, and over it on the way."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is called. Default its name."
+    },
+    "model": {
+     "type": "RunnerModel",
+     "optional": true,
+     "doc": "What lies on the way. Default a bubble with its icon."
+    },
+    "color": {
+     "type": "Tint",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "RunnerGoalOptions": {
+   "doc": "",
+   "props": {
+    "text": {
+     "type": "string",
+     "optional": false,
+     "doc": "What is to be done: 'Jump over 20 hurdles'. {n} stands for the number."
+    },
+    "on": {
+     "type": "string",
+     "optional": false,
+     "doc": "Which event of whoever runs counts: 'jump' 'duck' 'coin' 'praise' 'wallrun' 'grind' 'gift' 'lane', or 'metres'."
+    },
+    "n": {
+     "type": "number",
+     "optional": false,
+     "doc": "How many of them."
+    },
+    "once": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Within one run. Default false: they add up over several."
+    },
+    "if": {
+     "type": "(x: any) => boolean",
+     "optional": true,
+     "doc": "Counts only if this is true: (x) => x === 'close'."
+    }
+   }
+  },
+  "RunnerMoverOptions": {
+   "doc": "",
+   "props": {
+    "speed": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fast it comes, as a share of the speed of whoever meets it. Default 0.6."
+    },
+    "model": {
+     "type": "RunnerModel",
+     "optional": true,
+     "doc": "What it looks like, in place of what the style has: a library model, one of your own from g.model, a kind of creature. It is made to fill the place.",
+     "from": "RunnerThingOptions"
+    },
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres high.",
+     "from": "RunnerThingOptions"
+    },
+    "long": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres along the way.",
+     "from": "RunnerThingOptions"
+    },
+    "wide": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across, where one steers freely. Default 2.2.",
+     "from": "RunnerThingOptions"
+    },
+    "rows": {
+     "type": "number | number[]",
+     "optional": true,
+     "doc": "Which rows it closes for whoever flies: 0 is the lowest. Default the lowest for low, the highest for high, all for a wall.",
+     "from": "RunnerThingOptions"
+    },
+    "firm": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It does not move aside or fall over when it is hit.",
+     "from": "RunnerThingOptions"
+    }
+   }
+  },
+  "RunnerOptions": {
+   "doc": "",
+   "props": {
+    "style": {
+     "type": "RunnerStyleOptions | RunnerStyleName",
+     "optional": true,
+     "doc": "What the way is and what stands beside it: 'city' (default) 'rooftops' 'temple' 'river' 'space' 'snow' or a landscape of g.world: 'meadow' 'forest' 'canyon' 'desert' 'jungle' …; or one of these with changes: { like: 'forest', road: 'planks' }."
+    },
+    "lanes": {
+     "type": "number",
+     "optional": true,
+     "doc": "Lanes side by side. Default 3."
+    },
+    "free": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Steers to any place instead of from lane to lane. A number: metres from edge to edge. Default as the style is: on snow and water, true."
+    },
+    "flies": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Flies, over so many rows of three lanes. true: 3."
+    },
+    "long": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres to a finish. Default none: it goes on for ever."
+    },
+    "corners": {
+     "type": "number | boolean",
+     "optional": true,
+     "doc": "Quarter turns that have to be pressed in time: true, or how often instead of a piece, 0 to 1. Only where walls stand beside the way: city, temple, rooftops."
+    },
+    "speed": {
+     "type": "number | [number, number]",
+     "optional": true,
+     "doc": "Metres a second: [at first, at last]. Default [9, 20]. One number keeps it."
+    },
+    "pieces": {
+     "type": "Record<string, RunnerPieceOptions | ((p: RunnerPiece) => void)>",
+     "optional": true,
+     "doc": "Stretches of way of your own by name: { market(p) { p.low(20, 'left') }, bridge: { long: 60, from: 400, build(p) { … } } }."
+    },
+    "patterns": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much of the way the kit lays out by itself between your pieces, 0 to 1. Default 0 with pieces of your own."
+    },
+    "without": {
+     "type": "RunnerThingName[]",
+     "optional": true,
+     "doc": "Leaves out some of what the kit lays by itself: ['gap', 'mover']."
+    },
+    "seed": {
+     "type": "string | number",
+     "optional": true,
+     "doc": "The same number gives the same way. Default another one each time."
+    },
+    "chaser": {
+     "type": "false | Figure | RunnerChaserOptions",
+     "optional": true,
+     "doc": "Who comes after whoever stumbles: a kind of creature, a model, or { model, tall, gap }. false: nobody, and there are three hearts instead. Default as the style is."
+    },
+    "hearts": {
+     "type": "number",
+     "optional": true,
+     "doc": "So many stumbles instead of a chaser."
+    },
+    "ride": {
+     "type": "RunnerRide | RunnerModel | false",
+     "optional": true,
+     "doc": "What carries them: 'skis' 'tray' 'board' 'raft' 'skates', a model of your own, or false for their feet. Default as the style is."
+    },
+    "coins": {
+     "type": "false | RunnerModel",
+     "optional": true,
+     "doc": "What is picked up: a model of your own in the place of a coin, half a metre large. false: nothing."
+    },
+    "gifts": {
+     "type": "false | readonly string[] | Record<string, boolean | RunnerGiftOptions>",
+     "optional": true,
+     "doc": "Which gifts lie on the way: ['magnet', 'shield', 'boots', 'double', 'wings'], or those and your own: { feather: { seconds: 6, take(who) { … } } }. false: none."
+    },
+    "goals": {
+     "type": "false | RunnerGoalOptions[]",
+     "optional": true,
+     "doc": "Three small goals at a time that raise the multiplier. false: none; or your own."
+    },
+    "camera": {
+     "type": "RunnerView | (Omit<CameraOptions, 'mode'> & { mode?: RunnerView }) | false",
+     "optional": true,
+     "doc": "How it is seen: 'behind' (default), 'side', 'top', or { mode, distance, fov }. false leaves the camera alone."
+    },
+    "split": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Several people at this screen: each has a part of it. Default false: all run in one picture, and whoever falls behind catches up."
+    },
+    "hud": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Metres, coins and multiplier on the display. Default true."
+    },
+    "again": {
+     "type": "number | false",
+     "optional": true,
+     "doc": "Goes on where it ended, once, for so many coins. Default 100; false: never."
+    },
+    "ghost": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "The best run as a see-through runner where the way is the same, else a ribbon at the best distance. Default true."
+    },
+    "opening": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "A look round the hero while he sets out. Default true."
+    },
+    "end": {
+     "type": "(run: RunnerGame) => void",
+     "optional": true,
+     "doc": "Runs in place of the panel at the end: (run) => { … }."
+    }
+   }
+  },
+  "RunnerPaletteOptions": {
+   "doc": "Colours, as '#rrggbb', of what the kit itself draws.",
+   "props": {
+    "wood": {
+     "type": "string",
+     "optional": true,
+     "doc": "Boards."
+    },
+    "bark": {
+     "type": "string",
+     "optional": true,
+     "doc": "Bark, posts, dark wood."
+    },
+    "stone": {
+     "type": "string",
+     "optional": true,
+     "doc": "Walls and rocks."
+    },
+    "stone2": {
+     "type": "string",
+     "optional": true,
+     "doc": "Their lighter parts."
+    },
+    "metal": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "main": {
+     "type": "string",
+     "optional": true,
+     "doc": "The colour one notices first: stripes, cars, cloth."
+    },
+    "second": {
+     "type": "string",
+     "optional": true,
+     "doc": "What goes with it: the other stripe."
+    },
+    "accent": {
+     "type": "string",
+     "optional": true,
+     "doc": "Lights, arrows, small things."
+    },
+    "leaf": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "top": {
+     "type": "string",
+     "optional": true,
+     "doc": "What lies on everything: moss, snow, sand."
+    }
+   }
+  },
+  "RunnerPieceOptions": {
+   "doc": "",
+   "props": {
+    "build": {
+     "type": "(p: RunnerPiece) => void",
+     "optional": false,
+     "doc": "Lays it out: (p) => { p.low(20, 'left'); p.wall(48, ['left', 'right']); p.coins(12, 'right') }. Places are metres from its beginning."
+    },
+    "long": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres. Default: as long as what lies on it."
+    },
+    "from": {
+     "type": "number",
+     "optional": true,
+     "doc": "Comes only after so many metres. Default 0."
+    },
+    "to": {
+     "type": "number",
+     "optional": true,
+     "doc": "And only up to there."
+    },
+    "weight": {
+     "type": "number",
+     "optional": true,
+     "doc": "How often it comes, compared with the others. Default 1."
+    },
+    "once": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Comes only once."
+    }
+   }
+  },
+  "RunnerPutOptions": {
+   "doc": "",
+   "props": {
+    "y": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres over the ground."
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turned so much, in radians. Default 0: it looks back at whoever comes."
+    },
+    "scale": {
+     "type": "number",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "RunnerRampOptions": {
+   "doc": "",
+   "props": {
+    "throws": {
+     "type": "number",
+     "optional": true,
+     "doc": "How high it throws whoever leaves its end, in jumps. Default 0.9; 0 where it leads onto something."
+    },
+    "model": {
+     "type": "RunnerModel",
+     "optional": true,
+     "doc": "What it looks like, in place of what the style has: a library model, one of your own from g.model, a kind of creature. It is made to fill the place.",
+     "from": "RunnerThingOptions"
+    },
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres high.",
+     "from": "RunnerThingOptions"
+    },
+    "long": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres along the way.",
+     "from": "RunnerThingOptions"
+    },
+    "wide": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across, where one steers freely. Default 2.2.",
+     "from": "RunnerThingOptions"
+    },
+    "rows": {
+     "type": "number | number[]",
+     "optional": true,
+     "doc": "Which rows it closes for whoever flies: 0 is the lowest. Default the lowest for low, the highest for high, all for a wall.",
+     "from": "RunnerThingOptions"
+    },
+    "firm": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It does not move aside or fall over when it is hit.",
+     "from": "RunnerThingOptions"
+    }
+   }
+  },
+  "RunnerStyleOptions": {
+   "doc": "",
+   "props": {
+    "like": {
+     "type": "RunnerStyleName",
+     "optional": true,
+     "doc": "The style it begins with."
+    },
+    "land": {
+     "type": "BiomeName",
+     "optional": true,
+     "doc": "The landscape beside the way, as in g.world."
+    },
+    "road": {
+     "type": "RunnerRoad",
+     "optional": true,
+     "doc": "The surface of the way: 'asphalt' 'earth' 'sand' 'snow' 'ice' 'planks' 'cobbles' 'plastic' 'panels' 'glow'; or a model of yours, laid one behind the other for as long as it is deep: rails, ropes, keys."
+    },
+    "colors": {
+     "type": "[string, string]",
+     "optional": true,
+     "doc": "Its two colours, between which it wanders."
+    },
+    "things": {
+     "type": "RunnerThingsOptions",
+     "optional": true,
+     "doc": "What stands on it, by kind: { low: 'log', wall: ['boulders', myStatue] }."
+    },
+    "palette": {
+     "type": "RunnerPaletteOptions",
+     "optional": true,
+     "doc": "Colours of what stands on it: { main: '#d8432f', accent: '#ffc21f' }."
+    },
+    "sky": {
+     "type": "SkyOptions",
+     "optional": true,
+     "doc": "Sky, light and weather, as for g.sky."
+    },
+    "music": {
+     "type": "false | MusicStyle",
+     "optional": true,
+     "doc": "Kind of music, unless the game plays some of its own."
+    },
+    "ambience": {
+     "type": "string",
+     "optional": true,
+     "doc": "Sound of the place, as for g.ambience."
+    },
+    "hills": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres that hills beside it go up and down."
+    },
+    "beside": {
+     "type": "false | RunnerBeside",
+     "optional": true,
+     "doc": "What stands beside it by itself: 'land' 'street' 'roofs' 'ruins' 'river' 'stars', or false: nothing but what your pieces bring. Default as in the style it begins with."
+    },
+    "lay": {
+     "type": "Lay",
+     "optional": true,
+     "doc": ""
+    },
+    "free": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "flies": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "water": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "walled": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "speed": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": ""
+    },
+    "has": {
+     "type": "Need[]",
+     "optional": true,
+     "doc": ""
+    },
+    "ride": {
+     "type": "RunnerRide",
+     "optional": true,
+     "doc": ""
+    },
+    "chaser": {
+     "type": "RunnerChaserOptions",
+     "optional": true,
+     "doc": ""
+    },
+    "bends": {
+     "type": "{ radius?: number; down?: number; waves?: number; round?: number }",
+     "optional": true,
+     "doc": ""
+    },
+    "line": {
+     "type": "Partial<StyleDef>",
+     "optional": true,
+     "doc": ""
+    },
+    "surface": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
+  "RunnerTargetOptions": {
+   "doc": "",
+   "props": {
+    "model": {
+     "type": "RunnerModel",
+     "optional": true,
+     "doc": ""
+    },
+    "points": {
+     "type": "number",
+     "optional": true,
+     "doc": "Points for hitting it. Default 50."
+    },
+    "away": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from the edge of the way. Default 2."
+    },
+    "y": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres over the ground of its middle. Default 1.3."
+    }
+   }
+  },
+  "RunnerThingOptions": {
+   "doc": "",
+   "props": {
+    "model": {
+     "type": "RunnerModel",
+     "optional": true,
+     "doc": "What it looks like, in place of what the style has: a library model, one of your own from g.model, a kind of creature. It is made to fill the place."
+    },
+    "h": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres high."
+    },
+    "long": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres along the way."
+    },
+    "wide": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across, where one steers freely. Default 2.2."
+    },
+    "rows": {
+     "type": "number | number[]",
+     "optional": true,
+     "doc": "Which rows it closes for whoever flies: 0 is the lowest. Default the lowest for low, the highest for high, all for a wall."
+    },
+    "firm": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It does not move aside or fall over when it is hit."
+    }
+   }
+  },
+  "RunnerThingsOptions": {
+   "doc": "What stands on the way, by its kind: names of the kit's own drawings, of plants and stones of g.scatter, of library models, or models of your own; in a list one of them each time.",
+   "props": {
+    "low": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "To be jumped over."
+    },
+    "high": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "To slide under."
+    },
+    "wall": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "To go round."
+    },
+    "deck": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "To run on top of."
+    },
+    "ramp": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "Up onto one of those, or into the air."
+    },
+    "rail": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "To grind along."
+    },
+    "side": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "A wall beside the way to run along."
+    },
+    "mover": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "What comes towards him."
+    },
+    "roller": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "What rolls across."
+    },
+    "finish": {
+     "type": "RunnerModel",
+     "optional": true,
+     "doc": "What stands across the way at the finish."
+    }
+   }
+  },
   "SayOptions": {
    "doc": "",
    "props": {
@@ -34966,6 +36971,61 @@
      "type": "CardOptions",
      "optional": true,
      "doc": "What to show on the way: a card that says where it goes. Without one, words and a bar come by themselves when it takes longer than half a second."
+    }
+   }
+  },
+  "ScoutOptions": {
+   "doc": "",
+   "props": {
+    "from": {
+     "type": "number",
+     "optional": false,
+     "doc": "Where the search begins and where it ends, metres along the way."
+    },
+    "to": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "speed": {
+     "type": "(s: number) => number",
+     "optional": false,
+     "doc": "m/s at a place."
+    },
+    "manner": {
+     "type": "(s: number, out: Manner) => Manner",
+     "optional": false,
+     "doc": "Fills in what somebody can do at a place."
+    },
+    "into": {
+     "type": "Manner",
+     "optional": false,
+     "doc": ""
+    },
+    "field": {
+     "type": "Field",
+     "optional": false,
+     "doc": ""
+    },
+    "rest": {
+     "type": "number",
+     "optional": false,
+     "doc": "Seconds between two presses."
+    },
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many ways it follows side by side."
+    },
+    "prizes": {
+     "type": "readonly Prize[]",
+     "optional": true,
+     "doc": ""
+    },
+    "pains": {
+     "type": "number",
+     "optional": true,
+     "doc": "What a press costs, in coins: the more, the less he runs to and fro for them."
     }
    }
   },
@@ -40243,7 +42303,7 @@
    "doc": ""
   },
   "BattlePlace": {
-   "is": "'village' | 'dungeon' | 'harbour' | 'forest' | 'station' | 'pass' | 'ruins' | 'roofs'",
+   "is": "'village' | 'dungeon' | 'harbour' | 'forest' | 'station' | 'roofs' | 'ruins' | 'pass'",
    "doc": ""
   },
   "BattleShape": {
@@ -40539,7 +42599,7 @@
    "doc": ""
   },
   "Inside": {
-   "is": "'locker' | 'closet' | 'bed' | 'crate'",
+   "is": "'bed' | 'locker' | 'closet' | 'crate'",
    "doc": ""
   },
   "Judgement": {
@@ -40605,6 +42665,10 @@
   "MusicStyle": {
    "is": "'orchestral' | 'battle' | 'dungeon' | 'folk' | 'pirate' | 'chiptune' | 'synthwave' | 'lofi' | 'techno' | 'horror' | 'jazz' | 'western' | 'ambient' | 'tribal' | 'puzzle' | 'heavymetal' | 'calm' | 'funk' | 'eastern' | 'winter' | (string & {})",
    "doc": ""
+  },
+  "Need": {
+   "is": "'side' | 'rail' | 'low' | 'high' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'lanes'",
+   "doc": "What there can be in a style: words of what the phrases need."
   },
   "NetNews": {
    "is": "'in' | 'out' | 'left' | 'stop' | 'start' | 'over' | 'join' | 'change' | 'leave' | 'wait' | 'host' | 'live' | 'differ'",
@@ -40698,6 +42762,46 @@
    "is": "(RowOptions | string | false | null)[]",
    "doc": "Rows as a game writes them: with options, or only words. What is false is left out: [a, stars > 3 && b]."
   },
+  "RunnerBeside": {
+   "is": "'river' | 'land' | 'stars' | 'street' | 'roofs' | 'ruins'",
+   "doc": ""
+  },
+  "RunnerDoing": {
+   "is": "'out' | 'rail' | 'jump' | 'wall' | 'slide' | 'run'",
+   "doc": ""
+  },
+  "RunnerLane": {
+   "is": "'left' | 'middle' | 'right' | number",
+   "doc": "A lane: 0 is the middle, below 0 to the left of it. Where one steers freely, metres to the right of the middle."
+  },
+  "RunnerLanes": {
+   "is": "RunnerLane | 'all' | RunnerLane[]",
+   "doc": ""
+  },
+  "RunnerModel": {
+   "is": "Figure | (() => Figure)",
+   "doc": "Something to look at: a library name, a kind of creature, a model of your own, or a function that makes it anew each time."
+  },
+  "RunnerRide": {
+   "is": "'board' | 'raft' | 'skis' | 'tray' | 'skates'",
+   "doc": ""
+  },
+  "RunnerRoad": {
+   "is": "StyleDef['pattern'] | Exclude<RunnerModel, string>",
+   "doc": "The surface of the way: a pattern, or a model of your own that is laid one behind the other."
+  },
+  "RunnerStyleName": {
+   "is": "'alien' | 'city' | 'river' | 'island' | 'desert' | 'snow' | 'autumn' | 'swamp' | 'moon' | 'crystal' | 'mushroom' | 'meadow' | 'cherry' | 'jungle' | 'volcano' | 'graveyard' | 'temple' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'beach' | 'tundra' | 'farmland' | 'wasteland' | 'space' | 'rooftops'",
+   "doc": ""
+  },
+  "RunnerThingName": {
+   "is": "'side' | 'rail' | 'low' | 'high' | 'wall' | 'roller' | 'gap' | 'deck' | 'ramp' | 'mover'",
+   "doc": ""
+  },
+  "RunnerView": {
+   "is": "'top' | 'side' | 'behind'",
+   "doc": ""
+  },
   "SceneFn": {
    "is": "(g: Game, params: any) => SceneRuns | Promise<SceneRuns> | Generator<string | number | void, any, any> | AsyncGenerator<string | number | void, any, any>",
    "doc": "Builds a scene: a level, a menu, a shop. Return a function to run on every step, or hooks. One that takes long may be a generator: *play(g) { yield 'Carving the island'; … }. Each yield tells the loading screen what comes next, or how far it is (0..1). An async scene is waited for as well, until it waits itself for time or for the player."
@@ -40728,6 +42832,10 @@
   },
   "SkyTime": {
    "is": "'dusk' | 'dawn' | 'morning' | 'noon' | 'afternoon' | 'golden' | 'sunset' | 'night' | 'midnight'",
+   "doc": ""
+  },
+  "SolidKind": {
+   "is": "'side' | 'rail' | 'low' | 'high' | 'wall' | 'gap' | 'deck' | 'ramp' | 'corner'",
    "doc": ""
   },
   "SpaceName": {
@@ -40764,6 +42872,14 @@
   },
   "ThemeName": {
    "is": "'storybook' | 'cinematic' | 'candy' | 'neon' | 'horror' | 'noir' | 'scifi' | 'pixel' | 'clean' | 'comic' | 'craft' | 'western' | 'soft' | 'tech'",
+   "doc": ""
+  },
+  "Thing": {
+   "is": "RunnerModel | RunnerModel[]",
+   "doc": ""
+  },
+  "ThingKind": {
+   "is": "'side' | 'rail' | 'low' | 'high' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'corner'",
    "doc": ""
   },
   "Tint": {
@@ -40872,6 +42988,10 @@
    "sig": "EASES: { linear: (t: number) => number; in: (t: number) => number; out: (t: number) => number; inOut: (t: number) => number; back: (t: number) => number; elastic: (t: number) => number; bounce: (t: number) =",
    "doc": ""
   },
+  "GIFTS": {
+   "sig": "GIFTS: readonly ['magnet', 'shield', 'boots', 'double', 'wings']",
+   "doc": ""
+  },
   "GLOBALS": {
    "sig": "GLOBALS: { gTime: { value: number; }; gEyeLight: { value: Vector4; }; gEyeLightAt: { value: Vector3; }; gSunDir: { value: Vector3; }; gSunColor: { value: Vector3; }; gFog: { value: Vector4; }; gFogColor: { val",
    "doc": "Values that every shader can read. Change .value here; shaders see gSunDir as g.sunDir, gTime as g.time and so on, from the next picture on."
@@ -40891,6 +43011,10 @@
   "POSES": {
    "sig": "POSES: Record<string, string>",
    "doc": "What it looks like while it does something special."
+  },
+  "RIDES": {
+   "sig": "RIDES: readonly RunnerRide[]",
+   "doc": ""
   },
   "SHAPE_COLOR": {
    "sig": "SHAPE_COLOR: Record<string, string>",
@@ -41083,6 +43207,10 @@
   "seatOf": {
    "sig": "seatOf: (e: Entity) => Seat",
    "doc": "What somebody sits in, if they do."
+  },
+  "setup": {
+   "sig": "setup(o: RunnerOptions, seed: number | string, view: RunnerView | null, knows: Ground['knows']): Omit<RunnerSetup, 'ends' | 'stops' | 'together'>",
+   "doc": "Makes of the options what the rules go by."
   },
   "smooth": {
    "sig": "smooth: (a: number, b: number, v: number) => number",
