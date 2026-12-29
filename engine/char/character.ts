@@ -82,6 +82,8 @@ const INSTEAD: Record<string, string[]> = {
 }
 /** Finds the shared names among a model's own clip names. */
 const OWN: [string, RegExp][] = [['idle', /idle|stand|breath/i], ['walk', /walk/i], ['run', /run|gallop|sprint|trot/i], ['jump', /jump/i], ['fall', /fall|air/i], ['attack', /attack|bite|punch|headbutt|slash|weapon/i], ['hit', /hit|hurt|damage|rec[ei]+ve/i], ['die', /death|die|dead/i], ['fly', /fly|flap/i], ['swim', /swim/i], ['dance', /dance/i], ['yes', /yes/i], ['no', /^no$/i], ['wave', /wave/i], ['cast', /cast|spell/i], ['roar', /roar|howl/i]]
+/** Other words for parts of somebody: a hand by its side, and the places of a body (flesh/own.ts). */
+const PARTS: Record<string, string> = { right: 'handR', left: 'handL', top: 'head', face: 'head', belly: 'spine', back: 'chest', seat: 'hips', shoulderL: 'armL', shoulderR: 'armR', shinL: 'calfL', shinR: 'calfR' }, LIMBS = ['forearmL', 'forearmR', 'toeL', 'toeR']
 const _v = new Vector3(), _w = new Vector3(), _s = new Sphere()
 
 const reaches = new Map<string, number>(), slim = (r: Rig) => r.id === 'universal' // from the wrist to the middle of the hand
@@ -339,8 +341,12 @@ export class Character extends Entity {
   }
   /** What it holds there. */
   holding(slot: HoldPlace): Object3D | undefined { return this.held.get(HOLDS[slot]) }
-  /** World position of a hand, the head, or a bone by name. */
-  part(name: string, out = new Vector3()) { const i = this.rig.bones[name === 'right' ? 'handR' : name === 'left' ? 'handL' : name] ?? this.rig.index.get(name) ?? -1; if (i < 0) return out.copy(this.pos).setY(this.pos.y + this.height * 0.6); return this._look.plain && this.g._inTick ? this._look.plain(this.cues.now, this.rig.names[i], out) : this.anim.bones[i].getWorldPosition(out) }
+  /** World position of a part of him: head neck chest belly hips, shoulderL armL forearmL handL thighL shinL footL toeL and the same with R (where that limb begins: forearmL is his elbow), left and right for his hands, or a bone by its own name. */
+  part(name: string, out = new Vector3()) {
+    const { bones, index, info, names } = this.rig, role = PARTS[name] ?? name, i = bones[role] ?? index.get(info?.bones?.[role] ?? role) ?? -1; if (i >= 0) return this._look.plain && this.g._inTick ? this._look.plain(this.cues.now, names[i], out) : this.anim.bones[i].getWorldPosition(out)
+    if (!(role in bones) && !LIMBS.includes(role)) fail(`${this.label}.part('${name}'): nobody has a part of that name.`, `${closest(name, [...LIMBS, ...Object.keys(PARTS), ...names]).length ? suggest(name, [...LIMBS, ...Object.keys(PARTS), ...names]) + ' ' : ''}There are: head neck chest belly hips, and with L or R: shoulder arm forearm hand thigh shin foot toe; bones go by their own names.`)
+    return out.copy(this.pos).setY(this.pos.y + this.height * 0.6)
+  }
   /** Shows or hides a named part, such as a cape or helmet. */
   wear(part: string | number, on = true) {
     if (typeof part === 'number') return super.wear(part)

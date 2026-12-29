@@ -4269,7 +4269,7 @@
     {
      "name": "part",
      "sig": "part(name: string, out?: Vector3): Vector3",
-     "doc": "World position of a hand, the head, or a bone by name."
+     "doc": "World position of a part of him: head neck chest belly hips, shoulderL armL forearmL handL thighL shinL footL toeL and the same with R (where that limb begins: forearmL is his elbow), left and right for his hands, or a bone by its own name."
     },
     {
      "name": "peek",
@@ -14362,7 +14362,7 @@
     },
     {
      "name": "mood",
-     "sig": "mood: 'down' | 'walk' | 'leap' | 'phone' | 'dead' | 'wait' | 'window' | 'rise' | 'chat' | 'stare' | 'angry' | 'cower'",
+     "sig": "mood: 'down' | 'walk' | 'leap' | 'dead' | 'phone' | 'wait' | 'window' | 'rise' | 'chat' | 'stare' | 'angry' | 'cower'",
      "doc": "What it does just now."
     },
     {
@@ -30433,19 +30433,19 @@
      "doc": "Another number or word, another face, hair and clothes wherever you say nothing. Default: his name."
     },
     "voice": {
-     "type": "string",
+     "type": "VoiceKind",
      "optional": true,
-     "doc": "Whose voice he has by himself, for efforts and speech without a recording: 'woman', 'man', 'child', 'elder', 'giant', 'robot', 'critter'."
+     "doc": "Whose voice he has by himself, for efforts and speech without a recording. A recorded one belongs to the character: g.character('baker', { voice: 'george' })."
     },
     "moves": {
      "type": "Record<string, string>",
      "optional": true,
-     "doc": "Moves of his own in place of the usual ones, wherever he is used: { walk: 'zombie_walk', idle: 'idle_calm' }."
+     "doc": "Moves of his own in place of the usual ones, wherever he is used: { walk: 'zombie_walk', idle: 'idle_calm' }. The usual ones: idle, walk, run, sprint, crouch, jump, fall, talk, hit, die …"
     },
     "mood": {
-     "type": "string",
+     "type": "FleshMood",
      "optional": true,
-     "doc": "The face he makes when nothing happens: 'calm' (default), 'smile', 'stern', 'sad' …"
+     "doc": "The face he makes when nothing happens. Default 'calm', of a child 'smile'."
     }
    }
   },
@@ -31653,7 +31653,7 @@
      "doc": "false leaves the physics library out: nothing is solid or falls, and the game starts sooner. The build does so by itself where it sees nothing with a body; true keeps it."
     },
     "bodies": {
-     "type": "Record<string, ((b: BodyMaker) => void) | [o: FleshOptions, make?: (b: BodyMaker) => void]>",
+     "type": "Bodies",
      "optional": true,
      "doc": "Bodies of your own that are there from the title on, for menus and players' choices: { baker: (b) => { b.wear('chef') }, kid: [{ build: 'child' }, (b) => { b.hair('braids') }] }. The same as g.body."
     },
@@ -46494,7 +46494,7 @@
    "doc": ""
   },
   "BattleElement": {
-   "is": "'dark' | 'ice' | 'wind' | 'poison' | 'fire' | 'holy' | 'shock'",
+   "is": "'dark' | 'ice' | 'wind' | 'poison' | 'fire' | 'shock' | 'holy'",
    "doc": ""
   },
   "BattlePlace": {
@@ -46545,6 +46545,10 @@
    "is": "'toy' | 'painted' | 'real'",
    "doc": ""
   },
+  "Bodies": {
+   "is": "Record<string, ((b: BodyMaker) => void) | [o: FleshOptions, make?: (b: BodyMaker) => void]>",
+   "doc": "A cast by names, for game({ bodies }): what g.body is told of each, a function or [options, function]. In a file of its own: export const CAST = { … } satisfies Bodies."
+  },
   "BodyKind": {
    "is": "'metal' | 'wood' | 'box' | 'plate' | 'tin' | 'glass' | 'stone' | 'plastic' | 'skin' | 'bell' | 'bar' | 'vibes' | 'glock' | 'coin' | 'piano'",
    "doc": ""
@@ -46574,7 +46578,7 @@
    "doc": "What a state may be: a function that runs on every step, or an object with enter, tick and exit. Return another state's name to go there."
   },
   "BrowKind": {
-   "is": "'soft' | 'none' | 'thin' | 'bushy' | 'thick' | 'stern'",
+   "is": "'soft' | 'none' | 'thin' | 'bushy' | 'stern' | 'thick'",
    "doc": ""
   },
   "BuildModel": {
@@ -46650,7 +46654,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'swing' | 'hang' | 'wall' | 'glide' | 'pound' | 'slide' | 'swim' | 'hook' | 'rope' | 'dash' | 'fall' | 'run' | 'crouch' | 'pull' | 'zip' | 'dead'",
+   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'swing' | 'hang' | 'wall' | 'glide' | 'pound' | 'slide' | 'swim' | 'hook' | 'rope' | 'dead' | 'dash' | 'fall' | 'run' | 'crouch' | 'pull' | 'zip'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -46724,6 +46728,10 @@
   "FleshBuild": {
    "is": "'elder' | 'child' | 'giant' | 'ghost' | 'toy' | 'hero' | 'person' | 'dwarf'",
    "doc": ""
+  },
+  "FleshMood": {
+   "is": "'calm' | 'smile' | 'joy' | 'stern' | 'sad' | 'rage' | 'shout' | 'shock' | 'pain' | 'cry' | 'laugh' | 'effort' | 'dazed' | 'asleep' | 'dead'",
+   "doc": "Faces that somebody can keep."
   },
   "FleshPattern": {
    "is": "'stripes' | 'dots' | 'patches' | 'hoops' | 'checks' | 'tartan' | 'diamonds'",

@@ -3,8 +3,8 @@
 // works wherever a name of the library does.
 import { BufferAttribute, BufferGeometry, Color, Matrix4, Object3D, Skeleton, SkinnedMesh, Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
-import { VOICES } from '../audio/voice'
-import { check, fail, suggest } from '../core/errors'
+import { VOICE_NAMES } from '../audio/lines'
+import { check, closest, fail, suggest, within } from '../core/errors'
 import { digest } from '../core/stored'
 import { KINDS } from './creature-kinds'
 import { bonesOf } from './flesh/bones'
@@ -13,7 +13,7 @@ import type { Figure } from './flesh/figure'
 import { Frame, numbers } from './flesh/frame'
 import { outline } from './flesh/knit'
 import { fleshMaterial } from './flesh/look'
-import { BodyMaker, type FleshOptions, type Recipe } from './flesh/maker'
+import { BodyMaker, SPANS, type FleshOptions, type Recipe } from './flesh/maker'
 import type { Features } from './flesh/mien'
 import { socketsOf } from './flesh/own'
 import { Skin } from './flesh/skin'
@@ -31,6 +31,15 @@ function hangsOf({ frame, frame: { list }, drapes, props, wings, n, k, t, over, 
   return {
     skirt, k: n.tall / 1.78, s, big: [0.074 * t + over, 0.05 * t + over, 0.115 * k * (0.5 + 0.5 * n.thick) + over, 0.036 * t + sleeves], wings: wings.map((i) => list[i].name), props: props.map((p) => ({ a: p.a[0], from: local(...p.a), b: p.b[0], to: local(...p.b), r: p.r, s: p.s })),
     list: drapes.map((d) => ({ on: d.on, lies: list[frame.no(d.on)].lies.toArray(), cols: d.cols, rows: d.rows, closed: d.closed, pins: d.pins.map((i) => list[i].name), top: d.top.flatMap((p) => local(d.on, p)), stiff: d.stiff, legs: d.legs, back: d.back, deep: d.deep / s, ...(d.waist ? { waist: { on: d.waist.bone, share: d.waist.share, top: d.top.flatMap((p) => local(d.waist!.bone, p)) } } : {}) })),
+  }
+}
+/** Whoever is told to walk by a word that is no move would walk like everybody, and nobody would know why. */
+function knows(g: Game, moves: Record<string, string>, where: string) {
+  const a = g.assets, by: Record<string, string> = (a.manifest['data:rig/universal'] as any)?.moves ?? {}, lib = ((g.tool.catalog?.clip ?? []) as string[]).filter((c) => c.startsWith('universal/')).map((c) => c.slice(10)), all = [...new Set([...Object.keys(by), ...lib])]
+  for (const [move, own] of Object.entries(moves)) {
+    if (!all.includes(move)) fail(`${where}: moves: nobody ever makes a move called "${move}".`, `${closest(move, all).length ? suggest(move, all) + ' ' : ''}Those he makes by himself: idle, walk, run, sprint, crouch, crouch_walk, jump, fall, land, talk, hit, die.`)
+    if (a.clip(`universal/${by[own] ?? own}`)) continue; const near = closest(own, all, 5); if (all.includes(own)) fail(`${where}: moves: "${own}" is in the library but not in this build, because your code puts its name together while running.`, `Add it to your game: game({ assets: ['${own}'], … }).`)
+    fail(`${where}: moves: { ${move}: '${own}' }: people have no such move.`, `${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}Look for one: ./geco find --kind clip ${move}`)
   }
 }
 /** Makes a body and enters it under its name, as if it were one of the library. */
@@ -60,9 +69,10 @@ export const fleshPlugin: Plugin = {
     const made = new Map<string, { as: string; n: number }>()
     g.body = (name, o = {}, tell) => {
       const where = `g.body('${name}')`; if (typeof name !== 'string' || !/^[a-z]\w*$/i.test(name)) fail(`g.body(${JSON.stringify(name)}): a body needs a name of letters and digits first.`, "Example: g.body('baker', { build: 'dwarf' }, (b) => { b.wear('chef') }). Then: g.character('baker', { pos: [0, 0] }).")
-      if (typeof o === 'function') { tell = o; o = {} } check(o, 'FleshOptions', where); if (tell !== undefined && typeof tell !== 'function') fail(`${where}: what he looks like is told in a function.`, `Example: g.body('${name}', { build: 'child' }, (b) => { b.hair('curly', 'red').wear('raincoat') }).`)
+      if (typeof o === 'function') { tell = o; o = {} } if ((VOICE_NAMES as readonly string[]).includes(o.voice!)) fail(`${where}: "${o.voice}" is a recorded voice, and that belongs to the character.`, `g.character('${name}', { voice: '${o.voice}' }). Here stands how he sounds without one: 'woman', 'elder', 'robot' …`)
+      within(check(o, 'FleshOptions', where), SPANS.body, 'FleshOptions', where); if (tell !== undefined && typeof tell !== 'function') fail(`${where}: what he looks like is told in a function.`, `Example: g.body('${name}', { build: 'child' }, (b) => { b.hair('curly', 'red').wear('raincoat') }).`)
       if (!made.has(name) && (Object.hasOwn(KINDS, name) || g.assets.has('model', name))) fail(`${where}: there is ${Object.hasOwn(KINDS, name) ? 'a kind of creature' : 'a model of the library'} of that name already.`, `Call yours something else: g.body('my_${name}', …).`)
-      if (o.voice !== undefined && !(VOICES as readonly string[]).includes(o.voice)) fail(`${where}: there is no voice "${o.voice}".`, suggest(o.voice, VOICES)); if (!library.packs.has('universal')) fail(`${where}: the moves of people are not in this build, because it did not see that your code makes bodies.`, "Name them: game({ assets: ['data:body_f', 'data:body_m'] }), or both in the list of assets: { only: […] } if you have one."); return make(g, made, name, o, tell ?? (() => {}))
+      if (!library.packs.has('universal')) fail(`${where}: the moves of people are not in this build, because it did not see that your code makes bodies.`, "Name them: game({ assets: ['data:body_f', 'data:body_m'] }), or both in the list of assets: { only: […] } if you have one."); if (o.moves) knows(g, o.moves, where); return make(g, made, name, o, tell ?? (() => {}))
     }
     for (const [name, x] of Object.entries(g.config.bodies ?? {})) if (Array.isArray(x)) g.body(name, x[0], x[1]); else g.body(name, x)
   },
