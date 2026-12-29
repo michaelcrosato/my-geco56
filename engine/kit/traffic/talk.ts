@@ -15,7 +15,7 @@ export class Talk {
   constructor(readonly T: Traffic) {}
   private get g() { return this.T.g as any }
   /** Metres to the nearest ear. */
-  private away(x: number, z: number) { let d = Infinity; for (const r of this.g.render.rigs) d = Math.min(d, Math.hypot(r.three.position.x - x, r.three.position.z - z)); return d }
+  private away(x: number, z: number) { let d = Infinity; for (const e of this.g.render.eyes.at) d = Math.min(d, Math.hypot(e.x - x, e.z - z)); return d }
   horn({ what, car }: Flow['news'][number]) {
     if (this.away(car.x, car.z) > 60) return; const at = { x: car.x, y: car.y + 1, z: car.z }, big = car.frame.len > 6; if (what === 'honk') this.g.sfx?.(big ? 'car_horn_4' : `car_horn_${1 + car.id % 3}`, { at, volume: 0.55, pitch: big ? 0.8 : 0.94 + (car.id % 7) * 0.02, range: 60 }); else this.g.sfx?.('tyre_skid_2', { at, volume: 0.35, range: 45 })
   }

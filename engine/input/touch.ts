@@ -4,6 +4,7 @@ import { hasPlan, inPlan } from '../kit/plan'
 import type { Game } from '../game'
 import { LONG, type Action } from './actions'
 import type { Devices, Mix, Pull } from './devices'
+import { rests } from './rests'
 import type { Player } from './input'
 import { clamp, wrapAngle } from '../core/math'
 import { iconHtml } from './glyphs'
@@ -414,11 +415,12 @@ const FEET = ['jump', 'dash', 'roll', 'crouch', 'sprint', 'attack', 'heavy', 'bl
  */
 function idleOf(g: any, p: Player, c: any): Set<string> {
   const out = new Set<string>(); if (g.inputs.devices.seat(p).strokes) for (const a of ['jump', 'slide', 'crouch', 'roll', 'up', 'down', 'rise', 'dive']) out.add(a); if (g.inputs.usesPointer) return out; const asked = p.input._asked, has = g.inputs.index as Map<string, number>, no = (a: string, idle: boolean) => { if (idle && !asked.has(a)) out.add(a) }
+  for (const a of rests.get(p) ?? []) out.add(a) // what a kit has no use for just now: turning furniture with nothing in the hand
   const drives = !!c.controls && !!c.tune, flies = /^(plane|heli|ship)$/.test(c.kind), skill = (a: string) => !!g.inputs.devices.order.find((x: Action) => x.name === a)?.skill
   if (drives || c.actor) for (const a of drives ? FEET : WHEELS) if (has.has(a) && !skill(a)) no(a, !drives || !(flies && /^(jump|crouch|roll)$/.test(a) || a === 'jump' && !has.has('drift')))
   if (p.camera?.mode !== 'first') return out; const gun = c.gun, shoots = gun && gun.o?.kind !== 'melee'
   no('fire', !gun); no('aim', !shoots); no('reload', !shoots); for (const a of ['next', 'prev']) no(a, !((c.guns?.length ?? 0) > 1)); no('inspect', !gun); no('light', !g.torches?.get(c))
-  no('journal', !papers(g).length); no('map', hasPlan(g) && inPlan(g, p) && !Object.values((g.state.$seen ?? {}) as Record<string, number[]>).some((l) => l.length > 1))
+  no('journal', !papers(g).length); no('map', hasPlan(g) && inPlan(g, p) ? !Object.values((g.state.$seen ?? {}) as Record<string, number[]>).some((l) => l.length > 1) : !g._mapped)
   // Nothing to throw: the display counts it, and says none.
   const n = p.hud?.stock?.() ?? g.hud?.stock?.(), look = g.inputs.devices.touch.looks('throw'); if (n === 0 || look === 0 || look === '0') out.add('throw'); return out
 }

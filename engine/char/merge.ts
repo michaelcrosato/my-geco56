@@ -129,7 +129,7 @@ export const HIDDEN = seeThrough(new Shader({ name: 'hidden', transparent: true,
 struct Vary { @flat look: vec4f }
 @vertex fn corner(in: In) -> Vary { let o = thing(in.slot); return Vary(g.viewProj * vec4f(bodyAt(in, o).at, 1), o.tint); }
 @fragment fn paint(v: Vary) -> @location(0) vec4f {
-  if (!outermost(v.clip) || behindDepth(screenUv(v.clip)) > metres(v.clip.z) - 0.05) { discard; }
+  if (!outermost(v.clip) || behindDepth(screenUv(v.clip)) > metresAt(v.clip.z, screenUv(v.clip)) - 0.05) { discard; }
   let wide = max(1.0, g.size.y / 600.0); var bare = 0.0; for (var i = 0; i < 8; i++) { let a = f32(i) * PI / 4.0; bare += step(1.0, glassAt(vec2i(v.clip.xy + vec2f(cos(a), sin(a)) * wide))); }
   return vec4f(v.look.rgb, min(1.0, v.look.a * (0.8 + 2.2 * smoothstep(0.0, 4.0, bare))));
 }` }))

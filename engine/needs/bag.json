@@ -1,0 +1,25 @@
+{
+ "words": {
+  ".bag+first": [
+   "model:first_person_hands"
+  ]
+ },
+ "iconsOf": {
+  ".bag": [
+   "back",
+   "bag",
+   "close",
+   "coin",
+   "coins",
+   "hand_arrow_down",
+   "hammer",
+   "hand",
+   "heart",
+   "next",
+   "package",
+   "plus",
+   "sort_descending",
+   "swap"
+  ]
+ }
+}

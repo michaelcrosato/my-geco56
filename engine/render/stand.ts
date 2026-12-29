@@ -43,9 +43,9 @@ export class Stand {
   }
   /** Sends those whose crowns are on their way. */
   private draw() {
-    const { mat } = this, eye = this.g.render.rigs[0].three, near = this.flat / offAt(1); this.aside.forEach((a, k) => {
+    const { mat } = this, eyes = this.g.render.eyes.list, near = this.flat / offAt(1); this.aside.forEach((a, k) => {
       let n = 0; for (const [i, left] of this.out) {
-        const o = i * 16, size = Math.hypot(mat[o], mat[o + 1], mat[o + 2]), far = Math.hypot(mat[o + 12] - eye.position.x, mat[o + 13] - eye.position.y, mat[o + 14] - eye.position.z) * Math.tan(eye.fov * Math.PI / 360) * 1.732; if (this.aside.length > 1 && +(far > near * size) !== k) continue
+        const o = i * 16, size = Math.hypot(mat[o], mat[o + 1], mat[o + 2]); let far = Infinity; for (const { at, three, coarse } of eyes) far = Math.min(far, Math.hypot(mat[o + 12] - at.x, mat[o + 13] - at.y, mat[o + 14] - at.z) * Math.tan(three.fov * Math.PI / 360) * 1.732 * coarse); if (this.aside.length > 1 && +(far > near * size) !== k) continue
         if (n * 16 === a.at.array.length) for (const l of [a.at, a.fade]) { const b = new Float32Array(l.array.length * 2); b.set(l.array); l.array = b; (l as { count: number }).count = b.length / l.itemSize } a.at.array.set(mat.subarray(o, o + 16), n * 16); Veil.mark(left, this.crown!, mat[o + 13], Math.hypot(mat[o + 4], mat[o + 5], mat[o + 6]), a.fade.array, n * 2); n++
       } for (const m of a.meshes) { m.count = n; m.visible = n > 0 } a.at.needsUpdate = a.fade.needsUpdate = true
     })

@@ -41,7 +41,7 @@ export class Furniture {
   }
   /** What has come near to an eye gets its full shape, the rest the simple one. */
   private thin() {
-    if (this.turn++ % 8 !== 1) return; const eyes = this.g.render.rigs.map((r) => r.three.position), reach = /high|ultra/.test(this.g.render.quality.name) ? 60 : 36
+    if (this.turn++ % 8 !== 1) return; const { at: eyes } = this.g.render.eyes, reach = /high|ultra/.test(this.g.render.quality.name) ? 60 : 36
     for (const { mesh, pairs } of Object.values(this.lots)) for (const p of pairs) { const away = eyes.every((e) => e.distanceToSquared(p.at) > (p.away ? reach * 0.95 : reach) ** 2); if (away !== p.away) { p.away = away; mesh.setGeometryIdAt(p.i, away ? p.far : p.near) } }
   }
   one(geo: BufferGeometry, at: Spot, o: { mat?: Coat; shadow?: boolean } = {}) { const m = new Mesh(geo, this.mat(o.mat)); m.position.set(at.x, at.y, at.z); m.rotation.y = at.yaw; m.castShadow = o.shadow !== false; m.receiveShadow = true; m.userData.noCollide = true; this.root.add(m); return m }

@@ -12,6 +12,7 @@ export const bindings = (name: string, u: Uniforms) => `${block(u).wgsl}\n@group
 /** Corners, pixels and compute shaders. */
 const ALL = 7
 export class Common {
+  /** Which of the switches of all shaders this needs in the picture that comes next. */ asks: Partial<Record<keyof Gpu['turns'], boolean>> = {}
   readonly layout: GPUBindGroupLayout; private readonly block: Block; private readonly buffer: GPUBuffer; private readonly pics: ReturnType<typeof pictures>; private group?: GPUBindGroup; private frame = -1
   /** here: a value that is 1 while the scene itself is drawn, 0 for a portrait or whatever else is painted meanwhile. */
   constructor(readonly gpu: Gpu, readonly scene: Object3D, readonly uniforms: Uniforms & { here: { value: number } }, /** Switches for the shaders of everything that takes light. */ readonly flags: Flags) {

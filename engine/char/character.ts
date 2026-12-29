@@ -1,10 +1,10 @@
 import { Nerves, makeStatue, type StatueOptions } from './nerves'
-import { type Bone, Box3, Mesh, Object3D, Vector3, Frustum, Matrix4, Sphere, type SkinnedMesh } from 'three'
+import { type Bone, Box3, Mesh, Object3D, Vector3, Sphere, type SkinnedMesh } from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import type { Game, Plugin } from '../game'
 import { Entity, standing, type EntityOptions, type Hurt } from '../core/entity'
 import { check, closest, fail, warn } from '../core/errors'
-import { clamp, toSpeed, type Place, type Tint } from '../core/math'
+import { clamp, toSpeed, wrapAngle, type Place, type Tint } from '../core/math'
 import type { CameraMode, CameraOptions } from '../render/camera'
 import type { MaterialLike } from '../render/materials'
 import type { CameraRig } from '../render/camera'
@@ -22,8 +22,10 @@ import { madePose } from './poses'
 import { Skills, type HeroOptions } from './skills'
 import { Veil } from './veil'
 import { heldObject, isHeld, type Held, type HeldOptions } from './held'
-import { Cues } from './motion/cue'
+import type { Gate } from '../physics/gates'
+import { Cues, type Note } from './motion/cue'
 import { renewed, type Look, type Rules } from './motion/halves'
+import type { V3 } from './motion/move'
 import { chosen, type Habit, type HabitsOptions } from './motion/habits'
 import { careFor, Poser } from './motion/poser'
 import { Runner } from './motion/runner'
@@ -77,7 +79,7 @@ const INSTEAD: Record<string, string[]> = {
 }
 /** Finds the shared names among a model's own clip names. */
 const OWN: [string, RegExp][] = [['idle', /idle|stand|breath/i], ['walk', /walk/i], ['run', /run|gallop|sprint|trot/i], ['jump', /jump/i], ['fall', /fall|air/i], ['attack', /attack|bite|punch|headbutt|slash|weapon/i], ['hit', /hit|hurt|damage|rec[ei]+ve/i], ['die', /death|die|dead/i], ['fly', /fly|flap/i], ['swim', /swim/i], ['dance', /dance/i], ['yes', /yes/i], ['no', /^no$/i], ['wave', /wave/i], ['cast', /cast|spell/i], ['roar', /roar|howl/i]]
-const _v = new Vector3(), _w = new Vector3(), _m = new Matrix4(), _s = new Sphere()
+const _v = new Vector3(), _w = new Vector3(), _s = new Sphere()
 
 const reaches = new Map<string, number>(), slim = (r: Rig) => r.id === 'universal' // from the wrist to the middle of the hand
 
@@ -252,6 +254,11 @@ export class Character extends Entity {
     // Somebody else sets its height, step after step: it is moved by hand.
     this.lifted = Math.abs(this.pos.y - this.leftY) > 1e-4 && !this.mover.grounded ? Math.min(30, this.lifted + 1) : Math.max(0, this.lifted - 3); if (this.lifted > 9) this.vel.y = Math.max(this.vel.y, -1); this._rules.step(dt); this.nerves?.step(dt); this.leftY = this.pos.y; if (!this._dark) this._look.count?.(dt)
   }
+  /** @internal Has gone through an opening and was turned by so many radians: what is written down of the last steps goes with him, so he runs on in the same stride. */
+  _through(gate: Gate, turn: number) {
+    const { before, now } = this.cues, half = this.height / 2, on = (p: V3) => { _v.set(p.x, p.y + half, p.z); gate.place(_v); p.x = _v.x; p.y = _v.y - half; p.z = _v.z }, way = (p: V3) => { gate.way(_v.set(p.x, p.y, p.z)); p.x = _v.x; p.y = _v.y; p.z = _v.z }
+    for (const q of [before, now] as Note[]) { on(q.pos); on(q.eyes); way(q.vel); way(q.push); way(q.wind); q.yaw = wrapAngle(q.yaw + turn); if (!gate.flat && !gate.other.flat) { way(q.floor.out); way(q.floor.push) } } now.still = true; now.leaps++ // what holds on to the world lets go
+  }
   /** @internal When everybody has moved: writes down what a look may know, also of those who are carried. */ _tell() { this._rules.tell(this.cues.next(this, this.lifted > 9)) }
   /** Does deep water carry it? Jump leaps out of it. */ swimming = false
   /** @internal keeps bodies from standing inside each other */ _apart(o: Character) {
@@ -306,6 +313,11 @@ export class Character extends Entity {
     if (so?.pos) item.position.fromArray(so.pos); if (so?.rot) item.quaternion.fromArray(so.rot)
     const bone = this.anim.bones[i]; bone.updateWorldMatrix(true, false); const k = bone.getWorldScale(_v).x / this._ob.getWorldScale(_w).x || 1; item.scale.setScalar(so?.scale ?? (/^toy/.test(name) && /^toy/.test(meta.rig ?? '') ? this.fit / k : 1 / k)) // toy things were made for toy hands
     item.traverse((x) => { const m = x as Mesh; if (m.isMesh) { m.castShadow = true; m.frustumCulled = false } }); item.name = name; bone.add(item); this.held.set(slot, item); return item
+  }
+  /** @internal Something else in a hand for a while, a spade for a square: gives what it is there, and puts back what was there before unless somebody has changed it meanwhile. */
+  _borrow(slot: 'right' | 'left', what: Held, o?: HeldOptions): { item?: Object3D; back(): void } {
+    const was = this.held.get(slot), bone = was?.parent; was?.removeFromParent(); this.held.delete(slot); const item = this.hold(slot, what, o)
+    return { item, back: () => { if (this.held.get(slot) !== item) return; this.hold(slot); if (was && bone) { bone.add(was); this.held.set(slot, was) } } }
   }
   /** What it holds in a place, as a three.js object. */
   holding(slot: 'right' | 'left' | 'back' | 'head') { return this.held.get(slot) }
@@ -388,9 +400,9 @@ export const characterPlugin: Plugin = {
       for (const c of list) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = cells.get((Math.floor(c.pos.x / 2.5) + i) * 73856093 ^ (Math.floor(c.pos.z / 2.5) + j) * 19349663); if (l) for (const o of l) if (o.id > c.id) c._apart(o) }
     }
     /** Whom the cameras see. again: one of them has jumped since. */
-    const cams: { f: Frustum; p: Vector3 }[] = [], look = (gg: Game, dt: number, again: boolean) => {
-      const { rigs } = gg.render; cams.length = rigs.length; for (let i = 0; i < rigs.length; i++) { const c = rigs[i].three, q = cams[i] ??= { f: new Frustum(), p: c.position }; q.p = c.position; c.updateMatrixWorld(); q.f.setFromProjectionMatrix(_m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)) }
-      for (const e of gg.entities) if (e instanceof Character && !(again && (!e.unseen || !e.visible))) { const at = e.drawnAt /* also of one who sits in something */; let d = Infinity; for (const c of cams) d = Math.min(d, c.p.distanceTo(at)); _s.center.copy(at); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && cams.some((c) => c.f.intersectsSphere(_s) || c.p.distanceTo(_s.center) < 8); if (seen || !again) e._animate(dt, d, seen, frame, again) }
+    const look = (gg: Game, dt: number, again: boolean) => {
+      const { eyes } = gg.render
+      for (const e of gg.entities) if (e instanceof Character && !(again && (!e.unseen || !e.visible))) { const at = e.drawnAt /* also of one who sits in something */, d = eyes.far(at); _s.center.copy(at); _s.center.y += e.height / 2 + (e.nerves?.clung ?? 0); _s.radius = e.height * 1.1 + 1.5; const seen = e.visible && (eyes.sees(_s.center.x, _s.center.y, _s.center.z, _s.radius) || eyes.near(_s.center) < 8); if (seen || !again) e._animate(dt, d, seen, frame, again) }
     }
     ;(this as Plugin).frame = (gg, dt) => { frame++; look(gg, dt, false) }; (this as Plugin).draw = (gg) => { if (gg.render.jumped) look(gg, 0, true) }
   },

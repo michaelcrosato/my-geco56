@@ -1,9 +1,10 @@
 // Deep space: clouds of gas with colours of their own, a near star, a black hole, a belt of rocks, and dust that shows how fast you fly.
-import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Object3D, PerspectiveCamera, Vector3 } from 'three'
+import { AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Object3D, Vector3 } from 'three'
 import { check, fail, pickNamed } from '../../core/errors'
 import { Rng, toColor, type Tint } from '../../core/math'
 import type { Sheet } from '../../gpu/pictures'
 import { Shader } from '../../gpu/shader'
+import type { Eye } from '../../render/eyes'
 import { dotted } from './heavens'
 
 export type SpaceName = 'ember' | 'lagoon' | 'orchid' | 'abyss' | 'aurora' | 'forge' | 'frost' | 'dusk'
@@ -154,9 +155,10 @@ struct Vary { q: vec2f, look: vec4f, sun: vec3f }
 }` }))
 }
 
+const _v = new Vector3()
 /** What only space has: the near star, the black hole, the belt, and specks that show speed. */
 export class Deep {
-  readonly root = new Object3D(); readonly holeDir = new Vector3(0, 0, 1); private parts: Mesh[] = []; private specks?: Mesh<InstancedBufferGeometry, Shader>; private was = new Vector3(NaN, 0, 0); private flow = new Vector3()
+  readonly root = new Object3D(); readonly holeDir = new Vector3(0, 0, 1); private parts: Mesh[] = []; private specks?: Mesh<InstancedBufferGeometry, Shader>; /** How fast each eye flies. */ private readonly flows = new WeakMap<Eye, { was: Vector3; flow: Vector3 }>(); private readonly flow = new Vector3()
   private quad?: BufferGeometry
   set(L: SpaceLook | undefined, quad: BufferGeometry, o: { sun: Vector3; noise: () => Sheet; space: { value: Sheet | null }; size: { value: number }; steps: number; weak: boolean }) {
     this.dispose(); if (!L) return; this.quad = quad; const add = (m: Mesh, order: number) => { m.frustumCulled = false; m.renderOrder = order; m.userData.noCollide = true; this.parts.push(m); this.root.add(m) }
@@ -179,10 +181,12 @@ struct Vary { q: vec2f, a: f32 }
       })); add(m, 5)
     }
   }
-  /** Measures how fast the eye moves. A cut is not a flight. */
-  frame(dt: number, cam: PerspectiveCamera, show: number) {
-    this.root.visible = show > 0.5; if (!this.specks) return; const p = cam.position
-    if (Number.isNaN(this.was.x) || p.distanceTo(this.was) > 60 || dt <= 0) this.flow.multiplyScalar(0.9); else this.flow.lerp(p.clone().sub(this.was).divideScalar(dt), 1 - Math.exp(-12 * dt)); this.was.copy(p)
+  /** Measures how fast each eye moves. A cut is not a flight. */
+  frame(dt: number, eyes: readonly Eye[], show: number) {
+    this.root.visible = show > 0.5; if (!this.specks) return
+    for (const e of eyes) { let f = this.flows.get(e); if (!f) this.flows.set(e, f = { was: e.at.clone(), flow: new Vector3() }); const { was, flow } = f; if (e.at.distanceTo(was) > 60 || dt <= 0) flow.multiplyScalar(0.9); else flow.lerp(_v.copy(e.at).sub(was).divideScalar(dt), 1 - Math.exp(-12 * dt)); was.copy(e.at) }
   }
+  /** The picture of this eye comes next: the dust rushes past as fast as it flies. In a mirror as past whoever looks into it. */
+  viewed(eye: Eye) { const f = this.flows.get(eye.root ?? eye); if (f) this.flow.copy(f.flow) }
   dispose() { for (const m of this.parts) { m.removeFromParent(); (m.material as Shader).dispose(); if (m.geometry !== this.quad) m.geometry.dispose() } this.parts = []; this.specks = undefined }
 }

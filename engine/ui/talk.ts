@@ -73,6 +73,7 @@ export class Talk {
   /** How conversations are filmed. g.ui.talk.stage.camera = false leaves the camera alone in all of them. */ readonly stage: Stage
   constructor(readonly ui: Ui) { this.stage = new Stage(ui) }
   /** Somebody is speaking or asking in a box. */ get busy() { return !!this.now }
+  /** Somebody who plays alone is reading, and nothing said that the world goes on meanwhile. */ get reading() { return !!this.now?.holds && !this.now.film }
   /** @internal words that were read let the game's code go on, in game time */
   tick(dt: number) {
     this.stage.tick(dt)

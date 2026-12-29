@@ -1,6 +1,6 @@
 // A place built from a map: walls, floors, doors, lamps, furniture and light in one object.
 import { placeReady } from '../../audio/ambience'
-import { Box3, BoxGeometry, Color, Mesh, Object3D, Vector3, type BufferAttribute, type Vector4 } from 'three'
+import { Box3, BoxGeometry, Color, Mesh, Object3D, Vector3, type BufferAttribute } from 'three'
 import type { Game } from '../../game'
 import { Entity } from '../../core/entity'
 import { check, fail, guard, pickNamed, suggest, warn } from '../../core/errors'
@@ -12,7 +12,7 @@ import type { Sheet } from '../../gpu/pictures'
 import { DUST } from '../../render/air'
 import { partsOf } from '../../render/batch'
 import { LOOKS } from '../../render/looks'
-import type { CameraRig } from '../../render/camera'
+import type { Eye } from '../../render/eyes'
 import { boxGeometry } from '../props'
 import type { MaterialLike } from '../../render/materials'
 import { finishSculpt, Maker } from '../../render/sculpt'
@@ -41,6 +41,8 @@ import { Lighting, LevelLamp, type Low, type SkyPane, type SunWindow } from './l
 import { LV } from './wgsl'
 import { Door, type DoorLook } from './doors'
 import { Cutaway } from './cut'
+import { Air, Gaze } from './gaze'
+import { Glass } from './glass'
 import { LevelHold } from './hold'
 import { clearWays, Dresser, Space } from './dress'
 import { moreLight, wayOut } from './hang'
@@ -160,11 +162,6 @@ export const darkness = (g: Game): number => { const now = (g as any).sky?.now?.
 export const surfacesOf = (g: Game) => surfaces?.g === g ? surfaces : surfaces = new Surfaces(g)
 const made = new Map<string, { root: Object3D; size: [number, number, number]; /** Height of its lowest point over its origin. */ low: number; round: boolean }>()
 
-/** What the pictures of somebody in a room and of somebody outside do not share, as it is just now: gives back what sets it like that again. */
-function airOf(r: Game['render']) {
-  const P = r.pipeline, G = GLOBALS, air = [G.gFog.value, G.gFogColor.value, G.gFogSun.value, G.gFogMix.value, G.gEnv.value].map((v) => [v, v.clone()] as [Vector4, Vector4]), map = PICTURES.envMap.value, { ambient } = r, { dust, dim, room } = P, motes = P.air.dust
-  return () => { for (const [v, was] of air) v.copy(was); PICTURES.envMap.value = map; r.ambient = ambient; G.gEnv.value.x = ambient * (r.look.ambient ?? 1); Object.assign(P, { dust, dim, room }); P.air.dust = motes }
-}
 /** The windows of a style in rooms as high as a game wants them. Those high up under the ceiling come down with it, as large as they were. */
 function windowIn({ window: w, tall }: Skin, now: number): Skin['window'] { const sill = w.sill ?? 0, size = w.h - sill, h = Math.min(w.h, now - 0.25); if (sill <= 1.2 || h - sill >= size) return { ...w, h }; const top = now - clamp((tall - w.h) * now / tall, 0.25, 1); return { ...w, h: top, sill: Math.max(Math.min(sill, 0.9), top - size) } }
 /** The finish of a room that is not among those of the style, as far as the build has packed it. */
@@ -217,7 +214,7 @@ export class Level {
   twin(p: Place, to?: string): Vector3 | undefined { return this.times('twin').place(p, to)?.at }
   private times(what: string) { return this.twins ?? fail(`level.${what}(): no room of this level is there twice.`, "Draw a room a second time somewhere on the map and say so: rooms: { A: 'library', a: { twin: 'A', wear: 1 } }.") }
   /** @internal Somebody was put somewhere else on purpose. */ moved(e: Entity) { this.last.set(e, e.pos.clone()) }
-  /** @internal The eyes are somewhere else at once: its air does not change little by little. */ fresh() { this.breath.haze = -1; this.tone.r = -1 }
+  /** @internal The eyes are somewhere else at once: its air does not change little by little. */ fresh() { for (const e of this.g.render.eyes.list) { const q = this.gaze(e); q.haze = -1; q.tone.r = -1 } }
   private fog: Mist[] = []; private foggy = 0
   /** Fog on its floors, 0 to 1: g.tween(level, { mist: 0.6 }, 4) lets it come. */
   get mist() { return this.foggy }
@@ -457,7 +454,7 @@ export class Level {
   }
   /** @internal */ fixture(kind: string, x: number, y: number, z: number, yaw: number, room: LevelRoom | undefined, o: LampOptions = {}) { const put = () => addFixture(this, kind, x, y, z, yaw, room, o); return this.twins ? this.twins.lamp(put, { name: kind, x, y, z, yaw, lamp: o }) : put() }
   // ---- what can be seen ----
-  private portals: { a: [number, number]; b: [number, number]; to: number; door?: Door }[][] = []; private seen!: Uint8Array; private lookT = 0
+  private portals: { a: [number, number]; b: [number, number]; to: number; door?: Door }[][] = []; private seen!: Uint8Array
   /** Where one can look from room to room: doorways, windows between rooms, and open borders. */
   private openings() {
     this.portals = this.rooms.map(() => []); this.seen = new Uint8Array(this.rooms.length).fill(1); this.seenBy = this.seen.slice(); const C = this.cell / 2, add = (a: LevelRoom | undefined, b: LevelRoom | undefined, p: [number, number], q: [number, number], door?: Door) => { if (a && b && a !== b) { this.portals[a.id].push({ a: p, b: q, to: b.id, door }); this.portals[b.id].push({ a: p, b: q, to: a.id, door }) } }
@@ -467,26 +464,30 @@ export class Level {
       if (c.room) { for (const [dx, dz] of [DIRS[1], DIRS[2]]) { const n = s.at(c.col + dx, c.row + dz)?.room; if (n && n !== c.room) add(c.room, n, [x + dx * C - Math.abs(dz) * this.cell, z + dz * C - Math.abs(dx) * this.cell], [x + dx * C + Math.abs(dz) * this.cell, z + dz * C + Math.abs(dx) * this.cell]) } if (c.kind === 'stairs') { const up = this.read.storeys[s.n + 1]; if (up) for (const [dx, dz] of DIRS) { const n = up.at(c.col + dx, c.row + dz)?.room; if (n) add(c.room, n, [x - C * 3, z - C * 3], [x + C * 3, z + C * 3]) } } }
     }
   }
+  private readonly gazes = new WeakMap<Eye, Gaze>()
+  private gaze(e: Eye): Gaze { let q = this.gazes.get(e); if (!q) this.gazes.set(e, q = new Gaze(this.rooms.length)); return q }
+  /** Which way an eye looks along the ground, how level, and half of how far round it sees. */
+  private wide({ three: { matrixWorld: { elements: e }, projectionMatrix: { elements: P } } }: Eye) { const flat = Math.hypot(e[8], e[10]); return { yaw: Math.atan2(-e[8], -e[10]), flat, half: flat < 0.55 ? Math.PI : Math.min(Math.PI, Math.atan((1 + Math.abs(P[8])) / P[0] / flat) + 0.22) } }
   /** Rooms that an eye outside sees through windows and open doors. */
-  private peek(cam: any): Uint8Array {
-    const { front, seen } = this, eye = cam.position as Vector3, e = cam.matrixWorld.elements, flat = Math.hypot(e[8], e[10]), yaw = Math.atan2(-e[8], -e[10]), half = flat < 0.55 ? Math.PI : Math.min(Math.PI, Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect / flat) + 0.22), zoom = 60 / Math.max(10, cam.fov), was = this.seenBy; seen.fill(0); this.lookKey.cam = null
+  private peek(e: Eye, q: Gaze): Uint8Array {
+    const { front } = this, { at: eye, zoom } = e, { yaw, half } = this.wide(e), seen = q.rooms.fill(0); q.wait = 0
     if (front!.mine > 0) for (const o of front!.ways()) { const x = o.x - eye.x, z = o.z - eye.z, d = Math.hypot(x, z); if (o.room < 0 || seen[o.room] || x * o.nx + z * o.nz > 0.1 || d > front!.reach * zoom * (o.door ? 2.2 : 1)) continue; if (o.door) { const q = this.doors.find((q) => Math.hypot(q.pos.x - o.x, q.pos.z - o.z) < 1); if (q && q.t < 0.02 && q.look !== 'bars' && q.look !== 'glass') continue } let a = Math.atan2(x, z) - yaw; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); if (a - Math.atan2(o.w + 0.3, Math.max(0.1, d - 0.5)) < half) { seen[o.room] = 1; for (const p of this.portals[o.room]) if (!p.door || p.door.t > 0.02) seen[p.to] = 1 } }
     for (const { door, room } of front!.gates) if (door.t > 0.02 && door.pos.distanceTo(eye) < 16) seen[room] = 1
-    for (const r of this.rooms) if (this.yard(r) && this.distanceTo(eye) < 60 * zoom) seen[r.id] = 1
-    for (let i = 0; i < seen.length; i++) if (seen[i] !== was[i]) { this.changed = true; was.set(seen); break } return seen
+    for (const r of this.rooms) if (this.yard(r) && this.distanceTo(eye) < 60 * zoom) seen[r.id] = 1; return seen
   }
-  /** Finds the rooms in view by looking through openings, each time only at what is left of the picture. Null: everything. */
-  private watch(cam: any): Uint8Array | null {
-    const eye = cam.position as Vector3, at = this.under(eye), high = eye.y > this.origin.y + this.size.h && !this.shell.exits.some((q) => q.out && eye.y < q.top && eye.x > q.x0 && eye.x < q.x1 && eye.z > q.z0 && eye.z < q.z1) /* on the stairs to the roof one is still in there */; if (this.front && !this.outdoors && (!at || at.kind === 'void' || high)) return this.peek(cam); if (!at || this.rooms.length < 4) { this.seen.fill(1); return null } const s = this.read.storeys[at.floor], starts = at.room ? [at.room] : at.kind === 'void' || at.kind === 'wall' || at.kind === 'mass' ? [] : DIRS.map(([x, y]) => s.at(at.col + x, at.row + y)?.room).filter((r) => !!r); if (!starts.length || high) { this.seen.fill(1); return null } 
-    const e = cam.matrixWorld.elements, flat = Math.hypot(e[8], e[10]), yaw = Math.atan2(-e[8], -e[10]), key = this.lookKey; if (key.cam === cam && this.lookT-- > 0 && Math.abs(Math.sin((yaw - key.yaw) / 2)) < 0.03 && Math.abs(flat - key.flat) < 0.06 && Math.hypot(eye.x - key.x, eye.z - key.z) < 0.4) return this.seen; this.lookT = 5; Object.assign(key, { cam, yaw, flat, x: eye.x, z: eye.z }); const half = flat < 0.55 ? Math.PI : Math.min(Math.PI, Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect / flat) + 0.22), seen = this.seen.fill(0); let steps = 0
-    const was = this.seenBy; const angle = (p: [number, number]) => { let a = Math.atan2(p[0] - eye.x, p[1] - eye.z) - yaw; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a }
+  /** Finds the rooms that an eye sees by looking through openings, each time only at what is left of the picture: from the room where its view begins. Null: everything. */
+  private watch(e: Eye, q: Gaze): Uint8Array | null {
+    const { at: eye, from } = e, at = this.under(from), high = from.y > this.origin.y + this.size.h && !this.shell.exits.some((q) => q.out && from.y < q.top && from.x > q.x0 && from.x < q.x1 && from.z > q.z0 && from.z < q.z1) /* on the stairs to the roof one is still in there */; if (this.front && !this.outdoors && (!at || at.kind === 'void' || high)) return this.peek(e, q); if (!at || this.rooms.length < 4) return null; const s = this.read.storeys[at.floor], starts = at.room ? [at.room] : at.kind === 'void' || at.kind === 'wall' || at.kind === 'mass' ? [] : DIRS.map(([x, y]) => s.at(at.col + x, at.row + y)?.room).filter((r) => !!r); if (!starts.length || high) return null
+    const { yaw, flat, half } = this.wide(e); if (q.wait-- > 0 && Math.abs(Math.sin((yaw - q.yaw) / 2)) < 0.03 && Math.abs(flat - q.flat) < 0.06 && Math.hypot(eye.x - q.x, eye.z - q.z) < 0.4) return q.rooms; q.wait = 5; q.yaw = yaw; q.flat = flat; q.x = eye.x; q.z = eye.z; const seen = q.rooms.fill(0); let steps = 0
+    const angle = (p: [number, number]) => { let a = Math.atan2(p[0] - eye.x, p[1] - eye.z) - yaw; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a }
     const go = (r: number, lo: number, hi: number, from: number, deep: number) => { seen[r] = 1; if (deep > 9 || steps++ > 400) return; for (const p of this.portals[r]) { if (p.to === from || (p.door && p.door.t < 0.02 && p.door.look !== 'bars' && p.door.look !== 'glass' && !(p.door.look === 'rusty' && Math.hypot(p.door.pos.x - eye.x, p.door.pos.z - eye.z) < 7))) continue; const mx = (p.a[0] + p.b[0]) / 2 - eye.x, mz = (p.a[1] + p.b[1]) / 2 - eye.z, reach = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) / 2 + 1; if (mx * mx + mz * mz < reach * reach) { go(p.to, lo, hi, r, deep + 1); continue } let a = angle(p.a), b = angle(p.b); if (a > b) [a, b] = [b, a]; if (b - a > Math.PI) { if (hi > b - 0.02) go(p.to, Math.max(lo, b), hi, r, deep + 1); if (lo < a + 0.02) go(p.to, lo, Math.min(hi, a), r, deep + 1); continue } const l = Math.max(lo, a - 0.03), h = Math.min(hi, b + 0.03); if (l < h) go(p.to, l, h, r, deep + 1) } }
-    for (const r of starts) go(r!.id, -half, half, -1, 0); if (this.outdoors && starts.some((r) => r!.outside)) for (const r of this.rooms) if (r.outside) seen[r.id] = 1; for (let i = 0; i < seen.length; i++) if (seen[i] !== was[i]) { this.changed = true; was.set(seen); break } return seen
+    for (const r of starts) go(r!.id, -half, half, -1, 0); if (this.outdoors && starts.some((r) => r!.outside)) for (const r of this.rooms) if (r.outside) seen[r.id] = 1; return seen
   }
-  private lookKey = { cam: null as any, yaw: 0, flat: 0, x: 0, z: 0 }; private seenBy!: Uint8Array; private changed = true
-  /** Rooms that any of the cameras sees, or null for all: on a shared screen everybody has one. */
-  private views(cams: any[]): Uint8Array | null {
-    if (cams.length === 1) return this.watch(cams[0]); const sum = new Uint8Array(this.rooms.length); for (const c of cams) { const s = this.watch(c); if (!s) return null; for (let i = 0; i < s.length; i++) sum[i] |= s[i] } this.seen.set(sum); this.changed = true; return this.seen
+  private seenBy!: Uint8Array; private changed = true
+  /** Rooms that anybody sees, or null for all: on a shared screen, and in a mirror, everybody has their own. */
+  private views(eyes: readonly Eye[]): Uint8Array | null {
+    const { seen, seenBy: was } = this; let all = false; seen.fill(0); for (const e of eyes) { const s = this.watch(e, this.gaze(e)); if (!s) { all = true; seen.fill(1); break } for (let i = 0; i < s.length; i++) seen[i] |= s[i] }
+    for (let i = 0; i < seen.length; i++) if (seen[i] !== was[i]) { this.changed = true; was.set(seen); break } return all ? null : seen
   }
   private veiled = new Set<any>()
   /** People in rooms out of sight are not drawn. */
@@ -547,7 +548,7 @@ export class Level {
   /** Takes a picture of the largest room for shiny things to reflect, as soon as its shaders are there. */
   private reflect() {
     const { g } = this, r = g.render, room = [...this.rooms].sort((a, b) => b.cells.length - a.cells.length)[0]; if (!room || this.outdoors) return
-    const at = new Vector3(room.center.x, room.center.y + 1.7, room.center.z); this.air(); this.home = true; this.aged(); this.reflections = Math.max(0.05, this.light.glow(at.x, at.y, at.z) * 1.5); LV.more.value.z = this.reflections
+    const at = new Vector3(room.center.x, room.center.y + 1.7, room.center.z), me = r.eyes.own[0], q = this.gaze(me); this.air(me, q); this.home = true; this.aged(q); this.reflections = Math.max(0.05, this.light.glow(at.x, at.y, at.z) * 1.5); LV.more.value.z = this.reflections
     const photo = () => {
       if (this.gone) return; const cut = LV.cut.value.x, away = (g.entities as any[]).filter((e) => e.mover && e._ob.visible).map((e) => e._ob); LV.cut.value.x = 0; for (const o of away) o.visible = false; const sun = GLOBALS.gSunColor.value, was = sun.clone(); sun.set(0, 0, 0); const back = this.stills.all()
       const old = this.env, map = PICTURES.envMap.value, G = GLOBALS.gEnv.value, steps = G.y; this.env = r.mirrorFrom(at, undefined, photo) /* and it hangs there now */; this.env.again = photo /* on another graphics card */; this.steps = G.y; old?.dispose()
@@ -555,15 +556,14 @@ export class Level {
     }
     r.soon(null, photo)
   }
-  private breath = { color: new Color(), haze: -1 }
-  /** The air of the room the eyes are in; from room to room it changes within a second. */
-  private air(dt = 0) { const M = this.style.mood, G = GLOBALS, above = this.above, B = this.breath, r = this.roomAt(this.guest ?? this.g.render.rigs[0].three.position), own = r && this.shell.paint(r.id)?.air, k = B.haze < 0 ? 1 : 1 - Math.exp(-dt * 3), c = _c; if (r || B.haze < 0) { B.color.lerp(toColor(own?.[0] ?? M.air, _c), k); B.haze += ((own?.[1] ?? M.haze) - B.haze) * k } c.copy(B.color); const far = LV.lean.value.w; if (far && !above) { const b = Math.max(0.004, c.r * 0.3 + c.g * 0.55 + c.b * 0.15) * 0.8, s = this.tone; c.lerp(_shade.setRGB(s.r * b, s.g * b, s.b * b), far) } /* depth, not a veil */ setColor(G.gFogColor, c); setColor(G.gFogSun, c); G.gFog.value.set(above ? 0 : B.haze * (1 - far * 0.35), 0.0001, this.origin.y, 2); G.gFogMix.value.x = 0.9 }
+  /** The air of the room an eye is in; from room to room it changes within a second. */
+  private air(e: Eye, q: Gaze, dt = 0) { const M = this.style.mood, G = GLOBALS, { above } = q, r = this.roomAt(e.from), own = r && this.shell.paint(r.id)?.air, k = q.haze < 0 ? 1 : 1 - Math.exp(-dt * 3), c = _c; if (r || q.haze < 0) { q.color.lerp(toColor(own?.[0] ?? M.air, _c), k); q.haze += ((own?.[1] ?? M.haze) - q.haze) * k } c.copy(q.color); const far = LV.lean.value.w; if (far && !above) { const b = Math.max(0.004, c.r * 0.3 + c.g * 0.55 + c.b * 0.15) * 0.8, s = q.tone; c.lerp(_shade.setRGB(s.r * b, s.g * b, s.b * b), far) } /* depth, not a veil */ setColor(G.gFogColor, c); setColor(G.gFogSun, c); G.gFog.value.set(above ? 0 : q.haze * (1 - far * 0.35), 0.0001, this.origin.y, 2); G.gFogMix.value.x = 0.9 }
   /** How dark it is outside, 0 to 1: lamps under the open sky burn at night. */
   private get dark() { return this.outdoors ? darkness(this.g) : 1 }
-  /** Does a view look in from above at somebody it follows who is under this roof? Then ceilings and roof make way, for that view alone. Whoever is followed closely stays below them, whatever others do. */
-  private opens(rig: CameraRig, roof: number): boolean {
-    const { g } = this, eye = rig.three.position; if (eye.y <= roof) return false; if (!this.outdoors && !this.land) return true; const free = rig.inShot || !/^(top|iso|side|group)$/.test(rig.mode); if (!rig.inShot && /^(third|first|chase)$/.test(rig.mode)) return false
-    const all = g.render.rigs.length < 2, who = [...g.players.filter((p) => p.local && (all || p.camera === rig)).map((p) => p.entity), ...[rig.target].flat()]
+  /** Does an eye look in from above at somebody it follows who is under this roof? Then ceilings and roof make way, for that eye alone. Whoever is followed closely stays below them, whatever others do, and so does what one sees in a mirror. */
+  private opens({ from: eye, rig: own, led }: Eye, roof: number): boolean {
+    const { g } = this, rig = own ?? led; if (eye.y <= roof) return false; if (!this.outdoors && !this.land) return true; if (!rig || !own && !rig.target) return false; const free = rig.inShot || !/^(top|iso|side|group)$/.test(rig.mode); if (!rig.inShot && /^(third|first|chase)$/.test(rig.mode)) return false
+    const all = g.render.eyes.own.length < 2, who = [...(own ? g.players.filter((p) => p.local && (all || p.camera === rig)).map((p) => p.entity) : []), ...[rig.target].flat()]
     return who.some((e) => { const at = (e as Entity | undefined)?.pos, r = at && this.roomAt(at); return !!r && !r.outside && !(free && eye.y - at.y < 0.55 * Math.hypot(eye.x - at.x, eye.z - at.z)) /* from the side one sees the house */ })
   }
   /** What lies in ~ does to people: lava and acid burn, pits swallow. */
@@ -574,9 +574,14 @@ export class Level {
   }
   private wadeT = 0; private solidAt = new WeakMap<object, Vector3>()
   /** Are there sun and rain outside its door? */ private get land() { return this.afield || !!landOf(this.g) }
-  /** Does any view look in from above the ceiling? */
-  private above = false; /** Each view for itself, where they differ: what is worked out for a picture holds for all of them, what is shown only for one. */ private each?: boolean[]; private sliced = 0
-  /** @internal Just before the picture of a view: its own roofs. */ viewed(i: number) { const a = this.each?.[i]; if (a === undefined) return; this.stills.open(a); this.front?.bare(a); LV.cut.value.x = a ? this.sliced : 0 }
+  /** Does any eye look in from above the ceiling? And do they differ in that? What is worked out for a picture holds for all of them, what is shown only for one. */
+  private above = false; private mixed = false
+  /** @internal The eyes that have their light from here: no other place is nearer to them. */ readonly mine: Eye[] = []
+  /** @internal Just before the picture of an eye, where several look: its own roofs, its own light and air. */
+  viewed(e: Eye) {
+    const q = this.gaze(e), lit = this.mine.includes(e); if (this.mixed) { this.stills.open(q.above); this.front?.bare(q.above) } this.front?.viewed(lit); if (lit) q.air?.give(this.g.render)
+  }
+  /** @internal After the pictures all is as the sky wants it again. */ rested() { this.rest?.give(this.g.render); lit = this }
   /** A doorstep behind every door that leads outside where there is nothing: nobody steps through a door into the void. Once the scene is built, because land may come after the level. */
   private doorsteps() {
     const { g } = this, P = g.physics, R = P.R, t = this.skin.thick / 2, deep = 1.7; if (this.style.town) return
@@ -590,58 +595,65 @@ export class Level {
   }
   /** Where a player starts, the lamp works. */
   private welcome() { for (const p of this.g.players) { const at = (p.entity as any)?.pos, r = at && this.roomAt(at), l = r && this.lamps.find((l) => l.room === r.id && l.on && !l.backup); if (l && l.flicker >= 0.9) l.flicker = 0 } }
-  /** Tells the shaders how old the place is, and how much of its power is on: what shines in it goes out with the lamps. */
-  private tone = new Color(-1)
   /** Light where no lamp reaches: the look says which way it leans, a room with cold air of its own leans that way. */
-  private shaded(dt: number) {
-    const [color, far, much] = LOOKS[this.g.render.lookName]?.shade ?? ['#ffffff', 0, 1], r = this.roomAt(this.guest ?? this.g.render.rigs[0].three.position), p = r && this.shell.paint(r.id), S = LV.lean.value, want = toColor(p?.shade ?? this.style.mood.shade ?? color, _shade)
+  private shaded(e: Eye, q: Gaze, dt: number) {
+    const [color, far, much] = LOOKS[this.g.render.lookName]?.shade ?? ['#ffffff', 0, 1], r = this.roomAt(e.from), p = r && this.shell.paint(r.id), S = LV.lean.value, { tone } = q, want = toColor(p?.shade ?? this.style.mood.shade ?? color, _shade)
     if (!p?.shade && p?.air && far) { const a = toColor(p.air[0], _c), m = Math.max(a.r, a.g, a.b, 1e-5); if (a.b >= a.r) want.lerp(a.multiplyScalar(0.7 / m), 0.55) }
-    want.multiplyScalar(1 / Math.max(1e-4, want.r * 0.3 + want.g * 0.55 + want.b * 0.15)); if (this.tone.r < 0) this.tone.copy(want); else this.tone.lerp(want, 1 - Math.exp(-dt * 3)); S.set(this.tone.r, this.tone.g, this.tone.b, this.outdoors ? 0 : far); return this.outdoors ? 1 : much
+    want.multiplyScalar(1 / Math.max(1e-4, want.r * 0.3 + want.g * 0.55 + want.b * 0.15)); if (tone.r < 0) tone.copy(want); else tone.lerp(want, 1 - Math.exp(-dt * 3)); S.set(tone.r, tone.g, tone.b, this.outdoors ? 0 : far); return this.outdoors ? 1 : much
   }
-  private aged() { const on = this.power * Math.min(1, this.o.light ?? 1); toColor(this.style.mood.night ?? '#9aacc4', LV.night.value).multiplyScalar(NIGHT[0] + (NIGHT[1] - NIGHT[0]) * Math.max(0, 1 - on)); const N = LV.night.value, k = LV.lean.value.w * on, b = N.r * 0.3 + N.g * 0.55 + N.b * 0.15; if (k > 0) N.lerp(_shade.setRGB(this.tone.r * b, this.tone.g * b, this.tone.b * b), k); LV.years.value = this.light?.yearRow ?? 0; LV.wear.value.set(this.wear, this.o.mould ?? 0, this.power * Math.min(1, this.o.light ?? 1), this.tracks ? this.skin.pool.depth : 0) }
+  /** Tells the shaders how old the place is, and how much of its power is on: what shines in it goes out with the lamps. */
+  private aged(q: Gaze) { const on = this.power * Math.min(1, this.o.light ?? 1); toColor(this.style.mood.night ?? '#9aacc4', LV.night.value).multiplyScalar(NIGHT[0] + (NIGHT[1] - NIGHT[0]) * Math.max(0, 1 - on)); const N = LV.night.value, k = LV.lean.value.w * on, b = N.r * 0.3 + N.g * 0.55 + N.b * 0.15; if (k > 0) N.lerp(_shade.setRGB(q.tone.r * b, q.tone.g * b, q.tone.b * b), k); LV.years.value = this.light?.yearRow ?? 0; LV.nth.value = q.cut?.nth ?? 0; LV.wear.value.set(this.wear, this.o.mould ?? 0, this.power * Math.min(1, this.o.light ?? 1), this.tracks ? this.skin.pool.depth : 0) }
   private born = 0
   /** @internal */ tick(dt: number) { if (this.freed.length) { this.light?.clear(this.freed); this.freed = [] } if (this.born < 3 && ++this.born === 3) { this.doorsteps(); this.welcome() } this.wade(dt); this.flows?.tick(); this.fetch(); for (const h of this.holds) h.tick(); const m = this.g.camera?.mode, open = this.g.net?.session?.on ? !this.g.players.some((p) => p.input.view) /* the same roof for everybody */ : m === 'top' || m === 'iso' || m === 'group' || m === 'side'; for (const e of [this.roof, this.arch, this.front?.lid]) if (e?.body) for (const c of e.body.colliders) if (c.isEnabled() === open) { c.setEnabled(!open); this.g.physics.dirty = true } }
   /** Metres from a place to the nearest part of it, 0 inside. */
   distanceTo(p: Vector3) { const o = this.origin, s = this.size; return Math.hypot(Math.max(0, Math.abs(p.x - o.x) - s.w / 2 - this.cell), Math.max(0, Math.abs(p.z - o.z) - s.d / 2 - this.cell), Math.max(0, p.y - o.y - s.h, o.y - 1 - p.y) * 0.5) }
-  /** @internal Only one place at a time lights the shaders: the one nearest to the camera. */ frame(active = true, dt = 0) {
-    this.flows?.frame()
-    const { g } = this, { rigs } = g.render, cam = rigs[0].three, eye = cam.position, roof = this.origin.y + this.size.h - 0.1; const high = eye.y > roof, { land } = this, each = rigs.map((r) => this.opens(r, roof)); this.above = each.includes(true); this.each = this.above && each.includes(false) ? each : undefined; const every = this.above && !this.each
-    const cams = rigs.map((r) => r.three), seen = this.above ? null : this.views(cams); if (this.front) { this.front.frame(cams.map((c) => c.position), every, active, dt); const on = this.outdoors || !seen || seen.includes(1); this.stills.root.visible = on; this.glow.show(on) } this.stills.frame(cams.map((c) => c.position), every, seen, 60 / Math.max(10, cam.fov) * g.render.quality.view, this.changed || g.render.jumped); this.changed = false; this.veil(); const dark = this.dark; if (this.outdoors) for (const m of this.stills.lit) m.emissiveIntensity = m.userData.glow * (0.2 + 0.9 * dark); this.glow.shine.value = dark * this.power; if (!active) return this.leave(); if (lit !== this) this.rule()
-    const ins = cams.map((c) => { if (this.outdoors || !land) return !this.outdoors; const r = c.position.y <= roof ? this.roomAt(c.position) : undefined; return !!r && !this.yard(r) }), first = ins.indexOf(true); this.guest = cams[Math.max(0, first)].position; g.render.lent = undefined
-    if (first < 0) this.leave(); else if (ins.includes(false)) this.divide(ins, dt); else this.reign(dt, land)
-    this.light.lampData(this.power, GLOBALS.gTime.value); this.glow.follow(); this.slice(cams, land ? this.above : high, dt); this.sliced = LV.cut.value.x
-    const B = LV.body.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[g.render.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { let d = 900; for (const c of cams) d = Math.min(d, c.position.distanceToSquared(e.drawnAt)); if (d < 900) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)
-    for (let i = 0; i < n; i++) { const e = near[i].e, p = e.drawnAt; B[i].set(p.x, p.y, p.z, e.radius) } LV.more.value.y = n; LV.much.value.x = 1; LV.much.value.y = this.light.strength(this.power) * this.shaded(dt); this.aged(); if (this.outdoors) LV.more.value.w = dark; else if (land) LV.more.value.w = -2; this.light.night = dark
+  /** @internal What is seen of it by all who look, and the light and the air of the place for the eyes that have them from here. */
+  frame(dt = 0) {
+    this.flows?.frame(); const { g, land, mine } = this, r = g.render, { list } = r.eyes, roof = this.origin.y + this.size.h - 0.1; let all = true; this.above = false; for (const e of list) { const q = this.gaze(e); q.above = this.opens(e, roof); if (q.above) this.above = true; else all = false }
+    const every = this.above && all, seen = this.above ? null : this.views(list), dark = this.dark; this.mixed = this.above && !all; if (this.front) { this.front.frame(list, every, mine.length > 0, dt); const on = this.outdoors || !seen || seen.includes(1); this.stills.root.visible = on; this.glow.show(on) }
+    this.stills.frame(list, every, seen, this.changed || r.jumped); this.changed = false; this.veil(); (this.glass ??= new Glass(this)).frame(); if (this.outdoors) for (const m of this.stills.lit) m.emissiveIntensity = m.userData.glow * (0.2 + 0.9 * dark); this.glow.shine.value = dark * this.power; if (!mine.length) return this.leave(); if (lit !== this) this.rule()
+    this.light.lampData(this.power, GLOBALS.gTime.value); this.glow.follow(); this.light.night = dark; if (this.outdoors) LV.more.value.w = dark; else if (land) LV.more.value.w = -2
+    const B = LV.body.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[r.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { const d = r.eyes.near(e.drawnAt); if (d < 30) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)
+    for (let i = 0; i < n; i++) { const e = near[i].e, p = e.drawnAt; B[i].set(p.x, p.y, p.z, e.radius) } LV.more.value.y = n; LV.much.value.x = 1
+    if (list.length < 2) { const [e] = mine; if (this.within(e, roof)) this.reign(e, dt); else this.leave(); return this.tell(e, roof, dt) }
+    this.leave(); (this.rest ??= new Air()).take(r); for (const e of mine) { const inside = this.within(e, roof); if (inside) this.reign(e, dt); this.tell(e, roof, dt); (this.gaze(e).air ??= new Air()).take(r); if (inside) this.rest.give(r) } this.home = false
   }
-  private home = false; private outer?: [map: typeof PICTURES.envMap.value, steps: number]
-  /** The eye is in one of its rooms, or there is nothing else: air, dust and what shiny things mirror are those of the place. */
-  private reign(dt: number, land: boolean) {
-    const r = this.g.render, P = r.pipeline; this.home = true; this.air(dt); const at = this.tracks || this.years.length ? this.roomAt(this.guest ?? r.rigs[0].three.position) : undefined; P.dust = P.air.dust = (this.dusty(at) ? 0.007 + 0.007 * (at ? this.wearOf(at) : this.wear) : 0.002) * (at?.way && !at.narrow ? 0.5 : 1) /* along a whole station one would see nothing */; P.dim = Math.min(1, this.power); r.ambient = 1
-    if (land) P.room = 1 /* the sun goes on shining outside the door: under a roof no surface asks for it */; else { r.sunPower = 0; r.hemi.intensity = 0 }
+  /** Is an eye in one of its rooms, or is there nothing else? */
+  private within({ from }: Eye, roof: number): boolean { if (this.outdoors || !this.land) return !this.outdoors; const r = from.y <= roof ? this.roomAt(from) : undefined; return !!r && !this.yard(r) }
+  /** What an eye sees of its light: cut walls, colours of the dark, age. */
+  private tell(e: Eye, roof: number, dt: number) {
+    const q = this.gaze(e), { gpu } = this.g.render, asks = gpu.common!.asks; this.slice(e, q, roof, dt); LV.much.value.y = this.light.strength(this.power) * this.shaded(e, q, dt); this.aged(q)
+    if (LV.cut.value.x > 0.5 || LV.holes.value[2].w > 0) asks.LV_CUT = true; if (LV.sun.value.w > 0.5) asks.LV_SUN = true; if (LV.wear.value.x + LV.wear.value.y + LV.years.value > 0) asks.LV_AGE = true; if (LV.years.value > 0) asks.LV_YEARS = true
+  }
+  private home = false; private outer?: [map: typeof PICTURES.envMap.value, steps: number]; /** How all is between the pictures, as the sky wants it: that only writes down what changes. */ private rest?: Air
+  /** An eye is in one of its rooms, or there is nothing else: air, dust and what shiny things mirror are those of the place. */
+  private reign(e: Eye, dt: number) {
+    const r = this.g.render, P = r.pipeline, at = this.tracks || this.years.length ? this.roomAt(e.from) : undefined; this.home = true; this.air(e, this.gaze(e), dt); P.dust = P.air.dust = (this.dusty(at) ? 0.007 + 0.007 * (at ? this.wearOf(at) : this.wear) : 0.002) * (at?.way && !at.narrow ? 0.5 : 1) /* along a whole station one would see nothing */; P.dim = Math.min(1, this.power); r.ambient = 1
+    if (this.land) P.room = 1 /* the sun goes on shining outside the door: under a roof no surface asks for it */; else { r.sunPower = 0; r.hemi.intensity = 0 }
     if (this.env && PICTURES.envMap.value !== this.env) { this.outer = [PICTURES.envMap.value, GLOBALS.gEnv.value.y]; PICTURES.envMap.value = this.env; GLOBALS.gEnv.value.y = this.steps }
   }
-  /** In split screen somebody may be in here and somebody else outside. Each eye gets what belongs to where it is just before its picture; between the pictures all is as the sky wants it, for that only writes down what changes. */
-  private divide(ins: boolean[], dt: number) { const r = this.g.render; this.leave(); const out = airOf(r); this.reign(dt, true); const here = airOf(r); out(); this.home = false; r.lent = (i) => (ins[i] ? here : out)() }
-  /** The eye whose room gives the air: the first one in here. */ private guest?: Vector3
   /** Outside its walls, and when it has gone, the picture belongs to the sky again. */
   private leave() {
     if (!this.home) return; this.home = false; const P = this.g.render.pipeline, G = GLOBALS; P.air.dust = DUST; P.dim = 1; G.gFog.value.set(0, 0.008, 0, 0); G.gFogMix.value.x = 1
     if (this.outer && PICTURES.envMap.value === this.env) { PICTURES.envMap.value = this.outer[0]; G.gEnv.value.y = this.outer[1] } (this.g as any).sky?.again?.()
   }
-  private cutter?: Cutaway
-  /** Cuts walls low where the camera looks in from above. */
-  private slice(cams: any[], high: boolean, dt: number) {
-    for (const c of cams) c.updateMatrixWorld() // where it looks now, not where it looked for the last picture
-    const g = this.g, m = g.render.rigs[0].mode, inside = !this.style.town || this.above, on = high && inside && m !== 'third' && m !== 'first' && m !== 'chase' && this.o.cut !== false && cams.every((c) => { const a = cams[0].matrixWorld.elements, b = c.matrixWorld.elements; return a[8] * b[8] + a[9] * b[9] + a[10] * b[10] > 0.98 }) /* one cut serves all who look the same way */, C = this.cutter ??= on ? this.section() : undefined; if (!C) { LV.cut.value.x = 0; return }
-    const e = cams[0].matrixWorld.elements, x = -e[8], z = -e[10], down = Math.asin(clamp(e[9], -1, 1)), rig = g.render.rigs[0], T = rig.target, who = g.players.filter((p) => p.local && p.entity?.pos).map((p) => p.entity!.drawnAt)
-    C.frame(dt, on, Math.hypot(x, z) > 0.02 ? Math.atan2(x, z) : rig.yaw, down, who.length ? who : T instanceof Entity ? [T.drawnAt] : [], g.render.jumped)
+  private readonly cuts: Cutaway[] = []; private readonly cutFor: Eye[] = []
+  /** Cuts walls low where an eye looks in from above. */
+  private slice(e: Eye, q: Gaze, roof: number, dt: number) {
+    const { g } = this, { three, from } = e, rig = e.rig ?? e.led, m = three.matrixWorld.elements, on = (this.land ? q.above : from.y > roof) && (!this.style.town || q.above) && !/^(third|first|chase)$/.test(rig?.mode ?? '') && this.o.cut !== false; if (on) q.cut ??= this.section(e); if (!q.cut) { LV.cut.value.x = 0; return }
+    const x = -m[8], z = -m[10], own = g.render.eyes.own.length < 2, T = rig?.target, who = e.rig ? g.players.filter((p) => p.local && p.entity?.pos && (own || p.camera === rig)).map((p) => p.entity!.drawnAt) : []
+    q.cut.frame(dt, on, Math.hypot(x, z) > 0.02 ? Math.atan2(x, z) : rig?.yaw ?? 0, Math.asin(clamp(m[9], -1, 1)), who.length ? who : T instanceof Entity ? [T.drawnAt] : [], g.render.jumped)
   }
-  /** What is cut through shows a dark, even face. */
-  private section() { const C = new Cutaway(this), c = toColor(this.style.mood.air, new Color()); C.fill.copy(c); this.stills.bare(); this.front?.stills.bare(); return C }
+  /** What is cut through shows a dark, even face. Whoever does not look any more leaves theirs to the next. */
+  private section(e: Eye) {
+    const { cuts, cutFor } = this, { list } = this.g.render.eyes; let i = cutFor.findIndex((x) => !list.includes(x)); if (i < 0) i = cuts.length; else this.gaze(cutFor[i]).cut = undefined; cutFor[i] = e
+    if (!cuts[i]) { const C = cuts[i] = new Cutaway(this, i); C.fill.copy(toColor(this.style.mood.air, _c)); this.stills.bare(); this.front?.stills.bare() } return cuts[i]
+  }
   /** @internal Takes away what else belongs to it: doorsteps, keys, traffic. */ readonly ends: (() => void)[] = []
   /** Takes the whole place out of the world. */
   remove() { if (this.gone) return; this.gone = true; for (const f of this.ends) f(); for (const h of this.holds) h.end(); for (const t of this.things) t.end(); for (const m of this.fog) m.remove(0); for (const e of this.solid) e.remove(); for (const d of this.doors) d.remove(); for (const e of this.parked) e.remove(); for (const e of this.veiled) if (e.alive) e.model.visible = true; this.dispose() }
   /** @internal */ gone = false
-  /** @internal */ dispose() { this.leave(); this.front?.dispose(); this.cutter?.dispose(); if (lit === this) { const { gpu } = this.g.render; lit = undefined; this.g.render.lent = undefined; gpu.common?.dispose(); gpu.common = undefined } this.stills.dispose(); this.signs?.dispose(); this.glow.dispose(); this.light?.dispose(); if (this.env) { if (PICTURES.envMap.value === this.env) PICTURES.envMap.value = null; this.env.dispose() } }
+  private glass?: Glass
+  /** @internal */ dispose() { this.leave(); this.glass?.dispose(); this.front?.dispose(); if (lit === this) { const { gpu } = this.g.render; lit = undefined; LV.cut.value.x = 0; gpu.common?.dispose(); gpu.common = undefined } this.stills.dispose(); this.signs?.dispose(); this.glow.dispose(); this.light?.dispose(); if (this.env) { if (PICTURES.envMap.value === this.env) PICTURES.envMap.value = null; this.env.dispose() } }
 }
 const _v = new Vector3(), _p = new Vector3(), _c = new Color(), _shade = new Color()

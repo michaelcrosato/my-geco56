@@ -4,6 +4,7 @@ import { listOf, orderOf } from '../../core/corners'
 import type { Game } from '../../game'
 import { boxGeometry } from '../props'
 import { hook } from '../../gpu/shader'
+import type { Eye } from '../../render/eyes'
 import { partsOf, type Part } from '../../render/batch'
 import { into, paintOf } from '../../render/late'
 import type { Surf, Surfaces } from './surface'
@@ -82,12 +83,12 @@ export class Stills {
     this.sheets.clear(); this.list = []; return this
   }
   /** Shows what can be seen: rooms in view, small things only when near, simpler shapes further away. */
-  frame(eyes: Vector3[], above: boolean, seen: Uint8Array | null, zoom: number, now = false) {
-    this.turn++; const every = now ? 1 : seen ? 3 : 6, eye = eyes[0], low = this.g.render.quality.name === 'low'
+  frame(eyes: readonly Eye[], above: boolean, seen: Uint8Array | null, now = false) {
+    this.turn++; const every = now ? 1 : seen ? 3 : 6, zoom = this.g.render.quality.view, low = this.g.render.quality.name === 'low'
     for (const d of this.drawn) {
       d.mesh.visible = !(d.top && above); if (!d.mesh.visible) continue
       const n = d.items.length; for (let k = this.turn % every; k < n; k += every) {
-        const it = d.items[k], room = it.still.room, dist = (eyes.length === 1 ? Math.hypot(it.x - eye.x, it.y - eye.y, it.z - eye.z) : Math.min(...eyes.map((e) => Math.hypot(it.x - e.x, it.y - e.y, it.z - e.z)))) - it.r, shown = !it.still.gone && (room < 0 || !seen || seen[room] === 1) && dist < Math.min(it.still.far, Math.max(low ? it.still.far >= 70 ? 15 : 8 : 18 /* lamps and signs are looked for */, it.r * (low ? 30 : 130))) * zoom
+        const it = d.items[k], room = it.still.room; let dist = Infinity; for (const { at, zoom } of eyes) dist = Math.min(dist, (Math.hypot(it.x - at.x, it.y - at.y, it.z - at.z) - it.r) / zoom); const shown = !it.still.gone && (room < 0 || !seen || seen[room] === 1) && dist < Math.min(it.still.far, Math.max(low ? it.still.far >= 70 ? 15 : 8 : 18 /* lamps and signs are looked for */, it.r * (low ? 30 : 130))) * zoom
         if (shown !== it.shown) { it.shown = shown; d.mesh.setVisibleAt(it.id, shown) }
         if (it.geo.length > 1) { const z = zoom * it.still.fine * (low ? 0.4 : 1), lod = Math.min(it.geo.length - 1, dist < Math.min(it.r * 14, 24 + it.r * 2.6) * z && !(low && it.still.shape.lods[0].index!.count > 9000) ? 0 : dist < Math.min(it.r * 34, 48 + it.r * 6.5) * z ? 1 : 2); if (lod !== it.lod) { it.lod = lod; d.mesh.setGeometryIdAt(it.id, it.geo[lod]) } }
       }

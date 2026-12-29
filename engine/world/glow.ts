@@ -1,6 +1,6 @@
 // Light that glowing things throw around them: painted once into a picture over the land, which costs one look-up a pixel for
 // any number of crystals and any length of lava, and one lamp that keeps to whatever glows nearest to the player.
-import { Vector3, type Color, type Material } from 'three'
+import { Color, Vector3, type Material } from 'three'
 import type { Game } from '../game'
 import { hook, type Hook } from '../gpu/shader'
 import { part } from '../gpu/wgsl'
@@ -35,15 +35,20 @@ export function shineMap(t: Terrain, embers: Ember[], pools: Pool[]) {
   t.tMask.needsUpdate = true; t.uniforms.uShine.value = 1
 }
 
-/** A lamp that keeps to the nearest of many glowing places, so that people and things beside them are lit as well. */
+/** A glowing place: where it is, and its light. */
+export interface Glowing { at: Vector3; color: Color; power: number }
+/** A lamp for everybody who plays here, that keeps to the nearest of many glowing places, so that people and things beside them are lit as well. */
 export class NearLamp {
-  private lamp?: Lamp; private turn = 0; private at = new Vector3(0, -99, 0); private off = 99
-  /** find puts the nearest glowing place into out and gives back how far it is. */
-  constructor(readonly g: Game, readonly range: number, readonly find: (who: Vector3, out: Vector3) => number) {}
-  frame(color: Color, power: number) {
-    const g = this.g, who = g.players?.find((p) => p.local && p.entity?.alive)?.entity?.drawnAt ?? g.render.rigs[0].three.position, R = this.range; if (this.turn++ % 9 === 0) this.off = this.find(who, this.at)
-    const want = this.off < R ? 1 - this.off / R : 0; if (!want && !this.lamp) return
-    const l = this.lamp ??= g.light({ pos: [this.at.x, this.at.y, this.at.z], power: 0, range: R }); l._looks = true; if (want) { if (l.power < 0.02) l.pos.copy(this.at); else l.pos.lerp(this.at, 0.12) } l.color.lerp(color, l.power < 0.02 ? 1 : 0.1); l.power += (want * power - l.power) * 0.08; l.enabled = l.power > 0.02
+  private readonly lamps: (Glowing & { lamp?: Lamp; off: number })[] = []; private turn = 0
+  /** find puts the glowing place nearest to somebody into out and gives back how far it is. */
+  constructor(readonly g: Game, readonly range: number, readonly find: (who: Vector3, out: Glowing) => number) {}
+  frame() {
+    const { g, lamps, range: R } = this, { own } = g.render.eyes, look = this.turn++ % 9 === 0
+    for (let i = 0; i < Math.max(own.length, lamps.length); i++) {
+      const l = lamps[i] ??= { at: new Vector3(0, -99, 0), color: new Color(), power: 0, off: 99 }, eye = own[i]; if (!eye) l.off = 99; else if (look) l.off = this.find(g.players?.find((p) => p.local && p.entity?.alive && (own.length < 2 || p.camera === eye.rig))?.entity?.drawnAt ?? eye.at, l)
+      const want = l.off < R ? 1 - l.off / R : 0; if (!want && !l.lamp) continue
+      const x = l.lamp ??= g.light({ pos: [l.at.x, l.at.y, l.at.z], power: 0, range: R }); x._looks = true; if (want) { if (x.power < 0.02) x.pos.copy(l.at); else x.pos.lerp(l.at, 0.12) } x.color.lerp(l.color, x.power < 0.02 ? 1 : 0.1); x.power += (want * l.power - x.power) * 0.08; x.enabled = x.power > 0.02
+    }
   }
-  remove() { this.lamp?.remove(); this.lamp = undefined }
+  remove() { for (const l of this.lamps.splice(0)) l.lamp?.remove() }
 }

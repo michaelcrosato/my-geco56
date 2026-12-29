@@ -16,7 +16,7 @@ export class Cutaway {
   readonly fill = new Color(); private now: Uint8Array; private from: Uint8Array; private to: Uint8Array; private t = 1; private key = ''; private storey = 0; private yaw = 99; private pitch = 0
   private readonly nx: number; private readonly ny: number; private readonly k: number; private readonly x0: number; private readonly z0: number; readonly high: number
   /** By storey: room of every square, -1 in walls, -2 outside. */ private plans: Int16Array[] = []; private tall: Uint8Array[] = []
-  constructor(readonly l: Level) {
+  constructor(readonly l: Level, /** Which of the plans on the card is its own. */ readonly nth: number) {
     const { light, shell, posts, bulk, origin } = l, L = light, n = L.nx * L.ny; this.nx = L.nx; this.ny = L.ny; this.k = L.k; this.x0 = shell.lattices[0].xs[0]; this.z0 = shell.lattices[0].zs[0]; this.high = shell.skin.tall + 1
     shell.lattices.forEach((P: Lattice, f) => {
       const plan = new Int16Array(n).fill(-2), tall = new Uint8Array(n); this.plans.push(plan); this.tall.push(tall)
@@ -84,9 +84,8 @@ export class Cutaway {
     let open = 0, still = 0; for (let q = 0; q < n; q++) if (plan[q] >= 0) { open++; if (!live(plan[q])) still++ } const full = 255 * (1 - 0.22 * still / Math.max(1, open))
     const dim = new Uint8Array(n); for (let q = 0; q < n; q++) dim[q] = plan[q] >= 0 ? live(plan[q]) ? full : QUIET : 0; const v = Math.round(0.7 * k), lit = grow(grow(dim, nx, ny, v, 1, true), nx, ny, v, nx, true)
     for (let q = 0; q < n; q++) { to[q * 2] = wide[q]; to[q * 2 + 1] = plan[q] >= 0 ? dim[q] : lit[q] || QUIET }
-    const D = this.now; for (let q = 0; q < n; q++) { D[q * 4] = first ? to[q * 2] : from[q * 2]; D[q * 4 + 1] = first ? to[q * 2 + 1] : from[q * 2 + 1]; D[q * 4 + 2] = to[q * 2]; D[q * 4 + 3] = to[q * 2 + 1] } this.t = first ? 1 : 0; l.light.cut(D)
+    const D = this.now; for (let q = 0; q < n; q++) { D[q * 4] = first ? to[q * 2] : from[q * 2]; D[q * 4 + 1] = first ? to[q * 2 + 1] : from[q * 2 + 1]; D[q * 4 + 2] = to[q * 2]; D[q * 4 + 3] = to[q * 2 + 1] } this.t = first ? 1 : 0; l.light.cut(D, this.nth)
   }
-  dispose() { if (LV.planMap.value === this.l.light.map) LV.cut.value.x = 0 }
 }
 /** Spreads the lowest (or highest) value by some squares along rows (step 1) or columns. */
 function grow(a: Uint8Array, nx: number, ny: number, r: number, step: number, most = false): Uint8Array {
