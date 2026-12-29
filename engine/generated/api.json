@@ -16139,6 +16139,11 @@
      "doc": "All lanes but these."
     },
     {
+     "name": "came",
+     "sig": "came: { lane: number; row: number }",
+     "doc": "Where whoever goes the best way comes from: the lane, 0 is the middle, or metres to its right, and for whoever flies the row. Something there gives him something to do."
+    },
+    {
      "name": "chance",
      "sig": "chance(p: number): boolean",
      "doc": "True with this probability, 0 to 1."
@@ -16257,6 +16262,11 @@
      "name": "roller",
      "sig": "roller(at: number, from?: 'left' | 'right', o?: RunnerThingOptions): RunnerThing",
      "doc": "Something low that rolls across the way from one side to the other just as one comes: it has to be jumped, in whatever lane."
+    },
+    {
+     "name": "rowsHigh",
+     "sig": "rowsHigh: number",
+     "doc": "How many rows one flies in, one over the other; 0: one runs."
     },
     {
      "name": "side",

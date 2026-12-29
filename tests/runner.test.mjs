@@ -73,7 +73,7 @@ test('whoever goes on after a stop picks up coins as before', async () => {
 })
 test('several run together: whoever falls behind catches up, the last person ends it, and all are on the list', async () => {
   const s = await bare(`const all = g.state.all = g.players.map((p: any, i: number) => g.character('athlete_f', { control: p, camera: false })), run: any = g.state.run = g.runner(all as any, { seed: 2, hearts: 1 }); g.bot(g.players[1], 'runner', { skill: 1 })`, { config: `controls: ['jump', 'slide'], players: { min: 2, max: 2, bots: true }` })
-  await s.run(2); const { run: r } = s.g.state; assert.equal(new Set(r.all.map((w) => w.legs.lane)).size, 2, 'each begins in a lane of his own'); await s.run(12); assert.equal(r.all[0].alive, false, 'nobody plays him'); assert.equal(r.all[1].alive, true); await s.run(2); assert.ok(r.over && s.g.over, 'no person runs any more'); s.close()
+  await s.run(0.1); const { run: r } = s.g.state; assert.deepEqual(r.all.map((w) => w.lane), [-1, 1], 'each begins in a lane of his own'); await s.run(14); assert.equal(r.all[0].alive, false, 'nobody plays him'); assert.equal(r.all[1].alive, true); await s.run(2); assert.ok(r.over && s.g.over, 'no person runs any more'); s.close()
 })
 test('what does not go together is said, with what does', async () => {
   const says = async (o, re) => { const s = await bare(`g.runner(g.character('athlete_f', { control: true }), ${o} as any)`); assert.match(s.errors().join('\n'), re); s.close() }

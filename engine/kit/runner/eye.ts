@@ -8,7 +8,7 @@ import type { RunnerGame } from './run'
 
 export type RunnerView = 'behind' | 'side' | 'top'
 /** Whom it looks at, between two steps. */
-export interface Seen { /** Metres along the way, to the right, over it; what he stands on. */ s: number; x: number; y: number; floor: number; legs: Legs; /** m/s, and how far it has got towards the last speed. */ v: number; share: number; height: number; /** 0 to 1: a gift carries him along above everything. */ aloft: number; /** Seconds since the run began, and since it was over for him. */ since: number; ended: number; why: string; /** Where he was so many metres back. */ trace: Float32Array }
+export interface Seen { /** Metres along the way, to the right, over it; what he stands on. */ s: number; x: number; y: number; floor: number; legs: Legs; /** m/s, and how far it has got towards the last speed. */ v: number; share: number; height: number; /** 0 to 1: a gift carries him along above everything. */ aloft: number; /** Seconds since the run began, and since it was over for him. */ since: number; ended: number; why: string; /** Where he was so many metres back. */ trace: Float32Array; /** Metres between the outermost of those who share the picture. */ spread: number }
 /** Metres behind him and over the way, metres ahead to the place it looks at, and how high that is; degrees. Who flies has it nearer behind him, over his own middle. */
 const BEHIND = { back: 5.5, up: 3.15, ahead: 8.5, at: 0.85, fov: 58 }, FLIGHT = { back: 5.2, up: 1.55, ahead: 14 }, SIDE = { back: 11.5, up: 2.6, at: 1.7, fov: 40 }, TOP = { back: 6.5, up: 13.5, ahead: 4.6, fov: 46 }
 /** Metres from his feet to his middle, for whoever flies. */ const MID = 0.4
@@ -50,7 +50,7 @@ export class Eye {
   private round(m: Seen, w: number, upright: boolean, size: number) {
     const { way, o: { wings } } = this.run, yaw = way.yaw(m.s); way.place(m.s, m.x, m.y + (wings ? MID : m.height * 0.62), _h); _d.copy(_p).sub(_h); const far = _d.length(), rise = Math.asin(clamp(_d.y / far, -1, 1)), end = Math.atan2(_d.x, _d.z), side = m.x > 0.5 ? -1 : 1, from = yaw - side * 0.3 /* so that whoever comes after him stands beside him in the first picture */
     let turn = (end - from) * side % (2 * Math.PI); if (turn < 0) turn += 2 * Math.PI
-    const a = from + side * turn * w, b = 0.1 + (rise - 0.1) * w, d = (upright ? 4.7 : 3.5) * size * (1 - w) + far * w; _p.set(_h.x + Math.sin(a) * Math.cos(b) * d, _h.y + Math.sin(b) * d, _h.z + Math.cos(a) * Math.cos(b) * d); _a.sub(_h).multiplyScalar(smooth(0.45, 1, w)).add(_h)
+    const a = from + side * turn * w, b = 0.1 + (rise - 0.1) * w, d = ((upright ? 4.7 : 3.5) * size + m.spread * (upright ? 1.7 : 0.8)) * (1 - w) + far * w; _p.set(_h.x + Math.sin(a) * Math.cos(b) * d, _h.y + Math.sin(b) * d, _h.z + Math.cos(a) * Math.cos(b) * d); _a.sub(_h).multiplyScalar(smooth(0.45, 1, w)).add(_h)
   }
   /** He stays in the picture while it goes round him. */
   private holds(cam: PerspectiveCamera) {

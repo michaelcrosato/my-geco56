@@ -8,7 +8,7 @@ import type { Player } from '../../input/input'
 import type { Prize } from './fair'
 import { figure } from '../figure'
 import type { Maker } from '../../render/sculpt'
-import { takes, type Going } from './feet'
+import { going, takes, type Going } from './feet'
 import { gives } from './gifts'
 import { Chaser } from './chaser'
 import { Layer, type Laid } from './lay'
@@ -39,10 +39,10 @@ export class RunnerState {
   /** @internal His bit in what lies on the way for each of them. */ readonly bit: number; /** @internal What carries him. */ readonly ride?: RunnerSetup['ride']
   /** @internal Where he was so many metres back, for whoever comes after him. */ readonly trace = new Float32Array(256 * 2)
   constructor(readonly run: RunnerGame, readonly who: Entity, readonly index: number) {
-    const o = run.o; this.bit = 1 << index; this.ride = o.options.ride === undefined && (who as { walker?: { o: { dives?: boolean } } }).walker?.o.dives ? undefined : o.ride /* a fish needs no raft */; this.hearts = o.hearts; this.m = newManner({ ...run.ground.m }); this.manner(0); const n = run.count, L = this.m.lanes, wide = L || Math.max(1, Math.floor(this.m.edge * 2 / (this.girth * 1.7))), row = Math.floor(index / wide), side = index - row * wide - (Math.min(wide, n - row * wide) - 1) / 2
+    const o = run.o; this.bit = 1 << index; this.ride = o.options.ride === undefined && (who as { walker?: { o: { dives?: boolean } } }).walker?.o.dives ? undefined : o.ride /* a fish needs no raft */; this.hearts = o.hearts; this.m = newManner({ ...run.ground.m }); this.manner(0); const n = run.count, L = this.m.lanes, wide = L || Math.max(1, Math.floor(this.m.edge * 2 / (this.girth * 1.7))), row = Math.floor(index / wide), abreast = Math.min(wide, n - row * wide), apart = L && (L - abreast) % 2 && (abreast - 1) * 2 < L ? 2 : 1 /* two on three lanes leave the middle free */, side = (index - row * wide - (abreast - 1) / 2) * apart
     // Side by side; who finds no lane of his own begins a few steps behind.
     this.legs.stand(this.m, L ? clamp(Math.round((L - 1) / 2 + side), 0, L - 1) : 0, 0, this.m.rows >> 1); this.s = this.was = -row * (L ? 2.6 : 3.4); if (!L) this.legs.x = clamp(side * this.girth * 1.2, -this.m.edge, this.m.edge); this.chased = o.chaser ? 1 : 0; this.near = 0.5 /* it is there as he sets out, and soon behind whoever looks on */
-    this.going = { at: new Vector3(), vel: new Vector3(), up: new Vector3(0, 1, 0), yaw: 0, turn: 0, legs: this.legs, on: true, how: o.wings ? 'wings' : this.ride ? 'ride' : 'feet', stance: typeof this.ride === 'string' && this.ride in SEATS ? SEATS[this.ride as RunnerRide].stance : 'way_board', tripped: 9, ended: 0, why: '', brim: 0, due: 0, leaps: 0, v: 0 }
+    this.going = going(this.legs, o.wings ? 'wings' : this.ride ? 'ride' : 'feet', typeof this.ride === 'string' && this.ride in SEATS ? SEATS[this.ride as RunnerRide].stance : 'way_board')
     this.wasX = this.legs.x; this.wasY = this.legs.y; this.place(0); who.pos.copy(this.going.at); who.yaw = this.going.yaw; who._snap(); this.drop = takes(who, this.going); who.data.runner = this
   }
   /** @internal Metres that he takes up aside, with what carries him. */ get girth() { const { ride } = this; return !ride ? 0.95 : typeof ride === 'string' && ride in SEATS ? SEATS[ride as RunnerRide].wide : 1.5 }
@@ -94,18 +94,18 @@ export class RunnerState {
     if (how === 'side') {
       // Against its flank: back to where he came from.
       this.skip = q; this.skipped = 0.5; if (this.m.lanes) { const to = clamp(r.lane + (x < (q.x0 + q.x1) / 2 ? -1 : 1), 0, this.m.lanes - 1); r.lane = to; r.from = r.x; r.k = 0 } else { r.u = Math.sign(r.x - (q.x0 + q.x1) / 2) * this.m.aside * 0.7; r.x += Math.sign(r.u) * 0.12 }
-      this.stumble(how, thing); return
+      this.going.over = this.m.lanes ? r.from < (q.x0 + q.x1) / 2 ? 'left' : 'right' : r.u < 0 ? 'left' : 'right'; this.stumble(how, thing); return
     }
     if (how === 'low' || how === 'high') { if (thing) thing.hit = true; run.breaks(q, this, true); this.stumble(how, thing); return }
     // Who flies goes through a wall once, if nobody is at his heels: in the air there are more of them than on the ground.
     if (run.o.wings && run.o.chaser && !(this.near > 0) && how === 'front') { run.breaks(q, this); this.stumble(how, thing); return }
-    if (this.hearts > 1) { this.hearts--; if (firm) this.rescue(q); else run.breaks(q, this); this.safe = 1.6; this.trip = 0; who.emit('stumble', how, who, thing); run.hurt(this); return }
+    if (this.hearts > 1) { this.hearts--; if (firm) this.rescue(q); else run.breaks(q, this); this.safe = 1.6; this.trip = this.going.tripped = 0; this.going.over = 'high'; who.emit('stumble', how, who, thing); run.hurt(this); return }
     this.finish(how === 'fell' ? 'fell' : 'front')
   }
   /** Over a gap or round a corner although he has missed it. */
   private rescue(q: Solid) { const r = this.legs; if (q.kind === 'corner') { r.turned = q.s0; return } r.mode = AIR; r.y = Math.max(r.y, 0.2); r.vy = this.m.leap * 1.15; r.off = 1; r.t = 0; r.slam = false; r.met = null; this.run.clears(q.s1 - 0.1, q.s1 + this.speed * 0.8) }
   private stumble(how: string, thing?: RunnerThing) {
-    const { who, run } = this; this.stumbles++; this.row = 0; if (run.o.hearts) { if (--this.hearts <= 0) { this.finish('front'); return } } else if (run.o.chaser) { if (this.near > 0 && this.trip < CLOSE + 1) { this.finish('caught'); return } this.near = CLOSE }
+    const { who, run } = this; this.stumbles++; this.row = 0; if (how !== 'side') this.going.over = how === 'low' ? 'low' : 'high'; if (run.o.hearts) { if (--this.hearts <= 0) { this.finish('front'); return } } else if (run.o.chaser) { if (this.near > 0 && this.trip < CLOSE + 1) { this.finish('caught'); return } this.near = CLOSE }
     this.trip = this.going.tripped = 0; this.safe = SAFE; who.emit('stumble', how, who, thing); run.hurt(this)
   }
   /** It is over for him, one way or the other. @internal */
@@ -147,7 +147,7 @@ export class RunnerState {
   /** Points beside the metres, and a word for it. @internal */
   praise(what: string, points: number) { this.points += points * this.run.times; this.who.emit('praise', what, this.who, points) }
   /** The chaser: near after a stumble, else far behind. */
-  private chase(dt: number) { if (this.run.g.demo) { this.chased = 0.86; return } if (this.near > 0) this.near -= dt; this.chased = damp(this.chased, this.near > 0 ? 1 : 0, this.near > 0 ? 3.2 : 0.8, dt) }
+  private chase(dt: number) { if (this.run.g.demo) { this.chased = 0.86; return } if (this.near > 0) this.near -= dt; this.chased = damp(this.chased, this.near > 0 ? 1 : 0, this.near > 0 ? 5 : 0.8, dt) }
 
   // ---- where he is ----
   /** @internal Metres that he is over the place that the rules have him at, and beside it: several in one lane go side by side. */ lift = 0; by = 0; aft = 0
@@ -158,6 +158,7 @@ export class RunnerState {
     const yaw = way.yaw(s), g = way.rise(s), aside = r.mode === WALL ? 0 : clamp(-(this.m.lanes ? r.k < 1 ? Math.sign((r.lane - (this.m.lanes - 1) / 2) * this.m.wide - r.from) * (1 - r.k) * 1.5 : 0 : r.u / this.m.aside) * 0.42, -0.5, 0.5); const was = w.yaw; w.yaw = wrapAngle(yaw + aside); if (dt > 0) w.turn = damp(w.turn, angleTo(was, w.yaw) / dt, 12, dt)
     // Out of the ground under him: ramps tilt him as the way does.
     let tilt = g; if (r.mode === RUN || r.mode === DUCK) { const n = run.field.look(s, s); for (let i = 0; i < n; i++) { const q = run.field.near[i]; if (q.kind === 'ramp' && r.x > q.x0 && r.x < q.x1 && r.y > 0.02) tilt += (q.y1 - q.y0) / (q.s1 - q.s0) } } w.up.set(-Math.sin(yaw) * tilt, 1, -Math.cos(yaw) * tilt).normalize()
+    w.soars = this.aloft > 0; const rail = r.mode === RAIL ? (r.on?.of as RunnerThing | undefined)?.look : undefined; w.trails = !this.alive ? '' : rail ? rail === 'poleRail' ? 'dust' : 'sparks' : r.mode === DUCK && !this.ride && !run.o.wings && this.speed > 5 ? run.o.style.surface === 'snow' ? 'skate' : 'dust' : ''
     // Where and when he comes down, so that he stretches his feet for it.
     if (r.mode === AIR && this.aloft <= 0) { const { m } = this, h = r.y - Math.max(r.floor, -3), v = r.vy, t = v > 0 ? v / m.up : 0, top = h + (v > 0 ? v * v / (2 * m.up) : 0), down = v > 0 ? 0 : -v; w.due = Math.max(0.02, t + (-down + Math.sqrt(down * down + 2 * m.fall * Math.max(0, top))) / m.fall); w.brim = way.level(s + this.speed * w.due) + Math.max(0, r.floor) } else w.due = 0
     for (let to = Math.floor(Math.max(0, s) * 2), k = Math.min(to, Math.floor(Math.max(0, this.was) * 2) + 1); k <= to; k++) { const i = (k & 255) * 2; this.trace[i] = r.x; this.trace[i + 1] = Math.max(0, r.y) }

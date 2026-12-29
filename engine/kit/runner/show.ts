@@ -16,6 +16,7 @@ import type { Prize } from './fair'
 import type { Laid } from './lay'
 import { SHAPES, type Palette, type RunnerShapeName, type Shape } from './models'
 import { Ride } from './rides'
+import { horseshoe, Worn, WORN } from './worn'
 import type { RunnerGame, RunnerState } from './run'
 import { THINGS, type GiftSpot, type RunnerModel, type RunnerThing, type Scene } from './stretch'
 import { FarLand, landStrip, roadStrip, Tiles, waterStrip, type Hole, type Strip } from './strip'
@@ -36,7 +37,7 @@ interface Shown { t: RunnerThing; slots: Slot[]; /** Where these are, seen from 
 
 export class Show {
   readonly root = new Object3D(); private readonly shown = new Map<RunnerThing, Shown>(); private readonly live: Shown[] = []; private readonly holes: Hole[] = []; private readonly walls: (Hole & { d: number })[] = []; private readonly strips: (Strip | Tiles)[] = []; private readonly beside: Beside; readonly pal: Palette; private readonly models = new Map<string, Sculpture>()
-  private readonly coins: Coins[]; private readonly gifts: { c: Prize; ob: Object3D; s: number; drop?: () => void }[] = []; private readonly scenes: { s: number; drop: () => void }[] = []; private readonly half: number; private front = 0; private readonly rides: Ride[] = []; private far?: FarLand
+  private readonly coins: Coins[]; private readonly gifts: { c: Prize; ob: Object3D; s: number; drop?: () => void }[] = []; private readonly scenes: { s: number; drop: () => void }[] = []; private readonly half: number; private front = 0; private readonly rides: Ride[] = []; private readonly worn: Worn[] = []; private far?: FarLand
   constructor(readonly g: Game, readonly run: RunnerGame) {
     const { style, options } = run.o, { m, free } = run.ground, fine = run.o.corners > 0, half = this.half = free ? m.edge + 0.5 : m.lanes * m.wide / 2, seed = run.o.bends.seed, wings = run.o.wings; this.pal = style.palette as Palette; this.root.name = 'run'; g.scene.add(this.root)
     if (typeof options.style === 'object' && options.style.sky || !(g as { _sky?: unknown })._sky) g.sky({ ...(style.sky?.space ? {} : { sunYaw: run.way.yaw(0) + Math.PI - 0.42 }), ...style.sky } /* the sun stands behind whoever runs, a little to the side: it lights what comes and shines into streets */)
@@ -45,12 +46,12 @@ export class Show {
     if (land) { const L = biome.ground.layers; const strip = landStrip(g, run.way, { a: L.a, b: L.b, cliff: L.cliff, path: L.path }, { ...lay, half, seed, tints: biome.ground.tints, bands: biome.ground.bands, cliff: biome.ground.cliff }), material = strip.o.material, H = HILLS[biome.horizon]; this.strips.push(strip); this.far = new FarLand(run.way, material, { half, seed, high: H[0], steps: H[1], down: run.way.o.down, round: run.way.o.round, sea: run.way.o.round ? { color: '#3fb8b0', deep: '#0e5a78' } : undefined }, g); this.root.add(this.far.mesh); if (this.far.sea) this.root.add(this.far.sea) }
     if (style.water) this.strips.push(waterStrip(g, run.way, half, biome.tone ?? { color: '#6fae9a', deep: '#153f45' })); for (const w of run.all) if (w.ride) this.rides.push(new Ride(g, run, w, w.ride, this.pal))
     for (const s of this.strips) this.root.add(s.root); this.beside = new Beside(g, run.way, style, { half, seed, lay, pal: this.pal, corners: fine, holes: this.holes, walls: this.walls, open: run.o.view === 'side' }); this.coins = run.views.map((all) => new Coins(g, this, run.o.options.coins, all.reduce((n, w) => n | w.bit, 0)))
-    this.crowd(); this.foresees(); for (const l of run.laid.splice(0)) this.adds(l); this.works(1e9); this.builds(true); this.beside.all(Math.min(run.layer.ready, FAR)); if (run.o.long) this.mark('finish', run.o.long); if (g.surfaceAt === undefined || style.surface) g.surfaceAt = () => style.surface ?? 'stone'
+    this.crowd(); this.foresees(); for (const w of run.all) this.worn.push(new Worn(g, w, this.root, this.models)); for (const l of run.laid.splice(0)) this.adds(l); this.works(1e9); this.builds(true); this.beside.all(Math.min(run.layer.ready, FAR)); if (run.o.long) this.mark('finish', run.o.long); if (g.surfaceAt === undefined || style.surface) g.surfaceAt = () => style.surface ?? 'stone'
   }
 
   /** Draws while the scene is built what the kit itself will lay on the way again and again, so that nobody waits for it later. */
   private foresees() {
-    const { run, models, g } = this, { m, free } = run.ground, L = m.lanes; const gifts = [...run.ground.gifts, 'box'].filter((k) => k in GIFTS).map((k) => { const q = g.model(GIFTS[k], { seed: 1 }); models.set(`gift/${k}`, q); return q.copy() }); void g.render.pipeline?.foresee(gifts, g.camera.three)
+    const { run, models, g } = this, { m, free } = run.ground, L = m.lanes; const make = (key: string, fn: (m: Maker) => void) => { const q = g.model(fn, { seed: 1 }); models.set(key, q); return q.copy() }, gifts = [...run.ground.gifts, 'box'].filter((k) => k in GIFTS).map((k) => make(`gift/${k}`, GIFTS[k])); const mine = run.o.options.coins as Sculpture | undefined; for (const k of run.ground.gifts) if (k === 'double' && mine?.shape) models.set('worn/double', mine); else if (WORN[k]) gifts.push(make(`worn/${k}`, WORN[k](coin)[0])); void g.render.pipeline?.foresee(gifts, g.camera.three)
     if (!run.o.phrases || free || m.rows) return; for (const kind of ['low', 'high', 'wall'] as const) { const list = [run.o.style.things?.[kind] ?? []].flat(), T = THINGS[kind]; for (const name of new Set(list)) if (typeof name === 'string' && name in SHAPES) for (let n = 1; n <= Math.min(3, L); n++) for (const v of [0, 1]) {
       const w = Math.round((n * m.wide - 0.14) * 2) / 2, h = Math.round(T.h * 10) / 10, l = Math.max(0.3, Math.round(T.long * 10) / 10), y = kind === 'high' ? Math.round(run.ground.under * 20) / 20 : 0, key = `${name}/${w}/${h}/${l}/${y}/${v}`; if (!models.has(key)) { const q = g.model((k) => SHAPES[name as RunnerShapeName](k, { w, h, l, y, n, pal: this.pal, rng: k.rng }), { seed: v + 1 }); models.set(key, q); q.copy() }
     } }
@@ -132,7 +133,7 @@ export class Show {
   private drop(x: Shown) { for (const s of x.slots) this.g.batches.remove(s); x.slots.length = 0; x.e?.remove() }
   frame(dt: number) {
     const { run, g } = this, w = run.all.find((x) => x.player?.local && x.alive) ?? run.all[0], s = w.was + (w.s - w.was) * g.alpha; this.works(4); this.builds(); this.beside.frame(Math.min(run.layer.ready, this.front + FAR + 60), this.front - 40, dt); GLOBALS.gFog.value.z = run.way.level(s) - 6; this.far?.frame(s, run.way.level(0) - 1.5)
-    for (const x of this.live) this.moves(x, s, w); for (const c of this.coins) c.frame(dt); for (const r of this.rides) r.frame(dt); const t = g.time + g.alpha / 60; for (const q of this.gifts) { if (q.s > s + 130) break; if (q.drop) continue; const x = q.c.gift as GiftSpot; along(run.way, q.s, x.x, x.y + Math.sin(t * 2.6 + q.s) * 0.12, t * 1.9, 1, q.ob.matrix); q.ob.matrixWorldNeedsUpdate = true }
+    for (const x of this.live) this.moves(x, s, w); for (const c of this.coins) c.frame(dt); for (const r of this.rides) r.frame(dt); for (const x of this.worn) x.frame(dt); const t = g.time + g.alpha / 60; for (const q of this.gifts) { if (q.s > s + 130) break; if (q.drop) continue; const x = q.c.gift as GiftSpot; along(run.way, q.s, x.x, x.y + Math.sin(t * 2.6 + q.s) * 0.12, t * 1.9, 1, q.ob.matrix); q.ob.matrixWorldNeedsUpdate = true }
     for (let i = this.falls.length - 1; i >= 0; i--) if (this.falling(this.falls[i], dt)) this.falls.splice(i, 1)
   }
   /** What comes towards somebody, or crosses his way: it is there just when he is. */
@@ -161,7 +162,7 @@ export class Show {
     if (x.tips) { const a = Math.min(1.5, k * k * 26); _m.multiply(_r.makeRotationX(a)); if (t.y > 0.3) _m.setPosition(_v.setFromMatrixPosition(_m).setY(_v.y - Math.min(t.y, k * k * 13))) } else if (x.way) _m.multiply(_r.makeTranslation(0, t.h / 2, 0)).multiply(_r.makeRotationFromEuler(_e.set(k * 9, k * 5 * x.way, k * 4))).multiply(_r.makeTranslation(0, -t.h / 2, 0))
     this.carries(x); if (k < (x.tips ? 1.2 : 0.9)) return false; if (!x.tips) this.drop(x); return true
   }
-  hurt(w: RunnerState) { const { g } = this; g.shake(0.35, w.who); w.player?.input.rumble(0.6, 0.18); g.sfx('hurt', { at: w.who, volume: 0.35 }) }
+  hurt(w: RunnerState) { const { g } = this; g.shake(0.55, w.who); w.player?.input.rumble(0.7, 0.2); g.sfx('hurt', { at: w.who, volume: 0.35 }); if (w.going.over === 'high') g.fx('stars', w.who.pos.clone().setY(w.who.pos.y + w.height), { scale: 0.7, sfx: false }) }
   leaves(w: RunnerState) { const { g } = this; if (w.end === 'finish') return; g.shake(w.end === 'fell' ? 0.2 : 0.7, w.who); w.player?.input.rumble(0.9, 0.3); if (w.end !== 'fell') { g.sfx('impact_soft', { at: w.who, volume: 0.9 }); g.fx('stars', w.who, { sfx: false }) } else g.sfx('whoosh', { at: w.who, pitch: 0.6 }) }
   takes(c: Prize, by: RunnerState, pulls: boolean) { for (const x of this.coins) if (x.who & by.bit) x.takes(c, by, pulls); if (by.player?.local || !by.player) this.g.sfx('coin', { volume: 0.32, pitch: 1 + Math.min(14, by.row) * 0.035 }) }
   /** What one part of the screen shows and another does not: coins and gifts that somebody has taken already, and all of whoever stands between an eye and the one it follows. */
@@ -176,7 +177,7 @@ export class Show {
   private lets(q: (typeof this.gifts)[number]) { if (q.drop) q.drop(); else q.ob.removeFromParent() }
   /** Coins that were not there before. */ strews(l: readonly Prize[]) { for (const c of this.coins) c.add(l) }
   /** Takes everything off the way while the scene goes on: another run comes. */ empties() { this.jobs.length = 0; for (const x of this.shown.values()) this.drop(x); this.shown.clear(); this.live.length = this.falls.length = 0; for (const q of this.gifts.splice(0)) this.lets(q); for (const x of this.scenes.splice(0)) x.drop(); this.dispose() }
-  /** Everything of it goes. */ dispose() { this.beside.dispose(); this.far?.dispose(); for (const r of this.rides) r.dispose(); for (const s of this.strips) s.dispose(); for (const c of this.coins) c.dispose(); this.root.removeFromParent() }
+  /** Everything of it goes. */ dispose() { this.beside.dispose(); this.far?.dispose(); for (const r of this.rides) r.dispose(); for (const x of this.worn) x.dispose(); for (const s of this.strips) s.dispose(); for (const c of this.coins) c.dispose(); this.root.removeFromParent() }
 }
 
 // ---- coins ----
@@ -213,7 +214,7 @@ const record = (m: Maker, half: number, p: Palette) => { m.paint('#ffd23f', 'gol
 /** What gifts look like: something in a ring of light, seen from afar. */
 const halo = (m: Maker, c: string) => { m.paint(c, 'neon'); m.ring(0.56, 0.03).turn(Math.PI / 2, 0, 0) }
 const GIFTS: Record<string, (m: Maker) => void> = {
-  magnet: (m) => { halo(m, '#ff5a6a'); m.paint('#e0342f', 'gloss'); m.tube(Array.from({ length: 9 }, (_, i) => { const a = Math.PI * i / 8; return [Math.cos(a) * 0.23, Math.sin(a) * 0.23 + 0.04, 0] as [number, number, number] }), 0.095, 12); m.both(() => { m.cylinder(0.095, 0.16, { sides: 12, bevel: 0 }).at(0.23, -0.03, 0); m.paint('#f2f4f6', 'metal'); m.cylinder(0.1, 0.13, { sides: 12 }).at(0.23, -0.17, 0); m.paint('#e0342f', 'gloss') }) },
+  magnet: (m) => { halo(m, '#ff5a6a'); horseshoe(m) },
   shield: (m) => { halo(m, '#5ad0ff'); m.paint('#2f7fd0', 'gloss'); m.plate([[-0.27, 0.26], [0, 0.34], [0.27, 0.26], [0.25, -0.06], [0, -0.34], [-0.25, -0.06]], 0.1); m.paint('#f2f4f6', 'metal'); m.plate([[-0.17, 0.17], [0, 0.22], [0.17, 0.17], [0.15, -0.04], [0, -0.21], [-0.15, -0.04]], 0.14) },
   boots: (m) => { halo(m, '#7dff9a'); m.both(() => { m.paint('#3fae5a', 'leather'); m.box(0.16, 0.3, 0.18, 0.05).at(0.13, 0.08, -0.04); m.box(0.17, 0.14, 0.34, 0.06).at(0.13, -0.1, 0.04); m.paint('#f2f4f6', 'metal'); m.ring(0.07, 0.02).at(0.13, -0.21, 0.04); m.ring(0.07, 0.02).at(0.13, -0.27, 0.04) }) },
   double: (m) => { halo(m, '#ffd23f'); for (const [x, y, z] of [[-0.12, 0.09, 0.03], [0.12, -0.09, -0.03]]) { m.group(() => coin(m)).scale(0.72).at(x, y, z) } },
