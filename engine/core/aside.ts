@@ -1,8 +1,8 @@
-// What takes long is worked out beside the game, where the browser lets a page have threads: one makes sounds, for the motors of a race alone take two seconds of a fast processor, and one makes simpler shapes. How open the corners of models are, and what the bodies of creatures look like, is found out by whoever has less to do. While a game is being opened neither has anything to do yet, and both unpack its pictures.
+// What takes long is worked out beside the game, where the browser lets a page have threads: one makes sounds, for the motors of a race alone take two seconds of a fast processor, and one makes simpler shapes. How open the corners of models are, and what the bodies of creatures and of people of the game's own look like, is found out by whoever has less to do. While a game is being opened neither has anything to do yet, and both unpack its pictures.
 import type { Game } from '../game'
 
-type What = 'sound' | 'shape' | 'open' | 'body' | 'land' | 'picture'
-/** How long each takes, roughly: a sound may take a second. */ const MUCH: Record<What, number> = { sound: 100, shape: 10, open: 1, body: 5, land: 4, picture: 1 }
+type What = 'sound' | 'shape' | 'open' | 'body' | 'flesh' | 'land' | 'picture'
+/** How long each takes, roughly: a sound may take a second. */ const MUCH: Record<What, number> = { sound: 100, shape: 10, open: 1, body: 5, flesh: 40, land: 4, picture: 1 }
 interface Hand { thread?: Worker; /** It was started, and has not said a word yet. */ soon?: boolean; waits: Map<number, { what: What; done(got?: any): void }> }
 const hands: Record<'sound' | 'shape', Hand> = { sound: { waits: new Map() }, shape: { waits: new Map() } }; let last = 0, early = true, come = () => {}
 /** Resolves as soon as the first is there; never, if there will be none. */ export const here = new Promise<void>((r) => { come = r })
@@ -10,7 +10,7 @@ const hands: Record<'sound' | 'shape', Hand> = { sound: { waits: new Map() }, sh
 const without = (h: Hand) => { h.thread?.terminate(); h.thread = undefined; h.soon = false; const all = [...h.waits.values()]; h.waits.clear(); for (const w of all) w.done() }
 const load = (h: Hand) => { let n = 0; for (const { what } of h.waits.values()) n += MUCH[what]; return n }
 /** Whose work it is. now: somebody waits for it, so whoever has less to do takes it. */
-const handOf = (what: What, now = false): Hand => { const { sound, shape } = hands; return what === 'sound' && !now || (now || what === 'open' || what === 'body' || what === 'land' || what === 'picture' && early) && sound.thread && (!shape.thread || load(sound) < load(shape)) ? sound : shape }
+const handOf = (what: What, now = false): Hand => { const { sound, shape } = hands; return what === 'sound' && !now || (now || what === 'open' || what === 'body' || what === 'flesh' || what === 'land' || what === 'picture' && early) && sound.thread && (!shape.thread || load(sound) < load(shape)) ? sound : shape }
 /** Starts them. In tools everything is made step by step, so nobody needs them. */
 export async function open(g: Game) {
   if (g.tool.hold) return g.assets.skip('data:thread'); const all = Object.values(hands); for (const h of all) h.soon = true

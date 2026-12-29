@@ -1,0 +1,64 @@
+// Bodies of a game's own (g.body): every part and garment is knitted without a hole in its numbers, stands on its feet, keeps what it is given, and says what was wrong.
+import test from './part.mjs'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { bare } from '../tools/bare.mjs'
+import { esbuild } from '../tools/bundle.mjs'
+import { play } from './harness.mjs'
+import { readPack } from '../pipeline/characters/pack.mjs'
+
+const ROOT = path.join(import.meta.dirname, '..'), code = (await esbuild({ stdin: { contents: "export { compose } from './compose'\nexport { knit, outline } from './knit'\nexport * from './maker'\nexport { bonesOf } from './bones'\nexport { Sway } from './sway'\nexport { MeshoptSimplifier as M } from 'meshoptimizer/simplifier'", resolveDir: path.join(ROOT, 'engine/char/flesh') }, bundle: true, write: false, format: 'esm', platform: 'node' })).outputFiles[0].text
+const F = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`); await F.M.ready; const turns = new Map(readPack(path.join(ROOT, 'assets/clips/universal.pack')).head.bones.map(([n, , ...q]) => [n, q]))
+const body = (name, o = {}, tell = () => {}) => { const r = { o, seed: name, wear: [], bare: [], without: [], lumps: [], own: [] }; tell(new F.BodyMaker(r, name)); return F.compose(r, turns) }
+
+/** Every number is one, every corner hangs on bones that are there, and nothing lies far from him. */
+function sound(name, k, plan, bones) {
+  const n = k.pos.length / 3; assert.ok(n > 300, `${name}: ${n} corners`); for (const l of [k.nor, k.col, k.mat, k.lie, k.dye, k.bone, k.wei]) assert.equal(l.length, n * 4, name); let far = 0, low = 9, high = -9
+  for (let i = 0; i < n; i++) { const [x, y, z] = k.pos.subarray(i * 3, i * 3 + 3); far = Math.max(far, Math.abs(x), Math.abs(z)); low = Math.min(low, y); high = Math.max(high, y); assert.ok(x + y + z < 1e6, `${name}: corner ${i} is nowhere`); assert.equal(k.wei[i * 4] + k.wei[i * 4 + 1] + k.wei[i * 4 + 2] + k.wei[i * 4 + 3], 255, `${name}: corner ${i} hangs on nothing`); for (let j = 0; j < 4; j++) assert.ok(k.bone[i * 4 + j] < bones, `${name}: bone ${k.bone[i * 4 + j]}`) }
+  assert.ok(far < plan.tall * 1.1 && low > -0.25 * plan.tall && high < plan.tall * 1.45, `${name}: from ${low.toFixed(2)} to ${high.toFixed(2)}, ${far.toFixed(2)} wide, ${plan.tall} tall`); for (const i of k.idx) assert.ok(i < n, `${name}: a triangle without a corner`)
+}
+test('every head, part, garment and hat is knitted whole', () => {
+  const all = [], wear = [...F.WEARS], take = (l, i) => l[i % l.length]
+  for (let i = 0; wear.length; i++) { const on = [wear.shift(), wear.splice(Math.floor(wear.length / 2), 1)[0], wear.pop()].filter(Boolean); all.push([on.join(' and '), { build: take(['person', 'hero', 'child', 'toy', 'elder', 'dwarf', 'giant', 'ghost'], i) }, (b) => { b.hair(take(F.HAIRS, i)).beard(take(F.BEARDS, i)).nose(take(F.NOSES, i)).mouth(take(F.MOUTHS, i)).brows(take(F.BROWS, i)); for (const w of on) b.wear(w) }]) }
+  for (const [i, h] of F.HEADS.entries()) all.push([h, {}, (b) => { b.head(h).eyes(take(F.EYES, i), { count: 1 + i % 4 }).ears(take(F.EARS, i)).hands(take(F.HANDS, i)).feet(take(F.FEET, i)).tail(take(F.TAILS, i)).wings(take(F.WINGS, i)).horns(take(F.HORNS, i)) }])
+  for (const [name, o, tell] of all) { const { f } = body(name, o, tell), plan = f.plan(); assert.ok(f.frame.list.length < 256, `${name}: ${f.frame.list.length} bones`); sound(name, F.knit(plan, 2), plan, f.frame.list.length); assert.ok(F.outline(plan).pos.length > 300, name) }
+})
+test('three degrees of detail keep to their budget, and the same name always looks the same', () => {
+  for (const tell of [() => {}, (b) => b.wear('coat').wear('waistcoat').wear('top').beard('long'), (b) => b.wear('robe').hair('long').wear('wizard')]) { const plan = body('ann', {}, tell).f.plan(), n = [0, 1, 2].map((l) => F.knit(plan, l).idx.length / 3); assert.ok(n[0] < 95e3 && n[1] < 32e3 && n[2] < 10e3, `${n}`); assert.ok(n[0] > n[1] * 1.8 && n[1] > n[2] * 1.8, `${n}`) }
+  const a = F.knit(body('ann').f.plan(), 2), b = F.knit(body('ann').f.plan(), 2), c = F.knit(body('bob').f.plan(), 2); assert.deepEqual(a.pos, b.pos); assert.notDeepEqual(a.pos, c.pos)
+})
+test('whoever is built otherwise stands on his soles, runs, sits and holds things where they belong', async () => {
+  const s = await bare(`g.plane({ size: 80, mat: 'olive' }); const B = ['person', 'child', 'toy', 'dwarf', 'giant', 'ghost'] as const
+    g.state.all = B.map((build, i) => { g.body('b' + build, { build }, (b) => { b.wear('dress').hair('long') }); const c = g.character('b' + build, { pos: [i * 3, 0], habits: false }); c.hold('right', g.model((m) => { m.ball(0.1) })); c.hold('shoulderL', g.box({ size: 0.2, mat: 'red' })); return c })
+    g.state.guard = g.character('casual_f_1', { pos: [-3, 0], habits: false }); g.state.guard.hold('footR', g.model((m) => { m.ball(0.1) }))`, { tool: { motion: 'look' } })
+  try {
+    await s.run(1); const look = () => s.eval((g) => { const V = g.camera.three.position.constructor, at = (o) => o.getWorldPosition(new V()); return g.state.all.map((c) => { c._ob.updateMatrixWorld(true); const pins = []; c.model.traverse((o) => { if (/^(top|hair)_\d/.test(o.name)) pins.push(at(o).distanceTo(c.pos)) }); return { name: c.modelName, h: c.height, foot: c.part('foot_l').y - c.pos.y, head: c.part('head').y - c.pos.y, held: at(c.holding('right')).distanceTo(c.part('hand_r')), bird: at(c.holding('shoulderL')).y - c.pos.y, child: c.children.length, pins: pins.length, far: Math.max(...pins) } }) })
+    for (const b of await look()) { assert.ok(b.foot > 0.01 * b.h && b.foot < 0.09 * b.h, `${b.name}: his ankle is ${b.foot} high`); assert.ok(b.head > 0.6 * b.h, `${b.name}: his head is at ${b.head} of ${b.h}`); assert.ok(b.held < 0.09 * b.h, `${b.name}: what he holds is ${b.held} from his wrist`); assert.ok(b.bird > 0.55 * b.h && b.bird < b.h && b.child === 1, `${b.name}: a thing on his shoulder is at ${b.bird}`); assert.ok(b.pins > 20 && b.far < 1.2 * b.h, `${b.name}: cloth is ${b.far} away`) }
+    await s.eval((g) => { g.update(() => { for (const c of g.state.all) c.move({ x: 0, z: 1 }, true) }) }); await s.run(1.5); for (const b of await look()) assert.ok(b.far > 0 && b.far < 1.35 * b.h, `${b.name}: running, his cloth is ${b.far} away`)
+    assert.ok(await s.eval((g) => { const c = g.state.guard, V = c.pos.constructor; c._ob.updateMatrixWorld(true); return c.holding('footR').getWorldPosition(new V()).distanceTo(c.part('foot_r')) < 0.2 }), 'people of the library hold things there, too'); assert.deepEqual(s.errors(), [])
+  } finally { s.close() }
+})
+test('a face blinks, feels and speaks by itself', async () => {
+  const s = await bare(`g.plane({ size: 20, mat: 'olive' }); g.body('ann'); g.state.a = g.character('ann', { habits: false }); g.camera.look([0, 1.6, 2], [0, 1.5, 0])`, { tool: { motion: 'look' } })
+  try {
+    const face = () => s.eval((g) => { const m = g.state.a.model, q = (n) => m.getObjectByName(n).quaternion.toArray(); return { lid: q('lid_up_0'), jaw: q('jaw'), brow: q('brow_l') } }), off = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.reduce((s2, x, i) => s2 + x * b[i], 0)))); await s.run(0.5); const calm = await face(); let most = 0
+    for (let i = 0; i < 60; i++) { await s.run(0.1); most = Math.max(most, off((await face()).lid, calm.lid)) } assert.ok(most > 0.4, `its lids moved by ${most}`)
+    await s.eval((g) => g.state.a.feel('rage', 0)); await s.run(0.6); const rage = await face(); assert.ok(off(rage.brow, calm.brow) > 0.2 && off(rage.jaw, calm.jaw) > 0.05, 'rage shows'); await s.eval((g) => { g.state.a.feel('calm', 0); g.state.a.talk(3) }); most = 0; for (let i = 0; i < 20; i++) { await s.run(0.1); most = Math.max(most, off((await face()).jaw, calm.jaw)) } assert.ok(most > 0.06, `its mouth opened by ${most}`)
+  } finally { s.close() }
+})
+test('mistakes say what to do', async () => {
+  const s = await bare(`g.plane({ size: 20, mat: 'olive' }); g.body('ann')`); try {
+    const says = (src) => s.eval((g, x) => { try { new Function('g', x)(g); return 'nothing' } catch (e) { return e.message } }, src)
+    for (const [src, want] of [["g.body('frog')", /a kind of creature of that name[\s\S]*my_frog/], ["g.body('a b')", /letters and digits/], ["g.body('x', { bulid: 'child' })", /build/], ["g.body('x', (b) => b.wear('hat'))", /nothing like that to wear/], ["g.body('x', (b) => b.hair('bub'))", /bob/], ["g.body('x', (b) => b.put('tummy', (m) => m.ball(1)))", /no such place/], ["g.body('x', (b) => b.put('head', () => {}))", /nothing was made/], ["g.body('x', { voice: 'nova' })", /no voice/], ["g.character('ann').hold('nose', 'x')", /no such place/], ["g.city({ folk: ['tiger'] })", /tiger/]]) assert.match(await says(src), want, src)
+    assert.equal(await s.eval((g) => { g.body('ann'); const a = g.assets.model('ann').name; g.body('ann', (b) => { b.hair('afro') }); return [a, g.assets.model('ann').name].join() }), 'ann,ann~2', 'other words make another one under the same name')
+  } finally { s.close() }
+})
+test('a cast stands in the picture, on screens and in streets, for one draw call each', async () => {
+  const s = await play(`import { game } from 'geco'
+    game({ title: 'Cast', bodies: { ann: [{ build: 'child' }, (b) => { b.wear('raincoat').wear('rainhat') }], bob: (b) => { b.head('bear').wear('waistcoat') } }, menu: { picks: { who: { items: [{ id: 'ann', model: 'ann' }, { id: 'bob', model: 'bob' }] } } },
+      play(g) { g.sky({ time: 12 }); g.plane({ size: 30, mat: '#777777' }); g.state.before = 0; g.camera.look([0, 1.4, -5], [0, 0.8, 0], 40); g.state.add = () => { g.character('ann', { pos: [-0.8, 0], rot: Math.PI }); g.character('bob', { pos: [0.8, 0], rot: Math.PI, colors: { cloak: '#1040ff' } }) } } })`, { sees: true })
+  try {
+    const calls = () => s.eval((g) => g.render.info.calls); await s.run(0.3); const a = await calls(); await s.eval((g) => g.state.add()); await s.run(0.4); const b = await calls(); assert.ok(b > a && b - a <= 12, `two of them take ${b - a} calls, with their shadows`); assert.deepEqual((await s.problems()).filter((p) => p.level === 'error').map((p) => p.text), [])
+    const url = await s.eval(async (g) => { for (let i = 0; i < 300; i++) { const u = g.picture('ann', { view: 'face', size: 64 }); if (!u.includes('geco-still-')) return u; await new Promise((r) => setTimeout(r, 10)) } return '' }); assert.match(url, /^data:image/, 'its portrait')
+  } finally { await s.close() }
+})

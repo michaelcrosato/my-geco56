@@ -14,6 +14,7 @@ import { effect } from '../render/passes'
 import { face } from '../render/pipeline'
 import { Sculpture } from '../render/sculpt'
 import type { Sitter } from '../char/creature'
+import { Sway } from '../char/flesh/sway'
 import { KINDS, type CreatureKind, type CreatureLookOptions } from '../char/creature-kinds'
 import type { Ui } from './ui'
 import { Stills } from './stills'
@@ -112,10 +113,11 @@ export class Studio {
   /** @internal */ build(model: Subject, where = 'menu item model'): Model | null {
     const { g } = this.ui; if (typeof model === 'function') { const o = guard(where, model), root = o instanceof Sculpture ? o.copy() : o?.object ?? o; return root?.isObject3D ? { root } : null }
     if (model instanceof Sculpture) return { root: model.copy() }; if ((model as any).isObject3D) return { root: cloneSkinned(model as any) as Object3D }
-    const md = g.assets.model(model as string, where), root = cloneSkinned(md.root) as Object3D; for (const k of [...root.children]) if (/_lod\d$/.test(k.name)) root.remove(k)
-    const idle = md.clips.find((c) => /idle/i.test(c.name)) ?? (md.meta.rig ? g.assets.clip(`${md.meta.rig}/idle`) ?? g.assets.names('clip').filter((n) => n.startsWith(md.meta.rig + '/') && /idle/.test(n)).map((n) => g.assets.clip(n))[0] : undefined)
-    let mixer: AnimationMixer | undefined; if (idle) { mixer = new AnimationMixer(root); mixer.clipAction(idle).play(); mixer.update(0.01) } return { root, mixer }
+    const md = g.assets.model(model as string, where); md.whole?.(); const root = cloneSkinned(md.root) as Object3D; for (const k of [...root.children]) if (/_lod\d$/.test(k.name)) root.remove(k)
+    const idle = md.clips.find((c) => /idle/i.test(c.name)) ?? (md.meta.rig ? this.standing(md.meta) ?? g.assets.clip(`${md.meta.rig}/idle`) ?? g.assets.names('clip').filter((n) => n.startsWith(md.meta.rig + '/') && /idle/.test(n)).map((n) => g.assets.clip(n))[0] : undefined)
+    let mixer: AnimationMixer | undefined; if (idle) { mixer = new AnimationMixer(root); mixer.clipAction(idle).play(); mixer.update(0.01); Sway.of(root)?.settle() } return { root, mixer }
   }
+  /** How a body of the game's own stands about, if not as all do. */ private standing({ rig, instead }: any) { const { assets } = this.ui.g, n = instead?.idle; return n && assets.clip(`${rig}/${(assets.manifest[`data:rig/${rig}`] as any)?.moves?.[n] ?? n}`) }
   /** Measures a model once, and decides how it is best seen: people upright, long things slanting across the picture. */
   private pose(s: Live) {
     const { root } = s.model!; root.rotation.y = 0; root.updateMatrixWorld(true); const box = new Box3().setFromObject(root), z = s.size = box.getSize(new Vector3()); s.mid = box.getCenter(new Vector3()); if (s.rocks) return

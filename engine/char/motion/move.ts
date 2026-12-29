@@ -12,8 +12,8 @@ export interface V3 { x: number; y: number; z: number }
 /** Left, right. */
 export type Side = 0 | 1
 export type LimbName = 'handL' | 'handR' | 'footL' | 'footR'
-/** brush: only the fingers lie on it, bent back a little, as on something one runs along. */
-export type Palm = 'loose' | 'flat' | 'brush' | 'hook' | 'bar' | 'fist' | 'point' | 'clip'
+/** brush: only the fingers lie on it, bent back a little, as on something one runs along. clasp: closed round another hand. */
+export type Palm = 'loose' | 'flat' | 'brush' | 'clasp' | 'hook' | 'bar' | 'fist' | 'point' | 'clip'
 
 // ---- places on things ----
 /** Something with a place of its own on a pooled thing: the latch of a door leaf, a lever. */

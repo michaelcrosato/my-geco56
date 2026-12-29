@@ -80,6 +80,7 @@ test('every station does what it shows', async () => {
   // The wedges under the ramps are stone, not only their tops.
   const beside = await s.eval(async (g) => { const out = []; for (const [x, z, way] of [[17.75, -14, 1], [16.4, -3, -1]]) { g.state.yard.begin({ id: '', pos: [x, 0, z], yaw: way > 0 ? 0 : Math.PI }); await window.watch(g.state.T.drive(g, g.state.T.keys('ahead+run 1.5', way > 0 ? 0 : Math.PI))); out.push(g.player.entity.pos.toArray()) } return out }); assert.ok(beside[0][2] < -12.1 && beside[1][2] > -4.9, `${beside}`)
   did(r.rope, 'rope', 'leap_off'); did(r.bars, 'bars', 'let_go'); did(r.highbar, 'high_bar', 'leap_off'); assert.equal(r.highbar.bells, 1, 'the bell behind the high bar'); did(r.rail, 'rail', 'leap_off'); did(r.zip, 'zip'); assert.ok(r.zip.end[0] < -26, told(r.zip)); did(r.glide, 'glide'); assert.ok(r.glide.way > 14, told(r.glide)); did(r.vault, 'vault'); did(r.wallrun, 'wall_run')
+  assert.ok(r.friend.hands.includes('high_five') && r.friend.hands.includes('hug'), told(r.friend)); did(r.legup, 'climbs', 'boosted'); assert.ok(r.legup.top > 3.1, `nobody gets up there alone: ${told(r.legup)}`); did(r.toys, 'rides')
   did(r.deep, 'ladder', 'dive_in', 'sink', 'kick_up', 'breach', 'leap_out')
   assert.equal(r.deep.bells, 1, 'the underwater ring')
   assert.equal(r.deep.moves.at(-1), 'swim')

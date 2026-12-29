@@ -11,6 +11,11 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 const ASKED = {
   // what grows and is climbed
   'climb a tree': ['docs heroes', 'up every tree'], 'can the player climb trees': ['Climbs poles, trees, ivy'], ivy: ['g.ivy'], 'climbing plants on a wall': ['g.ivy'], 'g.ivy': ['size: [number, number]', 'round?', 'bloom?'],
+  // two of them, what they feel, what ails them, what they play with
+  'hug a friend': ['docs moves'], buddy: ['g.buddies'], 'friend follows the player': ['g.buddies'], 'high five': ['docs moves', 'high_five'], piggyback: ['docs moves'], 'carry another player': ["hold: 'back'"], 'revive a teammate': ['help_up'], 'boost a friend up a wall': ['leg_up'], 'hand in hand': ['docs moves'], 'throw a ball to a friend': ['docs moves'], 'how do I pet a cat': ['docs moves'], tackle: ['docs moves'],
+  dance: ['g.dance'], emotes: ['docs moves'], 'how do I make the hero dance': ["'dance'"], drunk: ["'drunk'"], dizzy: ["'dizzy'"], 'put a guard to sleep': ['sleep'], skateboard: ['docs moves'], sledge: ['g.toy'], 'roller skates': ['g.toy'], 'play the guitar': ['g.toy'], fishing: ['g.toy'], 'fishing rod': ["'rod'"], 'g.toy': ['ToyOptions:', 'tune?'], 'how do I saw a beam': ['saw'],
+  // people of one's own
+  'g.body': ['FleshOptions:', 'docs bodies'], 'how do I make my own character': ['g.body'], 'custom character': ['g.body'], 'character creator': ['g.body'], 'frog in a waistcoat': ['docs bodies'], BodyMaker: ['wear(', 'put('], FleshWearOptions: ['pattern?', 'sleeves?'], 'put a hat on a person': ['wear'], 'parrot on the shoulder': ['hold('], 'facial expressions': ['Character.feel'], bodies: ['# Bodies'], 'who walks the streets': ['folk'],
   // somebody runs on and on
   'endless runner': ['docs runner', 'g.runner'], 'infinite runner': ['docs runner'], 'temple run': ['docs runner'], 'subway surfers': ['docs runner'], downhill: ['docs runner'], paperboy: ['docs runner'], skiing: ['docs runner'], 'river raft': ['docs runner'], 'how do I make an endless runner': ['g.runner'], 'how do I make the player swipe to change lanes': ['docs runner'], 'fly through a corridor': ['docs runner'], runner: ['# Endless runners'], 'play a note': ['MusicPlayer.note'], 'g.music.note': ['seconds?'], 'g.runner': ['RunnerOptions:', 'chaser?', 'Gives back RunnerGame'], RunnerPiece: ['low(', 'coins('], RunnerOptions: ['pieces?', 'style?'], RunnerStyleOptions: ['road?', 'things?'],
   // the first seconds of a level
@@ -126,7 +131,7 @@ test('a list is answered as far as it is known', () => {
 })
 test('a long answer stops at a border and says how to go on', () => {
   const all = topics().map((t) => t.name), seen = []; let ask = all.join(' '), turns = 0
-  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 14) /* one answer more for every twenty-seven thousand characters of pages */ }
+  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 15) /* one answer more for every twenty-seven thousand characters of pages */ }
   assert.deepEqual(seen, all)
 })
 test('the guide sends nobody to more than one answer holds', () => {

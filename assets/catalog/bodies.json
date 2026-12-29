@@ -1,0 +1,14 @@
+{
+ "assets": {
+  "data:body_f": {
+   "type": "character",
+   "rig": "universal",
+   "sex": "f"
+  },
+  "data:body_m": {
+   "type": "character",
+   "rig": "universal",
+   "sex": "m"
+  }
+ }
+}
