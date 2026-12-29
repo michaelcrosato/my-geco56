@@ -20,14 +20,14 @@ Kinds: `lake river ocean swamp toxic slime lava ice`; ice carries people, lava l
 
 ## Asking and floating
 - `g.water.depth(x, z)`: metres to the ground, 0 where it is dry. `g.water.height(x, z)`: its surface, also inside an island; `-Infinity` where no water reaches. `g.water.at(x, z)`: which water.
-- Dynamic bodies float, unless tagged `'sinks'`. Boats: `g.vehicle('boat')`, page `vehicles`. For something of your own that rides the waves: `g.actor(model, { step() { me.settle(dt) } })`, page `actors`.
+- **What floats, wakes, rings, tides, locks**: page `wakes`. Boats, swimmers and stones leave real waves by themselves, and those carry crates, buoys and other boats.
 - `g.water.splash(at, power)`: rings, spray and sound; 0.2 a pebble, 1 a person, 2 a boulder.
 - Streams murmur beside whoever walks along their banks, lava crackles. `sfx: 'bubbles'` is something else, `sfx: false` silence.
 - Falling in is an event; so lava burns:
 ```ts
 g.on('splash', 'player', (hero, { kind, speed }) => { if (kind === 'lava') hero.hurt(1000) })
 ```
-- **Tides and floods**: `water.level` may change in play. Wet sand, free places and whatever floats follow. `world.sea.level` is the tide. `water.remove()` leaves a dry bed.
+- **Tides and floods**: `await sea.rise(2, 40)`; `world.sea.level` is the tide. Wet sand, free places and whatever floats follow. `water.remove()` leaves a dry bed.
 
 ## Example: out before the storm
 ```ts
@@ -36,8 +36,7 @@ game({ title: 'Out Before the Storm', look: 'cinematic', controls: { gas: true, 
   g.sky({ time: 'golden', weather: 'clear' }); const sea = g.water({ level: 0, kind: 'ocean', waves: 1.4 }); sea.waves = 0.3
   const boat = g.vehicle('boat', { control: true, pos: [0, 0, 0] }), home = g.box({ pos: [0, 0.4, -20], size: [6, 1.4, 14], mat: 'wood_oak' })
   let left = 3; for (const at of [[60, 90], [-40, 170], [30, 260]] as const) {
-    const buoy = g.model((m) => { m.paint('#e8542a', 'gloss'); m.lathe([[0, -0.6], [0.7, 0], [0.5, 0.6], [0.12, 1.6]]); m.paint('#fff3c0', 'glow'); m.ball(0.16).at(0, 1.7) }).put({ pos: [at[0], 0, at[1]], body: 'none', tag: 'buoy' })
-    g.frame(() => { buoy.pos.y = g.water.height(buoy.pos.x, buoy.pos.z) })
+    const buoy = g.model((m) => { m.paint('#e8542a', 'gloss'); m.lathe([[0, -0.6], [0.7, 0], [0.5, 0.6], [0.12, 1.6]]); m.paint('#fff3c0', 'glow'); m.ball(0.16).at(0, 1.7) }).put({ pos: [at[0], 0, at[1]], body: 'none', tag: 'buoy' }).float()
     g.zone({ pos: [at[0], 0, at[1]], r: 9, enter: () => { if (!buoy.alive) return; buoy.remove(); g.hud.toast(`${--left} lanterns left`); g.water.splash([at[0], at[1]], 1); if (!left) g.hud.goal('Home, *quick*', { at: home }) } })
   }
   g.hud.goal('Put out the *lanterns*', () => `${3 - left} / 3`)

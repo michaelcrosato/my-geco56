@@ -7,7 +7,6 @@ import { Entity } from '../core/entity'
 import type { Player } from '../input/input'
 import { check, fail } from '../core/errors'
 import { clamp, dampAngle, toVec, yawOf, type Place } from '../core/math'
-import { GROUPS } from '../physics/physics'
 import { pushFor } from '../char/motion/drive'
 import { ruled } from '../char/skills'
 import { burst, float, floats, heft, jumpOf, radiusOf, runOf, spring, walkOf } from './body'
@@ -117,7 +116,7 @@ export class Legs {
     // Characters have a stop() of their own, for the move being played; make it end the order too.
     for (let o = Object.getPrototypeOf(x); this.walker && o && o !== Entity.prototype; o = Object.getPrototypeOf(o)) if (Object.prototype.hasOwnProperty.call(o, 'stop') && !o.stop.legs) { const own = o.stop; o.stop = Object.assign(function (this: any, ...a: any[]) { const r = own.apply(this, a); if (typeof a[0] !== 'string') this._legs?.stop(); return r }, { legs: true }) }
     // Props are fixed to the ground until told otherwise; somebody who walks has to come loose.
-    if (e.body?.kind === 'static') { const R = g.physics.R, b = e.body; b.kind = 'kinematic'; b.rb.setBodyType(R.RigidBodyType.KinematicPositionBased, true); for (const c of b.colliders) { c.setCollisionGroups(GROUPS.body); c.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS); c.setActiveCollisionTypes(R.ActiveCollisionTypes.DEFAULT | R.ActiveCollisionTypes.KINEMATIC_KINEMATIC) } }
+    e.body?._loosen()
     x._legs = this; nav.walker(e); crowd.legs.push(this); this.L = nav.layerFor(e, undefined, true); this.was.copy(e.pos); this.set.copy(e.vel)
   }
 

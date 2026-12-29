@@ -82,7 +82,7 @@ test('thrown or diving into water that he could stand in: he is not left lying o
   for (const [x, level] of POOLS) for (const what of ['from behind', 'from the front', 'dive']) {
     const dives = what === 'dive', back = what === 'from behind' ? -1 : 1; h.vel.set(0, 0, 0); h.pos.set(x, dives ? level + 0.2 : 0, dives ? -11 : -2); h.yaw = 0; h._snap(); await film(s, dives ? 'stop 0.3, sprint 0.6' : 'stop 0.4', { take: () => false }); if (!dives) h.hurt(0, { weight: 1, push: 6, lift: 4, from: [x, 0, -2 + back], kind: 'fist' })
     let under = 0, leap = 0, was; const moves = []; await film(s, dives ? 'roll 0.1, stop 2.6' : 'stop 2.4', { take: () => { const m = h.motion.name; if (moves.at(-1) !== m) moves.push(m); const { y } = bone.getWorldPosition(at); if (y < level) under++; if (was !== undefined) leap = Math.max(leap, Math.abs(y - was)); was = y; return false } })
-    const say = `${what}, ${level} m deep: ${(under / 60).toFixed(2)} s under, ${(100 * leap).toFixed(0)} cm in one picture, ${moves}`; if (process.env.SAY) console.log(say); assert.ok(under / 60 < (dives && level > 1 ? 1.45 /* he asked for it: as long as in deep water */ : 0.85), say); assert.ok(leap < 0.22, say); assert.match(moves.at(-1), /^(go|swim)$/, say)
+    const say = `${what}, ${level} m deep: ${(under / 60).toFixed(2)} s under, ${(100 * leap).toFixed(0)} cm in one picture, ${moves}`; if (process.env.SAY) console.log(say); assert.ok(under / 60 < (dives && level > 1 ? 1.45 /* he asked for it: as long as in deep water */ : 0.85), say); assert.ok(leap < (dives ? 0.26 /* head first at 8 m/s, and turning */ : 0.22), say); assert.match(moves.at(-1), /^(go|swim)$/, say)
   } await done(s)
 })
 
@@ -92,6 +92,13 @@ test('one hears what the world does to him: a blow knocks the breath out of him,
   }, sea = `for (const [x, z, w, d] of [[0, -21, 44, 2], [0, 21, 44, 2], [-21, 0, 2, 40], [21, 0, 2, 40]]) g.box({ pos: [x, 2, z], size: [w, 4.2, d] }); g.water({ level: 4, kind: 'lake', area: { at: [0, 0], size: [40, 40] }, dig: false, plants: false })`
   for (const weight of [0.65, 1]) assert.equal(await hears('', (h) => h.hurt(0, { weight, push: 6, lift: 4, from: [0, 0, 1] }), 'stop 1.4'), 'female_uff'); assert.equal(await hears(`g.box({ pos: [0, 0.01, 2], size: [6, 0.04, 5], tag: 'hot' })`, undefined, 'run 0.3, stop 1.5'), 'female_hah female_hah female_hah')
   assert.equal(await hears(sea, undefined, 'hold crouch, stop 2.4, drop crouch, stop 2.4', [0, 4, 0]), 'gasp'); assert.equal(await hears(sea, undefined, 'hold crouch, stop 0.4, drop crouch, stop 2', [0, 4, 0]), '')
+})
+
+test('whoever swims draws waves behind him, more the faster he is, and lies calmly on them himself', async () => {
+  const s = await lawn(`for (const [x, z, w, d] of [[0, -41, 44, 2], [0, 41, 44, 2], [-21, 0, 2, 80], [21, 0, 2, 80]]) g.box({ pos: [x, 1, z], size: [w, 2.4, d] }); g.water({ level: 2, kind: 'lake', area: { at: [0, 0], size: [40, 80] }, dig: false, plants: false })`), h = s.g.state.hero, W = s.g._wakes ?? undefined
+  h.pos.set(0, 2, -34); h._snap(); await film(s, 'stop 2', { take: () => false }); const made = (z) => s.g._wakes?.height(h.pos.x, z) ?? 0, out = {}
+  for (const k of ['walk', 'sprint']) { let rough = 0, low = 9, high = -9; await film(s, `${k} 1.5`, { take: () => false }); await film(s, `${k} 2`, { take: () => { rough = Math.max(rough, Math.abs(made(h.pos.z - 1.6)), Math.abs(made(h.pos.z - 2.4))); const y = h.pos.y - 2; low = Math.min(low, y); high = Math.max(high, y); return false } }); out[k] = [rough, low, high] }
+  assert.ok(out.walk[0] > 0.003 && out.sprint[0] > out.walk[0], `waves behind him: ${JSON.stringify(out)}`); for (const [, low, high] of Object.values(out)) assert.ok(low > -0.2 && high < 0.03 && high - low < 0.08, `he goes up and down: ${JSON.stringify(out)}`); assert.equal(W, s.g._wakes); await done(s)
 })
 
 test('a place that turns the view turns the way the stick goes with it, unless a hand has just turned that', async () => {

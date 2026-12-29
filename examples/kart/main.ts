@@ -33,7 +33,7 @@ game({
     // In the keep stones fall, always in front of whoever leads.
     if (rocks && !g.challenge) g.every(9, () => { if (race.state === 'run') race.hazard({ ahead: race.order[0] }) })
     // What the challenges count. Behind the title nobody drives.
-    const me = race.of(); if (!me) return
+    const me = race.of(g.players[0]); if (!me) return // not "whoever plays here": that is somebody else on every machine
     const grid = me.place; s.boosts = s.passed = s.off = s.slow = 0; me.vehicle.on('miniturbo', () => { s.boosts++ })
     g.update((dt) => { s.passed = grid - me.place; s.off = me.vehicle.near.dist > race.track.width / 2 ? s.off + dt : 0; s.slow = me.vehicle.speed < 14 ? s.slow + dt : 0 })
   },

@@ -39,7 +39,9 @@ const seaOf = (b: Body): Sea | undefined => (b.e.g as any).water
 const flat = (b: Body) => b.flows && (b.on === 'air' || b.on === 'down') && (b.body.x.m.tall ?? 1) <= 0.6
 /** Deep enough to carry him where he is. Whoever swims already or does not stand needs less, and a swimmer may be as far down as there is water. */
 function deep(b: Body, depth: number, top: number) { const h = b.h, y = b.pos.y, was = !!b.e.swimming; return depth > h * (was || flat(b) ? 0.55 : 0.7) && y < top + 0.4 && y > (was ? Math.min(top - h * 2, top - depth - 0.3) : top - h * 2) && (was || y < top - h * 0.3 && !(b.flows && !b.m.grounded && b.vel.y > 1.2) /* he leaps up out of it */) }
-function wet(b: Body) { const W = seaOf(b), p = b.pos, depth = !W || b.dry > 0 ? 0 : W.depth(p.x, p.z); return depth > 0 && deep(b, depth, W!.height(p.x, p.z)) }
+function wet(b: Body) { const W = seaOf(b), p = b.pos, depth = !W || b.dry > 0 ? 0 : W.depth(p.x, p.z); return depth > 0 && deep(b, depth - made(b), W!.height(p.x, p.z)) }
+/** Metres that somebody's waves raise the water where he is, or lower it. His own splash digs a hollow around him, and that says nothing about how deep the pond is. */
+const made = (b: Body) => b.e.g._wakes?.height(b.pos.x, b.pos.z) ?? 0
 /** Will he fall into deep water within so many seconds? What he presses then is meant for the water. */
 export function wetSoon(b: Body, s: number) { const W = seaOf(b), p = b.pos, v = b.vel, x = p.x + v.x * s, z = p.z + v.z * s; return !!W && v.y < 0 && W.depth(x, z) > 0.7 * b.h && p.y + v.y * s - 14 * s * s < W.height(x, z) - 0.3 * b.h }
 /** The stream takes him along, with so much of its speed. */
@@ -54,7 +56,7 @@ const middle = (b: Body) => { const { x: { m }, t } = b.body, H = m.middle; retu
 export function carried(b: Body): boolean {
   const c = b.e as Character, g = c.g, W = seaOf(b), p = c.pos, was = c.swimming, own = b.flows && !!b.ways.dives
   const { sea } = b, depth = sea.depth = !W || b.dry > 0 || !c.alive ? 0 : W.depth(p.x, p.z), top = sea.top = depth > 0 ? W!.height(p.x, p.z) : 0
-  c.swimming = deep(b, depth, top) || was && own && depth < b.h * 0.55 && steep(b, depth, top)
+  const still = depth > 0 ? depth - made(b) : 0; c.swimming = deep(b, still, top) || was && own && still < b.h * 0.55 && steep(b, depth, top)
   if (!c.swimming) {
     // Back on its feet where it gets shallow: the body stands at once, the picture follows.
     if (was && c.alive && depth > 0 && b.dry <= 0) { const rise = p.y - (top - depth); if (rise > 0 && rise < c.height) { if (own) { b.shifts(-rise); b.m.grounded = true; b.m.free = 0 } else { p.y -= rise; b.m.lift += rise } c.vel.y = 0 } } return false
