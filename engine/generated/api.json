@@ -37505,7 +37505,7 @@
     "far": {
      "type": "number",
      "optional": true,
-     "doc": "Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400."
+     "doc": "Metres from which on it is not drawn: for small things that nobody misses from afar. Default 400; in a land of over 1200 m until it is a pixel small."
     },
     "lit": {
      "type": "boolean | Tint",
@@ -40663,7 +40663,7 @@
     "far": {
      "type": "number",
      "optional": true,
-     "doc": "Metres from which on it is not drawn. Default 400."
+     "doc": "Metres from which on it is not drawn. Default 400; in a land of over 1200 m until it is a pixel small."
     },
     "size": {
      "type": "number | [number, number, number]",
@@ -45605,9 +45605,9 @@
      "doc": "Set false to leave the sky alone, when you call g.sky yourself."
     },
     "rivers": {
-     "type": "number | false",
+     "type": "number | false | Place[][]",
      "optional": true,
-     "doc": "How many rivers run down from the heights of a land of over 1200 m. Default: about one for each kilometre, where it is not dry. false: none."
+     "doc": "How many rivers run down from the heights of a land of over 1200 m, or your own, each a list of points from its spring to its mouth: [[[300, -200], [80, 60], [-400, 500]]]. Default: about one for each kilometre, where it is not dry. false: none."
     },
     "rain": {
      "type": "number",

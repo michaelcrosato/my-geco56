@@ -1,6 +1,6 @@
 // Shapes the land: what a biome's hills look like, how the world ends, where rivers, lakes and paths run.
 import { Kept } from '../core/kept'
-import { fail } from '../core/errors'
+import { fail, warn } from '../core/errors'
 import { Rng, clamp, noise2, smooth } from '../core/math'
 import { along, digPool, digValley, Shore } from './basin'
 import type { Edge, Horizon, ShapeFn, Tools } from './shape'
@@ -24,7 +24,7 @@ export interface LandSpec {
   /** Points of paths given by the game. */ paths?: XZ[][]
   flat?: { x: number; z: number; r: number; y?: number }[]
   /** The game's own height, given x, z and the natural height. */ height?: (x: number, z: number, natural: number) => number
-  /** Of a land of kilometres: how many rivers run down from its heights; is the shape one with a coast? */ rivers?: number; ocean?: boolean; /** A volcano in it. */ cone?: Cone
+  /** Of a land of kilometres: how many rivers run down from its heights, or the lines of the game's own; is the shape one with a coast? */ rivers?: number | XZ[][]; ocean?: boolean; /** A volcano in it. */ cone?: Cone
   /** How much of the ground grass covers, 0..1, and how patchy it is. */ cover: number; patchy?: number; /** Metres above the water where it begins. */ dry?: number
 }
 
@@ -62,7 +62,8 @@ export class Land {
     const at = own ? (x: number, z: number, cell: number) => this.shaped(x, z, this.full(x, z, cell)) : this.full
     t.plan = this.plan = new Plan(t.half, at, low); t.stamp(ALL, (p) => { p.sea.fill(low === null || o.ice ? -1000 : low); for (let k = 3; k < p.mask.length; k += 4) p.mask[k] = 255 /* grass may grow wherever nothing says no */ }, [])
     const shy = (x: number, z: number) => x * x + z * z < 4900 || (o.flat ?? []).some((f) => (f.x - x) ** 2 + (f.z - z) ** 2 < (f.r + 40) ** 2)
-    for (const r of this.plan.rivers(o.rivers ?? 0, o.seed % 991, shy)) { this.rivers.push(r); const run = along(r); t.stamp(boxOf(r, 76), (p) => digValley(p, r, run, o.ice ? null : low), pieces(r, 40)) }
+    const drawn = Array.isArray(o.rivers) ? o.rivers.map((p, i) => { const r = this.plan!.lay(p), e = r[r.length - 1], long = p.reduce((n, q, k) => k ? n + Math.sqrt((q.x - p[k - 1].x) ** 2 + (q.z - p[k - 1].z) ** 2) : 0, 0); if (r.length * 3 < long * 0.8) warn(`g.world(): rivers[${i}] ends at [${e.x.toFixed(0)}, ${e.z.toFixed(0)}], for the land rises before it.`, 'Water runs down: lead it through lower ground, or shape a valley for it in height().'); return r }) : null
+    for (const r of drawn ?? this.plan.rivers(o.rivers as number ?? 0, o.seed % 991, shy)) { this.rivers.push(r); const run = along(r); t.stamp(boxOf(r, 76), (p) => digValley(p, r, run, o.ice ? null : low), pieces(r, 40)) }
     if (o.ice && low !== null) t.stamp(ALL, ({ h }) => { for (let k = 0; k < h.length; k++) if (h[k] < low - 0.03) h[k] = low - 0.03 }, []) // lakes are frozen, level with their shores: one walks on them
     if (!own) this.level(0, 0, 9, 34, Math.max(this.mean(0, 0, 10), (low ?? -1e9) + 1.1))
     for (const f of o.flat ?? []) this.site(f, low)
