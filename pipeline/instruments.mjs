@@ -141,7 +141,7 @@ export async function buildPacks(names = Object.keys(PACKS)) {
     for (const src of P.from) {
       const long = P.hold ? P.hold + 2.6 : P.ring + 0.1, got = await load(src, long); let x = onset(got.x, P.rise ? 0.004 : 0.02), midi = 0; const name0 = typeof src[1] === 'string' ? named(src[1]) : undefined
       if (!P.drum) { midi = src[0] === 'fluid' && src[1] !== 128 ? src[3] : P.bell ? ringing(x, name0) : pitch(x, P.hold ? 0.5 : 0.1, name0 || undefined); if (src[0] === 'fluid' && src[1] !== 128) { const p = pitch(x, P.hold ? 0.5 : 0.1); if (Math.abs(p - midi) < 0.6) midi = p } if (Number.isNaN(midi)) { console.log(name, src.at(-1), 'no pitch'); continue } }
-      if (P.amp) { const strings = [0, 7, 12].map((k) => onset(sf.note(src[1], src[2], src[3] + k, 110, P.ring + 0.1)[0])); const n = Math.min(...strings.map((s) => s.length)); x = new Float32Array(n); strings.forEach((s, i) => { for (let k = 0; k < n; k++) x[k] += s[k] * (1 - i * 0.12) }); x = dsp.amplify(x, SR, P.amp) }
+      if (P.amp) { const strings = [0, 7, 12].map((k) => onset(sf.note(src[1], src[2], src[3] + k, 110, P.ring + 0.1)[0])); const n = Math.min(...strings.map((s) => s.length)); x = new Float32Array(n); strings.forEach((s, i) => { for (let k = 0; k < n; k++) x[k] += s[k] * (1 - i * 0.12) }); x = dsp.run(dsp.amplify(x, SR, P.amp)) }
       if (P.low) x = dsp.lowpass(x, SR, P.low); if (P.tremolo) x = x.map((v, i) => v * (1 - P.tremolo[1] * (0.5 - 0.5 * Math.cos(2 * Math.PI * P.tremolo[0] * i / SR)))); x = Float32Array.from(x)
       let n, hold = [0, 0], q = 0
       if (P.hold) { const l = loop(x, P.hold); q = l.score; hold = l.at; n = hold[1] } else n = Math.min(x.length, Math.round(P.ring * SR))
