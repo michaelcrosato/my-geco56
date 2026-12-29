@@ -17,7 +17,7 @@
 | Goes on once, for 100 coins | `again: false` |
 | Seen from behind, first his face | `camera: 'side'`, `'top'`, `{ distance: 7, fov: 65 }`; `opening: false` |
 | Skis on snow, a raft on the river | `ride: 'board'`, `'tray'`, `'skates'`, a model, `false` |
-| Several people run in one picture | `split: true` |
+| Several people share one picture | `split: true` |
 | The best run: a ghost where `seed` is fixed, else a golden line | `ghost: false` |
 
 **Styles**: `city rooftops temple river space snow`, and all landscapes of `g.world`: `meadow canyon jungle beach volcano alien` …. `corners: true` adds quarter turns (city, rooftops, temple).
