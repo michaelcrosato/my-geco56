@@ -6,3 +6,4 @@ export const PRINT_KINDS: PrintKind[] = ['foot', 'paw', 'claw', 'hoof', 'horsesh
 export type Soil = 'snow' | 'ash' | 'sand' | 'mud' | 'dust' | 'wet'
 export const SOILS: Soil[] = ['snow', 'ash', 'sand', 'mud', 'dust', 'wet']
 /** Where the slots begin, and how many there are, for those who are played, for all others on foot, and for what rolls: nobody's trail is lost because a crowd walks by. */ export const RINGS = [[0, 400], [400, 400], [800, 300]] as const, ALL = 1100
+/** Seconds until a wet sole has dried off a floor. */ export const DRIES = 20

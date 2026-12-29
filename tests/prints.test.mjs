@@ -24,8 +24,8 @@ test('falling snow fills prints, clearing the snow takes them away, wet soles le
   const w = await v.eval(async (g) => { const { a, ash } = g.state; a.goTo([0, 10]); await __geco.run(3); const l = g.prints.of(a), n = l.length, kind = l[0].surface; ash.clear([0, 0], { r: 6, seconds: 0 }); await __geco.run(2); const left = g.prints.of(a); return { n, kind, left: left.length, far: left.every((p) => p.place.z > 4) } })
   assert.ok(w.kind === 'ash' && w.left > 0 && w.left < w.n && w.far, JSON.stringify(w)); await v.close()
   const f = await play(`g.sky({}); g.box({ pos: [0, -0.5, 0], size: [60, 1, 60], mat: 'concrete' }); g.water({ area: { at: [0, 0], size: [8, 4] }, level: 0.12 }); g.state.a = g.character('toy_knight', { pos: [0, 0] })`, BLIND)
-  const t = await f.eval(async (g) => { const { a } = g.state; a.goTo([0, 20]); await __geco.run(4.5); const l = g.prints.of(a); await __geco.run(22); return { n: l.length, wet: l.every((p) => p.surface === 'wet' && p.place.z > 1.9), dry: g.prints.of(a).length } })
-  assert.ok(t.n > 3 && t.n < 18 && t.wet && t.dry === 0, JSON.stringify(t)); await f.close()
+  const t = await f.eval(async (g) => { const { a } = g.state; a.goTo([0, 20]); await __geco.run(4.5); const l = g.prints.of(a); __geco.draw(1 / 60); const seen = g.fx.system.decals.list.filter((d) => l.some((p) => p.place.distanceTo(d.pos) < 0.05 && Math.abs(d._life - p.left * 20) < 0.1)).length, wants = g.render.gpu.wants.prints; await __geco.run(22); return { seen, wants: !!wants, n: l.length, wet: l.every((p) => p.surface === 'wet' && p.place.z > 1.9), dry: g.prints.of(a).length } })
+  assert.ok(t.n > 3 && t.n < 18 && t.wet && t.dry === 0, JSON.stringify(t)); assert.ok(t.seen === t.n && !t.wants, `what the list has is what is seen, and no shader has to know of it: ${JSON.stringify(t)}`); await f.close()
   const o = await play(`${SNOW.replace('water: false', 'water: false, prints: false')} g.state.a = g.character('toy_knight', { pos: [0, 0] })`, BLIND); assert.equal(await o.eval(async (g) => { g.state.a.goTo([0, 8]); await __geco.run(3); return g.prints.of(g.state.a).length }), 0); await o.close()
 })
 

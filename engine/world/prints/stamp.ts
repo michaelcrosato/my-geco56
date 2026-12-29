@@ -5,7 +5,7 @@ import { Vector3 } from 'three'
 import type { Entity } from '../../core/entity'
 import { COVER, LEAF } from '../../gpu/book'
 import type { Prints } from '../prints'
-import { ALL, PRINT_KINDS, RINGS, SOILS } from './kinds'
+import { ALL, DRIES, PRINT_KINDS, RINGS, SOILS } from './kinds'
 import { AROUND, FIRST, HEAD, ROW, ROWS, SIDE, TILE, WIDE } from './wgsl'
 
 /** Metres of a place in a tile, and those over which the field goes from the outline to its end: within it, and around it, where the ground is churned up. */ const CELL = TILE / SIDE, SOFT = 0.05, WIDER = 0.15
@@ -50,13 +50,19 @@ export class Stamps {
   /** It is wiped away. */ gone(i: number) { if (this.done[i] === 1) { this.done[i] = 2; this.wiped = true } }
   /** Before every picture. */
   draw() {
-    const { of } = this, { g } = of, { render } = g, { gpu } = render; if (!this.begun && (this.ahead(), !this.begun)) return; const { book } = gpu; if (!this.at) this.lay(); if (this.wiped) this.wipe(); const { eyes } = render
+    const { of } = this, { g } = of, { render } = g, { gpu } = render; if (g.clock.tick - of.dripped < DRIES * 60) this.wets(); if (!this.begun && (this.ahead(), !this.begun)) return; const { book } = gpu; if (!this.at) this.lay(); if (this.wiped) this.wipe(); const { eyes } = render
     // What is new, and what nobody was near enough to see until now.
     if (this.moved()) for (let i = 0; i < ALL; i++) if (this.done[i] === 3) this.done[i] = 0; let left = g.tool.hold ? Infinity : EACH; const reach = REACH[render.quality.name] ?? 46; for (let i = 0; i < ALL && left > 0; i++) if (of.n[i] && !this.done[i] && of.soil[i] !== WET && eyes.looks(_p.set(of.x[i], of.y[i], of.z[i])) < reach) { this.press(i); left-- }
     this.rolls(); const F = book.floats; for (let s = 0; s < 5; s++) F[FIRST + 1 + s] = of.fill[s]; book.changed(FIRST, 8); for (const t of this.tiles) if (t.stale) this.send(t); book.send()
   }
+  /** Wet soles press nothing into the floor. They are marks on it, until they have dried. */
+  private wets() {
+    const { of } = this, { g } = of; for (let i = 0; i < ALL; i++) if (of.n[i] && of.soil[i] === WET && !this.done[i] && g.render.eyes.looks(_p.set(of.x[i], of.y[i], of.z[i])) < 40) {
+      this.done[i] = 1; const sole = of.kind[i] === K.foot || of.kind[i] === K.round, l = of.size[i] * (sole ? 0.246 : 0.15), left = of.left(i); if (left > 0) g.decal?.(sole ? 'foot' : 'paw', [_p.x, _p.y, _p.z], { size: [l * (sole ? 0.85 : 1), l], rot: of.yaw[i], color: '#565b60', seconds: left * DRIES, opacity: 0.9 })
+    }
+  }
   /** Asked when the land or a region is made: where ground keeps prints from the first picture on all shaders are made with them at once, and not when somebody takes his first step. */
-  ahead() { const { of } = this; if (!this.begun && of.on && (of.last || this.soft())) this.begun = of.g.render.gpu.wants.prints = true }
+  ahead() { const { of } = this; if (!this.begun && of.on && (of.deep || this.soft())) this.begun = of.g.render.gpu.wants.prints = true }
   private soft() { const { g } = this.of, l = g.land?.def.ground.layers; return g.sky.now.white > 0.3 || g._veils.some((v) => v._o.soil) || !!l && /snow|sand/.test(`${l.a.surface} ${l.b?.surface}`) }
   /** Has somebody gone on to where other prints are near? Else what makes room for others would push these out again, for ever. */
   private moved() { const { at } = this.of.g.render.eyes, { stood } = this; if (at.length === stood.length && at.every((p, i) => p.distanceToSquared(stood[i]) < 100)) return false; this.stood = at.map((p) => p.clone()); return true }

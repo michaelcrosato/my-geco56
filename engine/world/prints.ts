@@ -6,7 +6,7 @@ import { Entity } from '../core/entity'
 import { check, fail, pickNamed } from '../core/errors'
 import { toVec, yawOf, type Place } from '../core/math'
 import type { Print } from '../char/motion/body'
-import { ALL, PRINT_KINDS, RINGS, SOILS, type PrintKind, type Soil } from './prints/kinds'
+import { ALL, DRIES, PRINT_KINDS, RINGS, SOILS, type PrintKind, type Soil } from './prints/kinds'
 import { Stamps } from './prints/stamp'
 
 export type { PrintKind, Soil }
@@ -31,7 +31,6 @@ export interface LayPrintsOptions {
   who?: Entity
 }
 
-/** Seconds that wet soles are seen. */ export const DRIES = 20
 /** Share of its water that a sole leaves with each step. */ const LEAVES = 0.07, /** Metres between two entries of a wheel. */ ROLLS = 0.8, /** Every sixth step they fill up a little. */ BEAT = 6
 const FEET: Record<string, PrintKind> = { round: 'round', paw: 'paw', claw: 'claw', hoof: 'hoof', web: 'web', bird: 'bird', boot: 'foot', none: 'trail' }, HARD = /stone|rock|wood|metal|tile|glass|concrete|road|path|marble|brick/
 const WHEELS: Record<string, PrintKind> = { tank: 'belt', board: 'runner', sledge: 'runner' }, _v = new Vector3()
@@ -42,7 +41,7 @@ export class Prints {
   /** @internal */ readonly x = new Float64Array(ALL); /** @internal */ readonly y = new Float64Array(ALL); /** @internal */ readonly z = new Float64Array(ALL); /** @internal */ readonly yaw = new Float64Array(ALL); /** @internal */ readonly size = new Float32Array(ALL)
   /** @internal The number it has among all, 0 for none. */ readonly n = new Int32Array(ALL); /** @internal */ readonly tick = new Int32Array(ALL); /** @internal */ readonly kind = new Uint8Array(ALL); /** @internal */ readonly foot = new Uint8Array(ALL); /** @internal */ readonly soil = new Uint8Array(ALL)
   /** @internal How far its ground had filled up when it was left. */ readonly was = new Float64Array(ALL); /** @internal That now, for each soil: 1 more, and a print is gone. */ readonly fill = new Float64Array(SOILS.length)
-  /** @internal */ last = 0; private readonly head = [0, 0, 0]; private look = 0; private soles = new WeakMap<Entity, number>(); /** Where whatever rolls has left its last one, when it touched the ground last, and whether that was soft. */ private rolled = new WeakMap<Entity, { x: number; z: number; tick: number; soft: boolean }>(); /** @internal */ readonly stamps = new Stamps(this)
+  /** @internal */ last = 0; /** @internal Has anybody left one in soft ground yet? */ deep = false; /** @internal The step in which a wet sole came down last. */ dripped = -1e9; private readonly head = [0, 0, 0]; private look = 0; private soles = new WeakMap<Entity, number>(); /** Where whatever rolls has left its last one, when it touched the ground last, and whether that was soft. */ private rolled = new WeakMap<Entity, { x: number; z: number; tick: number; soft: boolean }>(); /** @internal */ readonly stamps = new Stamps(this)
   /** @internal */ constructor(readonly g: Game) {}
 
   // ---- questions ----
@@ -72,7 +71,7 @@ export class Prints {
     const { g } = this, s = g._soil?.(x, z, y) ?? (surface === 'path' || surface === 'dirt' ? g._earth?.(x, z) ?? surface : surface); return s === 'snow' ? 0 : s === 'ash' ? 1 : s === 'sand' ? 2 : s === 'mud' ? 3 : s === 'dust' ? 4 : g.sky.now.wet > 0.6 && /^(dirt|soil|cracked|furrows)$/.test(s) ? 3 /* earth is too hard, until it has rained */ : -1
   }
   private add(ring: 0 | 1 | 2, who: Entity | undefined, kind: number, foot: number, x: number, y: number, z: number, yaw: number, size: number, soil: number, tick = this.g.clock.tick) {
-    const [from, room] = RINGS[ring], i = from + this.head[ring]; this.head[ring] = (this.head[ring] + 1) % room; this.stamps.lost(i); this.who[i] = who; this.kind[i] = kind; this.foot[i] = foot; this.x[i] = x; this.y[i] = y; this.z[i] = z; this.yaw[i] = yaw; this.size[i] = size; this.soil[i] = soil; this.tick[i] = tick; this.was[i] = this.fill[soil]; this.n[i] = ++this.last
+    const [from, room] = RINGS[ring], i = from + this.head[ring]; this.head[ring] = (this.head[ring] + 1) % room; this.stamps.lost(i); this.who[i] = who; this.kind[i] = kind; this.foot[i] = foot; this.x[i] = x; this.y[i] = y; this.z[i] = z; this.yaw[i] = yaw; this.size[i] = size; this.soil[i] = soil; this.tick[i] = tick; this.was[i] = this.fill[soil]; this.n[i] = ++this.last; if (SOILS[soil] === 'wet') this.dripped = tick; else this.deep = true
   }
   private drop(i: number) { this.n[i] = 0; this.who[i] = undefined; this.stamps.gone(i) }
   /** @internal A foot has come down. */
@@ -82,6 +81,7 @@ export class Prints {
     if (s >= 0) { this.add(ring, e, kind, p.foot, p.x, p.y, p.z, p.yaw, tall, s); if (wet) this.soles.set(e, wet * 0.6) } else if (wet > 0.1) { if (HARD.test(surface)) this.add(ring, e, kind, p.foot, p.x, p.y, p.z, p.yaw, tall, 5); this.soles.set(e, wet - LEAVES) }
   }
   /** @internal He is in the water, and his soles will be wet. */ _wets(e: Entity) { if (!this.g._alone) this.soles.set(e, 1) }
+  /** @internal Does he leave wet ones on a hard floor just now? */ _drips(e: Entity) { return this.on && (this.soles.get(e) ?? 0) > 0.1 }
   /** @internal Something rolls or slides over the ground; asked in every step. wide: metres between its two tracks. */
   _rolls(e: Entity, kind: string, surface: string, wide: number) {
     const { g, rolled } = this, { tick } = g.clock, { pos: p } = e; if (!this.on || g._alone /* a step that is only foreseen */) return; let r = rolled.get(e); if (!r) rolled.set(e, r = { x: Infinity, z: 0, tick: -9, soft: false }); const flew = tick - r.tick > 3; r.tick = tick; if ((p.x - r.x) ** 2 + (p.z - r.z) ** 2 < ROLLS * ROLLS) return
@@ -96,7 +96,7 @@ export class Prints {
     for (let k = 0; k < 14; k++) { const i = this.look = (this.look + 1) % ALL; if (!this.n[i]) continue; if (this.left(i) <= 0) { this.drop(i); continue } const s = this.soil[i]; if (s < 5 && !this.stays(i, s)) this.drop(i) }
   }
   private stays(i: number, s: number) { const { g } = this, x = this.x[i], z = this.z[i], now = g._soil?.(x, z, this.y[i]); return now !== undefined ? now === SOILS[s] : s > 1 || g._earth?.(x, z) === SOILS[s] }
-  /** @internal */ _end() { this.n.fill(0); this.who.fill(undefined); this.fill.fill(0); this.last = 0; this.head.fill(0); this.look = 0; this.soles = new WeakMap(); this.rolled = new WeakMap(); this.on = true; this.stamps.end() }
+  /** @internal */ _end() { this.n.fill(0); this.who.fill(undefined); this.fill.fill(0); this.last = 0; this.deep = false; this.dripped = -1e9; this.head.fill(0); this.look = 0; this.soles = new WeakMap(); this.rolled = new WeakMap(); this.on = true; this.stamps.end() }
 }
 
 declare module '../game' {
