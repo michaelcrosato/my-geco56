@@ -157,7 +157,7 @@ class Atlas {
   }
   private draw(dpr: number) {
     const { x, W, H, k, cx, cz, map: m, g, p } = this, u = g.ui.u * (+(this.el.dataset.k ?? 1) || 1), { mx, my } = this, X = (v: number) => (v - cx) * k + mx, Y = (v: number) => (v - cz) * k + my; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = m.rim ?? '#141a21'; x.fillRect(0, 0, this.c.width, this.c.height)
-    x.save(); x.translate(mx * dpr, my * dpr); x.beginPath(); x.rect((m.x - cx) * k * dpr, (m.z - cz) * k * dpr, m.w * k * dpr, m.h * k * dpr); x.clip(); x.imageSmoothingQuality = 'high'; drawMap(x, m, cx, cz, k * dpr, Math.hypot(Math.max(mx, W - mx), Math.max(my, H - my)) / k, true); x.restore(); x.setTransform(dpr, 0, 0, dpr, 0, 0)
+    x.save(); x.translate(mx * dpr, my * dpr); x.beginPath(); x.rect((m.x - cx) * k * dpr, (m.z - cz) * k * dpr, m.w * k * dpr, m.h * k * dpr); x.clip(); x.imageSmoothingQuality = 'high'; { const wide = Math.max(mx, W - mx) / k, high = Math.max(my, H - my) / k; drawMap(x, m, cx, cz, k * dpr, Math.max(wide, high), [wide, high]) } x.restore(); x.setTransform(dpr, 0, 0, dpr, 0, 0)
     // Its edge, and lines at round distances.
     const step = nice(Math.max(140, W / 6) / k), a = X(m.x), b = Y(m.z), e = X(m.x + m.w), f = Y(m.z + m.h); x.beginPath(); for (let v = Math.ceil(m.x / step) * step; v < m.x + m.w; v += step) { x.moveTo(X(v), Math.max(0, b)); x.lineTo(X(v), Math.min(H, f)) } for (let v = Math.ceil(m.z / step) * step; v < m.z + m.h; v += step) { x.moveTo(Math.max(0, a), Y(v)); x.lineTo(Math.min(W, e), Y(v)) } x.strokeStyle = 'rgba(255,255,255,.09)'; x.lineWidth = 1; x.stroke(); if (!m.rim) { x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 2; x.strokeRect(a, b, e - a, f - b) }
     // The way that the guide shows on the ground, and one's own mark.

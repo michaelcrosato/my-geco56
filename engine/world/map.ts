@@ -10,7 +10,7 @@ export interface WorldMap {
   /** Corner with the smallest x and z, and the size, in metres. */ x: number; z: number; w: number; h: number
   /** [minX, minZ, maxX, maxZ]. */ bounds: [number, number, number, number]
   /** @internal How often its picture has come from the graphics card. */ turn: number; /** @internal The colour beyond its edge: the sea. */ rim?: string
-  /** @internal Of a large land: draws it as fine as that shows, with cx, cz in the middle, k pixels for a metre, as far as reach metres. */ draw?(x: CanvasRenderingContext2D, cx: number, cz: number, k: number, reach: number, open?: boolean): void
+  /** @internal Of a large land: draws it as fine as that shows, with cx, cz in the middle, k pixels for a metre, as far as reach metres; open: metres to the sides and to top and bottom of a map that lies open. */ draw?(x: CanvasRenderingContext2D, cx: number, cz: number, k: number, reach: number, open?: [number, number]): void
 }
 /** A map of the game's own, for g.worldMap and g.hud.minimap: { image: 'island', area: [-200, -200, 200, 200] }. */
 export interface MapImage {
@@ -47,7 +47,7 @@ export function mapImage(w: World, was?: WorldMap): WorldMap {
   return map
 }
 /** @internal Draws a map with cx, cz in the middle, k pixels for a metre, as far as reach metres. */
-export function drawMap(x: CanvasRenderingContext2D, m: WorldMap, cx: number, cz: number, k: number, reach: number, /** It is looked at, and little else goes on: finer sheets may take their time. */ open = false) { if (m.draw) m.draw(x, cx, cz, k, reach, open); else x.drawImage(m.image, (m.x - cx) * k, (m.z - cz) * k, m.w * k, m.h * k) }
+export function drawMap(x: CanvasRenderingContext2D, m: WorldMap, cx: number, cz: number, k: number, reach: number, /** It is looked at, and little else goes on, so finer sheets may take their time: metres that it shows to both sides, and to top and bottom. */ open?: [number, number]) { if (m.draw) m.draw(x, cx, cz, k, reach, open); else x.drawImage(m.image, (m.x - cx) * k, (m.z - cz) * k, m.w * k, m.h * k) }
 /** Water that lies above the lake or the sea, trees and rocks. */
 function mark(w: World, canvas: HTMLCanvasElement) {
   const N = canvas.width, half = w.size / 2, k = N / w.size, x = canvas.getContext('2d')!

@@ -160,7 +160,8 @@ export class Assets {
   paint(name: string, to: HTMLCanvasElement, most = 512, where = 'image'): Promise<void> { return this.pictures.paint(this.texture(name, where), to, most) }
   private coming = new Set<Promise<unknown>>()
   /** @internal Something that the graphics card hands over a moment later, such as a map. A player sees it then; tools wait for it before they take a picture. */ expect(p: Promise<unknown>) { const w = p.catch(() => {}).finally(() => { this.coming.delete(w) }); this.coming.add(w) }
-  /** @internal resolves when no picture is being unpacked or handed over */ async settled() { await this.pictures.settled(); while (this.coming.size) await Promise.all(this.coming) }
+  /** @internal What looks good enough while one goes on, and is finished before a tool takes a picture of it: by whom, and how. */ readonly rough = new Map<object, () => unknown>()
+  /** @internal resolves when no picture is being unpacked or handed over */ async settled() { await this.pictures.settled(); while (this.coming.size || this.rough.size) { for (const [who, finish] of this.rough) { this.rough.delete(who); await finish() } await Promise.all(this.coming) } }
   /** A picture of the library. Its pixels live on the graphics card; `image` is a tiny copy. */
   texture(name: string, where = 'texture'): Picture { const t = this.textures.get(name); if (!t) throw this.missing('texture', name, where); this.used.add(`texture:${name}`); this.pictures.want(t); return t }
   model(name: string, where = 'model'): ModelData { const m = this.models.get(name); if (!m) throw this.missing('model', name, where); const key = `model:${name}`; if (!this.used.has(key)) { this.used.add(key); for (const k of m.meta.needs ?? []) { const t = this.textures.get(k.slice(8)); if (t) this.pictures.want(t) } } return m }
