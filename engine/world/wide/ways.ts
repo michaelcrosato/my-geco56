@@ -25,11 +25,11 @@ const WAYS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], 
 /** A road may also leave between these ways, or every long slope would be climbed in the same few directions. */ const MORE = [...WAYS, ...[[2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]].map(([a, b]) => [a, b, Math.sqrt(5)])]
 
 export class Plan implements High {
-  readonly step: number; readonly n: number; /** Its corner, x and z alike. */ readonly from: number; readonly h: Float32Array; private tops: Float32Array
+  readonly step: number; readonly n: number; /** Its corner, x and z alike. */ readonly from: number; readonly h: Float32Array; /** The same as somebody has levelled it since: roads go by that, while what grows goes by the land as it was. */ readonly now: Float32Array; private tops: Float32Array
   constructor(half: number, private at: (x: number, z: number, cell: number) => number, private low: number | null) {
     let step = 8; while (half * 2.06 / step > MOST) step *= 2; const n = this.n = Math.ceil(half * 2.06 / step / 2) * 2 + 1; this.step = step; this.from = -(n - 1) / 2 * step
     const h = this.h = new Float32Array(n * n), tops = this.tops = new Float32Array((n - 1) * (n - 1)); for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) h[k] = at(this.from + i * step, this.from + j * step, step)
-    for (let j = 0, k = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++, k++) { const q = j * n + i, a = h[q], b = h[q + 1], c = h[q + n], d = h[q + n + 1], hi = Math.max(a, b, c, d), off = hi - Math.min(a, b, c, d); tops[k] = hi + 5 + off * 0.7 + smooth(0.15, 0.5, off / step) * 18 }
+    for (let j = 0, k = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++, k++) { const q = j * n + i, a = h[q], b = h[q + 1], c = h[q + n], d = h[q + n + 1], hi = Math.max(a, b, c, d), off = hi - Math.min(a, b, c, d); tops[k] = hi + 5 + off * 0.7 + smooth(0.15, 0.5, off / step) * 18 } this.now = h.slice()
   }
   private cell(x: number, z: number) { const i = Math.floor((x - this.from) / this.step), j = Math.floor((z - this.from) / this.step), w = this.n - 1; return i < 0 || j < 0 || i >= w || j >= w ? -1 : j * w + i }
   /** No land around there is higher than this. */
@@ -38,6 +38,8 @@ export class Plan implements High {
   peak(x: number, z: number, side: number): number { const { h, n, step, from } = this, c = (v: number) => clamp(Math.round((v - from) / step), 0, n - 1), each = Math.max(1, Math.floor(side / step / 32)); let y = -Infinity; for (let j = c(z); j <= c(z + side); j += each) for (let i = c(x); i <= c(x + side); i += each) y = Math.max(y, h[j * n + i]); return y + 6 }
   /** Somebody has shaped the land in a box: whoever wants to know has to look closely there. */
   touch([x0, z0, x1, z1]: Box) { const w = this.n - 1, c = (v: number) => Math.floor((v - this.from) / this.step); for (let j = Math.max(0, c(z0)); j <= Math.min(w - 1, c(z1)); j++) for (let i = Math.max(0, c(x0)); i <= Math.min(w - 1, c(x1)); i++) this.tops[j * w + i] = Infinity }
+  /** Ground has been levelled in a box: change says how high a point lies now that lay at h. */
+  mould([x0, z0, x1, z1]: Box, change: (x: number, z: number, h: number) => number) { const { n, step, from, now } = this, c = (v: number) => Math.min(n - 1, Math.max(0, (v - from) / step)); for (let j = Math.ceil(c(z0)); j <= c(z1); j++) for (let i = Math.ceil(c(x0)); i <= c(x1); i++) now[j * n + i] = change(from + i * step, from + j * step, now[j * n + i]) }
   /** About how high the land is. */
   height(x: number, z: number): number { const { h, n, step } = this, u = clamp((x - this.from) / step, 0, n - 1.001), v = clamp((z - this.from) / step, 0, n - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * n + i; return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + n] * (1 - a) + h[k + n + 1] * a) * b }
   /** About how steep, as rise per metre. */
@@ -93,7 +95,7 @@ export class Plan implements High {
 
   /** The way a road takes from one place to another: round what is steep and wet, in long bends uphill. steep: the most it climbs, as rise per metre. */
   way(a: Spot, b: Spot, steep: number, seed: number): Spot[] {
-    const { h, n, step, from, low } = this, c = (v: number) => clamp(Math.round((v - from) / step), 1, n - 2), A = c(a.z) * n + c(a.x), B = c(b.z) * n + c(b.x), cost = new Float32Array(n * n).fill(Infinity), was = new Int32Array(n * n).fill(-1), done = new Uint8Array(n * n), heap = new Heap(n * n * 2), bi = B % n, bj = (B / n) | 0
+    const { now: h, n, step, from, low } = this, c = (v: number) => clamp(Math.round((v - from) / step), 1, n - 2), A = c(a.z) * n + c(a.x), B = c(b.z) * n + c(b.x), cost = new Float32Array(n * n).fill(Infinity), was = new Int32Array(n * n).fill(-1), done = new Uint8Array(n * n), heap = new Heap(n * n * 2), bi = B % n, bj = (B / n) | 0
     cost[A] = 0; heap.push(A, 0); while (heap.size) {
       const k = heap.pop(); if (k === B) break; if (done[k]) continue; done[k] = 1; const i = k % n, j = (k / n) | 0
       for (const [p, q, l] of MORE) {

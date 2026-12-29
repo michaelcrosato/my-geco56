@@ -17,7 +17,7 @@ import { Ground, type GroundSpec, type Surface } from './ground'
 import { lit, NearLamp, shineMap, type Ember } from './glow'
 import { horizon } from './horizon'
 import { LANDMARKS, plainStone, type Landmark } from './landmarks'
-import { Land, type Edge, type Horizon, type XZ } from './land'
+import { Land, STRIP, type Edge, type Horizon, type XZ } from './land'
 import { mapImage, ownMap, type MapImage, type WorldMap } from './map'
 import { Above } from './above'
 import { patchSource } from './patch'
@@ -33,6 +33,7 @@ import { Woods } from './wide/woods'
 import { trail } from './trail'
 import { REAL, REAL_NAMES, realBiome } from './real'
 import { Rim } from './rim'
+import { clearings, marks } from './strip'
 import { REAL_PLACES, roadside, type RoadsideOptions } from './places'
 import { ripplesOf } from './ripples'
 import type { SkyOptions } from './sky'
@@ -55,6 +56,10 @@ export interface FlatOptions {
 }
 export interface PathOptions {
   /** Metres across. Default 3. */ width?: number
+}
+export interface RunwayOptions {
+  /** Metres across. Default 18. */ width?: number
+  /** Height of the level ground. Default: the average of what was there. */ height?: number
 }
 export interface WorldOptions {
   /** Which landscape. Default 'meadow'. */
@@ -87,6 +92,8 @@ export interface WorldOptions {
   details?: number
   /** Places to make level, for buildings and arenas: only grass grows on them. They level your own height as well, but keep a pit or mound it makes well inside them. */
   flat?: FlatOptions[]
+  /** Airstrips, each [from, to]: level ground without a tree before its ends, drawn, marked with white boards and on the map. A plane needs about 250 m: [[[0, 40], [0, 340]]]. world.runway() lays one later. */
+  runways?: [Place, Place][]
   /** Your own paths, each a list of points. Without them a few trails lead to the landmarks. false: no paths. */
   paths?: Place[][] | false
   /** Width of the paths. */
@@ -185,14 +192,14 @@ class World extends Scenery {
     if (Array.isArray(o.rivers) && size <= SMALL) fail(`g.world(): rivers with points are for lands of over ${SMALL} m, and this one has ${size}.`, 'Here a stream is g.water({ path: [[-30, 10], [0, 14], [30, 8]], width: 4 }), after g.world().')
     let seed = 2166136261; for (const c of `${o.seed ?? g.seed}/${name}`) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0
     const wide = size > SMALL, terrain = wide ? new Wide(g, size) : new Terrain(g, size), level = o.water === false ? null : typeof o.water === 'number' ? o.water : b.level, lines = (l: Place[][], what: string) => l.map((p, i) => { if (!Array.isArray(p) || p.length < 2) fail(`g.world(): ${what}[${i}] needs at least two points.`, `Example: ${what}: [[[0, 0], [20, 10], [40, 0]]].`); return p.map((q) => { const v = toVec(q, new Vector3(), undefined, `g.world ${what}`); return { x: v.x, z: v.z } }) }), given = o.paths ? lines(o.paths, 'paths') : undefined
-    const land = new Land(terrain, { shape: b.shape, edge: pickNamed(EDGES, o.edge ?? b.edge, 'edge', 'g.world'), horizon: o.horizon ? pickNamed(HORIZONS, o.horizon, 'horizon', 'g.world') : o.edge === 'water' && b.edge !== 'water' ? 'islands' : b.horizon, far: b.far, erode: (b.erode ?? 0) * (o.rain ?? 1), level, ice: b.water === 'ice', hills: o.hills ?? 1, seed, river: level === null ? undefined : b.river, lakes: level === null ? undefined : b.lakes, trails: o.paths === false || given ? 0 : b.trails, trail: o.width ?? b.trail, paths: given, flat: (o.flat ?? []).map((f) => { const v = toVec(f.at); return { x: v.x, z: v.z, r: f.r, y: f.height } }), cone: wide && name === 'volcano' && !o.height ? coneOf(seed, size / 2) : undefined, rivers: o.rivers === false || level === null || b.water === 'ice' ? 0 : Array.isArray(o.rivers) ? lines(o.rivers, 'rivers') : o.rivers ?? (name === 'beach' && !o.height ? 0 : Math.round(size / 1100)), ocean: b.water === 'ocean', cover: b.cover, patchy: b.patchy, dry: b.water === 'ocean' ? (b.ground.shore ?? 0.9) * 0.95 : undefined, height: o.height })
+    const land = new Land(terrain, { shape: b.shape, edge: pickNamed(EDGES, o.edge ?? b.edge, 'edge', 'g.world'), horizon: o.horizon ? pickNamed(HORIZONS, o.horizon, 'horizon', 'g.world') : o.edge === 'water' && b.edge !== 'water' ? 'islands' : b.horizon, far: b.far, erode: (b.erode ?? 0) * (o.rain ?? 1), level, ice: b.water === 'ice', hills: o.hills ?? 1, seed, river: level === null ? undefined : b.river, lakes: level === null ? undefined : b.lakes, trails: o.paths === false || given ? 0 : b.trails, trail: o.width ?? b.trail, paths: given, runways: o.runways && lines(o.runways, 'runways') as [XZ, XZ][], flat: (o.flat ?? []).map((f) => { const v = toVec(f.at); return { x: v.x, z: v.z, r: f.r, y: f.height } }), cone: wide && name === 'volcano' && !o.height ? coneOf(seed, size / 2) : undefined, rivers: o.rivers === false || level === null || b.water === 'ice' ? 0 : Array.isArray(o.rivers) ? lines(o.rivers, 'rivers') : o.rivers ?? (name === 'beach' && !o.height ? 0 : Math.round(size / 1100)), ocean: b.water === 'ocean', cover: b.cover, patchy: b.patchy, dry: b.water === 'ocean' ? (b.ground.shore ?? 0.9) * 0.95 : undefined, height: o.height })
     land.sculpt(); lap('land', timing); g.terrainHeight = (x, z) => terrain.height(x, z)
     const toy = o.style === 'toy', spec = wide ? topped(b) : b.ground, ground = new Ground(g, terrain, o.materials ? dressed(g, spec, o.materials) : spec, level ?? -1e4, toy, b.leaf); lap('ground', timing)
     super(new Plants(g, terrain, ground, { crystals: b.crystals, mossy: b.mossy, glow: b.glow, toy }))
     this.timing = timing; this.real = real; this.biome = name; this.def = b; this.size = size; this.seed = seed; this.soil = terrain; this.terrain = terrain as Terrain; this.land = land; this.ground = ground; this.levels = level; this.quality = g.render.quality.name; this.grassAmount = o.grass ?? 1; this.details = o.details ?? 1
     this.root.name = 'world'; g.scene.add(this.root); this.root.add(terrain.build(ground.material))
     if (land.bridges.length) { const rng = new Rng(`bridges/${seed}`); for (const c of land.bridges) bridge(g, this.root, this.plants.flora, c, rng) }
-    if (o.landmarks !== false) this.raise(Array.isArray(o.landmarks) ? o.landmarks : b.sights, Array.isArray(o.landmarks)); for (const f of land.o.flat ?? []) this.plants.take({ x: f.x, z: f.z, r: f.r + 0.5, site: true }); lap('landmarks', timing)
+    if (o.landmarks !== false) this.raise(Array.isArray(o.landmarks) ? o.landmarks : b.sights, Array.isArray(o.landmarks)); for (const f of land.o.flat ?? []) this.plants.take({ x: f.x, z: f.z, r: f.r + 0.5, site: true }); for (const s of land.strips) { marks(this.root, this.plants.flora, s); for (const q of clearings(s)) this.plants.take({ ...q, site: true }) } lap('landmarks', timing)
     const small = (r: PlantRule) => r.per * ([r.what].flat().every((w) => (this.plants.look(w)?.room ?? 0.4) < (real ? 0.79 : 0.95)) ? o.details ?? 1 : o.trees ?? 1); const rules = b.plants.map((r) => ({ ...r, per: small(r) })); if (terrain.wide) land.woods = terrain.woods = this.plants.woods = new Woods(this.plants, land, terrain, rules, seed, name); if (terrain.wide) { ground.uniforms.uWood.value.x = land.woods!.from; const { edge, horizon, far, erode, level, hills, seed: dice, ocean, cone } = land.o; terrain.order = { key: `${land.key}/${ocean}/${erode}`, biome: name, half: terrain.half, own: !!o.height, spec: { edge, horizon, far, erode, level, hills, seed: dice, ocean, cone } } } if (b.frame && (o.trees ?? 1) > 0) this.plants.frame(b.frame, 5, land, seed); if (!terrain.wide) this.plants.grow(rules, land, seed, 1); lap('plants', timing)
     terrain.finish(); ground.paintMap(); lap('finish', timing)
     if (!terrain.wide) this.root.add(horizon(g, land, ground, { wood: b.wood, leaf: b.leaf, erode: b.erode, snow: b.peaks })); lap('horizon', timing)
@@ -359,6 +366,12 @@ class World extends Scenery {
     const w = o.width ?? 3, p = points.map((q) => { const v = toVec(q, new Vector3(), undefined, 'world.path'); return { x: v.x, z: v.z } }), { bridges } = this.land, had = bridges.length, way = this.land.lead(p, w), far = w / 2 + 24; this.mould([Math.min(...way.map((q) => q.x)) - far, Math.min(...way.map((q) => q.z)) - far, Math.max(...way.map((q) => q.x)) + far, Math.max(...way.map((q) => q.z)) + far], () => this.land.trail(way, w)); const line = this.land.trails[this.land.trails.length - 1].pts; for (const c of bridges.slice(had)) bridge(this.g, this.root, this.plants.flora, c, new Rng(`bridge/${this.seed}/${Math.round(c.a.x)}/${Math.round(c.a.z)}`))
     if (this.soil.wide) this.soil.woods?.way(line, w / 2); for (const t of [...this.plants.taken]) if (t.item && line.some((q) => (q.x - t.x) ** 2 + (q.z - t.z) ** 2 < (w * 0.5 + t.r * 0.7) ** 2)) this.plants.remove(t)
     const box: Box = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of line) { box[0] = Math.min(box[0], q.x - w); box[1] = Math.min(box[1], q.z - w); box[2] = Math.max(box[2], q.x + w); box[3] = Math.max(box[3], q.z + w) } this.soil.stamp(box, (t) => t.along(line, w, (k, d) => { t.mask[k * 4 + 3] = Math.min(t.mask[k * 4 + 3], 255 * smooth(w * 0.35, w * 0.8, d)) }), []); for (const q of line) this.plants.settle(q.x, q.z, w * 0.5 + 6); this.touch(true); return this
+  }
+  /** Lays an airstrip from one place to another and gives back its height: level ground, no trees before its ends, white boards along it, and it is on the map. A plane needs about 250 m to take off: world.runway([0, 40], [0, 340]). */
+  runway(from: Place, to: Place, o: RunwayOptions = {}): number {
+    check(o, 'RunwayOptions', 'world.runway'); const at = (p: Place) => { const v = toVec(p, new Vector3(), undefined, 'world.runway'); return { x: v.x, z: v.z } }, a = at(from), b = at(to), l = Math.hypot(b.x - a.x, b.z - a.z), w = o.width ?? STRIP; if (!(l >= 40)) fail(`world.runway(): it is ${l.toFixed(0)} m long.`, 'Give it at least 40 metres, 250 and more for a plane: world.runway([0, 40], [0, 340]).')
+    const far = w / 2 + 110, box: Box = [Math.min(a.x, b.x) - far, Math.min(a.z, b.z) - far, Math.max(a.x, b.x) + far, Math.max(a.z, b.z) + far]; let y = 0; this.mould(box, () => { y = this.land.runway(a, b, w, o.height) }); const s = this.land.strips[this.land.strips.length - 1]
+    for (const q of clearings(s)) { this.plants.clear(q.x, q.z, q.r); this.plants.take({ ...q, site: true }); this.plants.settle(q.x, q.z, q.r + 20) } marks(this.root, this.plants.flora, s); this.touch(true); return y
   }
   /** Builds a place of scanned wood and iron on level ground: a 'cabin' one can enter, a 'camp' with tents and a fire, a 'pier' that starts at the bank and runs out over the water. rot 0: its front looks along +Z. */
   place(name: 'cabin' | 'camp' | 'pier', at: Place, o: SiteOptions = {}): Landmark { check(o, 'SiteOptions', 'world.place'); const p = toVec(at, new Vector3(), undefined, 'world.place at'), l = this.set(name, p.x, p.z, o.rot ?? 0); this.plants.settle(p.x, p.z, 20); this.touch(true); return l }

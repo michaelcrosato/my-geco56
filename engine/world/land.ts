@@ -22,7 +22,7 @@ export interface LandSpec {
   river?: { width: number; depth: number }; lakes?: { r: number; depth: number; count: number }
   /** How many trails lead away from the middle, and how wide they are. */ trails?: number; trail?: number
   /** Points of paths given by the game. */ paths?: XZ[][]
-  flat?: { x: number; z: number; r: number; y?: number }[]
+  flat?: { x: number; z: number; r: number; y?: number }[]; /** Airstrips, from end to end. */ runways?: [XZ, XZ][]
   /** The game's own height, given x, z and the natural height. */ height?: (x: number, z: number, natural: number) => number
   /** Of a land of kilometres: how many rivers run down from its heights, or the lines of the game's own; is the shape one with a coast? */ rivers?: number | XZ[][]; ocean?: boolean; /** A volcano in it. */ cone?: Cone
   /** How much of the ground grass covers, 0..1, and how patchy it is. */ cover: number; patchy?: number; /** Metres above the water where it begins. */ dry?: number
@@ -37,7 +37,7 @@ export class Land {
   river?: XZ[]; readonly lakes: { x: number; z: number; r: number; /** The line of the ice, in frozen worlds. */ shore?: Shore }[] = []; readonly trails: { pts: XZ[]; width: number }[] = []
   /** Good places for something worth finding, far apart, at the ends of the trails. */ readonly sights: (XZ & { /** The last place of the way there, before it. */ from?: XZ })[] = []
   /** @internal Of a land of kilometres: how much of a place woods hide, from which level on they are seen as a colour. */ woods?: { cover(x: number, z: number, y: number, slope: number): number; from: number }
-  /** @internal Of a land of kilometres: its rough plan, and its rivers. */ plan?: Plan; readonly rivers: River[] = []; /** Where ways go over them. */ readonly bridges: Crossing[] = []; /** What there was before anybody built or dug. */ readonly nature: Nature; readonly out: Nature['out']; readonly full: Nature['full']; /** What full() follows from. */ readonly key: string
+  /** @internal Of a land of kilometres: its rough plan, and its rivers. */ plan?: Plan; readonly rivers: River[] = []; /** Where ways go over them. */ readonly bridges: Crossing[] = []; /** Airstrips: their ends, how wide and how high they are. */ readonly strips: { a: XZ; b: XZ; width: number; y: number }[] = []; /** What there was before anybody built or dug. */ readonly nature: Nature; readonly out: Nature['out']; readonly full: Nature['full']; /** What full() follows from. */ readonly key: string
   constructor(readonly t: Terrain | Wide, readonly o: LandSpec) {
     this.rng = new Rng(`land/${o.seed}`); this.nature = new Nature(o.shape, o, t.half, t.wide, this.rng); this.tools = this.nature.tools; this.out = this.nature.out; this.full = this.nature.full
     let shape = names.get(o.shape); if (shape === undefined) names.set(o.shape, shape = names.size); this.key = [shape, t.size, o.edge, o.horizon, o.far, o.level, o.hills, o.seed].join()
@@ -51,7 +51,7 @@ export class Land {
     if (!o.height) this.level(0, 0, 9, 24, Math.max(this.mean(0, 0, 10), (low ?? -1e9) + 1.1))
     for (const f of o.flat ?? []) this.site(f, low)
     for (let i = 0; i < mask.length; i++) mask[i] = 0
-    t.sea.fill(low === null || o.ice ? -1000 : low)
+    t.sea.fill(low === null || o.ice ? -1000 : low); for (const [a, b] of o.runways ?? []) this.runway(a, b)
     if (o.paths?.length) for (const p of o.paths) this.trail(p, o.trail ?? 3)
     else if (o.trails) this.wander(o.trails, o.trail ?? 2.6)
     this.cover()
@@ -61,12 +61,12 @@ export class Land {
     const { o } = this, low = o.level, own = o.height; t.nature = (p, given) => { const n = own ? Nature.net(p.step).w ** 2 : SIDE * SIDE; if (given && !own) p.h.set(given.subarray(0, n)); else this.nature.piece(p.x, p.z, p.step, p.h, own && ((x, z, n) => this.shaped(x, z, n)), given); if (p.step < 8) p.grain = given ? given.subarray(n) : Nature.grain(p.x, p.z, p.step, new Float64Array(2 * SIDE * SIDE)) }; if (own) this.steady(own)
     const at = own ? (x: number, z: number, cell: number) => this.shaped(x, z, this.full(x, z, cell)) : this.full
     t.plan = this.plan = new Plan(t.half, at, low); t.stamp(ALL, (p) => { p.sea.fill(low === null || o.ice ? -1000 : low); for (let k = 3; k < p.mask.length; k += 4) p.mask[k] = 255 /* grass may grow wherever nothing says no */ }, [])
-    const shy = (x: number, z: number) => x * x + z * z < 4900 || (o.flat ?? []).some((f) => (f.x - x) ** 2 + (f.z - z) ** 2 < (f.r + 40) ** 2)
+    const shy = (x: number, z: number) => x * x + z * z < 4900 || (o.flat ?? []).some((f) => (f.x - x) ** 2 + (f.z - z) ** 2 < (f.r + 40) ** 2) || (o.runways ?? []).some(([a, b]) => off(a, b, x, z) < 90)
     const drawn = Array.isArray(o.rivers) ? o.rivers.map((p, i) => { const r = this.plan!.lay(p), e = r[r.length - 1], long = p.reduce((n, q, k) => k ? n + Math.sqrt((q.x - p[k - 1].x) ** 2 + (q.z - p[k - 1].z) ** 2) : 0, 0); if (r.length * 3 < long * 0.8) warn(`g.world(): rivers[${i}] ends at [${e.x.toFixed(0)}, ${e.z.toFixed(0)}], for the land rises before it.`, 'Water runs down: lead it through lower ground, or shape a valley for it in height().'); return r }) : null
     for (const r of drawn ?? this.plan.rivers(o.rivers as number ?? 0, o.seed % 991, shy)) { this.rivers.push(r); const run = along(r); t.stamp(boxOf(r, 76), (p) => digValley(p, r, run, o.ice ? null : low), pieces(r, 40)) }
     if (o.ice && low !== null) t.stamp(ALL, ({ h }) => { for (let k = 0; k < h.length; k++) if (h[k] < low - 0.03) h[k] = low - 0.03 }, []) // lakes are frozen, level with their shores: one walks on them
     if (!own) this.level(0, 0, 9, 34, Math.max(this.mean(0, 0, 10), (low ?? -1e9) + 1.1))
-    for (const f of o.flat ?? []) this.site(f, low)
+    for (const f of o.flat ?? []) this.site(f, low); for (const [a, b] of o.runways ?? []) this.runway(a, b)
     if (o.paths?.length) for (const p of o.paths) this.trail(this.lead(p, o.trail ?? 3), o.trail ?? 3); this.roam(Math.round(clamp(t.half / 210, 5, 16)), o.trails && !o.paths?.length ? o.trail ?? 2.6 : 0)
     t.stamp(ALL, (p) => this.coverPiece(p as Tile), [])
   }
@@ -82,9 +82,9 @@ export class Land {
     return past <= 0 || this.o.level !== null && y < this.o.level ? y : y + (natural - y) * smooth(0, 700, past)
   }
   /** Points that lie far apart are joined by a way that goes round what is steep and wet. Where nothing is in the way it is as straight as it was drawn. */
-  lead(p: XZ[], width: number): XZ[] { const { plan } = this; if (!plan) return p; const out = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], l = Math.sqrt((b.x - a.x) ** 2 + (b.z - a.z) ** 2); if (l > 420 || l > plan.step * 4 && !this.easy(a, b, l)) out.push(...plan.way(a, b, width < 3.6 ? 0.22 : 0.12, this.o.seed % 983 + i).slice(1)); else out.push(b) } return out }
-  /** Can one go straight from one place to another, dry and without climbing much? */
-  private easy(a: XZ, b: XZ, l: number) { const plan = this.plan!, n = Math.ceil(l / 16), low = this.o.level ?? -Infinity; let was = plan.height(a.x, a.z); for (let i = 1; i <= n; i++) { const y = plan.height(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n); if (y < low + 0.7 || Math.abs(y - was) > l / n * 0.16) return false; was = y } return true }
+  lead(p: XZ[], width: number): XZ[] { const { plan } = this; if (!plan) return p; const out = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], l = Math.sqrt((b.x - a.x) ** 2 + (b.z - a.z) ** 2); if (l > plan.step * 4 && !this.easy(a, b, l, l > 420 ? 0.012 /* over level ground alone nobody lays so long a line */ : 0.16)) out.push(...plan.way(a, b, width < 3.6 ? 0.22 : 0.12, this.o.seed % 983 + i).slice(1)); else out.push(b) } return out }
+  /** Can one go straight from one place to another, dry and nowhere steeper than that? What counts is the ground as it is now, levelled sites and all. */
+  private easy(a: XZ, b: XZ, l: number, steep: number) { const t = this.t as Wide, n = Math.ceil(l / 16), low = this.o.level ?? -Infinity, at = (i: number) => t.rough(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n, 3); let was = at(0); for (let i = 1; i <= n; i++) { const y = at(i); if (y < low + 0.7 || Math.abs(y - was) > l / n * steep) return false; was = y } return true }
   /** Places worth finding: hilltops, shores and high meadows in all directions, some near, some at the far end. A trail leads to most of them, from the nearest place where there is one already. */
   private roam(n: number, width: number) {
     const { half } = this.t, plan = this.plan!, rng = this.rng, a0 = rng.range(0, 6.283); for (let i = 0; i < n; i++) {
@@ -111,7 +111,15 @@ export class Land {
   mean(x: number, z: number, r: number) { const { t } = this; if (t.wide) return t.mean(x, z, r); let s = 0, n = 0; t.each(x - r, z - r, x + r, z + r, (k, a, b) => { if ((a - x) ** 2 + (b - z) ** 2 <= r * r) { s += t.h[k]; n++ } }); return n ? s / n : t.height(x, z) }
   /** Makes a round place level, easing into the land around it. keep spares what is much higher or lower. */
   level(x: number, z: number, r: number, reach: number, y: number, keep = 0) {
-    const box: Box = [x - reach, z - reach, x + reach, z + reach]; this.t.stamp(box, (t) => { const h = t.h; t.each(...box, (k, a, b) => { const d = Math.sqrt((a - x) ** 2 + (b - z) ** 2); if (d < reach) h[k] += (y - h[k]) * (1 - smooth(r, reach, d)) * (1 - keep * smooth(0.15, 0.5, Math.abs(h[k] - y))) }) })
+    const box: Box = [x - reach, z - reach, x + reach, z + reach], to = (a: number, b: number, h: number) => { const d = Math.sqrt((a - x) ** 2 + (b - z) ** 2); return d < reach ? h + (y - h) * (1 - smooth(r, reach, d)) * (1 - keep * smooth(0.15, 0.5, Math.abs(h - y))) : h }
+    this.t.stamp(box, (t) => { const h = t.h; t.each(...box, (k, a, b) => { h[k] = to(a, b, h[k]) }) }); this.plan?.mould(box, to)
+  }
+  /** Lays an airstrip: level well beyond its ends and sides, with a trail as wide as it is. Gives its height. */
+  runway(a: XZ, b: XZ, width = STRIP, height?: number): number {
+    const { t } = this, l = Math.sqrt((b.x - a.x) ** 2 + (b.z - a.z) ** 2) || 1, ux = (b.x - a.x) / l * 20, uz = (b.z - a.z) / l * 20, A = { x: a.x - ux, z: a.z - uz }, B = { x: b.x + ux, z: b.z + uz }, half = width / 2 + 7; let sum = 0, lo = Infinity, hi = -Infinity
+    for (let i = 0; i <= 24; i++) { const y = t.height(A.x + (B.x - A.x) * i / 24, A.z + (B.z - A.z) * i / 24); sum += y / 25; lo = Math.min(lo, y); hi = Math.max(hi, y) }
+    const y = height ?? Math.max(sum, (this.o.level ?? -1e9) + 1), reach = half + clamp(Math.max(hi - y, y - lo) * 2.6, 14, 80), box = boxOf([A, B], reach), k = (d: number) => 1 - smooth(half, reach, d)
+    t.stamp(box, (t) => t.along([A, B], reach, (i, d) => { t.h[i] += (y - t.h[i]) * k(d) })); this.plan?.mould(box, (x, z, h) => h + (y - h) * k(off(A, B, x, z))); this.trail([a, b], width); this.strips.push({ a, b, width, y }); return y
   }
   /** Cuts gullies that run down the slopes, finer and finer, the way rain does. */
   private erode(amount: number) {
@@ -214,6 +222,9 @@ const CROWNS = new Float64Array(((SIDE + 1) / 2) ** 2)
 const boxOf = (p: XZ[], wide: number): Box => { const b: Box = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of p) { b[0] = Math.min(b[0], q.x - wide); b[1] = Math.min(b[1], q.z - wide); b[2] = Math.max(b[2], q.x + wide); b[3] = Math.max(b[3], q.z + wide) } return b }
 const pieces = (p: XZ[], wide: number): Box[] => Array.from({ length: Math.ceil(p.length / 24) }, (_, i) => boxOf(p.slice(i * 24, i * 24 + 25), wide))
 const lerpTo = (a: number, b: number, t: number) => a + (b - a) * t
+/** Metres from a place to the line between two others. */
+const off = (a: XZ, b: XZ, x: number, z: number) => { const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)); return Math.sqrt((a.x + dx * t - x) ** 2 + (a.z + dz * t - z) ** 2) }
+/** Metres across an airstrip. */ export const STRIP = 18
 const snap64 = (v: number) => Math.round(v * 64) / 64
 /** Rounds the corners of a line of points and spaces them about 1.5 m apart. Where some of them lie much further apart than others it goes by the distance between them, or it would shoot past the near ones and come back in a loop. */
 export function smoothLine(p: XZ[], gap = 1.5): XZ[] {

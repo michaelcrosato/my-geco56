@@ -11207,6 +11207,11 @@
      "doc": ""
     },
     {
+     "name": "runway",
+     "sig": "runway(a: { x: number; z: number }, b: { x: number; z: number }, width?: number, height?: number): number",
+     "doc": "Lays an airstrip: level well beyond its ends and sides, with a trail as wide as it is. Gives its height."
+    },
+    {
      "name": "sculpt",
      "sig": "sculpt()",
      "doc": "Works out every height and mask."
@@ -11215,6 +11220,11 @@
      "name": "sights",
      "sig": "sights: ({ x: number; z: number } & { /** The last place of the way there, before it. */ from?: { x: number; z: number } })[]",
      "doc": "Good places for something worth finding, far apart, at the ends of the trails."
+    },
+    {
+     "name": "strips",
+     "sig": "strips: { a: { x: number; z: number }; b: { x: number; z: number }; width: number; y: number }[]",
+     "doc": "Airstrips: their ends, how wide and how high they are."
     },
     {
      "name": "trail",
@@ -23263,6 +23273,11 @@
      "name": "root",
      "sig": "root: Object3D<Object3DEventMap>",
      "doc": "Objects that belong to the landscape."
+    },
+    {
+     "name": "runway",
+     "sig": "runway(from: Place, to: Place, o?: RunwayOptions): number",
+     "doc": "Lays an airstrip from one place to another and gives back its height: level ground, no trees before its ends, white boards along it, and it is on the map. A plane needs about 250 m to take off: world.runway([0, 40], [0, 340])."
     },
     {
      "name": "sea",
@@ -40078,6 +40093,21 @@
     }
    }
   },
+  "RunwayOptions": {
+   "doc": "",
+   "props": {
+    "width": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across. Default 18."
+    },
+    "height": {
+     "type": "number",
+     "optional": true,
+     "doc": "Height of the level ground. Default: the average of what was there."
+    }
+   }
+  },
   "SayOptions": {
    "doc": "",
    "props": {
@@ -45633,6 +45663,11 @@
      "type": "FlatOptions[]",
      "optional": true,
      "doc": "Places to make level, for buildings and arenas: only grass grows on them. They level your own height as well, but keep a pit or mound it makes well inside them."
+    },
+    "runways": {
+     "type": "[Place, Place][]",
+     "optional": true,
+     "doc": "Airstrips, each [from, to]: level ground without a tree before its ends, drawn, marked with white boards and on the map. A plane needs about 250 m: [[[0, 40], [0, 340]]]. world.runway() lays one later."
     },
     "paths": {
      "type": "false | Place[][]",
