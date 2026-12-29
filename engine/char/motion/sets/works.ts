@@ -1,12 +1,15 @@
 // Work with a tool or with the whole body, meals, and what is said with the hands. Row 36 of the plan. The thing answers when the blade is in
 // it; as long as the button is held the work goes on. What he holds in his hand is the business of the game: holds: 'axe'.
+import type { RecipeOptions } from '../../../audio/dsp'
+import { surfaceFrom } from '../../../audio/names'
 import type { Entity } from '../../../core/entity'
 import { clamp } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
 import type { Body } from '../body'
-import { boxOf, type How } from '../knobs'
+import { boxOf, gripOn, type How } from '../knobs'
 import type { HeroJob, MoveLook, MoveSet, V3 } from '../move'
+import { Meet } from '../pairs'
 import { asks, calms, comes, reachOf, runOf, Work } from '../work'
 
 const LIGHT = { world: 0, hit: 0, dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0, stick: 0 } as const
@@ -25,7 +28,7 @@ function labour(how: How, say: string, clip: string, [from, hit, end]: readonly 
     step: (b: Body) => {
       const w = b.work; if (w && !w.e.alive && !w.over) return ''; if (w) { w.t += STEP; if (w.t < 0.07) { const { t } = b.now; calms(b); if (b.lead) w.legs = 1; else b.now.t = t } } if (!(b.now.x.m as HeroJob).legs && (b.now.own = b.pad.push > 0.3 && !b.lead ? b.now.own + STEP : 0) > (w && !w.over ? 0.4 : 0.1)) return '' /* he wants to go */; if (w && !w.o.own && !b.flows && w.t > SOON) w.does(); if (b.lead && w!.t < TRY) { b.now.t = Math.min(b.now.t, 0.04); return } if (w) w.legs = undefined
       if (w && b.flows && !w.hit && !b.lead) { w.led = !above || b.now.take > 0; w.hit = strikes(b, w.e, w.led) }
-      if (b.at('back')) { w?.does(); b.tell('work', w?.e, w?.hit); b.jolt('press', 0.5) }
+      if (b.at('back')) { const heard = b.e.g.audio?.log.at(-1); w?.does(); b.tell('work', w?.e, w?.hit); if (b.e.g.audio?.log.at(-1) === heard) sounds(b, how, w?.e) /* else the game has a sound of its own for it */; b.jolt('press', 0.5) }
       // On to the next one, as long as the button is held; or because it was pressed again meanwhile, and then it counts once more.
       if (b.beat === 'back' && b.t > b.now.x.ends[1] - 1.5 * STEP && (w?.next || (w?.on || b.steered && b.pad.down('use')) && (!w || asks(b, w.e)))) { b.now.t = 0; if (!b.flows || !w) b.now.x.m.begin?.(b); else if (w.next) { const n = b.work = new Work(w.e, w.next); n.t = w.t; n.hit = w.hit; n.led = w.led } }
     }, end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: { clip, cut: { swing: [from, hit], back: [hit, end] }, as, by: (c) => {
@@ -45,6 +48,16 @@ function strikes(b: Body, e: Entity, down: boolean): V3 | undefined {
     const h = b.around.cast(X, top + 0.3, Z, 0, -1, 0, max.y - min.y + 0.3), Y = h ? top + 0.3 - h.timeOfImpact : top; if (!best || Y > best.y + 0.05) best = { x: X, y: Y, z: Z }; if (Y > top - 0.06) break
   } return best
 }
+/** Where the hand with the saw is. */ const saws = new WeakMap<Body, Meet>()
+/** What is heard when a tool meets what it works on: by what that is made of. A game that plays a sound of its own at that moment is not talked over. */
+const HITS: Partial<Record<How, string>> = { chop: 'impact_wood', dig: 'impact_soft' }, OF: Record<string, string> = { wood: 'impact_wood', metal: 'impact_metal', stone: 'impact_stone' }
+const RUSH = (from: number, to: number, seconds: number, q = 0.6): RecipeOptions => ({ volume: 0.3, layers: [{ wave: 'noise', seconds, attack: seconds * 0.3, filter: 'band', cutoff: from, cutoffTo: to, q, fade: 2, volume: 1 }, { wave: 'crackle', freq: 700, seconds: seconds * 0.8, attack: seconds * 0.25, filter: 'high', cutoff: 1800, volume: 0.5 }] })
+const SWEEPS = RUSH(2600, 1200, 0.3), SAWS = RUSH(1300, 2300, 0.26, 1.4), POURS = RUSH(3200, 2200, 0.5)
+function sounds(b: Body, how: How, e?: Entity) {
+  if (!SOUND.has(how)) return; const of = e && (e.data.surface as string ?? surfaceFrom(`${e.name} ${[...e.tags].join(' ')}`)), what = how === 'sweep' ? SWEEPS : how === 'saw' ? SAWS : how === 'pour' ? POURS : HITS[how] ?? OF[of ?? ''] ?? (how === 'mine' ? 'impact_stone' : 'impact_metal')
+  b.e.g.sfx?.(what, { at: e ?? b.e, volume: 0.6, vary: 0.12 })
+}
+const SOUND = new Set<How>(['chop', 'mine', 'hammer', 'dig', 'sweep', 'pour', 'saw'])
 /** Something said with the hands or the head while the legs go on. */
 const says = (say: string, seconds: number, look: HeroJob['look'], hands: 0 | 1 | 2 = 1): HeroJob => ({ of: 'go', like: 'stand', say, hands, legs: 1, beats: { say: seconds }, cut: LIGHT, begin: (b: Body) => { if (b.target) { b.found = new Work(b.target, { how: 'talk' }); turns(b) } b.now.side = 1 }, step: () => {}, look })
 /** He turns to whom he means, if he stands. */
@@ -56,6 +69,13 @@ export const works: MoveSet = {
   hammer: labour('hammer', text`[use] at an anvil or a nail. Hold it to go on.`, 'hammer', [0.72, 1.27, 1.72], [1.27, 1], 0.28),
   dig: labour('dig', text`[use] where he can dig. Hold it to go on.`, 'dig', [0.9, 1.77, 3.67], [1.77, 2.767], 0.42),
   sweep: { ...labour('sweep', text`[use] at dirt. Hold it to go on.`, 'idle', [0, 0.5, 1], [0.5, 1], 0.42), look: { stance: 'sweep', part: 'all', palm: 'bar', join: 0.2 } },
+  // His left hand holds it fast beside the cut, the right one goes to and fro.
+  saw: ((): HeroJob => {
+    const L = labour('saw', text`[use] at a beam or a board, with a saw. Hold it to go on.`, 'idle', [0, 0.5, 1], [0.5, 1], 0.4); return { ...L, look: { stance: 'saws', part: 'all', palm: 'bar', face: 'effort', join: 0.22 }, step: (b: Body) => {
+      const to = L.step!(b, STEP), w = b.work; if (to !== undefined || !w?.hit || b.lead) return to; const s = Math.sin(b.yaw), c = Math.cos(b.yaw), { x, y, z } = w.hit, k = b.beat === 'swing' ? 0.5 - 0.5 * Math.cos(Math.PI * b.u) : 0.5 + 0.5 * Math.cos(Math.PI * b.u), far = (0.31 - 0.17 * k) * b.h; let hand = saws.get(b); if (!hand) saws.set(b, hand = new Meet(b.e))
+      hand.out.set(0, 1, 0); hand.rod.set(s, 0, c); hand.goes(x - s * far, y + 0.045 * b.h, z - c * far); if (b.now.has.handR?.host !== hand) { b.hold('handR', { host: hand, kind: 'point', palm: 'fist', at: { x: 0, y: 0, z: 0 }, out: { x: 0, y: 0, z: 1 }, along: { x: 1, y: 0, z: 0 } }, 0.2); b.hold('handL', gripOn(w.e, 'point', 'flat', { x: x + c * 0.13 * b.h, y, z: z - s * 0.13 * b.h }, { x: 0, y: 1, z: 0 }), 0.2) } if (b.at('swing') && b.now.t > STEP) sounds(b, 'saw', w.e)
+    } }
+  })(),
   pour: labour('pour', text`[use] at flowers: he waters them.`, 'water', [0.25, 0.9, 1.9], [0.9, 2.267], 0.32),
   plant: labour('plant', text`[use] at a bed for seeds.`, 'plant', [0.45, 1.05, 2.45], [1.05, 2.767], 0.34),
   pluck: labour('pluck', text`[use] at what has grown.`, 'harvest', [0.25, 0.8, 2.1], [0.8, 2.5], 0.32),

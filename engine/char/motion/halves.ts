@@ -18,6 +18,7 @@ export interface Rules {
    * Time goes on here for what play() shows as well: c.anim.advance(dt, 0), because blows and the end of a move hang on it.
    */
   step(dt: number): void
+  /** He has gone through an opening, with all that he carries and stands on. */ through?(): void
   /** Adds to the record of a step what only the rules know. Called when all have moved, for everybody. */ tell(q: Note): void
   /** Where brains, stories and games want him to go on this step. */ move(dir: { x: number; z: number }, run: boolean): void
   /** Leaves the ground, this many metres high. */ leap(height: number, how: string): boolean

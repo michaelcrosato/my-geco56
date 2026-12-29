@@ -121,7 +121,7 @@ function rose(b: Body): string | void {
   m.free = 0; e.pos.copy(z); e.vel.copy(e.wish).multiplyScalar(e.speed * 0.5); return ''
 }
 /** In the air at a wall that he pushes against, with its top before his chest: higher than his toes come, lower than one hangs, or than there is room to hang above the ground. That place goes to _b, its owner to b.found. */
-function lowTop(b: Body): number | undefined {
+export function lowTop(b: Body): number | undefined {
   const { m, vel: v, pos: p, r } = b, w = b.e.wish; if (b.again > 0 || v.y > 2) return; if (m.wall) _a.copy(m.wallNormal); else if (w.lengthSq() > 0.1) _a.copy(w).normalize().negate(); else return; if (w.dot(_a) > -0.3) return
   // Whoever would have to drop to hang there, still has the rise of his leap in him, and the stick at the wall, goes on up with it.
   const top = b.around.top(_a, b.h * 1.02), up = top === undefined ? 0 : top - p.y, on = b.flows && v.y > -1 && b.pad.push > 0.5 && w.dot(_a) < -0.7; if (top === undefined || up > Math.max(b.h * HELP.lip[0], 0.71 * underOf(b)) && (up > b.h * 0.95 || (!on || up > underOf(b) - 0.12) && up + b.around.deep() > underOf(b) + 0.03) || up - Math.max(0, v.y) ** 2 / (2 * m.pull(1, false)) < HELP.toes[0] + b.h * HELP.toes[1]) return

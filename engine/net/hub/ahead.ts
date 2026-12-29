@@ -6,7 +6,7 @@ import { Vector3 } from 'three'
 import type { Game } from '../../game'
 import { footingOf } from '../../ai/footing'
 import { Character } from '../../char/character'
-import { gearOf } from '../../char/skills'
+import { gearOf, type Nimble } from '../../char/skills'
 import { casterOf, type Caster } from '../../kit/ability'
 import { unnumbered, type Entity } from '../../core/entity'
 import { angleTo } from '../../core/math'
@@ -71,9 +71,9 @@ export class Ahead {
     e._place = (alpha) => { place.call(e, alpha); if (this.drawing) e._ob.position.add(this.off) }; if (after) e._after = (dt) => this.once(e, () => after.call(e, dt)); if (body) body._flush = () => { this.habit.asked.copy(e.vel); for (const [f] of body._push) this.habit.asked.addScaledVector(f, STEP / body.mass); Body.prototype._flush.call(body) }
     this.away = () => { delete (e as Partial<Hero>)._place; delete e._after; delete (body as Partial<Body> | undefined)?._flush }
   }
-  /** May it be played on? Not whoever is carried, led by the game, or hangs on something that swings and rolls with them; and of those whom the game itself moves only who goes where the stick points. */
+  /** May it be played on? Not whoever is carried, or does something together with somebody, led by the game, or hangs on something that swings and rolls with them; and of those whom the game itself moves only who goes where the stick points. */
   private fits(e: Hero) {
-    const { g, habit: h } = this; if (!e.alive || e.parent || e._route || e.steers === false || g.filming || g.paused || /^(rope|rail|zip)$/.test(e.doing ?? '')) return false
+    const { g, habit: h } = this; if (!e.alive || e.parent || e._route || e.steers === false || g.filming || g.paused || (e as unknown as Partial<Nimble>).skills?.by?.bound || /^(rope|rail|zip)$/.test(e.doing ?? '')) return false
     return e._move && !e._blind ? e.player === g.player : this.on = h.sure > (this.on ? 0.4 : 0.7)
   }
   /** The world has taken a step, and has used our inputs up to that number by now. */

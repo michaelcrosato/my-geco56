@@ -13,7 +13,7 @@ import { angleTo, clamp, toColor, toVec, yawOf, type Place, type Tint } from '..
 import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
 import { heldObject, type Held } from '../char/held'
-import { ajar, guess, type How } from '../char/motion/knobs'
+import { ajar, guess, seenOf, type How, WHOLE } from '../char/motion/knobs'
 import type { Use } from '../char/motion/work'
 import type { Maker } from '../char/skills'
 import { installStatus, leave, type Leaves } from './status'
@@ -496,16 +496,16 @@ export const combatPlugin: Plugin = {
       // What he has in his hands comes first: then the button is for that, but for something right before him, if he has a hand left for it.
       const load = w.skills?.by?.carries as { readonly limbs: readonly unknown[] } | undefined
       for (const u of usable) {
-        if (u.done || !u.e.alive || seated && !u.o.riding || load && !(p.data.$want === u.e || w.forward.dot(w.dirTo(u.e)) > 0.7 && (load.limbs.length < 2 || u.o.how === false || EITHER.has(howOf(u, w))) && gapTo(w, u.e) < 1.7) || u.o.when && !u.o.when(w)) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(standing(u.e).y - standing(w).y) > 2.4 || walled(g, w, u.e)) continue
+        if (u.done || !u.e.alive || seated && !u.o.riding || load && !(p.data.$want === u.e || w.forward.dot(w.dirTo(u.e)) > 0.7 && (load.limbs.length < 2 || u.o.how === false || EITHER.has(howOf(u, w))) && gapTo(w, u.e) < 1.7) || u.o.when && !u.o.when(w)) continue; const d = gapTo(w, u.e), low = standing(w).y - standing(u.e).y /* a hand down to a friend goes over the edge */; if (d > (u.o.r ?? 2.2) || !(u.e.actor && low > 1 && low < 6 && howOf(u, w) === 'hand_up') && (Math.abs(low) > 2.4 || walled(g, w, u.e))) continue
         const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u }
       }
       // A crate that his hands are at is nearer to him than whatever stands beside it.
       const crate = best && bs > -8 && !load && !seated ? handsOf(w)?.crate : undefined; if (crate && crate !== best!.e && gapTo(w, crate) - 1 < bs) best = undefined
       const was = p.data.$use as Usable | undefined, says = best && saysOf(best, w); if (best !== was || says !== p.data.$says) { p.data.$use = best; p.data.$says = says; g.emit('usable', p, best ? { entity: best.e, label: says, action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
-      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false; const by = best.o.how !== false && !seated && p.input.view !== 'first' ? handsOf(w) : undefined
+      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false; const by = best.o.how !== false && !seated && (p.input.view !== 'first' || WHOLE.has(howOf(best, w))) ? handsOf(w) : undefined
       if (best.o.hold && by && !go) tends(p, by, w, best, a)
       if (go && by && (best.o.hold ? by.work?.e === best.e : by.offers(howOf(best, w), best.e, uses(g, w, best)))) { if (best.o.hold) { if (best.o.once) best.done = true; g.sfx?.('use', { at: best.e }); by.work!.over = true; best.o.run(w, best.e); best.e.emit('interact', w) } continue }
-      if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) (w as any).reach(best.e, /door|gate|open|close|push/i.test(`${says} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
+      if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) { const how = seenOf(howOf(best, w)); if (how) (w as any).reach(best.e, how) } best.o.run(w, best.e); best.e.emit('interact', w) }
     }
   },
 }
@@ -530,7 +530,8 @@ function spotOf(g: Game, p: Place, label: UseOptions['label']): Entity { if (!p 
 /** What one can do with both hands full: and whoever puts or gives something away has it in his hands. */ const EITHER = new Set<How>(['put', 'give', 'talk', 'look', 'sit', 'lie', 'lean', 'kneel'])
 /** What his button says of it. A lid or a drawer that hands have opened goes shut under them the next time, so then it says that. */
 const saysOf = (u: Usable, w: any): string => { const { label: l, how } = u.o, s = typeof l === 'function' ? l(w) : l ?? t`Use` /* button: something in the world, max 14 */; return how && ajar(u.e) && sourceOf(s) === 'Open' ? t`Close` /* button: a chest, a drawer, max 14 */ : s }
-const howOf = (u: Usable, w: any): How => u.how ??= u.o.how || guess(u.e, sourceOf(saysOf(u, w)))
+/** One says different things of a friend: Hug, and Help up when he lies there. */
+const howOf = (u: Usable, w: any): How => { if (u.how && !(u.e.actor && typeof u.o.label === 'function')) return u.how; return u.how = u.o.how || guess(u.e, sourceOf(saysOf(u, w))) }
 /** What his hands need to know of it. What it does follows when they are on it: once, even if somebody else was quicker. */
 const uses = (g: Game, w: any, u: Usable, long = false): Use => ({ own: !!u.o.how, grip: u.o.grip, long, run: long ? undefined : () => { if (u.done || !u.e.alive && !u.o.once) return; if (u.o.once) u.done = true; g.sfx?.('use', { at: u.e }); u.o.run(w, u.e); u.e.emit('interact', w) } })
 /** What takes a while keeps his hands on it as long as the button is held. */

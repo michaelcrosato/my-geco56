@@ -23,6 +23,18 @@ export const NEAR = 0.45
 /** Seen from the side of the thing: does a line meet it, and how far away? */
 function meets(t: Float32Array, o: Vector3, d: Vector3) { let best = Infinity; const e1 = new Vector3(), e2 = new Vector3(), p = new Vector3(), s = new Vector3(), a = new Vector3(); for (let i = 0; i < t.length; i += 9) { a.fromArray(t, i); e1.fromArray(t, i + 3).sub(a); e2.fromArray(t, i + 6).sub(a); p.crossVectors(d, e2); const k = e1.dot(p); if (Math.abs(k) < 1e-12) continue; s.copy(o).sub(a); const u = s.dot(p) / k; if (u < 0 || u > 1) continue; s.cross(e1); const v = d.dot(s) / k; if (v < 0 || u + v > 1) continue; const q = e2.dot(s) / k; if (q > 0 && q < best) best = q } return best }
 
+const TAU = Math.PI * 2
+/** What a hand does before his eyes. push: flat against something; open: round a handle, which it turns; press: with one finger; give: something on the palm. */
+export type Gesture = 'push' | 'take' | 'climb' | 'open' | 'press' | 'give' | 'point' | 'wave' | 'five' | 'shake'
+type Way3 = [number, number, number]
+/** Seconds; the shares of them at which the hand is there and at which it leaves; where the palm of the right hand looks and the thumb points (x to his left, y up, z ahead); the fingers; and where the hand is if it does not go to a thing. */
+const GESTURES: Record<Gesture, { seconds: number; there: number; till: number; palm: Way3; thumb: Way3; fingers: Fingers; at?: Way3 }> = {
+  push: { seconds: 0.75, there: 0.38, till: 0.55, palm: [0, -0.1, 1], thumb: [1, 0.3, 0.1], fingers: POSE.open }, take: { seconds: 0.95, there: 0.36, till: 0.5, palm: [0.5, -0.7, 0.2], thumb: [0.8, 0.5, 0.1], fingers: POSE.pinch }, climb: { seconds: 0.75, there: 0.38, till: 0.55, palm: [0, -0.1, 1], thumb: [1, 0.3, 0.1], fingers: POSE.fist },
+  open: { seconds: 0.95, there: 0.3, till: 0.72, palm: [0.35, -0.25, 0.9], thumb: [0.1, 1, 0], fingers: POSE.clasp }, press: { seconds: 0.6, there: 0.35, till: 0.65, palm: [0.25, -1, 0], thumb: [1, 0.25, 0], fingers: POSE.point }, give: { seconds: 1.1, there: 0.34, till: 0.68, palm: [0.1, 1, -0.1], thumb: [-1, 0.1, 0], fingers: POSE.open },
+  point: { seconds: 1.1, there: 0.24, till: 0.76, palm: [0.7, -0.75, 0.3], thumb: [0.7, 0.7, -0.1], fingers: POSE.point, at: [0.13, -0.1, 0.5] }, wave: { seconds: 1.5, there: 0.18, till: 0.84, palm: [0, 0, 1], thumb: [1, 0.1, 0], fingers: POSE.open, at: [0.2, -0.04, 0.44] }, five: { seconds: 0.7, there: 0.42, till: 0.52, palm: [0, 0.1, 1], thumb: [1, 0.2, 0.1], fingers: POSE.open, at: [0.07, 0.0, 0.52] },
+  shake: { seconds: 1.4, there: 0.2, till: 0.8, palm: [1, 0, 0], thumb: [0, 1, 0.1], fingers: POSE.clasp, at: [0.05, -0.17, 0.48] },
+}
+
 export class FirstPerson {
   /** Whether it is on the screen. */ on = false
   /** Moves with the eye; +Z ahead, +X left. */ readonly root = new Object3D()
@@ -30,7 +42,7 @@ export class FirstPerson {
   held?: Held; right?: Arm; left?: Arm; lamp?: Object3D; private hold: { right?: Hold; left?: Hold; lamp?: Hold } = {}; private look?: SleeveOptions; private toy = false
   private yaw = 0; private pitch = 0; private walk = 0; private pace = 0; private raise = 1; private rush = 0; private wall = 0; private low = 0; private air = 0; private fell = 0; private was = true; private lampUp = 0
   private sx = new Spring(2.6, 0.55); private sy = new Spring(2.6, 0.55); private roll = new Spring(2.2, 0.5); private drop = new Spring(2.1, 0.42); private back = new Spring(5.2, 0.5); private up = new Spring(3.6, 0.42); private side = new Spring(4, 0.45); private slide = 0; private pump = 9
-  private swing = { t: 9, dir: 1, stop: 0 }; private look_ = 9; private pours = 0; private tilt = 0; private reaching?: { t: number; at: Vector3; seconds: number; way: 'push' | 'take' | 'climb'; thing?: Object3D }; private spare?: Object3D; private homes = new Map<Object3D, Vector3>(); private trail?: Trail; private leftPos = new Vector3(); private leftQuat = new Quaternion(); private fresh = true
+  private swing = { t: 9, dir: 1, stop: 0 }; private look_ = 9; private pours = 0; private tilt = 0; private reaching?: { t: number; at: Vector3; seconds: number; way: Gesture; thing?: Object3D }; private spare?: Object3D; private homes = new Map<Object3D, Vector3>(); private trail?: Trail; private leftPos = new Vector3(); private leftQuat = new Quaternion(); private fresh = true
   constructor(readonly g: Game, readonly who: Character) { this.root.add(this.rig); this.root.name = 'first person'; this.root.scale.setScalar(NEAR) }
   /** Dresses the arms. */
   wear(o?: SleeveOptions) { const g = this.g; if (this.right && (!o || o === this.look)) return; if (o) this.look = o; this.toy = drawn(g); const d = dress(this.who, this.look); this.right?.dispose(); this.left?.dispose(); this.right = new Arm(g, false, d, this.toy); this.left = new Arm(g, true, d, this.toy); for (const a of [this.right, this.left]) { keepLit(a.root, this.toy ? 0.22 : 0.05); this.root.add(a.root) } }
@@ -75,8 +87,8 @@ export class FirstPerson {
   outOf(at: Vector3, out: Vector3) { const { held, root } = this; if (!held) return out.copy(root.position); return (held.object.children[0] ?? held.object).localToWorld(out.copy(at)).sub(root.position).divideScalar(root.scale.x).add(root.position) }
   /** Turns the thing in the hand to look at it. */
   inspect() { if (this.look_ > 2.4) this.look_ = 0 }
-  /** Stretches a hand out to something. */
-  reach(at: Vector3, way: 'push' | 'take' | 'climb' = 'take', thing?: Object3D) { this.reaching?.thing?.removeFromParent(); this.reaching = { t: 0, at: at.clone(), seconds: way === 'take' ? 0.95 : 0.75, way, thing }; if (thing) { thing.visible = false; this.root.add(thing) } }
+  /** Stretches a hand out to something, or shows somebody something with it. */
+  reach(at: Vector3, way: Gesture = 'take', thing?: Object3D) { this.reaching?.thing?.removeFromParent(); this.reaching = { t: 0, at: at.clone(), seconds: GESTURES[way].seconds, way, thing }; if (thing) { thing.visible = false; this.root.add(thing) } }
   /** The hand that was about to reach out stays where it is. */
   rest() { this.reaching?.thing?.removeFromParent(); this.reaching = undefined }
   get busy() { return !!this.reaching }
@@ -117,7 +129,7 @@ export class FirstPerson {
     const L = this.left, Rr = this.right; if (!L || !Rr) { this.root.updateMatrixWorld(true); return }
     // The right arm holds the thing, or reaches out.
     const r = this.reaching; let show = !!h; if (r && (r.t += dt) > r.seconds) { r.thing?.removeFromParent(); this.reaching = undefined }
-    const out = r ? r.way === 'take' ? hump(0, 0.36, 0.5, 1, r.t / r.seconds) : hump(0, 0.38, 0.55, 1, r.t / r.seconds) : 0, hand = h && !this.lamp && (h.kind === 'thing' || h.way !== 'blade' && h.way !== 'tool') ? L : h ? undefined : Rr, busy = !!r && out > 0.001
+    const G = r && GESTURES[r.way], ru = r ? r.t / r.seconds : 0, out = G ? hump(0, G.there, G.till, 1, ru) : 0, hand = h && !this.lamp && (h.kind === 'thing' || h.way !== 'blade' && h.way !== 'tool') ? L : h ? undefined : Rr, busy = !!r && out > 0.001
     if (h) { const H = this.hold.right!; rig.updateMatrix(); _m.compose(H.pos, H.quat, ONE).premultiply(rig.matrix).decompose(_v, _q, _w.clone()); Rr.place(_v, _q, new Vector3(-0.25 * (0.7 + 0.3 * wide) - (h.way === 'blade' || h.way === 'tool' ? 0.05 : 0), -0.52 + tall + rig.position.y * 0.2, 0.04 + deep), 0); Rr.aim(H.fingers) }
     // The left one: at the weapon, at the magazine, with the torch, or away.
     this.lampUp = to(this.lampUp, this.lamp ? 1 : 0, 6); let see = false
@@ -128,9 +140,13 @@ export class FirstPerson {
       if (!busy || hand !== L) L.place(this.leftPos, this.leftQuat, new Vector3(0.2 * (0.7 + 0.3 * wide), -0.58 + tall, (h.way === 'gun' ? 0.04 : 0.1) + deep), 0)
     }
     if (busy && hand) { // towards the thing itself, as far as an arm goes
-      const s_ = hand === L ? 1 : -1, goal = _v.copy(r!.at).applyMatrix4(_n.copy(this.root.matrixWorld.compose(this.root.position, this.root.quaternion, ONE)).invert()).clone(); goal.z = clamp(goal.z, 0.25, 0.5); goal.x = clamp(goal.x, -0.14, 0.14) + s_ * 0.075; goal.y = clamp(goal.y, -0.2, -0.05); const from = new Vector3(s_ * 0.24, -0.46, 0.15); from.lerp(goal, out); const flat = r!.way !== 'take', q = (hand === L ? turned([flat ? 0 : 0.5, flat ? 0.1 : 0.7, flat ? -1 : -0.2], [flat ? -1 : -0.8, flat ? 0.3 : 0.5, 0.1]) : turned([flat ? 0 : 0.5, flat ? -0.1 : -0.7, flat ? 1 : 0.2], [flat ? 1 : 0.8, flat ? 0.3 : 0.5, 0.1]))
-      if (r!.thing) { r!.thing.visible = r!.t / r!.seconds > 0.42; r!.thing.position.copy(from).add(_w.set(s_ * -0.022, 0.03, 0.085)) }
-      hand.aim(r!.way === 'push' ? POSE.open : r!.t / r!.seconds < 0.42 ? POSE.open : r!.way === 'climb' ? POSE.fist : POSE.pinch); hand.place(from, q, new Vector3(s_ * 0.44, -0.5, 0.12)); if (hand === L) see = true; else show = true
+      const s_ = hand === L ? 1 : -1, goal = _v.copy(r!.at).applyMatrix4(_n.copy(this.root.matrixWorld.compose(this.root.position, this.root.quaternion, ONE)).invert()).clone(), { way, thing } = r!, v = clamp((ru - G!.there) / (G!.till - G!.there)); goal.z = clamp(goal.z, 0.25, 0.5); goal.x = clamp(goal.x, -0.14, 0.14) + s_ * 0.075; goal.y = clamp(goal.y, -0.2, -0.05)
+      // What says something to somebody is held where he sees it, whatever lies ahead.
+      if (G!.at) goal.set(s_ * G!.at[0], G!.at[1] + tall, G!.at[2]); let { palm, thumb } = G!, fingers = ru < G!.there ? POSE.open : G!.fingers
+      if (way === 'wave') { const k = Math.sin(v * 3 * TAU); goal.x += 0.035 * k; thumb = [Math.cos(0.38 * k), Math.sin(0.38 * k) + 0.1, 0]; fingers = POSE.open } else if (way === 'open') { const k = ease(0, 0.4, v), go = ease(0.35, 1, v); thumb = [0.1 + 0.75 * k, 1 - 0.55 * k, 0]; goal.z += 0.09 * go; goal.x += s_ * 0.07 * go } else if (way === 'shake') goal.y += 0.022 * Math.sin(v * 2.5 * TAU); else if (way === 'press') goal.z += 0.045 * hump(0.1, 0.45, 0.55, 0.9, v)
+      const from = new Vector3(s_ * 0.24, -0.46, 0.15).lerp(goal, out), q = hand === L ? turned([palm[0], -palm[1], -palm[2]], [-thumb[0], thumb[1], thumb[2]]) : turned(palm, thumb)
+      if (thing) { thing.visible = way === 'give' ? ru < G!.till : ru > 0.42; thing.position.copy(from).add(way === 'give' ? _w.set(0, 0.045, 0.05) : _w.set(s_ * -0.022, 0.03, 0.085)) }
+      hand.aim(fingers); hand.place(from, q, new Vector3(s_ * 0.44, -0.5, 0.12)); if (hand === L) see = true; else show = true
     }
     if (!h && !busy && !this.lamp && R > 0.02) { // empty hands swing along when it runs
       for (const [arm, s_] of [[Rr, -1], [L, 1]] as const) { const f = Math.sin(w + (s_ > 0 ? Math.PI : 0)); arm.aim(POSE.fist); arm.place(_v.set(s_ * (0.23 - Math.max(0, f) * 0.05) * (0.7 + 0.3 * wide), -0.5 + tall + R * (0.17 + f * 0.05) + this.drop.x * 0.4, 0.46 + f * 0.08), turned([1, -0.25, 0.1], [0.25, 0.85, 0.5]), new Vector3(s_ * 0.33, -0.62, 0.05), 0) } show = see = true
