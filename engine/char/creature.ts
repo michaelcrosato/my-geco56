@@ -423,7 +423,7 @@ export class Creature extends Entity {
   /** World position of a hand, the head, the mouth, or a bone by name: g.fx('flame', dragon.part('mouth')). */
   part(name: string, out = new Vector3()) { return this.socket(name).getWorldPosition(out) }
   /** Puts on a hat: creature.wear('crown'). wear('crown', false) or wear('none') takes it off. */
-  wear(hat: NonNullable<CreatureLookOptions['hat']> | number, on = true) { if (typeof hat !== 'number') return this.restyle({ hat: on ? hat : 'none' }); warn(`${this.label}.wear(${hat}): creatures do not weather as things do.`, "Dull its colour instead: creature.tint('#7a6a55', 0.4)."); return this }
+  wear(hat: CreatureLookOptions['hat'] | null | number, on = true) { if (typeof hat !== 'number') return this.restyle({ hat: on && hat ? hat : 'none' }); warn(`${this.label}.wear(${hat}): creatures do not weather as things do.`, "Dull its colour instead: creature.tint('#7a6a55', 0.4)."); return this }
   /** What it holds in a place, as a three.js object. */
   holding(slot: string): Object3D | undefined { return this.sockets.get(slot === 'head' ? 'hat' : slot)?.children[0] }
   /**
@@ -489,7 +489,7 @@ export class Creature extends Entity {
   /** A foot comes down. */
   private tread(speed: number) {
     const g = this.g as any, surface: string = (this.mover?.ground?.data.surface as string) ?? g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone', hero = g.player?.entity as Entity | undefined; this.emit('step', surface); if (this.mime) return
-    if (this.player || hero && this.dist(hero) < 14) this.sound(this.made.look.material === 'slimy' ? 'bounce' : 'footstep_' + surface, clamp((speed > 2.6 ? 0.34 : 0.2) * this.height, 0.06, 0.6)); if (this.player && speed > 3.4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 })
+    if (this.player || hero && this.dist(hero) < 14) this.sound(this.made.look.material === 'slimy' ? 'bounce' : 'footstep_' + surface, clamp((speed > 2.6 ? 0.34 : 0.2) * this.height, 0.06, 0.6) * (this.player || this.made.look.feet !== 'paw' ? 1 : 0.4 /* on soft soles */)); if (this.player && speed > 3.4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 })
   }
   /** By the buttons of a player. led: the runner reads stick and moves. */
   private steer(p: Player, led: boolean) {

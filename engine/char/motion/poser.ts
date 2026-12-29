@@ -693,33 +693,35 @@ export class Poser implements Look {
     if (lies) this.limbs.seen.under = deep * this.c.scale.y
   }
 
-  /** There can be deep water under a jetty. A ray from the sky finds
-   * the deck even when just one finger reaches beneath it. Follow the
-   * slope of the bed, or the pool depth where there is no terrain. */
-  private seabed(p: BodyPose, bed: number) {
-    const { P, G, at: e, size } = p, { terrainHeight } = this.c.g, scale = e[5]
-    const ease = 0.12 * size.shoulder
-    let lift = -ease
-    for (const [i, radius] of SWIMMER) {
-      const j = 3 * i, low = P[j + 1] - radius * size.hip
-      if (low > 1.3 * size.shoulder) continue
-      const x = e[12] + P[j] * e[0] + P[j + 2] * e[8], z = e[14] + P[j] * e[2] + P[j + 2] * e[10]
-      const floor = terrainHeight?.(x, z) ?? bed
-      lift = Math.max(lift, (floor - e[13]) / scale - low)
-      // Short limbs can have a longer reach than it seems. The visor
-      // leads on a dive, and the toes reach furthest on the kick up.
-      const points = this.body.outline(i)
-      if (!points) continue
-      const rotation = _q.fromArray(G, 4 * i)
-      for (let k = 0; k < points.length; k += 3) {
-        const v = _v.fromArray(points, k).applyQuaternion(rotation)
-        const here = terrainHeight?.(x + e[0] * v.x + e[8] * v.z, z + e[2] * v.x + e[10] * v.z) ?? bed
-        lift = Math.max(lift, (here - e[13]) / scale - P[j + 1] - v.y + 0.027 * size.shoulder)
-      }
-    }
+  /** Nothing of a swimmer is in the bed. Arms and legs that would reach into it fold, as they do on land: so he comes from his feet onto his
+   * chest and back again without a hop. Only where his trunk itself comes too close is all of him lifted. */
+  private seabed(p: Pose, bed: number) {
+    const { P, size } = p, ease = 0.12 * size.shoulder; let up = -ease
+    for (const [i, radius] of TRUNK_) up = Math.max(up, this.intoBed(p, i, radius, bed))
     // Start rounding the turn just before touching bottom.
-    if (lift < ease) lift = (lift + ease) ** 2 / (4 * ease)
-    if (lift > 0) for (let j = 1; j < P.length; j += 3) P[j] += lift
+    if (up < ease) up = (up + ease) ** 2 / (4 * ease)
+    if (up > 0) for (let j = 1; j < P.length; j += 3) P[j] += up
+    for (const [a] of LIMBS) {
+      const o = a * 3, j = o + 3, e = j + 3, leg = a >= B.thighL, soft = 0.03 * size.shoulder
+      const by = Math.max(this.intoBed(p, a + 2, leg ? 0.085 : 0.18, bed), leg ? this.intoBed(p, a + 3, 0.14, bed) : -9)
+      if (by > -soft) {
+        // A leg that is straight bends as a knee does, towards the side that he turns his chest to.
+        _v.set(P[j] - P[o], P[j + 1] - P[o + 1], P[j + 2] - P[o + 2]); if (leg) _v.set(0, 0, 1).applyQuaternion(_q.fromArray(p.G, 0))
+        reach(p, a, P[e], P[e + 1] + (by < soft ? (by + soft) ** 2 / (4 * soft) : by), P[e + 2], _v.x, _v.y, _v.z); if (leg) p.hang(a + 3)
+      }
+      const sag = this.intoBed(p, a + 1, 0.14, bed); if (sag > 0) lift(p, a, sag, 0, 0)
+    }
+  }
+  /** Metres of his by which a joint, and what of the body is around it, is in the bed; below 0 it is over it. There can be deep water under a
+   * jetty: a ray from the sky finds the deck even when just one finger reaches beneath it. So it follows the slope of the land, or takes the
+   * depth of the pool where there is none. */
+  private intoBed({ P, G, at: e, size }: Pose, i: number, radius: number, bed: number): number {
+    const j = 3 * i, scale = e[5], { terrainHeight } = this.c.g; if (P[j + 1] - radius * size.hip > 1.3 * size.shoulder) return -9
+    const x = e[12] + P[j] * e[0] + P[j + 2] * e[8], z = e[14] + P[j] * e[2] + P[j + 2] * e[10]; let deep = ((terrainHeight?.(x, z) ?? bed) - e[13]) / scale - P[j + 1] + radius * size.hip
+    // Short limbs can have a longer reach than it seems. The visor leads on a dive, and the toes reach furthest on the kick up.
+    const points = this.body.outline(i); if (!points) return deep; const turned = _q.fromArray(G, 4 * i)
+    for (let k = 0; k < points.length; k += 3) { const v = _v.fromArray(points, k).applyQuaternion(turned), here = terrainHeight?.(x + e[0] * v.x + e[8] * v.z, z + e[2] * v.x + e[10] * v.z) ?? bed; deep = Math.max(deep, (here - e[13]) / scale - P[j + 1] - v.y + 0.027 * size.shoulder) }
+    return deep
   }
 
   /** After pushing off, unfold the toe over a few pictures. A planted
@@ -822,7 +824,7 @@ export class Poser implements Look {
     const { P, G, at: e } = p, scale = Math.hypot(e[4], e[5], e[6])
     if (scale < 1e-5) return false
     const c = e[10] / scale, s = e[8] / scale, j = 3 * B.head
-    const job = q.job?.name, move = q.body.name, lip = move === 'lower' || move === 'pull_up'
+    const job = q.job?.name, move = q.body.name, bows = move === 'go' && (job === 'chop' || job === 'mine' || job === 'hammer') /* over what he works on */, lip = bows || move === 'lower' || move === 'pull_up'
     const check = move === 'go' && (!job || job === 'door' || job === 'take' || job === 'key' || job === 'gate') ||
       lip || move === 'rebuff' || move === 'sidle' || move === 'jump' || move === 'air_jump' || move === 'two_steps' || move === 'ladder' || move === 'hang' || move === 'climb' || move === 'fall'
     const ask = _want.set(0, 0, 0), v = this.headTilt
@@ -832,7 +834,7 @@ export class Poser implements Look {
     // Whoever has long legs leans with his whole back, and that is what comes up again.
     const palms = move === 'rebuff' || !!this.habits?.facing
     this.brace = move === 'sidle' || p.size.hip >= 0.55 * p.size.shoulder ? 1 : reset || move !== 'go' && !palms ? 0 : palms ? Math.min(1, this.brace + dt * 15) : Math.max(0, this.brace - dt * 7.5)
-    const gate = job === 'gate', through = gate ? 0.25 : lerp(TORSO, 0.74, smooth(0, 0.77, this.brace))
+    const gate = job === 'gate' || bows, through = gate ? 0.25 : lerp(TORSO, 0.74, smooth(0, 0.77, this.brace))
     if (check) {
       // Start inside the footprint so even a visor already through a thin
       // wall finds the face on this side. Find its normal in model space.
@@ -1295,12 +1297,8 @@ function lift(p: Pose, a: number, more: number, sx: number, sz: number) {
   const top = Math.atan2(k, h), left = Math.acos(clamp((h + more) / high, -1, 1))
   turn(p, a, a + 1, _q.setFromAxisAngle(axis, top - Math.sign(top) * left), start)
 }
-/** Clearance on a sloping bed, in heights of the hips. Includes the fingers and the ends of the boots. */
-const SWIMMER = [
-  [B.head, 0.16], [B.chest, 0.17], [B.hips, 0.17], [B.handL, 0.18], [B.handR, 0.18],
-  [B.toeL, 0.14], [B.toeR, 0.14], [B.thighL + 1, 0.14], [B.thighR + 1, 0.14],
-  [B.armL + 1, 0.14], [B.armR + 1, 0.14], [B.footL, 0.085], [B.footR, 0.085],
-] as const
+/** What of a swimmer's trunk has to stay clear of the bed, and by how much, in heights of his hips: under these his legs have to have room to fold. */
+const TRUNK_ = [[B.head, 0.16], [B.chest, 0.17], [B.hips, 0.3]] as const
 /** How far a joint is under a floor that slopes, in metres. */
 const below = (floor: number, sx: number, sz: number, P: Float32Array, o: number) => floor - sx * P[o] - sz * P[o + 2] - P[o + 1]
 const LEGS_ = [[B.thighL, 'footL', 'footR', 1], [B.thighR, 'footR', 'footL', -1]] as const, planeOf = (h: Hold | null) => h?.grip.kind === 'plane' ? h.grip : undefined, _n = new Vector3(), _v = new Vector3(), _w = new Vector3(), _u = new Vector3(), _t = { x: 0, y: 0, z: 0, round: 0, up: 0 }, _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), AXES = { x: new Vector3(1, 0, 0), y: UP, z: new Vector3(0, 0, 1) }, ONE: readonly (readonly Region[])[] = REGIONS.map((r) => [r]), PART: Record<string, number> = { all: ALL, upper: UPPER, arms: ARM_L | ARM_R, legs: LEGS, head: HEAD }

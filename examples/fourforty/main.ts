@@ -7,8 +7,8 @@ import { TUNES, type Tune } from './tunes'
 
 const T = tune({ flat: [45, 0, 100], band: [5, 1, 20] }), { BEAT } = stage, LONG = 440, LEVELS = Object.keys(TUNES)
 /** One note of the tune: its string, how many eighths it rings, the metre at which it is due. */ interface Note { string: number; long: number; at: number; got: boolean }
-/** Metres before its place at which a note can be taken: it waits until it is due, so that all sound together. */ const EARLY = 0.8, /** So many steps, and all of the orchestra plays. */ FULL = 6
-const DOES = ['run', 'jump', 'slide', 'out'], BAND = ['pizzicato', 'upright', 'harp', 'cello', 'strings', 'spiccato', 'clarinet', 'flute', 'horn', 'trumpet', 'brass', 'timpani', 'crash', 'gong']
+/** Metres before its place at which a note can be taken: it waits until it is due, so that all sound together. */ const EARLY = 1, /** So many steps, and all of the orchestra plays. */ FULL = 6
+const DOES = ['run', 'jump', 'slide', 'out'], BAND = ['vibes', 'pizzicato', 'upright', 'harp', 'cello', 'strings', 'spiccato', 'clarinet', 'flute', 'horn', 'trumpet', 'brass', 'timpani', 'crash', 'gong']
 
 game({
   title: 'Four Forty', tagline: 'The orchestra waits for its A. A is late.', look: 'cinematic', theme: { accent: '#e8b04a' }, controls: ['jump', 'slide'], sounds: { coin: null },
@@ -47,15 +47,17 @@ game({
     /** Lays so many bars of a tune along the strings, and what stands in the way of it. */
     function lay(p: RunnerPiece, u: Tune, first: number, bars: number, from: number) {
       const line = u.bars.slice(first, first + bars).join(''), at = (eighth: number) => from + eighth * BEAT / 2, on = [...line].map((c, i) => { let k = i; while (k > 0 && line[k] === '-') k--; return +line[k] || 0 })
-      for (const i of [-4, -2]) if (at(i) > 1) p.when(at(i) - 0.5, (_w, m) => g.music.note('timpani', i < -2 ? 45 : 40, { volume: 0.6, delay: until(m + 0.5) }))      // two beats before the first note, for whoever wants to come in with it
+      // Until the tune begins he rings his own note on every beat, and the drum counts the last two, for whoever wants to come in with it.
+      for (let i = -14; i < 0; i += 2) if (at(i) > 1) p.when(at(i) - 0.5, (_w, m) => { const o = { volume: 0.45, delay: until(m + 0.5) }; g.music.note('vibes', 69, o); if (i > -6) g.music.note('timpani', i < -2 ? 45 : 40, { ...o, volume: 0.6 }) })
       for (let i = 0; i < line.length; i++) {
-        if (+line[i]) { const far = i > 0 && +line[i - 1] && Math.abs(+line[i] - +line[i - 1]) > 1 ? 1.2 : 0; let long = 1; while (line[i + long] === '-') long++; const n: Note = { string: +line[i] - 1, long, at: 0, got: false }; p.coins(at(i) + far, n.string - 2, { count: 1, over: 0, y: 0.75 }); p.when(at(i) - EARLY, (_w, m) => { now = n; n.at = m + EARLY; song = u }); p.when(at(i) + far + 1.4, () => { s.all++; if (!n.got) s.row >>= 1 }) }
+        if (+line[i]) { const far = i > 0 && +line[i - 1] && Math.abs(+line[i] - +line[i - 1]) > 1 ? 2.0 : 0; let long = 1; while (line[i + long] === '-') long++; const n: Note = { string: +line[i] - 1, long, at: 0, got: false }; p.coins(at(i) + far, n.string - 2, { count: 1, over: 0, y: 0.75 }); p.when(at(i) - EARLY, (_w, m) => { now = n; n.at = m + EARLY; song = u }); p.when(at(i) + far + 1.4, () => { s.all++; if (!n.got) s.row >>= 1 }) }
         if (i % 4 === 0) { const step = +u.chords[first + (i >> 3)][i >> 2 & 1] - 1; p.when(at(i) - 0.5, (_w, m) => plays(u, step, i, m + 0.5)) }
       }
       for (let i = 0; i + 4 <= line.length; i += 4) {
         // Where the tune is about to be there is nothing; where it rests, something wants to be jumped or slid under.
         const rests = line.slice(i, i + 4) === '----' || line.slice(i, i + 4) === '.---'; if (rests && p.chance(0.4 + u.busy * 0.6)) { if (p.chance(0.55)) p.low(at(i + 1), 'all'); else p.high(at(i + 1), 'all'); continue }
-        const taken = new Set(on.slice(Math.max(0, i - 3), i + 7)), free = [1, 2, 3, 4, 5].filter((n) => !taken.has(n)); for (const n of free) if (p.chance(u.busy * 0.55)) { const kind = p.pick(['wall', 'low', 'high'] as const); p[kind](at(i + p.pick([0, 2])), n - 3) }
+        const taken = new Set<number>(); for (let k = Math.max(0, i - 3); k < i + 7; k++) for (let n = Math.min(on[k] || 9, on[k + 2] || 9); n <= Math.max(on[k] ?? 0, on[k + 2] ?? 0); n++) taken.add(n)   // and those he crosses from one note to the next
+        const free = [1, 2, 3, 4, 5].filter((n) => !taken.has(n)); for (const n of free) if (p.chance(u.busy * 0.55)) { const kind = p.pick(['wall', 'low', 'high'] as const); p[kind](at(i + p.pick([0, 2])), n - 3) }
       }
       for (let b = 0; b < line.length / 8; b++) { p.put(p.pick(giants), at(b * 8), p.pick([-1, 1]) * p.range(17, 26)); p.put(p.pick(giants), at(b * 8 + 4), p.pick([-1, 1]) * p.range(30, 44)) } for (let b = 0; b < line.length / 4; b++) for (const x of [-7.2, 7.2]) p.put(lamps, at(b * 4 + 2), x)
     }

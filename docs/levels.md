@@ -1,5 +1,5 @@
 # Levels: rooms, dungeons, houses, cities, courses
-> `g.level(map, { style })` builds a furnished place from letters; `g.dungeon`, `g.city`, `g.village`, `g.arena` draw the map for you.
+> `g.level(map, { style })` builds a furnished place from letters; `g.dungeon`, `g.city`, `g.village`, `g.arena` draw it for you.
 
 ```ts
 const l = g.level(`
@@ -15,61 +15,58 @@ const l = g.level(`
   rooms: { L: 'library' },
 })
 ```
-**Letters**: `#` wall, `.` floor, `+` door, `:` arch, `=` window, `~` water, `^ v < >` stairs up that way, 2 or 3 in a row, `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), `,` pavement, space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`. Storeys: maps, lowest first. Best: rooms of 2 to 5 cells.
+**Letters**: `#` wall, `.` floor, `+` door, `:` arch, `=` window, `~` water, `^ v < >` stairs up that way, 2 or 3 of them, `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), `,` pavement, space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`. Storeys: maps, lowest first. Best: rooms of 2 to 5 cells.
 
-| style | cell, height | rooms |
-|---|---|---|
-| dungeon | 3, 4.2 | store guard library prison ritual smithy sleep treasure hall ruin |
-| castle | 3, 5.6 | throne feasthall library royal guard store hall |
-| crypt · temple | 3, 3.5 · 6.4 | tomb ossuary chapel ritual ruin · shrine statues treasure urns |
-| cave · mine | 3, 5 · 3.7 | cavern den camp · dig minestore camp |
-| sewer | 3, 3.8 | pump drains den store |
-| tavern | 2.5, 3.3 | taproom kitchen sleep cellar |
-| house · barn | 1.6 · 2.5, 2.7 · 4.2 | living kitchen bedroom bathroom study dining · haybarn stable hayloft |
-| office · school | 1.8 · 2, 3 | desks meeting boss servers lounge archive · classroom library science staff canteen |
-| hospital | 1.8, 3 | ward surgery reception medstore waiting |
-| warehouse | 3, 7 | racks loading workshop |
-| scifi · station · spaceship | 4 · 4 · 3, 5 · 5 · 3.2 | bridge cargo crew core armory medbay servers mess biolab |
-| lab | 3, 3.2 | biolab servers medbay meeting |
-| **asylum** | 1.9, 3.1 | old_ward operating bathhall isolation records dispensary dayroom morgue |
-| **bunker** | 1.9, 2.8 | command barracks radio arsenal generators stores infirmary holding |
-| **outpost** (snow outside) | 1.8, 2.6 | bunkroom messhut wetlab comms coldshop coldstore genshed leader |
-| **plant** | 2.2, 3.8 | boilers controls pumps switchroom washroom foreman valves partstore |
-| **manor** | 2.1, 3.4 | drawing banquet master nursery library_old scullery attic music |
-| toy | 4, 4 | toytavern toystore toylibrary toysleep toyarms toytreasure toycrypt |
-| village · city | 2.5 · 3 | open air: `##` blocks become houses, `_` is grass |
-| blocks · platformer | 2 · 4 | open air: cubes, or platforms over nothing |
+| style, metres a cell | rooms |
+|---|---|
+| dungeon, castle 3 | store guard library prison ritual smithy sleep treasure hall ruin · throne feasthall royal |
+| crypt, temple 3 | tomb ossuary chapel ritual ruin · shrine statues treasure urns |
+| cave, mine 3 | cavern den camp · dig minestore camp |
+| sewer, winecellar 3 | pump drains den store · casks bottles tasting press |
+| tavern 2.5, warehouse 3 | taproom kitchen sleep cellar · racks loading workshop |
+| house 1.6, barn 2.5 | living kitchen bedroom bathroom study dining · haybarn stable hayloft |
+| office 1.8, school 2 | desks meeting boss servers lounge archive · classroom library science staff canteen |
+| hospital 1.8, lab 3 | ward surgery reception medstore waiting · biolab servers medbay meeting |
+| scifi, station 4, spaceship 3 | bridge cargo crew core armory medbay servers mess biolab |
+| **asylum** 1.9 | old_ward operating bathhall isolation records dispensary dayroom morgue |
+| **bunker** 1.9 | command barracks radio arsenal generators stores infirmary holding |
+| **outpost** 1.8 | bunkroom messhut wetlab comms coldshop coldstore genshed leader |
+| **plant** 2.2 | boilers controls pumps switchroom washroom foreman valves partstore |
+| **manor** 2.1 | drawing banquet master nursery library_old scullery attic music |
+| **metro** 3 | tickethall controls switchroom stores washroom foreman pumps |
+| toy 4 | toytavern toystore toylibrary toysleep toyarms toytreasure toycrypt |
+| village, city, blocks, platformer | open air: `##` are houses, `_` is grass · cubes · platforms |
 
-**Real places** (bold): each room has its own walls, light, furniture and name over the door: `rooms: { A: 'morgue', B: { theme: 'stores', sign: 'COLD 3' } }`. Anywhere modern `greenhouse shaft garage laundry cinema oratory grotto`, outside `snowyard courtyard roofyard`. `wear` 0 (new) to 1 (abandoned); `blood`, `mould` 0 to 1. `g.tween(l, { power: 0 }, 1.5)` cuts the power: red lamps come on (manor: oil lamps). `light: 0.6` dims, `lamps: '#f88'` colours all.
+**Real places** (bold): each room has its own walls, light, furniture and name over the door: `rooms: { A: 'morgue', B: { theme: 'stores', sign: 'COLD 3' } }`. Anywhere modern `greenhouse shaft garage laundry cinema oratory grotto`, outside `snowyard courtyard roofyard`. `wear` 0 (new) to 1 (abandoned), `blood`, `mould`, `light`, for all or for one room. `g.tween(l, { power: 0 }, 1.5)` cuts the power: red lamps come on.
 
-**Use what stands there.** `has: { A: ['real_generator', 'real_radio_field'] }` makes sure of it.
+**Under the ground** (metro, winecellar, crypt, sewer; `vault: true`) ceilings are round. In a metro `~` is a track, also through `:`, floor beside it a platform, `sign: 'ALDER STREET'` its name, `legend: { C: 'carriage' }` among five `~` a carriage to walk through. In a sewer's corridors runs water.
+
+**A room at two times** is drawn twice, with what lies behind its doors:
 ```ts
-const radio = l.thing('radio', { room: 'A' }) // or { near: hero }
-g.use(radio, { label: 'Take', run: () => radio.take() })
+g.level(map, { style: 'asylum', rooms: { A: { theme: 'old_ward', wear: 0 }, a: { twin: 'A', wear: 1 } } })
+if (g.input.pressed('cross')) l.cross(hero) // the same step, years later
+chest.pos.copy(l.twin(crate.pos)!)         // left there, found here
 ```
-`l.things`: `name room pos yaw size top front lamp holds object`.
 
-**From outside**, on a `g.world` or `g.plane`, it is a house (`outside: { … }`): docs houses.
+**What stands there**: `radio = l.thing('radio', { room: 'A' })` or `{ near: hero }`, then `g.use(radio, { label: 'Take', run: () => radio.take() })`. `has: { A: ['real_generator'] }` makes sure of it. `l.things`: `name room pos yaw size top front lamp holds object twin`.
 
-**Options**: `dress` 0 to 2, `night`, `wall`, `floor`, `roof`, `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'`, `ceiling: false`, `cell`, `tall`, `at`, `rot` (quarters), `seed`.
+**From outside**, on a `g.world` or `g.plane`, it is a house: docs houses. **From above** ceilings vanish, front walls are cut low (`cut: false`).
 
-`l.at(col, row, floor)`, `l.find('E')`, `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)`, `l.nearest(p)`, `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power`, `l.size`, `l.remove()`.
+**Options**: `dress` 0 to 2, `night`, `wall`, `floor`, `roof`, `lamps: '#f88'`, `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'`, `ceiling: false`, `cell`, `tall`, `at`, `rot` (quarters), `seed`.
 
-**From above** ceilings vanish, front walls are cut low (`cut: false`).
+`l.at(col, row, floor)`, `l.find('E')`, `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)`, `l.nearest(p)`, `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power`, `l.remove()`.
 
-**Rooms that lock**: `l.hold(room, { enter: () => spawn(), clear: () => reward() })` shuts all ways once every player is inside, until each `enemy` there and all `g.waves` of `enter` are beaten.
+**Rooms that lock**: `l.hold(room, { enter: () => spawn(), clear: () => reward() })` shuts it once every player is in, until each `enemy` there and all `g.waves` of `enter` are beaten.
 
-**Doors** open for whoever comes near. `g.door({ at, look: 'bars', lock: 'red', auto: false })`: `.open() .close() .lock() .unlock()`, `on('open')`.
+**Doors** open by themselves. `g.door({ at, look: 'bars', lock: 'red', auto: false })`: `.open() .close() .lock({ says }) .unlock()`.
 
 **Drawn for you**:
 ```ts
-const d = g.dungeon({ style: 'crypt', rooms: 10, keys: 2, secrets: 1, seed: 7,
+const d = g.dungeon({ style: 'crypt', rooms: 10, keys: 2, secrets: 1, // d.start .end .order (rooms) .keys .spots .map
   enemy: (at, depth) => spawn(at, 20 + depth * 40), treasure: (at, value) => chest(at, value), exit: (at) => boss(at) })
-// d.start d.end d.order (rooms) d.keys d.spots d.map
-g.city({ blocks: [4, 3], parks: 0.2, shops: 2 }) // .streets .parks; page cities
-g.village({ houses: 12, at: [40, -20] }) // .houses .doors .spots
-g.building({ style: 'village', size: [14, 10], floors: 2, enterable: true, at: [0, 30] }) // or closed: { model: 'tavern' }
-const a = g.arena({ shape: 'round', r: 16, style: 'temple', gates: 3, cover: 5 }) // a.gates[0].open(), a.random()
+g.village({ houses: 12, at: [40, -20] }); g.city({ blocks: [4, 3], shops: 2 })
+g.building({ size: [14, 10], floors: 2, enterable: true, at: [0, 30] })
+const a = g.arena({ shape: 'round', r: 16, gates: 3 }) // a.gates[0].open(), a.random()
 ```
 
-**Courses**: `g.island({ at, r, style })`, `g.platform({ at, move: [[…]], seconds, size, style, spin, falls, waits, through, belt, grip })` carries people (ladders, ropes: heroes), `g.spring({ at, height })`, `g.bridge(a, b, { style: 'rope' })`, `g.stairs({ from, to })`, `g.fence(points, 'picket')`, `g.hazard('spikes' | 'saw' | 'crusher' | 'blade' | 'roller' | 'fire' | 'laser', { at, on, off, phase, move })`. More: docs arenas.
+**Courses**: `g.island({ at, r })`, `g.platform({ at, move: [[…]], seconds })` carries people, `g.spring({ at, height })`, `g.bridge(a, b)`, `g.stairs({ from, to })`, `g.fence(points)`, `g.hazard('saw', { at, on, off, move })`. More: docs arenas.

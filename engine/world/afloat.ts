@@ -99,8 +99,8 @@ const OWN = [1.5, 5] as const
 function wafts(g: Game, e: Swims, dt: number) {
   const W = wakesOf(g), { x, z } = e.pos; let a = e._adrift; if (e.parent) return; if (e.swimming && !e.cues && e.alive) { poolAt(g, x, z)?.flowAt(x, z, _a); e.mover.blown.x += _a.x; e.mover.blown.z += _a.z } if (!a && !W.waves.tiles.length && !W.blows.length) return
   if (e.alive && e.swimming) {
-    a ??= e._adrift = new Vector3(); const light = 0.55 * Math.min(1, 0.5 / (e.radius ?? 0.4)), { x: vx, z: vz } = e.vel, fast = Math.sqrt(vx * vx + vz * vz); pushes(g, x, z, undefined, _b).multiplyScalar(smooth(OWN[0], OWN[1], g.time - (soaked.get(e)?.since ?? -9)))
-    if (fast > 0.2) { const into = Math.max(0, -(_b.x * vx + _b.z * vz)) / (fast * fast); _b.x += vx * into; _b.z += vz * into } blasts(g, x, z, _b, a, light); a.x += _b.x * light * dt; a.z += _b.z * light * dt
+    a ??= e._adrift = new Vector3(); const light = 0.55 * Math.min(1, 0.5 / (e.radius ?? 0.4)), { x: vx, z: vz } = e.vel, fast = Math.sqrt(vx * vx + vz * vz), long = smooth(OWN[0], OWN[1], g.time - (soaked.get(e)?.since ?? -9)); pushes(g, x, z, undefined, _b).multiplyScalar(long)
+    if (fast > 0.2) { const into = Math.max(0, -(_b.x * vx + _b.z * vz)) / (fast * fast); _b.x += vx * into; _b.z += vz * into } blasts(g, x, z, _b, a, light * long); a.x += _b.x * light * dt; a.z += _b.z * light * dt
   } else if (!a) return
   const k = 1 - 1.3 * dt; a.x *= k; a.z *= k; if (a.x * a.x + a.z * a.z < 1e-4) { e._adrift = undefined; return } e.mover.blown.x += a.x; e.mover.blown.z += a.z
 }
@@ -139,7 +139,7 @@ export function plunge(g: Game) {
     soaked.set(e, { wet, since: was ? g.time : -9 }); if (!wet || !was || e._afloat) continue
     const speed = e.vel.length(), at = new Vector3(e.pos.x, top, e.pos.z); e.emit('splash', { kind: g.water.at(at.x, at.z)?.kind ?? 'lake', speed, at }); if ((e as { kind?: string }).kind === 'boat' && 'half' in e) continue /* a hull that comes down throws up its own (Vehicle.land) */; const r = (e as { radius?: number }).radius ?? (e.body && !('half' in e) ? girthOf(e.body).r : 0.4)
     // Whoever drops into deep water shows it himself (char/motion/people.ts), so that it comes at once where the world comes after him.
-    const shown = 'cues' in e && e.vel.y < -6 && g.water.depth(e.pos.x, e.pos.z) > ((e as { height?: number }).height ?? 1.8) * 0.7; if (speed > 1.5) spray(g, at, clamp(speed * 0.13 * r / 0.4, 0.2, 3), e.vel, r, shown)
+    const shown = 'cues' in e && e.vel.y < -6 && g.water.depth(e.pos.x, e.pos.z) > ((e as { height?: number }).height ?? 1.8) * 0.7; if (speed > 1.5) spray(g, at, clamp((walks ? Math.min(speed, 8.5) /* a body slips in, however fast it comes */ : speed) * 0.13 * r / 0.4, 0.2, 3), e.vel, r, shown)
   }
 }
 /** A shot that comes through the surface on its way: the water jumps up there. */

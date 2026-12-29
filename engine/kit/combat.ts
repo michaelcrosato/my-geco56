@@ -1,6 +1,6 @@
 // Fighting, throwing, picking up and using things: the verbs most games share.
 import { lay } from './devices'
-import { glint, SUPPLIES, supply } from './supplies'
+import { found, glint, supply } from './supplies'
 import { LevelThing } from '../world/level/things'
 import { Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, Mesh, Object3D, OctahedronGeometry, Shape, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -13,7 +13,7 @@ import { angleTo, clamp, toColor, toVec, yawOf, type Place, type Tint } from '..
 import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
 import { heldObject, type Held } from '../char/held'
-import { guess, type How } from '../char/motion/knobs'
+import { ajar, guess, type How } from '../char/motion/knobs'
 import type { Use } from '../char/motion/work'
 import type { Maker } from '../char/skills'
 import { installStatus, leave, type Leaves } from './status'
@@ -232,6 +232,8 @@ export interface PickupOptions {
   magnet?: number
   /** Runs when it is taken. */
   get?: (who: any, self: any) => void
+  /** Can they take it now? Otherwise it stays where it lies. */
+  when?: (who: any) => boolean
   tag?: string | string[]
   /** Comes back after this many seconds. */
   respawn?: number
@@ -254,10 +256,10 @@ export interface LootOptions {
   /** Who may take it: a tag. Default 'player'. */
   by?: string
 }
-export type PickupShape = 'coin' | 'gem' | 'heart' | 'star' | 'orb' | 'key' | 'crystal' | 'battery' | 'medkit' | 'ammo'
+export type PickupShape = 'coin' | 'gem' | 'heart' | 'star' | 'orb' | 'key' | 'crystal' | 'battery' | 'medkit' | 'ammo' | 'flare' | 'stone' | 'bottle' | 'can'
 export interface UseOptions {
-  /** Said on the prompt: 'Open', 'Talk', 'Pull the lever'. */
-  label?: string
+  /** Said on the prompt: 'Open', 'Talk', 'Pull the lever'. Give a function where that changes: () => gate.isOpen ? 'Close' : 'Open'. What hands open (see how) says Close by itself while it is open. */
+  label?: string | ((who: any) => string)
   /** Metres. Default 2.2. */
   r?: number
   /** Which action uses it. Default 'interact'. */
@@ -309,7 +311,7 @@ declare module '../game' {
     /** Scatters things around a place that then fly to the player: g.loot(enemy, { coin: 5, heart: 1 }, (what) => { if (what === 'coin') g.state.gold++ }). Names are shapes of g.pickup or library models. */
     loot(at: Place, what: Partial<Record<PickupShape | (string & {}), number>>, get: (what: string, who: any) => void, o?: LootOptions): void
     /** Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). remove() of what it gives back takes the offer away again. */
-    use(e: Entity | LevelThing, o: UseOptions): { remove(): void }
+    use(e: Entity | LevelThing | Place, o: UseOptions): { remove(): void }
     /** A place that notices who comes and goes. */
     zone(o: ZoneOptions): Entity
     /** Puts a character back at the last g.checkpoint with full health. */
@@ -320,7 +322,7 @@ declare module '../game' {
 function aside(w: any, u: Usable, d: number) {
   let b = (u.e.data.$bulk ?? bulks.get(u.e)) as [number, number] | undefined; if (!b) { const x = new Box3(), s = new Vector3(); if (!u.e.actor && !x.setFromObject(u.e._true()).isEmpty()) x.getSize(s); bulks.set(u.e, b = u.e.actor ? [(u.e as any).height * 0.6, 0.4] : x.isEmpty() ? [0, 0.2] : [(x.min.y + x.max.y) / 2 - u.e.pos.y, Math.max(0.05, Math.min(1.2, Math.max(s.y, Math.min(s.x, s.z)) / 2))]) }
   const eye = w.eyes as Vector3, at = standing(u.e), to = _to.copy(at).setY(at.y + b[0]).sub(eye), far = Math.max(0.2, to.length()), a = Math.acos(clamp(to.dot(w.aim) / far, -1, 1))
-  return Math.max(0, a - Math.atan(b[1] / far) - 0.12) * 2.4 + a * 0.3 + d * 0.5 + (/^(read|note|look at)\b/i.test(sourceOf(u.o.label ?? '')) ? 0.2 : 0)
+  return Math.max(0, a - Math.atan(b[1] / far) - 0.12) * 2.4 + a * 0.3 + d * 0.5 + (/^(read|note|look at)\b/i.test(sourceOf(saysOf(u, w))) ? 0.2 : 0)
 }
 const bulks = new WeakMap<Entity, [number, number]>(), _to = new Vector3()
 /** How far somebody stands from a thing they could use: from its middle, or from the side of something big. */
@@ -419,14 +421,14 @@ export const combatPlugin: Plugin = {
     }
 
     g.pickup = (o) => {
-      check(o, 'PickupOptions', 'g.pickup'); const ob = new Object3D(), color = o.color, kit = o.shape && !o.model ? SUPPLIES[o.shape] : undefined, float = o.float ?? !/^(horror|noir)$/.test(g.render?.lookName ?? '')
+      check(o, 'PickupOptions', 'g.pickup'); const ob = new Object3D(), color = o.color, kit = o.shape && !o.model ? found(g, o.shape) : undefined, float = o.float ?? !/^(horror|noir)$/.test(g.render?.lookName ?? '')
       if (o.model) { const m = typeof o.model === 'string' ? g.assets.model(o.model, 'g.pickup model').root.clone(true) : heldObject(o.model, 'g.pickup model'); ob.add(m) } else ob.add(kit ? supply(o.shape!) : gem(g, o.shape ?? 'coin', color))
       const pos = toVec(o.pos ?? [0, 0], new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup pos'), shape = !o.model && !kit, base = (float ? pos : lay(g, pos)).y + (float ? shape ? 0.75 : kit ? 0.5 : 0.15 : o.shape === 'key' ? 0.03 : shape ? 0.2 : 0), holder = new Object3D(); holder.add(ob); ob.scale.setScalar((o.scale ?? 1) * (!float && o.shape === 'key' ? 0.42 : 1)); if (!float && o.shape === 'key') ob.rotation.x = -Math.PI / 2; if (!float) ob.rotation.y = (pos.x * 7 + pos.z * 3) % 6
       const e = new Entity(g, { pos: [pos.x, base, pos.z], tag: o.tag ?? 'pickup', life: o.life }, holder), r = o.r ?? (float ? 1 : 0.5), by = o.by ?? 'player', phase = (pos.x * 7 + pos.z * 3) % 6; let away = 0
-      e.data.pickup = true; if (!float) glint(g, e, 0.12)
+      e.data.pickup = true; if (!float) glint(g, e, 0.12); const open = (w: any) => (!kit || kit.wants(g, w)) && (!o.when || o.when(w))
       const take = (w: any) => { if (kit) { kit.give(g, w, o.amount ?? kit.amount); w.player?.hud?.toast(kit.say, { icon: kit.icon, kind: 'good' }) } if (o.sfx !== false) g.sfx?.(o.sfx ?? (o.shape === 'coin' || !o.shape && !o.model ? 'coin' : float ? 'pickup' : 'pickup_key'), { at: w }); if (o.fx !== false && (float || o.fx)) g.fx?.(o.fx ?? 'pickup', e.pos, { color: color ?? SHAPE_COLOR[o.shape ?? 'coin'], sfx: false }); o.get?.(w, e); e.emit('taken', w); if (o.respawn) { away = o.respawn; e.visible = false } else e.remove(); }
       // What lies in the dark is also taken by hand, from as far as one reaches.
-      if (!float && g.inputs.index.has('interact') && by === 'player') g.use(e, { label: t`Take` /* button: a thing that lies there, max 14 */, r: 2, when: (w) => e.visible && (!kit || kit.wants(g, w)), run: take })
+      if (!float && g.inputs.index.has('interact') && by === 'player') g.use(e, { label: t`Take` /* button: a thing that lies there, max 14 */, r: 2, when: (w) => e.visible && open(w), run: take })
       e.data.$take = take // a hook brings it to them
       const from = o.toss === undefined ? null : toVec(o.toss, new Vector3(), (x, z) => g.groundAt(x, z), 'g.pickup toss'), T = from ? 0.38 + Math.min(0.3, from.distanceTo(e.pos) * 0.07) : 0, land = e.pos.clone(); let up = 0; if (from) { from.y += 0.6; e.pos.copy(from); e._snap() }
       const live = (dt: number) => {
@@ -436,7 +438,7 @@ export const combatPlugin: Plugin = {
         if (float) { e.pos.y = base + Math.sin(g.time * 2.4 + phase) * 0.09; e.yaw = g.time * 1.9 + phase }
         for (const w of about(g, by)) {
           const p = standing(w), d = Math.hypot(p.x - e.pos.x, p.z - e.pos.z), dy = e.pos.y - (p.y + (w.height ?? 1.6) * 0.5); if (Math.abs(dy) > 1.8 + r) continue
-          if (d < r + ((seated(w) ? w.parent : w).half?.x ?? w.radius ?? 0.4) && (!kit || kit.wants(g, w))) { take(w); return }
+          if (d < r + ((seated(w) ? w.parent : w).half?.x ?? w.radius ?? 0.4) && open(w)) { take(w); return }
           if (o.magnet && d < o.magnet) { const k = 1 - Math.exp(-(9 - d / o.magnet * 6) * dt); e.pos.x += (p.x - e.pos.x) * k; e.pos.z += (p.z - e.pos.z) * k }
         }
       }; live.of = e; e.on('remove', g.update(live))
@@ -453,7 +455,10 @@ export const combatPlugin: Plugin = {
       })
     }
     const usable: Usable[] = (this as any).usable = []; (g as any)._usable = usable; g._fight = (e, dt) => fights(g, e, dt)
-    g.use = (e, o) => { check(o, 'UseOptions', 'g.use'); if (e instanceof LevelThing) e = e.entity; if (!(e instanceof Entity)) fail('g.use() needs an entity first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … })."); if (!g.inputs.index.has(o.action ?? 'interact')) fail(`g.use() needs the "${o.action ?? 'interact'}" action, which this game does not have.`, `Add it: game({ controls: { ${o.action ?? 'interact'}: true, … } }).`); const one = { e, o, done: false }, remove = () => { const i = usable.indexOf(one); if (i >= 0) usable.splice(i, 1) }; usable.push(one); e.on('remove', remove); return { remove } }
+    g.use = (what, o) => {
+      check(o, 'UseOptions', 'g.use'); const spot = what instanceof Entity || what instanceof LevelThing ? undefined : spotOf(g, what, o.label), e = spot ?? (what instanceof LevelThing ? what.entity : what as Entity), a = o.action ?? 'interact'; if (!g.inputs.index.has(a)) fail(`g.use() needs the "${a}" action, which this game does not have.`, `Add it: game({ controls: { ${a}: true, … } }).`)
+      const one: Usable = { e, o, done: false }, remove = () => { const i = usable.indexOf(one); if (i >= 0) usable.splice(i, 1); spot?.remove() }; usable.push(one); e.on('remove', remove); return { remove }
+    }
     g.zone = (o) => {
       check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag, data: { $zone: o.by ?? 'player' } }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
       const watch = (dt: number) => {
@@ -488,16 +493,16 @@ export const combatPlugin: Plugin = {
       // What he has in his hands comes first: then the button is for that, but for something right before him, if he has a hand left for it.
       const load = w.skills?.by?.carries as { readonly limbs: readonly unknown[] } | undefined
       for (const u of usable) {
-        if (u.done || !u.e.alive || seated && !u.o.riding || load && !(p.data.$want === u.e || w.forward.dot(w.dirTo(u.e)) > 0.7 && (load.limbs.length < 2 || u.o.how === false || EITHER.has(howOf(u))) && gapTo(w, u.e) < 1.7) || u.o.when && !u.o.when(w)) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(standing(u.e).y - standing(w).y) > 2.4 || walled(g, w, u.e)) continue
+        if (u.done || !u.e.alive || seated && !u.o.riding || load && !(p.data.$want === u.e || w.forward.dot(w.dirTo(u.e)) > 0.7 && (load.limbs.length < 2 || u.o.how === false || EITHER.has(howOf(u, w))) && gapTo(w, u.e) < 1.7) || u.o.when && !u.o.when(w)) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(standing(u.e).y - standing(w).y) > 2.4 || walled(g, w, u.e)) continue
         const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u }
       }
       // A crate that his hands are at is nearer to him than whatever stands beside it.
       const crate = best && bs > -8 && !load && !seated ? handsOf(w)?.crate : undefined; if (crate && crate !== best!.e && gapTo(w, crate) - 1 < bs) best = undefined
-      const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? t`Use` /* button: something in the world, max 14 */, action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
+      const was = p.data.$use as Usable | undefined, says = best && saysOf(best, w); if (best !== was || says !== p.data.$says) { p.data.$use = best; p.data.$says = says; g.emit('usable', p, best ? { entity: best.e, label: says, action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
       if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false; const by = best.o.how !== false && !seated && p.input.view !== 'first' ? handsOf(w) : undefined
       if (best.o.hold && by && !go) tends(p, by, w, best, a)
-      if (go && by && (best.o.hold ? by.work?.e === best.e : by.offers(howOf(best), best.e, uses(g, w, best)))) { if (best.o.hold) { if (best.o.once) best.done = true; g.sfx?.('use', { at: best.e }); by.work!.over = true; best.o.run(w, best.e); best.e.emit('interact', w) } continue }
-      if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) (w as any).reach(best.e, /door|gate|open|push/i.test(`${best.o.label ?? ''} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
+      if (go && by && (best.o.hold ? by.work?.e === best.e : by.offers(howOf(best, w), best.e, uses(g, w, best)))) { if (best.o.hold) { if (best.o.once) best.done = true; g.sfx?.('use', { at: best.e }); by.work!.over = true; best.o.run(w, best.e); best.e.emit('interact', w) } continue }
+      if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) (w as any).reach(best.e, /door|gate|open|close|push/i.test(`${says} ${best.e.name ?? ''}`) ? 'push' : 'take'); best.o.run(w, best.e); best.e.emit('interact', w) }
     }
   },
 }
@@ -517,13 +522,17 @@ function fights(g: Game, e: Character, dt: number) {
 }
 /** Whoever makes the moves of somebody who has hands: people whose limbs hold on to things. */
 const handsOf = (w: any): Maker | undefined => w instanceof Character && !w.nerves && w.alive && !w.swimming ? w.skills.by : undefined
+/** A place where nothing stands: a switch that is painted on a wall, a hole in the floor. Without a height it is as high as a hand. */
+function spotOf(g: Game, p: Place, label: UseOptions['label']): Entity { if (!p || typeof p !== 'object' || !(Array.isArray(p) || 'x' in p || 'pos' in p)) fail('g.use() needs a thing or a place first.', "Example: g.use(g.prop('chest', { pos: [4, 2] }), { label: 'Open', run: (who) => … }), or a place on a wall: g.use([4, 1.2, 2], { … })."); const e = new Entity(g, { pos: toVec(p, new Vector3(), (x, z) => g.groundAt(x, z) + 1, 'g.use'), tag: 'spot' }); e.name = typeof label === 'string' ? label : 'a place'; return e }
 /** What one can do with both hands full: and whoever puts or gives something away has it in his hands. */ const EITHER = new Set<How>(['put', 'give', 'talk', 'look', 'sit', 'lie', 'lean', 'kneel'])
-const howOf = (u: Usable): How => u.how ??= u.o.how || guess(u.e, sourceOf(u.o.label ?? ''))
+/** What his button says of it. A lid or a drawer that hands have opened goes shut under them the next time, so then it says that. */
+const saysOf = (u: Usable, w: any): string => { const { label: l, how } = u.o, s = typeof l === 'function' ? l(w) : l ?? t`Use` /* button: something in the world, max 14 */; return how && ajar(u.e) && sourceOf(s) === 'Open' ? t`Close` /* button: a chest, a drawer, max 14 */ : s }
+const howOf = (u: Usable, w: any): How => u.how ??= u.o.how || guess(u.e, sourceOf(saysOf(u, w)))
 /** What his hands need to know of it. What it does follows when they are on it: once, even if somebody else was quicker. */
 const uses = (g: Game, w: any, u: Usable, long = false): Use => ({ own: !!u.o.how, grip: u.o.grip, long, run: long ? undefined : () => { if (u.done || !u.e.alive && !u.o.once) return; if (u.o.once) u.done = true; g.sfx?.('use', { at: u.e }); u.o.run(w, u.e); u.e.emit('interact', w) } })
 /** What takes a while keeps his hands on it as long as the button is held. */
 function tends(p: Player, by: Maker, w: any, u: Usable, action: string) {
-  const got = ringOf(u, p); if (!p.input.down(action) || !(got > 0) || p.entity!.g.time < ((p.data as any).$jolt ?? 0)) return; if (by.work?.e !== u.e && !by.offers(howOf(u), u.e, uses(p.entity!.g, w, u, true))) return
+  const got = ringOf(u, p); if (!p.input.down(action) || !(got > 0) || p.entity!.g.time < ((p.data as any).$jolt ?? 0)) return; if (by.work?.e !== u.e && !by.offers(howOf(u, w), u.e, uses(p.entity!.g, w, u, true))) return
   const W = by.work; if (W) { W.got = got; W.held = u.e.g.clock.tick }
 }
 
@@ -557,7 +566,7 @@ export function walled(g: Game, w: any, e: Entity) {
 }
 const _wall = new Vector3()
 /** Something is missing: the hand tries it, and whoever it belongs to is told what. */
-function refuse(g: Game, p: Player, u: Usable, what: string) { const { e } = u; if (p.input.view !== 'first') handsOf(p.entity)?.offers(howOf(u), e); if (p.entity instanceof Character) (p.entity as any).reach(e, 'push') /* a creature's reach is a blow */; g.sfx?.(g.assets.has('sfx', 'door_lock') ? 'door_lock' : 'ui_error', { at: e, volume: 0.7 }); p.hud?.toast(what, { icon: 'lock', kind: 'warn' }); e.emit('refused', p.entity) }
+function refuse(g: Game, p: Player, u: Usable, what: string) { const { e } = u; if (p.input.view !== 'first') handsOf(p.entity)?.offers(howOf(u, p.entity), e); if (p.entity instanceof Character) (p.entity as any).reach(e, 'push') /* a creature's reach is a blow */; g.sfx?.(g.assets.has('sfx', 'door_lock') ? 'door_lock' : 'ui_error', { at: e, volume: 0.7 }); p.hud?.toast(what, { icon: 'lock', kind: 'warn' }); e.emit('refused', p.entity) }
 const rings = new WeakMap<object, Map<Player, RingNote>>()
 /** @internal */ export const ringOf = (u: object, p: Player) => { const r = rings.get(u)?.get(p); return r ? r.got : 0 }
 function ring(g: Game, p: Player, u: object, action: string, hold: number, dt: number): boolean {

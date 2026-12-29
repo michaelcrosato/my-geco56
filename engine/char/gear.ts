@@ -11,7 +11,7 @@ import type { Knob } from './motion/move'
 import { gearOf, type Bar, type Climbable, type Track } from './skills'
 
 let serial = 0
-const _v = new Vector3(), tags = (t: string | string[] | undefined, own: string) => [own, ...(typeof t === 'string' ? [t] : t ?? [])]
+const _v = new Vector3(), _at = new Vector3(), tags = (t: string | string[] | undefined, own: string) => [own, ...(typeof t === 'string' ? [t] : t ?? [])]
 
 export interface LadderOptions {
   /** Its foot. In side-scrollers a little behind the line the hero walks on: [4, 0, -0.4]. */
@@ -177,7 +177,7 @@ export function makeRail(g: Game, points: Place[], o: RailOptions): Entity {
   }
   g.physics.flush(); const at = pts[0], e = new Drawn(g, { pos: [at.x, at.y, at.z], tag: tags(o.tag, 'rail'), name: 'rail' }, `rail:${++serial}`, draw, 900); e.data.surface = 'metal'
   const look = (s: number) => { const u = o.closed ? ((s / step) % n + n) % n : clamp(s / step, 0, n - 1e-6), i = Math.floor(u); return [i, u - i] as const }
-  const t: Track = { e, hang: !!o.hang, closed: !!o.closed, length, lo, hi, points: list, step, speed: o.speed ?? 9, at(s, out) { const [i, f] = look(s); return out.lerpVectors(list[i], list[i + 1], f) }, along(s, out) { const [i] = look(s); return out.copy(list[i + 1]).sub(list[i]).normalize() } }
+  const t: Track = { e, hang: !!o.hang, closed: !!o.closed, length, lo, hi, points: list, step, speed: o.speed ?? 9, at(s, out) { const [i, f] = look(s); return out.lerpVectors(list[i], list[i + 1], f) }, along(s, out) { const [i, f] = look(s - step / 2), [j, h] = look(s + step / 2); return out.lerpVectors(list[j], list[j + 1], h).sub(_at.lerpVectors(list[i], list[i + 1], f)).normalize() /* from half a piece behind to half a piece ahead: so it comes round as evenly as the rail, and nobody trembles on it */ } }
   gearOf(g).rails.push(t); return e
 }
 

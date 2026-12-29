@@ -82,7 +82,7 @@ const HANDS: readonly LimbName[] = ['handL', 'handR'], TAU = Math.PI * 2, wave =
 
 /** Both palms on a wall that he runs into: there before he is, so that his arms catch him; and as long as he pushes. On the last metre he comes upright, or he would have his head in it. On a beam that he does not fit under as well: then he looks what is behind it. */
 const palms: HeroHabit = {
-  say: text`Run straight at a wall.`, limb: 'arms', after: 0.05, out: 0.13, back: 0.22, patience: 0.1, mind: () => ({ at: new Vector3(), out: new Vector3(), high: 0, beam: 0, gap: 9 }),
+  say: text`Run straight at a wall.`, limb: 'arms', after: 0.05, out: 0.13, back: 0.22, patience: 0.1, mind: () => ({ at: new Vector3(), out: new Vector3(), high: 0, beam: 0, gap: 9, /** How much he leans on a wall, and bends before a beam. */ leans: 0, bends: 0 }),
   want: (f, _s, on) => {
     const { cue, size, reach: k, on: d, at, speed, mind: m } = f, asks = cue.asked > (on ? 0.3 : 0.8); if (cue.on !== 'ground' || cue.job /* a door, say */ || cue.tall < 0.9 || !asks && speed < 1.5) return false
     const y = 0.58 * size.shoulder, near = f.wide + 0.3 * k, far = near + 0.2 * speed; let w = f.ray(at.x, at.y + y, at.z, d.x, 0, d.z, far), beam = 0
@@ -106,9 +106,10 @@ const palms: HeroHabit = {
   // The faster he comes, the sooner: where he is a moment later his face has to be before the wall.
   pose: ({ at, speed, reach: k, mind: m }, p) => { const gap = m.gap = (at.x - m.at.x) * m.out.x + (at.z - m.at.z) * m.out.z; p.begin(false).chest(speed < 1 ? 0.12 : 0.02).head(0.04); return m.beam ? 0 : smooth(1.05, 0.5, (gap - 0.045 * speed) / k) },
   lay: (f, _s, share, add) => {
-    const { at, on, mind: { beam, at: a, out: n } } = f, k = share * (f.speed < 1 ? 1 : beam ? 0.4 : 0)
-    if (!beam) { add.bend += 0.05 * k; add.down += 0.05 * k; f.catches(share, ((at.x - a.x) * n.x + (at.z - a.z) * n.z) / Math.max(0.5, -on.x * n.x - on.z * n.z) - 0.04 * f.speed /* before he is there */); return }
-    add.bend += 0.46 * k; add.down += 0.21 * k; f.gaze(at.x + on.x * 2.5, at.y + 0.3 * f.k, at.z + on.z * 2.5, share)
+    // Whether he still goes, and has a wall or a beam before him, can change from one picture to the next. His hips follow by and by.
+    const { at, on, mind: m } = f, { beam, at: a, out: n } = m, stops = f.speed < 1 ? 1 : 0, soon = f.t < 0.02 ? 1 : 1 - Math.exp(-10 * f.dt); m.leans += ((beam ? 0 : stops) - m.leans) * soon; m.bends += ((beam ? 0.4 + 0.6 * stops : 0) - m.bends) * soon
+    add.bend += share * (0.05 * m.leans + 0.46 * m.bends); add.down += share * (0.05 * m.leans + 0.21 * m.bends)
+    if (beam) f.gaze(at.x + on.x * 2.5, at.y + 0.3 * f.k, at.z + on.z * 2.5, share); else f.catches(share, ((at.x - a.x) * n.x + (at.z - a.z) * n.z) / Math.max(0.5, -on.x * n.x - on.z * n.z) - 0.04 * f.speed /* before he is there */)
   },
 }
 /** How high he looks for a beam, in heights of his shoulders. */ const BEAM = [0.8, 0.92, 0.7]

@@ -3,7 +3,7 @@ import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
 import { angleTo, clamp, damp, fxRng, noise2, toVec, wrapAngle, type Place } from '../core/math'
-import { Behind } from './behind'
+import { Behind, overLand } from './behind'
 
 export type CameraMode = 'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 'orbit' | 'group' | 'rail' | 'fixed' | 'free'
 export interface CameraOptions {
@@ -77,8 +77,8 @@ export interface CameraHintOptions {
   height?: number
   /** Looks down by this much, in radians. */
   pitch?: number
-  /** Direction it looks along, in radians. */
-  yaw?: number
+  /** Direction it looks along, in radians. Of several it takes the one that is nearest to how it looks already: [0, Math.PI] for a lane with two ends. */
+  yaw?: number | number[]
   fov?: number
 }
 const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'height' | 'pitch' | 'fov' | 'lag' | 'turn' | 'lead' | 'collide'>>> = {
@@ -123,7 +123,7 @@ export class CameraRig {
   /** The view is given in metres, so small screens may see less of it. */ private fits = false
   /** @internal What it looks at. */ readonly aim = new Vector3(); /** @internal Seconds since the player looked about himself. */ idle = 0; /** @internal Nothing has been seen yet of this view. */ fresh = true; private seat = new Vector3(); private near = 1; private dolly = 1
   /** Seconds since the last picture, also in a pause. */ private real = 0; private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private bob = 0; private lead = new Vector3()
-  private hints: { o: CameraHintOptions; at: Vector3; k: number }[] = []; private level = 0; private look1 = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
+  private hints: { o: CameraHintOptions; at: Vector3; k: number; /** Was its target there on the last picture? */ there: boolean; /** Taken away: it only glides back. */ gone: boolean }[] = []; private level = 0; private look1 = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
   private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place; /** Metres above the feet it looks at, and degrees. */ up?: number; fov?: number; /** Goes along with somebody, from where they stood. */ on?: Entity; x?: number; z?: number }
   /** @internal Films from outside instead of the game's own view, as the clips of attract mode do: places the camera and what it looks at on every frame, and gives its degrees. */ director?: (cam: PerspectiveCamera, aim: Vector3, dt: number) => number
   /** Is a cutscene shot running? */
@@ -189,14 +189,14 @@ export class CameraRig {
   /** Widens the view for a moment. */
   punch(degrees = 6) { this.punchFov = Math.max(this.punchFov, degrees) }
   /** Jumps to the right place at once, without gliding. */
-  cut() { this.fresh = true; this.from = undefined; this.g.render.pipeline.cut() }
+  cut() { this.fresh = true; this.from = this.swung = undefined; this.g.render.pipeline.cut() }
   /**
    * Changes the view while its target is in a part of the level: g.camera.hint({ at: [40, 3, 0], r: 8, look: boss, distance: 20 }). It glides there and back.
    * Gives back a function that takes the hint away.
    */
   hint(o: CameraHintOptions): () => void {
     check(o, 'CameraHintOptions', 'g.camera.hint'); if (!o.r && !o.size) fail('g.camera.hint() needs the size of the place.', 'Give r, a radius, or size: [width, height, depth].')
-    const h = { o, at: toVec(o.at, new Vector3(), (x, z) => this.g.groundAt(x, z), 'g.camera.hint at'), k: 0 }; this.hints.push(h); return () => { const i = this.hints.indexOf(h); if (i >= 0) this.hints.splice(i, 1) }
+    const h = { o, at: toVec(o.at, new Vector3(), (x, z) => this.g.groundAt(x, z), 'g.camera.hint at'), k: 0, there: false, gone: false }; this.hints.push(h); return () => { h.gone = true }
   }
   private lay(path?: Place[]) {
     if (!Array.isArray(path) || path.length < 2) fail("g.camera.follow(): mode 'rail' needs a path of at least two places.", "Give the line the hero walks along: { mode: 'rail', path: [[0, 0], [0, 40], [30, 60]] }.")
@@ -210,18 +210,20 @@ export class CameraRig {
   turn(dx: number, dy: number) {
     if (this.t < this.wake) return // the mouse is still on its way from the button that began the game
     if (this.o.turn ?? DEFAULTS[this.mode].turn) {
-      this.yaw = wrapAngle(this.yaw - dx); if (this.swung) this.swung.yaw -= dx; const lim = this.o.pitchLimits ?? (this.mode === 'first' ? [-1.45, 1.45] : [-0.55, 1.3])
+      this.yaw = wrapAngle(this.yaw - dx); if (this.swung && dx) { this.swung.yaw -= dx; this.swung.back = false } const lim = this.o.pitchLimits ?? (this.mode === 'first' ? [-1.45, 1.45] : [-0.55, 1.3])
       this.pitch = clamp(this.pitch + dy, lim[0], lim[1]); if (dx || dy) this.idle = 0
     }
   }
   /** Puts the view behind whom it follows, looking the way they go or look. In third person players do it with a click of the right stick, X, the middle mouse button or two quick taps where they look, as far as the game has nothing else for those. */
   recenter() { const T = this.target; if (this.mode === 'third' && T instanceof Entity && !this.locked) { this.behind.recenter(T); this.swung = { yaw: this.yaw } } }
-  /** @internal The view as it stood when that was asked for, and where the stick was held then. */ private swung?: { yaw: number; way?: number }
-  /** @internal The stick of whoever plays, to the right and ahead. One that was held when the view was put behind him goes on meaning the same way in the world, until it is let go or clearly turned: else he would turn about at that moment. */
+  /** @internal The view as it stood when that was asked for, or when a place began to turn it, and where the stick was held then. back: once the place is left it looks there again. */ private swung?: { yaw: number; way?: number; back?: boolean }
+  /** @internal The stick of whoever plays, to the right and ahead. One that was held when the view was turned for him goes on meaning the same way in the world, until it is let go or clearly turned: else he would turn about at that moment. */
   meant(m: { x: number; y: number }) {
     const h = this.swung; if (!h) return; const l = Math.hypot(m.x, m.y), a = Math.atan2(m.x, m.y); h.way ??= a
     if (l < 0.3 || Math.abs(angleTo(h.way, a)) > 0.7) { this.swung = undefined; return } const b = a + angleTo(h.yaw, this.yaw); m.x = Math.sin(b) * l; m.y = Math.cos(b) * l
   }
+  /** Turns the view for whoever plays by and by, at such a rate. */
+  private leads(to: number, rate: number, dt: number) { const off = angleTo(this.yaw, to); if (Math.abs(off) > 0.01) this.swung ??= { yaw: this.yaw }; this.yaw = wrapAngle(this.yaw + off * (1 - Math.exp(-rate * dt))) }
   /** Slides a view that looks at a place (not at an entity) across the ground, in metres. The input system does this when pan is on. */
   pan(dx: number, dz: number) {
     const t = this.target, b = this.o.bounds; if (!(t instanceof Vector3)) return
@@ -265,11 +267,17 @@ export class CameraRig {
   private readonly asked = { far: 1, tilt: 0, /** How much of the pitch is theirs, 0 to 1. */ firm: 0, swing: 0, fov: 0 }
   /** @internal Parts of the level may ask for another view while its target is there, at p: that moves what it aims at, and says how much further off, higher, further round and how wide it shall be. */
   asks(at: Vector3, p: Vector3, fov: number, dt: number) {
-    const A = this.asked; A.far = 1; A.tilt = A.firm = A.swing = 0; A.fov = fov
+    const A = this.asked; A.far = 1; A.tilt = A.firm = A.swing = 0; A.fov = fov; let led = false
     for (const x of this.hints) {
-      const q = x.o, s = q.size, inside = s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!; x.k = this.fresh ? +inside : damp(x.k, +inside, 2.3, dt); const k = x.k * x.k * (3 - 2 * x.k); if (k < 0.001) continue
-      if (q.look !== undefined) { toVec(q.look, _k, (a, b) => this.g.groundAt(a, b)); if ((q.look as any).pos) _k.y += ((q.look as any).height ?? 1) * 0.5; at.lerp(_k, (q.share ?? 0.4) * k) } if (q.height) at.y += q.height * k; if (q.distance) A.far *= 1 + (q.distance / Math.max(0.1, this.distance) - 1) * k; if (q.pitch !== undefined) { A.tilt += (q.pitch - this.pitch) * k; A.firm = Math.max(A.firm, k) } if (q.yaw !== undefined) { if (this.mode !== 'third' || q.look !== undefined) A.swing += angleTo(this.yaw, q.yaw) * k; else if (this.idle > 0.8) this.yaw = wrapAngle(this.yaw + angleTo(this.yaw, q.yaw) * (1 - Math.exp(-3.4 * k * dt))) /* his own way of looking comes round, for the stick goes by that */ } if (q.fov) A.fov += (q.fov - A.fov) * k
-    } return A
+      // From behind somebody it holds until the eye has left the place as well: else that sinks into the wall over which it has just looked.
+      const q = x.o, s = q.size, e = this.three.position, stays = !x.gone && this.mode === 'third' && !this.fresh && q.look === undefined && q.yaw === undefined && x.k > 0.5 && (s ? Math.abs(e.x - x.at.x) < s[0] / 2 && Math.abs(e.z - x.at.z) < s[2] / 2 : Math.hypot(e.x - x.at.x, e.z - x.at.z) < q.r!)
+      const inside = stays || (!x.gone && (s ? Math.abs(p.x - x.at.x) < s[0] / 2 && Math.abs(p.y - x.at.y) < s[1] / 2 && Math.abs(p.z - x.at.z) < s[2] / 2 : p.distanceTo(x.at) < q.r!)), comes = inside && !x.there; x.k = this.fresh ? +inside : damp(x.k, +inside, 2.3, dt); const k = x.k * x.k * (3 - 2 * x.k); if (k < 0.001) { x.there = false; if (x.gone) this.hints.splice(this.hints.indexOf(x), 1); continue } x.there = inside
+      if (q.look !== undefined) { toVec(q.look, _k, (a, b) => this.g.groundAt(a, b)); if ((q.look as any).pos) _k.y += ((q.look as any).height ?? 1) * 0.5; at.lerp(_k, (q.share ?? 0.4) * k) } if (q.height) at.y += q.height * k; if (q.distance) A.far += (q.distance / Math.max(0.1, this.distance) - A.far) * k /* where two places overlap the later one counts */; if (q.pitch !== undefined) { A.tilt += (q.pitch - this.pitch - A.tilt) * k; A.firm = Math.max(A.firm, k) } if (q.fov) A.fov += (q.fov - A.fov) * k
+      if (q.yaw === undefined) continue; const to = typeof q.yaw === 'number' ? q.yaw : q.yaw.reduce((a, b) => Math.abs(angleTo(this.yaw, b)) < Math.abs(angleTo(this.yaw, a)) ? b : a)
+      // From behind somebody his own way of looking comes round, for the stick goes by that. Whoever runs through with the stick held has the old one back afterwards.
+      if (this.mode !== 'third' || q.look !== undefined) A.swing += (angleTo(this.yaw, to) - A.swing) * k; else if (inside) { led = true; if (this.fresh) this.yaw = to; else if (this.idle > 0.8) { this.leads(to, 3.4 * k, dt); if (comes && this.swung) this.swung.back = true } }
+    }
+    if (!led && this.swung?.back) { this.leads(this.swung.yaw, 3.4, dt); if (Math.abs(angleTo(this.yaw, this.swung.yaw)) < 0.01) this.swung.back = false } return A
   }
   /** @internal */
   update(dt: number) {
@@ -331,8 +339,7 @@ export class CameraRig {
     cam.position.copy(this.seat).addScaledVector(dir, dist)
     // Too close to a wall behind it: look past the character instead of into its head.
     const body = (T as any)?.model; if (body && this.mode !== 'group') body.visible = dist > ((T as any).radius ?? 0.4) + 0.42
-    const floor = this.g.terrainHeight?.(cam.position.x, cam.position.z); if (floor !== undefined && cam.position.y < floor + 0.35) cam.position.y = floor + 0.35
-    cam.lookAt(this.seat); if (this.kickP) cam.rotateX(this.kickP)
+    overLand(this.g, cam.position, this.seat); cam.lookAt(this.seat); if (this.kickP) cam.rotateX(this.kickP)
     this.focus = dist; this.finish(dt, fov); this.fresh = false
   }
   // What several fight on: a platform, a ring, a deck.
@@ -400,7 +407,7 @@ export class CameraRig {
     const at = _c.copy(T._ob.position), h = at.dot(this.cu); this.rise = fresh || Math.abs(h - this.rise) > 6 ? h : clamp(this.rise + (h - this.rise) * k(air ? 9 : 13), h - 0.7, h + 0.55); at.addScaledVector(this.cu, this.rise - h + (o.height ?? D.height))
     const pitch = (o.pitch ?? D.pitch) * (1 - this.wide * 0.16) + (air ? 0.05 : 0), dir = this.aim.copy(this.cf).multiplyScalar(back ? 1 : -1).multiplyScalar(Math.cos(pitch)).addScaledVector(this.cu, Math.sin(pitch)); let dist = this.distance * (1 + this.wide * 0.16 + this.stretch * 0.2)
     if (o.collide ?? D.collide) { const want = Math.max(0.35, this.g.physics.room(at, dir, 0.25, dist, T) / dist); this.dolly = want < this.dolly ? damp(this.dolly, want, 24, dt) : damp(this.dolly, want, 4, dt); dist *= this.dolly }
-    cam.position.copy(at).addScaledVector(dir, dist); const floor = this.cu.y > 0.5 ? this.g.terrainHeight?.(cam.position.x, cam.position.z) : undefined; if (floor !== undefined && cam.position.y < floor + 0.5) cam.position.y = floor + 0.5
+    cam.position.copy(at).addScaledVector(dir, dist); if (this.cu.y > 0.5) overLand(this.g, cam.position, at, 0.5)
     this.lean += (clamp((T.steer ?? 0) * (T.kind === 'bike' || T.kind === 'hover' ? 0.075 : 0.03) * clamp(speed / 14), -0.1, 0.1) - this.lean) * k(4)
     cam.up.copy(this.cu); cam.lookAt(this.seat.copy(at).addScaledVector(this.cf, back ? -1.5 : 1.5)); cam.up.copy(UP); cam.rotateZ(-this.lean)
     if (this.kickP) cam.rotateX(this.kickP); this.yaw = Math.atan2(this.cf.x, this.cf.z) + (back ? Math.PI : 0); this.pitch = pitch; this.focus = dist; this.aim.copy(at); this.finish(dt, fov + this.wide * 13 + this.stretch * 11); this.fresh = false

@@ -1,4 +1,4 @@
-// The hill over rooms that lie under the ground: caves, mines and sewers have no house, and round a bunker earth is thrown up against the walls. Doors and windows get a cutting that is held open by walls.
+// The hill over rooms that lie under the ground: caves, mines, sewers, metros and wine cellars have no house, and round a bunker earth is thrown up against the walls. Doors and windows get a cutting that is held open by walls.
 import { BufferAttribute, BufferGeometry, Mesh, type Material } from 'three'
 import { clamp, noise2 } from '../../../core/math'
 import { rockMaterial } from '../../flora'

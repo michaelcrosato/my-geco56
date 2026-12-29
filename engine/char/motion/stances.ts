@@ -830,11 +830,11 @@ export const STANCES: Record<string, Stance> = {
   },
   /** Pulls something heavy after him: he sits back into it as far as his arms are long, his heels before him, and it takes a jerk to get it going. */
   hauls: (s, b, c) => {
-    const S = Math.sin(c.yaw), C = Math.cos(c.yaw), away = -(c.vel.x * S + c.vel.z * C), k = smooth(1.7 * (c.body.t - 0.25)) * (0.3 + 0.7 * smooth(away / 0.5) + 0.12 * Math.max(0, wave(c.body.t - 0.2, 1.2)) * Math.exp(-2 * c.body.t)), round = Math.cos(TAU * c.phase) * k, step = 0.5 + 0.5 * Math.cos(2 * TAU * c.phase), back = 0.09 * k * b.hip
+    const S = Math.sin(c.yaw), C = Math.cos(c.yaw), away = -(c.vel.x * S + c.vel.z * C), k = smooth(3 * (c.body.t - 0.16)) * (0.3 + 0.7 * smooth(away / 0.5) + 0.12 * Math.max(0, wave(c.body.t - 0.2, 1.2)) * Math.exp(-2 * c.body.t)), round = Math.cos(TAU * c.phase) * k, step = 0.5 + 0.5 * Math.cos(2 * TAU * c.phase), back = 0.07 * k * b.hip
     // Where his hands have it, over his feet and ahead of him: so far his shoulders may go back.
     const g = c.holds.handL?.grip, h = g?.host; let lean = 0.2
-    if (g && h && !('matrix' in h)) { _x.set(g.at.x, g.at.y, g.at.z).applyQuaternion(h.quat).add(h._ob.position).sub(c.pos as Vector3); const up = b.shoulder - 0.2 * k * b.hip - _x.y, far = 1.17 * Math.min(b.handL, b.handR); lean = Math.asin(within((Math.sqrt(Math.max(0.01, far * far - up * up)) - _x.x * S - _x.z * C - back) / (b.shoulder - b.hip), 0, 0.36)) }
-    s.hips(0, (-0.2 * k - 0.02 * step * k) * b.hip, -back).body(-lean * k, 0.02 * round).chest(-1.2 * lean * k, -0.03 * round).head(0.04)
+    if (g && h && !('matrix' in h)) { _x.set(g.at.x, g.at.y, g.at.z).applyQuaternion(h.quat).add(h._ob.position).sub(c.pos as Vector3); const up = b.shoulder - 0.29 * k * b.hip - _x.y, far = 1.2 * Math.min(b.handL, b.handR); lean = Math.asin(within((Math.sqrt(Math.max(0.01, far * far - up * up)) - _x.x * S - _x.z * C - back) / (b.shoulder - b.hip), 0, 0.36)) }
+    s.hips(0, (-0.29 * k - 0.025 * step * k) * b.hip, -back).body(-lean * k, 0.02 * round).chest(-1.2 * lean * k, -0.03 * round).head(0.04)
     if (!c.going) s.footL(0.95 * b.wide, 0, 0.16 * b.hip).soleL(-0.06, 0.2).kneeL(0.35, 0, 1).footR(-1.05 * b.wide, 0, -0.14 * b.hip).soleR(0.1, -0.35).kneeR(-0.45, 0, 1)
   },
   // ---- ladders, ropes, poles, bars ----
