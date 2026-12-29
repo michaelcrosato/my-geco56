@@ -64,7 +64,7 @@ export function carried(b: Body): boolean {
     if (was && own && c.alive && !(depth > 0) && b.dry <= 0) { const low = clamp(b.around.below(0, 0), 0, b.hips); b.shifts(-low); if (low < b.hips) { b.m.grounded = true; b.m.free = 0; c.vel.y = 0 } return false }
     if (was && c.alive && depth > 0 && b.dry <= 0) { const rise = p.y - (top - depth); if (rise > 0 && rise < c.height) { if (own) { b.shifts(-rise); b.m.grounded = true; b.m.free = 0 } else { p.y -= rise; b.m.lift += rise } c.vel.y = 0 } } return false
   }
-  if (own) b.duck(LIES); if (!was) { c.crouching = c.blocking = false; if (own) { let up = middle(b); while (up > 0 && !b.around.fits(up)) up -= b.hips / 8; b.shifts(Math.max(0, up)) /* less under a jetty, or he would come up through it */; if (b.m.grounded) c.vel.y = Math.max(c.vel.y, 1.2) /* he pushes himself off */ } } return true
+  if (own) b.duck(LIES); if (!was) { c.crouching = c.blocking = false; if (c.vel.y < -6) g.fx?.('plunge' /* its rings are real ones */, [p.x, top, p.z], { scale: clamp(-c.vel.y / 10, 0.6, 1.4) }); if (own) { let up = middle(b); while (up > 0 && !b.around.fits(up)) up -= b.hips / 8; b.shifts(Math.max(0, up)) /* less under a jetty, or he would come up through it */; if (b.m.grounded) c.vel.y = Math.max(c.vel.y, 1.2) /* he pushes himself off */ } } return true
 }
 /** One step in deep water by today's numbers: he rises to the surface and stays there. False when he stands, falls or has leapt out. */
 function afloat(b: Body): boolean {
@@ -75,7 +75,7 @@ function afloat(b: Body): boolean {
   return true
 }
 /** Out of the water: the body stands no more in it, and a jump carries him. */
-export function leapOut(b: Body) { const e = b.e, p = e.pos; b.dry = 0.45; e.swimming = false; b.m.grounded = false; b.leap(0.95); e.g.fx?.('splash', [p.x, seaOf(b)?.height(p.x, p.z) ?? p.y, p.z], { scale: 0.6 }) }
+export function leapOut(b: Body) { const e = b.e, p = e.pos; b.dry = 0.45; e.swimming = false; b.m.grounded = false; b.leap(0.95); e.g.fx?.('plunge', [p.x, seaOf(b)?.height(p.x, p.z) ?? p.y, p.z], { scale: 0.6 }) }
 
 /** How high shallow water stands at a place, if he is in some. */
 const pools = (b: Body, x: number, z: number) => { const W = seaOf(b), deep = W?.depth(x, z) ?? 0, top = deep > 0.04 ? W!.height(x, z) : 0; return deep > 0.04 && b.pos.y < top ? top : undefined }
@@ -108,7 +108,7 @@ const STROKE: RecipeOptions = { wave: 'noise', seconds: 0.3, attack: 0.07, filte
 /** Two hands on a wall. */
 const PALMS: RecipeOptions = { volume: 0.38, layers: [0, 0.028].flatMap((delay) => [{ wave: 'noise' as const, delay, seconds: 0.05, attack: 0.001, filter: 'band' as const, cutoff: 1900, cutoffTo: 800, q: 0.9, fade: 4, volume: 1 }, { wave: 'sine' as const, delay, freq: 210, to: 95, seconds: 0.07, fade: 3, volume: 0.6 }]) }
 export const PEOPLE: Ways = {
-  crisp, bound: (b) => b.slip > 0 || !!b.e.burst || !!b.e.swimming || wet(b), afloat: (b) => !!b.e.swimming, swim: [0.52, 0.75], dives: true, douses: (b) => wet(b) && carried(b), streams: (b) => streams(b, 0.8 * smooth(0.2, 0.6, b.sunk / b.h)), landed, trod, jolt: (b, kind, power, x, y, z) => (b.e as Character).cues.jolt(kind, power, x, y, z),
+  crisp, bound: (b) => b.slip > 0 || !!b.e.burst || !!b.e.swimming || wet(b), afloat: (b) => !!b.e.swimming, swim: [0.52, 0.75], dives: true, douses: (b) => wet(b) && carried(b), streams: (b) => streams(b, 0.5 * smooth(0.25, 0.7, b.sunk / b.h)) /* on his feet he stands up to it, and gives way step by step */, landed, trod, jolt: (b, kind, power, x, y, z) => (b.e as Character).cues.jolt(kind, power, x, y, z),
   bumps: (b, speed) => { if (!b.flows) return; const { e } = b; b.jolt('bump', clamp(speed / 7, 0.4, 1)); e.g.sfx?.('punch', { at: e, volume: 0.35 * clamp(speed / 7), pitch: 1.5 }) },
   // Both palms slap on it, one right after the other.
   meets: (b, speed) => { const c = b.e as Character, k = clamp(speed / 8.25); if (!b.flows || !c.player || speed < 0.6 * b.run) return; c.g.sfx?.(PALMS, { at: c, volume: 0.3 + 0.6 * k, pitch: 1.1 - 0.25 * k }); if (k > 0.9) sound(b, 'land', 0.4, 0.8); c.player.camera.shake(0.14 * k * k); c.player.input.rumble(0.15 + 0.4 * k * k, 0.07 + 0.05 * k) },
