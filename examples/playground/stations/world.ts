@@ -91,7 +91,7 @@ export const world: Station[] = [
 ]
 
 /** On a weak phone small things are drawn only from near by. */
-function small(y: Yard, e: Entity) { if (y.g.render.quality.name === 'low') y.g.frame(() => { const p = y.g.player.entity?.pos; if (p) e.visible = Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 12 }) }
+export function small(y: Yard, e: Entity) { if (y.g.render.quality.name === 'low') y.g.frame(() => { const p = y.g.player.entity?.pos; if (p) e.visible = Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 12 }) }
 /** A fist on a spring, in a wall with a box behind it. It shoots out after somebody who strolls by, and whoever ducks or is quick gets away. */
 function fist(y: Yard, at: Place, way: 1 | -1, blow: { weight: number; push: number; lift?: number }) {
   const long = 1.35, size = 0.2 + 0.09 * blow.weight, e = y.block('oak', [at[0], at[1], at[2] - way * 1.12], [size * 2.6, size * 2.6, 1.42]).model(at, (m) => {

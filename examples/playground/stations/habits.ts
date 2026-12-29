@@ -2,6 +2,7 @@
 import { THREE, wrapAngle, type Character } from 'geco'
 import { SIZE } from '../sizes'
 import { station, type Station, type Yard } from '../yard'
+import { small } from './world'
 
 const RIGHT = -Math.PI / 2
 
@@ -34,12 +35,16 @@ const MOODS = [['calm', 0.35, 0], ['joy', 1, 0.12], ['sad', -0.75, 0.42], ['ster
 /** A mask on a post. Whoever uses it is in the next mood until he is far away: how he stands and goes, and what he does when he is left alone. */
 function mask(y: Yard) {
   const face = y.model([-1.6, 0, -1.65], (m) => {
-    m.paint('#8a5f38', 'wood'); m.cylinder(0.05, 1.3).at(0, 0.65, 0); m.paint('#fff0d2', 'paint'); m.ball(0.27, 22).scale(1, 1.12, 0.42).at(0, 1.42, 0); m.paint('#2b2422', 'paint'); for (const s of [-1, 1]) m.ball(0.035).scale(1, 1.3, 0.5).at(s * 0.095, 1.47, 0.105)
-    m.part('mouth', [0, 1.33, 0.1], () => { m.ring(0.095, 0.016, Math.PI).turn(0, 0, Math.PI).at(0, 1.35, 0.1) }); for (const s of [-1, 1]) m.part(s < 0 ? 'right' : 'left', [s * 0.095, 1.565, 0.095], () => { m.box(0.1, 0.022, 0.02, 0.008).at(s * 0.095, 1.565, 0.095) })
-  }, { name: 'mask', sculpt: { shape: 'cylinder' } }), mouth = face.part('mouth'), brows = [face.part('left'), face.part('right')]; let mood = 0, bent = MOODS[0][1] as number, frown = 0, who: Character | undefined; const round = turner(y)
+    m.paint('#8a5f38', 'wood'); m.cylinder(0.05, 1.3).at(0, 0.65, 0); m.paint('#fff0d2', 'paint'); m.ball(0.27, 22).scale(1, 1.12, 0.42).at(0, 1.42, 0); m.paint('#2b2422', 'paint')
+    // It looks to both sides: at him, and at whoever sees him from the front.
+    for (const z of [1, -1]) {
+      for (const s of [-1, 1]) m.ball(0.035).scale(1, 1.3, 0.5).at(s * 0.095, 1.47, z * 0.105)
+      m.part('mouth' + z, [0, 1.33, z * 0.1], () => { m.ring(0.095, 0.016, Math.PI).turn(Math.PI / 2).at(0, 1.35, z * 0.1) }); for (const s of [-1, 1]) m.part(`brow${s}${z}`, [s * 0.095, 1.565, z * 0.095], () => { m.box(0.1, 0.022, 0.02, 0.008).at(s * 0.095, 1.565, z * 0.095) })
+    }
+  }, { name: 'mask', sculpt: { shape: 'cylinder' } }), sides = [1, -1].map((z) => ({ mouth: face.part('mouth' + z), brows: [1, -1].map((s) => face.part(`brow${s}${z}`)) })); let mood = 0, bent = MOODS[0][1] as number, frown = 0, who: Character | undefined; const round = turner(y); small(y, face)
   y.g.use(face, { label: 'Another mood', r: 2.7, run: (e) => { if (e !== y.g.player.entity) return; who = e as Character; mood = (mood + 1) % MOODS.length; who.feel(MOODS[mood][0], 0); round(who, Math.PI - 0.9) } })
   y.g.update(() => { if (!mood || who?.alive && who.dist(face) < 24) return; mood = 0; if (who?.alive) who.feel('calm', 0) })
-  y.g.frame((dt) => { const k = 1 - Math.exp(-9 * dt), [, m, b] = MOODS[mood]; bent += (m - bent) * k; frown += (b - frown) * k; mouth.rotation.z = bent < 0 ? Math.PI : 0; mouth.scale.y = Math.max(0.08, Math.abs(bent)); brows[0].rotation.z = -frown; brows[1].rotation.z = frown })
+  y.g.frame((dt) => { const k = 1 - Math.exp(-9 * dt), [, m, b] = MOODS[mood]; bent += (m - bent) * k; frown += (b - frown) * k; for (const { mouth, brows } of sides) { mouth.rotation.z = bent < 0 ? Math.PI : 0; mouth.scale.y = Math.max(0.08, Math.abs(bent)); brows[0].rotation.z = -frown; brows[1].rotation.z = frown } })
 }
 /** Has the view come round somebody by and by, so many radians from behind his back, to the side that is nearer, or where nothing stands in the way; unless he walks off, or whoever plays turns it. */
 function turner(y: Yard) {
@@ -54,10 +59,10 @@ function turner(y: Yard) {
 }
 /** It goes about its own business, and comes to whoever gets down to it, to be stroked and to purr. */
 function cat(y: Yard, at: [number, number, number]) {
-  const { g } = y, e = g.creature('cat', { pos: y.to(...at), rot: 1.2, name: 'cat', speed: 2.6, walk: 0.7 }), who = () => { const h = g.player.entity as Character | undefined; return h?.alive && h.crouching && h.grounded && h.vel.lengthSq() < 0.5 && h.dist(e) < 9 ? h : undefined }, round = turner(y); let purr: { stop(fade?: number): void } | undefined
+  const { g } = y, e = g.creature('cat', { pos: y.to(...at), rot: 1.2, name: 'cat', speed: 2.6, walk: 0.7 }), who = () => { const h = g.player.entity as Character | undefined; return h?.alive && h.crouching && h.grounded && h.vel.lengthSq() < 0.5 && h.dist(e) < 9 ? h : undefined }, round = turner(y); let purr: { stop(fade?: number): void } | undefined, back: (() => void) | undefined
   g.brain(e, { states: {
     strolls: (b) => { e.wander(4); if (b.t > 1 && who()) return 'comes' },
     comes: (b) => { const h = who(); if (!h) return 'strolls'; e.chase(h, { near: 0.62 }); if (h.dist(e) < 0.95) return 'purrs' },
-    purrs: { enter: () => { purr = g.sfx({ wave: 'saw', freq: 27, seconds: 1.48, loop: true, filter: 'low', cutoff: 700, gust: [1.35, 0.6], volume: 0.13 }, { at: e, loop: true, fade: 0.4 }); g.fx('hearts', e, { scale: 0.6 }); const h = who(); if (h) round(h, 1.9) }, tick: (b) => { const h = who(); if (!h || h.dist(e) > 1.4) { purr?.stop(0.5); return 'strolls' } e.face(h); if (b.every('heart', 2.6)) g.fx('hearts', e, { scale: 0.4 }) } },
+    purrs: { enter: () => { purr = g.sfx({ wave: 'saw', freq: 27, seconds: 1.48, loop: true, filter: 'low', cutoff: 700, gust: [1.35, 0.6], volume: 0.13 }, { at: e, loop: true, fade: 0.4 }); g.fx('hearts', e, { scale: 0.6 }); const h = who(); if (h) round(h, 1.9); back = g.camera.hint({ at: e, r: 9, distance: 2.7, pitch: 0.24 }) /* as long as it purrs */ }, exit: () => { purr?.stop(0.5); back?.() }, tick: (b) => { const h = who(); if (!h || h.dist(e) > 1.4) return 'strolls'; e.face(h); if (b.every('heart', 2.6)) g.fx('hearts', e, { scale: 0.4 }) } },
   } })
 }

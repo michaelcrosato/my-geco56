@@ -67,6 +67,7 @@ export const walls: Station[] = [
   station({ id: 'vault', at: [35, -5.8], from: [0, -0.4], post: [-2.4, 0.6], sign: 'The fence', moves: ['vault'], show: 'sprint 0.85, stop 0.6',
     build(y) {
       // A low wall across the way. On the left it is as thick as it is high, on the right it is a hurdle.
+      y.g.camera.hint({ at: y.to(0, 1, 0), size: [3.4, 4, 1.2], pitch: 0.82, distance: 4.7 }) // whoever begins here is seen over the beams behind his back
       y.block('rubble', [0, 0.38, 1.9], [3.3, 0.76, 0.34]).block('hands', [0, 0.82, 1.9], [3.36, 0.12, 0.42], { round: 0.03 }).block('rubble', [2.6, 0.44, 2.4], [1.7, 0.88, 1.7]).block('hands', [2.6, 0.94, 2.4], [1.76, 0.12, 1.76], { round: 0.03 }); for (const s of [-1, 1]) y.block('oak', [-2.6 + s * 0.78, 0.36, 1.9], [0.1, 0.72, 0.1]); y.block('oak', [-2.6, 0.33, 1.9], [1.5, 0.4, 0.06]).block('hands', [-2.6, 0.64, 1.9], [1.7, 0.12, 0.12], { round: 0.03 })
     } }),
   station({ id: 'wallrun', at: [25.6, -4], from: [0.5, -7], post: [-0.5, -6.7], sign: 'Run the wall', moves: ['wall_run'], pits: [{ at: [-0.1, 0.4, 2.6, 5.6], deep: 0.8 }], show: 'sprint 0.55, turn 16, jump 0.3, sprint 0.9, until land, ahead+run 0.4, stop 0.5',
