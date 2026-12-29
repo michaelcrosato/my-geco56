@@ -38,6 +38,12 @@ test('a front that grows runs as fast as it was told, stops where it must not gr
   for (const d of r.now) assert.ok(d - r.was > 9.5 && d - r.was < 15, JSON.stringify(r)); assert.equal(r.at, 'mud'); assert.ok(r.before > 0.9 && r.over < 0.05, JSON.stringify(r)); assert.ok(r.back < 20, JSON.stringify(r)); assert.ok(r.lit > 0.8 && r.dark < 0.2 && r.share > 0.8 && r.full === 1 && r.healed < 0.01, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
+test('a fire that grows and lasts passes over the land as a ring: it comes back behind it, does not burn again at once, and in the end all of it is out', async () => {
+  const s = await play(`${LAND} const v = g.state.v = g.veil('burnt', { grows: 3, lasts: 5 }); v.spread([0, 0], { r: 3, seconds: 0 })`, BLIND)
+  const r = await s.eval(async (g) => { const { v } = g.state, look = () => { let ring = 0, inside = 0; for (let a = 0; a < 6.2; a += 0.4) { let out = 0; for (let d = 0; d < 50; d += 0.5) if (v.at(Math.cos(a) * d, Math.sin(a) * d) > 0.9) out = d; ring += out / 16; inside = Math.max(inside, v.at(Math.cos(a) * 6, Math.sin(a) * 6)) } return [+ring.toFixed(1), +inside.toFixed(2)] }; await __geco.run(5); const early = look(); await __geco.run(8); const later = look(); await __geco.run(45); return { early, later, left: v.share(), grows: v._cells.growing } })
+  assert.ok(r.early[0] > 10 && r.early[1] > 0.4, JSON.stringify(r)); assert.ok(r.later[0] > r.early[0] + 15 && r.later[1] < 0.05, JSON.stringify(r)); assert.ok(r.left < 0.001 && !r.grows, JSON.stringify(r)); await s.close()
+})
+
 test('frost lays ice on a lake: whoever walks over it does not get wet, and falls in where it thaws; it goes up and down with the water, and away with it', async () => {
   const s = await play(`g.world({ biome: 'pinewood', size: 100, landmarks: false, trees: 0, details: 0, water: false, flat: [{ at: [0, 0], r: 40 }] }); g.state.w = g.water({ area: { at: [0, 14], r: 9 }, depth: 2.4 }); ${ME} const v = g.state.v = g.veil('frost'); v.spread([0, 14], { r: 16, seconds: 1 })`, BLIND)
   const r = await s.eval(async (g) => { const { a, v, w } = g.state, deep = g.water.depth(0, 14); await __geco.run(2); const now = g.water.depth(0, 14), on = g.surfaceAt(0, 14); a.goTo([0, 14]); await __geco.run(4); const stood = [a.swimming, +a.pos.z.toFixed(1)]; v.clear([0, 14], { r: 6, seconds: 1 }); await __geco.run(2.5); const swims = a.swimming, again = g.water.depth(0, 14)

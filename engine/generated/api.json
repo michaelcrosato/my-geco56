@@ -46090,7 +46090,7 @@
     "lasts": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds after which it is gone by itself where nothing renews it, as scorched ground heals. Default: it stays."
+     "doc": "Seconds after which it is gone by itself where nothing renews it, as scorched ground heals. With grows it passes over the land as a ring, and the land comes back behind it: g.veil('burnt', { grows: 2, lasts: 14 }). Default: it stays."
     },
     "between": {
      "type": "[number, number]",

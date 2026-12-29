@@ -25,7 +25,7 @@ export interface VeilOptions {
   grows?: number
   /** Ground it does not grow over: ['water', 'path', 'rock']. The walls of a level always stop it. Default: water and rock for 'burnt', nothing for the others. */
   stops?: Surface[]
-  /** Seconds after which it is gone by itself where nothing renews it, as scorched ground heals. Default: it stays. */
+  /** Seconds after which it is gone by itself where nothing renews it, as scorched ground heals. With grows it passes over the land as a ring, and the land comes back behind it: g.veil('burnt', { grows: 2, lasts: 14 }). Default: it stays. */
   lasts?: number
   /** Only between these heights, [from, to], as on one storey of a house. Default: everywhere above and below a place, but for cellars deep under a house (level under): what is spread in one first lies in there alone, and everything else keeps out of them. */
   between?: [number, number]
@@ -107,7 +107,7 @@ export class Veil {
   }
   /** @internal Its numbers. They are laid out when they are first needed, for the land may be made after it. */
   get _cells(): Cells {
-    if (this.made) return this.made; const { g } = this, { x, z, wide, cell } = extent(g), n = Math.max(1, Math.ceil(wide / (cell * SIDE))), c = this.made = new Cells(cell, n, x - n * cell * SIDE / 2, z - n * cell * SIDE / 2, g._veils.indexOf(this) * 5 + 1), { stops } = this
+    if (this.made) return this.made; const { g } = this, { x, z, wide, cell } = extent(g), n = Math.max(1, Math.ceil(wide / (cell * SIDE))), c = this.made = new Cells(cell, n, x - n * cell * SIDE / 2, z - n * cell * SIDE / 2, g._veils.indexOf(this) * 5 + 1), { stops } = this; c.passes = this.lasts > 0
     if (stops.size) c.may = (x, z) => { const l = this.home; return stops.has(typeof l === 'object' ? l.under([x, l.origin.y + 0.5, z])?.kind === 'pool' ? 'water' : 'stone' : g._under(x, z)) ? 0 : 1 }
     c.walls = (x0, z0, x1, z1) => {
       const near: { l: Level; y: number }[] = []; for (const l of levels(g)) { const { x, z } = l.origin, w = l.size.w / 2, d = l.size.d / 2, y = this.storey(l); if (y !== undefined && x0 < x + w && x1 > x - w && z0 < z + d && z1 > z - d) near.push({ l, y: y + 0.5 }) } if (!near.length) return undefined
