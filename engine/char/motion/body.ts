@@ -59,7 +59,7 @@ export interface Ways {
   /** A foot has come down: b.print. */ trod(b: Body): void
   /** A knock that is only seen. */ jolt(b: Body, kind: string, power: number, x: number, y: number, z: number): void
   /** Rolls by today's numbers. */ roll(b: Body): void
-  /** What is seen of a roll, of a jump in the air, of a crash. */ rolls?(b: Body): void; again?(b: Body): void; slam?(b: Body): void
+  /** What is seen and heard of a stop at so many m/s, of a roll, of a jump in the air, of a crash. */ brakes?(b: Body, speed: number): void; rolls?(b: Body): void; again?(b: Body): void; slam?(b: Body): void
   /** Its own legs jump, by today's numbers; what is heard of a jump of its own. */ jump?(b: Body): void; leapt?(b: Body): void
   /** Other buttons of its player, after the presses of moves. busy: a move has its body. */ acts?(b: Body, busy: boolean): void
 }
@@ -131,7 +131,7 @@ export class Body implements Moving {
   /** Where he goes by himself while the stick rests: the last steps to a thing that he uses. Which way he looks there, and for how many seconds he tries. */ lead?: { x: number; z: number; yaw: number; t: number; /** He goes there though the stick is still pushed, as long as that does not point away. */ sure?: boolean; /** The place moves with this, which was there on the step before. */ on?: Entity; was?: V3 }
 
   // ---- his feet ----
-  /** The speed by which they go, m/s: hurry() in drive.ts. */ quick = 0
+  /** The speed by which they go, m/s: hurry() in drive.ts. */ quick = 0; /** He has let go of the stick. */ stops = true
   /** How steep it is where he goes, also on stairs; the length of a tread there, the way he goes, 0 where there are none; and of the flight that he is on the stairs so far, the metres from the first to the last of them, and those since. */ grade = 0; tread = 0; /** How much he limps, 0..1. */ limp = 0; readonly flight = { n: 0, long: 0, since: 9, rise: 0 }
   /** Goes on them; through two steps: 0 the left foot comes down, .5 the right; and how many have come down. */ going = false; phase = 0; steps = 0; /** Where the last one is. */ readonly print: Print = { foot: 0, x: 0, y: 0, z: 0, yaw: 0 }
 

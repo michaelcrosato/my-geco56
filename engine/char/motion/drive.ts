@@ -41,7 +41,7 @@ export function stepsAt(v: number, height = 1.78) {
 /** As tall as somebody grown whose legs are like his: his steps go by that. A toy is all head, and patters. */
 export const leggy = (e: { readonly height: number; readonly _legLength?: number }) => e.height * Math.min(1, (e._legLength ?? 0.5) / 0.44)
 /** Steps a second of a move that says how long its steps are, or that he goes in it as always. legs: see leggy(). */
-export const paceOf = (stride: HeroMove['stride'], v: number, height: number, legs = height) => !stride || stride === true ? stepsAt(v, legs) : v / ((typeof stride === 'number' ? stride : stride(v)) * height / 1.78)
+export const paceOf = (stride: HeroMove['stride'], v: number, height: number, legs = height) => !stride || stride === true ? stepsAt(v, legs) : v / ((typeof stride === 'number' ? stride : stride(v, legs / height)) * height / 1.78)
 
 /** The speed by which his feet go. Who gathers speed sets off with short quick steps, and who stops has another foot on the ground before he stands. */
 export function hurry(b: Body, v: number) { const { asked: a, quick } = b; return b.quick = a > v ? lerp(v, a, 0.45) : Math.max(v, Math.min(quick, v + 5 * b.e.speed / 5.5) - (a > 0 ? 24 : 6) * STEP) }
@@ -97,7 +97,7 @@ const turnTo = (b: Body, to: number, most: number) => { if (b.e.strafe) return; 
 
 function ground(b: Body, share: number) {
   const e = b.e, v = e.vel, m = b.m, H = b.hand, run = e.speed, k = run / 5.5, dt = STEP; let s = Math.hypot(v.x, v.z), want = b.asked * share, { x, z } = b.pad.way
-  if (!(want > 0)) { const now = Math.max(0, s - H.stop * k * dt); if (s > 0) { v.x *= now / s; v.z *= now / s } return }
+  if (want > 0) b.stops = false; else { if (!b.stops && s > 0.7 * run) b.ways.brakes?.(b, s); b.stops = true; const now = Math.max(0, s - H.stop * k * dt); if (s > 0) { v.x *= now / s; v.z *= now / s } return }
   // Against a wall, what is left of the push goes along it, and he keeps in touch with it. Straight into it he only leans on it.
   let touch = 0; const w = m.wallNormal, into = m.wall ? x * w.x + z * w.z : 0; if (into < 0) { const tx = x - w.x * into, tz = z - w.z * into, l = Math.hypot(tx, tz); if (l > 0.25) { x = tx / l; z = tz / l; want *= l; touch = 0.4 } else want = Math.min(want, H.first * run) }
   const n = m.normal, slope = -(n.x * x + n.z * z) / Math.max(0.3, n.y); const level = n.y > 0.996, treads = level && b.flight.since < 0.6 /* metres ago he took one */; b.grade += ((treads ? b.around.grade() : 0) - b.grade) * 0.18; const up = level ? b.grade : slope; want *= up > 0 || treads /* down stairs nobody is quicker */ ? 1 - H.grade[0] * Math.min(1, up > 0 ? up : -up / 2) : 1 + H.grade[1] * Math.min(1, -up)

@@ -359,6 +359,8 @@ export const STANCES: Record<string, Stance> = {
   /** Out of breath: bent over, with his hands on his knees. */
   winded: (s, b, c) => { const v = 0.05 * wave(c.tick / 60, 1.5); s.hips(0, -0.09 * b.hip, -0.17 * b.hip).body(0.42).chest(0.95 + v).head(0.55 + v); s.handL(0.95 * b.wide, 0.62 * b.hip, 0.13 * b.hip).handR(-0.95 * b.wide, 0.62 * b.hip, 0.13 * b.hip).elbowL(1, -0.1, -0.5).elbowR(-1, -0.1, -0.5); s.footL(0.75 * b.wide, 0, -0.02 * b.hip).soleL(0, 0.2).kneeL(0.25, 0, 1).footR(-0.75 * b.wide, 0, -0.02 * b.hip).soleR(0, -0.2).kneeR(-0.25, 0, 1) },
   // ---- low and narrow ----
+  /** Low and ready, no lower than he sneaks: one foot flat before him, the other on its ball, his arms before his knees. */
+  crouched: (s, b) => { const h = b.hip; s.hips(0, -0.44 * h, -0.12 * h).body(0.46).chest(0.92).head(0.16); s.footL(0.62 * b.wide, 0, 0.17 * h).soleL(0, 0.12).kneeL(0.3, 0, 1).footR(-0.72 * b.wide, 0.09 * h, -0.27 * h).soleR(0.75, -0.15).kneeR(-0.35, 0, 1); s.armL(0.12, -0.62, 0.56).elbowL(1, -0.3, -0.5).armR(-0.06, -0.74, 0.4).elbowR(-1, -0.3, -0.5) },
   /** On hands and knees: a hand and the knee across from it come on together, the chest rolls with them. */
   on_knees: (s, b, c) => {
     // Under a very low roof he goes down on his elbows, with his chin on the floor.

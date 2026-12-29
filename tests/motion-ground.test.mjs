@@ -88,3 +88,30 @@ test('aside: whoever looks ahead and goes to one side runs with his face in fron
   // A thumb is never still: a few degrees to and fro about a quarter turn change nothing.
   await put(s); let flips = 0, was; await film(s, Array.from({ length: 14 }, (_, i) => `turn ${i % 2 ? 101 : 82}, run 0.1`).join(', '), { take: (f) => { const L = s.h._look.all?.[0]?.legs?.gait; if (f.t > 0.4 && was !== undefined && (L & 1) !== (was & 1)) flips++; was = L; return false } }); assert.ok(was !== undefined); assert.equal(flips, 0); await clean(s)
 })
+
+test('crouching: at rest and sneaking he is as low, and whoever sneaks on short legs does not nod; a stop out of a sprint catches him on one long step, he does not sit down', async () => {
+  for (const who of ['adventurer_f', 'orc', 'goblin', 'toy_knight']) {
+    const s = await lawn('', { who }), high = (f) => f.joints[2][1] - f.at[1]; await s.run(0.4); const { frames } = await film(s, 'hold crouch, wait 1, run 1.4, stop 0.9, drop crouch, stop 0.4'), t0 = frames[0].t, at = (a, b) => frames.filter((f) => f.t - t0 > a && f.t - t0 < b).map(high)
+    const stands = high(frames[0]), rests = [...at(0.7, 0.99), ...at(3, 3.3)], sneaks = at(1.5, 2.3), say = `${who}: stands ${stands.toFixed(2)}, rests ${least(rests).toFixed(2)} to ${most(rests).toFixed(2)}, sneaks ${least(sneaks).toFixed(2)} to ${most(sneaks).toFixed(2)}`
+    assert.ok(most([...rests, ...sneaks]) < 0.8 * stands && most([...rests, ...sneaks]) - least([...rests, ...sneaks]) < 0.1 && most(sneaks) - least(sneaks) < 0.05, say)
+    for (let i = 1; i < frames.length; i++) if (frames[i].t - t0 > 0.95 && frames[i].t - t0 < 3.3) assert.ok(Math.abs(high(frames[i]) - high(frames[i - 1])) * 60 < 1.7, `${who}: his head goes ${(Math.abs(high(frames[i]) - high(frames[i - 1])) * 60).toFixed(1)} m/s at ${(frames[i].t - t0).toFixed(2)}`)
+    await clean(s)
+  }
+  const s = await lawn(); await s.run(0.3)
+  for (const [pace, least1] of [['jog', 0.78], ['run', 0.75], ['sprint', 0.69]]) for (let k = 0; k < 6; k++) { await put(s); const go = 1 + k * 0.053, { frames } = await film(s, `${pace} ${go.toFixed(3)}, stop 1.2`), l = frames.filter((f) => f.t - frames[0].t > go), y = least(l.map((f) => f.joints[0][1])); assert.ok(y > least1, `out of a ${pace} her hips sink to ${y.toFixed(2)} m`); assert.ok(l.slice(-8).some((f) => f.held.footL && f.held.footR), `out of a ${pace} of ${go.toFixed(2)} s she still steps about`) }
+  await clean(s)
+})
+
+test('small sounds: a sole slides when she stops or skids, of what she stands on, and cloth is heard as she goes down and gets up; nobody hears those of a stranger', async () => {
+  const s = await lawn(`g.box({ pos: [30, -0.45, 0], size: [20, 1, 60], body: 'static', data: { surface: 'grass' } }); const far: any = g.state.far = g.character('adventurer_m', { pos: [-60, 0] })`), { g } = s, list = []; const say = g.sfx; g.sfx = function (n, o) { if (typeof n !== 'string') list.push([JSON.stringify(n), o.volume]); return say.call(this, n, o) }
+  const hears = async (keys, x = 0) => { await put(s, x, x ? 0.05 : 0, 0); list.length = 0; await run(s, keys); return list.splice(0) }
+  const [stone, grass] = [await hears('sprint 0.9, stop 0.6'), await hears('sprint 0.9, stop 0.6', 30)]; assert.equal(stone.length, 1, 'one sole at a stop'); assert.equal(grass.length, 1); assert.notEqual(stone[0][0], grass[0][0], 'stone sounds otherwise than a lawn')
+  assert.ok((await hears('run 0.9, stop 0.6'))[0][1] < stone[0][1], 'less out of a run'); assert.equal((await hears('walk 0.9, stop 0.6')).length, 0, 'nothing out of a walk'); assert.equal((await hears('run 0.8, back+run 0.6')).length, 1, 'a skid'); assert.equal((await hears('hold crouch, wait 0.4, drop crouch, wait 0.3')).length, 2, 'down and up again')
+  list.length = 0; const { far } = g.state; far.crouching = true; await s.api.tick(20); far.crouching = false; await s.api.tick(20); assert.equal(list.length, 0); await clean(s)
+})
+
+test('a beam that she does not fit under: both hands on it, bent, and eyes below it; one that she ducks under gets none', async () => {
+  const s = await lawn(`g.box({ pos: [0, 1.11, 8], size: [4, 0.26, 0.26], body: 'static' }); g.box({ pos: [20, 1.55, 8], size: [4, 0.3, 0.26], body: 'static' })`), { h } = s, hands = (f) => f.held.handL && f.held.handR
+  const { frames } = await film(s, 'sprint 2'), end = frames.at(-1); assert.ok(hands(end), 'hands on it'); assert.ok(end.joints[3][1] > 0.9 && end.joints[3][1] < 1.3 && Math.abs(end.joints[3][2] - 7.87) < 0.16, `${end.joints[3]}`); assert.ok(h._look.springs.eyes.y < 0.8 && end.joints[2][1] < 1.45)
+  await put(s, 20); await s.run(0.4); const { frames: under } = await film(s, 'run 2'); assert.ok(!under.some(hands)); assert.ok(h.pos.z > 9, 'under the other one she goes on'); await clean(s)
+})

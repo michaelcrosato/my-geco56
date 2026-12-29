@@ -6,6 +6,7 @@ import type { Body } from '../body'
 import type { Cue } from '../cue'
 import { HELP } from '../law'
 import type { HeroMove, MoveSet } from '../move'
+import { rustle, scuff } from '../small'
 import { air } from './air'
 import { TODAY as GEAR } from './climb'
 import { TODAY as EDGES } from './ledge'
@@ -22,11 +23,11 @@ const pushed = (b: Body) => b.pad.push > 0.3
 
 export const go: MoveSet = {
   go: { of: 'go', like: 'walk', say: text`Push the stick: a little to tiptoe, halfway to walk, all the way to run. With [sprint] faster still.`, starts: { world: 'ground' }, step: (b) => b.go(), then: { left: 'fall' }, look: {} },
-  crouch: { of: 'go', like: 'crouch', say: text`Hold [crouch].` /* tip: how one crouches */, starts: { crouch: 'ground' }, stride: (v) => 0.16 + 0.26 * v /* quicker steps than on straight legs */, step: (b) => b.go(), then: { left: 'fall' }, look: { clip: 'crouch', join: 0.24 } },
+  crouch: { of: 'go', like: 'crouch', say: text`Hold [crouch].` /* tip: how one crouches */, starts: { crouch: 'ground' }, stride: (v, legs) => (0.16 + 0.26 * v) * Math.sqrt(legs) /* quicker steps than on straight legs */, begin: (b) => rustle(b as Body), step: (b) => b.go(), end: (b) => rustle(b as Body, 0.3), then: { left: 'fall' }, look: { stance: 'crouched', instead: 'crouch', join: 0.24 } },
   // The stick thrown back at a run: he brakes on his heels, and the first step the new way comes on the step on which he stands.
   skid: { of: 'go', like: 'run', say: text`Run, and throw the stick back.`, starts: { world: 'ground' }, cut: { ...FREE, world: 0 }, then: { left: 'fall' },
     when: (b: Body) => !pushed(b) ? 'the stick is at rest' : b.speed < b.hand.skid[1] * b.e.speed ? 'too slow for it' : Math.abs(b.pad.turn) < b.hand.skid[0] ? 'the stick does not point back' : b.m.wall ? 'a wall is in the way' : undefined,
-    begin: (b: Body) => { b.e.g.sfx?.('skid', { at: b.e, volume: clamp(b.speed / 28, 0.12, 0.35) }); b.dust = 0; b.jolt('skid', b.speed / b.sprint, b.vel) },
+    begin: (b: Body) => { scuff(b, 1.2 * b.speed / b.sprint, true); b.dust = 0; b.jolt('skid', b.speed / b.sprint, b.vel) },
     step: (b: Body) => {
       const s = b.speed, now = s - b.hand.skid[2] * b.e.speed / 5.5 * STEP; if (now <= 0 || pushed(b) && Math.abs(b.pad.turn) < 1.2) { if (now <= 0) b.vel.x = b.vel.z = 0; return 'go' }
       if ((b.dust -= STEP) < 0) { b.dust = 0.05; b.e.g.fx?.('step', b.pos, { amount: 0.9 }) } b.glide(b.hand.skid[2])
