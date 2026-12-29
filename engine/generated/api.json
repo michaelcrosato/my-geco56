@@ -34566,7 +34566,7 @@
     "sfx": {
      "type": "string | false",
      "optional": true,
-     "doc": "Sound when somebody goes through; false is none. Default 'whoosh_1' if the game has it."
+     "doc": "Sound when somebody goes through, such as 'portal_wobble_arcade'; false is none. Default 'whoosh'."
     },
     "fine": {
      "type": "number",

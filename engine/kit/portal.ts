@@ -35,7 +35,7 @@ export interface PortalOptions {
   look?: 'ring' | 'frame' | 'none'
   /** Colour of the rim, or one for each end. Default ['#3aa0ff', '#ff8a2a']. */
   color?: Tint | [Tint, Tint]
-  /** Sound when somebody goes through; false is none. Default 'whoosh_1' if the game has it. */
+  /** Sound when somebody goes through, such as 'portal_wobble_arcade'; false is none. Default 'whoosh'. */
   sfx?: string | false
   /** How fine what lies behind it is drawn: pixels for each pixel of the display. Default 1. */
   fine?: number
@@ -204,7 +204,7 @@ export const portalPlugin: Plugin = {
   postTick(g) {
     const l = portals.get(g), G = g.physics.gates; if (!l?.length || !G) return
     for (const [e, x, turn] of G.pass()) {
-      const p = l.find((q) => q.gate === x)!; (e as { player?: Player }).player?.input._turned(turn); (e as { _through?(x: Gate, turn: number): void })._through?.(x, turn); pulled.get(g)!.delete(e); for (const rig of g.render?.rigs ?? []) if (rig.target === e && !rig.inShot) { rig.through(x); shows.get(g)!.passed(rig, x) } e.emit('portal', p); const s = p.o.sfx ?? (g.assets.has('sfx', 'whoosh_1') ? 'whoosh_1' : false); if (s && e.vel.lengthSq() > 0.2) guard('g.portal sfx', () => g.sfx?.(s, { at: p.other, volume: 0.35, pitch: 0.8 }))
+      const p = l.find((q) => q.gate === x)!; (e as { player?: Player }).player?.input._turned(turn); (e as { _through?(x: Gate, turn: number): void })._through?.(x, turn); pulled.get(g)!.delete(e); for (const rig of g.render?.rigs ?? []) if (rig.target === e && !rig.inShot) { rig.through(x); shows.get(g)!.passed(rig, x) } e.emit('portal', p); const s = p.o.sfx ?? 'whoosh'; if (s && e.vel.lengthSq() > 0.2) guard('g.portal sfx', () => g.sfx?.(s, { at: p.other, volume: 0.35, pitch: 0.8 }))
     }
   },
   frame(g) { if (portals.get(g)?.length) shows.get(g)!.frame() },
