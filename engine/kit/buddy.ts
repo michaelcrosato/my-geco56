@@ -66,7 +66,7 @@ export const buddyPlugin: Plugin = {
 /** What somebody does by himself whom nobody plays. m: him, w: the other one. */
 function minds(g: Game, T: Two, m: Pal, w: Pal) {
   const by = m.skills.by!, name = m.motion.name, d = apart(m, w), stays = () => { if (T.follows) { T.follows = false; m._legs?.stop() } }
-  if (by.made || LIES.has(name) || name === 'borne' || name === 'hoists' || w.motion.name === 'reaches_down' || m.parent || g.time < T.busy) { stays(); return } if (name === 'cups' || by.carries) { if (by.carries) T.ball = g.time; stays(); return }
+  if (by.made || LIES.has(name) || name === 'borne' || name === 'hoists' || w.motion.name === 'reaches_down' || m.parent || g.time < T.busy) { stays(); return } if (name === 'cups' || by.carries) { if (by.carries) T.ball = g.time; else if (d > 3.2) by.stop() /* she has gone on */; stays(); return }
   // First of all he helps, then he is glad with him, then he comes along.
   if (LIES.has(w.motion.name) && Math.abs(w.pos.y - m.pos.y) < 1 && d < 12) { if (d < 2.4) { stays(); if (w.motion.t > 1.1 /* she lies, and he has seen it */) { T.busy = g.time + 2.5; void m.do('help_up', w) } } else if (!T.follows) { T.follows = true; m.chase(w, { near: 1.4 }) } return }
   // From the top of a wall he holds his hand down to who stands at its foot.
