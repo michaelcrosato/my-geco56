@@ -4,7 +4,7 @@ import type { Body } from './keys'
 import type { V3 } from './mason'
 import type { Yard } from './yard'
 
-const ACROSS = new THREE.Vector3(1, 0, 0), SHAPE = [[0.02, 0.3], [0.1, 0.29], [0.13, 0.2], [0.16, 0.06], [0.23, 0], [0.21, 0], [0.13, 0.08]] as [number, number][], molds = new WeakMap<Game, { put(o: { pos: V3; rot?: number; scale?: number; name?: string }): Prop }>()
+const ACROSS = new THREE.Vector3(1, 0, 0), SHAPE = [[0.02, 0.3], [0.1, 0.29], [0.13, 0.2], [0.16, 0.06], [0.23, 0], [0.21, 0], [0.13, 0.08]] as [number, number][], molds = new WeakMap<Game, { put(o: { pos: V3; rot?: number; scale?: number; name?: string; shadow?: boolean }): Prop }>()
 /** It hangs from where it is put. */
 function mold(g: Game) { let m = molds.get(g); if (!m) molds.set(g, m = g.model((m) => { m.paint('gold'); m.lathe(SHAPE).at(0, -0.34); m.ball(0.05).at(0, -0.35); m.cylinder(0.015, 0.1).at(0, -0.02) }, { shape: 'none' }) as never); return m! }
 /** Deep and long, with the tones that a large bell has besides its own. */
@@ -21,9 +21,9 @@ function rings(g: Game, e: Prop, [x, y, z]: V3, r: number, ring: () => void) {
 /** On a post to the left of the way that he comes; face: that way. */
 export function bell(y: Yard, [x, up, z]: V3, face = 0) {
   const { g } = y, at = y.to(x, up, z), wood = (left: number, h: number, size: V3, tip = 0) => y.block('oak', [x + Math.cos(face) * left, h, z - Math.sin(face) * left], size, { turn: face + Math.PI / 2, tip, air: true }); wood(1.5, (up + 0.6) / 2, [0.16, up + 0.6, 0.16]); wood(0.75, up + 0.5, [0.12, 0.12, 1.7]); wood(1.21, up + 0.23, [0.09, 0.09, 0.72], 0.78)
-  rings(g, mold(g).put({ pos: [at[0], up + 0.44, at[2]], rot: face }), at, 0.55, () => g.sfx('bell_ding', { at }))
+  rings(g, mold(g).put({ pos: [at[0], up + 0.44, at[2]], rot: face, shadow: false }), at, 0.55, () => g.sfx('bell_ding', { at }))
 }
 /** The great one, by the middle of its rim. */
 export function greatBell(y: Yard, [x, up, z]: V3) {
-  const { g } = y, at = y.to(x, up, z), e = mold(g).put({ pos: [at[0], up + 0.38 * 3.6, at[2]], scale: 3.6, name: 'great bell' }); rings(g, e, at, 1.1, () => { g.sfx(GREAT, { at, range: 400, priority: 9 }); g.sfx('bell_ding', { at, pitch: 0.5, range: 400 }); g.shake(0.25); g.emit('great', e) })
+  const { g } = y, at = y.to(x, up, z), e = mold(g).put({ pos: [at[0], up + 0.38 * 3.6, at[2]], scale: 3.6, name: 'great bell', shadow: false }); rings(g, e, at, 1.1, () => { g.sfx(GREAT, { at, range: 400, priority: 9 }); g.sfx('bell_ding', { at, pitch: 0.5, range: 400 }); g.shake(0.25); g.emit('great', e) })
 }

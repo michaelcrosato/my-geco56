@@ -8,7 +8,7 @@ import type { Yard } from './yard'
 
 const LEFT = Math.PI / 2
 export function town(all: Yard) {
-  const { g } = all, [x, z] = TOWN, level = g.groundAt(x, z), y = all.turned([x, level, z], 0); g.village({ at: [x, z], houses: 5, r: 16, seed: 39, models: ['chapel', 'house_1', 'tavern', 'house_small_1', 'house_2'] })
+  const { g } = all, [x, z] = TOWN, level = g.groundAt(x, z), y = all.turned([x, level, z], 0); g.village({ at: [x, z], houses: 5, r: 16, seed: 39, models: ['chapel', 'house_1', 'house_4', 'house_small_1', 'house_2'] })
   hut(y.turned([-11.2, 0, -9.7], 0.86)); lookout(all.turned([x + 24, g.groundAt(x + 24, z - 9), z - 9], 0))
 }
 /** The king of the half-ruined castle, who has moved to where the roof keeps the rain out. */
@@ -19,8 +19,12 @@ function hut(y: Yard) {
   // A bed, a table, and what he took along: his chair, his colours, his portrait of the tower.
   y.block('oak', [-2.2, 0.26, -1.4], [1.3, 0.4, 2]).block('chalk', [-2.2, 0.5, -1.5], [1.2, 0.12, 1.8], { round: 0.05 }).block('cloth', [-2.2, 0.54, -1.1], [1.26, 0.13, 1.2], { round: 0.05 }).block('cloth', [0.2, 0.045, 0.3], [2.4, 0.02, 1.7], { air: true }).block('oak', [1.9, 0.42, 1.2], [0.9, 0.8, 0.9]).block('hands', [1.9, 0.9, 1.2], [0.24, 0.16, 0.24], { air: true })
   y.block('cloth', [0.4, 0.45, -1.7], [0.9, 0.12, 0.7]).block('oak', [0.4, 0.2, -1.7], [0.9, 0.4, 0.7]).block('oak', [0.4, 1, -2.1], [0.96, 1.5, 0.12]).drum('hands', [0.4, 1.74, -2.1], 0.12, 0.2, { sides: 8, air: true }); casement(y.turned([0, 0, -D / 2 + 0.13], 0), [2, 1.5, 0], 0.7)
-  const king = g.character('king', { pos: y.to(0.4, 0.05, -0.7), rot: y.turn, skills: true }), says = ['Oh! A guest! And no ladder far and wide.', 'The castle? It rains into every room.', 'Rang my bell, did you? One hears it up here.', 'Take the tower. The way home is through the air.'] as const, does = ['wave', 'shrug', 'nod', 'point'] as const; let n = 0
-  g.use(king, { label: 'Talk', run: (by) => { king.look(by); king.do(does[n % does.length], by); void g.say('The king', says[n++ % says.length]) } })
+  // He is at home as soon as somebody comes up the way: from the garden nobody would see him.
+  const says = ['Oh! A guest! And no ladder far and wide.', 'The castle? It rains into every room.', 'Rang my bell, did you? One hears it up here.', 'Take the tower. The way home is through the air.'] as const, does = ['wave', 'shrug', 'nod', 'point'] as const, at = y.to(0.4, 0.05, -0.7), make = () => g.character('king', { pos: at, rot: y.turn, skills: true }); let home = false, n = 0; void g.prepare(make)
+  g.update(() => {
+    if (home || !g.players.some((p) => p.entity && Math.hypot(p.entity.pos.x - at[0], p.entity.pos.z - at[2]) < 40)) return; home = true; const king = make()
+    g.use(king, { label: 'Talk', run: (by) => { king.look(by); king.do(does[n % does.length], by); void g.say('The king', says[n++ % says.length]) } })
+  })
 }
 /** Ivy, a ledge that leads round, a ladder: up there one sees over all of the garden. */
 function lookout(y: Yard) {

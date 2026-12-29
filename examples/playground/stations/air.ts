@@ -69,13 +69,13 @@ function ditch(y: Yard) {
 
 /** Paper in a hoop that hangs from a beam. A dive goes through it; whoever only runs at it swings the hoop, and tears it too. */
 function hoop(y: Yard) {
-  const { g } = y, top = 2.42, r = 0.8, mid = 1.32, low = mid - top, at = (make: (m: Maker) => void) => y.model([0, top, 0], make, { sculpt: { shape: 'none' } })
+  const { g } = y, top = 2.42, r = 0.8, mid = 1.32, low = mid - top, at = (make: (m: Maker) => void, shadow = true) => y.model([0, top, 0], make, { shadow, sculpt: { shape: 'none' } })
   for (const s of [-1, 1]) y.block('oak', [s * 1.5, top / 2, 0], [0.17, top, 0.17]).block('oak', [s * 1.5, 0.1, 0], [0.2, 0.2, 1.1]); y.block('oak', [0, top, 0], [3.5, 0.17, 0.2], { round: 0.03 })
   // Three things that swing together, seen from the beam: the ring on its ropes, the paper in it, and what is left of that.
   const ring = at((m) => {
     for (let i = 0; i < 12; i++) { m.paint(i % 2 ? '#f6f3ea' : '#e23c28', 'gloss'); m.geometry(new THREE.TorusGeometry(r, 0.055, 8, 5, Math.PI / 6 + 0.01).rotateZ(i * Math.PI / 6)).at(0, low, 0) }
     m.paint('#8a5f38', 'cloth'); for (const s of [-1, 1]) m.tube([[s * 0.55, -0.05, 0], [s * 0.5, low + 0.64, 0]], 0.018)
-  }), torn = at((m) => { m.paint('#f3ead2', 'cloth'); for (let i = 0; i < 11; i++) { const a = i * Math.PI * 2 / 11, l = 0.26 + 0.16 * ((i * 7) % 5) / 4; m.plate([[-0.2, 0], [0.2, 0], [0.05, -l]], 0.006).turn(0.5).at(0, r - 0.03, 0).turn(0, 0, -a).at(0, low, 0) } }), sheet = at((m) => {
+  }), torn = at((m) => { m.paint('#f3ead2', 'cloth'); for (let i = 0; i < 11; i++) { const a = i * Math.PI * 2 / 11, l = 0.26 + 0.16 * ((i * 7) % 5) / 4; m.plate([[-0.2, 0], [0.2, 0], [0.05, -l]], 0.006).turn(0.5).at(0, r - 0.03, 0).turn(0, 0, -a).at(0, low, 0) } }, false), sheet = at((m) => {
     m.paint('#f3ead2', 'cloth'); m.cylinder(r - 0.02, 0.012, { sides: 40, bevel: 0 }).turn(LEFT).at(0, low, 0); m.paint('#2f86dd', 'matte'); m.plate(Array.from({ length: 10 }, (_, i): [number, number] => { const a = i * Math.PI / 5, l = i % 2 ? 0.2 : 0.48; return [Math.sin(a) * l, Math.cos(a) * l] }), 0.03).at(0, low, 0)
   }); torn.visible = false; let swing = 0, fast = 0, gone = -9, way = 1, was = 0
   g.update((dt) => {

@@ -66,7 +66,7 @@ export class Yard {
   /** Notes in the air, in the order in which a good leap passes them. whole: when he has taken all of them in one go. */
   notes(at: readonly V3[], whole?: () => void) { this.air.add(at.map((p) => this.to(...p)), whole); return this }
   /** A sculpted thing (docs: models) at a place. */
-  model([x, y, z]: V3, make: (m: Maker) => void, o: PropOptions & { sculpt?: SculptOptions } = {}): Prop { const { sculpt, ...put } = o; return this.g.model(make, sculpt).put({ ...put, pos: this.to(x, y, z), rot: (typeof put.rot === 'number' ? put.rot : 0) + this.turn }) }
+  model([x, y, z]: V3, make: (m: Maker) => void, o: PropOptions & { sculpt?: SculptOptions } = {}): Prop { const { sculpt, ...put } = o; return this.g.model(make, sculpt).put({ ...put, pos: this.to(x, y, z), rot: (typeof put.rot === 'number' ? put.rot : 0) + this.turn, ...(this.g.render.quality.name === 'low' && { shadow: false }) }) }
 }
 
 /** Where somebody begins: a place, and the way he looks, and the view if that is another one. */

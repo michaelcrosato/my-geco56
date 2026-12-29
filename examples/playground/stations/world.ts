@@ -49,7 +49,7 @@ export const world: Station[] = [
     } }),
   station({ id: 'startle', at: [10.6, -25.6], face: BACK, from: [0, 4.2], moves: ['startle'], show: 'walk 1.95, stop 1.2, right+walk 0.8, back+run 0.8, stop 0.4', build: surprise }),
   station({ id: 'kerb', at: [-2.4, -18], face: BACK, from: [0, 5.2], moves: ['stumble'], show: 'sprint 0.95, stop 0.6',
-    build(y) { small(y, y.model([0, 0, 0], (m) => { m.paint(RED, 'paint'); for (const z of [2.3, -2.1]) m.box(3, 0.15, 0.22, 0.04).at(0, 0.065, z) }, { name: 'sills', tag: 'trips', sculpt: { shape: 'mesh' } })) } }),
+    build(y) { small(y, y.model([0, 0, 0], (m) => { m.paint(RED, 'paint'); for (const z of [2.3, -2.1]) m.box(3, 0.15, 0.22, 0.04).at(0, 0.065, z) }, { name: 'sills', tag: 'trips', shadow: false, sculpt: { shape: 'mesh' } })) } }),
   station({ id: 'bonk', at: [-11, 32.5], face: LEFT, from: [-8, 0], moves: ['rebuff', 'bonk'], show: 'sprint 1.2, stop 0.4, back+run 1, ahead+sprint 0.5, roll 0.1, wait 0.3, stop 1.6, back+run 0.7, stop 0.5',
     build(y) { for (const [r, c] of [[0.72, 0], [0.5, 1], [0.27, 0]]) y.block(c ? 'chalk' : 'push', [-0.004 - (0.72 - r) * 0.02, 1.15, 0], [0.02, r * 2, r * 2], { round: 0, air: true }) } }), // on the end of the castle, as high as nobody jumps
 
@@ -63,7 +63,7 @@ export const world: Station[] = [
     build(y) {
       const bed = y.model([0, 0, 0], (m) => {
         m.paint('#2b2422', 'stone'); m.box(9.2, 0.07, 1.9, 0.03).at(0, 0.02, 0); for (let i = 0; i < 90; i++) { const hot = m.rng.next() < 0.45; m.paint(hot ? '#ff5a14' : '#3a302c', hot ? 'glow' : 'stone'); m.rock(m.rng.range(0.1, 0.24), m.rng.range(0.05, 0.1)).at(m.rng.range(-4.4, 4.4), 0.05, m.rng.range(-0.8, 0.8)) }
-      }, { name: 'coals', tag: 'hot', sculpt: { shape: 'box' } }); bed.data.surface = 'stone'; small(y, bed); y.g.sfx('fire', { at: bed, loop: true, range: 13, volume: 0.8 }); if (y.g.render.quality.name !== 'low') for (const x of [-3, 0, 3]) y.g.fx('embers', y.to(x, 0.1, 0), { scale: 0.7 })
+      }, { name: 'coals', tag: 'hot', shadow: false, sculpt: { shape: 'box' } }); bed.data.surface = 'stone'; small(y, bed, 34); y.g.sfx('fire', { at: bed, loop: true, range: 13, volume: 0.8 }); if (y.g.render.quality.name !== 'low') for (const x of [-3, 0, 3]) y.g.fx('embers', y.to(x, 0.1, 0), { scale: 0.7 })
     } }),
 
   // ---- what moves ----
@@ -90,8 +90,8 @@ export const world: Station[] = [
     } }),
 ]
 
-/** On a weak phone small things are drawn only from near by. */
-export function small(y: Yard, e: Entity) { if (y.g.render.quality.name === 'low') y.g.frame(() => { const p = y.g.player.entity?.pos; if (p) e.visible = Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 12 }) }
+/** Small things are drawn only from near by: so many metres, fewer on a weak phone. */
+export function small(y: Yard, e: Entity, far = 24) { const { g } = y, most = g.render.quality.name === 'low' ? Math.min(far, 12) : far; g.frame(() => { e.visible = g.players.some((p) => p.entity && Math.hypot(e.pos.x - p.entity.pos.x, e.pos.z - p.entity.pos.z) < most) }) }
 /** A fist on a spring, in a wall with a box behind it. It shoots out after somebody who strolls by, and whoever ducks or is quick gets away. */
 function fist(y: Yard, at: Place, way: 1 | -1, blow: { weight: number; push: number; lift?: number }) {
   const long = 1.35, size = 0.2 + 0.09 * blow.weight, e = y.block('oak', [at[0], at[1], at[2] - way * 1.12], [size * 2.6, size * 2.6, 1.42]).model(at, (m) => {
@@ -132,7 +132,7 @@ function belt(y: Yard) {
   const long = 6, speed = 2.3, apart = 0.8, e = y.model([0, 0, 0], (m) => {
     m.paint('#4a5058', 'rubber'); m.box(1.5, 0.14, long, 0.02).at(0, 0.07, 0); m.paint(RED, 'paint'); for (const s of [-1, 1]) m.box(1.6, 0.17, 0.56, 0.06).at(0, 0.085, s * (long / 2 - 0.1))
     m.part('arrows', [0, 0, 0], () => { m.paint(GOLD, 'paint'); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) m.box(0.12, 0.008, 0.62).turn(0, Math.PI / 2 + s * 0.75, 0).at(s * 0.21, 0.142, (3 - i) * apart - 0.02) })
-  }, { name: 'belt', sculpt: { shape: 'box' }, data: { belt: { x: 0, z: -speed }, surface: 'metal' } }), arrows = e.part('arrows'); y.g.sfx(MOTOR, { at: e, loop: true, range: 12 }); y.g.frame(() => { arrows.position.z = -(y.g.time * speed % apart) })
+  }, { name: 'belt', sculpt: { shape: 'box' }, shadow: false, data: { belt: { x: 0, z: -speed }, surface: 'metal' } }), arrows = e.part('arrows'); small(y, e, 34); y.g.sfx(MOTOR, { at: e, loop: true, range: 12 }); y.g.frame(() => { arrows.position.z = -(y.g.time * speed % apart) })
 }
 /** Up it goes with whoever stands on it, and down again when it has waited a while. */
 function lift(y: Yard) {
@@ -147,7 +147,7 @@ function blower(y: Yard) {
   const far = -6.1, wide = 0.95, e = y.model([far, 0, 0], (m) => {
     m.paint(WOOD, 'wood'); m.box(0.7, 0.14, 1.7, 0.03).at(-0.1, 0.07, 0); for (const s of [-1, 1]) m.box(0.12, 1.1, 0.12).turn(0, 0, -0.18).at(-0.22, 0.6, s * 0.6); m.paint(RED, 'paint'); m.ring(0.92, 0.09).turn(0, 0, LEFT).at(0, 1.2, 0); m.paint(STEEL, 'metal'); for (let i = 0; i < 4; i++) m.cylinder(0.014, 1.8, { sides: 6 }).turn(i * Math.PI / 4, 0, 0).at(0.12, 1.2, 0)
     m.part('blades', [0, 1.2, 0], () => { m.paint(CREAM, 'paint'); for (let i = 0; i < 5; i++) m.group(() => m.box(0.05, 0.66, 0.34, 0.02).turn(0, 0.5, 0).at(0, 0.48, 0)).turn(i / 5 * 2 * Math.PI, 0, 0).at(0, 1.2, 0); m.paint(RED, 'paint'); m.ball(0.16).at(0, 1.2, 0) })
-  }, { name: 'wind machine', sculpt: { shape: 'box' } }), blades = e.part('blades'), r = new Rng('gusts') /* only to be seen */; let puff = 0; small(y, e)
+  }, { name: 'wind machine', sculpt: { shape: 'box' } }), blades = e.part('blades'), r = new Rng('gusts') /* only to be seen */; let puff = 0; small(y, e, 40)
   /* Now and then a squall that carries off whoever only runs. */ const squall = () => smooth(0.84, 0.96, Math.sin(y.g.time * 1.37)), gust = () => 4.3 + 0.7 * smooth(0.3, 1, Math.sin(y.g.time * 1.9)) + 2.6 * squall(), blown = (o: Entity) => { const x = o.pos.x - e.pos.x, z = o.pos.z - e.pos.z; return x > 0.4 && x < 12 && Math.abs(z) < wide + 0.1 && o.pos.y < 2.2 ? clamp((12 - x) / 1.2) : 0 }
   y.g.update((dt) => {
     for (const o of y.g.entities) { const h = o as Character, k = h.mover ? blown(h) : 0; if (k) h.mover!.blown.x += gust() * k }
@@ -162,7 +162,7 @@ function blower(y: Yard) {
 }
 /** A golden ring under water. Whoever swims through it rings it, and it comes back after a while. */
 function ring(y: Yard, at: Place) {
-  const e = y.model(at, (m) => { m.part('ring', [0, 0, 0], () => { m.paint('gold'); m.ring(0.55, 0.06).turn(LEFT); m.paint(GOLD, 'glow'); for (let i = 0; i < 8; i++) m.ball(0.035).at(Math.cos(i * 0.785) * 0.55, Math.sin(i * 0.785) * 0.55, 0.055) }) }, { name: 'ring', sculpt: { shape: 'none' } }), part = e.part('ring'); let rest = 0; small(y, e)
+  const e = y.model(at, (m) => { m.part('ring', [0, 0, 0], () => { m.paint('gold'); m.ring(0.55, 0.06).turn(LEFT); m.paint(GOLD, 'glow'); for (let i = 0; i < 8; i++) m.ball(0.035).at(Math.cos(i * 0.785) * 0.55, Math.sin(i * 0.785) * 0.55, 0.055) }) }, { name: 'ring', sculpt: { shape: 'none' } }), part = e.part('ring'); let rest = 0; small(y, e); small(y, e)
   y.g.update((dt) => { rest -= dt; const h = near(y, at); if (rest > 0 || !h || Math.hypot(h.x, h.y, h.z) > 0.9) return; rest = 6; y.g.sfx('bell_ding', { at: e }); y.g.fx('sparkle', y.to(...at)); y.g.emit('bell', at) })
   y.g.frame((dt) => { part.rotation.y += dt * 1.4; part.scale.setScalar(rest > 0 ? 0.001 : 1) })
 }
