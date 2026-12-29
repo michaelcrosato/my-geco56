@@ -118,6 +118,12 @@ export class Runner implements Rules, Maker {
   }
   /** Whose head swims does not go where he wants to. */
   private strays() { const { b } = this, a = b.ail ? astray(b) : 0, w = this.c.wish; if (!a || w.x * w.x + w.z * w.z < 0.01) return; const s = Math.sin(a), c = Math.cos(a), { x } = w; w.x = x * c + w.z * s; w.z = w.z * c - x * s; b.pad.aim() }
+  /** How far the ground goes that way, a hand's breadth less, if it ends before that and is deep there. */
+  private edge(x: number, z: number, far: number): number | undefined {
+    const { b } = this, { pos: p, g } = b.e, floor = (k: number) => b.around.floor(p.x + x * k, p.y, p.z + z * k) !== undefined; if (floor(far)) return
+    const X = p.x + x * far, Z = p.z + z * far; if (!(g.water?.depth(X, Z) > 0.5 * b.h) && b.around.cast(X, p.y + 0.55, Z, 0, -1, 0, 0.55 + 1.3 * b.h, true)) return
+    let on = 0, off = far; for (let i = 0; i < 6; i++) { const k = (on + off) / 2; if (floor(k)) on = k; else off = k } return Math.max(0, on - 0.1)
+  }
   /** The last steps to a thing he goes by himself, until the stick is pushed, or pushed another way than it was as he pressed. Before his hand is there that has to last a moment: he has only just asked for it. */
   private leads(L: Lead) {
     const { b, c } = this, W = b.flows && b.work?.spot ? b.work : undefined; let went = 0; if (L.on) { const p = L.on.place, q = L.was ??= { x: p.x, y: p.y, z: p.z }; L.x += p.x - q.x; L.z += p.z - q.z; went = Math.hypot(p.x - q.x, p.z - q.z) / STEP; copy(q, p) } const x = L.x - c.pos.x, z = L.z - c.pos.z, d = Math.hypot(x, z)
@@ -126,6 +132,8 @@ export class Runner implements Rules, Maker {
     if (L.along) {
       const { vel: v } = L.along, X = v.x + 5 * x, Z = v.z + 5 * z, s = Math.hypot(X, Z), k = s < 0.15 ? 0 : pushFor(s, c.speed, c.walkSpeed) / s; c.wish.set(X * k, 0, Z * k); b.pad.aim(); b.runs = true; b.sprints = s > 1.05 * c.speed; ask(b); return
     }
+    // Nobody is led over an edge, into deep water or down a height: he goes as far as the ground does, whatever moves on beyond it.
+    if (W && !L.way && !L.ends && d > 0.05) { const far = this.edge(x / d, z / d, Math.min(d, 0.3 + 0.14 * b.speed)); if (far !== undefined) { L.ends = true; L.on = undefined; L.x = c.pos.x + x / d * far; L.z = c.pos.z + z / d * far; return this.leads(L) } }
     // Enough to the side to have it at arm's length: from here his own way will do, and whoever only walks goes that in haste too.
     if (L.bends && L.way) {
       const by = x * L.way.z - z * L.way.x, on = x * L.way.x + z * L.way.z
