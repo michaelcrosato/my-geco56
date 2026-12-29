@@ -28,8 +28,8 @@ function post({ at, from, face = 0, look: a = face, post: own }: Station) { cons
 export function signs(g: Game, place: Place, mason: Mason, letters: Letters) {
   const all = place.stations; if (!all.length) return; const spots = all.map(post)
   all.forEach((s, i) => {
-    const { x, z, a } = spots[i], y = g.groundAt(x, z), top = y + 1.36, bx = x - Math.sin(a) * 0.02, bz = z - Math.cos(a) * 0.02
-    mason.block('oak', [x, y + 0.62, z], [0.11, 1.24, 0.11], { turn: a }).block('oak', [bx, top, bz], [WIDE + 0.1, TALL + 0.1, 0.06], { turn: a, tip: 0.2 })
+    const { x, z, a } = spots[i], y = g.groundAt(x, z), top = y + 0.98 /* so low that the view goes over it to whoever plays there */, bx = x - Math.sin(a) * 0.02, bz = z - Math.cos(a) * 0.02
+    mason.block('oak', [x, y + 0.43, z], [0.11, 0.86, 0.11], { turn: a }).block('oak', [bx, top, bz], [WIDE + 0.1, TALL + 0.1, 0.06], { turn: a, tip: 0.2 })
     // Its face looks at whoever comes, leaning back a little.
     letters.board(s.sign, WIDE, TALL, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.2, a, 0, 'YXZ')).setPosition(bx, top, bz).multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.036)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)))
     // For whoever stands before it and looks at it, or stands where the station begins, with empty hands. Whatever else is there to be used goes first.
