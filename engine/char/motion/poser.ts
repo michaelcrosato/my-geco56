@@ -18,6 +18,7 @@ import { Hair } from './hair'
 import { Aloft } from './aloft'
 import { Cape } from '../cape'
 import { Mantle } from '../mantle'
+import { Sway } from '../flesh/sway'
 import type { Care, Look } from './halves'
 import { Climb, Fall, Join, roundIn } from './join'
 import { gripOn } from './knobs'
@@ -96,14 +97,16 @@ export class Poser implements Look {
   /** Where the joint of his chest is when he stands. */ private readonly breast: Vector3
   private readonly cape?: Cape; /** What a flight is to whoever plays him, beyond his body. */ private aloft?: Aloft
   private readonly mantle?: Mantle
+  /** What hangs on a body of the game's own. */ private readonly sway: Sway | null
   /** Where he was drawn last, in the world; the move he was in, the step on which that began, and what his face says to it. */ private readonly root = new Vector3(); private shown = ''; private began = -1; private says?: string; /** Metres a second that he was moved then beyond his own speed. */ private readonly drift = new Vector3()
   /** Radians that rules turned him by at once, which no picture has shown yet; and the last step that was asked. */ private spun = 0; private asked = -1
 
   constructor(readonly c: Character) { this.springs = new Springs(c.id); this.fall = new Fall((x, z, from) => c.g.physics.ground(x, z, from, c))
-    const { anim, rig } = c; this.clips = new Repertoire(c); this.body = new Build(rig, (i) => anim.bones[i], c.pivot, c.radius, c.g.assets.model(c.modelName).root); this.pose = new Pose(this.body); this.was = new Pose(this.body); this.join = new Join(this.body); this.climb = new Climb(this.body.size.hip / 0.932); this.hands = new Hands(FINGERS, (n) => { const i = rig.index.get(n); return i === undefined ? undefined : anim.bones[i] }, c.pivot)
+    const { anim, rig } = c; this.clips = new Repertoire(c); this.body = new Build(rig, (i) => anim.bones[i], c.pivot, c.radius, c.g.assets.model(c.modelName).outline ?? c.g.assets.model(c.modelName).root); this.pose = new Pose(this.body); this.was = new Pose(this.body); this.join = new Join(this.body); this.climb = new Climb(this.body.size.hip / 0.932); this.hands = new Hands(FINGERS, (n) => { const i = rig.index.get(n); return i === undefined ? undefined : anim.bones[i] }, c.pivot)
     // A ray that starts inside a wall returns its origin with a zero normal. It is no foothold.
     this.cape = Cape.of(c.model)
     this.mantle = Mantle.of(c.model)
+    this.sway = c.g.assets.model(c.modelName).whole ? Sway.of(c.model) : null
     this.limbs = new Limbs(this.body, (at, up, down, g) => { const P = c.g.physics, h = P.ground(at.x, at.z, at.y + up, c); if (!h || h.normal.y <= 0 || h.y < at.y - down) return false; const on = gripOn(h.entity, 'point', 'flat', _v.set(at.x, h.y, at.z), h.normal); g.host = on.host; copy(g.at, on.at); copy(g.out, on.out); return true }, palmsOf(c.pivot, c.g.assets.meta('model', c.modelName)?.sockets, [this.body.bones[B.handL], this.body.bones[B.handR]], (n) => { const i = rig.index.get(n); return i === undefined ? undefined : anim.bones[i] }), (p, q, dt, fresh) => this.visor(p, q, dt, fresh))
     const breast = this.breast = this.body.hip.clone(); for (const i of [B.spine, B.middle, B.chest]) { breast.x += this.body.off[i * 3]; breast.y += this.body.off[i * 3 + 1]; breast.z += this.body.off[i * 3 + 2] }
     let neck = this.body.hip.y; for (const i of [B.spine, B.middle, B.chest, B.neck, B.head]) neck += this.body.off[i * 3 + 1]; this.crown = (this.springs.upright = c.mover.s.height) - neck; this.springs.deep = 0.6 * this.crown
@@ -170,7 +173,7 @@ export class Poser implements Look {
     const h = c.height, P = c.pivot; P.quaternion.setFromUnitVectors(UP, _w.copy(rope).applyQuaternion(_q.copy(c._ob.quaternion).invert())).slerp(_q.identity(), 1 - k); _v.set(0, -h, 0).applyQuaternion(P.quaternion); P.position.x = _v.x; P.position.z = _v.z; this.high = _v.y + h
   }
   private hung = 0; private high = 0; private readonly rope = new Vector3(0, 1, 0)
-  snap() { if (this.old) return; this.spun = 0; this.rising = false; this.dismount = undefined; this.lastEdge = undefined; this.seatLift = this.downhill = this.afterSlide = 0; this.openGround = this.slopeTime = -1; this.toeBend.fill(0); this.kneeAngle.fill(0); this.streaks(); this.aloft?.clear(); this.join.clear(); this.springs.clear(); this.limbs.clear(); this.habits?.clear(); this.hair?.clear(); this.cape?.clear(); this.mantle?.clear() }
+  snap() { this.sway?.clear(); if (this.old) return; this.spun = 0; this.rising = false; this.dismount = undefined; this.lastEdge = undefined; this.seatLift = this.downhill = this.afterSlide = 0; this.openGround = this.slopeTime = -1; this.toeBend.fill(0); this.kneeAngle.fill(0); this.streaks(); this.aloft?.clear(); this.join.clear(); this.springs.clear(); this.limbs.clear(); this.habits?.clear(); this.hair?.clear(); this.cape?.clear(); this.mantle?.clear() }
 
   frame(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
     now.part?.show(alpha)
@@ -332,6 +335,7 @@ export class Poser implements Look {
     body.write(p)
     if (this.cape) this.cape.frame(p, body, q, c, dt, care)
     if (this.mantle) this.mantle.frame(p, body, q, c, limbs, dt, care)
+    if (this.sway) if (care < 2) this.sway.frame(now.on === 'ground' ? c._ob.matrixWorld.elements[13] : -1e9, now.on !== 'ground', dt); else this.sway.clear()
     if (care < 1) {
       this.palm(0, dt); this.palm(1, dt)
       if (c.player) { this.aloft?.frame(now, dt); this.streaks(q.body.move.look.wind) }

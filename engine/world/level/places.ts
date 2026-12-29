@@ -17,6 +17,7 @@ import { cityPlan, dungeonPlan, housePlan, STREET } from './plans'
 import { STYLES, type LevelStyle } from './styles'
 import type { Town } from './town'
 import { trafficOf, type Crossing, type Traffic } from '../../kit/traffic'
+import { figuresOf } from '../../kit/traffic/crowd'
 
 export interface DungeonOptions {
   /** What kind of place: 'dungeon', 'crypt', 'cave', 'castle', 'temple', 'sewer', 'mine', 'scifi', 'lab', 'toy' … Default 'dungeon'. */
@@ -82,6 +83,8 @@ export interface CityOptions {
   cars?: number
   /** How many people walk there. Default: as many as fit, up to 220; none where cars is 0. */
   people?: number
+  /** Who they are: names of painted people, or of bodies of your own: ['baker', 'granny']. Default: people of the library in many colours. */
+  folk?: string[]
   /** Whoever is on foot may take any car by its door. Default false. */
   take?: boolean
   /** Share of blocks that are parks, 0 to 1. Default 0.18. */
@@ -102,7 +105,7 @@ export interface City extends Level {
   /** Middle of every park; there is one at least, unless parks is 0. */ parks: Vector3[]; /** Its cars, people and lights: what g.traffic() gives. */ readonly traffic: Traffic }
 export function makeCity(g: Game, make: (map: string[], o: LevelMapOptions) => Level, o: CityOptions): City {
   const seed = o.seed ?? g.seed, cell = o.level?.cell ?? STYLES.city.skin.cell, [cols, rows] = o.blocks ?? [3, 3], b = o.block ?? [21, 33]; if (!(cols >= 1 && rows >= 1 && cols * rows <= 100)) fail(`g.city: blocks is [${o.blocks}].`, 'Give 1 to 10 each way, such as [3, 3].')
-  const p = cityPlan(new Rng(`${seed}/city`), { cols, rows, block: [Math.max(5, Math.round(b[0] / cell)), Math.max(5, Math.round(b[1] / cell))], parks: o.parks ?? 0.18, shops: o.shops ?? 1 }), life = { ...(o.cars !== undefined && { cars: o.cars }), ...(o.people !== undefined ? { people: o.people } : o.cars === 0 && { people: 0 }), ...(o.take && { take: true }) }, l = make(p.rows, { seed, ...o.level, rot: 0 /* its streets run along the axes */, ...(o.level?.traffic !== false && { traffic: { ...life, ...o.level?.traffic } }), style: 'city' }) as City
+  if (o.folk) figuresOf(g, o.folk) /* a name that is wrong is told here */; const p = cityPlan(new Rng(`${seed}/city`), { cols, rows, block: [Math.max(5, Math.round(b[0] / cell)), Math.max(5, Math.round(b[1] / cell))], parks: o.parks ?? 0.18, shops: o.shops ?? 1 }), life = { ...(o.cars !== undefined && { cars: o.cars }), ...(o.people !== undefined ? { people: o.people } : o.cars === 0 && { people: 0 }), ...(o.folk && { folk: o.folk }), ...(o.take && { take: true }) }, l = make(p.rows, { seed, ...o.level, rot: 0 /* its streets run along the axes */, ...(o.level?.traffic !== false && { traffic: { ...life, ...o.level?.traffic } }), style: 'city' }) as City
   const { xs, ys, X, Z, y } = crossings(l, p.blocks), last = <T>(a: T[]) => a.length - 1; l.lines = [...xs.map((_, i): [Vector3, Vector3] => [new Vector3(X(i), y, Z(0)), new Vector3(X(i), y, Z(last(ys)))]), ...ys.map((_, j): [Vector3, Vector3] => [new Vector3(X(0), y, Z(j)), new Vector3(X(last(xs)), y, Z(j))])]
   l.streets = p.streets.map(([x, y]) => l.at(x, y)); Object.assign(l, { start: startOf(g, l, p.blocks) }); l.parks = p.blocks.filter((q) => q.park).map((q) => l.at(q.x + (q.w >> 1), q.y + (q.h >> 1))); const traffic = () => trafficOf(g) ?? fail('This city has no traffic.', 'It was built with level: { traffic: false }.'); Object.defineProperties(l, { traffic: { get: traffic }, crossings: { get: () => traffic().crossings } }); return l
 }

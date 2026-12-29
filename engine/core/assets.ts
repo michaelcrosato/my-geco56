@@ -38,7 +38,7 @@ export interface AssetMeta {
   mood?: string
   [k: string]: any
 }
-export interface ModelData { name: string; root: Object3D; clips: AnimationClip[]; meta: AssetMeta }
+export interface ModelData { name: string; root: Object3D; clips: AnimationClip[]; meta: AssetMeta; /** Its shape may still be in the making, beside the game: finishes it now, for whoever has to read it. */ whole?(): void; /** Points on its outside until then, for whoever measures it. */ outline?: Object3D }
 
 const te = new TextDecoder()
 /** Is all of an element here? Then the next script of the file stands behind it. What else may be there by then, a game has hung into the page. */
@@ -166,6 +166,8 @@ export class Assets {
   model(name: string, where = 'model'): ModelData { const m = this.models.get(name); if (!m) throw this.missing('model', name, where); const key = `model:${name}`; if (!this.used.has(key)) { this.used.add(key); for (const k of m.meta.needs ?? []) { const t = this.textures.get(k.slice(8)); if (t) this.pictures.want(t) } } return m }
   /** A shared move for a skeleton family, stored as "rig/name". */
   clip(name: string): AnimationClip | undefined { this.used.add(`clip:${name}`); return this.clips.get(name) }
+  /** @internal takes in a model that a game has made while it runs, under a name of its own: whoever asks for that gets it, like one of the library. m.name is another one if it takes the place of an older one: what was worked out for that is not true of it */
+  adopt(name: string, m: ModelData) { for (const n of new Set([name, m.name])) { this.models.set(n, m); this.manifest[`model:${n}`] = m.meta } }
   /** @internal lets plugins replace a model while loading, e.g. to share materials */
   eachModel(fn: (m: ModelData) => void) { for (const m of this.models.values()) fn(m) }
 }

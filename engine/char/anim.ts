@@ -140,7 +140,8 @@ const rigs = new Map<string, Rig>()
 /** The skeleton family of a model. Models without one get a family of their own. */
 export function rigFor(g: Game, name: string, root: Object3D, family?: string): Rig {
   const id = family ?? 'own:' + name; let r = rigs.get(id)
-  if (!r) rigs.set(id, r = new Rig(id, root, family ? (g.assets.manifest[`data:rig/${family}`] as any) : undefined))
+  // A body of a game's own may be a child or a giant: it knows what the family is like.
+  if (!r) rigs.set(id, r = new Rig(id, family && (g.assets.meta('model', name) as { kin?(): Object3D } | undefined)?.kin?.() || root, family ? (g.assets.manifest[`data:rig/${family}`] as any) : undefined))
   return r
 }
 export const skinnedIn = (o: Object3D) => { const l: SkinnedMesh[] = []; o.traverse((x) => { if ((x as SkinnedMesh).isSkinnedMesh) l.push(x as SkinnedMesh) }); return l }

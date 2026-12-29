@@ -9,6 +9,8 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
 const ASKED = {
+  // people of one's own
+  'g.body': ['FleshOptions:', 'docs bodies'], 'how do I make my own character': ['g.body'], 'custom character': ['g.body'], 'character creator': ['g.body'], 'frog in a waistcoat': ['docs bodies'], BodyMaker: ['wear(', 'put('], FleshWearOptions: ['pattern?', 'sleeves?'], 'put a hat on a person': ['wear'], 'parrot on the shoulder': ['hold('], 'facial expressions': ['Character.feel'], bodies: ['# Bodies'], 'who walks the streets': ['folk'],
   // somebody runs on and on
   'endless runner': ['docs runner', 'g.runner'], 'infinite runner': ['docs runner'], 'temple run': ['docs runner'], 'subway surfers': ['docs runner'], downhill: ['docs runner'], paperboy: ['docs runner'], skiing: ['docs runner'], 'river raft': ['docs runner'], 'how do I make an endless runner': ['g.runner'], 'how do I make the player swipe to change lanes': ['docs runner'], 'fly through a corridor': ['docs runner'], runner: ['# Endless runners'], 'play a note': ['MusicPlayer.note'], 'g.music.note': ['seconds?'], 'g.runner': ['RunnerOptions:', 'chaser?', 'Gives back RunnerGame'], RunnerPiece: ['low(', 'coins('], RunnerOptions: ['pieces?', 'style?'], RunnerStyleOptions: ['road?', 'things?'],
   'recenter camera': ['recenter'], 'camera behind the player': ['recenter'], 'reset the camera': ['recenter'],
