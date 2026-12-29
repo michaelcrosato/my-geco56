@@ -9,11 +9,11 @@ import { SIDE, type Cells } from './cells'
 /** So many squares are looked at in a step, and so many made anew. */ const LOOKS = 64, FEW = 3, /** Metres around those who play within which a wide land has sheets: farther away everybody rests. */ NEAR = 430
 /** body: none where a square has frost, but no water. */ interface Sheet { body?: any; /** For each corner the height of the ice, NaN where there is none. */ y: Float32Array; /** What its square and those behind it were like when it was made. */ was: number }
 export class Ice {
-  private readonly sheets = new Map<number, Sheet>(); /** The veil that it belongs to. */ of?: Veil; private next = 0; private pools: Water[] = []; private asked = -1; /** Another number for other water. */ private sum = 0
-  constructor(readonly g: Game) {}
+  private readonly g: Game; private readonly sheets = new Map<number, Sheet>(); private next = 0; private pools: Water[] = []; private asked = -1; /** Another number for other water. */ private sum = 0
+  constructor(/** The veil that it lies under. */ private readonly of: Veil) { this.g = of.g }
   /** The height of the ice at a place, if there is any: the same triangles that people stand on. */
   at(x: number, z: number): number | undefined {
-    const c = this.of?._cells; if (!c || !this.pools.length) return undefined; const u = (x - c.x0) / c.cell - 0.5, v = (z - c.z0) / c.cell - 0.5, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0) return undefined; const s = this.sheets.get((j >> 5) * c.n + (i >> 5))
+    if (!this.pools.length) return undefined; const c = this.of._cells, u = (x - c.x0) / c.cell - 0.5, v = (z - c.z0) / c.cell - 0.5, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0) return undefined; const s = this.sheets.get((j >> 5) * c.n + (i >> 5))
     if (!s) { if (!this.wide || c.at(x, z) < FIRM) return undefined; const h = this.top(x, z); return h > this.bed(x, z) ? h : undefined }
     const a = u - i, b = v - j, k = (j & 31) * WIDE + (i & 31), p = s.y[k + 1], q = s.y[k + WIDE], r = a + b < 1 ? s.y[k] : s.y[k + WIDE + 1]; return p === p && q === q && r === r ? a + b < 1 ? r + a * (p - r) + b * (q - r) : r + (1 - a) * (q - r) + (1 - b) * (p - r) : undefined
   }
@@ -23,9 +23,8 @@ export class Ice {
   /** How high the ground lies, roughly over kilometres: there an exact answer makes a piece of land. */
   private bed(x: number, z: number): number { const { land } = this.g, soil = land?.soil; return soil?.wide ? soil.rough(x, z, 2) : this.g.terrainHeight?.(x, z) ?? -1e5 }
   /** Once in every step: some squares after the others, whether frost has come or gone there. Before anybody sees the scene all of them. */
-  tick(veils: readonly Veil[]) {
-    const { g } = this, v = this.of?.alive ? this.of : veils.find((v) => v._o.freezes); if (v !== this.of) { this.clear(); this.of = v } if (!v) return; const { tick } = g.clock, { all } = g.water
-    const c = v._cells, { n } = c; if (all.length !== this.asked || tick % 60 === 0) {
+  tick() {
+    const { g, of: v } = this, { tick } = g.clock, { all } = g.water, c = v._cells, { n } = c; if (all.length !== this.asked || tick % 60 === 0) {
       // Water that has come, gone or risen: all sheets are looked at anew.
       this.asked = all.length; let sum = 0; this.pools = all.filter((w) => w.alive && w.kind !== 'lava' && w.kind !== 'ice' && v._spans(w.level)); for (const w of this.pools) sum = sum * 1.7 + w.level + 9; if (sum !== this.sum) { this.sum = sum; for (const [k, s] of this.sheets) if (this.pools.length) s.was = NaN; else this.drop(k, s, c) }
     }
@@ -50,7 +49,7 @@ export class Ice {
   private drop(k: number, s: Sheet, c: Cells) { this.sheets.delete(k); if (!s.body) return; this.g.physics.leave(s.body, true); this.g.physics.dirty = true; this.told(c.x0 + (k % c.n) * c.side, c.z0 + Math.floor(k / c.n) * c.side, c.side) }
   /** Whoever plans ways hears of it. */
   private told(x: number, z: number, side: number) { this.g.nav?.dirty([x + side / 2, 0, z + side / 2], side * 0.75) }
-  clear() { for (const s of this.sheets.values()) if (s.body) this.g.physics.leave(s.body, true); this.sheets.clear(); this.of = undefined; this.next = this.sum = 0; this.pools = []; this.asked = -1 }
+  clear() { if (this.sheets.size) for (const [k, x] of [...this.sheets]) this.drop(k, x, this.of._cells); this.next = this.sum = 0; this.pools = []; this.asked = -1 }
 }
 const WIDE = SIDE + 1, NONE = new Float32Array(WIDE * WIDE).fill(NaN)
 /** One number out of those before and what a square is like now. */ const like = (h: number, c: Cells, k: number) => Math.imul(h ^ (c.tiles[k] ? c.tiles[k]!.turn + 1 : -Math.round(c.even[k] * 4096) - 1), 16777619)

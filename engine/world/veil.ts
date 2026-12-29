@@ -97,12 +97,12 @@ const long = (l: readonly number[]) => { let s = 0; for (let i = 2; i < l.length
 
 export class Veil {
   /** What it looks like, by the name it was made with. */ readonly look?: VeilLook; readonly alive: boolean = true
-  /** @internal */ readonly _o: Look; /** @internal */ _strokes: VeilStroke[] = []; private flood?: { on: boolean; amount: number; ticks: number; k: number }; private made?: Cells; private shown?: Shown; private speed: number; private readonly stops: ReadonlySet<string>; private readonly lasts: number
+  /** @internal */ readonly _o: Look; /** @internal The ice on the water under it, if it freezes any. */ readonly _ice?: Ice; /** @internal */ _strokes: VeilStroke[] = []; private flood?: { on: boolean; amount: number; ticks: number; k: number }; private made?: Cells; private shown?: Shown; private speed: number; private readonly stops: ReadonlySet<string>; private readonly lasts: number
   /** Between which heights it lies, given or found out. */ private between = ALL; private readonly said: boolean; /** In a level under another one, on the land with all its houses, or everywhere. Nobody has said as long as there is none. */ private home?: Level | 'above' | 'all'; private deep?: number
   /** @internal */ constructor(readonly g: Game, o: VeilOptions) {
     const base: Look = o.look ? pickNamed(LOOKS, o.look, 'look', 'g.veil') : { ...LOOKS.dry, kind: 'plain', surface: undefined, cover: ['#ffffff', 0], dye: ['#ffffff', 0], sat: 1, light: 1, grass: ['#ffffff', 0], tall: 1, thick: 1, leaf: ['#ffffff', 0], leaves: 1 }, l = this._o = structuredClone(base), hex = (t: Tint) => `#${toColor(t).getHexString()}`; this.look = o.look
     if (o.tint !== undefined) { l.dye = [hex(o.tint), Math.max(0.6, base.dye[1])]; if (!o.look) { l.grass = [hex(o.tint), 0.7]; l.leaf = [hex(o.tint), 0.7] } } if (o.cover !== undefined) { l.cover = [hex(o.cover), base.cover[1] || 0.92]; if (o.look !== 'frost') l.grass = [hex(o.cover), Math.max(0.6, l.grass[1])]; if (!o.look) l.leaf = [hex(o.cover), 0.8] } if (o.glow !== undefined) l.edge = [hex(o.glow), base.edge[1] || 4]
-    if (o.saturation !== undefined) l.sat = o.saturation; if (o.light !== undefined) l.light = o.light; if (o.leaves !== undefined) l.leaves = clamp(o.leaves); if (o.grass !== undefined) { l.tall = Math.max(0, o.grass); l.thick = o.grass > 1 ? 2 : Math.min(1, 0.4 + o.grass * 0.6) } if (o.dark !== undefined) { l.dark = clamp(o.dark); l.who = Math.max(l.who, l.dark) } if (o.grip !== undefined) l.grip = o.grip; if (o.freezes !== undefined) l.freezes = o.freezes
+    if (o.saturation !== undefined) l.sat = o.saturation; if (o.light !== undefined) l.light = o.light; if (o.leaves !== undefined) l.leaves = clamp(o.leaves); if (o.grass !== undefined) { l.tall = Math.max(0, o.grass); l.thick = o.grass > 1 ? 2 : Math.min(1, 0.4 + o.grass * 0.6) } if (o.dark !== undefined) { l.dark = clamp(o.dark); l.who = Math.max(l.who, l.dark) } if (o.grip !== undefined) l.grip = o.grip; if (o.freezes !== undefined) l.freezes = o.freezes; if (l.freezes) this._ice = new Ice(this)
     this.speed = o.grows ?? 0; this.lasts = o.lasts ?? 0; if (o.lasts !== undefined && !(o.lasts > 0)) fail(`g.veil(): lasts is ${o.lasts}.`, 'Give the seconds until a place has got rid of it, or leave it out: then it stays.'); this.stops = new Set(o.stops ?? (o.look === 'burnt' ? ['water', 'rock', 'path', 'sand', 'snow', 'ice'] : [])); this.said = !!o.between; if (o.between) this.between = [o.between[0] - 0.3, o.between[1]]
   }
   /** @internal Its numbers. They are laid out when they are first needed, for the land may be made after it. */
@@ -178,7 +178,7 @@ export class Veil {
   /** @internal Tells the card what has changed; i: which of all it is. */
   _show(i: number) { const { g } = this; if (this._o.thick > 1) g.land?.greens(); this.shown ??= new Shown(g.render.gpu.book, this._cells); this.shown.write(i, this._o, this.between, this.falls) }
   /** @internal What flies and is heard at its edge. */ _frame(dt: number) { if (!this.front) { this.front = new Front(this.g, this._o, (x, z) => this._floor(x, z)); this.front.ready() } if (this.made && !this.g.paused) this.front.frame(this.made, dt) } private front?: Front
-  /** @internal */ _drop() { this.shown = undefined; this.front?.quiet() }
+  /** @internal */ _drop() { this._ice?.clear(); this.shown = undefined; this.front?.quiet() }
 }
 /** The part of the world that a veil has numbers for, and how close they lie. */
 function extent(g: Game): { x: number; z: number; wide: number; cell: number } {
@@ -208,26 +208,26 @@ declare module '../game' {
 /** Is there a roof over the ground? */
 const roofed = (g: Game, x: number, z: number, y = g.terrainHeight?.(x, z) ?? 0) => isFinite((g as any).roofAt?.(_v.set(x, y + 0.5, z)) ?? Infinity)
 /** So many at once are drawn. */ const MOST = 7, /** Grounds on which frost is slippery: grass and earth hold feet all the same. */ HARD = /stone|rock|path|ice|wood|metal|tile|glass|concrete/
-export const veilPlugin: Plugin & { ice?: Ice } = {
+export const veilPlugin: Plugin = {
   name: 'veil', order: -2 /* grass asks the card for it when it is drawn */,
   install(g) {
-    const all: Veil[] = g._veils = [], ice = this.ice = new Ice(g); g._iced = (x, z) => ice.at(x, z)
+    const all: Veil[] = g._veils = []; let by: Veil | undefined; g._iced = (x, z) => { for (const v of all) { const y = v._ice?.at(x, z); if (y !== undefined) { by = v; return y } } return undefined }
     // What lies uppermost at a place that one walks on.
     const upon = (x: number, z: number, y?: number): Veil | 'ice' | 'snow' | undefined => {
-      const top = ice.at(x, z); if (top !== undefined && (y === undefined || Math.abs(y - top) < 0.6)) return ice.of!._o.surface ? ice.of : 'ice' /* snow lies on it */; const { white } = g.sky.now; let fallen = white > 0.55 && !all.some((v) => v.look === 'snow')
+      const top = g._iced!(x, z); if (top !== undefined && (y === undefined || Math.abs(y - top) < 0.6)) return by!._o.surface ? by : 'ice' /* snow lies on it */; const { white } = g.sky.now; let fallen = white > 0.55 && !all.some((v) => v.look === 'snow')
       for (let i = all.length; i--;) { const v = all[i], l = v._o; if ((l.surface || fallen && l.melts) && v._at(x, z, y) > 0.5) { if (l.surface) return v; fallen = false } } return fallen && !roofed(g, x, z, y) ? 'snow' : undefined
     }
     g._lies = (x, z, y) => { const u = upon(x, z, y); return u instanceof Veil ? u._o.surface : u }; g._soil = (x, z, y) => { const u = upon(x, z, y); return u instanceof Veil ? u._o.soil : u }
-    g._slips = (x, z, y) => { if (!all.length) return undefined; if (ice.at(x, z) !== undefined) return ice.of!._o.surface ? undefined : 0.3; for (let i = all.length; i--;) { const v = all[i], k = v._o.grip; if (k !== undefined && k !== 1 && v._at(x, z, y) > 0.5 && (v._o.kind !== 'crystal' || HARD.test(g._under(x, z)))) return k } return undefined }
+    g._slips = (x, z, y) => { if (!all.length) return undefined; if (g._iced!(x, z) !== undefined) return by!._o.surface ? undefined : 0.3; for (let i = all.length; i--;) { const v = all[i], k = v._o.grip; if (k !== undefined && k !== 1 && v._at(x, z, y) > 0.5 && (v._o.kind !== 'crystal' || HARD.test(g._under(x, z)))) return k } return undefined }
     g.veil = (look, more) => {
       const o = typeof look === 'string' ? { ...more, look } : { ...look, ...more }; check(o, 'VeilOptions', 'g.veil'); if (g._veils.length >= MOST) fail(`g.veil(): there are ${MOST} already.`, 'One veil may lie in any number of places: const ash = g.veil(\'ash\'), then ash.spread(…) again and again. Take away what is over with veil.remove().')
       const v = new Veil(g, o); g._veils.push(v); g.render.gpu.wants.veil = true /* before the first picture, so that all shaders know of it */; g.prints.stamps.ahead(); return v
     }
   },
-  postTick(g) { if (!g._veils.length) return; for (const v of [...g._veils]) v._tick(); this.ice!.tick(g._veils) },
+  postTick(g) { if (!g._veils.length) return; for (const v of [...g._veils]) v._tick(); for (const v of g._veils) v._ice?.tick() },
   frame(g, dt) { for (const v of g._veils) v._frame(dt) },
   draw(g) {
     const { gpu } = g.render, l = g._veils; if (!l.length) { gpu.wants.veil = false; return } if (!(PICTURES.cloudMap.value as { isSheet?: boolean }).isSheet) PICTURES.cloudMap.value = patches(g) /* a room has no sky that would have painted them */; const { book } = gpu; l.forEach((v, i) => v._show(i)); const F = book.floats /* asked now, for it may have grown */; if (l.some((v) => v.look === 'snow')) GLOBALS.gCover.value.x = 0 /* that veil shows it */; F[0] = l.length; F[1] = ((g.clock.tick + g.alpha - 1) / 8) % ROUND + 1; book.changed(0, 2); book.send()
   },
-  sceneEnd(g) { this.ice!.clear(); for (const v of g._veils) v._drop(); g._veils.length = 0; const { gpu } = g.render; if (gpu.wants.veil) { gpu.wants.veil = false; gpu.book.clear() } },
+  sceneEnd(g) { for (const v of g._veils) v._drop(); g._veils.length = 0; const { gpu } = g.render; if (gpu.wants.veil) { gpu.wants.veil = false; gpu.book.clear() } },
 }
