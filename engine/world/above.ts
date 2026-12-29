@@ -41,7 +41,7 @@ export class Above {
     const { map: m, cut, photo, all } = this, x = m.canvas.getContext('2d')!, k = m.canvas.width / m.w, inside = cut < Infinity; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, m.canvas.width, m.canvas.height); if (photo) x.drawImage(photo, 0, 0, m.canvas.width, m.canvas.height); x.setTransform(k, 0, 0, k, -m.x * k, -m.z * k)
     const shape = (s: Solid) => { x.beginPath(); s.path.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath() }, floor = inside ? cut - 1.9 : 0, tall = all.map((s) => s.high).sort((a, b) => a - b)[all.length >> 1] ?? 0
     if (!photo) for (const s of [...all].sort((a, b) => a.high - b.high)) if (!inside || s.high < cut - 0.8) { shape(s); const v = 150 + Math.max(-40, Math.min(70, (s.high - (inside ? floor : tall)) * 9)); x.fillStyle = `rgb(${v | 0},${v * 0.95 | 0},${v * 0.86 | 0})`; x.fill() }
-    for (const s of all) if (inside ? s.low < cut - 0.5 && s.high > cut - 0.3 && s.high - s.low > 0.6 : !photo && s.high - s.low > 1.2 && s.wide < 60) { shape(s); x.fillStyle = inside ? '#26221d' : 'rgba(60,52,44,.8)'; x.fill(); x.lineWidth = 1.5 / k; x.strokeStyle = inside ? '#8d8371' : 'rgba(20,16,12,.8)'; x.stroke() } m.turn++
+    for (const s of all) if (inside ? s.low < cut - 0.5 && s.high > cut - 0.3 && s.high - s.low > 0.6 : !photo && s.high - s.low > 1.2 && s.wide < 60) { shape(s); x.fillStyle = inside ? '#26221d' : 'rgba(56,48,40,.9)'; x.fill(); x.lineWidth = 1.5 / k; x.strokeStyle = inside ? '#8d8371' : 'rgba(20,16,12,.8)'; x.stroke() } m.turn++
   }
   /** A picture from straight above, as soon as the card can take one. */
   private shoot() {
