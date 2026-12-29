@@ -21,7 +21,7 @@ A whole game of it, with a volcano, a canyon and a hermit: `examples/surveyor`.
 
 ## What comes by itself over 1200 m
 - **Ranges, valleys, lakes, deep woods and open country** in the manner of the biome; round `[0, 0]` it is gentle. `volcano` has its burning mountain.
-- **Rivers** run in the valleys, from a spring to a lake or the sea; one that finds no way out ends in a pool. `rivers: 6`, `false`, or your own from spring to mouth: `rivers: [[[300, -200], [80, 60], [-400, 500]]]`. In `snow` the lakes are ice that carries.
+- **Rivers** run in the valleys, from a spring to a lake or the sea; one that finds no way out ends in a pool. They keep away from `[0, 0]`, `flat` and `runways`. `rivers: 6`, `false`, or your own from spring to mouth: `rivers: [[[300, -200], [80, 60], [-400, 500]]]`. In `snow` the lakes are ice that carries.
 - **Sights**, one for some 400 metres of its side, each where it belongs: a tower on a hill, a wreck on the shore, a waterfall where the land falls. No kind comes twice before all that suit the land were there. `landmarks: ['temple', 'arch']` puts up just these, `false` none, `paths: false` only the trails.
 - **Your own land**: `height: (x, z, natural) => …` gets all of that too. Return the same number for the same place, always: the land is worked out while people walk through it. Rain cuts gullies into steep slopes and raises nothing; `rain: 0` keeps your heights exactly.
 - **Roads**: points far apart are joined round what is steep and wet, with bridges over rivers: `paths: [[[0, 60], [-900, 640]]]`, `width: 6` and up for cars. `world.path` and `world.road` later do the same.

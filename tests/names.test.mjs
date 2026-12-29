@@ -27,6 +27,9 @@ test('whoever drives or stands on a podium may be somebody of the library', () =
   assert.deepEqual(people(`g.race({ racers: [{ driver: 'barbarian' }, { driver: 'fox' }, { driver: 'racer' }] }); g.say({ who: 'king', text: 'Go!' })`), ['model:barbarian'], 'a fox is a creature, a speaker is a name')
   assert.deepEqual(people(`g.ceremony({ standings: [{ name: 'Ada', who: 'king' }, { name: 'Bo', who: 'bear' }, { name: 'Cy', racer: { driver: 'monk' } }] })`), ['model:king', 'model:monk'])
 })
+test('a table of who stands where is packed by the column that the game hands to g.character, and one of who says what is not', () => {
+  const got = packed(`const F = [{ who: 'monk', line: 'Late.' }, { who: 'orc' }]; for (const f of F) g.character(f.who, { pos: [1, 2] })`), said = packed(`const F = [{ who: 'monk', line: 'Late.' }]; for (const f of F) g.say(f.who, f.line)`); assert.ok(got.includes('model:monk') && got.includes('model:orc')); assert.ok(!said.includes('model:monk'))
+})
 test('states of somebody are no things, a list of things is', () => {
   const people = (code) => packed(code).filter((k) => /^model:(swat|barrel)$/.test(k)), does = "interface Cat { does: 'sleep' | 'walk' | 'swat' | 'purr' }\ncat.does = 'swat'"
   assert.deepEqual(people(does), []); assert.deepEqual(people(does + "; g.prop('swat')"), ['model:swat'], 'here it is asked for'); assert.deepEqual(people("type Load = 'barrel' | 'crate_wood'\nconst load: Load = 'barrel'"), ['model:barrel']); assert.deepEqual(people("cat.does = 'swat'"), ['model:swat'], 'nobody says what it is')
