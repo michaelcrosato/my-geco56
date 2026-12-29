@@ -40,7 +40,7 @@ export class Wardrobe {
     const body = trunk(f, g, loose).filter((_, i) => i !== 4), blobs = [...this.hem(body, y, 0.008 * k), ...(o.sleeves > 0 ? [0, 1].flatMap((i) => arm(f, i as 0 | 1, ga, o.sleeves, { loose: 1.2, flare: (o.flare ?? 0) * k })) : [0, 1].map((i) => ball(ARM[i], add(f.at(`upperarm_${SIDES[i]}`), [-0.02 * k * sign(i as 0 | 1), -0.006 * k, 0]), [0.05 * f.t + ga, 0.055 * f.t + ga, 0.056 * f.t + ga], 0.04 * k)))]
     if (o.hem < 0.6) for (const i of [0, 1] as const) blobs.push({ ...limb(TRUNK, [sign(i) * 0.075 * k * f.n.hips, y, f.at('pelvis')[2] + 0.028 * k], [sign(i) * 0.075 * k * f.n.hips, y + 0.16 * k, f.at('pelvis')[2] + 0.028 * k], (0.094 + 0.02 * (1 - o.hem)) * f.t * (0.5 + 0.5 * f.n.hips) + g, 0.07 * f.t + g, 0.06 * k), cut: [0, 0.008 * k] })
     const R = 0.054 * k * (0.35 + 0.65 * f.n.thick), carve = (b: Blob, soft = 0.006) => blobs.push({ ...b, k: soft * k, carve: true })
-    if (o.neck === 'high') blobs.push({ ...limb(TRUNK, add(f.at('head'), [0, 0.0 * k, -0.002 * k]), add(N, [0, -0.02 * k, 0]), R + g + 0.004 * k, R + g + 0.012 * k, 0.03 * k), cut: [0, 0.008 * k] })
+    const roll = add(mix(N, f.at('head'), 0.56), [0, 0, -0.004 * k]); if (o.neck === 'high') blobs.push({ ...limb(TRUNK, roll, add(N, [0, -0.02 * k, 0]), R + g + 0.004 * k, R + g + 0.012 * k, 0.03 * k), cut: [0, 0.008 * k] })
     else {
       const w = o.neck === 'open' ? 1.5 : o.collar ? 0.98 : 1.2; carve(limb(TRUNK, add(N, [0, (o.collar ? 0.004 : -0.012) * k, (o.neck === 'open' ? 0.03 : o.collar ? 0.004 : 0.012) * k]), add(N, [0, 0.12 * k, (o.neck === 'open' ? 0.045 : 0.03) * k]), R * w + over.trunk, R * w * 1.25 + over.trunk, 0)); 
     }
@@ -55,7 +55,7 @@ export class Wardrobe {
       const low = this.high(2) - (o.depth ?? 0.5) * (this.high(2) - this.high(1)), top = N[1] + 0.012 * k, a = 0.04 * k + R * 0.6, whole = blobs.filter((b) => !b.carve); for (const s of [1, -1]) { const line: Spot[] = []; for (let i = 0; i <= 14; i++) { const t = i / 14, y = low - 0.006 * k + (top - low) * t, u = Math.max(0, (y - low) / (N[1] + 0.05 * k - low)), q = onto(f, whole, [s * (0.004 * k + a * 0.94 * u * u * (3 - 2 * u)), y, f.n.tall], [0, 0, -1], 0.001 * k); if (q) line.push(q) } if (line.length > 4) band(H, line, 0.015 * k, 0.006 * k, { round: 0.7 }) }
     }
     if (o.neck === 'round' && !o.collar) band(H, this.edge(blobs, R * 1.2 + over.trunk - d), 0.013 * k, 0.0055 * k, { closed: true, round: 0.9 })
-    if (o.neck === 'high') band(H, Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2, c = f.at('head'), d: V3 = [Math.sin(a), 0, Math.cos(a)]; return { p: add(add(c, [0, 0.004 * k, -0.002 * k]), d, R + g + 0.004 * k), out: d } }), 0.03 * k, 0.007 * k, { closed: true, round: 0.9 })
+    if (o.neck === 'high') band(H, Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2, d: V3 = [Math.sin(a), 0, Math.cos(a)]; return { p: add(add(roll, [0, (0.002 - 0.008 * Math.cos(a)) * k, 0]), d, R + g + 0.004 * k), out: d } }), 0.03 * k, 0.007 * k, { closed: true, round: 0.9 })
     if (o.hem < 0.7) band(H, girth(f, this.round(blobs), y + w * 0.38, 36), w, t, { closed: true }); if (H.n) f.patch({ ...this.look(o, o.region ?? 'top'), c: rim, much: 0, stuff: STUFF[o.stuff].id, ...H.arrays })
   }
 
@@ -68,7 +68,7 @@ export class Wardrobe {
 
   /** Trousers. to: 1 the knee, 2 the ankle. */
   trousers(o: Cloth & { to: number; flare?: number }) {
-    const ends = [0, 1].map((i) => this.f.feet[i] === 'peg' ? Math.min(o.to, 1.24) : o.to) /* a peg is seen */;
+    const ends = [0, 1].map((i) => this.f.feet[i] === 'peg' ? Math.min(o.to, 1.24) /* it is seen */ : this.boots > 0.3 ? Math.min(o.to, 2.1 - this.boots) /* tucked into boots */ : o.to);
     const { f, k, over } = this, g = Math.max(over.legs, 0) + 0.009 * k * o.wide, y = this.high(0.92), up = Math.max(g, over.trunk + 0.003 * k)
     const seat = this.waist(trunk(f, up, 1).filter((b) => b.form === 'ball' && b.at[1] < this.high(1.3)), y, 0.008 * k), blobs = [...seat, ...[0, 1].flatMap((i) => leg(f, i as 0 | 1, g, ends[i], { flare: (o.flare ?? 0) * k, loose: 0.8 }))]
     const folds: Fold[] = [], a = 0.008 * k * o.folds; for (const i of [0, 1] as const) { const to = ends[i]; const s = SIDES[i], T = f.at(`thigh_${s}`), C = f.at(`calf_${s}`), A = f.at(`foot_${s}`), d = unit(sub(A, T)); if (a) { folds.push({ at: add(C, [0, 0, -0.02 * k]), dir: d, r: 0.12 * k, n: 21 / k, deep: a, slant: 0.4 }, { at: add(T, [0, -0.03 * k, 0.05 * k]), dir: unit([sign(i) * 0.5, -0.85, 0]), r: 0.12 * k, n: 19 / k, deep: a * 0.7, slant: 0 }); if (to > 1.8) folds.push({ at: mix(C, A, 0.92), dir: d, r: 0.12 * k, n: 25 / k, deep: a * 1.1, slant: 0.35 }) } }
@@ -76,6 +76,7 @@ export class Wardrobe {
     const H = new Heap(), w = 0.018 * k; for (const i of [0, 1] as const) { const s = SIDES[i], T = f.at(`thigh_${s}`), C = f.at(`calf_${s}`), A = f.at(`foot_${s}`), to = ends[i], shin = to > 1, p = shin ? C : T, q = shin ? A : C, l = size(sub(q, p)); band(H, cuff(f, blobs, LEG[i], p, q, (shin ? to - 1 : to) - w * 0.42 / l), w, 0.005 * k, { closed: true }) } f.patch({ ...this.look(o, 'legs'), c: o.trim ?? shade(o.c, 0.86), much: 0, stuff: STUFF[o.stuff].id, ...H.arrays })
     if (over.trunk < up + 0.001 && this.outer !== blobs) this.waisted = { blobs, y }
   }
+  /** How far up his boots go: 1 is the knee. */ boots = 0
   /** Something is worn over his shirt, so that is tucked into his trousers. */ tucked = false
   /** Trousers or a skirt that end at the waist, over whatever is worn above. */ waisted?: { blobs: Blob[]; y: number }
 

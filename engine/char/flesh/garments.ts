@@ -82,8 +82,8 @@ const straps = (w: Wardrobe, L: ReturnType<Wardrobe['look']>) => { const { f, k 
 
 /** Puts on all that was said, in its order. */
 export function dressed(w: Wardrobe, p: Person, h: Head, list: { kind: WearKind; o: FleshWearOptions }[]) {
-  const has = (l: WearKind[]) => list.some((x) => l.includes(x.kind)); w.tucked = has(['waistcoat', 'jacket', 'tailcoat', 'coat', 'armour', 'dungarees']) && has(['trousers', 'breeches', 'shorts', 'leggings', 'dungarees'])
+  const has = (l: WearKind[]) => list.some((x) => l.includes(x.kind)); w.tucked = has(['waistcoat', 'jacket', 'tailcoat', 'coat', 'armour', 'dungarees']) && has(['trousers', 'breeches', 'shorts', 'leggings', 'dungarees']); w.boots = Math.max(0, ...list.map((x) => (SHOES[x.kind]?.high ?? 0) * (x.o.long ?? 1)))
   for (const { kind, o } of [...list].sort((a, b) => CUTS[a.kind].turn - CUTS[b.kind].turn)) {
-    const cut = CUTS[kind]; cut.make(w, { c: light(o.color ?? cut.color), d: light(o.second ?? cut.second ?? '#f2ece0'), stuff: o.of ?? cut.stuff, pattern: o.pattern, size: 0.042 * (o.print ?? 1) * w.k, trim: o.trim !== undefined ? light(o.trim) : undefined, folds: o.folds ?? 1, wide: o.wide ?? 1 }, o, p, h)
+    const cut = CUTS[kind]; cut.make(w, { c: light(o.color ?? cut.color), d: light(o.second ?? cut.second ?? '#f2ece0'), stuff: o.of ?? cut.stuff, pattern: o.pattern, size: (o.pattern === 'tartan' || o.pattern === 'diamonds' ? 0.084 : 0.042) * (o.print ?? 1) * w.k, trim: o.trim !== undefined ? light(o.trim) : undefined, folds: o.folds ?? 1, wide: o.wide ?? 1 }, o, p, h)
   }
 }

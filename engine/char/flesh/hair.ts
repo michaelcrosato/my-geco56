@@ -32,7 +32,7 @@ export function lock(H: Heap, path: V3[], out: V3[], wide: number, thick: number
   for (let i = 0; i < n; i++) for (let j = 0; j < S; j++) { const a = from + i * S + j, b = from + i * S + (j + 1) % S; H.quad(a, b, b + S, a + S) } const tip = H.corner(path[n], unit(sub(path[n], path[n - 1])), c * 1.05, [run, 0, 0.3]); for (let j = 0; j < S; j++) H.tri(tip, from + n * S + j, from + n * S + (j + 1) % S)
 }
 
-export interface HairPlan { kind: string; c: V3; /** How long, 1 is the usual, and how full. */ long: number; full: number; seed: string; /** What he wears on it. */ hat?: { press(p: V3): V3; c: V3; up: V3; open: boolean; close: boolean } }
+export interface HairPlan { kind: string; c: V3; /** What long hair lies on beside the head. */ over: Blob[]; /** How long, 1 is the usual, and how full. */ long: number; full: number; seed: string; /** What he wears on it. */ hat?: { press(p: V3): V3; c: V3; up: V3; open: boolean; close: boolean } }
 /** What combs: gives the next step of a lock from where it is, how far along it is (0 to 1) and which way it faces the head. */
 type Comb = (p: V3, t: number, out: V3) => V3
 
@@ -40,7 +40,7 @@ type Comb = (p: V3, t: number, out: V3) => V3
 export const shaven = (h: Head, c: V3, much: number): Dab => ({ at: h.at(0, 0.17, -0.045), r: [0.095 * h.K * h.s.wide, 0.125 * h.K * h.s.high, 0.125 * h.K * h.s.deep], c, much, soft: 0.13 })
 /** Puts hair on a head. Gives what else is as hard as the head to whoever has to fit on it. */
 export function hair(f: Figure, h: Head, o: HairPlan) {
-  const { K } = h, H = new Heap(), rng = new Rng(`hair ${o.seed}`), F = f.field(h.blobs), all = Array.from({ length: F.n }, (_, i) => i), region = f.region('hair', o.c), C = h.at(0, 0.135, -0.004), full = o.full, look = { region, c: o.c, rough: 0.5, stuff: 6 }
+  const { K } = h, H = new Heap(), rng = new Rng(`hair ${o.seed}`), F = f.field(o.kind === 'long' || o.kind === 'bob' ? [...h.blobs, ...o.over] : h.blobs), all = Array.from({ length: F.n }, (_, i) => i), region = f.region('hair', o.c), C = h.at(0, 0.135, -0.004), full = o.full, look = { region, c: o.c, rough: 0.5, stuff: 6 }
   const deep = (p: V3) => F.at(p[0], p[1], p[2], all), away = (p: V3): V3 => slope(F, p, 0.004 * K)
   /** Where a line from the middle of the skull to the outside comes out: a turns to his left from ahead, b is how high, both in degrees. */
   const scalp = (a: number, b: number): V3 => { const x = a * Math.PI / 180, y = b * Math.PI / 180, d: V3 = [Math.sin(x) * Math.cos(y), Math.sin(y), Math.cos(x) * Math.cos(y)]; return f.meet(h.blobs, add(C, d, 0.4 * K), [-d[0], -d[1], -d[2]]) ?? add(C, d, 0.09 * K) }
