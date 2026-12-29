@@ -28,9 +28,9 @@ const hill = (x: number, z: number) => {
 const heights = (pits: readonly Pit[]) => (x: number, z: number, natural: number) => {
   const out = beyond([0, 0, HALF[0] * 2, HALF[1] * 2], x, z)
   if (out < 0.9) { for (const p of pits) if (beyond(p.at, x, z) < 0.5) return -p.deep; return hill(x, z) + bed(x, z) }
-  // Water in the south and west, meadows that rise to the hills in the north and east.
-  const lake = smooth(-10, 14, -x * 0.62 - z * 0.78 - 20 + noise2(x / 30, z / 30, 5) * 9), far = smooth(8, 50, out)
-  const meadow = 0.25 * smooth(0.9, 4, out) + far * (4 + natural * 1.1), water = SEA - 0.9 - 2.4 * smooth(0.9, 5, out) + 9 * smooth(36, 58, out + noise2(x / 24, z / 24, 8) * 6)
+  // Water in the south and west, meadows that rise to the hills in the north and east; and all round the cliffs at which the valley ends.
+  const far = smooth(8, 50, out), end = smooth(92, 104, Math.max(Math.abs(x), Math.abs(z))), lake = smooth(-10, 14, -x * 0.62 - z * 0.78 - 20 + noise2(x / 30, z / 30, 5) * 9) * (1 - end)
+  const meadow = 0.25 * smooth(0.9, 4, out) + far * (4 + natural * 1.1), water = SEA - 0.9 - 2.4 * smooth(0.9, 5, out) + 9 * smooth(29, 47, out + noise2(x / 24, z / 24, 8) * 6)
   return meadow + (water - meadow) * lake
 }
 export interface Pit { at: Plot; /** Metres. */ deep: number }
