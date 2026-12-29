@@ -11,7 +11,7 @@ import type { Level, Pose } from './level'
 import { FURNITURE, WALL as ON_WALL } from './furniture'
 import { DULL, FACES, FLOOR as STANDS, FULL, KITS, kindOf, LEANS, LIES, HOME, LIKE, NEXT, ROOM_KIT, SCALE, SETS, USED } from './sets'
 import { LAMP_IN, SCREENS } from './fixtures'
-import type { LevelThing } from './things'
+import { LITTER, type LevelThing } from './things'
 import TOPS from './tops.json'
 
 const WHITE = new Color(1, 1, 1), WALL = 1, WAY = 2, TAKEN = 4, FLATS = TOPS as unknown as Record<string, [y: number, x: number, z: number, w: number, d: number, clear: number][]>
@@ -66,7 +66,7 @@ export class Dresser {
   readonly rng: Rng; readonly bays: Bay[]; readonly corners: { x: number; z: number; yaw: number }[]; readonly w: number; readonly d: number; readonly y: number; used = new Set<Bay>(); /** Red lamps hang high up there: furniture may stand below, but no clock or sign hangs beside them. */ readonly marked = new Set<Bay>(); /** Where something hangs. */ private readonly hung: Piece[] = []
   /** The small things of this kind of place. */ readonly kit?: (typeof KITS)[string]; /** What was put last. */ last?: LevelThing; /** What small things may still be set out on, and which. */ private decks = new Map<LevelThing, { top?: string[]; n?: number }>(); private deep = false; private asked = new Set<string>(); private lamps = 0
   constructor(readonly level: Level, readonly room: LevelRoom, readonly space: Space) {
-    this.rng = new Rng(`${level.seed}/${room.id}`); this.bays = level.shell.bays.filter((b) => b.room === room.id); this.w = room.size[0]; this.d = room.size[1]; this.y = room.ground; this.corners = []
+    this.rng = new Rng(`${level.seed}/${room.id}`); this.bays = level.shell.bays.filter((b) => b.room === room.id); this.w = room.size[0]; this.d = room.size[1]; this.y = room.ground; this.corners = []; for (const b of this.bays) { const c = level.read.storeys[room.floor].at(b.cell.col + b.nx, b.cell.row + b.nz); if (c && level.climbs_(c)) this.used.add(b) /* no lamp and no shelf behind a ladder */ }
     // A corner is where two walls that face each other's side meet.
     for (const r of level.shell.runs[room.floor]) if (r.room === room.id && r.right === 'in' && r.kind === FLOOR) this.corners.push({ x: r.x + r.dx * r.len, z: r.z + r.dz * r.len, yaw: Math.atan2(r.nx - r.dx, r.nz - r.dz) })
     this.kit = KITS[level.o.style ?? ''] ?? KITS[ROOM_KIT[room.theme]]
@@ -81,7 +81,7 @@ export class Dresser {
   /** Old: stone and timber. New: made in our time. Next: of the future. */ get era() { return this.level.style.era ?? 'old' }
   /** Width, height and depth of a thing. */
   size(name: string, raw = false): [number, number, number] { const w = this.deep || raw ? undefined : this.kit?.swap[name]; if (w) name = [w].flat().find((n) => this.has(n, true)) ?? name; const s = SETS[name]; if (s) return this.size([s.main].flat().find((n) => this.has(n, true)) ?? 'crate_wood', true); return name in FURNITURE ? this.level.furniture(name).size : (this.level.g.assets.meta('model', name)?.size ?? [1, 1, 1]) as [number, number, number] }
-  has(name: string, raw = false): boolean { const s = SETS[name]; if (s) return [s.main].flat().some((n) => this.has(n, true)); if (!raw && this.kit?.swap[name]) return true; return name in FURNITURE || this.level.g.assets.has('model', name) }
+  has(name: string, raw = false): boolean { if (this.level.young(this.room) && LITTER.test(name) && !this.asked.has(name)) return false /* in a new room nothing lies about */; const s = SETS[name]; if (s) return [s.main].flat().some((n) => this.has(n, true)); if (!raw && this.kit?.swap[name]) return true; return name in FURNITURE || this.level.g.assets.has('model', name) }
   /** Stands something on the floor (or at height y) if there is room for it. */
   put(name: string, x: number, z: number, yaw = 0, o: ThingOptions = {}): boolean {
     if (!this.has(name)) return false; name = this.real(name); if (SETS[name]) return this.group(name, x, z, yaw, undefined, o); const k = o.scale ?? 1, [w, h, d] = this.size(name), gap = o.gap ?? 0.02

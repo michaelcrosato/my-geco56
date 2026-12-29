@@ -39,6 +39,9 @@ export const RELIEF_LAY = /* wgsl */`
 #if BOND
     cell.x += 0.5 * wrap(floor(cell.y), 2.0);
 #endif
+#if PAIR
+    c *= select(1.0, m.pair, wrap(floor(cell.x) + floor(cell.y), 2.0) > 0.5);
+#endif
     let f = fract(cell); let id = floor(cell) + own; let a = lvHash(id); let b = lvHash(id + 17.3); lie.tone = lvHash(id.yx + 5.1);
     if (m.plate.w > 0.0) { lie.u += floor(vec2f(a, b) * m.plate.w) / m.plate.w; } else { lie.turn = select(1.0, -1.0, lie.tone < 0.5); lie.u = vec2f(uv.x * lie.turn, uv.y) + vec2f(a, b); lie.x.x *= lie.turn; lie.y.x *= lie.turn; }
     lie.edge = min(f, 1.0 - f) * m.plate.xy * m.scan.w; lie.tilt = (vec2f(a, b) - 0.5) * 0.035;
