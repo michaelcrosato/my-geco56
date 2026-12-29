@@ -1,0 +1,107 @@
+// Where a thing may stand that somebody is about to set down, and what is against it, in words. The same on every machine: it goes by where he
+// looks and points, never by what a camera shows.
+import { Vector3 } from 'three'
+import type { Game } from '../../game'
+import type { Entity } from '../../core/entity'
+import { clamp, toVec, wrapAngle, type Place } from '../../core/math'
+import type { Player } from '../../input/input'
+import { GROUPS } from '../../physics/physics'
+import { shown, t } from '../../ui/lines'
+import type { PlaceKindOptions, PlacedThing } from '../placing'
+import { sparedAt } from './spare'
+
+export type On = 'floor' | 'table' | 'wall'
+export interface Kind extends PlaceKindOptions { id: string; label: string; where: On[]; /** Width, height and depth, and its middle seen from its origin. */ size: Vector3; mid: Vector3; /** Where a lamp shines from. */ flame?: Vector3 }
+/** Where a thing would stand, and what is against it: '' if nothing is. */
+export interface Spot { pos: Vector3; yaw: number; on?: PlacedThing; why: string; /** It goes on where another of its kind ends. */ joined?: boolean }
+export interface Site { readonly g: Game; readonly things: PlacedThing[]; readonly reach: number; readonly area?: { at: Place; r: number } | ((at: Vector3, kind: string) => boolean | string); kind(x: PlacedThing): Kind; count(kind: string): number }
+
+/** How far a thing may stick out over an edge, and ground may rise under it. */ const HANGS = 0.35, RISES = 0.3
+const NOBODY = '\0none', _v = new Vector3()
+/** From the space of a thing to the world, above the ground. */
+export const turned = (x: number, z: number, yaw: number): [number, number] => { const c = Math.cos(yaw), s = Math.sin(yaw); return [x * c + z * s, z * c - x * s] }
+/** The middle of its feet. */
+export const middle = (k: Kind, pos: { x: number; z: number }, yaw: number): [number, number] => { const [x, z] = turned(k.mid.x, k.mid.z, yaw); return [pos.x + x, pos.z + z] }
+/** Does it stand over this place? */
+export function covers(k: Kind, x: PlacedThing, X: number, Z: number, more = 0): boolean {
+  const [a, b] = turned(X - x.pos.x, Z - x.pos.z, -x.yaw); return Math.abs(a - k.mid.x) <= k.size.x / 2 + more && Math.abs(b - k.mid.z) <= k.size.z / 2 + more
+}
+/** Do two rectangles on the ground share more than so much? One of their four sides would part them. */
+function meets(ax: number, az: number, a: number, aw: number, ad: number, bx: number, bz: number, b: number, bw: number, bd: number, by: number): boolean {
+  const half = (t: number, r: number, w: number, d: number) => Math.abs(Math.cos(t - r)) * w + Math.abs(Math.sin(t - r)) * d
+  return [a, a + Math.PI / 2, b, b + Math.PI / 2].every((t) => Math.abs((bx - ax) * Math.cos(t) - (bz - az) * Math.sin(t)) < half(t, a, aw, ad) + half(t, b, bw, bd) - by)
+}
+
+/** Where it goes: before him, as far as he looks down, or where he points. turn: steps it has been turned by hand. after: a fence goes on from this piece. */
+export function whereTo(S: Site, k: Kind, p: Player, turn: number, after?: PlacedThing): Spot {
+  const { g } = S, e = p.entity!, i = p.input, { view } = i, looks = view ? i.yaw : e.yaw, step = k.turn ?? (k.snap ? Math.PI / 2 : Math.PI / 4)
+  const eye = (e as { eye?: number }).eye ?? 1.5; let yaw = (Math.round((looks + Math.PI) / step) + turn) * step, joined = false
+  if (k.where.includes('wall')) {
+    const W = onWall(S, k, e, looks, view ? i.pitch : 0, eye); if (W) return W
+    if (k.where.length === 1) { const [x, z] = turned(0, 1.6, looks); return { pos: new Vector3(e.pos.x + x, e.pos.y + 1.3, e.pos.z + z), yaw, why: t`It belongs on a wall.` /* why something cannot be set down here */ } }
+  }
+  const pos = before(k, p, looks, eye, S.reach); if (k.snap) { pos.x = Math.round(pos.x / k.snap) * k.snap; pos.z = Math.round(pos.z / k.snap) * k.snap }
+  if (k.joins) { const a = joins(S, k, pos, yaw, after); if (a !== undefined) { joined = true; yaw = a } } else if (!k.flat && !k.snap) yaw = leans(S, k, pos, yaw, e) ?? yaw
+  const top = S.things.find((x) => S.kind(x).top && covers(S.kind(x), x, pos.x, pos.z, 0.05)); if (top && k.where.includes('table')) { onTop(S.kind(top), top, k, pos); return { pos, yaw, on: top, why: against(S, k, pos, yaw, e, top) } }
+  if (!k.where.includes('floor')) return { pos: pos.setY(g.groundAt(pos.x, pos.z)), yaw, why: t`It stands on a table.` /* why something cannot be set down here */ }
+  pos.y = floorAt(S, pos.x, pos.z, e.pos.y + 1.6) ?? g.groundAt(pos.x, pos.z); return { pos, yaw, joined, why: against(S, k, pos, yaw, e) }
+}
+/** The place he means, still on the height of his feet. */
+function before(k: Kind, p: Player, looks: number, eye: number, reach: number): Vector3 {
+  const e = p.entity!, { view, pointer: q, pitch } = p.input; if (!view && q.active && Math.hypot(q.ground.x - e.pos.x, q.ground.z - e.pos.z) < reach * 1.6) return q.ground.clone()
+  const far = view === 'first' ? eye / Math.tan(Math.max(0.12, pitch)) : k.size.z / 2 + 1.3 + (view ? clamp((0.3 - pitch) * 3, -0.4, 1.4) : 0), least = 0.55 + Math.min(k.size.x, k.size.z) / 2
+  // Whoever looks over his shoulder would see nothing of it behind his back: there it stands a little to the right.
+  const [x, z] = turned(view === 'third' ? -0.45 - Math.min(0.5, k.size.x / 3) : 0, Math.min(reach, Math.max(least, far)), looks); return new Vector3(e.pos.x + x, e.pos.y, e.pos.z + z)
+}
+/** What a thing could stand on there: the land, a floor, a path, but not the table that stands on it. */
+function floorAt(S: Site, x: number, z: number, from: number): number | undefined { return S.g.physics.ray([x, from, z], [0, -1, 0], { max: 3.2, tag: NOBODY, ignore: S.things.filter((q) => !S.kind(q).flat).map((q) => q.e) })?.point.y }
+/** On top of a table, so that it does not hang over its edge. */
+function onTop(T: Kind, top: PlacedThing, k: Kind, pos: Vector3) {
+  const [x, z] = turned(pos.x - top.pos.x, pos.z - top.pos.z, -top.yaw), w = Math.max(0, T.size.x / 2 - k.size.x / 2), d = Math.max(0, T.size.z / 2 - k.size.z / 2), [X, Z] = turned(T.mid.x + clamp(x - T.mid.x, -w, w), T.mid.z + clamp(z - T.mid.z, -d, d), top.yaw)
+  pos.set(top.pos.x + X, top.pos.y + T.mid.y + T.size.y / 2, top.pos.z + Z)
+}
+/** On the wall before him, as high as he looks. */
+function onWall(S: Site, k: Kind, e: Entity, yaw: number, pitch: number, eye: number): Spot | undefined {
+  const { g } = S, tilt = pitch * 0.6, hit = g.physics.ray([e.pos.x, e.pos.y + eye, e.pos.z], [Math.sin(yaw) * Math.cos(tilt), -Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt)], { max: S.reach + 0.6, ignore: [e] }); if (!hit || Math.abs(hit.normal.y) > 0.35) return
+  const { normal: n } = hit, pos = hit.point.clone().addScaledVector(n, 0.005), a = Math.atan2(n.x, n.z); pos.y = clamp(pos.y, e.pos.y + 0.5 + k.size.y / 2, e.pos.y + 2.4)
+  for (const x of S.things) { const K = S.kind(x); if (K.where.includes('wall') && Math.abs(wrapAngle(x.yaw - a)) < 0.4 && Math.abs(x.pos.y - pos.y) < (K.size.y + k.size.y) / 2 && Math.hypot(x.pos.x - pos.x, x.pos.z - pos.z) < (K.size.x + k.size.x) / 2) return { pos, yaw: a, why: inTheWay(K) } }
+  for (const s of [-1, 1]) { _v.set(Math.cos(a) * s * k.size.x * 0.45, 0, -Math.sin(a) * s * k.size.x * 0.45).add(pos).addScaledVector(n, 0.3); const at = g.physics.ray(_v, { x: -n.x, y: 0, z: -n.z }, { max: 0.6, ignore: [e] }); if (!at || Math.abs(at.dist - 0.3) > 0.12) return { pos, yaw: a, why: t`The wall ends there.` /* why a picture cannot hang here */ } }
+  return { pos, yaw: a, why: forbids(S, k, pos) }
+}
+/** One end of a fence finds the end of another, if that is near. after: it goes on from that one, straight or in a soft bend. */
+function joins(S: Site, k: Kind, pos: Vector3, yaw: number, after?: PlacedThing): number | undefined {
+  const L = k.joins! / 2, near = (after ? [after] : S.things).filter((x) => S.kind(x).joins && Math.abs(x.pos.y - pos.y) < 1.2); let best: { x: number; z: number; yaw: number } | undefined, least = 0.95
+  for (const q of near) for (const end of [-1, 1]) for (const a of [q.yaw, yaw, q.yaw + Math.PI / 2]) for (const s of [-1, 1]) {
+    const bend = Math.abs(Math.sin(a - q.yaw)); if (after && bend > 0.75) continue; const [ex, ez] = turned(S.kind(q).joins! / 2 * end, 0, q.yaw), [dx, dz] = turned(L * s, 0, a), x = q.pos.x + ex + dx, z = q.pos.z + ez + dz
+    const d = Math.hypot(x - pos.x, z - pos.z) + Math.abs(Math.sin(a - yaw)) * 0.4 + bend * 0.25; if (d < least && !S.things.some((o) => S.kind(o).joins && Math.hypot(o.pos.x - x, o.pos.z - z) < 0.2)) { least = d; best = { x, z, yaw: a } }
+  }
+  if (best) { pos.x = best.x; pos.z = best.z } return best?.yaw
+}
+/** What is held close to a wall turns one of its sides to that and stands against it. */
+function leans(S: Site, k: Kind, pos: Vector3, yaw: number, e: Entity): number | undefined {
+  const dx = pos.x - e.pos.x, dz = pos.z - e.pos.z, l = Math.hypot(dx, dz) || 1, hit = S.g.physics.ray([e.pos.x, e.pos.y + 0.5, e.pos.z], [dx / l, 0, dz / l], { max: l + k.size.z / 2 + 0.45, ignore: [e, ...S.things.map((x) => x.e)] }); if (!hit || Math.abs(hit.normal.y) > 0.3 || hit.entity?.actor) return
+  const { normal: n, point } = hit, a = Math.atan2(n.x, n.z); if (Math.abs(Math.sin(2 * (yaw - a))) > 0.75) return // held slantwise: that is meant
+  const q = Math.round(wrapAngle(yaw - a) / (Math.PI / 2)), deep = (q % 2 ? k.size.x : k.size.z) / 2 + 0.03; pos.x = point.x + n.x * deep; pos.z = point.z + n.z * deep; return a + q * Math.PI / 2
+}
+
+const inTheWay = (k: Kind) => t`${shown(k.label)} is in the way.` /* the name of a thing that stands there: Table is in the way. */
+function forbids(S: Site, k: Kind, pos: Vector3): string {
+  const { area } = S; if (k.most !== undefined && S.count(k.id) >= k.most) return t`There may be no more than ${k.most} of them.`
+  if (typeof area === 'function') { const ok = area(pos, k.id); return ok === true ? '' : ok === false ? t`Not here.` : ok } if (area) { toVec(area.at, _v); if (Math.hypot(_v.x - pos.x, _v.z - pos.z) > area.r) return t`That is too far out.` /* why something cannot be set down here */ } return ''
+}
+/** What is against it, in words; '' if nothing is. */
+function against(S: Site, k: Kind, pos: Vector3, yaw: number, e: Entity, on?: PlacedThing): string {
+  const { g } = S, W = k.size.x / 2, D = k.size.z / 2, [mx, mz] = middle(k, pos, yaw), no = forbids(S, k, pos); if (no) return no
+  if (!on) for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const [dx, dz] = turned(a * W * 0.9, b * D * 0.9, yaw), x = mx + dx, z = mz + dz, why = sparedAt(g, x, z); if (why) return why
+    if (g.water.depth(x, z) > 0.08) return t`Not in the water.` /* why something cannot be set down here */
+    const y = floorAt(S, x, z, pos.y + 0.7) ?? g.groundAt(x, z); if (y < pos.y - HANGS) return t`It would hang over the edge.`; if (y > pos.y + (k.flat ? RISES - 0.1 : RISES)) return t`The ground is too uneven.`
+  }
+  for (const x of S.things) {
+    const K = S.kind(x), wall = (o: Kind) => o.where.length === 1 && o.where[0] === 'wall'; if (x === on || wall(K) !== wall(k) || !!K.flat !== !!k.flat || Math.abs(x.pos.y - pos.y) > (x.pos.y > pos.y ? k.size.y : K.size.y) - 0.02) continue
+    const [X, Z] = middle(K, x.pos, x.yaw); if (meets(mx, mz, yaw, W, D, X, Z, x.yaw, K.size.x / 2, K.size.z / 2, k.joins && K.joins ? 0.1 : 0.03)) return K.id === k.id && k.flat ? t`There is one already.` : inTheWay(K)
+  }
+  if (k.flat) return ''; const tall = Math.max(0.1, k.size.y - 0.2), P = g.physics, room = new P.R.Cuboid(Math.max(0.02, W - 0.04), tall / 2, Math.max(0.02, D - 0.04)); P.flush()
+  const own = new Set(S.things.map((x) => x.e)), hit = P.world.intersectionWithShape({ x: mx, y: pos.y + 0.16 + tall / 2, z: mz }, { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, room, P.R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.anyQuery & ~64 /* not the land: its shape was asked above */, undefined, undefined, (c) => { const o = P.owners.get(c.handle); return !o || !own.has(o) })
+  if (!hit) return ''; const who = P.owners.get(hit.handle); return who === e ? t`You stand there yourself.` : who?.actor ? t`Somebody stands there.` : t`Something is in the way.`
+}

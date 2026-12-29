@@ -444,7 +444,7 @@ const BASE = /* css */`
 .ui-lean>.ui-strip span{display:none}.ui-lean>.ui-strip,.ui-lean>.ui-toast,.ui-lean>.ui-hint{font-size:14t!important;padding:4u 12u}.ui-lean>.ui-strip b{font-size:17t}.ui-toasts.ui-none{visibility:hidden}.ui-sub.ui-lean{font-size:max(13px,14t)!important;padding:4u 11u;line-height:1.25}
 /* While somebody fights, races or is hunted: small, and one at a time. */
 .ui-brief>.ui-hint{font-size:16t;line-height:1.35;padding:5u 15u}.ui-brief>.ui-toast{font-size:14t;padding:5u 14u 5u 10u;gap:7u}.ui-brief>.ui-toast .ui-ic{font-size:17u}.ui-brief>.ui-strip{padding:4u 20u}.ui-brief>.ui-strip b{font-size:19t}.ui-brief>.ui-strip span{font-size:14t}
-.ui-slots{gap:6u}
+.ui-slots{gap:6u}.ui-slotname{position:absolute;left:0;right:0;bottom:100%;padding-bottom:7u;text-align:center;font:800 17t/1 var(--g-font);opacity:0;pointer-events:none;white-space:nowrap}
 .ui-slot{position:relative;width:52u;height:52u;display:grid;place-items:center;border-radius:calc(var(--g-round)*.55 + 3u);background:rgba(var(--g-shade),.55);box-shadow:inset 0 0 0 1.5u rgba(255,255,255,.22);transition:transform .16s var(--spring),box-shadow .14s;pointer-events:auto;cursor:pointer;overflow:hidden}
 .ui-slot>.ui-ic{font-size:30u}.ui-slot canvas{width:100%;height:100%}
 .ui-slot .ui-q{position:absolute;right:4u;bottom:3u;font-size:13t;line-height:1;text-shadow:0 0 3u #000,0 1u 2u #000}

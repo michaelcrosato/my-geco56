@@ -285,6 +285,14 @@ class World extends Scenery {
   // ---- changes ----
   /** Takes away the plants, rocks and grass in a circle. */
   clear(at: Place, r: number) { const p = toVec(at, new Vector3(), undefined, 'world.clear at'); this.plants.clear(p.x, p.z, r); this.mow(p.x, p.z, r, 0); this.touch(false); return this }
+  /** @internal The grass goes from squares of ground, half a side each, until what this gives is called: then it comes back. The shape of the land stays as it is, so it may be done while somebody plays. */
+  bare(places: Iterable<XZ>, half: number): () => void {
+    const { terrain: t, bald } = this, r = half + t.step * 0.3, mine = new Set<number>(); for (const p of places) t.each(p.x - r, p.z - r, p.x + r, p.z + r, (k, x, z) => { if (Math.abs(x - p.x) <= r && Math.abs(z - p.z) <= r) mine.add(k) })
+    for (const k of mine) { const b = bald.get(k); if (b) b.n++; else { bald.set(k, { n: 1, was: t.mask[k * 4 + 3] }); t.mask[k * 4 + 3] = 0 } }
+    this.mown(); return () => { for (const k of mine) { const b = bald.get(k); if (b && !--b.n) { bald.delete(k); t.mask[k * 4 + 3] = b.was } } this.mown() }
+  }
+  /** Where the grass has gone for a while, how often, and how much there was. */ private readonly bald = new Map<number, { n: number; was: number }>()
+  private mown() { this.terrain.tMask.needsUpdate = true; this.mapped = false; if (!this.dirty) this.ground.paintMap() }
   /** Makes a round place level and bare, for a building or an arena. Gives back its height. */
   flatten(at: Place, r: number, height?: number) {
     const p = toVec(at, new Vector3(), undefined, 'world.flatten at'); if (!(r > 0)) fail(`world.flatten() needs a radius above 0, but got ${r}.`, 'Example: world.flatten([20, 10], 8).')

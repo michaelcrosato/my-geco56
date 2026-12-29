@@ -306,6 +306,11 @@ export class Character extends Entity {
     const bone = this.anim.bones[i]; bone.updateWorldMatrix(true, false); const k = bone.getWorldScale(_v).x / this._ob.getWorldScale(_w).x || 1; item.scale.setScalar(so?.scale ?? (/^toy/.test(name) && /^toy/.test(meta.rig ?? '') ? this.fit / k : 1 / k)) // toy things were made for toy hands
     item.traverse((x) => { const m = x as Mesh; if (m.isMesh) { m.castShadow = true; m.frustumCulled = false } }); item.name = name; bone.add(item); this.held.set(slot, item); return item
   }
+  /** @internal Something else in a hand for a while, a spade for a square: gives what it is there, and puts back what was there before unless somebody has changed it meanwhile. */
+  _borrow(slot: 'right' | 'left', what: Held, o?: HeldOptions): { item?: Object3D; back(): void } {
+    const was = this.held.get(slot), bone = was?.parent; was?.removeFromParent(); this.held.delete(slot); const item = this.hold(slot, what, o)
+    return { item, back: () => { if (this.held.get(slot) !== item) return; this.hold(slot); if (was && bone) { bone.add(was); this.held.set(slot, was) } } }
+  }
   /** What it holds in a place, as a three.js object. */
   holding(slot: 'right' | 'left' | 'back' | 'head') { return this.held.get(slot) }
   /** World position of a hand, the head, or a bone by name. */

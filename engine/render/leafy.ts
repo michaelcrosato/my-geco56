@@ -7,14 +7,18 @@ export function sway<M extends Material>(m: M, strength: number, bend = false): 
 const WINDS = new Map<string, Hook>()
 
 const LEAF: Hook = {
-  name: 'leaf', flags: { OWN_MAP: 1, ONE_FACE: 1, LEAFY: 1 }, vary: 'lift: f32',
+  name: 'leaf', flags: { OWN_MAP: 1, ONE_FACE: 1, LEAFY: 1 }, vary: 'lift: f32', defs: '#include season',
   vertex: 'v.lift = min(1.0, 0.25 * length(p));',
   surface: /* wgsl */`
     let t = textureSample(map, mapS, uv); let q = uv * vec2f(textureDimensions(map)); let dx = dpdx(q); let dy = dpdy(q); let lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); var a = t.a * (1.0 + lod * 0.07); // far leaves are thinner in the picture than they look
 #if A2C
     a = clamp((a - 0.42) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0); if (a < 0.02) { discard; }
 #endif
-    s.albedo *= t.rgb; s.alpha *= a; s.leaf = 0.75; s.wax = 0.035;
+    s.albedo *= t.rgb; s.alpha *= a;
+#if SEASON
+    s.albedo = seasoned(s.albedo, fract(f32(v.id) * 0.61803));
+#endif
+    s.leaf = 0.75; s.wax = 0.035;
     spot.shadeAt += (g.sunDir * 0.35 + spot.flat * 0.35) * v.lift; // leaves would throw stripes of shadow on the card they lie on, so they look for shade a little nearer to the sun`,
 }
 /** Leaves cut out of a picture, as in the kits of models: one lies close behind the other, and all but the first would be in the shade. So they look for it a hand's breadth further out, on the side of the sun. */

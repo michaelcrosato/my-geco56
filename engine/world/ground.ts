@@ -207,7 +207,7 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
 }`
 
 const SOIL = /* wgsl */`
-#include terrain, rules
+#include terrain, rules, season
 #if GLEAM
 #include shine
 #endif
@@ -255,6 +255,9 @@ fn soilAt(at: vec3f, ij: vec2f) -> Soil {
     // Under grass the ground is dark, and further off it takes the colour of the grass itself.
     r.color = mix((a * k.x + b * k.y + c * k.z) * bigTint(s, nm.z) * (1.0 - 0.45 * far.a * (1.0 - smoothstep(m.uFade.z, m.uFade.w, dist))), far.rgb, fade); r.rough = mix(look.x, r.rough, fade); r.ao = mix(look.y, 1.0, fade); r.n = normalize(N + (A.n * k.x + B.n * k.y + C.n * k.z) * (min(1.0 - fade * 0.8, near) * 1.1));
   }
+#if SEASON
+  r.color = seasonedLow(r.color);
+#endif
   let deep = select(nm.w, m.uTide.y, abs(nm.w - m.uTide.x) < 0.02 + abs(m.uTide.x) * 0.002) - at.y; // the water beside this place, as high as it stands now
   if (m.uCaustic.x > 0.0 && deep > -m.uCaustic.y - 0.4 && nm.w > -900.0) {
     let damp = deep + (s.b.r - 0.5) * 0.22; let soaked = smoothstep(-m.uCaustic.y - 0.03, 0.02 - m.uCaustic.y * 0.6, damp); r.color *= mix(1.0, 0.78, smoothstep(-m.uCaustic.y - 0.34, -m.uCaustic.y - 0.06, damp)) * mix(1.0, 0.6, soaked); r.rough = mix(r.rough, 0.3, soaked * (1.0 - 0.5 * fade) * smoothstep(0.3, 0.0, deep)); // under water nothing has a film that shines
