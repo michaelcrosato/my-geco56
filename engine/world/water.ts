@@ -269,7 +269,7 @@ const round = (v: number) => Math.round(v * 4096) / 4096, SIGHT = new Sight()
 const SURF = 0.12
 /** @internal Tells the author when a pool is no pool: hardly any water over the ground, or a surface that hangs in the air beside it. */
 export function inspect(w: Water, o: WaterOptions) {
-  const g = w.g, a = o.area; if (!w.alive || !a || w.kind === 'ice') return
+  const g = w.g, a = o.area; if (!w.alive || !a || w.kind === 'ice' || g._iced?.((w.bounds[0] + w.bounds[2]) / 2, (w.bounds[1] + w.bounds[3]) / 2) !== undefined) return
   const [x0, z0, x1, z1] = w.bounds, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, land = !!w.terrain, at = `[${Math.round(cx)}, ${Math.round(cz)}]`, out = (t: number) => w.shore ? w.shore.reach(t) : a.size ? Math.min(a.size[0] / 2 / Math.max(1e-6, Math.abs(Math.cos(t))), a.size[1] / 2 / Math.max(1e-6, Math.abs(Math.sin(t)))) : (x1 - x0) / 2
   let deep = w.level - g.groundAt(cx, cz), open = 0, drop = 0; for (let i = 0; i < 24; i++) {
     const t = i / 24 * 6.283185, c = Math.cos(t), s = Math.sin(t), r = out(t); deep = Math.max(deep, w.level - g.groundAt(cx + c * r * 0.5, cz + s * r * 0.5)); const y = w.level - g.groundAt(cx + c * (r + 0.4), cz + s * (r + 0.4))

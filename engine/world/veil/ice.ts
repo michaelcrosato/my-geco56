@@ -28,7 +28,7 @@ export class Ice {
     if (!any || !wet) { if (!was) return true; this.drop(k, was); return true } if (was && was.y.every((h, i) => h === y[i] || h !== h && y[i] !== y[i])) return true
     let low = Infinity; for (const h of y) if (h < low) low = h; const R = g.physics.R, H = new Float32Array(WIDE * WIDE); for (let j = 0; j < WIDE; j++) for (let i = 0; i < WIDE; i++) { const h = y[j * WIDE + i]; H[j + i * WIDE] = h === h ? h : low - PIT }
     // Moved aside by less than a tenth of a millimetre: see Terrain.collide().
-    if (was?.body) g.physics.leave(was.body, true); const mid = side / 2 + cell / 2, body = g.physics.addWorld(R.ColliderDesc.heightfield(SIDE, SIDE, H, { x: side, y: 1, z: side }, R.HeightFieldFlags.FIX_INTERNAL_EDGES).setTranslation(X + mid + 0.000087, 0, Z + mid + 0.000059)); sheets.set(k, { body, y }); this.told(X, Z, side); return true
+    if (was?.body) g.physics.leave(was.body, true); const mid = side / 2 + cell / 2, body = g.physics.addWorld(R.ColliderDesc.heightfield(SIDE, SIDE, H, { x: side, y: 1, z: side }, R.HeightFieldFlags.FIX_INTERNAL_EDGES).setTranslation(X + mid + 0.000087, 0, Z + mid + 0.000059)); g.physics.sheets.add(body.handle); sheets.set(k, { body, y }); this.told(X, Z, side); return true
   }
   private drop(k: number, s: Sheet) { this.g.physics.leave(s.body, true); this.g.physics.dirty = true; this.sheets.delete(k); const c = this.of!._cells; this.told(c.x0 + (k % c.n) * c.side, c.z0 + Math.floor(k / c.n) * c.side, c.side) }
   /** Whoever plans ways hears of it. */

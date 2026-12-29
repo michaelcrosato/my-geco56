@@ -76,7 +76,7 @@ export class Cells {
   // ---- squares ----
   private open(k: number): Tile {
     let t = this.tiles[k]; if (t) return t; const { n, cell, seed } = this, X = this.x0 + (k % n) * this.side, Z = this.z0 + Math.floor(k / n) * this.side, rough = new Float32Array(ALL)
-    for (let j = 0, o = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, o++) { const x = X + (i + 0.5) * cell, z = Z + (j + 0.5) * cell; rough[o] = noise2(x * 0.045, z * 0.045, seed + 5) * 0.6 + noise2(x * 0.13, z * 0.13, seed) * 0.45 + noise2(x * 0.41, z * 0.41, seed + 3) * 0.2 }
+    for (let j = 0, o = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, o++) { const x = X + (i + 0.5) * cell, z = Z + (j + 0.5) * cell; rough[o] = noise2(x * 0.012, z * 0.012, seed + 9) * 0.55 + noise2(x * 0.045, z * 0.045, seed + 5) * 0.5 + noise2(x * 0.13, z * 0.13, seed) * 0.4 + noise2(x * 0.41, z * 0.41, seed + 3) * 0.18 }
     this.tiles[k] = t = { key: k, a: new Float32Array(ALL).fill(this.even[k]), when: new Int32Array(ALL), hot: 0, rough, turn: 0 }; this.many++; return t
   }
   /** Something in it is another number now. */

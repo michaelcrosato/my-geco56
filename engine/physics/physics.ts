@@ -272,7 +272,8 @@ export class Physics {
   addWorld(desc: RAPIER.ColliderDesc, slim = false) { return this.stand(desc, slim) }
   private stand(desc: RAPIER.ColliderDesc, slim: boolean) { desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }
   /** @internal The same for what is there only while somebody is near. */ visit(desc: RAPIER.ColliderDesc, slim: boolean) { const c = this.stand(desc, slim); this.brief.add(c.handle); return c }
-  /** @internal wake: whatever lies on it notices. */ leave(c: RAPIER.Collider, wake = false) { this.brief.delete(c.handle); this.slim.delete(c.handle); this.world.removeCollider(c, wake) }
+  /** @internal Sheets that go down to nowhere where they have a hole, as ice on a lake: no floor is looked for on them, for g._iced knows where they carry. */ readonly sheets = new Set<number>()
+  /** @internal wake: whatever lies on it notices. */ leave(c: RAPIER.Collider, wake = false) { this.brief.delete(c.handle); this.sheets.delete(c.handle); this.slim.delete(c.handle); this.world.removeCollider(c, wake) }
   private slim = new Set<number>(); private bulk = new WeakMap<RAPIER.Collider, boolean | number>(); private lens = new RAPIER.Ball(0.18); private hero?: Entity
   /** What is big enough to be in somebody's way: the level, landscapes, and whatever is as big as a gate, also while it moves; a roof however thin, with its long rims, and the floor he stands on, but not a deck beside which he falls or swims. Not people and creatures, trees, posts and loose things. */
   private bars = (c: RAPIER.Collider) => {
@@ -385,7 +386,7 @@ export class Physics {
   }
   /** The lowest surface at x, z where somebody could stand: the floor of a room rather than its roof, the top of a rock rather than its inside. A g.floor is there to be stood on, whatever lies below it: its top storey comes first. */
   floor(x: number, z: number, room = 1.2): number | undefined {
-    this.flush(); const tops: number[] = [], bottoms: number[] = [], R = RAPIER, skip = (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); return !e || (e.body?.kind !== 'dynamic' && !e.is('player')) }
+    this.flush(); const tops: number[] = [], bottoms: number[] = [], R = RAPIER, skip = (c: RAPIER.Collider) => { const e = this.owners.get(c.handle); return e ? e.body?.kind !== 'dynamic' && !e.is('player') : !this.sheets.has(c.handle) }
     const land = this.land?.wide ? this.land.height(x, z) : undefined, top = land === undefined ? 500 : land + 400; for (let y = top, i = 0; i < 24 && y > top - 1000; i++) { const h = this.world.castRayAndGetNormal(new R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), 1000, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, undefined, skip); if (!h) break; const at = y - h.timeOfImpact; if (h.normal.y > 0.02 && typeof (this.owners.get(h.collider.handle) as { firm?: unknown } | undefined)?.firm === 'function') return at; (h.normal.y > 0.02 && !h.collider.containsPoint({ x, y: at + 0.003, z }) ? tops : bottoms).push(at); y = at - 0.004 } // leaving a thick thing at its underside is no floor
     if (land !== undefined && !tops.some((t) => Math.abs(t - land) < 0.01)) tops.push(land)
     // A surface counts when nothing hangs too low above it.
