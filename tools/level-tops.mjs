@@ -1,6 +1,6 @@
 // Writes engine/world/level/tops.json: the flat tops and shelves of furniture and scanned things, on which small things can stand.
 // name → [height, middle across, middle forward, width, depth, free height above][]. Run by tools/level-needs.mjs.
-import { build } from 'esbuild'
+import { esbuild as build } from './bundle.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'

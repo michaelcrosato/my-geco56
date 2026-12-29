@@ -1,5 +1,5 @@
 // Writes engine/needs/runner.json: the sounds, music and icons that each style of g.runner must have packed. Run it after changing engine/kit/runner/styles.ts:  node tools/runner-needs.mjs
-import { build } from 'esbuild'
+import { esbuild as build } from './bundle.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'

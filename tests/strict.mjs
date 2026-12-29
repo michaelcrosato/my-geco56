@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import { pathToFileURL } from 'node:url'
-import { build } from 'esbuild'
+import { esbuild as build } from '../tools/bundle.mjs'
 import { ROOT } from '../tools/build.mjs'
 import { mistake } from '../tools/wgsl.mjs'
 

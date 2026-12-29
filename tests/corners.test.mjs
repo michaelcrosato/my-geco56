@@ -2,10 +2,10 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import esbuild from 'esbuild'
+import { esbuild } from '../tools/bundle.mjs'
 import * as slow from 'three'
 
-const ROOT = path.resolve(import.meta.dirname, '..'), built = await esbuild.build({ stdin: { contents: "export * from './engine/core/corners'; export * as quick from 'three'", resolveDir: ROOT, loader: 'ts' }, bundle: true, write: false, format: 'esm', logLevel: 'silent' })
+const ROOT = path.resolve(import.meta.dirname, '..'), built = await esbuild({ stdin: { contents: "export * from './engine/core/corners'; export * as quick from 'three'", resolveDir: ROOT, loader: 'ts' }, bundle: true, write: false, format: 'esm', logLevel: 'silent' })
 const { quick, listOf, orderOf } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].contents).toString('base64'))
 let seed = 1; const roll = () => (seed = seed * 16807 % 2147483647) / 2147483647, some = (n, f = () => (roll() - 0.5) * 40) => Array.from({ length: n }, f)
 /** The same shape in both: corners of every kind of list, with and without an index, with some that no triangle uses. */
