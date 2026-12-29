@@ -1,7 +1,7 @@
 import { test } from 'geco/test'
 
 test('the computer lights all five fires before the lantern goes out', async (t, g) => {
-  await t.start('play'); const r = await t.explore({ seconds: 170 }); t.expect(r.end === 'won', `it ended with: ${r.end}, ${g.state.lit} fires lit`)
+  await t.start('play'); const r = await t.explore({ seconds: 170 }); t.expect(r.end === 'won', `it ended with: ${r.end}, ${g.state.burning.length} fires lit`)
 })
 test('the hound follows prints over the ice, and the fire at the mere takes the ice from under it', async (t, g) => {
   await t.start('play'); await t.use('fire'); const [hound] = g.all('hound'); t.expect(!!hound, 'it comes with the first fire'); const seen: string[] = []; hound.on('notice', (n) => seen.push(n.what))

@@ -13,7 +13,7 @@ game({
   controls: { jump: true, interact: true, map: true },
   menu: { options: { view: ['Behind her', 'From above'], hour: ['Dusk', 'Night', 'Day'] }, howto: 'Your lantern burns down in the snow and fills up at a fire. The hound follows your prints, but keeps off while the lantern is bright. Thawed ground keeps no prints, and falling snow fills them.' },
   play(g) {
-    const s = g.state, LIT = 15, day = g.option('hour') === 'Day'; s.lit = 0
+    const s = g.state, LIT = 15, day = g.option('hour') === 'Day', burning: string[] = s.burning ??= [] /* a checkpoint keeps it */
     const land = g.world({ biome: 'meadow', time: day ? 'afternoon' : g.option('hour') === 'Night' ? 'night' : 'dusk', size: 150, seed: 7, landmarks: false, trees: 0.8, flat: FIRES.map((f) => ({ at: f.at, r: 7 })) }); g.water({ area: { at: [50, 34], r: 13 }, depth: 2.6 }); g.pave('square', { at: FIRES[0].at, r: 5.5 })
     const winter = g.veil('snow', { grows: 0.6, freezes: true }); winter.fill()
 
@@ -24,17 +24,19 @@ game({
 
     // ---- the fires ----
     for (const f of FIRES) {
-      const fire = brazier(g, f.at); g.zone({ pos: f.at, r: 17, name: f.name, text: f.text, icon: 'campfire' })
-      g.use(fire, { label: 'Light the fire', hold: 0.7, r: 2.4, when: (who) => !fire.data.lit && who.data.oil > 0, run: (who) => {
-        fire.data.lit = true; s.lit++; who.data.oil = 1; winter.clear(fire, { r: LIT, seconds: 7, edge: '#ff8a2a' }); g.fx('bonfire', [f.at[0], fire.pos.y + 0.95, f.at[1]], { scale: 0.6 }); g.light({ pos: [f.at[0], fire.pos.y + 2.2, f.at[1]], color: '#ff9a4a', power: 2, range: 18, flicker: 0.3 }); g.sfx('fire_ignite', { at: fire }); g.music.stinger('discovery')
-        g.checkpoint(f.at); if (s.lit === FIRES.length) spring(); else { if (s.lit % 2) hunt(); else g.sky.set({ weather: 'snow' }, 6) }
+      const fire = brazier(g, f.at), burns = (seconds: number) => {
+        winter.clear(fire, { r: LIT, seconds, edge: '#ff8a2a' }); g.fx('bonfire', [f.at[0], fire.pos.y + 0.95, f.at[1]], { scale: 0.6 }); g.light({ pos: [f.at[0], fire.pos.y + 2.2, f.at[1]], color: '#ff9a4a', power: 2, range: 18, flicker: 0.3 })
+      }; g.zone({ pos: f.at, r: 17, name: f.name, text: f.text, icon: 'campfire' }); fire.data.name = f.name; if (burning.includes(f.name)) burns(0)
+      g.use(fire, { label: 'Light the fire', hold: 0.7, r: 2.4, when: (who) => !burning.includes(f.name) && who.data.oil > 0, run: (who) => {
+        burning.push(f.name); who.data.oil = 1; burns(7); g.sfx('fire_ignite', { at: fire }); g.music.stinger('discovery'); g.checkpoint(f.name, { at: [f.at[0], f.at[1] - 2.5] })
+        if (burning.length === FIRES.length) spring(); else if (burning.length % 2) hunt(); else g.sky.set({ weather: 'snow' }, 6)
       } })
     }
-    g.hud.goal('Light the *fires*', { of: 'fire', done: (f) => f.data.lit, value: () => `${s.lit} / ${FIRES.length}`, icon: 'campfire' }); g.hud.minimap({ range: 60, icons: { hound: '#dff2ff' } })
+    g.hud.goal('Light the *fires*', { of: 'fire', done: (f) => burning.includes(f.data.name), value: () => `${burning.length} / ${FIRES.length}`, icon: 'campfire' }); g.hud.minimap({ range: 60, icons: { hound: '#dff2ff' } })
 
     // ---- the lantern, and legs: snow is cold and deep, and winter grows harder with every fire ----
     g.update((dt) => { for (const h of heroes) if (h.alive && !g.over) {
-      const cold = winter.at(h) > 0.5, by = g.near(h, LIT, 'fire').some((f) => f.data.lit); h.speed = cold ? 4.4 : 6.2; h.data.oil = Math.min(1, Math.max(0, h.data.oil + dt * (by ? 0.5 : cold ? -1 / (44 - 5 * s.lit) : 0))); if (!h.data.oil && cold && g.clock.tick % 60 === 0) h.hurt(12, { kind: 'cold', soft: true })
+      const cold = winter.at(h) > 0.5, by = g.near(h, LIT, 'fire').some((f) => burning.includes(f.data.name)); h.speed = cold ? 4.4 : 6.2; h.data.oil = Math.min(1, Math.max(0, h.data.oil + dt * (by ? 0.5 : cold ? -1 / (44 - 5 * burning.length) : 0))); if (!h.data.oil && cold && g.clock.tick % 60 === 0) h.hurt(12, { kind: 'cold', soft: true })
     } })
 
     // ---- the hound: it begins at the far end of your trail, has it as long as you leave one, and keeps off light ----
@@ -42,8 +44,10 @@ game({
       const old = heroes.flatMap((h) => g.prints.of(h)).filter((p) => p.left > 0.2 && g.near(p.place, 24, 'player').length === 0).pop(), far = old?.place ?? land.spots(1, { from: 45, room: 3 })[0], hound = g.creature('wolf', { name: 'The Hound of Winter', pos: far, tall: 2, hp: 400, tag: 'hound', eyes: 'glow', lids: -0.4, mouth: 'jagged', teeth: 'fangs', tuft: 'mane', sizes: { legs: 1.3, snout: 1.2 }, colors: { main: '#f2f8ff', second: '#a9c6e2', accent: '#dff0ff', eyes: '#5fd8ff' } })
       g.brain(hound, 'melee', { tracks: true, sight: 10, damage: 24, speed: 5.6, roam: 26, notice: 0.5, light: day ? undefined : 'flee' }); g.sfx('wolf_howl_1', { at: hound, range: 120 }); hound.on('notice', (n) => { if (n.what === 'print') { g.sfx('bison_growl_1', { at: hound }); g.hud.toast('It has your trail') } })
       // Ice carries it, until the fire at the mere is lit.
-      const over = g.update(() => { if (g.water.depth(hound.pos.x, hound.pos.z) > 0.8) { over(); g.fx('plunge', hound.pos); g.water.splash(hound.pos, 2); g.hud.banner('The mere has it', 'Winter keeps no friends'); s.sunk = (s.sunk ?? 0) + 1; hound.remove(); g.after(35, () => { if (!g.over && s.lit < FIRES.length) hunt() }) } })
+      const over = g.update(() => { if (g.water.depth(hound.pos.x, hound.pos.z) > 0.8) { over(); g.fx('plunge', hound.pos); g.water.splash(hound.pos, 2); g.hud.banner('The mere has it', 'Winter keeps no friends'); s.sunk = (s.sunk ?? 0) + 1; hound.remove(); g.after(35, () => { if (!g.over && burning.length < FIRES.length) hunt() }) } })
     }
+
+    if (burning.length) g.after(4, hunt)
 
     // ---- the last fire ----
     const spring = async () => {
