@@ -590,6 +590,11 @@
    "doc": "What the catalogue says about an asset. Fields that do not apply are left out.",
    "members": [
     {
+     "name": "arm",
+     "sig": "arm: number",
+     "doc": ""
+    },
+    {
      "name": "b",
      "sig": "b: number",
      "doc": "Bytes."
@@ -658,6 +663,11 @@
      "name": "src",
      "sig": "src: string",
      "doc": "Pack it came from, for the credits."
+    },
+    {
+     "name": "stout",
+     "sig": "stout: number",
+     "doc": "Metres that his belly or chest is further ahead of him than people usually have it, and how long his arms are in his heights if not as theirs, .365."
     },
     {
      "name": "style",

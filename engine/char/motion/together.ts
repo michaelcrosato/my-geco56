@@ -1,6 +1,7 @@
 // Poses of moves that take two (sets/two.ts), in the same words as those in stances.ts. Where hands lie on the other one is said by the rules:
 // here stands what the rest of each body does meanwhile, and where his arms are before and after. c.mate tells how tall the other one is.
 import type { BodyPose } from './pose'
+import type { Cue } from './cue'
 import { mix, onBack, part, smooth, wave, type Film, type Posture, type Stance } from './stances'
 
 /** Places for both hands, seen from the shoulders of somebody whose hips are so high and so far ahead, and whose back is bent so far: to his left, up and ahead, in lengths of his arms. So long arms and short ones get there. */
@@ -11,6 +12,10 @@ export function hands(s: Posture, b: BodyPose['size'], y: number, z: number, ben
 const down = (h: number) => part(h, 0.9, 0.6)
 /** His weight on one knee before somebody small. */
 const onKnee: Stance = (s, b) => { const h = b.hip; s.hips(0, -0.46 * h, -0.1 * h).footL(0.75 * b.wide, 0, 0.36 * h).soleL(0, 0.12).kneeL(0.25, 0.2, 1).footR(-0.7 * b.wide, 0.07 * h, -0.42 * h).soleR(1.05, -0.1).kneeR(-0.15, -1, 0.5) }
+/** So far down on that knee, 0..1, before somebody whose hand he would not reach on his feet: a giant before a child. His mate's height in his own; the rules hold their hands no higher than the smaller one lifts his (sets/two.ts). */
+const stoops = (s: Posture, b: BodyPose['size'], c: Cue, k: number) => {
+  const h = b.hip, low = part(c.mate?.h ?? 1, 0.6, 0.42) * k; if (low > 0) s.hips(0, -0.46 * h * low, -0.1 * h * low).footL(0.75 * b.wide, 0, 0.36 * h * low).soleL(0, 0.12).kneeL(0.25, 0.2 * low, 1).footR(-0.7 * b.wide, 0.07 * h * low, -0.42 * h * low).soleR(1.05 * low, -0.1).kneeR(-0.15, -low, 1 - 0.5 * low); return low
+}
 
 // ---- up from the ground ----
 /** He sits up and holds out a hand; draws his feet under him; comes up over them; stands. */
@@ -65,12 +70,12 @@ export const TOGETHER: Record<string, Stance> = {
     const { beat } = c.body, h = b.hip, wind = beat === 'wind' ? smooth(u) : 1, hit = beat === 'clap' ? smooth(u) : beat === 'rest' ? 1 : 0, off = beat === 'rest' ? smooth((u - 0.1) / 0.9) : 0, turn = 0.42 * (hit - 0.75 * wind * (1 - hit)) * (1 - off)
     s.hips(-0.02 * h * wind, (-0.05 * wind + 0.03 * hit) * h * (1 - off), (0.1 * hit - 0.06 * wind * (1 - hit)) * h * (1 - off)).body((0.06 * hit - 0.05 * wind) * (1 - off), 0.5 * turn).chest((0.14 * hit - 0.12 * wind) * (1 - off), turn).head(-0.12 * wind * (1 - off), -0.6 * turn)
     s.armR(mix(mix(-0.35, -0.5, wind), -0.25, hit), mix(mix(-0.8, 0.42, wind), 0.35 - 0.9 * off, hit), mix(-0.12 * wind, 0.75 - 0.5 * off, hit)).elbowR(-1, -0.6, -0.4).palmR(0.1, 0, 1); s.armL(0.32, -0.85, -0.15 * hit * (1 - off) + 0.2 * wind * (1 - hit)).elbowL(0.6, -0.4, -0.8)
-    s.footL(0.7 * b.wide, 0, 0.2 * h * wind).soleL(0, 0.1).footR(-0.75 * b.wide, 0, -0.12 * h * wind).soleR(0.25 * hit * (1 - off), -0.2)
+    s.footL(0.7 * b.wide, 0, 0.2 * h * wind).soleL(0, 0.1).footR(-0.75 * b.wide, 0, -0.12 * h * wind).soleR(0.25 * hit * (1 - off), -0.2); stoops(s, b, c, wind * (1 - off))
   },
   /** A firm hand, and a nod with it. */
   shakes: (s, b, c) => {
     const { t, seconds } = c.body, k = smooth(t / 0.28) * smooth((seconds - t) / 0.24), n = Math.max(0, wave(t - 0.3, 0.42)) * k
-    s.body(0.07 * k).chest(0.12 * k + 0.03 * n, 0.2 * k).head(0.05 * k + 0.1 * n, -0.12 * k); s.armR(mix(-0.15, 0.12, k), mix(-0.9, -0.4, k), mix(0.1, 0.74, k)).elbowR(-0.7, -1, -0.3).palmR(1, 0, 0).fingersR(0.1, 0, 1); s.armL(0.24, -0.88, -0.05 * k).elbowL(0.6, -0.3, -0.8); s.footL(0.7 * b.wide, 0, -0.06 * b.hip * k).soleL(0, 0.12).footR(-0.75 * b.wide, 0, 0.12 * b.hip * k).soleR(0, -0.12)
+    s.body(0.07 * k).chest(0.12 * k + 0.03 * n, 0.2 * k).head(0.05 * k + 0.1 * n, -0.12 * k); s.armR(mix(-0.15, 0.12, k), mix(-0.9, -0.4, k), mix(0.1, 0.74, k)).elbowR(-0.7, -1, -0.3).palmR(1, 0, 0).fingersR(0.1, 0, 1); s.armL(0.24, -0.88, -0.05 * k).elbowL(0.6, -0.3, -0.8); s.footL(0.7 * b.wide, 0, -0.06 * b.hip * k).soleL(0, 0.12).footR(-0.75 * b.wide, 0, 0.12 * b.hip * k).soleR(0, -0.12); stoops(s, b, c, k)
   },
   /** Arms wide open, then all of it: chest to chest, his chin over the other one's shoulder, and a little to and fro. To somebody small he goes down on one knee. */
   hugs: (s, b, c, u) => {

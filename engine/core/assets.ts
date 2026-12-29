@@ -30,6 +30,7 @@ export interface AssetMeta {
   /** 'character' has the shared human skeleton and all shared moves, 'creature' has moves of its own. */ type?: 'prop' | 'character' | 'creature' | 'vehicle' | 'weapon' | 'tile'
   /** Skeleton family; decides which shared clips fit. */ rig?: string
   /** Metres a second at which somebody walks who is told no speed. */ walk?: number
+  /** Metres that his belly or chest is further ahead of him than people usually have it, and how long his arms are in his heights if not as theirs, .365. */ stout?: number; arm?: number
   /** Moves the model carries itself. */ clips?: string[]
   /** Named parts that can be moved or hidden. */ parts?: string[]
   style?: string

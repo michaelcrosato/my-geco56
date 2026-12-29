@@ -31,7 +31,10 @@ export class Flesh implements Knob {
 export class Meet implements Knob {
   readonly now = new Vector3(); readonly was = new Vector3(); readonly out = new Vector3(0, 0, 1); readonly rod = new Vector3(1, 0, 0); private readonly m = new Matrix4(); private tick = -1
   constructor(readonly e: Entity) {}
-  /** Where it is by the end of this step. */ goes(x: number, y: number, z: number) { const t = this.e.g.clock.tick; if (t !== this.tick) { if (this.tick < 0) this.now.set(x, y, z); this.was.copy(this.now); this.tick = t } this.now.set(x, y, z) }
+  /** Where it is by the end of this step. */ goes(x: number, y: number, z: number) { const t = this.e.g.clock.tick, l = this.asks; if (t !== this.tick) { if (this.tick < 0) this.now.set(x, y, z); this.was.copy(this.now); this.tick = t } this.now.set(x, y, z); if (l) { this.asks = undefined; for (const f of l) f() } }
+  private asks?: (() => void)[]
+  /** Does this as soon as it is known where it is. The half of the mate may begin before that of who leads, and a hand laid on a place of which nobody has said anything looks for its way round in the middle of the world: an arm that then bends far never finds the right one again. */
+  once(f: () => void) { if (this.tick >= 0) f(); else (this.asks ??= []).push(f) }
   matrix(_drawn: boolean): ArrayLike<number> { return this.at(this.now) }
   at(p: Vector3) { return axes(p, this.out, this.rod, this.m) }
 }
@@ -50,7 +53,7 @@ export class Pair {
   /** Takes the way from one to the other as it is now. */ looks() { const { lead: a, mate: b, way, mid } = this; way.set(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z); if (way.lengthSq() < 1e-4) way.set(Math.sin(a.yaw), 0, Math.cos(a.yaw)); way.normalize(); mid.copy(a.pos as Vector3).add(b.pos as Vector3).multiplyScalar(0.5) }
   other(b: Body) { return b === this.lead ? this.mate : this.lead }
   /** What the look of one of them may know of the other. */
-  tells(b: Body, to: Mate): Mate { const o = this.other(b); to.h = o.full / b.full; to.off = Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z); to.up = o.pos.y - b.pos.y; return to }
+  tells(b: Body, to: Mate): Mate { const o = this.other(b); to.h = o.grown / b.grown; to.off = Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z); to.up = o.pos.y - b.pos.y; return to }
 }
 const pairs = new WeakMap<Game, Pair[]>()
 const pairsOf = (g: Game) => { let l = pairs.get(g); if (!l) pairs.set(g, l = []); return l }
@@ -73,8 +76,12 @@ export const paired = (a: Entity, b: Entity) => { const p = bodyOf(a), q = bodyO
 export function stands(b: Body, x: number, z: number, yaw: number, rate = 9) {
   const X = (x - b.pos.x) * rate, Z = (z - b.pos.z) * rate, l = Math.hypot(X, Z), k = l > 2.6 ? 2.6 / l : 1; b.vel.x = X * k; b.vel.z = Z * k; b.yaw += clamp(wrapAngle(yaw - b.yaw), -11 * STEP, 11 * STEP); b.glide(0)
 }
+/** Metres that somebody with a belly stands further off than he would without it, as long as his arms still reach. */
+const belly = (b: Body, off: number) => Math.min(b.stout, Math.max(0, 0.8 * b.arm - off))
+/** So far from the place where hands meet somebody stands, k: for people so many of his heights. With short arms he stands nearer, with a belly further off. */
+export const offs = (b: Body, k: number) => { const d = k * Math.min(b.full, b.arm / 0.365); return d + belly(b, d) }
 /** Face to face, so many metres from one to the other, about the place where they have met. */
-export function faces(b: Body, apart: number) { const { pair: P } = b; if (!P) return; const k = (b === P.lead ? -0.5 : 0.5) * apart, { way: w, mid: m } = P; stands(b, m.x + w.x * k, m.z + w.z * k, yawOf(-w.x * k, -w.z * k)) }
+export function faces(b: Body, apart: number) { const { pair: P } = b; if (!P) return; const k = (b === P.lead ? -1 : 1) * (0.5 * apart + belly(b, 0.5 * apart)), { way: w, mid: m } = P; stands(b, m.x + w.x * k, m.z + w.z * k, yawOf(-w.x * k, -w.z * k)) }
 /** Hands of both of them on the place where they meet: he from one side, the other one from the other. */
-export function clasps(b: Body, limb: LimbName, palm: Palm, seconds: number) { const P = b.pair; if (P) b.hold(limb, on(P.meet, palm, b !== P.lead), seconds) }
+export function clasps(b: Body, limb: LimbName, palm: Palm, seconds: number) { const P = b.pair; if (P) P.meet.once(() => { if (b.pair === P) b.hold(limb, on(P.meet, palm, b !== P.lead), seconds) }) }
 export const UPWARDS = Y

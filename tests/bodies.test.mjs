@@ -39,6 +39,19 @@ test('whoever is built otherwise stands on his soles, runs, sits and holds thing
     const bird = await s.eval((g) => { const c = g.state.guard, V = c.pos.constructor, at = []; c._ob.updateMatrixWorld(true); c.holding('shoulderL').traverse((o) => { if (o.isSkinnedMesh) at.push(o.skeleton.bones[0].getWorldPosition(new V()).distanceTo(c.part('head'))) }); return Math.max(-1, ...at) }); assert.ok(bird > 0 && bird < 0.5, `the bones of a bird on his shoulder are ${bird} from his head`); assert.deepEqual(s.errors(), [])
   } finally { s.close() }
 })
+test('hands meet however long the arms and however round the bellies, and a skirt keeps clear of what she holds', async () => {
+  const s = await bare(`g.plane({ size: 80, mat: 'olive' }); g.body('kid', { build: 'child' }); g.body('big', { build: 'giant' }); g.body('round', { fat: 1 }, (b) => { b.wear('gown') }); g.state.all = ['kid', 'big', 'round'].map((n, i) => g.character(n, { pos: [i * 9, 0], skills: true, habits: false, team: 'us', hold: n === 'round' ? { left: g.model((m) => { m.box(0.05, 0.4, 0.05).at(0, 0.2) }) } : undefined }))`, { config: "controls: ['interact']", tool: { quality: 'high' } })
+  try {
+    const { g } = s, [kid, big, round] = g.state.all; g.camera.look([4, 1.6, 1.2], [0, 1.2, 1.2]); for (const [a, b] of [[kid, big], [round, kid], [big, round]]) {
+      for (const [move, least] of [['high_five', 4], ['handshake', 30], ['hug', 60], ['help_up', 25]]) {
+        a.pos.set(0, 0, 0); b.pos.set(0, 0, 2.4); a.yaw = 0; b.yaw = Math.PI; a._snap(); b._snap(); if (move === 'help_up') { void b.do('asleep'); await s.tick(96) } else await s.tick(20); let ok, held = 0; void a.do(move, b).then((x) => { ok = x })
+        for (let i = 0; i < 400 && ok === undefined; i++) { await s.tick(1); s.frame(1 / 60, 1); const A = a._look.seen.held.handR, B = b._look.seen.held.handR; if (move === 'hug' ? A || B : A && B) held++ }
+        assert.ok(ok && held >= least, `${a.modelName} and ${b.modelName}, ${move}: ${ok}, they hold each other for ${held} pictures`); await s.tick(30)
+      } a.pos.set(-20, 0, 0); b.pos.set(20, 0, 0); a._snap(); b._snap()
+    }
+    round._snap(); await s.tick(60); for (let i = 0; i < 30; i++) s.frame(1 / 60, 1); round._ob.updateMatrixWorld(true); const V = round.pos.constructor, at = round.holding('left').getWorldPosition(new V()), up = new V(0, 1, 0).transformDirection(round.holding('left').matrixWorld); assert.ok(up.y > 0.8 && at.y > round.part('hips').y, `it stands up by ${up.y.toFixed(2)}, ${(at.y - round.part('hips').y).toFixed(2)} over her hips`); assert.deepEqual(s.errors(), [])
+  } finally { await s.close() }
+})
 test('a face blinks, feels and speaks by itself', async () => {
   const s = await bare(`g.plane({ size: 20, mat: 'olive' }); g.body('ann'); g.state.a = g.character('ann', { habits: false }); g.camera.look([0, 1.6, 2], [0, 1.5, 0])`, { tool: { motion: 'look' } })
   try {
