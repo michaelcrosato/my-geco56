@@ -31,8 +31,8 @@ export { Board } from './board'
 export type { BoardBiome, BoardEdge, BoardOptions, BoardPool, BoardSight } from './board'
 import type { Prop } from './props'
 import { wakesOf } from './wakes'
-import { float, floats, plunge, spray, struck } from './afloat'
-import { Water, courseOf, inspect, type WaterOptions } from './water'
+import { float, floats, plunge, poolAt, spray, struck } from './afloat'
+import { Water, courseOf, inspect, meet, type WaterOptions } from './water'
 
 export type { BiomeName, WaterKind, GrassKind, Edge, Surface, WorldMap, Landmark }
 export type { WaterArea, WaterOptions } from './water'
@@ -409,7 +409,7 @@ const EDGES: Record<Edge, Edge> = { mountains: 'mountains', cliffs: 'cliffs', fo
 export interface PressOptions {
   /** Radius in metres. Default 1. */
   r?: number
-  /** How deep it is pressed down, in metres; below 0 it is lifted, as by something that comes up. Default 0.5. */
+  /** How deep it is pressed down, in metres, 3 at the most; below 0 it is lifted, as by something that comes up. Default 0.5. */
   depth?: number
   /** For how long, in seconds. Default 0.15, a blow that leaves rings. To hold it down longer say so, or call it on every step: two in one place do not add up. */
   seconds?: number
@@ -421,10 +421,12 @@ export interface WaterCall {
   (o?: WaterOptions): Water
   /** Height of the water's surface at x, z, waves included; also inside an island, where depth is 0. -Infinity where no water reaches. */
   height(x: number, z: number, t?: number): number
-  /** Metres of water above the ground at x, z. 0 where it is dry. */
+  /** Metres of water above the ground at x, z: 0 where it is dry, 200 where no ground lies under it. */
   depth(x: number, z: number): number
   /** The body of water at x, z. */
   at(x: number, z: number): Water | undefined
+  /** How the water runs at x, z, in metres per second along x, y and z: a stream is fastest in its middle. Swimmers and whatever floats go with it. */
+  flow(x: number, z: number): Vector3
   /** Rings, spray and sound where something falls in. power is 0.2 for a pebble, 1 for a person, 2 for a boulder. */
   splash(at: Place, power?: number): void
   /** Presses the water down, or lifts it, and leaves waves that carry whatever floats: g.water.press([4, 10], { r: 2, depth: 0.8 }). What moves in the water does so by itself. */
@@ -452,6 +454,10 @@ declare module '../game' {
 }
 let live: World | undefined, opened: World | undefined, loose: Scenery | undefined; const waters: Water[] = [], fields: GrassField[] = [], eyes: Vector3[] = []
 const _s = new Sphere(); /** Up to where the sea and what stands in it are still wet: where the water goes down it dries from the top. */ let ebbed = -1e9
+/** How deep water is that has nothing under it, in metres: whoever goes overboard on an open sea swims, and dives as far as he likes. */
+const FATHOMS = 200
+/** The middle of a pool, for messages. */
+const mid = (w: Water) => { const [a, b, c, d] = w.bounds; return `${Math.round((a + c) / 2)}, ${Math.round((b + d) / 2)}` }
 /** Of two seas the higher one counts: the other lies below it. */
 const highest = (is: (w: Water) => boolean) => { let top: Water | undefined; for (const w of waters) if (w.alive && is(w) && !(top && top.level >= w.level)) top = w; return top }
 
@@ -460,11 +466,13 @@ export const worldPlugin: Plugin = {
   install(g) {
     floats(); g.world = (o = {}) => { check(o, 'WorldOptions', 'g.world'); if (live) fail('g.world() was called twice in one scene.', 'Make one world per scene; use g.go() to change to another.'); if (g.boards.length) fail('g.world() came after g.board().', 'A board is a landscape of its own: use one or the other.')
       const before = loose ? 'g.scatter()' : fields.length ? 'g.grass()' : waters.length ? 'g.water()' : ''; if (before) warn(`g.world() came after ${before}, so the land does not know of that: it stands on the ground that was there before.`, `Call g.world() first, then ${before}.`); const early = g.entities.filter((e) => e._rests && !e.parent); live = new World(g, o); for (const e of early) e._raise(live.height(e.pos.x, e.pos.z)); return live }
-    const water = ((o: WaterOptions = {}) => { check(o, 'WaterOptions', 'g.water'); const w = live ? live.pour(o) : new Water(g, o); waters.push(w); if (g.tool.catalog && o.area) g.after(0.4, () => inspect(w, o)); return w }) as WaterCall
+    const water = ((o: WaterOptions = {}) => { check(o, 'WaterOptions', 'g.water'); const w = live ? live.pour(o) : new Water(g, o); waters.push(w); const apart = meet(w, waters); if (apart && g.tool.catalog) warn(`g.water(): between the pools at [${mid(w)}] and [${mid(apart.other)}] a gap of ${apart.gap.toFixed(1)} m stays dry: one looks down through it.`, 'Two waters with a gate between them touch right under it: let the area of one end where that of the other begins.'); if (g.tool.catalog && o.area) g.after(0.4, () => inspect(w, o)); return w }) as WaterCall
     water.all = waters; water.height = (x, z, t) => { let y = -Infinity; for (const w of waters) if (w.alive && w.kind !== 'ice') { const h = w.height(x, z, t); if (h > y) y = h } return y }
-    water.depth = (x, z) => { const y = water.height(x, z); return y === -Infinity ? 0 : Math.max(0, y - g.groundAt(x, z)) }; water.at = (x, z) => { let y = g.groundAt(x, z), top: Water | undefined; for (const w of waters) if (w.alive) { const h = w.height(x, z); if (h > y) { y = h; top = w } } return top } 
-    water.splash = (at, power = 1) => { const p = toVec(at, new Vector3(), undefined, 'g.water.splash'), y = water.height(p.x, p.z); if (y > -Infinity) spray(g, p.set(p.x, y, p.z), power) }
-    water.press = (at, o = {}) => { check(o, 'PressOptions', 'g.water.press'); const p = toVec(at, new Vector3(), undefined, 'g.water.press'); wakesOf(g).hold(p.x, p.z, o.r ?? 1, o.depth ?? 0.5, o.seconds ?? 0.15, o.foam ?? 0) }
+    /** What lies under a place, if anything does. */ const bed = (x: number, z: number) => g.physics.floor(x, z) ?? g.terrainHeight?.(x, z)
+    water.depth = (x, z) => { const y = water.height(x, z); return y === -Infinity ? 0 : Math.max(0, y - (bed(x, z) ?? y - FATHOMS)) }; water.at = (x, z) => { let y = bed(x, z) ?? -Infinity, top: Water | undefined; for (const w of waters) if (w.alive) { const h = w.height(x, z); if (h > y) { y = h; top = w } } return top } 
+    water.flow = (x, z) => { const out = new Vector3(); return poolAt(g, x, z)?.flowAt(x, z, out) ?? out }
+    water.splash = (at, power = 1) => { if (!(power >= 0)) fail(`g.water.splash() was given the power ${JSON.stringify(power)}.`, 'Give a number: 0.2 for a pebble, 1 for a person, 2 for a boulder. g.water.splash([4, 10], 1)'); const p = toVec(at, new Vector3(), undefined, 'g.water.splash'), y = water.height(p.x, p.z); if (y > -Infinity) spray(g, p.set(p.x, y, p.z), power) }
+    water.press = (at, o = {}) => { check(o, 'PressOptions', 'g.water.press'); if (!((o.r ?? 1) > 0 && (o.r ?? 1) <= 20)) fail(`g.water.press() was given r: ${o.r}.`, 'It is a radius in metres, up to 20. More water than that rises or falls: sea.rise(2, 40).'); if (Math.abs(o.depth ?? 0) > 3) warn(`g.water.press() was given depth: ${o.depth}, but waves are no higher than 3 m.`, 'Take a larger r for a mightier one: { r: 8, depth: 3 }.'); const p = toVec(at, new Vector3(), undefined, 'g.water.press'); wakesOf(g).hold(p.x, p.z, o.r ?? 1, o.depth ?? 0.5, o.seconds ?? 0.15, o.foam ?? 0) }
     water.struck = (from, to, power) => struck(g, from, to, power); g.water = water
     g.surfaceAt = (x, z) => { if (water.depth(x, z) > 0.12) return 'water'; return live?.surface(x, z) ?? 'stone' }
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => live?.map ?? ((g as any)._levels?.() as { _chart?: WorldMap }[] | undefined)?.find((l) => l._chart)?._chart })

@@ -233,7 +233,7 @@ export class Physics {
   /** Gives an entity a body. shapeObject is what the shape is measured from (default: its model). */
   add(e: Entity, o: BodyOptions, shapeObject: Object3D = e.object): Body | undefined {
     const kind = o.body ?? 'static'; if (kind === 'none' || o.shape === 'none' || !SOLID && kind === 'static') return
-    e.body?.remove()
+    e.body?.remove(); if (kind === 'dynamic' && e._rests && !e.tags.has('sinks')) { const top = e.g.water?.height(e.pos.x, e.pos.z) ?? -Infinity; if (top > e.pos.y) { e.pos.y = top; e._snap() } } // what is loose and given by [x, z] lies on the water, not on its bed
     return e.body = new Body(this, e, o, this.shapesOf(shapeObject, o.shape ?? 'auto', e.scale, kind === 'dynamic'))
   }
   /** Adds level geometry that belongs to no entity. */

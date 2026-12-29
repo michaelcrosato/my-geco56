@@ -4631,7 +4631,7 @@
     {
      "name": "doing",
      "sig": "doing: Doing",
-     "doc": "What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …."
+     "doc": "What it is doing: 'stand', 'run', 'jump', 'fall', 'swim', 'wall', 'hang', 'climb', 'glide' …."
     },
     {
      "name": "emote",
@@ -4691,7 +4691,7 @@
     {
      "name": "jumpUp",
      "sig": "jumpUp(height?: number, how?: string): boolean",
-     "doc": "Leaps up at once, this many metres high."
+     "doc": ""
     },
     {
      "name": "jumps",
@@ -4872,6 +4872,11 @@
      "name": "stun",
      "sig": "stun(seconds?: number): this",
      "doc": "Cannot act for some seconds, seeing stars."
+    },
+    {
+     "name": "swimming",
+     "sig": "swimming: boolean",
+     "doc": "Does deep water carry it?"
     },
     {
      "name": "talk",
@@ -19987,7 +19992,7 @@
     {
      "name": "current",
      "sig": "current: Vector3",
-     "doc": "Metres per second the current carries things: x, z."
+     "doc": "Metres per second at which a pool or a sea carries things along: pool.current.x = 1. A stream has its flow instead; g.water.flow(x, z) tells how any water runs at a place."
     },
     {
      "name": "height",
@@ -20099,7 +20104,12 @@
     {
      "name": "depth",
      "sig": "depth(x: number, z: number): number",
-     "doc": "Metres of water above the ground at x, z. 0 where it is dry."
+     "doc": "Metres of water above the ground at x, z: 0 where it is dry, 200 where no ground lies under it."
+    },
+    {
+     "name": "flow",
+     "sig": "flow(x: number, z: number): Vector3",
+     "doc": "How the water runs at x, z, in metres per second along x, y and z: a stream is fastest in its middle. Swimmers and whatever floats go with it."
     },
     {
      "name": "height",
@@ -33005,7 +33015,7 @@
     "depth": {
      "type": "number",
      "optional": true,
-     "doc": "How deep it is pressed down, in metres; below 0 it is lifted, as by something that comes up. Default 0.5."
+     "doc": "How deep it is pressed down, in metres, 3 at the most; below 0 it is lifted, as by something that comes up. Default 0.5."
     },
     "seconds": {
      "type": "number",
@@ -39798,7 +39808,7 @@
     "flow": {
      "type": "number",
      "optional": true,
-     "doc": "Speed of the current in metres per second, for streams and rivers."
+     "doc": "Speed of the current in metres per second, for streams and rivers: in their middle, slower at the banks. Whatever floats goes as fast."
     },
     "sfx": {
      "type": "string | false",
@@ -40449,7 +40459,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'muzzle' | 'feathers' | 'drip' | 'fire' | 'sleep' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'steam' | 'exhaust' | 'boost' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'muzzle' | 'feathers' | 'drip' | 'bow' | 'fire' | 'sleep' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'steam' | 'exhaust' | 'boost' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
