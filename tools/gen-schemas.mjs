@@ -66,7 +66,7 @@ const INNER = /generated|char\/(creature-|anim|merge|ik|face|controller)|audio\/
 const NEVER = new Set(['GecoError', 'Full', 'Goo', 'Hop', 'Take', 'Def', 'Mark', 'Link', 'KindDef', 'Emitter', 'Heard', 'Graph', 'Bank', 'Mixer', 'ModelData', 'GroundSource', 'Patch', 'Report', 'Sitter'])
 const mine = (d) => d && files.includes(path.resolve(d.getSourceFile().fileName))
 const at = (d) => path.relative(ROOT, d.getSourceFile().fileName)
-const inner = (d) => INNER.test(at(d).replace(/^engine\//, ''))
+const inner = (d) => d.name?.text !== 'LevelLamp' /* games dim the lamps of a level themselves */ && INNER.test(at(d).replace(/^engine\//, ''))
 const seen = new Set(), queue = []
 /** Notes what a named type stands for. */
 function alias(sym) {

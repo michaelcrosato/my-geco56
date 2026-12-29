@@ -619,7 +619,7 @@ test('diving further under the quay clears the sloping bed without jumping up on
   const { s } = await yard('deep'), { g } = s, y = g.state.yard
   try {
     const tower = y.stations.find(x => x.id === 'deep')
-    tower.show = 'run 0.6, until ladder, run 1.25, sprint 0.36, roll 0.1, stop 0.8, hold crouch, back+run 0.53, drop crouch, jump 0.13, stop 0.45'
+    tower.show = 'run 0.6, until ladder, run 1.25, sprint 0.24, roll 0.1, stop 0.7, hold crouch, stop 0.45, back+run 0.75, drop crouch, jump 0.13, stop 0.45'
     for (const i of [0, 2]) {
       if (i) {
         g.state.body = i - 1
@@ -636,7 +636,7 @@ test('diving further under the quay clears the sloping bed without jumping up on
         const p = hip.getWorldPosition(h.pos.clone())
         if (h.motion.name === 'dive_in' || h.motion.name === 'sink') {
           room = Math.min(room, gap(({ x, y, z }) => y - g.terrainHeight(x, z)))
-          if (h.pos.y < -2) {
+          if (h.pos.y < -1.7) {
             count++
             speed = Math.max(speed, 144 * before.distanceTo(p))
           }

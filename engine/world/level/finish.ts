@@ -74,6 +74,11 @@ export const FINISH: Record<string, Partial<Kind>> = {
   snowyard: yard('snow', YARDS.snowyard, '#1a2836', { fall: 'snow', lamp: ['mast', 9, 0.42, '#ffbe74'], fairy: ['#ffb860', '#ff8a4a', '#ffd89a'], mid: 'real_snowcat', back: [['real_crate_military', 0.3], ['real_welding_cart', 0.2]], corner: ['real_drum_blue', 'real_jerrycan', 'real_gas_bottle'] }),
   courtyard: yard('wood', YARDS.courtyard, '#101824', { fall: 'rain', fairy: ['#ffb860', '#ffd89a'], mid: 'tree_dead', corner: ['boulders', 'debris'], hang: [['vines', 3, 5]] }),
   roofyard: yard('yard', YARDS.roofyard, '#14161c', { fall: 'rain', back: [['switchgear', 0.5], ['real_aircon_unit', 0.6]], hang: [['pipe_run', 1.4, 5]], corner: ['real_drum_blue', 'debris'] }),
+  // ---- farm ----
+  haybarn: { lamp: ['lantern', 5, 0.8], high: 1.95, tall: 4.6, back: [['hay_wall', 2], ['hay_stack', 1], [['barrel', 'crate_wood', 'sack', 'churns'], 2], ['trough', 0]], mid: 'cart', corner: ['hay_heap', 'hay', 'sack', 'bucket_wood'], hang: [['farm_tools', 1.75], ['horseshoe', 2]], strew: [['straw'], 9] },
+  stable: { lamp: ['lantern', 5, 0.8], high: 1.95, back: [['trough', 1], [['barrel', 'sack', 'churns', 'hay'], 2]], corner: ['hay', 'bucket_wood', 'sack'], hang: [['tack', 1.8, 2], ['farm_tools', 1.75], ['horseshoe', 2]], strew: [['straw'], 9] },
+  hayloft: { floor: of('planks_old', 2.2, '#c4a47c'), lamp: ['lantern', 6, 0.7], high: 1.9, back: [['hay_wall', 3], ['hay_stack', 2]], rows: ['hay_stack', 4.6, 4.2], corner: ['hay_heap', 'hay', 'hay_heap'], hang: [['horseshoe', 1.8]], strew: [['straw'], 12] },
+  feedway: { lamp: ['lantern', 5.5, 0.7], high: 1.95, back: [[['sack', 'barrel', 'hay', 'churns'], 0.2]], hang: [['farm_tools', 1.75], ['tack', 1.8]], strew: [['straw'], 6] },
   // ---- hospital ----
   ward: { wall: zone(gloss('#7fb8b4'), 1.1, clean('#eef2e6')), ceil: office('#f2f4ee'), tall: 3, tone: '#fff2dc' }, surgery: { wall: [{ s: tiles('#a8d0b8') }], floor: slate('#8fb0a8'), ceil: clean('#c4d4cc'), tall: 3.4, tone: '#f0fff4' }, reception: { wall: zone(of('wood_oak', 1.8, '#d8b48c'), 1.2, clean('#f0e6d4')), floor: of('terrazzo', 1.4, '#e4dccc'), ceil: clean('#f4f0e6'), tall: 3.8, tone: '#ffe6c0' }, medstore: { wall: [{ s: clean('#c8b8dc') }], floor: checker('#c4c8d0'), ceil: panels('#b4b8bc'), tall: 2.7, tone: '#e4e8ff' }, waiting: { wall: zone(gloss('#e0a860'), 0.95, clean('#f4ead0')), floor: of('terrazzo', 1.4, '#d8c8a8'), ceil: office('#e8e0d0'), tall: 3.2, tone: '#ffe8c8' },
   // ---- office ----
@@ -92,11 +97,11 @@ for (const [n, f] of Object.entries(FINISH)) if (KINDS[n]) Object.assign(KINDS[n
 /** Rooms a style has beside its own, now and then. */
 const MORE: Record<string, string[]> = { asylum: ['laundry', 'oratory', 'greenhouse'], bunker: ['shaft', 'laundry', 'garage'], outpost: ['shaft', 'snowyard'], plant: ['shaft', 'garage', 'roofyard'], manor: ['oratory', 'courtyard'], warehouse: ['garage'] }
 /** Rooms that every realistic style can have: a game names them, and the build packs what they are made of. */
-export const ANYWHERE = ['greenhouse', 'shaft', 'garage', 'laundry', 'cinema', 'oratory', 'grotto', 'snowyard', 'courtyard', 'roofyard']
+export const ANYWHERE = ['greenhouse', 'shaft', 'garage', 'laundry', 'cinema', 'oratory', 'grotto', 'snowyard', 'courtyard', 'roofyard', 'stable', 'haybarn', 'hayloft']
 /** Gives the rooms of a style their finish. */
 export function finish(name: string, s: Style) {
   if (!s.era || s.era === 'toy' || s.town) return; s.mood = { ...s.mood, ...MOODS[name] }; if (MOODS[name]) s.lamps = LAMPS; for (const r of MORE[name] ?? []) s.rooms[r] ??= /yard$/.test(r) ? 0.3 : 0.6
   const light = s.light; if (light !== lit) s.light = Object.assign((d: Dresser) => FINISH[d.room.theme]?.lamp ? lit(d) : light(d), { toString: () => light.toString() })
   if (DOORS[name]) s.doorColor = DOORS[name]
-  const own = s.paint ?? {}; s.paint = { ...own }; for (const r of [...Object.keys(s.rooms), s.corridor ?? '']) { const f = FINISH[r] ?? KINDS[r]; if (f) { const { wall, floor, ceil, moldings, tall, ribs, frame, works, air, shade, tone, fall } = f; s.paint[r] = Object.fromEntries(Object.entries({ ...own[r], wall: wall ?? own[r]?.wall, floor: floor ?? own[r]?.floor, ceil, moldings, tall, ribs, frame, works, air, shade, tone, fall }).filter(([, v]) => v !== undefined)) } }
+  const own = s.paint ?? {}; s.paint = { ...own }; for (const r of [...Object.keys(s.rooms), ...Object.keys(s.above ?? {}), s.corridor ?? '']) { const f = FINISH[r] ?? KINDS[r]; if (f) { const { wall, floor, ceil, moldings, tall, ribs, frame, works, air, shade, tone, fall } = f; s.paint[r] = Object.fromEntries(Object.entries({ ...own[r], wall: wall ?? own[r]?.wall, floor: floor ?? own[r]?.floor, ceil, moldings, tall, ribs, frame, works, air, shade, tone, fall }).filter(([, v]) => v !== undefined)) } }
 }

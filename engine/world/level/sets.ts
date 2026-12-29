@@ -132,7 +132,7 @@ export const KITS: Record<string, Kit> = {
   },
   house: {
     desk: ['real_notepads', 'real_photo_1', 'real_binder'], table: ['real_vase_3', 'real_bananas', 'real_notepads', 'real_bowl_wood_1', 'real_tea_set'], shelf: ['real_books_encyclopedia', 'real_vase_3', 'real_photo_1', 'real_clock_alarm', 'real_boombox', 'real_bowl_wood_1'], stand: ['real_clock_alarm', 'real_photo_1', 'real_vase_3', 'real_notepads'],
-    swap: { ...NEW, sofa: 'real_sofa_long', armchair: 'real_armchair_modern', table_coffee: 'real_table_coffee_2', chair_dining: 'real_chair_dining', tv_stand: 'home_tv', stove: 'real_stove_electric' }, wall: ['real_picture_4', 'real_clock_wall', 'real_postcards'], isle: [],
+    swap: { ...NEW, sofa: 'real_sofa_long', armchair: 'real_armchair_modern', table_coffee: 'real_table_coffee_2', chair_dining: 'real_chair_dining', tv_stand: 'home_tv', stove: 'real_stove_electric' }, wall: ['real_picture_4', 'real_clock_wall', 'real_postcards'], isle: [], side: ['real_table_console', 'real_cabinet_drawers', 'real_cabinet_painted_1', 'real_armchair', 'real_chair_white', 'real_shelves_painted'],
   },
   warehouse: {
     desk: PAPER, table: TOOLS, shelf: ['real_cardboard_box', 'real_toolbox', 'real_spray_cans', 'real_crate_plastic_2'], bench: TOOLS, stand: ['real_thermos', 'real_clipboard'],
@@ -149,17 +149,25 @@ export const LIKE: { rooms: RegExp; side: string[]; isle: string[] }[] = [
   { rooms: /^(washroom)$/, side: ['lockers', 'set_clean', 'bench_waiting', 'radiator', 'set_boxes', 'set_repair', 'set_gas', 'real_fire_extinguisher'], isle: ['isle_bench', 'isle_boxes'] },
   { rooms: /^(scullery|nursery|attic)$/, side: ['set_nook', 'set_trunk', 'real_chest_sea', 'real_table_side_2', 'sheeted', 'real_bookshelf_empty', 'real_chair_white', 'set_boxes'], isle: ['set_tea', 'isle_meal'] },
   { rooms: /^(bathroom)$/, side: ['set_clean', 'real_cabinet_painted_1', 'plant_pot', 'real_stool_metal_2', 'radiator'], isle: [] },
-  { rooms: /^(waiting|reception|canteen|lounge|staff|hallway|office_hall|ward_hall|lockerhall)$/, side: ['plant_tall', 'cabinet_files', 'bench_waiting', 'set_wheelchair', 'office_boxes', 'real_fire_extinguisher', 'real_cabinet_painted_1', 'real_bookshelf_empty', 'printer', 'vending', 'cooler'], isle: ['isle_waiting', 'isle_lounge', 'isle_round', 'isle_plants'] },
+  { rooms: /^(waiting|reception|canteen|lounge|staff|office_hall|ward_hall|lockerhall)$/, side: ['plant_tall', 'cabinet_files', 'bench_waiting', 'set_wheelchair', 'office_boxes', 'real_fire_extinguisher', 'real_cabinet_painted_1', 'real_bookshelf_empty', 'printer', 'vending', 'cooler'], isle: ['isle_waiting', 'isle_lounge', 'isle_round', 'isle_plants'] },
   { rooms: /^(waiting|reception|ward|surgery|canteen|lounge|staff|meeting|desks|boss)$/, side: ['plant_tall', 'cabinet_files', 'bench_waiting', 'set_wheelchair', 'office_boxes', 'real_fire_extinguisher', 'real_cabinet_painted_1', 'real_bookshelf_empty', 'printer', 'cooler'], isle: ['isle_bed', 'isle_round', 'isle_printer', 'isle_plants'] },
   { rooms: /^(old_ward|operating|infirmary|morgue|dispensary|bathhall|laundry|asylum_hall|ward|surgery|waiting|reception)$/, side: ['set_dropped', 'set_mattress', 'cabinet_glass', 'radiator', 'set_boxes', 'set_clean', 'set_wheelchair', 'real_chair_white', 'real_stool_metal_2', 'trolley_tools', 'screen_folding', 'set_gas', 'real_fire_extinguisher'], isle: ['isle_ward', 'set_wheelchair'] },
   { rooms: /^(command|radio|records|controls|foreman|comms|leader|wetlab|outpost_hall|desks|servers|staff|science|biolab)$/, side: ['set_searched', 'set_repair', 'cabinet_glass', 'set_cable', 'cabinet_files', 'set_boxes', 'real_fire_extinguisher', 'real_chair_white', 'real_bookshelf_empty', 'set_trunk', 'bag_rubbish'], isle: ['isle_desk', 'isle_boxes'] },
   { rooms: /^(dayroom|barracks|bunkroom|messhut|living|dining|bedroom|study|kitchen|lounge|canteen)$/, side: ['set_mattress', 'lockers', 'radiator', 'set_searched', 'set_clean', 'set_trunk', 'real_chair_white', 'real_armchair', 'set_boxes', 'real_cabinet_painted_1', 'real_fire_extinguisher'], isle: ['isle_meal', 'isle_table'] },
   { rooms: /^(drawing|banquet|master|library_old|music|manor_hall)$/, side: ['set_nook', 'set_trunk', 'real_commode_gothic', 'real_chair_white', 'real_chest_sea', 'real_table_side_2', 'sheeted', 'real_armchair', 'real_bookshelf_empty'], isle: ['set_tea', 'isle_sofa', 'isle_chairs'] },
 ]
+/** The same for a home, where nobody keeps lockers, printers or wheelchairs. */
+export const HOME: typeof LIKE = [
+  { rooms: /^hallway$/, side: ['real_table_console', 'plant_tall', 'real_cabinet_painted_1', 'shelf_books', 'real_chair_white', 'real_armchair', 'wardrobe'], isle: [] },
+  { rooms: /^(living|study|dining)$/, side: ['shelf_books', 'plant_tall', 'real_cabinet_drawers', 'real_table_console', 'real_armchair', 'real_chair_white', 'radiator', 'real_cabinet_painted_1'], isle: ['isle_meal'] },
+  { rooms: /^bedroom$/, side: ['wardrobe', 'real_cabinet_drawers', 'real_cabinet_painted_1', 'real_armchair', 'real_chair_white', 'radiator', 'shelf_books', 'plant_tall'], isle: [] },
+  { rooms: /^kitchen$/, side: ['real_cabinet_painted_1', 'real_shelves_painted', 'radiator', 'set_clean', 'real_chair_white', 'plant_tall'], isle: [] },
+  { rooms: /^bathroom$/, side: ['set_clean', 'real_cabinet_painted_1', 'plant_pot', 'real_stool_metal_2', 'radiator'], isle: [] },
+]
 /** What stands in the middle of the wide rooms of the future, which have no kit. */
 export const NEXT: Record<string, string[]> = { crew: ['isle_crew', 'isle_lounge', 'isle_chests'], armory: ['isle_arms', 'isle_freight', 'isle_chests'], medbay: ['isle_bed', 'isle_console'], mess: ['isle_crew', 'isle_plants'], bridge: ['isle_console'], cargo: ['isle_freight', 'isle_chests'], core: ['isle_console', 'isle_freight'], servers: ['isle_racks'], biolab: ['isle_console', 'isle_freight'] }
 /** Rooms that every style can have bring their own. */
-export const ROOM_KIT: Record<string, string> = { greenhouse: 'plant', shaft: 'plant', garage: 'plant', laundry: 'asylum', oratory: 'manor', cinema: 'none', grotto: 'none', snowyard: 'none', courtyard: 'none', roofyard: 'none' }
+export const ROOM_KIT: Record<string, string> = { greenhouse: 'plant', shaft: 'plant', garage: 'plant', laundry: 'asylum', oratory: 'manor', cinema: 'none', grotto: 'none', snowyard: 'none', courtyard: 'none', roofyard: 'none', stable: 'none', haybarn: 'none', hayloft: 'none' }
 /** Groups that rooms of the modern styles get beside what their recipe stands there. */
 export const MORE_SETS: Record<string, [string, number][]> = {
   old_ward: [['set_wheelchair', 1], ['set_dropped', 1]], operating: [['set_dropped', 1], ['set_medicine', 1], ['set_gas', 1]], bathhall: [['set_mattress', 1], ['set_clean', 1], ['set_wheelchair', 1]], records: [['set_searched', 1], ['set_office', 1]], dispensary: [['set_dropped', 1], ['set_medicine', 1], ['set_chemistry', 1], ['set_microscope', 1]], dayroom: [['radiator', 2], ['set_tv', 1]], morgue: [['set_dropped', 1], ['set_clean', 1], ['set_medicine', 1]], asylum_hall: [['radiator', 2], ['set_dropped', 1], ['set_wheelchair', 1]],

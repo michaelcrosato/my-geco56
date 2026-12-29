@@ -44,7 +44,7 @@ export const TOWN: readonly (readonly [string, number, number, number])[] = [['c
 export function land(g: Game, o: LandOptions) {
   const world = g.world({ biome: 'meadow', seed: 3, sky: false, water: false, paths: false, landmarks: false, trees: 0.6, height: heights(o.pits) })
   g.sky({ time: 15, sunYaw: -1.1, weather: 'fair', clouds: 0.34, motes: 'pollen', moteAmount: 0.4, ground: '#6d8a4a' })
-  g.water({ level: SEA, kind: 'lake', area: { at: [-15, -27], size: [186, 152] }, dig: false, plants: false })
+  g.water({ level: SEA, kind: 'lake', clear: 4, area: { at: [-15, -27], size: [186, 152] }, dig: false, plants: false })
   for (const [, x, z] of TOWN) world.flatten([x, z], 4.5)
   const t = world.terrain, yard: Plot = [0, 0, HALF[0] * 2, HALF[1] * 2]
   world.plants.cut((p) => beyond(yard, p.x, p.z) < 1.6 || world.height(p.x, p.z) < SEA + 0.35 || o.way(p.x, p.z) < 1.5)

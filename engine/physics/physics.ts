@@ -61,15 +61,16 @@ export interface RayOptions {
 /** How deep the stone lies that nobody ever meets. */
 const DEEP = -9000
 // membership << 16 | filter
-const L = { world: 1, body: 2, character: 4, sensor: 8, ghost: 16, fence: 32, /** a landscape */ land: 64, /** ribs, hanging lamps: nobody touches them, but cameras keep out */ eye: 128, /** see Physics.sees */ stone: 256 }
+const L = { world: 1, body: 2, character: 4, sensor: 8, ghost: 16, fence: 32, /** a landscape */ land: 64, /** ribs, hanging lamps: nobody touches them, but cameras keep out */ eye: 128, /** see Physics.sees */ stone: 256, /** panes of windows */ glass: 512 }
 const groups = (m: number, f: number) => ((m << 16) | f) >>> 0
 export const GROUPS = {
   world: groups(L.world, 0xffff), body: groups(L.body, 0xffff), character: groups(L.character, 0xffff & ~L.ghost),
   sensor: groups(L.sensor, L.character | L.body | L.ghost), ghost: groups(L.ghost, L.world | L.body | L.sensor | L.land), land: groups(L.land, 0xffff), /** Unseen walls that stop whoever walks or drives, and nothing else. */ fence: groups(L.fence, L.body | L.character | L.ghost),
+  /** Stops whoever walks, whatever is thrown, and cameras; looks and shots go through. */ glass: groups(L.glass | L.fence, L.body | L.character | L.ghost),
   /** Loose, but nobody's body pushes it: he is about to pick it up. */ spared: groups(L.body, 0xffff & ~L.character),
-  /** Only cameras meet it. */ eye: groups(L.eye, L.eye), eyeQuery: groups(0xffff, L.world | L.body | L.land | L.eye),
+  /** Only cameras meet it. */ eye: groups(L.eye, L.eye), eyeQuery: groups(0xffff, L.world | L.body | L.land | L.eye | L.glass),
   /** For queries: everything solid that holds a character up. */
-  solidQuery: groups(0xffff, L.world | L.body | L.land), /** What has an inside: everything solid but landscapes. */ thickQuery: groups(0xffff, L.world | L.body),
+  solidQuery: groups(0xffff, L.world | L.body | L.land | L.glass), /** What has an inside: everything solid but landscapes. */ thickQuery: groups(0xffff, L.world | L.body | L.glass),
   /** What a walker cannot pass: also the unseen walls around a landscape. The land itself it asks directly (Physics.land). */ walkQuery: groups(0xffff, L.world | L.body | L.fence), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost | L.land),
 }
 

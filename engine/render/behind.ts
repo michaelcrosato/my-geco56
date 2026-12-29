@@ -76,6 +76,8 @@ export class Behind {
   /** What he swings from, how much that counts, 0..1, and how high his feet are where he hangs straight down from it. */ private readonly pivot = new Vector3(); private swings = false; private calms = 0; private lowest = 0
   private readonly lead = new Vector3(); private quick = 0; private slope = 0; private readonly tilt = new Ease(); /** Radians that it looks down for a fall. */ private deep = 0; /** How much he runs towards the view, 0..1; for how many seconds he has, and to which side it comes round for that: 1 is to the left. */ private toward = 0; private facing = 0; private side = 1
   /** Seconds on his feet; radians a second it turns by itself. */ private free = 0; private spin = 0
+  // In water. Does he dive? How much nearer it has come to him for that, 0..1; on which side of the surface the eye is, and metres that it is held off it.
+  private dives = false; private near = 0; private above = 1; private off = 0; /** Radians it looks down on whoever swims at the surface, to see more of him than his head. */ private afloat = 0
   // Room: share of the distance it has and m/s it changes; radians higher for more of it, and where that shall go; the yaw it turns to; how long something has been between.
   private share = 1; private pull = 0; private readonly over = new Ease(); private up = 0; private goal = NaN; private wait = 0; private calm = 0; private kept = 1; /** Metres in x and z that it looks past him, away from walls that are right behind his back or beside him. */ private readonly past = new Vector3()
   /** At that height nothing is in the way, nor on the way there: it goes over the top, or down before a tunnel, at its distance, without closing up first. */ private clears = false; private rises = false
@@ -147,15 +149,17 @@ export class Behind {
 
     const locked = rig.locked?.alive ? rig.locked : undefined, foe = (locked ?? (rig.rival?.alive ? rig.rival : undefined)) as Walks | undefined; this.brawl = damp(this.brawl, locked ? 1 : rig.duel, 2.6, dt)
     // Whoever runs towards the view needs more room before them, and so does whoever is fast.
-    const way = rig.yaw + A.swing, [off, down] = OPERATOR.towards, tilt = A.tilt + (this.tilt.x + down * this.toward) * (1 - A.firm), pitch = clamp(rig.pitch + tilt + 0.11 * this.brawl, -1.4, 1.3); this.facesUs(dt, v, way, this.swings ? 0 : speed, run, !!foe)
-    let dist = rig.distance * A.far * (1 + sway[2] * still) * (1 + off * this.toward) * (1 + OPERATOR.sprint[1] * this.quick * (1 - this.brawl)) * (locked ? 1.2 : 1 + 0.14 * this.brawl), side = o.shoulder ?? 0, lift = 0
+    const way = rig.yaw + A.swing, [off, down] = OPERATOR.towards, tilt = A.tilt + (this.tilt.x + this.afloat + down * this.toward) * (1 - A.firm), pitch = clamp(rig.pitch + tilt + 0.11 * this.brawl, -1.4, 1.3); this.facesUs(dt, v, way, this.swings ? 0 : speed, run, !!foe)
+    // Of a swimmer one sees little, and of a diver less: it comes nearer.
+    const near = this.dives ? 1 : this.on === 'water' ? 0.45 : 0; this.near = fresh ? near : damp(this.near, near, 2.4, dt); this.afloat = fresh ? 0 : damp(this.afloat, this.on === 'water' && !this.dives ? 0.16 : 0, 3, dt)
+    let dist = rig.distance * (1 - 0.36 * this.near) * A.far * (1 + sway[2] * still) * (1 + off * this.toward) * (1 + OPERATOR.sprint[1] * this.quick * (1 - this.brawl)) * (locked ? 1.2 : 1 + 0.14 * this.brawl), side = o.shoulder ?? 0, lift = 0
     if (foe && this.brawl > 0.01) { side = this.face(foe, o.shoulder, dist, way, dt); const giant = clamp((foe.height ?? 1.8) / 1.8 - 1, 0, 1.6) * this.brawl; dist *= 1 + 0.2 * giant; lift = 0.07 * giant } else { this.apart.multiplyScalar(fresh ? 0 : Math.exp(-4 * dt)); this.open = 0; if (o.shoulder === undefined) side = 0.62 * this.brawl * this.hand }
     const S = this.seat.copy(aim); if (side) { S.x -= Math.cos(rig.yaw) * side; S.z += Math.sin(rig.yaw) * side }
 
     let up = Math.min(1.3, pitch + lift), d = dist; if (o.collide !== false) { d = this.room(dt, T, way, up, dist); up = Math.min(STEEP, up + this.over.x) } fov += OPERATOR.sprint[0] * this.quick * (1 - this.brawl)
-    const w = fresh ? rig.yaw + A.swing : way, c = Math.cos(up); cam.position.set(S.x - Math.sin(w) * c * d, S.y + Math.sin(up) * d, S.z - Math.cos(w) * c * d)
+    const w = fresh ? rig.yaw + A.swing : way, c = Math.cos(up); cam.position.set(S.x - Math.sin(w) * c * d, S.y + Math.sin(up) * d, S.z - Math.cos(w) * c * d); this.surface(cam.position, dt)
     if (o.collide !== false) {
-      _a.set(at.x, this.feet.x, at.z)
+      _a.set(at.x, this.feet.x + this.head.x, at.z)
       this.eyes.over(cam.position, _a, dt, fresh, Math.abs(this.pull), this.open_, this.within)
       this.looks.over(S, _a, dt, fresh, 0, ALWAYS, NEVER)
       this.follow(cam.position, at, dt); d = cam.position.distanceTo(S)
@@ -200,20 +204,28 @@ export class Behind {
   private read(T: Walks) {
     const q = T.cues?.now, M = T.mover, S = T.skills?.state ?? ''; this.y = T.drawnAt.y + (q && !T.parent ? T.pivot.position.y : 0)
     this.on = T.parent || !M ? 'rides' : T.swimming ? 'water' : HOLDS.has(S) || q?.on === 'hold' ? 'hold' : M.grounded ? q?.on === 'down' ? 'down' : 'ground' : 'air'
-    this.tall = this.on === 'water' ? 0.4 : q ? q.tall : T.runner ? M!.s.height / T.runner.b.full : 1; this.end = this.on === 'air' && !S && q ? q.landing : null
+    const w = this.on === 'water' ? q?.water : undefined, name = T.motion?.name; this.dives = !!w && w.bed + w.depth - this.y > (this.dives || T.vel.y < -0.5 ? 0.5 : 0.9) && name !== 'plunge_in' && name !== 'dive_in'
+    this.tall = this.on === 'water' ? this.dives ? 0.2 : 0.4 : q ? q.tall : T.runner ? M!.s.height / T.runner.b.full : 1; this.end = this.on === 'air' && !S && q ? q.landing : null
     const from = S === 'rope' && q?.on === 'hold' ? (q.holds.handL ?? q.holds.handR)?.grip.host : undefined; this.swings = !!from
     if (from) { const at = T.drawnAt, up = this.y + 0.56 * (T.height ?? 1.8); if ('matrix' in from) { const m = from.matrix(true); this.pivot.set(m[12], m[13], m[14]) } else this.pivot.copy(from._ob.position); this.lowest = this.pivot.y - Math.hypot(at.x - this.pivot.x, up - this.pivot.y, at.z - this.pivot.z) - up + this.y }
   }
 
   // ---- how high it looks ----
+  /** Right at the surface one sees neither what is over the water nor what is under it. The eye is well above or well below, and goes from the one to the other at once. */
+  private surface(p: Vector3, dt: number) {
+    const W = this.rig.g.water, u = W?.depth(p.x, p.z) > 0 ? p.y - W.height(p.x, p.z) : 9; if (this.rig.fresh) this.above = u < 0 ? -1 : 1; else if (u * this.above < -0.12) this.above = -this.above
+    const to = this.above * Math.max(0.3, u * this.above) - u; this.off = this.rig.fresh || dt <= 0 ? to : damp(this.off, Math.abs(u) < 9 ? to : 0, 14, dt); p.y += this.off
+  }
   private rise(dt: number, T: Walks, h: number) {
     const { feet, y, on } = this, [hop, over, under] = OPERATOR.hop, [other, before] = OPERATOR.landing, { fresh } = this.rig, vy = T.vel.y; let want = y, going = 0
     // Seen from high above, whoever leaps comes at the eye: there it goes up with him all the way.
     const part = lerp(hop, 1, smooth(0.55, 1.05, this.rig.pitch + this.over.x + this.tilt.x))
+    // In the water his place is that of his hips, on land that of his feet: what it looks at stays where it was.
+    if (!fresh && T.cues && (on === 'water') !== this.wet) { const by = y - this.was - vy * dt; feet.x += by; this.head.x -= by; this.level += by }
     if (fresh || Math.abs(y - feet.x) > 14) { feet.set(this.level = y); this.climb = 0 }
     else if (on === 'air' || on === 'water') {
-      // Whoever goes under and comes up again is seen from above meanwhile: it goes down with a diver only slowly.
-      const L = this.end, wet = on === 'water', low = wet ? over : under; if (wet) this.level = this.wet ? damp(this.level, y, 1.2, dt) : y; else if (L && L.t < before && Math.abs(L.y - this.level) > other) this.level = L.y
+      // Whoever goes under and comes up again is seen from above meanwhile: only with a diver it goes down.
+      const L = this.end, wet = on === 'water', low = wet ? over : under; if (wet) this.level = this.wet ? damp(this.level, y, this.dives ? 8 : 1.2, dt) : y; else if (L && L.t < before && Math.abs(L.y - this.level) > other) this.level = L.y
       // In the middle of its zone he may move about in the picture; at its rim he takes it along.
       const u = y - this.level, out = u > over ? u - over : u < -low ? u + low : 0; want = this.level + part * (u - out) + out; going = vy * (out ? 1 : part)
     } else {
@@ -223,7 +235,7 @@ export class Behind {
     const [up, , , soon, back] = OPERATOR.swing; this.calms = fresh ? +this.swings : damp(this.calms, +this.swings, this.swings ? soon : back, dt); if (this.calms > 1e-3) { want = lerp(want, this.lowest + up * (y - this.lowest), this.calms); going *= 1 - this.calms * (1 - up) }
     if (on === 'air') this.climb = 0; this.wet = on === 'water'; this.was = y; if (dt > 0) feet.to(want, OPERATOR.high, dt, going)
     // Down with whoever ducks: at once with a crouch and a slide, for they go under something; a roll is over before the view could follow.
-    const H = T.height ?? 1.8, low = this.tall < 0.95, tall = low && (this.ducked += dt) < OPERATOR.duck[1] && !T.crouching && T.skills?.state !== 'slide' ? 1 : this.tall; if (!low) this.ducked = 0; const to = Math.min(h * tall, Math.max(0.2, H * tall - 0.2)); if (fresh) this.head.set(h); else if (dt > 0) this.head.to(to, T.skills?.state === 'slide' ? 9 : OPERATOR.duck[0], dt)
+    const H = T.height ?? 1.8, low = this.tall < 0.95, tall = low && (this.ducked += dt) < OPERATOR.duck[1] && on !== 'water' && !T.crouching && T.skills?.state !== 'slide' ? 1 : this.tall; if (!low) this.ducked = 0; const to = Math.min(h * tall, Math.max(0.2, H * tall - 0.2)); if (fresh) this.head.set(h); else if (dt > 0) this.head.to(to, T.skills?.state === 'slide' ? 9 : OPERATOR.duck[0], dt)
   }
   /** Down a slope it looks down, up a slope a little up; over an edge and in a deep fall to where he will land. */
   private slopes(dt: number, T: Walks, speed: number, height: number, dist: number) {

@@ -1,6 +1,7 @@
 // Roofs over any plan: every wing gets slopes, gables or hips, and where wings meet they cut each other, which gives clean valleys. Flat ones have a parapet or battlements.
 import { DIRS } from '../map'
 import type { Surf } from '../surface'
+import { hatch } from './extras'
 import type { Outside } from './house'
 import { paint, type ShapeName } from './looks'
 import { area, cross, dot, facesOf, grown, holds, lines, outside, side, unit, type Face, type Side, type Solid, type V3 } from './solid'
@@ -18,14 +19,16 @@ export interface RoofLook {
   /** Flat parts, and the wall round them. */ deck: Surf; parapet: { high: number; thick: number; s: Surf; cope: Surf; /** Battlements: how wide, how far apart, how high; and little arches of stone that carry them. */ merlon?: [w: number, gap: number, h: number]; corbels?: boolean }
 }
 /** A wing with its roof on. */
-export interface Built { w: Wing; /** All of it, down to its eaves. */ skin: Solid; clips: Solid[]; pitch: number; rise: number; /** What it was asked to rise at most. */ most: number; thick: number; L: RoofLook; under: Side[]; walls: Side[]; /** It stands on a slope, and its own walls reach down to here; its window looks out of this side. */ foot?: number; front?: number }
+export interface Built { w: Wing; /** All of it, down to its eaves. */ skin: Solid; clips: Solid[]; /** A gable that stands in a wall: what it takes from the eaves before that. */ brow: Solid[]; pitch: number; rise: number; /** What it was asked to rise at most. */ most: number; thick: number; L: RoofLook; under: Side[]; walls: Side[]; /** It stands on a slope, and its own walls reach down to here; its window looks out of this side. */ foot?: number; front?: number }
 
+/** The inner side of a roof, over the ceilings. */ const ATTIC = paint('#1c1612')
 const at = (e: number, q: number, h: number): V3 => [DIRS[e][0] * q, h, DIRS[e][1] * q]
 /** How far out a side of a box lies, seen its way. */
 export const edgeOf = (w: Box, e: number) => e === 0 ? -w.z0 : e === 1 ? w.x1 : e === 2 ? w.z1 : -w.x0
 const upright = (tag: string, e: number, q: number) => side(tag, [DIRS[e][0], 0, DIRS[e][1]], at(e, q, 0))
 const slope = (tag: string, e: number, q: number, h: number, p: number) => side(tag, [DIRS[e][0] * p, 1, DIRS[e][1] * p], at(e, q, h))
 const flat = (tag: string, y: number, up = 1) => side(tag, [0, up, 0], [0, y, 0])
+/** So far do eaves go on beside a gable: reed is round at its edge, and one would look in beside it. */ const inset = (thick: number) => thick > 0.28 ? 0.24 : 0
 const spanOf = (w: Wing) => w.axis ? w.x1 - w.x0 : w.z1 - w.z0
 
 /** Several roofs side by side where one would be too wide. */
@@ -42,7 +45,8 @@ export function steepness(wings: Wing[], L: RoofLook, most: (w: Wing) => number)
 export function raise(w: Wing, L: RoofLook, most = L.high, steep = Math.max(L.low, Math.min(L.pitch, most / (spanOf(w) / 2)))): Built {
   const T = L.thick, y = w.y, ends = w.axis ? [0, 2] : [1, 3], sides = w.axis ? [1, 3] : [0, 2], span = spanOf(w), lean = w.lean !== undefined, run = lean ? span : span / 2, form = lean ? 'gables' : L.form, vault = form === 'vault', every = form === 'hips' || form === 'mansard'
   // Steep at the foot and flat above: how high the steep part is.
-  const knee = form === 'mansard' || form === 'barn' ? { p: form === 'barn' ? 1.9 : 2.7, q: form === 'barn' ? 0.55 : 0.4, h: Math.min(2.5, most * 0.62, run * 0.42 * (form === 'barn' ? 1.9 : 2.7)) } : undefined, pitch = knee ? knee.p : lean ? Math.min(L.pitch, most / run) : steep
+  const knee = form === 'mansard' || form === 'barn' ? { p: form === 'barn' ? 1.9 : 2.7, q: form === 'barn' ? 0.55 : 0.4, h: Math.min(2.5, most * 0.62, run * 0.42 * (form === 'barn' ? 1.9 : 2.7)) } : undefined; if (knee && form === 'barn') knee.q = Math.min(knee.q, Math.max(0.2, (most * 1.15 - knee.h) / (run - knee.h / knee.p))) /* a wide barn has a flatter ridge, not a deck */
+  const pitch = knee ? knee.p : lean ? Math.min(L.pitch, most / run) : steep
   const full = knee ? knee.h + (run - knee.h / knee.p) * knee.q : pitch * run, rise = Math.min(most * 1.15, full), capped = full > most * 1.15 + 1e-3, eave = knee ? Math.min(0.26, L.eave) : L.eave, cover: Side[] = [], under: Side[] = [], limit: Side[] = [], slopes: number[] = []
   const falls = (e: number) => {
     const q = edgeOf(w, e); slopes.push(e); limit.push(upright('eave', e, q + (vault ? Math.min(eave, 0.12) : eave)))
@@ -64,8 +68,8 @@ export function raise(w: Wing, L: RoofLook, most = L.high, steep = Math.max(L.lo
   // What it takes away from the roofs beside it: all below its own cover, but under its eaves only as much as it is thick.
   const low = y - eave * pitch - 0.03, clips: Solid[] = [[...cover, ...walls]], back = (e: number) => upright('in', (e + 2) % 4, -edgeOf(w, e)); for (const e of slopes) clips.push([...cover, ...limit, back(e), flat('in', low, -1)])
   for (const s of limit) if (s.tag === 'verge') { const e = DIRS.findIndex(([a, b]) => s.n[0] === a && s.n[2] === b); for (const u of under) clips.push([...cover, ...limit, back(e), { n: [-u.n[0], -u.n[1], -u.n[2]], d: -u.d + 0.02, tag: 'in' }]) }
-  if (w.rank === 2) for (const e of ends) if (w.by[e] === 'open') clips.push([upright('in', e, edgeOf(w, e) + 1), upright('in', (e + 2) % 4, -edgeOf(w, e) + 0.01), ...sides.map((s) => upright('in', s, edgeOf(w, s))), flat('in', y - 0.7, -1)]) // eaves end where a gable stands in the wall
-  return { w, skin: [...cover, ...limit], clips, pitch, rise, most, thick: T, L, under, walls }
+  const brow: Solid[] = []; if (w.rank === 2) for (const e of ends) if (w.by[e] === 'open') brow.push([upright('in', e, edgeOf(w, e) + 1), upright('in', (e + 2) % 4, -edgeOf(w, e) + 0.01), ...sides.map((s) => upright('in', s, edgeOf(w, s) - inset(T))), flat('in', y - 0.7, -1)]) // eaves end where a gable stands in the wall
+  return { w, skin: [...cover, ...limit], clips, brow, pitch, rise, most, thick: T, L, under, walls }
 }
 /** How high a roof lies over a place, or -Infinity beside it. */
 export const heightOver = (all: Built[], x: number, z: number): number => { let h = -Infinity; for (const b of all) { let y = Infinity, ok = true; for (const s of b.skin) if (Math.abs(s.n[1]) < 1e-6) { if (s.n[0] * x + s.n[2] * z > s.d) { ok = false; break } } else y = Math.min(y, (s.d - s.n[0] * x - s.n[2] * z) / s.n[1]); if (ok) h = Math.max(h, y) } return h }
@@ -75,7 +79,7 @@ export interface Lying { p: V3[]; n: V3; of: Built }
 
 const near = (a: Box, b: Box) => a.x0 - 1.5 < b.x1 && b.x0 - 1.5 < a.x1 && a.z0 - 1.5 < b.z1 && b.z0 - 1.5 < a.z1
 /** The solids of the others that may take something away from one of them, and whether they come before it. */
-const cutters = (all: Built[], i: number) => all.flatMap((q, j) => j === i || !near(all[i].w, q.w) ? [] : q.clips.map((S) => ({ S, before: j < i })))
+const cutters = (all: Built[], i: number) => all.flatMap((q, j) => j === i || !near(all[i].w, q.w) ? [] : [...q.clips, ...all[i].w.rank === 9 ? [] : q.brow].map((S) => ({ S, before: j < i })))
 /** What of a face is left. Where two roofs share a plane the first one keeps it, and a gable that stands in a wall of the house below stays: only another gable may take its place. */
 const left = (p: V3[], n: V3, others: { S: Solid; before: boolean }[], gable = false): V3[][] => {
   const d = dot(n, p[0]), same = (s: Side) => dot(s.n, n) > 0.9999 && Math.abs(s.d - d) < 5e-3; return outside(p, others.map(({ S, before }) => S.some(same) ? S.map((s) => same(s) ? { ...s, d: gable && s.tag !== 'gable' ? s.d - 0.01 : d + (before ? 2e-3 : 0) } : s) : S))
@@ -94,14 +98,20 @@ export function pitched(H: Outside, all: Built[], bare = false): { seams: Seam[]
       meet(f, b, solids, seams); for (const p of rest) valleys(p, f, all, i, seams)
     }
     if (bare) return
-    // From below: what stands out over the walls.
-    const box = walls.map((s) => ({ ...s, d: s.d - 0.01 })); for (const f of facesOf([...under, ...b.skin.filter((s) => Math.abs(s.n[1]) < 1e-6)])) if (f.tag === 'under') for (const p of left(f.p, f.n, [{ S: box, before: false }, ...others])) stuff.face(p, [-f.n[0], -f.n[1], -f.n[2]], L.under, T)
+    // From below: what stands out over the walls, and all of a porch. Over the rooms it is dark, for where a gable meets the eaves one may look in under the tiles.
+    const porch = w.rank === 9, down = (n: V3): V3 => [-n[0], -n[1], -n[2]], box = walls.map((s) => ({ ...s, d: s.d - 0.01 })); for (const f of facesOf([...under, ...b.skin.filter((s) => Math.abs(s.n[1]) < 1e-6)])) if (f.tag === 'under') for (const p of left(f.p, f.n, porch ? others : [{ S: box, before: false }, ...others])) stuff.face(p, down(f.n), L.under, T)
+    if (!porch) for (const f of facesOf([...under, ...walls])) if (f.tag === 'under') stuff.face(f.p, down(f.n), ATTIC, T)
     // Gables, as high as the roof.
     for (const f of facesOf([...under, ...walls, flat('in', w.y - 0.02, -1)])) if (f.tag === 'gable' || f.tag === 'glass') {
-      for (const p of left(f.p, f.n, others, true)) stuff.face(p, f.n, H.gable, T); if (f.tag === 'glass') H.skylight(f, w, b.rise); else if (w.lean === undefined && w.rank !== 9 && b.foot === undefined) peek(H, b, f, solids)
+      for (const p of left(f.p, f.n, others, true)) { stuff.face(p, f.n, H.gable, T); if (porch) stuff.face(p.map((q): V3 => [q[0] - f.n[0] * 0.03, q[1], q[2] - f.n[2] * 0.03]), down(f.n), L.under, T) } if (f.tag === 'glass') H.skylight(f, w, b.rise); else if (w.lean === undefined && w.rank !== 9 && b.foot === undefined) peek(H, b, f, solids)
     }
-    if (b.foot !== undefined) cheeks(H, b, solids)
+    if (b.foot !== undefined) cheeks(H, b, solids); else if (w.rank === 2) for (const m of all) if (m.w.rank < 2 && m.w.lean === undefined && near(m.w, w)) ends(H, b, m)
   }); return { seams, lying }
+}
+/** Eaves that end at a gable in the wall are closed there, or one would look into them. */
+function ends(H: Outside, { w, thick }: Built, m: Built) {
+  const e = w.axis ? w.by[0] === 'open' ? 0 : 2 : w.by[1] === 'open' ? 1 : 3, low = m.under.find((u) => u.n[0] * DIRS[e][0] + u.n[2] * DIRS[e][1] > 0.1); if (!low || Math.abs(edgeOf(m.w, e) - edgeOf(w, e)) > 0.01) return
+  for (const s of w.axis ? [1, 3] : [0, 2]) for (const f of facesOf([...m.skin, { n: [-low.n[0], -low.n[1], -low.n[2]], d: -low.d, tag: 'in' }, upright('in', (e + 2) % 4, -edgeOf(w, e)), side('cap', [-DIRS[s][0], 0, -DIRS[s][1]], at(s, edgeOf(w, s) - inset(thick), 0))])) if (f.tag === 'cap') H.stuff.face(f.p, f.n, m.L.thick > 0.28 ? m.L.cover : m.L.edge, { top: true })
 }
 /** The lines in which a face of a roof ends: ridges, hips, eaves and verges. */
 function meet(f: Face, b: Built, others: Solid[], seams: Seam[]) {
@@ -121,8 +131,8 @@ function valleys(p: V3[], f: Face, all: Built[], i: number, seams: Seam[]) {
 /** The window up in a gable, if there is room for one. */
 function peek(H: Outside, { w }: Built, f: Face, others: Solid[]) {
   const { eye } = H.look, xz = f.p.map((p) => f.n[0] ? p[2] : p[0]), high = Math.max(...f.p.map((p) => p[1])) - w.y, wide = Math.max(...xz) - Math.min(...xz); if (eye === 'none' || high < 1.7 || wide < 2.6) return
-  const round = eye === 'round', a = round ? Math.min(0.55, high * 0.17) : Math.min(0.42, wide * 0.1), h = round ? a : Math.min(0.62, high * 0.22), c: V3 = [f.n[0] ? f.p[0][0] : (w.x0 + w.x1) / 2, w.y + high * 0.4, f.n[2] ? f.p[0][2] : (w.z0 + w.z1) / 2]
-  if (![[0, h * 1.5], [0, -h * 1.5], [a * 1.6, 0], [-a * 1.6, 0]].some(([o, v]) => others.some((s) => holds(s, [c[0] + (f.n[0] ? f.n[0] * 0.05 : o), c[1] + v, c[2] + (f.n[2] ? f.n[2] * 0.05 : o)])))) H.eye(c, f.n, a, h, round)
+  const round = eye === 'round', a = round ? Math.min(0.55, high * 0.17) : Math.min(eye === 'hatch' ? 0.7 : 0.42, wide * 0.1), h = round ? a : Math.min(eye === 'hatch' ? 0.8 : 0.62, high * 0.22), c: V3 = [f.n[0] ? f.p[0][0] : (w.x0 + w.x1) / 2, w.y + high * (eye === 'hatch' ? 0.34 : 0.4), f.n[2] ? f.p[0][2] : (w.z0 + w.z1) / 2]
+  if (![[0, h * 1.5], [0, -h * 1.5], [a * 1.6, 0], [-a * 1.6, 0]].some(([o, v]) => others.some((s) => holds(s, [c[0] + (f.n[0] ? f.n[0] * 0.05 : o), c[1] + v, c[2] + (f.n[2] ? f.n[2] * 0.05 : o)])))) eye === 'hatch' ? hatch(H, c, f.n, a, h) : H.eye(c, f.n, a, h, round)
 }
 /** The walls of a dormer, and its window. */
 function cheeks(H: Outside, { w, foot, front }: Built, others: Solid[]) {
@@ -142,7 +152,7 @@ export function seamed(H: Outside, seams: Seam[]) {
       if (L.ridge === 'tiles') { const n = Math.max(1, Math.round(l / 0.42)), [p, q] = s.a[1] <= s.b[1] ? [s.a, s.b] : [s.b, s.a]; for (let i = 0; i < n; i++) stuff.tube(L.cap, on(p, q, i / n, up, -0.045), on(p, q, Math.min(1, (i + 1.12) / n), up, -0.045), 0.135, { ...T, r2: 0.118, from: -1.5, to: 1.5, sides: 5, up }) }
       else if (L.ridge === 'roll') for (const n of [s.n, s.m]) scallops(stuff, s, n, down(n, [0, -1, 0]), L.cap, l) // the thicker cap of a reed roof, cut to points
       else if (L.ridge === 'sheet') for (const n of [s.n, s.m]) strip(n, down(n, [0, -1, 0]), 0.2, 0.025, L.cap)
-    } else if (s.kind === 'valley' && L.ridge !== 'roll') { strip(s.n, down(s.n, s.m), 0.13, 0.012, L.valley); strip(s.m, down(s.m, s.n), 0.13, 0.012, L.valley) }
+    } else if (s.kind === 'valley' && H.roof.ridge !== 'roll') { strip(s.n, down(s.n, s.m), 0.13, 0.012, L.valley); strip(s.m, down(s.m, s.n), 0.13, 0.012, L.valley) }
     else if (s.kind === 'verge' && L.thick < 0.28 && L.thick > 0.1) { const k = Math.min(0.4, 0.07 / l), up = s.b[1] > s.a[1]; stuff.beam(L.cap, on(s.a, s.b, up ? 0 : k, s.m, 0.012), on(s.a, s.b, up ? 1 - k : 1, s.m, 0.012), 0.07, 0.07, s.n, T) } // the last row of tiles stands out over its board, up to the ridge
     else if (s.kind === 'eave' && l > 0.3) {
       const o = s.m, g = 0.065; if (L.gutter) { const a: V3 = [s.a[0] + o[0] * g, s.a[1] - 0.07, s.a[2] + o[2] * g], b: V3 = [s.b[0] + o[0] * g, s.b[1] - 0.07, s.b[2] + o[2] * g]; stuff.tube(L.gutter, a, b, g, { ...T, from: 1.57, to: 4.71, sides: 5 }); stuff.tube(L.gutter, a, b, g * 0.9, { ...T, from: 1.57, to: 4.71, sides: 4, inside: true }) }
@@ -170,9 +180,9 @@ export function aged(H: Outside, lying: Lying[]) {
 export function flatRoof(H: Outside, P: Plan, on: (k: number) => boolean, y: number, boxes: Box[], rail?: number) {
   const { stuff, roof: L, rng, wear } = H, T: How = { top: true }, Q = rail ? { ...L.parapet, high: rail, merlon: undefined, corbels: false } : L.parapet, white = H.look.snow, top = white ?? Q.cope, cap = white ? 0.13 : 0.08, S = stuff.sheet(white ?? L.deck, T); for (const b of boxes) S.slab(b.x0, b.z0, b.x1, b.z1, y + (white ? 0.12 : 0.02), true); if (!Q.high) return
   for (const r of outline(P, (own, off) => !on(own) || off >= 0 && (on(off) || P.over[off] || P.top[off] > y + 0.05) ? false : '')) {
-    const t = Q.thick, o = Q.merlon || Q.corbels ? 0.14 : 0, h = y + Q.high; stuff.sweep(Q.s, r, [[-t, y], [-t, h], [o, h], [o, y - (o ? 0.32 : 0.02)], ...(o ? [[-0.02, y - 0.5] as [number, number]] : [])], { ...T, ends: true }); if (!Q.merlon) { stuff.sweep(top, r, [[-t - 0.05, h], [-t - 0.05, h + cap], [o + 0.05, h + cap], [o + 0.05, h], [o, h]], { ...T, ends: true }); continue }
+    const t = Q.thick, o = Q.merlon || Q.corbels ? 0.14 : 0, h = y + Q.high; H.block(r, 0, r.len, y, h, -t, o); stuff.sweep(Q.s, r, [[-t, y], [-t, h], [o, h], [o, y - (o ? 0.32 : 0.02)], ...(o ? [[-0.02, y - 0.5] as [number, number]] : [])], { ...T, ends: true }); if (!Q.merlon) { stuff.sweep(top, r, [[-t - 0.05, h], [-t - 0.05, h + cap], [o + 0.05, h + cap], [o + 0.05, h], [o, h]], { ...T, ends: true }); continue }
     const [w, gap, mh] = Q.merlon, yaw = Math.atan2(r.nx, r.nz), place = (s: number, d: number): [number, number] => [r.x + r.dx * s + r.nx * d, r.z + r.dz * s + r.nz * d], n = Math.max(1, Math.round((r.len + gap) / (w + gap))), step = (r.len + gap + (r.left === 'out' ? o : 0) + (r.right === 'out' ? o : 0)) / n, from = r.left === 'out' ? -o : 0
-    for (let i = 0; i < n; i++) { const m = from + i * step + (step - gap) / 2, lost = wear > 0.45 && rng.chance((wear - 0.35) * 0.7), k = lost ? rng.range(0.1, 0.5) : 1, [x, z] = place(m, (o - t) / 2); if (k > 0.2) { stuff.box(Q.s, step - gap, mh * k, t + o, x, h + mh * k / 2, z, { ...T, yaw }); if (k === 1 || white) stuff.box(top, step - gap + 0.08, cap, t + o + 0.08, x, h + mh * k + cap / 2, z, { ...T, yaw }) } }
+    for (let i = 0; i < n; i++) { const m = from + i * step + (step - gap) / 2, lost = wear > 0.45 && rng.chance((wear - 0.35) * 0.7), k = lost ? rng.range(0.1, 0.5) : 1, [x, z] = place(m, (o - t) / 2); if (k > 0.2) { H.block(r, m - (step - gap) / 2, m + (step - gap) / 2, h, h + mh * k, -t, o); stuff.box(Q.s, step - gap, mh * k, t + o, x, h + mh * k / 2, z, { ...T, yaw }); if (k === 1 || white) stuff.box(top, step - gap + 0.08, cap, t + o + 0.08, x, h + mh * k + cap / 2, z, { ...T, yaw }) } }
     if (Q.corbels) { const c = Math.max(1, Math.round(r.len / 0.7)); for (let i = 0; i < c; i++) { const [x, z] = place((i + 0.5) * r.len / c, o / 2 - 0.02); stuff.box(Q.cope, 0.2, 0.34, o + 0.06, x, y - 0.44, z, { ...T, yaw }) } }
   }
 }
