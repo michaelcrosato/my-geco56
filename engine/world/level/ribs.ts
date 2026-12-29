@@ -53,7 +53,7 @@ function layOut(L: Lattice, r: LevelRoom, o: Ribs, cell: number): { lines: Line[
 export function addRibs(shell: Shell, base: Ribs | undefined): { x: number; z: number; r: number; round: boolean; floor: number }[] {
   const { stills } = shell, shapes = new Map<string, BufferGeometry>(), out: { x: number; z: number; r: number; round: boolean; floor: number }[] = []
   for (const room of shell.read.rooms) {
-    const own = shell.paint(room.id)?.ribs, q = own === false ? undefined : own ?? base; if (!q) continue; const o = q.pillar ? q : { ...q, pillar: base?.pillar ?? shell.skin.pillar }; /* wide rooms need something to hold their beams, whatever these are */ const tile = stills.surfaces.tile(o.s), P = o.pillar, tall = shell.tall(room.id), spring = tall * 0.56
+    if (shell.vault(room.id)) continue; const own = shell.paint(room.id)?.ribs, q = own === false ? undefined : own ?? base; if (!q) continue; const o = q.pillar ? q : { ...q, pillar: base?.pillar ?? shell.skin.pillar }; /* wide rooms need something to hold their beams, whatever these are */ const tile = stills.surfaces.tile(o.s), P = o.pillar, tall = shell.tall(room.id), spring = tall * 0.56
     const L = shell.lattices[room.floor], y = shell.o.y0 + room.floor * shell.rise, { lines, pillars } = layOut(L, room, o, shell.skin.cell), H = o.kind === 'arch' ? spring : tall - o.h - (o.drop ?? 0)
     for (const l of lines) {
       const len = Math.hypot(l.x1 - l.x0, l.z1 - l.z0), alongX = l.x1 > l.x0, x = (l.x0 + l.x1) / 2, z = (l.z0 + l.z1) / 2, yaw = alongX ? 0 : Math.PI / 2

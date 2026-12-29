@@ -7,7 +7,7 @@ import { esbuild as build } from '../tools/bundle.mjs'
 import { ROOT } from '../tools/build.mjs'
 import { play } from './harness.mjs'
 
-const STYLES = ['dungeon', 'castle', 'crypt', 'cave', 'temple', 'sewer', 'mine', 'house', 'barn', 'tavern', 'village', 'scifi', 'station', 'lab', 'spaceship', 'office', 'city', 'warehouse', 'school', 'hospital', 'blocks', 'platformer', 'toy'], OPEN = ['village', 'city', 'blocks', 'platformer']
+const STYLES = ['dungeon', 'castle', 'metro', 'winecellar', 'crypt', 'cave', 'temple', 'sewer', 'mine', 'house', 'barn', 'tavern', 'village', 'scifi', 'station', 'lab', 'spaceship', 'office', 'city', 'warehouse', 'school', 'hospital', 'blocks', 'platformer', 'toy'], OPEN = ['village', 'city', 'blocks', 'platformer']
 const MAP = ['##=###=###', '#...#....#', '=...+....=', '#...#..o.#', '##+####+##', '#..~~....#', '#..~~....#', '#####+####', '=........=', '#........#', '##=####=##']
 const TOWN = ['............', '.####......_', '.####..##=#_', '.####..#..#_', '.......+..=.', '.___...#..#.', '.___...####.', '............']
 /** Imports engine files that need no browser. */
@@ -112,6 +112,13 @@ test('from above, walls in front of the room are cut low, its back wall stays, o
   const [front, , left, right] = [await at(2, 0), 0, await at(2, 2), await at(6, 2)], back = await at(2, 4); assert.ok(front[0] < 0.7 && back[0] > 5, `front ${front}, back ${back}`); assert.ok(left[1] > right[1] * 1.8, 'the other room is quieter')
   await s.eval((g) => { const p = g.state.l.at(6, 2); g.state.hero.pos.set(p.x, p.y, p.z) }); await s.run(0.3); const a = await at(2, 2), b = await at(6, 2); assert.ok(b[1] > a[1] * 1.8); assert.deepEqual(await s.errors(), []); await s.close()
   for (const how of [`g.camera.follow(hero, { mode: 'third' })`, `g.camera.follow(hero, { mode: 'top' })`]) { const q = await play(TWO.replace('dress: 0', how.includes('top') ? 'dress: 0, cut: false' : 'dress: 0') + how); await q.run(0.3); assert.equal(await q.eval((g) => !!g.state.l.cutter), false); await q.close() }
+})
+test('the first picture from above has its walls cut already, and so has the first one after a jump; a room close behind the back wall takes nothing from it', async () => {
+  const s = await play(`const l: any = g.level(['#######', '#.....#', '#.....#', '#######', '#######', '#.....#', '#.....#', '#######'], { style: 'house', dress: 0 }); g.state.l = l; g.state.hero = g.character('knight_m', { pos: l.at(3, 6), control: true, camera: 'iso', hp: 100 })`)
+  // How high a wall may stand in this very picture, in metres, at a place of the map.
+  const wall = (c, r) => s.eval((g, [c, r]) => { const l = g.state.l, C = l.cutter, p = l.at(c, r), i = (Math.floor((p.z - C.z0) * C.k) * C.nx + Math.floor((p.x - C.x0) * C.k)) * 4, D = C.now, k = C.t * C.t * (3 - 2 * C.t); return +((D[i] + (D[i + 2] - D[i]) * k) / 255 * C.high).toFixed(1) }, [c, r])
+  const look = async (back, before, side, what) => { assert.ok(await wall(3, back) > 2.6, `${what}: its back wall`); assert.ok(await wall(3, before) < 0.7, `${what}: the wall before it`); assert.ok(await wall(0, side) < 0.7, `${what}: the wall beside it`) }
+  await look(4, 7, 6, 'first'); await s.eval((g) => { g.state.hero.pos.copy(g.state.l.at(3, 2)); g.state.hero._snap(); g.camera.cut() }); await s.run(1 / 30); await look(0, 3, 2, 'after a jump'); assert.deepEqual(await s.errors(), []); await s.close()
 })
 test('inside, nearest and free agree about walls and rock; whoever gets behind a wall comes back, whoever leaves by the door may go', async () => {
   const s = await play(TWO.replace(`'#########'], {`, `'##+######'], {`) + `g.plane({ pos: [0, -0.02, 0], size: 200 }); g.state.cave = g.level(['######', '#....#', '#....#', '######'], { style: 'cave', at: [60, 0, 0] })`)
