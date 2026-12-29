@@ -10331,7 +10331,7 @@
     {
      "name": "lead",
      "sig": "lead(p: { x: number; z: number }[], width: number): { x: number; z: number }[]",
-     "doc": "Points that lie far apart are joined by a way that goes round what is steep and wet."
+     "doc": "Points that lie far apart are joined by a way that goes round what is steep and wet. Where nothing is in the way it is as straight as it was drawn."
     },
     {
      "name": "level",
@@ -11557,6 +11557,22 @@
      "name": "places",
      "sig": "places: readonly MapPlace[]",
      "doc": "All places with a name: { name, at, found }."
+    }
+   ]
+  },
+  "MapImage": {
+   "file": "engine/world/map.ts",
+   "doc": "A map of the game's own, for g.worldMap and g.hud.minimap: { image: 'island', area: [-200, -200, 200, 200] }.",
+   "members": [
+    {
+     "name": "area",
+     "sig": "area: [number, number, number, number]",
+     "doc": "What part of the world it shows, in metres: [minX, minZ, maxX, maxZ]."
+    },
+    {
+     "name": "image",
+     "sig": "image: string | HTMLCanvasElement | HTMLImageElement | ImageBitmap",
+     "doc": "The picture: the name of one in assets/, a canvas, an image or a data: address. North is up: smaller z at its top, larger x on the right. A canvas may be drawn on at any time."
     }
    ]
   },

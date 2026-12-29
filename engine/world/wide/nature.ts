@@ -11,9 +11,9 @@ export const LATTICE = 4
 const SQ = (a: number, b: number, k: number) => { const d = a > b ? a - b : b - a, m = a > b ? a : b; return d < k ? m + (k - d) * (k - d) / (4 * k) : m }
 
 export class Nature {
-  readonly tools: Tools; private natural: (x: number, z: number, cell?: number) => number
+  readonly tools: Tools; private readonly vast: boolean; private natural: (x: number, z: number, cell?: number) => number
   constructor(shape: ShapeFn, readonly o: NatureSpec, readonly half: number, /** A land of kilometres. */ wide: boolean, rng: Rng) {
-    this.tools = new (wide ? Broad : Tools)(o.seed % 997, half, o.hills, o.level ?? 0, rng); this.natural = wide ? relief(shape, { seed: o.seed, half, hills: o.hills, level: o.level, horizon: o.horizon, far: o.far ?? 1, ocean: !!o.ocean, cone: o.cone }) : shape(this.tools)
+    this.vast = wide; this.tools = new (wide ? Broad : Tools)(o.seed % 997, half, o.hills, o.level ?? 0, rng); this.natural = wide ? relief(shape, { seed: o.seed, half, hills: o.hills, level: o.level, horizon: o.horizon, far: o.far ?? 1, ocean: !!o.ocean, cone: o.cone }) : shape(this.tools)
   }
   /** Metres beyond the natural border of the play area; below 0 inside. The border wanders so the world does not look square. */
   out = (x: number, z: number) => {
@@ -23,8 +23,8 @@ export class Nature {
   /** Height anywhere, out to the horizon. */
   full = (x: number, z: number, /** Metres from point to point: what is too small for that is left out. */ cell = 0): number => {
     const { edge, horizon, level } = this.o, T = this.tools, out = this.out(x, z), low = level ?? 0; if (cell) (T as Broad).cell = cell; let h = this.natural(x, z, cell)
-    if (out < -30) return h
-    if (edge === 'water') { const d = smooth(-26, 16, out + T.n(x, z, 40, 3, 7) * 9); h = h * (1 - d) + (low - 1 - Math.min(9, Math.max(0, out) * 0.12)) * d }
+    if (this.vast && edge === 'water') { const d = smooth(-260, 30, out + T.n(x, z, 300, 3, 7) * 60); h = h * (1 - d) + Math.min(h, low - 18) * d } else if (out < -30) return h
+    else if (edge === 'water') { const d = smooth(-26, 16, out + T.n(x, z, 40, 3, 7) * 9); h = h * (1 - d) + (low - 1 - Math.min(9, Math.max(0, out) * 0.12)) * d }
     else if (edge === 'cliffs') { const jag = out + T.n(x, z, 17, 3, 7) * 4.5, top = 15 + T.n(x, z, 60, 3, 8) * 6, a = smooth(0, 3.5, jag), b = smooth(4.5, 9, jag + T.n(x, z, 12, 2, 9) * 3); h += top * (a * 0.55 + b * 0.45) }
     else if (edge === 'mountains') { const w = out + T.n(x, z, 30, 3, 7) * 6; h += smooth(-6, 26, w) * (15 + T.n(x, z, 45, 3, 8) * 7) + clamp(w / 90) * 18 }
     else if (edge === 'forest') h += smooth(-8, 34, out) * (6 + T.n(x, z, 50, 3, 8) * 4)
@@ -36,7 +36,7 @@ export class Nature {
       else if (horizon === 'dunes') { h += k * (16 + T.n(x, z, 150, 3, 3) * 16) * far + duneRidge(T, x, z, 95, 6) * 15 * kk * far; const m = T.n(x, z, 210, 3, 16); if (m > 0.1) h += k * T.terrace(smooth(0.12, 0.34, m) * 84, 28, 0.8) * far }
       else if (horizon === 'spires') { const m = T.n(x, z, 80, 2, 3); h += k * (smooth(0.12, 0.5, m) ** 2 * 120 + T.n(x, z, 150, 3, 4) * 16) * far }
       else if (horizon === 'craters') h += k * (10 + T.ridge(x, z, 260, 4, 3) * 48) * far
-      else if (horizon === 'islands') { const m = T.n(x, z, 230, 5, 3); h = Math.max(h, low - 6 + smooth(0.16, 0.6, m) * 78 * smooth(120, 260, r) * far) }
+      else if (horizon === 'islands') { const m = T.n(x, z, this.vast ? 700 : 230, 5, 3); h = this.vast ? Math.max(h, low - 18 + smooth(0.24, 0.62, m) * 190 * smooth(150, 700, r) * far) : Math.max(h, low - 6 + smooth(0.16, 0.6, m) * 78 * smooth(120, 260, r) * far) }
       else if (horizon === 'plain') h += k * T.n(x, z, 160, 3, 3) * 5 * far
     }
     return h

@@ -65,7 +65,7 @@ export class Land {
     for (const r of this.plan.rivers(o.rivers ?? 0, o.seed % 991, shy)) { this.rivers.push(r); const run = along(r); t.stamp(boxOf(r, 76), (p) => digValley(p, r, run), pieces(r, 40)) }
     if (!own) this.level(0, 0, 9, 34, Math.max(this.mean(0, 0, 10), (low ?? -1e9) + 1.1))
     for (const f of o.flat ?? []) this.site(f, low)
-    if (o.paths?.length) for (const p of o.paths) this.trail(this.lead(p, o.trail ?? 3), o.trail ?? 3); else this.roam(Math.round(clamp(t.half / 210, 5, 16)), o.trails ? o.trail ?? 2.6 : 0)
+    if (o.paths?.length) for (const p of o.paths) this.trail(this.lead(p, o.trail ?? 3), o.trail ?? 3); this.roam(Math.round(clamp(t.half / 210, 5, 16)), o.trails && !o.paths?.length ? o.trail ?? 2.6 : 0)
     t.stamp(ALL, (p) => this.coverPiece(p as Tile), [])
   }
   /** A height() that says something else when it is asked again would make another land each time a piece of it comes back. */
@@ -79,8 +79,10 @@ export class Land {
     const half = this.t.half, a = clamp(x, -half, half), b = clamp(z, -half, half), v = this.o.height!(a, b, natural), y = v === v ? v : natural, past = Math.max(Math.abs(x), Math.abs(z)) - half
     return past <= 0 || this.o.level !== null && y < this.o.level ? y : y + (natural - y) * smooth(0, 700, past)
   }
-  /** Points that lie far apart are joined by a way that goes round what is steep and wet. */
-  lead(p: XZ[], width: number): XZ[] { const { plan } = this; if (!plan) return p; const out = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i]; if (Math.hypot(b.x - a.x, b.z - a.z) > plan.step * 6) out.push(...plan.way(a, b, width < 3.6 ? 0.22 : 0.12, this.o.seed % 983 + i).slice(1)); else out.push(b) } return out }
+  /** Points that lie far apart are joined by a way that goes round what is steep and wet. Where nothing is in the way it is as straight as it was drawn. */
+  lead(p: XZ[], width: number): XZ[] { const { plan } = this; if (!plan) return p; const out = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], l = Math.sqrt((b.x - a.x) ** 2 + (b.z - a.z) ** 2); if (l > 420 || l > plan.step * 4 && !this.easy(a, b, l)) out.push(...plan.way(a, b, width < 3.6 ? 0.22 : 0.12, this.o.seed % 983 + i).slice(1)); else out.push(b) } return out }
+  /** Can one go straight from one place to another, dry and without climbing much? */
+  private easy(a: XZ, b: XZ, l: number) { const plan = this.plan!, n = Math.ceil(l / 16), low = this.o.level ?? -Infinity; let was = plan.height(a.x, a.z); for (let i = 1; i <= n; i++) { const y = plan.height(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n); if (y < low + 0.7 || Math.abs(y - was) > l / n * 0.16) return false; was = y } return true }
   /** Places worth finding: hilltops, shores and high meadows in all directions, some near, some at the far end. A trail leads to most of them, from the nearest place where there is one already. */
   private roam(n: number, width: number) {
     const { half } = this.t, plan = this.plan!, rng = this.rng, a0 = rng.range(0, 6.283); for (let i = 0; i < n; i++) {

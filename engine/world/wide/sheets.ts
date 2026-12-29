@@ -1,4 +1,4 @@
-// What the graphics card keeps of a land of kilometres: a stack of pictures, one layer for each piece that some eye needs. Close by these are fine pieces, far off coarse ones; a map (tWhere) tells every
+// What the graphics card keeps of a land of kilometres: a stack of pictures, one layer for each piece that some eye needs. Close by these are fine pieces, far off coarse ones; a map (pieceCell() in terrain.ts) tells every
 // shader which layer is the finest at a place. Before a finer piece takes over it looks exactly like the coarser one it lies on, and a piece that comes late fades in: so nothing ever pops, and there is no seam.
 import { BufferAttribute, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Vector2, Vector3, Vector4, type Material } from 'three'
 import type { Strewn } from '../../gpu/draw'
@@ -17,16 +17,16 @@ interface Layer { key: number; level: number; i: number; j: number; at: number; 
 
 export class Sheets {
   readonly flags: Flags = { WIDE: 1 }; readonly uniforms: Uniforms; mesh?: Mesh; /** Seen from above: see Ground. */ readonly colours: Sheet
-  private heights: Sheet; private normals: Sheet; private masks: Sheet; private where: Sheet; private readonly n: number; private map: Uint8Array<ArrayBuffer>; private on = new Map<number, Layer>(); private free: number[]; private eyes = [0, 1, 2, 3].map(() => new Vector4(0, 1e5, 0, 1)); private many = 1; private reach: number
+  private heights: Sheet; private normals: Sheet; private masks: Sheet; private readonly n: number; /** For each cell of the map: the layer of the finest piece there, its level, whether there is one, and since when. */ private map: Uint16Array; /** The same as the card has it. */ private codes: Float32Array<ArrayBuffer>; private first: number; private on = new Map<number, Layer>(); private free: number[]; private eyes = [0, 1, 2, 3].map(() => new Vector4(0, 1e5, 0, 1)); private many = 1; private reach: number
   private key = ''; private wanted: { level: number; i: number; j: number; far: number }[] = []; private brushes: Shader[] = []; private patches!: InstancedBufferAttribute; private which!: InstancedBufferAttribute; private geo!: InstancedBufferGeometry; private born = -100
   /** How many sides of a piece away the next coarser one has taken over. */ get sides() { return this.reach }
   constructor(readonly land: Wide) {
-    const { g, reach, top } = land, P = g.render.gpu.pictures, [layers, sides] = SIZES[g.render.quality.name], n = this.n = 1 << top, side = CELLS + 1; this.reach = sides
-    this.heights = P.sheet('heights of the land', side, side, 'r32float', { layers, hard: true }); this.normals = P.sheet('slopes of the land', side, side, 'rgba16float', { layers }); this.masks = P.sheet('masks of the land', side, side, 'rgba8unorm', { layers })
-    this.colours = P.sheet('land from above', DOTS, DOTS, 'rgba8unorm-srgb', { layers, mips: g.render.gpu.card.kind === 'webgpu' ? 3 : 1, aniso: 4 }); this.where = P.sheet('pieces of the land', n, n, 'rgba8uint', { hard: true }); this.map = new Uint8Array(n * n * 4); this.free = Array.from({ length: layers }, (_, i) => layers - 1 - i)
-    this.uniforms = { tHeight: { value: this.heights }, tNormal: { value: this.normals }, tMask: { value: this.masks }, tWhere: { value: this.where }, /** Half its side, pieces along it, and how far off, in sides of a piece, the next coarser one has taken over. */ uRoot: { value: new Vector4(reach, n, sides, 0) }, uEyes: { value: this.eyes }, uLod: { value: new Vector4(48, 36, 0, 0) }, uGridAt: { value: new Vector2() } }
+    const { g, reach, top } = land, P = g.render.gpu.pictures, [much, sides] = SIZES[g.render.quality.name], n = this.n = 1 << top, side = CELLS + 1, more = (n / CELLS) ** 2, layers = this.first = Math.min(much, 256 - more); this.reach = sides
+    this.heights = P.sheet('heights of the land', side, side, 'r32float', { layers: layers + more, hard: true }); this.normals = P.sheet('slopes of the land', side, side, 'rgba16float', { layers }); this.masks = P.sheet('masks of the land', side, side, 'rgba8unorm', { layers })
+    this.colours = P.sheet('land from above', DOTS, DOTS, 'rgba8unorm-srgb', { layers, mips: g.render.gpu.card.kind === 'webgpu' ? 3 : 1, aniso: 4 }); this.map = new Uint16Array(n * n * 4); this.codes = new Float32Array(n * n); this.free = Array.from({ length: layers }, (_, i) => layers - 1 - i)
+    this.uniforms = { tHeight: { value: this.heights }, tNormal: { value: this.normals }, tMask: { value: this.masks }, /** Half its side, cells of the map along it, how far off, in sides of a piece, the next coarser one has taken over, and the first layer of the map. */ uRoot: { value: new Vector4(reach, n, sides, layers) }, uEyes: { value: this.eyes }, uLod: { value: new Vector4(48, 36, 0, 0) }, uGridAt: { value: new Vector2() } }
     // After a loss of the card everything is sent once more, the coarse ones first as always.
-    this.where.again = () => { for (const l of this.on.values()) { l.turn = -1; l.dyed = false } this.send(); this.whole() }
+    this.heights.again = () => { for (const l of this.on.values()) { l.turn = -1; l.dyed = false } this.chart(0, 0, n); this.send(); this.whole() }
   }
   /** Brings the brushes with which a piece gets its colours: each has values of its own. */
   dress(make: (uniforms: Uniforms) => Shader) { for (let i = 0; i < BRUSHES; i++) this.brushes.push(make({ uTile: { value: new Vector4() } })) }
@@ -79,8 +79,12 @@ export class Sheets {
   private enter(l: Layer) { l.there = true; this.key = ''; this.mark(l, (o) => this.map[o + 1] >= l.level || !this.map[o + 2], l) }
   private leave(l: Layer) { let up: Layer | undefined; for (let k = 1; !up && l.level + k <= this.land.top; k++) { up = this.on.get(this.land.key(l.level + k, l.i >> k, l.j >> k)); if (!up?.there) up = undefined } if (up) this.mark(l, (o) => this.map[o] === l.at && this.map[o + 1] === l.level, up) }
   private mark(l: Layer, is: (o: number) => boolean, now: Layer) {
-    const w = 1 << l.level, x = l.i * w, z = l.j * w, { n, map } = this; for (let j = z; j < z + w; j++) for (let i = x, o = (j * n + i) * 4; i < x + w; i++, o += 4) if (is(o)) { map[o] = now.at; map[o + 1] = now.level; map[o + 2] = 1; map[o + 3] = now.young ? Math.floor(now.born * BEAT) % ROUND + 1 : 0 }
-    this.land.g.render.gpu.device.queue.writeTexture({ texture: this.where.tex, origin: [x, z] }, map, { offset: (z * n + x) * 4, bytesPerRow: n * 4 }, [w, w])
+    const w = 1 << l.level, x = l.i * w, z = l.j * w, { n, map } = this; for (let j = z; j < z + w; j++) for (let i = x, o = (j * n + i) * 4; i < x + w; i++, o += 4) if (is(o)) { map[o] = now.at; map[o + 1] = now.level; map[o + 2] = 1; map[o + 3] = now.young ? Math.floor(now.born * BEAT) % ROUND + 1 : 0; this.codes[j * n + i] = now.at + now.level * 1024 + map[o + 3] * 65536 }
+    this.chart(x, z, w)
+  }
+  /** Sends a square of the map: it lies in layers of 64 by 64 cells. */
+  private chart(x: number, z: number, w: number) {
+    const { n, codes, first } = this, { queue } = this.land.g.render.gpu.device; for (let b = Math.floor(z / CELLS); b * CELLS < z + w; b++) for (let a = Math.floor(x / CELLS); a * CELLS < x + w; a++) { const x0 = Math.max(x, a * CELLS), z0 = Math.max(z, b * CELLS), x1 = Math.min(x + w, (a + 1) * CELLS), z1 = Math.min(z + w, (b + 1) * CELLS); queue.writeTexture({ texture: this.heights.tex, origin: [x0 - a * CELLS, z0 - b * CELLS, first + b * n / CELLS + a] }, codes, { offset: (z0 * n + x0) * 4, bytesPerRow: n * 4 }, [x1 - x0, z1 - z0]) }
   }
   /** Gives pieces their colours, as many as there are brushes. True when all have them. */
   private dye(): boolean {
@@ -127,7 +131,7 @@ export class Sheets {
     }
     geo.instanceCount = n; for (const l of [this.patches, this.which]) { l.clearUpdateRanges(); l.addUpdateRange(0, n * 4); l.needsUpdate = true }
   }
-  dispose() { this.geo?.dispose(); for (const s of [this.heights, this.normals, this.masks, this.colours, this.where]) s.dispose(); for (const x of this.brushes) x.dispose() }
+  dispose() { this.geo?.dispose(); for (const s of [this.heights, this.normals, this.masks, this.colours]) s.dispose(); for (const x of this.brushes) x.dispose() }
 }
 /** Milliseconds a picture may spend on new pieces. */ export const BUDGET = 2
 const SLOPES = new Uint16Array((CELLS + 1) ** 2 * 4)

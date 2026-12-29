@@ -219,7 +219,9 @@ part('pieces', /* wgsl */`
 /// The finest piece there is at a place: its layer, its corner and its side.
 struct Piece { layer: i32, corner: vec2f, side: f32 }
 fn pieceOf(corner: vec2f, level: f32, layer: f32) -> Piece { let side = ${CELLS}.0 * exp2(level); return Piece(i32(layer), floor(corner / side) * side, side); }
-fn pieceAt(p: vec2f) -> Piece { let t = textureLoad(tWhere, vec2i(p / ${CELLS}.0), 0); return pieceOf(p, f32(t.g), f32(t.r)); }
+/// What the map of pieces says of a cell of 64 metres: the layer of the finest one there, its level, and how new it is. It lies behind the heights, in as many layers more, for a card allows no more pictures than all others need.
+fn pieceCell(c: vec2i) -> vec3f { let v = textureLoad(tHeight, c & vec2i(${CELLS - 1}), i32(m.uRoot.w + 0.5) + c.y / ${CELLS} * (i32(m.uRoot.y + 0.5) / ${CELLS}) + c.x / ${CELLS}, 0).r; let new_ = floor(v / 65536.0); let r = v - new_ * 65536.0; let level = floor(r / 1024.0); return vec3f(r - level * 1024.0, level, new_); }
+fn pieceAt(p: vec2f) -> Piece { let t = pieceCell(vec2i(p / ${CELLS}.0)); return pieceOf(p, t.y, t.x); }
 fn fromCorner(at: vec2f) -> vec2f { return clamp(at + m.uRoot.x, vec2f(0.01), vec2f(m.uRoot.x * 2.0 - 0.01)); }
 fn pieceH(l: i32, q: vec2i) -> f32 { return textureLoad(tHeight, q, l, 0).r; }
 /// Its height there: the same two triangles per square as it is drawn with.
@@ -235,23 +237,29 @@ fn pieceGone(far: f32, side: f32, born: f32) -> f32 { return max(smoothstep(0.6,
 /// Where up to four pieces meet all must lay a point in the same place, so there the newest of them counts: 1 as long as it has only just come, then less and less. 2: one of them is a coarser one.
 fn pieceMeet(p: vec2f, level: f32) -> f32 {
   var k = 0.0; let n = i32(m.uRoot.y + 0.5); for (var e = 0; e < 4; e++) {
-    let c = vec2i(floor((p + vec2f(f32(e & 1), f32(e >> 1)) - 0.5) / ${CELLS}.0)); if (min(c.x, c.y) < 0 || max(c.x, c.y) >= n) { continue; } let t = textureLoad(tWhere, c, 0); let l = f32(t.g); if (l > level + 0.5) { return 2.0; }
-    if (l > level - 0.5 && t.a > 0u) { let a = g.time * ${BEAT}.0 - f32(t.a) + 1.0; k = max(k, 1.0 - clamp((a - ${ROUND}.0 * floor(a / ${ROUND}.0)) / ${BEAT}.0 * 1.6, 0.0, 1.0)); }
+    let c = vec2i(floor((p + vec2f(f32(e & 1), f32(e >> 1)) - 0.5) / ${CELLS}.0)); if (min(c.x, c.y) < 0 || max(c.x, c.y) >= n) { continue; } let t = pieceCell(c); let l = t.y; if (l > level + 0.5) { return 2.0; }
+    if (l > level - 0.5 && t.z > 0.5) { let a = g.time * ${BEAT}.0 - t.z + 1.0; k = max(k, 1.0 - clamp((a - ${ROUND}.0 * floor(a / ${ROUND}.0)) / ${BEAT}.0 * 1.6, 0.0, 1.0)); }
   } return k;
 }
 fn groundY(at: vec2f) -> f32 { let p = fromCorner(at); return pieceY(p, pieceAt(p)); }
 fn landSlope(at: vec2f) -> vec4f { let p = fromCorner(at); let P = pieceAt(p); return textureSampleLevel(tNormal, tNormalS, pieceUv(p, P), P.layer, 0); }
 fn landRim(at: vec2f) -> f32 { return (max(abs(at.x), abs(at.y)) - m.uRoot.x) / 32.0; }
 `)
-/** More of what the pictures of the ground know of a place: its masks (see Terrain.mask); its colour from above and how much grass grows there. A part of its own, for whatever a text names is one picture more for the card. */
-part('lands', /* wgsl */`
+/** More of what the pictures of the ground know of a place: its colour from above and how much grass grows there; and its masks (see Terrain.mask). Parts of their own, for whatever a text names is one picture more for the card, and in a house it has none to spare. */
+part('dyed', /* wgsl */`
 #include grid
 #if WIDE
-fn landMask(at: vec2f) -> vec4f { let p = fromCorner(at); let P = pieceAt(p); return textureSampleLevel(tMask, tMaskS, pieceUv(p, P), P.layer, 0); }
 fn landColor(at: vec2f) -> vec4f { let p = fromCorner(at); let P = pieceAt(p); return textureSampleLevel(tColor, tColorS, dyeUv(p, P), P.layer, 0); }
 #else
-fn landMask(at: vec2f) -> vec4f { return textureSampleLevel(tMask, tMaskS, gridUv(at), 0, 0); }
 fn landColor(at: vec2f) -> vec4f { return textureSampleLevel(tColor, tColorS, gridUv(at), 0); }
+#endif
+`)
+part('lands', /* wgsl */`
+#include dyed
+#if WIDE
+fn landMask(at: vec2f) -> vec4f { let p = fromCorner(at); let P = pieceAt(p); return textureSampleLevel(tMask, tMaskS, pieceUv(p, P), P.layer, 0); }
+#else
+fn landMask(at: vec2f) -> vec4f { return textureSampleLevel(tMask, tMaskS, gridUv(at), 0, 0); }
 #endif
 `)
 part('terrain', /* wgsl */`
