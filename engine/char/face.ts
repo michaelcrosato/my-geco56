@@ -41,6 +41,7 @@ export class Face {
       return
     }
     const l = this.look(name); if (!l || (this.now === l && l.loop)) { if (l) this.until = seconds ? this.until + 0 : 0; return } this.bones.forEach((b, i) => { if (b) this.from[i].copy(b.quaternion) }); this.now = l; this.t = l.loop ? this.t : 0; this.fade = 0; this.until = seconds }
+  /** Makes a face at once, for a picture. */ settle(name: string) { if (this.mien) return this.mien.settle(name); this.show(name, 0); this.fade = 1; this.t = 0.3; this.update(1e-4) }
   update(dt: number) {
     if (this.mien) { if (this.until > 0 && (this.until -= dt) <= 0) { this.until = 0; this.mien.show(this.usual) } else if (this.first) { this.first = false; this.mien.show(this.usual) } if (this.talks > 0 && (this.talks -= dt) <= 0) this.level = undefined; this.mien.update(dt, this.eyes, this.yawn, this.talks > 0, this.level); return }
     if (this.dots) {

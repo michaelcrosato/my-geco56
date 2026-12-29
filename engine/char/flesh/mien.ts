@@ -12,10 +12,11 @@ const SHOWS: Record<string, Show> = {
   pain: [0.72, 0.9, -0.35, 0.75, 0.3, -0.55, 0.75, 0.7, 0.4, 0, 0.2], shock: [-0.35, -0.2, 1, 0.3, 0.75, -0.1, -0.45, 0.1, 0, 0, 0], sad: [0.22, 0.1, 0.1, 0.9, 0, -0.75, -0.15, 0, 0.1, 0.22, 0], cry: [0.6, 0.8, 0.05, 1, 0.4, -0.9, 0.35, 0.25, 0.5, 0.18, 0.4],
   laugh: [0.78, 0.9, 0.5, 0.1, 0.78, 1, 0.8, 0.5, 0.1, 0, 0], asleep: [1, 0.2, 0.05, 0.1, 0.06, 0, 0, 0, 0, 0, 0], dazed: [0.38, 0.05, 0.35, 0.5, 0.2, -0.2, -0.1, 0, 0.1, 0, 0], dead: [0.7, 0, 0.05, 0.2, 0.22, -0.15, 0, 0, 0.05, 0, 0],
 }
+/** The faces there are, by their names. */ export const FEELINGS = Object.keys(SHOWS)
 const LID = 0, SQUINT = 1, BROW = 2, TILT = 3, JAW = 4, SMILE = 5, WIDE = 6, LIP = 7, LOW = 8, DOWN = 9, SHAKE = 10, N = 11
 /** What a mouth does while it speaks: jaw, wide, lip, low; and how long it stays so, in seconds. */
 const SOUNDS = [[1, 0.15, 0.15, 0.3, 0.13], [0.55, 0.75, 0.3, 0.3, 0.1], [0.72, -0.75, 0, 0.1, 0.12], [0, 0, 0, 0, 0.06], [0.36, -0.95, 0, 0, 0.1], [0.2, 0.3, 0.1, 0.5, 0.07], [0.85, 0.4, 0.2, 0.25, 0.11]] as const
-const _q = new Quaternion(), _r = new Quaternion(), _v = new Vector3(), _x = new Vector3(1, 0, 0), ease = (x: number) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x) }
+const STRAIGHT = { left: 0, down: 0 }, _q = new Quaternion(), _r = new Quaternion(), _v = new Vector3(), _x = new Vector3(1, 0, 0), ease = (x: number) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x) }
 
 /** One bone of a face: how it rests, and what leads from the axes of the body into those of what it hangs on. */
 class Part {
@@ -43,6 +44,8 @@ export class Mien {
   get asleep() { return this.name === 'asleep' || this.name === 'dead' }
   has(name: string) { return name in SHOWS }
   show(name: string) { if (!(name in SHOWS)) return; this.name = name; this.want = SHOWS[name] }
+  /** Makes a face at once, looks straight ahead and does not blink: for a picture. 'talk' is somebody in the middle of a word. */
+  settle(name: string) { this.show(name); this.now.set(this.want); this.blinkAt = this.lookAt = this.next = Infinity; this.aimL = this.aimD = this.left = this.down = 0; if (name === 'talk') { this.speaks = 1; this.sound = SOUNDS[6]; this.say.set([0.75, 0.4, 0.2, 0.25]) } this.update(1e-4, STRAIGHT, 0, name === 'talk') }
   /** eyes: how far he looks aside and down on top of it; talks: he is speaking, level: how loud just now, if a voice says so. */
   update(dt: number, eyes: { left: number; down: number }, yawn: number, talks: boolean, level?: () => number) {
     const { now, want, say, rnd, f } = this, k = 1 - Math.exp(-dt * (this.name === 'shock' || this.name === 'pain' ? 26 : 13)); this.t += dt; for (let i = 0; i < N; i++) now[i] += (want[i] - now[i]) * k

@@ -126,7 +126,10 @@ export interface FleshEyesOptions {
   /** How many: 1 stands in the middle, more than 2 in rows. Default 2. */
   count?: number
 }
-export interface FleshNoseOptions { /** 1 as usual. */ size?: number }
+export interface FleshNoseOptions {
+  /** 1 as usual. */
+  size?: number
+}
 export interface FleshMouthOptions {
   /** Width, 1 as usual. */
   size?: number
@@ -139,7 +142,10 @@ export interface FleshMouthOptions {
   /** 'even' (default), 'gap', 'buck', 'fangs', 'sharp' or 'none'. */
   teeth?: 'even' | 'gap' | 'buck' | 'fangs' | 'sharp' | 'none'
 }
-export interface FleshEarsOptions { /** 1 as usual. */ size?: number }
+export interface FleshEarsOptions {
+  /** 1 as usual. */
+  size?: number
+}
 export interface FleshHairOptions {
   /** Its colour. */
   color?: Tint
@@ -156,10 +162,36 @@ export interface FleshHandsOptions {
   /** Colour of nails, claws or the hook. */
   color?: Tint
 }
-export interface FleshFeetOptions { /** Another kind for the left foot. */ left?: FeetKind; /** Another kind for the right one: { right: 'peg' }. */ right?: FeetKind; /** Colour of claws, hooves or the peg. */ color?: Tint }
-export interface FleshTailOptions { /** Its colour. Default that of the skin. */ color?: Tint; /** Colour of its tip. */ tip?: Tint; /** Length, 1 as usual. */ long?: number; /** Thickness, 1 as usual. */ full?: number }
-export interface FleshWingsOptions { /** Their colour. */ color?: Tint; /** 1 as usual. */ size?: number }
-export interface FleshHornsOptions { /** Their colour. */ color?: Tint; /** 1 as usual. */ size?: number }
+export interface FleshFeetOptions {
+  /** Another kind for the left foot. */
+  left?: FeetKind
+  /** Another kind for the right one: { right: 'peg' }. */
+  right?: FeetKind
+  /** Colour of claws, hooves or the peg. */
+  color?: Tint
+}
+export interface FleshTailOptions {
+  /** Its colour. Default that of the skin. */
+  color?: Tint
+  /** Colour of its tip. */
+  tip?: Tint
+  /** Length, 1 as usual. */
+  long?: number
+  /** Thickness, 1 as usual. */
+  full?: number
+}
+export interface FleshWingsOptions {
+  /** Their colour. */
+  color?: Tint
+  /** 1 as usual. */
+  size?: number
+}
+export interface FleshHornsOptions {
+  /** Their colour. */
+  color?: Tint
+  /** 1 as usual. */
+  size?: number
+}
 export interface FleshWearOptions {
   /** Its colour. */
   color?: Tint
@@ -235,7 +267,7 @@ export class BodyMaker {
     const at = `${this.where}: b.${part}`; if (plain(kind)) { o = kind as O; kind = undefined } if (kind !== undefined && !kinds.includes(kind as string)) fail(`${at}(${JSON.stringify(kind)}): there is no such ${part}.`, suggest(String(kind), kinds)); if (o !== undefined && !plain(o)) o = { color: o } as O; if (o) within(check(o, options, at) as object, SPANS.part, options, at)
     ;(this.recipe as any)[part] = { ...(this.recipe as any)[part], ...(kind === undefined ? {} : { kind }), ...(o as object) }; return this
   }
-  /** Skin: a colour, or { color, of: 'scales', belly, spots, blush, freckles, age }. */
+  /** His skin: a colour, or { color, of: 'scales', belly, spots, blush, freckles, age }. */
   skin(o: Tint | FleshSkinOptions) { if (plain(o)) within(check(o, 'FleshSkinOptions', `${this.where}: b.skin`) as object, SPANS.part, 'FleshSkinOptions', `${this.where}: b.skin`); this.recipe.skin = { ...this.recipe.skin, ...(plain(o) ? o as FleshSkinOptions : { color: o as Tint }) }; return this }
   /** The shape of the head. Heads of animals bring their ears, nose and mouth; 'none' leaves room for one of your own: b.put('head', (m) => …). */
   head(kind?: HeadKind | FleshHeadOptions, o?: FleshHeadOptions) { return this.say('head', HEADS, 'FleshHeadOptions', kind, o) }
@@ -243,19 +275,25 @@ export class BodyMaker {
   eyes(kind?: EyeKind | FleshEyesOptions, o?: Tint | FleshEyesOptions) { return this.say('eyes', EYES, 'FleshEyesOptions', kind, o) }
   /** Brows. Their colour is that of the hair unless you say another. */
   brows(kind?: BrowKind | FleshHairOptions, o?: Tint | FleshHairOptions) { return this.say('brows', BROWS, 'FleshHairOptions', kind, o) }
+  /** The nose: b.nose('potato'), b.nose({ size: 1.4 }). */
   nose(kind?: NoseKind | FleshNoseOptions, o?: FleshNoseOptions) { return this.say('nose', NOSES, 'FleshNoseOptions', kind, o) }
-  /** A mouth that speaks. */
+  /** A mouth that speaks: b.mouth('wide', { teeth: 'gap' }). One that is 'stitched' tries to. */
   mouth(kind?: MouthKind | FleshMouthOptions, o?: FleshMouthOptions) { return this.say('mouth', MOUTHS, 'FleshMouthOptions', kind, o) }
+  /** Ears, of a person or a beast, on any head: b.ears('rabbit'). */
   ears(kind?: EarKind | FleshEarsOptions, o?: FleshEarsOptions) { return this.say('ears', EARS, 'FleshEarsOptions', kind, o) }
   /** Hair, with its colour: b.hair('bun', '#ddd'). What hangs down swings. */
   hair(kind?: HairKind | FleshHairOptions, o?: Tint | FleshHairOptions) { return this.say('hair', HAIRS, 'FleshHairOptions', kind, o) }
+  /** A beard, the colour of the hair unless you say another: b.beard('braided'). A long one swings. */
   beard(kind?: BeardKind | FleshHairOptions, o?: Tint | FleshHairOptions) { return this.say('beard', BEARDS, 'FleshHairOptions', kind, o) }
   /** Hands that close round what they hold: 'four' fingers, 'three', 'mitten', 'paw', 'claw', 'hook'. b.hands({ left: 'hook' }) changes one. */
   hands(kind?: HandsKind | FleshHandsOptions, o?: FleshHandsOptions) { return this.say('hands', HANDS, 'FleshHandsOptions', kind, o) }
   /** Bare feet of a kind; shoes are something to wear. */
   feet(kind?: FeetKind | FleshFeetOptions, o?: FleshFeetOptions) { return this.say('feet', FEET, 'FleshFeetOptions', kind, o) }
+  /** A tail that swings: b.tail('fox', { tip: 'white' }). */
   tail(kind?: TailKind | FleshTailOptions, o?: Tint | FleshTailOptions) { return this.say('tail', TAILS, 'FleshTailOptions', kind, o) }
+  /** Wings on his back, folded on the ground and beating while he is in the air: b.wings('bat'). */
   wings(kind?: WingKind | FleshWingsOptions, o?: Tint | FleshWingsOptions) { return this.say('wings', WINGS, 'FleshWingsOptions', kind, o) }
+  /** Horns or antlers: b.horns('ram'). */
   horns(kind?: HornKind | FleshHornsOptions, o?: Tint | FleshHornsOptions) { return this.say('horns', HORNS, 'FleshHornsOptions', kind, o) }
   /** Puts something on, over all that belongs under it, in whatever order you say it: b.wear('coat', '#2f4a6b'), b.wear('shirt', { color: 'white', pattern: 'stripes' }). */
   wear(kind: WearKind, o: Tint | FleshWearOptions = {}) {

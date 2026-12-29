@@ -75,6 +75,7 @@ const same = (o, name) => name in o ? name : Object.keys(o).find((k) => k.toLowe
 /** g.hud.marker, hero.arm, Level.free, g.render.pipeline.post: from class to class. */
 function follow(name, done) {
   const steps = name.split('.'), first = steps.shift(), a = api(); let cls = VARS[first] ?? same(a.classes, first), m; if (first === 't' && steps[0] && member('Translate', steps[0])) cls = 'Translate' // in a script t plays, in a game it marks texts
+  if (first === 'b' && steps[0] && !member('Brain', steps[0]) && member('BodyMaker', steps[0])) cls = 'BodyMaker' // and b makes bodies as well
   if (!cls && a.classes.Game.members.some((x) => x.name === first)) { cls = 'Game'; steps.unshift(first) }
   if (!cls) return
   while (steps.length) {
@@ -97,7 +98,7 @@ const count = (sig) => { const l = [...sig.split('  or  ').at(-1).replace(/^\w+\
  * Nothing for what is not the engine's. fits(least, most, sig) says whether it can be the one that is meant: a variable of the game may be called like one of ours.
  */
 export function goes(path, fits) {
-  const steps = path.split('.'), a = api(); let cls = VARS[steps[0]], m
+  const steps = path.split('.'), a = api(); let cls = VARS[steps[0]], m; if (steps[0] === 'b' && steps[1] && !member('Brain', steps[1]) && member('BodyMaker', steps[1])) cls = 'BodyMaker'
   // fx: ((name, at, o) => Effect) & { … } is called like any other. What comes back is not what went wrong.
   const out = (m, text) => { const sig = m.sig.replace(/^(\w+): \((\(.*?\)) => [^&]*\) & .*$/, '$1$2'); return /^\w+\(/.test(sig) && fits(...count(sig), sig) ? `${text}${inPlace(sig).replace(/\): [^()]*$/, ')')}${takes(sig, 14)}` : undefined }
   if (steps.length === 1) return a.exports[path] && out(a.exports[path], '')

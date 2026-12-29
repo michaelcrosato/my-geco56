@@ -683,6 +683,11 @@
      "name": "type",
      "sig": "type: 'prop' | 'character' | 'creature' | 'vehicle' | 'weapon' | 'tile'",
      "doc": "'character' has the shared human skeleton and all shared moves, 'creature' has moves of its own."
+    },
+    {
+     "name": "walk",
+     "sig": "walk: number",
+     "doc": "Metres a second at which somebody walks who is told no speed."
     }
    ]
   },
@@ -2439,9 +2444,19 @@
      "doc": "Takes off what he would wear by himself: 'top', 'legs', 'feet', 'hair', or everything."
     },
     {
+     "name": "beard",
+     "sig": "beard(kind?: BeardKind | FleshHairOptions, o?: Tint | FleshHairOptions): this",
+     "doc": "A beard, the colour of the hair unless you say another: b.beard('braided'). A long one swings."
+    },
+    {
      "name": "brows",
      "sig": "brows(kind?: BrowKind | FleshHairOptions, o?: Tint | FleshHairOptions): this",
      "doc": "Brows. Their colour is that of the hair unless you say another."
+    },
+    {
+     "name": "ears",
+     "sig": "ears(kind?: EarKind | FleshEarsOptions, o?: FleshEarsOptions): this",
+     "doc": "Ears, of a person or a beast, on any head: b.ears('rabbit')."
     },
     {
      "name": "eyes",
@@ -2469,9 +2484,19 @@
      "doc": "The shape of the head. Heads of animals bring their ears, nose and mouth; 'none' leaves room for one of your own: b.put('head', (m) => …)."
     },
     {
+     "name": "horns",
+     "sig": "horns(kind?: HornKind | FleshHornsOptions, o?: Tint | FleshHornsOptions): this",
+     "doc": "Horns or antlers: b.horns('ram')."
+    },
+    {
      "name": "mouth",
      "sig": "mouth(kind?: MouthKind | FleshMouthOptions, o?: FleshMouthOptions): this",
-     "doc": "A mouth that speaks."
+     "doc": "A mouth that speaks: b.mouth('wide', { teeth: 'gap' }). One that is 'stitched' tries to."
+    },
+    {
+     "name": "nose",
+     "sig": "nose(kind?: NoseKind | FleshNoseOptions, o?: FleshNoseOptions): this",
+     "doc": "The nose: b.nose('potato'), b.nose({ size: 1.4 })."
     },
     {
      "name": "put",
@@ -2481,7 +2506,12 @@
     {
      "name": "skin",
      "sig": "skin(o: Tint | FleshSkinOptions): this",
-     "doc": "Skin: a colour, or { color, of: 'scales', belly, spots, blush, freckles, age }."
+     "doc": "His skin: a colour, or { color, of: 'scales', belly, spots, blush, freckles, age }."
+    },
+    {
+     "name": "tail",
+     "sig": "tail(kind?: TailKind | FleshTailOptions, o?: Tint | FleshTailOptions): this",
+     "doc": "A tail that swings: b.tail('fox', { tip: 'white' })."
     },
     {
      "name": "wear",
@@ -2489,9 +2519,14 @@
      "doc": "Puts something on, over all that belongs under it, in whatever order you say it: b.wear('coat', '#2f4a6b'), b.wear('shirt', { color: 'white', pattern: 'stripes' })."
     },
     {
+     "name": "wings",
+     "sig": "wings(kind?: WingKind | FleshWingsOptions, o?: Tint | FleshWingsOptions): this",
+     "doc": "Wings on his back, folded on the ground and beating while he is in the air: b.wings('bat')."
+    },
+    {
      "name": "without",
      "sig": "without(...what: ('trunk' | 'arms' | 'legs' | 'hands' | 'feet' | 'neck')[]): this",
-     "doc": "Leaves out flesh, for whoever is put together from parts of your own: b.without('arms', 'legs')."
+     "doc": "Leaves out flesh, for whoever is put together from parts of your own: b.without('arms', 'legs'). Hands and feet go with them, unless you ask for some: b.without('arms').hands('mitten')."
     }
    ]
   },
@@ -30135,7 +30170,7 @@
     "size": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "1 as usual."
     }
    }
   },
@@ -30195,17 +30230,17 @@
     "left": {
      "type": "FeetKind",
      "optional": true,
-     "doc": ""
+     "doc": "Another kind for the left foot."
     },
     "right": {
      "type": "FeetKind",
      "optional": true,
-     "doc": ""
+     "doc": "Another kind for the right one: { right: 'peg' }."
     },
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Colour of claws, hooves or the peg."
     }
    }
   },
@@ -30295,12 +30330,12 @@
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Their colour."
     },
     "size": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "1 as usual."
     }
    }
   },
@@ -30340,7 +30375,7 @@
     "size": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "1 as usual."
     }
    }
   },
@@ -30505,22 +30540,22 @@
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Its colour. Default that of the skin."
     },
     "tip": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Colour of its tip."
     },
     "long": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "Length, 1 as usual."
     },
     "full": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "Thickness, 1 as usual."
     }
    }
   },
@@ -30535,7 +30570,7 @@
     "second": {
      "type": "Tint",
      "optional": true,
-     "doc": "A second colour: of a pattern, of the band of a hat, of glass."
+     "doc": "A second colour: of a pattern, of the band of a hat, of the lining of a cape."
     },
     "trim": {
      "type": "Tint",
@@ -30605,12 +30640,12 @@
     "color": {
      "type": "Tint",
      "optional": true,
-     "doc": ""
+     "doc": "Their colour."
     },
     "size": {
      "type": "number",
      "optional": true,
-     "doc": ""
+     "doc": "1 as usual."
     }
    }
   },
@@ -36671,6 +36706,11 @@
      "type": "string",
      "optional": true,
      "doc": "A move to catch somebody in, half way through: 'wave', 'attack'."
+    },
+    "feel": {
+     "type": "string",
+     "optional": true,
+     "doc": "The face somebody makes, by the words of hero.feel(): 'joy', 'sad', 'talk'; creatures know those of cat.expression(). Default his usual one."
     },
     "outline": {
      "type": "boolean | Tint",
@@ -46517,6 +46557,10 @@
    "is": "'space' | 'fantasy' | 'modern' | 'animals'",
    "doc": ""
   },
+  "BeardKind": {
+   "is": "'long' | 'none' | 'full' | 'goatee' | 'moustache' | 'handlebar' | 'braided' | 'stubble'",
+   "doc": ""
+  },
   "BiomeName": {
    "is": "'alien' | 'island' | 'desert' | 'snow' | 'autumn' | 'swamp' | 'moon' | 'crystal' | 'mushroom' | 'meadow' | 'cherry' | 'jungle' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'beach' | 'tundra' | 'farmland' | 'wasteland'",
    "doc": ""
@@ -46663,6 +46707,10 @@
   },
   "DreadKind": {
    "is": "'poison' | 'fear' | 'cold'",
+   "doc": ""
+  },
+  "EarKind": {
+   "is": "'none' | 'pig' | 'cat' | 'dog' | 'bear' | 'rabbit' | 'mouse' | 'round' | 'pointed' | 'fins'",
    "doc": ""
   },
   "Ease": {
@@ -46845,6 +46893,10 @@
    "is": "'plain' | 'sea' | 'peaks' | 'hills' | 'mesas' | 'dunes' | 'islands' | 'spires' | 'craters'",
    "doc": ""
   },
+  "HornKind": {
+   "is": "'unicorn' | 'devil' | 'ram' | 'antlers' | 'bull'",
+   "doc": ""
+  },
   "HoursFn": {
    "is": "(hours: number, weather: Weather) => void",
    "doc": "So many hours have passed in this weather."
@@ -46955,6 +47007,10 @@
   },
   "NetStatus": {
    "is": "'lost' | 'off' | 'connecting' | 'lobby' | 'playing' | 'catching up'",
+   "doc": ""
+  },
+  "NoseKind": {
+   "is": "'long' | 'none' | 'flat' | 'button' | 'hook' | 'potato' | 'pointed' | 'usual'",
    "doc": ""
   },
   "Notice": {
@@ -47169,6 +47225,10 @@
    "is": "'snow' | 'drop' | 'spark' | 'shard' | 'leaf' | 'petal' | 'paper' | 'rain' | 'dust'",
    "doc": ""
   },
+  "TailKind": {
+   "is": "'pig' | 'cat' | 'rabbit' | 'fox' | 'devil' | 'lizard'",
+   "doc": ""
+  },
   "ThemeName": {
    "is": "'storybook' | 'cinematic' | 'candy' | 'neon' | 'horror' | 'noir' | 'scifi' | 'pixel' | 'clean' | 'comic' | 'craft' | 'western' | 'soft' | 'tech'",
    "doc": ""
@@ -47276,6 +47336,10 @@
   "Why": {
    "is": "'' | 'room' | 'red' | 'people' | 'thing' | 'others'",
    "doc": "What keeps a car: a light, no room behind the crossing, people, other cars, a thing on the road."
+  },
+  "WingKind": {
+   "is": "'bat' | 'bird' | 'fairy'",
+   "doc": ""
   },
   "XZ": {
    "is": "[number, number]",
