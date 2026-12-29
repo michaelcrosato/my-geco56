@@ -186,11 +186,11 @@ export class Poser implements Look {
     this.sags = free ? 0.02 + (this.sags - 0.02) * Math.exp(-12 * dt) : Math.max(0.02, -lift)
     const { c, pose: p, was, join, springs, limbs, body } = this, q = this.moment(before, now, alpha); this.find(before, now, q, this.lifted())
     // Placement resets the pivot even on a redraw of the same moment.
-    if (this.spins(before, now)) { const o = c._ob.quaternion; c.pivot.rotation.y = angleTo(Math.atan2(2 * (o.x * o.z + o.w * o.y), 1 - 2 * (o.x * o.x + o.y * o.y)), now.yaw) }
+    if (this.spins(before, now) && !now.rider) { const o = c._ob.quaternion; c.pivot.rotation.y = angleTo(Math.atan2(2 * (o.x * o.z + o.w * o.y), 1 - 2 * (o.x * o.x + o.y * o.y)), now.yaw) }
     // Where no time has passed nothing has changed, unless a hand has set the moment of a move: that is shown at once.
     if (dt < 1e-6 && !join.fresh) { if (!this.leaps(0)) { now.load?.again(); now.toy?.again(); return } this.snap() } this.drawn = t; if (join.fresh) dt = STEP
     // A heading that leaps is there at once, and his body comes round to it the shorter way.
-    const { spun } = this; if (spun) { this.spun = 0; join.round.turned(spun, now.job?.name === 'toss' ? 0.2 : roundIn(wrapAngle(spun - join.round.off), clamp(now.asked / c.speed))); springs.turned(spun) }
+    const { spun } = this; if (spun) { this.spun = 0; if (!now.rider /* whoever is carried goes round with his bearer */) join.round.turned(spun, now.job?.name === 'toss' ? 0.2 : roundIn(wrapAngle(spun - join.round.off), clamp(now.asked / c.speed))); springs.turned(spun) }
     // The grips change at once. His chest and gaze follow over a few frames.
     if (q.body.move.look.stance === 'climbs') {
       const v = this.climbing
