@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, Euler, Matrix4, Quaternion, Vector3 } 
 import { clamp, noise2, noise3 } from '../../core/math'
 import { surfaceNets } from '../../render/sculpt'
 import { DIRS } from './map'
-import { Distance, HOLE } from './lattice'
+import { Distance, HOLE, VOID } from './lattice'
 import { Lighting } from './light'
 import type { Dresser } from './dress'
 import type { Shell } from './shell'
@@ -28,12 +28,15 @@ export function addRock(shell: Shell, o: { bulge: number; ceil: boolean }, fine:
     const lo = new Vector3(x0, y0 - s * 1.5, z0), g = surfaceNets(nx, ny, nz, lo, s, (x, y, z) => f3(x, Math.max(y, y0 - 0.2), z)), p = g.attributes.position, n = new Float32Array(p.count * 3), e = s * 0.5
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = f3(x + e, y, z) - f3(x - e, y, z), b = f3(x, y + e, z) - f3(x, y - e, z), c = f3(x, y, z + e) - f3(x, y, z - e), l = Math.hypot(a, b, c) || 1; n[i * 3] = a / l; n[i * 3 + 1] = b / l; n[i * 3 + 2] = c / l }
     // Sort the triangles by the room they face.
-    const idx = g.index!, by = new Map<number, number[]>(); for (let i = 0; i < idx.count; i += 3) { const a = idx.getX(i), x = p.getX(a) + n[a * 3] * 0.7, z = p.getZ(a) + n[a * 3 + 2] * 0.7, c = Math.floor((x - x0) / k.cell), r = Math.floor((z - z0) / k.cell), u = x - x0 - (c + 0.5) * k.cell, v = z - z0 - (r + 0.5) * k.cell, t = k.thick / 2, room = L.room[clamp(r * 3 + (v < -t ? 0 : v > t ? 2 : 1), 0, L.M - 1) * L.N + clamp(c * 3 + (u < -t ? 0 : u > t ? 2 : 1), 0, L.N - 1)], l = by.get(room); l ? l.push(a, idx.getX(i + 1), idx.getX(i + 2)) : by.set(room, [a, idx.getX(i + 1), idx.getX(i + 2)]) }
+    const idx = g.index!, by = new Map<number, number[]>(), kept: number[] = []; for (let i = 0; i < idx.count; i += 3) {
+      const a = idx.getX(i), x = p.getX(a) + n[a * 3] * 0.7, z = p.getZ(a) + n[a * 3 + 2] * 0.7, c = Math.floor((x - x0) / k.cell), r = Math.floor((z - z0) / k.cell), u = x - x0 - (c + 0.5) * k.cell, v = z - z0 - (r + 0.5) * k.cell, t = k.thick / 2, q = clamp(r * 3 + (v < -t ? 0 : v > t ? 2 : 1), 0, L.M - 1) * L.N + clamp(c * 3 + (u < -t ? 0 : u > t ? 2 : 1), 0, L.N - 1); if (!shell.o.outside && L.kind[q] === VOID) continue // a hill of its own stands there
+      const tri = [a, idx.getX(i + 1), idx.getX(i + 2)], l = by.get(L.room[q]); kept.push(...tri); l ? l.push(...tri) : by.set(L.room[q], tri)
+    }
     for (const [room, tri] of by) {
       const map = new Map<number, number>(), P: number[] = [], N: number[] = [], I = tri.map((v) => { let q = map.get(v); if (q === undefined) { map.set(v, q = P.length / 3); P.push(p.getX(v), p.getY(v), p.getZ(v)); N.push(n[v * 3], n[v * 3 + 1], n[v * 3 + 2]) } return q })
       const r = new BufferGeometry(); r.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); r.setAttribute('normal', new BufferAttribute(new Float32Array(N), 3)); r.setIndex(I); shell.stills.geometry({ ...k.wall[0].s, solid: true }, r, new Matrix4(), { room, far: 400 })
     }
-    out.push({ open: (x, z) => { const d = D.smooth(x, z); return d > 1.7 || (d > 0 && f3(x, y0 + 0.4, z) > 0.04 && f3(x, y0 + 1.3, z) > 0.04) }, points: new Float32Array(p.array as Float32Array), index: new Uint32Array(idx.array), top: (x, z) => { let y = y0 + 1.6; while (y < y0 + H + 0.4 && f3(x, y, z) > 0) y += 0.12; return y }, out: (x, y, z, nx, nz) => { let t = 2; while (t > 0 && f3(x + nx * t, y, z + nz * t) > 0) t -= 0.05; return t } })
+    out.push({ open: (x, z) => { const d = D.smooth(x, z); return d > 1.7 || (d > 0 && f3(x, y0 + 0.4, z) > 0.04 && f3(x, y0 + 1.3, z) > 0.04) }, points: new Float32Array(p.array as Float32Array), index: new Uint32Array(kept), top: (x, z) => { let y = y0 + 1.6; while (y < y0 + H + 0.4 && f3(x, y, z) > 0) y += 0.12; return y }, out: (x, y, z, nx, nz) => { let t = 2; while (t > 0 && f3(x + nx * t, y, z + nz * t) > 0) t -= 0.05; return t } })
   })
   return out
 }

@@ -35,7 +35,7 @@ Sites and roads you know belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], pa
 
 Questions: `g.groundAt(x, z)`, `world.normal`, `world.slope` (rise per metre; people walk up to about 1), `world.surface(x, z)` → `'grass' 'path' 'rock' 'sand' 'water' …`, `world.inside(x, z)`.
 
-Crowns before the player fade, and for an `'iso'`, `'top'` or `'side'` camera the wood opens by itself; for a camera of your own call `world.open(yaw, pitch)`.
+Leaves between camera and player open, and for an `'iso'`, `'top'` or `'side'` camera the wood opens by itself; for a camera of your own call `world.open(yaw, pitch)`.
 
 ## More plants
 `g.scatter(names, { count, r, from, area, avoid, scale, on, tag, hp })` takes library models and these grown plants:

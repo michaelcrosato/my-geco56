@@ -60,7 +60,7 @@ export class Mission {
   }
   /** Goes on once somebody has used it, and gives back who: await m.use(mira, 'Talk'), await m.use(safe, { label: 'Crack it', hold: 3 }). Its button is offered until then, as with g.use. */
   async use(thing: Entity, o: string | Partial<UseOptions> = {}): Promise<Entity> {
-    if (!this.on) await NEVER; const { g } = this, p = typeof o === 'string' ? { label: o } : o; let who: Entity | undefined
+    if (!this.on) await never(); const { g } = this, p = typeof o === 'string' ? { label: o } : o; let who: Entity | undefined
     const offer = g.use(thing, { ...p, run: (x, self) => { who = x; p.run?.(x, self) } }); this.bag.push(offer); await this.pause(() => who); offer.remove(); return who!
   }
   /** Goes on after some seconds, or when something else is done, and gives back what came of it: await m.wait(2), await m.wait(hero.play('cheer')), await m.wait(g.ask('Deal?', ['Yes', 'No'])). */
@@ -69,7 +69,7 @@ export class Mission {
     let done = false, v: T | undefined; what.then((x) => { v = x; done = true; this.g.clock.woke = true }, (e) => { done = true; report(e, this.at) }); await this.pause(() => done); return v as T
   }
   /** Somebody says some lines in passing, one after the other, while the players go on: void m.say(ann, 'It is late.', 'Hurry!'). Await it to go on when all has been said. */
-  async say(who: Entity | string, ...lines: string[]): Promise<void> { for (const text of lines) { if (!this.on) await NEVER; let done = false; void this.g.say(who, text, { seconds: 1.4 + text.length / 16 }).then(() => { done = true }); await this.pause(() => done, true) } }
+  async say(who: Entity | string, ...lines: string[]): Promise<void> { for (const text of lines) { if (!this.on) await never(); let done = false; void this.g.say(who, text, { seconds: 1.4 + text.length / 16 }).then(() => { done = true }); await this.pause(() => done, true) } }
 
   // ---- what may go wrong ----
   /** From now on so many seconds are left, shown on a clock; after that it has failed. null stops the clock. */
@@ -96,9 +96,9 @@ export class Mission {
   /** Waits that are under way, by the step on which they began. */ private waits: number[] = []; private woke = -1; private strange = false
   /** Waits by the steps of the game. Once the mission is over nobody wakes any more. aside: talk that goes on while the script does. */
   private async pause(test: () => unknown, aside = false): Promise<void> {
-    if (!this.on) await NEVER; const { g, waits: W } = this, { tick } = g.clock; this.claim()
+    if (!this.on) await never(); const { g, waits: W } = this, { tick } = g.clock; this.claim()
     if (!aside && !W.length && this.woke !== tick && !this.strange) { this.strange = true; warn(`${this.at} waited for something without m: if it ends meanwhile, its script goes on all the same.`, "Let the mission wait: await m.wait(2) for g.wait, m.until for g.until, and m.wait(…) around everything else: await m.wait(g.say(ann, 'Here!')).") }
-    if (!aside) W.push(tick); await g.until(() => !this.on || test()); if (!aside) W.splice(W.indexOf(tick), 1); if (!this.on) await NEVER
+    if (!aside) W.push(tick); await g.until(() => !this.on || test()); if (!aside) W.splice(W.indexOf(tick), 1); if (!this.on) await never()
     this.wake(); void (async () => { for (let i = 0; i < 8; i++) await null; this.claim() })() // by then the script has gone on, to wherever it waits next
   }
   /** What there was when the script woke on this step. What is new when it waits again it has begun itself. */ private was?: ReturnType<Mission['mark']>
@@ -126,7 +126,7 @@ export class Mission {
 }
 /** The same thing, or the same place written twice. */
 const alike = (a: unknown, b: unknown) => a === b || Array.isArray(a) && Array.isArray(b) && a.join() === b.join()
-const _v = new Vector3(), NEVER = new Promise<never>(() => { /* nobody wakes */ })
+const _v = new Vector3(), /** Nobody wakes from it. A new one each time: whoever waits for one that all share is kept by it for good, and a whole round with him. */ never = () => new Promise<never>(() => { /* nobody */ })
 const displays = (g: Game): [object, () => void][] => [...g.ui.huds.flatMap((h) => [...h.shown()]), ...guides(g).map((x): [object, () => void] => [x, () => x.remove()])]
 const fallen = (g: Game) => { const all = people(g); return all.length > 0 && all.every((x) => !x.e.alive) }
 /** Money goes where the game keeps it already: into g.save, else into g.state. */
