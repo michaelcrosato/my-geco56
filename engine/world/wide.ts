@@ -43,6 +43,8 @@ export class Wide {
     const side = CELLS << level, t = new Tile(level, i, j, i * side - this.reach, j * side - this.reach), key = this.key(level, i, j), given = this.given.get(key); this.nature(t, given ?? undefined); if (given) this.given.delete(key); round(t); const s = t.step, a: Box = [t.x - PAD * s, t.z - PAD * s, t.x + side + PAD * s, t.z + side + PAD * s]
     for (const { box: b, fn } of this.stamps) if (b[0] <= a[2] && b[2] >= a[0] && b[1] <= a[3] && b[3] >= a[1]) { fn(t); round(t) /* after each, as for those that were there already */ } return t
   }
+  /** Forgets the pieces from a level on: something that they show has been settled only now, and whoever asks for one gets it anew. */
+  forget(level: number) { for (const [k, t] of this.tiles) if (t.level >= level) this.tiles.delete(k) }
   /** Forgets those that nobody has asked for the longest. */
   private sweep() { const all = [...this.tiles.entries()].sort((a, b) => a[1].used - b[1].used); for (const [k, t] of all.slice(0, MOST >> 2)) if (t !== this.last) this.tiles.delete(k) }
   /** Changes the land within a box, for good: fn runs on every piece there, now and whenever one is made. It must not ask for anything that may change. where: boxes that say more closely in which places heights change. */

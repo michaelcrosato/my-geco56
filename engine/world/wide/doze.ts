@@ -4,7 +4,7 @@ import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
 
 /** Metres to the nearest player at which a person lies down, and gets up again: he is four pixels tall there. Whoever is larger, a giant, a ship or a parked plane, does so as much farther off. Everybody is asked every so many steps. */
-const FAR = 420, NEAR = 370, EVERY = 12, TALL = 1.9
+const FAR = 420, NEAR = 370, EVERY = 12, TALL = 2.2
 type Who = Entity & { height?: number; half?: { x: number; y: number; z: number }; player?: unknown; _legs?: { moving: boolean }; brain?: unknown; rider?: unknown; flies?: boolean }
 /** May it rest? Whoever is on an errand for the game arrives, wherever that is, and what flies or drives goes on. */
 const idle = (e: Who) => e.sleeps !== false && !e.parent && !e.player && e.alive && (e.actor ? !!e.brain || !e._legs?.moving : e.tags.has('vehicle') && !e.rider && !e.brain && !e.flies && e.vel.lengthSq() < 0.5) && !(e.children as Who[]).some((c) => c.player)

@@ -69,7 +69,7 @@ export class Chart {
   }
   /** Rivers and roads are drawn as lines, never thinner than one can see; pools that the game has dug, and lava, in their own colours. */
   private over(x: CanvasRenderingContext2D, cx: number, cz: number, k: number) {
-    const { land } = this.w; if (this.lines.length !== land.rivers.length + land.trails.length) this.lines = [...land.rivers.map((r) => ({ pts: r, width: r[r.length >> 1].w, water: true, n: 6 })), ...land.trails.map((t) => ({ pts: t.pts, width: t.width, water: false, n: 8 }))]
+    const { land } = this.w; let brooks = 0; for (const q of this.w.g.water.all) if (q.line && q.alive && q.terrain === this.soil) brooks++; if (this.lines.length !== brooks + land.trails.length) this.lines = [...this.w.g.water.all.filter((q) => q.line && q.alive && q.terrain === this.soil).map(({ line: r, wide }) => ({ pts: r!, width: r![r!.length >> 1].w ?? wide, water: true, n: 6 })), ...land.trails.map((t) => ({ pts: t.pts, width: t.width, water: false, n: 8 }))]
     x.save(); x.scale(k, k); x.translate(-cx, -cz); x.lineCap = x.lineJoin = 'round'
     // Farther than this line the wind lets nobody fly.
     const F = this.far * 2; this.edge ??= this.border(F); if (!this.isle) { x.fillStyle = 'rgba(8,14,22,.4)'; x.fill(this.edge, 'evenodd') } x.strokeStyle = 'rgba(255,255,255,.4)'; x.lineWidth = 1.6 / k; x.setLineDash([9 / k, 7 / k]); x.stroke(this.edge); x.setLineDash([])

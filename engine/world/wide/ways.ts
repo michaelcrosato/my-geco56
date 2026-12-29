@@ -19,7 +19,7 @@ export function crossings(pts: Spot[], ys: number[], at: number[], rivers: River
     out.push({ a: { ...pts[a], y: ya }, b: { ...pts[b], y: yb }, from: at[a], to: at[b], width, water })
   } return out
 }
-/** So many metres a river cuts into the land where that rises before it, and no more. */ const GORGE = 15
+/** So many metres a river cuts into the land where that rises before it, and no more. */ const GORGE = 24
 /** Points on a side of the plan, at most. */ const MOST = 300
 const WAYS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]]
 /** A road may also leave between these ways, or every long slope would be climbed in the same few directions. */ const MORE = [...WAYS, ...[[2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]].map(([a, b]) => [a, b, Math.sqrt(5)])]

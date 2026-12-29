@@ -36,7 +36,7 @@ test('nobody falls through: not from the sky at 100 m/s, not along the ground, n
 })
 test('whoever is far from every player rests: takes no steps and thinks nothing, and is up again before anybody comes near; what must go on says so', async () => {
   const s = await play(`${LAND('trees: 0, details: 0')}; const S = g.state; g.character('ranger_f', { pos: [0, 0], control: true }); const guard = (x: number, o = {}) => g.character('orc', { pos: [x, 30], brain: { kind: 'guard', patrol: [[x, 30], [x + 9, 30]] }, ...o })
-    S.near = guard(60); S.far = guard(900); S.keen = guard(-900, { sleeps: false }); S.car = g.vehicle('car', { pos: [900, 60] })`, { blind: true }); await s.run(1.5)
+    S.near = guard(60); S.far = guard(900); S.keen = guard(-900, { sleeps: false }); S.car = g.vehicle('car', { pos: [1250, 60] }) /* four metres long: so it may be seen from farther off */`, { blind: true }); await s.run(1.5)
   const look = () => s.eval((g) => { const { near, far, keen, car } = g.state; return { asleep: [near, far, keen, car].map((e) => e.asleep), x: far.pos.x, seen: far.visible } }), a = await look(); await s.run(3); const b = await look(); assert.deepEqual(b.asleep, [false, true, false, true]); assert.equal(a.x, b.x)
   await s.eval((g) => { g.player.entity.pos = [900 - 380, g.groundAt(520, 30), 30] }); await s.run(0.3); assert.equal((await look()).asleep[1], true, 'still too far to be made out'); await s.eval((g) => { g.player.entity.pos = [900 - 350, g.groundAt(550, 30), 30] }); await s.run(3); const c = await look(); assert.deepEqual(c.asleep, [true, false, false, false]); assert.notEqual(c.x, b.x, 'and goes on with what it did'); assert.deepEqual(await s.errors(), []); await s.close()
 })

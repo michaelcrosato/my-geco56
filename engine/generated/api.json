@@ -20186,6 +20186,11 @@
      "doc": "Height of the drawn ground, the same triangles as the picture and the collider."
     },
     {
+     "name": "lines",
+     "sig": "lines: boolean",
+     "doc": "In a land of more than about 550 m its points lie so far apart that paths would be stairs: see WAY in wide/tile.ts."
+    },
+    {
      "name": "mask",
      "sig": "mask: Uint8Array",
      "doc": "Masks per point: 0 variation, 1 path, 2 wetness, 3 grass (0..255 each)."
@@ -45697,7 +45702,7 @@
     "landmarks": {
      "type": "boolean | string[]",
      "optional": true,
-     "doc": "Set false for no landmarks, or name the ones you want: 'arch', 'ruin', 'giant_tree', 'stone_circle', 'temple' …"
+     "doc": "Set false for no landmarks, or name the ones you want: 'arch', 'ruin', 'tower', 'windmill', 'shipwreck' …"
     },
     "height": {
      "type": "(x: number, z: number, natural: number) => number",

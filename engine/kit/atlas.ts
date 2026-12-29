@@ -53,7 +53,7 @@ declare module '../game' {
   }
 }
 /** What sights of a landscape are called on the map. */
-const SIGHTS: Record<string, string> = texts({ /* a sight, its name on a map, max 18 */ giant_tree: 'Old tree', giant_autumn: 'Old tree', giant_cherry: 'Old cherry tree', baobab_lone: 'Lone baobab', stone_circle: 'Stone circle', ruin: 'Ruins', temple: 'Temple', arch: 'Stone arch', waterfall: 'Waterfall', cairn: 'Cairn', spires: 'Spires', kopje: 'Great rock', cabin_rocks: 'Crags', tree_circle: 'Ring of trees', shroom_ring: 'Ring of mushrooms', crystal_heart: 'Crystals', ice_crystals: 'Ice crystals', oasis: 'Oasis', graves: 'Graves', torii: 'Gate', camp: 'Camp', hut: 'Hut', farm: 'Farm', hay: 'Hay', cabin: 'Cabin', pier: 'Pier' })
+const SIGHTS: Record<string, string> = texts({ /* a sight, its name on a map, max 18 */ giant_tree: 'Old tree', giant_autumn: 'Old tree', giant_cherry: 'Old cherry tree', baobab_lone: 'Lone baobab', stone_circle: 'Stone circle', ruin: 'Ruins', temple: 'Temple', arch: 'Stone arch', waterfall: 'Waterfall', cairn: 'Cairn', spires: 'Spires', kopje: 'Great rock', cabin_rocks: 'Crags', tree_circle: 'Ring of trees', shroom_ring: 'Ring of mushrooms', crystal_heart: 'Crystals', ice_crystals: 'Ice crystals', oasis: 'Oasis', graves: 'Graves', torii: 'Gate', camp: 'Camp', hut: 'Hut', farm: 'Farm', hay: 'Hay', cabin: 'Cabin', pier: 'Pier', tower: 'Old tower', obelisk: 'Standing stone', shipwreck: 'Shipwreck', bones: 'Great bones', windmill: 'Windmill' })
 
 interface Kit { places: MapPlace[]; sights: number; open: Map<Player, Atlas> }
 const kits = new WeakMap<Game, Kit>(), kitOf = (g: Game): Kit => { let k = kits.get(g); if (!k) kits.set(g, k = { places: [], sights: 0, open: new Map() }); return k }
