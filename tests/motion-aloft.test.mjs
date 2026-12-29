@@ -99,6 +99,7 @@ test('his voice: a little for a jump, more for the second, all for the third, ea
   const three = 'run 0.5, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, run 0.2', says = async (o, keys = three) => { const s = await lawn('', o), { of } = listens(s); await run(s, keys); await clean(s); return of(/^(fe)?male_|^gasp/).map(([n, p]) => [n, p.pitch, p.bus]) }
   const her = await says({}); assert.deepEqual(her.map(([n]) => n), ['female_hup', 'female_hah', 'female_yah']); assert.ok(her[0][1] < her[1][1] && her[1][1] < her[2][1] && her.every(([, , bus]) => bus === 'voice'), `${her}`)
   const him = await says({ who: 'knight_m' }), small = await says({ who: 'goblin' }); assert.equal(him[2][0], 'male_yah'); assert.ok(small[0][1] > 1.15 && him[0][1] < 1.05, `${small[0]} ${him[0]}`); assert.ok((await says({ hero: `voice: 'man',` }))[0][1] < 0.8 * her[0][1])
+  for (const [who, sound] of [['toy_knight', 'male_hup'], ['toy_rogue', 'female_hup']]) assert.equal((await says({ who }, 'jump 0.3'))[0][0], sound, who)
   for (const hero of [`voice: false,`, `voice: { efforts: false },`, `handling: 'crisp',`]) assert.deepEqual(await says({ hero }), [], hero); assert.deepEqual((await says({}, 'sprint 0.8, jump 0.3, roll 0.1, until land, stop 0.3')).map(([n]) => n), ['female_hup', 'female_yah'])
   assert.deepEqual((await says({}, 'jump 0.3, crouch 0.1, until land, stop 0.5')).map(([n]) => n), ['female_hup', 'female_hup', 'female_hah'], 'his own crash does not hurt him')
 })
