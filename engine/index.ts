@@ -33,6 +33,8 @@ export * from './world/world'
 export * from './world/level'
 export * from './char/character'
 export * from './char/creature'
+export { BodyMaker, LumpMaker, type FleshBuild, type FleshEarsOptions, type FleshEyesOptions, type FleshFeetOptions, type FleshHairOptions, type FleshHandsOptions, type FleshHeadOptions, type FleshHornsOptions, type FleshMouthOptions, type FleshNoseOptions, type FleshOptions, type FleshPattern, type FleshPlace, type FleshPutOptions, type FleshSkinOptions, type FleshStuff, type FleshTailOptions, type FleshWearOptions, type FleshWingsOptions, type WearKind } from './char/flesh/maker'
+export type { HeldOptions, HoldPlace } from './char/held'
 export * from './char/hero'
 export * from './ai/ai'
 export * from './kit/combat'
@@ -117,6 +119,7 @@ import { missionPlugin } from './kit/mission'
 import { lessonsPlugin } from './kit/lessons'
 import { Character, characterPlugin } from './char/character'
 import { Creature, creaturePlugin } from './char/creature'
+import { fleshPlugin } from './char/flesh'
 import { outlinePlugin } from './char/outline'
 import { Hero, heroPlugin } from './char/hero'
 import { aiPlugin } from './ai/ai'
@@ -172,4 +175,4 @@ import { challengePlugin } from './kit/challenge'
 
 callsStay(Entity, Prop, Character, Creature, Hero, Vehicle, Actor, CameraRig)
 // Install order. Each plugin's own order decides when its step and frame hooks run. Attract mode comes first, because it hears of every key and finger before anybody else.
-builtinPlugins(attractPlugin, hubPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, mistPlugin, viewsPlugin, portalPlugin, portalLightPlugin, litPlugin, roadsPlugin, trafficPlugin, wantedPlugin, characterPlugin, creaturePlugin, heroPlugin, outlinePlugin, aiPlugin, combatPlugin, lockPlugin, wardPlugin, abilityPlugin, hookPlugin, flaskPlugin, supplyPlugin, restPlugin, fallsPlugin, gripPlugin, floorPlugin, perilPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, atlasPlugin, vehiclePlugin, flightPlugin, runnerPlugin, bagPlugin, placingPlugin, fieldPlugin, daysPlugin, actorPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, recordPlugin, audioPlugin, uiPlugin, guidePlugin, missionPlugin, lessonsPlugin, eyePlugin, netPlugin, replayPlugin, devPlugin, challengePlugin, hubRoundPlugin)
+builtinPlugins(attractPlugin, hubPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, mistPlugin, viewsPlugin, portalPlugin, portalLightPlugin, litPlugin, roadsPlugin, trafficPlugin, wantedPlugin, fleshPlugin, characterPlugin, creaturePlugin, heroPlugin, outlinePlugin, aiPlugin, combatPlugin, lockPlugin, wardPlugin, abilityPlugin, hookPlugin, flaskPlugin, supplyPlugin, restPlugin, fallsPlugin, gripPlugin, floorPlugin, perilPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, atlasPlugin, vehiclePlugin, flightPlugin, runnerPlugin, bagPlugin, placingPlugin, fieldPlugin, daysPlugin, actorPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, recordPlugin, audioPlugin, uiPlugin, guidePlugin, missionPlugin, lessonsPlugin, eyePlugin, netPlugin, replayPlugin, devPlugin, challengePlugin, hubRoundPlugin)

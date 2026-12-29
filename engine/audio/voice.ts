@@ -160,7 +160,7 @@ function flat(g: Game, v: any, where: string, deep = 0): Voiced | undefined {
 /** How somebody speaks: with the voice named in the call, else their own, else the one the cast gives to their name, model or tag. Nothing when nobody has said. */
 export function voiced(g: Game, who: Entity | string, o: { voice?: any; as?: string; pace?: number; pitch?: number }, where: string): Voiced | undefined {
   const cast = g.config.cast ?? {}, find = (names: any[]) => { const n = names.find((x) => x && Object.hasOwn(cast, x)); return n && cast[n] }
-  const base = o.voice !== undefined ? flat(g, o.voice, where) : flat(g, who instanceof Entity ? (who as any).voice ?? find([sourceOf(who.name), (who as any).modelName, (who as any).made?.kind, ...who.tags]) : find([sourceOf(who) || 'narrator']), where)
+  const base = o.voice !== undefined ? flat(g, o.voice, where) : flat(g, who instanceof Entity ? (who as any).voice ?? find([sourceOf(who.name), (who as any).modelName, (who as any).made?.kind, ...who.tags]) ?? (g.assets.meta('model', (who as any).modelName ?? '') as any)?.voice /* a body of the game's own says it */ : find([sourceOf(who) || 'narrator']), where)
   const out: Voiced = { ...base, ...(o.as !== undefined ? { as: o.as } : {}), ...(o.pace !== undefined ? { pace: o.pace } : {}), ...(o.pitch !== undefined ? { pitch: o.pitch } : {}) }
   if (out.as !== undefined && !VOICE_EFFECTS.includes(out.as as any)) fail(`${where}: "as" cannot be "${out.as}".`, suggest(out.as, VOICE_EFFECTS))
   for (const k of ['pace', 'pitch'] as const) if (out[k] !== undefined && !(out[k]! >= 0.4 && out[k]! <= 2.5)) fail(`${where}: ${k} is ${out[k]}.`, '1 is natural. Use 0.5 to 2; 0.8 is much and 1.2 is much.')

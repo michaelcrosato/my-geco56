@@ -109,7 +109,7 @@ export class Maker {
   /** @internal */ raws: Raw[] = []; private cur = { color: [0.8, 0.8, 0.8] as V3, rough: 0.85, metal: 0, glow: 0, plated: 0, skin: 6 }; private stack: Raw[][] = []; private partName = ''; /** @internal */ pivots = new Map<string, Vector3>()
   /** Random numbers for this model; always the same for the same seed. */
   readonly rng: Rng
-  /** @internal Fewer triangles where nobody sees them: furniture, of which a level has hundreds. */ lean = false; /** @internal Worn like the place it stands in: every piece knows its own metres, for the scans that lie over it (level/fit.ts). */ worn?: MeshStandardMaterial
+  /** @internal Fewer triangles where nobody sees them: furniture, of which a level has hundreds. */ lean = false; /** @internal Rounder: somebody wears it, and is looked in the face. */ near = false; /** @internal Worn like the place it stands in: every piece knows its own metres, for the scans that lie over it (level/fit.ts). */ worn?: MeshStandardMaterial
   constructor(seed: number) { this.rng = new Rng(seed) }
   /** Paint for the pieces that follow: a colour, a surface ('wood', 'stone', 'metal', 'gold', 'glow', 'cloth', 'gloss' …), or both. */
   paint(c: Tint, surface?: string) { const s = typeof c === 'string' ? SURFACES[c] : undefined; if (s) { if (s.color) { toColor(s.color, _c); this.cur.color = [_c.r, _c.g, _c.b] } Object.assign(this.cur, { rough: s.rough, metal: s.metal, glow: s.glow ?? 0, plated: s.plated ?? 0, skin: s.skin ?? 0 }) } else { toColor(c, _c); this.cur.color = [_c.r, _c.g, _c.b]; if (surface) { const x: any = {}; surfaceOf(surface, x); Object.assign(this.cur, x) } else if ((this.cur.glow || this.cur.metal) && !this.cur.plated) Object.assign(this.cur, { rough: 0.85, metal: 0, glow: 0 }) } return this }
@@ -121,10 +121,10 @@ export class Maker {
   }
   /** A box with bevelled edges. bevel in metres; 0 for sharp. */
   box(w: number, h = w, d = w, bevel = Math.min(w, h, d) * 0.1) { const div = (x: number) => Math.min(6, Math.max(1, Math.round(x / Math.max(w, h, d) * 3))); if (this.lean && (bevel < 0.007 || Math.min(w, h, d) < 0.03)) { const long = Math.max(w, h, d) > 0.7, n = (x: number) => long && x > 0.3 ? Math.min(3, Math.round(x / 0.4)) || 1 : 1; return this.add(new BoxGeometry(w, h, d, n(w), n(h), n(d)), 0.6, 'box') } if (bevel > 0) return this.add(boxGeometry(w, h, d, bevel), 0.7, 'box'); return this.add(new BoxGeometry(w, h, d, div(w), div(h), div(d)), 0.6, 'box') }
-  ball(r: number, detail = r < 0.15 ? 10 : 20) { if (this.lean && r < 0.05) detail = Math.min(detail, 7); return this.add(new SphereGeometry(r, detail, Math.round(detail * 0.7)), 2) }
+  ball(r: number, detail = this.near ? r < 0.025 ? 14 : 26 : r < 0.15 ? 10 : 20) { if (this.lean && r < 0.05) detail = Math.min(detail, 7); return this.add(new SphereGeometry(r, detail, Math.round(detail * 0.7)), 2) }
   /** A cylinder, prism (few sides) or cut cone (top smaller than r). */
   cylinder(r: number, h: number, o: { top?: number; sides?: number; bevel?: number } = {}) {
-    const t = o.top ?? r, slim = this.lean && r < 0.06, sides = slim ? Math.min(o.sides ?? 9, r < 0.02 ? 6 : 9) : o.sides ?? Math.max(12, Math.min(this.lean ? 26 : 40, Math.round((this.lean ? 9 : 10) + r * 18))), b = slim ? 0 : Math.min(o.bevel ?? Math.min(r, h) * 0.12, r * 0.45, h * 0.45, t > 0.001 ? t * 0.9 : 1), pts: Vector2[] = [new Vector2(0, -h / 2)]
+    const t = o.top ?? r, slim = this.lean && r < 0.06, sides = slim ? Math.min(o.sides ?? 9, r < 0.02 ? 6 : 9) : o.sides ?? Math.max(this.near ? r < 0.02 ? 14 : 24 : 12, Math.min(this.lean ? 26 : 40, Math.round((this.lean ? 9 : 10) + r * 18))), b = slim ? 0 : Math.min(o.bevel ?? Math.min(r, h) * 0.12, r * 0.45, h * 0.45, t > 0.001 ? t * 0.9 : 1), pts: Vector2[] = [new Vector2(0, -h / 2)]
     const arc = (cx: number, cy: number, a0: number, a1: number) => { const k = this.lean ? 2 : 3; for (let i = 0; i <= k; i++) { const a = a0 + (a1 - a0) * i / k; pts.push(new Vector2(Math.max(0, cx + Math.cos(a) * b), cy + Math.sin(a) * b)) } }
     if (b > 0.0005) { arc(r - b, -h / 2 + b, -Math.PI / 2, 0); if (t > b * 1.01) arc(t - b, h / 2 - b, 0, Math.PI / 2); pts.push(new Vector2(0, h / 2)) } else pts.push(new Vector2(r, -h / 2), new Vector2(t, h / 2), new Vector2(0, h / 2))
     return this.add(new LatheGeometry(pts, sides), sides < 11 ? 0.5 : 0.75, 'round')
@@ -132,13 +132,13 @@ export class Maker {
   cone(r: number, h: number, sides?: number) { return this.cylinder(r, h, { top: 0.0001, sides }) }
   capsule(r: number, h: number) { return this.add(new CapsuleGeometry(r, Math.max(0.001, h - 2 * r), 6, 18), 2) }
   /** A ring lying flat; t is half its thickness. */
-  ring(r: number, t: number, arc = Math.PI * 2) { return this.add(new TorusGeometry(r, t, t < 0.02 ? (this.lean ? 5 : 6) : t < 0.08 ? (this.lean ? 6 : 8) : 12, Math.max(12, Math.min(this.lean ? 32 : 96, Math.round((10 + 20 * Math.sqrt(r)) * Math.min(1, arc / 6.283 + 0.1)))), arc).rotateX(Math.PI / 2), 2) }
+  ring(r: number, t: number, arc = Math.PI * 2) { return this.add(new TorusGeometry(r, t, t < 0.02 ? (this.lean ? 5 : this.near ? 9 : 6) : t < 0.08 ? (this.lean ? 6 : 8) : 12, Math.max(this.near ? 30 : 12, Math.min(this.lean ? 32 : 96, Math.round((10 + 20 * Math.sqrt(r)) * Math.min(1, arc / 6.283 + 0.1)))), arc).rotateX(Math.PI / 2), 2) }
   /** Spins an outline around the y axis: [[radius, height], …] from bottom to top. Vases, domes, bells, wheels. */
-  lathe(outline: [number, number][], sides = 28) { if (this.lean) sides = Math.min(sides, Math.round(12 + 30 * Math.max(...outline.map((p) => p[0])))); return this.add(new LatheGeometry(outline.map(([x, y]) => new Vector2(Math.max(0, x), y)), sides), 0.75, 'round') }
+  lathe(outline: [number, number][], sides = this.near ? 40 : 28) { if (this.lean) sides = Math.min(sides, Math.round(12 + 30 * Math.max(...outline.map((p) => p[0])))); return this.add(new LatheGeometry(outline.map(([x, y]) => new Vector2(Math.max(0, x), y)), sides), 0.75, 'round') }
   /** Cuts a flat outline [[x, y], …] and gives it a thickness, with bevelled edges. Signs, gears, leaves, blades, roofs. */
   plate(outline: [number, number][], thick = 0.1, bevel = Math.min(0.04, thick * 0.3)) { const s = new Shape(outline.map(([x, y]) => new Vector2(x, y))), g = new ExtrudeGeometry(s, { depth: Math.max(0.001, thick - bevel * 2), bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 10 }); g.translate(0, 0, -thick / 2 + bevel); return this.add(g, 0.6) }
   /** A pipe, rope, branch or tentacle through points. r may be a function of 0..1 along it. */
-  tube(points: V3[], r: number | ((t: number) => number), sides = 10) {
+  tube(points: V3[], r: number | ((t: number) => number), sides = this.near && !(typeof r === 'number' && r < 0.008) ? 16 : 10) {
     if (this.lean) sides = Math.min(sides, 8)
     const c = new CatmullRomCurve3(points.map((p) => new Vector3(...p)), false, 'centripetal'), n = Math.max(4, Math.min(60, Math.round(points.length * (this.lean ? 4.5 : 7)))), fr = c.computeFrenetFrames(n, false), pos: number[] = [], idx: number[] = [], rad = typeof r === 'function' ? r : () => r
     for (let i = 0; i <= n; i++) { const p = c.getPointAt(i / n), R = Math.max(0.0005, rad(i / n)); for (let j = 0; j < sides; j++) { const a = j / sides * Math.PI * 2, x = Math.cos(a) * R, y = Math.sin(a) * R; pos.push(p.x + fr.normals[i].x * x + fr.binormals[i].x * y, p.y + fr.normals[i].y * x + fr.binormals[i].y * y, p.z + fr.normals[i].z * x + fr.binormals[i].z * y) } }
@@ -336,6 +336,15 @@ function smoothNormals(r: Raw) {
     }
   }
   return { pos: pos.subarray(0, made * 3), nor: nor.subarray(0, made * 3), idx: idx.subarray(0, used), fit, shade }
+}
+/** One piece of a model by itself, with everything its corners need: for bodies that wear it (char/flesh). */
+export interface Solid { pos: Float32Array; nor: Float32Array; idx: Uint32Array; col: Float32Array; rough: number; metal: number; glow: number; /** What it is made of: see SURFACES. */ skin: number }
+/** The pieces of a maker, shaded smoothly and painted. */
+export function solids(m: Maker): Solid[] {
+  measure(m); const out = m.raws.map((r): Solid => {
+    const { pos, nor, idx } = smoothNormals(r), col = new Float32Array(pos.length), t = r.top ?? r.color; let lo = Infinity, hi = -Infinity; for (let i = 1; i < pos.length; i += 3) { lo = Math.min(lo, pos[i]); hi = Math.max(hi, pos[i]) }
+    for (let i = 0; i < pos.length; i += 3) { const up = (pos[i + 1] - lo) / (hi - lo || 1); for (let j = 0; j < 3; j++) col[i + j] = r.color[j] + (t[j] - r.color[j]) * up } return { pos: pos.slice(), nor: nor.slice(), idx: idx.slice(), col, rough: r.rough, metal: r.metal, glow: r.glow, skin: r.skin }
+  }); for (const x of [floats, wide, whole, counts]) x.empty(); return out
 }
 /** Do two corners lie at the same place on their face? */
 const alike = (a: Float32Array, i: number, b: Float32Array, j: number) => { for (let q = 0; q < 4; q++) if (Math.abs(a[i * 4 + q] - b[j * 4 + q]) > 0.002) return false; return true }
