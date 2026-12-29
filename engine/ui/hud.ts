@@ -707,7 +707,7 @@ export class Hud {
       const p = this.player ?? g.player, me = p?.entity, rig = g.render.rigs[p?.view ?? 0] ?? g.render.rigs[0], cx = me ? me.drawnAt.x : rig.three.position.x, cz = me ? me.drawnAt.z : rig.three.position.z, dir = rig.three.getWorldDirection(_v), yaw = o.north ? 0 : Math.atan2(dir.x, dir.z) + Math.PI, k = n / 2 / range, co = Math.cos(yaw), si = Math.sin(yaw), R = n / 2
       x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = `rgba(${ui.current.shade},.72)`; x.clearRect(0, 0, n, n); x.fillRect(0, 0, n, n)
       x.translate(R, R); x.rotate(yaw)
-      if (map?.image) { x.globalAlpha = 0.92; drawMap(x, map, cx, cz, k, range * 1.45); x.globalAlpha = 1 }
+      if (map?.image) { x.globalAlpha = 0.92; if (map.rim) { x.fillStyle = map.rim; x.fillRect(-n, -n, n * 2, n * 2) } drawMap(x, map, cx, cz, k, range * 1.45); x.globalAlpha = 1 }
       else { x.strokeStyle = 'rgba(255,255,255,.13)'; x.lineWidth = dpr; const step = range / 2, ox = ((cx % step) + step) % step, oz = ((cz % step) + step) % step; x.beginPath(); for (let i = -4; i <= 4; i++) { x.moveTo((i * step - ox) * k, -n); x.lineTo((i * step - ox) * k, n); x.moveTo(-n, (i * step - oz) * k); x.lineTo(n, (i * step - oz) * k) } x.stroke() }
       x.setTransform(1, 0, 0, 1, R, R); const blip = (px: number, pz: number, b: typeof list[number]) => {
         let sx = ((px - cx) * co - (pz - cz) * si) * k, sy = ((px - cx) * si + (pz - cz) * co) * k; const rim = R - 7 * dpr * u, far = o.shape === 'square' ? Math.max(Math.abs(sx), Math.abs(sy)) : Math.hypot(sx, sy); if (far > rim) { if (!b.edge) { if (far > R + 6) return } else { sx *= rim / far; sy *= rim / far } }

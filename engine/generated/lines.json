@@ -2020,6 +2020,7 @@
 "the_weakest.l4xd": {"line":"The weakest","note":"of the foes: a tower aims at it from now on","of":[".builder",".siege"]},
 "the_white_tower.xgcy": {"line":"The white tower","note":"a building of a village, on a small card, or what it does","of":[".town",":town"]},
 "the_whole_quarter_is.43gj": {"line":"The whole quarter is proud of it.","note":"a building of a village, on a small card, or what it does","of":[".town",":town"]},
+"the_wind_is_turning.r1y8": {"line":"The wind is turning you back","note":"to whoever flies or sails too far out, beyond the end of the land","of":[".world&.vehicle",".world&glide"]},
 "the_world_comes_by.9s1t": {"line":"The world comes by","note":"a goal of the town: its title, and what the adviser says, with the names of buildings in the blanks","of":[".town",":town"]},
 "theatre.qsor": {"line":"Theatre","max":14,"note":"a building of a village, on a small card, or what it does; a building of a city, on a small card, or what it does; a sign over a door, painted in capitals","of":[".town",":town",".level",".dungeon"]},
 "them.5cz3": {"line":"them","note":"those who have to be brought to safety","of":[".battle",".campaign"]},

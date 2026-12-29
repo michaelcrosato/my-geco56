@@ -297,6 +297,7 @@ export class Vehicle extends Entity {
     this.body?.remove()
     if (this.big) { this.body = new Body(this.g.physics, this, { body: 'kinematic' }, this.g.physics.shapesOf(model, 'mesh', this.scale, false)); return this } // a hull to fly along and between
     this.body = new Body(this.g.physics, this, { body: 'dynamic', upright: true, gravity: 0, friction: 0, bounce: 0.22, drag: 0, spinDrag: 0, mass: this.tune.weight, fast: true }, [d])
+    if (this.flies || this.kind === 'boat' && this.g.land?.soil.wide) for (const c of this.body.colliders) c.setCollisionGroups(GROUPS.wings)
     return this
   }
 
@@ -470,10 +471,19 @@ export class Vehicle extends Entity {
     if (this.track) { const n = this.track.nearest(this.pos, this._hint, this.near); this._hint = n.i; if (look) this.surface = n.dist < 6 || !this.g.terrainHeight ? this.track.surfaceAt(n) : surfaceUnder(this); if (this.grounded && this.padT <= 0 && n.cut < 0) this.pads() }
     else if (look) this.surface = surfaceUnder(this)
     if (look && this.kind !== 'hover' && this.kind !== 'boat') this.wade(dt * 4)
+    if (this.flies || this.kind === 'boat') this.homeward(dt)
     if (this.kind === 'ship') this.space(dt); else if (this.kind === 'heli') this.hoverfly(dt); else if (this.kind === 'plane' && !this.grounded) this.fly(dt); else this.roll(dt)
     this.up.copy(U); this.sent.copy(this.vel); this.hit = undefined; if (this.big) this.pos.addScaledVector(this.vel, dt)
     if (this.rig.turret) { const q = 2.4 * dt; this.turretYaw += clamp(wrapAngle(this.aimYaw - this.turretYaw), -q, q); const flat = clamp(this.aimPitch, -0.45, 0.16); this.turretPitch += clamp(flat - this.turretPitch, -q, q) }
     if (this.kind !== 'ship' && this.pos.y < (this.track?.floor ?? -60)) this.reset()
+  }
+  /** Far beyond the end of a land the wind takes the stick, the more the farther out it is, and turns the nose home. Where the hills out there are only a picture nobody flies into them. */
+  private homeward(dt: number) {
+    const rim = this.g.land?.rim; if (!rim) return; const c = this.controls, { x, z } = this.pos, k = rim.pull(x, z), low = this.flies ? rim.hills(x, z) + 1.5 : -Infinity
+    if (this.pos.y < low) { this.pos.y = low; if (this.vel.y < 0) this.vel.y *= -0.3; axes(this.quat); if (F.y < 0.3) spin(this.quat, R, 1.4 * dt) } if (!k) return
+    const off = wrapAngle(Math.atan2(-x, -z) - this.yaw), look = this.steerBy === 'look' && (this.kind === 'plane' || this.kind === 'ship'), ahead = Math.max(0, Math.cos(off))
+    if (look) { const p = this.player, to = wrapAngle(Math.atan2(-x, -z) - this.aimYaw) * k; this.aimYaw = wrapAngle(this.aimYaw + to); if (p) turnView(p, clamp(-to, -1, 1) * 1.6 * dt, 0) } else c.steer = lerp(c.steer, clamp(-off * 1.7, -1, 1), k)
+    if (this.kind === 'heli') c.pitch = lerp(c.pitch, ahead, k); else c.brake *= 1 - k
   }
   /** Slips through other vehicles until the moment is over and it is clear of them. */
   private pass(dt: number) {

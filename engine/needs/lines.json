@@ -125,6 +125,7 @@
   "world/level/works": [".level", ".dungeon"],
   "world/level/boards": [".level&metro", ".dungeon&metro"],
   "world/track": [".track", ".race", ".cup"],
+  "world/rim": [".world&.vehicle", ".world&glide"],
   "net/hub": [":hub"],
   "net/lobby": [":players"],
   "net/net": [":players"],

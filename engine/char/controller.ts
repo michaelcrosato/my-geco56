@@ -41,6 +41,7 @@ export class Mover {
   /** @internal It dashes: its feet hardly touch the ground, whatever that is. */ sure = false
   /** @internal Whoever skims a slope in the air that it could stand on goes up it and keeps its speed. */ skims = false
   /** @internal */ ignore?: (e: Entity) => boolean
+  /** @internal The unseen walls round a land do not stop it: it flies over them, or comes back from beyond (world/rim.ts). */ over = false
   private cosSlope: number; private ride = { on: undefined as Entity | undefined, at: new Vector3(), yaw: 0 }
   constructor(readonly g: Game, readonly e: Entity, readonly s: MoverShape) { this.cosSlope = Math.cos(s.slope) }
 
@@ -87,7 +88,7 @@ export class Mover {
     const wind = this.blown; this.gust.copy(wind); if (wind.x || wind.z) { _d.x += wind.x * dt; _d.z += wind.z * dt; wind.set(0, 0, 0) }
     if (flat) _d[flat === 'x' ? 'z' : 'x'] = 0
     const own = e.body?.rb, feet = e.pos.y, n = clamp(Math.ceil(_d.length() / (r * 0.45)), 1, 10), { gates } = P; let gate: Gate | undefined; _d.divideScalar(n)
-    const skip = (c: any) => { const o = P.owners.get(c.handle); return (!o || (o !== e && !this.ignore?.(o) && this.solid(o, feet))) && !(gate && gates!.behind(gate, c)) }
+    const skip = (c: any) => { const o = P.owners.get(c.handle); if (this.over && !o && c.collisionGroups() === GROUPS.fence) return false; return (!o || (o !== e && !this.ignore?.(o) && this.solid(o, feet))) && !(gate && gates!.behind(gate, c)) }
     for (let i = 0; i < n; i++) {
       if (gates?.all.length) gate = gates.round(e, r, s.height, _d); e.pos.add(_d); if (gate) gates!.hold(gate, e, r, s.height)
       const low = was && this.free <= 0 ? s.step : 0.06, bottom = Math.min(s.height - r, low + r), top = s.height - r, balls = Math.max(1, Math.ceil((top - bottom) / (r * 1.3)) + 1)

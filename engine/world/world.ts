@@ -1,7 +1,6 @@
 // g.world({ biome: 'meadow' }) makes a landscape: land, ground, water, plants, landmarks, light and air. The parts are
 // in the files beside this one; this one holds the options, the World object and what a game calls.
 import { Color, Object3D, Vector3 } from 'three'
-import { GROUPS } from '../physics/physics'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed, suggest, warn } from '../core/errors'
@@ -33,6 +32,7 @@ import type { Grid } from './wide/tile'
 import { Woods } from './wide/woods'
 import { trail } from './trail'
 import { REAL, REAL_NAMES, realBiome } from './real'
+import { Rim } from './rim'
 import { REAL_PLACES, roadside, type RoadsideOptions } from './places'
 import { ripplesOf } from './ripples'
 import type { SkyOptions } from './sky'
@@ -174,9 +174,10 @@ class World extends Scenery {
   readonly fields: GrassField[] = []
   /** The biome's own water. */ readonly sea?: Water
   /** Where the landmarks stand. */ readonly landmarks: Landmark[] = []
+  /** @internal Where it ends, for feet and for wings. */ readonly rim: Rim
   /** Objects that belong to the landscape. */ readonly root = new Object3D()
   /** Milliseconds each part took to make. */ readonly timing: Record<string, number> = {}
-  /** Did all that can be seen of a land of kilometres stand once? */ private grown = false; private dirty = false; private grassAmount: number; private details: number; private walls: any[] = []; private quality = ''; private image?: WorldMap; private mapped = false; private levels: number | null; /** Made of scanned things? */ readonly real: boolean = false; /** @internal has said that somebody fell under it */ told = false
+  /** Did all that can be seen of a land of kilometres stand once? */ private grown = false; private dirty = false; private grassAmount: number; private details: number; private quality = ''; private image?: WorldMap; private mapped = false; private levels: number | null; /** Made of scanned things? */ readonly real: boolean = false; /** @internal has said that somebody fell under it */ told = false
 
   constructor(readonly g: Game, o: WorldOptions) {
     const real = o.style === 'real', name = o.biome ?? (real ? 'forest' : 'meadow'), painted = pickNamed(BIOMES, name, 'biome', 'g.world'), b = real ? scanned(g, name, painted) : painted, clock = () => performance.now(); let t = clock(); const lap = (n: string, k: Record<string, number>) => { const u = clock(); k[n] = Math.round((u - t) * 10) / 10; t = u }, timing: Record<string, number> = {}
@@ -199,7 +200,7 @@ class World extends Scenery {
     if (b.water === 'ice' && terrain.wide && level !== null) waters.push(new Water(g, { kind: 'ice', level }, terrain)); else if (b.water === 'ice') for (const l of land.lakes) if (l.shore) waters.push(new Water(g, { kind: 'ice', level: level!, area: { at: [l.x, 0, l.z], r: l.r } }, terrain, { shore: l.shore }))
     for (const r of land.rivers) waters.push(new Water(g, { kind: b.water === 'lava' ? 'lava' : 'river', path: [], ...b.tone }, terrain, { line: r }))
     { const c = land.o.cone; if (c) { const y = Math.round(land.mean(c.x, c.z, 20)); land.level(c.x, c.z, c.hole * 0.72, c.hole * 1.05, y); waters.push(this.pour({ kind: 'lava', area: { at: [c.x, 0, c.z], r: c.hole * 0.55 }, level: y - 0.4 })) } }
-    lap('water', timing); if (!terrain.wide) b.extra?.(this); this.fence(); lap('fence', timing)
+    lap('water', timing); if (!terrain.wide) b.extra?.(this); this.rim = new Rim(g, land, (x, z) => (land.plan ?? this).height(x, z)); lap('fence', timing)
     this.shine(); if (o.sky !== false) this.light(o)
     if (o.ambience !== false) { (g as any).ambience?.(b.ambience); this.murmur() }
     const audio = (g as any).audio; if (audio) audio.surface = this.underfoot; lap('sky', timing)
@@ -240,12 +241,6 @@ class World extends Scenery {
   private set(name: string, x: number, z: number, yaw: number) {
     const L = pickNamed(REAL_PLACES, name, 'place', this.real ? "g.world({ style: 'real', landmarks })" : 'world.place'), low = this.levels; if (L.level) { const y = Math.max(this.land.mean(x, z, L.level), (low ?? -1e9) + 0.8); this.mould([x - L.level - 7, z - L.level - 7, x + L.level + 7, z + L.level + 7], () => this.land.level(x, z, L.level!, L.level! + 7, y)) } this.plants.clear(x, z, L.r * 0.9); this.plants.take({ x, z, r: L.r * 0.8 }); if (L.level) this.mow(x, z, L.level * 0.8, 0)
     L.make({ g: this.g, rng: new Rng(`place/${this.seed}/${name}/${Math.round(x)}/${Math.round(z)}`), y: this.height, low }, x, z, yaw); this.landmarks.push({ name, x, z, r: L.r }); return this.landmarks[this.landmarks.length - 1]
-  }
-  /** Unseen walls where the land already stops people. */
-  private fence() {
-    const { land, g } = this, R = g.physics.R, want = { mountains: 13, cliffs: 3, forest: 7, water: 12, none: 2 }[land.o.edge], half = this.terrain.half, n = this.soil.wide ? Math.ceil(half * 0.11) : 72, tall = this.soil.wide ? 300 : 45, p: XZ[] = []
-    for (let i = 0; i < n; i++) { const a = i / n * 6.283185, c = Math.cos(a), s = Math.sin(a); let lo = half * 0.5, hi = half * 1.42; for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; if (land.out(c * m, s * m) > want) hi = m; else lo = m } const d = Math.min(lo, (half - 0.6) / Math.max(Math.abs(c), Math.abs(s))); p.push({ x: c * d, z: s * d }) }
-    for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz), y = (land.plan ?? this).height((a.x + b.x) / 2, (a.z + b.z) / 2), c = g.physics.addWorld(R.ColliderDesc.cuboid(l / 2 + 0.3, tall, 0.5).setTranslation((a.x + b.x) / 2 + dz / l * 0.5, y + 20, (a.z + b.z) / 2 - dx / l * 0.5).setRotation({ x: 0, y: Math.sin(-Math.atan2(dz, dx) / 2), z: 0, w: Math.cos(-Math.atan2(dz, dx) / 2) })); c.setCollisionGroups(GROUPS.fence); c.setFriction(0); this.walls.push(c) }
   }
 
   // ---- questions ----
@@ -551,11 +546,11 @@ export const worldPlugin: Plugin = {
   },
   sceneStart(g) { g.on('view', (_rig: unknown, eye: Eye) => { for (const w of waters) if (w.alive) w.viewed(eye) }) },
   sceneReady(g) { overhead(g); live?.settle(); for (const w of waters) w.head() },
-  tick(g, dt) { if (live?.soil.wide) doze(g); if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) { mixed(g); buried(g) } if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { live?.rise(); for (const w of [...waters]) tell(g, w); wakesOf(g).tick(); float(g, dt); plunge(g) } },
+  tick(g, dt) { live?.rim.tick(); if (live?.soil.wide) doze(g); if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) { mixed(g); buried(g) } if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { live?.rise(); for (const w of [...waters]) tell(g, w); wakesOf(g).tick(); float(g, dt); plunge(g) } },
   frame(g, dt, alpha) {
     const sea = highest((w) => w.wets), high = sea ? 0.1 + sea.look.waves * 0.3 : 0; ebbed = !sea ? -1e9 : Math.max(sea.level + high, ebbed < -1e6 ? -1e9 : ebbed - (0.012 + 0.025 * (ebbed - sea.level - high)) * Math.min(dt, 10)); GLOBALS.gTide.value.set(sea?.level ?? 0, sea ? ebbed - sea.level : 0, 0, 0)
     if (!live && !loose && !waters.length && !fields.length) return
-    const open = highest((w) => w.open && w.kind === 'ocean'); if (open) skyline(g, open.level); press(g); live?.frame(g.render.eyes.at, alpha); (live ?? loose)?.plants.crowd.frame(dt); wet(g, alpha, dt)
+    const open = highest((w) => w.open && w.kind === 'ocean'); if (open) skyline(g, open.level); press(g); live?.frame(g.render.eyes.at, alpha); (live ?? loose)?.plants.crowd.frame(dt); wet(g, alpha, dt); live?.rim.tell(g.players)
   },
   /** Grass is chosen plant by plant, so it waits until the cameras have moved for the last time. */
   draw(g) { const { jumped } = g.render; if (!jumped && !live?.fields.length && !fields.length) return; const { eyes } = g.render; if (jumped) { live?.frame(eyes.at, g.alpha); (live ?? loose)?.plants.crowd.frame(); wet(g, g.alpha) } trail(g.render.gpu)?.press(); if (live) for (const f of live.fields) f.frame(eyes); for (const f of fields) f.frame(eyes) },

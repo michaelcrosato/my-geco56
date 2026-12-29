@@ -100,3 +100,15 @@ for (const size of [400, 4000]) test(`crates on a land of ${size} m that is resh
   }
   assert.ok(seen[0].all.length === 7 && seen[0].all.every(([, y]) => y > -5)); assert.deepEqual(seen[0], seen[1])
 })
+// A wall in the open sky: planes once broke on nothing, 200 m before the edge of the land.
+for (const [size, biome] of [[4000, 'island'], [4000, 'meadow'], [700, 'island'], [700, 'meadow']]) test(`over a land of ${size} m (${biome}) whoever flies goes on beyond its border, unhurt, and is turned round far out; whoever walks is stopped, and let in again from outside`, async () => {
+  const s = await play(`${LAND(biome === 'meadow' ? 'height: () => 5' : '').replace('4000', size).replace('pinewood', biome)}; const S = g.state, H = ${size / 2}; S.hits = 0; S.log = {}
+    const craft = (kind: 'plane' | 'heli' | 'ship' | 'boat', x: number, o = {}) => { const v = g.vehicle(kind, { pos: [x, kind === 'boat' ? 0.2 : ${size > 1200 && biome === 'meadow' ? 700 : 190}, H - 60], rot: 0, ...o }); v.on('crash', () => S.hits++); S.log[kind + x] = { v, most: 0 }; return v }
+    craft('plane', 0); craft('plane', 150, { steerBy: 'look' }); craft('heli', 300); craft('ship', -150); if (${size > 1200 && biome === 'island'}) craft('boat', -300)
+    const walker = S.walker = g.character('knight_m', { pos: [H * 0.9, 60] }), stray = S.stray = g.character('knight_m', { pos: [-H - 12, 60] })
+    g.update((dt) => { for (const k in S.log) { const l = S.log[k], v = l.v; v.drive({ gas: 1, pitch: v.kind === 'heli' ? 1 : 0, steer: 0 }); l.most = Math.max(l.most, v.pos.z) } walker.move({ x: 1, z: 0 }); stray.move({ x: 1, z: 0 }) })`, { blind: true })
+  const rim = await s.eval((g) => ({ from: g.land.rim.from, far: g.land.rim.far })); await s.run(size > 1000 ? 80 : 40)
+  const r = await s.eval((g) => ({ hits: g.state.hits, craft: Object.entries(g.state.log).map(([k, { v, most }]) => ({ k, most, low: v.pos.y - g.groundAt(v.pos.x, v.pos.z), z: v.pos.z })), walker: g.state.walker.pos.x, stray: g.state.stray.pos.x }))
+  assert.equal(r.hits, 0, `${r.hits} crashes on nothing`); for (const c of r.craft) assert.ok(c.most > size / 2 + 100 && c.most < rim.far + 60, `${c.k} came ${c.most.toFixed(0)} m far, the wind lets go on up to ${rim.far.toFixed(0)}: ${JSON.stringify(c)}`)
+  if (size < 1200 || biome === 'meadow') assert.ok(r.walker < size / 2 + 2, `on foot ${r.walker}`) /* in a sea of kilometres one swims on */; assert.ok(r.stray > -size / 2 + 20, `from outside ${r.stray}`); assert.deepEqual(await s.errors(), []); await s.close()
+})

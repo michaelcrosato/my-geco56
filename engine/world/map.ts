@@ -43,7 +43,7 @@ export function mapImage(w: World, was?: WorldMap): WorldMap {
   const N = 512, { pipeline, gpu } = w.g.render, half = w.size / 2, sea = (w.sea?.material as any)?.uniforms, u = <T>(value: T) => ({ value }), canvas = was?.canvas ?? document.createElement('canvas'), t = gpu.pictures.sheet('map', N, N, 'rgba8unorm')
   const fx = effect('map', MAP, { ...w.ground.uniforms, uHalf: u(half), uLow: u(w.level !== null && w.def.water !== 'ice' ? w.level : -1e4), uShallow: sea?.uShallow ?? u(new Vector3()), uDeep: sea?.uDeep ?? u(new Vector3()) }); pipeline.paint(fx, t); fx.dispose(); if (!was) canvas.width = canvas.height = N
   const map: WorldMap = { image: canvas, canvas, x: -half, z: -half, w: w.size, h: w.size, bounds: [-half, -half, half, half], turn: was?.turn ?? 0 }
-  w.g.assets.expect(gpu.pictures.read(t.tex).then((px) => { t.dispose(); canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), N, N), 0, 0); mark(w, canvas); map.turn++ }, () => t.dispose() /* the card was lost: the next who asks gets another */))
+  w.g.assets.expect(gpu.pictures.read(t.tex).then((px) => { t.dispose(); canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), N, N), 0, 0); if (w.level !== null && [-half, half].every((a) => [-half, half].every((b) => w.height(a, b) < w.level!))) map.rim = `rgb(${px.slice(0, 3).join()})`; mark(w, canvas); map.turn++ }, () => t.dispose() /* the card was lost: the next who asks gets another */))
   return map
 }
 /** @internal Draws a map with cx, cz in the middle, k pixels for a metre, as far as reach metres. */

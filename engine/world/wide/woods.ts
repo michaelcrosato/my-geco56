@@ -13,6 +13,7 @@ import { CELLS, PAD, SIDE as ROW } from './tile'
 const SIDE = 128, CELL = 32, NEAR = 8
 /** So many squares are kept in mind; so far beside whoever moves trunks are solid; so high above the ground nobody meets them; so many steps later they are not any more. */
 const MOST = 700, REACH = 12, HIGH = 36, REST = 300
+/** So many metres beyond the border it still grows: whoever flies gets as far (world/rim.ts). */ const BEYOND = 1600
 /** For each quality: metres up to which trees are drawn, and small things. */
 const VIEW: Record<string, [number, number]> = { low: [520, 180], medium: [900, 260], high: [1250, 340], ultra: [1500, 380] }
 /** Up in the mountains other trees grow, and then none. */
@@ -51,7 +52,7 @@ export class Woods {
   private sweep() { const old = [...this.squares.entries()].filter(([, s]) => s.level < 0).sort((a, b) => a[1].used - b[1].used); for (const [k] of old.slice(0, MOST >> 2)) this.squares.delete(k) }
   /** Everything of some rules in a square, in order: later ones find room between earlier ones. */
   private grow(i: number, j: number, rules: [PlantRule, number][], there: Wild[] = []): Wild[] {
-    const { land, plants, t: { reach, half } } = this, plan = land.plan!, x0 = i * SIDE - reach, z0 = j * SIDE - reach, low = land.o.level ?? -1e9, dry = low < -1e8, out: Wild[] = [], grid = new Map<number, Wild[]>(), hardy = HARDY.has(this.biome), at = (v: number) => Math.floor(v / NEAR); if (Math.max(Math.abs(x0 + SIDE / 2), Math.abs(z0 + SIDE / 2)) > half + 900) return out
+    const { land, plants, t: { reach, half } } = this, plan = land.plan!, x0 = i * SIDE - reach, z0 = j * SIDE - reach, low = land.o.level ?? -1e9, dry = low < -1e8, out: Wild[] = [], grid = new Map<number, Wild[]>(), hardy = HARDY.has(this.biome), at = (v: number) => Math.floor(v / NEAR); if (Math.max(Math.abs(x0 + SIDE / 2), Math.abs(z0 + SIDE / 2)) > half + BEYOND) return out
     const free = (x: number, z: number, r: number) => { for (let a = at(x - r - 7); a <= at(x + r + 7); a++) for (let b = at(z - r - 7); b <= at(z + r + 7); b++) for (const q of grid.get(cell(a, b)) ?? []) { const d = r + q.r, dx = q.x - x, dz = q.z - z; if (dx * dx + dz * dz < d * d) return false } return true }; for (const w of there) put(grid, cell(at(w.x), at(w.z)), w)
     for (const [r, n] of rules) {
       const rng = new Rng(`wild/${this.seed}/${i}/${j}/${n}`), names = [r.what].flat(), sl = r.slope ?? [0, 0.55], up = r.up ?? [0.5, 1000], sc = r.scale ?? [0.8, 1.25], beyond = r.beyond ?? 0, tree = rules === this.big, most = tree ? this.peak(r) : 1, tries = Math.floor(r.per * SIDE * SIDE / 1e4 * most * (r.by ? 1.6 : 1) + rng.next()), hosts = r.by ? [...there, ...out].filter((x) => r.by === 'tree' ? x.tree : x.rock) : null; if (hosts && !hosts.length) continue
@@ -93,7 +94,7 @@ export class Woods {
   hold(x: number, y: number, z: number, vx: number, vz: number) {
     if (y > this.t.height(x, z) + HIGH) return; const { reach } = this.t, now = this.plants.g.clock.tick, a = (v: number) => Math.floor((v + reach) / CELL); for (let j = a(z - REACH + Math.min(0, vz * 0.25)); j <= a(z + REACH + Math.max(0, vz * 0.25)); j++) for (let i = a(x - REACH + Math.min(0, vx * 0.25)); i <= a(x + REACH + Math.max(0, vx * 0.25)); i++) {
       if (i < 0 || j < 0 || i >= this.n * 4 || j >= this.n * 4) continue; const k = cell(i, j), had = this.solids.get(k); if (had) { had.used = now; continue }
-      const s = this.square(i >> 2, j >> 2, true), X = i * CELL - reach, Z = j * CELL - reach, all = [...s.trees, ...s.small!].filter((w) => w.x >= X && w.x < X + CELL && w.z >= Z && w.z < Z + CELL && (w.sp.solid || w.sp.hull) && this.land.out(w.x, w.z) < 12); for (const w of all) w.body = this.plants.firm(w.sp, w.name, w.v, w.scale, w.w, this.pose(w, 0)); this.solids.set(k, { all, used: now })
+      const s = this.square(i >> 2, j >> 2, true), X = i * CELL - reach, Z = j * CELL - reach, all = [...s.trees, ...s.small!].filter((w) => w.x >= X && w.x < X + CELL && w.z >= Z && w.z < Z + CELL && (w.sp.solid || w.sp.hull)); for (const w of all) w.body = this.plants.firm(w.sp, w.name, w.v, w.scale, w.w, this.pose(w, 0)); this.solids.set(k, { all, used: now })
     }
   }
   /** @internal All that is solid within a rectangle, for whoever looks for a way through. */
