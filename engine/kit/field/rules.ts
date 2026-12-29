@@ -82,7 +82,7 @@ export class Plot {
       const drinks = s.wet > DRY || k.thirst === 0, was = s.hours; s.hours += h; s.care = (s.care * was + (drinks ? h : 0)) / s.hours; if (s.ripe) continue
       if (drinks) s.dry = Math.max(0, s.dry - day * 3); else if ((s.dry += day * k.thirst) >= withers) { s.dead = true; this.news.dead?.(s, 'dry'); continue } else continue
       if (!this.inSeason(s.crop!, w.season)) continue; s.age += day / k.days * (k.moon ? night ? 2.4 : 0.2 : 1) * (s.weeds > 0.5 ? 0.5 : 1)
-      if (s.age >= 1) { s.age = 1; s.ripe = true; this.news.ripe?.(s) }
+      if (s.age > 1 - 1e-6) { s.age = 1; s.ripe = true; this.news.ripe?.(s) }
     } }
   }
 

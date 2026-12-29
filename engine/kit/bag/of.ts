@@ -20,7 +20,7 @@ export interface BagItemOptions {
   /** False: it is not seen in a hand. Or how it lies there: { rot, pos, scale }. */ hold?: false | { rot?: [number, number, number]; pos?: [number, number, number]; scale?: number }
 }
 /** A sort of thing as bags know it. */
-export interface BagItem extends BagItemOptions { id: string; label: string; stack: number }
+export interface BagItem extends BagItemOptions { id: string; label: string; stack: number; /** @internal Is it of any use just now? For the computer when it shops. */ now?(): boolean }
 /** Some of one sort. */
 export interface Stack { id: string; n: number }
 /** What a slot holds, with what is known of it. */
@@ -40,4 +40,4 @@ export const noShelf = (g: Game) => { shelves.delete(g) }
 /** The bag of somebody, or the one that all share. */
 export const bagOf = (g: Game, who?: Entity): BagLike | undefined => shelfOf(g).of(who)
 /** Sorts of things that a kit brings along. What the game says of one counts more. */
-export function learn(g: Game, all: Record<string, BagItemOptions>) { const { items, guessed } = shelfOf(g); for (const [id, o] of Object.entries(all)) items.set(id, { label: id, stack: 99, ...o, ...(guessed.delete(id) ? {} : items.get(id)), id } as BagItem) }
+export function learn(g: Game, all: Record<string, BagItemOptions & Pick<BagItem, 'now'>>) { const { items, guessed } = shelfOf(g); for (const [id, o] of Object.entries(all)) items.set(id, { label: id, stack: 99, ...o, ...(guessed.delete(id) ? {} : items.get(id)), id } as BagItem) }

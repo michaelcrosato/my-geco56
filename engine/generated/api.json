@@ -6828,7 +6828,7 @@
     {
      "name": "do",
      "sig": "do(work: FieldWork, at: FieldSquare | Place, o?: { /** What is sown. */ crop?: string; who?: Entity }): number",
-     "doc": "Does a work on a square, whoever does it: field.do('water', square). Gives the pieces that were reaped, and -1 where it cannot be done."
+     "doc": "Does a work on a square: field.do('water', square), field.do('sow', square, { crop: 'carrot' }). With who the seeds come out of his bag. Gives the pieces that were reaped, and -1 where it cannot be done."
     },
     {
      "name": "help",
@@ -7651,7 +7651,7 @@
     {
      "name": "bot",
      "sig": "bot(player: Player, how: BotKind | ((p: Player, pilot: Autopilot, dt: number) => void), o?: BotOptions): Autopilot",
-     "doc": "Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer, driver (through the streets of a city); or your own function, which calls p.input.set({ … }).",
+     "doc": "Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer, driver (through the streets of a city), gardener (works at a g.field); or your own function, which calls p.input.set({ … }).",
      "file": "engine/ai/bots.ts"
     },
     {
@@ -23745,6 +23745,11 @@
      "optional": false,
      "doc": "How many lie in one slot. Default 99; tools 1."
     },
+    "now": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
     "text": {
      "type": "string",
      "optional": true,
@@ -28677,6 +28682,11 @@
      "optional": true,
      "doc": "A raised bed with earth in a frame, for roofs, rooms and stations. Default: true where there is no land of g.world to dig in."
     },
+    "edge": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false for no pegs with a cord round a field in open ground, which show where one can dig."
+    },
     "earth": {
      "type": "Tint",
      "optional": true,
@@ -28701,6 +28711,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Weeds come up and slow down what grows beside them, until somebody pulls them."
+    },
+    "crows": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "By day crows come for fresh seeds, until somebody chases them off. They keep seven metres away from whatever has the tag 'scarecrow', as the one of g.placing."
     },
     "giants": {
      "type": "boolean",
@@ -44172,7 +44187,7 @@
    "doc": "One of a boss's attacks: the name of a built-in one, or your own. It may be async: use b.wait(seconds) to let time pass."
   },
   "BotKind": {
-   "is": "'fighter' | 'runner' | 'racer' | 'shooter' | 'collector' | 'brawler' | 'follower' | 'driver'",
+   "is": "'fighter' | 'runner' | 'racer' | 'shooter' | 'collector' | 'brawler' | 'follower' | 'driver' | 'gardener'",
    "doc": ""
   },
   "BrainKind": {

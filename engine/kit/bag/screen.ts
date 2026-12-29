@@ -6,7 +6,7 @@ import type { Layer, Move } from '../../ui/nav'
 import { div, esc } from '../../ui/ui'
 import { styles } from '../../ui/mirror'
 import { num, shown, t } from '../../ui/lines'
-import type { Bag, Wish } from '../bag'
+import type { Bag, Stall, Wish } from '../bag'
 import { iconOf } from './bar'
 
 /** What stands beside the bag: another bag, or a stall by its number. own: a page of the bag itself. */
@@ -41,7 +41,7 @@ export class BagScreen {
     styles('geco-bag', CSS); const { ui } = g, el = this.el = div('ui-screen ui-bagscreen'), alone = g.players.filter((q) => !q.bot).length < 2 && !ui.shell.online && g.config.waits !== false; if (!alone) el.classList.add('ui-live'); el.append(div('ui-veil')); if (!alone) ui.boxes.part(el, p)
     const panel = this.panel = div('ui-panel'), head = div('', `<h2>${esc(side && !side.own ? side.title : bag.o.label ?? t`Bag` /* what one carries with one */)}</h2>`, 'header'), body = div('ui-body'), sides = div('ui-bagsides'); this.purse = div('ui-bagpurse', '', 'span'); head.append(this.purse)
     const x = div('ui-x', ui.icon('close'), 'button'); x.dataset.f = 'back'; x.addEventListener('pick', () => this.close()); head.append(x); if (side) sides.append(this.beside(side)); sides.append(this.slots(bag, side ? bag.o.label ?? t`Bag` : '')); this.tell = div('ui-bagtell'); body.append(sides, this.tell); panel.append(head, body); el.append(panel); ui.put(el)
-    this.go = alone ? ui.hold() : undefined; this.layer = { el, at: null, player: alone ? undefined : p, picks: true, back: () => { if (this.up) this.drops(); else this.close() }, press: (m, _from, _p, again) => this.press(m, _from.key, again), redraw: () => { for (const c of this.cells) c.key = ''; this.turn = -1 } }
+    this.go = alone ? ui.hold() : undefined; this.layer = { el, at: null, player: alone ? undefined : p, picks: true, back: () => { if (this.up) this.drops(); else this.close() }, press: (m, _from, _p, again) => this.press(m, _from.key, again), redraw: () => { for (const c of this.cells) c.key = ''; this.turn = -1 }, solve: () => this.deals() } as Layer & { solve(): void }
     this.unfit = ui.onFit(() => this.fit()); this.draw(); ui.nav.open(this.layer, this.cells.find((c) => c.bag === bag && !!bag.slots[c.i])?.el ?? this.cells[0]?.el); this.hear(); ui.sound('ui_open')
   }
   /** Tells the rules what somebody wants: at once where one plays alone, for the world stands meanwhile; else with the step that all machines take. */
@@ -95,6 +95,14 @@ export class BagScreen {
   }
 
   // ---- what is done ----
+  private dealt = 0
+  /** The computer at a shop or a bench, one thing at a time: sells what it has grown, buys what is of use just now, makes what it can, and goes. */
+  private deals() {
+    const { bag, side } = this, b = bag.index, { trade } = side?.trade === undefined ? {} as Stall : bag._stall(side.trade), { bench } = side?.bench === undefined ? {} as Stall : bag._stall(side.bench), n = this.dealt++; if (trade) {
+      const grown = bag.slots.find((s) => s && bag.item(s.id).pays === 1 && bag.worth(trade, s.id) !== undefined); if (grown) { this.ask({ do: 'sell', at: side!.trade!, b, id: grown.id, n: bag.count(grown.id) }); return }
+      const wants = this.cells.flatMap((c) => c.id && bag.item(c.id).now?.() && bag.count(c.id) < 8 && bag.priced(trade, c.id)! <= bag.money ? [c.id] : []); if (wants.length && n < 12) { this.ask({ do: 'buy', at: side!.trade!, b, id: wants[n % wants.length], n: 4 }); return }
+    } else if (bench && n < 4) { const id = Object.keys(bench.recipes).find((k) => !bag.lacks(bag.recipe(bench.recipes[k]))); if (id) { this.ask({ do: 'make', at: side!.bench!, b, id, n: 1 }); return } } this.close()
+  }
   /** The main button on something: buys, makes, or picks up and puts down. With a chest beside it, it goes over. */
   private takes(c: Cell) {
     const { bag, side, up } = this; if (up) { if (c.bag) this.puts(c); else this.drops(); return } if (c.id) { this.ask(side!.trade !== undefined ? { do: 'buy', at: side!.trade, b: bag.index, id: c.id, n: 1 } : { do: 'make', at: side!.bench!, b: bag.index, id: c.id, n: 1 }); return }

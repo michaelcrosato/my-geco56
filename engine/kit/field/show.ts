@@ -32,18 +32,23 @@ export function stepOf(s: FieldSquare): [step: number, size: number] {
 }
 
 export class Plants {
-  private readonly on = new Map<number, Plant>(); private busy = true; private turn = -1; private clock = 0
+  private readonly on = new Map<number, Plant>(); /** Weeds, and how high they stood when they were last drawn. */ private readonly wild = new Map<number, { item: CrowdItem; high: number }>(); private busy = true; private turn = -1; private clock = 0
   constructor(readonly beds: Beds, readonly crops: Map<string, Crop>, private readonly place: (s: FieldSquare, out: Vector3) => Vector3, readonly yaw: number, readonly cell: number) {}
   /** Looks which plants have changed. turn: counts what the rules do. */
   sync(all: readonly FieldSquare[], turn: number, once = false) {
     if (turn === this.turn) return; this.turn = turn
     for (const s of all) {
-      const k = s.crop ? this.crops.get(s.crop) : undefined, had = this.on.get(s.i); if (!k) { if (had) this.pull(s.i); continue }
+      this.weeds(s); const k = s.crop ? this.crops.get(s.crop) : undefined, had = this.on.get(s.i); if (!k) { if (had) this.pull(s.i); continue }
       const [step, size] = stepOf(s), v = LOOKS[k.look].to === 1 ? (s.look + s.i) % 3 : s.look, key = `${k.look}/${step}/${v}`, tall = k.size ? k.size / LOOKS[k.look].tall : 1, big = size * tall * this.cell * (s.giant ? 1 + 0.75 * s.age : 1)
       let p = had; if (p && p.key !== key) { this.beds.crowd.remove(p.item); p.item = this.add(key, k.look, step, v); p.key = key; p.v += 2.2; p.asleep = false }
       if (!p) { this.on.set(s.i, p = { key, item: this.add(key, k.look, step, v), size: once ? big : 0.05, to: big, pop: 0, v: once ? 0 : 2, droop: 0, tone: -1, turn: ((s.i * 7) % 4) * Math.PI / 2, asleep: false }); if (once) p.droop = this.sad(s) }
       if (Math.abs(p.to - big) > 0.004 || Math.abs(p.droop - this.sad(s)) > 0.01) { p.to = big; p.asleep = false } this.busy = true
     }
+  }
+  private weeds(s: FieldSquare) {
+    const w = this.wild.get(s.i), high = s.weeds > 0.12 ? 0.35 + 0.65 * s.weeds : 0; if (!high) { if (w) { this.beds.crowd.remove(w.item); this.wild.delete(s.i) } return } if (w && Math.abs(w.high - high) < 0.04) return
+    const v = (s.c * 5 + s.r * 3) % 3, item = w?.item ?? this.beds.crowd.add(`weed/${v}`, () => this.beds.kind('weed', AT.length - 1, v), _m.makeScale(0, 0, 0), [1, 1, 1]); this.wild.set(s.i, { item, high })
+    item.group.stand.set(item.index, _m.compose(this.place(s, _p), _q.setFromAxisAngle(UP, this.yaw + v * 1.3), _s.setScalar(high * this.cell)))
   }
   private sad(s: FieldSquare) { return s.dead ? 1.6 : clamp((s.dry - 0.7) / 0.6) }
   private add(key: string, look: string, step: number, v: number) { return this.beds.crowd.add(key, () => this.beds.kind(look, step, v), _m.makeScale(0, 0, 0), [1, 1, 1]) }
@@ -61,7 +66,7 @@ export class Plants {
       if (Math.abs(p.size - p.to) < 0.002 && Math.abs(p.pop) < 0.002 && Math.abs(p.v) < 0.02 && Math.abs(p.droop - sad) < 0.005) p.asleep = true; else this.busy = true
     }
   }
-  clear() { for (const i of [...this.on.keys()]) this.pull(i) }
+  clear() { for (const i of [...this.on.keys()]) this.pull(i); for (const w of this.wild.values()) this.beds.crowd.remove(w.item); this.wild.clear() }
 }
 const WHITE = new Color(1, 1, 1), _c = new Color()
 

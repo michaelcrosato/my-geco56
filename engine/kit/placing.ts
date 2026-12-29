@@ -125,7 +125,7 @@ export class Placing {
   private make(k: Kind, pos: Vector3, yaw: number): PlacedThing {
     const { g } = this, m = this.modelOf(k), o = { pos: pos.toArray() as [number, number, number], rot: yaw, tag: ['placed', k.id], body: k.solid ? 'static' as const : 'none' as const }, e: Entity = typeof m === 'string' ? g.prop(m, o) : m instanceof Sculpture ? m.put(o) : g.add(m, o)
     const T: PlacedThing = { kind: k.id, e, pos: pos.clone(), yaw, on: this.under(pos) }; this.things.push(T); e.name = k.label; if (!T.on && (k.flat || k.solid && !k.joins && k.size.x * k.size.z > 0.25)) T.grass = this.mows(k, pos, yaw)
-    if (k.lamp) this.wires(T, k); if (k.bed) e.data.$bed = true; const uses = g.inputs.index.has('interact'); if (k.seat && uses) g.use(e, { label: t`Sit` /* on a bench, max 14 */, how: 'sit', prefer: -0.5, run: () => {} })
+    if (k.lamp) this.wires(T, k); if (k.bed) { e.data.$bed = true; g.emit('$bed', e) } const uses = g.inputs.index.has('interact'); if (k.seat && uses) g.use(e, { label: t`Sit` /* on a bench, max 14 */, how: 'sit', prefer: -0.5, run: () => {} })
     if (k.slots && uses) T.bag = g.bag({ at: e, slots: k.slots, label: k.label })._lent(); if (k.opens && uses) this.hinges(T, k); if (k.made) guard(`g.placing ${k.id}: made`, () => k.made!(T)); return T
   }
   /** Its light comes from its part lamp, or from its upper end. */

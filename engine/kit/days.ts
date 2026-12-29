@@ -84,7 +84,7 @@ export class Days {
     if (!(Number.isInteger(length) && length > 0)) fail(`g.days(): a season of ${length} days.`, 'Give a whole number of days: length: 7.'); this.from = this.hour = this.lastHour = from; this.to = to; this.length = length; this.seasons = o.seasons === false ? [] : o.seasons ?? ORDER; for (const s of this.seasons) pickNamed({ spring: 1, summer: 1, autumn: 1, winter: 1 }, s, 'season', 'g.days seasons')
     this.rate = (to - from) / (minutes * 60); this.beds = [o.bed ?? []].flat(); this.today = this.plan(1); this.tomorrow = this.plan(2); this.own = o.keep !== false && !g.demo
     for (const l of o.letters ?? []) this.post.push(check(l, 'DayLetterOptions', 'g.days letters')); for (const f of o.feasts ?? []) { check(f, 'DayFeastOptions', 'g.days feasts'); if (!(f.date >= 1 && f.date <= length)) fail(`g.days(): the feast "${f.label}" lies on day ${f.date} of a season of ${length} days.`, `Give a date from 1 to ${length}, or make the seasons longer: length: 14.`) }
-    const H = hoursOf(g), me = this; H.led = { get weather() { return me.weather } }; for (const b of this.beds) this.bed(b); if (o.letterbox) g.use(o.letterbox, { label: t`Letters` /* a letter box: read what has come, max 14 */, when: () => this.waiting().length > 0, run: (who) => void this.reads(who) })
+    const H = hoursOf(g), me = this; H.led = { get weather() { return me.weather } }; for (const b of [...this.beds, ...g.entities.filter((e) => e.data.$bed)]) this.bed(b); g.on('$bed', (e: Entity) => this.bed(e)) /* one that somebody sets down */; if (o.letterbox) g.use(o.letterbox, { label: t`Letters` /* a letter box: read what has come, max 14 */, when: () => this.waiting().length > 0, run: (who) => void this.reads(who) })
     if (this.own) { keepsOf(g).put('days', { get: () => ({ day: this.day, hour: Math.round(this.hour * 100) / 100, post: this.post.filter((l) => !l.then).map((l) => ({ ...l })), sums: Object.fromEntries(this.sums), home: [...this.homes].map(([p, h]) => [p.index, h.at.toArray(), h.yaw]) }), set: (v) => { if (!v) return; this.day = v.day; this.hour = this.lastHour = v.hour; this.post = [...(o.letters ?? []).filter((l) => l.then && (l.day ?? 1) >= this.day), ...v.post]; this.sums = new Map(Object.entries(v.sums ?? {})); this.today = this.plan(this.day); this.tomorrow = this.plan(this.day + 1); this.fresh(0) } }) }
     g.on('reaped', (_: string, n: number) => this.count('reaped', n, { icon: 'basket', label: t`Harvested` /* in the report of a day: how many vegetables */, kind: 'good' })); g.on('sold', (_: string, _n: number, coins: number) => this.count('sold', coins, { icon: 'coin', label: t`Earned` /* in the report of a day: money */, kind: 'good' })); g.on('bought', (_: string, _n: number, coins: number) => this.count('bought', coins, { icon: 'coin', label: t`Spent` /* in the report of a day: money */ }))
     if (o.hud !== false) this.shows(); this.fresh(0)
@@ -126,13 +126,15 @@ export class Days {
   private async reads(who?: Entity) {
     const { g } = this; for (const l of this.waiting()) { this.post.splice(this.post.indexOf(l), 1); await g.read({ look: 'letter', title: l.title, text: l.text, by: l.from }); if (l.gives) { const bag = bagOf(g, who); for (const [id, n] of Object.entries(l.gives)) bag?.add(id, n) } if (l.then) guard('a letter', l.then) }
   }
+  /** @internal The bed of a player: each his own, as far as there are enough. */
+  bedOf(p: Player): Entity | undefined { const all = this.beds.filter((b) => b.alive); return all[Math.min(p.index, all.length - 1)] }
   /** Makes a bed of something: whoever uses it goes to sleep. */
   bed(e: Entity) { const { g } = this; if (!(e instanceof Entity)) fail('days.bed() needs a thing in the world.', "Example: days.bed(g.prop('bed_single', { pos: [4, 2] })).") ; if (!this.beds.includes(e)) this.beds.push(e); g.use(e, { label: t`Sleep` /* at a bed, max 14 */, how: 'lie', when: () => !this.asleep, run: (who) => { void this.sleep(who) } }) }
 
   // ---- the night ----
   /** The day is over: lies down, tells what was done, and wakes everybody on the next morning. With several players it waits until all have gone to bed. */
   async sleep(who?: Entity): Promise<void> {
-    const { g } = this, people = g.players.filter((p) => p.entity?.alive && (!p.bot || g.players.every((q) => q.bot))), p = who && g.players.find((q) => q.entity === who); if (this.asleep || g.over) return
+    const { g } = this, people = g.players.filter((p) => p.entity?.alive && (!p.bot || g.players.every((q) => q.bot))), p = who && g.players.find((q) => q.entity === who); if (this.asleep || g.over || p?.bot && !people.includes(p) /* a computer player sends nobody to bed */) return
     if (p && people.length > 1) { this.inBed.add(p); const left = people.filter((q) => !this.inBed.has(q)); if (left.length) { g.hud?.toast(t`${p.name} has gone to bed.`, { icon: 'moon' }); return } } if (people.length > 1 && !who) for (const q of people) this.inBed.add(q)
     this.asleep = true; this.inBed.clear(); g.emit('evening', this.day, this); for (const q of people) if (q.entity instanceof Character) q.entity.steers = false; await g.wait(who ? 1.4 : 0.3); if (this.o.report !== false) await this.evening(); g.emit('fade', 'out', 0.7); await g.wait(0.8); this.night(); for (const q of people) this.wakes(q); await g.wait(0.35); g.emit('fade', 'in', 0.9); for (const q of people) if (q.entity instanceof Character) q.entity.steers = true; this.asleep = false; this.morning()
   }
@@ -148,7 +150,7 @@ export class Days {
   }
   /** Beside his bed, or where he began the first day. */
   private wakes(p: Player) {
-    const e = p.entity, i = p.index, bed = this.beds.filter((b) => b.alive)[Math.min(i, this.beds.length - 1)], home = this.homes.get(p); if (!e) return
+    const e = p.entity, i = p.index, bed = this.bedOf(p), home = this.homes.get(p); if (!e) return
     if (bed) { const side = i % 2 ? -1 : 1, far = 1.15; e.pos.set(bed.pos.x + Math.cos(bed.yaw) * far * side, bed.pos.y, bed.pos.z - Math.sin(bed.yaw) * far * side) } else if (home) { e.pos.copy(home.at); e.yaw = home.yaw }
     e.vel.set(0, 0, 0); (e as { _snap?(): void })._snap?.(); if (e.maxHp > 0) e.heal(e.maxHp); if (e instanceof Character) void e.do('stand_up'); p.camera?.cut?.()
   }

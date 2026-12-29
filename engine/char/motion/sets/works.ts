@@ -7,7 +7,7 @@ import { t as text } from '../../../ui/lines'
 import type { Body } from '../body'
 import { boxOf, type How } from '../knobs'
 import type { HeroJob, MoveSet, V3 } from '../move'
-import { calms, comes, reachOf, runOf, Work } from '../work'
+import { asks, calms, comes, reachOf, runOf, Work } from '../work'
 
 const LIGHT = { world: 0, hit: 0, dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0, stick: 0 } as const
 /** Seconds after which he works, however far it still is; and after which what he works on answers at the latest, by the numbers of before. */ const TRY = 0.7, SOON = 0.45
@@ -25,7 +25,7 @@ function labour(how: How, say: string, clip: string, [from, hit, end]: readonly 
       if (w && b.flows && !w.hit && !b.lead) w.hit = strikes(b, w.e, how !== 'chop')
       if (b.at('back')) { w?.does(); b.tell('work', w?.e, w?.hit); b.jolt('press', 0.5) }
       // On to the next one, as long as the button is held; or because it was pressed again meanwhile, and then it counts once more.
-      if (b.beat === 'back' && b.t > b.now.x.ends[1] - 1.5 * STEP && (w?.next || w?.on || b.steered && b.pad.down('use'))) { b.now.t = 0; if (!b.flows || !w) b.now.x.m.begin?.(b); else if (w.next) { const n = b.work = new Work(w.e, w.next); n.t = w.t; n.hit = w.hit } }
+      if (b.beat === 'back' && b.t > b.now.x.ends[1] - 1.5 * STEP && (w?.next || (w?.on || b.steered && b.pad.down('use')) && (!w || asks(b, w.e)))) { b.now.t = 0; if (!b.flows || !w) b.now.x.m.begin?.(b); else if (w.next) { const n = b.work = new Work(w.e, w.next); n.t = w.t; n.hit = w.hit } }
     }, end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: { clip, cut: { swing: [from, hit], back: [hit, end] }, as, by: (c) => {
       // Gather speed slightly earlier, then follow through without a hitch at
       // the blow. Both beats still meet at the recorded moment of contact.

@@ -21,7 +21,7 @@ export class Flights {
   shows(field: Field, work: FieldWork, s: FieldSquare, who: Entity | undefined, row: number, crop: Crop | undefined, n: number, giant: boolean) {
     const { g } = this; if (!g.fx) return; const at = field.place(s, _v).clone(), up = field.top; at.y += up; const pitch = 2 ** ((STEPS[row % 5] + 12 * Math.min(1, Math.floor(row / 5))) / 12)
     if (work === 'dig' || work === 'clear') g.fx('till', at, { color: field.o.earth ?? '#6b4a30' }); else if (work === 'sow') { g.fx('sow', at); field.nudge(s, 2) } else if (work === 'weed') g.fx('pluck', at, { color: '#7fae4a', scale: 0.7 })
-    else if (work === 'water') { field.nudge(s, 3.2); if (!who) g.fx('splash_small' in g.fx ? 'drip' : 'drip', at) }
+    else if (work === 'water') { field.nudge(s, 3.2); if (!who) g.fx('drip', at) }
     else if (work === 'reap' && crop) {
       g.fx('pluck', at, { sfx: false, scale: giant ? 1.7 : 1 }); g.sfx?.('pluck', { at, pitch: 0.9 * pitch }); if (row > 0) g.sfx?.('coin', { at, volume: 0.22, pitch: 0.5 * pitch })
       if (who) for (let i = 0; i < Math.min(n, 6); i++) { const mesh = yieldMesh(g, crop.look, this.beds.material); mesh.visible = false; g.scene.add(mesh); this.all.push({ mesh, from: at.clone().add(_w.set((i % 3 - 1) * 0.16, 0.1, (Math.floor(i / 3) - 0.5) * 0.16)), to: who, t: 0, wait: i * APART, long: LONG + 0.02 * i, size: giant ? 1.5 : 0.95, spin: (i % 2 ? -1 : 1) * (3 + i) }) }
