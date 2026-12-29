@@ -22920,7 +22920,7 @@
     "efforts": {
      "type": "boolean",
      "optional": true,
-     "doc": "The sounds of effort of a hero who is played, as he leaps and lands: false for none. voice: false silences them too."
+     "doc": "What a hero who is played lets out as he leaps and lands: false for nothing."
     },
     "lines": {
      "type": "string[]",
@@ -26795,7 +26795,7 @@
     "cast": {
      "type": "Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>",
      "optional": true,
-     "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
+     "doc": "Who speaks with which recorded voice, by name, model or tag: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
     },
     "look": {
      "type": "LookName",

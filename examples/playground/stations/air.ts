@@ -17,7 +17,7 @@ const DITCH = 2.7, SIDE = 2.7
 
 export const air: Station[] = [
   station({ id: 'three', at: [22, 8.4], face: LEFT, from: [-9.2, 0], post: [-7.7, 1.9], sign: 'One, two, three', moves: ['double', 'triple'], bell: [3.95, rise(1.9) + BODY.tall - 0.1, 0],
-    say: 'Run and [jump], and again on the moment you land. The numbers say where.', show: 'run 0.56, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, run 0.2, stop 0.5',
+    say: 'Run and [jump], and again the moment you land: it rings when you hit it. The numbers say where.', show: 'run 0.56, jump 0.3, until land, jump 0.3, until land, jump 0.3, until land, run 0.2, stop 0.5',
     build(y) {
       // Where the feet of somebody who runs come down: blue, with a number.
       let x = -6.6; [1, 1.35, 1.9].forEach((jumps, i) => { y.shape('run', new THREE.CircleGeometry(0.75, 28).rotateX(-Math.PI / 2).translate(x, 0.016, 0), { air: true }).paint(`${i + 1}`, [x, 0.024, 0], { flat: true, face: LEFT, tall: 0.8 }); x += RUN * (lasts(jumps) + 1 / 60) })

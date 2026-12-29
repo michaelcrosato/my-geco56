@@ -35,7 +35,7 @@ declare module '../game' {
     styles?: Record<string, MusicStyleOptions>
     /** Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }. */
     sounds?: Record<string, string | string[] | RecipeOptions | null>
-    /** Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story). */
+    /** Who speaks with which recorded voice, by name, model or tag: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story). */
     cast?: Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>
   }
   interface Game {
