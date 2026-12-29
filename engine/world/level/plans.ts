@@ -48,10 +48,12 @@ export function cityPlan(rng: Rng, o: { cols: number; rows: number; block: [numb
   const g = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x): string => { const d = Math.min(x, y, W - 1 - x, H - 1 - y); return d < E ? '#' : d === E ? ',' : '.' })) // houses all round, so that no street looks into nowhere
   let y = E + S; for (let j = 0; j < o.rows; j++) {
     let x = E + S; for (let i = 0; i < o.cols; i++) {
-      const w = ws[i], h = hs[j], park = rng.chance(o.parks), path = (a: number, n: number) => n > 6 && a === n >> 1; blocks.push({ x, y, w, h, park }); for (let b = -1; b <= h; b++) for (let a = -1; a <= w; a++) g[y + b][x + a] = a < 0 || b < 0 || a === w || b === h ? ',' /* a pavement goes round every block */ : park ? path(a, w) || path(b, h) ? ',' : '_' : '#'
+      const w = ws[i], h = hs[j], park = rng.chance(o.parks); blocks.push({ x, y, w, h, park })
       streets.push([x + (w >> 1), y - S / 2], [x - S / 2, y + (h >> 1)]); x += w + S
     } y += hs[j] + S
   }
+  if (o.parks > 0 && blocks.length > 3 && !blocks.some((b) => b.park)) blocks[blocks.length >> 1].park = true // somewhere it has to be green
+  const path = (a: number, n: number) => n > 6 && a === n >> 1; for (const { x, y, w, h, park } of blocks) for (let b = -1; b <= h; b++) for (let a = -1; a <= w; a++) g[y + b][x + a] = a < 0 || b < 0 || a === w || b === h ? ',' /* a pavement goes round every block */ : park ? path(a, w) || path(b, h) ? ',' : '_' : '#'
   // Shops one can walk into take a corner of a block.
   const solid = rng.shuffle(blocks.filter((b) => !b.park)); for (let k = 0; k < Math.min(o.shops, solid.length); k++) { const b = solid[k], w = Math.min(5, b.w - 3), h = Math.min(4, b.h - 3), x = b.x, y = b.y + b.h - h - 2; if (w < 3 || h < 2) continue; for (let j = 0; j < h + 2; j++) for (let i = 0; i < w + 2; i++) { const e = i === 0 || j === 0 || i === w + 1 || j === h + 1; g[y + j][x + i] = e ? (j === h + 1 && i === 2 ? '+' : (j === h + 1 && i > 2 && i < w + 1 && i % 2 === 0) || (i === 0 && j === 2) ? '=' : '#') : '.' } for (let i = 0; i < w + 3; i++) if (g[y - 1]?.[x + i] === '#') g[y - 1][x + i] = '.'; for (let j = -1; j < h + 2; j++) if (g[y + j][x + w + 2] === '#') g[y + j][x + w + 2] = '.' }
   return { rows: g.map((r) => r.join('')), streets, blocks }

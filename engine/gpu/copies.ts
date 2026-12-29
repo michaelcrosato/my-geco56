@@ -62,7 +62,7 @@ export class Copies {
     for (let i = this.n, a = (slot + i) * OBJ; i < room; i++, a += OBJ) { d.fill(0, a, a + OBJ); d.fill(1, a + 12, a + 16); d[a + 26] = i } gpu.touched(slot, room); this.slot = slot; this.room = room
     const more = <T extends Float32Array | Uint32Array | Int32Array | Uint8Array>(a: T, k: number): T => { const b = new (a.constructor as any)(room * k); b.set(a); return b }; this.balls = more(this.balls, 4); this.sizes = more(this.sizes, 1); this.bare = more(this.bare, 1); this.order = more(this.order, 1); this.home = more(this.home, 1); if (this.ranks >= 0) gpu.chooser.free(this.ranks, had); this.ranks = gpu.chooser.space(room); this.tell(0, this.count); if (this.each) this.regrow(had)
   }
-  private regrow(had: number) { const { gpu, each } = this, was = this.base, base = this.base = gpu.boneRoom(Math.ceil(this.room * each / 3)); gpu.bones.copyWithin(base * 4, was * 4, (was + had * each) * 4); gpu.boneDone(was, Math.ceil(had * each / 3)); for (let i = 0; i < this.room; i++) gpu.things[(this.slot + i) * OBJ + 25] = base + i * each; gpu.touched(this.slot, this.room); gpu.boneTouched(base, Math.ceil(this.room * each / 3)) }
+  private regrow(had: number) { const { gpu, each } = this, was = this.base, base = this.base = gpu.boneRoom(Math.ceil(this.room * each / 3)); gpu.bones.copyWithin(base * 4, was * 4, (was + had * each) * 4).fill(0, (base + had * each) * 4, (base + this.room * each) * 4); gpu.boneDone(was, Math.ceil(had * each / 3)); for (let i = 0; i < this.room; i++) gpu.things[(this.slot + i) * OBJ + 25] = base + i * each; gpu.touched(this.slot, this.room); gpu.boneTouched(base, Math.ceil(this.room * each / 3)) }
   /** Puts a copy somewhere: a matrix of 16 numbers, from k on in a list. One without a size is not there. */
   set(i: number, m: ArrayLike<number>, k = 0) {
     if (i >= this.room) this.reserve(i + 1); const { gpu, ball: { center: c, radius }, balls: B, sizes } = this, d = gpu.things, a = (this.slot + i) * OBJ, b = i * 4, size = widest(m, k), was = sizes[i]
@@ -76,10 +76,10 @@ export class Copies {
   /** One of the other numbers of the thing (see Obj in parts.ts): 16 to 19 its tint, 20 to 23 its flash, 24 light of its own, 25 where its own rows begin. */
   put(i: number, at: number, ...v: number[]) { const d = this.gpu.things, a = (this.slot + i) * OBJ + at; for (let q = 0; q < v.length; q++) d[a + q] = v[q]; this.gpu.touched(this.slot + i) }
   private each = 0; private base = -1; /** How hooks call these rows, and how many numbers of each count: they read them like attributes, in.iDye. */ names: [string, number][] = []
-  /** Gives every copy rows of four numbers of its own, for hooks: rows(['iDye', 3], ['iLit', 4]). */
+  /** Gives every copy rows of four numbers of its own, for hooks: rows(['iDye', 3], ['iLit', 4]). They are 0 until somebody writes them: the room they lie in may have been somebody's bones before. */
   rows(...names: [string, number][]) {
     const each = names.length; this.names = names; if (each === this.each) return; const { gpu } = this, bones = (k: number) => Math.ceil(this.room * k / 3); if (this.each) gpu.boneDone(this.base, bones(this.each)); this.each = each; this.base = gpu.boneRoom(bones(each))
-    for (let i = 0; i < this.room; i++) gpu.things[(this.slot + i) * OBJ + 25] = this.base + i * each; gpu.touched(this.slot, this.room); gpu.boneTouched(this.base, bones(each))
+    gpu.bones.fill(0, this.base * 4, (this.base + this.room * each) * 4); for (let i = 0; i < this.room; i++) gpu.things[(this.slot + i) * OBJ + 25] = this.base + i * each; gpu.touched(this.slot, this.room); gpu.boneTouched(this.base, bones(each))
   }
   row(i: number, k: number, x: number, y: number, z: number, w: number) { const at = this.base + i * this.each + k, d = this.gpu.bones; d[at * 4] = x; d[at * 4 + 1] = y; d[at * 4 + 2] = z; d[at * 4 + 3] = w; this.gpu.boneTouched(at, 1) }
   /** Leaves only its shadow there, or shows it again. */
@@ -89,7 +89,7 @@ export class Copies {
     this.tidy(); const { groups: g, from, order, sizes, balls: B } = this; for (let c = 0; c < this.G; c++) { const o = c * 6; if (!g[o + 5] || !test(g[o], g[o + 1], g[o + 2], g[o + 3])) continue; for (let q = from[c]; q < from[c + 1]; q++) { const i = order[q], k = i * 4; if (sizes[i] && test(B[k], B[k + 1], B[k + 2], B[k + 3])) fn(i) } }
   }
   /** Takes a copy away. Its number may be given to another one. */
-  drop(i: number) { this.bare[i] = 0; this.sizes[i] = 0; this.balls[i * 4 + 3] = 0; this.gpu.things[(this.slot + i) * OBJ + 27] = 0; this.gpu.touched(this.slot + i); if (this.home[i] >= 0) this.stale++ }
+  drop(i: number) { const { each, base } = this; if (each) { this.gpu.bones.fill(0, (base + i * each) * 4, (base + (i + 1) * each) * 4); this.gpu.boneTouched(base + i * each, Math.ceil(each / 3)) } this.bare[i] = 0; this.sizes[i] = 0; this.balls[i * 4 + 3] = 0; this.gpu.things[(this.slot + i) * OBJ + 27] = 0; this.gpu.touched(this.slot + i); if (this.home[i] >= 0) this.stale++ }
   /** Lets go of everything. */
   end() { if (this.each) this.gpu.boneDone(this.base, Math.ceil(this.room * this.each / 3)); this.each = 0; if (this.slot >= 0) this.gpu.unslot(this.slot, this.room); if (this.ranks >= 0) this.gpu.chooser.free(this.ranks, this.room); this.slot = this.ranks = -1; this.room = this.n = this.count = this.G = 0; this.balls = new Float32Array(0); this.sizes = new Float32Array(0); this.order = new Uint32Array(0); this.home = new Int32Array(0) }
 

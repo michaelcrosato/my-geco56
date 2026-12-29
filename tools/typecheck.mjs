@@ -45,14 +45,27 @@ async function advice(c, sf, d) {
   for (const n of way) { if (isFunctionLike(n) && n.pos + /^\s*/.exec(sf.text.slice(n.pos, n.end))[0].length !== d.pos) return; if (!isCallExpression(n) && !isNewExpression(n)) continue
     const s = isNewExpression(n) ? undefined : await ours(n.expression); return s && form(n.expression, await c.getResolvedSignature(n), s) }
 }
+let options
+/** TypeScript stops at the first wrong name of a list of options, and a wrong word hides the names: here are all of the same call, said as it says them. */
+async function others(c, sf, d) {
+  options ??= JSON.parse(fs.readFileSync(path.join(ROOT, 'engine', 'generated', 'api.json'), 'utf8')).options
+  const way = [], out = []; const down = (n) => { if (n.pos <= d.pos && d.pos < n.end) { way.unshift(n); n.forEachChild(down) } }; down(sf); let top; for (const n of way) if (isObjectLiteralExpression(n)) top = n; else if (isFunctionLike(n) || isCallExpression(n) && top) break
+  const walk = async (n) => {
+    if (isFunctionLike(n) || isCallExpression(n)) return; const deeper = []; n.forEachChild((x) => { deeper.push(x) })
+    if (isObjectLiteralExpression(n)) { const t = await c.getContextualType(n).catch(() => undefined), all = !t ? [] : isUnionType(t) ? await t.getTypes() : [t], list = (await Promise.all(all.map(async (x) => (await x.getSymbol?.())?.name))).find((x) => x in options); if (list) for (const p of n.properties) { const name = p.name && isIdentifier(p.name) && p.name.text; if (name && !(name in options[list].props)) out.push({ name, list, pos: p.name.end - name.length }) } }
+    for (const x of deeper) await walk(x)
+  }; if (top) await walk(top)
+  return out.map(({ name, list, pos }) => { const before = sf.text.slice(0, pos).split('\n'), line = before.length - 1; return { fileName: d.fileName, code: 2353, pos, said: `Object literal may only specify known properties, and '${name}' does not exist in type '${list}'.`, startPosition: { line, character: before[line].length }, sourceLines: [{ text: sf.text.split('\n')[line] }] } })
+}
 export async function typecheck(game) {
   const dir = path.join(ROOT, '.cache', 'tsc'), cfg = path.join(dir, `${game.name}-${process.pid}.json`), lib = (p) => [path.join(ROOT, p)]; fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(cfg, JSON.stringify({ extends: path.join(ROOT, 'tsconfig.json'), compilerOptions: { strictNullChecks: false, noImplicitAny: false, checkJs: false, paths: { geco: lib('engine/index.ts'), 'geco/test': lib('engine/test.d.ts'), 'geco/*': lib('engine/*'), three: lib('node_modules/@types/three'), 'three/addons/*': lib('node_modules/@types/three/examples/jsm/*'), 'three/*': lib('node_modules/@types/three/*') }, typeRoots: [] }, include: [path.join(game.dir, '**/*.ts')], exclude: [path.join(game.dir, 'dist')] }))
   const api = new API({ cwd: ROOT }); try {
     const { options, fileNames } = await api.parseConfigFile(cfg), p = await api.createProgram(fileNames, options), files = (await p.getSourceFileNames()).filter((f) => !engines(f) && !same(f).includes('/node_modules/')), c = p.getProject().checker, told = new Map()
     const found = [...await p.getSyntacticDiagnostics(files), ...await p.getSemanticDiagnostics(files)].filter((d) => d.fileName && d.category === 1).sort((a, b) => a.fileName.localeCompare(b.fileName) || a.pos - b.pos)
-    for (const d of found) {
-      let text = flattenDiagnosticMessage(d, '\n   '); if (toldLater(text)) continue; const { line, character } = d.startPosition, row = (d.sourceLines[0]?.text ?? '').trimEnd(), src = row.trim(), far = character - (row.length - row.trimStart().length), from = far < 120 ? 0 : far - 50 /* a long line is shown where it is wrong */
+    for (const d of [...found]) if ([2322, 2345, 2353, 2559, 2561, 2769, 2820].includes(d.code)) for (const x of await others(c, await p.getSourceFile(d.fileName), d).catch(() => [])) if (!found.some((y) => y.fileName === x.fileName && y.pos === x.pos)) found.push(x)
+    for (const d of found.sort((a, b) => a.fileName.localeCompare(b.fileName) || a.pos - b.pos)) {
+      let text = d.said ?? flattenDiagnosticMessage(d, '\n   '); if (toldLater(text)) continue; const { line, character } = d.startPosition, row = (d.sourceLines[0]?.text ?? '').trimEnd(), src = row.trim(), far = character - (row.length - row.trimStart().length), from = far < 120 ? 0 : far - 50 /* a long line is shown where it is wrong */
       const ours = answer(text, src) ?? await advice(c, await p.getSourceFile(d.fileName), d).catch(() => undefined) ?? lacking(text); if (ours) text = text.replace(/ Did you mean( to write)? '\w+'\?$/, '') /* it knows neither the other list nor other people's words */; text = plainly(text)
       // The same mistake in several places is told once.
       const file = path.relative(process.cwd(), d.fileName), what = `${text.length > 420 ? text.slice(0, 420) + ' …' : text}${ours ? `\n  Fix: ${ours}` : ''}`, one = told.get(file + what), at = `${line + 1}:${character + 1}`; if (one) one.at.push(at); else told.set(file + what, { file, at: [at], rest: `  ${what}\n    ${from ? '… ' : ''}${src.slice(from, from + 160)}` })

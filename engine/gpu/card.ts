@@ -37,7 +37,7 @@ type Bytes = (name: string) => Promise<Uint8Array>
 let unpack: Bytes
 const tool: any = (globalThis as any).__GECO_TOOL ?? {}
 async function open(bytes: Bytes): Promise<Card> {
-  unpack = bytes; const plain = tool.webgl || new URLSearchParams(location.search).has('webgl'), until = performance.now() + 7000
+  unpack = bytes; const plain = tool.webgl || /[?&]webgl2?\b/.test(location.search), until = performance.now() + 7000
   for (;;) {
     const canvas = document.createElement('canvas'); let first: Card | null = null
     if (!plain && navigator.gpu) try { first = await webgpu(canvas) } catch (e) { warn(`WebGPU is there but did not start (${(e as Error).message}).`, 'The game is drawn with WebGL2 instead.') }

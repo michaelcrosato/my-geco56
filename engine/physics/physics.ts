@@ -61,15 +61,16 @@ export interface RayOptions {
 /** How deep the stone lies that nobody ever meets. */
 const DEEP = -9000
 // membership << 16 | filter
-const L = { world: 1, body: 2, character: 4, sensor: 8, ghost: 16, fence: 32, /** a landscape */ land: 64, /** ribs, hanging lamps: nobody touches them, but cameras keep out */ eye: 128, /** see Physics.sees */ stone: 256 }
+const L = { world: 1, body: 2, character: 4, sensor: 8, ghost: 16, fence: 32, /** a landscape */ land: 64, /** ribs, hanging lamps: nobody touches them, but cameras keep out */ eye: 128, /** see Physics.sees */ stone: 256, /** panes of windows */ glass: 512 }
 const groups = (m: number, f: number) => ((m << 16) | f) >>> 0
 export const GROUPS = {
   world: groups(L.world, 0xffff), body: groups(L.body, 0xffff), character: groups(L.character, 0xffff & ~L.ghost),
   sensor: groups(L.sensor, L.character | L.body | L.ghost), ghost: groups(L.ghost, L.world | L.body | L.sensor | L.land), land: groups(L.land, 0xffff), /** Unseen walls that stop whoever walks or drives, and nothing else. */ fence: groups(L.fence, L.body | L.character | L.ghost),
+  /** Stops whoever walks, whatever is thrown, and cameras; looks and shots go through. */ glass: groups(L.glass | L.fence, L.body | L.character | L.ghost),
   /** Loose, but nobody's body pushes it: he is about to pick it up. */ spared: groups(L.body, 0xffff & ~L.character),
-  /** Only cameras meet it. */ eye: groups(L.eye, L.eye), eyeQuery: groups(0xffff, L.world | L.body | L.land | L.eye),
+  /** Only cameras meet it. */ eye: groups(L.eye, L.eye), eyeQuery: groups(0xffff, L.world | L.body | L.land | L.eye | L.glass),
   /** For queries: everything solid that holds a character up. */
-  solidQuery: groups(0xffff, L.world | L.body | L.land), /** What has an inside: everything solid but landscapes. */ thickQuery: groups(0xffff, L.world | L.body),
+  solidQuery: groups(0xffff, L.world | L.body | L.land | L.glass), /** What has an inside: everything solid but landscapes. */ thickQuery: groups(0xffff, L.world | L.body | L.glass),
   /** What a walker cannot pass: also the unseen walls around a landscape. The land itself it asks directly (Physics.land). */ walkQuery: groups(0xffff, L.world | L.body | L.fence), anyQuery: groups(0xffff, L.world | L.body | L.character | L.ghost | L.land),
 }
 
@@ -258,7 +259,7 @@ export class Physics {
   /** Gives an entity a body. shapeObject is what the shape is measured from (default: its model). */
   add(e: Entity, o: BodyOptions, shapeObject: Object3D = e.object): Body | undefined {
     const kind = o.body ?? 'static'; if (kind === 'none' || o.shape === 'none' || !SOLID && kind === 'static') return
-    e.body?.remove()
+    e.body?.remove(); if (kind === 'dynamic' && e._rests && !e.tags.has('sinks')) { const top = e.g.water?.height(e.pos.x, e.pos.z) ?? -Infinity; if (top > e.pos.y) { e.pos.y = top; e._snap() } } // what is loose and given by [x, z] lies on the water, not on its bed
     return e.body = new Body(this, e, o, this.shapesOf(shapeObject, o.shape ?? 'auto', e.scale, kind === 'dynamic'))
   }
   /** @internal Of a land of kilometres: solid only while somebody moves near by, and taken away again. Paths ask the land instead. */ readonly brief = new Set<number>()
@@ -270,7 +271,7 @@ export class Physics {
   private slim = new Set<number>(); private bulk = new WeakMap<RAPIER.Collider, boolean | number>(); private lens = new RAPIER.Ball(0.18); private hero?: Entity
   /** What is big enough to be in somebody's way: the level, landscapes, and whatever is as big as a gate, also while it moves; a roof however thin, with its long rims, and the floor he stands on, but not a deck beside which he falls or swims. Not people and creatures, trees, posts and loose things. */
   private bars = (c: RAPIER.Collider) => {
-    const e = this.owners.get(c.handle); if (!e) return !this.slim.has(c.handle); if (e === this.hero || e.actor || (e as any).tree || e.body?.kind === 'sensor' || e.body?.kind === 'dynamic') return false; if (e.tags.has('level')) return true
+    const e = this.owners.get(c.handle); if (!e) return !this.slim.has(c.handle); if (e === this.hero || e.actor || e._soft || (e as any).tree || e.body?.kind === 'sensor' || e.body?.kind === 'dynamic') return false; if (e.tags.has('level')) return true
     let big = this.bulk.get(c); if (big === undefined) { const h = halves(c.shape, false); this.bulk.set(c, big = !h || h.y > 0.3 && Math.max(h.x, h.z) > 0.22 || (Math.min(h.x, h.z) > 0.7 || Math.min(h.x, h.z) > 0.15 && Math.max(h.x, h.z) > 1.5) && c.translation().y - e.pos.y) }
     if (typeof big === 'boolean') return big; const h = this.hero as any; return !!h && !h.swimming && (h.mover?.ground === e || e.pos.y + big > h.pos.y + (h.height ?? 1.8) * 0.4)
   }

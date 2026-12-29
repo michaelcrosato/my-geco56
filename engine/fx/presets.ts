@@ -52,6 +52,10 @@ const falling = (o: L): L => ({ shape: 'box', r: 7, h: 5, life: [4, 6], speed: 0
 
 /** Used by g.rush(). */
 export const RUSH: FxRecipeOptions = { layers: [{ sprite: 'spark', size: 0.045, stretch: 0.05, power: 1.1, lit: 1, color: '#ffffff', alpha: [0, 0.5, 0.6, 0], vary: 0.4, soft: 0 }] }
+/** Air that rushes past somebody who falls: short strokes that stand still while he goes by, from under his feet on. */
+export const PAST: FxRecipeOptions = { loop: true, follow: true, where: 'feet', layers: [{ sprite: 'spark', rate: 80, shape: 'ring', r: 1, h: -1.2, speed: 0, life: [0.12, 0.2], size: 0.075, vary: 0.4, turn: 'up', tall: 16, power: 1, lit: 1, color: '#ffffff', alpha: [0, 0.65, 0], soft: 0 }] }
+/** Where somebody will come down on water: rings that close around the place. */
+export const POOL: FxRecipeOptions = { loop: true, layers: [{ sprite: 'ring', rate: 2.6, even: true, turn: 'flat', life: 0.6, size: [2.8, 0.8], power: 0.9, lit: 1, color: '#ffffff', alpha: [0, 0.5, 0.35], add: 0.2, vary: 0, stick: 1, soft: 0 }] }
 
 /** What falls around everybody who looks, where the graphics card moves it: weather and motes of the sky (world/sky/weather.ts says how many). Their life is the time that each lies where it came down. */
 export const AIRS: Record<string, FxRecipeOptions> = {
@@ -437,6 +441,12 @@ export const PRESETS = {
     about: 'Water that something fast throws aside. dir: where to', sfx: 'splash', color: '#cfeaff', where: 'feet', layers: [
       { swarm: 'drop', count: 420, shape: 'disc', r: 0.3, go: 'dir', spread: 0.9, speed: [1.8, 7.8], life: [0.9, 1.4], size: 0.026, color: '#d8f0ff', away: 3 },
       { sprite: 'puff', count: 9, shape: 'ring', r: 0.3, go: 'dir', spread: 1, speed: [1.5, 3.5], gravity: 5, drag: 2, life: [0.3, 0.6], size: [0.2, 0.7], color: '#ffffff', alpha: [0.6, 0], wear: [0.05, 0.85], away: 3 },
+    ],
+  },
+  bow: {
+    about: 'Water that the bow of a ship throws aside, again and again. dir: where to', color: '#cfeaff', where: 'feet', layers: [
+      { swarm: 'drop', count: 40, shape: 'disc', r: 0.35, go: 'dir', spread: 0.7, speed: [1.5, 5], life: [0.4, 0.8], size: 0.03, color: '#e8f6ff', away: 2 },
+      { sprite: 'puff', count: 4, shape: 'disc', r: 0.3, go: 'dir', spread: 0.5, speed: [1.5, 4.5], gravity: 7, drag: 1, life: [0.22, 0.45], size: [0.3, 1], color: '#ffffff', alpha: [0.7, 0], wear: [0.05, 0.8], away: 2 },
     ],
   },
   paddle: {

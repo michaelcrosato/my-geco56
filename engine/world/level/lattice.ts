@@ -24,7 +24,7 @@ export class Lattice {
     for (const c of s.cells) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
       const k = this.id(c.col, c.row, a, b)
       if (c.kind === 'mass') { this.kind[k] = SOLID; seen[k] = 1 }
-      else if (isOpen(c.kind) || c.kind === 'hole') { this.kind[k] = c.kind === 'pool' ? POOL : c.kind === 'stairs' ? STAIRS : c.kind === 'hole' ? HOLE : FLOOR; this.room[k] = c.room?.id ?? -1; this.other[k] = c.other ? 1 : 0; seen[k] = 1; queue.push(k) }
+      else if (isOpen(c.kind) || c.kind === 'hole') { this.kind[k] = c.kind === 'pool' ? POOL : c.kind === 'stairs' ? STAIRS : c.kind === 'hole' ? HOLE : FLOOR; this.room[k] = (c.room ?? c.over)?.id ?? -1; this.other[k] = c.other ? 1 : 0; seen[k] = 1; queue.push(k) }
       else if (c.kind !== 'void' && (!a && !b || (!b && s.wall(c.col + a, c.row)) || (!a && s.wall(c.col, c.row + b)) || (a && b && s.wall(c.col + a, c.row) && s.wall(c.col, c.row + b) && s.wall(c.col + a, c.row + b)))) { this.kind[k] = SOLID; seen[k] = 1 }
       else if (c.kind === 'void') seen[k] = 1
     }

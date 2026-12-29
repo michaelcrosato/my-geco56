@@ -76,3 +76,8 @@ export function outline(P: Plan, what: (own: number, off: number) => string | fa
 export function boxesOf(P: Plan, on: (k: number) => boolean): Box[] {
   const { nx, nz, xs, zs } = P, done = new Uint8Array(nx * nz), out: Box[] = []; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const ok = (k: number) => !done[k] && on(k); if (!ok(j * nx + i)) continue; let e = i + 1; while (e < nx && ok(j * nx + e)) e++; let f = j + 1; for (; f < nz; f++) { let all = true; for (let q = i; q < e && all; q++) all = ok(f * nx + q); if (!all) break } for (let b = j; b < f; b++) for (let a = i; a < e; a++) done[b * nx + a] = 1; out.push({ x0: xs[i], z0: zs[j], x1: xs[e], z1: zs[f] }) } return out
 }
+/** What is left of rectangles round a hole. */
+export const less = (l: Box[], h: Box): Box[] => l.flatMap((b) => {
+  const x0 = Math.max(b.x0, h.x0), x1 = Math.min(b.x1, h.x1), z0 = Math.max(b.z0, h.z0), z1 = Math.min(b.z1, h.z1); if (x1 - x0 < 1e-6 || z1 - z0 < 1e-6) return [b]
+  return [{ ...b, z1: z0 }, { ...b, z0: z1 }, { x0: b.x0, x1: x0, z0, z1 }, { x0: x1, x1: b.x1, z0, z1 }].filter((q) => q.x1 - q.x0 > 1e-6 && q.z1 - q.z0 > 1e-6)
+})

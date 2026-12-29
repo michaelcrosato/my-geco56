@@ -58,7 +58,7 @@ export class Hill {
       for (const p of line) p[1] = Math.max(p[1], foot + 0.1); const P = ([d, h]: [number, number], o = 0) => place(r, q + o, h, d), end = line[line.length - 1]; stuff.face([P([end[0], foot], -thick / 2), P([end[0], foot], thick / 2), P(end, thick / 2), P(end, -thick / 2)], [r.nx, 0, r.nz], K.main, T)
       for (let i = 0; i + 1 < line.length; i++) { const [a, b] = [line[i], line[i + 1]]; for (const o of [-1, 1]) stuff.face([P([a[0], foot], o * thick / 2), P([b[0], foot], o * thick / 2), P(b, o * thick / 2), P(a, o * thick / 2)], [r.dx * o, 0, r.dz * o], K.main, T); stuff.beam(beam, P([a[0], a[1] + 0.05]), P([b[0], b[1] + 0.05]), thick + 0.14, 0.13, [0, 1, 0], T); H.block(r, q - thick / 2, q + thick / 2, foot, (a[1] + b[1]) / 2 + 0.1, a[0], b[0]) }
     }
-    if (this.berm || r.f && r.y1 < y + 1) return; const over = Math.max(...[-1, -0.5, 0, 0.5, 1].map((e) => this.at(...flatten(place(r, s + e * half, 0, -0.05))))) + 0.12, b = r.y1 - 0.18; slab(H, beam, r, s - half - 0.12, s + half + 0.12, b, over, -0.35, 0.3, T); H.block(r, s - half, s + half, b, over, -0.35, 0.3)
+    if (this.berm || r.f && r.y1 < y + 1) return; const over = Math.max(...[-1, -0.5, 0, 0.5, 1].map((e) => this.at(...flatten(place(r, s + e * half, 0, -0.05))))) + 0.12, b = r.y1 - 0.18; slab(H, beam, r, s - half - 0.12, s + half + 0.12, b, over, -0.35, 0.3, T); H.block(r, s - half, s + half, b, over, -0.35, 0.3); if (door && r === H.main?.r && Math.abs(s - H.main.s) < 0.01) H.board = { d: 0.35, y: (b + over) / 2, wide: half * 2, high: Math.min(0.5, over - b - 0.08), top: true }
   }
   private low = false
   /** Whoever looks into the rooms from above sees them without what lies on them, and the earth round them no higher than walls that are cut. */

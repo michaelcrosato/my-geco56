@@ -419,7 +419,11 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
 #if LEVEL
     c *= lvShade(room, l, p.at, dir);
 #endif
+#if CONES // light out of a window has no bulb that could glint in a puddle: what is seen there is the window
+    let before = shiny; lightFrom(s, p, dir, c, f0, &dull, &shiny); if (l.kind > 2.5) { shiny = mix(before, shiny, smoothstep(0.2, 0.5, s.rough)); }
+#else
     lightFrom(s, p, dir, c, f0, &dull, &shiny);
+#endif
   }
 #if LEVEL
   lvLamps(room, s, p, f0, &dull, &shiny);
