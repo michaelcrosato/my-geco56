@@ -3,7 +3,7 @@ import type { Entity } from '../core/entity'
 import { check } from '../core/errors'
 import type { Place } from '../core/math'
 import type { Vector3 } from 'three'
-import type { CameraRig } from '../render/camera'
+import type { Eye } from '../render/eyes'
 import { Level, surfacesOf, type LevelHoldOptions, type LevelMapOptions, type LevelRoomOptions } from './level/level'
 import { Door, type DoorOptions } from './level/doors'
 import { makeBuilding, makeCity, makeDungeon, makeVillage, type Building, type BuildingOptions, type City, type CityOptions, type Dungeon, type DungeonOptions, type Village, type VillageOptions } from './level/places'
@@ -61,6 +61,12 @@ export const levelPlugin: Plugin = {
     g.door = (o) => new Door(g, check(o, 'DoorOptions', 'g.door'), surfacesOf(g)); g.arena = (o = {}) => makeArena(g, check(o, 'ArenaOptions', 'g.arena')); g.fence = (points, name, o = {}) => makeFence(g, points, name, check(o, 'FenceOptions', 'g.fence')); g.stairs = (o) => makeStairs(g, check(o, 'StairsOptions', 'g.stairs')); g.bridge = (a, b, o = {}) => makeBridge(g, a, b, check(o, 'BridgeOptions', 'g.bridge'))
     g.platform = (o = {}) => makePlatform(g, check(o, 'PlatformOptions', 'g.platform')); g.island = (o) => makeIsland(g, check(o, 'IslandOptions', 'g.island')); g.spring = (o) => makeSpring(g, check(o, 'SpringOptions', 'g.spring')); g.hazard = ((kind: HazardKind, o: HazardOptions) => new Hazard(g, kind, check(o, 'HazardOptions', 'g.hazard'))) as Game['hazard']
   },
-  sceneStart(g) { g.on('view', (rig: CameraRig) => { const i = g.render.rigs.indexOf(rig); for (const l of live) l.viewed(i) }) },
-  tick(_g, dt) { if (live.some((l) => l.gone)) live = live.filter((l) => !l.gone); for (const l of live) l.tick(dt) }, frame(g, dt) { const eyes = g.render.rigs.map((r) => r.three.position); let near: Level | undefined, d = Infinity; for (const l of live) { const q = l.gone ? Infinity : Math.min(...eyes.map((e) => l.distanceTo(e))) /* whoever sits in one of them needs it more than who walks past another */; if (q < d) { d = q; near = l } } for (const l of live) if (!l.gone && l !== near) l.frame(false, dt); near?.frame(true, dt) /* last, for it has the last word about the light */; poolOf(g).frame(eyes, 60 / Math.max(10, g.render.rigs[0].three.fov) * g.render.quality.view, g.render.jumped) }, draw(g) { if (g.render.jumped) this.frame!(g, 0, g.alpha) }, sceneEnd() { for (const l of live) if (!l.gone) l.dispose(); live = []; endPool() },
+  sceneStart(g) { const several = () => g.render.eyes.list.length > 1; g.on('view', (_rig: unknown, eye: Eye) => { if (several()) for (const l of live) if (!l.gone) l.viewed(eye) }); g.on('viewed', () => { if (several()) for (const l of live) if (!l.gone && l.mine.length) return l.rested() }) },
+  tick(_g, dt) { if (live.some((l) => l.gone)) live = live.filter((l) => !l.gone); for (const l of live) l.tick(dt) },
+  frame(g, dt) {
+    const { list } = g.render.eyes, { common } = g.render.gpu; for (const l of live) l.mine.length = 0; if (common) { const { asks } = common; asks.LV_CUT = asks.LV_SUN = asks.LV_AGE = asks.LV_YEARS = false }
+    for (const e of list) { let near: Level | undefined, d = Infinity; for (const l of live) { const q = l.gone ? Infinity : l.distanceTo(e.from); if (q < d) { d = q; near = l } } near?.mine.push(e) }
+    const first = live.find((l) => l.mine[0] === list[0]); for (const l of live) if (!l.gone && l !== first) l.frame(dt); first?.frame(dt) /* last, for that of the first eye has the last word about the light */; poolOf(g).frame(list, g.render.quality.view, g.render.jumped)
+  },
+  draw(g) { if (g.render.jumped) this.frame!(g, 0, g.alpha) }, sceneEnd() { for (const l of live) if (!l.gone) l.dispose(); live = []; endPool() },
 }

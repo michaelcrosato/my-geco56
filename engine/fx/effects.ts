@@ -160,7 +160,7 @@ export class Effects {
   }
 
   /** The eye that is nearest: in a divided picture everybody has one. */
-  eye(p: Vector3): Vector3 { const { rigs } = this.g.render; let best = rigs[0].three.position; for (const r of rigs) if (r.three.position.distanceToSquared(p) < best.distanceToSquared(p)) best = r.three.position; return best }
+  eye(p: Vector3): Vector3 { return this.g.render.eyes.nearest(p).at }
 
   /** How big a thing is, measured once. */
   shapeOf(e: Entity): Shape {

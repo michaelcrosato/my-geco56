@@ -97,7 +97,7 @@ export class Runner implements Rules, Maker {
     m.strength = b.work?.past ? 0 : 90; if (c._ice && m.grounded) { c.vel.set(0, 0, 0); if (c.rooted > 0) c.rooted -= STEP; return }
     if (this.kicked) this.kicks(this.kicked)
     // Whoever was put somewhere else holds on to nothing there, and may take hold of what is; and a move that takes him from one place to another, over a fence say, is over. However deep he fell before, he does not land from it.
-    if (Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) { if (b.on === 'hold' || b.flows && !b.carried && S.state !== 'glide') this.to(undefined, true); b.lead = undefined; b.toy?.leaves(this.at); if (b.work) { b.work.called = true; this.puts() } if (b.flows) { b.again = 0; b.fell = Math.min(0, c.vel.y) } }
+    if (Math.abs(c.pos.x - this.at.x) + Math.abs(c.pos.y - this.at.y) + Math.abs(c.pos.z - this.at.z) > Math.max(2, c.height)) { if (b.on === 'hold' && !b.rider /* he is where his bearer is */ || b.flows && !b.carried && S.state !== 'glide') this.to(undefined, true); b.lead = undefined; if (!this.gone) b.toy?.leaves(this.at); if (b.work) { b.work.called = true; this.puts() } if (b.flows) { b.again = 0; b.fell = Math.min(0, c.vel.y) } } this.gone = false
     this.sort(); const { yaw } = c; b.moved = false; b.locked = c.rooted > 0 || b.flows && !!this.ways.held?.(b); this.wishes(); this.blows(); this.orders()
     // A rope comes before everything else: it hears its buttons, and does what it does while it has not got hold of him.
     const { tow } = S; if (tow && c.alive && !S.floats) { if (b.steered && tow.read(c.player!)) b.pad.eat('crouch'); if (!ROPED.has(S.state)) tow.step(STEP) }
@@ -160,7 +160,8 @@ export class Runner implements Rules, Maker {
   }
   /** hero.do: a move that is asked for by name begins with the next step, as if every button were pressed just now. */
   private orders() {
-    const o = this.order; if (!o || o.on) return; const { b } = this; b.target = o.at; b.found = undefined; b.pad.willing = true; const no = this.against(o.x); if (!no) { o.on = true; this.begins(o.x); if (this.order === o && 'legs' in o.x.m && endless(o.x)) this.finish(true) /* nobody waits for the end of a dance */ } b.pad.willing = false; b.found = undefined /* the next press of [use] is about something else */; if (no) this.finish(false)
+    // The same work once more, on another thing: what he found the last time is over, and so is the move he is still in, but not this order.
+    const o = this.order; if (!o || o.on) return; const { b } = this; b.target = o.at; b.found = undefined; b.pad.willing = true; const no = this.against(o.x); if (!no) { if ('legs' in o.x.m && b.busy && b.job.x === o.x) { const { found } = b; this.puts(undefined, true); b.found = found } o.on = true; this.begins(o.x); if (this.order === o && 'legs' in o.x.m && endless(o.x)) this.finish(true) /* nobody waits for the end of a dance */ } b.pad.willing = false; b.found = undefined /* the next press of [use] is about something else */; if (no) this.finish(false)
   }
   private finish(ok: boolean) { const o = this.order; this.order = this.b.target = undefined; if (o) { this.c.g.clock.woke = true; o.done(ok) } }
   /** Whoever looks through his own eyes sees a hand do it. */
@@ -396,6 +397,7 @@ export class Runner implements Rules, Maker {
   private late?: { x: Entry; at: Entity; o: Use; until: number }
   private reaches(x: Entry, at: Entity, o: Use) { const { b } = this; b.found = new Work(at, { how: x.name as Use['how'], ...o }); const no = this.against(x); if (!no) this.begins(x); b.found = undefined; return !no }
   makes(at: Entity, lead: string, mate: string, does?: () => void) { const { b } = this, m = bodyOf(at); if (!m || b.pair || m.pair) return false; this.arrives(); ((at as Nimble).skills.by as Runner).arrives(); joins(b, m, lead, mate, does); return true }
+  /** Went through an opening, not put somewhere by hand. */ private gone = false; through() { this.gone = true }
   /** Somebody else has moved him until now: from here on he goes by himself. */ private arrives() { copy(this.at, this.c.pos); this.b.m.grounded = true; this.b.m.air = 0; this.sort() }
   get made() { return !!this.b.pair }
   get bound() { const { pair, rider, load, work, body } = this.b; return !!pair || !!rider || !!bodyOf(load?.e) || !!work && (!!bodyOf(work.e) || !!toyOf(this.b, work.e)) || body.name === 'cups' || body.name === 'reaches_down' }

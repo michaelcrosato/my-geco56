@@ -166,6 +166,8 @@ export class Work {
   /** Where the places on it were before they were moved about. */ homes?: { left: V3; right: V3 }
 }
 /** What g.use says that a thing does. */
+/** Can it still be worked on? What g.use offers says so with when: whoever holds the button does not dig on where there is nothing left to dig. */
+export const asks = (b: Body, e: Entity): boolean => { const u = ((b.e.g as any)._usable as { e: Entity; done: boolean; o: { when?(who: Entity): boolean } }[] | undefined)?.find((x) => x.e === e); return !u || !u.done && u.o.when?.(b.e) !== false }
 export const runOf = (b: Body, e: Entity): (() => void) | undefined => { const u = ((b.e.g as any)._usable as { e: Entity; done: boolean; o: { once?: boolean; run(who: Entity, self: Entity): void } }[] | undefined)?.find((x) => x.e === e && !x.done); return u && (() => { if (u.o.once) u.done = true; u.o.run(b.e, e); e.emit('interact', b.e) }) }
 
 // ---- getting there ----

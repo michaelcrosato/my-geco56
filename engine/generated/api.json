@@ -1027,6 +1027,107 @@
     }
    ]
   },
+  "Bag": {
+   "file": "engine/kit/bag.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "add",
+     "sig": "add(id: string | Record<string, number>, n?: number, quiet?: boolean): number",
+     "doc": "Puts things in: bag.add('wood', 3), bag.add({ wood: 3, rope: 1 }). Gives how many found no room. quiet: without a word to the player."
+    },
+    {
+     "name": "at",
+     "sig": "at(who?: Entity): number",
+     "doc": "The slot that somebody has lit, from 0."
+    },
+    {
+     "name": "bar",
+     "sig": "bar: number",
+     "doc": "So many of them stand in the bar."
+    },
+    {
+     "name": "count",
+     "sig": "count(id: string): number",
+     "doc": "How many of it are in there."
+    },
+    {
+     "name": "has",
+     "sig": "has(what: string | Record<string, number>, n?: number): boolean",
+     "doc": "Is so much of it there? bag.has('wood', 3), bag.has({ wood: 3, rope: 1 })."
+    },
+    {
+     "name": "held",
+     "sig": "held(who?: Entity): Holding",
+     "doc": "What somebody has in his hand: { id, n, item }."
+    },
+    {
+     "name": "item",
+     "sig": "item(id: string): BagItem",
+     "doc": "What is known of a thing. A name nobody has described is a library model, or only a word."
+    },
+    {
+     "name": "light",
+     "sig": "light(i: number, who?: Entity)",
+     "doc": "Lights a slot of the bar: what is in it is in the hand."
+    },
+    {
+     "name": "make",
+     "sig": "make(o: BenchOptions): Promise<void>",
+     "doc": "Making things out of others, side by side with the bag: await bag.make({ title: 'Workbench', recipes: { plank: { wood: 2 } } })."
+    },
+    {
+     "name": "money",
+     "sig": "money: number",
+     "doc": "Money. Write to it to give or take some."
+    },
+    {
+     "name": "o",
+     "sig": "o: BagOptions",
+     "doc": ""
+    },
+    {
+     "name": "open",
+     "sig": "open(who?: Entity)",
+     "doc": "Shows it: with a chest both, side by side."
+    },
+    {
+     "name": "room",
+     "sig": "room(id: string): number",
+     "doc": "How many more of it would find room."
+    },
+    {
+     "name": "slots",
+     "sig": "slots: (Stack | null)[]",
+     "doc": ""
+    },
+    {
+     "name": "spill",
+     "sig": "spill(at: Place, what: Record<string, number>)",
+     "doc": "Lets things fall at a place, that fly into the bag of whoever comes near: bag.spill(tree, { wood: 3 })."
+    },
+    {
+     "name": "take",
+     "sig": "take(what: string | Record<string, number>, n?: number): boolean",
+     "doc": "Takes things out, all or nothing: bag.take('wood', 2), bag.take({ wood: 2, rope: 1 }). False: there was not so much."
+    },
+    {
+     "name": "tool",
+     "sig": "tool(word: string, who?: Entity): Holding",
+     "doc": "The best thing for a work, the one in the hand first: bag.tool('chop', who)?.item.power."
+    },
+    {
+     "name": "trade",
+     "sig": "trade(o?: TradeOptions): Promise<void>",
+     "doc": "Buying and selling, side by side with the bag: await bag.trade({ title: 'Seeds', sells: ['carrot_seeds', 'spade'] })."
+    },
+    {
+     "name": "use",
+     "sig": "use(i: number, who?: Entity): boolean",
+     "doc": "Uses the thing in a slot, as whoever holds it would. False: there is nothing to do with it."
+    }
+   ]
+  },
   "Battle": {
    "file": "engine/kit/battle/fight.ts",
    "doc": "",
@@ -3039,6 +3140,11 @@
    "doc": "A camera that knows how to follow, frame, shake and cut.",
    "members": [
     {
+     "name": "bend",
+     "sig": "bend(p: Vector3, q: Quaternion, near: number)",
+     "doc": ""
+    },
+    {
      "name": "cut",
      "sig": "cut()",
      "doc": "Jumps to the right place at once, without gliding."
@@ -4479,6 +4585,11 @@
    "doc": "",
    "members": [
     {
+     "name": "asks",
+     "sig": "asks: Partial<Record<keyof Gpu['turns'], boolean>>",
+     "doc": "Which of the switches of all shaders this needs in the picture that comes next."
+    },
+    {
      "name": "dispose",
      "sig": "dispose()",
      "doc": "The scene is over."
@@ -5139,6 +5250,87 @@
    ],
    "up": "Entity"
   },
+  "Crop": {
+   "file": "engine/kit/field/crops.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "again",
+     "sig": "again: number",
+     "doc": ""
+    },
+    {
+     "name": "days",
+     "sig": "days: number",
+     "doc": ""
+    },
+    {
+     "name": "gives",
+     "sig": "gives: [number, number]",
+     "doc": ""
+    },
+    {
+     "name": "id",
+     "sig": "id: string",
+     "doc": ""
+    },
+    {
+     "name": "label",
+     "sig": "label: string",
+     "doc": ""
+    },
+    {
+     "name": "look",
+     "sig": "look: CropName",
+     "doc": ""
+    },
+    {
+     "name": "moon",
+     "sig": "moon: boolean",
+     "doc": ""
+    },
+    {
+     "name": "price",
+     "sig": "price: number",
+     "doc": ""
+    },
+    {
+     "name": "seasons",
+     "sig": "seasons: readonly FieldSeason[]",
+     "doc": ""
+    },
+    {
+     "name": "seeds",
+     "sig": "seeds: number",
+     "doc": ""
+    },
+    {
+     "name": "size",
+     "sig": "size: number",
+     "doc": ""
+    },
+    {
+     "name": "tender",
+     "sig": "tender: boolean",
+     "doc": ""
+    },
+    {
+     "name": "text",
+     "sig": "text: string",
+     "doc": ""
+    },
+    {
+     "name": "thirst",
+     "sig": "thirst: number",
+     "doc": ""
+    },
+    {
+     "name": "tint",
+     "sig": "tint: Tint",
+     "doc": ""
+    }
+   ]
+  },
   "Crossing": {
    "file": "engine/kit/traffic.ts",
    "doc": "Where streets meet.",
@@ -5213,6 +5405,11 @@
      "name": "landing",
      "sig": "landing: { t: number; y: number; speed: number } | null",
      "doc": "Where this flight ends, or the pull over an edge: in how many seconds, how high, how fast he falls then."
+    },
+    {
+     "name": "leaps",
+     "sig": "leaps: number",
+     "doc": "How often that was: not every step is drawn."
     },
     {
      "name": "ledge",
@@ -5471,6 +5668,163 @@
      "name": "t",
      "sig": "t: number",
      "doc": "Along the track, 0..1."
+    }
+   ]
+  },
+  "DayPlan": {
+   "file": "engine/kit/days.ts",
+   "doc": "What a day is like.",
+   "members": [
+    {
+     "name": "from",
+     "sig": "from: number",
+     "doc": "The hours of what falls, for rain, storms and snow."
+    },
+    {
+     "name": "frost",
+     "sig": "frost: boolean",
+     "doc": "Frost in the night before it."
+    },
+    {
+     "name": "to",
+     "sig": "to: number",
+     "doc": ""
+    },
+    {
+     "name": "weather",
+     "sig": "weather: WeatherName",
+     "doc": ""
+    }
+   ]
+  },
+  "Days": {
+   "file": "engine/kit/days.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "asleep",
+     "sig": "asleep: boolean",
+     "doc": "Do they sleep just now?"
+    },
+    {
+     "name": "bed",
+     "sig": "bed(e: Entity)",
+     "doc": "Makes a bed of something: whoever uses it goes to sleep."
+    },
+    {
+     "name": "clock",
+     "sig": "clock: string",
+     "doc": "The hour as players read it: '13:30'."
+    },
+    {
+     "name": "count",
+     "sig": "count(what: string, n?: number, o?: { icon?: string; label?: string; kind?: ReportRowOptions['kind'] })",
+     "doc": "Adds something up for the report of the evening: days.count('fish', 1, { icon: 'fish', label: 'Fish caught' }). What is reaped, sold and bought counts by itself."
+    },
+    {
+     "name": "counted",
+     "sig": "counted(what: string): number",
+     "doc": "What has been added up today."
+    },
+    {
+     "name": "date",
+     "sig": "date: number",
+     "doc": "The day of the season, from 1."
+    },
+    {
+     "name": "day",
+     "sig": "day: number",
+     "doc": "Days since the beginning, from 1."
+    },
+    {
+     "name": "each",
+     "sig": "each(fn: HoursFn): () => void",
+     "doc": "Runs with the hours that pass, a night in a few large pieces: for whatever ripens, bakes or gets hungry."
+    },
+    {
+     "name": "feasts",
+     "sig": "feasts(day?: number): DayFeastOptions[]",
+     "doc": "The feasts of a day."
+    },
+    {
+     "name": "from",
+     "sig": "from: number",
+     "doc": ""
+    },
+    {
+     "name": "hour",
+     "sig": "hour: number",
+     "doc": "The hour, with decimals: 13.5 is half past one. After midnight it goes on: 25 is one in the night."
+    },
+    {
+     "name": "length",
+     "sig": "length: number",
+     "doc": ""
+    },
+    {
+     "name": "letter",
+     "sig": "letter(o: DayLetterOptions)",
+     "doc": "Somebody writes: it comes tomorrow, or on the day you say."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": "The day as players read it: 'Spring 3'."
+    },
+    {
+     "name": "o",
+     "sig": "o: DaysOptions",
+     "doc": ""
+    },
+    {
+     "name": "saves",
+     "sig": "saves()",
+     "doc": "Writes everything down now. It happens by itself every few seconds and each morning."
+    },
+    {
+     "name": "season",
+     "sig": "season: FieldSeason",
+     "doc": "The season, or spring where there is none."
+    },
+    {
+     "name": "sleep",
+     "sig": "sleep(who?: Entity): Promise<void>",
+     "doc": "The day is over: lies down, tells what was done, and wakes everybody on the next morning. With several players it waits until all have gone to bed."
+    },
+    {
+     "name": "stands",
+     "sig": "stands: boolean",
+     "doc": "Set true and the clock stands: for a feast, a cave. While somebody who plays alone reads what is said it does so by itself."
+    },
+    {
+     "name": "to",
+     "sig": "to: number",
+     "doc": ""
+    },
+    {
+     "name": "today",
+     "sig": "today: DayPlan",
+     "doc": "What today is like, and what tomorrow will be."
+    },
+    {
+     "name": "tomorrow",
+     "sig": "tomorrow: DayPlan",
+     "doc": ""
+    },
+    {
+     "name": "waiting",
+     "sig": "waiting(): DayLetterOptions[]",
+     "doc": "Letters that lie there unread."
+    },
+    {
+     "name": "weather",
+     "sig": "weather: Weather",
+     "doc": "What falls on fields just now."
+    },
+    {
+     "name": "year",
+     "sig": "year: number",
+     "doc": "From 1."
     }
    ]
   },
@@ -6486,6 +6840,148 @@
     }
    ]
   },
+  "Eye": {
+   "file": "engine/render/eyes.ts",
+   "doc": "One that looks. For every player there is one, as long as their camera lasts, so whoever keeps something for an eye keeps it by this.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3",
+     "doc": "Where it stands."
+    },
+    {
+     "name": "by",
+     "sig": "by: Eye",
+     "doc": "Whose picture it is in: the eye before the glass."
+    },
+    {
+     "name": "coarse",
+     "sig": "coarse: number",
+     "doc": "So many times as coarse as the picture of a player are its pixels: simpler shapes will do."
+    },
+    {
+     "name": "cut",
+     "sig": "cut: Plane",
+     "doc": "Nothing on the far side of this is seen: the glass of a mirror."
+    },
+    {
+     "name": "far",
+     "sig": "far(p: Vector3): number",
+     "doc": "Metres to a place, more for one whose picture is coarse."
+    },
+    {
+     "name": "from",
+     "sig": "from: Vector3",
+     "doc": "Where its view begins: the same place, but for a mirror a place before the glass, and for a portal one before its other end. What stands between the two is not seen. Rooms and their air go by this one."
+    },
+    {
+     "name": "frustum",
+     "sig": "frustum: Frustum",
+     "doc": "What it sees."
+    },
+    {
+     "name": "high",
+     "sig": "high: number",
+     "doc": "Page pixels from the top to the bottom of what its lens sees."
+    },
+    {
+     "name": "led",
+     "sig": "led: CameraRig",
+     "doc": "The camera behind a monitor, if that is one that follows somebody as those of players do."
+    },
+    {
+     "name": "look",
+     "sig": "look()",
+     "doc": "Looks again: its camera has been moved."
+    },
+    {
+     "name": "pixel",
+     "sig": "pixel: number",
+     "doc": "Metres that a page pixel covers one metre ahead: for lines that shall never get thinner than one."
+    },
+    {
+     "name": "rig",
+     "sig": "rig: CameraRig",
+     "doc": "The camera of a player, if it is one."
+    },
+    {
+     "name": "root",
+     "sig": "root: Eye",
+     "doc": "The player's eye that it belongs to: itself, or the one that sees it in a mirror. Nobody's for a monitor."
+    },
+    {
+     "name": "sees",
+     "sig": "sees(x: number, y: number, z: number, r: number): boolean",
+     "doc": "Is any of a ball in its picture?"
+    },
+    {
+     "name": "three",
+     "sig": "three: PerspectiveCamera",
+     "doc": ""
+    },
+    {
+     "name": "zoom",
+     "sig": "zoom: number",
+     "doc": "So many times as large as through the usual lens is what it sees: things can be told apart as much farther away."
+    }
+   ]
+  },
+  "Eyes": {
+   "file": "engine/render/eyes.ts",
+   "doc": "Who looks at the scene in this picture.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3[]",
+     "doc": "Where all of them stand, in the same order."
+    },
+    {
+     "name": "far",
+     "sig": "far(p: Vector3): number",
+     "doc": "The same, as large as it looks: a coarse picture counts as farther away."
+    },
+    {
+     "name": "list",
+     "sig": "list: Eye[]",
+     "doc": "All that look at the scene in this picture: first one for each part of the display, then all others."
+    },
+    {
+     "name": "most",
+     "sig": "most: number",
+     "doc": "So many of them at once at most, as things are now: whoever makes room for each of them makes it for all."
+    },
+    {
+     "name": "near",
+     "sig": "near(p: Vector3): number",
+     "doc": "Metres from the nearest of them to a place."
+    },
+    {
+     "name": "nearest",
+     "sig": "nearest(p: Vector3): Eye",
+     "doc": "The nearest of them."
+    },
+    {
+     "name": "of",
+     "sig": "of(rig: CameraRig): Eye",
+     "doc": "The eye behind a camera."
+    },
+    {
+     "name": "own",
+     "sig": "own: Eye[]",
+     "doc": "Those of the players alone, one for each part of the display. For what hangs on whom a camera follows, never for whether something is drawn."
+    },
+    {
+     "name": "sees",
+     "sig": "sees(x: number, y: number, z: number, r: number): boolean",
+     "doc": "Does any of them see some of a ball?"
+    },
+    {
+     "name": "set",
+     "sig": "set(rigs: readonly CameraRig[], others: readonly Eye[]): boolean",
+     "doc": "Says who looks: the cameras of the display, and who else. Is there somebody among them whom nobody knew of until now?"
+    }
+   ]
+  },
   "Fate": {
    "file": "engine/kit/town/fate.ts",
    "doc": "Events and goals of one town. Everything it keeps is plain data.",
@@ -6599,43 +7095,194 @@
    ]
   },
   "Field": {
-   "file": "engine/kit/runner/rules.ts",
-   "doc": "What lies along the way, in the order in which one comes to it, and what of it is near a place.",
+   "file": "engine/kit/field.ts",
+   "doc": "",
    "members": [
     {
-     "name": "add",
-     "sig": "add(q: Solid): Solid",
+     "name": "alive",
+     "sig": "alive: boolean",
+     "doc": "Is it there?"
+    },
+    {
+     "name": "at",
+     "sig": "at(place: Place): FieldSquare  or  at(c: number, r: number): FieldSquare",
+     "doc": "The square at a place, or in a column and row counted from 0."
+    },
+    {
+     "name": "cell",
+     "sig": "cell: number",
      "doc": ""
     },
     {
-     "name": "all",
-     "sig": "all: Solid[]",
+     "name": "choose",
+     "sig": "choose(crop: string, who?: Entity)",
+     "doc": "What is sown from now on, by everybody or by one of them."
+    },
+    {
+     "name": "cols",
+     "sig": "cols: number",
      "doc": ""
     },
     {
-     "name": "forget",
-     "sig": "forget(s: number)",
-     "doc": "Lets go of what lies behind."
+     "name": "count",
+     "sig": "count(what: FieldWork | 'ripe' | 'growing' | (string & {})): number",
+     "doc": "How many squares ask for a work ('water'), are 'ripe' or 'growing', or bear a crop."
     },
     {
-     "name": "look",
-     "sig": "look(from: number, to: number): number",
-     "doc": "What lies between two places."
+     "name": "crops",
+     "sig": "crops: Map<string, Crop>",
+     "doc": "What grows here, by name."
     },
     {
-     "name": "n",
-     "sig": "n: number",
+     "name": "do",
+     "sig": "do(work: FieldWork, at: FieldSquare | Place, o?: { /** What is sown. */ crop?: string; who?: Entity }): number",
+     "doc": "Does a work on a square: field.do('water', square), field.do('sow', square, { crop: 'carrot' }). With who the seeds come out of his bag. Gives the pieces that were reaped, and -1 where it cannot be done."
+    },
+    {
+     "name": "help",
+     "sig": "help(who: Entity, works?: FieldWork[]): { stop(): void }",
+     "doc": "Sends somebody to work here by himself: field.help(mira, ['water', 'reap']). He goes from square to square as long as there is something to do. Give back stops it."
+    },
+    {
+     "name": "o",
+     "sig": "o: FieldOptions",
      "doc": ""
     },
     {
-     "name": "near",
-     "sig": "near: Solid[]",
-     "doc": "Those near the place asked for last, and how many: the list is used again and again."
+     "name": "pass",
+     "sig": "pass(hours: number, weather?: Partial<Weather>)",
+     "doc": "So many hours go by: what is wet grows and dries. It happens by itself."
+    },
+    {
+     "name": "place",
+     "sig": "place(s: FieldSquare, out?: Vector3): Vector3",
+     "doc": "The middle of a square in the world."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": "Its middle, on the ground."
     },
     {
      "name": "remove",
-     "sig": "remove(q: Solid)",
+     "sig": "remove()",
+     "doc": "Takes it away, with all that grows there."
+    },
+    {
+     "name": "rows",
+     "sig": "rows: number",
      "doc": ""
+    },
+    {
+     "name": "seed",
+     "sig": "seed(who?: Entity): string",
+     "doc": "What somebody would sow now: the seeds in his hand, else the last kind he has seeds of."
+    },
+    {
+     "name": "squares",
+     "sig": "squares: readonly FieldSquare[]",
+     "doc": "Every square, row by row: { dug, wet, crop, age, ripe … }."
+    },
+    {
+     "name": "store",
+     "sig": "store: Record<string, number>",
+     "doc": "What was reaped, where there is no bag to put it in."
+    },
+    {
+     "name": "warm",
+     "sig": "warm: boolean",
+     "doc": "Is its earth warm? No frost and no snow then, and every season is right."
+    },
+    {
+     "name": "water",
+     "sig": "water(at: Place, r?: number): number",
+     "doc": "Waters all that lies within some metres of a place: for a sprinkler, or a cloud. Gives how many squares."
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": ""
+    }
+   ]
+  },
+  "FieldSquare": {
+   "file": "engine/kit/field/rules.ts",
+   "doc": "One square of a field. Read it; change it by field.do().",
+   "members": [
+    {
+     "name": "age",
+     "sig": "age: number",
+     "doc": "How far it is: 0 sown, 1 ripe."
+    },
+    {
+     "name": "c",
+     "sig": "c: number",
+     "doc": ""
+    },
+    {
+     "name": "care",
+     "sig": "care: number",
+     "doc": "Share of its life in which it had what it needs, 0 to 1."
+    },
+    {
+     "name": "crop",
+     "sig": "crop: string",
+     "doc": "What grows there."
+    },
+    {
+     "name": "dead",
+     "sig": "dead: boolean",
+     "doc": "It has withered."
+    },
+    {
+     "name": "dry",
+     "sig": "dry: number",
+     "doc": "Days it has gone without water; above 1 it hangs its leaves."
+    },
+    {
+     "name": "dug",
+     "sig": "dug: boolean",
+     "doc": "Has the earth been turned?"
+    },
+    {
+     "name": "giant",
+     "sig": "giant: boolean",
+     "doc": "One in thirty grows into a giant and gives five times as much."
+    },
+    {
+     "name": "hours",
+     "sig": "hours: number",
+     "doc": "Hours since it was sown."
+    },
+    {
+     "name": "i",
+     "sig": "i: number",
+     "doc": "Its number, row by row."
+    },
+    {
+     "name": "look",
+     "sig": "look: number",
+     "doc": "Which of its shapes it has."
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": ""
+    },
+    {
+     "name": "ripe",
+     "sig": "ripe: boolean",
+     "doc": "Can it be reaped?"
+    },
+    {
+     "name": "weeds",
+     "sig": "weeds: number",
+     "doc": "0 to 1: weeds that slow it down."
+    },
+    {
+     "name": "wet",
+     "sig": "wet: number",
+     "doc": "0 dry to 1 soaked."
     }
    ]
   },
@@ -7243,6 +7890,12 @@
      "file": "engine/ai/bots.ts"
     },
     {
+     "name": "bag",
+     "sig": "bag(o?: BagOptions): Bag",
+     "doc": "A bag of slots with stacks, a bar at the bottom and money, for every kind of game: const bag = g.bag({ start: { axe: 1 } }), then bag.add('wood', 3), bag.take({ wood: 2 }), bag.count('wood'). With at: a chest.",
+     "file": "engine/kit/bag.ts"
+    },
+    {
      "name": "ball",
      "sig": "ball(o: ShapeOptions & Steered): Hero  or  ball(o: ShapeOptions): Prop",
      "doc": "A ball, centred on pos.",
@@ -7311,7 +7964,7 @@
     {
      "name": "bot",
      "sig": "bot(player: Player, how: BotKind | ((p: Player, pilot: Autopilot, dt: number) => void), o?: BotOptions): Autopilot",
-     "doc": "Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer, driver (through the streets of a city); or your own function, which calls p.input.set({ … }).",
+     "doc": "Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer, driver (through the streets of a city), gardener (works at a g.field); or your own function, which calls p.input.set({ … }).",
      "file": "engine/ai/bots.ts"
     },
     {
@@ -7413,7 +8066,7 @@
     {
      "name": "checkpoint",
      "sig": "checkpoint(name: string, o?: CheckpointOptions)  or  checkpoint(at: Place, yaw?: number)",
-     "doc": "Keeps everything under a name: g.checkpoint('Ward 6'). After that \"Try again\" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch (never below two fifths), papers, g.state, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over, or until the round is left. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero). In the look horror checkpoints come by themselves too (game({ checkpoints: false }) ends that); creatures then stand at their places again, none near or in sight.",
+     "doc": "Keeps everything under a name: g.checkpoint('Ward 6'). After that \"Try again\" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch (never below two fifths), papers, g.state, bags, fields and what was set down, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over, or until the round is left. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero). In the look horror checkpoints come by themselves too (game({ checkpoints: false }) ends that); creatures then stand at their places again, none near or in sight.",
      "file": "engine/kit/point.ts"
     },
     {
@@ -7487,6 +8140,12 @@
      "sig": "dance(who: Entity | Entity[], o?: DanceOptions): () => void",
      "doc": "Somebody or something dances to the music that plays: people with moves of their own, anything else bounces, sways and hops on the beat. Looks only.",
      "file": "engine/kit/rhythm.ts"
+    },
+    {
+     "name": "days",
+     "sig": "days(o?: DaysOptions): Days",
+     "doc": "Days with a clock, a bed, an evening report, seasons, weather that is announced, letters and feasts, all kept by itself: const days = g.days({ minutes: 14, bed }).",
+     "file": "engine/kit/days.ts"
     },
     {
      "name": "decal",
@@ -7565,6 +8224,12 @@
      "sig": "fence(points: Place[], name?: string, o?: FenceOptions): Fence",
      "doc": "A fence along a line: 'rails', 'picket', 'palisade', 'wire', 'stone', 'hedge' or a model's name.",
      "file": "engine/world/level.ts"
+    },
+    {
+     "name": "field",
+     "sig": "field(o?: FieldOptions): Field",
+     "doc": "Ground in squares to dig, sow, water and reap, with 35 plants that grow by the hour: g.field({ at: [0, 8], crops: ['carrot', 'tomato'] }). interact does what the square before one asks for; held, it goes on along the row.",
+     "file": "engine/kit/field.ts"
     },
     {
      "name": "filming",
@@ -7817,6 +8482,12 @@
      "file": "engine/world/props.ts"
     },
     {
+     "name": "mirror",
+     "sig": "mirror(what: Entity | Object3D | LevelThing | MirrorOptions, o?: MirrorOptions): Mirror",
+     "doc": "A mirror: g.mirror({ at: [0, 1.4, 5], yaw: Math.PI, size: [0.8, 1.8] }), or the flat front of a thing that is there: g.mirror(wardrobe). It shows what stands before it, also what nobody sees otherwise: mirror.shows(ghost), mirror.hides(vampire). mirror.sees(hero, ghost) says whether he can see her in it. See: ./geco docs views",
+     "file": "engine/kit/views.ts"
+    },
+    {
      "name": "mission",
      "sig": "mission(name: string, script: (m: Mission, g: Game) => unknown, o?: MissionOptions): MissionRun",
      "doc": "A mission, a job, a quest: plain code that waits. const won = await g.mission('Night delivery', async (m) => { m.goal('Get into the van', { at: van }); await m.until(() => van.rider === hero); m.limit(90); m.goal('Bring it to the pier', { at: pier }); await m.near(pier, 6); m.pay(200) }). Coming to the end of the script is success. Whoever fails is asked whether to try again, from its start and in the same world. What m.own() was given goes with it. Several may run side by side; one of them is shown.",
@@ -7968,6 +8639,12 @@
      "file": "engine/ui/ui.ts"
     },
     {
+     "name": "placing",
+     "sig": "placing(o?: PlacingOptions): Placing",
+     "doc": "Furniture, fences, lamps and paths that players set down themselves, with an honest preview, taking up and undo: const home = g.placing(); fifteen things are ready. What is in the hand out of a g.bag is set down with the item button; home.choose() opens a catalogue.",
+     "file": "engine/kit/placing.ts"
+    },
+    {
      "name": "plane",
      "sig": "plane(o: ShapeOptions): Prop",
      "doc": "A flat sheet facing up.",
@@ -8002,6 +8679,12 @@
      "sig": "pole(o: PoleOptions): Entity",
      "doc": "An upright pole: jump at it, climb, go round it, slide down, stand on its top.",
      "file": "engine/char/hero.ts"
+    },
+    {
+     "name": "portal",
+     "sig": "portal(a?: PortalPlace | Place | null, b?: PortalPlace | Place | null, o?: PortalOptions): [Portal, Portal]",
+     "doc": "Two openings that lead into each other: const [a, b] = g.portal({ at: [0, 5], yaw: Math.PI }, { at: [40, -3] }). One sees, walks, drives, shoots and throws through, light and sound come through, and one in the floor keeps the speed of a fall. An end may be left out and put somewhere later, onto what a ray has hit as well: a.put(g.ray(eye, dir)). See: ./geco docs views",
+     "file": "engine/kit/portal.ts"
     },
     {
      "name": "portrait",
@@ -8476,6 +9159,12 @@
      "file": "engine/kit/vehicle.ts"
     },
     {
+     "name": "view",
+     "sig": "view(o: ViewOptions): SceneView",
+     "doc": "A camera that films all the time: g.view({ from: [4, 3, 0], at: hero, on: tv }) shows it on the front of a thing, view.map in any material, view.camera follows whom you like. It costs nothing while nobody sees where it is shown.",
+     "file": "engine/kit/views.ts"
+    },
+    {
      "name": "village",
      "sig": "village(o?: VillageOptions): Village",
      "doc": "Houses round a square, on any ground, with ways, lamps, a well and a market.",
@@ -8533,7 +9222,7 @@
     {
      "name": "worldMap",
      "sig": "worldMap: WorldMap",
-     "doc": "What stands here seen from above, for maps: { image, x, z, w, h } in metres. The land or the streets, else a picture that the engine takes from above. Only for looks: every machine has its own. Set a picture of your own instead: g.worldMap = { image: 'island', area: [-200, -200, 200, 200] }, that is [minX, minZ, maxX, maxZ]; null brings the engine's back.",
+     "doc": "What stands here seen from above, for maps: { image, x, z, w, h } in metres. The land or the streets, else a picture that the engine takes from above, but for games with a journal: there a map has to be found or drawn. Only for looks: every machine has its own. Set a picture of your own instead: g.worldMap = { image: 'island', area: [-200, -200, 200, 200] }, that is [minX, minZ, maxX, maxZ]; null brings the engine's back.",
      "file": "engine/world/world.ts"
     },
     {
@@ -8861,8 +9550,8 @@
     },
     {
      "name": "turns",
-     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; SHINE: boolean; LV_YEARS: boolean; }",
-     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. LV_YEARS: not all of its rooms are of the same age. NEAR: things that stand close to each other darken and light each other (render/bounce.ts). SHINE: what is wet or polished mirrors what stands around it (mirrored() in parts.ts)."
+     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; SHINE: boolean; LV_YEARS: boolean; SEASON: boolean; }",
+     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. LV_YEARS: not all of its rooms are of the same age. NEAR: things that stand close to each other darken and light each other (render/bounce.ts). SHINE: what is wet or polished mirrors what stands around it (mirrored() in parts.ts). SEASON: leaves and grass wear the colours of a season (world/season.ts)."
     },
     {
      "name": "unslot",
@@ -9812,6 +10501,23 @@
      "doc": "Seconds the way takes."
     }
    ]
+  },
+  "Holding": {
+   "file": "engine/kit/bag/of.ts",
+   "doc": "What a slot holds, with what is known of it.",
+   "members": [
+    {
+     "name": "item",
+     "sig": "item: BagItem",
+     "doc": ""
+    },
+    {
+     "name": "model",
+     "sig": "model(): Object3D",
+     "doc": "What is seen in the hand."
+    }
+   ],
+   "up": "Stack"
   },
   "Hook": {
    "file": "engine/gpu/shader.ts",
@@ -11999,6 +12705,23 @@
      "doc": "Moves through HTML of your own with every device, as through the engine's menus: its buttons, links and fields are lit one after the other (class ui-on) by arrows, W A S D, sticks and direction pads, pressed by Enter, Space and the bottom button, and left and right move a range or a select. An element with data-f can be lit as well and gets a 'pick' event. Meanwhile the game hears no controls; g.paused is yours. Gives a function that ends it: const close = g.ui.nav.over(el, { back: () => { close(); el.remove() } })."
     }
    ]
+  },
+  "Mirror": {
+   "file": "engine/kit/views.ts",
+   "doc": "A mirror. Made by g.mirror().",
+   "members": [
+    {
+     "name": "age",
+     "sig": "age: number",
+     "doc": "0 new, 1 blind with age."
+    },
+    {
+     "name": "sees",
+     "sig": "sees(who: Entity, what: Entity | Place): boolean",
+     "doc": "Can somebody see something in it: is there a way from their eyes to the glass and on to it? A question about places, the same on every machine."
+    }
+   ],
+   "up": "Shows"
   },
   "Mission": {
    "file": "engine/kit/mission.ts",
@@ -14318,6 +15041,11 @@
      "doc": ""
     },
     {
+     "name": "glimpse",
+     "sig": "glimpse(scene: Scene, cam: PerspectiveCamera, to: Sheet, cut?: Plane)",
+     "doc": "What one of the others sees who look at the scene: a mirror, a monitor, a portal (panes.ts). The same things in the same light as for those who play, solid and seen through, but without what only a whole picture has: glow, light that goes from thing to thing, focus and the colours of the look, for all that is added to the picture in which it is shown. So to holds light, not colours. cut: nothing on the far side of that is seen."
+    },
+    {
      "name": "glow",
      "sig": "glow: boolean",
      "doc": "Brighter than white (HDR), if they want it and the display can."
@@ -14467,6 +15195,98 @@
      "name": "rot",
      "sig": "rot: number",
      "doc": "So turned that it looks back along the way."
+    }
+   ]
+  },
+  "PlacedThing": {
+   "file": "engine/kit/placing.ts",
+   "doc": "Something that was set down.",
+   "members": [
+    {
+     "name": "bag",
+     "sig": "bag: Bag",
+     "doc": "What lies in it, if it is a chest."
+    },
+    {
+     "name": "e",
+     "sig": "e: Entity",
+     "doc": ""
+    },
+    {
+     "name": "kind",
+     "sig": "kind: string",
+     "doc": ""
+    },
+    {
+     "name": "on",
+     "sig": "on: PlacedThing",
+     "doc": "What it stands on, if that was set down as well."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": ""
+    }
+   ]
+  },
+  "Placing": {
+   "file": "engine/kit/placing.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "arrange",
+     "sig": "arrange(on?: boolean, who?: Entity)",
+     "doc": "Lets somebody take up and move what stands there, or ends that."
+    },
+    {
+     "name": "choose",
+     "sig": "choose(who?: Entity): Promise<string | null>",
+     "doc": "Opens a catalogue: what is chosen is in the hand."
+    },
+    {
+     "name": "count",
+     "sig": "count(kind?: string): number",
+     "doc": "How many there are of a kind, or in all."
+    },
+    {
+     "name": "hold",
+     "sig": "hold(kind: string | null, who?: Entity)",
+     "doc": "Gives somebody a thing to set down; null: nothing. With a bag, what is lit in its bar is in his hand by itself."
+    },
+    {
+     "name": "o",
+     "sig": "o: PlacingOptions",
+     "doc": ""
+    },
+    {
+     "name": "of",
+     "sig": "of(e: Entity): PlacedThing",
+     "doc": "The thing that an entity is."
+    },
+    {
+     "name": "put",
+     "sig": "put(kind: string, at: Place, o?: { yaw?: number }): PlacedThing",
+     "doc": "Sets something down, whatever is there: home.put('bed', [4, 2], { yaw: 1.6 }). For what stands there at the start."
+    },
+    {
+     "name": "remove",
+     "sig": "remove(x: PlacedThing | Entity)",
+     "doc": "Takes something away for good."
+    },
+    {
+     "name": "things",
+     "sig": "things: PlacedThing[]",
+     "doc": "All that was set down."
+    },
+    {
+     "name": "undo",
+     "sig": "undo(who?: Entity): boolean",
+     "doc": "Takes back the last thing somebody did here. False: there is none."
     }
    ]
   },
@@ -14835,6 +15655,64 @@
      "name": "tick",
      "sig": "tick(g: Game, dt: number)",
      "doc": "Every step, before entities."
+    }
+   ]
+  },
+  "Portal": {
+   "file": "engine/kit/portal.ts",
+   "doc": "One end of a portal. Made by g.portal().",
+   "members": [
+    {
+     "name": "open",
+     "sig": "open: boolean",
+     "doc": "Is it somewhere, and does it lead somewhere? Set false to shut it: then it is a wall of its colour."
+    },
+    {
+     "name": "other",
+     "sig": "other: Portal",
+     "doc": "Where one comes out."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": "The middle of the opening."
+    },
+    {
+     "name": "put",
+     "sig": "put(to: PortalPlace | Place | RayHit, up?: Vector3): boolean",
+     "doc": "Puts it somewhere: a place, a place with yaw and pitch, or what a ray has hit, where it hangs flat on that. up: which way is up on a floor, such as hero.forward. Where a wall is too small for it nothing happens and the answer is false."
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes both ends away."
+    },
+    {
+     "name": "size",
+     "sig": "size: [number, number]",
+     "doc": "Metres wide and high."
+    }
+   ],
+   "up": "Shows"
+  },
+  "PortalPlace": {
+   "file": "engine/kit/portal.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Place",
+     "doc": "The middle of the opening; [x, z] stands it on the ground."
+    },
+    {
+     "name": "pitch",
+     "sig": "pitch: number",
+     "doc": "Leans it back, in radians: -1.57 lies in the floor and looks up, 1.57 hangs under the ceiling and looks down. Default 0."
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "Which way it looks, in radians: 0 along +Z, as entities do. One steps in from there. Default 0."
     }
    ]
   },
@@ -15654,6 +16532,11 @@
      "name": "point",
      "sig": "point: Vector3",
      "doc": ""
+    },
+    {
+     "name": "via",
+     "sig": "via: Gate[]",
+     "doc": "Openings it went through on its way: see through."
     }
    ]
   },
@@ -15826,6 +16709,16 @@
      "doc": "Picture pixels per page pixel."
     },
     {
+     "name": "eyes",
+     "sig": "eyes: Eyes",
+     "doc": "Everything that looks at the scene in this picture: those cameras, mirrors, monitors, portals. Whatever decides what is drawn asks here."
+    },
+    {
+     "name": "fourth",
+     "sig": "fourth: FourthPart",
+     "doc": "What the quarter of the display shows that nobody has when three share it: 'all' everybody in one view, 'map', 'score' how they stand, 'title' the name of the game, or a camera of your own: new CameraRig(g). Default 'all', on weak devices the map."
+    },
+    {
      "name": "fps",
      "sig": "fps: number",
      "doc": "Average frames per second."
@@ -15913,7 +16806,7 @@
     {
      "name": "rigs",
      "sig": "rigs: CameraRig[]",
-     "doc": ""
+     "doc": "The camera of each player who has a part of the display."
     },
     {
      "name": "setEnvironment",
@@ -15972,8 +16865,8 @@
     },
     {
      "name": "views",
-     "sig": "views: View[]",
-     "doc": "How many screens share the display."
+     "sig": "views: { x: number; y: number; w: number; h: number; }[]",
+     "doc": "The parts of the display in page pixels from its top left corner, one for each player who has one."
     },
     {
      "name": "width",
@@ -17317,6 +18210,48 @@
     }
    ]
   },
+  "SceneView": {
+   "file": "engine/kit/views.ts",
+   "doc": "A camera whose picture is shown somewhere. Made by g.view().",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Entity",
+     "doc": ""
+    },
+    {
+     "name": "camera",
+     "sig": "camera: CameraRig",
+     "doc": "Yours to move: view.camera.look(from, at, fov), view.camera.follow(hero, { mode: 'top' })."
+    },
+    {
+     "name": "every",
+     "sig": "every: number",
+     "doc": "Seconds between two pictures; Infinity keeps the one it has."
+    },
+    {
+     "name": "from",
+     "sig": "from: Entity",
+     "doc": "Where it is mounted, and whom it follows."
+    },
+    {
+     "name": "map",
+     "sig": "map: Texture",
+     "doc": "What it sees, for a material of yours: g.mat({ map: view.map }). It is painted while somebody can see that."
+    },
+    {
+     "name": "sees",
+     "sig": "sees(what: Entity | Place): boolean",
+     "doc": "Is somebody in its picture, with nothing before them? So a camera raises the alarm: if (cam.on && cam.sees(hero)) … A question about places, the same on every machine: for one with a place or an entity as its from, not for one that view.camera moves."
+    },
+    {
+     "name": "take",
+     "sig": "take(): this",
+     "doc": "Takes a picture in this moment, whether anybody sees where it is shown or not. With every: Infinity it stays, as a photograph does: photo.camera.look(eye, face, 40); photo.take()."
+    }
+   ],
+   "up": "Shows"
+  },
   "Scenery": {
    "file": "engine/world/world.ts",
    "doc": "Plants and rocks without a landscape: what g.scatter uses in a level of your own.",
@@ -17728,6 +18663,11 @@
      "doc": "Which way a cone points."
     },
     {
+     "name": "hole",
+     "sig": "hole: { at: Vector3; right: Vector3; high: number; round: boolean; deep: number }",
+     "doc": "The hole that its light comes through: its middle, the way to its right rim, half its height, and how far that is before the lamp."
+    },
+    {
      "name": "inner",
      "sig": "inner: number",
      "doc": ""
@@ -17951,6 +18891,47 @@
      "name": "yaw",
      "sig": "yaw: number",
      "doc": ""
+    }
+   ]
+  },
+  "Shows": {
+   "file": "engine/kit/views.ts",
+   "doc": "What mirrors, screens and portals have in common.",
+   "members": [
+    {
+     "name": "alive",
+     "sig": "alive: boolean",
+     "doc": "False once it is gone."
+    },
+    {
+     "name": "entity",
+     "sig": "entity: Entity",
+     "doc": "The entity that carries it: move it, tag it, let it swing. Nothing for a thing that is none."
+    },
+    {
+     "name": "forgets",
+     "sig": "forgets(...who: Entity[]): this",
+     "doc": "They are seen again as everybody is. Nobody given: all of them."
+    },
+    {
+     "name": "hides",
+     "sig": "hides(...who: Entity[]): this",
+     "doc": "Whoever is given here is not seen in it."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": "Is it on? Off it shows nothing and costs nothing."
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes it away. A thing that was made a mirror stays, as it was."
+    },
+    {
+     "name": "shows",
+     "sig": "shows(...who: Entity[]): this",
+     "doc": "Whoever is given here is seen in it and nowhere else."
     }
    ]
   },
@@ -18521,62 +19502,6 @@
     }
    ]
   },
-  "Solid": {
-   "file": "engine/kit/runner/rules.ts",
-   "doc": "Something on the way, as a box: from s0 to s1 along it, from x0 to x1 aside (to the right above 0), from y0 to y1 over it. A gap is a hole in the ground, a side a wall beside the way that one can run along, a corner has to be turned.",
-   "members": [
-    {
-     "name": "kind",
-     "sig": "kind: SolidKind",
-     "doc": ""
-    },
-    {
-     "name": "of",
-     "sig": "of: unknown",
-     "doc": "What it belongs to."
-    },
-    {
-     "name": "off",
-     "sig": "off: boolean",
-     "doc": "Taken out of the way: broken, thinned out."
-    },
-    {
-     "name": "s0",
-     "sig": "s0: number",
-     "doc": ""
-    },
-    {
-     "name": "s1",
-     "sig": "s1: number",
-     "doc": ""
-    },
-    {
-     "name": "to",
-     "sig": "to: number",
-     "doc": "Of a ramp: throws him up at its end, in shares of a jump. Of a corner: its way, -1 or 1."
-    },
-    {
-     "name": "x0",
-     "sig": "x0: number",
-     "doc": ""
-    },
-    {
-     "name": "x1",
-     "sig": "x1: number",
-     "doc": ""
-    },
-    {
-     "name": "y0",
-     "sig": "y0: number",
-     "doc": ""
-    },
-    {
-     "name": "y1",
-     "sig": "y1: number",
-     "doc": ""
-    }
-   ]
-  },
   "Song": {
    "file": "engine/audio/songs.ts",
    "doc": "A finished song. Times are in beats; time(beat) gives seconds from its first beat.",
@@ -18917,6 +19842,22 @@
      "name": "places",
      "sig": "places(at: Place, yaw: number, n?: number): [number, number][]",
      "doc": "Places for n around a point, facing yaw."
+    }
+   ]
+  },
+  "Stack": {
+   "file": "engine/kit/bag/of.ts",
+   "doc": "Some of one sort.",
+   "members": [
+    {
+     "name": "id",
+     "sig": "id: string",
+     "doc": ""
+    },
+    {
+     "name": "n",
+     "sig": "n: number",
+     "doc": ""
     }
    ]
   },
@@ -22237,6 +23178,32 @@
     }
    ]
   },
+  "Weather": {
+   "file": "engine/kit/field/rules.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "dark",
+     "sig": "dark: number",
+     "doc": "0 day, 1 night."
+    },
+    {
+     "name": "frost",
+     "sig": "frost: boolean",
+     "doc": ""
+    },
+    {
+     "name": "rain",
+     "sig": "rain: number",
+     "doc": "0 to 1."
+    },
+    {
+     "name": "season",
+     "sig": "season: FieldSeason",
+     "doc": ""
+    }
+   ]
+  },
   "Wishes": {
    "file": "engine/char/motion/move.ts",
    "doc": "What he is asked to do. Read on every step, whatever he does, so that no press is ever stale.",
@@ -22785,7 +23752,7 @@
      "doc": "The move it is played with: 'attack', 'bow_shoot', 'cast' … Default suits the parts."
     },
     "shot": {
-     "type": "'bomb' | 'none' | 'stone' | 'bolt' | 'arrow' | 'orb' | 'beam' | 'bullet'",
+     "type": "'stone' | 'bomb' | 'none' | 'bolt' | 'arrow' | 'orb' | 'beam' | 'bullet'",
      "optional": true,
      "doc": "What flies: 'arrow', 'bolt', 'bullet', 'orb', 'stone', 'bomb', 'beam', 'none'."
     },
@@ -23645,6 +24612,257 @@
     }
    }
   },
+  "BagItem": {
+   "doc": "A sort of thing as bags know it.",
+   "props": {
+    "id": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": "What players read. Default: its name."
+    },
+    "stack": {
+     "type": "number",
+     "optional": false,
+     "doc": "How many lie in one slot. Default 99; tools 1."
+    },
+    "now": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "One or two lines about it.",
+     "from": "BagItemOptions"
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its picture: an icon by name.",
+     "from": "BagItemOptions"
+    },
+    "model": {
+     "type": "any",
+     "optional": true,
+     "doc": "Or what it looks like: a library model, a g.model, or a function that gives a three.js object. Its picture is taken from that, and it is seen in the hand.",
+     "from": "BagItemOptions"
+    },
+    "price": {
+     "type": "number",
+     "optional": true,
+     "doc": "What it is worth: that is what a shop asks for it.",
+     "from": "BagItemOptions"
+    },
+    "pays": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of that which a shop gives for one. Default 0.5; for what grows on a field 1.",
+     "from": "BagItemOptions"
+    },
+    "heals": {
+     "type": "number",
+     "optional": true,
+     "doc": "Using it: gives back that much health.",
+     "from": "BagItemOptions"
+    },
+    "use": {
+     "type": "(who: any) => unknown",
+     "optional": true,
+     "doc": "Using it, from the bag or with the item button. One is gone afterwards, unless it returns false.",
+     "from": "BagItemOptions"
+    },
+    "tool": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is good for in a hand: 'dig', 'water', 'chop' … A kit or your own code asks for the word: bag.tool('chop', who).",
+     "from": "BagItemOptions"
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much better it is than a plain one: 3 takes three squares, three times the harm. Default 1.",
+     "from": "BagItemOptions"
+    },
+    "of": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it belongs to: the crop of a bag of seeds, the lock of a key.",
+     "from": "BagItemOptions"
+    },
+    "hold": {
+     "type": "false | { rot?: [number, number, number]; pos?: [number, number, number]; scale?: number }",
+     "optional": true,
+     "doc": "False: it is not seen in a hand. Or how it lies there: { rot, pos, scale }.",
+     "from": "BagItemOptions"
+    }
+   }
+  },
+  "BagItemOptions": {
+   "doc": "One sort of thing, as a kit or a game describes it.",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What players read. Default: its name."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "One or two lines about it."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its picture: an icon by name."
+    },
+    "model": {
+     "type": "any",
+     "optional": true,
+     "doc": "Or what it looks like: a library model, a g.model, or a function that gives a three.js object. Its picture is taken from that, and it is seen in the hand."
+    },
+    "stack": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many lie in one slot. Default 99; tools 1."
+    },
+    "price": {
+     "type": "number",
+     "optional": true,
+     "doc": "What it is worth: that is what a shop asks for it."
+    },
+    "pays": {
+     "type": "number",
+     "optional": true,
+     "doc": "Share of that which a shop gives for one. Default 0.5; for what grows on a field 1."
+    },
+    "heals": {
+     "type": "number",
+     "optional": true,
+     "doc": "Using it: gives back that much health."
+    },
+    "use": {
+     "type": "(who: any) => unknown",
+     "optional": true,
+     "doc": "Using it, from the bag or with the item button. One is gone afterwards, unless it returns false."
+    },
+    "tool": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is good for in a hand: 'dig', 'water', 'chop' … A kit or your own code asks for the word: bag.tool('chop', who)."
+    },
+    "power": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much better it is than a plain one: 3 takes three squares, three times the harm. Default 1."
+    },
+    "of": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it belongs to: the crop of a bag of seeds, the lock of a key."
+    },
+    "hold": {
+     "type": "false | { rot?: [number, number, number]; pos?: [number, number, number]; scale?: number }",
+     "optional": true,
+     "doc": "False: it is not seen in a hand. Or how it lies there: { rot, pos, scale }."
+    }
+   }
+  },
+  "BagOptions": {
+   "doc": "",
+   "props": {
+    "slots": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many slots, those of the bar among them. Default 24."
+    },
+    "bar": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many of them stand in a bar at the bottom, the lit one in the hand. 0: none. Default 8, for a chest 0."
+    },
+    "items": {
+     "type": "Record<string, BagItemOptions>",
+     "optional": true,
+     "doc": "The things of the game by name: { berry: { label: 'Berry', icon: 'berry', heals: 5, price: 2 } }. Names of library models, and what kits such as g.field bring along, work without."
+    },
+    "start": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": "What is in it at the start: { axe: 1, bread: 3 }."
+    },
+    "money": {
+     "type": "number",
+     "optional": true,
+     "doc": "Money at the start. Whoever has some sees it."
+    },
+    "coin": {
+     "type": "string",
+     "optional": true,
+     "doc": "Icon of the money. Default 'coin'."
+    },
+    "recipes": {
+     "type": "Record<string, Record<string, number> | BagRecipeOptions>",
+     "optional": true,
+     "doc": "What can be made with bare hands, on a page of the bag: { plank: { wood: 2 } }."
+    },
+    "for": {
+     "type": "Player",
+     "optional": true,
+     "doc": "Whose it is, where each has a bag: for (const p of g.players) g.bag({ for: p }). Default: all who play share one."
+    },
+    "at": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "A thing in the world that it lies in: a chest, a cupboard, a cart. Whoever uses that sees both side by side."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "Name of the thing on its prompt and over its slots. Default 'Chest', or 'Bag'."
+    },
+    "keep": {
+     "type": "string",
+     "optional": true,
+     "doc": "What is in it stays in g.save under this name. With g.days, and at a checkpoint, it is kept without."
+    },
+    "hands": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false and nobody sees in his hand what the bar has lit."
+    },
+    "news": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false for no word of what came in."
+    }
+   }
+  },
+  "BagRecipeOptions": {
+   "doc": "",
+   "props": {
+    "needs": {
+     "type": "Record<string, number>",
+     "optional": false,
+     "doc": "What goes in: { wood: 2, rope: 1 }."
+    },
+    "makes": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many come out. Default 1."
+    },
+    "when": {
+     "type": "() => boolean | string",
+     "optional": true,
+     "doc": "Return false, or say why not, as long as it cannot be made."
+    }
+   }
+  },
   "BarOptions": {
    "doc": "",
    "props": {
@@ -24066,6 +25284,31 @@
      "type": "number",
      "optional": true,
      "doc": "Metres it arches upwards in the middle."
+    }
+   }
+  },
+  "BenchOptions": {
+   "doc": "",
+   "props": {
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "recipes": {
+     "type": "Record<string, Record<string, number> | BagRecipeOptions>",
+     "optional": false,
+     "doc": ""
+    },
+    "who": {
+     "type": "Entity",
+     "optional": true,
+     "doc": ""
+    },
+    "done": {
+     "type": "(id: string, n: number) => void",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -24623,7 +25866,7 @@
      "doc": "Metres wide. Default 2.2."
     },
     "style": {
-     "type": "'scifi' | 'metal' | 'wood' | 'stone' | 'rope'",
+     "type": "'metal' | 'wood' | 'stone' | 'scifi' | 'rope'",
      "optional": true,
      "doc": "'wood' planks between posts, 'rope' hanging between them, 'stone' in an arch, 'metal' or 'scifi'. Default 'wood'."
     },
@@ -26176,6 +27419,16 @@
      "optional": true,
      "doc": "All that a character does by itself, in one word: jump, roll and dive, crouch, use (interact), sprint and, for keys, walk, each where a thumb or a finger finds it; a sprint goes as far as the trigger is pulled. aim, fire and attack keep their usual places beside it. An entry of the same name changes one of them, false leaves it out. An object in place of true is an action of your own by that name."
     },
+    "bag": {
+     "type": "boolean | ActionOptions",
+     "optional": true,
+     "doc": "What g.bag needs: opening it, the next and the last slot of its bar, and using what is in the hand (inventory, next, prev, item)."
+    },
+    "placing": {
+     "type": "boolean | ActionOptions",
+     "optional": true,
+     "doc": "What g.placing needs: setting a thing down, turning it, taking the last one back, putting it away (item, rotate, undo, cancel)."
+    },
     "tapToWalk": {
      "type": "boolean",
      "optional": true,
@@ -26397,7 +27650,7 @@
      "doc": "Any colours you want to choose yourself."
     },
     "material": {
-     "type": "'soft' | 'metal' | 'stone' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
+     "type": "'metal' | 'stone' | 'soft' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
      "optional": true,
      "doc": "What it seems to be made of."
     },
@@ -26837,7 +28090,7 @@
      "from": "CreatureLookOptions"
     },
     "material": {
-     "type": "'soft' | 'metal' | 'stone' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
+     "type": "'metal' | 'stone' | 'soft' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
      "optional": true,
      "doc": "What it seems to be made of.",
      "from": "CreatureLookOptions"
@@ -27193,6 +28446,81 @@
     }
    }
   },
+  "CropOptions": {
+   "doc": "",
+   "props": {
+    "like": {
+     "type": "CropName",
+     "optional": true,
+     "doc": "One of the ready plants, with its looks and numbers. Default: the key, if it is one of these names."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What players read."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "One line about it, for shops and bags."
+    },
+    "days": {
+     "type": "number",
+     "optional": true,
+     "doc": "Days from the seed to the harvest."
+    },
+    "again": {
+     "type": "number",
+     "optional": true,
+     "doc": "It bears again after so many days; 0: a harvest is its end."
+    },
+    "seasons": {
+     "type": "FieldSeason[]",
+     "optional": true,
+     "doc": "When it grows. Default for a ready one: its own; all four for one of yours."
+    },
+    "thirst": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fast it drinks its earth dry: 1 wants water every day, 0.5 every other day, 0 never."
+    },
+    "gives": {
+     "type": "number | [number, number]",
+     "optional": true,
+     "doc": "Pieces to a harvest: 3, or [2, 4]. Whoever never let it run dry gets one more."
+    },
+    "price": {
+     "type": "number",
+     "optional": true,
+     "doc": "What one piece sells for."
+    },
+    "seeds": {
+     "type": "number",
+     "optional": true,
+     "doc": "What the seeds for one square cost."
+    },
+    "tender": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Dies in the first night of frost."
+    },
+    "moon": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Grows by night, not by day."
+    },
+    "tint": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colours it over: '#ffb0d0'."
+    },
+    "tall": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres it is tall when ripe, if not as tall as the ready one."
+    }
+   }
+  },
   "CupOptions": {
    "doc": "",
    "props": {
@@ -27255,6 +28583,161 @@
      "type": "number",
      "optional": true,
      "doc": "Beats behind the others, for waves through a crowd."
+    }
+   }
+  },
+  "DayFeastOptions": {
+   "doc": "",
+   "props": {
+    "label": {
+     "type": "string",
+     "optional": false,
+     "doc": "Its name: 'Seed market'."
+    },
+    "season": {
+     "type": "FieldSeason",
+     "optional": true,
+     "doc": ""
+    },
+    "date": {
+     "type": "number",
+     "optional": false,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "What the evening before says of it."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "run": {
+     "type": "(days: Days) => void",
+     "optional": true,
+     "doc": "Runs on its morning."
+    }
+   }
+  },
+  "DayLetterOptions": {
+   "doc": "",
+   "props": {
+    "from": {
+     "type": "string",
+     "optional": false,
+     "doc": "Who writes."
+    },
+    "text": {
+     "type": "string",
+     "optional": false,
+     "doc": ""
+    },
+    "day": {
+     "type": "number",
+     "optional": true,
+     "doc": "The day it comes, counted from the first one. Default: tomorrow."
+    },
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "gives": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": "What lies in it and goes into the bag: { carrot_seeds: 5 }."
+    },
+    "then": {
+     "type": "() => void",
+     "optional": true,
+     "doc": "Runs when it has been read."
+    }
+   }
+  },
+  "DaysOptions": {
+   "doc": "",
+   "props": {
+    "minutes": {
+     "type": "number",
+     "optional": true,
+     "doc": "Minutes from waking up to the latest bedtime. Default 14."
+    },
+    "from": {
+     "type": "number",
+     "optional": true,
+     "doc": "The hour at which everybody wakes. Default 6."
+    },
+    "to": {
+     "type": "number",
+     "optional": true,
+     "doc": "The hour at which the day is over, whoever is still up: 26 is two in the night. Default 26."
+    },
+    "seasons": {
+     "type": "false | FieldSeason[]",
+     "optional": true,
+     "doc": "The seasons in their order, or false: it is always the same one. Default all four, from spring on."
+    },
+    "length": {
+     "type": "number",
+     "optional": true,
+     "doc": "Days to a season. Default 7."
+    },
+    "weather": {
+     "type": "Partial<Record<FieldSeason, Partial<Record<WeatherName, number>>>> | ((day: number, season: FieldSeason) => WeatherName) | false",
+     "optional": true,
+     "doc": "What the sky may bring in each season, and how often against each other: { summer: { clear: 4, storm: 1 } }; a function that names it for each day; or false: the game sees to its sky itself."
+    },
+    "frost": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Nights of frost, which tender plants do not outlive: all winter, and now and then around it. They are announced. Default false."
+    },
+    "bed": {
+     "type": "Entity | Entity[]",
+     "optional": true,
+     "doc": "Where one sleeps: a bed, or one for each. Without it everybody falls asleep where he stands when the day is over, or by days.sleep()."
+    },
+    "report": {
+     "type": "false | ((days: Days) => ReportRowOptions[])",
+     "optional": true,
+     "doc": "What the evening tells: false for nothing, or a function that gives rows of its own beside those of days.count()."
+    },
+    "letters": {
+     "type": "DayLetterOptions[]",
+     "optional": true,
+     "doc": "Letters, each on its day: [{ day: 2, from: 'Mira', text: 'Have you still got beans?' }]."
+    },
+    "letterbox": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "A thing that letters come into: it is used to read them. Without it one reads them on waking."
+    },
+    "feasts": {
+     "type": "DayFeastOptions[]",
+     "optional": true,
+     "doc": "Days that are not like the others, every year."
+    },
+    "hud": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false for no date, clock and weather on the display."
+    },
+    "land": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false if the seasons should not colour the land and lay snow on it."
+    },
+    "music": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false for no music of the seasons. A game that plays music of its own has that."
+    },
+    "keep": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false and nothing is kept: neither the day nor g.state, bags, fields and what was put down."
     }
    }
   },
@@ -28090,6 +29573,106 @@
      "type": "number",
      "optional": true,
      "doc": "Metres it keeps people from climbing over. Default its own height or 1.2."
+    }
+   }
+  },
+  "FieldOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "The middle. Default: where the player stands, six metres ahead."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Squares: [across, deep]. Default [8, 6]."
+    },
+    "cell": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres across a square. Default 1."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turns it, in radians."
+    },
+    "crops": {
+     "type": "CropName[] | Record<string, true | CropOptions>",
+     "optional": true,
+     "doc": "What can grow here: names of ready plants, or a table of your own: { moonbean: { like: 'bean', days: 3 } }. Default: all 35."
+    },
+    "across": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Its furrows run from side to side. Default: along its longer side."
+    },
+    "bed": {
+     "type": "boolean | 'stones' | 'planks'",
+     "optional": true,
+     "doc": "A raised bed with earth in a frame, for roofs, rooms and stations. Default: true where there is no land of g.world to dig in."
+    },
+    "edge": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false for no pegs with a cord round a field in open ground, which show where one can dig."
+    },
+    "earth": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the dry earth: '#4a3a34', or '#8a8a90' on the moon."
+    },
+    "dug": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It has been dug already."
+    },
+    "roofed": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Under a roof or glass: no rain and no frost, and every season is right."
+    },
+    "warm": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Its earth is warm: no frost, no snow on it, and every season is right, but rain waters it. field.warm = false changes that while one plays, for a stove that goes out."
+    },
+    "withers": {
+     "type": "number | false",
+     "optional": true,
+     "doc": "Days without water after which a plant dies, or false: it waits. Default 3."
+    },
+    "weeds": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Weeds come up and slow down what grows beside them, until somebody pulls them."
+    },
+    "crows": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "By day crows come for fresh seeds, until somebody chases them off. They keep seven metres away from whatever has the tag 'scarecrow', as the one of g.placing."
+    },
+    "giants": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "One plant in thirty becomes a giant that gives five times as much. Default true."
+    },
+    "wide": {
+     "type": "number | Partial<Record<FieldWork, number>>",
+     "optional": true,
+     "doc": "Squares that a stroke takes at once: 3, or { water: 3 }. With a bag the tool says so."
+    },
+    "day": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds of a day, for a game without g.days or a moving sun. Default 300."
+    },
+    "frame": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false for no frame round the square one means."
     }
    }
   },
@@ -28947,7 +30530,7 @@
      "doc": "Eats its shape away, over its life, 0..1."
     },
     "shape": {
-     "type": "'body' | 'box' | 'ring' | 'line' | 'ball' | 'shell' | 'disc'",
+     "type": "'box' | 'body' | 'ring' | 'line' | 'ball' | 'shell' | 'disc'",
      "optional": true,
      "doc": "Where they start: in a ball, on its shell, on a disc or ring around the direction, along a line, in a box, or on the body it follows."
     },
@@ -29372,7 +30955,7 @@
      "doc": "Arrangements of your own by name: { lane: { like: 'folk', bpm: 96, parts: […] } }, then g.music({ style: 'lane' })."
     },
     "sounds": {
-     "type": "Record<string, string | string[] | RecipeOptions | null>",
+     "type": "Record<string, string | RecipeOptions | string[] | null>",
      "optional": true,
      "doc": "Your own sounds by name, also in place of the engine's: { jump: 'bounce', zap: { like: 'laser', freq: 500 }, land: null }."
     },
@@ -30872,7 +32455,7 @@
      "doc": "The model that wrote the game, by the name its maker gives it: 'Claude Opus 5.5'."
     },
     "effort": {
-     "type": "'medium' | 'low' | 'high' | 'xhigh' | 'max' | 'ultra'",
+     "type": "'low' | 'high' | 'medium' | 'xhigh' | 'max' | 'ultra'",
      "optional": true,
      "doc": "How hard it thought: 'low', 'medium', 'high', 'xhigh', 'max' or 'ultra'."
     },
@@ -31389,6 +32972,11 @@
      "type": "(index: number) => void",
      "optional": true,
      "doc": "Runs when one is tapped or clicked."
+    },
+    "title": {
+     "type": "() => string",
+     "optional": true,
+     "doc": "A word over the row, such as the name of what is in use: it shows for a moment when it changes."
     }
    }
   },
@@ -31641,7 +33229,7 @@
      "doc": "Radius in metres. Default 5."
     },
     "style": {
-     "type": "'snow' | 'stone' | 'lava' | 'sand' | 'toy' | 'grass'",
+     "type": "'stone' | 'snow' | 'lava' | 'sand' | 'toy' | 'grass'",
      "optional": true,
      "doc": "'grass', 'sand', 'snow', 'stone', 'toy' or 'lava' rock. Default 'grass'."
     },
@@ -33002,6 +34590,71 @@
     }
    }
   },
+  "MirrorOptions": {
+   "doc": "",
+   "props": {
+    "at": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where the middle of a new mirror hangs; [x, z] stands it on the ground. Without it g.mirror() needs a thing whose flat front becomes one."
+    },
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Metres wide and high of a new one. Default [0.8, 1.7]."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Which way a new one looks, in radians: 0 along +Z, as entities do. Default 0."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Leans a new one back, in radians: -1.57 lies on the ground and shows the sky. Default 0."
+    },
+    "round": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Round instead of square corners: an oval as wide and high as its size."
+    },
+    "frame": {
+     "type": "'wood' | 'none' | 'gold' | 'steel' | 'black'",
+     "optional": true,
+     "doc": "What a new one is framed with. Default 'wood'."
+    },
+    "tint": {
+     "type": "Tint",
+     "optional": true,
+     "doc": "Colour of the glass. Default a little green, as silvered glass is."
+    },
+    "age": {
+     "type": "number",
+     "optional": true,
+     "doc": "0 new, 1 blind with age: spots where the silver has gone, and a veil. Default 0."
+    },
+    "shows": {
+     "type": "Entity | Entity[]",
+     "optional": true,
+     "doc": "Who is seen in it and nowhere else, as a ghost is. More later: mirror.shows(ghost)."
+    },
+    "hides": {
+     "type": "Entity | Entity[]",
+     "optional": true,
+     "doc": "Who is not seen in it, as a vampire is not. More later: mirror.hides(count)."
+    },
+    "fine": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fine its picture is: pixels for each pixel of the display. Default 1; 0.5 costs a quarter."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between two pictures. Default: as often as its size on the display asks for."
+    }
+   }
+  },
   "MissionOptions": {
    "doc": "",
    "props": {
@@ -33436,7 +35089,7 @@
      "doc": "Notes the tunes are made of: major minor dorian phrygian lydian mixolydian harmonic pentatonic minpent blues hirajoshi insen gypsy."
     },
     "meter": {
-     "type": "4 | 3",
+     "type": "3 | 4",
      "optional": true,
      "doc": "Beats in a bar: 4, or 3 for a waltz."
     },
@@ -34398,6 +36051,116 @@
     }
    }
   },
+  "PlaceKindOptions": {
+   "doc": "",
+   "props": {
+    "like": {
+     "type": "ReadyThing",
+     "optional": true,
+     "doc": "One of the ready things, with its looks and ways: fence gate lamp lantern path bench table stool bed chest shelf picture rug pot scarecrow. Default: the key, if it is one of these."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "model": {
+     "type": "string | Sculpture | (() => string | Sculpture | Object3D)",
+     "optional": true,
+     "doc": "What it looks like, its front along +Z: a library name, a g.model, or a function that gives one of these."
+    },
+    "on": {
+     "type": "On | On[]",
+     "optional": true,
+     "doc": "Where it may stand: 'floor' (default), 'table' (on what has top: true), 'wall', 'water' (a raft, a jetty), or several."
+    },
+    "top": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Other things may stand on it."
+    },
+    "flat": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "One walks on it, and other things stand on it as on the ground: a path, a rug."
+    },
+    "joins": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres from end to end of something that joins up with others of its kind: a fence."
+    },
+    "snap": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres of a grid that it keeps to."
+    },
+    "turn": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radians that one press turns it. Default an eighth of a round, a quarter for what joins or snaps."
+    },
+    "again": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "With the button held one goes on setting them down: a path. What joins up does so by itself."
+    },
+    "cost": {
+     "type": "number",
+     "optional": true,
+     "doc": "Price in a shop, or on the spot where there is no bag."
+    },
+    "most": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many there may be."
+    },
+    "lamp": {
+     "type": "boolean | Tint",
+     "optional": true,
+     "doc": "It burns when it is dark: true, or the colour of its light. It comes from its part lamp."
+    },
+    "seat": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "One sits on it."
+    },
+    "bed": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "One sleeps in it: g.days knows it as a bed."
+    },
+    "slots": {
+     "type": "number",
+     "optional": true,
+     "doc": "It is a chest with so many slots, for whoever has a bag."
+    },
+    "opens": {
+     "type": "string",
+     "optional": true,
+     "doc": "Name of a part that swings open for whoever uses it, and lets him through."
+    },
+    "solid": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Nobody walks through it. Default true, except for what is flat or hangs on a wall."
+    },
+    "made": {
+     "type": "(thing: PlacedThing) => void",
+     "optional": true,
+     "doc": "Runs whenever one of them is there, set down or loaded: for what it does. (thing) => g.use(thing.e, …)"
+    }
+   }
+  },
   "PlaceOptions": {
    "doc": "",
    "props": {
@@ -34465,6 +36228,36 @@
      "type": "number",
      "optional": true,
      "doc": ""
+    }
+   }
+  },
+  "PlacingOptions": {
+   "doc": "",
+   "props": {
+    "kinds": {
+     "type": "ReadyThing[] | Record<string, PlaceKindOptions | true>",
+     "optional": true,
+     "doc": "What can be set down: names of ready things, or a table: { lamp: true, throne: { model: throne, seat: true, cost: 200 } }. Default: all that are ready."
+    },
+    "area": {
+     "type": "{ at: Place; r: number } | ((at: Vector3, kind: string) => boolean | string)",
+     "optional": true,
+     "doc": "Only within so many metres of a place: { at: [0, 0], r: 12 }, or a function that says yes, or why not: (at) => at.x < 9 || 'Not on their land.'"
+    },
+    "reach": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far before him somebody can set a thing down, in metres. Default 3.2."
+    },
+    "bag": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Set false and things do not come out of the bag, though there is one."
+    },
+    "done": {
+     "type": "(what: 'put' | 'take', thing: PlacedThing, who?: Entity) => void",
+     "optional": true,
+     "doc": "Runs after each time something was set down or taken up."
     }
    }
   },
@@ -34828,6 +36621,46 @@
     }
    }
   },
+  "PortalOptions": {
+   "doc": "",
+   "props": {
+    "size": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": "Metres wide and high, both ends alike. Default [1.4, 2.3]; a car wants [4, 3]."
+    },
+    "round": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "An oval as wide and high as its size. Default false."
+    },
+    "walk": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Do people, creatures, cars, shots and thrown things go through? false: one only looks through it, as through a window to elsewhere. Default true."
+    },
+    "look": {
+     "type": "'none' | 'ring' | 'frame'",
+     "optional": true,
+     "doc": "What is seen of the opening itself: 'ring' a shining rim, 'frame' a door frame, 'none' nothing. Default 'ring'."
+    },
+    "color": {
+     "type": "Tint | [Tint, Tint]",
+     "optional": true,
+     "doc": "Colour of the rim, or one for each end. Default ['#3aa0ff', '#ff8a2a']."
+    },
+    "sfx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "Sound when somebody goes through, such as 'portal_wobble_arcade'; false is none. Default 'whoosh'."
+    },
+    "fine": {
+     "type": "number",
+     "optional": true,
+     "doc": "How fine what lies behind it is drawn: pixels for each pixel of the display. Default 1."
+    }
+   }
+  },
   "PortraitOptions": {
    "doc": "",
    "props": {
@@ -35030,7 +36863,7 @@
      "from": "CreatureLookOptions"
     },
     "material": {
-     "type": "'soft' | 'metal' | 'stone' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
+     "type": "'metal' | 'stone' | 'soft' | 'glow' | 'smooth' | 'fuzzy' | 'slimy'",
      "optional": true,
      "doc": "What it seems to be made of.",
      "from": "CreatureLookOptions"
@@ -36097,6 +37930,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Set false to look through the level itself."
+    },
+    "through": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Goes on through portals: point and normal are then where it ends, and via says which openings it went into."
     }
    }
   },
@@ -36489,7 +38327,7 @@
      "doc": "Leaves out this many of the very last seconds, when nothing more happened. Default 0."
     },
     "camera": {
-     "type": "Place | 'front' | 'low' | 'high' | 'film'",
+     "type": "'low' | 'high' | Place | 'front' | 'film'",
      "optional": true,
      "doc": "Where it is seen from: 'low' beside them near the ground, 'high' from above, 'front' in their way, or a place that looks at them. Default 'low', on the side with a free view. Of a recording 'film': cameras that change every few seconds."
     },
@@ -38256,7 +40094,7 @@
      "doc": "How worn 'hull' looks, 0 fresh from the yard to 1. Default 0.5."
     },
     "shape": {
-     "type": "'none' | 'box' | 'ball' | 'hull' | 'cylinder' | 'mesh'",
+     "type": "'box' | 'none' | 'ball' | 'hull' | 'cylinder' | 'mesh'",
      "optional": true,
      "doc": "How it is solid when placed: 'box', 'hull', 'mesh', 'cylinder' or 'none'. Default 'hull'."
     }
@@ -39680,6 +41518,11 @@
      "optional": true,
      "doc": "Default 'fair': sun and some big clouds."
     },
+    "snowed": {
+     "type": "number",
+     "optional": true,
+     "doc": "Snow that lies on everything whatever falls, as in winter: 0 to 1. Default: what the weather brings."
+    },
     "amount": {
      "type": "number",
      "optional": true,
@@ -40789,7 +42632,7 @@
      "doc": "Numbers of the game's tune() for this test: { run: 7, 'guard.sight': 14 }."
     },
     "quality": {
-     "type": "'medium' | 'low' | 'high' | 'ultra'",
+     "type": "'low' | 'high' | 'medium' | 'ultra'",
      "optional": true,
      "doc": ""
     },
@@ -42159,6 +44002,41 @@
     }
    }
   },
+  "TradeOptions": {
+   "doc": "",
+   "props": {
+    "title": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "sells": {
+     "type": "string[] | Record<string, number>",
+     "optional": true,
+     "doc": "What is on the shelf: names, sold at their price, or { lamp: 40 } with prices of its own."
+    },
+    "buys": {
+     "type": "number | false | Record<string, number>",
+     "optional": true,
+     "doc": "Share of its price that is paid for a thing: 0.5, or what is bought and for how much: { carrot: 7 }. false: nothing is bought. Default: all that has a price, for half of it; what grows on a field for all of it."
+    },
+    "stock": {
+     "type": "Record<string, number>",
+     "optional": true,
+     "doc": "How many of a thing there are: { lamp: 1 }. Default: as many as one wants."
+    },
+    "who": {
+     "type": "Entity",
+     "optional": true,
+     "doc": "Who trades. Default: the player at this device."
+    },
+    "done": {
+     "type": "(id: string, n: number, coins: number) => void",
+     "optional": true,
+     "doc": "Runs after each purchase and each sale: (id, how many, coins paid or got)."
+    }
+   }
+  },
   "TrafficOptions": {
    "doc": "",
    "props": {
@@ -43132,6 +45010,86 @@
     }
    }
   },
+  "ViewOptions": {
+   "doc": "",
+   "props": {
+    "from": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "Where the camera stands, or an entity it is mounted on: then it looks where that looks. Default: it stands free, move it with view.camera."
+    },
+    "at": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "What it looks at. An entity is followed, as by a guard's camera."
+    },
+    "off": {
+     "type": "[number, number, number]",
+     "optional": true,
+     "doc": "Metres off the middle of the entity it is mounted on: right, up, ahead. Default [0, 0, 0]."
+    },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turned off the way that entity looks, in radians to its left: Math.PI looks back, as the mirror of a car does. Default 0."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Tilted up from the way that entity looks, in radians. Default 0."
+    },
+    "fov": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much it sees from top to bottom, in degrees: 90 is a wide room, 8 the scope of a rifle. Default 60."
+    },
+    "on": {
+     "type": "Entity | Object3D | LevelThing",
+     "optional": true,
+     "doc": "The thing whose flat front is the screen. Without it wear the picture yourself: g.mat({ map: view.map })."
+    },
+    "size": {
+     "type": "number",
+     "optional": true,
+     "doc": "Pixels from top to bottom of the picture. Default 256."
+    },
+    "aspect": {
+     "type": "number",
+     "optional": true,
+     "doc": "Width of the picture by its height. Default that of the screen, else 16 / 9."
+    },
+    "every": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds between two pictures. Default 0.1; 0 is as often as its size on the display asks for, up to every picture; Infinity is one that stays: a photograph, see take()."
+    },
+    "look": {
+     "type": "'clean' | 'night' | 'camera'",
+     "optional": true,
+     "doc": "'clean', 'camera' with the lines and the noise of a cheap one, or 'night': green, and it sees in the dark. Default 'camera' on a screen."
+    },
+    "bright": {
+     "type": "number",
+     "optional": true,
+     "doc": "How bright the picture shines, 1 as bright as what it shows. Default 1, at night 2.5."
+    },
+    "flip": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Turns left and right round, as in the mirror of a car."
+    },
+    "shows": {
+     "type": "Entity | Entity[]",
+     "optional": true,
+     "doc": "Who is seen in it and nowhere else."
+    },
+    "hides": {
+     "type": "Entity | Entity[]",
+     "optional": true,
+     "doc": "Who is not seen in it."
+    }
+   }
+  },
   "VillageOptions": {
    "doc": "",
    "props": {
@@ -43924,7 +45882,7 @@
    "doc": ""
   },
   "BodyShape": {
-   "is": "'auto' | 'none' | 'box' | 'cone' | 'ball' | 'hull' | 'capsule' | 'cylinder' | 'mesh'",
+   "is": "'box' | 'auto' | 'none' | 'cone' | 'ball' | 'hull' | 'capsule' | 'cylinder' | 'mesh'",
    "doc": ""
   },
   "BossAttack": {
@@ -43932,7 +45890,7 @@
    "doc": "One of a boss's attacks: the name of a built-in one, or your own. It may be async: use b.wait(seconds) to let time pass."
   },
   "BotKind": {
-   "is": "'fighter' | 'runner' | 'racer' | 'shooter' | 'collector' | 'brawler' | 'follower' | 'driver'",
+   "is": "'fighter' | 'runner' | 'racer' | 'shooter' | 'collector' | 'brawler' | 'follower' | 'driver' | 'gardener'",
    "doc": ""
   },
   "Both": {
@@ -43960,7 +45918,7 @@
    "doc": ""
   },
   "CellKind": {
-   "is": "'pillar' | 'pool' | 'hole' | 'wall' | 'door' | 'arch' | 'void' | 'mass' | 'floor' | 'window' | 'track' | 'stairs'",
+   "is": "'pillar' | 'pool' | 'hole' | 'wall' | 'door' | 'arch' | 'floor' | 'void' | 'mass' | 'window' | 'track' | 'stairs'",
    "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter, 'track' the bed of rails, deeper than the floor."
   },
   "ChallengeKind": {
@@ -43980,11 +45938,11 @@
    "doc": "A camera of a clip: its view, or [view, seconds], or [view, seconds, whom it films: a tag]."
   },
   "ClipView": {
-   "is": "'side' | 'behind' | 'face' | 'play' | 'front' | 'low' | 'high' | 'turn' | 'stand'",
+   "is": "'low' | 'high' | 'side' | 'behind' | 'face' | 'play' | 'front' | 'turn' | 'stand'",
    "doc": "'play' is the player's own view. The others film from outside: 'front' ahead of them, 'side' beside them, 'behind', 'low' from the ground up, 'high' from far above, 'turn' round them, 'stand' from one spot that they pass, 'face' close up."
   },
   "CourseStyle": {
-   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'ice' | 'toy' | 'grass'",
+   "is": "'metal' | 'wood' | 'stone' | 'scifi' | 'ice' | 'toy' | 'grass'",
    "doc": ""
   },
   "CreatureKind": {
@@ -43995,12 +45953,16 @@
    "is": "'shot' | 'red' | 'theft' | 'struck' | 'crash' | 'police' | 'death' | 'speed'",
    "doc": "What the police mind: a car taken, somebody run over, another car rammed, one of theirs rammed, a shot, somebody killed, a red light, driving much too fast."
   },
+  "CropName": {
+   "is": "'mushroom' | 'pumpkin' | 'strawberry' | 'carrot' | 'mint' | 'cherry' | 'wheat' | 'tulip' | 'lavender' | 'radish' | 'beet' | 'turnip' | 'potato' | 'onion' | 'leek' | 'lettuce' | 'cabbage' | 'kale' | 'tomato' | 'bean' | 'pea' | 'cucumber' | 'grape' | 'pepper' | 'eggplant' | 'blueberry' | 'melon' | 'zucchini' | 'maize' | 'sunflower' | 'poppy' | 'rose' | 'moonbell' | 'apple' | 'orange'",
+   "doc": ""
+  },
   "Crosshair": {
    "is": "'none' | 'circle' | 'dot' | 'cross' | 'brackets'",
    "doc": ""
   },
   "DecalName": {
-   "is": "'heart' | 'rays' | 'star' | 'target' | 'square' | 'circle' | 'ring' | 'glow' | 'burst' | 'wave' | 'swirl' | 'flake' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole' | 'halo'",
+   "is": "'square' | 'heart' | 'rays' | 'star' | 'target' | 'circle' | 'ring' | 'glow' | 'burst' | 'wave' | 'swirl' | 'flake' | 'plus' | 'skull' | 'arrow' | 'rune' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole' | 'halo'",
    "doc": ""
   },
   "DeviceKind": {
@@ -44020,7 +45982,7 @@
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
-   "is": "'scifi' | 'wood' | 'glass' | 'stone' | 'wall' | 'planks' | 'barn' | 'manor' | 'office' | 'panel' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
+   "is": "'wood' | 'glass' | 'stone' | 'scifi' | 'wall' | 'steel' | 'planks' | 'barn' | 'manor' | 'office' | 'panel' | 'bars' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
    "doc": ""
   },
   "DreadKind": {
@@ -44063,6 +46025,14 @@
    "is": "Record<string, string | number | ((save: any) => string | number)>",
    "doc": "Short rows on a card, by name: { Star: '0:48', Jewels: (save) => `${save.jewels ?? 0} / 3` }."
   },
+  "FieldSeason": {
+   "is": "'spring' | 'summer' | 'autumn' | 'winter'",
+   "doc": ""
+  },
+  "FieldWork": {
+   "is": "'clear' | 'dig' | 'water' | 'sow' | 'reap' | 'weed'",
+   "doc": "What can be done with a square."
+  },
   "Figure": {
    "is": "string | CreatureLookOptions | Sculpture | Object3D | Entity | (() => any)",
    "doc": "A kind of creature ('crab'), a description of one ({ kind: 'crab', color: 'teal', hat: 'crown' }), a person or model of the library, something made with g.model, a three.js object, an entity, or a function that gives one of these."
@@ -44080,19 +46050,23 @@
    "doc": ""
   },
   "FloorStyle": {
-   "is": "'scifi' | 'metal' | 'wood' | 'stone' | 'ice' | 'toy' | 'grass' | 'cake' | 'glue'",
+   "is": "'metal' | 'wood' | 'stone' | 'scifi' | 'ice' | 'toy' | 'grass' | 'cake' | 'glue'",
    "doc": ""
   },
   "FoeName": {
    "is": "'ghost' | 'slime' | 'shell' | 'swarm' | 'healer' | 'bat' | 'grunt' | 'runner' | 'brute' | 'warlord' | 'drake'",
    "doc": ""
   },
+  "FourthPart": {
+   "is": "'all' | 'map' | 'score' | 'title' | CameraRig",
+   "doc": "What that quarter shows."
+  },
   "FxCurve": {
    "is": "number | number[] | [number, number][]",
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'dizzy' | 'sleep' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'boost' | 'muzzle' | 'feathers' | 'drip' | 'bow' | 'fire' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'paddle' | 'spray' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'dizzy' | 'sleep' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'pluck' | 'boost' | 'muzzle' | 'feathers' | 'drip' | 'bow' | 'fire' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'paddle' | 'spray' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'till' | 'sow' | 'shower' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -44147,8 +46121,12 @@
    "is": "'plain' | 'sea' | 'peaks' | 'hills' | 'mesas' | 'dunes' | 'islands' | 'spires' | 'craters'",
    "doc": ""
   },
+  "HoursFn": {
+   "is": "(hours: number, weather: Weather) => void",
+   "doc": "So many hours have passed in this weather."
+  },
   "How": {
-   "is": "'key' | 'throw' | 'saw' | 'plate' | 'lie' | 'look' | 'shoulder' | 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'touch' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'pet' | 'tackle' | 'ride' | 'guitar' | 'drums' | 'fish'",
+   "is": "'saw' | 'plate' | 'key' | 'throw' | 'lie' | 'look' | 'shoulder' | 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'touch' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'pet' | 'tackle' | 'ride' | 'guitar' | 'drums' | 'fish'",
    "doc": "How hands work a thing; each is a move of that name (sets/hands.ts). What a game does not say is guessed from the thing and from the words on its prompt."
   },
   "HubGenre": {
@@ -44240,7 +46218,7 @@
    "doc": ""
   },
   "Need": {
-   "is": "'side' | 'rail' | 'low' | 'high' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'lanes'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'lanes'",
    "doc": "What there can be in a style: words of what the phrases need."
   },
   "NetNews": {
@@ -44252,8 +46230,12 @@
    "doc": ""
   },
   "Notice": {
-   "is": "'body' | 'noise' | 'door' | 'touch' | 'light' | 'step' | 'blow' | 'sight' | 'lamp' | 'call'",
+   "is": "'noise' | 'body' | 'door' | 'touch' | 'light' | 'step' | 'blow' | 'lamp' | 'sight' | 'call'",
    "doc": "What made somebody look up."
+  },
+  "On": {
+   "is": "'wall' | 'table' | 'water' | 'floor'",
+   "doc": ""
   },
   "OutKind": {
    "is": "'ghost' | 'cloud' | 'bet'",
@@ -44276,7 +46258,7 @@
    "doc": ""
   },
   "Palm": {
-   "is": "'fist' | 'bar' | 'flat' | 'hook' | 'point' | 'clip' | 'loose' | 'brush' | 'clasp'",
+   "is": "'bar' | 'fist' | 'flat' | 'hook' | 'point' | 'clip' | 'loose' | 'brush' | 'clasp'",
    "doc": "brush: only the fingers lie on it, bent back a little, as on something one runs along. clasp: closed round another hand."
   },
   "PathName": {
@@ -44288,7 +46270,7 @@
    "doc": ""
   },
   "PickupShape": {
-   "is": "'key' | 'heart' | 'star' | 'stone' | 'coin' | 'flare' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo' | 'bottle' | 'can'",
+   "is": "'stone' | 'coin' | 'key' | 'heart' | 'star' | 'flare' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo' | 'bottle' | 'can'",
    "doc": ""
   },
   "Place": {
@@ -44309,6 +46291,10 @@
   },
   "PuddleKind": {
    "is": "'ice' | 'water' | 'mud' | 'oil' | 'glue'",
+   "doc": ""
+  },
+  "ReadyThing": {
+   "is": "'picture' | 'gate' | 'chest' | 'table' | 'path' | 'fence' | 'bed' | 'lamp' | 'lantern' | 'bench' | 'stool' | 'shelf' | 'rug' | 'pot' | 'scarecrow'",
    "doc": ""
   },
   "Reason": {
@@ -44332,7 +46318,7 @@
    "doc": ""
   },
   "RoofName": {
-   "is": "'clay' | 'metal' | 'flat' | 'iron' | 'tiles' | 'slate' | 'shingles' | 'thatch' | 'copper' | 'turf' | 'battlements'",
+   "is": "'metal' | 'clay' | 'flat' | 'iron' | 'tiles' | 'slate' | 'shingles' | 'thatch' | 'copper' | 'turf' | 'battlements'",
    "doc": ""
   },
   "RoomKind": {
@@ -44376,7 +46362,7 @@
    "doc": ""
   },
   "RunnerThingName": {
-   "is": "'side' | 'rail' | 'low' | 'high' | 'wall' | 'roller' | 'gap' | 'deck' | 'ramp' | 'mover'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'roller' | 'gap' | 'deck' | 'ramp' | 'mover'",
    "doc": ""
   },
   "RunnerView": {
@@ -44416,7 +46402,7 @@
    "doc": ""
   },
   "SolidKind": {
-   "is": "'side' | 'rail' | 'low' | 'high' | 'wall' | 'gap' | 'deck' | 'ramp' | 'corner'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'gap' | 'deck' | 'ramp' | 'corner'",
    "doc": ""
   },
   "SpaceName": {
@@ -44428,7 +46414,7 @@
    "doc": ""
   },
   "SpriteName": {
-   "is": "'heart' | 'rays' | 'star' | 'square' | 'ring' | 'puff' | 'ball' | 'wisp' | 'splash' | 'drop' | 'glow' | 'dot' | 'spark' | 'glint' | 'flare' | 'pillar' | 'burst' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole'",
+   "is": "'square' | 'heart' | 'rays' | 'star' | 'ring' | 'puff' | 'ball' | 'wisp' | 'splash' | 'drop' | 'glow' | 'dot' | 'spark' | 'glint' | 'flare' | 'pillar' | 'burst' | 'wave' | 'slash' | 'arc' | 'cut' | 'bolt' | 'swirl' | 'flame' | 'bubble' | 'flake' | 'plus' | 'note' | 'skull' | 'zed' | 'arrow' | 'bang' | 'what' | 'rune' | 'shard' | 'hex' | 'crack' | 'scorch' | 'splat' | 'pool' | 'blob' | 'foot' | 'paw' | 'claw' | 'hole'",
    "doc": ""
   },
   "Stance": {
@@ -44464,7 +46450,7 @@
    "doc": ""
   },
   "ThingKind": {
-   "is": "'side' | 'rail' | 'low' | 'high' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'corner'",
+   "is": "'low' | 'high' | 'side' | 'rail' | 'wall' | 'gap' | 'deck' | 'comes' | 'rolls' | 'ramp' | 'corner'",
    "doc": ""
   },
   "Tint": {
@@ -44696,6 +46682,10 @@
   "fbm": {
    "sig": "fbm(x: number, y: number, octaves?: number, seed?: number, gain?: number, lacunarity?: number): number",
    "doc": "Layered noise, about -1..1."
+  },
+  "fieldsOf": {
+   "sig": "fieldsOf: (g: Game) => Field[]",
+   "doc": ""
   },
   "flame": {
    "sig": "flame(size: number): Object3D",

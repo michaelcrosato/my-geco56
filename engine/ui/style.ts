@@ -35,7 +35,9 @@ const BASE = /* css */`
 .ui-screen,.ui-talk{z-index:2}.ui-screen.ui-part{z-index:0}.ui-reportscreen.ui-part{z-index:1}.ui-hud.ui-all{z-index:1}
 .ui-cut{position:absolute;inset:0}.ui-cut>i{position:absolute;background:rgb(var(--g-shade))}
 .ui-cut .ui-v{left:50%;top:0;bottom:0;width:4u;margin-left:-2u}.ui-cut .ui-h{top:50%;left:0;right:0;height:4u;margin-top:-2u}
-.ui-cut .ui-rest{position:absolute;left:50%;top:50%;right:0;bottom:0;display:grid;place-items:center;background:var(--g-stage)}
+.ui-cut .ui-rest{position:absolute;left:50%;top:50%;right:0;bottom:0;display:grid;place-items:center;background:var(--g-stage)}.ui-cut .ui-clear{background:none}
+.ui-fourth{display:grid;gap:10u;min-width:62%}.ui-fourth p{display:flex;align-items:center;gap:12u;margin:0;font-size:22t}.ui-fourth i{width:14u;height:14u;border-radius:50%;background:var(--c)}.ui-fourth b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ui-fourth span{font-variant-numeric:tabular-nums;font-weight:700}
+.ui-fourthmap{position:absolute;inset:0;width:100%;height:100%}
 
 /* ---- screens ---- */
 .ui-screen{position:absolute;inset:0;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16u;padding:var(--g-top) var(--g-right) var(--g-bottom) var(--g-left)}
@@ -444,7 +446,7 @@ const BASE = /* css */`
 .ui-lean>.ui-strip span{display:none}.ui-lean>.ui-strip,.ui-lean>.ui-toast,.ui-lean>.ui-hint{font-size:14t!important;padding:4u 12u}.ui-lean>.ui-strip b{font-size:17t}.ui-toasts.ui-none{visibility:hidden}.ui-sub.ui-lean{font-size:max(13px,14t)!important;padding:4u 11u;line-height:1.25}
 /* While somebody fights, races or is hunted: small, and one at a time. */
 .ui-brief>.ui-hint{font-size:16t;line-height:1.35;padding:5u 15u}.ui-brief>.ui-toast{font-size:14t;padding:5u 14u 5u 10u;gap:7u}.ui-brief>.ui-toast .ui-ic{font-size:17u}.ui-brief>.ui-strip{padding:4u 20u}.ui-brief>.ui-strip b{font-size:19t}.ui-brief>.ui-strip span{font-size:14t}
-.ui-slots{gap:6u}
+.ui-slots{gap:6u}/* as many as there are stay side by side on an upright phone */.ui-tall .ui-slots{gap:4u;max-width:calc(100vw - 10px)}.ui-tall .ui-slot{flex:0 1 52u;min-width:0;height:auto;aspect-ratio:1}.ui-tall .ui-slot>.ui-ic{font-size:min(30u,7vw)}.ui-slotname{position:absolute;left:0;right:0;bottom:100%;padding-bottom:7u;text-align:center;font:800 17t/1 var(--g-font);opacity:0;pointer-events:none;white-space:nowrap}
 .ui-slot{position:relative;width:52u;height:52u;display:grid;place-items:center;border-radius:calc(var(--g-round)*.55 + 3u);background:rgba(var(--g-shade),.55);box-shadow:inset 0 0 0 1.5u rgba(255,255,255,.22);transition:transform .16s var(--spring),box-shadow .14s;pointer-events:auto;cursor:pointer;overflow:hidden}
 .ui-slot>.ui-ic{font-size:30u}.ui-slot canvas{width:100%;height:100%}
 .ui-slot .ui-q{position:absolute;right:4u;bottom:3u;font-size:13t;line-height:1;text-shadow:0 0 3u #000,0 1u 2u #000}

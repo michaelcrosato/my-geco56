@@ -97,3 +97,10 @@ test('two friends: whom nobody plays comes along, makes a step of his hands at a
   await L.go(1); void h.do('downed'); await L.go(1); assert.equal(L.name(h), 'downed'); await until(() => L.name(h) === 'go', 8); assert.equal(L.name(h), 'go', 'he helps her by himself'); await L.go(3); void h.do('dance'); await L.go(1); assert.equal(b.skills.by.job, 'dance'); await L.go(0.4, { dir: V(1, 0) }); await L.go(0.1, { press: ['roll'] }); await L.go(2)
   assert.throws(() => g.buddies(h, g.box({ pos: [30, 1] })), /no moves of his own/); await L.close()
 })
+
+test('through a portal goes with her who sits on her back, and the board she stands on; put elsewhere by hand she leaves the board where it was', async () => {
+  const L = await lawn(`g.portal({ at: [0, 8], yaw: Math.PI }, { at: [60, 0], yaw: 0 }); g.state.board = g.toy('board', { pos: [0, -20] })`), { h, b, g } = L, { board } = g.state
+  await L.put(1.6); assert.equal(await L.do(h, 'carry', b), true); await L.go(5, { dir: V(-0.1 * h.pos.x, 1), each: () => h.pos.x < 30 }); await L.go(0.6, { dir: V(0, 1) }); assert.ok(h.pos.x > 55 && L.name(b) === 'borne' && flat(h.pos, b.pos) < 0.5 && L.seen(h).short < 0.03, `${L.name(b)}, ${flat(h.pos, b.pos).toFixed(2)} m from her`); await L.go(1, { press: ['crouch'] })
+  b.pos.set(-30, 0, 0); b._snap(); board.pos.set(0, 0, 1); board._snap(); h.pos.set(0, 0, 0); h.yaw = 0; h._snap(); await L.go(0.3); assert.equal(await L.do(h, 'ride', board), true); await L.go(4, { dir: V(0, 1), each: () => h.pos.x < 30 }); await L.go(0.4, { dir: V(0, 1) }); assert.ok(h.pos.x > 55 && board.data.$rider === h && flat(board.pos, h.pos) < 0.1, 'on the board')
+  h.pos.set(-60, 0, 0); h._snap(); await L.go(0.2); assert.ok(!board.data.$rider && board.pos.x > 55, 'left behind'); const { z } = board.pos; await L.go(0.5); assert.equal(board.pos.z, z, 'and lies still'); await L.close()
+})

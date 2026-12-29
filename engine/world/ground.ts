@@ -222,7 +222,7 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
 }`
 
 const SOIL = /* wgsl */`
-#include terrain, rules
+#include terrain, rules, season
 #if GLEAM
 #include shine
 #endif
@@ -290,6 +290,9 @@ fn soilAt(at: vec3f, lie: Lie, dx: vec3f, dy: vec3f) -> Soil {
       r.n = normalize(r.n + vec3f(e.x, 0, e.y) * (0.75 * rock + 0.5 * wood) + vec3f(e2.x, 0.3 * e2.x, e2.y) * (1.1 * rock) + vec3f(e3.x, 0, e3.y) * wood); r.color *= 1.0 - wood * 0.35 * saturate(0.5 - e3.x - e.y);
     }
   }
+#endif
+#if SEASON
+  r.color = seasonedLow(r.color);
 #endif
   let deep = select(nm.w, m.uTide.y, abs(nm.w - m.uTide.x) < 0.02 + abs(m.uTide.x) * 0.002) - at.y; // the water beside this place, as high as it stands now
   if (m.uCaustic.x > 0.0 && deep > -m.uCaustic.y - 0.4 && nm.w > -900.0) {

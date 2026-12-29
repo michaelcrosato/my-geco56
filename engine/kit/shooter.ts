@@ -146,7 +146,7 @@ declare module '../char/character' {
     /** Dresses the arms seen in first person: hero.sleeves({ sleeve: '#2f3d2c', glove: '#26231f' }). */ sleeves(o: SleeveOptions): void
     /** Inside a hiding place, see g.hide. */ hiding?: Entity
     /** @internal */ _carry(): void
-    /** @internal */ _fp?: FirstPerson; _arms?: SleeveOptions
+    /** @internal */ _fp?: FirstPerson; _arms?: SleeveOptions; /** What is in his hand and no gun, for his own eyes. */ _shows?: Held
   }
 }
 
@@ -169,7 +169,7 @@ export const shooterPlugin: Plugin = {
     C.reach = function (this: Character, at: Entity | Vector3, way: Gesture = 'take') { if (seeing(this)) { if (!this._fp) this._carry(); this._fp!.reach(at instanceof Entity ? at.pos.clone().setY(at.pos.y + Math.min(1.1, (at as any).height ?? 0.9)) : at, way, way === 'take' && at instanceof Entity ? small(at) : way === 'give' ? this.holding('right')?.clone() : undefined) } }
     // Whoever looks through its eyes sees its hands; everybody else sees the gun in the hand of the model.
     C._carry = function (this: Character) {
-      const gun = this.gun, t = g.torches.get(this), first = seeing(this), f = first ? this._fp ??= new FirstPerson(g, this) : this._fp; if (f) { f.on = first; if (first) { f.take(gun && heldBy(gun), this._arms); f.shine(t && gun?.view !== t.body && (!gun || gun.o.kind !== 'launcher') ? t.body : undefined); if (f.root.parent !== g.scene) g.scene.add(f.root) } else f.root.removeFromParent() }
+      const gun = this.gun, t = g.torches.get(this), first = seeing(this), f = first ? this._fp ??= new FirstPerson(g, this) : this._fp; if (f) { f.on = first; if (first) { f.take(gun ? heldBy(gun) : this._shows, this._arms); f.shine(t && gun?.view !== t.body && (!gun || gun.o.kind !== 'launcher') ? t.body : undefined); if (f.root.parent !== g.scene) g.scene.add(f.root) } else f.root.removeFromParent() }
       if (!first) { if (gun) this._grip('right', gun.view, kindOf(gun), 'gun'); if (t) this._grip('left', t.body, 'one', 'torch') }
     }
     C.torch = function (this: Character, o: TorchOptions = {}) { check(o, 'TorchOptions', 'hero.torch'); g.torches.get(this)?.remove(); const t = new Torch(g, this, o); g.torches.set(this, t); this._carry(); return t }

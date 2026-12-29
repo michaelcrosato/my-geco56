@@ -41,7 +41,7 @@ export class Toy {
   takes(b: Body) { this.own(); b.toy?.leaves(); this.rider = b; b.toy = this; this.lean = this.tuck = 0; this.shown = this.out = this.hooked = false; this.e.data.$rider = b.e; this.e.emit('enter', b.e) }
   /** He is off it, and it stands beside him, or where he was before somebody put him elsewhere. */
   leaves(at: { x: number; y: number; z: number } = this.rider?.pos ?? _v) {
-    const b = this.rider; if (!b || b.e.g._alone /* a step that is only foreseen */) return; this.rider = undefined; if (b.toy === this) b.toy = undefined; this.e.data.$rider = undefined
+    const b = this.rider; if (!b || b.e.g._alone /* a step that is only foreseen */) return; this.rider = undefined; if (b.toy === this) b.toy = undefined; this.e.data.$rider = undefined; this.e.vel.set(0, 0, 0)
     const { e } = this; if (!e.alive) return; const s = Math.sin(b.yaw), c = Math.cos(b.yaw), k = b.r + 0.12, x = at.x + c * k, z = at.z - s * k; e.pos.set(x, b.e.g.physics.ground(x, z, at.y + 0.6, b.e)?.y ?? at.y, z); e.yaw = b.yaw; this.lies(); e.emit('exit', b.e)
   }
   /** Puts it down where it is: a guitar on its back, a drum on its foot. */

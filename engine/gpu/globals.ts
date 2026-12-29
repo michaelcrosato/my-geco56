@@ -19,6 +19,7 @@ export const GLOBALS = {
   /** snow cover, wetness, cloud shadow strength, cloud scale */ gCover: v4(0, 0, 0, 0.004), gCloudShift: { value: new Vector2() },
   /** Height of the sea, or of the lakes and rivers that all lie as high, and how far above it things get wet (0: there is none). */ gTide: v4(),
   /** The square of the world that the roof map shows: middle x and z, one over its width, height of its zero. */ gRoofBox: v4(),
+  /** Two colours that a season gives to leaves, and how much; and the one that it gives to grass and ground from afar (world/season.ts). */ gSeasonA: v4(), gSeasonB: v4(), gSeasonLow: v4(),
   /** Is there a roof map (0 or 1), and how much a roof darkens. */ gShade: { value: new Vector2(0, 0.7) },
   /** How hard it rains right now, for ripples. */ gRain: { value: 0 },
   /** toon bands (0 = smooth), rim strength, rim power, how much stronger the rim of people is */ gStyle: v4(0, 0, 3, 1),
@@ -33,6 +34,14 @@ export const GLOBALS = {
 }
 /** Pictures that every shader can read: the colour of the sky by direction (airMap); light that clouds let through in red, patchy noise at two scales in green and blue (cloudMap, repeats); how high things reach around the camera (roofMap); the surroundings on six sides, blurred step by step, the last step for matt surfaces (envMap). */
 export const PICTURES = { airMap: { value: solidTexture(140, 165, 190) as Texture }, cloudMap: { value: solidTexture(255, 128, 128) as Texture }, roofMap: { value: solidTexture(0, 0, 0) as Texture }, envMap: { value: null as Texture | null } }
+const copied = (v: any): any => Array.isArray(v) ? v.map(copied) : !v?.isTexture && v?.clone ? v.clone() : v, set = (to: any, v: any): any => { if (Array.isArray(v)) { v.forEach((x, i) => { to[i] = set(to[i], x) }); return to } return !v?.isTexture && v?.copy ? to.copy(v) : v }
+/** What the shaders are told at one moment, written down to be told again: the views of a picture need not agree in everything. */
+export class Told {
+  private readonly all: [told: { value: any }, was: any][]
+  constructor(list: { value: any }[]) { this.all = list.map((u) => [u, copied(u.value)]) }
+  take() { for (const a of this.all) a[1] = set(a[1], a[0].value) }
+  give() { for (const [u, was] of this.all) u.value = set(u.value, was) }
+}
 /** Other values for a while, as for a picture without the haze of the world: const back = lend({ gFog: [0, 0, 0, 0] }) … back(). */
 export function lend(v: { [K in keyof typeof GLOBALS]?: number | number[] }): () => void {
   const was = Object.entries(v).map(([k, x]) => { const u = (GLOBALS as any)[k], old = typeof x === 'number' ? u.value : u.value.toArray(); if (typeof x === 'number') u.value = x; else u.value.fromArray(x); return [u, old] })

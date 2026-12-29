@@ -1,9 +1,10 @@
 // Draws many different things that may move in very few calls: one batched mesh for each material, whatever the shapes.
 // Doors, platforms, traps, bridges and whole houses live here; everything that never moves in a level is in mesh.ts.
-import { BatchedMesh, Matrix4, Object3D, type BufferGeometry, type Material, type Vector3 } from 'three'
+import { BatchedMesh, Matrix4, Object3D, type BufferGeometry, type Material } from 'three'
 import type { Game } from '../../game'
 import { Entity, type EntityOptions } from '../../core/entity'
 import { partsOf, type Part } from '../../render/batch'
+import type { Eye } from '../../render/eyes'
 import { grow, into } from '../../render/late'
 import { kin, METAL, plain, tone } from './mesh'
 
@@ -35,9 +36,9 @@ export class Pool {
   move(s: PoolSlot, m: Matrix4, visible = true) { const w = visible ? m : ZERO, e = w.elements, a = s.at; let same = true; for (let i = 0; i < 16; i++) if (Math.abs(a[i] - e[i]) > 1e-6 || a[i] !== a[i]) { same = false; a[i] = e[i] } if (same) return; for (const i of s.items) i.group.mesh.setMatrixAt(i.id, w); if (visible) { s.x = e[12]; s.y = e[13]; s.z = e[14] } }
   remove(s: PoolSlot) { const at = this.slots.indexOf(s); if (at < 0) return; this.slots.splice(at, 1); for (const i of s.items) { i.group.mesh.deleteInstance(i.id); i.group.count-- } s.items = [] }
   /** Simpler shapes further away from every eye. */
-  frame(eyes: Vector3[], zoom: number, now = false) {
+  frame(eyes: readonly Eye[], zoom: number, now = false) {
     const n = this.slots.length, every = now ? 1 : 5; if (!n) return; this.turn++
-    for (let k = this.turn % every; k < n; k += every) { const s = this.slots[k]; let d = Infinity; for (const e of eyes) d = Math.min(d, Math.hypot(s.x - e.x, s.y - e.y, s.z - e.z) - s.r); const shown = d < Math.min(s.far, Math.max(40, s.r * 150)) * zoom, lod = d < s.r * 12 * zoom ? 0 : d < s.r * 30 * zoom ? 1 : 2; if (shown !== s.shown) { s.shown = shown; for (const i of s.items) i.group.mesh.setVisibleAt(i.id, shown) } for (const i of s.items) { const l = Math.min(lod, i.geos.length - 1); if (l !== i.lod) { i.lod = l; i.group.mesh.setGeometryIdAt(i.id, i.geos[l]) } } }
+    for (let k = this.turn % every; k < n; k += every) { const s = this.slots[k]; let d = Infinity; for (const { at, zoom } of eyes) d = Math.min(d, (Math.hypot(s.x - at.x, s.y - at.y, s.z - at.z) - s.r) / zoom); const shown = d < Math.min(s.far, Math.max(40, s.r * 150)) * zoom, lod = d < s.r * 12 * zoom ? 0 : d < s.r * 30 * zoom ? 1 : 2; if (shown !== s.shown) { s.shown = shown; for (const i of s.items) i.group.mesh.setVisibleAt(i.id, shown) } for (const i of s.items) { const l = Math.min(lod, i.geos.length - 1); if (l !== i.lod) { i.lod = l; i.group.mesh.setGeometryIdAt(i.id, i.geos[l]) } } }
   }
   dispose() { for (const G of this.groups.values()) { G.mesh.removeFromParent(); G.mesh.dispose() } this.groups.clear(); this.kinds.clear(); this.slots = [] }
 }

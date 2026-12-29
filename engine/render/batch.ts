@@ -31,7 +31,7 @@ export class Batcher {
   /** @internal What has not been in a picture yet: g.prepare() gets it ready. */
   unseen(): Object3D[] { return this.news.flatMap((s) => s.meshes) }
   /** @internal Crowns in the way go, others come back. */
-  frame(dt = 0) { this.news.length = 0; let looked = false; for (const s of this.stands.values()) if (s.crown && s.count) { if (!looked) { looked = true; this.veil.look(this.g.render.rigs.map((r) => r.three)) } s.yield(this.veil, dt) } }
+  frame(dt = 0) { this.news.length = 0; let looked = false; for (const s of this.stands.values()) if (s.crown && s.count) { if (!looked) { looked = true; this.veil.look() } s.yield(this.veil, dt) } }
   clear() { for (const s of this.stands.values()) s.end(); this.stands.clear(); this.news.length = 0; this.root.clear() }
 }
 /** Splits a model into drawable parts. Meshes named *_lod1, *_lod2 are the simpler versions of the mesh before them. */

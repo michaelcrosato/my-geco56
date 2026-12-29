@@ -371,7 +371,7 @@ export class Shell {
     const nav = el.querySelector<HTMLElement>('.ui-nav')!, logo = el.querySelector<HTMLElement>('.ui-logo')!, more = div('ui-more')
     for (const k of Object.keys(this.o.words ?? {})) if (!this.vocabulary.has(k) && !ALSO.has(k) && ((g as any).net?.enabled !== true || this.vocabulary.has('online'))) warn(`menu.words has "${k}", which the interface never says.`, `${suggest(k, this.vocabulary)} Words: ${[...this.vocabulary].join(' ')}.`.trim())
     const modes = this.modes(), direct = modes.length > 0 && modes.length <= 3 && modes.every((m) => !this.levelsOf(m).length)
-    const main: TitleItem[] = direct ? modes.map((m, i) => ({ id: m.id, label: m.label, icon: m.icon, note: this.bestOf(`mode:${m.id}`), run: () => this.begin(m), order: i * 0.01 })) : [{ id: 'play', label: this.word('play'), icon: 'play', note: this.bestOf('game') && this.record(this.bestOf('game')), run: () => this.play(), order: 0 }]
+    const main: TitleItem[] = direct ? modes.map((m, i) => ({ id: m.id, label: m.label, icon: m.icon, note: this.bestOf(`mode:${m.id}`), run: () => this.begin(m), order: i * 0.01 })) : [{ id: 'play', label: this.begins, icon: 'play', note: this.bestOf('game') && this.record(this.bestOf('game')), run: () => this.play(), order: 0 }]
     const mine = (this.o.items ?? []).filter((i) => !i.hidden || !guard('menu.items hidden', () => i.hidden!(this.kept))).map((i): TitleItem => ({ id: i.id, label: i.label, icon: i.icon, order: i.order, note: this.live(i.note), run: () => this.act(i) }))
     const all = [...main, ...mine, ...this.items, { id: 'how', label: this.word('how'), icon: 'help', run: () => this.howto(), order: 50 }, { id: 'settings', label: this.word('settings'), icon: 'gear', run: () => this.settings(), order: 60 }, { id: 'credits', label: this.word('credits'), icon: 'info', run: () => this.credits(), order: 70 }, ...languages().length ? [{ id: 'language', label: this.speaks, icon: 'globe', run: () => this.tongues(), order: 80 }] : []].sort((a, b) => (a.order ?? 40) - (b.order ?? 40))
     all.forEach((it, i) => { const lead = (it.order ?? 40) < 50, b = this.button(it.label, it.icon, () => it.run(), i === 0 ? 'ui-main' : lead ? 'ui-mid' : 'ui-minor'); b.dataset.id = it.id; if (!it.icon && t.layout === 'left') { const room = div('ui-ic', '', 'span'); room.style.width = '1em'; b.prepend(room) } if (it.note) b.querySelector('.ui-bt')!.appendChild(div('', esc(it.note), 'small')); if (i === 0) b.dataset.first = ''; (lead ? nav : more).appendChild(b) })
@@ -406,6 +406,8 @@ export class Shell {
   /** @internal another screen in place of the cards of the levels, such as a list of songs */ choose?: (list: { id: string; locked: boolean | string; stars?: number }[], at: string, then: (id: string) => void) => void
   /** @internal rows that parts of the engine add to the settings; group says where: 'game', 'sound', 'controls', 'picture' */ readonly more: RowOptions[] = []
   /** @internal buttons that parts of the engine add to the pause menu. order: Resume 0, Restart 10, the game's own 20, How to play 30, Settings 40, Quit 90 */ readonly halts: (RowOptions & { order: number })[] = []
+  /** @internal All of a round is kept by itself (g.days): nothing is lost when one leaves it. */ keeps = false
+  /** @internal A game that goes on from day to day lies there. Whoever begins anew in its scene is asked first. */ lies?: { scene: string; name: string }
   /** Goes on from a mode: levels, players, choices, then the scene. */
   begin(mode?: Mode) {
     const list = this.levelsOf(mode); if (!list.length) { this.seats(mode, undefined, list); return }
@@ -422,8 +424,14 @@ export class Shell {
   }
   /** Starts a mode and level at once, as if they had been chosen in the menus. */
   start(mode?: Mode, level?: Level, list: Level[] = this.levelsOf(mode)) {
+    const scene = level?.scene ?? mode?.scene ?? 'play'; if (this.lies?.scene === scene) { this.anew(this.lies.name, () => { this.lies = undefined; this.start(mode, level, list) }); return }
     this.run = { mode, level, list }; this.solo = !!mode?.alone; this.g.save.$last = { mode: mode?.id, level: level?.id }
-    this.go(level?.scene ?? mode?.scene ?? 'play', { ...mode?.params, ...level?.params, ...(mode ? { mode: mode.id } : {}), ...(level ? { level: level.id } : {}) })
+    this.go(scene, { ...mode?.params, ...level?.params, ...(mode ? { mode: mode.id } : {}), ...(level ? { level: level.id } : {}) })
+  }
+  /** What the button says that begins a round. */ private get begins() { return this.lies ? t`New game` /* a button on the title */ : this.word('play') }
+  private anew(name: string, go: () => void) {
+    const s = this.sheet(t`Begin anew?`, `<p>${esc(t`${shown(name)} will be lost.` /* a game that was saved, by its day: Spring 3 will be lost. */)}</p>`, { cls: 'ui-sure' }), foot = div('', '', 'footer'), stay = this.button(this.word('back'), 'back', () => s.close(), 'ui-lead')
+    foot.append(this.button(t`New game`, 'play', go), stay); s.el.querySelector('.ui-panel')!.appendChild(foot); this.ui.nav.focus(stay, true)
   }
   /** @internal A scene started by a script begins as if chosen in the menus, so stars, unlocking and Next work: params.mode and params.level name the entries, a value for one of menu.options sets that option, one for menu.picks is what the first player chose, and players says how many people play at this machine; 0: the computer players of the game have all seats. Returns what the scene gets. */
   chosen(scene: string, params: any = {}) {
@@ -612,7 +620,7 @@ export class Shell {
   private get goods() { return JSON.stringify(Object.entries(this.kept).filter(([k]) => k[0] !== '$')) }
   /** Asks before a round that has gone on for a while is thrown away, and says what is lost. */
   private sure(what: 'restart' | 'quit', go: () => void) {
-    const { g, ui } = this, played = g.time + (what === 'quit' ? this.past : 0); if (played < 30 || g.over) { go(); return }
+    const { g, ui } = this, played = g.time + (what === 'quit' ? this.past : 0); if (played < 30 || g.over || this.keeps) { go(); return }
     const n = Math.max(1, Math.round(played / 60)), text = this.word('sure', { count: n, n }), own = this.o.words?.[what], s = this.sheet(own ? `${shown(own)}?` : what === 'quit' ? t`Quit to title?` : t`Restart?`, `<p>${ui.rich(text)}${this.goods !== this.stock && !g.challenge ? ` ${ui.rich(this.word('saved'))}` : ''}</p>`, { cls: 'ui-sure' }), foot = div('', '', 'footer')
     const stay = this.button(this.word('keep'), 'play', () => this.resume(), 'ui-lead'); foot.append(this.button(this.word(what), what === 'quit' ? 'exit' : 'restart', go), stay); s.el.querySelector('.ui-panel')!.appendChild(foot); ui.nav.focus(stay, true)
   }

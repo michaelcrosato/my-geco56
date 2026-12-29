@@ -28,6 +28,7 @@ import { stylesheet } from './style'
 import { Swipes } from './swipe'
 import { report, type ReportOptions } from './tally'
 import { Talk, type SayOptions, type SpeakOptions, type AskOptions } from './talk'
+import { fillFourth, fourthOf } from './fourth'
 import { THEMES, bright, dark, fadeTo, light, onPaper, type Theme, type ThemeName } from './themes'
 import { contrast, hex, legible, recolour, rgbOf } from './tint'
 import { change, givenLines, shown, t, told } from './lines'
@@ -342,11 +343,13 @@ export class Ui {
   /** @internal HTML that a scene has put on the display goes with it, as everything else does: into g.ui.el, or beside it into g.root. What is there before the first scene, such as that of a plugin, stays. */
   sweep() { for (const e of [...this.el.children, ...this.g.root.children]) if (!this.had.has(e) && !/(^|\s)(ui|geco)-/.test(e.getAttribute('class') ?? '') && !e.id.startsWith('geco') && !/^(canvas|style|script|link)$/.test(e.localName)) e.remove() }
   /** @internal */ start() { this.had = new Set([...this.el.children, ...this.g.root.children]); if (this.holds.size) this.g.paused = false; this.holds.clear(); this.asks = 0; this.lane = false; for (const h of this.huds) h.dispose(); this.huds = []; this.room.clear(); this.glance = 0; this.g.hud = new Hud(this, null); this.huds.push(this.g.hud) }
+  private fourth?: { kind: string; frame?: (dt: number) => void }
+  /** @internal The part that nobody has shows something else now, or what it shows goes on. */ quarter(dt: number) { const f = this.fourth; if (!f) return; if (f.kind !== fourthOf(this.g)) this.divide(); this.fourth?.frame?.(dt) }
   /** @internal lines between the parts of a divided screen, and something for the part nobody has */
   divide() {
     this.parts(); for (const h of [...this.huds]) h.divided(); this.el.querySelector(':scope>.ui-cut')?.remove(); const n = this.g.render.rigs.length; if (n < 2 || this.g.demo) return
     const wide = this.w >= this.h, cut = div('ui-cut', `${n > 2 || wide ? '<i class="ui-v"></i>' : ''}${n > 2 || !wide ? '<i class="ui-h"></i>' : ''}`); this.el.insertBefore(cut, this.el.firstChild)
-    if (n === 3) { const rest = div('ui-rest'); rest.appendChild(this.shell.letters(this.g.config.title, this.w * 0.34, this.h * 0.22, { align: 'center', rows: 2 }, false).el); cut.appendChild(rest) }
+    this.fourth = undefined; if (n === 3) { const rest = div('ui-rest'); cut.appendChild(rest); this.fourth = { kind: fourthOf(this.g), frame: fillFourth(this, rest) } }
   }
   /** The display of a player: the shared one for somebody playing alone, their part of a divided screen, or a corner of a shared one. */
   hudOf(p: Player): Hud {
@@ -380,6 +383,6 @@ export const uiPlugin: Plugin = {
   sceneStart(g) { g.ui.studio.forget(); g.ui.start(); g.ui.talk.clear(); g.ui.boxes.clear(); g.on('fade', (way: 'in' | 'out', seconds: number, card?: CardOptions) => g.ui.shell.wipe(way, seconds, card)); g.on('split', () => g.ui.divide()); g.on('controls', () => g.ui.look()); g.on('device', () => { g.ui.room.turn++ /* other buttons in the words, wider or narrower */ }); g.on('filming', () => g.ui.gate()); g.on('usable', (p: Player, u: { label: string; action: string; hold?: number; got?: () => number } | null) => { if (p.local && !p.bot && !g.ui.touch && !g.attract?.now) p.hud.prompt(u?.label ?? null, u?.action, u?.hold ? u.got ?? (() => p.input.held(u.action) / u.hold!) : undefined) }); g.on('death', (e: Entity) => { const p = g.players.find((x) => x.entity === e && !x.bot); if (p) g.ui.shell.old(g.players.some((x) => !x.bot && x.entity?.alive) ? p : undefined) }); g.on('resume', () => g.ui.shell.old()); g.on('hurt', (e: Entity, i: any) => { if (i?.amount > 0 && !i.soft) for (const p of g.players) if (p.entity === e && p.local && !p.bot) g.ui.shell.startle(p) }); g.on('look', () => { if (!g.config.theme) g.ui.theme(g.render.look.ui as ThemeName) }); g.ui.shell.sceneStart() },
   sceneReady(g) { g.ui.divide(); g.ui.shell.sceneReady() },
   tick(g, dt) { g.ui.shell.stepping = true; g.ui.nav.tick(); g.ui.talk.tick(dt); g.ui.boxes.tick(); if (!g.demo) for (const h of g.ui.huds) h.tick(dt) },
-  frame(g, dt) { g.ui.frame(dt); (g.ui.captions ??= new Captions(g)).frame(dt) },
+  frame(g, dt) { g.ui.quarter(dt); g.ui.frame(dt); (g.ui.captions ??= new Captions(g)).frame(dt) },
   sceneEnd(g) { g.ui.shell.sceneEnd(); g.ui.studio.clear(); g.ui.sweep() },
 }

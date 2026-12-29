@@ -10,6 +10,7 @@ import type { Gun } from './shooter'
 import type { Brain } from '../ai/brain'
 import { angleTo, yawOf } from '../core/math'
 import { ease, fairStart } from './fair'
+import { keepsOf } from './keep'
 
 export interface CheckpointOptions {
   /** Where they come back. Default: where the player stands. */ at?: Place
@@ -22,7 +23,7 @@ declare module '../game' {
     /** Checkpoints come by themselves: when an aim is reached, a new room is entered or two minutes are near, and nothing hunts. After a death "Try again" goes on from there. Default: in the look horror. */ checkpoints?: boolean
   }
   interface Game {
-    /** Keeps everything under a name: g.checkpoint('Ward 6'). After that "Try again" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch (never below two fifths), papers, g.state, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over, or until the round is left. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero). In the look horror checkpoints come by themselves too (game({ checkpoints: false }) ends that); creatures then stand at their places again, none near or in sight. */
+    /** Keeps everything under a name: g.checkpoint('Ward 6'). After that "Try again" goes on from there in the same world, and the title offers to continue, also on another day: place, health (never below two thirds), guns with their shots, torch (never below two fifths), papers, g.state, bags, fields and what was set down, what was taken or killed and which doors were unlocked. While something hunts the player near by it waits until that is over, or until the round is left. With a place in front, g.checkpoint(shrine), only the place is remembered, for g.respawn(hero). In the look horror checkpoints come by themselves too (game({ checkpoints: false }) ends that); creatures then stand at their places again, none near or in sight. */
     checkpoint(name: string, o?: CheckpointOptions): void
     checkpoint(at: Place, yaw?: number): void
     /** After Continue on the title: the name of the checkpoint this round goes on from, else undefined. Everything a checkpoint keeps is put back by itself when play has built the scene; use it to skip an intro or to set again what your code had changed by then: if (g.continued) gate.open(). */
@@ -32,22 +33,22 @@ declare module '../game' {
 interface GunNote { kind: string; name: string; loaded: number; spare: number; o: Record<string, unknown> }
 /** @internal */ export interface Who { hp: number; guns: GunNote[]; hand: number; torch?: { charge: number; on: boolean } }
 /** Everything in it is plain, so that it can be saved and sent. */
-interface Note { name: string; scene: string; params: any; seed: number | string; run: { mode?: string | number; level?: string | number }; at: [number, number, number]; yaw: number; who: Who[]; state: any; papers: unknown[]; /** Films seen by then. */ films?: string[]; built: string; gone: number[]; open: number[]; goal?: { text: string; of?: string | number[][]; at?: string | number[] }; /** Made by the engine. */ auto?: boolean; hurt?: boolean }
+interface Note { name: string; scene: string; params: any; seed: number | string; run: { mode?: string | number; level?: string | number }; at: [number, number, number]; yaw: number; who: Who[]; state: any; /** Bags, fields, what was set down. */ kits?: Record<string, unknown>; papers: unknown[]; /** Films seen by then. */ films?: string[]; built: string; gone: number[]; open: number[]; goal?: { text: string; of?: string | number[][]; at?: string | number[] }; /** Made by the engine. */ auto?: boolean; hurt?: boolean }
 interface Book { note?: Note; /** The guns themselves, while the round lasts. */ guns: Map<Entity, Gun[]>; wait?: { name: string; o: CheckpointOptions }; built: Entity[]; sign: string; from?: Note; read?: boolean; coming?: number; /** The last one the game made itself. */ named?: Note; /** Deaths since the last one. */ falls: number; /** The yes, no and words of g.state while everybody was alive. */ alive?: any; places: Map<Entity, [Vector3, number]>; /** When a checkpoint was last shown. */ told: number; auto: { at: number; goal: string; rooms: Set<object>; stood: Vector3 } }
 const books = new WeakMap<Game, Book>(), bookOf = (g: Game) => { let b = books.get(g); if (!b) books.set(g, b = { guns: new Map(), built: [], sign: '', falls: 0, told: -99, places: new Map(), auto: { at: 0, goal: '', rooms: new Set(), stood: new Vector3() } }); return b }
 /** Where somebody looks, alike on every machine. */
 const facing = (c: Character) => c.player?.input.yaw ?? c.yaw
 const people = (g: Game) => g.players.filter((p) => p.entity instanceof Entity && !p.bot)
 
-/** What can be written down of a value: numbers, words, lists and plain objects. */
-function plain(v: any, deep = 0): any {
+/** @internal What can be written down of a value: numbers, words, lists and plain objects. */
+export function plain(v: any, deep = 0): any {
   if (v === null || typeof v === 'string' || typeof v === 'boolean') return v; if (typeof v === 'number') return isFinite(v) ? v : v > 0 ? '$Infinity' : undefined; if (typeof v !== 'object' || deep > 6) return undefined
   if (Array.isArray(v)) { const l = v.map((x) => plain(x, deep + 1)); return l.some((x, i) => x === undefined && v[i] !== undefined) ? undefined : l } if (Object.getPrototypeOf(v) !== Object.prototype && Object.getPrototypeOf(v) !== null) return undefined
   const o: any = {}; for (const [k, x] of Object.entries(v)) if (k[0] !== '$') { const y = plain(x, deep + 1); if (y !== undefined) o[k] = y } return o
 }
 const back = (v: any): any => v === '$Infinity' ? Infinity : Array.isArray(v) ? v.map(back) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, back(x)])) : v
-/** Puts values back without replacing the lists and objects the game holds on to. */
-function pour(into: any, from: any) { for (const [k, x] of Object.entries(from)) { const old = into[k]; if (Array.isArray(x) && Array.isArray(old)) old.splice(0, old.length, ...back(x)); else if (x && typeof x === 'object' && !Array.isArray(x) && old && Object.getPrototypeOf(old) === Object.prototype) pour(old, x); else into[k] = back(x) } }
+/** @internal Puts values back without replacing the lists and objects the game holds on to. */
+export function pour(into: any, from: any) { for (const [k, x] of Object.entries(from)) { const old = into[k]; if (Array.isArray(x) && Array.isArray(old)) old.splice(0, old.length, ...back(x)); else if (x && typeof x === 'object' && !Array.isArray(x) && old && Object.getPrototypeOf(old) === Object.prototype) pour(old, x); else into[k] = back(x) } }
 
 /** Is somebody after a player, and near? */
 const hunted = (g: Game) => (g.ai?.brains ?? []).some((b) => b.on && b.e.alive && b.level === 'alert' && b.target?.player && !b.target.player.bot && b.e.dist(b.target) < 18)
@@ -58,7 +59,7 @@ export function holdings(g: Game, c: Character): Who { const t = g.torches?.get(
 function keep(g: Game, name: string, o: CheckpointOptions, auto?: 'first' | 'new' | 'time') {
   const B = bookOf(g), first = people(g)[0]?.entity as Character | undefined; if (!first) return; const at = o.at === undefined ? standing(first).clone() : toVec(o.at, new Vector3(), (x, z) => g.groundAt(x, z), 'g.checkpoint at'), S = g.ui?.shell; B.guns.clear()
   const who = people(g).map((p): Who => { const c = p.entity as Character; if (c.guns?.length) B.guns.set(c, [...c.guns]); return holdings(g, c) })
-  B.note = { hurt: o.foes === 'hurt' || undefined, name, scene: g.sceneName, params: plain(g.sceneParams ?? {}) ?? {}, seed: g.seed, run: { mode: S?.run.mode?.id, level: S?.run.level?.id }, at: [at.x, at.y, at.z], yaw: o.yaw ?? facing(first), who, state: plain(g.state) ?? {}, papers: plain((g.session as any).$papers ?? []) ?? [], films: [...g.session.$films ?? []], built: B.sign, gone: B.built.flatMap((e, i) => e.alive ? [] : [i]), open: B.built.flatMap((e, i) => (e as any).key && (e as any).locked === false || (e as any).kind && (e as any).shelf && (e as any).done ? [i] : []), goal: g.hud?.quest, ...(auto ? { auto: true } : {}) }
+  B.note = { hurt: o.foes === 'hurt' || undefined, name, scene: g.sceneName, params: plain(g.sceneParams ?? {}) ?? {}, seed: g.seed, run: { mode: S?.run.mode?.id, level: S?.run.level?.id }, at: [at.x, at.y, at.z], yaw: o.yaw ?? facing(first), who, state: plain(g.state) ?? {}, kits: plain(keepsOf(g).all()), papers: plain((g.session as any).$papers ?? []) ?? [], films: [...g.session.$films ?? []], built: B.sign, gone: B.built.flatMap((e, i) => e.alive ? [] : [i]), open: B.built.flatMap((e, i) => (e as any).key && (e as any).locked === false || (e as any).kind && (e as any).shelf && (e as any).done ? [i] : []), goal: g.hud?.quest, ...(auto ? { auto: true } : {}) }
   B.falls = 0; ease(g, false); B.auto.at = g.time; B.auto.stood.copy(first.pos); if (!auto) { B.named = B.note; (g.session as any).$points = true }
   g.state.$checkpoint = [at.x, at.y, at.z, B.note.yaw]; if (!g.demo && (!auto || g.config.checkpoints || (g.session as any).$points)) g.save.$point = B.note; if (auto === 'first' /* where the game begins */ || o.quiet) return /* nobody needs to hear of it */; if (!auto || auto === 'new' && g.time - B.told > 75) { B.told = g.time; g.hud?.toast(S?.word('kept') ?? '', { icon: 'flag' }); g.sfx?.('checkpoint', { volume: 0.5 }) } g.emit('checkpoint', name, auto ? 'by itself' : undefined)
 }
@@ -131,7 +132,7 @@ export function pointsStart(g: Game) {
 export function pointsReady(g: Game) {
   const B = bookOf(g), N = B.from; B.built = g.entities.filter((e) => !(e as any).player && e.life === Infinity); B.sign = `${B.built.length}|${B.built.reduce((h, e) => { for (const ch of `${e.name}${[...e.tags][0] ?? ''}`) h = (h * 31 + ch.charCodeAt(0)) | 0; return h }, 7)}`; if (!N) return
   if (B.sign === N.built) { for (const i of N.open) { const e = B.built[i] as any; if (e.shelf) e.set(true); else e.locked = false } for (const i of N.gone) { const e = B.built[i]; if (g.entities.includes(e)) g._remove(e, true) } }
-  pour(g.state, N.state); give(g, N, false); B.note = N; for (const p of people(g)) p.entity!.data.$stays = true; for (const p of people(g)) if (p.entity && (p.entity as Character).guns) B.guns.set(p.entity, [...(p.entity as Character).guns]); g.state.$checkpoint = [...N.at, N.yaw]; if (N.goal && !B.read) { const { text, ...o } = N.goal; g.hud?.goal(text, o as HudGoalOptions) } g.emit('resume', N.name)
+  pour(g.state, N.state); if (N.kits) keepsOf(g).give(back(N.kits)); give(g, N, false); B.note = N; for (const p of people(g)) p.entity!.data.$stays = true; for (const p of people(g)) if (p.entity && (p.entity as Character).guns) B.guns.set(p.entity, [...(p.entity as Character).guns]); g.state.$checkpoint = [...N.at, N.yaw]; if (N.goal && !B.read) { const { text, ...o } = N.goal; g.hud?.goal(text, o as HudGoalOptions) } g.emit('resume', N.name)
 }
 const follow = (g: Game, N: Note) => g.ui.shell.go(N.scene, { ...back(N.params), seed: N.seed, $from: N })
 /** @internal where "Try again" leads, if somewhere else than to the beginning */

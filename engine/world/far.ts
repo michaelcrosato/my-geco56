@@ -91,7 +91,7 @@ export function develop(g: Game) {
 function picture([tFlat, tSlope]: Sheet[], half: number, R: number, grown: boolean, ends?: { value: { x: number; y: number } }) {
   const m = new MeshLambertMaterial({ side: DoubleSide, alphaTest: 0.4 }); m.name = 'far tree'; m.alphaToCoverage = true; m.userData.leaf = true
   return hook(m, {
-    name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope }, half: { value: half }, wide: { value: R }, ...(ends ? { ends: { value: new Vector2(ends.value.x, ends.value.y) } } : {}) }, flags: { ENDS: !!ends, ONE_FACE: 1, CUTS: 1, GROWN: grown, SIDES, LIFT: LIFT.toFixed(2), KEEP_SNOW: '0.72', KEEP_WET: '0.35' /* as much as a tree that sways in the wind */ }, vary: 'out: vec3f, up: vec3f, @flat side: vec2i, @flat next: f32, @flat clear: f32', defs: 'var<private> open: f32;',
+    name: 'far tree', uniforms: { tFlat: { value: tFlat }, tSlope: { value: tSlope }, half: { value: half }, wide: { value: R }, ...(ends ? { ends: { value: new Vector2(ends.value.x, ends.value.y) } } : {}) }, flags: { ENDS: !!ends, ONE_FACE: 1, CUTS: 1, GROWN: grown, SIDES, LIFT: LIFT.toFixed(2), KEEP_SNOW: '0.72', KEEP_WET: '0.35' /* as much as a tree that sways in the wind */ }, vary: 'out: vec3f, up: vec3f, @flat side: vec2i, @flat next: f32, @flat clear: f32', defs: '#include season\nvar<private> open: f32;',
     world: /* wgsl */`
       let ex = vec3f(o.a.x, o.b.x, o.c.x); let ey = vec3f(o.a.y, o.b.y, o.c.y); let ez = vec3f(o.a.z, o.b.z, o.c.z); let mid = vec3f(o.a.w, o.b.w, o.c.w) + ey * m.half; let way = g.eye - mid + vec3f(1e-4, 0, 0); let to = normalize(vec3f(way.x, 0, way.z)); let high = atan2(way.y, length(way.xz)); let turned = atan2(dot(to, normalize(ex)), dot(to, normalize(ez))) / (2.0 * PI) * $SIDES.0; let i = floor(turned + 0.5);
       let row = step(0.5, high / $LIFT); let near = i32(wrap(i, $SIDES.0)); let above = 0.5 * smoothstep(0.12, 0.0, abs(high / $LIFT - 0.5)); let beside = 0.5 * smoothstep(0.4, 0.5, abs(turned - i)); v.next = max(above, beside);
@@ -106,7 +106,11 @@ function picture([tFlat, tSlope]: Sheet[], half: number, R: number, grown: boole
 #if A2C
       a = clamp((a - 0.4) / max(fwidth(a), 0.05) + 0.5, 0.0, 1.0); if (a < 0.02) { discard; }
 #endif
-      let c = t.rgb / max(t.a, 0.01); let n = e.xyz / max(t.a, 0.01) * 2.0 - 1.0; open = e.a / max(t.a, 0.01); s.albedo *= c * c; s.alpha *= a; s.normal = normalize(cross(v.up, v.out) * n.x + v.up * n.y + v.out * n.z); spot.flat = s.normal;
+      let c = t.rgb / max(t.a, 0.01); let n = e.xyz / max(t.a, 0.01) * 2.0 - 1.0; open = e.a / max(t.a, 0.01); s.albedo *= c * c;
+#if SEASON && GROWN
+      s.albedo = seasoned(s.albedo, fract(f32(v.id) * 0.61803));
+#endif
+      s.alpha *= a; s.normal = normalize(cross(v.up, v.out) * n.x + v.up * n.y + v.out * n.z); spot.flat = s.normal;
       spot.shadeAt += g.sunDir * v.clear; // its own crown shades it by how it is turned to the sun: only what stands before that throws a shadow on it
 #if GROWN
       s.leaf = 0.4 + 0.4 * smoothstep(-0.2, 0.6, dot(s.normal, g.sunDir)); /* less light comes through where the crown shades itself */ s.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));

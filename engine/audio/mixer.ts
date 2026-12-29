@@ -5,6 +5,7 @@ import { Entity } from '../core/entity'
 import { closest, report, warn } from '../core/errors'
 import { clamp, damp, fxRng, toVec, type Place } from '../core/math'
 import { aside } from '../core/aside'
+import type { Gate } from '../physics/gates'
 import { seamless, type RecipeOptions } from './dsp'
 import { make, ROOMS, type Made, type Order } from './makers'
 import { ALSO, LIBRARY, traitsOf, type Traits } from './names'
@@ -217,7 +218,7 @@ const stretch = (r: RecipeOptions, k: number, len: number): RecipeOptions => ({ 
 function quietStart(b: AudioBuffer) { const x = b.getChannelData(0), y = b.numberOfChannels > 1 ? b.getChannelData(1) : x, n = Math.min(x.length, b.sampleRate * 0.12); let i = 0; while (i < n && Math.abs(x[i]) < 0.0012 && Math.abs(y[i]) < 0.0012) i++; return i >= n ? 0 : Math.max(0, i / b.sampleRate - 0.0015) }
 
 // ---- where a sound is ----
-const _p = new Vector3(), _d = new Vector3()
+const _p = new Vector3(), _d = new Vector3(), _c = new Vector3()
 /** A place in the world that sound comes from: distance, side, walls and room. */
 export class Emitter {
   readonly in: GainNode; private lp?: BiquadFilterNode; private att?: GainNode; private pan?: StereoPannerNode; private hrtf?: PannerNode; private send?: GainNode
@@ -313,23 +314,30 @@ export class Sound {
 }
 
 const LIMITS: Record<string, number> = { low: 18, medium: 28, high: 44, ultra: 56 }
+interface Ear { p: Vector3; f: Vector3; r: Vector3; u: Vector3; near: number; /** The end of a portal behind which it is. */ gate?: Gate }
+const HEARER: { ear?: Ear; toward: Vector3; far: number; through: boolean } = { toward: new Vector3(), far: 0, through: false }
 /** Everything that is playing, and the ear that hears it. */
 export class Mixer {
   readonly graph: Graph; readonly bank: Bank; readonly sounds = new Set<Sound>(); /** Loops that nobody hears just now. */ readonly resting = new Set<Sound>(); readonly engines = new Set<{ _update(dt: number): void; stop(fade?: number): void }>(); readonly talk = new Set<{ readonly far: number; _update(dt: number): void; stop(): void }>(); readonly log: Heard[] = []
   /** Real seconds, or game seconds when the tools run the game. */ time = 0
   /** Playback speed in slow motion. */ slow = 1
   rich = true; hrtf = false; /** 1 when the ear is under a roof. */ cover = 0
-  private ears: { p: Vector3; f: Vector3; r: Vector3; u: Vector3; near: number }[] = []; private noted = new Set<string>()
+  private ears: Ear[] = []; /** Those that hear through portals. */ private readonly beyond: Ear[] = []; private noted = new Set<string>()
   constructor(readonly g: Game, readonly ctx: BaseAudioContext) { this.graph = new Graph(ctx); this.bank = new Bank(g, ctx) }
 
   /** Distance, near radius, side -1..1 and how far behind 0..1 of a place, for the nearest screen. local gets its direction as seen by the camera. */
   ear(p: Vector3, local?: Vector3): [number, number, number, number] {
-    let best = this.ears[0], bd = Infinity; for (const e of this.ears) { const d = e.p.distanceToSquared(p); if (d < bd) { bd = d; best = e } }
+    const { ear: best, toward, far: d } = this.hearer(p)
     if (!best) return [0, 5, 0, 0]
-    _p.copy(p).sub(best.p); const d = _p.length(), k = d > 1e-3 ? 1 / d : 0, x = _p.dot(best.r) * k, y = _p.dot(best.u) * k, z = _p.dot(best.f) * k; if (local) local.set(x, y, -z).multiplyScalar(k ? 1 : 0); if (local && !k) local.set(0, 0, -1)
+    _p.copy(toward).sub(best.p); const l = _p.length(), k = l > 1e-3 ? 1 / l : 0, x = _p.dot(best.r) * k, y = _p.dot(best.u) * k, z = _p.dot(best.f) * k; if (local) local.set(x, y, -z).multiplyScalar(k ? 1 : 0); if (local && !k) local.set(0, 0, -1)
     return [d, best.near, clamp(x * 0.9 * clamp(d / 2.5) * (this.ears.length > 1 ? 0.4 : 1), -1, 1), clamp(-z) * clamp(d / 6)]
   }
-  /** Where the players listen from: a little in front of the camera, near what it looks at. */
+  /** Who hears what sounds at a place: the nearest ear, or one that hears it through the opening of a portal. Then it comes from there, and from as far as the way through it is long. */
+  private hearer(p: Vector3): { ear?: Ear; toward: Vector3; far: number; through: boolean } {
+    const R = HEARER; R.ear = undefined; R.far = Infinity; R.through = false; R.toward.copy(p); for (const e of this.ears) { const d = e.p.distanceTo(p); if (d < R.far) { R.far = d; R.ear = e } }
+    for (const e of this.beyond) { const c = e.gate!.before(p) > 0 && this.g.physics.gates?.inside(e.gate!, p, e.p, _c, Infinity); if (!c) continue; const d = e.p.distanceTo(c) + c.distanceTo(p); if (d < R.far) { R.far = d; R.ear = e; R.through = true; R.toward.copy(c) } } return R
+  }
+  /** Where the players listen from: a little in front of the camera, near what it looks at. Before a portal they have ears behind its other end as well. */
   listen() {
     const rigs = this.g.render.rigs; this.ears.length = 0
     for (const r of rigs) {
@@ -337,6 +345,7 @@ export class Mixer {
       const focus = first ? 0 : clamp(Number.isFinite(r.focus) ? r.focus : 8, 0, 60), p = cam.position.clone().addScaledVector(f, focus * 0.75)
       this.ears.push({ p, f, r: new Vector3(1, 0, 0).applyQuaternion(q), u: new Vector3(0, 1, 0).applyQuaternion(q), near: 3.5 + focus * 0.45 })
     }
+    this.beyond.length = 0; for (const x of this.g.physics.gates?.all ?? []) if (x.open) for (const e of this.ears) { const d = x.before(e.p); if (d > 0 && d < 30 && e.p.distanceTo(x.at) < 40) this.beyond.push({ p: x.place(e.p.clone()), f: x.way(e.f.clone()), r: x.way(e.r.clone()), u: x.way(e.u.clone()), near: e.near, gate: x.other }) }
   }
   /** @internal What sounded in the world just now and who made it, for people near by. It goes by the clock of the game, also where no loudspeaker had room for it: the log tells what was played, and that goes by the sound card. */ readonly noises: Noise[] = []
   /** @internal */ sounded(name: string, p: Vector3, volume: number, who?: Entity) { this.noises.push({ name, time: this.g.time, x: p.x, y: p.y, z: p.z, volume, who: who?.id }); if (this.noises.length > 24) this.noises.shift() }
@@ -412,7 +421,7 @@ export class Mixer {
     let left = walls ? 2 : 0
     for (const s of this.sounds) {
       const e = s.emitter
-      if (left && e && s.playing && this.time > e.rayAt && e.heard > 0.02 && (s._loop || s._ends - this.time > 0.25) && e.dist > 2) { left--; e.rayAt = this.time + 0.22 + fxRng.next() * 0.1; const ear = this.ears[0].p, to = _p.copy(e.pos); to.y += 0.6; e.walls = phys.clear(ear, to, e.on ? [e.on] : []) ? 0 : 1 }
+      if (left && e && s.playing && this.time > e.rayAt && e.heard > 0.02 && (s._loop || s._ends - this.time > 0.25) && e.dist > 2) { left--; e.rayAt = this.time + 0.22 + fxRng.next() * 0.1; const { ear, through } = this.hearer(e.pos), to = _p.copy(e.pos); to.y += 0.6; e.walls = through || phys.clear(ear!.p, to, e.on ? [e.on] : []) ? 0 : 1 }
       s._update(dt)
     }
     for (const e of this.engines) e._update(dt)

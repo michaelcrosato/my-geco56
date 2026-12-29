@@ -3,7 +3,8 @@
  "notes": {
   "ui/captions": "a sound, written down for those who do not hear it", "ui/shell": "in a menu", "input": "in the settings", "net": "in a room where people play over the internet", "kit/challenge": "a small task against the clock", "kit/match": "in a party game with several rounds",
   "kit/ceremony": "at the prize-giving", "kit/race/hud": "the place in a race, very large", "kit/race/items": "something a racer picks up and uses", "kit/race": "in a race", "world/track": "the name of a race track",
-  "kit/towers": "a tower that keeps foes away", "kit/towers/paths": "what a tower that keeps foes away can be turned into", "kit/siege": "one of the foes in a tower defence game, or a message in it", "kit/wonders": "something that happens in a tower defence game", "kit/battle": "in a battle in which one side moves after the other", "kit/town": "in a game in which one builds a town", "kit/rhythm": "in a game of music and rhythm", "kit/flight": "on the glass in front of a pilot", "kit/runner": "in a game in which somebody runs on and on"
+  "kit/towers": "a tower that keeps foes away", "kit/towers/paths": "what a tower that keeps foes away can be turned into", "kit/siege": "one of the foes in a tower defence game, or a message in it", "kit/wonders": "something that happens in a tower defence game", "kit/battle": "in a battle in which one side moves after the other", "kit/town": "in a game in which one builds a town", "kit/rhythm": "in a game of music and rhythm", "kit/flight": "on the glass in front of a pilot", "kit/runner": "in a game in which somebody runs on and on",
+  "kit/days": "in a game in which one lives from day to day", "kit/placing": "in a game in which one sets things up: furniture, fences, lamps", "kit/placing/where": "why something cannot be set down there", "kit/placing/ready": "in a game in which one sets things up: furniture, fences, lamps", "kit/bag": "in the bag of somebody who collects things", "kit/bag/screen": "in the bag of somebody who collects things", "kit/field": "in a game in which one keeps a garden", "kit/field/crops": "something that grows in a garden"
  },
  "lines": {
   "core/words": { "*": ["always"], "world": [".world"], "level": [".level", ".dungeon"], "town": [".city", ".village", ".town"], "track": [".track"] },
@@ -97,6 +98,7 @@
   "kit/race/race": [".race", ".cup"],
   "kit/race/show": [".race", ".cup"],
   "kit/runner/board": [".runner"],
+  "kit/days": [".days"], "kit/placing": [".placing"], "kit/placing/ready": [".placing"], "kit/placing/where": [".placing"], "kit/bag": [".bag"], "kit/bag/screen": [".bag"], "kit/field": [".field"], "kit/field/crops": [".field"],
   "kit/runner/gifts": [".runner"],
   "kit/runner/goals": [".runner"],
   "kit/flight": ["flightControls()"],

@@ -102,8 +102,8 @@ export class Sheets {
   }
   /** How many pieces the eyes need, and how many of these are there. */ get done(): [number, number] { return [this.wanted.length, this.wanted.length - this.missing] }
   frame(eyes: Vector3[], fine: number, /** Milliseconds for what is missing. */ ms = BUDGET) {
-    const { land, land: { g } } = this; if (!this.mesh || g.render.off) return; const { rigs } = g.render, E = this.eyes; this.many = Math.max(1, Math.min(4, eyes.length)); this.reach = this.uniforms.uRoot.value.z = SIZES[g.render.quality.name][1] / Math.sqrt(this.many) ** 0.8; let key = `${fine}`
-    for (let i = 0; i < 4; i++) { const e = eyes[Math.min(i, eyes.length - 1)], cam = rigs[Math.min(i, rigs.length - 1)]?.three; E[i].set(e.x, e.y, e.z, cam ? Math.min(1, Math.tan(cam.fov * Math.PI / 360) / 0.57735 * 1.04) : 1); if (i < this.many) key += `,${Math.round(e.x / 3)},${Math.round(e.y / 3)},${Math.round(e.z / 3)},${E[i].w.toFixed(1)}` }
+    const { land, land: { g } } = this; if (!this.mesh || g.render.off) return; const { list } = g.render.eyes /* in the same order */, E = this.eyes; this.many = Math.max(1, Math.min(4, eyes.length)); this.reach = this.uniforms.uRoot.value.z = SIZES[g.render.quality.name][1] / Math.sqrt(this.many) ** 0.8; let key = `${fine}`
+    for (let i = 0; i < 4; i++) { const e = eyes[Math.min(i, eyes.length - 1)], cam = list[Math.min(i, list.length - 1)]?.three; E[i].set(e.x, e.y, e.z, cam ? Math.min(1, Math.tan(cam.fov * Math.PI / 360) / 0.57735 * 1.04) : 1); if (i < this.many) key += `,${Math.round(e.x / 3)},${Math.round(e.y / 3)},${Math.round(e.z / 3)},${E[i].w.toFixed(1)}` }
     const moved = key !== this.was, now = ms === Infinity; if (moved) { this.was = key; this.choose(); this.drop(1.2) } if (moved || this.missing) this.missing = this.send(ms)
     if (now || this.born < 0 && !this.missing) this.whole(); else if (this.born >= 0) this.dye(); if (this.born >= 0) this.show(now); if (!this.missing && this.born < 0) this.born = g.time
     if (!this.key && this.born >= 0) this.drop(1.2) /* now that it is known how high they are */; if (key + this.on.size !== this.key) { this.key = key + this.on.size; this.lay(fine) }

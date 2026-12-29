@@ -439,6 +439,12 @@ test('work strikes when the blade is there and goes on while the button is held;
   await L.put(10, 0); for (const n of ['wave', 'nod', 'shake', 'point', 'beckon', 'shrug', 'give', 'eat', 'drink', 'dig', 'sweep', 'plant', 'pluck', 'pour', 'mine', 'hammer', 'knock', 'kneel']) { let done; h.do(n, ['wave', 'point', 'beckon', 'give', 'knock'].includes(n) ? g.state.pal : undefined).then((ok) => { done = ok }); await L.go(4.2, { each: () => done === undefined }); assert.equal(done, true, `${n}: ${h.why?.(n) ?? ''}`); assert.ok(moves.includes(n), n) } await L.go(0.3, { dir: V(1, 0) }); await L.close()
 })
 
+test('one piece of work after the other: he turns to the next thing while he is still in the move of the last', async () => {
+  const p = await lawn(`g.state.rows = [0, 1, 2].map((i) => thing('bed', [i, 0.9], (m) => { m.paint('#6a4a30'); m.box(0.8, 0.1, 0.8).at(0, 0.05, 0) }, { label: 'Dig', how: 'dig' }))`), { g, h } = p
+  await p.put(0, 0); const said = []; for (const e of g.state.rows) { void h.do('dig', e).then((ok) => said.push(ok)); await p.go(6, { each: () => !e.data.n }); assert.equal(e.data.n, 1, 'the spade comes down on this one'); await p.go(0.3) }
+  await p.go(2); assert.equal(said.length, 3, 'every order was answered'); assert.deepEqual(g.state.rows.map((e) => e.data.n), [1, 1, 1], 'and each was struck once'); await p.close()
+})
+
 test('nothing begins unasked, and all of it is the same twice', async () => {
   const run = async () => {
     const L = await lawn(`for (let i = 0; i < 10; i++) { const a = i * 0.63, at = [Math.sin(a) * 6, 0, Math.cos(a) * 6]; M[['lever', 'button', 'valve', 'drawer'][i % 4]](at) } for (const [x, z] of [[3, 2], [-3, -2], [2, -4]]) g.box({ pos: [x, 0.5, z], size: 1, mass: 60, body: 'dynamic' }); for (const [x, z] of [[-3, 3], [0, 4]]) g.carry(g.box({ pos: [x, 0.3, z], size: 0.5, mass: 8, body: 'dynamic' })); const c = g.prop('chair', { pos: [-4, 0], body: 'static' }); g.use(c, { label: 'Sit', run: () => {} }); g.door({ at: [0, -5] })`), { g, h, moves } = L

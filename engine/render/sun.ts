@@ -82,6 +82,10 @@ export function placeCone(at: Vector3, dir: Vector3, angle: number, range: numbe
   _up.set(0, 1, 0); if (Math.abs(dir.y) > 0.99) _up.set(0, 0, 1); _turn.lookAt(_v.set(0, 0, 0), dir, _up); _view.copy(_turn).setPosition(at).invert()
   const n = 0.08, f = Math.max(1, range), k = 1 / Math.tan(Math.min(1.5, angle * 1.02)); _proj.set(k, 0, 0, 0, 0, k, 0, 0, 0, 0, -f / (f - n), -f * n / (f - n), 0, 0, -1, 0); screen.multiplyMatrices(_proj, _view); map.multiplyMatrices(TO_MAP, screen); sight.from(screen); sight.lens = true; sight.wide = 2 / k; sight.mask = ALL; sight.at.copy(at); sight.dir.copy(dir)
 }
+/** Can any of its light fall on what an eye sees? What stands in the ball round its cone counts. */
+export function shinesOn({ sight: { at, dir, p, wide, lens } }: ConeShadow, eye: Sight): boolean {
+  if (!lens) return true; const far = p[20] * at.x + p[21] * at.y + p[22] * at.z + p[23]; return eye.sees(at.x + dir.x * far / 2, at.y + dir.y * far / 2, at.z + dir.z * far / 2, Math.hypot(far, far * wide) / 2)
+}
 /** The world as a light sees it that shines one way from everywhere: what lies in the box of its shadow camera. */
 export function placeBox(at: Vector3, dir: Vector3, box: OrthographicCamera, { screen, map, sight }: ConeShadow) {
   _turn.lookAt(_v.set(0, 0, 0), dir, _up.set(0, 1, 0)); _view.copy(_turn).setPosition(at).invert()

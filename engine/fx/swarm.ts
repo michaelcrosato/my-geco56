@@ -3,13 +3,14 @@
 // a car. They bounce off it, slide, lie there or burst, as their recipe says. Beside the picture and behind things they know only the height of the ground where they began. The same shader lights each of them once
 // and writes down where its four corners lie, so drawing them is cheap. Particles whose order matters, such as smoke and fire, stay with the processor (particles.ts).
 // They live in blocks of 64. The processor knows how long everything lasts, so it hands out blocks and takes them back without ever asking the card, and only blocks in which something may be alive cost anything.
-import { BufferAttribute, CustomBlending, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, OneFactor, OneMinusSrcAlphaFactor, UnsignedIntType, Vector3, Vector4, ZeroFactor, type Box3, type Camera, type Texture } from 'three'
+import { BufferAttribute, CustomBlending, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, OneFactor, OneMinusSrcAlphaFactor, UnsignedIntType, Vector3, Vector4, ZeroFactor, type Box3, type Texture } from 'three'
 import type { Entity } from '../core/entity'
 import { clamp, fxRng } from '../core/math'
 import type { Gpu } from '../gpu/gpu'
 import { Shader } from '../gpu/shader'
 import { part, type Uniforms } from '../gpu/wgsl'
 import { Work } from '../gpu/work'
+import type { Eye } from '../render/eyes'
 import type { Pipeline } from '../render/pipeline'
 import type { Layer } from './recipe'
 
@@ -293,7 +294,7 @@ export class Swarm {
   private free(): number { const { ends, kept } = this, N = Math.min(ends.length, Math.ceil(this.most() / BLOCK)); let best = -1; for (let j = 0; j < N; j++) { const b = (this.near + j) % N; if (ends[b] <= this.clock) { this.near = b + 1; return b } if (!kept[b] && (best < 0 || ends[b] < ends[best])) best = b } if (best >= 0) for (const k in this.open) if (this.open[k][0] === best) this.open[k][1] = BLOCK; return best }
 
   /** A view's picture has everything solid in it: those that were thrown start, all move, and what this eye sees of them is written down. */
-  run(p: Pipeline, entities: readonly Entity[], eyes: readonly Camera[]) {
+  run(p: Pipeline, entities: readonly Entity[], eyes: readonly Eye[]) {
     const g = this.mesh.geometry; if (!this.busy) { g.instanceCount = 0; return } if (!this.ready) return
     const { queue } = this.gpu.device, { u, on, first } = this, time = first ? this.clock - this.done : 0
     if (first) {
@@ -312,7 +313,7 @@ export class Swarm {
     for (let i = bangs.length; i < 8; i++) { const e = near[i - bangs.length]?.[1]; if (!e) { who[i * 2].w = 0; break } const { min, max } = this.shape(e), at = e._ob.position; who[i * 2].set(at.x, at.y + (min.y + max.y) / 2, at.z, clamp(Math.max(max.x - min.x, max.z - min.z) * 0.6, 0.15, 4)); who[i * 2 + 1].set(e.vel.x, e.vel.y, e.vel.z, clamp((max.y - min.y) / 2, 0.15, 3)) }
   }
   /** Hands out room to what was thrown since the last picture, and has the card fill it. */
-  private start(p: Pipeline, time: number, eyes: readonly Camera[]) {
+  private start(p: Pipeline, time: number, eyes: readonly Eye[]) {
     for (const x of this.falls) this.around(x, eyes); if (!this.n) return; const { device, pictures } = this.gpu, { queue } = device; let n = 0
     for (let i = 0; i < this.n; i++) {
       const t = this.told[i]; if (!t.fall && t.ends <= this.clock) continue; this.jobs[i * JOB + 28] = t.fall ? 0 /* it is there already, however long nobody looked */ : this.clock - t.at - time; let at = 0
@@ -322,11 +323,11 @@ export class Swarm {
     if (n) { send('jobs', this.n * JOB * 4); send('segs', n * 16); this.bear!.uniforms.deal.value = fxRng.int(0, 65535); p.work(this.bear!, [n]) } this.n = this.told.length = 0
   }
   /** Places the boxes in which something falls before each eye. What begins there has been falling for a while. */
-  private around({ f, at }: Swarm['falls'][0], eyes: readonly Camera[]) {
+  private around({ f, at }: Swarm['falls'][0], eyes: readonly Eye[]) {
     const [lo, hi] = f.L.life, { gravity = 0, drag = 1 } = f.L.o, down = -gravity / Math.max(0.05, drag); while (at.length > eyes.length) this.lift(at.pop()!.em)
     eyes.forEach((eye, i) => {
       let a = at[i]; if (!a) { const taken = new Set(this.falls.flatMap((x) => x.at.map((y) => y.em))); let em = OWNERS - 1; while (taken.has(em)) em--; if (em < OWNERS - FALLS) return; at[i] = a = { em, there: false } }
-      const e = eye.matrixWorld.elements, { box } = f, begins = f.amount > 0 && !a.there; _v.set(e[12] - e[8] * f.ahead, e[13] - e[9] * f.ahead, e[14] - e[10] * f.ahead); this.own.set([begins ? 0.6 : 0, f.grow ?? 1, 0, 1, _v.x, _v.y, _v.z, 2, box.x, box.y, box.z, this.rounds[a.em], lo, hi - lo, i, f.amount], a.em * OWN); if (!begins) return
+      const e = eye.three.matrixWorld.elements, { box } = f, begins = f.amount > 0 && !a.there; _v.set(e[12] - e[8] * f.ahead, e[13] - e[9] * f.ahead, e[14] - e[10] * f.ahead); this.own.set([begins ? 0.6 : 0, f.grow ?? 1, 0, 1, _v.x, _v.y, _v.z, 2, box.x, box.y, box.z, this.rounds[a.em], lo, hi - lo, i, f.amount], a.em * OWN); if (!begins) return
       a.there = true; const low = _v.clone(); low.y -= box.y / 2; this.throw({ L: { ...f.L, o: { ...f.L.o, shape: 'box' }, speed: [0, 0], lift: [down, down], delay: [0, 0] }, n: f.n / Math.sqrt(eyes.length), from: low, to: low, dir: UP, scale: 1, r: box.x / 2, h: box.y, floor: -1e5, em: a.em }, a.em)
     })
   }
