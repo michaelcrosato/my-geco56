@@ -129,6 +129,7 @@ export class Body {
   }
   /** @internal Takes a shape in place of one it had, for what loses pieces while others stand on it. */
   _swap(old?: RAPIER.Collider, shape?: RAPIER.ColliderDesc): RAPIER.Collider | undefined { const { physics: P, colliders: l } = this; P.dirty = true; if (old) { P.owners.delete(old.handle); P.world.removeCollider(old, true); l.splice(l.indexOf(old), 1) } if (!shape) return; this.dress([shape]); return l[l.length - 1] }
+  /** @internal It was put where it is, without a way there. */ _put = false
   /** @internal */ _keep() { this._pos.copy(this.e.pos); this._vel.copy(this.e.vel); this._quat.copy(this.e.quat); this._spin.copy(this.spin) }
   /** Pushes a dynamic body with an instant kick (kg·m/s), at a point if given. */
   impulse(v: Vector3, at?: Vector3) { this._flush(); at ? this.rb.applyImpulseAtPoint(v, at, true) : this.rb.applyImpulse(v, true); this._read() }
@@ -149,8 +150,8 @@ export class Body {
       if (!near(e.vel, this._vel)) rb.setLinvel(e.vel, true)
       if (!near(this.spin, this._spin)) rb.setAngvel(this.spin, true)
     } else if (this.kind === 'kinematic') {
-      // Made in one place and put in another before its first step: it did not fly there.
-      if (this.physics.fresh.has(this)) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true) } else { rb.setNextKinematicTranslation(e.pos); rb.setNextKinematicRotation(e.quat) }
+      // Put there at once, or two metres off within a step: it did not fly there, and shoots away nothing that lies between.
+      if (this.physics.fresh.has(this) || this._put || this._pos.distanceToSquared(e.pos) > 4) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true); this._put = false } else { rb.setNextKinematicTranslation(e.pos); rb.setNextKinematicRotation(e.quat) }
     }
     else if (!near(e.pos, this._pos) || Math.abs(e.quat.dot(this._quat)) < 0.9999999) { rb.setTranslation(e.pos, true); rb.setRotation(e.quat, true); this.physics.dirty = true }
     this._keep()
@@ -265,7 +266,7 @@ export class Physics {
   /** What is big enough to be in somebody's way: the level, landscapes, and whatever is as big as a gate, also while it moves; a roof however thin, with its long rims, and the floor he stands on, but not a deck beside which he falls or swims. Not people and creatures, trees, posts and loose things. */
   private bars = (c: RAPIER.Collider) => {
     const e = this.owners.get(c.handle); if (!e) return !this.slim.has(c.handle); if (e === this.hero || e.actor || e._soft || (e as any).tree || e.body?.kind === 'sensor' || e.body?.kind === 'dynamic') return false; if (e.tags.has('level')) return true
-    let big = this.bulk.get(c); if (big === undefined) { const h = halves(c.shape, false); this.bulk.set(c, big = !h || h.y > 0.3 && Math.max(h.x, h.z) > 0.22 || (Math.min(h.x, h.z) > 0.7 || Math.min(h.x, h.z) > 0.15 && Math.max(h.x, h.z) > 1.5) && c.translation().y - e.pos.y) }
+    let big = this.bulk.get(c); if (big === undefined) { const h = halves(c.shape, false); this.bulk.set(c, big = !h || h.y > 0.3 && Math.max(h.x, h.z) > 0.22 || (Math.min(h.x, h.z) > 0.7 || Math.min(h.x, h.z) > 0.15 && Math.max(h.x, h.z) > 1.5) && c.translation().y - e.pos.y); if (typeof big === 'number' && Math.min(h!.x, h!.z) <= 0.7) this.rims.add(c) }
     if (typeof big === 'boolean') return big; const h = this.hero as any; return !!h && !h.swimming && (h.mover?.ground === e || e.pos.y + big > h.pos.y + (h.height ?? 1.8) * 0.4)
   }
   /** What stops a camera: the same, but nothing that hides somebody only while he runs past it: a signboard, a barrel, a crate that stands alone. */
@@ -273,6 +274,8 @@ export class Physics {
     if (!this.bars(c)) return false; const e = this.owners.get(c.handle); if (!e || e.tags.has('level')) return true
     const known = this.lone.get(c); if (known !== undefined) return !known || this.stays.has(c); if (faceOf(c.shape) >= BOARD) { this.lone.set(c, false); return true } this.doubts.push(c); return false
   }
+  /** Long flat strips: the rim of a roof, the cap of a wall. A camera cannot stand in them, but nobody is hidden by them: it looks past. */
+  private rims = new WeakSet<RAPIER.Collider>(); private hides_ = (c: RAPIER.Collider) => this.blocks(c) && !this.rims.has(c)
   /** @internal Small things that are in a camera's way all the same: they have hidden somebody for too long. */ readonly stays = new Set<RAPIER.Collider>()
   /** Small things: do they stand alone? Found out behind the question in which a camera met them first, for the library takes none inside another; and anew when something was built or has gone. */
   private lone = new WeakMap<RAPIER.Collider, boolean>(); private readonly doubts: RAPIER.Collider[] = []; private count = 0
@@ -299,7 +302,7 @@ export class Physics {
   }
   private clearance(from: Vector3, dir: Vector3, thin: number, max: number, hero?: Entity): number {
     this.flush(); this.hero = hero; this.lens.radius = thin; const n = this.world.colliders.len(); if (n !== this.count) { this.count = n; this.lone = new WeakMap() }
-    const cast = (groups: number) => this.world.castShape(from, NO_TURN, dir, this.lens, 0, max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups, undefined, undefined, this.blocks)?.time_of_impact ?? max; let far = cast(GROUPS.eyeQuery); if (this.doubts.length && this.mistaken()) far = cast(GROUPS.eyeQuery)
+    const cast = (groups: number) => this.world.castShape(from, NO_TURN, dir, this.lens, 0, max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups, undefined, undefined, this.hides_)?.time_of_impact ?? max; let far = cast(GROUPS.eyeQuery); if (this.doubts.length && this.mistaken()) far = cast(GROUPS.eyeQuery)
     return far > 0.02 ? far : cast(GROUPS.solidQuery) // whoever stands under a rib is seen as if it were not there
   }
   /** @internal The small thing that hides two places on somebody from an eye, if it does and is so far from him that an eye has room before it. */

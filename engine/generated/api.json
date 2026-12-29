@@ -24839,9 +24839,9 @@
      "doc": "Looks down by this much, in radians."
     },
     "yaw": {
-     "type": "number",
+     "type": "number | number[]",
      "optional": true,
-     "doc": "Direction it looks along, in radians."
+     "doc": "Direction it looks along, in radians. Of several it takes the one that is nearest to how it looks already: [0, Math.PI] for a lane with two ends."
     },
     "fov": {
      "type": "number",
@@ -39358,7 +39358,7 @@
     "dive": {
      "type": "SkillValue",
      "optional": true,
-     "doc": "Roll in the air, or at a sprint: dives, slides on its belly and rolls on."
+     "doc": "Roll in the air, at a sprint, or chest-deep in water: dives, slides on its belly and rolls on."
     },
     "vault": {
      "type": "SkillValue",
@@ -42039,9 +42039,9 @@
    "doc": "",
    "props": {
     "label": {
-     "type": "string",
+     "type": "string | ((who: any) => string)",
      "optional": true,
-     "doc": "Said on the prompt: 'Open', 'Talk', 'Pull the lever'."
+     "doc": "Said on the prompt: 'Open', 'Talk', 'Pull the lever'. Give a function where that changes: () => gate.isOpen ? 'Close' : 'Open'. What hands open (see how) says Close by itself while it is open."
     },
     "r": {
      "type": "number",

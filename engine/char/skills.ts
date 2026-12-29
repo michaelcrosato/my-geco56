@@ -48,7 +48,7 @@ export interface SkillsOptions {
   stomp?: SkillValue
   /** Double, triple and long jump, flips, a whirl. */
   tricks?: SkillValue
-  /** Roll in the air, or at a sprint: dives, slides on its belly and rolls on. */
+  /** Roll in the air, at a sprint, or chest-deep in water: dives, slides on its belly and rolls on. */
   dive?: SkillValue
   /** Over low things with a hand on top, and down from high ones. */
   vault?: SkillValue

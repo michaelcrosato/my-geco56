@@ -79,8 +79,8 @@ export class Behind {
   /** What he swings from, how much that counts, 0..1, and how high his feet are where he hangs straight down from it. */ private readonly pivot = new Vector3(); private swings = false; private calms = 0; private lowest = 0
   private readonly lead = new Vector3(); private quick = 0; private slope = 0; private readonly tilt = new Ease(); /** Radians that it looks down for a fall. */ private deep = 0; /** How much he runs towards the view, 0..1; for how many seconds he has, and to which side it comes round for that: 1 is to the left. */ private toward = 0; private facing = 0; private side = 1
   /** Seconds on his feet; radians a second it turns by itself. */ private free = 0; private spin = 0
-  // In water. Does he dive? How much nearer it has come to him for that, 0..1; on which side of the surface the eye is, and metres that it is held off it.
-  private dives = false; private near = 0; private above = 1; private off = 0; /** Radians it looks down on whoever swims at the surface, to see more of him than his head. */ private afloat = 0
+  // In water. Does he dive? And does the eye go under with him? How much nearer it has come to him for that, 0..1; on which side of the surface the eye is, and metres that it is held off it.
+  private dives = false; private under = false; private near = 0; private above = 1; private off = 0; /** Radians it looks down on whoever swims at the surface, to see more of him than his head. */ private afloat = 0
   // Room: share of the distance it has and m/s it changes; radians higher for more of it, and where that shall go; the yaw it turns to; how long something has been between.
   private share = 1; private pull = 0; private readonly over = new Ease(); private up = 0; private goal = NaN; private wait = 0; private calm = 0; private kept = 1; /** Metres in x and z that it looks past him, away from walls that are right behind his back or beside him. */ private readonly past = new Vector3()
   /** At that height nothing is in the way, nor on the way there: it goes over the top, or down before a tunnel, at its distance, without closing up first. */ private clears = false; private rises = false
@@ -135,6 +135,8 @@ export class Behind {
             next.setComponent(i, was + clamp(p.getComponent(i) - was, -by, by))
             if (this.within(next, close)) next.setComponent(i, was)
           }
+          // No faster aslant than straight on, if there is room on that way too.
+          const l = next.distanceTo(previous); if (l > by && !this.within(_k.lerpVectors(previous, next, by / l), close)) next.copy(_k)
           // Too close over an edge to go on: a little higher first.
           if (next.distanceToSquared(previous) <= by * by * 0.2) next.copy(previous).y += by
         }
@@ -212,7 +214,9 @@ export class Behind {
   private read(T: Walks) {
     const q = T.cues?.now, M = T.mover, S = T.skills?.state ?? ''; this.y = T.drawnAt.y + (q && !T.parent ? T.pivot.position.y : 0)
     this.on = T.parent || !M ? 'rides' : T.swimming ? 'water' : HOLDS.has(S) || q?.on === 'hold' ? 'hold' : M.grounded ? q?.on === 'down' ? 'down' : 'ground' : 'air'
-    const w = this.on === 'water' ? q?.water : undefined, m = T.motion, name = m?.name; this.dives = !!w && w.bed + w.depth - this.y > (this.dives || T.vel.y < -0.5 ? 0.5 : 0.9) && name !== 'plunge_in' && name !== 'dive_in'
+    const w = this.on === 'water' ? q?.water : undefined, m = T.motion, name = m?.name, deep = w && w.depth > 0.75 * (T.height ?? 1.8) /* else his head is out */ ? w.bed + w.depth - this.y : 0; this.dives = deep > (this.dives || T.vel.y < -0.5 ? 0.5 : 0.9) && name !== 'plunge_in' && name !== 'dive_in'
+    // A header under which he glides through for half a second is seen from above; whoever goes on down it follows at once.
+    this.under = deep > 0.5 && (this.under || deep > 1.5 || this.dives && deep > 1.05 && T.vel.y < 0.5)
     this.tall = this.on === 'water' ? this.dives ? 0.2 : 0.4 : q ? q.tall : T.runner ? M!.s.height / T.runner.b.full : 1; this.end = this.on === 'air' && !S && q ? q.landing : null
     this.clings = S === 'wall' || name === 'two_steps'; this.shuttles = this.clings || name === 'wall_kick' && m!.t < 0.6
     const from = S === 'rope' && q?.on === 'hold' ? (q.holds.handL ?? q.holds.handR)?.grip.host : undefined; this.swings = !!from
@@ -222,7 +226,7 @@ export class Behind {
   // ---- how high it looks ----
   /** Right at the surface one sees neither what is over the water nor what is under it. The eye is well above or well below, and goes from the one to the other at once. */
   private surface(p: Vector3, dt: number) {
-    const W = this.rig.g.water, u = W?.depth(p.x, p.z) > 0 ? p.y - W.height(p.x, p.z) : 9; if (this.rig.fresh) this.above = u < 0 ? -1 : 1; else if (u * this.above < -0.12) this.above = -this.above
+    const W = this.rig.g.water, depth = W?.depth(p.x, p.z) ?? 0, u = depth > 0 ? p.y - W.height(p.x, p.z) : 9; if (this.under && depth > 0.8) this.above = -1; else if (this.rig.fresh) this.above = u < 0 ? -1 : 1; else if (u * this.above < -0.12) this.above = -this.above
     const to = this.above * Math.max(0.3, u * this.above) - u; this.off = this.rig.fresh || dt <= 0 ? to : damp(this.off, Math.abs(u) < 9 ? to : 0, 14, dt); p.y += this.off
   }
   private rise(dt: number, T: Walks, h: number) {
@@ -261,7 +265,7 @@ export class Behind {
     else if (on === 'air' ? v.y < -13 : on === 'ground' && speed > 1.5) {
       t = 0.35; floor = P.dirty ? y : Math.max(P.ground(at.x + v.x * t, at.z + v.z * t, y + 0.5, T)?.y ?? y - 9, wet()); t += Math.sqrt(Math.max(0, y - floor) / 14.5)
     }
-    const deep = Math.max(this.level, y) - floor; if (deep < least) return 0; const ahead = (v.x * sin + v.z * cos) * t - (rig.aim.x - at.x) * sin - (rig.aim.z - at.z) * cos
+    const deep = Math.max(this.level, y) - floor; if (deep < least) return -9 /* or whoever looks up would be turned back to the horizon */; const ahead = (v.x * sin + v.z * cos) * t - (rig.aim.x - at.x) * sin - (rig.aim.z - at.z) * cos
     const there = needs(top - floor, ahead, dist, k * (low - 0.5)); if (sails) return there
     // The view comes after him: so much he will have sunk in it at the most.
     return Math.max(there, needs(height + Math.min(deep, OPERATOR.hop[2] + 0.5), -Math.hypot(rig.aim.x - at.x, rig.aim.z - at.z), dist, k * (feet - 0.5)))
@@ -364,17 +368,18 @@ export class Behind {
     if (tight && this.up > 0.3 && this.on === 'water' && this.clear(S, way, STEEP) > 1.6) this.up = STEEP - base
     const go = this.up - over.x; if (looks || tight) { const m = moves && !this.clings /* he is still there */; this.half = m ? this.sees(soon, mid, way + this.spin * 0.15, Math.min(STEEP, up + go * 0.4)) : f0; this.whole = m ? this.sees(later, next, way + this.spin * 0.3, Math.min(STEEP, up + go * 0.8)) : f0; this.wide = dist - 0.001 }
     const f1 = this.half >= this.wide ? dist : this.half, f2 = this.whole >= this.wide ? dist : this.whole
-    if (dt > 0) over.calmly(this.up, d < 2.3 && go > 0 ? 13 : this.calm ? 3 : this.clears ? f0 < d - 0.05 ? 12 : 9 : clamp(4.5 / Math.abs(go), 5, 12), dt, OPERATOR.rise[+(this.on !== 'ground' && this.on !== 'down')])
+    const fast = OPERATOR.rise[+(this.on !== 'ground' && this.on !== 'down')]; if (dt > 0) over.calmly(this.up, d < 2.3 && go > 0 ? 13 : this.calm ? 3 : this.clears ? f0 < d - 0.05 ? 12 : 9 : clamp(4.5 / Math.abs(go), 5, 12), dt, fast)
 
     // Use the pitch of this picture for the last clearance check.
     const raised = Math.min(STEEP, base + over.x)
     if (Math.abs(raised - up) * d > 0.003) { up = raised; f0 = this.sees(S, own, way, up) }
     // ---- how close ----
-    const close = clamp((1.7 - d) / 0.7) /* on top of him it sees nothing: away from there it goes faster */, near = f0 < d ? f0 : f1 < d ? f1 : f2, brief = near < d && this.slight(f0 < d ? S : f1 < d ? soon : later, way, up, near), rises = this.rises = tight && this.clears && Math.abs(go) > 0.05 && Math.min(f0, f1, f2) < (base + this.up < 1.15 ? 2.6 : 1.25) /* so near it would see little; but from straight above it sees no more */ && !(f1 < d && this.within(_k.copy(soon).addScaledVector(this.towards(way, Math.min(STEEP, up + go * 0.2)), d), 0.35)); let need = 0
+    /** In a quarter of a second it is up there: what it closes up now it would have to go back. */ const nearly = tight && this.clears && Math.abs(go) < 0.25 * fast
+    const close = clamp((1.7 - d) / 0.7) /* on top of him it sees nothing: away from there it goes faster */, near = f0 < d ? f0 : f1 < d ? f1 : f2, brief = near < d && this.slight(f0 < d ? S : f1 < d ? soon : later, way, up, near), rises = this.rises = tight && this.clears && Math.abs(go) > 0.05 && (Math.min(f0, f1, f2) < (base + this.up < 1.15 ? 2.6 : 1.25) /* so near it would see little; but from straight above it sees no more */ || nearly) && !(f1 < d && this.within(_k.copy(soon).addScaledVector(this.towards(way, Math.min(STEEP, up + go * 0.2)), d), 0.35)); let need = 0
     this.wait = f0 < d - 0.05 ? this.wait + dt : Math.max(0, this.wait - dt)
     if (f0 < d && this.wait > (rises ? OPERATOR.patience[1] : brief ? OPERATOR.patience[0] : 0)) need = (d - f0 + 0.05) / 0.07
     // In time, and braking late: whoever goes the slower the nearer he is comes too late.
-    if (!brief && !rises || f1 > 1.8 && f2 > 1.8) need = Math.max(need, hurry(d - f1, 0.15, 90), hurry(d - f2, 0.3, 35))
+    if (!brief && !rises || f1 > 1.8 && f2 > 1.8 && !nearly) need = Math.max(need, hurry(d - f1, 0.15, 90), hurry(d - f2, 0.3, 35))
     // When ducking under something that has started to fall, get to his
     // side of it before it cuts across the line of sight.
     if (over.x < -0.04 && d > 2.5 && up < 0.8 && f0 > d - 0.12) {
