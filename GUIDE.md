@@ -79,7 +79,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | endless runner, skis | runner |
 | music, dance | rhythm audio |
 | flying, space | flying sky models |
-| open world | open-world |
+| open world | open-world regions places |
 | tower defence, strategy | defense strategy boards |
 | town, factory, shop | towns strategy |
 | city, cabs, police | cities missions |
@@ -89,7 +89,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | life, story | world houses characters story |
 | your own rules | actors engine controls |
 
-More pages: **`finish`** all that goes round a game, instead of `challenges` `attract` `dev` `page` `words` `52in1` · `abilities` cooldowns · `rest` fires, shells, hooks · `missions` jobs · `menus` settings, screens · `html` title, menus, input · `bodies` people of your own · `heroes` own model · `looks` style, fog · `sky` · `water` `wakes` · `shapes` lamps · `assets` files · `nav` ways · `physics` · `audio` · `camera` `views` mirrors, portals · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins.
+More pages: **`finish`** all that goes round a game, instead of `challenges` `attract` `dev` `page` `words` `52in1` · `abilities` · `rest` fires, shells, hooks · `missions` jobs · `menus` settings · `html` title, input · `bodies` people of your own · `looks` style, fog · `regions` snow, fire, prints · `places` names · `sky` · `water` `wakes` · `shapes` · `assets` files · `nav` ways · `physics` · `audio` · `camera` `views` mirrors, portals · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.

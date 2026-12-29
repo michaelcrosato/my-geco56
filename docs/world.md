@@ -10,7 +10,7 @@
 - cold: `snow` (frozen lake to walk on), `tundra` (heather, lakes)
 - strange: `volcano` (lava river), `alien`, `mushroom` (giant, glowing), `crystal` (night), `graveyard` (night, fog), `moon` (space sky)
 
-Options: `{ size: 120, seed: 'b', hills: 0.4, trees: 0.5, grass: 0.6, time: 'sunset', weather: 'snow', water: false, edge: 'cliffs' }`. Any weather goes: `'snow'` settles on ground, trees, far hills. `style: 'toy'` makes everything round and plain, for `toy_` and `low_` models; `materials: { path: 'cobblestone' }` takes ground from the library. `landmarks: ['arch', 'ruin']` picks what stands at the ends of the trails: `giant_tree giant_autumn giant_cherry ruin temple arch stone_circle cairn waterfall camp hut farm hay graves torii oasis kopje spires crystal_heart ice_crystals shroom_ring tree_circle baobab_lone cabin_rocks`.
+Options: `{ size: 120, seed: 'b', hills: 0.4, trees: 0.5, grass: 0.6, time: 'sunset', weather: 'snow', water: false, edge: 'cliffs' }`. Any weather goes: `'snow'` settles on ground, trees, far hills. Ash, frost or fire on a part of it: page `regions`. `style: 'toy'` makes everything round and plain, for `toy_` and `low_` models; `materials: { path: 'cobblestone' }` takes ground from the library. `landmarks: ['arch', 'ruin']` picks what stands at the ends of the trails: `giant_tree giant_autumn giant_cherry ruin temple arch stone_circle cairn waterfall camp hut farm hay graves torii oasis kopje spires crystal_heart ice_crystals shroom_ring tree_circle baobab_lone cabin_rocks`.
 
 ## Realistic
 ```ts
@@ -30,6 +30,7 @@ world.landmarks                                      // [{ name: 'waterfall', x,
 world.flatten([30, 20], 9)                           // level and bare, returns the height
 world.path([[0, 0], [15, 12], [30, 20]], { width: 3 })
 world.clear([10, 5], 4)                              // no plants here
+g.pave('square', { at: [30, 20], r: 8 })   // 'deck', 'carpark' …: page places
 ```
 Sites and roads you know belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them.
 

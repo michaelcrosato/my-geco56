@@ -22,7 +22,7 @@ Anyone can strike: `boss.strike({ move: 'heavy', damage: 30, range: 4, arc: 2.5,
 
 **Using things** (needs `interact`): `g.use(chest, { label: 'Open', once: true, run: (who) => … })`. The prompt shows the button. `hold: 1` must be held, `when: () => hasKey` hides it, `label: () => on ? 'Off' : 'On'` changes.
 
-**Zones**: `g.zone({ pos: [0, 20], r: 4, enter: (who) => …, leave, stay, by: 'player' })` or `size: [w, h, d]`.
+**Zones**: `g.zone({ pos: [0, 20], r: 4, enter: (who) => …, leave, stay, by: 'player' })` or `size: [w, h, d]`. Named: page `places`.
 
 **Checkpoints**: `g.checkpoint('The bridge')` keeps everything for "Try again" and for Continue on the title (docs horror). Foes are healed then (`{ foes: 'hurt' }`: not); `g.checkpoint(shrine)` only the place, for `g.after(2, () => g.respawn(hero))` on death.
 

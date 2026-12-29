@@ -9,6 +9,9 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
 const ASKED = {
+  // the land itself, what goes by on it, and what places are called
+  'g.veil': ['VeilOptions:', 'grows?'], VeilStrokeOptions: ['edge?', 'seconds?'], regions: ['# Regions'], wildfire: ['g.veil'], 'how do I make fire spread': ['g.veil'], 'burning forest': ['g.veil'], corruption: ['g.veil'], 'snow melts': ['g.veil'], 'freeze a lake': ['freezes'], 'thin ice': ['freezes'], footprints: ['g.prints'], 'tracks in the snow': ['g.prints'], 'follow a trail': ['g.prints'], 'g.footprints': ['g.prints'], Prints: ['near(', 'next(', 'lay('], LayPrintsOptions: ['kind?', 'who?'],
+  'g.pave': ['PaveOptions:'], 'town square': ['g.pave'], 'parking lot': ['g.pave'], 'dance floor': ['g.pave'], 'wooden deck': ['g.pave'], 'g.plaza': ['g.pave'], FlatOptions: ['ground?'], places: ['# Places'], 'area name': ['g.zone'], 'location title': ['g.zone'], ZoneOptions: ['name?', 'music?', 'sky?', 'camera?'], 'g.place': ['g.zone'],
   // people of one's own
   'g.body': ['FleshOptions:', 'docs bodies'], 'how do I make my own character': ['g.body'], 'custom character': ['g.body'], 'character creator': ['g.body'], 'frog in a waistcoat': ['docs bodies'], BodyMaker: ['wear(', 'put('], FleshWearOptions: ['pattern?', 'sleeves?'], 'put a hat on a person': ['wear'], 'parrot on the shoulder': ['hold('], 'facial expressions': ['Character.feel'], bodies: ['# Bodies'], 'who walks the streets': ['folk'],
   // somebody runs on and on
@@ -124,7 +127,7 @@ test('a list is answered as far as it is known', () => {
 })
 test('a long answer stops at a border and says how to go on', () => {
   const all = topics().map((t) => t.name), seen = []; let ask = all.join(' '), turns = 0
-  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 14) /* one answer more for every twenty-seven thousand characters of pages */ }
+  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 15) /* one answer more for every twenty-seven thousand characters of pages */ }
   assert.deepEqual(seen, all)
 })
 test('the guide sends nobody to more than one answer holds', () => {
