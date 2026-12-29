@@ -126,7 +126,7 @@ export class Character extends Entity {
     g.materials.own(this._ob); if (o.color !== undefined) this.model.traverse((x) => { const m = (x as Mesh).material as any; if (m?.color) m.color.set(o.color) })
     this.rig = rigFor(g, model, md.root, md.meta.rig); this.anim = new Animator(this.rig, this.model)
     if (md.meta.style === 'real') this.nerves = new Nerves(this, String(md.meta.tags ?? ''), !!(md.meta as any).twin)
-    this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(this.nerves?.beast ? this.nerves.amble : 2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.airControl = o.air ?? 0.55; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
+    this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(this.nerves?.beast ? this.nerves.amble : md.meta.walk ?? 2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.airControl = o.air ?? 0.55; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
     // Plumes, ears and pointed hats do not keep anybody out of a door.
     this.mover = new Mover(g, this, { radius: this.radius, height: Math.max(this.radius * 2.02, Math.min(this.height, o.control ? 9 : 2.02 /* those who are not played stoop under a door */, this.eye * (fam?.startsWith('toy') ? 1.36 : 1.13))), step: o.step ?? Math.min(0.42, this.height * 0.24), slope: 0.87 })
     this.addBody(); this.skills = new Skills(this, o, `g.character('${model}')`)

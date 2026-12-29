@@ -28,6 +28,7 @@ export interface AssetMeta {
   /** Best collision shape. */ col?: string
   /** 'character' has the shared human skeleton and all shared moves, 'creature' has moves of its own. */ type?: 'prop' | 'character' | 'creature' | 'vehicle' | 'weapon' | 'tile'
   /** Skeleton family; decides which shared clips fit. */ rig?: string
+  /** Metres a second at which somebody walks who is told no speed. */ walk?: number
   /** Moves the model carries itself. */ clips?: string[]
   /** Named parts that can be moved or hidden. */ parts?: string[]
   style?: string

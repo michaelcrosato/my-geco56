@@ -4,5 +4,16 @@
    "data:body_f",
    "data:body_m"
   ]
+ },
+ "moves": {
+  ".body+giant": [
+   "walk_heavy"
+  ],
+  ".body+dwarf": [
+   "walk_heavy"
+  ],
+  ".body+ghost": [
+   "walk_sneak"
+  ]
  }
 }

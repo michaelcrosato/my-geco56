@@ -13,7 +13,7 @@ import type { Figure } from './flesh/figure'
 import { Frame, numbers } from './flesh/frame'
 import { outline } from './flesh/knit'
 import { fleshMaterial } from './flesh/look'
-import { BodyMaker, SPANS, type FleshOptions, type Recipe } from './flesh/maker'
+import { BodyMaker, SPANS, type FleshBuild, type FleshOptions, type Recipe } from './flesh/maker'
 import type { Features } from './flesh/mien'
 import { socketsOf } from './flesh/own'
 import { Skin } from './flesh/skin'
@@ -42,14 +42,16 @@ function knows(g: Game, moves: Record<string, string>, where: string) {
     fail(`${where}: moves: { ${move}: '${own}' }: people have no such move.`, `${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}Look for one: ./geco find --kind clip ${move}`)
   }
 }
+/** How each build walks by itself: metres a second, and moves in place of the usual ones. */
+const WAYS: Partial<Record<FleshBuild, [walk: number, moves?: Record<string, string>]>> = { child: [1.6, { walk: 'walk_happy' }], toy: [1.4, { walk: 'walk_happy' }], elder: [1.15, { idle: 'idle_calm', walk: 'walk_cautious' }], dwarf: [1.5, { walk: 'walk_heavy' }], giant: [2.4, { walk: 'walk_heavy' }], ghost: [1.5, { idle: 'idle_calm', walk: 'walk_sneak' }] }
 /** Makes a body and enters it under its name, as if it were one of the library. */
 function make(g: Game, made: Map<string, { as: string; n: number }>, name: string, o: FleshOptions, tell: (b: BodyMaker) => void): string {
   const recipe: Recipe = { o, seed: String(o.seed ?? name), wear: [], bare: [], without: [], lumps: [], own: [] }; tell(new BodyMaker(recipe, `g.body('${name}')`)); const as = digest(recipe), was = made.get(name); if (was?.as === as) return name // the same words make the same body
   const { f, who, h, features, worn } = compose(recipe, turnsOf()), plan = f.plan(), { root: carry, bones, undo, s } = bonesOf(f.frame, HIPS), root = new Object3D(), n = (was?.n ?? 0) + 1, skin = new Skin(plan, f.regions), skeleton = new Skeleton(bones as any, undo); made.set(name, { as, n }); root.name = name; root.add(carry); if (features) carry.userData.features = { ...features, K: f.K / s } satisfies Features; if (f.drapes.length || f.wings.length) carry.userData.hangs = hangsOf(f, s)
   skin.shapes.forEach((shape, i) => { const m = new SkinnedMesh(shape, fleshMaterial()); m.name = i ? `body_lod${i}` : 'body'; m.bind(skeleton, new Matrix4()); root.add(m) }); skin.begin(!!g.tool.hold)
   const o3 = outline(plan), points = new BufferGeometry().setAttribute('position', new BufferAttribute(o3.pos, 3)).setAttribute('skinIndex', new BufferAttribute(o3.bone, 4)).setAttribute('skinWeight', new BufferAttribute(o3.wei, 4, true)), measured = new SkinnedMesh(points); measured.bind(skeleton, new Matrix4())
-  const { build = 'person', voice = build === 'child' || build === 'elder' || build === 'giant' ? build : who.woman ? 'woman' : 'man', moves, mood = build === 'child' ? 'smile' : undefined } = o, tall = f.n.tall, eyes = who.eyes[0]?.at[1] ?? tall * 0.93, wide = f.at('hand_l')[0] * 1.4
-  g.assets.adopt(name, { name: n > 1 ? `${name}~${n}` : name, root, clips: [], whole: () => { skin.finish() }, outline: new Object3D().add(measured), meta: { type: 'character', rig: 'universal', style: 'hero', tall, eye: eyes, size: [wide, tall, wide * 0.6], col: 'capsule', stride: s, sex: /woman|girl/.test(voice) || voice === 'child' && who.woman ? 'f' : 'm', voice, colors: Object.fromEntries(Object.entries(f.colors).map(([r, c]) => [r, `#${new Color(...c).getHexString()}`])), sockets: socketsOf(f, h, worn, s), kin, ...(moves ? { instead: moves } : {}), ...(mood ? { face: mood } : {}) } as any }); return name
+  const { build = 'person', voice = build === 'child' || build === 'elder' || build === 'giant' ? build : who.woman ? 'woman' : 'man', mood = build === 'child' ? 'smile' : undefined } = o, [walk, ways = {}] = WAYS[build] ?? [], moves = { ...Object.fromEntries(Object.entries(ways).filter(([, c]) => g.assets.clip(`universal/${c}`))), ...o.moves }, tall = f.n.tall, eyes = who.eyes[0]?.at[1] ?? tall * 0.93, wide = f.at('hand_l')[0] * 1.4
+  g.assets.adopt(name, { name: n > 1 ? `${name}~${n}` : name, root, clips: [], whole: () => { skin.finish() }, outline: new Object3D().add(measured), meta: { type: 'character', rig: 'universal', style: 'hero', tall, eye: eyes, size: [wide, tall, wide * 0.6], col: 'capsule', stride: s, sex: /woman|girl/.test(voice) || voice === 'child' && who.woman ? 'f' : 'm', voice, colors: Object.fromEntries(Object.entries(f.colors).map(([r, c]) => [r, `#${new Color(...c).getHexString()}`])), sockets: socketsOf(f, h, worn, s), kin, ...(walk ? { walk } : {}), ...(Object.keys(moves).length ? { instead: moves } : {}), ...(mood ? { face: mood } : {}) } as any }); return name
 }
 /** A cast by names, for game({ bodies }): what g.body is told of each, a function or [options, function]. In a file of its own: export const CAST = { … } satisfies Bodies. */
 export type Bodies = Record<string, ((b: BodyMaker) => void) | [o: FleshOptions, make?: (b: BodyMaker) => void]>
