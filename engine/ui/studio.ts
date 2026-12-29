@@ -228,15 +228,13 @@ export class Studio {
   clear() { for (const s of [...this.shots]) s.stop() }
 }
 const boxes = new WeakMap<BufferGeometry, Box3>()
-/** The skin that moves with the head bone, hair and hat included. */
+/** The skin that moves with the head bone, hair and hat included: his own, and not that of the parrot on his shoulder. */
 function findHead(body: Object3D): Head | null {
-  let out: Head | null = null
-  body.traverse((o) => {
-    const m = o as SkinnedMesh; if (!m.isSkinnedMesh) return
+  let out: Head | null = null; const each = (o: Object3D) => {
+    if (o.userData.carried) return; for (const c of o.children) each(c); const m = o as SkinnedMesh; if (!m.isSkinnedMesh) return
     const n = m.skeleton.bones.findIndex((b) => /head/i.test(b.name) && !/top|end|nub/i.test(b.name)); if (n < 0) return
     let box = boxes.get(m.geometry); if (!box) { const { position: p, skinIndex: b, skinWeight: w } = m.geometry.attributes; box = new Box3(); _m.multiplyMatrices(m.skeleton.boneInverses[n], m.bindMatrix); for (let i = 0; i < p.count; i++) for (let j = 0; j < 4; j++) if (b.getComponent(i, j) === n && w.getComponent(i, j) > 0.5) { box.expandByPoint(_at.fromBufferAttribute(p as any, i).applyMatrix4(_m)); break } boxes.set(m.geometry, box) }
     if (box.isEmpty()) return
     if (out) out.box.union(box); else out = { bone: m.skeleton.bones[n], box: box.clone() }
-  })
-  return out
+  }; each(body); return out
 }
