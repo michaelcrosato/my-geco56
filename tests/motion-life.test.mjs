@@ -98,6 +98,11 @@ test('from his feet onto his chest and back: wading in, wading out and landing o
   } assert.deepEqual(bad, [])
 })
 
+test('animals and models of a game that fall into the water from a jetty go in to their eyes and no deeper, and soon lie as high as ever', async () => {
+  const s = await lawn(`g.water({ level: 4, kind: 'lake', area: { at: [0, 20], size: [40, 30] }, dig: false, plants: false }); g.state.all = [g.creature('fox', { pos: [0, 4.7, 20], tall: 1.3 }), g.model((m) => { m.ball(0.5).at(0, 0.5, 0); m.ball(0.3).at(0, 1.3, 0); m.part('leg_l', [0.2, 0.4, 0], () => m.capsule(0.1, 0.4).at(0.2, 0.2, 0)); m.part('leg_r', [-0.2, 0.4, 0], () => m.capsule(0.1, 0.4).at(-0.2, 0.2, 0)) }).put({ pos: [6, 4.7, 20], control: false, walk: 2 })]`)
+  for (const e of s.g.state.all) { let low = 9; for (let i = 0; i < 90; i++) { await s.tick(1); low = Math.min(low, e.pos.y + e.height - 4) } const now = e.pos.y + e.height - 4; assert.ok(low > -0.12 && low < 0.35 * e.height && now > 0.25 * e.height, `${e.label}: the top of it came to ${low.toFixed(2)} m over the water, and is at ${now.toFixed(2)}`) } await done(s)
+})
+
 test('a roll is a header where the water reaches his chest, and a roll where it reaches his knees', async () => {
   const s = await lawn(`for (const [x, level] of [[0, 1.05], [20, 0.5]]) g.water({ level, kind: 'lake', area: { at: [x, 6], size: [16, 30] }, dig: false, plants: false })`), h = s.g.state.hero, out = []
   for (const x of [0, 20]) { h.vel.set(0, 0, 0); h.pos.set(x, 0, 0); h.yaw = 0; h._snap(); await film(s, 'stop 0.5', { take: () => false }); const moves = []; await film(s, 'run 0.6, roll 0.1, run 1.4', { take: () => { const m = h.motion.name; if (moves.at(-1) !== m) moves.push(m); return false } }); out.push(moves.join()) }

@@ -80,7 +80,8 @@ export class Walker {
     if (o.hover > 0 && m.free <= dt * 1.5) { this.fly(dt); return 0 }
     // Deep water carries it with its head above the surface.
     const deep = this.deep(); this.swimming = deep > o.height * (this.swimming ? 0.5 : 0.62)
-    if (this.swimming) { v.y += ((deep - o.height * 0.62) * 9 - v.y * 5) * dt; m.free = Math.max(m.free, 0.05) }
+    // Water stops whoever falls into it, the harder the faster he comes: off a jetty he goes in to his eyes and bobs up again.
+    if (this.swimming) { if (v.y < -1.5) v.y *= Math.exp((v.y + 1.5) * 4 * dt); v.y += ((deep - o.height * 0.62) * 9 - v.y * 5) * dt; m.free = Math.max(m.free, 0.05) }
     else if (!m.grounded) m.fall(dt, this.rising && this.held); else if (v.y < 0) v.y = 0
     const f = v.y; m.move(dt); return m.grounded && !was ? Math.max(0, -f) : 0
   }
