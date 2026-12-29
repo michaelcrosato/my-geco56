@@ -51,8 +51,8 @@ const meets = (say: string, o: Meeting): HeroJob => ({ of: 'go', like: 'stand', 
     const w = b.work!, m = bodyOf(w.e); if (!m || w.called || m.pair || m.rider || o.when?.(b, m)) return ''; let yaw = o.where(b, m, _at); const off = Math.hypot(_at.x - b.pos.x, _at.z - b.pos.z), past = m.on === 'down' && off > THERE && round(b, m, _at), { x, z } = _at; if (past) yaw = yawOf(x - b.pos.x, z - b.pos.z)
     // He waits for him, and looks who comes. Whoever is played goes on as he likes.
     if (m.on === 'ground' && off < 2.5) { if (!m.steered) m.e.rooted = Math.max(m.e.rooted, 0.1); if (m.speed < 0.3 && m.pad.push < 0.2) m.yaw += clamp(wrapAngle(yawOf(b.pos.x - m.pos.x, b.pos.z - m.pos.z) - m.yaw), -9 * STEP, 9 * STEP) }
-    if ((off < THERE || !b.lead && b.now.own && off < (o.near ?? 0)) && m.speed < 1) { const { x: own } = b.job; b.lead = undefined; b.work = undefined; o.then(b, m, () => w.does()); return b.job.x === own ? '' : undefined /* his hands are at it already */ }
-    if (b.lead) { b.lead.x = x; b.lead.z = z; b.lead.yaw = yaw; b.lead.sure = true; b.lead.stops = !past } else if (b.now.own) return ''; else b.lead = { x, z, yaw, t: COMES, sure: true, stops: !past }; b.now.own = 1
+    if ((off < THERE || !b.lead && b.now.own > 0 && off < (o.near ?? 0)) && m.speed < 1) { const { x: own } = b.job; b.lead = undefined; b.work = undefined; o.then(b, m, () => w.does()); return b.job.x === own ? '' : undefined /* his hands are at it already */ }
+    const { lead: L } = b; if (L) { if (Math.hypot(L.x - x, L.z - z) > 0.3) { L.least = undefined; L.idle = 0 } /* another way: he begins anew to come nearer */ L.x = x; L.z = z; L.yaw = yaw; L.sure = true; L.stops = !past } else if (b.now.own > 2) return ''; else { b.lead = { x, z, yaw, t: COMES, sure: true, stops: !past }; b.now.own++ }
   },
   end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: {} })
 /** Both make their half of it by one clock from there on. */
@@ -252,7 +252,7 @@ export const two: MoveSet = {
       if (Math.abs(along) < 0.45 * b.full && off < 0.6 * m.full && off > -0.3 && high > low && m.vel.y < 4.5 && (m.body.name === 'hang' || m.on === 'air')) { m.from.copy(e); m.out.copy(n); m.brim = e.y; m.host = b.m.ground; joins(b, m, 'pulls_up', 'pulled_up', () => w.does()); return }
       // Whom nobody plays takes it by himself.
       if (m.steered || m.on !== 'ground' || m.busy || (b.e.g.clock.tick - b.mark) * STEP < 0.75) return; b.mark = b.e.g.clock.tick; m.found = new Work(b.e, { how: 'touch' }); m.becomes('take_hand'); m.found = undefined
-    }, end: (b: Body) => { reaching.delete(b) }, look: { stance: 'reaches_down', palm: 'loose', feet: 'free', join: 0.3 } },
+    }, end: (b: Body) => { reaching.delete(b) }, button: (b: Body) => b.beat === 'wait' ? text`Stand up` /* button: she lies at an edge and holds her hand down to a friend, max 14 */ : undefined, look: { stance: 'reaches_down', palm: 'loose', feet: 'free', join: 0.3 } },
   // He comes to stand under that hand and leaps at it.
   take_hand: { of: 'go', like: 'stand', say: text`[use] or [jump] under the hand that a friend holds down to you: he pulls you up.`, legs: 1, beats: { come: COMES }, cut: LIGHT, when: (b: Body) => { const m = mateOf(b); return typeof m === 'string' ? m : reaching.has(m) ? undefined : 'nobody holds a hand down to him' },
     begin: (b: Body) => { b.work = b.found instanceof Work ? b.found : new Work(b.target!, { how: 'touch', run: runOf(b, b.target!) }) },

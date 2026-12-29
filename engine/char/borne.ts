@@ -75,6 +75,7 @@ export class Rider implements Burden {
     this.was = m.body.name; this.limp = isLimp(m); this.drugged = !!m.e.afflicted?.('sleep'); this.hold = seatFor(b, m, o.hold); this.cradled = !bones(m) && !(m.e as unknown as Beast)._four; this.heavy = heft(b, m); this.springs = clamp(1 - 0.42 * this.heavy, 0.3, 1); this.half = m.r; this.size = new Vector3(2 * m.r, m.full, 2 * m.r); this.side = sideOf(b, m, this.hold)
   }
   get e() { return this.m.e } get ahead() { return this.is.z }
+  /** On which side he hangs in the arms, and is laid down: his face is to his bearer. */ private get lying() { return this.hold !== 'arms' || this.side > 0 ? 1 : 0 }
   /** Where he is carried. */
   private home(to: Vector3) {
     const { b, m, side } = this, f = b.full; if (!bones(m)) {
@@ -89,7 +90,7 @@ export class Rider implements Burden {
   private goes(to: Vector3, seconds: number, turn: number, on: number, arc = 0, down = false) { this.sank = this.sunk; this.sinks = +(down && this.limp && this.hold === 'arms'); this.from.copy(this.is); this.to.copy(to); this.t = 0; this.lasts = seconds; this.wound = this.turn; this.turns = this.turn + wrapAngle(turn - this.turn); this.wants = on; this.had = this.with; this.arc = arc }
   /** Off the ground, and up to where he is carried. */
   lifts(seconds: number) {
-    const { b, m, is } = this, x = m.pos.x - b.pos.x, z = m.pos.z - b.pos.z, c = Math.cos(b.yaw), s = Math.sin(b.yaw); is.set(x * c - z * s, m.pos.y - b.pos.y, x * s + z * c); this.old.copy(is); this.turn = this.turned = wrapAngle(m.yaw - b.yaw); this.sunk = +(this.limp && this.hold === 'arms'); this.up = true; m.rider = this; (m.e as unknown as Character).stop?.(); m.becomes('borne'); b.e.emit('lift', m.e); this.goes(this.home(_v), seconds, this.round, 1, this.hold === 'back' ? 0.1 * b.full : 0); this.seizes(b.e.g.clock.tick, 0.2)
+    const { b, m, is } = this, x = m.pos.x - b.pos.x, z = m.pos.z - b.pos.z, c = Math.cos(b.yaw), s = Math.sin(b.yaw); is.set(x * c - z * s, m.pos.y - b.pos.y, x * s + z * c); this.old.copy(is); this.turn = this.turned = wrapAngle(m.yaw - b.yaw); this.sunk = +(this.limp && this.hold === 'arms' && m.body.side === this.lying /* or he would turn over */); this.up = true; m.rider = this; (m.e as unknown as Character).stop?.(); m.becomes('borne'); b.e.emit('lift', m.e); this.goes(this.home(_v), seconds, this.round, 1, this.hold === 'back' ? 0.1 * b.full : 0); this.seizes(b.e.g.clock.tick, 0.2)
   }
   /** His bearer's hands go to him. */
   private seizes(from: number, way: number) {
@@ -128,7 +129,7 @@ export class Rider implements Burden {
     const { b, m, e } = this, g = b.e.g, list = loadsOf(g), i = list.findIndex((l) => l.load === this); if (b.load === this) b.load = undefined; if (i >= 0) { b.e.pace /= list[i].was; list.splice(i, 1); if (b.e.player) g.emit('usable', b.e.player, null) }
     if (m.rider !== this) return; m.rider = undefined; if (!e.alive || !this.up) return
     e.vel.copy(v ?? b.vel as Vector3); m.off = 0; if (v) { m.from.copy(v); m.becomes('flung'); g.sfx?.('whoosh', { at: e, volume: 0.6 }); e.emit('$thrown', b.e); b.e.emit('throw', e); return }
-    if (this.limp && this.with < 0.5) { m.becomes(this.drugged && !e.afflicted?.('sleep') ? 'comes_to' : this.was === 'lying' || this.was === 'asleep' ? 'asleep' : 'downed'); if (m.body.name !== 'comes_to') m.body.t = 9; cares(b, m) } else m.becomes('')
+    if (this.limp && this.with < 0.5) { m.becomes(this.drugged && !e.afflicted?.('sleep') ? 'comes_to' : this.was === 'lying' || this.was === 'asleep' ? 'asleep' : 'downed'); if (m.body.name !== 'comes_to') { m.body.t = 9; m.body.side = this.lying } cares(b, m) } else m.becomes('')
   }
   throws() { const { b } = this, v = this.o.throw || 7, k = b.e.skills.plane, s = Math.sin(b.yaw), c = Math.cos(b.yaw); this.lets(_b.set(k === 'z' ? 0 : s * v + b.vel.x * 0.6, 4.4, k === 'x' ? 0 : c * v + b.vel.z * 0.6)) }
   get throwable() { return !!this.o.throw }

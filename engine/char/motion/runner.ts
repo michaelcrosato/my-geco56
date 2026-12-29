@@ -419,7 +419,8 @@ export class Runner implements Rules, Maker {
   get bound() { const { pair, rider, load, work, body } = this.b; return !!pair || !!rider || !!bodyOf(load?.e) || !!work && (!!bodyOf(work.e) || !!toyOf(this.b, work.e)) || body.name === 'cups' || body.name === 'reaches_down' }
   with(e: Entity) { const { pair, load, rider, work, lead } = this.b; return pair?.other(this.b).e === e || load?.e === e || rider?.b.e === e || !!lead && work?.e === e }
   get work() { return this.b.work }
-  get says() { const { b } = this, { job, body } = b; return b.busy && job.x.m.button?.(b) || (b.toy?.n ? moveNamed('rides')! : body.x.m).button?.(b) || undefined } get free() { return this.b.free }
+  get says() { const { b } = this, { job, body } = b; return b.busy && job.x.m.button?.(b) || (b.toy?.n ? moveNamed('rides')! : body.x.m).button?.(b) || undefined }
+  get alone() { const { b } = this; return b.busy && b.job.x.m.button ? b.free < 1 : !b.toy?.n }
   get carries() { return this.b.load }
   get crate() { const { b } = this; return b.on === 'ground' && b.flows && b.steered && this.c.skills.hands && !b.busy ? before(b) : undefined }
   darts() { this.sort(); const x = this.find('dash')!; if (!this.c.alive || this.against(x)) return false; this.to(x, true); return true }
