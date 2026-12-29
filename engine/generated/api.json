@@ -28835,7 +28835,7 @@
     "length": {
      "type": "number",
      "optional": true,
-     "doc": "Days to a season. Default 7."
+     "doc": "Days to a season. Default 7. In shorter ones the ready plants grow quicker by as much."
     },
     "weather": {
      "type": "Partial<Record<FieldSeason, Partial<Record<WeatherName, number>>>> | ((day: number, season: FieldSeason) => WeatherName) | false",
@@ -28850,7 +28850,7 @@
     "bed": {
      "type": "Entity | Entity[]",
      "optional": true,
-     "doc": "Where one sleeps: a bed, or one for each. Without it everybody falls asleep where he stands when the day is over, or by days.sleep()."
+     "doc": "Where one sleeps: a bed, or one for each. By day the button has to be held there for a second, in the evening a press will do. Without it everybody falls asleep where he stands when the day is over, or by days.sleep()."
     },
     "report": {
      "type": "false | ((days: Days) => ReportRowOptions[])",

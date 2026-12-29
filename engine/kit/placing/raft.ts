@@ -14,7 +14,7 @@ interface Raft { decks: PlacedThing[]; load: PlacedThing[]; /** Its middle, in s
 const _v = new Vector3(), _n = new Vector3(), UP = new Vector3(0, 1, 0), _yaw = new Quaternion()
 
 export class Rafts {
-  private all: Raft[] = []; private key = ''
+  private all: Raft[] = []; /** How many things there were when it last looked, and the newest of them. */ private many = 0; private last?: PlacedThing
   constructor(private readonly g: Game, private readonly things: readonly PlacedThing[], private readonly kind: (x: PlacedThing) => Kind) {}
   /** Height of the water at a place if it lay still. */
   still(x: number, z: number): number { return this.g.water.at(x, z)?.still(x, z) ?? this.g.water.height(x, z) }
@@ -22,12 +22,12 @@ export class Rafts {
   lift(x: number, z: number, more = 0.02): number | undefined { const r = this.all.find((r) => r.decks.some((d) => covers(this.kind(d), d, x, z, more))); return r && r.up - r.nx * (x - r.x) - r.nz * (z - r.z) }
   /** Finds out anew what belongs together, when something was set down or taken away. */
   private sorts() {
-    const key = this.things.map((x) => x.e.id).join(); if (key === this.key) return; this.key = key; const was = this.all, { g } = this, left = this.things.filter((x) => { const { x: X, z: Z } = x.pos, y = this.kind(x).floats ? this.still(X, Z) : -Infinity; return y > -1e3 && (g.terrainHeight?.(X, Z) ?? -Infinity) < y - 0.1 }); this.all = []
+    const { g, things } = this, last = things.at(-1); if (things.length === this.many && last === this.last) return; this.many = things.length; this.last = last; const was = this.all, left = things.filter((x) => { const { x: X, z: Z } = x.pos, y = this.kind(x).floats ? this.still(X, Z) : -Infinity; return y > -1e3 && (g.terrainHeight?.(X, Z) ?? -Infinity) < y - 0.1 }); this.all = []
     while (left.length) {
       const decks = [left.shift()!]; for (let i = 0; i < decks.length; i++) for (const d of [...left]) if (touches(this.kind(d), d, this.kind(decks[i]), decks[i], JOINS)) { decks.push(d); left.splice(left.indexOf(d), 1) }
       const n = decks.length, x = decks.reduce((s, d) => s + d.pos.x, 0) / n, y = decks.reduce((s, d) => s + d.pos.y, 0) / n, z = decks.reduce((s, d) => s + d.pos.z, 0) / n, old = was.find((r) => r.decks.some((d) => decks.includes(d))), far = Math.max(1, ...decks.map((d) => Math.sqrt((d.pos.x - x) ** 2 + (d.pos.z - z) ** 2)))
       // One more plank does not make it start: it goes on from how it lay.
-      this.all.push({ decks, load: this.things.filter((t) => !decks.includes(t) && !this.kind(t).floats && decks.some((d) => covers(this.kind(d), d, t.pos.x, t.pos.z, 0.02))), x, y, z, up: old ? old.up - old.nx * (x - old.x) - old.nz * (z - old.z) : this.g.water.height(x, z) - y, v: old?.v ?? 0, nx: old?.nx ?? 0, nz: old?.nz ?? 0, vx: 0, vz: 0, quick: clamp(5 / Math.sqrt(far), 1.4, 4), q: new Quaternion() })
+      this.all.push({ decks, load: things.filter((t) => !decks.includes(t) && !this.kind(t).floats && decks.some((d) => covers(this.kind(d), d, t.pos.x, t.pos.z, 0.02))), x, y, z, up: old ? old.up - old.nx * (x - old.x) - old.nz * (z - old.z) : this.g.water.height(x, z) - y, v: old?.v ?? 0, nx: old?.nx ?? 0, nz: old?.nz ?? 0, vx: 0, vz: 0, quick: clamp(5 / Math.sqrt(far), 1.4, 4), q: new Quaternion() })
       for (const t of [...decks, ...this.all.at(-1)!.load]) t.e.body?._loosen(); for (const t of decks) t.e.addTag(AFLOAT)
     }
   }

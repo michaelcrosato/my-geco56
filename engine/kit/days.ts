@@ -27,10 +27,10 @@ export interface DaysOptions {
   /** The hour at which everybody wakes. Default 6. */ from?: number
   /** The hour at which the day is over, whoever is still up: 26 is two in the night. Default 26. */ to?: number
   /** The seasons in their order, or false: it is always the same one. Default all four, from spring on. */ seasons?: FieldSeason[] | false
-  /** Days to a season. Default 7. */ length?: number
+  /** Days to a season. Default 7. In shorter ones the ready plants grow quicker by as much. */ length?: number
   /** What the sky may bring in each season, and how often against each other: { summer: { clear: 4, storm: 1 } }; a function that names it for each day; or false: the game sees to its sky itself. */ weather?: Partial<Record<FieldSeason, Partial<Record<WeatherName, number>>>> | ((day: number, season: FieldSeason) => WeatherName) | false
   /** Nights of frost, which tender plants do not outlive: all winter, and now and then around it. They are announced. Default false. */ frost?: boolean
-  /** Where one sleeps: a bed, or one for each. Without it everybody falls asleep where he stands when the day is over, or by days.sleep(). */ bed?: Entity | Entity[]
+  /** Where one sleeps: a bed, or one for each. By day the button has to be held there for a second, in the evening a press will do. Without it everybody falls asleep where he stands when the day is over, or by days.sleep(). */ bed?: Entity | Entity[]
   /** What the evening tells: false for nothing, or a function that gives rows of its own beside those of days.count(). */ report?: false | ((days: Days) => ReportRowOptions[])
   /** Letters, each on its day: [{ day: 2, from: 'Mira', text: 'Have you still got beans?' }]. */ letters?: DayLetterOptions[]
   /** A thing that letters come into: it is used to read them. Without it one reads them on waking. */ letterbox?: Entity
@@ -190,7 +190,7 @@ export class Days {
     g.players.filter((p) => !p.bot).forEach((p, i) => { const w = all.who[i], e = p.entity, c = p.camera; if (!w || !e) return; e.pos.fromArray(w.at); e.yaw = w.yaw; if (e.maxHp > 0) e.hp = Math.max(1, w.hp); (e as { _snap?(): void })._snap?.(); if (c && (c.mode === 'third' || c.mode === 'first')) c.yaw = w.yaw; c?.cut?.() }); g.emit('continued', N.name)
   }
   /** @internal The scene stands: is there music already, and what does everybody call his home? */
-  ready() { const { g } = this; this.playing = this.o.music !== false && !g.music?.now && !g.demo; if (this.playing) this.tune(); const S = g.ui?.shell as unknown as Shell | undefined; if (S && this.own) { S.keeps = true; S.dawn = { label: t`Back to this morning` /* a button of the pause menu, in place of Restart */, text: t`What was done today will be undone.`, run: () => { this.undone = true; g.save.$days = g.save.$dawn; S.go(g.sceneName, g.sceneParams as object) } } } if (!this.homes.size) for (const p of g.players) if (p.entity) this.homes.set(p, { at: p.entity.pos.clone(), yaw: p.entity.yaw }); if (!g.demo && this.waiting().length && !this.o.letterbox) g.after(1, () => void this.reads(g.players[0]?.entity)) }
+  ready() { const { g } = this; this.playing = this.o.music !== false && !g.music?.now && !g.demo; if (this.playing) this.tune(); const S = g.ui?.shell as unknown as Shell | undefined; if (S && this.own) { S.keeps = true; if (!g.challenge) S.dawn = { label: t`Back to this morning` /* a button of the pause menu, in place of Restart */, text: t`What was done today will be undone.`, run: () => { this.undone = true; g.save.$days = g.save.$dawn; S.go(g.sceneName, g.sceneParams as object) } } } if (!this.homes.size) for (const p of g.players) if (p.entity) this.homes.set(p, { at: p.entity.pos.clone(), yaw: p.entity.yaw }); if (!g.demo && this.waiting().length && !this.o.letterbox) g.after(1, () => void this.reads(g.players[0]?.entity)) }
   /** @internal */ tick() {
     const { g } = this; if (this.asleep || g.over || g.filming) return; if (!this.stands && !g.ui?.talk.reading /* no conversation costs anybody who plays alone his afternoon */) { const h = STEP * this.rate; this.hour += h; this.owed += h }
     if (g.clock.tick % 15 === 0 && this.owed) { hoursOf(g).pass(this.owed); this.owed = 0; this.sky(8) } if (this.o.weather !== false && g.clock.tick % 6 === 0) g.sky?.set({ time: this.sunAt(this.hour) }) // the sun, ten times a second
