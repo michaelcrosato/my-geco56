@@ -18,7 +18,7 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   attack: { ground: ['finish', 'charge', 'dash_cut', 'rising_cut', 'cut'], air: ['plunge', 'air_cut'] },
   // The world may start a move only if that is quicker than not doing it, or if the stick asks for it. All else it wants is a habit.
   world: {
-    ground: ['land_roll', 'land_hard', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'burst' /* a shut door, at a sprint */, 'vault' /* sprinting at it */, 'ladder', 'rope', 'climb' /* a wall made for it that he pushes against */, 'lower' /* over an edge with crouch held */, 'push' /* a crate that he runs against */, 'squeeze', 'sidle', 'whirl', 'skid', 'go'],
+    ground: ['land_roll', 'land_hard', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'burst' /* a shut door, at a sprint */, 'rebuff' /* a wall, at a sprint */, 'vault' /* sprinting at it */, 'ladder', 'rope', 'climb' /* a wall made for it that he pushes against */, 'lower' /* over an edge with crouch held */, 'push' /* a crate that he runs against */, 'squeeze', 'sidle', 'whirl', 'skid', 'go'],
     air: ['tread', 'stomp', 'pull_up' /* a low lip */, 'hang', 'toes', 'ladder', 'rope', 'pole', 'bars', 'high_bar', 'rail', 'zip', 'climb', 'wall_run', 'two_steps', 'bonk', 'wall_slide', 'whirl', 'fall'],
     hold: ['grip_slip'], water: ['dive_in', 'swim'],
   },
@@ -59,6 +59,7 @@ export const HELP = {
   /** Stick against a thing that he climbs, sits on or pushes. */ into: [0.5, 0.3],
   /** Radians within which he runs straight at something. */ straight: [0.52, 0.7],
   /** Width of a beam on which the arms go out, in metres. */ beam: [0.55, 0.7],
+  /** On a beam: radians by which his way is bent back onto it, seconds that he looks ahead for it, and how long he fights for his balance at a walk before he steps off. */ keep: [0.44, 0.22, 0.4],
   /** Metres of drop, and how near its edge is, that make him teeter. */ teeter: [0.45, 0.15],
   /** Metres from his middle to a wall for a hand on it, and how near is too near. */ trail: [0.62, 0.68, 0.34],
   /** Grade that he slides down, and after how many seconds. */ hill: [0.8, 0.2],

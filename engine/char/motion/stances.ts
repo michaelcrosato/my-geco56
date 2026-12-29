@@ -632,6 +632,12 @@ export const STANCES: Record<string, Stance> = {
   startle: (s, b, c) => { s.film(STARTLED, b, c, c.body.t / c.body.seconds) },
   /** Over his right shoulder, while the legs go on. */
   look_back: (s, _b, c, u) => { const j = c.job, k = j?.beat === 'turn' ? smooth(u) : j?.beat === 'back' ? 1 - smooth(u) : 1; s.share(k).chest(0.12, -0.7).head(0.06, -1.7) },
+  /** Palms on the wall that he has run into: his elbows give and his chest goes on towards it, then they push him off. */
+  rebuffed: (s, b, c, u) => {
+    const h = b.hip, back = c.body.beat === 'back', give = back ? 1 - smooth(u / 0.5) : smooth(0.35 + u), off = back ? smooth(u / 0.6) * (1 - smooth((u - 0.7) / 0.3)) : 0
+    s.hips(0, (-0.12 * give - 0.04 * off) * h, (-0.12 - 0.05 * give) * h).body(0.12 * give - 0.06 * off).chest(0.2 * give - 0.16 * off).head(-0.3 * give + 0.1 * off, 0.5 * give)
+    s.footL(0.7 * b.wide, 0, 0.02 * h).soleL(0).kneeL(0.25, 0, 1).footR(-0.75 * b.wide, (0.05 + 0.05 * off) * h, (-0.62 + 0.3 * off) * h).soleR(0.75 - 0.5 * off).kneeR(-0.2, 0, 1)
+  },
   /** Up to his hips in water: elbows out, hands over it. */
   wade: (s, _b, c) => { const a = Math.sin(c.phase * TAU), k = c.going ? 1 : 0.2; s.chest(0.12, 0.3 * a * k, 0.1 * a * k).head(0.08, -0.15 * a * k); s.armL(0.68, -0.32 + 0.1 * a * k, 0.4 - 0.25 * a * k).armR(-0.68, -0.32 - 0.1 * a * k, 0.4 + 0.25 * a * k).elbowL(0.5, -1, -0.5).elbowR(-0.5, -1, -0.5) },
   /** A forearm before his eyes against the wind. */
@@ -674,16 +680,20 @@ export const STANCES: Record<string, Stance> = {
     s.footL(0.53 * b.wide, (y + 0.08 + 0.34 * up - 0.26 * down) * h, (0.04 + 0.18 * up - 0.1 * down) * h).soleL(0.85 - 0.56 * up + 0.38 * down).kneeL(0.16, 0.32, 1)
     s.footR(-0.48 * b.wide, (y + 0.04 + 0.21 * crest - 0.14 * down) * h, (-0.16 - 0.15 * up + 0.23 * down) * h).soleR(1.12 - 0.28 * crest).kneeR(-0.16, 0.08, 1)
   },
-  /** As the water gets shallow he draws a foot under himself and finds the bottom. */
+  /** As the water gets shallow he draws a foot under himself and finds the bottom: crouched where he glides along it, on long legs where his chest is still out of the water. */
   ashore: (s, b, c) => {
-    const h = b.hip, base = within((c.water?.bed ?? c.pos.y) - c.pos.y, -0.7 * h, 0), w = wave(c.phase, 1)
-    s.hips(0, base - 0.27 * h, -0.055 * h).body(0.34).chest(0.29, 0.1 * w).head(0.12, -0.08 * w)
+    const h = b.hip, base = within((c.water?.bed ?? c.pos.y) - c.pos.y, -h, 0), y = Math.max(base + 0.73 * h, -0.08 * h), folds = Math.min(1, (0.94 - (y - base) / h) / 0.21), w = wave(c.phase, 1)
+    s.hips(0, y - h, -0.055 * h).body(0.34).chest(0.29, 0.1 * w).head(0.12, -0.08 * w)
     s.armL(0.68, -0.3 + 0.14 * w, 0.38 - 0.2 * w).armR(-0.68, -0.3 - 0.14 * w, 0.38 + 0.2 * w).elbowL(1, -0.5, -0.5).elbowR(-1, -0.5, -0.5)
-    s.footL(0.63 * b.wide, base + (0.35 + 0.06 * w) * h, (0.04 + 0.09 * w) * h).soleL(0.24).kneeL(0.3, 0.2, 1)
-    s.footR(-0.6 * b.wide, base + (0.13 - 0.06 * w) * h, (-0.31 - 0.1 * w) * h).soleR(0.67).kneeR(-0.3, 0.2, 1)
+    s.footL(0.63 * b.wide, base + (0.09 + 0.26 * folds + 0.06 * w) * h, (0.1 - 0.06 * folds + 0.09 * w) * h).soleL(0.24).kneeL(0.3, 0.2, 1)
+    s.footR(-0.6 * b.wide, base + (0.09 + 0.04 * folds - 0.06 * w) * h, (-0.36 + 0.05 * folds - 0.1 * w) * h).soleR(0.67).kneeR(-0.3, 0.2, 1)
   },
-  /** Over the strokes of a recording: he leans into the turns. */
-  swim: (s, _b, c) => { s.whole(0, 0, -0.1 * within(c.turn, -3, 3), 0) },
+  /** Over the strokes of a recording: he leans into the turns, and where the water lifts him he goes along it. At a crawl his chest is up and his legs lie under the surface, long, and beat three times for each arm. Whoever only treads water has it up to his collar, and bobs. */
+  swim: (s, b, c) => {
+    const v = Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z), h = b.hip, rise = -0.8 * Math.atan2(c.vel.y, 2.4) * smooth(v / 1.5), crawls = c.asked >= 2
+    s.whole(rise - (crawls ? 0.09 : 0), 0, -0.1 * within(c.turn, -3, 3), 0, 0, (crawls ? -0.06 : c.asked < 0.2 ? (0.025 * wave(c.tick / 60, 2.7) - 0.15) * smooth(1.2 - v) : 0) * h); if (!crawls) return; const a = Math.sin(3 * TAU * c.phase)
+    s.footL(0.55 * b.wide, (-0.05 + 0.12 * a) * h, -0.98 * b.footL).soleL(2.55 - 0.3 * a, 0.08).kneeL(0.15, -1, 0).footR(-0.55 * b.wide, (-0.05 - 0.12 * a) * h, -0.98 * b.footR).soleR(2.55 + 0.3 * a, -0.08).kneeR(-0.15, -1, 0)
+  },
   /** Nose first the way he goes. Who only drifts hangs upright. */
   under: (s, b, c) => {
     const v = Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z), rests = c.asked < 0.2 && v * v < 0.5 && Math.abs(c.vel.y) < 1
@@ -696,14 +706,20 @@ export const STANCES: Record<string, Stance> = {
     const T = b.shoulder - b.hip, v = Math.sqrt(c.vel.x * c.vel.x + c.vel.z * c.vel.z), w = 0.05 * wave(c.body.t, 0.45) * b.hip; s.hips(0, -b.hip, 0).body(1.52).chest(1.5).head(1.25); s.handL(0.35 * b.wide, 0.05 * b.hip, T + 0.96 * b.handL).handR(-0.35 * b.wide, 0.07 * b.hip, T + 0.94 * b.handR).elbowL(1, 0.3, 0).elbowR(-1, 0.3, 0)
     s.footL(0.4 * b.wide, w - 0.08 * b.hip, -0.995 * b.footL).soleL(2.9, 0.05).kneeL(0.2, -1, 0).footR(-0.4 * b.wide, -w - 0.08 * b.hip, -0.995 * b.footR).soleR(2.9, -0.05).kneeR(-0.2, -1, 0).whole(Math.atan2(-c.vel.y, Math.max(0.5, v)))
   },
-  /** Straight down with his arms up, wrapped in bubbles. */
+  /** Straight down with his arms up, wrapped in bubbles; and as he comes up again they press the water down beside him, and his legs beat. */
   plunge_in: (s, b, c) => {
-    const t = c.body.t, k = smooth(t / 0.4), w = 0.16 * wave(t, 0.7) * k; s.hips(0, -1.05 * k * b.hip, 0).body(0.05 + 0.1 * k).chest(0.02 + 0.12 * k).head(-0.05 - 0.15 * k); s.armL(0.4 + 0.42 * k, 0.88 - 0.25 * k + w, 0.05).armR(-0.4 - 0.42 * k, 0.88 - 0.25 * k - w, 0.05).elbowL(1, 0, -0.3).elbowR(-1, 0, -0.3)
-    const y = -1.05 * k * b.hip; s.footL(0.55 * b.wide, y + (0.02 + 0.16 * k) * b.hip, (0.03 + 0.2 * k) * b.hip).soleL(0.9).kneeL(0.2, 0.2, 1).footR(-0.55 * b.wide, y + 0.04 * b.hip, -0.12 * k * b.hip).soleR(1).kneeR(-0.2, 0.2, 1)
+    const t = c.body.t, h = b.hip, k = smooth(t / 0.3), r = smooth((c.vel.y + 0.6) / 2.2), w = 0.12 * wave(t, 0.7) * k, up = 0.88 - 0.25 * k + w, x = 0.4 + 0.42 * k, beat = 0.2 * r * Math.sin(13 * t), on = 0.6 * k * r * Math.min(1, c.asked / 2)
+    s.hips(0, -h, 0).body(0.05 + 0.1 * k + on).chest(0.02 + 0.12 * k + 0.1 * r + on).head(-0.05 - 0.15 * k - 0.15 * r); s.armL(x - 0.12 * r, up - 1.25 * r, 0.05 + 0.2 * r).armR(-x + 0.12 * r, up - 0.24 * k - 1.2 * r, 0.05 + 0.2 * r).elbowL(1, 0, -0.3 - 0.5 * r).elbowR(-1, 0, -0.3 - 0.5 * r)
+    s.footL(0.55 * b.wide, (-0.98 + 0.16 * k) * h, (0.03 + 0.17 * k * (1 - r) + beat) * h).soleL(0.9).kneeL(0.2, 0.2, 1).footR(-0.55 * b.wide, (-0.96 + 0.05 * r) * h, (-0.12 * k * (1 - r) - beat) * h).soleR(1).kneeR(-0.2, 0.2, 1)
   },
-  /** As flat as a board, arms and legs spread; then he drifts, limp. */
+  /** As flat as a board, arms and legs spread; then he drifts, limp. Whoever was thrown backwards does it on his back, legs up, and sits up in it. */
   belly_flop: (s, b, c) => {
-    const T = b.shoulder - b.hip, k = smooth((c.body.t - 0.12) / 0.4), w = 0.03 * wave(c.body.t, 1.1) * b.hip; s.hips(0, (0.02 - 0.05 * k) * b.hip - b.hip, 0).body(1.55 - 0.05 * k).chest(1.4 + 0.15 * k).head(1 + 0.5 * k); s.handL(b.wide + (0.8 - 0.25 * k) * b.handL, (0.05 - 0.2 * k) * b.hip, T * (1.1 - 0.1 * k) + w).handR(-b.wide - (0.8 - 0.3 * k) * b.handR, (0.05 - 0.22 * k) * b.hip, T * (1.15 - 0.1 * k) - w).elbowL(0.3, 1, -0.4).elbowR(-0.3, 1, -0.4)
+    const T = b.shoulder - b.hip, k = smooth((c.body.t - 0.12) / 0.4), w = 0.03 * wave(c.body.t, 1.1) * b.hip
+    if (c.body.side) {
+      const up = Math.exp(-6 * c.body.t); s.hips(0, (-0.02 - 0.08 * k) * b.hip - b.hip, 0).body(-1.5 + 0.55 * k).chest(-1.42 + 0.6 * k).head(-1.15 + 0.75 * k); s.handL(b.wide + 0.72 * b.handL, (0.06 - 0.1 * k) * b.hip + w, -T * (0.95 - 0.45 * k)).handR(-b.wide - 0.7 * b.handR, (0.05 - 0.12 * k) * b.hip - w, -T * (0.9 - 0.45 * k)).elbowL(0.5, -0.6, -0.5).elbowR(-0.5, -0.6, -0.5)
+      s.footL(1.1 * b.wide, (0.1 + 0.4 * up - 0.45 * k) * b.hip, (0.92 - 0.12 * k) * b.footL).soleL(-0.9, 0.2).kneeL(0.3, 1, 0.1).footR(-1.2 * b.wide, (0.06 + 0.5 * up - 0.6 * k) * b.hip, (0.8 - 0.14 * k) * b.footR).soleR(-0.7, -0.15).kneeR(-0.2, 1, 0.3); return
+    }
+     s.hips(0, (0.02 - 0.05 * k) * b.hip - b.hip, 0).body(1.55 - 0.05 * k).chest(1.4 + 0.15 * k).head(1 + 0.5 * k); s.handL(b.wide + (0.8 - 0.25 * k) * b.handL, (0.05 - 0.2 * k) * b.hip, T * (1.1 - 0.1 * k) + w).handR(-b.wide - (0.8 - 0.3 * k) * b.handR, (0.05 - 0.22 * k) * b.hip, T * (1.15 - 0.1 * k) - w).elbowL(0.3, 1, -0.4).elbowR(-0.3, 1, -0.4)
     s.footL(2.4 * b.wide, (0.1 - 0.35 * k) * b.hip, -0.9 * b.footL).soleL(2.6, 0.25).kneeL(0.6, -1, 0).footR(-2.4 * b.wide, (0.06 - 0.3 * k) * b.hip, -0.92 * b.footR).soleR(2.6, -0.25).kneeR(-0.6, -1, 0)
   },
   /** Arms down from over his head to his sides, legs like scissors: up he goes. */

@@ -260,9 +260,11 @@ export class Limbs {
   private readonly keepOff = new Vector3()
   private armRoom = Infinity
   private sinceLedge = Infinity
+  /** His head was held off a wall on the last picture. */
+  private browed = false
   /** palms: the middle of each closed hand from its wrist, at rest (palmsOf). Without it they are guessed from the forearm, which is up to 6 cm out. */
   constructor(private readonly body: Measures, private readonly below: Below, palms?: readonly [V3, V3],
-    private readonly crown?: (p: BodyPose, q: Cue, dt: number, reset: boolean) => void) {
+    /** Keeps his head out of walls, and says whether it had to. */ private readonly crown?: (p: BodyPose, q: Cue, dt: number, reset: boolean) => boolean) {
     const { off, hip } = body
     this.len = Float32Array.from({ length: 22 }, (_, i) => i ? Math.hypot(off[i * 3], off[i * 3 + 1], off[i * 3 + 2]) : 0); this.leg = this.len[B.footL] + this.len[B.footL - 1]
     const up = (to: Vector3, ...l: number[]) => { for (const i of l) to.add(_a.set(off[i * 3], off[i * 3 + 1], off[i * 3 + 2])); return to }; this.shoulder = up(new Vector3(hip.x, hip.y, hip.z), B.spine, B.middle, B.chest, B.shoulderL, B.armL); this.hip = up(new Vector3(hip.x, hip.y, hip.z), B.thighL)
@@ -292,6 +294,8 @@ export class Limbs {
     }
     return true
   }
+  /** Where a sole is on the ground now. Gives the way that the foot points, in radians, or nothing while it is in the air. */
+  print(side: 0 | 1, at: Vector3): number | undefined { const f = this.feet[side]; if (f.grip || !f.on) return undefined; at.copy(f.at); return f.head }
   /** Forgets where everything was. */
   clear() { this.stair = undefined; this.moved.set(0, 0, 0); this.adjust.set(0, 0, 0); this.chin = this.leaving = 0; for (const f of this.feet) f.clear(); for (const h of this.hands) h.clear(); this.help.set(0, 0, 0); this.sway.set(0, 0, 0); this.shifts.set(0, 0, 0); this.turns.set(0, 0, 0); this.near = this.low = this.sunk = this.sinks = this.ahead = this.steep = 0; this.marks = 0; this.tick = -1; this.blank = true }
 
@@ -388,7 +392,8 @@ export class Limbs {
     if (this.compact) {
       if (key || gate || this.adjust.lengthSq() > 1e-8) this.lastReach(p, key || gate, dt)
       if (care < 1) this.crown?.(p, now, dt, blank)
-    }
+    // Anybody else leans further than he is wide only at a run: then a wall at the height of his face is what counts.
+    } else if (care < 1 && (this.browed || this.wallOut.lengthSq() > 0.9 && now.roof === Infinity /* under that he ducks */)) this.browed = this.crown?.(p, now, dt, blank) ?? false
     const quick = care < 1 || this.leaving > 0 || now.body.name === 'pound' || now.body.name === 'air_jump' || now.body.name === 'land_roll'
     const travel = 22.5 * dt / this.s
     for (const h of this.hands) this.grasp(h, p, dt, !blank && (quick || h.folding) ? travel : 0)

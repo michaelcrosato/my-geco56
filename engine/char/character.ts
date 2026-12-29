@@ -321,7 +321,7 @@ export class Character extends Entity {
       for (const child of o.children) collect(child)
     }
     collect(this.model)
-    for (const m of skinnedIn(copy)) { m.skeleton.bones = m.skeleton.bones.map((b) => bones.get(b.name) ?? b); m.material = mats.get((m.material as any).name) ?? m.material }
+    for (const m of skinnedIn(copy)) { m.skeleton.bones = m.skeleton.bones.map((b) => bones.get(b.name) ?? b); m.material = mats.get((m.material as any).name) ?? (m.material as any).clone() /* what he had off has none of his own yet */ }
     this.lv = 0; this.dress(copy); this.mood.redress(this.model); return this
   }
   private off = new Set<string>()

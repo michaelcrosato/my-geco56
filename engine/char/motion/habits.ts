@@ -9,6 +9,7 @@ import { clamp, fxRng, smooth } from '../../core/math'
 import { t as text } from '../../ui/lines'
 import type { Character } from '../character'
 import { Senses } from './around'
+import { Bearing } from './bearing'
 import type { Body } from './body'
 import { copy, type Cue } from './cue'
 import { gripOn } from './knobs'
@@ -39,6 +40,8 @@ export interface HabitsOptions {
   /** Leans into a hill, and back on the way down. */ hill?: boolean
   /** Breathes, and gets his breath back after a run. */ breath?: boolean
   /** Holds on somewhere and waits: shifts his weight from one leg to the other, looks about him, shakes out a hand. */ hang?: boolean
+  /** Carries himself by the face that he keeps: feel('sad', 0) hangs his shoulders, feel('joy', 0) puts a spring in his step. */ mood?: boolean
+  /** Water, mud and embers leave traces on whoever is played: wet clothes that drip and dry, dirty boots, smoking soles, and footprints behind him. */ traces?: boolean
   /** Shifts his weight, stretches, taps his foot: by mood, health and weather. Left alone for long he sits down and nods off. */ idle?: boolean
 }
 export type Habit = Exclude<keyof HabitsOptions, 'all'>
@@ -77,9 +80,9 @@ export interface HeroHabit {
 
 const HANDS: readonly LimbName[] = ['handL', 'handR'], TAU = Math.PI * 2, wave = (t: number, seconds: number, late = 0) => Math.sin((t / seconds + late) * TAU)
 
-/** Both palms on a wall that he runs into: there before he is, so that his arms catch him; and as long as he pushes. On a beam that he does not fit under as well: then he looks what is behind it. */
+/** Both palms on a wall that he runs into: there before he is, so that his arms catch him; and as long as he pushes. On the last metre he comes upright, or he would have his head in it. On a beam that he does not fit under as well: then he looks what is behind it. */
 const palms: HeroHabit = {
-  say: text`Run straight at a wall.`, limb: 'arms', after: 0.05, out: 0.13, back: 0.22, patience: 0.1, mind: () => ({ at: new Vector3(), out: new Vector3(), high: 0, beam: 0 }),
+  say: text`Run straight at a wall.`, limb: 'arms', after: 0.05, out: 0.13, back: 0.22, patience: 0.1, mind: () => ({ at: new Vector3(), out: new Vector3(), high: 0, beam: 0, gap: 9 }),
   want: (f, _s, on) => {
     const { cue, size, reach: k, on: d, at, speed, mind: m } = f, asks = cue.asked > (on ? 0.3 : 0.8); if (cue.on !== 'ground' || cue.job /* a door, say */ || cue.tall < 0.9 || !asks && speed < 1.5) return false
     const y = 0.58 * size.shoulder, near = f.wide + 0.3 * k, far = near + 0.2 * speed; let w = f.ray(at.x, at.y + y, at.z, d.x, 0, d.z, far), beam = 0
@@ -100,10 +103,12 @@ const palms: HeroHabit = {
     return m
   },
   at: (f, s, m, g) => { const { at, reach: k, size } = f, n = m.out, gap = (at.x - m.at.x) * n.x + (at.z - m.at.z) * n.z, low = m.high > 0, x = (s ? -1 : 1) * (size.wide + 0.05 * k), y = low ? m.high : m.beam || (0.9 + (s ? 0.03 : 0)) * size.shoulder, z = low ? gap + 0.05 * k : gap; g.kind = 'point'; g.palm = 'flat'; if (low) { g.out.x = g.out.z = 0; g.out.y = 1 } else copy(g.out, n); g.at.x = at.x - n.x * z - n.z * x; g.at.y = at.y + y; g.at.z = at.z - n.z * z + n.x * x },
+  // The faster he comes, the sooner: where he is a moment later his face has to be before the wall.
+  pose: ({ at, speed, reach: k, mind: m }, p) => { const gap = m.gap = (at.x - m.at.x) * m.out.x + (at.z - m.at.z) * m.out.z; p.begin(false).chest(speed < 1 ? 0.12 : 0.02).head(0.04); return m.beam ? 0 : smooth(1.05, 0.5, (gap - 0.045 * speed) / k) },
   lay: (f, _s, share, add) => {
-    const push = f.speed < 1 ? 1 : 0.4, { beam, at: a, out: n } = f.mind; add.bend += 0.16 * push * share; add.down += 0.05 * push * share;
-    if (!beam) { f.catches(share, ((f.at.x - a.x) * n.x + (f.at.z - a.z) * n.z) / Math.max(0.5, -f.on.x * n.x - f.on.z * n.z) - 0.04 * f.speed /* before he is there */); return }
-    const { at, on } = f, k = share * push; add.bend += 0.3 * k; add.down += 0.16 * k; f.gaze(at.x + on.x * 2.5, at.y + 0.3 * f.k, at.z + on.z * 2.5, share)
+    const { at, on, mind: { beam, at: a, out: n } } = f, k = share * (f.speed < 1 ? 1 : beam ? 0.4 : 0)
+    if (!beam) { add.bend += 0.05 * k; add.down += 0.05 * k; f.catches(share, ((at.x - a.x) * n.x + (at.z - a.z) * n.z) / Math.max(0.5, -on.x * n.x - on.z * n.z) - 0.04 * f.speed /* before he is there */); return }
+    add.bend += 0.46 * k; add.down += 0.21 * k; f.gaze(at.x + on.x * 2.5, at.y + 0.3 * f.k, at.z + on.z * 2.5, share)
   },
 }
 /** How high he looks for a beam, in heights of his shoulders. */ const BEAM = [0.8, 0.92, 0.7]
@@ -131,7 +136,8 @@ const beam: HeroHabit = {
   pose: (f, p) => {
     const { cue, dt, mind: m, left, speed } = f, t = f.who.g.time + m.late, across = cue.push.x * left.x + cue.push.z * left.z, slow = clamp(1.4 - speed / 4)
     // A pole that he carries in his arms, and that swings after him.
-    const to = -0.03 * clamp(across, -14, 14) + (0.1 + 0.16 * slow) * wave(t, 2.3) + (0.05 + 0.12 * slow) * wave(t, 1.1, 0.3); m.v += ((to - m.sway) * 60 - m.v * 7) * dt; m.sway += m.v * dt; const x = clamp(m.sway, -0.8, 0.8), run = clamp((speed - 2) / 4), y = 0.02 - 0.16 * run
+    // What rolls under him, however little, throws him about, and so does a foot that is not on the middle of it.
+    const { middle } = f.senses, off = clamp(middle / (0.16 * f.k), -1, 1), wild = 1 + 0.9 * Math.abs(off) + clamp(1.6 * Math.abs(across)), to = -0.62 * across / (0.8 + Math.abs(across)) + 0.24 * off + wild * ((0.1 + 0.16 * slow) * wave(t, 2.3) + (0.05 + 0.12 * slow) * wave(t, 1.1, 0.3)); m.v += ((to - m.sway) * 60 - m.v * 7) * dt; m.sway += m.v * dt; const x = clamp(m.sway, -0.8, 0.8), run = clamp((speed - 2) / 4), y = 0.02 - 0.16 * run
     p.begin(false).armL(0.88 - 0.1 * run, y + 0.55 * x, 0.12 - 0.05 * run + 0.05 * wave(t, 3.1)).armR(-0.88 + 0.1 * run, y - 0.55 * x, 0.12 - 0.05 * run - 0.05 * wave(t, 2.7)).palmL(0.15, -1, 0.1).palmR(-0.15, -1, 0.1).elbowL(0, -1, -0.3).elbowR(0, -1, -0.3); f.shift(0, 0, 0.8 * clamp(0.55 + speed / 2) * f.share)
     const { at, on } = f; f.gaze(at.x + on.x * 2, at.y, at.z + on.z * 2, (0.6 - 0.45 * run) * f.share)
   },
@@ -139,13 +145,15 @@ const beam: HeroHabit = {
 }
 /** With his toes over an edge: his arms go round, his chest pulls back, and he looks down. After a while he has his balance. */
 const teeter: HeroHabit = {
-  say: text`Stop on the very edge.`, limb: 'arms', after: 0.05, out: 0.12, back: 0.35, mind: () => ({ way: 0, turn: 0, had: false, hand: 1 }),
+  say: text`Stop on the very edge.`, limb: 'arms', after: 0.05, out: 0.12, back: 0.35, mind: () => ({ way: 0, there: false, went: 0, next: 0, had: false, hand: 1 }),
   want: (f, _s, on) => {
-    const { cue, at, stood, mind: m } = f; if (cue.on !== 'ground' || cue.going || cue.asked > 0.1) { m.had = false; return false } if (m.had || stood > 2.4) return false
-    // One of eight ways a time: is there nothing where the next step would be?
-    const w = on ? m.way : m.turn++ * Math.PI / 4; if (!on && Math.abs(Math.sin(w) * f.left.x + Math.cos(w) * f.left.z) > 0.6 && f.senses.width() < HELP.beam[0] * f.k) return // beside a beam there is nothing anyway
-    const d = HELP.teeter[1] * 1.3 * f.k, y = 0.3 * f.k; if (f.ray(at.x + Math.sin(w) * d, at.y + y, at.z + Math.cos(w) * d, 0, -1, 0, y + HELP.teeter[0] * f.k)) { if (!on && stood < 0.6) return; m.had = !on; return false }
-    if (!on) { m.way = w; m.hand = fxRng.next() < 0.5 ? 1 : -1 } if (f.t > 1.5) { m.had = true; return false } return m
+    const { cue, at, stood, mind: m, left, k } = f; if (cue.on !== 'ground' || cue.going || cue.asked > 0.1) { m.had = m.there = false; m.next = 0; if (f.speed > 0.5) m.went = Math.atan2(cue.vel.x, cue.vel.z); return false } if (m.had || stood > 2.4) return false
+    const d = HELP.teeter[1] * 1.3 * k, y = 0.3 * k, empty = (w: number) => !f.ray(at.x + Math.sin(w) * d, at.y + y, at.z + Math.cos(w) * d, 0, -1, 0, y + HELP.teeter[0] * k)
+    if (m.there && empty(m.way)) { if (!on || f.t < 1.5) return m; m.had = true; return false } if (on) { m.had = true; return false }
+    // As he comes to rest: is there nothing where the next step would be? First the way he was going, then all round. What comes later than that is no stop on an edge.
+    if (stood < m.next) return; m.next = stood + 0.15; if (stood > 0.7) { m.had = true; return false } const narrow = f.senses.width() < HELP.beam[0] * k; let ground = 0; m.there = false
+    for (let i = 0; i < 8; i++) { const w = m.went + (i & 1 ? 1 : -1) * (i + 1 >> 1) * Math.PI / 4; if (!empty(w)) ground++; else if (!m.there && !(narrow && Math.abs(Math.sin(w) * left.x + Math.cos(w) * left.z) > 0.6 /* beside a beam there is nothing anyway */) && empty(w + 0.2) /* and no crack between two floors */) { m.there = true; m.way = w } }
+    if (!ground || !m.there) { m.there = false; return } m.hand = fxRng.next() < 0.5 ? 1 : -1; return m
   },
   pose: (f, p) => {
     const { mind: m, on, left } = f, t = f.t * (1 + 0.25 * f.t), k = clamp(1.25 - f.t / 1.5), ahead = Math.sin(m.way) * on.x + Math.cos(m.way) * on.z, aside = Math.sin(m.way) * left.x + Math.cos(m.way) * left.z, a = -9.5 * t * (ahead < -0.3 ? -1 : 1), b = a + 2.6 * m.hand
@@ -190,6 +198,8 @@ const hill: HeroHabit = {
 export const HABITS: Record<Habit, HeroHabit> = {
   reach, flail, palms, teeter, beam, trail, nod, shoulder, hill, hang, idle, look,
   ready: { say: text`Come down from a jump.`, limb: 'trunk', out: 0, back: 0 }, breath: { say: text`Run for a while, then stand still.`, limb: 'trunk', out: 0, back: 0 },
+  mood: { say: text`Be glad, sad or angry.` /* tip: how one gets to see it, in shoulders and steps */, limb: 'trunk', out: 0, back: 0 },
+  traces: { say: text`Come out of the water, or out of mud.`, limb: 'trunk', out: 0, back: 0 },
 }
 const NAMES = Object.keys(HABITS) as Habit[]
 /** One habit by its name, for signs and lists. */
@@ -214,6 +224,8 @@ export class Habits implements Feels {
   cue!: Cue; dt = 0; speed = 0; stood = 0; readonly k: number; readonly reach: number; readonly wide: number; readonly size: BodyPose['size']; readonly at = new Vector3(); readonly on = new Vector3(); readonly left = new Vector3(); lasts = false; t = 0; lost = 0; share = 0; mind: any; other = false; arms = 0; past: Feels['past'] = null; private readonly passer = { left: 0, near: 0, soon: 0 }; private readonly people: Character[] = []; private round = 0
   readonly all: Doing[] = []; private turn = 0; readonly senses: Senses; private readonly posture = new Posture(); private pose!: Pose; private readonly met: Met = { far: 0, at: new Vector3(), out: new Vector3() }; private readonly spot = new Vector3()
   private gesture?: Doing
+  /** Seconds for which his palms still know of the wall that a rule had them on. */
+  private had = 0
   /** An idle pose that belongs to this picture, including an interrupted sit or stretch. */
   get posed() { return !!this.gesture }
   /** The next move takes the last idle pose with it. Let go before it starts to turn. */
@@ -226,15 +238,17 @@ export class Habits implements Feels {
     return seconds
   }
   constructor(readonly who: Character, body: Body, private readonly limbs: Limbs, private readonly springs: Springs, size: BodyPose['size']) {
+    this.bearing = new Bearing(who)
     this.size = size; this.k = size.hip / 0.932; this.reach = (size.wide + 0.88 * size.handL) / 0.583; this.wide = who.radius; this.senses = new Senses(body); for (const name of NAMES) { const h = HABITS[name]; if (h.want) for (const s of h.limb === 'arm' ? [0, 1] as const : [0] as const) this.all.push(new Doing(name, h as Doing['h'], s)) } for (const x of this.all) if (x.h.limb === 'arm') x.twin = this.all.find((y) => y.h === x.h && y !== x)
   }
 
   /** One picture: before the springs and the limbs, which do what is found here. arms: those that nobody else has, 1 the left one, 2 the right one; waved: the same of those that his flight waves about. */
   frame(p: Pose, q: Cue, dt: number, arms: number, waved: number) {
-    this.gesture = undefined
+    this.gesture = undefined; const own = arms
     const { at: e } = p, v = q.vel; this.pose = p; this.cue = q; this.dt = dt; this.speed = Math.sqrt(v.x * v.x + v.z * v.z)
     this.stood = q.going || q.on !== 'ground' || q.body.name !== 'go' || q.job || q.plays.length || q.asked > 0.05 ? 0 : this.stood + dt
     this.at.set(e[12], e[13], e[14]); this.on.set(e[8], 0, e[10]).normalize(); this.left.set(this.on.z, 0, -this.on.x); this.turn++; this.meets(dt); const has = this.who.habits
+    const had = this.had > 0; this.had = q.holds.handL?.grip.kind === 'plane' ? 0.1 : this.had - dt
     for (const x of this.all) {
       // What does not last yet is looked for in every second picture, first for the one hand, then for the other.
       const { h, s } = x, may = has[x.name] && ((h.air ? arms | waved : arms) & x.arms) === x.arms, looks = x.on || (this.turn + s & 1) === 0; this.lasts = x.on; this.t = x.t; this.lost = x.lost; this.share = x.share; this.mind = x.mind; this.other = !!x.twin?.on; this.arms = arms; x.shy = Math.max(0, x.shy - dt / 9); if (!x.on && !looks && !x.share) continue
@@ -245,7 +259,7 @@ export class Habits implements Feels {
       this.dt = dt
       if (looks && may && !x.on && !found && (h === trail || h === nod || h === palms)) x.missed = q.tick
       if (x.on) { x.t += dt; x.lost = found ? 0 : x.lost + dt; if (found) x.found = found; if (!may || found === false || x.lost > (h.patience ?? 0)) this.ends(x) }
-      else if (looks) { x.ripe = found ? x.ripe + 2 * dt : 0; if (found && x.ripe >= (h.after ?? 0) + 0.3 * x.shy) { x.on = true; x.t = x.lost = x.ripe = 0; x.found = found } }
+      else if (looks) { x.ripe = !found ? 0 : had && h === palms ? 1 /* a rule has had them there */ : x.ripe + 2 * dt; if (found && x.ripe >= (h.after ?? 0) + 0.3 * x.shy) { x.on = true; x.t = x.lost = x.ripe = 0; x.found = found } }
       x.share = x.on ? Math.min(1, x.share + dt / h.out) : Math.max(0, x.share - dt / (h.back * ((x.mind as { heavy?: number }).heavy ?? 1))); this.lasts = x.on; this.t = x.t; this.lost = x.lost; this.share = x.share
       if (x.on) { arms &= ~x.arms; waved &= ~x.arms; if (h.at) for (let i = 0; i < 2; i++) if (x.arms >> i & 1) { h.at(this, i as Side, x.found, x.grips[i]); this.limbs.all[HANDS[i]].hold(x.grips[i], h.out) } }
       if (!x.share) continue
@@ -260,8 +274,13 @@ export class Habits implements Feels {
         if (this.moved || this.heels || this.line) this.over(p)
       }
     }
+    this.bearing.lay(p, q, this.speed, own, has.mood && q.on === 'ground' && (q.body.name === 'go' || q.body.name === 'crouch') && !q.body.clip && !q.plays.length && !this.sits, dt)
   }
+  private readonly bearing: Bearing; /** He sits on the ground, or sleeps there. */ private get sits() { return ((this.gesture?.mind as { heavy?: number } | undefined)?.heavy ?? 1) > 1 }
   private ends(x: Doing) { x.on = false; if (x.t < 0.8 && x.h.limb === 'arm') x.shy = Math.min(4, x.shy + 1); if (x.h.at) for (let i = 0; i < 2; i++) if (x.arms >> i & 1) { const l = this.limbs.all[HANDS[i]]; if (l.grip === x.grips[i] && !this.cue.holds[HANDS[i]] /* a rule takes over from there */) l.drop(x.h.back) } x.h.hush?.(x.mind) }
+  /** The wall that he runs into or leans on, seen from him: his knees and his feet stay before it. */
+  get facing(): Grip | undefined { const x = this.wall ??= this.all.find((y) => y.h === palms), m = x?.mind as { out: Vector3; gap: number; beam: number } | undefined, g = this.face; if (!x?.share || !m || m.beam /* his feet go under it */) return undefined; g.at.x = m.gap; copy(g.out, m.out); return g }
+  private wall?: Doing; private readonly face: Grip = { kind: 'plane', at: { x: 9, y: 0, z: 0 }, out: { x: 0, y: 0, z: 1 }, palm: 'flat' }
   /** Does any of them last? */ get busy() { for (const x of this.all) if (x.on) return true; return false }
   clear() { this.stood = 0; this.gesture = undefined; for (const x of this.all) { if (x.on) this.ends(x); x.missed = -1; x.share = x.ripe = 0 } }
 

@@ -357,7 +357,7 @@ export class Inputs {
   sample(p: Player, into: Uint8Array = new Uint8Array(FRAME_BYTES)): Uint8Array {
     const v = new DataView(into.buffer, into.byteOffset); into.fill(0)
     if (p.bot) v.setUint8(14, KINDS.indexOf('bot') + 1 << 5); else if (p.local) { this.devices.sample(p, v); this.fine?.(p, v) }
-    p.input._force(v); const at = p.bot ? 0 : VIEWS.indexOf(p.camera.mode); v.setUint8(37, v.getUint8(37) & 57 | Math.max(0, at) << 1); return into
+    p.input._force(v); const at = p.bot ? 0 : VIEWS.indexOf(p.camera.plays ?? p.camera.mode); v.setUint8(37, v.getUint8(37) & 57 | Math.max(0, at) << 1); return into
   }
   /** Plays a player's bytes for this step. */
   apply(p: Player, bytes: Uint8Array) { p.input._apply(new DataView(bytes.buffer, bytes.byteOffset)) }

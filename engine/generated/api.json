@@ -9399,6 +9399,11 @@
      "doc": ""
     },
     {
+     "name": "middle",
+     "sig": "middle: [from: number, to: number, seconds: number]",
+     "doc": "How high his hips are over his place when he does not stand: from, to, in shares of his height, within so many seconds. There the water takes him that he falls into."
+    },
+    {
      "name": "nums",
      "sig": "nums: Record<string, number>",
      "doc": "Its numbers, tuned with skills: { slide: { grip: 4 } }; a plain number sets the first."
@@ -12055,8 +12060,8 @@
     },
     {
      "name": "side",
-     "sig": "side: 'foot' | 'hand' | 'wall' | 'turn'",
-     "doc": "Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn."
+     "sig": "side: 'foot' | 'hand' | 'wall' | 'turn' | 'way'",
+     "doc": "Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn; way: 1 when he goes backwards."
     },
     {
      "name": "stance",
@@ -14436,6 +14441,11 @@
      "name": "has",
      "sig": "has(at: Place): boolean",
      "doc": "Is a place on it?"
+    },
+    {
+     "name": "hue",
+     "sig": "hue: Color",
+     "doc": "What colour it has."
     },
     {
      "name": "kind",
@@ -28318,6 +28328,11 @@
      "optional": true,
      "doc": "Where it sits when it is given an entity instead of a place. Default 'middle'."
     },
+    "wet": {
+     "type": "[string, number]",
+     "optional": true,
+     "doc": "What rises from the surface in its stead where it is thrown into shallow water, and how many times as big: ['splash', 0.5] for dust."
+    },
     "follow": {
      "type": "boolean",
      "optional": true,
@@ -29372,6 +29387,16 @@
      "type": "boolean",
      "optional": true,
      "doc": "Holds on somewhere and waits: shifts his weight from one leg to the other, looks about him, shakes out a hand."
+    },
+    "mood": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Carries himself by the face that he keeps: feel('sad', 0) hangs his shoulders, feel('joy', 0) puts a spring in his step."
+    },
+    "traces": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Water, mud and embers leave traces on whoever is played: wet clothes that drip and dry, dirty boots, smoking soles, and footprints behind him."
     },
     "idle": {
      "type": "boolean",
@@ -34611,7 +34636,7 @@
     "size": {
      "type": "[number, number]",
      "optional": true,
-     "doc": "A rectangle instead: width and depth in metres."
+     "doc": "A rectangle with soft corners instead: width and depth in metres."
     },
     "rot": {
      "type": "number",
@@ -42529,7 +42554,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'muzzle' | 'feathers' | 'drip' | 'fire' | 'sleep' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'steam' | 'exhaust' | 'boost' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'muzzle' | 'feathers' | 'drip' | 'fire' | 'sleep' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'boost' | 'paddle' | 'spray' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -42557,7 +42582,7 @@
    "doc": ""
   },
   "Habit": {
-   "is": "'reach' | 'trail' | 'palms' | 'beam' | 'teeter' | 'flail' | 'ready' | 'look' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'hang' | 'idle'",
+   "is": "'mood' | 'reach' | 'trail' | 'palms' | 'beam' | 'teeter' | 'flail' | 'ready' | 'look' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'hang' | 'traces' | 'idle'",
    "doc": ""
   },
   "Hand": {

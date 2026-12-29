@@ -4,7 +4,7 @@
 //   node tools/strip.mjs adventurer_f "wait 0.2, sprint 0.8, jump 0.3, until land, run 0.5, stop 0.6"
 //     --every 3        steps from one figure to the next           --from 0.5 --to 1.2   only this time
 //     --fps 144        pictures a second, --slow 0.3 slow motion   --size 74             pixels for a metre
-//     --view side,front,back,top                                   --turn                looks at him from his own side, however he turns
+//     --view side,front,back,top                                   --turn                looks at him from his own side, however he turns; water is a blue line
 //     --code "g.box({ pos: [0, 0.5, 6], size: [4, 1, 1] })"        what stands there; the hero is hero. What is near him is drawn, half to be seen through; --empty leaves it out
 //     --hero "skills: true"   --clips "vault, wave"                his options, and clips that no word of the code brings along
 //     --by pad         a controller presses it, or two thumbs (touch), or keys and mouse (keys): all that lies between hand and rules is in it
@@ -166,7 +166,7 @@ async function strip(who, text, o) {
     const own = new Set(h.body?.colliders.map((c) => c.handle)), { vertices: v } = P.world.debugRender(undefined, (c) => !own.has(c.handle)), lines = gearLines(s.g, at), cuts = {}
     for (let i = 0; i < v.length; i += 6) { if (axes(v, i)) { i += 12; continue } const a = [v[i] - at[0], v[i + 1] - at[1], v[i + 2] - at[2]], b = [v[i + 3] - at[0], v[i + 4] - at[1], v[i + 5] - at[2]]; if (Math.min(Math.hypot(a[0], a[2]), Math.hypot(b[0], b[2])) < 6 || Math.hypot(...a.map((x, k) => x - b[k])) > 6) lines.push([a, b]) }
     for (const view of views) { const [x, z] = turned(VIEWS[view][0], o.turn !== undefined ? yaw : 0), cut = cuts[view] = []; if (view !== 'top') for (let d = -cw / 2 / px; d <= cw / 2 / px; d += 0.02) { const g = P.ground(at[0] + x * d, at[2] + z * d, at[1] + 2.6 * h.height / 1.8, h); cut.push([d, g ? g.y - at[1] : -Infinity]) } }
-    return { lines, cuts }
+    const W = s.g.water, wet = W?.depth?.(at[0], at[2]) > 0 ? W.height(at[0], at[2]) - at[1] : undefined; return { lines, cuts, wet }
   }
   let next = from; const f = await film(s, text, { fps, slow, near, by: o.by, things: o.empty === undefined, take: (x) => { const t = x.t - start; if (t < next - 1e-6 || t > to + 1e-6) return false; next = Math.max(next + every, t + every * 0.5); return true } }); for (const x of f.frames) x.t -= start; for (const e of f.events) e[0] -= start; const all = f.frames.filter((x) => x.t >= from - 1e-6 && x.t <= to + 1e-6), pick = all.filter((x) => x.body)
   const per = Math.max(1, Math.floor((WIDTH - 20) / cw)), rows = Math.ceil(pick.length / per), LANES = ['footL', 'footR', 'handL', 'handR'], lines = numbers(f), tall = []
@@ -179,7 +179,7 @@ async function strip(who, text, o) {
         const X = 10 + cw * (k + 0.5), yaw = o.turn !== undefined ? x.yaw : 0, r = figure(sheet, x.body, view, X, view === 'top' ? y0 - high / 2 : y0, px, yaw, view === 'top' ? 0 : x.at[1] - floor, cw / 2 - 1); if (view === 'top') return
         const eye = VIEWS[view][1], c = Math.cos(yaw), n = Math.sin(yaw), away = (p) => p[0] * (eye[0] * c + eye[1] * n) + p[2] * (eye[1] * c - eye[0] * n)
         const cut = x.near.cuts[view].map(([d, v]) => [X + d * px, Math.min(y0 + deep, Math.max(y0 - high, y0 - (v + x.at[1] - floor) * px))]), bends = cut.filter((p, i) => !i || i === cut.length - 1 || Math.abs(cut[i + 1][1] - 2 * p[1] + cut[i - 1][1]) > 0.01)
-        bends.forEach((p, i) => { if (i) sheet.line(...bends[i - 1], ...p, '#8f8874', 1, true) })
+        bends.forEach((p, i) => { if (i) sheet.line(...bends[i - 1], ...p, '#8f8874', 1, true) }); if (x.near.wet !== undefined) { const h = y0 - (x.near.wet + x.at[1] - floor) * px; if (h > y0 - high && h < y0 + deep) sheet.line(X - cw / 2, h, X + cw / 2, h, '#3f9fd8', 1.4) }
         for (const [a, b, ink = '#b9b4a6'] of x.near.lines) {
           // Of what is before or behind him only what is near.
           const d0 = away(a), d1 = away(b); if (Math.min(Math.abs(d0), Math.abs(d1)) > 1.6 && d0 * d1 > 0) continue
