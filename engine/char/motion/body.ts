@@ -29,12 +29,13 @@ export class Lane {
   /** The foot, the hand, the side of the wall or of the turn it goes by. */ side: Side = 0; /** The way he went as it began, in radians in the world. */ way = 0
   /** Which of its looks he shows. The move may choose another one as it begins. */ take = 0
   /** How much longer than written it takes: a pull over a low edge is quicker than over a high one. */ stretch = 1; private fresh = true
+  /** Seconds that a move of the hands counts for itself. Counters and places of Body belong to that of the body, which goes on beside it. */ own = 0
   /** Of the hands' own moves: what each limb is on. The body keeps its hands off that when it goes over to another move. */ readonly has: Record<LimbName, Grip | null> = { handL: null, handR: null, footL: null, footR: null }
   get name() { return this.x.name }
   /** It, as he shows it now. */ get shown(): HeroMove { return this.x.looks[this.take] ?? this.x.m }
   get beat() { return this.x.beats[this.i] ?? '' }
   /** Seconds in all, Infinity when something else ends it. */ get seconds() { const { ends } = this.x; return ends.length ? ends[ends.length - 1] * this.stretch : Infinity }
-  set(x: Entry) { this.x = x; this.t = this.u = this.i = 0; this.struck = false; this.fresh = true; this.stretch = 1 }
+  set(x: Entry) { this.x = x; this.t = this.u = this.i = this.own = this.take = 0; this.struck = false; this.fresh = true; this.stretch = 1 }
   /** Time goes on. True when its last moment is over. */
   tick(dt: number) {
     const { ends } = this.x, k = this.stretch, t = this.t += dt; let i = 0; while (i < ends.length && t >= ends[i] * k) i++
@@ -64,6 +65,16 @@ export interface Ways {
   /** What is seen and heard of a stop at so many m/s, of a roll, of a jump in the air, of a crash. */ brakes?(b: Body, speed: number): void; rolls?(b: Body): void; /** One move on the ground has led to the next in time, so many in one go. */ links?(b: Body, n: number): void; again?(b: Body): void; slam?(b: Body): void
   /** Its own legs jump, by today's numbers; what is heard of a jump of its own. */ jump?(b: Body): void; leapt?(b: Body): void
   /** Other buttons of its player, after the presses of moves. busy: a move has its body. */ acts?(b: Body, busy: boolean): void
+}
+/** Where he goes by himself: the last steps to a thing that he uses. */
+export interface Lead {
+  /** The place, and which way he looks there. */ x: number; z: number; yaw: number; /** Seconds that he tries. */ t: number
+  /** He goes there though the stick is still pushed, as long as that does not point away. */ sure?: boolean
+  /** The stick is held, and was held that way as he pressed: only another push of it calls him off. */ way?: V3; /** Seconds that it has been pushed another way. */ other?: number
+  /** And he stops there. */ stops?: boolean; /** He only bends his way so far to one side: which. */ bends?: number; /** He is about to run past it: he brakes and turns back. */ back?: boolean
+  /** The place moves with this, which was there on the step before. */ on?: Entity; was?: V3
+  /** The nearest that he has come to it, and seconds since then. */ least?: number; idle?: number
+  /** Something stands in his way: on which side he goes round it, 0 if there is no way round; and seconds that he has done so. */ round?: number; rounds?: number
 }
 const NEVER = -1e9, LIMBS: readonly LimbName[] = ['handL', 'handR', 'footL', 'footR']
 
@@ -133,7 +144,7 @@ export class Body implements Moving {
   /** What hero.do was given with the move that he makes: the bench to sit on. */ target?: Entity
   /** Where he sits or lies, seen from the place of his feet: see Cue.seat; yaw: the way he looks there, in the world. */ readonly seat = { up: 0.5, back: 0.24, aside: 0, lies: 0.24, turn: 0, yaw: 0, edge: 0.2, floor: 0.41, rise: 0, pillow: 0 }
   /** What his hands work on, and what they carry. */ work?: Work; load?: Load
-  /** Where he goes by himself while the stick rests: the last steps to a thing that he uses. Which way he looks there, and for how many seconds he tries. */ lead?: { x: number; z: number; yaw: number; t: number; /** He goes there though the stick is still pushed, as long as that does not point away. */ sure?: boolean; /** The stick is held, and was held that way as he pressed: only another push of it calls him off. And whether he stops there. */ way?: V3; stops?: boolean; /** He only bends his way so far to one side: which. */ bends?: number; /** He is about to run past it: he brakes and turns back. */ back?: boolean; /** Seconds that it has been pushed another way. */ other?: number; /** The place moves with this, which was there on the step before. */ on?: Entity; was?: V3 }
+  /** Where he is led. */ lead?: Lead
 
   /** Seconds that he still keeps his speed because one move led to the next, how many have in one go, and what he did last on the ground or in the air, with the step on which that ended. */ linked = 0; links = 0; readonly last = { name: '', at: NEVER }
 

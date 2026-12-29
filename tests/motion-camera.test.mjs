@@ -174,6 +174,22 @@ test('in narrow places it stays with him: over the top out of a corner, round on
   } assert.deepEqual(bad, [])
 })
 
+test('no wall fills the picture while he goes in and out by doors that are capped with stone, and over an edge it goes along in one calm move', async () => {
+  const { s } = await yard('door'), { g } = s, h = g.player.entity, rig = g.player.camera, V = h.pos.constructor, UP = new V(0, 1, 0), P = g.physics
+  /** Share of the picture in which something solid stands before the lens, near enough to touch. */
+  const walled = () => { const cam = rig.three; cam.updateMatrixWorld(); let n = 0; for (const x of [-0.8, 0, 0.8]) for (const y of [-0.8, 0, 0.8]) if (P.ray(cam.position, new V(x, y, 0.5).unproject(cam).sub(cam.position), { max: 0.6, ignore: h })) n++; return n / 9 }
+  const go = async (steps, way, push, hold = [], each) => { for (let i = 0; i < steps; i++) { g.player.input.set({ dir: { x: Math.sin(way) * push, z: Math.cos(way) * push }, hold, press: i ? [] : hold.filter((k) => k === 'interact') }); await s.tick(1); s.frame(); if (each?.() === false) return } }, begin = async (pos, yaw) => { g.state.yard.begin({ id: '', pos, yaw }); await go(20, 0, 0) }
+  const at = (id) => g.state.yard.stations.find((x) => x.id === id), { pos: [x, , z], yaw } = g.state.yard.start('door'), out = at('burst')
+  for (const [what, from, way, push, seconds, use] of [['at a sprint', [x, 0, z], yaw, 1, 1.9, ['sprint']], ['at a run', [x, 0, z], yaw, 1, 2.6, []], ['at a walk', [x, 0, z], yaw, 0.5, 4, []], ['out of the house', [out.at[0], 0, out.at[1] - 4.5], 0, 1, 1.8, []]]) {
+    await begin(from, way); let n = 0, longest = 0, row = 0; const each = () => { row = walled() > 0.5 ? row + 1 : 0; n += +!!row; longest = Math.max(longest, row) }; if (what.startsWith('out')) { await go(33, way, push, [], each); await go(6, way, push, ['interact'], each) } await go(seconds * 60, way, push, use, each)
+    assert.ok(longest < 3, `${what}: a wall fills ${n} pictures, ${longest} of them in a row`)
+  }
+  const { pos: edge, yaw: over } = g.state.yard.start('lower'); for (const [what, way] of [['straight', over], ['aslant', over + 0.5]]) {
+    await begin(edge, over); await go(240, way, 0.7, ['crouch'], () => h.motion.name !== 'lower'); assert.equal(h.motion.name, 'lower', what); let near = Infinity, fast = 0, hid = 0, was; const each = () => { const { position: p } = rig.three, at = h.drawnAt.clone().addScaledVector(UP, 1), rel = p.clone().sub(at); near = Math.min(near, rel.length()); if (was) fast = Math.max(fast, rel.distanceTo(was) * 60); was = rel; if (P.ray(p, at.clone().addScaledVector(UP, 0.6).sub(p), { max: p.distanceTo(at) - 0.8, ignore: h })) hid++ }
+    await go(28, way, 0.7, ['crouch'], each); await go(75, 0, 0, [], each); assert.equal(h.motion.name, 'hang', what); assert.ok(near > 2 && fast < 22 && hid < 30, `over the edge, ${what}: nearest ${near.toFixed(2)} m, at ${fast.toFixed(1)} m/s, hidden for ${hid} pictures`)
+  } await fine(s)
+})
+
 test('on a quick screen a descending gate, shelf or open lid never throws the eye through the character', async () => {
   for (const id of ['gate', 'shelf', 'chest', 'bank']) {
     const { s } = await yard(id), { g } = s, h = g.player.entity, cam = g.player.camera.three

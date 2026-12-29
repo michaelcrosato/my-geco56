@@ -11,7 +11,7 @@ import { t } from '../ui/lines'
 import { Prop } from '../world/props'
 import type { Body } from './motion/body'
 import type { Hold } from './motion/cue'
-import { boxOf } from './motion/knobs'
+import { asMade, boxOf, lieOf } from './motion/knobs'
 import type { Grip, LimbName } from './motion/move'
 import { B, type Pose } from './motion/pose'
 import type { Runner } from './motion/runner'
@@ -46,18 +46,19 @@ export class Load {
   /** Depth along his line of travel once the load has squared up. */
   private readonly depth: number
   /** How much it goes along with his chest: not at all on the ground. */ private before = 0; private with = 0; private had = 0; private wants = 1
-  /** Its middle, seen from its own origin, its size, and half its width. */ private readonly mid: Vector3; readonly size: Vector3; readonly half: number
+  /** Its middle, seen from its own origin, its size as it lies, and half its width. */ private readonly mid: Vector3; readonly size: Vector3; readonly half: number
+  /** It is carried as it lay: how that is turned from how it was made, and what it still hangs aslant. */ private readonly lay = new Quaternion(); private readonly slant = new Quaternion(); private readonly fallen: boolean
   /** Under a lintel: what he carries over his head he has before his chest there. */ private low = false; private readonly beam = new Vector3()
   constructor(readonly e: Entity, readonly b: Body, readonly hold: 'one' | 'front' | 'over') {
-    const box = boxOf(e), { is } = this; this.mid = box.getCenter(new Vector3()); this.size = box.getSize(new Vector3()); this.half = Math.max(this.size.x, this.size.z) / 2; if (e instanceof Prop) void e.object // from here on it is drawn by itself
-    this.own(_v.copy(this.mid).applyQuaternion(e.quat).add(e.pos), is); this.was.copy(is); this.turn = this.turned = wrapAngle(e.yaw - b.yaw); this.turns = Math.round(this.turn / (Math.PI / 2)) * Math.PI / 2
+    const { box, yaw, turn } = lieOf(e), { is } = this; this.mid = boxOf(e).getCenter(new Vector3()); if (turn) this.lay.copy(turn); this.slant.setFromAxisAngle(UP, yaw).multiply(this.lay).invert().multiply(e.quat); this.fallen = !!turn || Math.abs(this.slant.w) < 0.99999; this.size = box.getSize(new Vector3()); this.half = Math.max(this.size.x, this.size.z) / 2; if (e instanceof Prop) void e.object // from here on it is drawn by itself
+    this.own(_v.copy(this.mid).applyQuaternion(e.quat).add(e.pos), is); this.was.copy(is); this.turn = this.turned = wrapAngle(yaw - b.yaw); this.turns = Math.round(this.turn / (Math.PI / 2)) * Math.PI / 2
     this.depth = Math.abs(Math.sin(this.turns)) > 0.7 ? this.size.x : this.size.z
     for (const l of ['handL', 'handR'] as const) if (b.holds[l]) { this.limbs.push(l); this.holds[l] = b.holds[l]! }
     if (hold === 'over') {
-      const s = Math.sin(this.turn), c = Math.cos(this.turn), w = Math.abs(s) > 0.7 ? this.size.z : this.size.x
+      const s = Math.sin(this.turn), c = Math.cos(this.turn), w = Math.abs(s) > 0.7 ? this.size.z : this.size.x, mid = box.getCenter(_w)
       for (const l of this.limbs) {
         const x = (l === 'handL' ? 1 : -1) * Math.min(0.26, 0.36 * w, 0.52 * b.arm)
-        this.under[l] = { host: e, kind: 'point', palm: 'flat', at: { x: this.mid.x + x * c, y: box.min.y, z: this.mid.z + x * s }, out: { x: 0, y: -1, z: 0 } }
+        this.under[l] = asMade({ host: e, kind: 'point', palm: 'flat', at: { x: mid.x + x * c, y: box.min.y, z: mid.z + x * s }, out: { x: 0, y: -1, z: 0 } })
       }
     }
   }
@@ -94,7 +95,7 @@ export class Load {
     this.was.copy(is); this.turned = this.turn; this.before = this.with
     if (this.t <= this.lasts + STEP) is.lerpVectors(this.from, this.to, k)
     this.with = this.had + (this.wants - this.had) * k; this.turn += wrapAngle(this.turns - this.turn) * 0.25
-    const a = b.yaw, c = Math.cos(a), s = Math.sin(a); e.yaw = a + this.turn; _v.copy(this.mid).applyQuaternion(e.quat); e.pos.set(b.pos.x + is.x * c + is.z * s - _v.x, b.pos.y + is.y - _v.y, b.pos.z - is.x * s + is.z * c - _v.z); e.vel.set(0, 0, 0); e.body?.spin.set(0, 0, 0)
+    const a = b.yaw, c = Math.cos(a), s = Math.sin(a); e.yaw = a + this.turn; if (this.fallen) { e.quat.multiply(this.lay).multiply(this.slant.slerp(ONE, 0.25)); e._yaw = null } _v.copy(this.mid).applyQuaternion(e.quat); e.pos.set(b.pos.x + is.x * c + is.z * s - _v.x, b.pos.y + is.y - _v.y, b.pos.z - is.x * s + is.z * c - _v.z); e.vel.set(0, 0, 0); e.body?.spin.set(0, 0, 0)
   }
   private readonly drawn = new Vector3()
   private readonly rotation = new Quaternion()
@@ -138,7 +139,7 @@ export class Load {
     o.x += (p.P[i * 3] - breast.x) * k; o.y += (p.P[i * 3 + 1] - breast.y) * k; o.z += (p.P[i * 3 + 2] - breast.z) * k
     // A running knee comes higher than the bottom of the load.
     if (this.hold === 'front') o.y += Math.max(0, breast.y - p.P[i * 3 + 1]) * k * 0.73 * smooth(1.2, 4, this.b.speed)
-    const x = at[0] * o.x + at[4] * o.y + at[8] * o.z + at[12], y = at[1] * o.x + at[5] * o.y + at[9] * o.z + at[13], z = at[2] * o.x + at[6] * o.y + at[10] * o.z + at[14]; turn.premultiply(_r.setFromAxisAngle(UP, Math.atan2(at[8], at[10]))).multiply(_r.setFromAxisAngle(UP, this.turned + wrapAngle(this.turn - this.turned) * alpha))
+    const x = at[0] * o.x + at[4] * o.y + at[8] * o.z + at[12], y = at[1] * o.x + at[5] * o.y + at[9] * o.z + at[13], z = at[2] * o.x + at[6] * o.y + at[10] * o.z + at[14]; turn.premultiply(_r.setFromAxisAngle(UP, Math.atan2(at[8], at[10]))).multiply(_r.setFromAxisAngle(UP, this.turned + wrapAngle(this.turn - this.turned) * alpha)); if (this.fallen) turn.multiply(this.lay).multiply(this.slant)
     ob.quaternion.copy(turn).normalize(); ob.position.set(x, y, z).sub(_w.copy(mid).applyQuaternion(turn)); ob.updateMatrixWorld(true)
     this.drawn.copy(ob.position); this.rotation.copy(ob.quaternion); this.shown = true
   }

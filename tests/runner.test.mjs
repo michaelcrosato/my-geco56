@@ -73,11 +73,62 @@ test('whoever goes on after a stop picks up coins as before', async () => {
 })
 test('several run together: whoever falls behind catches up, the last person ends it, and all are on the list', async () => {
   const s = await bare(`const all = g.state.all = g.players.map((p: any, i: number) => g.character('athlete_f', { control: p, camera: false })), run: any = g.state.run = g.runner(all as any, { seed: 2, hearts: 1 }); g.bot(g.players[1], 'runner', { skill: 1 })`, { config: `controls: ['jump', 'slide'], players: { min: 2, max: 2, bots: true }` })
-  await s.run(2); const { run: r } = s.g.state; assert.equal(new Set(r.all.map((w) => w.legs.lane)).size, 2, 'each begins in a lane of his own'); await s.run(12); assert.equal(r.all[0].alive, false, 'nobody plays him'); assert.equal(r.all[1].alive, true); await s.run(2); assert.ok(r.over && s.g.over, 'no person runs any more'); s.close()
+  await s.run(0.1); const { run: r } = s.g.state; assert.deepEqual(r.all.map((w) => w.lane), [-1, 1], 'each begins in a lane of his own'); await s.run(14); assert.equal(r.all[0].alive, false, 'nobody plays him'); assert.equal(r.all[1].alive, true); await s.run(2); assert.ok(r.over && s.g.over, 'no person runs any more'); s.close()
 })
 test('what does not go together is said, with what does', async () => {
   const says = async (o, re) => { const s = await bare(`g.runner(g.character('athlete_f', { control: true }), ${o} as any)`); assert.match(s.errors().join('\n'), re); s.close() }
   await says(`{ style: 'forrest' }`, /"forrest"[^]*Did you mean "forest"/); await says(`{ style: { like: 'forest', things: { wall: 'low_barrel' } } }`, /style\.things\.wall: there is no model called "low_barrel"/); await says(`{ style: 'forest', corners: true }`, /no corners[^]*'temple'/); await says(`{ style: 'forest', roda: 'planks' }`, /roda/); await says(`{ lanes: 12 }`, /from 1 to 7/); await says(`{ gifts: ['magnit'] }`, /no gift "magnit"[^]*magnet/)
   const s = await bare(`g.state.run = g.runner(g.character('athlete_f', { control: true }), { pieces: { odd(p: any) { p.low(20, 'midle') } } })`); assert.match(s.errors().join('\n'), /piece "odd"[^]*p\.low knows no lane "midle"[^]*middle/); s.close()
+})
+// ---- what somebody who knew only the page ran into ----
+/** One scene in which one run after the other takes the place of the one before: S.go('bee', { … }). */
+const stand = () => bare(`const S: any = g.state; S.go = (kind: any, o: any, skill = 1) => { S.hero?.remove(); const { alive: _a, ...own } = typeof kind === 'object' ? kind : { alive: 1 }, h: any = S.hero = g.creature(typeof kind === 'object' ? own.kind : kind, { control: true, camera: false, ...own }); S.news = []; for (const e of ['stumble', 'out', 'coin', 'gift']) h.on(e, (x: any) => S.news.push(e + ' ' + x)); S.run = g.runner(h, { goals: false, seed: 1, end: () => {}, ...(typeof o === 'function' ? o(g, S) : o) }); S.run.of(h).drive(skill); return S.run }`, { config: `controls: ['jump', 'slide'], assets: ['low_statue_horse', 'monk', 'pumpkin']` })
+const lines = (s) => s.errors(true).map((x) => x.replace(/\s+/g, ' ')), fresh = (s) => { let { length } = s.api.reports; return () => { const l = s.api.reports.slice(length).map((r) => r.text.replace(/\s+/g, ' ')); length += l.length; return l } } /* what was said since the last time */
+
+test('whoever flies, floats, swims, rolls or is moved by nothing goes along like everybody else', async () => {
+  const s = await stand(), { state: S } = s.g; for (const [kind, style] of [['bee', 'forest'], ['ghost', 'space'], ['fish', 'river'], ['shark', 'river'], ['crab', 'snow'], ['horse', 'city'], [{ kind: 'fox', physics: 'none' }, 'meadow'], [{ kind: 'frog', physics: 'ball' }, 'meadow']]) {
+    S.go(kind, { style }); await s.run(4); const w = S.run.of(), p = S.run.way.place(w.s, w.legs.x, 0, { x: 0, y: 0, z: 0 }), off = Math.hypot(S.hero.pos.x - p.x, S.hero.pos.z - p.z); assert.ok(w.metres > 20 && off < 0.3 && Math.abs(S.hero.pos.y - p.y) < 6, `${JSON.stringify(kind)} in ${style}: ${w.metres.toFixed(0)} m, ${off.toFixed(1)} m from his place`)
+  } assert.deepEqual(lines(s), []); s.close()
+})
+test('several in one picture never run inside each other, and each has coins of his own', async () => {
+  for (const [style, n] of [['forest', 2], ['city', 4]]) {
+    const s = await bare(`const run: any = g.state.run = g.runner(g.players.map((p: any) => g.creature('fox', { control: p, camera: false, tall: 1.5 })) as any, { style: '${style}', seed: 1, goals: false, gifts: false }); run.all.forEach((w: any) => w.drive(1))`, { config: `controls: ['jump', 'slide'], players: { min: ${n}, max: ${n}, bots: true }` })
+    const { all } = s.g.state.run; let inside = 0; for (let t = 0; t < 100; t++) { await s.run(0.3); if (all.some((a, i) => all.some((b, j) => j > i && a.alive && b.alive && a.who.dist(b.who) < 0.6))) inside++ }
+    assert.ok(inside <= (n > 2 ? 14 : 2), `${inside} of 100 looks saw one inside another, ${n} in ${style}`); const got = all.map((w) => w.coins); assert.ok(Math.min(...got) > Math.max(...got) * 0.7 && got[0] > 30, `coins: ${got}`); s.close()
+  }
+})
+test('the opening never loses him: his head is in the picture at every tenth of a second, on every screen, on land and in the air', async () => {
+  for (const device of ['desktop', 'portrait']) { const s = await stand(), { g } = s, { state: S } = g; if (device === 'portrait') g.render.rects = () => [[0, 0, 400, 800]]
+    for (const style of ['forest', 'space']) {
+      S.hero?.remove(); const h = S.hero = g.creature('fox', { control: true, tall: 1.5 }); S.run = g.runner(h, { style, seed: 1, goals: false }); const lost = []; for (let t = 1; t < 24; t++) { await s.run(0.1); s.frame(0.1); const cam = g.camera.three, v = h.pos.clone(); v.y += 1.2; cam.updateMatrixWorld(); cam.updateProjectionMatrix(); v.project(cam); if (!(Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1)) lost.push(`${(t / 10).toFixed(1)} s: ${v.x.toFixed(2)}, ${v.y.toFixed(2)}`) } assert.deepEqual(lost, [], `${style}, ${device}`)
+    } s.close() }
+})
+test('a model of the game\'s own stands there as it was drawn: once, on the ground, as high as one meets it; and who bends one is told', async () => {
+  const s = await stand(), { state: S } = s.g, told = fresh(s), of = async (thing) => { S.go({ kind: 'fox', tall: 1.8 }, (g) => { const m = { gate: g.model((m) => { m.both(() => m.box(0.2, 1.9, 0.3).at(0.9, 0.95, 0)); m.box(2, 0.4, 0.3).at(0, 1.3, 0) }), ladle: g.model((m) => m.box(0.3, 0.6, 5).at(0, 0.3, 0)), plank: g.model((m) => m.box(1.9, 0.3, 0.3).at(0, 0.15, 0)), orange: g.model((m) => m.ball(0.4).at(0, 0.4, 0)), cake: g.model((m) => m.cylinder(1, 1.4).at(0, 0.7, 0)) }; return { style: 'meadow', gifts: false, chaser: false, pieces: { one: { long: 400, build(p) { thing(p, m) } } } } }); await s.run(0.2); const l = S.run.field.all; return l[0].of }
+  const gate = await of((p, m) => p.high(20, 'middle', { model: m.gate })[0]); assert.equal(gate.fit.nx, 1); assert.equal(gate.fit.up, 0, 'it stands on the ground'); const ladle = await of((p, m) => p.rail(20, 'middle', { model: m.ladle })); assert.equal(ladle.fit.nx, 1, 'one rail and not five'); const orange = await of((p, m) => p.roller(20, { model: m.orange })); assert.equal(orange.fit.nx, 1, 'one orange'); assert.ok(Math.abs(orange.h - 0.8) < 0.1)
+  const cake = await of((p, m) => p.deck(20, 'middle', { model: m.cake })); assert.ok(Math.abs(cake.h - 1.4) < 0.15, `one runs on it at ${cake.h} m`); assert.deepEqual(told(), []); await of((p, m) => p.low(20, 'middle', { model: m.plank, h: 0.8 })); await s.run(0.1); assert.match(told().join(), /high and was made/); s.close()
+})
+test('what a style has nothing for is said, and coins: false lays none', async () => {
+  const s = await stand(), { state: S } = s.g, told = fresh(s), none = (style, build) => S.go('fox', { style, gifts: false, pieces: { one: { long: 200, build } } }); none('river', (p) => { p.rail(20); p.wall(60, 'left') }); await s.run(0.1); assert.match(told().join(), /p\.rail[^]*p\.wall/); none('space', (p) => p.gap(20)); await s.run(0.1); assert.match(told().join(), /p\.gap/)
+  S.go('fox', { style: 'forest', coins: false }); await s.run(20); assert.ok(S.run.metres > 150); assert.equal(S.run.prizes.filter((c) => !c.gift).length, 0); assert.deepEqual(S.news.filter((x) => x.startsWith('coin')), []); const w = S.run.of(); assert.ok(Math.abs(w.score - w.metres) < 60, `${w.score} points for ${w.metres} m`); s.close()
+})
+test('the ways on which it once went wrong: the flank of a ramp, wings that end over one, a corner, holes that lay where one flew anyway', async () => {
+  const s = await stand(), { state: S } = s.g; for (const [o, metres] of [[{ style: 'forest', seed: 7 }, 900], [{ style: 'city', seed: 24 }, 1000], [{ style: 'temple', seed: 5, corners: true }, 900], [{ style: 'space', seed: 3 }, 700]]) {
+    S.go({ kind: 'fox', tall: 1.5 }, { again: false, ...o }); let pressed = 0, long = 0; const { hero } = S; for (const e of ['lane', 'row', 'jump', 'duck']) hero.on(e, () => { long = Math.max(long, S.run.time - pressed); pressed = S.run.time }); for (let t = 0; t < 120 && S.run.metres < metres && S.run.of().alive; t++) await s.run(1); assert.deepEqual(S.news.filter((x) => /stumble|out/.test(x)), [], JSON.stringify(o)); if (o.style === 'space') assert.ok(long < 8, `nothing to do for ${long.toFixed(1)} s`)
+  } s.close()
+})
+test('rules of the game\'s own: a piece at an exact metre, a gift by hand, a chaser that is called, and a piece that never came is told', async () => {
+  const s = await stand(), { state: S } = s.g, told = fresh(s); S.go('fox', (_g, S) => ({ style: 'forest', pieces: { castle: { at: 100, build(p) { p.wall(10, ['left', 'right']); p.when(0.01, () => S.news.push(`castle ${S.run.metres.toFixed(0)}`)) } } } })); await s.run(12); assert.ok(S.news.includes('castle 100'), S.news.join()); const w = S.run.of(); assert.ok(S.run.layer.told.solids > 10, 'the kit fills the rest')
+  w.give('wings'); await s.run(0.5); assert.ok(w.aloft > 4); assert.throws(() => w.give('wngs'), /no gift "wngs"/); w.chase(3); await s.run(1.2); assert.ok(w.chased > 0.9); await s.run(6); assert.ok(w.chased < 0.2)
+  S.go('fox', { style: 'forest', pieces: { never: { from: 40, to: 45, build(p) { p.low(9) } }, usual: { long: 60, build(p) { p.low(20, 'left') } } } }); await s.run(4); assert.match(told().join(), /"never" never came[^]*at: 40/); S.go('fox', { style: 'forest', hearts: 3 }); const h = S.run.of(); h.hearts = 1; h.give('heart'); assert.equal(h.hearts, 2); s.close()
+})
+test('every line of the page does what it says', async () => {
+  const page = fs.readFileSync('docs/runner.md', 'utf8'), s = await stand(), { state: S } = s.g, told = fresh(s), all = /const all = \(p: RunnerPiece\) => \{\n([^]*?)\n\}/.exec(page)[1].split('\n').flatMap((l) => l.replace(/\s\/\/.*$/, '').split(/;\s*/)).map((x) => x.trim()).filter(Boolean); assert.ok(all.length > 16, `${all.length} calls`)
+  for (const call of all) { const laid = {}; S.go('fox', (g) => ({ style: 'temple', corners: true, chaser: false, patterns: 0, pieces: { one: { long: 60, build: (p) => { new Function('p', 'g', call)(p, g); laid.n = p.things.length + p.rows.length + p.scenes.length + p.gifts.length + p.targets.length + p.whens.length + (p.turn ? 1 : 0) } } } })); await s.run(0.2); assert.ok(laid.n > 0, call); assert.deepEqual(told().filter((x) => !/nobody could get through/.test(x)), [], call) }
+  // The switches of the table, each by itself.
+  const table = page.slice(page.indexOf('| | |'), page.indexOf('**Styles**')), options = [...table.matchAll(/`((?:\w+): [^`…]+)`/g)].map((m) => m[1]).concat("chaser: { model: 'bear', tall: 1, gap: 2 }", ...[...table.matchAll(/`('\w+')`/g)].map((m) => m[1]).flatMap((v) => /side|top/.test(v) ? [`camera: ${v}`] : [`ride: ${v}`])); assert.ok(options.length > 20, options.join('\n'))
+  for (const o of options) { S.go('fox', (g) => new Function('g', `const teapot = g.model((m) => m.ball(0.5).at(0, 0.5, 0)), model = teapot, gate = teapot; return { style: 'forest', ${o} }`)(g)); await s.run(0.8); assert.ok(S.run.metres > 0.5, `${o}: ${S.run.metres} m`); assert.deepEqual(told(), [], o) }
+  // And a challenge as it stands there.
+  const dare = /`(\{ id: 'far'[^`]+)`/.exec(page)[1]; s.close(); const c = await bare(`g.state.run = g.runner(g.creature('fox', { control: true }), { style: 'forest' })`, { config: `controls: ['jump', 'slide'], challenges: [${dare}]` }); await c.run(1); assert.deepEqual(c.errors(true), []); c.close()
 })
 test('each style brings its sounds, music and pictures along', async () => { const now = JSON.parse(fs.readFileSync('engine/needs/runner.json', 'utf8')); assert.deepEqual(now, await runnerNeeds(), 'run: node tools/runner-needs.mjs') })

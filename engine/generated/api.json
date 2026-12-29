@@ -5017,7 +5017,7 @@
     },
     {
      "name": "wear",
-     "sig": "wear(hat: NonNullable<CreatureLookOptions['hat']> | number, on?: boolean): this",
+     "sig": "wear(hat: CreatureLookOptions['hat'] | null | number, on?: boolean): this",
      "doc": "Puts on a hat: creature.wear('crown'). wear('crown', false) or wear('none') takes it off."
     },
     {
@@ -8970,6 +8970,21 @@
    "doc": "What the whole run tells each of its pieces.",
    "members": [
     {
+     "name": "box",
+     "sig": "box(model: RunnerModel): Box",
+     "doc": "The size of a model of the game's own."
+    },
+    {
+     "name": "can",
+     "sig": "can: ReadonlySet<ThingKind>",
+     "doc": "What makes sense for those who run here, and why the rest does not."
+    },
+    {
+     "name": "deck",
+     "sig": "deck: number",
+     "doc": "Metres that decks are high here, that are free under what hangs, and that the smallest of those who run jumps over."
+    },
+    {
      "name": "free",
      "sig": "free: boolean",
      "doc": "Can one steer to any place?"
@@ -8980,9 +8995,19 @@
      "doc": ""
     },
     {
+     "name": "hop",
+     "sig": "hop: number",
+     "doc": ""
+    },
+    {
      "name": "knows",
      "sig": "knows(model: unknown, where: string)",
      "doc": "Says what is wrong with the name of a model that is not there."
+    },
+    {
+     "name": "looks",
+     "sig": "looks(kind: ThingKind, dice: number): RunnerModel",
+     "doc": "What the style has for a kind of thing."
     },
     {
      "name": "m",
@@ -8990,8 +9015,43 @@
      "doc": ""
     },
     {
+     "name": "open",
+     "sig": "open: boolean",
+     "doc": "Is it seen from the side, so that nothing should stand to the right of it?"
+    },
+    {
+     "name": "rolls",
+     "sig": "rolls: number",
+     "doc": "What rolls across is at most as thick: a log is as long along the way as it is high, and whoever is slow has to get over all of it."
+    },
+    {
+     "name": "style",
+     "sig": "style: string",
+     "doc": "The name of the style."
+    },
+    {
+     "name": "told",
+     "sig": "told: Set<string>",
+     "doc": "What has been said already."
+    },
+    {
+     "name": "turns",
+     "sig": "turns: boolean",
+     "doc": "May the way turn corners?"
+    },
+    {
+     "name": "under",
+     "sig": "under: number",
+     "doc": ""
+    },
+    {
      "name": "v0",
      "sig": "v0: number",
+     "doc": ""
+    },
+    {
+     "name": "why",
+     "sig": "why: string",
      "doc": ""
     }
    ]
@@ -10193,37 +10253,6 @@
      "name": "matrix",
      "sig": "matrix(drawn: boolean): ArrayLike<number>",
      "doc": "From its own space to the world, 16 numbers: where the picture has it (drawn, in frames), else where the rules have it (in steps)."
-    }
-   ]
-  },
-  "Laid": {
-   "file": "engine/kit/runner/lay.ts",
-   "doc": "A piece that has been proven.",
-   "members": [
-    {
-     "name": "coins",
-     "sig": "coins: Prize[]",
-     "doc": ""
-    },
-    {
-     "name": "from",
-     "sig": "from: number",
-     "doc": ""
-    },
-    {
-     "name": "path",
-     "sig": "path: Press[]",
-     "doc": "What brings one through it."
-    },
-    {
-     "name": "piece",
-     "sig": "piece: RunnerPiece",
-     "doc": ""
-    },
-    {
-     "name": "to",
-     "sig": "to: number",
-     "doc": ""
     }
    ]
   },
@@ -14176,9 +14205,19 @@
    "doc": "",
    "members": [
     {
+     "name": "at",
+     "sig": "at: number",
+     "doc": "It begins exactly at this metre."
+    },
+    {
      "name": "build",
      "sig": "build(p: RunnerPiece)",
      "doc": ""
+    },
+    {
+     "name": "came",
+     "sig": "came: boolean",
+     "doc": "It has come at least once, or it was said that it never does."
     },
     {
      "name": "from",
@@ -14214,6 +14253,11 @@
      "name": "to",
      "sig": "to: number",
      "doc": ""
+    },
+    {
+     "name": "until",
+     "sig": "until: number",
+     "doc": "It ends exactly at this one."
     },
     {
      "name": "weight",
@@ -14616,32 +14660,6 @@
     }
    ]
   },
-  "Press": {
-   "file": "engine/kit/runner/fair.ts",
-   "doc": "A press and where it comes.",
-   "members": [
-    {
-     "name": "act",
-     "sig": "act: number",
-     "doc": ""
-    },
-    {
-     "name": "lift",
-     "sig": "lift: number",
-     "doc": ""
-    },
-    {
-     "name": "s",
-     "sig": "s: number",
-     "doc": ""
-    },
-    {
-     "name": "steer",
-     "sig": "steer: number",
-     "doc": "Of whoever steers freely: where to, -1 to 1."
-    }
-   ]
-  },
   "Prize": {
    "file": "engine/kit/runner/fair.ts",
    "doc": "Something worth going to, for whoever looks for more than a way through: a coin.",
@@ -14653,8 +14671,8 @@
     },
     {
      "name": "got",
-     "sig": "got: boolean",
-     "doc": "Somebody has it already."
+     "sig": "got: number",
+     "doc": "Who has it already, a bit for each of those who run: everybody has coins of his own."
     },
     {
      "name": "s",
@@ -16351,21 +16369,6 @@
      "doc": ""
     },
     {
-     "name": "count",
-     "sig": "count: number",
-     "doc": ""
-    },
-    {
-     "name": "laid",
-     "sig": "laid: Laid[]",
-     "doc": "What is not shown yet."
-    },
-    {
-     "name": "layer",
-     "sig": "layer: Layer",
-     "doc": ""
-    },
-    {
      "name": "metres",
      "sig": "metres: number",
      "doc": "Metres of whoever is ahead."
@@ -16379,11 +16382,6 @@
      "name": "over",
      "sig": "over: boolean",
      "doc": "It is over for everybody."
-    },
-    {
-     "name": "rng",
-     "sig": "rng: Rng",
-     "doc": "For whoever shows it."
     },
     {
      "name": "score",
@@ -16413,12 +16411,7 @@
     {
      "name": "waits",
      "sig": "waits: boolean",
-     "doc": "Everybody waits."
-    },
-    {
-     "name": "way",
-     "sig": "way: Way",
-     "doc": ""
+     "doc": "Everybody waits, until it is false again."
     }
    ]
   },
@@ -16440,6 +16433,11 @@
      "name": "but",
      "sig": "but(...lanes: RunnerLane[]): RunnerLane[]",
      "doc": "All lanes but these."
+    },
+    {
+     "name": "came",
+     "sig": "came: { lane: number; row: number }",
+     "doc": "Where whoever goes the best way comes from: the lane, 0 is the middle, or metres to its right, and for whoever flies the row. Something there gives him something to do."
     },
     {
      "name": "chance",
@@ -16479,7 +16477,7 @@
     {
      "name": "gift",
      "sig": "gift(at: number, lane?: RunnerLane, kind?: string)",
-     "doc": "Something good to take: 'magnet' 'shield' 'boots' 'double' 'ride' 'heart' or one of your own gifts. Without a name the dice choose."
+     "doc": "Something good to take: 'magnet' 'shield' 'boots' 'double' 'wings', 'heart' in a run with hearts, or one of your own gifts. Without a name the dice choose."
     },
     {
      "name": "hard",
@@ -16558,8 +16556,13 @@
     },
     {
      "name": "roller",
-     "sig": "roller(at: number, from?: 'left' | 'right', o?: RunnerThingOptions): RunnerThing",
+     "sig": "roller(at: number, from?: 'left' | 'right' | RunnerThingOptions, o?: RunnerThingOptions): RunnerThing",
      "doc": "Something low that rolls across the way from one side to the other just as one comes: it has to be jumped, in whatever lane."
+    },
+    {
+     "name": "rowsHigh",
+     "sig": "rowsHigh: number",
+     "doc": "How many rows one flies in, one over the other; 0: one runs."
     },
     {
      "name": "side",
@@ -16588,7 +16591,7 @@
     },
     {
      "name": "when",
-     "sig": "when(at: number, run: (who: Entity, metres: number) => void)",
+     "sig": "when(at: number, run: (who: any, metres: number) => void)",
      "doc": "Something happens as soon as somebody gets there, for each of those who run: a hint, a sound, a light: p.when(20, (who) => g.hud.toast('Mind the geese'))."
     }
    ]
@@ -16721,17 +16724,22 @@
     {
      "name": "aloft",
      "sig": "aloft: number",
-     "doc": "Above everything, 0 to 1."
+     "doc": "Seconds for which wings still carry him."
+    },
+    {
+     "name": "chase",
+     "sig": "chase(seconds?: number)",
+     "doc": "Brings whoever chases him right behind him for so many seconds, as a stumble does: another stumble in that time and he is caught. 0: it falls back."
     },
     {
      "name": "chased",
      "sig": "chased: number",
-     "doc": "0: whoever chases him is far behind; 1: right behind him."
+     "doc": "0: whoever chases him is far behind; 1: right behind him. See chase()."
     },
     {
      "name": "coins",
      "sig": "coins: number",
-     "doc": ""
+     "doc": "Coins that he has. You may give or take some."
     },
     {
      "name": "doing",
@@ -16749,9 +16757,14 @@
      "doc": "How it ended: 'front' 'fell' 'caught' 'finish'."
     },
     {
+     "name": "give",
+     "sig": "give(gift: string)",
+     "doc": "Hands him a gift at once, as if he had picked it up: run.of(hero).give('wings'). By its name, ours or one of your own."
+    },
+    {
      "name": "hearts",
      "sig": "hearts: number",
-     "doc": "Hearts left, in a run with hearts."
+     "doc": "Hearts left, in a run with hearts. You may give or take some."
     },
     {
      "name": "height",
@@ -16759,34 +16772,9 @@
      "doc": "His height, for what he fits under."
     },
     {
-     "name": "index",
-     "sig": "index: number",
-     "doc": ""
-    },
-    {
-     "name": "lag",
-     "sig": "lag: number",
-     "doc": ""
-    },
-    {
      "name": "lane",
      "sig": "lane: number",
      "doc": "The lane he is in: 0 is the middle. Where one steers freely, metres to the right of it."
-    },
-    {
-     "name": "last",
-     "sig": "last: number",
-     "doc": ""
-    },
-    {
-     "name": "legs",
-     "sig": "legs: Legs",
-     "doc": ""
-    },
-    {
-     "name": "m",
-     "sig": "m: Manner",
-     "doc": ""
     },
     {
      "name": "metres",
@@ -16794,49 +16782,19 @@
      "doc": "Metres so far."
     },
     {
-     "name": "near",
-     "sig": "near: number",
-     "doc": ""
-    },
-    {
      "name": "player",
      "sig": "player: Player",
      "doc": ""
     },
     {
-     "name": "pressed",
-     "sig": "pressed: number",
-     "doc": "Seconds since his last press, and what it was."
-    },
-    {
-     "name": "queue",
-     "sig": "queue: number[]",
-     "doc": ""
-    },
-    {
-     "name": "row",
-     "sig": "row: number",
-     "doc": "Coins in a row, for the sound."
-    },
-    {
-     "name": "rowAt",
-     "sig": "rowAt: number",
-     "doc": ""
-    },
-    {
-     "name": "run",
-     "sig": "run: RunnerGame",
-     "doc": ""
-    },
-    {
      "name": "safe",
      "sig": "safe: number",
-     "doc": "Seconds in which nothing can stop him."
+     "doc": "Seconds in which nothing can stop him: whatever he runs into breaks. You may set it: run.of(hero).safe = 8."
     },
     {
      "name": "score",
      "sig": "score: number",
-     "doc": "Points: metres, coins and what was praised, times the multiplier."
+     "doc": "Points: 1 for a metre, 5 for a coin, 10 for whoever gets away at the last moment, all of it times the multiplier."
     },
     {
      "name": "speed",
@@ -16847,21 +16805,6 @@
      "name": "stumbles",
      "sig": "stumbles: number",
      "doc": "Times that he stumbled."
-    },
-    {
-     "name": "was",
-     "sig": "was: number",
-     "doc": ""
-    },
-    {
-     "name": "wasX",
-     "sig": "wasX: number",
-     "doc": ""
-    },
-    {
-     "name": "wasY",
-     "sig": "wasY: number",
-     "doc": ""
     },
     {
      "name": "who",
@@ -21666,7 +21609,7 @@
     {
      "name": "level",
      "sig": "level(s: number): number",
-     "doc": "Height of the way itself."
+     "doc": "Height of the way itself. Down a mountain it came from farther up."
     },
     {
      "name": "mid",
@@ -27215,7 +27158,7 @@
     "stats": {
      "type": "Record<string, string | number>",
      "optional": true,
-     "doc": "What to show for it, by name: { Time: '1:23', Coins: 40 }. They count up one after the other."
+     "doc": "What to show for it, by name: { Time: '1:23', Coins: 40 }; a name may be a picture: { ':gem:': 3 }. They count up one after the other."
     },
     "stars": {
      "type": "number",
@@ -31376,6 +31319,11 @@
      "optional": false,
      "doc": ""
     },
+    "coins": {
+     "type": "boolean",
+     "optional": false,
+     "doc": ""
+    },
     "gifts": {
      "type": "number",
      "optional": false,
@@ -34615,6 +34563,11 @@
      "optional": true,
      "doc": "#rrggbb of its dial, and of a glow on the body."
     },
+    "glow": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: only the dial has that colour, the body keeps its own."
+    },
     "fx": {
      "type": "string",
      "optional": true,
@@ -36486,7 +36439,7 @@
     "side": {
      "type": "'left' | 'right' | 'both'",
      "optional": true,
-     "doc": "On which side. Default 'both'."
+     "doc": "On which side. Default 'both'; where the run is seen from the side only 'left', behind whoever runs."
     },
     "away": {
      "type": "number",
@@ -36576,25 +36529,25 @@
     "model": {
      "type": "RunnerModel",
      "optional": true,
-     "doc": "What it looks like, in place of what the style has: a library model, one of your own from g.model, a kind of creature. It is made to fill the place.",
+     "doc": "What it looks like, in place of what the style has: a library model, one of your own from g.model, a kind of creature. It keeps the size it was drawn in, and is as high as it looks; only what is too wide for a lane is made smaller.",
      "from": "RunnerThingOptions"
     },
     "h": {
      "type": "number",
      "optional": true,
-     "doc": "Metres high.",
+     "doc": "Metres high. Default as the model is.",
      "from": "RunnerThingOptions"
     },
     "long": {
      "type": "number",
      "optional": true,
-     "doc": "Metres along the way.",
+     "doc": "Metres along the way. Default as the model is; a deck, a rail and a side wall are laid out of several, one behind the other.",
      "from": "RunnerThingOptions"
     },
     "wide": {
      "type": "number",
      "optional": true,
-     "doc": "Metres across, where one steers freely. Default 2.2.",
+     "doc": "Metres across, where one steers freely. Default as the model is, else 2.2.",
      "from": "RunnerThingOptions"
     },
     "rows": {
@@ -36620,12 +36573,12 @@
      "doc": "Seconds it lasts. Left out: what take does is all of it."
     },
     "take": {
-     "type": "(who: Entity, run: RunnerGame) => void",
+     "type": "(who: any, run: RunnerGame) => void",
      "optional": true,
      "doc": "Runs for whoever takes it: (who, run) => { … }."
     },
     "end": {
-     "type": "(who: Entity, run: RunnerGame) => void",
+     "type": "(who: any, run: RunnerGame) => void",
      "optional": true,
      "doc": "Runs when its time is over."
     },
@@ -36692,25 +36645,25 @@
     "model": {
      "type": "RunnerModel",
      "optional": true,
-     "doc": "What it looks like, in place of what the style has: a library model, one of your own from g.model, a kind of creature. It is made to fill the place.",
+     "doc": "What it looks like, in place of what the style has: a library model, one of your own from g.model, a kind of creature. It keeps the size it was drawn in, and is as high as it looks; only what is too wide for a lane is made smaller.",
      "from": "RunnerThingOptions"
     },
     "h": {
      "type": "number",
      "optional": true,
-     "doc": "Metres high.",
+     "doc": "Metres high. Default as the model is.",
      "from": "RunnerThingOptions"
     },
     "long": {
      "type": "number",
      "optional": true,
-     "doc": "Metres along the way.",
+     "doc": "Metres along the way. Default as the model is; a deck, a rail and a side wall are laid out of several, one behind the other.",
      "from": "RunnerThingOptions"
     },
     "wide": {
      "type": "number",
      "optional": true,
-     "doc": "Metres across, where one steers freely. Default 2.2.",
+     "doc": "Metres across, where one steers freely. Default as the model is, else 2.2.",
      "from": "RunnerThingOptions"
     },
     "rows": {
@@ -36808,7 +36761,7 @@
     "gifts": {
      "type": "false | readonly string[] | Record<string, boolean | RunnerGiftOptions>",
      "optional": true,
-     "doc": "Which gifts lie on the way: ['magnet', 'shield', 'boots', 'double', 'wings'], or those and your own: { feather: { seconds: 6, take(who) { … } } }. false: none."
+     "doc": "Which gifts lie on the way: ['magnet', 'shield', 'boots', 'double', 'wings'], and 'heart' in a run with hearts, or those and your own: { feather: { seconds: 6, take(who) { … } } }. false: none."
     },
     "goals": {
      "type": "false | RunnerGoalOptions[]",
@@ -36928,7 +36881,7 @@
     "to": {
      "type": "number",
      "optional": true,
-     "doc": "And only up to there."
+     "doc": "And only up to there. A piece begins where the one before it ends, so leave a hundred metres or more between the two, or say at."
     },
     "weight": {
      "type": "number",
@@ -36939,6 +36892,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Comes only once."
+    },
+    "at": {
+     "type": "number",
+     "optional": true,
+     "doc": "Comes once, and begins exactly at this metre of the run. What the way would have there makes room for it."
     }
    }
   },
@@ -36973,25 +36931,25 @@
     "model": {
      "type": "RunnerModel",
      "optional": true,
-     "doc": "What it looks like, in place of what the style has: a library model, one of your own from g.model, a kind of creature. It is made to fill the place.",
+     "doc": "What it looks like, in place of what the style has: a library model, one of your own from g.model, a kind of creature. It keeps the size it was drawn in, and is as high as it looks; only what is too wide for a lane is made smaller.",
      "from": "RunnerThingOptions"
     },
     "h": {
      "type": "number",
      "optional": true,
-     "doc": "Metres high.",
+     "doc": "Metres high. Default as the model is.",
      "from": "RunnerThingOptions"
     },
     "long": {
      "type": "number",
      "optional": true,
-     "doc": "Metres along the way.",
+     "doc": "Metres along the way. Default as the model is; a deck, a rail and a side wall are laid out of several, one behind the other.",
      "from": "RunnerThingOptions"
     },
     "wide": {
      "type": "number",
      "optional": true,
-     "doc": "Metres across, where one steers freely. Default 2.2.",
+     "doc": "Metres across, where one steers freely. Default as the model is, else 2.2.",
      "from": "RunnerThingOptions"
     },
     "rows": {
@@ -37062,9 +37020,9 @@
      "doc": "Metres that hills beside it go up and down."
     },
     "beside": {
-     "type": "false | RunnerBeside",
+     "type": "RunnerBeside | false | RunnerModel | (RunnerBeside | false | RunnerModel)[]",
      "optional": true,
-     "doc": "What stands beside it by itself: 'land' 'street' 'roofs' 'ruins' 'river' 'stars', or false: nothing but what your pieces bring. Default as in the style it begins with."
+     "doc": "What stands beside it by itself: 'land' 'street' 'roofs' 'ruins' 'river' 'stars', or false: nothing but what your pieces bring. Models of yours, or names, stand among it: beside: [teapot, 'rock']. Default as in the style it begins with."
     },
     "lay": {
      "type": "Lay",
@@ -37125,6 +37083,26 @@
      "type": "string",
      "optional": true,
      "doc": ""
+    },
+    "edge": {
+     "type": "'wood' | 'wall' | 'rope' | 'poles' | 'iron' | 'wire' | 'lights'",
+     "optional": true,
+     "doc": ""
+    },
+    "stands": {
+     "type": "RunnerModel[]",
+     "optional": true,
+     "doc": ""
+    },
+    "graves": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "falls": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
     }
    }
   },
@@ -37159,22 +37137,22 @@
     "model": {
      "type": "RunnerModel",
      "optional": true,
-     "doc": "What it looks like, in place of what the style has: a library model, one of your own from g.model, a kind of creature. It is made to fill the place."
+     "doc": "What it looks like, in place of what the style has: a library model, one of your own from g.model, a kind of creature. It keeps the size it was drawn in, and is as high as it looks; only what is too wide for a lane is made smaller."
     },
     "h": {
      "type": "number",
      "optional": true,
-     "doc": "Metres high."
+     "doc": "Metres high. Default as the model is."
     },
     "long": {
      "type": "number",
      "optional": true,
-     "doc": "Metres along the way."
+     "doc": "Metres along the way. Default as the model is; a deck, a rail and a side wall are laid out of several, one behind the other."
     },
     "wide": {
      "type": "number",
      "optional": true,
-     "doc": "Metres across, where one steers freely. Default 2.2."
+     "doc": "Metres across, where one steers freely. Default as the model is, else 2.2."
     },
     "rows": {
      "type": "number | number[]",
@@ -37194,47 +37172,47 @@
     "low": {
      "type": "Thing",
      "optional": true,
-     "doc": "To be jumped over."
+     "doc": "To be jumped over. Ours: 'barrier' 'cones' 'crates' 'beam' 'ruin' 'pipes' 'graves' 'beams'."
     },
     "high": {
      "type": "Thing",
      "optional": true,
-     "doc": "To slide under."
+     "doc": "To slide under. Ours: 'boom' 'fallen' 'lintel' 'washing' 'highBeams'."
     },
     "wall": {
      "type": "Thing",
      "optional": true,
-     "doc": "To go round."
+     "doc": "To go round. Ours: 'street' 'boulders' 'stump' 'idol' 'roofs' 'tomb' 'pods'."
     },
     "deck": {
      "type": "Thing",
      "optional": true,
-     "doc": "To run on top of."
+     "doc": "To run on top of. Ours: 'bank' 'mesa' 'basalt' 'logs' 'terrace' 'crypt' 'haycart' 'cargo' 'module' 'tram' 'container' 'shed'."
     },
     "ramp": {
      "type": "Thing",
      "optional": true,
-     "doc": "Up onto one of those, or into the air."
+     "doc": "Up onto one of those, or into the air. Ours: 'plankRamp' 'stoneRamp' 'metalRamp'."
     },
     "rail": {
      "type": "Thing",
      "optional": true,
-     "doc": "To grind along."
+     "doc": "To grind along. Ours: 'pipeRail' 'poleRail'."
     },
     "side": {
      "type": "Thing",
      "optional": true,
-     "doc": "A wall beside the way to run along."
+     "doc": "A wall beside the way to run along. Ours: 'board' 'face'."
     },
     "mover": {
      "type": "Thing",
      "optional": true,
-     "doc": "What comes towards him."
+     "doc": "What comes towards him. Ours: 'car' 'roundStone' 'crates' 'drone' 'drift'."
     },
     "roller": {
      "type": "Thing",
      "optional": true,
-     "doc": "What rolls across."
+     "doc": "What rolls across. Ours: 'barrel' 'rollingLog' 'roundStone'."
     },
     "finish": {
      "type": "RunnerModel",
@@ -37438,6 +37416,11 @@
     },
     "prizes": {
      "type": "readonly Prize[]",
+     "optional": true,
+     "doc": ""
+    },
+    "who": {
+     "type": "number",
      "optional": true,
      "doc": ""
     },
@@ -41588,9 +41571,9 @@
    "doc": "",
    "props": {
     "label": {
-     "type": "string",
+     "type": "string | ((who: any) => string)",
      "optional": true,
-     "doc": "Said on the prompt: 'Open', 'Talk', 'Pull the lever'."
+     "doc": "Said on the prompt: 'Open', 'Talk', 'Pull the lever'. Give a function where that changes: () => gate.isOpen ? 'Close' : 'Open'. What hands open (see how) says Close by itself while it is open."
     },
     "r": {
      "type": "number",
@@ -43418,7 +43401,7 @@
    "doc": ""
   },
   "GIFTS": {
-   "sig": "GIFTS: readonly ['magnet', 'shield', 'boots', 'double', 'wings']",
+   "sig": "GIFTS: readonly ['magnet', 'shield', 'boots', 'double', 'wings', 'heart']",
    "doc": ""
   },
   "GLOBALS": {
@@ -43638,7 +43621,7 @@
    "doc": "What somebody sits in, if they do."
   },
   "setup": {
-   "sig": "setup(o: RunnerOptions, seed: number | string, view: RunnerView | null, knows: Ground['knows']): Omit<RunnerSetup, 'ends' | 'stops' | 'together'>",
+   "sig": "setup(o: RunnerOptions, seed: number | string, view: RunnerView | null, { knows, box }: Pick<Ground, 'knows' | 'box'>): Omit<RunnerSetup, 'ends' | 'stops' | 'together'>",
    "doc": "Makes of the options what the rules go by."
   },
   "smooth": {

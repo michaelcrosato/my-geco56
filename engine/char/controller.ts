@@ -27,6 +27,7 @@ export class Mover {
   lift = 0
   /** Heaviest loose thing it can shove, in kilograms. */
   strength = 90
+  /** @internal Loose things that are a wall for it although it is strong enough: its hands are for those. */ spares?: (e: Entity, mass: number) => boolean
   /** Stops it from sticking to the ground for a moment, set when jumping. */
   free = 0
   /** Moves along one line only, as in side-scrollers. */ plane?: 'x' | 'z'
@@ -102,9 +103,9 @@ export class Mover {
           if (dist < 1e-6) { _n.copy(e.vel).multiplyScalar(-1).setY(0); if (_n.lengthSq() < 1e-6) _n.set(0, 1, 0); _n.normalize(); dist = 0 } else _n.divideScalar(p.isInside ? -dist : dist)
           if (flat) { _n[flat === 'x' ? 'z' : 'x'] = 0; const l = _n.length(); if (l < 0.2) continue; _n.divideScalar(l) }
           let push = p.isInside ? dist + r : r - dist; hit = true
-          const body = p.collider.parent(), loose = body?.isDynamic(), mass = loose ? body!.mass() : Infinity
-          if (loose && Math.abs(_n.y) < 0.5) this.loose = P.owners.get((p.collider as { handle: number }).handle)
-          if (loose && mass < this.strength) {
+          const body = p.collider.parent(), loose = body?.isDynamic(), mass = loose ? body!.mass() : Infinity, what = loose ? P.owners.get((p.collider as { handle: number }).handle) : undefined, gives = mass < this.strength && !(what && this.spares?.(what, mass))
+          if (loose && Math.abs(_n.y) < 0.5) this.loose = what
+          if (gives) {
             // Loose things give way: shove them and give a little ourselves.
             const into = -(e.vel.x * _n.x + e.vel.z * _n.z), bv = body!.linvel(), rel = into + bv.x * _n.x + bv.z * _n.z
             if (rel > 0) { const k = Math.min(rel, 4) * mass * 0.55; body!.applyImpulseAtPoint({ x: -_n.x * k, y: 0, z: -_n.z * k }, p.point, true) }
@@ -117,7 +118,7 @@ export class Mover {
             if (!loose) { this.wall = true; this.wallNormal.copy(_n); if (!was && this.carry.x * _n.x + this.carry.z * _n.z < 0) this.carry.set(0, 0, 0) }
           }
           if (this.skims && _n.y > this.cosSlope) continue
-          const vn = e.vel.x * _n.x + e.vel.z * _n.z; if (vn < 0 && (!loose || mass >= this.strength)) { e.vel.x -= _n.x * vn; e.vel.z -= _n.z * vn }
+          const vn = e.vel.x * _n.x + e.vel.z * _n.z; if (vn < 0 && !gives) { e.vel.x -= _n.x * vn; e.vel.z -= _n.z * vn }
         }
         if (!hit) break
       }

@@ -7,7 +7,7 @@ import { Prop } from '../../world/props'
 import type { Character } from '../character'
 import type { Grip, Knob, V3 } from './move'
 
-const _m = new Matrix4(), _q = new Quaternion(), _v = new Vector3()
+const _m = new Matrix4(), _q = new Quaternion(), _v = new Vector3(), _l = new Vector3()
 /** Where a grip on a point or a line is in the world as the rules have it. For the picture: gripDrawn in limbs.ts. */
 export function gripPlace(g: Grip, out: Vector3): Vector3 {
   out.set(g.at.x, g.at.y, g.at.z); const h = g.host; if (!h) return out; if ('matrix' in h) return out.applyMatrix4(_m.fromArray(h.matrix(false)))
@@ -35,7 +35,7 @@ const SAYS: readonly (readonly [RegExp, How | 'open'])[] = [
   [/\b(talk|speak|ask|greet|chat|trade|buy|sell|shop|hire|pay|bribe)\b/, 'talk'], [/\bknock\b/, 'knock'], [/\b(unlock|key)\b/, 'key'], [/\b(valve|tap|wheel)\b/, 'valve'], [/\b(crank|winch|wind)\b/, 'crank'], [/\bpump\b/, 'pump'], [/\b(bell|cord|rope|chain|curtain)\b/, 'cord'], [/\b(lever|pull)\b/, 'lever'],
   [/\b(drawer|cupboard|cabinet|locker|fridge|wardrobe)\b/, 'drawer'], [/\b(chest|lid|coffin|safe|hatch|trapdoor)\b/, 'chest'], [/\b(lift|raise|heave)\b.*\b(gate|grate|shutter|portcullis|barrier)\b/, 'gate'], [/\b(door|gate|enter|leave|exit)\b/, 'door'], [/\b(press|button|call|ring|start|activate|switch|power|turn (on|off)|code|play)\b/, 'button'], [/\b(sleep|lie|nap|to bed)\b/, 'lie'], [/\b(sit|rest)\b/, 'sit'], [/\b(kneel|pray)\b/, 'kneel'], [/\blean\b/, 'lean'],
   [/\b(read|note|letter|book|map|sign)\b/, 'read'], [/\b(look|see|watch|examine|inspect|study)\b/, 'look'], [/\b(take|pick|grab|collect|loot|gather|get|steal|catch)\b/, 'take'], [/\b(harvest|pluck|reap)\b/, 'pluck'], [/\b(chop|fell|split)\b/, 'chop'], [/\bmine\b/, 'mine'], [/\b(dig|bury|shovel)\b/, 'dig'], [/\b(hammer|forge|nail)\b/, 'hammer'], [/\b(sweep|mop|rake)\b/, 'sweep'], [/\bwater\b/, 'pour'], [/\b(plant|sow)\b/, 'plant'], [/\b(eat|bite)\b/, 'eat'], [/\bdrink\b/, 'drink'],
-  [/\b(put|place|drop|insert|fit|plug|load|hang|set|give|feed|fill|pour)\b/, 'put'], [/\bopen\b/, 'open'],
+  [/\b(put|place|drop|insert|fit|plug|load|hang|set|give|feed|fill|pour)\b/, 'put'], [/\b(open|close|shut)\b/, 'open'],
   [/\b(cook|stir|work|repair|fix|mend|build|forge|brew|craft|mix|clean|wash|search|dig|chop|mine|plant|water|heal|help|free|untie|tie|cut|saw|light|kindle|relight|burn|charge)\b/, 'work'],
 ]
 /** Parts of a model by the names that they have, for each way of working it, and the way they speak for by themselves. */
@@ -62,6 +62,16 @@ function shapeOf(e: Entity): Shape {
 }
 /** How big it is, in metres and its own axes, seen from its origin. */
 export const boxOf = (e: Entity): Box3 => shapeOf(e).box
+/** A loose thing as it lies now, whichever side of it is up: how it would have to be turned in its own axes to stand like that (nothing, if it stands as it was made), its box then, and which way it looks then; level: does it lie flat? */
+export interface Lying { turn?: Quaternion; box: Box3; yaw: number; level: boolean }
+const lying = new WeakMap<Entity, Lying & { side: number; q: Quaternion }>(), TURNS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(([x, y, z]) => new Quaternion().setFromUnitVectors(new Vector3(x, y, z), new Vector3(0, 1, 0)))
+export function lieOf(e: Entity): Lying {
+  let l = lying.get(e); if (!l) lying.set(e, l = { box: boxOf(e), yaw: 0, level: true, side: 2, q: new Quaternion() }); const { x, y, z } = _l.set(0, 1, 0).applyQuaternion(_q.copy(e.quat).invert()), a = Math.abs(x), b = Math.abs(y), c = Math.abs(z), side = b >= a && b >= c ? y > 0 ? 2 : 3 : a > c ? x > 0 ? 0 : 1 : z > 0 ? 4 : 5
+  l.level = Math.max(a, b, c) > 0.97; if (e.body?.colliders[0]?.shapeType() === 0) { l.turn = l.q.setFromUnitVectors(_l, UP); l.level = true /* a ball has no sides */ } else if (side !== l.side) { l.side = side; l.turn = side === 2 ? undefined : TURNS[side]; l.box = l.turn ? boxOf(e).clone().applyMatrix4(_m.makeRotationFromQuaternion(l.turn)) : boxOf(e) }
+  if (l.turn) { _l.set(0, 0, 1).applyQuaternion(_q.copy(l.turn).invert().premultiply(e.quat)); l.yaw = Math.atan2(_l.x, _l.z) } else l.yaw = e.yaw; return l
+}
+/** A place that was worked out for a thing as it lies, in its own axes. */
+export function asMade(g: Grip): Grip { const l = lying.get(g.host as Entity)!; if (l.turn) { _q.copy(l.turn).invert(); for (const v of [g.at, g.out, g.along]) if (v) { _l.set(v.x, v.y, v.z).applyQuaternion(_q); v.x = _l.x; v.y = _l.y; v.z = _l.z } } return g }
 /** Where one sits or lies on a thing, as it was made: the middle of its seat, how big that is, and which way whoever sits there looks: away from its back, or 0 if it has none and every side will do. */
 export interface Seat { at: Vector3; wide: Vector3; out: Vector3; pillow?: Vector3 }
 const seats = new WeakMap<Shape, Seat>()
@@ -96,7 +106,7 @@ function tipOf(o: Object3D, back: Matrix4) {
 }
 /** Metres from a place on a thing, on a way out of it over the ground, at which somebody of this width stands clear of it. All seen from the thing. */
 export function clearOf(e: Entity, at: V3, way: V3, wide: number): number {
-  const { min, max } = shapeOf(e).core; if (Math.abs(way.y) > 0.3) return wide + Math.max(max.x - min.x, max.y - min.y, max.z - min.z) / 2 /* it has tipped over and lies on a side */; let far = Infinity; for (const k of ['x', 'z'] as const) { const a = min[k] - wide, b = max[k] + wide; if (at[k] <= a || at[k] >= b) return 0; if (Math.abs(way[k]) > 1e-3) far = Math.min(far, ((way[k] > 0 ? b : a) - at[k]) / way[k]) } return isFinite(far) ? far : 0
+  let { min, max } = shapeOf(e).core; if (e.body?.kind === 'dynamic') { const l = lieOf(e); if (l.turn) { ({ min, max } = l.box); at = _v.set(at.x, at.y, at.z).applyQuaternion(l.turn); way = _l.set(way.x, way.y, way.z).applyQuaternion(l.turn) } } if (Math.abs(way.y) > 0.3) return wide + Math.max(max.x - min.x, max.y - min.y, max.z - min.z) / 2 /* it has tipped over and lies on a side */; let far = Infinity; for (const k of ['x', 'z'] as const) { const a = min[k] - wide, b = max[k] + wide; if (at[k] <= a || at[k] >= b) return 0; if (Math.abs(way[k]) > 1e-3) far = Math.min(far, ((way[k] > 0 ? b : a) - at[k]) / way[k]) } return isFinite(far) ? far : 0
 }
 const pieceFor = (s: Shape, how: How): string | undefined => { for (const r of [how === 'cord' && CORD, PARTS[how], ALSO[how]]) if (r) for (const n of s.pieces.keys()) if (r.test(n.toLowerCase())) return n; return undefined }
 
@@ -106,6 +116,9 @@ export function guess(e: Entity, label = ''): How {
   if (one && one !== 'open' && !(one === 'lever' && /\bpull\b/.test(said) && !/lever/.test(said))) return one; const { pieces } = shapeOf(e); for (const [how, r] of Object.entries(PARTS)) for (const n of pieces.keys()) if (r.test(n.toLowerCase())) return how as How
   const two = by(called); return two && two !== 'open' && two !== 'talk' ? two : one === 'open' ? /box|crate|barrel|bag|sack/.test(called) ? 'chest' : 'touch' : one ?? 'touch'
 }
+
+/** The part of a thing that hands have opened, pulled out or down, with how far that is by now, 0 to 1. */ export const opened = new WeakMap<Entity, { readonly k: number }>()
+/** Does it stand open, so that the next hand on it shuts it? */ export const ajar = (e: Entity) => (opened.get(e)?.k ?? 0) > 0.5
 
 /** A part of a thing as a place. For the rules it stands as it was made, turned and moved with the thing; the picture has it where it is by now (grips.ts). */
 export class PartKnob implements Knob {
@@ -148,7 +161,7 @@ const thin = (b: Box3) => { const s = b.getSize(_s); return s.x < s.y && s.x < s
  */
 export function spotOn(e: Entity, how: How, him: Vector3, feet: number, tall: number, mark?: readonly number[], short = false): Spot {
   const least = (short ? 0.55 : 0.2) * tall
-  const s = shapeOf(e), { box } = s, name = mark ? undefined : pieceFor(s, how), piece = name !== undefined ? s.pieces.get(name)! : undefined, part = piece && new PartKnob(e, name!, piece.rest), size = box.getSize(new Vector3()), mid = box.getCenter(new Vector3()), high = feet + 0.8 * tall
+  const s = shapeOf(e), lie = how === 'lift' ? lieOf(e) : undefined, box = lie?.box ?? s.box; if (lie?.turn) him = him.clone().applyQuaternion(lie.turn); const name = mark ? undefined : pieceFor(s, how), piece = name !== undefined ? s.pieces.get(name)! : undefined, part = piece && new PartKnob(e, name!, piece.rest), size = box.getSize(new Vector3()), mid = box.getCenter(new Vector3()), high = feet + 0.8 * tall
   const side = () => { const d = new Vector3(him.x - mid.x, 0, him.z - mid.z); return Math.abs(d.x) / Math.max(0.1, size.x) > Math.abs(d.z) / Math.max(0.1, size.z) ? new Vector3(Math.sign(d.x) || 1, 0, 0) : new Vector3(0, 0, Math.sign(d.z) || 1) }
   /** Which way he is, seen from the part, and that along one of its own axes. */
   const own = piece && new Matrix4().copy(piece.rest).invert(), seen = own && him.clone().applyMatrix4(own), one = (g: Grip, more: Partial<Spot> = {}): Spot => ({ left: g, right: g, both: false, part, ...more })
@@ -233,14 +246,14 @@ export function spotOn(e: Entity, how: How, him: Vector3, feet: number, tall: nu
     if (Math.max(size.x, size.y, size.z) < 0.36) {
       const g = grip(e, 'flat', new Vector3(mid.x, box.min.y + 0.01, mid.z), UP.clone().negate())
       g.lift = { kind: 'one', radius: Math.max(0.02, size.y / 2 - 0.01) }
-      return one(g)
+      return one(asMade(g))
     }
     const l = new Vector3(-n.z, 0, n.x), w = Math.abs(l.dot(size)) / 2, deep = Math.abs(n.dot(size)) / 2
     const y = box.min.y + Math.min(0.42, 0.4 * size.y), z = Math.max(0, deep - 0.13)
     const at = (k: number) => {
       const g = grip(e, 'flat', new Vector3(mid.x, y, mid.z).addScaledVector(l, k * w).addScaledVector(n, z), l.clone().multiplyScalar(k))
       g.lift = { kind: 'box', height: size.y, half: w, inset: deep - z }
-      return g
+      return asMade(g)
     }
     return { left: at(1), right: at(-1), both: true }
   }

@@ -35,7 +35,7 @@ export class Way {
       // Round an island it goes for ever, a little nearer to the sea here, a little further off there.
       if (o.round) bend += 1 / o.round - clamp((o.round - Math.hypot(x[i] - this.mid.x, z[i] - this.mid.z)) / 9e3, -0.004, 0.004)
       for (const c of this.corners) if (Math.abs(k - Math.round(c.at / STEP)) <= TURN >> 1) bend = -c.to / ROUND
-      const grade = -o.down + (noise2(s / 64, 5.3, o.seed + 1) * 0.075 + noise2(s / 27, 1.9, o.seed + 1) * 0.03) * o.waves * calm, yaw = a[i] + bend * STEP, mid = a[i] + bend * STEP / 2; g[j] = g[i] + (grade - g[i]) * 0.12
+      const grade = -o.down + (noise2(s / 64, 5.3, o.seed + 1) * 0.075 + noise2(s / 27, 1.9, o.seed + 1) * 0.03) * o.waves * calm, fall = o.down > 0.1 ? Math.min(grade, -0.03) : grade /* whoever goes down a mountain never has to climb */, yaw = a[i] + bend * STEP, mid = a[i] + bend * STEP / 2; g[j] = g[i] + (fall - g[i]) * 0.12
       a[j] = yaw; x[j] = x[i] + Math.sin(mid) * STEP; z[j] = z[i] + Math.cos(mid) * STEP; y[j] = y[i] + g[j] * STEP
     }
   }
@@ -44,10 +44,11 @@ export class Way {
   yaw(s: number) { const f = this.at(s), i = Math.floor(f), k = f - i, { a } = this; return a[i & MASK] + (a[i + 1 & MASK] - a[i & MASK]) * k }
   /** How it rises there: metres up for each metre on. */ rise(s: number) { const f = this.at(s), i = Math.floor(f), { g } = this; return g[i & MASK] + (g[i + 1 & MASK] - g[i & MASK]) * (f - i) }
   /** How hard it bends there: radians to the left for each metre. */ bend(s: number) { const i = Math.floor(this.at(s)), { a } = this; return (a[i + 1 & MASK] - a[i & MASK]) / STEP }
-  /** Height of the way itself. */ level(s: number) { const f = this.at(s), i = Math.floor(f), { y } = this; return y[i & MASK] + (y[i + 1 & MASK] - y[i & MASK]) * (f - i) }
+  /** Height of the way itself. Down a mountain it came from farther up. */ level(s: number) { const f = this.at(s), i = Math.floor(f), { y } = this; return y[i & MASK] + (y[i + 1 & MASK] - y[i & MASK]) * (f - i) + this.above(s) }
+  private above(s: number) { return s < 0 && this.o.down > 0.1 ? -s * this.o.down : 0 }
   /** The place in the world so many metres along, to the right of the middle and over the ground. Before its beginning it goes straight back. */
   place<T extends { x: number; y: number; z: number }>(s: number, right: number, up: number, out: T): T {
-    const f = this.at(s), i = Math.floor(f), k = f - i, p = i & MASK, q = i + 1 & MASK, { x, y, z, a } = this, yaw = a[p] + (a[q] - a[p]) * k, sin = Math.sin(yaw), cos = Math.cos(yaw), over = s < 0 ? s : 0
+    const f = this.at(s), i = Math.floor(f), k = f - i, p = i & MASK, q = i + 1 & MASK, { x, y, z, a } = this, yaw = a[p] + (a[q] - a[p]) * k, sin = Math.sin(yaw), cos = Math.cos(yaw), over = s < 0 ? s : 0; if (over) up += this.above(s)
     out.x = x[p] + (x[q] - x[p]) * k - cos * right + sin * over; out.y = y[p] + (y[q] - y[p]) * k + up; out.z = z[p] + (z[q] - z[p]) * k + sin * right + cos * over; return out
   }
   /** Where along it a place in the world is, near a guess: for what comes from outside. */

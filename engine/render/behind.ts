@@ -136,6 +136,8 @@ export class Behind {
             next.setComponent(i, was + clamp(p.getComponent(i) - was, -by, by))
             if (this.within(next, close)) next.setComponent(i, was)
           }
+          // No faster aslant than straight on, if there is room on that way too.
+          const l = next.distanceTo(previous); if (l > by && !this.within(_k.lerpVectors(previous, next, by / l), close)) next.copy(_k)
           // Too close over an edge to go on: a little higher first.
           if (next.distanceToSquared(previous) <= by * by * 0.2) next.copy(previous).y += by
         }
@@ -350,12 +352,12 @@ export class Behind {
   /** How far it sees him in a moment, and a moment later. */ private first = 0; private second = 0; /** What is between them, or will be, is gone again at once. */ private passing = false; /** Where it looks when it has swung round a corner after him, as long as it does. */ private swing = NaN
   /** Is what hides him now, or will in a moment, so soon gone again that nobody misses him, if the view comes round by so many radians meanwhile? Then it passes before the lens, however large it is, if the eye does not go through it. A thing that he runs into he will slip past. Gives how long that takes, in looks, or Infinity. */
   private passes(d: number, f0: number, own: Vector3, v: Vector3, way: number, up: number, round = 0): number {
-    const { first, second, seat: S } = this, all = d - 0.01, near = Math.min(f0, first, second); if (near > 0.7 * d /* a little closer up will do */) return Infinity
+    const { first, second, seat: S } = this, rise = this.on === 'air' ? 0 /* a hop is over soon */ : clamp(this.feet.v, -3, 3), all = d - 0.01, near = Math.min(f0, first, second); if (near > 0.7 * d /* a little closer up will do */) return Infinity
     // Looks ahead, a seventh of a second apart: hidden from which on, and until which?
     const from = f0 < all ? 0 : first < all ? 1 : 2, most = OPERATOR.blink[near < 1.5 ? 1 : 0], out = _e.copy(this.towards(way, up)).multiplyScalar(d), eye = _p.copy(S).add(out)
     const fast = Math.hypot(v.x, v.z), far = fast * 0.6, on = this.reach(own, _k.set(v.x / fast, 0, v.z / fast), far), walled = on < far - 0.05 && ![0.9, -0.9].some((k) => this.rig.g.physics.room(_q.set(own.x + v.z / fast * k, own.y, own.z - v.x / fast * k), _k.set(v.x / fast, 0, v.z / fast), this.thin, far, this.who) >= far - 0.01)
     for (let i = 1, t = 0.15; this.wait + (i - from) * 0.15 < most + 0.01; i++, t += 0.15) {
-      const m = walled ? Math.min(t, on / fast) : t, him = _b.set(own.x + v.x * m, own.y, own.z + v.z * m), seat = _a.copy(S).sub(own).add(him), by = Math.sign(round) * Math.min(Math.abs(round), OPERATOR.wide * Math.max(0, t - 0.07)); if (round) out.copy(this.towards(way + by, up)).multiplyScalar(d); if (!this.open_(eye, _q.copy(seat).add(out))) return Infinity; eye.copy(_q)
+      const m = walled ? Math.min(t, on / fast) : t, him = _b.set(own.x + v.x * m, own.y + rise * m, own.z + v.z * m), seat = _a.copy(S).sub(own).add(him), by = Math.sign(round) * Math.min(Math.abs(round), OPERATOR.wide * Math.max(0, t - 0.07)); if (round) out.copy(this.towards(way + by, up)).multiplyScalar(d); if (!this.open_(eye, _q.copy(seat).add(out))) return Infinity; eye.copy(_q)
       if (i > from && (!round && (i === 1 && first >= all || i === 2 && second >= all) || this.sees(seat, him, way + by, up) >= all)) return i - from
     } return Infinity
   }
@@ -396,17 +398,18 @@ export class Behind {
     if (tight && this.up > 0.3 && this.on === 'water' && this.clear(S, way, STEEP) > 1.6) this.up = STEEP - base
     const go = this.up - over.x; if (looks || tight) { const m = moves && !this.clings /* he is still there */; this.half = m ? this.sees(soon, mid, way + this.spin * 0.15, Math.min(STEEP, up + go * 0.4)) : f0; this.whole = m ? this.sees(later, next, way + this.spin * 0.3, Math.min(STEEP, up + go * 0.8)) : f0; this.wide = dist - 0.001 }
     const f1 = this.half >= this.wide ? dist : this.half, f2 = this.whole >= this.wide ? dist : this.whole
-    if (dt > 0) over.calmly(this.up, d < 2.3 && go > 0 ? 13 : this.calm ? 3 : this.clears ? f0 < d - 0.05 ? 12 : 9 : clamp(4.5 / Math.abs(go), 5, 12), dt, OPERATOR.rise[+(this.on !== 'ground' && this.on !== 'down')])
+    const fast = OPERATOR.rise[+(this.on !== 'ground' && this.on !== 'down')]; if (dt > 0) over.calmly(this.up, d < 2.3 && go > 0 ? 13 : this.calm ? 3 : this.clears ? f0 < d - 0.05 ? 12 : 9 : clamp(4.5 / Math.abs(go), 5, 12), dt, fast)
 
     // Use the pitch of this picture for the last clearance check.
     const raised = Math.min(STEEP, base + over.x)
     if (Math.abs(raised - up) * d > 0.003) { up = raised; f0 = this.sees(S, own, way, up) }
     // ---- how close ----
-    const close = clamp((1.7 - d) / 0.7) /* on top of him it sees nothing: away from there it goes faster */, near = f0 < d ? f0 : f1 < d ? f1 : f2, brief = near < d && (this.passing || !this.late.on /* that has had its time */ && this.slight(f0 < d ? S : f1 < d ? soon : later, way, up, near)), rises = this.rises = !!dips && Math.abs(go) > 0.03 || tight && this.clears && Math.abs(go) > 0.05 && Math.min(f0, f1, f2) < (base + this.up < 1.15 ? 2.6 : 1.25) /* so near it would see little; but from straight above it sees no more */ && !(f1 < d && this.within(_k.copy(soon).addScaledVector(this.towards(way, Math.min(STEEP, up + go * 0.2)), d), 0.35)); let need = 0
+    /** In a quarter of a second it is up there: what it closes up now it would have to go back. */ const nearly = tight && this.clears && Math.abs(go) < 0.25 * fast
+    const close = clamp((1.7 - d) / 0.7) /* on top of him it sees nothing: away from there it goes faster */, near = f0 < d ? f0 : f1 < d ? f1 : f2, brief = near < d && (this.passing || !this.late.on /* that has had its time */ && this.slight(f0 < d ? S : f1 < d ? soon : later, way, up, near)), rises = this.rises = !!dips && Math.abs(go) > 0.03 || tight && this.clears && Math.abs(go) > 0.05 && (Math.min(f0, f1, f2) < (base + this.up < 1.15 ? 2.6 : 1.25) /* so near it would see little; but from straight above it sees no more */ || nearly) && !(f1 < d && this.within(_k.copy(soon).addScaledVector(this.towards(way, Math.min(STEEP, up + go * 0.2)), d), 0.35)); let need = 0
     this.wait = f0 < d - 0.05 ? this.wait + dt : Math.max(0, this.wait - dt)
     if (f0 < d && this.wait > (rises ? OPERATOR.patience[1] : brief ? OPERATOR.patience[0] : 0)) need = (d - f0 + 0.05) / 0.07
     // In time, and braking late: whoever goes the slower the nearer he is comes too late.
-    if (!this.passing && !dips && (!brief && !rises || f1 > 1.8 && f2 > 1.8)) need = Math.max(need, hurry(d - f1, 0.15, 90), hurry(d - f2, 0.3, 35))
+    if (!this.passing && !dips && (!brief && !rises || f1 > 1.8 && f2 > 1.8 && !nearly)) need = Math.max(need, hurry(d - f1, 0.15, 90), hurry(d - f2, 0.3, 35))
     // When ducking under something that has started to fall, get to his
     // side of it before it cuts across the line of sight.
     if (over.x < -0.04 && d > 2.5 && up < 0.8 && f0 > d - 0.12) {
