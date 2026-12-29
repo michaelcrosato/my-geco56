@@ -2373,8 +2373,8 @@
     },
     {
      "name": "press",
-     "sig": "press(...actions: string[])",
-     "doc": "Presses actions for one step: bot.press('dash')."
+     "sig": "press(...actions: string[])  or  press(action: string, seconds: number): Promise<void>",
+     "doc": "Presses actions for one step: bot.press('dash'). With a number at the end it holds them for so many seconds: await bot.press('hook', 1.2)."
     },
     {
      "name": "release",
@@ -13172,8 +13172,8 @@
     },
     {
      "name": "press",
-     "sig": "press(...actions: string[])",
-     "doc": "Presses actions for one step; 'pause' opens the pause menu, or closes it."
+     "sig": "press(...actions: string[])  or  press(action: string, seconds: number): Promise<void>",
+     "doc": "Presses actions for one step; 'pause' opens the pause menu, or closes it. Holds a button for so many seconds: await t.press('hook', 1.2)."
     },
     {
      "name": "read",

@@ -1,6 +1,6 @@
 // Everything that must hold before the engine is committed: npm test. Words choose groups (npm test -- sky fx), --log shows all that
 // the tests say, and --shard 2/10 does the second of ten equal shares of the work, for machines that divide it between them.
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -29,9 +29,11 @@ const running = new Set(), stop = (p) => { try { process.kill(process.platform =
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { for (const p of running) stop(p); process.exit(130) })
 /** A group that says nothing for so many seconds waits for something that never comes: every test tells when it is over. It is stopped then, with all that belongs to it, and shows what it had said. How long it takes in all says nothing: some machines are slow. */
 const SILENCE = 600
+/** All that belongs to a group, with how long each has been there and how much of that it has worked: whoever has done nothing is what the others wait for. */
+const family = (p) => { try { return execFileSync('ps', process.platform === 'darwin' ? ['-g', String(p.pid), '-o', 'pid,ppid,etime,time,stat,command'] : ['--forest', '-g', String(p.pid), '-o', 'pid,ppid,etime,time,stat,args'], { encoding: 'utf8', timeout: 5000 }).split('\n').map((l) => l.slice(0, 230)).join('\n') } catch { return '' } }
 const run = ({ name, args, env }) => new Promise((res) => {
   const t = Date.now(), p = spawn(process.execPath, args, { cwd: ROOT, detached: process.platform !== 'win32', env: { NODE_COMPILE_CACHE: path.join(ROOT, '.cache', 'node'), ...process.env, ...env, FORCE_COLOR: '0' } }); let out = '', end
-  const hear = (d) => { out += d; clearTimeout(end); end = setTimeout(() => { out += `\n✖ stopped: it had said nothing for ${SILENCE} seconds, so something it waits for never happens\n`; stop(p) }, SILENCE * 1000) }; hear(''); running.add(p); p.stdout.on('data', hear); p.stderr.on('data', hear)
+  const hear = (d) => { out += d; clearTimeout(end); end = setTimeout(() => { out += `\n✖ stopped: it had said nothing for ${SILENCE} seconds, so something it waits for never happens. These were there:\n${family(p)}\n`; stop(p) }, SILENCE * 1000) }; hear(''); running.add(p); p.stdout.on('data', hear); p.stderr.on('data', hear)
   p.on('close', (code) => { clearTimeout(end); running.delete(p); const ok = code === 0; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}  (${((Date.now() - t) / 1000).toFixed(1)} s)`); if (log || !ok) console.log(out.split('\n').filter((l) => l && !(log ? /^ℹ/ : /^ℹ|^✔/).test(l)).slice(0, log ? undefined : 60).map((l) => '     ' + l).join('\n')); res(ok) })
 })
 /** No more parts than tests: one without any would open its browser and never end. */

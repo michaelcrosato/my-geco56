@@ -10,6 +10,7 @@ export interface Pilot {
   /** Presses everything at random, the same way every time. */ mash(seconds?: number, seed?: number): Promise<void>
   /** Lets time pass until fn() is true; fails after timeout seconds. */ until(fn: () => any, timeout?: number, what?: string): Promise<boolean>
   /** Presses actions for one step; 'pause' opens the pause menu, or closes it. */ press(...actions: string[]): void
+  /** Holds a button for so many seconds: await t.press('hook', 1.2). */ press(action: string, seconds: number): Promise<void>
   hold(...actions: string[]): void; release(...actions: string[]): void
   /** Pushes the move stick: x right, y forward. */ move(x?: number, y?: number): void
   /** Turns the view: yaw, pitch in radians, or something to look at. From above or the side the hero turns and aims there. */ look(yaw: any, pitch?: number): void
