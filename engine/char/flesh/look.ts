@@ -13,7 +13,9 @@ export const STUFF: Record<string, { id: number; rough: number; metal: number; g
 export const PATTERNS: Record<string, number> = { stripes: 1, hoops: 2, checks: 3, tartan: 4, dots: 5, diamonds: 6, patches: 7 }
 
 const DEFS = /* wgsl */`
-#include noise, bump
+#include noise, bump, nearer
+/// Metres that a corner counts as nearer than it is: see nearly() in knit.ts.
+var<private> fNear: f32;
 /// What the pixel is made of, for all that comes after its surface.
 var<private> fStuff: i32;
 /// How much of a band of a pattern covers this pixel: x in repeats, on for a share of each. w: repeats that a pixel covers.
@@ -40,12 +42,17 @@ fn eyeAt(at: vec2f, back: f32, white: vec3f, iris: vec3f, wide: f32, pupil: i32)
 }`
 const FLESH: Hook = {
   name: 'flesh', alike: true, flags: { PEOPLE: 1 }, attrs: 'gMat: vec4f,\naLie: vec4f,\naDye: vec4f', vary: 'made: vec4f,\nlie: vec4f,\ndye: vec4f,\nrest: vec3f', defs: DEFS,
-  vertex: 'v.made = in.gMat; v.lie = in.aLie; v.dye = in.aDye; v.rest = in.position;',
+  vertex: /* wgsl */`v.made = in.gMat; v.lie = in.aLie; v.dye = in.aDye; v.rest = in.position;
+#if COLOR == 4 // in crowds these four numbers mean something else
+    let x = 1.0 - in.color.a; fNear = select((x - 0.5) * 0.5, x * -0.5, x <= 0.5); c.a = o.color.a;
+#endif`,
+  clip: '#if SKIN\n    if (abs(fNear) > 1e-4) { v.clip = nearer(v.clip, v.at, fNear * length(B.a.xyz)); }\n#endif',
   surface: /* wgsl */`
     let kind = i32(v.made.w * 255.0 + 0.5); let stuff = kind & 15; let pattern = kind >> 4u; let dye = v.dye.rgb * v.dye.rgb; let p = v.rest; let much = v.dye.a; fStuff = stuff; s.rough = v.made.x; s.metal = v.made.y; s.glow = s.albedo * v.made.z * 4.0;
     let turnsA = fwidth(v.lie.y); let turnsB = fwidth(v.lie.z); let turn = select(v.lie.y, v.lie.z, turnsB < turnsA * 0.5); let count = round(v.lie.w * 255.99); let along = v.lie.x * select(4.0, 64.0, pattern > 0);
     let px = spot.perPixel; let fine = saturate(0.0009 / px - 0.5); let mid = saturate(0.005 / px - 0.6); // how much of what is a millimetre, and what is four of them wide, can still be seen
     if (pattern > 0) { let q = vec2f(along, turn * count); let k = printed(pattern, q, vec2f(fwidth(along), min(turnsA, turnsB) * count)) * much; s.albedo = mix(s.albedo, s.albedo / max(lum(s.albedo), 0.03) * 0.0 + dye * (0.75 + 0.25 * lum(s.albedo) / max(lum(s.albedo), 0.2)), k); }
+    spot.shadeAt += spot.flat * 0.012 + g.sunDir * 0.024; // what throws his shadow is made of fewer corners: cloth would lie in the shade of itself here and there
     var h = 0.0; // metres that the surface stands up
     switch stuff {
       case 1: { let e = eyeAt(v.lie.yz, step(0.98, v.lie.x), s.albedo, dye, much, i32(count)); s.albedo = e; s.glow = e * v.made.z * 4.0; }

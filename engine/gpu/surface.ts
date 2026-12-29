@@ -11,6 +11,12 @@ fn bent(first: f32, which: vec4u, weight: vec4f) -> Bent { var r = Bent(vec4f(0)
 #endif
 `)
 
+part('nearer', /* wgsl */`
+#include globals
+/// A corner at the same place in the picture, but as far away as if it were so many metres nearer to the eye, or farther from it below 0.
+fn nearer(clip: vec4f, at: vec3f, by: f32) -> vec4f { let far = distance(g.eye, at); let to = select(-g.look, (g.eye - at) / max(far, 1e-4), g.persp > 0.5) * min(by, far * 0.5); let c = g.viewProj * vec4f(at + to, 1); return vec4f(clip.xy, c.z / max(c.w, 1e-4) * clip.w, clip.w); }
+`)
+
 /** Where the corners lie and nothing else: the shadow of whatever does not move them itself and has no holes, however it looks. All such things share these few shaders, and the card has next to nothing to do for a corner. */
 export const DARK = /* wgsl */`
 #include corner

@@ -1,6 +1,8 @@
 // Trunk, arms, legs, hands and feet as they are under the clothes. All measures are those of somebody grown, times how large and how thick he is.
 import type { Blob, V3 } from '../creature-mesh'
-import { add, ARM, FINGER, LEG, mix, sign, SIDES, sub, TRUNK, unit, type Figure } from './figure'
+import { add, ARM, FINGER, LEG, mix, sign, SIDES, size, sub, TRUNK, unit, type Figure } from './figure'
+import { STANCE, type Stance } from './frame'
+import type { Zone } from './knit'
 
 const ball = (bone: number, at: V3, r: V3, k: number, o: Partial<Blob> = {}): Blob => ({ form: 'ball', at, r, k, bone, ...o }), limb = (bone: number, at: V3, to: V3, a: number, b: number, k: number, o: Partial<Blob> = {}): Blob => ({ form: 'limb', at, to, r: [a, b], k, bone, ...o })
 export { ball, limb }
@@ -68,6 +70,20 @@ export function hand(f: Figure, i: 0 | 1, kind: HandKind, grow = 0): Blob[] {
 }
 /** Where a hand begins: beyond that its skin is made in finer cells. */
 export const wristOf = (f: Figure, i: 0 | 1) => { const s = SIDES[i], E = f.at(`lowerarm_${s}`), W = f.at(`hand_${s}`), n = unit(sub(W, E)); return { c: add(W, n, 0.08 * f.k * f.n.hands), r: 0.2 * f.k * f.n.hands, n, d: n[0] * W[0] + n[1] * W[1] + n[2] * W[2] - 0.012 * f.k } }
+/** How he has to stand while he is modelled so that arms and legs touch nothing beside what they grow out of, whatever he wears. */
+export function stanceOf(f: Figure): Stance {
+  const { k, t, n } = f, F = f.field(trunk(f)), all = Array.from({ length: F.n }, (_, i) => i), S = f.at('upperarm_l'), E = f.at('lowerarm_l'), W = f.at('hand_l'), H = f.at('thigh_l'), N = f.at('calf_l'), l = size(sub(E, S)), m = size(sub(W, E)), thick = (0.85 + 0.42 * n.muscle) * t, rad = Math.PI / 180, th = (0.084 + 0.03 * (n.fat - 0.22)) * t * (0.92 + 0.2 * n.muscle) * (0.45 + 0.55 * n.hips), kn = 0.0545 * t
+  let { arms, legs } = STANCE; for (; arms > 4; arms -= 3) { // from above the elbow to the fingers
+    const a = (arms + 5) * rad, c = Math.cos(a), s = -Math.sin(a), out = 0.97 * c, free = (x: number, y: number, z: number, r: number) => F.at(S[0] + x, S[1] + y, S[2] + z, all) > r
+    if (free(c * l * 0.68, s * l * 0.68, 0, 0.043 * thick + 0.022 * k) && free(c * l, s * l, 0, 0.0415 * thick + 0.05 * k) && [0.35, 0.7, 1.3].every((q) => free(c * l + out * m * q, s * l + 0.97 * s * m * q, 0.24 * m * q, (0.04 - 0.01 * q) * t + 0.055 * k))) break
+  }
+  for (; legs < 17; legs++) { const s = Math.sin(legs * rad), L = H[1] - N[1]; if ([[0.62, th + (kn - th) * 0.62], [1, kn], [1.35, 0.05 * t]].every(([q, r]) => H[0] + s * L * q > r + 0.022 * k)) break }
+  return { arms, legs }
+}
+/** Where an arm is, but for its shoulder, and where both legs are, but for their hips: what is thin there is made in finer cells. */
+export function limbZones(f: Figure): Zone[] {
+  const { k, t, n } = f; return [...([0, 1] as const).map((i): Zone => { const s = SIDES[i], S = f.at(`upperarm_${s}`), a = unit(sub(f.at(`lowerarm_${s}`), S)), c = add(S, a, 0.055 * k); return { c, e: f.at(`hand_${s}`), r: 0.08 * t + (0.05 + 0.035 * n.arms) * k, n: a, d: a[0] * c[0] + a[1] * c[1] + a[2] * c[2] } }), (() => { const H = f.at('thigh_l'), A = f.at('foot_l'), y = H[1] - 0.17 * k; return { c: [0, y, H[2]], e: [0, A[1], A[2]], r: A[0] + 0.12 * k, n: [0, -1, 0], d: -y } })()]
+}
 
 /** A bare foot. */
 export function foot(f: Figure, i: 0 | 1, grow = 0): Blob[] {

@@ -26,8 +26,12 @@ import { library } from './motion/clips'
 const kin = () => usual ??= new Object3D().add(bonesOf(new Frame(numbers(), turnsOf()), HIPS).root)
 
 /** What swings on him, by the names of its bones. */
-function hangsOf({ frame: { list }, drapes, wings, n, k, t, over, skirt }: Figure, s: number): Hangs {
-  return { skirt, k: n.tall / 1.78, s, big: [0.074 * t + over, 0.05 * t + over, 0.115 * k * (0.5 + 0.5 * n.thick) + over], wings: wings.map((i) => list[i].name), list: drapes.map((d) => { const on = list.find((j) => j.name === d.on)!, back = on.way.clone().invert(); return { on: d.on, lies: on.lies.toArray(), cols: d.cols, rows: d.rows, closed: d.closed, pins: d.pins.map((i) => list[i].name), top: d.top.flatMap((p) => new Vector3(...p).sub(on.at).applyQuaternion(back).divideScalar(s).toArray()), stiff: d.stiff, legs: d.legs, deep: d.deep / s } }) }
+function hangsOf({ frame, frame: { list }, drapes, props, wings, n, k, t, over, sleeves, skirt }: Figure, s: number): Hangs {
+  const local = (bone: string, p: number[]) => { const on = list[frame.no(bone)]; return new Vector3(...p).sub(on.at).applyQuaternion(on.way.clone().invert()).divideScalar(s).toArray() }
+  return {
+    skirt, k: n.tall / 1.78, s, big: [0.074 * t + over, 0.05 * t + over, 0.115 * k * (0.5 + 0.5 * n.thick) + over, 0.036 * t + sleeves], wings: wings.map((i) => list[i].name), props: props.map((p) => ({ a: p.a[0], from: local(...p.a), b: p.b[0], to: local(...p.b), r: p.r, s: p.s })),
+    list: drapes.map((d) => ({ on: d.on, lies: list[frame.no(d.on)].lies.toArray(), cols: d.cols, rows: d.rows, closed: d.closed, pins: d.pins.map((i) => list[i].name), top: d.top.flatMap((p) => local(d.on, p)), stiff: d.stiff, legs: d.legs, back: d.back, deep: d.deep / s, ...(d.waist ? { waist: { on: d.waist.bone, share: d.waist.share, top: d.top.flatMap((p) => local(d.waist!.bone, p)) } } : {}) })),
+  }
 }
 /** Makes a body and enters it under its name, as if it were one of the library. */
 function make(g: Game, made: Map<string, { as: string; n: number }>, name: string, o: FleshOptions, tell: (b: BodyMaker) => void): string {

@@ -12,7 +12,7 @@ import type { Dab, Patch } from './knit'
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 /** A growing list of triangles that all belong together. */
 export class Heap {
-  pos: number[] = []; nor: number[] = []; idx: number[] = []; col: number[] = []; lie: number[] = []; bones: number[] = []; shares: number[] = []
+  pos: number[] = []; nor: number[] = []; idx: number[] = []; col: number[] = []; lie: number[] = []; bones: number[] = []; shares: number[] = []; /** If all of it is one sheet: its triangles from further away, and which of its corners are the lining. */ less?: Uint32Array[]; back: [from: number, to: number] = [0, 0]
   get n() { return this.pos.length / 3 }
   corner(p: V3, n: V3, c: number | V3 = 1, l: V3 = [0, 0, 0]) { this.pos.push(...p); this.nor.push(...n); if (typeof c === 'number') this.col.push(c, c, c); else this.col.push(...c); this.lie.push(...l); return this.n - 1 }
   /** Two triangles; turned over if they look the other way than their corners. */
