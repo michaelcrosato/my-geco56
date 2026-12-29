@@ -376,10 +376,12 @@ test('what he pulls comes when both his hands have it, and he leans away from it
 test('a tool comes down on top of what is worked on, however high that is, and on(work) hears where', async () => {
   for (const [how, tool, heights] of [['mine', 'pickaxe_bronze', [0.4, 0.7, 0.95]], ['hammer', 'real_hammer_claw', [0.7, 0.81, 1]]]) for (const high of heights) {
     const L = await lawn(`const e = g.box({ pos: [0, ${high / 2}, 1.5], size: [1, ${high}, 0.9], body: 'static' }); g.use(e, { label: 'Work', how: '${how}', run() {} }); hero.hold('right', '${tool}')`, { slow: true }), { g, h } = L, v = h.pos.clone(), hand = h.pos.clone(), hits = []; let blow
-    h.on('work', (e, at) => { blow = at }); await L.go(2.6, { press: ['interact'], hold: ['interact'], each: () => {
+    h.on('work', (e, at) => { blow = at }); const each = () => {
       if (!blow) return; h._ob.updateWorldMatrix(true, true); h.anim.bones[h.rig.bones.handR].getWorldPosition(hand); const all = []; h.holding('right').traverse((o) => { const P = o.geometry?.attributes.position; if (P) for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); all.push([v.distanceTo(hand), v.y]) } })
       const far = Math.max(...all.map((x) => x[0])); hits.push([Math.min(...all.filter((x) => x[0] > 0.8 * far).map((x) => x[1])) - high, blow.y - high, blow.z]); blow = undefined
-    } })
+    }
+    // Held; and pressed again and again.
+    if (high < heights[2]) await L.go(2.6, { press: ['interact'], hold: ['interact'], each }); else for (let i = 0; i < 6; i++) await L.go(0.4, { press: ['interact'], each })
     assert.ok(hits.length >= 2, `${hits.length} blows`); for (const [low, y, z] of hits) assert.ok(Math.abs(low) < 0.09 && Math.abs(y) < 0.01 && z > 1 && z < 1.95, `${tool} at ${high} m: its head is ${cm(low)} over it, the place ${cm(y)}, at ${z.toFixed(2)}`); await L.close()
   }
 })

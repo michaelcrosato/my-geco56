@@ -27,7 +27,7 @@ function labour(how: How, say: string, clip: string, [from, hit, end]: readonly 
       if (w && b.flows && !w.hit && !b.lead) { w.led = !above || b.now.take > 0; w.hit = strikes(b, w.e, w.led) }
       if (b.at('back')) { w?.does(); b.tell('work', w?.e, w?.hit); b.jolt('press', 0.5) }
       // On to the next one, as long as the button is held; or because it was pressed again meanwhile, and then it counts once more.
-      if (b.beat === 'back' && b.t > b.now.x.ends[1] - 1.5 * STEP && (w?.next || w?.on || b.steered && b.pad.down('use'))) { b.now.t = 0; if (!b.flows || !w) b.now.x.m.begin?.(b); else if (w.next) { const n = b.work = new Work(w.e, w.next); n.t = w.t; n.hit = w.hit } }
+      if (b.beat === 'back' && b.t > b.now.x.ends[1] - 1.5 * STEP && (w?.next || w?.on || b.steered && b.pad.down('use'))) { b.now.t = 0; if (!b.flows || !w) b.now.x.m.begin?.(b); else if (w.next) { const n = b.work = new Work(w.e, w.next); n.t = w.t; n.hit = w.hit; n.led = w.led } }
     }, end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: { clip, cut: { swing: [from, hit], back: [hit, end] }, as, by: (c) => {
       // Gather speed slightly earlier, then follow through without a hitch at
       // the blow. Both beats still meet at the recorded moment of contact.
