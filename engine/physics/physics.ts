@@ -128,6 +128,8 @@ export class Body {
   /** Adds spin in radians per second. */
   twist(x: number, y: number, z: number) { this.spin.x += x; this.spin.y += y; this.spin.z += z }
   sleep() { this.rb.sleep() }
+  /** @internal What was fixed to its place comes loose: from now on code moves it, and it takes along whoever stands on it. */
+  _loosen() { if (this.kind !== 'static') return; const R = RAPIER; this.kind = 'kinematic'; this.rb.setBodyType(R.RigidBodyType.KinematicPositionBased, true); for (const c of this.colliders) { c.setCollisionGroups(GROUPS.body); c.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS); c.setActiveCollisionTypes(R.ActiveCollisionTypes.DEFAULT | R.ActiveCollisionTypes.KINEMATIC_KINEMATIC) } }
   /** @internal writes changes made by game code into the simulation */
   _flush() {
     const { e, rb } = this
