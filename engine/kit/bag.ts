@@ -7,6 +7,7 @@ import { check, fail, guard, suggest, warn } from '../core/errors'
 import { toVec, type Place } from '../core/math'
 import { Character } from '../char/character'
 import type { HeldOptions } from '../char/held'
+import { lies } from '../char/motion/sets/seats'
 import type { Player } from '../input/input'
 import { lent } from '../input/rests'
 import { Prop } from '../world/props'
@@ -223,7 +224,7 @@ export class Bag implements BagLike {
   /** @internal */ readonly offered = new Map<Player, string>()
   /** What the bar has lit is in his hand. */
   private carries(e: Character) {
-    const h = this.held(e), first = eyes(e.player), key = h && h.item.hold !== false ? `${h.id}${first ? ' before his eyes' : ''}` : first ? ' ' : ''; if ((this.inHand.get(e) ?? '') === key) return
+    const h = lies(e) ? undefined /* nobody sleeps with a spade in his hand */ : this.held(e), first = eyes(e.player), key = h && h.item.hold !== false ? `${h.id}${first ? ' before his eyes' : ''}` : first ? ' ' : ''; if ((this.inHand.get(e) ?? '') === key) return
     this.inHand.set(e, key); const m = h && key.trim() ? h.model() : undefined, hold = h?.item.hold || {}, k = h?.item.tool ? 1 : m ? fit(m, 0.3) : 1; if (!first && e._fp?.on) before(e)
     if (first) { e.hold('right'); m?.scale.multiplyScalar(k); before(e, m, hold.rot) } else if (m) e.hold('right', m, { ...hold, scale: (hold.scale ?? 1) * k } as HeldOptions); else e.hold('right')
   }

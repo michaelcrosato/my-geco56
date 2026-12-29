@@ -28,6 +28,7 @@ export interface Holding extends Stack { item: BagItem; /** What is seen in the 
 export interface BagLike {
   held(who?: Entity): Holding | undefined; tool(word: string, who?: Entity): Holding | undefined; knows(word: string): boolean; all(word: string): Holding[]
   add(id: string | Record<string, number>, n?: number): number; take(what: string | Record<string, number>, n?: number): boolean; count(id: string): number
+  /** Money, and whether there is any in this game. */ readonly money: number; readonly rich: boolean
   /** How many more of it find room. */ room(id: string): number
   /** Puts things in; what finds no room lies at that place, and he is told. */ give(who: Entity | undefined, what: Record<string, number>, at?: { x: number; y: number; z: number }): number
   /** Lights the slot of a thing for as long as it is at work. Gives what puts the light back, if it was elsewhere. */ lends(id: string, who: Entity): (() => void) | undefined

@@ -59,6 +59,7 @@ export const GRAVE_CSS = /* css */`
 .ui-grave .ui-root[data-theme=western] .ui-end.ui-slow.ui-lost .ui-veil{background:radial-gradient(ellipse 80% 74% at 50% 40%,rgba(20,10,4,.25),rgba(14,7,3,.9))}
 @keyframes ui-bars{from{transform:scaleY(0)}}@keyframes ui-rise{from{opacity:0;transform:translateY(8u)}to{opacity:1;transform:none}}
 /* a map, a sheet that goes on */
-.ui-paper .ui-goon::before,.ui-paper .ui-goon::after{content:none!important}.ui-paper .ui-goon{position:absolute;left:50%;bottom:calc(var(--g-bottom) + 6u);transform:translateX(-50%)!important;z-index:3;background:rgba(8,7,6,.86)!important;color:#e6dcc8!important;text-shadow:none!important;box-shadow:0 0 0 1px rgba(230,220,200,.45)!important;min-height:38u;padding:4u 18u!important;border-radius:0;font-size:15t}
+.ui-paper .ui-goon{position:absolute;left:50%;bottom:calc(var(--g-bottom) + 6u);transform:translateX(-50%)!important;z-index:3;min-height:38u;font-size:15t}
+.ui-grave .ui-paper .ui-goon::before,.ui-grave .ui-paper .ui-goon::after{content:none!important}.ui-grave .ui-paper .ui-goon{background:rgba(8,7,6,.86)!important;color:#e6dcc8!important;text-shadow:none!important;box-shadow:0 0 0 1px rgba(230,220,200,.45)!important;padding:4u 18u!important;border-radius:0}
 .ui-paper.ui-goes .ui-body{-webkit-mask-image:linear-gradient(#000 82%,transparent 99%)!important;mask-image:linear-gradient(#000 82%,transparent 99%)!important}
 `

@@ -25,10 +25,19 @@
    "data:band_oohs",
    "data:band_march",
    "data:band_timpani"
+  ],
+  ".days+:letters": [
+   "font:caveat",
+   "sfx:paper_slide"
+  ],
+  ".letter": [
+   "font:caveat",
+   "sfx:paper_slide"
   ]
  },
  "iconsOf": {
   ".days": [
+   "back",
    "basket",
    "calendar",
    "cloud",

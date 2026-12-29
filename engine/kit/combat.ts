@@ -441,8 +441,8 @@ export const combatPlugin: Plugin = {
         if (float) { e.pos.y = base + Math.sin(g.time * 2.4 + phase) * 0.09; e.yaw = g.time * 1.9 + phase }
         for (const w of about(g, by)) {
           const p = standing(w), d = Math.hypot(p.x - e.pos.x, p.z - e.pos.z), dy = e.pos.y - (p.y + (w.height ?? 1.6) * 0.5); if (Math.abs(dy) > 1.8 + r) continue
-          if (d < r + ((seated(w) ? w.parent : w).half?.x ?? w.radius ?? 0.4) && open(w)) { take(w); return }
-          if (o.magnet && d < o.magnet) { const k = 1 - Math.exp(-(9 - d / o.magnet * 6) * dt); e.pos.x += (p.x - e.pos.x) * k; e.pos.z += (p.z - e.pos.z) * k }
+          const near = d < r + ((seated(w) ? w.parent : w).half?.x ?? w.radius ?? 0.4), pull = o.magnet ?? 0; if (!near && d >= pull || !open(w)) continue // what he cannot use does not follow him about
+          if (near) { take(w); return } const k = 1 - Math.exp(-(9 - d / pull * 6) * dt); e.pos.x += (p.x - e.pos.x) * k; e.pos.z += (p.z - e.pos.z) * k
         }
       }; live.of = e; e.on('remove', g.update(live))
       return e

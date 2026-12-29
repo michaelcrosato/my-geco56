@@ -407,6 +407,7 @@ export class Shell {
   /** @internal rows that parts of the engine add to the settings; group says where: 'game', 'sound', 'controls', 'picture' */ readonly more: RowOptions[] = []
   /** @internal buttons that parts of the engine add to the pause menu. order: Resume 0, Restart 10, the game's own 20, How to play 30, Settings 40, Quit 90 */ readonly halts: (RowOptions & { order: number })[] = []
   /** @internal All of a round is kept by itself (g.days): nothing is lost when one leaves it. */ keeps = false
+  /** @internal What Restart does in such a game: back to this morning, and what is said before that. */ dawn?: { label: string; text: string; run(): void }
   /** @internal A game that goes on from day to day lies there. Whoever begins anew in its scene is asked first. */ lies?: { scene: string; name: string }
   /** Goes on from a mode: levels, players, choices, then the scene. */
   begin(mode?: Mode) {
@@ -601,7 +602,7 @@ export class Shell {
       { id: 'resume', label: w('resume'), icon: 'play', main: true, order: 0, run: () => this.resume() }, { id: 'how', label: w('how'), icon: 'help', order: 30, run: () => { this.howto() } }, { id: 'settings', label: w('settings'), icon: 'gear', order: 40, run: () => { this.settings() } }, ...this.o.pause.map((r) => ({ ...r, order: kindOf(r) === 'words' ? -1 : 20 })), ...this.halts.flatMap(({ order, ...r }) => rowsOf(g, [r], 'shell.halts').map((x) => ({ ...x, order }))),
     ]
     if (this.hosted) return all.filter((r) => kindOf(r) === 'words' || r.id === 'resume' || r.id === 'how' || r.id === 'settings').sort((a, b) => a.order - b.order)
-    if (!this.online) all.push({ id: 'restart', label: w('restart'), icon: 'restart', order: 10, run: () => this.sure('restart', () => g.challenge ? g.challenges.start(g.challenge.id) : this.go(g.sceneName, g.sceneParams)) }); if (this.hasTitle) all.push({ id: 'quit', label: w('quit'), icon: 'exit', order: 90, run: () => this.online ? this.quit() : this.sure('quit', () => this.quit()) })
+    if (!this.online) all.push({ id: 'restart', label: this.o.words?.restart ? w('restart') : this.dawn?.label ?? w('restart'), icon: 'restart', order: 10, run: () => this.sure('restart', () => this.dawn ? this.dawn.run() : g.challenge ? g.challenges.start(g.challenge.id) : this.go(g.sceneName, g.sceneParams)) }); if (this.hasTitle) all.push({ id: 'quit', label: w('quit'), icon: 'exit', order: 90, run: () => this.online ? this.quit() : this.sure('quit', () => this.quit()) })
     return all.sort((a, b) => a.order - b.order)
   }
   /** Somebody asks for a pause. Everybody who listens hears who it was; without the engine's menus that is all. why: 'gone', the controller of that player is not there any more. */
@@ -620,9 +621,9 @@ export class Shell {
   private get goods() { return JSON.stringify(Object.entries(this.kept).filter(([k]) => k[0] !== '$')) }
   /** Asks before a round that has gone on for a while is thrown away, and says what is lost. */
   private sure(what: 'restart' | 'quit', go: () => void) {
-    const { g, ui } = this, played = g.time + (what === 'quit' ? this.past : 0); if (played < 30 || g.over || this.keeps) { go(); return }
-    const n = Math.max(1, Math.round(played / 60)), text = this.word('sure', { count: n, n }), own = this.o.words?.[what], s = this.sheet(own ? `${shown(own)}?` : what === 'quit' ? t`Quit to title?` : t`Restart?`, `<p>${ui.rich(text)}${this.goods !== this.stock && !g.challenge ? ` ${ui.rich(this.word('saved'))}` : ''}</p>`, { cls: 'ui-sure' }), foot = div('', '', 'footer')
-    const stay = this.button(this.word('keep'), 'play', () => this.resume(), 'ui-lead'); foot.append(this.button(this.word(what), what === 'quit' ? 'exit' : 'restart', go), stay); s.el.querySelector('.ui-panel')!.appendChild(foot); ui.nav.focus(stay, true)
+    const { g, ui } = this, played = g.time + (what === 'quit' ? this.past : 0); if (g.over || (this.keeps ? what === 'quit' : played < 30)) { go(); return }
+    const n = Math.max(1, Math.round(played / 60)), text = this.dawn && !this.o.words?.sure ? this.dawn.text : this.word('sure', { count: n, n }), own = this.o.words?.[what] ?? (what === 'restart' && this.dawn?.label), s = this.sheet(own ? `${shown(own)}?` : what === 'quit' ? t`Quit to title?` : t`Restart?`, `<p>${ui.rich(text)}${this.goods !== this.stock && !g.challenge ? ` ${ui.rich(this.word('saved'))}` : ''}</p>`, { cls: 'ui-sure' }), foot = div('', '', 'footer')
+    const stay = this.button(this.word('keep'), 'play', () => this.resume(), 'ui-lead'); foot.append(this.button(own ? shown(own) : this.word(what), what === 'quit' ? 'exit' : 'restart', go), stay); s.el.querySelector('.ui-panel')!.appendChild(foot); ui.nav.focus(stay, true)
   }
   private free?: () => void
   resume() {

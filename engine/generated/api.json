@@ -5865,7 +5865,7 @@
     {
      "name": "sleep",
      "sig": "sleep(who?: Entity): Promise<void>",
-     "doc": "The day is over: lies down, tells what was done, and wakes everybody on the next morning. With several players it waits until all have gone to bed."
+     "doc": "The day is over: lies down, tells what was done, and wakes everybody on the next morning. Whoever takes the way back there gets up again, and the day goes on. With several players it waits until all have gone to bed."
     },
     {
      "name": "stands",
@@ -6889,6 +6889,11 @@
    "file": "engine/play/bot.ts",
    "doc": "How it went for a bot that explored.",
    "members": [
+    {
+     "name": "days",
+     "sig": "days: { name: string; did: Record<string, number>; money?: number }[]",
+     "doc": "Of a game with g.days: every day that it ended, what was added up on it, and the money it had left."
+    },
     {
      "name": "end",
      "sig": "end: string",
@@ -8723,7 +8728,7 @@
     {
      "name": "placing",
      "sig": "placing(o?: PlacingOptions): Placing",
-     "doc": "Furniture, fences, lamps and paths that players set down themselves, with an honest preview, taking up and undo: const home = g.placing(); fifteen things are ready. What is in the hand out of a g.bag is set down with the item button; home.choose() opens a catalogue.",
+     "doc": "Furniture, fences, lamps, paths and rafts that players set down themselves, with an honest preview, taking up and undo: const home = g.placing(); sixteen things are ready. What is in the hand out of a g.bag is set down with the item button; home.choose() opens a catalogue.",
      "file": "engine/kit/placing.ts"
     },
     {
@@ -8857,8 +8862,8 @@
     },
     {
      "name": "report",
-     "sig": "report(o: ReportOptions): Promise<void>",
-     "doc": "The end of a day, a wave, a race: rows that count up one by one, over the scene. await g.report({ title: 'Day 3', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }], next: 'Good morning' })",
+     "sig": "report(o: ReportOptions): Promise<boolean>",
+     "doc": "The end of a day, a wave, a race: rows that count up one by one, over the scene. await g.report({ title: 'Day 3', rows: [{ icon: 'carrot', label: 'Harvested', value: 12, kind: 'good' }], next: 'Good morning' }). With back: 'Get up' there is a second button, and it gives false if they took that.",
      "file": "engine/ui/ui.ts"
     },
     {
@@ -15358,7 +15363,7 @@
     {
      "name": "pos",
      "sig": "pos: Vector3",
-     "doc": ""
+     "doc": "Where it was set down; on a raft as if the water lay still, and e.pos is where the waves have it just now."
     },
     {
      "name": "yaw",
@@ -36725,7 +36730,7 @@
     "like": {
      "type": "ReadyThing",
      "optional": true,
-     "doc": "One of the ready things, with its looks and ways: fence gate lamp lantern path bench table stool bed chest shelf picture rug pot scarecrow. Default: the key, if it is one of these."
+     "doc": "One of the ready things, with its looks and ways: fence gate lamp lantern path bench table stool bed chest shelf picture rug pot scarecrow deck. Default: the key, if it is one of these."
     },
     "label": {
      "type": "string",
@@ -36760,7 +36765,12 @@
     "flat": {
      "type": "boolean",
      "optional": true,
-     "doc": "One walks on it, and other things stand on it as on the ground: a path, a rug."
+     "doc": "One walks on it, and other things stand on it as on the ground: a path, a rug, the deck of a raft."
+    },
+    "floats": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "What stands on water rides on its waves, as one piece with all that touches it: a raft. Default true; false: a jetty on posts."
     },
     "joins": {
      "type": "number",
@@ -36820,7 +36830,7 @@
     "solid": {
      "type": "boolean",
      "optional": true,
-     "doc": "Nobody walks through it. Default true, except for what is flat or hangs on a wall."
+     "doc": "Nobody walks through it. Default true, except for a flat thing on the ground and what hangs on a wall."
     },
     "made": {
      "type": "(thing: PlacedThing) => void",
@@ -39038,6 +39048,11 @@
      "type": "string",
      "optional": true,
      "doc": "The button that goes on. Default 'Continue'."
+    },
+    "back": {
+     "type": "string",
+     "optional": true,
+     "doc": "A second button, and Escape, that take it back: 'Get up'. The report then gives false. Without it every way out goes on."
     },
     "live": {
      "type": "boolean",
@@ -47019,7 +47034,7 @@
    "doc": ""
   },
   "ReadyThing": {
-   "is": "'picture' | 'gate' | 'chest' | 'table' | 'path' | 'fence' | 'bed' | 'lamp' | 'lantern' | 'bench' | 'stool' | 'shelf' | 'rug' | 'pot' | 'scarecrow'",
+   "is": "'picture' | 'gate' | 'chest' | 'table' | 'path' | 'fence' | 'deck' | 'bed' | 'lamp' | 'lantern' | 'bench' | 'stool' | 'shelf' | 'rug' | 'pot' | 'scarecrow'",
    "doc": ""
   },
   "Reason": {

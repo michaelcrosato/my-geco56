@@ -6,6 +6,7 @@ import { Entity } from '../core/entity'
 import { check, fail, guard, pickNamed, suggest } from '../core/errors'
 import { toVec, wrapAngle, type Place, type Tint } from '../core/math'
 import type { Player } from '../input/input'
+import { lyingOn } from '../char/motion/sets/seats'
 import { lent, rests } from '../input/rests'
 import type { Lamp } from '../render/renderer'
 import { Sculpture } from '../render/sculpt'
@@ -16,18 +17,20 @@ import { bagOf, learn, type BagNote } from './bag/of'
 import { Frame } from './frame'
 import { keepsOf } from './keep'
 import { Ghost } from './placing/ghost'
-import { READY_NAMES, readyModel, readyOf, type ReadyThing } from './placing/ready'
+import { coverModel, READY_NAMES, readyModel, readyOf, type ReadyThing } from './placing/ready'
+import { Rafts } from './placing/raft'
 import { noSpared } from './placing/spare'
 import { covers, turned, whereTo, type Kind, type On, type Site, type Spot } from './placing/where'
 
 export type { ReadyThing } from './placing/ready'
 export interface PlaceKindOptions {
-  /** One of the ready things, with its looks and ways: fence gate lamp lantern path bench table stool bed chest shelf picture rug pot scarecrow. Default: the key, if it is one of these. */ like?: ReadyThing
+  /** One of the ready things, with its looks and ways: fence gate lamp lantern path bench table stool bed chest shelf picture rug pot scarecrow deck. Default: the key, if it is one of these. */ like?: ReadyThing
   label?: string; /** One line about it. */ text?: string; icon?: string
   /** What it looks like, its front along +Z: a library name, a g.model, or a function that gives one of these. */ model?: string | Sculpture | (() => string | Sculpture | Object3D)
   /** Where it may stand: 'floor' (default), 'table' (on what has top: true), 'wall', 'water' (a raft, a jetty), or several. */ on?: On | On[]
   /** Other things may stand on it. */ top?: boolean
-  /** One walks on it, and other things stand on it as on the ground: a path, a rug. */ flat?: boolean
+  /** One walks on it, and other things stand on it as on the ground: a path, a rug, the deck of a raft. */ flat?: boolean
+  /** What stands on water rides on its waves, as one piece with all that touches it: a raft. Default true; false: a jetty on posts. */ floats?: boolean
   /** Metres from end to end of something that joins up with others of its kind: a fence. */ joins?: number
   /** Metres of a grid that it keeps to. */ snap?: number
   /** Radians that one press turns it. Default an eighth of a round, a quarter for what joins or snaps. */ turn?: number
@@ -39,7 +42,7 @@ export interface PlaceKindOptions {
   /** One sleeps in it: g.days knows it as a bed. */ bed?: boolean
   /** It is a chest with so many slots, for whoever has a bag. */ slots?: number
   /** Name of a part that swings open for whoever uses it, and lets him through. */ opens?: string
-  /** Nobody walks through it. Default true, except for what is flat or hangs on a wall. */ solid?: boolean
+  /** Nobody walks through it. Default true, except for a flat thing on the ground and what hangs on a wall. */ solid?: boolean
   /** Runs whenever one of them is there, set down or loaded: for what it does. (thing) => g.use(thing.e, …) */ made?: (thing: PlacedThing) => void
 }
 export interface PlacingOptions {
@@ -51,16 +54,16 @@ export interface PlacingOptions {
 }
 declare module '../game' {
   interface Game {
-    /** Furniture, fences, lamps and paths that players set down themselves, with an honest preview, taking up and undo: const home = g.placing(); fifteen things are ready. What is in the hand out of a g.bag is set down with the item button; home.choose() opens a catalogue. */
+    /** Furniture, fences, lamps, paths and rafts that players set down themselves, with an honest preview, taking up and undo: const home = g.placing(); sixteen things are ready. What is in the hand out of a g.bag is set down with the item button; home.choose() opens a catalogue. */
     placing(o?: PlacingOptions): Placing
   }
 }
 /** Something that was set down. */
 export interface PlacedThing {
-  readonly kind: string; readonly e: Entity; readonly pos: Vector3; readonly yaw: number
+  readonly kind: string; readonly e: Entity; /** Where it was set down; on a raft as if the water lay still, and e.pos is where the waves have it just now. */ readonly pos: Vector3; readonly yaw: number
   /** What it stands on, if that was set down as well. */ on?: PlacedThing
   /** What lies in it, if it is a chest. */ bag?: Bag
-  /** @internal */ lamp?: Lamp; /** @internal Lets the grass grow again. */ grass?: () => void
+  /** @internal */ lamp?: Lamp; /** @internal Where its light is, seen from it. */ shines?: Vector3; /** @internal Lets the grass grow again. */ grass?: () => void; /** @internal The blanket over whoever sleeps there. */ cover?: Object3D
 }
 /** One thing done, as it is taken back: where it stood before, or stands now. */
 interface Step { did: 'put' | 'take' | 'move'; kind: string; pos: Vector3; yaw: number; who?: Player; bag?: BagNote; paid?: number; /** Where it went. */ to?: Vector3 }
@@ -75,10 +78,10 @@ const _b = new Box3(), _v = new Vector3(), at4 = (p: Vector3) => `${Math.round(p
 
 export class Placing {
   /** All that was set down. */ readonly things: PlacedThing[] = []
-  private readonly kinds = new Map<string, Kind>(); private readonly hands = new Map<Player, Hand>(); private readonly steps: Step[] = []; private readonly site: Site
+  private readonly kinds = new Map<string, Kind>(); private readonly hands = new Map<Player, Hand>(); private readonly steps: Step[] = []; private readonly site: Site; private readonly rafts: Rafts
   constructor(readonly g: Game, readonly o: PlacingOptions) {
-    Frame.ahead(g); const { things } = this, kind = (x: PlacedThing) => this.kinds.get(x.kind)!; this.site = { g, things, kind, reach: o.reach ?? 3.2, area: o.area, count: (k) => this.count(k) }
-    const said: [string, PlaceKindOptions][] = !o.kinds ? READY_NAMES.map((n) => [n, {}]) : Array.isArray(o.kinds) ? o.kinds.map((n) => [n, {}]) : Object.entries(o.kinds).map(([k, v]) => [k, v === true ? {} : v]); for (const [id, k] of said) this.kinds.set(id, this.read(id, k))
+    Frame.ahead(g); const { things } = this, kind = (x: PlacedThing) => this.kinds.get(x.kind)!; this.rafts = new Rafts(g, things, kind); this.site = { g, things, kind, rafts: this.rafts, reach: o.reach ?? 3.2, area: o.area, count: (k) => this.count(k) }
+    const said: [string, PlaceKindOptions][] = !o.kinds ? READY_NAMES.filter((n) => n !== 'deck' || g.water.all.length).map((n) => [n, {}]) : Array.isArray(o.kinds) ? o.kinds.map((n) => [n, {}]) : Object.entries(o.kinds).map(([k, v]) => [k, v === true ? {} : v]); for (const [id, k] of said) this.kinds.set(id, this.read(id, k))
     learn(g, Object.fromEntries([...this.kinds.values()].map((k) => [k.id, { label: k.label, text: k.text, price: k.cost, stands: o.bag !== false, ...(k.icon ? { icon: k.icon } : {}), model: () => this.look(k) }])))
     g.on('controls', () => { for (const h of this.hands.values()) h.told = undefined /* new buttons do not know yet what they are for */ })
     keepsOf(g).put('placed', { get: () => things.map((x) => [x.kind, ...x.pos.toArray().map(round), round(x.yaw), x.bag?.save() ?? 0]), set: (v?: [string, number, number, number, number, BagNote | 0][]) => {
@@ -89,7 +92,7 @@ export class Placing {
     const where = `g.placing kinds.${id}`; check(o, 'PlaceKindOptions', where); const like = o.like ?? (READY_NAMES.includes(id as ReadyThing) && !o.model ? id as ReadyThing : undefined)
     if (!like && !o.model) fail(`g.placing(): there is no ready thing called "${id}".`, `${suggest(id, READY_NAMES)} Or say what it looks like: ${id}: { model: 'barrel' }.`.trim()); if (like) pickNamed(Object.fromEntries(READY_NAMES.map((n) => [n, 1])), like, 'thing', where)
     if (typeof o.model === 'string') this.g.assets.need('model', o.model, `${where}.model`); const r = like ? readyOf(like) : undefined, k: Kind = { ...r, ...o, id, like, label: o.label ?? (r ? say(r.label) : id[0].toUpperCase() + id.slice(1).replace(/_/g, ' ')), where: [o.on ?? r?.on ?? 'floor'].flat(), size: new Vector3(1, 1, 1), mid: new Vector3(), feet: new Box3(new Vector3(-0.5, 0, -0.5), new Vector3(0.5, 0, 0.5)) }
-    k.solid ??= !k.flat && !k.where.includes('wall'); if (this.g.render) { const m = this.look(k); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.updateMatrixWorld(true); _b.setFromObject(m); _b.getSize(k.size); _b.getCenter(k.mid); feetOf(m, _b.min.y + Math.max(0.06, k.size.y * 0.04), k.feet); const lamp = m.getObjectByName('lamp'); k.flame = lamp ? lamp.getWorldPosition(new Vector3()) : k.mid.clone().setY(k.size.y * 0.85) } return k
+    k.floats ??= k.where.includes('water'); k.solid ??= k.where.includes('water') || !k.flat && !k.where.includes('wall'); if (this.g.render) { const m = this.look(k); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.updateMatrixWorld(true); _b.setFromObject(m); _b.getSize(k.size); _b.getCenter(k.mid); feetOf(m, _b.min.y + Math.max(0.06, k.size.y * 0.04), k.feet); const lamp = m.getObjectByName('lamp'); k.flame = lamp ? lamp.getWorldPosition(new Vector3()) : k.mid.clone().setY(k.size.y * 0.85) } return k
   }
   private modelOf(k: Kind): string | Sculpture | Object3D { const m = k.model; return m === undefined ? readyModel(this.g, k.like!) : typeof m === 'function' ? m() : m }
   /** What a kind looks like, anew each time. burns: a lamp shows its flame. */
@@ -133,7 +136,7 @@ export class Placing {
   /** Its light comes from its part lamp, or from its upper end. */
   private wires(T: PlacedThing, k: Kind) {
     const { x: fx, y, z: fz } = k.flame ?? k.mid, [x, z] = turned(fx, fz, T.yaw); lit(T.e.object, false)
-    T.lamp = this.g.light({ pos: [T.pos.x + x, T.pos.y + y, T.pos.z + z], color: k.lamp === true ? '#ffc27a' : k.lamp as Tint, power: Math.min(1.1, 0.35 + y * 0.35), range: Math.min(8, 4.5 + y * 1.7), glow: true }); T.lamp.enabled = false
+    T.shines = new Vector3(fx, y, fz); T.lamp = this.g.light({ pos: [T.pos.x + x, T.pos.y + y, T.pos.z + z], color: k.lamp === true ? '#ffc27a' : k.lamp as Tint, power: Math.min(1.1, 0.35 + y * 0.35), range: Math.min(8, 4.5 + y * 1.7), glow: true }); T.lamp.enabled = false
   }
   /** Part of it swings open for whoever uses it, and then he can go through. */
   private hinges(T: PlacedThing, k: Kind) {
@@ -160,8 +163,8 @@ export class Placing {
   private lets(h: Hand) { const { kind, from } = h; h.from = undefined; if (kind && from) { const T = this.make(kind, from.pos, from.yaw); if (from.bag) T.bag?.load(from.bag) } }
   private no(p: Player, why: string) { if (!p.local) return; this.g.ui?.sound('ui_error'); p.hud?.toast(why, { icon: 'warning', kind: 'warn' }) }
 
-  /** @internal */ tick() {
-    const { g } = this, dark = (g.sky?.now.dark ?? 0) > 0.35; for (const x of [...this.things]) if (!x.e.alive) this.away(x); else if (x.lamp && x.lamp.enabled !== dark) { x.lamp.enabled = dark; lit(x.e.object, dark) }
+  /** @internal */ tick(dt: number) {
+    this.rafts.tick(dt); const { g } = this, dark = (g.sky?.now.dark ?? 0) > 0.35; for (const x of [...this.things]) if (!x.e.alive) this.away(x); else if (x.lamp && x.lamp.enabled !== dark) { x.lamp.enabled = dark; lit(x.e.object, dark) }
     for (const p of g.players) { const e = p.entity as (Entity & { steers?: boolean }) | undefined; if (e?.alive && !e.parent && !g.over && !g.filming && e.steers !== false) this.works(p, e); else { const h = this.hands.get(p); if (h) h.spot = h.over = undefined } }
   }
   private works(p: Player, e: Entity) {
@@ -210,7 +213,13 @@ export class Placing {
     const was = T.bag?.save(); this.away(T); h.over = undefined; h.did = g.time; if (bag) { bag.add(k.id, 1); this.steps.push({ did: 'take', kind: k.id, pos, yaw, bag: was, who: p }) } else { h.kind = k; h.from = { pos, yaw, bag: was }; h.turn = 0; h.arranges = false }
     g.sfx?.('pickup', { at: pos }); g.emit('taken', T, p.entity); if (this.o.done) guard('g.placing done', () => this.o.done!('take', T, p.entity))
   }
+  /** Whoever sleeps in a bed has its blanket over him, which rises and falls with his breath. */
+  private covers(T: PlacedThing) {
+    const flat = T.e.object.getObjectByName('blanket'), who = flat && lyingOn(T.e); if (!flat || !who && !T.cover) return; if (!T.cover) { T.cover = coverModel(this.g).copy(); T.cover.position.y = 0.5; T.e.object.add(T.cover) }
+    T.cover.visible = !!who; flat.visible = !who; if (who) T.cover.scale.y = (0.4 + 0.6 * ((who as { height?: number }).height ?? 1.78) / 1.78) * (1 + 0.035 * Math.sin(this.g.time * 1.5))
+  }
   /** @internal */ frame(dt: number) {
+    for (const T of this.things) if (T.e.data.$bed) this.covers(T)
     for (const [p, h] of this.hands) { if (!p.local || p.bot) continue; const rests = !!h.spot?.why && at4(h.spot.pos) === h.last /* until he moves on from where he has just set one down */; (h.ghost ??= new Ghost(this.g, (k) => this.look(k, false))).shows(dt, h.kind ?? (h.over && this.kinds.get(h.over.kind)), rests ? undefined : h.kind && h.spot, h.over) }
   }
   /** @internal */ end() { for (const [p, h] of this.hands) { h.ghost?.end(); rests.delete(p); lent.delete(p); p.hud?.also(null) } }
@@ -227,7 +236,7 @@ export const placingPlugin: Plugin = {
   name: 'placing', order: 6,
   install(g) { g.placing = (o = {}) => { check(o, 'PlacingOptions', 'g.placing'); if (!g.demo && !g.inputs.index.has('item') && !g.inputs.index.has('place')) fail('g.placing() needs a button to set things down, which this game does not have.', "Add them all with one word: game({ controls: ['hero', 'placing'], … })."); const x = new Placing(g, o); known.get(g)!.push(x); return x } },
   sceneStart(g) { known.set(g, []) },
-  tick(g) { for (const x of known.get(g)!) x.tick() },
+  tick(g, dt) { for (const x of known.get(g)!) x.tick(dt) },
   frame(g, dt) { for (const x of known.get(g) ?? []) x.frame(dt) },
   sceneEnd(g) { for (const x of known.get(g) ?? []) x.end(); known.delete(g); noSpared(g) },
 }
