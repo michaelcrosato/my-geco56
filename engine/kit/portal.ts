@@ -53,7 +53,7 @@ declare module '../game' {
      * An end may be left out and put somewhere later, onto what a ray has hit as well: a.put(g.ray(eye, dir)). See: ./geco docs views
      */
     portal(a?: PortalPlace | Place | null, b?: PortalPlace | Place | null, o?: PortalOptions): [Portal, Portal]
-    /** A corridor without an end: g.endless(l.at(5, 1)) hangs an unseen opening over each end of the straight one that this place is in, from wall to wall, where the light on both sides is the same. hero.on('portal') counts the laps; a.remove() gives it back its ends. */
+    /** A corridor without an end, an infinite hallway: g.endless(l.at(5, 1)) hangs an unseen opening over each end of the straight one that this place is in, from wall to wall, where the light on both sides is the same. hero.on('portal') counts the laps; a.remove() gives it back its ends. For endless runners: g.runner(). */
     endless(at: Place): [Portal, Portal]
   }
 }

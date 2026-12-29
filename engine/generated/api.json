@@ -8139,7 +8139,7 @@
     {
      "name": "endless",
      "sig": "endless(at: Place): [Portal, Portal]",
-     "doc": "A corridor without an end: g.endless(l.at(5, 1)) hangs an unseen opening over each end of the straight one that this place is in, from wall to wall, where the light on both sides is the same. hero.on('portal') counts the laps; a.remove() gives it back its ends.",
+     "doc": "A corridor without an end, an infinite hallway: g.endless(l.at(5, 1)) hangs an unseen opening over each end of the straight one that this place is in, from wall to wall, where the light on both sides is the same. hero.on('portal') counts the laps; a.remove() gives it back its ends. For endless runners: g.runner().",
      "file": "engine/kit/portal.ts"
     },
     {
