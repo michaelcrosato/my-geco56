@@ -77,6 +77,14 @@ test('rolls: one after the other at a run stays a roll, however fast the last on
   assert.equal(await list('run 0.8, dash 0.1, run 0.12, roll 0.1, run 0.5'), 'dash roll', 'out of a dash at a run'); assert.match(await list('sprint 0.8, roll 0.1, until land, sprint 0.5'), /^dive belly/); await clean(s)
 })
 
+test('between two slopes too steep to stand on: whoever has slipped down there stands, jumps and walks on; where the cleft itself runs down as steeply he goes on sliding', async () => {
+  // Two boards that lean apart at 62 degrees, once level and once with the whole cleft tipped forward.
+  const s = await lawn(`const cleft = (x: number, tip: number) => { for (const k of [-1, 1]) g.box({ pos: [x + k * 2, 4, 0], size: [0.6, 9, 24], rot: [tip, 0, -k * 0.49], mat: 'stone_wall', body: 'static' }) }; cleft(0, 0); cleft(30, 0.9)`), h = s.g.player.entity
+  await put(s, 0, 6, -6); await s.api.tick(60); const y = h.pos.y; assert.ok(h.grounded && h.motion.name === 'go' && y > 0.5, `she ${h.motion.name}s at ${y}`)
+  const go = await run(s, 'run 1.2'); assert.ok(h.pos.z > -3 && h.grounded, `she gets on to ${h.pos.toArray()}`); assert.ok(go.length); const up = await run(s, 'jump 0.3, until land'); assert.ok(most(up.map((r) => r.y)) > h.pos.y + 0.8, 'and jumps')
+  await put(s, 30, 12, -4); const from = h.pos.y; await s.api.tick(20); assert.ok(!h.grounded || h.pos.y < from - 1 || h.pos.y < 0.2, `a steep cleft holds nobody: ${from} to ${h.pos.y}`); await clean(s)
+})
+
 test('put elsewhere: whatever he does at any station of the Playground, when a game sets his place he is there and stays there', async () => {
   const { s } = await yard('stairs'), { g } = s, Y = g.state.yard, i = g.player.input, h = g.player.entity, seen = new Set(), rest = { dir: { x: 0, z: 0 }, hold: [], press: [] }
   for (const st of Y.stations.filter((x) => typeof x.show === 'string')) for (let round = 0, put = true; put && round < 14; round++) {

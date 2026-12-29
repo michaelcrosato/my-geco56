@@ -93,7 +93,7 @@ export const lawn: Station[] = [
         m.paint('#8a5f38', 'wood'); for (const a of [-1, 1]) for (const b of [-1, 1]) m.cylinder(0.05, 0.98).at(a * 2.12, 0.78, b * 1.9); m.paint('#ffb400', 'cloth'); for (const a of [-2.12, 2.12]) m.tube([[a, 1.2, -1.9], [a, 1.06, 0], [a, 1.2, 1.9]], 0.032)
       }, { name: 'raft', body: 'kinematic', sculpt: { shape: 'mesh' }, data: { surface: 'wood' } })
       // From side to side, with a rest at each: it is always somewhere under whoever jumps straight across.
-      const x0 = raft.pos.x; raft.update = () => { const t = y.g.time % 7 / 3.5, way = smooth(0.12, 0.88, t % 1); raft.pos.x = x0 + 2 * (t < 1 ? way * 2 - 1 : 1 - way * 2); raft.pos.y = -0.32 + Math.sin(y.g.time * 1.3) * 0.015 }
+      const x0 = raft.pos.x; raft.update = () => { if (!y.g.players.some((p) => p.entity && p.entity.pos.distanceTo(raft.pos) < 60)) return /* nobody sees it, nor the waves it makes */; const t = y.g.time % 7 / 3.5, way = smooth(0.12, 0.88, t % 1); raft.pos.x = x0 + 2 * (t < 1 ? way * 2 - 1 : 1 - way * 2); raft.pos.y = -0.32 + Math.sin(y.g.time * 1.3) * 0.015 }
     } }),
 ]
 
