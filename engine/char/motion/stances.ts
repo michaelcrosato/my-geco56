@@ -45,6 +45,15 @@ export class Posture {
   fingersR(x: number, y: number, z: number) { return this.place(FINGERS, false, x, y, z) }
   /** All of him turned as he is posed, forward, to his left, to his right side, about a place so high over the ground and so far ahead of his middle: over his head, or round and round on the ground; and then so many metres higher. */
   whole(ahead: number, left = 0, side = 0, high = 0, z = 0, up = 0) { this.turn(WHOLE, ahead, left, side); return this.put(ABOUT, up, high, z) }
+  /** The way down out of every leap and trick, k: how far he has gone over into it from what he did with his arms before. One stays up for the balance, up: 1 is the right one, the other sinks behind him, both bent and trailing in the wind; for the ground they come to his hips and give way with his knees. */
+  sinks(b: BodyPose['size'], c: Cue, k: number, up: number) {
+    if (k <= 0) return this; const { v, set, side } = this, n = c.landing ? 1 - part(c.landing.t, 0.02, 0.24) : 0, w = 0.07 * wave(c.body.t, 0.66)
+    for (let i = 0; i < 2; i++) {
+      const aside = i ? -1 : 1, high = aside === -up, a = high ? mix(1.42, 0.72, n) + w : mix(-0.42, 0.06, n) - w, o = high ? mix(0.98, 0.6, n) - w : mix(0.72, 0.5, n) + w, l = high ? 0.87 : 0.9, at = aside === side ? 0 : 1, hand = set[HAND + at], e = (ELBOW + at) * 3, h = (hand ? HAND : ARM) * 3 + at * 3
+      let x = aside * Math.sin(o) * l, y = -Math.cos(a) * Math.cos(o) * l, z = Math.sin(a) * Math.cos(o) * l; if (hand) { const m = at ? b.handR : b.handL; x = aside * b.wide + x * m; y = b.shoulder + y * m; z *= m }
+      v[h] = mix(v[h], x * side, k); v[h + 1] = mix(v[h + 1], y, k); v[h + 2] = mix(v[h + 2], z, k); v[e] = mix(v[e], 0.7 * aside * side, k); v[e + 1] = mix(v[e + 1], -0.75, k); v[e + 2] = mix(v[e + 2], -0.5, k)
+    } return this
+  }
   /** Goes through postures one after the other, without a stop at any but the first and the last. Each has its share of the way, 0..1, and all of them say the same things. */
   film(keys: Film, b: BodyPose['size'], c: Cue, u: number) {
     const last = keys.length - 1, { v, set } = this; let i = 0; while (i < last - 1 && u > keys[i + 1][0]) i++
@@ -279,7 +288,7 @@ function leap(s: Posture, b: BodyPose['size'], c: Cue, u: number, press: number)
   const behind = mix(mix(mix(-0.05, -0.36, v), mix(-0.1, -0.46, v), top), mix(-0.04, -0.2, v), down)
   const follow = mix(mix(0.03, mix(0.2, 0.34, v), top), 0.2, down), wide = (0.5 + 0.05 * press) * b.wide
   s.footL(wide, mix(lift, 0.52, press) * h, mix(lead, 0.14, press) * h).soleL(mix(0.5, 0.15, up) * (1 - press)).kneeL(0.2 + 0.3 * press, 0.3 - 0.1 * press, 1)
-  s.footR(-wide, mix(follow, 0.52, press) * h, mix(behind, 0.02, press) * h).soleR(mix(0.95, 0.7, down) * (1 - press)).kneeR(-0.2 - 0.3 * press, 0.2 * press, 1)
+  s.footR(-wide, mix(follow, 0.52, press) * h, mix(behind, 0.02, press) * h).soleR(mix(0.95, 0.7, down) * (1 - press)).kneeR(-0.2 - 0.3 * press, 0.2 * press, 1).sinks(b, c, part(u, mix(0.32, 0.5, v), mix(0.78, 0.95, v)), 1)
 }
 /** In a forward roll, the frame turns with the pelvis. The arms reach from the
  * chest. Each leg gives the ankle below and ahead of the hip and the boot's pitch. */
@@ -399,6 +408,7 @@ export const STANCES: Record<string, Stance> = {
       s.footR(-0.57 * b.wide, (0.18 + 0.32 * spring - 0.29 * down) * h, (0.12 + 0.09 * spring + 0.1 * down) * h).soleR(0.36 - 0.3 * down).kneeR(-0.28, 0.31, 1)
       s.footL(0.53 * b.wide, (0.17 - 0.09 * spring + 0.24 * top - 0.11 * down) * h, (-0.15 - 0.25 * spring + 0.27 * down) * h).soleL(0.64 + 0.29 * spring - 0.21 * down).kneeL(0.15, 0.12, 1)
     }
+    s.sinks(b, c, part(u, 0.42, 0.8), 1)
   },
   /** A jump, by u. He goes off his right foot: the left knee is thrown up and the right arm with it, the other leg follows. At a run it is a stride through the air, on the spot both arms swing up. */
   leap: (s, b, c, u) => leap(s, b, c, u, 0),
@@ -432,20 +442,26 @@ export const STANCES: Record<string, Stance> = {
     armR(s, mix(mix(0.3, 2.95, up), 1.75, top) + w, mix(0.12, 1.05, top) + 0.1 * down, mix(1, 0.92, top)).elbowR(-1, 0, 0.2)
     armL(s, mix(mix(0.2, -0.75, up), 1.3, top) - w, mix(0.45, 1.1, top) + 0.1 * down, 0.9).elbowL(1, -0.4, -0.4)
     s.footL(0.5 * b.wide, mix(mix(0.1, 0.56, up), 0.3, top) * h, mix(mix(0, 0.12, up), mix(0.12, 0.3, v), top) * h).soleL(0.35).kneeL(0.15, 0.6, 1)
-    s.footR(-0.4 * b.wide, mix(mix(0.02, 0.06, up), 0.42, top) * (1 - 0.4 * down) * h, mix(mix(-0.05, -0.2, up), -0.36, top) * (1 - 0.5 * down) * h).soleR(mix(1.1, 0.8, down)).kneeR(-0.2, 0, 1)
+    s.footR(-0.4 * b.wide, mix(mix(0.02, 0.06, up), 0.42, top) * (1 - 0.4 * down) * h, mix(mix(-0.05, -0.2, up), -0.36, top) * (1 - 0.5 * down) * h).soleR(mix(1.1, 0.8, down)).kneeR(-0.2, 0, 1).sinks(b, c, part(u, 0.38, 0.72), -1)
   },
   /** The turn over his head, by u: arms thrown up, knees to the chest and hands at the shins while he goes round quickly, then wide open for the ground. */
-  flip: (s, b, _c, u) => {
+  flip: (s, b, c, u) => {
     const h = b.hip, k = part(u, 0.08, 0.32) * (1 - part(u, 0.6, 0.86)), o = part(u, 0.5, 0.9), y = b.shoulder + mix(0.92, 0.3, o) * b.handL, x = b.wide + mix(0.22, 0.86, o) * b.handL, z = mix(0.12, 0.05, o) * h, out = 0.3 * h * Math.sin(Math.PI * k)
     s.hips(0, 0.04 * k * h, -0.12 * k * h).body(mix(-0.04, 0.15, k)).chest(mix(-0.12, 0.9, k)).head(mix(-0.2, 1.05, k))
     s.handL(mix(x, 1.05 * b.wide, k), mix(y, 0.84 * h, k), mix(z, 0.36 * h, k) + out).handR(-mix(x, 1.05 * b.wide, k), mix(y, 0.84 * h, k), mix(z, 0.36 * h, k) + out).elbowL(1, -0.2, -0.3).elbowR(-1, -0.2, -0.3)
-    s.footL(0.6 * b.wide, mix(0.02, 0.66, k) * h, mix(mix(-0.02, 0.1, o), 0.06, k) * h).soleL(mix(0.7, 0.85, k)).kneeL(0.25, k, 0.8).footR(-0.6 * b.wide, mix(0.06, 0.62, k) * h, mix(mix(-0.1, -0.04, o), 0.04, k) * h).soleR(0.9).kneeR(-0.25, k, 0.8)
+    s.footL(0.6 * b.wide, mix(0.02, 0.66, k) * h, mix(mix(-0.02, 0.1, o), 0.06, k) * h).soleL(mix(0.7, 0.85, k)).kneeL(0.25, k, 0.8).footR(-0.6 * b.wide, mix(0.06, 0.62, k) * h, mix(mix(-0.1, -0.04, o), 0.04, k) * h).soleR(0.9).kneeR(-0.25, k, 0.8).sinks(b, c, part(u, 0.66, 0.94), 1)
   },
   /** Straight up like a rocket, by u: both arms over his head and his toes pointed, then wide open. */
   soar: (s, b, c, u) => {
     const h = b.hip, up = part(u, -0.05, 0.21), o = part(u, 0.24, 0.61), w = 0.06 * wave(c.body.t, 0.4); s.hips(0, 0.02 * h, 0).body(-0.06 * up + 0.08 * o).chest(-0.16 * up + 0.14 * o).head(-0.35 * up + 0.4 * o)
     armR(s, mix(mix(0.2, 3.05, up), 1, o) + w, mix(0.3, mix(0.1, 1.1, o), up), 0.97 - 0.18 * o).elbowR(-1, 0, 0.2); armL(s, mix(mix(0.2, 3.0, up), 0.8, o) - w, mix(0.3, mix(0.12, 1.15, o), up), 0.97 - 0.18 * o).elbowL(1, 0, 0.2)
-    s.footL(0.3 * b.wide, mix(0.03, 0.2, o) * h, mix(0, 0.14, o) * h).soleL(mix(1.05, 0.3, o)).kneeL(0.2, 0, 1).footR(-0.3 * b.wide, mix(0.05, 0.16, o) * h, mix(-0.06, -0.14, o) * h).soleR(mix(1.1, 0.7, o)).kneeR(-0.2, 0, 1)
+    s.footL(0.3 * b.wide, mix(0.03, 0.2, o) * h, mix(0, 0.14, o) * h).soleL(mix(1.05, 0.3, o)).kneeL(0.2, 0, 1).footR(-0.3 * b.wide, mix(0.05, 0.16, o) * h, mix(-0.06, -0.14, o) * h).soleR(mix(1.1, 0.7, o)).kneeR(-0.2, 0, 1).sinks(b, c, part(u, 0.4, 0.76), -1)
+  },
+  /** Stretched from his fingers to his toes while he goes over, by u: arms thrown up, drawn in across his chest to turn the quicker, then open for the ground. */
+  arrow: (s, b, c, u) => {
+    const h = b.hip, up = part(u, -0.05, 0.16), k = part(u, 0.12, 0.3) * (1 - part(u, 0.56, 0.76)), o = part(u, 0.56, 0.86); s.hips(0, 0.02 * h, 0.03 * k * h).body(-0.14 * up + 0.16 * o).chest(-0.24 * up + 0.06 * k + 0.28 * o).head(-0.3 * up + 0.42 * k + 0.35 * o)
+    armR(s, mix(mix(0.2, 3, up), 1.1, k), mix(mix(0.3, 0.12, up), -0.42, k), mix(0.96, 0.62, k)).elbowR(-1, -0.2 - 0.5 * k, 0.1); armL(s, mix(mix(0.2, 2.9, up), 1.3, k), mix(mix(0.3, 0.14, up), -0.38, k), mix(0.96, 0.62, k)).elbowL(1, -0.2 - 0.5 * k, 0.1)
+    s.footL(0.3 * b.wide, mix(0.02, 0.16, o) * h, mix(-0.05, 0.16, o) * h).soleL(mix(1.1, 0.35, o)).kneeL(0.2, 0, 1).footR(-0.3 * b.wide, mix(0.03, 0.14, o) * h, mix(-0.08, -0.12, o) * h).soleR(mix(1.15, 0.7, o)).kneeR(-0.2, 0, 1).sinks(b, c, part(u, 0.62, 0.92), 1)
   },
   /** Off a slide or a run, further than high, by u: arms from behind him over his head and down ahead, one knee first, then both feet reach for the far side. */
   stride: (s, b, c, u) => {
@@ -471,7 +487,19 @@ export const STANCES: Record<string, Stance> = {
     const span = mix(0.88, 0.96, up), x = 0.36 + 0.55 * up, y = -0.95 * (1 - up), z = -0.4 + 0.53 * up
     armR(s, mix(1.45, 3, up), mix(1.3 + w, 0.14, up), span).elbowR(-x, y, z)
     armL(s, mix(1.45, 3, up), mix(1.3 - w, 0.14, up), span).elbowL(x, y, z)
-    s.footL(0.15 * b.wide, 0.03 * h, 0.02 * h).soleL(1.05).footR(mix(-0.6, 0.1, up) * b.wide, mix(0.3, 0.1, up) * h, mix(-0.12, -0.05, up) * h).soleR(1.05).kneeR(mix(-0.7, -0.1, up), 0.1, 1)
+    s.footL(0.15 * b.wide, 0.03 * h, 0.02 * h).soleL(1.05).footR(mix(-0.6, 0.1, up) * b.wide, mix(0.3, 0.1, up) * h, mix(-0.12, -0.05, up) * h).soleR(1.05).kneeR(mix(-0.7, -0.1, up), 0.1, 1).sinks(b, c, part(u, 0.74, 0.98), 1)
+  },
+  /** Down on somebody's head: both feet reach for it, his arms go back, and he looks where he treads. Springs bend his knees. */
+  treads: (s, b, c) => {
+    const h = b.hip, k = c.landing ? 1 - part(c.landing.t, 0, 0.05) : 1; s.hips(0, -0.05 * k * h, -0.04 * h).body(0.12 + 0.08 * k).chest(0.16 + 0.12 * k).head(0.42)
+    armR(s, -0.7 - 0.25 * k, 0.62 + 0.1 * k, 0.82).elbowR(-0.7, -0.6, -0.8); armL(s, -0.5 - 0.35 * k, 0.72, 0.82).elbowL(0.7, -0.6, -0.8)
+    s.footL(0.5 * b.wide, 0, 0.04 * h).soleL(0.1).kneeL(0.3, 0.1, 1).footR(-0.5 * b.wide, 0, 0).soleR(0.1).kneeR(-0.3, 0.1, 1)
+  },
+  /** The same leap with everything thrown out like a star, by u, and drawn in again for the ground. */
+  star: (s, b, c, u) => {
+    const h = b.hip, up = part(u, -0.05, 0.2), out = part(u, 0.1, 0.34) * (1 - part(u, 0.52, 0.8)), w = 0.05 * wave(c.body.t, 0.36); s.hips(0, 0.02 * h, 0).body(-0.08 * out).chest(-0.22 * out + 0.1 * (1 - out)).head(-0.25 * out + 0.12 * (1 - out))
+    armR(s, mix(-0.5, 2.7, up), mix(0.35, 0.95, out) + w, 0.94).elbowR(-1, -0.2, 0.1); armL(s, mix(-0.5, 2.7, up), mix(0.35, 0.95, out) - w, 0.94).elbowL(1, -0.2, 0.1)
+    s.footL(mix(0.5, 3.1, out) * b.wide, mix(0.22, 0.16, out) * h, mix(0.1, 0.02, out) * h).soleL(mix(0.3, 0.6, out), 0.5 * out).kneeL(0.2 + 0.6 * out, 0.2, 1).footR(-mix(0.5, 3.1, out) * b.wide, mix(0.12, 0.16, out) * h, mix(-0.12, 0.02, out) * h).soleR(0.6, -0.5 * out).kneeR(-0.2 - 0.6 * out, 0.2, 1).sinks(b, c, part(u, 0.55, 0.85), -1)
   },
   /** Off somebody's head, by u: his knees give way on it, then he is thrown up. */
   tread: (s, b, c, u) => leap(s, b, c, u, 1 - part(u, 0.02, 0.225)),
@@ -687,8 +715,8 @@ export const STANCES: Record<string, Stance> = {
   // ---- walls, edges, rails ----
   /** His side to the wall that is ahead of him: one hand high on it, one low, both feet against it. */
   wall_slide: (s, b, c) => {
-    const w = 0.012 * wave(c.body.t, 0.4), v = 0.05 * wave(c.body.t, 1.2), d = b.round
-    s.hips(0, -0.04 * b.hip, -0.12 * d).body(-0.1, 0.18).chest(-0.02, 0.34, v).head(0.42, 0.75); s.handL(0.7 * b.wide, b.shoulder + 0.52 * b.handL + w, d - 0.07 * b.handL).handR(-1.3 * b.wide, b.shoulder - 0.2 * b.handR - w, d - 0.07 * b.handR).palmL(0, 0, 1).palmR(0, 0, 1).elbowL(1, -0.3, -0.4).elbowR(-1, -0.6, -0.3)
+    const { t } = c.body, w = 0.02 * wave(t, 0.23), v = 0.05 * wave(t, 1.2), dips = 0.03 * wave(t, 0.31, 0.1), d = b.round
+    s.hips(0.4 * dips * b.hip, (-0.05 + dips) * b.hip, -0.12 * d).body(-0.1 + dips, 0.18 + 2 * dips, dips).chest(-0.02 - dips, 0.34, v + w).head(0.42 + 2 * dips, 0.75 - v); s.handL(0.7 * b.wide, b.shoulder + 0.52 * b.handL + w, d - 0.07 * b.handL).handR(-1.3 * b.wide, b.shoulder - 0.2 * b.handR - w, d - 0.07 * b.handR).palmL(0, 0, 1).palmR(0, 0, 1).elbowL(1, -0.3, -0.4).elbowR(-1, -0.6, -0.3)
     s.footL(0.55 * b.wide, 0.42 * b.hip, 0.5 * d).soleL(-0.95).kneeL(0.7, 0.3, 1).footR(-0.6 * b.wide, 0.08 * b.hip, 0.42 * d).soleR(-0.8).kneeR(-0.5, 0, 1)
   },
   /** Two steps straight up a wall: he leans back from it, and his arms go up one after the other for what is over him. */
@@ -788,6 +816,12 @@ export const STANCES: Record<string, Stance> = {
       return
     }
     const v = clamp((c.vel.x * Math.sin(c.yaw) + c.vel.z * Math.cos(c.yaw)) / 2), w = wave(c.body.t, 2.4), k = 0.1 * wave(c.body.t, 0.72) * v; s.hips(0, 0.02 * b.hip, -0.03 * b.hip).body(0.06 * v).head(-0.22 + 0.2 * v); s.footL(0.5 * b.wide, 0.2 * b.hip, (-0.1 * v + 0.04 * w + k) * b.hip).soleL(0.7).kneeL(0.1, 0, 1).footR(-0.5 * b.wide, 0.13 * b.hip, (-0.16 * v - 0.04 * w - k) * b.hip).soleR(0.8).kneeR(-0.1, 0, 1) },
+  /** Under a cloth he hangs in the wind like a flag: when it opens his legs fly ahead of him, then they trail, the faster he goes the further, swing together and kick one after the other. */
+  sails: (s, b, c) => {
+    const h = b.hip, t = c.body.t, v = Math.min(1, pace(s, b)), opens = 0.5 * Math.exp(-3 * t) * Math.cos(5.2 * t), swing = 0.085 * wave(t, 1.7), kick = (0.07 + 0.075 * v) * wave(t, 0.86) * (1 - 0.35 * wave(t, 2.9)), side = 0.06 * wave(t, 2.6), back = opens + swing - 0.06 - 0.17 * v
+    s.hips(side * 0.5 * h, 0.02 * h, (-0.03 + 0.3 * swing) * h).body(0.04 + 0.12 * v - 0.5 * opens - 0.6 * swing, 0.5 * side, side).chest(-0.02 + 0.03 * v - 0.25 * opens, -0.5 * side, -0.4 * side).head(-0.18 + 0.14 * v + 0.3 * swing, 0.8 * side)
+    s.footL(0.5 * b.wide + side * h, (0.17 + 0.1 * v + 0.5 * kick) * h, (back + kick) * h).soleL(0.75 + 2 * kick).kneeL(0.12, 0, 1).footR(-0.5 * b.wide + side * h, (0.12 + 0.12 * v - 0.5 * kick) * h, (back - 0.05 - kick) * h).soleR(0.85 - 2 * kick).kneeR(-0.12, 0, 1)
+  },
   /** Round a bar: his legs whip up ahead of him as he swings up, and trail where he comes down; hanging still they are a little bent. */
   round_bar: (s, b, c, _u, tall) => {
     const h = c.holds.handL?.grip.host, at = h && !('matrix' in h) ? h._ob.position : undefined, S = Math.sin(c.yaw), C = Math.cos(c.yaw), z = at ? (c.pos.x - at.x) * S + (c.pos.z - at.z) * C : 0, y = at ? c.pos.y + (c.body.move.look.about ?? 0.56) * tall - at.y : -1, a = Math.atan2(z, -y), w = clamp((z * c.vel.y - y * (c.vel.x * S + c.vel.z * C)) / Math.max(0.1, z * z + y * y) / 5.5), way = w < 0 ? -1 : 1, on = Math.abs(w); s.lean(-a * smooth(5 * c.body.t) /* his hands are there first */)

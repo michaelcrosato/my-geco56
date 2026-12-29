@@ -23,7 +23,8 @@ export const OPERATOR = {
   /** At a sprint: degrees wider, share further off, share further ahead of him; and how soon. */ sprint: [5, 0.08, 0.64, 1.5],
   /** Whoever runs towards the view sees little of what comes: then it stands so much further off, looks down so many radians more, and looks so many seconds of his way further ahead of him. */ towards: [0.2, 0.18, 0.3],
   /** And after so many seconds of it, it comes round to the side where there is more room, slowly at first and all the way so many seconds later: radians a second. */ round: [0.7, 1.3, 0.55],
-  /** Share of a slope that it looks down, and up; and radians it looks down in a deep fall. */ slope: [0.5, 0.3], fall: 0.3,
+  /** Share of a slope that it looks down, and up. */ slope: [0.5, 0.3],
+  /** From a drop of so many metres on it looks down to where he will land, by so many radians at most: so far that this place, and his feet, are above these shares of the picture, from the top. And how soon, in the air and before the edge, and how soon it comes up again. */ fall: [1.5, 0.55, 0.85, 0.89], falls: [8, 4, 2.6],
   /** Closes up on him at m/s at most, and moves off again. */ close: 24, open: 3.4,
   /** Radians a second it comes round behind him at most, at the press of a button. */ home: 16,
   /** Metres that it wants behind what it looks at. */ past: 0.8,
@@ -41,6 +42,8 @@ const HOLDS = new Set(['wall', 'hang', 'pull', 'climb', 'rope', 'rail', 'zip', '
 /** Where it looks for room: so many radians higher, one beside the other, and the place among them of where it would like to be; and so many round, at a few heights. The steepest it ever looks down. */
 const RISE = [-0.36, -0.24, -0.12, 0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.05, 1.2], N = RISE.length, HOME = 3, ROUND = [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1, 2.7, -2.7], AT = [0, 0.3, 0.7], STEEP = 1.38
 const ALWAYS = () => true, NEVER = () => false
+/** Radians that the view has to look down from so far away, if something so many metres under what it looks at and so many beyond it shall be no further from the middle of the picture than k times its distance. */
+const needs = (down: number, on: number, far: number, k: number) => { const a = down - k * on, b = on + k * down, c = k * far / Math.sqrt(a * a + b * b); return c < 1 ? Math.acos(c) - Math.atan2(b, a) : -9 }
 /** Metres a second to go so many metres in so many seconds, or as fast as it can still brake. */
 const hurry = (far: number, time: number, brake: number) => far > 0 ? Math.max(far / time, Math.sqrt(2 * brake * far)) : 0
 const _a = new Vector3(), _b = new Vector3(), _d = new Vector3(), _k = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0)
@@ -69,7 +72,7 @@ export class Behind {
   private on: Where = 'ground'; private y = 0; private tall = 1; private end: { t: number; y: number } | null = null
   // How high it looks: the feet it goes by, the ground he left, metres a second he goes up on foot, and its own place over his feet.
   private readonly feet = new Ease(); private level = 0; private climb = 0; private was = 0; private wet = false; private readonly head = new Ease(); private ducked = 0
-  private readonly lead = new Vector3(); private quick = 0; private slope = 0; private readonly tilt = new Ease(); /** How much he runs towards the view, 0..1; for how many seconds he has, and to which side it comes round for that: 1 is to the left. */ private toward = 0; private facing = 0; private side = 1
+  private readonly lead = new Vector3(); private quick = 0; private slope = 0; private readonly tilt = new Ease(); /** Radians that it looks down for a fall. */ private deep = 0; /** How much he runs towards the view, 0..1; for how many seconds he has, and to which side it comes round for that: 1 is to the left. */ private toward = 0; private facing = 0; private side = 1
   /** Seconds on his feet; radians a second it turns by itself. */ private free = 0; private spin = 0
   // Room: share of the distance it has and m/s it changes; radians higher for more of it, and where that shall go; the yaw it turns to; how long something has been between.
   private share = 1; private pull = 0; private readonly over = new Ease(); private up = 0; private goal = NaN; private wait = 0; private calm = 0; private kept = 1; /** Metres in x and z that it looks past him, away from walls that are right behind his back or beside him. */ private readonly past = new Vector3()
@@ -134,7 +137,7 @@ export class Behind {
   frame(dt: number, T: Walks, height: number | undefined, base: { distance: number; pitch: number; lag: number; lead: number }, fov: number): number {
     const { rig } = this, { g, o, aim, fresh, three: cam } = rig, at = T.drawnAt, v = T.vel, speed = Math.hypot(v.x, v.z), run = Math.max(2, T.speed ?? 5); this.read(T); this.usual = base.pitch
     const h = height ?? 1.5, quick = T.sprintSpeed ? clamp((speed - run) / Math.max(0.5, T.sprintSpeed - run), 0, 1.3) : 0; this.quick = fresh ? quick : damp(this.quick, quick, OPERATOR.sprint[3], dt)
-    this.rise(dt, T, h); this.slopes(dt, v, speed)
+    this.rise(dt, T, h); this.slopes(dt, T, speed, h, fresh ? rig.distance : Math.min(rig.distance, rig.focus))
     const long = (o.lead ?? base.lead) * (1 + OPERATOR.sprint[2] * this.quick) * Math.min(1, speed / run) / Math.max(0.3, speed); if (fresh) this.lead.set(0, 0, 0); else { const k = 1 - Math.exp(-(this.home === this.home ? 10 : 2.5) * dt), s = speed > 0.3 ? long + OPERATOR.towards[2] * this.toward : 0; this.lead.x += (v.x * s - this.lead.x) * k; this.lead.z += (v.z * s - this.lead.z) * k }
     const to = _a.set(at.x + this.lead.x, this.feet.x + this.head.x, at.z + this.lead.z), A = rig.asks(to, _b.copy(at), fov, dt); fov = A.fov
     if (fresh) aim.copy(to); else { const k = 1 - Math.exp(-(o.lag ?? base.lag) * dt); aim.x += (to.x - aim.x) * k; aim.z += (to.z - aim.z) * k; aim.y = to.y } if (o.bounds) { aim.x = clamp(aim.x, o.bounds[0], o.bounds[2]); aim.z = clamp(aim.z, o.bounds[1], o.bounds[3]) }
@@ -200,7 +203,9 @@ export class Behind {
 
   // ---- how high it looks ----
   private rise(dt: number, T: Walks, h: number) {
-    const { feet, y, on } = this, [part, over, under] = OPERATOR.hop, [other, before] = OPERATOR.landing, { fresh } = this.rig, vy = T.vel.y; let want = y, going = 0
+    const { feet, y, on } = this, [hop, over, under] = OPERATOR.hop, [other, before] = OPERATOR.landing, { fresh } = this.rig, vy = T.vel.y; let want = y, going = 0
+    // Seen from high above, whoever leaps comes at the eye: there it goes up with him all the way.
+    const part = lerp(hop, 1, smooth(0.55, 1.05, this.rig.pitch + this.over.x + this.tilt.x))
     if (fresh || Math.abs(y - feet.x) > 14) { feet.set(this.level = y); this.climb = 0 }
     else if (on === 'air' || on === 'water') {
       // Whoever goes under and comes up again is seen from above meanwhile: it goes down with a diver only slowly.
@@ -214,17 +219,29 @@ export class Behind {
     // Down with whoever ducks: at once with a crouch and a slide, for they go under something; a roll is over before the view could follow.
     const H = T.height ?? 1.8, low = this.tall < 0.95, tall = low && (this.ducked += dt) < OPERATOR.duck[1] && !T.crouching && T.skills?.state !== 'slide' ? 1 : this.tall; if (!low) this.ducked = 0; const to = Math.min(h * tall, Math.max(0.2, H * tall - 0.2)); if (fresh) this.head.set(h); else if (dt > 0) this.head.to(to, T.skills?.state === 'slide' ? 9 : OPERATOR.duck[0], dt)
   }
-  /** Down a slope it looks down, up a slope a little up; in a deep fall to where he will land. */
-  private slopes(dt: number, v: Vector3, speed: number) {
-    const { rig, on } = this; if (rig.fresh) this.slope = this.tilt.set(0)
+  /** Down a slope it looks down, up a slope a little up; over an edge and in a deep fall to where he will land. */
+  private slopes(dt: number, T: Walks, speed: number, height: number, dist: number) {
+    const { rig, on } = this, v = T.vel, [air, edge, back] = OPERATOR.falls; if (rig.fresh) this.slope = this.deep = this.tilt.set(0)
     if ((on === 'ground' || on === 'down') && speed > 1.2) this.slope = damp(this.slope, clamp(this.climb / speed, -1.2, 1.2) * (v.x * Math.sin(rig.yaw) + v.z * Math.cos(rig.yaw)) / speed, 4, dt); else if (on !== 'air') this.slope = damp(this.slope, 0, 0.7, dt)
-    const a = Math.atan(-this.slope), deep = on === 'air' && v.y < -5 ? this.end ? this.y - this.end.y : v.y < -13 ? 7 : 0 : 0; if (dt > 0) this.tilt.to(a * OPERATOR.slope[a > 0 ? 0 : 1] + OPERATOR.fall * clamp((deep - 2) / 5), 4, dt)
+    const a = Math.atan(-this.slope), own = a * OPERATOR.slope[a > 0 ? 0 : 1], sails = T.skills?.state === 'glide', flies = on === 'air' || sails, want = clamp(this.fate(T, speed, height, dist, sails) - rig.pitch - Math.max(0, own), 0, OPERATOR.fall[1])
+    // What it has seen of the fall it keeps until he is down.
+    this.deep = flies ? Math.max(this.deep, want) : want; if (dt > 0) this.tilt.to(own + this.deep, own + this.deep < this.tilt.x ? back : flies ? air : edge, dt)
+  }
+  /** How far down it has to look, in radians, so that the place where he comes down is in the picture and he does not sink out of it, if that place is far below. In a flight it is known; under a cloth it is the ground before him; on foot it is what lies behind the edge that he runs at: so it looks over that before he is in the air. */
+  private fate(T: Walks, speed: number, height: number, dist: number, sails: boolean): number {
+    const { rig, on, y, end } = this, v = T.vel, P = rig.g.physics, [least, , low, feet] = OPERATOR.fall, k = Math.tan(rig.three.fov * Math.PI / 360) * 2, at = T.drawnAt, sin = Math.sin(rig.yaw), cos = Math.cos(rig.yaw), top = this.feet.x + height; let t = 0, floor = y
+    if (end) { t = end.t; floor = end.y } else if (on === 'air' ? v.y < -13 : sails || on === 'ground' && speed > 1.5) {
+      t = sails ? 0.6 : 0.35; const x = at.x + v.x * t, z = at.z + v.z * t; floor = P.dirty ? y : Math.max(P.ground(x, z, y + 0.5, T)?.y ?? y - 9, (rig.g as any).water?.height?.(x, z) ?? -Infinity); if (!sails) t += Math.sqrt(Math.max(0, y - floor) / 14.5)
+    }
+    const deep = Math.max(this.level, y) - floor; if (deep < least) return 0; const ahead = (v.x * sin + v.z * cos) * t - (rig.aim.x - at.x) * sin - (rig.aim.z - at.z) * cos
+    // The view comes after him: so much he will have sunk in it at the most.
+    return Math.max(needs(top - floor, ahead, dist, k * (low - 0.5)), needs(height + Math.min(deep, OPERATOR.hop[2] + 0.5), -Math.hypot(rig.aim.x - at.x, rig.aim.z - at.z), dist, k * (feet - 0.5)))
   }
 
   // ---- towards the view ----
   /** How much he runs towards the view, eased, and for how long: somebody who only throws himself about soon goes another way. */
   private facesUs(dt: number, v: Vector3, way: number, speed: number, run: number, fights: boolean) {
-    const to = speed > 1 ? -(v.x * Math.sin(way) + v.z * Math.cos(way)) / speed : 0, tight = !this.calm /* a wall close behind it: there is no room to stand back */, want = fights || tight ? 0 : clamp((to - 0.3) / 0.6) * Math.min(1, speed / run); if (this.rig.fresh) this.toward = this.facing = 0
+    const to = speed > 1 ? -(v.x * Math.sin(way) + v.z * Math.cos(way)) / speed : 0, tight = !this.calm /* a wall close behind it: there is no room to stand back */, want = fights || tight || this.deep > 0.1 /* a fall has the picture for itself */ ? 0 : clamp((to - 0.3) / 0.6) * Math.min(1, speed / run); if (this.rig.fresh) this.toward = this.facing = 0
     this.toward = damp(this.toward, want, want > this.toward ? 1.4 : tight ? 7 : 2.2, dt); this.facing = to > 0.8 && speed > 0.4 * run && !fights ? this.facing + dt : Math.max(0, this.facing - 3 * dt)
   }
   /** Radians a second that it comes round for that. As long as he has just begun it finds out on which side there is more room. */
@@ -312,7 +329,7 @@ export class Behind {
       over.set(this.up); up = Math.min(STEEP, base + over.x); return (this.share = Math.max(0.12, this.sees(S, own, way, up) - 0.05) / dist) * dist
     }
     // Back to where it was, if nothing stands in that way: the roof of a tunnel that he has just left.
-    if (this.calm > 0.35 && this.up) { if (this.clear(S, way, base + over.x * 0.3) < d - 0.05 || this.clear(S, way, base + over.x * 0.65) < d - 0.05) this.calm = 0.2; else { this.up = 0; this.worth = 1 } }
+    if (this.calm > (this.on === 'air' || this.on === 'hold' ? 1.2 /* between two walls he will be at the other one in a moment */ : 0.35) && this.up) { if (this.clear(S, way, base + over.x * 0.3) < d - 0.05 || this.clear(S, way, base + over.x * 0.65) < d - 0.05) this.calm = 0.2; else { this.up = 0; this.worth = 1 } }
     this.poor = tight && this.worth < 0.45 ? this.poor + dt : tight && this.up > 0.7 ? this.poor + dt * 0.3 /* from straight above one sees little */ : 0; if (!this.poor) { this.goal = NaN; this.j = 0 } else if (turns && rig.idle > 0.5 && this.poor > OPERATOR.corner[2]) for (let n = 0; n < 5 && !this.rounder(soon, way, base, T, Math.hypot(v.x, v.z)); n++);
     // Go over a close obstacle while there is still room, especially at a bank.
     if (tight && this.up > 0.1) {
@@ -360,7 +377,11 @@ export class Behind {
     const { now, then } = this, far = (i: number) => Math.min(now[i], then[i]); let at = 0, best = -9, to = HOME; for (let i = 1; i < N; i++) if (Math.abs(RISE[i] - this.over.x) < Math.abs(RISE[at] - this.over.x)) at = i
     for (const step of [1, -1]) for (let i = at + (step < 0 ? step : 0), least = Infinity; i >= 0 && i < N; i += step) {
       const f = far(i), u = RISE[i], p = Math.min(STEEP, base + u); if (f > 0) { const q = Math.min(this.value(i === at && this.moves ? Math.min(now[i], this.half) /* half way there something may come between */ : now[i], way, p, u, 0), this.value(then[i], way, p, u, 0, from, this.moves ? this.next : this.chest)) + (u === this.up ? 0.04 : 0) - (least < 0.8 * Math.min(f, far(at)) ? 0.2 : 0); if (q > best) { best = q; to = i } } if (i !== at) least = Math.min(least, f)
-    } this.up = RISE[to]; this.worth = best; this.clears = far(to) > 0.8 * this.dist && this.open_(this.rig.three.position, _a.copy(from).addScaledVector(this.towards(way, Math.min(STEEP, base + RISE[to])), this.dist))
+    }
+    // Whoever leaps to and fro between two walls is seen from above until he is through: from behind, each of them would push it at him. And where he runs into something no height is worth much in a moment: it does not come down for that.
+    const flies = this.on === 'air' || this.on === 'hold'
+    if ((flies || best < 0.1) && RISE[to] < this.up) { let k = N - 1; while (k > to && RISE[k] > this.up + 0.02) k--; if (flies && far(k) > 1.6 || far(k) > far(to) - 0.3) { best = this.value(far(k), way, Math.min(STEEP, base + RISE[k]), RISE[k], 0); to = k } }
+    this.up = RISE[to]; this.worth = best; this.clears = far(to) > 0.8 * this.dist && this.open_(this.rig.three.position, _a.copy(from).addScaledVector(this.towards(way, Math.min(STEEP, base + RISE[to])), this.dist))
   }
   /** Tries one more place beside him. Where it is much better there than here it turns to it. */
   private rounder(from: Vector3, way: number, base: number, T: Walks, speed: number): boolean {

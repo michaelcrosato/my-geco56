@@ -21,6 +21,7 @@ export class Mover {
   ground?: Entity
   /** Pressing against a wall now, and that wall's direction. */
   wall = false; readonly wallNormal = new Vector3()
+  /** @internal In the air something thin caught it beside its middle, the edge of a board say: which way it slips off that. */ readonly edge = new Vector3()
   /** @internal The loose thing it runs against on this step. */ loose?: Entity
   /** Height the model still has to catch up after a step, so stairs look smooth. */
   lift = 0
@@ -72,7 +73,7 @@ export class Mover {
   /** Moves by e.vel for one step and corrects e.pos and e.vel for what was in the way. */
   move(dt: number) {
     const { e, s, g } = this, P = g.physics, R = P.R, w = P.world, r = s.radius, was = this.grounded, fresh = !was && !this.air, y0 = e.pos.y
-    P.flush(); this.wall = false; this.loose = undefined; if (this.free > 0) this.free -= dt; if (this.drop > 0) this.drop -= dt; if (was && this.grip !== 1) this.grasp(dt)
+    P.flush(); this.wall = false; this.edge.set(0, 0, 0); this.loose = undefined; if (this.free > 0) this.free -= dt; if (this.drop > 0) this.drop -= dt; if (was && this.grip !== 1) this.grasp(dt)
     const flat = this.plane, px = e.pos.x, pz = e.pos.z; if (flat) e.vel[flat === 'x' ? 'z' : 'x'] = 0
     _d.copy(e.vel).multiplyScalar(dt)
     const plat = was ? this.ground : undefined, x0 = _d.x, z0 = _d.z, y1 = _d.y
@@ -109,7 +110,7 @@ export class Mover {
             if (rel > 0) { const k = Math.min(rel, 4) * mass * 0.55; body!.applyImpulseAtPoint({ x: -_n.x * k, y: 0, z: -_n.z * k }, p.point, true) }
             push *= clamp(mass / this.strength, 0.15, 1)
           }
-          if (_n.y > this.cosSlope) { if (e.vel.y < 0) e.vel.y = 0; e.pos.y += push * _n.y }
+          if (_n.y > this.cosSlope) { if (e.vel.y < 0) e.vel.y = 0; e.pos.y += push * _n.y; this.edge.copy(_n) }
           else if (_n.y < -0.35) { if (e.vel.y > 0) e.vel.y = was || _n.y < -0.86 ? 0 : e.vel.y * 0.94; if (was) { _n.y = 0; if (_n.lengthSq() > 1e-4) e.pos.addScaledVector(_n.normalize(), push) } else e.pos.addScaledVector(_n, push) }
           else {
             const flat = Math.hypot(_n.x, _n.z); _n.y = 0; _n.divideScalar(flat || 1); push = Math.min(push / Math.max(0.25, flat), r * 1.5); e.pos.addScaledVector(_n, push)
@@ -152,7 +153,7 @@ export class Mover {
   }
   private stand(was: boolean, own: any, dt: number, skip: (c: any) => boolean) {
     const { e, s, g } = this, P = g.physics, R = P.R, up = s.step + 0.08, reach = up + (was && this.free <= 0 ? s.step : 0.03 + Math.max(0, -e.vel.y * dt))
-    this.grounded = false; this.ground = undefined; if (this.free > 0 || e.vel.y > 0.5 + (was ? 3 : 0)) return
+    this.grounded = false; this.ground = undefined; if (this.free > 0 || e.vel.y > 0.5 + (was ? 3 : 0)) { this.edge.y = 0; return }
     let best = -Infinity, steep: Vector3 | null = null, owner: Entity | undefined
     for (let i = 0; i < RING.length; i++) {
       const x = e.pos.x + RING[i][0] * s.radius, z = e.pos.z + RING[i][1] * s.radius
@@ -164,6 +165,8 @@ export class Mover {
       if (i === 0) { best = y; owner = P.owners.get(h.collider.handle); this.normal.set(h.normal.x, h.normal.y, h.normal.z); break }
       if (y > best && (!was || y - e.pos.y < s.step * 0.6)) { best = y; owner = P.owners.get(h.collider.handle); this.normal.set(0, 1, 0) }
     }
+    // Its round foot rests on something too thin for it to stand on: nothing would ever take it down from there.
+    if (best > -Infinity || steep || this.edge.x ** 2 + this.edge.z ** 2 < 1e-4) this.edge.y = 0; else steep = this.edge
     if (best > -Infinity) { e.pos.y = best; e.vel.y = 0; this.grounded = true; this.ground = owner; this.grip = gripAt(g, owner, e.pos) }
     else if (steep) { const k = 18 * dt; e.vel.x += steep.x * k; e.vel.z += steep.z * k; if (e.vel.y > -6) e.vel.y = Math.min(e.vel.y, -2) }
   }

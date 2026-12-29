@@ -31,7 +31,7 @@ const THINGS = {
 test('hands are on what they hold to the centimetre, on tall and small, on people and on toys', async () => {
   for (const who of ['adventurer_f', 'knight_dark', 'goblin', 'toy_knight']) for (const [what, [code, text, move, line]] of Object.entries(THINGS)) {
     // A small one runs and jumps the same way at things that hang lower.
-    const toy = who === 'toy_knight', k = toy ? { edge: 0.86, bar: 0.9 }[what] ?? 0.68 : who === 'goblin' ? { edge: 0.8, bar: 0.85 }[what] ?? 0.62 : 1, low = k < 1 ? code.replace(/size: \[6, 3.2/, `size: [6, ${3.2 * k}`).replace(/pos: \[0, 1.6/, `pos: [0, ${1.6 * k}`).replaceAll('2.4,', `${2.4 * k},`).replaceAll('2.5, 4.2', `${2.5 * k}, 4.2`) : code
+    const toy = who === 'toy_knight', k = toy ? { edge: 0.86, bar: 0.9 }[what] ?? 0.68 : who === 'goblin' ? { edge: 0.8, bar: 0.85 }[what] ?? 0.62 : who === 'knight_dark' && what === 'edge' ? 1.05 /* he goes over 3.2 m in one go */ : 1, low = k !== 1 ? code.replace(/size: \[6, 3.2/, `size: [6, ${3.2 * k}`).replace(/pos: \[0, 1.6/, `pos: [0, ${1.6 * k}`).replaceAll('2.4,', `${2.4 * k},`).replaceAll('2.5, 4.2', `${2.5 * k}, 4.2`) : code
     const f = await film(low, text, { who }), l = over(f.during(move), 0.3); assert.ok(l.length > 20, `${who}, ${what}: ${said(f)}`)
     for (const limb of ['handL', 'handR']) assert.ok(held(f, move, limb, 0.3) > (what === 'rock' ? 0.85 /* up and at once aside: the one waits for the other */ : 0.9), `${who}, ${what}: ${limb} is on it for ${held(f, move, limb, 0.3)} of the time`)
     // Seen from outside: the wrists stay as far from the thing as a hand is long, and no knee, foot or chest is in a wall.

@@ -11690,12 +11690,17 @@
   },
   "MoveLook": {
    "file": "engine/char/motion/move.ts",
-   "doc": "How a move looks. Read in frames only.",
+   "doc": "",
    "members": [
     {
      "name": "about",
      "sig": "about: number",
      "doc": "Share of his height about which tilt, or the lean of his stance, turns him. Default: his middle, wherever that is in him."
+    },
+    {
+     "name": "also",
+     "sig": "also: readonly MoveLook[]",
+     "doc": "Other looks of the same move, for what is done again and again: he shows this one the first time, then these by turns. Each says only what is different."
     },
     {
      "name": "as",
@@ -11718,9 +11723,14 @@
      "doc": "Seconds of the clip, for the whole move or for each beat: so hand, sound and picture meet."
     },
     {
+     "name": "effort",
+     "sig": "effort: Effort",
+     "doc": "What whoever plays him hears of it from him: a little effort, more, all he has, or the breath that is knocked out of him."
+    },
+    {
      "name": "face",
-     "sig": "face: string",
-     "doc": "What his face says to it, while it lasts: pain, shock, dazed, effort, joy, laugh … (docs: characters)."
+     "sig": "face: string | ((c: Cue) => string)",
+     "doc": "What his face says to it, while it lasts: pain, shock, dazed, effort, joy, laugh … (docs: characters). As a function of the moment it can change its mind."
     },
     {
      "name": "feet",
@@ -11769,8 +11779,8 @@
     },
     {
      "name": "turn",
-     "sig": "turn: { axis: 'x' | 'y' | 'z'; rounds: number; from?: number; by?: number; even?: boolean }",
-     "doc": "Whole turns by formula: ahead about x, to his left about y. They begin and are done after a share of the flight, or of the first beat, 0 and .85 if not said: so he is upright when he comes down, and never turns back, whatever ground comes under him. even: as fast from the first moment to the last."
+     "sig": "turn: { axis: 'x' | 'y' | 'z'; rounds: number; from?: number; by?: number; even?: boolean; on?: boolean }",
+     "doc": "Whole turns by formula: ahead about x, to his left about y. They begin and are done after a share of the flight, or of the first beat, 0 and .85 if not said: so he is upright when he comes down, and never turns back, whatever ground comes under him. even: as fast from the first moment to the last. on: whoever is in the middle of a round goes on with that one instead, whichever way it is, and finishes it."
     },
     {
      "name": "wind",
@@ -23341,6 +23351,11 @@
      "optional": true,
      "doc": "0.9 is a deeper person, 1.1 a lighter one."
     },
+    "efforts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "What a hero who is played lets out as he leaps and lands: false for nothing."
+    },
     "lines": {
      "type": "string[]",
      "optional": true,
@@ -27224,7 +27239,7 @@
     "cast": {
      "type": "Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>",
      "optional": true,
-     "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
+     "doc": "Who speaks with which recorded voice, by name, model or tag: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
     },
     "look": {
      "type": "LookName",
@@ -40316,6 +40331,10 @@
   "Edge": {
    "is": "'none' | 'forest' | 'mountains' | 'cliffs' | 'water'",
    "doc": ""
+  },
+  "Effort": {
+   "is": "'hup' | 'hah' | 'yah' | 'uff'",
+   "doc": "How a move looks. Read in frames only."
   },
   "End": {
    "is": "'left' | 'hit' | 'land' | 'gone' | 'wall' | 'water' | 'time'",
