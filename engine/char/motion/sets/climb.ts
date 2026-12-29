@@ -6,6 +6,7 @@ import { STEP } from '../../../core/time'
 import { GLIDES, HANGS } from '../../gear'
 import { gearOf, type Bar, type Climbable, type Track } from '../../skills'
 import { t as text } from '../../../ui/lines'
+import { strains } from '../airs'
 import type { Body } from '../body'
 import { asideOf, follows, goAlong, keeps, meant, means, rideOn, rides, STAYS, takes, TURNS, wallAt, type Holds } from '../holding'
 import type { Grip, HeroMove, MoveSet, Palm, Rungs, V3 } from '../move'
@@ -389,7 +390,7 @@ export const climb: MoveSet = {
       if (d.x && goAlong(b, d.x * 6.6 * v * STEP, farOf(b), p.y + b.h * 0.6, rock) === TURNS) onRock(b, false); const rise = d.y ? 6 * v : 2.2 * v - 1.1; if (rise < 0 || goesOn(b, b.h * 0.98)) p.y += rise * STEP; else { const top = G.all ? undefined : a.top(n, b.h * 1.02, 0.75); if (top !== undefined) return toTop(b, top) }
       const vx = (p.x - x) / STEP, vy = (p.y - y) / STEP, vz = (p.z - z) / STEP; b.stay(p); e.vel.set(vx, vy, vz); b.face(-n.x, -n.z, G.all ? 40 : 14)
     },
-    look: { stance: 'climb_leap', palm: 'loose', feet: 'free' } },
+    look: { effort: 'hup', face: 'effort', stance: 'climb_leap', palm: 'loose', feet: 'free' } },
   // A blow, or no breath left: one hand is off, he drops a little and swings like a door, and slaps it back.
   grip_slip: { of: 'climb', like: 'hang', on: 'hold', say: text`Take a blow while you hang.`, hands: 1, starts: { world: 'hold' }, cut: { dash: 0, jump: 0.2, crouch: 0.1, world: false }, then: { gone: 'fall' }, beats: { off: 0.45 },
     when: (b: Body) => { b.found = b.since('grip_slip') < 3 /* the second time soon after the first */; return b.e.g.time - b.hitAt > 0.1 ? 'nothing shakes him' : b.body.name === 'climb' || b.body.name === 'hang' ? undefined : 'he does not hang by his hands' },
@@ -401,18 +402,22 @@ export const climb: MoveSet = {
   // Off a ladder, a rope, a pole, a bar or a rail with a jump. A swing and a ride throw him on.
   leap_off: { of: 'go', like: 'jump', say: text`[jump] off a ladder, a rope or a rail.`, starts: { jump: 'hold' }, tap: true, air: 1,
     when: (b: Body) => { const x = heldBy(b); b.found = x; return !x ? 'he holds on to nothing that he could leap from' : 'kind' in x && x.kind === 'climb' && b.e.wish.dot(x.out) < -0.3 ? 'the stick points at the ladder: he goes up it faster' : undefined },
-    begin: leaps, step: flown, look: { stance: 'push_off', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
-  glide: { of: 'glide', like: 'glide', on: 'air', say: text`[jump] again in the air, and hold it.`, hands: 2, starts: { jump: 'air' }, cut: { dash: 0, jump: false, roll: false, crouch: 0, world: false }, nums: { most: Infinity },
+    begin: leaps, step: flown, look: { effort: 'hah', face: strains, stance: 'push_off', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
+  glide: { of: 'glide', like: 'glide', on: 'air', say: text`[jump] again in the air, and hold it.`, hands: 2, starts: { jump: 'air' }, cut: { dash: 0, jump: false, roll: 0, crouch: 0, world: false }, nums: { most: Infinity },
     when: (b: Body) => !b.armed || !b.pad.down('jump') ? 'jump is not held' : b.flows && wallSoon(b) ? 'a wall is near' : b.flows && (b.around.landing()?.t ?? 9) < 0.45 /* else a press for the next jump that comes too early would open it */ ? 'the ground is near' : b.e.rooted > 0.3 ? 'he is held' : !(b.vel.y < 0.4 || b.e.skills.lift) ? 'still rising' : b.sailed < b.n.most ? undefined : 'the cloth has carried him long enough',
-    begin: (b: Body) => { b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.3 }); b.moved = true; if (b.flows) b.e.skills.tilt = 0; const next = sails(b, 0); if (next !== undefined) { b.becomes(next); return } if (b.e.skills.glider !== false) for (const s of [1, -1]) b.hold(s > 0 ? 'handL' : 'handR', own(b, 'bar', 0.14 * s * b.h, b.h * (b.e._reach - GLIDES), 0.08 * b.h), 0.1) },
+    begin: (b: Body) => { b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.3 }); b.moved = true; if (b.flows) b.e.skills.tilt = 0; const next = sails(b, 0); if (next !== undefined) { b.becomes(next); return } if (b.e.skills.glider !== false) { takesBar(b, 1, 0, 0.1); takesBar(b, -1, 0, 0.1) } },
     step: (b: Body) => {
       if (b.pad.waits('crouch')) { b.pad.eat('crouch'); return '' } b.sailed += STEP; if (b.m.grounded || b.sailed > b.n.most) return ''; const { vel: v, e } = b, x = v.x, z = v.z, y = b.yaw, next = sails(b, STEP); if (!b.flows) return next; looks(b, y, 7); banks(b, ((v.z - z) * Math.sin(e.yaw) - (v.x - x) * Math.cos(e.yaw)) / STEP)
+      // Now and then a hand takes the bar anew.
+      const n = Math.floor(b.t / 1.3 + 0.3); if (n !== Math.floor((b.t - STEP) / 1.3 + 0.3) && b.holds.handL) takesBar(b, n % 2 ? 1 : -1, (n >> 1) % 2 ? 0 : 0.035, 0.2)
       // His legs come forward for the ground in time.
       const d = b.around.deep(); b.due = v.y < -0.5 && d < 1 ? Math.max(1e-3, d / -v.y) : 0; b.brim = e.pos.y - d; return next
     },
-    end: (b: Body) => { b.tell('glide', false); if (b.m.grounded && b.moved) b.tell('land', 2) }, look: { clip: 'glide', stance: 'under_bars', palm: 'bar', feet: 'free' } },
+    end: (b: Body) => { b.tell('glide', false); if (b.m.grounded && b.moved) b.tell('land', 2) }, look: { clip: 'glide', stance: 'sails', palm: 'bar', feet: 'free' } },
 }
+/** A hand on the bar under his cloth, so many of his heights further out than usual. */
+const takesBar = (b: Body, side: number, out: number, seconds: number) => b.hold(side > 0 ? 'handL' : 'handR', own(b, 'bar', (0.14 + out) * side * b.h, b.h * (b.e._reach - GLIDES), 0.08 * b.h), seconds)
 /** By the numbers of before. */
-export const TODAY: Record<string, HeroMove | null> = { leap_off: { ...climb.leap_off as HeroMove, step: undefined, begin: leapt, when: (b: Body) => { b.found = b.climbs; return b.climbs || b.rail ? undefined : 'he holds on to nothing that he could leap from' } } }
+export const TODAY: Record<string, HeroMove | null> = { glide: { ...climb.glide as HeroMove, cut: { ...(climb.glide as HeroMove).cut, roll: false } }, leap_off: { ...climb.leap_off as HeroMove, step: undefined, begin: leapt, when: (b: Body) => { b.found = b.climbs; return b.climbs || b.rail ? undefined : 'he holds on to nothing that he could leap from' } } }
 /** On to a floor at the end of what he climbs, by the numbers of before. */
 const over = (b: Body, seconds: number) => { b.from.copy(b.pos); b.host = undefined; b.span = seconds; return 'pull_up' }

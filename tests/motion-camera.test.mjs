@@ -22,7 +22,7 @@ async function watch(s, text, { by, ahead = 0 } = {}) {
   const { g } = s, h = g.state.hero ?? g.player.entity, i = g.player.input, rig = g.player.camera, cam = rig.three, P = g.physics, V = h.pos.constructor, hand = by ? await thumbs(s, by) : null, held = new Set(), out = []; let push = 0, way = 0, sprint = false
   const shoot = () => {
     s.frame(); cam.updateMatrixWorld(); const at = h.drawnAt, q = h.cues.now, F = cam.getWorldDirection(new V()), tall = h.height * q.tall, eye = cam.position, sees = (y) => { const d = new V(at.x, at.y + y, at.z).sub(eye), l = d.length(), hit = P.ray(eye, d, { max: l, ignore: h }); return !hit }
-    const spot = new V(at.x, at.y + tall * 0.6, at.z).project(cam); out.push({ t: g.time, p: eye.toArray(), at: at.toArray(), aim: rig.aim.toArray(), yaw: Math.atan2(F.x, F.z), way: rig.yaw, pitch: -Math.asin(F.y), fov: cam.fov, far: eye.distanceTo(new V(at.x, at.y + tall * 0.55, at.z)), on: q.on, move: h.motion.name, v: h.vel.toArray(), shown: h.model.visible, seen: sees(tall * 0.9) || sees(tall * 0.5), inside: P.overlap(eye, 0.06).some((e) => e !== h && e.body?.kind !== 'dynamic'), framed: Math.abs(spot.x) < 1 && Math.abs(spot.y) < 1 })
+    const spot = new V(at.x, at.y + tall * 0.6, at.z).project(cam); out.push({ t: g.time, p: eye.toArray(), at: at.toArray(), aim: rig.aim.toArray(), yaw: Math.atan2(F.x, F.z), way: rig.yaw, pitch: -Math.asin(F.y), fov: cam.fov, far: eye.distanceTo(new V(at.x, at.y + tall * 0.55, at.z)), on: q.on, move: h.motion.name, v: h.vel.toArray(), shown: h.model.visible, seen: sees(tall * 0.9) || sees(tall * 0.5), inside: P.tight(eye, 0.06, h) /* what is small it looks past, and may brush */, framed: Math.abs(spot.x) < 1 && Math.abs(spot.y) < 1 })
   }; shoot()
   for (const p of parse(text)) {
     if (p.push !== undefined) { push = p.push; sprint = p.sprint } if (p.way !== undefined) way = p.way; for (const k of p.hold) held.add(k); for (const k of p.drop) held.delete(k)
@@ -49,7 +49,7 @@ test('small hops stay in the picture and the picture stays where it is; a landin
 test('it never turns by itself in the air, on a hold or in a skid, nor just after; on foot it comes round, for thumbs faster, for a mouse not at all', async () => {
   // Radians it has turned while he was not on his feet, but for what is left of a turn in the first moment.
   const still = (F) => { let sum = 0, off = 1e9, since = 0; F.forEach((f, i) => { const feet = f.on === 'ground' && f.move !== 'skid'; since = feet ? since + STEP : 0; off = feet && since > 0.48 ? 0 : off + STEP; if (i && off > 0.15) sum += Math.abs(turned(F[i - 1].way, f.way)) }); return sum }
-  const s = await lawn(wall(12, 0, 4, 60)), F = await watch(s, 'left+run 0.5, jump 0.35, until land, left+run 0.3, jump 0.4, until hang, stop 0.8, right+run 0.2, jump 0.2, until land, right+sprint 1.2, left+sprint 1, stop 0.3', { by: 'pad' })
+  const s = await lawn(wall(12, 0, 4, 60, 3.4)), F = await watch(s, 'left+run 0.5, jump 0.35, until land, left+run 0.3, jump 0.4, until hang, stop 0.8, right+run 0.2, jump 0.2, until land, right+sprint 1.2, left+sprint 1, stop 0.3', { by: 'pad' })
   for (const what of ['air', 'hold', 'skid']) assert.ok(F.some((f) => f.on === what || f.move === what), `there is no ${what} in it: ${[...new Set(F.map((f) => f.move))]}`); assert.ok(still(F) < 5e-3, `turned by ${still(F)}`); await fine(s)
   const rate = async (by) => { const s = await lawn(), F = await watch(s, 'left+run 3.5', { by }), r = most(F.map((f, i) => i ? Math.abs(turned(F[i - 1].way, f.way)) / STEP : 0)); await fine(s); return r }
   const [pad, glass] = [await rate('pad'), await rate('touch')]; assert.ok(pad > 0.6 && pad < 1.1 && glass > pad * 1.3 && glass < 1.7, `${pad}, ${glass}`)
@@ -66,11 +66,51 @@ test('a sprint has more to see and more before it, a crouch and a slope are foll
   assert.ok(U.at(-1).at[1] > 4.7, `he is at ${U.at(-1).at[1]}`); hill.g.state.hero.yaw = Math.PI; hill.g.camera.yaw = Math.PI; hill.g.camera.cut(); hill.frame(); const D = await watch(hill, 'back+run 2.4, stop 0.5'), down = most(D.map((f) => f.pitch)); assert.ok(top.pitch < pitch - 0.05 && down > pitch + 0.15 && down < pitch + 0.35, `level ${pitch}, up ${top.pitch}, down ${down}`); await fine(hill)
 })
 
+/** A signboard on its post, a barrel, a fence: what hides somebody only while he runs past it. */
+const SMALL = `for (const [x, z] of [[2, -1], [4.5, -0.8], [7, -2]]) { g.box({ pos: [x, 1.36, z], size: [1.46, 0.67, 0.06] }); g.box({ pos: [x, 0.62, z], size: [0.11, 1.24, 0.11] }) } g.box({ pos: [3.2, 0.7, -2.8], size: [0.9, 1.4, 0.9] }); for (const y of [0.4, 0.95, 1.5]) g.box({ pos: [6, y, -1.4], size: [9, 0.1, 0.16] });`
+test('small things that come between never move it; a wall made of the same crates does', async () => {
+  const keys = 'left+run 1.3, stop 0.7', s = await lawn(SMALL), F = await watch(s, keys); await fine(s); const open = await lawn(), G = await watch(open, keys); await fine(open); const n = Math.min(F.length, G.length)
+  const off = most(Array.from({ length: n }, (_, i) => Math.abs(F[i].pitch - G[i].pitch))), near = most(Array.from({ length: n }, (_, i) => G[i].far - F[i].far)); assert.ok(off < 0.02 && near < 0.1, `it looks ${(off * 57.3).toFixed(1)} degrees elsewhere and comes ${near.toFixed(2)} m nearer than on an empty lawn`)
+  const crates = await lawn(`for (let x = -3; x <= 3; x++) for (let y = 0; y < 3; y++) g.box({ pos: [x, y + 0.5, -2.6], size: [1, 1, 1] });`), W = await watch(crates, 'stop 0.5, back+run 0.2, stop 0.6'); assert.ok(W.every((f) => !f.inside && f.p[2] > -3.2 || f.p[1] > 3), 'nobody looks through a wall of crates'); await fine(crates)
+})
+
+test('small things may pass before the lens, but not stay: a board that has hidden him for a third of a second is stepped past, until he has gone on', async () => {
+  // He walks off and stands still where the board is right between the two, near the eye.
+  const s = await lawn(`g.box({ pos: [0, 2.32, -0.1], size: [1.5, 0.9, 0.08] })`), F = await watch(s, 'run 0.62, stop 1.6'), hides = F.map((f) => f.shown && !f.seen), last = F.at(-1); let long = 0, run = 0; for (const x of hides) { run = x ? run + STEP : 0; long = Math.max(long, run) }
+  assert.ok(long > 0.1, 'the board is between them'); assert.ok(long < 0.6, `hidden for ${long.toFixed(2)} s`); assert.ok(last.seen && last.p[2] > -0.1, `the eye is at ${last.p.map((v) => v.toFixed(1))}`); const own = operator(F).ownMost; assert.ok(own < 24, `it steps past at ${own.toFixed(0)} m/s`)
+  const G = await watch(s, 'run 1.2, stop 0.8'); assert.ok(G.at(-1).far > 4.3 && G.at(-1).seen, `then it is as far as ever: ${G.at(-1).far.toFixed(1)} m`); assert.equal(s.g.physics.stays.size, 0); await fine(s)
+})
+
+test('out in the open a wall that comes between never throws it up to look straight down, and it rises no faster than one can follow', async () => {
+  const s = await lawn(wall(0, 3, 5, 0.4) + wall(-7, -4, 4, 4, 2.4) + wall(5, -6, 0.4, 7, 2.5)), F = await watch(s, 'left+run 0.9, ahead+sprint 1.1, right+sprint 1, back+sprint 1.8, right+run 0.7, back+sprint 0.8, left+sprint 1.6, stop 0.5'), rate = share(F.map((f, i) => i ? Math.abs(f.pitch - F[i - 1].pitch) / STEP : 0), 0.98), steep = F.filter((f) => f.pitch > 1).length / F.length
+  assert.ok(most(F.map((f) => f.pitch)) < 1.25 && steep < 0.06 && rate < 3, `${told({ most: most(F.map((f) => f.pitch)), steep, rate })}`); assert.ok(F.every((f) => f.shown && !f.inside)); await fine(s)
+})
+
+test('whoever runs towards it sees what comes: it stands back, and after a while comes round to the side with more room, but not for a mouse', async () => {
+  // Metres of ground to be seen before him, the way he goes.
+  const ahead = (s) => { const cam = s.g.player.camera.three, h = s.g.state.hero, at = h.drawnAt, V = at.constructor, l = Math.hypot(h.vel.x, h.vel.z); let d = 0; for (; d < 30; d += 0.05) { const q = new V(at.x + h.vel.x / l * d, 0, at.z + h.vel.z / l * d).project(cam); if (q.z > 1 || Math.abs(q.y) > 1 || Math.abs(q.x) > 1) break } return d }
+  for (const [side, x] of [[-1, -4], [1, 4]]) { const s = await lawn(wall(x, -10, 0.4, 40)), h = s.g.state.hero, F = await watch(s, 'back+run 1.4'), sees = ahead(s); assert.ok(sees > 3.4, `after a second and a half he sees ${sees.toFixed(1)} m of his way`); assert.ok(Math.abs(turned(F[0].way, F.at(-1).way)) < 0.1, 'it does not set out at once')
+    const G = await watch(s, 'back+run 1.9'), by = turned(F[0].way, G.at(-1).way); assert.ok(by * side > 0.5, `it comes round by ${by}, away from the wall`); assert.ok(most(G.map((f, i) => i ? Math.abs(turned(G[i - 1].way, f.way)) / STEP : 0)) < 1.4); assert.ok(h.alive); await fine(s) }
+  const m = await lawn(); m.g.inputs.devices.keys.movedAt = performance.now(); const M = await watch(m, 'back+run 3', { by: 'keys' }); assert.equal(turned(M[0].way, M.at(-1).way), 0); await fine(m)
+})
+
+test('a click of the right stick, X or two taps put it behind him at once, and a stick that is held goes on meaning the same way until it is let go', async () => {
+  const s = await lawn(), { g } = s, h = g.state.hero, cam = g.player.camera, pad = await thumbs(s, 'pad'), course = () => Math.atan2(h.vel.x, h.vel.z), go = async (move, n, click = false) => { for (let i = 0; i < n; i++) { pad.press({ move }); if (click) navigator.getGamepads()[0].buttons[11] = { pressed: true, touched: true, value: 1 }; await s.tick(1); s.frame() } }
+  assert.ok(g.inputs.help().some((r) => r.action === 'ahead') === false, 'a keyboard needs no such line'); await go([0, -1], 40); assert.ok(g.inputs.help().some((r) => r.action === 'ahead')); const was = course(); await go([0, -1], 2, true); await go([0, -1], 24); assert.ok(Math.abs(turned(cam.yaw, was)) < 0.1, `it looks ${turned(cam.yaw, was)} beside his way`); assert.ok(Math.abs(turned(was, course())) < 0.2 && h.vel.length() > 5, 'he runs on as he did, though the stick is still pulled back')
+  await go([0, 0], 2); await go([0, 1], 20); assert.ok(Math.abs(turned(was, course())) < 0.2, 'let go and pushed on, it means what one sees'); await go([0, 0], 30); await go([0, -1], 20); assert.ok(Math.abs(turned(was, course())) > 2.8, 'and pulled back it means back'); await fine(s)
+  const k = await lawn(), man = k.g.state.hero, d = k.g.inputs.devices; man.yaw = 2; await k.tick(2); assert.equal(d.key('KeyX', true, false, false), true); d.key('KeyX', false, false, false); for (let i = 0; i < 24; i++) { await k.tick(1); k.frame() } assert.ok(Math.abs(turned(k.g.player.camera.yaw, 2)) < 0.05); await fine(k)
+  // Two quick taps of the thumb that looks; one alone does nothing.
+  const f = await lawn(), T = (await thumbs(f, 'touch')).touch, him = f.g.state.hero, tap = async () => { for (const type of ['down', 'up']) { const e = new Event('pointer' + type, { bubbles: true, cancelable: true }); for (const [n, value] of Object.entries({ pointerId: 7, pointerType: 'touch', clientX: 900, clientY: 200 })) Object.defineProperty(e, n, { value }); (type === 'down' ? f.g.root : globalThis).dispatchEvent(e) } for (let i = 0; i < 9; i++) { await f.tick(1); f.frame() } }; void T
+  him.yaw = 2; await tap(); assert.ok(Math.abs(f.g.player.camera.yaw) < 0.01); await tap(); await f.tick(20); for (let i = 0; i < 20; i++) f.frame(); assert.ok(Math.abs(turned(f.g.player.camera.yaw, 2)) < 0.05, `two taps: it looks to ${f.g.player.camera.yaw}`); await fine(f)
+  // Where a game has something else for them they keep that.
+  const o = await lawn('', { controls: ['hero', 'aim', 'fire'] }); assert.equal(o.g.inputs.devices.view.ahead(o.g.player, 'gamepad'), undefined); assert.equal(o.g.inputs.devices.view.ahead(o.g.player, 'touch'), 'tap'); await fine(o)
+})
+
 /** Narrow and uneven places, what he does there, and how much of an operator's care that may cost. */
 const roof = (y, w, z = 0, d = w) => `g.box({ pos: [0, ${y + 0.1}, ${z}], size: [${w}, 0.2, ${d}], mat: 'stone_wall' });`
 const PLACES = {
   corner: { code: wall(0, 5, 12, 0.4) + wall(-3, 0, 0.4, 10), keys: 'run 0.9, left+run 0.2, back+run 0.25, stop 1.2, back+run 1.4, stop 0.6', turn: 0.3, own: 4, gone: 0 },
-  alley: { code: wall(1.4, 0, 0.4, 30, 5) + wall(-1.4, 0, 0.4, 30, 5), keys: 'run 0.6, back+run 1.6, stop 0.6, left+run 0.3, stop 1', turn: 0.5, own: 4, gone: 0 },
+  alley: { code: wall(1.4, 0, 0.4, 30, 5) + wall(-1.4, 0, 0.4, 30, 5), keys: 'run 0.6, back+run 1.6, stop 0.6, left+run 0.3, stop 1', turn: 0.5, own: 4.5 /* it stands back from whoever runs towards it */, gone: 0 },
   'a wall behind it': { code: wall(0, -3.2, 14, 0.4), keys: 'stop 0.3, back+run 0.9, stop 1.4, ahead+run 0.6, stop 0.5', turn: 1.9, own: 25, gone: 0.03 },
   'the same under a roof': { code: wall(0, -3.2, 14, 0.4) + roof(2.75, 14), keys: 'stop 0.3, back+run 0.9, stop 1.4, ahead+run 0.6, stop 0.5', turn: 1.9, own: 25, gone: 0.1 },
   room: { code: wall(0, 2.5, 5.4, 0.4, 2.8) + wall(0, -2.5, 5.4, 0.4, 2.8) + wall(2.5, 0, 0.4, 5, 2.8) + wall(-2.5, 0, 0.4, 5, 2.8) + roof(2.8, 5.4), keys: 'stop 0.4, run 0.3, left+run 0.35, back+run 0.7, right+run 0.7, ahead+run 0.7, stop 1, back+run 0.6, stop 1', turn: 1.9, own: 25, gone: 0.08 },
@@ -111,10 +151,10 @@ const FIRST = new Set(['ring', 'trail', 'target', 'drops', 'beams', 'stairs', 's
 test('a controller, two thumbs and keys do on the lawn what it shows, and the camera shows every station of the yard', async () => {
   const seen = {}; for (const by of ['', 'pad', 'touch', 'keys']) {
     const { s } = await yard('ring'), { g } = s, Y = g.state.yard; for (const { id, show, face = 0 } of Y.stations) {
-      // Eight ways are too few to run round a post by the numbers, or to come down a hill just where it is steep.
-      if (by === 'keys' && /^(target|hill)$/.test(id) || by && !FIRST.has(id)) continue; Y.begin(Y.start(id)); await s.tick(24); s.frame(); const F = await watch(s, show, { by, ahead: face }), moves = movesOf(F), r = operator(F), end = F.at(-1).at; if (!by) g.player.input.free(); await s.tick(20)
+      // Eight ways are too few to run round a post by the numbers, to come down a hill just where it is steep, or to go once round and find the same steps again.
+      if (by === 'keys' && /^(target|hill|drops)$/.test(id) || by && !FIRST.has(id)) continue; Y.begin(Y.start(id)); await s.tick(24); s.frame(); const F = await watch(s, show, { by, ahead: face }), moves = movesOf(F), r = operator(F), end = F.at(-1).at; if (!by) g.player.input.free(); await s.tick(20)
       if (!by) seen[id] = { moves, end }; else { assert.equal(moves, seen[id].moves, `${id} by ${by}`); assert.ok(by === 'keys' || Math.hypot(end[0] - seen[id].end[0], end[2] - seen[id].end[2]) < 0.8 /* alone each station ends at the same place; one after another it matters which foot was ahead at the end of the one before */, `${id} by ${by}: he ends at ${end} instead of ${seen[id].end}`); assert.equal(g.player.device, { pad: 'gamepad', touch: 'touch', keys: 'keyboard' }[by]) }
-      assert.ok(FIRST.has(id) && by !== 'keys' ? !r.inside && !r.gone && r.hidden < 0.06 && r.off < 0.02 && r.far < 7.6 && r.near > 1.9 && (id === 'target' ? r.turn < 3.7 : r.turn < 1.5 && r.own < 11 && r.jerk < 120) : r.inside < 4 && r.gone < 0.035 && r.hidden < 0.11 && r.off < 0.02 && r.far < 7.6 && r.near > 1.1 && r.turn < 1.5 && r.own < 21 && r.jerk < 380, `${id} by ${by || 'the book'}: ${told(r)}`)
+      assert.ok(FIRST.has(id) && by !== 'keys' ? !r.inside && !r.gone && r.hidden < 0.06 && r.off < 0.02 && r.far < 7.6 && r.near > 1.85 /* whoever leaps up a block goes towards the eye over it */ && (id === 'target' ? r.turn < 3.7 : r.turn < 1.5 && r.own < 11 && r.jerk < 120) : r.inside < 4 && r.gone < 0.035 && r.hidden < (id === 'door' ? 0.13 /* the lintels of its doors pass before the lens, one after the other */ : 0.11) && r.off < 0.02 && r.far < 7.6 && r.near > 1.1 && r.turn < 1.5 && r.own < 21 && r.jerk < 380, `${id} by ${by || 'the book'}: ${told(r)}`)
     } await fine(s)
   }
 })

@@ -7,18 +7,18 @@ import type { Bar, Climbable, Nimble, Track } from '../skills'
 import { Senses } from './around'
 import type { Hold } from './cue'
 import { Grasp } from './holding'
-import { DRIVE, slide, travel } from './drive'
+import { DRIVE, leggy, slide, travel } from './drive'
 import { stanceOf, type Grip, type HeroJob, type HeroMove, type LimbName, type Moving, type Side, type Stance, type V3 } from './move'
 import { Pad } from './wishes'
 import type { Load } from '../carry'
 import type { Work } from './work'
 
 /** A move as somebody has it: with his numbers, and with its moments counted from its beginning. */
-export interface Entry { readonly name: string; readonly m: HeroMove; readonly n: Record<string, number>; readonly beats: readonly string[]; readonly ends: readonly number[] }
+export interface Entry { readonly name: string; readonly m: HeroMove; readonly n: Record<string, number>; readonly beats: readonly string[]; readonly ends: readonly number[]; /** The move with each of its looks. */ readonly looks: readonly HeroMove[] }
 export function entry(name: string, m: HeroMove, given?: unknown): Entry {
   const n = { ...m.nums }, first = Object.keys(n)[0], beats = Object.keys(m.beats ?? {}); let at = 0
   if (typeof given === 'number' && first) n[first] = given; else if (given && typeof given === 'object') Object.assign(n, given)
-  return Object.freeze({ name, m, n, beats, ends: beats.map((b) => at += m.beats![b]) })
+  return Object.freeze({ name, m, n, beats, ends: beats.map((b) => at += m.beats![b]), looks: [m, ...(m.look.also ?? []).map((l) => ({ ...m, look: { ...m.look, ...l } }))] })
 }
 const NOTHING = entry('', { of: 'go', say: '', like: 'stand', look: {} })
 export const handsOf = (m: HeroMove) => m.hands ?? 0
@@ -27,9 +27,11 @@ export const handsOf = (m: HeroMove) => m.hands ?? 0
 export class Lane {
   x = NOTHING; t = 0; u = 0; /** Its moment, by number, and whether that has begun on this step. */ i = 0; struck = false
   /** The foot, the hand, the side of the wall or of the turn it goes by. */ side: Side = 0; /** The way he went as it began, in radians in the world. */ way = 0
+  /** Which of its looks he shows. The move may choose another one as it begins. */ take = 0
   /** How much longer than written it takes: a pull over a low edge is quicker than over a high one. */ stretch = 1; private fresh = true
   /** Of the hands' own moves: what each limb is on. The body keeps its hands off that when it goes over to another move. */ readonly has: Record<LimbName, Grip | null> = { handL: null, handR: null, footL: null, footR: null }
   get name() { return this.x.name }
+  /** It, as he shows it now. */ get shown(): HeroMove { return this.x.looks[this.take] ?? this.x.m }
   get beat() { return this.x.beats[this.i] ?? '' }
   /** Seconds in all, Infinity when something else ends it. */ get seconds() { const { ends } = this.x; return ends.length ? ends[ends.length - 1] * this.stretch : Infinity }
   set(x: Entry) { this.x = x; this.t = this.u = this.i = 0; this.struck = false; this.fresh = true; this.stretch = 1 }
@@ -59,7 +61,7 @@ export interface Ways {
   /** A foot has come down: b.print. */ trod(b: Body): void
   /** A knock that is only seen. */ jolt(b: Body, kind: string, power: number, x: number, y: number, z: number): void
   /** Rolls by today's numbers. */ roll(b: Body): void
-  /** What is seen of a roll, of a jump in the air, of a crash. */ rolls?(b: Body): void; again?(b: Body): void; slam?(b: Body): void
+  /** What is seen and heard of a stop at so many m/s, of a roll, of a jump in the air, of a crash. */ brakes?(b: Body, speed: number): void; rolls?(b: Body): void; /** One move on the ground has led to the next in time, so many in one go. */ links?(b: Body, n: number): void; again?(b: Body): void; slam?(b: Body): void
   /** Its own legs jump, by today's numbers; what is heard of a jump of its own. */ jump?(b: Body): void; leapt?(b: Body): void
   /** Other buttons of its player, after the presses of moves. busy: a move has its body. */ acts?(b: Body, busy: boolean): void
 }
@@ -76,6 +78,7 @@ export class Body implements Moving {
   get pos() { return this.e.pos } get vel() { return this.e.vel }
   get yaw() { return this.e.yaw } set yaw(v: number) { this.e.yaw = v }
   get h() { return this.e.height } get r() { return this.e.radius }
+  get leggy() { return leggy(this.e) }
   /** How high his shoulders are, in metres, as far as rules know: toys have them at half their height. */ get shoulder() { return this.e._reach * this.h - this.arm }
   /** @internal A low shoulder and short reach relative to the full height, as on the toy rigs. */
   get shortArms() { return this.e._reach <= 0.9 }
@@ -93,6 +96,8 @@ export class Body implements Moving {
   /** The step on which a move began and ended the last time, and on which he last stood or held on to something. */ private readonly begun = new Map<string, number>(); private readonly ended = new Map<string, number>(); touched = 0
   since(move: string) { return this.body.name === move || this.job.name === move ? 0 : (this.e.g.clock.tick - (this.ended.get(move) ?? NEVER)) * STEP }
   once(name = (this.asking ?? this.now.x).name) { return (this.begun.get(name) ?? NEVER) < this.touched }
+  /** How often he has made a move that has several looks: they come by turns. */ private readonly made = new Map<string, number>()
+  turnOf({ name, looks }: Entry) { if (looks.length < 2) return 0; const n = this.made.get(name) ?? 0; this.made.set(name, n + 1); return n % looks.length }
   noted(name: string, end: boolean) { (end ? this.ended : this.begun).set(name, this.e.g.clock.tick) }
 
   // ---- how he is steered on this step ----
@@ -112,7 +117,7 @@ export class Body implements Moving {
   // ---- what he has until he lands ----
   /** Jumps, dashes and seconds under a cloth; and how many heads he has trodden on. */ jumps = 0; dashes = 1; sailed = 0; trod = 0; /** Seconds that he has climbed. */ toil = 0
   /** The jump button still holds him up. */ rising = false; /** He is on a leap that is as high as it is, whatever the button does. */ whole = false; /** It was pressed in the air. */ armed = false; /** The press of it that a Walker has been told of: that keeps it for the ground, and as long as nobody has used it up it counts at a wall too. */ told = -1
-  /** Seconds since he stood, fastest fall so far (below 0), and how hard he landed on the step before: 1 puts a hand to the ground. */ off = 0; fell = 0; hard = 0
+  /** Seconds since he stood, fastest fall so far (below 0), and how hard he landed on the step before: 1 puts a hand to the ground. */ off = 0; fell = 0; hard = 0; /** The step on which he came down last, and how many leaps in one go have come just then. */ down = NEVER; prompt = 0
   /** The top of his leap is a round one. */ get held() { return this.rising || this.whole }
   /** Out of the wall he kicked off last, out of the one he slid along last, and when that was. */ readonly same = new Vector3(); readonly beside = new Vector3(); besideAt = -9; /** Out of the wall that he has run along on this flight: no wall twice. */ readonly ran = new Vector3()
 
@@ -129,8 +134,10 @@ export class Body implements Moving {
   /** What his hands work on, and what they carry. */ work?: Work; load?: Load
   /** Where he goes by himself while the stick rests: the last steps to a thing that he uses. Which way he looks there, and for how many seconds he tries. */ lead?: { x: number; z: number; yaw: number; t: number; /** He goes there though the stick is still pushed, as long as that does not point away. */ sure?: boolean; /** The place moves with this, which was there on the step before. */ on?: Entity; was?: V3 }
 
+  /** Seconds that he still keeps his speed because one move led to the next, how many have in one go, and what he did last on the ground or in the air, with the step on which that ended. */ linked = 0; links = 0; readonly last = { name: '', at: NEVER }
+
   // ---- his feet ----
-  /** The speed by which they go, m/s: hurry() in drive.ts. */ quick = 0
+  /** The speed by which they go, m/s: hurry() in drive.ts. */ quick = 0; /** He has let go of the stick. */ stops = true
   /** How steep it is where he goes, also on stairs; the length of a tread there, the way he goes, 0 where there are none; and of the flight that he is on the stairs so far, the metres from the first to the last of them, and those since. */ grade = 0; tread = 0; /** How much he limps, 0..1. */ limp = 0; readonly flight = { n: 0, long: 0, since: 9, rise: 0 }
   /** Goes on them; through two steps: 0 the left foot comes down, .5 the right; and how many have come down. */ going = false; phase = 0; steps = 0; /** Where the last one is. */ readonly print: Print = { foot: 0, x: 0, y: 0, z: 0, yaw: 0 }
 
@@ -158,10 +165,10 @@ export class Body implements Moving {
     const to = Math.max(s.radius * 2.02, full * share); if (to > s.height + 1e-6 && this.around.low(to)) return true; this.shrinks(); s.height = to; return true
   }
   private shrinks() { const s = this.m.s; if (this.upright) return; this.upright = s.height; this.wide = s.radius; this.over = s.step }
-  /** Takes up this share of his height, if there is room to be so tall. Down on his belly he is narrower too, and climbs lower steps; whoever gets up close to a wall is pushed off it by what he was narrower. */
+  /** Takes up this share of his height, if there is room to be so tall. Down on his belly he is narrower too, and climbs only lower steps; whoever gets up close to a wall is pushed off it by what he was narrower. */
   fit(share: number) {
     const s = this.m.s; if (share >= 1 && !this.upright) return; this.shrinks(); const to = this.upright * share, r = Math.min(this.wide, to / 2.02); if (to > s.height + 1e-6 && !this.around.room(to, Math.min(r, s.radius))) return
-    if (share >= 1) this.stand(); else { s.height = to; s.radius = r; s.step = Math.min(this.over, to * 0.45) }
+    if (share >= 1) this.stand(); else { s.height = to; s.radius = r; s.step = share > 0.45 /* bent or rolled up, but on his feet: he goes up what he goes up else */ ? this.over : Math.min(this.over, to * 0.45) }
   }
   /** As narrow as that, and as tall as he is: sideways through a gap, or with his back to a wall. duck(1) ends it. */ thin(r: number) { this.shrinks(); this.m.s.radius = Math.min(this.wide, r) }
   /** Half his width as he usually goes. */ get broad() { return this.upright ? this.wide : this.m.s.radius }

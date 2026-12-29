@@ -63,6 +63,11 @@ export class Senses implements Around {
   floor(x: number, y: number, z: number) { const h = this.cast(x, y + 0.55, z, 0, -1, 0, 1, true); return h && h.timeOfImpact > 0.01 ? y + 0.55 - h.timeOfImpact + 0.005 : undefined }
   /** How steep it is where he goes, as a line through the ground half a metre before and behind him tells: treads of stairs are level, and still he climbs. 1: as high as far. */
   grade() { const { b } = this, { x, y, z } = b.e.pos, w = b.course, k = 0.28 * b.h, X = Math.sin(w) * k, Z = Math.cos(w) * k; return ((this.floor(x + X, y, z + Z) ?? y) - (this.floor(x - X, y, z - Z) ?? y)) / (2 * k) }
+  /** Do stairs begin where he goes, so many seconds ahead, or go on? Of a wall or a crate the foot stands no nearer than the rest. */
+  steps(seconds: number): boolean {
+    const { b } = this, { x, y, z } = b.e.pos, w = b.course, X = Math.sin(w), Z = Math.cos(w), far = b.r + 0.4 + b.speed * seconds, at = (up: number, on: number) => { const h = this.cast(x, y + up * b.h, z, X, 0, Z, on); return h && h.timeOfImpact > 1e-3 && Math.abs(h.normal.y) < 0.3 ? h.timeOfImpact : 0 }
+    const foot = at(0.11, far); return foot > 0 && (b.flight.rise > 0 && b.flight.since < 0.6 /* he is on the last of them */ || at(0.3, foot + 1.2) > foot + 0.12)
+  }
   /** Height of the top of the wall in front, if it ends within reach and there is room above it. n points away from the wall. */
   top(n: Vector3Like, reach: number, room = 0.75, p: Vector3Like = this.b.e.pos): number | undefined {
     const { b } = this, k = b.r + 0.2, x = p.x - n.x * k, z = p.z - n.z * k, y = p.y + reach, h = this.cast(x, y, z, 0, -1, 0, reach - 0.04); if (!h || h.timeOfImpact < 1e-3 || h.normal.y < 0.7) return undefined
@@ -163,8 +168,9 @@ export class Senses implements Around {
     const steps = 1 + Number(b.moved) - Number(this.after)
     this.after = b.moved
     const same = a.tick === now - 1 && Math.abs(v.y - this.next) < 0.01; a.tick = now; this.next = v.y - m.pull(v.y, b.held) * STEP; if (m.grounded) { a.yes = false; return null }
-    if (same && (now + b.e.id) % 3) { L.t -= steps * STEP; a.yes &&= L.t > 0 } else a.yes = !b.e.g.physics.dirty && this.arc(L, 1, 0, 15); return a.yes ? L : null
+    if (same && ++this.guess % 3) { L.t -= steps * STEP; a.yes &&= L.t > 0 } else { this.guess = 0; a.yes = !b.e.g.physics.dirty && this.arc(L, 1, 0, 15) } return a.yes ? L : null
   }
+  /** Steps since it was worked out: counted from his own leap, so that the same flight is foreseen alike whenever it begins. */ private guess = 0
   private readonly further: Landing = { t: 0, at: v3(), out: v3(), speed: 0 }
   /** By what share he has to be faster to come down on a top that he would just miss: 1 if he misses none. */
   short(): number {

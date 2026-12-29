@@ -118,7 +118,7 @@ export class Touch {
   private buttons: Button[] = []; private fingers = new Map<number, Finger>()
   private rest: Spot = { x: 90, y: 300, r: 54 }; private unit = 1; private touchedAt = -1e9
   private sx = 0; private sy = 0; private rim = false; private shown = false; private had = ''
-  private pinch: { x: number; y: number; d: number; a: number } | null = null
+  private pinch: { x: number; y: number; d: number; a: number } | null = null; /** The last short tap of a thumb that looks. */ private readonly tapped = { t: -1e9, x: 0, y: 0 }
   /** The page reports notches here. */ private safe = document.createElement('div')
   /** The fold is open. */ private open = false; private peek?: Spot
   /** Whoever these controls belong to. */ private get who() { return this.d.touchers[this.which] }
@@ -309,7 +309,11 @@ export class Touch {
     else if (f.role === 'mark') { const s = d.seat(p); if (lost) s.off = true; else s.go = true }
     else if (f.role === 'button') { const b = f.b!; if (d.seat(p).pulls.has(b.a.name)) { if (lost || f.out && !d.seat(p).pull) d.seat(p).off = true; d.seat(p).back = false; this.pullEl.classList.remove('ui-on'); b.el.classList.remove('ui-back') } if (b.fold && this.open) this.unfold(false); if (b.finger === f.id && (f.holds || b.a.brief && f.steps > LONG)) this.let(b); if (b.a.aim) this.aimEl.classList.remove('ui-on') }
     else if (f.role === 'aim' || f.role === 'done') { this.aimEl.classList.remove('ui-on'); if (tap && !this.filming) point.tap(...d.view.spot(p, f.x, f.y)) }
-    else if (f.role === 'look') { this.pinch = null; if (short && held < 260) point.tap(...d.view.spot(p, f.x, f.y)) }
+    else if (f.role === 'look') {
+      this.pinch = null; if (!short || held > 260) return; point.tap(...d.view.spot(p, f.x, f.y))
+      // Two quick taps of the thumb that looks put the view behind him.
+      const twice = f.t - this.tapped.t < 380 && Math.hypot(f.x0 - this.tapped.x, f.y0 - this.tapped.y) < 60 * this.unit; this.tapped.t = twice ? -1e9 : f.t; this.tapped.x = f.x0; this.tapped.y = f.y0; if (twice && d.view.ahead(p, 'touch')) { p.camera.recenter(); this.tick() }
+    }
     else if (f.role === 'point' && !this.pinch) point.release(short && held < 450)
     else if (f.role === 'point') {
       // One of two fingers went: the other goes on dragging.

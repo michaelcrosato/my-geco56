@@ -69,8 +69,12 @@ export class Bot {
   wait(seconds = 1) { return this.pass(seconds) }
   /** Lets time pass until test() is true. Fails after timeout seconds. */
   async until(test: () => unknown, timeout = 30, what = String(test)) { for (let t = 0; t < timeout; t += 0.1) { if (test()) return; await this.pass(0.1) } await this.pass(0); fail(`Waited ${timeout} s of game time, but this never happened: ${what}`, 'Give it more time, or look at what is in the way.') }
-  /** Presses actions for one step: bot.press('dash'). */
-  press(...actions: string[]) { this.player.input.set({ press: actions }) }
+  /** Presses actions for one step: bot.press('dash'). With a number at the end it holds them for so many seconds: await bot.press('hook', 1.2). */
+  press(...actions: string[]): void; press(action: string, seconds: number): Promise<void>
+  press(...a: (string | number)[]): void | Promise<void> {
+    const long = typeof a.at(-1) === 'number' ? a.pop() as number : 0, names = a as string[]; if (!(long > 0)) return this.player.input.set({ press: names })
+    this.hold(...names); return this.pass(long).then(() => this.release(...names))
+  }
   /** Holds actions down, also on the way somewhere, until release(). */
   hold(...actions: string[]) { for (const a of actions) this.held.add(a); this.player.input.set({ hold: [...this.held] }) }
   /** Lets go of these, or of everything, the stick too. */

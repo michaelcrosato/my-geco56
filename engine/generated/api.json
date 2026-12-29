@@ -2373,8 +2373,8 @@
     },
     {
      "name": "press",
-     "sig": "press(...actions: string[])",
-     "doc": "Presses actions for one step: bot.press('dash')."
+     "sig": "press(...actions: string[])  or  press(action: string, seconds: number): Promise<void>",
+     "doc": "Presses actions for one step: bot.press('dash'). With a number at the end it holds them for so many seconds: await bot.press('hook', 1.2)."
     },
     {
      "name": "release",
@@ -2975,6 +2975,11 @@
      "name": "punch",
      "sig": "punch(degrees?: number)",
      "doc": "Widens the view for a moment."
+    },
+    {
+     "name": "recenter",
+     "sig": "recenter()",
+     "doc": "Puts the view behind whom it follows, looking the way they go or look. In third person players do it with a click of the right stick, X, the middle mouse button or two quick taps where they look, as far as the game has nothing else for those."
     },
     {
      "name": "rival",
@@ -5872,6 +5877,11 @@
      "name": "flee",
      "sig": "flee(from: Place, o?: FleeOptions): Trip",
      "doc": "Runs from something, and is done when it is far enough away."
+    },
+    {
+     "name": "float",
+     "sig": "float(o?: FloatOptions | false): this",
+     "doc": "Rides on the water, as buoys, rafts and moored boats do; what is loose keeps upright. See docs wakes. false: no more."
     },
     {
      "name": "follow",
@@ -9317,8 +9327,8 @@
     },
     {
      "name": "stride",
-     "sig": "stride: number | true | ((v: number) => number)",
-     "doc": "He goes on his feet, or on his knees, with steps of so many metres for somebody 1.78 m tall; true: as he does at that speed anyway; a function gives them for m/s. A stance finds in c.phase where he is between two of them."
+     "sig": "stride: number | true | ((v: number, legs: number) => number)",
+     "doc": "He goes on his feet, or on his knees, with steps of so many metres for somebody 1.78 m tall; true: as he does at that speed anyway; a function gives them for m/s, and for how much of the usual share of him is legs, 0..1. A stance finds in c.phase where he is between two of them."
     },
     {
      "name": "tall",
@@ -11761,12 +11771,17 @@
   },
   "MoveLook": {
    "file": "engine/char/motion/move.ts",
-   "doc": "How a move looks. Read in frames only.",
+   "doc": "",
    "members": [
     {
      "name": "about",
      "sig": "about: number",
      "doc": "Share of his height about which tilt, or the lean of his stance, turns him. Default: his middle, wherever that is in him."
+    },
+    {
+     "name": "also",
+     "sig": "also: readonly MoveLook[]",
+     "doc": "Other looks of the same move, for what is done again and again: he shows this one the first time, then these by turns. Each says only what is different."
     },
     {
      "name": "as",
@@ -11789,9 +11804,14 @@
      "doc": "Seconds of the clip, for the whole move or for each beat: so hand, sound and picture meet."
     },
     {
+     "name": "effort",
+     "sig": "effort: Effort",
+     "doc": "What whoever plays him hears of it from him: a little effort, more, all he has, or the breath that is knocked out of him."
+    },
+    {
      "name": "face",
-     "sig": "face: string",
-     "doc": "What his face says to it, while it lasts: pain, shock, dazed, effort, joy, laugh … (docs: characters)."
+     "sig": "face: string | ((c: Cue) => string)",
+     "doc": "What his face says to it, while it lasts: pain, shock, dazed, effort, joy, laugh … (docs: characters). As a function of the moment it can change its mind."
     },
     {
      "name": "feet",
@@ -11840,8 +11860,8 @@
     },
     {
      "name": "turn",
-     "sig": "turn: { axis: 'x' | 'y' | 'z'; rounds: number; from?: number; by?: number; even?: boolean }",
-     "doc": "Whole turns by formula: ahead about x, to his left about y. They begin and are done after a share of the flight, or of the first beat, 0 and .85 if not said: so he is upright when he comes down, and never turns back, whatever ground comes under him. even: as fast from the first moment to the last."
+     "sig": "turn: { axis: 'x' | 'y' | 'z'; rounds: number; from?: number; by?: number; even?: boolean; on?: boolean }",
+     "doc": "Whole turns by formula: ahead about x, to his left about y. They begin and are done after a share of the flight, or of the first beat, 0 and .85 if not said: so he is upright when he comes down, and never turns back, whatever ground comes under him. even: as fast from the first moment to the last. on: whoever is in the middle of a round goes on with that one instead, whichever way it is, and finishes it."
     },
     {
      "name": "wind",
@@ -13228,8 +13248,8 @@
     },
     {
      "name": "press",
-     "sig": "press(...actions: string[])",
-     "doc": "Presses actions for one step; 'pause' opens the pause menu, or closes it."
+     "sig": "press(...actions: string[])  or  press(action: string, seconds: number): Promise<void>",
+     "doc": "Presses actions for one step; 'pause' opens the pause menu, or closes it. Holds a button for so many seconds: await t.press('hook', 1.2)."
     },
     {
      "name": "read",
@@ -20096,6 +20116,11 @@
      "doc": ""
     },
     {
+     "name": "rise",
+     "sig": "rise(to: number, seconds?: number): Handle & PromiseLike<void>",
+     "doc": "Lets it rise or fall to a height, in metres, over so many seconds: await sea.rise(2, 40). Its banks, what it wets, free places and whatever floats go along; where it falls it leaves wet ground behind. A flood that comes quickly boils. For a lock take a pool of its own: chamber.rise(canal.level, 12). Can be awaited; cancel() stops it where it is."
+    },
+    {
      "name": "shore",
      "sig": "shore: Shore",
      "doc": "Where it meets the land, when it dug its own bed."
@@ -20161,6 +20186,11 @@
      "name": "height",
      "sig": "height(x: number, z: number, t?: number): number",
      "doc": "Height of the water's surface at x, z, waves included; also inside an island, where depth is 0. -Infinity where no water reaches."
+    },
+    {
+     "name": "press",
+     "sig": "press(at: Place, o?: PressOptions)",
+     "doc": "Presses the water down, or lifts it, and leaves waves that carry whatever floats: g.water.press([4, 10], { r: 2, depth: 0.8 }). What moves in the water does so by itself."
     },
     {
      "name": "splash",
@@ -23412,6 +23442,11 @@
      "optional": true,
      "doc": "0.9 is a deeper person, 1.1 a lighter one."
     },
+    "efforts": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "What a hero who is played lets out as he leaps and lands: false for nothing."
+    },
     "lines": {
      "type": "string[]",
      "optional": true,
@@ -26354,6 +26389,31 @@
     }
    }
   },
+  "FloatOptions": {
+   "doc": "",
+   "props": {
+    "draught": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres of it that lie under the water. Default: up to where its pos is, as for boats built with their waterline at 0; what stands on its pos lies a third deep."
+    },
+    "bob": {
+     "type": "number",
+     "optional": true,
+     "doc": "How much of the waves it goes up and down with, 0 to 1. Default 1."
+    },
+    "sway": {
+     "type": "number",
+     "optional": true,
+     "doc": "How far it leans with them, 0 to 1. Default 1; tall things, such as a lighthouse buoy, look better with 0.5."
+    },
+    "drift": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres that waves, wakes and currents may push it off its place, like a boat on its rope. It comes back by itself. Default 0."
+    }
+   }
+  },
   "FloorCellOptions": {
    "doc": "",
    "props": {
@@ -27295,7 +27355,7 @@
     "cast": {
      "type": "Record<string, VoiceName | VoiceKind | (string & {}) | CastOptions>",
      "optional": true,
-     "doc": "Who speaks with which recorded voice, by the name, model or tag of the speaker: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
+     "doc": "Who speaks with which recorded voice, by name, model or tag: { Mira: 'nova', 'Old Tom': { voice: 'george', as: 'radio', pace: 0.9 } }. The build records their lines (docs: story)."
     },
     "look": {
      "type": "LookName",
@@ -33017,6 +33077,31 @@
      "optional": true,
      "doc": "Times as much damage as it does to others.",
      "from": "ModOptions"
+    }
+   }
+  },
+  "PressOptions": {
+   "doc": "",
+   "props": {
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "Radius in metres. Default 1."
+    },
+    "depth": {
+     "type": "number",
+     "optional": true,
+     "doc": "How deep it is pressed down, in metres; below 0 it is lifted, as by something that comes up. Default 0.5."
+    },
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "For how long, in seconds. Default 0.15, a blow that leaves rings. To hold it down longer say so, or call it on every step: two in one place do not add up."
+    },
+    "foam": {
+     "type": "number",
+     "optional": true,
+     "doc": "Foam it leaves, 0 to 1. Default 0."
     }
    }
   },
@@ -40393,6 +40478,10 @@
    "is": "'none' | 'forest' | 'mountains' | 'cliffs' | 'water'",
    "doc": ""
   },
+  "Effort": {
+   "is": "'hup' | 'hah' | 'yah' | 'uff'",
+   "doc": "How a move looks. Read in frames only."
+  },
   "End": {
    "is": "'left' | 'hit' | 'land' | 'gone' | 'wall' | 'water' | 'time'",
    "doc": "Why a move ends."
@@ -40446,7 +40535,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'muzzle' | 'feathers' | 'drip' | 'fire' | 'sleep' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'steam' | 'exhaust' | 'boost' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'muzzle' | 'feathers' | 'drip' | 'fire' | 'sleep' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'steam' | 'exhaust' | 'boost' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {

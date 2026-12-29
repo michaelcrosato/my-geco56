@@ -40,5 +40,39 @@
   "pour": [
    "water"
   ]
+ },
+ "voices": {
+  ":control": {
+   "f": [
+    "sfx:female_hup_1",
+    "sfx:female_hup_2",
+    "sfx:female_hup_3",
+    "sfx:female_hah_1",
+    "sfx:female_hah_2",
+    "sfx:female_hah_3",
+    "sfx:female_hah_4",
+    "sfx:female_yah_1",
+    "sfx:female_yah_2",
+    "sfx:female_yah_3",
+    "sfx:female_uff_1",
+    "sfx:female_uff_2",
+    "sfx:gasp"
+   ],
+   "m": [
+    "sfx:male_hup_1",
+    "sfx:male_hup_2",
+    "sfx:male_hup_3",
+    "sfx:male_hah_1",
+    "sfx:male_hah_2",
+    "sfx:male_hah_3",
+    "sfx:male_hah_4",
+    "sfx:male_yah_1",
+    "sfx:male_yah_2",
+    "sfx:male_yah_3",
+    "sfx:male_uff_1",
+    "sfx:male_uff_2",
+    "sfx:gasp"
+   ]
+  }
  }
 }

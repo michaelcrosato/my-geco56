@@ -4,6 +4,7 @@ import { Vector3 } from 'three'
 import { angleTo, clamp, smooth, yawOf } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
+import { enjoys } from '../airs'
 import type { Body } from '../body'
 import type { Cue } from '../cue'
 import { gripOn } from '../knobs'
@@ -55,7 +56,7 @@ export const water: MoveSet = {
     step: (b: Body) => { if (!b.flows || !b.ways.dives) return b.go(); if (b.stick > 0.16 && b.steered && bank(b) !== undefined) return 'climb_out'; floats(b) },
     // Treading, breast stroke, front crawl: by how fast he wants to go.
     look: { clip: (c) => treads(c) ? 'swim_idle' : c.asked < 2 ? 'swim' : 'swim_crawl', by: (c) => treads(c) ? round(c, 3.33) : c.phase, stance: 'swim', feet: 'free', palm: 'flat' } },
-  leap_out: { of: 'go', like: 'jump', say: text`[jump] in the water.`, starts: { jump: 'water' }, tap: true, air: 1, when: (b: Body) => b.flows && b.pos.y < b.sea.top - 0.5 ? 'he is under water' : undefined, begin: (b: Body) => { b.how = 'ground'; leapOut(b) }, look: { stance: 'surface', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
+  leap_out: { of: 'go', like: 'jump', say: text`[jump] in the water.`, starts: { jump: 'water' }, tap: true, air: 1, when: (b: Body) => b.flows && b.pos.y < b.sea.top - 0.5 ? 'he is under water' : undefined, begin: (b: Body) => { b.how = 'ground'; leapOut(b) }, look: { effort: 'hah', face: enjoys, stance: 'surface', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   breach: { of: 'swim', like: 'jump', say: text`[jump] under water, not too deep: you shoot out of it.`, air: 1, begin: (b: Body) => { b.how = 'ground'; leapOut(b) }, look: { stance: 'surface', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   // Hands on the edge, one push, a knee, and he stands.
   climb_out: { of: 'go', like: 'pull', on: 'hold', say: text`[jump] at the edge of the water, or swim against it.`, hands: 2, starts: { jump: 'water' }, cut: { dash: false, crouch: false, world: false }, then: { gone: 'fall' }, beats: { reach: 0.15, press: 0.18, knee: 0.13, stand: 0.14 },
