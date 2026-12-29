@@ -55,13 +55,13 @@ g.use(radio, { label: 'Take', run: () => radio.take() })
 
 `l.at(col, row, floor)`, `l.find('E')`, `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)`, `l.nearest(p)`, `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power`, `l.size`, `l.remove()`.
 
-**From above** ceilings vanish, walls before the floor are cut low (`cut: false`).
+**From above** ceilings vanish, front walls are cut low (`cut: false`).
 
 **Rooms that lock**: `l.hold(room, { enter: () => spawn(), clear: () => reward() })` shuts all ways once every player is inside, until each `enemy` there and all `g.waves` of `enter` are beaten.
 
 **Doors** open for whoever comes near. `g.door({ at, look: 'bars', lock: 'red', auto: false })`: `.open() .close() .lock() .unlock()`, `on('open')`.
 
-**Drawn for you** (`at` levels a `g.world`):
+**Drawn for you**:
 ```ts
 const d = g.dungeon({ style: 'crypt', rooms: 10, keys: 2, secrets: 1, seed: 7,
   enemy: (at, depth) => spawn(at, 20 + depth * 40), treasure: (at, value) => chest(at, value), exit: (at) => boss(at) })
