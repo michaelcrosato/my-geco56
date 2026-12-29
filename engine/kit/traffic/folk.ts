@@ -20,7 +20,7 @@ export class Person {
   mood: Mood = 'walk'; /** Seconds in this mood, and how many of them there will be. */ t = 0; long = Infinity; /** Seconds for which it still runs away, and from where. */ fear = 0; fx = 0; fz = 0
   /** Its place among those who wait at the kerb, and seconds that a car has stood in its way. */ slot = -1; shut = 0; /** What it looks at. */ ex = 0; ez = 0; /** Who walks beside whom. */ lead?: Person; beside = 0; /** Whom it is angry with. */ by?: unknown
   /** Metres it is away from its walk, and how fast it flies while it leaps or falls. */ ox = 0; oy = 0; oz = 0; vx = 0; vy = 0; vz = 0
-  x = 0; y = 0; z = 0; yaw = 0; x0 = 0; y0 = 0; z0 = 0; yaw0 = 0; fresh = true; /** Metres it has gone: its feet go by it. */ gone = 0; /** So long nothing else can happen to it. */ safe = 0; /** It is not there any more. */ out = false; /** Yours to use. */ data: Record<string, unknown> = {}
+  x = 0; y = 0; z = 0; yaw = 0; x0 = 0; y0 = 0; z0 = 0; yaw0 = 0; fresh = true; /** Metres it has gone: its feet go by it. */ gone = 0; /** So long nothing else can happen to it. */ safe = 0; /** It is not there any more. */ out = false; /** Nothing touches it: it is getting into a car. */ thin = false; /** Yours to use. */ data: Record<string, unknown> = {}
   constructor(/** Which of the figures. */ readonly kind: number, /** Metres per second when nothing hurries it, and how easily it is frightened: 1 is average. */ readonly pace: number, readonly nerve: number) {}
   get calm() { return CALM.has(this.mood) && this.fear <= 0 }
 }
@@ -45,7 +45,7 @@ export class Folk {
 
   step(dt: number, threats: readonly Threat[], near: (who: Person) => boolean) {
     this.time += dt; this.tick++; for (const w of this.net.walks) if (w.on.length) w.on.length = 0
-    for (const who of this.people) { who.t += dt; if (who.safe > 0) who.safe -= dt; if (threats.length && near(who)) for (const h of threats) if (this.dodge(who, h)) break; this.live(who, dt) }
+    for (const who of this.people) { who.t += dt; if (who.safe > 0) who.safe -= dt; if (threats.length && !who.thin && near(who)) for (const h of threats) if (this.dodge(who, h)) break; this.live(who, dt) }
     for (const who of this.people) { const w = who.walk; if (!w.over || who.mood === 'dead' || who.mood === 'wait') continue; const k = kerbOf(w.over), inn = who.dir > 0 ? who.s : w.len - who.s; if (inn > k - STAND + 0.03 && inn < w.len - k + 0.1) w.on.push(who) } // from the moment he sets out
   }
   /** Another mood, for so many seconds. */
@@ -136,6 +136,8 @@ export class Folk {
   throws(who: Person, vx: number, vz: number) { who.lead = undefined; who.vx = vx; who.vz = vz; who.vy = 1.6; who.oy = Math.max(who.oy, 0.25); who.v = 0; who.safe = 1; this.turn(who, 'down', 2.1 + (who.id % 3) * 0.3) }
   /** It does not get up again. */
   fell(who: Person, vx: number, vz: number) { who.lead = undefined; who.vx = vx; who.vz = vz; who.v = 0; this.turn(who, 'dead') }
+  /** Leads somebody by the hand, step by step, off the ways and wherever he is wanted. */
+  place(who: Person, x: number, y: number, z: number, yaw: number, v: number) { who.walk.path.at(who.s, p, who.side); who.ox = x - p.x; who.oy = y - p.y; who.oz = z - p.z; who.x = x; who.y = y; who.z = z; who.yaw = yaw; who.v = v }
   /** Puts somebody at a place beside the ways: from there it goes to the nearest one. Nothing where nobody walks. */
   land(who: Person, x: number, y: number, z: number, yaw: number): Person | undefined {
     let w: Walk | undefined, best = Infinity, s = 0; for (const o of this.net.paths(x, z, 14)) { if (o.over) continue; const n = o.path.near(x, z), q = o.path.at(n.s, p), d = Math.hypot(q.x - x, q.z - z); if (d < best) { best = d; w = o; s = n.s } } if (!w) return

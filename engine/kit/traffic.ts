@@ -57,7 +57,7 @@ export class Traffic {
   constructor(readonly g: Game, readonly o: TrafficOptions, streets: Street[]) {
     this.rng = new Rng(`${o.seed ?? g.seed}/traffic`); const net = this.net = new Net(streets, o.left ? -1 : 1, { lights: o.lights, limit: o.speed ?? 11 }), { rng } = this; this.flow = new Flow(net, rng); this.folk = new Folk(net, rng); this.near = new Near(this); this.frames = KINDS.map((k) => frameOf(g, k))
     this.road = net.lanes.filter((l) => !l.turn && l.len > 9); this.ways = net.walks.filter((w) => !w.over && w.len > 1); this.want = { cars: o.cars ?? 90, people: o.people ?? 220 }; this.fill(true)
-    for (const b of net.bays) if (rng.chance(o.parked ?? 0.5) && this.free(b.at.x, b.at.z, 3.4)) { const k = this.roll(KINDS, 4); this.parked.push({ coat: coatFor(KINDS, k, rng), x: b.at.x, y: b.at.y, z: b.at.z, yaw: Math.atan2(b.at.dx, b.at.dz), frame: this.frames[k] }) }
+    for (const b of net.bays) if (rng.chance(o.parked ?? 0.5) && this.free(b.at.x, b.at.z, 3.4)) { const k = this.roll(KINDS, 4), p: Parked = { coat: coatFor(KINDS, k, rng), x: b.at.x, y: b.at.y, z: b.at.z, yaw: Math.atan2(b.at.dx, b.at.dz), frame: this.frames[k], lane: b.lane }, on = b.lane.path.near(p.x, p.z); this.parked.push(p); b.lane.kerb.push({ s: on.s, side: on.side, half: p.frame.len / 2, wide: p.frame.wide / 2, v: 0, who: p }) }
     this.signs = new Signs(g, net); if (o.take && !g.inputs.index.has('interact')) warn('take: true lets nobody take a car, for there is no button for it.', 'Add interact to the controls, or take them all from one place: game({ controls: cityControls() }).')
   }
   /** All cars that drive just now. */ get cars(): readonly Car[] { return this.flow.cars }
@@ -68,7 +68,8 @@ export class Traffic {
   /** @internal */ has(c: Car) { return this.coats.has(c) }
   /** @internal */ coat(c: Car) { return this.coats.get(c) }
   /** @internal */ driver(c: Car) { return this.drivers.get(c) }
-  /** @internal It is no part of the sums any more. */ forget(c: Car | Parked) { if (c instanceof Car) { this.flow.drop(c); this.coats.delete(c); this.drivers.delete(c) } else { const i = this.parked.indexOf(c); if (i >= 0) this.parked.splice(i, 1) } const s = this.shown.get(c); if (s) { this.fleet!.remove(s); this.shown.delete(c) } }
+  /** @internal It is no part of the sums any more. */ forget(c: Car | Parked) { if (c instanceof Car) { this.flow.drop(c); this.coats.delete(c); this.drivers.delete(c) } else { const i = this.parked.indexOf(c); if (i >= 0) this.parked.splice(i, 1); const l = c.lane.kerb, k = l.findIndex((s) => s.who === c); if (k >= 0) l.splice(k, 1) } const s = this.shown.get(c); if (s) { this.fleet!.remove(s); this.shown.delete(c) } }
+  /** @internal Somebody is not on the pavement any more. */ lose(p: Person) { this.folk.drop(p); this.wears.delete(p) }
   /** @internal Which figure somebody is. */ look(p: Person) { const d = this.wears.get(p); return d && FIGURES[d.kind].model }
   /** @internal A vehicle is one of the many again: it stays where it was drawn, and glides into its lane. */ take(c: Car, coat: Coat, dress: Dress) { this.coats.set(c, coat); this.drivers.set(c, dress) }
   /** @internal One more car of a kind, with somebody at the wheel. */ make(kind: number) { const { rng } = this; return { car: new Car(kind, this.frames[kind], rng.range(0.86, 1.14)), coat: coatFor(KINDS, kind, rng), dress: this.dress(KINDS[kind].role) } }
@@ -98,8 +99,8 @@ export class Traffic {
   private fill(all = false) {
     const { rng, flow, folk, near } = this, reach = <T extends { path: Lane['path']; len: number }>(l: T[], r: number) => near.eyes.length ? l.filter((x) => { const a = x.path.at(x.len / 2, at0); return near.dist(a.x, a.z) < r + x.len / 2 }) : l
     if (near.eyes.length) {
-      for (let i = flow.cars.length - 1; i >= 0; i--) { const c = flow.cars[i]; if (!c.led && near.dist(c.x, c.z) > GONE.cars) this.forget(c) }
-      for (let i = folk.people.length - 1; i >= 0; i--) { const p = folk.people[i]; if (near.dist(p.x, p.z) > GONE.people || p.mood === 'dead' && p.t > 14 && near.dist(p.x, p.z) > 24 && this.hidden(p.x, p.y, p.z)) { folk.drop(p); this.wears.delete(p) } }
+      for (let i = flow.cars.length - 1; i >= 0; i--) { const c = flow.cars[i]; if (!c.led && (near.dist(c.x, c.z) > GONE.cars || c.wait > 40 && near.dist(c.x, c.z) > SOON.cars && this.hidden(c.x, c.y, c.z)) /* whoever is stuck comes again elsewhere */) this.forget(c) }
+      for (let i = folk.people.length - 1; i >= 0; i--) { const p = folk.people[i]; if (near.dist(p.x, p.z) > GONE.people || p.mood === 'dead' && p.t > 14 && near.dist(p.x, p.z) > 24 && this.hidden(p.x, p.y, p.z)) this.lose(p) }
     }
     const road = reach(this.road, GONE.cars), ways = reach(this.ways, GONE.people), sum = (l: { len: number }[]) => l.reduce((a, x) => a + x.len, 0), cars = road.length ? this.o.cars ?? Math.min(this.want.cars, Math.round(sum(road) / 24)) : 0, people = ways.length ? this.o.people ?? Math.min(this.want.people, Math.round(sum(ways) / 7)) : 0
     for (let i = 0, n = all ? cars * 30 : 6; i < n && flow.cars.length < cars; i++) { const k = this.roll(KINDS), l = rng.pick(road), f = this.frames[k], s = rng.range(f.len / 2 + 0.5, l.len - f.len / 2 - 0.5), q = l.path.at(s, at0); if (!Flow.fits(f, l) || !all && !this.fresh(q.x, q.y, q.z, 'cars') || !this.free(q.x, q.z)) continue; const c = this.make(k); if (flow.put(c.car, l, s)) this.take(c.car, c.coat, c.dress) }

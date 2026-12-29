@@ -15,7 +15,7 @@ const grid = (xs, zs, o = {}) => { const s = { width: 12, walk: 3, park: 2.4, ke
 const TOWN = grid([0, 45, 90, 135], [0, 42, 88, 130]), CAR = { len: 4.8, wide: 1.94, base: 2.8, top: 14, pull: 2.6 }, BUS = { len: 10.7, wide: 2.5, base: 5.9, top: 10, pull: 1.2 }, DT = 1 / 60
 function life(streets, { cars = 0, people = 0, seed = 'a', lights, left } = {}) {
   const net = new Net(streets, left ? -1 : 1, { limit: 11, lights }), rng = new Rng(seed), flow = new Flow(net, rng), folk = new Folk(net, rng), road = net.lanes.filter((l) => !l.turn && l.len > 9), ways = net.walks.filter((w) => !w.over)
-  for (let i = 0, t = 0; i < cars && t < 5000; t++) { const f = i % 17 === 5 ? BUS : CAR, l = rng.pick(road); if (Flow.fits(f, l) && flow.put(new Car(0, f, rng.range(0.85, 1.15)), l, rng.range(3, l.len - 3))) i++ }
+  for (let t = 0; flow.cars.length < cars && t < 9000; t++) { const l = rng.pick(road), f = flow.cars.length % 17 === 5 && Flow.fits(BUS, l) ? BUS : CAR; if (Flow.fits(f, l)) flow.put(new Car(0, f, rng.range(0.85, 1.15)), l, rng.range(3, l.len - 3)) } assert.equal(flow.cars.length, cars, 'all cars find a place')
   for (let i = 0; i < people; i++) { const w = rng.pick(ways); folk.put(new Person(0, rng.range(1.1, 1.7), rng.range(0.7, 1.3)), w, rng.range(0, w.len), rng.chance(0.5) ? 1 : -1) } return { net, flow, folk, step: (threats = []) => { folk.astray((p, x, y, z, r, vx, vz) => flow.block(p, x, y, z, r, vx, vz)); flow.step(DT); folk.step(DT, threats, () => true) } }
 }
 /** Is a place inside a car, or do two cars touch? */
@@ -42,6 +42,20 @@ test('a queue dissolves when what stood there is gone, and where there is room c
   const M = life(TOWN, { cars: 40, seed: 'r' }), l = M.net.lanes.find((x) => !x.turn && x.edge.from.arms.length > 2 && x.edge.to.arms.length > 2), p = l.path.at(l.len * 0.55, {}), yaw = Math.atan2(p.dx, p.dz), was = new Map(); let past = 0; for (const c of [...l.cars]) M.flow.drop(c)
   for (let i = 0; i < 60 * 300; i++) { M.flow.block(wall, p.x, 0, p.z, 1, 0, 0, 2.4, yaw); M.step(); for (const c of M.flow.cars) { if (c.lane === l) { if (was.get(c) < l.len * 0.55 && c.s >= l.len * 0.55) past++; was.set(c, c.s) } else was.delete(c); assert.ok(!inside(c, p.x, p.z, 0.6), 'nobody scrapes it') } } assert.ok(past >= 4, `${past} went round it`)
 })
+test('wrecks on lanes and in the middle of crossings hold up nobody for long: cars drive round them, and turn round where nobody gets through', () => {
+  for (const [seed, o] of Object.entries({ u: {}, v: { lights: false }, w: { left: true } })) {
+    const L = life(TOWN, { cars: 40, people: 90, seed, ...o }), { net, flow } = L, rng = new Rng(seed), wrecks = [], cross = net.nodes.filter((n) => n.arms.length > 3), put = (x, z, yaw) => wrecks.push({ x, z, yaw }), roads = net.lanes.filter((l) => !l.turn && l.edge.from.arms.length > 2 && l.edge.to.arms.length > 2)
+    put(cross[0].x + 0.5, cross[0].z - 1, 0.8); put(cross[2].x - 2, cross[2].z + 1.5, 1.4) // one car slantwise in the middle of a crossing, one at its rim
+    for (const [k, s, side, turn] of [[2, 0.5, 0, 0.2], [9, 0.6, -0.4, -0.3]]) { const l = roads[k], p = l.path.at(l.len * s, {}, side); put(p.x, p.z, Math.atan2(p.dx, p.dz) + turn) }
+    const shut = roads.find((l) => wrecks.every((w) => Math.abs(l.path.near(w.x, w.z).side) > 5)), at = shut.path.at(shut.len * 0.5, {}, -1.8 * net.side), yaw = Math.atan2(at.dx, at.dz); put(at.x, at.z, yaw + Math.PI / 2); for (const l of [shut, shut.back]) l.kerb.push({ s: l.len * 0.5, side: 3 * net.side, half: 2.4, wide: 1, v: 0, who: 'parked' }) // and one across a street, between parked cars
+    for (const c of [...flow.cars]) if (wrecks.some((w) => Math.hypot(w.x - c.x, w.z - c.z) < 10)) flow.drop(c)
+    let over = 0, turned = 0, hit = 0, wait = 0; const near = new Set(), about = new Set(), busy = (c) => Math.hypot(c.x - cross[0].x, c.z - cross[0].z) < 6
+    for (let i = 0; i < 60 * 420; i++) {
+      for (const w of wrecks) flow.block(w, w.x, 0, w.z, 0.98, 0, 0, 2.45, w.yaw); L.step(); if (i % 10) continue; for (const c of flow.cars) { wait = Math.max(wait, c.wait); if (busy(c) && c.v > 1) { if (!near.has(c)) over++; near.add(c) } else near.delete(c); if (c.about) { if (!about.has(c)) turned++; about.add(c) } else about.delete(c); for (const w of wrecks) if (Math.hypot(w.x - c.x, w.z - c.z) < 7 && touch(c, { ...w, half: 2.45, frame: { wide: 1.96 } })) hit++; assert.ok(Math.abs(c.side) < 9, `car ${c.id} is ${c.side} m beside its lane`) }
+    }
+    assert.ok(wait < 180, `${seed}: somebody waited ${wait.toFixed(0)} s`); assert.ok(over > 20, `${seed}: ${over} cars got over the crossing with a wreck on it in seven minutes`); assert.ok(turned > 0, `${seed}: ${turned} turned round before a street where nobody gets through`); assert.equal(hit, 0, `${seed}: ${hit} times one touched a wreck`)
+  }
+})
 test('people leap out of the way, those who are struck get up again, and whoever is frightened runs', () => {
   const L = life(TOWN, { people: 200, seed: 'p' }); for (let i = 0; i < 120; i++) L.step(); const on = (w) => L.folk.people.filter((p) => p.walk === w).length, w = L.net.walks.filter((x) => !x.over && x.len > 20 && Math.abs(x.path.at(0, {}).dx - x.path.at(x.len, {}).dx) < 0.01).sort((a, b) => on(b) - on(a))[0], q = w.path.at(0, {})
   const said = []; for (let s = -20; s < w.len + 6; s += 13 * DT) { w.path.at(s, q); L.step([{ who: 'me', x: q.x, y: q.y, z: q.z, vx: q.dx * 13, vz: q.dz * 13, speed: 13, long: 2.3, wide: 0.95 }]); said.push(...L.folk.news.splice(0).map((n) => n.what)) } assert.ok(said.filter((x) => x === 'leap').length >= 2, said.join()); assert.ok(said.filter((x) => x === 'struck').length * 3 <= said.filter((x) => x === 'leap').length, `most get away: ${said}`)
@@ -63,6 +77,12 @@ test('on hills and in banked bends cars lie on the road, nose and tail', async (
     const r = await s.eval((g) => g.state.T.cars.map((c) => { const k = c.frame.base / 2, x = Math.sin(c.yaw) * k, z = Math.cos(c.yaw) * k, { high } = g.state, off = (m) => Math.abs(c.y - Math.sin(c.pitch) * k * m - high(c.x + x * m, c.y, c.z + z * m)); return { off: Math.max(off(1), off(-1)), pitch: Math.abs(c.pitch) } }))
     assert.ok(r.length > 20 && r.every((x) => x.off < 0.16), `${what}: ${Math.max(...r.map((x) => x.off)).toFixed(2)} m off the road`); assert.ok(r.some((x) => x.pitch > 0.02), `${what} goes up and down`); assert.deepEqual(await s.errors(true), []); await s.close()
   }
+})
+test('cars at the kerb stand on their wheels in the third city as in the first, whoever had their room on the card before them', async () => {
+  const s = await play(`g.sky(); for (let i = 0; i < 12; i++) g.character('casual_m_1', { pos: [i - 6, 3] }); g.state.c = g.city({ blocks: [2, 2], seed: 3, level: { at: [0, 0, 60] } })`, { blind: true, live: true }); for (let i = 0; i < 3; i++) {
+    const r = await s.eval(async (g, i) => { if (i) g.go('play', {}, 0); await __geco.run(0.5); __geco.draw(0); const F = g.state.c.traffic.fleet, all = [...F.shown].filter((o) => !o.car); return { all: all.length, tilted: all.filter((o) => { const C = F.stands[o.stand].stand.copies, at = (C.base + o.slot * C.each + 2) * 4; return g.render.gpu.bones.slice(at, at + 4).some((x) => x !== 0) }).length } }, i)
+    assert.ok(r.all > 10, JSON.stringify(r)); assert.equal(r.tilted, 0, `city ${i + 1}: ${JSON.stringify(r)}`)
+  } assert.deepEqual(await s.errors(true), []); await s.close()
 })
 const CITY = `const c = g.city({ blocks: [3, 3], seed: 3, take: true }), hero = g.character('casual_m_3', { control: true, pos: c.streets[4], hp: 100 }); Object.assign(g.state, { c, T: c.traffic, hero, said: [] }); for (const e of ['theft', 'crashed', 'struck', 'wanted', 'escaped', 'busted']) g.on(e, (a: any, b: any) => g.state.said.push([e, typeof b === 'number' ? b : 0]))`, CONTROLS = { blind: true, imports: 'vehicleControls', config: `controls: vehicleControls('car', { look: true, sprint: true, interact: true })` }
 /** The nearest car that stands on its lane, with the hero beside its door. */
