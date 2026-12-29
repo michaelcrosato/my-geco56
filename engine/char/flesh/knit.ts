@@ -120,7 +120,7 @@ function lift(folds: Fold[], x: number, y: number, z: number): number {
 /** Something worn as it would be if all its openings were wider and its ends higher: what lies under that is never seen, whoever bends. */
 const shorter = (b: Blob, m: number): Blob => b.carve ? { ...b, r: b.r.map((r) => r + m) } : b.cut ? { ...b, cut: [b.cut[0] + m, b.cut[1]] } : b
 
-/** One more whenever something else comes out of the same plan: browsers keep what was made. */ export const EDITION = 3
+/** One more whenever something else comes out of the same plan: browsers keep what was made. */ export const EDITION = 4
 /** Degrees of detail. */ export const LEVELS = COARSE.length
 /** Makes one degree of detail: 0 is the finest. */
 export function knit(plan: Plan, level: number): Knit {
@@ -140,7 +140,7 @@ export function knit(plan: Plan, level: number): Knit {
     lie.a[v * 4 + 3] = Math.min(255, s.stuff === 1 ? s.size : girth ? Math.max(2, Math.round(girth / (print ? s.size : 0.0095) / 2) * 2) : 0) * 128
   }
   const paint = (v: number, r: number, g: number, b: number, near = 0) => { col.a[v * 4] = unit(r) * 65535; col.a[v * 4 + 1] = unit(g) * 65535; col.a[v * 4 + 2] = unit(b) * 65535; col.a[v * 4 + 3] = unit(nearly(near)) * 65535 }
-  /** Metres that something gives way to a skirt over it, and a little below that as well: who raises a knee has the hem slide down his thigh. */ const under = (x: number, y: number, is: (c: Cover) => boolean) => { let d = 0; if (Math.abs(x) < 0.34 * big) for (const c of plan.covers) if (is(c) && y < c.from) d = Math.max(d, c.deep * ease((y - c.to) / (0.03 * big)), Math.min(c.deep, 0.055 * big) * ease((y - c.to) / (0.06 * big) + 2) * ease((y - 0.3 * big) / (0.1 * big))); return -d }
+  /** Metres that something gives way to a skirt over it, and a little below that as well: who raises a knee has the hem slide down his thigh. */ const under = (x: number, y: number, is: (c: Cover) => boolean) => { let d = 0; if (Math.abs(x) < 0.34 * big /* not what is on his arms */) for (const c of plan.covers) if (is(c) && y < c.from) d = Math.max(d, c.deep * ease((y - c.to) / (0.03 * big)), Math.min(c.deep, 0.055 * big) * ease((y - c.to) / (0.06 * big) + 2) * ease((y - 0.3 * big) / (0.1 * big))); return -d }
 
   /** Which region a corner of a colour belongs to. */
   const partOf = (r: number, c: number, d: number, e: number) => { const b = plan.colors[r], x = (c + 0.01) / (b[0] + 0.01), y = (d + 0.01) / (b[1] + 0.01), z = (e + 0.01) / (b[2] + 0.01), hi = Math.max(x, y, z); return hi > 1.9 || hi > 2.1 * Math.min(x, y, z) ? plan.trim : r }
@@ -169,7 +169,7 @@ export function knit(plan: Plan, level: number): Knit {
       put(w, l, chains[c0].girth, l.region, x, y, z, a, b, c); let [r, g, bl] = l.c; if (l.dabs) for (const p of l.dabs) { const px = p.both ? Math.abs(x) : x, d = Math.hypot((px - p.at[0]) / p.r[0], (y - p.at[1]) / p.r[1], (z - p.at[2]) / p.r[2]); if (d >= 1) continue; const t = p.much * ease((1 - d) / Math.max(0.01, p.soft)); r += (p.c[0] - r) * t; g += (p.c[1] - g) * t; bl += (p.c[2] - bl) * t }
       if (l.inks) for (const p of l.inks) { let d = 1e9; for (let i = p.from; i < p.to; i++) d = Math.min(d, f.one(i, x, y, z)); if (d >= p.reach) continue; const t = p.much * ease(1 - d / p.reach); r += (p.c[0] - r) * t; g += (p.c[1] - g) * t; bl += (p.c[2] - bl) * t }
       if (l.maw) { const p = l.maw, d = Math.hypot((x - p.at[0]) / p.r[0], (y - p.at[1]) / p.r[1], (z - p.at[2]) / p.r[2]), t = ease((1.06 - d) / 0.12); r += (p.c[0] - r) * t; g += (p.c[1] - g) * t; bl += (p.c[2] - bl) * t }
-      region.a[w] = partOf(l.region, r, g, bl); const o = shade(x, y, z, a, b, c, l.sky); paint(w, r * (o + (1 - o) * l.deep[0]), g * (o + (1 - o) * l.deep[1]), bl * (o + (1 - o) * l.deep[2]), chains[c0].hides ? under(x, y, (q) => plan.layers.indexOf(l) < q.layers) : 0); return w
+      region.a[w] = partOf(l.region, r, g, bl); const o = shade(x, y, z, a, b, c, l.sky); paint(w, r * (o + (1 - o) * l.deep[0]), g * (o + (1 - o) * l.deep[1]), bl * (o + (1 - o) * l.deep[2]), chains[c0].hides ? under(0 /* a leg, however far out the thighs of a giant are */, y, (q) => plan.layers.indexOf(l) < q.layers) : 0); return w
     }
     const far = (a: number, b: number) => (Q[a * 3] - Q[b * 3]) ** 2 + (Q[a * 3 + 1] - Q[b * 3 + 1]) ** 2 + (Q[a * 3 + 2] - Q[b * 3 + 2]) ** 2, tri = (a: number, b: number, c: number) => {
       if (!keep(a, b, c)) return; idx.room(6); const i = idx.a; let o = idx.n; i[o++] = corner(a, 0); i[o++] = corner(b, 0); i[o++] = corner(c, 0); if (half) { i[o++] = corner(a, 1); i[o++] = corner(c, 1); i[o++] = corner(b, 1) } idx.n = o

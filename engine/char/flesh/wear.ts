@@ -1,7 +1,7 @@
 // Clothes. What lies close to the body is a field like the flesh, a little wider, so it bends with it and has folds where cloth is pressed
 // together; what hangs is a sheet; what is sewn on are bands and buttons. Each garment goes over all that he wears already.
 import { PATTERNS, STUFF } from './look'
-import type { Blob, V3 } from '../creature-mesh'
+import { Field, type Blob, type V3 } from '../creature-mesh'
 import { band, cuff, girth, gripOf, onto, pinned, rowsOf, sheet, type Grip, type Spot } from './cloth'
 import { add, ARM, LEG, mix, shade, sign, SIDES, size, sub, TRUNK, unit, type Figure } from './figure'
 import { Heap } from './hair'
@@ -43,31 +43,33 @@ export class Wardrobe {
     const body = trunk(f, g, loose).filter((_, i) => i !== 4), blobs = [...this.hem(body, y, 0.008 * k), ...(o.sleeves > 0 ? [0, 1].flatMap((i) => arm(f, i as 0 | 1, ga, o.sleeves, { loose: 1.2, flare: (o.flare ?? 0) * k })) : [0, 1].map((i) => ball(ARM[i], add(f.at(`upperarm_${SIDES[i]}`), [-0.02 * k * sign(i as 0 | 1), -0.006 * k, 0]), [0.05 * f.t + ga, 0.055 * f.t + ga, 0.056 * f.t + ga], 0.04 * k)))]
     if (o.hem < 0.6 && !o.into) for (const i of [0, 1] as const) blobs.push({ ...limb(TRUNK, [sign(i) * 0.075 * k * f.n.hips, y, f.at('pelvis')[2] + 0.028 * k], [sign(i) * 0.075 * k * f.n.hips, y + 0.16 * k, f.at('pelvis')[2] + 0.028 * k], (0.094 + 0.02 * (1 - o.hem)) * f.t * (0.5 + 0.5 * f.n.hips) + g, 0.07 * f.t + g, 0.06 * k), cut: [0, 0.008 * k] })
     const R = 0.054 * k * (0.35 + 0.65 * f.n.thick), carve = (b: Blob, soft = 0.006) => blobs.push({ ...b, k: soft * k, carve: true })
-    const roll = add(mix(N, f.at('head'), 0.56), [0, 0, -0.004 * k]); if (o.neck === 'high') blobs.push({ ...limb(TRUNK, roll, add(N, [0, -0.02 * k, 0]), R + g + 0.004 * k, R + g + 0.012 * k, 0.03 * k), cut: [0, 0.008 * k] })
-    else {
-      const w = o.neck === 'open' ? 1.5 : o.collar ? 0.7 : 1.2; carve(limb(TRUNK, add(N, [0, (o.collar ? 0.004 : -0.012) * k, (o.neck === 'open' ? 0.03 : o.collar ? 0.004 : 0.012) * k]), add(N, [0, 0.12 * k, (o.neck === 'open' ? 0.045 : 0.03) * k]), R * w + over.trunk, R * w * 1.25 + over.trunk, 0)); 
+    // Whatever is put on or cut out round his neck ends before his back, however slim that is: else a roll neck comes out through the coat over it when he bends his head, and a cut leaves a hole at his nape: a wall thinner than a cell and a half of the knit falls between its cells.
+    const whole = [...blobs], backs = [0, 0.03, 0.05, 0.065].flatMap((x) => [-0.11, -0.09, -0.07, -0.05, -0.035, -0.015, 0.005, 0.025].map((h): V3 => [x * k, N[1] + h * k, f.meet(whole, [x * k, N[1] + h * k, -f.n.tall], [0, 0, 1])?.[2] ?? 0])).filter((p) => p[2] < N[2] - 0.03 * k)
+    /** Moves something ahead until so much cloth is left behind it, at all places up to that height. */ const before = (make: (ahead: number) => Blob, gap: number, high: number) => { let b = make(0); for (let i = 1; i < 20; i++) { const F = new Field([b]); if (backs.every((p) => p[1] > N[1] + high * k || F.at(p[0], p[1], p[2], F.all) > gap * k)) break; b = make(i * 0.01 * k) } return b }
+    const roll = add(mix(N, f.at('head'), 0.56), [0, 0, -0.004 * k]); if (o.neck === 'high') blobs.push(before((z) => ({ ...limb(TRUNK, roll, add(N, [0, -0.02 * k, z]), R + g + 0.004 * k, R + g + 0.012 * k, 0.03 * k), cut: [0, 0.008 * k] }), 0.014, -0.03))
+    let hole: [V3, V3, number, number] | undefined; if (o.neck !== 'high') {
+      const w = o.neck === 'open' ? 1.5 : o.collar ? 0.7 : 1.2, r = R * w + over.trunk, at = (z: number): [V3, V3, number, number] => [add(N, [0, (o.collar ? 0.004 : -0.012) * k, (o.neck === 'open' ? 0.03 : o.collar ? 0.004 : 0.012) * k + z]), add(N, [0, 0.12 * k, (o.neck === 'open' ? 0.045 : 0.03) * k]), r, R * w * 1.25 + over.trunk]; carve(before((z) => limb(TRUNK, ...(hole = at(z)), 0), 0.026, -0.03))
     }
     if (o.neck === 'v' || o.neck === 'open') { // a wedge out of its front, down to a point
-      const low = this.high(2) - (o.depth ?? 0.5) * (this.high(2) - this.high(1)), a = 0.04 * k + R * 0.6, z = f.meet(blobs.filter((b) => !b.carve), [0, low, f.n.tall], [0, 0, -1])?.[2] ?? N[2] + 0.13 * k; carve({ ...limb(TRUNK, [0, low, z], [0, N[1] + 0.05 * k, N[2] + 0.075 * k], 0.005 * k, a, 0), flat: 2.3 }, 0.004)
+      const low = this.high(2) - (o.depth ?? 0.5) * (this.high(2) - this.high(1)), a = 0.04 * k + R * 0.6, z = f.meet(whole, [0, low, f.n.tall], [0, 0, -1])?.[2] ?? N[2] + 0.13 * k; carve(before((to) => ({ ...limb(TRUNK, [0, low, z], [0, N[1] + 0.05 * k, N[2] + 0.075 * k + to], 0.005 * k, a, 0), flat: 2.3 }), 0.026, 0.03), 0.004)
     }
     if (o.open) carve({ form: 'box', bone: TRUNK, at: [0, (y + N[1]) / 2 - 0.05 * k, N[2] + 0.19 * k], r: [o.open * k, (N[1] - y) / 2 + 0.1 * k, 0.18 * k], round: 0.004 * k })
     f.along({ ...this.look(o, o.region ?? 'top'), blobs, h: 0.0162, even: true, covers: true, deep: DEEP, folds: this.creases(o, o.sleeves, o.hem) }, { arms: o.sleeves ? (o.sleeves > 1 ? 0.0275 : 0.041) * f.t + ga : undefined }); const sewn = f.layers.length - 1; this.outer = blobs; this.worn.push(blobs); over.trunk = g; over.arms = Math.max(over.arms, o.sleeves ? ga : 0)
     // Hems: a band round each sleeve, round the neck and below.
     const H = new Heap(), rim = o.trim ?? shade(o.c, 0.86), w = 0.018 * k, t = 0.005 * k; if (o.sleeves > 0) for (const i of [0, 1] as const) { const s = SIDES[i], S = f.at(`upperarm_${s}`), E = f.at(`lowerarm_${s}`), W = f.at(`hand_${s}`), fore = o.sleeves > 1, A = fore ? E : S, B = fore ? W : E, l = size(sub(B, A)); band(H, cuff(f, blobs, ARM[i], A, B, (fore ? o.sleeves - 1 : o.sleeves) - w * 0.42 / l), w, t, { closed: true }) }
-    if (o.neck === 'v') { // and along both sides of the wedge
-      const low = this.high(2) - (o.depth ?? 0.5) * (this.high(2) - this.high(1)), top = N[1] + 0.012 * k, a = 0.04 * k + R * 0.6, whole = blobs.filter((b) => !b.carve)
-      for (const s of [1, -1]) { const line: Spot[] = []; for (let i = 0; i <= 14; i++) { const t = i / 14, y = low - 0.006 * k + (top - low) * t, u = Math.max(0, (y - low) / (N[1] + 0.05 * k - low)), q = onto(f, whole, [s * (0.004 * k + a * 0.94 * u * u * (3 - 2 * u)), y, f.n.tall], [0, 0, -1], 0.001 * k); if (q) line.push(q) } if (line.length > 4) band(H, line, 0.015 * k, 0.006 * k, { round: 0.7 }) }
+    if (o.neck === 'v') { // up along one side of the wedge, round his nape and down along the other
+      const low = this.high(2) - (o.depth ?? 0.5) * (this.high(2) - this.high(1)), top = N[1] + 0.012 * k, a = 0.04 * k + R * 0.6, sides = [1, -1].map((s) => { const line: Spot[] = []; for (let i = 0; i <= 14; i++) { const t = i / 14, y = low - 0.006 * k + (top - low) * t, u = Math.max(0, (y - low) / (N[1] + 0.05 * k - low)), q = onto(f, whole, [s * (0.004 * k + a * 0.94 * u * u * (3 - 2 * u)), y, f.n.tall], [0, 0, -1], 0.001 * k); if (q) line.push(q) } return line }), n = 28; if (sides.every((l) => l.length > 4)) band(H, [...sides[0], ...this.edge(blobs, hole!, n).filter((_, i) => i > n * 0.19 && i < n * 0.81), ...sides[1].reverse()], 0.021 * k, 0.006 * k, { round: 0.7 })
     }
-    if (o.neck === 'round' && !o.collar) band(H, this.edge(blobs, R * 1.2 + over.trunk - d), 0.013 * k, 0.0055 * k, { closed: true, round: 0.9 })
+    if (o.neck === 'round' && !o.collar) band(H, this.edge(blobs, hole!), 0.02 * k, 0.0055 * k, { closed: true, round: 0.9 })
     if (o.neck === 'high') band(H, Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2, d: V3 = [Math.sin(a), 0, Math.cos(a)]; return { p: add(add(roll, [0, (0.002 - 0.008 * Math.cos(a)) * k, 0]), d, R + g + 0.004 * k), out: d } }), 0.03 * k, 0.007 * k, { closed: true, round: 0.9 })
     if (o.hem < 0.7 && !o.into) band(H, girth(f, this.round(blobs), y + w * 0.38, 36), w, t, { closed: true }); if (H.n) f.patch({ ...this.look(o, o.region ?? 'top'), c: rim, much: 0, stuff: STUFF[o.stuff].id, ...H.arrays, on: sewn }); return first
   }
 
-  /** Where the opening for the neck meets the outside of a garment: a line round it. */
-  private edge(blobs: Blob[], r: number, n = 28): Spot[] {
-    const { f, k } = this, N = f.at('neck_01'), whole = blobs.filter((b) => !b.carve), F = f.field(whole), all = whole.map((_, i) => i); return Array.from({ length: n }, (_, i) => {
-      const a = i / n * Math.PI * 2, d: V3 = [Math.sin(a), 0, Math.cos(a)], at = (t: number): V3 => [N[0] + d[0] * r * (1 + 0.25 * t), N[1] + (-0.05 + 0.17 * t) * k, N[2] + 0.012 * k + 0.018 * k * t + d[2] * r * (1 + 0.25 * t)]; let lo = -0.4, hi = 1; for (let j = 0; j < 14; j++) { const m = (lo + hi) / 2, p = at(m); if (F.at(p[0], p[1], p[2], all) < 0) lo = m; else hi = m }
-      return { p: at(lo), out: unit([d[0], 0.9, d[2] + 0.25]) } })
+  /** Round the opening for the neck, on the outside of a garment and a little below its edge: where it gets thinner than a cell the cloth ends sooner than it should, in points, and the trim covers those. */
+  private edge(blobs: Blob[], [low, high, r0, r1]: [V3, V3, number, number], n = 28): Spot[] {
+    const { f, k } = this, whole = blobs.filter((b) => !b.carve), F = f.field(whole), all = whole.map((_, i) => i); return Array.from({ length: n }, (_, i) => {
+      const a = i / n * Math.PI * 2, d: V3 = [Math.sin(a), 0, Math.cos(a)], at = (t: number): V3 => add(mix(low, high, t), d, r0 + (r1 - r0) * t); let lo = -0.8, hi = 1; for (let j = 0; j < 14; j++) { const m = (lo + hi) / 2, p = at(m); if (F.at(p[0], p[1], p[2], all) < 0) lo = m; else hi = m }
+      const p = at(lo), c = mix(low, high, lo), far = f.n.tall; return onto(f, whole, [c[0] + d[0] * far, p[1] - 0.009 * k, c[2] + d[2] * far], [-d[0], 0, -d[2]], 0.001 * k) ?? { p, out: unit([d[0], 0.9, d[2] + 0.25]) } })
   }
 
   /** Trousers. to: 1 the knee, 2 the ankle. */

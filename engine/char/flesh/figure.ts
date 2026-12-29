@@ -56,7 +56,7 @@ export class Figure {
   /** One more limb of a kind of its own, with one bone or several in a row. */
   chain(c: Chain) { return this.chains.push(c) - 1 }
   /** Where a line from a place meets the skin of a field, or the place itself. */
-  meet(blobs: Blob[], from: V3, dir: V3, far = 2): V3 | null { return march(this.field(blobs), from, dir, far) }
+  meet(blobs: Blob[], from: V3, dir: V3, far = 2 * this.n.tall): V3 | null { return march(this.field(blobs), from, dir, far) }
   private fields = new WeakMap<Blob[], Field>(); field(blobs: Blob[]) { let f = this.fields.get(blobs); if (!f || f.n !== blobs.length) this.fields.set(blobs, f = new Field(blobs)); return f }
   layer(l: Wanted) { this.layers.push({ ...PLAIN, deep: [0.3, 0.2, 0.26], last: 2, ...l }) }
   /** The same for what reaches along his limbs. arms, legs: metres from its middle to its skin where it is thinnest: if cells are too wide for that, these limbs are made in finer ones, near by and far away. zones: those it is made in already. */
