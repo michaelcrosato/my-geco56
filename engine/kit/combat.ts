@@ -312,8 +312,8 @@ declare module '../game' {
     pickup(o: PickupOptions): Entity
     /** Scatters things around a place that then fly to the player: g.loot(enemy, { coin: 5, heart: 1 }, (what) => { if (what === 'coin') g.state.gold++ }). Names are shapes of g.pickup or library models. */
     loot(at: Place, what: Partial<Record<PickupShape | (string & {}), number>>, get: (what: string, who: any) => void, o?: LootOptions): void
-    /** Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). remove() of what it gives back takes the offer away again. */
-    use(e: Entity | LevelThing | Place, o: UseOptions): { remove(): void }
+    /** Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). What it gives back has remove(), which takes the offer away again, and thing: at a place without one that is an entity of its own, for tests: t.use(offer.thing). */
+    use(e: Entity | LevelThing | Place, o: UseOptions): { /** What is used: at a place without a thing an entity that stands for it. */ thing: Entity; remove(): void }
     /** A place that notices who comes and goes. */
     zone(o: ZoneOptions): Entity
     /** Puts a character back at the last g.checkpoint with full health. */
@@ -460,7 +460,7 @@ export const combatPlugin: Plugin = {
     const usable: Usable[] = (this as any).usable = []; (g as any)._usable = usable; g._fight = (e, dt) => fights(g, e, dt)
     g.use = (what, o) => {
       check(o, 'UseOptions', 'g.use'); const spot = what instanceof Entity || what instanceof LevelThing ? undefined : spotOf(g, what, o.label), e = spot ?? (what instanceof LevelThing ? what.entity : what as Entity), a = o.action ?? 'interact'; if (!g.inputs.index.has(a)) fail(`g.use() needs the "${a}" action, which this game does not have.`, `Add it: game({ controls: { ${a}: true, … } }).`)
-      const one: Usable = { e, o, done: false }, remove = () => { const i = usable.indexOf(one); if (i >= 0) usable.splice(i, 1); spot?.remove() }; usable.push(one); e.on('remove', remove); return { remove }
+      const one: Usable = { e, o, done: false }, remove = () => { const i = usable.indexOf(one); if (i >= 0) usable.splice(i, 1); spot?.remove() }; usable.push(one); e.on('remove', remove); return { thing: e, remove }
     }
     g.zone = (o) => {
       check(o, 'ZoneOptions', 'g.zone'); const e = new Entity(g, { pos: o.pos, tag: o.tag, data: { $zone: o.by ?? 'player' } }), inside = new Set<Entity>(), by = o.by ?? 'player', s = o.size, r = o.r ?? (s ? 0 : 2)
