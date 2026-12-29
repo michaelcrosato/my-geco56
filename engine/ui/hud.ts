@@ -281,6 +281,8 @@ export class Hud {
     for (const p of this.player ? [this.player] : g.players) { const e = p.entity as any; if (!e?.alive || !p.local || p.bot) continue; if (e.aiming > 0.3 || p.data.$aims || g.time - (e.data.$hurtAt ?? -99) < 3 || (g.ai?.brains ?? []).some((b) => b.on && b.e.alive && b.level === 'alert' && b.target === e && !b.def?.peaceful && b.e.dist(e) < (e.arms ? 500 : 26))) this.tense = 2.5 }
     const { busy } = this, one = busy || this.small; this.toasts.classList.toggle('ui-brief', busy); if (one !== this.one) { this.one = one; this.pick() }
   }
+  /** @internal What rests in a calm picture shows itself for so many seconds. */ stir(id: string, seconds: number) { const i = this.items.get(id); if (i) i.stir = Math.max(i.stir ?? 0, seconds) }
+  /** @internal Somebody is after them, or they look down their sights. */ get hunted() { return this.tense > 0 }
   /** @internal The goal rests with its signs: a calm picture shows it only for a while. */ get rests() { return this.hushed }
   /** Which camera it belongs to. */ private get view() { return this.player ? Math.min(this.player.view, this.g.render.rigs.length - 1) : 0 }
   /** @internal Whoever speaks to everybody in a divided picture is heard in each part of it. */
@@ -468,6 +470,8 @@ export class Hud {
   }
   /** @internal Shows a lesson once more that has gone after a while without being done. False: there is none. */
   remind(text: string): boolean { const l = this.lessons.find((x) => x.text === text); if (!l) return false; if (l.quiet || l.away) { l.quiet = l.away = undefined; l.t = 0; this.teach() } return true }
+  /** @internal They have done it before anybody explained it: the lesson need not come any more. */
+  known(text: string, once: string) { learn(this.g, once); const l = this.lessons.find((x) => x.early && x.text === text); if (l) { this.lessons.splice(this.lessons.indexOf(l), 1); l.end() } }
   /** @internal the picture was divided, or is whole again */ divided() { this.dirty = true; if (this.aimed && !this.player) this.crosshair(...this.aimed); this.teach(); for (const s of this.signs) this.stick(s) }
   /** Shows the lesson of now, never more than one. What everybody shall learn is counted here and shown in each part of a divided picture. */
   private teach() {
