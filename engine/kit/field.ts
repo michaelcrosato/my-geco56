@@ -3,7 +3,7 @@ import { BoxGeometry, Mesh, MeshBasicMaterial, Vector3, type Object3D } from 'th
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed, suggest } from '../core/errors'
-import { toVec, type Place, type Tint } from '../core/math'
+import { smooth, toVec, type Place, type Tint } from '../core/math'
 import type { Sculpture } from '../render/sculpt'
 import type { HeldOptions } from '../char/held'
 import { teach as teaches } from '../ai/bots'
@@ -20,7 +20,7 @@ import { Gardener } from './field/gardener'
 import { LOOKS } from './field/grow'
 import { Worker, WORKS } from './field/hands'
 import { Plot, type FieldSquare, type FieldWork, type Weather } from './field/rules'
-import { Beds, packet, Plants, yieldMesh } from './field/show'
+import { Beds, dyeOf, packet, Plants, yieldMesh } from './field/show'
 import { gardenTool, HANGS, type GardenTool } from './field/tools'
 import { Frame } from './frame'
 import { keepsOf, noKeeps } from './keep'
@@ -71,12 +71,12 @@ export class Field {
   constructor(readonly g: Game, readonly o: FieldOptions, beds?: Beds, private readonly flights?: Flights) {
     const [cols, rows] = o.size ?? [8, 6]; if (!(cols >= 1 && rows >= 1 && Number.isInteger(cols) && Number.isInteger(rows)) || cols * rows > 1600) fail(`g.field(): ${cols} × ${rows} squares is not a usable size.`, 'Give whole numbers, up to 1600 squares together: size: [8, 6]. For more ground make several fields.')
     this.cols = cols; this.rows = rows; const cell = this.cell = o.cell ?? 1; if (!(cell >= 0.4 && cell <= 4)) fail(`g.field(): a cell of ${cell} m is out of range.`, 'Use 0.4 to 4 metres; 1 suits people.')
-    this.yaw = o.rot ?? 0; this.crops = readCrops(o.crops, 'g.field()'); const land = (g as any).land as { found(at: { x: number; z: number }, r: number, w: number, d: number): { y: number }; bare: NonNullable<Field['bare']>['bare'] } | undefined
+    this.yaw = o.rot ?? 0; this.crops = readCrops(o.crops, 'g.field()'); const land = (g as any).land as { found(at: { x: number; z: number }, r: number, w: number, d: number, y?: number, grass?: (x: number, z: number) => number): { y: number }; bare: NonNullable<Field['bare']>['bare'] } | undefined
     const e = g.players[0]?.entity, at = this.pos = toVec(o.at ?? (e ? [e.pos.x + Math.sin(e.yaw) * (3 + rows / 2), e.pos.z + Math.cos(e.yaw) * (3 + rows / 2)] : [0, 3 + rows / 2]), new Vector3(), (x, z) => g.groundAt(x, z), 'g.field at'), c = Math.abs(Math.cos(this.yaw)), s = Math.abs(Math.sin(this.yaw)), w = (cols * c + rows * s) * cell, d = (cols * s + rows * c) * cell
-    const lies = !!land && !(Array.isArray(o.at) && o.at.length === 3), bed = !!(o.bed ?? !lies); this.top = bed ? RIM - 0.07 : 0; if (lies) { at.y = land!.found(at, Math.hypot(cols, rows) * cell / 2, w, d).y; if (!bed) this.bare = land }
+    const lies = !!land && !(Array.isArray(o.at) && o.at.length === 3), bed = !!(o.bed ?? !lies); this.top = bed ? RIM - 0.07 : 0; if (lies) { at.y = land!.found(at, Math.hypot(cols, rows) * cell / 2 + FADES, w, d, undefined, bed ? undefined : (x, z) => { const [q, r] = this.inside(x, z), out = Math.hypot(Math.max(0, -q, q - cols), Math.max(0, -r, r - rows)) * cell; return LAWN + (1 - LAWN) * smooth(0.2, FADES, out) }).y; if (!bed) this.bare = land }
     this.plot = new Plot({ cols, rows, crops: this.crops, withers: o.withers === false ? Infinity : o.withers ?? 3, roofed: !!o.roofed, weeds: !!o.weeds, giants: o.giants === false ? 0 : 1 / 30 }, g.rng, { ripe: (q) => g.emit('ripe', q.crop, q, this), dead: (q, why) => g.emit('withered', q.crop, q, this, why) })
     if (o.dug) for (const q of this.plot.squares) this.plot.do('dig', q); const across = o.across ?? cols >= rows
-    if (g.render && beds) { this.earth = new Earth(g, { at: at.clone().setY(at.y + this.top), yaw: this.yaw, cell, cols, rows, across: !across, bed, color: o.earth }); this.plants = new Plants(beds, this.crops, (q, out) => { this.place(q, out); out.y += this.top; return out }, this.yaw + (across ? 0 : Math.PI / 2), cell) }
+    if (g.render && beds) { this.earth = new Earth(g, { at: at.clone().setY(at.y + this.top), yaw: this.yaw, cell, cols, rows, across: !across, bed, color: o.earth }); this.plants = new Plants(beds, this.crops, (q, out) => { this.place(q, out); out.y += this.top; return out }, (q) => this.plot.rests(q, this.season), this.yaw + (across ? 0 : Math.PI / 2), cell) }
     if (this.top) this.body = frameModel(g, cols * cell, rows * cell, o.bed === 'stones').put({ pos: [at.x, at.y, at.z], rot: this.yaw, tag: 'bed', body: 'static' })
     else if (lies && o.edge !== false) this.body = cordModel(g, cols * cell + 0.3, rows * cell + 0.3).put({ pos: [at.x, at.y, at.z], rot: this.yaw, body: 'none' })
     if (o.crows) this.crows = new Crows(this); const hours = hoursOf(g); if (o.day !== undefined) { if (!(o.day > 0)) fail(`g.field(): a day of ${o.day} s is no day.`, 'Give seconds: day: 120.'); hours.day = o.day } this.leave.push(hours.on((h, weather) => this.pass(h, weather))); this.leave.push(keepsOf(g).put('field', { get: () => this.plot.save(), set: (v) => { this.plot.load(v ?? {}); this.draw(true) } }))
@@ -204,7 +204,7 @@ export class Field {
   /** Takes it away, with all that grows there. */
   remove() { if (!this.alive) return; this.alive = false; for (const f of this.leave) f(); for (const w of this.workers.values()) w.end(); for (const f of [...this.framed.values(), ...this.marks]) f.dispose(); this.plants?.clear(); this.crows?.clear(); this.warm = false; this.tent?.removeFromParent(); this.tent?.geometry.dispose(); this.tent?.material.dispose(); this.earth?.dispose(); this.body?.remove() }
 }
-/** Metres that a raised bed is high. */ const RIM = 0.17; /** Squares after taps that are framed at most. */ const MARKS = 16
+/** Metres that a raised bed is high. */ const RIM = 0.17; /** Share of the grass that stands where nobody has dug yet, and metres over which it goes over into the meadow. */ const LAWN = 0.44, FADES = 1.8; /** Squares after taps that are framed at most. */ const MARKS = 16
 /** Does it stand alone on a hill of its own? */ const single = (look: string) => LOOKS[look].to === 1
 /** The frame of a raised bed: boards with posts at the corners, or stones side by side; and the earth in it, on which one stands. */
 function frameModel(g: Game, w: number, d: number, stones: boolean): Sculpture {
@@ -233,8 +233,8 @@ function cordModel(g: Game, w: number, d: number): Sculpture {
 function teach(g: Game, F: Field) {
   const all: Parameters<typeof learn>[1] = {}; for (const k of F.crops.values()) {
     const seasons = k.seasons.length === 4 || F.o.roofed ? '' : seasonsOf(k), days = t.n(k.days, { one: '{count} day', other: '{count} days' } /* how long a plant takes to ripen */)
-    all[k.id] = { label: k.label, text: k.text, model: () => yieldMesh(g, k.look), price: k.price, pays: 1 }
-    all[`${k.id}_seeds`] = { label: t`${k.label} seeds` /* a bag of seeds: Carrot seeds */, text: seasons ? t`Sow in ${seasons}. ${days}.` /* on a bag of seeds: Sow in spring and autumn. 3 days. */ : `${days}.`, model: () => packet(g, k.look), price: k.seeds, tool: 'sow', of: k.id, hold: HANGS.seeds, now: () => F.plot.inSeason(k.id, hoursOf(g).weather.season) }
+    all[k.id] = { label: k.label, text: k.text, model: () => yieldMesh(g, k.look, dyeOf(k)), price: k.price, pays: 1 }
+    all[`${k.id}_seeds`] = { label: t`${k.label} seeds` /* a bag of seeds: Carrot seeds */, text: seasons ? t`Sow in ${seasons}. ${days}.` /* on a bag of seeds: Sow in spring and autumn. 3 days. */ : `${days}.`, model: () => packet(g, k.look, dyeOf(k)), price: k.seeds, tool: 'sow', of: k.id, hold: HANGS.seeds, now: () => F.plot.inSeason(k.id, hoursOf(g).weather.season) }
   }
   learn(g, { ...all,
     spade: { label: t`Spade`, model: () => gardenTool(g, 'spade').copy(), stack: 1, price: 60, tool: 'dig' }, can: { label: t`Watering can`, model: () => gardenTool(g, 'can').copy(), stack: 1, price: 60, tool: 'water', hold: HANGS.can },

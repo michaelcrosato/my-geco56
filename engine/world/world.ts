@@ -318,15 +318,15 @@ class World extends Scenery {
     const p = toVec(at, new Vector3(), undefined, 'world.flatten at'); if (!(r > 0)) fail(`world.flatten() needs a radius above 0, but got ${r}.`, 'Example: world.flatten([20, 10], 8).')
     return this.even(p, r, height ?? Math.max(this.land.mean(p.x, p.z, r), (this.level ?? -1e9) + 0.6))
   }
-  private even(p: XZ, r: number, y: number, mine?: Floor) {
-    const far = r * 1.4 + 5; this.mould([p.x - far, p.z - far, p.x + far, p.z + far], () => this.land.level(p.x, p.z, r + 0.5, far, y), mine); this.plants.clear(p.x, p.z, r); this.plants.settle(p.x, p.z, r * 1.4 + 6); this.mow(p.x, p.z, r, 0); this.touch(true); return y
+  private even(p: XZ, r: number, y: number, mine?: Floor, grass?: (x: number, z: number) => number) {
+    const far = r * 1.4 + 5; this.mould([p.x - far, p.z - far, p.x + far, p.z + far], () => this.land.level(p.x, p.z, r + 0.5, far, y), mine); this.plants.clear(p.x, p.z, r); this.plants.settle(p.x, p.z, r * 1.4 + 6); if (grass) this.soil.stamp([p.x - r, p.z - r, p.x + r, p.z + r], (t) => t.each(p.x - r, p.z - r, p.x + r, p.z + r, (k, x, z) => { t.mask[k * 4 + 3] = Math.round(t.mask[k * 4 + 3] * grass(x, z)) }), []); else this.mow(p.x, p.z, r, 0); this.touch(true); return y
   }
   /** Floors of houses that stand here. */ private readonly floors: Floor[] = []
-  /** @internal Ground for a house w by d metres, level r metres around. Beside one that stands already it lies as high as that, where the land is not too steep for it: a farmyard is one piece of ground. y: it has its height, and the land is only not to change under it any more. */
-  found(at: XZ, r: number, w: number, d: number, y?: number): Floor {
+  /** @internal Ground for a house w by d metres, level r metres around. Beside one that stands already it lies as high as that, where the land is not too steep for it: a farmyard is one piece of ground. y: it has its height, and the land is only not to change under it any more. grass: how much of the grass is left at a place, 0 to 1, where the ground is not to be bare. */
+  found(at: XZ, r: number, w: number, d: number, y?: number, grass?: (x: number, z: number) => number): Floor {
     const f: Floor = { x: at.x, z: at.z, w, d, y: y ?? 0 }; if (y === undefined) {
       const own = Math.max(this.land.mean(f.x, f.z, r), (this.level ?? -1e9) + 0.6), gap = (q: Floor) => Math.hypot(Math.max(0, Math.abs(q.x - f.x) - (q.w + w) / 2), Math.max(0, Math.abs(q.z - f.z) - (q.d + d) / 2)), by = this.floors.filter((q) => gap(q) < 14 && Math.abs(q.y - own) < 2.2).sort((a, b) => gap(a) - gap(b))[0]
-      this.even(f, r, f.y = by?.y ?? own, f)
+      this.even(f, r, f.y = by?.y ?? own, f, grass)
     } this.floors.push(f)
     // Trails end before its walls: whoever builds it leads them round (level/outside/yard.ts).
     const far = 3.4, box: Box = [f.x - w / 2 - far, f.z - d / 2 - far, f.x + w / 2 + far, f.z + d / 2 + far]; let any = false; this.soil.stamp(box, (t) => t.each(...box, (k, x, z) => { const a = Math.max(0, Math.abs(x - f.x) - w / 2), b = Math.max(0, Math.abs(z - f.z) - d / 2), i = k * 4 + 1, v = t.mask[i]; if (v) { t.mask[i] = Math.round(v * smooth(1.8, far, Math.sqrt(a * a + b * b))); any = true } }), []); if (any) this.touch(false); return f

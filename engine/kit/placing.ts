@@ -68,10 +68,10 @@ interface Hand {
   /** What he is about to set down, the steps it has been turned, and where it would stand. */ kind?: Kind; turn: number; spot?: Spot
   /** It stood elsewhere before. */ from?: { pos: Vector3; yaw: number; bag?: BagNote }
   /** He looks for things to take up, and this is the one. */ arranges: boolean; over?: PlacedThing; mark?: Entity
-  /** Where the last one was set down, that one, and whether he still holds the button. */ last?: string; set?: PlacedThing; goes: boolean; ghost?: Ghost; told?: string
+  /** Where the last one was set down, that one, and whether he still holds the button. */ last?: string; set?: PlacedThing; goes: boolean; /** When that was. */ did?: number; ghost?: Ghost; told?: string
 }
 const _b = new Box3(), _v = new Vector3(), at4 = (p: Vector3) => `${Math.round(p.x * 4)},${Math.round(p.z * 4)}`, round = (n: number) => Math.round(n * 1000) / 1000
-/** Seconds after which a held button sets down one after the other. */ const HELD = 0.2
+/** Seconds after which a held button sets down one after the other; for which the last step can be taken back though nothing is in the hand any more. */ const HELD = 0.2, REGRETS = 15
 
 export class Placing {
   /** All that was set down. */ readonly things: PlacedThing[] = []
@@ -79,7 +79,7 @@ export class Placing {
   constructor(readonly g: Game, readonly o: PlacingOptions) {
     Frame.ahead(g); const { things } = this, kind = (x: PlacedThing) => this.kinds.get(x.kind)!; this.site = { g, things, kind, reach: o.reach ?? 3.2, area: o.area, count: (k) => this.count(k) }
     const said: [string, PlaceKindOptions][] = !o.kinds ? READY_NAMES.map((n) => [n, {}]) : Array.isArray(o.kinds) ? o.kinds.map((n) => [n, {}]) : Object.entries(o.kinds).map(([k, v]) => [k, v === true ? {} : v]); for (const [id, k] of said) this.kinds.set(id, this.read(id, k))
-    learn(g, Object.fromEntries([...this.kinds.values()].map((k) => [k.id, { label: k.label, text: k.text, price: k.cost, ...(k.icon ? { icon: k.icon } : {}), model: () => this.look(k) }])))
+    learn(g, Object.fromEntries([...this.kinds.values()].map((k) => [k.id, { label: k.label, text: k.text, price: k.cost, stands: o.bag !== false, ...(k.icon ? { icon: k.icon } : {}), model: () => this.look(k) }])))
     g.on('controls', () => { for (const h of this.hands.values()) h.told = undefined /* new buttons do not know yet what they are for */ })
     keepsOf(g).put('placed', { get: () => things.map((x) => [x.kind, ...x.pos.toArray().map(round), round(x.yaw), x.bag?.save() ?? 0]), set: (v?: [string, number, number, number, number, BagNote | 0][]) => {
       if (!v) return; for (const x of [...things]) this.away(x); this.steps.length = 0; for (const [id, x, y, z, yaw, bag] of v) if (this.kinds.has(id)) { const T = this.make(this.kinds.get(id)!, new Vector3(x, y, z), yaw); if (bag) T.bag?.load(bag) }
@@ -117,7 +117,7 @@ export class Placing {
   arrange(on = true, who?: Entity) { const h = this.hand(this.player(who)); this.lets(h); h.kind = undefined; h.arranges = on }
   /** Takes back the last thing somebody did here. False: there is none. */
   undo(who?: Entity): boolean {
-    const { g, steps } = this, p = this.player(who), i = steps.findLastIndex((x) => x.who === p); if (i < 0) return false; const [s] = steps.splice(i, 1), bag = this.fromBag ? bagOf(g, p.entity) : undefined, k = this.kinds.get(s.kind)!, T = this.things.find((x) => x.kind === s.kind && x.pos.distanceTo(s.to ?? s.pos) < 0.05)
+    const { g, steps } = this, p = this.player(who), i = steps.findLastIndex((x) => x.who === p); if (i < 0) return false; const bag = this.fromBag ? bagOf(g, p.entity) : undefined; if (bag && steps[i].did === 'put' && !bag.room(steps[i].kind)) { this.no(p, t`The bag is full.`); return true } const [s] = steps.splice(i, 1), k = this.kinds.get(s.kind)!, T = this.things.find((x) => x.kind === s.kind && x.pos.distanceTo(s.to ?? s.pos) < 0.05)
     if (s.did === 'take') { if (bag && !bag.take(s.kind)) return false; const N = this.make(k, s.pos, s.yaw); if (s.bag) N.bag?.load(s.bag) }
     else if (T) { const was = T.bag?.save(); this.away(T); if (s.did === 'move') { const N = this.make(k, s.pos, s.yaw); if (was) N.bag?.load(was) } else if (bag) bag.add(s.kind, 1); else this.pays(p.entity, -(s.paid ?? 0)) }
     g.sfx?.('whoosh', { volume: 0.4 }); return true
@@ -166,7 +166,7 @@ export class Placing {
   }
   private works(p: Player, e: Entity) {
     const { g } = this, i = p.input, has = (a: string) => g.inputs.index.has(a), press = has('place') ? 'place' : 'item', hits = (a: string) => has(a) && i.pressed(a), h = this.hand(p), bag = this.fromBag ? bagOf(g, e) as Bag : undefined, held = bag?.held(e)
-    if (bag && !h.from) { const k = held && this.kinds.get(held.id); if (k !== h.kind) { h.kind = k; h.turn = 0; if (k) h.arranges = false } } if (hits('undo') && (h.kind || h.arranges) && !this.undo(e)) this.no(p, t`There is nothing to take back.`)
+    if (bag && !h.from) { const k = held && this.kinds.get(held.id); if (k !== h.kind) { h.kind = k; h.turn = 0; if (k) h.arranges = false } } if (hits('undo') && this.regrets(p, h) && !this.undo(e)) this.no(p, t`There is nothing to take back.`)
     const eats = !!held && !h.kind && !!(held.item.use || held.item.heals), k = h.kind; if (k) {
       if (hits('rotate') || has('rotate') && i.down('rotate') && i.held('rotate') > 0.45 && g.clock.tick % 10 === 0) { h.turn++; if (p.local) g.ui?.sound('ui_move') }
       if (hits('cancel')) { this.lets(h); h.kind = h.spot = undefined; bag?.light(bag.at(e) + 1, e) } else {
@@ -177,13 +177,15 @@ export class Placing {
     }
     if (p.local && !p.bot) this.says(p, h, press, eats)
   }
+  /** Can he take back what he did? While he is at it, and a while after the last piece has left his hand. */
+  private regrets(p: Player, h: Hand) { return !!h.kind || h.arranges || this.g.time - (h.did ?? -1e9) < REGRETS && this.steps.some((s) => s.who === p) }
   /** What his buttons do now, on the display and under his thumb. */
   private says(p: Player, h: Hand, press: string, eats: boolean) {
-    const { g } = this, { inputs: I } = g, { arranges } = h, set = !!h.kind, busy = set || arranges, near = !busy && !eats && !!this.before(p.entity!, p.entity!.yaw), back = busy && this.steps.some((s) => s.who === p), thumb = I.devices.kind(p) === 'touch', other = !!p.data.$use, bag = this.fromBag
+    const { g } = this, { inputs: I } = g, { arranges } = h, set = !!h.kind, busy = set || arranges, near = !busy && !eats && !!this.before(p.entity!, p.entity!.yaw), back = this.regrets(p, h) && this.steps.some((s) => s.who === p), thumb = I.devices.kind(p) === 'touch', other = !!p.data.$use, bag = this.fromBag
     const key = [set, arranges, near, eats, back, thumb, other].map(Number).join(''); if (key === h.told) return; const spoke = h.told?.[0] === '1' || h.told?.[1] === '1'; h.told = key; if (busy || near) lent.add(p); else lent.delete(p)
-    rests.set(p, busy ? ['roll', 'crouch', 'next', 'prev', ...(set ? [] : ['rotate']), ...(back ? [] : ['undo']), ...(bag && set ? ['cancel'] : [])] : ['rotate', 'undo', 'cancel', ...(near || eats ? [] : [press])])
+    rests.set(p, [...(back ? [] : ['undo']), ...(busy ? ['roll', 'crouch', 'next', 'prev', ...(set ? [] : ['rotate']), ...(bag && set ? ['cancel'] : [])] : ['rotate', 'cancel', ...(near || eats ? [] : [press])])])
     if (busy || near) I.button(press, { show: true, label: set ? t`Set down` /* a button, max 14 */ : arranges ? t`Done` /* a button, max 14 */ : t`Move` /* a button: take up furniture and set it down elsewhere, max 14 */, icon: busy ? 'check' : 'hand', glow: set }); if (set && I.index.has('rotate')) I.button('rotate', { label: t`Turn` /* a button: turns furniture round, max 14 */ })
-    if (busy && !other) g.emit('usable', p, { entity: p.entity, label: !set ? t`Done` : thumb || !I.index.has('rotate') ? t`Set down` : `${t`Set down`}  [rotate] ${t`Turn`}`, action: press }); else if (spoke && !other) g.emit('usable', p, null)
+    const label = !set ? t`Done` : thumb || !I.index.has('rotate') ? t`Set down` : `${t`Set down`}  [rotate] ${t`Turn`}`; p.hud?.also(busy && other ? label : null, press); if (busy && !other) g.emit('usable', p, { entity: p.entity, label, action: press }); else if (spoke && !other) g.emit('usable', p, null)
   }
   /** The thing that he looks at. */
   private before(e: Entity, yaw: number): PlacedThing | undefined {
@@ -200,18 +202,18 @@ export class Placing {
   private sets(p: Player, h: Hand, k: Kind, s: Spot) {
     const { g, steps } = this, e = p.entity, bag = this.fromBag ? bagOf(g, e) : undefined, { from } = h; let paid = 0
     if (!from) { if (bag) { if (!bag.take(k.id)) return } else { const money = this.purse(e); if (money !== undefined && k.cost) { if (money < k.cost) return this.no(p, t`That costs ${k.cost}.`); this.pays(e, paid = k.cost) } } }
-    const T = h.set = this.make(k, s.pos, s.yaw); h.last = at4(s.pos); if (from) { if (from.bag) T.bag?.load(from.bag); h.from = h.kind = undefined; h.arranges = true; steps.push({ did: 'move', kind: k.id, pos: from.pos, yaw: from.yaw, to: T.pos, who: p }) } else steps.push({ did: 'put', kind: k.id, pos: T.pos, yaw: T.yaw, paid, who: p })
+    const T = h.set = this.make(k, s.pos, s.yaw); h.last = at4(s.pos); h.did = g.time; if (from) { if (from.bag) T.bag?.load(from.bag); h.from = h.kind = undefined; h.arranges = true; steps.push({ did: 'move', kind: k.id, pos: from.pos, yaw: from.yaw, to: T.pos, who: p }) } else steps.push({ did: 'put', kind: k.id, pos: T.pos, yaw: T.yaw, paid, who: p })
     if (steps.length > 60) steps.shift(); g.fx?.('land', s.pos, { scale: 0.7 }); g.sfx?.(k.flat ? 'impact_stone' : 'impact_wood', { at: T.e, volume: 0.5 }); g.emit('placed', T, e); if (this.o.done) guard('g.placing done', () => this.o.done!('put', T, e))
   }
   private takes(p: Player, h: Hand, T: PlacedThing) {
     const { g } = this, k = this.kinds.get(T.kind)!, bag = this.fromBag ? bagOf(g, p.entity) as Bag : undefined, { pos, yaw } = T; if (bag && T.bag?.slots.some(Boolean)) return this.no(p, t`Empty it first.` /* a chest that is to be taken up */); if (this.things.some((x) => x.on === T)) return this.no(p, t`Something stands on it.`); if (bag && !bag.room(k.id)) return this.no(p, t`The bag is full.`)
-    const was = T.bag?.save(); this.away(T); h.over = undefined; if (bag) { bag.add(k.id, 1); this.steps.push({ did: 'take', kind: k.id, pos, yaw, bag: was, who: p }) } else { h.kind = k; h.from = { pos, yaw, bag: was }; h.turn = 0; h.arranges = false }
+    const was = T.bag?.save(); this.away(T); h.over = undefined; h.did = g.time; if (bag) { bag.add(k.id, 1); this.steps.push({ did: 'take', kind: k.id, pos, yaw, bag: was, who: p }) } else { h.kind = k; h.from = { pos, yaw, bag: was }; h.turn = 0; h.arranges = false }
     g.sfx?.('pickup', { at: pos }); g.emit('taken', T, p.entity); if (this.o.done) guard('g.placing done', () => this.o.done!('take', T, p.entity))
   }
   /** @internal */ frame(dt: number) {
     for (const [p, h] of this.hands) { if (!p.local || p.bot) continue; const rests = !!h.spot?.why && at4(h.spot.pos) === h.last /* until he moves on from where he has just set one down */; (h.ghost ??= new Ghost(this.g, (k) => this.look(k, false))).shows(dt, h.kind ?? (h.over && this.kinds.get(h.over.kind)), rests ? undefined : h.kind && h.spot, h.over) }
   }
-  /** @internal */ end() { for (const [p, h] of this.hands) { h.ghost?.end(); rests.delete(p); lent.delete(p) } }
+  /** @internal */ end() { for (const [p, h] of this.hands) { h.ghost?.end(); rests.delete(p); lent.delete(p); p.hud?.also(null) } }
 }
 /** The rectangle of what touches the ground, seen from its origin. */
 function feetOf(o: Object3D, low: number, out: Box3) {
