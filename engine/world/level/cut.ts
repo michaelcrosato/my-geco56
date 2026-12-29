@@ -54,12 +54,12 @@ export class Cutaway {
     const { nx, ny, k, from, to, l } = this, plan = this.plans[this.storey], tall = this.tall[this.storey], n = nx * ny, all = !rooms.size, R = l.rooms, live = (r: number) => all || rooms.has(R[r]?.main.id ?? -1)
     // Keep what is on the screen as the start of the change.
     const m = this.t * this.t * (3 - 2 * this.t); for (let i = 0; i < n; i++) { from[i * 2] = first ? 255 : from[i * 2] + (to[i * 2] - from[i * 2]) * m; from[i * 2 + 1] = first ? 255 : from[i * 2 + 1] + (to[i * 2 + 1] - from[i * 2 + 1]) * m }
-    const dx = Math.sin(this.yaw), dz = Math.cos(this.yaw), slope = Math.tan(clamp(this.pitch, 0.35, 1.45)), reach = Math.min(9, (l.shell.skin.tall - LOW) / slope + 0.4), wall = Math.min(3, l.shell.skin.thick * 1.6 + 0.4), H = 255 / this.high, low = Math.round(LOW * H), stump = Math.round(STUMP * H), hung = Math.round(1.3 * H), cut = new Uint8Array(n).fill(255)
+    const dx = Math.sin(this.yaw), dz = Math.cos(this.yaw), slope = Math.tan(clamp(this.pitch, 0.35, 1.45)), reach = Math.min(9, (l.shell.skin.tall - LOW) / slope + 0.4), wall = Math.min(3, l.shell.skin.thick * 1.6 + 0.4), H = 255 / this.high, low = Math.round(LOW * H), stump = Math.round(STUMP * H), hung = Math.round(1.3 * H), cut = new Uint8Array(n).fill(255), stay = new Uint8Array(n)
     const ahead = (i: number, j: number, s: number, far: number) => { for (let d = 0.5; d <= far * k; d += 0.9) { const x = Math.round(i + dx * d * s), z = Math.round(j + dz * d * s); if (x < 0 || z < 0 || x >= nx || z >= ny) return -2; const v = plan[z * nx + x]; if (v >= 0) return v } return -2 }
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const q = j * nx + i; if (plan[q] !== -1) continue; const f = ahead(i, j, 1, reach); if (f < 0) continue
       // The back wall of the room one plays in stays, whatever lies behind it.
-      if (!live(f)) { const b = ahead(i, j, -1, wall); if (b >= 0 && live(b)) continue }
+      if (!live(f)) { const b = ahead(i, j, -1, wall); if (b >= 0 && live(b)) { stay[q] = 1; continue } }
       cut[q] = low
     }
     // Of a bend its wall alone stands, as far as one sees the face of that, and not the whole corner behind it like a block. Half pillars at it go with whatever is cut a metre from them.
@@ -75,9 +75,11 @@ export class Cutaway {
     } for (const q of posts) cut[q] = low
     // A house with a face of its own has boards or stones at every corner: they go with either wall.
     if (l.front) { const far = Math.ceil((l.shell.skin.thick + 0.1) * k), corners: number[] = []; for (let j = far; j < ny - far; j++) for (let i = far; i < nx - far; i++) { const q = j * nx + i; if (plan[q] !== -1 || cut[q] === low) continue; let floor = false, by = false; for (const s of [1, -1, nx, -nx]) for (let d = 1; d <= far && !floor; d++) { const v = q + s * d; if (plan[v] >= 0) floor = true; else if (plan[v] === -1 && cut[v] === low) by = true } if (by && !floor) corners.push(q) } for (const q of corners) cut[q] = low }
+    // Where two rooms lie close to each other the wall of the further one is cut right behind the back wall of the nearer one: that takes nothing of this one along.
+    const src = cut.slice(); for (let q = 0; q < n; q++) if (cut[q] === low) for (let d = 1; d <= 1.1 * k; d += 0.9) if (stay[(Math.round(Math.floor(q / nx) - dz * d)) * nx + Math.round(q % nx - dx * d)]) { src[q] = 255; break }
     // A little beyond the wall itself: mouldings, frames, lamps and pictures go with it. Furniture stays whole.
-    const K = l.skin, w = Math.max(1, Math.ceil((K.panels || K.pieces || l.style.rock ? 0.62 : l.vaults ? 0.46 /* the wall leans in, with all that hangs on it */ : Math.max(K.door.frame?.out ?? 0, ...K.moldings.flatMap((m) => m.pts.map((p) => p[0]))) + 0.14) * k)), wide = grow(grow(cut, nx, ny, w, 1), nx, ny, w, nx); for (let q = 0; q < n; q++) { if (tall[q] === 2) wide[q] = Math.min(wide[q], stump) }
-    const thin = Math.max(1, Math.round((K.panels || K.pieces ? 0.35 : 0.15) * k)), face = grow(grow(cut, nx, ny, thin, 1), nx, ny, thin, nx), near = grow(grow(cut, nx, ny, Math.round(0.95 * k), 1), nx, ny, Math.round(0.95 * k), nx); for (let q = 0; q < n; q++) if (tall[q] === 3 && near[q] < 255) wide[q] = low; else if (tall[q] === 4 && near[q] < 255) wide[q] = Math.min(wide[q], hung); else if (tall[q] === 1 && face[q] === 255) wide[q] = 255
+    const K = l.skin, w = Math.max(1, Math.ceil((K.panels || K.pieces || l.style.rock ? 0.62 : l.vaults ? 0.46 /* the wall leans in, with all that hangs on it */ : Math.max(K.door.frame?.out ?? 0, ...K.moldings.flatMap((m) => m.pts.map((p) => p[0]))) + 0.14) * k)), wide = grow(grow(src, nx, ny, w, 1), nx, ny, w, nx); for (let q = 0; q < n; q++) { wide[q] = Math.min(wide[q], cut[q]); if (tall[q] === 2) wide[q] = Math.min(wide[q], stump) }
+    const thin = Math.max(1, Math.round((K.panels || K.pieces ? 0.35 : 0.15) * k)), face = grow(grow(src, nx, ny, thin, 1), nx, ny, thin, nx), near = grow(grow(src, nx, ny, Math.round(0.95 * k), 1), nx, ny, Math.round(0.95 * k), nx); for (let q = 0; q < n; q++) if (tall[q] === 3 && near[q] < 255) wide[q] = low; else if (tall[q] === 4 && near[q] < 255) wide[q] = Math.min(wide[q], hung); else if (tall[q] === 1 && face[q] === 255) wide[q] = 255
     // The picture's exposure rises when much of it is dark; the room one is in must not glare for that.
     let open = 0, still = 0; for (let q = 0; q < n; q++) if (plan[q] >= 0) { open++; if (!live(plan[q])) still++ } const full = 255 * (1 - 0.22 * still / Math.max(1, open))
     const dim = new Uint8Array(n); for (let q = 0; q < n; q++) dim[q] = plan[q] >= 0 ? live(plan[q]) ? full : QUIET : 0; const v = Math.round(0.7 * k), lit = grow(grow(dim, nx, ny, v, 1, true), nx, ny, v, nx, true)

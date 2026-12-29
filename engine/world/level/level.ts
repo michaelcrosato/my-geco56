@@ -631,9 +631,10 @@ export class Level {
   private cutter?: Cutaway
   /** Cuts walls low where the camera looks in from above. */
   private slice(cams: any[], high: boolean, dt: number) {
+    for (const c of cams) c.updateMatrixWorld() // where it looks now, not where it looked for the last picture
     const g = this.g, m = g.render.rigs[0].mode, inside = !this.style.town || this.above, on = high && inside && m !== 'third' && m !== 'first' && m !== 'chase' && this.o.cut !== false && cams.every((c) => { const a = cams[0].matrixWorld.elements, b = c.matrixWorld.elements; return a[8] * b[8] + a[9] * b[9] + a[10] * b[10] > 0.98 }) /* one cut serves all who look the same way */, C = this.cutter ??= on ? this.section() : undefined; if (!C) { LV.cut.value.x = 0; return }
     const e = cams[0].matrixWorld.elements, x = -e[8], z = -e[10], down = Math.asin(clamp(e[9], -1, 1)), rig = g.render.rigs[0], T = rig.target, who = g.players.filter((p) => p.local && p.entity?.pos).map((p) => p.entity!.drawnAt)
-    C.frame(dt, on, Math.hypot(x, z) > 0.02 ? Math.atan2(x, z) : rig.yaw, down, who.length ? who : T instanceof Entity ? [T.drawnAt] : [], false)
+    C.frame(dt, on, Math.hypot(x, z) > 0.02 ? Math.atan2(x, z) : rig.yaw, down, who.length ? who : T instanceof Entity ? [T.drawnAt] : [], g.render.jumped)
   }
   /** What is cut through shows a dark, even face. */
   private section() { const C = new Cutaway(this), c = toColor(this.style.mood.air, new Color()); C.fill.copy(c); this.stills.bare(); this.front?.stills.bare(); return C }
