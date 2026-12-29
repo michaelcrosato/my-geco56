@@ -21,6 +21,8 @@ export class Mover {
   ground?: Entity
   /** Pressing against a wall now, and that wall's direction. */
   wall = false; readonly wallNormal = new Vector3()
+  /** Two walls pressed against at once, as in a corner, and the direction of the other one. */
+  nook = false; readonly nookNormal = new Vector3()
   /** @internal In the air something thin caught it beside its middle, the edge of a board say: which way it slips off that. */ readonly edge = new Vector3()
   /** @internal The loose thing it runs against on this step. */ loose?: Entity
   /** Height the model still has to catch up after a step, so stairs look smooth. */
@@ -74,7 +76,7 @@ export class Mover {
   /** Moves by e.vel for one step and corrects e.pos and e.vel for what was in the way. */
   move(dt: number) {
     const { e, s, g } = this, P = g.physics, R = P.R, w = P.world, r = s.radius, was = this.grounded, fresh = !was && !this.air, y0 = e.pos.y
-    P.flush(); this.wall = false; this.edge.set(0, 0, 0); this.loose = undefined; if (this.free > 0) this.free -= dt; if (this.drop > 0) this.drop -= dt; if (was && this.grip !== 1) this.grasp(dt)
+    P.flush(); this.wall = this.nook = false; this.edge.set(0, 0, 0); this.loose = undefined; if (this.free > 0) this.free -= dt; if (this.drop > 0) this.drop -= dt; if (was && this.grip !== 1) this.grasp(dt)
     const flat = this.plane, px = e.pos.x, pz = e.pos.z; if (flat) e.vel[flat === 'x' ? 'z' : 'x'] = 0
     _d.copy(e.vel).multiplyScalar(dt)
     const plat = was ? this.ground : undefined, x0 = _d.x, z0 = _d.z, y1 = _d.y
@@ -115,7 +117,7 @@ export class Mover {
           else if (_n.y < -0.35) { if (e.vel.y > 0) e.vel.y = was || _n.y < -0.86 ? 0 : e.vel.y * 0.94; if (was) { _n.y = 0; if (_n.lengthSq() > 1e-4) e.pos.addScaledVector(_n.normalize(), push) } else e.pos.addScaledVector(_n, push) }
           else {
             const flat = Math.hypot(_n.x, _n.z); _n.y = 0; _n.divideScalar(flat || 1); push = Math.min(push / Math.max(0.25, flat), r * 1.5); e.pos.addScaledVector(_n, push)
-            if (!loose) { this.wall = true; this.wallNormal.copy(_n); if (!was && this.carry.x * _n.x + this.carry.z * _n.z < 0) this.carry.set(0, 0, 0) }
+            if (!loose) { if (this.wall && _n.dot(this.wallNormal) < 0.95) { this.nook = true; this.nookNormal.copy(this.wallNormal) } this.wall = true; this.wallNormal.copy(_n); if (!was && this.carry.x * _n.x + this.carry.z * _n.z < 0) this.carry.set(0, 0, 0) }
           }
           if (this.skims && _n.y > this.cosSlope) continue
           const vn = e.vel.x * _n.x + e.vel.z * _n.z; if (vn < 0 && !gives) { e.vel.x -= _n.x * vn; e.vel.z -= _n.z * vn }
