@@ -2,7 +2,7 @@
 import { Color } from 'three'
 import { clamp, smooth } from '../core/math'
 import type { WorldMap } from './map'
-import { CELLS, PAD, SIDE, type Tile } from './wide/tile'
+import { CELLS, PAD, SIDE, worn, type Tile } from './wide/tile'
 import type { Wide } from './wide'
 import type { World } from './world'
 
@@ -47,7 +47,7 @@ export class Chart {
   private sheet(t: Tile): HTMLCanvasElement {
     const image = document.createElement('canvas'); image.width = image.height = DOTS; const { h, mask, sea, step } = t, two = DOTS / CELLS, ice = this.w.def.water === 'ice' ? this.w.level ?? undefined : undefined, { woods } = this.w.land, wood = new Float32Array(17 * 17); if (woods) for (let j = 0, q = 0; j <= 16; j++) for (let i = 0; i <= 16; i++, q++) { const k = (j * 4 + PAD) * SIDE + i * 4 + PAD; wood[q] = woods.cover(t.x + i * 4 * step, t.z + j * 4 * step, h[k], Math.hypot(h[k + 1] - h[k], h[k + SIDE] - h[k]) / step) }
     const at = (a: ArrayLike<number>, i: number, j: number, each: number, o: number) => { const u = i / two, v = j / two, p = u | 0, q = v | 0, f = u - p, g = v - q, k = ((q + PAD) * SIDE + p + PAD) * each + o, n = SIDE * each; return (a[k] * (1 - f) + a[k + each] * f) * (1 - g) + (a[k + n] * (1 - f) + a[k + n + each] * f) * g }
-    this.paint(image, DOTS, (i, j) => this.deep(at(h, i, j, 1, 0), t.x + i / two * step, t.z + j / two * step, this.w.level ?? -1e9), (i, j) => { const u = i / DOTS * 16, v = j / DOTS * 16, p = u | 0, q = v | 0, f = u - p, g = v - q, k = q * 17 + p; return [ice ?? sea[((j / two | 0) + PAD) * SIDE + (i / two | 0) + PAD], at(mask, i, j, 4, 1) / 255, t.level < 3 ? at(mask, i, j, 4, 0) / 255 : 0.3, (wood[k] * (1 - f) + wood[k + 1] * f) * (1 - g) + (wood[k + 17] * (1 - f) + wood[k + 18] * f) * g] }, step / two, step, LINES[t.level]); return image
+    this.paint(image, DOTS, (i, j) => this.deep(at(h, i, j, 1, 0), t.x + i / two * step, t.z + j / two * step, this.w.level ?? -1e9), (i, j) => { const u = i / DOTS * 16, v = j / DOTS * 16, p = u | 0, q = v | 0, f = u - p, g = v - q, k = q * 17 + p; return [ice ?? sea[((j / two | 0) + PAD) * SIDE + (i / two | 0) + PAD], worn(at(mask, i, j, 4, 1) / 255, step), t.level < 3 ? at(mask, i, j, 4, 0) / 255 : 0.3, (wood[k] * (1 - f) + wood[k + 1] * f) * (1 - g) + (wood[k + 17] * (1 - f) + wood[k + 18] * f) * g] }, step / two, step, LINES[t.level]); return image
   }
   private make([l, i, j]: readonly number[]) { const { soil } = this; this.sheets.set(soil.key(l, i, j), { image: this.sheet(soil.piece(l, i, j)), turn: soil.turn, used: ++this.tick }) }
   /** Draws the land round a place, k pixels for a metre, as far as reach metres from it. */

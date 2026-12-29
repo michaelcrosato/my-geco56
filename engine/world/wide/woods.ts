@@ -27,7 +27,7 @@ export class Woods {
   private readonly big: [PlantRule, number][] = []; private readonly low: [PlantRule, number][] = []; private lines = new Map<number, [number, number, number, number, number][]>(); private bare = new Map<number, [number, number, number][]>(); private cuts: ((t: Taken) => boolean)[] = []
   private key = ''; private queue: [[number, number], number, boolean][] = []; /** Level of the land from which on it shows woods as a colour. */ readonly from: number; readonly far: { value: { x: number; y: number } }
   constructor(readonly plants: Plants, readonly land: Land, readonly t: Wide, rules: PlantRule[], readonly seed: number, private biome: string) {
-    this.n = t.reach * 2 / SIDE; const g = plants.g, [view] = VIEW[g.render.quality.name]; this.from = Math.max(3, Math.floor(Math.log2(view * 0.82 / (t.sheets.sides * CELLS)) + 1)); this.far = { value: { x: view * 0.86, y: view } }; plants.crowd.horizon = this.far
+    this.n = t.reach * 2 / SIDE; const g = plants.g, [view] = VIEW[g.render.quality.name]; this.from = Math.max(3, Math.floor(Math.log2(view * 0.82 / (t.sheets.sides * CELLS)) + 1)); this.far = { value: { x: view * 0.62, y: view } } /* over so long a way they go down into the colour of the woods, which comes up under them meanwhile */; plants.crowd.horizon = this.far
     rules.forEach((r, n) => { if (r.per <= 0) return; const tree = !r.by && !r.float && [r.what].flat().every((w) => { const sp = plants.look(w); return !!sp && !sp.skin && !!sp.solid && !sp.hull && (sp.room ?? 0) > 0.75 }); (tree ? this.big : this.low).push([r, n]) })
     for (const { pts, width } of land.trails) this.line(pts, () => width / 2); for (const r of land.rivers) this.line(r, (k) => r[k].w / 2 + 0.6)
   }

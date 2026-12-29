@@ -40,6 +40,7 @@ const RECIPES: Record<Kind, Recipe> = {
   leaves: { n: 420, box: [28, 12, 28], size: 0.1, px: 0, fall: -0.9, wind: 1, colors: ['#c4552a', '#e6a93a'], glow: 0, ahead: 10, card: 4200, wide: 40 },
   petals: { n: 900, box: [24, 11, 24], size: 0.05, px: 0, fall: -0.6, wind: 0.9, colors: ['#ffb7d2', '#fff0f5'], glow: 0, ahead: 9, card: 2600 },
 }
+/** What comes out of the clouds is also there high above the woods; leaves, petals and pollen are not. */ const HIGH = new Set<Kind>(['rain', 'splash', 'snow', 'snowflakes', 'ash', 'sheet'])
 /** uLook: size, least pixels, ahead, metres per pixel at 1 m. */
 const SWARM = /* wgsl */`#include air, behind, open, maths
 struct In { position: vec3f, seed: vec4f }
@@ -138,13 +139,15 @@ class Swarm {
   color(c: Color | null) { if (this.tint?.getHex() !== c?.getHex()) this.dry(); this.tint = c; this.paint() }
   private paint() { const c = this.tint, x = this.mesh?.material.uniforms; if (!x) return; if (c) { x.uA.value.copy(c); x.uB.value.copy(c).lerp(new Color(1, 1, 1), 0.35) } else { x.uA.value.set(this.r.colors[0]); x.uB.value.set(this.r.colors[1]) } }
   frame(dt: number, wind: Vector3, pull = 1) {
-    const { own } = this.g.render.eyes, cam = own[0].three; let focus = 0; for (const e of own) focus = Math.max(focus, e.rig!.focus); if (this.want >= 0) this.amount += clamp(this.want - this.amount, -dt * 0.4, dt * 0.4); const on = this.amount > 0.002, far = focus > 18; if (!on && !this.mesh && !this.fall) return
+    const { own } = this.g.render.eyes, cam = own[0].three; let focus = 0; for (const e of own) focus = Math.max(focus, e.rig!.focus); if (this.want >= 0) this.amount += clamp(this.want - this.amount, -dt * 0.4, dt * 0.4); const up = this.g.render.loft - 1 /* metres over a large land, in some way */, much = this.amount * (HIGH.has(this.kind) ? 1 : clamp(1 - up * 1.2)), on = much > 0.002
+    // For an eye that looks down on somebody from afar it falls round him; not for one that looks out over kilometres, or a box of leaves would hang in the sky.
+    const far = focus > 18 && up < 0.5 && cam.matrixWorld.elements[9] > 0.3; if (!on && !this.mesh && !this.fall) return
     if (this.r.card) { // near the eye the card moves them, as soon as it can
-      const fx = this.g.fx?.system, ready = on && !!fx?.swarm.ready; if (!ready && on) this.dry(); if (ready) this.fall ??= fx.fall(`_${this.kind}`, { n: this.r.card, box: new Vector3(), ahead: 0, amount: 0 }, this.tint)
-      const f = this.fall; if (f) { const k = far ? focus / 14 : 1; f.amount = on ? this.amount : 0; const { box, wide = box[0], ahead } = this.r; f.box.set(wide, box[1], wide).multiplyScalar(k); f.grow = k; f.ahead = far ? focus * 0.8 : Math.min(ahead + (wide - box[0]) / 3, Math.max(1, focus * 1.4)); if (this.mesh) this.mesh.visible = false; return }
+      const fx = this.g.fx?.system, ready = on && !!fx?.swarm.ready; if (!ready && on || !on && up > 1.5 /* nobody falls behind a plane so slowly */) this.dry(); if (ready) this.fall ??= fx.fall(`_${this.kind}`, { n: this.r.card, box: new Vector3(), ahead: 0, amount: 0 }, this.tint)
+      const f = this.fall; if (f) { const k = far ? focus / 14 : 1; f.amount = on ? much : 0; const { box, wide = box[0], ahead } = this.r; f.box.set(wide, box[1], wide).multiplyScalar(k); f.grow = k; f.ahead = far ? focus * 0.8 : Math.min(ahead + (wide - box[0]) / 3, Math.max(1, focus * 1.4)); if (this.mesh) this.mesh.visible = false; return }
     }
     const mesh = this.mesh ?? this.make(), x = mesh.material.uniforms, v = x.uVel.value as Vector3; mesh.visible = on; if (!on) return
-    v.copy(wind).multiplyScalar(this.r.wind); v.y = this.r.fall * pull; this.move.addScaledVector(v, dt); x.uAmount.value = this.amount
+    v.copy(wind).multiplyScalar(this.r.wind); v.y = this.r.fall * pull; this.move.addScaledVector(v, dt); x.uAmount.value = much
     x.uLook.value.z = Math.min(this.r.ahead, Math.max(1, focus)); if (far) { const k = focus / 14; x.uBox.value.set(this.r.box[0] * k, this.r.box[1] * k, this.r.box[2] * k); x.uLook.value.z = focus * 0.8 } else x.uBox.value.set(...this.r.box)
     x.uLook.value.w = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(300, this.g.render.height * this.g.render.density)
   }

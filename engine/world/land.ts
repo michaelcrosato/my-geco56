@@ -8,7 +8,7 @@ import type { Terrain } from './terrain'
 import type { Box, Wide } from './wide'
 import type { Cone } from './wide/relief'
 import { GRAINY, gullies, LATTICE, Nature } from './wide/nature'
-import { PAD, SIDE, type Tile } from './wide/tile'
+import { PAD, SIDE, WAY, worn, type Tile } from './wide/tile'
 import { crossings, Plan, type Crossing, type River } from './wide/ways'
 
 export { duneRidge, Tools, type Edge, type Horizon, type ShapeFn } from './shape'
@@ -182,12 +182,13 @@ export class Land {
     const gaps = this.rivers.length ? crossings(pts, ys, at, this.rivers, width) : []; this.bridges.push(...gaps); this.trails.push({ pts, width }); const reach = width * 0.5 + (road ? 16 : 6)
     t.stamp(boxOf(pts, reach), (t) => {
       const { h, mask } = t, w = Math.max(width, t.step * 1.1) / 2, much = Math.min(1, width / t.step / 0.8) * mark /* from afar, where the points of the land lie wider apart than it is wide, it is a faint line */; let q = 0
-      t.along(pts, Math.max(reach, w * 1.3), (k, d, s, x, z) => {
+      t.along(pts, Math.max(reach, t.lines ? width / 2 + WAY * t.step : w * 1.3), (k, d, s, x, z) => {
         for (const o of gaps) if (s > o.from + 0.4 && s < o.to - 0.4) return
         while (q > 0 && at[q] > s) q--; while (q < at.length - 2 && at[q + 1] < s) q++
         const f = clamp((s - at[q]) / Math.max(1e-6, at[q + 1] - at[q])), y = ys[q] + (ys[Math.min(q + 1, ys.length - 1)] - ys[q]) * f, bed = t.sea[k] > h[k] // a road that comes to a river ends at the water, and goes on beyond it
         if ((low === null || y > low + 0.15) && !(road && bed)) { const off = Math.abs(h[k] - y); h[k] += (y - 0.06 - h[k]) * (1 - smooth(w * 0.8, w + (road ? clamp(off * 2.2, 3, 15) : 5), d)) }
-        const m = 1 - smooth(w * 0.45, w * 1.25, d + noise2(x / 3.1, z / 3.1, 4) * 0.5); if (m * much > mask[k * 4 + 1] / 255 && !(road && bed)) mask[k * 4 + 1] = Math.round(m * much * 255)
+        // How far its edge is, or in a small land how much of it is there.
+        const m = t.lines ? clamp(0.5 + (Math.max(width, t.step * 0.6) * 0.5 - d) / (2 * WAY * t.step)) * mark : (1 - smooth(w * 0.45, w * 1.25, d + noise2(x / 3.1, z / 3.1, 4) * 0.5)) * much; if (m > mask[k * 4 + 1] / 255 && !(road && bed)) mask[k * 4 + 1] = Math.round(m * 255)
       })
     }, t.wide ? pieces(pts, 20) : undefined)
   }
@@ -196,23 +197,23 @@ export class Land {
     const t = this.t as Terrain, { N, xs, h, mask } = t
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) {
       const x = xs[i], z = xs[j], y = h[k], a = i < N - 1 ? i : i - 1, b = j < N - 1 ? j : j - 1, sx = (h[b * N + a + 1] - h[b * N + a]) / (xs[a + 1] - xs[a]), sz = (h[(b + 1) * N + a] - h[b * N + a]) / (xs[b + 1] - xs[b]), slope = Math.sqrt(sx * sx + sz * sz)
-      this.grain(mask, k, y, slope, noise2(x / 26, z / 26, 21) * 0.6 + noise2(x / 9, z / 9, 22) * 0.4, noise2(x / 17, z / 17, 23) * 0.6 + noise2(x / 6, z / 6, 24) * 0.4)
+      this.grain(mask, k, y, slope, noise2(x / 26, z / 26, 21) * 0.6 + noise2(x / 9, z / 9, 22) * 0.4, noise2(x / 17, z / 17, 23) * 0.6 + noise2(x / 6, z / 6, 24) * 0.4, t.step)
     }
   }
   /** The same for a piece of a large land. */
   private coverPiece(t: Tile) {
-    const { h, mask, step, grain: G } = t; for (let j = 0, k = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, k++) { const q = (j < SIDE - 1 ? k : k - SIDE) - (i < SIDE - 1 ? 0 : 1), sx = (h[q + 1] - h[q]) / step, sz = (h[q + SIDE] - h[q]) / step; this.grain(mask, k, h[k], Math.sqrt(sx * sx + sz * sz), G ? G[k * 2] : 0.067, G ? G[k * 2 + 1] : -0.015 /* as much of the second ground and of grass as the finer ones have on the average, or a pilot would see a square of another colour below him */) }
+    const { h, mask, step, grain: G } = t; for (let j = 0, k = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, k++) { const q = (j < SIDE - 1 ? k : k - SIDE) - (i < SIDE - 1 ? 0 : 1), sx = (h[q + 1] - h[q]) / step, sz = (h[q + SIDE] - h[q]) / step; this.grain(mask, k, h[k], Math.sqrt(sx * sx + sz * sz), G ? G[k * 2] : 0.067, G ? G[k * 2 + 1] : -0.015 /* as much of the second ground and of grass as the finer ones have on the average, or a pilot would see a square of another colour below him */, step) }
     t.grain = undefined; const { woods } = this; if (!woods || t.level < woods.from) return
     // Woods seen from afar: worked out for every second point, and drawn evenly between those.
     const M = (SIDE + 1) / 2, c = CROWNS; for (let j = 0, q = 0; j < M; j++) for (let i = 0; i < M; i++, q++) { const k = j * 2 * SIDE + i * 2, a = i * 2 < SIDE - 1 ? k : k - 1, b = j * 2 < SIDE - 1 ? k : k - SIDE, sx = (h[a + 1] - h[a]) / step, sz = (h[b + SIDE] - h[b]) / step; c[q] = woods.cover(t.x + (i * 2 - PAD) * step, t.z + (j * 2 - PAD) * step, h[k], Math.sqrt(sx * sx + sz * sz)) }
     for (let j = 0, k = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, k++) { const q = (j >> 1) * M + (i >> 1), a = i & 1, b = (j & 1) * M; mask[k * 4] = Math.round((c[q] + c[q + a] + c[q + b] + c[q + a + b]) / 4 * 255) }
   }
   /** v and g: how patchy the ground and the grass are there. */
-  private grain(mask: Uint8Array, k: number, y: number, slope: number, v: number, g: number) {
+  private grain(mask: Uint8Array, k: number, y: number, slope: number, v: number, g: number, step: number) {
     const { o } = this, low = o.level ?? -1e9, patch = o.patchy ?? 0.35
     mask[k * 4] = Math.round(clamp(0.5 + v * 0.9 - 0.08) * 255)
     const wet = o.ice ? 0 : 1 - smooth(0.25, 1.5, y - low); mask[k * 4 + 2] = Math.max(this.t.wide ? mask[k * 4 + 2] : 0, Math.round(clamp(wet * 0.9) * 255 * (low > -1e8 ? 1 : 0)))
-    const path = mask[k * 4 + 1] / 255
+    const path = this.t.lines ? worn(mask[k * 4 + 1] / 255, step) : mask[k * 4 + 1] / 255
     mask[k * 4 + 3] = Math.round((this.t.wide ? mask[k * 4 + 3] : 255) * o.cover * clamp(1 + (g - 0.15) * 2.4 * patch * 2, clamp(0.44 - patch * 0.36), 1) * (1 - smooth(0.55, 0.85, slope)) * (1 - smooth(0.45, 0.75, path)) * smooth((o.dry ?? 0.6) * 0.3, o.dry ?? 0.6, y - low + g * 0.3))
   }
 }

@@ -7,7 +7,7 @@ import { clamp } from '../core/math'
 import type { Strewn } from '../gpu/draw'
 import { part } from '../gpu/wgsl'
 import { GROUPS, type Touch } from '../physics/physics'
-import { BEAT, CELLS, DOTS, RIM, ROUND, type Grid } from './wide/tile'
+import { BEAT, CELLS, DOTS, RIM, ROUND, WAY, worn, type Grid } from './wide/tile'
 import { EYES } from '../render/eyes'
 
 const Q = 8, TOP = 16, MARGIN = 28, GROW = 1.085, /** Numbers for each square: see spans. */ SPAN = 6
@@ -31,7 +31,7 @@ export const snap = (h: number) => Math.round(h * 1024) / 1024
 /** What follows from the heights of the last landscapes. */ const known = new Kept<{ normals: Uint16Array; spans: Float32Array[] }>(2)
 
 export class Terrain implements Grid {
-  readonly wide = false; readonly flags = {}
+  readonly wide = false; readonly flags = {}; /** In a land of more than about 550 m its points lie so far apart that paths would be stairs: see WAY in wide/tile.ts. */ get lines() { return this.step > 1.2 }
   readonly half: number; readonly step: number; readonly cells: number
   /** Cells along one side including the part beyond the play area, and points along one side. */ readonly T: number; readonly N: number
   readonly M = MARGIN
@@ -77,8 +77,8 @@ export class Terrain implements Grid {
   gradient(x: number, z: number, out = { x: 0, z: 0 }) { const e = this.step; out.x = (this.height(x + e, z) - this.height(x - e, z)) / (2 * e); out.z = (this.height(x, z + e) - this.height(x, z - e)) / (2 * e); return out }
   /** One of the masks at a place, 0..1. */
   read(channel: number, x: number, z: number) {
-    const T = this.T, N = this.N, m = this.mask, u = clamp(this.at(x), 0, T - 1e-6), v = clamp(this.at(z), 0, T - 1e-6), i = u | 0, j = v | 0, a = u - i, b = v - j, k = (j * N + i) * 4 + channel
-    return ((m[k] * (1 - a) + m[k + 4] * a) * (1 - b) + (m[k + N * 4] * (1 - a) + m[k + N * 4 + 4] * a) * b) / 255
+    const T = this.T, N = this.N, m = this.mask, u = clamp(this.at(x), 0, T - 1e-6), v = clamp(this.at(z), 0, T - 1e-6), i = u | 0, j = v | 0, a = u - i, b = v - j, k = (j * N + i) * 4 + channel, y = ((m[k] * (1 - a) + m[k + 4] * a) * (1 - b) + (m[k + N * 4] * (1 - a) + m[k + N * 4 + 4] * a) * b) / 255
+    return channel === 1 && this.lines ? worn(y, this.step) : y
   }
   /** Height of the water near a place, -1000 where there is none. */
   seaAt(x: number, z: number) { return this.sea[Math.round(clamp(this.at(z), 0, this.T)) * this.N + Math.round(clamp(this.at(x), 0, this.T))] }
@@ -211,6 +211,8 @@ fn landSlope(at: vec2f) -> vec4f { return textureSampleLevel(tNormal, tNormalS, 
 /// How many meshes of the land's net lie between a place and its rim, below 0 inside. Beyond it nobody knows how deep the water is.
 fn landRim(at: vec2f) -> f32 { let p = at - m.uGridAt; let q = abs(vec2f(gridAt(p.x), gridAt(p.y)) - m.uGrow.w * 0.5); return max(q.x, q.y) - m.uGrow.w * 0.5; }
 #endif
+/// How much of a path is at a place, from what the masks of a land say whose points lie so many metres apart: how far its edge is. f: metres that a pixel covers; a path does not get narrower than one.
+fn wornAt(v: f32, step_: f32, f: f32) -> f32 { return saturate(0.5 + ((v - 0.5) * ${(2 * WAY).toFixed(1)} * step_ + 0.5 * f) * 0.8 / (0.6 + f)); }
 /// Which way it faces.
 fn facing(n: vec2f) -> vec3f { return vec3f(n.x, sqrt(max(0.0, 1.0 - dot(n, n))), n.y); }
 fn groundN(at: vec2f) -> vec3f { return facing(landSlope(at).xy); }
