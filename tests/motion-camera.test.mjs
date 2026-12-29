@@ -19,9 +19,9 @@ const lawn = async (code = '', { who = 'adventurer_f', hero = 'skills: true', co
 }
 /** Plays keys (tools/strip.mjs) and writes down every picture: where the eye is and looks, where he is and what he does. */
 async function watch(s, text, { by, ahead = 0 } = {}) {
-  const { g } = s, h = g.state.hero ?? g.player.entity, i = g.player.input, rig = g.player.camera, cam = rig.three, P = g.physics, V = h.pos.constructor, hand = by ? await thumbs(s, by) : null, held = new Set(), out = []; let push = 0, way = 0, sprint = false
+  const { g } = s, h = g.state.hero ?? g.player.entity, i = g.player.input, rig = g.player.camera, cam = rig.three, P = g.physics, V = h.pos.constructor, hand = by ? await thumbs(s, by) : null, held = new Set(), out = [], past = [h, ...[...g.entities].filter((e) => e._soft)] /* a roof that thins out over him hides nobody */; let push = 0, way = 0, sprint = false
   const shoot = () => {
-    s.frame(); cam.updateMatrixWorld(); const at = h.drawnAt, q = h.cues.now, F = cam.getWorldDirection(new V()), tall = h.height * q.tall, eye = cam.position, sees = (y) => { const d = new V(at.x, at.y + y, at.z).sub(eye), l = d.length(), hit = P.ray(eye, d, { max: l, ignore: h }); return !hit }
+    s.frame(); cam.updateMatrixWorld(); const at = h.drawnAt, q = h.cues.now, F = cam.getWorldDirection(new V()), tall = h.height * q.tall, eye = cam.position, sees = (y) => { const d = new V(at.x, at.y + y, at.z).sub(eye), l = d.length(), hit = P.ray(eye, d, { max: l, ignore: past }); return !hit }
     const spot = new V(at.x, at.y + tall * 0.6, at.z).project(cam); out.push({ t: g.time, p: eye.toArray(), at: at.toArray(), aim: rig.aim.toArray(), yaw: Math.atan2(F.x, F.z), way: rig.yaw, pitch: -Math.asin(F.y), fov: cam.fov, far: eye.distanceTo(new V(at.x, at.y + tall * 0.55, at.z)), on: q.on, move: h.motion.name, v: h.vel.toArray(), shown: h.model.visible, seen: sees(tall * 0.9) || sees(tall * 0.5), inside: P.tight(eye, 0.06, h) /* what is small it looks past, and may brush */, framed: Math.abs(spot.x) < 1 && Math.abs(spot.y) < 1 })
   }; shoot()
   for (const p of parse(text)) {
@@ -213,6 +213,14 @@ test('on a quick screen a descending gate, shelf or open lid never throws the ey
 const movesOf = (F) => { const l = []; for (const { move } of F) l.at(-1)?.[0] === move ? l.at(-1)[1]++ : l.push([move, 1]); return l.filter(([m, n]) => m !== 'scramble' && (m !== 'fall' || n >= 15)).map(([m]) => m).filter((m, i, k) => m !== k[i - 1]).join(' ') }
 /** The stations that the camera was made with. At all others, between walls and at what he uses, it may come closer and go quicker. */
 const FIRST = new Set(['ring', 'trail', 'target', 'drops', 'beams', 'stairs', 'slopes', 'hill', 'lip', 'raft'])
+test('an opening flight begins at its first place, looks where it is told, passes into the view behind him without a jump, and gives way to whoever presses anything', async () => {
+  const s = await lawn(), { g } = s, cam = g.camera.three, far = (a, b) => a.distanceTo(b), home = cam.position.clone(), way = cam.quaternion.clone(), fly = (o) => { let there = false; g.camera.arrive([[30, 14, -30], [6, 9, -34], [-4, 4, -16]], { look: [0, 10, 60], seconds: 2, ...o }).then(() => { there = true }); return () => there }
+  let there = fly(), was, top = 0, n = 0; for (; n < 200 && !there(); n++) { await s.tick(1); s.frame(); if (!n) { assert.ok(far(cam.position, home.clone().set(30, 14, -30)) < 1.5 && g.camera.inShot, `it begins at ${cam.position.toArray()}`); const d = cam.getWorldDirection(home.clone()); assert.ok(d.dot(home.clone().set(-30, -4, 90).normalize()) > 0.99, `and looks along ${d.toArray()}`) } else top = Math.max(top, far(cam.position, was)); was = cam.position.clone() }
+  assert.ok(n > 115 && n < 126, `it takes ${n} pictures`); assert.ok(top < 1, `${top} m from one picture to the next`); assert.ok(far(cam.position, home) < 0.05 && cam.quaternion.angleTo(way) < 0.01 && !g.camera.inShot, `it ends ${far(cam.position, home)} m from the view of the game`)
+  // Whoever presses something has his view back in no time, and still without a jump.
+  there = fly({ seconds: 6 }); for (let i = 0; i < 40; i++) { await s.tick(1); s.frame(); was = cam.position.clone() } assert.ok(!there() && far(was, home) > 15); g.player.input.set({ press: ['crouch'] }); top = 0; for (let i = 0; i < 45; i++) { await s.tick(1); s.frame(); g.player.input.free(); top = Math.max(top, far(cam.position, was)); was = cam.position.clone() } assert.ok(there() && far(cam.position, home) < 0.6 && top < 2.6, `${far(cam.position, home)} m off, ${top} m at most in one picture`); await s.close()
+})
+
 test('a controller, two thumbs and keys do on the lawn what it shows, and the camera shows every station of the yard', async () => {
   const seen = {}; for (const by of ['', 'pad', 'touch', 'keys']) {
     const { s } = await yard('ring'), { g } = s, Y = g.state.yard; for (const { id, show, face = 0 } of Y.stations) {

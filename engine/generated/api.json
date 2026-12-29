@@ -2930,7 +2930,7 @@
     {
      "name": "arrive",
      "sig": "arrive(path: readonly Place[], o?: CameraArriveOptions): Promise<void>",
-     "doc": "Opens a level: flies in along these places, the first is where it begins, and comes down to its own view of whom it follows without a cut. One plays meanwhile: any button and any push of the stick takes the view there at once."
+     "doc": "The opening flight of a level: flies in along these places, from the first on, and passes into its own view of whom it follows without a cut. One plays meanwhile: whoever presses anything is there at once."
     },
     {
      "name": "cut",
