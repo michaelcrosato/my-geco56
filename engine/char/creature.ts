@@ -174,7 +174,7 @@ export class Creature extends Entity {
   /** Metres per second when it runs. */ speed: number
   /** Metres per second when it walks, and while the sprint action is held. */ walkSpeed: number; sprintSpeed: number
   /** Metres it jumps, and how often before it must land. */ jumpHeight: number; jumps: number
-  /** Multiplies its speed, for mud, haste or heavy loads. */ pace = 1
+  /** Multiplies its speed. */ pace = 1
   /** Seconds it cannot walk, during strikes and after a stun. */ rooted = 0
   /** Never turns by itself: a played one faces where the camera looks, others the way you turn them with face(). */ strafe: boolean
   /** What it does while it stands about: any move, such as 'guard', 'sit' or 'dance'. */ rest = 'idle'
