@@ -279,11 +279,12 @@ export class Render {
     if (dark.length > CONES) dark.sort(nearest) // a street full of headlamps: the nearest ones cast shadows
     dark.slice(0, CONES).forEach((l, i) => { const c = l._cone ??= cone(); placeCone(l._w, l._d, l._shine.outer!, l.range, c); l._shine.shade = i; C.push(c) })
   }
+  /** @internal From the air one sees woods whose trees would throw no shadow: so many times farther they reach while every eye is high above the ground (World.frame). */ loft = 1
   /** Metres up to which the sun throws shadows. 0: as far as the device affords. The sky sets it: g.sky({ shadows: 600 }). */ reach = 0
   /** How big the scene is: 1 for people, 0.2 for things on a table. Shadows and contact darkening follow it. The sky sets it indoors. */
   size = 1
   /** @internal */ frame(dt: number) {
-    GLOBALS.gTime.value += dt; this.pipeline.now = this.g.time; const q = this.pipeline.quality; this.sun.far = this.reach || (this.size < 1 ? Math.max(3, q.shadowFar * this.size ** 1.6) : q.shadowFar); GLOBALS.gSoft.value.x = q.taps; GLOBALS.gSoft.value.w = this.pipeline.size = Math.max(0.05, this.size)
+    GLOBALS.gTime.value += dt; this.pipeline.now = this.g.time; const q = this.pipeline.quality; this.sun.far = this.reach || (this.size < 1 ? Math.max(3, q.shadowFar * this.size ** 1.6) : q.shadowFar * this.loft); GLOBALS.gSoft.value.x = q.taps; GLOBALS.gSoft.value.w = this.pipeline.size = Math.max(0.05, this.size)
     const l = this.look; this.sun.intensity = this.sunPower * (l.sun ?? 1); GLOBALS.gEnv.value.x = this.ambient * (l.ambient ?? 1); setColor(GLOBALS.gHemiSky, this.hemi.color, this.hemi.intensity); setColor(GLOBALS.gHemiGround, this.hemi.groundColor, this.hemi.intensity)
     GLOBALS.gSunDir.value.copy(this.sun.position).normalize(); setColor(GLOBALS.gSunColor, this.sun.color, this.sun.intensity); const rim = GLOBALS.gRim.value; GLOBALS.gWhite.value = clamp(Math.max(rim.x, rim.y, rim.z), 0.03, 1) ** 0.42 // the sky dims the rim light with the day
     this.updateLamps(dt)

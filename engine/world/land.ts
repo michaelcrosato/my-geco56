@@ -7,7 +7,7 @@ import type { Edge, Horizon, ShapeFn, Tools } from './shape'
 import type { Terrain } from './terrain'
 import type { Box, Wide } from './wide'
 import type { Cone } from './wide/relief'
-import { gullies, LATTICE, Nature } from './wide/nature'
+import { GRAINY, gullies, LATTICE, Nature } from './wide/nature'
 import { PAD, SIDE, type Tile } from './wide/tile'
 import { crossings, Plan, type Crossing, type River } from './wide/ways'
 
@@ -58,7 +58,7 @@ export class Land {
   }
   /** A land of kilometres: nothing of it is worked out yet, but it is settled what will be there. */
   private vast(t: Wide) {
-    const { o } = this, low = o.level, own = o.height; t.nature = (p, given) => { const n = own ? Nature.net(p.step).w ** 2 : SIDE * SIDE; if (given && !own) p.h.set(given.subarray(0, n)); else this.nature.piece(p.x, p.z, p.step, p.h, own && ((x, z, n) => this.shaped(x, z, n)), given); if (p.step < 8) p.grain = given ? given.subarray(n) : Nature.grain(p.x, p.z, p.step, new Float64Array(2 * SIDE * SIDE)) }; if (own) this.steady(own)
+    const { o } = this, low = o.level, own = o.height; t.nature = (p, given) => { const n = own ? Nature.net(p.step).w ** 2 : SIDE * SIDE; if (given && !own) p.h.set(given.subarray(0, n)); else this.nature.piece(p.x, p.z, p.step, p.h, own && ((x, z, n) => this.shaped(x, z, n)), given); if (p.step < GRAINY) p.grain = given ? given.subarray(n) : Nature.grain(p.x, p.z, p.step, new Float64Array(2 * SIDE * SIDE)) }; if (own) this.steady(own)
     const at = own ? (x: number, z: number, cell: number) => this.shaped(x, z, this.full(x, z, cell)) : this.full
     t.plan = this.plan = new Plan(t.half, at, low); t.stamp(ALL, (p) => { p.sea.fill(low === null || o.ice ? -1000 : low); for (let k = 3; k < p.mask.length; k += 4) p.mask[k] = 255 /* grass may grow wherever nothing says no */ }, [])
     const shy = (x: number, z: number) => x * x + z * z < 4900 || (o.flat ?? []).some((f) => (f.x - x) ** 2 + (f.z - z) ** 2 < (f.r + 40) ** 2) || (o.runways ?? []).some(([a, b]) => off(a, b, x, z) < 90)
@@ -201,7 +201,7 @@ export class Land {
   }
   /** The same for a piece of a large land. */
   private coverPiece(t: Tile) {
-    const { h, mask, step, grain: G } = t; for (let j = 0, k = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, k++) { const q = (j < SIDE - 1 ? k : k - SIDE) - (i < SIDE - 1 ? 0 : 1), sx = (h[q + 1] - h[q]) / step, sz = (h[q + SIDE] - h[q]) / step; this.grain(mask, k, h[k], Math.sqrt(sx * sx + sz * sz), G ? G[k * 2] : 0, G ? G[k * 2 + 1] : 0) }
+    const { h, mask, step, grain: G } = t; for (let j = 0, k = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, k++) { const q = (j < SIDE - 1 ? k : k - SIDE) - (i < SIDE - 1 ? 0 : 1), sx = (h[q + 1] - h[q]) / step, sz = (h[q + SIDE] - h[q]) / step; this.grain(mask, k, h[k], Math.sqrt(sx * sx + sz * sz), G ? G[k * 2] : 0.067, G ? G[k * 2 + 1] : -0.015 /* as much of the second ground and of grass as the finer ones have on the average, or a pilot would see a square of another colour below him */) }
     t.grain = undefined; const { woods } = this; if (!woods || t.level < woods.from) return
     // Woods seen from afar: worked out for every second point, and drawn evenly between those.
     const M = (SIDE + 1) / 2, c = CROWNS; for (let j = 0, q = 0; j < M; j++) for (let i = 0; i < M; i++, q++) { const k = j * 2 * SIDE + i * 2, a = i * 2 < SIDE - 1 ? k : k - 1, b = j * 2 < SIDE - 1 ? k : k - SIDE, sx = (h[a + 1] - h[a]) / step, sz = (h[b + SIDE] - h[b]) / step; c[q] = woods.cover(t.x + (i * 2 - PAD) * step, t.z + (j * 2 - PAD) * step, h[k], Math.sqrt(sx * sx + sz * sz)) }

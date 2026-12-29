@@ -8,6 +8,8 @@ import { CELLS, PAD, SIDE } from './tile'
 export interface NatureSpec { edge: Edge; horizon: Horizon; /** Metres of the far relief. */ far?: number; /** Gullies on steep ground, 0..1. */ erode?: number; /** Water height, or null for a dry world. */ level: number | null; hills: number; seed: number; /** The shape has a coast. */ ocean?: boolean; /** A volcano in it. */ cone?: Cone }
 /** Metres between the points for which nature is worked out where people walk. */
 export const LATTICE = 4
+/** Metres between the points of a piece from which on its ground is as patchy as on the average, everywhere alike. */
+export const GRAINY = 16
 const SQ = (a: number, b: number, k: number) => { const d = a > b ? a - b : b - a, m = a > b ? a : b; return d < k ? m + (k - d) * (k - d) / (4 * k) : m }
 
 export class Nature {
@@ -45,9 +47,9 @@ export class Nature {
   static net(step: number) { const base = Math.max(LATTICE, step), k = base / step, round = base <= 4 ? 4 : base <= 8 ? 3 : 2, off = (k > 1 ? Math.ceil(PAD / k) + 1 : PAD) + round, w = (k > 1 ? CELLS / k + 1 : CELLS + 1) + 2 * off; return { base, k, off, w, round } }
   /** Nature at those points. x, z: the corner of the piece. */
   points(x: number, z: number, step: number, out: Float64Array): Float64Array { const { base, off, w } = Nature.net(step); for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) out[q] = this.full(x + (i - off) * base, z + (j - off) * base, base); return out }
-  /** What makes the ground of a piece patchy where people walk: two numbers for each of its points, one for the ground and one for the grass, behind the first `from` of a list. Coarser pieces do without. */
+  /** What makes the ground of a piece patchy where people walk: two numbers for each of its points, one for the ground and one for the grass, behind the first `from` of a list. In coarser pieces than GRAINY there is no room for it. */
   static grain(x: number, z: number, step: number, out: Float64Array, from = 0): Float64Array {
-    if (step < 8) for (let j = 0, q = from; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q += 2) { const a = x + (i - PAD) * step, b = z + (j - PAD) * step; out[q] = noise2(a / 26, b / 26, 21) * 0.6 + noise2(a / 9, b / 9, 22) * 0.4; out[q + 1] = noise2(a / 17, b / 17, 23) * 0.6 + noise2(a / 6, b / 6, 24) * 0.4 } return out
+    if (step < GRAINY) for (let j = 0, q = from; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q += 2) { const a = x + (i - PAD) * step, b = z + (j - PAD) * step; out[q] = noise2(a / 26, b / 26, 21) * 0.6 + noise2(a / 9, b / 9, 22) * 0.4; out[q + 1] = noise2(a / 17, b / 17, 23) * 0.6 + noise2(a / 6, b / 6, 24) * 0.4 } return out
   }
   /** The heights of a piece. own: the game's own height(), and given: nature at its points, if somebody has worked that out already. */
   piece(X: number, Z: number, step: number, h: Float32Array, own?: (x: number, z: number, natural: number) => number, given?: Float64Array) {

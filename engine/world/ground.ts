@@ -99,6 +99,8 @@ part('rules', /* wgsl */`
 /// The big noise and the middle one at a place.
 struct Around { a: vec4f, b: vec4f }
 fn lookAround(xz: vec2f) -> Around { return Around(textureSample(tNoise, tNoiseS, xz * 0.0052), textureSample(tNoise, tNoiseS, xz * 0.043)); }
+/// The same where walls stand: seen from above alone all of a wall would be one place, and every blotch a streak from its foot to its rim.
+fn roundWalls(p: vec3f, slope: f32) -> Around { return lookAround(p.xz + p.y * vec2f(0.62, -0.47) * smoothstep(0.7, 1.5, slope)); }
 /// How much of each layer lies there: ground, second ground, cliff, path, shore, heights. mask: see Terrain.mask.
 fn layerWeights(p: vec3f, slope: f32, mask: vec4f, s: Around) -> array<f32, 6> {
   var w: array<f32, 6>; let wob = (s.b.r - 0.5) * 0.7 + (s.b.g - 0.5) * 0.5; var rest = 1.0; let path = m.uHas[3].x * smoothstep(0.36, 0.64, mask.g + wob * 0.5 * smoothstep(0.0, 0.3, mask.g) * (1.0 - smoothstep(0.8, 1.0, mask.g)));
@@ -212,7 +214,13 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
 #else
   let q = uv * m.uGrid.w - 0.5; var p = vec3f(gridX(q.x), 0, gridX(q.y)); p.y = groundY(p.xz); let lie = textureSampleLevel(tNormal, tNormalS, uv, 0); let n = facing(lie.xy); let mask = textureSampleLevel(tMask, tMaskS, uv, 0, 0);
 #endif
-  let s = lookAround(p.xz); let w = layerWeights(p, sqrt(1.0 - n.y * n.y) / max(n.y, 0.05), mask, s);
+  let slope = sqrt(1.0 - n.y * n.y) / max(n.y, 0.05);
+#if WIDE
+  let s = roundWalls(p, slope);
+#else
+  let s = lookAround(p.xz);
+#endif
+  let w = layerWeights(p, slope, mask, s);
   var c = vec3f(0); for (var i = 0; i < 6; i++) { var a = textureSampleLevel(tGroundA, tGroundAS, vec2f(0.5), i, 12.0).rgb; a *= a; if (i == 2) { a *= rockBands(p.y, s); } c += a * w[i]; }
   let grass = mask.a * (1.0 - w[2]) * (1.0 - w[3]) * m.uGrassFar.w; c = mix(c, m.uGrassFar.rgb * (0.8 + 0.2 * dot(c, vec3f(0.3, 0.6, 0.1)) / max(0.02, dot(m.uGrassFar.rgb, vec3f(0.3, 0.6, 0.1)))), smoothstep(0.1, 0.75, grass) * 0.8);
 #if WIDE
@@ -223,6 +231,7 @@ fn paint(uv: vec2f, px: vec2f) -> vec4f {
 
 const SOIL = /* wgsl */`
 #include terrain, rules, season
+const CRAG = 0.6;
 #if GLEAM
 #include shine
 #endif
@@ -254,6 +263,15 @@ fn sodAt(i: i32, at: vec3f, dx: vec3f, dy: vec3f, N: vec3f, s: Around) -> Sod {
 #endif
   return o;
 }
+#if WIDE && !LEAN
+/// The grain of a layer alone, for places far off: its dents, and how much lighter or darker than the whole layer it is there.
+fn grainAt(i: i32, at: vec3f, dx: vec3f, dy: vec3f, N: vec3f) -> vec4f {
+  let t = m.uTiles[i].x; var o = Sod(vec4f(0), vec2f(0), vec3f(0)); let whole = lum(textureSampleLevel(tGroundA, tGroundAS, vec2f(0.5), i, 12.0).rgb);
+  if (i == 2) { var k = pow(abs(N), vec3f(5)); k /= k.x + k.y + k.z; o = wall(o, k.x, at.zy * t, dx.zy * t, dy.zy * t, vec3f(0, 0, 1), vec3f(0, 1, 0)); o = wall(o, k.z, at.xy * t + 0.37, dx.xy * t, dy.xy * t, vec3f(1, 0, 0), vec3f(0, 1, 0)); o = wall(o, k.y, at.xz * t + 0.71, dx.xz * t, dy.xz * t, vec3f(1, 0, 0), vec3f(0, 0, 1)); let z = dot(k, step(vec3f(0.05), k)); o.a /= z; o.n /= z; }
+  else { o.a = textureSampleGrad(tGroundA, tGroundAS, at.xz * t, i, dx.xz * t, dy.xz * t); let k = textureSampleGrad(tGroundB, tGroundBS, at.xz * t, i, dx.xz * t, dy.xz * t); o.n = vec3f(k.x * 2.0 - 1.0, 0, k.y * 2.0 - 1.0); }
+  return vec4f(o.n, clamp(pow2(lum(o.a.rgb) / max(whole, 0.05)), 0.3, 2.2));
+}
+#endif
 /// Light of its own: the accent of a layer, where its colour comes near to it.
 fn emberOf(i: i32, color: vec3f, s: Around) -> vec3f { let p = m.uGlow[i].x; if (p <= 0.0) { return vec3f(0); } let c = m.uAccent[i].xyz; return c * (p * smoothstep(0.55, 0.9, dot(color, c) / max(0.01, dot(c, c))) * (0.7 + 0.3 * sin(g.time * 1.3 + s.b.r * 20.0))); }
 /// What the pictures of the ground say of a pixel: slopes, masks, its colour from afar.
@@ -270,7 +288,13 @@ fn lieOn(ij: vec2f) -> Lie { let uv = (ij + 0.5) / m.uGrid.w; return Lie(uv, tex
 #endif
 fn soilAt(at: vec3f, lie: Lie, dx: vec3f, dy: vec3f) -> Soil {
   let nm = lie.slope; let N = vec3f(nm.x, sqrt(max(0.02, 1.0 - dot(nm.xy, nm.xy))), nm.y); let mask = lie.mask; let far = lie.far;
-  let s = lookAround(at.xz); let all6 = layerWeights(at, sqrt(1.0 - N.y * N.y) / max(N.y, 0.05), mask, s); let dist = distance(at, g.eye) * 1.7320508 / g.proj[1][1]; let fade = smoothstep(m.uFade.x, m.uFade.y, dist);
+  let steepness = sqrt(1.0 - N.y * N.y) / max(N.y, 0.05);
+#if WIDE
+  let s = roundWalls(at, steepness);
+#else
+  let s = lookAround(at.xz);
+#endif
+  let all6 = layerWeights(at, steepness, mask, s); let dist = distance(at, g.eye) * 1.7320508 / g.proj[1][1]; let fade = smoothstep(m.uFade.x, m.uFade.y, dist);
   // The three layers that count most. Where a fourth is as strong as the third neither shows, so there is no line where they change places.
   var i = vec3i(0); var w = vec4f(-1); for (var k = 0; k < 6; k++) { let x = all6[k]; if (x > w.x) { w = vec4f(x, w.xyz); i = vec3i(k, i.xy); } else if (x > w.y) { w = vec4f(w.x, x, w.yz); i = vec3i(i.x, k, i.y); } else if (x > w.z) { w = vec4f(w.xy, x, w.z); i.z = k; } else if (x > w.w) { w.w = x; } }
   var r = Soil(far.rgb, N, N, vec3f(0), dot(max(w.xyz, vec3f(0)), vec3f(m.uDry[i.x].x, m.uDry[i.y].x, m.uDry[i.z].x)), 1.0);
@@ -283,10 +307,17 @@ fn soilAt(at: vec3f, lie: Lie, dx: vec3f, dy: vec3f) -> Soil {
     r.color = mix((a * k.x + b * k.y + c * k.z) * bigTint(s, nm.z) * (1.0 - 0.45 * far.a * (1.0 - smoothstep(m.uFade.z, m.uFade.w, dist))), far.rgb, fade); r.rough = mix(look.x, r.rough, fade); r.ao = mix(look.y, 1.0, fade); r.n = normalize(N + (A.n * k.x + B.n * k.y + C.n * k.z) * (min(1.0 - fade * 0.8, near) * 1.1));
   }
 #if WIDE
-  { // What one step of the land is too coarse to show from afar: ribs down steep rock, ledges across it, the crowns of woods. Laid on from two fixed sides, for coordinates that follow the slope would swirl like wood.
-    let much = smoothstep(30.0, 200.0, dist); let rock = all6[2] * much; let wood = far.a * smoothstep(m.uWood.x - 1.0, m.uWood.x, lie.level); if (rock + wood > 0.01) {
+  // What one step of the land is too coarse to show from afar. Close by that is the grain of its layers; farther off the same grain comes again, larger and larger, for a cliff has ledges as a stone has cracks, and a lawn has tussocks.
+  let much = smoothstep(26.0, 90.0, dist); let rock = all6[2] * much; let wood = far.a * smoothstep(m.uWood.x - 1.0, m.uWood.x, lie.level); if (much > 0.0) {
+    if (rock > 0.01) { let bare = textureSampleLevel(tGroundA, tGroundAS, vec2f(0.5), 2, 12.0).rgb; r.color = mix(r.color, bare * bare * rockBands(at.y, s) * bigTint(s, nm.z), all6[2] * fade); } // a picture from above has hardly a point on a wall
+#if !LEAN
+    let n = log2(max(dist, 26.0) / 26.0); let k = floor(n); let f = smoothstep(0.2, 0.9, n - k); let z = exp2(k); let soft = much * (1.0 - wood);
+    if (rock > 0.05) { let a = grainAt(2, at / (z * 4.0) + k * 0.37, dx / (z * 4.0), dy / (z * 4.0), N); let b = grainAt(2, at / (z * 8.0) + k * 0.37 + 0.37, dx / (z * 8.0), dy / (z * 8.0), N); let g1 = mix(a, b, f); r.color *= mix(1.0, g1.w, rock); r.n = normalize(r.n + g1.xyz * (1.5 * rock)); }
+    let q = select(i.x, i.y, i.x == 2); let lawn = saturate(1.0 - all6[2] * 1.5) * soft; if (lawn > 0.05) { let a = grainAt(q, at / (z * 3.0) + k * 0.37, dx / (z * 3.0), dy / (z * 3.0), N); let b = grainAt(q, at / (z * 6.0) + k * 0.37 + 0.37, dx / (z * 6.0), dy / (z * 6.0), N); let g1 = mix(a, b, f); r.color *= mix(1.0, g1.w, lawn * 0.8); r.n = normalize(r.n + g1.xyz * (0.5 * lawn)); }
+#endif
+    if (rock + wood > 0.01) { // ribs down steep rock, ledges across it, the crowns of woods: laid on from two fixed sides, for coordinates that follow the slope would swirl like wood
       let side = smoothstep(0.35, 0.65, abs(N.x) / max(1e-3, abs(N.x) + abs(N.z))); let k1 = mix(textureSample(tNoise, tNoiseS, vec2f(at.x * 0.0085, at.y * 0.0022)), textureSample(tNoise, tNoiseS, vec2f(at.z * 0.0085 + 0.37, at.y * 0.0022)), side); let k2 = mix(textureSample(tNoise, tNoiseS, vec2f(at.x * 0.0031, at.y * 0.016) + 0.4), textureSample(tNoise, tNoiseS, vec2f(at.z * 0.0031, at.y * 0.016) + 0.7), side);
-      let crag = (k1.r - 0.5) * 0.85 + (k2.g - 0.5) * 0.6 + (k1.b - 0.35) * 0.25; r.color *= mix(1.0, clamp(0.97 + crag, 0.55, 1.4), rock); let e = textureSample(tNoise, tNoiseS, at.xz * 0.021 + at.y * 0.011).rg - 0.5; let e2 = textureSample(tNoise, tNoiseS, at.xz * 0.0055 + at.y * vec2f(0.004, 0.009)).rg - 0.5; let e3 = textureSample(tNoise, tNoiseS, at.xz * 0.062).rg - 0.5;
+      let crag = (k1.r - 0.5) * 0.85 + (k2.g - 0.5) * 0.6 + (k1.b - 0.35) * 0.25; r.color *= mix(1.0, clamp(0.97 + crag * CRAG, 0.55, 1.4), rock); let e = textureSample(tNoise, tNoiseS, at.xz * 0.021 + at.y * 0.011).rg - 0.5; let e2 = textureSample(tNoise, tNoiseS, at.xz * 0.0055 + at.y * vec2f(0.004, 0.009)).rg - 0.5; let e3 = textureSample(tNoise, tNoiseS, at.xz * 0.062).rg - 0.5;
       r.n = normalize(r.n + vec3f(e.x, 0, e.y) * (0.75 * rock + 0.5 * wood) + vec3f(e2.x, 0.3 * e2.x, e2.y) * (1.1 * rock) + vec3f(e3.x, 0, e3.y) * wood); r.color *= 1.0 - wood * 0.35 * saturate(0.5 - e3.x - e.y);
     }
   }
