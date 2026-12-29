@@ -14,12 +14,21 @@ let field; after(() => field?.close())
 /** A bare plane on which one house after the other is built. */
 const land = async () => { field ??= await bare(`g.plane({ size: 900 }); const h: any = g.state.h = g.character('knight_m', { pos: [60, 60] }); g.state.names = ${JSON.stringify([...STYLES, 'village'])}; g.state.words = { outside: { walls: 'logs', roof: 'thatch', shape: 'hips' }, more: ['shingles', 'battlements'] }; (g as any).make = (map: any, o: any = {}) => g.level(map, { style: 'house', seed: 1, dress: 0, ...o }); void h`); return field.g }
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+/** The triangles of what stands still, or of those whose mesh is wanted. */
+const tris = (stills, want) => shape({ stills: { drawn: stills.drawn.filter((d) => want(d.mesh)) } }).T
 /** All triangles of a house outside, and how many of them look another way than they are lit. */
 function shape(H) {
   const T = []; let wrong = 0; const add = (A, B, C, n) => { const x = cross(sub(B, A), sub(C, A)); if (Math.hypot(...x) > 2e-7 && dot(x, n) < 0) wrong++; T.push(A, B, C) }
   for (const d of H.stills.drawn) { const G = d.mesh.geometry, P = G.attributes.position.array, N = G.attributes.normal.array, I = G.index.array; for (const it of d.items) { const q = d.mesh._geometryInfo[it.geo[0]], m = it.still.m.elements, at = (i) => { const [x, y, z] = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]; return [0, 1, 2].map((k) => m[k] * x + m[k + 4] * y + m[k + 8] * z + m[k + 12]) }, nor = (i) => { const [x, y, z] = [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]]; return [0, 1, 2].map((k) => m[k] * x + m[k + 4] * y + m[k + 8] * z) }
     for (let k = q.start ?? q.indexStart; k < (q.start ?? q.indexStart) + (q.count ?? q.indexCount); k += 3) { const [a, b, c] = [I[k], I[k + 1], I[k + 2]], n = [nor(a), nor(b), nor(c)]; add(at(a), at(b), at(c), [0, 1, 2].map((e) => n[0][e] + n[1][e] + n[2][e])) } } }
   for (const m of H.hill?.meshes() ?? []) { const P = m.geometry.attributes.position.array, I = m.geometry.index.array, at = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]; for (let k = 0; k < I.length; k += 3) add(at(I[k]), at(I[k + 1]), at(I[k + 2]), [0, 1, 0]) } return { T, wrong }
+}
+/** How far a look goes from o along d before it meets the front of something; Infinity into the open. */
+function look(T, o, d) {
+  let best = Infinity; for (let k = 0; k < T.length; k += 3) {
+    const A = T[k], B = T[k + 1], C = T[k + 2], ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2], px = d[1] * vz - d[2] * vy, py = d[2] * vx - d[0] * vz, pz = d[0] * vy - d[1] * vx, det = ux * px + uy * py + uz * pz; if (det < 1e-9) continue
+    const x = o[0] - A[0], y = o[1] - A[1], z = o[2] - A[2], u = (x * px + y * py + z * pz) / det; if (u < 0 || u > 1) continue; const qx = y * uz - z * uy, qy = z * ux - x * uz, qz = x * uy - y * ux, v = (d[0] * qx + d[1] * qy + d[2] * qz) / det; if (v < 0 || u + v > 1) continue; const t = (vx * qx + vy * qy + vz * qz) / det; if (t > 0.02 && t < best) best = t
+  } return best
 }
 /** Rooms of a level into which somebody sees who looks straight down. */
 function open(l, T) {
@@ -64,4 +73,56 @@ test('a house on a land draws without a complaint by day and by night, near and 
   const s = await play(`g.world({ biome: 'meadow', size: 200, time: 'dusk', trees: 0.1 }); (g as any).l = g.level(${JSON.stringify(PLANS.L)}, { style: 'house', at: [0, 0], outside: { sign: 'Gate House', roof: 'thatch' } }); (g as any).h = g.character('knight_m', { pos: [0, 16], control: true })`)
   const seen = await s.eval(async (g) => { const { l, h } = g, H = l.front, o = l.origin, out = {}, look = async (d) => { g.camera.look([o.x + d, o.y + 6, o.z + d], [o.x, o.y + 2, o.z], 50); await __geco.run(0.3); __geco.draw() }; await look(14); out.near = H.stills.root.visible; out.glow = H.glass.sun.x; await look(120); out.far = [H.stills.root.visible, H.distant.visible]; const c = l.rooms[0].center; h.pos.set(c.x, c.y + 0.1, c.z); g.camera.follow(h, 'iso'); await __geco.run(1.5); __geco.draw(); out.above = l.above; out.lid = H.stills.drawn.filter((d) => d.top).some((d) => d.mesh.visible); return out })
   assert.deepEqual(seen, { near: true, glow: seen.glow, far: [false, true], above: true, lid: false }); assert.ok(seen.glow > 0.6, 'windows glow at dusk'); assert.deepEqual(await s.errors(true), []); await s.close()
+})
+const STAIRS = {
+  wall: [['##=####=##', '#........#', '=........=', '#.>>>....#', '##=##+##=#'], ['##=####=##', '#........#', '=........=', '#........#', '##=####=##']], hall: [['##=####=##', '#........#', '#..>>>...#', '=........=', '#........#', '##=##+##=#'], ['##=####=##', '#........#', '#........#', '=........=', '#........#', '##=####=##']],
+}
+test('from its rooms one sees the sky through windows and doors only, also beside and over the stairs', async () => {
+  const g = await land(), holes = []; for (const [style, plan] of [['house', 'wall'], ['manor', 'hall'], ['castle', 'wall'], ['school', 'hall'], ['tavern', 'wall'], ['barn', 'hall']]) {
+    const l = g.make(STAIRS[plan], { style }), H = l.front, T = [...shape(l).T, ...shape(H).T], out = (o, d) => [...H.panes.map((p) => [p.at, p.n, p.w, p.h]), ...l.doors.map((q) => [[q.pos.x, q.pos.y + q.tall / 2, q.pos.z], [Math.sin(q.yaw), 0, Math.cos(q.yaw)], q.width / 2, q.tall / 2])].some(([at, n, w, h]) => { const t = dot(sub(at, o), n) / dot(d, n), p = [0, 1, 2].map((k) => o[k] + d[k] * t); return t > 0 && Math.abs(p[1] - at[1]) < h + 0.2 && Math.hypot(p[0] - at[0], p[2] - at[2]) < w + 0.2 })
+    for (const [i, c] of l.cells.filter((c) => c.kind === 'floor').entries()) if (i % 3 === 0) for (let k = 0; k < 16; k++) { const a = k * 0.3927 + i, up = [0.02, 0.35, -0.12, 0.9][k % 4], o = [c.pos.x, c.pos.y + 1.5, c.pos.z], d = [Math.sin(a), up, Math.cos(a)]; if (look(T, o, d) > 60 && !out(o, d)) holes.push(`${style}, storey ${c.floor}, column ${c.col}, row ${c.row}, towards ${d.map((v) => v.toFixed(1))}`) } l.remove()
+  } assert.deepEqual(holes, [])
+})
+test('a landing round stairs is one room, and nobody gets a yard he did not ask for', async () => {
+  const g = await land(); for (const style of ['house', 'manor', 'plant', 'outpost', 'asylum']) for (const seed of [1, 2, 3]) { const l = g.make(STAIRS.hall, { style, seed }); assert.equal(l.rooms.filter((r) => r.floor).length, 1, style); assert.ok(l.rooms.every((r) => !/yard$/.test(r.theme)), `${style} ${seed}: ${l.rooms.map((r) => r.theme)}`); l.remove() }
+})
+test('inside is under a ceiling: not on the roof, but up to the walls; a roof opens for whoever is under it, for his view alone', async () => {
+  const g = await land(), l = g.make(HUT, { style: 'house' }), room = l.rooms[0], c = room.center, top = l.front.high(c.x, c.z), roof = l.origin.y + l.size.h - 0.1, { h } = g.state, rig = g.render.rigs[0], side = l.cells.find((q) => q.kind === 'wall' && q.row > 0 && q.row < 4 && !l.cells.some((n) => n.kind === 'window' && n.col === q.col && n.row === q.row)).pos, edge = [c.x + Math.sign(side.x - c.x) * (Math.abs(side.x - c.x) - l.skin.thick / 2 - 0.05), c.y, side.z]
+  assert.ok(l.inside(c)); assert.equal(l.roomAt(edge), room, 'who leans on a wall is still in the room'); assert.equal(l.inside([c.x, top + 0.1, c.z]), false); assert.equal(l.roomAt([c.x, top + 0.1, c.z]), undefined)
+  g.camera.follow(h, 'iso'); const at = (x, y, z) => { h.pos.set(x, y, z); h._snap(); rig.three.position.set(x + 9, y + 14, z + 9); return l.opens(rig, roof) }
+  assert.deepEqual([at(c.x, c.y + 0.05, c.z), at(c.x, top + 0.05, c.z), at(c.x + 30, 0.05, c.z)], [true, false, false]); g.camera.follow(h, 'third'); assert.equal(at(c.x, c.y + 0.05, c.z), false, 'whoever is followed closely keeps it'); at(60, 0, 60); l.remove()
+})
+test('panes stop who runs and the eye behind him, not shots and looks', async () => {
+  const g = await land(), l = g.make(HUT, { style: 'office' }), p = l.front.panes.find((q) => q.room >= 0), from = [p.at[0] - p.n[0], p.at[1], p.at[2] - p.n[2]], { h } = g.state; assert.ok(!g.physics.ray(from, { x: p.n[0], y: 0, z: p.n[2] }, { max: 3 }), 'a shot goes through')
+  h.pos.set(from[0], l.origin.y + 1, from[2]); h.vel.set(0, 0, 0); h._snap(); h.update = () => h.move({ x: p.n[0], y: 0, z: p.n[2] }, { run: true }); for (let i = 0; i < 12; i++) { if (i === 3) h.jump?.(); await field.run(0.1) } h.update = undefined; h.move({ x: 0, y: 0, z: 0 }); assert.ok(l.inside(h.pos), 'he is still in the room'); h.pos.set(60, 0, 60); h._snap(); l.remove()
+})
+test('stairs of the top storey lead through a door on to a flat roof', async () => {
+  const g = await land(), { h } = g.state; for (const [style, o] of [['castle', {}], ['house', { outside: { roof: 'flat' } }]]) {
+    const l = g.make(['#=##=##=#', '#.......#', '#.>>>...#', '#.......#', '##=#+#=##'], { style, ...o }), a = l.find('>')[0], roof = l.front.high(l.rooms[0].center.x, l.rooms[0].center.z - l.cell); h.pos.set(a.x - l.cell * 0.8, a.y + 0.05, a.z); h.vel.set(0, 0, 0); h._snap(); h.update = () => h.move({ x: 1, y: 0, z: 0 }); for (let i = 0; i < 30 && h.pos.y < roof - 0.3; i++) await field.run(0.4); h.update = undefined; h.move({ x: 0, y: 0, z: 0 })
+    assert.ok(Math.abs(h.pos.y - roof) < 0.35 && !l.inside(h.pos), `${style}: he stands on the roof at ${roof.toFixed(1)} m, not at ${h.pos.y.toFixed(1)}`); h.pos.set(60, 0, 60); h._snap(); l.remove()
+  }
+})
+test('what a sign says can be read from the place before the door', async () => {
+  const g = await land(), bad = []; for (const [i, style] of ['house', 'tavern', 'manor', 'castle', 'crypt', 'asylum', 'scifi', 'bunker', 'temple', 'office', 'barn'].entries()) for (const porch of i % 2 ? ['porch', 'hood'] : [undefined]) {
+    const l = g.make(PLANS.L, { style, seed: i + 1, outside: { sign: 'The Gilded Goose', ...(porch && { porch }) } }), H = l.front, W = tris(H.stills, (m) => H.words.includes(m.material.map)), T = shape(H).T, e = l.entrance, eye = [e.x - Math.sin(e.yaw) * 6, e.y + 1.7, e.z - Math.cos(e.yaw) * 6], lo = [0, 1, 2].map((k) => Math.min(...W.map((q) => q[k]))), hi = [0, 1, 2].map((k) => Math.max(...W.map((q) => q[k])))
+    let seen = 0; for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const v of [0.3, 0.7]) { const p = [lo[0] + (hi[0] - lo[0]) * u, lo[1] + (hi[1] - lo[1]) * v, lo[2] + (hi[2] - lo[2]) * u], d = sub(p, eye), far = Math.hypot(...d); if (look(T, eye, d.map((x) => x / far)) > far - 0.12) seen++ } if (!W.length || seen < 9) bad.push(`${style} ${porch ?? ''}: ${W.length ? `${seen} of 10 places` : 'no sign'}`); l.remove()
+  } assert.deepEqual(bad, [])
+})
+test('towers stand round their corner, out of the rooms; when the lamps of a room are out, the light they had thrown goes too', async () => {
+  const g = await land(), l = g.make(HUT, { style: 'manor', outside: { towers: 4 } }), T = shape(l.front).T, c = l.rooms[0]; for (let i = 0; i < T.length; i += 3) { const m = [0, 1, 2].map((k) => (T[i][k] + T[i + 1][k] + T[i + 2][k]) / 3); assert.ok(!(m[0] > c.min.x + 0.12 && m[0] < c.max.x - 0.12 && m[2] > c.min.z + 0.12 && m[2] < c.max.z - 0.12 && m[1] > l.origin.y + 0.1 && m[1] < l.origin.y + l.tallOf(c) - 0.1), `something of its outside stands in the room at ${m.map((v) => v.toFixed(1))}`) }
+  l.light.dim(1); assert.equal(l.light.left[c.id], 1); for (const q of l.lamps) if (q.room >= 0) q.on = false; l.light.dim(2); assert.ok(l.light.left[c.id] < 0.7, `${l.light.left[c.id]} of its soft light is left`); l.remove()
+})
+test('turned by quarters a house is the same one: its places, its stairs, its main door and who stands before it', async () => {
+  const g = await land(); for (let q = 0; q < 4; q++) { const l = g.make([['##=#=##', '#.....#', '#..v..#', '#..v..#', '#.L...#', '##=+###'], ['##=#=##', '#.....#', '#.....#', '#.....#', '#.....#', '##=#=##']], { rot: q * Math.PI / 2, rooms: { L: 'living' } }), e = l.entrance, front = [Math.sin(q * Math.PI / 2), Math.cos(q * Math.PI / 2)], { x, z } = l.origin
+    assert.ok(l.find('L')[0].distanceTo(l.at(2, 4)) < 1e-6); assert.ok((e.x - x) * front[0] + (e.z - z) * front[1] > 4, `turn ${q}: the way in is on the front`); assert.ok(Math.sin(e.yaw) * front[0] + Math.cos(e.yaw) * front[1] < -0.99, 'and one looks at it'); assert.equal(l.at(3, 4, 1).y > 2, true); l.remove() }
+  assert.throws(() => g.make(HUT, { rot: NaN }), /rot" is NaN/)
+})
+test('on a land: neighbours lift no earth into a house, trails lead round it to its door, and nothing of it stays when it goes', async () => {
+  const s = await bare(`g.level(['####', '#..#', '##+#'], { style: 'house', at: [40, 0, 40], outside: false }); g.world({ biome: 'meadow', size: 170, seed: 'd', trees: 0.3 }); g.state.names = ['house']; (g as any).make = (map: any, o: any = {}) => g.level(map, { style: 'house', seed: 1, dress: 0, ...o })`), { g } = s, M = ['#=##=##=#', '#...#...#', '=...+...=', '#...#...#', '##+###=##'], W = g.land
+  assert.match(s.errors(true).join(), /g\.world\(\) came after g\.level\(\)[\s\S]*Call g\.world\(\) first/); const earth = (l) => Math.max(...l.cells.filter((c) => c.room).map((c) => g.terrainHeight(c.pos.x, c.pos.z) - c.pos.y)), was = W.plants.taken.length
+  const a = g.make(M, { at: [-26, -4], outside: { green: 1 } }), { w, d } = a.size, { x, z } = a.origin, e = a.entrance; let path = 0; for (let i = 0; i < 160; i++) { const f = i / 40, k = Math.floor(f), u = (f - k) * 2 - 1, p = k === 0 ? [x + u * w / 2, z + d / 2 + 0.8] : k === 1 ? [x + w / 2 + 0.8, z + u * d / 2] : k === 2 ? [x - u * w / 2, z - d / 2 - 0.8] : [x - w / 2 - 0.8, z - u * d / 2]; if (Math.hypot(p[0] - e.x, p[1] - e.z) > 4 && W.surface(...p) === 'path') path++ } assert.ok(path < 5, `trails touch ${path} of 160 places at its walls`); assert.equal(W.surface(e.x, e.z), 'path')
+  const more = [[-8, -6], [-26, 14], [-42, -4]].map((at, i) => g.make(['#=##=##', '#.....#', '=.....=', '##+####'], { at, seed: i + 2 })); for (const l of [a, ...more]) assert.ok(earth(l) < 0, `${earth(l).toFixed(2)} m of earth in a room`); assert.ok(a.front.planted.length > 3); const own = [...a.front.planted]; a.remove(); assert.ok(own.every((t) => t.gone)); void was; s.close()
+})
+test('houses of a city that one can enter have faces, and a game that names nothing else has all they are made of', async () => {
+  const s = await bare(`g.plane({ size: 300 }); g.state.l = g.building({ style: 'city', enterable: true, at: [0, -20], size: [14, 11], floors: 2 })`), l = s.g.state.l; assert.deepEqual(s.errors(true), []); assert.equal(l.homes.length, 1); assert.equal(l.homes[0].look.roof.form, 'flat'); const { T, wrong } = shape(l.front); assert.equal(wrong, 0); assert.equal(open(l, T), 0); s.close()
 })

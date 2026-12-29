@@ -1462,14 +1462,18 @@
    "material:asphalt",
    "material:brick_old",
    "material:brick_red",
+   "material:concrete",
    "material:concrete_worn",
    "material:fabric_wool",
    "material:grass_lawn",
    "material:parquet_oak",
    "material:paving_slabs",
+   "material:planks_old",
+   "material:roof_slate",
    "material:steel_dark_worn",
    "material:stucco",
    "material:tiles_checker",
+   "material:wood_dark",
    "model:low_streetlight_single",
    "texture:city/slate",
    "texture:city/slate_n",
@@ -2019,6 +2023,14 @@
    "material:planks_old",
    "material:stucco",
    "material:toy_roof"
+  ],
+  ".level+city": [
+   "material:brick_red",
+   "material:concrete_worn",
+   "material:planks_old",
+   "material:roof_slate",
+   "material:stucco",
+   "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+asylum": [
    "material:brick_old",
