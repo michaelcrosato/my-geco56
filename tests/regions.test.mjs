@@ -38,6 +38,12 @@ test('a front that grows runs as fast as it was told, stops where it must not gr
   for (const d of r.now) assert.ok(d - r.was > 9.5 && d - r.was < 15, JSON.stringify(r)); assert.equal(r.at, 'mud'); assert.ok(r.before > 0.9 && r.over < 0.05, JSON.stringify(r)); assert.ok(r.back < 20, JSON.stringify(r)); assert.ok(r.lit > 0.8 && r.dark < 0.2 && r.share > 0.8 && r.full === 1 && r.healed < 0.01, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
 })
 
+test('what somebody holds clear stays so when all of the land is filled, and whoever waits for an edge goes on when the region is taken away', async () => {
+  const s = await play(`${LAND} g.state.box = g.box({ pos: [10, 0.5, 10] }); g.state.v = g.veil('snow')`, BLIND)
+  const r = await s.eval(async (g) => { const { v, box } = g.state, at = (d) => +v.at(10 + d, 10).toFixed(2); v.clear(box, { r: 4, seconds: 0 }); v.fill(); await __geco.run(0.5); const held = [at(0), at(9)]; box.pos.x = -10; box._snap(); await __geco.run(0.5); const moved = [at(-20), at(0)]; let went = 0; void v.spread([10, 10], { r: 4, seconds: 60 }).then(() => { went = 1 }); await __geco.run(0.2); v.clear({ seconds: 2 }); await __geco.run(1); const half = at(9); await __geco.run(1.2); const none = at(9); v.remove(1); await __geco.run(2); return { held, moved, went, half: half > 0.3 && half < 0.7, none, left: g._veils.length } })
+  assert.deepEqual(r, { held: [0, 1], moved: [0, 0], went: 1, half: true, none: 0, left: 0 }); await s.close()
+})
+
 test('a fire that grows and lasts passes over the land as a ring: it comes back behind it, does not burn again at once, and in the end all of it is out', async () => {
   const s = await play(`${LAND} const v = g.state.v = g.veil('burnt', { grows: 3, lasts: 5 }); v.spread([0, 0], { r: 3, seconds: 0 })`, BLIND)
   const r = await s.eval(async (g) => { const { v } = g.state, look = () => { let ring = 0, inside = 0; for (let a = 0; a < 6.2; a += 0.4) { let out = 0; for (let d = 0; d < 50; d += 0.5) if (v.at(Math.cos(a) * d, Math.sin(a) * d) > 0.9) out = d; ring += out / 16; inside = Math.max(inside, v.at(Math.cos(a) * 6, Math.sin(a) * 6)) } return [+ring.toFixed(1), +inside.toFixed(2)] }; await __geco.run(5); const early = look(); await __geco.run(8); const later = look(); await __geco.run(45); return { early, later, left: v.share(), grows: v._cells.growing } })

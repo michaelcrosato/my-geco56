@@ -129,13 +129,13 @@ export class Veil {
   // ---- coming and going ----
   /** Lays it on all of the land: ash.fill(), or slowly: snow.fill({ seconds: 20, amount: 0.6 }). */
   fill(o: VeilFillOptions = {}): this { return this.all(true, o, 'fill') }
-  /** Takes it away around a place, with an edge that runs outwards: ash.clear([0, 40], { r: 20, seconds: 4, edge: '#ff8a2a' }). Around somebody it goes along with them, until .stop(). Without a place it goes everywhere. */
-  clear(): this; clear(at: Place | Entity | Roomy | Place[], o?: VeilStrokeOptions): VeilStroke
-  clear(at?: Place | Entity | Roomy | Place[], o?: VeilStrokeOptions): VeilStroke | this { return at === undefined ? this.all(false, o as VeilFillOptions ?? {}, 'clear') : this.stroke(false, at, o, 'clear') }
+  /** Takes it away around a place, with an edge that runs outwards: ash.clear([0, 40], { r: 20, seconds: 4, edge: '#ff8a2a' }). Around somebody it goes along with them, until .stop(). Without a place it goes everywhere: ash.clear({ seconds: 8 }). */
+  clear(o?: VeilFillOptions): this; clear(at: Place | Entity | Roomy | Place[], o?: VeilStrokeOptions): VeilStroke
+  clear(at?: VeilFillOptions | Place | Entity | Roomy | Place[], o?: VeilStrokeOptions): VeilStroke | this { return !at && !o || at && Object.getPrototypeOf(at) === Object.prototype && !('x' in at) && !('min' in at) ? this.all(false, at as VeilFillOptions ?? {}, 'clear') : this.stroke(false, at as Place, o, 'clear') }
   /** Lays it around a place, with an edge that runs outwards: ash.spread([0, 40], { r: 12 }). Around somebody it goes along with them, until .stop(). A room of a level, or a list of places with a width, will do as well. */
   spread(at: Place | Entity | Roomy | Place[], o?: VeilStrokeOptions): VeilStroke { return this.stroke(true, at, o, 'spread') }
   private all(on: boolean, o: VeilFillOptions, name: string): this {
-    this.lives(name); check(o, 'VeilFillOptions', `veil.${name}`); if (on) this.sorts(this.g.land ? 'above' : 'all'); const c = this._cells, amount = clamp(o.amount ?? 1); this._strokes.length = 0
+    this.lives(name); check(o, 'VeilFillOptions', `veil.${name}`); if (on) this.sorts(this.g.land ? 'above' : 'all'); const c = this._cells, amount = clamp(o.amount ?? 1); for (const s of [...this._strokes]) if (!s.on) s.stop() /* what somebody holds clear stays so */
     if (o.seconds) this.flood = { on, amount, ticks: Math.max(1, Math.round(o.seconds * 60)), k: 0 }; else { this.flood = undefined; c.now = this.g.clock.tick; c.flood(on, amount, 1); if (on && amount >= 1) for (const t of c.tiles) if (t) t.hot = 0 } return this
   }
   private stroke(on: boolean, at: Place | Entity | Roomy | Place[], o: VeilStrokeOptions = {}, name: string): VeilStroke {
@@ -164,14 +164,14 @@ export class Veil {
   }
   private sum?: { turn: number; at: number; is: number }
   /** Takes all of it away for good, over some seconds. */
-  remove(seconds = 0) { if (seconds > 0) { this.clear(); this.all(false, { seconds }, 'clear'); this.going = true; return } (this as { alive: boolean }).alive = false; this.shown?.end(); this._drop(); const l = this.g._veils, i = l.indexOf(this); if (i >= 0) l.splice(i, 1) }
+  remove(seconds = 0) { for (const s of [...this._strokes]) s.stop(); if (seconds > 0) { this.clear(); this.all(false, { seconds }, 'clear'); this.going = true; return } (this as { alive: boolean }).alive = false; this.shown?.end(); this._drop(); const l = this.g._veils, i = l.indexOf(this); if (i >= 0) l.splice(i, 1) }
   private going = false
 
   // ---- inside ----
   /** @internal */ _tick() {
     const { g, speed, lasts, flood: f } = this; if (!this.made && !f && !this._strokes.length && !(this.look === 'snow' && this.g.sky.now.white > 0)) return; const c = this._cells, { tick } = g.clock; c.now = tick; if (this.home === 'above' && (tick < 3 || tick % 60 === 0)) this.sorts()
     if (f) { f.k = Math.min(1, f.k + 1 / f.ticks); c.flood(f.on, f.amount, f.k); if (f.k >= 1) { this.flood = undefined; if (this.going) { this.remove(); return } } }
-    if (this.look === 'snow') this.weather(c); if (lasts && tick % BEAT === 0) c.fade(BEAT / 60 / lasts); for (const s of [...this._strokes]) s._go(c); if (speed) c.grow(speed); if (tick % 120 === 0) c.cool(1440)
+    if (this.look === 'snow') this.weather(c); if (lasts && tick % BEAT === 0) c.fade(BEAT / 60 / lasts); for (const s of [...this._strokes]) s._go(c); if (speed) c.grow(speed); if (tick % 120 === 0) { c.cool(1440); if (speed < 0 && !c.growing && !c.many && c.even[0] > 0 && c.even.every((v) => v === c.even[0])) warn(`A veil of ${this.look ?? 'your own'} has to draw back (grows: ${speed}), but it lies everywhere alike: there is no edge for it to draw back from.`, 'Clear a place first: ash.clear([0, 0], { r: 4 }). Or let all of it go: ash.clear({ seconds: 20 }).') }
   }
   /** What the weather has laid on the land, as it is: a veil of snow stands for it, so that one can clear a yard. What falls fills up again what was cleared, and in the thaw all of it goes. */
   private weather(c: Cells) { const { white, snow } = this.g.sky.now; if (white !== this.white) { if (white < this.white) c.flood(false, 1 - white, 1); else if (this.white < 0) c.flood(true, white, 1); this.white = white } if (white > 0 && this.g.clock.tick % BEAT === 0) c.rise(BEAT / 60 * (this.white < 1 ? 0.2 : Math.max(0.1, snow) * snow / FILLS), white) } private white = -1

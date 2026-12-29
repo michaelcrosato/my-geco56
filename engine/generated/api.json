@@ -22999,8 +22999,8 @@
     },
     {
      "name": "clear",
-     "sig": "clear(): this  or  clear(at: Place | Entity | Roomy | Place[], o?: VeilStrokeOptions): VeilStroke",
-     "doc": "Takes it away around a place, with an edge that runs outwards: ash.clear([0, 40], { r: 20, seconds: 4, edge: '#ff8a2a' }). Around somebody it goes along with them, until .stop(). Without a place it goes everywhere."
+     "sig": "clear(o?: VeilFillOptions): this  or  clear(at: Place | Entity | Roomy | Place[], o?: VeilStrokeOptions): VeilStroke",
+     "doc": "Takes it away around a place, with an edge that runs outwards: ash.clear([0, 40], { r: 20, seconds: 4, edge: '#ff8a2a' }). Around somebody it goes along with them, until .stop(). Without a place it goes everywhere: ash.clear({ seconds: 8 })."
     },
     {
      "name": "fill",

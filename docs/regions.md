@@ -30,7 +30,7 @@ A whole game: `./geco new x --from thaw`.
 
 It takes in ground, grass, trees, rocks, props, houses, water, paving, boards, lands of eight kilometres. People keep their colours, except at night.
 
-- **Where**: a place with `r`; `size: [w, d], rot`; a list of places with `width`; somebody, with whom it goes along; a room of a level: `rot.spread(level.roomAt(hero)!)`. With `seconds`, `amount`, `edge` (a colour, or false). `await` one to go on when it is there; `.stop()` leaves it as it is.
+- **Where**: a place with `r`; `size: [w, d], rot`; a list of places with `width`; somebody, with whom it goes along; a room of a level: `rot.spread(level.roomAt(hero)!)`. With `seconds`, `amount`, `edge` (a colour, or false). `await` one to go on when it is there; `.stop()` leaves it as it is. All of the land: `fill({ seconds: 20 })`, `clear({ seconds: 8 })`.
 - **Growing**: `grows` in metres a second, changed at any time; below 0 it draws back. `stops: ['path']` keeps it off a ground. It goes through doors, not walls, and from the lawn into a house. `lasts: 20` heals by itself; both together, `g.veil('burnt', { grows: 2, lasts: 14 })`, are a fire that passes: a ring of flames, and the meadow stands up again behind it.
 - **Asking**: `rot.at(place)`, `rot.share()` of the land, `rot.share(village, 30)`. `g.surfaceAt` and footsteps know what lies there. Maps show it.
 - `between: [3, 6]` keeps to one storey. What lies on the land keeps out of cellars; a veil that is first spread in one stays in there. Snow and ash do not lie under a roof. `rot.remove(3)` is the end of it. Seven at once, each in as many places as you like.
