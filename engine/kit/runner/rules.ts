@@ -61,11 +61,13 @@ export class Legs {
 
 /** How high a thing is where he is. */
 const topAt = (q: Solid, s: number) => q.kind !== 'ramp' ? q.y1 : q.y0 + (q.y1 - q.y0) * Math.min(1, Math.max(0, (s - q.s0) / (q.s1 - q.s0)))
+/** Metres that he gets up onto something without a jump: onto a ramp from beside it as far as to half its height. A proof does not count on that. */
+const stepOf = (q: Solid, m: Manner) => q.kind === 'ramp' && m.over >= 0 ? Math.max(FEEL.step, (q.y1 - q.y0) * 0.52) : FEEL.step
 const TOPS: Record<SolidKind, boolean> = { deck: true, ramp: true, wall: true, low: false, high: false, rail: false, gap: false, side: false, corner: false }
 /** Which of what is near lies under his feet: its height over the way; far below where there is a hole. */
 export function floorAt(r: Legs, s: number, near: readonly Solid[], n: number, m: Manner): number {
   let y = 0; for (let i = 0; i < n; i++) { const q = near[i]; if (q.kind === 'gap' && s > q.s0 + m.ahead && s < q.s1 - m.ahead && r.x > q.x0 && r.x < q.x1) y = -50 }
-  for (let i = 0; i < n; i++) { const q = near[i]; if (!TOPS[q.kind] || s < q.s0 || s > q.s1 || r.x < q.x0 - 0.12 || r.x > q.x1 + 0.12) continue; const top = topAt(q, s); if (top > y && r.y >= top - FEEL.step) y = top }
+  for (let i = 0; i < n; i++) { const q = near[i]; if (!TOPS[q.kind] || s < q.s0 || s > q.s1 || r.x < q.x0 - 0.12 || r.x > q.x1 + 0.12) continue; const top = topAt(q, s); if (top > y && r.y >= top - stepOf(q, m)) y = top }
   return y
 }
 /** Is there something over him that keeps him down? */
@@ -134,9 +136,11 @@ function hits(r: Legs, was: number, s: number, near: readonly Solid[], n: number
   for (let i = 0; i < n; i++) {
     const q = near[i]; if (q.off || q.kind === 'gap' || q.kind === 'side' || q.kind === 'rail') continue
     if (q.kind === 'corner') { if (s > q.s0 && r.turned !== q.s0 && was <= q.s1 && s >= q.s1) { r.met = q; r.how = 'front'; return } continue }
-    if (s < q.s0 - deep + m.ahead || s > q.s1 + deep - m.ahead || r.x + half - m.beside <= q.x0 || r.x - half + m.beside >= q.x1) continue
+    if (s < q.s0 - deep + m.ahead - (q.kind === 'ramp' && m.over < 0 ? 1.4 : 0) || s > q.s1 + deep - m.ahead || r.x + half - m.beside <= q.x0 || r.x - half + m.beside >= q.x1) continue
+    // Into the lane of a ramp a proof goes well before its foot, or not at all: there one step too late is against its flank.
+    if (q.kind === 'ramp' && m.over < 0 && m.lanes && r.k < 1 && (r.from < q.x0 || r.from > q.x1)) { r.met = q; r.how = 'side'; return }
     // Whoever is quick gets over something that hangs, too; a proof does not count on it.
-    const top = topAt(q, s); if (r.y >= top - (q.kind === 'low' ? m.over : TOPS[q.kind] ? FEEL.step : m.over < 0 ? -0.5 : 0.05) || head <= q.y0 + m.under) continue
+    const top = topAt(q, s); if (r.y >= top - (q.kind === 'low' ? m.over : TOPS[q.kind] ? stepOf(q, m) : m.over < 0 ? -0.5 : 0.05) || head <= q.y0 + m.under) continue
     r.met = q; r.how = q.kind === 'low' ? 'low' : q.kind === 'high' ? 'high' : was < q.s0 - deep + m.ahead ? 'front' : 'side'; if (r.how === 'front' || r.how === 'side') return
   }
 }

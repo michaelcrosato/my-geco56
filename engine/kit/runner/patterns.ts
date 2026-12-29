@@ -12,29 +12,30 @@ const apart = (p: RunnerPiece) => p.harder(1.3, 0.86)
 /** A lane beside this one. */
 const beside = (p: RunnerPiece, l: number) => { const h = p.lanes >> 1, a = [l - 1, l + 1].filter((x) => x >= -h && x < p.lanes - h); return a.length ? p.pick(a) : l }
 
+/** The lane that stays open: mostly another one than he is in, so that he has something to do. */ const open = (p: RunnerPiece) => (p.chance(0.8) ? p.lane(p.came.lane) : p.came.lane) as number
 /** On one's feet, in lanes. */
 const FEET: Record<string, Phrase> = {
   breath: { weight: 0.9, build(p, b) { const l = p.lane() as number, m = beside(p, l); p.coins(0.3 * b, l, { over: 1.3 * b }); p.coins(2.2 * b, m, { over: 1.3 * b }) } },
   hurdle: { hard: [0, 0.6], needs: ['low'], build(p, b) { p.low(1.2 * b); p.coins(0.45 * b, p.lane(), { over: 1.5 * b }) } },
   beam: { hard: [0, 0.7], needs: ['high'], build(p, b) { p.high(1.2 * b); p.coins(0.5 * b, p.lane(), { over: 1.6 * b }) } },
-  door: { hard: [0, 0.6], needs: ['wall', 'lanes'], build(p, b) { const l = p.lane(); p.wall(1.3 * b, p.but(l)); p.coins(0.5 * b, l, { over: 1.8 * b }) } },
-  one: { hard: [0, 0.5], weight: 1.4, needs: ['wall', 'lanes'], build(p, b) { const l = p.lane(), d = apart(p); p.wall(0.9 * b, l); p.wall((0.9 + d) * b, p.lane(l)); p.coins(0.4 * b, undefined, { over: (0.9 + d) * b }) } },
+  door: { hard: [0, 0.6], needs: ['wall', 'lanes'], build(p, b) { const l = open(p); p.wall(1.3 * b, p.but(l)); p.coins(0.5 * b, l, { over: 1.8 * b }) } },
+  one: { hard: [0, 0.5], weight: 1.4, needs: ['wall', 'lanes'], build(p, b) { const l = p.came.lane, d = apart(p); p.wall(0.9 * b, l); p.wall((0.9 + d) * b, p.lane(l)); p.coins(0.4 * b, undefined, { over: (0.9 + d) * b }) } },
   row: { weight: 1.6, needs: ['low', 'high', 'wall', 'lanes'], build(p, b) { const all = p.but(), what = all.map(() => p.pick(['low', 'high', 'wall'] as const)); if (!what.some((w) => w !== 'wall')) what[0] = 'low'; all.forEach((l, i) => p[what[i]](1.3 * b, l)); p.coins(0.5 * b, undefined, { over: 1.7 * b }) } },
   rows: { hard: [0.25, 1], weight: 1.8, needs: ['low', 'high', 'wall', 'lanes'], build(p, b) { const d = apart(p) + 0.25; for (let k = 0; k < 3; k++) { const l = p.lane(); p.wall((0.9 + d * k) * b, p.but(l, p.lane(l))); if (p.chance(0.6)) p[p.chance(0.5) ? 'low' : 'high']((0.9 + d * k) * b, l) } p.coins(0.4 * b, undefined, { over: (0.9 + d * 2) * b }) } },
   hurdles: { hard: [0.08, 1], needs: ['low'], build(p, b) { const d = apart(p); for (let k = 0; k < 3; k++) p.low((0.9 + d * k) * b); p.coins(0.3 * b, p.lane(), { over: (1.1 + d * 2) * b }) } },
   overunder: { hard: [0.12, 1], weight: 1.3, needs: ['low', 'high'], build(p, b) { const d = apart(p), up = p.chance(0.5); for (let k = 0; k < 3; k++) p[(k % 2 === 0) === up ? 'low' : 'high']((0.9 + d * k) * b); p.coins(0.3 * b, undefined, { over: (1.1 + d * 2) * b }) } },
-  slalom: { hard: [0.05, 1], weight: 1.5, needs: ['wall', 'lanes'], build(p, b) { const d = apart(p) * 0.85; let l = p.lane() as number; for (let k = 0; k < 4; k++) { p.wall((0.9 + d * k) * b, p.but(l)); l = beside(p, l) } p.coins(0.3 * b, undefined, { over: (1.2 + d * 3) * b }) } },
-  blocks: { hard: [0, 1], weight: 1.5, needs: ['deck', 'lanes'], build(p, b) { const l = p.lane() as number, m = beside(p, l); p.deck(0.8 * b, p.but(l), { long: 1.3 * b }); p.deck(3 * b, p.but(m), { long: 1.2 * b }); p.coins(0.5 * b, l, { over: 1.5 * b }); p.coins(2.9 * b, m, { over: 1.4 * b }) } },
+  slalom: { hard: [0.05, 1], weight: 1.5, needs: ['wall', 'lanes'], build(p, b) { const d = apart(p) * 0.85; let l = open(p); for (let k = 0; k < 4; k++) { p.wall((0.9 + d * k) * b, p.but(l)); l = beside(p, l) } p.coins(0.3 * b, undefined, { over: (1.2 + d * 3) * b }) } },
+  blocks: { hard: [0, 1], weight: 1.5, needs: ['deck', 'lanes'], build(p, b) { const l = open(p), m = beside(p, l); p.deck(0.8 * b, p.but(l), { long: 1.3 * b }); p.deck(3 * b, p.but(m), { long: 1.2 * b }); p.coins(0.5 * b, l, { over: 1.5 * b }); p.coins(2.9 * b, m, { over: 1.4 * b }) } },
   upstairs: { hard: [0.05, 1], weight: 1.7, needs: ['deck', 'ramp', 'lanes'], build(p, b) { const l = p.lane() as number, m = beside(p, l); p.deck(1.1 * b, l, { long: 1.9 * b, ramp: true }); p.deck(1.9 * b, m, { long: 2.4 * b }); p.wall(1.6 * b, p.but(l, m)); p.coins(0.7 * b, l, { over: 1.5 * b }); p.coins(2.4 * b, m, { over: 1.7 * b }) } },
   train: { hard: [0.3, 1], weight: 1.4, needs: ['deck', 'ramp', 'lanes'], build(p, b) { const l = p.lane() as number; p.deck(1 * b, l, { long: 1.8 * b, ramp: true }); p.deck(3.35 * b, l, { long: 1.8 * b }); p.deck(1.2 * b, p.but(l), { long: 1.5 * b }); p.low(3.9 * b, p.but(l)); p.coins(0.6 * b, l, { over: 4.4 * b }) } },
   gap: { hard: [0, 0.7], needs: ['gap'], build(p, b) { p.gap(1.2 * b, p.harder(0.32, 0.42) * b); p.coins(0.6 * b, p.lane(), { over: 1.6 * b }) } },
   gaps: { hard: [0.2, 1], weight: 1.2, needs: ['gap'], build(p, b) { const d = apart(p) + 0.2; for (let k = 0; k < 3; k++) p.gap((0.9 + d * k) * b, p.range(0.3, 0.42) * b); p.coins(0.4 * b, undefined, { over: (1.2 + d * 2) * b }) } },
-  plank: { hard: [0.05, 1], needs: ['gap', 'lanes'], build(p, b) { const l = p.lane(); p.gap(1 * b, 1.5 * b, p.but(l)); p.coins(0.5 * b, l, { over: 2.2 * b }) } },
+  plank: { hard: [0.05, 1], needs: ['gap', 'lanes'], build(p, b) { const l = open(p); p.gap(1 * b, 1.5 * b, p.but(l)); p.coins(0.5 * b, l, { over: 2.2 * b }) } },
   rails: { hard: [0.1, 1], weight: 1.4, needs: ['gap', 'rail'], build(p, b) { const l = p.lane() as number, m = p.lanes > 1 ? beside(p, l) : l; p.gap(1.1 * b, 2.6 * b); p.rail(0.9 * b, l, { long: 1.9 * b }); if (m !== l) { p.rail(2 * b, m, { long: 2 * b }); p.coins(0.8 * b, l, { over: 1.2 * b }); p.coins(2.3 * b, m, { over: 1.5 * b }) } else { p.rail(2.4 * b, l, { long: 1.4 * b }); p.coins(0.8 * b, l, { over: 2.9 * b }) } } },
   wallrun: { hard: [0.1, 1], weight: 1.4, needs: ['gap', 'side'], build(p, b) { const side = p.pick(['left', 'right'] as const), l = (side === 'left' ? -1 : 1) * (p.lanes >> 1); p.gap(1.2 * b, 1.7 * b); p.side(0.75 * b, side, { long: 2.3 * b }); p.coins(0.2 * b, l, { over: 0.8 * b }); p.coins(1.2 * b, undefined, { over: 1.5 * b }) } },
   roller: { hard: [0.05, 1], needs: ['rolls'], build(p, b) { p.roller(1.4 * b); if (p.hard > 0.3) p.roller((1.4 + apart(p)) * b); p.coins(0.6 * b, undefined, { over: 1.8 * b }) } },
-  oncoming: { hard: [0.1, 1], weight: 1.3, needs: ['comes', 'lanes'], build(p, b) { const l = p.lane(); p.mover(1.7 * b, l); if (p.hard > 0.35) p.mover((1.8 + apart(p)) * b, p.lane(l)); p.coins(0.8 * b, undefined, { over: 2.2 * b }) } },
-  squeeze: { hard: [0.15, 1], weight: 1.2, needs: ['low', 'high', 'wall', 'lanes'], build(p, b) { const l = p.lane(), d = apart(p); p.wall(1 * b, p.but(l), { long: d * 0.8 * b }); p[p.chance(0.5) ? 'low' : 'high']((1.2 + d * 0.3) * b, l); p.coins(0.5 * b, l, { over: (1.1 + d) * b }) } },
+  oncoming: { hard: [0.1, 1], weight: 1.3, needs: ['comes', 'lanes'], build(p, b) { const l = p.came.lane; p.mover(1.7 * b, l); if (p.hard > 0.35) p.mover((1.8 + apart(p)) * b, p.lane(l)); p.coins(0.8 * b, undefined, { over: 2.2 * b }) } },
+  squeeze: { hard: [0.15, 1], weight: 1.2, needs: ['low', 'high', 'wall', 'lanes'], build(p, b) { const l = open(p), d = apart(p); p.wall(1 * b, p.but(l), { long: d * 0.8 * b }); p[p.chance(0.5) ? 'low' : 'high']((1.2 + d * 0.3) * b, l); p.coins(0.5 * b, l, { over: (1.1 + d) * b }) } },
 }
 
 /** Where one steers to any place. */
@@ -54,13 +55,16 @@ const clampTo = (x: number, e: number) => Math.max(-e, Math.min(e, x))
 /** Closes the way from one place to another. */
 const wallTo = (p: RunnerPiece, at: number, x0: number, x1: number) => { if (x1 - x0 > 0.8) p.wall(at, (x0 + x1) / 2, { wide: x1 - x0 }) }
 
-/** In the air, over several rows. */
+/** Those of the rows for which this holds. */ const rowsOf = (p: RunnerPiece, is: (row: number, of: number) => boolean) => Array.from({ length: p.rowsHigh }, (_, i) => i).filter((r) => is(r, p.rowsHigh))
+/** In the air, over several rows. Whatever comes lies where one flies: who does nothing meets it. */
 const WINGS: Record<string, Phrase> = {
-  breath: { weight: 0.8, build(p, b) { p.coins(0.3 * b, undefined, { over: 1.8 * b }) } },
-  pillars: { weight: 1.5, needs: ['wall'], build(p, b) { const d = apart(p); for (let k = 0; k < 3; k++) { const l = p.lane(); if (p.lanes) p.wall((0.9 + d * k) * b, k && p.hard > 0.25 ? p.but(l) : l); else p.wall((0.9 + d * k) * b, l, { wide: p.harder(2, 3.4) }) } p.coins(0.4 * b, undefined, { over: (0.9 + d * 2) * b }) } },
-  bars: { weight: 1.4, needs: ['low', 'high'], build(p, b) { const two = p.hard > 0.3 && p.chance(0.6), d = apart(p) + (two ? 0.45 : 0); let up = p.chance(0.5); for (let k = 0; k < 3; k++) { p[up ? 'low' : 'high']((0.9 + d * k) * b, 'all', two ? { rows: up ? [0, 1] : [1, 2] } : {}); up = !up } p.coins(0.4 * b, undefined, { over: (0.9 + d * 2) * b }) } },
-  windows: { hard: [0.08, 1], weight: 1.8, needs: ['wall', 'lanes'], build(p, b) { const d = apart(p) + 0.3, all = p.but(); let l = p.lane() as number, r = 1; for (let k = 0; k < 3; k++) { const at = (1 + d * k) * b; for (const q of all) p.wall(at, q, q === l ? { rows: [0, 1, 2].filter((x) => x !== r) } : {}); if (p.chance(0.5)) l = beside(p, l); else r = Math.max(0, Math.min(2, r + p.pick([-1, 1]))) } p.coins(0.4 * b, undefined, { over: (1.2 + d * 2) * b }) } },
-  drift: { hard: [0.1, 1], weight: 1.4, needs: ['comes'], build(p, b) { const l = p.lane(); p.mover(1.6 * b, l, { rows: p.pick([0, 1]) }); p.mover(2.6 * b, p.lane(l), { rows: p.pick([1, 2]) }); p.coins(0.7 * b, undefined, { over: 2.2 * b }) } },
+  breath: { weight: 0.7, build(p, b) { p.coins(0.3 * b, undefined, { over: 1.8 * b }) } },
+  one: { hard: [0, 0.25], weight: 1.6, needs: ['wall', 'lanes'], build(p, b) { const l = p.came.lane; p.wall(1.3 * b, l); p.coins(0.4 * b, undefined, { over: 1.6 * b }) } },
+  bar: { hard: [0, 0.4], weight: 1.8, needs: ['low', 'high'], build(p, b) { const { row } = p.came; p[row ? 'high' : 'low'](1.3 * b, 'all', { rows: row }); p.coins(0.4 * b, undefined, { over: 1.6 * b }) } },
+  pillars: { hard: [0.06, 1], weight: 1.4, needs: ['wall'], build(p, b) { const d = apart(p) + 0.1; if (!p.lanes) { let x = p.came.lane; for (let k = 0; k < 3; k++) { p.wall((0.9 + d * k) * b, x, { wide: p.harder(2, 3.4) }); x = clampTo(x + p.pick([-1, 1]) * p.range(2, 3.4), p.edge - 1) } } else { let l = p.came.lane; for (let k = 0; k < 3; k++) { const to = beside(p, l); p.wall((0.9 + d * k) * b, p.hard > 0.3 ? p.but(to) : l); l = to } } p.coins(0.4 * b, undefined, { over: (0.9 + d * 2) * b }) } },
+  bars: { hard: [0.1, 1], weight: 1.4, needs: ['low', 'high'], build(p, b) { const two = p.hard > 0.35 && p.chance(0.6), d = apart(p) + (two ? 0.45 : 0.1); let up = p.came.row === 0; for (let k = 0; k < 3; k++) { p[up ? 'low' : 'high']((1 + d * k) * b, 'all', two ? { rows: rowsOf(p, (r, n) => up ? r < n - 1 : r > 0) } : {}); up = !up } p.coins(0.4 * b, undefined, { over: (1 + d * 2) * b }) } },
+  windows: { hard: [0.16, 1], weight: 1.8, needs: ['wall', 'lanes'], build(p, b) { const d = apart(p) + 0.3, all = p.but(); let l = p.came.lane, r = p.came.row; for (let k = 0; k < 3; k++) { if (p.chance(0.5)) l = beside(p, l); else r = r === 0 ? 1 : r === p.rowsHigh - 1 ? r - 1 : r + p.pick([-1, 1]); const at = (1 + d * k) * b; for (const q of all) p.wall(at, q, q === l ? { rows: rowsOf(p, (x) => x !== r) } : {}) } p.coins(0.4 * b, undefined, { over: (1.2 + d * 2) * b }) } },
+  drift: { hard: [0.12, 1], weight: 1.4, needs: ['comes'], build(p, b) { const { lane, row } = p.came; p.mover(1.6 * b, lane, { rows: row }); p.mover(2.6 * b, p.lane(lane), { rows: p.pick(rowsOf(p, () => true)) }); p.coins(0.7 * b, undefined, { over: 2.2 * b }) } },
 }
 
 /** All phrases that fit: in lanes or free, on the ground or in the air, with what the style has. */
