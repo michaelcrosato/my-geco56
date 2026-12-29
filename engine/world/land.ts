@@ -2,14 +2,14 @@
 import { Kept } from '../core/kept'
 import { fail } from '../core/errors'
 import { Rng, clamp, noise2, smooth } from '../core/math'
-import { Shore, digPool } from './basin'
+import { along, digPool, digValley, Shore } from './basin'
 import type { Edge, Horizon, ShapeFn, Tools } from './shape'
 import type { Terrain } from './terrain'
-import { along, digValley } from './basin'
 import type { Box, Wide } from './wide'
+import type { Cone } from './wide/relief'
 import { gullies, LATTICE, Nature } from './wide/nature'
 import { PAD, SIDE, type Tile } from './wide/tile'
-import { Plan, type River } from './wide/ways'
+import { crossings, Plan, type Crossing, type River } from './wide/ways'
 
 export { duneRidge, Tools, type Edge, type Horizon, type ShapeFn } from './shape'
 export type XZ = { x: number; z: number }
@@ -24,7 +24,7 @@ export interface LandSpec {
   /** Points of paths given by the game. */ paths?: XZ[][]
   flat?: { x: number; z: number; r: number; y?: number }[]
   /** The game's own height, given x, z and the natural height. */ height?: (x: number, z: number, natural: number) => number
-  /** Of a land of kilometres: how many rivers run down from its heights; is the shape one with a coast? */ rivers?: number; ocean?: boolean
+  /** Of a land of kilometres: how many rivers run down from its heights; is the shape one with a coast? */ rivers?: number; ocean?: boolean; /** A volcano in it. */ cone?: Cone
   /** How much of the ground grass covers, 0..1, and how patchy it is. */ cover: number; patchy?: number; /** Metres above the water where it begins. */ dry?: number
 }
 
@@ -35,9 +35,9 @@ const wild = new Kept<Float32Array>(2), names = new Map<ShapeFn, number>()
 export class Land {
   readonly tools: Tools; readonly rng: Rng
   river?: XZ[]; readonly lakes: { x: number; z: number; r: number; /** The line of the ice, in frozen worlds. */ shore?: Shore }[] = []; readonly trails: { pts: XZ[]; width: number }[] = []
-  /** Good places for something worth finding, far apart, at the ends of the trails. */ readonly sights: XZ[] = []
+  /** Good places for something worth finding, far apart, at the ends of the trails. */ readonly sights: (XZ & { /** The last place of the way there, before it. */ from?: XZ })[] = []
   /** Of a land of kilometres: how much of a place woods hide, from which level on they are seen as a colour. */ woods?: { cover(x: number, z: number, y: number, slope: number): number; from: number }
-  /** Of a land of kilometres: its rough plan, and its rivers. */ plan?: Plan; readonly rivers: River[] = []; /** What there was before anybody built or dug. */ readonly nature: Nature; readonly out: Nature['out']; readonly full: Nature['full']; /** What full() follows from. */ readonly key: string
+  /** Of a land of kilometres: its rough plan, and its rivers. */ plan?: Plan; readonly rivers: River[] = []; /** Where ways go over them. */ readonly bridges: Crossing[] = []; /** What there was before anybody built or dug. */ readonly nature: Nature; readonly out: Nature['out']; readonly full: Nature['full']; /** What full() follows from. */ readonly key: string
   constructor(readonly t: Terrain | Wide, readonly o: LandSpec) {
     this.rng = new Rng(`land/${o.seed}`); this.nature = new Nature(o.shape, o, t.half, t.wide, this.rng); this.tools = this.nature.tools; this.out = this.nature.out; this.full = this.nature.full
     let shape = names.get(o.shape); if (shape === undefined) names.set(o.shape, shape = names.size); this.key = [shape, t.size, o.edge, o.horizon, o.far, o.level, o.hills, o.seed].join()
@@ -65,7 +65,7 @@ export class Land {
     for (const r of this.plan.rivers(o.rivers ?? 0, o.seed % 991, shy)) { this.rivers.push(r); const run = along(r); t.stamp(boxOf(r, 76), (p) => digValley(p, r, run), pieces(r, 40)) }
     if (!own) this.level(0, 0, 9, 34, Math.max(this.mean(0, 0, 10), (low ?? -1e9) + 1.1))
     for (const f of o.flat ?? []) this.site(f, low)
-    if (o.paths?.length) for (const p of o.paths) this.trail(this.lead(p, o.trail ?? 3), o.trail ?? 3); else if (o.trails) this.roam(o.trails, o.trail ?? 2.6)
+    if (o.paths?.length) for (const p of o.paths) this.trail(this.lead(p, o.trail ?? 3), o.trail ?? 3); else this.roam(Math.round(clamp(t.half / 210, 5, 16)), o.trails ? o.trail ?? 2.6 : 0)
     t.stamp(ALL, (p) => this.coverPiece(p as Tile), [])
   }
   /** A height() that says something else when it is asked again would make another land each time a piece of it comes back. */
@@ -80,14 +80,16 @@ export class Land {
     return past <= 0 || this.o.level !== null && y < this.o.level ? y : y + (natural - y) * smooth(0, 700, past)
   }
   /** Points that lie far apart are joined by a way that goes round what is steep and wet. */
-  private lead(p: XZ[], width: number): XZ[] { const { plan } = this; if (!plan) return p; const out = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i]; if (Math.hypot(b.x - a.x, b.z - a.z) > plan.step * 6) out.push(...plan.way(a, b, width < 3.6 ? 0.22 : 0.12, this.o.seed % 983 + i).slice(1)); else out.push(b) } return out }
-  /** Trails from the middle to places worth finding: hilltops, shores and high meadows in all directions, some near, some at the far end. */
-  private roam(count: number, width: number) {
-    const { half } = this.t, plan = this.plan!, rng = this.rng, a0 = rng.range(0, 6.283), n = count * 2; for (let i = 0; i < n; i++) {
+  lead(p: XZ[], width: number): XZ[] { const { plan } = this; if (!plan) return p; const out = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i]; if (Math.hypot(b.x - a.x, b.z - a.z) > plan.step * 6) out.push(...plan.way(a, b, width < 3.6 ? 0.22 : 0.12, this.o.seed % 983 + i).slice(1)); else out.push(b) } return out }
+  /** Places worth finding: hilltops, shores and high meadows in all directions, some near, some at the far end. A trail leads to most of them, from the nearest place where there is one already. */
+  private roam(n: number, width: number) {
+    const { half } = this.t, plan = this.plan!, rng = this.rng, a0 = rng.range(0, 6.283); for (let i = 0; i < n; i++) {
       let best: XZ | undefined, score = -1e9; for (let q = 0; q < 30; q++) {
         const a = a0 + (i + rng.range(-0.4, 0.4)) / n * 6.283, d = i % 2 ? half * rng.range(0.45, 0.82) : Math.min(half * 0.5, rng.range(260, 720)), x = Math.round(Math.sin(a) * d), z = Math.round(Math.cos(a) * d), y = plan.height(x, z), wet = this.o.level !== null && y < this.o.level + 1.5, around = (plan.height(x + 60, z) + plan.height(x - 60, z) + plan.height(x, z + 60) + plan.height(x, z - 60)) / 4
-        const s = (y - around) * 2 + Math.min(y, 150) * 0.1 - plan.slope(x, z) * 90 - (wet ? 400 : 0) - (this.out(x, z) > -60 ? 400 : 0) - (this.sights.some((o) => Math.hypot(o.x - x, o.z - z) < half * 0.16) ? 200 : 0) - (this.rivers.some((r) => r.some((p, k) => k % 8 === 0 && Math.hypot(p.x - x, p.z - z) < 40)) ? 200 : 0) + rng.range(0, 14); if (s > score) { score = s; best = { x, z } }
-      } if (!best || score < -150) continue; this.sights.push(best); if (i % 2 === 0) this.trail(this.lead([{ x: 0, z: 0 }, best], width), width)
+        const top = y - around, s = Math.min(top, 9) * 2 - Math.max(0, top - 13) * 8 /* a needle is nowhere to stand */ + Math.min(y, 150) * 0.1 - plan.slope(x, z) * 90 - (wet ? 400 : 0) - (this.out(x, z) > -60 ? 400 : 0) - (this.sights.some((o) => Math.hypot(o.x - x, o.z - z) < half * 0.16) ? 200 : 0) - (this.rivers.some((r) => r.some((p, k) => k % 8 === 0 && Math.hypot(p.x - x, p.z - z) < 40)) ? 200 : 0) + rng.range(0, 14); if (s > score) { score = s; best = { x, z } }
+      } if (!best || score < -150) continue; const to: Land['sights'][number] = best; this.sights.push(to); if (!width || i % 3 === 2) continue
+      let start: XZ = { x: 0, z: 0 }, least = Math.sqrt(to.x * to.x + to.z * to.z); for (const { pts } of this.trails) for (let q = 0; q < pts.length; q += 12) { const p = pts[q], d = Math.sqrt((p.x - to.x) ** 2 + (p.z - to.z) ** 2) + 40; if (d < least) { least = d; start = p } }
+      this.trail(this.lead([start, to], width), width); const { pts } = this.trails[this.trails.length - 1]; to.from = pts[Math.max(0, pts.length - 14)]
     }
   }
   /** Levels a place for building. A pit or a mound that the game's own height() makes well inside it, steep and with level ground all round, stays. */
@@ -163,12 +165,13 @@ export class Land {
   /** Presses a path into the land: level across, gentle along, marked in the mask. */
   trail(raw: XZ[], width: number, mark = 1) {
     const pts = smoothLine(raw), t = this.t, low = this.o.level, ys: number[] = [], road = t.wide && width >= 3.6; let run = 0; const at: number[] = [0]
-    for (let i = 0; i < pts.length; i++) { ys.push(t.height(pts[i].x, pts[i].z)); if (i) { run += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); at.push(run) } }
+    for (let i = 0; i < pts.length; i++) { ys.push(t.wide ? t.rough(pts[i].x, pts[i].z) : t.height(pts[i].x, pts[i].z)); if (i) { run += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); at.push(run) } }
     for (let p = 0; p < (road ? 90 : t.wide ? 16 : 6); p++) { const c = ys.slice(); for (let i = 1; i < ys.length - 1; i++) ys[i] = (c[i - 1] + c[i] * 2 + c[i + 1]) / 4 }
-    this.trails.push({ pts, width }); const reach = width * 0.5 + (road ? 16 : 6)
+    const gaps = this.rivers.length ? crossings(pts, ys, at, this.rivers, width) : []; this.bridges.push(...gaps); this.trails.push({ pts, width }); const reach = width * 0.5 + (road ? 16 : 6)
     t.stamp(boxOf(pts, reach), (t) => {
       const { h, mask } = t, w = Math.max(width, t.step * 1.1) / 2, much = Math.min(1, width / t.step / 0.8) * mark /* from afar, where the points of the land lie wider apart than it is wide, it is a faint line */; let q = 0
       t.along(pts, Math.max(reach, w * 1.3), (k, d, s, x, z) => {
+        for (const o of gaps) if (s > o.from + 0.4 && s < o.to - 0.4) return
         while (q > 0 && at[q] > s) q--; while (q < at.length - 2 && at[q + 1] < s) q++
         const f = clamp((s - at[q]) / Math.max(1e-6, at[q + 1] - at[q])), y = ys[q] + (ys[Math.min(q + 1, ys.length - 1)] - ys[q]) * f, bed = t.sea[k] > h[k] // a road that comes to a river ends at the water, and goes on beyond it
         if ((low === null || y > low + 0.15) && !(road && bed)) { const off = Math.abs(h[k] - y); h[k] += (y - 0.06 - h[k]) * (1 - smooth(w * 0.8, w + (road ? clamp(off * 2.2, 3, 15) : 5), d)) }

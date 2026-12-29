@@ -47,8 +47,8 @@ export class Wide {
   private sweep() { const all = [...this.tiles.entries()].sort((a, b) => a[1].used - b[1].used); for (const [k, t] of all.slice(0, MOST >> 2)) if (t !== this.last) this.tiles.delete(k) }
   /** Changes the land within a box, for good: fn runs on every piece there, now and whenever one is made. It must not ask for anything that may change. where: boxes that say more closely in which places heights change. */
   stamp(box: Box, fn: (t: Grid) => void, where: Box[] = [box]) {
-    this.turn++;     this.stamps.push({ box, fn }); for (const b of where) this.plan?.touch(b); for (const t of this.tiles.values()) { const s = t.step, side = CELLS * s; if (box[0] <= t.x + side + PAD * s && box[2] >= t.x - PAD * s && box[1] <= t.z + side + PAD * s && box[3] >= t.z - PAD * s) { fn(t); round(t); t.turn++ } }
-    for (const [k, c] of this.solid) { const i = k % 1024, j = (k / 1024 | 0) % 1024, x = i * CELLS - this.reach, z = j * CELLS - this.reach; if (box[0] <= x + CELLS + 1 && box[2] >= x - 1 && box[1] <= z + CELLS + 1 && box[3] >= z - 1) { this.g.physics.world.removeCollider(c.body, true); this.solid.delete(k) } }
+    this.turn++; this.stamps.push({ box, fn }); for (const b of where) this.plan?.touch(b); for (const t of this.tiles.values()) { const s = t.step, side = CELLS * s; if (box[0] <= t.x + side + PAD * s && box[2] >= t.x - PAD * s && box[1] <= t.z + side + PAD * s && box[3] >= t.z - PAD * s) { fn(t); round(t); t.turn++ } }
+    for (const [k, c] of this.solid) { const i = k % 1024, j = (k / 1024 | 0) % 1024, x = i * CELLS - this.reach, z = j * CELLS - this.reach; if (box[0] <= x + CELLS + 1 && box[2] >= x - 1 && box[1] <= z + CELLS + 1 && box[3] >= z - 1) { this.g.physics.leave(c.body, true); this.solid.delete(k) } }
     this.sheets.worn(box); this.g.physics.dirty = true
   }
 
@@ -57,6 +57,8 @@ export class Wide {
   private at(x: number, z: number): Tile { const i = clamp(Math.floor((x + this.reach) / CELLS), 0, (1 << this.top) - 1), j = clamp(Math.floor((z + this.reach) / CELLS), 0, (1 << this.top) - 1), l = this.last; return l && l.i === i && l.j === j ? l : this.last = this.piece(0, i, j) }
   /** Height of the ground: the same triangles that are drawn near by and that wheels and stones lie on. */
   height = (x: number, z: number): number => { const t = this.at(x, z); return inside(t, clamp(x - t.x, 0, CELLS), clamp(z - t.z, 0, CELLS)) }
+  /** The same from pieces whose points lie four metres apart: for long lines over land where nobody is yet. */
+  rough(x: number, z: number): number { const side = CELLS * 4, n = (1 << (this.top - 2)) - 1, t = this.piece(2, clamp(Math.floor((x + this.reach) / side), 0, n), clamp(Math.floor((z + this.reach) / side), 0, n)); return inside(t, clamp((x - t.x) / 4, 0, CELLS), clamp((z - t.z) / 4, 0, CELLS)) }
   /** Rise per metre towards +X and +Z. */
   gradient(x: number, z: number, out = { x: 0, z: 0 }) { const t = this.at(x, z), u = clamp(x - t.x, 0, CELLS), v = clamp(z - t.z, 0, CELLS); out.x = (inside(t, u + 1, v) - inside(t, u - 1, v)) / 2; out.z = (inside(t, u, v + 1) - inside(t, u, v - 1)) / 2; return out }
   /** One of the masks at a place, 0..1. */
@@ -99,19 +101,20 @@ export class Wide {
     for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) { const key = this.key(0, i, j), c = this.solid.get(key); if (c) c.used = now; else this.solid.set(key, { body: this.block(this.piece(0, i, j)), used: now }) }
   }
   /** @internal Lets go of the ground on which nobody has moved for a while. */
-  rest() { this.woods?.rest(); const now = this.g.clock.tick; if (now % 60) return; for (const [k, c] of this.solid) if (now - c.used > REST) { this.g.physics.world.removeCollider(c.body, false); this.solid.delete(k) } }
+  rest() { this.woods?.rest(); const now = this.g.clock.tick; if (now % 60) return; for (const [k, c] of this.solid) if (now - c.used > REST) { this.g.physics.leave(c.body); this.solid.delete(k) } }
   /** The triangles of a piece and of one row around it, so that nothing that rolls from piece to piece meets a rim. */
   private block(t: Tile) {
-    const { physics: { R, world } } = this.g, n = CELLS + 2, H = new Float32Array((n + 1) * (n + 1)); for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) H[j + i * (n + 1)] = t.h[(j + PAD - 1) * SIDE + i + PAD - 1]
+    const { physics: { R, world, brief } } = this.g, n = CELLS + 2, H = new Float32Array((n + 1) * (n + 1)); for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) H[j + i * (n + 1)] = t.h[(j + PAD - 1) * SIDE + i + PAD - 1]
     // Moved aside by less than a tenth of a millimetre: see Terrain.collide().
-    return world.createCollider(R.ColliderDesc.heightfield(n, n, H, { x: n, y: 1, z: n }, R.HeightFieldFlags.FIX_INTERNAL_EDGES).setTranslation(t.x + CELLS / 2 + 0.000087, 0, t.z + CELLS / 2 + 0.000059).setCollisionGroups(GROUPS.land).setFriction(0.8))
+    const c = world.createCollider(R.ColliderDesc.heightfield(n, n, H, { x: n, y: 1, z: n }, R.HeightFieldFlags.FIX_INTERNAL_EDGES).setTranslation(t.x + CELLS / 2 + 0.000087, 0, t.z + CELLS / 2 + 0.000059).setCollisionGroups(GROUPS.land).setFriction(0.8)); brief.add(c.handle); return c
   }
+  /** @internal All that has grown there and is solid. */ trunks(x0: number, z0: number, x1: number, z1: number, fn: (x: number, y: number, z: number, r: number, h: number) => void) { this.woods?.trunks(x0, z0, x1, z1, fn) }
   /** From now on physics asks this land. */
   collide() { this.g.physics.land = this; this.g.physics.dirty = true }
   finish() { this.collide() }
   /** Water that lay at one height lies at another now. Land that is lower, but where it does not reach, stays dry to the eye. */
-  soak(x0: number, z0: number, x1: number, z1: number, was: number | ((k: number, x: number, z: number) => boolean), now: number, reaches: (x: number, z: number) => boolean) {
-    const old = typeof was === 'number' ? Math.fround(was) : 0; this.stamp([Math.max(-1e6, x0), Math.max(-1e6, z0), Math.min(1e6, x1), Math.min(1e6, z1)], (t) => t.each(x0, z0, x1, z1, (k, x, z) => { if (typeof was === 'number' ? t.sea[k] === old : was(k, x, z)) t.sea[k] = t.h[k] < now && !reaches(x, z) ? -1000 : now }))
+  soak(x0: number, z0: number, x1: number, z1: number, was: number | ((x: number, z: number, sea: number) => boolean), now: number, reaches: (x: number, z: number) => boolean) {
+    const old = typeof was === 'number' ? Math.fround(was) : 0; this.stamp([Math.max(-1e6, x0), Math.max(-1e6, z0), Math.min(1e6, x1), Math.min(1e6, z1)], (t) => t.each(x0, z0, x1, z1, (k, x, z) => { if (typeof was === 'number' ? t.sea[k] === old : was(x, z, t.sea[k])) t.sea[k] = t.h[k] < now && !reaches(x, z) ? -1000 : now }))
   }
 
   // ---- the picture ----

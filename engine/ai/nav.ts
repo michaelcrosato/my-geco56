@@ -11,7 +11,7 @@ import { check, fail } from '../core/errors'
 import { toVec, type Place } from '../core/math'
 import type { NavShowOptions } from './show'
 import { shapeOf } from './body'
-import { Columns, GroundSolid, MeshSolid, N, SolidIndex, solidsOf, type Solid } from './solids'
+import { Columns, GroundSolid, MeshSolid, N, RoundSolid, SolidIndex, solidsOf, type Solid } from './solids'
 
 export interface NavPathOptions {
   /** Takes the size and the abilities of this entity. */
@@ -274,7 +274,7 @@ export class Nav {
     const P = this.g.physics, set = P.bodies as any, add = set.add, del = set.delete, more = P.addWorld
     set.add = (b: Body) => { if (this.live) this.pending.add(b); return add.call(set, b) }
     set.delete = (b: Body) => { if (this.live) { this.pending.delete(b); this.drop(b) } return del.call(set, b) }
-    P.addWorld = (d) => { const c = more.call(P, d); if (this.live) this.loose(c); return c }
+    P.addWorld = (d, slim) => { const c = more.call(P, d, slim); if (this.live) this.loose(c); return c }
   }
   /** Forgets everything; the next question starts a new map. */
   reset() {
@@ -289,7 +289,7 @@ export class Nav {
       P.world.forEachCollider((c) => { if (!P.owners.has(c.handle)) this.loose(c) })
     }
     if (this.pending.size) { const list = [...this.pending]; this.pending.clear(); for (const b of list) this.track(b) }
-    const fn = this.fields ? undefined : this.g.terrainHeight
+    const fn = this.fields && !this.g.physics.land?.wide ? undefined : this.g.terrainHeight
     if (fn !== this.groundFn) { this.groundFn = fn; if (this.ground) this.index.remove(this.ground); this.ground = undefined; if (fn) this.index.add(this.ground = new GroundSolid(fn, 0.4)); this.wipe(-Infinity, -Infinity, Infinity, Infinity) }
   }
   /** Things that walk by themselves are not part of the ground. */
@@ -312,7 +312,7 @@ export class Nav {
       rec.solids = []; this.wipe(x[0], x[2], x[3], x[5])
     } else this.put(rec)
   }
-  private loose(c: RAPIER.Collider) { if (!this.counts(c)) return; const rec: Rec = { solids: [], c, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, moving: 0, at: -1 }; this.solids(c, rec.solids); this.recs.set(c.handle, rec); this.put(rec) }
+  private loose(c: RAPIER.Collider) { if (!this.counts(c) || this.g.physics.brief.has(c.handle)) return; const rec: Rec = { solids: [], c, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, moving: 0, at: -1 }; this.solids(c, rec.solids); this.recs.set(c.handle, rec); this.put(rec) }
   private shape(rec: Rec) {
     rec.solids = []; const b = rec.body!, e = b.e, now = b.rb.translation()
     // Game code moves entities; the physics world hears of it at the end of the step.
@@ -368,6 +368,7 @@ export class Nav {
     this.made++; this.spent += 60
     const s = L.s, w = N * s, ox = cx * w, oz = cz * w, C = this.cols, m = L.r + s
     C.begin(ox, oz, s, L.r, L.cos); this.index.near(ox - m, oz - m, ox + w + m, oz + w + m, (q) => q.fill(C))
+    const land = this.g.physics.land; if (land?.trunks) land.trunks(ox - m, oz - m, ox + w + m, oz + w + m, (x, y, z, r, h) => new RoundSolid('cylinder', x, y + h / 2, z, r, h / 2).fill(C))
     // Keep the surfaces where the whole body fits.
     const start = new Uint16Array(N * N + 1), ys = this.keep; let n = 0
     if (this.tmpY.length < C.nf) { this.tmpY = new Float32Array(C.nf * 2); this.tmpA = new Uint8Array(C.nf * 2) }

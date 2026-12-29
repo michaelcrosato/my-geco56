@@ -27,15 +27,18 @@ function bowls(x: number, z: number, wide: number, seed: number) {
 /** So large is the land for which the shape of a biome was drawn: from the middle to the edge. */ const DRAWN = 300
 /** Around the middle, where players start, it is as gentle as in a small land. */ const HOME: [number, number] = [150, 620]
 
-export interface Relief { seed: number; half: number; hills: number; level: number | null; horizon: Horizon; far: number; /** The biome's own shape has a coast. */ ocean: boolean }
+/** A burning mountain: where it stands, how far its foot reaches, how high its rim and how wide its crater are. */
+export interface Cone { x: number; z: number; r: number; h: number; hole: number }
+export function coneOf(seed: number, half: number): Cone { const a = (seed % 360) / 57.29578, d = half * 0.5, r = Math.min(1100, half * 0.42); return { x: Math.round(Math.sin(a) * d), z: Math.round(Math.cos(a) * d), r, h: Math.round(r * 0.46), hole: Math.round(r * 0.115) } }
+export interface Relief { cone?: Cone; seed: number; half: number; hills: number; level: number | null; horizon: Horizon; far: number; /** The biome's own shape has a coast. */ ocean: boolean }
 /** Heights of a land that is so large: x, z, and how many metres lie from point to point. */
 export function relief(shape: ShapeFn, o: Relief): (x: number, z: number, cell?: number) => number {
-  const { half, hills, horizon, far, ocean } = o, k = DRAWN / half, high = (1 / k) ** 0.75, wet = o.level !== null, low = o.level ?? 0, own = (h: number) => new Broad(o.seed % 997, h, hills, low, new Rng(`relief/${o.seed}`))
+  const { half, hills, horizon, far, ocean, cone } = o, k = DRAWN / half, high = (1 / k) ** 0.75, wet = o.level !== null, low = o.level ?? 0, own = (h: number) => new Broad(o.seed % 997, h, hills, low, new Rng(`relief/${o.seed}`))
   // The biome's shape twice: drawn large, with its coasts and mountains, and at its own size, where it is all inland.
   const wide = own(DRAWN), near = own(1e9), T = own(half), big = shape(wide), small = shape(near), lift = ocean ? 0 : mean(small)
   return (x, z, cell = 0) => {
     T.cell = near.cell = cell; wide.cell = cell * k; const r = Math.sqrt(x * x + z * z), out = smooth(HOME[0], HOME[1], r), fine = cell > 24 ? 0 : ocean ? T.n(x, z, 64, 4, 21) * 4.6 * hills : small(x, z) - lift
-    let h = ocean ? low + (big(x * k, z * k) - low) * high : lift + (big(x * k, z * k) - lift) * high * out * 0.8; const land = ocean ? smooth(1.5, 16, h - low) : 1, range = smooth(0.02, 0.36, T.n(x, z, 2700, 2, 51) + (ocean ? 0.12 : 0)) * out * land * hills
+    let h = ocean ? low + (big(x * k, z * k) - low) * high : lift + (big(x * k, z * k) - lift) * high * out * 0.8; const land = ocean ? smooth(1.5, 16, h - low) : 1, away = cone ? Math.sqrt((x - cone.x) ** 2 + (z - cone.z) ** 2) / cone.r : 9, range = smooth(0.02, 0.36, T.n(x, z, 2700, 2, 51) + (ocean ? 0.12 : 0)) * out * land * hills * smooth(0.6, 1.25, away)
     if (wet && !ocean) h += (T.n(x, z, 3300, 3, 52) * 34 + 5) * out * Math.min(1, hills) * (1 - range * 0.7)
     if (horizon === 'peaks') { const m = T.ridge(x, z, 1250, 6, 53), n = T.n(x, z, 900, 2, 54) * 0.5 + 0.5; h += range * (m * m * 0.85 + m * 0.2) * (250 + 260 * n) * far }
     else if (horizon === 'hills') { const m = T.ridge(x, z, 900, 5, 53); h += range * (46 + T.n(x, z, 620, 3, 54) * 40 + m * m * 60) * far + T.n(x, z, 380, 3, 55) * 11 * out * hills * land }
@@ -45,7 +48,9 @@ export function relief(shape: ShapeFn, o: Relief): (x: number, z: number, cell?:
     else if (horizon === 'craters') { const m = T.ridge(x, z, 1000, 5, 53); h += out * hills * (range * m * m * 230 + bowls(x, z, 520, o.seed % 251) + bowls(x + 170, z + 90, 170, o.seed % 251 + 9)) * far }
     else if (horizon === 'plain') h += out * hills * (T.n(x, z, 1100, 3, 53) * 15 + smooth(0.34, 0.5, T.n(x, z, 430, 3, 54)) * 34) * far
     else { const m = T.ridge(x, z, 760, 5, 53); h += range * m * m * 190 * far * smooth(6, 60, h - low) + smooth(2, 40, h - low) * T.n(x, z, 340, 3, 55) * 9 * hills } // islands, a coast
-    return h + fine * (1 - 0.35 * range) * land
+    if (cone && away < 1) { // it rises ever steeper to the rim, and falls into the crater behind it
+      const u = 1 - away, w = cone.hole / cone.r, rim = (1 - w) ** 2.3, wild = T.n(x, z, 260, 4, 57) * 26 * u; h += (away < w ? rim * (0.8 + 0.2 * smooth(0.45, 1, away / w)) : u ** 2.3) * cone.h / rim + wild * smooth(w * 0.7, w * 1.6, away) }
+    return h + fine * (1 - 0.35 * range) * land * smooth(0.05, 0.5, away)
   }
 }
 /** How high a small land lies on the whole. */

@@ -173,6 +173,7 @@ export interface Touch { point: Vector3; isInside: boolean }
 export interface Land {
   touch(x: number, y: number, z: number, r: number, out: Touch): boolean; height(x: number, z: number): number; wide?: boolean
   hold?(x: number, y: number, z: number, vx: number, vz: number): void; rest?(): void; cast?(from: Vector3, dir: { x: number; y: number; z: number }, most: number, normal?: Vector3): number
+  /** Every trunk and rock that stands within a rectangle: its foot, half its width and its height. */ trunks?(x0: number, z0: number, x1: number, z1: number, fn: (x: number, y: number, z: number, r: number, h: number) => void): void
 }
 export class Physics {
   world!: RAPIER.World
@@ -260,9 +261,12 @@ export class Physics {
     e.body?.remove()
     return e.body = new Body(this, e, o, this.shapesOf(shapeObject, o.shape ?? 'auto', e.scale, kind === 'dynamic'))
   }
-  /** Adds level geometry that belongs to no entity. */
-  /** slim: a trunk or a post, which cameras look past. */
-  addWorld(desc: RAPIER.ColliderDesc, slim = false) { desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }
+  /** Of a land of kilometres: solid only while somebody moves near by, and taken away again. Paths ask the land instead. */ readonly brief = new Set<number>()
+  /** Adds level geometry that belongs to no entity. slim: a trunk or a post, which cameras look past. */
+  addWorld(desc: RAPIER.ColliderDesc, slim = false) { return this.stand(desc, slim) }
+  private stand(desc: RAPIER.ColliderDesc, slim: boolean) { desc.setCollisionGroups(GROUPS.world).setFriction(0.8); this.dirty = true; const c = this.world.createCollider(desc); slim ? this.slim.add(c.handle) : this.slim.delete(c.handle); return c }
+  /** @internal The same for what is there only while somebody is near. */ visit(desc: RAPIER.ColliderDesc, slim: boolean) { const c = this.stand(desc, slim); this.brief.add(c.handle); return c }
+  /** @internal wake: whatever lies on it notices. */ leave(c: RAPIER.Collider, wake = false) { this.brief.delete(c.handle); this.slim.delete(c.handle); this.world.removeCollider(c, wake) }
   private slim = new Set<number>(); private bulk = new WeakMap<RAPIER.Collider, boolean | number>(); private lens = new RAPIER.Ball(0.18); private hero?: Entity
   /** What is big enough to be in somebody's way: the level, landscapes, and whatever is as big as a gate, also while it moves; a roof however thin, with its long rims, and the floor he stands on, but not a deck beside which he falls or swims. Not people and creatures, trees, posts and loose things. */
   private bars = (c: RAPIER.Collider) => {

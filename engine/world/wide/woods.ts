@@ -31,8 +31,10 @@ export class Woods {
     for (const { pts, width } of land.trails) this.line(pts, () => width / 2); for (const r of land.rivers) this.line(r, (k) => r[k].w / 2 + 0.6)
   }
   private line(p: { x: number; z: number }[], half: (k: number) => number) { for (let k = 0; k + 1 < p.length; k++) { const a = p[k], b = p[k + 1], h = half(k), far = h + 6; for (let i = Math.floor((Math.min(a.x, b.x) - far) / CELL); i <= Math.floor((Math.max(a.x, b.x) + far) / CELL); i++) for (let j = Math.floor((Math.min(a.z, b.z) - far) / CELL); j <= Math.floor((Math.max(a.z, b.z) + far) / CELL); j++) put(this.lines, cell(i, j), [a.x, a.z, b.x, b.z, h]) } }
+  /** A new way: whatever has grown on it goes. */
+  way(p: { x: number; z: number }[], half: number) { this.line(p, () => half); let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const q of p) { a = Math.min(a, q.x); b = Math.min(b, q.z); c = Math.max(c, q.x); d = Math.max(d, q.z) } this.reap([a - half - 6, b - half - 6, c + half + 6, d + half + 6], (w) => !w.float && this.beside(w.x, w.z) < (w.rock ? w.r * 0.8 : 1.2)) }
   /** Metres to the edge of the nearest path or river, if it is close. */
-  private beside(x: number, z: number) { let d = Infinity; for (const [ax, az, bx, bz, h] of this.lines.get(cell(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) { const ex = bx - ax, ez = bz - az, t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)), px = ax + ex * t - x, pz = az + ez * t - z; d = Math.min(d, Math.sqrt(px * px + pz * pz) - h) } return d }
+  beside(x: number, z: number) { let d = Infinity; for (const [ax, az, bx, bz, h] of this.lines.get(cell(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) { const ex = bx - ax, ez = bz - az, t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)), px = ax + ex * t - x, pz = az + ez * t - z; d = Math.min(d, Math.sqrt(px * px + pz * pz) - h) } return d }
   /** How many more or fewer trees than usual stand in a stretch of the land, 0..1: over kilometres there are deep woods, and open country between them. */
   private deep(x: number, z: number) { return smooth(-0.2, 0.26, noise2(x / 930 + 7.1, z / 930 - 3.7, 71) * 0.72 + noise2(x / 330, z / 330, 72) * 0.28) }
   /** What part of the ground crowns hide there, 0..1: what a wood looks like from kilometres away. */
@@ -76,11 +78,15 @@ export class Woods {
   clear(x: number, z: number, r: number) { const far = r + 5; for (let i = Math.floor((x - far) / CELL); i <= Math.floor((x + far) / CELL); i++) for (let j = Math.floor((z - far) / CELL); j <= Math.floor((z + far) / CELL); j++) put(this.bare, cell(i, j), [x, z, r]); this.reap([x - far, z - far, x + far, z + far], (w) => (w.x - x) ** 2 + (w.z - z) ** 2 < (r + w.r * 0.6) ** 2) }
   /** Nor whatever a test picks: it must say the same of the same plant for good. */
   cut(test: (t: Taken) => boolean) { this.cuts.push(test); this.reap(null, test) }
-  private reap(box: [number, number, number, number] | null, test: (w: Wild) => boolean) { for (const s of this.squares.values()) { const x = s.i * SIDE - this.t.reach, z = s.j * SIDE - this.t.reach; if (box && (box[0] > x + SIDE || box[2] < x || box[1] > z + SIDE || box[3] < z)) continue; for (const k of ['trees', 'small'] as const) { const l = s[k]; if (l?.some(test)) s[k] = l.filter((w) => { if (!test(w)) return true; w.gone = true; this.hide(w); if (w.body) { this.plants.g.physics.world.removeCollider(w.body, false); w.body = undefined } return false }) } } }
+  private reap(box: [number, number, number, number] | null, test: (w: Wild) => boolean) { for (const s of this.squares.values()) { const x = s.i * SIDE - this.t.reach, z = s.j * SIDE - this.t.reach; if (box && (box[0] > x + SIDE || box[2] < x || box[1] > z + SIDE || box[3] < z)) continue; for (const k of ['trees', 'small'] as const) { const l = s[k]; if (l?.some(test)) s[k] = l.filter((w) => { if (!test(w)) return true; w.gone = true; this.hide(w); if (w.body) { this.plants.g.physics.leave(w.body); w.body = undefined } return false }) } } }
   /** Does nothing wild stand in a circle? small: small plants count as well. */
   free(x: number, z: number, r: number, small: boolean): boolean { const { reach } = this.t, a = (v: number) => clamp(Math.floor((v + reach) / SIDE), 0, this.n - 1); for (let j = a(z - r - 7); j <= a(z + r + 7); j++) for (let i = a(x - r - 7); i <= a(x + r + 7); i++) { const s = this.square(i, j, true); for (const l of [s.trees, s.small!]) for (const w of l) if ((small || w.tree || w.r >= 1.3) && (w.x - x) ** 2 + (w.z - z) ** 2 < (r + w.r) ** 2) return false } return true }
   /** Brings what is drawn or solid in a circle back onto the ground after that has changed. */
   settle(x: number, z: number, r: number) { for (const s of this.shown) { const X = s.i * SIDE - this.t.reach, Z = s.j * SIDE - this.t.reach; if (x + r < X || x - r > X + SIDE || z + r < Z || z - r > Z + SIDE) continue; for (const l of [s.trees, s.fine ? s.small ?? [] : []]) for (const w of l) if (w.item && (w.x - x) ** 2 + (w.z - z) ** 2 < r * r) this.lift(w, 0) } for (const [k, c] of this.solids) if (c.all.some((w) => (w.x - x) ** 2 + (w.z - z) ** 2 < r * r)) this.soften(k, c.all) }
+
+  private crowns = new Map<string, { base: number; y: number; h: number; r: number }>()
+  /** The crown of a tree, drawn or not: where it begins, its middle, half its height and its width, at scale 1. */
+  crown(w: Taken) { const { name, v, sp, tree } = w as Wild; if (!tree || !sp) return; const key = `${name}/${v}`; let c = this.crowns.get(key); if (!c) { const { geo } = this.plants.kind(sp, v, name).lods.at(-1)![0]; geo.computeBoundingBox(); const { min, max } = geo.boundingBox!; this.crowns.set(key, c = { base: max.y * 0.3, y: max.y * 0.62, h: max.y * 0.38, r: (max.x - min.x + max.z - min.z) / 4 }) } return { c, s: (w as Wild).scale } }
 
   // ---- solid ----
   /** @internal Trunks and rocks around whoever moves here. */
@@ -90,8 +96,14 @@ export class Woods {
       const s = this.square(i >> 2, j >> 2, true), X = i * CELL - reach, Z = j * CELL - reach, all = [...s.trees, ...s.small!].filter((w) => w.x >= X && w.x < X + CELL && w.z >= Z && w.z < Z + CELL && (w.sp.solid || w.sp.hull) && this.land.out(w.x, w.z) < 12); for (const w of all) w.body = this.plants.firm(w.sp, w.name, w.v, w.scale, w.w, this.pose(w, 0)); this.solids.set(k, { all, used: now })
     }
   }
+  /** @internal All that is solid within a rectangle, for whoever looks for a way through. */
+  trunks(x0: number, z0: number, x1: number, z1: number, fn: (x: number, y: number, z: number, r: number, h: number) => void) {
+    const { reach } = this.t, a = (v: number) => clamp(Math.floor((v + reach) / SIDE), 0, this.n - 1); for (let j = a(z0 - 4); j <= a(z1 + 4); j++) for (let i = a(x0 - 4); i <= a(x1 + 4); i++) { const s = this.square(i, j, true); for (const l of [s.trees, s.small!]) for (const w of l) {
+      if (!w.sp.solid && !w.sp.hull || w.x < x0 - 4 || w.x > x1 + 4 || w.z < z0 - 4 || w.z > z1 + 4) continue; const [r, h] = this.plants.girth(w.sp, w.name, w.v), q = r * w.w; if (w.x + q >= x0 && w.x - q <= x1 && w.z + q >= z0 && w.z - q <= z1) fn(w.x, this.t.height(w.x, w.z) - (w.sp.hull ? (w.sp.sink ?? 0) * w.scale : 0.2), w.z, q, h * w.scale)
+    } }
+  }
   /** @internal */ rest() { const now = this.plants.g.clock.tick; if (now % 60) return; for (const [k, c] of this.solids) if (now - c.used > REST) this.soften(k, c.all) }
-  private soften(k: number, all: Wild[]) { for (const w of all) if (w.body) { this.plants.g.physics.world.removeCollider(w.body, false); w.body = undefined } this.solids.delete(k) }
+  private soften(k: number, all: Wild[]) { for (const w of all) if (w.body) { this.plants.g.physics.leave(w.body); w.body = undefined } this.solids.delete(k) }
 
   // ---- drawn ----
   /** Where it stands and how it is turned, into _m, _p and _q. Gives the height. level: how fine the land is that it stands on: far off nobody works out more than is seen. */

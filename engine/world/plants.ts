@@ -113,13 +113,15 @@ export class Plants {
     return this.take(this.kindle(t, sp, scale))
   }
   /** @internal Where the next one stands that firm() makes solid. */ lay(at: Vector3, turn: Quaternion) { _p.copy(at); _q.copy(turn) }
-  /** @internal */ firm(sp: Species, name: string, v: number, scale: number, w: number, y: number) { return this.collide(sp, name, v, scale, w, y) }
+  /** @internal Solid until somebody takes it away with physics.leave(). */ firm(sp: Species, name: string, v: number, scale: number, w: number, y: number) { return this.collide(sp, name, v, scale, w, y, true) }
+  /** @internal About how wide and high it is for whoever goes round it: half its width, its height. */ girth(sp: Species, name: string, v: number): [number, number] { if (!sp.hull) return [sp.solid!, sp.high ?? 2]; const p = this.hullOf(sp, name, v); let r = 0, h = 0; for (let i = 0; i < p.length; i += 3) { r = Math.max(r, p[i] * p[i] + p[i + 2] * p[i + 2]); h = Math.max(h, p[i + 1]) } return [Math.sqrt(r) * 0.84, h] }
   private hulls = new Map<string, Float32Array>()
-  private collide(sp: Species, name: string, v: number, scale: number, w: number, y: number) {
+  private hullOf(sp: Species, name: string, v: number) { const k = `${name}/${v}`; let p = this.hulls.get(k); if (!p) { const m = sp.model ? this.model(name).lods : null, a = (m ? m[m.length - 1][0].geo : this.shape(sp, v, 2)).attributes.position; this.hulls.set(k, p = new Float32Array(a.array as any)) } return p }
+  private collide(sp: Species, name: string, v: number, scale: number, w: number, y: number, brief = false) {
     const R = this.g.physics.R; let d
-    if (sp.hull) { const k = `${name}/${v}`; let pts = this.hulls.get(k); if (!pts) { const m = sp.model ? this.model(name).lods : null, a = (m ? m[m.length - 1][0].geo : this.shape(sp, v, 2)).attributes.position; this.hulls.set(k, pts = new Float32Array(a.array as any)) } const p = new Float32Array(pts.length); for (let i = 0; i < p.length; i += 3) { p[i] = pts[i] * w; p[i + 1] = pts[i + 1] * scale; p[i + 2] = pts[i + 2] * w } d = R.ColliderDesc.convexHull(p); if (!d) return; d.setTranslation(_p.x, _p.y, _p.z).setRotation(_q) }
+    if (sp.hull) { const pts = this.hullOf(sp, name, v), p = new Float32Array(pts.length); for (let i = 0; i < p.length; i += 3) { p[i] = pts[i] * w; p[i + 1] = pts[i + 1] * scale; p[i + 2] = pts[i + 2] * w } d = R.ColliderDesc.convexHull(p); if (!d) return; d.setTranslation(_p.x, _p.y, _p.z).setRotation(_q) }
     else { const h = (sp.high ?? 2) * scale / 2; d = R.ColliderDesc.cylinder(h, sp.solid! * scale).setTranslation(_p.x, y + h - 0.2, _p.z) }
-    return this.g.physics.addWorld(d, !sp.hull)
+    return brief ? this.g.physics.visit(d, !sp.hull) : this.g.physics.addWorld(d, !sp.hull)
   }
   remove(t: Taken) { if (t.gone) return; if (t.item) this.crowd.remove(t.item); t.entity?.remove(); if (t.body) { this.g.physics.world.removeCollider(t.body, false); this.g.physics.dirty = true; t.body = undefined } this.untake(t) }
   /** Takes away everything in a circle. */

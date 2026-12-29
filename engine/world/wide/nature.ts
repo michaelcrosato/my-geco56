@@ -2,10 +2,10 @@
 // game can work pieces of a large land out ahead (core/thread.ts).
 import { clamp, noise2, smooth, type Rng } from '../../core/math'
 import { duneRidge, Tools, type Edge, type Horizon, type ShapeFn } from '../shape'
-import { Broad, relief } from './relief'
+import { Broad, relief, type Cone } from './relief'
 import { CELLS, PAD, SIDE } from './tile'
 
-export interface NatureSpec { edge: Edge; horizon: Horizon; /** Metres of the far relief. */ far?: number; /** Gullies on steep ground, 0..1. */ erode?: number; /** Water height, or null for a dry world. */ level: number | null; hills: number; seed: number; /** The shape has a coast. */ ocean?: boolean }
+export interface NatureSpec { edge: Edge; horizon: Horizon; /** Metres of the far relief. */ far?: number; /** Gullies on steep ground, 0..1. */ erode?: number; /** Water height, or null for a dry world. */ level: number | null; hills: number; seed: number; /** The shape has a coast. */ ocean?: boolean; /** A volcano in it. */ cone?: Cone }
 /** Metres between the points for which nature is worked out where people walk. */
 export const LATTICE = 4
 const SQ = (a: number, b: number, k: number) => { const d = a > b ? a - b : b - a, m = a > b ? a : b; return d < k ? m + (k - d) * (k - d) / (4 * k) : m }
@@ -13,7 +13,7 @@ const SQ = (a: number, b: number, k: number) => { const d = a > b ? a - b : b - 
 export class Nature {
   readonly tools: Tools; private natural: (x: number, z: number, cell?: number) => number
   constructor(shape: ShapeFn, readonly o: NatureSpec, readonly half: number, /** A land of kilometres. */ wide: boolean, rng: Rng) {
-    this.tools = new (wide ? Broad : Tools)(o.seed % 997, half, o.hills, o.level ?? 0, rng); this.natural = wide ? relief(shape, { seed: o.seed, half, hills: o.hills, level: o.level, horizon: o.horizon, far: o.far ?? 1, ocean: !!o.ocean }) : shape(this.tools)
+    this.tools = new (wide ? Broad : Tools)(o.seed % 997, half, o.hills, o.level ?? 0, rng); this.natural = wide ? relief(shape, { seed: o.seed, half, hills: o.hills, level: o.level, horizon: o.horizon, far: o.far ?? 1, ocean: !!o.ocean, cone: o.cone }) : shape(this.tools)
   }
   /** Metres beyond the natural border of the play area; below 0 inside. The border wanders so the world does not look square. */
   out = (x: number, z: number) => {
@@ -49,7 +49,7 @@ export class Nature {
   piece(X: number, Z: number, step: number, h: Float32Array, own?: (x: number, z: number, natural: number) => number, given?: Float64Array) {
     const { base, k, off, w } = Nature.net(step), m = w - 1, S = given ?? this.points(X, Z, step, NET), V = own ? OWN : S, cut = RAIN, deep = (this.o.erode ?? 0) * 3.2; if (own) for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) V[q] = own(X + (i - off) * base, Z + (j - off) * base, S[q])
     // How deep rain has cut into the slopes there.
-    for (let j = 0, q = 0; j < m; j++, q++) for (let i = 0; i < m; i++, q++) cut[q] = deep ? gullies(X + (i - off) * base, Z + (j - off) * base, (V[q + 1] - V[q]) / base, (V[q + w] - V[q]) / base, base, this.tools.seed, 168) * deep : 0
+    for (let j = 0, q = 0; j < m; j++, q++) for (let i = 0; i < m; i++, q++) cut[q] = deep ? gullies(X + (i - off) * base, Z + (j - off) * base, (V[q + 1] - V[q]) / base, (V[q + w] - V[q]) / base, base, this.tools.seed, 168, 0.4) * deep : 0
     if (k === 1) { for (let j = 0, q = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q++) h[q] = V[j * w + i] + cut[j * w + i]; return }
     // Where people walk its points lie closer together than nature is worked out for: between those the land is drawn round, with small dents of its own.
     if (!own) for (let q = 0; q < w * m; q++) SUM[q] = S[q] + cut[q]; rounded(own ? S : SUM, w, k, off, FINE); if (own) rounded(cut, w, k, off, DEEP)
@@ -65,10 +65,10 @@ function rounded(from: Float64Array, w: number, k: number, off: number, to: Floa
 }
 const cos1 = (t: number) => { t -= Math.floor(t); const a = t < 0.5 ? t * 4 - 1 : 3 - t * 4; return -a * (1.5 - 0.5 * a * a) } // a cheap cosine of 2 pi t, same on every machine
 /** Ridges and gullies that follow the slope (gx, gz), after Clay John's and Rune Johansen's erosion noise. */
-export function gullies(x: number, z: number, gx: number, gz: number, cell: number, seed: number, /** Metres from one to the next, of the largest. */ widest = 46): number {
+export function gullies(x: number, z: number, gx: number, gz: number, cell: number, seed: number, /** Metres from one to the next, of the largest. */ widest = 46, /** How deep the next smaller ones are beside them. */ fall = 0.5): number {
   const steep0 = Math.sqrt(gx * gx + gz * gz); if (steep0 < 0.12) return 0
   let sum = 0, dx = -gz, dz = gx, amp = 1; const force = smooth(0.12, 0.75, steep0)
-  for (let o = 0, wave = widest; o < 4; o++, wave *= 0.48, amp *= 0.5) {
+  for (let o = 0, wave = widest; o < 4; o++, wave *= 0.48, amp *= fall) {
     if (wave < cell * 2.6) break
     const l = Math.sqrt(dx * dx + dz * dz) || 1, ux = dx / l, uz = dz / l, px = x / wave, pz = z / wave, ix = Math.floor(px), iz = Math.floor(pz); let v = 0, w = 0, sl = 0
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {

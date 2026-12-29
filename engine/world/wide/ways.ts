@@ -6,6 +6,19 @@ import type { Box, Plan as High } from '../wide'
 export type Spot = { x: number; z: number }
 /** A river from its spring to its mouth: the height of its water and how wide it is at every point. */
 export type River = (Spot & { y: number; w: number })[]
+/** Where a way goes over a river: its two ends on the banks, metres along the way there, and how high the water stands. */
+export interface Crossing { a: Spot & { y: number }; b: Spot & { y: number }; from: number; to: number; width: number; water: number }
+/** Finds where a way crosses water, and lifts it to the bridge there: ys, the height of every point of it, is changed. at: metres along it. */
+export function crossings(pts: Spot[], ys: number[], at: number[], rivers: River[], width: number): Crossing[] {
+  const out: Crossing[] = [], near = (p: Spot, r: River, from: number, to: number, each: number) => { let d = Infinity, k = -1; for (let q = Math.max(0, from); q < Math.min(r.length, to); q += each) { const e = (r[q].x - p.x) ** 2 + (r[q].z - p.z) ** 2; if (e < d) { d = e; k = q } } return [Math.sqrt(d), k] }
+  for (const r of rivers) for (let i = 0; i < pts.length; i += 6) {
+    const [d, k] = near(pts[i], r, 0, r.length, 8); if (d > 32) { i += Math.max(0, Math.floor((d - 32) / 12) * 6); continue } const wet = (q: number) => { const [e, n] = near(pts[q], r, k - 24, k + 25, 1); return n >= 0 && e < r[n].w / 2 + 1.6 }
+    let a = -1; for (let q = Math.max(1, i - 5); q <= Math.min(pts.length - 2, i + 6); q++) if (wet(q)) { a = q; break } if (a < 0) continue; let b = a; while (a > 0 && wet(a)) a--; while (b < pts.length - 1 && wet(b)) b++
+    const w = r[k].w, long = far(pts[b].x - pts[a].x, pts[b].z - pts[a].z); i = Math.max(i, b + 4); if (!a || b === pts.length - 1 || long > w * 2 + 16 || out.some((o) => at[a] < o.to + 4 && at[b] > o.from - 4)) continue // along the river, or into it: whoever comes wades
+    const water = r[k].y, high = water + (width >= 3.6 ? 1.3 : 0.95), ya = Math.max(ys[a], high), yb = Math.max(ys[b], high); for (let q = a; q >= 0 && at[a] - at[q] < 40; q--) ys[q] = Math.max(ys[q], ya - (at[a] - at[q]) * 0.14); for (let q = b; q < pts.length && at[q] - at[b] < 40; q++) ys[q] = Math.max(ys[q], yb - (at[q] - at[b]) * 0.14)
+    out.push({ a: { ...pts[a], y: ya }, b: { ...pts[b], y: yb }, from: at[a], to: at[b], width, water })
+  } return out
+}
 /** Points on a side of the plan, at most. */ const MOST = 300
 const WAYS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]]
 /** A road may also leave between these ways, or every long slope would be climbed in the same few directions. */ const MORE = [...WAYS, ...[[2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]].map(([a, b]) => [a, b, Math.sqrt(5)])]
