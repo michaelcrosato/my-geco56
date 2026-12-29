@@ -44,4 +44,4 @@ They go over whatever the legs do: `dance` (another dance each time) `sing` `che
 `chop` `mine` `hammer` `saw` `dig` `sweep` `pour` `plant` `pluck`, with the tool as `hold:`. He steps to the right distance, the tool meets the thing, and goes on as long as the button is held. `hero.on('work', (thing, at) => …)` comes at every blow, with its sound; a sound of your own at that moment takes its place.
 
 ## Through his own eyes
-With `camera: 'first'` a hand opens doors and chests, presses buttons, takes, gives, waves, points, slaps and shakes hands, for prompts and for `do()`.
+With `camera: 'first'` a hand opens doors and chests, presses buttons, takes, gives, waves, points, slaps and shakes hands, for prompts and for `do()`. What takes two, and toys, go there as they do from outside.

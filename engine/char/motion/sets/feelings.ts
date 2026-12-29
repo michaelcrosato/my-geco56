@@ -25,7 +25,7 @@ const standing = (l: MoveLook): MoveLook => ({ ...l, part: 'all' }), going = (l:
 const shows = (b: Body, n: number) => { if (!GOES.has(b.body.name)) return ''; b.now.take = b.now.own + (b.speed > 0.35 || b.on !== 'ground' ? n : 0) }
 /** looks: by turns, each time another one. seconds: how long, Infinity until something ends it. */
 function feels(say: string, seconds: number, looks: readonly MoveLook[], more: Partial<HeroJob> = {}): HeroJob {
-  const all = [...looks.map(standing), ...looks.map(going)]; return { of: 'go', like: 'stand', say, legs: 1, hands: 2, beats: { [seconds === Infinity ? 'on' : 'say']: seconds }, cut: OVER,
+  const all = [...looks.map(standing), ...looks.map(going)]; return { of: 'go', like: 'stand', say, legs: 1, hands: 2, beats: { [seconds === Infinity ? 'on' : 'say']: seconds }, cut: OVER, when: (b: Body) => GOES.has(b.body.name) ? undefined : 'he is busy with something else',
     begin: (b: Body) => { b.now.own = b.turnOf({ name: b.now.name, looks }); if (b.target) { const p = b.target.place; if (b.speed < 0.3) b.yaw = Math.atan2(p.x - b.pos.x, p.z - b.pos.z) } },
     step: (b: Body) => more.legs === 0 && b.t > 0.4 && b.pad.push > 0.3 ? '' /* the stick gets him up */ : shows(b, looks.length), ...more, look: { ...all[0], join: 0.28, also: all.slice(1) } }
 }
