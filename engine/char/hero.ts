@@ -53,7 +53,7 @@ export class Hero extends Prop {
     const model = real(); super(g, standing({ ...o, tag: o.tag }), 'hero', () => [], () => new Object3D())
     this.model = model; this.pivot.add(model); this._ob.add(this.pivot); model.traverse((x) => { const m = x as Mesh; if (m.isMesh) { m.castShadow = m.castShadow !== false; m.receiveShadow = true; m.frustumCulled = false } })
     const box = new Box3().setFromObject(model), size = box.getSize(new Vector3()); if (!(size.y > 0.02)) fail(`${where}: the model is only ${size.y.toFixed(3)} metres tall.`, 'A hero needs a height: make it 0.5 to 2 metres tall.')
-    model.position.y -= box.min.y; this.height = size.y * this.scale.y; this.radius = o.radius ?? clamp(Math.min(size.x, size.z) * 0.42 * this.scale.x, 0.12, Math.max(0.2, this.height * 0.5)); g.materials.own(this._ob)
+    model.position.y -= box.min.y; this.height = size.y * this.scale.y; this.radius = o.radius ?? clamp(Math.min(size.x, size.z) * 0.42 * this.scale.x, 0.12, Math.max(0.2, this.height * 0.5)); if (this._rests) { this.pos = [this.pos.x, this.pos.z]; this._snap() } g.materials.own(this._ob)
     this.speed = o.speed ?? 5.5; this.walkSpeed = o.walk ?? Math.min(2, this.speed * 0.45); this.sprintSpeed = o.sprint ?? this.speed * 1.5; this.jumpHeight = o.jump ?? 1.5; this.jumps = o.jumps ?? 1; this.turnRate = o.turn ?? 14; this.strafe = !!o.strafe
     const kg = clamp(40 * this.height * this.radius * 4, 4, 900); this.weight = kg / 70; this.walker = new Walker(this, { radius: this.radius, height: Math.max(this.radius * 2.02, this.height), hover: 0, ball: false, mass: Math.max(60, kg), step: o.step ?? Math.min(0.42, this.height * 0.3) })
     this.skills = new Skills(this, o, where); this.life2 = new Lively(this.pivot, model, this.height / this.scale.y); this.on('hurt', () => this.life2.bump(-4)); this.on('jump', (how) => { if (how === 'air') this.skills.flips++ }); this.on('spring', shows(() => this.life2.bump(4)))
@@ -92,6 +92,7 @@ export class Hero extends Prop {
   jump() { return this.alive && this.walker.jump() }
   /** Leaps up at once, this many metres high. */
   jumpUp(height = this.jumpHeight, how = 'ground') { return this.alive && this.walker.leap(height, how) }
+  /** @internal */ _level(x: number, z: number) { return this._swims(x, z, this.height, 0.66) }
   /** Dashes the way it goes. Returns false while it still recovers. */
   dash() { return this.skills.dash() }
   /** @internal */ _fresh() { this.walker.fresh(); this.runner?.fresh() }
@@ -121,7 +122,7 @@ export class Hero extends Prop {
   /** A foot comes down. */ private trod(s: number, print?: unknown) { const g = this.g, on = (this.mover.ground?.data.surface as string) ?? g.surfaceAt?.(this.pos.x, this.pos.z) ?? 'stone'; this.emit('step', on, this, print); if (this.player) { this.sound('footstep_' + on, 0.3); if (s > 4) g.fx?.('step', this.pos, { amount: 0.6, scale: this.height * 0.7 }) } }
   /** @internal */ _place(alpha: number) {
     super._place(alpha); const M = this.walker?.mover; if (!M || !this.life2) return; if (!this.parent) this._ob.position.y += M.lift; const now = this.g.time + alpha * STEP, dt = clamp(now - this.drawn, 0, 0.1); this.drawn = now; if (this.runner) this.round.lay(this, this.runner.spun, this.height / 1.8, dt)
-    if (this.lively > 0 && this.alive) { this.life2.update(dt, { vx: this.vel.x, vy: this.vel.y, vz: this.vel.z, yaw: this.yaw + this.round.off, grounded: M.grounded, doing: this.doing, top: this.speed, tilt: this.skills.tilt, rate: this.skills.rate, flips: this.skills.flips, swing: this.skills.state === 'swing' ? this.leans() : undefined }); if (this.lively !== 1) { const p = this.pivot, k = this.lively; p.scale.lerp(_s.set(1, 1, 1), 1 - k); p.rotation.x *= k; p.rotation.z *= k; p.position.y *= k } }
+    if (this.lively > 0 && this.alive) { this.life2.update(dt, { vx: this.vel.x, vy: this.vel.y, vz: this.vel.z, yaw: this.yaw + this.round.off, grounded: M.grounded, doing: this.doing, move: this.motion?.name, top: this.speed, tilt: this.skills.tilt, rate: this.skills.rate, flips: this.skills.flips, swing: this.skills.state === 'swing' ? this.leans() : undefined }); if (this.lively !== 1) { const p = this.pivot, k = this.lively; p.scale.lerp(_s.set(1, 1, 1), 1 - k); p.rotation.x *= k; p.rotation.z *= k; p.position.y *= k } }
     else if (!this.alive) { this.gone = Math.min(1, this.gone + dt * 5); this.pivot.scale.set(1 + this.gone * 0.5, Math.max(0.04, 1 - this.gone), 1 + this.gone * 0.5) }
     const k = this.player ? this.veil.update(dt) : 0; if (k && !this.twins) this.twins = hiddenTwins(this.model); if (this.twins) showHidden(this.twins, k, this.veil.color)
   }

@@ -3,7 +3,7 @@
 import { Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, Euler, Matrix4, Mesh, MeshStandardMaterial, Object3D, Vector3, Vector4, type Material } from 'three'
 import type { Game } from '../../game'
 import { fail } from '../../core/errors'
-import { clamp, noise2, smooth } from '../../core/math'
+import { angleTo, clamp, noise2, smooth } from '../../core/math'
 import { hook } from '../../gpu/shader'
 import { partsOf, type Part, type Slot } from '../../render/batch'
 import { worldNoise } from '../../world/bake'
@@ -103,12 +103,13 @@ export function landHeight(o: Lay, half: number, seed: number, x: number, at: { 
   if (l) y += l[0] * smooth(l[1], l[1] + l[2], a + big * 3) * (1 + small * 0.22); return y
 }
 /** Metres that a gap is deep. */ const DEEP = 9
-export function landStrip(g: Game, way: Way, layers: { a: Layer; b?: Layer; cliff: Layer; path?: Layer }, o: Lay & { half: number; seed: number; tints?: [string, string]; bands?: number; far?: string; cliff?: [number, number] }): Strip {
+/** How the land lies where the way goes down a mountain. */ export const slopes = (o: Lay): Lay => ({ ...o, ...SLOPE })
+export function landStrip(g: Game, way: Way, layers: { a: Layer; b?: Layer; cliff: Layer; path?: Layer }, o: Lay & { half: number; seed: number; tints?: [string, string]; bands?: number; cliff?: [number, number]; /** It lies high on a mountain: far out it falls away to a sea of clouds. */ high?: boolean }): Strip {
   const { half } = o, xs = XS(half), mid = xs.length / 2, L = [layers.a, layers.b ?? layers.a, layers.cliff, layers.path ?? layers.a], { a, b } = paintLayers(g, L), low = g.render.quality.name === 'low', col = (c: string) => { const q = new Color(c); return new Vector3(q.r, q.g, q.b) }, t = o.tints ?? ['#e6f0d8', '#fff4dc'], cl = o.cliff ?? [0.62, 0.95]
   const m = new MeshStandardMaterial({ roughness: 1, metalness: 0 }); m.name = 'run land'
   hook(m, {
-    name: 'run land', attrs: 'aLand: vec4f', vary: 'land: vec4f', vertex: 'v.land = in.aLand;', flags: { LEAN: low, GLOWS: L.some((l) => (l.glow ?? 0) > 0) },
-    uniforms: { tNoise: { value: worldNoise(g) }, tSodA: { value: a }, tSodB: { value: b }, sTile: { value: new Vector4(...L.map((l) => 1 / (l.tile ?? 4)) as [number, number, number, number]) }, sGlow: { value: new Vector4(...L.map((l) => l.glow ?? 0) as [number, number, number, number]) }, sHot: { value: L.map((l) => col(l.accent ?? '#000')) }, sCliff: { value: new Vector4(cl[0], cl[1], o.bands ?? 0, 0) }, sTintA: { value: col(t[0]) }, sTintB: { value: col(t[1]) } }, defs: SOD, surface: LAND,
+    name: 'run land', attrs: 'aLand: vec4f', vary: 'land: vec4f', vertex: 'v.land = in.aLand;', flags: { LEAN: low, GLOWS: L.some((l) => (l.glow ?? 0) > 0), HIGH: !!o.high }, ...(o.high ? { world: FALLS } : {}),
+    uniforms: { tNoise: { value: worldNoise(g) }, tSodA: { value: a }, tSodB: { value: b }, sTile: { value: new Vector4(...L.map((l) => 1 / (l.tile ?? 4)) as [number, number, number, number]) }, sGlow: { value: new Vector4(...L.map((l) => l.glow ?? 0) as [number, number, number, number]) }, sHot: { value: L.map((l) => col(l.accent ?? '#000')) }, sCliff: { value: new Vector4(cl[0], cl[1], o.bands ?? 0, 0) }, sTintA: { value: col(t[0]) }, sTintB: { value: col(t[1]) }, ...(o.high ? { sAt: { value: new Vector3() }, sDown: { value: new Vector3(0, 1, 0) } } : {}) }, defs: SOD, surface: LAND,
   })
   const strip = new Strip(way, { xs, y: (_s, x, i, hole, at) => { const y = landHeight(o, half, o.seed, x, at); return hole ? y - DEEP * (1 - smooth(16, 44, Math.abs(x) - half)) * (i === mid || i === mid - 1 ? 1 : 1) : y }, tell(s, x, _i, q) { q[0] = x; q[1] = s; q[2] = clamp((Math.abs(x) - half) / 2.6); q[3] = 0 }, attr: 'aLand', material: m }, 'run land'), end = strip.dispose.bind(strip)
   strip.dispose = () => { end(); a.dispose(); b.dispose() }; return strip
@@ -138,28 +139,39 @@ const WATER = /* wgsl */`
 /** The land far out on all sides, to the hills at the end of the world: a ring round whoever runs, laid anew every so often. Its heights belong to places in the world, so it does not go along with him. */
 export class FarLand {
   readonly mesh: Mesh; readonly sea?: Mesh; private at = -1e9
-  constructor(readonly way: Way, material: Material, readonly o: { half: number; seed: number; high: number; steps?: boolean; down: number; round?: number; sea?: { color: string; deep: string } }, g: Game) {
-    const n = RINGS * SPOKES, geo = new BufferGeometry(), idx: number[] = []; geo.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('uv', new BufferAttribute(new Float32Array(n * 2), 2)); geo.setAttribute('aLand', new BufferAttribute(new Float32Array(n * 4).map((_, i) => i % 4 === 2 ? 1 : 0), 4))
+  constructor(readonly way: Way, material: Material, readonly o: { half: number; seed: number; high: number; steps?: boolean; down: number; round?: number; /** The land falls away on all sides but one, see FALLS. */ falls?: boolean; sea?: { color: string; deep: string } }, g: Game) {
+    const n = RINGS * SPOKES, geo = new BufferGeometry(), idx: number[] = []; geo.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('uv', new BufferAttribute(new Float32Array(n * 2), 2)); geo.setAttribute('aLand', new BufferAttribute(new Float32Array(n * 4).map((_, i) => i % 4 === 2 || o.falls && i % 4 === 3 ? 1 : 0), 4))
     for (let r = 0; r + 1 < RINGS; r++) for (let a = 0; a < SPOKES; a++) { const i = r * SPOKES + a, j = r * SPOKES + (a + 1) % SPOKES, k = i + SPOKES, l = j + SPOKES; idx.push(i, k, j, j, k, l) } geo.setIndex(new BufferAttribute(new Uint16Array(idx), 1)); this.mesh = new Mesh(geo, material); this.mesh.name = 'run far land'; this.mesh.frustumCulled = false; this.mesh.receiveShadow = false; this.mesh.userData.noCollide = true
     if (o.sea) { const m = waterOf(g, o.sea, 0.35), c = new BufferGeometry(), R = 1050, S = 48, p: number[] = [0, 0, 0], q: number[] = []; for (const r of [R * 0.08, R]) for (let a = 0; a < S; a++) p.push(Math.sin(a / S * 6.2832) * r, 0, Math.cos(a / S * 6.2832) * r); for (let a = 0; a < S; a++) { const b = (a + 1) % S; q.push(0, 1 + a, 1 + b, 1 + a, 1 + S + a, 1 + b, 1 + b, 1 + S + a, 1 + S + b) } c.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); c.setAttribute('normal', new BufferAttribute(new Float32Array(p.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); c.setAttribute('uv', new BufferAttribute(new Float32Array(p.length / 3 * 2), 2)); c.setAttribute('aFlow', new BufferAttribute(new Float32Array(p.length / 3 * 4), 4)); c.setIndex(q); this.sea = new Mesh(c, m); this.sea.name = 'run sea'; this.sea.frustumCulled = false; this.sea.receiveShadow = true; this.sea.userData.noCollide = true; this.sea.renderOrder = 1 }
   }
   /** Lays it round this place, if it has gone on far enough since the last time. */
   frame(s: number, sea: number) {
-    if (Math.abs(s - this.at) < CHUNK) return; this.at = s; const { way, o, mesh } = this, P = mesh.geometry.attributes.position as BufferAttribute, N = mesh.geometry.attributes.normal as BufferAttribute, dir = way.yaw(s), sin = Math.sin(dir), cos = Math.cos(dir), near: { x: number; z: number }[] = []; way.place(s, 0, 0, _o); mesh.position.copy(_o); mesh.updateMatrixWorld()
+    if (this.o.falls) this.falls(s); if (Math.abs(s - this.at) < CHUNK) return; this.at = s; const { way, o, mesh } = this, P = mesh.geometry.attributes.position as BufferAttribute, N = mesh.geometry.attributes.normal as BufferAttribute, dir = way.yaw(s), sin = Math.sin(dir), cos = Math.cos(dir), near: { x: number; z: number }[] = []; way.place(s, 0, 0, _o); mesh.position.copy(_o); if (o.falls) mesh.position.y = 0; mesh.updateMatrixWorld()
     for (let q = s - 64; q < Math.min(way.end, s + 232); q += 12) { way.place(q, 0, 0, _p); near.push({ x: _p.x - _o.x, z: _p.z - _o.z }) }
     for (let r = 0; r < RINGS; r++) { const d = 56 * Math.pow(FAR / 56, r / (RINGS - 1)); for (let a = 0; a < SPOKES; a++) {
       const v = (a + (r & 1) * 0.5) / SPOKES * 6.2832, x = Math.sin(v) * d, z = Math.cos(v) * d, X = x + _o.x, Z = z + _o.z; let off = 1e9; if (d < 420) for (const q of near) off = Math.min(off, (q.x - x) ** 2 + (q.z - z) ** 2)
       // Under the ground beside the way it dips out of sight; at the very end it sinks below the skyline.
       const out = smooth(90, 620, d), big = noise2(X / 210, Z / 210, o.seed + 21), mid = noise2(X / 74, Z / 74, o.seed + 22); let h = (big * 0.75 + mid * 0.3 + 0.32) * o.high * (0.12 + 0.88 * out); if (o.steps) h = o.high * out * smooth(0.02, 0.12, big + mid * 0.25) * (0.75 + 0.35 * noise2(X / 330, Z / 330, 5)); if (o.round) { const c = Math.hypot(X - way.mid.x, Z - way.mid.z) / o.round; h = c > 1 ? -14 * smooth(1, 1.05, c) : o.high * smooth(0.96, 0.25, c) * (0.7 + mid * 0.5) }
-      h -= (1 - smooth(62, 96, Math.sqrt(off))) * 9 + smooth(FAR * 0.86, FAR, d) * (o.round ? 0 : 30); P.setXYZ(r * SPOKES + a, x, h - Math.max(-70, Math.min(300, x * sin + z * cos)) * o.down, z)
+      h -= (1 - smooth(62, 96, Math.sqrt(off))) * 9 + smooth(FAR * 0.86, FAR, d) * (o.round ? 0 : 30); P.setXYZ(r * SPOKES + a, x, o.falls ? h : h - Math.max(-70, Math.min(300, x * sin + z * cos)) * o.down, z)
     } }
     for (let r = 0; r < RINGS; r++) for (let a = 0; a < SPOKES; a++) { const i = r * SPOKES + a, l = r * SPOKES + (a + SPOKES - 1) % SPOKES, q = r * SPOKES + (a + 1) % SPOKES, u = Math.max(0, r - 1) * SPOKES + a, w = Math.min(RINGS - 1, r + 1) * SPOKES + a, ax = P.getX(q) - P.getX(l), ay = P.getY(q) - P.getY(l), az = P.getZ(q) - P.getZ(l), bx = P.getX(w) - P.getX(u), by = P.getY(w) - P.getY(u), bz = P.getZ(w) - P.getZ(u); let nx = by * az - bz * ay, ny = bz * ax - bx * az, nz = bx * ay - by * ax; const k = (ny < 0 ? -1 : 1) / (Math.hypot(nx, ny, nz) || 1); nx *= k; ny *= k; nz *= k; N.setXYZ(i, nx, ny, nz) }
     P.needsUpdate = N.needsUpdate = true; if (this.sea) { this.sea.position.set(_o.x, sea, _o.z); this.sea.updateMatrixWorld() }
   }
+  /** Which way it goes down from here, slowly turned, so that no mountain ever jumps. */ private dir?: number; private was = 0
+  private falls(s: number) {
+    const { way, o } = this, to = way.yaw(Math.min(way.end - 1, s + 70)); this.dir = this.dir === undefined ? to : this.dir + angleTo(this.dir, to) * (1 - Math.exp(-Math.abs(s - this.was) / 110)); this.was = s
+    const u = (this.mesh.material as Material & { hooks: { uniforms?: Record<string, { value: unknown }> }[] }).hooks[0].uniforms!; way.place(s, 0, 0, u.sAt.value as Vector3); (u.sDown.value as Vector3).set(Math.sin(this.dir), Math.cos(this.dir), o.down)
+  }
   dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); if (this.sea) { this.sea.removeFromParent(); this.sea.geometry.dispose(); (this.sea.material as Material).dispose() } }
 }
 const RINGS = 13, SPOKES = 72, FAR = 940
+/** The way on a mountain: metres that the land rises to its left and falls to its right, see Lay. */ const SLOPE = { left: [11, 5, 34], right: [-15, 6, 40] } satisfies Lay
+/** Metres that the clouds lie below whoever comes down. */ const CLOUDS = '46.0'
+/** Seen from high on a mountain: ahead and to the right the land falls away, to the left it goes on up, and so far below everything there are clouds, out of which other mountains stand. It is worked out by the card for the place where somebody is now, so nothing hops however far he comes down. */
+const FALLS = /* wgsl */`
+  if (in.aLand.w > 0.5) { let q = w.xyz - m.sAt; let u = dot(q.xz, m.sDown.xy); let r = q.z * m.sDown.x - q.x * m.sDown.y; let y = w.y - m.sDown.z * clamp(u, -70.0, 300.0) - 48.0 * smoothstep(170.0, 460.0, u) + LEFT * smoothstep(8.0, 45.0, -r) + 55.0 * smoothstep(84.0, 380.0, -r) + RIGHT * smoothstep(10.0, 60.0, r) - 34.0 * smoothstep(84.0, 270.0, r); w.y = m.sAt.y + max(y, -CLOUDS); }`.replace('CLOUDS', CLOUDS).replace('LEFT', SLOPE.left[0].toFixed(1)).replace('RIGHT', `(${SLOPE.right[0].toFixed(1)})`)
 const SOD = /* wgsl */`
+fn cloudAt(uv: vec2f, dx: vec2f, dy: vec2f) -> f32 { return textureSampleGrad(tNoise, tNoiseS, uv, dx, dy).r; }
 struct Turf { a: vec4f, b: vec2f, n: vec3f }
 fn turfAt(i: i32, at: vec3f, dx: vec3f, dy: vec3f, N: vec3f, n: vec4f) -> Turf {
   let t = m.sTile[i]; var o = Turf(vec4f(0), vec2f(0.92, 1), vec3f(0));
@@ -188,4 +200,10 @@ const LAND = /* wgsl */`
     let e = m.sHot[i].xyz; hot += e * (m.sGlow[i] * smoothstep(0.55, 0.9, dot(q.a.rgb * q.a.rgb, e) / max(0.01, dot(e, e)))) * k;
 #endif
   }
-  let far = 1.0 - exp(-length(apart) * 0.02); s.albedo = c.rgb / sum * mix(m.sTintA, m.sTintB, smoothstep(0.32, 0.68, n1.r * 0.65 + n1.g * 0.15 + n2.r * 0.2)); s.rough = b.x / sum; s.ao = mix(b.y / sum, 1.0, far); s.normal = normalize(N + d / sum * (1.1 - 0.8 * far)); s.glow += hot / sum;`
+  let far = 1.0 - exp(-length(apart) * 0.02); s.albedo = c.rgb / sum * mix(m.sTintA, m.sTintB, smoothstep(0.32, 0.68, n1.r * 0.65 + n1.g * 0.15 + n2.r * 0.2)); s.rough = b.x / sum; s.ao = mix(b.y / sum, 1.0, far); s.normal = normalize(N + d / sum * (1.1 - 0.8 * far)); s.glow += hot / sum;
+#if HIGH
+  let up = at.y - m.sAt.y + CLOUDS; if (v.land.w > 0.0 && up < 26.0) {
+    let slow = g.time * vec2f(0.0006, 0.0002); let c1 = cloudAt(at.xz * 0.0021 + slow, dx.xz * 0.0021, dy.xz * 0.0021); let q = at.xz * 0.0083 - slow * 1.6; let ex = dx.xz * 0.0083; let ey = dy.xz * 0.0083; let c2 = cloudAt(q, ex, ey); let puff = c1 * 0.65 + c2 * 0.35; let k = v.land.w * (1.0 - smoothstep(2.0, 13.0, up - (puff - 0.4) * 22.0));
+    s.albedo = mix(s.albedo, mix(vec3f(0.62, 0.72, 0.86), vec3f(0.95, 0.96, 0.98), smoothstep(0.32, 0.62, puff)), k); s.rough = mix(s.rough, 1.0, k); s.ao = mix(s.ao, 1.0, k); s.normal = normalize(mix(s.normal, vec3f((c2 - cloudAt(q + vec2f(0.012, 0), ex, ey)) * 2.6, 1.0, (c2 - cloudAt(q + vec2f(0, 0.012), ex, ey)) * 2.6), k));
+  }
+#endif`.replace('CLOUDS', CLOUDS)

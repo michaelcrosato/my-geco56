@@ -4,8 +4,12 @@
 ```ts
 g.water({ area: { at: [10, 25], r: 7 } })                    // a pool digs its bed, with shore, stones, reeds
 g.water({ path: [[-30, 10], [0, 14], [30, 8]], width: 4 })   // a stream runs downhill
-g.water({ path: [[0, 14, -20], [0, 13, 0], [1, 2, 2]] })     // your own heights; steep parts fall
 g.water({ level: 0, kind: 'ocean', waves: 0.8 })             // floods all below that height
+```
+**A waterfall** lies where the land falls, in heights of your own:
+```ts
+g.world({ biome: 'forest', water: false, height: (x, z) => z < 0 ? 9 : z < 3 ? 9 - z * 2 : 3 })
+g.water({ path: [[0, 8.8, -40], [0, 8.6, -1], [0, 2.7, 3], [4, 2.5, 40]], width: 6, flow: 2 })
 ```
 Leave out a pool's `level`: it fits the land. Make water before what stands beside it. `depth` and `plants: false` change the bed; `dig: false` with a `level` fills a basin you built.
 
@@ -19,9 +23,10 @@ Kinds: `lake river ocean swamp toxic slime lava ice`; ice carries people, lava l
 - It goes on to the horizon from any height, a beach or a plane, and never repeats. An eye underwater sees murk, shafts of light and the bright window above. On weak devices the finer waves are painted.
 
 ## Asking and floating
-- `g.water.depth(x, z)`: metres to the ground, 0 where it is dry. `g.water.height(x, z)`: its surface, also inside an island; `-Infinity` where no water reaches. `g.water.at(x, z)`: which water.
+- `g.water.depth(x, z)`: metres to the ground, 0 where it is dry. An open sea needs no ground: people swim there. `g.water.height(x, z)`: its surface, also inside an island; `-Infinity` where no water reaches. `g.water.at(x, z)`: which water.
 - **What floats, wakes, rings, tides, locks**: page `wakes`. Boats, swimmers and stones leave real waves by themselves, and those carry crates, buoys and other boats.
 - `g.water.splash(at, power)`: rings, spray and sound; 0.2 a pebble, 1 a person, 2 a boulder.
+- **Currents**: `flow` is metres per second in the middle of a stream, slower at its banks. Ducks, rafts and swimmers go as fast, who stands gives way slowly. `g.water.flow(x, z)` tells it; `pool.current.x = 1` moves a pool.
 - Streams murmur beside whoever walks along their banks, lava crackles. `sfx: 'bubbles'` is something else, `sfx: false` silence.
 - Falling in is an event; so lava burns:
 ```ts

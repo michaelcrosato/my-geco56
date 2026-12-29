@@ -74,9 +74,9 @@ const PLACES = [
   function lock(g: Game, L: typeof LEVELS[number]) {
     const UP = 2.6, wide = (z: number) => z > 14 ? 24 : z > -13 ? 3.6 : 27
     g.world({ biome: 'farmland', size: 180, time: L.time, water: false, landmarks: false, paths: false, height: (x, z) => { const out = Math.max(0, Math.abs(x) - wide(z), Math.abs(z) - 62), bank = Math.abs(z) < 14 ? 3 : 8; return 3.6 - Math.max(0, 1 - out / bank) * (z > 14 ? 3.4 : 6) } })
-    const low = g.water({ level: 0, area: { at: [0, -42], size: [72, 58] }, dig: false }), high = g.water({ level: UP, area: { at: [0, 42], size: [66, 58] }, dig: false }), chamber: Water = g.state.chamber = g.water({ level: 0, area: { at: [0, 0.5], size: [8, 26] }, dig: false })
+    const DOWN = -13, OVER = 13.4 /* the gates: right under them the waters touch */, low = g.water({ level: 0, area: { at: [0, DOWN - 29], size: [72, 58] }, dig: false }), high = g.water({ level: UP, area: { at: [0, OVER + 29], size: [66, 58] }, dig: false }), chamber: Water = g.state.chamber = g.water({ level: 0, area: { at: [0, (DOWN + OVER) / 2], size: [8, OVER - DOWN] }, dig: false })
     for (const s of [-1, 1]) g.box({ pos: [s * 5.4, 1, 0.5], size: [3.6, 6.4, 28], mat: 'stone_wall' })
-    const gate = (z: number, y: number) => g.box({ pos: [0, y, z], size: [7.2, 6.4, 0.5], mat: 'planks_old', body: 'kinematic' }), below = gate(-13, -5.4), above = gate(13.4, 1)
+    const gate = (z: number, y: number) => g.box({ pos: [0, y, z], size: [7.2, 6.4, 0.5], mat: 'planks_old', body: 'kinematic' }), below = gate(DOWN, -5.4), above = gate(OVER, 1)
     const { boats, flock } = herd(g, L, { boats: [-20, -50], yaw: 0.6, ducks: [[0, -26], [4, -27], [-4, -27], [8, -29], [-8, -29]], pen: { at: [0, 36], yaw: Math.PI, r: 9 }, door: { at: [0, -2], r: 21, by: [0, -19] } })
     const inside = (e: Entity) => Math.abs(e.pos.z) < 12.6 && Math.abs(e.pos.x) < 3.6; let busy = false
     g.state.work = async () => {

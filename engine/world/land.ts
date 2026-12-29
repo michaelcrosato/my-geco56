@@ -185,13 +185,25 @@ export class Land {
 }
 const lerpTo = (a: number, b: number, t: number) => a + (b - a) * t
 const snap64 = (v: number) => Math.round(v * 64) / 64
-/** Rounds the corners of a line of points and spaces them about 1.5 m apart. */
+/** Rounds the corners of a line of points and spaces them about 1.5 m apart. Where some of them lie much further apart than others it goes by the distance between them, or it would shoot past the near ones and come back in a loop. */
 export function smoothLine(p: XZ[], gap = 1.5): XZ[] {
   if (p.length < 3) return p.length === 2 ? resample(p, gap) : p
+  let least = Infinity, most = 0; for (let i = 1; i < p.length; i++) { const d = Math.sqrt((p[i].x - p[i - 1].x) ** 2 + (p[i].z - p[i - 1].z) ** 2); least = Math.min(least, d); most = Math.max(most, d) } if (most > least * 2.2) return unevenLine(p, gap)
   const out: XZ[] = []
   for (let i = 0; i + 1 < p.length; i++) {
     const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)], n = Math.max(1, Math.round(Math.hypot(c.x - b.x, c.z - b.z) / gap))
     for (let q = 0; q < n; q++) { const t = q / n, t2 = t * t, t3 = t2 * t, f = (w: number, x: number, y: number, z: number) => snap64(0.5 * (2 * x + (y - w) * t + (2 * w - 5 * x + 4 * y - z) * t2 + (3 * x - w - 3 * y + z) * t3)); out.push({ x: f(a.x, b.x, c.x, d.x), z: f(a.z, b.z, c.z, d.z) }) }
+  }
+  out.push(p[p.length - 1]); return out
+}
+/** The same through points of which each is reached after the root of its distance from the last one: such a curve neither loops nor swings out, however they stand. */
+function unevenLine(p: XZ[], gap: number): XZ[] {
+  const out: XZ[] = [], root = (a: XZ, b: XZ) => Math.max(1e-3, Math.sqrt(Math.sqrt((b.x - a.x) ** 2 + (b.z - a.z) ** 2))), beyond = (a: XZ, b: XZ): XZ => ({ x: 2 * a.x - b.x, z: 2 * a.z - b.z })
+  for (let i = 0; i + 1 < p.length; i++) {
+    const b = p[i], c = p[i + 1], a = p[i - 1] ?? beyond(b, c), d = p[i + 2] ?? beyond(c, b), A = root(a, b), B = root(b, c), C = root(c, d), n = Math.max(1, Math.round(Math.sqrt((c.x - b.x) ** 2 + (c.z - b.z) ** 2) / gap))
+    // How fast the curve goes through b and through c, for a stretch that is over in 1.
+    const pace = (w: number, x: number, y: number, z: number): [number, number] => [B * ((x - w) / A - (y - w) / (A + B) + (y - x) / B), B * ((y - x) / B - (z - x) / (B + C) + (z - y) / C)], X = pace(a.x, b.x, c.x, d.x), Z = pace(a.z, b.z, c.z, d.z)
+    for (let q = 0; q < n; q++) { const t = q / n, t2 = t * t, t3 = t2 * t, at = (x: number, y: number, [u, v]: [number, number]) => snap64((2 * t3 - 3 * t2 + 1) * x + (t3 - 2 * t2 + t) * u + (3 * t2 - 2 * t3) * y + (t3 - t2) * v); out.push({ x: at(b.x, c.x, X), z: at(b.z, c.z, Z) }) }
   }
   out.push(p[p.length - 1]); return out
 }

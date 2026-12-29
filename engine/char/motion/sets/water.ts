@@ -97,7 +97,7 @@ export const water: MoveSet = {
   // Head down, and under. As long as crouch is held he goes deeper. Let go, he glides on for a moment, and then he comes up, faster and faster.
   sink: { of: 'swim', like: 'swim', on: 'water', say: text`[crouch] in the water: you dive under. Hold it to go deeper, let go to come up, [jump] to come up faster.`, starts: { crouch: 'water' }, stride: 0.85, cut: { jump: 0.12, crouch: false, world: false }, then: { water: 'go' }, when: (b: Body) => !b.ways.dives || !b.flows ? 'only people do' : b.sea.depth < 0.8 * b.h ? 'the water is not deep enough' : b.body.name === 'swim' && lately(b, 'dive') ? 'he dives in already' : undefined,
     // dust: seconds since he wanted to go down.
-    begin: (b: Body) => { b.span = b.pos.y > b.sea.top - 0.3 && !lately(b, 'dive_in', 'plunge_in') /* they have taken him down already */ ? 0.35 : 0; b.dust = b.span ? 0 : 9; if (b.span) b.vel.y = -1.4 },
+    begin: (b: Body) => { b.span = b.pos.y > b.sea.top - 0.3 && !lately(b, 'dive_in', 'plunge_in', 'kick_up') /* they have taken him down already, or up */ ? 0.35 : 0; b.dust = b.span ? 0 : 9; if (b.span) b.vel.y = -1.4 },
     step: (b: Body) => { const down = dips(b) || b.t < b.span; b.dust = down ? 0 : b.dust + STEP; return under(b, down ? -2.2 : 0.4 + (RISES - 0.4) * smooth(0.15, 0.8, b.dust)) || b.t < 0.3 && b.vel.y < 2 ? undefined : shoots(b) },
     look: { clip: (c) => hovers(c) ? 'hover' : 'swim', by: (c) => hovers(c) ? round(c, 1.93) : c.phase, stance: 'under', join: 0.44 /* he goes head over */, feet: 'free', palm: 'flat' } },
   // One strong kick upwards. Who is near the surface shoots out of it.
