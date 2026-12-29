@@ -9,7 +9,7 @@ Find people: `./geco find --kind character villager`; look at them: `./geco look
 
 **Controls work by naming actions** in `game({ controls: ['jump', 'sprint', 'roll', 'dash', 'crouch', 'attack', 'heavy', 'block', 'lock'] })`. Those you list work, others do not exist; `['hero']` is all of getting about (docs controls). `hero.steers = false` to take over.
 
-**Numbers**: `speed 5.5, walk, sprint, jump 1.5 (metres high), jumps 2 (double jump), air 0.55 (steering in the air), turn, tall` (people and toys are 1.6 to 1.9 m). `skills: ['wall', 'ledge', 'glide']` adds moves of platform games. Whoever is steered in third person gathers speed, turns in arcs and skids; `handling: 'crisp'` has them there at once, like everybody else. In deep water they swim, and get out over an edge or up a ladder by swimming at it (page `wakes`).
+**Numbers**: `speed 5.5, walk, sprint, jump 1.5 (metres high), jumps 2 (double jump), air 0.55 (steering in the air), turn, tall` (people and toys are 1.6 to 1.9 m). `skills: ['wall', 'ledge', 'glide']` adds moves of platform games. Whoever is steered in third person gathers speed, turns in arcs and skids; `handling: 'crisp'` has them there at once, like everybody else.
 
 **Camera**: `camera: 'third' | 'first' | 'top' | 'iso' | 'side' | false` or options (docs: camera). `strafe: true` keeps facing where the camera looks.
 
