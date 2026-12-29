@@ -33,7 +33,7 @@ class Rod {
   }
 }
 class Drape {
-  /** Where each pin is in the world and how fast it goes, and where it would be at rest. */ private readonly p: Vector3[]; private readonly v: Vector3[]; private readonly aim: Vector3[]; private readonly rest: Vector3[]; private readonly turn: Quaternion[]; private readonly long: number[]; private readonly top: Vector3[]; /** From where it comes at each pin at rest, and how that pin is turned beside cloth that lies there. */ private readonly dir: Vector3[]; private readonly flat: Quaternion[]; private floor = 0
+  /** Where each pin is in the world and how fast it goes, and where it would be at rest. */ private readonly p: Vector3[]; private readonly v: Vector3[]; private readonly aim: Vector3[]; private readonly rest: Vector3[]; private readonly turn: Quaternion[]; private readonly long: number[]; private readonly top: Vector3[]; /** From where it comes at each pin at rest, and how that pin is turned beside cloth that lies there. */ private readonly dir: Vector3[]; private readonly flat: Quaternion[]; private floor = 0; private big = 1
   private readonly root: Vector3[]; /** Which way is outwards for each column, in the bone and in the world. */ private readonly away: Vector3[]; private readonly out: Vector3[]; /** And which way to the side of him, in front where it is open. */ private readonly off: Vector3[]; private readonly aside: Vector3[]; /** How far the pins of each row are from one another; below 0 for a coat that is open. */ private readonly gap: number[]; private readonly upright = new Quaternion()
   constructor(readonly on: Object3D, readonly pins: Object3D[], readonly o: Hangs['list'][number]) {
     const vs = () => pins.map(() => new Vector3()); this.p = vs(); this.v = vs(); this.aim = vs(); this.rest = pins.map((x) => x.position.clone()); this.turn = pins.map((x) => x.quaternion.clone()); this.top = Array.from({ length: o.cols }, (_, i) => new Vector3().fromArray(o.top, i * 3)); this.root = this.top.map(() => new Vector3())
@@ -43,7 +43,7 @@ class Drape {
     this.long = this.rest.map((x, i) => x.distanceTo(i < o.cols ? this.top[i] : this.rest[i - o.cols])); this.dir = pins.map((_, i) => this.comes(i, new Vector3())); this.flat = pins.map((x, i) => { const q = new Quaternion(); if (o.deep) this.lies(i, this.dir[i], q); return q.invert().multiply(x.quaternion) })
   }
   step(s: Sway, fresh: boolean, dt: number, ground: number) {
-    const { on, o, p, v, aim, rest, root, top, long } = this, { cols, rows } = o, M = on.matrixWorld, big = M.getMaxScaleOnAxis(), floor = this.floor = ground + (o.deep || 0.01) * big; fresh ||= _t.copy(rest[0]).applyMatrix4(M).distanceTo(aim[0]) > 2 * s.k /* he was put somewhere else */; for (let c = 0; c < cols; c++) root[c].copy(top[c]).applyMatrix4(M)
+    const { on, o, p, v, aim, rest, root, top, long } = this, { cols, rows } = o, M = on.matrixWorld, big = this.big = M.getMaxScaleOnAxis(), floor = this.floor = ground + (o.deep || 0.01) * big; fresh ||= _t.copy(rest[0]).applyMatrix4(M).distanceTo(aim[0]) > 2 * s.k /* he was put somewhere else */; for (let c = 0; c < cols; c++) root[c].copy(top[c]).applyMatrix4(M)
     // His weight pulls at it as far as what it hangs on leans from where it was modelled.
     _q.setFromRotationMatrix(_m.extractRotation(M)); for (let c = 0; c < cols; c++) { this.out[c].copy(this.away[c]).applyQuaternion(_q); this.aside[c].copy(this.off[c]).applyQuaternion(_q) } _pull.set(0, FALL, 0).applyQuaternion(_q.multiply(this.upright)); _pull.y -= FALL; const lean = _pull.length() / FALL /* whoever lies has his skirt fall aside */
     const calm = Math.exp(-CALM * dt); for (let i = 0; i < p.length; i++) {
@@ -65,14 +65,17 @@ class Drape {
   }
   /** Moves the pins there. */
   write() {
-    const { on, pins, p, turn, dir, flat, o } = this; _m.copy(on.matrixWorld).invert(); for (let i = 0; i < pins.length; i++) pins[i].position.copy(p[i]).applyMatrix4(_m)
-    for (let i = 0; i < pins.length; i++) { const q = pins[i].quaternion, up = o.deep && p[i].y <= this.floor ? _o.set(0, 1, 0).transformDirection(_m) : undefined, d = this.comes(i, _d, up); if (o.deep && this.lies(i, d, q, up)) q.multiply(flat[i]); else q.setFromUnitVectors(dir[i], d).multiply(turn[i]) }
+    const { on, pins, p, turn, dir, flat, long, o, floor, big } = this, up = _o.set(0, 1, 0).transformDirection(_m.copy(on.matrixWorld).invert()); for (let i = 0; i < pins.length; i++) pins[i].position.copy(p[i]).applyMatrix4(_m)
+    for (let i = 0; i < pins.length; i++) { const q = pins[i].quaternion, low = o.deep ? clamp((p[i].y - floor) / (long[i] * big)) : 1, d = this.comes(i, _d, up, low); if (o.deep && this.lies(i, d, q, up, low)) q.multiply(flat[i]); else q.setFromUnitVectors(dir[i], d).multiply(turn[i]) }
   }
-  /** From where it comes at a pin: from the pin below it to the one above, so that it bends evenly. up: it lies on the ground, flat. */
-  private comes(i: number, d: Vector3, up?: Vector3) { const { pins, top, o: { cols } } = this; d.copy(i < cols ? top[i] : pins[i - cols].position).sub(pins[i + cols < pins.length ? i + cols : i].position); if (up && d.lengthSq() > 2 * d.dot(up) ** 2) d.addScaledVector(up, -d.dot(up)); return d.normalize() }
+  /** From where it comes at a pin: from the pin below it to the one above, so that it bends evenly. low: from 0 on the ground to 1 as high above it as the next pin is away: so much flatter it is, or it would swing into the ground before that. */
+  private comes(i: number, d: Vector3, up = _up, low = 1) {
+    const { pins, top, o: { cols } } = this; d.copy(i < cols ? top[i] : pins[i - cols].position).sub(pins[i + cols < pins.length ? i + cols : i].position).normalize(); const s = low < 1 ? d.dot(up) : 0; if (s <= low || s > 0.97) return d
+    return d.addScaledVector(up, -s).multiplyScalar(Math.sqrt((1 - low * low) / (1 - s * s))).addScaledVector(up, low)
+  }
   /** How cloth lies there, that way and across to its neighbours: a flap that falls over shows its lining. False: they have come together. */
-  private lies(i: number, d: Vector3, q: Quaternion, up?: Vector3) {
-    const { pins, o: { cols, closed } } = this, c = i % cols, l = c ? i - 1 : closed ? i + cols - 1 : i, n = c < cols - 1 ? i + 1 : closed ? i - cols + 1 : i, x = _w.copy(pins[n].position).sub(pins[l].position); if (up) x.addScaledVector(up, -x.dot(up)); x.addScaledVector(d, -x.dot(d))
+  private lies(i: number, d: Vector3, q: Quaternion, up = _up, low = 1) {
+    const { pins, o: { cols, closed } } = this, c = i % cols, l = c ? i - 1 : closed ? i + cols - 1 : i, n = c < cols - 1 ? i + 1 : closed ? i - cols + 1 : i, x = _w.copy(pins[n].position).sub(pins[l].position); x.addScaledVector(up, -x.dot(up) * (1 - low)); x.addScaledVector(d, -x.dot(d))
     if (x.lengthSq() < 1e-8) return false; q.setFromRotationMatrix(_n.makeBasis(x.normalize(), d, _u.crossVectors(x, d))); return true
   }
   clear() { this.pins.forEach((x, i) => { x.position.copy(this.rest[i]); x.quaternion.copy(this.turn[i]) }) }
