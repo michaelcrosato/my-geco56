@@ -12,32 +12,42 @@ import { Prop } from '../world/props'
 import type { Body } from './motion/body'
 import type { Hold } from './motion/cue'
 import { asMade, boxOf, lieOf } from './motion/knobs'
+import { bodyOf } from './motion/pairs'
 import type { Grip, LimbName } from './motion/move'
 import { B, type Pose } from './motion/pose'
 import type { Runner } from './motion/runner'
+import type { Riding, Seat } from './borne'
+import type { Nimble } from './skills'
 
 export interface CarryOptions {
   /** Said on the prompt. Default 'Lift'. */
   label?: string
-  /** How people carry it: in 'one' hand, before them ('front') or 'over' their head. Default by its size. */
-  hold?: 'one' | 'front' | 'over'
-  /** Metres per second it is thrown forward. Default 10. 0 puts it down. */
+  /** How people carry it: in 'one' hand, before them ('front') or 'over' their head; and somebody else on the 'back', in the 'arms' or over the 'shoulder'. Default by its size, and by whether he can hold on. */
+  hold?: 'one' | 'front' | 'over' | 'back' | 'arms' | 'shoulder'
+  /** Metres per second it is thrown forward. Default 10; people are set down, unless you say how fast they fly. 0 puts it down. */
   throw?: number
   /** Damage to whom it hits when thrown. Default 0. */
   damage?: number
-  /** Speed of whoever carries it, 0..1. Default 0.8. */
+  /** Speed of whoever carries it, 0..1. Default 0.8, and for somebody else by how heavy he is. */
   pace?: number
   /** Runs when it is lifted, and when it is thrown. */
   lift?: (who: any, self: any) => void
   thrown?: (who: any, self: any) => void
 }
-interface Entry { e: Entity; who: any; o: CarryOptions; t: number; size: number; /** What the prompt says now. */ told: string; was: number; load?: Load }
+const SEATS = { back: 1, arms: 1, shoulder: 1 }
+interface Entry { e: Entity; who: any; o: Pick<CarryOptions, 'throw'>; t: number; size: number; /** What the prompt says now. */ told: string; was: number; load?: Burden }
 const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), UP = new Vector3(0, 1, 0), ONE = new Quaternion()
 
 /** Which way he throws. Seen from the side he is turned to the camera a little, but what he throws stays on his line. */
 const ahead = (yaw: number, line: 'x' | 'z' | undefined, to: Vector3) => to.set(line === 'z' ? 0 : line ? Math.sign(Math.sin(yaw)) || 1 : Math.sin(yaw), 0, line === 'x' ? 0 : line ? Math.sign(Math.cos(yaw)) || 1 : Math.cos(yaw))
+/** What somebody carries, be it a thing (Load) or a person (Rider, borne.ts): what moves and looks ask of either. */
+export interface Burden {
+  readonly e: Entity; readonly b: Body; readonly hold: string; readonly holds: Partial<Record<LimbName, Hold>>; readonly limbs: LimbName[]; readonly under: Partial<Record<LimbName, Grip>>; readonly size: Vector3; readonly half: number; readonly ahead: number
+  readonly throwable: boolean; readonly aheadOfTurn: number; readonly lost: boolean; /** It is in its place before the cues are written, and not after that. */ readonly placed?: boolean
+  step(): void; again(): void; bear(p: Pose, breast: Vector3, alpha: number, off?: number): void; lets(v?: Vector3): void; throws(): void; winds(seconds: number): void; swings(seconds: number): void; down(seconds: number): void
+}
 /** What somebody has in his hands, or in one of them. */
-export class Load {
+export class Load implements Burden {
   readonly holds: Partial<Record<LimbName, Hold>> = {}; readonly limbs: LimbName[] = []
   /** Where its middle is, seen from him: metres to his left, over his feet and ahead, and how far it is turned to his left; on this step and the one before, and on its way from one place to the next. */
   private readonly is = new Vector3(); private readonly was = new Vector3(); private readonly from = new Vector3(); private readonly to = new Vector3(); private turn = 0; private turned = 0; private turns = 0; private t = 0; private lasts = 0
@@ -149,7 +159,12 @@ export class Load {
     for (const c of e.body?.colliders ?? []) c.setEnabled(true); g.physics.dirty = true; e.vel.set(0, 0, 0); if (v) { e.vel.copy(v); g.sfx?.('whoosh', { at: e, volume: 0.5 }); e.emit('$thrown', b.e); b.e.emit('throw', e) } else if (this.wants) e.vel.copy(b.vel as Vector3)
   }
   /** Flat out of his hands and up a little, and on with him. */
-  throws() { const { b } = this, l = loadsOf(b.e.g).find((x) => x.load === this), v = l?.o.throw ?? 10; ahead(b.yaw, b.plane, _v); this.lets(new Vector3(_v.x * v + b.vel.x * 0.6, 4.2, _v.z * v + b.vel.z * 0.6)) }
+  throws() {
+    const { b, e } = this, l = loadsOf(b.e.g).find((x) => x.load === this), v = l?.o.throw ?? 10, to = v ? catcher(b, v) : undefined; ahead(b.yaw, b.plane, _v)
+    // To a friend who stands there it flies in a bow that ends before his chest, and he puts up his hands for it.
+    if (to) { const x = to.pos.x - e.pos.x, z = to.pos.z - e.pos.z, d = Math.hypot(x, z), t = Math.min(1.1, Math.max(0.35, d / v)), far = Math.max(0, d - 0.16 * to.full) / d; this.lets(_w.set(x * far / t, (to.pos.y + 0.94 * to.shoulder - e.pos.y - this.size.y / 2) / t + b.e.g.physics.gravity * t / 2, z * far / t).clone()); to.target = e; to.becomes('catch'); to.target = undefined; return }
+    this.lets(new Vector3(_v.x * v + b.vel.x * 0.6, 4.2, _v.z * v + b.vel.z * 0.6))
+  }
   get throwable() { return loadsOf(this.b.e.g).find((x) => x.load === this)?.o.throw !== 0 }
   /** @internal How far he can turn into a throw while his feet are still skidding. */
   get aheadOfTurn() {
@@ -183,10 +198,24 @@ export class Load {
   get lost() { const { b, e } = this; return !b.e.alive || !e.alive || !!b.e.parent || b.on === 'water' || b.on === 'hold' || b.on === 'down' || (b.body.x.m.tall ?? 1) < 0.6 || !!b.e.swimming }
 }
 
+/** Whoever of his own side stands where he looks, and has both hands free: whom he was told to throw it to, or the nearest to his line. */
+function catcher(b: Body, speed: number): Body | undefined {
+  const { e } = b, { g } = e, asked = bodyOf(b.target), can = (m: Body | undefined): m is Body => !!m && m !== b && m.e.alive && m.on === 'ground' && m.free > 1 && !m.load && !m.pair && !!m.e.skills.hands && !m.shortArms; if (can(asked)) return asked; if (!e.team) return
+  let best: Body | undefined, least = 0.35; for (const x of g.entities) {
+    if (x === e || !x.actor || x.team !== e.team) continue; const m = bodyOf(x); if (!can(m)) continue; const dx = m.pos.x - b.pos.x, dz = m.pos.z - b.pos.z, d = Math.hypot(dx, dz); if (d < 1.4 || d > 1.2 * speed || Math.abs(m.pos.y - b.pos.y) > 2.5) continue
+    const off = Math.abs(wrapAngle(Math.atan2(dx, dz) - b.yaw)); if (off < least && Math.abs(wrapAngle(Math.atan2(-dx, -dz) - m.yaw)) < 1.3) { least = off; best = m }
+  } return best
+}
 const loads = new WeakMap<Game, Entry[]>()
 export const loadsOf = (g: Game) => { let l = loads.get(g); if (!l) loads.set(g, l = []); return l }
 export function makeCarry(g: Game, e: Entity, o: CarryOptions) {
   if (!(e instanceof Entity)) fail('g.carry() needs an entity first.', "Example: g.carry(g.prop('barrel', { pos: [2, 0], body: 'dynamic' }), { damage: 20 }).")
+  if ((e as Nimble).skills?.by?.makes) {
+    if (o.hold && !(o.hold in SEATS)) fail(`g.carry(): nobody holds ${e.label} like that: hold: '${o.hold}'.`, "People and creatures: hold: 'back', 'arms' or 'shoulder'.")
+    e.data.$ride = { hold: o.hold as Seat | undefined, throw: o.throw ?? 0, pace: o.pace } satisfies Riding; e.on('$thrown', () => o.thrown?.(e.data.$by, e))
+    g.use(e, { label: o.label ?? t`Carry` /* button: a friend who cannot walk, max 14 */, how: o.hold === 'shoulder' ? 'shoulder' : 'carry', when: (who) => !loadsOf(g).some((l) => l.who === who || l.e === e), run: (who) => o.lift?.(who, e) }); return
+  }
+  if (o.hold && o.hold in SEATS) fail(`g.carry(): ${e.label} is a thing, and lies on no ${o.hold}.`, "Things: hold: 'one', 'front' or 'over'.")
   if (e.body?.kind !== 'dynamic') fail(`g.carry(): ${e.label} is not loose, so it cannot fall or fly.`, "Make it with body: 'dynamic'.")
   let flies = 0; e.on('touch', (x) => { if (o.damage && g.time < flies && x?.maxHp > 0 && x !== e.data.$by) { x.hurt(o.damage, { from: e.data.$by, push: 5, kind: 'thrown' }); flies = 0 } })
   e.data.$lift = (who: any) => { if (!loadsOf(g).some((l) => l.who === who || l.e === e)) { lift(g, e, who, o); o.lift?.(who, e) } } // a hook puts it into his hands
@@ -198,20 +227,20 @@ function lift(g: Game, e: Entity, who: any, o: CarryOptions) {
   if (by && W?.e === e && W.limbs.length) {
     // Where the hands cannot reach above the head, carry it at the chest by default.
     const mode = W.limbs.length < 2 ? 'one' : !o.hold && by.b.shortArms ? 'front' : holdOf(e, o)
-    l.load = by.b.load = new Load(e, by.b, mode)
-    l.load.goes(l.load.home(), 0.3)
+    const load = l.load = by.b.load = new Load(e, by.b, mode)
+    load.goes(load.home(), 0.3)
   } else if (who.can?.('carry')) who.play('carry', { upper: true, loop: true })
   who.bump?.(-3); who.emit('lift', e)
 }
 /** By its size: in one hand, in both arms, or over the head what one would not see past. */
-export const holdOf = (e: Entity, o?: CarryOptions) => { if (o?.hold) return o.hold; const s = boxOf(e).getSize(_w), most = Math.max(s.x, s.y, s.z); return most < 0.36 ? 'one' : most < 0.78 ? 'front' : 'over' }
+export const holdOf = (e: Entity, o?: CarryOptions): 'one' | 'front' | 'over' => { if (o?.hold && !(o.hold in SEATS)) return o.hold as 'front'; const s = boxOf(e).getSize(_w), most = Math.max(s.x, s.y, s.z); return most < 0.36 ? 'one' : most < 0.78 ? 'front' : 'over' }
 /** What the button does with it now. */
 const saysOf = (l: Entry) => l.o.throw === 0 ? t`Put down` /* button: what somebody carries, max 14 */ : t`Throw` /* button: what somebody carries, max 14 */
 /** Holds what is carried where it belongs. Runs after everything has moved. */
 export function stepLoads(g: Game, dt: number) {
   const list = loadsOf(g); for (let i = list.length - 1; i >= 0; i--) {
     const l = list[i], { e, who: w, load } = l; l.t += dt; const p = w.player; if (p && l.t > 0.05 && !p.data.$use) { const says = saysOf(l); if (says !== l.told) { l.told = says; g.emit('usable', p, { entity: e, label: says, action: 'interact' }) } } else if (p?.data.$use) l.told = ''
-    if (load) { if (load.lost) load.lets(); else load.step(); continue }
+    if (load) { if (load.lost) load.lets(); else if (!load.placed) load.step(); continue }
     const front = !!w.can?.('carry'), gone = !w.alive || !e.alive || w.parent, go = !gone && l.t > 0.15 && p && !p.data.$use && g.inputs.index.has('interact') && p.input.pressed('interact', 0.15)
     const f = ahead(w.yaw, w.skills?.plane, _v), k = Math.min(1, l.t / 0.16)
     if (!gone && !go) { const r = front ? w.radius + l.size * 0.9 : 0, y = front ? w.height * 0.52 : w.height + l.size + 0.05 + (w.mover?.lift ?? 0); e.pos.set(e.pos.x + (w.pos.x + f.x * r - e.pos.x) * k, e.pos.y + (w.pos.y + y - e.pos.y) * k, e.pos.z + (w.pos.z + f.z * r - e.pos.z) * k); e.yaw = w.yaw; e.vel.set(0, 0, 0); e.body?.spin.set(0, 0, 0); continue }

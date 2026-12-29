@@ -113,6 +113,9 @@ function seatOf(patches: number[], at: readonly Vector3[]) {
   return Float32Array.from(shell)
 }
 
+/** How thick arms and legs are, in heights of the hips. */
+const LIMBS: Record<number, number> = { [B.armL]: 0.055, [B.armR]: 0.055, [B.forearmL]: 0.042, [B.forearmR]: 0.042, [B.thighL]: 0.085, [B.thighR]: 0.085, [B.calfL]: 0.06, [B.calfR]: 0.06 }
+
 /** Points in the axes of the resting body, from the joint. Hair and hats move with the head,
  * fingers with the hand. A point on the back or a shoulder can move with several joints.
  * Loose cloth gives way and doesn't carry the body's weight. */
@@ -231,6 +234,11 @@ export class Build {
   headBone(p: BodyPose, out: Quaternion) { return this.turned(p, B.head, out) }
   /** The same of any bone. */
   turned(p: BodyPose, i: number, out: Quaternion) { return out.fromArray(p.G, 4 * i).multiply(_q.fromArray(this.rest, 4 * i)) }
+  /** A place on the skin of a bone, on the side of it that way says, in the axes of the resting body and from its joint. along: of an arm or a leg, how far down it is to the next joint. */
+  skin(i: number, way: V3, along: number, out: Vector3) {
+    const { x, y, z } = way, r = (LIMBS[i] ?? 0) * this.hip.y; if (r) { out.fromArray(this.off, i * 3 + 3).multiplyScalar(along); return out.set(out.x + x * r, out.y + y * r, out.z + z * r) }
+    const { egg: e } = this.shape, o = i * 6, a = e[o + 3], b = e[o + 4], c = e[o + 5], l = Math.sqrt((x * a) ** 2 + (y * b) ** 2 + (z * c) ** 2) || 1; out.fromArray(e, o); return out.set(out.x + x * a * a / l, out.y + y * b * b / l, out.z + z * c * c / l)
+  }
   headCenter(out: Vector3) { return out.fromArray(this.shape.egg, B.head * 6) }
   /** How each bone is turned at rest, and the turn of what carries it, undone. */ private readonly rest = new Float32Array(N * 4); private readonly undo = new Float32Array(N * 4)
   /** From metres to the numbers of what carries the hips. */ private readonly into = new Matrix4()

@@ -1,10 +1,14 @@
 // Where places on things are as they are drawn: on the part that has moved since the thing was made, on a wheel that turns under two hands.
 // What a place is stands in knobs.ts, for the rules as well.
-import { Matrix4, Vector3, type Object3D } from 'three'
+import { Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import { clamp, damp, wrapAngle } from '../../core/math'
+import type { Character } from '../character'
 import { PartKnob, RimKnob, TwistKnob } from './knobs'
 import { gripDrawn, wayDrawn } from './limbs'
 import type { Knob } from './move'
+import { axes, Flesh, Meet } from './pairs'
+import { B } from './pose'
+import type { Poser } from './poser'
 
 const _m = new Matrix4(), _s = new Vector3(), _a = new Vector3(), _b = new Vector3()
 /** The part that a knob is on, once it stands by itself in the scene; until something moves it a batch may draw it. */
@@ -56,9 +60,16 @@ function rim(k: RimKnob): number[] {
   r.on = angle - spin
   return k.rim(at, angle, 0.24 * u * (1 - u), r.m)
 }
+const _c = new Vector3(), _q = new Quaternion(), _f = new Matrix4()
+/** On somebody's skin, as he is drawn. Whoever is drawn after those who have their hands on him is where he is now in the pose that he had last. */
+function flesh(k: Flesh): ArrayLike<number> {
+  const c = k.e as Character, look = c._look as Poser | undefined, p = look?.pose, i = B[k.bone]; if (!p) return k.matrix(true)
+  c.pivot.updateWorldMatrix(true, false); const m = c.pivot.matrixWorld; look.body.skin(i, k.way, k.along, _a); _q.fromArray(p.G, i * 4); _a.applyQuaternion(_q).add(_b.fromArray(p.P, i * 3)).applyMatrix4(m)
+  return axes(_a, _b.set(k.way.x, k.way.y, k.way.z).applyQuaternion(_q).transformDirection(m), _c.fromArray(look.body.off, i * 3 + 3).applyQuaternion(_q).transformDirection(m), _f)
+}
 const own = new WeakMap<PartKnob, Matrix4>()
 /** From the space of a knob to the world as it is drawn on this frame. */
 export function knobDrawn(k: Knob): ArrayLike<number> {
-  if (k instanceof RimKnob) return rim(k); if (k instanceof TwistKnob) return k.at(gripDrawn(k.on, _a), wayDrawn(k.on, k.on.out, _b)); if (!(k instanceof PartKnob)) return k.matrix(true)
+  if (k instanceof RimKnob) return rim(k); if (k instanceof TwistKnob) return k.at(gripDrawn(k.on, _a), wayDrawn(k.on, k.on.out, _b)); if (k instanceof Meet) return k.at(_a.lerpVectors(k.was, k.now, k.e.g.alpha)); if (k instanceof Flesh) return flesh(k); if (!(k instanceof PartKnob)) return k.matrix(true)
   let m = own.get(k); if (!m) own.set(k, m = new Matrix4()); return part(k, m).elements
 }
