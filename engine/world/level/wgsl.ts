@@ -23,7 +23,7 @@ export const LV = {
   /** 1 when seen from above, how far the change is, height of the floor in view, metres at the top of the scale */ cut: { value: new Vector4() }, /** Colour of what is cut through; metres above the floor where the next storey begins. */ cutTop: { value: new Vector4(0, 0, 0, 1e6) },
   /** Faint light that is always there, so that a dark room still has walls, doors and people in it; it grows as the power goes. */ night: { value: new Color() },
   /** Colour that light leans to where no lamp reaches, and how far. */ lean: { value: new Vector4(1, 1, 1, 0) },
-  /** How worn the place is, how mouldy, how much power is on. */ wear: { value: new Vector4(0, 0, 1, 0) },
+  /** How worn the place is, how mouldy, how much power is on, and by how much the beds of its tracks lie deeper than the floor. */ wear: { value: new Vector4(0, 0, 1, 0) },
   /** The people nearest to the camera: feet x, y, z and radius. */ body: { value: Array.from({ length: 8 }, () => new Vector4()) },
   /** One texture for everything flat. For each storey a plan: distance to walls, distance to low things, their height, 1 indoors and a half under the sky. Below that the lamps of each cell, then the lamps; last the plan seen from above, once somebody looks from there (cut.ts). */ planMap: { value: one() as Texture },
   /** The light that has bounced: for red, green and blue how much there is and where it comes from, one block above the other. */ softMap: { value: null as Data3DTexture | null, as: 'block' as const },
@@ -54,6 +54,8 @@ struct LvRoom {
 }
 const LV_FROM = ${v4(HOODS.from)}; const LV_FULL = ${v4(HOODS.full)}; const LV_LEAK = ${v4([...HOODS.leak, 0])};
 const LV_GREY = vec3f(0.3, 0.55, 0.15);
+/// Is a place in the box that the soft light fills? The bed of a track lies a little below it.
+fn lvWithin(p: vec3f, by: f32) -> bool { return all(p > lv.softLo - vec3f(by, by + lv.wear.w, by)) && all(p < lv.softHi + by); }
 fn lvStorey(y: f32) -> f32 { return clamp(floor((y - lv.box.w + 0.05) / lv.grid.w), 0.0, lv.grid.z - 1.0); }
 fn lvFloor(f: f32) -> f32 { return lv.box.w + f * lv.grid.w; }
 /// The plan at a place: metres to the next wall, metres to the next low thing, how high that is, 1 + height of the ceiling (a half under the sky).
@@ -105,7 +107,7 @@ fn lvBodies(p: vec3f, d: vec3f, D: f32, size: f32) -> f32 {
 /// Darkness of corners, of the floor around furniture and of feet.
 fn lvCreases(p: vec3f, n: vec3f, f: f32, tall: f32) -> f32 {
   let side = length(n.xz); let h = p.y - lvFloor(f); let m = lvAt(p.xz + n.xz * 0.36, f);
-  var a = mix(0.42, 1.0, smoothstep(-0.02, 1.0, m.r / mix(0.7, 0.36, side))) * mix(0.62, 1.0, smoothstep(0.0, 0.5, h + saturate(n.y) * 0.5)) * mix(0.68, 1.0, smoothstep(0.0, 0.7, tall - h + saturate(-n.y) * 0.7));
+  var a = mix(0.42, 1.0, smoothstep(-0.02, 1.0, m.r / mix(0.7, 0.36, side))) * mix(0.62, 1.0, smoothstep(0.0, 0.5, h + saturate(n.y) * 0.5 + select(0.0, lv.wear.w, n.y < 0.5 || h < -0.05))) * mix(0.68, 1.0, smoothstep(0.0, 0.7, tall - h + saturate(-n.y) * 0.7));
   // Next to things and on the wall behind them, fading towards their top.
   if (h < m.b && (m.g > 0.0 || (h < 0.1 && n.y > 0.5) || (side > 0.5 && m.r < 0.42))) { a *= mix(1.0, mix(0.45, 1.0, smoothstep(0.0, 0.42, m.g)), saturate((m.b - h) * 2.4 + step(0.5, n.y) * 0.4)); }
   if (n.y > 0.5) { let c = min(i32(lv.more.y), 8); for (var i = 0; i < c; i++) { let b = lv.body[i]; let up = b.y - p.y; if (up > -0.4 && up < 1.2) { a *= mix(mix(0.4, 1.0, saturate(up * 0.8)), 1.0, smoothstep(b.w * 0.15, b.w * 1.7, distance(p.xz, b.xz))); } } }
@@ -157,7 +159,7 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
     if (r.gone) { discard; return r; } if (plan >= 0.25 || wall) { r.solid = r.solid || (h > r.tall - 0.03 && n.y > 0.5); } else if (lv.more.w < 0.0 && lv.more.w > -1.5) { r.solid = true; } else { r.shown = 1.0; } // around it is rock, or a land that nobody cuts
   }
 #endif
-  let e = at + n * 0.1; if (any(e < lv.softLo - 0.05) || any(e > lv.softHi + 0.05)) { return r; }
+  if (!lvWithin(at + n * 0.1, 0.05)) { return r; }
   let over = at.y > lvFloor(f) + r.tall + 0.04; if (over && lv.more.w < -1.5) { return r; } // the roofs of a house on a land
   let a = select(plan, min(plan, 0.5), lv.more.w >= 0.0 && over); r.inside = a >= 0.25; r.roof = a >= 0.75; if (!r.inside) { return r; }
   r.crease = lvCreases(at, n, f, r.tall);
@@ -205,7 +207,7 @@ fn lvLamps(r: LvRoom, s: Surface, p: Spot, f0: vec3f, dull: ptr<function, vec3f>
 }
 /// Light that a place in the level is thought to get from one direction, as bright as something would look that sends it. a: 0 where the sky lights it instead.
 fn lvFrom(at: vec3f, n: vec3f, dir: vec3f) -> vec4f {
-  if (lv.here < 0.5 || any(at < lv.softLo - 0.05) || any(at > lv.softHi + 0.05)) { return vec4f(0); } let f = lvStorey(at.y); let a = lvAt(at.xz + n.xz * 0.3, f).a; if (a < 0.25 || (lv.more.w < -1.5 && at.y > lvFloor(f) + select(lv.much.w, a - 1.0, a > 1.0) + 0.04)) { return vec4f(0); }
+  if (lv.here < 0.5 || !lvWithin(at, 0.05)) { return vec4f(0); } let f = lvStorey(at.y); let a = lvAt(at.xz + n.xz * 0.3, f).a; if (a < 0.25 || (lv.more.w < -1.5 && at.y > lvFloor(f) + select(lv.much.w, a - 1.0, a > 1.0) + 0.04)) { return vec4f(0); }
   let soft = lvSoft(at, n, dir) * lv.much.y; let l = dot(soft, LV_GREY); return vec4f((mix(soft, lv.lean.rgb * l, lv.lean.a * (1.0 - 0.9 * l / (l + lv.more.z * 0.45))) + lv.night) / PI, select(0.0, 1.0, a >= 0.75));
 }
 /// lvClear for a place in the air: a few long steps, which always arrive. The light there is soft anyway, and gathered over several pictures.
@@ -219,7 +221,7 @@ fn lvSees(p: vec3f, d: vec3f, D: f32, f: f32, size: f32, grain: f32) -> f32 {
 }
 /// Light of the level's lamps at a place in the air, as much of it as is thrown on towards an eye that looks along way. It fades a little slower than on surfaces, so that a cone can be seen down to the floor. cell: square metres that the place stands for. around gets the light that comes from everywhere, sun how much of the sun shines there through a window.
 fn lvInAir(at: vec3f, way: vec3f, grain: f32, cell: f32, around: ptr<function, vec3f>, sun: ptr<function, f32>) -> vec3f {
-  var sum = vec3f(0); *around = vec3f(0); *sun = 0.0; if (any(at < lv.softLo) || any(at > lv.softHi)) { return sum; } let f = lvStorey(at.y); let h = at.y - lvFloor(f); let plan = lvAt(at.xz, f); if (plan.a < 0.25 || plan.r < 0.02 || h > select(lv.much.w, plan.a - 1.0, plan.a > 1.0)) { return sum; }
+  var sum = vec3f(0); *around = vec3f(0); *sun = 0.0; if (!lvWithin(at, 0.0)) { return sum; } let f = lvStorey(at.y); let h = at.y - lvFloor(f); let plan = lvAt(at.xz, f); if (plan.a < 0.25 || plan.r < 0.02 || h > select(lv.much.w, plan.a - 1.0, plan.a > 1.0)) { return sum; }
   var shown = 1.0; if (lv.cut.x > 0.5) { let c = lvCut(at.xz); shown = mix(c.g, c.a, lv.cut.y) * smoothstep(1.2, 0.0, at.y - lv.cut.z - lv.cut.w); if (shown <= 0.0) { return sum; } } // seen from above: only what is left of the rooms
   { let res = lv.softSize; let q = clamp((at - lv.softLo) / (lv.softHi - lv.softLo), 0.5 / res, 1.0 - 0.5 / res); let pad = res.y + 2.0; let D = 3.0 * pad; let z = q.y * res.y + 1.0;
     *around = (vec3f(textureSampleLevel(softMap, softMapS, vec3f(q.x, q.z, z / D), 0).x, textureSampleLevel(softMap, softMapS, vec3f(q.x, q.z, (z + pad) / D), 0).x, textureSampleLevel(softMap, softMapS, vec3f(q.x, q.z, (z + 2.0 * pad) / D), 0).x) * lv.much.y + lv.night * 0.6) * (shown / PI); }

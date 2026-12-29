@@ -119,6 +119,7 @@
   "kit/town/sim": [".town", ":town"],
   "world/level/doors": [".door", ".level", ".dungeon", ".building"],
   "world/level/works": [".level", ".dungeon"],
+  "world/level/boards": [".level&metro", ".dungeon&metro"],
   "world/track": [".track", ".race", ".cup"],
   "net/hub": [":hub"],
   "net/lobby": [":players"],

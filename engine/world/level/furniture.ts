@@ -4,6 +4,8 @@ import { LANDMARK_TOP, LANDMARK_WALL, LANDMARKS } from './landmarks'
 import { FITTINGS, FITTINGS_WALL } from './fittings'
 import { FARM, FARM_WALL } from './farm'
 import { MADE } from './made'
+import { CARRIAGE } from './carriage'
+import { UNDER, UNDER_TOP, UNDER_WALL } from './under'
 import { WORN, WORN_TOP, WORN_WALL } from './worn'
 import type { Maker } from '../../render/sculpt'
 
@@ -126,7 +128,7 @@ export const FURNITURE: Record<string, Make> = {
   fireplace(m) { m.paint('#8b857a', 'stone'); for (const s of [-1, 1]) m.box(0.4, 1.5, 0.6, 0.03).at(s * 0.9, 0.75, 0.3); m.box(2.35, 0.3, 0.72, 0.04).at(0, 1.6, 0.34); m.plate([[-1.05, 0], [1.05, 0], [0.7, 1.6], [-0.7, 1.6]], 0.55, 0.03).at(0, 1.74, 0.28); m.box(2.3, 0.1, 1.1, 0.03).at(0, 0.05, 0.5); m.paint('#1d1a18'); m.box(1.42, 1.4, 0.05, 0).at(0, 0.78, 0.03); m.paint('#4a3423'); for (const [x, a, y] of [[-0.12, 0.35, 0.2], [0.14, -0.3, 0.2], [0, 0.05, 0.34]]) m.cylinder(0.08, 0.95, { sides: 10 }).turn(0, 0, Math.PI / 2).turn(0, a, 0).at(x, y, 0.34); m.paint('#ff6a20', 'glow'); for (let i = 0; i < 8; i++) m.rock(0.14, 0.08, 0.13, 1).at(m.rng.range(-0.4, 0.4), 0.1, 0.34 + m.rng.range(-0.12, 0.12)) },
   gravestone(m) { m.paint('#86857f', 'stone'); m.box(0.95, 0.16, 0.45, 0.03).at(0, 0.08, 0); m.plate([[-0.36, 0], [0.36, 0], [0.36, 0.75], [0.26, 0.98], [0, 1.08], [-0.26, 0.98], [-0.36, 0.75]], 0.17, 0.03).at(0, 0.15, 0); m.paint('#6d6c66', 'stone'); m.box(0.06, 0.34, 0.02, 0.004).at(0, 0.85, 0.088); m.box(0.22, 0.06, 0.02, 0.004).at(0, 0.91, 0.088); for (let i = 0; i < 3; i++) m.box(0.4 - i * 0.07, 0.025, 0.012, 0).at(0, 0.6 - i * 0.08, 0.088) },
 }
-Object.assign(FURNITURE, WORN, LANDMARKS, FITTINGS, MADE, FARM); for (const n of ['lamp_panel', 'lamp_tube', 'lamp_pendant', 'lamp_cage', 'lamp_bay', 'lamp_bulb', 'lamp_bulkhead', 'lamp_theatre']) FURNITURE[n + '_off'] = (m) => { const paint = m.paint; m.paint = function (this: any, c: any, s?: any) { return s === 'glow' ? paint.call(this, '#4f4c42', 'gloss') : paint.call(this, c, s) } as typeof paint; FURNITURE[n](m) }
+Object.assign(FURNITURE, WORN, LANDMARKS, FITTINGS, MADE, FARM, UNDER, CARRIAGE); for (const n of ['lamp_panel', 'lamp_tube', 'lamp_pendant', 'lamp_cage', 'lamp_bay', 'lamp_bulb', 'lamp_bulkhead', 'lamp_theatre']) FURNITURE[n + '_off'] = (m) => { const paint = m.paint; m.paint = function (this: any, c: any, s?: any) { return s === 'glow' ? paint.call(this, '#4f4c42', 'gloss') : paint.call(this, c, s) } as typeof paint; FURNITURE[n](m) }
 /** Hangs on a wall or from the ceiling. */
-export const WALL = new Set(['whiteboard', 'clock', 'kitchen_wall', 'basin', 'picture_1', 'picture_2', 'radiator', 'blackboard', 'notice_board', 'pipes', 'pipe_valve', 'lamp_cage', 'lamp_strip', 'lamp_step', 'screen_wall_1', 'screen_wall_2', 'fireplace', 'lamp_cage_off', ...WORN_WALL, ...LANDMARK_WALL, ...FITTINGS_WALL, ...FARM_WALL])
-export const CEILING = new Set(['duct', 'lamp_panel', 'lamp_bar', 'lamp_tube', 'lamp_bay', 'lamp_pendant', ...WORN_TOP, ...LANDMARK_TOP, ...['panel', 'tube', 'bay', 'pendant', 'bulb', 'bulkhead', 'theatre'].map((n) => `lamp_${n}_off`)])
+export const WALL = new Set(['whiteboard', 'clock', 'kitchen_wall', 'basin', 'picture_1', 'picture_2', 'radiator', 'blackboard', 'notice_board', 'pipes', 'pipe_valve', 'lamp_cage', 'lamp_strip', 'lamp_step', 'screen_wall_1', 'screen_wall_2', 'fireplace', 'lamp_cage_off', ...WORN_WALL, ...LANDMARK_WALL, ...FITTINGS_WALL, ...FARM_WALL, ...UNDER_WALL])
+export const CEILING = new Set(['duct', 'lamp_panel', 'lamp_bar', 'lamp_tube', 'lamp_bay', 'lamp_pendant', ...WORN_TOP, ...LANDMARK_TOP, ...UNDER_TOP, ...['panel', 'tube', 'bay', 'pendant', 'bulb', 'bulkhead', 'theatre'].map((n) => `lamp_${n}_off`)])

@@ -1,6 +1,6 @@
 // The exact ground plan of a storey: every cell is cut into 3 × 3 parts, so that walls thinner than a cell have straight faces,
 // clean corners and no gaps. From it come the wall faces, the floors and the boxes that things collide with.
-import { DIRS, isOpen, type LevelCell, type Storey } from './map'
+import { DIRS, isOpen, type LevelCell, type Mouth, type Storey } from './map'
 
 export const VOID = 0, SOLID = 1, FLOOR = 2, POOL = 3, STAIRS = 4, HOLE = 5
 export interface Rect { x0: number; z0: number; x1: number; z1: number; kind: number; room: number; other: boolean }
@@ -11,12 +11,12 @@ export interface Run {
   holes: Hole[]
 }
 export type End = 'in' | 'out' | 'on'
-export interface Hole { s0: number; s1: number; y0: number; y1: number; top: HoleTop; cell: LevelCell }
+export interface Hole { s0: number; s1: number; y0: number; y1: number; top: HoleTop; cell: LevelCell; /** Its upper edge from left to right, where that has a shape of its own. */ line?: [number, number][] }
 export type HoleTop = 'flat' | 'arch' | 'point' | 'cut'
 
 export class Lattice {
   readonly N: number; readonly M: number; readonly kind: Uint8Array; readonly room: Int16Array; readonly other: Uint8Array; readonly xs: Float64Array; readonly zs: Float64Array
-  constructor(readonly s: Storey, readonly cell: number, readonly thick: number) {
+  constructor(readonly s: Storey, readonly cell: number, readonly thick: number, /** Tunnels that end at the wall of the room they open into, and do not reach half a cell into it. */ mouths: Mouth[] = [], /** Cells with a channel down their middle, as wide as walls are thick. */ channel: (c: LevelCell) => boolean = () => false) {
     const C = s.cols + 2, R = s.rows + 2, N = this.N = C * 3, M = this.M = R * 3, h = cell / 2, t = thick / 2
     this.kind = new Uint8Array(N * M); this.room = new Int16Array(N * M).fill(-1); this.other = new Uint8Array(N * M); this.xs = new Float64Array(N + 1); this.zs = new Float64Array(M + 1)
     for (let c = 0; c < C; c++) { const x = s.at(c - 1, 0)!.pos.x; this.xs.set([x - h, x - t, x + t, x + h], c * 3) } for (let r = 0; r < R; r++) { const z = s.at(0, r - 1)!.pos.z; this.zs.set([z - h, z - t, z + t, z + h], r * 3) }
@@ -24,10 +24,12 @@ export class Lattice {
     for (const c of s.cells) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
       const k = this.id(c.col, c.row, a, b)
       if (c.kind === 'mass') { this.kind[k] = SOLID; seen[k] = 1 }
-      else if (isOpen(c.kind) || c.kind === 'hole') { this.kind[k] = c.kind === 'pool' ? POOL : c.kind === 'stairs' ? STAIRS : c.kind === 'hole' ? HOLE : FLOOR; this.room[k] = (c.room ?? c.over)?.id ?? -1; this.other[k] = c.other ? 1 : 0; seen[k] = 1; queue.push(k) }
+      else if (isOpen(c.kind) || c.kind === 'hole') { this.kind[k] = c.kind === 'pool' || c.kind === 'track' ? POOL : c.kind === 'stairs' ? STAIRS : c.kind === 'hole' ? HOLE : FLOOR; this.room[k] = (c.room ?? c.over)?.id ?? -1; this.other[k] = c.other ? 1 : 0; seen[k] = 1; queue.push(k) }
       else if (c.kind !== 'void' && (!a && !b || (!b && s.wall(c.col + a, c.row)) || (!a && s.wall(c.col, c.row + b)) || (a && b && s.wall(c.col + a, c.row) && s.wall(c.col, c.row + b) && s.wall(c.col + a, c.row + b)))) { this.kind[k] = SOLID; seen[k] = 1 }
       else if (c.kind === 'void') seen[k] = 1
     }
+    for (const c of s.cells) if (channel(c)) for (const [a, b] of [[0, 0], ...DIRS]) { const n = s.at(c.col + a, c.row + b); if (n && channel(n)) this.kind[this.id(c.col, c.row, a, b)] = POOL }
+    for (const { cell: c, dir, into } of mouths) if (s.at(c.col, c.row) === c) { const [x, y] = DIRS[dir]; for (const e of [-1, 0, 1]) this.room[this.id(c.col, c.row, x || e, y || e)] = into.id }
     // The strips beside a wall belong to whatever lies in front of it.
     for (let i = 0; i < queue.length; i++) { const k = queue[i], x = k % N; for (const n of [x > 0 ? k - 1 : -1, x < N - 1 ? k + 1 : -1, k - N, k + N]) if (n >= 0 && n < seen.length && !seen[n]) { seen[n] = 1; this.kind[n] = this.kind[k]; this.room[n] = this.room[k]; queue.push(n) } }
   }

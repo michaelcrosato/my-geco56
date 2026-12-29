@@ -20,6 +20,7 @@ export class Cutaway {
     shell.lattices.forEach((P: Lattice, f) => {
       const plan = new Int16Array(n).fill(-2), tall = new Uint8Array(n); this.plans.push(plan); this.tall.push(tall)
       for (let j = 0; j < P.M; j++) for (let i = 0; i < P.N; i++) { const q = j * P.N + i, kind = P.kind[q]; if (kind === VOID) continue; const v = kind === SOLID ? -1 : Math.max(0, P.room[q]); for (let z = Math.round((P.zs[j] - this.z0) * this.k); z < Math.round((P.zs[j + 1] - this.z0) * this.k); z++) for (let x = Math.round((P.xs[i] - this.x0) * this.k); x < Math.round((P.xs[i + 1] - this.x0) * this.k); x++) plan[z * this.nx + x] = v }
+      for (const q of l.vaults?.fills ?? []) if (q.floor === f) this.each(q.x, q.z, q.hx, q.hz, 0, (i) => { plan[i] = -1 })
       for (const p of posts) if (p.floor === f) this.each(p.x, p.z, p.r + 0.28, p.r + 0.28, 0, (i) => { if (tall[i] !== 3) tall[i] = 2 })
       // Half pillars at a wall go with the wall, and so does everything at its foot.
       for (const p of posts) if (p.floor === f) { const at = (dx: number, dz: number) => plan[Math.floor((p.z + dz - this.z0) * this.k) * this.nx + Math.floor((p.x + dx - this.x0) * this.k)], m = p.r + 0.3; if ([at(m, 0), at(-m, 0), at(0, m), at(0, -m)].includes(-1)) this.each(p.x, p.z, p.r + 0.28, p.r + 0.28, 0, (i) => { tall[i] = 3 }) }

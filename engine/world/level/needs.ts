@@ -2,7 +2,7 @@
 const GARDEN = ['tree_oak_1', 'tree_oak_2', 'tree_beech_1', 'bush_1', 'bush_3', 'bush_flowers', 'flower_yellow_group', 'flower_red_group'], HOUSES = ['house_1', 'house_2', 'house_3', 'house_4', 'house_small_1', 'house_small_2', 'house_small_3', 'tavern', 'smithy', 'warehouse'], WOOD = ['planks_worn', 'wood_dark'], STONE = ['stone_blocks', 'concrete_worn'], METAL = ['metal_diamond', 'metal_painted'], SCIFI = ['scifi_floor', 'scifi_wall'], CARS = []
 export const NEEDS: { styles: Record<string, string[]>; words: Record<string, string[]> } = {
   styles: {
-    outpost: ['snow'], barn: ['thatch'],
+    outpost: ['snow'], barn: ['thatch'], sewer: ['ambience:river'], metro: ['concrete_worn', 'steel_dark_worn', 'steel_white_chipped'],
     village: [...GARDEN, 'tree_beech_2', 'bush_4', 'flower_cream_group', 'flower_violet_group', 'barrel', 'crate_wood', 'barrel_apples', 'sack', 'bench', 'barrel_rack', 'crate_carrots', 'low_well', 'market_stall', 'market_cart', 'cart', 'chimney_stone'],
     city: [...GARDEN, 'low_streetlight_single', 'planter_concrete', 'bench', 'real_trash_can', 'flower_cream_group', 'flower_violet_group', 'air_conditioner', ...CARS, 'facade_glass', 'facade_brick', 'concrete'],
   },
