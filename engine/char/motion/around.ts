@@ -164,7 +164,7 @@ export class Senses implements Around {
   keeps(way: { x: number; z: number }, most: number): number {
     const a = this.line, { b } = this, now = b.e.g.clock.tick, deep = HELP.teeter[0], half = HELP.beam[0] / 2 + 0.06, empty = (k: number) => this.below(way.z * k, -way.x * k) > deep
     if (now - a.tick > 3) { a.tick = now; const l = empty(half), r = empty(-half); a.yes = l && r || l !== r && empty(l ? -1.7 * half : 1.7 * half) /* he stands on its one side */ } if (!a.yes) return 0
-    const far = Math.max(0.3, b.speed * HELP.keep[1]), w = Math.atan2(way.x, way.z); if (this.below(way.x * far, way.z * far) < deep) return 0
+    const far = Math.max(0.3, b.speed * HELP.keep[1]), on = far + 0.12, w = Math.atan2(way.x, way.z); if (this.below(way.x * far, way.z * far) < deep || this.below(way.x * on, way.z * on) < deep /* a slit, which any foot steps over */) return 0
     for (let i = 2; i < 12; i++) { const t = (i & 1 ? -1 : 1) * (i >> 1) / 5 * most, x = Math.sin(w + t), z = Math.cos(w + t), off = t > 0 ? 0.07 : -0.07; if (this.below(x * far, z * far) < deep && this.below(x * far - z * off, z * far + x * off) < deep) return t }
     return this.below(way.x * 0.12, way.z * 0.12) < deep ? 0 : NaN
   }

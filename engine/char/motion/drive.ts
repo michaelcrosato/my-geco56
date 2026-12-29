@@ -106,7 +106,7 @@ function wallOf(b: Body): V3 | null | undefined {
   const off = (into: number, other: number) => { const l = Math.sqrt(Math.max(0, 1 - into * into)); return l > LEANS && other - into * k > -0.15 * l }; return off(A, C) ? a : off(C, A) ? c : null
 }
 function ground(b: Body, share: number) {
-  const e = b.e, v = e.vel, m = b.m, H = b.hand, run = e.speed, k = run / 5.5, dt = STEP; let s = Math.hypot(v.x, v.z), want = b.asked * share, { x, z } = b.pad.way
+  const e = b.e, v = e.vel, m = b.m, H = b.hand, run = e.speed, k = run / 5.5, dt = STEP; let s = Math.hypot(v.x, v.z), want = b.asked * share, { x, z } = b.pad.way; const asks = Math.atan2(x, z)
   // Before what he is about to use or to pick up he digs his heels in.
   const heels = b.work?.past || b.lead && b.work?.spot && !b.lead.bends ? 1.6 : 1; if (want > 0) b.stops = false; else { if (!b.stops && s > 0.7 * run) b.ways.brakes?.(b, s); b.stops = true; const now = Math.max(0, s - H.stop * heels * k * dt); if (s > 0) { v.x *= now / s; v.z *= now / s } return }
   // On a beam his way is bent back onto it while the stick points roughly along it. Who walks off it all the same fights for his balance first.
@@ -140,7 +140,10 @@ function ground(b: Body, share: number) {
   // A tight turn asks for less. The first step is taken at once, the rest gathers; what is over his top bleeds away.
   const goal = want * (1 - H.tight[0] * clamp(Math.abs(left) / H.tight[1])), first = Math.min(goal, H.first * run); if (s < first) s = first
   if (s < goal) s = Math.min(goal, s + H.gather * k * (1.15 - 0.75 * s / goal) * dt); else s = Math.max(goal, s - (heels > 1 ? H.stop * heels : s > want && b.pad.push > 0.9 ? H.bleed * (b.linked > 0 ? H.links[2] : 1) : H.ease) * k * dt)
-  v.x = Math.sin(way) * s; v.z = Math.cos(way) * s; if (w && touch) { v.x -= w.x * touch; v.z -= w.z * touch } turnTo(b, face ?? way, (face !== undefined && b.work?.onWall ? 11 : H.turn[0]) * dt)
+  v.x = Math.sin(way) * s; v.z = Math.cos(way) * s; if (w && touch) { v.x -= w.x * touch; v.z -= w.z * touch }
+  // He turns at once to where the stick points. To where something else takes him he comes round softly first and then faster, and not at a blow back from it either: a wall turns him, a post that he runs into the side of hardly does.
+  const away = face === undefined && Math.abs(wrapAngle(way - asks)) > Math.abs(wrapAngle(e.yaw - asks)); b.taken = away ? Math.min(0.15, b.taken + dt) : Math.max(0, b.taken - 2 * dt)
+  turnTo(b, face ?? way, (face !== undefined && b.work?.onWall ? 11 : away ? 60 * b.taken : b.taken ? 9 : H.turn[0]) * dt)
 }
 const _d = new Vector3()
 function sky(b: Body, air: number) {
