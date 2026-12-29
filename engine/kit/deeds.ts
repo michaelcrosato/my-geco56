@@ -37,7 +37,12 @@ export function installDeeds(g: Game) {
       if (down) return; down = true; const at = e.pos.clone(); g.noise(at, o.noise ?? THINGS[look], who); o.land?.(at); if (hit && hit !== who && (hit as any).hurt && hit.hp > 0 && hit.hp < Infinity) hit.hurt(o.damage ?? 6, { from: who, point: at, push: 3, kind: 'throw' })
       if (look === 'bottle') { g.sfx?.('break_glass', { at }); g.shatter(e, { pieces: 16, force: 3.4, sfx: false, seconds: 6 }) } else g.sfx?.(look === 'can' ? 'impact_metal' : 'impact_stone', { at, volume: 0.8 }); if (look === 'flare') g.after(o.seconds ?? 25, () => { lamp?.remove(); g.tween(e.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.5); g.after(0.6, () => e.remove()) })
     }
-    if (look === 'flare') { lamp = g.light({ on: e, pos: [0, 0.22, 0], color: '#ff4a2c', power: 1.1, range: 9, flicker: 0.4, glow: true } as any); const puff = g.every(0.16, () => { if (!e.alive || g.time - born > (o.seconds ?? 25)) { (puff as any)?.cancel?.(); return } g.fx?.('gun_smoke', e.pos, { scale: 0.8, dir: [0, 1, 0] } as any) }) }
+    if (look === 'flare') {
+      // It lies flat, beside rails and kerbs: so its light comes from over it, and wanders a little, for shadows that stood still would be those of a lamp.
+      const burns = o.seconds ?? 25, l = lamp = g.light({ pos: [0, -50, 0], color: '#ff5a36', power: 3.4, range: 15, flicker: 0.35 }), tip = g.fx?.('flare', from, { light: false, sfx: false }), shine = () => {
+        const T = g.time, left = burns - T + born; if (!e.alive || left <= 0) { stop(); l.remove(); tip?.stop(); return } const at = e.local(0, 0.21, 0); tip?.pos.copy(at); l.pos.set(at.x + 0.05 * Math.sin(T * 9.1), at.y + 0.6 + 0.03 * Math.sin(T * 13.7), at.z + 0.05 * Math.sin(T * 7.3 + 2)); l.power = 3.4 * Math.min(1, left / 3)
+      }, stop = g.update(shine); shine()
+    }
     e.on('impact', (i: { other?: Entity } | undefined) => { if (g.time - born > 0.04) land(i?.other) }); g.after(3, () => land()); return e
   }
 }

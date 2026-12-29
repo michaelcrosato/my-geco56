@@ -419,6 +419,9 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
 #if LEVEL
     c *= lvShade(room, l, p.at, dir);
 #endif
+#if CONES // on pale walls the hot middle of a hand torch would be a white hole: what is brighter than paper is held down
+    if (l.kind > 1.5 && l.kind < 2.5) { let much = max3(c * s.albedo) * saturate(dot(s.normal, dir)) * 0.5; c /= sqrt(1.0 + much * much); }
+#endif
 #if CONES // light out of a window has no bulb that could glint in a puddle: what is seen there is the window
     let before = shiny; lightFrom(s, p, dir, c, f0, &dull, &shiny); if (l.kind > 2.5) { shiny = mix(before, shiny, smoothstep(0.2, 0.5, s.rough)); }
 #else

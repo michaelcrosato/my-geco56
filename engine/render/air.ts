@@ -89,8 +89,8 @@ fn beamIn(l: Lamp, at: vec3f, dir: vec3f, share: f32, deep: f32, wide: f32) -> v
   let hand = l.kind > 1.5; let steep = sqrt(max(1.0 - l.outer * l.outer, 0.0)); let n = select(3, 6, distance(l.at, at) < deep * 3.0); let soft = 0.06 + 0.3 * wide * wide + 0.25 * pow2(deep / f32(n)); var sum = vec3f(0);
   for (var i = 0; i < n; i++) {
     let p = at + dir * (deep * (fract(share + f32(i) / f32(n)) - share)); let v = l.at - p; let d2 = dot(v, v); let d = sqrt(d2) + 1e-4; let to = v / d; let c = dot(to, l.dir); let a = 0.5 * wide / d; let outer = l.outer - a * (steep + a * 0.5); if (c <= outer) { continue; }
-    var w: f32; if (hand) { w = torch(to, l.dir, c, l.inner) * 1.5; } else { w = smoothstep(outer, l.inner, c); } if (w > 0.002) { w *= lampTap(l, p); } if (w <= 0.0) { continue; }
-    let far = sqrt(d2 + soft); let light = l.color * (w * fall(select(far, far + 1.2, hand), l.range, l.decay)); sum += beamOf(light) * thrownOn(dot(v, dir) / sqrt(d2 + soft * 2.0)) / (1.0 + select(0.0, 0.03, hand) * max3(light)); // whoever holds a torch looks along its beam, and wants to see what it shines on
+    var w: f32; if (hand) { w = torch(to, l.dir, c, l.inner) * 1.5 * mix(1.0, 0.2, smoothstep(0.5, 0.94, -dot(dir, l.dir))); } else { w = smoothstep(outer, l.inner, c); } if (w > 0.002) { w *= lampTap(l, p); } if (w <= 0.0) { continue; }
+    let far = sqrt(d2 + soft); let light = l.color * (w * fall(select(far, far + 1.2, hand), l.range, l.decay)); sum += beamOf(light) * thrownOn(dot(v, dir) / sqrt(d2 + soft * 2.0)) / (1.0 + select(0.0, 0.03, hand) * max3(light)); // whoever holds a torch looks along its beam: what lit up all the way there would lie as a white cloud over what it shines on
   }
   return sum / f32(n);
 }
