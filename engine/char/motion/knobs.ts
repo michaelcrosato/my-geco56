@@ -34,9 +34,9 @@ export type How = 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'key' | 'cor
 const SEEN: Record<string, string | undefined> = { door: 'open', gate: 'open', drawer: 'open', chest: 'open', lever: 'open', valve: 'open', crank: 'open', cord: 'open', button: 'press', key: 'press', pump: 'push', plate: undefined, touch: 'push', knock: 'push', work: 'push', put: 'give', give: 'give', talk: 'wave', wave: 'wave', beckon: 'wave', point: 'point', look: undefined, sit: undefined, lie: undefined, lean: undefined, kneel: undefined, nod: undefined, shake: undefined, fives: 'five', fived: 'five', shakes: 'shake', shaken: 'shake', helps_up: 'shake', pulls_up: 'shake', hugs: 'push', pets: 'push' }
 export const seenOf = (how: string) => how in SEEN ? SEEN[how] : 'take'
 /** What takes two: each is a move of that name with somebody (sets/two.ts), and these words on a prompt speak of it. */
-export type Both = 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'shoulder' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'pet' | 'tackle' | 'throw'
+export type Both = 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'shoulder' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'take_hand' | 'pet' | 'tackle' | 'throw'
 const BOTH: readonly (readonly [RegExp, Both])[] = [
-  [/\b(hug|embrace|cuddle|comfort)\b/, 'hug'], [/\bhigh.?five\b/, 'high_five'], [/\bshake hands\b/, 'handshake'], [/\b(help|get|lift)\b.*\bup\b|\b(revive|wake)\b/, 'help_up'], [/\bpull\b.*\bup\b|\bhand up\b|\breach down\b/, 'hand_up'], [/\bleg up\b/, 'leg_up'], [/\bboost\b/, 'boost'], [/\bshoulder\b/, 'shoulder'],
+  [/\b(hug|embrace|cuddle|comfort)\b/, 'hug'], [/\bhigh.?five\b/, 'high_five'], [/\bshake hands\b/, 'handshake'], [/\b(help|get|lift)\b.*\bup\b|\b(revive|wake)\b/, 'help_up'], [/\bpull\b.*\bup\b|\bhand up\b|\breach down\b/, 'hand_up'], [/\b(take|grab) (the|his|her|that) hand\b/, 'take_hand'], [/\bleg up\b/, 'leg_up'], [/\bboost\b/, 'boost'], [/\bshoulder\b/, 'shoulder'],
   [/\b(carry|piggyback|pick up)\b/, 'carry'], [/\b(take|hold) hands?\b|\b(lead|guide)\b/, 'lead'], [/\b(pet|stroke|pat|groom)\b/, 'pet'], [/\btackle\b/, 'tackle'], [/\b(throw|flip)\b/, 'throw'],
 ]
 /** What he does with all of him, or with somebody: that he also does when one looks through his eyes, where of all else only a hand is seen. */

@@ -260,6 +260,10 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #endif
 #if PEOPLE
   if (g.gap.w > 0.0) { let a = g.gap.xyz - g.eye; let b = v.at - g.eye; let l = length(a); let t = dot(b, a) / l; let d = length(b - a * t / l); let w = g.gap.w * (0.4 + 0.6 * t / l); if (t < l - 0.7 && smoothstep(0.72, 1.12, d / w) <= dots(px)) { discard; } }
+  else if (g.gap.w < 0.0) { // one of our own size goes as a whole, but for a haze that tells where he is: nobody is left standing there from the hips down
+    let at = whereIs(v.id); let a = g.gap.xz - g.eye.xz; let b = at.xz - g.eye.xz; let l = max(length(a), 1e-3); let t = dot(b, a) / l; let line = mix(g.eye.y, g.gap.y, saturate(t / l)) - at.y;
+    let k = smoothstep(0.66, 0.42, abs(b.x * a.y - b.y * a.x) / l) * smoothstep(l - 0.3, l - 0.75, t) * step(-0.4, line) * step(line, 2.6) * saturate(-g.gap.w); if (1.0 - 0.7 * k <= dots(px)) { discard; }
+  }
 #endif
 #if FADE
   if (v.fade < 0.996) {

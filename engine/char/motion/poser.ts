@@ -340,8 +340,9 @@ export class Poser implements Look {
     if (this.cape) this.cape.frame(p, body, q, c, dt, care)
     if (this.mantle) this.mantle.frame(p, body, q, c, limbs, dt, care)
     if (this.sway) if (care < 2) this.sway.frame(now.on === 'ground' ? c._ob.matrixWorld.elements[13] : -1e9, now.on !== 'ground', dt); else this.sway.clear()
+    // Two who have hold of each other close their hands also where a weak card leaves out such small things.
+    if (care < 1 || care < 2 && (now.mate || now.rider || now.load)) { this.palm(0, dt); this.palm(1, dt) }
     if (care < 1) {
-      this.palm(0, dt); this.palm(1, dt)
       if (c.player) { this.aloft?.frame(now, dt); this.streaks(q.body.move.look.wind) }
       if (this.hair === undefined) this.hair = Hair.of(c.model)
       this.hair?.frame(p, c.pivot.matrixWorld, now.vel, body.size.hip / 0.932, now.on === 'ground' ? c._ob.matrixWorld.elements[13] : -Infinity, dt)
@@ -931,7 +932,7 @@ export class Poser implements Look {
     const { fall } = this, rebound = n.body.name === 'pound_jump' && fall.flew.name === 'pound' || fall.late(n, k) < 0
     const falls = this.falls = !n.still && (n.on === 'ground' || n.on === 'down' || rebound) && fall.since(n, k) < 0
     q.tick = n.tick; q.still = n.still; q.on = falls || this.climb.drops && n.on === 'ground' ? 'air' : n.on; q.going = n.going && !falls; q.steps = n.steps; between(q.pos, b.pos, n.pos, k); between(q.vel, b.vel, n.vel, k); between(q.push, b.push, n.push, k); const turn = angleTo(b.yaw, n.yaw); q.yaw = Math.abs(turn) > AT_ONCE ? n.yaw : b.yaw + turn * k; q.turn = lerp(b.turn, n.turn, k); q.asked = lerp(b.asked, n.asked, k); q.tall = lerp(b.tall, n.tall, k); q.roof = n.roof
-    q.ledge = n.ledge; q.seat = n.seat; q.mate = n.mate; q.rider = n.rider; q.ail = n.ail; q.toy = n.toy
+    q.ledge = n.ledge; q.seat = n.seat; q.mate = n.mate; q.load = n.load; q.rider = n.rider; q.ail = n.ail; q.toy = n.toy
     const { music } = c.g as { music?: { beat: number; bpm: number } }, tune = q.tune ??= { at: 0, pace: 0 }, plays = music?.beat; tune.pace = plays ? music!.bpm / 60 : QUIET; tune.at = plays || (n.tick - 1 + k) * STEP * QUIET
     q.overhead = lerp(b.overhead ?? 0, n.overhead ?? 0, k)
     if (n.water) {

@@ -422,6 +422,13 @@ export class Creature extends Entity {
   }
   /** World position of a hand, the head, the mouth, or a bone by name: g.fx('flame', dragon.part('mouth')). */
   part(name: string, out = new Vector3()) { return this.socket(name).getWorldPosition(out) }
+  /** @internal Does it go on four legs? */ get _four() { return this.made.look.plan === 'quadruped' }
+  /** @internal A place on its skin as it stands at rest, seen from its feet, in metres: of its trunk at the hips or the chest, or of its head, on the side that x (its left), y and z say. For hands that carry or stroke it. */
+  _skin(bone: string, x: number, y: number, z: number, out: Vector3) {
+    const { rig } = this.plant, u = this.unit * this.scale.x, H = rig.at[rig.hips], C = rig.at[rig.chest], h = rig.at[rig.head], l = Math.hypot(x, y, z) || 1; let a = 0, b = 0, c = 0, m = 0, n = 0
+    if (/head|neck/.test(bone)) { b = c = (rig.top - h[1]) / 2; a = 1.1 * b; m = h[1] + b; n = h[2] } else if (this._four) { const at = /hips|thigh|calf|foot/.test(bone) ? H : C; a = rig.wide; b = 0.97 * a; c = 0.5 * rig.deep; m = at[1]; n = at[2] } else { b = (C[1] - H[1]) / 0.4; a = rig.wide; c = rig.deep; m = H[1] + 0.25 * b }
+    return out.set(x / l * a, m + y / l * b, n + z / l * c).multiplyScalar(u)
+  }
   /** Puts on a hat: creature.wear('crown'). wear('crown', false) or wear('none') takes it off. */
   wear(hat: CreatureLookOptions['hat'] | null | number, on = true) { if (typeof hat !== 'number') return this.restyle({ hat: on && hat ? hat : 'none' }); warn(`${this.label}.wear(${hat}): creatures do not weather as things do.`, "Dull its colour instead: creature.tint('#7a6a55', 0.4)."); return this }
   /** What it holds in a place, as a three.js object. */

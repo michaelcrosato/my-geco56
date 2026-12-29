@@ -3140,6 +3140,11 @@
      "doc": ""
     },
     {
+     "name": "heavy",
+     "sig": "heavy: number",
+     "doc": "Of somebody: how heavy he is for him, 1 is his own weight, and the share of a leap that is left to him."
+    },
+    {
      "name": "hold",
      "sig": "hold: string",
      "doc": ""
@@ -3175,6 +3180,11 @@
      "doc": ""
     },
     {
+     "name": "springs",
+     "sig": "springs: number",
+     "doc": ""
+    },
+    {
      "name": "step",
      "sig": "step()",
      "doc": ""
@@ -3183,6 +3193,11 @@
      "name": "swings",
      "sig": "swings(seconds: number)",
      "doc": ""
+    },
+    {
+     "name": "takes",
+     "sig": "takes: number",
+     "doc": "Seconds that it takes to set it down, if that is no matter of a moment."
     },
     {
      "name": "throwable",
@@ -6460,7 +6475,7 @@
     {
      "name": "afflict",
      "sig": "afflict(what: StatusName, o?: AfflictOptions): boolean",
-     "doc": "Leaves something behind on it, with look, sound and damage. False when it is immune. Fire and ice undo each other; bosses shake off freeze and stun soon."
+     "doc": "Leaves something behind on it, with look, sound and damage. False when it is immune; 'burn' and 'poison' need somebody with health (hp). Fire and ice undo each other; bosses shake off freeze and stun soon."
     },
     {
      "name": "afflicted",
@@ -12727,11 +12742,16 @@
   },
   "Mate": {
    "file": "engine/char/motion/pairs.ts",
-   "doc": "How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, how far away, and how much higher he stands, in metres.",
+   "doc": "How a pair stands, as the look of either of them needs to know it: how tall the other one is, in his own heights, and how high the shoulders of the other one are, in those of his own; how far away, and how much higher he stands, in metres.",
    "members": [
     {
      "name": "h",
      "sig": "h: number",
+     "doc": ""
+    },
+    {
+     "name": "low",
+     "sig": "low: number",
      "doc": ""
     },
     {
@@ -17193,6 +17213,11 @@
      "doc": ""
     },
     {
+     "name": "cradled",
+     "sig": "cradled: boolean",
+     "doc": "An animal that goes upright: it lies on its back."
+    },
+    {
      "name": "down",
      "sig": "down(seconds: number)",
      "doc": "Sets him on his feet, or lays him down."
@@ -17206,6 +17231,11 @@
      "name": "half",
      "sig": "half: number",
      "doc": ""
+    },
+    {
+     "name": "heavy",
+     "sig": "heavy: number",
+     "doc": "How heavy he is for his bearer, and the share of a leap that this leaves to him."
     },
     {
      "name": "holds",
@@ -17258,14 +17288,29 @@
      "doc": ""
     },
     {
+     "name": "springs",
+     "sig": "springs: number",
+     "doc": ""
+    },
+    {
      "name": "step",
      "sig": "step()",
      "doc": "One step, when both have gone their way."
     },
     {
+     "name": "sunk",
+     "sig": "sunk: number",
+     "doc": "How far down somebody is who hangs in the arms: 1 he lies on the ground, 0 he is up; his pose goes by it, so his hips and the hands under them arrive together."
+    },
+    {
      "name": "swings",
      "sig": "swings(seconds: number)",
      "doc": ""
+    },
+    {
+     "name": "takes",
+     "sig": "takes: 0.72 | 0.42",
+     "doc": "Seconds in which he is laid down, or stands on his feet again."
     },
     {
      "name": "throwable",
@@ -26041,7 +26086,7 @@
     "near": {
      "type": "number",
      "optional": true,
-     "doc": "Metres that he keeps then. Default 1.8."
+     "doc": "Metres that he keeps then, at the other one's side. Default 1.5."
     },
     "greets": {
      "type": "string[]",
@@ -26051,7 +26096,7 @@
     "run": {
      "type": "(what: string, who: any, friend: any) => void",
      "optional": true,
-     "doc": "Runs when one has done something with the other: what it was, by its word on the button."
+     "doc": "Runs each time one has done something with the other, with a button or by himself: 'High five', 'Hug', 'Leg up', 'Pull up', 'Help up', 'Carry' …, who did it (who went up, for a leg up), and with whom."
     }
    }
   },
@@ -46557,7 +46602,7 @@
    "doc": ""
   },
   "Both": {
-   "is": "'throw' | 'shoulder' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'pet' | 'tackle'",
+   "is": "'throw' | 'shoulder' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'take_hand' | 'pet' | 'tackle'",
    "doc": "What takes two: each is a move of that name with somebody (sets/two.ts), and these words on a prompt speak of it."
   },
   "BrainKind": {
@@ -46837,7 +46882,7 @@
    "doc": "So many hours have passed in this weather."
   },
   "How": {
-   "is": "'saw' | 'plate' | 'key' | 'throw' | 'lie' | 'look' | 'shoulder' | 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'touch' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'pet' | 'tackle' | 'ride' | 'guitar' | 'drums' | 'fish'",
+   "is": "'saw' | 'plate' | 'key' | 'throw' | 'lie' | 'look' | 'shoulder' | 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'door' | 'gate' | 'drawer' | 'chest' | 'take' | 'put' | 'work' | 'read' | 'knock' | 'touch' | 'talk' | 'sit' | 'push' | 'lift' | 'lean' | 'kneel' | 'chop' | 'mine' | 'hammer' | 'dig' | 'sweep' | 'pour' | 'plant' | 'pluck' | 'eat' | 'drink' | 'give' | 'hug' | 'high_five' | 'handshake' | 'help_up' | 'carry' | 'lead' | 'leg_up' | 'boost' | 'hand_up' | 'take_hand' | 'pet' | 'tackle' | 'ride' | 'guitar' | 'drums' | 'fish'",
    "doc": "How hands work a thing; each is a move of that name (sets/hands.ts). What a game does not say is guessed from the thing and from the words on its prompt."
   },
   "HubGenre": {
