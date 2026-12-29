@@ -152,7 +152,9 @@ class Swarm {
   dispose() { this.dry(); const { mesh } = this; if (!mesh) return; mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); this.mesh = undefined }
 }
 
-const REACH = 96
+const REACH = 96, tents = new WeakMap<Game, Set<Object3D>>()
+/** @internal Things that nobody sees and that keep snow and puddles off what lies below, but no light: warm earth. */
+export const tentsOf = (g: Game): Set<Object3D> => { let s = tents.get(g); if (!s) tents.set(g, s = new Set()); return s }
 /** Looks straight down on the land around an eye and remembers how high everything reaches: roofs keep things dry, and trees and walls keep out light from the sky. In split screen everybody has their own. */
 export class Roof {
   private top: Sheet; private hard: Sheet; private soft: Sheet[]; private cam = new OrthographicCamera(-REACH / 2, REACH / 2, REACH / 2, -REACH / 2, 0, 200); private at = new Vector3(1e9, 0, 0); private age = 9; private runs = 0; private blur: Shader[]
@@ -190,9 +192,9 @@ ${tail}`, { tMap: u<any>(this.soft[0]) })]
       if (!o.isMesh) { if (o.isPoints || o.isLine || o.isSprite) hidden.push(o); return }
       const m = Array.isArray(o.material) ? o.material[0] : o.material; if (o.userData.noRoof || o.isSkinnedMesh || m?.transparent || m?.isShader || (o.isInstancedMesh || o.isThrong) && !o.castShadow) hidden.push(o); else if (m?.alphaTest > 0 || m?.alphaToCoverage) leaves.push(o)
     }); for (const o of hidden) o.visible = false
-    for (const o of leaves) o.visible = false; let there = pipeline.heights(scene, cam, this.hard); for (const o of leaves) o.visible = true; if (leaves.length) there = pipeline.heights(scene, cam, this.top) && there; for (const o of hidden) o.visible = true
+    const warm = [...tentsOf(this.g)], two = leaves.length + warm.length > 0; for (const o of warm) o.visible = true; for (const o of leaves) o.visible = false; let there = pipeline.heights(scene, cam, this.hard); for (const o of warm) o.visible = false; for (const o of leaves) o.visible = true; if (two) there = pipeline.heights(scene, cam, this.top) && there; for (const o of hidden) o.visible = true
     if (!there) { this.age = 0.3; this.runs--; return } // some of it has no shader yet
-    this.blur[0].uniforms.tMap.value = leaves.length ? this.top : this.hard; pipeline.paint(this.blur[0], this.soft[0]); pipeline.paint(this.blur[1], this.soft[1])
+    this.blur[0].uniforms.tMap.value = two ? this.top : this.hard; pipeline.paint(this.blur[0], this.soft[0]); pipeline.paint(this.blur[1], this.soft[1])
     this.box.set(p.x, p.z, 1 / REACH, p.y)
   }
   /** From now on shaders look into this one. */

@@ -38,6 +38,7 @@ class Walk {
   /** What a tap means: the thing under it, or else the nearest usable one within a finger's width. Flowers are small, and what lies beside them is often the ground. */
   private close(over: Entity | undefined, ground: Vector3, who: Entity): Entity | undefined {
     if (over && over !== who && (over.maxHp > 0 && over.alive || this.usable(over, who) || over._has('click'))) return over
+    const plot = this.g._plots?.(ground, who); if (plot) return plot // a square of a field
     const at = over && over !== who && over.body?.kind !== 'static' ? over.pos : ground; let best: Entity | undefined, least = 1
     for (const u of ((this.g as any)._usable ?? []) as { e: Entity; o: any; done: boolean }[]) { if (u.done || !u.e.alive || u.e === who) continue; const q = u.e.parent ? u.e.place : u.e.pos; if (Math.abs(q.y - at.y) > 2.5) continue; const k = Math.hypot(q.x - at.x, q.z - at.z) / (0.35 + Math.min(1, radiusOf(u.e))); if (k < least && (!u.o.when || u.o.when(who))) { least = k; best = u.e } }
     return best ?? over

@@ -148,7 +148,8 @@ export class Runner implements Rules, Maker {
   }
   /** hero.do: a move that is asked for by name begins with the next step, as if every button were pressed just now. */
   private orders() {
-    const o = this.order; if (!o || o.on) return; const { b } = this; b.target = o.at; b.found = undefined; b.pad.willing = true; const no = this.against(o.x); if (!no) { o.on = true; this.begins(o.x) } b.pad.willing = false; if (no) this.finish(false)
+    // The same work once more, on another thing: what he found the last time is over, and so is the move he is still in, but not this order.
+    const o = this.order; if (!o || o.on) return; const { b } = this; b.target = o.at; b.found = undefined; b.pad.willing = true; const no = this.against(o.x); if (!no) { if ('legs' in o.x.m && b.busy && b.job.x === o.x) { const { found } = b; this.puts(undefined, true); b.found = found } o.on = true; this.begins(o.x) } b.pad.willing = false; if (no) this.finish(false)
   }
   private finish(ok: boolean) { const o = this.order; this.order = this.b.target = undefined; if (o) { this.c.g.clock.woke = true; o.done(ok) } }
   /** The move that was asked for is over: did it run to its end? */

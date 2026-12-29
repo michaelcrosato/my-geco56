@@ -213,7 +213,7 @@ fn plantAt(seed: vec4f, rank: f32, way: f32, root: vec3f, dist: f32, eye: vec3f,
 }
 `)
 const GRASS = /* wgsl */`
-#include plant
+#include plant, season
 #if GLEAM
 #include shine
 #endif
@@ -253,6 +253,9 @@ fn cornerOf(P: Plant, piece: vec4f) -> Blade {
   }
 #endif
   var green = P.soil * mix(0.42, 1.32, smoothstep(0.0, 0.95, t)) * (0.86 + 0.28 * P.r2); green = mix(green, m.uTip.rgb * (0.5 + dot(P.soil, vec3f(0.6))), m.uTip.a * t * t); green *= 1.0 + 0.22 * P.wave * t * g.wind.z; green = mix(green, P.soil, smoothstep(m.uRing.z * 0.35, m.uRing.z * 0.9, dist) * 0.75);
+#if SEASON
+  green = seasonedLow(green);
+#endif
   let own = step(0.5, piece.w); let petal = m.uPetal[i32(P.petal)].rgb * (0.82 + 0.3 * P.r2) * select(1.0, mix(0.42, 0.85, t), piece.w < 0.9);
   var ink = mix(green, petal, own); ink = mix(ink, ink * 1.05 + vec3f(0.05, 0.07, 0.07) * smoothstep(0.15, 1.0, t), g.cover.y); ink = mix(ink, vec3f(0.84, 0.89, 0.96), smoothstep(0.0, 0.6, g.cover.x) * max(smoothstep(0.1, 0.9, t + (P.r1 - 0.5) * 0.7) * 0.85, smoothstep(m.uRing.z * 0.25, m.uRing.z * 0.8, dist) * 0.9));
   var glow = own * (m.uLeaf.y + 0.1);

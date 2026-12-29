@@ -39,7 +39,7 @@ export function horizon(g: Game, land: Land, ground: Ground, look: HorizonLook):
   const low = g.render.quality.name === 'low', { P, N, W, idx } = known.get([land.key, JSON.stringify(land.o.river), low, look.wood, look.erode].join('|'), () => ring(land, look, low))
   const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(P, 3)); geo.setAttribute('normal', new BufferAttribute(N, 3)); geo.setAttribute('aWood', new BufferAttribute(W, 1)); geo.setIndex(new BufferAttribute(idx, 1))
   const m = new MeshLambertMaterial(), [leafA, leafB] = (look.leaf ?? ['#23401c', '#5f8a34']).map((x) => ({ value: new Color(x) })); m.name = 'horizon'
-  hook(m, { name: 'horizon', uniforms: { ...ground.uniforms, uLeafA: leafA, uLeafB: leafB, uSnow: { value: look.snow ?? 1e5 } }, attrs: 'aWood: f32', vary: 'wood: f32', defs: '#include rules, dusted\n', vertex: 'v.wood = in.aWood;', surface: HILLS })
+  hook(m, { name: 'horizon', uniforms: { ...ground.uniforms, uLeafA: leafA, uLeafB: leafB, uSnow: { value: look.snow ?? 1e5 } }, attrs: 'aWood: f32', vary: 'wood: f32', defs: '#include rules, dusted, season\n', vertex: 'v.wood = in.aWood;', surface: HILLS })
   const mesh = new Mesh(geo, m); mesh.name = 'horizon'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.userData.noCollide = mesh.userData.noRoof = true; mesh.receiveShadow = false; mesh.renderOrder = 810 /* after the ground: see terrain.ts */; return mesh
 }
 const HILLS = /* wgsl */`
@@ -51,6 +51,10 @@ const HILLS = /* wgsl */`
     let k2 = mix(textureSample(tNoise, tNoiseS, vec2f(at.x * 0.0024, at.y * 0.013) + 0.4), textureSample(tNoise, tNoiseS, vec2f(at.z * 0.0024, at.y * 0.013) + 0.7), side); let k3 = textureSample(tNoise, tNoiseS, at.xz * 0.006).r; let crag = (k1.r - 0.5) * 0.85 + (k2.g - 0.5) * 0.6 + (k1.b - 0.35) * 0.25;
     c *= mix(1.0, clamp(0.97 + crag, 0.55, 1.4), w[2]); c = mix(c, vec3f(0.8, 0.86, 0.95) * (0.88 + 0.24 * k3), smoothstep(m.uSnow, m.uSnow + 26.0, at.y + (k3 - 0.5) * 60.0 + crag * 22.0) * smoothstep(0.93, 0.72, steep + crag * 0.12));
   }
-  let leaf = textureSample(tNoise, tNoiseS, at.xz * 0.031 + at.y * 0.02); c = mix(c, mix(m.uLeafA, m.uLeafB, smoothstep(0.25, 0.8, leaf.b * 0.6 + leaf.g * 0.5)), smoothstep(0.25, 0.6, v.wood + (leaf.r - 0.5) * 0.5)); s.albedo = dusted(c, up.y * (1.0 - 0.45 * v.wood), leaf.r);
+  let leaf = textureSample(tNoise, tNoiseS, at.xz * 0.031 + at.y * 0.02); c = mix(c, mix(m.uLeafA, m.uLeafB, smoothstep(0.25, 0.8, leaf.b * 0.6 + leaf.g * 0.5)), smoothstep(0.25, 0.6, v.wood + (leaf.r - 0.5) * 0.5));
+#if SEASON
+  c = seasonedLow(c);
+#endif
+  s.albedo = dusted(c, up.y * (1.0 - 0.45 * v.wood), leaf.r);
   let e = textureSample(tNoise, tNoiseS, at.xz * 0.02 + at.y * 0.011).rg - 0.5; let e2 = textureSample(tNoise, tNoiseS, at.xz * 0.0055 + at.y * vec2f(0.004, 0.009)).rg - 0.5;
   s.normal = normalize(s.normal + vec3f(e.x, 0, e.y) * (0.45 + 0.8 * v.wood) + vec3f(e2.x, 0.3 * e2.x, e2.y) * (1.1 * (1.0 - v.wood) * smoothstep(0.95, 0.75, up.y)));`

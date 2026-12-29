@@ -15,7 +15,8 @@ type P3 = [number, number, number]
 
 // ---- building geometry ----
 const _c = new Color()
-const rgb = (s: string | number[]): P3 => typeof s === 'string' ? (_c.set(s), [_c.r, _c.g, _c.b]) : s as P3
+/** A colour as three numbers of light. */
+export const rgb = (s: string | number[]): P3 => typeof s === 'string' ? (_c.set(s), [_c.r, _c.g, _c.b]) : s as P3
 export const mixc = (a: P3, b: P3, t: number): P3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
 const ramp = (c: P3[], t: number): P3 => { t = clamp(t) * (c.length - 1); const i = Math.min(c.length - 2, Math.floor(t)); return c.length === 1 ? c[0] : mixc(c[i], c[i + 1], t - i) }
 const norm = (v: P3): P3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l] }
@@ -81,14 +82,14 @@ export function ico(detail: number) {
 const sphereDir = (k: number, n: number, turn = 0): P3 => { const y = 1 - (k + 0.5) / n * 2, r = Math.sqrt(1 - y * y), a = k * 2.39996 + turn; return [Math.cos(a) * r, y, Math.sin(a) * r] }
 
 // ---- trees ----
-export interface LeafColors { dark: string; mid: string; light: string }
+export interface LeafColors { dark: string | P3; mid: string | P3; light: string | P3 }
 interface Bark { dark: string; light: string; pic?: Pic }
 const BARKS = { oak: { dark: '#3d2a1c', light: '#7d5a3c' }, grey: { dark: '#3a3632', light: '#7f776c' }, birch: { dark: '#8d897f', light: '#f2efe6', pic: 'birch' as Pic }, pine: { dark: '#44261a', light: '#96603f' }, palm: { dark: '#5d4a34', light: '#a88f68', pic: 'scale' as Pic }, pale: { dark: '#6d6152', light: '#b5a68e' }, black: { dark: '#1b181a', light: '#4d484a' }, cherry: { dark: '#33201f', light: '#6d4b45' } }
 type BarkName = keyof typeof BARKS
 const barkCol = (b: Bark, r: Rng) => { const d = rgb(b.dark), l = rgb(b.light), k = r.range(0.35, 0.6); return (t: number, a = 0) => mixc(d, l, clamp(k * 0.5 + t * 0.45 + 0.22 * Math.cos(a - 0.8))) }
 
 /** A puff of leaves: pictures of twigs around a dark heart. */
-function puff(s: Shape, r: Rng, at: P3, rad: number, squash: number, n: number, size: number, leaf: LeafColors, pic: Pic, crown: P3, lift: [number, number], core: number, jit = 0.5, slim = false, heart = 0.72) {
+export function puff(s: Shape, r: Rng, at: P3, rad: number, squash: number, n: number, size: number, leaf: LeafColors, pic: Pic, crown: P3, lift: [number, number], core: number, jit = 0.5, slim = false, heart = 0.72) {
   const cols = [rgb(leaf.dark), rgb(leaf.mid), rgb(leaf.light)], hue = r.range(-0.12, 0.12), turn = r.range(0, 6)
   const shade = (p: P3): P3 => { const h = clamp((p[1] - lift[0]) / (lift[1] - lift[0])), out = clamp(Math.hypot((p[0] - at[0]) / rad, (p[1] - at[1]) / rad / squash, (p[2] - at[2]) / rad) - 0.35), up = clamp((p[1] - at[1]) / (rad * squash) * 0.5 + 0.5); return ramp(cols, clamp(0.02 + h * (slim ? 0.5 : 0.36) + up * (slim ? 0.2 : 0.42) + out * 0.2 + hue * (slim ? 0.5 : 1))) }
   const bend = (p: P3): P3 => norm(add(add(norm([p[0] - at[0], (p[1] - at[1]) / squash, p[2] - at[2]]), norm(slim ? [p[0] - crown[0], 0, p[2] - crown[2]] : add(p, crown, -1)), slim ? 1.5 : 0.75), [0, 1, 0], 0.32))
@@ -400,7 +401,7 @@ fn paint(u: vec2f, px: vec2f) -> vec4f {
 }` })
 
 const PLANT: Hook = {
-  name: 'plants', flags: { ONE_FACE: 1, CUTS: 1 }, attrs: 'aPic: vec4f', vary: 'pic: vec4f, lift: f32', defs: '#include dusted',
+  name: 'plants', flags: { ONE_FACE: 1, CUTS: 1 }, attrs: 'aPic: vec4f', vary: 'pic: vec4f, lift: f32', defs: '#include dusted, season, open',
   vertex: /* wgsl */`
     let leaf = in.aPic.w; let r = length(p); v.pic = in.aPic; v.lift = mix(0.08, min(1.0, 0.2 * r), select(select(0.0, 0.8, leaf > 0.1), 1.0, leaf > 0.2));
 #if SHADOW // leaves, the dark heart of a crown, toy crowns and bark each stay clear of their own shadow
@@ -417,15 +418,23 @@ const PLANT: Hook = {
 #endif
     if (leaf < 0.2 && !front) { s.normal = -s.normal; spot.flat = s.normal; }
     let light = t.r / 0.55; s.albedo *= mix(light, light * light, 0.35); var up = spot.flat.y; if (abs(kind - ${PIC.pine2}.0) < 0.5) { up -= 0.75 - 0.6 * v.pic.y; } // branches stay green near the trunk
-    s.albedo = dusted(s.albedo, up, clamp(light * 0.6, 0.0, 1.0)); s.glow += s.albedo * max(0.0, leaf - 1.0) * m.shine; s.leaf = max(1e-4, 0.9 * min(leaf, 1.0)); // light wraps round everything that grows, but shines only through leaves
+#if SEASON && !BEDS
+    if (leaf > 0.1 && abs(kind - ${PIC.pine}.0) > 0.5 && abs(kind - ${PIC.pine2}.0) > 0.5) { s.albedo = seasoned(s.albedo, fract(f32(v.id) * 0.61803)); }
+#endif
+#if BEDS
+    s.albedo = mix(s.albedo, dusted(s.albedo, up, clamp(light * 0.6, 0.0, 1.0)), openAt(v.at)); // no snow lies on what grows in warm earth
+#else
+    s.albedo = dusted(s.albedo, up, clamp(light * 0.6, 0.0, 1.0));
+#endif
+    s.glow += s.albedo * max(0.0, leaf - 1.0) * m.shine; s.leaf = max(1e-4, 0.9 * min(leaf, 1.0)); // light wraps round everything that grows, but shines only through leaves
     spot.shadeAt += (g.sunDir * 0.55 + normalize(v.face) * 0.6) * v.lift; // twigs would throw stripes of shadow on themselves, so they look for shade a little nearer to the sun`,
   ready: 's.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));',
   holes: 'if (textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)).g < 0.45 || (v.pic.w > 0.9 && abs(dot(normalize(cross(dpdx(v.rel), dpdy(v.rel))), g.look)) < 0.4)) { discard; }',
 }
 /** The material of everything that grows. shine: how strongly glowing plants shine. */
-export function floraMaterial(g: Game, shine = 0): Material {
+export function floraMaterial(g: Game, shine = 0, /** For what grows in beds: it keeps its green whatever season it is, and is free of snow where the earth is warm. */ beds = false): Material {
   const m = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true }); m.name = 'flora'; m.alphaToCoverage = true; m.userData.crown = 'in.aPic.w > 0.1'
-  return sway(hook(m, { ...PLANT, uniforms: { tPic: { value: leafPictures(g) }, shine: { value: shine } } }), 1)
+  return sway(hook(m, { ...PLANT, flags: { ...PLANT.flags, ...(beds ? { BEDS: 1 } : {}) }, uniforms: { tPic: { value: leafPictures(g) }, shine: { value: shine } } }), 1)
 }
 
 const STONE: Hook = {
