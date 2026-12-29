@@ -76,7 +76,7 @@ const pinch = `<b class="geco-tap">${svg('0 0 32 32', '<path fill="currentColor"
 /** What else buttons do in menus: change a value, put it back, turn to the page before and the next. */
 const TURNS: Record<string, [keys: string[], pad: (f: PadFamily) => string]> = { turn: [['←', '→'], () => cross('left', 'right')], undo: [['X'], (f) => padChip('x', f)], prev: [['Q'], (f) => padChip('lb', f)], next: [['E'], (f) => padChip('rb', f)] }
 /** Things every game has, beside its own actions. */
-const EVERY = ['move', 'look', 'pause', 'ok', 'back', 'tap', 'alt', 'zoom', 'pan']
+const EVERY = ['move', 'look', 'ahead', 'pause', 'ok', 'back', 'tap', 'alt', 'zoom', 'pan']
 /** The chip for an action on the device a player holds, without its frame. */
 function chip(d: Devices, name: string, p: Player, tall = false): string {
   const menu = name[0] === '$'; if (menu) name = name.slice(1) // what a button does in menus, also where the game has an action of that name
@@ -89,7 +89,7 @@ function chip(d: Devices, name: string, p: Player, tall = false): string {
     const typed = a[half].find((c) => !c.startsWith('mouse')); return keyChip(d, d.mouseIdle && typed ? typed : a[half][0])
   }
   if (!EVERY.includes(name)) fail(`g.glyph('${name}'): the game has no action called "${name}".`, `${suggest(name, [...d.inputs.index.keys(), ...EVERY])} Add it in game({ controls: { ${name}: true } }).`)
-  const flat = d.inputs.sideways(p)
+  const flat = d.inputs.sideways(p); if (name === 'ahead') { const b = d.view.ahead(p) ?? 'r3'; return kind === 'gamepad' ? padChip(b as PadButton, fam) : kind === 'touch' ? finger('tap') : keyChip(d, b) }
   // On Nintendo controllers the button marked A is the one on the right.
   const [ok, back] = fam === 'nintendo' ? ['b', 'a'] as const : ['a', 'b'] as const
   if (kind === 'gamepad') return { move: stick('L'), look: stick('R'), pause: padChip('start', fam), ok: padChip(ok, fam), back: padChip(back, fam), tap: padChip('a', fam), alt: padChip('b', fam), zoom: padChip('lt', fam) + padChip('rt', fam), pan: stick('R') }[name]!
@@ -137,6 +137,7 @@ export function help(d: Devices, p: Player): HelpRow[] {
     if (cam?.o.pan || turns) add('pan', cam.o.pan ? t`Move the view` : t`Turn the view`, t`Drag` /* with a finger */)
     if (cam?.o.zoom) add('zoom', t`Zoom` /* what the mouse wheel does: nearer and farther */, t`Pinch` /* with two fingers */)
   } else if (usesLook && (turns || (aimed && d.view.aims(p))) && (kind !== 'keyboard' || keys === 'keys')) add('look', turns ? t`Look` /* what the mouse or the right stick does: turns the view */ : t`Aim` /* what the mouse or the right stick does */, lefty ? t`Drag on the left side` : t`Drag on the right side`)
+  if (d.view.ahead(p) && (kind !== 'keyboard' || keys === 'keys' && d.mouseIdle /* with a mouse in the hand nobody needs it */)) add('ahead', t`Look ahead` /* a button: the view comes round behind who is played */, lefty ? t`Tap twice on the left side` /* with a finger, on a phone */ : t`Tap twice on the right side` /* with a finger, on a phone */)
   for (const a of actions) {
     // What the stick does by itself is not worth a line.
     if (kind === 'gamepad' && !a.pads.length || touch && (!a.touch || strokes && BY_STROKES.test(a.name) || (drives && a.touch === 'stick' && (a.name === 'gas' || a.name === 'brake')))) continue
