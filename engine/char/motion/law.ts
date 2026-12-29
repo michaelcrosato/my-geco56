@@ -19,7 +19,7 @@ export const LAW: Record<Act, Partial<Record<Stance, readonly string[]>>> = {
   // The world may start a move only if that is quicker than not doing it, or if the stick asks for it. All else it wants is a habit.
   world: {
     ground: ['land_roll', 'land_hard', 'stumble', 'slip', 'hot_foot', 'hill_slide', 'burst' /* a shut door, at a sprint */, 'vault' /* sprinting at it */, 'ladder', 'rope', 'climb' /* a wall made for it that he pushes against */, 'push' /* a crate that he runs against */, 'squeeze', 'sidle', 'whirl', 'skid', 'go'],
-    air: ['stomp', 'pull_up' /* a low lip */, 'hang', 'toes', 'ladder', 'rope', 'pole', 'bars', 'high_bar', 'rail', 'zip', 'climb', 'wall_run', 'two_steps', 'bonk', 'wall_slide', 'whirl', 'fall'],
+    air: ['tread', 'stomp', 'pull_up' /* a low lip */, 'hang', 'toes', 'ladder', 'rope', 'pole', 'bars', 'high_bar', 'rail', 'zip', 'climb', 'wall_run', 'two_steps', 'bonk', 'wall_slide', 'whirl', 'fall'],
     hold: ['grip_slip'], water: ['dive_in', 'swim'],
   },
 }
@@ -45,6 +45,8 @@ export const HELP = {
   /** And one in the middle of a move that lets nothing in, a roll, a dash, a crash, for so long. */ patient: 0.35,
   /** A jump after the edge is gone. */ coyote: 0.1,
   /** The next jump of a chain after landing. */ chain: 0.2,
+  /** With the stick held he rolls off a landing this hard; without it 1 puts a hand to the ground. A triple jump on level ground comes to .77. */ rolls: 0.85,
+  /** A crouch so many seconds before the ground is meant for it, a slide and no crash: at a run, at a sprint, out of a long leap. */ slides: [0.1, 0.18, 0.3],
   /** A press at a wall before he touches it, and after he has left it. */ wall: [0.12, 0.13],
   /** How far ahead he looks, in seconds: a roof or a wall beside him, a door or a thing to use, an edge. */ ahead: { roof: 0.1, side: 0.1, door: 0.16, use: 0.16, lip: 0.24, drop: 0.12 },
   /** Metres a head is nudged round the corner of a ceiling. */ corner: 0.15,

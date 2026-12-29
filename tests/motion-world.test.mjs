@@ -34,7 +34,7 @@ test('blows: a light one is only felt, a hard one makes him stagger, a very hard
   assert.ok(r.saves[24].includes('floored'), `too early: ${r.saves[24]}`); for (const k of [9, 3]) assert.ok(r.saves[k].includes('roll_off') && !r.saves[k].includes('floored'), `${k} steps before the ground: ${r.saves[k]}`); assert.ok(!r.today.some((m) => /knock|floor/.test(m)), `without the skill: ${r.today}`); await clean(s)
 })
 
-test('walls and kerbs: only who flies into a wall bounces off it, a jump at once kicks him away from it; a sill trips him at a run, and a landing between soft and hard', async () => {
+test('walls and kerbs: only who flies into a wall bounces off it, a jump at once kicks him away from it; a sill trips him at a run, and a landing between soft and hard he rolls off', async () => {
   const s = await lawn(`box(0, 0, 12, 8, 6, 1); box(40, 0, 6, 8, 0.12, 0.25, { tag: 'trips' }); box(60, 0, 6, 8, 0.12, 0.25); box(80, 0, -4, 6, 3.4, 8)`), r = await ask(s, `const out = {}
     await put(0, 0, 0); out.run = await go(150, 0, 1, ['sprint']); out.still = speed()
     const dive = async (then) => { await put(0, 0, 4); await go(40, 0, 1, ['sprint']); const m = await go(20, 0, 1, ['sprint'], ['roll']); await until(() => name() === 'bonk', 60); out.wall = Math.max(out.wall ?? -9, h.pos.z); return [...m, ...await then()] }
@@ -42,7 +42,7 @@ test('walls and kerbs: only who flies into a wall bounces off it, a jump at once
     for (const [k, x, push, hold] of [['sill', 40, 1, ['sprint']], ['stroll', 40, 0.4, []], ['step', 60, 1, ['sprint']]]) { await put(x, 0, 0); out[k] = await go(push < 1 ? 260 : 110, 0, push, hold); if (k === 'sill') out.pace = speed() }
     await put(80, 3.4, -2); out.drop = await go(70, 0, 1); return out`)
   assert.deepEqual(r.run, ['go'], 'against a wall he only leans'); assert.ok(r.dive.includes('bonk') && r.dive.includes('dazed') && r.dive.at(-1) === 'go', `${r.dive}`); assert.ok(r.wall < 11.5 - 0.3, `his middle is at ${r.wall}`); assert.ok(r.kick.includes('wall_kick'), `${r.kick}`)
-  assert.ok(r.sill.includes('stumble') && r.pace > 7.5, `${r.sill}, ${r.pace}`); assert.deepEqual([r.stroll, r.step], [['go'], ['go']]); assert.ok(r.drop.includes('stumble'), `${r.drop}`); await clean(s)
+  assert.ok(r.sill.includes('stumble') && r.pace > 7.5, `${r.sill}, ${r.pace}`); assert.deepEqual([r.stroll, r.step], [['go'], ['go']]); assert.ok(r.drop.includes('land_roll') && !r.drop.includes('stumble'), `${r.drop}`); await clean(s)
 })
 
 test('underfoot: ice takes him on, oil throws him, a steep hill slides him down but not whoever climbs it, coals make him hop, a roll puts out the fire', async () => {
@@ -105,8 +105,8 @@ test('false starts: ten minutes among houses, crates and fences, and the world b
         if (Math.abs(h.pos.x) > 18 || Math.abs(h.pos.z) > 18) { h.pos.set(0, 0.05, 4); h.vel.set(0, 0, 0); h._snap() }
       } return out`, { seed, wild: seed % 2 === 0, mine: MINE }); for (const x of r) begun.push({ seed, ...x }); await clean(s)
   }
-  // A landing of the middle sort with the stick held is a stumble, and whoever leaps or dives at a wall meets it: that he did ask for.
-  const odd = begun.filter((x) => !(x.n === 'stumble' && x.hard > 0.8 && x.hard < 1) && !(x.n === 'bonk' && ['dive', 'long', 'wall_run', 'jump', 'triple', 'double'].includes(x.was)) && !(x.n === 'squeeze' && x.gap < 0.66 && Math.abs(x.into) > 0.35)); assert.deepEqual(odd, []); assert.ok(begun.filter((x) => x.n === 'squeeze').length < 15, 'he is drawn into gaps all the time')
+  // Whoever leaps or dives at a wall meets it: that he did ask for.
+  const odd = begun.filter((x) => !(x.n === 'bonk' && ['dive', 'long', 'wall_run', 'jump', 'triple', 'double'].includes(x.was)) && !(x.n === 'squeeze' && x.gap < 0.66 && Math.abs(x.into) > 0.35)); assert.deepEqual(odd, []); assert.ok(begun.filter((x) => x.n === 'squeeze').length < 15, 'he is drawn into gaps all the time')
 })
 
 test('monkey: ten random players with ice, oil, coals, water, sills, gaps, ledges, a raft, a belt and fists, a minute each: nobody is lost, stuck, or in a wall', async () => {

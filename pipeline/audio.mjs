@@ -15,6 +15,8 @@ export function encode(ch, file, kbps, extra = []) {
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(SR), '-ac', String(ch.length), '-i', raw, '-c:a', 'libmp3lame', '-b:a', `${kbps}k`, '-compression_level', '0', '-write_xing', '0', '-id3v2_version', '0', '-map_metadata', '-1', ...extra, file]); fs.unlinkSync(raw); return fs.statSync(file).size
 }
 let dsp
+/** What the engine works out in slices beside a game, in one go. */
+const polish = (...a) => dsp.run(dsp.polish(...a)), loudness = (...a) => dsp.run(dsp.loudness(...a)), weigh = (...a) => dsp.run(dsp.weigh(...a))
 export async function engine(...parts) { fs.mkdirSync(TMP, { recursive: true }); const f = path.join(TMP, parts.join('-') + '.mjs'); await build({ stdin: { contents: parts.map((p) => `export * from './${p}'`).join('\n'), resolveDir: path.join(ROOT, 'engine/audio'), loader: 'ts' }, bundle: true, format: 'esm', outfile: f, logLevel: 'error' }); return import(f + '?' + Date.now()) }
 
 // ---- shaping ----
@@ -32,16 +34,16 @@ const level = (vol) => -10 + 20 * Math.log10(vol)
 /** A recorded gunshot is all peak: brings up what follows it and puts a body under it. */
 function fatten(x, name, recipe) {
   let p = 0, e = 0; for (const v of x[0]) p = Math.max(p, Math.abs(v)); const k = Math.exp(-1 / (0.04 * SR)); for (let i = 0; i < x[0].length; i++) { e = Math.max(Math.abs(x[0][i]), e * k, p * 0.004); x[0][i] *= (e / p) ** -0.34 }
-  const s = dsp.polish(dsp.run(dsp.cook(dsp.RECIPES[recipe], SR, name.length + +(/\d+$/.exec(name)?.[0] ?? 1) * 11)), SR, dsp.loudness(x, SR) - 3), n = Math.max(x[0].length, s[0].length), y = new Float32Array(n); for (let i = 0; i < n; i++) y[i] = (x[0][i] ?? 0) + ((s[0][i] ?? 0) + ((s[1] ?? s[0])[i] ?? 0)) * 0.5; return [y]
+  const s = polish(dsp.run(dsp.cook(dsp.RECIPES[recipe], SR, name.length + +(/\d+$/.exec(name)?.[0] ?? 1) * 11)), SR, loudness(x, SR) - 3), n = Math.max(x[0].length, s[0].length), y = new Float32Array(n); for (let i = 0; i < n; i++) y[i] = (x[0][i] ?? 0) + ((s[0][i] ?? 0) + ((s[1] ?? s[0])[i] ?? 0)) * 0.5; return [y]
 }
 /** Loudness of a whole piece as broadcasters measure it. */
-const lufs = (x, a = 0, b = x[0].length) => { const y = x.map((c) => dsp.weigh(c.subarray(a, b), SR)), w = Math.round(0.4 * SR), v = []; for (let i = 0; i + w <= y[0].length; i += w >> 2) { let s = 0; for (const c of y) for (let j = i; j < i + w; j += 2) s += c[j] * c[j] * 2; v.push(s / w) } const l = (s) => -0.691 + 10 * Math.log10(s + 1e-12), mean = (a) => l(a.reduce((p, q) => p + q, 0) / Math.max(1, a.length)), loud = v.filter((s) => l(s) > -70), m = mean(loud); return mean(loud.filter((s) => l(s) > m - 10)) }
+const lufs = (x, a = 0, b = x[0].length) => { const y = x.map((c) => weigh(c.subarray(a, b), SR)), w = Math.round(0.4 * SR), v = []; for (let i = 0; i + w <= y[0].length; i += w >> 2) { let s = 0; for (const c of y) for (let j = i; j < i + w; j += 2) s += c[j] * c[j] * 2; v.push(s / w) } const l = (s) => -0.691 + 10 * Math.log10(s + 1e-12), mean = (a) => l(a.reduce((p, q) => p + q, 0) / Math.max(1, a.length)), loud = v.filter((s) => l(s) > -70), m = mean(loud); return mean(loud.filter((s) => l(s) > m - 10)) }
 const wordsOf = (name, tags = []) => [...new Set([...name.replace(/_\d+$/, '').split('_'), ...tags])].filter((t) => !['loop', 'ambience', 'synthetic', 'stylised'].includes(t) || name.includes(t)).join(' ')
 function effect(name, it, from, to, o) {
   const long = Math.min(to - from, o.max + 0.4), hum = /thunder|explosion|boom|bass|cinematic|shot|engine|giant/.test(name) ? 32 : 70
   let x = trim(decode(path.resolve(RAW, it.file), 1, `highpass=f=${o.hp ?? hum}`, from, long), o.fat ? -60 : -46); if (o.fat) x = fatten(x, name, o.fat)
   if (x[0].length > o.max * SR || to - from > long) { x = x.map((c) => c.slice(0, Math.round(o.max * SR))); fade(x, Math.min(0.8, o.max * 0.3)) }
-  x = dsp.polish(x, SR, level(o.vol)); const long2 = x[0].length / SR; if (long2 < 0.09) x = x.map((c) => { const y = new Float32Array(Math.round(0.09 * SR)); y.set(c); return y }) // an MP3 of a few samples comes out empty
+  x = polish(x, SR, level(o.vol)); const long2 = x[0].length / SR; if (long2 < 0.09) x = x.map((c) => { const y = new Float32Array(Math.round(0.09 * SR)); y.set(c); return y }) // an MP3 of a few samples comes out empty
   const f = `sfxs/${name}.mp3`, b = encode(x, path.join(OUT, f), 64); return { f, t: 'mp3', b, dur: +long2.toFixed(3), tags: wordsOf(name, it.tags), src: it.pack }
 }
 /** Loops are written with their beginning repeated after their end, so that they hold together however much silence a browser puts in front. */
@@ -51,9 +53,9 @@ function round(kind, name, it, o) {
   const place = kind === 'ambience', ch = place && it.channels > 1 ? 2 : 1, a = it.seamless ? 0 : it.loopStart ?? 0, b = it.seamless ? it.seconds : it.loopEnd ?? it.seconds, file = path.join(RAW, it.file); let x
   const whole = it.seamless && it.seconds <= o.max * 1.4
   if (whole) x = decode(file, ch, `highpass=f=${o.hp ?? 32}`).map((c) => dsp.seamless(c, SR, 0.012)) // they say they join, and nearly do
-  else { const all = decode(file, ch, `highpass=f=${o.hp ?? 45}${o.hp > 400 ? `,highpass=f=${o.hp}` : ''}`, Math.max(0, a - 0.05), o.exact ? b - a : Math.min(b - a + 3, it.seconds - a)), fold = Math.min(2, o.max * 0.2, all[0].length / SR * 0.2), need = Math.min(all[0].length / SR, o.max + fold), s = calm(all[0], need); if (o.mix) { const it2 = JSON.parse(fs.readFileSync(path.join(RAW, 'INDEX.json'), 'utf8')).find((q) => q.family === o.mix[0] && q.pick), more = decode(path.join(RAW, it2.file), ch, 'highpass=f=60', it2.loopStart ?? 0).map((c) => dsp.seamless(c, SR, 1.2)), k = 10 ** ((dsp.loudness(all, SR) - dsp.loudness(more, SR)) / 20) * o.mix[1]; all.forEach((c, i) => { for (let j = 0; j < c.length; j++) c[j] += more[i][j % more[i].length] * k }) }
+  else { const all = decode(file, ch, `highpass=f=${o.hp ?? 45}${o.hp > 400 ? `,highpass=f=${o.hp}` : ''}`, Math.max(0, a - 0.05), o.exact ? b - a : Math.min(b - a + 3, it.seconds - a)), fold = Math.min(2, o.max * 0.2, all[0].length / SR * 0.2), need = Math.min(all[0].length / SR, o.max + fold), s = calm(all[0], need); if (o.mix) { const it2 = JSON.parse(fs.readFileSync(path.join(RAW, 'INDEX.json'), 'utf8')).find((q) => q.family === o.mix[0] && q.pick), more = decode(path.join(RAW, it2.file), ch, 'highpass=f=60', it2.loopStart ?? 0).map((c) => dsp.seamless(c, SR, 1.2)), k = 10 ** ((loudness(all, SR) - loudness(more, SR)) / 20) * o.mix[1]; all.forEach((c, i) => { for (let j = 0; j < c.length; j++) c[j] += more[i][j % more[i].length] * k }) }
     x = all.map((c) => dsp.seamless(c.slice(s, s + Math.round(need * SR)), SR, fold)) }
-  x = dsp.polish(x, SR, level(o.vol), true); const long = x[0].length / SR
+  x = polish(x, SR, level(o.vol), true); const long = x[0].length / SR
   if (place) { let p = 0; for (const c of x) for (const v of c) p = Math.max(p, Math.abs(v)); const g = Math.min(10 ** (Math.max(-16, Math.min(5, -31 - lufs(x))) / 20), 0.9 / p); for (const c of x) for (let i = 0; i < c.length; i++) c[i] *= g } // a bed is as loud as it is on the whole
   x = repeatHead(x, Math.min(x[0].length, Math.round(0.14 * SR)))
   const f = `${kind}s/${name}.mp3`, bytes = encode(x, path.join(OUT, f), ch > 1 ? 80 : 56); return { f, t: 'mp3', b: bytes, dur: +long.toFixed(3), loop: true, loopStart: SEAM, loopEnd: +(SEAM + long).toFixed(5), tags: wordsOf(name, it.tags), src: it.pack }
@@ -128,6 +130,6 @@ async function main([what = 'all', ...only]) {
   if (what === 'music' || what === 'all') { const { music } = await import('./music.mjs'); await music(cat, { only, engine, encode, effect, lufs, OUT, TUNES, SEAM }); save() }
   await needs()
 }
-const AUTHORS = { 'radio-aporee-ambience': 'Felix Blume, Frank Schulte, John Grzinich, Rory Smith, Maciej Janasik and others', 'freesound-fsd50k-cc0': 'many recordists on Freesound', 'freesound-cc0-previews': 'Qvantor, GiocoSound, Ali_6868, tonsil5, Breviceps, qubodup, Yoyodaman234 and others', 'designers-choice': 'Nicholas A. Judy' }
+const AUTHORS = { 'radio-aporee-ambience': 'Felix Blume, Frank Schulte, John Grzinich, Rory Smith, Maciej Janasik and others', 'freesound-fsd50k-cc0': 'many recordists on Freesound', 'freesound-cc0-previews': 'Qvantor, GiocoSound, Ali_6868, tonsil5, Breviceps, qubodup, Yoyodaman234, Volonda and others', 'designers-choice': 'Nicholas A. Judy' }
 if (process.argv[2] === 'plan') { for (const [k, n, it, a, b] of plan()) console.log(k, n, it.family, a !== undefined ? (b - a).toFixed(2) : '', it.file); process.exit() }
 if (import.meta.main) await main(process.argv.slice(2))

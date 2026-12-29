@@ -49,7 +49,7 @@ test('small hops stay in the picture and the picture stays where it is; a landin
 test('it never turns by itself in the air, on a hold or in a skid, nor just after; on foot it comes round, for thumbs faster, for a mouse not at all', async () => {
   // Radians it has turned while he was not on his feet, but for what is left of a turn in the first moment.
   const still = (F) => { let sum = 0, off = 1e9, since = 0; F.forEach((f, i) => { const feet = f.on === 'ground' && f.move !== 'skid'; since = feet ? since + STEP : 0; off = feet && since > 0.48 ? 0 : off + STEP; if (i && off > 0.15) sum += Math.abs(turned(F[i - 1].way, f.way)) }); return sum }
-  const s = await lawn(wall(12, 0, 4, 60)), F = await watch(s, 'left+run 0.5, jump 0.35, until land, left+run 0.3, jump 0.4, until hang, stop 0.8, right+run 0.2, jump 0.2, until land, right+sprint 1.2, left+sprint 1, stop 0.3', { by: 'pad' })
+  const s = await lawn(wall(12, 0, 4, 60, 3.4)), F = await watch(s, 'left+run 0.5, jump 0.35, until land, left+run 0.3, jump 0.4, until hang, stop 0.8, right+run 0.2, jump 0.2, until land, right+sprint 1.2, left+sprint 1, stop 0.3', { by: 'pad' })
   for (const what of ['air', 'hold', 'skid']) assert.ok(F.some((f) => f.on === what || f.move === what), `there is no ${what} in it: ${[...new Set(F.map((f) => f.move))]}`); assert.ok(still(F) < 5e-3, `turned by ${still(F)}`); await fine(s)
   const rate = async (by) => { const s = await lawn(), F = await watch(s, 'left+run 3.5', { by }), r = most(F.map((f, i) => i ? Math.abs(turned(F[i - 1].way, f.way)) / STEP : 0)); await fine(s); return r }
   const [pad, glass] = [await rate('pad'), await rate('touch')]; assert.ok(pad > 0.6 && pad < 1.1 && glass > pad * 1.3 && glass < 1.7, `${pad}, ${glass}`)
@@ -111,8 +111,8 @@ const FIRST = new Set(['ring', 'trail', 'target', 'drops', 'beams', 'stairs', 's
 test('a controller, two thumbs and keys do on the lawn what it shows, and the camera shows every station of the yard', async () => {
   const seen = {}; for (const by of ['', 'pad', 'touch', 'keys']) {
     const { s } = await yard('ring'), { g } = s, Y = g.state.yard; for (const { id, show, face = 0 } of Y.stations) {
-      // Eight ways are too few to run round a post by the numbers, or to come down a hill just where it is steep.
-      if (by === 'keys' && /^(target|hill)$/.test(id) || by && !FIRST.has(id)) continue; Y.begin(Y.start(id)); await s.tick(24); s.frame(); const F = await watch(s, show, { by, ahead: face }), moves = movesOf(F), r = operator(F), end = F.at(-1).at; if (!by) g.player.input.free(); await s.tick(20)
+      // Eight ways are too few to run round a post by the numbers, to come down a hill just where it is steep, or to go once round and find the same steps again.
+      if (by === 'keys' && /^(target|hill|drops)$/.test(id) || by && !FIRST.has(id)) continue; Y.begin(Y.start(id)); await s.tick(24); s.frame(); const F = await watch(s, show, { by, ahead: face }), moves = movesOf(F), r = operator(F), end = F.at(-1).at; if (!by) g.player.input.free(); await s.tick(20)
       if (!by) seen[id] = { moves, end }; else { assert.equal(moves, seen[id].moves, `${id} by ${by}`); assert.ok(by === 'keys' || Math.hypot(end[0] - seen[id].end[0], end[2] - seen[id].end[2]) < 0.8 /* alone each station ends at the same place; one after another it matters which foot was ahead at the end of the one before */, `${id} by ${by}: he ends at ${end} instead of ${seen[id].end}`); assert.equal(g.player.device, { pad: 'gamepad', touch: 'touch', keys: 'keyboard' }[by]) }
       assert.ok(FIRST.has(id) && by !== 'keys' ? !r.inside && !r.gone && r.hidden < 0.06 && r.off < 0.02 && r.far < 7.6 && r.near > 1.9 && (id === 'target' ? r.turn < 3.7 : r.turn < 1.5 && r.own < 11 && r.jerk < 120) : r.inside < 4 && r.gone < 0.035 && r.hidden < 0.11 && r.off < 0.02 && r.far < 7.6 && r.near > 1.1 && r.turn < 1.5 && r.own < 21 && r.jerk < 380, `${id} by ${by || 'the book'}: ${told(r)}`)
     } await fine(s)

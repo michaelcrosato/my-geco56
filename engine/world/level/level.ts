@@ -25,6 +25,9 @@ import { addRibs, pillar } from './ribs'
 import { addRock, type Rock } from './rock'
 import { addPanels } from './panels'
 import { addPieces } from './pieces'
+import type { TrafficOptions } from '../../kit/traffic'
+import type { Street } from '../../kit/traffic/net'
+import type { WorldMap } from '../map'
 import { buildTown } from './town'
 import { Lighting, LevelLamp, type Low, type SkyPane, type SunWindow } from './light'
 import { LV } from './wgsl'
@@ -104,6 +107,8 @@ export interface LevelMapOptions {
   auto?: boolean
   /** Cars at the kerbs of a city: 0 for none. Default 1. */
   cars?: number
+  /** Cars that drive and people who walk through the streets of a city: anything g.traffic() takes, or false for none. Default: as many as fit. */
+  traffic?: TrafficOptions | false
   /** Land, trees or towers beyond the edge of a village or city. Default true. */
   around?: boolean
   /** Changes how it is furnished. Default the scene's seed. */
@@ -141,6 +146,8 @@ function airOf(r: Game['render']) {
 function borrowed(g: Game, theme: string): Paint | undefined { const f = ANYWHERE.includes(theme) ? FINISH[theme] : undefined; if (!f) return; const S = surfacesOf(g), { wall, floor, ceil, moldings, tall, ribs, frame, works, air, fall } = f, lack = [...(wall ?? []).map((b) => b.s), floor, ceil].find((s) => s && !S.has(s)); if (lack) { warn(`g.level: the surfaces of the room '${theme}' are not in this build.`, `Write its name in quotes in your code: rooms: { A: '${theme}' }.`); return } return { wall, floor, ceil, moldings, tall, ribs, frame, works, air, fall } }
 
 export class Level {
+  /** The streets of a city, one by one: their middle, width, pavement and kerb. */ roads: Street[] = []; /** @internal the picture of a town for the little map */ chart?: () => WorldMap; private charted?: WorldMap
+  /** @internal */ get _chart() { return this.charted ??= this.chart?.() }
   readonly style: Style; readonly rooms: LevelRoom[]; readonly cells: LevelCell[]; readonly doors: Door[] = []
   /** Every lamp that belongs to the place. Change power, color or on. */ readonly lamps: LevelLamp[] = []
   /** Columns, rows and storeys; width, depth and height in metres. */ readonly size: { cols: number; rows: number; floors: number; w: number; d: number; h: number }

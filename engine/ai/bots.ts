@@ -26,7 +26,7 @@ export interface AutopilotOptions {
   /** goTo: creeps there past guards. It takes a dark way, crouches, and waits while somebody looks. */
   sneak?: boolean
 }
-export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower' | 'racer'
+export type BotKind = 'fighter' | 'shooter' | 'collector' | 'runner' | 'brawler' | 'follower' | 'racer' | 'driver'
 export interface BotOptions {
   /** 0 clumsy to 1 sharp. Default from the player's difficulty option, else 0.5. */
   skill?: number
@@ -34,6 +34,8 @@ export interface BotOptions {
   foe?: string
   /** What a collector or a brawler picks up: a tag. Default 'pickup'. For brawlers also a function that says what a thing is worth to them: 1 is worth a few steps, 0 nothing, 3 a long way. */
   collect?: string | ((thing: Entity) => number)
+  /** Where a driver drives: a place, somebody, or a function that says so. Default where g.guide leads, else anywhere. */
+  to?: Place | (() => Place | undefined)
   /** Which way a runner runs: [x, z]. Default ahead, [0, 1]. */
   dir?: [number, number]
   /** For a brawler: the middle of the arena, which it stays close to. Default the middle of the floor or of the players. */
@@ -201,7 +203,7 @@ export class Autopilot {
   }
   /** Cars and boats: steers with the wheel. */
   private driving(e: any, to: Place): boolean {
-    if (typeof e.drive !== 'function') return false; if (e._press) {
+    if (typeof e.drive !== 'function') return false; if (this.g._drives?.(this, e, toVec(to, new Vector3(), () => e.pos.y))) return true; if (e._press) {
       const at = toVec(to, new Vector3(), () => e.pos.y), d = e.dist(at, !!e.flies), v = Math.hypot(e.vel.x, e.vel.z), W = this.wheel; let gas = d < 12 && v > Math.max(4, d) ? 0 : 1
       // Nobody knows its rules, so nobody knows how it turns: back a little where it can, then past what is in the way, the next time on the other side.
       W.still = v < 0.7 && W.back <= 0 && !e.flies && !e.held ? W.still + 1 / 60 : 0; if (W.still > 1) { W.still = 0; W.back = 2.4; W.side = -W.side } else W.back -= 1 / 60
@@ -275,8 +277,9 @@ const BOTS: Partial<Record<BotKind, Think>> & Pick<Record<BotKind, Think>, 'figh
 /** @internal A kit brings a kind of its own, or a better one where it is at work: it is given what there was. */
 export const teach = (kind: BotKind, think: Think) => { const was = BOTS[kind]; BOTS[kind] = think; return was }
 declare module '../game' {
+  interface Game { /** @internal where there is traffic, whoever drives by computer takes part in it */ _drives?(a: Autopilot, e: Entity, to?: Vector3): boolean }
   interface Game {
-    /** Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer; or your own function, which calls p.input.set({ … }). */
+    /** Lets the computer play a player: g.bot(g.players[1], 'fighter'). Kinds: fighter, shooter, collector, runner, brawler, follower, racer, driver (through the streets of a city); or your own function, which calls p.input.set({ … }). */
     bot(player: Player, how: BotKind | ((p: Player, pilot: Autopilot, dt: number) => void), o?: BotOptions): Autopilot
     /** Plays for a person, for tests: await g.autopilot().goTo(door); .attack(enemy); .use(chest). It presses the player's own buttons. */
     autopilot(player?: Player): Autopilot

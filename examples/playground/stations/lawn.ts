@@ -7,6 +7,9 @@ import { station, type Station, type Yard } from '../yard'
 
 const RIGHT = -Math.PI / 2, LEFT = Math.PI / 2, BACK = Math.PI
 
+/** From the lawn onto the fourth of the drops, and on to its edge. */
+const UP = 'jump 0.3, until land, run 0.2, jump 0.3, until land, run 0.2, jump 0.4, until land, run 0.17, left+run 0.35, jump 0.3, until land, back+run 1'
+
 export const lawn: Station[] = [
   station({ id: 'ring', at: [0, 0], from: [0, -9], post: [-3.6, -8], sign: 'The lawn', moves: ['go', 'roll', 'jump', 'dash', 'skid', 'air_jump', 'breath'],
     say: 'A little push and you tiptoe, a full one and you run. Hold [sprint] and throw yourself round.', show: 'creep 1.2, walk 0.8, run 0.7, sprint 0.8, back+sprint 0.9, left+sprint 0.2, jump 0.25, until land, run 0.45, roll, run 0.5, stop 0.6' }),
@@ -30,7 +33,8 @@ export const lawn: Station[] = [
       watch(y, e)
     } }),
 
-  station({ id: 'drops', at: [-18, -3], face: RIGHT, from: [6.4, -3], post: [5.4, -5.6], sign: 'Drops', moves: ['land_roll', 'land_hard', 'fall'], say: 'Five heights to come down from, with the stick and without.', show: 'run 0.2, jump 0.3, until land, stop 0.1, run 0.14, jump 0.3, until land, stop 0.1, run 0.14, jump 0.4, until land, left+run 0.5, ahead+run 0.7, until land, run 0.3, stop 0.7',
+  station({ id: 'drops', at: [-18, -3], face: RIGHT, from: [6.4, -3], post: [5.4, -5.6], sign: 'Drops', moves: ['land_roll', 'land_hard', 'fall'], say: 'Five heights to come down from, with the stick and without.', // Up to the fourth and off it with the stick, once round, and off it again without.
+    show: `run 0.2, ${UP}, until fall, until land, run 0.75, right+run 0.8, ahead+run 0.55, ${UP}, until fall, stop 0.1, until land, stop 0.8`,
     build(y) {
       // Five blocks round a corner, each a jump higher than the last: .7, 1.4, 2.7, 3.8 and the tower in the middle.
       const at = [[3, -3], [0, -3], [-3, -1.5], [-1.5, 3], [0, 0]] as const, size = [[3, 3], [3, 3], [3, 6], [6, 3], [3, 3]] as const
@@ -74,6 +78,7 @@ export const lawn: Station[] = [
     } }),
 
   station({ id: 'raft', at: [-6.5, -26.5], face: BACK, from: [0, 7.2], post: [-2.3, 5.5], sign: 'The raft', moves: ['jump'], say: 'Jump aboard and off again on the other side. The raft keeps moving, and so do you.', show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, run 0.3, stop 0.6',
+    ready: (g) => Math.abs(g.time % 3.5 - 2.25) > 0.65, // it is just coming over, and one would meet its side
     build(y) {
       // Quays round the water, and the raft between them.
       const [x, z, w, d] = [HARBOUR[0] + 6.5, HARBOUR[1] + 26.5, HARBOUR[2], HARBOUR[3]], quay = (at: [number, number], size: [number, number]) => y.block('stone', [at[0], -0.11, at[1]], [size[0] + 0.2, 0.22, size[1] + 0.2], { round: 0.03 }).block('rubble', [at[0], -1.6, at[1]], [size[0], 2.8, size[1]])

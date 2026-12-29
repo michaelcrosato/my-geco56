@@ -67,27 +67,28 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 
 | Kind | Pages |
 |---|---|
-| adventure, survival, open land | world characters combat ai |
+| adventure, survival | world characters combat ai |
 | dungeon | levels characters combat ai |
 | stealth | stealth levels ai |
 | horror, detective | levels horror guns ai |
 | shooter | levels combat guns ai |
 | platformer, mascots | heroes creatures fx |
-| party, versus, arena | match arenas creatures |
+| party, versus | match arenas creatures |
 | racing | vehicles racing tracks |
 | races, no road | gates actors |
 | endless runner, skiing, rafts | runner |
-| music, dance, rhythm | rhythm audio |
+| music, dance | rhythm audio |
 | flying, space | flying sky models |
 | tower defence | defense strategy boards |
 | strategy, building | strategy boards |
-| city, colony, factory, shop | towns strategy |
+| town, colony, factory, shop | towns strategy |
+| open city, cabs, police | cities missions |
 | tactics, party battles | battles characters |
 | puzzle, board, cards | boards shapes controls |
 | farm, life, story | world houses characters story |
 | your own rules | actors engine controls |
 
-More pages: **`finish`** all that goes round a game, instead of `challenges` `attract` `dev` `page` `words` `52in1` · `abilities` cooldowns · `rest` fires, shells, hooks · `missions` jobs · `menus` settings, screens · `html` own title, menus, input · `heroes` own model, wall jumps · `looks` style, fog · `sky` · `water` · `shapes` lamps, mirrors · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins.
+More pages: **`finish`** all that goes round a game, instead of `challenges` `attract` `dev` `page` `words` `52in1` · `abilities` cooldowns · `rest` fires, shells, hooks · `missions` jobs · `menus` settings, screens · `html` title, menus, input · `heroes` own model · `looks` style, fog · `sky` · `water` `wakes` · `shapes` lamps, mirrors · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins.
 
 ## How it works
 - `play(g)` runs when a round starts and builds everything; the round ends with `g.win()` or `g.lose()`. More scenes: `scenes: { cave(g, params) {} }` and `g.go('cave', params)`. All timers, listeners and things of a scene vanish with it.
@@ -102,7 +103,7 @@ More pages: **`finish`** all that goes round a game, instead of `challenges` `at
 - What your own code moves: `g.actor`. Any part can be bypassed: `g.scene`, `THREE` (page `engine`).
 
 ## What makes it good
-Any game looks decent here. This one has to be told to a friend.
+Any game looks decent here; a player must want to tell a friend about it.
 1. **Its own idea.** One rule nobody expects, with consequences. Two or three systems that act on each other beat ten that do not.
 2. **Its own face.** Pick a `look`, three colours and an accent for what matters. Build the ten things players look at most with `g.model` and `g.creature` in one style; use the library for the rest. Name places and people.
 3. **Every action answers**: a move, an effect, a sound, a bit of camera. Hits stop time for a moment, pickups fly to you, doors creak.
@@ -113,10 +114,10 @@ Any game looks decent here. This one has to be told to a friend.
 
 ## How to work
 **Every call sends your whole conversation again.** Plan 30 calls: 4 to read and search, 6 to write, 15 to look and repair, 5 to prove and ship.
-- One command does many things: several pages, several searches, several plays. Read its picture in the same message: they run in order.
+- One command does many things: several pages, searches, plays. Read its picture in the same message: they run in order.
 - Collect: write whole files, look again when ten things are repaired, not one.
 
-1. Read the pages for your kind of game in one go, no more. Decide idea, look, levels and finale before you type.
+1. Read the pages of your kind in one go, no more. Decide idea, look, levels and finale before you type.
 2. Write the whole game in a few files, its numbers in `tune({ run: 5.2 })`: they become sliders (page `dev`). `./geco check` until it says "All good".
 3. Look at it as somebody who paid for it: `./geco tour`, and a `play` through every level with many shots. List the fifteen weakest things in clarity, feel, looks and sound, repair them all, look again; two or three times over.
 4. Challenges, title clips, texts, loading words: copy `./geco docs finish`. Tests that win and lose the game (`./geco docs testing`), `play --auto` for the balance.
