@@ -5,7 +5,8 @@ import type { Entity } from '../../core/entity'
 import { angleTo, clamp, damp } from '../../core/math'
 import type { Body } from '../../char/motion/body'
 import { moveNamed, type HeroMove, type MoveLook } from '../../char/motion/move'
-import type { Nimble } from '../../char/skills'
+import type { Mover } from '../../char/controller'
+import type { Doing, Nimble } from '../../char/skills'
 import { poses } from './rides'
 import { AIR, DUCK, OUT, RAIL, WALL, type Legs } from './rules'
 
@@ -67,8 +68,14 @@ const rides = (stance: string): Record<string, HeroMove> => ({
   way_hop: move('jump', 'Swipe up: he leaps with it.', { stance, feet: 'free', tilt: (c, o) => { o.x = c.vel.y * 0.03 } }, { on: 'air' }),
 })
 /** What a body that is no walker needs, so that it can be set down. */
-interface Carried extends Entity { _move?: (dt: number) => void; grounded?: boolean; normal?: Vector3; steer?: number; controls?: { steer: number; throttle?: number }; steers?: boolean; skills?: Nimble['skills'] }
+interface Carried extends Entity {
+  _move?: (dt: number) => void; grounded?: boolean; normal?: Vector3; steer?: number; controls?: { steer: number; throttle?: number }; steers?: boolean; skills?: Nimble['skills']; runner?: unknown; wish?: Vector3
+  /** Of a creature: its legs, and what it is told to look like. */ walker?: { mover: Mover }; mime?: { grounded: boolean; up: number } | null
+}
 const _q = new Quaternion(), UP = new Vector3(0, 1, 0)
+/** How a creature without such moves holds itself on the way, in words that it knows. */ const POSES: Partial<Record<number, Doing>> = { [DUCK]: 'slide', [RAIL]: 'rail', [WALL]: 'wall' }
+
+/** What stands in the way of others takes no part in it while the way has it. Whoever was removed meanwhile has no such body any more. */ const solid = (e: Entity, on: boolean) => { if (e.g.entities.includes(e)) e.body?.rb.setEnabled(on) }
 
 /** Takes somebody onto the way. The answer lets go of him again. */
 export function takes(e: Entity, w: Going): () => void {
@@ -76,12 +83,22 @@ export function takes(e: Entity, w: Going): () => void {
   if (skills) {
     // A walker of its own would hear the jump button as well.
     const steers = c.steers, walks = 'walker' in e; if (walks) c.steers = false
+    if (!c.runner || skills.floats) return leads(c, w, () => { off(); c.steers = steers })
     const all = w.how === 'ride' ? { ...moves(), ...rides(w.stance ?? 'hill_slide') } : moves(); if (w.how === 'ride') poses(); for (const [name, m] of Object.entries(all)) skills.learn(name, m); return () => { off(); if (walks) c.steers = steers; for (const name of Object.keys(all)) skills.learn(name, false) }
   }
-  const own = Object.prototype.hasOwnProperty.call(e, '_move') ? c._move : undefined, { rb } = e.body ?? {}; rb?.setEnabled(false); let turn = 0
+  const own = Object.prototype.hasOwnProperty.call(e, '_move') ? c._move : undefined; solid(e, false); let turn = 0
   c._move = (dt) => {
     if (!w.on) return; const r = w.legs, yaw = e.yaw; e.pos.copy(w.at); e.vel.copy(w.vel); e.yaw = w.yaw; e.quat.setFromAxisAngle(UP, w.yaw).premultiply(_q.setFromUnitVectors(UP, w.up)) /* an actor keeps how it leans when its yaw is set */
     turn = damp(turn, clamp(-angleTo(yaw, w.yaw) / dt * 0.6, -1, 1), 10, dt); c.steer = turn; if (c.controls) c.controls.steer = turn; if ('grounded' in e) c.grounded = r.mode !== AIR; c.normal?.copy(w.up)
   }
-  return () => { off(); if (own) c._move = own; else delete c._move; rb?.setEnabled(true) }
+  return () => { off(); if (own) c._move = own; else delete c._move; solid(e, true) }
+}
+/** A creature that no such move leads: it flies, floats, swims, rolls about as a ball, or its game moves it. Its own clockwork goes on, wings and fins and what it plays, only its legs do not carry it: it is set down where the way has it. */
+function leads(c: Carried, w: Going, off: () => void): () => void {
+  const clock = c._move!, own = Object.prototype.hasOwnProperty.call(c, '_move'), skills = c.skills!; c.wish?.set(0, 0, 0); solid(c, false)
+  c._move = (dt) => {
+    if (!w.on) { clock.call(c, dt); return } const { walker, vel } = c, r = w.legs, air = r.mode === AIR; skills.state = POSES[r.mode] ?? ''; c.walker = undefined; clock.call(c, dt); c.walker = walker
+    c.pos.copy(w.at); vel.copy(w.vel); c.yaw = w.yaw; if (walker) { const m = walker.mover; m.grounded = !air; m.air = air ? m.air + dt : 0; m.normal.copy(w.up); m.lift = 0 } else c.mime = air ? { grounded: false, up: r.vy } : null
+  }
+  return () => { off(); if (own) c._move = clock; else delete c._move; skills.state = ''; c.mime = null; solid(c, true) }
 }

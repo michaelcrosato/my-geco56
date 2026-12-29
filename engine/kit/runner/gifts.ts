@@ -14,7 +14,7 @@ const USUAL: Record<string, Usual> = {
 /** Somebody has taken it. */
 export function gives(run: RunnerGame, w: RunnerState, kind: string) {
   const { who } = w, u = USUAL[kind], { gifts } = run.o.options, own = gifts && !Array.isArray(gifts) && typeof (gifts as Record<string, unknown>)[kind] === 'object' ? (gifts as Record<string, RunnerGiftOptions>)[kind] : undefined; who.emit('gift', kind); run.g.sfx('powerup', { at: who, volume: 0.6 })
-  if (own) { own.take?.(who, run); if (own.seconds) who.power(kind, { seconds: own.seconds, icon: own.icon ?? u?.icon, label: own.label, color: own.color === undefined ? u?.color : String(own.color), end: () => own.end?.(who, run) }); return }
+  if (own) { own.take?.(who, run); if (own.seconds) who.power(kind, { seconds: own.seconds, icon: own.icon ?? u?.icon, label: own.label, color: own.color === undefined ? u?.color : String(own.color), glow: false, end: () => own.end?.(who, run) }); return }
   if (kind === 'heart') { w.hearts = Math.min(run.o.hearts, w.hearts + 1); return } if (!u) return
-  if (kind === 'wings') { w.soars(u.seconds); who.power(kind, { seconds: u.seconds, icon: u.icon, label: u.label(), color: u.color }); return } who.power(kind, { seconds: u.seconds, icon: u.icon, label: u.label(), color: u.color })
+  if (kind === 'wings') { w.soars(u.seconds); } who.power(kind, { seconds: u.seconds, icon: u.icon, label: u.label(), color: u.color, glow: false })
 }

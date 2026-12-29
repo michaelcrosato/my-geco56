@@ -12,8 +12,8 @@ import type { RunnerGame, RunnerState } from './run'
 import type { RunnerRide } from './setup'
 import type { RunnerModel } from './stretch'
 
-/** Metres that his feet, or his seat, are over the way, and how he holds himself on it. */
-export const SEATS: Record<RunnerRide, { up: number; stance: string }> = { skis: { up: 0.05, stance: 'way_ski' }, tray: { up: 0.1, stance: 'hill_slide' }, board: { up: 0.12, stance: 'way_board' }, raft: { up: 0.3, stance: 'way_raft' }, skates: { up: 0.09, stance: 'way_ski' } }
+/** Metres that his feet, or his seat, are over the way, how he holds himself on it, and metres that it is wide. */
+export const SEATS: Record<RunnerRide, { up: number; stance: string; wide: number }> = { skis: { up: 0.05, stance: 'way_ski', wide: 1.05 }, tray: { up: 0.1, stance: 'hill_slide', wide: 1.2 }, board: { up: 0.12, stance: 'way_board', wide: 1.05 }, raft: { up: 0.3, stance: 'way_raft', wide: 1.8 }, skates: { up: 0.09, stance: 'way_ski', wide: 1.05 } }
 /** Up and down once in so many seconds. */ const wave = (t: number, seconds: number, late = 0) => Math.sin((t - late) / seconds * 2 * Math.PI)
 const lean = (turn: number) => clamp(0.16 * turn, -0.5, 0.5), pace = (v: { x: number; z: number }) => Math.sqrt(v.x * v.x + v.z * v.z)
 /** Poses that only a ride needs: they are added when the first one begins. */
@@ -53,9 +53,9 @@ export class Ride {
   }
   frame(dt: number) {
     const { w, ob, g, run } = this, { who, legs: r, going: go } = w, at = who.drawnAt, water = run.o.style.water, t = g.time + g.alpha / 60, k = clamp(go.turn / 2.4, -1, 1); this.roll = damp(this.roll, k * (water ? 0.16 : 0.4), 7, dt); this.nose = damp(this.nose, r.mode === AIR ? clamp(-r.vy * 0.035, -0.32, 0.3) : 0, 8, dt)
-    _q.setFromUnitVectors(Y, go.up).multiply(_y.setFromAxisAngle(Y, go.yaw)).multiply(_z.setFromAxisAngle(Z, -this.roll + (water ? Math.sin(t * 1.7) * 0.035 : 0))).multiply(_y.setFromAxisAngle(X, this.nose + (water ? Math.sin(t * 2.3 + 1) * 0.03 : 0))); ob.matrix.compose(_p.set(at.x, at.y - run.seat, at.z), _q, _s); ob.matrixWorldNeedsUpdate = true; ob.visible = who.visible
+    _q.setFromUnitVectors(Y, go.up).multiply(_y.setFromAxisAngle(Y, go.yaw)).multiply(_z.setFromAxisAngle(Z, -this.roll + (water ? Math.sin(t * 1.7) * 0.035 : 0))).multiply(_y.setFromAxisAngle(X, this.nose + (water ? Math.sin(t * 2.3 + 1) * 0.03 : 0))); ob.matrix.compose(_p.set(at.x, at.y - w.lift, at.z), _q, _s); ob.matrixWorldNeedsUpdate = true; ob.visible = who.visible
     // Snow or water that it throws up: more in bends, and while he brakes.
-    if (r.mode === AIR || !(w.speed > 4) || go.ended > 0) return; this.owed += dt * w.speed * (0.3 + Math.abs(k) * 1.5 + (r.mode === DUCK ? 0.4 : 0)); while (this.owed > 1) { this.owed--; g.fx(water ? 'drip' : 'skate', _p.set(at.x, at.y - run.seat + 0.05, at.z), { scale: water ? 1.5 : 1.1, sfx: false }) }
+    if (r.mode === AIR || !(w.speed > 4) || go.ended > 0) return; this.owed += dt * w.speed * (0.3 + Math.abs(k) * 1.5 + (r.mode === DUCK ? 0.4 : 0)); while (this.owed > 1) { this.owed--; g.fx(water ? 'drip' : 'skate', _p.set(at.x, at.y - w.lift + 0.05, at.z), { scale: water ? 1.5 : 1.1, sfx: false }) }
   }
   dispose() { this.ob.removeFromParent() }
 }

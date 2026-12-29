@@ -7,7 +7,7 @@ import { AIR, DOWN, DUCK, JUMP, LEFT, Legs, NONE, OUT, RAIL, RIGHT, RUN, WALL, s
 /** Steps between two moments at which something may be pressed; twice as many for whoever flies to any place, where there are most ways. */ const BEAT = 4, MOST = 8, DT = 1 / 60
 const beatOf = (m: Manner) => m.rows && !m.lanes ? MOST : BEAT
 /** Something worth going to, for whoever looks for more than a way through: a coin. */
-export interface Prize { s: number; x: number; y: number; worth: number; /** Somebody has it already. */ got?: boolean; /** It is no coin but this gift. */ gift?: unknown }
+export interface Prize { s: number; x: number; y: number; worth: number; /** Who has it already, a bit for each of those who run: everybody has coins of his own. */ got?: number; /** It is no coin but this gift. */ gift?: unknown }
 export interface ScoutOptions {
   /** Where the search begins and where it ends, metres along the way. */ from: number; to: number
   /** m/s at a place. */ speed: (s: number) => number
@@ -15,7 +15,7 @@ export interface ScoutOptions {
   field: Field
   /** Seconds between two presses. */ rest: number
   /** How many ways it follows side by side. */ width?: number
-  prizes?: readonly Prize[]
+  prizes?: readonly Prize[]; /** The bit of whoever looks for them. */ who?: number
   /** What a press costs, in coins: the more, the less he runs to and fro for them. */ pains?: number
 }
 /** A press and where it comes. */ export interface Press { s: number; act: number; /** Of whoever steers freely: where to, -1 to 1. */ steer?: number; lift?: number }
@@ -70,7 +70,7 @@ export class Scout {
   }
   /** Would anything come of this press at once? One that only waits is another way's. */
   private may(w: Way, act: number, m: Manner) { if (m.rows) return act === JUMP ? w.row < m.rows - 1 : act === DOWN ? w.row > 0 : true; if (act === JUMP) return m.jumps && w.mode !== AIR && !(w.mode === WALL && w.t < 0.2); if (act === DOWN) return m.ducks && w.mode !== WALL && !w.slam && !(w.mode === DUCK && w.low > 0.2); return true }
-  private gather(w: Way, from: number, to: number) { const l = this.o.prizes!; for (let i = this.taken; i < l.length && l[i].s <= to; i++) { const p = l[i]; if (p.s > from && !p.got && Math.abs(p.x - w.x) < 0.8 && p.y > w.y - 0.3 && p.y < w.y + 1.9) w.gain += p.worth } }
+  private gather(w: Way, from: number, to: number) { const l = this.o.prizes!, who = this.o.who ?? 0; for (let i = this.taken; i < l.length && l[i].s <= to; i++) { const p = l[i]; if (p.s > from && !(p.got! & who) && Math.abs(p.x - w.x) < 0.8 && p.y > w.y - 0.3 && p.y < w.y + 1.9) w.gain += p.worth } }
   /** All that makes a difference for what comes, as one number. */
   private key(w: Way) {
     const c = w.cool > 0 ? Math.min(15, Math.ceil(w.cool / (this.beat * DT))) : 0, { lanes, rows } = this.o.into; let k = w.mode * 8 + w.lane; k = k * 16 + (lanes && w.k < 1 ? 1 + Math.floor(w.k * 13) : 0); k = k * 128 + Math.max(0, Math.min(127, Math.round(w.x * this.fine) + 64)); k = k * 64 + Math.max(0, Math.min(63, Math.round(w.y * (rows && !lanes ? this.fine : 6)) + 4)); k = k * 16 + c

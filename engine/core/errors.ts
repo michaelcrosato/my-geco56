@@ -121,10 +121,12 @@ function describe(t: TypeSpec): string {
   if ('ref' in t) return `{ ${Object.keys((SCHEMAS as any)[t.ref]?.props ?? {}).slice(0, 8).join(', ')} }`
   return t.any.map(describe).join(' or ')
 }
+/** Which list of options these are. Where several would do, a creature or { model, gap }, the one that knows most of what stands there. */
 function refIn(t: TypeSpec, v: any): string | undefined {
   if (typeof t === 'string') return
   if ('ref' in t) return t.ref
-  if ('any' in t && typeof v === 'object' && v && !Array.isArray(v)) for (const x of t.any) { const r = refIn(x, v); if (r) return r }
+  if (!('any' in t) || typeof v !== 'object' || !v || Array.isArray(v)) return
+  let best: string | undefined, most = -1; for (const x of t.any) { const r = refIn(x, v); if (!r) continue; const props = (SCHEMAS as Record<string, Schema>)[r]?.props ?? {}, n = Object.keys(v).filter((k) => k in props).length; if (n > most) { most = n; best = r } } return best
 }
 /** The options that the entries of a list are made of. */
 const refOf = (t: TypeSpec): string | undefined => typeof t === 'string' ? undefined : 'arr' in t ? (typeof t.arr === 'object' && 'ref' in t.arr ? t.arr.ref : undefined) : 'any' in t ? t.any.map(refOf).find(Boolean) : undefined

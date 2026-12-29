@@ -103,7 +103,7 @@ const OWN = {
     things: { wall: ['rock_big', 'rock', 'rock_tall', 'drift'], mover: 'drift' }, palette: { ...PAL, stone: '#757368', stone2: '#a09c8c' },
   },
   space: {
-    beside: 'stars', road: 'panels', flies: true, speed: [14, 30], music: 'synthwave', sky: { space: 'aurora', planets: [{ kind: 'gas', rings: true, yaw: 0.5, pitch: 0.22, size: 0.42 }, { kind: 'ice', yaw: -0.7, pitch: 0.34, size: 0.12 }] }, chaser: { model: 'alien', tall: 1.6, y: 1.4 }, surface: 'metal',
+    beside: 'stars', road: 'panels', flies: true, speed: [14, 30], music: 'synthwave', sky: { space: 'aurora', planets: [{ kind: 'gas', rings: true, yaw: 0.5, pitch: 0.22, size: 0.42 }, { kind: 'ice', yaw: -0.7, pitch: 0.34, size: 0.12 }] }, chaser: { model: 'alien', tall: 1.6 }, surface: 'metal',
     things: { low: 'beams', high: 'highBeams', wall: 'pods', mover: 'drone' }, palette: { ...PAL, stone: '#8b95a5', stone2: '#aab4c4', metal: '#4d586a', accent: '#39e6ff', second: '#ff4fb0', main: '#ff7a2f' }, bends: { radius: 120, waves: 1.4 },
   },
 } satisfies Record<string, RunnerStyleOptions>

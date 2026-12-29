@@ -17,7 +17,7 @@ export interface LayOptions {
   field: Field; way: Way; ground: Ground
   /** m/s at a place, and how far the run has got towards its last speed there, 0 to 1. */ speed(s: number): number; share(s: number): number
   height: number; has: ReadonlySet<Need>; plans: Plan[]; /** Share of the kit's own phrases among them. */ phrases: number
-  corners: number; /** Seconds from gift to gift, 0: none but those that pieces bring. */ gifts: number; seed: number | string; /** Metres without anything at the beginning, and where the run ends. */ clear: number; long: number
+  corners: number; /** Is there anything to pick up? */ coins: boolean; /** Seconds from gift to gift, 0: none but those that pieces bring. */ gifts: number; seed: number | string; /** Metres without anything at the beginning, and where the run ends. */ clear: number; long: number
 }
 /** Seconds between two pieces, and between two presses that a proof may ask for: at the beginning and at the last speed. */ const REST = 0.4, PRESSES = [0.62, 0.4]
 /** Whoever comes out from behind something high has to see what lies there for so many seconds. */ const REACTS = 0.55
@@ -27,7 +27,7 @@ export interface LayOptions {
 /** A stretch with nothing on it. */ const EMPTY: Plan = { name: 'nothing', build() {}, long: 18, from: 0, to: Infinity, weight: 0 }
 
 /** A piece that has been proven. */
-export interface Laid { piece: RunnerPiece; coins: Prize[]; from: number; to: number; /** What brings one through it. */ path: Press[] }
+export interface Laid { piece: RunnerPiece; coins: Prize[]; gifts: Prize[]; from: number; to: number; /** What brings one through it. */ path: Press[] }
 export class Layer {
   /** So far everything is laid out, proven and ready to be shown. */ ready: number; /** Pieces that nobody has taken yet to show them. */ readonly fresh: Laid[] = []
   /** What had to go so that one gets through, by the name of the piece: for whoever writes pieces. */ readonly thinned = new Map<string, { times: number; at: number; kind: string; /** A piece of the game's own, which has not been told yet. */ tell: boolean }>()
@@ -89,7 +89,7 @@ export class Layer {
     }
   }
   private close(w: NonNullable<Layer['work']>) {
-    const { scout } = this, path = scout.path(), coins: Prize[] = [], { piece } = w; this.told.pieces++; this.told.presses += path.filter((p) => p.act).length; w.path = path; this.coins(w, coins); this.gift(w); this.ready = w.to; this.fresh.push({ piece, coins, from: w.from, to: w.to, path }); this.work = undefined
+    const { scout } = this, path = scout.path(), coins: Prize[] = [], { piece } = w; this.told.pieces++; this.told.presses += path.filter((p) => p.act).length; w.path = path; this.coins(w, coins); this.gift(w); this.ready = w.to; this.fresh.push({ piece, coins, gifts: piece.gifts.map((x) => ({ s: x.s, x: x.x, y: x.y, worth: 8, gift: x })), from: w.from, to: w.to, path }); this.work = undefined
   }
   /** Where one is who goes through as was found. */
   private along(w: NonNullable<Layer['work']>) {
@@ -102,7 +102,7 @@ export class Layer {
   }
   /** Coins: along a lane, in an arc over what has to be jumped there, or along the way that leads through. */
   private coins(w: NonNullable<Layer['work']>, out: Prize[]) {
-    const { o } = this, m = this.m; if (!w.piece.rows.length) return
+    const { o } = this, m = this.m; if (!w.piece.rows.length || !o.coins) return
     for (const r of w.piece.rows) {
       const v = o.speed(r.s0), step = r.count ? r.count > 1 && r.s1 > r.s0 ? (r.s1 - r.s0) / (r.count - 1) : Infinity : COIN * v, big = r.s1; for (let s = r.s0; s <= big + 1e-6; s += step) {
         if (r.x === undefined) { const l = this.along(w); let a = 0, b = l.length - 1; if (b < 0) break; while (b - a > 1) { const c = a + b >> 1; if (l[c].s < s) a = c; else b = c } const p = l[a], q = l[b], k = clamp((s - p.s) / Math.max(1e-6, q.s - p.s)); out.push({ s, x: p.x + (q.x - p.x) * k, y: (r.y ?? 0.95) + p.y + (q.y - p.y) * k, worth: 1 }); continue }
