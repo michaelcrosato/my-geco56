@@ -1,7 +1,9 @@
 // Stations: ring, trail, target, drops, beams, stairs, slopes, hill, lip, raft: what everybody can do without a word in skills.
 import { smooth, type Entity } from 'geco'
+import { bell } from '../bells'
 import { sheet } from '../garden'
 import { HARBOUR } from '../land'
+import { leap } from '../leap'
 import { chute, HILL, SIZE, SLIDE } from '../sizes'
 import { station, type Station, type Yard } from '../yard'
 
@@ -75,6 +77,7 @@ export const lawn: Station[] = [
         rows.forEach((z, i) => { if (i) run += Math.hypot(z - rows[i - 1], chute(z) - chute(rows[i - 1])); let s = 0; const at = cut.map(([x, up]) => [x, Math.max(-0.35, chute(z) + up)]); at.forEach(([x, up], k) => { if (k) s += Math.hypot(x - at[k - 1][0], up - at[k - 1][1]); pos.push(x, up, z - 8.5); uv.push(s / 1.4, run / 1.4); if (i && k) { const a = i * cut.length + k, b = a - cut.length; idx.push(b - 1, a - 1, b, b, a - 1, a) } }) }); return sheet(pos, uv, idx)
       }, right = (cut: number[][]) => cut.map(([x, up]) => [-x, up]).reverse()
       y.shape('run', skin(bed)); for (const s of [rim, right(rim)]) y.shape('chalk', skin(s)); for (const s of [under, right(under)]) y.shape('rubble', skin(s)); y.block('run', [0, chute(to) / 2 - 0.05, to + 0.03 - 8.5], [wide + 0.28, chute(to) + 0.1, 0.06], { round: 0.005 })
+      leap(y, to - 8.5, -1, [4, 6, 8, 10]); bell(y, [0, 3.55, -8], BACK) // the second one only for who came fast
     } }),
 
   station({ id: 'raft', at: [-6.5, -26.5], face: BACK, from: [0, 7.2], sign: 'The raft', post: [-2.6, 5.7], say: 'Jump aboard, and off again over there.', moves: ['jump'], show: 'run 0.64, jump 0.25, until land, run 0.26, jump 0.25, until land, run 0.3, stop 0.6',

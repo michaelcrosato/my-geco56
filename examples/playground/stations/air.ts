@@ -1,6 +1,7 @@
 // Stations: three, long, hoop, flips, spin, pound, heads, hedges: what one can do with one's legs in the air.
-import { t, THREE, type Game, type Maker, type Prop } from 'geco'
+import { THREE, type Game, type Maker, type Prop } from 'geco'
 import type { Body } from '../keys'
+import { leap } from '../leap'
 import type { V3 } from '../mason'
 import { BODY, height, lasts, rise } from '../sizes'
 import { station, type Station, type Yard } from '../yard'
@@ -56,18 +57,14 @@ export const air: Station[] = [
 
 /** Water in the track, between banks of stone. Whoever flies over it is told how far, from the edge that he left. */
 function ditch(y: Yard) {
-  const { g } = y, w = SIDE, wide = 1.7 /* the lawn begins to sink a metre and a half from the hole */, bank = DITCH + wide / 2
+  const w = SIDE, wide = 1.7 /* the lawn begins to sink a metre and a half from the hole */, bank = DITCH + wide / 2
   for (const s of [-1, 1]) {
     y.block('stone', [0, -0.09, s * bank], [(w + wide) * 2, 0.21, wide], { round: 0.03 }).block('rubble', [0, -0.9, s * (DITCH + 0.5)], [w * 2 + 2, 1.5, 1]).block('stone', [s * (w + wide / 2), -0.09, 0], [wide, 0.21, DITCH * 2], { round: 0.03 }).block('rubble', [s * (w + 0.5), -0.9, 0], [1, 1.5, DITCH * 2])
     // The edge from which one flies, and beyond the water how far it is.
-    y.block('run', [0, 0.004, s * bank], [3.2, 0.03, wide - 0.01], { round: 0.004 }).block('chalk', [0, 0.008, s * (DITCH + 0.1)], [3.2, 0.032, 0.16], { round: 0.004 }); for (const far of [6, 7]) y.block('chalk', [0, 0.012, s * (far - DITCH)], [3.2, 0.03, 0.05], { round: 0, air: true }).paint(`${far}`, [-s * 1.95, 0.03, s * (far - DITCH)], { flat: true, face: s > 0 ? 0 : BACK, tall: 0.5 })
+    y.block('run', [0, 0.004, s * bank], [3.2, 0.03, wide - 0.01], { round: 0.004 }).block('chalk', [0, 0.008, s * (DITCH + 0.1)], [3.2, 0.032, 0.16], { round: 0.004 });
   }
   y.notes(chain([0, 0, -DITCH - 0.25], [0, 1], SPRINT * 1.15, [[0.85, 6]]))
-  let edge = 0, best = 0; g.update(() => {
-    const me = g.player.entity as Body | undefined; if (!me) return; const x = Math.abs(me.pos.x - y.at[0]), z = me.pos.z - y.at[1]; if (!me.grounded) { if (x > 3) edge = 0; return }
-    if (edge * z < 0 && Math.abs(z) > DITCH - 0.3) { const far = Math.abs(z) + DITCH, first = !best, more = far > best + 0.05; if (more) best = far; g.hud.popup([me.pos.x, 1.9, me.pos.z], t`${t.num(far, 1)} m` /* so many metres */, { size: more ? 1.7 : 1.2, color: more && !first ? '#ffc020' : '#ffffff' }); if (more && !first) g.sfx('gem', { at: me }) }
-    edge = x < 3 && Math.abs(z) < DITCH + 2 ? Math.sign(z) : 0
-  })
+  leap(y, -DITCH, 1, [6, 7]); leap(y, DITCH, -1, [6, 7])
 }
 
 /** Paper in a hoop that hangs from a beam. A dive goes through it; whoever only runs at it swings the hoop, and tears it too. */

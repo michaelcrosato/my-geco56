@@ -20,7 +20,7 @@ export function post({ at, from, face = 0, look: a = face, post: own }: Station)
 export function signs(g: Game, place: Place, letters: Letters) {
   const all = place.stations, posts = all.filter((s) => s.sign).map((s) => { const p = post(s); return { s, ...p, y: g.groundAt(p.x, p.z), n: letters.board(s.sign!), shown: 0, there: 1, bent: new THREE.Vector2(), fast: new THREE.Vector2(), still: 0 } }), boards = letters.done()
   for (const p of posts) {
-    const group = groupOf(all, p.s), before = (e: Body) => e.grounded && e.pacing < 1 && !e.skills?.by?.carries && (e.pos.x - p.x) * Math.sin(p.a) + (e.pos.z - p.z) * Math.cos(p.a) < 0.3 && e.forward.dot(e.dirTo([p.x, p.z])) > 0.5
+    const group = groupOf(all, p.s), before = (e: Body) => !g.state.double && e.grounded && e.pacing < 1 && !e.skills?.by?.carries && (e.pos.x - p.x) * Math.sin(p.a) + (e.pos.z - p.z) * Math.cos(p.a) < 0.3 && e.forward.dot(e.dirTo([p.x, p.z])) > 0.5
     g.use(g.add(new THREE.Object3D(), { pos: [p.x, p.y, p.z], name: p.s.sign, tag: 'sign' }), { label: () => p.shown % group.length ? 'Show me more' : 'Show me', action: 'show', how: false, r: 2.6, prefer: -2, when: before, run: (e: Entity) => { const who = g.players.find((q) => q.entity === e && !q.bot); if (who) void double(g, place, group[p.shown++ % group.length], who) } })
   }
 
