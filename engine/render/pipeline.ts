@@ -171,7 +171,7 @@ export class Pipeline {
     const pass = gpu.pass(on, { label: x.name, clear: o.clear ? [0, 0, 0, 1] : null, depth: o.depth ? 'clear' : 'none', last: o.last }), rect = o.rect ?? on.rect; if (rect) pass.setViewport(...rect, 0, 1); if (o.only) pass.setScissorRect(...o.only); pass.setPipeline(p.made!); pass.setBindGroup(0, this.group, [this.at0]); pass.setBindGroup(1, gpu.dress(x).group); pass.draw(3); pass.end(); if (fresh) gpu.split()
   }
   /** Translates shaders in the background that will paint pictures like this one, and ends when they are there: then paint() holds nobody up. */
-  async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = gpu.patient; let all: Pipe[] = []; gpu.patient = false; try { all = list.map((x) => this.pipeOf(x, on)) } finally { gpu.patient = was } await Promise.all(all.map((p) => p.asked)) }
+  async ahead(list: Shader[], on: Canvas) { const { gpu } = this, was = [gpu.patient, gpu.foreseen]; let all: Pipe[] = []; gpu.patient = false; gpu.foreseen = true; try { all = list.map((x) => this.pipeOf(x, on)) } finally { [gpu.patient, gpu.foreseen] = was } await Promise.all(all.map((p) => p.asked)) }
   /** Runs a shader over a whole target, as part of the recording that is open. For pictures made outside a frame. */
   pass(x: Shader, on: Canvas, o: { clear?: boolean; rect?: [number, number, number, number]; /** Only these pixels of it. */ only?: [number, number, number, number] } = {}) { this.gpu.spare(); this.group = this.gpu.group0({}, true); this.at0 = this.gpu.eye(this.casting); this.run(x, on, o) }
   /** The eye of the round that ran last: all shaders of a round share it, for there is only room for so many eyes in a recording. */ private readonly bout = { round: 0, of: 0, frame: 0, at: 0 }

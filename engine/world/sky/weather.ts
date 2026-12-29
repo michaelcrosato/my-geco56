@@ -177,7 +177,7 @@ fn read(p: vec2f) -> vec4f { return textureLoad(tMap, clamp(vec2i(p), vec2i(0), 
 fn roof(p: vec2f) -> f32 { return read(p).b; }
 fn at(p: vec2f, i: i32) -> vec2f { return read(p + vec2f(0, f32(i))).rg; }
 ${tail}`, { tMap: u<any>(this.soft[0]) })]
-    if (g.tool.hold) this.ready = true; else g.render.pipeline.later(() => void g.render.pipeline.ahead(this.blur, face(this.soft[0])).then(() => { this.ready = true }))
+    const { pipeline } = g.render, ahead = () => pipeline.ahead(this.blur, face(this.soft[0])).then(() => { this.ready = true }); if (g.tool.hold) { void ahead(); this.ready = true } else pipeline.later(() => void ahead())
   }
   /** Can it be painted yet? Nobody misses it in the first picture. */ private ready = false
   /** Metres from the middle of what it shows to a place. */ off(p: Vector3) { return Math.hypot(this.at.x - p.x, this.at.z - p.z) }
