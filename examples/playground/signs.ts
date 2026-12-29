@@ -8,8 +8,8 @@ import type { Letters } from './letters'
 import type { Place, Station } from './yard'
 
 /** Metres from which its card is there. */ const NEAR = 4.6
-/** 'wall_kick' → 'Wall kick' */
-const nice = (name: string) => name[0].toUpperCase() + name.slice(1).replace(/_/g, ' ')
+/** 'wall_kick' → 'Wall kick'. One move goes up masts, trees and ivy, so it is called what it is on all of them. */
+const nice = (name: string) => ({ pole: 'Climb', pole_top: 'On top' })[name] ?? name[0].toUpperCase() + name.slice(1).replace(/_/g, ' ')
 /** What a sign speaks for: its own station, and those that say they go with it. */
 export const groupOf = (all: readonly Station[], s: Station) => [s, ...all.filter((x) => x.with === s.id)]
 /** The lines of its card: at most four, and none about a button that this game does not have. */
