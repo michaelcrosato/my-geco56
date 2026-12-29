@@ -51,7 +51,7 @@ export const walls: Station[] = [
   station({ id: 'ivy', at: [-3, 26.4], from: [2, -4.4], sign: 'The ivy', post: [3.6, -3.4], say: 'Jump at it and climb. [jump] takes you further.', moves: ['climb', 'climb_leap'], show: 'run 0.4, jump 0.3, until climb, run 0.6, right+run 0.5, jump, right+run 0.5, ahead+run 0.4, jump, run 1.4, stop 0.5', build(y) { y.g.ivy({ at: y.to(0, 0, 2.6), size: [7, ROOF], rot: BACK, bloom: true }) } }),
 
   // One leads to the next, from the gate to the tower, without a foot on the ground: a rope, the bars of the pergola, the bar for the washing, a rail, and up onto the roof.
-  station({ id: 'rope', at: [-12, 18], face: LEFT, from: [-5.4, 0], sign: 'The high road', post: [-3.4, 2.5], say: 'Swing on the rope, and let go when it glints.', moves: ['rope'], show: 'run 0.6, jump 0.3, until rope, run 0.5, jump 0.3, until go, stop 0.6',
+  station({ id: 'rope', at: [-12, 18], face: LEFT, from: [-5.4, 0], sign: 'The high road', post: [-3.2, -2.2], say: 'Swing on the rope, and let go when it glints.', moves: ['rope'], show: 'run 0.6, jump 0.3, until rope, run 0.5, jump 0.3, until go, stop 0.6',
     build(y) {
       for (const s of [-1, 1]) { y.block('oak', [0, 3.1, s * 1.75], [0.22, 6.2, 0.22]); for (const k of [-1, 1]) y.block('oak', [k * 0.62, 0.62, s * 1.75], [0.14, 1.7, 0.14], { turn: LEFT, tip: k * 0.72, air: true }) } y.block('oak', [0, 6.2, 0], [0.26, 0.24, 4.1], { round: 0.03 }); y.g.rope({ at: y.to(0, 6.06, 0), h: 4.7 })
       y.block('stone', [8.4, 1.32, 0], [2.4, 3.04, 2.4]).block('paving', [8.4, 2.92, 0], [2.6, 0.16, 2.6], { round: 0.03 })
@@ -74,7 +74,7 @@ export const walls: Station[] = [
       y.g.camera.hint({ at: y.to(0, 1, 0), size: [3.4, 4, 1.2], pitch: 0.82, distance: 4.7 }) // whoever begins here is seen over the beams behind his back
       y.block('rubble', [0, 0.38, 1.9], [3.3, 0.76, 0.34]).block('hands', [0, 0.82, 1.9], [3.36, 0.12, 0.42], { round: 0.03 }).block('rubble', [2.6, 0.44, 2.4], [1.7, 0.88, 1.7]).block('hands', [2.6, 0.94, 2.4], [1.76, 0.12, 1.76], { round: 0.03 }); for (const s of [-1, 1]) y.block('oak', [-2.6 + s * 0.78, 0.36, 1.9], [0.1, 0.72, 0.1]); y.block('oak', [-2.6, 0.33, 1.9], [1.5, 0.4, 0.06]).block('hands', [-2.6, 0.64, 1.9], [1.7, 0.12, 0.12], { round: 0.03 })
     } }),
-  station({ id: 'wallrun', at: [25.6, -4], from: [0.5, -7], sign: 'The blue wall', post: [-0.9, -6.9], say: 'Sprint beside it and [jump]: you run along it.', moves: ['wall_run'], pits: [{ at: [-0.1, 0.4, 2.6, 5.6], deep: 0.8 }], show: 'sprint 0.55, turn 16, jump 0.3, sprint 0.9, until land, ahead+run 0.4, stop 0.5',
+  station({ id: 'wallrun', at: [25.6, -4], from: [0.5, -7], sign: 'The blue wall', post: [2.9, -6.9], say: 'Sprint beside it and [jump]: you run along it.', moves: ['wall_run'], pits: [{ at: [-0.1, 0.4, 2.6, 5.6], deep: 0.8 }], show: 'sprint 0.55, turn 16, jump 0.3, sprint 0.9, until land, ahead+run 0.4, stop 0.5',
     build(y) { y.block('rubble', [1.85, 1.75, 0], [0.5, 3.5, 13]).block('stone', [1.85, 3.58, 0], [0.7, 0.16, 13.2], { round: 0.04 }); blue(y, [1.59, 1.75, 0.4], [0.04, 2.2, 8.4]) } }),
 ]
 

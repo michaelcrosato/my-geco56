@@ -63,11 +63,6 @@ export const WAYS: Record<'chain' | 'tower', { from: Start; legs: readonly Leg[]
     { to: tower(82, 7), push: 'walk', near: 0.3, how: by('turn 112, run 0.32, jump 0.3, turn 70, until high_bar, run 1, until ripe, jump 0.3, until land') }, { to: tower(82, 1.4), near: 0.6, press: [{ key: 'jump', at: tower(82, 2.6), before: 1.9, hold: 0.35 }] }, { to: tower(0, 0), near: 0.4, press: [{ key: 'jump', at: tower(0, 0), before: 0.8, hold: 0.3 }] },
   ] },
 }
-/** On the lawn, for the title: she walks, runs and throws herself about, round and round. */
-export const LAWN: readonly Leg[] = [
-  { to: [4.5, -4.5], push: 'walk' }, { to: [6.5, 2.5], push: 'run' }, { to: [1, 7], push: 'run', press: [{ key: 'jump', at: [4, 5], before: 1.2, hold: 0.25 }] }, { to: [-6, 4.5], push: 'walk' }, { to: [-6.5, -2], push: 'run' }, { to: [0, 0], push: 'run', press: [{ key: 'roll', at: [-3, -1], before: 1 }] },
-  { to: [6, -1.5] }, { to: [1, -7] }, { to: [-5, -4], push: 'run', press: [{ key: 'jump', at: [-2, -5.5], before: 1.2, hold: 0.25 }] }, { to: [-4, 2], push: 'walk' }, { to: [0, 1], push: 'walk' },
-]
 /** Runs such legs: once, from the last place back to the first, or round and round. */
 export function run(all: readonly Leg[], how: 'once' | 'back' | 'round' = 'once'): Driver {
   const back = how === 'back', legs = all.filter((l) => !l.only || l.only === (back ? 'back' : 'out')), used = new Set<Press>(); let way = back ? legs.map((l, i) => ({ ...legs[Math.min(i + 1, legs.length - 1)], to: l.to, near: l.near })).reverse() : legs, i = back ? 1 : 0, key = '', left = 0, busy = way[i].how?.()

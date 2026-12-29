@@ -72,7 +72,7 @@ export const world: Station[] = [
 
   // ---- the pond ----
   station({ id: 'shallows', at: [-19, -21], face: BACK, from: [0, 5], with: 'bank', moves: ['go'], show: 'run 0.9, left+run 1.7, back+run 1.2, stop 0.6' }),
-  station({ id: 'bank', at: [-26, -20], face: BACK, from: [0, 4.6], sign: 'The lake', post: [1.9, 4.6], say: 'Swim against an edge, and you climb out.', moves: ['swim', 'climb_out'], show: 'run 1.6, stop 0.9, back+run 2.7, stop 0.5',
+  station({ id: 'bank', at: [-26, -20], face: BACK, from: [0, 4.6], sign: 'The lake', post: [-3.4, 3.2], say: 'Swim against an edge, and you climb out.', moves: ['swim', 'climb_out'], show: 'run 1.6, stop 0.9, back+run 2.7, stop 0.5',
     build(y) { y.block('oak', [0, -0.03, 0], [1.9, 0.16, 5.4], { round: 0.03 }); for (const z of [-2.4, -0.2, 2]) for (const s of [-1, 1]) y.block('oak', [s * 0.86, -1.35, z], [0.2, 2.9, 0.2], { round: 0.03 }); y.block('oak', [0, -0.75, -2.5], [1.6, 1.1, 0.1]).block('hands', [0, 0.052, -2.62], [1.9, 0.02, 0.18], { round: 0.004 }) } }),
   station({ id: 'deep', at: [-38, -20], face: BACK, from: [0, 4.8], with: 'bank', say: 'Off the tower [roll] is a header. [crouch] dives deeper.', moves: ['dive_in', 'sink', 'kick_up', 'leap_out'], show: 'run 0.6, until ladder, run 1.25, sprint 0.18, roll 0.1, stop 0.8, hold crouch, turn 100, run 0.85, drop crouch, jump 0.13, stop 1.2, turn -100, run 0.75, jump 0.2, wait 0.45, stop 1.8',
     build(y) {

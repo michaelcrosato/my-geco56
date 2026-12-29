@@ -14,7 +14,7 @@ export const lawn: Station[] = [
   station({ id: 'ring', at: [0, 0], from: [0, -9], sign: 'The lawn', post: [-3.6, -8.2], say: ['A little push: you tiptoe. [sprint]: you fly.', '[jump], [roll], [dash]: try them while you run.'], moves: ['go', 'roll', 'jump', 'dash', 'skid', 'air_jump', 'breath'],
     show: 'creep 1.2, walk 0.8, run 0.7, sprint 0.8, back+sprint 0.9, left+sprint 0.2, jump 0.25, until land, run 0.45, roll, run 0.5, stop 0.6' }),
 
-  station({ id: 'trail', at: [19, -17], face: LEFT, from: [-10, 1.88], sign: 'The long wall', post: [-9.6, -0.6], say: 'Run close to the wall, and your hand finds it.', moves: ['trail'], show: 'sprint 2.6, stop 0.5',
+  station({ id: 'trail', at: [19, -17], face: LEFT, from: [-10, 1.88], moves: ['trail'], show: 'sprint 2.6, stop 0.5',
     build(y) {
       // Smooth plaster for the left hand, with a yellow band where the palm lies.
       const z = 1.14, h = 2.5; y.block('plaster', [0, h / 2, z], [16, h, 0.44]).block('rubble', [0, 0.18, z - 0.02], [16.1, 0.36, 0.5]).block('stone', [0, h + 0.06, z], [16.2, 0.12, 0.62], { round: 0.03 }).block('hands', [0, SIZE.hand, z + 0.19], [15.2, 0.17, 0.066], { round: 0.004, air: true })

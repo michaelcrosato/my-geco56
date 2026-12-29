@@ -24,6 +24,6 @@ function hut(y: Yard) {
 }
 /** Ivy, a ledge that leads round, a ladder: up there one sees over all of the garden. */
 function lookout(y: Yard) {
-  const { g } = y, at = (a: number, r: number, up: number): V3 => [Math.sin(a) * r, up, Math.cos(a) * r], face = -2; turret(y, [0, 0], 2.2, 11); y.ring('trim', [0, 5, 0], [2.1, 3.1], 0.2)
-  g.ivy({ at: y.to(...at(face, 2.22, 0)), size: [2.6, 5.1], rot: y.turn + face, round: 2.2, bloom: true }); const back = face + 2.4; g.ladder({ at: y.to(...at(back, 2.35, 5.2)), rot: y.turn + back, h: 6.1 })
+  const { g } = y, at = (a: number, r: number, up: number): V3 => [Math.sin(a) * r, up, Math.cos(a) * r], front = -2, back = front + 2.4; turret(y, [0, 0], 1.9, 11); y.drum('stone', [0, -0.6, 0], 2.9, 5.8).ring('trim', [0, 5, 0], [2.6, 2.98], 0.2)
+  g.ivy({ at: y.to(...at(front, 2.92, 0)), size: [2.8, 5.2], rot: y.turn + front, round: 2.9, bloom: true }); g.ladder({ at: y.to(...at(back, 2.02, 5.2)), rot: y.turn + back, h: 5.9 })
 }

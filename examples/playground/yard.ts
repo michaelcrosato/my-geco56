@@ -70,7 +70,7 @@ export class Yard {
 }
 
 /** Where somebody begins: a place, and the way he looks, and the view if that is another one. */
-export interface Start { id: string; pos: [number, number, number]; yaw: number; look?: number }
+export interface Start { id: string; pos: [number, number, number]; yaw: number; look?: number; /** How far the view looks down, if it is not as usual. */ pitch?: number }
 export interface Place {
   readonly stations: readonly Station[]
   /** The start of a station by its address, the one behind # if none is given, or that of the lawn. */ start(id?: string): Start
@@ -79,7 +79,7 @@ export interface Place {
   /** Runs the lap, or runs it back. */ lap(back?: boolean): Promise<void>
 }
 /** Where everything begins: on the blue track, the sun behind her shoulder, arrows ahead, the great tower to the right. */
-const HOME: Start = { id: '', pos: [-21.5, 0, -14], yaw: Math.PI / 2, look: 1.2 }
+const HOME: Start = { id: '', pos: [-21.5, 0, -14], yaw: Math.PI / 2, look: 0.95, pitch: 0.01 }
 
 export function yard(g: Game, stations: readonly Station[]): Place {
   const track = along(), clear: Plot[] = [PLACES.green, [-6.5, -19.6, 13, 5.4], [-20.8, 24.4, 9.6, 4.6], ...stations.map(placeOf).filter((p) => p !== undefined)]
@@ -90,7 +90,7 @@ export function yard(g: Game, stations: readonly Station[]): Place {
   land(g, { mown, way, pits: stations.flatMap((s) => (s.pits ?? []).map((p) => ({ deep: p.deep, at: [p.at[0] + s.at[0], p.at[1] + s.at[1], p.at[2], p.at[3]] as Plot }))) })
   const mason = new Mason(g), letters = new Letters(g), notes = new Notes(g); const all = new Yard(g, mason, letters, notes, [0, 0]); garden(g, all); castle(all); town(all); for (const s of stations) { const y = new Yard(g, mason, letters, notes, s.at); s.build?.(y); if (s.bell) bell(y, s.bell, s.face) }
   const start = (id = location.hash.slice(1)): Start => { const s = stations.find((x) => x.id === id); if (!s) return HOME; const x = s.at[0] + s.from[0], z = s.at[1] + s.from[1]; return { id, pos: [x, g.groundAt(x, z), z], yaw: s.face ?? 0, look: s.look } }
-  const begin = ({ pos, yaw, look = yaw }: Start) => { const e = g.player.entity as Body, cam = g.player.camera; release(g.player); e.pos.set(...pos); e.vel.set(0, 0, 0); e.yaw = yaw; e._snap(); cam.yaw = look; cam.cut() }
+  const begin = ({ pos, yaw, look = yaw, pitch = 0.15 }: Start) => { const e = g.player.entity as Body, cam = g.player.camera; release(g.player); e.pos.set(...pos); e.vel.set(0, 0, 0); e.yaw = yaw; e._snap(); cam.yaw = look; cam.pitch = pitch; cam.cut() }
   const show = (id: string) => { const s = stations.find((x) => x.id === id) ?? fail(`There is no station "${id}".`, `Stations: ${stations.map((x) => x.id).join(', ')}.`); begin(start(id)); return drive(g, showing(g, s)) }
   const lap = (back = false) => { const [a, b] = back ? [LAP.at(-1)!.to, LAP.at(-2)!.to] : [HOME.pos.filter((_, i) => i !== 1), LAP[0].to]; begin({ id: '', pos: [a[0], g.groundAt(a[0], a[1]), a[1]], yaw: Math.atan2(b[0] - a[0], b[1] - a[1]) }); return drive(g, run(LAP, back ? 'back' : 'once')) }
   const place: Place = { stations, start, begin, show, lap }; signs(g, place, letters); mason.done(); notes.done()

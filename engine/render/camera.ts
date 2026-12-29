@@ -59,6 +59,12 @@ export interface CameraPortraitOptions {
   /** What fills the picture. Default the face of people, the whole body of anything taller than 2.4 m. */
   of?: 'face' | 'body'
 }
+export interface CameraArriveOptions {
+  /** Seconds until it is there. Default 3. */
+  seconds?: number
+  /** What it looks at on its way: a tower, a boss, a place. Default whom it follows. */
+  look?: Entity | Place
+}
 /** A change of view for a part of the level. */
 export interface CameraHintOptions {
   /** Middle of the place where it holds. */
@@ -96,7 +102,7 @@ const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'he
 }
 /** Metres of view for a hero of some height: a grown person fills 12 to 18 % of the picture, small ones are seen closer, but with room to jump. */
 const VIEW: Partial<Record<CameraMode, (h: number) => number>> = { side: (h) => 4.9 + 3.3 * h, iso: (h) => 5 + 3.6 * h, top: (h) => 4.7 + 3.5 * h }
-const _box = new Box3(), _at = new Vector3(), _first = new Vector3(), _d = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0)
+const _box = new Box3(), _at = new Vector3(), _first = new Vector3(), _d = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _m = new Matrix4(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0)
 
 /** Bones of heads. */
 const heads = new WeakMap<object, any>()
@@ -123,11 +129,11 @@ export class CameraRig {
   /** The view is given in metres, so small screens may see less of it. */ private fits = false
   /** @internal What it looks at. */ readonly aim = new Vector3(); /** @internal Seconds since the player looked about himself. */ idle = 0; /** @internal Nothing has been seen yet of this view. */ fresh = true; private seat = new Vector3(); private near = 1; private dolly = 1
   /** Seconds since the last picture, also in a pause. */ private real = 0; private trauma = 0; private kickV = new Vector3(); private kickP = 0; private punchFov = 0; private t = 0; private bob = 0; private lead = new Vector3()
-  private hints: { o: CameraHintOptions; at: Vector3; k: number; /** Was its target there on the last picture? */ there: boolean; /** Taken away: it only glides back. */ gone: boolean }[] = []; private level = 0; private look1 = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number }; private track?: { points: Vector3[]; step: number; length: number; s: number }
+  private hints: { o: CameraHintOptions; at: Vector3; k: number; /** Was its target there on the last picture? */ there: boolean; /** Taken away: it only glides back. */ gone: boolean }[] = []; private level = 0; private look1 = 0; private from?: { p: Vector3; q: Quaternion; t: number; s: number; at: Vector3; fov: number; /** Along here it comes, and looks at this. */ way?: CatmullRomCurve3; look?: Entity | Place }; private track?: { points: Vector3[]; step: number; length: number; s: number }
   private film?: { start: number; dur: number; a: Vector3; b: Vector3; la: Place; lb: Place; /** Metres above the feet it looks at, and degrees. */ up?: number; fov?: number; /** Goes along with somebody, from where they stood. */ on?: Entity; x?: number; z?: number }
   /** @internal Films from outside instead of the game's own view, as the clips of attract mode do: places the camera and what it looks at on every frame, and gives its degrees. */ director?: (cam: PerspectiveCamera, aim: Vector3, dt: number) => number
   /** Is a cutscene shot running? */
-  get inShot() { return !!this.film || !!this.director }
+  get inShot() { return !!this.film || !!this.director || !!this.from?.way }
   constructor(readonly g: Game) { this.three.position.set(0, 6, -12); this.three.lookAt(0, 0, 0) }
 
   /** Follows an entity (or several, or a place) in one of the camera modes. */
@@ -181,6 +187,13 @@ export class CameraRig {
     }
     const q = best ?? { a: 0, p: 0.1, d: D }, d = Math.max(0.5, q.d), from = dir(q.a + 0.12 * Math.sign(q.a || 1), q.p, new Vector3()).multiplyScalar(d * 1.12).add(at), to = dir(q.a, q.p, new Vector3()).multiplyScalar(d * 0.94).add(at), seconds = o.seconds ?? 3
     this.film = { start: this.g.time, dur: Math.max(0.01, seconds), a: from, b: to, la: e, lb: e, up, fov: Math.min(75, 2 * Math.atan(see / 2 / d) * 180 / Math.PI), on: e, x: e.drawnAt.x, z: e.drawnAt.z }; this.three.fov = this.film.fov!; this.g.render.pipeline.cut(); return this.filmed(this.film, seconds)
+  }
+  /** Opens a level: flies in along these places, the first is where it begins, and comes down to its own view of whom it follows without a cut. One plays meanwhile: any button and any push of the stick takes the view there at once. */
+  arrive(path: readonly Place[], o: CameraArriveOptions = {}): Promise<void> {
+    check(o, 'CameraArriveOptions', 'g.camera.arrive'); if (!Array.isArray(path) || path.length < 2) fail('g.camera.arrive() needs two places or more: where the flight begins, and what it passes.', 'Example: g.camera.arrive([[40, 20, -30], [10, 9, -20]], { look: tower }).')
+    const { g } = this, cam = this.three, gr = (x: number, z: number) => g.groundAt(x, z), f: NonNullable<CameraRig['from']> = this.from = { p: new Vector3(), q: new Quaternion(), t: 0, s: Math.max(0.5, o.seconds ?? 3), at: new Vector3(), fov: cam.fov, look: o.look, way: new CatmullRomCurve3(path.map((p) => toVec(p, new Vector3(), gr, 'g.camera.arrive path')), false, 'centripetal') }
+    const off = g.update(() => { if (this.from === f && f.t > 0.2 && g.players.some((p) => !p.bot && (p.input._any() || Math.hypot(p.input.move.x, p.input.move.y) > 0.3))) this.from = { p: cam.position.clone(), q: cam.quaternion.clone(), t: 0, s: 0.6, at: this.aim.clone(), fov: cam.fov } })
+    return g.until(() => this.from !== f).then(off)
   }
   /** Shakes the view: 0.2 a step, 0.5 a hit, 1 an explosion. */
   shake(amount = 0.5) { this.trauma = Math.min(1.2, this.trauma + amount * (this.g.save.$shake ?? 1)) }
@@ -417,7 +430,10 @@ export class CameraRig {
   private finish(dt: number, fov: number) {
     const cam = this.three, f = this.from; this.part(dt)
     if (f) { // gliding over from the view before, which goes along with what is looked at
-      const { real } = this; f.t += real; const u = clamp(f.t / f.s), k = u * u * u * (u * (u * 6 - 15) + 10); f.p.add(_g.copy(this.aim).sub(f.at).multiplyScalar(f.t > real * 1.5 ? 1 : 0)); f.at.copy(this.aim); cam.position.lerp(f.p, 1 - k); cam.quaternion.slerp(f.q, 1 - k); fov = f.fov + (fov - f.fov) * k; cam.fov = fov; if (u >= 1) this.from = undefined
+      const { real } = this; f.t += real; const all = clamp(f.t / f.s), u = f.way ? clamp((all - 0.35) / 0.65) : all, k = u * u * u * (u * (u * 6 - 15) + 10)
+      if (f.way) { f.way.getPointAt(all, f.p); cam.position.lerp(f.p, 1 - k); const l = f.look; l ? toVec(l instanceof Entity ? l.drawnAt : l, _g, (x, z) => this.g.groundAt(x, z)) : _g.copy(this.aim); f.q.setFromRotationMatrix(_m.lookAt(cam.position, _g, cam.up)); f.fov = fov }
+      else { f.p.add(_g.copy(this.aim).sub(f.at).multiplyScalar(f.t > real * 1.5 ? 1 : 0)); f.at.copy(this.aim); cam.position.lerp(f.p, 1 - k) }
+      cam.quaternion.slerp(f.q, 1 - k); fov = f.fov + (fov - f.fov) * k; cam.fov = fov; if (all >= 1) this.from = undefined
     }
     if (this.trauma > 0) { const k = this.trauma * this.trauma, t = this.t * 22; _e.set(noise2(t, 1.3) * 0.07 * k, noise2(t, 7.7) * 0.07 * k, noise2(t, 13.1) * 0.09 * k); cam.quaternion.multiply(_q.setFromEuler(_e)); cam.position.add(_c.set(noise2(t, 21) * 0.25 * k, noise2(t, 29) * 0.25 * k, 0).applyQuaternion(cam.quaternion)); this.trauma = Math.max(0, this.trauma - dt * 1.5) }
     if (this.roll) cam.rotateZ(this.roll)

@@ -41,7 +41,7 @@ export const air: Station[] = [
       y.shape('chalk', new THREE.RingGeometry(1.02, 1.16, 36).rotateX(-Math.PI / 2).translate(0, 0.012, 0), { air: true })
     } }),
 
-  station({ id: 'pound', at: [17.2, 13.4], from: [-2, -2.7], sign: 'Knock them in', post: [-3.8, -2.4], say: '[crouch] in the air, and you come down hard.', moves: ['pound', 'pound_jump'], show: 'run 0.26, jump 0.3, crouch 0.1, until land, stop 0, jump 0.3, wait 0.1, crouch 0.1, until land, jump 0.3, wait 0.1, crouch 0.1, until land, left+run 0, jump 0.3, wait 0.32, crouch 0.1, until land, stop 0.3, ahead+run 0.4, stop 0.4',
+  station({ id: 'pound', at: [17.2, 13.4], from: [-2, -2.7], with: 'three', say: '[crouch] in the air, and you come down hard.', moves: ['pound', 'pound_jump'], show: 'run 0.26, jump 0.3, crouch 0.1, until land, stop 0, jump 0.3, wait 0.1, crouch 0.1, until land, jump 0.3, wait 0.1, crouch 0.1, until land, left+run 0, jump 0.3, wait 0.32, crouch 0.1, until land, stop 0.3, ahead+run 0.4, stop 0.4',
     build: stakes }),
 
   station({ id: 'heads', at: [21.8, -4], from: [0, -8.6], sign: 'Spring heads', post: [2, -7.9], say: 'Land on one, and it throws you to the next.', moves: ['stomp'], bell: [0, 1.02 + rise() + BODY.tall - 0.1, 11.1], show: 'run 0.42, jump 3.4, until land, stop 0.5',
