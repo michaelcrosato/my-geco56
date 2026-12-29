@@ -87,7 +87,7 @@ export class Wakes {
   }
   /** What a thing does to the water it lies in. */
   private weigh(e: Entity) {
-    const x = e as Entity & { half?: Vector3; mid?: Vector3; keel?: number; mover?: unknown; radius?: number; height?: number; kind?: string; surface?: string }, kind = e.body?.kind, { pos: p } = e, { waves } = this
+    const x = e as Entity & { half?: Vector3; mid?: Vector3; keel?: number; mover?: unknown; radius?: number; height?: number; kind?: string; surface?: string; swimming?: boolean }, kind = e.body?.kind, { pos: p } = e, { waves } = this
     const boat = x.half && (x.kind === 'boat' || x.kind === 'hover' || x.surface === 'water'), walks = !boat && x.mover !== undefined; if (!boat && !walks && !e._afloat && kind !== 'dynamic' && kind !== 'kinematic') return
     const top = this.g.water.height(p.x, p.z); if (top === -Infinity) return
     let l = this.lies.get(e); if (!l) this.lies.set(e, l = { x: p.x, y: p.y, z: p.z, much: 0 })
@@ -96,8 +96,10 @@ export class Wakes {
       this.hull(p, e.vel.x, e.vel.z, headOf(e), h.x, h.z, hovers ? 0.06 : keelOf(x), hovers ? 0.06 : clamp(h.y * 0.35, 0.15, 1.6), l.much, hovers ? 0.5 : 0.95); return
     }
     if (walks) {
-      const tall = x.height ?? 1.7, deep = top - p.y; if (deep < 0.12 || deep > tall + 0.3) return; const fast = flat(e.vel.x, e.vel.z), r = clamp(x.radius ?? 0.4, 0.3, 3), swims = deep > tall * 0.45; if (fast < 0.3) return
-      const depth = (swims ? 0.05 : 0.03) * r / 0.4 + Math.min(0.3, fast * 0.045) * Math.min(1, r / 0.4); waves.push(p.x, p.z, Math.max(0.85, r * 1.6), Math.max(0.85, r * (swims ? 2.4 : 1.6)), ...headOf(e), depth); if (fast > 1.2) waves.whiten(p.x, p.z, Math.max(0.6, r * 1.3), clamp((fast - 1) * 0.08, 0, 0.2)); return
+      // The place of a person who swims is that of his hips, close under the surface; whoever stands has it at his feet, and so do creatures.
+      const tall = x.height ?? 1.7, deep = top - p.y + (x.swimming && 'cues' in x ? 0.5 * tall : 0); if (deep < 0.12 || deep > tall + 0.3) return; const fast = flat(e.vel.x, e.vel.z), r = clamp(x.radius ?? 0.4, 0.3, 3), swims = deep > tall * 0.45; if (fast < 0.3) return
+      // Whoever swims lies on it and pushes hardly anything aside. More, and he would ride up and down on waves of his own.
+      const depth = x.swimming ? (0.015 + Math.min(0.09, fast * 0.022)) * r / 0.4 : (swims ? 0.05 : 0.03) * r / 0.4 + Math.min(0.3, fast * 0.045) * Math.min(1, r / 0.4); waves.push(p.x, p.z, Math.max(0.85, r * 1.6), Math.max(0.85, r * (swims ? 2.4 : 1.6)), ...headOf(e), depth); if (fast > 1.2) waves.whiten(p.x, p.z, Math.max(0.6, r * 1.3), clamp((fast - 1) * 0.08, 0, 0.2)); return
     }
     // What rides on the water like a ship on rails, moved by the game, leaves a wake as well.
     if (e._afloat) { const { w, l: long, deep, sin, cos, o } = e._afloat, vx = (p.x - l.x) / DT, vz = (p.z - l.z) / DT, fast = flat(vx, vz); l.x = p.x; l.z = p.z; if (!o.drift && fast > 0.5 && fast < 60) this.hull(p, vx, vz, [sin, cos], w / 0.7, long / 0.7, deep, clamp(deep, 0.1, 1.6), 1, 0.95, 0.85); return }

@@ -2,7 +2,7 @@
 // and nothing leads back. There are two copies, this step and the one before, so that a frame can stand between them.
 import { Vector3 } from 'three'
 import type { Entity } from '../../core/entity'
-import { toVec, type Place } from '../../core/math'
+import { clamp, smooth, toVec, type Place } from '../../core/math'
 import type { Action } from '../anim'
 import type { Load } from '../carry'
 import type { Grip, HeroMove, LimbName, Side, Stance, V3 } from './move'
@@ -45,6 +45,7 @@ export interface Cue {
   /** What he looks at. */ look?: V3
   /** @internal Where the handle he is working goes between steps. */ part?: { until: number; show(alpha: number): void }
   /** @internal Small pickup or key to leave out of the head clearance probe. */ pickup?: Entity
+  /** Where the head of his tool meets what he works on. */ hit?: V3
   /** What he carries: it is drawn where his chest takes it (char/carry.ts). */ load?: Load
   /** Of moves with hips: 'seat': where his hips are on it, seen from his feet: metres over them, behind them and to his left; how far behind while he lies, and how far he is turned then. */ seat?: { up: number; back: number; aside: number; lies: number; turn: number
     /** To the near edge and up to the seat, measured from his feet. */
@@ -60,7 +61,7 @@ const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', l
 export class Note implements Cue {
   tick = -1; still = true; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; roof = Infinity; going = false; phase = 0; steps = 0
   floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0 }; readonly wind = xyz(); wet = 0; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3; load?: Load; seat?: Cue['seat']
-  pickup?: Entity
+  pickup?: Entity; hit?: V3
   part?: Cue['part']
   overhead = 0
   ledge?: Cue['ledge']; readonly lip = { rise: 0, gap: 0 }
@@ -69,7 +70,7 @@ export class Note implements Cue {
   constructor(readonly jolts: readonly Jolt[]) {}
   /** Begins as the record before it was, so that rules write down only what changes. */
   follow(b: Note) {
-    this.part = b.part
+    this.part = b.part; this.hit = b.hit
     this.overhead = b.overhead
     this.ledge = b.ledge && Object.assign(this.lip, b.ledge)
     this.water = b.water && Object.assign(this.pool, b.water)
@@ -99,6 +100,10 @@ export class Cues {
 /** Radians that nobody turns in a step by and by: he has turned at once. */
 export const AT_ONCE = 0.5
 export const copy = (to: V3, from: V3) => { to.x = from.x; to.y = from.y; to.z = from.z; return to }
+/** Metres a second at which a wind blows in his face. */
+export const headwind = (c: Cue) => -(c.wind.x * Math.sin(c.yaw) + c.wind.z * Math.cos(c.yaw))
+/** How hard he has to fight a wind to go on, 0..1: by how much of the speed at which he goes it takes from him. */
+export function fights(c: Cue) { const into = headwind(c), own = into + c.vel.x * Math.sin(c.yaw) + c.vel.z * Math.cos(c.yaw); return into < 1 || own < 0.6 ? 0 : clamp((into / own - 0.45) / 0.45) * smooth(1, 2, into) }
 /** The first knock after the one with this number. */
 export function after(q: Cue, n: number): Jolt | undefined { let j: Jolt | undefined; for (const x of q.jolts) if (x.n > n && (!j || x.n < j.n)) j = x; return j }
 

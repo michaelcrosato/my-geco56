@@ -39,18 +39,20 @@ const GLASS: Omit<Hook, 'uniforms'> = {
   } else { s.rough = mix(0.05, 0.9, cloth.a); s.alpha = mix(0.1, 1.0, cloth.a); s.albedo = mix(vec3f(0.02), cloth.rgb * 0.7, cloth.a); }`,
 }
 export class Panes {
-  readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>; /** Does one see the rooms behind it, from how near, and how high they are. */ readonly house = new Vector4(0, 20, 2.7, 0); /** How strongly the rooms shine, how much of them the glass hides by day, and whether curtains hang there. */ readonly sun = new Vector4(1, 0.5, 0, 0)
+  readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>; /** How many of its corners are windows of rooms: those of the attic come last. */ private rooms = 0; /** Does one see the rooms behind it, from how near, and how high they are. */ readonly house = new Vector4(0, 20, 2.7, 0); /** How strongly the rooms shine, how much of them the glass hides by day, and whether curtains hang there. */ readonly sun = new Vector4(1, 0.5, 0, 0)
   constructor(readonly g: Game, readonly list: Pane[], tall: number, curtains: boolean) {
     const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], own: number[] = [], idx: number[] = []; this.house.z = tall; this.sun.z = +curtains
     for (const [k, p] of list.entries()) {
       const t = unit(cross([0, 1, 0], p.n)), at = (a: number, b: number) => { pos.push(p.at[0] + t[0] * a, p.at[1] + b, p.at[2] + t[2] * a); nor.push(...p.n); uv.push(a, p.up + b); col.push(0, 0, 0); own.push(p.w, p.h, p.up, (k * 0.618034) % 1 + (p.room < 0 ? 100 : 0)) }, i = pos.length / 3
-      if (p.round) { at(0, 0); for (let k = 0; k <= 12; k++) at(Math.sin(k / 12 * 6.2832) * p.w, Math.cos(k / 12 * 6.2832) * p.w); for (let k = 0; k < 12; k++) idx.push(i, i + 2 + k, i + 1 + k) } else { at(-p.w, -p.h); at(p.w, -p.h); at(p.w, p.h); at(-p.w, p.h); idx.push(i, i + 1, i + 2, i, i + 2, i + 3) }
+      if (p.round) { at(0, 0); for (let k = 0; k <= 12; k++) at(Math.sin(k / 12 * 6.2832) * p.w, Math.cos(k / 12 * 6.2832) * p.w); for (let k = 0; k < 12; k++) idx.push(i, i + 2 + k, i + 1 + k) } else { at(-p.w, -p.h); at(p.w, -p.h); at(p.w, p.h); at(-p.w, p.h); idx.push(i, i + 1, i + 2, i, i + 2, i + 3) } if (p.room >= 0) this.rooms = idx.length
     }
     const b = new BufferGeometry(); for (const [k, l, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3], ['aPane', own, 4]] as const) b.setAttribute(k, new BufferAttribute(new Float32Array(l), n)); b.setIndex(idx)
     const m = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.05, transparent: true, side: 2, vertexColors: true }); m.name = 'window'; m.userData.pane = true; hook(m, { ...GLASS, uniforms: { house: { value: this.house }, sun: { value: this.sun } } }); this.mesh = new Mesh(b, m); this.mesh.name = 'windows'; this.mesh.castShadow = false; this.mesh.userData.noCollide = true; this.mesh.matrixAutoUpdate = false
   }
   /** Gives a window the light of its room. */
   light(i: number, c: Color) { const a = this.mesh.geometry.attributes.color as BufferAttribute; let k = 0; for (let q = 0; q < i; q++) k += this.list[q].round ? 14 : 4; for (let e = k + (this.list[i].round ? 14 : 4); k < e; k++) a.setXYZ(k, c.r, c.g, c.b); a.needsUpdate = true }
+  /** Windows up in the roof go with it. */
+  open(above: boolean) { this.mesh.geometry.setDrawRange(0, above ? this.rooms : Infinity) }
   dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose() }
 }
 /** All of a house in one shape of plain colours, for eyes so far away that they see no more. */

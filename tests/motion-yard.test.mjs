@@ -34,6 +34,7 @@ test('nothing overlaps, every station stands in its place, its address leads to 
     for (const s of ALL) {
       if (!placeOf(s)) bad.push(`${s.id} stands in no place`); if (s.sign.split(' ').length > 3) bad.push(`${s.id}: "${s.sign}" is too long for a sign`); for (const m of s.moves) if (!NAMES.includes(m) && !(m in HABITS)) bad.push(`${s.id}: nobody knows "${m}"`)
       if (!linesOf(g, s).length) bad.push(`${s.id} says nothing`)
+      const board = g.all('sign').find((e) => e.name === s.sign), y0 = g.state.yard.start(s.id).pos[1]; if (Math.abs(board.pos.y - y0) > 0.8 /* more than a slope makes of two steps */) bad.push(`the sign of ${s.id} stands ${(board.pos.y - y0).toFixed(1)} m above where he begins: on something`)
       const heard = new Promise((r) => addEventListener('hashchange', r, { once: true })); location.hash = s.id; await heard; await window.__geco.run(0.6); const h = g.player.entity, at = g.state.yard.start(s.id)
       if (near(h, at.pos) > 0.05 || !h.grounded || Math.abs(h.pos.y - at.pos[1]) > 0.1 || h.motion.name !== 'go') bad.push(`#${s.id}: he stands at ${h.pos.toArray().map((x) => x.toFixed(1))} and does "${h.motion.name}"`)
       const card = window.hud(); if (s.id !== 'ring' && !card.includes(s.sign) || /\[\w+\]/.test(card)) bad.push(`#${s.id}: the card says "${card}"`)

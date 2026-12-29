@@ -257,7 +257,7 @@ fn soilAt(at: vec3f, ij: vec2f) -> Soil {
   }
   let deep = select(nm.w, m.uTide.y, abs(nm.w - m.uTide.x) < 0.02 + abs(m.uTide.x) * 0.002) - at.y; // the water beside this place, as high as it stands now
   if (m.uCaustic.x > 0.0 && deep > -m.uCaustic.y - 0.4 && nm.w > -900.0) {
-    let damp = deep + (s.b.r - 0.5) * 0.22; let soaked = smoothstep(-m.uCaustic.y - 0.03, 0.02 - m.uCaustic.y * 0.6, damp); r.color *= mix(1.0, 0.78, smoothstep(-m.uCaustic.y - 0.34, -m.uCaustic.y - 0.06, damp)) * mix(1.0, 0.6, soaked); r.rough = mix(r.rough, 0.3, soaked * (1.0 - 0.5 * fade));
+    let damp = deep + (s.b.r - 0.5) * 0.22; let soaked = smoothstep(-m.uCaustic.y - 0.03, 0.02 - m.uCaustic.y * 0.6, damp); r.color *= mix(1.0, 0.78, smoothstep(-m.uCaustic.y - 0.34, -m.uCaustic.y - 0.06, damp)) * mix(1.0, 0.6, soaked); r.rough = mix(r.rough, 0.3, soaked * (1.0 - 0.5 * fade) * smoothstep(0.3, 0.0, deep)); // under water nothing has a film that shines
     if (m.uCaustic.w > 0.0) { // where the water has just gone a film of it stands on the flat places, and mirrors the sky
       let film = m.uCaustic.w * smoothstep(-m.uCaustic.y * 0.75, -m.uCaustic.y * 0.1, damp + (s.b.g - 0.5) * 0.5) * smoothstep(0.93, 0.995, N.y); r.rough = mix(r.rough, 0.07, film); r.n = normalize(mix(r.n, N, film * 0.92)); r.color *= 1.0 - 0.25 * film;
     }

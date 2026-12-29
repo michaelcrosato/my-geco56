@@ -2,7 +2,7 @@
 // out here and written into the three.js bones once a frame. All turns are against the resting body and in its axes (x to his left, y up,
 // z ahead), whatever way the bones of a file point: so a clip fits everybody, its mirror is a change of signs, and a hand at rest points
 // to the side with its palm down in every model.
-import { Matrix4, Quaternion, Vector3, type BufferGeometry, type Object3D, type SkinnedMesh } from 'three'
+import { Matrix4, Quaternion, Vector3, Vector4, type BufferGeometry, type Object3D, type SkinnedMesh } from 'three'
 import type { Rig } from '../anim'
 import type { Table } from './clips'
 import type { LimbName, V3 } from './move'
@@ -210,6 +210,7 @@ export class Build {
   readonly hip = new Vector3(); readonly size: BodyPose['size']; /** How high the balls of the feet are when he stands, and the ankles. */ readonly toe: number; readonly ankle: number
   /** Bodies of the same build have the same one. */ readonly kind: string
   /** Metres that 1 in a table is worth for the hips of this body: clips tell tenths of a millimetre for one of the family's own size. */ readonly unit: number
+  /** What a corner of its skin, as that was stored, has to be multiplied with to give its height over the soles when the body stands at rest. */ readonly tall = new Vector4(0, 1, 0, 0)
   /** Ball to tip, wrist to fingertips, depth of the palm and radius at the elbow. */
   readonly front: number; readonly fingers: number; readonly palm: number; readonly elbow: number
   private readonly shape: Shape
@@ -227,9 +228,9 @@ export class Build {
     return reach
   }
   /** Rotation of the head bone, including the model's own bind orientation. */
-  headBone(p: BodyPose, out: Quaternion) {
-    return out.fromArray(p.G, 4 * B.head).multiply(_q.fromArray(this.rest, 4 * B.head))
-  }
+  headBone(p: BodyPose, out: Quaternion) { return this.turned(p, B.head, out) }
+  /** The same of any bone. */
+  turned(p: BodyPose, i: number, out: Quaternion) { return out.fromArray(p.G, 4 * i).multiply(_q.fromArray(this.rest, 4 * i)) }
   headCenter(out: Vector3) { return out.fromArray(this.shape.egg, B.head * 6) }
   /** How each bone is turned at rest, and the turn of what carries it, undone. */ private readonly rest = new Float32Array(N * 4); private readonly undo = new Float32Array(N * 4)
   /** From metres to the numbers of what carries the hips. */ private readonly into = new Matrix4()
@@ -255,6 +256,7 @@ export class Build {
     this.toe = at[B.toeL].y; this.ankle = at[B.footL].y; let high = rig.info?.hips ?? 0; if (!high) { const p = new Vector3(), line: number[] = []; for (let i = rig.index.get(own.hips) ?? rig.bones.hips; i >= 0; i = rig.parent[i]) line.push(i); for (const i of line) p.applyQuaternion(_q.fromArray(rig.restQ, i * 4)).add(_v.fromArray(rig.restP, i * 3)); high = p.applyQuaternion(rig.baseQ).add(rig.baseP).y } this.unit = 1e-4 * this.hip.y / (high || 1)
     const far = (a: number, b: number, c: number) => at[a].distanceTo(at[b]) + at[b].distanceTo(at[c]), leg = (a: number) => far(a, a + 1, a + 2)
     this.size = { handL: leg(B.armL), handR: leg(B.armR), footL: leg(B.thighL), footR: leg(B.thighR), hip: this.hip.y, shoulder: at[B.armL].y, wide: Math.abs(at[B.armL].x), round }; this.kind = [...this.off, this.hip.y].join()
+    let done = false; skin?.traverse((o) => { const m = o as SkinnedMesh, i = done || !m.isSkinnedMesh ? -1 : m.skeleton.bones.findIndex((b) => b.name === this.bones[0]?.name); if (i < 0) return; done = true; const e = within(this.bones[0]!).multiply(m.skeleton.boneInverses[i]).multiply(m.bindMatrix).elements; this.tall.set(e[1], e[5], e[9], e[13]) })
     const key = skin ?? rig
     let shape = shapes.get(key)
     if (!shape) shapes.set(key, shape = shapeOf(skin, (n) => find(rig.index.get(n) ?? -1), this.bones, at, within))

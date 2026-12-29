@@ -30,7 +30,7 @@ function knobOf(e: Entity) {
 
 export class Senses implements Around {
   private readonly front = told(wall()); private readonly sides = [told(wall()), told(wall())]; private readonly edge = told<Edge>({ at: v3(), out: v3(), along: v3(), y: 0, by: v3(), gap: 0 }); private readonly end = told<Landing>({ t: 0, at: v3(), out: v3(), speed: 0 })
-  private readonly fall = told({ y: 0, far: 0 }); private readonly wet = told({ depth: 0, top: 0 }); private readonly over = { tick: -1, y: Infinity, x: 0, z: 0, low: Infinity }; private readonly beam = { tick: -9, w: Infinity }; private next = 0; /** The landing was asked for when he had gone his way on this step already. */ private after = false; private best?: Entity; private near = 0
+  private readonly fall = told({ y: 0, far: 0 }); private readonly wet = told({ depth: 0, top: 0 }); private readonly over = { tick: -1, y: Infinity, x: 0, z: 0, low: Infinity }; private readonly beam = { tick: -9, w: Infinity, off: 0 }; private next = 0; /** The landing was asked for when he had gone his way on this step already. */ private after = false; private best?: Entity; private near = 0
   constructor(readonly b: Body) {}
   /** Has this been asked on this step already? */
   private known(a: Told<unknown>, of = 0) { const now = this.b.e.g.clock.tick; if (a.tick === now && a.of === of) return true; a.tick = now; a.of = of; a.yes = false; return false }
@@ -119,6 +119,8 @@ export class Senses implements Around {
     const e = this.b.e, P = e.g.physics, R = P.R; P.flush(); post ??= new R.Capsule(1, 1); post.radius = r; post.halfHeight = high / 2
     return !P.world.intersectionWithShape(_p.set(x, y + high / 2, z), UPRIGHT, post, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, e.body?.rb, this.solid)
   }
+  /** Would he touch nothing if he were so many metres higher, as tall and as wide as he is now? */
+  fits(up: number) { const p = this.b.e.pos, { height, radius } = this.b.m.s, r = radius * 0.94; return this.clear(p.x, p.y + up + r, p.z, Math.max(0.02, height - 2 * r), r) }
   /** Is there nothing solid within r of a place? */
   private free(at: Vector3, r: number) { const e = this.b.e, P = e.g.physics, R = P.R; P.flush(); const q = P.world.projectPoint(at, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, e.body?.rb, this.solid); return !q || !q.isInside && at.distanceToSquared(q.point as Vector3) > r * r * 0.94 }
   /** Is there room for him to stand here as wide as that? */
@@ -137,8 +139,8 @@ export class Senses implements Around {
   shelf(most: number): Wall | null {
     const a = this.narrow, now = this.b.e.g.clock.tick; if (now - a.tick < 3) return a.yes ? a.is : null; a.tick = now; a.yes = false; const { b } = this, p = b.e.pos, w = b.body.name === 'sidle' ? Math.atan2(b.along.x, b.along.z) : b.course, deep = HELP.teeter[0]
     for (let k = -1; k < 2; k += 2) {
-      const x = Math.cos(w) * k, z = -Math.sin(w) * k; if (this.below(x * most, z * most) < deep) continue; const h = this.cast(p.x, p.y + b.h * 0.5, p.z, -x, 0, -z, b.broad + 0.3); if (!h || Math.abs(h.normal.y) > 0.3) continue
-      const gap = h.timeOfImpact, { is } = a; is.out.x = h.normal.x; is.out.y = 0; is.out.z = h.normal.z; const l = 1 / Math.hypot(h.normal.x, h.normal.z); is.out.x *= l; is.out.z *= l; is.host = this.owner(h); is.gap = gap
+      const x = Math.cos(w) * k, z = -Math.sin(w) * k; if (this.below(x * most, z * most) < deep) continue; const h = this.cast(p.x, p.y + b.h * 0.5, p.z, -x, 0, -z, b.broad + 0.3), flat = h ? Math.hypot(h.normal.x, h.normal.z) : 0; if (!h || flat < 0.95 /* nor what he has over him as he ducks, from the inside of which a ray has no side */) continue
+      const gap = h.timeOfImpact, { is } = a; is.out.x = h.normal.x; is.out.y = 0; is.out.z = h.normal.z; const l = 1 / flat; is.out.x *= l; is.out.z *= l; is.host = this.owner(h); is.gap = gap
       let lo = 0, hi = most; for (let i = 0; i < 4; i++) { const mid = (lo + hi) / 2; if (this.below(x * mid, z * mid) < deep) lo = mid; else hi = mid } is.room = gap + hi; if (is.room > most || is.room < HELP.slot / 2) continue; a.yes = true; return is
     } return null
   }
@@ -154,7 +156,17 @@ export class Senses implements Around {
   width() {
     // Seldom another from one step to the next: every fourth is enough.
     const a = this.beam, now = this.b.e.g.clock.tick; if (now - a.tick < 4) return a.w; a.tick = now; a.w = 0; const w = this.b.course, x = Math.cos(w), z = -Math.sin(w)
-    for (let k = -1; k < 2; k += 2) { let i = 1; while (i < 7 && this.below(x * k * i * 0.12, z * k * i * 0.12) < HELP.teeter[0]) i++; a.w += i < 7 ? (i - 0.5) * 0.12 : Infinity } return a.w
+    let off = 0; for (let k = -1; k < 2; k += 2) { let i = 1; while (i < 7 && this.below(x * k * i * 0.12, z * k * i * 0.12) < HELP.teeter[0]) i++; const far = i < 7 ? (i - 0.5) * 0.12 : Infinity; a.w += far; off += k * far / 2 } a.off = a.w < Infinity ? off : 0; return a.w
+  }
+  /** How far to his left its middle is, as width() found it. */ get middle() { return this.beam.off }
+  private readonly line = { tick: -9, yes: false }
+  /** On something narrow with nothing on either side: radians to turn, no further than so many, so that a way still has it under it a moment from now. 0 if it has it anyway, or there is nothing to stand on that way: then he wants to get off it, and NaN says so just before the edge. */
+  keeps(way: { x: number; z: number }, most: number): number {
+    const a = this.line, { b } = this, now = b.e.g.clock.tick, deep = HELP.teeter[0], half = HELP.beam[0] / 2 + 0.06, empty = (k: number) => this.below(way.z * k, -way.x * k) > deep
+    if (now - a.tick > 3) { a.tick = now; const l = empty(half), r = empty(-half); a.yes = l && r || l !== r && empty(l ? -1.7 * half : 1.7 * half) /* he stands on its one side */ } if (!a.yes) return 0
+    const far = Math.max(0.3, b.speed * HELP.keep[1]), w = Math.atan2(way.x, way.z); if (this.below(way.x * far, way.z * far) < deep) return 0
+    for (let i = 2; i < 12; i++) { const t = (i & 1 ? -1 : 1) * (i >> 1) / 5 * most, x = Math.sin(w + t), z = Math.cos(w + t), off = t > 0 ? 0.07 : -0.07; if (this.below(x * far, z * far) < deep && this.below(x * far - z * off, z * far + x * off) < deep) return t }
+    return this.below(way.x * 0.12, way.z * 0.12) < deep ? 0 : NaN
   }
   /** If it ends within a second and a half: the fall of the mover worked out ahead, with a ray along each quarter of a second of the way down. Looked for anew on every third step, and at once when his speed is not the one that was expected. Nothing while a wall is in the way: against it he will fall straight down. */
   landing(): Landing | null {

@@ -49,6 +49,8 @@ const place = (p: { x: number; y: number; z: number }) => `(${[p.x, p.y, p.z].ma
 const isThing = (x: unknown): x is Entity => typeof x === 'object' && x !== null && 'pos' in x && 'id' in x
 /** Where a place is, however it is written. */
 const spot = (at: Place): { x: number; y: number; z: number } => Array.isArray(at) ? { x: at[0], y: at.length > 2 ? at[1] : 0, z: at.at(-1)! } : isThing(at) ? at.place : 'pos' in at ? at.pos as { x: number; y: number; z: number } : at
+/** He has pressed for it, and his hand is still on its way: what it does comes when that is there. Asked without a word of the engine's classes, for scripts bring this file along by itself. */
+export const reaches = (who: Entity, e: Entity): boolean => { const w = (who as { skills?: { by?: { b?: { work?: { e: Entity; over: boolean } } } } }).skills?.by?.b?.work; return !!w && w.e === e && !w.over }
 /** Things that lead on. */
 const DOORS = ['exit', 'stairs', 'portal', 'goal', 'door_exit']
 
@@ -77,8 +79,8 @@ export class Bot {
   }
   /** Holds actions down, also on the way somewhere, until release(). */
   hold(...actions: string[]) { for (const a of actions) this.held.add(a); this.player.input.set({ hold: [...this.held] }) }
-  /** Lets go of these, or of everything. */
-  release(...actions: string[]) { if (actions.length) for (const a of actions) this.held.delete(a); else this.held.clear(); this.player.input.set({ hold: [...this.held] }) }
+  /** Lets go of these, or of everything, the stick too. */
+  release(...actions: string[]) { if (actions.length) for (const a of actions) this.held.delete(a); else { this.held.clear(); this.move() } this.player.input.set({ hold: [...this.held] }) }
   /** Pushes the stick: x to the right, y forward, as the camera sees it. */
   move(x = 0, y = 0) { this.player.input.set({ move: [x, y], ...(this.turns ? {} : { yaw: this.player.camera.yaw }) }) }
   /** Does the picture turn with whoever plays? From above or from the side it stays, and so does the way the stick goes. */
@@ -132,7 +134,7 @@ export class Bot {
     const can = this.in._usable?.some((x) => x.e === e && !x.done && (!x.o.when || x.o.when(this.hero))), held = () => data.$use as Use | undefined; data.$want = e // of two things side by side it takes this one
     try {
       if (can) for (let i = 0; held()?.e !== e; i++) { if (i > 15) { const other = held(); fail(`use(${said}): the hand does not reach it${other?.e ? `, but "${other.o.label ?? 'Use'}" of ${other.e.label}` : ` from ${this.hero.dist(e).toFixed(1)} m away`}.`, `${other?.e ? 'Give it more room' : 'Look whether a wall or its height is in the way'}, or let it be used from further away: g.use(…, { r: 3 }).`) } await this.pass(1 / 60) }
-      const o = can ? held()?.o : undefined, act = o?.action ?? action; if (o?.hold) { await this.pass(0.1); this.hold(act); await this.pass(o.hold + 0.4); this.release(act) } else this.press(act); await this.pass(0.3)
+      const o = can ? held()?.o : undefined, act = o?.action ?? action; if (o?.hold) { await this.pass(0.1); this.hold(act); await this.pass(o.hold + 0.4); this.release(act) } else this.press(act); await this.pass(0.3); for (let i = 0; i < 24 && reaches(this.hero, e); i++) await this.pass(0.05)
     } finally { data.$want = undefined }
   }
 

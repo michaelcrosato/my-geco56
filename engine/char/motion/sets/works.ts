@@ -1,14 +1,17 @@
 // Work with a tool or with the whole body, meals, and what is said with the hands. Row 36 of the plan. The thing answers when the blade is in
 // it; as long as the button is held the work goes on. What he holds in his hand is the business of the game: holds: 'axe'.
+import type { Entity } from '../../../core/entity'
+import { clamp } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
 import type { Body } from '../body'
-import type { How } from '../knobs'
-import type { HeroJob, MoveSet } from '../move'
+import { boxOf, type How } from '../knobs'
+import type { HeroJob, MoveSet, V3 } from '../move'
 import { calms, comes, reachOf, runOf, Work } from '../work'
 
 const LIGHT = { world: 0, hit: 0, dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0, stick: 0 } as const
-/** Seconds after which he works, however far it still is; and after which what he works on answers at the latest, if the game has not said how. */ const TRY = 0.7, SOON = 0.45
+/** Seconds after which he works, however far it still is; and after which what he works on answers at the latest, by the numbers of before. */ const TRY = 0.7, SOON = 0.45
+/** Heights of his before him at which the head of a tool comes down, and metres that it goes in over the rim. */ const BEFORE = 0.42, RIM = 0.09
 /**
  * A round of work. clip, and the seconds of it at which he begins to swing, the blade is in it, and the round is over: a clip that goes round may run on beyond its end.
  * as: the second of the blow in the clip, and its length. into: seconds from the press until then. Whatever is worked on, the ground if there is nothing, answers at that moment.
@@ -18,14 +21,27 @@ function labour(how: How, say: string, clip: string, [from, hit, end]: readonly 
     when: (b: Body) => { if (b.found instanceof Work) return; b.found = b.target ? new Work(b.target, { how, run: runOf(b, b.target) }) : undefined; return b.on === 'ground' ? undefined : 'he does not stand' },
     begin: (b: Body) => { b.stick = 0; b.work = b.found instanceof Work ? b.found : undefined; if (b.work) { comes(b); if (b.lead) b.work.legs = 1 } },
     step: (b: Body) => {
-      const w = b.work; if (w && !w.e.alive && !w.over) return ''; if (w) { w.t += STEP; if (w.t < 0.07) { const { t } = b.now; calms(b); if (b.lead) w.legs = 1; else b.now.t = t } } if (!(b.now.x.m as HeroJob).legs && (b.stick = b.pad.push > 0.3 && !b.lead ? b.stick + STEP : 0) > (w && !w.over ? 0.4 : 0.1)) return '' /* he wants to go */; if (w && !w.o.own && w.t > SOON) w.does(); if (b.lead && w!.t < TRY) { b.now.t = Math.min(b.now.t, 0.04); return } if (w) w.legs = undefined
-      if (b.at('back')) { w?.does(); b.tell('work', w?.e); b.jolt('press', 0.5) } if (b.beat === 'back' && b.t > b.now.x.ends[1] - 1.5 * STEP && (w?.on || b.steered && b.pad.down('use'))) { b.now.t = 0; b.now.x.m.begin?.(b) }
+      const w = b.work; if (w && !w.e.alive && !w.over) return ''; if (w) { w.t += STEP; if (w.t < 0.07) { const { t } = b.now; calms(b); if (b.lead) w.legs = 1; else b.now.t = t } } if (!(b.now.x.m as HeroJob).legs && (b.stick = b.pad.push > 0.3 && !b.lead ? b.stick + STEP : 0) > (w && !w.over ? 0.4 : 0.1)) return '' /* he wants to go */; if (w && !w.o.own && !b.flows && w.t > SOON) w.does(); if (b.lead && w!.t < TRY) { b.now.t = Math.min(b.now.t, 0.04); return } if (w) w.legs = undefined
+      if (w && b.flows && !w.hit && !b.lead) w.hit = strikes(b, w.e, how !== 'chop')
+      if (b.at('back')) { w?.does(); b.tell('work', w?.e, w?.hit); b.jolt('press', 0.5) }
+      // On to the next one, as long as the button is held; or because it was pressed again meanwhile, and then it counts once more.
+      if (b.beat === 'back' && b.t > b.now.x.ends[1] - 1.5 * STEP && (w?.next || w?.on || b.steered && b.pad.down('use'))) { b.now.t = 0; if (!b.flows || !w) b.now.x.m.begin?.(b); else if (w.next) { const n = b.work = new Work(w.e, w.next); n.t = w.t; n.hit = w.hit } }
     }, end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: { clip, cut: { swing: [from, hit], back: [hit, end] }, as, by: (c) => {
       // Gather speed slightly earlier, then follow through without a hitch at
       // the blow. Both beats still meet at the recorded moment of contact.
       const m = c.job ?? c.body, u = m.u, change = 0.17 * u * (1 - u)
       return m.beat === 'swing' ? u + change * u : u - change * (1 - u)
     }, part: 'all', palm: 'clip', join: 0.16 }, ...more }
+}
+/** Where the head of his tool meets what he works on: on top of it, as far before him as that comes down, or a little nearer if that is higher; or from the side, at the rim that is nearest to him. */
+function strikes(b: Body, e: Entity, down: boolean): V3 | undefined {
+  if (e.actor) return undefined
+  const { min, max } = boxOf(e), at = e.place, y = e.yaw, c = Math.cos(y), s = Math.sin(y), top = at.y + max.y, k = Math.min(RIM, (max.x - min.x) / 2), l = Math.min(RIM, (max.z - min.z) / 2); let best: V3 | undefined
+  for (let far = down ? BEFORE * b.h : 0; far >= 0; far -= 0.08) {
+    const x = b.pos.x + Math.sin(b.yaw) * far - at.x, z = b.pos.z + Math.cos(b.yaw) * far - at.z, U = clamp(x * c - z * s, min.x + k, max.x - k), V = clamp(x * s + z * c, min.z + l, max.z - l), X = at.x + U * c + V * s, Z = at.z + V * c - U * s
+    if (!down) return { x: X, y: Math.min(top - 0.05, b.pos.y + 0.72 * b.h), z: Z }
+    const h = b.around.cast(X, top + 0.3, Z, 0, -1, 0, max.y - min.y + 0.3), Y = h ? top + 0.3 - h.timeOfImpact : top; if (!best || Y > best.y + 0.05) best = { x: X, y: Y, z: Z }; if (Y > top - 0.06) break
+  } return best
 }
 /** Something said with the hands or the head while the legs go on. */
 const says = (say: string, seconds: number, look: HeroJob['look'], hands: 0 | 1 | 2 = 1): HeroJob => ({ of: 'go', like: 'stand', say, hands, legs: 1, beats: { say: seconds }, cut: LIGHT, begin: (b: Body) => { if (b.target) { b.found = new Work(b.target, { how: 'talk' }); turns(b) } b.now.side = 1 }, step: () => {}, look })

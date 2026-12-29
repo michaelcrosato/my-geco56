@@ -89,6 +89,8 @@ export class Stills {
       }
     }
   }
+  /** Does somebody look in from above? Then what belongs to the roof makes way. */
+  open(above: boolean) { for (const d of this.drawn) if (d.top) d.mesh.visible = !above }
   /** Do they throw shadows themselves? What goes with the roof never does. */
   cast(on: boolean) { for (const d of this.drawn) if (!(d.mesh.material as Material).transparent) d.mesh.castShadow = on && !d.top }
   /** Backs of walls are drawn too, so that what is cut through looks filled. */
