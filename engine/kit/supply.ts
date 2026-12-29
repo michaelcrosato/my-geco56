@@ -12,6 +12,7 @@ import { casterOf, type PlayerAbility } from './ability'
 import type { PickupShape } from './combat'
 import type { TossOptions } from './deeds'
 import { CARRIED, thrown, tin, type Carried } from './supplies'
+import { bandage } from './view'
 
 export type SupplyKind = 'flare' | 'stone' | 'bottle' | 'can' | 'battery' | 'medkit'
 export interface SupplyOptions {
@@ -119,6 +120,6 @@ export const supplyPlugin: Plugin = {
   },
   sceneStart(g) { CARRIED.get(g)!.clear() },
   // The first one that is thrown must not come late.
-  sceneReady(g) { const looks = [...CARRIED.get(g)!.values()].flatMap((s) => (s as Supply).flies ?? []); if (looks.length) void g.prepare(() => looks.map(thrown)) },
+  sceneReady(g) { const all = [...CARRIED.get(g)!.values()] as Supply[], looks = all.flatMap((s) => s.flies ?? []), binds = all.some((s) => s.name === 'medkit'); if (looks.length || binds) void g.prepare(() => [...looks.map(thrown), ...(binds ? [bandage()] : [])]) },
   tick(g) { const all = CARRIED.get(g)!; if (all.size && g.clock.tick % 6 === 0) for (const s of all.values()) (s as Supply).join() },
 }

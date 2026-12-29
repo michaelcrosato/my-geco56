@@ -16,7 +16,10 @@ const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _p = new Qu
 export type Way = 'gun' | 'long' | 'tube' | 'blade' | 'tool'
 /** What a hand does that comes into the picture: it pushes something, takes it, pulls him up, or winds a bandage round the other arm. */
 export type Reach = 'push' | 'take' | 'climb' | 'bind'
-/** Seconds that a bandage takes, and how often the cloth goes round. */ export const BIND = 1.9; const ROUNDS = 4
+/** Seconds that a bandage takes, and how often the cloth goes round. */ const BIND = 1.9, ROUNDS = 4
+/** What a bandage is made of; and a piece of it, for g.prepare(). */
+const strip = () => new MeshStandardMaterial({ color: '#cfc5ae', roughness: 1, side: DoubleSide })
+export const bandage = () => new Mesh(new CylinderGeometry(0.02, 0.02, 0.05, 16), strip())
 /** What is held, as the view needs to know it. */
 export interface Held { object: Object3D; way: Way; /** Heights of the line of sight and the front of the barrel. */ sight: number; muzzle: Vector3; kind: string; tip?: number }
 /** Where the hands are at rest: low, to the side and nearly at arm's length, so that they leave the picture to the place. */
@@ -36,7 +39,7 @@ export class FirstPerson {
   private swing = { t: 9, dir: 1, stop: 0 }; private look_ = 9; private reaching?: { t: number; at: Vector3; seconds: number; way: Reach; thing?: Object3D }; private cloth?: { bands: Mesh[]; roll: Mesh; arm: Arm }; private spare?: Object3D; private homes = new Map<Object3D, Vector3>(); private trail?: Trail; private leftPos = new Vector3(); private leftQuat = new Quaternion(); private fresh = true
   constructor(readonly g: Game, readonly who: Character) { this.root.add(this.rig); this.root.name = 'first person'; this.root.scale.setScalar(NEAR) }
   /** Dresses the arms. */
-  wear(o?: SleeveOptions) { const g = this.g; if (this.right && (!o || o === this.look)) return; if (o) this.look = o; this.toy = drawn(g); const d = dress(this.who, this.look); this.right?.dispose(); this.left?.dispose(); this.right = new Arm(g, false, d, this.toy); this.left = new Arm(g, true, d, this.toy); for (const a of [this.right, this.left]) { keepLit(a.root, this.toy ? 0.22 : 0.05); this.root.add(a.root) } }
+  wear(o?: SleeveOptions) { const g = this.g; if (this.right && (!o || o === this.look)) return; if (o) this.look = o; this.toy = drawn(g); const d = dress(this.who, this.look); this.right?.dispose(); this.left?.dispose(); this.right = new Arm(g, false, d, this.toy); this.left = new Arm(g, true, d, this.toy); for (const a of [this.right, this.left]) { keepLit(a.root, this.toy ? 0.22 : 0.05); this.root.add(a.root) } void g.prepare(() => [this.right!.root, this.left!.root]) /* the hand that reaches out for the first time is there at once */ }
   /** Takes something in the hands, or nothing. */
   take(held?: Held, arms?: SleeveOptions) {
     if (!this.g.assets.has('model', 'first_person_hands')) { this.rig.clear(); this.held = held; if (held) this.rig.add(held.object); return }
@@ -139,7 +142,7 @@ export class FirstPerson {
     const L = this.left!, other = hand === L ? this.right! : L, s = hand === L ? 1 : -1, at = new Vector3(), way = new Vector3(), up = new Vector3(), over = new Vector3(), a = u * ROUNDS * Math.PI * 2
     if (other === L && !this.lamp) { L.aim(POSE.fist); L.place(new Vector3(0.24, -0.5, 0.2).lerp(at.set(0.02, -0.15, 0.5), out), turned([0.1, -1, 0.1], [-0.4, 0, 0.9]), new Vector3(0.42, -0.42, 0.24)) }
     if (this.cloth?.arm !== other) { this.cloth?.roll.removeFromParent() // in turns that lie over each other, none quite straight
-      const cloth = new MeshStandardMaterial({ color: '#cfc5ae', roughness: 1, side: DoubleSide }), bands = Array.from({ length: ROUNDS }, (_, i) => { const m = new Mesh(new CylinderGeometry(1 + i * 0.012, 1.02 + i * 0.012, 0.03, 26, 1, true).rotateX(Math.PI / 2), cloth); m.rotation.y = i % 2 ? 0.09 : -0.07; m.rotation.x = i % 3 ? 0.05 : -0.08; other.wrap(m, 0.52 + i * 0.075); return m })
+      const cloth = strip(), bands = Array.from({ length: ROUNDS }, (_, i) => { const m = new Mesh(new CylinderGeometry(1 + i * 0.012, 1.02 + i * 0.012, 0.03, 26, 1, true).rotateX(Math.PI / 2), cloth); m.rotation.y = i % 2 ? 0.09 : -0.07; m.rotation.x = i % 3 ? 0.05 : -0.08; other.wrap(m, 0.52 + i * 0.075); return m })
       const roll = new Mesh(new CylinderGeometry(0.021, 0.021, 0.05, 16), cloth); this.root.add(roll); for (const m of [...bands, roll]) this.own(m, this.toy ? 0.22 : 0.05); this.cloth = { bands, roll, arm: other }
     }
     const { bands, roll } = this.cloth; bands.forEach((b, i) => { b.visible = u * ROUNDS > i + 0.35 }); roll.visible = u < 0.97
