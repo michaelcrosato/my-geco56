@@ -367,7 +367,7 @@ export class Limbs {
       if (this.keepOff.z > -0.45 || this.sinceLedge < 0.125) this.armRoom = _a.subVectors(this.at, this.wallAt).dot(this.wallOut) / this.s
     }
     const high = gate || key || this.compact && (job === 'take' || single && job !== 'cord')
-    const pair = job === 'door' && this.hands[0].grip?.palm === 'bar' && this.hands[1].grip?.palm === 'bar'
+    const bars = +(this.hands[0].grip?.palm === 'bar') + +(this.hands[1].grip?.palm === 'bar'), pair = job === 'door' && bars === 2
     if (stair) {
       this.low = 0
       this.shift(p.P, _a.set(0, this.sunk / this.s, 0))
@@ -375,7 +375,7 @@ export class Limbs {
     } else this.sink(p, dt, mode, lowering, high, key || gate, pair, gate && now.job?.beat === 'lift')
     this.seen.slip = this.seen.under = this.seen.short = 0
     for (const f of feet) this.bend(f, p, dt, now.body.move.look.stance === 'clamber')
-    this.lean(p, dt, lowering, wheel, single, key, pair)
+    this.lean(p, dt, lowering, wheel, single, key, pair, job === 'door' && bars === 1 && now.job!.beat === 'push')
     if (this.stair && !this.compact) this.stairBalance(this.stair, p, now, dt)
     // The chin of a big-headed rig can project almost as far as the hands.
     if (wheel || single || this.chin > 1e-5) {
@@ -1862,7 +1862,7 @@ export class Limbs {
     if (h.lost && _a.fromArray(p.P, h.first * 3).distanceTo(h.at) < 0.95 * (this.len[h.first + 1] + this.len[h.first + 2]) + Math.abs(h.palm.x)) { h.lost = false; h.t = h.share = h.lead = 0; h.anew = true /* it looks anew how it can lie there */ } if (h.lost) h.share = h.lead = 0
   }
   /** The chest goes with hands that do not reach their place: up to 20 degrees, further only for what is far off a short arm while he stands, and down to the floor when his knees are bent already. The head keeps looking where it did. */
-  private lean(p: BodyPose, dt: number, lowering: number, wheel: boolean, single: boolean, key: boolean, pair: boolean) {
+  private lean(p: BodyPose, dt: number, lowering: number, wheel: boolean, single: boolean, key: boolean, pair: boolean, tows: boolean) {
     const { P } = p, to = _x.set(0, 0, 0), c = _c.fromArray(P, B.middle * 3); let all = 0, most = 0, tip = 0, box = false
     for (const h of this.hands) if (h.share > 0) {
       const lift = h.grip?.lift
@@ -1880,6 +1880,8 @@ export class Limbs {
       to.x += Math.max(tip, 0.6 * smooth(0.2, 0.76, lowering)) * smooth(0.36, 0.7, this.k)
       to.clampLength(0, this.compact && box ? 0.1 : 0.35 + 0.65 * smooth(0.1, 0.45, this.low / this.k) + 0.3 * smooth(0.07, 0.2, most / this.k) * +this.slow)
     }
+    // A leaf that he pulls comes at him: he does not bend down to it.
+    if (tows) to.clampLength(0, 0.1)
     if (single) for (const h of this.hands) if (h.share > 0) {
       // Turn the working shoulder forward to give the hand room beside
       // the cheek. Draw back as the handle comes in, and ease the sideways

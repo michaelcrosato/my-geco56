@@ -82,7 +82,7 @@ export class Door extends Entity {
   auto: boolean; readonly width: number; readonly tall: number; readonly look: DoorLook
   /** Which way it swings, if that is not away from whoever comes. */ readonly swing?: 1 | -1
   private deep = 0; private want = 0; private stayT = 0; private side = 1; private leaves: Leaf[] = []; private seconds: number; private stay: boolean; private shakeT = 0; private told = 0
-  /** Somebody stands in the doorway; and he has stopped it. */ private held = false; private stops = false; /** Seconds that he has. */ private stuck = 0
+  /** Somebody stands in the doorway; and he has stopped it. */ private held = false; private stops = false; /** Seconds that he has, all along its way. */ private stuck = 0
   /** How far it is by the clock, 0 to 1, and how fast that goes; how open it was a step before, and is drawn. */ private k = 0; private rate = 0; private was = 0; private drew = NaN; /** What is left of the bump at the end of its way, in seconds, and how hard that was. */ private bumpT = 0; private bump = 0
   /** Who pushes it on this step, who comes next, who has been offered it for his hand, and how long somebody has only been near. */ private pusher?: Walker; private comer?: Walker; private hand?: Walker; private waits = 0
   /** @internal lets the level shut the light out */ shade?: (open: number) => void
@@ -152,8 +152,12 @@ export class Door extends Entity {
   /** @internal It does: told as 'burst'. */ bursts(e: Entity) { if (!this.pushedBy(e)) return; this.rattle(1); this.emit('burst', e) }
   /** @internal A place in the doorway, so many metres before its middle, on the side of whoever asks, or below 0 behind it. */
   within(e: Entity, z: number, to: Vector3) { const p = this.own(_p.copy(e.pos).sub(this.pos)); return to.set(this.leaves.length > 1 ? 0 : -0.06 * Math.sign(this.leaves[0].x), 0, z * (Math.sign(p.z) || 1)).applyQuaternion(this.quat).add(this.pos) }
-  /** @internal Where one stands who pulls it open: beside the latch, so many metres from the doorway, out of the way of the leaf. */
-  aside(e: Entity, to: Vector3, more = 0.22) { const p = this.own(_p.copy(e.pos).sub(this.pos)), l = this.leaves[0], x = this.leaves.length > 1 ? clamp(p.x, -0.2, 0.2) : -Math.sign(l.x) * (this.width / 2 + more), z = Math.sign(p.z) * (this.leaves.length > 1 ? this.width / 2 + 0.25 : 0.5); return to.set(x, 0, z).applyQuaternion(this.quat).add(this.pos) }
+  /** @internal Where one stands who pulls it open: with two leaves before the middle, as far off as they are long; with one right beside its end, so that it swings past before him and the handle is at the shoulder on the side of the hinge. */
+  aside(e: Walker, to: Vector3) {
+    const p = this.own(_p.copy(e.pos).sub(this.pos)), l = this.leaves[0], r = e.radius ?? 0.35, z = r + 0.12
+    if (this.leaves.length > 1) to.set(clamp(p.x, -0.2, 0.2), 0, Math.sign(p.z) * (this.width / 2 + 0.25)); else to.set(l.x - Math.sign(l.x) * Math.sqrt((this.width + 0.8 * r + 0.11) ** 2 - z * z), 0, Math.sign(p.z) * z)
+    return to.applyQuaternion(this.quat).add(this.pos)
+  }
   /** Does it come towards him, so that he cannot push it? */ private against(e: Walker) { return this.t < 0.5 && (!!this.swing || this.t > 0.05) && this.depth(e) > 0 }
   /** How far a leaf has to be open to keep clear of him, of his head, which is the further ahead of his feet the faster he goes, and of what he carries before him, 0 to 1. */
   private needs(e: Walker) {
@@ -233,7 +237,7 @@ export class Door extends Entity {
     if (by && this.swings) { const n = this.needs(by); if (n > this.t) { this.rate = Math.max(this.rate * 0.8, (n - this.t) / dt); this.t = n; this.k = clock(n) } to = this.k } else if (due < 0.6 && this.auto && (!this.swings || against)) least = Math.max(least, (0.85 - this.k) / Math.max(due - (against ? 0.2 : 0.05), 0.08))
     if (to !== this.k || this.k !== this.want && !by) { const fast = Math.max(least, Math.min(this.rate * 0.7, 9)), k = this.k; this.k = clamp(k + Math.sign(to - k) * dt * fast); if (to > k ? this.k > to : this.k < to) this.k = to; this.t = smooth(0, 1, this.k); if (Math.abs(this.want - this.k) < 1e-3) { this.t = this.k = this.want; if (this.swings) { this.bump = Math.min(1, this.rate / 9 + (this.want ? 0 : 0.25)); this.bumpT = 0.6; if (this.want && this.bump > 0.5) (this.g as any).sfx?.(this.data.surface === 'wood' ? 'impact_wood' : 'impact_metal', { at: this, volume: 0.5 * this.bump, pitch: 0.9 }) } } }
     // Whoever stands in its way stops it, and it knocks against him.
-    if (this.t !== was) { const t = this.minds(was, this.t), met = t !== this.t; if (met) { if (!this.stops && !this.want && this.rate + least > 0.5) (this.g as any).sfx?.(this.data.surface === 'wood' ? 'impact_wood' : 'impact_metal', { at: this, volume: 0.25, pitch: 1.1 }); this.t = t; this.k = clock(t); this.rate = 0 } this.stops = met; this.stuck = met ? this.stuck + dt : 0 }
+    if (this.t !== was) { const t = this.minds(was, this.t), met = t !== this.t; if (met) { if (!this.stops && !this.want && this.rate + least > 0.5) (this.g as any).sfx?.(this.data.surface === 'wood' ? 'impact_wood' : 'impact_metal', { at: this, volume: 0.25, pitch: 1.1 }); this.t = t; this.k = clock(t); this.rate = 0 } this.stops = met; if (met) this.stuck += dt } else this.stuck = 0
     const solid = !by && this.t < 0.45 && !this.held; for (const c of this.body!.colliders) if (c.isEnabled() !== solid) { c.setEnabled(solid); this.g.physics.dirty = true }
     if (was !== this.t && (Math.floor(was * 6) !== Math.floor(this.t * 6) || this.t === this.want)) this.shade?.(this.t); if (this.shakeT > 0) this.shakeT -= dt; if (this.bumpT > 0) this.bumpT -= dt
   }

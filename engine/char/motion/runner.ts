@@ -103,12 +103,17 @@ export class Runner implements Rules, Maker {
     const { b, c } = this, W = b.flows && b.work?.spot ? b.work : undefined; if (L.on) { const p = L.on.place, q = L.was ??= { x: p.x, y: p.y, z: p.z }; L.x += p.x - q.x; L.z += p.z - q.z; copy(q, p) } const x = L.x - c.pos.x, z = L.z - c.pos.z, d = Math.hypot(x, z)
     const { push, way } = b.pad, other = b.steered && push > 0.15 && !(L.way ? way.x * L.way.x + way.z * L.way.z > 0.7 : L.sure && way.x * x + way.z * z > -0.2 * d); L.other = other ? (L.other ?? 0) + STEP : 0
     const off = other && (!W || W.over || L.other > PATIENT); if (off || (L.t -= STEP) <= 0 || b.on !== 'ground' || c.rooted > 0) { b.lead = undefined; if (off && W) W.called = true; if (!b.steered) c.wish.set(0, 0, 0); return }
-    // Enough to the side to have it at arm's length: from here his own way will do.
-    if (L.bends && L.way) { const by = x * L.way.z - z * L.way.x; if (by * L.bends < 0.03 || x * L.way.x + z * L.way.z < 0.1) { b.lead = undefined; return } }
-    if (d < 0.03 || d < b.speed * STEP && !(W?.past && b.speed > 0.8)) {
+    // Enough to the side to have it at arm's length: from here his own way will do, and whoever only walks goes that in haste too.
+    if (L.bends && L.way) {
+      const by = x * L.way.z - z * L.way.x, on = x * L.way.x + z * L.way.z
+      if (by * L.bends < 0.03 || on < 0.1) { if (on < 0.1 || b.speed > 0.75 * c.speed) { b.lead = undefined; return } L.bends = undefined; L.x = c.pos.x + L.way.x * on; L.z = c.pos.z + L.way.z * on; return this.leads(L) }
+    }
+    if (d < 0.03 || d < b.speed * STEP && !(W?.past && b.speed > 0.8) && !(L.back && b.speed > 1.5)) {
+      // Who pulls something open waits there until it is out of his way, though the stick says on.
+      if (W?.pulling && L.way) { c.vel.x = c.vel.z = 0; c.wish.set(0, 0, 0); b.pad.aim(); ask(b); return }
       b.lead = undefined
       if (!b.work?.onWall && !L.way) c.yaw = L.yaw
-      if (L.stops && b.speed < 2.6) c.vel.x = c.vel.z = 0
+      if (L.stops && b.speed < 2.6) c.vel.x = c.vel.z = 0; if (W?.how === 'lift') W.legs = 0 // he bends down now, wherever the stick points
       if (!b.steered) c.wish.set(0, 0, 0)
       return
     }
@@ -116,7 +121,7 @@ export class Runner implements Rules, Maker {
     // quicker step back, still subject to the same stick and stop checks.
     const v = b.work?.backing
       ? Math.min(4.4, Math.sqrt(32 * d), b.work.backing.retreat)
-      : L.way && !L.stops ? Math.max(b.speed, L.bends ? 0 : 0.75 * c.speed)
+      : L.way && !L.stops ? Math.max(b.speed, 0.7 * c.speed) /* he makes haste */
       : W ? Math.min(Math.max(3.2 + 1.8 * clamp(d - 0.4, 0, 1.4), b.speed), (W.onWall ? 0.76 : 0.5) + Math.sqrt((W.onWall ? 15 : 26) * d))
       : Math.min(Math.max(1.9 + 1.4 * clamp(d - 0.6), b.speed), (b.work?.onWall ? 0.76 : 0.4) + Math.sqrt(9 * d))
     const k = pushFor(v, c.speed, c.walkSpeed) / d

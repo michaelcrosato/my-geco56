@@ -92,7 +92,7 @@ export const hands: MoveSet = {
   // ---- what is carried (char/carry.ts) ----
   // He goes up to it as fast as he likes, stops for it, and does not kick it away. Only when his hands are on it does it go up.
   lift: { of: 'go', like: 'stand', say: text`[use] at something loose: small things in one hand, big ones over the head.`, hands: 1, legs: 1, beats: { reach: 0.2, up: 0.1 }, cut: { ...LIGHT, use: false }, when: finds('lift'), begin: (b: Body) => { takes(b); if (b.flows) b.work!.spares() },
-    step: (b: Body) => { const w = b.work; if (w && b.flows && !w.over) w.stops(b); const there = onIt(b, 'up'); if (there === '') return ''; if (w && b.flows) w.legs = b.lead || there ? 1 : w.out < 0 ? 0.35 : 0.06 }, end: (b: Body) => { b.work?.past?.(); leaves(b) }, look: {} },
+    step: (b: Body) => { const w = b.work; if (w && b.flows && !w.over) w.stops(b); const there = onIt(b, 'up'); if (there === '') return ''; if (w && b.flows) w.legs = b.lead || there ? 1 : w.out < 0 ? 0.35 : 0 }, end: (b: Body) => { b.work?.past?.(); leaves(b) }, look: {} },
   set_down: { of: 'go', like: 'stand', say: text`[crouch] while you carry something.`, starts: { crouch: 'ground' }, legs: 0.2, beats: { down: 0.34, rest: 0.08 }, when: (b: Body) => b.load ? undefined : 'he carries nothing',
     begin: (b: Body) => { b.load!.down(0.34); heave(b, 'press', 0.4) }, step: (b: Body) => { if (!b.load) return ''; if (b.at('rest')) b.load.lets() }, look: {} },
   toss: { of: 'go', like: 'stand', say: text`[use] again: it is thrown.`, legs: 0.9, beats: { wind: 0.12, go: 0.08, rest: 0.16 }, when: (b: Body) => b.load ? undefined : 'he carries nothing',
@@ -117,7 +117,8 @@ const _v = new Vector3(), _w = new Vector3()
 /** Does the stick rest, or point through the door? n: out of the leaf, to where he stands. */
 const wants = (b: Body, n: Vector3) => { const w = stick(b); return pushes(b) < 0.15 || w.x * n.x + w.z * n.z < -0.3 }
 // An inward swing starts with one step to the latch. At a pair of doors
-// stand between the two handles. At a single leaf stay beside its free end.
+// stand between the two handles. At a single leaf stay beside its free end:
+// it swings past before him, and he has the handle in his hand meanwhile.
 // Whoever holds the stick against the door means to go through it: he
 // steps aside for the leaf all the same, and goes on as soon as it is open.
 function approach(b: Body) {
@@ -134,11 +135,9 @@ function approach(b: Body) {
     b.lead = { x: d.pos.x + normal.x * reach, z: d.pos.z + normal.z * reach, yaw: w.turn, t: w.last, way, stops: true }
     w.near = reach + 0.03
   } else {
-    const at = d.aside(b.e, _v, held ? 0.31 : undefined), x = at.x, z = at.z
+    const at = d.aside(b.e, _v), x = at.x, z = at.z
     const to = gripPlace(l, _v), dx = to.x - x, dz = to.z - z
-    // The nearer shoulder leads, on either side of the leaf.
-    const side = Math.sign(dx * normal.z - dz * normal.x)
-    w.turn = Math.atan2(dx, dz) + side * 0.46
+    w.turn = Math.atan2(-normal.x, -normal.z)
     b.lead = { x, z, yaw: w.turn, t: w.last, way, stops: true }
     w.near = Math.max(w.near, Math.hypot(dx, dz) + 0.045)
   }
@@ -183,18 +182,18 @@ function through(b: Body): string | void {
         b.lead = { x: at.x + n.x * 0.16, z: at.z + n.z * 0.16, yaw: Math.atan2(-n.x, -n.z), t: 0.74, way: pushes(b) >= 0.15 ? stick(b) : undefined, stops: true }
       }
     }
-    // In a hurry he gives it a tug and lets go: it swings past him by itself.
+    // It swings past him by itself once his arm is at its end.
     const hurries = b.steered && pushes(b) > 0.3
-    if (d.t > (hurries ? 0.015 : 0.25)) w.lets(b)
+    if (d.two ? d.t > (hurries ? 0.015 : 0.25) : d.t > 0.45 || beyond(b, w)) w.lets(b)
     if (hurries && d.t < 0.6) d.tugs()
     // The way is free: round the end of the leaf and in.
-    const way = stick(b), free = d.t > (d.two ? 0.6 : 0.45)
+    const way = stick(b), free = d.t > 0.6
     if (free && hurries && d.depth(b.e) > -0.35) {
       if (w.backing) { b.vel.x = b.vel.z = 0; w.backing = undefined }
       const to = d.within(b.e, d.depth(b.e) > 0.42 ? 0.2 : -0.6, _v), x = to.x - b.pos.x, z = to.z - b.pos.z
       if (way.x * x + way.z * z > 0.1 * Math.hypot(x, z)) { b.lead = { x: to.x, z: to.z, yaw: b.yaw, t: 0.3, way }; w.legs = 1; b.now.t -= STEP; return }
     }
-    return d.t > (d.two ? 0.85 : 0.45) ? '' : undefined
+    return d.t > (d.two ? 0.85 : 0.6) ? '' : undefined
   }
   if (d.swings && d.t > 0.02 && b.speed < 0.4 && beyond(b, w)) w.lets(b)
   if (b.speed > 0.4 && d.swings) {

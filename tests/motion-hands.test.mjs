@@ -64,17 +64,18 @@ test('how a thing is worked is guessed from its prompt, its name and its parts, 
   const e = g.state.make.lever([0, 0, 1.6]); await L.put(0, 0); await L.go(0.07, { press: ['interact'] }); await L.go(1, { press: ['jump'] }); assert.equal(e.data.n, 1, 'a use, and a jump at once'); await L.put(0, 0); await L.go(0.12, { press: ['interact'] }); await L.go(1.4, { press: ['interact'] }); assert.equal(e.data.n, 2, 'pressed twice in a tenth of a second'); await L.close()
 })
 
-test('in passing the nearer hand slaps it: at once, without a lost step, and its part goes all the way; hammering on the button is answered again and again', async () => {
+test('in passing the nearer hand slaps it: at once, without a lost step, and its part goes all the way; who walks makes haste, who presses too late turns back to it; hammering on the button is answered again and again', async () => {
   const L = await lawn(), { g, h, b } = L
-  for (const k of ['lever', 'button']) for (const [push, sprint] of [[0.5, false], [1, false], [1, true]]) for (const aside of [0.6, 0.85, 1.1]) for (const before of [1.2, 0.5]) {
+  for (const k of ['lever', 'button']) for (const [push, sprint] of [[0.5, false], [1, false], [1, true]]) for (const aside of [0.6, 0.85, 1.1]) for (const before of [1.2, 0.5, 0, -0.2]) {
+    const late = before <= (sprint ? 0.5 : 0) /* before his arm is out he is past it: he brakes for it, and turns back */; if (before <= 0 && aside > 1) continue
     const e = g.state.make[k]([aside, 0, 6]), part = e.object.getObjectByName(k === 'lever' ? 'arm' : 'button'), q = part.quaternion.clone(), y = part.position.y; await L.put(0, 0); let t0 = 0, least = 99, far = 0, near = 99
     await L.go(8, { dir: V(0, push), hold: sprint ? ['sprint'] : [], each: () => { if (t0) { least = Math.min(least, h.pacing); far = Math.max(far, part.quaternion.angleTo(q), y - part.position.y); if (e.data.at === g.clock.tick) near = Math.hypot(e.pos.x - h.pos.x, e.pos.z - h.pos.z) } return h.pos.z < 6 - before } })
     t0 = g.clock.tick; const fast = h.pacing; await L.go(1, { dir: V(0, push), hold: sprint ? ['sprint'] : [], press: ['interact'], each: () => { least = Math.min(least, h.pacing); far = Math.max(far, part.quaternion.angleTo(q), y - part.position.y); if (e.data.at === g.clock.tick) near = Math.hypot(e.pos.x - h.pos.x, e.pos.z - h.pos.z) } })
     const after = (e.data.at - t0) / 60, say = `${k} at ${fast.toFixed(1)} m/s, ${aside} m aside, pressed ${before} m before it: after ${after.toFixed(2)} s, ${near.toFixed(2)} m off, least ${least.toFixed(1)} m/s, moved ${far.toFixed(2)}`
-    assert.equal(e.data.n, 1, say); assert.ok(near < 1.15, say); assert.ok(after < (push < 1 ? 0.6 /* he comes to it no faster than he walks */ : 0.3), say); assert.ok(least > (aside > 1 ? 0.35 /* he has to turn to it */ : 0.8) * fast, say); assert.ok(far > (k === 'lever' ? 0.5 : 0.03), say); e.remove()
+    assert.equal(e.data.n, 1, say); assert.ok(near < 1.15, say); assert.ok(after < (late ? sprint ? 0.65 : 0.45 : push < 1 ? 0.35 : 0.3), say); assert.ok(late || least > (aside > 1 ? 0.35 /* he has to turn to it */ : 0.8) * fast, say); assert.ok(far > (k === 'lever' ? 0.5 : 0.03), say); e.remove()
   }
   // Ten presses in two seconds.
-  for (const [k, least] of [['lever', 5], ['button', 8]]) { const e = g.state.make[k]([0, 0, 1]); await L.put(0, 0); let on = 0, all = 0; await L.go(0.3, { press: ['interact'] }); for (let i = 0; i < 9; i++) await L.go(0.2, { press: ['interact'], each: () => { all++; if (L.seen.held.handL || L.seen.held.handR) on++ } }); assert.ok(e.data.n >= least && e.data.n <= 10, `${k}: ${e.data.n} answers`); assert.ok(on > 0.95 * all, `${k}: his hand stays on it for ${on} of ${all}`); await L.go(0.6); e.remove() }
+  for (const [k, least] of [['lever', 5], ['button', 8]]) { const e = g.state.make[k]([0, 0, 1]); await L.put(0, 0); let on = 0, all = 0; await L.go(0.3, { press: ['interact'] }); for (let i = 0; i < 9; i++) await L.go(0.2, { press: ['interact'], each: () => { all++; if (h._look.limbs.hands.some((x) => x.grip && x.t > x.way && x.lack < 0.03 /* as a lever springs back past its place his arm is 2 cm short of it */)) on++ } }); assert.ok(e.data.n >= least && e.data.n <= 10, `${k}: ${e.data.n} answers`); assert.ok(on > 0.95 * all, `${k}: his hand stays on it for ${on} of ${all}`); await L.go(0.6); e.remove() }
   await L.close()
 })
 
@@ -84,6 +85,15 @@ test('what he picks up he does not kick away, however fast he comes: it stops hi
     e.pos.set(0, k === 'ball' ? 0.15 : e.scale.y * (k === 'box' ? 0.25 : 0.44), 5); e.vel.set(0, 0, 0); e.quat.identity(); await L.put(0, 0); const hold = sprint ? ['sprint'] : [], at = e.pos.clone(); await L.go(3, { dir: V(0, 1), hold, each: () => h.pos.z < 5 - before }); let up = 0, away = 0, on = false; const t0 = g.clock.tick
     await L.go(1.1, { dir: V(0, held ? 1 : 0), hold, press: ['interact'], each: () => { if (up) return; if (b.load) { up = (g.clock.tick - t0) / 60; on = b.load.limbs.every((l) => L.seen.held[l]) } else away = Math.max(away, Math.hypot(e.pos.x - at.x, e.pos.z - at.z)) } })
     const say = `${k}, ${sprint ? 'sprint' : 'run'}${held ? ', stick held' : ''}, pressed ${before} m before it: up after ${up.toFixed(2)} s, pushed ${cm(away)}`; assert.ok(b.load?.e === e, `${say}: he does not have it`); assert.ok(on, `${say}: not in his hands`); assert.ok(away < 0.06 && up < 0.62, say); await L.go(0.7, { press: ['crouch'] }); assert.ok(!b.load)
+  } await L.close()
+})
+
+test('pressed in a leap, a box is picked up once he is down, or let be; his arm points at nothing that he leaves behind', async () => {
+  const L = await lawn(`const e: any = g.state.box = g.box({ pos: [0, 0.44, 60], size: 0.88, mass: 24, body: 'dynamic' }); g.carry(e)`), { g, h, b } = L, e = g.state.box
+  for (const [x, before] of [[1.2, 1.6], [0.6, 0.4], [1.4, 0]]) {
+    e.pos.set(x, 0.44, 6); e.vel.set(0, 0, 0); e.quat.identity(); await L.put(0, 0); let at = 0, idle = 0, slow = 0; await L.go(3, { dir: V(0, 1), each: () => h.pos.z < 6 - before - 1.2 }); await L.go(3, { dir: V(0, 1), press: ['jump'], hold: ['jump'], each: () => h.pos.z < 6 - before })
+    assert.ok(!h.grounded); await L.go(1.6, { dir: V(0, 1), press: ['interact'], each: (i) => { if (b.load && !at) at = i / 60; if (b.job.name === 'lift' && h.grounded) { if (h.pacing < 0.8) slow++; if (b.work.out >= 0 && h.pos.distanceTo(e.pos) > 2.2) idle++ } } })
+    const say = `${x} m aside, pressed ${before} m before it: he has it after ${at.toFixed(2)} s, stood ${(slow / 60).toFixed(2)} s, reached for what is far off for ${(idle / 60).toFixed(2)} s`; assert.ok(b.load ? at < 1.6 /* half a second of it in the air, and then he has to brake and turn back */ : b.job.name !== 'lift', say); assert.ok(slow < 32 && idle < 3, say); if (b.load) await L.go(0.7, { press: ['crouch'] })
   } await L.close()
 })
 
@@ -519,17 +529,19 @@ test('a pull takes the ring on either hinge and both handles on a pair of leaves
       at: [i * 6, 0], auto: false, swing, look: 'wood', size: [i === 2 ? 1.95 : 1.2, 2.2]
     }))`, { who })
     const { b, h, g } = L
-    for (const [i, door] of g.state.doors.entries()) {
-      await L.put(i * 6, i ? -1.15 : 1.15, i ? 0 : Math.PI)
+    // With the stick at rest, and held against a single leaf.
+    for (const [i, push] of [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1]]) {
+      const door = g.state.doors[i], near = push ? 0.6 : 1.15
+      door.close(); await L.go(1.5); await L.put(i * 6, i ? -near : near, i ? 0 : Math.PI)
       let pairs = 0, held = 0, moved = 0
-      await L.go(1.5, { press: ['interact'], each: () => {
+      await L.go(1.5, { dir: V(0, i ? push : -push), press: ['interact'], each: () => {
         if (b.job.name !== 'door' || door.t <= 0 || door.t >= 0.25) return
         const [l, r] = h._look.limbs.hands
         moved++
         if (l.held || r.held) held++
         if (l.held && r.held) pairs++
       } })
-      const say = JSON.stringify({ who, i, moved, held, pairs })
+      const say = JSON.stringify({ who, i, push, moved, held, pairs })
       assert.ok(door.isOpen && moved >= 6 && held >= 0.8 * moved, say)
       if (i === 2) assert.ok(pairs >= 0.75 * moved && h.pos.z < -1.18, say)
     }
