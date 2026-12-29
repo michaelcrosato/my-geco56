@@ -2379,7 +2379,7 @@
     {
      "name": "release",
      "sig": "release(...actions: string[])",
-     "doc": "Lets go of these, or of everything."
+     "doc": "Lets go of these, or of everything, the stick too."
     },
     {
      "name": "until",
@@ -10434,8 +10434,8 @@
     },
     {
      "name": "entrance",
-     "sig": "entrance: Vector3",
-     "doc": "A place outside, two steps before the main door, looking away from which one looks at the house. Without a face to the land: the middle of the largest room."
+     "sig": "entrance: Vector3 & { /** Turned so, one looks at the door. */ yaw: number }",
+     "doc": "A place outside, three metres before the main door; whoever is turned by its yaw looks at the door: { pos: house.entrance, rot: house.entrance.yaw }. The main door is the one towards +Z, or towards where that side was turned, that opens into the most rooms. Without a face to the land: the middle of the largest room."
     },
     {
      "name": "find",
@@ -10455,12 +10455,12 @@
     {
      "name": "inside",
      "sig": "inside(p: Place): boolean",
-     "doc": "Does a place lie in the rooms, stairs, pools and doorways of the level? False in and behind its walls."
+     "doc": "Does a place lie in the rooms, stairs, pools and doorways of the level? False in and behind its walls, and on its roof."
     },
     {
      "name": "lamps",
      "sig": "lamps: LevelLamp[]",
-     "doc": "Every lamp that belongs to the place. Change power, color or on."
+     "doc": "Every lamp that belongs to the place, those outside over its doors as well (room -1). Change power, color or on."
     },
     {
      "name": "mist",
@@ -10520,7 +10520,7 @@
     {
      "name": "roomAt",
      "sig": "roomAt(p: Place): LevelRoom",
-     "doc": "The room a place lies in."
+     "doc": "The room a place lies in, up to its walls; none on the roof over it, nor in a doorway."
     },
     {
      "name": "rooms",
@@ -10653,6 +10653,82 @@
      "name": "state",
      "sig": "state: 'open' | 'shut' | 'clear'",
      "doc": "'open' before the fight, 'shut' during it, 'clear' when it is won."
+    }
+   ]
+  },
+  "LevelLamp": {
+   "file": "engine/world/level/light.ts",
+   "doc": "A lamp that belongs to a level. Any number of them may shine at once. Change power, color or on while playing.",
+   "members": [
+    {
+     "name": "always",
+     "sig": "always: boolean",
+     "doc": "Burns whether there is power or not."
+    },
+    {
+     "name": "backup",
+     "sig": "backup: boolean",
+     "doc": "Burns only while the power is out."
+    },
+    {
+     "name": "color",
+     "sig": "color: Color",
+     "doc": ""
+    },
+    {
+     "name": "down",
+     "sig": "down: boolean",
+     "doc": "Shines only downwards, as lamps in a ceiling do."
+    },
+    {
+     "name": "flicker",
+     "sig": "flicker: number",
+     "doc": "0 steady to 0.5 a flame; 0.9 a lamp that fails now and then."
+    },
+    {
+     "name": "floor",
+     "sig": "floor: number",
+     "doc": ""
+    },
+    {
+     "name": "hood",
+     "sig": "hood: number",
+     "doc": "What is round the lamp: 0 nothing or a wide shade, 1 a tray, 2 a shade like a bell, 3 a tube. Only for lamps that shine down."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": ""
+    },
+    {
+     "name": "outside",
+     "sig": "outside: boolean",
+     "doc": "Under the open sky: burns when it is dark."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "power",
+     "sig": "power: number",
+     "doc": "1 is a room lamp, 0.3 a candle."
+    },
+    {
+     "name": "range",
+     "sig": "range: number",
+     "doc": "Metres it reaches."
+    },
+    {
+     "name": "room",
+     "sig": "room: number",
+     "doc": "The id of its room: level.rooms[id]. -1: of none."
+    },
+    {
+     "name": "size",
+     "sig": "size: number",
+     "doc": "Radius of what shines: larger is softer."
     }
    ]
   },
@@ -13168,7 +13244,7 @@
     {
      "name": "release",
      "sig": "release(...actions: string[])",
-     "doc": ""
+     "doc": "Lets go of these, or of everything, the stick too."
     },
     {
      "name": "shot",
@@ -29869,6 +29945,11 @@
      "type": "Place",
      "optional": true,
      "doc": "Middle of the map. Default [0, 0, 0]."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turn in radians, by quarters: with Math.PI / 2 a door drawn at the bottom looks along +X, with Math.PI along -Z. Default 0."
     },
     "dress": {
      "type": "number",
