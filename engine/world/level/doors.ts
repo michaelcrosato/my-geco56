@@ -15,7 +15,7 @@ import type { HoleTop } from './lattice'
 import { plain, Sheet } from './mesh'
 import { poolOf, type PoolSlot } from './pool'
 import { curve } from './shell'
-import type { Surfaces } from './surface'
+import type { Surf, Surfaces } from './surface'
 import { t } from '../../ui/lines'
 import type { Player } from '../../input/input'
 
@@ -48,6 +48,8 @@ export interface DoorOptions {
   tag?: string | string[]
   /** @internal surface and thickness of the wall a hidden door is part of */
   wall?: any
+  /** @internal its paint is whole, for the rooms on both sides of it are new */
+  fresh?: boolean
 }
 const SLIDES: Record<string, 'swing' | 'slide' | 'rise'> = { wall: 'rise', wood: 'swing', planks: 'swing', panel: 'swing', office: 'swing', glass: 'slide', bars: 'rise', steel: 'slide', stone: 'rise', scifi: 'slide', scifi_white: 'slide', shutter: 'rise', rusty: 'swing', blast: 'swing', manor: 'swing', barn: 'swing' }
 const KEY: Record<string, string> = { gold: '#ffc42e', silver: '#d4dbe4', bronze: '#d08a4a', iron: '#8a8f98', bone: '#e8dcc0', crystal: '#7fd8ff' }
@@ -94,7 +96,7 @@ export class Door extends Entity {
     const look = this.look = o.look ?? 'wood'; pickNamed(SLIDES, look, 'door look', 'g.door'); this.width = w; this.tall = h; this.auto = o.auto ?? true; this.swing = o.swing; this.seconds = Math.max(0.05, o.seconds ?? 0.45); this.stay = !!o.stay
     const two = w >= 1.7 && SLIDES[look] !== 'rise', top = o.top ?? 'flat', lw = two ? w / 2 : w, hue = o.color ?? '', thick = look === 'wall' ? o.wall?.thick ?? 0.4 : look === 'stone' ? 0.32 : 0.09
     for (const side of two ? [-1, 1] : [1]) {
-      const key = `door:${look},${lw.toFixed(2)},${h.toFixed(2)},${top},${two ? side : 0},${String(hue)},${o.lock ?? ''}${o.wall ? JSON.stringify(o.wall) : ''}`, x = two ? side * w / 2 : SLIDES[look] === 'swing' ? w / 2 : 0
+      const key = `door:${look},${lw.toFixed(2)},${h.toFixed(2)},${top},${two ? side : 0},${String(hue)},${o.lock ?? ''}${o.wall ? JSON.stringify(o.wall) : ''}${o.fresh ? ',fresh' : ''}`, x = two ? side * w / 2 : SLIDES[look] === 'swing' ? w / 2 : 0
       this.leaves.push({ slot: poolOf(g).add(key, () => leafParts(g, surfaces, look, h, w, top, two ? side : 0, o), _m.identity(), { far: 110 }), side, x })
     }
     const R = g.physics.R; this.body = new Body(g.physics, this, { body: 'static' }, [R.ColliderDesc.cuboid(w / 2, h / 2, thick / 2 + 0.02).setTranslation(0, h / 2, 0)]); this.data.surface = /wood|planks|panel|office|manor|barn/.test(look) ? 'wood' : look === 'stone' ? 'stone' : 'metal'
@@ -292,7 +294,7 @@ function leafParts(g: Game, surfaces: Surfaces, look: DoorLook, h: number, w: nu
     badge(h * 0.4 + 0.09, 0.06); sculpt()
   } else if (look === 'rusty' || look === 'blast' || look === 'manor') {
     // Paint that flakes off steel, or dark panels: a scanned surface on the leaf, and what a hand would find on it.
-    const old = look === 'manor', S = new Sheet(old ? 1.6 : 1.5), t = look === 'blast' ? 0.1 : 0.05, hand = free + shift, in_ = hand > mid ? -1 : 1, s0 = surfaces.get(old ? { map: 'wood_dark', tint: o.color ?? '#6d472f', rough: 0.5 } : { map: look === 'blast' ? 'steel_grey_rusted' : 'steel_white_chipped', tint: o.color ?? '#aab5a3', tile: 1.5, plate: [9, 9] }), put = (w2: number, h2: number, d2: number, x: number, y: number, z: number, bevel = 0.008) => S.add(boxGeometry(w2, h2, d2, bevel, 1.5), new Matrix4().makeTranslation(x, y, z)), win = look === 'rusty', wy = h * 0.7, gw = 0.32, bare = old ? s0 : surfaces.get({ map: 'steel_dark_worn', tint: '#9a9b95', tile: 0.8, plate: [9, 9] }), B = new Sheet(0.8), plate2 = (w2: number, h2: number, d2: number, x: number, y: number, z: number, bevel = 0.004) => B.add(boxGeometry(w2, h2, d2, bevel, 0.8), new Matrix4().makeTranslation(x, y, z))
+    const old = look === 'manor', S = new Sheet(old ? 1.6 : 1.5), t = look === 'blast' ? 0.1 : 0.05, hand = free + shift, in_ = hand > mid ? -1 : 1, young = (s: Surf) => surfaces.get(o.fresh ? surfaces.fresh(s) : s), s0 = young(old ? { map: 'wood_dark', tint: o.color ?? '#6d472f', rough: 0.5 } : { map: look === 'blast' ? 'steel_grey_rusted' : 'steel_white_chipped', tint: o.color ?? '#aab5a3', tile: 1.5, plate: [9, 9] }), put = (w2: number, h2: number, d2: number, x: number, y: number, z: number, bevel = 0.008) => S.add(boxGeometry(w2, h2, d2, bevel, 1.5), new Matrix4().makeTranslation(x, y, z)), win = look === 'rusty', wy = h * 0.7, gw = 0.32, bare = old ? s0 : young({ map: 'steel_dark_worn', tint: '#9a9b95', tile: 0.8, plate: [9, 9] }), B = new Sheet(0.8), plate2 = (w2: number, h2: number, d2: number, x: number, y: number, z: number, bevel = 0.004) => B.add(boxGeometry(w2, h2, d2, bevel, 0.8), new Matrix4().makeTranslation(x, y, z))
     if (!win) slab(S, t); else { put(W, wy - 0.28, t, mid, (wy - 0.28) / 2, 0); put(W, h - wy - 0.28, t, mid, (h + wy + 0.28) / 2, 0); for (const s of [-1, 1]) put(W * (0.5 - gw / 2), 0.56, t, mid + s * W * (0.25 + gw / 4), wy, 0, 0); const G = new Sheet(1), a = mid - W * gw / 2, b = mid + W * gw / 2; G.quad([a, wy - 0.28, 0], [b, wy - 0.28, 0], [b, wy + 0.28, 0], [a, wy + 0.28, 0], [0, 0, 1], [0, 0, 1, 0, 1, 1, 0, 1]); add(G.geometry(), surfaces.get({ tint: '#59625c', rough: 0.22, opacity: 0.42, both: true })) }
     for (const s of [-1, 1]) if (old) { for (const [y, ph] of [[h * 0.22, h * 0.24], [h * 0.68, h * 0.46]]) for (const k of [-1, 1]) { put(W * 0.36, ph, 0.012, mid + k * W * 0.21, y, s * (t / 2 + 0.003), 0.005); put(W * 0.27, ph - W * 0.09, 0.02, mid + k * W * 0.21, y, s * (t / 2 + 0.006), 0.009) } } else if (look === 'blast') { for (const y of [0.25, h * 0.5, h - 0.28]) put(W * 0.94, 0.09, 0.05, mid, y, s * 0.07); for (const x of [-0.4, 0.4]) put(0.08, h * 0.86, 0.04, mid + x * W, h / 2, s * 0.065) } else { // a pressed field below, bare steel where feet and hands push, and a steel frame round the glass
         put(W * 0.8, h * 0.24, 0.012, mid, h * 0.31, s * (t / 2 + 0.003), 0.006); plate2(W * 0.94, 0.26, 0.005, mid, 0.155, s * (t / 2 + 0.003)); plate2(0.12, 0.34, 0.005, hand + in_ * 0.02, 1.12, s * (t / 2 + 0.003)); for (const [a, b, c2, e] of [[W * gw + 0.09, 0.045, 0, 0.3], [W * gw + 0.09, 0.045, 0, -0.3], [0.045, 0.64, W * gw / 2 + 0.022, 0], [0.045, 0.64, -W * gw / 2 - 0.022, 0]]) plate2(a, b, 0.02, mid + c2, h * 0.7 + e, s * (t / 2 + 0.008)) }

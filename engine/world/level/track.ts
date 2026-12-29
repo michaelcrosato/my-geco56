@@ -22,15 +22,19 @@ const OUTLINE: [number, number][] = [[-0.065, 0], [-0.065, 0.014], [-0.011, 0.03
 const HEAD = [5, 6, 7]
 const METRO: Make = { gauge: 0.72, apart: 0.65, rail: 0.2, k: 1, tie: { s: TIE, w: 2.4, h: 0.13, d: 0.24, loose: 0.012 }, rust: RUST, clips: true }, MINE: Make = { gauge: 0.36, apart: 0.7, rail: 0.11, k: 0.55, tie: { s: { map: 'planks_worn', tile: 1.4, tint: '#8a6a4c', tone: 0.4 }, w: 1.15, h: 0.1, d: 0.17, loose: 0.06 }, rust: { tint: '#4a3527', metal: 0.3, rough: 0.8 }, clips: false }
 
+/** A profile drawn along a way: points [beside, up], each stretch of it with a flat face of its own. */
+export function sweep(way: Mark[], y: number, off: number, pts: [number, number][], surf: (i: number) => Sheet, sag?: (at: number) => number) {
+  let v = 0; for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = [pts[i], pts[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), S = surf(i), side = (a[1] - b[1]) / l, up = (b[0] - a[0]) / l; for (let j = 0; j + 1 < way.length; j++) { const at = (m: Mark, p: [number, number], v: number) => ({ p: [m.x + m.sx * (off + p[0]), y + p[1] + (sag?.(m.at) ?? 0), m.z + m.sz * (off + p[0])] as [number, number, number], n: [m.sx * side, up, m.sz * side] as [number, number, number], u: m.at, v }); face(S, [at(way[j], a, v), at(way[j + 1], a, v), at(way[j + 1], b, v + l), at(way[j], b, v + l)]) } v += l }
+}
+/** The outline of a pipe or a cable, for sweep(). */
+export const tube = (r: number, n = 6) => Array.from({ length: n + 1 }, (_, i): [number, number] => [Math.cos(-i / n * Math.PI * 2) * r, Math.sin(-i / n * Math.PI * 2) * r])
+/** A place on a way, so many metres along it. */
+export function markAt(way: Mark[], at: number): Mark { let i = 0; while (i < way.length - 2 && way[i + 1].at < at) i++; const a = way[i], b = way[i + 1], k = Math.min(1, Math.max(0, (at - a.at) / Math.max(1e-6, b.at - a.at))), m = (p: number, q: number) => p + (q - p) * k; return { x: m(a.x, b.x), z: m(a.z, b.z), sx: m(a.sx, b.sx), sz: m(a.sz, b.sz), at } }
 /** Rails on sleepers. */
 class Rails {
   constructor(protected readonly l: Level, private readonly make: Make, protected readonly rng: Rng) {}
   protected sheet(s: Surf, room: number): Sheet { return this.l.stills.sheet(s, room, false, false, 90) }
-  /** A profile drawn along a way: points [beside, up], each stretch of it with a flat face of its own. */
-  protected sweep(way: Mark[], y: number, off: number, pts: [number, number][], surf: (i: number) => Sheet, sag?: (at: number) => number) {
-    let v = 0; for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = [pts[i], pts[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), S = surf(i), side = (a[1] - b[1]) / l, up = (b[0] - a[0]) / l; for (let j = 0; j + 1 < way.length; j++) { const at = (m: Mark, p: [number, number], v: number) => ({ p: [m.x + m.sx * (off + p[0]), y + p[1] + (sag?.(m.at) ?? 0), m.z + m.sz * (off + p[0])] as [number, number, number], n: [m.sx * side, up, m.sz * side] as [number, number, number], u: m.at, v }); face(S, [at(way[j], a, v), at(way[j + 1], a, v), at(way[j + 1], b, v + l), at(way[j], b, v + l)]) } v += l }
-  }
-  private rails(way: Mark[], y: number, room: number) { const { rust: R, rail, gauge, k } = this.make, rust = this.sheet(R, room), shine = this.sheet(SHINE, room), pts = OUTLINE.map(([a, b]): [number, number] => [a * k, b * k]); for (const e of [-1, 1]) this.sweep(way, y + rail - 0.16 * k, e * gauge, pts, (i) => HEAD.includes(i) ? shine : rust) }
+  private rails(way: Mark[], y: number, room: number) { const { rust: R, rail, gauge, k } = this.make, rust = this.sheet(R, room), shine = this.sheet(SHINE, room), pts = OUTLINE.map(([a, b]): [number, number] => [a * k, b * k]); for (const e of [-1, 1]) sweep(way, y + rail - 0.16 * k, e * gauge, pts, (i) => HEAD.includes(i) ? shine : rust) }
   private tie(x: number, y: number, z: number, yaw: number, room: number) {
     const { stills } = this.l, { tie: t, gauge, rail, k, clips } = this.make, turn = yaw + this.rng.range(-t.loose, t.loose), up = rail - 0.16 * k; stills.box(t.s, t.w, t.h, t.d, x, y + up - t.h / 2, z, { yaw: turn, room, far: 60, round: 0.02 }); if (!clips) return
     for (const e of [-1, 1]) stills.box(CLIP, 0.24, 0.025, 0.15, x + Math.cos(yaw) * e * gauge, y + up + 0.005, z - Math.sin(yaw) * e * gauge, { yaw: turn, room, far: 14, round: 0.004 })
@@ -74,7 +78,7 @@ export class Tracks extends Rails {
     // The rail with the power runs on the side where nobody comes down to the track.
     const s = l.read.storeys[first.floor], by = (c: LevelCell, e: number) => x ? s.at(c.col, c.row + e) : s.at(c.col + e, c.row), busy = (c: LevelCell, e: number) => { const q = by(c, e); return !!q && q.kind !== 'wall' && q.kind !== 'track' }, side = cells.filter((c) => busy(c, 1)).length < cells.filter((c) => busy(c, -1)).length ? 1 : -1
     for (const p of pieces((c) => !busy(c, side) && !c.bed)) {
-      if (p.b - p.a < 2) continue; const lo = p.a + 0.5, hi = p.b - 0.5, off = side * 1.27, way = [mark(lo), mark(hi)], rust = this.sheet(RUST, p.room), cover = this.sheet(COVER, p.room); this.sweep(way, y + 0.17, off, OUTLINE, () => rust); this.sweep(way, y + 0.37, off, [[-0.12, -0.05], [-0.12, 0.02], [-0.1, 0.035], [0.1, 0.035], [0.12, 0.02], [0.12, -0.05], [0.1, 0.01], [-0.1, 0.01], [-0.12, -0.05]], () => cover)
+      if (p.b - p.a < 2) continue; const lo = p.a + 0.5, hi = p.b - 0.5, off = side * 1.27, way = [mark(lo), mark(hi)], rust = this.sheet(RUST, p.room), cover = this.sheet(COVER, p.room); sweep(way, y + 0.17, off, OUTLINE, () => rust); sweep(way, y + 0.37, off, [[-0.12, -0.05], [-0.12, 0.02], [-0.1, 0.035], [0.1, 0.035], [0.12, 0.02], [0.12, -0.05], [0.1, 0.01], [-0.1, 0.01], [-0.12, -0.05]], () => cover)
       for (let t = lo + 0.3; t < hi; t += 2.6) { const m = mark(t); for (const [w, h, up, o] of [[0.12, 0.17, 0.085, 0], [0.03, 0.34, 0.2, 0.1 * side]]) l.stills.box(w > 0.1 ? TIE : CLIP, x ? 0.1 : w, h, x ? w : 0.1, m.x + m.sx * (off + o), y + up, m.z + m.sz * (off + o), { room: p.room, far: 30, round: 0.006 }) }
     }
     for (const e of [0, 1]) if (ends[e] && cells.length > 3) this.stop(e ? last : first, x, e ? 1 : -1, e ? b : a)
@@ -88,10 +92,10 @@ export class Tracks extends Rails {
 
   /** Cables on brackets along one wall of a tunnel, and a pipe along the other. Here and there one has come off. */
   private cables(r: LevelRoom) {
-    const { l, rng } = this, { vaults: V, stills } = l, y = r.cells[0].pos.y, far = 40; if (!V) return; const black = this.sheet({ tint: '#1b1c1d', rough: 0.6 }, r.id), iron = this.sheet(RUST, r.id), ring = (q: number) => Array.from({ length: 7 }, (_, i): [number, number] => [Math.cos(-i / 6 * Math.PI * 2) * q, Math.sin(-i / 6 * Math.PI * 2) * q])
+    const { l, rng } = this, { vaults: V, stills } = l, y = r.cells[0].pos.y, far = 40; if (!V) return; const black = this.sheet({ tint: '#1b1c1d', rough: 0.6 }, r.id), iron = this.sheet(RUST, r.id)
     for (const [i, way] of V.trace(r.id, 0.1).entries()) {
-      const L = way[way.length - 1].at - way[0].at; if (L < 1) continue; if (i % 2) { this.sweep(way, y + 0.55, 0.06, ring(0.055), () => iron); for (let t = way[0].at + 0.4; t < way[way.length - 1].at; t += 3) { const m = markAt(way, t); stills.box(CLIP, 0.14, 0.03, 0.05, m.x + m.sx * 0.02, y + 0.48, m.z + m.sz * 0.02, { yaw: Math.atan2(-m.sz, m.sx), room: r.id, far, round: 0.004 }) } continue }
-      const loose = [0, 1, 2, 3].map(() => rng.range(0, 9)); for (let c = 0; c < 4; c++) this.sweep(way, y + 2.32 - c * 0.105, 0.02 + (c % 2) * 0.012, ring(c === 1 ? 0.03 : 0.021), () => black, (t) => { const q = t / 1.5 + loose[c] * 0.02, n = Math.floor(q), off = Math.abs(Math.sin(n * 12.99 + loose[c]) * 437.5) % 1 < l.wear * 0.12 ? 0.32 : 0.035; return -off * Math.sin((q - n) * Math.PI) ** 2 })
+      const L = way[way.length - 1].at - way[0].at; if (L < 1) continue; if (i % 2) { sweep(way, y + 0.55, 0.06, tube(0.055), () => iron); for (let t = way[0].at + 0.4; t < way[way.length - 1].at; t += 3) { const m = markAt(way, t); stills.box(CLIP, 0.14, 0.03, 0.05, m.x + m.sx * 0.02, y + 0.48, m.z + m.sz * 0.02, { yaw: Math.atan2(-m.sz, m.sx), room: r.id, far, round: 0.004 }) } continue }
+      const loose = [0, 1, 2, 3].map(() => rng.range(0, 9)); for (let c = 0; c < 4; c++) sweep(way, y + 2.32 - c * 0.105, 0.02 + (c % 2) * 0.012, tube(c === 1 ? 0.03 : 0.021), () => black, (t) => { const q = t / 1.5 + loose[c] * 0.02, n = Math.floor(q), off = Math.abs(Math.sin(n * 12.99 + loose[c]) * 437.5) % 1 < l.wear * 0.12 ? 0.32 : 0.035; return -off * Math.sin((q - n) * Math.PI) ** 2 })
       for (let n = Math.ceil(way[0].at / 1.5); n * 1.5 < way[way.length - 1].at; n++) { const m = markAt(way, n * 1.5), yaw = Math.atan2(-m.sz, m.sx); stills.box(CLIP, 0.025, 0.46, 0.05, m.x - m.sx * 0.06, y + 2.16, m.z - m.sz * 0.06, { yaw, room: r.id, far, round: 0 }); for (let c = 0; c < 4; c++) stills.box(CLIP, 0.12, 0.012, 0.03, m.x, y + 2.29 - c * 0.105, m.z, { yaw, room: r.id, far: 14, round: 0 }) }
     }
   }
@@ -125,7 +129,7 @@ export class Tracks extends Rails {
       if (q.cells[0].floor !== r.floor) continue; const own = q.cells.filter((c) => c.room === r && !c.bed); if (!own.length || at && !own.includes(at)) continue; const T = (c: LevelCell) => q.x ? c.pos.x : c.pos.z, first = own[0], last = own[own.length - 1]
       const a = T(first) - (first === q.cells[0] && !q.ends[0] ? -q.cut[0] : C / 2), b = T(last) + (last === q.cells.at(-1) && !q.ends[1] ? -q.cut[1] : C / 2); if (!best || b - a > best.b - best.a) best = { x: q.x, own, a, b }
     }
-    const room = best ? best.b - best.a - CARRIAGE_ROOM - (r.narrow ? 0 : 3.4) /* the steps of the platform */ : -1; if (!best || room < 0) { if (at) warn(`g.level: there is no room for a carriage at column ${at.col}, row ${at.row}.`, `It is ${CARRIAGE_ROOM - 2} m long and stands on straight track: draw ${Math.ceil((CARRIAGE_ROOM + (r.narrow ? 0 : 3.4)) / C)} ~ or more in a row, and its letter among them.`); return }
+    const room = best ? best.b - best.a - CARRIAGE_ROOM - (r.narrow ? 0 : 3.4) /* the steps of the platform */ : -1; if (!best || room < 0) { if (at) warn(`g.level: there is no room for a carriage at column ${at.col}, row ${at.row}.`, `It is ${CARRIAGE_ROOM - 2} m long and stands on straight track: draw ${Math.ceil((CARRIAGE_ROOM + (r.narrow ? 0 : 3.4)) / C)} or more in a row; its letter among the ~ is one of them.`); return }
     const { x, own, a, b } = best, half = (b - a - room) / 2, mid = Math.min(b - half, Math.max(a + half, where ?? (at ? x ? at.pos.x : at.pos.z : (a + b) / 2))), c = own.reduce((p, q) => Math.abs((x ? q.pos.x : q.pos.z) - mid) < Math.abs((x ? p.pos.x : p.pos.z) - mid) ? q : p), open = [1, -1].filter((e) => side(c, x, e) === 'floor'), px = x ? mid : c.pos.x, pz = x ? c.pos.z : mid
     this.stand.set(r, [...this.stand.get(r) ?? [], { cell: c, x, mid }]); standCarriage(l, r, px, c.pos.y + this.bed, pz, x, open.map((e) => x ? -e : e), this.bed)
   }
@@ -136,4 +140,3 @@ export class Tracks extends Rails {
   }
 }
 /** The place so far along a line. */
-function markAt(way: Mark[], at: number): Mark { let i = 0; while (i < way.length - 2 && way[i + 1].at < at) i++; const a = way[i], b = way[i + 1], k = Math.min(1, Math.max(0, (at - a.at) / Math.max(1e-6, b.at - a.at))), m = (p: number, q: number) => p + (q - p) * k; return { x: m(a.x, b.x), z: m(a.z, b.z), sx: m(a.sx, b.sx), sz: m(a.sz, b.sz), at } }

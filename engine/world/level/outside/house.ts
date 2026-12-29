@@ -2,6 +2,7 @@
 import { Box3, BufferGeometry, CircleGeometry, Color, Mesh, MeshBasicMaterial, MeshStandardMaterial, Vector3, type CanvasTexture } from 'three'
 import type { Game } from '../../../game'
 import { Entity } from '../../../core/entity'
+import { warn } from '../../../core/errors'
 import { clamp, Rng } from '../../../core/math'
 import type { Eye } from '../../../render/eyes'
 import type { Lamp } from '../../../render/renderer'
@@ -121,6 +122,7 @@ export class Outside {
     }
     // The way in: a door of the lowest storey that one sees from the front, into the room that leads on to most others; among equals into the largest.
     const a = l.quarters * Math.PI / 2, fx = Math.sin(a), fz = Math.cos(a), rank = ({ r, h }: { r: Front; h: Hole }) => { const room = l.rooms[this.behind(r, (h.s0 + h.s1) / 2)]; return (r.nx * fx + r.nz * fz > 0.5 ? 3 : 0) + Math.min(4, room?.next.length ?? 0) + Math.min(0.9, (room?.cells.length ?? 0) / 60) - (h.cell.kind === 'arch' ? 1 : 0) }, main = ways.filter(({ r }) => !r.f).sort((a, b) => rank(b) - rank(a))[0]; this.main = main && { r: main.r, s: (main.h.s0 + main.h.s1) / 2, y: main.h.y1, w: main.h.s1 - main.h.s0 }
+    if (!main && ways.length) warn(`g.level: its doors to the outside are ${(Math.min(...ways.map(({ r }) => r.y)) - l.origin.y).toFixed(1)} m above the land.`, "Storeys go up from the land, the first map is the lowest. What lies under the ground is a level of its own: const house = g.level(HOUSE, { legend: { H: 'hatch' } }); g.level(CELLAR, { under: house, legend: { L: 'ladder' } }), with H and L where one climbs.")
     for (const w of ways) { const roof = doorway(this, w.r, w.h, w === main), R = this.roof; if (roof && !this.plated) this.porches.push({ w: roof, at: w.r, L: { ...R, form: 'gables', pitch: clamp(R.pitch, 0.45, 0.85), low: 0.3, high: 1.5, thick: Math.min(0.13, R.thick), eave: 0.2, verge: 0.2, rafters: undefined, gutter: undefined, ridge: R.ridge === 'roll' ? 'none' : R.ridge } }); else if (roof) this.canopy(roof, w.r.y1) }
   }
   /** The base of a wall stands out a little and sheds the rain. */

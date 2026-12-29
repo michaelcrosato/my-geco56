@@ -489,7 +489,8 @@ const BASE = /* css */`
 .ui-mark .ui-ptr::after{content:'';position:absolute;right:-1u;top:50%;margin-top:-7u;border:7u solid transparent;border-left:9u solid #fff;border-right:0;filter:drop-shadow(0 0 2u rgba(0,0,0,.5))}
 .ui-mark.ui-edge .ui-ptr{opacity:1}.ui-mark.ui-edge .ui-nm{display:none}
 /* The arrow points down: how far it is stands above. */
-.ui-mark.ui-up .ui-far{position:absolute;left:0;right:0;bottom:calc(100% + 2u)}
+.ui-mark>.ui-nm,.ui-mark>.ui-far{transform:scale(var(--z,1));transform-origin:50% 0}.ui-mark>.ui-nm+.ui-far{margin-top:calc((var(--z,1) - 1)*15u)}
+.ui-mark.ui-up .ui-far{position:absolute;left:0;right:0;bottom:calc(100% + 2u);transform-origin:50% 100%}
 .ui-pop{transform-origin:0 0;font:var(--pop,800) 22u/1 var(--g-pop,var(--g-font));white-space:nowrap;color:var(--c,#fff);text-shadow:0 0 2u rgba(0,0,0,.9),0 1.5u 0 rgba(0,0,0,.75),0 2u 5u rgba(0,0,0,.5)}
 .ui-pop span{display:block;transform:translate(-50%,-50%);unicode-bidi:plaintext /* +5 is never 5+ */}
 .ui-aim{position:absolute;left:50%;top:50%;width:0;height:0;color:#fff;filter:drop-shadow(0 0 1.5u rgba(0,0,0,.85))}
