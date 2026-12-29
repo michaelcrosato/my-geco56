@@ -1,9 +1,11 @@
 // The ground of a run: long pieces of 32 metres that follow the way, a few of them, used again and again. When the last one lies far behind, its numbers are
 // written anew for the next stretch, so nothing is made and nothing thrown away however far somebody runs.
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshStandardMaterial, Object3D, Vector3, Vector4, type Material } from 'three'
+import { Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, Euler, Matrix4, Mesh, MeshStandardMaterial, Object3D, Vector3, Vector4, type Material } from 'three'
 import type { Game } from '../../game'
+import { fail } from '../../core/errors'
 import { clamp, noise2, smooth } from '../../core/math'
 import { hook } from '../../gpu/shader'
+import { partsOf, type Part, type Slot } from '../../render/batch'
 import { worldNoise } from '../../world/bake'
 import { paintLayers, type Layer } from '../../world/ground'
 import { roadMaterial } from '../../world/track/road'
@@ -22,7 +24,7 @@ export interface Profile {
   /** Rows this close together, for ways with corners. */ fine?: boolean
   attr: string; /** Another attribute that its material asks for: two numbers, 0 everywhere. */ blank?: string; material: Material; shadow?: boolean; order?: number
 }
-const _p = new Vector3(), _o = new Vector3(), _t: [number, number, number, number] = [0, 0, 0, 0]
+const _m = new Matrix4(), _n = new Matrix4(), _e = new Euler(), _p = new Vector3(), _o = new Vector3(), _t: [number, number, number, number] = [0, 0, 0, 0]
 
 export class Strip {
   readonly root = new Object3D(); private readonly pieces: { mesh: Mesh; n: number }[] = []; private next = 0; private readonly rows: number; private readonly P: Float32Array
@@ -51,6 +53,24 @@ export class Strip {
     pos.needsUpdate = nor.needsUpdate = uv.needsUpdate = told.needsUpdate = true; const G = mesh.geometry; (G.boundingSphere ??= new (G.computeBoundingSphere(), G.boundingSphere!.constructor as new () => NonNullable<typeof G.boundingSphere>)()).center.set(0, 0, 0); G.boundingSphere!.radius = r + 1; mesh.updateMatrixWorld()
   }
   dispose() { this.root.removeFromParent(); for (const p of this.pieces) p.mesh.geometry.dispose(); (this.o.material as Material).dispose() }
+}
+
+/** A way that is laid out of a model of the game's own, one behind the other: rails, ropes, keys. */
+export class Tiles {
+  private readonly there: { slot: Slot; s: number }[] = []; private next: number; private readonly long: number; private readonly from: number; private readonly parts: Part[]
+  constructor(readonly g: Game, readonly way: Way, model: Object3D, readonly root = new Object3D()) {
+    const { min, max } = new Box3().setFromObject(model); this.long = max.z - min.z; this.from = min.z; if (!(this.long > 0.2)) fail(`g.runner: the model for the road is ${(this.long || 0).toFixed(2)} m deep.`, 'It is laid one behind the other along z: give it a depth of a few metres.'); this.parts = partsOf(model); this.next = Math.floor(-16 / this.long)
+  }
+  /** Lays one more if the way is known so far, and lets go of what lies behind. Says whether it did. */
+  lay(ready: number, back: number, holes: readonly Hole[]): boolean {
+    const { there, g, long } = this; while (there.length && there[0].s < back) g.batches.remove(there.shift()!.slot); const a = this.next * long, b = a + long; if (b > ready) return false; this.next++
+    // Up to a gap and from there on; what is too short to be seen is left out.
+    let from = a; for (const h of holes) { if (h.s1 <= a || h.s0 >= b) continue; this.put(from, Math.min(b, h.s0)); from = Math.max(from, h.s1) } this.put(from, b); return true
+  }
+  private put(s0: number, s1: number) {
+    if (s1 - s0 < 0.1) return; const k = (s1 - s0) / this.long, mid = (s0 + s1) / 2, { way } = this; way.place(mid, 0, 0, _p); _e.set(-Math.atan(way.rise(mid)), way.yaw(mid), 0, 'YXZ'); _m.makeRotationFromEuler(_e).setPosition(_p).multiply(_n.makeScale(1, 1, k * 1.002)).multiply(_n.makeTranslation(0, 0, -this.from - this.long / 2)); this.there.push({ slot: this.g.batches.add('run:road', () => this.parts, _m, 260), s: s1 })
+  }
+  dispose() { for (const x of this.there) this.g.batches.remove(x.slot); this.there.length = 0 }
 }
 
 // ---- what a strip is made of ----

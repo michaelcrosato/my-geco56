@@ -35,7 +35,7 @@ type Job = () => (() => void) | undefined | void
 export class Beside {
   private jobs: Job[] = []; private made: { n: number; drops: (() => void)[] }[] = []; private next = 0; private readonly rng: Rng; private plants?: Plants; private readonly houses?: Houses; private readonly models = new Map<string, Sculpture>(); private readonly seed: number
   constructor(readonly g: Game, readonly way: Way, readonly style: RunnerStyleOptions, readonly o: { half: number; seed: number; lay: Lay; pal: Palette; corners: boolean; /** Where there is no ground, and where a wall stands on one side. */ holes: readonly Hole[]; walls: readonly (Hole & { d: number })[] }) {
-    this.rng = new Rng(`beside/${o.seed}`); this.seed = o.seed; this.next = -1; const kind = style.beside; if (style.land || kind === 'street') this.garden(); if (kind === 'street' || kind === 'roofs') { this.houses = new Houses(g, kind === 'roofs' ? 260 : 170); if (kind === 'street') this.houses.mesh.castShadow = false /* or the way would lie in the dark half of the time */ }
+    this.rng = new Rng(`beside/${o.seed}`); this.seed = o.seed; this.next = -1; const kind = style.beside; if (kind && style.land || kind === 'street') this.garden(); if (kind === 'street' || kind === 'roofs') { this.houses = new Houses(g, kind === 'roofs' ? 260 : 170); if (kind === 'street') this.houses.mesh.castShadow = false /* or the way would lie in the dark half of the time */ }
   }
   private garden() { const b = BIOMES[this.style.land ?? 'meadow']; return this.plants ??= new Plants(this.g, { height: () => 0, gradient: () => ({ x: 0, z: 0 }) }, null, { crystals: b.crystals, mossy: b.mossy, glow: b.glow }) }
   /** A plant or a stone of g.scatter as something that can stand on the way: what it is drawn with. */
@@ -54,7 +54,7 @@ export class Beside {
   }
   /** Everything there is to do for the first picture, and the shapes of all that will grow here. */ all(ready: number) {
     if (this.plants) for (const name of new Set(this.style.beside === 'street' ? TREES : this.style.beside === 'ruins' ? ['jungle_tree', 'palm', 'banana'] : BIOMES[this.style.land ?? 'meadow'].plants.flatMap((r) => r.float ? [] : r.what))) { const sp = SPECIES[name]; if (sp) for (let v = 0; v < (this.g.render.quality.name === 'low' ? 1 : sp.variants ?? 1); v++) for (const l of [0, 1, 2]) this.plants.shape(sp, v, l) } while ((this.next + 1) * CHUNK < ready - (this.o.corners ? 40 : 0) || this.jobs.length) this.frame(ready, -100, 0, 500) }
-  private plan(n: number) { this.made.push({ n, drops: [] }); const s = n * CHUNK; switch (this.style.beside) { case 'street': this.street(s); break; case 'roofs': this.roofs(s); break; case 'ruins': this.ruins(s); break; case 'stars': this.stars(s); break; default: this.land(s) } }
+  private plan(n: number) { this.made.push({ n, drops: [] }); if (!this.style.beside) return; const s = n * CHUNK; switch (this.style.beside) { case 'street': this.street(s); break; case 'roofs': this.roofs(s); break; case 'ruins': this.ruins(s); break; case 'stars': this.stars(s); break; default: this.land(s) } }
   /** Is a place far enough from every other stretch of the way? Where it turns corners it comes near itself. */
   private clear(s: number, x: number, r: number) { if (!this.o.corners) return true; const p = this.way.place(s, x, 0, _a); for (let q = s - 48; q <= s + 60; q += 1.5) { this.way.place(q, 0, 0, _b); if ((_b.x - p.x) ** 2 + (_b.z - p.z) ** 2 < (r + this.o.half + 1) ** 2) return false } return true }
 

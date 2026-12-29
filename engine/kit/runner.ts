@@ -37,15 +37,17 @@ export const runnerPlugin: Plugin = {
       // On a title somebody runs along an empty way, and picks up coins.
       if (g.demo) o = { ...o, pieces: { calm: { long: 46, build(p) { const l = p.lane(); p.coins(4, l, { over: 14 }); p.coins(26, p.lane(l), { over: 14 }) } } }, patterns: 0, corners: undefined, gifts: false, goals: false, hud: false, long: undefined }
       const seen = o.camera, view = seen === false ? null : typeof seen === 'string' ? seen : seen?.mode ?? 'behind', seed = o.seed ?? g.rng.int(0, 1e6)
-      const run = new RunnerGame(g, all, { ...setup(o, seed, view, (m, where) => { if (typeof m === 'string' && !(m in SHAPES) && !(m in SPECIES) && !(m in KINDS)) g.assets.need('model', m, where) }), together: all.length > 1 && !o.split, ends: (_r, last, since) => board.ends(last, since) }), board: Board = new Board(g, run); runs.set(g, { run, board }); const show = run.show = new Show(g, run); if (board.marks) show.mark('best', board.marks)
+      const run = new RunnerGame(g, all, { ...setup(o, seed, view, (m, where) => { if (typeof m === 'string' && !(m in SHAPES) && !(m in SPECIES) && !(m in KINDS)) g.assets.need('model', m, where) }), together: all.length > 1 && !o.split, ends: (_r, last, since) => board.ends(last, since) }), board: Board = new Board(g, run), show = run.show = new Show(g, run); runs.set(g, { run, board }); strokes(g, run); if (board.marks) show.mark('best', board.marks)
       if (view) watch(g, run, view, !!o.split); if (g.demo) for (const w of run.all) w.drive(1)
       return run
     }
   },
-  tick(g, dt) { const r = runs.get(g); if (!r) return; for (const w of r.run.all) { const p = w.player; if (p?.local) g.inputs.devices.seat(p).strokes = r.run.o.tap ? 'tap' : r.run.ground.free ? 'free' : 'lanes' } r.run.tick(dt); r.run.show!.tick(); r.board.tick(dt) },
+  tick(g, dt) { const r = runs.get(g); if (!r) return; strokes(g, r.run); r.run.tick(dt); r.run.show!.tick(); r.board.tick(dt) },
   frame(g, dt) { const r = runs.get(g); if (!r) return; r.run.show!.frame(dt); r.board.frame() },
   sceneEnd(g) { for (const p of g.players) if (p.local) g.inputs.devices.seat(p).strokes = undefined; runs.get(g)?.run.show!.dispose(); runs.delete(g) },
 }
+/** Fingers of whoever runs stroke over the picture: there is no stick. */
+const strokes = (g: Game, run: RunnerGame) => { for (const w of run.all) { const p = w.player; if (p?.local) g.inputs.devices.seat(p).strokes = run.o.tap ? 'tap' : run.ground.free ? 'free' : 'lanes' } }
 /** Hangs up the cameras: one for each part of the screen, or one for all who run in the same picture. */
 function watch(g: Game, run: RunnerGame, view: RunnerView, split: boolean) {
   const here = run.all.filter((w) => w.player?.local), people = here.filter((w) => !w.player!.bot), seats = split && people.length > 1 ? people.slice(0, 4) : here.slice(0, 1); if (!seats.length) return

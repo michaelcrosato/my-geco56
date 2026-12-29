@@ -24,6 +24,8 @@ export interface LayOptions {
 /** Seconds by which a piece begins later when somebody on the other side of the way would not get over in time. */ const LEAD = 0.45
 /** Seconds from one coin to the next. */ const COIN = 0.14
 
+/** A stretch with nothing on it. */ const EMPTY: Plan = { name: 'nothing', build() {}, long: 18, from: 0, to: Infinity, weight: 0 }
+
 /** A piece that has been proven. */
 export interface Laid { piece: RunnerPiece; coins: Prize[]; from: number; to: number; /** What brings one through it. */ path: Press[] }
 export class Layer {
@@ -42,7 +44,9 @@ export class Layer {
   private readonly rule = (s: number, m: Manner) => strict(manner(m, this.o.share(s), this.o.height), this.o.speed(s))
 
   private choose(s: number): Plan {
-    const { o, rng } = this, hard = o.share(s); let list = this.plans.filter((p) => p.weight > 0 && s >= p.from && s < p.to && (!p.hard || hard >= p.hard[0] - 1e-9 && hard <= p.hard[1])); if (!list.length) list = this.plans.filter((p) => p.own) ; if (!list.length) list = this.plans.filter((p) => s >= p.from); if (!list.length) list = this.plans
+    const { o, rng } = this, hard = o.share(s); let list = this.plans.filter((p) => p.weight > 0 && s >= p.from && s < p.to && (!p.hard || hard >= p.hard[0] - 1e-9 && hard <= p.hard[1])); if (!list.length) list = this.plans.filter((p) => p.own)
+    // Nothing of the game's own belongs here: the way is empty until something does, or up to the finish. One that never ends begins with all of it again.
+    if (!list.length && (o.long < Infinity || this.plans.some((p) => p.weight > 0 && p.from > s))) return EMPTY; if (!list.length) list = this.plans
     const other = list.filter((p) => p.name !== this.last && (list.length < 5 || p.name !== this.before)); if (other.length) list = other
     let sum = 0; for (const p of list) sum += p.weight; let at = rng.next() * sum; const p = list.find((x) => (at -= x.weight) < 0) ?? list[list.length - 1]; if (p.once) p.weight = 0; this.before = this.last; return this.last = p.name, p
   }
@@ -100,7 +104,7 @@ export class Layer {
   private coins(w: NonNullable<Layer['work']>, out: Prize[]) {
     const { o } = this, m = this.m; if (!w.piece.rows.length) return
     for (const r of w.piece.rows) {
-      const v = o.speed(r.s0), step = r.count ? (r.s1 - r.s0) / Math.max(1, r.count - 1) : COIN * v, big = r.s1; for (let s = r.s0; s <= big + 1e-6; s += step) {
+      const v = o.speed(r.s0), step = r.count ? r.count > 1 && r.s1 > r.s0 ? (r.s1 - r.s0) / (r.count - 1) : Infinity : COIN * v, big = r.s1; for (let s = r.s0; s <= big + 1e-6; s += step) {
         if (r.x === undefined) { const l = this.along(w); let a = 0, b = l.length - 1; if (b < 0) break; while (b - a > 1) { const c = a + b >> 1; if (l[c].s < s) a = c; else b = c } const p = l[a], q = l[b], k = clamp((s - p.s) / Math.max(1e-6, q.s - p.s)); out.push({ s, x: p.x + (q.x - p.x) * k, y: (r.y ?? 0.95) + p.y + (q.y - p.y) * k, worth: 1 }); continue }
         const y = this.over_(r.x, s, v, r.y); if (y !== undefined) out.push({ s, x: r.x, y, worth: 1 })
       }

@@ -80,7 +80,7 @@ export function takes(e: Entity, w: Going): () => void {
   }
   const own = Object.prototype.hasOwnProperty.call(e, '_move') ? c._move : undefined, { rb } = e.body ?? {}; rb?.setEnabled(false); let turn = 0
   c._move = (dt) => {
-    if (!w.on) return; const r = w.legs, yaw = e.yaw; e.pos.copy(w.at); e.vel.copy(w.vel); e.yaw = w.yaw; e.quat.premultiply(_q.setFromUnitVectors(UP, w.up))
+    if (!w.on) return; const r = w.legs, yaw = e.yaw; e.pos.copy(w.at); e.vel.copy(w.vel); e.yaw = w.yaw; e.quat.setFromAxisAngle(UP, w.yaw).premultiply(_q.setFromUnitVectors(UP, w.up)) /* an actor keeps how it leans when its yaw is set */
     turn = damp(turn, clamp(-angleTo(yaw, w.yaw) / dt * 0.6, -1, 1), 10, dt); c.steer = turn; if (c.controls) c.controls.steer = turn; if ('grounded' in e) c.grounded = r.mode !== AIR; c.normal?.copy(w.up)
   }
   return () => { off(); if (own) c._move = own; else delete c._move; rb?.setEnabled(true) }

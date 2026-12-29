@@ -1,19 +1,19 @@
 # Endless runners, descents, rafts, corridors
-> `g.runner(hero, { style: 'forest' })` is a whole game: he runs by himself along a way that builds itself ahead; one steps aside, jumps and slides. On skis, a raft or through the air it is the same call.
+> `g.runner(hero, { style: 'forest' })` is a whole game: he runs by himself along a way that builds itself ahead; one steps aside, jumps and slides. The same on skis, a raft, through the air.
 
 ## What happens by itself, and its switch
 
 | | |
 |---|---|
-| Pieces follow each other, never twice the same, ever faster and denser | `speed: [9, 20]` m/s; `pieces`, `patterns`; `without: ['gap']`; `seed: 7` the same way each time |
-| Always fair: a search gets through each piece from every lane, with time to react. What nobody could pass goes, and you are told | |
-| A place: ground, things, sky, sounds, music | `style`; `{ like: 'forest', road: 'planks', sky: { time: 'night' }, things: { low: 'pumpkin' }, palette: { main: '#3f7fcf' } }` |
+| Pieces follow each other, ever faster and denser | `speed: [9, 20]` m/s; `pieces`, `patterns`; `without: ['gap']`; `seed: 7` the same way each time |
+| Always fair: a search gets through each piece from every lane. What nobody could pass goes, and you are told | |
+| A place: ground, things, sky, sounds, music | `style`; `{ like: 'forest', road: 'planks', beside: false, sky: { time: 'night' }, things: { low: 'pumpkin', finish: gate }, palette: { main: '#3f7fcf' } }`; `road: model` is laid one behind the other: rails, ropes |
 | Three lanes; on `snow` and `river` he steers to any place; in `space` he flies over three rows | `lanes: 5`, `free: 9` metres, `flies: true` |
-| For ever; then metres, coins and the best | `long: 800` a level with a finish; `end(run) { … }` your own end |
-| Swipes with one thumb, keys, stick, buttons. A press a little early counts | |
+| For ever; then metres and the best | `long: 800` a level with a finish; `end(run) { … }` your own end |
+| Swipes, keys, stick, buttons; a little early counts | |
 | A stumble brings the chaser near, a second one soon after ends it | `chaser: 'bear'`, `{ model, tall, gap }`; `hearts: 3` instead |
-| Coins show the way through; gifts: `magnet shield boots double wings` | `coins: model`, `coins: false`; `gifts: { feather: { seconds: 6, take(who) { … } } }` |
-| Three small goals at a time raise the multiplier | `goals: false`, or your own |
+| Coins show the way; gifts: `magnet shield boots double wings` | `coins: model`, `coins: false`; `gifts: { feather: { seconds: 6, take(who) { … } } }` |
+| Three goals at a time raise the multiplier | `goals: false`, or your own |
 | Goes on once, for 100 coins | `again: false` |
 | Seen from behind, first his face | `camera: 'side'`, `'top'`, `{ distance: 7, fov: 65 }`; `opening: false` |
 | Skis on snow, a raft on the river | `ride: 'board'`, `'tray'`, `'skates'`, a model, `false` |
@@ -45,7 +45,7 @@ game({
 })
 ```
 
-A function, or `{ long, from, to, weight, once, build(p) }`. Metres from its beginning **at the first speed**; at the last one things lie further apart, so the rhythm stays. Lanes: `'left'` `'middle'` `'right'` `'all'`, a number (0 is the middle), a list; where one steers freely, metres to the right.
+A function or `{ long, from, to, weight, once, build(p) }`. Metres from its beginning **at the first speed**; later things lie further apart, so the rhythm stays. Lanes: `'left'` `'middle'` `'right'` `'all'`, a number (0 is the middle), a list; without lanes metres to the right.
 
 | | |
 |---|---|
@@ -57,19 +57,20 @@ A function, or `{ long, from, to, weight, once, build(p) }`. Metres from its beg
 | `p.coins(12)` along the way through · `p.coins(12, 'right', { over: 20 })` · `p.gift(30, 0, 'magnet')` | |
 | `p.target(20, 'left')` wants to be hit by what `g.shoot` throws | `points` |
 | `p.put('statue', 12, 5)` · `p.put((at) => g.character('monk', at), 12, -6)` only to be seen | |
+| `p.when(20, (who) => g.hud.toast('Geese!'))` as he gets there | |
 | `p.beside(model, { every: 7, away: 2 })` · `p.corner('left')` | |
 
 Dice, alike on every machine: `p.pick(list)` `p.chance(0.5)` `p.range(2, 5)` `p.lane()` `p.but('left')` `p.harder(1, 3)`.
 
 ## While it runs
-`run.metres coins score time over`, `run.of(hero).stumbles`. Events of the hero: `coin` `gift` `jump` `duck` `lane` `grind` `wallrun` `praise` (`'close'`) `stumble` `saved` `out` (`'front' 'fell' 'caught'`) `goal` `finish` `over`.
+`run.metres coins score time over`, `run.of(hero).stumbles`. Events of the hero: `coin` (`n, { lane, metres }`) `gift` `jump` `duck` `lane` `grind` `wallrun` `praise` (`'close'`) `stumble` `saved` `out` (`'front' 'fell' 'caught'`) `goal` `finish` `over`.
 
-- **Anybody runs**: people, creatures, your own model, a kart: `g.runner(g.vehicle('kart', { control: true }))`.
+- **Anybody runs**: people, creatures, a kart, a model that you move yourself (`g.actor`).
+- **A whole game**, whose tune is played by running: `examples/fourforty`.
 - **The computer**: `g.bot(p, 'runner', { skill: 0.7 })`; also on the title and in `play --auto`.
 - **Several**: `g.runner(g.players.map((p) => g.creature('fox', { control: p })))`, also online.
 - **Challenges**: `{ id: 'far', verb: 'survive', kind: 'most', seconds: 60, goal: 'Run as far as you can', score: (g) => g.state.run.metres }`.
 
 ## Pitfalls
-- The way brings its own ground: no `g.world`, no `g.plane`.
-- A style chosen while running: name its music in `assets`.
+- The way brings its ground: no `g.world`, no `g.plane`.
 - "nobody could get through the piece": it names the thing and its metre. Give that more room.

@@ -2,7 +2,7 @@
 import { Vector3 } from 'three'
 import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
-import { warn } from '../../core/errors'
+import { guard, warn } from '../../core/errors'
 import { angleTo, clamp, damp, Rng, wrapAngle } from '../../core/math'
 import type { Player } from '../../input/input'
 import type { Prize } from './fair'
@@ -13,7 +13,7 @@ import { gives } from './gifts'
 import { Chaser } from './chaser'
 import { Layer, type Laid } from './lay'
 import { AIR, DOWN, DUCK, Field, FEEL, floorAt, JUMP, LEFT, Legs, manner, newManner, NONE, OUT, RAIL, RIGHT, RUN, step, WALL, type Manner, type Solid } from './rules'
-import type { GiftSpot, RunnerThing, TargetSpot } from './stretch'
+import type { GiftSpot, RunnerThing, TargetSpot, When } from './stretch'
 import { RunnerPilot, type Wheel } from './pilot'
 import { SEATS } from './rides'
 import type { RunnerRide, RunnerSetup } from './setup'
@@ -35,7 +35,7 @@ export class RunnerState {
   /** 0: whoever chases him is far behind; 1: right behind him. */ chased = 1
   /** Seconds in which nothing can stop him. */ safe = 0
   /** @internal */ s = 0; was = 0; wasX = 0; wasY = 0; readonly legs = new Legs(); readonly m: Manner; readonly going: Going; queue: number[] = []; private ox = 0; private oy = 0; private skip?: Solid; private skipped = 0; /** Seconds since his last press, and what it was. */ pressed = 9; last = NONE
-  /** @internal Seconds since he stumbled last, and seconds until the chaser falls back. */ trip = 9; near = 0; lag = 0; /** Coins in a row, for the sound. */ row = 0; rowAt = 0; /** Above everything, 0 to 1. */ aloft = 0; private drop: () => void; private up = 0; private far = 0
+  /** @internal Seconds since he stumbled last, and seconds until the chaser falls back. */ trip = 9; near = 0; lag = 0; /** Coins in a row, for the sound. */ row = 0; rowAt = 0; /** Above everything, 0 to 1. */ aloft = 0; private drop: () => void; private up = 0; private far = 0; /** So far he has been. */ private been = 0
   /** @internal Where he was so many metres back, for whoever comes after him. */ readonly trace = new Float32Array(256 * 2)
   constructor(readonly run: RunnerGame, readonly who: Entity, readonly index: number) {
     const o = run.o; this.hearts = o.hearts; this.m = newManner({ ...run.ground.m }); this.manner(0); const n = run.count, L = this.m.lanes, row = L ? Math.floor(index / L) : 0, there = L ? Math.min(L, n - row * L) : n, side = (index - row * (L || 1)) - (there - 1) / 2
@@ -71,7 +71,7 @@ export class RunnerState {
     const k = run.share(this.s); this.manner(k); const back = Math.min(1, this.trip / BACK), top = run.speedAt(this.s) * (LEFT_OVER + (1 - LEFT_OVER) * back) * this.boost(); this.speed = wait ? 0 : this.speed < top ? Math.min(top, this.speed + Math.max(9, top * 0.9) * dt) : damp(this.speed, top, 6, dt); w.v = this.speed; this.s += this.speed * dt
     const act = wait ? NONE : this.queue.shift() ?? NONE, before = legs.mode, n = run.field.look(this.was - 1, this.s + 1), { near } = run.field, lane = legs.lane, x = legs.x; if (act) { this.pressed = 0; this.last = act }
     if (this.aloft > 0) this.sails(act, dt); else { step(legs, act, this.was, this.s, near, n, this.m, dt); if (legs.met) this.meets(legs.met, legs.how, x) }
-    if (this.alive) this.told(before, lane, act); this.passes(near, n); this.takes(); if (run.o.chaser) this.chase(dt); this.place(dt); if (run.o.long && this.s >= run.o.long) this.finish('finish')
+    if (this.alive) this.told(before, lane, act); this.passes(near, n); this.takes(); if (run.o.chaser) this.chase(dt); this.place(dt); this.comes(); if (run.o.long && this.s >= run.o.long) this.finish('finish')
   }
   /** What gifts make of his speed, and being behind the others where all share one picture. */
   private boost() { return (this.aloft > 0 ? 1.5 : 1) * (1 + this.lag) }
@@ -135,9 +135,11 @@ export class RunnerState {
   private takes() {
     const { run, legs: r, who, s, was } = this, l = run.prizes, pulls = !!who.power('magnet'), reach = pulls ? 8 : 0.7, wide = pulls ? 9 : 0.95, up = this.height * 0.5; for (let i = run.first; i < l.length; i++) {
       const c = l[i]; if (c.s > s + reach) break; if (c.gift) { if (!c.got && Math.abs(c.s - s) < 1 && Math.abs(c.x - r.x) < 1.05 && Math.abs(c.y - r.y - up) < up + 0.7) { c.got = true; run.show?.gives(c.gift as GiftSpot); gives(run, this, (c.gift as GiftSpot).kind) } continue } if (c.got || c.s < was - 0.7 || Math.abs(c.x - r.x) > wide || Math.abs(c.y - r.y - up) > (pulls ? 6 : up + 0.55)) continue
-      c.got = true; this.row = run.time - this.rowAt < 0.7 ? this.row + 1 : 1; this.rowAt = run.time; const n = who.power('double') ? 2 : 1; this.coins += n; this.score += 5 * n * run.times; run.show?.takes(c, this, pulls); who.emit('coin', n)
+      c.got = true; this.row = run.time - this.rowAt < 0.7 ? this.row + 1 : 1; this.rowAt = run.time; const n = who.power('double') ? 2 : 1; this.coins += n; this.score += 5 * n * run.times; run.show?.takes(c, this, pulls); who.emit('coin', n, { metres: c.s, lane: this.m.lanes ? Math.round(c.x / this.m.wide + (this.m.lanes - 1) / 2) - (this.m.lanes >> 1) : c.x })
     }
   }
+  /** What waits for him where he is now. */
+  private comes() { const { s, been } = this; if (s <= been) return; this.been = s; for (const w of this.run.whens) { if (w.s > s) break; if (w.s > been) guard('g.runner p.when', () => w.run(this.who, w.s)) } }
   /** Points beside the metres, and a word for it. @internal */
   praise(what: string, points: number) { this.score += points * this.run.times; this.who.emit('praise', what, this.who, points) }
   /** The chaser: near after a stumble, else far behind. */
@@ -175,14 +177,15 @@ export class RunnerGame {
   /** @internal */ show?: Show
   /** Coins and gifts that lie on the way, in the order in which one comes to them. @internal */ readonly prizes: Prize[] = []; /** The first of them that somebody may still get. @internal */ first = 0
   constructor(readonly g: Game, who: readonly Entity[], /** @internal */ readonly o: RunnerSetup) {
-    const first = who[0]; this.count = who.length; this.rng = new Rng(`runner/${o.seed}/looks`); this.way = new Way({ ...o.bends }, first.pos, first.yaw); this.way.straight(-10, o.clear + 4); this.way.grow(o.clear)
+    const first = who[0]; this.count = who.length; this.rng = new Rng(`runner/${o.seed}/looks`); this.way = new Way({ ...o.bends }, first.pos, first.yaw); this.way.straight(-10, o.clear + 4); if (o.long) this.way.straight(o.long - 12, o.long + 60) /* so that one sees the finish from afar, and what stands behind it stands level */; this.way.grow(o.clear)
     this.layer = new Layer({ field: this.field, way: this.way, ground: o.ground, speed: (s) => this.speedAt(s), share: (s) => this.share(s), height: Math.max(...who.map((e) => (e as { height?: number }).height ?? 1.78)), has: o.has, plans: o.plans, phrases: o.phrases, corners: o.corners, gifts: o.options.gifts === false ? 0 : 13, seed: o.seed, clear: o.clear, long: o.long || Infinity })
     this.all = who.map((e, i) => new RunnerState(this, e, i)); this.grows(AHEAD); if (o.chaser) this.chaser = new Chaser(g, this, o.chaser)
   }
   /** Who comes after them. */ readonly chaser?: Chaser
   /** Lays out the way as far as that, by so many beats of its proof at most. */
-  private grows(until: number, beats?: number) { const { layer } = this; layer.go(until, beats); for (const [name, x] of layer.thinned) if (x.tell) { x.tell = false; warn(`g.runner: nobody could get through the piece "${name}" from every lane, so ${SAID[x.kind] ?? x.kind} at ${x.at} m of it was left out.`, 'Give it more room: a second or so from thing to thing (9 m at the first speed), always one lane open, and nothing low right behind something high.') } for (const l of layer.fresh.splice(0)) { this.strews([...l.coins, ...l.piece.gifts.map((x): Prize => ({ s: x.s, x: x.x, y: x.y, worth: 8, gift: x }))].sort((a, b) => a.s - b.s)); if (this.show) this.show.adds(l); else this.laid.push(l); for (const x of l.piece.targets) this.targets.push(aims(this, x)) } }
+  private grows(until: number, beats?: number) { const { layer } = this; layer.go(until, beats); for (const [name, x] of layer.thinned) if (x.tell) { x.tell = false; warn(`g.runner: nobody could get through the piece "${name}" from every lane, so ${SAID[x.kind] ?? x.kind} at ${x.at} m of it was left out.`, 'Give it more room: a second or so from thing to thing (9 m at the first speed), always one lane open, and nothing low right behind something high.') } for (const l of layer.fresh.splice(0)) { this.strews([...l.coins, ...l.piece.gifts.map((x): Prize => ({ s: x.s, x: x.x, y: x.y, worth: 8, gift: x }))].sort((a, b) => a.s - b.s)); if (this.show) this.show.adds(l); else this.laid.push(l); for (const x of l.piece.targets) this.targets.push(aims(this, x)); this.whens.push(...l.piece.whens.sort((a, b) => a.s - b.s)) } }
   /** What can be hit beside the way. */ private readonly targets: { s: number; e: Entity }[] = []
+  /** What happens when somebody gets there, in the order in which one does. @internal */ readonly whens: When[] = []
   /** More to pick up, in the order in which one comes to it. */
   private strews(list: Prize[]) { const { prizes } = this, out = prizes.length > this.first && list.length > 0 && list[0].s < prizes[prizes.length - 1].s; prizes.push(...list); if (out) prizes.push(...prizes.splice(this.first).sort((a, b) => a.s - b.s)) }
   /** Coins for somebody who sails above everything, from side to side. @internal */
@@ -211,11 +214,11 @@ export class RunnerGame {
   /** Who was the last to run no more, and seconds since then. */ private left?: RunnerState; private since = 0
   /** @internal One step, before bodies move. */
   tick(dt: number) {
-    this.time += dt; let front = 0, back = Infinity; const live = this.all.filter((w) => w.alive); for (const w of live) { front = Math.max(front, w.s); back = Math.min(back, w.s) }
+    this.time += dt; let front = 0, back = Infinity; const live = this.all.filter((w) => w.alive); for (const w of live.length ? live : this.all /* somebody may yet go on */) { front = Math.max(front, w.s); back = Math.min(back, w.s) }
     for (const w of this.all) { w.lag = this.o.together && live.length > 1 ? clamp((front - w.s - 1.5) * 0.035, 0, 0.45) : 0; w.tick(dt) }
-    this.chaser?.tick(dt); while (this.targets.length && this.targets[0].s < back - 12) { const { e } = this.targets.shift()!; if (e.alive) e.remove() }
+    this.chaser?.tick(dt); while (this.whens.length && this.whens[0].s < back) this.whens.shift(); while (this.targets.length && this.targets[0].s < back - 12) { const { e } = this.targets.shift()!; if (e.alive) e.remove() }
     const { prizes } = this; while (this.first < prizes.length && prizes[this.first].s < back - 2) this.first++; if (this.first > 200) { prizes.splice(0, this.first); this.first = 0 }
-    this.grows(front + AHEAD, 5); this.field.forget((back === Infinity ? front : back) - 30)
+    this.grows(front + AHEAD, 5); this.field.forget(back - 30)
     // Once no person runs any more, nobody waits for the computers.
     const people = this.all.filter((w) => w.player && !w.player.bot), gone = !live.length || people.length > 0 && people.every((w) => !w.alive); if (!this.over && gone && (this.since += dt) >= 0 && this.o.ends(this, this.left ?? this.all[0], this.since)) this.over = true; if (!gone) this.since = 0
   }

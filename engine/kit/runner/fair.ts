@@ -16,6 +16,7 @@ export interface ScoutOptions {
   /** Seconds between two presses. */ rest: number
   /** How many ways it follows side by side. */ width?: number
   prizes?: readonly Prize[]
+  /** What a press costs, in coins: the more, the less he runs to and fro for them. */ pains?: number
 }
 /** A press and where it comes. */ export interface Press { s: number; act: number; /** Of whoever steers freely: where to, -1 to 1. */ steer?: number; lift?: number }
 
@@ -59,7 +60,7 @@ export class Scout {
   }
   /** Where one could be a beat later, if this were pressed now. */
   private tries(from: Way, act: number, steer: number, lift: number) {
-    const { o, trial: w, on, by, many, beat } = this, m = o.into; if (act && !this.may(from, act, m)) return; w.copy(from); w.steer = steer; w.lift = lift; if (act) { w.cool = o.rest; w.gain -= 0.45 } else { w.cool -= beat * DT; if (steer !== from.steer) w.gain -= 0.04; if (lift !== from.lift) w.gain -= 0.04 }
+    const { o, trial: w, on, by, many, beat } = this, m = o.into; if (act && !this.may(from, act, m)) return; w.copy(from); w.steer = steer; w.lift = lift; if (act) { w.cool = o.rest; w.gain -= o.pains ?? 0.45 } else { w.cool -= beat * DT; if (steer !== from.steer) w.gain -= 0.04; if (lift !== from.lift) w.gain -= 0.04 }
     for (let i = 0; i < beat; i++) { step(w, i ? NONE : act, on[i], on[i + 1], by[i], many[i], m, DT); if (w.met) { this.hit.set(w.met, (this.hit.get(w.met) ?? 0) + 1); return } if (w.mode === OUT) return }
     if (o.prizes) this.gather(w, on[0], on[beat])
     // Two ways that have come to the same place are one from here on: the better one is remembered.

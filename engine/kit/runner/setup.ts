@@ -67,7 +67,7 @@ export interface RunnerGoalOptions {
   if?: (x: any) => boolean
 }
 export interface RunnerOptions {
-  /** What the way is and what stands beside it: 'city' (default) 'rooftops' 'temple' 'river' 'space' 'snow' or a landscape of g.world: 'meadow' 'forest' 'canyon' 'desert' 'jungle' …; or one of these with changes: { like: 'forest', road: 'boardwalk' }. */
+  /** What the way is and what stands beside it: 'city' (default) 'rooftops' 'temple' 'river' 'space' 'snow' or a landscape of g.world: 'meadow' 'forest' 'canyon' 'desert' 'jungle' …; or one of these with changes: { like: 'forest', road: 'planks' }. */
   style?: RunnerStyleName | RunnerStyleOptions
   /** Lanes side by side. Default 3. */
   lanes?: number
@@ -95,7 +95,7 @@ export interface RunnerOptions {
   hearts?: number
   /** What carries them: 'skis' 'tray' 'board' 'raft' 'skates', a model of your own, or false for their feet. Default as the style is. */
   ride?: RunnerRide | RunnerModel | false
-  /** What is picked up: a model of your own in the place of a coin. false: nothing. */
+  /** What is picked up: a model of your own in the place of a coin, half a metre large. false: nothing. */
   coins?: RunnerModel | false
   /** Which gifts lie on the way: ['magnet', 'shield', 'boots', 'double', 'wings'], or those and your own: { feather: { seconds: 6, take(who) { … } } }. false: none. */
   gifts?: readonly string[] | Record<string, RunnerGiftOptions | boolean> | false
@@ -129,7 +129,7 @@ export interface RunnerSetup {
   /** Nobody runs any more, since so many seconds. True once the run is over for good. */ ends(run: RunnerGame, last: RunnerState, since: number): boolean
 }
 const STYLE = (o: RunnerOptions): RunnerStyleOptions => {
-  const s = o.style ?? 'city', own = typeof s === 'object' ? s : undefined, like = own ? own.like ?? 'city' : s as string, base = STYLES[like as RunnerStyleName]; if (!base) fail(`g.runner: there is no style "${like}".`, `${suggest(String(like), Object.keys(STYLES))} Or your own: style: { like: 'forest', road: 'boardwalk' }.`)
+  const s = o.style ?? 'city', own = typeof s === 'object' ? s : undefined, like = own ? own.like ?? 'city' : s as string, base = STYLES[like as RunnerStyleName]; if (!base) fail(`g.runner: there is no style "${like}".`, `${suggest(String(like), Object.keys(STYLES))} Or your own: style: { like: 'forest', road: 'planks' }.`)
   return own ? { ...base, ...own, things: { ...base.things, ...own.things } } : base
 }
 /** Makes of the options what the rules go by. */
@@ -138,6 +138,7 @@ export function setup(o: RunnerOptions, seed: number | string, view: RunnerView 
   const lanes = free ? 0 : num(o.lanes ?? (side ? 1 : 3), 'lanes', 1, 7), edge = typeof free === 'number' ? num(free, 'free', 2, 40) / 2 : 4.6, rows = wings ? num(flies === true ? 3 : flies, 'flies', 2, 6) : 0, water = style.water && !wings
   for (const [k, l] of Object.entries(style.things ?? {})) for (const m of [l].flat()) knows(m, `g.runner style.things.${k}`); knows(o.coins, 'g.runner coins'); if (typeof ride !== 'string' || !(RIDES as readonly string[]).includes(ride)) knows(ride, 'g.runner ride')
   if (o.corners && (free || side)) fail('g.runner: corners need lanes, seen from behind.', 'Leave out free and camera, or leave out corners.')
+  if (o.corners && style.road !== undefined && typeof style.road !== 'string') fail('g.runner: a way that is laid out of a model of yours has no corners.', "Leave out corners, or take a painted one: road: 'planks'.")
   if (o.corners && !style.walled) fail(`g.runner: in this style nothing stands beside the way, so there are no corners.`, `Take style: ${Object.keys(STYLES).filter((k) => STYLES[k as RunnerStyleName].walled).map((k) => `'${k}'`).join(', ')}.`)
   const speed: [number, number] = o.speed === undefined ? style.speed ?? [9, 20] : typeof o.speed === 'number' ? [o.speed, o.speed] : [o.speed[0], o.speed[1]]; for (const v of speed) num(v, 'speed', 2, 60)
   const has = new Set<Need>(style.has ?? (wings ? ['low', 'high', 'wall', 'comes'] : water ? ['wall', 'comes'] : ['low', 'high', 'wall', 'gap', 'deck', 'rail', 'side', 'comes', 'rolls', 'ramp'])); for (const w of o.without ?? []) { if (!OWN[w]) fail(`g.runner: without knows nothing called "${w}".`, suggest(w, Object.keys(OWN))); has.delete(OWN[w]) } if (side || free) for (const w of ['side', 'deck', 'rail'] as const) if (!(side && w !== 'side')) has.delete(w)

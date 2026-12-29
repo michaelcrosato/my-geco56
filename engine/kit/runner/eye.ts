@@ -34,9 +34,9 @@ export class Eye {
     way.place(m.s - back, this.x * share, 0, _p); _p.y = Math.max(_p.y + 1.2, base + up + this.hop * 0.42 - gone * 0.5); way.place(m.s + BEHIND.ahead * size, this.x * (share - 0.16), 0, _a); _a.y += this.y + (o.height ?? BEHIND.at + (upright ? 1.9 : 0)) + this.hop * 0.3 - gone * 3
     // It leans into bends and steps aside, a little: more is felt in the stomach.
     const u = dt > 0 && !cut ? (this.x - this.was) / Math.max(dt, 1e-3) : 0; this.was = this.x; this.lean += (clamp(way.bend(m.s + 6) * m.v * 0.09 - u * 0.004, -0.07, 0.07) - this.lean) * k(5)
-    if (this.opens && m.since < 1.5) {
-      // Round him, from in front of his face to over his shoulders, while he sets out.
-      const w = smooth(0.1, 1, m.since / 1.5), a = Math.PI * (1 - w), r = 3 + (back - 3) * w; _d.copy(_a); way.place(m.s - Math.cos(a) * r, this.x * share * w + Math.sin(a) * r * 0.8, 0, _a); _p.set(_a.x, base + 1.25 + (up - 1.25) * w, _a.z); way.place(m.s, m.x, m.height * 0.72, _a); _a.lerp(_d, w)
+    // Round him, from in front of his face to over his shoulders, while he sets out; and back again once he is there.
+    const w = m.why === 'finish' ? 1 - smooth(0.25, 2, m.ended) : this.opens ? smooth(0.15, 1.5, m.since) : 1; if (w < 1) {
+      const a = Math.PI * (1 - w), r = 3 + (back - 3) * w; _d.copy(_a); way.place(m.s - Math.cos(a) * r, this.x * (share * w + 1 - w) + Math.sin(a) * r * 0.8, 0, _a); _p.set(_a.x, base + 1.25 + (up - 1.25) * w, _a.z); way.place(m.s, m.x, m.height * 0.72, _a); _a.lerp(_d, w)
     }
     cam.position.copy(_p); cam.lookAt(_a); cam.rotateZ(this.lean); this.told(rig, m); return (upright ? 12 : 0) + this.wide
   }

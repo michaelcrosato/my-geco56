@@ -12017,6 +12017,11 @@
      "doc": "Follows the action, 0 calm to 1 fierce: layers come and go in a composed piece, a library track opens up and gains drums. Call it as often as you like. It rises within a second and settles over a few, unless you give seconds."
     },
     {
+     "name": "note",
+     "sig": "note(inst: string, pitch?: string | number, o?: MusicNoteOptions)",
+     "doc": "One note of one instrument, now: g.music.note('harp', 'E4'). A note is a name or a number, 60 is the C in the middle of a piano; drums need none. Who there is stands at MusicPartOptions.inst. Each is made or unpacked when it is asked for first: ask once with volume 0 while the scene is built."
+    },
+    {
      "name": "notes",
      "sig": "notes(from: number, to: number, part?: string): (Note & { part: string })[]",
      "doc": "The notes of a composed piece between two beats, for rhythm games: { t (beat), d (length), p (pitch), v (loudness), part }. part picks an instrument or a role such as 'melody', 'bass', 'drum'."
@@ -13499,11 +13504,6 @@
      "name": "rot",
      "sig": "rot: number",
      "doc": "So turned that it looks back along the way."
-    },
-    {
-     "name": "s",
-     "sig": "s: number",
-     "doc": "Metres along the way."
     }
    ]
   },
@@ -15759,7 +15759,7 @@
     },
     {
      "name": "beside",
-     "sig": "beside(what: RunnerModel | ((at: Placed) => Entity | Entity[]), o?: RunnerBesideOptions)",
+     "sig": "beside(what: RunnerModel | ((at: Placed, metres: number) => Entity | Entity[]), o?: RunnerBesideOptions)",
      "doc": "Rows of something beside the way: p.beside('market_stall', { every: 7 })."
     },
     {
@@ -15859,7 +15859,7 @@
     },
     {
      "name": "put",
-     "sig": "put(what: RunnerModel | ((at: Placed) => Entity | Entity[]), at: number, lane?: RunnerLane, o?: RunnerPutOptions)",
+     "sig": "put(what: RunnerModel | ((at: Placed, metres: number) => Entity | Entity[]), at: number, lane?: RunnerLane, o?: RunnerPutOptions)",
      "doc": "Puts anything there, only to be seen: a library name, a model of your own, or a function that makes something at the place it is told: p.put((at) => g.character('monk', at), 12, 'left'). It goes when it lies far behind."
     },
     {
@@ -15911,6 +15911,11 @@
      "name": "wall",
      "sig": "wall(at: number, lanes?: RunnerLanes, o?: RunnerThingOptions): RunnerThing",
      "doc": "Something that has to be gone round: p.wall(48, ['left', 'right'])."
+    },
+    {
+     "name": "when",
+     "sig": "when(at: number, run: (who: Entity, metres: number) => void)",
+     "doc": "Something happens as soon as somebody gets there, for each of those who run: a hint, a sound, a light: p.when(20, (who) => g.hud.toast('Mind the geese'))."
     }
    ]
   },
@@ -31645,6 +31650,31 @@
     }
    }
   },
+  "MusicNoteOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "How long it is held, in seconds, by whoever bows, blows or sings. Default 0.5. What is plucked or struck rings on by itself."
+    },
+    "volume": {
+     "type": "number",
+     "optional": true,
+     "doc": "How hard it is played, 0 to 1. Default 0.7; 0 only gets it ready."
+    },
+    "delay": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds from now."
+    },
+    "pan": {
+     "type": "number",
+     "optional": true,
+     "doc": "Where it stands: -1 left to 1 right."
+    }
+   }
+  },
   "MusicOptions": {
    "doc": "",
    "props": {
@@ -35740,7 +35770,7 @@
     "style": {
      "type": "RunnerStyleOptions | RunnerStyleName",
      "optional": true,
-     "doc": "What the way is and what stands beside it: 'city' (default) 'rooftops' 'temple' 'river' 'space' 'snow' or a landscape of g.world: 'meadow' 'forest' 'canyon' 'desert' 'jungle' …; or one of these with changes: { like: 'forest', road: 'boardwalk' }."
+     "doc": "What the way is and what stands beside it: 'city' (default) 'rooftops' 'temple' 'river' 'space' 'snow' or a landscape of g.world: 'meadow' 'forest' 'canyon' 'desert' 'jungle' …; or one of these with changes: { like: 'forest', road: 'planks' }."
     },
     "lanes": {
      "type": "number",
@@ -35810,7 +35840,7 @@
     "coins": {
      "type": "false | RunnerModel",
      "optional": true,
-     "doc": "What is picked up: a model of your own in the place of a coin. false: nothing."
+     "doc": "What is picked up: a model of your own in the place of a coin, half a metre large. false: nothing."
     },
     "gifts": {
      "type": "false | readonly string[] | Record<string, boolean | RunnerGiftOptions>",
@@ -36031,7 +36061,7 @@
     "road": {
      "type": "RunnerRoad",
      "optional": true,
-     "doc": "The surface of the way: 'asphalt' 'earth' 'sand' 'snow' 'ice' 'planks' 'cobbles' 'plastic' 'panels' 'glow'."
+     "doc": "The surface of the way: 'asphalt' 'earth' 'sand' 'snow' 'ice' 'planks' 'cobbles' 'plastic' 'panels' 'glow'; or a model of yours, laid one behind the other for as long as it is deep: rails, ropes, keys."
     },
     "colors": {
      "type": "[string, string]",
@@ -36069,9 +36099,9 @@
      "doc": "Metres that hills beside it go up and down."
     },
     "beside": {
-     "type": "RunnerBeside",
+     "type": "false | RunnerBeside",
      "optional": true,
-     "doc": "What stands beside it by itself: 'land' 'street' 'roofs' 'ruins' 'river' 'stars'. Default as in the style it begins with."
+     "doc": "What stands beside it by itself: 'land' 'street' 'roofs' 'ruins' 'river' 'stars', or false: nothing but what your pieces bring. Default as in the style it begins with."
     },
     "lay": {
      "type": "Lay",
@@ -36242,6 +36272,11 @@
      "type": "Thing",
      "optional": true,
      "doc": "What rolls across."
+    },
+    "finish": {
+     "type": "RunnerModel",
+     "optional": true,
+     "doc": "What stands across the way at the finish."
     }
    }
   },
@@ -36442,6 +36477,11 @@
      "type": "readonly Prize[]",
      "optional": true,
      "doc": ""
+    },
+    "pains": {
+     "type": "number",
+     "optional": true,
+     "doc": "What a press costs, in coins: the more, the less he runs to and fro for them."
     }
    }
   },
@@ -42086,8 +42126,8 @@
    "doc": ""
   },
   "RunnerRoad": {
-   "is": "'snow' | 'plastic' | 'planks' | 'panels' | 'glow' | 'ice' | 'asphalt' | 'earth' | 'sand' | 'cobbles'",
-   "doc": "The surface of the way."
+   "is": "StyleDef['pattern'] | Exclude<RunnerModel, string>",
+   "doc": "The surface of the way: a pattern, or a model of your own that is laid one behind the other."
   },
   "RunnerStyleName": {
    "is": "'alien' | 'city' | 'river' | 'island' | 'desert' | 'snow' | 'autumn' | 'temple' | 'mushroom' | 'beach' | 'jungle' | 'space' | 'crystal' | 'moon' | 'swamp' | 'meadow' | 'cherry' | 'volcano' | 'graveyard' | 'forest' | 'pinewood' | 'canyon' | 'savanna' | 'tundra' | 'farmland' | 'wasteland' | 'rooftops'",

@@ -17,7 +17,7 @@ export class RunnerPilot {
   private ask() {
     const { run, w, from, m } = this; from.copy(w.legs); from.steer = this.hand[0]; from.lift = this.hand[1]; let s = w.s, i = this.i; const v = w.speed
     manner(m, run.share(s), w.height); for (let k = 0; k < THINKS; k++) { this.holds = s; let act = NONE; while (i < this.plan.length && this.plan[i].s <= s + 1e-3) { const p = this.plan[i++]; if (p.act) act = p.act; if (p.steer !== undefined) { from.steer = p.steer; from.lift = p.lift ?? 0 } } const was = s; s += v / 60; const n = run.field.look(was - 1, s + 1); step(from, act, was, s, run.field.near, n, m, 1 / 60) }
-    this.begin = s; this.begun.copy(from); this.asks = THINKS; const prizes: readonly Prize[] = run.prizes; this.rule(s, m); this.scout.begin([from], { from: s, to: Math.min(run.layer.ready - 1, s + SEES * v), speed: () => Math.max(2, w.speed), manner: this.rule, into: m, field: run.field, rest: 0.17, width: m.lanes ? 220 : 600, prizes })
+    this.begin = s; this.begun.copy(from); this.asks = THINKS; const prizes: readonly Prize[] = run.prizes; this.rule(s, m); this.scout.begin([from], { from: s, to: Math.min(run.layer.ready - 1, s + SEES * v), speed: () => Math.max(2, w.speed), manner: this.rule, into: m, field: run.field, rest: this.skill >= 1 ? 0.13 : 0.17, width: m.lanes ? 220 : 600, prizes, pains: this.skill >= 1 ? 0.2 : 0.45 })
   }
   /** What he does with the stick on this step. */
   tick(input: Wheel) {

@@ -647,7 +647,7 @@
 "go_close_past_somebody.nvl3": {"line":"Go close past somebody.","of":["moveNamed()"]},
 "go_on.a9oi": {"line":"Go on","note":"in a game in which somebody runs on and on","of":[".runner"]},
 "go_on_building.ax8b": {"line":"Go on building","of":[".town",":town"]},
-"go_on_from_here.fyiw": {"line":"Go on from here for {price} :coin:?","of":[".runner"]},
+"go_on_from_here.7ux2": {"line":"Go on from here for {price} :{coin}:?","of":[".runner"]},
 "go_there.3mcs": {"line":"Go there","note":"in a battle in which one side moves after the other","of":[".battle",".campaign"]},
 "go_to_another_fire.s2sv": {"line":"Go to another fire","note":"menu at a camp fire: travels to one that was lit before","of":[".rest"]},
 "go_up_or_down.a0es": {"line":"Go up or down a hill.","of":["moveNamed()"]},

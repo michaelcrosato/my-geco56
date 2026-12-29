@@ -10,7 +10,7 @@ import type { RunnerChaserOptions, RunnerRide } from './setup'
 import type { RunnerModel } from './stretch'
 import type { Lay } from './strip'
 
-/** The surface of the way. */ export type RunnerRoad = StyleDef['pattern']
+/** The surface of the way: a pattern, or a model of your own that is laid one behind the other. */ export type RunnerRoad = StyleDef['pattern'] | Exclude<RunnerModel, string>
 export type RunnerBeside = 'land' | 'street' | 'roofs' | 'ruins' | 'river' | 'stars'
 /** What stands on the way, by its kind: names of the kit's own drawings, of plants and stones of g.scatter, of library models, or models of your own; in a list one of them each time. */
 export interface RunnerThingsOptions {
@@ -23,6 +23,7 @@ export interface RunnerThingsOptions {
   /** A wall beside the way to run along. */ side?: Thing
   /** What comes towards him. */ mover?: Thing
   /** What rolls across. */ roller?: Thing
+  /** What stands across the way at the finish. */ finish?: RunnerModel
 }
 /** Colours, as '#rrggbb', of what the kit itself draws. */
 export interface RunnerPaletteOptions {
@@ -43,7 +44,7 @@ export interface RunnerStyleOptions {
   like?: RunnerStyleName
   /** The landscape beside the way, as in g.world. */
   land?: BiomeName
-  /** The surface of the way: 'asphalt' 'earth' 'sand' 'snow' 'ice' 'planks' 'cobbles' 'plastic' 'panels' 'glow'. */
+  /** The surface of the way: 'asphalt' 'earth' 'sand' 'snow' 'ice' 'planks' 'cobbles' 'plastic' 'panels' 'glow'; or a model of yours, laid one behind the other for as long as it is deep: rails, ropes, keys. */
   road?: RunnerRoad
   /** Its two colours, between which it wanders. */
   colors?: [string, string]
@@ -59,8 +60,8 @@ export interface RunnerStyleOptions {
   ambience?: string
   /** Metres that hills beside it go up and down. */
   hills?: number
-  /** What stands beside it by itself: 'land' 'street' 'roofs' 'ruins' 'river' 'stars'. Default as in the style it begins with. */
-  beside?: RunnerBeside
+  /** What stands beside it by itself: 'land' 'street' 'roofs' 'ruins' 'river' 'stars', or false: nothing but what your pieces bring. Default as in the style it begins with. */
+  beside?: RunnerBeside | false
   /** @internal */ lay?: Lay; /** @internal */ free?: boolean; /** @internal */ flies?: boolean; /** @internal */ water?: boolean; /** @internal Walls stand beside it, so there may be corners. */ walled?: boolean
   /** @internal */ speed?: [number, number]; /** @internal */ has?: Need[]; /** @internal */ ride?: RunnerRide; /** @internal */ chaser?: RunnerChaserOptions; /** @internal */ bends?: { radius?: number; down?: number; waves?: number; round?: number }; /** @internal */ line?: Partial<StyleDef>; /** @internal What feet are heard on. */ surface?: string
 }

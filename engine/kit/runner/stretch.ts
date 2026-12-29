@@ -96,13 +96,14 @@ export interface Placed { /** The place in the world. */ pos: [number, number, n
 /** @internal */ export interface Bit { s: number; x: number; y: number }
 /** @internal */ export interface GiftSpot extends Bit { kind: string }
 /** @internal */ export interface TargetSpot extends Bit { side: number; o: RunnerTargetOptions }
+/** @internal What waits at a place for whoever comes there. */ export interface When { s: number; run: (who: Entity, metres: number) => void }
 
 /** What the whole run tells each of its pieces. */
 export interface Ground { m: Manner; /** Can one steer to any place? */ free: boolean; v0: number; gifts: readonly string[]; /** Says what is wrong with the name of a model that is not there. */ knows(model: unknown, where: string): void }
 export const THINGS: Record<string, { h: number; long: number }> = { low: { h: 0.85, long: 0.35 }, high: { h: 0.45, long: 0.35 }, wall: { h: 2.6, long: 0.9 }, deck: { h: 2.6, long: 11 }, ramp: { h: 2.6, long: 5 }, rail: { h: 0.9, long: 16 }, comes: { h: 2.4, long: 4.5 }, rolls: { h: 0.9, long: 0.9 } }
 
 export class RunnerPiece {
-  readonly things: RunnerThing[] = []; /** @internal */ readonly rows: CoinRow[] = []; /** @internal */ readonly scenes: Scene[] = []; /** @internal */ readonly gifts: GiftSpot[] = []; /** @internal */ readonly targets: TargetSpot[] = []
+  readonly things: RunnerThing[] = []; /** @internal */ readonly rows: CoinRow[] = []; /** @internal */ readonly scenes: Scene[] = []; /** @internal */ readonly gifts: GiftSpot[] = []; /** @internal */ readonly targets: TargetSpot[] = []; /** @internal */ readonly whens: When[] = []
   /** @internal Metres along the way at which it begins, and where the last of it ends. */ readonly s: number; end: number; /** @internal */ turn = 0
   /** Dice of its own: the same piece at the same place comes out alike on every machine. */ readonly rng: Rng
   constructor(readonly name: string, s: number, /** Metres of the way for each metre said here: 1 at the first speed. */ readonly stretch: number, /** Metres from the beginning of the run. */ readonly at: number, /** How hard it may be: 0 at the beginning, 1 at the last speed. */ readonly hard: number, /** Its length, if the piece says one. */ readonly long: number, private readonly g: Ground, seed: string) { this.s = this.end = s; this.rng = new Rng(seed) }
@@ -184,6 +185,8 @@ export class RunnerPiece {
     this.g.knows(what, 'p.beside'); const every = Math.max(1, o.every ?? 8), from = o.from ?? every / 2, to = o.to ?? (this.long || (this.end - this.s) / this.stretch), sides = o.side === 'left' ? [-1] : o.side === 'right' ? [1] : [-1, 1]; let i = 0
     for (let at = from; at <= to + 1e-6; at += every, i++) for (const d of sides) this.scenes.push({ what, s: this.place(at, 'beside'), x: d * (this.edge + (o.away ?? 1.6)), y: 0, turn: (o.turn ?? 0) + d * Math.PI / 2, scale: o.scale ?? 1 })
   }
+  /** Something happens as soon as somebody gets there, for each of those who run: a hint, a sound, a light: p.when(20, (who) => g.hud.toast('Mind the geese')). */
+  when(at: number, run: (who: Entity, metres: number) => void) { const s = this.place(at, 'when'); this.whens.push({ s, run }); this.end = Math.max(this.end, s) }
   /** The way turns by a quarter at the end of this piece: whoever does not press that way in time runs into the wall. */
   corner(way: 'left' | 'right' = this.rng.chance(0.5) ? 'left' : 'right') { this.turn = way === 'left' ? -1 : 1 }
 
