@@ -282,12 +282,15 @@ export class Game {
   }
   /** @internal The first pictures of a scene take longest: textures are on their way to the card, shaders run for the first time. They are drawn while the curtain still hides them: the first is waited for, then more, until three in a row took about the same, or for half a second. The first steps are the dearest too, for everybody thinks for the first time and many a game puts its people down a moment after all else: a tenth of a second of the game passes behind the curtain. Before a title the first picture is enough: nobody plays, and the loading screen leaves slowly. */
   async _calm() {
-    const gpu = this.render?.gpu, most = 500; if (gpu && !document.hidden) await Promise.race([gpu.done, new Promise((r) => setTimeout(r, 8000))]); gpu?.anew(); mark('first picture'); if (this.sceneName === 'title') { if (gpu) gpu.hurry = gpu.gentle = false; return }
-    let was = 0, good = 0, steps = 6, t = performance.now(); const from = t, { round } = this, all = gpu?.pending(true).length ?? 0
+    const gpu = this.render?.gpu, most = 500, { round } = this, rests = () => !!this.pace || this.paused || this._frozen || !(this.speed > 0); let steps = 6
+    // While the card works on the first picture the page has nothing to do: the first step is taken meanwhile, by far the dearest, in which everybody looks round and the ways are found.
+    if (this.sceneName !== 'title' && !rests()) { steps--; await this._tick(); if (this.round !== round) return }
+    if (gpu && !document.hidden) await Promise.race([gpu.done, new Promise((r) => setTimeout(r, 8000))]); gpu?.anew(); mark('first picture'); if (this.sceneName === 'title') { if (gpu) gpu.hurry = gpu.gentle = false; return }
+    let was = 0, good = 0, t = performance.now(); const from = t, all = gpu?.pending(true).length ?? 0
     // All that may show in the next seconds is asked for by now. What the browser has kept from the last visit is there at once; it is waited for as well, unless there is too much of it for this time.
     const more = () => { const n = gpu?.pending(true).length ?? 0; return n > 0 && (t - from < 60 || (t - from) * all < most * (all - n)) }
     while ((good < 3 || steps || more()) && t - from < most && !document.hidden) {
-      let n = 0; if (this.pace || this.paused || this._frozen || !(this.speed > 0)) steps = 0; for (; n < 2 && steps; n++, steps--) { await this._tick(); if (this.round !== round) return /* it has gone on to another scene, which had its own way in */ }
+      let n = 0; if (rests()) steps = 0; for (; n < 2 && steps; n++, steps--) { await this._tick(); if (this.round !== round) return /* it has gone on to another scene, which had its own way in */ }
       this._frame(n * STEP || 1e-3, 1); await new Promise((r) => { setTimeout(r, 150); void gpu?.done.then(() => requestAnimationFrame(r)) })
       const now = performance.now(), took = now - t; good = was && took < was * 1.3 + 3 ? good + 1 : 0; was = took; t = now
     }

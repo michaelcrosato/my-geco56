@@ -3,6 +3,7 @@ import type { AssetMeta } from '../core/assets'
 import { clamp, smooth } from '../core/math'
 import { compose, type Note, type Part, type Song } from './compose'
 import { Dice, midiHz } from './dsp'
+import { echo as hallOf, type Echo } from './echo'
 import { INSTRUMENTS } from './instruments'
 import { Bank, samples } from './mixer'
 import { STYLES, type PartDef, type Style } from './styles'
@@ -74,11 +75,11 @@ export class Band {
     if (S.wide) { const split = c.createChannelSplitter(2), join = c.createChannelMerger(2); for (const i of [0, 1]) for (const j of [0, 1]) { const x = g((1 + (i === j ? S.wide : -S.wide)) / 2); split.connect(x, i); x.connect(join, 0, j) } last.connect(split); last = join; this.nodes.push(split, join) }
     last.connect(press)
     const dry = g(), pump = g(), room = g(), echo = g(); dry.connect(main); pump.connect(main); this.bus = { dry, pump, room, echo }
-    const conv = c.createConvolver(); conv.normalize = false; kit.room(S.space[0], (b) => { conv.buffer = b }); const wet = g(S.space[1]), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 170; room.connect(hp).connect(conv).connect(wet).connect(main); this.nodes.push(conv, hp)
+    const wet = g(S.space[1]), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 170; room.connect(hp); wet.connect(main); this.nodes.push(hp); kit.room(S.space[0], (b) => { if (!this.nodes.length) return; const e = this.hall = hallOf(c, b); hp.connect(e.in); e.out.connect(wet) })
     if (S.echo) { const d = c.createDelay(2), f = c.createBiquadFilter(), fb = g(S.echo[1]); f.type = 'lowpass'; f.frequency.value = 3200; d.delayTime.value = Math.min(1.9, S.echo[0] * this.beat); echo.connect(d).connect(f).connect(fb).connect(d); const side = c.createStereoPanner(); side.pan.value = 0.25; f.connect(side).connect(main); const eg = g(0.35); f.connect(eg).connect(room); this.nodes.push(d, f, side) }
     this.wire(); this.prepare()
   }
-  private main: GainNode; private back: GainNode; private pressed = 1; private swell(m: number) { return (this.style.gain ?? 1) * (0.8 + 0.35 * m) }
+  private hall?: Echo; private main: GainNode; private back: GainNode; private pressed = 1; private swell(m: number) { return (this.style.gain ?? 1) * (0.8 + 0.35 * m) }
   /** Beats played before this time through. */ private before = 0
   private following() { return this.next ??= compose(this.song.style, { ...this.o, seed: this.song.seed, key: this.song.key, bpm: this.song.bpm, pass: this.song.pass + 1 }, this.style) }
   /** Notes between two beats counted from the very beginning, in this time through and the next. */
@@ -150,7 +151,7 @@ export class Band {
   }
   private note(x: Voice, off: number | undefined, at: number, long: number, midi: number, v: number, dest: AudioNode) { const s = this.kit.note(x, off, at, long, midi, v, dest); this.playing.add(s); s.addEventListener('ended', () => this.playing.delete(s)) }
   /** Fades it out and frees it. */
-  stop(at: number, fade: number) { const c = this.kit.ctx, g = this.out.gain; g.cancelScheduledValues(at); g.setTargetAtTime(0, at, Math.max(0.01, fade / 3.5)); const wait = (at - c.currentTime + fade * 1.3 + 0.3) * 1000; setTimeout(() => { for (const s of this.playing) try { s.stop() } catch { /* not started */ } for (const n of this.nodes) n.disconnect() }, wait) }
+  stop(at: number, fade: number) { const c = this.kit.ctx, g = this.out.gain; g.cancelScheduledValues(at); g.setTargetAtTime(0, at, Math.max(0.01, fade / 3.5)); const wait = (at - c.currentTime + fade * 1.3 + 0.3) * 1000; setTimeout(() => { for (const s of this.playing) try { s.stop() } catch { /* not started */ } for (const n of this.nodes) n.disconnect(); this.nodes.length = 0; this.hall?.end() }, wait) }
 }
 /** Plays a composed piece into a buffer, faster than it sounds: for tests and for looking at it. */
 export async function renderBand(g: Bank['g'], name: string, o: BandOptions, seconds: number, rate = 44100, own?: Style): Promise<AudioBuffer> {

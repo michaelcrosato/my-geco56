@@ -5,6 +5,7 @@ import { clamp } from '../core/math'
 import { Band, Kit, type BandOptions } from './band'
 import type { Note } from './compose'
 import { hz } from './dsp'
+import { echo } from './echo'
 import { INSTRUMENTS } from './instruments'
 import type { Mixer } from './mixer'
 import { OVERLAY, STYLES, STYLE_ALSO } from './styles'
@@ -182,7 +183,7 @@ export class Music {
     check(o, 'MusicNoteOptions', 'g.music.note'); const I = INSTRUMENTS[inst], { m } = this, c = m.ctx, midi = typeof pitch === 'number' ? pitch : Math.round(69 + 12 * Math.log2(hz(pitch) / 440))
     if (!I) fail(`g.music.note('${inst}'): nobody plays that.`, `${suggest(String(inst), Object.keys(INSTRUMENTS))} There are: ${Object.keys(INSTRUMENTS).join(', ')}.`); if (!(midi >= 0 && midi < 128)) fail(`g.music.note('${inst}', ${JSON.stringify(pitch)}) is not a note.`, "Use a letter from A to G with # or b and an octave: 'A4', 'F#3'; or a number: 60 is the C in the middle of a piano.")
     const v = clamp(o.volume ?? 0.7), x = this.kit.get(inst, I.drum ? 0 : midi, v || 0.7, true); if (!v) return; m.note({ name: `note ${inst}${I.drum ? '' : ` ${midi}`}`, time: +this.g.time.toFixed(3), volume: v, bus: 'music', from: this.g.assets.has('data', `band_${inst}`) ? 'library' : 'synth' }); if (!x?.buffer || c.state !== 'running') return
-    if (!this.stage) { const out = this.stage = c.createGain(), wet = c.createGain(), hall = c.createConvolver(); out.gain.value = 0.75; wet.gain.value = 0.3; out.connect(m.graph.bus.music); out.connect(hall).connect(wet).connect(m.graph.bus.music); this.kit.room('hall', (b) => { hall.buffer = b }) }
+    if (!this.stage) { const out = this.stage = c.createGain(), wet = c.createGain(); out.gain.value = 0.75; wet.gain.value = 0.3; out.connect(m.graph.bus.music); wet.connect(m.graph.bus.music); this.kit.room('hall', (b) => { const e = echo(c, b, true); out.connect(e.in); e.out.connect(wet) }) }
     let to: AudioNode = this.stage; if (o.pan) { const p = c.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); p.connect(this.stage); to = p } const s = this.kit.note(x, I.off, c.currentTime + Math.max(0.005, o.delay ?? 0), o.seconds ?? 0.5, I.drum ? 0 : midi, v, to); if (to !== this.stage) s.addEventListener('ended', () => to.disconnect())
   }
   private practised = false

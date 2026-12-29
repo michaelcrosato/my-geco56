@@ -23,6 +23,20 @@ test('every built-in recipe can be heard, does not clip and does not go on too l
     const want = -10 + 20 * Math.log10(r.volume ?? 0.35), got = A.run(A.loudness(s, SR)); assert.ok(got > want - 9 && got < want + 1.5, `${n} is at ${got.toFixed(1)} dB instead of ${want.toFixed(1)}`)
   }
 })
+test('an echo that comes in pieces is the same sound as one from a single convolver, as loud, and no piece holds up a picture', async () => {
+  const out = await build({ stdin: { contents: "export * from './echo'", resolveDir: path.join(ROOT, 'engine/audio'), loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'E', logLevel: 'error' }), page = await (await browser()).newPage(); await page.evaluate(out.outputFiles[0].text + ';window.E = E')
+  const r = await page.evaluate(async () => {
+    const sr = 48000, n = Math.round(sr * 1.7), out = {}, noise = (n, seed, fall) => { const x = new Float32Array(n); for (let i = 0; i < n; i++) { seed = seed * 16807 % 2147483647; x[i] = (seed / 1073741823 - 1) * Math.exp(-i / n * fall) } return x }, ways = [noise(n, 3, 6), noise(n, 5, 6)]
+    /** One second of noise in a room, as it comes out of what is put behind it. */
+    const heard = async (put) => { const c = new OfflineAudioContext(2, sr * 4, sr), src = c.createBufferSource(), b = c.createBuffer(1, sr, sr), room = c.createBuffer(2, n, sr); b.copyToChannel(noise(sr, 9, 1), 0); ways.forEach((x, k) => room.copyToChannel(x, k)); src.buffer = b; await put(c, room, src); src.start(); return (await c.startRendering()).getChannelData(1) }
+    for (const even of [false, true]) {
+      const pieces = [], a = await heard((c, b, src) => { const v = c.createConvolver(); v.normalize = even; v.buffer = b; src.connect(v).connect(c.destination) })
+      const z = await heard(async (c, b, src) => { const make = c.createConvolver; c.createConvolver = () => { const v = make.call(c); pieces.push(v); return v }; const e = E.echo(c, b, even, false); src.connect(e.in); e.out.connect(c.destination); while (pieces.reduce((t, v) => t + v.buffer.duration, 0) < b.duration - 0.001) await new Promise((r) => setTimeout(r, 20)) })
+      let far = 0, top = 0; for (let i = 0; i < a.length; i++) { far = Math.max(far, Math.abs(a[i] - z[i])); top = Math.max(top, Math.abs(a[i])) } out[even ? 'even' : 'plain'] = { below: Math.round(20 * Math.log10(far / top)), pieces: pieces.length, longest: Math.max(...pieces.map((v) => v.buffer.duration)) }
+    } return out
+  }); await page.close()
+  assert.ok(r.plain.below < -75 && r.even.below < -40 /* a browser weighs them in its own way, to less than a hundredth */, JSON.stringify(r)); for (const x of Object.values(r)) assert.ok(x.pieces === 4 && x.longest < 0.6, JSON.stringify(r))
+})
 test('long sounds are made in small steps, so that none holds up a picture', () => {
   for (const n of ['ocean', 'river', 'wind', 'gong']) {
     const r = A.RECIPES[n], count = (it) => { let k = 1; for (;;) { const x = it.next(); if (x.done) return [k, x.value]; k++ } }, [a, s] = count(A.cook(r, SR)), [b] = count(A.polish(s, SR, -14, r.loop)), n0 = s[0].length * s.length

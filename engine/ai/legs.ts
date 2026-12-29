@@ -101,7 +101,7 @@ export class Legs {
   /** Its goal cannot be reached: it got as near as it could. */ short = false
   /** True while an order makes it move. */ moving = false
   order: Order | null = null; route: Route | null = null; k = 1
-  private L: Layer; private here: Spot | null = null; private spot = new Spot(); private ask: Ask | null = null; private goal = new Vector3(Infinity, 0, 0); private want = { x: 0, z: 0 }; private steer = { x: 0, z: 0 }; private side = 0; private direct = false; private redo = 0; private hopping = 0
+  /** @internal The map for its size. */ readonly L: Layer; private here: Spot | null = null; private spot = new Spot(); private ask: Ask | null = null; private goal = new Vector3(Infinity, 0, 0); private want = { x: 0, z: 0 }; private steer = { x: 0, z: 0 }; private side = 0; private direct = false; private redo = 0; private hopping = 0
   private air: { h: Hop; t: number; vx: number; vz: number; fall: boolean; again?: boolean; lands?: number } | null = null; private stuck = 0; private tried = 0; private crowded = false; /** @internal */ squeeze = 0; private there = false; private was = new Vector3(); private dodge = { t: 0, x: 0, z: 0 }; private knocked = 0; private flyV = 0
   private set = new Vector3(); private shove = new Vector3(); private vy = 0; private strafed?: boolean
   readonly walker: boolean
