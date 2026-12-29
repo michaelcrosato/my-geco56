@@ -68,9 +68,10 @@ export const FIGHTING: Record<string, Stance> = {
   },
   /** At a wall: his back and shoulders on it, his head to the side to which he goes, what he holds up before his chest; behind something low all that on bent legs. With his gun up he leans out over the foot on that side. */
   covers: (s, b, c, u) => {
-    const h = b.hip, T = b.shoulder, a = b.handR, low = smooth((0.9 - c.tall) / 0.3), lean = c.aim ? smooth(c.aim.up) : 0, v = Math.hypot(c.vel.x, c.vel.z), t = c.body.t, step = Math.min(1, v / 1.2) * (1 - lean), w = 0.5 * wave(t, 0.62) * step; void u
+    const h = b.hip, T = b.shoulder, a = b.handR, low = smooth(c.hid ?? 0), lean = c.aim ? smooth(c.aim.up) : 0, v = Math.hypot(c.vel.x, c.vel.z), t = c.body.t, step = Math.min(1, v / 1.2) * (1 - lean), w = 0.5 * wave(t, 0.62) * step; void u
     s.hips(0.05 * h * lean, (-0.05 - 0.44 * low) * h - 0.02 * h * step, -0.12 * h * (1 - lean)).body(-0.04 + 0.16 * low, 0.05).chest(-0.03 + 0.1 * low, 0.1 * (1 - lean)).head(0.05 - 0.1 * low, 0.95 * (1 - lean))
-    s.handR(-0.12 * a, 0.92 * T - 0.42 * low * h, 0.42 * a).elbowR(-0.7, -1, 0); hilt(s, true, 0.12, 0.97, 0.1); s.handL(0.12 * a, 0.88 * T - 0.42 * low * h, 0.44 * a).elbowL(0.7, -1, 0)
+    if (c.bare) { const x = 1.7 * b.wide + 0.12 * a, y = 0.64 * T - 0.36 * low * h, z = -0.2 * h; s.handL(x, y, z).elbowL(1, -0.2, 0.4).palmL(0, 0, -1).fingersL(0.55, -0.85, 0); s.handR(-x, y, z).elbowR(-1, -0.2, 0.4).palmR(0, 0, -1).fingersR(-0.55, -0.85, 0) } // flat on the wall
+    else { s.handR(-0.12 * a, 0.92 * T - 0.42 * low * h, 0.42 * a).elbowR(-0.7, -1, 0); hilt(s, true, 0.12, 0.97, 0.1); s.handL(0.12 * a, 0.88 * T - 0.42 * low * h, 0.44 * a).elbowL(0.7, -1, 0) }
     s.footL((1.3 + 0.8 * lean) * b.wide + w * h * 0.3, Math.max(0, w) * 0.05 * h, (0.1 + 0.2 * low) * h).soleL(0, 0.3).kneeL(0.4, 0.2, 1).footR(-1.1 * b.wide + w * h * 0.3, Math.max(0, -w) * 0.05 * h, (0.02 + 0.12 * low) * h).soleR(0, -0.25).kneeR(-0.4, 0.2, 1)
   },
   /** His head on one side, a hand behind that ear, the rest of him quite still. */

@@ -32,7 +32,7 @@ const FOLLOW = ['belly', 'belly_up', 'stagger', 'knockdown', 'scramble', 'climb_
   // Blows (sets/blade.ts, fists.ts): strike() asks for them.
   'strikes', 'cut', 'backhand', 'cleave', 'smash', 'charge', 'whirlwind', 'plunge_hit', 'jab', 'cross', 'boot', 'haymaker', 'roundhouse',
   // At a wall, and from behind (sets/aim.ts, stealth.ts).
-  'cover', 'listen', 'takes_down', 'taken_down'] as const
+  'cover', 'covers', 'listen', 'takes_down', 'taken_down'] as const
 /** Every move of the plan. */
 export const NAMES: readonly string[] = [...new Set([...Object.values(LAW).flatMap((on) => Object.values(on).flat()), ...FOLLOW])]
 

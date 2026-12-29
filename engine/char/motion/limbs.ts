@@ -359,8 +359,8 @@ export class Limbs {
     this.riser = mode === GAIT && senses && (now.floor.treads || v > this.leap) ? senses.b.m.s.step + 0.02 : 0
     const grade = v > 0.3 ? clamp(this.hill / v + this.steep, -1, 1) : 0; this.ahead = damp(this.ahead, 0.47 * this.k * grade / (1 + grade * grade), 10, dt)
     // Who stands and has turned or been pushed steps after, one foot at a time, first the one that is further off. Not as long as he is still coming out of a landing; but whoever gets up with his legs far apart draws them in as he rises, first the one that is out to the side.
-    const far = Math.max(L.far, R.far); if (mode === STAND && L.on && R.on && far > (!this.footing || this.footing.done ? 1 : 3.2 /* something has moved him on in the middle of a blow */) && (Math.max(L.due, R.due) < -0.15 || far > 1.8)) { const f = (Math.min(L.far, R.far) > 1 ? this.aside(R) > this.aside(L) : R.far > L.far) ? R : L; f.mode = STEP; f.on = f.asks = f.told = false; f.since = 0; f.last = far > 1.8 ? 0.24 : 0.2 + 0.1 * clamp(f.far / 6) }
-    if (this.footing && mode === STAND) this.strides(this.footing)
+    const F = this.footing, kicks = !!F && !isFinite(F.from[0] + F.from[1]) /* that foot goes with the pose, and the other one carries him */, far = kicks ? 0 : Math.max(L.far, R.far); if (mode === STAND && L.on && R.on && far > (!F || F.done ? 1 : 3.2 /* something has moved him on in the middle of a blow */) && (Math.max(L.due, R.due) < -0.15 || far > 1.8)) { const f = (Math.min(L.far, R.far) > 1 ? this.aside(R) > this.aside(L) : R.far > L.far) ? R : L; f.mode = STEP; f.on = f.asks = f.told = false; f.since = 0; f.last = far > 1.8 ? 0.24 : 0.2 + 0.1 * clamp(f.far / 6) }
+    if (F && mode === STAND) { this.strides(F); if (kicks) for (const f of feet) if (f.mode === STEP && F.from[f.side] === Infinity) f.mode = STAND /* it does not come down again before it has struck */ }
     const stair = this.stair?.span && this.stair.u > 0 ? this.stair : undefined
     if (mode === FREE || stair) this.marks = 0
     else this.mark(now)

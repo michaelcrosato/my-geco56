@@ -32,5 +32,7 @@ export function armsOf(c: Character): Arms { const item = c.holding('right'), ho
 const clipOf = (c: Character, name: string, m: HeroMove) => armsOf(c) === 'fists' && BARE[name] || (typeof m.look.clip === 'string' ? m.look.clip : name)
 /** The recording whose marks say when a blow of this name lands: hero.strike({ move }) names one, or a move. */
 export function timedBy(c: Character, name: string) { const m = moveNamed(name); return m?.look.strikes ? clipOf(c, name, m) : name }
-/** The move that shows this blow, and its recording. A game or a model that has chosen another recording for it keeps that. */
-export function shownAs(c: Character, name: string, own: boolean): readonly [move: string, clip: string] { const as = own ? undefined : moveNamed(name)?.look.strikes ? name : SHOWS[armsOf(c)][name], m = as ? moveNamed(as) : undefined; return m ? [as!, clipOf(c, as!, m)] : ['strikes', name] }
+/** The move that shows this blow, and its recording. A game or a model that has chosen another recording for it keeps that, and so does a body for which there is none: toys do not kick. */
+export function shownAs(c: Character, name: string, own = !!c._chosen(name)): readonly [move: string, clip: string] {
+  const as = own ? undefined : moveNamed(name)?.look.strikes ? name : SHOWS[armsOf(c)][name], m = as ? moveNamed(as) : undefined, clip = m && clipOf(c, as!, m); return clip && c.can(clip) ? [as!, clip] : ['strikes', timedBy(c, name)]
+}

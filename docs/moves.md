@@ -31,6 +31,8 @@ To carry another player or a friend by the button: `g.carry(friend, { hold: 'bac
 ## Feelings
 They go over whatever the legs do: `dance` (another dance each time) `sing` `cheer` `clap` `laugh` `rage` `weep` `tremble` `bow` `salute` `pray` `wave` `nod` `shake` `shrug` `point` `beckon`. Dances and songs keep to the beat of `g.music`, so all who dance are in step (a whole crowd: `g.dance(list)`). How somebody carries himself for longer: `hero.feel('sad', 0)`.
 
+Alone: `do('cover')` at a wall (docs: guns), `do('listen')`, still and a hand behind his ear until he moves. Blows, guards: docs combat.
+
 ## Ails
 `e.afflict('dizzy' | 'drunk' | 'sleep' | 'fear')` beside `burn poison slow freeze stun` (docs: combat), with `{ seconds, from }`. A dizzy or drunk one strays from his way and sways; a sleeper lies there until a blow, a friend or, if he is played, any button wakes him; whoever is afraid runs from `from`. Poison bends him over his belly, cold makes him hug himself. Only the look of it, by code: `do('dizzy')` `do('drunk')` `do('sick')` `do('asleep')` `do('cower')`, and `do('downed')`: he sits hurt until a friend helps him up.
 

@@ -412,6 +412,7 @@
 "come_out_of_the.au4g": {"line":"Come out of the water, or out of mud.","of":["moveNamed()"]},
 "comes_from_here.ulwx": {"line":"comes from here","note":"a colour on a map: a well, a school","of":[".town",":town"]},
 "comes_of_a_plunge.3q1g": {"line":"Comes of a plunge.","of":["moveNamed()"]},
+"comes_of_hero_do.yy5a": {"line":"Comes of hero.do('cover').","of":["moveNamed()"]},
 "command.crhu": {"line":"Command","max":14,"note":"a sign over a door, painted in capitals","of":[".level",".dungeon"]},
 "commander.7nmn": {"line":"Commander","max":18,"note":"what a fighter is","of":[".battle",".campaign",".encounter"]},
 "commissary.ohoe": {"line":"Commissary","note":"a building of a settlement on another planet, on a small card, or what it does","of":[".town",":town"]},

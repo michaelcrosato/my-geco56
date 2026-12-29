@@ -9,6 +9,7 @@ import type { CameraMode, CameraOptions } from '../render/camera'
 import { fail, suggest, warn } from '../core/errors'
 import { dampAngle, wrapAngle, yawOf, type Tint } from '../core/math'
 import type { Mover } from './controller'
+import { blow } from './motion/sets/blade'
 import { renewed } from './motion/halves'
 import { NAMES, WORDS } from './motion/law'
 import { defineMove, type HeroMove, type Knob } from './motion/move'
@@ -180,7 +181,7 @@ export class Skills {
   }
   /** Switches a word or a move on or off, gives it numbers, or brings a move of your own: hero.skills.learn('cartwheel', { say, like, starts, beats, look }). For words, hero.skills.glide = true does the same. */
   learn(name: string, v: SkillValue | HeroMove = true, where = this.e.label) {
-    if (typeof v === 'object' && ('look' in v || 'like' in v || 'say' in v)) { defineMove(name, { of: name, ...v } as HeroMove); if (!this.own.includes(name)) this.own.push(name); v = true }
+    if (typeof v === 'object' && ('look' in v || 'like' in v || 'say' in v)) { const { look, say } = v as HeroMove; defineMove(name, look?.strikes ? blow(say, look.strikes, look, { of: name, ...v } as HeroMove) /* what every blow has in common need not be said */ : { of: name, ...v } as HeroMove); if (!this.own.includes(name)) this.own.push(name); v = true }
     else if (!ALL.includes(name) && !NAMES.includes(name) && !this.own.includes(name)) fail(`${where}: there is no skill "${name}".`, `${suggest(String(name), [...ALL, ...NAMES])} Jumping, dashing and rolling need no skill: list them in controls.`)
     this.said[name] = v as SkillValue; this.version++; return this
   }

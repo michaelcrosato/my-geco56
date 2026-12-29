@@ -26,6 +26,11 @@ game({ title: 'Dark Deck', look: 'horror', controls: ['fire', 'aim', 'reload', '
 - `g.toss(hero, { look: 'bottle' | 'stone' | 'can' | 'flare' })`: hunters go and look where it fell.
 - Rounds and a dot to aim with show by themselves in dark looks; else `g.hud.crosshair('dot')`, `g.hud.count('ammo', { value: () => hero.gun.loaded, max: () => hero.gun.spare })`.
 
+## Seen from behind
+With `camera: 'third'` he brings the gun up on `[aim]` and with each shot, onto what the camera looks at, and goes sideways as long as it is up. For a bow, a staff, an arm drawn back to throw: `hero.takeAim(foe)`, `takeAim(true)` where he looks, `takeAim(false)`.
+
+`hero.do('cover')`: his back to the nearest wall, or low behind a crate. The stick goes along it, `[aim]` leans out, pull away and he is off it: `g.use(wall, { label: 'Take cover', run: (who) => who.do('cover') })`.
+
 ## Arms
 They match the character, or `arms: { sleeve, glove, skin }`, `hero.sleeves({…})`. Your own reach: `hero.reach(door, 'push' | 'take' | 'climb')`.
 

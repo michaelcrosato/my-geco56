@@ -5448,6 +5448,11 @@
      "doc": "Metres a second he wants to go."
     },
     {
+     "name": "bare",
+     "sig": "bare: boolean",
+     "doc": ""
+    },
+    {
      "name": "blow",
      "sig": "blow: Stroke",
      "doc": "The blow that he strikes."
@@ -5471,6 +5476,11 @@
      "name": "guard",
      "sig": "guard: { how: 'shield' | 'blade' | 'two' | 'fists'; to: number; hit: number; side: number; beat: number }",
      "doc": "His guard is up: with what, radians to his left to whoever it is meant for, seconds since it took a blow and from which side that came, -1 from his left, and since it beat one aside."
+    },
+    {
+     "name": "hid",
+     "sig": "hid: number",
+     "doc": "How far down he is behind what hides him, 0..1, and whether his hands are free there."
     },
     {
      "name": "hit",
@@ -40399,7 +40409,7 @@
      "doc": ""
     },
     "edge": {
-     "type": "'wood' | 'wall' | 'rope' | 'poles' | 'iron' | 'wire' | 'lights'",
+     "type": "'wood' | 'rope' | 'wall' | 'poles' | 'iron' | 'wire' | 'lights'",
      "optional": true,
      "doc": ""
     },
@@ -46593,7 +46603,7 @@
    "doc": ""
   },
   "BattleShape": {
-   "is": "'cone' | 'line' | 'chain' | 'blast' | 'one' | 'around'",
+   "is": "'chain' | 'cone' | 'line' | 'blast' | 'one' | 'around'",
    "doc": ""
   },
   "BattleSide": {
@@ -46741,7 +46751,7 @@
    "doc": ""
   },
   "Doing": {
-   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'swing' | 'hang' | 'wall' | 'glide' | 'pound' | 'slide' | 'swim' | 'hook' | 'rope' | 'dash' | 'fall' | 'run' | 'crouch' | 'pull' | 'zip' | 'dead'",
+   "is": "'rail' | 'climb' | 'jump' | 'stand' | 'walk' | 'rope' | 'swing' | 'hang' | 'wall' | 'glide' | 'pound' | 'slide' | 'swim' | 'hook' | 'dash' | 'fall' | 'run' | 'crouch' | 'pull' | 'zip' | 'dead'",
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
@@ -46913,7 +46923,7 @@
    "doc": "A library model by its name, one of g.model, or a three.js object: its origin is the grip, a blade points up."
   },
   "HoldLook": {
-   "is": "'none' | 'ice' | 'sleep' | 'web' | 'vines' | 'fire'",
+   "is": "'none' | 'vines' | 'ice' | 'sleep' | 'web' | 'fire'",
    "doc": ""
   },
   "HoldPlace": {

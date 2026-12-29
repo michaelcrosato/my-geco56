@@ -114,7 +114,7 @@ function gearLines(g, at) {
 }
 
 // ---- keys ----
-const PUSH = { stop: 0, creep: 0.15, stroll: 0.35, walk: 0.5, jog: 0.7, run: 1, sprint: 1 }, WAY = { ahead: 0, left: Math.PI / 2, right: -Math.PI / 2, back: Math.PI }, ALSO = { use: 'interact' }, BUTTONS = ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact', 'attack', 'block']
+const PUSH = { stop: 0, creep: 0.15, stroll: 0.35, walk: 0.5, jog: 0.7, run: 1, sprint: 1 }, WAY = { ahead: 0, left: Math.PI / 2, right: -Math.PI / 2, back: Math.PI }, ALSO = { use: 'interact' }, BUTTONS = ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact', 'attack', 'block', 'heavy']
 export function parse(text) {
   return text.split(',').map((part) => part.trim()).filter(Boolean).map((part) => {
     const o = { press: [], hold: [], drop: [] }, [, body, time] = /^(.*?)(?:\s+(-?[\d.]+))?$/.exec(part)

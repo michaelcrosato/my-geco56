@@ -55,6 +55,7 @@ export interface Cue {
   /** Where the head of his tool meets what he works on. */ hit?: V3
   /** The blow that he strikes. */ blow?: Stroke
   /** His guard is up: with what, radians to his left to whoever it is meant for, seconds since it took a blow and from which side that came, -1 from his left, and since it beat one aside. */ guard?: { how: 'shield' | 'blade' | 'two' | 'fists'; to: number; hit: number; side: number; beat: number }
+  /** How far down he is behind what hides him, 0..1, and whether his hands are free there. */ hid?: number; bare?: boolean
   /** What he holds is on something: how it is held, how far it is up, 0..1, radians to his left and up to where it points, seconds since it was let off and how hard that throws it up. */ aim?: { how: 'pistol' | 'rifle' | 'bow' | 'staff' | 'throw'; up: number; yaw: number; pitch: number; kick: number; power: number }
   /** Of a move that takes two: how tall the other one is, in his own heights, how far off, and how much higher he stands. */ mate?: Mate
   /** What he carries: it is drawn where his chest takes it (char/carry.ts). */ load?: Burden; /** How somebody carries him. */ rider?: Rider; /** What ails him. */ ail?: Ail; /** What he stands or sits on to get along: it is drawn under him (char/toys.ts). */ toy?: Toy
@@ -72,7 +73,7 @@ const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', l
 export class Note implements Cue {
   tick = -1; still = true; leaps = 0; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; roof = Infinity; going = false; phase = 0; steps = 0
   floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0, treads: 0 }; readonly wind = xyz(); wet = 0; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3; load?: Burden; rider?: Rider; ail?: Ail; toy?: Toy; seat?: Cue['seat']
-  pickup?: Entity; hit?: V3; blow?: Stroke; guard?: Cue['guard']; aim?: Cue['aim']; readonly sights: NonNullable<Cue['aim']> = { how: 'pistol', up: 0, yaw: 0, pitch: 0, kick: 9, power: 0 }; /** That of a step, which is written anew each time. */ readonly ward: NonNullable<Cue['guard']> = { how: 'fists', to: 0, hit: 9, side: 0, beat: 9 }
+  pickup?: Entity; hit?: V3; blow?: Stroke; guard?: Cue['guard']; hid = 0; bare = false; aim?: Cue['aim']; readonly sights: NonNullable<Cue['aim']> = { how: 'pistol', up: 0, yaw: 0, pitch: 0, kick: 9, power: 0 }; /** That of a step, which is written anew each time. */ readonly ward: NonNullable<Cue['guard']> = { how: 'fists', to: 0, hit: 9, side: 0, beat: 9 }
   part?: Cue['part']
   overhead = 0
   tune?: Cue['tune']; mate?: Mate; readonly two: Mate = { h: 1, off: 0, up: 0 }

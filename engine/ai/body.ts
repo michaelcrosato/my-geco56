@@ -82,7 +82,7 @@ export function ready(e: any, move: string, lands: number, rest = 0.4): boolean 
     const s = e.scale.clone(), g = e.g; g.tween(e.scale, { x: s.x * 1.14, y: s.y * 0.8, z: s.z * 1.14 }, lands * 0.8, { ease: 'out' }); later(lands * 0.85, () => g.tween(e.scale, { x: s.x * 0.92, y: s.y * 1.14, z: s.z * 0.92 }, 0.1)); later(lands * 0.85 + 0.12, () => g.tween(e.scale, { x: s.x, y: s.y, z: s.z }, 0.2, { ease: 'back' })); return true
   }
   if (!e.can(move)) return false
-  if (isBlow(move) && e.grounded) { const [shown, clip] = shownAs(e, move, !!e._chosen(move)); if (e._rules.strikes?.({ name: move, clip, lands, free: lands + rest, ends: lands + rest + 0.4, foe: e.brain?.target }, shown)) return true }
+  if (isBlow(move) && e.grounded) { const [shown, clip] = shownAs(e, move); if (e._rules.strikes?.({ name: move, clip, lands, free: lands + rest, ends: lands + rest + 0.4, foe: e.brain?.target }, shown)) return true }
   const t = e.timing(move), back = t.hit * 0.5, a = e.play(move, { speed: Math.min(1.6, back / (lands * 0.45)), fade: 0.12 }).action
   later(lands * 0.45, () => { if (!a.ending) a.speed = Math.max(0.05, t.hit * 0.14 / Math.max(0.05, lands * 0.55 - 0.13)) }); later(lands - 0.13, () => { if (!a.ending) a.speed = (t.hit - a.t) / 0.13 }); later(lands, () => { if (!a.ending) a.speed = Math.max(0.7, Math.min(1.6, (t.seconds - t.hit) / Math.max(0.3, rest + 0.15))) }); return true
 }

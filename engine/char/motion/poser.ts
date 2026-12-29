@@ -953,7 +953,7 @@ export class Poser implements Look {
     const { fall } = this, rebound = n.body.name === 'pound_jump' && fall.flew.name === 'pound' || fall.late(n, k) < 0
     const falls = this.falls = !n.still && (n.on === 'ground' || n.on === 'down' || rebound) && fall.since(n, k) < 0
     q.tick = n.tick; q.still = n.still; q.on = falls || this.climb.drops && n.on === 'ground' ? 'air' : n.on; q.going = n.going && !falls; q.steps = n.steps; between(q.pos, b.pos, n.pos, k); between(q.vel, b.vel, n.vel, k); between(q.push, b.push, n.push, k); const turn = angleTo(b.yaw, n.yaw); q.yaw = Math.abs(turn) > AT_ONCE ? n.yaw : b.yaw + turn * k; q.turn = lerp(b.turn, n.turn, k); q.asked = lerp(b.asked, n.asked, k); q.tall = lerp(b.tall, n.tall, k); q.roof = n.roof
-    q.ledge = n.ledge; q.seat = n.seat; q.blow = n.blow; q.guard = n.guard; q.aim = n.aim; q.mate = n.mate; q.rider = n.rider; q.ail = n.ail; q.toy = n.toy
+    q.ledge = n.ledge; q.seat = n.seat; q.blow = n.blow; q.guard = n.guard; q.aim = n.aim; q.hid = lerp(b.hid ?? 0, n.hid ?? 0, k); q.bare = !!n.bare; q.mate = n.mate; q.rider = n.rider; q.ail = n.ail; q.toy = n.toy
     const { music } = c.g as { music?: { beat: number; bpm: number } }, tune = q.tune ??= { at: 0, pace: 0 }, plays = music?.beat; tune.pace = plays ? music!.bpm / 60 : QUIET; tune.at = plays || (n.tick - 1 + k) * STEP * QUIET
     q.overhead = lerp(b.overhead ?? 0, n.overhead ?? 0, k)
     if (n.water) {

@@ -13,7 +13,7 @@ const WHOLE = { world: 'back', jump: 'after', roll: 'after', dash: 'after', crou
 export const blow = (say: string, strikes: readonly [aside: number, up: number], look: MoveLook, more: Partial<HeroMove> = {}): HeroMove => ({
   of: 'attack', like: 'stand', say, beats: { wind: 0.15, swing: 0.07, after: 0.26, back: 0.48 }, open: 'back', cut: WHOLE, then: { left: 'fall' },
   begin: (b: Body) => { const s = b.stroke = b.found as Stroke, snap = Math.min(0.08, 0.4 * s.lands); b.now.times = [s.lands - snap, s.lands, s.free, b.now === b.body ? Math.max(s.free + 0.05, s.ends) : s.free + 0.12] },
-  step: (b: Body) => { if (b.now === b.body) b.go() }, end: (b: Body) => { b.stroke = undefined }, look: { strikes, palm: 'clip', face: 'effort', ...look }, ...more })
+  step: (b: Body) => { if (b.now === b.body) b.go() }, end: (b: Body) => { b.stroke = undefined }, ...more, look: { palm: 'clip', face: 'effort', ...look, strikes } })
 
 /** Somebody before him who cannot lift a hand: he has just been parried, or his guard is broken. */
 function dazed(b: Body): Entity | undefined {

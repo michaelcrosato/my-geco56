@@ -3,6 +3,25 @@
     ":fight": ["punch", "punch2", "hook", "kick_side", "kick_spin"],
     ":fight+:skills": ["dash_attack", "stab", "jump_attack", "kick"],
     ".arm": ["aim", "rifle_aim"],
-    ".takeAim": ["aim", "rifle_aim", "bow_aim"]
+    ".takeAim": ["aim", "rifle_aim", "bow_aim"],
+    "strikes": ["attack"],
+    "cut": ["attack"],
+    "backhand": ["attack2"],
+    "cleave": ["attack3"],
+    "smash": ["heavy"],
+    "finish": ["stab"],
+    "dash_cut": ["dash_attack"],
+    "thrust": ["stab"],
+    "rising_cut": ["attack"],
+    "charge": ["attack2"],
+    "whirlwind": ["attack2"],
+    "air_cut": ["attack2"],
+    "plunge": ["jump_attack"],
+    "plunge_hit": ["jump_attack"],
+    "jab": ["punch"],
+    "cross": ["punch2"],
+    "boot": ["kick_side"],
+    "haymaker": ["hook"],
+    "roundhouse": ["kick_spin"]
   }
 }
