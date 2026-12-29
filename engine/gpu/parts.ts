@@ -76,6 +76,8 @@ fn thing(i: u32) -> Obj { return Obj(objRow(i, 0u), objRow(i, 1u), objRow(i, 2u)
 fn tintOf(i: u32) -> vec4f { return objRow(i, 4u); }
 fn flashOf(i: u32) -> vec4f { return objRow(i, 5u); }
 fn moreOf(i: u32) -> vec4f { return objRow(i, 6u); }
+/// Where it stands.
+fn standsAt(i: u32) -> vec3f { return vec3f(objRow(i, 0u).w, objRow(i, 1u).w, objRow(i, 2u).w); }
 #else
 @group(0) @binding(1) var<storage, read> objs: array<Obj>;
 @group(0) @binding(2) var<storage, read> bones: array<vec4f>;
@@ -84,6 +86,7 @@ fn thing(i: u32) -> Obj { return objs[i]; }
 fn tintOf(i: u32) -> vec4f { return objs[i].tint; }
 fn flashOf(i: u32) -> vec4f { return objs[i].flash; }
 fn moreOf(i: u32) -> vec4f { return objs[i].more; }
+fn standsAt(i: u32) -> vec3f { return vec3f(objs[i].a.w, objs[i].b.w, objs[i].c.w); }
 #endif
 /// From the thing's own metres to the world.
 fn place(o: Obj, p: vec3f) -> vec3f { let q = vec4f(p, 1); return vec3f(dot(o.a, q), dot(o.b, q), dot(o.c, q)); }
@@ -326,6 +329,9 @@ part('shade', /* wgsl */`
 #if LEVEL
 #include level
 #endif
+#if VEIL || PRINTS
+#include veilLight
+#endif
 /// All that decides how a surface looks. Change it as you like before the light falls on it.
 struct Surface {
   albedo: vec3f,   // its colour
@@ -412,7 +418,11 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
 #else
   if (g.sunColor.r + g.sunColor.g + g.sunColor.b > 0.0) {
 #endif
-    var lit = mean(sunAt(p.shadeAt, p.flat, p.slope, p.depth, px), px, p.perPixel) * cloudAt(p.at.xz); lightFrom(s, p, g.sunDir, g.sunColor * lit, f0, &dull, &shiny);
+    var lit = mean(sunAt(p.shadeAt, p.flat, p.slope, p.depth, px), px, p.perPixel) * cloudAt(p.at.xz);
+#if VEIL || PRINTS
+    lit *= sunLeft;
+#endif
+    lightFrom(s, p, g.sunDir, g.sunColor * lit, f0, &dull, &shiny);
 #if BOTH && (CUT || A2C) // what is cut out of a thin sheet lets the sun shine through, as leaves do: warmer and greener than it was. Those with s.leaf have a rule of their own.
     if (s.matt < 0.5 && s.leaf <= 0.0) { dull += g.sunColor * lit * s.albedo * vec3f(1.15, 1.05, 0.55) * (1.0 - s.metal) / PI * saturate(0.12 - dot(s.normal, g.sunDir)) * (0.45 + 0.75 * pow2(saturate(-dot(p.view, g.sunDir)))); }
 #endif
@@ -444,6 +454,9 @@ fn shade(surface: Surface, p: Spot) -> vec3f {
   var around = lvAround(room, s, p, nv, &tone);
 #else
   var around = ambient(s.normal);
+#endif
+#if VEIL || PRINTS
+  around *= skyLeft; tone *= skyLeft;
 #endif
   if (see < 1.0) { around = mix(lum(around) * vec3f(1.08, 1.0, 0.9), around, see) * see; tone *= 0.25 + 0.75 * see; } // what is left has bounced around: it loses the blue of the sky
   if (g.eyeLight.w > 0.0) { // faint light round the player: most on what is dark, none where there is light already, and not on what the hands hold up

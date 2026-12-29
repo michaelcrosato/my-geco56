@@ -64,6 +64,9 @@ struct In {
 export const SURFACE = /* wgsl */`
 diagnostic(off, derivative_uniformity);
 #include globals, object, corner, maths, bump, shade, paint, cover, wind
+#if VEIL
+#include veiled
+#endif
 //!material
 struct In {
   position: vec3f,
@@ -285,6 +288,14 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 #endif
 #if COVER && !NO_COVER
   s = covered(s, spot, vec3f($KEEP_SNOW, $KEEP_WET, $KEEP_FLAT));
+#endif
+#if VEIL && (PEOPLE || OWN_VEIL)
+  veilShade(spot.at);
+#if OWN_VEIL // a petal that shines a little by day
+  s.glow *= skyLeft;
+#endif
+#elif VEIL
+  s = veiled(s, spot, v.id);
 #endif
   //!ready
   var color = shade(s, spot);
