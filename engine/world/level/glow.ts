@@ -5,7 +5,7 @@ import { Shader } from '../../gpu/shader'
 import type { LevelLamp, SunWindow } from './light'
 import { LV } from './wgsl'
 
-interface Flame { x: number; y: number; z: number; size: number; color: Color; lamp?: LevelLamp }
+interface Flame { x: number; y: number; z: number; size: number; color: Color; lamp?: LevelLamp; /** It hangs from the ceiling, and goes with that when somebody looks in from above. */ top?: boolean }
 interface Halo { x: number; y: number; z: number; size: number; color: Color; lamp?: LevelLamp; power: number }
 /** Adds light to the picture and leaves its alpha alone. */
 const ADD = { transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor } as const
@@ -18,19 +18,19 @@ const quad = (list: { x: number; y: number; z: number; size: number; color: Colo
 }
 /** Flames and halos go with the wall they hang on when it is cut low, and are weaker in rooms nobody is in. */
 const CUT = /* wgsl */`
-fn cutAt(t: vec2f) -> vec4f { let size = vec2f(textureDimensions(planMap)); return textureSampleLevel(planMap, planMapS, (clamp(t, vec2f(0.5), m.grid.xy - 0.5) + vec2f(0, size.y - m.grid.y * (1.0 + m.wear.w))) / size, 0); } // as lvCut()
+fn cutAt(t: vec2f) -> vec4f { let size = vec2f(textureDimensions(planMap)); return textureSampleLevel(planMap, planMapS, (clamp(t, vec2f(0.5), m.grid.xy - 0.5) + vec2f(0, size.y - m.grid.y * (1.0 + m.nth))) / size, 0); } // as lvCut()
 fn still(p: vec3f) -> f32 {
   if (m.cut.x < 0.5) { return 1.0; } let h = p.y - m.cut.z; let t = (p.xz - m.box.xy) * m.box.z; let d = 0.45 * m.box.z; let c = cutAt(t);
   let low = min(c, min(min(cutAt(t + vec2f(d, 0)), cutAt(t - vec2f(d, 0))), min(cutAt(t + vec2f(0, d)), cutAt(t - vec2f(0, d))))); let top = mix(low.r, low.b, m.cut.y);
   return select(mix(c.g, c.a, m.cut.y), 0.0, h > m.cut.w + 1.0 || (top < 0.99 && h > top * m.cut.w + 0.15));
-}`, CUTS = { planMap: LV.planMap, cut: LV.cut, box: LV.box, grid: LV.grid, wear: LV.wear }
+}`, CUTS = { planMap: LV.planMap, cut: LV.cut, box: LV.box, grid: LV.grid, nth: LV.nth }
 const SNOW = new Color('#ffffff')
 export class Glow {
   flames: Flame[] = []; halos: Halo[] = []; private rays: { pos: number[]; q: number[]; col: number[]; idx: number[] } = { pos: [], q: [], col: [], idx: [] }; private meshes: Mesh[] = []
   constructor(readonly g: Game) {}
   /** Nobody sees the place it belongs to, or somebody does again. */
   show(on: boolean) { if (this.shown !== on) for (const m of this.meshes) m.visible = on; this.shown = on } private shown = true
-  flame(x: number, y: number, z: number, size: number, color: Color, lamp?: LevelLamp) { this.flames.push({ x, y, z, size, color, lamp }) }
+  flame(x: number, y: number, z: number, size: number, color: Color, lamp?: LevelLamp, top?: boolean) { this.flames.push({ x, y, z, size, color, lamp, top }) }
   halo(x: number, y: number, z: number, size: number, color: Color, power = 1, lamp?: LevelLamp) { this.halos.push({ x, y, z, size, color, power, lamp }) }
   /** Dusty air that a window's sun lights up: a few thin sheets along the beam. */
   shaft(w: SunWindow, sun: Vector3, floor: number, color: Color, power: number) {
@@ -118,13 +118,13 @@ struct Vary { q: vec2f, color: vec3f, at: vec3f, far: f32 }
 }` })), 'sunbeams')
     }
     if (this.flames.length) {
-      const m = this.fire = new Mesh(quad(this.flames, (i) => (i * 0.618) % 1), new Shader({ name: 'flames', uniforms: CUTS, ...OVER, code: /* wgsl */`
+      const m = this.fire = new Mesh(quad(this.flames, (i) => (i * 0.618) % 1 + (this.flames[i].top ? 1 : 0)), new Shader({ name: 'flames', uniforms: CUTS, ...OVER, code: /* wgsl */`
 #include globals, patches
 struct In { position: vec3f, aAt: vec4f, aCol: vec4f }
 struct Vary { q: vec2f, color: vec4f }
 ${CUT}
 @vertex fn corner(in: In) -> Vary {
-  var v: Vary; v.q = in.position.xy; let shown = still(in.aAt.xyz); v.color = vec4f(in.aCol.rgb * shown, in.aCol.a); if (shown <= 0.0) { v.clip = vec4f(2, 2, 2, 1); return v; }
+  var v: Vary; v.q = in.position.xy; let shown = select(still(in.aAt.xyz), 0.0, in.aCol.a >= 1.0 && m.cut.x > 0.5); v.color = vec4f(in.aCol.rgb * shown, fract(in.aCol.a)); if (shown <= 0.0) { v.clip = vec4f(2, 2, 2, 1); return v; }
   let to = g.eye - in.aAt.xyz; let side = normalize(vec3f(to.z, 0, -to.x)); var up = normalize(mix(vec3f(0, 1, 0), cross(normalize(to), side), 0.35)); if (up.y < 0.0) { up = -up; }
   v.clip = g.viewProj * vec4f(in.aAt.xyz + side * in.position.x * in.aAt.w * 0.62 + up * (in.position.y + 0.72) * in.aAt.w + normalize(to) * in.aAt.w * 0.12, 1); return v;
 }

@@ -6,6 +6,7 @@
 // of what comes: for him he stands back, looks down at the ground ahead, and goes round by and by to the side with more room. All of it runs
 // in frames and is seen on this machine only: rules hear of a camera by nothing but its yaw and its pitch.
 import { Vector3 } from 'three'
+import type { Game } from '../game'
 import type { Entity } from '../core/entity'
 import type { Gate } from '../physics/gates'
 import type { Physics } from '../physics/physics'
@@ -71,6 +72,8 @@ class Glide {
   /** All of it is turned. */ turn(way: (v: Vector3) => Vector3) { way(this.was); way(this.left) }
 }
 
+/** Lifts an eye out of the land, unless what it looks at lies under that: in a crypt, a tunnel, a cave. */
+export function overLand(g: Game, eye: Vector3, at: Vector3, by = 0.35) { const high = g.terrainHeight; if (!high) return; const y = high(eye.x, eye.z) + by; if (eye.y < y && at.y > high(at.x, at.z) - 1) eye.y = y }
 export class Behind {
   // What he does.
   private on: Where = 'ground'; /** He is at a wall with hands and feet; or has just leapt off one, and in a moment he may be at the one across. */ private clings = false; private shuttles = false; private y = 0; private tall = 1; private end: { t: number; y: number } | null = null
@@ -178,7 +181,7 @@ export class Behind {
     }
     // Too close to a wall behind it: look past the character instead of into its head.
     if (T.model) { const p = cam.position, r = T.radius ?? 0.4, high = clamp(p.y, this.y + r, this.y + (T.height ?? 1.8) * this.tall - 0.1); T.model.visible = (p.x - at.x) ** 2 + (p.y - high) ** 2 + (p.z - at.z) ** 2 > (r + 0.3) ** 2 }
-    const floor = g.terrainHeight?.(cam.position.x, cam.position.z); if (floor !== undefined && cam.position.y < floor + 0.35) cam.position.y = floor + 0.35
+    overLand(g, cam.position, S)
     cam.lookAt(_k.copy(S).add(this.apart))
     // Close above him it looks down at him, not past him.
     if (d < 2.4) { const q = this.chest, e = cam.position, on = (q.x - e.x) * Math.sin(w) + (q.z - e.z) * Math.cos(w), dip = (Math.atan2(e.y - q.y, Math.max(0.1, on)) - up) * Math.min(1, 2.4 - d) * 0.7; if (dip > 0) cam.rotateX(-dip) }

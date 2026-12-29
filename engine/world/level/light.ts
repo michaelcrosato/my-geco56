@@ -5,6 +5,7 @@ import { Kept, nameOf } from '../../core/kept'
 import { clamp, Rng } from '../../core/math'
 import type { Quality } from '../../render/pipeline'
 import { Distance, SOLID, STAIRS, VOID, type HoleTop, type Lattice } from './lattice'
+import type { Corner } from './vault'
 import type { LevelCell } from './map'
 import { LV } from './wgsl'
 import { HOODS } from './hoods'
@@ -31,8 +32,9 @@ const REACH = 3, shine = (y: number, h: number) => { const t = clamp((y - HOODS.
 
 export interface LightPlan {
   lattices: Lattice[]; cell: number; /** Floor to ceiling, and floor to the next floor. */ tall: number; /** Floor to ceiling, room by room. */ talls: number[]; rise: number; y0: number
-  lamps: LevelLamp[]; panes: SkyPane[]; lows: Low[]; posts: { x: number; z: number; r: number; round: boolean; floor: number }[]
+  lamps: LevelLamp[]; panes: SkyPane[]; lows: Low[]; posts: { x: number; z: number; r: number; round: boolean; floor: number }[]; /** What is closed behind bends though the plan says floor. */ corners: Corner[]
   /** Average colours of floor, walls and ceiling, room by room. */ colors: [Color, Color, Color][]
+  /** How worn and how mouldy each room is, where they are not all alike. */ years?: [number, number][]
   /** Rooms under the sky, which lights them itself: only their lamps are worked out here. */ outside: boolean[]
   /** No sky above anything. */ closed: boolean; /** It stands on a land. */ land: boolean
   /** How much of the soft light the look leaves: what lamps give through it has to be so much stronger. */ much: number
@@ -54,9 +56,9 @@ export class Lighting {
   constructor(readonly p: LightPlan, q: Quality) {
     const L = p.lattices[0], S = p.lattices.length; this.cols = L.s.cols + 2; this.rows = L.s.rows + 2; this.x0 = L.xs[0]; this.z0 = L.zs[0]; this.per = q.name === 'low' ? 2 : q.name === 'medium' ? 3 : 4
     const most = q.name === 'low' ? 384 : 1024, side = Math.max(this.cols, this.rows * S); let per = Math.min(Math.round(p.cell / 0.2), Math.floor(most / side)); per = Math.max(4, per); this.k = per / p.cell; const nx = this.nx = this.cols * per, ny = this.ny = this.rows * per, cells = this.cols * this.rows * S
-    this.listRow = ny * S; this.lampRow = this.listRow + Math.ceil(cells * 3 / nx); const H = this.lampRow + Math.max(1, Math.ceil((p.lamps.length + p.suns.length) * 2 / nx))
+    this.listRow = ny * S; this.lampRow = this.listRow + Math.ceil(cells * 3 / nx); let H = this.lampRow + Math.max(1, Math.ceil((p.lamps.length + p.suns.length) * 2 / nx)); if (p.years) { this.yearRow = H; H += ny * S }
     this.data = new Uint16Array(nx * H * 4)
-    for (let f = 0; f < S; f++) this.plan(f)
+    for (let f = 0; f < S; f++) { this.plan(f); if (p.years) this.ages(f, p.years) }
     const choose = (dark: boolean) => { this.lists = new Int16Array(cells * 4).fill(-1); this.edge = new Uint8Array(cells * 4); this.choose(dark); return this.data.slice(this.listRow * nx * 4, this.lampRow * nx * 4) }; this.sunbeams(); this.out = p.blackout ? choose(true) : null; this.measure(q); if (this.out) this.dark = this.baked(q, true).soft; this.lit = choose(false); const day = this.baked(q, false); this.grid = day.grid; this.day = day.soft; this.of = day.of; this.own = day.own; this.full = this.burning(); this.left = new Float32Array(p.outside.length).fill(1)
     this.map = new DataTexture(this.data, nx, H, RGBAFormat, HalfFloatType); this.map.minFilter = this.map.magFilter = LinearFilter; this.map.onUpdate = () => { this.sent = true }; this.lampData()
     const [vx, vy, vz] = this.nv, t = this.soft = new Data3DTexture(this.day, vx, vz, 3 * (vy + 2)); t.format = RGBAFormat; t.type = HalfFloatType; t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true
@@ -64,7 +66,7 @@ export class Lighting {
   // ---- the plan: how far every place is from walls and from furniture ----
   private plan(f: number) {
     const { nx, ny, k, x0, z0, p, data } = this, L = p.lattices[f], D = new Distance(L, k, REACH, this.gaps), w = D.d, g = new Float32Array(nx * ny).fill(REACH), h = new Float32Array(nx * ny); this.wall.push(D)
-    for (const q of p.posts) if (q.floor === f) D.box(q.x, q.z, q.r, q.r, q.round)
+    for (const q of p.posts) if (q.floor === f) D.box(q.x, q.z, q.r, q.r, q.round); for (const q of p.corners) if (q.floor === f) D.bend(q)
     this.shadows(f, g, h)
     const inside = new Uint8Array(nx * ny), high = new Uint16Array(nx * ny).fill(half(1 + p.tall)); for (let j = 0; j < L.M; j++) for (let i = 0; i < L.N; i++) { const kind = L.kind[j * L.N + i]; if (kind === VOID) continue; const room = L.room[j * L.N + i], sky = room < 0 ? !p.closed : p.outside[room]; for (let z = Math.round((L.zs[j] - z0) * k); z < Math.round((L.zs[j + 1] - z0) * k); z++) inside.fill(sky ? 1 : 2, z * nx + Math.round((L.xs[i] - x0) * k), z * nx + Math.round((L.xs[i + 1] - x0) * k)) }
     // On a land the outer half of a wall lies outside, with its doorways, or the grass at its foot would stand in the light of the room.
@@ -72,6 +74,12 @@ export class Lighting {
     // One more than the height of the ceiling; walls take that of the room beside them. Over stairs there is none: they go on into the next storey, through its floor.
     const up = f < p.lattices.length - 1; if (up || p.talls.some((t) => t !== p.tall)) for (let j = 0; j < L.M; j++) for (let i = 0; i < L.N; i++) { const room = L.room[j * L.N + i], kind = L.kind[j * L.N + i]; if (room < 0 || kind <= SOLID) continue; const v = half(1 + (up && kind === STAIRS ? p.rise + 0.05 : p.talls[room])), w = Math.max(1, Math.round(L.thick * k * 0.5)); for (let z = Math.max(0, Math.round((L.zs[j] - z0) * k) - w); z < Math.min(ny, Math.round((L.zs[j + 1] - z0) * k) + w); z++) high.fill(v, z * nx + Math.max(0, Math.round((L.xs[i] - x0) * k) - w), z * nx + Math.min(nx, Math.round((L.xs[i + 1] - x0) * k) + w)) }
     const base = f * ny * nx * 4; for (let i = 0; i < nx * ny; i++) { const o = base + i * 4; data[o] = near(w[i]); data[o + 1] = near(g[i]); data[o + 2] = near(h[i]); data[o + 3] = inside[i] === 2 ? high[i] : inside[i] ? 0x3800 : 0 }
+  }
+  /** @internal First row of a further plan: how old every place is. 0 where all are of the same age. */ yearRow = 0
+  /** Every room with the walls round it has the years of its own. */
+  private ages(f: number, years: [number, number][]) {
+    const { nx, ny, k, x0, z0, p, data } = this, L = p.lattices[f], w = Math.max(1, Math.round(L.thick * k * 0.5)), px = (v: number, o: number, most: number, by: number) => clamp(Math.round((v - o) * k) + by, 0, most)
+    for (let j = 0; j < L.M; j++) for (let i = 0; i < L.N; i++) { const room = L.room[j * L.N + i]; if (room < 0 || L.kind[j * L.N + i] <= SOLID) continue; const a = half(years[room][0]), b = half(years[room][1]); for (let z = px(L.zs[j], z0, ny, -w); z < px(L.zs[j + 1], z0, ny, w); z++) for (let x = px(L.xs[i], x0, nx, -w), o = ((this.yearRow + f * ny + z) * nx + x) * 4; x < px(L.xs[i + 1], x0, nx, w); x++, o += 4) { data[o] = a; data[o + 1] = b } }
   }
   /** How far every place is from furniture, and how high that is. */
   private shadows(f: number, g: Float32Array, h: Float32Array) {

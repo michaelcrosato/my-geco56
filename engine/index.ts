@@ -40,6 +40,7 @@ export { PlayerAbility, type AimAskOptions, type AimOptions, type PlayerAbilityO
 export { Grapple, type HookOptions, type HookPostOptions } from './kit/hook'
 export { Ward, type WardOptions } from './kit/ward'
 export { Flask, type FlaskOptions } from './kit/flask'
+export { Supply, type SupplyKind, type SupplyOptions } from './kit/supply'
 export { Rest, type RestFlameOptions, type RestOptions, type RestUpgradeOptions } from './kit/rest'
 export { Guide, type GuideOptions, type GuideTarget } from './kit/guide'
 export { Mission, MissionRun, Missions, type MissionOptions, type Owned } from './kit/mission'
@@ -121,6 +122,7 @@ import { hookPlugin } from './kit/hook'
 import { wardPlugin } from './kit/ward'
 import { lockPlugin } from './kit/lock'
 import { flaskPlugin } from './kit/flask'
+import { supplyPlugin } from './kit/supply'
 import { restPlugin } from './kit/rest'
 import { floorPlugin } from './kit/floor'
 import { perilPlugin } from './kit/perils'
@@ -159,4 +161,4 @@ import { challengePlugin } from './kit/challenge'
 
 callsStay(Entity, Prop, Character, Creature, Hero, Vehicle, Actor, CameraRig)
 // Install order. Each plugin's own order decides when its step and frame hooks run. Attract mode comes first, because it hears of every key and finger before anybody else.
-builtinPlugins(attractPlugin, hubPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, mistPlugin, viewsPlugin, portalPlugin, portalLightPlugin, litPlugin, roadsPlugin, trafficPlugin, wantedPlugin, characterPlugin, creaturePlugin, heroPlugin, outlinePlugin, aiPlugin, combatPlugin, lockPlugin, wardPlugin, abilityPlugin, hookPlugin, flaskPlugin, restPlugin, fallsPlugin, gripPlugin, floorPlugin, perilPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, runnerPlugin, actorPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, recordPlugin, audioPlugin, uiPlugin, guidePlugin, missionPlugin, lessonsPlugin, eyePlugin, netPlugin, replayPlugin, devPlugin, challengePlugin, hubRoundPlugin)
+builtinPlugins(attractPlugin, hubPlugin, townPlugin, pulsePlugin, physicsPlugin, renderPlugin, batchPlugin, materialsPlugin, propsPlugin, sculptPlugin, inputPlugin, skyPlugin, worldPlugin, levelPlugin, mistPlugin, viewsPlugin, portalPlugin, portalLightPlugin, litPlugin, roadsPlugin, trafficPlugin, wantedPlugin, characterPlugin, creaturePlugin, heroPlugin, outlinePlugin, aiPlugin, combatPlugin, lockPlugin, wardPlugin, abilityPlugin, hookPlugin, flaskPlugin, supplyPlugin, restPlugin, fallsPlugin, gripPlugin, floorPlugin, perilPlugin, shooterPlugin, dreadPlugin, hidePlugin, devicesPlugin, papersPlugin, vehiclePlugin, flightPlugin, runnerPlugin, actorPlugin, racingPlugin, defensePlugin, gridPlugin, storyPlugin, matchPlugin, battlePlugin, rhythmPlugin, fxPlugin, recordPlugin, audioPlugin, uiPlugin, guidePlugin, missionPlugin, lessonsPlugin, eyePlugin, netPlugin, replayPlugin, devPlugin, challengePlugin, hubRoundPlugin)

@@ -22,7 +22,7 @@ const SKIN = /* wgsl */`
   if (m.fitted > 0.5 && v.mat.z > -0.001 && v.mat.z < 0.01) {
     let code = floor(v.mat.y * 0.5 + 0.002); let kind = i32(wrap(code, 16.0) + 0.5); let seed = chance(vec2f(floor(code / 16.0) + 1.7, floor(v.mark * 41.0))); var wear = 0.0; let an = abs(v.n);
 #if LEVEL
-    wear = lv.wear.x;
+    wear = lvYears(v.at.xz, lvStorey(v.at.y)).x;
 #endif
     let dim = v.fit.zw; let plane = dim.x > 0.0; if (!plane) { q = select(select(v.p.xy, v.p.zy, an.x > an.z), v.p.xz, an.y > an.x && an.y > an.z); }
     let w = fwidth(q); let px1 = max(max(w.x, w.y), 1e-5); let go = vec2f(seed * 7.3, seed * 3.1); let has = kind > 0;

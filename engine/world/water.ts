@@ -232,7 +232,7 @@ export class Water {
     for (const e of g.render.eyes.list) below ||= this.over(e.at)
     this.shine(); this.murmur?.frame(); this.veil.geometry.setDrawRange(0, below ? 3 : 0); if (below && this.kind !== 'lava') air.sea = this.sea.set(c.x, c.y, c.z, this.level); else if (air.sea === this.sea) air.sea = undefined
   }
-  /** Is a place below its surface? */ private over(p: Vector3) { return p.y < this.level + this.look.waves + 0.3 && p.y < this.height(p.x, p.z) + 0.02 }
+  /** Is a place below its surface? */ private over(p: Vector3) { return p.y < this.level + this.look.waves + 0.3 && p.y < this.height(p.x, p.z) + 0.02 && !((this.g.terrainHeight?.(p.x, p.z) ?? -Infinity) > p.y + 1) /* in a crypt below the land it is dry */ }
   /** @internal The picture of this eye comes next: of two people on one screen only one may have dived. */
   viewed(eye: Eye) {
     const { rig, at } = eye, { own } = this.g.render.eyes, him = rig?.mode === 'third' ? rig.target as { drawnAt?: Vector3 } | undefined : undefined

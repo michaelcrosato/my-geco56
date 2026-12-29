@@ -33,6 +33,7 @@ export const AIR: Record<string, Air> = {
   // ---- manor: fire, candles and small bulbs, moonlight at the windows ----
   manor_hall: { air: [BROWN, 0.012], lamp: ['cage', 6, 0.85, L.bulb] }, drawing: { air: [BROWN, 0.016] }, banquet: { air: [BROWN, 0.016], lamp: ['chandelier', 6, 0.7, L.candle] }, master: { air: [COOL, 0.016], lamp: ['nightstand', 9, 0.9, L.bulb] }, nursery: { air: [GREY, 0.014], lamp: ['bulb', 6, 0.55, L.bulb], shine: [2, L.moon, 0.8] },
   library_old: { air: [BROWN, 0.02], lamp: ['desk', 6, 1, L.bulb] }, scullery: { air: [GREEN, 0.018], lamp: ['pendant', 5, 0.75, L.bulb] }, attic: { air: [COOL, 0.03], lamp: ['bulb', 7, 0.6, L.bulb], shine: [1.8, L.moon, 1.2] }, music: { air: [GREY, 0.018], lamp: ['candelabra', 5, 1, L.candle] },
+  tickethall: { air: [GREY, 0.012], lamp: ['tube', 5, 0.8, L.tube] },
   // ---- places of their own ----
   greenhouse: { air: [GREEN, 0.028], lamp: ['grow', 4, 0.9, '#f4e4ea'] }, shaft: { air: [GREEN, 0.03], lamp: ['bulkhead', 6, 0.5, L.mercury], glow: [0, 0.7, 0, L.mercury, 0.5] }, garage: { air: [GREY, 0.014], lamp: ['bay', 5.5, 0.62, L.warm] }, laundry: { air: [GREY, 0.028], lamp: ['tube', 4, 0.8, L.tube] },
   cinema: { air: [GREY, 0.03], lamp: ['cage', 9, 0.35, L.bulb], shine: [1.85, '#ccd4d4', 1.8] }, oratory: { air: [GREY, 0.022], lamp: ['candelabra', 5, 1, L.candle], shine: [1.5, L.candle, 0.8], tint: ['#e4c4ac', '#b4c2da', '#e6d2ac'] }, grotto: { air: ['#070c10', 0.03], lamp: ['spot', 7, 0.6, L.cold] },
@@ -45,5 +46,5 @@ export const LAMPS = { power: 1.3, range: 1.05 }
 /** The mood of the worn styles: neutral greys, deep corners, a night that is grey and hardly blue. */
 export const MOODS: Record<string, Partial<Mood>> = {
   asylum: { air: GREY, fill: '#98a2a8', lift: 0.13, least: 0.85, night: '#a2b0be' }, bunker: { air: GREY, fill: '#a0a29c', lift: 0.12, least: 0.85, night: '#a6b0b6' }, outpost: { air: COOL, fill: '#9ca8b2', lift: 0.13, least: 0.85, night: '#a0b0c0' },
-  plant: { air: GREY, fill: '#a29e96', lift: 0.12, least: 0.8, night: '#a6aeb4' }, manor: { air: BROWN, fill: '#98a0ac', lift: 0.3, least: 1.3, night: '#96a6c0' },
+  metro: { air: GREY, fill: '#9aa4a8', lift: 0.12, least: 0.75, night: '#a0aeb8' }, plant: { air: GREY, fill: '#a29e96', lift: 0.12, least: 0.8, night: '#a6aeb4' }, manor: { air: BROWN, fill: '#98a0ac', lift: 0.3, least: 1.3, night: '#96a6c0' },
 }

@@ -4,7 +4,7 @@ import { check } from '../core/errors'
 import type { Place } from '../core/math'
 import type { Vector3 } from 'three'
 import type { Eye } from '../render/eyes'
-import { Level, surfacesOf, type LevelHoldOptions, type LevelMapOptions } from './level/level'
+import { Level, surfacesOf, type LevelHoldOptions, type LevelMapOptions, type LevelRoomOptions } from './level/level'
 import { Door, type DoorOptions } from './level/doors'
 import { makeBuilding, makeCity, makeDungeon, makeVillage, type Building, type BuildingOptions, type City, type CityOptions, type Dungeon, type DungeonOptions, type Village, type VillageOptions } from './level/places'
 import { Hazard, makeArena, makeBridge, makeFence, makeIsland, makePlatform, makeSpring, makeStairs, Platform, type Arena, type ArenaOptions, type BridgeOptions, type Fence, type FenceOptions, type HazardKind, type HazardOptions, type IslandOptions, type PlatformOptions, type SpringOptions, type StairsOptions } from './level/course'
@@ -13,9 +13,10 @@ import { endPool, poolOf } from './level/pool'
 export { Level, Door, Platform, Hazard }
 export { LevelHold } from './level/hold'
 export { LevelThing } from './level/things'
-export type { LevelMapOptions, LevelHoldOptions, DoorOptions, Dungeon, DungeonOptions, City, CityOptions, Building, BuildingOptions, Village, VillageOptions, Arena, ArenaOptions, BridgeOptions, Fence, FenceOptions, HazardKind, HazardOptions, IslandOptions, PlatformOptions, SpringOptions, StairsOptions }
+export type { LevelMapOptions, LevelRoomOptions, LevelHoldOptions, DoorOptions, Dungeon, DungeonOptions, City, CityOptions, Building, BuildingOptions, Village, VillageOptions, Arena, ArenaOptions, BridgeOptions, Fence, FenceOptions, HazardKind, HazardOptions, IslandOptions, PlatformOptions, SpringOptions, StairsOptions }
 export type { LevelCell, LevelRoom } from './level/map'
 export type { LevelLamp } from './level/light'
+export type { LevelCrossOptions } from './level/twin'
 export type { LevelStyle } from './level/styles'
 declare module '../game' {
   interface Game {
@@ -63,7 +64,7 @@ export const levelPlugin: Plugin = {
   sceneStart(g) { const several = () => g.render.eyes.list.length > 1; g.on('view', (_rig: unknown, eye: Eye) => { if (several()) for (const l of live) if (!l.gone) l.viewed(eye) }); g.on('viewed', () => { if (several()) for (const l of live) if (!l.gone && l.mine.length) return l.rested() }) },
   tick(_g, dt) { if (live.some((l) => l.gone)) live = live.filter((l) => !l.gone); for (const l of live) l.tick(dt) },
   frame(g, dt) {
-    const { list } = g.render.eyes, { common } = g.render.gpu; for (const l of live) l.mine.length = 0; if (common) { const { asks } = common; asks.LV_CUT = asks.LV_SUN = asks.LV_AGE = false }
+    const { list } = g.render.eyes, { common } = g.render.gpu; for (const l of live) l.mine.length = 0; if (common) { const { asks } = common; asks.LV_CUT = asks.LV_SUN = asks.LV_AGE = asks.LV_YEARS = false }
     for (const e of list) { let near: Level | undefined, d = Infinity; for (const l of live) { const q = l.gone ? Infinity : l.distanceTo(e.from); if (q < d) { d = q; near = l } } near?.mine.push(e) }
     const first = live.find((l) => l.mine[0] === list[0]); for (const l of live) if (!l.gone && l !== first) l.frame(dt); first?.frame(dt) /* last, for that of the first eye has the last word about the light */; poolOf(g).frame(list, g.render.quality.view, g.render.jumped)
   },

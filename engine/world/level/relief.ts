@@ -26,13 +26,30 @@ struct Lie { u: vec2f, v: vec2f, x: vec2f, y: vec2f, tilt: vec2f, edge: vec2f, k
 fn scan(t: texture_2d<f32>, s: sampler, l: Lie) -> vec4f { let a = textureSampleGrad(t, s, l.u, l.x, l.y); if (l.k <= 0.004) { return a; } return mix(a, textureSampleGrad(t, s, l.v, l.x, l.y), l.k); }`
 /** Which piece of the scan lies here, and its colour, with paint told from what is under it. DEEP: the blue of the third picture is how deep a place lies. */
 export const RELIEF_LAY = /* wgsl */`
-  var lie = Lie(uv, vec2f(0), dpdx(uv), dpdy(uv), vec2f(0), vec2f(9), 0.0, 1.0, 0.0, 0.5); let own = floor(dot(v.at.xz, facing.xz) * 1.7 + 0.37) * 7.9 + floor(facing.x * 2.0 + facing.z + 0.5) * 23.7;
+  var lie = Lie(uv, vec2f(0), dpdx(uv), dpdy(uv), vec2f(0), vec2f(9), 0.0, 1.0, 0.0, 0.5);
+#if ARC
+  let own = 3.7;
+#else
+  let own = floor(dot(v.at.xz, facing.xz) * 1.7 + 0.37) * 7.9 + floor(facing.x * 2.0 + facing.z + 0.5) * 23.7;
+#endif
+  var off = 0.0;
 #if PLATES
   {
-    let cell = (uv - m.scan.xy) / m.plate.xy; let f = fract(cell); let id = floor(cell) + own; let a = lvHash(id); let b = lvHash(id + 17.3); lie.tone = lvHash(id.yx + 5.1);
+    var cell = (uv - m.scan.xy) / m.plate.xy;
+#if BOND
+    cell.x += 0.5 * wrap(floor(cell.y), 2.0);
+#endif
+    let f = fract(cell); let id = floor(cell) + own; let a = lvHash(id); let b = lvHash(id + 17.3); lie.tone = lvHash(id.yx + 5.1);
     if (m.plate.w > 0.0) { lie.u += floor(vec2f(a, b) * m.plate.w) / m.plate.w; } else { lie.turn = select(1.0, -1.0, lie.tone < 0.5); lie.u = vec2f(uv.x * lie.turn, uv.y) + vec2f(a, b); lie.x.x *= lie.turn; lie.y.x *= lie.turn; }
     lie.edge = min(f, 1.0 - f) * m.plate.xy * m.scan.w; lie.tilt = (vec2f(a, b) - 0.5) * 0.035;
     if (m.plate.z > 0.0) { let w = fwidth(cell) * m.plate.xy * m.scan.w; let j = smoothstep(m.plate.z * 0.5 + w, vec2f(m.plate.z * 0.25), lie.edge); lie.seam = max(j.x, j.y) * min(1.0, m.plate.z / max(w.x + w.y, 1e-4)); lie.tilt += smoothstep(vec2f(m.plate.z * 1.4 + 0.004), vec2f(m.plate.z * 0.5), lie.edge) * select(vec2f(1), vec2f(-1), f < vec2f(0.5)) * 0.45; }
+#if BOND
+    { let w = fwidth(cell) * m.plate.xy * m.scan.w; lie.tilt += smoothstep(vec2f(0.015), vec2f(0.012), lie.edge) * smoothstep(vec2f(0.012), vec2f(0.004), w) * select(vec2f(1), vec2f(-1), f < vec2f(0.5)) * 0.34;
+#if LEVEL
+      off = step(lvHash(id * 1.31 + 2.0) + 0.16 * lvHash(id + 9.0), lvYears(v.at.xz + facing.xz * 0.3, lvStorey(v.at.y)).x * (0.012 + 1.3 * smoothstep(0.66, 0.92, lvNoise(floor(cell) * vec2f(0.11, 0.065) + own)))); lie.tilt *= 1.0 - off; lie.seam *= 1.0 - off;
+#endif
+    }
+#endif
     lie.tilt.x *= lie.turn;
   }
 #elif MIXED
@@ -82,6 +99,9 @@ export const RELIEF_NORMAL = /* wgsl */`
   dent.z = sqrt(max(0.0, 1.0 - dot(dent.xy, dent.xy)));
 #endif
   dent.x *= lie.turn; s.normal = dented(flat, ax, ay, dpdx(uv), dpdy(uv) * UP, vec3f((dent.xy * m.bump * (1.0 - 0.75 * frost) + lie.tilt) * side, dent.z));
+#if BOND
+  s.rough = mix(s.rough, 0.95, off);
+#endif
 #if FROST
   if (frost > 0.0) { let p = v.at.xz + v.at.yx * 1.31; let n = lvNoise(p * 60.0) * 0.6 + lvNoise(p * 150.0) * 0.4; s.normal = raised(s.normal, flat, ax, ay, vec2f(dpdx(n), dpdy(n) * UP) * 0.004 * frost); }
 #endif`
