@@ -70,3 +70,13 @@ test('traces: out of the water he is wet to where it was, drips and dries; mud s
   }
   const r = await run(), off = await run('habits: { traces: false }'); console.log(JSON.stringify(r)); assert.ok(r.soil[3] > 0.3 && r.soil[2] > 0.2 && r.soil[2] < 0.6, `mud to his calves: ${r.soil}`); assert.ok(r.n >= 4 && r.prints >= 3, `${r.n} prints of mud, ${r.prints} of water`); assert.ok(r.wet > 0.7 && r.dripped > 8 && r.dry === 0 && r.mud < r.soil[3], JSON.stringify(r)); assert.equal(off.n + off.dripped, 0)
 })
+
+test('where one can swim one can dive: under in water that only reaches his shoulders, along the bed without touching it, and up again', async () => {
+  const s = await lawn(`for (const [x, z, w, d] of [[0, -6, 24, 12], [0, 30, 24, 12], [-9, 12, 6, 24], [9, 12, 6, 24]]) g.box({ pos: [x, 1, z], size: [w, 2, d] }); g.water({ level: 1.55, kind: 'lake', area: { at: [0, 12], size: [12, 24] }, dig: false, plants: false })`, { hero: 'pos: [0, 2, -2]' }), h = s.g.state.hero, low = []
+  await film(s, 'run 1.4, hold crouch, walk 1.6', { take: (x) => { if (x.t > 2.2) low.push([h.motion.name, h.pos.y]); return false } }); assert.ok(low.length > 20 && low.every(([m, y]) => m === 'sink' && y < 1 && y > 0.3), low.slice(0, 4).join(' | '))
+  const { frames } = await film(s, 'drop crouch, walk 1.6', { take: () => false }); assert.equal(frames.at(-1).move, 'swim'); await done(s)
+})
+
+test('a place that turns the view turns the way the stick goes with it, unless a hand has just turned that', async () => {
+  const s = await lawn(`g.camera.hint({ at: [0, 1, 0], r: 6, yaw: 1.4 })`), rig = s.g.player.camera; await film(s, 'stop 3', { take: () => false }); assert.ok(Math.abs(rig.yaw - 1.4) < 0.1, `${rig.yaw}`); rig.yaw = 0; rig.idle = 0; await film(s, 'stop 0.6', { take: () => false }); assert.ok(rig.yaw < 0.05, `at once: ${rig.yaw}`); await done(s)
+})
