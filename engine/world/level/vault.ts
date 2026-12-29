@@ -7,7 +7,7 @@ import type { LevelRoom } from './map'
 import { FLOOR, POOL, type End, type Hole, type Run } from './lattice'
 import { Sheet, type P3 } from './mesh'
 import { pillar, type Ribs } from './ribs'
-import { along, type Bay, type Shell } from './shell'
+import { along, type Bay, type Shell, type Skin } from './shell'
 import type { Surf } from './surface'
 
 export interface Vault {
@@ -21,8 +21,8 @@ export interface Ring { s: Surf; w: number; d: number; every: number }
 export interface Tri { points: number[]; index: number[] }
 /** Metres along a wall and height, from left to right. */
 type Line = [s: number, y: number][]
-/** A wall as far as it goes in one line, past all tunnels that open into it, and what is cut out of it. */
-interface Wall { x: number; z: number; dx: number; dz: number; nx: number; nz: number; len: number; left: End; right: End; cuts: Line[] }
+/** A wall as far as it goes in one line, past all tunnels that open into it, its pieces and where along it each begins, and what is cut out of it. */
+interface Wall { x: number; z: number; dx: number; dz: number; nx: number; nz: number; len: number; left: End; right: End; runs: [run: Run, at: number][]; cuts: Line[] }
 /** One row of a curve: height, how far it has come in, which way it faces (away from the wall, up), and how long the way was. */
 interface Row { y: number; d: number; n: number; up: number; v: number }
 /** A wall that leans, from where to where along it, and whether it ends there at the edge to the next one; and how it goes on to its right. */
@@ -31,6 +31,8 @@ interface Lean { w: Wall; a: number; b: number; edgeA: boolean; edgeB: boolean; 
 export interface Mark { x: number; z: number; sx: number; sz: number; at: number }
 /** A piece turned about an upright axis from one direction to the other: round a corner that stands out, where r is 0, or along the wall of a bend. */
 interface Turn { x: number; z: number; a: [number, number]; b: [number, number]; r: number; u: number }
+/** The closed corner behind the wall of a bend. */
+export interface Corner extends Turn { floor: number; room: number }
 interface Roof { room: LevelRoom; f: number; floor: number; from: number; top: number; reach: number; rows: Row[]; leans: Lean[]; fans: Turn[]; bends: Turn[]; bays: [x0: number, x1: number, z0: number, z1: number][] }
 export interface Vert { p: P3; n: P3; u: number; v: number }
 
@@ -40,10 +42,12 @@ const SPAN = 19
 const EDGE = 0.05
 /** Metres between the pillars of a hall. */
 const BAY = 5.2
+/** Metres that straight walls reach behind the wall of a bend, so that nothing shines through between them. */
+const LAP = 0.1
 
 export class Vaults {
   /** What one hits overhead, and the walls of bends. */ readonly lid: Tri = { points: [], index: [] }; readonly flank: Tri = { points: [], index: [] }
-  /** Corners behind the walls of bends, as boxes: neither light nor anybody gets there. */ readonly fills: { x: number; z: number; hx: number; hz: number; floor: number }[] = []
+  /** Behind the walls of bends: neither light nor anybody gets there. */ readonly corners: Corner[] = []
   /** Pillars that carry it. */ readonly posts: { x: number; z: number; r: number; round: boolean; floor: number }[] = []
   private readonly roofs = new Map<number, Roof>()
   constructor(private readonly shell: Shell) { for (const r of shell.read.rooms) { const v = shell.vault(r.id); if (v) this.build(r, v) } }
@@ -70,7 +74,7 @@ export class Vaults {
     } return 0
   }
   /** Is a place in front of the walls of all bends? */
-  open(x: number, z: number, floor: number) { return !this.fills.some((q) => q.floor === floor && Math.abs(x - q.x) < q.hx && Math.abs(z - q.z) < q.hz) }
+  open(x: number, z: number, floor: number) { return !this.corners.some((t) => t.floor === floor && within(t, x, z) && Math.hypot(x - t.x, z - t.z) > t.r) }
 
   /** Lines along the walls of a room, off metres before them, that end where something opens: for cables, pipes and strings of lamps. The longest first. */
   trace(room: number, off: number): Mark[][] {
@@ -88,46 +92,27 @@ export class Vaults {
 
   // ---- what stands where ----
   private build(room: LevelRoom, v: Vault) {
-    const { shell } = this, k = shell.skin, floor = shell.o.y0 + room.floor * shell.rise, tall = shell.tall(room.id), walls = this.walls(room); if (!walls.length) return
+    const { shell } = this, k = shell.skin, floor = shell.o.y0 + room.floor * shell.rise, tall = shell.tall(room.id), walls = wallsOf(shell, room); if (!walls.length) return
     const xs = walls.flatMap((w) => [w.x, w.x + w.dx * w.len]), zs = walls.flatMap((w) => [w.z, w.z + w.dz * w.len]), W = Math.max(...xs) - Math.min(...xs), D = Math.max(...zs) - Math.min(...zs), wide = 2 * k.cell - k.thick, box = !room.narrow && walls.length === 4 && walls.every(shut)
     const R: Roof = { room, f: room.floor, floor, from: floor + Math.min(v.from, tall * 0.7), top: floor + tall - 0.006, reach: wide / 2, rows: [], leans: [], fans: [], bends: [], bays: [] }; this.roofs.set(room.id, R); let sides = walls
-    if (room.narrow) { sides = walls.filter((w) => !shut(w) || w.len > wide + 0.05); if (!sides.length) sides = walls.filter((w) => w.dx) } // a tunnel ends at a flat wall
+    if (room.narrow) sides = tunnel(walls, wide)
     else if (box) {
       const P = k.ribs?.pillar ?? k.pillar; if (P && !room.way && Math.min(W, D) > BAY * 1.8 && this.onPillars(R, v, P)) return
       // A barrel lies along the track, else the long way; in a room that is nearly square so that the fewest doors cut into it.
-      const first = shell.o.twins?.find((t) => t.room === room)?.of, like = first ? this.walls(first) : walls /* at every time the same */, cuts = (x: boolean) => like.reduce((n, w) => n + (x === !!w.dx ? w.cuts.length : 0), 0), x = room.way ? room.way === 'x' : Math.abs(W - D) < 0.2 * Math.max(W, D) ? cuts(true) <= cuts(false) : W > D, span = x ? D : W
+      const first = shell.o.twins?.find((t) => t.room === room)?.of, like = first ? wallsOf(shell, first) : walls /* at every time the same */, cuts = (x: boolean) => like.reduce((n, w) => n + (x === !!w.dx ? w.cuts.length : 0), 0), x = room.way ? room.way === 'x' : Math.abs(W - D) < 0.2 * Math.max(W, D) ? cuts(true) <= cuts(false) : W > D, span = x ? D : W
       if (span < SPAN) { R.reach = span / 2; sides = walls.filter((w) => !!w.dx === x) } else R.reach = 3.6
     } else R.reach = Math.min(2.4, Math.min(W, D) / 2.2)
     R.rows = rowsOf(R.from, R.top, R.reach); this.meet(R, sides, v)
     for (const l of R.leans) this.strip(R, l); for (const t of R.fans) this.fan(R, t); for (const t of R.bends) this.bend(R, t); if (v.ring) this.rings(R, v.ring)
   }
-  /** The walls of a room, each as long as it goes on in one line. */
-  private walls(room: LevelRoom): Wall[] {
-    const { shell } = this, lines = new Map<string, Run[]>(), at = (r: Run) => r.x * r.dx + r.z * r.dz, out: Wall[] = []
-    for (const r of [...shell.runs[room.floor].filter((r) => r.room === room.id), ...shell.mouths.filter((m) => m.into === room.id).map((m) => m.run)]) { const q = `${r.nx},${r.nz},${Math.round((r.x * r.nx + r.z * r.nz) * 50)}`, l = lines.get(q); l ? l.push(r) : lines.set(q, [r]) }
-    for (const l of lines.values()) {
-      l.sort((a, b) => at(a) - at(b)); let w: Wall | undefined, t0 = 0
-      for (const r of l) {
-        const t = at(r); if (w && t - t0 - w.len < 0.02) { w.len = t + r.len - t0; w.right = r.right } else { out.push(w = { x: r.x, z: r.z, dx: r.dx, dz: r.dz, nx: r.nx, nz: r.nz, len: r.len, left: r.left, right: r.right, cuts: [] }); t0 = t }
-        for (const h of r.holes) w.cuts.push((h.line ?? this.niche(h)).map(([s, y]) => [s + t - t0, y]))
-      }
-    } return out
-  }
-  /** Over a door the vault makes room as a small vault of its own, high enough for its frame and a plate. */
-  private niche(h: Hole): Line {
-    const k = this.shell.skin, w = ((h.cell.kind === 'window' ? k.window : k.door).frame?.w ?? 0) + 0.07, a = h.s0 - w, b = h.s1 + w, rise = Math.min(0.46, (b - a) * 0.26)
-    return [[a, -1e3], ...Array.from({ length: 9 }, (_, i): [number, number] => { const t = Math.PI * (1 - i / 8); return [(a + b) / 2 + Math.cos(t) * (b - a) / 2, h.y1 + w + Math.sin(t) * rise] }), [b, -1e3]]
-  }
   /** Which walls lean in, and what becomes of the corners between them. */
   private meet(R: Roof, sides: Wall[], v: Vault) {
-    const key = (x: number, z: number) => `${Math.round(x * 50)},${Math.round(z * 50)}`, starts = new Map(sides.map((w) => [key(w.x, w.z), w])), leans = new Map(sides.map((w): [Wall, Lean] => [w, { w, a: 0, b: w.len, edgeA: false, edgeB: false }])); R.leans = [...leans.values()]
-    // How long a wall goes on from its end without a door, and without the half that belongs to the bend at its other end.
-    const free = (w: Wall, end: boolean) => Math.min((end ? w.left : w.right) === 'in' ? w.len / 2 : w.len, ...w.cuts.map((c) => end ? w.len - c[c.length - 1][0] : c[0][0]))
+    const next = following(sides), leans = new Map(sides.map((w): [Wall, Lean] => [w, { w, a: 0, b: w.len, edgeA: false, edgeB: false }])); R.leans = [...leans.values()]
     for (const l of R.leans) {
-      const { w } = l, x = w.x + w.dx * w.len, z = w.z + w.dz * w.len, q = starts.get(key(x, z)); if (!q || q === w || w.right === 'on') continue; const m = l.next = leans.get(q)!
+      const { w } = l, x = w.x + w.dx * w.len, z = w.z + w.dz * w.len, q = next(w); if (!q) continue; const m = l.next = leans.get(q)!
       if (w.right === 'out') { l.b = w.len - EDGE; m.a = EDGE; R.fans.push(l.turn = { x: x - (w.nx + w.dx) * EDGE, z: z - (w.nz + w.dz) * EDGE, a: [w.nx, w.nz], b: [w.dx, w.dz], r: 0, u: along(w, l.b) }); continue }
-      const r = v.round && R.room.narrow ? Math.min(2 * R.reach, free(w, true), free(q, false)) : 0
-      if (r > R.reach * 0.8) { l.b = w.len - r; m.a = r; R.bends.push(l.turn = { x: x + (w.nx - w.dx) * r, z: z + (w.nz - w.dz) * r, a: [-w.nx, -w.nz], b: [w.dx, w.dz], r, u: along(w, l.b) }) } else l.edgeB = m.edgeA = true
+      const r = v.round && R.room.narrow ? bendOf(w, q, 2 * R.reach) : 0
+      if (r) { l.b = w.len - r; m.a = r; R.bends.push(l.turn = { x: x + (w.nx - w.dx) * r, z: z + (w.nz - w.dz) * r, a: [-w.nx, -w.nz], b: [w.dx, w.dz], r, u: along(w, l.b) }) } else l.edgeB = m.edgeA = true
     }
   }
 
@@ -160,15 +145,14 @@ export class Vaults {
   private bend(R: Roof, t: Turn) {
     const { shell } = this, k = shell.skin, id = R.room.id, p = shell.paint(id), long = t.r * Math.PI / 2, tall = R.top - R.floor, sheet = (s: Surf) => shell.stills.sheet(s, id), wall = (s: Surf, r: number, y0: number, y1: number) => { if (y1 > y0) this.turn(sheet(s), t, [[r, y0, -1, 0, y0], [r, y1, -1, 0, y1]], long, this.flank) }; let y = R.floor
     if (R.room.cells.every((c) => c.kind === 'track' || c.kind === 'pool')) wall(k.pool.s, t.r, y - k.pool.depth, y)
-    for (const b of p?.wall ?? k.wall) { const to = Math.min(R.from, b.to === undefined ? 1e9 : R.floor + b.to); wall(b.s, t.r - (b.out ?? 0), y, to); y = Math.max(y, to) }
+    for (const b of p?.wall ?? k.wall) { const to = Math.min(R.top, b.to === undefined ? 1e9 : R.floor + b.to); wall(b.s, t.r - (b.out ?? 0), y, to); y = Math.max(y, to) } // up behind the vault too: from above that is gone
     for (const m of p?.moldings ?? k.moldings) {
       const pts = m.pts.map(([d, h]) => [d, R.floor + (h < 0 || Object.is(h, -0) ? tall + h : h)]).reverse(); if (Math.max(...pts.map((q) => q[1])) > R.from + 0.3) continue
       let v = 0; for (let i = 0; i + 1 < pts.length; i++) { const [[d0, y0], [d1, y1]] = [pts[i], pts[i + 1]], l = Math.hypot(d1 - d0, y1 - y0) || 1, out = (y0 - y1) / l, up = (d0 - d1) / l; this.turn(sheet(m.s), t, [[t.r - d0, y0, out, up, v], [t.r - d1, y1, out, up, v += l]], long) }
     }
     this.turn(this.sheet(R), t, R.rows.filter((q) => q.d <= t.r).map((q) => [t.r - q.d, q.y, -q.n, q.up, q.v]), long, this.lid)
     // What lies behind it is closed, and nothing hangs there.
-    const n = 7, [ax, az] = t.a, [bx, bz] = t.b; for (let i = 0; i < n; i++) { const s = (i + 0.5) / n * t.r, h = (t.r - Math.sqrt(t.r * t.r - s * s)) / 2, d = t.r - h, w = t.r / n / 2; this.fills.push({ x: t.x + bx * s + ax * d, z: t.z + bz * s + az * d, hx: Math.abs(bx) * w + Math.abs(ax) * h, hz: Math.abs(bz) * w + Math.abs(az) * h, floor: R.f }) }
-    const { bays } = shell; for (let i = bays.length - 1; i >= 0; i--) if (bays[i].room === id && within(t, bays[i].x, bays[i].z)) bays.splice(i, 1)
+    this.corners.push({ ...t, floor: R.f, room: id }); const { bays } = shell; for (let i = bays.length - 1; i >= 0; i--) if (bays[i].room === id && within(t, bays[i].x, bays[i].z)) bays.splice(i, 1)
   }
 
   // ---- what holds it ----
@@ -216,6 +200,42 @@ export class Vaults {
   }
 }
 
+/** The walls of a room, each as long as it goes on in one line. */
+function wallsOf(shell: Shell, room: LevelRoom): Wall[] {
+  const lines = new Map<string, Run[]>(), at = (r: Run) => r.x * r.dx + r.z * r.dz, out: Wall[] = []
+  for (const r of [...shell.runs[room.floor].filter((r) => r.room === room.id), ...shell.mouths.filter((m) => m.into === room.id).map((m) => m.run)]) { const q = `${r.nx},${r.nz},${Math.round((r.x * r.nx + r.z * r.nz) * 50)}`, l = lines.get(q); l ? l.push(r) : lines.set(q, [r]) }
+  for (const l of lines.values()) {
+    l.sort((a, b) => at(a) - at(b)); let w: Wall | undefined, t0 = 0
+    for (const r of l) {
+      const t = at(r); if (w && t - t0 - w.len < 0.02) { w.len = t + r.len - t0; w.right = r.right } else { out.push(w = { x: r.x, z: r.z, dx: r.dx, dz: r.dz, nx: r.nx, nz: r.nz, len: r.len, left: r.left, right: r.right, runs: [], cuts: [] }); t0 = t }
+      w.runs.push([r, t - t0]); for (const h of r.holes) w.cuts.push((h.line ?? niche(shell.skin, h)).map(([s, y]) => [s + t - t0, y]))
+    }
+  } return out
+}
+/** Over a door the vault makes room as a small vault of its own, high enough for its frame and a plate. */
+function niche(k: Skin, h: Hole): Line {
+  const w = ((h.cell.kind === 'window' ? k.window : k.door).frame?.w ?? 0) + 0.07, a = h.s0 - w, b = h.s1 + w, rise = Math.min(0.46, (b - a) * 0.26)
+  return [[a, -1e3], ...Array.from({ length: 9 }, (_, i): [number, number] => { const t = Math.PI * (1 - i / 8); return [(a + b) / 2 + Math.cos(t) * (b - a) / 2, h.y1 + w + Math.sin(t) * rise] }), [b, -1e3]]
+}
+/** The walls of a tunnel that lean in: all but the flat ones at its ends. */
+function tunnel(walls: Wall[], wide: number) { const sides = walls.filter((w) => !shut(w) || w.len > wide + 0.05); return sides.length ? sides : walls.filter((w) => w.dx) }
+/** Finds the wall that begins where another one ends. */
+function following(walls: Wall[]) {
+  const key = (x: number, z: number) => `${Math.round(x * 50)},${Math.round(z * 50)}`, starts = new Map(walls.map((w) => [key(w.x, w.z), w]))
+  return (w: Wall) => { const q = w.right === 'on' ? undefined : starts.get(key(w.x + w.dx * w.len, w.z + w.dz * w.len)); return q === w ? undefined : q }
+}
+/** How wide the bend is by which a tunnel gets from one wall to the next: 0 where a door leaves no room for one. */
+function bendOf(w: Wall, q: Wall, wide: number) {
+  // How long a wall goes on from its end without a door, and without the half that belongs to the bend at its other end.
+  const free = (w: Wall, end: boolean) => Math.min((end ? w.left : w.right) === 'in' ? w.len / 2 : w.len, ...w.cuts.map((c) => end ? w.len - c[c.length - 1][0] : c[0][0])), r = Math.min(wide, free(w, true), free(q, false)); return r > wide * 0.4 ? r : 0
+}
+/** What of the straight walls of a storey lies behind bends, where nobody ever sees it: metres at the left and at the right end of a run. */
+export function behindBends(shell: Shell, f: number): Map<Run, [left: number, right: number]> {
+  const out = new Map<Run, [number, number]>(), wide = 2 * shell.skin.cell - shell.skin.thick, hide = (w: Wall, end: 0 | 1, by: number) => { for (const [r, s] of w.runs) { const n = end ? s + r.len - w.len + by : by - s, q = out.get(r) ?? [0, 0]; if (n > 0) { q[end] = Math.min(n, r.len); out.set(r, q) } } }
+  for (const room of shell.read.rooms) if (room.floor === f && room.narrow && shell.vault(room.id)?.round) {
+    const walls = tunnel(wallsOf(shell, room), wide), next = following(walls); for (const w of walls) { const q = next(w), r = q && w.right === 'in' ? bendOf(w, q, wide) - LAP : 0; if (r > 0) { hide(w, 1, r); hide(q!, 0, r) } }
+  } return out
+}
 /** A wall that turns towards the room at both ends. */
 const shut = (w: Wall) => w.left === 'in' && w.right === 'in'
 /** Where a place lies from the axis of a turn, along both of its directions. */

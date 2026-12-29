@@ -157,15 +157,15 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
   let plan = lvAt(at.xz + n.xz * 0.3, f).a; r.tall = select(lv.much.w, plan - 1.0, plan > 1.0);
 #if LV_CUT
   if (lv.cut.x > 0.5) {
-    let h = at.y - lv.cut.z; r.gone = h > lv.cutTop.w; let u = (at.xz - lv.box.xy) * lv.box.z / lv.grid.xy; var wall = false;
+    let h = at.y - lv.cut.z; r.gone = h > lv.cutTop.w; let u = (at.xz - lv.box.xy) * lv.box.z / lv.grid.xy; var ground = false;
     if (all(u > vec2f(0)) && all(u < vec2f(1))) {
-      let c = lvCut(at.xz); let top = mix(c.r, c.b, lv.cut.y); let free = lvAt(at.xz, f).r; wall = free < -0.03; r.shown = mix(c.g, c.a, lv.cut.y);
-      if (top < 0.99) { r.gone = r.gone || h > top * lv.cut.w || (!p.front && free > 0.35 && h > 1.2); r.solid = h > -0.3 && (!p.front || (h < 0.06 && free < -0.03)); }
+      let c = lvCut(at.xz); let top = mix(c.r, c.b, lv.cut.y); let free = lvAt(at.xz, f).r; ground = free < -0.03 && n.y > 0.5; r.shown = mix(c.g, c.a, lv.cut.y);
+      if (top < 0.99) { r.gone = r.gone || h > top * lv.cut.w || (!p.front && free > 0.35 && h > 1.2); r.solid = h > -0.3 && !p.front; }
 #if LV_BARE
       else { r.gone = r.gone || !p.front || (h > r.tall * 0.78 && free > 0.3); } // the undersides of ceilings, beams and what hangs from them
 #endif
     }
-    if (r.gone) { discard; return r; } if (plan >= 0.25 || wall) { r.solid = r.solid || (h > r.tall - 0.03 && n.y > 0.5); } else if (lv.more.w < 0.0 && lv.more.w > -1.5) { r.solid = true; } else { r.shown = 1.0; } // around it is rock, or a land that nobody cuts
+    if (r.gone) { discard; return r; } if (plan >= 0.25 || ground) { r.solid = r.solid || (ground && h < 0.06) || (h > r.tall - 0.03 && n.y > 0.5); } else if (lv.more.w < 0.0 && lv.more.w > -1.5) { r.solid = true; } else { r.shown = 1.0; } // around it is rock, or a land that nobody cuts
   }
 #endif
   if (!lvWithin(at + n * 0.1, 0.05)) { return r; }

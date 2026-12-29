@@ -99,6 +99,11 @@ export class Distance {
     const { k, x0, z0, nx, nz, d, reach: R } = this, i0 = Math.max(0, Math.floor((cx - hx - R - x0) * k)), i1 = Math.min(nx - 1, Math.ceil((cx + hx + R - x0) * k)), j0 = Math.max(0, Math.floor((cz - hz - R - z0) * k)), j1 = Math.min(nz - 1, Math.ceil((cz + hz + R - z0) * k))
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const px = x0 + (i + 0.5) / k - cx, pz = z0 + (j + 0.5) / k - cz, ax = Math.abs(px) - hx, az = Math.abs(pz) - hz, v = round ? Math.hypot(px, pz) - hx : ax > 0 && az > 0 ? Math.sqrt(ax * ax + az * az) : Math.max(ax, az), n = j * nx + i; if (v < d[n]) d[n] = v }
   }
+  /** Adds what lies behind the round wall of a bend: further than r from its axis, between the two directions from there. */
+  bend({ x, z, a, b, r }: { x: number; z: number; a: [number, number]; b: [number, number]; r: number }) {
+    const { k, x0, z0, nx, nz, d } = this, i0 = Math.round((x + Math.min(0, a[0] + b[0]) * r - x0) * k), j0 = Math.round((z + Math.min(0, a[1] + b[1]) * r - z0) * k), n = Math.round(r * k)
+    for (let j = Math.max(0, j0); j < Math.min(nz, j0 + n); j++) for (let i = Math.max(0, i0); i < Math.min(nx, i0 + n); i++) d[j * nx + i] = Math.min(d[j * nx + i], r - Math.hypot(x0 + (i + 0.5) / k - x, z0 + (j + 0.5) / k - z))
+  }
   /** Distance at the nearest square. */
   at(x: number, z: number) { const i = ((x - this.x0) * this.k) | 0, j = ((z - this.z0) * this.k) | 0; return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? -1 : this.d[j * this.nx + i] }
   /** Distance, evened out between squares. */

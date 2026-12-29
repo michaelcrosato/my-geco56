@@ -2,6 +2,8 @@
 import test from './part.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import path from 'node:path'
+import { build } from 'esbuild'
 import { bare } from '../tools/bare.mjs'
 
 const CELLAR = ['#################', '#......#........#', '#......+........#', '#......#........#', '#......#........#', '#......####+#####', '####:###   #.#   ', '   #.#######.####', '   #............#', '   ######:#####.#', '        #.#   #.#', '   ######+#####.#', '   #............#', '   ##############'].join('\n')
@@ -24,6 +26,17 @@ test('one goes from the platform down to the track, through the carriage and the
   await go(car.pos, 'into the carriage'); assert.ok(g.hero.pos.y > track.y + 0.5, `on its floor: ${g.hero.pos.y}`); await go(l.at(4, 7), 'round the first bend'); await go(l.at(6, 10), 'to the end of the tunnel'); await go(l.at(8, 6), 'back up on the other platform'); assert.ok(Math.abs(g.hero.pos.y - l.at(8, 6).y) < 0.1); assert.deepEqual(s.errors(), []); await s.close()
 })
 
+test('a track goes on where it only steps aside, and two beside each other stay two', async () => {
+  const code = (await build({ entryPoints: [path.join(import.meta.dirname, '../engine/world/level/lines.ts')], bundle: true, write: false, format: 'esm' })).outputFiles[0].text, { linesOf } = await import(`data:text/javascript,${encodeURIComponent(code)}`)
+  const lay = (...rows) => { const cells = rows.flatMap((r, row) => [...r].map((ch, col) => ({ ch, col, row }))), { lines, corners } = linesOf({ cells, at: (c, r) => cells.find((q) => q.col === c && q.row === r) }, (c) => c.ch === '~', 1, 3); return [lines.length, corners.length] }
+  assert.deepEqual(lay('~~~~  ', '   ~~~'), [3, 2]); assert.deepEqual(lay('~~~~~', '~~~~~'), [2, 0]); assert.deepEqual(lay('~~~', '  ~', '~~~'), [3, 2])
+})
+test('behind the round wall of a bend nothing is drawn and nobody stands, and light ends at its face', async () => {
+  const s = await bare(`g.l = g.level(['##############', '#............#', '#.##########.#', '#.#', '#.#', '###'], { style: 'sewer', dress: 0, seed: 2 })`), { l } = s.g, { corners } = l.vaults, left = []; assert.equal(corners.length, 2)
+  const behind = (t, x, z) => { const u = (x - t.x) * t.a[0] + (z - t.z) * t.a[1], v = (x - t.x) * t.b[0] + (z - t.z) * t.b[1]; return Math.min(u, v) > 0.2 && Math.max(u, v) < t.r + 0.05 ? Math.hypot(u, v) - t.r : 0 }
+  l.stills.root.traverse((m) => { const p = m.geometry?.attributes?.position; for (let i = 0; i < (p?.count ?? 0); i++) { const y = p.getY(i); if (y > 0.1 && y < 3.7 && corners.some((t) => behind(t, p.getX(i), p.getZ(i)) > 0.15)) left.push(`${m.material.name} at ${y.toFixed(1)}`) } }); assert.deepEqual(left, [])
+  for (const t of corners) for (const far of [-2, -0.4, 0.4]) { const d = (t.r + far) * Math.SQRT1_2, x = t.x + (t.a[0] + t.b[0]) * d, z = t.z + (t.a[1] + t.b[1]) * d; assert.equal(l.inside([x, 0.2, z]), far < 0); assert.ok(Math.abs(l.light.wall[0].smooth(x, z) + far) < 0.12, `${far}: ${l.light.wall[0].smooth(x, z)}`) } assert.deepEqual(s.errors(), []); await s.close()
+})
 test('the example leads out: by the key of another time, through the gate, the carriage and three bends to the light of day', async () => {
   const s = await bare(fs.readFileSync(new URL('../examples/bend/main.ts', import.meta.url), 'utf8')), { g } = s, [l] = g._levels(), h = g.player.entity, at = (c) => l.find(c)[0], way = (a, b) => !!g.nav.path(a, b, { as: h }), out = l.at(13, 11), blink = async () => { g.player.input.set({ press: ['blink'] }); await s.run(0.3) }
   await s.run(0.5); assert.deepEqual([...l.boards.names], [['ELM ROW', 0]], 'one name at both times'); assert.ok(way(at('S'), at('x'))); assert.ok(!way(at('S'), out), 'the gate is shut'); assert.ok(!way(at('S'), at('K')), 'and so is the past'); h.pos.copy(at('x')); h._snap(); await blink(); assert.ok(way(h.pos, at('K'))); h.pos.copy(at('K')); h._snap(); await s.run(0.4); assert.ok(g.state.key); await blink(); assert.ok(way(h.pos, out)); assert.ok(way(out, l.at(24, 6))); assert.deepEqual(s.errors(), []); await s.close()

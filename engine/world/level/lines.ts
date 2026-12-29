@@ -13,8 +13,8 @@ export function linesOf(s: Storey, on: (c: LevelCell) => boolean, half: number, 
     const next = (i: number) => x ? at(c.col + i, c.row) : at(c.col, c.row + i); if (!next(0) || next(-1)) continue; const cells: LevelCell[] = []; for (let i = 0, q; (q = next(i)); i++) cells.push(q)
     for (const q of cells) { const l = long.get(q) ?? [0, 0]; l[x ? 0 : 1] = cells.length; long.set(q, l) } if (cells.length > 1) runs.push({ x, cells, cut: [0, 0], ends: [true, true] })
   }
-  // Two tracks beside each other are not many short ones across.
-  const lines = runs.filter((q) => q.cells.some((c) => long.get(c)![q.x ? 1 : 0] < q.cells.length)), across = (q: MapLine, c: LevelCell) => lines.find((o) => o.x !== q.x && o.cells.includes(c)), room = (q: MapLine) => (q.cells.length - 1) * cell / Math.max(1, [0, -1].filter((e) => across(q, q.cells.at(e)!)).length)
+  // Two tracks beside each other are not many short ones across; but where one line only steps aside, a short one leads over.
+  const beside = (q: MapLine, c: LevelCell, d: number) => q.x ? at(c.col, c.row + d) : at(c.col + d, c.row), lines = runs.filter((q) => q.cells.some((c, i) => long.get(c)![q.x ? 1 : 0] < q.cells.length || (i > 0 && [1, -1].every((d) => !beside(q, c, d) || !beside(q, q.cells[i - 1], d))))), across = (q: MapLine, c: LevelCell) => lines.find((o) => o.x !== q.x && o.cells.includes(c)), room = (q: MapLine) => (q.cells.length - 1) * cell / Math.max(1, [0, -1].filter((e) => across(q, q.cells.at(e)!)).length)
   for (const q of lines) for (const e of [0, 1]) {
     const K = q.cells.at(-e)!, o = across(q, K); if (!o) continue; const r = Math.min(half, room(q), room(o)), i = o.cells.indexOf(K), last = o.cells.length - 1, tee = i > 0 && i < last; q.cut[e] = r; q.ends[e] = false; if (!tee && !q.x) continue
     const to = i * 2 > last ? -1 : 1, back = e ? -1 : 1; corners.push({ cell: K, u: q.x ? [back, 0] : [0, back], v: o.x ? [to, 0] : [0, to], r, tee }) // it goes on the longer way

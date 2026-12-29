@@ -12,7 +12,7 @@ import type { Ribs } from './ribs'
 import type { Tint } from '../../core/math'
 import type { Works } from './skins'
 import { liquid, type Bed, type Surf } from './surface'
-import type { Vault } from './vault'
+import { behindBends, type Vault } from './vault'
 import { gap } from './works'
 
 /** A strip of wall from the last strip up to a height, standing out by some metres. */
@@ -85,8 +85,8 @@ export class Shell {
     storeys.forEach((s, f) => {
       const L = this.lattices[f], runs = L.runs(), y = o.y0 + f * this.rise; this.runs.push(runs)
       cutHoles(runs, s.cells, k.thick, (c) => { const q = this.opening(c), z = this.ground(c, y); return q ? { w: q.w, y0: z + (q.sill ?? 0), y1: z + q.h, top: q.top } : null })
-      const last = f === storeys.length - 1, top = last ? this.most : this.rise; for (const m of mouths) if (m.cell.floor === f) this.mouth(m, y)
-      for (const r of runs) { if ((r.kind === VOID && !o.outside) || this.behind(r)?.kind === 'mass') continue; if (!o.bare && !(o.homes && (r.room < 0 || read.rooms[r.room].outside) && this.behind(r)?.house)) this.wall(r, y, last && r.room >= 0 ? this.tall(r.room) : top, r.kind === POOL, f); this.findBays(r, f, y) }
+      const last = f === storeys.length - 1, top = last ? this.most : this.rise; for (const m of mouths) if (m.cell.floor === f) this.mouth(m, y); const unseen = k.vault ? behindBends(this, f) : undefined
+      for (const r of runs) { if ((r.kind === VOID && !o.outside) || this.behind(r)?.kind === 'mass') continue; if (!o.bare && !(o.homes && (r.room < 0 || read.rooms[r.room].outside) && this.behind(r)?.house)) this.wall(r, y, last && r.room >= 0 ? this.tall(r.room) : top, r.kind === POOL, f, unseen?.get(r)); this.findBays(r, f, y) }
       for (const c of s.cells) { const q = this.opening(c); if (q && o.bare !== 'every') this.passage(c, q, this.ground(c, y)); if (q && c.kind !== 'window') Lighting.gaps.set(c, q.w) }
       this.floors(L, f, y); this.solid(L, f, y, top)
       if (last && o.bare !== 'every' && (o.outside || o.bare !== 'all') /* over rock lies a hill */) { const mass = this.masses(f); for (const t of this.tops(L, f, top)) for (const r of L.rects((x) => x === SOLID, false, (q) => !mass.has(q) && t.has(q))) this.sheet(k.cap, -1).slab(r.x0, r.z0, r.x1, r.z1, y + t.high, true) }
@@ -141,37 +141,37 @@ export class Shell {
   private sheet(s: Surf, room: number, top = false): Sheet { return this.stills.sheet(s, room, top) }
 
   // ---- walls ----
-  private wall(r: Run, y: number, tall: number, pool: boolean, f = 0) {
+  private wall(r: Run, y: number, tall: number, pool: boolean, f = 0, /** Metres that nobody sees at its left and right end. */ off: [number, number] = [0, 0]) {
     // The foot of a house stands only on the ground; upper storeys are all wall.
     const k = this.skin, up = f > 0 && r.kind === VOID && (r.room < 0 ? this.o.paint.find((p) => p?.ground) : undefined), paint = up || this.paint(r.room), all = (paint?.yard && !up && !this.behind(r)?.house ? paint.yard : paint?.wall) ?? k.wall, bands = up ? all.slice(-1) : all, bevel = 0.05; let from = pool ? -k.pool.depth : r.room < 0 && !f ? -FOOT : 0
-    if (pool) { this.face(r, 0, r.len, y + from, y, 0, k.pool.s); from = 0 }
+    if (pool) { this.face(r, off[0], r.len - off[1], y + from, y, 0, k.pool.s); from = 0 }
     for (const [i, b] of bands.entries()) {
-      const to = i === bands.length - 1 ? tall : b.to!, d = b.out ?? 0, a = r.left === 'in' ? d : r.left === 'out' ? -d + bevel : 0, z = r.right === 'in' ? -d : r.right === 'out' ? d - bevel : 0
-      const lost = this.lost(r, b.s, y + from, y + to, d, i, bands.length); this.face(r, a, r.len + z, y + from, y + to, d, b.s, lost)
+      const to = i === bands.length - 1 ? tall : b.to!, d = b.out ?? 0, a = off[0] || (r.left === 'in' ? d : r.left === 'out' ? -d + bevel : 0), z = -off[1] || (r.right === 'in' ? -d : r.right === 'out' ? d - bevel : 0)
+      const lost = this.lost(r, b.s, y + from, y + to, d, i, bands.length, off); this.face(r, a, r.len + z, y + from, y + to, d, b.s, lost)
       if (r.right === 'out') { const S = this.sheet(b.s, r.room), p = at(r, r.len + z, y + from, d), q: P3 = [p[0] + (r.dx - r.nx) * bevel, p[1], p[2] + (r.dz - r.nz) * bevel], u = this.u(r, r.len + z); S.quad(p, q, [q[0], y + to, q[2]], [p[0], y + to, p[2]], [r.nx, 0, r.nz], [u, y + from, u + 0.07, y + from, u + 0.07, y + to, u, y + to], [r.dx, 0, r.dz]) }
-      const next = bands[i + 1]; if (next && d > (next.out ?? 0)) this.sweep(r, y, tall, { s: b.s, pts: [[(next.out ?? 0) - 0.02, to], [d, to]] })
+      const next = bands[i + 1]; if (next && d > (next.out ?? 0)) this.sweep(r, y, tall, { s: b.s, pts: [[(next.out ?? 0) - 0.02, to], [d, to]] }, off)
       from = to
     }
-    for (const m of paint?.yard && bands === paint.yard ? [] : paint?.moldings ?? k.moldings) if (r.room >= 0 || m.outside || (up && Math.max(...m.pts.map((p) => p[1])) > k.tall * 0.6)) this.sweep(r, y, tall, m)
+    for (const m of paint?.yard && bands === paint.yard ? [] : paint?.moldings ?? k.moldings) if (r.room >= 0 || m.outside || (up && Math.max(...m.pts.map((p) => p[1])) > k.tall * 0.6)) this.sweep(r, y, tall, m, off)
   }
   private u(r: Run, s: number) { return along(r, s) }
   /** One sheet in thirty is gone where a place is worn: never beside a door or in a corner, and only low, where things seldom hang. */
-  private lost(r: Run, s: Surf, y0: number, y1: number, d: number, band: number, of: number) {
+  private lost(r: Run, s: Surf, y0: number, y1: number, d: number, band: number, of: number, off: [number, number]) {
     const wear = this.o.wear?.[r.room] ?? 0; if (!s.plate || wear < 0.3 || band || r.kind !== FLOOR) return; const w = s.plate[0], first = this.u(r, 0), dir = r.dx + r.dz, top = of > 1 ? y1 : y0 + 1.15
-    for (let k = Math.ceil(Math.min(first * dir, (first + r.len) * dir) / w); k < Math.floor(Math.max(first * dir, (first + r.len) * dir) / w); k++) { const a = (k * w - first * dir) * dir, s0 = Math.min(a, a + w * dir) + 0.05, s1 = s0 + w - 0.1, dice = Math.abs(Math.sin(k * 127.1 + r.x * 31.7 + r.z * 74.7 + r.nx * 9.3) * 43758.55) % 1; if (dice > 0.045 * wear || s0 < 0.4 || s1 > r.len - 0.4 || r.holes.some((h) => s1 > h.s0 - 0.3 && s0 < h.s1 + 0.3)) continue; const q = { r, s0, s1, y0: y0 + 0.16, y1: top - 0.06, d, s }; this.gaps.push(q); gap(this, q); return { ...q, top: 'flat' as HoleTop } }
+    for (let k = Math.ceil(Math.min(first * dir, (first + r.len) * dir) / w); k < Math.floor(Math.max(first * dir, (first + r.len) * dir) / w); k++) { const a = (k * w - first * dir) * dir, s0 = Math.min(a, a + w * dir) + 0.05, s1 = s0 + w - 0.1, dice = Math.abs(Math.sin(k * 127.1 + r.x * 31.7 + r.z * 74.7 + r.nx * 9.3) * 43758.55) % 1; if (dice > 0.045 * wear || s0 < off[0] + 0.4 || s1 > r.len - off[1] - 0.4 || r.holes.some((h) => s1 > h.s0 - 0.3 && s0 < h.s1 + 0.3)) continue; const q = { r, s0, s1, y0: y0 + 0.16, y1: top - 0.06, d, s }; this.gaps.push(q); gap(this, q); return { ...q, top: 'flat' as HoleTop } }
   }
   /** A piece of wall with its openings left out. */
   face(r: Run, a: number, b: number, y0: number, y1: number, d: number, s: Surf, lost?: { s0: number; s1: number; y0: number; y1: number; top: HoleTop }) { if (y1 - y0 >= 1e-4) wallFace(this.sheet(s, r.room), r, a, b, y0, y1, d, lost ? [...r.holes, lost].sort((p, q) => p.s0 - q.s0) : r.holes) }
   /** Runs a profile along a wall, mitred at the corners and stopped at doorways. */
-  private sweep(r: Run, y: number, tall: number, m: Molding) {
-    const S = this.sheet(m.s, r.room), pts = m.pts.map(([d, h]) => [d, y + (h < 0 || Object.is(h, -0) ? tall + h : h)] as [number, number]), lo = Math.min(...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1])), parts: [number, number, Run['left'] | 'cut', Run['left'] | 'cut'][] = []; let x = 0, left: Run['left'] | 'cut' = r.left
-    const wide = this.skin.door.frame?.w ?? 0; for (const h of r.holes) if (h.y0 < hi - 0.01 && h.y1 > lo + 0.01) { const w = h.cell.kind === 'window' ? this.skin.window.frame?.w ?? 0 : wide; const g = h.cell.ch === '%' ? 0 : w; parts.push([x, h.s0 - g, left, 'cut']); x = h.s1 + g; left = 'cut' } parts.push([x, r.len, left, r.right])
-    const nor = pts.slice(0, -1).map(([d, h], i) => { const dd = pts[i + 1][0] - d, dh = pts[i + 1][1] - h, l = Math.hypot(dd, dh) || 1; return [-dh / l, dd / l] }), off = (e: string, d: number, sign: number) => e === 'in' ? -sign * d : e === 'out' ? sign * d : 0
+  private sweep(r: Run, y: number, tall: number, m: Molding, off: [number, number]) {
+    const S = this.sheet(m.s, r.room), pts = m.pts.map(([d, h]) => [d, y + (h < 0 || Object.is(h, -0) ? tall + h : h)] as [number, number]), lo = Math.min(...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1])), parts: [number, number, Run['left'] | 'cut', Run['left'] | 'cut'][] = []; let x = off[0], left: Run['left'] | 'cut' = x ? 'on' : r.left
+    const wide = this.skin.door.frame?.w ?? 0; for (const h of r.holes) if (h.y0 < hi - 0.01 && h.y1 > lo + 0.01) { const w = h.cell.kind === 'window' ? this.skin.window.frame?.w ?? 0 : wide; const g = h.cell.ch === '%' ? 0 : w; parts.push([x, h.s0 - g, left, 'cut']); x = h.s1 + g; left = 'cut' } parts.push([x, r.len - off[1], left, off[1] ? 'on' : r.right])
+    const nor = pts.slice(0, -1).map(([d, h], i) => { const dd = pts[i + 1][0] - d, dh = pts[i + 1][1] - h, l = Math.hypot(dd, dh) || 1; return [-dh / l, dd / l] }), mitre = (e: string, d: number, sign: number) => e === 'in' ? -sign * d : e === 'out' ? sign * d : 0
     for (const [a, b, l, z] of parts) {
       if (b - a < 0.02) continue; let v = 0
       for (let i = 0; i + 1 < pts.length; i++) {
         const [d0, h0] = pts[i], [d1, h1] = pts[i + 1], nn = nor[i], n0 = m.smooth && i > 0 ? [nn[0] + nor[i - 1][0], nn[1] + nor[i - 1][1]] : nn, n1 = m.smooth && i + 1 < nor.length ? [nn[0] + nor[i + 1][0], nn[1] + nor[i + 1][1]] : nn, N = (q: number[]): P3 => { const k = Math.hypot(q[0], q[1]) || 1; return [r.nx * q[0] / k, q[1] / k, r.nz * q[0] / k] }, len = Math.hypot(d1 - d0, h1 - h0)
-        const sa0 = a - off(l, d0, 1), sa1 = a - off(l, d1, 1), sb0 = b + off(z, d0, 1), sb1 = b + off(z, d1, 1), p0 = at(r, sa1, h1, d1), p1 = at(r, sb1, h1, d1), p2 = at(r, sb0, h0, d0), p3 = at(r, sa0, h0, d0), u = (s: number) => this.u(r, s), k = S.vert(...p0, ...N(n1), u(sa1), -v - len); S.vert(...p1, ...N(n1), u(sb1), -v - len); S.vert(...p2, ...N(n0), u(sb0), -v); S.vert(...p3, ...N(n0), u(sa0), -v); S.idx.push(k, k + 1, k + 2, k, k + 2, k + 3); v += len
+        const sa0 = a - mitre(l, d0, 1), sa1 = a - mitre(l, d1, 1), sb0 = b + mitre(z, d0, 1), sb1 = b + mitre(z, d1, 1), p0 = at(r, sa1, h1, d1), p1 = at(r, sb1, h1, d1), p2 = at(r, sb0, h0, d0), p3 = at(r, sa0, h0, d0), u = (s: number) => this.u(r, s), k = S.vert(...p0, ...N(n1), u(sa1), -v - len); S.vert(...p1, ...N(n1), u(sb1), -v - len); S.vert(...p2, ...N(n0), u(sb0), -v); S.vert(...p3, ...N(n0), u(sa0), -v); S.idx.push(k, k + 1, k + 2, k, k + 2, k + 3); v += len
       }
       // Close the ends that stop at a doorway.
       for (const [e, s, sign] of [[l, a, -1], [z, b, 1]] as const) if (e === 'cut') { const n: P3 = [r.dx * sign, 0, r.dz * sign], c = at(r, s, _mid(lo, hi), 0), k = S.vert(...c, ...n, 0, 0); for (const [d, h] of pts) S.vert(...at(r, s, h, d), ...n, d, h); for (let i = 1; i < pts.length; i++) sign > 0 ? S.idx.push(k, k + i + 1, k + i) : S.idx.push(k, k + i, k + i + 1) }

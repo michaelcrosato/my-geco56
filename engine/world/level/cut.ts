@@ -5,6 +5,7 @@ import { clamp } from '../../core/math'
 import { LV } from './wgsl'
 import { SOLID, VOID, type Lattice } from './lattice'
 import type { Level } from './level'
+import type { Corner } from './vault'
 import { STUMP } from './ribs'
 
 /** Metres that are left of a cut wall. */
@@ -20,7 +21,7 @@ export class Cutaway {
     shell.lattices.forEach((P: Lattice, f) => {
       const plan = new Int16Array(n).fill(-2), tall = new Uint8Array(n); this.plans.push(plan); this.tall.push(tall)
       for (let j = 0; j < P.M; j++) for (let i = 0; i < P.N; i++) { const q = j * P.N + i, kind = P.kind[q]; if (kind === VOID) continue; const v = kind === SOLID ? -1 : Math.max(0, P.room[q]); for (let z = Math.round((P.zs[j] - this.z0) * this.k); z < Math.round((P.zs[j + 1] - this.z0) * this.k); z++) for (let x = Math.round((P.xs[i] - this.x0) * this.k); x < Math.round((P.xs[i + 1] - this.x0) * this.k); x++) plan[z * this.nx + x] = v }
-      for (const q of l.vaults?.fills ?? []) if (q.floor === f) this.each(q.x, q.z, q.hx, q.hz, 0, (i) => { plan[i] = -1 })
+      for (const t of l.vaults?.corners ?? []) if (t.floor === f) this.corner(t, 0, (i, far) => { if (far > 0) plan[i] = -1 })
       for (const p of posts) if (p.floor === f) this.each(p.x, p.z, p.r + 0.28, p.r + 0.28, 0, (i) => { if (tall[i] !== 3) tall[i] = 2 })
       // Half pillars at a wall go with the wall, and so does everything at its foot.
       for (const p of posts) if (p.floor === f) { const at = (dx: number, dz: number) => plan[Math.floor((p.z + dz - this.z0) * this.k) * this.nx + Math.floor((p.x + dx - this.x0) * this.k)], m = p.r + 0.3; if ([at(m, 0), at(-m, 0), at(0, m), at(0, -m)].includes(-1)) this.each(p.x, p.z, p.r + 0.28, p.r + 0.28, 0, (i) => { tall[i] = 3 }) }
@@ -33,6 +34,11 @@ export class Cutaway {
   private each(x: number, z: number, hx: number, hz: number, yaw: number, fn: (i: number) => void) {
     const { k, nx, ny, x0, z0 } = this, c = Math.cos(yaw), s = Math.sin(yaw), ex = Math.abs(hx * c) + Math.abs(hz * s), ez = Math.abs(hx * s) + Math.abs(hz * c)
     for (let j = Math.max(0, Math.floor((z - ez - z0) * k)); j <= Math.min(ny - 1, Math.floor((z + ez - z0) * k)); j++) for (let i = Math.max(0, Math.floor((x - ex - x0) * k)); i <= Math.min(nx - 1, Math.floor((x + ex - x0) * k)); i++) { const px = x0 + (i + 0.5) / k - x, pz = z0 + (j + 0.5) / k - z; if (Math.abs(px * c - pz * s) <= hx + 0.5 / k && Math.abs(px * s + pz * c) <= hz + 0.5 / k) fn(j * nx + i) }
+  }
+  /** Squares of the corner round a bend, and of the walls behind it so many metres deep: how far each lies behind the round wall, and how much on the side of (dx, dz). */
+  private corner(t: Corner, deep: number, fn: (i: number, far: number, side: number) => void, dx = 0, dz = 0) {
+    const { k, nx, x0, z0 } = this, r = t.r + deep, sx = t.a[0] + t.b[0], sz = t.a[1] + t.b[1]
+    this.each(t.x + sx * r / 2, t.z + sz * r / 2, r / 2, r / 2, 0, (i) => { const x = x0 + (i % nx + 0.5) / k - t.x, z = z0 + (Math.floor(i / nx) + 0.5) / k - t.z; if (x * sx > 0 && z * sz > 0) fn(i, Math.hypot(x, z) - t.r, x * dx + z * dz) })
   }
   /** Works out anew what stands in the way when the view turns or somebody goes into another room. */
   frame(dt: number, on: boolean, yaw: number, pitch: number, who: Vector3[], fresh: boolean) {
@@ -56,6 +62,10 @@ export class Cutaway {
       if (!live(f)) { const b = ahead(i, j, -1, wall); if (b >= 0 && live(b)) continue }
       cut[q] = low
     }
+    // Of a bend its wall alone stands, as far as one sees the face of that, and not the whole corner behind it like a block. Half pillars at it go with whatever is cut a metre from them.
+    for (const t of l.vaults?.corners ?? []) if (t.floor === this.storey) this.corner(t, l.shell.skin.thick, (q, far, side) => {
+      if (plan[q] !== -1 || (side > 0 && far < Math.max(1.6, l.shell.skin.thick))) return; const b = ahead(q % nx, Math.floor(q / nx), -1, wall); if (b < 0 || b === t.room || !live(b)) cut[q] = low
+    }, dx, dz)
     // The corners nearest to the camera go with the wall between them: beside them is no floor, only that wall.
     const posts: number[] = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const q = j * nx + i; if (plan[q] !== -1 || cut[q] === low) continue; let floor = false, by = false, d = 1

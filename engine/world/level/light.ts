@@ -5,6 +5,7 @@ import { Kept, nameOf } from '../../core/kept'
 import { clamp, Rng } from '../../core/math'
 import type { Quality } from '../../render/pipeline'
 import { Distance, SOLID, STAIRS, VOID, type HoleTop, type Lattice } from './lattice'
+import type { Corner } from './vault'
 import type { LevelCell } from './map'
 import { LV } from './wgsl'
 import { HOODS } from './hoods'
@@ -31,7 +32,7 @@ const REACH = 3, shine = (y: number, h: number) => { const t = clamp((y - HOODS.
 
 export interface LightPlan {
   lattices: Lattice[]; cell: number; /** Floor to ceiling, and floor to the next floor. */ tall: number; /** Floor to ceiling, room by room. */ talls: number[]; rise: number; y0: number
-  lamps: LevelLamp[]; panes: SkyPane[]; lows: Low[]; posts: { x: number; z: number; r: number; round: boolean; floor: number }[]; /** What is closed though the plan says floor. */ fills: { x: number; z: number; hx: number; hz: number; floor: number }[]
+  lamps: LevelLamp[]; panes: SkyPane[]; lows: Low[]; posts: { x: number; z: number; r: number; round: boolean; floor: number }[]; /** What is closed behind bends though the plan says floor. */ corners: Corner[]
   /** Average colours of floor, walls and ceiling, room by room. */ colors: [Color, Color, Color][]
   /** How worn and how mouldy each room is, where they are not all alike. */ years?: [number, number][]
   /** Rooms under the sky, which lights them itself: only their lamps are worked out here. */ outside: boolean[]
@@ -65,7 +66,7 @@ export class Lighting {
   // ---- the plan: how far every place is from walls and from furniture ----
   private plan(f: number) {
     const { nx, ny, k, x0, z0, p, data } = this, L = p.lattices[f], D = new Distance(L, k, REACH, this.gaps), w = D.d, g = new Float32Array(nx * ny).fill(REACH), h = new Float32Array(nx * ny); this.wall.push(D)
-    for (const q of p.posts) if (q.floor === f) D.box(q.x, q.z, q.r, q.r, q.round); for (const q of p.fills) if (q.floor === f) D.box(q.x, q.z, q.hx, q.hz)
+    for (const q of p.posts) if (q.floor === f) D.box(q.x, q.z, q.r, q.r, q.round); for (const q of p.corners) if (q.floor === f) D.bend(q)
     this.shadows(f, g, h)
     const inside = new Uint8Array(nx * ny), high = new Uint16Array(nx * ny).fill(half(1 + p.tall)); for (let j = 0; j < L.M; j++) for (let i = 0; i < L.N; i++) { const kind = L.kind[j * L.N + i]; if (kind === VOID) continue; const room = L.room[j * L.N + i], sky = room < 0 ? !p.closed : p.outside[room]; for (let z = Math.round((L.zs[j] - z0) * k); z < Math.round((L.zs[j + 1] - z0) * k); z++) inside.fill(sky ? 1 : 2, z * nx + Math.round((L.xs[i] - x0) * k), z * nx + Math.round((L.xs[i + 1] - x0) * k)) }
     // On a land the outer half of a wall lies outside, with its doorways, or the grass at its foot would stand in the light of the room.
