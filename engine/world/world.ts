@@ -433,6 +433,7 @@ export interface WaterCall {
   /** Presses the water down, or lifts it, and leaves waves that carry whatever floats: g.water.press([4, 10], { r: 2, depth: 0.8 }). What moves in the water does so by itself. */
   press(at: Place, o?: PressOptions): void
   /** @internal Something fast goes from here to there: where it meets the water that jumps up. */ struck(from: Vector3, to: Vector3, power: number): void
+  /** @internal A hull comes down on it, so fast and half as wide as r: that throws it to both sides, not up in the middle, where it would hide the boat. */ slapped(at: Vector3, power: number, vel: Vector3, r: number): void
   /** All of them. */ all: Water[]
 }
 declare module '../game' {
@@ -474,7 +475,7 @@ export const worldPlugin: Plugin = {
     water.flow = (x, z) => { const out = new Vector3(); return poolAt(g, x, z)?.flowAt(x, z, out) ?? out }
     water.splash = (at, power = 1) => { if (!(power >= 0)) fail(`g.water.splash() was given the power ${JSON.stringify(power)}.`, 'Give a number: 0.2 for a pebble, 1 for a person, 2 for a boulder. g.water.splash([4, 10], 1)'); const p = toVec(at, new Vector3(), undefined, 'g.water.splash'), y = water.height(p.x, p.z); if (y > -Infinity) spray(g, p.set(p.x, y, p.z), power) }
     water.press = (at, o = {}) => { check(o, 'PressOptions', 'g.water.press'); if (!((o.r ?? 1) > 0 && (o.r ?? 1) <= 20)) fail(`g.water.press() was given r: ${o.r}.`, 'It is a radius in metres, up to 20. More water than that rises or falls: sea.rise(2, 40).'); if (Math.abs(o.depth ?? 0) > 3) warn(`g.water.press() was given depth: ${o.depth}, but waves are no higher than 3 m.`, 'Take a larger r for a mightier one: { r: 8, depth: 3 }.'); const p = toVec(at, new Vector3(), undefined, 'g.water.press'); wakesOf(g).hold(p.x, p.z, o.r ?? 1, o.depth ?? 0.5, o.seconds ?? 0.15, o.foam ?? 0) }
-    water.struck = (from, to, power) => struck(g, from, to, power); g.water = water
+    water.struck = (from, to, power) => struck(g, from, to, power); water.slapped = (at, power, vel, r) => { const y = water.height(at.x, at.z); if (y > -Infinity) spray(g, new Vector3(at.x, y, at.z), power, vel, r) }; g.water = water
     g.surfaceAt = (x, z) => { if (water.depth(x, z) > 0.12) return 'water'; return live?.surface(x, z) ?? 'stone' }
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => live?.map ?? ((g as any)._levels?.() as { _chart?: WorldMap }[] | undefined)?.find((l) => l._chart)?._chart })
     Object.defineProperty(g, 'land', { configurable: true, get: () => live })

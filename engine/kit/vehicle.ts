@@ -597,7 +597,7 @@ export class Vehicle extends Entity {
     if (reward && level) { const [s, p] = MINI[level - 1]; this.boost(s, this.tune.boost * p); this.emit('miniturbo', { level }) }
   }
   private land(speed: number) {
-    this._landed = Math.max(this._landed, speed); this.emit('land', { speed, air: this.airTime }); if (this.kind === 'boat' && speed > 3 && !this.g._alone) (this.g as any).water?.splash?.(this.pos, clamp(speed * 0.17, 0.5, 1.6))
+    this._landed = Math.max(this._landed, speed); this.emit('land', { speed, air: this.airTime }); if (this.kind === 'boat' && speed > 3 && !this.g._alone) this.g.water?.slapped?.(this.pos, clamp(speed * 0.17, 0.5, 1.6), this.vel, this.half.x)
     if (this.tricked) { this.tricked = false; this._trick = 0; if (this.spinT <= 0) this.boost(0.85, this.tune.boost * 0.9) }
   }
 

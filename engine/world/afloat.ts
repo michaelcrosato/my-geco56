@@ -131,7 +131,7 @@ export function plunge(g: Game) {
     const walks = 'mover' in e; if (!walks && e.body?.kind !== 'dynamic' && e.body?.kind !== 'kinematic') continue
     const was = soaked.get(e), top = g.water.height(e.pos.x, e.pos.z), wet = top > e.pos.y + (was ? -0.6 : walks ? 0.2 : 0); if (wet === was) continue
     soaked.set(e, wet); if (!wet || was === undefined || e._afloat) continue
-    const speed = e.vel.length(), at = new Vector3(e.pos.x, top, e.pos.z); e.emit('splash', { kind: g.water.at(at.x, at.z)?.kind ?? 'lake', speed, at }); const r = (e as { radius?: number }).radius ?? (e.body && !('half' in e) ? girthOf(e.body).r : 0.4)
+    const speed = e.vel.length(), at = new Vector3(e.pos.x, top, e.pos.z); e.emit('splash', { kind: g.water.at(at.x, at.z)?.kind ?? 'lake', speed, at }); if ((e as { kind?: string }).kind === 'boat' && 'half' in e) continue /* a hull that comes down throws up its own (Vehicle.land) */; const r = (e as { radius?: number }).radius ?? (e.body && !('half' in e) ? girthOf(e.body).r : 0.4)
     // Whoever drops into deep water shows it himself (char/motion/people.ts), so that it comes at once where the world comes after him.
     const shown = 'cues' in e && e.vel.y < -6 && g.water.depth(e.pos.x, e.pos.z) > ((e as { height?: number }).height ?? 1.8) * 0.7; if (speed > 1.5) spray(g, at, clamp(speed * 0.13 * r / 0.4, 0.2, 3), e.vel, r, shown)
   }
