@@ -6881,6 +6881,11 @@
      "doc": "What was reaped, where there is no bag to put it in."
     },
     {
+     "name": "warm",
+     "sig": "warm: boolean",
+     "doc": "Is its earth warm? No frost and no snow then, and every season is right."
+    },
+    {
      "name": "water",
      "sig": "water(at: Place, r?: number): number",
      "doc": "Waters all that lies within some metres of a place: for a sprinkler, or a cloud. Gives how many squares."
@@ -28701,6 +28706,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Under a roof or glass: no rain and no frost, and every season is right."
+    },
+    "warm": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Its earth is warm: no frost, no snow on it, and every season is right, but rain waters it. field.warm = false changes that while one plays, for a stove that goes out."
     },
     "withers": {
      "type": "number | false",

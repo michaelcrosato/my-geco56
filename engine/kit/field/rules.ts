@@ -22,7 +22,7 @@ export interface FieldSquare {
   /** Which of its shapes it has. */ look: number
 }
 export interface Weather { season?: FieldSeason; /** 0 to 1. */ rain: number; /** 0 day, 1 night. */ dark: number; frost: boolean }
-export interface PlotRules { cols: number; rows: number; crops: Map<string, Crop>; /** Days without water after which a plant dies; Infinity: never. */ withers: number; /** Under a roof: no rain, no frost, every season. */ roofed: boolean; weeds: boolean; giants: number }
+export interface PlotRules { cols: number; rows: number; crops: Map<string, Crop>; /** Days without water after which a plant dies; Infinity: never. */ withers: number; /** Under a roof: no rain, no frost, every season. */ roofed: boolean; /** Warm from below: no frost, every season. */ warm?: boolean; weeds: boolean; giants: number }
 export interface PlotNews { ripe?(s: FieldSquare): void; dead?(s: FieldSquare, why: 'dry' | 'frost'): void }
 
 /** Hours that wet earth takes to dry when nothing drinks from it, and hours a plant takes off that with a thirst of 1. */
@@ -39,7 +39,7 @@ export class Plot {
   }
   at(c: number, r: number): FieldSquare | undefined { return c >= 0 && r >= 0 && c < this.o.cols && r < this.o.rows ? this.squares[r * this.o.cols + c] : undefined }
   /** Does it grow in this season? */
-  inSeason(id: string, season?: FieldSeason) { const c = this.o.crops.get(id); return !!c && (!season || this.o.roofed || c.seasons.includes(season)) }
+  inSeason(id: string, season?: FieldSeason) { const c = this.o.crops.get(id); return !!c && (!season || this.o.roofed || !!this.o.warm || c.seasons.includes(season)) }
 
   /** What a square asks for. seed: what whoever stands there could sow. */
   wants(s: FieldSquare, seed?: string, season?: FieldSeason): FieldWork | undefined {
@@ -78,7 +78,7 @@ export class Plot {
       if (rain > 0.05) s.wet = Math.min(1, s.wet + SHOWER * rain * h); else if (s.wet > 0) s.wet = Math.max(0, s.wet - h * (night ? 0.6 : 1.1) / (DRIES - (live ? DRINKS * k!.thirst : 0)))
       if (this.o.weeds && s.weeds < 1 && (s.weeds > 0 || this.rng.chance(day * 0.05))) s.weeds = Math.min(1, s.weeds + day * 0.7)
       if (!live || !k) continue
-      if (w.frost && k.tender && !roofed) { s.dead = true; s.ripe = false; this.news.dead?.(s, 'frost'); continue }
+      if (w.frost && k.tender && !roofed && !this.o.warm) { s.dead = true; s.ripe = false; this.news.dead?.(s, 'frost'); continue }
       const drinks = s.wet > DRY || k.thirst === 0, was = s.hours; s.hours += h; s.care = (s.care * was + (drinks ? h : 0)) / s.hours; if (s.ripe) continue
       if (drinks) s.dry = Math.max(0, s.dry - day * 3); else if ((s.dry += day * k.thirst) >= withers) { s.dead = true; this.news.dead?.(s, 'dry'); continue } else continue
       if (!this.inSeason(s.crop!, w.season)) continue; s.age += day / k.days * (k.moon ? night ? 2.4 : 0.2 : 1) * (s.weeds > 0.5 ? 0.5 : 1)

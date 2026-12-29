@@ -56,9 +56,11 @@ declare module '../game' {
 export type Wish = { do: 'move'; b: number; i: number; to: number; j: number; n?: number } | { do: 'over'; b: number; i: number; to: number } | { do: 'use' | 'drop' | 'light'; b: number; i: number; n?: number } | { do: 'buy' | 'sell' | 'make'; at: number; b: number; id: string; n: number } | { do: 'sort' | 'shut'; b: number }
 /** A place where one trades or makes things, open to somebody. */
 export interface Stall { trade?: TradeOptions; bench?: BenchOptions; left?: Record<string, number> }
-interface Bags { all: Bag[]; stalls: Stall[]; bars?: Bars; open: Map<Player, BagScreen> }
+interface Bags { /** The scene stands: what no kit has described by now nobody will. */ ready?: boolean; all: Bag[]; stalls: Stall[]; bars?: Bars; open: Map<Player, BagScreen> }
 const known = new WeakMap<Game, Bags>(), bagsOf = (g: Game): Bags => { let b = known.get(g); if (!b) known.set(g, b = { all: [], stalls: [], open: new Map() }); return b }
 const _b = new Box3(), _v = new Vector3()
+/** Is it a slip of the pen for something that is known? */
+function odd(g: Game, id: string) { const { items, guessed } = shelfOf(g), near = suggest(id, [...items.keys()].filter((k) => !guessed.has(k))); if (/^Did/.test(near)) warn(`bag: nothing is known of "${id}".`, near) }
 
 export class Bag implements BagLike {
   readonly slots: (Stack | null)[]; /** So many of them stand in the bar. */ readonly bar: number; /** @internal */ readonly index: number; /** @internal counts every change */ turn = 0
@@ -76,10 +78,9 @@ export class Bag implements BagLike {
   // ---- what is in it ----
   /** What is known of a thing. A name nobody has described is a library model, or only a word. */
   item(id: string): BagItem {
-    const { items, guessed } = shelfOf(this.g); let x = items.get(id); if (x) return x; const { g } = this, model = g.assets.has('model', id); guessed.add(id); if (!model && !this.words.has(id)) { this.words.add(id); if (items.size && !this.slots.some((s) => s?.id === id)) { const near = suggest(id, items.keys()); if (/^Did/.test(near)) warn(`bag: nothing is known of "${id}".`, near) } }
+    const { items, guessed } = shelfOf(this.g); let x = items.get(id); if (x) return x; const { g } = this, model = g.assets.has('model', id); guessed.add(id); if (!model && bagsOf(g).ready) odd(g, id)
     items.set(id, x = { id, label: wordy(id), stack: 99, ...(model ? { model: id } : { icon: 'package' }) }); return x
   }
-  private readonly words = new Set<string>()
   private holding(s: Stack): Holding { const item = this.item(s.id); return { ...s, item, model: () => modelOf(this.g, item) } }
   /** How many of it are in there. */
   count(id: string): number { let n = 0; for (const s of this.slots) if (s?.id === id) n += s.n; return n }
@@ -214,6 +215,7 @@ export const bagPlugin: Plugin = {
     known.set(g, { all: [], stalls: [], open: new Map() }); shelfOf(g).of = (who) => { const l = bagsOf(g).all.filter((b) => !b.o.at && !b.gone), p = who && g.players.find((q) => q.entity === who); return l.find((b) => b.o.for && b.o.for === p) ?? l.find((b) => !b.o.for) ?? (who ? undefined : l[0]) }
     g.on('controls', () => { for (const b of bagsOf(g).all) b.offered.clear() }); g.on('$bag', (p: Player, w: Wish) => { const b = bagsOf(g).all[w.b]; if (b && !b.gone && !g.over) b.does(p, w) })
   },
+  sceneReady(g) { const B = bagsOf(g); B.ready = true; for (const id of shelfOf(g).guessed) if (!g.assets.has('model', id)) odd(g, id) },
   tick(g) { for (const b of bagsOf(g).all) b.tick() },
   frame(g, dt) { const B = known.get(g); if (!B?.all.length) return; B.bars?.frame(); for (const s of B.open.values()) s.frame(dt) },
   sceneEnd(g) { const B = known.get(g); for (const s of B?.open.values() ?? []) s.close(); known.delete(g) },

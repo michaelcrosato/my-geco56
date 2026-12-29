@@ -6,6 +6,7 @@ import { angleTo } from '../../core/math'
 import { Character } from '../../char/character'
 import type { Effect } from '../../fx/effects'
 import type { Player } from '../../input/input'
+import { bagOf } from '../bag/of'
 import type { Field } from '../field'
 import type { FieldSquare, FieldWork } from './rules'
 import type { GardenTool } from './tools'
@@ -24,7 +25,7 @@ export class Worker {
   /** Squares in a row without a stop: the more, the higher the notes. */ row = 0
   /** What is in his hands because of it. */ doing?: FieldWork; tool?: ReturnType<Character['_borrow']>; /** For the picture: how far his can bows, and what runs out of it. */ tilt = 0; shower?: Effect
   /** The square he has begun on: that one it is, wherever he looks meanwhile. */ private on?: { s: FieldSquare; work: FieldWork; since: number; until: number; struck: number }
-  private readonly spots = new Map<FieldWork, Entity>(); /** The way he works along, in squares. */ private c = 0; private r = 1; private lent: { back(): void }[] = []; private stop = 0; private told?: (ok: boolean) => void
+  private readonly spots = new Map<FieldWork, Entity>(); /** The way he works along, in squares. */ private c = 0; private r = 1; private lent: { back(): void }[] = []; private crop?: string; private stop = 0; private told?: (ok: boolean) => void
   constructor(readonly field: Field, readonly e: Entity, readonly player?: Player) {}
   private get g() { return this.field.g }
   /** Has he begun on a square? */ get busy() { return !!this.on }
@@ -54,7 +55,7 @@ export class Worker {
   /** What g.use knows of a work: a thing that nobody sees, on the square he means. */
   private spot(work: FieldWork): Entity {
     let x = this.spots.get(work); if (x) return x; const { g, field: F } = this, size = F.cell * 0.8; this.spots.set(work, x = new Entity(g, { tag: 'square', data: { $size: [size, 0.12, size] } }))
-    if (g.inputs.index.has('interact')) g.use(x, { label: F.word(work), how: WORKS[work].move, r: 2.2, prefer: -0.8, when: (who) => who === this.e && !!this.player && this.work === work, run: () => this.strikes(work) }); return x
+    const me = this; if (g.inputs.index.has('interact')) g.use(x, { label: F.word(work), how: WORKS[work].move, r: 2.2, /** Whoever holds the tool for it means the square, and not the gate beside it. */ get prefer() { return bagOf(g, me.e)?.held(me.e)?.item.tool === work ? 1.2 : -0.8 }, when: (who) => who === this.e && !!this.player && this.work === work, run: () => this.strikes(work) }); return x
   }
   private stands(x: Entity, s: FieldSquare) { this.field.place(s, x.pos); x.pos.y += this.field.top; x.yaw = this.field.yaw }
   private busyWith(x: Entity) { return this.e instanceof Character && this.e.skills.by?.work?.e === x }
@@ -69,7 +70,7 @@ export class Worker {
 
   /** The blow: the square under it, and those beside it that his tool takes along. */
   private strikes(work: FieldWork) {
-    const { field: F, g, e } = this, s = this.on?.s ?? this.at; if (!s) return; if (!this.on) this.begins(s, work); if (this.row === 0) this.along()
+    const { field: F, g, e } = this, s = this.on?.s ?? this.at; if (!s) return; if (!this.on) this.begins(s, work); if (this.row === 0) this.along(); if (work === 'sow') this.crop = F.seed(e)
     let any = false; for (const q of F.covers(s, work, e, this.c, this.r)) if (F.act(work, q, e, this.row) >= 0) any = true; if (any) { this.row++; this.on!.struck = g.time; this.stop = g.time + KEEPS } else this.leaves(false)
   }
   /** On to the next square of the row, as long as the button is held or was pressed again. At the end of it he turns round into the next one. */
@@ -81,7 +82,8 @@ export class Worker {
   /** Which way he works along, if his stick does not say so: the way he looks. */
   private along() { this.turns(angleTo(this.field.yaw, this.yaw)) }
   private after(s: FieldSquare, work: FieldWork): FieldSquare | undefined {
-    const { field: F, e } = this; let best: FieldSquare | undefined, least = 3.7; for (const q of F.beside(s, 3)) {
+    const { field: F, e } = this; if (work === 'sow' && F.seed(e) !== this.crop) return // that bag is empty: another kind is not what he meant
+    let best: FieldSquare | undefined, least = 3.7; for (const q of F.beside(s, 3)) {
       if (q === s || F.asks(q, e, work) !== work || this.player?.bot && e.dist(F.place(q, _v)) > 1.1 * F.cell + 0.4 /* only a person's feet take him there by themselves */) continue; const dc = q.c - s.c, dr = q.r - s.r, on = dc * this.c + dr * this.r, d = Math.hypot(dc, dr) + (on > 0 ? Math.abs(dc * this.r - dr * this.c) * 0.7 : on === 0 ? 0.6 : 1.3); if (d < least) { least = d; best = q }
     } return best
   }

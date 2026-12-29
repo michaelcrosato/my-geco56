@@ -401,7 +401,7 @@ fn paint(u: vec2f, px: vec2f) -> vec4f {
 }` })
 
 const PLANT: Hook = {
-  name: 'plants', flags: { ONE_FACE: 1, CUTS: 1 }, attrs: 'aPic: vec4f', vary: 'pic: vec4f, lift: f32', defs: '#include dusted, season',
+  name: 'plants', flags: { ONE_FACE: 1, CUTS: 1 }, attrs: 'aPic: vec4f', vary: 'pic: vec4f, lift: f32', defs: '#include dusted, season, open',
   vertex: /* wgsl */`
     let leaf = in.aPic.w; let r = length(p); v.pic = in.aPic; v.lift = mix(0.08, min(1.0, 0.2 * r), select(select(0.0, 0.8, leaf > 0.1), 1.0, leaf > 0.2));
 #if SHADOW // leaves, the dark heart of a crown, toy crowns and bark each stay clear of their own shadow
@@ -418,18 +418,23 @@ const PLANT: Hook = {
 #endif
     if (leaf < 0.2 && !front) { s.normal = -s.normal; spot.flat = s.normal; }
     let light = t.r / 0.55; s.albedo *= mix(light, light * light, 0.35); var up = spot.flat.y; if (abs(kind - ${PIC.pine2}.0) < 0.5) { up -= 0.75 - 0.6 * v.pic.y; } // branches stay green near the trunk
-#if SEASON && !EVERGREEN
+#if SEASON && !BEDS
     if (leaf > 0.1 && abs(kind - ${PIC.pine}.0) > 0.5 && abs(kind - ${PIC.pine2}.0) > 0.5) { s.albedo = seasoned(s.albedo, fract(f32(v.id) * 0.61803)); }
 #endif
-    s.albedo = dusted(s.albedo, up, clamp(light * 0.6, 0.0, 1.0)); s.glow += s.albedo * max(0.0, leaf - 1.0) * m.shine; s.leaf = max(1e-4, 0.9 * min(leaf, 1.0)); // light wraps round everything that grows, but shines only through leaves
+#if BEDS
+    s.albedo = mix(s.albedo, dusted(s.albedo, up, clamp(light * 0.6, 0.0, 1.0)), openAt(v.at)); // no snow lies on what grows in warm earth
+#else
+    s.albedo = dusted(s.albedo, up, clamp(light * 0.6, 0.0, 1.0));
+#endif
+    s.glow += s.albedo * max(0.0, leaf - 1.0) * m.shine; s.leaf = max(1e-4, 0.9 * min(leaf, 1.0)); // light wraps round everything that grows, but shines only through leaves
     spot.shadeAt += (g.sunDir * 0.55 + normalize(v.face) * 0.6) * v.lift; // twigs would throw stripes of shadow on themselves, so they look for shade a little nearer to the sun`,
   ready: 's.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));',
   holes: 'if (textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)).g < 0.45 || (v.pic.w > 0.9 && abs(dot(normalize(cross(dpdx(v.at), dpdy(v.at))), g.look)) < 0.4)) { discard; }',
 }
 /** The material of everything that grows. shine: how strongly glowing plants shine. */
-export function floraMaterial(g: Game, shine = 0, /** Keeps its green, whatever season it is. */ green = false): Material {
+export function floraMaterial(g: Game, shine = 0, /** For what grows in beds: it keeps its green whatever season it is, and is free of snow where the earth is warm. */ beds = false): Material {
   const m = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true }); m.name = 'flora'; m.alphaToCoverage = true; m.userData.crown = 'in.aPic.w > 0.1'
-  return sway(hook(m, { ...PLANT, flags: { ...PLANT.flags, ...(green ? { EVERGREEN: 1 } : {}) }, uniforms: { tPic: { value: leafPictures(g) }, shine: { value: shine } } }), 1)
+  return sway(hook(m, { ...PLANT, flags: { ...PLANT.flags, ...(beds ? { BEDS: 1 } : {}) }, uniforms: { tPic: { value: leafPictures(g) }, shine: { value: shine } } }), 1)
 }
 
 const STONE: Hook = {

@@ -1,5 +1,5 @@
 // Gardens and farms: ground in squares that is dug, sown and watered, dries, and grows what it was given, from the sprout to the harvest.
-import { Vector3, type Object3D } from 'three'
+import { BoxGeometry, Mesh, MeshBasicMaterial, Vector3, type Object3D } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, pickNamed, suggest } from '../core/errors'
@@ -9,6 +9,7 @@ import type { HeldOptions } from '../char/held'
 import { teach as teaches } from '../ai/bots'
 import type { Player } from '../input/input'
 import { say, t, texts } from '../ui/lines'
+import { tentsOf } from '../world/sky/weather'
 import { bagOf, learn, noShelf } from './bag/of'
 import { hoursOf, noHours } from './days/hours'
 import { CROP_NAMES, readCrops, type Crop, type CropName, type CropOptions, type FieldSeason } from './field/crops'
@@ -41,6 +42,7 @@ export interface FieldOptions {
   /** Colour of the dry earth: '#4a3a34', or '#8a8a90' on the moon. */ earth?: Tint
   /** It has been dug already. */ dug?: boolean
   /** Under a roof or glass: no rain and no frost, and every season is right. */ roofed?: boolean
+  /** Its earth is warm: no frost, no snow on it, and every season is right, but rain waters it. field.warm = false changes that while one plays, for a stove that goes out. */ warm?: boolean
   /** Days without water after which a plant dies, or false: it waits. Default 3. */ withers?: number | false
   /** Weeds come up and slow down what grows beside them, until somebody pulls them. */ weeds?: boolean
   /** By day crows come for fresh seeds, until somebody chases them off. They keep seven metres away from whatever has the tag 'scarecrow', as the one of g.placing. */ crows?: boolean
@@ -77,8 +79,12 @@ export class Field {
     if (this.top) this.body = frameModel(g, cols * cell, rows * cell, o.bed === 'stones').put({ pos: [at.x, at.y, at.z], rot: this.yaw, tag: 'bed', body: 'static' })
     else if (lies && o.edge !== false) this.body = cordModel(g, cols * cell + 0.3, rows * cell + 0.3).put({ pos: [at.x, at.y, at.z], rot: this.yaw, body: 'none' })
     if (o.crows) this.crows = new Crows(this); const hours = hoursOf(g); if (o.day !== undefined) { if (!(o.day > 0)) fail(`g.field(): a day of ${o.day} s is no day.`, 'Give seconds: day: 120.'); hours.day = o.day } this.leave.push(hours.on((h, weather) => this.pass(h, weather))); this.leave.push(keepsOf(g).put('field', { get: () => this.plot.save(), set: (v) => { this.plot.load(v ?? {}); this.draw(true) } }))
-    this.leave.push(spare(g, (x, z) => this.alive && this.at([x, z]) ? t`Something grows there.` /* why a table or a fence cannot stand on this ground */ : undefined)); this.draw(true); teach(g, this)
+    this.leave.push(spare(g, (x, z) => this.alive && this.at([x, z]) ? t`Something grows there.` /* why a table or a fence cannot stand on this ground */ : undefined)); this.draw(true); teach(g, this); if (o.warm) this.warm = true
   }
+  /** Is its earth warm? No frost and no snow then, and every season is right. */
+  get warm() { return !!this.plot.o.warm }
+  set warm(on: boolean) { this.plot.o.warm = on; const all = tentsOf(this.g); if (on && this.g.render && !this.tent) { const t = this.tent = new Mesh(new BoxGeometry(this.cols * this.cell + 1.1, 0.1, this.rows * this.cell + 1.1), new MeshBasicMaterial()); t.position.copy(this.pos).y += 2.6; t.rotation.y = this.yaw; t.visible = false; t.userData.noCollide = true; this.g.scene.add(t) } if (this.tent) if (on) all.add(this.tent); else all.delete(this.tent) }
+  /** Keeps the snow off warm earth. */ private tent?: Mesh<BoxGeometry, MeshBasicMaterial>
   /** Every square, row by row: { dug, wet, crop, age, ripe … }. */ get squares(): readonly FieldSquare[] { return this.plot.squares }
   private get season(): FieldSeason | undefined { return hoursOf(this.g).weather.season }
 
@@ -168,7 +174,7 @@ export class Field {
   }
   /** Is this place dug earth? For feet: 'mud' where it is wet. */ /** @internal */ ground(x: number, z: number) { const s = this.at([x, z]); return s?.dug ? s.wet > 0.6 ? 'mud' : 'dirt' : undefined }
   /** Takes it away, with all that grows there. */
-  remove() { if (!this.alive) return; this.alive = false; for (const f of this.leave) f(); for (const w of this.workers.values()) w.end(); for (const f of this.frames.values()) f.dispose(); this.plants?.clear(); this.crows?.clear(); this.earth?.dispose(); this.body?.remove() }
+  remove() { if (!this.alive) return; this.alive = false; for (const f of this.leave) f(); for (const w of this.workers.values()) w.end(); for (const f of this.frames.values()) f.dispose(); this.plants?.clear(); this.crows?.clear(); this.warm = false; this.tent?.removeFromParent(); this.tent?.geometry.dispose(); this.tent?.material.dispose(); this.earth?.dispose(); this.body?.remove() }
 }
 /** Metres that a raised bed is high. */ const RIM = 0.17
 /** Does it stand alone on a hill of its own? */ const single = (look: string) => LOOKS[look].to === 1

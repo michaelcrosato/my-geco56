@@ -164,7 +164,7 @@ export class Placing {
   }
   private works(p: Player, e: Entity) {
     const { g } = this, i = p.input, has = (a: string) => g.inputs.index.has(a), press = has('place') ? 'place' : 'item', hits = (a: string) => has(a) && i.pressed(a), h = this.hand(p), bag = this.fromBag ? bagOf(g, e) as Bag : undefined, held = bag?.held(e)
-    if (bag && !h.from) { const k = held && this.kinds.get(held.id); if (k !== h.kind) { h.kind = k; h.turn = 0; if (k) h.arranges = false } } if (hits('undo') && !this.undo(e)) this.no(p, t`There is nothing to take back.`)
+    if (bag && !h.from) { const k = held && this.kinds.get(held.id); if (k !== h.kind) { h.kind = k; h.turn = 0; if (k) h.arranges = false } } if (hits('undo') && (h.kind || h.arranges) && !this.undo(e)) this.no(p, t`There is nothing to take back.`)
     const eats = !!held && !h.kind && !!(held.item.use || held.item.heals), k = h.kind; if (k) {
       if (hits('rotate') || has('rotate') && i.down('rotate') && i.held('rotate') > 0.45 && g.clock.tick % 10 === 0) { h.turn++; if (p.local) g.ui?.sound('ui_move') }
       if (hits('cancel')) { this.lets(h); h.kind = h.spot = undefined; bag?.light(bag.at(e) + 1, e) } else {
