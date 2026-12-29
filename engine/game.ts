@@ -389,6 +389,8 @@ export class Game {
   /** @internal */ _wear(_e: Entity, _amount: number) {}
   /** @internal set while a terrain exists */ terrainHeight?: (x: number, z: number) => number
   /** @internal */ get _inTick() { return this.inTick }
+  /** @internal What a machine reads from its own devices, its mouse and where that points, it asks in the middle of a step, but no other machine does: it leaves no trace in the physics and takes none of the dice of the rules. */
+  _apart<T>(ask: () => T): T { const was = this.inTick; this.inTick = false; try { return ask() } finally { this.inTick = was } }
   /** Problems found so far, newest last. */
   get problems() { return reports }
 }
