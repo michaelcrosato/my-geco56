@@ -59,7 +59,7 @@ export class Plan implements High {
       let pts = line.map((k, q) => { const s = Math.min(1, q / 3, (line.length - 1 - q) / 3), f = smooth(0.12, 0.02, this.slope(x(k), z(k))) * step * 0.9 * s; return { x: x(k) + noise2(q * 0.37, 1.7, seed) * f, z: z(k) + noise2(q * 0.37, 7.3, seed) * f, w: 2 + 0.0052 * Math.sqrt(area[k] * step * step), y: 0 } })
       for (let r = 0; r < 4; r++) pts = pts.map((p, q) => { const a = pts[q - 1], b = pts[q + 1]; return a && b ? { ...p, x: (a.x + 2 * p.x + b.x) / 4, z: (a.z + 2 * p.z + b.z) / 4 } : p }); const fine = through(pts, 3)
       // Its water never runs uphill: where the land rises before it, it has cut a gorge.
-      let y = Infinity; for (const p of fine) p.y = y = Math.max(low === null ? -Infinity : low - 0.02, Math.min(y, this.at(p.x, p.z, 4) - 0.55 - p.w * 0.03)); for (let r = 0; r < 12; r++) for (let q = 1; q < fine.length - 1; q++) fine[q].y = Math.min(fine[q - 1].y, Math.max(fine[q + 1].y, (fine[q - 1].y + fine[q].y * 2 + fine[q + 1].y) / 4))
+      let y = Infinity; for (const p of fine) { const land = this.at(p.x, p.z, 4), cut = low === null ? 1 : smooth(0.3, 2.5, land - low) /* over a beach it runs down as flat as that lies */; p.y = y = Math.max(low === null ? -Infinity : low - 0.02 - 0.45 * smooth(0.1, -0.4, land - low) /* and dives under the waves out there */, Math.min(y, land - 0.12 - (0.43 + p.w * 0.03) * cut)) } for (let r = 0; r < 12; r++) for (let q = 1; q < fine.length - 1; q++) fine[q].y = Math.min(fine[q - 1].y, Math.max(fine[q + 1].y, (fine[q - 1].y + fine[q].y * 2 + fine[q + 1].y) / 4))
       out.push(fine.map((p) => ({ x: grid(p.x, 64), z: grid(p.z, 64), y: grid(p.y, 256), w: grid(p.w, 64) }))); took.push({ x: x(mouth), z: z(mouth) })
     } return out
   }

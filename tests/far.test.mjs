@@ -86,3 +86,9 @@ test('whoever shapes a large land beside a house leaves its floor alone, also in
     const was = all(0, 0), wide = all(20, 20); w.flatten([f.x + f.w / 2 + 7, f.z], 9, was[0] + 5); w.path([[f.x - 30, f.z - 9], [f.x + 30, f.z + 9]], { width: 4 }); const now = all(0, 0), round = all(20, 20); w.soil.tiles.clear(); w.soil.last = undefined; g.state.r = { up: Math.max(...now.map((y, i) => y - was[i])), changed: Math.max(...round.map((y, i) => Math.abs(y - wide[i]))), same: JSON.stringify(all(20, 20)) === JSON.stringify(round), n: w.floors.length }`, { blind: true })
   const r = await s.eval((g) => g.state.r); assert.ok(r.n === 1 && r.up < 0.02 && r.changed > 3 && r.same, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('rivers run downhill in beds without grass, and out into open water', async () => {
+  const s = await play(`g.state.w = g.world({ biome: 'island', size: 3000, seed: 'mouth', sky: false, ambience: false })`, { blind: true }), l = await s.eval((g) => { const { w } = g.state; return w.land.rivers.map((r) => {
+    let up = -9, dry = -9, grass = 0; for (let i = 1; i < r.length; i++) up = Math.max(up, r[i].y - r[i - 1].y); for (let i = 4; i < r.length; i += 7) { dry = Math.max(dry, w.height(r[i].x, r[i].z) - Math.max(r[i].y, w.level)); grass = Math.max(grass, w.soil.read(3, r[i].x, r[i].z)) }
+    const e = r.at(-1); let open = 0; for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, d = e.w / 2 + 1.2; if (w.height(e.x + Math.cos(a) * d, e.z + Math.sin(a) * d) < w.level) open++ } return { up, dry, grass, open } }) })
+  assert.ok(l.length > 1, `${l.length} rivers`); for (const r of l) assert.ok(r.up <= 0 && r.dry < 0 && r.grass < 0.1 && r.open >= 6, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
+})

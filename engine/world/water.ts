@@ -178,9 +178,9 @@ export class Water {
   private stream(o: WaterOptions, given?: Course) {
     const line = this.line = given ?? courseOf(o.path!.map((p) => toVec(p, new Vector3(), (x, z) => this.g.groundAt(x, z) + 0.25))), wide = this.wide = Math.max(o.width ?? 0, ...line.map((q) => q.w ?? 0)) || 5, past = given ? 2 * overlap(this.terrain!.step) - 0.8 : 0, w = given ? wide * 1.26 + past : wide /* the banks hide its edges */, u = this.u, pace = Math.max(0.1, Math.abs(this.flow)); let run = 0, under = 0
     const X = line.map((v) => v.x), Z = line.map((v) => v.z); this.box = [Math.min(...X) - w / 2, Math.min(...Z) - w / 2, Math.max(...X) + w / 2, Math.max(...Z) + w / 2]; u.uBox.value.set(w, wide / 2, 0, 0); u.uFlow.value.set(this.flow, pace)
-    const n = line.length, K = 6, p = new Float32Array(n * (K + 1) * 3), uv = new Float32Array(n * (K + 1) * 2), fl = new Float32Array(n * (K + 1) * 4), foot = new Float32Array(n * (K + 1)), idx: number[] = []; let fell = 0
+    const n = line.length, K = 6, p = new Float32Array(n * (K + 1) * 3), uv = new Float32Array(n * (K + 1) * 2), fl = new Float32Array(n * (K + 1) * 4), foot = new Float32Array(n * (K + 1)), idx: number[] = [], steeper = !!this.terrain?.wide; let fell = 0
     for (let i = 0; i < n; i++) {
-      const a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, drop = Math.min(1, Math.max(0, a.y - b.y) / l * 1.4); if (i) { const d = Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y, line[i].z - line[i - 1].z); run += d; under += d / (pace + 3 * drop) /* it falls faster than it runs */; fell = drop > 0.25 ? Math.min(2.5, fell + line[i - 1].y - line[i].y) : fell * Math.exp(-d / (1 + wide * 0.2)) }
+      const a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, down = Math.max(0, a.y - b.y) / l, drop = steeper ? down / (down + 0.7) /* on a mountain side there is everything from a ripple to a fall */ : Math.min(1, down * 1.4); if (i) { const d = Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y, line[i].z - line[i - 1].z); run += d; under += d / (pace + 3 * drop) /* it falls faster than it runs */; const calms = fell * Math.exp(-d / (1 + wide * 0.2)); fell = drop > 0.25 ? Math.min(steeper ? Math.max(calms, 2.5 * smooth(0.6, 0.8, drop)) /* what runs down for hundreds of metres is not white from bank to bank for that */ : 2.5, fell + line[i - 1].y - line[i].y) : calms }
       for (let j = 0; j <= K; j++) { const v = i * (K + 1) + j, s = (j / K - 0.5) * (line[i].w ? line[i].w! * 1.26 + past : w), u = (v - K - 1) * 3; let x = line[i].x - dz / l * s, z = line[i].z + dx / l * s; if (i && (x - p[u]) * dx + (z - p[u + 2]) * dz < 0) { x = p[u]; z = p[u + 2] } /* the inner bank of a tight bend waits, or the sheet would fold over */ p[v * 3] = x; p[v * 3 + 1] = line[i].y; p[v * 3 + 2] = z; uv[v * 2] = j / K; uv[v * 2 + 1] = run; foot[v] = Math.min(1, fell * 0.6); fl.set([dx / l, dz / l, Math.min(0.999, drop) + Math.round((line[i].w ?? wide) / wide * 64) /* how much of its full width it has here */, under], v * 4); if (i < n - 1 && j < K) idx.push(v, v + K + 1, v + 1, v + 1, v + K + 1, v + K + 2) }
     }
     const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(p, 3)); geo.setAttribute('uv', new BufferAttribute(uv, 2)); geo.setAttribute('aFlow', new BufferAttribute(fl, 4)); geo.setAttribute('aFoot', new BufferAttribute(foot, 1)); geo.setIndex(idx); return geo
@@ -580,7 +580,12 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 
   // which way it faces: the waves that carry things are worked out for every pixel, less those it is too large for
 #if STREAM
-  let up = 1.0; let plain = vec3f(v.run.x * v.run.z * 1.6, 1.0 - 0.92 * v.run.z, v.run.y * v.run.z * 1.6); let seen = select(-1.0, 1.0, dot(plain, V) > 0.0); let face = normalize(plain) * seen; let N = normalize(plain + vec3f(-fine.x, fine.y * v.run.z, -fine.y)) * seen; // a fall is seen from behind as well
+#if WIDE
+  let steep = smoothstep(0.62, 0.8, v.run.z); let down = 0.7 * v.run.z / max(1.0 - v.run.z, 0.05); let plain = vec3f(v.run.x * down, 1, v.run.y * down); // how much of a fall it is: down most of a mountain side it only tumbles
+#else
+  let steep = v.run.z; let plain = vec3f(v.run.x * steep * 1.6, 1.0 - 0.92 * steep, v.run.y * steep * 1.6);
+#endif
+  let up = 1.0; let seen = select(-1.0, 1.0, dot(plain, V) > 0.0); let face = normalize(plain) * seen; let N = normalize(plain + vec3f(-fine.x, fine.y * steep, -fine.y)) * seen; // a fall is seen from behind as well
 #else
   let face = vec3f(0, 1, 0); let up = select(-1.0, 1.0, front || g.eye.y > v.at.y + 0.2); var wave = vec2f(0); var width = 1.0; // of what lies there: narrow on crests, for the water is drawn together under them
   for (var i = 0; i < ${WAVES}; i++) {
@@ -653,7 +658,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   var alpha = smoothstep(0.0, 0.22, thick + dist * 0.002);
   // how deep that lies, and how deep the water is altogether: a bed makes it bright, a post or the side of a ship does not. Both in lengths of sight
 #if STREAM
-  if (seen < 0.0 || v.run.z > 0.3) { thick = min(thick, 0.5); } let deep = thick * abs(V.y) / m.uClear.x; let column = deep; // a fall is a thin sheet, and so is what hangs over its edge
+  if (seen < 0.0 || steep > 0.3) { thick = min(thick, 0.5); } let deep = thick * abs(V.y) / m.uClear.x; let column = deep; // a fall is a thin sheet, and so is what hangs over its edge
 #elif BED
   let deep = max(min(bed, thick * max(V.y, 0.25) + 0.02), 0.0) / m.uClear.x; let column = mix(deep, max(bed, 0.0) / m.uClear.x, own * (1.0 - strange));
 #else
@@ -728,10 +733,13 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   if (m.uSea.w > 0.0) {
     var spread = 0.92; var whole = 0.0; var strand = 1.0;
 #if STREAM
-    let side = abs(v.uv.x * 2.0 - 1.0); let fall = v.run.z; foam = smoothstep(0.62, 0.95, textureSample(tRip, tRipS, vec2f(v.uv.x * 1.3 + 0.3, v.uv.y * 0.05 - time * 0.06)).a + pow4(side) * 0.22 + fall * 0.4) * (0.1 + 0.6 * smoothstep(0.03, 0.3, fall));
+    let side = abs(v.uv.x * 2.0 - 1.0); let fall = steep; foam = smoothstep(0.62, 0.95, textureSample(tRip, tRipS, vec2f(v.uv.x * 1.3 + 0.3, v.uv.y * 0.05 - time * 0.06)).a + pow4(side) * 0.22 + fall * 0.4) * (0.1 + 0.6 * smoothstep(0.03, 0.3, fall));
     let across = (v.uv.x - 0.5) * m.uBox.x; let s1 = textureSample(tRip, tRipS, vec2f(across * 0.17 + 0.1, v.uv.y * 0.021 - time * 0.24)).a; let s2 = textureSample(tRip, tRipS, vec2f(across * 0.43 + 0.4, v.uv.y * 0.043 - time * 0.5)).a; let s3 = textureSample(tRip, tRipS, vec2f(across * 1.1, v.uv.y * 0.09 - time * 1.0)).a; // it comes down in strands, which outrun each other
     strand = smoothstep(0.36, 0.72, s1 * 0.4 + s2 * 0.36 + s3 * 0.26); foam = max(foam, smoothstep(0.2, 0.0, thick * V.y) * smoothstep(0.3, 0.7, lace) * (0.3 + 0.7 * smoothstep(0.05, 0.4, fall))); foam = mix(foam, 0.12 + 1.05 * strand + 0.4 * smoothstep(0.6, 1.0, side), smoothstep(0.25, 0.7, fall));
     if (v.foot > 0.01) { let a = textureSampleGrad(tRip, tRipS, v.at.xz * 0.24 - v.run.xy * time * 0.21, ex * 0.24, ey * 0.24); let b = textureSampleGrad(tRip, tRipS, v.at.zx * 0.41 + v.run.xy * time * 0.13, ex.yx * 0.41, ey.yx * 0.41); foam = max(foam, smoothstep(0.62, 0.4, a.a * 0.5 + b.a * 0.4 + 0.8 * (1.0 - v.foot) - 0.3 * max(a.b, b.b)) * smoothstep(0.0, 0.3, v.foot)); } // and boils up at its foot
+#if WIDE // white where it is torn over stones, which stay where they are
+    let rush = smoothstep(0.08, 0.42, v.run.z) * (1.0 - steep); let torn = textureSample(tRip, tRipS, vec2f(across * 0.3 + 0.7, v.uv.y * 0.13 - time * 0.55)).a * 0.45 + textureSample(tRip, tRipS, vec2f(across * 0.12 + 0.2, v.uv.y * 0.045 - time * 0.19)).a * 0.35 + textureSample(tRip, tRipS, v.at.xz * 0.09).a * 0.3; foam = max(foam, smoothstep(0.5, 0.74, torn + pow4(side) * 0.1 + smoothstep(0.4, 0.62, v.run.z) * 0.12 - (1.0 - rush) * 0.22) * smoothstep(0.0, 0.25, rush) * 0.9);
+#endif
 #else
     let depth = v.at.y - on.y;
 #if BED // a floor or a road that comes up out of the water has a shore of its own, what stands in it a rim of foam
@@ -763,13 +771,13 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
     puff = normalize(N + vec3f(bubbles.b - 0.5, 0, bubbles.a - 0.5) * (2.4 * (1.0 - further))); foam *= 1.0 - (1.0 - further) * ((0.25 + 0.25 * close) * (1.0 - bubbles.g) + 0.4 * smoothstep(0.3, 0.95, order)) /* marbled, also where it is closed */ - 0.2 * close * (1.0 - whole); col = mix(col, (mix(m.uDeep, m.uShallow, 0.35) + 0.08) * light, whole * 0.45 * (1.0 - further) * m.uSea.w * (1.0 - foam));
 #endif
 #if STREAM
-    strand = mix(1.0, 0.8 + 0.65 * strand, v.run.z);
+    strand = mix(1.0, 0.8 + 0.65 * strand, steep);
 #endif
     let white = strand * (sky + g.sunColor * (lit * saturate(dot(puff, g.sunDir)) * 0.318) + (light - sky - sun * 0.3)) * mix(vec3f(0.9, 0.93, 0.93), m.uShallow * 1.4 + 0.3, step(0.001, m.uClear.z) * 0.8);
     col = mix(col, white, foam * spread); show *= 1.0 - foam * spread; alpha = max(alpha, foam * smoothstep(0.0, 0.05, thick));
   }
 #if STREAM
-  alpha *= mix(1.0, smoothstep(1.0, 0.72, abs(v.uv.x * 2.0 - 1.0) + (lace - 0.4) * 0.5), smoothstep(0.3, 0.8, v.run.z)); // a fall frays at its sides
+  alpha *= mix(1.0, smoothstep(1.0, 0.72, abs(v.uv.x * 2.0 - 1.0) + (lace - 0.4) * 0.5), smoothstep(0.3, 0.8, steep)); // a fall frays at its sides
 #endif
 #if GLOWS
   let bubble = smoothstep(0.55, 0.9, textureSample(tRip, tRipS, q * 0.07 + m.uScroll.xy * 0.4).a); col += m.uGlowCol * m.uClear.z * (0.35 + bubble * 0.9) * (0.85 + 0.15 * sin(time * 1.3 + q.x * 0.4));

@@ -62,7 +62,7 @@ game({
       if (!spot || plane.dist(e) < 30) g.hud.toast(spot ? 'It is right there' : 'No room for a plane here'); else { plane.reset(spot, Math.atan2(e.pos.x - spot.x, e.pos.z - spot.z)); g.fx('dust', spot, { scale: 4 }); g.sfx('human_whistle', { at: e }); g.hud.toast('Down it comes', { icon: 'check' }) }
     }))
     g.on('found', () => { if (places.every((p) => p.found)) g.after(4, () => g.win({ title: 'The map is finished', text: 'Five names, and every one of them yours.', stars: 3, best: { Time: g.time } })) })
-    g.hud.goal('Put *five places* on the map', { value: () => `${places.filter((p) => p.found).length} / 5` }); g.hud.hint('Your plane is on the strip: [interact] to climb in'); g.after(26, () => g.hud.hint('[interact] climbs out, up here as well: then hold [jump] and glide', { once: 'glide out' }))
+    g.hud.goal('Put *five places* on the map', { at: null, value: () => `${places.filter((p) => p.found).length} / 5` }); g.hud.hint('Your plane is on the strip: [interact] to climb in'); g.after(26, () => g.hud.hint('[interact] climbs out, up here as well: then hold [jump] and glide', { once: 'glide out' }))
     RUMOURS.forEach((r, i) => g.after(70 + i * 75, () => { if (places.filter((p) => p.found).length < 2 + i) g.hud.toast(r, { icon: 'map', seconds: 5 }) })); g.sky.set({ time: 17.5 }, 900) // the day goes by while one looks round
   },
 })

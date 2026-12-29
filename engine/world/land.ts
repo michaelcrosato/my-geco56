@@ -60,9 +60,9 @@ export class Land {
   private vast(t: Wide) {
     const { o } = this, low = o.level, own = o.height; t.nature = (p, given) => { const n = own ? Nature.net(p.step).w ** 2 : SIDE * SIDE; if (given && !own) p.h.set(given.subarray(0, n)); else this.nature.piece(p.x, p.z, p.step, p.h, own && ((x, z, n) => this.shaped(x, z, n)), given); if (p.step < 8) p.grain = given ? given.subarray(n) : Nature.grain(p.x, p.z, p.step, new Float64Array(2 * SIDE * SIDE)) }; if (own) this.steady(own)
     const at = own ? (x: number, z: number, cell: number) => this.shaped(x, z, this.full(x, z, cell)) : this.full
-    t.plan = this.plan = new Plan(t.half, at, low); t.stamp(ALL, (p) => { p.sea.fill(low === null || o.ice ? -1000 : low) }, [])
+    t.plan = this.plan = new Plan(t.half, at, low); t.stamp(ALL, (p) => { p.sea.fill(low === null || o.ice ? -1000 : low); for (let k = 3; k < p.mask.length; k += 4) p.mask[k] = 255 /* grass may grow wherever nothing says no */ }, [])
     const shy = (x: number, z: number) => x * x + z * z < 4900 || (o.flat ?? []).some((f) => (f.x - x) ** 2 + (f.z - z) ** 2 < (f.r + 40) ** 2)
-    for (const r of this.plan.rivers(o.rivers ?? 0, o.seed % 991, shy)) { this.rivers.push(r); const run = along(r); t.stamp(boxOf(r, 76), (p) => digValley(p, r, run), pieces(r, 40)) }
+    for (const r of this.plan.rivers(o.rivers ?? 0, o.seed % 991, shy)) { this.rivers.push(r); const run = along(r); t.stamp(boxOf(r, 76), (p) => digValley(p, r, run, o.ice ? null : low), pieces(r, 40)) }
     if (o.ice && low !== null) t.stamp(ALL, ({ h }) => { for (let k = 0; k < h.length; k++) if (h[k] < low - 0.03) h[k] = low - 0.03 }, []) // lakes are frozen, level with their shores: one walks on them
     if (!own) this.level(0, 0, 9, 34, Math.max(this.mean(0, 0, 10), (low ?? -1e9) + 1.1))
     for (const f of o.flat ?? []) this.site(f, low)
@@ -204,7 +204,7 @@ export class Land {
     mask[k * 4] = Math.round(clamp(0.5 + v * 0.9 - 0.08) * 255)
     const wet = o.ice ? 0 : 1 - smooth(0.25, 1.5, y - low); mask[k * 4 + 2] = Math.max(this.t.wide ? mask[k * 4 + 2] : 0, Math.round(clamp(wet * 0.9) * 255 * (low > -1e8 ? 1 : 0)))
     const path = mask[k * 4 + 1] / 255
-    mask[k * 4 + 3] = Math.round(255 * o.cover * clamp(1 + (g - 0.15) * 2.4 * patch * 2, clamp(0.44 - patch * 0.36), 1) * (1 - smooth(0.55, 0.85, slope)) * (1 - smooth(0.45, 0.75, path)) * smooth((o.dry ?? 0.6) * 0.3, o.dry ?? 0.6, y - low + g * 0.3))
+    mask[k * 4 + 3] = Math.round((this.t.wide ? mask[k * 4 + 3] : 255) * o.cover * clamp(1 + (g - 0.15) * 2.4 * patch * 2, clamp(0.44 - patch * 0.36), 1) * (1 - smooth(0.55, 0.85, slope)) * (1 - smooth(0.45, 0.75, path)) * smooth((o.dry ?? 0.6) * 0.3, o.dry ?? 0.6, y - low + g * 0.3))
   }
 }
 const CROWNS = new Float64Array(((SIDE + 1) / 2) ** 2)

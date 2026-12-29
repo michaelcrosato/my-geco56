@@ -59,12 +59,12 @@ export function digBed(t: Grid, line: Course, width: number, depth: number, free
   })
 }
 /** Cuts the valley of a river into a land of kilometres: its bed, and banks that rise the gentler the wider they have to reach. From afar, where the points of the land lie farther apart than it is wide, it stays as a dent. */
-export function digValley(t: Grid, line: (XZ & { y: number; w: number })[], at: number[]) {
+export function digValley(t: Grid, line: (XZ & { y: number; w: number })[], at: number[], low: number | null) {
   const h = t.h, wide = t.step * 0.7; let q = 0
   t.along(line, 74, (k, d, run, x, z) => {
     while (q > 0 && at[q] > run) q--; while (q < at.length - 2 && at[q + 1] < run) q++
-    const f = clamp((run - at[q]) / Math.max(1e-6, at[q + 1] - at[q])), a = line[q], b = line[q + 1], y = a.y + (b.y - a.y) * f, w = Math.max((a.w + (b.w - a.w) * f) / 2 * (1 + 0.2 * noise2(run / 17, 3.7, 7)), wide), e = d - w + noise2(x / 6, z / 6, 44) * Math.min(0.5, w * 0.1), deep = 0.35 + w * 0.13, was = h[k], reach = clamp(Math.abs(was - y) * 1.5, 5, 66)
-    if (e < 0) h[k] = Math.min(was, y - hollow(deep, -e, w * 0.9)); else if (e < reach) { const v = y + Math.min(0.5, e * RISE) + (was - y) * smooth(0.6, reach, e); h[k] = e < 1.4 + t.step ? Math.max(v, y + Math.min(0.2, e * RISE)) : was > y ? Math.min(was, v) : v } else return
+    const f = clamp((run - at[q]) / Math.max(1e-6, at[q + 1] - at[q])), a = line[q], b = line[q + 1], y = Math.max(a.y + (b.y - a.y) * f, low === null ? -Infinity : low - 0.02), w = Math.max((a.w + (b.w - a.w) * f) / 2 * (1 + 0.2 * noise2(run / 17, 3.7, 7)), wide), e = d - w + noise2(x / 6, z / 6, 44) * Math.min(0.5, w * 0.1), deep = 0.35 + w * 0.13, was = h[k], reach = clamp(Math.abs(was - y) * 1.5, 5, 66)
+    if (e < 0) { const up = low === null ? 9 : y - low, bar = low === null ? -Infinity : low + (up > 0.12 ? Math.min(0.14, up - 0.12) : -deep * (1 - up / 0.12)) /* its bed lies above the sea until it gets there, or one saw the surf run up under it */; h[k] = Math.min(was, Math.max(bar, y - hollow(deep, -e, w * 0.9))) } else if (low !== null && was < low + 0.02) return /* that is the sea: its mouth stays open */; else if (e < reach) { const v = y + Math.min(0.5, e * RISE) + (was - y) * smooth(0.6, reach, e); h[k] = e < 1.4 + t.step ? Math.max(Math.min(v, Math.max(was, y + 0.2)), y + Math.min(0.2, e * RISE)) : was > y ? Math.min(was, v) : v } else return
     if (e < 7) soak(t, k, x, z, e, y)
   })
 }
