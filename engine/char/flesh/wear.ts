@@ -73,7 +73,7 @@ export class Wardrobe {
     const { f, k, over } = this, g = Math.max(over.legs, 0) + 0.009 * k * o.wide, y = this.high(0.92), up = Math.max(g, over.trunk + 0.003 * k)
     const seat = this.waist(trunk(f, up, 1).filter((b) => b.form === 'ball' && b.at[1] < this.high(1.3)), y, 0.008 * k), blobs = [...seat, ...[0, 1].flatMap((i) => leg(f, i as 0 | 1, g, ends[i], { flare: (o.flare ?? 0) * k, loose: 0.8 }))]
     const folds: Fold[] = [], a = 0.008 * k * o.folds
-    for (const i of [0, 1] as const) { const to = ends[i]; const s = SIDES[i], T = f.at(`thigh_${s}`), C = f.at(`calf_${s}`), A = f.at(`foot_${s}`), d = unit(sub(A, T)); if (a) { folds.push({ at: add(C, [0, 0, -0.02 * k]), dir: d, r: 0.12 * k, n: 21 / k, deep: a, slant: 0.4 }, { at: add(T, [0, -0.03 * k, 0.05 * k]), dir: unit([sign(i) * 0.5, -0.85, 0]), r: 0.12 * k, n: 19 / k, deep: a * 0.7, slant: 0 }); if (to > 1.8) folds.push({ at: mix(C, A, 0.92), dir: d, r: 0.12 * k, n: 25 / k, deep: a * 1.1, slant: 0.35 }) } }
+    for (const i of [0, 1] as const) { const to = ends[i]; const s = SIDES[i], T = f.at(`thigh_${s}`), C = f.at(`calf_${s}`), A = f.at(`foot_${s}`), d = unit(sub(A, T)); if (a) { folds.push({ at: add(C, [0, 0, -0.02 * k]), dir: d, r: 0.12 * k, n: 21 / k, deep: a, slant: 0.4 }, { at: add(T, [0, -0.03 * k, 0.05 * k]), dir: unit([sign(i) * 0.5, -0.85, 0]), r: 0.12 * k, n: 19 / k, deep: a * 0.25, slant: 0 }); if (to > 1.8) folds.push({ at: mix(C, A, 0.92), dir: d, r: 0.12 * k, n: 25 / k, deep: a * 1.1, slant: 0.35 }) } }
     f.layer({ ...this.look(o, 'legs'), blobs, h: 0.0178, even: ends[0] === ends[1], covers: true, deep: DEEP, folds }); this.low = blobs; this.worn.push(blobs); over.legs = g
     const H = new Heap(), w = 0.018 * k
     for (const i of [0, 1] as const) { const s = SIDES[i], T = f.at(`thigh_${s}`), C = f.at(`calf_${s}`), A = f.at(`foot_${s}`), to = ends[i], shin = to > 1, p = shin ? C : T, q = shin ? A : C, l = size(sub(q, p)); band(H, cuff(f, blobs, LEG[i], p, q, (shin ? to - 1 : to) - w * 0.42 / l), w, 0.005 * k, { closed: true }) } f.patch({ ...this.look(o, 'legs'), c: o.trim ?? shade(o.c, 0.86), much: 0, stuff: STUFF[o.stuff].id, ...H.arrays })
@@ -103,7 +103,7 @@ export class Wardrobe {
   }
   /** Small round things sewn on in a row down the front. */
   buttons(c: V3, from: number, to: number, n: number, r = 0.0085, x = 0, metal = 0) {
-    const { f, k } = this; let was = -1e9; for (let i = n; i--;) { const y = this.high(from + (to - from) * i / Math.max(1, n - 1)), s = onto(f, this.outer, [x * k, y, f.n.tall], [0, 0, -1]); if (!s || s.p[2] < was - 0.03 * k) continue /* there it is open */; was = s.p[2]; knob(f, s, r * k, 0.0045 * k, { c, rough: metal ? 0.3 : 0.45, metal, stuff: metal ? STUFF.metal.id : 0, region: f.region('buttons', c) }) }
+    const { f, k } = this; let was = -1e9; for (let i = n; i--;) { const y = this.high(from + (to - from) * i / Math.max(1, n - 1)), s = onto(f, this.outer, [x * k, y, f.n.tall], [0, 0, -1]); if (!s || s.p[2] < was - 0.1 * k) continue /* there it is open */; was = s.p[2]; knob(f, s, r * k, 0.0045 * k, { c, rough: metal ? 0.3 : 0.45, metal, stuff: metal ? STUFF.metal.id : 0, region: f.region('buttons', c) }) }
   }
 }
 /** A button: a flat dome on the skin. */
