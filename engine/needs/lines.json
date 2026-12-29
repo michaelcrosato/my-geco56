@@ -10,7 +10,7 @@
   "render/renderer": ["always"],
   "input/actions": { "*": ["=&-controls"], "gas brake drift boost honk lookback": ["vehicleControls()", "=&-controls"], "fire next lock drift roll boost gas brake": ["flightControls()", "=&-controls"], "confirm cancel": [":challenges", "battleControls()", "=&-controls"], "special": [".rhythm", ":rhythm", "=&-controls"] },
   "input/devices": ["always"],
-  "input/glyphs": { "*": ["-menu"], "steer aloneleft aloneright holdleft holdright": ["vehicleControls()", "gas"] },
+  "input/glyphs": { "*": ["-menu"], "steer aloneleft aloneright holdleft holdright": ["vehicleControls()", "gas"], "lanes free tap": [".runner"] },
   "input/input": ["-menu"],
   "input/keyboard": ["always"],
   "input/pads": ["-menu"],

@@ -3,7 +3,7 @@ import { Vector3 } from 'three'
 import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
 import { angleTo, clamp, damp, Rng, wrapAngle } from '../../core/math'
-import type { Input, Player } from '../../input/input'
+import type { Player } from '../../input/input'
 import type { Prize } from './fair'
 import { figure } from '../figure'
 import type { Maker } from '../../render/sculpt'
@@ -13,6 +13,7 @@ import { Chaser } from './chaser'
 import { Layer, type Laid } from './lay'
 import { AIR, DOWN, DUCK, Field, FEEL, floorAt, JUMP, LEFT, Legs, manner, newManner, NONE, OUT, RAIL, RIGHT, RUN, step, WALL, type Manner, type Solid } from './rules'
 import type { GiftSpot, RunnerThing, TargetSpot } from './stretch'
+import { RunnerPilot, type Wheel } from './pilot'
 import { SEATS } from './rides'
 import type { RunnerRide, RunnerSetup } from './setup'
 import type { Show } from './show'
@@ -48,8 +49,11 @@ export class RunnerState {
   private manner(k: number) { manner(this.m, k, this.height); if (this.who.power('boots')) { this.m.leap *= 1.28 } }
 
   // ---- hands ----
+  /** @internal The computer runs for him. */ pilot?: RunnerPilot; private readonly own: Hands = { move: { x: 0, y: 0 }, pointer: { tap: false }, _own: false, isForced: true, pressed: () => false, set(o) { this.move.x = o.move[0]; this.move.y = o.move[1] } }
+  /** Lets the computer run for him, as well as somebody of that skill, 0 to 1; false: himself again. */
+  drive(skill: number | false = 0.9) { if (skill === false) { this.pilot = undefined; const p = this.player; if (p && !p.bot) p.input.free() } else this.pilot = new RunnerPilot(this.run, this, skill) }
   /** What is pressed on this step, by whatever there is: a flick of the stick, a key, a button, a stroke of a finger. Three presses may wait. */
-  private hands(i: Input) {
+  private hands(i: Hands) {
     const { m, legs, queue } = this, { x, y } = i.move, has = (n: string) => this.run.g.inputs.index.has(n), push = (a: number) => { if (queue.length < 3) queue.push(a) }, own = i._own; i._own = true
     if (m.lanes) { const d = Math.abs(x) > 0.5 && Math.abs(x) > Math.abs(y) * 0.8 ? Math.sign(x) : Math.abs(x) < 0.3 ? 0 : this.ox; if (d && d !== this.ox) push(d < 0 ? LEFT : RIGHT); this.ox = d } else { legs.steer = Math.abs(x) < 0.08 ? 0 : x; legs.lift = Math.abs(y) < 0.08 ? 0 : y; const d = Math.abs(x) > 0.75 ? Math.sign(x) : Math.abs(x) < 0.4 ? 0 : this.ox; if (d && d !== this.ox && this.run.corner(this.s)) push(d < 0 ? LEFT : RIGHT); this.ox = d }
     if (m.lanes || !m.rows) { const d = Math.abs(y) > 0.55 && Math.abs(y) > Math.abs(x) * 0.8 ? Math.sign(y) : Math.abs(y) < 0.3 ? 0 : this.oy; if (d && d !== this.oy) push(d > 0 ? JUMP : DOWN); this.oy = d }
@@ -61,7 +65,7 @@ export class RunnerState {
   /** @internal */ tick(dt: number) {
     const { run, legs, going: w, who } = this, p = this.player, { g } = run; this.was = this.s; w.tripped += dt; this.trip += dt; this.pressed += dt; if (this.safe > 0) this.safe -= dt; if (this.skipped > 0) this.skipped -= dt; w.on = !who.parent && who.alive
     if (!w.on) return; if (!this.alive) { this.ends(dt); return }
-    const held = (who as { rooted?: number }).rooted ?? 0, wait = held > 0 || run.waits; if (p && !wait) this.hands(p.input)
+    const held = (who as { rooted?: number }).rooted ?? 0, wait = held > 0 || run.waits; const i: Hands | undefined = p && !run.g.demo ? p.input : this.pilot && this.own; if (this.pilot && i && !wait) this.pilot.tick(i); if (i && !wait) this.hands(i)
     const k = run.share(this.s); this.manner(k); const back = Math.min(1, this.trip / BACK), top = run.speedAt(this.s) * (LEFT_OVER + (1 - LEFT_OVER) * back) * this.boost(); this.speed = wait ? 0 : this.speed < top ? Math.min(top, this.speed + Math.max(9, top * 0.9) * dt) : damp(this.speed, top, 6, dt); w.v = this.speed; this.s += this.speed * dt
     const act = wait ? NONE : this.queue.shift() ?? NONE, before = legs.mode, n = run.field.look(this.was - 1, this.s + 1), { near } = run.field, lane = legs.lane, x = legs.x; if (act) { this.pressed = 0; this.last = act }
     if (this.aloft > 0) this.sails(act, dt); else { step(legs, act, this.was, this.s, near, n, this.m, dt); if (legs.met) this.meets(legs.met, legs.how, x) }
@@ -133,7 +137,7 @@ export class RunnerState {
   /** Points beside the metres, and a word for it. @internal */
   praise(what: string, points: number) { this.score += points * this.run.times; this.who.emit('praise', what, this.who, points) }
   /** The chaser: near after a stumble, else far behind. */
-  private chase(dt: number) { if (this.near > 0) this.near -= dt; this.chased = damp(this.chased, this.near > 0 ? 1 : 0, this.near > 0 ? 3.2 : 0.8, dt) }
+  private chase(dt: number) { if (this.run.g.demo) { this.chased = 0.86; return } if (this.near > 0) this.near -= dt; this.chased = damp(this.chased, this.near > 0 ? 1 : 0, this.near > 0 ? 3.2 : 0.8, dt) }
 
   // ---- where he is ----
   private place(dt: number) {
@@ -154,6 +158,7 @@ function aims(run: RunnerGame, x: TargetSpot): { s: number; e: Entity } {
   e.on('death', (i: { from?: Entity }) => { const w = run.all.find((q) => q.who === i?.from) ?? run.all[0]; w.praise('hit', x.o.points ?? 50); g.sfx('ding', { at: e }); g.fx('stars', e, { sfx: false }) }); return { s: x.s, e }
 }
 const disc = (m: Maker) => { m.paint('#7a5a3a', 'wood'); m.box(0.1, 1.3, 0.1, 0.015).at(0, 0.65, 0); for (const [r, c] of [[0.5, '#e0432f'], [0.36, '#f6efe0'], [0.21, '#e0432f'], [0.08, '#f6efe0']] as const) { m.paint(c, 'paint'); m.cylinder(r, 0.08 + (0.5 - r) * 0.1, { sides: 24 }).turn(Math.PI / 2, 0, 0).at(0, 1.4, 0) } }
+/** What is read of whoever plays, or of the computer that runs on a title. */ interface Hands extends Wheel { readonly move: { x: number; y: number }; readonly pointer: { tap: boolean }; _own: boolean; pressed(name: string): boolean }
 const UPS = ['jump', 'up', 'rise'], DOWNS = ['slide', 'crouch', 'roll', 'down', 'dive']
 
 /** What g.runner gives: the run that is on. */

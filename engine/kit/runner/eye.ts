@@ -40,6 +40,12 @@ export class Eye {
     }
     cam.position.copy(_p); cam.lookAt(_a); cam.rotateZ(this.lean); this.told(rig, m); return (upright ? 12 : 0) + this.wide
   }
+  /** On a title: ahead of him and a little aside, low, going along backwards, so that one sees his face, who comes after him and where they run. */
+  title(rig: CameraRig, m: Seen, t: number) {
+    // The lettering is above or in the middle, buttons below: he runs to the right of them, or between them on an upright phone.
+    const { way } = this, h = m.height, { aspect } = rig.three, tall = aspect < 0.8, fov = tall ? 50 : 42, d = (2.4 + h * 1.05) * (tall ? 1.25 : 1), half = d * Math.tan(fov * Math.PI / 360), side = 0.7 + Math.sin(t * 0.16) * 0.8
+    way.place(m.s + d, m.x + side, h * 0.55 + 0.2 * Math.sin(t * 0.23), _p); way.place(m.s, m.x + (tall ? 0 : half * aspect * 0.52), h * 0.52 + half * (tall ? 0.08 : 0.2), _a); rig.look(_p, _a, fov)
+  }
   /** What others read of a view: which way it looks, and how far off its subject is. */
   private told(rig: CameraRig, m: Seen) { rig.three.getWorldDirection(_d); rig.yaw = Math.atan2(_d.x, _d.z); rig.pitch = -Math.asin(clamp(_d.y, -1, 1)); this.way.place(m.s, m.x, m.y + m.height / 2, _a); rig.aim.copy(_a); rig.focus = rig.three.position.distanceTo(_a) }
 }

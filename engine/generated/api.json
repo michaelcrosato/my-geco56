@@ -16080,6 +16080,11 @@
      "doc": "What he does: 'run' 'jump' 'slide' 'rail' 'wall' 'out'."
     },
     {
+     "name": "drive",
+     "sig": "drive(skill?: number | false)",
+     "doc": "Lets the computer run for him, as well as somebody of that skill, 0 to 1; false: himself again."
+    },
+    {
      "name": "end",
      "sig": "end: string",
      "doc": "How it ended: 'front' 'fell' 'caught' 'finish'."
