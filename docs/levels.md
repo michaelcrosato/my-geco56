@@ -15,7 +15,7 @@ const l = g.level(`
   rooms: { L: 'library' },
 })
 ```
-**Letters**: `#` wall, `.` floor, `+` door, `:` arch, `=` window, `~` water, `^ v < >` stairs up that way (out, on the top storey), `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), `,` pavement, space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`. Storeys: an array of maps, lowest first. Best: rooms of 2 to 5 cells.
+**Letters**: `#` wall, `.` floor, `+` door, `:` arch, `=` window, `~` water, `^ v < >` stairs up that way, 2 or 3 in a row, `o` pillar, `*` lamp, `%` hidden door, `_` second floor (carpet, grass), `,` pavement, space nothing. Others need a legend entry: `(at, cell) =>`, a model name, `{ model, …options }`, `{ door: 'key name' }`, `'mark'`. Storeys: maps, lowest first. Best: rooms of 2 to 5 cells.
 
 | style | cell, height | rooms |
 |---|---|---|
@@ -25,7 +25,7 @@ const l = g.level(`
 | cave · mine | 3, 5 · 3.7 | cavern den camp · dig minestore camp |
 | sewer | 3, 3.8 | pump drains den store |
 | tavern | 2.5, 3.3 | taproom kitchen sleep cellar |
-| house | 1.6, 2.7 | living kitchen bedroom bathroom study dining |
+| house · barn | 1.6 · 2.5, 2.7 · 4.2 | living kitchen bedroom bathroom study dining · haybarn stable hayloft |
 | office · school | 1.8 · 2, 3 | desks meeting boss servers lounge archive · classroom library science staff canteen |
 | hospital | 1.8, 3 | ward surgery reception medstore waiting |
 | warehouse | 3, 7 | racks loading workshop |
@@ -51,7 +51,7 @@ g.use(radio, { label: 'Take', run: () => radio.take() })
 
 **From outside**, on a `g.world` or `g.plane`, it is a house (`outside: { … }`): docs houses.
 
-**Options**: `dress` 0 to 2 (furniture), `night`, `wall`, `floor`, `roof`, `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'` (lava and acid burn), `ceiling: false`, `cell`, `tall`, `at`, `seed`.
+**Options**: `dress` 0 to 2, `night`, `wall`, `floor`, `roof`, `door: 'scifi'`, `liquid: 'lava' | 'acid' | 'slime' | 'pit'`, `ceiling: false`, `cell`, `tall`, `at`, `rot` (quarters), `seed`.
 
 `l.at(col, row, floor)`, `l.find('E')`, `l.rooms` (`theme center min max next cells`), `l.roomAt(p)`, `l.random({ room, from, away })`, `l.free(p, r)`, `l.inside(p)`, `l.nearest(p)`, `l.doors`, `l.open(door | place | 'gold')`, `l.unlock('gold')`, `l.lamps` (`power color on`), `l.power`, `l.size`, `l.remove()`.
 

@@ -45,6 +45,7 @@ test('only what somebody can see from outside has a face, and nothing of it stay
   const g = await land(), kids = () => g.scene.children.length, solid = () => g.physics.world.colliders.len(), was = [kids(), solid(), g.entities.length], face = (o, map = HUT) => { const l = g.make(map, o), f = !!l.front; l.remove(); return f }
   assert.deepEqual([face({}), face({ outside: false }), face({ at: [0, -30, 0] }), face({ at: [0, 40, 0] }), face({ at: [0, 40, 0], outside: true }), face({ ceiling: false }), face({ style: 'village' })], [true, false, false, false, true, false, false])
   assert.deepEqual([kids(), solid(), g.entities.length], was)
+  const n = field.errors(true).length; assert.equal(face({ at: [446, 0, 0] }), false); assert.match(field.errors(true).slice(n).join(), /the ground ends beside the house at \[446, 0\][\s\S]*outside: true/)
 })
 test('houses of a village that one can enter have faces of their own, each another one', async () => {
   const g = await land(), l = g.make([['..............', '.##=##..##=##.', '.#...#..#...#.', '.=...=..=.^.=.', '.#...#..#.^.#.', '.##+##..##+##.', '..............'], ['              ', '        ##=## ', '        #...# ', '        =...= ', '        #...# ', '        ##=## ', '              ']], { style: 'village', around: false }), H = l.front, { T, wrong } = shape(H)
