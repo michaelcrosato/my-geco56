@@ -265,7 +265,7 @@ export class Bot {
     const mine = (e?: Entity) => !!e && g.players.some((p) => p.entity === e), rival = (e: Entity) => e.alive && e.maxHp > 0 && !mine(e) && (e.is('enemy') || !!e.team && e.team !== (player.entity?.team ?? 'heroes') && !e.is('neutral'))
     // Listeners end with their scene: in the next one it begins to listen, and to look about, anew.
     const listen = () => {
-      seen = new Set(); tries = new Map(); goal = null; round = 0
+      seen = new Set(); tries = new Map(); goal = null; round = 0; g.on('morning', () => { tries = new Map(); for (const u of this.in._usable ?? []) u.$used = 0 }) // a new day: the shop is open again
       g.on('hurt', (e: Entity, i: { from?: Entity; kind?: string; amount: number }) => { if (mine(e)) { lastHit = i.from ? kind(i.from) : i.kind || 'the world'; if (i.from && !mine(i.from)) row(i.from).taken += i.amount } else if (rival(e) || met.has(e)) row(e).dealt += i.amount })
       g.on('death', (e: Entity) => { if (met.has(e)) { row(e).beaten++; news++ } }); if (typeof until === 'string') g.on(until, () => { heard = true })
     }
@@ -306,6 +306,7 @@ export class Bot {
       if (dare && there !== undefined && tried(dare) < 3) { to(dare, 'the goal', there, 90, { near: 0.5, fights: false, arrive: async () => { tries.set(dare, tried(dare) + 1) } }); continue }
       const enemies = arms ? g.entities.filter(rival) : [] /* nothing to fight with: it goes about its errands */, foe = pick(enemies.filter((e) => wanted.includes(e)), 3) ?? pick(enemies, 3, 12); if (foe) { const q: Goal = goal = { what: foe, foe, name: kind(foe), t: 0, most: 45 }; this.foe = foe; a.attack(foe, { timeout: 60 }).then(...ends(q)); continue }
       if (ask && tried(ask.key) < 4) { errand(); continue }
+      if (g._gardens?.(player)) { idle = 0; dull = 0; continue } // a field that asks for something
       const item = pick(wanted.filter((e) => !rival(e)), 3) ?? pick(items, 2, 16) ?? pick(items.filter((e) => e.is('key') || e.data.key), 3); if (item) { const hand = use.some((u) => u.e === item); to(item, item.label, item, 14, { near: hand ? 1.4 : 0.15, thing: item, arrive: async () => { if (hand) { await this.look(item); await this.pass(0.1); this.press('interact'); await this.pass(0.3) } tries.set(item, tried(item) + 1); news++ } }); continue }
       const ready = use.filter((u) => !u.done && u.e.alive && !u.$used && (!u.o.when || u.o.when(h)) && !u.o.needs?.(h) && !u.e.is('hideout') && !u.e.data.$inside), byE = new Map(ready.map((u) => [u.e, u])), thing = pick([...byE.keys()], 2); if (thing) {
         const u = byE.get(thing)!; to(thing, `${this.word(u)} (${thing.label})`, thing, 30, { near: Math.min(1.5, (u.o.r ?? 2.2) * 0.7), arrive: async () => { await this.look(thing); await this.handle(u); u.$used = round + 1; news++; tries.set(thing, tried(thing) + 0.5) } }); continue
@@ -319,6 +320,7 @@ export class Bot {
       // Whoever has a map to fill goes and looks.
       const blank = [...g.map?.places ?? []].filter((q) => !q.found && tried(q) < 2).sort((x, y) => x.at.distanceTo(h.pos) - y.at.distanceTo(h.pos))[0]; if (blank) { tries.set(blank, tried(blank) + 1); to(blank, blank.name, blank.at, 40 + blank.at.distanceTo(h.pos) / 2, { near: Math.max(1, (blank.o.r ?? 40) * 0.6) }); continue }
       const door = pick(g.entities.filter((e) => DOORS.some((x) => e.is(x)) && !e.is('level')), 2); if (door) { tries.set(door, tried(door) + 1); to(door, door.label, door, 40, { near: 0.4 }); continue }
+      if (g._gardens?.(player, true)) { idle = 0; continue } // to bed: tomorrow there is something to do again
       // Everything has been seen: use things again if something has changed since, or stroll about in open country.
       if (news && round < 4) { round++; news = 0; for (const u of use) u.$used = 0; for (const [k, v] of tries) tries.set(k, v > 2 ? 1 : 0); for (const z of zones) seen.delete(z); continue }
       const patient = !ask && !!g.missions.now /* a mission that says nothing just now goes on by itself */; if (!L.length && dull < 14 && !patient) { dull++; const p = g.nav.random(h, 34); if (p) { to(p, 'somewhere else', p, 20, { near: 2 }); continue } }

@@ -11,6 +11,7 @@ import { t } from '../ui/lines'
 import { casterOf, type PlayerAbility } from './ability'
 import type { PickupShape } from './combat'
 import type { TossOptions } from './deeds'
+import { keepsOf } from './keep'
 import { CARRIED, thrown, tin, type Carried } from './supplies'
 import { bandage } from './view'
 
@@ -74,6 +75,7 @@ export class Supply implements Carried {
     if (!known) fail(`${where}: the game has no action called "${this.action}", so no button uses it.`, `Add it: game({ controls: ${this.action in { flare: 1, battery: 1, heal: 1, throw: 1 } ? `['${this.action}', …]` : `{ ${this.action}: { label: '${o.label ?? name}', icon: '${o.icon ?? 'package'}' } }`} }), or name another one: { action: 'item' }.`)
     if (!(this.max >= 1)) fail(`${where}: max is ${this.max}.`, 'It is how many one can carry, 1 or more.'); if (o.count !== undefined && !(o.count >= 0 && o.count <= this.max)) fail(`${where}: count is ${o.count}.`, `It is how many each player has at first: 0 to max, which is ${this.max}.`)
     this.label = o.label ?? k?.label ?? known.label; this.icon = o.icon ?? k?.icon ?? known.icon; this.join()
+    keepsOf(g).put(`supply ${name}`, { get: () => [...this.kept], set: (v?: number[]) => { if (v) g.players.forEach((p, i) => { this.kept[i] = v[i] ?? this.kept[i]; if (p.entity && v[i] !== undefined) this.has(p.entity, v[i]) }) } }) // on another day of g.days, too
   }
   private get kept(): number[] { const all: Record<string, number[]> = this.g.state.$supply ??= {}; return all[this.name] ??= [] }
   private place(who: Entity) { return this.g.players.findIndex((p) => p.entity === who) }

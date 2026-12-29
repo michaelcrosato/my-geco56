@@ -11,6 +11,7 @@ import type { Sheet } from '../gpu/pictures'
 import { Work } from '../gpu/work'
 import { offAt, Stand } from '../render/stand'
 import { rigFor, skinnedIn, type Rig } from './anim'
+import { Halfway } from './flesh/bones'
 import { mergeSkinned } from './merge'
 
 /** Bones of the people's skeleton, and how much is written down for each kind of figure: for every bone its place at rest with the one it hangs on, and the three rows that lead from the figure at rest to it; and what carries the first. */
@@ -69,25 +70,29 @@ var<private> Q: array<vec4f, ${N}>; var<private> P: array<vec3f, ${N}>;
 
 /** The shapes of one of the painted people, all in the same measures, with what each corner wears written down beside its colour. */
 function figure(g: Game, name: string): Figure {
-  let f = figures.get(name); if (f) return f; const md = g.assets.model(name, 'people'), meta = md.meta as any, root = cloneSkinned(md.root), rig = rigFor(g, name, md.root, meta.rig); if (meta.rig !== 'universal' || rig.names.length !== N) fail(`"${name}" cannot be one of many.`, "Use the painted people of the library: 'casual_f_1', 'casual_m_2', 'worker_m' … See: ./geco find --kind character modern")
+  const md = g.assets.model(name, 'people'); let f = figures.get(name = md.name); if (f) return f; md.whole?.(); const meta = md.meta as any, root = cloneSkinned(md.root), rig = rigFor(g, name, md.root, meta.rig); if (meta.rig !== 'universal' || rig.names.length !== N) fail(`"${name}" cannot be one of many.`, "Use the painted people of the library: 'casual_f_1', 'casual_m_2', 'worker_m' … See: ./geco find --kind character modern. Or make your own with g.body.")
   root.updateMatrixWorld(true); const all = skinnedIn(root).map((m) => { const n = /_lod\d$/.test(m.parent?.name ?? '') || (m.parent as any)?.isGroup && m.parent !== root ? m.parent!.name : m.name; return { m, i: +(/_lod(\d)$/.exec(n)?.[1] ?? 0) } }), rest = new Float32Array(KIND * 4), levels: Figure['levels'] = [], zero = Array.from({ length: N }, () => new Matrix4()), known = new Set<number>(), pack = (meta.parts ?? []).includes('pack')
   for (let i = 0; i <= Math.max(...all.map((x) => x.i)); i++) {
     const box = new Object3D(); for (const x of all) if (x.i === i) box.add(x.m); if (!box.children.length) continue; mergeSkinned(box, `${name}|${i}|`); const parts = skinnedIn(box) /* each may have bones that the others lack, seen from a place of its own */
-    for (const p of parts) { const { bones, boneInverses: inv } = p.skeleton, at = bones.map((b) => rig.index.get(b.name) ?? 0), k0 = at.findIndex((b) => known.has(b)); if (k0 >= 0) _m.copy(inv[k0]).invert().multiply(zero[at[k0]]); else _m.identity(); at.forEach((b, k) => { if (!known.has(b)) { known.add(b); zero[b].multiplyMatrices(inv[k], _m) } }) }
-    levels.push(parts.map((p) => ({ geo: plain(p, new Matrix4().copy(zero[p.skeleton.bones.map((b) => rig.index.get(b.name) ?? 0)[0]]).invert().multiply(p.skeleton.boneInverses[0]).multiply(p.bindMatrix), p.skeleton.bones.map((b) => rig.index.get(b.name) ?? 0), !!meta.colors?.cloak && !pack, pack), mat: p.material as Material })))
+    // A body of the game's own has more bones than the family. What hangs on one of those goes with the nearest that everybody has, and what turns half as far as a joint is shared between both sides of it.
+    const own = (b: Object3D | null): Kin => { while (b && !rig.index.has(b.name)) { if (b instanceof Halfway && !b.twist) { const i = rig.index.get(b.like); if (i !== undefined) return [Math.max(0, rig.parent[i]), i] } b = b.parent } const i = b ? rig.index.get(b.name)! : 0; return [i, i] }
+    for (const p of parts) { const { bones, boneInverses: inv } = p.skeleton, at = bones.map((b) => rig.index.get(b.name) ?? -1), k0 = at.findIndex((b) => known.has(b)); if (k0 >= 0) _m.copy(inv[k0]).invert().multiply(zero[at[k0]]); else _m.identity(); at.forEach((b, k) => { if (b >= 0 && !known.has(b)) { known.add(b); zero[b].multiplyMatrices(inv[k], _m) } }) }
+    levels.push(parts.map((p) => { const { bones, boneInverses: inv } = p.skeleton, k = bones.findIndex((b) => rig.index.has(b.name)), M = new Matrix4().copy(zero[rig.index.get(bones[k].name)!]).invert().multiply(inv[k]).multiply(p.bindMatrix); return { geo: plain(p, M, bones.map(own), !!meta.colors?.cloak && !pack, pack), mat: p.material as Material } }))
   }
-  const own = new Map<string, Object3D>(); root.traverse((o) => own.set(o.name, o)); rig.names.forEach((b, i) => { const o = own.get(b)!; o.position.toArray(rest, i * 16); rest[i * 16 + 3] = rig.parent[i]; const e = zero[i].elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) rest[i * 16 + 4 + r * 4 + c] = e[c * 4 + r] })
+  const own = new Map<string, Object3D>(); root.traverse((o) => own.set(o.name, o)); const big = own.get(rig.names[0])!.parent!.scale.x, s = meta.kin ? big : 1 /* what carries his bones is so much larger */; rig.names.forEach((b, i) => { const o = own.get(b)!; _v.copy(o.position).multiplyScalar(s).toArray(rest, i * 16); rest[i * 16 + 3] = rig.parent[i]; const e = zero[i].elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) rest[i * 16 + 4 + r * 4 + c] = e[c * 4 + r] * s })
   rig.baseQ.toArray(rest, N * 16); rig.baseP.toArray(rest, N * 16 + 4); figures.set(name, f = { levels, rest, colors: meta.colors ?? {}, pack, tall: meta.tall ?? 1.8, hips: Math.hypot(rest[0], rest[1], rest[2]) / Math.hypot(rig.restP[0], rig.restP[1], rig.restP[2]) || 1 }); return f
 }
+/** The two bones between which what hangs on a bone is shared, mostly one and the same. */ type Kin = [number, number]
 /** A piece of a body in measures that all levels share. */
-function plain(p: SkinnedMesh, M: Matrix4, bones: number[], coat: boolean, pack: boolean): BufferGeometry {
-  const a = p.geometry.attributes, n = a.position.count, g = new BufferGeometry(), pos = new Float32Array(n * 3), nor = new Int16Array(n * 4), col = new Uint16Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), names: string[] = p.geometry.userData.regions ?? []
+function plain(p: SkinnedMesh, M: Matrix4, bones: Kin[], coat: boolean, pack: boolean): BufferGeometry {
+  const a = p.geometry.attributes, n = a.position.count, g = new BufferGeometry(), pos = new Float32Array(n * 3), nor = new Int16Array(n * 4), col = new Uint16Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), names: string[] = p.geometry.userData.regions ?? [], plainly = bones.every(([a, b]) => a === b)
   for (let i = 0; i < n; i++) {
     _v.fromBufferAttribute(a.position as BufferAttribute, i).applyMatrix4(M).toArray(pos, i * 3); _v.fromBufferAttribute(a.normal as BufferAttribute, i).transformDirection(M); nor[i * 4] = _v.x * 32767; nor[i * 4 + 1] = _v.y * 32767; nor[i * 4 + 2] = _v.z * 32767
     const r = a._region ? names[a._region.getX(i)] : '', slot = coat && (r === 'top' || r === 'sleeves') ? 0 : pack && r === 'cloak' ? 5 : SLOTS[r] ?? 0; for (let k = 0; k < 3; k++) col[i * 4 + k] = clamp(a.color ? a.color.getComponent(i, k) : 1) * 65535; col[i * 4 + 3] = slot * 65535 / 8
-    let sum = 0, left = 255; for (let k = 0; k < 4; k++) sum += a.skinWeight.getComponent(i, k); for (let k = 3; k >= 0; k--) { si[i * 4 + k] = bones[a.skinIndex.getComponent(i, k)] ?? 0; const w = k ? Math.round(a.skinWeight.getComponent(i, k) / (sum || 1) * 255) : left; sw[i * 4 + k] = w; left -= w }
+    let sum = 0, left = 255; const by: [number, number][] = []; for (let k = 0; k < 4; k++) { const w = a.skinWeight.getComponent(i, k); sum += w; if (plainly) by.push([bones[a.skinIndex.getComponent(i, k)]?.[0] ?? 0, w]); else for (const b of bones[a.skinIndex.getComponent(i, k)] ?? [0, 0]) { const had = by.find((x) => x[0] === b); if (had) had[1] += w / 2; else by.push([b, w / 2]) } }
+    if (!plainly) by.sort((x, y) => y[1] - x[1]); for (let k = 3; k >= 0; k--) { si[i * 4 + k] = by[k]?.[0] ?? 0; const w = k ? Math.round((by[k]?.[1] ?? 0) / (sum || 1) * 255) : left; sw[i * 4 + k] = w; left -= w }
   }
-  g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 4, true)); g.setAttribute('uv', a.uv); g.setAttribute('color', new BufferAttribute(col, 4, true)); g.setAttribute('skinIndex', new BufferAttribute(si, 4)); g.setAttribute('skinWeight', new BufferAttribute(sw, 4, true)); g.setIndex(p.geometry.index); g.computeBoundingSphere(); g.computeBoundingBox(); return g
+  g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 4, true)); if (a.uv) g.setAttribute('uv', a.uv); for (const n of ['gMat', 'aLie', 'aDye']) if (a[n]) g.setAttribute(n, a[n]) /* what a body of the game's own is made of */; g.setAttribute('color', new BufferAttribute(col, 4, true)); g.setAttribute('skinIndex', new BufferAttribute(si, 4)); g.setAttribute('skinWeight', new BufferAttribute(sw, 4, true)); g.setIndex(p.geometry.index); g.computeBoundingSphere(); g.computeBoundingBox(); return g
 }
 
 /** Three factors up to 8 in one number: three() in the shader takes them apart. */
@@ -118,6 +123,7 @@ export class Extras {
     if (!row) fail('There are no moves for people in this build.', "Write their names in quotes in your code: game({ assets: ['walk', 'idle'] }).")
     this.table = new Float32Array(row * (N + 1) * 4); let at = 0; for (const d of rows) { this.table.set(d, at); at += d.length } const half = Uint16Array.from(this.table, (v) => DataUtils.toHalfFloat(v)); this.film = new DataTexture(half, N + 1, row, RGBAFormat, HalfFloatType); this.film.minFilter = this.film.magFilter = NearestFilter; this.film.generateMipmaps = false; this.film.needsUpdate = true
   }
+  /** How long the legs of such a figure are beside those that the moves were made for. */ stride(kind: number) { return this.figures[kind].hips }
   /** Is this move there? */ has(move: string) { return this.moves.has(move) }
   /** Seconds a move takes, and metres per second it walks at its own pace; 0: it stays where it is. */
   about(move: string): Readonly<Move> | undefined { return this.moves.get(move) }

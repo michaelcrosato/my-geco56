@@ -167,6 +167,8 @@ export interface HudSlotsOptions {
   at?: HudAnchor
   /** Runs when one is tapped or clicked. */
   pick?: (index: number) => void
+  /** A word over the row, such as the name of what is in use: it shows for a moment when it changes. */
+  title?: () => string | undefined
 }
 export interface HudHtmlOptions {
   /** Default 'top-left'. */
@@ -616,9 +618,10 @@ export class Hud {
   hit(kill = false): void { for (const p of this.parts()) p.hit(kill); const h = this.aimEl?.querySelector<HTMLElement>('.ui-hit'); if (!h) return; h.style.color = kill ? 'var(--g-bad)' : ''; h.animate?.([{ opacity: 1, transform: `scale(${kill ? 1.7 : 1.35})` }, { opacity: 1, transform: 'none', offset: 0.35 }, { opacity: 0, transform: 'none' }], { duration: kill ? 420 : 240 }) }
   /** A row of slots: items, weapons, skills. */
   slots(id: string, o: HudSlotsOptions): HTMLElement {
-    check(o, 'HudSlotsOptions', `g.hud.slots('${id}')`); const el = div('ui-it ui-slots'), list: { el: HTMLElement; icon?: string; n?: number; cd: number; sel: boolean; off?: boolean; q: HTMLElement; d: HTMLElement; pic: HTMLElement; k: HTMLElement; key?: string }[] = []
+    check(o, 'HudSlotsOptions', `g.hud.slots('${id}')`); const el = div('ui-it ui-slots'), list: { el: HTMLElement; icon?: string; n?: number; cd: number; sel: boolean; off?: boolean; q: HTMLElement; d: HTMLElement; pic: HTMLElement; k: HTMLElement; key?: string }[] = [], head = o.title && el.appendChild(div('ui-slotname')); let said: string | undefined, first = true
     if (o.pick) el.addEventListener('click', (e) => { const i = list.findIndex((s) => s.el.contains(e.target as Node)); if (i >= 0) { this.ui.sound('ui_move'); guard(`g.hud '${id}' pick`, () => o.pick!(i)) } })
     return this.put(id, { el, want: o.at ?? 'bottom', update: () => {
+      if (head) { const now = this.read(id, () => call(o.title!)); if (now !== said) { said = now; head.textContent = now ? inTheirs(now) : ''; if (!first) head.animate?.([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: 1700 }) } first = false }
       const all = this.read(id, o.items) ?? [], sel = o.selected === undefined ? -1 : this.read(id, () => call(o.selected!))
       while (list.length < all.length) { const s = div('ui-slot ui-nil', '<div class="ui-cd"></div><span class="ui-ic"></span><span class="ui-q"></span><span class="ui-k"></span>'), c = s.children as any; el.appendChild(s); list.push({ el: s, cd: 0, sel: false, off: true, d: c[0], pic: c[1], q: c[2], k: c[3] }); s.appendChild(c[0]); this.dirty = true }
       while (list.length > all.length) { list.pop()!.el.remove(); this.dirty = true }

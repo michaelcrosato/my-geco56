@@ -36,7 +36,7 @@ export class FirstPerson {
   held?: Held; right?: Arm; left?: Arm; lamp?: Object3D; private hold: { right?: Hold; left?: Hold; lamp?: Hold } = {}; private look?: SleeveOptions; private toy = false
   private yaw = 0; private pitch = 0; private walk = 0; private pace = 0; private raise = 1; private rush = 0; private wall = 0; private low = 0; private air = 0; private fell = 0; private was = true; private lampUp = 0
   private sx = new Spring(2.6, 0.55); private sy = new Spring(2.6, 0.55); private roll = new Spring(2.2, 0.5); private drop = new Spring(2.1, 0.42); private back = new Spring(5.2, 0.5); private up = new Spring(3.6, 0.42); private side = new Spring(4, 0.45); private slide = 0; private pump = 9
-  private swing = { t: 9, dir: 1, stop: 0 }; private look_ = 9; private reaching?: { t: number; at: Vector3; seconds: number; way: Reach; thing?: Object3D }; private cloth?: { bands: Mesh[]; roll: Mesh; arm: Arm }; private spare?: Object3D; private homes = new Map<Object3D, Vector3>(); private trail?: Trail; private leftPos = new Vector3(); private leftQuat = new Quaternion(); private fresh = true
+  private swing = { t: 9, dir: 1, stop: 0 }; private look_ = 9; private pours = 0; private tilt = 0; private reaching?: { t: number; at: Vector3; seconds: number; way: Reach; thing?: Object3D }; private cloth?: { bands: Mesh[]; roll: Mesh; arm: Arm }; private spare?: Object3D; private homes = new Map<Object3D, Vector3>(); private trail?: Trail; private leftPos = new Vector3(); private leftQuat = new Quaternion(); private fresh = true
   constructor(readonly g: Game, readonly who: Character) { this.root.add(this.rig); this.root.name = 'first person'; this.root.scale.setScalar(NEAR) }
   /** Dresses the arms. */
   wear(o?: SleeveOptions) { const g = this.g; if (this.right && (!o || o === this.look)) return; if (o) this.look = o; this.toy = drawn(g); const d = dress(this.who, this.look); this.right?.dispose(); this.left?.dispose(); this.right = new Arm(g, false, d, this.toy); this.left = new Arm(g, true, d, this.toy); for (const a of [this.right, this.left]) { keepLit(a.root, this.toy ? 0.22 : 0.05); this.root.add(a.root) } void g.prepare(() => [this.right!.root, this.left!.root]) /* the hand that reaches out for the first time is there at once */ }
@@ -75,10 +75,16 @@ export class FirstPerson {
   strike() { this.swing.t = 0; this.swing.dir *= -1; this.swing.stop = 0; this.look_ = 9; const h = this.held; if (h?.tip && this.g.trail) { const at = new Vector3(); this.trail?.stop(); this.trail = this.g.trail(() => at.set(0, h.tip! * 0.92, 0).applyMatrix4(h.object.matrixWorld), { width: 0.05 * NEAR, seconds: 0.09, color: this.toy ? '#ffffff' : '#8d99a6', power: this.toy ? 1.6 : 0.5 }) } }
   /** What it struck holds it for a moment. */
   stick() { this.swing.stop = 0.085; this.back.v -= 0.9; this.side.v += this.swing.dir * 1.4 }
+  /** Tips over what is in the hand for so many seconds, as one pours: a can, a bag of seeds. */
+  pour(seconds: number) { this.pours = seconds }
+  /** Where a point of what is in the hand is seen, at its true size: what comes out of it begins there. */
+  outOf(at: Vector3, out: Vector3) { const { held, root } = this; if (!held) return out.copy(root.position); return (held.object.children[0] ?? held.object).localToWorld(out.copy(at)).sub(root.position).divideScalar(root.scale.x).add(root.position) }
   /** Turns the thing in the hand to look at it. */
   inspect() { if (this.look_ > 2.4) this.look_ = 0 }
   /** Stretches a hand out to something. */
   reach(at: Vector3, way: Reach = 'take', thing?: Object3D) { this.reaching?.thing?.removeFromParent(); this.reaching = { t: 0, at: at.clone(), seconds: way === 'bind' ? BIND : way === 'take' ? 0.95 : 0.75, way, thing }; if (thing) { thing.visible = false; this.root.add(thing) } }
+  /** The hand that was about to reach out stays where it is. */
+  rest() { this.reaching?.thing?.removeFromParent(); this.reaching = undefined }
   get busy() { return !!this.reaching }
   /** The front of the barrel in the world. */
   muzzle(out: Vector3) { this.rig.updateMatrix(); return out.copy(this.held?.muzzle ?? _v.set(0, 0, 0.3)).applyMatrix4(this.rig.matrix).applyQuaternion(this.root.quaternion).add(this.root.position) }
@@ -109,6 +115,7 @@ export class FirstPerson {
     if (h && this.look_ < 2.4 && !reloading) { const i = this.look_, k = hump(0, 0.35, 2, 2.4, i), turn = ease(0.9, 1.25, i); rz += k * (0.5 - turn * 1.25); ry += k * (0.75 - turn * 1.35); rx -= k * 0.22; x += k * 0.06; y += k * 0.045; z -= k * 0.03; free = Math.max(free, k); at.set(0.1, -0.22, -0.05) }
     if (h && (h.way === 'blade' || h.way === 'tool')) {
       rx += 0.42 + clamp((h.tip ?? 0.4) - 0.5) * 0.75; rz += -0.32; ry += 0.12; const S = this.swing; if (S.stop > 0) S.stop -= dt; else S.t += dt; const i = S.t, D = S.dir, up = hump(0, 0.09, 0.11, 0.2, i), hit = hump(0.1, 0.19, 0.27, 0.46, i); if (i > 0.27 && this.trail) { this.trail.stop(); this.trail = undefined }
+      this.tilt = to(this.tilt, (this.pours -= dt) > 0 ? 1 : 0, 11); rx += 0.4 * this.tilt; y += 0.06 * this.tilt; z += 0.05 * this.tilt
       if (h.way === 'tool') { rx += -0.75 * up + 1.35 * hit; y += 0.13 * up - 0.03 * hit; z += -0.06 * up + 0.13 * hit; x += 0.07 * hit; rz += 0.22 * hit } else { ry += D * (-0.55 * up + 0.85 * hit); rz += D * (-0.5 * up + 1.25 * hit); rx += -0.35 * up + 0.95 * hit; x += (D > 0 ? 0.02 : 0.12) * up + (0.12 + D * 0.1) * hit; y += 0.1 * up + 0.05 * hit; z += 0.13 * hit }
     }
     eye.updateMatrixWorld(); this.root.position.setFromMatrixPosition(eye.matrixWorld); this.root.quaternion.copy(eye.quaternion).multiply(_q.setFromAxisAngle(UP, Math.PI)); rig.position.set(x, y, z); rig.quaternion.setFromAxisAngle(UP, ry).multiply(_q.setFromAxisAngle(RIGHT, rx)).multiply(_q.setFromAxisAngle(FRONT, rz))
@@ -116,7 +123,7 @@ export class FirstPerson {
     const L = this.left, Rr = this.right; if (!L || !Rr) { this.root.updateMatrixWorld(true); return }
     // The right arm holds the thing, or reaches out.
     const r = this.reaching; let show = !!h; if (r && (r.t += dt) > r.seconds) { r.thing?.removeFromParent(); this.reaching = undefined }
-    const out = r ? r.way === 'bind' ? hump(0, 0.17, 0.86, 1, r.t / r.seconds) : r.way === 'take' ? hump(0, 0.36, 0.5, 1, r.t / r.seconds) : hump(0, 0.38, 0.55, 1, r.t / r.seconds) : 0, hand = h && !this.lamp && h.way !== 'blade' && h.way !== 'tool' ? L : h ? undefined : Rr, busy = !!r && out > 0.001
+    const out = r ? r.way === 'bind' ? hump(0, 0.17, 0.86, 1, r.t / r.seconds) : r.way === 'take' ? hump(0, 0.36, 0.5, 1, r.t / r.seconds) : hump(0, 0.38, 0.55, 1, r.t / r.seconds) : 0, hand = h && !this.lamp && (h.kind === 'thing' || h.way !== 'blade' && h.way !== 'tool') ? L : h ? undefined : Rr, busy = !!r && out > 0.001
     if (h) { const H = this.hold.right!; rig.updateMatrix(); _m.compose(H.pos, H.quat, ONE).premultiply(rig.matrix).decompose(_v, _q, _w.clone()); Rr.place(_v, _q, new Vector3(-0.25 * (0.7 + 0.3 * wide) - (h.way === 'blade' || h.way === 'tool' ? 0.05 : 0), -0.52 + tall + rig.position.y * 0.2, 0.04 + deep), 0); Rr.aim(H.fingers) }
     // The left one: at the weapon, at the magazine, with the torch, or away.
     this.lampUp = to(this.lampUp, this.lamp ? 1 : 0, 6); let see = false

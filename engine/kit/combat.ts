@@ -89,7 +89,7 @@ declare module '../char/character' {
     /** Left to spend on attacks and rolls. */ stamina: number
     maxStamina: number
     /** The enemy it is locked on to. */ target?: Entity
-    /** Swings a weapon or a fist. Returns false if it is not ready. */
+    /** Swings a weapon or a fist. False: it is not ready. */
     strike(o?: StrikeOptions): boolean
     /** Cannot act for some seconds, seeing stars. */ stun(seconds?: number): void
     /** @internal */ _fightT: { next: number; combo: number; comboAt: number; blockAt: number; rest: number; /** counts what stopped a swing */ broke: number }

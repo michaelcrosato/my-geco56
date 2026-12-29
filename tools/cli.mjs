@@ -4,6 +4,7 @@ import http from 'node:http'
 import os from 'node:os'
 import { buildGame, findGame, listGames, ROOT, UsageError } from './build.mjs'
 import { closeBrowser, DEVICES } from './browser.mjs'
+import { loadCatalog } from './catalog.mjs'
 import { wordList } from './lines.mjs'
 import { idle, listing, playing } from './parts.mjs'
 import { voices, voiceSummary } from './voice.mjs'
@@ -46,7 +47,10 @@ const COMMANDS = {
     if ((flags.out || pack) && !flags.fast && !await (await import('./ship.mjs')).prove(b, out, path.join(shotsOf(game), 'build.jpg'))) process.exitCode = 1
   } },
   find: { takes: 'kind kit style max', use: 'find [icon|sound|model|music|character|…] <words> [--style hero|toy|low|real]', about: 'searches the asset library; with commas several things at once: ./geco find old door, lantern, wolf howl · ./geco find icon bell, bone, candle', async run() { (await import('./library.mjs')).find(args.join(' '), flags) } },
-  look: { takes: 'out moves', use: 'look <asset> [asset…] [--moves attack,roll] [--out file.jpg]', about: 'pictures of models, materials, moves, fonts and icons side by side (the red post is a person, 1.8 m)', async run() { const { lookAt } = await import('./library.mjs'); if (!args.length) throw new UsageError('Say which assets.', 'Example: ./geco look barrel chest_wood ranger_f'); await hint(); console.log(rel(await lookAt(args.slice(0, 30), flags.out ? outOf(flags.out, 'look.jpg') : path.join(ROOT, '.cache', 'look.jpg'), { moves: flags.moves ? String(flags.moves).split(',') : [] }))) } },
+  look: { takes: 'out moves large', use: 'look <asset> [asset…] | <game> [body…]  [--moves attack,roll] [--out file.jpg]', about: 'pictures of models, materials, moves, fonts and icons side by side (the red post is a person, 1.8 m); of a game: the bodies it makes with g.body, from all sides, in a T, close by and in motion', async run() {
+    const { lookAt } = await import('./library.mjs'); if (!args.length) throw new UsageError('Say which assets.', 'Example: ./geco look barrel chest_wood ranger_f, or ./geco look my-game for the bodies it has made'); await hint(); const own = ownGame(args[0]), moves = flags.moves ? String(flags.moves).split(',') : []
+    if (own) { console.log(rel(await (await import('./bodies.mjs')).lookBodies(await prepare(own), args.slice(1), flags.out ? outOf(flags.out, 'bodies.jpg') : path.join(shotsOf(own), 'bodies.jpg'), moves))); return }
+    console.log(rel(await lookAt(args.slice(0, 30), flags.out ? outOf(flags.out, 'look.jpg') : path.join(ROOT, '.cache', 'look.jpg'), { moves }))) } },
   docs: { takes: '', use: 'docs [topic | g.method | words]', about: 'explains a topic, or one method with all its options', async run() { const { asked, tally } = await import('./docs.mjs'), text = asked(args); console.log(text + tally(text.length)) } },
   brief: { takes: 'job', use: 'brief <game> [--job player|tester|designer]', about: 'the game on one page, for a helper who has not seen it: what is where, scenes, levels, controls, state, what check, tour and tests said last, your NOTES.md. With --job also what that helper has to do', async run() {
     const { JOBS, jobText } = await import('./jobs.mjs'), job = flags.job && String(flags.job); if (job && !JOBS[job]) throw new UsageError(`There is no job "${job}".`, `Jobs: ${Object.keys(JOBS).join(', ')}.`); (await import('./docs.mjs')).unread()
@@ -60,6 +64,8 @@ const COMMANDS = {
   } },
 }
 
+/** The game of that name, if there is one and no asset is called so. */
+function ownGame(name) { if (loadCatalog().names('model').includes(name)) return; try { const g = findGame(name); return g.html ? undefined : g } catch { /* then it is an asset, or nothing */ } }
 /** A flag that is misspelt or lacks its value would otherwise do nothing, and nobody would know. */
 async function known(takes) {
   for (const [k, v] of Object.entries(flags)) {

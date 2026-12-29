@@ -267,6 +267,32 @@ export const PRESETS = {
       cloud('#8a6a4a', 6, 0.7, [0.5, 1.4], { shape: 'disc', r: 0.2, go: 'up', spread: 1.2, life: [0.4, 0.8] }),
     ],
   },
+  // ---- gardens ----
+  till: {
+    about: 'A spade turns a square of earth over', sfx: 'till', color: '#6b4a30', where: 'feet',
+    layers: [
+      { mesh: 'rock', count: 7, size: 0.05, vary: 0.7, color: '#6b4a30', shape: 'disc', r: 0.28, go: 'up', spread: 0.8, speed: [1.2, 2.6], life: [0.5, 0.9] }, grit(['#6b4a30', '#8a6a4a', '#4a3220'], 130, 0.024, [0.9, 2.9], { shape: 'disc', r: 0.3, go: 'up', spread: 0.9, life: [0.6, 1.6] }),
+      cloud('#9a7a58', 4, 0.5, [0.3, 0.8], { shape: 'disc', r: 0.25, go: 'up', spread: 1.2, life: [0.4, 0.8] }),
+    ],
+  },
+  sow: {
+    about: 'Seeds that fall into a furrow', sfx: 'sow', color: '#d8b878', where: 'feet',
+    layers: [{ sprite: 'dot', count: 16, h: 0.42, shape: 'disc', r: 0.24, go: 'up', spread: 0.9, speed: [0.3, 1.1], gravity: 9, life: [0.3, 0.42], size: 0.034, vary: 0.4, color: '#d8b878', lit: 1, alpha: [[0, 1], [0.9, 1], [1, 0]] }, cloud('#a08060', 3, 0.34, [0.1, 0.4], { delay: 0.3, shape: 'disc', r: 0.24, go: 'up', spread: 1.2, life: [0.35, 0.6] })],
+  },
+  shower: {
+    about: 'Water out of a can. dir: the way it falls', sfx: 'pour', color: '#cfeaff', loop: true,
+    layers: [
+      { sprite: 'drop', rate: 150, turn: 'along', stretch: 0.035, shape: 'ball', r: 0.035, go: 'dir', spread: 0.42, speed: [1.5, 2.4], gravity: 9, life: [0.26, 0.4], size: 0.034, color: '#e4f4ff', alpha: 0.85, end: { sprite: 'ring', turn: 'flat', life: 0.3, size: [0.03, 0.2], power: 0.6, lit: 1, color: '#ffffff', alpha: [0.45, 0], add: 0.2, count: 1 } },
+      { sprite: 'puff', rate: 14, shape: 'ball', r: 0.05, go: 'dir', spread: 0.5, speed: [0.8, 1.4], drag: 2, life: [0.25, 0.45], size: [0.08, 0.36], color: '#eef8ff', alpha: [0.2, 0] },
+    ],
+  },
+  pluck: {
+    about: 'Something ripe comes out of the ground', sfx: 'pluck', color: '#8fc84a', where: 'feet',
+    layers: [
+      { mesh: 'leaf', count: 9, size: 0.09, vary: 0.5, color: '#8fc84a', h: 0.15, shape: 'disc', r: 0.22, go: 'up', spread: 1, speed: [1.2, 2.8], life: [0.6, 1.1] }, grit(['#6b4a30', '#8a6a4a'], 60, 0.02, [0.8, 2.4], { shape: 'disc', r: 0.24, go: 'up', spread: 1, life: [0.5, 1.2], keep: true }),
+      ring('#fff2b0', 1.1, 1.2, 0.26, { turn: 'flat', lit: 1, alpha: [0.6, 0], keep: true }), glints('#ffe890', 6, 0.42, 0.34, { shape: 'disc', keep: true, power: 3 }),
+    ],
+  },
   // ---- hits ----
   hit: {
     about: 'A blow lands. Works for almost anything', sfx: 'hit', color: '#ffc85a', light: { power: 1.4, range: 6, seconds: 0.14, h: 0 }, shake: 0.12,

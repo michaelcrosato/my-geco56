@@ -1,0 +1,48 @@
+{
+ "words": {
+  ".days": [
+   "data:band_guitar",
+   "data:band_upright",
+   "data:band_whistle",
+   "data:band_fiddle",
+   "data:band_frame",
+   "data:band_tamb",
+   "data:band_clap",
+   "data:band_banjo",
+   "data:band_felt",
+   "data:band_piano",
+   "data:band_cello",
+   "data:band_flute",
+   "data:band_strings",
+   "data:band_harp",
+   "data:band_horn",
+   "data:band_shaker",
+   "data:band_swell",
+   "data:band_celesta",
+   "data:band_glock",
+   "data:band_pizzicato",
+   "data:band_bells",
+   "data:band_oohs",
+   "data:band_march",
+   "data:band_timpani"
+  ]
+ },
+ "iconsOf": {
+  ".days": [
+   "basket",
+   "calendar",
+   "cloud",
+   "coin",
+   "flower_tulip",
+   "fog",
+   "leaf",
+   "letter",
+   "moon",
+   "rain",
+   "snowflake",
+   "storm",
+   "sun",
+   "wind"
+  ]
+ }
+}

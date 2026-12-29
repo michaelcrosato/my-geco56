@@ -55,5 +55,6 @@ export class Openness implements Source {
   finish() { return this.array }
   tell(l: Late) { this.waits.add(l) }
 }
+/** What the browser is asked for from the last visit: it answers in a moment. */ export const soon = new Set<Promise<unknown>>()
 /** Before a scene is drawn for the first time: the threads go on from the front, and the page helps from the back. */
-export async function shaded() { while (asked.size) { [...asked].pop()!.finish(); await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }) } }
+export async function shaded() { if (soon.size) await Promise.race([Promise.all(soon), new Promise((r) => setTimeout(r, 250))]); while (asked.size) { [...asked].pop()!.finish(); await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }) } }

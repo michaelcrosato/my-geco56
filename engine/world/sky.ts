@@ -21,6 +21,8 @@ export interface SkyOptions {
   time?: SkyTime | number
   /** Default 'fair': sun and some big clouds. */
   weather?: 'clear' | 'fair' | 'cloudy' | 'overcast' | 'fog' | 'rain' | 'storm' | 'snow' | 'blizzard' | 'dust' | 'ash'
+  /** Snow that lies on everything whatever falls, as in winter: 0 to 1. Default: what the weather brings. */
+  snowed?: number
   /** How strong the weather is: 0 is a fair day, 1 (default) the full thing. */
   amount?: number
   /** How much of the sky clouds cover, 0 to 1. The weather decides unless you do. */
@@ -165,7 +167,7 @@ export class Sky {
   private read(o: SkyOptions, hour: number): State {
     const name = this.now.weather = o.weather ?? 'fair', full: Weather = pickNamed(WEATHER, name, 'weather', 'g.sky'), w = o.amount !== undefined && name !== 'fair' ? blend<Weather>(WEATHER.fair, full, clamp(o.amount)) : { ...full }
     if (o.clouds !== undefined) { w.clouds = clamp(o.clouds); if (w.clouds < 0.05) w.high = 0; if (w.grey < 0.3) w.shade = w.clouds > 0.05 && w.clouds < 0.95 ? 0.6 : 0 }
-    if (o.wind !== undefined) w.wind = Math.max(0, o.wind)
+    if (o.wind !== undefined) w.wind = Math.max(0, o.wind); if (o.snowed) w.cover = Math.max(w.cover, clamp(o.snowed))
     let turn = 0; if (o.sunYaw !== undefined) { hour = (hour + 24) % 24; (moonlit(hour) ? moonAt : sunAt)(hour, 0, _v); turn = o.sunYaw - Math.atan2(_v.x, _v.z) }
     if (o.hdri) {
       this.g.assets.need('hdri', o.hdri, 'g.sky hdri'); this.picture = this.pictures.get(o.hdri) ?? fail(`g.sky(): "${o.hdri}" is not a sky by itself.`, `Use "${o.hdri.split('/')[0]}".`)

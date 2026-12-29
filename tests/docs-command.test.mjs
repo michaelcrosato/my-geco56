@@ -9,6 +9,8 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
 const ASKED = {
+  // people of one's own
+  'g.body': ['FleshOptions:', 'docs bodies'], 'how do I make my own character': ['g.body'], 'custom character': ['g.body'], 'character creator': ['g.body'], 'frog in a waistcoat': ['docs bodies'], BodyMaker: ['wear(', 'put('], FleshWearOptions: ['pattern?', 'sleeves?'], 'put a hat on a person': ['wear'], 'parrot on the shoulder': ['hold('], 'facial expressions': ['Character.feel'], bodies: ['# Bodies'], 'who walks the streets': ['folk'],
   // somebody runs on and on
   'endless runner': ['docs runner', 'g.runner'], 'infinite runner': ['docs runner'], 'temple run': ['docs runner'], 'subway surfers': ['docs runner'], downhill: ['docs runner'], paperboy: ['docs runner'], skiing: ['docs runner'], 'river raft': ['docs runner'], 'how do I make an endless runner': ['g.runner'], 'how do I make the player swipe to change lanes': ['docs runner'], 'fly through a corridor': ['docs runner'], runner: ['# Endless runners'], 'play a note': ['MusicPlayer.note'], 'g.music.note': ['seconds?'], 'g.runner': ['RunnerOptions:', 'chaser?', 'Gives back RunnerGame'], RunnerPiece: ['low(', 'coins('], RunnerOptions: ['pieces?', 'style?'], RunnerStyleOptions: ['road?', 'things?'],
   'recenter camera': ['recenter'], 'camera behind the player': ['recenter'], 'reset the camera': ['recenter'],
@@ -95,6 +97,8 @@ const ASKED = {
   // sieges and builders
   'g.siege': ['FoeOptions', 'waves', 'keep?', 'why?'], Siege: ['summary(', 'left', 'advice('], Built: ['hold(', 'path'], FoePhaseOptions: ['calls?', 'holds?'], 'boss phases': ['FoeOptions.phases'], 'how do I give a tower two paths': ['BuildKindOptions.paths'], 'upgrade paths': ['docs strategy'], 'support tower': ['BuildKindOptions.helps'], 'freeze a tower': ['Built.hold'], 'my own castle': ['docs defense'], 'why did the wave get through': ['SiegeOptions.why'],
   'show a summary after the siege': ['Siege.summary'], 'tower stats': ['Siege.summary'], TurretOptions: ['splash?', 'shots?', 'spills?'], BuildPathOptions: ['like?', 'stages?'],
+  // gardens, days, bags, furniture
+  farm: ['docs gardens'], crops: ['docs gardens'], watering: ['docs gardens'], harvest: ['docs gardens'], 'how do I make a farming game': ['docs gardens'], inventory: ['g.bag', 'docs bags'], hotbar: ['docs bags'], backpack: ['docs bags'], crafting: ['docs bags'], 'how do I add a crafting system': ['docs bags'], furniture: ['docs bags'], decorate: ['docs bags'], 'build mode': ['docs bags'], 'let players place objects': ['docs bags'], 'day and night cycle': ['g.days', 'cycle'], seasons: ['docs gardens'], 'sleep in a bed': ['docs gardens'], 'save game': ['g.checkpoint'], calendar: ['docs gardens'], scarecrow: ['docs gardens'],
   // under the ground, rooms at two times, what one carries
   metro: ['docs under'], 'subway station': ['docs under'], subway: ['docs under'], underground: ['docs under'], tunnel: ['docs under'], 'how do I build a train tunnel': ['docs under'], sewers: ['docs under'], 'wine cellar': ['docs under'], basement: ['LevelMapOptions.under', 'docs under'], 'crypt under a church': ['LevelMapOptions.under'], trapdoor: ['LevelMapOptions.under'], 'a train at the platform': ['LevelRoomOptions.train'], 'time travel': ['Level.cross'], 'the same room years later': ['docs under'], 'flashback to the past': ['Level.cross'], consumables: ['g.supply', 'docs supplies'], 'flares left after death': ['supplies'], 'how many flares are left': ['g.supply'], 'throw a stone': ['stone'], SupplyOptions: ['count?', 'hint?', 'toss?'], LevelRoomOptions: ['twin?', 'wear?', 'train?'], LevelMapOptions: ['under?'], 'a switch on a wall': ['g.use'],
   // the page around the game
@@ -120,7 +124,7 @@ test('a list is answered as far as it is known', () => {
 })
 test('a long answer stops at a border and says how to go on', () => {
   const all = topics().map((t) => t.name), seen = []; let ask = all.join(' '), turns = 0
-  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 14) /* one answer more for every twenty-seven thousand characters of pages */ }
+  while (ask) { const a = docs(ask); assert.ok(a.length <= LIMIT, `${a.length} characters`); seen.push(...all.filter((t) => a.includes(fs.readFileSync(path.join(ROOT, 'docs', t + '.md'), 'utf8').trim()))); ask = /The rest: \.\/geco docs (.*)$/.exec(a)?.[1]; assert.ok(++turns < 15) /* one answer more for every twenty-seven thousand characters of pages: there are 68 now */ }
   assert.deepEqual(seen, all)
 })
 test('the guide sends nobody to more than one answer holds', () => {

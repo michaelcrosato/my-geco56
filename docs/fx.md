@@ -18,8 +18,8 @@ Options: `scale` `color` (the others follow) `dir` `on` `to` `amount` `seconds` 
 | Hits | hit hit_slash hit_blunt hit_crit blow blow_big hit_magic hit_spark hit_wall block parry sparks blood goo swing |
 | Realistic bodies | wound_dark wound_ice wound_ash wound_dust pool thud |
 | Guns, engines | muzzle gun_smoke shell hit_laser∞ boost∞ jet∞ exhaust∞ skid∞ |
-| Ground | dust land step push dash debris dig crumbs squelch skate |
-| Water | splash plunge spray bow ripple drip trickle paddle bubbles∞ wake∞ fountain∞ |
+| Ground | dust land step push dash debris dig till sow pluck crumbs squelch skate |
+| Water | splash plunge spray bow ripple drip trickle shower∞ paddle bubbles∞ wake∞ fountain∞ |
 | Air around | leaves∞ petals∞ snow∞ motes∞ fireflies∞ mist∞ wind∞ gust spin feathers |
 | Joy | confetti fireworks coins gems sparkle stars hearts notes∞ |
 | Magic | magic heal levelup buff debuff holy frost teleport summon portal∞ aura∞ shield∞ charge∞ vortex∞ poison∞ freeze∞ |
