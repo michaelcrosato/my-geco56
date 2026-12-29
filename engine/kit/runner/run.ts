@@ -29,16 +29,16 @@ const SAFE = 0.85, CLOSE = 6, BACK = 1.3, LEFT_OVER = 0.6
 /** One of those who run. Its events come from the body: hero.on('stumble', …). */
 export class RunnerState {
   /** Metres so far. */ get metres() { return Math.max(0, Math.min(this.s, this.run.o.long || Infinity)) }
-  coins = 0; /** Points: 1 for a metre, 5 for a coin, 10 for whoever gets away at the last moment, all of it times the multiplier. */ get score() { return Math.floor(this.points) } private points = 0
-  /** m/s now. */ speed = 0; /** Hearts left, in a run with hearts. */ hearts: number; /** Times that he stumbled. */ stumbles = 0
+  /** Coins that he has. You may give or take some. */ coins = 0; /** Points: 1 for a metre, 5 for a coin, 10 for whoever gets away at the last moment, all of it times the multiplier. */ get score() { return Math.floor(this.points) } private points = 0
+  /** m/s now. */ speed = 0; /** Hearts left, in a run with hearts. You may give or take some. */ hearts: number; /** Times that he stumbled. */ stumbles = 0
   /** Still running. */ alive = true; /** How it ended: 'front' 'fell' 'caught' 'finish'. */ end = ''
-  /** 0: whoever chases him is far behind; 1: right behind him. */ chased = 1
-  /** Seconds in which nothing can stop him. */ safe = 0
-  /** @internal */ s = 0; was = 0; wasX = 0; wasY = 0; readonly legs = new Legs(); readonly m: Manner; readonly going: Going; queue: number[] = []; private ox = 0; private oy = 0; private skip?: Solid; private skipped = 0; /** Seconds since his last press, and what it was. */ pressed = 9; last = NONE
-  /** @internal Seconds since he stumbled last, and seconds until the chaser falls back. */ trip = 9; near = 0; lag = 0; shy = 0; /** Coins in a row, for the sound. */ row = 0; rowAt = 0; /** Above everything, 0 to 1. */ aloft = 0; private drop: () => void; private up = 0; private far = 0; /** So far he has been. */ private been = 0; /** It was said that something else moves him. */ private astray = false
+  /** 0: whoever chases him is far behind; 1: right behind him. See chase(). */ chased = 1
+  /** Seconds in which nothing can stop him: whatever he runs into breaks. You may set it: run.of(hero).safe = 8. */ safe = 0
+  /** @internal */ s = 0; /** @internal */ was = 0; /** @internal */ wasX = 0; /** @internal */ wasY = 0; /** @internal */ readonly legs = new Legs(); /** @internal */ readonly m: Manner; /** @internal */ readonly going: Going; /** @internal */ queue: number[] = []; private ox = 0; private oy = 0; private skip?: Solid; private skipped = 0; /** @internal Seconds since his last press, and what it was. */ pressed = 9; /** @internal */ last = NONE
+  /** @internal Seconds since he stumbled last, and seconds until the chaser falls back. */ trip = 9; /** @internal */ near = 0; /** @internal */ lag = 0; /** @internal */ shy = 0; /** @internal Coins in a row, for the sound. */ row = 0; /** @internal */ rowAt = 0; /** Seconds for which wings still carry him. */ aloft = 0; private drop: () => void; private up = 0; private far = 0; /** So far he has been. */ private been = 0; /** It was said that something else moves him. */ private astray = false
   /** @internal His bit in what lies on the way for each of them. */ readonly bit: number; /** @internal What carries him. */ readonly ride?: RunnerSetup['ride']
   /** @internal Where he was so many metres back, for whoever comes after him. */ readonly trace = new Float32Array(256 * 2)
-  constructor(readonly run: RunnerGame, readonly who: Entity, readonly index: number) {
+  constructor(/** @internal */ readonly run: RunnerGame, readonly who: Entity, /** @internal */ readonly index: number) {
     const o = run.o; this.bit = 1 << index; this.ride = o.options.ride === undefined && (who as { walker?: { o: { dives?: boolean } } }).walker?.o.dives ? undefined : o.ride /* a fish needs no raft */; this.hearts = o.hearts; this.m = newManner({ ...run.ground.m }); this.manner(0); const n = run.count, L = this.m.lanes, wide = L || Math.max(1, Math.floor(this.m.edge * 2 / (this.girth * 1.7))), row = Math.floor(index / wide), abreast = Math.min(wide, n - row * wide), apart = L && (L - abreast) % 2 && (abreast - 1) * 2 < L ? 2 : 1 /* two on three lanes leave the middle free */, side = (index - row * wide - (abreast - 1) / 2) * apart
     // Side by side; who finds no lane of his own begins a few steps behind.
     this.legs.stand(this.m, L ? clamp(Math.round((L - 1) / 2 + side), 0, L - 1) : 0, 0, this.m.rows >> 1); this.s = this.was = -row * (L ? 2.6 : 3.4); if (!L) this.legs.x = clamp(side * this.girth * 1.2, -this.m.edge, this.m.edge); this.chased = o.chaser ? 1 : 0; this.near = 0.5 /* it is there as he sets out, and soon behind whoever looks on */
@@ -50,6 +50,10 @@ export class RunnerState {
   get player(): Player | undefined { return (this.who as { player?: Player }).player ?? this.run.g.players.find((p) => p.entity === this.who) }
   /** What he does: 'run' 'jump' 'slide' 'rail' 'wall' 'out'. */ get doing(): RunnerDoing { return DOES[this.legs.mode] }
   /** The lane he is in: 0 is the middle. Where one steers freely, metres to the right of it. */ get lane() { return this.m.lanes ? this.legs.lane - (this.m.lanes >> 1) : this.legs.x }
+  /** Hands him a gift at once, as if he had picked it up: run.of(hero).give('wings'). By its name, ours or one of your own. */ give(gift: string) { gives(this.run, this, gift) }
+  /** Brings whoever chases him right behind him for so many seconds, as a stumble does: another stumble in that time and he is caught. 0: it falls back. */
+  chase(seconds = CLOSE) { if (!this.run.o.chaser) { warn('run.of(…).chase: nobody comes after him in this run.', "Give the run a chaser: 'wolf', or leave out hearts and chaser: false."); return } this.near = Math.max(0, seconds) }
+
   /** @internal What he can do so far on, with what gifts make of it. */ manner(k: number, m = this.m) { manner(m, k, this.height); if (this.who.power('boots')) m.leap *= 1.28 }
 
   // ---- hands ----
@@ -73,7 +77,7 @@ export class RunnerState {
     const k = run.share(this.s); this.manner(k); const back = Math.min(1, this.trip / BACK), top = run.speedAt(this.s) * (LEFT_OVER + (1 - LEFT_OVER) * back) * this.boost(); this.speed = wait ? 0 : this.speed < top ? Math.min(top, this.speed + Math.max(9, top * 0.9) * dt) : damp(this.speed, top, 6, dt); w.v = this.speed; this.s += this.speed * dt; this.points += this.speed * dt * run.times
     const act = wait ? NONE : this.queue.shift() ?? NONE, before = legs.mode, n = run.field.look(this.was - 1, this.s + 1), { near } = run.field, lane = legs.lane, x = legs.x; if (act) { this.pressed = 0; this.last = act }
     if (this.aloft > 0) this.sails(act, dt); else { step(legs, act, this.was, this.s, near, n, this.m, dt); if (legs.met) this.meets(legs.met, legs.how, x) }
-    if (this.alive) this.told(before, lane, act); this.passes(near, n); this.takes(); if (run.o.chaser) this.chase(dt); this.place(dt); this.comes(); if (run.o.long && this.s >= run.o.long) this.finish('finish')
+    if (this.alive) this.told(before, lane, act); this.passes(near, n); this.comes(); /* what was to happen here comes before what is picked up a little farther on */ this.takes(); if (run.o.chaser) this.chases(dt); this.place(dt); if (run.o.long && this.s >= run.o.long) this.finish('finish')
   }
   /** What gifts make of his speed, all that his game does to it (who.mod), and being behind the others where all share one picture. */
   private boost() { return (this.aloft > 0 ? 1.5 : 1) * (1 + this.lag) * (this.shy > 0 ? 0.74 : 1) * this.who._slow }
@@ -105,7 +109,7 @@ export class RunnerState {
   /** Over a gap or round a corner although he has missed it. */
   private rescue(q: Solid) { const r = this.legs; if (q.kind === 'corner') { r.turned = q.s0; return } r.mode = AIR; r.y = Math.max(r.y, 0.2); r.vy = this.m.leap * 1.15; r.off = 1; r.t = 0; r.slam = false; r.met = null; this.run.clears(q.s1 - 0.1, q.s1 + this.speed * 0.8) }
   private stumble(how: string, thing?: RunnerThing) {
-    const { who, run } = this; this.stumbles++; this.row = 0; if (how !== 'side') this.going.over = how === 'low' ? 'low' : 'high'; if (run.o.hearts) { if (--this.hearts <= 0) { this.finish('front'); return } } else if (run.o.chaser) { if (this.near > 0 && this.trip < CLOSE + 1) { this.finish('caught'); return } this.near = CLOSE }
+    const { who, run } = this; this.stumbles++; this.row = 0; if (how !== 'side') this.going.over = how === 'low' ? 'low' : 'high'; if (run.o.hearts) { if (--this.hearts <= 0) { this.finish('front'); return } } else if (run.o.chaser) { if (this.near > 0) { this.finish('caught'); return } this.near = CLOSE }
     this.trip = this.going.tripped = 0; this.safe = SAFE; who.emit('stumble', how, who, thing); run.hurt(this)
   }
   /** It is over for him, one way or the other. @internal */
@@ -147,10 +151,10 @@ export class RunnerState {
   /** Points beside the metres, and a word for it. @internal */
   praise(what: string, points: number) { this.points += points * this.run.times; this.who.emit('praise', what, this.who, points) }
   /** The chaser: near after a stumble, else far behind. */
-  private chase(dt: number) { if (this.run.g.demo) { this.chased = 0.86; return } if (this.near > 0) this.near -= dt; this.chased = damp(this.chased, this.near > 0 ? 1 : 0, this.near > 0 ? 5 : 0.8, dt) }
+  private chases(dt: number) { if (this.run.g.demo) { this.chased = 0.86; return } if (this.near > 0) this.near -= dt; this.chased = damp(this.chased, this.near > 0 ? 1 : 0, this.near > 0 ? 5 : 0.8, dt) }
 
   // ---- where he is ----
-  /** @internal Metres that he is over the place that the rules have him at, and beside it: several in one lane go side by side. */ lift = 0; by = 0; aft = 0
+  /** @internal Metres that he is over the place that the rules have him at, and beside it: several in one lane go side by side. */ lift = 0; /** @internal */ by = 0; /** @internal */ aft = 0
   /** Through the air everybody goes with his middle in the middle of a row. What hovers does so a hand's breadth over the ground, and comes down where it makes itself small; whoever swims and has no raft lies in the water. */
   private lifts() { const { who, ride, run: { o } } = this, h = (who as { hover?: number }).hover ?? 0; return o.wings ? 0.4 - middle(who) : o.style.water && !ride ? -0.45 * this.height : Math.min(0.32, h) * (this.legs.mode === DUCK ? 0.1 : 1) + (!ride ? 0 : typeof ride === 'string' && ride in SEATS ? SEATS[ride as RunnerRide].up : 0.1) }
   private place(dt: number) {
@@ -181,7 +185,7 @@ const UPS = ['jump', 'up', 'rise'], DOWNS = ['slide', 'crouch', 'roll', 'down', 
 export class RunnerGame {
   /** Those who run, in the order in which they were given. */ readonly all: RunnerState[]
   /** Seconds since it began. */ time = 0; /** It is over for everybody. */ over = false
-  /** @internal */ readonly field = new Field(); readonly way: Way; readonly layer: Layer; /** What is not shown yet. */ readonly laid: Laid[] = []; readonly count: number; /** Everybody waits. */ waits = false; /** For whoever shows it. */ readonly rng: Rng
+  /** @internal */ readonly field = new Field(); /** @internal */ readonly way: Way; /** @internal */ readonly layer: Layer; /** @internal What is not shown yet. */ readonly laid: Laid[] = []; /** @internal */ readonly count: number; /** Everybody waits, until it is false again. */ waits = false; /** @internal For whoever shows it. */ readonly rng: Rng
   /** What every metre and coin is worth: grows with the goals that were reached. */ times = 1
   /** @internal */ show?: Show; /** Whom each part of the screen shows: one of them, or all who share it. @internal */ readonly views: RunnerState[][]
   /** Coins and gifts that lie on the way, in the order in which one comes to them. @internal */ readonly prizes: Prize[] = []; /** The first of them that somebody may still get. @internal */ first = 0
@@ -196,7 +200,7 @@ export class RunnerGame {
   }
   /** Who comes after them. */ readonly chaser?: Chaser
   /** Lays out the way as far as that, by so many beats of its proof at most. */
-  private grows(until: number, beats?: number) { const { layer } = this; layer.go(until, beats); for (const [name, x] of layer.thinned) if (x.tell) { x.tell = false; warn(`g.runner: nobody could get through the piece "${name}" from every lane, so ${SAID[x.kind] ?? x.kind} at ${x.at} m of it was left out.`, 'Give it more room: a second or so from thing to thing (9 m at the first speed), always one lane open, and nothing low right behind something high.') } for (const l of layer.fresh.splice(0)) { this.strews([...l.coins, ...l.gifts].sort((a, b) => a.s - b.s)); if (this.show) this.show.adds(l); else this.laid.push(l); for (const x of l.piece.targets) this.targets.push(aims(this, x)); this.whens.push(...l.piece.whens.sort((a, b) => a.s - b.s)) } }
+  private grows(until: number, beats?: number) { const { layer } = this; layer.go(until, beats); for (const p of layer.missed.splice(0)) warn(`g.runner: the piece "${p.name}" never came: no piece of the way began between ${p.from} and ${p.to} m.`, `A piece begins where the one before it ends. Say at: ${Math.max(p.from, this.o.clear)} and it begins exactly there, or leave a hundred metres or more between from and to.`); for (const [name, x] of layer.thinned) if (x.tell) { x.tell = false; warn(`g.runner: nobody could get through the piece "${name}" from every lane, so ${SAID[x.kind] ?? x.kind} at ${x.at} m of it was left out.`, 'Give it more room: a second or so from thing to thing (9 m at the first speed), always one lane open, and nothing low right behind something high.') } for (const l of layer.fresh.splice(0)) { this.strews([...l.coins, ...l.gifts].sort((a, b) => a.s - b.s)); if (this.show) this.show.adds(l); else this.laid.push(l); for (const x of l.piece.targets) this.targets.push(aims(this, x)); this.whens.push(...l.piece.whens.sort((a, b) => a.s - b.s)) } }
   /** What can be hit beside the way. */ private readonly targets: { s: number; e: Entity }[] = []
   /** What happens when somebody gets there, in the order in which one does. @internal */ readonly whens: When[] = []
   /** More to pick up, in the order in which one comes to it. */

@@ -12,6 +12,7 @@ export interface Plan {
   name: string; build(p: RunnerPiece): void
   /** Metres at the first speed; 0: as long as what lies on it. */ long: number
   from: number; to: number; weight: number; /** Only the kit's own know how hard they are. */ hard?: [number, number]; own?: boolean; once?: boolean
+  /** It begins exactly at this metre. */ at?: number; /** It ends exactly at this one. */ until?: number; /** It has come at least once, or it was said that it never does. */ came?: boolean
 }
 export interface LayOptions {
   field: Field; way: Way; ground: Ground
@@ -32,13 +33,14 @@ export class Layer {
   /** So far everything is laid out, proven and ready to be shown. */ ready: number; /** Pieces that nobody has taken yet to show them. */ readonly fresh: Laid[] = []
   /** What had to go so that one gets through, by the name of the piece: for whoever writes pieces. */ readonly thinned = new Map<string, { times: number; at: number; kind: string; /** A piece of the game's own, which has not been told yet. */ tell: boolean }>()
   /** For tests: pieces laid, and presses that the ways through ask for. */ readonly told = { pieces: 0, presses: 0, solids: 0, gone: 0, beats: 0 }
-  private readonly rng: Rng; private readonly scout = new Scout(); private readonly m: Manner; private readonly plans: Plan[]; private last = ''; private before = ''; private turns = 0; private nth = 0; private over = false; /** From here on the next gift may come. */ private due = 0
+  /** Pieces of the game's own whose time has gone by without them: for whoever writes pieces. */ readonly missed: Plan[] = []
+  private readonly rng: Rng; private readonly scout = new Scout(); private readonly m: Manner; private readonly plans: Plan[]; /** Those that begin at an exact metre, the next one first. */ private readonly fixed: Plan[]; private last = ''; private before = ''; private turns = 0; private nth = 0; private over = false; /** From here on the next gift may come. */ private due = 0
   private work?: { plan: Plan; piece: RunnerPiece; from: number; to: number; tries: number; failing: boolean; starts: Legs[]; path?: Press[]; /** How often it was set further back. */ later: number; seed: string; turn: number; track?: { s: number; x: number; y: number }[] }
   constructor(readonly o: LayOptions) {
     this.rng = new Rng(`runner/${o.seed}`); this.ready = o.clear; this.m = newManner({ ...o.ground.m }); const own: [string, Phrase][] = o.phrases > 0 ? phrases(o.has, { free: o.ground.free, flies: o.ground.m.rows > 0, lanes: o.ground.m.lanes }) : []
     const sum = own.reduce((n, [, f]) => n + (f.weight ?? 1), 0), given = o.plans.reduce((n, p) => n + p.weight, 0), k = given && sum ? o.phrases / Math.max(1e-6, 1 - o.phrases) * given / sum : 1, b = o.ground.v0
-    this.plans = [...o.plans, ...own.map(([name, f]): Plan => ({ name, build: (p) => f.build(p, b), long: 0, from: 0, to: Infinity, weight: (f.weight ?? 1) * Math.min(k, 1e6), hard: f.hard, own: true }))]
-    if (!this.plans.length) fail('g.runner: there is nothing to lay on the way.', 'Leave pieces out, or give some: pieces: { market(p) { p.low(20, "left") } }.')
+    this.fixed = o.plans.filter((p) => p.at !== undefined).sort((a, b) => a.at! - b.at!); this.plans = [...o.plans.filter((p) => p.at === undefined), ...own.map(([name, f]): Plan => ({ name, build: (p) => f.build(p, b), long: 0, from: 0, to: Infinity, weight: (f.weight ?? 1) * Math.min(k, 1e6), hard: f.hard, own: true, came: true }))]
+    if (!this.plans.length && !this.fixed.length) fail('g.runner: there is nothing to lay on the way.', 'Leave pieces out, or give some: pieces: { market(p) { p.low(20, "left") } }.')
   }
   /** Where the way through the last piece ended. */ private readonly came = { x: 0, y: 0 }
   /** What a proof goes by at a place. */
@@ -47,22 +49,26 @@ export class Layer {
   private choose(s: number): Plan {
     const { o, rng } = this, hard = o.share(s); let list = this.plans.filter((p) => p.weight > 0 && s >= p.from && s < p.to && (!p.hard || hard >= p.hard[0] - 1e-9 && hard <= p.hard[1])); if (!list.length) list = this.plans.filter((p) => p.own)
     // Nothing of the game's own belongs here: the way is empty until something does, or up to the finish. One that never ends begins with all of it again.
-    if (!list.length && (o.long < Infinity || this.plans.some((p) => p.weight > 0 && p.from > s))) return EMPTY; if (!list.length) list = this.plans
+    if (!list.length && (o.long < Infinity || this.plans.some((p) => p.weight > 0 && p.from > s))) return EMPTY; if (!list.length) list = this.plans; if (!list.length) return EMPTY
     const other = list.filter((p) => p.name !== this.last && (list.length < 5 || p.name !== this.before)); if (other.length) list = other
-    let sum = 0; for (const p of list) sum += p.weight; let at = rng.next() * sum; const p = list.find((x) => (at -= x.weight) < 0) ?? list[list.length - 1]; if (p.once) p.weight = 0; this.before = this.last; return this.last = p.name, p
+    const share = (p: Plan) => p.weight || +list.every((x) => !x.weight); let sum = 0; for (const p of list) sum += share(p); let at = rng.next() * sum; const p = list.find((x) => (at -= share(x)) < 0) ?? list[list.length - 1]; p.came = true; if (p.once) p.weight = 0; this.before = this.last; return this.last = p.name, p
   }
   /** Chooses the next piece. */
   private open() {
-    const { o, rng } = this, turn = o.corners > 0 && this.turns++ > 1 && rng.chance(o.corners) ? rng.pick([-1, 1]) : 0; if (turn) this.turns = 0
+    const { o, rng, fixed, ready } = this, left = fixed.length ? fixed[0].at! - ready : Infinity; for (const p of this.plans) if (!p.came && p.to <= ready) { p.came = true; this.missed.push(p) }
+    if (left < 0.5) { const p = fixed.shift()!; this.build(p, `${o.seed}/${p.name}`, 0, 0); return }
+    const turn = left < 60 ? 0 : o.corners > 0 && this.turns++ > 1 && rng.chance(o.corners) ? rng.pick([-1, 1]) : 0; if (turn) this.turns = 0
+    // What is promised for an exact metre has to find its place free: what is too long for the rest of the way up to there gives way to something shorter, or to nothing.
+    if (left < 1e9) { for (let i = 0; i < 6 && left > 16; i++) if (this.build(this.choose(ready), `${o.seed}/${this.nth++}`, 0, 0, left)) return; this.build({ ...EMPTY, until: Math.min(ready + left, ready + 40) }, `${o.seed}/${this.nth++}`, 0, 0); return }
     this.build(turn ? { name: 'corner', long: 0, from: 0, to: Infinity, weight: 0, build: (p) => p.corner(turn < 0 ? 'left' : 'right') } : this.choose(this.ready), `${o.seed}/${this.nth++}`, turn, 0)
   }
-  /** Lays down what is on it. later: so often it begins a little further on, for whoever has to come over from the other side. */
-  private build(plan: Plan, seed: string, turn: number, later: number) {
+  /** Lays down what is on it. later: so often it begins a little further on, for whoever has to come over from the other side. room: metres that it may take; if it needs more nothing comes of it. */
+  private build(plan: Plan, seed: string, turn: number, later: number, room = Infinity): boolean {
     const { o } = this, from = this.ready, v = o.speed(from), s = from + later * LEAD * v, stretch = Math.pow(v / o.ground.v0, 0.72), piece = new RunnerPiece(plan.name, s, stretch, s, o.share(s), plan.long, o.ground, seed, this.came.x, this.came.y)
-    guard(`runner piece "${plan.name}"`, () => plan.build(piece)); let to = Math.max(piece.end, s + plan.long * stretch, s + 0.6 * v)
+    guard(`runner piece "${plan.name}"`, () => plan.build(piece)); let to = Math.max(piece.end, s + plan.long * stretch, s + 0.6 * v); if (to + REST * v > from + room) return false
     if (piece.turn) { const at = Math.round((to + 1.05 * v) * 2) / 2; o.way.corner(at, piece.turn); const q: Solid = { kind: 'corner', s0: at - 2.75 - 0.8 * v, s1: at - 2.75 + 0.06 * v + 0.5, x0: -99, x1: 99, y0: 0, y1: 9, to: piece.turn, of: piece }; o.field.add(q); to = at + 0.9 * v }
-    to += REST * v; for (const t of piece.things) { if (t.kind === 'gap') o.way.straight(t.s - 1, t.s + t.long + 1); if (t.kind === 'deck' || t.kind === 'rail' || t.kind === 'side') o.way.straight(t.s, t.s + t.long); for (const q of t.solids) { o.field.add(q); this.told.solids++ } }
-    this.blind(piece, v); o.way.grow(to) /* and no further: what the next piece asks of it has to come before */; this.work = { plan, piece, from, to, tries: 0, failing: false, starts: everywhere(this.m), later, seed, turn }; this.search(this.work.starts)
+    to = plan.until ?? to + REST * v; for (const t of piece.things) { if (t.kind === 'gap') o.way.straight(t.s - 1, t.s + t.long + 1); if (t.kind === 'deck' || t.kind === 'rail' || t.kind === 'side') o.way.straight(t.s, t.s + t.long); for (const q of t.solids) { o.field.add(q); this.told.solids++ } }
+    this.blind(piece, v); o.way.grow(to) /* and no further: what the next piece asks of it has to come before */; this.work = { plan, piece, from, to, tries: 0, failing: false, starts: everywhere(this.m), later, seed, turn }; this.search(this.work.starts); return true
   }
   private search(from: Legs[]) { const { o } = this, w = this.work!; this.rule(w.from, this.m); this.scout.begin(from, { from: w.from, to: w.to, speed: (s) => o.speed(s), manner: this.rule, into: this.m, field: o.field, rest: PRESSES[0] + (PRESSES[1] - PRESSES[0]) * clamp(o.share(w.from)) }) }
   /** What is low, hangs or gapes right behind something high in the same lane goes: nobody can see it in time. Another high thing there may stay, for that lane is closed anyway. */
@@ -83,7 +89,7 @@ export class Layer {
       const w = this.work, n = Math.min(beats, 12); scout.go(n); beats -= n; this.told.beats += n; if (!scout.done) continue
       if (scout.fair && !w.failing) { this.close(w); continue }
       // From some lanes nobody gets through. What stops those comes out; then all are asked again.
-      if (!w.failing && scout.through && w.later < 3 && !w.tries && !w.turn) { for (const t of w.piece.things) for (const q of t.solids) o.field.remove(q); this.build(w.plan, w.seed, w.turn, w.later + 1); continue }
+      if (!w.failing && scout.through && w.later < 3 && !w.tries && !w.turn && w.plan.at === undefined && (!this.fixed.length || w.to + 1.4 * LEAD * o.speed(w.to) < this.fixed[0].at!)) { for (const t of w.piece.things) for (const q of t.solids) o.field.remove(q); this.build(w.plan, w.seed, w.turn, w.later + 1); continue }
       if (!w.failing && scout.through !== scout.asked) { const lost = w.starts.filter((_, i) => !(scout.through >> i & 1)); w.failing = true; if (scout.through) { this.search(lost); continue } }
       w.failing = false; const q = scout.block ?? w.piece.things.at(-1)?.solids[0]; if (q && q.kind !== 'corner') this.drop(w.piece, q); else for (const t of [...w.piece.things]) for (const x of [...t.solids]) this.drop(w.piece, x)
       if (++w.tries > 40) for (const t of [...w.piece.things]) for (const x of [...t.solids]) this.drop(w.piece, x); this.search(w.starts)
@@ -107,7 +113,7 @@ export class Layer {
     for (const r of w.piece.rows) {
       const v = o.speed(r.s0), step = r.count ? r.count > 1 && r.s1 > r.s0 ? (r.s1 - r.s0) / (r.count - 1) : Infinity : COIN * v, big = r.s1; for (let s = r.s0; s <= big + 1e-6; s += step) {
         if (r.x === undefined) { const l = this.along(w); let a = 0, b = l.length - 1; if (b < 0) break; while (b - a > 1) { const c = a + b >> 1; if (l[c].s < s) a = c; else b = c } const p = l[a], q = l[b], k = clamp((s - p.s) / Math.max(1e-6, q.s - p.s)); out.push({ s, x: p.x + (q.x - p.x) * k, y: (r.y ?? 0.95) + p.y + (q.y - p.y) * k, worth: 1 }); continue }
-        const y = this.over_(r.x, s, v, r.y); if (y !== undefined) out.push({ s, x: r.x, y, worth: 1 })
+        const y = this.over_(r.x, s, v, r.y); if (y !== undefined) out.push({ s, x: r.x, y, worth: (r.count ?? 9) < 3 ? 3 : 1 /* one alone means something: the computer goes some way for it */ })
       }
     } out.sort((a, b) => a.s - b.s)
   }

@@ -189,7 +189,7 @@ export class RunnerPiece {
   coins(at: number, lane?: RunnerLane, o: RunnerCoinsOptions = {}) {
     const s = this.place(at, 'coins'), { m, free } = this.g, over = (o.over ?? 12) * this.stretch, r: CoinRow = { s0: s, s1: s + over, y: o.y, count: o.count }; if (lane !== undefined) { if (free) r.x = this.across(lane, 0)[0][0]; else r.x = laneX(m, r.lane = this.lanesOf(lane, 'coins')[0]) } this.rows.push(r); this.end = Math.max(this.end, s + over)
   }
-  /** Something good to take: 'magnet' 'shield' 'boots' 'double' 'wings' or one of your own gifts. Without a name the dice choose. */
+  /** Something good to take: 'magnet' 'shield' 'boots' 'double' 'wings', 'heart' in a run with hearts, or one of your own gifts. Without a name the dice choose. */
   gift(at: number, lane: RunnerLane = 'middle', kind?: string) {
     const { gifts, m, free } = this.g; if (kind !== undefined && !gifts.includes(kind)) fail(`p.gift: there is no gift "${kind}".`, `${suggest(kind, gifts)} Your own go into gifts: { feather: { … } }.`); if (!gifts.length) return
     const s = this.place(at, 'gift'), x = free ? (this.across(lane, 0)[0][0]) : laneX(m, this.lanesOf(lane, 'gift')[0]); this.gifts.push({ s, x, y: m.rows ? rowY(m, m.rows >> 1) + 0.4 : 1, kind: kind ?? this.rng.pick(gifts) }); this.end = Math.max(this.end, s)
@@ -204,7 +204,7 @@ export class RunnerPiece {
     for (let at = from; at <= to + 1e-6; at += every, i++) for (const d of sides) this.scenes.push({ what, s: this.place(at, 'beside'), x: d * (this.edge + (o.away ?? 1.6)), y: 0, turn: (o.turn ?? 0) + d * Math.PI / 2, scale: o.scale ?? 1 })
   }
   /** Something happens as soon as somebody gets there, for each of those who run: a hint, a sound, a light: p.when(20, (who) => g.hud.toast('Mind the geese')). */
-  when(at: number, run: (who: Entity, metres: number) => void) { const s = this.place(at, 'when'); this.whens.push({ s, run }); this.end = Math.max(this.end, s) }
+  when(at: number, run: (who: any, metres: number) => void) { const s = this.place(at, 'when'); this.whens.push({ s, run }); this.end = Math.max(this.end, s) }
   /** The way turns by a quarter at the end of this piece: whoever does not press that way in time runs into the wall. */
   corner(way: 'left' | 'right' = this.rng.chance(0.5) ? 'left' : 'right') { if (this.g.turns) this.turn = way === 'left' ? -1 : 1; else this.says('g.runner: p.corner turns nothing here.', "Say corners: true, or a small number for pieces of yours alone, in a style with walls beside the way: 'city', 'rooftops', 'temple'.") }
 

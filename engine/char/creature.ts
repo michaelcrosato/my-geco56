@@ -421,7 +421,7 @@ export class Creature extends Entity {
   /** World position of a hand, the head, the mouth, or a bone by name: g.fx('flame', dragon.part('mouth')). */
   part(name: string, out = new Vector3()) { return this.socket(name).getWorldPosition(out) }
   /** Puts on a hat: creature.wear('crown'). wear('crown', false) or wear('none') takes it off. */
-  wear(hat: NonNullable<CreatureLookOptions['hat']> | number, on = true) { if (typeof hat !== 'number') return this.restyle({ hat: on ? hat : 'none' }); warn(`${this.label}.wear(${hat}): creatures do not weather as things do.`, "Dull its colour instead: creature.tint('#7a6a55', 0.4)."); return this }
+  wear(hat: CreatureLookOptions['hat'] | null | number, on = true) { if (typeof hat !== 'number') return this.restyle({ hat: on && hat ? hat : 'none' }); warn(`${this.label}.wear(${hat}): creatures do not weather as things do.`, "Dull its colour instead: creature.tint('#7a6a55', 0.4)."); return this }
   /** What it holds in a place, as a three.js object. */
   holding(slot: string): Object3D | undefined { return this.sockets.get(slot === 'head' ? 'hat' : slot)?.children[0] }
   /**

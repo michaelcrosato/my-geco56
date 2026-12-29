@@ -48,7 +48,7 @@ export class Board {
   }
   frame() {
     // The goals stand there while one sets out, and for a moment when one of them is reached.
-    const { goals, run, g } = this; if (!goals || !g.hud) return; const there = run.time < 7 || goals.fresh < 3.2 || run.over, html = there ? goals.now.map((q) => `<div style="display:flex;align-items:center;gap:.5em;opacity:${q.done ? 1 : 0.92}">${g.ui.icon(q.done ? 'check' : 'target')}<span>${g.ui.rich(q.text).replace(/class="ui-ic"/g, 'class="ui-ic" style="font-size:1em;vertical-align:-.12em"')}</span><b style="margin-left:auto;padding-left:.8em;font-variant-numeric:tabular-nums">${q.done ? '' : `${q.got} / ${q.n}`}</b></div>`).join('') : ''
+    const { goals, run, g } = this; if (!goals || !g.hud) return; const there = run.time < 7 || goals.fresh < 3.2 || run.over, html = there ? goals.now.map((q) => `<div style="display:flex;align-items:center;gap:.5em;opacity:${q.done ? 1 : 0.92}">${g.ui.icon(q.done ? 'check' : 'target')}<span>${g.ui.rich(q.text).replace(/class="ui-ic *"/g, 'class="ui-ic" style="font-size:1.2em;vertical-align:-.22em"')}</span><b style="margin-left:auto;padding-left:.8em;font-variant-numeric:tabular-nums">${q.done ? '' : `${q.got} / ${q.n}`}</b></div>`).join('') : ''
     if (html === this.shown) return; this.shown = html; if (!html) { g.hud.remove('goals'); this.el = undefined; return } if (!this.el) this.el = g.hud.html('goals', '', { at: 'top-left', plate: true }); this.el.innerHTML = `<div style="display:grid;gap:.35em;font-size:.86em">${html}</div>`
   }
 

@@ -21,20 +21,22 @@ export interface RunnerPieceOptions {
   long?: number
   /** Comes only after so many metres. Default 0. */
   from?: number
-  /** And only up to there. */
+  /** And only up to there. A piece begins where the one before it ends, so leave a hundred metres or more between the two, or say at. */
   to?: number
   /** How often it comes, compared with the others. Default 1. */
   weight?: number
   /** Comes only once. */
   once?: boolean
+  /** Comes once, and begins exactly at this metre of the run. What the way would have there makes room for it. */
+  at?: number
 }
 export interface RunnerGiftOptions {
   /** Seconds it lasts. Left out: what take does is all of it. */
   seconds?: number
   /** Runs for whoever takes it: (who, run) => { … }. */
-  take?: (who: Entity, run: RunnerGame) => void
+  take?: (who: any, run: RunnerGame) => void
   /** Runs when its time is over. */
-  end?: (who: Entity, run: RunnerGame) => void
+  end?: (who: any, run: RunnerGame) => void
   /** Its picture on the display, and over it on the way. */
   icon?: string
   /** What it is called. Default its name. */
@@ -98,7 +100,7 @@ export interface RunnerOptions {
   ride?: RunnerRide | RunnerModel | false
   /** What is picked up: a model of your own in the place of a coin, half a metre large. false: nothing. */
   coins?: RunnerModel | false
-  /** Which gifts lie on the way: ['magnet', 'shield', 'boots', 'double', 'wings'], or those and your own: { feather: { seconds: 6, take(who) { … } } }. false: none. */
+  /** Which gifts lie on the way: ['magnet', 'shield', 'boots', 'double', 'wings'], and 'heart' in a run with hearts, or those and your own: { feather: { seconds: 6, take(who) { … } } }. false: none. */
   gifts?: readonly string[] | Record<string, RunnerGiftOptions | boolean> | false
   /** Three small goals at a time that raise the multiplier. false: none; or your own. */
   goals?: false | RunnerGoalOptions[]
@@ -135,6 +137,7 @@ const STYLE = (o: RunnerOptions): RunnerStyleOptions => {
   if (!own) return base; const l = own.beside === undefined ? [] : [own.beside].flat() as (RunnerBeside | false | RunnerModel)[], kit = (x: unknown): x is RunnerBeside | false => x === false || (AROUND as readonly unknown[]).includes(x), around = l.find(kit)
   return { ...base, ...own, beside: around ?? base.beside, stands: l.filter((x): x is RunnerModel => !kit(x)), things: { ...base.things, ...own.things } }
 }
+/** Metres without anything at the beginning. */ const CLEAR = 26
 /** What may stand beside a way by itself. */ const AROUND: readonly RunnerBeside[] = ['land', 'street', 'roofs', 'ruins', 'river', 'stars']
 /** Makes of the options what the rules go by. */
 export function setup(o: RunnerOptions, seed: number | string, view: RunnerView | null, { knows, box }: Pick<Ground, 'knows' | 'box'>): Omit<RunnerSetup, 'ends' | 'stops' | 'together'> {
@@ -146,18 +149,19 @@ export function setup(o: RunnerOptions, seed: number | string, view: RunnerView 
   if (o.corners && !style.walled) fail(`g.runner: in this style nothing stands beside the way, so there are no corners.`, `Take style: ${Object.keys(STYLES).filter((k) => STYLES[k as RunnerStyleName].walled).map((k) => `'${k}'`).join(', ')}.`)
   const speed: [number, number] = o.speed === undefined ? style.speed ?? [9, 20] : typeof o.speed === 'number' ? [o.speed, o.speed] : [o.speed[0], o.speed[1]]; for (const v of speed) num(v, 'speed', 2, 60)
   const has = new Set<Need>(style.has ?? (wings ? ['low', 'high', 'wall', 'comes'] : water ? ['wall', 'comes'] : ['low', 'high', 'wall', 'gap', 'deck', 'rail', 'side', 'comes', 'rolls', 'ramp'])); for (const w of o.without ?? []) { if (!OWN[w]) fail(`g.runner: without knows nothing called "${w}".`, suggest(w, Object.keys(OWN))); has.delete(OWN[w]) } if (side || free) for (const w of ['side', 'deck', 'rail'] as const) if (!(side && w !== 'side')) has.delete(w)
-  const m = newManner({ lanes, rows, edge, jumps: !wings && !water, ducks: !wings && !water, floor: wings ? 1.1 : 1 }), gifts = giftsOf(o, wings), plans: Plan[] = []
-  for (const [name, p] of Object.entries(o.pieces ?? {})) { const q = typeof p === 'function' ? { build: p } : p; if (typeof q?.build !== 'function') fail(`g.runner: the piece "${name}" has no build.`, `${name}: { long: 60, build(p) { p.low(20, 'left') } }, or just ${name}(p) { … }.`); plans.push({ name, build: q.build, long: q.long ?? 0, from: q.from ?? 0, to: q.to ?? Infinity, weight: q.weight ?? 1, once: q.once }) }
+  const m = newManner({ lanes, rows, edge, jumps: !wings && !water, ducks: !wings && !water, floor: wings ? 1.1 : 1 }), plans: Plan[] = []
+  for (const [name, p] of Object.entries(o.pieces ?? {})) { const q = typeof p === 'function' ? { build: p } : p; if (typeof q?.build !== 'function') fail(`g.runner: the piece "${name}" has no build.`, `${name}: { long: 60, build(p) { p.low(20, 'left') } }, or just ${name}(p) { … }.`); plans.push({ name, build: q.build, long: q.long ?? 0, from: q.from ?? 0, to: q.to ?? Infinity, weight: q.at === undefined ? q.weight ?? 1 : 0, once: q.once, at: q.at }); if (q.at !== undefined && !(q.at >= CLEAR)) fail(`g.runner: the piece "${name}" is to begin at ${q.at} m.`, `The first ${CLEAR} m are empty, so that everybody can set out: give at: ${CLEAR} or more.`) }
   const chaser = o.chaser === false || o.hearts !== undefined && o.chaser === undefined ? undefined : o.chaser === undefined ? style.chaser : typeof o.chaser === 'object' && 'model' in o.chaser && !(o.chaser as { isObject3D?: boolean }).isObject3D ? o.chaser as RunnerChaserOptions : { model: o.chaser as Figure }
-  const phrases = plans.length ? num(o.patterns ?? 0, 'patterns', 0, 1) : 1, verbs = +m.jumps + +m.ducks + (lanes > 1 || free ? 2 : 0), corners = o.corners === true ? 0.3 : o.corners ? num(o.corners, 'corners', 0, 1) : 0, cam = typeof o.camera === 'object' ? o.camera : {}
+  const hearts = chaser ? 0 : Math.round(num(o.hearts ?? 3, 'hearts', 1, 20)), gifts = giftsOf(o, wings, hearts > 1)
+  const phrases = plans.some((p) => p.weight > 0) || plans.length && o.patterns !== undefined ? num(o.patterns ?? 0, 'patterns', 0, 1) : 1, verbs = +m.jumps + +m.ducks + (lanes > 1 || free ? 2 : 0), corners = o.corners === true ? 0.3 : o.corners ? num(o.corners, 'corners', 0, 1) : 0, cam = typeof o.camera === 'object' ? o.camera : {}
   // What makes sense for whoever runs here; and what the style has for each kind of thing, one of several by the dice.
   const looks = (kind: ThingKind, dice: number) => { const l = style.things?.[CALLS[kind] as keyof RunnerThingsOptions]; return Array.isArray(l) ? l[Math.floor(dice * l.length) % l.length] : l }, own = [style.things?.deck ?? []].flat().map(box).find((b) => b), deck = own ? fitOf('deck', own, { span: 1.96, lanes: 1, lane: 1.96, usual: 10, under: 0, hop: 1, side: 0 }).h : THINGS.deck.h
   const can = new Set<ThingKind>(wings ? ['low', 'high', 'wall', 'comes'] : water ? ['wall', 'comes'] : ['low', 'high', 'wall', 'gap', 'deck', 'ramp', 'rail', 'side', 'comes', 'rolls']), why = wings ? 'who flies has nothing to run on or to fall into' : 'on the water nobody jumps or ducks'
-  return { ground: { m, free: !lanes, open: side, v0: speed[0], gifts, knows, box, looks, can, why, style: typeof o.style === 'string' ? o.style : (o.style as RunnerStyleOptions | undefined)?.like ?? 'city', turns: !!o.corners, deck, under: 1.07, hop: 1, told: new Set() }, bends: { radius: corners || side ? 0 : style.bends?.radius ?? 130, down: style.bends?.down ?? 0, waves: style.bends?.waves ?? 0.6, home: 620, round: side ? undefined : style.bends?.round, seed: typeof seed === 'number' ? seed % 9973 : [...String(seed)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) }, speed, long: o.long === undefined ? 0 : num(o.long, 'long', 60, 100000), clear: 26, has, plans, phrases, corners, seed, style, chaser, hearts: chaser ? 0 : Math.round(num(o.hearts ?? 3, 'hearts', 1, 20)), ride, wings, tap: verbs === 1, view, camera: { ...cam, mode: undefined }, options: o }
+  return { ground: { m, free: !lanes, open: side, v0: speed[0], gifts, knows, box, looks, can, why, style: typeof o.style === 'string' ? o.style : (o.style as RunnerStyleOptions | undefined)?.like ?? 'city', turns: !!o.corners, deck, under: 1.07, hop: 1, told: new Set() }, bends: { radius: corners || side ? 0 : style.bends?.radius ?? 130, down: style.bends?.down ?? 0, waves: style.bends?.waves ?? 0.6, home: 620, round: side ? undefined : style.bends?.round, seed: typeof seed === 'number' ? seed % 9973 : [...String(seed)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) }, speed, long: o.long === undefined ? 0 : num(o.long, 'long', 60, 100000), clear: CLEAR, has, plans, phrases, corners, seed, style, chaser, hearts, ride, wings, tap: verbs === 1, view, camera: { ...cam, mode: undefined }, options: o }
 }
-export const GIFTS = ['magnet', 'shield', 'boots', 'double', 'wings'] as const
+export const GIFTS = ['magnet', 'shield', 'boots', 'double', 'wings', 'heart'] as const
 /** The gifts there may be: names of ours, and those of the game. */
-function giftsOf(o: RunnerOptions, wings: boolean): string[] {
-  const { gifts } = o; if (gifts === false) return []; if (gifts === undefined) return GIFTS.filter((k) => !(o.coins === false && (k === 'magnet' || k === 'double')) && !(wings && (k === 'boots' || k === 'wings')))
+function giftsOf(o: RunnerOptions, wings: boolean, hearts: boolean): string[] {
+  const { gifts } = o; if (gifts === false) return []; if (gifts === undefined) return GIFTS.filter((k) => !(o.coins === false && (k === 'magnet' || k === 'double')) && !(wings && (k === 'boots' || k === 'wings')) && (k !== 'heart' || hearts))
   const known = GIFTS as readonly string[], l = Array.isArray(gifts) ? gifts as string[] : Object.entries(gifts).filter(([, v]) => v !== false).map(([k]) => k); for (const n of l) if (!known.includes(n) && (Array.isArray(gifts) || typeof (gifts as Record<string, unknown>)[n] !== 'object')) fail(`g.runner: there is no gift "${n}".`, `${suggest(n, known)} Your own: gifts: { ${n}: { seconds: 6, take(who) { … } } }.`); return [...l]
 }

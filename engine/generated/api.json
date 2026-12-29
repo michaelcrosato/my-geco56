@@ -4982,7 +4982,7 @@
     },
     {
      "name": "wear",
-     "sig": "wear(hat: NonNullable<CreatureLookOptions['hat']> | number, on?: boolean): this",
+     "sig": "wear(hat: CreatureLookOptions['hat'] | null | number, on?: boolean): this",
      "doc": "Puts on a hat: creature.wear('crown'). wear('crown', false) or wear('none') takes it off."
     },
     {
@@ -10190,42 +10190,6 @@
     }
    ]
   },
-  "Laid": {
-   "file": "engine/kit/runner/lay.ts",
-   "doc": "A piece that has been proven.",
-   "members": [
-    {
-     "name": "coins",
-     "sig": "coins: Prize[]",
-     "doc": ""
-    },
-    {
-     "name": "from",
-     "sig": "from: number",
-     "doc": ""
-    },
-    {
-     "name": "gifts",
-     "sig": "gifts: Prize[]",
-     "doc": ""
-    },
-    {
-     "name": "path",
-     "sig": "path: Press[]",
-     "doc": "What brings one through it."
-    },
-    {
-     "name": "piece",
-     "sig": "piece: RunnerPiece",
-     "doc": ""
-    },
-    {
-     "name": "to",
-     "sig": "to: number",
-     "doc": ""
-    }
-   ]
-  },
   "Lamp": {
    "file": "engine/render/renderer.ts",
    "doc": "A light you can change while it shines.",
@@ -13878,9 +13842,19 @@
    "doc": "",
    "members": [
     {
+     "name": "at",
+     "sig": "at: number",
+     "doc": "It begins exactly at this metre."
+    },
+    {
      "name": "build",
      "sig": "build(p: RunnerPiece)",
      "doc": ""
+    },
+    {
+     "name": "came",
+     "sig": "came: boolean",
+     "doc": "It has come at least once, or it was said that it never does."
     },
     {
      "name": "from",
@@ -13916,6 +13890,11 @@
      "name": "to",
      "sig": "to: number",
      "doc": ""
+    },
+    {
+     "name": "until",
+     "sig": "until: number",
+     "doc": "It ends exactly at this one."
     },
     {
      "name": "weight",
@@ -14315,32 +14294,6 @@
      "name": "who",
      "sig": "who: Entity",
      "doc": ""
-    }
-   ]
-  },
-  "Press": {
-   "file": "engine/kit/runner/fair.ts",
-   "doc": "A press and where it comes.",
-   "members": [
-    {
-     "name": "act",
-     "sig": "act: number",
-     "doc": ""
-    },
-    {
-     "name": "lift",
-     "sig": "lift: number",
-     "doc": ""
-    },
-    {
-     "name": "s",
-     "sig": "s: number",
-     "doc": ""
-    },
-    {
-     "name": "steer",
-     "sig": "steer: number",
-     "doc": "Of whoever steers freely: where to, -1 to 1."
     }
    ]
   },
@@ -16048,21 +16001,6 @@
      "doc": ""
     },
     {
-     "name": "count",
-     "sig": "count: number",
-     "doc": ""
-    },
-    {
-     "name": "laid",
-     "sig": "laid: Laid[]",
-     "doc": "What is not shown yet."
-    },
-    {
-     "name": "layer",
-     "sig": "layer: Layer",
-     "doc": ""
-    },
-    {
      "name": "metres",
      "sig": "metres: number",
      "doc": "Metres of whoever is ahead."
@@ -16076,11 +16014,6 @@
      "name": "over",
      "sig": "over: boolean",
      "doc": "It is over for everybody."
-    },
-    {
-     "name": "rng",
-     "sig": "rng: Rng",
-     "doc": "For whoever shows it."
     },
     {
      "name": "score",
@@ -16110,12 +16043,7 @@
     {
      "name": "waits",
      "sig": "waits: boolean",
-     "doc": "Everybody waits."
-    },
-    {
-     "name": "way",
-     "sig": "way: Way",
-     "doc": ""
+     "doc": "Everybody waits, until it is false again."
     }
    ]
   },
@@ -16181,7 +16109,7 @@
     {
      "name": "gift",
      "sig": "gift(at: number, lane?: RunnerLane, kind?: string)",
-     "doc": "Something good to take: 'magnet' 'shield' 'boots' 'double' 'wings' or one of your own gifts. Without a name the dice choose."
+     "doc": "Something good to take: 'magnet' 'shield' 'boots' 'double' 'wings', 'heart' in a run with hearts, or one of your own gifts. Without a name the dice choose."
     },
     {
      "name": "hard",
@@ -16295,7 +16223,7 @@
     },
     {
      "name": "when",
-     "sig": "when(at: number, run: (who: Entity, metres: number) => void)",
+     "sig": "when(at: number, run: (who: any, metres: number) => void)",
      "doc": "Something happens as soon as somebody gets there, for each of those who run: a hint, a sound, a light: p.when(20, (who) => g.hud.toast('Mind the geese'))."
     }
    ]
@@ -16421,11 +16349,6 @@
    "doc": "One of those who run. Its events come from the body: hero.on('stumble', …).",
    "members": [
     {
-     "name": "aft",
-     "sig": "aft: number",
-     "doc": ""
-    },
-    {
      "name": "alive",
      "sig": "alive: boolean",
      "doc": "Still running."
@@ -16433,22 +16356,22 @@
     {
      "name": "aloft",
      "sig": "aloft: number",
-     "doc": "Above everything, 0 to 1."
+     "doc": "Seconds for which wings still carry him."
     },
     {
-     "name": "by",
-     "sig": "by: number",
-     "doc": ""
+     "name": "chase",
+     "sig": "chase(seconds?: number)",
+     "doc": "Brings whoever chases him right behind him for so many seconds, as a stumble does: another stumble in that time and he is caught. 0: it falls back."
     },
     {
      "name": "chased",
      "sig": "chased: number",
-     "doc": "0: whoever chases him is far behind; 1: right behind him."
+     "doc": "0: whoever chases him is far behind; 1: right behind him. See chase()."
     },
     {
      "name": "coins",
      "sig": "coins: number",
-     "doc": ""
+     "doc": "Coins that he has. You may give or take some."
     },
     {
      "name": "doing",
@@ -16466,9 +16389,14 @@
      "doc": "How it ended: 'front' 'fell' 'caught' 'finish'."
     },
     {
+     "name": "give",
+     "sig": "give(gift: string)",
+     "doc": "Hands him a gift at once, as if he had picked it up: run.of(hero).give('wings'). By its name, ours or one of your own."
+    },
+    {
      "name": "hearts",
      "sig": "hearts: number",
-     "doc": "Hearts left, in a run with hearts."
+     "doc": "Hearts left, in a run with hearts. You may give or take some."
     },
     {
      "name": "height",
@@ -16476,34 +16404,9 @@
      "doc": "His height, for what he fits under."
     },
     {
-     "name": "index",
-     "sig": "index: number",
-     "doc": ""
-    },
-    {
-     "name": "lag",
-     "sig": "lag: number",
-     "doc": ""
-    },
-    {
      "name": "lane",
      "sig": "lane: number",
      "doc": "The lane he is in: 0 is the middle. Where one steers freely, metres to the right of it."
-    },
-    {
-     "name": "last",
-     "sig": "last: number",
-     "doc": ""
-    },
-    {
-     "name": "legs",
-     "sig": "legs: Legs",
-     "doc": ""
-    },
-    {
-     "name": "m",
-     "sig": "m: Manner",
-     "doc": ""
     },
     {
      "name": "metres",
@@ -16511,54 +16414,19 @@
      "doc": "Metres so far."
     },
     {
-     "name": "near",
-     "sig": "near: number",
-     "doc": ""
-    },
-    {
      "name": "player",
      "sig": "player: Player",
      "doc": ""
     },
     {
-     "name": "pressed",
-     "sig": "pressed: number",
-     "doc": "Seconds since his last press, and what it was."
-    },
-    {
-     "name": "queue",
-     "sig": "queue: number[]",
-     "doc": ""
-    },
-    {
-     "name": "row",
-     "sig": "row: number",
-     "doc": "Coins in a row, for the sound."
-    },
-    {
-     "name": "rowAt",
-     "sig": "rowAt: number",
-     "doc": ""
-    },
-    {
-     "name": "run",
-     "sig": "run: RunnerGame",
-     "doc": ""
-    },
-    {
      "name": "safe",
      "sig": "safe: number",
-     "doc": "Seconds in which nothing can stop him."
+     "doc": "Seconds in which nothing can stop him: whatever he runs into breaks. You may set it: run.of(hero).safe = 8."
     },
     {
      "name": "score",
      "sig": "score: number",
      "doc": "Points: 1 for a metre, 5 for a coin, 10 for whoever gets away at the last moment, all of it times the multiplier."
-    },
-    {
-     "name": "shy",
-     "sig": "shy: number",
-     "doc": ""
     },
     {
      "name": "speed",
@@ -16569,21 +16437,6 @@
      "name": "stumbles",
      "sig": "stumbles: number",
      "doc": "Times that he stumbled."
-    },
-    {
-     "name": "was",
-     "sig": "was: number",
-     "doc": ""
-    },
-    {
-     "name": "wasX",
-     "sig": "wasX: number",
-     "doc": ""
-    },
-    {
-     "name": "wasY",
-     "sig": "wasY: number",
-     "doc": ""
     },
     {
      "name": "who",
@@ -36306,12 +36159,12 @@
      "doc": "Seconds it lasts. Left out: what take does is all of it."
     },
     "take": {
-     "type": "(who: Entity, run: RunnerGame) => void",
+     "type": "(who: any, run: RunnerGame) => void",
      "optional": true,
      "doc": "Runs for whoever takes it: (who, run) => { … }."
     },
     "end": {
-     "type": "(who: Entity, run: RunnerGame) => void",
+     "type": "(who: any, run: RunnerGame) => void",
      "optional": true,
      "doc": "Runs when its time is over."
     },
@@ -36494,7 +36347,7 @@
     "gifts": {
      "type": "false | readonly string[] | Record<string, boolean | RunnerGiftOptions>",
      "optional": true,
-     "doc": "Which gifts lie on the way: ['magnet', 'shield', 'boots', 'double', 'wings'], or those and your own: { feather: { seconds: 6, take(who) { … } } }. false: none."
+     "doc": "Which gifts lie on the way: ['magnet', 'shield', 'boots', 'double', 'wings'], and 'heart' in a run with hearts, or those and your own: { feather: { seconds: 6, take(who) { … } } }. false: none."
     },
     "goals": {
      "type": "false | RunnerGoalOptions[]",
@@ -36614,7 +36467,7 @@
     "to": {
      "type": "number",
      "optional": true,
-     "doc": "And only up to there."
+     "doc": "And only up to there. A piece begins where the one before it ends, so leave a hundred metres or more between the two, or say at."
     },
     "weight": {
      "type": "number",
@@ -36625,6 +36478,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Comes only once."
+    },
+    "at": {
+     "type": "number",
+     "optional": true,
+     "doc": "Comes once, and begins exactly at this metre of the run. What the way would have there makes room for it."
     }
    }
   },
@@ -36823,6 +36681,11 @@
      "doc": ""
     },
     "graves": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "falls": {
      "type": "boolean",
      "optional": true,
      "doc": ""
@@ -43114,7 +42977,7 @@
    "doc": ""
   },
   "GIFTS": {
-   "sig": "GIFTS: readonly ['magnet', 'shield', 'boots', 'double', 'wings']",
+   "sig": "GIFTS: readonly ['magnet', 'shield', 'boots', 'double', 'wings', 'heart']",
    "doc": ""
   },
   "GLOBALS": {
