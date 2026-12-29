@@ -111,7 +111,7 @@ export class Show {
   /** Each view has its own: it is gone from the one whose player has taken it. */
   private gift(c: Prize) {
     const x = c.gift as GiftSpot, own = this.run.o.options.gifts, o = own && !Array.isArray(own) && typeof own === 'object' ? (own as Record<string, { model?: RunnerModel }>)[x.kind] : undefined; if (typeof o === 'object' && o.model) { const e = figure(this.g, o.model, `g.runner gifts.${x.kind}`, { tall: 0.8 }); this.run.way.place(x.s, x.x, x.y - 0.4, e.pos); e._snap(); this.gifts.push({ c, ob: e._ob, s: x.s, drop: () => e.remove() }); return }
-    const ob = this.models.get(`gift/${x.kind in GIFTS ? x.kind : 'box'}`)!.copy(); ob.matrixAutoUpdate = false; this.root.add(ob); this.gifts.push({ c, ob, s: x.s })
+    const ob = this.models.get(`gift/${x.kind in GIFTS ? x.kind : 'box'}`)!.copy(); ob.matrixAutoUpdate = false; along(this.run.way, x.s, x.x, x.y, 0, 1, ob.matrix) /* where it belongs from the first picture on, however far that is */; this.root.add(ob); this.gifts.push({ c, ob, s: x.s })
   }
   private scene(x: Scene) {
     const { g, run } = this, { way } = run, pos = way.place(x.s, x.x, x.y, new Vector3()), rot = way.yaw(x.s) + Math.PI + x.turn; let out: Entity[] = []

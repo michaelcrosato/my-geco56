@@ -21599,7 +21599,7 @@
     {
      "name": "level",
      "sig": "level(s: number): number",
-     "doc": "Height of the way itself."
+     "doc": "Height of the way itself. Down a mountain it came from farther up."
     },
     {
      "name": "mid",
