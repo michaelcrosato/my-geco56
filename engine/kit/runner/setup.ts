@@ -1,5 +1,5 @@
 // What a game says of its run, and what the kit makes of it: every option takes the place of one thing that happens by itself.
-import { fail, suggest } from '../../core/errors'
+import { closest, fail, suggest } from '../../core/errors'
 import type { Tint } from '../../core/math'
 import type { CameraOptions } from '../../render/camera'
 import type { Figure } from '../figure'
@@ -11,7 +11,7 @@ import { newManner } from './rules'
 import type { RunnerGame, RunnerState } from './run'
 import { fitOf } from './fit'
 import { CALLS, THINGS, type Ground, type RunnerModel, type RunnerPiece, type ThingKind } from './stretch'
-import { STYLES, type RunnerStyleOptions, type RunnerStyleName, type RunnerThingsOptions } from './styles'
+import { STYLES, type RunnerBeside, type RunnerStyleOptions, type RunnerStyleName, type RunnerThingsOptions } from './styles'
 import type { Bends } from './way'
 
 export interface RunnerPieceOptions {
@@ -132,13 +132,15 @@ export interface RunnerSetup {
 }
 const STYLE = (o: RunnerOptions): RunnerStyleOptions => {
   const s = o.style ?? 'city', own = typeof s === 'object' ? s : undefined, like = own ? own.like ?? 'city' : s as string, base = STYLES[like as RunnerStyleName]; if (!base) fail(`g.runner: there is no style "${like}".`, `${suggest(String(like), Object.keys(STYLES))} Or your own: style: { like: 'forest', road: 'planks' }.`)
-  return own ? { ...base, ...own, things: { ...base.things, ...own.things } } : base
+  if (!own) return base; const l = own.beside === undefined ? [] : [own.beside].flat() as (RunnerBeside | false | RunnerModel)[], kit = (x: unknown): x is RunnerBeside | false => x === false || (AROUND as readonly unknown[]).includes(x), around = l.find(kit)
+  return { ...base, ...own, beside: around ?? base.beside, stands: l.filter((x): x is RunnerModel => !kit(x)), things: { ...base.things, ...own.things } }
 }
+/** What may stand beside a way by itself. */ const AROUND: readonly RunnerBeside[] = ['land', 'street', 'roofs', 'ruins', 'river', 'stars']
 /** Makes of the options what the rules go by. */
 export function setup(o: RunnerOptions, seed: number | string, view: RunnerView | null, { knows, box }: Pick<Ground, 'knows' | 'box'>): Omit<RunnerSetup, 'ends' | 'stops' | 'together'> {
   const style = STYLE(o), flies = o.flies ?? style.flies ?? false, wings = !!flies, free = o.free ?? (o.lanes === undefined ? style.free ?? false : false), side = view === 'side', ride = o.ride === false ? undefined : o.ride ?? (wings ? undefined : style.ride), num = (n: unknown, what: string, a: number, b: number) => { if (typeof n !== 'number' || !(n >= a && n <= b)) fail(`g.runner: ${what} is ${JSON.stringify(n)}.`, `Give a number from ${a} to ${b}.`); return n as number }
   const lanes = free ? 0 : num(o.lanes ?? (side ? 1 : 3), 'lanes', 1, 7), edge = typeof free === 'number' ? num(free, 'free', 2, 40) / 2 : 4.6, rows = wings ? num(flies === true ? 3 : flies, 'flies', 2, 6) : 0, water = style.water && !wings
-  for (const [k, l] of Object.entries(style.things ?? {})) for (const m of [l].flat()) knows(m, `g.runner style.things.${k}`); knows(o.coins, 'g.runner coins'); if (typeof ride !== 'string' || !(RIDES as readonly string[]).includes(ride)) knows(ride, 'g.runner ride')
+  for (const [k, l] of Object.entries(style.things ?? {})) for (const m of [l].flat()) knows(m, `g.runner style.things.${k}`); for (const m of style.stands ?? []) try { knows(m, 'g.runner style.beside') } catch (e) { if (closest(String(m), AROUND).length) fail(`g.runner style.beside: there is nothing called "${m}".`, suggest(String(m), AROUND)); throw e } knows(o.coins, 'g.runner coins'); if (typeof ride !== 'string' || !(RIDES as readonly string[]).includes(ride)) knows(ride, 'g.runner ride')
   if (o.corners && (free || side)) fail('g.runner: corners need lanes, seen from behind.', 'Leave out free and camera, or leave out corners.')
   if (o.corners && style.road !== undefined && typeof style.road !== 'string') fail('g.runner: a way that is laid out of a model of yours has no corners.', "Leave out corners, or take a painted one: road: 'planks'.")
   if (o.corners && !style.walled) fail(`g.runner: in this style nothing stands beside the way, so there are no corners.`, `Take style: ${Object.keys(STYLES).filter((k) => STYLES[k as RunnerStyleName].walled).map((k) => `'${k}'`).join(', ')}.`)

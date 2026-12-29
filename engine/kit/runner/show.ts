@@ -1,13 +1,13 @@
 // The picture of a run: ground, sky, what stands on the way and beside it, coins, and what is seen and heard when somebody takes, breaks or meets something.
 // Everything is ready long before anybody comes there, a little of it with every picture, and what lies behind is used again.
-import { Euler, InstancedMesh, Matrix4, Object3D, Vector3, type BufferGeometry, type Material, type Mesh, type MeshStandardMaterial } from 'three'
+import { Euler, InstancedMesh, Matrix4, Object3D, Quaternion, Vector3, type BufferGeometry, type Material, type Mesh, type MeshStandardMaterial } from 'three'
 import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
 import { guard } from '../../core/errors'
 import { clamp, smooth } from '../../core/math'
 import { GLOBALS } from '../../gpu/globals'
 import { hook } from '../../gpu/shader'
-import { partsOf, type Slot } from '../../render/batch'
+import { partsOf, type Part, type Slot } from '../../render/batch'
 import type { CameraRig } from '../../render/camera'
 import type { Maker, Sculpture } from '../../render/sculpt'
 import { figure } from '../figure'
@@ -26,7 +26,7 @@ import { BIOMES } from '../../world/biomes'
 import type { Horizon } from '../../world/land'
 import { SPECIES } from '../../world/species'
 
-const _m = new Matrix4(), _r = new Matrix4(), _e = new Euler(), _p = new Vector3(), _v = new Vector3(), _s = new Vector3()
+const UP = new Vector3(0, 1, 0), _q = new Quaternion(), _m = new Matrix4(), _r = new Matrix4(), _e = new Euler(), _p = new Vector3(), _v = new Vector3(), _s = new Vector3()
 /** Shapes that turn as they go. */ const ROUND = new Set<string>(['roundStone', 'barrel', 'rollingLog'])
 /** How high the land goes up far out, by what stands on the horizon of a landscape, and whether it does so in steps. */
 const HILLS: Record<Horizon, [high: number, steps?: boolean]> = { peaks: [170], hills: [62], mesas: [95, true], dunes: [34], plain: [16], islands: [58], sea: [10], spires: [140, true], craters: [48] }
@@ -45,7 +45,7 @@ export class Show {
     const { road } = style, own = road !== undefined && typeof road !== 'string'; if (own) { const q = typeof road === 'function' ? road() : road; this.strips.push(new Tiles(g, run.way, bodyOf(q))) } else if (!style.water && !wings) this.strips.push(roadStrip(run.way, { ...style.line, pattern: road as StyleDef['pattern'] ?? 'asphalt', a: style.colors?.[0] ?? '#4a4d54', b: style.colors?.[1] ?? '#5d6068', ...(land ? { soil: [biome.ground.layers.a.colors[0], biome.ground.layers.a.colors[1]] } : {}) }, half, { verge: style.beside === 'street' ? run.o.view === 'side' ? 13 : 3.6 : style.beside === 'roofs' ? 1.3 : land ? 0.9 : 0.8, fine, melts: land, open: true, lanes: free ? 0 : m.lanes, paved: style.beside === 'street' ? PAVED : 0 }))
     if (land) { const L = biome.ground.layers; const strip = landStrip(g, run.way, { a: L.a, b: L.b, cliff: L.cliff, path: L.path }, { ...lay, half, seed, tints: biome.ground.tints, bands: biome.ground.bands, cliff: biome.ground.cliff }), material = strip.o.material, H = HILLS[biome.horizon]; this.strips.push(strip); this.far = new FarLand(run.way, material, { half, seed, high: H[0], steps: H[1], down: run.way.o.down, round: run.way.o.round, sea: run.way.o.round ? { color: '#3fb8b0', deep: '#0e5a78' } : undefined }, g); this.root.add(this.far.mesh); if (this.far.sea) this.root.add(this.far.sea) }
     if (style.water) this.strips.push(waterStrip(g, run.way, half, biome.tone ?? { color: '#6fae9a', deep: '#153f45' })); for (const w of run.all) if (w.ride) this.rides.push(new Ride(g, run, w, w.ride, this.pal))
-    for (const s of this.strips) this.root.add(s.root); this.beside = new Beside(g, run.way, style, { half, seed, lay, pal: this.pal, corners: fine, holes: this.holes, walls: this.walls, open: run.o.view === 'side' }); this.coins = run.views.map((all) => new Coins(g, this, run.o.options.coins, all.reduce((n, w) => n | w.bit, 0)))
+    for (const s of this.strips) this.root.add(s.root); this.beside = new Beside(g, run.way, style, { half, seed, lay, pal: this.pal, corners: fine, holes: this.holes, walls: this.walls, open: run.o.view === 'side', box: run.ground.box, drawn: (q) => this.drawnWith(q) }); this.coins = run.views.map((all) => new Coins(g, this, run.o.options.coins, all.reduce((n, w) => n | w.bit, 0)))
     this.crowd(); this.foresees(); for (const w of run.all) this.worn.push(new Worn(g, w, this.root, this.models)); for (const l of run.laid.splice(0)) this.adds(l); this.works(1e9); this.builds(true); this.beside.all(Math.min(run.layer.ready, FAR)); if (run.o.long) this.mark('finish', run.o.long); if (g.surfaceAt === undefined || style.surface) g.surfaceAt = () => style.surface ?? 'stone'
   }
 
@@ -88,13 +88,15 @@ export class Show {
   private fits(x: Shown, model: RunnerModel) {
     if (typeof model === 'string' && model in SPECIES) { this.grown(x, model); return } const { g, run } = this, { t } = x, { way } = run, made = typeof model === 'function' ? (model as () => RunnerModel)() : model, b = t.box ?? run.ground.box(made)
     if (!b) { const e = x.e = figure(g, made as never, 'g.runner', { tall: clamp(t.h, 0.6, 3) }); way.place(t.s + t.long / 2, t.x, t.y, e.pos); e.yaw = way.yaw(t.s) + Math.PI; e._snap(); return }
-    const root = typeof made === 'string' ? g.assets.model(made, 'g.runner').root : bodyOf(made), id = typeof made === 'string' ? made : keyOf((made as { shape?: object }).shape ?? made as object), put = (s: number, x_: number, y: number, turn: number, sx: number, sy: number, sz: number) => { along(way, s, x_, y, turn, 1, _m).multiply(_r.makeScale(sx, sy, sz)).multiply(_r.makeTranslation(-b.x, 0, -b.z)); x.slots.push(g.batches.add(`run:own/${id}`, () => partsOf(root), _m, 240)) }, lane = run.ground.m.wide - 0.14
+    const { id, parts } = this.drawnWith(made), put = (s: number, x_: number, y: number, turn: number, sx: number, sy: number, sz: number) => { along(way, s, x_, y, turn, 1, _m).multiply(_r.makeScale(sx, sy, sz)).multiply(_r.makeTranslation(-b.x, 0, -b.z)); x.slots.push(g.batches.add(id, parts, _m, 240)) }, lane = run.ground.m.wide - 0.14
     // In the air whole rows are closed: as many of them, side by side and one over the other, as fill the place.
     if (run.ground.m.rows) { for (const q of t.solids) { const nx = Math.max(1, t.lanes.length || Math.round(t.wide / lane)), w = t.wide / nx, h = q.y1 - q.y0, k = w / b.w, ny = Math.max(1, Math.round(h / ((b.h - b.y) * k))); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) put(t.s + t.long / 2, t.x + (i - (nx - 1) / 2) * w, q.y0 + (j - b.y / (b.h - b.y)) * h / ny, Math.PI, k * 0.98, h / ny / (b.h - b.y), k) } return }
     const f = t.fit ?? fitOf(t.kind, b, { span: t.wide, lanes: t.lanes.length, lane, h: t.h, long: t.long, usual: t.long, under: t.y, hop: t.h, side: t.side }), round = t.kind === 'comes' ? b.rolls : t.kind === 'rolls' && b.turns, wet = (run.o.style.water ? -0.2 : 0) - (round ? b.y * f.sy : 0) /* what rolls does so on the ground, wherever its middle was drawn */, thick = t.kind === 'side' ? t.side * (Math.abs(Math.cos(f.turn)) > 0.5 ? b.w * f.sx : b.d * f.sz) / 2 : 0
     for (let i = 0; i < f.nx; i++) for (let j = 0; j < f.nz; j++) put(t.s + t.long * (j + 0.5) / f.nz, t.x + thick + (i - (f.nx - 1) / 2) * t.wide / f.nx, f.up + wet, f.turn, f.sx, f.sy, f.sz)
     if (round) x.rolls = (b.h - b.y) * f.sy / 2
   }
+  /** What a model that does not live is drawn with, and the name under which all of its copies are drawn at once. */
+  private drawnWith(m: RunnerModel): { id: string; parts: () => Part[] } { const made = typeof m === 'function' ? (m as () => RunnerModel)() : m, root = typeof made === 'string' ? this.g.assets.model(made, 'g.runner').root : bodyOf(made); return { id: `run:own/${typeof made === 'string' ? made : keyOf((made as { shape?: object }).shape ?? made as object)}`, parts: () => partsOf(root) } }
   /** A stone or a log, as they lie about in a landscape, as large as it has to be. */
   private grown(x: Shown, name: string) {
     const { t } = x, v = Math.floor(t.dice * 97) % (SPECIES[name].variants ?? 1), id = `grown/${name}/${v}`, parts = this.beside.species(name, v), geo = parts[0].lods[0]; let b = this.boxes.get(id); if (!b) { if (!geo.boundingBox) geo.computeBoundingBox(); const q = geo.boundingBox!; this.boxes.set(id, b = { w: q.max.x - q.min.x, h: q.max.y, d: q.max.z - q.min.z }) }
@@ -113,6 +115,8 @@ export class Show {
   }
   private scene(x: Scene) {
     const { g, run } = this, { way } = run, pos = way.place(x.s, x.x, x.y, new Vector3()), rot = way.yaw(x.s) + Math.PI + x.turn; let out: Entity[] = []
+    // What only stands there is one copy among many: a row of stalls costs no more to draw than one.
+    if (typeof x.what !== 'function' && run.ground.box(x.what)) { const { id, parts } = this.drawnWith(x.what), slot = g.batches.add(id, parts, _m.compose(pos, _q.setFromAxisAngle(UP, rot), _s.setScalar(x.scale)), 240); this.scenes.push({ s: x.s, drop: () => g.batches.remove(slot) }); return }
     if (typeof x.what === 'function') { const r = guard('g.runner put', () => (x.what as (at: unknown, metres: number) => unknown)({ pos: [pos.x, pos.y, pos.z], rot }, x.s)); out = [r].flat().filter((e): e is Entity => !!e && typeof e === 'object' && 'pos' in e) } else { const e = figure(g, x.what as never, 'g.runner put'); e.pos.copy(pos); e.yaw = rot; if (x.scale !== 1) e.scale.multiplyScalar(x.scale); e._snap(); out = [e] }
     this.scenes.push({ s: x.s, drop: () => { for (const e of out) if (e.alive) e.remove() } })
   }

@@ -36748,9 +36748,9 @@
      "doc": "Metres that hills beside it go up and down."
     },
     "beside": {
-     "type": "false | RunnerBeside",
+     "type": "RunnerBeside | false | RunnerModel | (RunnerBeside | false | RunnerModel)[]",
      "optional": true,
-     "doc": "What stands beside it by itself: 'land' 'street' 'roofs' 'ruins' 'river' 'stars', or false: nothing but what your pieces bring. Default as in the style it begins with."
+     "doc": "What stands beside it by itself: 'land' 'street' 'roofs' 'ruins' 'river' 'stars', or false: nothing but what your pieces bring. Models of yours, or names, stand among it: beside: [teapot, 'rock']. Default as in the style it begins with."
     },
     "lay": {
      "type": "Lay",
@@ -36809,6 +36809,21 @@
     },
     "surface": {
      "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "edge": {
+     "type": "'wood' | 'wall' | 'rope' | 'poles' | 'iron' | 'wire' | 'lights'",
+     "optional": true,
+     "doc": ""
+    },
+    "stands": {
+     "type": "RunnerModel[]",
+     "optional": true,
+     "doc": ""
+    },
+    "graves": {
+     "type": "boolean",
      "optional": true,
      "doc": ""
     }
