@@ -113,9 +113,11 @@ export const STYLE = `
 .geco-pull > b { position: absolute; left: 50%; top: 50%; width: 4em; height: 4em; margin: -2em; border-radius: 50%; background: radial-gradient(circle at 50% 26%,rgba(255,255,255,.96),rgba(255,255,255,.55) 72%); box-shadow: 0 .25em 1em rgba(0,0,0,.36) }
 /* the same buttons in a row on the display, with the key that does it below */
 .geco-kit { display: flex; align-items: flex-start; gap: 1.5em; padding: .7em .6em 0; font-size: max(9.4px,calc(var(--u)*10)); line-height: 1; color: #fff; text-shadow: none }
+.geco-few { gap: 1em; font-size: max(8px,calc(var(--u)*7.4)); padding: 0 }
 .geco-kit [hidden] { display: none }
 .geco-cell { display: grid; justify-items: center; gap: .45em }
 .geco-cell > .geco-btn { position: relative; width: 5.8em; height: 5.8em; pointer-events: auto; cursor: pointer }
+.ui-rest .geco-cell > .geco-btn { pointer-events: none }
 .geco-cell > .geco-btn:hover::after { opacity: .18 }
 .geco-kit .geco-btn > span { font-size: max(11.5px,1.05em) }
 .geco-kit .geco-btn > s { font-size: max(11.5px,1.15em) }

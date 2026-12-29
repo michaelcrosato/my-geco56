@@ -369,8 +369,8 @@ export class Character extends Entity {
   get center() { const p = this.parent ? this.place : this.pos; return new Vector3(p.x, p.y + this.height * 0.55, p.z) }
   /** Where the eyes are. */
   get eyes() { const L = (this.peek ?? 0) * 0.42, p = this.parent ? this.place : this.pos; return new Vector3(p.x - Math.cos(this.yaw) * L, p.y + this.eye * (this.swimming ? 0.2 : this.crouching ? 0.65 : 1), p.z + Math.sin(this.yaw) * L) }
-  /** The way it aims: along the camera for a player, ahead for others. */
-  get aim() { if (this.player && !this.player.bot) { const { yaw, pitch } = this.player.input; return new Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)) } return this.forward }
+  /** Where it aims: along the view in first and third person, else ahead. */
+  get aim() { return this.player && !this.player.bot && this.player.input.sight || this.forward }
 
   /** Holds what is in his hands on somebody, on a place, or where he looks (true): a gun, a bow, a staff; with empty hands he draws an arm back to throw. takeAim(false) lowers it. A gun of hero.arm() comes up by itself with [aim] and with each shot. */
   takeAim(at: Place | boolean = true) { if (at === false) { this._aims = undefined; return this } if (at !== true) toVec(at, _v, undefined, `${this.label}.takeAim`); this._aims = at; return this }

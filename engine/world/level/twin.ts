@@ -10,7 +10,7 @@ import type { Level, LevelRoomOptions, PlaceOptions } from './level'
 import type { LevelLamp } from './light'
 import { DIRS, type LevelRoom } from './map'
 import type { Still } from './mesh'
-import type { LevelThing } from './things'
+import { LITTER, type LevelThing } from './things'
 
 export interface LevelCrossOptions {
   /** Which time to go to, by the letter of its room, where there are more than two. Default the next one. */
@@ -21,13 +21,11 @@ export interface LevelCrossOptions {
   sfx?: string | false
 }
 /** What years do to a room, 0 to 1 each; and the strength of its lamps. */
-export interface Years { wear: number; blood: number; mould: number; light?: number }
+export interface Years { wear: number; blood: number; mould: number; light?: number; /** @internal How far its lamps lean to a warm white: rooms of a better time. */ warm?: number }
 interface Pair { room: LevelRoom; of: LevelRoom; /** Metres, columns, rows and storeys from the first to this one. */ d: Vector3; by: [number, number, number]; /** Furnished as the first is, and not in a way of its own. */ same: boolean }
 /** What was put into a room, in the order it came: a thing, or a lamp with what holds it. */
-interface Put { name: string; x: number; y: number; z: number; yaw: number; t?: LevelThing; o?: PlaceOptions; lamp?: LampOptions }
+interface Put { name: string; x: number; y: number; z: number; yaw: number; t?: LevelThing; o?: PlaceOptions; lamp?: LampOptions; /** What a lamp hangs in, as it was drawn. */ stills?: Still[] }
 
-/** What only lies about where nobody has cleaned for years. */
-const LITTER = /^(papers|debris|bag_rubbish|tile_fallen|ceiling_gap|rubble|books_fallen|tray_fallen|shelf_fallen|panel_open|cables_floor)$/
 const WHITE = new Color(1, 1, 1), DUST = new Color('#94897a'), TIP = Math.PI / 2
 /** The cells of a room, by their places in it. */
 const plan = (r: LevelRoom) => { const c0 = Math.min(...r.cells.map((c) => c.col)), r0 = Math.min(...r.cells.map((c) => c.row)); return { c0, r0, w: Math.max(...r.cells.map((c) => c.col)) - c0 + 1, h: Math.max(...r.cells.map((c) => c.row)) - r0 + 1, at: new Map(r.cells.map((c) => [`${c.col - c0},${c.row - r0}`, c.kind])) } }
@@ -49,7 +47,7 @@ export class Twins {
   private add(room: LevelRoom, of: LevelRoom, by: [number, number, number], same: boolean, own: Set<LevelRoom>) {
     const { l } = this, S = l.read.storeys, d = room.cells[0].pos.clone().sub(S[of.floor].at(room.cells[0].col - by[0], room.cells[0].row - by[1])!.pos), todo: Pair[] = [{ room, of, d, by, same }], years = l.years[room.id]
     for (const p of todo) {
-      if (this.by.has(p.room)) continue; this.by.set(p.room, p); this.pairs.push(p); l.years[p.room.id] ??= years && { ...years }; const at = l.years[p.room.id]; if (at) at.light ??= 1 - 0.4 * clamp(at.wear - l.wearOf(p.of), 0, 1) /* old lamps are dirty */
+      if (this.by.has(p.room)) continue; this.by.set(p.room, p); this.pairs.push(p); l.years[p.room.id] ??= years && { ...years }; const at = l.years[p.room.id], gone = at ? at.wear - l.wearOf(p.of) : 0; if (at) { at.light ??= 1 - 0.4 * clamp(gone, 0, 1) + 0.55 * clamp(-gone, 0, 1) /* old lamps are dirty, and those of a better time burn brighter */; at.warm = 0.55 * clamp(-gone, 0, 1); const first = l.years[p.of.id]; if (first && gone > 0) first.warm = Math.max(first.warm ?? 0, 0.55 * clamp(gone, 0, 1)) }
       for (const c of p.room.cells) for (const [x, z] of DIRS) {
         let q = S[c.floor].at(c.col + x, c.row + z); if (q && !q.room) q = S[c.floor].at(c.col + x * 2, c.row + z * 2); const next = q?.room, was = q && S[c.floor - by[2]]?.at(q.col - by[0], q.row - by[1])?.room
         if (!next || !was || next === was || own.has(next) || this.by.has(next) || this.by.has(was) || this.pairs.some((o) => o.of === next) || next.cells.length !== was.cells.length || unlike(plan(next), plan(was)) !== undefined || S[c.floor].kind(c.col + x, c.row + z) !== S[c.floor - by[2]].kind(c.col + x - by[0], c.row + z - by[1])) continue
@@ -66,7 +64,7 @@ export class Twins {
   watch(r?: LevelRoom) { const { stills } = this.l; if (this.log) for (const x of this.laid.values()) if (x.put === this.log) x.loose[1] = stills.count; this.log = undefined; if (!r || !this.pairs.some((p) => p.of === r && p.same)) return; this.log = []; this.laid.set(r, { put: this.log, loose: [stills.count, stills.count] }) }
   note(p: Put) { this.log?.push(p) }
   /** A lamp takes the place of the thing that was put for it. */
-  lamp(put: () => LevelLamp | undefined, p: Put) { const { log } = this, n = log?.length ?? 0, lamp = put(); if (log) { log.length = n; log.push(p) } return lamp }
+  lamp(put: () => LevelLamp | undefined, p: Put) { const { log } = this, n = log?.length ?? 0, lamp = put(); if (log) { p.stills = log.slice(n).flatMap((q) => q.t?.stills ?? []); log.length = n; log.push(p) } return lamp }
   furnish() { this.watch(); for (const p of this.pairs) if (p.same) this.fill(p) }
   /** Puts the things of the first room into its twin, the way so many years have left them. */
   private fill({ room: r, of, d }: Pair) {
@@ -74,7 +72,7 @@ export class Twins {
     // A door of its own may be where something hangs or stands in the first room.
     const barred = (x: number, z: number, w: number, q: number, y: number, wall: boolean) => wall ? D.bays.some((b) => b.hole && b.hole.y1 > y && Math.abs((x - b.x) * b.nx + (z - b.z) * b.nz) < 0.5 && Math.abs((x - b.hole.cell.pos.x) * b.dx + (z - b.hole.cell.pos.z) * b.dz) < l.skin.door.w / 2 + w / 2) : !!(S.box(x, z, w / 2, q / 2, 0) & 2) && !(was.box(x - d.x, z - d.z, w / 2, q / 2, 0) & 2)
     for (const e of got.put) {
-      let { name, x, y, z, yaw } = e; x += d.x; y += d.y; z += d.z; const base = e.lamp?.on ?? e.o?.on, on = base && now.get(base)
+      let { name, x, y, z, yaw } = e; x += d.x; y += d.y; z += d.z; const base = e.lamp?.on ?? e.o?.on, on = base && now.get(base); for (const s of e.stills ?? []) done.add(s)
       if (e.lamp) { if (name === 'exit' || e.lamp.backup && clean || base && !on || base && k > 0.3 && rng.chance(k * 0.6)) continue; const hung = y - D.y > 1.3 && y - D.y < D.tall - 0.5; if (!barred(x, z, 0.4, 0.4, y - 0.2, hung)) D.level.fixture(name, x, y, z, yaw, r, { ...e.lamp, on }); continue }
       const t = e.t!, [w, h, q] = t.size, wall = WALL.has(name) || !!e.o!.pose && !base || l.g.assets.meta('model', name)?.mount === 'wall', hangs = wall || !!e.o!.top, tint = k > 0.05 ? toColor(e.o!.tint ?? WHITE, new Color()).multiply(_c.copy(WHITE).lerp(DUST, k * rng.range(0.35, 0.7))) : e.o!.tint; let o: PlaceOptions = { ...e.o, room: r.id, floor: r.floor, on, tint, ...(e.o!.of ? { of: r } : {}) }; for (const s of t.stills) done.add(s)
       if (LITTER.test(name) ? clean : !base && barred(x, z, w, q, y, wall) || base && !on && (!k || rng.chance(0.75))) continue
@@ -100,8 +98,19 @@ export class Twins {
   /** Where a place of one room lies in another that is the same. */ onto(p: Vector3, from: LevelRoom, to: LevelRoom) { return p.clone().sub(this.shift(from)).add(this.shift(to)) }
   /** The same place at another time, and the room it lies in. */
   place(p: Place, to?: string): { at: Vector3; room: LevelRoom } | undefined { const at = toVec(p, new Vector3()).clone(), r = this.l.roomAt(at) ?? this.l.under(at)?.room, q = r && this.pick(r, to); return q && q !== r ? { at: this.onto(at, r, q), room: q } : undefined }
+  /** The time that a place belongs to: how far its rooms are from the first ones. */ private when(p: Vector3) { const c = this.l.under(p), r = this.l.roomAt(p) ?? c?.room ?? (c && DIRS.map(([x, z]) => this.l.read.storeys[c.floor].at(c.col + x, c.row + z)?.room).find((q) => q)); return r && (this.by.get(r) ?? { by: [0, 0, 0], d: _zero }) }
+  /**
+   * Of a place at another time than that in which somebody is, where it lies in his own: at is the same place in the same room, or where that would be; over is where he can go over to that time.
+   * Nothing if there is no such thing between them.
+   */
+  apart(p: Vector3, from: Vector3): { at: Vector3; over?: Vector3 } | undefined {
+    const there = this.when(p), here = this.when(from); if (!there || !here || there.by.every((v, i) => v === here.by[i])) return; const { l } = this, at = p.clone().sub(there.d).add(here.d), like = (r: LevelRoom, t: { by: number[] }) => (this.by.get(r)?.by ?? [0, 0, 0]).every((v, i) => v === t.by[i]), leads = (r?: LevelRoom) => !!r && like(r, here) && this.all(r).some((q) => like(q, there))
+    const near = leads(l.roomAt(at)) ? at : leads(l.roomAt(from)) ? from.clone() : l.rooms.filter(leads).map((r) => l.nearest(r.center)).sort((a, b) => a.distanceToSquared(from) - b.distanceToSquared(from))[0]; return { at, over: near }
+  }
+  /** What a player did when somebody was last taken over: an action, a thing that he used. The computer does it alike. */ how?: { action?: string; thing?: Entity }
   cross(who: Entity | Entity[], o: LevelCrossOptions): LevelRoom | undefined {
     check(o, 'LevelCrossOptions', 'level.cross'); const { g } = this.l, list = [who].flat(), look = o.look ?? 'flash'; let into: LevelRoom | undefined, seen = false
+    for (const p of g.players) if (p.entity && list.includes(p.entity)) { const thing = (p.data.$use as { e?: Entity } | undefined)?.e, action = g.inputs.actions.find((a) => p.input.pressed(a.name))?.name; if (thing || action) this.how = { action, thing: action && action !== 'interact' ? undefined : thing } }
     for (const e of list as any[]) {
       if (!e?.pos || !g.entities.includes(e)) fail('level.cross() needs somebody who is in the world.', "Example: if (g.input.pressed('cross')) level.cross(hero)."); const p = this.place(e.pos, o.to); if (!p) continue; into ??= p.room
       const from = e.pos.clone(), y = p.at.y, at = this.l.free(p.at, Math.min(0.35, e.radius ?? 0.35)) ? p.at : this.l.nearest(p.at, e.radius ?? 0.4).setY(y); e.pos.copy(at); e._snap?.(); this.l.moved(e)
