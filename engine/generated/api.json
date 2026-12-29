@@ -7578,9 +7578,10 @@
     },
     {
      "name": "map",
-     "sig": "map()",
-     "doc": "Opens the map of the level, drawn by itself: rooms seen so far, doors, locks with their keys, papers, hiding places, the goal. The action 'map' does it too.",
-     "file": "engine/kit/papers.ts"
+     "sig": "map(p?: Player)",
+     "doc": "Opens the map, and knows its places: g.map(), or controls: { map: true }. It shows the land, the streets or whatever else stands there from above, the way, a goal, and the places that have been found; a click, a tap or a button sets a mark that g.guide leads to. g.map.place('Old lighthouse', [900, -340]) is there once somebody has been near. A picture of your own: g.worldMap = { image, area }.",
+     "more": "MapCall",
+     "file": "engine/kit/atlas.ts"
     },
     {
      "name": "mat",
@@ -8317,7 +8318,7 @@
     {
      "name": "worldMap",
      "sig": "worldMap: WorldMap",
-     "doc": "The landscape seen from above, for maps: { image, x, z, w, h } in metres.",
+     "doc": "What stands here seen from above, for maps: { image, x, z, w, h } in metres. The land or the streets, else a picture that the engine takes from above. Only for looks: every machine has its own. Set a picture of your own instead: g.worldMap = { image: 'island', area: [-200, -200, 200, 200] }, that is [minX, minZ, maxX, maxZ]; null brings the engine's back.",
      "file": "engine/world/world.ts"
     },
     {
@@ -9736,7 +9737,7 @@
     {
      "name": "minimap",
      "sig": "minimap(o?: HudMinimapOptions): HTMLElement",
-     "doc": "A map around the player, with everything that has one of the given tags."
+     "doc": "A map around the player, with everything that has one of the given tags: the land, the streets, a picture of your own, or one that the engine takes from above."
     },
     {
      "name": "player",
@@ -11484,6 +11485,63 @@
      "name": "wide",
      "sig": "wide: number",
      "doc": "Metres from lane to lane, and from row to row; and half the way where he steers freely."
+    }
+   ]
+  },
+  "MapCall": {
+   "file": "engine/kit/atlas.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "mark",
+     "sig": "mark(at: Place | null, p?: Player)",
+     "doc": "Leads a player to a mark of their own, as a click on the map does; null takes it away. Only for looks: online every device knows its own."
+    },
+    {
+     "name": "marked",
+     "sig": "marked(p?: Player): Vector3",
+     "doc": "Where the player's own mark is."
+    },
+    {
+     "name": "place",
+     "sig": "place(name: string, at: Place | Entity, o?: MapPlaceOptions): MapPlace",
+     "doc": "Puts a place with a name on it, once somebody has been there: g.map.place('Old lighthouse', [900, -340], { r: 60, icon: 'lighthouse' }). g.on('found', (place) => …) hears of it."
+    },
+    {
+     "name": "places",
+     "sig": "places: readonly MapPlace[]",
+     "doc": "All places with a name: { name, at, found }."
+    }
+   ]
+  },
+  "MapPlace": {
+   "file": "engine/kit/atlas.ts",
+   "doc": "Something with a name on the map.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "found",
+     "sig": "found: boolean",
+     "doc": "Has somebody been there?"
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": "Its name, as the game wrote it."
+    },
+    {
+     "name": "o",
+     "sig": "o: MapPlaceOptions",
+     "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes it off the map."
     }
    ]
   },
@@ -30475,6 +30533,16 @@
      "type": "number",
      "optional": true,
      "doc": "Width in interface units. Default 132."
+    },
+    "image": {
+     "type": "MapImage['image'] | false",
+     "optional": true,
+     "doc": "A picture of your own: a name in assets/, a canvas, an image or a data: address. Without one it shows the land, the streets, or a picture that the engine takes from above. false: only a grid."
+    },
+    "area": {
+     "type": "[number, number, number, number]",
+     "optional": true,
+     "doc": "What part of the world the picture shows, in metres: [minX, minZ, maxX, maxZ]. Without image the engine takes the picture of just that part."
     }
    }
   },
@@ -31730,6 +31798,36 @@
      "type": "string",
      "optional": true,
      "doc": "Who may take it: a tag. Default 'player'."
+    }
+   }
+  },
+  "MapPlaceOptions": {
+   "doc": "",
+   "props": {
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "So near, in metres, somebody has to come to find it. Default 40."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its sign on the map, an icon: './geco find icon lighthouse'. Default: a small diamond."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "A line about it, shown when it is found and on the map."
+    },
+    "known": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It is on the map from the start. Default: only once somebody has been there."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb. Default the accent colour."
     }
    }
   },

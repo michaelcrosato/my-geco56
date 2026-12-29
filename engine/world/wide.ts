@@ -21,7 +21,7 @@ export interface Plan { readonly step: number; top(x: number, z: number): number
 export class Wide {
   readonly wide = true; readonly half: number; /** Metres between the points on which people walk. */ readonly step = 1; /** Metres from the middle to where the land ends altogether, well beyond the border. */ readonly reach: number; /** The level of the one piece that has all of it. */ readonly top: number
   readonly sheets: Sheets; plan?: Plan; /** What grows on it by itself. */ woods?: Woods
-  private tiles = new Map<number, Tile>(); private last?: Tile; private tick = 0; private stamps: { box: Box; fn: (t: Grid) => void }[] = []; private solid = new Map<number, { body: any; used: number }>()
+  /** @internal Counts its changes. */ turn = 0; private tiles = new Map<number, Tile>(); private last?: Tile; private tick = 0; private stamps: { box: Box; fn: (t: Grid) => void }[] = []; private solid = new Map<number, { body: any; used: number }>()
   /** Works out a piece as nature made it. */ nature: (t: Tile, /** Worked out already, by a thread. */ given?: Float64Array) => void = (t) => t.h.fill(0)
   constructor(readonly g: Game, readonly size: number) { this.half = size / 2; let side = CELLS, top = 0; while (side < size + 4000) { side *= 2; top++ } this.reach = side / 2; this.top = top; this.sheets = new Sheets(this) }
   get uniforms() { return this.sheets.uniforms } get flags() { return this.sheets.flags } get mesh() { return this.sheets.mesh } get triangles() { return this.sheets.triangles }
@@ -47,7 +47,7 @@ export class Wide {
   private sweep() { const all = [...this.tiles.entries()].sort((a, b) => a[1].used - b[1].used); for (const [k, t] of all.slice(0, MOST >> 2)) if (t !== this.last) this.tiles.delete(k) }
   /** Changes the land within a box, for good: fn runs on every piece there, now and whenever one is made. It must not ask for anything that may change. where: boxes that say more closely in which places heights change. */
   stamp(box: Box, fn: (t: Grid) => void, where: Box[] = [box]) {
-    this.stamps.push({ box, fn }); for (const b of where) this.plan?.touch(b); for (const t of this.tiles.values()) { const s = t.step, side = CELLS * s; if (box[0] <= t.x + side + PAD * s && box[2] >= t.x - PAD * s && box[1] <= t.z + side + PAD * s && box[3] >= t.z - PAD * s) { fn(t); round(t); t.turn++ } }
+    this.turn++;     this.stamps.push({ box, fn }); for (const b of where) this.plan?.touch(b); for (const t of this.tiles.values()) { const s = t.step, side = CELLS * s; if (box[0] <= t.x + side + PAD * s && box[2] >= t.x - PAD * s && box[1] <= t.z + side + PAD * s && box[3] >= t.z - PAD * s) { fn(t); round(t); t.turn++ } }
     for (const [k, c] of this.solid) { const i = k % 1024, j = (k / 1024 | 0) % 1024, x = i * CELLS - this.reach, z = j * CELLS - this.reach; if (box[0] <= x + CELLS + 1 && box[2] >= x - 1 && box[1] <= z + CELLS + 1 && box[3] >= z - 1) { this.g.physics.world.removeCollider(c.body, true); this.solid.delete(k) } }
     this.sheets.worn(box); this.g.physics.dirty = true
   }

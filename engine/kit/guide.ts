@@ -81,7 +81,7 @@ class Lead {
   get who(): Player[] { const { g } = this, n = g.render.rigs.length, l = g.players.filter((p) => p.local && !p.bot && (n === 1 || p.view === this.view)); return l.length ? l : [g.player] }
   private get hud(): Hud { return this.g.render.rigs.length > 1 ? this.who[0].hud : this.g.hud }
   frame(dt: number) {
-    const { g, who } = this, G = who.map((p) => g.guide.of(p)).find(Boolean); if (G !== this.guide) this.change(G)
+    const { g, who } = this, G = who.map((p) => g.guide.shown(p)).find(Boolean); if (G !== this.guide) this.change(G)
     if (!G) return; const me = (who.find((p) => p.entity?.alive) ?? who[0]).entity, mine = me && root(me)
     if ((this.wait -= dt) <= 0) { this.wait = G.asks ? 0 : 0.12; this.choose(G, mine) } const to = this.to, { look } = this; if (!look) return
     // What one steers or carries oneself needs no sign.
@@ -128,11 +128,13 @@ class Lead {
 }
 
 /** on: the oldest first. The newest of those for a player leads them; when it goes the one before it does again. */
-interface Slots { on: Guide[]; leads: Lead[] }
-const states = new WeakMap<Game, Slots>(), slots = (g: Game): Slots => { let s = states.get(g); if (!s) states.set(g, s = { on: [], leads: [] }); return s }
+interface Slots { on: Guide[]; leads: Lead[]; /** Marks that players have set on the map: only for looks, so the rules never hear of them. */ mine: Map<Player, Guide> }
+const states = new WeakMap<Game, Slots>(), slots = (g: Game): Slots => { let s = states.get(g); if (!s) states.set(g, s = { on: [], leads: [], mine: new Map() }); return s }
 const leadsOf = (g: Game) => slots(g).leads
 /** @internal Those that the game has set itself. */
 export const guides = (g: Game): Guide[] => slots(g).on.filter((x) => x.alive && !x.quest)
+/** A mark goes once its player is there: on foot, or past it at the wheel or in the air. */
+const arrived = (p: Player, x: Guide) => { const e = p.entity as (Entity & { flies?: boolean }) | undefined; return !!e && x.far(p) < (e instanceof Vehicle ? e.flies ? 60 : 16 : 6) }
 /** The same thing, or the same place written anew. */
 const alike = (a: unknown, b: unknown): boolean => a === b || (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => alike(x, b[i])) : a instanceof Vector3 && b instanceof Vector3 && a.equals(b))
 
@@ -141,6 +143,9 @@ export interface GuideCall {
   (target: GuideTarget, o?: GuideOptions): Guide
   /** The guide that leads the player at this device just now. */ readonly now: Guide | undefined
   /** The one that leads some player. */ of(p: Player): Guide | undefined
+  /** @internal what a player sees: a mark of their own first */ shown(p: Player): Guide | undefined
+  /** @internal a mark of a player's own, from the map; null takes it away */ mark(at: Vector3 | null, p: Player): void
+  /** @internal */ marked(p: Player): Vector3 | undefined
   /** @internal one that belongs to a goal */ goal(target: GuideTarget, o: GuideOptions): Guide
 }
 declare module '../game' {
@@ -161,14 +166,15 @@ export const guidePlugin: Plugin = {
       if (last && last.o.player === o.player && last.leads(target, o)) return last // a loop may say it on every step
       const G = new Guide(g, known(target), o, quest); if (g.demo) { G.alive = false; return G } /* nobody goes anywhere behind the title */ for (const x of old) x.remove(); S.on.push(G); return G
     }
-    const of = (p: Player) => slots(g).on.filter((x) => x.alive && (!x.o.player || x.o.player === p)).at(-1)
-    g.guide = Object.defineProperty(Object.assign(((t: GuideTarget | null, o?: GuideOptions) => lead(t, o)) as GuideCall, { of, goal: (t: GuideTarget, o: GuideOptions) => lead(t, Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)), true)! }), 'now', { get: () => of(g.player), enumerable: true })
+    const of = (p: Player) => slots(g).on.filter((x) => x.alive && (!x.o.player || x.o.player === p)).at(-1), shown = (p: Player) => slots(g).mine.get(p) ?? of(p)
+    const mark = (at: Vector3 | null, p: Player) => { const { mine } = slots(g); mine.delete(p); if (at) mine.set(p, new Guide(g, at, { player: p, color: '#ff5fa2', icon: 'flag', r: 12, route: g.roads.any(3) || undefined })) }
+    g.guide = Object.defineProperty(Object.assign(((t: GuideTarget | null, o?: GuideOptions) => lead(t, o)) as GuideCall, { of, shown, mark, marked: (p: Player) => slots(g).mine.get(p)?.at(p) as Vector3 | undefined, goal: (t: GuideTarget, o: GuideOptions) => lead(t, Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)), true)! }), 'now', { get: () => of(g.player), enumerable: true })
   },
   sceneStart(g) {
     states.delete(g); g.on('split', () => { const S = slots(g); for (const l of S.leads) l.end(); S.leads = [] })
     g.on('view', (rig: unknown) => { const i = g.render.rigs.indexOf(rig as never); for (const l of slots(g).leads) l.show(l.view === i) })
   },
   tick(g, dt) { const S = slots(g); if (!S.on.length) return; for (const x of S.on) x.tick(dt); if (S.on.some((x) => !x.alive)) S.on = S.on.filter((x) => x.alive) },
-  frame(g, dt) { const S = slots(g); if (!S.on.length && !S.leads.length) return; const n = g.render.rigs.length; while (S.leads.length < n) S.leads.push(new Lead(g, S.leads.length)); for (const l of S.leads) l.frame(g.paused ? 0 : dt) },
+  frame(g, dt) { const S = slots(g); for (const [p, x] of S.mine) if (arrived(p, x)) { S.mine.delete(p); g.ui.sound('ui_ok') } if (!S.on.length && !S.leads.length && !S.mine.size) return; const n = g.render.rigs.length; while (S.leads.length < n) S.leads.push(new Lead(g, S.leads.length)); for (const l of S.leads) l.frame(g.paused ? 0 : dt) },
   sceneEnd(g) { for (const l of slots(g).leads) l.end(); states.delete(g) },
 }

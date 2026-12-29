@@ -22,7 +22,7 @@
    "kept continue": [".checkpoint", ".mission", ".respawn", ".town", ":town"], "modes start": [":modes", ":levels", ":picks", ":players"], "levels": [":levels", ".rhythm", ":rhythm"],
    "skip hold": [".cutscene", ".replay", ".match", ".race", ".cup", ".rhythm", ":rhythm"], "holdit": [".use", ".device", ".builder", ".siege", ".wheel"], "readon putaway": [".paper", ".read", ".journal"], "tryit": [".device", ".code"], "goon": [".report"], "keep theend": [".win"],
    "join tapjoin lefthalf righthalf above below cpus computer players arrows ready gone": [":players", ":challenges"],
-   "record best": [":best", ":challenges", ".race", ".rhythm", ".siege", ".match"], "using yours": [".shop"], "map nomap": [".level&g.map", ".level&map", ".dungeon&g.map", ".dungeon&map"], "journal unread": [".journal", ".paper", ".read"], "voices": [".say", ".speak", ".ask", ":cast", ":voice"],
+   "record best": [":best", ":challenges", ".race", ".rhythm", ".siege", ".match"], "using yours": [".shop"], "map nomap": ["g.map", ".level&map", ".dungeon&map", ".world&map", ".minimap&map"], "journal unread": [".journal", ".paper", ".read"], "voices": [".say", ".speak", ".ask", ":cast", ":voice"],
    "anykey anybutton anywhere": [":attract", ":levels", ":challenges", ":players"]
   },
   "ui/hud": [".marker", ".goal", ".guide", ".race"],
@@ -71,6 +71,7 @@
   "kit/fray": [".siege", ".builder"],
   "kit/hide": [".hide"],
   "kit/papers": [".paper", ".read", ".journal"],
+  "kit/atlas": ["g.map", ".world&map", ".minimap&map"],
   "kit/plan": [".level&g.map", ".level&map", ".dungeon&g.map", ".dungeon&map"],
   "kit/supplies": [".loot", ".device", ".torch"],
   "kit/lessons": [".lessons"],
