@@ -362,7 +362,7 @@
 "commander.7nmn": {"line":"Commander","max":18,"note":"what a fighter is","of":[".battle",".campaign",".encounter"]},
 "commissary.ohoe": {"line":"Commissary","note":"a building of a settlement on another planet, on a small card, or what it does","of":[".town",":town"]},
 "complete.ntja": {"line":"Complete","max":16,"note":"an upgrade that cannot go any further","of":[".rest"]},
-"computer.xppk": {"line":"Computer","note":"this player is played by the computer","of":[":players",":challenges"]},
+"computer.xppk": {"line":"Computer","note":"in a game in which somebody runs on and on; this player is played by the computer","of":[".runner",":players",":challenges"]},
 "computer_player_computer.0x73": {"line":{"one":"{count} computer player","other":"{count} computer players"},"note":"in a room where people play over the internet","of":[":players"]},
 "computers.kqlg": {"line":"Computers","note":"how many players are played by the computer","of":[":players",":challenges"]},
 "conduct.osdl": {"line":"Conduct","note":"a word over a foe that was wet or frozen when lightning struck","of":[".siege",".builder"]},

@@ -7,6 +7,7 @@ export interface Bends {
   /** Metres of the radius of its tightest bend; 0: it goes straight on. */ radius: number
   /** Metres it goes down with every metre, below 0 up; and how much it waves up and down besides. */ down: number; waves: number
   /** It comes round again before it is so many metres from where it began: numbers far from the middle of the world are coarse. */ home: number
+  /** It goes round an island: the sea is always on the right, and the middle of the island so many metres to the left. */ round?: number
   seed: number
 }
 /** Samples of a corner, which make a quarter of a turn together, and the radius on which the middle of the way goes round it. */ const TURN = 11; export const ROUND = TURN * STEP / (Math.PI / 2)
@@ -14,7 +15,8 @@ export interface Bends {
 export class Way {
   private readonly x = new Float64Array(KEPT); private readonly y = new Float64Array(KEPT); private readonly z = new Float64Array(KEPT); private readonly a = new Float64Array(KEPT); private readonly g = new Float64Array(KEPT)
   /** The number of the last sample. */ private last = 0; private quiet: { from: number; to: number }[] = []; private corners: { at: number; to: number }[] = []
-  constructor(readonly o: Bends, start: { x: number; y: number; z: number }, yaw = 0) { this.x[0] = start.x; this.y[0] = start.y; this.z[0] = start.z; this.a[0] = yaw; this.g[0] = 0 }
+  /** The middle of the island. */ readonly mid = { x: 0, z: 0 }
+  constructor(readonly o: Bends, start: { x: number; y: number; z: number }, yaw = 0) { this.mid.x = start.x + Math.cos(yaw) * (o.round ?? 0); this.mid.z = start.z - Math.sin(yaw) * (o.round ?? 0); this.x[0] = start.x; this.y[0] = start.y; this.z[0] = start.z; this.a[0] = yaw; this.g[0] = 0 }
   /** So far it is known, in metres. */ get end() { return this.last * STEP }
   /** Goes straight and level there: over a gap, on a bridge. Say it before the way gets there. */
   straight(from: number, to: number) { this.quiet.push({ from, to }); this.quiet = this.quiet.filter((q) => q.to > this.end - 60) }
@@ -27,9 +29,11 @@ export class Way {
       let bend = 0; if (o.radius) {
         bend = clamp(noise2(s / 118, 3.7, o.seed) * 1.7 + noise2(s / 47, 9.1, o.seed) * 0.5, -1, 1) * calm
         // Far out it turns for home, by and by.
-        const r = Math.hypot(x[i], z[i]), out = smooth(o.home * 0.55, o.home, r); if (out > 0) bend = bend * (1 - out) + clamp(wrapAngle(Math.atan2(-x[i], -z[i]) - a[i]) * 1.4, -1, 1) * out * calm
+        const r = Math.hypot(x[i], z[i]), out = o.round ? 0 : smooth(o.home * 0.55, o.home, r); if (out > 0) bend = bend * (1 - out) + clamp(wrapAngle(Math.atan2(-x[i], -z[i]) - a[i]) * 1.4, -1, 1) * out * calm
         bend /= o.radius
       }
+      // Round an island it goes for ever, a little nearer to the sea here, a little further off there.
+      if (o.round) bend += 1 / o.round - clamp((o.round - Math.hypot(x[i] - this.mid.x, z[i] - this.mid.z)) / 9e3, -0.004, 0.004)
       for (const c of this.corners) if (Math.abs(k - Math.round(c.at / STEP)) <= TURN >> 1) bend = -c.to / ROUND
       const grade = -o.down + (noise2(s / 64, 5.3, o.seed + 1) * 0.075 + noise2(s / 27, 1.9, o.seed + 1) * 0.03) * o.waves * calm, yaw = a[i] + bend * STEP, mid = a[i] + bend * STEP / 2; g[j] = g[i] + (grade - g[i]) * 0.12
       a[j] = yaw; x[j] = x[i] + Math.sin(mid) * STEP; z[j] = z[i] + Math.cos(mid) * STEP; y[j] = y[i] + g[j] * STEP

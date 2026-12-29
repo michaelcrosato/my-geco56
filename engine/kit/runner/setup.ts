@@ -103,6 +103,8 @@ export interface RunnerOptions {
   goals?: false | RunnerGoalOptions[]
   /** How it is seen: 'behind' (default), 'side', 'top', or { mode, distance, fov }. false leaves the camera alone. */
   camera?: RunnerView | (Omit<CameraOptions, 'mode'> & { mode?: RunnerView }) | false
+  /** Several people at this screen: each has a part of it. Default false: all run in one picture, and whoever falls behind catches up. */
+  split?: boolean
   /** Metres, coins and multiplier on the display. Default true. */
   hud?: boolean
   /** Goes on where it ended, once, for so many coins. Default 100; false: never. */
@@ -142,7 +144,7 @@ export function setup(o: RunnerOptions, tall: number, count: number, seed: numbe
   for (const [name, p] of Object.entries(o.pieces ?? {})) { const q = typeof p === 'function' ? { build: p } : p; if (typeof q?.build !== 'function') fail(`g.runner: the piece "${name}" has no build.`, `${name}: { long: 60, build(p) { p.low(20, 'left') } }, or just ${name}(p) { … }.`); plans.push({ name, build: q.build, long: q.long ?? 0, from: q.from ?? 0, to: q.to ?? Infinity, weight: q.weight ?? 1, once: q.once }) }
   const chaser = o.chaser === false || o.hearts !== undefined && o.chaser === undefined ? undefined : o.chaser === undefined ? style.chaser : typeof o.chaser === 'object' && 'model' in o.chaser && !(o.chaser as { isObject3D?: boolean }).isObject3D ? o.chaser as RunnerChaserOptions : { model: o.chaser as Figure }
   const phrases = plans.length ? num(o.patterns ?? 0, 'patterns', 0, 1) : 1, verbs = +m.jumps + +m.ducks + (lanes > 1 || free ? 2 : 0), corners = o.corners === true ? 0.3 : o.corners ? num(o.corners, 'corners', 0, 1) : 0, cam = typeof o.camera === 'object' ? o.camera : {}
-  return { ground: { m, free: !lanes, v0: speed[0], name: '', gifts }, bends: { radius: corners || side ? side ? 0 : 0 : style.bends?.radius ?? 130, down: style.bends?.down ?? 0, waves: style.bends?.waves ?? 0.6, home: 620, seed: typeof seed === 'number' ? seed % 9973 : [...String(seed)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) }, speed, long: o.long === undefined ? 0 : num(o.long, 'long', 60, 100000), clear: 26, has, plans, phrases, corners, seed, style, chaser, hearts: chaser ? 0 : Math.round(num(o.hearts ?? 3, 'hearts', 1, 20)), ride, wings, tap: verbs === 1, view, camera: { ...cam, mode: undefined }, options: o }
+  return { ground: { m, free: !lanes, v0: speed[0], name: '', gifts }, bends: { radius: corners || side ? 0 : style.bends?.radius ?? 130, down: style.bends?.down ?? 0, waves: style.bends?.waves ?? 0.6, home: 620, round: side ? undefined : style.bends?.round, seed: typeof seed === 'number' ? seed % 9973 : [...String(seed)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) }, speed, long: o.long === undefined ? 0 : num(o.long, 'long', 60, 100000), clear: 26, has, plans, phrases, corners, seed, style, chaser, hearts: chaser ? 0 : Math.round(num(o.hearts ?? 3, 'hearts', 1, 20)), ride, wings, tap: verbs === 1, view, camera: { ...cam, mode: undefined }, options: o }
 }
 export const GIFTS = ['magnet', 'shield', 'boots', 'double', 'wings'] as const
 /** The gifts there may be: names of ours, and those of the game. */

@@ -93,19 +93,52 @@ export function landStrip(g: Game, way: Way, layers: { a: Layer; b?: Layer; clif
   const strip = new Strip(way, { xs, y: (_s, x, i, hole, at) => { const y = landHeight(o, half, o.seed, x, at); return hole ? y - DEEP * (1 - smooth(16, 44, Math.abs(x) - half)) * (i === mid || i === mid - 1 ? 1 : 1) : y }, tell(s, x, _i, q) { q[0] = x; q[1] = s; q[2] = clamp((Math.abs(x) - half) / 2.6); q[3] = 0 }, attr: 'aLand', material: m }, 'run land'), end = strip.dispose.bind(strip)
   strip.dispose = () => { end(); a.dispose(); b.dispose() }; return strip
 }
+/** flows: 1 it runs down the way, less: the swell of a sea, which has no banks. */
+function waterOf(g: Game, tone: { color: string; deep: string }, flows: number) {
+  const m = new MeshStandardMaterial({ roughness: 0.1, metalness: 0 }), q = (c: string) => { const x = new Color(c); return new Vector3(x.r, x.g, x.b) }; m.name = 'run water'
+  return hook(m, { name: flows < 1 ? 'run sea' : 'run water', attrs: 'aFlow: vec4f', vary: 'flow: vec4f', vertex: 'v.flow = in.aFlow;', flags: { SEA_SWELL: flows < 1 }, uniforms: { tNoise: { value: worldNoise(g) }, wLight: { value: q(tone.color) }, wDeep: { value: q(tone.deep) } }, surface: WATER })
+}
 /** Water that runs down the way: faster in the middle, with foam where it is quick, along its banks and behind stones. */
 export function waterStrip(g: Game, way: Way, half: number, tone: { color: string; deep: string }): Strip {
-  const m = new MeshStandardMaterial({ roughness: 0.1, metalness: 0 }), v = half + 2.4, q = (c: string) => { const x = new Color(c); return new Vector3(x.r, x.g, x.b) }; m.name = 'run water'
-  hook(m, { name: 'run water', attrs: 'aFlow: vec4f', vary: 'flow: vec4f', vertex: 'v.flow = in.aFlow;', uniforms: { tNoise: { value: worldNoise(g) }, wLight: { value: q(tone.color) }, wDeep: { value: q(tone.deep) } }, surface: WATER })
+  const m = waterOf(g, tone, 1), v = half + 2.4
   return new Strip(way, { xs: [-v, -half, -half * 0.5, 0, half * 0.5, half, v], y: (_s, x, _i, _h, at) => -0.07 + noise2(at.x / 7, at.z / 7, 3) * 0.05 * (1 - Math.abs(x) / v), tell(s, x, _i, t) { t[0] = x; t[1] = s; t[2] = Math.abs(x) / half; t[3] = 0 }, attr: 'aFlow', material: m, order: 1 }, 'run water')
 }
 const WATER = /* wgsl */`
-  let fx = v.flow.x; let run = g.time * 3.6; let near = 1.0 / (1.0 + length(apart) * 0.02); let f1 = vec2f(fx * 0.11, (v.flow.y - run) * 0.035); let f2 = vec2f(fx * 0.23 + 0.4, (v.flow.y - run * 1.45) * 0.075); let n1 = textureSample(tNoise, tNoiseS, f1); let n2 = textureSample(tNoise, tNoiseS, f2 + n1.rg * 0.05); let n3 = textureSample(tNoise, tNoiseS, f2 * 3.1 - n2.rg * 0.04);
-  let high = n1.r * 0.9 + n2.r * 0.7 + n3.r * 0.28; let bank = smoothstep(0.72, 1.12, v.flow.z + (n2.g - 0.5) * 0.3);
+#if SEA_SWELL
+  let flow = vec4f(v.at.x, v.at.z, 0.0, 0.0); let run = g.time * 0.9;
+#else
+  let flow = v.flow; let run = g.time * 3.6;
+#endif
+  let fx = flow.x; let near = 1.0 / (1.0 + length(apart) * 0.02); let f1 = vec2f(fx * 0.11, (flow.y - run) * 0.035); let f2 = vec2f(fx * 0.23 + 0.4, (flow.y - run * 1.45) * 0.075); let n1 = textureSample(tNoise, tNoiseS, f1); let n2 = textureSample(tNoise, tNoiseS, f2 + n1.rg * 0.05); let n3 = textureSample(tNoise, tNoiseS, f2 * 3.1 - n2.rg * 0.04);
+  let high = n1.r * 0.9 + n2.r * 0.7 + n3.r * 0.28; let bank = smoothstep(0.72, 1.12, flow.z + (n2.g - 0.5) * 0.3);
   // White threads that are drawn out by the current, more of them where it is quick and along the banks.
-  let thread = textureSample(tNoise, tNoiseS, vec2f(fx * 0.42 + n1.g * 0.2, (v.flow.y - run * 1.2) * 0.028)).r; let foam = saturate(smoothstep(0.62, 0.78, thread + (n3.g - 0.5) * 0.35 + bank * 0.16) * 0.85 + smoothstep(0.55, 0.95, bank) * smoothstep(0.35, 0.65, n3.r + n2.g * 0.3) * 0.8);
+  let thread = textureSample(tNoise, tNoiseS, vec2f(fx * 0.42 + n1.g * 0.2, (flow.y - run * 1.2) * 0.028)).r; let foam = saturate(smoothstep(0.62, 0.78, thread + (n3.g - 0.5) * 0.35 + bank * 0.16) * 0.85 + smoothstep(0.55, 0.95, bank) * smoothstep(0.35, 0.65, n3.r + n2.g * 0.3) * 0.8);
   s.albedo = mix(mix(m.wDeep, m.wLight, saturate(bank * 0.8 + (high - 0.85) * 0.5)), vec3f(0.86, 0.93, 0.95), foam); s.rough = mix(0.07, 0.6, foam); let d = vec2f(dpdxFine(high), dpdyFine(high)); let ax = dpdx(v.at); let ay = dpdy(v.at);
   s.normal = normalize(s.normal - (ax * d.x / max(1e-5, dot(ax, ax)) + ay * d.y / max(1e-5, dot(ay, ay))) * 0.16 * near);`
+/** The land far out on all sides, to the hills at the end of the world: a ring round whoever runs, laid anew every so often. Its heights belong to places in the world, so it does not go along with him. */
+export class FarLand {
+  readonly mesh: Mesh; readonly sea?: Mesh; private at = -1e9
+  constructor(readonly way: Way, material: Material, readonly o: { half: number; seed: number; high: number; steps?: boolean; down: number; round?: number; sea?: { color: string; deep: string } }, g: Game) {
+    const n = RINGS * SPOKES, geo = new BufferGeometry(), idx: number[] = []; geo.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('uv', new BufferAttribute(new Float32Array(n * 2), 2)); geo.setAttribute('aLand', new BufferAttribute(new Float32Array(n * 4).map((_, i) => i % 4 === 2 ? 1 : 0), 4))
+    for (let r = 0; r + 1 < RINGS; r++) for (let a = 0; a < SPOKES; a++) { const i = r * SPOKES + a, j = r * SPOKES + (a + 1) % SPOKES, k = i + SPOKES, l = j + SPOKES; idx.push(i, k, j, j, k, l) } geo.setIndex(new BufferAttribute(new Uint16Array(idx), 1)); this.mesh = new Mesh(geo, material); this.mesh.name = 'run far land'; this.mesh.frustumCulled = false; this.mesh.receiveShadow = false; this.mesh.userData.noCollide = true
+    if (o.sea) { const m = waterOf(g, o.sea, 0.35), c = new BufferGeometry(), R = 1050, S = 48, p: number[] = [0, 0, 0], q: number[] = []; for (const r of [R * 0.08, R]) for (let a = 0; a < S; a++) p.push(Math.sin(a / S * 6.2832) * r, 0, Math.cos(a / S * 6.2832) * r); for (let a = 0; a < S; a++) { const b = (a + 1) % S; q.push(0, 1 + a, 1 + b, 1 + a, 1 + S + a, 1 + b, 1 + b, 1 + S + a, 1 + S + b) } c.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); c.setAttribute('normal', new BufferAttribute(new Float32Array(p.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); c.setAttribute('uv', new BufferAttribute(new Float32Array(p.length / 3 * 2), 2)); c.setAttribute('aFlow', new BufferAttribute(new Float32Array(p.length / 3 * 4), 4)); c.setIndex(q); this.sea = new Mesh(c, m); this.sea.name = 'run sea'; this.sea.frustumCulled = false; this.sea.receiveShadow = true; this.sea.userData.noCollide = true; this.sea.renderOrder = 1 }
+  }
+  /** Lays it round this place, if it has gone on far enough since the last time. */
+  frame(s: number, sea: number) {
+    if (Math.abs(s - this.at) < CHUNK) return; this.at = s; const { way, o, mesh } = this, P = mesh.geometry.attributes.position as BufferAttribute, N = mesh.geometry.attributes.normal as BufferAttribute, dir = way.yaw(s), sin = Math.sin(dir), cos = Math.cos(dir), near: { x: number; z: number }[] = []; way.place(s, 0, 0, _o); mesh.position.copy(_o); mesh.updateMatrixWorld()
+    for (let q = s - 64; q < Math.min(way.end, s + 232); q += 12) { way.place(q, 0, 0, _p); near.push({ x: _p.x - _o.x, z: _p.z - _o.z }) }
+    for (let r = 0; r < RINGS; r++) { const d = 56 * Math.pow(FAR / 56, r / (RINGS - 1)); for (let a = 0; a < SPOKES; a++) {
+      const v = (a + (r & 1) * 0.5) / SPOKES * 6.2832, x = Math.sin(v) * d, z = Math.cos(v) * d, X = x + _o.x, Z = z + _o.z; let off = 1e9; if (d < 420) for (const q of near) off = Math.min(off, (q.x - x) ** 2 + (q.z - z) ** 2)
+      // Under the ground beside the way it dips out of sight; at the very end it sinks below the skyline.
+      const out = smooth(90, 620, d), big = noise2(X / 210, Z / 210, o.seed + 21), mid = noise2(X / 74, Z / 74, o.seed + 22); let h = (big * 0.75 + mid * 0.3 + 0.32) * o.high * (0.12 + 0.88 * out); if (o.steps) h = o.high * out * smooth(0.02, 0.12, big + mid * 0.25) * (0.75 + 0.35 * noise2(X / 330, Z / 330, 5)); if (o.round) { const c = Math.hypot(X - way.mid.x, Z - way.mid.z) / o.round; h = c > 1 ? -14 * smooth(1, 1.05, c) : o.high * smooth(0.96, 0.25, c) * (0.7 + mid * 0.5) }
+      h -= (1 - smooth(62, 96, Math.sqrt(off))) * 9 + smooth(FAR * 0.86, FAR, d) * (o.round ? 0 : 30); P.setXYZ(r * SPOKES + a, x, h - Math.max(-70, Math.min(300, x * sin + z * cos)) * o.down, z)
+    } }
+    for (let r = 0; r < RINGS; r++) for (let a = 0; a < SPOKES; a++) { const i = r * SPOKES + a, l = r * SPOKES + (a + SPOKES - 1) % SPOKES, q = r * SPOKES + (a + 1) % SPOKES, u = Math.max(0, r - 1) * SPOKES + a, w = Math.min(RINGS - 1, r + 1) * SPOKES + a, ax = P.getX(q) - P.getX(l), ay = P.getY(q) - P.getY(l), az = P.getZ(q) - P.getZ(l), bx = P.getX(w) - P.getX(u), by = P.getY(w) - P.getY(u), bz = P.getZ(w) - P.getZ(u); let nx = by * az - bz * ay, ny = bz * ax - bx * az, nz = bx * ay - by * ax; const k = (ny < 0 ? -1 : 1) / (Math.hypot(nx, ny, nz) || 1); nx *= k; ny *= k; nz *= k; N.setXYZ(i, nx, ny, nz) }
+    P.needsUpdate = N.needsUpdate = true; if (this.sea) { this.sea.position.set(_o.x, sea, _o.z); this.sea.updateMatrixWorld() }
+  }
+  dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); if (this.sea) { this.sea.removeFromParent(); this.sea.geometry.dispose(); (this.sea.material as Material).dispose() } }
+}
+const RINGS = 13, SPOKES = 72, FAR = 940
 const SOD = /* wgsl */`
 struct Turf { a: vec4f, b: vec2f, n: vec3f }
 fn turfAt(i: i32, at: vec3f, dx: vec3f, dy: vec3f, N: vec3f, n: vec4f) -> Turf {

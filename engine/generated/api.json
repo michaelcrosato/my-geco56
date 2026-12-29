@@ -16195,6 +16195,16 @@
      "doc": ""
     },
     {
+     "name": "wasX",
+     "sig": "wasX: number",
+     "doc": ""
+    },
+    {
+     "name": "wasY",
+     "sig": "wasY: number",
+     "doc": ""
+    },
+    {
      "name": "who",
      "sig": "who: Entity",
      "doc": ""
@@ -35943,6 +35953,11 @@
      "type": "RunnerView | (Omit<CameraOptions, 'mode'> & { mode?: RunnerView }) | false",
      "optional": true,
      "doc": "How it is seen: 'behind' (default), 'side', 'top', or { mode, distance, fov }. false leaves the camera alone."
+    },
+    "split": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Several people at this screen: each has a part of it. Default false: all run in one picture, and whoever falls behind catches up."
     },
     "hud": {
      "type": "boolean",
