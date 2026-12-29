@@ -4,7 +4,7 @@ import { BoxGeometry, BufferGeometry, Group, Material, Matrix4, Mesh, type Objec
 import { Twins } from '../char/creature-draw'
 import { Entity } from '../core/entity'
 import { check, fail, guard } from '../core/errors'
-import { toColor, toVec, type Place, type Tint } from '../core/math'
+import { clamp, toColor, toVec, type Place, type Tint } from '../core/math'
 import type { Game, Plugin } from '../game'
 import type { Player } from '../input/input'
 import { Gate, Gates } from '../physics/gates'
@@ -110,12 +110,11 @@ class Twin {
   /** Where he comes out now. */
   follow(way: Matrix4) { const { _ob: top } = this.e; for (const [m, q] of this.pairs) { let on = true; for (let o: Object3D | null = m; o; o = o === top ? null : o.parent) on &&= o.visible; q.visible = on; (q as { paint?: unknown }).paint = (m as { paint?: unknown }).paint; m.updateWorldMatrix(true, false); if ((m as SkinnedMesh).isSkinnedMesh) q.matrixWorld.copy(way); else q.matrixWorld.multiplyMatrices(way, m.matrixWorld) } }
 }
-interface Beam { lamp: Lamp; from: object }
 /** What is known of a camera: where it was in the last picture, the opening through which it looks at its hero, and how far it keeps from its place for that. */
 interface Looker { p: Vector3; gate?: Gate; off: Vector3; seen: boolean }
 /** Everything that is seen of portals beside their pictures: who stands in one, whose light falls through, where the camera is. */
 class Straddle {
-  readonly twins = new Map<Entity, Twin>(); private readonly herd: Twins; private turn = 0; private readonly beams = new Map<string, Beam>(); private readonly eyes = new WeakMap<CameraRig, Looker>()
+  readonly twins = new Map<Entity, Twin>(); private readonly herd: Twins; private turn = 0; private readonly beams = new Map<string, Lamp>(); private readonly eyes = new WeakMap<CameraRig, Looker>()
   constructor(readonly g: Game, readonly all: Portal[]) { const { mesh } = g.herd; this.herd = new Twins(mesh as never, 6, mesh.material as Material, 'through'); this.herd.castShadow = this.herd.receiveShadow = true; g.scene.add(this.herd) }
   /** The way of whoever goes into an opening, as a matrix. */ private through(p: Portal, to = _m) { return p.pane.way(to) }
   frame() {
@@ -150,19 +149,26 @@ class Straddle {
     if (s.seen && s.p.distanceToSquared(p) > 0.6) for (const o of all) if (o.gate.place(_b.copy(s.p)).distanceToSquared(p) < 0.6) { g.render.pipeline.carried(c, this.through(o)); break } s.p.copy(p); s.seen = true
     if (bent || near < c.near - 1e-6) rig.bend(p, q, Math.min(near, c.near))
   }
-  /** Lamps near one end shine out of the other: each has an image behind it, whose light comes only through the opening. */
+  /** Lamps near one end shine out of the other: each has an image behind it, whose light comes only through the opening. Of a torch it is the spot that its beam makes there. */
   shine() {
     const { g, all, beams } = this, seen = new Set<string>(); let n = 0; const most = { low: 0, medium: 4, high: 8, ultra: 8 }[g.render.quality.name as 'low'] ?? 4
     for (const p of all) {
-      const { gate: x } = p; if (!x.open) continue; const from = x.other, near: { at: Vector3; color: { r: number; g: number; b: number }; power: number; range: number; of: object }[] = []
-      for (const l of g.render.lamps) if (l.enabled && l.power > 0.02 && !l.hole && !l.pane && l.cone <= 0) { const d = from.before(l.pos); if (d > 0.05 && l.pos.distanceTo(from.at) < l.range * 0.9) near.push({ at: l.pos, color: l.color, power: l.power, range: l.range, of: l }) }
-      for (const L of ((g as any)._levels?.() ?? []) as { lamps: { on: boolean; power: number; pos: Vector3; range: number; color: { r: number; g: number; b: number }; live?: number }[]; power: number }[]) for (const l of L.lamps) if (l.on && l.power > 0) { const d = from.before(l.pos), far = l.pos.distanceTo(from.at); if (d > 0.05 && far < l.range * 0.9 && far < 9) near.push({ at: l.pos, color: l.color, power: l.power * (l.live ?? 1), range: l.range, of: l }) }
-      near.sort((a, b) => b.power / (1 + b.at.distanceToSquared(from.at)) - a.power / (1 + a.at.distanceToSquared(from.at)))
-      for (const s of near.slice(0, 3)) { if (n >= most) break; n++; const key = `${all.indexOf(p)}/${idOf(s.of)}`; seen.add(key); let b = beams.get(key); if (!b) { const lamp = g.light({ pos: [0, 0, 0], power: 0, range: 1 }); lamp._looks = true; beams.set(key, b = { lamp, from: s.of }) } const { lamp: l } = b; from.place(l.pos.copy(s.at)); l.color.setRGB(s.color.r, s.color.g, s.color.b); l.power = s.power; l.range = s.range * 1.15; l.enabled = true; l.dir.copy(x.front); l.hole = { at: x.at, right: x.right.clone().multiplyScalar(x.half[0]), high: x.half[1], round: x.round, deep: Math.max(0.05, -x.before(l.pos)) } }
+      const { gate: x } = p; if (!x.open) continue; const from = x.other, near: Shining[] = [], add = (of: object, at: Vector3, color: Shining['color'], power: number, range: number, spot?: Shining['spot']) => { if (power > 0.02 && from.before(at) > 0.05 && at.distanceTo(from.at) < range * 0.9) near.push({ of, at, color, power, range, spot }) }
+      for (const l of g.render.lamps) if (l.enabled && !l.hole && !l.pane) if (l.cone <= 0) add(l, l.on ? l._w : l.pos, l.color, l.power, l.range); else {
+        const d = from.before(l._w), into = -l._d.dot(from.front); if (d < 0.05 || into < 0.1) continue; const t = d / into, at = _a.copy(l._w).addScaledVector(l._d, t), wide = Math.min(t * Math.tan(Math.min(1.2, l.cone / 2)), from.half[0], from.half[1]), a = from.across(at), b = from.above(at), u = clamp(a, wide - from.half[0], from.half[0] - wide), v = clamp(b, wide - from.half[1], from.half[1] - wide); if (Math.hypot(a - u, b - v) < wide) add(l, l._w, l.color, l.power * 4.3, l.range, [u, v, wide])
+      }
+      for (const L of ((g as any)._levels?.() ?? []) as { lamps: { on: boolean; power: number; pos: Vector3; range: number; color: Shining['color']; live?: number }[] }[]) for (const l of L.lamps) if (l.on && l.pos.distanceToSquared(from.at) < 81) add(l, l.pos, l.color, l.power * (l.live ?? 1), l.range)
+      const worth = (s: Shining) => (s.spot ? 9 : 1) * s.power / (1 + s.at.distanceToSquared(from.at)); near.sort((a, b) => worth(b) - worth(a))
+      for (const { of, at, color, power, range, spot } of near.slice(0, 3)) {
+        if (n >= most) break; n++; const key = `${all.indexOf(p)}/${idOf(of)}`; seen.add(key); let l = beams.get(key); if (!l) { l = g.light({ pos: [0, 0, 0], power: 0, range: 1 }); l._looks = true; beams.set(key, l) } from.place(l.pos.copy(at)); l.color.setRGB(color.r, color.g, color.b); l.power = power; l.range = range * 1.15; l.enabled = true; l.dir.copy(x.front)
+        const mid = x.at.clone(), [w, h] = spot ? [spot[2], spot[2]] : x.half; if (spot) mid.addScaledVector(x.right, -spot[0]).addScaledVector(x.up, spot[1]); l.hole = { at: mid, right: x.right.clone().multiplyScalar(w), high: h, round: !!spot || x.round, deep: Math.max(0.05, -x.before(l.pos)) }
+      }
     }
-    for (const [k, b] of beams) if (!seen.has(k)) { b.lamp.remove(); beams.delete(k) }
+    for (const [k, l] of beams) if (!seen.has(k)) { l.remove(); beams.delete(k) }
   }
 }
+/** A lamp before one end; spot: the round one that a torch makes in the opening, its middle to the right and up, and how wide it is. */
+interface Shining { of: object; at: Vector3; color: { r: number; g: number; b: number }; power: number; range: number; spot?: [number, number, number] }
 const ids = new WeakMap<object, number>(); let last = 0; const idOf = (o: object) => { let i = ids.get(o); if (!i) ids.set(o, i = ++last); return i }
 
 export const portalPlugin: Plugin = {

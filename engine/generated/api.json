@@ -15531,6 +15531,11 @@
      "doc": "Everything that looks at the scene in this picture: those cameras, mirrors, monitors, portals. Whatever decides what is drawn asks here."
     },
     {
+     "name": "fourth",
+     "sig": "fourth: FourthPart",
+     "doc": "What the quarter of the display shows that nobody has when three share it: 'all' everybody in one view, 'map', 'score' how they stand, 'title' the name of the game, or a camera of your own: new CameraRig(g). Default 'all', on weak devices the map."
+    },
+    {
      "name": "fps",
      "sig": "fps: number",
      "doc": "Average frames per second."
@@ -32427,7 +32432,7 @@
      "doc": "Round instead of square corners: an oval as wide and high as its size."
     },
     "frame": {
-     "type": "'wood' | 'none' | 'steel' | 'gold' | 'black'",
+     "type": "'wood' | 'none' | 'gold' | 'steel' | 'black'",
      "optional": true,
      "doc": "What a new one is framed with. Default 'wood'."
     },
@@ -43096,7 +43101,7 @@
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
-   "is": "'wood' | 'glass' | 'stone' | 'scifi' | 'wall' | 'planks' | 'barn' | 'manor' | 'office' | 'panel' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
+   "is": "'wood' | 'glass' | 'stone' | 'scifi' | 'wall' | 'steel' | 'planks' | 'barn' | 'manor' | 'office' | 'panel' | 'bars' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
    "doc": ""
   },
   "DreadKind": {
@@ -43162,6 +43167,10 @@
   "FoeName": {
    "is": "'ghost' | 'slime' | 'shell' | 'swarm' | 'healer' | 'bat' | 'grunt' | 'runner' | 'brute' | 'warlord' | 'drake'",
    "doc": ""
+  },
+  "FourthPart": {
+   "is": "'all' | 'map' | 'score' | 'title' | CameraRig",
+   "doc": "What that quarter shows."
   },
   "FxCurve": {
    "is": "number | number[] | [number, number][]",

@@ -143,6 +143,7 @@ export class CameraRig {
 
   /** Follows an entity (or several, or a place) in one of the camera modes. */
   follow(target: Entity | Entity[] | Place, o: CameraOptions | CameraMode = {}) {
+    this.unbend()
     const opt = check(typeof o === 'string' ? { mode: o } : o, 'CameraOptions', 'g.camera.follow')
     if (!target) fail('g.camera.follow() was given nothing to follow.', 'Pass an entity, a list of entities or a place: g.camera.follow(hero, "third").')
     const mode = opt.mode ?? (Array.isArray(target) && target[0] instanceof Entity ? 'group' : 'third')
@@ -161,6 +162,7 @@ export class CameraRig {
   /** @internal How often the game has placed the view itself, and whether a test holds it. */ looks = 0; held = false; /** @internal How the game is played while a test looks from somewhere else: a hero seen in third person moves as one then too. */ plays?: CameraMode
   /** Stands somewhere and looks at something. It stays there until you follow or look again. */
   look(from: Place, at: Place, fov = 50) {
+    this.unbend()
     if (this.held) return this; this.looks++; this.mode = 'free'; this.target = undefined; this.film = undefined; const gr = (x: number, z: number) => this.g.groundAt(x, z)
     this.three.position.copy(toVec(from, _a, gr, 'camera from')); this.aim.copy(toVec(at, _b, gr, 'camera at')); this.three.lookAt(this.aim); this.three.fov = fov; this.focus = _a.distanceTo(_b); this.syncAngles(); return this
   }

@@ -18,7 +18,8 @@ import { lent, turned } from './spent'
 import { face, Pipeline, POST_DEFAULTS, QUALITIES, type PostSettings, type Quality, type View } from './pipeline'
 import type { Shine } from './lights'
 import { CameraRig } from './camera'
-import { Eyes, type Eye } from './eyes'
+import { Eye, Eyes } from './eyes'
+import { fourthOf, type FourthPart } from '../ui/fourth'
 import { Panes } from './panes'
 import { Halos, HALOS } from './halos'
 import { cone, CONES, placeCone, Sun, type ConeShadow } from './sun'
@@ -57,6 +58,7 @@ export class Lamp {
   remove() { this.alive = false }
 }
 
+type Part = [x: number, y: number, w: number, h: number]
 const _at = new Vector3(), _was = new Vector3(), _turn = new Quaternion()
 /** Up to so many page pixels a screen counts as small: phones and small windows. */
 const SMALL = 1.05e6
@@ -85,6 +87,15 @@ export class Render {
   /** Simpler shapes that some meshes have while shadows are drawn: g.render.shades.set(mesh, geometry). */ readonly shades = new Map<Mesh, BufferGeometry>()
   look: LookDef = LOOKS.natural; lookName: LookName = 'natural'
   width = 1; height = 1
+  /** What the quarter of the display shows that nobody has when three share it: 'all' everybody in one view, 'map', 'score' how they stand, 'title' the name of the game, or a camera of your own: new CameraRig(g). Default 'all', on weak devices the map. */
+  fourth?: FourthPart
+  /** @internal Everybody who has a part of the display in this picture, and which: those who play, then that quarter. */ lookers: Eye[] = []; private parts: Part[] = []; private crowd?: { eye: Eye; who: Entity[]; turn: number }
+  /** The eye in that quarter, if it shows a view. */
+  private spare(): Eye | undefined {
+    const { g } = this; if (this.rigs.length !== 3 || this.whole || g.demo) return; const kind = fourthOf(g); if (kind !== 'all' && kind !== 'camera') return; const rig = kind === 'camera' ? this.fourth as CameraRig : this.crowd?.eye.led ?? new CameraRig(g), C = this.crowd?.eye.led === rig ? this.crowd : this.crowd = { eye: Object.assign(new Eye(rig.three), { led: rig }), who: [], turn: -1 }
+    if (kind === 'camera') return C.eye; const who = g.players.flatMap((p) => p.local && !p.bot && p.entity?.alive ? [p.entity] : []), far = Math.max(0, ...who.map((e) => e.pos.distanceTo(who[0].pos))), turn = far > 45 ? Math.floor(g.time / 8) % who.length : -1 // too far apart for one picture: one after the other
+    if (who.length && (turn !== C.turn || who.length !== C.who.length || who.some((e, i) => e !== C.who[i]))) { C.who = who; C.turn = turn; if (turn < 0) rig.follow(who, { mode: 'group' }); else rig.follow(who[turn], { mode: 'orbit', distance: 7 }); rig.cut() } return C.eye
+  }
   /** The parts of the display in page pixels from its top left corner, one for each player who has one. */
   get views() { return (this.whole ? [[0, 0, this.width, this.height]] : this.rects()).map(([x, y, w, h]) => ({ x, y: this.height - y - h, w, h })) }
   /** True when there is no graphics card and the processor draws. */
@@ -208,7 +219,8 @@ export class Render {
   }
   /** @internal Says who looks at the scene in this picture: as a frame begins, for whoever decides then what is drawn, and once more when the cameras have moved. */
   gather(fresh = false) {
-    const { eyes } = this, rigs = this.whole ? this.rigs.slice(0, 1) : this.rigs, R = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); rigs.forEach((r, i) => { const { three } = r, [, , w, h] = R[i]; three.aspect = w / h; three.updateProjectionMatrix(); const e = eyes.of(r); e.high = h; if (this.panes.all.length) e.look() }); return eyes.set(rigs, this.panes.look(rigs.map((r) => eyes.of(r)), R, fresh))
+    const { eyes } = this, rigs = this.whole ? this.rigs.slice(0, 1) : this.rigs, R = this.whole ? [[0, 0, this.width, this.height]] : this.rects(), all = rigs.map((r) => eyes.of(r)), four = this.spare(); if (four) { R.push([this.width / 2, 0, this.width / 2, this.height / 2]); all.push(four) }
+    all.forEach((e, i) => { const { three } = e, [, , w, h] = R[i]; three.aspect = w / h; three.updateProjectionMatrix(); e.high = h; if (this.panes.all.length) e.look() }); this.lookers = all; this.parts = R as Part[]; const more = this.panes.look(all, R, fresh); return eyes.set(rigs, four ? [four, ...more] : more)
   }
   private one = false
   /** @internal For a while all of the display shows what the first camera sees, without lines between views: a replay for everybody. */
@@ -275,7 +287,7 @@ export class Render {
     const l = this.look; this.sun.intensity = this.sunPower * (l.sun ?? 1); GLOBALS.gEnv.value.x = this.ambient * (l.ambient ?? 1); setColor(GLOBALS.gHemiSky, this.hemi.color, this.hemi.intensity); setColor(GLOBALS.gHemiGround, this.hemi.groundColor, this.hemi.intensity)
     GLOBALS.gSunDir.value.copy(this.sun.position).normalize(); setColor(GLOBALS.gSunColor, this.sun.color, this.sun.intensity); const rim = GLOBALS.gRim.value; GLOBALS.gWhite.value = clamp(Math.max(rim.x, rim.y, rim.z), 0.03, 1) ** 0.42 // the sky dims the rim light with the day
     this.updateLamps(dt)
-    const R = this.rects(), P = this.pipeline; this.jumped = false; this.rigs.forEach((r, i) => { const cam = r.three; cam.aspect = R[i][2] / R[i][3]; r.unbend(); _was.copy(cam.position); r.update(dt); this.bend?.(r, dt); if (_was.distanceToSquared(cam.position) > 64) this.jumped = true }); if (this.cuts !== P.cuts) { this.cuts = P.cuts; this.jumped = true } if (this.gather()) this.jumped = true
+    const R = this.rects(), P = this.pipeline; this.jumped = false; this.rigs.forEach((r, i) => { const cam = r.three; cam.aspect = R[i][2] / R[i][3]; r.unbend(); _was.copy(cam.position); r.update(dt); this.bend?.(r, dt); if (_was.distanceToSquared(cam.position) > 64) this.jumped = true }); this.spare()?.led!.update(dt); if (this.cuts !== P.cuts) { this.cuts = P.cuts; this.jumped = true } if (this.gather()) this.jumped = true
     const small = this.rigs.some((r) => r.play > 0) // seen from above or from the side
     GLOBALS.gStyle.value.w = damp(GLOBALS.gStyle.value.w, small ? this.g.boards?.length ? 2.8 : 1.7 : 1, 5, dt)
   }
@@ -304,11 +316,11 @@ export class Render {
     const post = pipeline.post, fog = GLOBALS.gFog.value, start = fog.w
     if (this.gpu.turns.NEAR || this.gpu.turns.SHINE) pipeline.moved.look(this.g.entities)
     const seen = this.whole ? this.rigs.slice(0, 1) : this.rigs, single = this.quality.name === 'low' && seen.every((r) => /top|iso|side|chase|group/.test(r.mode)); if (single !== this.sun.single) { this.sun.single = single; this.fitSun() } // all views draw their shadows into the same maps
-    pipeline.lazy = !this.g.tool.hold && seen.length === 1; this.cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }; { const { own } = this.eyes; if (own.length !== seen.length || own.some((e, i) => e.rig !== seen[i])) this.gather() /* the display was divided since the frame began */ } this.panes.paint(dt, now); const views = this.whole ? [[0, 0, this.width, this.height]] : this.rects(); views.forEach(([x, y, w, h], i) => {
-      const rig = this.rigs[i], cam = rig.three; fog.w = start; this.g.emit('view', rig, this.eyes.own[i]); this.panes.viewed(this.eyes.own[i]) // show or hide what only one player may see, and give each the light and air of where they are
+    pipeline.lazy = !this.g.tool.hold && seen.length === 1; this.cost = { calls: 0, triangles: 0, things: 0, passes: 0, waits: 0 }; { const { own } = this.eyes; if (own.length !== seen.length || own.some((e, i) => e.rig !== seen[i])) this.gather() /* the display was divided since the frame began */ } this.panes.paint(dt, now); this.parts.forEach(([x, y, w, h], i) => {
+      const eye = this.lookers[i], rig = eye.rig ?? eye.led!, cam = rig.three; fog.w = start; this.g.emit('view', eye.rig ?? eye, eye); this.panes.viewed(eye) // show or hide what only one player may see, and give each the light and air of where they are
       if (cam instanceof PerspectiveCamera && Math.abs(cam.aspect - w / h) > 1e-4) cam.aspect = w / h
       cam.updateProjectionMatrix(); cam.updateMatrixWorld(); if (Number.isNaN(cam.matrixWorld.determinant() + cam.position.x + cam.position.y + cam.position.z)) warn('The camera is nowhere: one of its numbers is NaN, so there is no picture.', 'Look for 0 / 0 or a missing number in what it was given last, or in the place of what it follows (g.camera.target.pos).'); GLOBALS.gGap.value.copy(rig.gap); GLOBALS.gHole.value.copy(rig.hole)
-      this.eyeLight(this.eyes.own[i])
+      this.eyeLight(eye)
       { const T = [rig.target].flat()[0], who: any = T instanceof Entity ? T : (this.g.players[i] as any)?.entity; if (who?._ob) { if (who.grounded !== false) pipeline.ground = this._v.copy(who.drawnAt).y } else pipeline.ground = T instanceof Vector3 ? T.y : this.g.terrainHeight?.(cam.position.x, cam.position.z) ?? 0 }
       const back = pipeline.backdrop = post.backdrop >= 0 ? post.backdrop : Math.max(rig.mode === 'side' ? 0.5 : 0, pipeline.quality.dof ? 0 : Math.min(0.9, post.dof * 1.2))
       if ((post.dof > 0 || back > 0) && post.focus === this.sharp) post.focus = this.sharp = rig.focus; this.sun.focus = rig.focus // a game that says how far away it is to be sharp has its way
@@ -328,7 +340,7 @@ export class Render {
     this.fps += (1 / dt - this.fps) * 0.05
     // What cannot be kept up is saved on light and shadow first, then on pixels; both come back when there is time for them. Where the card says how long it works, its word counts, else how long a picture is under way:
     // if it is idle half of the time, the game is slow for another reason, or the browser shows no more pictures than that to save power, and a poorer picture would not help. It gets more to do only if that will fit.
-    const { time, took } = this.gpu, work = time * (this.whole ? 1 : this.rigs.length), ms = work || (took > 1 ? took : 0), idle = ms > 0 && ms < 500 / this.fps, room = work * 1.25 < 13; this.back += dt
+    const { time, took } = this.gpu, work = time * this.lookers.length, ms = work || (took > 1 ? took : 0), idle = ms > 0 && ms < 500 / this.fps, room = work * 1.25 < 13; this.back += dt
     this.slow = clamp(this.slow + (idle || this.fps > 57 && room ? -dt * 0.4 : this.fps < 48 ? dt : 0), -this.trust, 2); const last = this.scale <= 0.55 || this.tight, up = this.slow <= -this.trust
     if (this.slow >= 2) {
       if (this.back < 20) this.trust = Math.min(128, this.trust * 3) /* it had only just come back: a picture that changes to and fro is worse than a plain one */; this.back = Infinity

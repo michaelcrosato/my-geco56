@@ -36,6 +36,7 @@ import { LV } from './wgsl'
 import { Door, type DoorLook } from './doors'
 import { Cutaway } from './cut'
 import { Air, Gaze } from './gaze'
+import { Glass } from './glass'
 import { LevelHold } from './hold'
 import { clearWays, Dresser, Space } from './dress'
 import { moreLight, wayOut } from './hang'
@@ -540,7 +541,7 @@ export class Level {
   frame(dt = 0) {
     const { g, land, mine } = this, r = g.render, { list } = r.eyes, roof = this.origin.y + this.size.h - 0.1; let all = true; this.above = false; for (const e of list) { const q = this.gaze(e); q.above = this.opens(e, roof); if (q.above) this.above = true; else all = false }
     const every = this.above && all, seen = this.above ? null : this.views(list), dark = this.dark; this.mixed = this.above && !all; if (this.front) { this.front.frame(list, every, mine.length > 0, dt); const on = this.outdoors || !seen || seen.includes(1); this.stills.root.visible = on; this.glow.show(on) }
-    this.stills.frame(list, every, seen, this.changed || r.jumped); this.changed = false; this.veil(); if (this.outdoors) for (const m of this.stills.lit) m.emissiveIntensity = m.userData.glow * (0.2 + 0.9 * dark); this.glow.shine.value = dark * this.power; if (!mine.length) return this.leave(); if (lit !== this) this.rule()
+    this.stills.frame(list, every, seen, this.changed || r.jumped); this.changed = false; this.veil(); (this.glass ??= new Glass(this)).frame(); if (this.outdoors) for (const m of this.stills.lit) m.emissiveIntensity = m.userData.glow * (0.2 + 0.9 * dark); this.glow.shine.value = dark * this.power; if (!mine.length) return this.leave(); if (lit !== this) this.rule()
     this.light.lampData(this.power, GLOBALS.gTime.value); this.glow.follow(); this.light.night = dark; if (this.outdoors) LV.more.value.w = dark; else if (land) LV.more.value.w = -2
     const B = LV.body.value, most = { low: 2, medium: 4, high: 8, ultra: 8 }[r.quality.name] ?? 4, near: { e: any; d: number }[] = []; for (const e of g.entities as any[]) if (e.alive && e.mover && e.visible) { const d = r.eyes.near(e.drawnAt); if (d < 30) near.push({ e, d }) } near.sort((a, b) => a.d - b.d); const n = Math.min(most, near.length)
     for (let i = 0; i < n; i++) { const e = near[i].e, p = e.drawnAt; B[i].set(p.x, p.y, p.z, e.radius) } LV.more.value.y = n; LV.much.value.x = 1
@@ -582,6 +583,7 @@ export class Level {
   /** Takes the whole place out of the world. */
   remove() { if (this.gone) return; this.gone = true; for (const f of this.ends) f(); for (const h of this.holds) h.end(); for (const t of this.things) t.end(); for (const m of this.fog) m.remove(0); for (const e of this.solid) e.remove(); for (const d of this.doors) d.remove(); for (const e of this.parked) e.remove(); for (const e of this.veiled) if (e.alive) e.model.visible = true; this.dispose() }
   /** @internal */ gone = false
-  /** @internal */ dispose() { this.leave(); this.front?.dispose(); if (lit === this) { const { gpu } = this.g.render; lit = undefined; LV.cut.value.x = 0; gpu.common?.dispose(); gpu.common = undefined } this.stills.dispose(); this.signs?.dispose(); this.glow.dispose(); this.light?.dispose(); if (this.env) { if (PICTURES.envMap.value === this.env) PICTURES.envMap.value = null; this.env.dispose() } }
+  private glass?: Glass
+  /** @internal */ dispose() { this.leave(); this.glass?.dispose(); this.front?.dispose(); if (lit === this) { const { gpu } = this.g.render; lit = undefined; LV.cut.value.x = 0; gpu.common?.dispose(); gpu.common = undefined } this.stills.dispose(); this.signs?.dispose(); this.glow.dispose(); this.light?.dispose(); if (this.env) { if (PICTURES.envMap.value === this.env) PICTURES.envMap.value = null; this.env.dispose() } }
 }
 const _v = new Vector3(), _p = new Vector3(), _c = new Color(), _shade = new Color()

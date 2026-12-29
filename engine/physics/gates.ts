@@ -43,10 +43,10 @@ export class Gates {
     return WAY.gate ? WAY as { d: number; gate: Gate } : undefined
   }
   /** Through which opening a camera looks at its hero: it does so until it has come through itself, even where the straight line would pass beside the hole. */ readonly held = new Map<Entity, Gate>()
-  /** The point of an opening, a hand's breadth inside its rim, that is nearest to where a line from a to b meets its plane; nothing where it does not, or too far beside it. */
-  inside(x: Gate, a: Vector3, b: Vector3, to: Vector3): Vector3 | undefined {
+  /** The point of an opening, a hand's breadth inside its rim, that is nearest to where a line from a to b meets its plane; nothing where it does not, or more than so many metres beside it. */
+  inside(x: Gate, a: Vector3, b: Vector3, to: Vector3, most = 2.5): Vector3 | undefined {
     const u = x.before(a), v = x.before(b); if (!(u > 0.02 && v < -0.02)) return; to.lerpVectors(a, b, u / (u - v)); const p = x.across(to), q = x.above(to), k = x.round ? 0.7 : 1, w = Math.max(0.05, x.half[0] - 0.2) * k, h = Math.max(0.05, x.half[1] - 0.2) * k, dp = clamp(p, -w, w) - p, dq = clamp(q, -h, h) - q
-    return Math.hypot(dp, dq) > 2.5 ? undefined : to.addScaledVector(x.right, dp).addScaledVector(x.up, dq)
+    return Math.hypot(dp, dq) > most ? undefined : to.addScaledVector(x.right, dp).addScaledVector(x.up, dq)
   }
   /** The upright opening just behind which a place is, where whoever stands in it has a foot or a hand: that place is before the other one. */
   within(p: Vector3, deep = 1.2): Gate | undefined { for (const x of this.all) if (x.open && x.walk && !x.flat && !x.other.flat) { const d = x.before(p); if (d < 0 && d > -deep && x.holds(p)) return x } }
