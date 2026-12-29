@@ -66,7 +66,7 @@ function make(g: Game, o: ZoneOptions): Entity {
     if (!e.alive) return; const now = about(g, by).filter((w) => has(z, standing(w)))
     for (const w of now) { if (!inside.has(w)) { inside.add(w); o.enter?.(w, e); if (o.once) { e.remove(); return } } o.stay?.(w, dt) } for (const w of [...inside]) if (!now.includes(w)) { inside.delete(w); o.leave?.(w, e) }
   }; watch.of = e; if (o.enter || o.leave || o.stay || o.once) e.on('remove', g.update(watch))
-  if (!o.name && !o.sky && o.music === undefined && !o.camera) return e
+  if (o.name === undefined && !o.sky && o.music === undefined && !o.camera) return e
   if (o.name !== undefined && (typeof o.name !== 'string' || !o.name)) fail('g.zone(): name is empty.', "Give what the place is called: g.zone({ pos: [0, 40], r: 30, name: 'The old mill' })."); if (o.sky && (o.sky.time !== undefined || o.sky.cycle !== undefined)) fail('g.zone(): sky has a time of day.', 'The hour is the same everywhere. Give weather and air: sky: { weather: \'fog\' }, and change the hour with g.sky.set({ time }, seconds).')
   const kit = kitOf(g), zone: Zone = { e, o, name: o.name ? sourceOf(o.name) : '', wide: o.size ? o.size[0] * o.size[2] : Math.PI * (o.r ?? 2) ** 2, hints: [] }; kit.all.push(zone)
   if (o.name) { const same = kit.all.find((z) => z !== zone && z.name === zone.name)?.spot /* one place may have several zones */; zone.spot = same ?? g.map.place(o.name, e.pos, { text: o.text, icon: o.icon, known: o.known }); zone.spot.entered = true }

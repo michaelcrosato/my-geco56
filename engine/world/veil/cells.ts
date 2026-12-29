@@ -30,6 +30,7 @@ export interface Stroke {
   /** Metres over which its edge goes from nothing to all. */ soft: number
   /** Metres by which its edge is torn. */ torn: number
   /** How far it has got: metres from where it begins. */ reach: number
+  /** Leaves out places for which this is false: another room behind the wall. */ only?: (x: number, z: number) => boolean
 }
 
 export class Cells {
@@ -101,7 +102,7 @@ export class Cells {
   }
   /** Lays a stroke on the land as far as it has got. was: how far that was the last time, so what is finished is left alone. */
   press(o: Stroke, was = -1e9) {
-    const { n, side, cell, now } = this, { on, x, z, r, half, c, s, line, amount, soft, torn, reach } = o, far = soft + torn; let x0 = x, z0 = z, x1 = x, z1 = z
+    const { n, side, cell, now } = this, { on, x, z, r, half, c, s, line, amount, soft, torn, reach, only } = o, far = soft + torn; let x0 = x, z0 = z, x1 = x, z1 = z
     if (line) for (let i = 0; i < line.length; i += 2) { x0 = Math.min(x0, line[i]); x1 = Math.max(x1, line[i]); z0 = Math.min(z0, line[i + 1]); z1 = Math.max(z1, line[i + 1]) }
     const wide = half ? Math.abs(half[0] * c) + Math.abs(half[1] * s) : r, deep = half ? Math.abs(half[0] * s) + Math.abs(half[1] * c) : r, out = line ? r : Infinity; x0 = Math.max(x0 - wide, x - reach - out) - far; x1 = Math.min(x1 + wide, x + reach + out) + far; z0 = Math.max(z0 - deep, z - reach - out) - far; z1 = Math.min(z1 + deep, z + reach + out) + far
     const u0 = Math.max(0, Math.floor((x0 - this.x0) / side)), u1 = Math.min(n - 1, Math.floor((x1 - this.x0) / side)), v0 = Math.max(0, Math.floor((z0 - this.z0) / side)), v1 = Math.min(n - 1, Math.floor((z1 - this.z0) / side)), full = on ? amount : 1 - amount
@@ -119,7 +120,7 @@ export class Cells {
         const pz = Z + (j + 0.5) * cell, dz = pz - z; for (let i = 0; i < SIDE; i++, q++) {
           const px = X + (i + 0.5) * cell, dx = px - x, d = Math.sqrt(dx * dx + dz * dz); let e = d - Math.min(reach, half || line ? reach : r)
           if (half) { const a1 = Math.abs(dx * c - dz * s) - half[0] + r, b1 = Math.abs(dx * s + dz * c) - half[1] + r, a2 = a1 > 0 ? a1 : 0, b2 = b1 > 0 ? b1 : 0; e = Math.max(e, Math.sqrt(a2 * a2 + b2 * b2) + Math.min(Math.max(a1, b1), 0) - r) } else if (line) e = Math.max(e - r, along(line, px, pz) - Math.min(r, reach))
-          e += rough[q] * torn; let w = 0.5 - e / soft; const b = a[q]; if (w > 0) { w = w >= 1 ? 1 : w * w * (3 - 2 * w); const to = on ? amount * w : 1 - amount * w; if (on ? to > b : to < b) { a[q] = to; some = true; if (b < 0.5 !== to < 0.5) { when[q] = on ? now : -now; t.hot = now; this.edges.add(t) } } }
+          e += rough[q] * torn; let w = 0.5 - e / soft; const b = a[q]; if (w > 0 && (!only || only(px, pz))) { w = w >= 1 ? 1 : w * w * (3 - 2 * w); const to = on ? amount * w : 1 - amount * w; if (on ? to > b : to < b) { a[q] = to; some = true; if (b < 0.5 !== to < 0.5) { when[q] = on ? now : -now; t.hot = now; this.edges.add(t) } } }
           const h = a[q]; if (h < lo) lo = h; if (h > hi) hi = h
         }
       }
