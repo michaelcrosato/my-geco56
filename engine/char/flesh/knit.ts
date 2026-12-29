@@ -140,7 +140,7 @@ export function knit(plan: Plan, level: number): Knit {
     lie.a[v * 4 + 3] = Math.min(255, s.stuff === 1 ? s.size : girth ? Math.max(2, Math.round(girth / (print ? s.size : 0.0095) / 2) * 2) : 0) * 128
   }
   const paint = (v: number, r: number, g: number, b: number, near = 0) => { col.a[v * 4] = unit(r) * 65535; col.a[v * 4 + 1] = unit(g) * 65535; col.a[v * 4 + 2] = unit(b) * 65535; col.a[v * 4 + 3] = unit(nearly(near)) * 65535 }
-  /** Metres that something gives way to a skirt over it. */ const under = (x: number, y: number, is: (c: Cover) => boolean) => { let d = 0; if (Math.abs(x) < 0.34 * big) for (const c of plan.covers) if (is(c) && y < c.from && y > c.to) d = Math.max(d, c.deep * ease((y - c.to) / (0.03 * big))); return -d }
+  /** Metres that something gives way to a skirt over it, and a little below that as well: who raises a knee has the hem slide down his thigh. */ const under = (x: number, y: number, is: (c: Cover) => boolean) => { let d = 0; if (Math.abs(x) < 0.34 * big) for (const c of plan.covers) if (is(c) && y < c.from) d = Math.max(d, c.deep * ease((y - c.to) / (0.03 * big)), Math.min(c.deep, 0.055 * big) * ease((y - c.to) / (0.06 * big) + 2) * ease((y - 0.3 * big) / (0.1 * big))); return -d }
 
   /** Which region a corner of a colour belongs to. */
   const partOf = (r: number, c: number, d: number, e: number) => { const b = plan.colors[r], x = (c + 0.01) / (b[0] + 0.01), y = (d + 0.01) / (b[1] + 0.01), z = (e + 0.01) / (b[2] + 0.01), hi = Math.max(x, y, z); return hi > 1.9 || hi > 2.1 * Math.min(x, y, z) ? plan.trim : r }

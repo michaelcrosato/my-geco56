@@ -22,7 +22,7 @@ export const shade = (c: V3, k: number): V3 => [c[0] * k, c[1] * k, c[2] * k], b
 
 export class Figure {
   readonly layers: Layer[] = []; readonly patches: Patch[] = []; readonly chains: Chain[] = []; readonly zones: Zone[] = []; readonly covers: Cover[] = []; readonly drapes: Drape[] = []; /** Bones of wings, which beat. */ readonly wings: number[] = []; /** Kinds of his feet, left and right; nothing where he wears shoes. */ feet: (string | undefined)[] = []
-  /** What holds a cape off his back. */ props: Prop[] = []; /** Metres of cloth on his legs, and on his arms. */ over = 0; sleeves = 0; /** How wide a skirt is at his hips and at its hem, and how far below his hips that is. */ skirt?: [number, number, number]; /** All of his flesh, and that of trunk and limbs alone. */ skin: Blob[] = []; limbs0: Blob[] = []
+  /** What holds a cape off his back. */ props: Prop[] = []; /** Metres of cloth on his legs, and on his arms. */ over = 0; sleeves = 0; /** How thick his boots are round the shin, from its middle. */ shaft = 0; /** How wide a skirt is at his hips and at its hem, and how far below his hips that is. */ skirt?: [number, number, number]; /** All of his flesh, and that of trunk and limbs alone. */ skin: Blob[] = []; limbs0: Blob[] = []
   /** What can have another colour, by name, and which that is now. */ readonly regions: string[] = []; readonly colors: Record<string, V3> = {}
   /** Metres that 1 of somebody grown is for him, for the size of his head, and how thick his limbs are. */ readonly k: number; readonly K: number; readonly t: number
   constructor(readonly frame: Frame, readonly n: Numbers) { this.k = frame.k; this.K = frame.K; this.t = frame.k * n.thick * (1 + 0.45 * (n.fat - 0.22) + 0.16 * (n.muscle - 0.35)); this.limbs() }
