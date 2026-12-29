@@ -31,8 +31,8 @@ export { Board } from './board'
 export type { BoardBiome, BoardEdge, BoardOptions, BoardPool, BoardSight } from './board'
 import type { Prop } from './props'
 import { wakesOf } from './wakes'
-import { float, floats, plunge, spray, struck } from './afloat'
-import { Water, courseOf, inspect, type WaterOptions } from './water'
+import { float, floats, plunge, poolAt, spray, struck } from './afloat'
+import { Water, courseOf, inspect, meet, type WaterOptions } from './water'
 
 export type { BiomeName, WaterKind, GrassKind, Edge, Surface, WorldMap, Landmark }
 export type { WaterArea, WaterOptions } from './water'
@@ -148,6 +148,8 @@ export class Scatter {
 class Scenery { constructor(readonly plants: Plants) {} }
 
 const F: Frustum[] = [], PM = new Matrix4(), _g = { x: 0, z: 0 }, WHITE = new Color('#ffffff')
+/** A floor that lies on the land: its middle, how wide and deep it is, and the height of the ground under it. */
+interface Floor { x: number; z: number; w: number; d: number; y: number }
 class World extends Scenery {
   readonly biome: BiomeName; readonly def: BiomeDef; readonly size: number; readonly seed: number
   /** Height grid, drawn ground and collider. */ readonly terrain: Terrain
@@ -217,7 +219,7 @@ class World extends Scenery {
     })
   }
   private set(name: string, x: number, z: number, yaw: number) {
-    const L = pickNamed(REAL_PLACES, name, 'place', this.real ? "g.world({ style: 'real', landmarks })" : 'world.place'), low = this.levels; if (L.level) this.land.level(x, z, L.level, L.level + 7, Math.max(this.land.mean(x, z, L.level), (low ?? -1e9) + 0.8)); this.plants.clear(x, z, L.r * 0.9); this.plants.take({ x, z, r: L.r * 0.8 }); if (L.level) this.mow(x, z, L.level * 0.8, 0)
+    const L = pickNamed(REAL_PLACES, name, 'place', this.real ? "g.world({ style: 'real', landmarks })" : 'world.place'), low = this.levels; if (L.level) { const y = Math.max(this.land.mean(x, z, L.level), (low ?? -1e9) + 0.8); this.mould(() => this.land.level(x, z, L.level!, L.level! + 7, y)) } this.plants.clear(x, z, L.r * 0.9); this.plants.take({ x, z, r: L.r * 0.8 }); if (L.level) this.mow(x, z, L.level * 0.8, 0)
     L.make({ g: this.g, rng: new Rng(`place/${this.seed}/${name}/${Math.round(x)}/${Math.round(z)}`), y: this.height, low }, x, z, yaw); this.landmarks.push({ name, x, z, r: L.r }); return this.landmarks[this.landmarks.length - 1]
   }
   /** Unseen walls where the land already stops people. */
@@ -286,7 +288,28 @@ class World extends Scenery {
   /** Makes a round place level and bare, for a building or an arena. Gives back its height. */
   flatten(at: Place, r: number, height?: number) {
     const p = toVec(at, new Vector3(), undefined, 'world.flatten at'); if (!(r > 0)) fail(`world.flatten() needs a radius above 0, but got ${r}.`, 'Example: world.flatten([20, 10], 8).')
-    const y = height ?? Math.max(this.land.mean(p.x, p.z, r), (this.level ?? -1e9) + 0.6); this.land.level(p.x, p.z, r + 0.5, r * 1.4 + 5, y); this.plants.clear(p.x, p.z, r); this.plants.settle(p.x, p.z, r * 1.4 + 6); this.mow(p.x, p.z, r, 0); this.touch(true); return y
+    return this.even(p, r, height ?? Math.max(this.land.mean(p.x, p.z, r), (this.level ?? -1e9) + 0.6))
+  }
+  private even(p: XZ, r: number, y: number, mine?: Floor) {
+    this.mould(() => this.land.level(p.x, p.z, r + 0.5, r * 1.4 + 5, y), mine); this.plants.clear(p.x, p.z, r); this.plants.settle(p.x, p.z, r * 1.4 + 6); this.mow(p.x, p.z, r, 0); this.touch(true); return y
+  }
+  /** Floors of houses that stand here. */ private readonly floors: Floor[] = []
+  /** @internal Ground for a house w by d metres, level r metres around. Beside one that stands already it lies as high as that, where the land is not too steep for it: a farmyard is one piece of ground. y: it has its height, and the land is only not to change under it any more. */
+  found(at: XZ, r: number, w: number, d: number, y?: number): Floor {
+    const f: Floor = { x: at.x, z: at.z, w, d, y: y ?? 0 }; if (y === undefined) {
+      const own = Math.max(this.land.mean(f.x, f.z, r), (this.level ?? -1e9) + 0.6), gap = (q: Floor) => Math.hypot(Math.max(0, Math.abs(q.x - f.x) - (q.w + w) / 2), Math.max(0, Math.abs(q.z - f.z) - (q.d + d) / 2)), by = this.floors.filter((q) => gap(q) < 14 && Math.abs(q.y - own) < 2.2).sort((a, b) => gap(a) - gap(b))[0]
+      this.even(f, r, f.y = by?.y ?? own, f)
+    } this.floors.push(f)
+    // Trails end before its walls: whoever builds it leads them round (level/outside/yard.ts).
+    const { terrain: t } = this, far = 3.4; let any = false; t.each(f.x - w / 2 - far, f.z - d / 2 - far, f.x + w / 2 + far, f.z + d / 2 + far, (k, x, z) => { const a = Math.max(0, Math.abs(x - f.x) - w / 2), b = Math.max(0, Math.abs(z - f.z) - d / 2), i = k * 4 + 1, v = t.mask[i]; if (v) { t.mask[i] = Math.round(v * smooth(1.8, far, Math.sqrt(a * a + b * b))); any = true } }); if (any) this.touch(false); return f
+  }
+  /** @internal Does a house stand there, or no more than a step away? */ built(x: number, z: number) { return this.floors.some((f) => Math.abs(x - f.x) < f.w / 2 + 1 && Math.abs(z - f.z) < f.d / 2 + 1) }
+  /** @internal The house has gone. */ leave(f: Floor) { const i = this.floors.indexOf(f); if (i >= 0) this.floors.splice(i, 1) }
+  /** Changes the heights of the land, but not under floors that stand there: earth would come up through them. mine: the floor it is done for. Between two that lie at different heights the ground goes over from one to the other. */
+  private mould(change: () => void, mine?: Floor) {
+    const { terrain: t, floors } = this; if (!floors.length) { change(); return } const was = t.h.slice(), edge = Math.max(1.2, t.step * 1.5), far = 4; change()
+    const off = (f: Floor, x: number, z: number) => { const a = Math.max(0, Math.abs(x - f.x) - f.w / 2), b = Math.max(0, Math.abs(z - f.z) - f.d / 2); return Math.max(0, Math.sqrt(a * a + b * b) - edge) }
+    for (const f of floors) t.each(f.x - f.w / 2 - edge - far, f.z - f.d / 2 - edge - far, f.x + f.w / 2 + edge + far, f.z + f.d / 2 + edge + far, (k, x, z) => { const a = off(f, x, z), b = mine ? off(mine, x, z) : far; if (!a && !b) t.h[k] = Math.min(t.h[k], was[k]); else if (a < far && b) t.h[k] += (was[k] - t.h[k]) * (1 - smooth(0, Math.min(far, a + b), a)) })
   }
   /** Takes away the wild trees that would hide paths, level sites and the start from a camera that looks down along yaw at the given pitch (radians). An 'iso' or 'top' camera does this by itself when the scene starts; call it for a camera you move yourself. */
   open(yaw: number, pitch = 0.7) {
@@ -307,7 +330,7 @@ class World extends Scenery {
   /** Adds a path along some points, pressed into the land. */
   path(points: Place[], o: PathOptions = {}) {
     check(o, 'PathOptions', 'world.path'); if (!Array.isArray(points) || points.length < 2) fail('world.path() needs a list of at least two points.', 'Example: world.path([[0, 0], [20, 10], [40, 0]], { width: 4 }).')
-    const w = o.width ?? 3, p = points.map((q) => { const v = toVec(q, new Vector3(), undefined, 'world.path'); return { x: v.x, z: v.z } }); this.land.trail(p, w); const line = this.land.trails[this.land.trails.length - 1].pts
+    const w = o.width ?? 3, p = points.map((q) => { const v = toVec(q, new Vector3(), undefined, 'world.path'); return { x: v.x, z: v.z } }); this.mould(() => this.land.trail(p, w)); const line = this.land.trails[this.land.trails.length - 1].pts
     for (const t of [...this.plants.taken]) if (t.item && line.some((q) => (q.x - t.x) ** 2 + (q.z - t.z) ** 2 < (w * 0.5 + t.r * 0.7) ** 2)) this.plants.remove(t)
     this.terrain.along(line, w, (k, d) => { const m = this.terrain.mask; m[k * 4 + 3] = Math.min(m[k * 4 + 3], 255 * smooth(w * 0.35, w * 0.8, d)) }); for (const q of line) this.plants.settle(q.x, q.z, w * 0.5 + 6); this.touch(true); return this
   }
@@ -410,7 +433,7 @@ const EDGES: Record<Edge, Edge> = { mountains: 'mountains', cliffs: 'cliffs', fo
 export interface PressOptions {
   /** Radius in metres. Default 1. */
   r?: number
-  /** How deep it is pressed down, in metres; below 0 it is lifted, as by something that comes up. Default 0.5. */
+  /** How deep it is pressed down, in metres, 3 at the most; below 0 it is lifted, as by something that comes up. Default 0.5. */
   depth?: number
   /** For how long, in seconds. Default 0.15, a blow that leaves rings. To hold it down longer say so, or call it on every step: two in one place do not add up. */
   seconds?: number
@@ -422,15 +445,18 @@ export interface WaterCall {
   (o?: WaterOptions): Water
   /** Height of the water's surface at x, z, waves included; also inside an island, where depth is 0. -Infinity where no water reaches. */
   height(x: number, z: number, t?: number): number
-  /** Metres of water above the ground at x, z. 0 where it is dry. */
+  /** Metres of water above the ground at x, z: 0 where it is dry, 200 where no ground lies under it. */
   depth(x: number, z: number): number
   /** The body of water at x, z. */
   at(x: number, z: number): Water | undefined
+  /** How the water runs at x, z, in metres per second along x, y and z: a stream is fastest in its middle. Swimmers and whatever floats go with it. */
+  flow(x: number, z: number): Vector3
   /** Rings, spray and sound where something falls in. power is 0.2 for a pebble, 1 for a person, 2 for a boulder. */
   splash(at: Place, power?: number): void
   /** Presses the water down, or lifts it, and leaves waves that carry whatever floats: g.water.press([4, 10], { r: 2, depth: 0.8 }). What moves in the water does so by itself. */
   press(at: Place, o?: PressOptions): void
   /** @internal Something fast goes from here to there: where it meets the water that jumps up. */ struck(from: Vector3, to: Vector3, power: number): void
+  /** @internal A hull comes down on it, so fast and half as wide as r: that throws it to both sides, not up in the middle, where it would hide the boat. */ slapped(at: Vector3, power: number, vel: Vector3, r: number): void
   /** All of them. */ all: Water[]
 }
 declare module '../game' {
@@ -453,6 +479,10 @@ declare module '../game' {
 }
 let live: World | undefined, opened: World | undefined, loose: Scenery | undefined; const waters: Water[] = [], fields: GrassField[] = [], eyes: Vector3[] = []
 const _s = new Sphere(); /** Up to where the sea and what stands in it are still wet: where the water goes down it dries from the top. */ let ebbed = -1e9
+/** How deep water is that has nothing under it, in metres: whoever goes overboard on an open sea swims, and dives as far as he likes. */
+const FATHOMS = 200
+/** The middle of a pool, for messages. */
+const mid = (w: Water) => { const [a, b, c, d] = w.bounds; return `${Math.round((a + c) / 2)}, ${Math.round((b + d) / 2)}` }
 /** Of two seas the higher one counts: the other lies below it. */
 const highest = (is: (w: Water) => boolean) => { let top: Water | undefined; for (const w of waters) if (w.alive && is(w) && !(top && top.level >= w.level)) top = w; return top }
 
@@ -460,13 +490,15 @@ export const worldPlugin: Plugin = {
   name: 'world', order: 0,
   install(g) {
     floats(); g.world = (o = {}) => { check(o, 'WorldOptions', 'g.world'); if (live) fail('g.world() was called twice in one scene.', 'Make one world per scene; use g.go() to change to another.'); if (g.boards.length) fail('g.world() came after g.board().', 'A board is a landscape of its own: use one or the other.')
-      const before = loose ? 'g.scatter()' : fields.length ? 'g.grass()' : waters.length ? 'g.water()' : ''; if (before) warn(`g.world() came after ${before}, so the land does not know of that: it stands on the ground that was there before.`, `Call g.world() first, then ${before}.`); const early = g.entities.filter((e) => e._rests && !e.parent); live = new World(g, o); for (const e of early) e._raise(live.height(e.pos.x, e.pos.z)); return live }
-    const water = ((o: WaterOptions = {}) => { check(o, 'WaterOptions', 'g.water'); const w = live ? live.pour(o) : new Water(g, o); waters.push(w); if (g.tool.catalog && o.area) g.after(0.4, () => inspect(w, o)); return w }) as WaterCall
+      const before = loose ? 'g.scatter()' : fields.length ? 'g.grass()' : waters.length ? 'g.water()' : ''; if (before) warn(`g.world() came after ${before}, so the land does not know of that: it stands on the ground that was there before.`, `Call g.world() first, then ${before}.`); const early = g.entities.filter((e) => e._rests && !e.parent); live = new World(g, o); for (const e of early) e._raise(live.height(e.pos.x, e.pos.z)); lost(g, live); return live }
+    const water = ((o: WaterOptions = {}) => { check(o, 'WaterOptions', 'g.water'); const w = live ? live.pour(o) : new Water(g, o); waters.push(w); const apart = meet(w, waters); if (apart && g.tool.catalog) warn(`g.water(): between the pools at [${mid(w)}] and [${mid(apart.other)}] a gap of ${apart.gap.toFixed(1)} m stays dry: one looks down through it.`, 'Two waters with a gate between them touch right under it: let the area of one end where that of the other begins.'); if (g.tool.catalog && o.area) g.after(0.4, () => inspect(w, o)); return w }) as WaterCall
     water.all = waters; water.height = (x, z, t) => { let y = -Infinity; for (const w of waters) if (w.alive && w.kind !== 'ice') { const h = w.height(x, z, t); if (h > y) y = h } return y }
-    water.depth = (x, z) => { const y = water.height(x, z); return y === -Infinity ? 0 : Math.max(0, y - g.groundAt(x, z)) }; water.at = (x, z) => { let y = g.groundAt(x, z), top: Water | undefined; for (const w of waters) if (w.alive) { const h = w.height(x, z); if (h > y) { y = h; top = w } } return top } 
-    water.splash = (at, power = 1) => { const p = toVec(at, new Vector3(), undefined, 'g.water.splash'), y = water.height(p.x, p.z); if (y > -Infinity) spray(g, p.set(p.x, y, p.z), power) }
-    water.press = (at, o = {}) => { check(o, 'PressOptions', 'g.water.press'); const p = toVec(at, new Vector3(), undefined, 'g.water.press'); wakesOf(g).hold(p.x, p.z, o.r ?? 1, o.depth ?? 0.5, o.seconds ?? 0.15, o.foam ?? 0) }
-    water.struck = (from, to, power) => struck(g, from, to, power); g.water = water
+    /** What lies under a place, if anything does. */ const bed = (x: number, z: number) => g.physics.floor(x, z) ?? g.terrainHeight?.(x, z)
+    water.depth = (x, z) => { const y = water.height(x, z); return y === -Infinity ? 0 : Math.max(0, y - (bed(x, z) ?? y - FATHOMS)) }; water.at = (x, z) => { let y = bed(x, z) ?? -Infinity, top: Water | undefined; for (const w of waters) if (w.alive) { const h = w.height(x, z); if (h > y) { y = h; top = w } } return top } 
+    water.flow = (x, z) => { const out = new Vector3(); return poolAt(g, x, z)?.flowAt(x, z, out) ?? out }
+    water.splash = (at, power = 1) => { if (!(power >= 0)) fail(`g.water.splash() was given the power ${JSON.stringify(power)}.`, 'Give a number: 0.2 for a pebble, 1 for a person, 2 for a boulder. g.water.splash([4, 10], 1)'); const p = toVec(at, new Vector3(), undefined, 'g.water.splash'), y = water.height(p.x, p.z); if (y > -Infinity) spray(g, p.set(p.x, y, p.z), power) }
+    water.press = (at, o = {}) => { check(o, 'PressOptions', 'g.water.press'); if (!((o.r ?? 1) > 0 && (o.r ?? 1) <= 20)) fail(`g.water.press() was given r: ${o.r}.`, 'It is a radius in metres, up to 20. More water than that rises or falls: sea.rise(2, 40).'); if (Math.abs(o.depth ?? 0) > 3) warn(`g.water.press() was given depth: ${o.depth}, but waves are no higher than 3 m.`, 'Take a larger r for a mightier one: { r: 8, depth: 3 }.'); const p = toVec(at, new Vector3(), undefined, 'g.water.press'); wakesOf(g).hold(p.x, p.z, o.r ?? 1, o.depth ?? 0.5, o.seconds ?? 0.15, o.foam ?? 0) }
+    water.struck = (from, to, power) => struck(g, from, to, power); water.slapped = (at, power, vel, r) => { const y = water.height(at.x, at.z); if (y > -Infinity) spray(g, new Vector3(at.x, y, at.z), power, vel, r) }; g.water = water
     g.surfaceAt = (x, z) => { if (water.depth(x, z) > 0.12) return 'water'; return live?.surface(x, z) ?? 'stone' }
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => live?.map ?? ((g as any)._levels?.() as { _chart?: WorldMap }[] | undefined)?.find((l) => l._chart)?._chart })
     Object.defineProperty(g, 'land', { configurable: true, get: () => live })
@@ -486,6 +518,13 @@ export const worldPlugin: Plugin = {
   sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = undefined; waters.length = fields.length = 0; ebbed = -1e9; g._wakes?.clear(); if (g._wakes) ripplesOf(g).clear(); GLOBALS.gTide.value.y = 0; for (const p of GLOBALS.gPush.value) p.w = 0 },
 }
 
+/** A house that was built before the land: nobody has made room for it. */
+function lost(g: Game, w: World) {
+  for (const { origin: o, size } of ((g as any)._levels?.() ?? []) as { origin: Vector3; size: { h: number } }[]) {
+    const up = w.height(o.x, o.z) - o.y; if (up < 0.05 && up > -0.3 || up > size.h + 5 || up < -12) continue // it lies deep below, or floats high above, because somebody wants that
+    warn(`g.world() came after g.level(), so the land does not know of the house at [${Math.round(o.x)}, ${Math.round(o.z)}]: ${up > 0 ? `it is buried ${up.toFixed(1)} m deep` : `it hangs ${(-up).toFixed(1)} m over the ground`}.`, 'Call g.world() first, then g.level(): then the land makes level and bare ground for it.')
+  }
+}
 /** Ways lead round deep water, and maps show it: both hear of new water, of a step up or down, and of what has gone, which leaves the list. */
 function tell(g: Game, w: Water) {
   if (!w.alive) waters.splice(waters.indexOf(w), 1); else if (Math.abs(w.level - w.told) < 0.3) return

@@ -20,7 +20,7 @@ Change anything on a kind, or combine from nothing: `body plan legs feet arms he
 ## Playing and moving
 With `control: true` these work if `controls` lists them: jump sprint dash roll attack heavy block. Numbers: `speed` (running), `walk`, `sprint`, `jump` (metres), `jumps: 2`, `strafe`, `mass`. `skills`, ladders, ropes: docs heroes.
 
-By itself it walks, gallops, hops or flies as fast as it moves, paddles in deep water, flinches, and falls and vanishes at 0 `hp`.
+By itself it walks, gallops, hops or flies as fast as it moves, paddles in deep water and gets out over edges up to its own height, flinches, and falls and vanishes at 0 `hp`.
 
 | | |
 |---|---|

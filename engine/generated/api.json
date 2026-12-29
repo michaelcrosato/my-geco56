@@ -2420,7 +2420,7 @@
     {
      "name": "release",
      "sig": "release(...actions: string[])",
-     "doc": "Lets go of these, or of everything."
+     "doc": "Lets go of these, or of everything, the stick too."
     },
     {
      "name": "until",
@@ -2429,7 +2429,7 @@
     },
     {
      "name": "use",
-     "sig": "use(what: Entity | string, action?: string): Promise<void>",
+     "sig": "use(what: Entity | Place | string, action?: string): Promise<void>",
      "doc": "Goes up to a thing, or the nearest one with a tag, looks at it and uses it. What takes a while is held that long. Fails with the reason when the hand gets hold of something else."
     },
     {
@@ -3338,7 +3338,7 @@
   },
   "Car": {
    "file": "engine/kit/traffic/flow.ts",
-   "doc": "",
+   "doc": "A car on the road, as city.traffic.cars holds them. Read what you like: only data is yours to change. As soon as somebody runs into it or takes it, a g.vehicle stands there instead.",
    "members": [
     {
      "name": "a",
@@ -3346,9 +3346,19 @@
      "doc": "What its foot does: metres per second squared."
     },
     {
+     "name": "alone",
+     "sig": "alone: boolean",
+     "doc": "That node is its own meanwhile, for it drives round something there."
+    },
+    {
      "name": "aside",
      "sig": "aside: number",
      "doc": ""
+    },
+    {
+     "name": "back",
+     "sig": "back: boolean",
+     "doc": "It backs away from what stands before it."
     },
     {
      "name": "blink",
@@ -3448,7 +3458,7 @@
     {
      "name": "till",
      "sig": "till: number",
-     "doc": "So far along its lane it stays there."
+     "doc": "It drives round something that lies behind it when it has gone so far (gone). 0: it does not."
     },
     {
      "name": "v",
@@ -3468,7 +3478,7 @@
     {
      "name": "x",
      "sig": "x: number",
-     "doc": ""
+     "doc": "Where it is."
     },
     {
      "name": "x0",
@@ -3488,7 +3498,7 @@
     {
      "name": "yaw",
      "sig": "yaw: number",
-     "doc": ""
+     "doc": "Which way it looks."
     },
     {
      "name": "yaw0",
@@ -3806,7 +3816,7 @@
     {
      "name": "arm",
      "sig": "arm(o: GunOptions | GunKind): Gun",
-     "doc": "Gives it a gun. A player's fire, aim, reload, next and prev actions then work by themselves."
+     "doc": "Gives it a gun, which a player's fire, aim, reload, next and prev actions work."
     },
     {
      "name": "blocking",
@@ -3842,6 +3852,11 @@
      "name": "dash",
      "sig": "dash(o?: { dir?: { x: number; z: number }; speed?: number; seconds?: number; move?: string; safe?: number; drag?: number }): boolean",
      "doc": "A dash, or a roll that cannot be hurt."
+    },
+    {
+     "name": "do",
+     "sig": "do(move: string, at?: Entity | LevelThing): Promise<boolean>",
+     "doc": "Does a move as a player would, not only for the eye: hero.do('sit', bench)."
     },
     {
      "name": "doing",
@@ -3956,7 +3971,7 @@
     {
      "name": "pace",
      "sig": "pace: number",
-     "doc": "Multiplies its speed, for mud, haste or heavy loads."
+     "doc": "Multiplies its speed."
     },
     {
      "name": "pacing",
@@ -3971,7 +3986,7 @@
     {
      "name": "peek",
      "sig": "peek: number",
-     "doc": "Leaning round a corner, -1 left to 1 right. The actions lean_left and lean_right do it."
+     "doc": "Leaning round a corner, -1 left to 1 right: actions lean_left, lean_right."
     },
     {
      "name": "play",
@@ -4006,7 +4021,7 @@
     {
      "name": "reach",
      "sig": "reach(at: Entity | Vector3, way?: 'push' | 'take' | 'climb')",
-     "doc": "Stretches out a free hand, in first person. Things made with g.use do it by themselves."
+     "doc": "Stretches out a free hand, in first person; g.use does it by itself."
     },
     {
      "name": "rest",
@@ -4026,7 +4041,7 @@
     {
      "name": "skills",
      "sig": "skills: Skills",
-     "doc": "Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true."
+     "doc": "Its moves of platform games: hero.skills.glide = true."
     },
     {
      "name": "sleeves",
@@ -4056,12 +4071,12 @@
     {
      "name": "statue",
      "sig": "statue(o?: StatueOptions): this",
-     "doc": "Comes only while nobody looks, else stands frozen in one of ten poses: it.statue({ damage: 35 }). No brain."
+     "doc": "Comes only while nobody looks, else frozen in a pose: it.statue({ damage: 35 }). No brain."
     },
     {
      "name": "steers",
      "sig": "steers: boolean",
-     "doc": "Set false to stop the engine from steering it by the player's sticks."
+     "doc": "false: the player's sticks do not steer it."
     },
     {
      "name": "stop",
@@ -4091,7 +4106,7 @@
     {
      "name": "talk",
      "sig": "talk(seconds?: number, level?: () => number): this",
-     "doc": "Moves its mouth as if talking, and its hands if they are free. level: how far that is open, 0 to 1."
+     "doc": "Moves its mouth, and free hands, as if talking. level: how far that is open, 0 to 1."
     },
     {
      "name": "target",
@@ -4114,6 +4129,11 @@
      "doc": ""
     },
     {
+     "name": "vehicle",
+     "sig": "vehicle: Vehicle",
+     "doc": "What it drives or rides."
+    },
+    {
      "name": "walkSpeed",
      "sig": "walkSpeed: number",
      "doc": ""
@@ -4126,7 +4146,7 @@
     {
      "name": "wear",
      "sig": "wear(part: string | number, on?: boolean): this",
-     "doc": "Shows or hides a named part of the model, such as a cape or helmet."
+     "doc": "Shows or hides a named part, such as a cape or helmet."
     },
     {
      "name": "weight",
@@ -4208,6 +4228,11 @@
    "doc": "",
    "members": [
     {
+     "name": "crossings",
+     "sig": "crossings: readonly Crossing[]",
+     "doc": "Where streets meet, with their lights: { at, r, light(from) }."
+    },
+    {
      "name": "lines",
      "sig": "lines: [Vector3, Vector3][]",
      "doc": "Every street as a line in its middle, from end to end. g.roads knows the way along them."
@@ -4215,7 +4240,12 @@
     {
      "name": "parks",
      "sig": "parks: Vector3[]",
-     "doc": "Middle of every park."
+     "doc": "Middle of every park; there is one at least, unless parks is 0."
+    },
+    {
+     "name": "start",
+     "sig": "start: Start",
+     "doc": "A good place for a hero to begin: on the pavement at a crossing, nothing in the way, and something to see: g.character('casual_f_3', { control: true, pos: city.start, rot: city.start.yaw })."
     },
     {
      "name": "streets",
@@ -4708,7 +4738,7 @@
     {
      "name": "doing",
      "sig": "doing: Doing",
-     "doc": "What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …."
+     "doc": "What it is doing: 'stand', 'run', 'jump', 'fall', 'swim', 'wall', 'hang', 'climb', 'glide' …."
     },
     {
      "name": "emote",
@@ -4768,7 +4798,7 @@
     {
      "name": "jumpUp",
      "sig": "jumpUp(height?: number, how?: string): boolean",
-     "doc": "Leaps up at once, this many metres high."
+     "doc": ""
     },
     {
      "name": "jumps",
@@ -4808,7 +4838,7 @@
     {
      "name": "pace",
      "sig": "pace: number",
-     "doc": "Multiplies its speed, for mud, haste or heavy loads."
+     "doc": "Multiplies its speed."
     },
     {
      "name": "pacing",
@@ -4951,6 +4981,11 @@
      "doc": "Cannot act for some seconds, seeing stars."
     },
     {
+     "name": "swimming",
+     "sig": "swimming: boolean",
+     "doc": "Does deep water carry it?"
+    },
+    {
      "name": "talk",
      "sig": "talk(seconds?: number, level?: () => number): this",
      "doc": "Moves its mouth for some seconds, as if talking. level tells how far it is open, 0 to 1."
@@ -4992,6 +5027,27 @@
     }
    ],
    "up": "Entity"
+  },
+  "Crossing": {
+   "file": "engine/kit/traffic.ts",
+   "doc": "Where streets meet.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3",
+     "doc": "Its middle, on the road."
+    },
+    {
+     "name": "light",
+     "sig": "light(from: Place): 'green' | 'yellow' | 'red' | 'none'",
+     "doc": "What whoever comes from this place sees there: 'green', 'yellow' or 'red'; 'none' where no lights stand. crossing.light(car)"
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": "Metres from there to the line where cars stop."
+    }
+   ]
   },
   "Cue": {
    "file": "engine/char/motion/cue.ts",
@@ -8264,7 +8320,7 @@
     {
      "name": "wanted",
      "sig": "wanted(o?: WantedOptions): Wanted",
-     "doc": "The police: whoever takes a car, runs somebody over or shoots gets stars once they see it or somebody tells them. They come, chase, seize, search and give up. Tells 'wanted' (player, stars), 'escaped' and 'busted'. Needs the traffic of a city.",
+     "doc": "The police: whoever takes a car, runs somebody over, rams or shoots gets stars once they see it or somebody tells them. They come, chase, seize, search and give up. Tells 'wanted' (player, stars), 'escaped' and 'busted'. Needs the traffic of a city.",
      "file": "engine/kit/wanted.ts"
     },
     {
@@ -9244,7 +9300,7 @@
     {
      "name": "pace",
      "sig": "pace: number",
-     "doc": "Multiplies its speed, for mud, haste or heavy loads."
+     "doc": "Multiplies its speed."
     },
     {
      "name": "pacing",
@@ -9284,7 +9340,7 @@
     {
      "name": "skills",
      "sig": "skills: Skills",
-     "doc": "Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true."
+     "doc": "Its moves of platform games: hero.skills.glide = true."
     },
     {
      "name": "speed",
@@ -9397,6 +9453,11 @@
      "name": "look",
      "sig": "look: MoveLook",
      "doc": ""
+    },
+    {
+     "name": "middle",
+     "sig": "middle: [from: number, to: number, seconds: number]",
+     "doc": "How high his hips are over his place when he does not stand: from, to, in shares of his height, within so many seconds. There the water takes him that he falls into."
     },
     {
      "name": "nums",
@@ -10619,8 +10680,8 @@
     },
     {
      "name": "entrance",
-     "sig": "entrance: Vector3",
-     "doc": "A place outside, two steps before the main door, looking away from which one looks at the house. Without a face to the land: the middle of the largest room."
+     "sig": "entrance: Vector3 & { /** Turned so, one looks at the door. */ yaw: number }",
+     "doc": "A place outside, three metres before the main door; whoever is turned by its yaw looks at the door: { pos: house.entrance, rot: house.entrance.yaw }. The main door is the one towards +Z, or towards where that side was turned, that opens into the most rooms. Without a face to the land: the middle of the largest room."
     },
     {
      "name": "find",
@@ -10640,12 +10701,12 @@
     {
      "name": "inside",
      "sig": "inside(p: Place): boolean",
-     "doc": "Does a place lie in the rooms, stairs, pools and doorways of the level? False in and behind its walls."
+     "doc": "Does a place lie in the rooms, stairs, pools and doorways of the level? False in and behind its walls, and on its roof."
     },
     {
      "name": "lamps",
      "sig": "lamps: LevelLamp[]",
-     "doc": "Every lamp that belongs to the place. Change power, color or on."
+     "doc": "Every lamp that belongs to the place, those outside over its doors as well (room -1). Change power, color or on."
     },
     {
      "name": "mist",
@@ -10705,7 +10766,7 @@
     {
      "name": "roomAt",
      "sig": "roomAt(p: Place): LevelRoom",
-     "doc": "The room a place lies in."
+     "doc": "The room a place lies in, up to its walls; none on the roof over it, nor in a doorway."
     },
     {
      "name": "rooms",
@@ -10838,6 +10899,82 @@
      "name": "state",
      "sig": "state: 'open' | 'shut' | 'clear'",
      "doc": "'open' before the fight, 'shut' during it, 'clear' when it is won."
+    }
+   ]
+  },
+  "LevelLamp": {
+   "file": "engine/world/level/light.ts",
+   "doc": "A lamp that belongs to a level. Any number of them may shine at once. Change power, color or on while playing.",
+   "members": [
+    {
+     "name": "always",
+     "sig": "always: boolean",
+     "doc": "Burns whether there is power or not."
+    },
+    {
+     "name": "backup",
+     "sig": "backup: boolean",
+     "doc": "Burns only while the power is out."
+    },
+    {
+     "name": "color",
+     "sig": "color: Color",
+     "doc": ""
+    },
+    {
+     "name": "down",
+     "sig": "down: boolean",
+     "doc": "Shines only downwards, as lamps in a ceiling do."
+    },
+    {
+     "name": "flicker",
+     "sig": "flicker: number",
+     "doc": "0 steady to 0.5 a flame; 0.9 a lamp that fails now and then."
+    },
+    {
+     "name": "floor",
+     "sig": "floor: number",
+     "doc": ""
+    },
+    {
+     "name": "hood",
+     "sig": "hood: number",
+     "doc": "What is round the lamp: 0 nothing or a wide shade, 1 a tray, 2 a shade like a bell, 3 a tube. Only for lamps that shine down."
+    },
+    {
+     "name": "on",
+     "sig": "on: boolean",
+     "doc": ""
+    },
+    {
+     "name": "outside",
+     "sig": "outside: boolean",
+     "doc": "Under the open sky: burns when it is dark."
+    },
+    {
+     "name": "pos",
+     "sig": "pos: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "power",
+     "sig": "power: number",
+     "doc": "1 is a room lamp, 0.3 a candle."
+    },
+    {
+     "name": "range",
+     "sig": "range: number",
+     "doc": "Metres it reaches."
+    },
+    {
+     "name": "room",
+     "sig": "room: number",
+     "doc": "The id of its room: level.rooms[id]. -1: of none."
+    },
+    {
+     "name": "size",
+     "sig": "size: number",
+     "doc": "Radius of what shines: larger is softer."
     }
    ]
   },
@@ -12055,8 +12192,8 @@
     },
     {
      "name": "side",
-     "sig": "side: 'foot' | 'hand' | 'wall' | 'turn'",
-     "doc": "Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn."
+     "sig": "side: 'foot' | 'hand' | 'wall' | 'turn' | 'way'",
+     "doc": "Mirrored by the foot he stands on, the hand that works, the side of the wall or of the turn; way: 1 when he goes backwards."
     },
     {
      "name": "stance",
@@ -12979,6 +13116,227 @@
     }
    ]
   },
+  "Passer": {
+   "file": "engine/kit/traffic/folk.ts",
+   "doc": "Somebody on the pavement, as city.traffic.people holds them. Read what you like: only data is yours to change.",
+   "members": [
+    {
+     "name": "aside",
+     "sig": "aside: number",
+     "doc": ""
+    },
+    {
+     "name": "beside",
+     "sig": "beside: number",
+     "doc": ""
+    },
+    {
+     "name": "by",
+     "sig": "by: unknown",
+     "doc": "Whom it is angry with."
+    },
+    {
+     "name": "calm",
+     "sig": "calm: boolean",
+     "doc": ""
+    },
+    {
+     "name": "data",
+     "sig": "data: Record<string, unknown>",
+     "doc": "Yours to use."
+    },
+    {
+     "name": "dir",
+     "sig": "dir: 1 | -1",
+     "doc": ""
+    },
+    {
+     "name": "ex",
+     "sig": "ex: number",
+     "doc": "What it looks at."
+    },
+    {
+     "name": "ez",
+     "sig": "ez: number",
+     "doc": ""
+    },
+    {
+     "name": "fear",
+     "sig": "fear: number",
+     "doc": "Seconds for which it still runs away, and from where."
+    },
+    {
+     "name": "fresh",
+     "sig": "fresh: boolean",
+     "doc": ""
+    },
+    {
+     "name": "fx",
+     "sig": "fx: number",
+     "doc": ""
+    },
+    {
+     "name": "fz",
+     "sig": "fz: number",
+     "doc": ""
+    },
+    {
+     "name": "gone",
+     "sig": "gone: number",
+     "doc": "Metres it has gone: its feet go by it."
+    },
+    {
+     "name": "id",
+     "sig": "id: number",
+     "doc": "Its number in this scene, the same on every machine."
+    },
+    {
+     "name": "kind",
+     "sig": "kind: number",
+     "doc": "Which of the figures."
+    },
+    {
+     "name": "lead",
+     "sig": "lead: Passer",
+     "doc": "Who walks beside whom."
+    },
+    {
+     "name": "long",
+     "sig": "long: number",
+     "doc": ""
+    },
+    {
+     "name": "mood",
+     "sig": "mood: 'down' | 'walk' | 'leap' | 'phone' | 'dead' | 'wait' | 'window' | 'rise' | 'chat' | 'stare' | 'angry' | 'cower'",
+     "doc": "What it does just now."
+    },
+    {
+     "name": "nerve",
+     "sig": "nerve: number",
+     "doc": ""
+    },
+    {
+     "name": "out",
+     "sig": "out: boolean",
+     "doc": "It is not there any more."
+    },
+    {
+     "name": "ox",
+     "sig": "ox: number",
+     "doc": "Metres it is away from its walk, and how fast it flies while it leaps or falls."
+    },
+    {
+     "name": "oy",
+     "sig": "oy: number",
+     "doc": ""
+    },
+    {
+     "name": "oz",
+     "sig": "oz: number",
+     "doc": ""
+    },
+    {
+     "name": "pace",
+     "sig": "pace: number",
+     "doc": "Metres per second when nothing hurries it, and how easily it is frightened: 1 is average."
+    },
+    {
+     "name": "s",
+     "sig": "s: number",
+     "doc": "Metres from the beginning of the walk, and which way along it."
+    },
+    {
+     "name": "safe",
+     "sig": "safe: number",
+     "doc": "So long nothing else can happen to it."
+    },
+    {
+     "name": "shut",
+     "sig": "shut: number",
+     "doc": ""
+    },
+    {
+     "name": "side",
+     "sig": "side: number",
+     "doc": "Metres to the right of the middle of the walk, seen from its beginning, and where it wants to be."
+    },
+    {
+     "name": "slot",
+     "sig": "slot: number",
+     "doc": "Its place among those who wait at the kerb, and seconds that a car has stood in its way."
+    },
+    {
+     "name": "t",
+     "sig": "t: number",
+     "doc": "Seconds in this mood, and how many of them there will be."
+    },
+    {
+     "name": "thin",
+     "sig": "thin: boolean",
+     "doc": "Nothing touches it: it is getting into a car."
+    },
+    {
+     "name": "v",
+     "sig": "v: number",
+     "doc": "Metres per second."
+    },
+    {
+     "name": "vx",
+     "sig": "vx: number",
+     "doc": ""
+    },
+    {
+     "name": "vy",
+     "sig": "vy: number",
+     "doc": ""
+    },
+    {
+     "name": "vz",
+     "sig": "vz: number",
+     "doc": ""
+    },
+    {
+     "name": "x",
+     "sig": "x: number",
+     "doc": "Where it is."
+    },
+    {
+     "name": "x0",
+     "sig": "x0: number",
+     "doc": ""
+    },
+    {
+     "name": "y",
+     "sig": "y: number",
+     "doc": ""
+    },
+    {
+     "name": "y0",
+     "sig": "y0: number",
+     "doc": ""
+    },
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "Which way it looks."
+    },
+    {
+     "name": "yaw0",
+     "sig": "yaw0: number",
+     "doc": ""
+    },
+    {
+     "name": "z",
+     "sig": "z: number",
+     "doc": ""
+    },
+    {
+     "name": "z0",
+     "sig": "z0: number",
+     "doc": ""
+    }
+   ]
+  },
   "Peril": {
    "file": "engine/kit/perils.ts",
    "doc": "A danger of an arena.",
@@ -13479,7 +13837,7 @@
     {
      "name": "release",
      "sig": "release(...actions: string[])",
-     "doc": ""
+     "doc": "Lets go of these, or of everything, the stick too."
     },
     {
      "name": "shot",
@@ -14436,6 +14794,11 @@
      "name": "has",
      "sig": "has(at: Place): boolean",
      "doc": "Is a place on it?"
+    },
+    {
+     "name": "hue",
+     "sig": "hue: Color",
+     "doc": "What colour it has."
     },
     {
      "name": "kind",
@@ -18279,6 +18642,17 @@
     }
    ]
   },
+  "Start": {
+   "file": "engine/world/level/places.ts",
+   "doc": "A place and the way one looks from there.",
+   "members": [
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "For rot."
+    }
+   ]
+  },
   "Street": {
    "file": "engine/kit/traffic/net.ts",
    "doc": "A road as whoever built it knows it.",
@@ -19899,6 +20273,11 @@
      "doc": "All cars that drive just now."
     },
     {
+     "name": "crossings",
+     "sig": "crossings: readonly Crossing[]",
+     "doc": "Where streets meet, with their lights."
+    },
+    {
      "name": "dark",
      "sig": "dark: boolean",
      "doc": "Is it dark enough for lamps?"
@@ -19906,7 +20285,7 @@
     {
      "name": "nearest",
      "sig": "nearest(place: Place, what?: string): Car | Parked",
-     "doc": "The nearest car, also one at the kerb: any, or one of a kind: 'taxi', 'bus', 'police', 'real_pickup', 'real_van'. For g.guide(() => city.traffic.nearest(hero, 'real_van'))."
+     "doc": "The nearest car, rather one at the kerb than one that drives away: any, or one of a kind: 'taxi', 'bus', 'police', 'real_pickup', 'real_van'. For a goal, g.guide(() => city.traffic.nearest(hero, 'real_van')) and t.use(…) in tests."
     },
     {
      "name": "o",
@@ -19920,7 +20299,7 @@
     },
     {
      "name": "people",
-     "sig": "people: readonly Person[]",
+     "sig": "people: readonly Passer[]",
      "doc": "Everybody on the pavements."
     },
     {
@@ -21063,7 +21442,7 @@
     {
      "name": "current",
      "sig": "current: Vector3",
-     "doc": "Metres per second the current carries things: x, z."
+     "doc": "Metres per second at which a pool or a sea carries things along: pool.current.x = 1. A stream has its flow instead; g.water.flow(x, z) tells how any water runs at a place."
     },
     {
      "name": "height",
@@ -21175,7 +21554,12 @@
     {
      "name": "depth",
      "sig": "depth(x: number, z: number): number",
-     "doc": "Metres of water above the ground at x, z. 0 where it is dry."
+     "doc": "Metres of water above the ground at x, z: 0 where it is dry, 200 where no ground lies under it."
+    },
+    {
+     "name": "flow",
+     "sig": "flow(x: number, z: number): Vector3",
+     "doc": "How the water runs at x, z, in metres per second along x, y and z: a stream is fastest in its middle. Swimmers and whatever floats go with it."
     },
     {
      "name": "height",
@@ -28318,6 +28702,11 @@
      "optional": true,
      "doc": "Where it sits when it is given an entity instead of a place. Default 'middle'."
     },
+    "wet": {
+     "type": "[string, number]",
+     "optional": true,
+     "doc": "What rises from the surface in its stead where it is thrown into shallow water, and how many times as big: ['splash', 0.5] for dust."
+    },
     "follow": {
      "type": "boolean",
      "optional": true,
@@ -29372,6 +29761,16 @@
      "type": "boolean",
      "optional": true,
      "doc": "Holds on somewhere and waits: shifts his weight from one leg to the other, looks about him, shakes out a hand."
+    },
+    "mood": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Carries himself by the face that he keeps: feel('sad', 0) hangs his shoulders, feel('joy', 0) puts a spring in his step."
+    },
+    "traces": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Water, mud and embers leave traces on whoever is played: wet clothes that drip and dry, dirty boots, smoking soles, and footprints behind him."
     },
     "idle": {
      "type": "boolean",
@@ -31156,6 +31555,11 @@
      "type": "Place",
      "optional": true,
      "doc": "Middle of the map. Default [0, 0, 0]."
+    },
+    "rot": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turn in radians, by quarters: with Math.PI / 2 a door drawn at the bottom looks along +X, with Math.PI along -Z. Default 0."
     },
     "dress": {
      "type": "number",
@@ -33348,6 +33752,11 @@
      "optional": true,
      "doc": ""
     },
+    "of": {
+     "type": "LevelRoom",
+     "optional": true,
+     "doc": ""
+    },
     "floor": {
      "type": "number",
      "optional": true,
@@ -34262,7 +34671,7 @@
     "depth": {
      "type": "number",
      "optional": true,
-     "doc": "How deep it is pressed down, in metres; below 0 it is lifted, as by something that comes up. Default 0.5."
+     "doc": "How deep it is pressed down, in metres, 3 at the most; below 0 it is lifted, as by something that comes up. Default 0.5."
     },
     "seconds": {
      "type": "number",
@@ -34611,7 +35020,7 @@
     "size": {
      "type": "[number, number]",
      "optional": true,
-     "doc": "A rectangle instead: width and depth in metres."
+     "doc": "A rectangle with soft corners instead: width and depth in metres."
     },
     "rot": {
      "type": "number",
@@ -41738,7 +42147,7 @@
     "patience": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds unseen after which they give up at one star; every further star adds half as many. Default 14."
+     "doc": "Seconds they search at one star, from when one of them has come to where he was seen last; every further star adds half as many. While none has got there the clock runs at half speed. Default 14."
     },
     "cars": {
      "type": "number",
@@ -41748,22 +42157,32 @@
     "shoots": {
      "type": "number",
      "optional": true,
-     "doc": "From so many stars on the officers shoot. Default never: they only want to seize you."
+     "doc": "From so many stars on the officers who get out shoot, and seize nobody. Default never."
     },
     "crimes": {
      "type": "Partial<Record<Crime, number>>",
      "optional": true,
-     "doc": "What each deed counts in stars: { theft: 1, struck: 0.5, shot: 0.6, police: 0.8, death: 1.5 }. 0: they do not mind."
+     "doc": "What each deed counts in stars: { theft: 1, struck: 0.5, crash: 0.5, police: 0.8, shot: 0.6, death: 1.5, red: 0, speed: 0 }. Whatever counts half or more brings the first star at once, after that they add up. 0: they do not mind; so red lights and speeding are free until you say { red: 0.5, speed: 0.5 }."
     },
     "stars": {
      "type": "boolean",
      "optional": true,
-     "doc": "Stars at the top of the screen. Default true."
+     "doc": "Stars at the top of the screen, for each player at it. Default true."
+    },
+    "fine": {
+     "type": "number",
+     "optional": true,
+     "doc": "What it costs to be seized: taken from g.save.money or g.state.money, wherever there is one, as far as it goes. Default nothing."
+    },
+    "station": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where whoever was seized is let go again: a place before your police station, say. Default: the pavement where his round began."
     },
     "busted": {
      "type": "(who: Player) => void",
      "optional": true,
-     "doc": "What happens to whoever is seized, in place of the engine's way: he is brought back to where he began, without a car, and is free."
+     "doc": "What happens to whoever is seized, in place of all that: nobody moves him, takes his money or his car."
     }
    }
   },
@@ -41878,7 +42297,7 @@
     "flow": {
      "type": "number",
      "optional": true,
-     "doc": "Speed of the current in metres per second, for streams and rivers."
+     "doc": "Speed of the current in metres per second, for streams and rivers: in their middle, slower at the banks. Whatever floats goes as fast."
     },
     "sfx": {
      "type": "string | false",
@@ -42429,8 +42848,8 @@
    "doc": ""
   },
   "Crime": {
-   "is": "'shot' | 'theft' | 'struck' | 'police' | 'death'",
-   "doc": "What the police mind: a car taken, somebody run over, a shot, a car of theirs struck, somebody killed."
+   "is": "'shot' | 'red' | 'theft' | 'struck' | 'crash' | 'police' | 'death' | 'speed'",
+   "doc": "What the police mind: a car taken, somebody run over, another car rammed, one of theirs rammed, a shot, somebody killed, a red light, driving much too fast."
   },
   "Crosshair": {
    "is": "'none' | 'circle' | 'dot' | 'cross' | 'brackets'",
@@ -42457,7 +42876,7 @@
    "doc": "What a hero is doing now."
   },
   "DoorLook": {
-   "is": "'scifi' | 'wood' | 'glass' | 'stone' | 'wall' | 'planks' | 'manor' | 'office' | 'panel' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
+   "is": "'scifi' | 'wood' | 'glass' | 'stone' | 'wall' | 'planks' | 'barn' | 'manor' | 'office' | 'panel' | 'bars' | 'steel' | 'scifi_white' | 'shutter' | 'rusty' | 'blast'",
    "doc": ""
   },
   "DreadKind": {
@@ -42529,7 +42948,7 @@
    "doc": "A value over a particle's life: one number, evenly spaced numbers [start, …, end], or [[when 0..1, value], …]."
   },
   "FxName": {
-   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'muzzle' | 'feathers' | 'drip' | 'fire' | 'sleep' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'steam' | 'exhaust' | 'boost' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'spray' | 'ripple' | 'bubbles' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
+   "is": "'frost' | 'snow' | 'shield' | 'block' | 'hit' | 'land' | 'puff' | 'splash' | 'crack' | 'pool' | 'shell' | 'dust' | 'lightning' | 'smoke' | 'wind' | 'fireflies' | 'leaves' | 'petals' | 'embers' | 'swing' | 'burn' | 'poison' | 'freeze' | 'slam' | 'charge' | 'alert' | 'push' | 'dig' | 'muzzle' | 'feathers' | 'drip' | 'bow' | 'fire' | 'sleep' | 'magic' | 'jet' | 'pulse' | 'explosion' | 'explosion_small' | 'explosion_huge' | 'explosion_magic' | 'shockwave' | 'emp' | 'torch' | 'bonfire' | 'flamethrower' | 'fireball' | 'smoulder' | 'singe' | 'steam' | 'exhaust' | 'boost' | 'paddle' | 'spray' | 'spin' | 'step' | 'skid' | 'dash' | 'debris' | 'hit_slash' | 'hit_blunt' | 'blow' | 'blow_big' | 'hit_crit' | 'hit_magic' | 'sparks' | 'hit_wall' | 'blood' | 'wound_dark' | 'wound_ice' | 'wound_ash' | 'wound_dust' | 'thud' | 'goo' | 'hit_spark' | 'parry' | 'gun_smoke' | 'hit_laser' | 'plunge' | 'ripple' | 'bubbles' | 'trickle' | 'wake' | 'fountain' | 'motes' | 'mist' | 'confetti' | 'fireworks' | 'coins' | 'gems' | 'sparkle' | 'stars' | 'pickup' | 'hearts' | 'notes' | 'heal' | 'levelup' | 'buff' | 'debuff' | 'aura' | 'portal' | 'teleport' | 'summon' | 'holy' | 'vortex' | 'dizzy' | 'question' | 'glitch' | 'appear' | 'vanish' | 'loot'",
    "doc": ""
   },
   "FxRange": {
@@ -42557,7 +42976,7 @@
    "doc": ""
   },
   "Habit": {
-   "is": "'reach' | 'trail' | 'palms' | 'beam' | 'teeter' | 'flail' | 'ready' | 'look' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'hang' | 'idle'",
+   "is": "'mood' | 'reach' | 'trail' | 'palms' | 'beam' | 'teeter' | 'flail' | 'ready' | 'look' | 'nod' | 'shoulder' | 'hill' | 'breath' | 'hang' | 'traces' | 'idle'",
    "doc": ""
   },
   "Hand": {
@@ -42629,7 +43048,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'spaceship' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'spaceship' | 'barn' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LimbName": {

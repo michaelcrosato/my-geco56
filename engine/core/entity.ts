@@ -90,7 +90,11 @@ export class Entity {
   /** Change them with addTag and removeTag. */ readonly tags = new Set<string>()
   /** @internal */ readonly _pos = new Vector3(); /** @internal */ readonly _vel = new Vector3(); /** @internal */ readonly _scale = new Vector3(1, 1, 1)
   /** Where it is. Write to it to move it: e.pos.x += 1, e.pos = [0, 5]. */
-  get pos(): Vector3 { return this._pos } set pos(to: Place) { toVec(to, this._pos, (x, z) => this.g.groundAt(x, z), 'pos') }
+  get pos(): Vector3 { return this._pos } set pos(to: Place) { toVec(to, this._pos, (x, z) => this._level(x, z), 'pos') }
+  /** @internal How high it is where only x and z are given: on the ground, and what is loose or has been told to float on the water over that. */
+  _level(x: number, z: number): number { const y = this.g.groundAt(x, z); return this._afloat || this.body?.kind === 'dynamic' && !this.tags.has('sinks') ? Math.max(y, this.g.water?.height(x, z) ?? -Infinity) : y }
+  /** @internal The same for somebody so tall: where it is too deep to stand he swims, with that share of him under the surface. */
+  protected _swims(x: number, z: number, tall: number, share: number) { const y = this.g.groundAt(x, z), top = this.g.water?.height(x, z) ?? -Infinity; return top - y > tall * 0.75 ? top - tall * share : y }
   readonly quat = new Quaternion()
   /** How large it is: e.scale = 2. */
   get scale(): Vector3 { return this._scale } set scale(to: number | [number, number, number] | Vector3) {
@@ -108,6 +112,7 @@ export class Entity {
   /** Your own values. */ data: Record<string, any>
   /** False once it has died or was removed. */ alive = true; /** How often it has died: more than once if it was brought back. */ deaths = 0
   /** @internal walks, looks and fights by itself: a character or a creature */ actor = false
+  /** @internal No actor, and yet cameras look past it, and through it where it stands before the hero: one of a crowd, a car that goes by. */ get _soft() { return false }
   /** Seconds during which it cannot be hurt. */
   safe = 0
   /** @internal a round shadow straight below it while it is in the air: see char/drop.ts */

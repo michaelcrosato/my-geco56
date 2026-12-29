@@ -1,6 +1,6 @@
 // Stations where the world pushes back: narrow places, fists and kerbs, walls, ice and coals, floors that move, wind, and the pond.
 // What is red here pushes, trips or hits. Hill, chute and raft are in lawn.ts.
-import { clamp, Rng, smooth, type Character, type Entity } from 'geco'
+import { clamp, Rng, smooth, type Character, type Entity, type RecipeOptions } from 'geco'
 import { SEA } from '../sizes'
 import { station, type Station, type Yard } from '../yard'
 
@@ -30,6 +30,8 @@ export const world: Station[] = [
   station({ id: 'drill', at: [6.5, -33], face: LEFT, from: [-5.6, 0], post: [-4.6, 1.9], sign: 'Three fists', moves: ['stagger', 'roll_aside', 'spring_up'], say: 'Stroll through and they get you: a nudge, a shove, a wallop. Run, or duck.', show: 'walk 5.4, stop 1.2, run 1, stop 0.5',
     build(y) {
       // An alley, not too high to look into. The third fist throws him against the other wall.
+      // Behind the start there is a wall: the view comes down over it. Then it looks along the alley, over its walls.
+      y.g.camera.hint({ at: y.to(-5.5, 1, 0), size: [2.6, 4, 3.4], pitch: 0.95, distance: 3.7 }); y.g.camera.hint({ at: y.to(0.6, 1, 0), size: [9.4, 4, 3.4], yaw: LEFT, pitch: 0.5, distance: 5.2 })
       for (const s of [-1, 1]) y.block('rubble', [0.5, 0.95, s * 1.62], [9.6, 1.9, 0.4]).block('stone', [0.5, 1.95, s * 1.62], [9.8, 0.12, 0.56], { round: 0.03 })
       fist(y, [-3, 1.22, -1.4], 1, { weight: 0.25, push: 3 }); fist(y, [0.2, 1.22, 1.4], -1, { weight: 0.65, push: 5 }); fist(y, [3.6, 1.22, -1.4], 1, { weight: 1, push: 7.5, lift: 4 })
     } }),
@@ -47,7 +49,7 @@ export const world: Station[] = [
   station({ id: 'startle', at: [10.6, -25.6], face: BACK, from: [0, 4.2], post: [1.2, 3], sign: 'A red box', moves: ['startle'], say: 'Nobody knows what is in it.', show: 'walk 1.95, stop 1.2, right+walk 0.8, back+run 0.8, stop 0.4', build: surprise }),
   station({ id: 'kerb', at: [-2.4, -18], face: BACK, from: [0, 5.2], post: [1.9, 3.8], sign: 'Two sills', moves: ['stumble'], say: 'Sprint over them without looking.', show: 'sprint 0.95, stop 0.6',
     build(y) { small(y, y.model([0, 0, 0], (m) => { m.paint(RED, 'paint'); for (const z of [2.3, -2.1]) m.box(3, 0.15, 0.22, 0.04).at(0, 0.065, z) }, { name: 'sills', tag: 'trips', sculpt: { shape: 'mesh' } })) } }),
-  station({ id: 'bonk', at: [-14.2, 21.4], from: [0, -8], post: [1.6, -6.6], sign: 'The wall', moves: ['bonk'], show: 'sprint 0.72, roll 0.1, wait 0.3, stop 1.6, back+run 0.7, stop 0.5',
+  station({ id: 'bonk', at: [-14.2, 21.4], from: [0, -8], post: [1.6, -6.6], sign: 'The wall', moves: ['rebuff', 'bonk'], say: 'Run into it, sprint into it, dive into it.', show: 'sprint 1.2, stop 0.4, back+run 1, ahead+sprint 0.5, roll 0.1, wait 0.3, stop 1.6, back+run 0.7, stop 0.5',
     build(y) {
       // As high as nobody jumps, with a mark to dive at.
       y.block('rubble', [0, 2.3, 0.25], [2.1, 4.6, 0.5]).block('stone', [0, 4.67, 0.25], [2.3, 0.16, 0.7], { round: 0.03 }); for (const [r, c] of [[0.72, 0], [0.5, 1], [0.27, 0]]) y.block(c ? 'chalk' : 'push', [0, 1.15, -0.004 - (0.72 - r) * 0.02], [r * 2, r * 2, 0.02], { round: 0, air: true })
@@ -61,7 +63,7 @@ export const world: Station[] = [
     build(y) {
       const bed = y.model([0, 0, 0], (m) => {
         m.paint('#2b2422', 'stone'); m.box(9.2, 0.07, 1.9, 0.03).at(0, 0.02, 0); for (let i = 0; i < 90; i++) { const hot = m.rng.next() < 0.45; m.paint(hot ? '#ff5a14' : '#3a302c', hot ? 'glow' : 'stone'); m.rock(m.rng.range(0.1, 0.24), m.rng.range(0.05, 0.1)).at(m.rng.range(-4.4, 4.4), 0.05, m.rng.range(-0.8, 0.8)) }
-      }, { name: 'coals', tag: 'hot', sculpt: { shape: 'box' } }); bed.data.surface = 'stone'; small(y, bed); if (y.g.render.quality.name !== 'low') for (const x of [-3, 0, 3]) y.g.fx('embers', y.to(x, 0.1, 0), { scale: 0.7 })
+      }, { name: 'coals', tag: 'hot', sculpt: { shape: 'box' } }); bed.data.surface = 'stone'; small(y, bed); y.g.sfx('fire', { at: bed, loop: true, range: 13, volume: 0.8 }); if (y.g.render.quality.name !== 'low') for (const x of [-3, 0, 3]) y.g.fx('embers', y.to(x, 0.1, 0), { scale: 0.7 })
     } }),
 
   // ---- what moves ----
@@ -75,7 +77,7 @@ export const world: Station[] = [
   station({ id: 'shallows', at: [-19, -21], face: BACK, from: [0, 5], post: [1.8, 3.8], sign: 'The shallows', moves: ['go'], say: 'Wade in. The deeper it is, the slower you are, until you swim.', show: 'run 0.9, left+run 1.7, back+run 1.2, stop 0.6' }),
   station({ id: 'bank', at: [-26, -20], face: BACK, from: [0, 4.6], post: [1.7, 3.4], sign: 'The jetty', moves: ['swim', 'climb_out'], say: 'Off the end, and out again: swim against its edge.', show: 'run 1.6, stop 0.9, back+run 2.7, stop 0.5',
     build(y) { y.block('oak', [0, -0.03, 0], [1.9, 0.16, 5.4], { round: 0.03 }); for (const z of [-2.4, -0.2, 2]) for (const s of [-1, 1]) y.block('oak', [s * 0.86, -1.35, z], [0.2, 2.9, 0.2], { round: 0.03 }); y.block('oak', [0, -0.75, -2.5], [1.6, 1.1, 0.1]).block('hands', [0, 0.052, -2.62], [1.9, 0.02, 0.18], { round: 0.004 }) } }),
-  station({ id: 'deep', at: [-38, -20], face: BACK, from: [0, 4.8], post: [1.8, 3.6], sign: 'The tower', moves: ['dive_in', 'sink', 'kick_up', 'leap_out'], show: 'run 0.6, until ladder, run 1.25, sprint 0.18, roll 0.1, stop 0.8, hold crouch, back+run 0.5, drop crouch, jump 0.13, stop 3.42, back+run 0.28, jump 0.2, wait 0.54, stop 1.69, back+run 1, stop 0.34',
+  station({ id: 'deep', at: [-38, -20], face: BACK, from: [0, 4.8], post: [1.8, 3.6], sign: 'The tower', moves: ['dive_in', 'sink', 'kick_up', 'leap_out'], show: 'run 0.6, until ladder, run 1.25, sprint 0.18, roll 0.1, stop 0.8, hold crouch, turn 100, run 0.85, drop crouch, jump 0.13, stop 1.2, turn -100, run 0.75, jump 0.2, wait 0.45, stop 1.8',
     build(y) {
       const top = 3; y.block('rubble', [0, top / 2 - 0.5, 0.9], [2.2, top + 0.88, 2.2]).block('stone', [0, top - 0.05, 0.9], [2.4, 0.14, 2.4], { round: 0.03 }).block('oak', [0, top + 0.03, -1.5], [0.9, 0.08, 3.4], { round: 0.02 }); small(y, y.g.ladder({ at: y.to(0, 0, 2.06), h: top + 0.02, rot: 0 }))
       ring(y, [0, SEA - 1.85, -11.6])
@@ -123,12 +125,14 @@ function surprise(y: Yard) {
   })
   y.g.frame(() => { lid.rotation.x = -Math.min(1.9, open * 2.2); jack.scale.setScalar(0.45 + 0.55 * Math.min(1, open)); jack.scale.y *= 0.3 + 0.7 * open; jack.rotation.z = Math.sin(y.g.time * 5) * 0.12 * open; jack.visible = open > 0.03 })
 }
+/** A motor under it hums, and every joint of the tread clacks as it goes over the roller. */
+const MOTOR: RecipeOptions = { seconds: 1.392, loop: true, volume: 0.17, layers: [{ wave: 'saw', freq: 47, seconds: 1.392, filter: 'low', cutoff: 230, volume: 0.7 }, { wave: 'noise', seconds: 1.392, filter: 'band', cutoff: 620, q: 0.7, volume: 0.22 }, ...[0.1, 0.448, 0.796, 1.144].map((delay) => ({ body: 'wood' as const, freq: 150, seconds: 0.09, delay, volume: 0.35 }))] }
 /** A tread that runs towards whoever comes. Its arrows come out from under one roller and go in under the other. */
 function belt(y: Yard) {
   const long = 6, speed = 2.3, apart = 0.8, e = y.model([0, 0, 0], (m) => {
     m.paint('#4a5058', 'rubber'); m.box(1.5, 0.14, long, 0.02).at(0, 0.07, 0); m.paint(RED, 'paint'); for (const s of [-1, 1]) m.box(1.6, 0.17, 0.56, 0.06).at(0, 0.085, s * (long / 2 - 0.1))
     m.part('arrows', [0, 0, 0], () => { m.paint(GOLD, 'paint'); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) m.box(0.12, 0.008, 0.62).turn(0, Math.PI / 2 + s * 0.75, 0).at(s * 0.21, 0.142, (3 - i) * apart - 0.02) })
-  }, { name: 'belt', sculpt: { shape: 'box' }, data: { belt: { x: 0, z: -speed }, surface: 'metal' } }), arrows = e.part('arrows'); y.g.frame(() => { arrows.position.z = -(y.g.time * speed % apart) })
+  }, { name: 'belt', sculpt: { shape: 'box' }, data: { belt: { x: 0, z: -speed }, surface: 'metal' } }), arrows = e.part('arrows'); y.g.sfx(MOTOR, { at: e, loop: true, range: 12 }); y.g.frame(() => { arrows.position.z = -(y.g.time * speed % apart) })
 }
 /** Up it goes with whoever stands on it, and down again when it has waited a while. */
 function lift(y: Yard) {
@@ -144,12 +148,17 @@ function blower(y: Yard) {
     m.paint(WOOD, 'wood'); m.box(0.7, 0.14, 1.7, 0.03).at(-0.1, 0.07, 0); for (const s of [-1, 1]) m.box(0.12, 1.1, 0.12).turn(0, 0, -0.18).at(-0.22, 0.6, s * 0.6); m.paint(RED, 'paint'); m.ring(0.92, 0.09).turn(0, 0, LEFT).at(0, 1.2, 0); m.paint(STEEL, 'metal'); for (let i = 0; i < 4; i++) m.cylinder(0.014, 1.8, { sides: 6 }).turn(i * Math.PI / 4, 0, 0).at(0.12, 1.2, 0)
     m.part('blades', [0, 1.2, 0], () => { m.paint(CREAM, 'paint'); for (let i = 0; i < 5; i++) m.group(() => m.box(0.05, 0.66, 0.34, 0.02).turn(0, 0.5, 0).at(0, 0.48, 0)).turn(i / 5 * 2 * Math.PI, 0, 0).at(0, 1.2, 0); m.paint(RED, 'paint'); m.ball(0.16).at(0, 1.2, 0) })
   }, { name: 'wind machine', sculpt: { shape: 'box' } }), blades = e.part('blades'), r = new Rng('gusts') /* only to be seen */; let puff = 0; small(y, e)
-  const gust = () => 4.5 + 0.7 * smooth(0.3, 1, Math.sin(y.g.time * 1.9)), blown = (o: Entity) => { const x = o.pos.x - e.pos.x, z = o.pos.z - e.pos.z; return x > 0.4 && x < 12 && Math.abs(z) < wide + 0.1 && o.pos.y < 2.2 ? clamp((12 - x) / 1.2) : 0 }
+  /* Now and then a squall that carries off whoever only runs. */ const squall = () => smooth(0.84, 0.96, Math.sin(y.g.time * 1.37)), gust = () => 4.3 + 0.7 * smooth(0.3, 1, Math.sin(y.g.time * 1.9)) + 2.6 * squall(), blown = (o: Entity) => { const x = o.pos.x - e.pos.x, z = o.pos.z - e.pos.z; return x > 0.4 && x < 12 && Math.abs(z) < wide + 0.1 && o.pos.y < 2.2 ? clamp((12 - x) / 1.2) : 0 }
   y.g.update((dt) => {
     for (const o of y.g.entities) { const h = o as Character, k = h.mover ? blown(h) : 0; if (k) h.mover!.blown.x += gust() * k }
-    const h = near(y, [0, 0, 0]); if ((puff -= dt) > 0 || !h || Math.abs(h.x) > 14 || Math.abs(h.z) > 12) return; puff = 0.08; y.g.fx('gust', y.to(far + r.range(0.5, 9), r.range(0.3, 1.9), r.range(-wide, wide)), { dir: [1, 0, 0], sfx: false })
+    const h = near(y, [0, 0, 0]); if ((puff -= dt) > 0 || !h || Math.abs(h.x) > 14 || Math.abs(h.z) > 12) return; puff = 0.08 - 0.05 * squall(); y.g.fx('gust', y.to(far + r.range(0.5, 9), r.range(0.3, 1.9), r.range(-wide, wide)), { dir: [1, 0, 0], sfx: false })
   })
-  y.g.frame((dt) => { blades.rotation.x += dt * (8 + 3 * gust()) })
+  // It howls where she is in it, and swells with every gust.
+  const gale = y.g.sfx('wind', { at: e, loop: true, range: 15 }); let heard = 0
+  y.g.frame((dt) => {
+    blades.rotation.x += dt * (8 + 3 * gust()); if ((heard -= dt) > 0) return; heard = 0.1
+    const h = near(y, [0, 0, 0]), k = (gust() - 4.3) / 3.3; gale.set({ at: y.to(clamp(h?.x ?? far, far, 5), 1.3, 0), volume: 0.8 + 1.1 * k, pitch: 0.75 + 0.45 * k })
+  })
 }
 /** A golden ring under water. Whoever swims through it rings it, and it comes back after a while. */
 function ring(y: Yard, at: Place) {

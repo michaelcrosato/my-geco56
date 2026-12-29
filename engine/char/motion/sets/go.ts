@@ -12,6 +12,7 @@ import { rustle, scuff } from '../small'
 import { air, TODAY as HEADS } from './air'
 import { TODAY as GEAR } from './climb'
 import { TODAY as EDGES } from './ledge'
+import { feels } from './low'
 import { TODAY as WALLS, wallSoon } from './wall'
 import { SWIM } from './water'
 
@@ -35,6 +36,15 @@ export const go: MoveSet = {
       if ((b.dust -= STEP) < 0) { b.dust = 0.05; b.e.g.fx?.('step', b.pos, { amount: 0.9 }) } b.glide(b.hand.skid[2])
     },
     look: { clip: 'slide', cut: [0, 0.2], stance: 'skid', feet: 'free' } },
+  // At a sprint into a wall: his palms catch him, his elbows give, and they push him half a step back. It costs him nothing, for there he stood anyway.
+  rebuff: { of: 'go', like: 'run', say: text`Sprint straight into a wall.`, starts: { world: 'ground' }, hands: 2, beats: { give: 0.13, back: 0.24 }, cut: { ...FREE, stick: false }, then: { left: 'fall' },
+    when: (b: Body) => { const { m, pad: { way, push } } = b, n = m.wallNormal; if (!m.wall || b.met < 1.15 * b.run) return 'he does not run into a wall'; if (push < 0.3 || way.x * n.x + way.z * n.z > -0.85) return 'the wall is not before him'; const w = b.around.ahead(); return w && w.top > 0.75 * b.h ? undefined : 'it is too low' },
+    begin: (b: Body) => { const n = b.out.copy(b.m.wallNormal), w = b.around.ahead(); b.from.copy(b.pos); b.span = w?.gap ?? b.r; b.host = w?.host; b.vel.set(0, 0, 0); if (!b.e.strafe) b.yaw = yawOf(-n.x, -n.z); feels(b, b.span, 0.92 * b.shoulder / b.h, 0.03, n, 0.07) },
+    step: (b: Body) => {
+      const { out: n, pad: { way }, vel: v, pos: p, from: a } = b, back = b.beat === 'back'; if (!pushed(b) && back || way.x * n.x + way.z * n.z > -0.4) return ''
+      if (b.at('back')) { v.x = n.x * 1.7; v.z = n.z * 1.7 } if (back && b.u > 0.6 && !pushed(b)) b.drop('hands'); else feels(b, b.span + (p.x - a.x) * n.x + (p.z - a.z) * n.z, 0.92 * b.shoulder / b.h, 0.03, n); b.glide(back ? 6 : 40)
+    },
+    look: { effort: 'hup', face: 'effort', stance: 'rebuffed', side: 'foot', palm: 'flat', feet: 'free', join: 0.13 } },
   jump: { of: 'go', like: 'jump', say: text`[jump]. Hold it to go higher.`, starts: { jump: ['ground', 'air'] }, rise: 1, tap: true, air: 1,
     when: (b: Body) => !(b.e.jumpHeight > 0) ? 'he cannot jump' : b.on === 'ground' || b.off < HELP.coyote ? undefined : 'he is in the air', begin: (b: Body) => { b.jumps = b.e.jumps - 1 }, look: { effort: 'hup', face: strains, stance: 'leap', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   air_jump: { of: 'go', like: 'jump', say: text`[jump] again in the air.`, starts: { jump: 'air' }, rise: 1, tap: true, air: 1,
@@ -50,11 +60,13 @@ export const go: MoveSet = {
     },
     begin: (b: Body) => { const n = b.m.wallNormal, top = b.found as number, up = top - b.pos.y; b.pos.y = top + 0.005; b.pos.x -= n.x * 0.12; b.pos.z -= n.z * 0.12; b.m.lift = -up; b.vel.y = 0; b.m.grounded = true; b.m.free = 0; if (b.flows) { b.vel.x -= n.x * b.met; b.vel.z -= n.z * b.met /* what the edge has just taken from him */ } }, step: () => 'go', look: {} },
   // From up high: with the stick held he rolls on with what he has, without it one hand goes down for a moment.
-  land_roll: { of: 'go', like: 'dash', say: text`Hold the stick when you land from up high.`, starts: { world: 'ground' }, when: (b: Body) => b.hard < HELP.rolls ? 'a soft landing' : pushed(b) ? undefined : 'the stick is at rest',
+  land_roll: { of: 'go', like: 'dash', say: text`Hold the stick when you land from up high.`, starts: { world: 'ground' }, when: (b: Body) => b.hard < HELP.rolls ? 'a soft landing' : !pushed(b) ? 'the stick is at rest' : Math.max(b.speed, b.asked) < 0.6 * b.run ? 'at a walk he goes down on one hand' : undefined,
     least: 0.8, tall: 0.5, beats: { over: 0.22, foot: 0.16, up: 0.07 }, open: 'up', cut: { jump: 'foot', roll: 'foot', dash: 'foot' }, begin: (b: Body) => b.ways.rolls?.(b), step: (b) => b.glide(pushed(b as Body) ? 0 : 12, 0.6), then: { left: 'fall' },
     look: { stance: 'tumble', instead: 'roll', side: 'foot', palm: 'flat', join: 0.135, cut: { over: [0.27, 0.52], foot: [0.52, 0.78], up: [0.78, 1] }, hips: 'clip', feet: 'free' } },
   land_hard: { of: 'go', like: 'stand', say: text`Land from up high without the stick.`, starts: { world: 'ground' }, when: (b: Body) => b.hard < 1 ? 'a soft landing' : undefined,
-    keep: 0.3, beats: { down: 0.12, up: 0.18 }, open: 'up', cut: { jump: 0, roll: 0, dash: 0 }, begin: (b: Body) => { if (b.hard > 1.7) b.body.stretch = 1.5 }, step: (b) => b.glide(30), then: { left: 'fall' }, look: { effort: 'uff', face: 'pain', clip: 'land_hero', cut: [0, 0.25], feet: 'free' } },
+    keep: 0.3, beats: { down: 0.12, up: 0.18 }, open: 'up', cut: { jump: 0, roll: 0, dash: 0 }, begin: (b: Body) => { if (b.hard > 1.7) b.body.stretch = 1.5; b.body.take = b.since('pound') < 0.1 ? 1 : 0 }, step: (b) => b.glide(30), then: { left: 'fall' },
+    // It hurts, unless he has crashed down on purpose.
+    look: { effort: 'uff', face: 'pain', clip: 'land_hero', cut: [0, 0.25], feet: 'free', also: [{ effort: 'hah', face: 'stern' }] } },
   roll: { of: 'go', like: 'dash', say: text`[roll] on the ground.`, starts: { roll: ['ground', 'down'] }, least: 1.15, tall: 0.5, safe: [0, 0.38], beats: { over: 0.22, foot: 0.16, up: 0.07 }, open: 'up', cut: { jump: 'foot' },
     begin: (b: Body) => { aside(b); b.ways.rolls?.(b) }, step: (b) => b.glide(pushed(b as Body) ? 0 : 12, 0.4), then: { left: 'fall' },
     look: { stance: 'tumble', instead: 'roll', side: 'foot', palm: 'flat', join: 0.135, cut: { over: [0.27, 0.52], foot: [0.52, 0.78], up: [0.78, 1] }, hips: 'clip', feet: 'free' } },
@@ -83,4 +95,4 @@ function slows(b: Body, speed: number) { const e = b.e, v = e.vel, d = b.along, 
 const carried = (say: string, clip: string): HeroMove => ({ of: 'go', like: 'run', say, beats: { over: 0.55 }, cut: { world: 0 }, step: (b) => b.go(), look: { clip } })
 export const CARRIED = { roll: carried('hero.dash({ move: \'roll\' })', 'roll'), dash: carried('hero.dash()', 'dodge') }
 /** What stands in for some of these where today's numbers rule; null: nothing does. */
-export const CRISP: Record<string, HeroMove | null> = { ...WALLS.moves, ...EDGES, ...GEAR, ...HEADS, dash: { ...go.dash as HeroMove, cut: undefined }, pound_jump: { ...air.pound_jump as HeroMove, rise: 1.35, air: 1 }, skid: null, land_roll: null, land_hard: null, swim: SWIM, climb_out: null, dive_in: null, sink: null, kick_up: null, roll: { ...CARRIED.roll, say: text`[roll] on the ground.`, starts: { roll: 'ground' }, cut: { ...FREE, world: 0 }, when: (b: Body) => b.ways.tired?.(b) ? 'he has just rolled' : undefined, begin: (b: Body) => b.ways.roll(b) } }
+export const CRISP: Record<string, HeroMove | null> = { ...WALLS.moves, ...EDGES, ...GEAR, ...HEADS, dash: { ...go.dash as HeroMove, cut: undefined }, pound_jump: { ...air.pound_jump as HeroMove, rise: 1.35, air: 1 }, skid: null, rebuff: null, land_roll: null, land_hard: null, swim: SWIM, climb_out: null, dive_in: null, sink: null, kick_up: null, roll: { ...CARRIED.roll, say: text`[roll] on the ground.`, starts: { roll: 'ground' }, cut: { ...FREE, world: 0 }, when: (b: Body) => b.ways.tired?.(b) ? 'he has just rolled' : undefined, begin: (b: Body) => b.ways.roll(b) } }

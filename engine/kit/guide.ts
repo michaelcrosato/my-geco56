@@ -51,7 +51,7 @@ export class Guide {
   /** @internal everything it may lead to now */
   get all(): (Entity | Vector3)[] {
     const { g } = this, t = this.target, now = typeof t === 'function' ? guard('g.guide()', t) : typeof t === 'string' ? g.all(t) as Entity[] : t; if (!now) return []
-    return (several(now) ? now : [now as Entity | Place]).filter(Boolean).flatMap((x): (Entity | Vector3)[] => x instanceof Entity ? x.alive ? [x] : [] : [toVec(x, new Vector3(), (a, b) => g.groundAt(a, b), 'g.guide()')])
+    return (several(now) ? now : [now as Entity | Place]).filter(Boolean).flatMap((x): (Entity | Vector3)[] => x instanceof Entity ? x.alive ? [x] : [] : [g._stands?.(x) ?? toVec(x, new Vector3(), (a, b) => g.groundAt(a, b), 'g.guide()')])
   }
   /** @internal */ tick(dt: number) {
     const t = this.target; if (t instanceof Entity && !t.alive) { this.alive = false; return }

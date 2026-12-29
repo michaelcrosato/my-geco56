@@ -29,7 +29,7 @@
       throw new Error(`${paper ? 'The paper' : 'The screen'} "${head}" is open and holds the game: nothing goes on before it is ${paper ? 'read: await t.read()' : `answered: ${el.classList.contains('ui-talk') || g.ui.talk?.now ? 'await t.read()' : "await t.click('…')"}`}.`)
     }
     /** Enters a scene at once, as if chosen from the menu, or a challenge by its id, whose clock then runs: start('challenge', 'three-coins'). params.level and params.mode name entries of menu.levels and menu.modes, a name from menu.options sets that option, players: 2 seats a second person. */
-    async start(scene = 'play', params = {}, more) { if (scene === 'challenge' && typeof params === 'string') await window.__gecoStart(G().challenges.get(params).scene, { ...more, challenge: params }); else await window.__gecoStart(scene, params); this.bots.clear(); this.who = 0; await run(1 / 60) }
+    async start(scene = 'play', params = {}, more) { if (scene === 'challenge' && typeof params === 'string') await window.__gecoStart(G().challenges.get(params).scene, { ...more, challenge: params }); else await window.__gecoStart(scene, { ...params, ...more /* players: 2 is meant the same wherever it stands */ }); this.bots.clear(); this.who = 0; await run(1 / 60) }
     // ---- what a person has in the hands: real events, for menus and controls of the game's own ----
     /** Presses a key of the real keyboard by its place: 'KeyJ', 'Space', 'Escape', 'ShiftLeft+KeyW'. For so many seconds of the game; true leaves it down, false lets it go. */
     async key(code, seconds) { await H().key(code, seconds) }
@@ -96,7 +96,7 @@
     /** Drags with the finger or the mouse from one point of the screen to another, all in 0..1. */
     async drag(x0, y0, x1, y1) { await H().drag(x0, y0, x1, y1); await run(0.1) }
     /** Puts the camera somewhere for the next pictures. view() gives it back. */
-    view(from, at, fov) { const g = G(), c = g.camera; if (!from) { c.held = false; if (this.saved) { Object.assign(c, this.saved); c.fresh = true; this.saved = null } return } this.saved ??= { mode: c.mode, target: c.target, o: c.o }; c.held = false; c.look(from, at ?? [0, 1, 0], fov); c.held = true }
+    view(from, at, fov) { const g = G(), c = g.camera; if (!from) { c.held = false; c.plays = undefined; if (this.saved) { Object.assign(c, this.saved); c.fresh = true; this.saved = null } return } this.saved ??= { mode: c.mode, target: c.target, o: c.o }; c.plays = this.saved.mode; c.held = false; c.look(from, at ?? [0, 1, 0], fov); c.held = true }
     /** Takes a picture; all pictures of a run come back on one sheet. */
     async shot(label = '') { if (!REAL) { G().render?.pipeline?.cut() /* the eye has got used to the light, as it would have in play */; G()._frame(1 / 60, 1) } await window.__gecoShot(String(label || `${G().time.toFixed(1)} s`)); last = 0 }
     /** Films somebody as the player sees them: a picture every so many steps, cut out round them, with the time, the move and the speed. Stick and buttons stay as they are meanwhile. tall: how many of their heights a picture shows. */

@@ -1,22 +1,25 @@
 // Down on the ground, and on heads. Package 5; row 14.
 import { Vector3 } from 'three'
 import type { Entity } from '../../../core/entity'
-import { clamp, lerp } from '../../../core/math'
+import { clamp, lerp, smooth } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
 import { enjoys, push, sound } from '../airs'
 import type { Body } from '../body'
 import { gripOn } from '../knobs'
 import { HELP } from '../law'
-import type { HeroMove, MoveSet } from '../move'
+import type { HeroMove, MoveLook, MoveSet } from '../move'
+import { wetSoon } from '../people'
 
 const _a = new Vector3(), UP = { x: 0, y: 1, z: 0 }
-/** Somebody under his feet that he may tread on. */
+/** Somebody under him that he may tread on. */
 function headUnder(b: Body): any {
-  const e = b.e; for (const o of e.g.entities as any[]) {
+  const { e } = b, { pos: p, vel: v } = e; for (const o of e.g.entities as any[]) {
     if (o === e || o.parent || !o.alive || !(o.maxHp > 0) || o.safe > 0 || e.team && o.team === e.team || o.is('player') && !o.team || o.is('spiky')) continue
     // On a hard head he would stand at the end of this step. Whoever comes down on it with both feet sets out for it a little sooner, for where he will be then.
-    const h = o.height ?? 1, r = (o.radius ?? 0.4) + b.r * 0.75, y = e.pos.y - o.pos.y, t = b.flows ? Math.max(0, y - h) / -e.vel.y : 0; if (y < h * 0.5 || (b.flows ? t > 4.5 * STEP : y > h + 0.12 - e.vel.y / 60) || Math.hypot(o.pos.x - e.pos.x - e.vel.x * t, o.pos.z - e.pos.z - e.vel.z * t) > r) continue
+    const h = o.height ?? 1, r = (o.radius ?? 0.4) + b.r * 0.75, y = p.y - o.pos.y, t = b.flows ? Math.max(0, y - h) / -v.y : 0; if (y < h * 0.5 || (b.flows ? t > 4.5 * STEP : y > h + 0.12 - v.y / 60) || Math.hypot(o.pos.x - p.x - v.x * t, o.pos.z - p.z - v.z * t) > r) continue
+    // But not of whoever stands below, under a roof or a floor.
+    if (t) { const l = v.length(), on = b.around.cast(p.x, p.y + 0.1, p.z, v.x / l, v.y / l, v.z / l, l * t + 0.1, true); if (on && b.around.owner(on) !== o) continue }
     return o
   }
 }
@@ -29,10 +32,12 @@ function meansGround(b: Body): boolean {
   if (!b.flows || b.pad.willing || b.vel.y >= 0 || b.speed < 0.7 * b.run || b.pad.push < 0.3 || Math.abs(b.pad.turn) > 1.2) return false; const [run, sprint, long] = HELP.slides
   if ((b.around.landing()?.t ?? 9) > (b.body.name === 'long' ? long : lerp(run, sprint, clamp((b.speed - b.run) / (b.sprint - b.run))))) return false; b.pad.shuts('crouch'); b.pad.shuts('jump') /* and the leap that comes with it */; return true
 }
+/** Lying on the air, down onto what is before him. */
+const HEADLONG: Partial<MoveLook> = { stance: 'dive', palm: 'flat', feet: 'free', tilt: (c, o) => { o.up = -0.68 * (1 - smooth(0, 0.19, c.landing?.t ?? 0)) } }
 export const air: MoveSet = {
   pound: { of: 'pound', like: 'pound', on: 'air', say: text`[crouch] in the air.`, starts: { crouch: 'air' }, cut: { dash: false, jump: false, crouch: false, world: false }, beats: { turn: 0.2, down: Infinity }, nums: { harm: 20 },
     // Today letting go of the cloth takes a step of its own.
-    when: (b: Body) => b.m.air <= 0.08 ? 'he has only just left the ground' : !b.flows && b.body.name === 'glide' && !b.pad.down('jump') ? 'he lets go of the cloth' : meansGround(b) ? 'the ground is near' : undefined, begin: (b: Body) => { b.e.skills.span = 0.2; b.e.skills.flips++; b.vel.x = b.vel.y = b.vel.z = 0; b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.5 }) },
+    when: (b: Body) => b.m.air <= 0.08 ? 'he has only just left the ground' : !b.flows && b.body.name === 'glide' && !b.pad.down('jump') ? 'he lets go of the cloth' : b.flows && wetSoon(b, 0.25) ? 'the water is near' : meansGround(b) ? 'the ground is near' : undefined, begin: (b: Body) => { b.e.skills.span = 0.2; b.e.skills.flips++; b.vel.x = b.vel.y = b.vel.z = 0; b.e.g.sfx?.('whoosh', { at: b.e, volume: 0.5 }) },
     step: (b: Body) => {
       const { e, m } = b, v = e.vel; if (b.t < 0.2) {
         // While he turns he may still think better of it. Later a press waits for the ground.
@@ -61,20 +66,27 @@ export const air: MoveSet = {
     when: (b: Body) => !b.flows ? 'he leaps off it at once' : overHead(b),
     begin: (b: Body) => {
       const o = b.host = b.found as Entity, v = b.vel, top = topOf(o), far = Math.max(0, b.pos.y - top) / -v.y, wide = 0.6 * ((o as any).radius ?? 0.4); b.mark = 0; b.stick = -v.y; b.brim = top; b.due = Math.max(1e-3, far); b.safe(0.2)
-      // Where his middle will be then, but on the head: a foot to each side of that.
-      let x = b.pos.x + v.x * far - o.pos.x, z = b.pos.z + v.z * far - o.pos.z; const off = Math.hypot(x, z), k = off > wide ? wide / off : 1, c = Math.cos(b.yaw) * 0.052 * b.h, s = Math.sin(b.yaw) * 0.052 * b.h; x = x * k + o.pos.x; z = z * k + o.pos.z
-      for (const w of [1, -1]) b.hold(w > 0 ? 'footL' : 'footR', gripOn(o, 'point', 'flat', _a.set(x + c * w, top, z - s * w), UP), Math.max(0.05, far) /* he may come over it from the side, with his feet drawn up */)
+      // Where his middle will be then, but on the head: a foot to each side of that. Out of a dive his hands meet it, before his chest.
+      const dives = b.body.take = isDive(b) ? 1 : 0, w = (dives ? 0.09 : 0.052) * b.h, on = dives * 0.2 * b.h; let x = b.pos.x + v.x * far + Math.sin(b.yaw) * on - o.pos.x, z = b.pos.z + v.z * far + Math.cos(b.yaw) * on - o.pos.z; const off = Math.hypot(x, z), k = off > wide ? wide / off : 1, c = Math.cos(b.yaw) * w, s = Math.sin(b.yaw) * w; x = x * k + o.pos.x; z = z * k + o.pos.z
+      for (const i of [1, -1]) b.hold(i > 0 ? dives ? 'handL' : 'footL' : dives ? 'handR' : 'footR', gripOn(o, 'point', 'flat', _a.set(x + c * i, top, z - s * i), UP), Math.max(0.05, far) /* he may come over it from the side, with his feet drawn up */)
     },
     step: (b: Body) => {
       const o = b.host!, { pos: p, vel: v } = b, top = topOf(o), y = b.mark ? top : Math.max(top, p.y - b.stick * STEP); v.y = (y - p.y) / STEP; b.m.free = 0.03; b.shift(); b.brim = top; b.due = 1e-3
       if (b.mark) return b.t - b.mark >= 0.05 && b.t >= 0.08 ? 'stomp' : undefined; if (p.y <= top + 1e-3 || b.t > 0.1) { b.mark = b.t; b.jolt('land', 0.4, { x: v.x, y: b.stick, z: v.z }); treads(b, o) } else b.due = (p.y - top) / b.stick
     },
-    look: { stance: 'treads', side: 'foot', palm: 'loose' } },
+    look: { stance: 'treads', side: 'foot', palm: 'loose', also: [HEADLONG] } },
   stomp: { of: 'stomp', like: 'jump', say: text`Fall on somebody's head. Hold [jump] to go higher.`, starts: { world: 'air' }, air: 1, nums: { harm: 20 }, when: overHead,
-    begin: (b: Body) => { if (b.since('tread') > STEP) { b.becomes('tread'); return } b.e._fresh(); b.dashes = b.e.skills.dashes; b.sailed = 0; b.how = 'stomp'; b.leap(b.pad.down('jump') ? 1 : 0.55); b.safe(0.12); b.tell('stomp', b.host) },
+    begin: (b: Body) => {
+      const high = b.pad.down('jump') ? 1 : 0.55, { e } = b
+      if (b.since('tread') > STEP) { b.becomes('tread'); return } e._fresh(); b.dashes = e.skills.dashes; b.sailed = 0; b.safe(0.12)
+      // Who has met it with his hands turns over it.
+      if (isDive(b)) { b.becomes('roll_out'); b.vel.y = b.m.rise(e.jumpHeight * high) } else { b.how = 'stomp'; b.leap(high) } b.tell('stomp', b.host)
+    },
     // The first time as from the ground; then like a star, once round himself, and head over heels.
     look: { effort: 'hah', face: enjoys, stance: 'leap', instead: 'jump', by: 'rise', side: 'foot', hips: 'level', also: [{ stance: 'star', instead: undefined }, { stance: 'soar', instead: undefined, turn: { axis: 'y', rounds: -1, from: 0.03, by: 0.62 } }, { stance: 'flip', instead: undefined, turn: { axis: 'x', rounds: 1, from: 0.08, by: 0.84 } }] } },
 }
+/** Does he dive, or did he until he met that head? */
+const isDive = (b: Body) => b.since('dive') < 0.18
 /** How high the top of somebody's head is. */
 const topOf = (o: Entity) => o.pos.y + ((o as any).height ?? 1)
 /** What that does to him, and what is seen and heard of it. From head to head the sound climbs, until he stands again. */
