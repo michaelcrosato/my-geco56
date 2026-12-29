@@ -179,7 +179,7 @@ fn sunIn(k: i32, at: vec3f, normal: vec3f, G: vec3f, noise: f32, px: vec2f, ask:
   let per = vec3f(length(X), length(Y), length(Z)); X /= per.x; Y /= per.y; Z /= per.z; // shadow map units per metre, and the light's own axes
   let size = f32(textureDimensions(sunMap).y); let texel = 1.0 / (per.y * size); let nl = saturate(-dot(normal, Z)); let sn = sqrt(1.0 - nl * nl);
   let slope = clamp(vec2f(dot(G, X), dot(G, Y)) / max(-dot(G, Z), 0.08), vec2f(-8), vec2f(8)); // a filter that lies flat on the surface
-  var p = (M * vec4f(at + normal * texel * (0.4 + 1.6 * sn), 1)).xyz; let there = ask && p.z <= 1.0 && all(p.xy == saturate(p.xy)); p.z -= texel * 0.35 * per.z;
+  var p = (M * vec4f(at - g.origin + normal * texel * (0.4 + 1.6 * sn), 1)).xyz; let there = ask && p.z <= 1.0 && all(p.xy == saturate(p.xy)); p.z -= texel * 0.35 * per.z;
   let phi = noise * 2.0 * PI; var wide = 0.0; let n = i32(g.soft.x); var lit = 1.0;
 #if SOFT
   // The further away the things are that throw the shadow, the softer it is. Some times four depths of the map, closer together towards the middle, so that nothing thin is missed. Four neighbours look at

@@ -80,6 +80,18 @@ export function powers(text: string): string {
     const from = m.index + 4; let deep = 0; for (let i = from; i < text.length; i++) { const c = text[i]; if (c === '(' || c === '[') deep++; else if (c === ')' || c === ']') { if (!deep--) break } else if (c === ',' && !deep) { text = `${text.slice(0, from)}abs(${text.slice(from, i)})${text.slice(i)}`; break } }
   } return text
 }
+/**
+ * Far from the middle of the world a place and the matrix that takes it to the screen are both large numbers, and of what is left when they cancel out some millimetres are wrong, others in every picture: hands and feet
+ * would tremble. So wherever a shader writes g.viewProj * vec4f(at, 1), or asks the last picture or a map of shadows in the same way, the place is counted from the eye (g.origin) first; what the processor hands over for that begins there.
+ */
+export function placed(text: string): string {
+  for (const m of [...text.matchAll(/\bg\.(viewProj|before|sunMat|lampMat)\b/g)].reverse()) {
+    let i = m.index + m[0].length, deep = 0; if (text[i] === '[') do { deep += +(text[i] === '[') - +(text[i] === ']'); i++ } while (deep && i < text.length); const from = /^\s*\*\s*vec4f\(/.exec(text.slice(i, i + 24)); if (!from) continue
+    const a = i + from[0].length; let last = -1, end = a; for (deep = 0; end < text.length; end++) { const c = text[end]; if (c === '(' || c === '[') deep++; else if (c === ')' || c === ']') { if (!deep--) break } else if (c === ',' && !deep) last = end }
+    if (last < 0 || !/^\s*1(\.0*)?\s*$/.test(text.slice(last + 1, end))) continue // a direction stays one
+    text = `${text.slice(0, m.index)}g.${m[1] === 'viewProj' ? 'viewFrom' : m[1]}${text.slice(m.index + m[0].length, a)}vec3f(${text.slice(a, last)}) - g.origin, 1${text.slice(end)}`
+  } return text
+}
 /** What finish() has given, by lines and switches: many materials ask for the same, and most of a scene's have been in the one before it. */ const finished = new Map<string, Map<string, string>>()
 /**
  * The finished text of a shader, with nothing in it that is never reached from where the card begins. The browser reads every shader anew at every start of a game, one after the other and longer
@@ -93,7 +105,7 @@ function put(code: string, flags: Flags, where: string): string {
   const wants: string[] = [], own = takeApart(settle(code, flags, where, wants)), all: Piece[] = [], by = new Map<string, Piece[]>(); visit(wants, flags, where, (r) => { all.push(...r.pieces) }); all.push(...own)
   for (const p of all) if (p.name) { const l = by.get(p.name); if (l) l.push(p); else by.set(p.name, [p]) }
   const reached = new Set<Piece>(), next = all.filter((p) => p.start || !p.name); for (let p; (p = next.pop());) { if (reached.has(p)) continue; reached.add(p); for (const w of p.words) { const l = by.get(w); if (l) for (const q of l) if (!reached.has(q)) next.push(q) } }
-  const first = all.filter((p) => !p.name && reached.has(p)) /* directives come before all else */; return powers([...first, ...all.filter((p) => p.name && reached.has(p))].map((p) => p.text).join('\n'))
+  const first = all.filter((p) => !p.name && reached.has(p)) /* directives come before all else */; return placed(powers([...first, ...all.filter((p) => p.name && reached.has(p))].map((p) => p.text).join('\n')))
 }
 
 /** A shader's text together with every part it includes, whatever the switches say: for finding out which names it uses. */

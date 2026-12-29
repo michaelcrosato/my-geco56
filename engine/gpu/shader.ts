@@ -202,7 +202,7 @@ export class Dress {
     return { ...s, key: JSON.stringify([blend, s.write, s.depthWrite, s.depth, s.cull, s.bias, stencil]) }
   }
 }
-const BOTH_STAGES = 3, /** What SURFACE hands from corners to pixels itself. */ HANDED = ['clip', 'at', 'face', 'uv', 'color', 'fade', 'id'].map((k) => `v.${k}`)
+const BOTH_STAGES = 3, /** What SURFACE hands from corners to pixels itself. */ HANDED = ['clip', 'at', 'rel', 'face', 'uv', 'color', 'fade', 'id'].map((k) => `v.${k}`)
 /** Depth runs from 1 near to 0 far, so every test is turned round. */
 const TURNED: Record<number, GPUCompareFunction> = { [NeverDepth]: 'never', [AlwaysDepth]: 'always', [LessDepth]: 'greater', [LessEqualDepth]: 'greater-equal', [EqualDepth]: 'equal', [GreaterEqualDepth]: 'less-equal', [GreaterDepth]: 'less', [NotEqualDepth]: 'not-equal' }
 const STENCIL: Record<number, GPUCompareFunction> = { 512: 'never', 513: 'less', 514: 'equal', 515: 'less-equal', 516: 'greater', 517: 'not-equal', 518: 'greater-equal', 519: 'always' }

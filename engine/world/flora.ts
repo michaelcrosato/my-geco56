@@ -420,7 +420,7 @@ const PLANT: Hook = {
     s.albedo = dusted(s.albedo, up, clamp(light * 0.6, 0.0, 1.0)); s.glow += s.albedo * max(0.0, leaf - 1.0) * m.shine; s.leaf = max(1e-4, 0.9 * min(leaf, 1.0)); // light wraps round everything that grows, but shines only through leaves
     spot.shadeAt += (g.sunDir * 0.55 + normalize(v.face) * 0.6) * v.lift; // twigs would throw stripes of shadow on themselves, so they look for shade a little nearer to the sun`,
   ready: 's.through = mix(vec3f(1.05), vec3f(1.15, 1.09, 0.73), smoothstep(0.0, 0.12, s.albedo.g - s.albedo.b));',
-  holes: 'if (textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)).g < 0.45 || (v.pic.w > 0.9 && abs(dot(normalize(cross(dpdx(v.at), dpdy(v.at))), g.look)) < 0.4)) { discard; }',
+  holes: 'if (textureSample(tPic, tPicS, v.pic.xy, i32(v.pic.z + 0.5)).g < 0.45 || (v.pic.w > 0.9 && abs(dot(normalize(cross(dpdx(v.rel), dpdy(v.rel))), g.look)) < 0.4)) { discard; }',
 }
 /** The material of everything that grows. shine: how strongly glowing plants shine. */
 export function floraMaterial(g: Game, shine = 0): Material {

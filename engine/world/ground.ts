@@ -189,7 +189,7 @@ export class Ground {
     this.material = new MeshStandardMaterial({ roughness: 1, metalness: 0 }); this.material.name = 'ground'
     hook(this.material, {
       name: 'ground', uniforms: this.uniforms, corners: 'tHeight', flags: { LEAN: low, OWN_SHORE: 1 }, attrs: 'iPatch: vec3f', vary: 'ij: vec2f', defs: SOIL, vertex: 'v.ij = in.iPatch.xy + in.position.xz * in.iPatch.z; p = terrainAt(v.ij, in.iPatch.z);',
-      surface: 'let soil = soilAt(v.at, v.ij); s.albedo = soil.color; s.glow = soil.glow; s.rough = soil.rough; s.ao = soil.ao; s.normal = soil.n; spot.flat = soil.flat;',
+      surface: 'let soil = soilAt(v.at, v.ij, dpdx(v.rel), dpdy(v.rel)); s.albedo = soil.color; s.glow = soil.glow; s.rough = soil.rough; s.ao = soil.ao; s.normal = soil.n; spot.flat = soil.flat;',
     })
   }
   /** Paints the picture from above again, after paths or heights changed. */
@@ -241,9 +241,9 @@ fn sodAt(i: i32, at: vec3f, dx: vec3f, dy: vec3f, N: vec3f, s: Around) -> Sod {
 }
 /// Light of its own: the accent of a layer, where its colour comes near to it.
 fn emberOf(i: i32, color: vec3f, s: Around) -> vec3f { let p = m.uGlow[i].x; if (p <= 0.0) { return vec3f(0); } let c = m.uAccent[i].xyz; return c * (p * smoothstep(0.55, 0.9, dot(color, c) / max(0.01, dot(c, c))) * (0.7 + 0.3 * sin(g.time * 1.3 + s.b.r * 20.0))); }
-fn soilAt(at: vec3f, ij: vec2f) -> Soil {
+fn soilAt(at: vec3f, ij: vec2f, dx: vec3f, dy: vec3f) -> Soil {
   let uv = (ij + 0.5) / m.uGrid.w; let nm = textureSample(tNormal, tNormalS, uv); let N = vec3f(nm.x, sqrt(max(0.02, 1.0 - dot(nm.xy, nm.xy))), nm.y); let mask = textureSample(tMask, tMaskS, uv, 0); let far = textureSample(tColor, tColorS, uv);
-  let s = lookAround(at.xz); let all6 = layerWeights(at, sqrt(1.0 - N.y * N.y) / max(N.y, 0.05), mask, s); let dist = distance(at, g.eye) * 1.7320508 / g.proj[1][1]; let fade = smoothstep(m.uFade.x, m.uFade.y, dist); let dx = dpdx(at); let dy = dpdy(at);
+  let s = lookAround(at.xz); let all6 = layerWeights(at, sqrt(1.0 - N.y * N.y) / max(N.y, 0.05), mask, s); let dist = distance(at, g.eye) * 1.7320508 / g.proj[1][1]; let fade = smoothstep(m.uFade.x, m.uFade.y, dist);
   // The three layers that count most. Where a fourth is as strong as the third neither shows, so there is no line where they change places.
   var i = vec3i(0); var w = vec4f(-1); for (var k = 0; k < 6; k++) { let x = all6[k]; if (x > w.x) { w = vec4f(x, w.xyz); i = vec3i(k, i.xy); } else if (x > w.y) { w = vec4f(w.x, x, w.yz); i = vec3i(i.x, k, i.y); } else if (x > w.z) { w = vec4f(w.xy, x, w.z); i.z = k; } else if (x > w.w) { w.w = x; } }
   var r = Soil(far.rgb, N, N, vec3f(0), dot(max(w.xyz, vec3f(0)), vec3f(m.uDry[i.x].x, m.uDry[i.y].x, m.uDry[i.z].x)), 1.0);
