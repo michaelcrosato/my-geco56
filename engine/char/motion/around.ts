@@ -63,6 +63,11 @@ export class Senses implements Around {
   floor(x: number, y: number, z: number) { const h = this.cast(x, y + 0.55, z, 0, -1, 0, 1, true); return h && h.timeOfImpact > 0.01 ? y + 0.55 - h.timeOfImpact + 0.005 : undefined }
   /** How steep it is where he goes, as a line through the ground half a metre before and behind him tells: treads of stairs are level, and still he climbs. 1: as high as far. */
   grade() { const { b } = this, { x, y, z } = b.e.pos, w = b.course, k = 0.28 * b.h, X = Math.sin(w) * k, Z = Math.cos(w) * k; return ((this.floor(x + X, y, z + Z) ?? y) - (this.floor(x - X, y, z - Z) ?? y)) / (2 * k) }
+  /** Do stairs begin where he goes, so many seconds ahead, or go on? Of a wall or a crate the foot stands no nearer than the rest. */
+  steps(seconds: number): boolean {
+    const { b } = this, { x, y, z } = b.e.pos, w = b.course, X = Math.sin(w), Z = Math.cos(w), far = b.r + 0.4 + b.speed * seconds, at = (up: number, on: number) => { const h = this.cast(x, y + up * b.h, z, X, 0, Z, on); return h && h.timeOfImpact > 1e-3 && Math.abs(h.normal.y) < 0.3 ? h.timeOfImpact : 0 }
+    const foot = at(0.11, far); return foot > 0 && (b.flight.rise > 0 && b.flight.since < 0.6 /* he is on the last of them */ || at(0.3, foot + 1.2) > foot + 0.12)
+  }
   /** Height of the top of the wall in front, if it ends within reach and there is room above it. n points away from the wall. */
   top(n: Vector3Like, reach: number, room = 0.75, p: Vector3Like = this.b.e.pos): number | undefined {
     const { b } = this, k = b.r + 0.2, x = p.x - n.x * k, z = p.z - n.z * k, y = p.y + reach, h = this.cast(x, y, z, 0, -1, 0, reach - 0.04); if (!h || h.timeOfImpact < 1e-3 || h.normal.y < 0.7) return undefined
@@ -132,8 +137,8 @@ export class Senses implements Around {
   shelf(most: number): Wall | null {
     const a = this.narrow, now = this.b.e.g.clock.tick; if (now - a.tick < 3) return a.yes ? a.is : null; a.tick = now; a.yes = false; const { b } = this, p = b.e.pos, w = b.body.name === 'sidle' ? Math.atan2(b.along.x, b.along.z) : b.course, deep = HELP.teeter[0]
     for (let k = -1; k < 2; k += 2) {
-      const x = Math.cos(w) * k, z = -Math.sin(w) * k; if (this.below(x * most, z * most) < deep) continue; const h = this.cast(p.x, p.y + b.h * 0.5, p.z, -x, 0, -z, b.broad + 0.3); if (!h || Math.abs(h.normal.y) > 0.3) continue
-      const gap = h.timeOfImpact, { is } = a; is.out.x = h.normal.x; is.out.y = 0; is.out.z = h.normal.z; const l = 1 / Math.hypot(h.normal.x, h.normal.z); is.out.x *= l; is.out.z *= l; is.host = this.owner(h); is.gap = gap
+      const x = Math.cos(w) * k, z = -Math.sin(w) * k; if (this.below(x * most, z * most) < deep) continue; const h = this.cast(p.x, p.y + b.h * 0.5, p.z, -x, 0, -z, b.broad + 0.3), flat = h ? Math.hypot(h.normal.x, h.normal.z) : 0; if (!h || flat < 0.95 /* nor what he has over him as he ducks, from the inside of which a ray has no side */) continue
+      const gap = h.timeOfImpact, { is } = a; is.out.x = h.normal.x; is.out.y = 0; is.out.z = h.normal.z; const l = 1 / flat; is.out.x *= l; is.out.z *= l; is.host = this.owner(h); is.gap = gap
       let lo = 0, hi = most; for (let i = 0; i < 4; i++) { const mid = (lo + hi) / 2; if (this.below(x * mid, z * mid) < deep) lo = mid; else hi = mid } is.room = gap + hi; if (is.room > most || is.room < HELP.slot / 2) continue; a.yes = true; return is
     } return null
   }

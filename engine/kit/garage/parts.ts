@@ -5,7 +5,7 @@ import { seatDriver } from './driver'
 export interface Built {
   size: P3; wheels: { bone: string; r: number; x: number; y: number; z: number; steer?: boolean; lean?: boolean }[]
   seat: P3; pose: string; exhausts?: P3[]; flame?: number; rotors?: { bone: string; axis: P3; speed: number }[]
-  muzzle?: { pivot: P3; length: number }; squash?: boolean; ride?: number
+  muzzle?: { pivot: P3; length: number }; squash?: boolean; ride?: number; /** Metres of a boat below its waterline. */ keel?: number
   /** Handlebars that turn about the up axis. */ bars?: boolean
 }
 export interface Order { number: string; driver: string | false }

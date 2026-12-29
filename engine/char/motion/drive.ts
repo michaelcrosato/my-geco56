@@ -17,6 +17,7 @@ export const DRIVE = {
   /** Radians a second: standing, at a run, at a sprint; and how much less speed a tight turn asks for, from how many radians left. */ turn: [22, 8, 5.5], tight: [0.3, 1.2],
   /** Stick more than so many radians off his course, above this speed: brakes at m/s², then the first step the new way. */ skid: [2.09, 0.55, 26],
   /** Over his top he loses m/s²; no move makes him faster than this share of a sprint, so skilled hands win no more than that; on hills it is the other. */ bleed: 6, cap: [1.15, 1.7],
+  /** On the ground another move just as one ends keeps what he has: seconds between the two, seconds it lasts, share that is left of what he loses meanwhile, and shares of a sprint that each of them gives. */ links: [0.1, 1.3, 0.2, 0.04],
   /** Share of speed that a grade of 1 takes uphill, and gives downhill. */ grade: [0.35, 0.1],
   /** In the air: m/s² of the stick, m/s² lost without it, radians a second he comes round, share of the rise left by a tap. */ air: 16, drift: 3.6, round: 6, tap: 0.62,
 }
@@ -33,13 +34,15 @@ export function tuned(o: HandlingOptions): typeof DRIVE {
 }
 /** Steps a second at a speed, for somebody 1.78 m tall. */
 const CADENCE = [[0, 0.2], [0.45, 1.3], [0.95, 1.65], [1.4, 2], [3, 2.6], [5.5, 2.9], [8.25, 3.3], [12, 3.7]] as const
-/** How many feet come down in a second at v m/s. Long legs take fewer and longer steps. */
+/** How many feet come down in a second at v m/s. Long legs take fewer and longer steps, and the shortest no more than one can still tell from one another. */
 export function stepsAt(v: number, height = 1.78) {
   const k = Math.sqrt(height / 1.78), s = v / k; let i = 1; while (i < CADENCE.length - 1 && s > CADENCE[i][0]) i++
-  const lo = CADENCE[i - 1], hi = CADENCE[i]; return Math.max(0, lo[1] + (hi[1] - lo[1]) * (s - lo[0]) / (hi[0] - lo[0])) / k
+  const lo = CADENCE[i - 1], hi = CADENCE[i]; return Math.min(6.4, Math.max(0, lo[1] + (hi[1] - lo[1]) * (s - lo[0]) / (hi[0] - lo[0])) / k)
 }
-/** Steps a second of a move that says how long its steps are, or that he goes in it as always. */
-export const paceOf = (stride: HeroMove['stride'], v: number, height: number) => !stride || stride === true ? stepsAt(v, height) : v / ((typeof stride === 'number' ? stride : stride(v)) * height / 1.78)
+/** As tall as somebody grown whose legs are like his: his steps go by that. A toy is all head, and patters. */
+export const leggy = (e: { readonly height: number; readonly _legLength?: number }) => e.height * Math.min(1, (e._legLength ?? 0.5) / 0.44)
+/** Steps a second of a move that says how long its steps are, or that he goes in it as always. legs: see leggy(). */
+export const paceOf = (stride: HeroMove['stride'], v: number, height: number, legs = height) => !stride || stride === true ? stepsAt(v, legs) : v / ((typeof stride === 'number' ? stride : stride(v, legs / height)) * height / 1.78)
 
 /** The speed by which his feet go. Who gathers speed sets off with short quick steps, and who stops has another foot on the ground before he stands. */
 export function hurry(b: Body, v: number) { const { asked: a, quick } = b; return b.quick = a > v ? lerp(v, a, 0.45) : Math.max(v, Math.min(quick, v + 5 * b.e.speed / 5.5) - (a > 0 ? 24 : 6) * STEP) }
@@ -95,13 +98,16 @@ const turnTo = (b: Body, to: number, most: number) => { if (b.e.strafe) return; 
 
 function ground(b: Body, share: number) {
   const e = b.e, v = e.vel, m = b.m, H = b.hand, run = e.speed, k = run / 5.5, dt = STEP; let s = Math.hypot(v.x, v.z), want = b.asked * share, { x, z } = b.pad.way
-  if (!(want > 0)) { const now = Math.max(0, s - H.stop * k * dt); if (s > 0) { v.x *= now / s; v.z *= now / s } return }
+  // Before what he is about to use or to pick up he digs his heels in.
+  const heels = b.work?.past || b.lead && b.work?.spot && !b.lead.bends ? 1.6 : 1; if (want > 0) b.stops = false; else { if (!b.stops && s > 0.7 * run) b.ways.brakes?.(b, s); b.stops = true; const now = Math.max(0, s - H.stop * heels * k * dt); if (s > 0) { v.x *= now / s; v.z *= now / s } return }
   // Against a wall, what is left of the push goes along it, and he keeps in touch with it. Straight into it he only leans on it.
   let touch = 0; const w = m.wallNormal, into = m.wall ? x * w.x + z * w.z : 0; if (into < 0) { const tx = x - w.x * into, tz = z - w.z * into, l = Math.hypot(tx, tz); if (l > 0.25) { x = tx / l; z = tz / l; want *= l; touch = 0.4 } else want = Math.min(want, H.first * run) }
+  // Along a wall there is no room to come about in an arc: he brakes, and goes the other way from there. Whoever only leans on it comes to a stand.
+  if (into < 0) { const a = v.x * w.x + v.z * w.z, tx = v.x - w.x * a, tz = v.z - w.z * a, t = Math.hypot(tx, tz); if (t > 0.05 && (tx * x + tz * z) < 0.1 * t) { const now = Math.max(0, 1 - H.skid[2] * k * dt / t); v.x = tx * now - w.x * 0.4; v.z = tz * now - w.z * 0.4; return } }
   const n = m.normal, slope = -(n.x * x + n.z * z) / Math.max(0.3, n.y); const level = n.y > 0.996, treads = level && b.flight.since < 0.6 /* metres ago he took one */; b.grade += ((treads ? b.around.grade() : 0) - b.grade) * 0.18; const up = level ? b.grade : slope; want *= up > 0 || treads /* down stairs nobody is quicker */ ? 1 - H.grade[0] * Math.min(1, up > 0 ? up : -up / 2) : 1 + H.grade[1] * Math.min(1, -up)
   // Keep facing a handle during the last sidestep. Chasing the direction
   // of a few centimetres of correction spins him around in front of it.
-  const face = b.work?.handle ? b.lead?.yaw : undefined
+  const face = b.work?.handle && (!b.lead?.way || b.lead.stops) ? b.lead?.yaw : undefined
   const to = Math.atan2(x, z); let way = to, left = 0
   if (s < SPOT * run || face !== undefined && s < 2.3) {
     const by = wrapAngle(to - e.yaw)
@@ -115,7 +121,7 @@ function ground(b: Body, share: number) {
   }
   // A tight turn asks for less. The first step is taken at once, the rest gathers; what is over his top bleeds away.
   const goal = want * (1 - H.tight[0] * clamp(Math.abs(left) / H.tight[1])), first = Math.min(goal, H.first * run); if (s < first) s = first
-  if (s < goal) s = Math.min(goal, s + H.gather * k * (1.15 - 0.75 * s / goal) * dt); else s = Math.max(goal, s - (s > want && b.pad.push > 0.9 ? H.bleed : H.ease) * k * dt)
+  if (s < goal) s = Math.min(goal, s + H.gather * k * (1.15 - 0.75 * s / goal) * dt); else s = Math.max(goal, s - (heels > 1 ? H.stop * heels : s > want && b.pad.push > 0.9 ? H.bleed * (b.linked > 0 ? H.links[2] : 1) : H.ease) * k * dt)
   v.x = Math.sin(way) * s - w.x * touch; v.z = Math.cos(way) * s - w.z * touch; turnTo(b, face ?? way, (face !== undefined && b.work?.onWall ? 11 : H.turn[0]) * dt)
 }
 const _d = new Vector3()

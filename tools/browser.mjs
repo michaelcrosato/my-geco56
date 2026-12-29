@@ -52,8 +52,8 @@ export const browser = () => shared ??= launch()
 /** On Linux with systemd the browser gets a memory group of its own (boxed.sh). */
 let boxed = process.platform === 'linux' && process.env.GECO_ROOM !== 'off' && !!process.env.XDG_RUNTIME_DIR && fs.existsSync(path.join(process.env.XDG_RUNTIME_DIR, 'systemd', 'private')) && ['/usr/bin/systemd-run', '/bin/systemd-run'].some((f) => fs.existsSync(f))
 async function start(x) {
-  const env = { ...process.env, ...x.env }, o = { args: [...BASE, ...brief, ...x.args], headless: true, env }, own = (b) => { b.gpu = x.gpu; b.keeps = x.keeps; b.how = { exe: x.exe, args: x.args, env: x.env }; patient(b, x.flat); return b }
-  if (boxed) try { return own(await chromium.launch({ ...o, executablePath: path.join(import.meta.dirname, 'boxed.sh'), env: { ...env, GECO_BOXED: x.exe } })) } catch { boxed = false }
+  const env = { ...process.env, ...x.env }, o = { args: [...BASE, ...brief, ...x.args], headless: true, env }, own = async (b) => { b.gpu = x.gpu; b.keeps = x.keeps; b.how = { exe: x.exe, args: x.args, env: x.env }; patient(b, x.flat); try { const c = await b.newBrowserCDPSession(); b.pid = (await c.send('SystemInfo.getProcessInfo')).processInfo.find((p) => p.type === 'browser')?.id; await c.detach() } catch { /* then it cannot be ended by force */ } return b }
+  if (boxed) try { return await own(await chromium.launch({ ...o, executablePath: path.join(import.meta.dirname, 'boxed.sh'), env: { ...env, GECO_BOXED: x.exe } })) } catch { boxed = false }
   return own(await chromium.launch({ ...o, executablePath: x.exe }))
 }
 /** A screenshot waits until the last picture is finished and on the page: a busy card is seconds behind, and what it has not drawn yet would come out black. flat: the pictures of some drivers have to be laid onto the page by hand, which flat.js does. */
@@ -95,7 +95,11 @@ export function unwilling(text) {
   return lib ? [`A browser is here, but this system lacks what it needs: ${lib} and perhaps more.`, `As root: node ${path.relative(process.cwd(), path.join(ROOT, 'node_modules/playwright-core/cli.js'))} install-deps chromium. Then ./setup again.`] : [`A browser was found but did not start: ${said.slice(0, 300)}`, 'Run ./setup once; it installs one that fits this system. GECO_BROWSER=/path/to/chrome takes another one.']
 }
 let over = false
-export async function closeBrowser(end) { if (end) over = true; const b = shared; shared = undefined; await (await b?.catch(() => null))?.close() }
+/** A browser that has not closed after a while hangs in its driver, and would keep whoever waits for it for ever: it is ended. */
+export async function closeBrowser(end) {
+  if (end) over = true; const was = shared; shared = undefined; const b = await was?.catch(() => null); if (!b) return; let late
+  await Promise.race([b.close(), new Promise((r) => { late = setTimeout(() => { try { if (b.pid) process.kill(b.pid, 'SIGKILL') } catch { /* gone in the meantime */ } r() }, 20000 * busy()) })]).finally(() => clearTimeout(late))
+}
 
 /** For pages whose pictures nobody looks at. Where there is no graphics card nothing is drawn in them, and a game starts ten times faster; elsewhere this changes nothing. */
 export async function unseen(page, always = false) {

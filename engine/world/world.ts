@@ -1,6 +1,6 @@
 // g.world({ biome: 'meadow' }) makes a landscape: land, ground, water, plants, landmarks, light and air. The parts are
 // in the files beside this one; this one holds the options, the World object and what a game calls.
-import { Color, Frustum, Matrix4, Object3D, Vector3, Sphere } from 'three'
+import { Color, Frustum, Matrix4, Object3D, Vector3, Sphere, type PerspectiveCamera } from 'three'
 import { GROUPS } from '../physics/physics'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
@@ -24,12 +24,14 @@ import { Terrain } from './terrain'
 import { trail } from './trail'
 import { REAL, REAL_NAMES, realBiome } from './real'
 import { REAL_PLACES, roadside, type RoadsideOptions } from './places'
-import { Ripples } from './ripples'
+import { ripplesOf } from './ripples'
 import type { SkyOptions } from './sky'
 import { installBoard } from './board'
 export { Board } from './board'
 export type { BoardBiome, BoardEdge, BoardOptions, BoardPool, BoardSight } from './board'
 import type { Prop } from './props'
+import { wakesOf } from './wakes'
+import { float, floats, plunge, spray, struck } from './afloat'
 import { Water, courseOf, inspect, type WaterOptions } from './water'
 
 export type { BiomeName, WaterKind, GrassKind, Edge, Surface, WorldMap, Landmark }
@@ -251,7 +253,8 @@ class World extends Scenery {
     if (waters.some((w) => w.alive && w.kind === 'ice' && (w.shore ? w.shore.edge(x, z) < 0 : w.covers(x, z)))) return 'ice'; if (low !== null && y < low - 0.12 && this.def.water !== 'ice') return 'water'
     if (L[3] && t.read(1, x, z) > 0.5) return 'path'
     const cl = s.cliff ?? [0.62, 0.95]; if (this.slope(x, z) > (cl[0] + cl[1]) / 2) return name(L[2], 'rock')
-    if (L[4] && low !== null && y - low < (s.shore ?? 0.9) * 0.8) return name(L[4], 'sand')
+    // The shore is where one sees it: painted round pools and streams, and as high as the sea reaches. A lawn that lies as low, far from any water, is a lawn.
+    if (L[4]) { const high = s.shore ?? 0.9; if (Math.max(t.read(2, x, z), 1 - smooth(high * 0.55, high, y - this.ground.uniforms.uLevel.value)) > 0.5) return name(L[4], 'sand') }
     if (L[5] && s.top && y > s.top[0] + s.top[1] * 0.5) return name(L[5], 'snow')
     return name(L[1] && t.read(0, x, z) > 0.5 ? L[1] : L[0], 'grass')
   }
@@ -385,7 +388,7 @@ class World extends Scenery {
   get map(): WorldMap { this.settle(); this.g.render.settle(true); if (!this.mapped) { this.mapped = true; this.image = mapImage(this, this.image) } return this.image! }
   /** @internal */ frame(eyes: Vector3[], alpha: number) {
     if (this.g.clock.tick % 16 === 0 && this.glowing !== `${waters.filter((w) => w.alive && w.look.hot && w.terrain === this.terrain).length}/${this.plants.embers.length}`) this.shine(); if (this.plants.embers.length) this.kindle().frame(this.nearest?.color ?? WHITE, (this.nearest?.power ?? 0) * 0.9)
-    this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 28 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60; if (this.levels !== null) this.ground.uniforms.uTide.value.set(this.levels, this.level ?? -1e4); { let high = -1, own = false; for (const w of waters) if (w.alive && w.terrain === this.terrain && w.kind !== 'lava' && w.kind !== 'ice') { high = Math.max(high, w.waves); own ||= w.lights } if (high >= 0) this.ground.wet(high, own) }
+    this.settle(); const q = this.g.render.quality.name; this.terrain.frame(eyes, q === 'low' ? 28 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60; if (this.levels !== null) this.ground.uniforms.uTide.value.set(this.levels, this.level ?? -1e4); { let high = -1, own = false; for (const w of waters) if (w.alive && w.terrain === this.terrain && w.kind !== 'lava' && w.kind !== 'ice') { high = Math.max(high, w.waves); own ||= w.lights } if (high >= 0) this.ground.wet(high, own, ebbed - (this.level ?? ebbed)) }
     if (q !== this.quality) { this.quality = q; for (const f of this.fields.splice(0)) f.dispose(); this.sow(); this.shine() }
   }
   dispose() { const audio = (this.g as any).audio; if (audio?.surface === this.underfoot) audio.surface = undefined; this.lamp?.remove(); for (const f of this.fields) f.dispose(); this.plants.dispose(); this.ground.dispose(); this.terrain.dispose(); this.root.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose() }) }
@@ -404,6 +407,16 @@ function dressed(g: Game, spec: GroundSpec, m: GroundOptions): GroundSpec {
 const HORIZONS: Record<Horizon, Horizon> = { peaks: 'peaks', hills: 'hills', mesas: 'mesas', dunes: 'dunes', sea: 'sea', islands: 'islands', plain: 'plain', spires: 'spires', craters: 'craters' }
 const EDGES: Record<Edge, Edge> = { mountains: 'mountains', cliffs: 'cliffs', forest: 'forest', water: 'water', none: 'none' }
 
+export interface PressOptions {
+  /** Radius in metres. Default 1. */
+  r?: number
+  /** How deep it is pressed down, in metres; below 0 it is lifted, as by something that comes up. Default 0.5. */
+  depth?: number
+  /** For how long, in seconds. Default 0.15, a blow that leaves rings. To hold it down longer say so, or call it on every step: two in one place do not add up. */
+  seconds?: number
+  /** Foam it leaves, 0 to 1. Default 0. */
+  foam?: number
+}
 /** What g.water is: a function that makes water, and questions about all the water there is. */
 export interface WaterCall {
   (o?: WaterOptions): Water
@@ -415,6 +428,9 @@ export interface WaterCall {
   at(x: number, z: number): Water | undefined
   /** Rings, spray and sound where something falls in. power is 0.2 for a pebble, 1 for a person, 2 for a boulder. */
   splash(at: Place, power?: number): void
+  /** Presses the water down, or lifts it, and leaves waves that carry whatever floats: g.water.press([4, 10], { r: 2, depth: 0.8 }). What moves in the water does so by itself. */
+  press(at: Place, o?: PressOptions): void
+  /** @internal Something fast goes from here to there: where it meets the water that jumps up. */ struck(from: Vector3, to: Vector3, power: number): void
   /** All of them. */ all: Water[]
 }
 declare module '../game' {
@@ -435,20 +451,22 @@ declare module '../game' {
     readonly worldMap?: WorldMap
   }
 }
-let live: World | undefined, opened: World | undefined, loose: Scenery | undefined; const waters: Water[] = [], fields: GrassField[] = [], eyes: Vector3[] = []; let ripples: Ripples | undefined
-const _v = new Vector3(), _s = new Sphere(), half = new WeakMap<Entity, number>()
+let live: World | undefined, opened: World | undefined, loose: Scenery | undefined; const waters: Water[] = [], fields: GrassField[] = [], eyes: Vector3[] = []
+const _s = new Sphere(); /** Up to where the sea and what stands in it are still wet: where the water goes down it dries from the top. */ let ebbed = -1e9
 /** Of two seas the higher one counts: the other lies below it. */
 const highest = (is: (w: Water) => boolean) => { let top: Water | undefined; for (const w of waters) if (w.alive && is(w) && !(top && top.level >= w.level)) top = w; return top }
 
 export const worldPlugin: Plugin = {
   name: 'world', order: 0,
   install(g) {
-    g.world = (o = {}) => { check(o, 'WorldOptions', 'g.world'); if (live) fail('g.world() was called twice in one scene.', 'Make one world per scene; use g.go() to change to another.'); if (g.boards.length) fail('g.world() came after g.board().', 'A board is a landscape of its own: use one or the other.')
+    floats(); g.world = (o = {}) => { check(o, 'WorldOptions', 'g.world'); if (live) fail('g.world() was called twice in one scene.', 'Make one world per scene; use g.go() to change to another.'); if (g.boards.length) fail('g.world() came after g.board().', 'A board is a landscape of its own: use one or the other.')
       const before = loose ? 'g.scatter()' : fields.length ? 'g.grass()' : waters.length ? 'g.water()' : ''; if (before) warn(`g.world() came after ${before}, so the land does not know of that: it stands on the ground that was there before.`, `Call g.world() first, then ${before}.`); const early = g.entities.filter((e) => e._rests && !e.parent); live = new World(g, o); for (const e of early) e._raise(live.height(e.pos.x, e.pos.z)); return live }
     const water = ((o: WaterOptions = {}) => { check(o, 'WaterOptions', 'g.water'); const w = live ? live.pour(o) : new Water(g, o); waters.push(w); if (g.tool.catalog && o.area) g.after(0.4, () => inspect(w, o)); return w }) as WaterCall
     water.all = waters; water.height = (x, z, t) => { let y = -Infinity; for (const w of waters) if (w.alive && w.kind !== 'ice') { const h = w.height(x, z, t); if (h > y) y = h } return y }
     water.depth = (x, z) => { const y = water.height(x, z); return y === -Infinity ? 0 : Math.max(0, y - g.groundAt(x, z)) }; water.at = (x, z) => { let y = g.groundAt(x, z), top: Water | undefined; for (const w of waters) if (w.alive) { const h = w.height(x, z); if (h > y) { y = h; top = w } } return top } 
-    water.splash = (at, power = 1) => { const p = toVec(at, new Vector3(), undefined, 'g.water.splash'), y = water.height(p.x, p.z); if (y > -Infinity) spray(g, p.set(p.x, y, p.z), power) }; g.water = water
+    water.splash = (at, power = 1) => { const p = toVec(at, new Vector3(), undefined, 'g.water.splash'), y = water.height(p.x, p.z); if (y > -Infinity) spray(g, p.set(p.x, y, p.z), power) }
+    water.press = (at, o = {}) => { check(o, 'PressOptions', 'g.water.press'); const p = toVec(at, new Vector3(), undefined, 'g.water.press'); wakesOf(g).hold(p.x, p.z, o.r ?? 1, o.depth ?? 0.5, o.seconds ?? 0.15, o.foam ?? 0) }
+    water.struck = (from, to, power) => struck(g, from, to, power); g.water = water
     g.surfaceAt = (x, z) => { if (water.depth(x, z) > 0.12) return 'water'; return live?.surface(x, z) ?? 'stone' }
     Object.defineProperty(g, 'worldMap', { configurable: true, get: () => live?.map ?? ((g as any)._levels?.() as { _chart?: WorldMap }[] | undefined)?.find((l) => l._chart)?._chart })
     Object.defineProperty(g, 'land', { configurable: true, get: () => live })
@@ -456,16 +474,16 @@ export const worldPlugin: Plugin = {
     installBoard(g, (plants, field) => { if (field) return void fields.push(field); if (live || loose) fail(`g.board() came after ${live ? 'g.world()' : 'g.scatter()'}.`, live ? 'A board is a landscape of its own: use one or the other.' : 'Call g.board() first; what you scatter then keeps off its roads and houses.'); loose = new Scenery(plants!) })
   },
   sceneReady(g) { overhead(g); live?.settle(); for (const w of waters) w.head() },
-  tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) { mixed(g); buried(g) } if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { live?.rise(); for (const w of [...waters]) tell(g, w); float(g, dt); plunge(g) } },
+  tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) { mixed(g); buried(g) } if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { live?.rise(); for (const w of [...waters]) tell(g, w); wakesOf(g).tick(); float(g, dt); plunge(g) } },
   frame(g, dt, alpha) {
-    const sea = highest((w) => w.wets); GLOBALS.gTide.value.set(sea?.level ?? 0, sea ? 0.1 + sea.look.waves * 0.3 : 0, 0, 0)
+    const sea = highest((w) => w.wets), high = sea ? 0.1 + sea.look.waves * 0.3 : 0; ebbed = !sea ? -1e9 : Math.max(sea.level + high, ebbed < -1e6 ? -1e9 : ebbed - (0.012 + 0.025 * (ebbed - sea.level - high)) * Math.min(dt, 10)); GLOBALS.gTide.value.set(sea?.level ?? 0, sea ? ebbed - sea.level : 0, 0, 0)
     if (!live && !loose && !waters.length && !fields.length) return
-    const open = highest((w) => w.open && w.kind === 'ocean'); if (open) skyline(g, open.level); const cams = watch(g); press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, dt); if (waters.length) (ripples ??= new Ripples(g)).frame(waters, dt); wet(cams, alpha)
+    const open = highest((w) => w.open && w.kind === 'ocean'); if (open) skyline(g, open.level); const cams = watch(g); press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, dt); wet(g, cams, alpha, dt)
   },
   /** Grass is chosen plant by plant, so it waits until the cameras have moved for the last time. */
-  draw(g) { const { jumped } = g.render; if (!jumped && !live?.fields.length && !fields.length) return; const cams = watch(g); if (jumped) { live?.frame(eyes, g.alpha); (live ?? loose)?.plants.crowd.frame(cams, 0); wet(cams, g.alpha) } trail(g.render.gpu)?.press(); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F) },
+  draw(g) { const { jumped } = g.render; if (!jumped && !live?.fields.length && !fields.length) return; const cams = watch(g); if (jumped) { live?.frame(eyes, g.alpha); (live ?? loose)?.plants.crowd.frame(cams, 0); wet(g, cams, g.alpha) } trail(g.render.gpu)?.press(); if (live) for (const f of live.fields) f.frame(cams, F); for (const f of fields) f.frame(cams, F) },
   card() { live?.renew(); for (const f of fields) f.renew() },
-  sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = undefined; waters.length = fields.length = 0; ripples?.clear(); GLOBALS.gTide.value.y = 0; for (const p of GLOBALS.gPush.value) p.w = 0 },
+  sceneEnd(g) { g.terrainHeight = undefined; live?.dispose(); loose?.plants.dispose(); for (const w of waters) w.remove(); for (const f of fields) f.dispose(); live = loose = opened = undefined; waters.length = fields.length = 0; ebbed = -1e9; g._wakes?.clear(); if (g._wakes) ripplesOf(g).clear(); GLOBALS.gTide.value.y = 0; for (const p of GLOBALS.gPush.value) p.w = 0 },
 }
 
 /** Ways lead round deep water, and maps show it: both hear of new water, of a step up or down, and of what has gone, which leaves the list. */
@@ -479,7 +497,7 @@ function skyline(g: Game, level: number) {
   GLOBALS.gFogMix.value.y = rigs[0].three.far * 0.96 * (1 + Math.max(0, rigs[0].three.position.y - level) / 40)
 }
 /** The water that they see. */
-function wet(cams: unknown[], alpha: number) { if (!waters.length) return; const sees = (x: number, y: number, z: number, r: number) => { _s.center.set(x, y, z); _s.radius = r; return cams.some((_, i) => F[i].intersectsSphere(_s)) }; for (const w of waters) if (w.alive) w.frame(alpha, ripples!, sees) }
+function wet(g: Game, cams: PerspectiveCamera[], alpha: number, dt = 0) { if (!waters.length) return; ripplesOf(g).frame(cams, highest((w) => w.wets)?.level ?? waters[0].level, alpha, dt); const sees = (x: number, y: number, z: number, r: number) => { _s.center.set(x, y, z); _s.radius = r; return cams.some((_, i) => F[i].intersectsSphere(_s)) }; for (const w of waters) if (w.alive) w.frame(alpha, sees) }
 /** The cameras of this picture, with where they stand (eyes) and what they see (F). */
 function watch(g: Game) {
   const r = g.render, cams = r.rigs.map((x) => x.three); eyes.length = 0
@@ -518,34 +536,6 @@ function press(g: Game) {
   for (const p of g.players ?? []) if (p.local || n < 2) add(p.entity)
   if (n < most && eye) { const near: [number, any][] = []; for (const e of g.entities) if ((e as any).mover || (e as any).grounded !== undefined || (e.body?.kind === 'dynamic' && e.vel.lengthSq() > 0.3)) { const d = e._ob.position.distanceToSquared(eye); if (d < 900 && !g.players?.some((p) => p.entity === e)) near.push([d, e]) } near.sort((a, b) => a[0] - b[0]); for (const [, e] of near) add(e) }
   for (; n < 4; n++) P[n].w = 0
-}
-const soaked = new WeakMap<Entity, boolean>()
-/** Whoever drops or wades into water tells the game: g.on('splash', (e, { kind, speed, at }) => …). */
-function plunge(g: Game) {
-  for (const e of g.entities) {
-    const walks = (e as any).mover; if (!walks && e.body?.kind !== 'dynamic' && e.body?.kind !== 'kinematic') continue
-    const was = soaked.get(e), top = g.water.height(e.pos.x, e.pos.z), wet = top > e.pos.y + (was ? -0.6 : walks ? 0.2 : 0); if (wet === was) continue
-    soaked.set(e, wet); if (!wet || was === undefined) continue
-    const speed = e.vel.length(), at = new Vector3(e.pos.x, top, e.pos.z); e.emit('splash', { kind: g.water.at(at.x, at.z)?.kind ?? 'lake', speed, at }); const r = (e as any).radius ?? half.get(e) ?? 0.4; if (speed > 1.5) spray(g, at, clamp(speed * 0.13 * r / 0.4, 0.2, 2.5), e.vel, r)
-  }
-}
-/** Water that is thrown up, never larger than somebody who jumps in. What comes in fast throws it to both sides and leaves it behind. */
-function spray(g: Game, at: Vector3, power: number, vel?: Vector3, r = 0.4) {
-  const w = g.water.at(at.x, at.z), fast = vel ? Math.hypot(vel.x, vel.z) : 0, o = { scale: Math.min(1, 0.4 + power * 0.7), ...(w && !['lake', 'river', 'ocean'].includes(w.kind) ? { color: w.tint } : {}) }; (ripples ??= new Ripples(g)).add(at.x, at.z, 0.3 + power * 0.5, Math.min(1, power))
-  try {
-    if (!vel || fast < 5) return void (g as any).fx?.('splash', at, o); const x = vel.x / fast, z = vel.z / fast
-    for (const s of [-1, 1]) (g as any).fx?.('spray', [at.x + z * r * s, at.y, at.z - x * r * s], { ...o, dir: [z * s - x * 0.4, 0.9, -x * s - z * 0.4], ...(s > 0 ? { sfx: false } : {}) })
-  } catch { /* this build has no such effect */ }
-}
-/** Loose things float: pushed up by the water they are in, slowed by it, carried by its current. */
-function float(g: Game, dt: number) {
-  for (const b of g.physics.bodies) {
-    if (b.kind !== 'dynamic' || b.rb.isSleeping() && b.e.pos.y > 1e6) continue; const e = b.e; if (e.tags.has('sinks')) continue
-    const top = g.water.height(e.pos.x, e.pos.z); if (top === -Infinity) continue
-    let h = half.get(e); if (h === undefined) { h = 0.05; for (const c of b.colliders) { const s: any = c.shape, v = s.halfExtents ? Math.min(s.halfExtents.x, s.halfExtents.y, s.halfExtents.z) : s.radius ?? s.halfHeight ?? 0.3; h = Math.max(h, v) } half.set(e, h) }
-    const under = clamp((top - (e.pos.y - h)) / (2 * h)); if (under <= 0) continue
-    e.vel.y += g.physics.gravity * under / 0.55 * dt; const drag = 1 - Math.min(0.9, 2.6 * under * dt), w = g.water.at(e.pos.x, e.pos.z) ?? waters[0]; w.flowAt(e.pos.x, e.pos.z, _v); e.vel.x = _v.x * under + (e.vel.x - _v.x * under) * drag; e.vel.z = _v.z * under + (e.vel.z - _v.z * under) * drag; e.vel.y *= drag; b.spin.multiplyScalar(drag)
-  }
 }
 /** Scenery by the handful. */
 function scatter(g: Game, names: string | string[], o: ScatterOptions): Scatter {

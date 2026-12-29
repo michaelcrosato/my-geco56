@@ -1,6 +1,7 @@
 // Players played by the computer. The autopilot presses a player's own buttons to walk somewhere, fight or use things,
 // so that tests can play a game through and empty places can be filled.
 import { gapTo, walled } from '../kit/combat'
+import { reaches } from '../play/bot'
 import { Vector3 } from 'three'
 import type { Game } from '../game'
 import { Entity } from '../core/entity'
@@ -171,7 +172,7 @@ export class Autopilot {
   /** Goes up to a thing, looks at it and presses the use button. */
   async use(e: Entity, o: AutopilotOptions = {}): Promise<void> {
     await this.goTo(e, { near: 1.5, ...o }); this.turnTo(e); const a = this.first('interact', 'grab', 'confirm') ?? fail('autopilot.use(): the game has no interact action.', 'Add it: game({ controls: { interact: true } }).')
-    await this.g.wait(0.1); this.player.input.set({ press: [a] }); await this.g.wait(0.25)
+    await this.g.wait(0.1); this.player.input.set({ press: [a] }); await this.g.wait(0.25); for (let i = 0; i < 24 && reaches(this.e, e); i++) await this.g.wait(0.05)
   }
 
   // ---- hands, one step at a time ----
@@ -274,8 +275,8 @@ const BOTS: Partial<Record<BotKind, Think>> & Pick<Record<BotKind, Think>, 'figh
   },
   brawler(a, o, dt, m) { brawl(a, o, dt, m, foes(a, o)) },
 }
-/** @internal A kit brings a kind of its own. */
-export const teach = (kind: BotKind, think: Think) => { BOTS[kind] = think }
+/** @internal A kit brings a kind of its own, or a better one where it is at work: it is given what there was. */
+export const teach = (kind: BotKind, think: Think) => { const was = BOTS[kind]; BOTS[kind] = think; return was }
 declare module '../game' {
   interface Game { /** @internal where there is traffic, whoever drives by computer takes part in it */ _drives?(a: Autopilot, e: Entity, to?: Vector3): boolean | 'there' }
   interface Game {

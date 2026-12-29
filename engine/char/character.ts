@@ -100,7 +100,7 @@ export class Character extends Entity {
   set rest(move: string) { if (move === this.resting) return; this.resting = move; if (!this.can(move)) warn(...this.lacks(move, `rest = '${move}'`)) }
   modelName: string
   /** @internal Hidden while nothing of it can be seen: then nobody goes through its bones. */ pivot = Object.assign(new Object3D(), { rests: true }); model: Object3D
-  /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games: hero.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach: number; readonly _strap?: number;
+  /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games: hero.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach: number; readonly _strap?: number; /** @internal How long its legs are, in its heights. */ readonly _legLength: number;
   private _habits?: Record<Habit, boolean>
   /** @internal Which habits it has. hero.habits = false, hero.habits.idle = false: docs heroes. */ get habits(): Record<Habit, boolean> { return this._habits ??= chosen(this.opts.habits, `${this.label}: habits`) }
   set habits(o: Habit[] | HabitsOptions | boolean) { this._habits = chosen(o, `${this.label}.habits`) }
@@ -126,7 +126,7 @@ export class Character extends Entity {
     // Each half by itself: tests and tools still try what was before with { motion: 'before' }, 'rules' or 'look'.
     this._rules = renewed(g, 'rules') ? new Runner(this) : new WalkToday(this)
     this._look = renewed(g, 'look') ? new Poser(this) : new ShowToday(this)
-    this._reach = this.hands(); if (this.clip('rope_hang')?.name.startsWith('made:')) this._strap = Math.min(1, this.eye * 1.36 / this.height) + 0.1
+    this._legLength = this.legLength(); this._reach = this.hands(); if (this.clip('rope_hang')?.name.startsWith('made:')) this._strap = Math.min(1, this.eye * 1.36 / this.height) + 0.1
     if (o.hold) { const h = isHeld(o.hold) ? { right: o.hold } : check(o.hold, 'HoldOptions', 'g.character hold'); for (const [slot, what] of Object.entries(h)) if (what) this.hold(slot as any, what) }
     if (o.control) this.possess(o.control === true ? g.player : o.control, o.camera)
     this._tell(); this._tell() /* both copies */; this._look.begin()
@@ -162,6 +162,10 @@ export class Character extends Entity {
     for (const g2 of groups) if (!g2.children.length) g2.removeFromParent(); for (const m of rigid) { if (/_lod\d$/.test(m.name)) m.removeFromParent(); m.castShadow = m.receiveShadow = true; m.frustumCulled = false }
   }
   /** How high it holds on to an edge when it hangs there, in body heights. Measured once for each model. */
+  private legLength() {
+    const { bones: a, rig: { bones: B } } = this.anim, l = [B.thighL, B.calfL, B.footL].map((i) => a[i]); if (l.some((x) => !x)) return 0.5
+    this._ob.updateMatrixWorld(true); const [x, y, z] = l.map((b) => b.getWorldPosition(new Vector3())); return Math.round((x.distanceTo(y) + y.distanceTo(z)) / this.height * 1000) / 1000
+  }
   private hands() {
     let y = reaches.get(this.modelName); if (y !== undefined) return y; const c = this.clip('ledge_hang'), real = c && (c.name.startsWith('made:') || /ledge_hang/.test(c.name)); y = slim(this.rig) ? 1.17 : 0.98
     if (real && this.rig.bones.handL >= 0) { this.anim.base = [{ clip: c, w: 1 }]; this.anim.pose(); this._ob.updateMatrixWorld(true); const up = (this.anim.bones[this.rig.bones.handL].getWorldPosition(_v).y - this._ob.getWorldPosition(_w).y) / this.height; if (up > 0.3 && up < 2) y = up + (slim(this.rig) ? 0.078 : 0.01); this.anim.base = [] }

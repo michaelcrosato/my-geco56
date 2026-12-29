@@ -49,6 +49,8 @@ const place = (p: { x: number; y: number; z: number }) => `(${[p.x, p.y, p.z].ma
 const isThing = (x: unknown): x is Entity => typeof x === 'object' && x !== null && 'pos' in x && 'id' in x
 /** Where a place is, however it is written. */
 const spot = (at: Place): { x: number; y: number; z: number } => Array.isArray(at) ? { x: at[0], y: at.length > 2 ? at[1] : 0, z: at.at(-1)! } : isThing(at) ? at.place : 'pos' in at ? at.pos as { x: number; y: number; z: number } : at
+/** He has pressed for it, and his hand is still on its way: what it does comes when that is there. Asked without a word of the engine's classes, for scripts bring this file along by itself. */
+export const reaches = (who: Entity, e: Entity): boolean => { const w = (who as { skills?: { by?: { b?: { work?: { e: Entity; over: boolean } } } } }).skills?.by?.b?.work; return !!w && w.e === e && !w.over }
 /** Things that lead on. */
 const DOORS = ['exit', 'stairs', 'portal', 'goal', 'door_exit']
 
@@ -69,8 +71,12 @@ export class Bot {
   wait(seconds = 1) { return this.pass(seconds) }
   /** Lets time pass until test() is true. Fails after timeout seconds. */
   async until(test: () => unknown, timeout = 30, what = String(test)) { for (let t = 0; t < timeout; t += 0.1) { if (test()) return; await this.pass(0.1) } await this.pass(0); fail(`Waited ${timeout} s of game time, but this never happened: ${what}`, 'Give it more time, or look at what is in the way.') }
-  /** Presses actions for one step: bot.press('dash'). */
-  press(...actions: string[]) { this.player.input.set({ press: actions }) }
+  /** Presses actions for one step: bot.press('dash'). With a number at the end it holds them for so many seconds: await bot.press('hook', 1.2). */
+  press(...actions: string[]): void; press(action: string, seconds: number): Promise<void>
+  press(...a: (string | number)[]): void | Promise<void> {
+    const long = typeof a.at(-1) === 'number' ? a.pop() as number : 0, names = a as string[]; if (!(long > 0)) return this.player.input.set({ press: names })
+    this.hold(...names); return this.pass(long).then(() => this.release(...names))
+  }
   /** Holds actions down, also on the way somewhere, until release(). */
   hold(...actions: string[]) { for (const a of actions) this.held.add(a); this.player.input.set({ hold: [...this.held] }) }
   /** Lets go of these, or of everything. */
@@ -130,7 +136,7 @@ export class Bot {
     const can = this.in._usable?.some((x) => x.e === e && !x.done && (!x.o.when || x.o.when(this.hero))), held = () => data.$use as Use | undefined; data.$want = e // of two things side by side it takes this one
     try {
       if (can) for (let i = 0; held()?.e !== e; i++) { if (i > 15) { const other = held(); fail(`use(${said}): the hand does not reach it${other?.e ? `, but "${other.o.label ?? 'Use'}" of ${other.e.label}` : ` from ${this.hero.dist(e).toFixed(1)} m away`}.`, `${other?.e ? 'Give it more room' : 'Look whether a wall or its height is in the way'}, or let it be used from further away: g.use(…, { r: 3 }).`) } await this.pass(1 / 60) }
-      const o = can ? held()?.o : undefined, act = o?.action ?? action; if (o?.hold) { await this.pass(0.1); this.hold(act); await this.pass(o.hold + 0.4); this.release(act) } else this.press(act); await this.pass(0.3)
+      const o = can ? held()?.o : undefined, act = o?.action ?? action; if (o?.hold) { await this.pass(0.1); this.hold(act); await this.pass(o.hold + 0.4); this.release(act) } else this.press(act); await this.pass(0.3); for (let i = 0; i < 24 && reaches(this.hero, e); i++) await this.pass(0.05)
     } finally { data.$want = undefined }
   }
 
@@ -243,7 +249,7 @@ export class Bot {
       g.on('hurt', (e: Entity, i: { from?: Entity; kind?: string; amount: number }) => { if (mine(e)) { lastHit = i.from ? kind(i.from) : i.kind || 'the world'; if (i.from && !mine(i.from)) row(i.from).taken += i.amount } else if (rival(e) || met.has(e)) row(e).dealt += i.amount })
       g.on('death', (e: Entity) => { if (met.has(e)) { row(e).beaten++; news++ } }); if (typeof until === 'string') g.on(until, () => { heard = true })
     }
-    const out = (end: string, more: Partial<Explored> = {}): Explored => { if (player.entity) g.autopilot(player).stop(); g.race.now?.pilots.get(player)?.rest(); this.foe = undefined; this.release(); for (const r of Object.values(foes)) for (const k in r) r[k as keyof Foes] = Math.round(r[k as keyof Foes] * 10) / 10; return { end, seconds: Math.round(spent), ...more, foes } }
+    const out = (end: string, more: Partial<Explored> = {}): Explored => { if (player.entity) g.autopilot(player).stop(); g.race.now?.pilots.get(player)?.rest(); player.entity?.data.runner?.drive(false); this.foe = undefined; this.release(); for (const r of Object.values(foes)) for (const k in r) r[k as keyof Foes] = Math.round(r[k as keyof Foes] * 10) / 10; return { end, seconds: Math.round(spent), ...more, foes } }
     for (;;) {
       if (g.time < was - 0.001) listen(); was = g.time; const h = player.entity as Entity & { hiding?: unknown; gun?: unknown; height?: number } | undefined
       if (g.over) return g.won ? out('won') : out('lost', { killedBy: lastHit })
@@ -252,6 +258,7 @@ export class Bot {
       await this.pass(STEP); spent += STEP
       // Menus and conversations: something new each time, and out again after a while. Where somebody watches, attract mode answers, once they could be read.
       if (g.ui?.busy) { goal = null; if (this.quick) this.answer(); await this.pass(0.1); spent += 0.1; continue }
+      if (h?.data.runner) { const w = h.data.runner; if (!w.pilot) w.drive(0.85); continue } // whoever runs by himself only steps aside, jumps and ducks
       const race = h?.data.racer && g.race.now; if (race) { if (!h.data.racer.done && !race.pilots.get(player)?.on) g.race.drive({}, player); continue } // a race is driven
       const R = g.rhythm?.now; if (R && !g.demo) { if (this.song !== R) { this.song = R; R.tracks.forEach((_, i) => { if (!g.players[i]?.bot) R.play(0.85, i) }) } continue } // a song is played through by somebody who is good, not perfect
       if (skips && !g.filming) { this.release(skips); skips = '' }

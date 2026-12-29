@@ -2,6 +2,7 @@
 // water, paths and noise. Library materials can take the place of any painted layer.
 import { Color, MeshStandardMaterial, Vector2, Vector3, Vector4 } from 'three'
 import type { Game } from '../game'
+import { clamp } from '../core/math'
 import type { Sheet } from '../gpu/pictures'
 import { hook, type Shader } from '../gpu/shader'
 import { part } from '../gpu/wgsl'
@@ -193,8 +194,8 @@ export class Ground {
   }
   /** Paints the picture from above again, after paths or heights changed. */
   paintMap() { const r = this.g.render, x = this.fromAbove ??= effect('ground from above', FROM_ABOVE, this.uniforms); r.soon([[x, face(this.tColor)]], () => { if (!this.tColor.card) return; r.pipeline.paint(x, this.tColor); r.gpu.pictures.halve(this.tColor.tex) }) }
-  /** Water lies on this ground: wet banks, and light that plays on the bed. waves is how high they run up the shore; own: that water weaves the light on its bed by itself. */
-  wet(waves = 0, own = false) { this.uniforms.uCaustic.value.set(1, 0.1 + waves * 0.3, own ? 1 : 0) }
+  /** Water lies on this ground: wet banks, and light that plays on the bed. waves is how high they run up the shore; own: that water weaves the light on its bed by itself; ebb: how far above it the ground has not dried yet. */
+  wet(waves = 0, own = false, ebb = 0) { const high = 0.1 + waves * 0.3; this.uniforms.uCaustic.value.set(1, Math.max(high, ebb), own ? 1 : 0, clamp((ebb - high) * 3)) }
   dispose() { this.a.dispose(); this.b.dispose(); this.tColor.dispose(); this.fromAbove?.dispose(); this.material.dispose() }
 }
 const FROM_ABOVE = /* wgsl */`#include grid, rules
@@ -257,6 +258,9 @@ fn soilAt(at: vec3f, ij: vec2f) -> Soil {
   let deep = select(nm.w, m.uTide.y, abs(nm.w - m.uTide.x) < 0.02 + abs(m.uTide.x) * 0.002) - at.y; // the water beside this place, as high as it stands now
   if (m.uCaustic.x > 0.0 && deep > -m.uCaustic.y - 0.4 && nm.w > -900.0) {
     let damp = deep + (s.b.r - 0.5) * 0.22; let soaked = smoothstep(-m.uCaustic.y - 0.03, 0.02 - m.uCaustic.y * 0.6, damp); r.color *= mix(1.0, 0.78, smoothstep(-m.uCaustic.y - 0.34, -m.uCaustic.y - 0.06, damp)) * mix(1.0, 0.6, soaked); r.rough = mix(r.rough, 0.3, soaked * (1.0 - 0.5 * fade));
+    if (m.uCaustic.w > 0.0) { // where the water has just gone a film of it stands on the flat places, and mirrors the sky
+      let film = m.uCaustic.w * smoothstep(-m.uCaustic.y * 0.75, -m.uCaustic.y * 0.1, damp + (s.b.g - 0.5) * 0.5) * smoothstep(0.93, 0.995, N.y); r.rough = mix(r.rough, 0.07, film); r.n = normalize(mix(r.n, N, film * 0.92)); r.color *= 1.0 - 0.25 * film;
+    }
     if (deep > 0.0 && m.uCaustic.z < 0.5) { let q = at.xz * 0.11; let k = textureSample(tNoise, tNoiseS, q + m.uSeaTime * vec2f(0.013, 0.009)).b + textureSample(tNoise, tNoiseS, q * 1.37 - m.uSeaTime * vec2f(0.011, -0.012) + 0.31).b; r.color *= 1.0 + pow(clamp(1.0 - k * 0.9, 0.0, 1.0), 3.0) * 2.0 * smoothstep(0.1, 0.9, deep) * exp(-deep * 0.3); }
   }
 #if GLEAM

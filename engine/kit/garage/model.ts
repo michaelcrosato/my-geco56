@@ -14,7 +14,7 @@ import type { MotorModel } from './motor'
 export interface WheelRig { node: Object3D; r: number; x: number; y: number; z: number; steer: boolean; spin: number; drop: number; lean: boolean }
 /** The moving parts of a vehicle's model. */
 export interface VehicleRig {
-  chassis: Object3D; wheels: WheelRig[]; /** Width, height, length. */ size: Vector3; ride: number; /** Its middle, if that is not half its height above its feet. */ mid?: Vector3
+  chassis: Object3D; wheels: WheelRig[]; /** Width, height, length. */ size: Vector3; ride: number; /** Its middle, if that is not half its height above its feet. */ mid?: Vector3; /** Metres of a boat below its waterline: a number, for what is drawn turns its screw and is coarser on weak devices. */ keel?: number
   /** Put a character here; pose is the move it should play. */ seat: Object3D; pose: string
   /** Where smoke comes out, from the vehicle's middle. */ exhausts: Vector3[]; flames: Object3D[]
   rotors: { node: Object3D; axis: Vector3; speed: number }[]
@@ -61,7 +61,7 @@ export function buildVehicle(g: Game, o: VehicleModelOptions): Object3D {
   const flames = (b.exhausts ?? []).map((p) => { const f = flame(b.flame ?? 1); f.position.set(...p); bones.chassis.add(f); return f }); mesh.updateMatrixWorld(true)
   root.userData.look = { style: o.style ?? auto, color: `#${mat.userData.uPaint.value.getHexString()}`, accent: `#${mat.userData.uPaint2.value.getHexString()}`, driver, number }
   root.userData.rig = {
-    chassis: bones.chassis, size: new Vector3(...b.size), ride: b.ride ?? 0, seat, pose: b.pose, mesh, paint: mat.userData, squash: b.squash, lods: shape.lods, flames,
+    chassis: bones.chassis, size: new Vector3(...b.size), ride: b.ride ?? 0, keel: b.keel, seat, pose: b.pose, mesh, paint: mat.userData, squash: b.squash, lods: shape.lods, flames,
     wheels: b.wheels.map((w) => ({ node: bones[w.bone], r: w.r, x: w.x, y: w.y, z: w.z, steer: !!w.steer, spin: 0, drop: 0, lean: !!w.lean })),
     exhausts: (b.exhausts ?? []).map((p) => new Vector3(...p)), rotors: (b.rotors ?? []).map((r) => ({ node: bones[r.bone], axis: new Vector3(...r.axis), speed: r.speed })),
     steering: bones.steering, driver: bones.driver, head: bones.head, bars: bones.bars, turret: bones.turret, barrel: bones.barrel, barrelZ: bones.barrel?.position.z ?? 0, muzzle: b.muzzle,

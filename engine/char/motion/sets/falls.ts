@@ -8,6 +8,7 @@ import type { Body } from '../body'
 import { DRIVE } from '../drive'
 import { HELP } from '../law'
 import type { HeroJob, MoveSet } from '../move'
+import { rustle } from '../small'
 import { FREE } from './go'
 
 const pushed = (b: Body) => b.pad.push > 0.3
@@ -31,7 +32,7 @@ const TUMBLES = new Set(['knockdown', 'pitched', 'flung', 'bonk', 'slumped']), L
 const THROWN = { dash: 0.15, jump: 0.15, roll: 0, crouch: false, use: false, attack: false, world: false, hit: false } as const
 const thud = (b: Body) => { const { e } = b, g = e.g; g.sfx?.('land', { at: e, volume: 0.6, pitch: 0.8 }); g.fx?.('land', e.pos, { scale: 0.9, sfx: false }); e.player?.camera.shake(0.18); b.vel.y = 0 }
 /** Metres of a step of somebody whose feet are in a hurry. */ const quick = (v: number) => Math.max(0.22, v / 4.8)
-const quicker = (b: Body) => { b.body.stretch = pushed(b) ? 0.72 : 1 }
+const quicker = (b: Body) => { b.body.stretch = pushed(b) ? 0.72 : 1; rustle(b) }
 /** On his last metre before a wall he comes upright. There it shakes him, he sticks to it for a moment, and comes off it again. front: with his face to it. */
 function nears(b: Body, front: boolean) { b.stick = 0; b.off = 1; b.rising = false; b.noted('dive', false); b.mark = 0; if (b.m.wall) smacks(b, front) }
 function smacks(b: Body, front: boolean) {

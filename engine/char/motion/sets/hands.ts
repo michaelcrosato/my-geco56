@@ -9,7 +9,7 @@ import type { Door } from '../../../world/level/doors'
 import type { Body } from '../body'
 import { gripPlace, gripWay, TwistKnob, type How } from '../knobs'
 import type { Grip, HeroJob, MoveSet } from '../move'
-import { comes, onIt, runOf, Work } from '../work'
+import { comes, goesOn, onIt, pushes, repeats, runOf, stick, Work } from '../work'
 import { before, crates } from './crates'
 import { seats } from './seats'
 import { works } from './works'
@@ -17,15 +17,15 @@ import { works } from './works'
 /** Whatever else he wants to do he does at once: hands that only use something let go. */
 export const LIGHT = { world: 0, hit: 0, dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0, stick: 0 } as const
 /** He has let go of it. What it does happens all the same if he jumped or rolled off before his hand was there: he has pressed the button. Only what he should have lifted stays where it is. */
-export const leaves = (b: Body) => { const w = b.work, next = b.found; w?.finish(); b.work = undefined; b.lead = undefined; if (w && !w.over && !w.o.long && w.how !== 'lift' && w.e.alive && b.e.alive && !(next instanceof Work && next !== w && next.e === w.e /* he has pressed again, and does it now */)) w.does() }
+export const leaves = (b: Body) => { const w = b.work, next = b.found; b.work = undefined; b.lead = undefined; if (w && !w.over && !w.called && !w.o.long && w.how !== 'lift' && w.e.alive && b.e.alive && !(next instanceof Work && next !== w && next.e === w.e /* he has pressed again, and does it now */)) w.does(); w?.finish() }
 /** What there is to work on: what offered itself, or what hero.do names. */
 export const finds = (how: How) => (b: Body) => { if (b.found instanceof Work) return; if (!b.target) return 'there is nothing to use within reach'; b.found = new Work(b.target, { how, run: runOf(b, b.target) }) }
-export const takes = (b: Body) => { b.work = b.found as Work; comes(b) }
-/** A job of the hands on a thing. each: what happens on every step while they are on it; its first beat after the reach is the moment at which the thing answers. */
-function on(how: How, say: string, beats: Record<string, number>, each?: (b: Body, w: Work) => void, more: Partial<HeroJob> = {}): HeroJob {
+export const takes = (b: Body) => { b.work = b.found as Work; if (b.work.after) goesOn(b); else comes(b) }
+/** A job of the hands on a thing. each: what happens on every step while they are on it; its first beat after the reach is the moment at which the thing answers. again: the beat, and how far through it, from which the next press may have it: whoever hammers on the button is no slower for it. */
+function on(how: How, say: string, beats: Record<string, number>, each?: (b: Body, w: Work) => void, more: Partial<HeroJob> = {}, again: readonly [beat: string, u: number] = [Object.keys(beats).at(-1)!, 0]): HeroJob {
   const first = Object.keys(beats)[0]
   return { of: 'go', like: 'stand', say, hands: 1, legs: 1, beats: { reach: 0.16, ...beats }, cut: LIGHT, when: finds(how), begin: takes,
-    step: (b: Body) => { const there = onIt(b, first); if (there === '') return ''; if (there) each?.(b, b.work!) }, end: leaves, look: {}, ...more }
+    step: (b: Body) => { const there = onIt(b, first); if (there === '') return ''; if (!there) return; const w = b.work!; each?.(b, w); if (w.next && b.beat === again[0] && b.u >= again[1]) repeats(b) }, end: leaves, look: {}, ...more }
 }
 /** Goes on as long as the button is held: the time of the move waits in this beat. How far it has come, 0 to 1. */
 function long(b: Body, w: Work, beat: string): number { if (!w.o.long) return b.beat === beat ? b.u : b.at(beat) ? 0 : 1; if (b.beat === beat && w.on) b.now.t -= STEP; return w.got }
@@ -39,7 +39,7 @@ export const hands: MoveSet = {
   use: { of: 'go', like: 'stand', say: text`[use] beside a thing: he does it in the way that thing needs.`, starts: { use: ['ground', 'air', 'hold', 'water'] }, legs: 1, cut: LIGHT, when: (b: Body) => b.target && b.free > 0 || b.load || b.on === 'ground' && b.flows && b.e.skills.hands && before(b) ? undefined : 'there is nothing to use within reach',
     begin: (b: Body) => { if (!b.target || !b.free) { if (!b.load) b.found = before(b); b.becomes(!b.load ? 'pull' : b.load.throwable ? 'toss' : 'set_down'); return } const w = new Work(b.target!, { run: runOf(b, b.target!) }); b.found = w; b.becomes(w.how) }, step: () => '', look: {} },
   touch: on('touch', text`[use] on anything else: a hand on it.`, { on: 0.2 }),
-  button: on('button', text`[use] at a button.`, { press: 0.1, back: 0.12 }, (b, w) => { if (b.at('press')) heave(b, 'press', 0.6); w.moves(b.beat === 'press' ? b.u : 1 - b.u) }),
+  button: on('button', text`[use] at a button.`, { press: 0.1, back: 0.12 }, (b, w) => { if (b.at('press')) heave(b, 'press', 0.6); w.moves(b.beat === 'press' ? b.u : 1 - b.u) }, {}, ['back', 0.4]),
   lever: on('lever', text`[use] at a lever.`, { pull: 0.26, rest: 0.08 }, (b, w) => { if (b.at('pull')) heave(b, 'pull', 0.8); w.moves(b.beat === 'pull' ? smooth(0, 1, b.u) : 1) }),
   valve: on('valve', text`[use] at a wheel: both hands, one after the other.`, { turn: 0.9, rest: 0.08 }, (b, w) => {
     // Ease into a broad, steady turn. The hands have time to trade places
@@ -50,7 +50,7 @@ export const hands: MoveSet = {
   crank: on('crank', text`[use] at a crank.`, { turn: 1.2, rest: 0.08 }, (b, w) => { const k = long(b, w, 'turn'); w.moves(w.o.long ? w.t : smooth(0, 1, k)) /* once round: with his weight in it nobody is quicker */ }),
   pump: on('pump', text`[use] at a pump: up and down.`, { down: 0.26, up: 0.26, again: 0.26, rest: 0.26 }, (b, w) => {
     if (w.o.long && w.on && b.beat === 'again') b.now.t -= 0.52; if (b.at('down') || b.at('again')) heave(b, 'pull', 0.8); const k = smooth(0, 1, b.u); w.moves(b.beat === 'down' || b.beat === 'again' ? k : 1 - k)
-  }),
+  }, {}, ['again', 0]),
   key: on('key', text`[use] at a lock.`, { put: 0.1, turn: 0.2, rest: 0.1 }, (b, w) => { for (const g of [w.spot.left, w.spot.right]) if (g.host instanceof TwistKnob) g.host.turn = b.beat === 'put' ? 0 : b.beat === 'turn' ? 1.3 * smooth(0, 1, b.u) : 1.3 }),
   cord: on('cord', text`[use] at a bell rope.`, { pull: 0.24, rest: 0.16 }, (b, w) => {
     if (b.at('pull')) heave(b, 'pull', 0.7)
@@ -60,7 +60,7 @@ export const hands: MoveSet = {
       nudge(w.spot.left, w, 'left', 0, -0.24 * k, 0)
       if (w.spot.right !== w.spot.left) nudge(w.spot.right, w, 'right', 0, -0.24 * k, 0)
     }
-  }),
+  }, {}, ['rest', 0.5]),
   plate: on('plate', text`[use] at a plate in the floor: with his foot.`, { press: 0.16, back: 0.1 }, (b, w) => { if (b.at('press')) heave(b, 'press', 0.8); w.moves(b.beat === 'press' ? b.u : 1 - b.u) }, { hands: 0 }),
   drawer: on('drawer', text`[use] at a drawer or a cupboard.`, { pull: 0.32, rest: 0.1 }, (b, w) => { if (b.at('pull')) heave(b, 'pull', 0.35); w.moves(b.beat === 'pull' ? smooth(0, 1, b.u) : 1) }),
   chest: on('chest', text`[use] at a chest: both hands on its lid.`, { lift: 0.5, rest: 0.05 }, (b, w) => { const k = b.beat === 'lift' ? smooth(0, 1, b.u) : 1; if (b.at('lift')) heave(b, 'heave', 0.6); w.moves(k); if (k > 0.55) w.lets(b) /* it falls open by itself */ }),
@@ -90,7 +90,9 @@ export const hands: MoveSet = {
   door: { of: 'go', like: 'run', say: text`Run at a door. If it does not open by itself: [use].`, starts: { use: 'ground' }, hands: 1, legs: 1, beats: { reach: 0.14, push: 0.5, rest: 0.3 }, cut: LIGHT, when: (b: Body) => finds('door')(b) ?? ('latch' in (b.found as Work).e || (b.found as Work).o.run ? undefined : 'it is no door'),
     begin: approach, step: through, end: leaves, look: {} },
   // ---- what is carried (char/carry.ts) ----
-  lift: { of: 'go', like: 'stand', say: text`[use] at something loose: small things in one hand, big ones over the head.`, hands: 1, legs: 0.35, beats: { reach: 0.2, up: 0.1 }, cut: { ...LIGHT, use: false }, when: finds('lift'), begin: (b: Body) => { takes(b); if (!b.work!.spot.both) b.work!.legs = 0.8 }, step: (b: Body) => onIt(b, 'up') === '' ? '' : undefined, end: leaves, look: {} },
+  // He goes up to it as fast as he likes, stops for it, and does not kick it away. Only when his hands are on it does it go up.
+  lift: { of: 'go', like: 'stand', say: text`[use] at something loose: small things in one hand, big ones over the head.`, hands: 1, legs: 1, beats: { reach: 0.2, up: 0.1 }, cut: { ...LIGHT, use: false }, when: finds('lift'), begin: (b: Body) => { takes(b); if (b.flows) b.work!.spares() },
+    step: (b: Body) => { const w = b.work; if (w && b.flows && !w.over) w.stops(b); const there = onIt(b, 'up'); if (there === '') return ''; if (w && b.flows) w.legs = b.lead || there ? 1 : w.out < 0 ? 0.35 : 0 }, end: (b: Body) => { b.work?.past?.(); leaves(b) }, look: {} },
   set_down: { of: 'go', like: 'stand', say: text`[crouch] while you carry something.`, starts: { crouch: 'ground' }, legs: 0.2, beats: { down: 0.34, rest: 0.08 }, when: (b: Body) => b.load ? undefined : 'he carries nothing',
     begin: (b: Body) => { b.load!.down(0.34); heave(b, 'press', 0.4) }, step: (b: Body) => { if (!b.load) return ''; if (b.at('rest')) b.load.lets() }, look: {} },
   toss: { of: 'go', like: 'stand', say: text`[use] again: it is thrown.`, legs: 0.9, beats: { wind: 0.12, go: 0.08, rest: 0.16 }, when: (b: Body) => b.load ? undefined : 'he carries nothing',
@@ -112,26 +114,31 @@ export const hands: MoveSet = {
     begin: (b: Body) => { const d = b.found as Door; b.host = d; d.bursts(b.e); b.jolt('hit', 0.12, { x: -Math.sin(b.yaw), y: 0, z: -Math.cos(b.yaw) }) }, step: (b: Body) => { (b.host as Door | undefined)?.pushedBy(b.e); b.go(0.94) }, end: (b: Body) => { b.host = undefined }, look: { clip: 'shield_dash', cut: { ram: [0.05, 0.22], through: [0.22, 0.3] }, part: 'upper', palm: 'fist', join: 0.1 } },
 }
 const _v = new Vector3(), _w = new Vector3()
+/** Does the stick rest, or point through the door? n: out of the leaf, to where he stands. */
+const wants = (b: Body, n: Vector3) => { const w = stick(b); return pushes(b) < 0.15 || w.x * n.x + w.z * n.z < -0.3 }
 // An inward swing starts with one step to the latch. At a pair of doors
-// stand between the two handles. At a single leaf stay beside its free end.
+// stand between the two handles. At a single leaf stay beside its free end:
+// it swings past before him, and he has the handle in his hand meanwhile.
+// Whoever holds the stick against the door means to go through it: he
+// steps aside for the leaf all the same, and goes on as soon as it is open.
 function approach(b: Body) {
   takes(b)
   const w = b.work!, d = w.e as Door
   if (!('latch' in d) || !d.swings || !d.swing || d.locked || d.t >= 0.3 || d.depth(b.e) <= 0) return
   w.pulling = true
-  const l = w.spot.left, normal = gripWay(l, l.out, _w)
+  const l = w.spot.left, normal = gripWay(l, l.out, _w), held = pushes(b) >= 0.15
+  if (held && !wants(b, normal)) return
+  const way = held ? stick(b) : undefined
   if (d.two) {
     const reach = b.shortArms ? 1.24 * b.arm : Math.max(b.r + 0.13, b.arm * 0.77)
     w.turn = Math.atan2(-normal.x, -normal.z)
-    b.lead = { x: d.pos.x + normal.x * reach, z: d.pos.z + normal.z * reach, yaw: w.turn, t: w.last }
+    b.lead = { x: d.pos.x + normal.x * reach, z: d.pos.z + normal.z * reach, yaw: w.turn, t: w.last, way, stops: true }
     w.near = reach + 0.03
   } else {
     const at = d.aside(b.e, _v), x = at.x, z = at.z
     const to = gripPlace(l, _v), dx = to.x - x, dz = to.z - z
-    // The nearer shoulder leads, on either side of the leaf.
-    const side = Math.sign(dx * normal.z - dz * normal.x)
-    w.turn = Math.atan2(dx, dz) + side * 0.46
-    b.lead = { x, z, yaw: w.turn, t: w.last }
+    w.turn = Math.atan2(-normal.x, -normal.z)
+    b.lead = { x, z, yaw: w.turn, t: w.last, way, stops: true }
     w.near = Math.max(w.near, Math.hypot(dx, dz) + 0.045)
   }
 }
@@ -149,8 +156,13 @@ function beyond(b: Body, w: Work) {
 
 /** Through a door. A hand on a locked door comes away when he turns away. */
 function through(b: Body): string | void {
-  const w = b.work!, d = w.e as Door, there = onIt(b, 'push')
+  const w = b.work!, d = w.e as Door
+  // He has pressed on the run: it gives way under his hand as one does that opens by itself.
+  if ('latch' in d && !w.pulling && b.flows && b.speed > 0.4 && d.nears(b.e)) { w.does(); d.pushedBy(b.e) }
+  const there = onIt(b, 'push')
   if (there === '') return ''
+  // Until his hand has hold of what he pulls, and it is open, he stands.
+  if (w.pulling) w.legs = b.lead || d.t > 0.4 || !wants(b, gripWay(w.spot.left, w.spot.left.out, _w)) ? 1 : 0
   if (!there || !('latch' in d)) return
   if (d.locked) {
     if (b.at('push')) { d.rattle(0.4); heave(b, 'press', 0.4) }
@@ -161,15 +173,27 @@ function through(b: Body): string | void {
     return b.t > 0.6 ? '' : undefined
   }
   if (w.pulling) {
-    if (d.two && b.at('push') && w.rests && (!b.steered || b.pad.push < 0.15)) {
-      const at = d.aside(b.e, _v), l = w.spot.left, n = gripWay(l, l.out, _w)
-      w.backing = d
-      const speed = Math.min(d.retreat, b.run)
-      if (speed > 1.85 && b.m.grounded) { b.vel.x = n.x * speed; b.vel.z = n.z * speed }
-      b.lead = { x: at.x + n.x * 0.16, z: at.z + n.z * 0.16, yaw: Math.atan2(-n.x, -n.z), t: 0.74 }
+    if (d.two && b.at('push')) {
+      const l = w.spot.left, n = gripWay(l, l.out, _w)
+      if (wants(b, n)) {
+        const at = d.aside(b.e, _v), speed = Math.min(d.retreat, b.run)
+        w.backing = d; w.legs = 1
+        if (speed > 1.85 && b.m.grounded) { b.vel.x = n.x * speed; b.vel.z = n.z * speed }
+        b.lead = { x: at.x + n.x * 0.16, z: at.z + n.z * 0.16, yaw: Math.atan2(-n.x, -n.z), t: 0.74, way: pushes(b) >= 0.15 ? stick(b) : undefined, stops: true }
+      }
     }
-    if (d.t > 0.25) w.lets(b)
-    return d.t > (d.two ? 0.85 : 0.45) ? '' : undefined
+    // It swings past him by itself once his arm is at its end.
+    const hurries = b.steered && pushes(b) > 0.3
+    if (d.two ? d.t > (hurries ? 0.015 : 0.25) : d.t > 0.45 || beyond(b, w)) w.lets(b)
+    if (hurries && d.t < 0.6) d.tugs()
+    // The way is free: round the end of the leaf and in.
+    const way = stick(b), free = d.t > 0.6
+    if (free && hurries && d.depth(b.e) > -0.35) {
+      if (w.backing) { b.vel.x = b.vel.z = 0; w.backing = undefined }
+      const to = d.within(b.e, d.depth(b.e) > 0.42 ? 0.2 : -0.6, _v), x = to.x - b.pos.x, z = to.z - b.pos.z
+      if (way.x * x + way.z * z > 0.1 * Math.hypot(x, z)) { b.lead = { x: to.x, z: to.z, yaw: b.yaw, t: 0.3, way }; w.legs = 1; b.now.t -= STEP; return }
+    }
+    return d.t > (d.two ? 0.85 : 0.6) ? '' : undefined
   }
   if (d.swings && d.t > 0.02 && b.speed < 0.4 && beyond(b, w)) w.lets(b)
   if (b.speed > 0.4 && d.swings) {
