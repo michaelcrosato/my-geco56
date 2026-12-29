@@ -258,8 +258,9 @@ export class Physics {
   /** What stops a camera: the same, but nothing that hides somebody only while he runs past it: a signboard, a barrel, a crate that stands alone. */
   private blocks = (c: RAPIER.Collider) => {
     if (!this.bars(c)) return false; const e = this.owners.get(c.handle); if (!e || e.tags.has('level')) return true
-    const known = this.lone.get(c); if (known !== undefined) return !known; if (faceOf(c.shape) >= BOARD) { this.lone.set(c, false); return true } this.doubts.push(c); return false
+    const known = this.lone.get(c); if (known !== undefined) return !known || this.stays.has(c); if (faceOf(c.shape) >= BOARD) { this.lone.set(c, false); return true } this.doubts.push(c); return false
   }
+  /** @internal Small things that are in a camera's way all the same: they have hidden somebody for too long. */ readonly stays = new Set<RAPIER.Collider>()
   /** Small things: do they stand alone? Found out behind the question in which a camera met them first, for the library takes none inside another; and anew when something was built or has gone. */
   private lone = new WeakMap<RAPIER.Collider, boolean>(); private readonly doubts: RAPIER.Collider[] = []; private count = 0
   /** Were some of those that a camera has just looked past no small things after all, but pieces of a wall? */
@@ -275,6 +276,13 @@ export class Physics {
     this.flush(); this.hero = hero; this.lens.radius = thin; const n = this.world.colliders.len(); if (n !== this.count) { this.count = n; this.lone = new WeakMap() }
     const cast = (groups: number) => this.world.castShape(from, NO_TURN, dir, this.lens, 0, max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups, undefined, undefined, this.blocks)?.time_of_impact ?? max; let far = cast(GROUPS.eyeQuery); if (this.doubts.length && this.mistaken()) far = cast(GROUPS.eyeQuery)
     return far > 0.02 ? far : cast(GROUPS.solidQuery) // whoever stands under a rib is seen as if it were not there
+  }
+  /** @internal The small thing that hides two places on somebody from an eye, if it does and is so far from him that an eye has room before it. */
+  hides(eye: Vector3, high: Vector3, low: Vector3, room: number, hero?: Entity): RAPIER.Collider | undefined {
+    this.flush(); this.hero = hero; const first = (to: Vector3) => {
+      const d = _v.subVectors(to, eye), l = d.length(); if (l < room) return; const hit = this.world.castRay(new RAPIER.Ray(eye, d.divideScalar(l)), l - room, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.eyeQuery, undefined, undefined, this.bars); return hit && this.lone.get(hit.collider) ? hit.collider : undefined
+    }
+    const c = first(high); return c && first(low) === c ? c : undefined
   }
   /** @internal Is something that stops a camera within r of a place? */
   tight(at: Vector3, r: number, hero?: Entity): boolean {

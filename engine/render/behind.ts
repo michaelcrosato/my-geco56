@@ -7,6 +7,7 @@
 // in frames and is seen on this machine only: rules hear of a camera by nothing but its yaw and its pitch.
 import { Vector3 } from 'three'
 import type { Entity } from '../core/entity'
+import type { Physics } from '../physics/physics'
 import { angleTo, clamp, damp, lerp, smooth, wrapAngle } from '../core/math'
 import type { CameraRig } from './camera'
 
@@ -14,6 +15,7 @@ import type { CameraRig } from './camera'
 export const OPERATOR = {
   /** Share of a hop that the picture goes along with, and how many metres above and below the ground he left it goes along with all of it. */ hop: [0.35, 2.2, 0.8],
   /** A landing so much higher or lower is another one: the picture sets out for it so many seconds before. */ landing: [0.6, 0.25],
+  /** Seconds for which something small may hide him, and metres that must be left between the two for the eye. */ small: [0.35, 1.7],
   /** How soon it is as high as it wants to be, and down with somebody who has ducked for so many seconds. */ high: 8, duck: [5, 0.25],
   /** Radians a second it comes round behind him at a run: for keys and controllers, and for thumbs on glass, which have more to do. */ turn: [0.9, 1.4],
   /** That needs so many seconds on his feet, and since the player looked about himself. Whoever has used the mouse in the last so many seconds turns the view alone. */ after: [0.5, 1.2, 8],
@@ -172,8 +174,17 @@ export class Behind {
         else last.copy(f)
       } else last.copy(f)
     }
-    rig.focus = d; return fov
+    if (o.collide !== false && !foe) this.stays(dt, at, T.height ?? 1.8, fresh); rig.focus = d; return fov
   }
+
+  /** Small things may pass before the lens, but not stay there: what has hidden him for a while is in the way like a wall, until he has gone on or somebody has turned the view. */
+  private stays(dt: number, at: Vector3, tall: number, fresh: boolean) {
+    const { g, yaw, three: { position: e } } = this.rig, { stays } = g.physics, { late } = this
+    if (late.on && (fresh || at.distanceToSquared(late.at) > 4 || Math.abs(wrapAngle(yaw - late.yaw)) > 0.7)) { stays.delete(late.on); late.on = undefined }
+    const c = late.on ? undefined : g.physics.hides(e, _a.set(at.x, at.y + 0.86 * tall, at.z), _b.set(at.x, at.y + 0.5 * tall, at.z), OPERATOR.small[1], this.who); late.t = c && !fresh ? late.t + dt : Math.max(0, late.t - 2 * dt)
+    if (c && late.t > OPERATOR.small[0]) { stays.add(c); late.on = c; late.at.copy(at); late.yaw = yaw; late.t = 0 }
+  }
+  private readonly late: { t: number; on?: ReturnType<Physics['hides']>; readonly at: Vector3; yaw: number } = { t: 0, at: new Vector3(), yaw: 0 }
 
   /** Wherever it stands and whatever it looks at, he stays in the picture: it nods to him, down or up, as far as that takes. */
   private keeps(at: Vector3, T: Walks, way: number, fov: number) {

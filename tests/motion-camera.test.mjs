@@ -74,6 +74,13 @@ test('small things that come between never move it; a wall made of the same crat
   const crates = await lawn(`for (let x = -3; x <= 3; x++) for (let y = 0; y < 3; y++) g.box({ pos: [x, y + 0.5, -2.6], size: [1, 1, 1] });`), W = await watch(crates, 'stop 0.5, back+run 0.2, stop 0.6'); assert.ok(W.every((f) => !f.inside && f.p[2] > -3.2 || f.p[1] > 3), 'nobody looks through a wall of crates'); await fine(crates)
 })
 
+test('small things may pass before the lens, but not stay: a board that has hidden him for a third of a second is stepped past, until he has gone on', async () => {
+  // He walks off and stands still where the board is right between the two, near the eye.
+  const s = await lawn(`g.box({ pos: [0, 2.32, -0.1], size: [1.5, 0.9, 0.08] })`), F = await watch(s, 'run 0.62, stop 1.6'), hides = F.map((f) => f.shown && !f.seen), last = F.at(-1); let long = 0, run = 0; for (const x of hides) { run = x ? run + STEP : 0; long = Math.max(long, run) }
+  assert.ok(long > 0.1, 'the board is between them'); assert.ok(long < 0.6, `hidden for ${long.toFixed(2)} s`); assert.ok(last.seen && last.p[2] > -0.1, `the eye is at ${last.p.map((v) => v.toFixed(1))}`); const own = operator(F).ownMost; assert.ok(own < 24, `it steps past at ${own.toFixed(0)} m/s`)
+  const G = await watch(s, 'run 1.2, stop 0.8'); assert.ok(G.at(-1).far > 4.3 && G.at(-1).seen, `then it is as far as ever: ${G.at(-1).far.toFixed(1)} m`); assert.equal(s.g.physics.stays.size, 0); await fine(s)
+})
+
 test('out in the open a wall that comes between never throws it up to look straight down, and it rises no faster than one can follow', async () => {
   const s = await lawn(wall(0, 3, 5, 0.4) + wall(-7, -4, 4, 4, 2.4) + wall(5, -6, 0.4, 7, 2.5)), F = await watch(s, 'left+run 0.9, ahead+sprint 1.1, right+sprint 1, back+sprint 1.8, right+run 0.7, back+sprint 0.8, left+sprint 1.6, stop 0.5'), rate = share(F.map((f, i) => i ? Math.abs(f.pitch - F[i - 1].pitch) / STEP : 0), 0.98), steep = F.filter((f) => f.pitch > 1).length / F.length
   assert.ok(most(F.map((f) => f.pitch)) < 1.25 && steep < 0.06 && rate < 3, `${told({ most: most(F.map((f) => f.pitch)), steep, rate })}`); assert.ok(F.every((f) => f.shown && !f.inside)); await fine(s)
