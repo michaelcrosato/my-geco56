@@ -33,9 +33,9 @@ class Eyes {
   /** Where the last noise came from that he turned to, seconds that he still looks there, and until he minds the next; and up to when he has listened. */ private readonly noise = new Vector3(); private hark = 0; private dull = 0; private heard = -1
   /** Did something make itself heard near him just now? Not he himself, nothing faint, no steps, and in a din he soon does not mind any more. */
   private hears({ at, who, speed, dt }: Feels): boolean {
-    this.hark -= dt; this.dull -= dt; const mix = who.g.audio?.mixer, log = mix?.log, now = who.g.time; if (log && this.dull < 0) for (let i = log.length - 1; i >= 0 && log[i].time > this.heard && log[i].time > now - 0.25; i--) {
-      const h = log[i], p = h.at; if (!p || h.lost === 'off' || h.volume < 0.12 || mix!.makers.get(h) === who /* online his own may come from where he was */ || /^(foot)?step/.test(h.name)) continue; const x = p[0] - at.x, z = p[2] - at.z, d2 = x * x + z * z; if (d2 > FAR * FAR || d2 < 1.2 || Math.abs(p[1] - at.y) > 5) continue
-      this.noise.set(p[0], p[1] < at.y + 0.3 ? at.y + 0.8 : p[1], p[2]); this.hark = fxRng.range(0.6, 1.3) * (speed > 4 ? 0.5 : 1); this.dull = this.hark + fxRng.range(0.6, 2.6); break
+    this.hark -= dt; this.dull -= dt; const all = who.g.audio?.mixer.noises, now = who.g.time; if (all && this.dull < 0) for (let i = all.length - 1; i >= 0 && all[i].time <= now /* not those of the scene before */ && all[i].time > this.heard && all[i].time > now - 0.25; i--) {
+      const h = all[i]; if (h.volume < 0.12 || h.who === who /* online his own may come from where he was */ || /^(foot)?step/.test(h.name)) continue; const x = h.x - at.x, z = h.z - at.z, d2 = x * x + z * z; if (d2 > FAR * FAR || d2 < 1.2 || Math.abs(h.y - at.y) > 5) continue
+      this.noise.set(h.x, h.y < at.y + 0.3 ? at.y + 0.8 : h.y, h.z); this.hark = fxRng.range(0.6, 1.3) * (speed > 4 ? 0.5 : 1); this.dull = this.hark + fxRng.range(0.6, 2.6); break
     } this.heard = now; return this.hark > 0
   }
   private way(f: Feels, yaw: number, far: number, y: number, much: number) { f.gaze(f.at.x + Math.sin(yaw) * far, y, f.at.z + Math.cos(yaw) * far, much) }

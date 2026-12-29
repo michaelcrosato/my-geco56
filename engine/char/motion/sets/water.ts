@@ -27,7 +27,7 @@ function strokes(b: Body, most: number, pull: number, drag: number, stops = 0.3)
   const { e, pad, vel: v } = b, still = e.rooted > 0, want = still ? 0 : pad.push * most, x = pad.way.x * want - v.x, z = pad.way.z * want - v.z, d = Math.hypot(x, z), a = Math.min(d, (want > 0.05 ? pull : drag) * e.speed / 5.5 * STEP); b.asked = want; if (d > 1e-6) { v.x += x / d * a; v.z += z / d * a }
   const s = b.speed; if (s > most) { const k = Math.max(most, s - stops * s * s * STEP) / s; v.x *= k; v.z *= k }
   if (!e.strafe && want > 0.05) b.yaw += clamp(angleTo(b.yaw, yawOf(pad.way.x, pad.way.z)), -4.5 * STEP, 4.5 * STEP)
-  b.stick = blocked(b) && want > 0.5 * most ? b.stick + STEP : Math.max(0, b.stick - 2 * STEP); streams(b, 1)
+  b.stick = blocked(b) && want > 0.25 * most ? b.stick + STEP * Math.min(1, 1.5 * pad.push) : Math.max(0, b.stick - 2 * STEP); streams(b, 1)
 }
 /** The way itself, off the ground: he neither falls nor stands. */
 function drifts(b: Body) { const m = b.m; m.free = Math.max(m.free, 0.04); b.rising = false; b.shift(); m.air = 0; b.fell = 0; b.off = 0; b.carried = true }
@@ -46,9 +46,11 @@ function under(b: Body, up: number, eager = 5, legs = 0.24, glides = false): boo
 const slows = (b: Body, deep: number) => { const v = Math.max(1, -b.vel.y); return v / Math.max(0.35, b.pos.y - b.sea.top + deep) }
 /** Seconds ago that he was thrown about, or dived: how he comes into the water. */
 const FLAT = ['knockdown', 'pitched', 'flung', 'bonk', 'slumped', 'whoops'], LAIN = ['floored', 'face_down', 'dazed', 'get_up', 'push_up', 'roll_aside', 'belly', 'belly_up'], lately = (b: Body, ...moves: string[]) => moves.some((m) => b.since(m) < 0.07)
+/** Metres further in at which an edge is felt for again: one place may lie in the slit between two planks. */ const PLANKS = [0, 0.09, 0.15]
 /** The edge of a quay or a boat before him, low enough over the water: its height. Which way it faces is in b.out, how far off it is in b.mark. */
 function bank(b: Body): number | undefined {
-  blocked(b); if (b.mark > 2) { const a = b.yaw; b.out.set(-Math.sin(a), 0, -Math.cos(a)); b.mark = b.r } const top = b.around.top(b.out, 1.25 * b.h / 1.78, 0.6, _a.copy(b.pos).addScaledVector(b.out, b.r - b.mark)); return top !== undefined && top > b.pos.y - 0.15 ? top : undefined
+  blocked(b); if (b.mark > 2) { const a = b.yaw; b.out.set(-Math.sin(a), 0, -Math.cos(a)); b.mark = b.r } _a.copy(b.pos).addScaledVector(b.out, b.r - b.mark)
+  for (const deeper of PLANKS) { const top = b.around.top(b.out, 1.25 * b.h / 1.78, 0.6, _a.addScaledVector(b.out, -deeper)); if (top !== undefined && top > b.pos.y - 0.15) return top } return undefined
 }
 /** Of crouch and jump the last press counts, for a thumb that holds crouch down by itself. */ const dips = (b: Body) => b.pad.down('crouch') && b.pad.since('crouch') < b.pad.since('jump')
 /** At the surface: with the speed of a kick he shoots out of it. */ const shoots = (b: Body) => b.vel.y > RISES + 0.4 ? 'breach' : ''

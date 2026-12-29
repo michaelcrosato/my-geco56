@@ -101,6 +101,18 @@ test('whoever swims draws waves behind him, more the faster he is, and lies calm
   assert.ok(out.walk[0] > 0.003 && out.sprint[0] > out.walk[0], `waves behind him: ${JSON.stringify(out)}`); for (const [, low, high] of Object.values(out)) assert.ok(low > -0.2 && high < 0.03 && high - low < 0.08, `he goes up and down: ${JSON.stringify(out)}`); assert.equal(W, s.g._wakes); await done(s)
 })
 
+test('somebody lets the water out while he swims in it: he drops from where one sees him, and is not lifted onto his feet first', async () => {
+  for (const level of [1.4, 4]) {
+    const s = await lawn(`g.state.sea = g.water({ level: ${level}, kind: 'lake', area: { at: [0, 0], size: [40, 40] }, dig: false, plants: false })`), h = s.g.state.hero, bone = h.model.getObjectByName('pelvis'), at = h.pos.clone(); h.pos.set(0, level, 0); h._snap(); await film(s, 'walk 2', { take: () => false }); assert.equal(h.motion.name, 'swim')
+    const from = bone.getWorldPosition(at).y; s.g.state.sea.remove(); let high = 0; await film(s, 'walk 0.5', { take: () => { high = Math.max(high, bone.getWorldPosition(at).y - from); return false } }); assert.ok(high < 0.06, `${level} m deep: his hips go up by ${(100 * high).toFixed(0)} cm`); await film(s, 'walk 1', { take: () => false }); assert.ok(h.motion.name === 'go' && h.pos.y < 0.05, `${h.motion.name} at ${h.pos.y}`); await done(s)
+  }
+})
+
+test('planks: he gets out onto a raft wherever it meets him, also where a slit between two planks lies under his hands', async () => {
+  const s = await lawn(`for (let i = 0; i < 12; i++) g.box({ pos: [i * 0.5, 2.3, 0], size: [0.47, 0.12, 4] }); g.box({ pos: [2.75, 2.15, 0], size: [5.6, 0.14, 0.2] }); g.water({ level: 2, kind: 'lake', area: { at: [0, 0], size: [40, 40] }, dig: false, plants: false })`), h = s.g.state.hero
+  for (const off of [0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42]) { h.vel.set(0, 0, 0); h.pos.set(-3 - off, 2, 0.7); h.yaw = Math.PI / 2; h._snap(); await film(s, 'left+walk 5', { take: () => h.grounded && !h.swimming && h.pos.y > 2.2 }); assert.ok(h.pos.y > 2.2, `from ${-3 - off}: ${h.motion.name} at ${h.pos.toArray().map((v) => v.toFixed(2))}`) } await done(s)
+})
+
 test('a place that turns the view turns the way the stick goes with it, unless a hand has just turned that', async () => {
   const s = await lawn(`g.camera.hint({ at: [0, 1, 0], r: 6, yaw: 1.4 })`), rig = s.g.player.camera; await film(s, 'stop 3', { take: () => false }); assert.ok(Math.abs(rig.yaw - 1.4) < 0.1, `${rig.yaw}`); rig.yaw = 0; rig.idle = 0; await film(s, 'stop 0.6', { take: () => false }); assert.ok(rig.yaw < 0.05, `at once: ${rig.yaw}`); await done(s)
 })
