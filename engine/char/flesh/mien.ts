@@ -3,7 +3,7 @@
 import { Object3D, Quaternion, Vector3 } from 'three'
 
 /** What stands on the model for its face, in plain numbers. K: metres that 1 is for its head, in the lengths of its bones; up: turns from the axes of the body into those of the head, and of the jaw. */
-export interface Features { K: number; up: number[]; low: number[]; eyes: { bone: string; lids?: [string, string]; /** How far its upper lid has to turn to close, and its lower one. */ shut: number; rise: number }[]; mouth: boolean; brows: boolean; /** How far the mouth opens, as a share of that of a person. */ gape: number }
+export interface Features { K: number; up: number[]; low: number[]; eyes: { bone: string; lids?: [string, string]; /** How far its upper lid has to turn to close, and its lower one. */ shut: number; rise: number }[]; mouth: boolean; brows: boolean; /** How far the mouth opens, as a share of that of a person: one that is sewn up tugs at its stitches. */ gape: number }
 /** lid: how far the upper lids hang, 1 is closed and below 0 wide open; squint: how far the lower ones come up; brow: higher, or lower; tilt: 1 the inner ends up in sorrow, -1 down in anger; jaw: how open; smile: corners up, or down; wide: apart, or pursed; lip: the upper lip shows teeth; low: the lower one does; down: where he looks; shake: he trembles. */
 type Show = readonly [lid: number, squint: number, brow: number, tilt: number, jaw: number, smile: number, wide: number, lip: number, low: number, down: number, shake: number]
 const SHOWS: Record<string, Show> = {
@@ -14,7 +14,7 @@ const SHOWS: Record<string, Show> = {
 }
 const LID = 0, SQUINT = 1, BROW = 2, TILT = 3, JAW = 4, SMILE = 5, WIDE = 6, LIP = 7, LOW = 8, DOWN = 9, SHAKE = 10, N = 11
 /** What a mouth does while it speaks: jaw, wide, lip, low; and how long it stays so, in seconds. */
-const SOUNDS = [[0.62, 0.15, 0.1, 0.2, 0.12], [0.3, 0.7, 0.25, 0.2, 0.1], [0.42, -0.75, 0, 0.05, 0.12], [0, 0, 0, 0, 0.06], [0.2, -0.95, 0, 0, 0.1], [0.1, 0.25, 0, 0.45, 0.07], [0.48, 0.35, 0.15, 0.15, 0.11]] as const
+const SOUNDS = [[1, 0.15, 0.15, 0.3, 0.13], [0.55, 0.75, 0.3, 0.3, 0.1], [0.72, -0.75, 0, 0.1, 0.12], [0, 0, 0, 0, 0.06], [0.36, -0.95, 0, 0, 0.1], [0.2, 0.3, 0.1, 0.5, 0.07], [0.85, 0.4, 0.2, 0.25, 0.11]] as const
 const _q = new Quaternion(), _r = new Quaternion(), _v = new Vector3(), _x = new Vector3(1, 0, 0), ease = (x: number) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x) }
 
 /** One bone of a face: how it rests, and what leads from the axes of the body into those of what it hangs on. */
@@ -52,8 +52,8 @@ export class Mien {
     const jump = 1 - Math.exp(-dt * 42); this.left += (this.aimL + eyes.left - this.left) * jump; this.down += (this.aimD + eyes.down + now[DOWN] - this.down) * jump; const left = Math.max(-0.62, Math.min(0.62, this.left)), down = Math.max(-0.42, Math.min(0.5, this.down))
     // Speech: one shape of the mouth after the other, as open as the voice is loud.
     this.speaks += ((talks ? 1 : 0) - this.speaks) * (1 - Math.exp(-dt * 16))
-    if (talks && this.t > this.next) { this.sound = SOUNDS[Math.floor(rnd() * SOUNDS.length)]; this.next = this.t + this.sound[4] * (0.8 + rnd() * 0.7) } const loud = level ? 0.25 + 1.1 * level() : 0.75 + 0.25 * Math.sin(this.t * 2.3) * Math.sin(this.t * 1.1 + 2), quick = 1 - Math.exp(-dt * 24)
-    for (let i = 0; i < 4; i++) say[i] += ((talks ? this.sound[i] * (i ? 1 : level ? Math.min(1, level() * 1.2) : loud) : 0) - say[i]) * quick
+    if (talks && this.t > this.next) { this.sound = SOUNDS[Math.floor(rnd() * SOUNDS.length)]; this.next = this.t + this.sound[4] * (0.8 + rnd() * 0.7) } const loud = level ? Math.min(1.05, 0.3 + 1.7 * level()) /* it is seen from some metres away */ : 0.75 + 0.25 * Math.sin(this.t * 2.3) * Math.sin(this.t * 1.1 + 2), quick = 1 - Math.exp(-dt * 24)
+    for (let i = 0; i < 4; i++) say[i] += ((talks ? this.sound[i] * (i ? 1 : loud) : 0) - say[i]) * quick
     const s = this.speaks, Y = yawn * yawn * (3 - 2 * yawn), shake = now[SHAKE] ? now[SHAKE] * Math.sin(this.t * 61) * 0.6 : 0, laugh = this.name === 'laugh' ? 0.5 + 0.5 * Math.sin(this.t * 19) : 1, jaw = Math.min(1.1, now[JAW] * (1 - 0.65 * s) * (0.6 + 0.4 * laugh) + say[0] * s + Y * 1.05) * f.gape, wide = now[WIDE] * (1 - 0.4 * s) + say[1] * s - Y * 0.35, smile = now[SMILE] * (1 - 0.25 * s) - Y * 0.2, up = now[LIP] * (1 - 0.5 * s) + say[2] * s + Y * 0.4, lo = now[LOW] * (1 - 0.5 * s) + say[3] * s + Y * 0.2
     const lid = Math.max(blink, now[LID], Y * 0.85) + (now[LID] < 0 ? now[LID] * (1 - blink) : 0), squint = Math.max(now[SQUINT], Y * 0.6, blink * 0.4)
     for (const e of this.eyes) {

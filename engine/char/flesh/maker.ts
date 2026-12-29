@@ -163,7 +163,7 @@ export interface FleshHornsOptions { /** Their colour. */ color?: Tint; /** 1 as
 export interface FleshWearOptions {
   /** Its colour. */
   color?: Tint
-  /** A second colour: of a pattern, of the band of a hat, of glass. */
+  /** A second colour: of a pattern, of the band of a hat, of the lining of a cape. */
   second?: Tint
   /** Colour of hems, cuffs, collar and laces. Default a darker one of its own. */
   trim?: Tint
@@ -264,7 +264,7 @@ export class BodyMaker {
   }
   /** Takes off what he would wear by himself: 'top', 'legs', 'feet', 'hair', or everything. */
   bare(...what: ('top' | 'legs' | 'feet' | 'hair')[]) { this.recipe.bare.push(...(what.length ? what : ['top', 'legs', 'feet', 'hair'])); return this }
-  /** Leaves out flesh, for whoever is put together from parts of your own: b.without('arms', 'legs'). */
+  /** Leaves out flesh, for whoever is put together from parts of your own: b.without('arms', 'legs'). Hands and feet go with them, unless you ask for some: b.without('arms').hands('mitten'). */
   without(...what: ('trunk' | 'arms' | 'legs' | 'hands' | 'feet' | 'neck')[]) { this.recipe.without.push(...what); return this }
   /** Something of your own, made with the words of g.model: b.put('head', (m) => { m.paint('copper'); m.ball(0.16).at(0, 0.16) }). Each place has its own zero: x to his left, y up, z ahead, as he stands with his arms down; sizes are metres of somebody 1.8 m tall. */
   put(place: FleshPlace, make: (m: Maker) => void, o: FleshPutOptions = {}) {

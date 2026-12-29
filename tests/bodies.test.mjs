@@ -43,7 +43,7 @@ test('a face blinks, feels and speaks by itself', async () => {
   try {
     const face = () => s.eval((g) => { const m = g.state.a.model, q = (n) => m.getObjectByName(n).quaternion.toArray(); return { lid: q('lid_up_0'), jaw: q('jaw'), brow: q('brow_l') } }), off = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.reduce((s2, x, i) => s2 + x * b[i], 0)))); await s.run(0.5); const calm = await face(); let most = 0
     for (let i = 0; i < 60; i++) { await s.run(0.1); most = Math.max(most, off((await face()).lid, calm.lid)) } assert.ok(most > 0.4, `its lids moved by ${most}`)
-    await s.eval((g) => g.state.a.feel('rage', 0)); await s.run(0.6); const rage = await face(); assert.ok(off(rage.brow, calm.brow) > 0.2 && off(rage.jaw, calm.jaw) > 0.05, 'rage shows'); await s.eval((g) => { g.state.a.feel('calm', 0); g.state.a.talk(3) }); most = 0; for (let i = 0; i < 20; i++) { await s.run(0.1); most = Math.max(most, off((await face()).jaw, calm.jaw)) } assert.ok(most > 0.06, `its mouth opened by ${most}`)
+    await s.eval((g) => g.state.a.feel('rage', 0)); await s.run(0.6); const rage = await face(); assert.ok(off(rage.brow, calm.brow) > 0.2 && off(rage.jaw, calm.jaw) > 0.05, 'rage shows'); await s.eval((g) => { g.state.a.feel('calm', 0); g.state.a.talk(3) }); most = 0; for (let i = 0; i < 20; i++) { await s.run(0.1); most = Math.max(most, off((await face()).jaw, calm.jaw)) } assert.ok(most > 0.16 /* so that one sees it from across a street */, `its mouth opened by ${most}`)
   } finally { s.close() }
 })
 test('mistakes say what to do', async () => {
