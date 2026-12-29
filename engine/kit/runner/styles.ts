@@ -15,15 +15,15 @@ import type { Lay } from './strip'
 export type RunnerBeside = 'land' | 'street' | 'roofs' | 'ruins' | 'river' | 'stars'
 /** What stands on the way, by its kind: names of the kit's own drawings, of plants and stones of g.scatter, of library models, or models of your own; in a list one of them each time. */
 export interface RunnerThingsOptions {
-  /** To be jumped over. */ low?: Thing
-  /** To slide under. */ high?: Thing
-  /** To go round. */ wall?: Thing
-  /** To run on top of. */ deck?: Thing
-  /** Up onto one of those, or into the air. */ ramp?: Thing
-  /** To grind along. */ rail?: Thing
-  /** A wall beside the way to run along. */ side?: Thing
-  /** What comes towards him. */ mover?: Thing
-  /** What rolls across. */ roller?: Thing
+  /** To be jumped over. Ours: 'barrier' 'cones' 'crates' 'beam' 'ruin' 'pipes' 'graves' 'beams'. */ low?: Thing
+  /** To slide under. Ours: 'boom' 'fallen' 'lintel' 'washing' 'highBeams'. */ high?: Thing
+  /** To go round. Ours: 'street' 'boulders' 'stump' 'idol' 'roofs' 'tomb' 'pods'. */ wall?: Thing
+  /** To run on top of. Ours: 'bank' 'mesa' 'basalt' 'logs' 'terrace' 'crypt' 'haycart' 'cargo' 'module' 'tram' 'container' 'shed'. */ deck?: Thing
+  /** Up onto one of those, or into the air. Ours: 'plankRamp' 'stoneRamp' 'metalRamp'. */ ramp?: Thing
+  /** To grind along. Ours: 'pipeRail' 'poleRail'. */ rail?: Thing
+  /** A wall beside the way to run along. Ours: 'board' 'face'. */ side?: Thing
+  /** What comes towards him. Ours: 'car' 'roundStone' 'crates' 'drone' 'drift'. */ mover?: Thing
+  /** What rolls across. Ours: 'barrel' 'rollingLog' 'roundStone'. */ roller?: Thing
   /** What stands across the way at the finish. */ finish?: RunnerModel
 }
 /** Colours, as '#rrggbb', of what the kit itself draws. */

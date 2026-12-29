@@ -37162,47 +37162,47 @@
     "low": {
      "type": "Thing",
      "optional": true,
-     "doc": "To be jumped over."
+     "doc": "To be jumped over. Ours: 'barrier' 'cones' 'crates' 'beam' 'ruin' 'pipes' 'graves' 'beams'."
     },
     "high": {
      "type": "Thing",
      "optional": true,
-     "doc": "To slide under."
+     "doc": "To slide under. Ours: 'boom' 'fallen' 'lintel' 'washing' 'highBeams'."
     },
     "wall": {
      "type": "Thing",
      "optional": true,
-     "doc": "To go round."
+     "doc": "To go round. Ours: 'street' 'boulders' 'stump' 'idol' 'roofs' 'tomb' 'pods'."
     },
     "deck": {
      "type": "Thing",
      "optional": true,
-     "doc": "To run on top of."
+     "doc": "To run on top of. Ours: 'bank' 'mesa' 'basalt' 'logs' 'terrace' 'crypt' 'haycart' 'cargo' 'module' 'tram' 'container' 'shed'."
     },
     "ramp": {
      "type": "Thing",
      "optional": true,
-     "doc": "Up onto one of those, or into the air."
+     "doc": "Up onto one of those, or into the air. Ours: 'plankRamp' 'stoneRamp' 'metalRamp'."
     },
     "rail": {
      "type": "Thing",
      "optional": true,
-     "doc": "To grind along."
+     "doc": "To grind along. Ours: 'pipeRail' 'poleRail'."
     },
     "side": {
      "type": "Thing",
      "optional": true,
-     "doc": "A wall beside the way to run along."
+     "doc": "A wall beside the way to run along. Ours: 'board' 'face'."
     },
     "mover": {
      "type": "Thing",
      "optional": true,
-     "doc": "What comes towards him."
+     "doc": "What comes towards him. Ours: 'car' 'roundStone' 'crates' 'drone' 'drift'."
     },
     "roller": {
      "type": "Thing",
      "optional": true,
-     "doc": "What rolls across."
+     "doc": "What rolls across. Ours: 'barrel' 'rollingLog' 'roundStone'."
     },
     "finish": {
      "type": "RunnerModel",
