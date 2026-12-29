@@ -17,7 +17,7 @@ export interface Tile {
   /** The youngest of these, without its sign. */ hot: number
   /** How far an edge runs ahead or stays behind here, -1 to 1: no edge of anything that grows is a circle. */ rough: Float32Array
   /** What growth makes of each place: 0 nothing gets in, 1 as fast as anywhere. */ may?: Float32Array
-  /** Counts its changes, for whoever shows it. */ turn: number
+  /** Another number after each change, that no square ever had before: for whoever shows it. */ turn: number
 }
 /** Something that comes or goes at a place: a round one, a rectangle, or a line. */
 export interface Stroke {
@@ -79,7 +79,7 @@ export class Cells {
     this.tiles[k] = t = { key: k, a: new Float32Array(ALL).fill(this.even[k]), when: new Int32Array(ALL), hot: 0, rough, turn: 0 }; this.many++; return t
   }
   /** Something in it is another number now. */
-  private touched(t: Tile) { t.turn++; this.news(t.key) }
+  private touched(t: Tile) { this.news(t.key); t.turn = this.turn }
   /** That square is another one now, and so are those before it, which have its first places at their rim. */
   private news(k: number) { const { n, fresh } = this; this.turn++; for (const s of k % n ? k >= n ? [k, k - 1, k - n, k - n - 1] : [k, k - 1] : k >= n ? [k, k - n] : [k]) fresh.add(s) }
   private wake(k: number) {

@@ -9,7 +9,7 @@ import { SIDE, type Cells } from './cells'
 /** So many squares are looked at in a step, and so many made anew. */ const LOOKS = 64, FEW = 3, /** Metres around those who play within which a wide land has sheets: farther away everybody rests. */ NEAR = 430
 /** body: none where a square has frost, but no water. */ interface Sheet { body?: any; /** For each corner the height of the ice, NaN where there is none. */ y: Float32Array; /** What its square and those behind it were like when it was made. */ was: number }
 export class Ice {
-  private readonly sheets = new Map<number, Sheet>(); /** The veil that it belongs to. */ of?: Veil; private next = 0; private pools: Water[] = []; private asked = -1
+  private readonly sheets = new Map<number, Sheet>(); /** The veil that it belongs to. */ of?: Veil; private next = 0; private pools: Water[] = []; private asked = -1; /** Another number for other water. */ private sum = 0
   constructor(readonly g: Game) {}
   /** The height of the ice at a place, if there is any: the same triangles that people stand on. */
   at(x: number, z: number): number | undefined {
@@ -25,8 +25,11 @@ export class Ice {
   /** Once in every step: some squares after the others, whether frost has come or gone there. Before anybody sees the scene all of them. */
   tick(veils: readonly Veil[]) {
     const { g } = this, v = this.of?.alive ? this.of : veils.find((v) => v._o.freezes); if (v !== this.of) { this.clear(); this.of = v } if (!v) return; const { tick } = g.clock, { all } = g.water
-    if (all.length !== this.asked || tick % 60 === 0) { this.asked = all.length; this.pools = all.filter((w) => w.alive && w.kind !== 'lava' && w.kind !== 'ice') } if (!this.pools.length) return
-    const c = v._cells, { n } = c, first = tick < 3; let left = first ? Infinity : FEW
+    const c = v._cells, { n } = c; if (all.length !== this.asked || tick % 60 === 0) {
+      // Water that has come, gone or risen: all sheets are looked at anew.
+      this.asked = all.length; let sum = 0; this.pools = all.filter((w) => w.alive && w.kind !== 'lava' && w.kind !== 'ice'); for (const w of this.pools) sum = sum * 1.7 + w.level + 9; if (sum !== this.sum) { this.sum = sum; for (const [k, s] of this.sheets) if (this.pools.length) s.was = NaN; else this.drop(k, s, c) }
+    }
+    if (!this.pools.length) return; const first = tick < 3; let left = first ? Infinity : FEW
     if (!this.wide) { for (let i = first ? n * n : LOOKS; i > 0 && left > 0; i--) { this.next = (this.next + 1) % (n * n); if (this.lay(this.next, c)) left-- } return }
     // Squares around everybody who plays, one ring of rows after the other.
     const here = g.players.flatMap((p) => p.entity ? [p.entity.place] : []), m = Math.ceil(NEAR / c.side), row = m * 2 + 1, sum = here.length * row * row; if (!sum) return
@@ -35,8 +38,8 @@ export class Ice {
   }
   /** Makes the sheet of one square anew, if that is another one now. False if there was nothing to do. */
   private lay(k: number, c: Cells): boolean {
-    const { g, sheets } = this, { n, cell, side } = c, t = c.tiles[k], old = sheets.get(k); if (!old && !t && c.even[k] < FIRM) return false; const like = (q: number) => q >= n * n ? 0 : c.tiles[q] ? c.tiles[q]!.turn + 1 : -c.even[q], now = like(k) * 3 + like(k + 1) * 5 + like(k + n) * 7 + like(k + n + 1) * 11; if (old?.was === now) return false; if (old) old.was = now
-    const X = c.x0 + (k % n) * side, Z = c.z0 + Math.floor(k / n) * side, here = this.pools.filter((w) => { const b = w.bounds; return b[0] < X + side + 1 && b[2] > X - 1 && b[1] < Z + side + 1 && b[3] > Z - 1 }); if (!here.length) { if (!old) sheets.set(k, { y: NONE, was: now }); return false }
+    const { g, sheets } = this, { n, cell, side } = c, old = sheets.get(k); if (!old && !c.tiles[k] && c.even[k] < FIRM) return false; const now = like(like(like(like(0, c, k), c, k + 1), c, k + n), c, k + n + 1); if (old?.was === now) return false; if (old) old.was = now
+    const X = c.x0 + (k % n) * side, Z = c.z0 + Math.floor(k / n) * side, here = this.pools.filter((w) => { const b = w.bounds; return b[0] < X + side + 1 && b[2] > X - 1 && b[1] < Z + side + 1 && b[3] > Z - 1 }); if (!here.length) { if (old?.body) this.drop(k, old, c); sheets.set(k, { y: NONE, was: now }); return !!old?.body }
     const y = new Float32Array(WIDE * WIDE).fill(NaN), u = k % n * SIDE, v = Math.floor(k / n) * SIDE; let any = false, wet = false, same = !!old
     for (let j = 0, o = 0; j < WIDE; j++) for (let i = 0; i < WIDE; i++, o++) { if (c.get(u + i, v + j) >= (old && old.y[o] === old.y[o] ? THAWS : FIRM)) { const x = X + (i + 0.5) * cell, z = Z + (j + 0.5) * cell, h = this.top(x, z, here); if (h > -1e5) { y[o] = h; any = true; if (!wet && (i + j) % 4 === 0) wet = this.bed(x, z) < h } } same &&= y[o] === old!.y[o] || y[o] !== y[o] && old!.y[o] !== old!.y[o] }
     if (same) return false; if (!any || !wet) { if (old?.body) this.drop(k, old, c); sheets.set(k, { y: NONE, was: now }); return true }
@@ -47,6 +50,7 @@ export class Ice {
   private drop(k: number, s: Sheet, c: Cells) { this.sheets.delete(k); if (!s.body) return; this.g.physics.leave(s.body, true); this.g.physics.dirty = true; this.told(c.x0 + (k % c.n) * c.side, c.z0 + Math.floor(k / c.n) * c.side, c.side) }
   /** Whoever plans ways hears of it. */
   private told(x: number, z: number, side: number) { this.g.nav?.dirty([x + side / 2, 0, z + side / 2], side * 0.75) }
-  clear() { for (const s of this.sheets.values()) if (s.body) this.g.physics.leave(s.body, true); this.sheets.clear(); this.of = undefined; this.next = 0; this.pools = []; this.asked = -1 }
+  clear() { for (const s of this.sheets.values()) if (s.body) this.g.physics.leave(s.body, true); this.sheets.clear(); this.of = undefined; this.next = this.sum = 0; this.pools = []; this.asked = -1 }
 }
 const WIDE = SIDE + 1, NONE = new Float32Array(WIDE * WIDE).fill(NaN)
+/** One number out of those before and what a square is like now. */ const like = (h: number, c: Cells, k: number) => Math.imul(h ^ (c.tiles[k] ? c.tiles[k]!.turn + 1 : -Math.round(c.even[k] * 4096) - 1), 16777619)
