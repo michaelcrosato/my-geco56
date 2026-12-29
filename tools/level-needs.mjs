@@ -1,6 +1,6 @@
 // Writes engine/needs/level.json: which library assets every style of place needs, read from the styles themselves.
 // Run it after changing styles.ts, themes.ts, fixtures.ts or town.ts: node tools/level-needs.mjs
-import { build } from 'esbuild'
+import { esbuild as build } from './bundle.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'

@@ -176,6 +176,15 @@ test('an arrangement of a game\'s own: from one of ours, with other players, in 
   })
   assert.equal(r.now, 'lane'); assert.equal(r.bpm, 96); assert.deepEqual(r.packed, [true, true, true]); for (const k of ['lane', 'quay']) assert.ok(r[k] > -45 && Math.abs(r[k] - r.folk) < 5, JSON.stringify(r)); assert.deepEqual(await s.errors(true), []); await s.close()
 })
+test('a single note of any instrument sounds at its pitch, brings its recording along, and says what it does not know', async () => {
+  const s = await play(`g.state.play = (who: string, note: any, o: any) => g.music.note(who, note, o); for (const who of ['flute', 'harp', 'timpani']) g.music.note(who, 60, { volume: 0 })`)
+  const r = await s.eval(async (g) => {
+    const c = g.audio.ctx, ear = c.createAnalyser(), wait = (ms) => new Promise((r) => setTimeout(r, ms)); ear.fftSize = 16384; g.audio.mixer.graph.bus.music.connect(ear); await wait(400); g.state.play('flute', 'A4', { seconds: 1.5 }); g.state.play('timpani', undefined, { volume: 0.5, delay: 9 }); g.state.play('harp', 62.5, { pan: -1, delay: 9 }); await wait(700)
+    const f = new Float32Array(ear.frequencyBinCount); ear.getFloatFrequencyData(f); let k = 0; for (let i = 0; i < f.length; i++) if (f[i] > f[k]) k = i
+    const says = (fn) => { try { fn(); return '' } catch (e) { return e.message } }; return { state: c.state, hz: k * c.sampleRate / ear.fftSize, db: f[k], log: g.audio.mixer.log.map((x) => `${x.name} ${x.from}`), who: says(() => g.state.play('harb', 'A4')), what: says(() => g.state.play('harp', 'H4')) }
+  })
+  assert.deepEqual(r.log, ['note flute 69 library', 'note timpani 60 library', 'note harp 62.5 library']); assert.match(r.who, /nobody plays that[^]*harp/); assert.match(r.what, /"H4"\) is not a note[^]*A4/); if (r.state === 'running') assert.ok(Math.abs(r.hz - 440) < 6 && r.db > -70, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
+})
 test('mistakes in an arrangement say what to do', async () => {
   const wrong = async (style) => { const s = await play('g.box({ pos: [0, 0] })', { config: `styles: { lane: ${style} }` }), [e] = await s.errors(); await s.close(); return e ?? 'nothing' }
   for (const [style, re] of [["{ like: 'folkk' }", /'folkk' is no style[^]*folk/], ["{ like: 'folk', chords: { A: 'I|Vx|IV' } }", /'Vx', which is no chord[^]*V7sus4/], ["{ like: 'folk', parts: [{ inst: 'celeste', role: 'melody' }] }", /nobody plays 'celeste'[^]*celesta/], ["{ like: 'folk', parts: [{ inst: 'frame', role: 'drum', play: 'x..q' }] }", /frame cannot read 'x\.\.q'[^]*X loud/], ["{ like: 'folk', without: ['sax'] }", /'sax' does not play in 'folk' anyway/], ["{ bpm: 90 }", /does not say what it starts from/], ["{ like: 'folk', keys: ['H'] }", /'H' is not a note/]]) { const e = await wrong(style); assert.match(e, re); assert.match(e, /Fix: /) }

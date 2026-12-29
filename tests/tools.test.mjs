@@ -206,7 +206,7 @@ test('all runs of a user see each other\'s open games, also from boxes that coun
   const long = new Date(Date.now() - 60000); fs.utimesSync(file, long, long); assert.ok(!there(), 'and no longer'); assert.ok(!fs.existsSync(file))
 })
 test('a program is written in plain letters, or each of its millions would take two bytes: texts, patterns and marks stay what they were, and every error still names its place', async () => {
-  const { build } = await import('esbuild'), code = `const tag = (l, ...x) => l.join('|') + x, one = 'é — ü', two = \`Größe \${one}\`, three = tag\`Straße \${2} ñ\`
+  const { esbuild: build } = await import('../tools/bundle.mjs'), code = `const tag = (l, ...x) => l.join('|') + x, one = 'é — ü', two = \`Größe \${one}\`, three = tag\`Straße \${2} ñ\`
 globalThis.said = [one, two, three, /[ä-ü]+/.exec('xyäöü')[0], /^[^😀]$/u.test('😀'), /^.$/u.test('😀'), /\\u00e9|–/.source.length, 'a–b'.replace(/–/, '-'), /[\\“\\”]+/.exec('a“”\\\\')[0], /\\\\“/.test('\\\\“'), /\\–\\é/.exec('–é').index, tag\`\\ü\`] // – nobody reads this
 globalThis.where = /ß/.test('ß') && (() => { throw new Error('here') })`
   const run = ({ js }) => { const g = {}; new Function('globalThis', js)(g); return g }, out = await build({ stdin: { contents: code, sourcefile: 'a.js' }, bundle: true, minify: true, sourcemap: 'external', outfile: 'x.js', write: false, charset: 'ascii' }), was = { js: out.outputFiles.find((f) => f.path.endsWith('.js')).text, map: out.outputFiles.find((f) => f.path.endsWith('.map')).text }, now = plainLetters(was)
@@ -215,6 +215,10 @@ globalThis.where = /ß/.test('ß') && (() => { throw new Error('here') })`
   const { SourceMap } = await import('node:module'), spots = (x) => { const m = new SourceMap(JSON.parse(x.map)), l = []; for (const w of ['throw', 'said', 'where', 'replace']) { const lines = x.js.split('\n'), row = lines.findIndex((t) => t.includes(w)), e = m.findEntry(row, lines[row].indexOf(w)); l.push([w, e.originalLine, e.originalColumn]) } return l }; assert.deepEqual(spots(now), spots(was))
 })
 
+test('whoever has something built calls the one who counts: a helper of esbuild that is stopped in the middle of a build never answers', () => {
+  const past = ['tools', 'tests'].flatMap((d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => /\.m?js$/.test(f) && f !== 'bundle.mjs').map((f) => path.join(d, f))).filter((f) => /(import (?!\{ buildSync \})[^\n]* from|import\()\s*'esbuild'/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')))
+  assert.deepEqual(past.filter((f) => f !== path.join('tests', 'tools.test.mjs')), [], 'Fix: import { esbuild } from tools/bundle.mjs')
+})
 test('what is packed in pieces comes out as it went in, is as small as in one go, and is the same each time', async () => {
   const M = 2 ** 20, words = Buffer.alloc(3.3 * M); let x = 7; for (let i = 0; i < words.length; i++) { x = Math.imul(x, 1103515245) + 12345 >>> 0; words[i] = i % 97 < 60 ? 97 + (i * 7 % 26) : 97 + (x >>> 16) % 26 }
   for (const n of [0, 1, M - 1, M, M + 1, 2 * M, words.length]) { const b = words.subarray(0, n), z = await gzip(b); assert.ok(gunzipSync(z).equals(b), `${n} bytes`); assert.ok(z.length < gzipSync(b, { level: 9 }).length * 1.002 + 64, `${n}: ${z.length}`); assert.ok(z.equals(await gzip(b))) }

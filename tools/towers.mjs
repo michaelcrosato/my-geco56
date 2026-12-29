@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { build } from 'esbuild'
+import { esbuild as build } from './bundle.mjs'
 import { ROOT } from './build.mjs'
 
 const PAGE = path.join(ROOT, 'docs', 'strategy.md'), HEAD = '| Tower, prices I to IV | I/II | III/IV on one path | III/IV on the other |\n|---|---|---|---|\n'

@@ -1,7 +1,7 @@
 // Vehicles, tracks and races: driven by code, measured, and compared with what the docs promise.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import esbuild from 'esbuild'
+import { esbuild } from '../tools/bundle.mjs'
 import { test } from './part.mjs'
 import { play } from './harness.mjs'
 
@@ -168,7 +168,7 @@ test('mistakes say how to fix them', async () => {
 })
 
 test('two that differ only in their number share a body: the second is what it would have been if it had been built by itself', async () => {
-  const ROOT = path.resolve(import.meta.dirname, '..'), built = await esbuild.build({ stdin: { contents: "export { atDetail, renumber, Shop } from './engine/kit/garage/bodyshop'; export { SHAPES } from './engine/kit/garage/shapes'", resolveDir: ROOT, loader: 'ts' }, bundle: true, write: false, format: 'esm', logLevel: 'silent' })
+  const ROOT = path.resolve(import.meta.dirname, '..'), built = await esbuild({ stdin: { contents: "export { atDetail, renumber, Shop } from './engine/kit/garage/bodyshop'; export { SHAPES } from './engine/kit/garage/shapes'", resolveDir: ROOT, loader: 'ts' }, bundle: true, write: false, format: 'esm', logLevel: 'silent' })
   const { atDetail, renumber, Shop, SHAPES } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].contents).toString('base64')), make = (maker, number, driver, k) => atDetail(k, () => { const s = new Shop(), what = maker(s, { number, driver }); return { g: s.geometry(), marks: s.marks, what: JSON.stringify([what, s.bones]) } })
   const told = (g) => ({ ...Object.fromEntries(Object.entries(g.attributes).map(([k, a]) => [k, [a.array.constructor.name, a.itemSize, a.normalized, Buffer.from(a.array.buffer).toString('base64')]])), index: Buffer.from(g.index.array.buffer).toString('base64'), box: g.boundingBox, ball: g.boundingSphere }); let numbered = 0, all = 0
   for (const [kind, styles] of Object.entries(SHAPES)) for (const [style, maker] of Object.entries(styles)) for (const k of [1, 0.28]) for (const [a, b] of [['7', '3'], ['12', '90'], ['4x', '5x'], ['', '']]) {
