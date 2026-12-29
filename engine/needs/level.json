@@ -491,6 +491,27 @@
    "texture:village/cobble_n",
    "texture:village/cobble_orm"
   ],
+  ".level|.dungeon+barn": [
+   "material:dirt_dry",
+   "material:planks_dark",
+   "material:planks_old",
+   "material:stone_wall",
+   "material:thatch",
+   "material:wood_dark",
+   "model:barrel",
+   "model:bucket_wood",
+   "model:cart",
+   "model:crate_wood",
+   "model:lantern_wall",
+   "model:sack"
+  ],
+  ".arena+barn": [
+   "material:dirt_dry",
+   "material:fabric_canvas",
+   "material:planks_old",
+   "material:stone_wall",
+   "material:wood_dark"
+  ],
   ".level|.dungeon+house": [
    "material:carpet",
    "material:fabric_wool",
@@ -500,6 +521,7 @@
    "material:tiles_bathroom",
    "material:tiles_checker",
    "material:tiles_pool",
+   "model:real_armchair",
    "model:real_armchair_modern",
    "model:real_bananas",
    "model:real_binder",
@@ -507,7 +529,10 @@
    "model:real_bookshelf_empty",
    "model:real_boombox",
    "model:real_bowl_wood_1",
+   "model:real_cabinet_drawers",
+   "model:real_cabinet_painted_1",
    "model:real_chair_dining",
+   "model:real_chair_white",
    "model:real_clock_alarm",
    "model:real_clock_wall",
    "model:real_notepads",
@@ -520,6 +545,7 @@
    "model:real_sofa_long",
    "model:real_stove_electric",
    "model:real_table_coffee_2",
+   "model:real_table_console",
    "model:real_tea_set",
    "model:real_television_2",
    "model:real_trash_bag",
@@ -1436,14 +1462,18 @@
    "material:asphalt",
    "material:brick_old",
    "material:brick_red",
+   "material:concrete",
    "material:concrete_worn",
    "material:fabric_wool",
    "material:grass_lawn",
    "material:parquet_oak",
    "material:paving_slabs",
+   "material:planks_old",
+   "material:roof_slate",
    "material:steel_dark_worn",
    "material:stucco",
    "material:tiles_checker",
+   "material:wood_dark",
    "model:low_streetlight_single",
    "texture:city/slate",
    "texture:city/slate_n",
@@ -1905,6 +1935,15 @@
    "material:thatch",
    "material:wood_dark"
   ],
+  ".level|.dungeon+.world|.plane+barn": [
+   "material:brick_red",
+   "material:concrete_worn",
+   "material:metal_corrugated",
+   "material:planks_old",
+   "material:roof_dark",
+   "material:stone_wall",
+   "material:wood_dark"
+  ],
   ".level|.dungeon+.world|.plane+house": [
    "material:brick_red",
    "material:concrete_worn",
@@ -1984,6 +2023,14 @@
    "material:planks_old",
    "material:stucco",
    "material:toy_roof"
+  ],
+  ".level+city": [
+   "material:brick_red",
+   "material:concrete_worn",
+   "material:planks_old",
+   "material:roof_slate",
+   "material:stucco",
+   "material:wood_dark"
   ],
   ".level|.dungeon+.world|.plane+asylum": [
    "material:brick_old",
@@ -2329,7 +2376,31 @@
    "model:real_aircon_unit",
    "model:real_drum_blue"
   ],
+  ".level|.dungeon+stable": [
+   "material:thatch",
+   "model:barrel",
+   "model:bucket_wood",
+   "model:lantern_wall",
+   "model:sack"
+  ],
+  ".level|.dungeon+haybarn": [
+   "material:thatch",
+   "model:barrel",
+   "model:bucket_wood",
+   "model:cart",
+   "model:crate_wood",
+   "model:lantern_wall",
+   "model:sack"
+  ],
+  ".level|.dungeon+hayloft": [
+   "material:planks_old",
+   "material:thatch",
+   "model:lantern_wall"
+  ],
   ".door+planks": [
+   "material:planks_dark"
+  ],
+  ".door+barn": [
    "material:planks_dark"
   ],
   ".door+stone": [

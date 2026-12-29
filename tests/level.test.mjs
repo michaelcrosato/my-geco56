@@ -7,7 +7,7 @@ import { esbuild as build } from '../tools/bundle.mjs'
 import { ROOT } from '../tools/build.mjs'
 import { play } from './harness.mjs'
 
-const STYLES = ['dungeon', 'castle', 'crypt', 'cave', 'temple', 'sewer', 'mine', 'house', 'tavern', 'village', 'scifi', 'station', 'lab', 'spaceship', 'office', 'city', 'warehouse', 'school', 'hospital', 'blocks', 'platformer', 'toy'], OPEN = ['village', 'city', 'blocks', 'platformer']
+const STYLES = ['dungeon', 'castle', 'crypt', 'cave', 'temple', 'sewer', 'mine', 'house', 'barn', 'tavern', 'village', 'scifi', 'station', 'lab', 'spaceship', 'office', 'city', 'warehouse', 'school', 'hospital', 'blocks', 'platformer', 'toy'], OPEN = ['village', 'city', 'blocks', 'platformer']
 const MAP = ['##=###=###', '#...#....#', '=...+....=', '#...#..o.#', '##+####+##', '#..~~....#', '#..~~....#', '#####+####', '=........=', '#........#', '##=####=##']
 const TOWN = ['............', '.####......_', '.####..##=#_', '.####..#..#_', '.......+..=.', '.___...#..#.', '.___...####.', '............']
 /** Imports engine files that need no browser. */
@@ -84,7 +84,7 @@ test('lava burns, pits give players back, lamps and doors obey', async () => {
 })
 test('mistakes get answers that say what to do', async () => {
   const say = async (body, re) => { const s = await play(body), e = (await s.errors())[0] ?? ''; await s.close(); assert.match(e, re) }
-  await say(`g.level(['####', '#.X#', '####'], { style: 'dungeon' })`, /row 1, column 2 of the map has "X"[\s\S]*Fix: Say what stands there: legend/); await say(`g.level(['####', '#..#', '####'], { style: 'dungoen' as any })`, /dungoen[\s\S]*Fix: .*dungeon/)
+  await say(`g.level(['####', '#QX#', '####'], { style: 'dungeon' })`, /the map has "Q" \(row 1, column 1\), "X" \(row 1, column 2\), which mean nothing yet[\s\S]*Fix: What the room is for: rooms: \{ Q: [\s\S]*legend: /); await say(`g.level(['####', '#..#', '####'], { style: 'dungoen' as any })`, /dungoen[\s\S]*Fix: .*dungeon/)
   await say(`g.level([['####', '#^.#', '####'], ['####', '####', '####']], { style: 'dungeon' })`, /stairs at column 1, row 1[\s\S]*where there is no floor/); await say(`g.level(['####', '#..#', '####'], { style: 'dungeon', wal: 'stone' } as any)`, /unknown option "wal"[\s\S]*"wall"/); await say(`g.hazard('spike' as any, { at: [0, 0] })`, /spike[\s\S]*spikes/)
   const s = await play(`g.level(['####', '#A.#', '####'], { style: 'house', rooms: { A: 'library', Q: 'library' } })`); assert.match((await s.errors(true)).join(), /rooms\.Q: there is no Q on the map[\s\S]*inside the room/); await s.close()
 })

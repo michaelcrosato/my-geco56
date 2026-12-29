@@ -79,8 +79,8 @@ export class Bot {
   }
   /** Holds actions down, also on the way somewhere, until release(). */
   hold(...actions: string[]) { for (const a of actions) this.held.add(a); this.player.input.set({ hold: [...this.held] }) }
-  /** Lets go of these, or of everything. */
-  release(...actions: string[]) { if (actions.length) for (const a of actions) this.held.delete(a); else this.held.clear(); this.player.input.set({ hold: [...this.held] }) }
+  /** Lets go of these, or of everything, the stick too. */
+  release(...actions: string[]) { if (actions.length) for (const a of actions) this.held.delete(a); else { this.held.clear(); this.move() } this.player.input.set({ hold: [...this.held] }) }
   /** Pushes the stick: x to the right, y forward, as the camera sees it. */
   move(x = 0, y = 0) { this.player.input.set({ move: [x, y], ...(this.turns ? {} : { yaw: this.player.camera.yaw }) }) }
   /** Does the picture turn with whoever plays? From above or from the side it stays, and so does the way the stick goes. */

@@ -1,6 +1,6 @@
 import { game } from 'geco'
 // Every style on the same map. Pick one with --params '{"style":"crypt"}'.
-const STYLES = ['dungeon', 'castle', 'crypt', 'cave', 'temple', 'sewer', 'mine', 'house', 'tavern', 'office', 'warehouse', 'school', 'hospital', 'scifi', 'station', 'spaceship', 'lab', 'toy', 'blocks', 'platformer', 'village', 'city'] as const
+const STYLES = ['dungeon', 'castle', 'crypt', 'cave', 'temple', 'sewer', 'mine', 'house', 'barn', 'tavern', 'office', 'warehouse', 'school', 'hospital', 'scifi', 'station', 'spaceship', 'lab', 'toy', 'blocks', 'platformer', 'village', 'city'] as const
 const MAP = `
   ##############
   #....#.......#
