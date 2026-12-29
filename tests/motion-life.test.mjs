@@ -86,6 +86,14 @@ test('thrown or diving into water that he could stand in: he is not left lying o
   } await done(s)
 })
 
+test('one hears what the world does to him: a blow knocks the breath out of him, coals have him cry out again and again, and after a long dive he gasps for air', async () => {
+  const hears = async (code, start, keys, at = [0, 0, 0]) => {
+    const s = await lawn(code), h = s.g.state.hero, heard = [], { sfx } = s.g; h.pos.set(...at); h._snap(); await film(s, 'stop 0.3', { take: () => false }); s.g.sfx = function (n, o) { if (o?.bus === 'voice') heard.push(n); return sfx.apply(this, arguments) }; start?.(h); await film(s, keys, { take: () => false }); await done(s); return heard.join(' ')
+  }, sea = `for (const [x, z, w, d] of [[0, -21, 44, 2], [0, 21, 44, 2], [-21, 0, 2, 40], [21, 0, 2, 40]]) g.box({ pos: [x, 2, z], size: [w, 4.2, d] }); g.water({ level: 4, kind: 'lake', area: { at: [0, 0], size: [40, 40] }, dig: false, plants: false })`
+  for (const weight of [0.65, 1]) assert.equal(await hears('', (h) => h.hurt(0, { weight, push: 6, lift: 4, from: [0, 0, 1] }), 'stop 1.4'), 'female_uff'); assert.equal(await hears(`g.box({ pos: [0, 0.01, 2], size: [6, 0.04, 5], tag: 'hot' })`, undefined, 'run 0.3, stop 1.5'), 'female_hah female_hah female_hah')
+  assert.equal(await hears(sea, undefined, 'hold crouch, stop 2.4, drop crouch, stop 2.4', [0, 4, 0]), 'gasp'); assert.equal(await hears(sea, undefined, 'hold crouch, stop 0.4, drop crouch, stop 2', [0, 4, 0]), '')
+})
+
 test('a place that turns the view turns the way the stick goes with it, unless a hand has just turned that', async () => {
   const s = await lawn(`g.camera.hint({ at: [0, 1, 0], r: 6, yaw: 1.4 })`), rig = s.g.player.camera; await film(s, 'stop 3', { take: () => false }); assert.ok(Math.abs(rig.yaw - 1.4) < 0.1, `${rig.yaw}`); rig.yaw = 0; rig.idle = 0; await film(s, 'stop 0.6', { take: () => false }); assert.ok(rig.yaw < 0.05, `at once: ${rig.yaw}`); await done(s)
 })

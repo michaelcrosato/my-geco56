@@ -175,8 +175,9 @@ export class Senses implements Around {
     const steps = 1 + Number(b.moved) - Number(this.after)
     this.after = b.moved
     const same = a.tick === now - 1 && Math.abs(v.y - this.next) < 0.01; a.tick = now; this.next = v.y - m.pull(v.y, b.held) * STEP; if (m.grounded) { a.yes = false; return null }
-    if (same && (now + b.e.id) % 3) { L.t -= steps * STEP; a.yes &&= L.t > 0 } else a.yes = !b.e.g.physics.dirty && this.arc(L, 1, 0, 15); return a.yes ? L : null
+    if (same && ++this.guess % 3) { L.t -= steps * STEP; a.yes &&= L.t > 0 } else { this.guess = 0; a.yes = !b.e.g.physics.dirty && this.arc(L, 1, 0, 15) } return a.yes ? L : null
   }
+  /** Steps since it was worked out: counted from his own leap, so that the same flight is foreseen alike whenever it begins. */ private guess = 0
   private readonly further: Landing = { t: 0, at: v3(), out: v3(), speed: 0 }
   /** By what share he has to be faster to come down on a top that he would just miss: 1 if he misses none. */
   short(): number {

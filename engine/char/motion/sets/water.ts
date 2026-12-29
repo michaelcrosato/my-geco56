@@ -4,6 +4,7 @@ import { Vector3 } from 'three'
 import { angleTo, clamp, smooth, yawOf } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
+import { enjoys } from '../airs'
 import type { Body } from '../body'
 import type { Cue } from '../cue'
 import { gripOn } from '../knobs'
@@ -60,8 +61,8 @@ export const water: MoveSet = {
     step: (b: Body) => { if (!b.flows || !b.ways.dives) return b.go(); if (b.stick > 0.16 && b.steered && bank(b) !== undefined) return 'climb_out'; floats(b) },
     // Treading, breast stroke, front crawl: by how fast he wants to go.
     look: { clip: (c) => treads(c) ? 'swim_idle' : c.asked < 2 ? 'swim' : 'swim_crawl', by: (c) => treads(c) ? round(c, 3.33) : c.phase, stance: 'swim', feet: 'free', palm: 'flat' } },
-  leap_out: { of: 'go', like: 'jump', say: text`[jump] in the water.`, starts: { jump: 'water' }, tap: true, air: 1, when: (b: Body) => b.flows && b.pos.y < b.sea.top - 0.5 ? 'he is under water' : undefined, begin: (b: Body) => { b.how = 'ground'; leapOut(b) }, look: { stance: 'surface', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
-  breach: { of: 'swim', like: 'jump', say: text`[jump] under water, not too deep: you shoot out of it.`, air: 1, begin: (b: Body) => { b.how = 'ground'; leapOut(b) }, look: { stance: 'surface', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
+  leap_out: { of: 'go', like: 'jump', say: text`[jump] in the water.`, starts: { jump: 'water' }, tap: true, air: 1, when: (b: Body) => b.flows && b.pos.y < b.sea.top - 0.5 ? 'he is under water' : undefined, begin: (b: Body) => { b.how = 'ground'; leapOut(b) }, look: { effort: 'hah', face: enjoys, stance: 'surface', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
+  breach: { of: 'swim', like: 'jump', say: text`[jump] under water, not too deep: you shoot out of it.`, air: 1, begin: (b: Body) => { b.how = 'ground'; leapOut(b) }, look: { effort: 'hah', stance: 'surface', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   // Hands on the edge, one push, a knee, and he stands.
   climb_out: { of: 'go', like: 'pull', on: 'hold', say: text`[jump] at the edge of the water, or swim against it.`, hands: 2, starts: { jump: 'water' }, cut: { dash: false, crouch: false, world: false }, then: { gone: 'fall' }, beats: { reach: 0.15, press: 0.18, knee: 0.13, stand: 0.14 },
     when: (b: Body) => { if (!b.ways.dives || !b.flows) return 'only people do'; const top = bank(b); b.found = top; return top === undefined ? 'no edge to climb out on' : undefined },
@@ -77,7 +78,7 @@ export const water: MoveSet = {
       const { e, m, from: a, to: z, host: h } = b; if (h?.alive) { _a.copy(h.pos).sub(b.hostAt); a.add(_a); z.add(_a); b.hostAt.copy(h.pos) } const k = clamp((b.t - 0.12) / (b.span - 0.12)), y = smooth(0, 0.75, k), f = b.mark * smooth(0, 0.16, b.t) + (1 - b.mark) * smooth(0.35, 1, k); if (k > 0.42) b.drop('hands')
       e.pos.set(a.x + (z.x - a.x) * f, a.y + (z.y - a.y) * y, a.z + (z.z - a.z) * f); e.vel.set(0, 0, 0); b.moved = true; m.air = 0; m.grounded = k > 0.86; if (k < (b.pad.push > 0.3 ? 0.87 : 1)) return; m.free = 0; e.vel.copy(e.wish).multiplyScalar(e.speed * 0.5); return ''
     },
-    look: { face: 'effort', stance: 'out_of_water', instead: 'ledge_up', join: 0.14, cut: { reach: [0.95, 1.0], press: [1.0, 1.3], knee: [1.3, 1.45], stand: [1.45, 1.75] }, hips: 'way', palm: 'flat' } },
+    look: { effort: 'hup', face: 'effort', stance: 'out_of_water', instead: 'ledge_up', join: 0.14, cut: { reach: [0.95, 1.0], press: [1.0, 1.3], knee: [1.3, 1.45], stand: [1.45, 1.75] }, hips: 'way', palm: 'flat' } },
   // He comes into the water: feet first straight down, head first in a long glide, or flat, and that smarts.
   dive_in: { of: 'swim', like: 'swim', on: 'water', say: text`Dive into deep water, or jump in from up high.`, starts: { world: 'water' }, cut: { jump: 0.3, crouch: false, world: false }, then: { water: 'go' },
     when: (b: Body) => !b.ways.dives || !b.flows ? 'only people do' : b.body.name !== 'swim' || b.body.t > 0.08 ? 'he is in the water already' : lately(b, ...LAIN) ? 'he comes up from the bed' : lately(b, 'dive', ...FLAT) || b.vel.y < -3.4 ? undefined : 'he came in too gently',
@@ -90,7 +91,7 @@ export const water: MoveSet = {
       return !deep || b.pad.push > 0.3 && p.y > b.sea.top - 0.2 * b.h ? '' : p.y < b.sea.top - 0.62 * b.h ? 'sink' : undefined
     }, look: { stance: 'plunge_in', feet: 'free' } },
   belly_flop: { of: 'swim', like: 'swim', on: 'water', say: text`Fall flat into the water. It smarts.`, beats: { slap: 0.2, drift: 0.55 }, cut: { jump: 'drift', crouch: false, world: false }, then: { water: 'go' },
-    begin: (b: Body) => { const { e } = b; e.g.sfx?.(SLAP, { at: e, volume: 0.9 }); (e.g as any).water?.splash?.(b.pos, 1.4); e.player?.camera.shake(0.2); b.vel.y = 0 }, step: (b: Body) => { if (!carried(b)) { b.go(); return } b.asked = 0; const d = Math.exp(-2.5 * STEP); b.vel.x *= d; b.vel.z *= d; b.vel.y += ((b.sea.top - 0.1 - b.pos.y) * 34 - b.vel.y * 9) * STEP; drifts(b); return b.beat === 'drift' && b.pad.push > 0.3 ? '' : undefined }, look: { face: 'pain', stance: 'belly_flop', side: 'way', feet: 'free' } },
+    begin: (b: Body) => { const { e } = b; e.g.sfx?.(SLAP, { at: e, volume: 0.9 }); (e.g as any).water?.splash?.(b.pos, 1.4); e.player?.camera.shake(0.2); b.vel.y = 0 }, step: (b: Body) => { if (!carried(b)) { b.go(); return } b.asked = 0; const d = Math.exp(-2.5 * STEP); b.vel.x *= d; b.vel.z *= d; b.vel.y += ((b.sea.top - 0.1 - b.pos.y) * 34 - b.vel.y * 9) * STEP; drifts(b); return b.beat === 'drift' && b.pad.push > 0.3 ? '' : undefined }, look: { effort: 'uff', face: 'pain', stance: 'belly_flop', side: 'way', feet: 'free' } },
   // Head down, and under. As long as crouch is held he goes deeper. Let go, he glides on for a moment, and then he comes up, faster and faster.
   sink: { of: 'swim', like: 'swim', on: 'water', say: text`[crouch] in the water: you dive under. Hold it to go deeper, let go to come up, [jump] to come up faster.`, starts: { crouch: 'water' }, stride: 0.85, cut: { jump: 0.12, crouch: false, world: false }, then: { water: 'go' }, when: (b: Body) => !b.ways.dives || !b.flows ? 'only people do' : b.sea.depth < 0.8 * b.h ? 'the water is not deep enough' : b.body.name === 'swim' && lately(b, 'dive') ? 'he dives in already' : undefined,
     // dust: seconds since he wanted to go down.

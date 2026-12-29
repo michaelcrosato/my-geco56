@@ -1,14 +1,15 @@
 // Down walls, off them, along them and up them. Rows 15 and 20 of the plan.
 import { Vector3 } from 'three'
 import type { Entity } from '../../../core/entity'
-import { angleTo, clamp, yawOf } from '../../../core/math'
+import { angleTo, clamp, smooth, yawOf } from '../../../core/math'
 import { STEP } from '../../../core/time'
 import { t as text } from '../../../ui/lines'
+import { strains } from '../airs'
 import type { Body } from '../body'
 import { rideOn, rides } from '../holding'
 import { gripOn } from '../knobs'
 import { HELP } from '../law'
-import type { Grip, HeroMove, LimbName, MoveSet, Palm, Side, Wall } from '../move'
+import type { Grip, HeroMove, LimbName, MoveSet, Palm, Side, V3, Wall } from '../move'
 
 const _a = new Vector3(), TWO = [1, -1], HANDS = ['handL', 'handR'] as const, FEET = ['footL', 'footR'] as const
 /** Is there a wall to jump off beside him? One that he has just left counts for a moment. Its direction goes to b.out. */
@@ -46,11 +47,13 @@ function beside(b: Body, s: Side): boolean {
   const w = b.around.side(s), v = b.vel, { way } = b.pad; if (!w || w.gap > b.r + 0.3 || w.top < b.h * 1.2 || way.x * w.out.x + way.z * w.out.z > -0.12 || b.ran.dot(w.out as Vector3) > 0.9) return false
   const into = -(v.x * w.out.x + v.z * w.out.z) / b.speed; if (into > 0.82 || into < -0.2 || w.host?.is('slippery')) return false; const k = 0.7 / b.speed, h = b.around.cast(w.at.x + v.x * k + w.out.x * b.r, w.at.y, w.at.z + v.z * k + w.out.z * b.r, -w.out.x, 0, -w.out.z, b.r * 2 + 0.3); if (!h || h.timeOfImpact < 1e-3) return false; b.found = w; return true
 }
+/** What he has for a run along a wall: his speed, and most of what the wall took as he bumped into it. Whoever comes more along it than at it loses nothing; from straighter on his feet have to turn him first. */
+function brings(b: Body, n: V3): number { const v = b.vel, into = Math.max(0, -(v.x * n.x + v.z * n.z)), on = Math.sqrt(Math.max(0, b.speed ** 2 - into ** 2)); return Math.min(Math.hypot(on, b.m.wall ? b.met : into), 1.3 * on) }
 
 export const wall: MoveSet = {
   wall_slide: { of: 'wall', like: 'wall', on: 'air', say: text`Push into a wall while you fall.`, hands: 1, starts: { world: 'air' }, cut: { dash: 0, jump: 0, roll: false, crouch: false, world: false },
     when: (b: Body) => {
-      const m = b.m, n = m.wallNormal, e = b.e, a = b.around, p = e.pos, r = b.r + 0.25; if (b.again > 0 || !m.wall || e.wish.dot(n) >= -0.3) return 'he does not push into a wall'; if (b.vel.y >= 0.5 || m.air <= 0.12) return 'he does not fall yet'
+      const m = b.m, n = m.wallNormal, e = b.e, a = b.around, p = e.pos, r = b.r + 0.25; if (b.again > 0 || !m.wall || e.wish.dot(n) >= -0.3) return 'he does not push into a wall'; if (b.vel.y >= 0.5 || m.air <= 0.12) return 'he does not fall yet'; if (b.flows && b.speed > 0.5 * b.run && e.wish.dot(n) > -0.72) return 'he flies along it'
       const h = a.cast(p.x, p.y + b.h * 0.75, p.z, -n.x, 0, -n.z, r), l = a.cast(p.x, p.y + b.h * 0.25, p.z, -n.x, 0, -n.z, r); b.found = h && a.owner(h); return !h || !l ? 'the wall is too small' : a.owner(h)?.is('slippery') ? 'the wall is slippery' : undefined
     },
     begin: (b: Body) => {
@@ -65,20 +68,20 @@ export const wall: MoveSet = {
       // What he had along the wall he loses on it by and by.
       const t = b.flows ? (v.x * n.z - v.z * n.x) * Math.exp(-3.5 * STEP) : 0; n.set(h.normal.x, 0, h.normal.z).normalize(); const top = b.pad.y < -0.5 ? 8 : 2.7, low = b.around.deep() < 0.55, to = b.flows && low ? -1.2 /* off it, with room for his toes */ : 1.5; v.x = -n.x * to; v.z = -n.z * to; if (t) { v.x += n.z * t; v.z -= n.x * t } v.y = v.y > 0 ? v.y - e.g.physics.gravity * m.heavy * STEP : Math.max(-top, v.y - 14 * STEP); if (v.y < -top) v.y = Math.min(-top, v.y + 60 * STEP)
       e.skills.rate = -v.y; m.free = 0; b.shift(); b.face(-n.x, -n.z); if ((b.dust -= STEP) < 0 && v.y < -1) { b.dust = 0.1; e.g.fx?.('step', _a.set(p.x - n.x * b.r, p.y + b.h * 0.75, p.z - n.z * b.r), { amount: 0.5, scale: 0.6 }) } b.beside.copy(n); b.besideAt = e.g.time
-      for (const l of HANDS) touches(b, l, h.timeOfImpact); for (const l of FEET) if (low) b.drop(l) /* they get ready for the ground */; else touches(b, l, h.timeOfImpact)
+      for (const l of HANDS) touches(b, l, h.timeOfImpact); for (const l of FEET) if (low) b.drop(l) /* they get ready for the ground */; else { touches(b, l, h.timeOfImpact); catches(b, l) }
     },
     look: { stance: 'wall_slide', side: 'wall', palm: 'flat' } },
-  wall_kick: { of: 'wall', like: 'jump', say: text`[jump] at a wall.`, starts: { jump: 'air' }, tap: true, air: 0.5, when: (b: Body) => b.again > 0 || b.m.air <= 0.1 ? 'he has only just left the ground' : wallBeside(b) ? undefined : 'no wall within reach', begin: kick, step: pushed, look: { stance: 'push_off', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
+  wall_kick: { of: 'wall', like: 'jump', say: text`[jump] at a wall.`, starts: { jump: 'air' }, tap: true, air: 0.5, when: (b: Body) => b.again > 0 || b.m.air <= 0.1 ? 'he has only just left the ground' : wallBeside(b) ? undefined : 'no wall within reach', begin: kick, step: pushed, look: { effort: 'hah', face: strains, stance: 'push_off', instead: 'jump', by: 'rise', side: 'foot', hips: 'level' } },
   // Along a wall with what he has, a little up and down again, his feet on it and the near hand too.
   wall_run: { of: 'wallrun', like: 'run', on: 'air', say: text`Jump along a wall at a run, and lean the stick against it. [jump] throws you off.`, hands: 1, starts: { world: 'air' }, cut: { world: false }, nums: { seconds: 0.9 },
-    when: (b: Body) => b.again > 0 || b.off < 0.05 ? 'he has only just left the ground' : b.speed < 0.85 * b.run ? 'too slow' : b.vel.y < -7 ? 'he falls too fast' : b.pad.push < 0.5 || Math.abs(b.pad.turn) > 1.2 ? 'the stick does not go his way' : beside(b, 0) || beside(b, 1) ? undefined : 'no wall beside him that the stick leans on',
+    when: (b: Body) => b.again > 0 || b.off < 0.05 ? 'he has only just left the ground' : Math.hypot(b.speed, b.m.wall ? b.met : 0) < 0.85 * b.run ? 'too slow' : b.vel.y < -7 ? 'he falls too fast' : b.pad.push < 0.5 || Math.abs(b.pad.turn) > 1.2 ? 'the stick does not go his way' : !beside(b, 0) && !beside(b, 1) ? 'no wall beside him that the stick leans on' : brings(b, (b.found as Wall).out) < 0.85 * b.run ? 'too slow' : undefined,
     begin: (b: Body) => {
-      const w = b.found as Wall & { out: Vector3 }, v = b.vel, s = b.speed; b.out.copy(w.out); rideOn(b, w.host); const n = b.out, way = Math.sign(v.x * n.z - v.z * n.x) || 1; b.along.set(n.z * way, 0, -n.x * way); b.ran.copy(n); v.x = b.along.x * s; v.z = b.along.z * s; v.y = clamp(v.y, 2.9, 3.7); b.mark = s; b.yaw = yawOf(v.x, v.z)
+      const w = b.found as Wall & { out: Vector3 }, v = b.vel, s = brings(b, w.out); b.out.copy(w.out); rideOn(b, w.host); const n = b.out, way = Math.sign(v.x * n.z - v.z * n.x) || 1; b.along.set(n.z * way, 0, -n.x * way); b.ran.copy(n); v.x = b.along.x * s; v.z = b.along.z * s; v.y = clamp(v.y, 2.9, 3.7); b.mark = s; b.yaw = yawOf(v.x, v.z)
       b.hold(HANDS[near(b)], slides(b, w.host, 'flat', b.h * b.e._reach * 0.6, 0.12, w.gap), 0.12); b.e.g.sfx?.('skid', { at: b.e, volume: 0.15 }); b.moved = true
     },
     step: (b: Body) => {
       const { e, m, out: n, along: d, pad } = b, v = e.vel, p = e.pos; if (!rides(b)) return ''; const h = b.around.cast(p.x, p.y + b.h * 0.5, p.z, -n.x, 0, -n.z, b.r + 0.65); b.beside.copy(n); b.besideAt = e.g.time
-      if (!h || Math.abs(h.normal.y) > 0.3 || m.grounded || b.t > b.n.seconds || pad.push < 0.2 || pad.way.x * n.x + pad.way.z * n.z > 0.45 || pad.way.x * d.x + pad.way.z * d.z < -0.3 || b.met > 0.5 * b.run) return ''
+      if (!h || Math.abs(h.normal.y) > 0.3 || m.grounded || b.t > b.n.seconds || pad.push < 0.2 || pad.way.x * n.x + pad.way.z * n.z > 0.45 || pad.way.x * d.x + pad.way.z * d.z < -0.3 || m.wall && m.wallNormal.dot(n) < 0.7 /* another one than that on which he runs */ && b.met > 0.5 * b.run) return ''
       // Round a tower the wall turns, and he with it.
       n.set(h.normal.x, 0, h.normal.z).normalize(); const way = Math.sign(d.x * n.z - d.z * n.x) || 1, s = b.mark; d.set(n.z * way, 0, -n.x * way); const to = clamp((h.timeOfImpact - b.r) * 14, 1.2, 5) /* over to it, whoever took off further from it */; v.x = d.x * s - n.x * to; v.z = d.z * s - n.z * to; v.y -= 7.4 * STEP; m.free = 0; const x = p.x, z = p.z; b.shift(); if ((p.x - x) * d.x + (p.z - z) * d.z < 0.4 * s * STEP) { v.x = v.z = 0; return '' /* another wall stands in his way */ } v.x = d.x * s; v.z = d.z * s; e.yaw = yawOf(d.x, d.z)
       touches(b, HANDS[near(b)], h.timeOfImpact); treads(b, h.timeOfImpact, s)
@@ -109,6 +112,10 @@ export const wall: MoveSet = {
     look: { clip: 'jump', stance: 'runs_up', palm: 'flat' } },
 }
 /** The wall is so far from his middle now. */
+/** Now one of his feet, now the other finds a hold on the wall, stays behind on it for a moment and slips off again. */
+function catches(b: Body, l: LimbName) {
+  const g = b.holds[l]?.grip, i = l === 'footL' ? 0 : 1; if (!g || !b.flows) return; const x = (b.t / 0.62 + i / 2) % 1, up = x < 0.3 ? smooth(0, 0.3, x) : 1 - smooth(0.3, 0.52, x); g.at.y = b.h * ((i === near(b) ? 0.13 : 0.26) + 0.085 * up * clamp(4 * b.t))
+}
 function touches(b: Body, l: LimbName, gap: number) { const h = b.holds[l]; if (h) h.grip.at.x = gap }
 /** His feet on a wall: each sets out for its next place shortly before its turn and stays on it for its share of the round. The one at the wall comes first, at once. */
 const rounds = (x: number) => Math.floor(x + 1)

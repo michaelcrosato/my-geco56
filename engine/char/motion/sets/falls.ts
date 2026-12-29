@@ -50,14 +50,14 @@ export const falls: MoveSet = {
   // ---- blows ----
   // Two or three quick steps the way it throws him while his arms fly up; then he has himself again.
   stagger: { of: 'falls', like: 'walk', say: text`A hard blow.`, stride: 0.62, beats: { reel: 0.26, catch: 0.24 }, open: 'catch', cut: { jump: 0.12, roll: 0.12, dash: 0.12, world: false }, then: { left: 'fall' },
-    begin: (b: Body) => { taken(b, 0.55, 1.2); b.vel.y = b.m.free = 0; b.m.grounded = true }, step: (b) => b.glide(8), look: { face: 'pain', clip: 'idle_calm', stance: 'stagger', part: 'upper', join: 0.2 } },
+    begin: (b: Body) => { taken(b, 0.55, 1.2); b.vel.y = b.m.free = 0; b.m.grounded = true }, step: (b) => b.glide(8), look: { effort: 'uff', face: 'pain', clip: 'idle_calm', stance: 'stagger', part: 'upper', join: 0.2 } },
   // Off his feet, onto his back or onto his face.
   knockdown: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.55, middle: [0.46, 0.15, 0.2], say: text`A very hard blow. [roll] or [jump] just before you hit the ground.`, cut: THROWN, then: { land: 'floored', wall: 'slumped' },
-    begin: (b: Body) => { const front = taken(b, 0.75, 2.4); lost(b, 3.4); if (b.vel.y > 6.5) b.becomes('flung'); else if (front) b.becomes('pitched') }, step: (b) => flight(b as Body), look: { face: 'shock', stance: 'knocked', feet: 'free' } },
-  pitched: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.55, middle: [0.46, 0.18, 0.2], say: text`A very hard blow from behind.`, cut: THROWN, then: { land: 'face_down', wall: 'bonk' }, begin: (b: Body) => lost(b, 0), step: (b) => flight(b as Body), look: { face: 'shock', stance: 'pitched', feet: 'free' } },
+    begin: (b: Body) => { const front = taken(b, 0.75, 2.4); lost(b, 3.4); if (b.vel.y > 6.5) b.becomes('flung'); else if (front) b.becomes('pitched') }, step: (b) => flight(b as Body), look: { effort: 'uff', face: 'shock', stance: 'knocked', feet: 'free' } },
+  pitched: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.55, middle: [0.46, 0.18, 0.2], say: text`A very hard blow from behind.`, cut: THROWN, then: { land: 'face_down', wall: 'bonk' }, begin: (b: Body) => lost(b, 0), step: (b) => flight(b as Body), look: { effort: 'uff', face: 'shock', stance: 'pitched', feet: 'free' } },
   // Thrown up high he turns over on the way.
   flung: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.55, say: text`Thrown high into the air. [roll] or [jump] just before you hit the ground.`, cut: THROWN, then: { land: 'floored', wall: 'slumped' }, begin: (b: Body) => lost(b, 0), step: (b) => flight(b as Body),
-    look: { face: 'shock', stance: 'flung', turn: { axis: 'x', rounds: -1, by: 1 }, feet: 'free' } },
+    look: { effort: 'yah', face: 'shock', stance: 'flung', turn: { axis: 'x', rounds: -1, by: 1 }, feet: 'free' } },
   floored: { of: 'falls', like: 'crouch', on: 'down', tall: 0.35, middle: [0.2, 0.07, 0.07], say: text`Knocked down: [jump] springs you up, [roll] rolls you aside.`, beats: { hit: 0.16, lie: 0.5 }, safe: [0, 0.66], cut: { jump: 0.06, roll: 0.06, hit: false, world: false }, then: { time: 'get_up', left: 'fall' },
     begin: thud, step: (b) => { b.glide(13); return b.t > 0.24 && hurries(b as Body) ? 'get_up' : undefined }, look: { face: 'dazed', stance: 'floored', feet: 'free' } },
   face_down: { of: 'falls', like: 'crouch', on: 'down', tall: 0.35, middle: [0.24, 0.1, 0.07], say: text`Knocked onto your face: [jump] springs you up, [roll] rolls you aside.`, beats: { hit: 0.16, lie: 0.45 }, safe: [0, 0.6], cut: { jump: 0.06, roll: 0.06, hit: false, world: false }, then: { time: 'push_up', left: 'fall' },
@@ -80,15 +80,15 @@ export const falls: MoveSet = {
   // ---- walls and kerbs ----
   // Flat against it for a moment, then down on his seat.
   bonk: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.8, say: text`Dive or leap into a wall. [jump] at once kicks you off it.`, cut: { ...THROWN, jump: 0.1 }, then: { land: 'dazed' },
-    begin: (b: Body) => nears(b, true), step: (b) => sticks(b as Body, true, 1.7), look: { face: 'pain', stance: 'bonk', palm: 'flat', feet: 'free', join: 0.15 } },
+    begin: (b: Body) => nears(b, true), step: (b) => sticks(b as Body, true, 1.7), look: { effort: 'uff', face: 'pain', stance: 'bonk', palm: 'flat', feet: 'free', join: 0.15 } },
   slumped: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.8, say: text`Thrown against a wall.`, cut: { ...THROWN, jump: 0.1 }, then: { land: 'dazed' },
-    begin: (b: Body) => nears(b, false), step: (b) => sticks(b as Body, false, 0.2), look: { face: 'pain', stance: 'slumped', palm: 'flat', feet: 'free', join: 0.15 } },
+    begin: (b: Body) => nears(b, false), step: (b) => sticks(b as Body, false, 0.2), look: { effort: 'uff', face: 'pain', stance: 'slumped', palm: 'flat', feet: 'free', join: 0.15 } },
   dazed: { of: 'falls', like: 'crouch', on: 'down', tall: 0.5, middle: [0.2, 0.12, 0.2], say: text`Stars round your head. [jump] and you are up again.`, beats: { sit: 0.16, see: 0.7 }, safe: [0, 0.5], cut: { jump: 0.04, roll: 0.04, hit: false, world: false }, then: { time: 'get_up', left: 'fall' },
     begin: thud, step: (b) => { b.glide(13); return b.t > 0.3 && hurries(b as Body) ? 'get_up' : undefined }, look: { face: 'dazed', stance: 'dazed', palm: 'flat', feet: 'free' } },
   // His legs go on and catch him: it costs a little speed and no say.
-  stumble: { of: 'falls', like: 'run', say: text`Run over something that trips you, or land hard with the stick held.`, starts: { world: 'ground' }, stride: 1.1, beats: { trip: 0.2, catch: 0.28 }, open: 'trip', cut: { ...FREE, stick: false }, then: { left: 'fall' },
-    when: (b: Body) => !pushed(b) || b.speed < 0.6 * b.e.speed ? 'too slow for it' : b.hard > 0.8 && b.hard < 1 ? undefined : b.m.ground?.is('trips') ? b.since('stumble') < 0.1 ? 'he has just stumbled' : undefined : 'nothing trips him',
-    begin: (b: Body) => { b.e.g.sfx?.('skid', { at: b.e, volume: 0.25 }); b.e.g.fx?.('step', b.pos, { amount: 1.2 }); b.jolt('trip', 1, b.vel) }, step: (b) => b.go(0.85), look: { face: 'shock', clip: 'idle_calm', stance: 'stumble', part: 'upper', join: 0.2 } },
+  stumble: { of: 'falls', like: 'run', say: text`Run over something that trips you.`, starts: { world: 'ground' }, stride: 1.1, beats: { trip: 0.2, catch: 0.28 }, open: 'trip', cut: { ...FREE, stick: false }, then: { left: 'fall' },
+    when: (b: Body) => !pushed(b) || b.speed < 0.6 * b.e.speed ? 'too slow for it' : b.m.ground?.is('trips') ? b.since('stumble') < 0.1 ? 'he has just stumbled' : undefined : 'nothing trips him',
+    begin: (b: Body) => { b.e.g.sfx?.('skid', { at: b.e, volume: 0.25 }); b.e.g.fx?.('step', b.pos, { amount: 1.2 }); b.jolt('trip', 1, b.vel) }, step: (b) => b.go(0.85), look: { effort: 'hup', face: 'shock', clip: 'idle_calm', stance: 'stumble', part: 'upper', join: 0.2 } },
   // ---- ice, steep hills, hot ground ----
   // Ice takes him where he was going, whatever the stick says: he stands on it like somebody on a tray, and may leave at any time.
   slip: { of: 'falls', like: 'run', say: text`On ice, turn or let go of the stick: you slide on. On oil, at a sprint, better not.`, starts: { world: 'ground' }, stride: 0.5, cut: FREE, then: { left: 'fall' },
@@ -100,7 +100,7 @@ export const falls: MoveSet = {
     },
     look: { face: 'shock', stance: 'slip', feet: 'free' } },
   // Both feet overtake him.
-  whoops: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.7, say: text`Turn on oil at a sprint.`, cut: { ...THROWN, jump: 0 }, then: { land: 'dazed' }, begin: (b: Body) => lost(b, 2.4), step: (b) => flight(b as Body), look: { face: 'shock', stance: 'whoops', feet: 'free' } },
+  whoops: { of: 'falls', like: 'fall', on: 'air', air: 0, tall: 0.7, say: text`Turn on oil at a sprint.`, cut: { ...THROWN, jump: 0 }, then: { land: 'dazed' }, begin: (b: Body) => lost(b, 2.4), step: (b) => flight(b as Body), look: { effort: 'hah', face: 'shock', stance: 'whoops', feet: 'free' } },
   // Too steep to stand: down on his seat, faster and faster. Whoever wants to go up still can.
   hill_slide: { of: 'falls', like: 'slide', say: text`Run down where it is too steep to walk: you slide. Steer with the stick, pull it back to brake, [jump] off the end.`, starts: { world: 'ground' }, tall: 0.6, nums: { grip: 3.5 }, cut: { jump: 0, dash: 0, roll: 0, crouch: false, world: false }, then: { left: 'fall' },
     when: (b: Body) => { const now = b.e.g.clock.tick; if (!steep(b)) { b.level = now; return 'it is not steep, or he does not go down' } return (now - b.level) * STEP < HELP.hill[1] ? 'not for long enough yet' : undefined }, begin: (b: Body) => { b.stick = b.dust = 0; b.e.g.sfx?.('skid', { at: b.e, volume: 0.25 }) },
@@ -113,9 +113,9 @@ export const falls: MoveSet = {
     look: { face: 'joy', stance: 'hill_slide', feet: 'free', join: 0.3 } },
   // Whatever is tagged 'hot' cannot be stood on: knees high, and from one foot to the other even on the spot.
   hot_foot: { of: 'falls', like: 'run', say: text`Tread on hot coals.`, starts: { world: 'ground' }, stride: quick, treads: 1.1, cut: FREE, then: { left: 'fall' }, when: (b: Body) => burns(b) || b.m.ground?.is('hot') ? undefined : 'the ground is not hot', begin: (b: Body) => { if (burns(b)) b.becomes('ablaze') },
-    step: (b: Body) => { if (burns(b)) return 'ablaze'; if (!b.m.ground?.is('hot')) return 'go'; b.go() }, look: { face: 'pain', clip: 'idle_calm', stance: 'hot_foot', part: 'upper' } },
+    step: (b: Body) => { if (burns(b)) return 'ablaze'; if (!b.m.ground?.is('hot')) return 'go'; b.go() }, look: { effort: 'hah', face: 'pain', clip: 'idle_calm', stance: 'hot_foot', part: 'upper' } },
   // On fire. A roll puts it out, and so does water.
-  ablaze: { of: 'falls', like: 'run', say: text`On fire: [roll], or run into the water.`, stride: quick, treads: 1.1, cut: FREE, then: { left: 'fall' }, step: (b: Body) => { if (!burns(b)) return 'go'; const w = b.around.water(); if (w && w.top > b.pos.y + 0.3 * b.h) { quench(b); return 'go' } b.go() }, look: { face: 'shout', clip: 'idle_calm', stance: 'ablaze', part: 'upper' } },
+  ablaze: { of: 'falls', like: 'run', say: text`On fire: [roll], or run into the water.`, stride: quick, treads: 1.1, cut: FREE, then: { left: 'fall' }, step: (b: Body) => { if (!burns(b)) return 'go'; const w = b.around.water(); if (w && w.top > b.pos.y + 0.3 * b.h) { quench(b); return 'go' } b.go() }, look: { effort: 'yah', face: 'shout', clip: 'idle_calm', stance: 'ablaze', part: 'upper' } },
   // ---- by name only: hero.do('startle', what), hero.do('look_back') ----
   startle: { of: 'falls', like: 'jump', say: text`Something jumps out at you, and you jump back.`, beats: { jump: 0.2, stare: 0.4 }, open: 'stare', cut: { ...FREE, world: false }, 
     begin: (b: Body) => { const to = b.target, d = b.from; if (to) d.copy(to.pos).sub(b.pos); else d.set(Math.sin(b.yaw), 0, Math.cos(b.yaw)); d.y = 0; d.normalize(); b.vel.set(d.x * -2.2, 1.9, d.z * -2.2); b.m.grounded = false; b.m.free = 0.08; if (!b.e.strafe) b.yaw = yawOf(d.x, d.z); b.e.g.sfx?.(GASP, { at: b.e, volume: 0.5 }) },

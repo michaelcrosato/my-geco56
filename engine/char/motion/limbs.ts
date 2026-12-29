@@ -1028,7 +1028,11 @@ export class Limbs {
         // The ball of a boot may have been travelling down at the full speed of a fall.
         if (mode === FREE && now.body.name === 'pound_jump') f.speed.y = Math.max(-4 * k, f.speed.y)
       }
-      f.mode = mode; f.age = Math.min(f.age, 0); f.gone = f.asks = f.told = false; f.free = !f.on
+      // Nor does one that has just pushed him off go on down into the ground.
+      if (f.mode === NAMED && mode === FREE && f.then.y > 0.7) f.speed.y = Math.max(0, f.speed.y)
+      // Feet that are over his head when he leaps out of a roll have nothing to hold them back.
+      const over = f.mode === SLIDE && mode === FREE && f.low > 0.15 * k
+      f.mode = mode; f.age = over ? -1 : Math.min(f.age, 0); f.gone = f.asks = f.told = false; f.free = !f.on
       // Who sets off slowly already has one foot down that would come down a moment later.
       f.early = f.on && mode === GAIT && u > 0.6 && flat(now.vel.x, now.vel.z) * this.stand < 0.5 * k * this.pace
     }
