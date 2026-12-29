@@ -241,6 +241,7 @@ export class Sky {
     this.bakery?.dispose(); this.heavens?.dispose(); this.quality = q; this.shown = this.coming = undefined; this.spaced = false; this.shade = -1; this.u.tCloudA.value = this.u.tCloudB.value = null
     this.bakery = new Bakery(g.render.pipeline, g.render.software ? BAKES.sketch : BAKES[q] ?? BAKES.high, this.u, (shaders, run) => g.render.soon(shaders, run)); this.heavens = new Heavens(this.u, () => this.bakery.volume, q === 'low' ? 1400 : 2800); if (early) this.bakery.early()
   }
+  /** @internal How far one sees in the land below it: 0 as in a small one, 1 over eight kilometres. */ vast = 0
   /** @internal Paints everything once more: the graphics card is another one. */ renew() { this.quality = '' }
   /** @internal The picture of an eye comes next. */ next(eye: number) { this.view.look(eye) }
   /** @internal */ frame(dt: number) {
@@ -285,7 +286,7 @@ export class Sky {
     set(u.uGround, each((i) => lerp(lerp(s.ground[i], s.wall[i] * 0.45, s.room) * (m.light[i] * down + up[i]), [0.02, 0.026, 0.042][i], s.space))) // the land gives back what falls on it
 
     // Haze: thin air is blue, thick air has the colour of the sky behind it. The land may set the height it lies at in gFog.z.
-    const thick = m.fog * s.haze * (look.air ?? 1), near = smooth(1.5, 6, thick); G.gFog.value.x = 0.0012 * thick; G.gFogMix.value.z = 0.0036 * m.mist * s.haze * (look.air ?? 1); G.gFogNear.value.set(lerp(0.52, 1, near), lerp(0.76, 1, near), 1)
+    const thick = m.fog * s.haze * (look.air ?? 1), near = smooth(1.5, 6, thick); const thin = 1 / (1 + 3.4 * this.vast) /* over kilometres the usual air would hide all that makes one want to go there */; G.gFog.value.x = 0.0012 * thick * thin; G.gFog.value.y = lerp(0.008, 0.0021, Math.min(1, this.vast * 2)); G.gFogMix.value.z = 0.0036 * m.mist * s.haze * (look.air ?? 1) * thin * thin; G.gFogNear.value.set(lerp(0.52, 1, near), lerp(0.76, 1, near), 1)
     set(G.gFogColor, each((i) => m.horA[i] * 0.62 + m.horS[i] * 0.38)); set(G.gFogSun, m.horS); r.pipeline.dust = lerp(0.0009, 0.007, s.room) * (1 - s.space)
     const rim = rgb(look.rim ?? '#ffffff'), glint = clamp(this.lum * 3.2, 0.04, 1.15); set(G.gRim, each((i) => rim[i] * glint))
 
@@ -331,7 +332,7 @@ export class Sky {
     this.u.tSpace.value = this.bakery.space(new Vector3(r.next(), r.next(), r.next()), [col(base, 0.85, 0.3), col(base + r.range(0.05, 0.1), 0.75, 0.42), col(base + r.pick([0.45, 0.32, -0.12]), 0.6, 0.68)])
   }
   /** @internal */ stop() {
-    if (!this.live) return; this.live = false; Object.assign(this.now, FAIR); for (const x of this.g.render.rigs) if (x.three.far === 6000 && x.three.near === 0.25) { x.three.far = 1200; x.three.near = 0.1; x.three.updateProjectionMatrix() } this.view.dispose(); this.view = new WeatherView(this.g); this.heavens.root.removeFromParent(); this.deep.dispose(); this.coming = undefined
+    if (!this.live) return; this.live = false; this.vast = 0; Object.assign(this.now, FAIR); for (const x of this.g.render.rigs) if (x.three.far === 6000 && x.three.near === 0.25) { x.three.far = 1200; x.three.near = 0.1; x.three.updateProjectionMatrix() } this.view.dispose(); this.view = new WeatherView(this.g); this.heavens.root.removeFromParent(); this.deep.dispose(); this.coming = undefined
     this.g.render.pipeline.room = 0; this.g.render.pipeline.air.murk.x = 0; const G = GLOBALS; G.gFog.value.set(0, 0.008, 0, 0); G.gFogMix.value.z = 0; G.gCover.value.set(0, 0, 0, 0.0042); G.gRain.value = 0
   }
 }
@@ -351,7 +352,7 @@ export const skyPlugin: Plugin = {
   async install(g) {
     const s = sky = new Sky(g); s.ready(true); await s.decode()
     const f: any = (o: SkyOptions = {}) => { check(o, 'SkyOptions', 'g.sky'); asked = true; f.said = o; const all = { ...s.land, ...o }; if (!s.goesOn(all, true)) { s.often(); s.stop(); s.start(all) } return s }
-    f.ofLand = (o: SkyOptions) => { const { ground, motes, moteAmount, moteColor } = o; s.land = { ground, motes, moteAmount, moteColor }; return f(o) }
+    f.ofLand = (o: SkyOptions, vast = 0) => { s.vast = vast; const { ground, motes, moteAmount, moteColor } = o; s.land = { ground, motes, moteAmount, moteColor }; return f(o) }
     f.set = (o: SkyOptions, seconds?: number) => { s.set(o, seconds); asked = true; f.said = { ...f.said, ...o } }; f.strike = (at?: Place) => s.strike(at); f.falls = (to: Vector3) => s.falls(to); f.again = () => s.again(); f.room = (air: Tint) => { asked = true; return s.room(air) }; Object.defineProperty(f, 'now', { get: () => s.now }); g.sky = f
   },
   sceneStart(g) { asked = false; (g.sky as any).said = undefined; GLOBALS.gFog.value.set(0, 0.008, 0, 0); GLOBALS.gFogMix.value.z = 0; g.on('view', (rig: (typeof g.render.rigs)[number]) => sky?.next(g.render.rigs.indexOf(rig))) },

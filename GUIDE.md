@@ -79,9 +79,9 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | endless runner, skiing, rafts | runner |
 | music, dance | rhythm audio |
 | flying, space | flying sky models |
+| open world, exploring | open-world |
 | tower defence | defense strategy boards |
-| strategy, building | strategy boards |
-| town, colony, factory, shop | towns strategy |
+| strategy, town, factory | strategy boards towns |
 | open city, cabs, police | cities missions |
 | tactics, party battles | battles characters |
 | puzzle, board, cards | boards shapes controls |

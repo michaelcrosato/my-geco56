@@ -30,6 +30,8 @@ export interface Plugin {
   sceneStart?(g: Game): void
   /** After a scene's own function has run. */
   sceneReady?(g: Game): void
+  /** After that, before anybody sees the scene: for what takes long and can be done in slices, while the loading screen goes on. */
+  sceneBuilt?(g: Game): Promise<void> | void
   /** Every step, before entities. */
   tick?(g: Game, dt: number): void
   /** Every step, after entities and physics. */
@@ -260,7 +262,7 @@ export class Game {
     this._plugins('sceneStart')
     try { await this.build(make(this, params ?? {}), round, `scene "${name}"`) } catch (e) { report(e, `scene "${name}"`) }
     this._plugins('sceneReady')
-    this.inTick = false; if (!first) giveBack(this.scene)
+    this.inTick = false; if (!hold) for (const p of this.byOrder!) if (p.sceneBuilt) await Promise.resolve(p.sceneBuilt(this)).catch((e) => report(e, `${p.name} sceneBuilt`)); if (this.round !== round) return; if (!first) giveBack(this.scene)
     if (this.hidden) return // it went on by itself while nobody saw it: whoever began that shows what stands in the end
     if (this._ahead) { const run = this._ahead; this._ahead = undefined; this.hidden = true; await run().catch((e) => report(e, `scene "${name}"`)); this.hidden = false; if (this.next) return }
     mark('built'); if (hold) return first ? undefined : this.emit('fade', 'in', 0.45)
@@ -329,7 +331,7 @@ export class Game {
     for (const f of [...this.updates]) guard('g.update()', () => f(dt))
     if (this.config.update) guard('update', () => this.config.update!(this, dt))
     for (const e of [...this.entities]) {
-      if (!e.alive && !e.tags.has('corpse')) continue
+      if (!e.alive && !e.tags.has('corpse') || e.asleep) continue
       e._v0.copy(e.vel); e._jump = false; e.age += dt; if (e.safe > 0) e.safe -= dt
       this._step(e, dt)
       if (e.update) guard(`${e.label} update`, () => e.update!(dt, e))

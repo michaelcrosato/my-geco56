@@ -1,5 +1,6 @@
 // The map of a level, drawn from the level itself: what has been seen so far, doors and locks, papers, hiding places, what one is after. A plan on worn paper with a red pencil, or a screen where the world has screens.
 import type { Game } from '../game'
+import type { Player } from '../input/input'
 import type { Vector3 } from 'three'
 import { Rng, toVec } from '../core/math'
 import type { Level } from '../world/level/level'
@@ -13,6 +14,8 @@ const levels = (g: Game): Level[] => ((g as any)._levels?.() ?? []).filter((l: L
 /** Rooms that somebody has been in, by level: part of the round, so that a checkpoint keeps it. */
 const seenOf = (g: Game): Record<string, number[]> => (g.state as any).$seen ??= {}
 export const hasPlan = (g: Game) => levels(g).length > 0
+/** Is that plan what somebody wants to see? In a landscape only whoever is inside. */
+export const inPlan = (g: Game, p?: Player) => !g.land || levels(g).some((l) => !!p?.entity && l.inside(p.entity.place))
 /** Remembers the rooms people stand in. */
 export function planTick(g: Game) {
   if (g.clock.tick % 12 || g.demo) return; const all = levels(g); if (!all.length) return; const seen = seenOf(g)

@@ -66,7 +66,7 @@ declare module '../game' {
     /** Something that lies there to be read or looked at, and is kept in the journal: a sheet, g.paper({ on: l.thing('desk', { room: 'A' }), title: 'Ward 6', text: '…' }), a notice (wall: true), or a clue: g.paper({ at: l.at(3, 2), model: 'real_bottle_wine_1', title: 'Two glasses', text: '…', then: () => s.clues++ }). A table at that place carries it. */
     paper(o: PaperOptions): Entity
     /** Opens the journal with everything read in this visit, and the map. The action 'journal' does it too. */ journal(): void
-    /** Opens the map of the level, drawn by itself: rooms seen so far, doors, locks with their keys, papers, hiding places, the goal. The action 'map' does it too. */ map(): void
+    /** @internal the map of a level, drawn by itself: rooms seen so far, doors, locks with their keys, papers, hiding places, the goal */ _plan(): void
   }
 }
 /** The journal. Online every device keeps its own. */
@@ -106,7 +106,7 @@ export const papersPlugin: Plugin = {
     g.code = (o) => askCode(g, o)
     /** Keys of the game that go on working over a sheet: the one that opened it closes it. */
     const keys = (l: Layer, does: Record<string, () => void>) => { const press = l.press; l.press = (m, from, p) => { const a = m === 'other' && g.inputs.actions.find((x) => does[x.name] && x.keys.includes(from.key ?? '')); if (a) { does[a.name](); return true } return press?.(m, from, p) } }
-    g.map = () => {
+    g._plan = () => {
       const S = g.ui.shell; if (!hasPlan(g)) { const s = S.sheet(S.word('map'), `<p>${esc(S.word('nomap'))}</p>`, { cls: 'ui-journal', game: true }); keys(s.layer, { map: s.layer.back! }); return }
       const s = S.sheet('', '', { cls: 'ui-paper ui-plan', game: true }), panel = s.el.querySelector<HTMLElement>('.ui-panel')!, head = panel.querySelector('header')!; head.querySelector('h2')!.remove(); s.el.append(head); const box = document.createElement('div'); box.className = 'geco-plan'; s.body.append(box); let floor: number | undefined
       const draw = () => { const r = g.root, w = Math.min(r.clientWidth * 0.9, r.clientHeight * 1.32), h = Math.min(r.clientHeight * 0.88, w * 0.78), d = drawPlan(g, Math.round(w), Math.round(h), papers(g), floor); if (!d) return; box.innerHTML = ''; box.append(d.el); if (d.floors.length > 1) for (const f of d.floors) { const b = S.button(num(f + 1), '', () => { floor = f; draw() }, f === d.floor ? 'ui-minor ui-on' : 'ui-minor'); b.classList.add('ui-storey'); b.style.bottom = `${12 + f * 40}px`; box.append(b) } }
@@ -119,8 +119,7 @@ export const papersPlugin: Plugin = {
       keys(s.layer, { journal: s.layer.back!, map: () => g.map() })
     }
   },
-  tick(g) { planTick(g); for (const p of g.players) p.input._own = true; if (g.inputs.index.has('map')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('map') && !p.input._asked.has('map') /* a map of the game's own */) { g.map(); break }
-    if (g.inputs.index.has('journal')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('journal') && !p.input._asked.has('journal')) { g.journal(); break }
+  tick(g) { planTick(g); for (const p of g.players) p.input._own = true; if (g.inputs.index.has('journal')) for (const p of g.players) if (p.local && !p.bot && p.input.pressed('journal') && !p.input._asked.has('journal')) { g.journal(); break }
     for (const p of g.players) p.input._own = false },
 }
 /** What is flat is held up to be seen, not shown from its edge. */

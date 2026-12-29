@@ -132,7 +132,7 @@ export class Ai {
   /** @internal */ tick(dt: number) {
     this.nav.tick(); this.taps?.before(); const g = this.g, L = this.crowd.legs, D = this.dangers; for (let i = D.length - 1; i >= 0; i--) if (D[i].cancelled || g.time >= D[i].until + D[i]._stay) D.splice(i, 1)
     if (g.clock.tick % 6 === 0) for (const [t, s] of this.eyes) { if (!t.alive) { this.eyes.delete(t); continue } s.now = s.next; s.by = s.then; s.next = 0; s.then = undefined }
-    this.bots.tick(dt); this.pace.tick(dt); this.watch.tick(); for (const a of this.alarms.values()) a.tick(dt); for (const b of [...this.brains]) b.tick(dt)
+    this.bots.tick(dt); this.pace.tick(dt); this.watch.tick(); for (const a of this.alarms.values()) a.tick(dt); for (const b of [...this.brains]) if (!b.e.asleep) b.tick(dt)
     if (g.clock.tick % 60 === 0) { for (let i = L.length - 1; i >= 0; i--) if (!g.entities.includes(L[i].e)) { L[i].end(); L.splice(i, 1) } for (const t of [...this.rings.keys()]) if (!t.alive) this.rings.delete(t) }
     if (!L.length) { this.taps?.after(dt); return }
     // In a horde each one plans its steps less often; between plans it keeps its speed.

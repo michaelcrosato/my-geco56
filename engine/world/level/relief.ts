@@ -59,7 +59,7 @@ export const RELIEF_LAY = /* wgsl */`
   if (m.fine > 0.8) { // from very near one looks into the holes
     let far = length(apart); let k = m.scan.z * smoothstep(3.4, 1.6, far); let n = dot(apart, facing) / far; let j = lie.x.x * lie.y.y - lie.y.x * lie.x.y;
     if (k > 0.0 && n > 0.12 && abs(j) > 1e-12) {
-      let A = dpdx(v.at); let B = dpdy(v.at); let T = (A * lie.y.y - B * lie.x.y) / j; let U = (B * lie.x.x - A * lie.y.x) / j; let e = apart / far; let run = vec2f(dot(e, T) / dot(T, T), dot(e, U) / dot(U, U)) / -n * k; var at = 0.0; var was = 0.0;
+      let A = dpdx(v.rel); let B = dpdy(v.rel); let T = (A * lie.y.y - B * lie.x.y) / j; let U = (B * lie.x.x - A * lie.y.x) / j; let e = apart / far; let run = vec2f(dot(e, T) / dot(T, T), dot(e, U) / dot(U, U)) / -n * k; var at = 0.0; var was = 0.0;
       for (var i = 0; i < 6; i++) { let low = 1.0 - textureSampleGrad(ormMap, ormMapS, select(lie.u, lie.v, lie.k > 0.5) + run * at, lie.x, lie.y).b; if (low <= at) { break; } was = at; at += 0.1667; } at = mix(was, at, 0.5); lie.u += run * at; lie.v += run * at;
     }
   }
