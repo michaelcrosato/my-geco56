@@ -180,6 +180,56 @@ test('over low things with a hand on them, along walls, and nothing of his speed
   const kick = await film(`g.box({ pos: [1.05, 2, 11], size: [0.6, 4, 14], body: 'static' })`, 'sprint 0.7, turn 14, sprint+jump 0.3, sprint 0.25, jump 0.3, until land'); did(kick, 'wall_run', 'wall_kick'); const k = kick.at('wall_kick')[3]; assert.ok(k.vel[0] < -4 && k.vel[2] > 4, `out and on: ${k.vel}`)
 })
 
+test('bars are caught on the way up, from a stand, at a run and at a sprint, before his head is anywhere near them; and off them he goes on, not up through them', async () => {
+  for (const who of ['adventurer_f', 'knight_m', 'goblin']) { const k = who === 'goblin' ? 0.72 : 1, y = 2.6 * k
+    for (const text of ['run 0.4, jump 0.3, until bars, run 1, jump 0.3, until land', 'sprint 0.35, jump 0.3, until bars, run 1, jump 0.3, until land', 'run 0.55, stop 0.5, jump 0.3, until bars, stop 0.6, jump 0.1, until land'].slice(0, who === 'adventurer_f' ? 3 : 1)) {
+      const f = await film(`g.bars([0, ${y}, 2.4], [0, ${y}, 10], { w: 1 })`, text, { who }); did(f, 'bars', 'leap_off'); const from = f.steps.find((x) => x.move === 'jump').t, on = f.first('bars').t
+      assert.ok(on - from < 0.2, `${who}, ${text}: he has them after ${(on - from).toFixed(2)} s`)
+      for (const p of f.frames) if (p.t > from) { const h = f.joint(p, 'head'); if (h[2] > 2.6 && h[2] < 9.8) assert.ok(h[1] < y - 0.02, `${who}, ${text}: his head is ${(h[1] - y).toFixed(2)} m over them at ${p.t.toFixed(2)}`) }
+      for (const limb of ['handL', 'handR']) assert.ok(held(f, 'bars', limb, 0.3) > 0.4, `${who}: ${limb} ${held(f, 'bars', limb, 0.3)}`)
+    }
+  }
+})
+
+test('two steps up a wall bring his hands to the edge however late he has jumped', async () => {
+  const s = await lawn(wall(3.9, undefined, 11), { hero: 'skills: true' }), r = await s.eval(async (g) => {
+    const h = g.state.hero, out = []; for (const fast of [false, true]) for (const before of [0.1, 0.4, 0.8, 1.3, 1.8]) {
+      h.pos.set(0, 0, 0); h.vel.set(0, 0, 0); h.yaw = 0; h._snap(); let t = -1, top = 0; const did = []; for (let i = 0; i < 260 && t < 75; i++) {
+        const press = t < 0 && 10 - h.radius - h.pos.z < before; if (press) t = 0; else if (t >= 0) t++; g.player.input.set({ dir: { x: 0, z: 1 }, hold: [...fast ? ['sprint'] : [], ...t >= 0 && t < 16 ? ['jump'] : []], press: press ? ['jump'] : [] }); await window.__geco.tick(1); if (t >= 0 && did.at(-1) !== h.motion.name) did.push(h.motion.name); if (h.grounded) top = Math.max(top, h.pos.y)
+      } out.push([`${fast ? 'sprint' : 'run'}, ${before} m before it: ${did.join(' ')}`, top])
+    } return out
+  }); for (const [say, top] of r) { assert.ok(top > 3.8, say); assert.match(say, /two_steps hang pull_up/) } await s.close()
+})
+
+test('whoever sneaks over a deep edge, or has pressed it a step too early, lets himself down; and leaps from edge to edge over a gap', async () => {
+  const roof = "g.box({ pos: [0, 1.95, 5], size: [6, 3.9, 6], body: 'static' })", start = { hero: 'pos: [0, 3.9, 5], skills: true' }
+  for (const text of ['hold crouch, run 2.6', 'hold crouch, walk 4', 'walk 1.15, walk+crouch 0.1, walk 1.4']) { const f = await film(roof, text, start); did(f, 'lower', 'hang'); assert.ok(f.end.pos[1] > 1.5 && f.end.move === 'hang', `${text}: ${said(f)}, at ${f.end.pos[1].toFixed(1)} m`) }
+  const f = await film(roof, 'run 1.6', start); assert.ok(!f.moves.includes('lower'), said(f))
+  const TWO = `${wall(3.2, undefined, 5, 3)}; g.box({ pos: [3.3, 1.5, 5], size: [1.2, 3, 2], body: 'static' })`, l = await film(TWO, 'run 0.45, jump 0.35, until hang, left+run 0.5, left+jump 0.1, left+run 0.5, stop 0.5, right+run+jump 0.1, right+run 0.4, stop 0.4'); did(l, 'hang', 'edge_leap', 'hang', 'edge_leap', 'hang')
+  const [there, back] = [l.steps.filter((x, i, a) => x.move === 'hang' && a[i - 1]?.move === 'edge_leap')].flat(); assert.ok(there.pos[0] > 2.5 && Math.abs(back.pos[0]) < 1.6, `${there.pos[0]}, ${back.pos[0]}`); for (const limb of ['handL', 'handR']) assert.ok(held(l, 'hang', limb, 0.1) > 0.85, `${limb}: ${held(l, 'hang', limb, 0.1)}`)
+  // With nothing there a jump pulls him up as ever.
+  did(await film(wall(3.2, undefined, 5, 3), 'run 0.45, jump 0.35, until hang, left+run 0.9, left+jump 0.1, until go'), 'hang', 'pull_up')
+})
+
+test('a wall that names its knobs has his hands and feet on them', async () => {
+  const s = await lawn(`const holds: [number, number, number][] = []; for (let r = 0; r < 12; r++) for (let c = 0; c < 11; c++) holds.push([-2.7 + c * 0.54 + (r % 2) * 0.2, -2.7 + r * 0.48, -1.05]); g.state.rock = g.box({ pos: [0, 3, 5], size: [6, 6, 2], body: 'static', climb: { holds } })`, { hero: 'skills: true' })
+  await keys(s, 'run 0.5, jump 0.3, until climb, run 0.9, stop 0.6, right+run 0.7, stop 0.6')
+  const r = await s.eval((g) => { const h = g.state.hero, { holds } = g.state.rock.data.climb; return { move: h.motion.name, off: Object.values(h._look.limbs.all).filter((l) => l.track.toOut > 0.01).map(({ track: { to } }) => Math.min(...holds.map((q) => Math.hypot(q[1] - to.x, Math.abs(q[0]) - Math.abs(to.y))))) } })
+  assert.equal(r.move, 'climb'); assert.ok(r.off.length >= 3 && r.off.every((d) => d < 0.1), `on knobs, metres beside their middle: ${r.off}`); await s.close()
+})
+
+test('a swing tells the moment to let go, and whoever meets it flies further', async () => {
+  for (const [code, move, late] of [['g.rope({ at: [0, 6.2, 3.4], h: 4.6 })', 'rope', 40], ['g.bar({ at: [0, 2.7, 3.6] })', 'high_bar', 14]]) {
+    const fly = async (wait) => {
+      const s = await lawn(code, { hero: 'skills: true' }), r = await s.eval(async (g, { move, wait }) => {
+        const h = g.state.hero, b = h.skills.by.b; let perfect = 0; h.on('perfect', () => perfect++); const go = async (n, o, until) => { for (let i = 0; i < n && !until?.(); i++) { g.player.input.set({ dir: { x: 0, z: 1 }, hold: o?.press ?? [], press: i ? [] : o?.press ?? [] }); await window.__geco.tick(1) } }
+        await go(24); await go(60, { press: ['jump'] }, () => h.motion.name === move); const on = h.motion.name; await go(110); await go(600, {}, () => b.ripe === g.clock.tick && h.vel.z > 0); await go(wait); const z = h.pos.z; await go(12, { press: ['jump'] }); await go(200, {}, () => h.grounded); return { on, out: h.pos.z - z, perfect }
+      }, { move, wait }); await s.close(); return r
+    }
+    const good = await fly(0), bad = await fly(late); assert.equal(good.on, move); assert.equal(good.perfect, 1, move); assert.equal(bad.perfect, 0, move); assert.ok(good.out > bad.out + 1.5, `${move}: ${good.out.toFixed(1)} m, and ${bad.out.toFixed(1)} too late`)
+  }
+})
+
 test('nothing is ever grabbed that the stick did not ask for', async () => {
   const holds = /^(hang|pull_up|scramble|climb|ladder|pole|bars|high_bar|rope|wall_run|wall_slide|two_steps|vault|lower|zip)$/, none = async (code, text, why, o) => { const f = await film(code, text, o); assert.ok(!f.moves.some((m) => holds.test(m)), `${why}: ${said(f)}`) }, up = (x, y, z) => `; hero.pos.set(${x}, ${y}, ${z})`
   // Falling past it without the stick, or with the stick the other way.

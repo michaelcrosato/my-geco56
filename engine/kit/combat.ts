@@ -278,7 +278,7 @@ export interface UseOptions {
   grip?: [number, number, number]
   /** What is still missing, said to whoever tries: needs: () => !s.key && 'It is *locked*.' Nothing then: it works. */
   needs?: (who: any) => string | false | undefined
-  /** What happens. */
+  /** What happens. People reach for the thing first, and it happens when a hand is on it: hardly later than a quarter of a second where it is within reach, and at a run as they slap it in passing. */
   run: (who: any, self: any) => void
 }
 export interface ZoneOptions {

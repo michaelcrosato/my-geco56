@@ -704,6 +704,7 @@
 "hall_of_statues.ib58": {"line":"Hall of statues","max":18,"note":"a room, on the plan of a building","of":[".level&g.map",".level&map",".dungeon&g.map",".dungeon&map"]},
 "hallway.sofh": {"line":"Hallway","max":18,"note":"a room, on the plan of a building","of":[".level&g.map",".level&map",".dungeon&g.map",".dungeon&map"]},
 "hammer.16hw": {"line":"Hammer","max":16,"note":"what a fighter can do, below a small picture","of":[".battle",".campaign",".encounter"]},
+"hang_on_an_edge.jjjv": {"line":"Hang on an edge: [jump] with the stick to a side, and he has the next one.","of":["moveNamed()"]},
 "hang_on_an_edge.pnwo": {"line":"Hang on an edge: push on, or [jump].","of":["moveNamed()"]},
 "hang_on_an_edge.t5fg": {"line":"Hang on an edge: pull away and [jump].","of":["moveNamed()"]},
 "hanging_snow.p6ab": {"line":"Hanging snow","note":"a thing on a battlefield, or what it does","of":[".battle",".campaign",".encounter"]},

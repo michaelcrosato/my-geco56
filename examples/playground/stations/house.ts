@@ -128,11 +128,13 @@ function handles(y: Yard) {
     m.paint('#e8b23a', 'paint')
     m.lathe([[0.03, 0], [0.12, -0.05], [0.16, -0.24], [0.25, -0.34]]).at(0, 0, 0)
   }, { name: 'bell', ...none })
-  // Another pull adds to the swing wherever it is in its arc.
-  let swing = 0, speed = 0
+  // Another pull adds to the swing wherever it is in its arc. Whoever rings fast climbs a scale, and at the end of it sparks fly.
+  const TUNE = [0, 2, 4, 7, 9, 12]
+  let swing = 0, speed = 0, note = 0, rung = -9
   use(y, rope, 'Ring', 'cord', () => {
     speed = Math.min(6.4, speed + 5.8)
-    g.sfx('bell_ding', { at: bell, volume: 0.8, pitch: 0.6 })
+    note = g.time - rung < 1.1 ? Math.min(note + 1, TUNE.length - 1) : 0; rung = g.time
+    g.sfx('bell_ding', { at: bell, volume: 0.8, pitch: 0.6 * 2 ** (TUNE[note] / 12) }); if (note === TUNE.length - 1) g.fx('confetti', bell.pos, { amount: 0.5 })
   })
   bell.update = (dt) => {
     if (!speed && !swing) return

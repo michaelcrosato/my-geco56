@@ -10,8 +10,8 @@ import type { V3 } from './move'
 import { B, type Build, type BodyPose, norm, PARTS, Pose, sample, sampleHip } from './pose'
 
 const _v = new Vector3(), _w = new Vector3(), _q = new Quaternion(), _r = new Quaternion(), _s = new Vector3(), _tip = new Vector3(), ALL = [...PARTS.legs, ...PARTS.trunk, ...PARTS.head, ...PARTS.armL, ...PARTS.armR]
-/** Metres that the hands go elsewhere at most, for somebody 1.78 m tall; and the shares of the way up to the blow and after it in which they do. Seconds from one look at the recording to the next, and how many. */
-const MOST = 0.32, COMES = [0.35, 0.97], GOES = [0.12, 0.65], EVERY = 0.016, LOOKS = 32, LATER = 10
+/** Metres that the hands go elsewhere at most, for somebody 1.78 m tall, and how much of it towards him; and the shares of the way up to the blow and after it in which they do. Seconds from one look at the recording to the next, and how many. */
+const MOST = 0.42, NEARER = 0.1, COMES = [0.35, 0.97], GOES = [0.12, 0.65], EVERY = 0.016, LOOKS = 50, LATER = 10
 /** What shows a clip: how far through it he is, and another moment of it that shows as well, by a share. */
 interface Shows { x: number; y: number; share: number; rate: number }
 
@@ -24,12 +24,12 @@ export class Blow {
   reads(T: Table, hits: number, hit: V3, at: BodyPose['at']): boolean {
     const tool = this.who.holding('right'); if (!tool) return false; if (tool !== this.tool) { this.tool = tool; this.table = undefined; this.weighs(tool) } if (!this.ends.length) return false
     const y = (hit.y - at[13]) / (Math.hypot(at[4], at[5], at[6]) || 1); if (T === this.table && Math.abs(y - this.high) < 0.03) return true
-    this.table = T; this.high = y; this.hits = this.down = this.up = hits; this.at(T, hits, this.tip); const step = EVERY / T.dur
-    // It never comes down so far: then it is there where it is lowest.
-    if (this.tip.y > y - 0.01) { for (let k = 1; k < LATER; k++) { this.at(T, hits + k * step, _tip); if (_tip.y > this.tip.y - 0.004) break; this.down = this.up = hits + k * step; this.tip.copy(_tip) } if (this.tip.y > y - 0.01) return true }
-    this.down = this.up = hits; this.at(T, hits, this.tip)
-    for (let k = 1; k < LOOKS && this.down === hits; k++) { this.at(T, hits - k * step, _tip); if (_tip.y >= y) { this.down = hits - k * step; this.tip.copy(_tip) } }
-    for (let k = 1; k < LOOKS && this.up === hits; k++) { this.at(T, hits + k * step, _tip); if (_tip.y >= y) this.up = hits + k * step } if (this.down === hits || this.up === hits) this.down = this.up = hits; return true
+    this.table = T; this.high = y; this.hits = hits; let x = hits, low = hits; this.at(T, x, this.tip); const step = EVERY / T.dur
+    // Where it is under the top for the first time; if it never comes down so far, it is there where it is lowest.
+    for (let k = 1; k < LATER && this.tip.y >= y; k++) { this.at(T, hits + k * step, _tip); if (_tip.y > this.tip.y) break; low = x = hits + k * step; this.tip.copy(_tip) }
+    this.down = this.up = low; if (this.tip.y >= y) return true
+    for (let k = 1; k < LOOKS; k++) { this.at(T, x - k * step, _tip); if (_tip.y >= y) { this.down = x - k * step; this.tip.copy(_tip); break } }
+    for (let k = 1; k < LOOKS; k++) { this.at(T, x + k * step, _tip); if (_tip.y >= y) { this.up = x + k * step; break } } return true
   }
   /** It does not go in: he comes to a stand there, and straightens up from that. */
   stops(S: Shows, m: Showing) {
@@ -39,7 +39,7 @@ export class Blow {
   /** Writes to out by how much both hands go elsewhere in this picture, in the model. Not to a side: he has turned to it himself. */
   leads(out: Vector3, m: Showing, hit: V3, { at: e }: BodyPose) {
     const s = Math.hypot(e[4], e[5], e[6]) || 1, X = hit.x - e[12], Y = hit.y - e[13], Z = hit.z - e[14]
-    out.set(0, (X * e[4] + Y * e[5] + Z * e[6]) / s / s - this.tip.y, (X * e[8] + Y * e[9] + Z * e[10]) / s / s - this.tip.z).clampLength(0, MOST * this.body.size.hip / 0.932)
+    out.set(0, (X * e[4] + Y * e[5] + Z * e[6]) / s / s - this.tip.y, Math.max(-NEARER, (X * e[8] + Y * e[9] + Z * e[10]) / s / s - this.tip.z)).clampLength(0, MOST * this.body.size.hip / 0.932)
     out.multiplyScalar(m.beat === 'swing' ? smooth(COMES[0], COMES[1], m.u) : 1 - smooth(GOES[0], GOES[1], m.u))
   }
   /** All corners of the tool that are far from the hand. */

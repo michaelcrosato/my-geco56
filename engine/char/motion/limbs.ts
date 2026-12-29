@@ -66,7 +66,7 @@ class Rest {
   clear() { this.x.set(0, 0, 0); this.v.set(0, 0, 0) }
 }
 /** Where a limb is on something long, along it and across it, in metres from where that begins; where it goes, how far it has come on the way there and how long that takes; and where he is himself, and how fast. */
-class Track { readonly on = new Vector2(NaN); readonly to = new Vector2(); /** Metres that both places stand out from the wall. */ onOut = 0; toOut = 0; done = 1; lasts = 0.1; readonly me = new Vector2(); readonly speed = new Vector2(); clear() { this.on.x = NaN; this.done = 1; this.speed.set(0, 0) } }
+class Track { readonly on = new Vector2(NaN); readonly to = new Vector2(); /** Metres that both places stand out from the wall. */ onOut = 0; toOut = 0; /** For which of his legs being high it was chosen: see Limbs.knee. */ leg = 0; done = 1; lasts = 0.1; readonly me = new Vector2(); readonly speed = new Vector2(); clear() { this.on.x = NaN; this.done = 1; this.speed.set(0, 0) } }
 /** Are two grips on the same thing, and no further apart than a hand is wide? */
 const same = (a: Grip, b: Grip) => { if (a.kind !== b.kind || a.host !== b.host) return false; const d = _a.set(b.at.x - a.at.x, b.at.y - a.at.y, b.at.z - a.at.z); if (b.along) d.addScaledVector(_b.set(b.along.x, b.along.y, b.along.z), -d.dot(_b)); return d.lengthSq() < 0.01 }
 export class Limb {
@@ -316,7 +316,7 @@ export class Limbs {
     this.handBack.setFromAxisAngle(UP, Math.abs(angle) > AT_ONCE ? 0 : angle)
     const oldGround = this.stands
     this.vel = now.vel; const v = flat(now.vel.x, now.vel.z), n = now.tick - this.tick; if (n) { const d = (now.phase - this.last + 1) % 1 * 60 / n; this.pace = n > 0 && n < 8 && d > 0 && d < 4 ? d : stepsAt(v, 1.78 * this.k) / 2; this.last = now.phase; this.tick = now.tick; this.stood = n === 1 && !blank ? this.stands : now.pos.y; this.stands = now.pos.y }
-    this.slow = on === 'ground' && v < 2 * Math.max(1, this.k) && !now.body.move.hands /* a move that needs them has bent down for it already */; this.phase = (now.phase - (1 - alpha) * this.pace / 60 + 1) % 1; this.falls = p.gait?.ahead; this.both = p.gait?.stand ?? down(v / Math.sqrt(this.k)); this.lame = p.gait?.lame ?? 0
+    this.slow = on === 'ground' && v < 2 * Math.max(1, this.k) && (!now.body.move.hands /* a move that needs them has bent down for it already */ || now.body.name === 'pull'); this.phase = (now.phase - (1 - alpha) * this.pace / 60 + 1) % 1; this.falls = p.gait?.ahead; this.both = p.gait?.stand ?? down(v / Math.sqrt(this.k)); this.lame = p.gait?.lame ?? 0
     this.coasting = now.body.name === 'hill_slide'; this.hangs = now.body.name === 'hang'
     // His right knee is the one that goes over an edge first: it is high from the start.
     this.knee = blank || now.body.t < 1.5 * dt ? -1 : this.knee + ((this.high ?? -1) - this.knee) * (1 - Math.exp(-7 * dt)); this.high = undefined
@@ -1715,7 +1715,8 @@ export class Limbs {
     }
     if (wall) aim.x += (foot ? 0.06 : -0.05) * side * this.k
     // One knee high, the other leg long: nobody hangs like a frog.
-    if (wall && foot && up && !this.compact) { const high = side * this.knee; aim.x += this.leg * s * (this.hangs ? high > 0 ? 0.15 : 0.24 : 0.09) * high }
+    const waits = wall && foot && up !== 0 && !this.compact && this.vel.x ** 2 + this.vel.y ** 2 + this.vel.z ** 2 < 0.003
+    if (wall && foot && up && !this.compact) { const high = side * (waits ? Math.sign(this.knee) : this.knee); aim.x += this.leg * s * (this.hangs ? high > 0 ? 0.15 : 0.24 : high > 0 ? 0.16 : 0.2) * high }
     // The rules have already placed him up at the lip. While he rises to
     // it, pick footholds below the hip that is actually in the picture.
     if (foot && wall && up) {
@@ -1742,7 +1743,12 @@ export class Limbs {
     const lead = up ? (foot ? -side : side) : every && !wall ?
       (side > 0 ? -0.5 : 1.5) * Math.sign(Math.sin(this.yaw) * run.x + Math.cos(this.yaw) * run.z) : 0
     const short = (l as Foot | Hand).lack > 0.015 && l.t > l.way
-    const t = l.track, X = t.to.x, Y = t.to.y, x = this.handOver(t, other.track, aim, g, wall, lead, side * run.dot(left), side,
+    const t = l.track, X = t.to.x, Y = t.to.y
+    // Whoever waits there and changes the leg that bears him goes from one place just to the other.
+    const leg = Math.sign(this.knee); if (!waits || t.on.x !== t.on.x || l.t < 0.1) t.leg = leg; else {
+      if (t.leg !== leg && t.done >= 1 && other.track.done >= 1) { t.leg = leg; t.on.copy(t.to); snap(t.to.copy(aim), every, true); t.done = 0; t.lasts = 0.26 } aim.copy(t.to); t.me.copy(aim); t.speed.set(0, 0)
+    }
+    const x = this.handOver(t, other.track, aim, g, wall, lead, side * run.dot(left), side,
       (up ? 1.5 : 2) * arm, dt, l.t < 0.04, wall ? undefined : span, short, going)
     // A wall that names its knobs: a limb that sets out takes the one next to where it goes.
     if (wall && (t.to.x !== X || t.to.y !== Y)) { t.onOut = t.toOut; t.toOut = this.knob(l, g, m, at, face, run, side); if (t.done >= 1) { t.on.copy(t.to); t.onOut = t.toOut } }

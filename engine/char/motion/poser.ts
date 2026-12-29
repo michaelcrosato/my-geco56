@@ -305,7 +305,11 @@ export class Poser implements Look {
         } else n.setY(0).normalize()
       }
     }
-    if (this.strikes && now.job && now.hit && !care) this.blow!.leads(limbs.blow, now.job, now.hit, p); else limbs.blow.set(0, 0, 0)
+    if (this.strikes && now.job && now.hit && !care) {
+      this.blow!.leads(limbs.blow, now.job, now.hit, p); const { P } = p, low = Math.max(0, -limbs.blow.y - 0.1 * body.size.hip)
+      // For something low he goes down with his knees as well.
+      if (low) { limbs.blow.y += low; for (let i = 0; i <= B.thighL; i++) P[i * 3 + 1] -= low; P[B.thighR * 3 + 1] -= low }
+    } else limbs.blow.set(0, 0, 0)
     limbs.solve(p, now, dt, care, alpha, q.on, join.round.off, this.habits?.senses)
     if (this.dismount && !this.dismount.clear(p, body, q, dt)) this.dismount = undefined
     if (care < 2) {

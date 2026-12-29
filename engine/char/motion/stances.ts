@@ -46,6 +46,15 @@ export class Posture {
   fingersR(x: number, y: number, z: number) { return this.place(FINGERS, false, x, y, z) }
   /** All of him turned as he is posed, forward, to his left, to his right side, about a place so high over the ground and so far ahead of his middle: over his head, or round and round on the ground; and then so many metres higher. */
   whole(ahead: number, left = 0, side = 0, high = 0, z = 0, up = 0) { this.turn(WHOLE, ahead, left, side); return this.put(ABOUT, up, high, z) }
+  /** The way down out of every leap and trick, k: how far he has gone over into it from what he did with his arms before. One stays up for the balance, up: 1 is the right one, the other sinks behind him, both bent and trailing in the wind; for the ground they come to his hips and give way with his knees. */
+  sinks(b: BodyPose['size'], c: Cue, k: number, up: number) {
+    if (k <= 0) return this; const { v, set, side } = this, n = c.landing ? 1 - part(c.landing.t, 0.02, 0.24) : 0, w = 0.07 * wave(c.body.t, 0.66)
+    for (let i = 0; i < 2; i++) {
+      const aside = i ? -1 : 1, high = aside === -up, a = high ? mix(1.42, 0.72, n) + w : mix(-0.42, 0.06, n) - w, o = high ? mix(0.98, 0.6, n) - w : mix(0.72, 0.5, n) + w, l = high ? 0.87 : 0.9, at = aside === side ? 0 : 1, hand = set[HAND + at], e = (ELBOW + at) * 3, h = (hand ? HAND : ARM) * 3 + at * 3
+      let x = aside * Math.sin(o) * l, y = -Math.cos(a) * Math.cos(o) * l, z = Math.sin(a) * Math.cos(o) * l; if (hand) { const m = at ? b.handR : b.handL; x = aside * b.wide + x * m; y = b.shoulder + y * m; z *= m }
+      v[h] = mix(v[h], x * side, k); v[h + 1] = mix(v[h + 1], y, k); v[h + 2] = mix(v[h + 2], z, k); v[e] = mix(v[e], 0.7 * aside * side, k); v[e + 1] = mix(v[e + 1], -0.75, k); v[e + 2] = mix(v[e + 2], -0.5, k)
+    } return this
+  }
   /** Goes through postures one after the other, without a stop at any but the first and the last. Each has its share of the way, 0..1, and all of them say the same things. */
   film(keys: Film, b: BodyPose['size'], c: Cue, u: number) {
     const last = keys.length - 1, { v, set } = this; let i = 0; while (i < last - 1 && u > keys[i + 1][0]) i++
@@ -398,6 +407,31 @@ export const STANCES: Record<string, Stance> = {
       s.footR(-0.57 * b.wide, (0.18 + 0.32 * spring - 0.29 * down) * h, (0.12 + 0.09 * spring + 0.1 * down) * h).soleR(0.36 - 0.3 * down).kneeR(-0.28, 0.31, 1)
       s.footL(0.53 * b.wide, (0.17 - 0.09 * spring + 0.24 * top - 0.11 * down) * h, (-0.15 - 0.25 * spring + 0.27 * down) * h).soleL(0.64 + 0.29 * spring - 0.21 * down).kneeL(0.15, 0.12, 1)
     }
+  },
+  /** Off an edge that he hung on, by u: he throws himself round from the wall, one arm swings over ahead of him and the other after it, the leg that has pushed trails long, and the other knee comes up. */
+  kicks_off: (s, b, c, u) => {
+    u = Math.min(u, c.body.t / 0.5); const h = b.hip, turns = 1 - part(u, 0, 0.3), over = part(u, 0.02, 0.42), top = part(u, 0.22, 0.58), w = 0.05 * wave(c.body.t, 0.7)
+    s.hips(0, 0, 0).body(-0.24 * turns + 0.16 * over, 0.42 * turns, 0.12 * turns).chest(-0.3 * turns + 0.12 * over, 0.5 * turns - 0.18 * top, 0.1 * turns).head(0.1 * top - 0.1 * turns, 0.35 * turns)
+    // From over his head, where they held on, forward and down in front of him.
+    armR(s, mix(2.9, 1.55, over) + w, mix(0.12, 0.62, over), mix(0.96, 0.86, top)).elbowR(-0.7, -0.6, -0.5); armL(s, mix(2.75, 1.9, over) - w, mix(0.3, 0.85, over), mix(0.9, 0.82, top)).elbowL(0.7, -0.6, -0.5)
+    s.footR(-0.45 * b.wide, mix(0.3, 0.12, over) * h, mix(-0.02, -0.5, over) * (1 - 0.35 * top) * h).soleR(mix(0.4, 1.05, over)).kneeR(-0.25, 0.1, 1)
+    s.footL(0.55 * b.wide, mix(0.2, 0.46, top) * h, mix(-0.12, 0.2, top) * h).soleL(mix(0.7, 0.25, top)).kneeL(0.25, 0.3, 1).sinks(b, c, part(u, 0.5, 0.86), -1)
+  },
+  /** Lets go of what he swung on or rode on, by u: his legs are thrown up ahead of him, his arms stay behind over his head; then he folds in the middle and brings them under him. */
+  flies_off: (s, b, c, u) => {
+    u = Math.min(u, c.body.t / 0.5); const h = b.hip, throws = 1 - part(u, 0.08, 0.4), folds = part(u, 0.12, 0.4) * (1 - part(u, 0.55, 0.85)), v = Math.min(1, pace(s, b)), w = 0.05 * wave(c.body.t, 0.8)
+    s.hips(0, 0, 0).body(-0.34 * throws * v + 0.16 * folds, 0.1 * folds, 0.05 * throws).chest(-0.28 * throws + 0.2 * folds, -0.12 * folds).head(0.22 * throws + 0.08)
+    armR(s, mix(1.35, 2.95, throws) - w, mix(0.95, 0.22, throws), 0.92).elbowR(-0.8, -0.3, -0.5); armL(s, mix(1.0, 2.7, throws) + w, mix(1.1, 0.4, throws), 0.9).elbowL(0.8, -0.3, -0.5)
+    s.footL(0.5 * b.wide, (0.14 + 0.24 * throws * v + 0.3 * folds) * h, (0.08 + 0.42 * throws * v + 0.16 * folds) * h).soleL(0.35 + 0.3 * throws).kneeL(0.2, 0.35, 1)
+    s.footR(-0.45 * b.wide, (0.08 + 0.16 * throws * v + 0.2 * folds) * h, (-0.1 + 0.34 * throws * v - 0.02 * folds) * h).soleR(0.6 + 0.2 * throws).kneeR(-0.2, 0.25, 1).sinks(b, c, part(u, 0.42, 0.8), 1)
+  },
+  /** A small hop down from a wall: he looks where he will come down, one foot ahead and the other one still on its way off the edge, his arms low and a little out. */
+  hops: (s, b, c) => {
+    const h = b.hip, t = c.body.t, off = 1 - part(t, 0.02, 0.22), falls = part(t, 0.14, 0.5), L = c.landing ? 1 - part(c.landing.t, 0.04, 0.3) : 0, w = 0.07 * wave(t, 0.58)
+    s.hips(0, (-0.05 * off - 0.02) * h, 0.03 * h).body(0.14 + 0.06 * off - 0.05 * falls, 0.06 - 0.1 * falls).chest(0.16 - 0.1 * falls, -0.1 + 0.16 * falls).head(0.42 - 0.18 * L, -0.04)
+    // His arms come up from beside him as he falls, one before him and one behind, and down again for the ground.
+    armL(s, mix(-0.35, 0.5, falls) * (1 - 0.6 * L) + w, mix(0.32, 0.98, falls) * (1 - 0.35 * L) + 0.5 * w, 0.88).elbowL(0.7, -0.4, -0.7); armR(s, mix(0.3, -0.5, falls) * (1 - 0.6 * L) - w, mix(0.36, 0.86, falls) * (1 - 0.35 * L) - 0.5 * w, 0.86).elbowR(-0.7, -0.4, -0.7)
+    s.footL(0.5 * b.wide, 0.1 * h * (1 - 0.7 * L), mix(0.26, 0.14, falls) * h).soleL(-0.12 + 0.35 * falls * (1 - L)).kneeL(0.15, 0.1, 1).footR(-0.5 * b.wide, (0.03 + 0.24 * (1 - off) * (1 - 0.35 * falls) * (1 - L)) * h, mix(-0.34, -0.12, falls) * h).soleR(mix(1, 0.55, falls) - 0.4 * L).kneeR(-0.2, 0.1, 1)
   },
   /** A jump, by u. He goes off his right foot: the left knee is thrown up and the right arm with it, the other leg follows. At a run it is a stride through the air, on the spot both arms swing up. */
   leap: (s, b, c, u) => leap(s, b, c, u, 0),
@@ -757,10 +791,13 @@ export const STANCES: Record<string, Stance> = {
     }
     const k = 0.05 * x; s.head(-0.25, -0.5 * x); s.footL(0.5 * b.wide - k, 0.1 * b.hip, d * (0.1 + 0.25 * v)).soleL(0.6).footR(-0.5 * b.wide - k, 0, d * (-0.05 - 0.25 * w)).soleR(0.7)
   },
-  /** Pulls something heavy after him: he sits back into it with long arms, his heels before him, and it takes a jerk to get it going. */
+  /** Pulls something heavy after him: he sits back into it as far as his arms are long, his heels before him, and it takes a jerk to get it going. */
   hauls: (s, b, c) => {
-    const away = -(c.vel.x * Math.sin(c.yaw) + c.vel.z * Math.cos(c.yaw)), k = smooth(3 * (c.body.t - 0.12)) * (0.3 + 0.7 * smooth(away / 0.5) + 0.15 * Math.max(0, wave(c.body.t - 0.2, 1.2)) * Math.exp(-2 * c.body.t)), step = 0.5 + 0.5 * Math.cos(4 * Math.PI * c.phase)
-    s.hips(0, (-0.15 * k - 0.02 * step) * b.hip, -0.085 * k * b.hip).body(-0.15 * k - 0.03 * step * k, 0.02 * Math.cos(TAU * c.phase) * k).chest(-0.06 * k, -0.03 * Math.cos(TAU * c.phase) * k).head(0.04)
+    const S = Math.sin(c.yaw), C = Math.cos(c.yaw), away = -(c.vel.x * S + c.vel.z * C), k = smooth(1.7 * (c.body.t - 0.25)) * (0.3 + 0.7 * smooth(away / 0.5) + 0.12 * Math.max(0, wave(c.body.t - 0.2, 1.2)) * Math.exp(-2 * c.body.t)), round = Math.cos(TAU * c.phase) * k, step = 0.5 + 0.5 * Math.cos(2 * TAU * c.phase), back = 0.09 * k * b.hip
+    // Where his hands have it, over his feet and ahead of him: so far his shoulders may go back.
+    const g = c.holds.handL?.grip, h = g?.host; let lean = 0.2
+    if (g && h && !('matrix' in h)) { _x.set(g.at.x, g.at.y, g.at.z).applyQuaternion(h.quat).add(h._ob.position).sub(c.pos as Vector3); const up = b.shoulder - 0.2 * k * b.hip - _x.y, far = 1.17 * Math.min(b.handL, b.handR); lean = Math.asin(within((Math.sqrt(Math.max(0.01, far * far - up * up)) - _x.x * S - _x.z * C - back) / (b.shoulder - b.hip), 0, 0.36)) }
+    s.hips(0, (-0.2 * k - 0.02 * step * k) * b.hip, -back).body(-lean * k, 0.02 * round).chest(-1.2 * lean * k, -0.03 * round).head(0.04)
     if (!c.going) s.footL(0.95 * b.wide, 0, 0.16 * b.hip).soleL(-0.06, 0.2).kneeL(0.35, 0, 1).footR(-1.05 * b.wide, 0, -0.14 * b.hip).soleR(0.1, -0.35).kneeR(-0.45, 0, 1)
   },
   // ---- ladders, ropes, poles, bars ----

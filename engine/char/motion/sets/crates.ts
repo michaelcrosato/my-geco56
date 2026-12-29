@@ -12,7 +12,7 @@ import { FREE } from './go'
 
 const _d = new Vector3(), _p = new Vector3()
 /** What can be pushed about: loose, no ball, neither light enough to kick nor too heavy to move, in kilograms. Seconds that he leans on it before he takes hold; metres a second at which it goes, for each push; metres from his middle to it, in body heights, and as he pulls it. */
-const WEIGHT = [9, 900], LEAN = 0.22, PACE = 1.4, ARM = 0.31, NEAR = 0.18, /** Seconds until his hands are on it: before that it does not move. */ REACH = 0.14
+const WEIGHT = [9, 900], LEAN = 0.22, PACE = 1.4, ARM = 0.31, NEAR = 0.165, /** Seconds until his hands are on it: before that it does not move. */ REACH = 0.14
 const mass = (e: Entity) => e.body!.rb.mass(), upright = (e: Entity) => 1 - 2 * (e.quat.x * e.quat.x + e.quat.z * e.quat.z) > 0.95
 function crate(e: Entity | undefined): e is Entity { const c = e?.alive && !e.actor && e.body?.kind === 'dynamic' ? e.body.colliders[0] : undefined; return !!c && c.isEnabled() && c.shapeType() !== 0 /* a ball */ && mass(e!) > WEIGHT[0] && mass(e!) < WEIGHT[1] && upright(e!) }
 /** Which side of it he is at: writes the way in there to _d, and gives how far it is from his middle to that side. */
@@ -27,7 +27,7 @@ function lays(b: Body, e: Entity, pulls: boolean) {
   b.hold('handL', at(1), REACH); b.hold('handR', at(-1), REACH)
 }
 /** Metres from his middle to it as he goes with it. */
-const farOf = (b: Body) => b.body.name === 'pull' ? Math.max(NEAR * b.h, b.r + 0.04) : ARM * b.h
+const farOf = (b: Body) => b.body.name === 'pull' ? Math.max(NEAR * b.h, b.r + 0.015) : ARM * b.h
 /** Seconds that his hands have had it, below 0 not yet. They reach for it as soon as he is near enough, and before they are there it does not move. */
 function has(b: Body, e: Entity, gap: number) {
   const h = b.holds.handL; if (h) return (b.e.g.clock.tick - h.from) * STEP - REACH; if (gap < farOf(b) + 0.12) lays(b, e, b.body.name === 'pull'); return -REACH

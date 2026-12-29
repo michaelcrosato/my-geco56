@@ -38492,7 +38492,7 @@
     "run": {
      "type": "(who: any, self: any) => void",
      "optional": false,
-     "doc": "What happens."
+     "doc": "What happens. People reach for the thing first, and it happens when a hand is on it: hardly later than a quarter of a second where it is within reach, and at a run as they slap it in passing."
     }
    }
   },

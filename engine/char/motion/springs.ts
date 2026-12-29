@@ -60,6 +60,7 @@ export class Springs {
   /** Where habits have him look on this frame, and how much of the way there he turns: used once and then forgotten, and only if the rules name nothing. */ readonly eyes = new Vector3(); heed = 0
   /** Radians that his eyes are ahead of his head, to his left and down. */ readonly glance = { left: 0, down: 0 }
   /** Is his breath to be seen? */ breathes = true
+  /** How far his chest turns with his head: hardly, while he pulls something with both hands and looks where he goes. */ private chest = 0.2
   private look = 0; private pitch = 0; private breath: number; private effort = 0
   /** Does he shift his weight and look about him while he stands? Whoever has a habit for that in its place says no. */ lives = true; /** Seconds, other ones for everybody; how much of it shows; and the leg he rests on, -1 to 1 his left one. */ private age: number; private rests = 0; private leg = 0
   /** who: his number in the world. Where his breath begins goes by it and not by dice: everybody in a shared world sees the same. */ constructor(who = 0) { this.breath = (who * 0.618034 % 1) * 6.283; this.age = this.breath * 17 }
@@ -97,7 +98,7 @@ export class Springs {
     this.shift(p, now, dt); const low = o[DOWN] * (now.going ? 0.6 : 1) * tall + sits; for (let i = 0; i < B.thighL; i++) P[i * 3 + 1] -= low; P[B.thighL * 3 + 1] -= low; P[B.thighR * 3 + 1] -= low;
     // The trunk by itself, joint by joint. Head and arms come a moment later, and the head keeps itself level.
     const { spine } = this, behind = this.led += (clamp(this.behind + round, -1.2, 1.2) - this.led) * (1 - Math.exp(-dt / 0.03)); if (!spine.length) for (let i = B.spine; i <= B.chest; i++) if (_o.fromArray(P, i * 3).distanceTo(_v.fromArray(P, i * 3 - 3)) > 1e-4) spine.push(i); const n = spine.length, lungs = this.breathe(pace, tall, dt); this.gaze(p, now, yaw, dt)
-    for (const i of spine) turn(p, i, B.handR, bow(_q, (0.75 * o[BEND] + lungs) / n, (0.75 * o[ASIDE] - 0.022 * this.leg) / n, (0.85 * o[TWIST] + 0.35 * behind + 0.2 * this.look) / n), _o.fromArray(P, i * 3))
+    for (const i of spine) turn(p, i, B.handR, bow(_q, (0.75 * o[BEND] + lungs) / n, (0.75 * o[ASIDE] - 0.022 * this.leg) / n, (0.85 * o[TWIST] + 0.35 * behind + this.chest * this.look) / n), _o.fromArray(P, i * 3))
     const bend = (late[BEND] - x[BEND]) * held, aside = (late[ASIDE] - x[ASIDE]) * held, twist = (late[TWIST] - x[TWIST]) * held, out = clamp(o[ARMS] + (late[ARMS] - x[ARMS]) * held)
     // A change of heading happens before the body has come round to it. Keep
     // the nod about the same axis as the face, including on a half-turn.
@@ -166,7 +167,7 @@ export class Springs {
   /** Chest, neck and head turn to what he looks at, unless that is behind him; else to where he is going, and about him while he stands. */
   private gaze(p: BodyPose, now: Cue, yaw: number, dt: number) {
     let to = now.going ? clamp(0.09 * now.turn, -0.35, 0.35) : this.about(), up = 0; const at = now.look ?? (this.heed > 0 ? this.eyes : undefined), much = now.look ? 1 : this.heed; this.heed = 0; if (at) { const e = p.at, i = B.head * 3, x = p.P[i], y = p.P[i + 1] + 0.08 * p.size.hip, z = p.P[i + 2]; _v.set(at.x - (e[0] * x + e[4] * y + e[8] * z + e[12]), at.y - (e[1] * x + e[5] * y + e[9] * z + e[13]), at.z - (e[2] * x + e[6] * y + e[10] * z + e[14])); const a = wrapAngle(Math.atan2(_v.x, _v.z) - yaw); if (Math.abs(a) < 2.2) { to = clamp(a, -1.25, 1.25) * much; up = clamp(-Math.atan2(_v.y, flat(_v.x, _v.z)), -0.6, 0.6) * much } }
-    this.look = damp(this.look, to, 7, dt); this.pitch = damp(this.pitch, up, 10, dt); this.glance.left = clamp(to - this.look, -0.5, 0.5); this.glance.down = clamp(up - this.pitch, -0.35, 0.35)
+    this.chest = damp(this.chest, now.body.name === 'pull' ? 0.03 : 0.2, 8, dt); this.look = damp(this.look, to, 7, dt); this.pitch = damp(this.pitch, up, 10, dt); this.glance.left = clamp(to - this.look, -0.5, 0.5); this.glance.down = clamp(up - this.pitch, -0.35, 0.35)
   }
 }
 /** How far what pushes him tips him over, in radians: his own legs, a share of them, and the floor. */ const tips = (own: number, share: number, floor: number) => share * Math.atan(own / 20) + Math.atan(floor / 20)

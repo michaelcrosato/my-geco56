@@ -80,6 +80,17 @@ test('false starts: whoever strolls about among houses and crates for two minute
   assert.ok(say.every(([, often, long]) => often < 12 && long > 0.5), words); assert.ok(short.length / minutes < 4.8, `${short.length} that hardly began in ${minutes.toFixed(1)} minutes`)
 })
 
+test('whoever holds on and waits changes the leg that bears him, looks about and shakes out a hand, one at a time; by the rules nothing happens', async () => {
+  for (const [code, keys, move] of [["g.box({ pos: [0, 1.6, 5], size: [6, 3.2, 2], body: 'static' })", 'run 0.45, jump 0.35, until hang', 'hang'], ["g.box({ pos: [0, 3, 5], size: [6, 6, 2], body: 'static', climb: true })", 'run 0.5, jump 0.3, until climb, run 0.8', 'climb'], ['g.ladder({ at: [0, 0, 2.5], h: 6, rot: Math.PI })', 'run 1.2', 'ladder']]) {
+    const ends = []; for (const habits of [true, false]) {
+      const s = await lawn(code, { hero: `skills: true, habits: ${habits}` }), h = s.g.state.hero, { seen } = h._look, l = [], off = [0, 0]; let none = 0
+      await film(s, `${keys}, stop 22`, { fps: 30, take: (x) => { if (x.t < 3 || h.motion.name !== move) return false; h._ob.updateWorldMatrix(true, true); const p = (n) => h.anim.bones[h.rig.bones[n]].getWorldPosition(h.pos.clone()); l.push([p('hips').x, p('footL').y - p('footR').y]); const a = !seen.held.handL, b = !seen.held.handR; if (a) off[0]++; if (b) off[1]++; if (a && b) none++; return false } })
+      const w = (k) => Math.max(...l.map((x) => x[k])) - Math.min(...l.map((x) => x[k])), say = `${move}, habits ${habits}: hips go ${(100 * w(0)).toFixed(0)} cm from side to side, one foot against the other ${(100 * w(1)).toFixed(0)} cm, pictures without the left and the right hand ${off}, with none ${none} of ${l.length}`
+      assert.ok(l.length > 400, say); assert.equal(none, 0, say); if (habits) assert.ok(w(0) > 0.06 && off[0] + off[1] > 20 && off[0] + off[1] < 0.4 * l.length && (move === 'ladder' || w(1) > 0.3), say); else assert.ok(w(0) < 0.04 && off[0] + off[1] < 4, say); ends.push(h.pos.toArray().map((x) => x.toFixed(6)).join()); assert.deepEqual(s.errors(), []); await s.close()
+    } assert.equal(ends[0], ends[1])
+  }
+})
+
 test('the same bits: with his habits and without them, at 30, 60 and 144 pictures a second and without a picture he does the same, and nobody hears of them', async () => {
   const code = `${wall(1.05, 9, [1, 3, 10])} g.box({ pos: [0, 1.35, 21], size: [6, 2.7, 3] }); g.box({ pos: [0, 0.5, 31], size: [0.3, 1, 8] }); g.ramp({ pos: [0, 0.5, 26], size: [2, 1, 2] }); const other: any = g.character('knight_m', { pos: [-0.8, 14], rot: 3.1 }); g.state.log = []; g.on('any' as any, () => {}); g.update(() => g.state.log.push([...hero.pos.toArray(), ...hero.vel.toArray(), hero.yaw, hero.doing, hero.motion.name, ...other.pos.toArray(), other.yaw]))`
   const keys = 'wait 0.2, sprint 1.55, stop 6.2, run 0.75, jump 0.3, run 2.4, left+walk 0.8, stop 0.8, back+sprint 1.2, stop 0.5', runs = []

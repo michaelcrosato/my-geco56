@@ -1,5 +1,7 @@
 // Stations: shaft, ledges, terrace, twosteps, lower, ladders, pole, cliff, rope, bars, highbar, rail, zip, glide, vault, wallrun: all that
 // one goes up, along and over with hands and feet. In the north they lean against one long house: on its roof the lap goes on.
+import { clamp } from 'geco'
+import type { Body } from '../keys'
 import type { Mat, V3 } from '../mason'
 import { SIZE } from '../sizes'
 import { station, type Station, type Yard } from '../yard'
@@ -8,6 +10,16 @@ const RIGHT = -Math.PI / 2, LEFT = Math.PI / 2, BACK = Math.PI
 const { roof: ROOF, hang: HANG, two: TWO, scramble: LOW } = SIZE
 /** A block of rubble with a rim on top that says what it is for: yellow takes hands. */
 const tower = (y: Yard, x: number, z: number, w: number, d: number, top: number, rim: Mat = 'hands') => y.block('rubble', [x, (top - 0.2) / 2, z], [w, top - 0.2, d]).block(rim, [x, top - 0.1, z], [w + 0.05, 0.2, d + 0.05], { round: 0.03 })
+/** The top of this one sits loose: it gives way under whoever takes hold of it or stands on it, grinds and dusts, and holds all the same. */
+function loose(y: Yard, x: number, z: number) {
+  const { g } = y, w = 1.2, d = 1.5, high = 0.42; y.block('rubble', [x, (HANG - high - 0.16) / 2, z], [w - 0.06, HANG - high - 0.16, d - 0.06])
+  const stone = g.box({ pos: y.to(x, HANG - high / 2, z), size: [w + 0.05, high, d + 0.05], mat: '#ffc020', body: 'kinematic', data: { surface: 'stone' } }), top = stone.pos.y; let down = 0
+  stone.update = (dt) => {
+    const on = ([g.player.entity, g.state.double] as (Body | undefined)[]).some((e) => { const dx = Math.abs((e?.pos.x ?? 99) - stone.pos.x), dz = Math.abs((e?.pos.z ?? 99) - stone.pos.z); return !!e && dx < w / 2 + 0.5 && dz < d / 2 + 0.5 && (/^(hang|pull_up)$/.test(e.motion?.name ?? '') || e.grounded && Math.abs(e.pos.y - stone.pos.y - high / 2) < 0.1) })
+    if (on && !down) { g.sfx('impact_stone', { at: stone, volume: 0.7, pitch: 0.6 }); g.fx('step', [stone.pos.x, stone.pos.y - high / 2, stone.pos.z - d / 2], { amount: 2 }) }
+    const to = on ? 1 : 0; down += clamp(to - down, -0.5 * dt, 9 * dt); stone.pos.y = top - 0.15 * down
+  }
+}
 /** Blue on a wall: here feet go on it. */
 const blue = (y: Yard, at: V3, size: V3) => y.block('run', at, size, { air: true, round: 0.006 })
 
@@ -19,8 +31,8 @@ export const walls: Station[] = [
       blue(y, [-1.49, 2.5, 1.4], [0.04, 4, 3.6]); blue(y, [1.49, 3.4, 1.4], [0.04, 5.8, 3.6]); y.g.camera.hint({ at: y.to(0, 3, 0.6), size: [3, 6, 7], pitch: 0.12, distance: 7 })
     } }),
 
-  station({ id: 'ledges', at: [29.4, 25.4], from: [0, -5], post: [-1.9, -3.4], sign: 'Edges', moves: ['hang', 'pull_up', 'kick_off'], say: 'Yellow takes hands. Go along it, round every corner.', show: 'run 0.5, jump 0.35, until hang, right+run 3.4, stop 0.2, jump, until go, stop 0.6',
-    build(y) { tower(y, 0, 0, 2.6, 2.6, HANG); tower(y, 0.7, 2.45, 1.2, 2.3, HANG) } }),
+  station({ id: 'ledges', at: [29.4, 25.4], from: [0, -5], post: [-1.9, -3.4], sign: 'Edges', moves: ['hang', 'pull_up', 'edge_leap', 'kick_off'], say: 'Yellow takes hands. Go along it, round every corner.', show: 'run 0.5, jump 0.35, until hang, left+run 0.6, left+jump 0.1, left+run 0.5, stop 0.5, right+run+jump 0.1, right+run 3.6, stop 0.2, jump, until go, stop 0.6',
+    build(y) { tower(y, 0, 0, 2.6, 2.6, HANG); tower(y, 0.7, 2.45, 1.2, 2.3, HANG); loose(y, 3.2, -0.55) } }),
 
   station({ id: 'terrace', at: [25.4, 26.2], from: [0, -5.4], post: [-1.5, -4], sign: 'The terrace', moves: ['scramble', 'hop_down'], say: 'Up over the edge in one go, and down on the other side.', show: 'run 0.55, jump 0.3, until go, right+walk 0.62, jump, until land, walk 0.4, stop 0.5',
     build(y) { tower(y, 0, 0, 2.4, 2.6, LOW) } }),
