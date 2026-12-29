@@ -184,14 +184,14 @@ export class Behind {
   private slopes(dt: number, T: Walks, speed: number, height: number, dist: number) {
     const { rig, on } = this, v = T.vel, [air, edge, back] = OPERATOR.falls; if (rig.fresh) this.slope = this.deep = this.tilt.set(0)
     if ((on === 'ground' || on === 'down') && speed > 1.2) this.slope = damp(this.slope, clamp(this.climb / speed, -1.2, 1.2) * (v.x * Math.sin(rig.yaw) + v.z * Math.cos(rig.yaw)) / speed, 4, dt); else if (on !== 'air') this.slope = damp(this.slope, 0, 0.7, dt)
-    const a = Math.atan(-this.slope), own = a * OPERATOR.slope[a > 0 ? 0 : 1], sails = T.skills?.state === 'glide', want = clamp(this.fate(T, speed, height, dist, sails) - rig.pitch - Math.max(0, own) - Math.max(0, this.over.x) /* from over a wall it looks down already */, 0, sails ? OPERATOR.sails[0] : OPERATOR.fall[1])
-    // What it has seen of a fall it keeps until he is down.
-    this.deep = on === 'air' ? Math.max(this.deep, want) : want; if (dt > 0) this.tilt.to(own + this.deep, own + this.deep < this.tilt.x ? back : on === 'air' ? air : edge, dt)
+    const a = Math.atan(-this.slope), own = a * OPERATOR.slope[a > 0 ? 0 : 1], sails = T.skills?.state === 'glide', want = clamp(this.fate(T, speed, height, dist, sails) - rig.pitch - Math.max(0, own), 0, sails ? OPERATOR.sails[0] : OPERATOR.fall[1])
+    // What it has seen of a fall it keeps until he is down. The two are never added up: where it goes up over a wall anyway it looks down from there.
+    this.deep = on === 'air' ? Math.max(this.deep, want) : want; const to = own + Math.max(0, this.deep - Math.max(0, this.over.x, this.up)); if (dt > 0) this.tilt.to(to, on === 'air' ? to < this.tilt.x ? back : air : to < this.tilt.x && !sails ? back : edge, dt)
   }
   /** How far down it has to look, in radians, so that the place where he comes down is in the picture and he does not sink out of it, if that place is far below. In a flight it is known; under a cloth it is what lies on his way, once that is near; on foot it is what lies behind the edge that he runs at: so it looks over that before he is in the air. */
   private fate(T: Walks, speed: number, height: number, dist: number, sails: boolean): number {
     const { rig, on, y, end } = this, v = T.vel, P = rig.g.physics, [least, , low, feet] = OPERATOR.fall, k = Math.tan(rig.three.fov * Math.PI / 360) * 2, at = T.drawnAt, sin = Math.sin(rig.yaw), cos = Math.cos(rig.yaw), top = this.feet.x + height; let t = 0, floor = y
-    const wet = () => (rig.g as any).water?.height?.(at.x + v.x * t, at.z + v.z * t) ?? -Infinity; if (end) { t = end.t; floor = Math.max(end.y, wet()) } else if (sails) { const h = v.y < -0.3 && !P.dirty ? P.ray(at, v, { max: OPERATOR.sails[1] * v.length(), ignore: T }) : undefined; if (h) { t = (at.y - h.point.y) / -v.y; floor = Math.max(h.point.y, wet()) } }
+    const wet = () => ((rig.g as any).water?.height?.(at.x + v.x * t, at.z + v.z * t) ?? -Infinity) - 2 /* whoever falls into water goes on for as much */; if (end) { t = end.t; floor = Math.max(end.y, wet()) } else if (sails) { const h = v.y < -0.3 && !P.dirty ? P.ray(at, v, { max: OPERATOR.sails[1] * v.length(), ignore: T }) : undefined; if (h) { t = (at.y - h.point.y) / -v.y; floor = Math.max(h.point.y, wet()) } }
     else if (on === 'air' ? v.y < -13 : on === 'ground' && speed > 1.5) {
       t = 0.35; floor = P.dirty ? y : Math.max(P.ground(at.x + v.x * t, at.z + v.z * t, y + 0.5, T)?.y ?? y - 9, wet()); t += Math.sqrt(Math.max(0, y - floor) / 14.5)
     }
