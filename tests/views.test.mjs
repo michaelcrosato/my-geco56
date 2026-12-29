@@ -123,3 +123,7 @@ test('whoever and whatever stands in an opening is there on both sides of it', a
   const seen = await s.eval((g) => { __geco.draw(); const out = []; g.scene.traverse((o) => { if (o.name === 'twin') out.push(o.children[0].isSkinnedMesh ? 'monk' : o.children[0].matrixWorld.elements.slice(12, 15).map((v) => +v.toFixed(1)).join()) }); return [...out.sort(), g.scene.children.find((o) => o.name === 'through').used] })
   assert.deepEqual(seen, ['15,0.4,6.1', 'monk', 1 /* the dog, drawn with its kind */]); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
 })
+test('a camera that the title or a film moves after all others is the one whose picture stands in a mirror', async () => {
+  const s = await play(`g.plane({ size: 60 }); g.mirror({ at: [0, 1.6, 4], yaw: Math.PI, size: [3, 2], frame: 'none' }); g.character('monk', { pos: [0, 0, 1], control: true, camera: 'third' }); const { ui } = g, { frame } = ui; ui.frame = function (dt) { frame.call(this, dt); const c = g.camera.three; c.position.set(0.5, 1.6, -3); c.lookAt(0, 1.6, 4) }`, { config: `controls: ['jump']`, blind: true })
+  const at = await s.eval((g) => { __geco.draw(); __geco.draw(); const { eyes, panes } = g.render; return [eyes.own[0].at, panes.on[0].eye.at].map((v) => v.toArray().map((x) => +x.toFixed(1))) }); assert.deepEqual(at, [[0.5, 1.6, -3], [0.5, 1.6, 11]]); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
+})

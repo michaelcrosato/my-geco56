@@ -383,7 +383,7 @@ export const renderPlugin: Plugin = {
     g.light = (o) => r.addLamp(check(o, 'LightOptions', 'g.light') ?? {})
     r.setLook(g.config.look ?? 'natural', g.config.post); r.pipeline.early()
     // Before all other parts begin a scene: whatever they add then, a lamp or an effect, belongs to it.
-    g.plugins.push({ name: 'stage', order: -1e3, sceneStart(g) { r.prepare(); if (r.lookName !== (g.config.look ?? 'natural')) g.look(g.config.look ?? 'natural', g.config.post) }, tick() { for (const rig of r.rigs) rig.unbend() /* the rules know a camera where its hero is */ }, frame() { r.gather(true) }, sceneEnd() { r.panes.clear() } })
+    g.plugins.push({ name: 'stage', order: -1e3, sceneStart(g) { r.prepare(); if (r.lookName !== (g.config.look ?? 'natural')) g.look(g.config.look ?? 'natural', g.config.post) }, tick() { for (const rig of r.rigs) rig.unbend() /* the rules know a camera where its hero is */ }, frame() { r.gather(true) }, draw() { if ((r.jumped || r.panes.all.length) && r.gather()) r.jumped = true /* the title, a film or the game itself may have moved a camera since */ }, sceneEnd() { r.panes.clear() } })
   },
   sceneReady(g) { for (const r of g.render.rigs) r.opening() },
   frame(g, dt) { g.render.frame(dt) },
