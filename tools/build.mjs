@@ -86,7 +86,7 @@ export function chooseAssets(words, catalog, { only } = {}) {
     for (const w of words) if (w.includes('*') && /^[\w:/*-]+$/.test(w) && w.length > 2) every(w, { word: w })
   }
   // Characters bring the shared moves of their skeleton: the basic set, and any move the code names.
-  const moves = new Set(words); for (const w of [...words, ...words.calls ?? []]) for (const m of needs.moves[w] ?? []) moves.add(m)
+  const moves = new Set(words); for (const w of words) for (const m of needs.moves[w] ?? []) moves.add(m); addByCalls(needs.moves, words.calls ?? new Set(), (w) => words.has(w), (m) => moves.add(m))
   const voices = Object.entries(needs.voices).filter(([c]) => words.calls?.has(c)).map(([, by]) => by)
   for (const [key, m] of [...chosen]) {
     const rig = m.rig && catalog.rigs[m.rig]; if (!rig) continue

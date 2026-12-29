@@ -13,7 +13,7 @@ export interface Page { o: any; keys?: string[]; was: unknown[]; loose?: boolean
 /** Longer lists are tables. */
 const LONG = 64
 /** Names under which something hangs on a body that is not its own: others, what the game keeps with it, what it was made with, which moves there are and by which numbers they go, how it looks and sounds. */
-const NOT = new Set(['g', 'parent', 'children', 'handlers', 'player', 'data', 'opts', 'tune', 'fight', 'clipOf', 'rig', 'made', 'plant', 'lods', 'levels', 'shades', 'hidden', 'bones', 'mood', 'veil', 'paint', '_juice', 'held', '_fp', '_asked', '_look', 'ways', 'lists', 'both', 'hand'])
+const NOT = new Set(['g', 'parent', 'children', 'handlers', 'player', 'data', 'opts', 'tune', 'fight', 'clipOf', 'rig', 'made', 'plant', 'lods', 'levels', 'shades', 'hidden', 'bones', 'mood', 'veil', 'paint', '_juice', '_damage', '_boards', 'held', '_fp', '_asked', '_look', 'ways', 'lists', 'both', 'hand'])
 const same = (a: unknown, b: unknown) => a === b || a !== a && b !== b
 /** Of which classes is it known whether they hold what is a body's own? Lists, tables and the classes of the engine and the game do; not what belongs to the browser. */
 const KINDS = new Map<unknown, boolean>()

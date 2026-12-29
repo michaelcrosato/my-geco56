@@ -4,8 +4,9 @@ import { Vector3 } from 'three'
 import type { Game, Plugin } from '../game'
 import { fail } from '../core/errors'
 import { clamp, toVec, type Place } from '../core/math'
-import type { City } from './level/places'
+import type { Level } from './level/level'
 import { trackOf } from './track'
+import type { Street } from '../kit/traffic/net'
 
 /** Metres from one point of a road to the next, as the search sees it. */
 const STEP = 3
@@ -14,7 +15,7 @@ const ROUGH = 1.5, WHEEL = (d: number) => 1.6 + Math.min(2.4, d / 25), WALL = 5
 /** Whoever drives rather goes on for so many metres than turns round. */
 const TURN = 14
 
-interface Road { pts: { x: number; y: number; z: number }[]; width: number; closed?: boolean }
+type Road = Pick<Street, 'pts' | 'width' | 'closed'> & Partial<Street>
 export interface RoadWishes {
   /** Metres that a road must be wide: 3 keeps cars off footpaths. */
   wide?: number
@@ -58,14 +59,18 @@ export class Roads {
     return Math.hypot(x - p.x, z - p.z) + Math.max(0, Math.abs(y - p.y) - 1.5) * 2
   }
 
+  /** All roads there are now, one by one: what traffic drives on. */
+  streets(): Road[] {
+    const { g } = this, land = g.land, track = trackOf(g), all: Road[] = [...this.own]
+    for (const t of land?.land.trails ?? []) all.push({ width: t.width, high: (x, _y, z) => land!.height(x, z), pts: t.pts.map((p) => ({ x: p.x, y: land!.height(p.x, p.z), z: p.z })) })
+    if (track) { const L = track.line; all.push({ width: track.width, closed: L.closed, high: (x, y, z) => track.level(track.nearest({ x, y, z })), pts: Array.from({ length: L.n }, (_, i) => ({ x: L.x[i], y: L.y[i], z: L.z[i] })) }) }
+    for (const c of this.cities()) all.push(...c.roads); return all
+  }
+  private cities() { return ((this.g as any)._levels?.() ?? []).filter((l: Level) => l.roads.length) as Level[] }
   /** Builds the network anew when a road has come. */
   private learn() {
-    const { g } = this, land = g.land, track = trackOf(g), cities = ((g as any)._levels?.() ?? []).filter((l: City) => l.lines) as City[], sign = [land?.land.trails.length ?? 0, track ? track.line.n : 0, cities.map((c) => c.lines.length).join(), this.own.length].join('/'); if (sign === this.sign) return; this.sign = sign
-    const all: Road[] = [...this.own]
-    for (const t of land?.land.trails ?? []) all.push({ width: t.width, pts: t.pts.map((p) => ({ x: p.x, y: land!.height(p.x, p.z), z: p.z })) })
-    if (track) { const L = track.line; all.push({ width: track.width, closed: L.closed, pts: Array.from({ length: L.n }, (_, i) => ({ x: L.x[i], y: L.y[i], z: L.z[i] })) }) }
-    for (const c of cities) for (const [a, b] of c.lines) all.push({ width: c.cell * 2, pts: [a, b] })
-    this.x = []; this.y = []; this.z = []; this.half = []; this.next = []; const of: number[] = []; all.forEach((r, k) => this.lay(r, k, of)); this.join(of)
+    const { g } = this, land = g.land, track = trackOf(g), sign = [land?.land.trails.length ?? 0, track ? track.line.n : 0, this.cities().map((c) => c.roads.length).join(), this.own.length].join('/'); if (sign === this.sign) return; this.sign = sign
+    this.x = []; this.y = []; this.z = []; this.half = []; this.next = []; const of: number[] = []; this.streets().forEach((r, k) => this.lay(r, k, of)); this.join(of)
   }
   /** Points along one road, each joined with the next. */
   private lay(r: Road, k: number, of: number[]) {
