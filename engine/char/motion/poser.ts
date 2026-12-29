@@ -818,7 +818,7 @@ export class Poser implements Look {
     const { P, G, at: e } = p, scale = Math.hypot(e[4], e[5], e[6])
     if (scale < 1e-5) return false
     const c = e[10] / scale, s = e[8] / scale, j = 3 * B.head
-    const job = q.job?.name, move = q.body.name, lip = move === 'lower' || move === 'pull_up'
+    const job = q.job?.name, move = q.body.name, bows = move === 'go' && (job === 'chop' || job === 'mine' || job === 'hammer') /* over what he works on */, lip = bows || move === 'lower' || move === 'pull_up'
     const check = move === 'go' && (!job || job === 'door' || job === 'take' || job === 'key' || job === 'gate') ||
       lip || move === 'rebuff' || move === 'sidle' || move === 'jump' || move === 'air_jump' || move === 'two_steps' || move === 'ladder' || move === 'hang' || move === 'climb' || move === 'fall'
     const ask = _want.set(0, 0, 0), v = this.headTilt
@@ -828,7 +828,7 @@ export class Poser implements Look {
     // Whoever has long legs leans with his whole back, and that is what comes up again.
     const palms = move === 'rebuff' || !!this.habits?.facing
     this.brace = move === 'sidle' || p.size.hip >= 0.55 * p.size.shoulder ? 1 : reset || move !== 'go' && !palms ? 0 : palms ? Math.min(1, this.brace + dt * 15) : Math.max(0, this.brace - dt * 7.5)
-    const gate = job === 'gate', through = gate ? 0.25 : lerp(TORSO, 0.74, smooth(0, 0.77, this.brace))
+    const gate = job === 'gate' || bows, through = gate ? 0.25 : lerp(TORSO, 0.74, smooth(0, 0.77, this.brace))
     if (check) {
       // Start inside the footprint so even a visor already through a thin
       // wall finds the face on this side. Find its normal in model space.

@@ -13,8 +13,8 @@ function wall(y: Yard, [x0, z0]: readonly [number, number], [x1, z1]: readonly [
   const put = (mat: 'plaster' | 'rubble' | 'stone', from: number, to: number, low: number, top: number, thick: number) => { if (to - from > 0.02) y.block(mat, along ? [(from + to) / 2, (low + top) / 2, z0] : [x0, (low + top) / 2, (from + to) / 2], along ? [to - from, top - low, thick] : [thick, top - low, to - from]) }
   let at = a; for (const [p, w, h = 2.2] of [...holes].sort((p, q) => p[0] - q[0])) { put('plaster', at, p - w / 2, 0, high, 0.26); put('rubble', at, p - w / 2, 0, 0.36, 0.34); put('plaster', p - w / 2, p + w / 2, h, high, 0.26); at = p + w / 2 } put('plaster', at, b, 0, high, 0.26); put('rubble', at, b, 0, 0.36, 0.34); put('stone', a - 0.1, b + 0.1, high, high + 0.1, 0.42)
 }
-/** Shuts by itself some seconds after somebody opened it, when nobody is in it. */
-const shuts = (y: Yard, d: Door, seconds: number) => { d.on('open', () => y.g.after(seconds, () => d.close())); return d }
+/** Shuts by itself some seconds after somebody opened it the last time, when nobody is in it. */
+const shuts = (y: Yard, d: Door, seconds: number) => { let n = 0; d.on('open', () => { const i = ++n; y.g.after(seconds, () => { if (i === n) d.close() }) }); return d }
 /** Something with a part that a hand moves. what it does happens when the hand is there. */
 const use = (y: Yard, e: Entity, label: string, how: 'button' | 'lever' | 'valve' | 'crank' | 'pump' | 'cord' | 'chest' | 'drawer', run: () => void) => { y.g.use(e, { label, how, run }); return e }
 /** A thing that moves: its shape, in one paint, without a shadow, and not drawn for who is far off. */

@@ -97,7 +97,7 @@ export class Senses implements Around {
     if (seconds) { p.addScaledVector(e.vel, seconds); p.y -= m.pull(e.vel.y, b.held) * seconds * seconds / 2 }
     if (m.wall) n.copy(m.wallNormal); else if (w.lengthSq() > 0.1) n.copy(w).normalize().negate(); else return null
     if (w.dot(n) > (b.body.x.m.like === 'wall' ? 0.3 : -0.25)) return null
-    const top = this.top(n, H * 1.2, 0.75, p); if (top === undefined) return null; const rel = top - p.y; if (rel < H * HELP.lip[0] || rel > H * HELP.lip[1]) return null
+    const top = this.top(n, H * 1.2, 0.75, p); if (top === undefined) return null; const rel = top - p.y, most = HELP.lip[1] + (b.flows && Math.abs(e.vel.y) < 1.2 /* at the top of a leap */ ? HELP.lip[2] : 0); if (rel < H * HELP.lip[0] || rel > H * most) return null
     const face = this.cast(p.x, top - 0.12, p.z, -n.x, 0, -n.z, b.r + 0.35); if (!face || Math.abs(face.normal.y) > 0.3) return null; out.set(face.normal.x, 0, face.normal.z).normalize()
     k.gap = face.timeOfImpact - b.r * 0.96; k.y = k.at.y = top; k.at.x = p.x - n.x * face.timeOfImpact; k.at.z = p.z - n.z * face.timeOfImpact; k.along.x = out.z; k.along.z = -out.x; k.host = this.owner(face); a.yes = true; return k
   }
@@ -123,8 +123,8 @@ export class Senses implements Around {
   fits(up: number) { const p = this.b.e.pos, { height, radius } = this.b.m.s, r = radius * 0.94; return this.clear(p.x, p.y + up + r, p.z, Math.max(0.02, height - 2 * r), r) }
   /** Is there nothing solid within r of a place? */
   private free(at: Vector3, r: number) { const e = this.b.e, P = e.g.physics, R = P.R; P.flush(); const q = P.world.projectPoint(at, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, e.body?.rb, this.solid); return !q || !q.isInside && at.distanceToSquared(q.point as Vector3) > r * r * 0.94 }
-  /** Is there room for him to stand here as wide as that? */
-  wide(r: number) { const p = this.b.e.pos, from = r + 0.12, to = this.b.h - r; for (let i = 0; i < 3; i++) if (!this.free(_p.set(p.x, p.y + from + (to - from) * i / 2, p.z), r)) return false; return true }
+  /** Is there room for him to stand as wide as that, here or at another place? */
+  wide(r: number, p: Vector3Like = this.b.e.pos) { const from = r + 0.12, to = this.b.h - r; for (let i = 0; i < 3; i++) if (!this.free(_p.set(p.x, p.y + from + (to - from) * i / 2, p.z), r)) return false; return true }
   private readonly gap = v3(); private readonly narrow = { tick: -9, yes: false, is: wall() }
   /** Two walls so near to each other that his shoulders do not fit between them, where he wants to go: the way through, and a place in the middle. Metres between them, or 0. */
   slot(way: Vector3Like, out: Vector3, at: Vector3): number {

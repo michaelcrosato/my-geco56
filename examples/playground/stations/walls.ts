@@ -12,8 +12,8 @@ const { roof: ROOF, hang: HANG, two: TWO, scramble: LOW } = SIZE
 const tower = (y: Yard, x: number, z: number, w: number, d: number, top: number, rim: Mat = 'hands') => y.block('rubble', [x, (top - 0.2) / 2, z], [w, top - 0.2, d]).block(rim, [x, top - 0.1, z], [w + 0.05, 0.2, d + 0.05], { round: 0.03 })
 /** The top of this one sits loose: it gives way under whoever takes hold of it or stands on it, grinds and dusts, and holds all the same. */
 function loose(y: Yard, x: number, z: number) {
-  const { g } = y, w = 1.2, d = 1.88, high = 0.42; y.block('rubble', [x, (HANG - high - 0.16) / 2, z], [w - 0.06, HANG - high - 0.16, d - 0.06])
-  const stone = g.box({ pos: y.to(x, HANG - high / 2, z), size: [w + 0.05, high, d + 0.05], mat: '#ffc020', body: 'kinematic', data: { surface: 'stone' } }), top = stone.pos.y; let down = 0
+  const { g } = y, w = 1.2, d = 1.88, high = 0.42; y.block('rubble', [x, (HANG - high - 0.16) / 2, z], [w, HANG - high - 0.16, d])
+  const stone = g.box({ pos: y.to(x, HANG - high / 2, z), size: [w, high, d], mat: '#ffc020', body: 'kinematic', data: { surface: 'stone' } }), top = stone.pos.y; let down = 0
   stone.update = (dt) => {
     const on = ([g.player.entity, g.state.double] as (Body | undefined)[]).some((e) => { const dx = Math.abs((e?.pos.x ?? 99) - stone.pos.x), dz = Math.abs((e?.pos.z ?? 99) - stone.pos.z); return !!e && dx < w / 2 + 0.5 && dz < d / 2 + 0.5 && (/^(hang|pull_up)$/.test(e.motion?.name ?? '') || e.grounded && Math.abs(e.pos.y - stone.pos.y - high / 2) < 0.1) })
     if (on && !down) { g.sfx('impact_stone', { at: stone, volume: 0.7, pitch: 0.6 }); g.fx('step', [stone.pos.x, stone.pos.y - high / 2, stone.pos.z - d / 2], { amount: 2 }) }
