@@ -30,8 +30,8 @@ export const world: Station[] = [
   station({ id: 'drill', at: [6.5, -33], face: LEFT, from: [-5.6, 0], post: [-4.6, 1.9], sign: 'Three fists', moves: ['stagger', 'roll_aside', 'spring_up'], say: 'Stroll through and they get you: a nudge, a shove, a wallop. Run, or duck.', show: 'walk 5.4, stop 1.2, run 1, stop 0.5',
     build(y) {
       // An alley, not too high to look into. The third fist throws him against the other wall.
-      // Behind the start there is a wall: the view comes down over it. Then it looks along the alley, over its walls.
-      y.g.camera.hint({ at: y.to(-5.5, 1, 0), size: [2.6, 4, 3.4], pitch: 0.95, distance: 3.7 }); y.g.camera.hint({ at: y.to(0.6, 1, 0), size: [9.4, 4, 3.4], yaw: LEFT, pitch: 0.5, distance: 5.2 })
+      // Behind the start there is a wall: the view comes down over it. Then it looks along the alley, over its walls, from whichever end one comes.
+      y.g.camera.hint({ at: y.to(-5.5, 1, 0), size: [2.6, 4, 3.4], pitch: 0.95, distance: 3.7 }); y.g.camera.hint({ at: y.to(0.6, 1, 0), size: [9.4, 4, 3.4], yaw: [LEFT, RIGHT], pitch: 0.5, distance: 5.2 })
       for (const s of [-1, 1]) y.block('rubble', [0.5, 0.95, s * 1.62], [9.6, 1.9, 0.4]).block('stone', [0.5, 1.95, s * 1.62], [9.8, 0.12, 0.56], { round: 0.03 })
       fist(y, [-3, 1.22, -1.4], 1, { weight: 0.25, push: 3 }); fist(y, [0.2, 1.22, 1.4], -1, { weight: 0.65, push: 5 }); fist(y, [3.6, 1.22, -1.4], 1, { weight: 1, push: 7.5, lift: 4 })
     } }),

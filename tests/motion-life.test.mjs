@@ -5,6 +5,7 @@ import test from './part.mjs'
 import assert from 'node:assert/strict'
 import { bare } from '../tools/bare.mjs'
 import { film } from '../tools/strip.mjs'
+import { thumbs } from '../tools/thumbs.mjs'
 
 /** A lawn with somebody on it whom keys steer, and what stands there. */
 const lawn = (code = '', { who = 'adventurer_f', hero = '' } = {}) => bare(`g.plane({ size: [400, 0, 400], mat: 'olive' }); const hero: any = g.state.hero = g.character('${who}', { ${/\bpos:/.test(hero) ? '' : 'pos: [0, 0], '}skills: true, control: true, camera: { mode: 'third', yaw: 0 }, ${hero} })\n${code}`, { config: `controls: ['jump', 'crouch', 'roll', 'dash', 'sprint', 'interact']`, tool: { quality: 'high' } })
@@ -120,6 +121,22 @@ test('planks: he gets out onto a raft wherever it meets him, also where a slit b
 
 test('a place that turns the view turns the way the stick goes with it, unless a hand has just turned that', async () => {
   const s = await lawn(`g.camera.hint({ at: [0, 1, 0], r: 6, yaw: 1.4 })`), rig = s.g.player.camera; await film(s, 'stop 3', { take: () => false }); assert.ok(Math.abs(rig.yaw - 1.4) < 0.1, `${rig.yaw}`); rig.yaw = 0; rig.idle = 0; await film(s, 'stop 0.6', { take: () => false }); assert.ok(rig.yaw < 0.05, `at once: ${rig.yaw}`); await done(s)
+})
+
+test('whoever holds the stick runs straight through a place that turns the view, and that turns back behind him; with another push he goes by the new view, and it stays', async () => {
+  for (const yaw of [Math.PI / 2, Math.PI, [Math.PI * 0.9, 0.2]]) {
+    const s = await lawn(`g.camera.hint({ at: [0, 1, 9], r: 4, yaw: ${JSON.stringify(yaw)} })`), h = s.g.state.hero, rig = s.g.player.camera, pad = await thumbs(s, 'pad'), go = async (y, n) => { for (let i = 0; i < n; i++) { pad.press({ move: [0, y] }); await s.tick(1); s.frame(1 / 60, 1) } }, to = Array.isArray(yaw) ? 0.2 : yaw
+    await go(0, 60); await go(1, 60); while (h.pos.z < 12.5) await go(1, 1); const there = Math.abs(rig.yaw); assert.ok(there > 0.6 * to, `it hardly turned: ${there}`); await go(1, 90); assert.ok(Math.abs(h.pos.x) < 0.05 && Math.abs(rig.yaw) < 0.05, `at ${h.pos.x}, the view at ${rig.yaw}`)
+    h.pos.set(0, 0, 6); h.vel.set(0, 0, 0); h.yaw = 0; h._snap(); await go(1, 30); await go(0, 90); const x = h.pos.x, z = h.pos.z; await go(1, 60); const way = Math.abs(Math.atan2(h.pos.x - x, h.pos.z - z)); assert.ok(Math.abs(way - to) < 0.25, `by the new view: ${way} and not ${to}`); await go(1, 60); assert.ok(Math.abs(Math.abs(rig.yaw) - to) < 0.3, `it stays: ${rig.yaw}`); await done(s)
+  }
+})
+
+test('whoever looks up sees the sky for as long as he likes; out of the water he looks from below, and the eye goes under with a diver at once, but not for a header', async () => {
+  const look = async (s) => { const pad = await thumbs(s, 'pad'); for (let i = 0; i < 150; i++) { pad.press({ look: [0, i < 60 ? -0.7 : 0] }); await s.tick(1); s.frame(1 / 60, 1) } }
+  const s = await lawn(), { three: cam } = s.g.player.camera; await look(s); const up = Math.asin(cam.getWorldDirection(cam.position.clone()).y); assert.ok(up > 0.17, `he sees ${up.toFixed(2)} rad over the horizon`); await done(s)
+  const w = await lawn(`g.water({ level: 5, kind: 'lake', area: { at: [0, 20], size: [40, 60] }, dig: false, plants: false }); g.box({ pos: [0, 5, -14], size: [10, 3, 20] })`, { hero: 'pos: [0, 6.5, -14]' }), h = w.g.state.hero, rig = w.g.player.camera, eye = () => { const p = rig.three.position; return p.y - w.g.water.height(p.x, p.z) }
+  const dive = async (then) => { h.pos.set(0, 6.5, -11.5); h.vel.set(0, 0, 0); h.yaw = 0; h._snap(); rig.yaw = 0; rig.cut(); let i = 0, sank = 0, went = 0, times = 0, was = 1; await film(w, `sprint 0.83, roll 0.1, ${then}`, { take: () => { i++; const e = Math.sign(eye()); if (!sank && h.motion.name === 'sink') sank = i; if (e !== was) { times++; was = e; went ||= i } return false } }); return { late: went - sank, times } }
+  const header = await dive('stop 3'), deep = await dive('stop 0.66, hold crouch, stop 1.3, drop crouch, stop 3'); assert.equal(header.times, 0, JSON.stringify(header)); assert.ok(deep.times === 2 && deep.late < 24, JSON.stringify(deep)); await look(w); assert.ok(h.swimming && eye() < -0.25, `${h.motion.name}, the eye at ${eye()}`); await done(w)
 })
 
 test('a low jetty: whoever wades or swims in under it never comes up through it, but climbs onto it with his hands or is out again on the other side', async () => {

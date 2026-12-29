@@ -24164,9 +24164,9 @@
      "doc": "Looks down by this much, in radians."
     },
     "yaw": {
-     "type": "number",
+     "type": "number | number[]",
      "optional": true,
-     "doc": "Direction it looks along, in radians."
+     "doc": "Direction it looks along, in radians. Of several it takes the one that is nearest to how it looks already: [0, Math.PI] for a lane with two ends."
     },
     "fov": {
      "type": "number",
