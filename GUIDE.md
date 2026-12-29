@@ -76,6 +76,7 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | party, versus, arena | match arenas creatures |
 | racing | vehicles racing tracks |
 | races, no road | gates actors |
+| endless runner, skiing, rafts | runner |
 | music, dance, rhythm | rhythm audio |
 | flying, space | flying sky models |
 | tower defence | defense strategy boards |
@@ -101,7 +102,7 @@ More pages: **`finish`** all that goes round a game, instead of `challenges` `at
 - What your own code moves: `g.actor`. Any part can be bypassed: `g.scene`, `THREE` (page `engine`).
 
 ## What makes it good
-Any game looks decent here. That is not enough: a player must want to tell a friend about it.
+Any game looks decent here. This one has to be told to a friend.
 1. **Its own idea.** One rule nobody expects, with consequences. Two or three systems that act on each other beat ten that do not.
 2. **Its own face.** Pick a `look`, three colours and an accent for what matters. Build the ten things players look at most with `g.model` and `g.creature` in one style; use the library for the rest. Name places and people.
 3. **Every action answers**: a move, an effect, a sound, a bit of camera. Hits stop time for a moment, pickups fly to you, doors creak.
@@ -113,7 +114,7 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 ## How to work
 **Every call sends your whole conversation again.** Plan 30 calls: 4 to read and search, 6 to write, 15 to look and repair, 5 to prove and ship.
 - One command does many things: several pages, several searches, several plays. Read its picture in the same message: they run in order.
-- Collect: write whole files, and look again when ten things are repaired, not one.
+- Collect: write whole files, look again when ten things are repaired, not one.
 
 1. Read the pages for your kind of game in one go, no more. Decide idea, look, levels and finale before you type.
 2. Write the whole game in a few files, its numbers in `tune({ run: 5.2 })`: they become sliders (page `dev`). `./geco check` until it says "All good".
@@ -121,4 +122,4 @@ Any game looks decent here. That is not enough: a player must want to tell a fri
 4. Challenges, title clips, texts, loading words: copy `./geco docs finish`. Tests that win and lose the game (`./geco docs testing`), `play --auto` for the balance.
 5. `./geco build my-game --out game.html` proves the file with real hands, all menus too. No browser scripts: `play` has `t.key`, `t.pad`, `t.touch`. Done when a test wins the whole game and you would be proud of every picture: title, play, phone.
 
-Who goes on later reads `./geco brief my-game`: files, scenes, tests and your `NOTES.md` on one page; `--job tester` briefs a helper.
+Who goes on later reads `./geco brief my-game`: files, tests and your `NOTES.md` on one page; `--job tester` briefs a helper.

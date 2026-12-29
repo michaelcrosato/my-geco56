@@ -2,6 +2,7 @@
 import { Vector3 } from 'three'
 import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
+import { warn } from '../../core/errors'
 import { angleTo, clamp, damp, Rng, wrapAngle } from '../../core/math'
 import type { Player } from '../../input/input'
 import type { Prize } from './fair'
@@ -125,8 +126,10 @@ export class RunnerState {
   }
   /** Out of the way of something at the last moment. */
   private passes(near: readonly Solid[], n: number) {
-    if (this.pressed > 0.24 || this.aloft > 0) return; const { legs: r } = this
-    for (let i = 0; i < n; i++) { const q = near[i]; if (q.off || !(this.was < q.s0 && this.s >= q.s0)) continue; const by = (q.kind === 'wall' || q.kind === 'deck') && r.k < 1 && r.from > q.x0 && r.from < q.x1 || q.kind === 'low' && r.mode === AIR && r.t < 0.2 && r.x > q.x0 && r.x < q.x1 || q.kind === 'high' && r.mode === DUCK && r.t < 0.16 && r.x > q.x0 && r.x < q.x1; if (by) { this.praise('close', 10); return } }
+    if (this.aloft > 0) return; const { legs: r } = this
+    for (let i = 0; i < n; i++) { const q = near[i]; if (q.off || !(this.was < q.s0 && this.s >= q.s0)) continue; const lanes = this.m.lanes > 0, inside = r.x > q.x0 && r.x < q.x1, wall = q.kind === 'wall' || q.kind === 'deck'
+      // In lanes: whoever was still in its lane a moment ago, or left the ground just before it. Where one steers freely: a hand's breadth beside it, on his way past.
+      const by = wall ? lanes ? r.k < 1 && r.from > q.x0 && r.from < q.x1 : !inside && Math.min(Math.abs(q.x0 - r.x), Math.abs(q.x1 - r.x)) < FEEL.half + 0.42 && Math.abs(r.u) > 2 : inside && this.pressed < 0.24 && (q.kind === 'low' && r.mode === AIR && r.t < 0.2 || q.kind === 'high' && r.mode === DUCK && r.t < 0.16); if (by) { this.praise('close', 10); return } }
   }
   /** Picks up the coins that he comes by; with a magnet all that are near. */
   private takes() {
@@ -152,11 +155,12 @@ export class RunnerState {
   }
   /** Lets go of the body. @internal */ leave() { this.going.on = false; this.drop(); delete this.who.data.runner }
 }
+/** What a thing is called in the calls of a piece. */ const SAID: Record<string, string> = { low: 'p.low', high: 'p.high', wall: 'p.wall', gap: 'p.gap', deck: 'p.deck', ramp: 'p.ramp', rail: 'p.rail', side: 'p.side' }
 /** Metres over the way for whoever sails there. */ const ALOFT = 5.2
 /** Something beside the way that wants to be hit. Whoever's shot or throw breaks it gets the points. */
 function aims(run: RunnerGame, x: TargetSpot): { s: number; e: Entity } {
   const { g } = run, pos = run.way.place(x.s, x.x, 0, new Vector3()), e = x.o.model !== undefined ? figure(g, x.o.model as never, 'g.runner target', { hp: 1 }) : g.model(disc).put({ pos: [pos.x, pos.y, pos.z], hp: 1, body: 'static' }); if (x.o.model !== undefined) e.pos.copy(pos); e.yaw = run.way.yaw(x.s) + Math.PI; e.addTag('target'); e._snap()
-  e.on('death', (i: { from?: Entity }) => { const w = run.all.find((q) => q.who === i?.from) ?? run.all[0]; w.praise('hit', x.o.points ?? 50); g.sfx('ding', { at: e }); g.fx('stars', e, { sfx: false }) }); return { s: x.s, e }
+  e.on('death', (i: { from?: Entity }) => { const w = run.all.find((q) => q.who === i?.from) ?? run.all[0]; w.praise('hit', x.o.points ?? 50); g.sfx('bell', { at: e, volume: 0.5, pitch: 1.4 }); g.fx('stars', e, { sfx: false }) }); return { s: x.s, e }
 }
 const disc = (m: Maker) => { m.paint('#7a5a3a', 'wood'); m.box(0.1, 1.3, 0.1, 0.015).at(0, 0.65, 0); for (const [r, c] of [[0.5, '#e0432f'], [0.36, '#f6efe0'], [0.21, '#e0432f'], [0.08, '#f6efe0']] as const) { m.paint(c, 'paint'); m.cylinder(r, 0.08 + (0.5 - r) * 0.1, { sides: 24 }).turn(Math.PI / 2, 0, 0).at(0, 1.4, 0) } }
 /** What is read of whoever plays, or of the computer that runs on a title. */ interface Hands extends Wheel { readonly move: { x: number; y: number }; readonly pointer: { tap: boolean }; _own: boolean; pressed(name: string): boolean }
@@ -177,7 +181,7 @@ export class RunnerGame {
   }
   /** Who comes after them. */ readonly chaser?: Chaser
   /** Lays out the way as far as that, by so many beats of its proof at most. */
-  private grows(until: number, beats?: number) { const { layer } = this; layer.go(until, beats); for (const l of layer.fresh) { this.strews([...l.coins, ...l.piece.gifts.map((x): Prize => ({ s: x.s, x: x.x, y: x.y, worth: 8, gift: x }))].sort((a, b) => a.s - b.s)); if (this.show) this.show.adds(l); else this.laid.push(l); for (const x of l.piece.targets) this.targets.push(aims(this, x)) } layer.fresh.length = 0 }
+  private grows(until: number, beats?: number) { const { layer } = this; layer.go(until, beats); for (const [name, x] of layer.thinned) if (x.tell) { x.tell = false; warn(`g.runner: nobody could get through the piece "${name}" from every lane, so ${SAID[x.kind] ?? x.kind} at ${x.at} m of it was left out.`, 'Give it more room: a second or so from thing to thing (9 m at the first speed), always one lane open, and nothing low right behind something high.') } for (const l of layer.fresh.splice(0)) { this.strews([...l.coins, ...l.piece.gifts.map((x): Prize => ({ s: x.s, x: x.x, y: x.y, worth: 8, gift: x }))].sort((a, b) => a.s - b.s)); if (this.show) this.show.adds(l); else this.laid.push(l); for (const x of l.piece.targets) this.targets.push(aims(this, x)) } }
   /** What can be hit beside the way. */ private readonly targets: { s: number; e: Entity }[] = []
   /** More to pick up, in the order in which one comes to it. */
   private strews(list: Prize[]) { const { prizes } = this, out = prizes.length > this.first && list.length > 0 && list[0].s < prizes[prizes.length - 1].s; prizes.push(...list); if (out) prizes.push(...prizes.splice(this.first).sort((a, b) => a.s - b.s)) }

@@ -11,7 +11,7 @@ import { SPECIES } from '../../world/species'
 import { towers } from '../../world/track/scenery'
 import type { Palette } from './models'
 import { CHUNK, landHeight, type Hole, type Lay } from './strip'
-import type { RunnerStyle } from './styles'
+import type { RunnerStyleOptions } from './styles'
 import type { Way } from './way'
 
 const _m = new Matrix4(), _q = new Quaternion(), _t = new Quaternion(), _p = new Vector3(), _s = new Vector3(), UP = new Vector3(0, 1, 0), SIDE = new Vector3(1, 0, 0), WALLS = ['#d8c4a0', '#c2694a', '#8fa8bd', '#eadfca', '#a5563f', '#9cc0c4', '#e0a868', '#7f93ad', '#d98d6a', '#f0d9a8']
@@ -34,7 +34,7 @@ type Job = () => (() => void) | undefined | void
 
 export class Beside {
   private jobs: Job[] = []; private made: { n: number; drops: (() => void)[] }[] = []; private next = 0; private readonly rng: Rng; private plants?: Plants; private readonly houses?: Houses; private readonly models = new Map<string, Sculpture>(); private readonly seed: number
-  constructor(readonly g: Game, readonly way: Way, readonly style: RunnerStyle, readonly o: { half: number; seed: number; lay: Lay; pal: Palette; corners: boolean; /** Where there is no ground, and where a wall stands on one side. */ holes: readonly Hole[]; walls: readonly (Hole & { d: number })[] }) {
+  constructor(readonly g: Game, readonly way: Way, readonly style: RunnerStyleOptions, readonly o: { half: number; seed: number; lay: Lay; pal: Palette; corners: boolean; /** Where there is no ground, and where a wall stands on one side. */ holes: readonly Hole[]; walls: readonly (Hole & { d: number })[] }) {
     this.rng = new Rng(`beside/${o.seed}`); this.seed = o.seed; this.next = -1; const kind = style.beside; if (style.land || kind === 'street') this.garden(); if (kind === 'street' || kind === 'roofs') { this.houses = new Houses(g, kind === 'roofs' ? 260 : 170); if (kind === 'street') this.houses.mesh.castShadow = false /* or the way would lie in the dark half of the time */ }
   }
   private garden() { const b = BIOMES[this.style.land ?? 'meadow']; return this.plants ??= new Plants(this.g, { height: () => 0, gradient: () => ({ x: 0, z: 0 }) }, null, { crystals: b.crystals, mossy: b.mossy, glow: b.glow }) }

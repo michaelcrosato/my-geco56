@@ -98,12 +98,12 @@ export interface Placed { /** The place in the world. */ pos: [number, number, n
 /** @internal */ export interface TargetSpot extends Bit { side: number; o: RunnerTargetOptions }
 
 /** What the whole run tells each of its pieces. */
-export interface Ground { m: Manner; /** Can one steer to any place? */ free: boolean; v0: number; name: string; gifts: readonly string[] }
+export interface Ground { m: Manner; /** Can one steer to any place? */ free: boolean; v0: number; gifts: readonly string[]; /** Says what is wrong with the name of a model that is not there. */ knows(model: unknown, where: string): void }
 export const THINGS: Record<string, { h: number; long: number }> = { low: { h: 0.85, long: 0.35 }, high: { h: 0.45, long: 0.35 }, wall: { h: 2.6, long: 0.9 }, deck: { h: 2.6, long: 11 }, ramp: { h: 2.6, long: 5 }, rail: { h: 0.9, long: 16 }, comes: { h: 2.4, long: 4.5 }, rolls: { h: 0.9, long: 0.9 } }
 
 export class RunnerPiece {
   readonly things: RunnerThing[] = []; /** @internal */ readonly rows: CoinRow[] = []; /** @internal */ readonly scenes: Scene[] = []; /** @internal */ readonly gifts: GiftSpot[] = []; /** @internal */ readonly targets: TargetSpot[] = []
-  /** @internal Metres along the way at which it begins, and where the last of it ends. */ readonly s: number; end: number; /** @internal */ turn = 0; /** @internal What the surface of the way is to be on it. */ floor?: string
+  /** @internal Metres along the way at which it begins, and where the last of it ends. */ readonly s: number; end: number; /** @internal */ turn = 0
   /** Dice of its own: the same piece at the same place comes out alike on every machine. */ readonly rng: Rng
   constructor(readonly name: string, s: number, /** Metres of the way for each metre said here: 1 at the first speed. */ readonly stretch: number, /** Metres from the beginning of the run. */ readonly at: number, /** How hard it may be: 0 at the beginning, 1 at the last speed. */ readonly hard: number, /** Its length, if the piece says one. */ readonly long: number, private readonly g: Ground, seed: string) { this.s = this.end = s; this.rng = new Rng(seed) }
   /** How many lanes there are; 0 where one steers freely. */ get lanes() { return this.g.free ? 0 : this.g.m.lanes }
@@ -123,7 +123,7 @@ export class RunnerPiece {
   }
   /** Puts a thing on the way: one box for each stretch of lanes that lie side by side, so that whatever stands there is as wide as they are. */
   private thing(kind: ThingKind, solid: SolidKind, at: number, lanes: RunnerLanes, o: RunnerThingOptions): RunnerThing[] {
-    const { m, free } = this.g, d = THINGS[kind], h = o.h ?? d.h, long = o.long === undefined ? d.long * (d.long > 2 ? this.stretch : 1) : o.long * (o.long > 2 ? this.stretch : 1), s = this.place(at, kind === 'comes' ? 'mover' : kind === 'rolls' ? 'roller' : kind), out: RunnerThing[] = []
+    this.g.knows(o.model, `runner piece "${this.name}"`); const { m, free } = this.g, d = THINGS[kind], h = o.h ?? d.h, long = o.long === undefined ? d.long * (d.long > 2 ? this.stretch : 1) : o.long * (o.long > 2 ? this.stretch : 1), s = this.place(at, kind === 'comes' ? 'mover' : kind === 'rolls' ? 'roller' : kind), out: RunnerThing[] = []
     const spans: { x0: number; x1: number; lanes: number[] }[] = []
     if (free) for (const [x0, x1] of this.across(lanes, o.wide ?? 2.2)) spans.push({ x0, x1, lanes: [] })
     else for (const i of this.lanesOf(lanes, kind)) { const x = laneX(m, i), w = m.wide / 2 - 0.07, was = spans[spans.length - 1]; if (was && was.lanes[was.lanes.length - 1] === i - 1) { was.x1 = x + w; was.lanes.push(i) } else spans.push({ x0: x - w, x1: x + w, lanes: [i] }) }
@@ -176,12 +176,12 @@ export class RunnerPiece {
     const s = this.place(at, 'gift'), x = free ? (this.across(lane, 0)[0][0]) : laneX(m, this.lanesOf(lane, 'gift')[0]); this.gifts.push({ s, x, y: m.rows ? rowY(m, m.rows >> 1) + 0.4 : 1, kind: kind ?? this.rng.pick(gifts) }); this.end = Math.max(this.end, s)
   }
   /** Something beside the way that wants to be hit by what one throws. */
-  target(at: number, side: 'left' | 'right' = this.rng.chance(0.5) ? 'left' : 'right', o: RunnerTargetOptions = {}) { const s = this.place(at, 'target'), d = side === 'left' ? -1 : 1; this.targets.push({ s, x: d * (this.edge + (o.away ?? 2)), y: o.y ?? 1.3, side: d, o }); this.end = Math.max(this.end, s) }
+  target(at: number, side: 'left' | 'right' = this.rng.chance(0.5) ? 'left' : 'right', o: RunnerTargetOptions = {}) { this.g.knows(o.model, `runner piece "${this.name}"`); const s = this.place(at, 'target'), d = side === 'left' ? -1 : 1; this.targets.push({ s, x: d * (this.edge + (o.away ?? 2)), y: o.y ?? 1.3, side: d, o }); this.end = Math.max(this.end, s) }
   /** Puts anything there, only to be seen: a library name, a model of your own, or a function that makes something at the place it is told: p.put((at) => g.character('monk', at), 12, 'left'). It goes when it lies far behind. */
-  put(what: RunnerModel | ((at: Placed) => Entity | Entity[]), at: number, lane: RunnerLane = 'middle', o: RunnerPutOptions = {}) { const { m, free } = this.g, x = free || typeof lane === 'number' && Math.abs(lane) > m.lanes / 2 ? (typeof lane === 'number' ? lane : this.across(lane, 0)[0][0]) : laneX(m, this.lanesOf(lane, 'put')[0]); this.scenes.push({ what, s: this.place(at, 'put'), x, y: o.y ?? 0, turn: o.turn ?? 0, scale: o.scale ?? 1 }) }
+  put(what: RunnerModel | ((at: Placed) => Entity | Entity[]), at: number, lane: RunnerLane = 'middle', o: RunnerPutOptions = {}) { this.g.knows(what, `runner piece "${this.name}"`); const { m, free } = this.g, x = free || typeof lane === 'number' && Math.abs(lane) > m.lanes / 2 ? (typeof lane === 'number' ? lane : this.across(lane, 0)[0][0]) : laneX(m, this.lanesOf(lane, 'put')[0]); this.scenes.push({ what, s: this.place(at, 'put'), x, y: o.y ?? 0, turn: o.turn ?? 0, scale: o.scale ?? 1 }) }
   /** Rows of something beside the way: p.beside('market_stall', { every: 7 }). */
   beside(what: RunnerModel | ((at: Placed) => Entity | Entity[]), o: RunnerBesideOptions = {}) {
-    const every = Math.max(1, o.every ?? 8), from = o.from ?? every / 2, to = o.to ?? (this.long || (this.end - this.s) / this.stretch), sides = o.side === 'left' ? [-1] : o.side === 'right' ? [1] : [-1, 1]; let i = 0
+    this.g.knows(what, `runner piece "${this.name}"`); const every = Math.max(1, o.every ?? 8), from = o.from ?? every / 2, to = o.to ?? (this.long || (this.end - this.s) / this.stretch), sides = o.side === 'left' ? [-1] : o.side === 'right' ? [1] : [-1, 1]; let i = 0
     for (let at = from; at <= to + 1e-6; at += every, i++) for (const d of sides) this.scenes.push({ what, s: this.place(at, 'beside'), x: d * (this.edge + (o.away ?? 1.6)), y: 0, turn: (o.turn ?? 0) + d * Math.PI / 2, scale: o.scale ?? 1 })
   }
   /** The way turns by a quarter at the end of this piece: whoever does not press that way in time runs into the wall. */

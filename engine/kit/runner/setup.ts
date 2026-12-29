@@ -10,7 +10,7 @@ import type { Need } from './patterns'
 import { newManner } from './rules'
 import type { RunnerGame, RunnerState } from './run'
 import type { Ground, RunnerModel, RunnerPiece } from './stretch'
-import { STYLES, type RunnerStyle, type RunnerStyleName } from './styles'
+import { STYLES, type RunnerStyleOptions, type RunnerStyleName } from './styles'
 import type { Bends } from './way'
 
 export interface RunnerPieceOptions {
@@ -68,7 +68,7 @@ export interface RunnerGoalOptions {
 }
 export interface RunnerOptions {
   /** What the way is and what stands beside it: 'city' (default) 'rooftops' 'temple' 'river' 'space' 'snow' or a landscape of g.world: 'meadow' 'forest' 'canyon' 'desert' 'jungle' …; or one of these with changes: { like: 'forest', road: 'boardwalk' }. */
-  style?: RunnerStyleName | RunnerStyle
+  style?: RunnerStyleName | RunnerStyleOptions
   /** Lanes side by side. Default 3. */
   lanes?: number
   /** Steers to any place instead of from lane to lane. A number: metres from edge to edge. Default as the style is: on snow and water, true. */
@@ -124,18 +124,19 @@ const OWN: Record<RunnerThingName, Need> = { low: 'low', high: 'high', wall: 'wa
 /** All that a run goes by, with nothing left open. */
 export interface RunnerSetup {
   ground: Ground; bends: Bends; speed: [number, number]; long: number; clear: number; has: ReadonlySet<Need>; plans: Plan[]; phrases: number; corners: number; seed: number | string
-  style: RunnerStyle; chaser?: RunnerChaserOptions; hearts: number; ride?: RunnerRide | RunnerModel; wings: boolean; /** One verb is enough: a tap does it. */ tap: boolean; /** All in one picture. */ together: boolean
+  style: RunnerStyleOptions; chaser?: RunnerChaserOptions; hearts: number; ride?: RunnerRide | RunnerModel; wings: boolean; /** One verb is enough: a tap does it. */ tap: boolean; /** All in one picture. */ together: boolean
   view: RunnerView | null; camera: CameraOptions; options: RunnerOptions
   /** Nobody runs any more, since so many seconds. True once the run is over for good. */ ends(run: RunnerGame, last: RunnerState, since: number): boolean
 }
-const STYLE = (o: RunnerOptions): RunnerStyle => {
+const STYLE = (o: RunnerOptions): RunnerStyleOptions => {
   const s = o.style ?? 'city', own = typeof s === 'object' ? s : undefined, like = own ? own.like ?? 'city' : s as string, base = STYLES[like as RunnerStyleName]; if (!base) fail(`g.runner: there is no style "${like}".`, `${suggest(String(like), Object.keys(STYLES))} Or your own: style: { like: 'forest', road: 'boardwalk' }.`)
   return own ? { ...base, ...own, things: { ...base.things, ...own.things } } : base
 }
 /** Makes of the options what the rules go by. */
-export function setup(o: RunnerOptions, tall: number, count: number, seed: number | string, view: RunnerView | null): Omit<RunnerSetup, 'ends' | 'together'> {
+export function setup(o: RunnerOptions, seed: number | string, view: RunnerView | null, knows: Ground['knows']): Omit<RunnerSetup, 'ends' | 'together'> {
   const style = STYLE(o), flies = o.flies ?? style.flies ?? false, wings = !!flies, free = o.free ?? (o.lanes === undefined ? style.free ?? false : false), side = view === 'side', ride = o.ride === false ? undefined : o.ride ?? (wings ? undefined : style.ride), num = (n: unknown, what: string, a: number, b: number) => { if (typeof n !== 'number' || !(n >= a && n <= b)) fail(`g.runner: ${what} is ${JSON.stringify(n)}.`, `Give a number from ${a} to ${b}.`); return n as number }
   const lanes = free ? 0 : num(o.lanes ?? (side ? 1 : 3), 'lanes', 1, 7), edge = typeof free === 'number' ? num(free, 'free', 2, 40) / 2 : 4.6, rows = wings ? num(flies === true ? 3 : flies, 'flies', 2, 6) : 0, water = style.water && !wings
+  for (const [k, l] of Object.entries(style.things ?? {})) for (const m of [l].flat()) knows(m, `g.runner style.things.${k}`); knows(o.coins, 'g.runner coins'); if (typeof ride !== 'string' || !(RIDES as readonly string[]).includes(ride)) knows(ride, 'g.runner ride')
   if (o.corners && (free || side)) fail('g.runner: corners need lanes, seen from behind.', 'Leave out free and camera, or leave out corners.')
   if (o.corners && !style.walled) fail(`g.runner: in this style nothing stands beside the way, so there are no corners.`, `Take style: ${Object.keys(STYLES).filter((k) => STYLES[k as RunnerStyleName].walled).map((k) => `'${k}'`).join(', ')}.`)
   const speed: [number, number] = o.speed === undefined ? style.speed ?? [9, 20] : typeof o.speed === 'number' ? [o.speed, o.speed] : [o.speed[0], o.speed[1]]; for (const v of speed) num(v, 'speed', 2, 60)
@@ -144,7 +145,7 @@ export function setup(o: RunnerOptions, tall: number, count: number, seed: numbe
   for (const [name, p] of Object.entries(o.pieces ?? {})) { const q = typeof p === 'function' ? { build: p } : p; if (typeof q?.build !== 'function') fail(`g.runner: the piece "${name}" has no build.`, `${name}: { long: 60, build(p) { p.low(20, 'left') } }, or just ${name}(p) { … }.`); plans.push({ name, build: q.build, long: q.long ?? 0, from: q.from ?? 0, to: q.to ?? Infinity, weight: q.weight ?? 1, once: q.once }) }
   const chaser = o.chaser === false || o.hearts !== undefined && o.chaser === undefined ? undefined : o.chaser === undefined ? style.chaser : typeof o.chaser === 'object' && 'model' in o.chaser && !(o.chaser as { isObject3D?: boolean }).isObject3D ? o.chaser as RunnerChaserOptions : { model: o.chaser as Figure }
   const phrases = plans.length ? num(o.patterns ?? 0, 'patterns', 0, 1) : 1, verbs = +m.jumps + +m.ducks + (lanes > 1 || free ? 2 : 0), corners = o.corners === true ? 0.3 : o.corners ? num(o.corners, 'corners', 0, 1) : 0, cam = typeof o.camera === 'object' ? o.camera : {}
-  return { ground: { m, free: !lanes, v0: speed[0], name: '', gifts }, bends: { radius: corners || side ? 0 : style.bends?.radius ?? 130, down: style.bends?.down ?? 0, waves: style.bends?.waves ?? 0.6, home: 620, round: side ? undefined : style.bends?.round, seed: typeof seed === 'number' ? seed % 9973 : [...String(seed)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) }, speed, long: o.long === undefined ? 0 : num(o.long, 'long', 60, 100000), clear: 26, has, plans, phrases, corners, seed, style, chaser, hearts: chaser ? 0 : Math.round(num(o.hearts ?? 3, 'hearts', 1, 20)), ride, wings, tap: verbs === 1, view, camera: { ...cam, mode: undefined }, options: o }
+  return { ground: { m, free: !lanes, v0: speed[0], gifts, knows }, bends: { radius: corners || side ? 0 : style.bends?.radius ?? 130, down: style.bends?.down ?? 0, waves: style.bends?.waves ?? 0.6, home: 620, round: side ? undefined : style.bends?.round, seed: typeof seed === 'number' ? seed % 9973 : [...String(seed)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) }, speed, long: o.long === undefined ? 0 : num(o.long, 'long', 60, 100000), clear: 26, has, plans, phrases, corners, seed, style, chaser, hearts: chaser ? 0 : Math.round(num(o.hearts ?? 3, 'hearts', 1, 20)), ride, wings, tap: verbs === 1, view, camera: { ...cam, mode: undefined }, options: o }
 }
 export const GIFTS = ['magnet', 'shield', 'boots', 'double', 'wings'] as const
 /** The gifts there may be: names of ours, and those of the game. */

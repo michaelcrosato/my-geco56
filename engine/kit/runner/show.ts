@@ -17,14 +17,14 @@ import { Ride } from './rides'
 import type { RunnerGame, RunnerState } from './run'
 import { THINGS, type GiftSpot, type RunnerModel, type RunnerThing, type Scene, type ThingKind } from './stretch'
 import { FarLand, landStrip, roadStrip, waterStrip, type Hole, type Strip } from './strip'
-import type { RunnerThings } from './styles'
+import type { RunnerThingsOptions } from './styles'
 import { BIOMES } from '../../world/biomes'
 import type { Horizon } from '../../world/land'
 import { SPECIES } from '../../world/species'
 
 const _m = new Matrix4(), _r = new Matrix4(), _e = new Euler(), _p = new Vector3(), _v = new Vector3(), _s = new Vector3()
 /** What each kind of thing is called in a style. */
-const NAMES: Record<Exclude<ThingKind, 'gap' | 'corner'>, keyof RunnerThings> = { low: 'low', high: 'high', wall: 'wall', deck: 'deck', ramp: 'ramp', rail: 'rail', side: 'side', comes: 'mover', rolls: 'roller' }
+const NAMES: Record<Exclude<ThingKind, 'gap' | 'corner'>, keyof RunnerThingsOptions> = { low: 'low', high: 'high', wall: 'wall', deck: 'deck', ramp: 'ramp', rail: 'rail', side: 'side', comes: 'mover', rolls: 'roller' }
 /** Shapes that turn as they go. */ const ROUND = new Set<string>(['roundStone', 'barrel', 'rollingLog'])
 /** How high the land goes up far out, by what stands on the horizon of a landscape, and whether it does so in steps. */
 const HILLS: Record<Horizon, [high: number, steps?: boolean]> = { peaks: [170], hills: [62], mesas: [95, true], dunes: [34], plain: [16], islands: [58], sea: [10], spires: [140, true], craters: [48] }
@@ -57,9 +57,9 @@ export class Show {
   // ---- what lies ahead ----
   /** One more stretch of way is known. */
   adds(l: Laid) {
-    for (const t of l.piece.things) { if (t.kind === 'gap') { this.holes.push({ s0: t.s, s1: t.s + t.long }); this.jobs.push(() => this.gap(t)) } else this.jobs.push(() => { if (!t.hit) this.puts(t) }) }
+    for (const t of l.piece.things) { if (t.kind === 'gap') { this.holes.push({ s0: t.s, s1: t.s + t.long }); this.jobs.push(() => this.gap(t)) } else { const what = this.chosen(t); if (what === undefined) continue; if (this.still(what)) this.jobs.push(() => { if (!t.hit) this.puts(t, what) }); else this.puts(t, what) /* whoever is alive comes into the world with a step of the rules, on every machine */ } }
     for (const t of l.piece.things) if (t.kind === 'side') this.walls.push({ s0: t.s, s1: t.s + t.long, d: t.side }); while (this.walls.length && this.walls[0].s1 < this.front - 60) this.walls.shift()
-    this.coins.add(l.coins); for (const x of l.piece.gifts) this.jobs.push(() => this.gift(x)); for (const x of l.piece.scenes) this.scene(x)
+    this.coins.add(l.coins); for (const x of l.piece.gifts) this.gift(x); for (const x of l.piece.scenes) this.scene(x)
   }
   /** What is to be set down yet: it is far ahead, so there is time. A few with each picture, and of those that have to be drawn first only one. */ private readonly jobs: (() => void)[] = []; private drawn = 0
   private works(most: number) { this.drawn = 0; for (let i = 0; i < most && this.jobs.length && this.drawn < (most > 9 ? 1e9 : 1); i++) this.jobs.shift()!() }
@@ -70,8 +70,11 @@ export class Show {
     if (free || !t.lanes.length) return; let from = -1; for (let i = 0; i <= m.lanes; i++) { const there = i < m.lanes && !t.lanes.includes(i); if (there && from < 0) from = i; if (!there && from >= 0) { const w = (i - from) * m.wide - 0.1, x = ((from + i - 1) / 2 - (m.lanes - 1) / 2) * m.wide, l = Math.round(t.long + 1.2), stone = style.beside === 'ruins'; const slot = this.place(`bridge/${w.toFixed(1)}/${l}`, (q) => bridge(q, w, l, this.pal, stone), t.s - 0.6, x, 0, 1, 1, (t.long + 1.2) / l); this.scenes.push({ s: t.s + t.long, drop: () => g.batches.remove(slot) }); from = -1 } }
   }
   /** Which model a thing has: what its piece says, else what the style has for its kind. */
-  private puts(t: RunnerThing) {
-    const { run } = this, own = t.o.model, list = run.o.style.things?.[NAMES[t.kind as keyof typeof NAMES]], all = own !== undefined ? own : Array.isArray(list) ? list[Math.floor(t.dice * list.length) % list.length] : list, x: Shown = { t, sx: 1, sy: 1, sz: 1, round: false, hit: -1, tips: false, way: 0, speed: 0, turned: 0 }; if (all === undefined) return
+  private chosen(t: RunnerThing): RunnerModel | undefined { const own = t.o.model, list = this.run.o.style.things?.[NAMES[t.kind as keyof typeof NAMES]]; return own !== undefined ? own : Array.isArray(list) ? list[Math.floor(t.dice * list.length) % list.length] : list }
+  /** Does it only stand there: one of our drawings, a stone, a model of the library? */
+  private still(m: RunnerModel) { return typeof m === 'string' && (m in SHAPES || m in SPECIES || this.g.assets.has('model', m) && !this.g.assets.meta('model', m)?.rig) }
+  private puts(t: RunnerThing, all: RunnerModel) {
+    const { run } = this, x: Shown = { t, sx: 1, sy: 1, sz: 1, round: false, hit: -1, tips: false, way: 0, speed: 0, turned: 0 }
     if (run.o.wings && t.solids.length > 1 && typeof all === 'string' && all in SHAPES) {
       // Closed above and below, open in between: each part by itself.
       const w = Math.round(t.wide * 2) / 2, l = Math.max(1, Math.round(t.long)); for (const q of t.solids) { const h = Math.round((q.y1 - q.y0) * 10) / 10, slot = this.place(`${all}/${w}/${h}/${l}/open`, (m) => SHAPES[all as RunnerShapeName](m, { w, h, l, y: 0, n: 1, pal: this.pal, rng: m.rng }), t.s, t.x, q.y0, t.wide / w, 1, 1); if (x.slot) (x.more ??= []).push(slot); else x.slot = slot } this.shown.set(t, x); return
@@ -145,12 +148,12 @@ export class Show {
   private readonly falls: Shown[] = []
   /** Something was run into. tips: it falls over; else it flies in pieces. */
   breaks(t: RunnerThing | undefined, by: RunnerState, tips: boolean) {
-    const x = t && this.shown.get(t), { g } = this; if (!t || !x || x.hit >= 0) return; x.hit = 0; x.tips = tips; x.way = Math.sign(t.x - by.legs.x) || 1; x.speed = by.speed; const at = this.run.way.place(t.s, by.legs.x, 0.8, _p)
+    const x = t && this.shown.get(t), { g } = this; if (!t || !x || x.hit >= 0) return; x.hit = 0; x.tips = tips; x.way = Math.sign(t.x - by.legs.x) || 1; x.speed = by.speed; const { e } = x; if (e) { x.e = undefined; g.fx('puff', e, { scale: Math.max(0.6, t.h), sfx: false }); g.sfx('impact_soft', { at: e, volume: 0.7 }); e.remove(); return } const at = this.run.way.place(t.s, by.legs.x, 0.8, _p)
     if (tips) { g.sfx('hit_heavy', { at, volume: 0.5, vary: 0.1 }); g.fx('dust', at, { scale: 0.9, sfx: false }) } else { g.fx('debris', at, { scale: clamp(t.h, 0.8, 2) }); g.sfx('impact_wood', { at, volume: 0.8 }) } this.falls.push(x)
   }
-  clears(t: RunnerThing) { const x = this.shown.get(t); if (x && x.hit < 0) { x.hit = 0; x.tips = false; x.way = 0; x.speed = 0; this.falls.push(x) } }
+  clears(t: RunnerThing) { const x = this.shown.get(t); if (x && x.hit < 0) { x.e?.remove(); x.e = undefined; x.hit = 0; x.tips = false; x.way = 0; x.speed = 0; this.falls.push(x) } }
   private falling(x: Shown, dt: number): boolean {
-    x.hit += dt; const { t } = x, k = x.hit; if (!x.slot) { if (k > 0.05) x.e?.remove(); return true } if (!this.shown.has(t)) return true
+    x.hit += dt; const { t } = x, k = x.hit; if (!x.slot) return true; if (!this.shown.has(t)) return true
     along(this.run.way, t.s + (x.way ? Math.min(k, 0.8) * x.speed * (x.tips ? 0.45 : 1.25) : 0), t.x + (x.tips ? 0 : x.way * k * 3.4), x.tips ? 0 : x.way ? k * 5.2 - k * k * 11 : -k * k * 7, 0, 1, _m)
     if (x.tips) { const a = Math.min(1.5, k * k * 26); _m.multiply(_r.makeRotationX(a)); if (t.y > 0.3) _m.setPosition(_v.setFromMatrixPosition(_m).setY(_v.y - Math.min(t.y, k * k * 13))) } else if (x.way) _m.multiply(_r.makeRotationFromEuler(_e.set(k * 9, k * 5 * x.way, k * 4)))
     _m.scale(_s.set(x.sx, x.sy, x.sz)); this.g.batches.move(x.slot, _m); if (k < (x.tips ? 1.2 : 0.9)) return false; if (!x.tips) { this.g.batches.remove(x.slot); x.slot = undefined } return true

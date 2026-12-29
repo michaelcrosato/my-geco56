@@ -12,10 +12,33 @@ import type { Lay } from './strip'
 
 /** The surface of the way. */ export type RunnerRoad = StyleDef['pattern']
 export type RunnerBeside = 'land' | 'street' | 'roofs' | 'ruins' | 'river' | 'stars'
-/** Things a style brings: names of shapes of the kit, library models, or models of your own. */
-export interface RunnerThings { low?: Thing; high?: Thing; wall?: Thing; deck?: Thing; ramp?: Thing; rail?: Thing; side?: Thing; mover?: Thing; roller?: Thing }
+/** What stands on the way, by its kind: names of the kit's own drawings, of plants and stones of g.scatter, of library models, or models of your own; in a list one of them each time. */
+export interface RunnerThingsOptions {
+  /** To be jumped over. */ low?: Thing
+  /** To slide under. */ high?: Thing
+  /** To go round. */ wall?: Thing
+  /** To run on top of. */ deck?: Thing
+  /** Up onto one of those, or into the air. */ ramp?: Thing
+  /** To grind along. */ rail?: Thing
+  /** A wall beside the way to run along. */ side?: Thing
+  /** What comes towards him. */ mover?: Thing
+  /** What rolls across. */ roller?: Thing
+}
+/** Colours, as '#rrggbb', of what the kit itself draws. */
+export interface RunnerPaletteOptions {
+  /** Boards. */ wood?: string
+  /** Bark, posts, dark wood. */ bark?: string
+  /** Walls and rocks. */ stone?: string
+  /** Their lighter parts. */ stone2?: string
+  metal?: string
+  /** The colour one notices first: stripes, cars, cloth. */ main?: string
+  /** What goes with it: the other stripe. */ second?: string
+  /** Lights, arrows, small things. */ accent?: string
+  leaf?: string
+  /** What lies on everything: moss, snow, sand. */ top?: string
+}
 type Thing = RunnerModel | RunnerModel[]
-export interface RunnerStyle {
+export interface RunnerStyleOptions {
   /** The style it begins with. */
   like?: RunnerStyleName
   /** The landscape beside the way, as in g.world. */
@@ -25,9 +48,9 @@ export interface RunnerStyle {
   /** Its two colours, between which it wanders. */
   colors?: [string, string]
   /** What stands on it, by kind: { low: 'log', wall: ['boulders', myStatue] }. */
-  things?: RunnerThings
+  things?: RunnerThingsOptions
   /** Colours of what stands on it: { main: '#d8432f', accent: '#ffc21f' }. */
-  palette?: Partial<Palette>
+  palette?: RunnerPaletteOptions
   /** Sky, light and weather, as for g.sky. */
   sky?: SkyOptions
   /** Kind of music, unless the game plays some of its own. */
@@ -36,13 +59,15 @@ export interface RunnerStyle {
   ambience?: string
   /** Metres that hills beside it go up and down. */
   hills?: number
-  /** @internal */ lay?: Lay; /** @internal */ beside?: RunnerBeside; /** @internal */ free?: boolean; /** @internal */ flies?: boolean; /** @internal */ water?: boolean; /** @internal Walls stand beside it, so there may be corners. */ walled?: boolean
+  /** What stands beside it by itself: 'land' 'street' 'roofs' 'ruins' 'river' 'stars'. Default as in the style it begins with. */
+  beside?: RunnerBeside
+  /** @internal */ lay?: Lay; /** @internal */ free?: boolean; /** @internal */ flies?: boolean; /** @internal */ water?: boolean; /** @internal Walls stand beside it, so there may be corners. */ walled?: boolean
   /** @internal */ speed?: [number, number]; /** @internal */ has?: Need[]; /** @internal */ ride?: RunnerRide; /** @internal */ chaser?: RunnerChaserOptions; /** @internal */ bends?: { radius?: number; down?: number; waves?: number; round?: number }; /** @internal */ line?: Partial<StyleDef>; /** @internal What feet are heard on. */ surface?: string
 }
 const PAL: Palette = { wood: '#b98552', bark: '#5d4632', stone: '#8d8a80', stone2: '#a8a498', metal: '#6b7280', main: '#d8432f', second: '#f6efe0', accent: '#ffb31f', leaf: '#5f8f34', top: '#6f9a3a' }
 /** What lies and stands about in the open, by the kind of land. */
-const WOODS: RunnerThings = { low: ['log', 'log', 'crates'], high: 'fallen', wall: ['rock_big', 'rock_tall', 'stump', 'rock'], deck: ['slab', 'logs'], ramp: 'plankRamp', rail: 'poleRail', side: 'face', mover: 'roundStone', roller: 'rollingLog' }, ROCKS: RunnerThings = { ...WOODS, low: ['ruin', 'log'], wall: ['rock_big', 'rock_tall', 'rock'], deck: 'slab', roller: 'roundStone' }
-interface Wild { pal?: Partial<Palette>; road?: RunnerRoad; colors?: [string, string]; things?: RunnerThings; lay?: Lay; chaser?: string; tall?: number; music: MusicStyle; bends?: RunnerStyle['bends']; surface?: string }
+const WOODS: RunnerThingsOptions = { low: ['log', 'log', 'crates'], high: 'fallen', wall: ['rock_big', 'rock_tall', 'stump', 'rock'], deck: ['slab', 'logs'], ramp: 'plankRamp', rail: 'poleRail', side: 'face', mover: 'roundStone', roller: 'rollingLog' }, ROCKS: RunnerThingsOptions = { ...WOODS, low: ['ruin', 'log'], wall: ['rock_big', 'rock_tall', 'rock'], deck: 'slab', roller: 'roundStone' }
+interface Wild { pal?: Partial<Palette>; road?: RunnerRoad; colors?: [string, string]; things?: RunnerThingsOptions; lay?: Lay; chaser?: string; tall?: number; music: MusicStyle; bends?: RunnerStyleOptions['bends']; surface?: string }
 const WILD: Record<BiomeName, Wild> = {
   meadow: { music: 'folk', chaser: 'cow', tall: 1.7 }, forest: { music: 'folk', chaser: 'bear', tall: 2 }, pinewood: { music: 'folk', chaser: 'wolf', tall: 1.4, pal: { bark: '#6b4a33' } }, autumn: { music: 'folk', chaser: 'bear', tall: 2, pal: { top: '#c98a34', leaf: '#d9822a' } },
   jungle: { music: 'tribal', chaser: 'tiger', tall: 1.5, things: { ...WOODS, low: ['log', 'ruin'], wall: ['idol', 'rock_big', 'rock_tall'], deck: ['terrace', 'slab'] }, pal: { stone: '#7d8068', stone2: '#96977c' } }, swamp: { music: 'tribal', chaser: 'frog', tall: 1.8, road: 'planks', colors: ['#6d5a40', '#85704f'], surface: 'wood' },
@@ -55,7 +80,7 @@ const WILD: Record<BiomeName, Wild> = {
 }
 const SURFACE: Record<string, string> = { path: 'dirt', mud: 'mud', sand: 'sand', gravel: 'gravel', snow: 'snow' }
 /** A landscape as a style. */
-function wild(name: BiomeName): RunnerStyle {
+function wild(name: BiomeName): RunnerStyleOptions {
   const w = WILD[name], b = BIOMES[name], p = b.ground.layers.path ?? b.ground.layers.a, c = b.ground.layers.cliff.colors
   return { land: name, beside: 'land', road: w.road ?? 'earth', colors: w.colors ?? [p.colors[1], p.colors[2]], things: w.things ?? WOODS, palette: { ...PAL, stone: c[1], stone2: c[2], ...w.pal }, sky: b.sky, ambience: b.ambience, music: w.music, lay: w.lay ?? { hills: 1.7 }, bends: w.bends, chaser: { model: w.chaser!, tall: w.tall }, surface: w.surface ?? SURFACE[p.surface] ?? 'dirt', line: { grain: 0.7, rough: 0.96, wear: 0.5 } }
 }
@@ -80,12 +105,12 @@ const OWN = {
     beside: 'stars', road: 'panels', flies: true, speed: [14, 30], music: 'synthwave', sky: { space: 'aurora', planets: [{ kind: 'gas', rings: true, yaw: 0.5, pitch: 0.22, size: 0.42 }, { kind: 'ice', yaw: -0.7, pitch: 0.34, size: 0.12 }] }, chaser: { model: 'alien', tall: 1.6, y: 1.4 }, surface: 'metal',
     things: { low: 'beams', high: 'highBeams', wall: 'pods', mover: 'drone' }, palette: { ...PAL, stone: '#8b95a5', stone2: '#aab4c4', metal: '#4d586a', accent: '#39e6ff', second: '#ff4fb0', main: '#ff7a2f' }, bends: { radius: 120, waves: 1.4 },
   },
-} satisfies Record<string, RunnerStyle>
+} satisfies Record<string, RunnerStyleOptions>
 const snow = wild('snow')
 export type RunnerStyleName = keyof typeof OWN | BiomeName
 /** All styles by name. On snow one goes down on skis. */
-export const STYLES: Record<RunnerStyleName, RunnerStyle> = {
-  ...Object.fromEntries((Object.keys(BIOMES) as BiomeName[]).map((n) => [n, wild(n)])) as Record<BiomeName, RunnerStyle>, ...OWN,
+export const STYLES: Record<RunnerStyleName, RunnerStyleOptions> = {
+  ...Object.fromEntries((Object.keys(BIOMES) as BiomeName[]).map((n) => [n, wild(n)])) as Record<BiomeName, RunnerStyleOptions>, ...OWN,
   snow: { ...snow, free: true, ride: 'skis', chaser: undefined, speed: [10, 24], has: ['low', 'high', 'wall', 'ramp', 'comes'], lay: { hills: 2.2 } },
 }
 export type { RunnerShapeName }

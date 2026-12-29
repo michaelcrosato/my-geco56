@@ -9,6 +9,8 @@ import { docs, LIMIT, topics } from '../tools/docs.mjs'
 
 /** What was asked, and what the answer must hold. */
 const ASKED = {
+  // somebody runs on and on
+  'endless runner': ['docs runner', 'g.runner'], 'infinite runner': ['docs runner'], 'temple run': ['docs runner'], 'subway surfers': ['docs runner'], downhill: ['docs runner'], skiing: ['docs runner'], 'river raft': ['docs runner'], 'how do I make an endless runner': ['g.runner'], 'how do I make the player swipe to change lanes': ['docs runner'], 'fly through a corridor': ['docs runner'], runner: ['# Endless runners'], 'g.runner': ['RunnerOptions:', 'chaser?', 'Gives back RunnerGame'], RunnerPiece: ['low(', 'coins('], RunnerOptions: ['pieces?', 'style?'], RunnerStyleOptions: ['road?', 'things?'],
   'how do I give a house a roof': ['docs houses'], exterior: ['docs houses'], facade: ['docs houses'], cottage: ['docs houses'], 'house from outside': ['docs houses', 'outside'], 'chimney smoke': ['chimneys'], 'thatched roof': ['thatch', 'docs houses'], OutsideOptions: ['walls?', 'battlements'],
   'compose my own music': ['MusicStyleOptions'], 'own music arrangement': ['MusicStyleOptions'], 'change the instruments of the music': ['MusicStyleOptions'], 'picture of my model for a card': ['g.picture('], 'thumbnail of a model': ['g.picture('], 'inventory icons from my models': ['g.picture('], 'character with several choices in the lobby': ['figure'],
   'how do scenes change': ['scenes'], 'what is kept between scenes': ['g.session'], 'g.demo': ['title'], 'pause the game': ['g.pause'], 'scene transition': ['fade'],

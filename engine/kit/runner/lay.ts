@@ -28,7 +28,7 @@ export interface LayOptions {
 export interface Laid { piece: RunnerPiece; coins: Prize[]; from: number; to: number; /** What brings one through it. */ path: Press[] }
 export class Layer {
   /** So far everything is laid out, proven and ready to be shown. */ ready: number; /** Pieces that nobody has taken yet to show them. */ readonly fresh: Laid[] = []
-  /** What had to go so that one gets through, by the name of the piece: for whoever writes pieces. */ readonly thinned = new Map<string, { times: number; at: number; kind: string }>()
+  /** What had to go so that one gets through, by the name of the piece: for whoever writes pieces. */ readonly thinned = new Map<string, { times: number; at: number; kind: string; /** A piece of the game's own, which has not been told yet. */ tell: boolean }>()
   /** For tests: pieces laid, and presses that the ways through ask for. */ readonly told = { pieces: 0, presses: 0, solids: 0, gone: 0, beats: 0 }
   private readonly rng: Rng; private readonly scout = new Scout(); private readonly m: Manner; private readonly plans: Plan[]; private last = ''; private before = ''; private turns = 0; private nth = 0; private over = false; /** From here on the next gift may come. */ private due = 0
   private work?: { plan: Plan; piece: RunnerPiece; from: number; to: number; tries: number; failing: boolean; starts: Legs[]; path?: Press[]; /** How often it was set further back. */ later: number; seed: string; turn: number; track?: { s: number; x: number; y: number }[] }
@@ -68,7 +68,7 @@ export class Layer {
   private widest(q: Solid, t: Solid) { return q.x0 > t.x0 - 0.4 && q.x1 < t.x1 + 0.4 }
   private drop(piece: RunnerPiece, q: Solid) {
     const { o } = this, t = piece.things.find((x) => x.solids.includes(q)); this.told.gone++; const gone = q.kind === 'gap' && t ? t.solids : [q]; for (const x of gone) { x.off = true; o.field.remove(x) } if (!t) return; const left = t.solids.filter((x) => !x.off); t.solids.length = 0; t.solids.push(...left); if (!left.length) piece.things.splice(piece.things.indexOf(t), 1)
-    const was = this.thinned.get(piece.name); if (was) was.times++; else this.thinned.set(piece.name, { times: 1, at: Math.round((q.s0 - piece.s) / piece.stretch), kind: q.kind })
+    const was = this.thinned.get(piece.name); if (was) was.times++; else this.thinned.set(piece.name, { times: 1, at: Math.round((q.s0 - piece.s) / piece.stretch), kind: q.kind, tell: o.plans.some((p) => p.name === piece.name) })
   }
 
   /** Works on, by so many beats of the search at most, until the way is ready up to a place. */

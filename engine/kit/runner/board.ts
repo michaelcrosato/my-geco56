@@ -12,7 +12,7 @@ const WORDS: Record<string, () => string[]> = { close: () => [t`Close!` /* prais
 const plays = (g: Game, w: RunnerState) => !!w.player?.local && !w.player.bot && !g.challenge && !g.attract?.now && !g.demo
 
 export class Board {
-  readonly goals?: Goals; private el?: HTMLElement; private shown = ''; private mood = 0; private asked = false; private answer: 'yes' | 'no' | '' = ''; private readonly best: number; private crossed = false; private said = 0; private path?: Recording; private readonly key?: string
+  readonly goals?: Goals; private el?: HTMLElement; private shown = ''; private mood = 0; private asked = false; private answer: 'yes' | 'no' | '' = ''; private readonly best: number; private crossed = false; private said = 0; private rests = 0; private rush = 0; private path?: Recording; private readonly key?: string
   constructor(readonly g: Game, readonly run: RunnerGame) {
     const { options: o, style } = run.o, first = run.all[0]; this.best = g.best?.('Metres') ?? 0; this.sounds()
     // The same way again: the best run goes along as a see-through figure. Another way each time: a golden line lies where the best one ended.
@@ -24,7 +24,9 @@ export class Board {
   /** Tells whoever has never run how it is done, on what he plays with. */
   private teaches(w: RunnerState) {
     const { g, run } = this, { m, free } = run.ground, p = w.player!, touch = p.device === 'touch', both = m.jumps && m.ducks, { going: c } = w; if (g.save.$ran) return; const said = (text: string, done: () => boolean, once: string) => p.hud?.hint(text, { done, once, when: () => run.time > 1.6 })
-    if (run.o.tap) void said(touch ? t`Tap to jump` : t`[move] up or [jump] to jump`, () => c.leaps > 0, 'run-tap'); else if (touch) void said(free ? t`Slide your thumb left and right` : both || m.rows ? t`Swipe left, right, up and down` : t`Swipe left and right`, () => run.time > 9, 'run-touch'); else void said(free && !both ? t`Steer with [move]` : t`[move] left, right, up and down`, () => run.time > 9, 'run-keys')
+    const flat = m.lanes === 1 /* there is nothing beside it */, long = () => run.time > 9; if (run.o.tap) void said(touch ? t`Tap to jump` : t`[move] up or [jump] to jump`, () => c.leaps > 0, 'run-tap')
+    else if (touch) void said(free ? both ? t`Slide your thumb left and right, swipe up and down` : t`Slide your thumb left and right` : flat ? t`Swipe up to jump, down to slide` : both || m.rows ? t`Swipe left, right, up and down` : t`Swipe left and right`, long, 'run-touch')
+    else void said(free && !both ? t`Steer with [move]` : flat ? t`[move] up to jump, down to slide` : t`[move] left, right, up and down`, long, 'run-keys')
   }
   /** Metres at which the golden line lies, if there is one. */ marks = 0
   private sounds() {
@@ -38,6 +40,8 @@ export class Board {
   }
   tick(dt: number) {
     const { run, g } = this, w = run.all[0]; this.goals?.tick(dt); const m = Math.min(1, 0.28 + 0.5 * run.share(run.metres) + (w.near > 0 && run.time > 3 ? 0.25 : 0) + (w.aloft > 0 ? 0.2 : 0)); if (Math.abs(m - this.mood) > 0.04) { this.mood = m; g.music?.mood(m) }
+    // The faster, the more the air rushes past.
+    if ((this.rests -= dt) <= 0) { this.rests = 0.4; const v = w.alive && !g.demo ? Math.min(0.55, Math.max(0, (w.speed - 13) / 22)) + (w.aloft > 0 ? 0.35 : 0) : 0; if (Math.abs(v - this.rush) > 0.04 || !v && this.rush) { this.rush = v; g.rush(v) } }
     // The best there was, on the way: whoever gets past it hears of it.
     if (this.best > 80 && !this.crossed && w.metres > this.best && plays(g, w)) { this.crossed = true; g.sfx('win', { volume: 0.5 }); g.fx('confetti', w.who, { scale: 1.4 }); w.player?.hud?.banner(t`New record!`); w.who.emit('record', w.metres) }
   }

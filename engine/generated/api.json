@@ -2119,6 +2119,11 @@
      "doc": "Metres of the radius of its tightest bend; 0: it goes straight on."
     },
     {
+     "name": "round",
+     "sig": "round: number",
+     "doc": "It goes round an island: the sea is always on the right, and the middle of the island so many metres to the left."
+    },
+    {
      "name": "seed",
      "sig": "seed: number",
      "doc": ""
@@ -8664,13 +8669,13 @@
      "doc": ""
     },
     {
-     "name": "m",
-     "sig": "m: Manner",
-     "doc": ""
+     "name": "knows",
+     "sig": "knows(model: unknown, where: string)",
+     "doc": "Says what is wrong with the name of a model that is not there."
     },
     {
-     "name": "name",
-     "sig": "name: string",
+     "name": "m",
+     "sig": "m: Manner",
      "doc": ""
     },
     {
@@ -10065,6 +10070,32 @@
      "name": "valley",
      "sig": "valley(x: number, z: number, h: number): number",
      "doc": "The river's valley beyond the grid, where only the far hills are."
+    }
+   ]
+  },
+  "Lay": {
+   "file": "engine/kit/runner/strip.ts",
+   "doc": "How the land lies on either side of the way.",
+   "members": [
+    {
+     "name": "bed",
+     "sig": "bed: number",
+     "doc": "The way is water, so many metres deep."
+    },
+    {
+     "name": "hills",
+     "sig": "hills: number",
+     "doc": "Metres that hills beside it go up and down."
+    },
+    {
+     "name": "left",
+     "sig": "left: [rise: number, from: number, over: number]",
+     "doc": "It rises to so many metres, beginning so far from the way and done so much further out: left and right. Below 0 it falls."
+    },
+    {
+     "name": "right",
+     "sig": "right: [rise: number, from: number, over: number]",
+     "doc": ""
     }
    ]
   },
@@ -12592,62 +12623,6 @@
     {
      "name": "tint",
      "sig": "tint: Vector4",
-     "doc": ""
-    }
-   ]
-  },
-  "Palette": {
-   "file": "engine/kit/runner/models.ts",
-   "doc": "Colours of a place.",
-   "members": [
-    {
-     "name": "accent",
-     "sig": "accent: string",
-     "doc": ""
-    },
-    {
-     "name": "bark",
-     "sig": "bark: string",
-     "doc": ""
-    },
-    {
-     "name": "leaf",
-     "sig": "leaf: string",
-     "doc": ""
-    },
-    {
-     "name": "main",
-     "sig": "main: string",
-     "doc": ""
-    },
-    {
-     "name": "metal",
-     "sig": "metal: string",
-     "doc": ""
-    },
-    {
-     "name": "second",
-     "sig": "second: string",
-     "doc": ""
-    },
-    {
-     "name": "stone",
-     "sig": "stone: string",
-     "doc": ""
-    },
-    {
-     "name": "stone2",
-     "sig": "stone2: string",
-     "doc": ""
-    },
-    {
-     "name": "top",
-     "sig": "top: string",
-     "doc": "Lies on everything: moss, snow, sand."
-    },
-    {
-     "name": "wood",
-     "sig": "wood: string",
      "doc": ""
     }
    ]
@@ -16025,7 +16000,7 @@
     },
     {
      "name": "style",
-     "sig": "style: RunnerStyle",
+     "sig": "style: RunnerStyleOptions",
      "doc": ""
     },
     {
@@ -16211,62 +16186,6 @@
     }
    ]
   },
-  "RunnerStyle": {
-   "file": "engine/kit/runner/styles.ts",
-   "doc": "",
-   "members": [
-    {
-     "name": "ambience",
-     "sig": "ambience: string",
-     "doc": "Sound of the place, as for g.ambience."
-    },
-    {
-     "name": "colors",
-     "sig": "colors: [string, string]",
-     "doc": "Its two colours, between which it wanders."
-    },
-    {
-     "name": "hills",
-     "sig": "hills: number",
-     "doc": "Metres that hills beside it go up and down."
-    },
-    {
-     "name": "land",
-     "sig": "land: BiomeName",
-     "doc": "The landscape beside the way, as in g.world."
-    },
-    {
-     "name": "like",
-     "sig": "like: RunnerStyleName",
-     "doc": "The style it begins with."
-    },
-    {
-     "name": "music",
-     "sig": "music: MusicStyle | false",
-     "doc": "Kind of music, unless the game plays some of its own."
-    },
-    {
-     "name": "palette",
-     "sig": "palette: Partial<Palette>",
-     "doc": "Colours of what stands on it: { main: '#d8432f', accent: '#ffc21f' }."
-    },
-    {
-     "name": "road",
-     "sig": "road: RunnerRoad",
-     "doc": "The surface of the way: 'asphalt' 'earth' 'sand' 'snow' 'ice' 'planks' 'cobbles' 'plastic' 'panels' 'glow'."
-    },
-    {
-     "name": "sky",
-     "sig": "sky: SkyOptions",
-     "doc": "Sky, light and weather, as for g.sky."
-    },
-    {
-     "name": "things",
-     "sig": "things: RunnerThings",
-     "doc": "What stands on it, by kind: { low: 'log', wall: ['boulders', myStatue] }."
-    }
-   ]
-  },
   "RunnerThing": {
    "file": "engine/kit/runner/stretch.ts",
    "doc": "One of the things on the way.",
@@ -16319,57 +16238,6 @@
     {
      "name": "y",
      "sig": "y: number",
-     "doc": ""
-    }
-   ]
-  },
-  "RunnerThings": {
-   "file": "engine/kit/runner/styles.ts",
-   "doc": "Things a style brings: names of shapes of the kit, library models, or models of your own.",
-   "members": [
-    {
-     "name": "deck",
-     "sig": "deck: Thing",
-     "doc": ""
-    },
-    {
-     "name": "high",
-     "sig": "high: Thing",
-     "doc": ""
-    },
-    {
-     "name": "low",
-     "sig": "low: Thing",
-     "doc": ""
-    },
-    {
-     "name": "mover",
-     "sig": "mover: Thing",
-     "doc": ""
-    },
-    {
-     "name": "rail",
-     "sig": "rail: Thing",
-     "doc": ""
-    },
-    {
-     "name": "ramp",
-     "sig": "ramp: Thing",
-     "doc": ""
-    },
-    {
-     "name": "roller",
-     "sig": "roller: Thing",
-     "doc": ""
-    },
-    {
-     "name": "side",
-     "sig": "side: Thing",
-     "doc": ""
-    },
-    {
-     "name": "wall",
-     "sig": "wall: Thing",
      "doc": ""
     }
    ]
@@ -20946,6 +20814,11 @@
      "name": "level",
      "sig": "level(s: number): number",
      "doc": "Height of the way itself."
+    },
+    {
+     "name": "mid",
+     "sig": "mid: { x: number; z: number; }",
+     "doc": "The middle of the island."
     },
     {
      "name": "nearest",
@@ -35865,7 +35738,7 @@
    "doc": "",
    "props": {
     "style": {
-     "type": "RunnerStyle | RunnerStyleName",
+     "type": "RunnerStyleOptions | RunnerStyleName",
      "optional": true,
      "doc": "What the way is and what stands beside it: 'city' (default) 'rooftops' 'temple' 'river' 'space' 'snow' or a landscape of g.world: 'meadow' 'forest' 'canyon' 'desert' 'jungle' …; or one of these with changes: { like: 'forest', road: 'boardwalk' }."
     },
@@ -35986,6 +35859,61 @@
     }
    }
   },
+  "RunnerPaletteOptions": {
+   "doc": "Colours, as '#rrggbb', of what the kit itself draws.",
+   "props": {
+    "wood": {
+     "type": "string",
+     "optional": true,
+     "doc": "Boards."
+    },
+    "bark": {
+     "type": "string",
+     "optional": true,
+     "doc": "Bark, posts, dark wood."
+    },
+    "stone": {
+     "type": "string",
+     "optional": true,
+     "doc": "Walls and rocks."
+    },
+    "stone2": {
+     "type": "string",
+     "optional": true,
+     "doc": "Their lighter parts."
+    },
+    "metal": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "main": {
+     "type": "string",
+     "optional": true,
+     "doc": "The colour one notices first: stripes, cars, cloth."
+    },
+    "second": {
+     "type": "string",
+     "optional": true,
+     "doc": "What goes with it: the other stripe."
+    },
+    "accent": {
+     "type": "string",
+     "optional": true,
+     "doc": "Lights, arrows, small things."
+    },
+    "leaf": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "top": {
+     "type": "string",
+     "optional": true,
+     "doc": "What lies on everything: moss, snow, sand."
+    }
+   }
+  },
   "RunnerPieceOptions": {
    "doc": "",
    "props": {
@@ -36087,6 +36015,126 @@
     }
    }
   },
+  "RunnerStyleOptions": {
+   "doc": "",
+   "props": {
+    "like": {
+     "type": "RunnerStyleName",
+     "optional": true,
+     "doc": "The style it begins with."
+    },
+    "land": {
+     "type": "BiomeName",
+     "optional": true,
+     "doc": "The landscape beside the way, as in g.world."
+    },
+    "road": {
+     "type": "RunnerRoad",
+     "optional": true,
+     "doc": "The surface of the way: 'asphalt' 'earth' 'sand' 'snow' 'ice' 'planks' 'cobbles' 'plastic' 'panels' 'glow'."
+    },
+    "colors": {
+     "type": "[string, string]",
+     "optional": true,
+     "doc": "Its two colours, between which it wanders."
+    },
+    "things": {
+     "type": "RunnerThingsOptions",
+     "optional": true,
+     "doc": "What stands on it, by kind: { low: 'log', wall: ['boulders', myStatue] }."
+    },
+    "palette": {
+     "type": "RunnerPaletteOptions",
+     "optional": true,
+     "doc": "Colours of what stands on it: { main: '#d8432f', accent: '#ffc21f' }."
+    },
+    "sky": {
+     "type": "SkyOptions",
+     "optional": true,
+     "doc": "Sky, light and weather, as for g.sky."
+    },
+    "music": {
+     "type": "false | MusicStyle",
+     "optional": true,
+     "doc": "Kind of music, unless the game plays some of its own."
+    },
+    "ambience": {
+     "type": "string",
+     "optional": true,
+     "doc": "Sound of the place, as for g.ambience."
+    },
+    "hills": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres that hills beside it go up and down."
+    },
+    "beside": {
+     "type": "RunnerBeside",
+     "optional": true,
+     "doc": "What stands beside it by itself: 'land' 'street' 'roofs' 'ruins' 'river' 'stars'. Default as in the style it begins with."
+    },
+    "lay": {
+     "type": "Lay",
+     "optional": true,
+     "doc": ""
+    },
+    "free": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "flies": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "water": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "walled": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
+    },
+    "speed": {
+     "type": "[number, number]",
+     "optional": true,
+     "doc": ""
+    },
+    "has": {
+     "type": "Need[]",
+     "optional": true,
+     "doc": ""
+    },
+    "ride": {
+     "type": "RunnerRide",
+     "optional": true,
+     "doc": ""
+    },
+    "chaser": {
+     "type": "RunnerChaserOptions",
+     "optional": true,
+     "doc": ""
+    },
+    "bends": {
+     "type": "{ radius?: number; down?: number; waves?: number; round?: number }",
+     "optional": true,
+     "doc": ""
+    },
+    "line": {
+     "type": "Partial<StyleDef>",
+     "optional": true,
+     "doc": ""
+    },
+    "surface": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    }
+   }
+  },
   "RunnerTargetOptions": {
    "doc": "",
    "props": {
@@ -36144,6 +36192,56 @@
      "type": "boolean",
      "optional": true,
      "doc": "It does not move aside or fall over when it is hit."
+    }
+   }
+  },
+  "RunnerThingsOptions": {
+   "doc": "What stands on the way, by its kind: names of the kit's own drawings, of plants and stones of g.scatter, of library models, or models of your own; in a list one of them each time.",
+   "props": {
+    "low": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "To be jumped over."
+    },
+    "high": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "To slide under."
+    },
+    "wall": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "To go round."
+    },
+    "deck": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "To run on top of."
+    },
+    "ramp": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "Up onto one of those, or into the air."
+    },
+    "rail": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "To grind along."
+    },
+    "side": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "A wall beside the way to run along."
+    },
+    "mover": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "What comes towards him."
+    },
+    "roller": {
+     "type": "Thing",
+     "optional": true,
+     "doc": "What rolls across."
     }
    }
   },
@@ -41963,6 +42061,10 @@
    "is": "(RowOptions | string | false | null)[]",
    "doc": "Rows as a game writes them: with options, or only words. What is false is left out: [a, stars > 3 && b]."
   },
+  "RunnerBeside": {
+   "is": "'river' | 'land' | 'stars' | 'street' | 'roofs' | 'ruins'",
+   "doc": ""
+  },
   "RunnerDoing": {
    "is": "'out' | 'rail' | 'jump' | 'wall' | 'slide' | 'run'",
    "doc": ""
@@ -42398,7 +42500,7 @@
    "doc": "What somebody sits in, if they do."
   },
   "setup": {
-   "sig": "setup(o: RunnerOptions, tall: number, count: number, seed: number | string, view: RunnerView | null): Omit<RunnerSetup, 'ends' | 'together'>",
+   "sig": "setup(o: RunnerOptions, seed: number | string, view: RunnerView | null, knows: Ground['knows']): Omit<RunnerSetup, 'ends' | 'together'>",
    "doc": "Makes of the options what the rules go by."
   },
   "smooth": {
