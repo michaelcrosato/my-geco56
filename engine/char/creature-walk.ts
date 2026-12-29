@@ -11,6 +11,8 @@ import { Mover } from './controller'
 import type { Body, Print, Ways } from './motion/body'
 import { gripAt, slowed } from '../kit/grip'
 
+/** The highest edge over the water that anything heaves itself on, in metres: none is taller than whoever does. */
+const HEAVE = 1.4
 /** Gap the capsule keeps from the world. */
 const GAP = 0.02, _c = new Vector3()
 
@@ -78,12 +80,20 @@ export class Walker {
     }
     // Whoever sets mover.free flies it: then it falls and is thrown like anybody else.
     if (o.hover > 0 && m.free <= dt * 1.5) { this.fly(dt); return 0 }
-    // Deep water carries it with its head above the surface.
-    const deep = this.deep(); this.swimming = deep > o.height * (this.swimming ? 0.5 : 0.62)
+    // Deep water carries it with its head above the surface, until it leaps out.
+    const deep = (this.out -= dt) > 0 ? -Infinity : this.deep(); this.swimming = deep > o.height * (this.swimming ? 0.5 : 0.62); if (this.swimming && eager && !b) this.heaves(deep, dt); else this.against = 0
     if (this.swimming) { v.y += ((deep - o.height * 0.62) * 9 - v.y * 5) * dt; m.free = Math.max(m.free, 0.05) }
     else if (!m.grounded) m.fall(dt, this.rising && this.held); else if (v.y < 0) v.y = 0
     const f = v.y; m.move(dt); return m.grounded && !was ? Math.max(0, -f) : 0
   }
+  /** Swims against something: an edge above the water that is no higher than itself it takes with one leap, after a moment in which it might as well have turned away. */
+  private heaves(deep: number, dt: number) {
+    const { e, o, want, mover: m } = this, { pos: p, vel: v } = e, { physics: P } = e.g, l = Math.sqrt(want.x * want.x + want.z * want.z), x = want.x / l, z = want.z / l, top = p.y + deep, most = Math.min(o.height, HEAVE); _c.set(p.x, top - Math.min(0.15, deep * 0.5), p.z)
+    const wall = P.ray(_c, { x, y: 0, z }, { max: o.radius + 0.3, ignore: e }); if (!wall || Math.abs(wall.normal.y) > 0.5) { this.against = 0; return } if ((this.against += dt) < 0.2) return
+    const far = o.radius + 0.35, from = top + most + 0.05, on = P.ground(p.x + x * far, p.z + z * far, from, e); if (!on || on.y > from - 0.04 || on.y < top - 0.1) return
+    this.against = 0; this.out = 0.7; this.leap(on.y - p.y + 0.3); this.rising = false; const s = Math.max(2.4, l * 0.7); v.x = x * s; v.z = z * s; this.swimming = false; e.g.fx?.('drip', [p.x, top, p.z], { scale: 0.8 })
+  }
+  /** Seconds left in which the water does not hold it, and for which it has swum against something. */ private out = 0; private against = 0
   /** Metres its feet are under water. */ private deep() { const y = (this.e.g as any).water?.height?.(this.e.pos.x, this.e.pos.z) as number | undefined; return y === undefined ? -Infinity : y - this.e.pos.y }
   /** Let step() also handle the first step back on dry land. Otherwise
    * walking takes over before it has cleared the swimming pose. */
@@ -129,7 +139,7 @@ export function waysOf(e: Walks, own: Manner): Ways {
       const w = e.walker!; w.top = Math.max(e.speed, b.top); own.want(e.rooted > 0 ? 0 : b.top * share); const hard = w.step(STEP); b.moved = b.carried = true; b.jumps = w.more; b.off = w.mover.grounded ? 0 : b.off + STEP; if (hard > 0) land(b, hard)
       if (own.turn) own.turn(); else if (!e.strafe && !(e.rooted > 0) && e.wish.lengthSq() > 0.01) b.face(e.wish.x, e.wish.z, e.turnRate)
     },
-    flow(b) { e.walker!.keep(STEP, b.jumps) }, seized() { e.walker!.forget() }, bound: () => e.walker!.bound, afloat: () => e.walker!.swimming, held: () => !!own.held?.(), tired: () => !!own.tired?.(), landed: land,
+    flow(b) { e.walker!.keep(STEP, b.jumps) }, seized() { e.walker!.forget(); e.walker!.swimming = false }, bound: () => e.walker!.bound, afloat: () => e.walker!.swimming, held: () => !!own.held?.(), tired: () => !!own.tired?.(), landed: land,
     eager: own.eager, trod: (b) => own.trod?.(b.print), roll: () => own.roll(), rolls: () => own.rolls?.(), slam: () => own.slam?.(), leapt: () => own.leapt?.(), acts: (_b, busy) => own.acts?.(busy), jolt() {},
     jump(b) {
       const w = e.walker!, p = b.pad; if (!e.g.inputs.index.has('jump')) return; w.held = p.down('jump'); w.boost = b.since('pound') <= 0.32 ? 1.35 : 1

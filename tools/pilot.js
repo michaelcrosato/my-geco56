@@ -29,7 +29,7 @@
       throw new Error(`${paper ? 'The paper' : 'The screen'} "${head}" is open and holds the game: nothing goes on before it is ${paper ? 'read: await t.read()' : `answered: ${el.classList.contains('ui-talk') || g.ui.talk?.now ? 'await t.read()' : "await t.click('…')"}`}.`)
     }
     /** Enters a scene at once, as if chosen from the menu, or a challenge by its id, whose clock then runs: start('challenge', 'three-coins'). params.level and params.mode name entries of menu.levels and menu.modes, a name from menu.options sets that option, players: 2 seats a second person. */
-    async start(scene = 'play', params = {}, more) { if (scene === 'challenge' && typeof params === 'string') await window.__gecoStart(G().challenges.get(params).scene, { ...more, challenge: params }); else await window.__gecoStart(scene, params); this.bots.clear(); this.who = 0; await run(1 / 60) }
+    async start(scene = 'play', params = {}, more) { if (scene === 'challenge' && typeof params === 'string') await window.__gecoStart(G().challenges.get(params).scene, { ...more, challenge: params }); else await window.__gecoStart(scene, { ...params, ...more /* players: 2 is meant the same wherever it stands */ }); this.bots.clear(); this.who = 0; await run(1 / 60) }
     // ---- what a person has in the hands: real events, for menus and controls of the game's own ----
     /** Presses a key of the real keyboard by its place: 'KeyJ', 'Space', 'Escape', 'ShiftLeft+KeyW'. For so many seconds of the game; true leaves it down, false lets it go. */
     async key(code, seconds) { await H().key(code, seconds) }
