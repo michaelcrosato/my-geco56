@@ -15,12 +15,13 @@ import { mergeSkinned } from './merge'
 
 /** Bones of the people's skeleton, and how much is written down for each kind of figure: for every bone its place at rest with the one it hangs on, and the three rows that lead from the figure at rest to it; and what carries the first. */
 const N = 60, KIND = N * 4 + 2, /** Moves are kept in so many pictures a second. */ FPS = 15, /** Rows of four for everybody. */ WHO = 4
-/** What of a body takes which colour: skin, hair, what one wears above and below. */
-const SLOTS: Record<string, number> = { skin: 1, hair: 2, top: 3, sleeves: 3, cloak: 3, legs: 4 }
+/** What of a body takes which colour: skin, hair, what one wears above and below, a cap. A coat hides what is under it; whoever carries a pack has the colour of coats on that. */
+const SLOTS: Record<string, number> = { skin: 1, hair: 2, top: 3, sleeves: 3, cloak: 3, legs: 4, hat: 5 }
 /** A move on the card: where its pictures begin, how many there are, its seconds, and how fast it walks. */
 interface Move { row: number; frames: number; dur: number; speed: number; loop: boolean }
 /** A figure: its shapes from near to far, one for each material, and its colours. */
-interface Figure { levels: { geo: BufferGeometry; mat: Material }[][]; rest: Float32Array; colors: Record<string, string>; tall: number; /** Its hips lie so much higher than those the moves were made for. */ hips: number }
+interface Figure { levels: { geo: BufferGeometry; mat: Material }[][]; rest: Float32Array; colors: Record<string, string>; /** Carries a pack and wears no coat. */ pack: boolean; tall: number; /** Its hips lie so much higher than those the moves were made for. */ hips: number }
+/** Weak devices take the simpler shapes so much sooner. */ const COARSE: Record<string, number> = { low: 0.5, medium: 0.7 }
 const figures = new Map<string, Figure>(), _v = new Vector3(), _q = new Quaternion(), _m = new Matrix4()
 
 /** One of them. Write where it is and what it does; it is drawn like that in the next picture. */
@@ -29,16 +30,17 @@ export interface Extra {
   /** The move it makes, how far it is in it in seconds, and how fast that goes. */ move: string; t: number; rate: number; /** What it did before, and how much of that is left. */ was: string; wasT: number; left: number; fade: number
   /** How far its head is turned, in radians: to the left, and down. */ look: number; nod: number; /** A move from which its left arm takes the first picture and keeps it, whatever the rest does, and how firmly, 0 to 1: for whoever holds something up. */ hold: string; grip: number; readonly kind: number; /** @internal */ at: number; slot: number
 }
-export interface Wear { /** What it wears above, below, its hair and its skin. */ top?: Tint; legs?: Tint; hair?: Tint; skin?: Tint }
+export interface Wear { /** What it wears above, below, its hair and its skin. */ top?: Tint; legs?: Tint; hair?: Tint; skin?: Tint; /** Its pack and its cap. */ gear?: Tint }
 
 const POSED: Hook = {
   name: 'extras', alike: true, flags: { PEOPLE: 1 }, uniforms: { poses: { value: null } }, corners: 'poses', attrs: 'skinIndex: vec4u,\nskinWeight: vec4f,\ncolor: vec4f,\niTop: vec4f,\niLegs: vec4f,\niHair: vec4f',
+  defs: 'fn three(n: f32) -> vec3f { let v = u32(n + 0.5); let u = vec3f(vec3u(v & 127u, (v >> 7u) & 127u, (v >> 14u) & 127u)) / 127.0; return u * u * 8.0; }',
   vertex: /* wgsl */`
     { let row = i32(in.iTop.w + 0.5); var A = vec4f(0); var B = vec4f(0); var C = vec4f(0);
       for (var i = 0; i < 4; i++) { let t = in.skinWeight[i]; if (t > 0.0) { let k = i32(in.skinIndex[i]) * 3; A += textureLoad(poses, vec2i(k, row), 0) * t; B += textureLoad(poses, vec2i(k + 1, row), 0) * t; C += textureLoad(poses, vec2i(k + 2, row), 0) * t; } }
       let q = vec4f(p, 1); p = vec3f(dot(A, q), dot(B, q), dot(C, q)); n = vec3f(dot(A.xyz, n), dot(B.xyz, n), dot(C.xyz, n)); }
 #if !SHADOW
-    let part = u32(in.color.a * 8.0 + 0.5); var own = vec3f(1); if (part == 1u) { own = pow(vec3f(in.iLegs.w), vec3f(1.0, 1.32, 1.6)); } else if (part == 2u) { own = in.iHair.xyz; } else if (part == 3u) { own = in.iTop.xyz; } else if (part == 4u) { own = in.iLegs.xyz; }
+    let part = u32(in.color.a * 8.0 + 0.5); var own = vec3f(1); if (part == 1u) { own = three(in.iLegs.w); } else if (part == 2u) { own = in.iHair.xyz; } else if (part == 3u) { own = in.iTop.xyz; } else if (part == 4u) { own = in.iLegs.xyz; } else if (part == 5u) { own = three(in.iHair.w); }
     c = vec4f(in.color.rgb * own, 1);
 #endif`,
 }
@@ -68,25 +70,28 @@ var<private> Q: array<vec4f, ${N}>; var<private> P: array<vec3f, ${N}>;
 /** The shapes of one of the painted people, all in the same measures, with what each corner wears written down beside its colour. */
 function figure(g: Game, name: string): Figure {
   let f = figures.get(name); if (f) return f; const md = g.assets.model(name, 'people'), meta = md.meta as any, root = cloneSkinned(md.root), rig = rigFor(g, name, md.root, meta.rig); if (meta.rig !== 'universal' || rig.names.length !== N) fail(`"${name}" cannot be one of many.`, "Use the painted people of the library: 'casual_f_1', 'casual_m_2', 'worker_m' … See: ./geco find --kind character modern")
-  root.updateMatrixWorld(true); const all = skinnedIn(root).map((m) => { const n = /_lod\d$/.test(m.parent?.name ?? '') || (m.parent as any)?.isGroup && m.parent !== root ? m.parent!.name : m.name; return { m, i: +(/_lod(\d)$/.exec(n)?.[1] ?? 0) } }), rest = new Float32Array(KIND * 4), levels: Figure['levels'] = [], zero = Array.from({ length: N }, () => new Matrix4()), known = new Set<number>()
+  root.updateMatrixWorld(true); const all = skinnedIn(root).map((m) => { const n = /_lod\d$/.test(m.parent?.name ?? '') || (m.parent as any)?.isGroup && m.parent !== root ? m.parent!.name : m.name; return { m, i: +(/_lod(\d)$/.exec(n)?.[1] ?? 0) } }), rest = new Float32Array(KIND * 4), levels: Figure['levels'] = [], zero = Array.from({ length: N }, () => new Matrix4()), known = new Set<number>(), pack = (meta.parts ?? []).includes('pack')
   for (let i = 0; i <= Math.max(...all.map((x) => x.i)); i++) {
     const box = new Object3D(); for (const x of all) if (x.i === i) box.add(x.m); if (!box.children.length) continue; mergeSkinned(box, `${name}|${i}|`); const parts = skinnedIn(box) /* each may have bones that the others lack, seen from a place of its own */
     for (const p of parts) { const { bones, boneInverses: inv } = p.skeleton, at = bones.map((b) => rig.index.get(b.name) ?? 0), k0 = at.findIndex((b) => known.has(b)); if (k0 >= 0) _m.copy(inv[k0]).invert().multiply(zero[at[k0]]); else _m.identity(); at.forEach((b, k) => { if (!known.has(b)) { known.add(b); zero[b].multiplyMatrices(inv[k], _m) } }) }
-    levels.push(parts.map((p) => ({ geo: plain(p, new Matrix4().copy(zero[p.skeleton.bones.map((b) => rig.index.get(b.name) ?? 0)[0]]).invert().multiply(p.skeleton.boneInverses[0]).multiply(p.bindMatrix), p.skeleton.bones.map((b) => rig.index.get(b.name) ?? 0), !!meta.colors?.cloak), mat: p.material as Material })))
+    levels.push(parts.map((p) => ({ geo: plain(p, new Matrix4().copy(zero[p.skeleton.bones.map((b) => rig.index.get(b.name) ?? 0)[0]]).invert().multiply(p.skeleton.boneInverses[0]).multiply(p.bindMatrix), p.skeleton.bones.map((b) => rig.index.get(b.name) ?? 0), !!meta.colors?.cloak && !pack, pack), mat: p.material as Material })))
   }
   const own = new Map<string, Object3D>(); root.traverse((o) => own.set(o.name, o)); rig.names.forEach((b, i) => { const o = own.get(b)!; o.position.toArray(rest, i * 16); rest[i * 16 + 3] = rig.parent[i]; const e = zero[i].elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) rest[i * 16 + 4 + r * 4 + c] = e[c * 4 + r] })
-  rig.baseQ.toArray(rest, N * 16); rig.baseP.toArray(rest, N * 16 + 4); figures.set(name, f = { levels, rest, colors: meta.colors ?? {}, tall: meta.tall ?? 1.8, hips: Math.hypot(rest[0], rest[1], rest[2]) / Math.hypot(rig.restP[0], rig.restP[1], rig.restP[2]) || 1 }); return f
+  rig.baseQ.toArray(rest, N * 16); rig.baseP.toArray(rest, N * 16 + 4); figures.set(name, f = { levels, rest, colors: meta.colors ?? {}, pack, tall: meta.tall ?? 1.8, hips: Math.hypot(rest[0], rest[1], rest[2]) / Math.hypot(rig.restP[0], rig.restP[1], rig.restP[2]) || 1 }); return f
 }
 /** A piece of a body in measures that all levels share. */
-function plain(p: SkinnedMesh, M: Matrix4, bones: number[], coat: boolean): BufferGeometry {
+function plain(p: SkinnedMesh, M: Matrix4, bones: number[], coat: boolean, pack: boolean): BufferGeometry {
   const a = p.geometry.attributes, n = a.position.count, g = new BufferGeometry(), pos = new Float32Array(n * 3), nor = new Int16Array(n * 4), col = new Uint16Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), names: string[] = p.geometry.userData.regions ?? []
   for (let i = 0; i < n; i++) {
     _v.fromBufferAttribute(a.position as BufferAttribute, i).applyMatrix4(M).toArray(pos, i * 3); _v.fromBufferAttribute(a.normal as BufferAttribute, i).transformDirection(M); nor[i * 4] = _v.x * 32767; nor[i * 4 + 1] = _v.y * 32767; nor[i * 4 + 2] = _v.z * 32767
-    const r = a._region ? names[a._region.getX(i)] : '', slot = coat && (r === 'top' || r === 'sleeves') ? 0 : SLOTS[r] ?? 0; for (let k = 0; k < 3; k++) col[i * 4 + k] = clamp(a.color ? a.color.getComponent(i, k) : 1) * 65535; col[i * 4 + 3] = slot * 65535 / 8
+    const r = a._region ? names[a._region.getX(i)] : '', slot = coat && (r === 'top' || r === 'sleeves') ? 0 : pack && r === 'cloak' ? 5 : SLOTS[r] ?? 0; for (let k = 0; k < 3; k++) col[i * 4 + k] = clamp(a.color ? a.color.getComponent(i, k) : 1) * 65535; col[i * 4 + 3] = slot * 65535 / 8
     let sum = 0, left = 255; for (let k = 0; k < 4; k++) sum += a.skinWeight.getComponent(i, k); for (let k = 3; k >= 0; k--) { si[i * 4 + k] = bones[a.skinIndex.getComponent(i, k)] ?? 0; const w = k ? Math.round(a.skinWeight.getComponent(i, k) / (sum || 1) * 255) : left; sw[i * 4 + k] = w; left -= w }
   }
   g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 4, true)); g.setAttribute('uv', a.uv); g.setAttribute('color', new BufferAttribute(col, 4, true)); g.setAttribute('skinIndex', new BufferAttribute(si, 4)); g.setAttribute('skinWeight', new BufferAttribute(sw, 4, true)); g.setIndex(p.geometry.index); g.computeBoundingSphere(); g.computeBoundingBox(); return g
 }
+
+/** Three factors up to 8 in one number: three() in the shader takes them apart. */
+const one = (c: number[]) => c.reduce((n, v, i) => n + Math.min(127, Math.round(Math.sqrt(v / 8) * 127)) * 128 ** i, 0)
 
 export class Extras {
   /** Everybody, by number. */ readonly list: Extra[] = []; readonly root = new Object3D(); private stands: Stand[] = []; private figures: Figure[]; private free: number[] = []; private moves = new Map<string, Move>(); private table!: Float32Array; private film!: DataTexture; private poses: Sheet; private mats = new Map<Material, Material>()
@@ -96,7 +101,7 @@ export class Extras {
     const { gpu } = g.render; this.figures = names.map((n) => figure(g, n)); this.rig = rigFor(g, names[0], g.assets.model(names[0]).root, 'universal'); this.head = this.rig.bones.head; this.rig.names.forEach((n, i) => { if (/^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)\w*_l$/.test(n)) this.arm[i >> 5] = (this.arm[i >> 5] | 1 << (i & 31)) >>> 0 }); this.record(moves)
     this.who = new Float32Array(most * WHO * 4).fill(-1); this.near = new Float32Array(most); this.rests = new Float32Array(names.length * KIND * 4); this.figures.forEach((f, i) => this.rests.set(f.rest, i * KIND * 4)); const webgpu = gpu.card.kind === 'webgpu'
     this.poses = gpu.pictures.sheet('poses of extras', N * 3, most, 'rgba16float', { storage: webgpu, hard: true }); const seen = { ...POSED, uniforms: { poses: { value: this.poses } } }, worn = (m: Material) => { let c = this.mats.get(m); if (!c) { c = m.clone(); (c as any).vertexColors = false; this.mats.set(m, hook(c, seen)) } return c }
-    this.root.name = 'extras'; g.scene.add(this.root); for (const f of this.figures) { const s = new Stand(g, this.root, 'extras', f.levels.map((l, i) => ({ off: offAt([0, 9, 24][i] ?? 60), pieces: l.map((p) => ({ geo: p.geo, material: worn(p.mat) })) })), { far: this.far }); s.copies.rows(['iTop', 4], ['iLegs', 4], ['iHair', 4]); s.copies.ball.radius *= 1.15; this.stands.push(s) }
+    this.root.name = 'extras'; g.scene.add(this.root); for (const f of this.figures) { const s = new Stand(g, this.root, 'extras', f.levels.map((l, i) => ({ off: offAt(([0, 9, 24][i] ?? 60) * (COARSE[g.render.quality.name] ?? 1)), pieces: l.map((p) => ({ geo: p.geo, material: worn(p.mat) })) })), { far: this.far }); s.copies.rows(['iTop', 4], ['iLegs', 4], ['iHair', 4]); s.copies.ball.radius *= 1.15; this.stands.push(s) }
     if (webgpu) {
       const make = (label: string, d: Float32Array<ArrayBuffer>) => { const b = gpu.device.createBuffer({ label, size: d.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); gpu.device.queue.writeBuffer(b, 0, d); return b }; this.on = { who: make('extras', this.who), rests: make('extras at rest', this.rests) }
       this.work = new Work(gpu, { name: 'poses of extras', code: POSE.replace('ARM_0', String(this.arm[0])).replace('ARM_1', String(this.arm[1])), uniforms: { moves: { value: this.film } }, onto: { to: { sheet: this.poses } }, lists: { who: { buffer: this.on.who, type: 'array<vec4f>' }, rests: { buffer: this.on.rests, type: 'array<vec4f>' } } })
@@ -108,7 +113,7 @@ export class Extras {
     for (const name of new Set(names)) {
       const key = `universal/${info?.moves?.[name] ?? name}`, c = assets.clip(key); if (!c) continue; const b = rig.bake(c, assets.meta('clip', key)), n = Math.max(2, Math.round(b.dur * FPS) + 1), hips = b.p.find((x) => x.bone === 0)?.data, d = new Float32Array(n * (N + 1) * 4)
       for (let f = 0; f < n; f++) { const x = f / (n - 1) * (b.frames - 1), f0 = Math.min(b.frames - 1, Math.floor(x)), f1 = Math.min(b.frames - 1, f0 + 1), k = x - f0; for (let i = 0; i < N; i++) { const o = (f * (N + 1) + i) * 4; if (b.has[i]) { _q.fromArray(b.q, (f0 * N + i) * 4); const p = (f1 * N + i) * 4; for (let j = 0; j < 4; j++) d[o + j] = b.q[(f0 * N + i) * 4 + j] * (1 - k) + b.q[p + j] * k } else for (let j = 0; j < 4; j++) d[o + j] = rig.restQ[i * 4 + j] } const o = (f * (N + 1) + N) * 4; for (let j = 0; j < 3; j++) d[o + j] = hips ? hips[f0 * 3 + j] * (1 - k) + hips[f1 * 3 + j] * k : rig.restP[j] }
-      this.moves.set(name, { row, frames: n, dur: b.dur, speed: b.speed, loop: b.loop }); rows.push(d); row += n
+      this.moves.set(name, { row, frames: n, dur: b.dur, speed: b.speed, loop: !!(assets.meta('clip', key) as { loop?: boolean } | undefined)?.loop /* whoever has fallen lies there */ }); rows.push(d); row += n
     }
     if (!row) fail('There are no moves for people in this build.', "Write their names in quotes in your code: game({ assets: ['walk', 'idle'] }).")
     this.table = new Float32Array(row * (N + 1) * 4); let at = 0; for (const d of rows) { this.table.set(d, at); at += d.length } const half = Uint16Array.from(this.table, (v) => DataUtils.toHalfFloat(v)); this.film = new DataTexture(half, N + 1, row, RGBAFormat, HalfFloatType); this.film.minFilter = this.film.magFilter = NearestFilter; this.film.generateMipmaps = false; this.film.needsUpdate = true
@@ -120,13 +125,20 @@ export class Extras {
   hips(kind: number, move: string): [number, number, number] { const at = this.most - 1, o = at * WHO * 4, had = this.who.slice(o, o + WHO * 4); this.moment(move, 0, o); this.who[o + 3] = kind; this.who[o + 7] = this.who[o + 8] = this.who[o + 9] = 0; this.who[o + 10] = this.figures[kind].hips; this.who[o + 11] = this.head; this.who[o + 13] = 0; this.pose(at, new Float32Array(N * 12)); this.who.set(had, o); return [this.P[0], this.P[1], this.P[2]] }
   /** Where the left hand of such a figure is while it holds something up as in a move. */
   grasp(kind: number, move: string): [number, number, number] { this.hips(kind, move); const i = this.rig.names.indexOf('hand_l') * 3; return [this.P[i], this.P[i + 1], this.P[i + 2]] }
+  /** Metres from the nearest eye, as wide as it sees, in the last picture. */ distance(e: Extra) { return this.near[e.at] }
+  /** Where its right hand is just now and how it is turned, for what it holds: after frame(). */
+  wrist(e: Extra, out: Matrix4): Matrix4 {
+    this.pose(e.at, this.spare); const i = this.rig.names.indexOf('hand_r'), c = Math.cos(e.yaw), s = Math.sin(e.yaw), { P, Q } = this, x = P[i * 3], z = P[i * 3 + 2]
+    return out.compose(_v.set(e.x + (c * x + s * z) * e.scale, e.y + P[i * 3 + 1] * e.scale, e.z + (c * z - s * x) * e.scale), _q.fromArray(Q, i * 4).premultiply(_q2.setFromAxisAngle(_v2.set(0, 1, 0), e.yaw)), _v2.setScalar(e.scale))
+  }
+  private spare = new Float32Array(N * 12)
   /** One more, of the kind-th figure. Nothing if there is no room. */
   add(kind: number, wear: Wear = {}): Extra | undefined {
     const at = this.free.pop() ?? (this.list.length < this.most ? this.list.length : -1); if (at < 0) return; const s = this.stands[kind], e: Extra = { x: 0, y: -1e3, z: 0, yaw: 0, pitch: 0, roll: 0, scale: 1, there: 1, move: 'idle', t: 0, rate: 1, was: '', wasT: 0, left: 0, fade: 0.2, look: 0, nod: 0, hold: '', grip: 0, kind, at, slot: s.add(_m.makeScale(0, 0, 0)) }; this.list[at] = e; this.dress(e, wear); return e
   }
   dress(e: Extra, w: Wear) {
-    const C = this.stands[e.kind].copies, has = this.figures[e.kind].colors, k = (want: Tint | undefined, was: string | undefined): [number, number, number] => { if (want === undefined || !was) return [1, 1, 1]; const a = toColor(want), [r, g, b] = a.toArray(), o = toColor(was).toArray(); return [r / Math.max(o[0], 0.004), g / Math.max(o[1], 0.004), b / Math.max(o[2], 0.004)] }
-    const skin = w.skin === undefined || !has.skin ? 1 : toColor(w.skin).r / Math.max(0.004, toColor(has.skin).r); C.row(e.slot, 0, ...k(w.top, has.cloak ?? has.top), e.at); C.row(e.slot, 1, ...k(w.legs, has.legs), skin); C.row(e.slot, 2, ...k(w.hair, has.hair), 0)
+    const C = this.stands[e.kind].copies, { colors: has, pack } = this.figures[e.kind], k = (want: Tint | undefined, was: string | undefined): [number, number, number] => { if (want === undefined || !was) return [1, 1, 1]; const a = toColor(want), [r, g, b] = a.toArray(), o = toColor(was).toArray(); return [r / Math.max(o[0], 0.004), g / Math.max(o[1], 0.004), b / Math.max(o[2], 0.004)] }
+    C.row(e.slot, 0, ...k(w.top, pack ? has.top : has.cloak ?? has.top), e.at); C.row(e.slot, 1, ...k(w.legs, has.legs), one(k(w.skin, has.skin))); C.row(e.slot, 2, ...k(w.hair, has.hair), one(k(w.gear, pack ? has.cloak : has.hat)))
   }
   /** Makes another move, from its beginning or from a moment of it. */
   play(e: Extra, move: string, fade = 0.2, t = 0) { if (e.move === move || !this.moves.has(move)) return; e.was = e.move; e.wasT = e.t; e.left = 1; e.fade = Math.max(0.01, fade); e.move = move; e.t = t; e.rate = 1 }
@@ -170,4 +182,4 @@ export class Extras {
   /** @internal The meshes that draw them, for g.prepare and tests. */ get meshes(): Mesh[] { return this.stands.flatMap((s) => s.meshes as Mesh[]) }
   dispose() { for (const s of this.stands) s.end(); for (const m of this.mats.values()) m.dispose(); this.root.removeFromParent(); this.work?.dispose(); if (this.on) for (const b of [this.on.who, this.on.rests]) this.g.render.gpu.here(b).destroy(); this.film.dispose(); this.poses.dispose() }
 }
-const _a = [0, 0, 0, 0], _b = [0, 0, 0, 0], _q2 = new Quaternion(), _q3 = new Quaternion()
+const _a = [0, 0, 0, 0], _b = [0, 0, 0, 0], _v2 = new Vector3(), _q2 = new Quaternion(), _q3 = new Quaternion()

@@ -8,15 +8,15 @@ import { Body } from '../../physics/physics'
 import { finishSculpt, Maker } from '../../render/sculpt'
 import { boxGeometry } from '../props'
 import { keyColor } from './doors'
-import { landOf, siteOf } from './land'
+import { foundOf, landOf } from './land'
 import { darkness, Level, surfacesOf, type LevelMapOptions, type LevelHoldOptions } from './level'
-import type { LevelRoom } from './map'
+import { turned, type LevelRoom } from './map'
 import { boundsOf } from './pieces'
 import { Drawn } from './pool'
 import { cityPlan, dungeonPlan, housePlan, STREET } from './plans'
 import { STYLES, type LevelStyle } from './styles'
 import type { Town } from './town'
-import { trafficOf, type Traffic } from '../../kit/traffic'
+import { trafficOf, type Crossing, type Traffic } from '../../kit/traffic'
 
 export interface DungeonOptions {
   /** What kind of place: 'dungeon', 'crypt', 'cave', 'castle', 'temple', 'sewer', 'mine', 'scifi', 'lab', 'toy' … Default 'dungeon'. */
@@ -93,12 +93,28 @@ export interface CityOptions {
   /** Anything g.level() takes: at, around, cars (parked), traffic, seed … */
   level?: LevelMapOptions
 }
-export interface City extends Level { /** Middle of every stretch of street, on the road. */ streets: Vector3[]; /** Every street as a line in its middle, from end to end. g.roads knows the way along them. */ lines: [Vector3, Vector3][]; /** Middle of every park. */ parks: Vector3[]; /** Its cars, people and lights: what g.traffic() gives. */ readonly traffic: Traffic }
+/** A place and the way one looks from there. */
+export class Start extends Vector3 { constructor(x: number, y: number, z: number, /** For rot. */ readonly yaw: number) { super(x, y, z) } }
+export interface City extends Level {
+  /** A good place for a hero to begin: on the pavement at a crossing, nothing in the way, and something to see: g.character('casual_f_3', { control: true, pos: city.start, rot: city.start.yaw }). */ readonly start: Start
+  /** Where streets meet, with their lights: { at, r, light(from) }. */ readonly crossings: readonly Crossing[]
+  /** Middle of every stretch of street, on the road. */ streets: Vector3[]; /** Every street as a line in its middle, from end to end. g.roads knows the way along them. */ lines: [Vector3, Vector3][]; 
+  /** Middle of every park; there is one at least, unless parks is 0. */ parks: Vector3[]; /** Its cars, people and lights: what g.traffic() gives. */ readonly traffic: Traffic }
 export function makeCity(g: Game, make: (map: string[], o: LevelMapOptions) => Level, o: CityOptions): City {
   const seed = o.seed ?? g.seed, cell = o.level?.cell ?? STYLES.city.skin.cell, [cols, rows] = o.blocks ?? [3, 3], b = o.block ?? [21, 33]; if (!(cols >= 1 && rows >= 1 && cols * rows <= 100)) fail(`g.city: blocks is [${o.blocks}].`, 'Give 1 to 10 each way, such as [3, 3].')
-  const p = cityPlan(new Rng(`${seed}/city`), { cols, rows, block: [Math.max(5, Math.round(b[0] / cell)), Math.max(5, Math.round(b[1] / cell))], parks: o.parks ?? 0.18, shops: o.shops ?? 1 }), life = { ...(o.cars !== undefined && { cars: o.cars }), ...(o.people !== undefined ? { people: o.people } : o.cars === 0 && { people: 0 }), ...(o.take && { take: true }) }, l = make(p.rows, { seed, ...o.level, ...(o.level?.traffic !== false && { traffic: { ...life, ...o.level?.traffic } }), style: 'city' }) as City
+  const p = cityPlan(new Rng(`${seed}/city`), { cols, rows, block: [Math.max(5, Math.round(b[0] / cell)), Math.max(5, Math.round(b[1] / cell))], parks: o.parks ?? 0.18, shops: o.shops ?? 1 }), life = { ...(o.cars !== undefined && { cars: o.cars }), ...(o.people !== undefined ? { people: o.people } : o.cars === 0 && { people: 0 }), ...(o.take && { take: true }) }, l = make(p.rows, { seed, ...o.level, rot: 0 /* its streets run along the axes */, ...(o.level?.traffic !== false && { traffic: { ...life, ...o.level?.traffic } }), style: 'city' }) as City
   const { xs, ys, X, Z, y } = crossings(l, p.blocks), last = <T>(a: T[]) => a.length - 1; l.lines = [...xs.map((_, i): [Vector3, Vector3] => [new Vector3(X(i), y, Z(0)), new Vector3(X(i), y, Z(last(ys)))]), ...ys.map((_, j): [Vector3, Vector3] => [new Vector3(X(0), y, Z(j)), new Vector3(X(last(xs)), y, Z(j))])]
-  l.streets = p.streets.map(([x, y]) => l.at(x, y)); l.parks = p.blocks.filter((q) => q.park).map((q) => l.at(q.x + (q.w >> 1), q.y + (q.h >> 1))); Object.defineProperty(l, 'traffic', { get: () => trafficOf(g) ?? fail('This city has no traffic.', 'It was built with level: { traffic: false }.') }); return l
+  l.streets = p.streets.map(([x, y]) => l.at(x, y)); Object.assign(l, { start: startOf(g, l, p.blocks) }); l.parks = p.blocks.filter((q) => q.park).map((q) => l.at(q.x + (q.w >> 1), q.y + (q.h >> 1))); const traffic = () => trafficOf(g) ?? fail('This city has no traffic.', 'It was built with level: { traffic: false }.'); Object.defineProperties(l, { traffic: { get: traffic }, crossings: { get: () => traffic().crossings } }); return l
+}
+/** Where a hero may begin: best at a corner of a park, with a crossing before him; else on the pavement, with a street and a crossing ahead. Nothing is where he stands, nor where a view from behind him comes from. */
+function startOf(g: Game, l: Level, blocks: { x: number; y: number; w: number; h: number; park: boolean }[]): Start {
+  const { xs, ys, X, Z } = crossings(l, blocks), side = (STREET / 2 - 0.5) * l.cell, y = l.origin.y, all: { at: Start; worth: number }[] = [], n = [xs.length, ys.length], mid = [l.origin.x, l.origin.z]
+  for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (const a of [-1, 1]) for (const b of [-1, 1]) {
+    const x = X(i), z = Z(j), c = xs[i] + a * (STREET / 2 + 0.5), r = ys[j] + b * (STREET / 2 + 0.5), block = blocks.find((q) => c > q.x - 1 && c < q.x + q.w && r > q.y - 1 && r < q.y + q.h); if (!block) continue; const worth = Math.hypot(x - mid[0], z - mid[1]) / 100 + (i && j && i < n[0] - 1 && j < n[1] - 1 ? 0 : 5) /* lights stand where four streets meet */
+    if (block.park) all.push({ at: new Start(x + a * (side + 1.6), y, z + b * (side - 0.2), Math.atan2(-a, -b)), worth }) /* beside the mast, not behind it */; all.push({ at: new Start(x + a * side, y, z + b * (side + 3), Math.atan2(0, -b)), worth: worth + 9 }, { at: new Start(x + a * (side + 3), y, z + b * side, Math.atan2(-a, 0)), worth: worth + 9 })
+  }
+  const P = g.physics, free = ({ at }: { at: Start }) => { const s = Math.sin(at.yaw), k = Math.cos(at.yaw), back = (d: number, h: number): [number, number, number] => [at.x - s * d, y + h, at.z - k * d]; return !P.overlap([at.x, y + 1, at.z], 0.7).some((e) => e !== undefined && !e.is('level')) && [0, 0.5, -0.5].every((o) => P.clear([at.x + k * o, y + 1.4, at.z - s * o], [at.x - s * 5.5 + k * o, y + 3, at.z - k * 5.5 - s * o])) && P.clear([at.x, y + 0.5, at.z], back(-3, 0.5)) }
+  all.sort((a, b) => a.worth - b.worth); return (all.find(free) ?? all[0])?.at ?? new Start(l.origin.x, y, l.origin.z, 0)
 }
 /** Where the streets between the blocks run: the middle of each on the map, and in metres. */
 function crossings(l: Level, blocks: { x: number; y: number; w: number; h: number }[]) {
@@ -131,9 +147,9 @@ export function makeBuilding(g: Game, make: (map: string[][], o: LevelMapOptions
   const kind = o.style ?? 'village', style = pickNamed({ village: STYLES.village, city: STYLES.city }, kind, 'style', 'g.building'), [w, d] = o.size ?? [10, 9], rot = o.rot ?? 0, seed = o.seed ?? `${g.seed}/${JSON.stringify(o.at ?? 0)}`, rng = new Rng(`${seed}/house`); if (!(w >= 3 && d >= 3 && w <= 80 && d <= 80)) fail(`g.building: size is [${o.size}].`, 'Give width and depth in metres, such as [10, 8].')
   if (o.enterable) {
     const C = o.level?.cell ?? style.skin.cell, k = ((Math.round(rot / (Math.PI / 2)) % 4) + 4) % 4, rise = style.skin.tall + 0.35, floors = clamp(Math.round(o.floors ?? 1), 1, 5), plan = housePlan(rng, { w: Math.max(2, Math.round(w / C) - 1), h: Math.max(floors > 1 ? Math.ceil(rise * 1.12 / C) + 2 : 2, Math.round(d / C) - 1), floors, room: Math.max(3, Math.round(26 / C / C)), min: Math.max(1, Math.round(2.4 / C)), rise: Math.ceil(rise * 1.12 / C) })
-    // Turns the plan: the front door of the drawing looks down, along +Z.
-    const turnRow = (m: string[]) => { let r = m.map((x) => [...x]); for (let i = 0; i < k; i++) { const H = r.length, W = r[0].length, q = Array.from({ length: W }, () => new Array<string>(H).fill(' ')); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) q[W - 1 - x][y] = ({ '^': '<', '<': 'v', v: '>', '>': '^' } as Record<string, string>)[r[y][x]] ?? r[y][x]; r = q } return r.map((x) => x.join('')) }
-    return make(plan.map((m, f) => { const q = turnRow(m), W = q[0].length, c = f ? ' ' : '.'; return [c.repeat(W + 2), ...q.map((r) => c + r + c), c.repeat(W + 2)] }), { seed, around: false, ...o.level, at: siteOf(g, o.at, Math.hypot(w, d) / 2 + C * 1.5, 'g.building at').add(new Vector3(0, 0.06, 0)), style: kind })
+    // The front door of the drawing looks down, along +Z.
+    const maps = plan.map((m, f) => { const q = turned(m, k), W = q[0].length, c = f ? ' ' : '.'; return [c.repeat(W + 2), ...q.map((r) => c + r + c), c.repeat(W + 2)] }), { at, on } = foundOf(g, o.at, Math.hypot(w, d) / 2 + C * 1.5, maps[0][0].length * C, maps[0].length * C, 'g.building at'); if (on) landOf(g)!.leave(on) /* the level says so itself */; at.y += 0.06
+    return make(maps, { seed, around: false, ...o.level, at, rot: 0 /* turned already */, style: kind })
   }
   const town = style.town as Town, names = o.model ? [o.model] : town.houses.filter((n) => g.assets.has('model', n)), size = (n: string) => { const b = boundsOf(g, n); return [2 * Math.min(-b.min.x, b.max.x), -2 * b.min.z, b.max.y] }; if (!names.length) fail("g.building: no house of this style is in this build.", "Write the style in quotes in your code, or name one: g.building({ model: 'house_1' }).")
   const best = names.map((n) => { const [a, b] = size(n); return { n, v: Math.abs(Math.log(w / a)) + Math.abs(Math.log(d / b)) + (o.size ? rng.range(0, 0.25) : rng.range(0, 3)) } }).sort((p, q) => p.v - q.v)[0].n, [mw, md, mh] = size(best), sx = o.size ? clamp(w / mw, 0.6, 1.8) : 1, sz = o.size ? clamp(d / md, 0.6, 1.8) : 1, sy = Math.sqrt(sx * sz)

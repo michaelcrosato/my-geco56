@@ -9,6 +9,8 @@ import type { CameraMode, CameraOptions } from '../render/camera'
 import type { MaterialLike } from '../render/materials'
 import type { CameraRig } from '../render/camera'
 import type { Player } from '../input/input'
+import type { Vehicle } from '../kit/vehicle'
+import type { LevelThing } from '../world/level/things'
 import { GROUPS } from '../physics/physics'
 import { Animator, rigFor, skinnedIn, type Action, type Baked, type Rig } from './anim'
 import { Mover } from './controller'
@@ -88,17 +90,17 @@ export class Character extends Entity {
   readonly mover: Mover
   readonly anim: Animator; readonly rig: Rig
   /** Who steers it. */ player?: Player
-  /** Set false to stop the engine from steering it by the player's sticks. */ steers = true
+  /** false: the player's sticks do not steer it. */ steers = true
   /** Seconds it cannot walk, during attacks and rolls. */ rooted = 0
   crouching = false; blocking = false
-  /** Multiplies its speed, for mud, haste or heavy loads. */ pace = 1
+  /** Multiplies its speed. */ pace = 1
   /** Entity or place its head turns to. */ watching?: Place
   private resting = 'idle'
   /** How it stands about: 'guard', 'sit_idle'. */ get rest(): string { return this.resting }
   set rest(move: string) { if (move === this.resting) return; this.resting = move; if (!this.can(move)) warn(...this.lacks(move, `rest = '${move}'`)) }
   modelName: string
   /** @internal Hidden while nothing of it can be seen: then nobody goes through its bones. */ pivot = Object.assign(new Object3D(), { rests: true }); model: Object3D
-  /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games. Switch them on and off while playing: hero.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach: number; readonly _strap?: number; /** @internal How long its legs are, in its heights. */ readonly _legLength: number;
+  /** @internal */ readonly wish = new Vector3(); /** Its moves of platform games: hero.skills.glide = true. */ readonly skills: Skills; /** @internal */ readonly _reach: number; readonly _strap?: number; /** @internal How long its legs are, in its heights. */ readonly _legLength: number;
   private _habits?: Record<Habit, boolean>
   /** @internal Which habits it has. hero.habits = false, hero.habits.idle = false: docs heroes. */ get habits(): Record<Habit, boolean> { return this._habits ??= chosen(this.opts.habits, `${this.label}: habits`) }
   set habits(o: Habit[] | HabitsOptions | boolean) { this._habits = chosen(o, `${this.label}.habits`) }
@@ -205,7 +207,7 @@ export class Character extends Entity {
   }
   /** Shows calm talk smile joy stern rage effort shout pain shock sad cry laugh asleep dazed dead. seconds 0 keeps it. */
   feel(expression: string, seconds = 1.5) { this.mood.show(expression, seconds); return this }
-  /** Moves its mouth as if talking, and its hands if they are free. level: how far that is open, 0 to 1. */
+  /** Moves its mouth, and free hands, as if talking. level: how far that is open, 0 to 1. */
   talk(seconds = 1.5, level?: () => number) {
     this.mood.show('talk', seconds); this.mood.level = level; const c = this.clip('talk'), going = this.anim.actions.find((a) => a.clip === c && !a.ending)
     if (c && !going && !this.busy && this.pacing < 0.5) { const loop = seconds > c.dur, { action } = this.play('talk', { upper: 0.8, loop }); if (loop) this.g.after(seconds, () => this.anim.stop(action, 0.3)) } return this
@@ -226,10 +228,13 @@ export class Character extends Entity {
   get grounded() { return this.mover.grounded }
   /** Flat speed in metres per second. */
   get pacing() { return Math.hypot(this.vel.x, this.vel.z) }
+  /** What it drives or rides. */
+  get vehicle(): Vehicle | undefined { const v = this.parent as Vehicle | undefined; return v?.rider === this ? v : undefined }
   /** What it is doing: 'run', 'jump', 'wall', 'swing' …. */
   get doing() { return this.skills.doing }
   // By the names of the new moves (motion/law.ts). Hidden from the docs until the new rules know them all.
-  /** @internal Does a move, for real and not only to be seen: true if it ran to its end. */ do(move: string, at?: Entity): Promise<boolean> { return this._rules.do?.(move, at) ?? Promise.resolve(false) }
+  /** Does a move as a player would, not only for the eye: hero.do('sit', bench). */
+  do(move: string, at?: Entity | LevelThing): Promise<boolean> { return this._rules.do?.(move, at && 'entity' in at ? at.entity : at) ?? Promise.resolve(false) }
   /** @internal Why a move does not start now, in a few words. '' if it would. */ why(move: string) { return this._rules.why?.(move) ?? 'these rules know no moves by name' }
   /** @internal The move he makes now: its name, its beat and how long it has lasted. */ get motion(): { name: string; beat: string; t: number } { return this._rules.motion ?? this.cues.now.body }
   /** @internal Is he in that move, or was he within so many seconds? */ did(move: string, seconds = 0) { return this._rules.did?.(move, seconds) ?? this.motion.name === move }
@@ -276,7 +281,7 @@ export class Character extends Entity {
   }
   /** @internal Nobody has seen him in the last picture. */ unseen = false; /** Carries a lamp, whose light may fall into the picture when the hand does not. */ private shines = false
   /** @internal Breath, twitches, jolts and falls of realistic bodies. */ nerves?: Nerves
-  /** Comes only while nobody looks, else stands frozen in one of ten poses: it.statue({ damage: 35 }). No brain. */
+  /** Comes only while nobody looks, else frozen in a pose: it.statue({ damage: 35 }). No brain. */
   statue(o: StatueOptions = {}) { if (!this.nerves) fail(`${this.label}.statue(): only the realistic ones can do this.`, "Use g.character('real_frozen', …) or 'real_mannequin'."); makeStatue(this, this.nerves!, o); return this }
   /** Hunts under the ceiling until cling(false): crawler, pall, stilt. */
   cling(on = true) { if (!this.nerves) fail(`${this.label}.cling(): only the realistic creatures can do this.`, "Use g.character('real_crawler', …), 'real_pall' or 'real_stilt'."); this.nerves!.hold(on); return this }
@@ -305,7 +310,7 @@ export class Character extends Entity {
   holding(slot: 'right' | 'left' | 'back' | 'head') { return this.held.get(slot) }
   /** World position of a hand, the head, or a bone by name. */
   part(name: string, out = new Vector3()) { const i = this.rig.bones[name === 'right' ? 'handR' : name === 'left' ? 'handL' : name] ?? this.rig.index.get(name) ?? -1; if (i < 0) return out.copy(this.pos).setY(this.pos.y + this.height * 0.6); return this._look.plain && this.g._inTick ? this._look.plain(this.cues.now, this.rig.names[i], out) : this.anim.bones[i].getWorldPosition(out) }
-  /** Shows or hides a named part of the model, such as a cape or helmet. */
+  /** Shows or hides a named part, such as a cape or helmet. */
   wear(part: string | number, on = true) {
     if (typeof part === 'number') return super.wear(part)
     const names: string[] = [], src = this.g.assets.model(this.modelName).root; src.traverse((x) => { if ((x as Mesh).isMesh) names.push(x.parent !== src && (x.parent as any)?.isGroup ? x.parent!.name : x.name) })
@@ -350,7 +355,7 @@ export class Character extends Entity {
     this.g.after(stay, () => { if (still()) this.g.tween(this.model.position, { y: -this.height * 0.5 }, 1.1, { ease: 'in', done: () => { if (still()) this.remove() } }) })
   }
   /** @internal What it carried and what only it was drawn with goes with it. */
-  _dispose() { const { torches } = this.g; torches?.get(this)?.remove(); torches?.delete(this); this._fp?.dispose(); this._fp = undefined; this.model.traverse((x) => (x as SkinnedMesh).skeleton?.dispose()) }
+  _dispose() { this._look.snap?.() /* what lies on the ground for his sake goes with him */; const { torches } = this.g; torches?.get(this)?.remove(); torches?.delete(this); this._fp?.dispose(); this._fp = undefined; this.model.traverse((x) => (x as SkinnedMesh).skeleton?.dispose()) }
   /** Brings it back to life. */
   revive(hp = this.maxHp) { this.removeTag('corpse'); this.nerves?.rise(); this.model.position.y = 0; this.alive = true; this.hp = hp; this.rooted = 0; this.anim.stop(undefined, 0.2); if (this.body) for (const c of this.body.colliders) c.setEnabled(true); return this }
 }

@@ -47,6 +47,12 @@ for (const webgl of [false, true]) test(`what one looks through covers what lies
   await s.run(0.2); const [solid, both, line, wall] = await s.eval(async (g) => { const { w, h, data } = await g.render.pixels(), at = (x, y = 1) => { const q = g.render.toScreen(g.camera.three.position.clone().set(x, y, 0)), i = (Math.floor(q.y / g.render.height * h) * w + Math.floor(q.x / g.render.width * w)) * 4; return [...data.slice(i, i + 3)] }, row = Array.from({ length: 60 }, (_, i) => at(-1.8 + i * 0.01 + 0.1)[1]); return [at(0), at(1.2), Math.min(...row), at(-1.8)[1]] })
   assert.ok(solid[0] > 120 && solid[1] < 60, `the near square hides the far one: ${solid}`); assert.ok(both[0] > 60 && both[1] > 40 && both[0] > both[1] * 1.2, `both are seen, the near one stronger: ${both}`); assert.ok(line < wall * 0.7, `a line round it: ${line} beside ${wall}`); assert.deepEqual([...await s.errors(true), ...s.complaints], []); await s.close()
 })
+test('the fallback copies one buffer into another, as shapes that grow need it', async () => {
+  const s = await play(`g.sky()`, { ...SMALL, tool: { webgl: true } }), got = await s.eval((g) => {
+    const { device: d, card } = g.render.gpu, make = () => d.createBuffer({ size: 16, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }), a = make(), b = make(), e = d.createCommandEncoder(); d.queue.writeBuffer(a, 0, new Uint16Array([1, 2, 3, 4, 5, 6, 7, 8])); e.copyBufferToBuffer(a, 0, b, 4, 8); d.queue.submit([e.finish()])
+    const gl = card.canvas.getContext('webgl2'), out = new Uint16Array(8); gl.bindBuffer(gl.COPY_READ_BUFFER, b.gl); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, out); return [gl.getError(), ...out]
+  }); assert.deepEqual(got, [0, 0, 0, 1, 2, 3, 4, 0, 0]); await s.close()
+})
 for (const webgl of [false, true]) test(`the picture comes back when the graphics card is lost (${webgl ? 'WebGL2' : 'WebGPU'})`, async () => {
   const s = await play(`g.sky({ time: 'afternoon' }); g.plane({ size: 30, mat: 'brick_old' }); ${STILL}; g.box({ pos: [0, 0.5, 0], mat: '#cc3322' })
     const t = g.render.paint('stripes', 64, 'fn paint(uv: vec2f, px: vec2f) -> vec4f { return vec4f(step(0.5, fract(uv.x * 4.0)), 0.6, 0.2, 1); }'); g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ map: t })), { pos: [1.6, 0.5, 0] })`, { ...SMALL, tool: { webgl } })

@@ -1,6 +1,6 @@
 // Turns ground plans into architecture: walls with openings, mouldings that run round every corner, floors, ceilings, stairs and basins,
 // and the plain boxes they are solid with.
-import { DIRS, isOpen, type LevelCell, type Read } from './map'
+import { DIRS, isOpen, type LevelCell, type LevelRoom, type Read } from './map'
 import { cutHoles, FLOOR, HOLE, Lattice, POOL, SOLID, STAIRS, VOID, type Hole, type HoleTop, type Rect, type Run } from './lattice'
 import type { Frame } from './frames'
 import { Lighting } from './light'
@@ -32,6 +32,10 @@ export interface Skin {
 export interface Paint { wall?: Band[]; floor?: Surf; ceil?: Surf; moldings?: Molding[]; /** Metres from floor to ceiling, where the room is not as high as the others. */ tall?: number; /** Beams or arches of its own, or none. */ ribs?: Ribs | false; /** Posts along its walls, or none. */ frame?: Frame | false; /** What runs under its ceiling and through its floor. */ works?: Works[]; /** Colour that its shadows lean to. */ shade?: Tint; /** Colour of its air, and haze per metre. */ air?: [Tint, number]; /** Colour of the lamps. */ tone?: Tint; /** What falls from an open sky. */ fall?: 'snow' | 'rain'; /** Under the sky of the land itself. */ open?: boolean; /** Walls that belong to no house. */ yard?: Band[]; /** The ground is drawn by somebody else. */ ground?: boolean }
 export interface Box { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; /** 'eye': only cameras keep out of it. */ what: 'wall' | 'floor' | 'ceil' | 'eye' }
 export interface Flight { x: number; y: number; z: number; /** Way up. */ dir: number; len: number; w: number; rise: number; steps: number; out: boolean }
+/** A stairwell that leads out of the top storey, and how high it reaches. out: one steps out of it on to a flat roof at the height y, through a doorway w wide and h high; back: how high its roof lies at the other end, for it falls as the stairs do. */
+export interface Exit { x0: number; z0: number; x1: number; z1: number; top: number; room: number; out?: { y: number; dir: number; w: number; h: number; back: number } }
+/** Metres that the walls of the little house over such stairs are thick. */
+export const HEAD = 0.28
 /** One cell's width of wall, seen from inside a room: where lamps, banners and furniture go. */
 export interface Bay { x: number; y: number; z: number; nx: number; nz: number; dx: number; dz: number; yaw: number; /** Free metres to the left and right of its middle. */ left: number; right: number; room: number; floor: number; cell: LevelCell; hole?: Hole; pool: boolean; run: Run; s: number }
 
@@ -43,6 +47,11 @@ export function curve(h: { s0: number; s1: number; y0: number; y1: number; top: 
   if (h.top === 'cut') { const k = Math.min(w * 0.2, 0.45); return [[h.s0, h.y1 - k], [h.s0 + k, h.y1], [h.s1 - k, h.y1], [h.s1, h.y1 - k]] }
   if (h.top === 'arch') { const rise = Math.min(w / 2, (h.y1 - h.y0) * 0.45); for (let i = 0; i <= 14; i++) { const a = Math.PI * (1 - i / 14); out.push([c + Math.cos(a) * w / 2, h.y1 - rise + Math.sin(a) * rise]) } return out }
   const rise = Math.min(w * 0.8, (h.y1 - h.y0) * 0.5), R = (rise * rise + w * w / 4) / w; for (let i = 0; i <= 8; i++) { const x = i / 8 * w / 2; out.push([h.s0 + x, h.y1 - rise + Math.sqrt(Math.max(0, R * R - (R - x) ** 2))]) } for (let i = 7; i >= 0; i--) out.push([2 * c - out[i][0], out[i][1]]); return out
+}
+/** A side of a rectangle as a wall, seen from outside or from within. Sides count as in DIRS. */
+export function sideOf(b: { x0: number; z0: number; x1: number; z1: number }, e: number, within = false): Run {
+  const k = within ? -1 : 1, nx = DIRS[e][0] * k, nz = DIRS[e][1] * k, dx = nz, dz = -nx, end = within ? 'in' : 'out'
+  return { x: e === 1 ? b.x1 : e === 3 ? b.x0 : dx > 0 ? b.x0 : b.x1, z: e === 0 ? b.z0 : e === 2 ? b.z1 : dz > 0 ? b.z0 : b.z1, dx, dz, nx, nz, len: e % 2 ? b.z1 - b.z0 : b.x1 - b.x0, room: -1, kind: VOID, left: end, right: end, holes: [] }
 }
 const at = (r: Run, s: number, y: number, d: number): P3 => [r.x + r.dx * s + r.nx * d, y, r.z + r.dz * s + r.nz * d]
 
@@ -62,18 +71,19 @@ export function wallFace(S: Sheet, r: Run, a: number, b: number, y0: number, y1:
 /** So deep do outer walls go into the ground: land beside a house is never quite level, and through the smallest slit one sees the lit floor inside. */
 const FOOT = 0.5
 export class Shell {
-  readonly lattices: Lattice[]; readonly runs: Run[][] = []; readonly boxes: Box[] = []; readonly bays: Bay[] = []; readonly flights: Flight[] = []; readonly rects: Rect[][] = []; readonly pools: Rect[] = []; /** Stairwells that lead out of the top storey, and how high they reach. */ readonly exits: { x0: number; z0: number; x1: number; z1: number; top: number }[] = []
+  readonly lattices: Lattice[]; readonly runs: Run[][] = []; readonly boxes: Box[] = []; readonly bays: Bay[] = []; readonly flights: Flight[] = []; readonly rects: Rect[][] = []; readonly pools: Rect[] = []; readonly exits: Exit[] = []
   /** Posts that stand against walls. */ readonly studs: { x: number; z: number; hx: number; hz: number; floor: number }[] = []
   /** Where a sheet is missing from a wall. */ readonly gaps: { r: Run; s0: number; s1: number; y0: number; y1: number; d: number; s: Surf }[] = []
-  readonly rise: number; readonly slab = 0.35; /** Height of the highest room on the top storey. */ readonly most: number
-  constructor(readonly read: Read, readonly skin: Skin, readonly stills: Stills, readonly o: { /** Has a roof at all; places under the sky never do. */ ceil: boolean; outside: boolean; /** Houses of a village have faces of their own. */ homes?: boolean; y0: number; /** By room. */ paint: (Paint | undefined)[]; /** Walls, walls and ceilings, or everything but water is drawn by somebody else. */ bare?: 'walls' | 'all' | 'every'; /** How worn it is: sheets are missing here and there. */ wear?: number }) {
+  readonly rise: number; readonly slab = 0.35; /** Height of the highest room on the top storey. */ readonly most: number; /** Metres from the floor of the top storey to a flat roof that its stairs lead out to. */ private readonly deck?: number
+  constructor(readonly read: Read, readonly skin: Skin, readonly stills: Stills, readonly o: { /** Has a roof at all; places under the sky never do. */ ceil: boolean; outside: boolean; /** Houses of a village have faces of their own. */ homes?: boolean; y0: number; /** By room. */ paint: (Paint | undefined)[]; /** Walls, walls and ceilings, or everything but water is drawn by somebody else. */ bare?: 'walls' | 'all' | 'every'; /** How worn it is: sheets are missing here and there. */ wear?: number; /** Its roof is flat, and stairs of the top storey lead out on to it. */ walk?: boolean; /** The little houses over them are as high as towers. */ towers?: boolean }) {
     const { storeys } = read, k = skin; this.most = Math.max(k.tall, ...read.rooms.map((r) => this.tall(r.id))); this.rise = storeys.length > 1 ? k.tall + this.slab : this.most; Lighting.gaps.clear()
+    if (o.walk) { const f = storeys.length - 1; this.deck = Math.max(k.tall, this.lid(read.rooms.filter((r) => r.floor === f && !this.paint(r.id)?.open))); this.lengthen(f, this.deck) }
     this.lattices = storeys.map((s) => new Lattice(s, k.cell, k.thick))
     storeys.forEach((s, f) => {
       const L = this.lattices[f], runs = L.runs(), y = o.y0 + f * this.rise; this.runs.push(runs)
       cutHoles(runs, s.cells, k.thick, (c) => { const q = this.opening(c); return q ? { w: q.w, y0: y + (q.sill ?? 0), y1: y + q.h, top: q.top } : null })
       const last = f === storeys.length - 1, top = last ? this.most : this.rise
-      for (const r of runs) { if ((r.room < 0 && !o.outside) || this.behind(r)?.kind === 'mass') continue; if (!o.bare && !(o.homes && (r.room < 0 || read.rooms[r.room].outside) && this.behind(r)?.house)) this.wall(r, y, last && r.room >= 0 ? this.tall(r.room) : top, r.kind === POOL, f); this.findBays(r, f, y) }
+      for (const r of runs) { if ((r.kind === VOID && !o.outside) || this.behind(r)?.kind === 'mass') continue; if (!o.bare && !(o.homes && (r.room < 0 || read.rooms[r.room].outside) && this.behind(r)?.house)) this.wall(r, y, last && r.room >= 0 ? this.tall(r.room) : top, r.kind === POOL, f); this.findBays(r, f, y) }
       for (const c of s.cells) { const q = this.opening(c); if (q && o.bare !== 'every') this.passage(c, q, y); if (q && c.kind !== 'window') Lighting.gaps.set(c, q.w) }
       this.floors(L, f, y); this.solid(L, f, y, top)
       if (last && o.bare !== 'every' && (o.outside || o.bare !== 'all') /* over rock lies a hill */) { const mass = this.masses(f); for (const t of this.tops(L, f, top)) for (const r of L.rects((x) => x === SOLID, false, (q) => !mass.has(q) && t.has(q))) this.sheet(k.cap, -1).slab(r.x0, r.z0, r.x1, r.z1, y + t.high, true) }
@@ -82,8 +92,19 @@ export class Shell {
       if (o.bare !== 'all') for (const r of L.rects((x) => x === SOLID, false)) this.sheet(k.cap, -1).slab(r.x0, r.z0, r.x1, r.z1, y - 0.004, true)
     })
   }
-  /** Floor to ceiling in a room. Below other storeys, over stairs and where walls are made of whole pieces all rooms are alike. */
-  tall(room: number) { const k = this.skin, t = room < 0 ? undefined : this.o.paint[room]?.tall; if (!t || this.o.bare || !this.o.ceil) return k.tall; const r = this.read.rooms[room], n = this.read.storeys.length; return r.floor < n - 1 || r.cells.some((c) => c.kind === 'stairs' || c.kind === 'hole') ? k.tall : Math.max(k.door.h + 0.35, n > 1 ? Math.min(t, k.tall + this.slab) : t) }
+  /** Floor to ceiling in a room. Below other storeys, where stairs lead out and where walls are made of whole pieces all rooms are alike. */
+  tall(room: number) { const k = this.skin, t = room < 0 ? undefined : this.o.paint[room]?.tall; if (!t || this.o.bare || !this.o.ceil) return k.tall; const r = this.read.rooms[room], n = this.read.storeys.length; return r.floor < n - 1 || r.cells.some((c) => c.kind === 'stairs') ? k.tall : Math.max(k.door.h + 0.35, n > 1 ? Math.min(t, k.tall + this.slab) : t) }
+  /** How high the roof lies over rooms of the top storey: as high as most of them are. Those much higher rise out of the house. */
+  lid(rooms: LevelRoom[]): number {
+    const l = rooms.map((r) => [this.tall(r.id), r.cells.length]).sort((a, b) => a[0] - b[0]), all = l.reduce((n, q) => n + q[1], 0); let base = this.skin.tall, sum = 0; for (const [t, n] of l) { sum += n; if (sum > all * 0.6) { base = t; break } } return Math.max(...l.map((q) => q[0]).filter((t) => t <= base + 1.3), this.skin.door.h + 0.3)
+  }
+  /** Stairs up to a roof climb further than those to a next storey: they begin a cell or two earlier than the map says, or whoever climbs them would hit the ceiling with his head before it opens. */
+  private lengthen(f: number, rise: number) {
+    const s = this.read.storeys[f], C = this.skin.cell, room = this.skin.tall - 2.05; for (const c of s.cells) {
+      if (c.kind !== 'stairs') continue; const [x, z] = DIRS[c.dir], same = (q?: LevelCell) => q?.kind === 'stairs' && q.dir === c.dir; if (same(s.at(c.col - x, c.row - z))) continue; let n = 1; while (same(s.at(c.col + x * n, c.row + z * n))) n++
+      for (let k = 1; k < 4 && rise * (1 - n * C / Math.max(n * C, rise * 1.12)) > room; k++, n++) { const p = s.at(c.col - x * k, c.row - z * k); if (p?.ch !== '.' || p.kind !== 'floor' || !isOpen(s.kind(p.col - x, p.row - z))) break; p.kind = 'stairs'; p.dir = c.dir }
+    }
+  }
   /** How high the walls of a storey go. In a house with a face of its own they stop at the ceilings beside them, for there a lower roof may lie. */
   private tops(L: Lattice, f: number, top: number): { high: number; has(q: number): boolean }[] {
     if (this.o.outside || f < this.lattices.length - 1 || this.read.rooms.every((r) => this.tall(r.id) === this.most)) return [{ high: top, has: () => true }]; const h = new Float64Array(L.N * L.M)
@@ -174,10 +195,25 @@ export class Shell {
     for (const r of L.rects((x) => x === POOL)) { if (!every) this.sheet(k.pool.s, r.room).slab(r.x0, r.z0, r.x1, r.z1, y - k.pool.depth, true); this.pools.push(r); this.stills.sheetOf(liquid(k.pool.kind), 1, r.room).slab(r.x0, r.z0, r.x1, r.z1, y - k.pool.level, true); this.boxes.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: y - k.pool.depth - 0.5, y1: y - k.pool.depth, what: 'floor' }) }
     // Steps in height: the sides of basins, and the edges of the floor around stairs.
     if (!every) this.edges(L, (a, b) => a === FLOOR && b === POOL, y - k.pool.depth, y, k.pool.s); if (f > 0) this.edges(L, (a, b) => (a === FLOOR || a === POOL) && b === HOLE, y - this.slab, y, k.wall[0].s)
-    if (k.ceil && this.o.bare !== 'all' && !every) for (const r of L.rects((x) => x === FLOOR || x === POOL || x === HOLE)) if (r.kind === HOLE || this.roofed(r.room)) this.sheet(this.paint(r.room)?.ceil ?? k.ceil, r.room, true).slab(r.x0, r.z0, r.x1, r.z1, y + (r.kind === HOLE ? k.tall : this.tall(r.room)), false)
-    if (k.ceil) for (const r of L.rects((x) => x >= FLOOR && x !== STAIRS, true)) if (r.kind === HOLE || this.roofed(r.room)) this.boxes.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: y + (r.kind === HOLE ? k.tall : this.tall(r.room)), y1: y + (r.kind === HOLE ? k.tall : this.tall(r.room)) + 0.3, what: 'ceil' })
-    // Stairs on the top storey lead out: a shaft goes up to where daylight falls in.
-    if (last && k.ceil) { const h = 2.3, top = y + k.tall + h; let any = false; for (const r of L.rects((x) => x === STAIRS)) if (this.roofed(r.room)) { any = true; this.sheet({ tint: '#dfeaff', glow: '#dfeaff', power: 1.5, plain: true }, r.room, true).slab(r.x0, r.z0, r.x1, r.z1, top, false); this.exits.push({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, top }); for (const [x0, z0, x1, z1] of [[r.x0 - 0.3, r.z0 - 0.3, r.x0, r.z1 + 0.3], [r.x1, r.z0 - 0.3, r.x1 + 0.3, r.z1 + 0.3], [r.x0, r.z0 - 0.3, r.x1, r.z0], [r.x0, r.z1, r.x1, r.z1 + 0.3]]) this.boxes.push({ x0, z0, x1, z1, y0: y + k.tall, y1: top, what: 'ceil' }) } if (any) this.edges(L, (a, b) => a !== STAIRS && b === STAIRS, y + k.tall, top, k.wall[k.wall.length - 1].s) }
+    if (k.ceil && this.o.bare !== 'all' && !every) for (const r of L.rects((x) => x === FLOOR || x === POOL || x === HOLE)) if (this.roofed(r.room)) this.sheet(this.paint(r.room)?.ceil ?? k.ceil, r.room, true).slab(r.x0, r.z0, r.x1, r.z1, y + this.tall(r.room), false)
+    if (k.ceil) for (const r of L.rects((x) => x >= FLOOR && x !== STAIRS, true)) if (this.roofed(r.room)) this.boxes.push({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: y + this.tall(r.room), y1: y + this.tall(r.room) + 0.3, what: 'ceil' })
+    if (last && k.ceil) this.shafts(L, f, y)
+  }
+  /** Stairs on the top storey lead out: a shaft goes up to where daylight falls in, or to a door on to the roof. */
+  private shafts(L: Lattice, f: number, y: number) {
+    const k = this.skin, wall = k.wall[k.wall.length - 1].s, low = y + k.tall, box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => { if (x1 - x0 > 1e-3 && y1 - y0 > 1e-3 && z1 - z0 > 1e-3) this.boxes.push({ x0, z0, x1, z1, y0, y1, what: 'ceil' }) }
+    for (const r of L.rects((x) => x === STAIRS)) {
+      if (!this.roofed(r.room)) continue; const dir = this.read.storeys[f].cells.find((c) => c.kind === 'stairs' && c.pos.x > r.x0 && c.pos.x < r.x1 && c.pos.z > r.z0 && c.pos.z < r.z1)!.dir, h = Math.min(k.door.h, 2.2), deck = this.deck === undefined ? undefined : y + this.deck, top = deck === undefined ? low + 2.3 : deck + h + 0.32
+      const out = deck === undefined ? undefined : { y: deck, dir, w: Math.min(k.door.w, 1.2, (dir % 2 ? r.z1 - r.z0 : r.x1 - r.x0) - 0.4), h, back: deck + (this.o.towers ? h + 0.32 : 0.6) }, S = this.sheet(wall, out ? -1 : r.room, !!out)
+      this.exits.push({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, top, room: r.room, out }); if (!out) this.sheet({ tint: '#dfeaff', glow: '#dfeaff', power: 1.5, plain: true }, r.room, true).slab(r.x0, r.z0, r.x1, r.z1, top, false)
+      for (let e = 0; e < 4; e++) {
+        const q = sideOf(r, e, true), m = q.len / 2, way = out && e === dir ? { s0: m - out.w / 2, s1: m + out.w / 2, y0: out.y, y1: out.y + h, top: 'flat' as HoleTop } : undefined, high = (s: number) => !out || e === dir ? top : e === (dir + 2) % 4 ? out.back : out.back + (top - out.back) * ((q.dx * DIRS[dir][0] + q.dz * DIRS[dir][1]) > 0 ? s : q.len - s) / q.len
+        if (out && e !== dir) { const u = (s: number) => along(q, s); S.quad(at(q, 0, low, 0), at(q, q.len, low, 0), at(q, q.len, high(q.len), 0), at(q, 0, high(0), 0), [q.nx, 0, q.nz], [u(0), low, u(q.len), low, u(q.len), high(q.len), u(0), high(0)]) } else wallFace(S, q, 0, q.len, low, top, 0, way ? [way] : [])
+        // What stands in the way there: behind the face, and beside and over the doorway. Under a sloping roof it goes up in steps.
+        const solid = (s0: number, s1: number, y0: number, y1: number) => { const a = at(q, s0, 0, 0), b = at(q, s1, 0, -HEAD); box(Math.min(a[0], b[0]), Math.max(a[0], b[0]), y0, y1, Math.min(a[2], b[2]), Math.max(a[2], b[2])) }, n = high(0) === high(q.len) ? 1 : 5
+        if (way) { solid(-HEAD, q.len + HEAD, low, way.y0); solid(-HEAD, way.s0, way.y0, top); solid(way.s1, q.len + HEAD, way.y0, top); solid(way.s0, way.s1, way.y1, top) } else for (let i = 0; i < n; i++) solid(q.len * i / n - (i ? 0 : HEAD), q.len * (i + 1) / n + (i === n - 1 ? HEAD : 0), low, high(q.len * (i + 0.5) / n))
+      }
+    }
   }
   /** Upright faces between two kinds of ground at different heights. */
   private edges(L: Lattice, step: (high: number, low: number) => boolean, y0: number, y1: number, s: Surf) {
@@ -208,7 +244,7 @@ export class Shell {
   }
   private stairs(f: number, y: number) {
     if (f) this.rails(f, y)
-    const s = this.read.storeys[f], k = this.skin, C = k.cell, done = new Set<LevelCell>(), out = f === this.read.storeys.length - 1, rise = out ? k.tall : this.rise
+    const s = this.read.storeys[f], k = this.skin, C = k.cell, done = new Set<LevelCell>(), out = f === this.read.storeys.length - 1, rise = out ? this.deck ?? k.tall : this.rise
     for (const c of s.cells) {
       if (c.kind !== 'stairs' || done.has(c)) continue; const [dx, dz] = DIRS[c.dir], [sx, sz] = [Math.abs(dz), Math.abs(dx)], same = (q?: LevelCell) => !!q && q.kind === 'stairs' && q.dir === c.dir
       let a = c; while (same(s.at(a.col - dx, a.row - dz))) a = s.at(a.col - dx, a.row - dz)!
