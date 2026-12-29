@@ -41,13 +41,15 @@ export function signs(g: Game, place: Place, letters: Letters) {
   })
 
   // ---- what one reads ----
-  const card = g.hud.html('sign', '', { at: 'top-left', plate: true }), move = g.hud.html('move', '', { at: 'bottom', plate: false }); let read = -1, last = '', until = 0, calm = 0
-  card.style.cssText = 'max-width:min(20em,62vw);transition:opacity .25s,transform .25s;opacity:0'; move.style.cssText = 'font:800 calc(26*var(--g-u,1px)) var(--g-title);transition:opacity .3s;opacity:0'
-  g.frame((dt) => {
-    // The card of the nearest one, for whoever stands or strolls there; it makes way for whoever runs.
-    const me = g.player.entity as Body | undefined; if (!me) return; let best = -1, near = g.state.double ? 0 : NEAR; calm = Math.max(0, Math.min(0.5, calm + (me.pacing < 2.5 ? dt : -dt))); if (calm > 0.1) posts.forEach((p, i) => { const d = Math.hypot(p.x - me.pos.x, p.z - me.pos.z); if (d < near && Math.abs(me.pos.y - p.y) < 2) { near = d; best = i } })
-    if (best !== read) { read = best; card.style.opacity = best < 0 ? '0' : '1'; card.style.transform = best < 0 ? 'translateX(-1em)' : 'none'; if (best >= 0) card.innerHTML = `<b style="font:800 1.2em var(--g-title)">${g.ui.rich(posts[best].s.sign!)}</b>${linesOf(g, all, posts[best].s).map((l) => `<div style="margin-top:.35em;line-height:1.35">${g.ui.rich(l)}</div>`).join('')}` }
-    // What he does just now, by its name.
-    const now = me.skills?.by?.job || (me.motion?.name ?? me.doing); if (now !== last) { last = now; if (!/^(go|stand|walk|run|fall|dead|carried)$/.test(now)) { move.textContent = nice(now); move.style.opacity = '1'; until = g.time + 1 } } if (until && g.time > until) { until = 0; move.style.opacity = '0' }
-  })
+  for (const who of g.players) { // each in his part of the screen
+    const card = who.hud.html('sign', '', { at: 'top-left', plate: true }), move = who.hud.html('move', '', { at: 'bottom', plate: false }); let read = -1, last = '', until = 0, calm = 0
+    card.style.cssText = 'max-width:min(20em,62vw);transition:opacity .25s,transform .25s;opacity:0'; move.style.cssText = 'font:800 calc(26*var(--g-u,1px)) var(--g-title);transition:opacity .3s;opacity:0'
+    g.frame((dt) => {
+      // The card of the nearest one, for whoever stands or strolls there; it makes way for whoever runs.
+      const me = who.entity as Body | undefined; if (!me) return; let best = -1, near = g.state.double ? 0 : NEAR; calm = Math.max(0, Math.min(0.5, calm + (me.pacing < 2.5 ? dt : -dt))); if (calm > 0.1) posts.forEach((p, i) => { const d = Math.hypot(p.x - me.pos.x, p.z - me.pos.z); if (d < near && Math.abs(me.pos.y - p.y) < 2) { near = d; best = i } })
+      if (best !== read) { read = best; card.style.opacity = best < 0 ? '0' : '1'; card.style.transform = best < 0 ? 'translateX(-1em)' : 'none'; if (best >= 0) card.innerHTML = `<b style="font:800 1.2em var(--g-title)">${g.ui.rich(posts[best].s.sign!, who)}</b>${linesOf(g, all, posts[best].s).map((l) => `<div style="margin-top:.35em;line-height:1.35">${g.ui.rich(l, who)}</div>`).join('')}` }
+      // What he does just now, by its name.
+      const now = me.skills?.by?.job || (me.motion?.name ?? me.doing); if (now !== last) { last = now; if (!/^(go|stand|walk|run|fall|dead|carried)$/.test(now)) { move.textContent = nice(now); move.style.opacity = '1'; until = g.time + 1 } } if (until && g.time > until) { until = 0; move.style.opacity = '0' }
+    })
+  }
 }
