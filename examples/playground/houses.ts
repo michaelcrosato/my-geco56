@@ -28,12 +28,14 @@ export function timber(y: Yard, w: number, fields: string, low = 0.36, high = HI
     const l = at(i), r = at(i + 1); if (c !== 'd') beam(y, l, low + 0.04, r, low + 0.04); if (c === '/' || c === 'x') beam(y, l, low, r, high - 0.1, 0.13, 0.012); if (c === '\\' || c === 'x') beam(y, l, high - 0.1, r, low, 0.13, 0.015); if (c === 'w') casement(y, [(l + r) / 2, 1.5, 0.02], Math.min(0.84, w / n - 0.36), 0.92, w / n > 1.75)
   })
 }
-/** A roof whose ridge runs along z, over a house by its middle, so wide and so deep; rise: metres from its walls to the ridge. hold: the eaves that have a gutter for hands, 1 those at +x. */
-export function roof(y: Yard, [w, d]: readonly [number, number], rise: number, o: { hold?: readonly (1 | -1)[]; over?: number; chimney?: V3 } = {}) {
+/** A roof whose ridge runs along z, over a house by its middle, so wide and so deep; rise: metres from its walls to the ridge. porch: the side, 1 or -1 along x, on which its eaves go on as a flat roof on posts; from there one gets up. */
+export function roof(y: Yard, [w, d]: readonly [number, number], rise: number, o: { porch?: 1 | -1; over?: number; chimney?: V3 } = {}) {
   const over = o.over ?? 0.55, tip = Math.atan2(rise, w / 2), far = w / 2 + over, long = far / Math.cos(tip), deep = d + 2 * over, slope = (x: number) => HIGH + 0.1 + rise * (1 - 2 * Math.abs(x) / w)
   for (const s of [-1, 1] as const) {
     y.block('tiles', [s * (far / 2 + 0.05), slope(far / 2) + 0.09, 0], [deep, 0.14, long + 0.06], { turn: s * ACROSS, tip }); for (const e of [-1, 1]) y.block('oak', [s * far / 2, slope(far / 2) - 0.05, e * (deep / 2 - 0.03)], [0.09, 0.24, long], { ...AIR, turn: s * ACROSS, tip })
-    if (o.hold?.includes(s)) y.block('hands', [s * (far + 0.09), slope(far) + 0.03, 0], [0.22, 0.14, deep]); else y.block('oak', [s * (far + 0.02), slope(far) + 0.03, 0], [0.08, 0.16, deep], AIR)
+    if (o.porch !== s) { y.block('oak', [s * (far + 0.02), slope(far) + 0.03, 0], [0.08, 0.16, deep], AIR); continue }
+    // Hands need an edge that is flat behind it.
+    const up = slope(far) + 0.02; y.block('oak', [s * (far + 0.42), up, 0], [1, 0.12, deep]).block('hands', [s * (far + 0.94), up + 0.01, 0], [0.16, 0.18, deep + 0.04], { round: 0.03 }); for (const k of [-0.48, -0.27, 0.27, 0.48]) y.block('oak', [s * (far + 0.8), up / 2, k * deep], [0.14, up, 0.14]).block('oak', [s * (far + 0.8), up - 0.32, k * deep + 0.24 * (k > 0 ? -1 : 1)], [0.1, 0.1, 0.7], { ...AIR, tip: k > 0 ? 0.8 : -0.8 })
   }
   y.block('tiles', [0, slope(0) + 0.14, 0], [0.3, 0.12, deep + 0.04], AIR); if (o.chimney) { const [x, up, z] = o.chimney; y.block('stone', [x, up - 0.9, z], [0.9, 2.6, 0.9]).block('trim', [x, up + 0.42, z], [1.1, 0.14, 1.1]).block('dark', [x, up + 0.5, z], [0.6, 0.04, 0.6], AIR) }
   for (const e of [0, 1]) {

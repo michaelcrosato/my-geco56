@@ -1,6 +1,7 @@
 // Stations: shaft, ledges, terrace, twosteps, lower, ladders, pole, cliff, rope, bars, highbar, rail, zip, glide, vault, wallrun: all that
 // one goes up, along and over with hands and feet. In the north they lean against one long house: on its roof the lap goes on.
 import { clamp } from 'geco'
+import { bellRope } from '../bells'
 import { ruin } from '../castle'
 import type { Body } from '../keys'
 import type { Mat, V3 } from '../mason'
@@ -54,11 +55,16 @@ export const walls: Station[] = [
   // One leads to the next, from the gate to the tower, without a foot on the ground: a rope, the bars of the pergola, the bar for the washing, a rail, and up onto the roof.
   station({ id: 'rope', at: [-12, 18], face: LEFT, from: [-5.4, 0], sign: 'The high road', post: [-3.2, -2.2], say: 'Swing on the rope, and let go when it glints.', moves: ['rope'], show: 'run 0.6, jump 0.3, until rope, run 0.5, jump 0.3, until go, stop 0.6',
     build(y) {
-      for (const s of [-1, 1]) { y.block('oak', [0, 3.1, s * 1.75], [0.22, 6.2, 0.22]); for (const k of [-1, 1]) y.block('oak', [k * 0.62, 0.62, s * 1.75], [0.14, 1.7, 0.14], { turn: LEFT, tip: k * 0.72, air: true }) } y.block('oak', [0, 6.2, 0], [0.26, 0.24, 4.1], { round: 0.03 }); y.g.rope({ at: y.to(0, 6.06, 0), h: 4.7 })
+      for (const s of [-1, 1]) { y.block('oak', [0, 3.1, s * 1.75], [0.22, 6.2, 0.22]); for (const k of [-1, 1]) y.block('oak', [k * 0.62, 0.62, s * 1.75], [0.14, 1.7, 0.14], { turn: LEFT, tip: k * 0.72, air: true }) } y.block('oak', [0, 6.2, 0], [0.26, 0.24, 4.1], { round: 0.03 }); bellRope(y, [0, 6.06, 0], 4.7)
       y.block('stone', [8.4, 1.32, 0], [2.4, 3.04, 2.4]).block('paving', [8.4, 2.92, 0], [2.6, 0.16, 2.6], { round: 0.03 })
     } }),
   station({ id: 'bars', at: [3.2, 18], face: LEFT, from: [-5.2, 0], with: 'rope', say: 'Jump up to the bars, and go to their end.', moves: ['bars'], show: 'run 0.42, jump 0.3, until bars, run 2.2, crouch, until land, run 0.2, stop 0.5', build: pergola }),
-  station({ id: 'highbar', at: [9.1, 18], face: LEFT, from: [-4.6, 0], with: 'rope', say: 'Swing round the bar, then fly on to the rail.', moves: ['high_bar'], bell: [4.6, 4.3, 0], show: 'run 0.6, jump 0.3, until high_bar, run 1.92, jump 0.3, until land, run 0.2, stop 0.5', build(y) { y.g.bar({ at: y.to(0, 2.75, 0), rot: LEFT }) } }),
+  station({ id: 'highbar', at: [9.1, 18], face: LEFT, from: [-4.6, 0], with: 'rope', say: 'Swing round the bar, then fly on to the rail.', moves: ['high_bar'], bell: [4.6, 4.3, 0], show: 'run 0.6, jump 0.3, until high_bar, run 1.92, jump 0.3, until land, run 0.2, stop 0.5', 
+    build(y) {
+      // The pole of a clothes line, on which the washing hangs.
+      y.g.bar({ at: y.to(0, 2.75, 0), rot: LEFT }); y.block('oak', [0, 1.3, -4.3], [0.12, 2.6, 0.12]).block('chalk', [0, 2.42, -2.55], [0.02, 0.02, 3.5], { air: true, round: 0 })
+      for (const [mat, z, w, long] of [['chalk', -1.5, 0.9, 1.3], ['cloth', -2.5, 0.7, 0.9], ['leaf', -3.45, 0.85, 1.15]] as const) y.prism(mat, [[-w / 2, 0], [w / 2, 0], [w / 2, -long], [w / 6, -long - 0.06], [-w / 5, -long + 0.05], [-w / 2, -long - 0.03]], 0.02, [0, 2.42, z], LEFT, { air: true })
+    } }),
   station({ id: 'rail', at: [17.4, 22], face: LEFT, from: [-6.9, -4], with: 'rope', say: 'Leap off its end, and you are on the roof.', moves: ['rail'], show: 'run 0.62, jump 0.3, until rail, run 0.8, jump 0.3, until land, run 0.3, stop 0.5', build(y) { y.g.rail([[-4.2, 0.8, -4], [1.4, 0.95, -4], [2.8, 1.35, -2.6], [2, 2.2, 1.4], [-0.4, 3.1, 5.7]].map(([x, h, z]) => y.to(x, h, z)), { color: '#2f86dd' }) } }),
 
   station({ id: 'zip', at: [-8.4, 32.3], face: RIGHT, from: [6.4, 0], sign: 'The line', post: [4.2, 2.4], say: 'Jump at it: it takes you to the hill.', moves: ['zip'], show: 'sprint 0.75, jump 0.3, until zip, wait 1.9, until land, run 0.2, stop 0.6',

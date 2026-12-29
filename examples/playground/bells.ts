@@ -23,6 +23,11 @@ export function bell(y: Yard, [x, up, z]: V3, face = 0) {
   const { g } = y, at = y.to(x, up, z), wood = (left: number, h: number, size: V3, tip = 0) => y.block('oak', [x + Math.cos(face) * left, h, z - Math.sin(face) * left], size, { turn: face + Math.PI / 2, tip, air: true }); wood(1.5, (up + 0.6) / 2, [0.16, up + 0.6, 0.16]); wood(0.75, up + 0.5, [0.12, 0.12, 1.7]); wood(1.21, up + 0.23, [0.09, 0.09, 0.72], 0.78)
   rings(g, mold(g).put({ pos: [at[0], up + 0.44, at[2]], rot: face, shadow: false }), at, 0.55, () => g.sfx('bell_ding', { at }))
 }
+/** A rope that hangs out of a bell, so many metres down. It rings whenever somebody on it swings through its lowest point. */
+export function bellRope(y: Yard, [x, up, z]: V3, h: number) {
+  const { g } = y, rope = g.rope({ at: y.to(x, up, z), h }), e = mold(g).put({ pos: y.to(x, up + 0.1, z), scale: 1.8, shadow: false, name: 'bell' }); let was = 0
+  g.update(() => { const { rider, x: a, z: b } = rope.swing, now = Math.abs(a) > Math.abs(b) ? a : b; if (rider && was * now < 0) g.sfx('bell_ding', { at: e, pitch: 0.72, volume: 0.5 }); was = now })
+}
 /** The great one, by the middle of its rim. */
 export function greatBell(y: Yard, [x, up, z]: V3) {
   const { g } = y, at = y.to(x, up, z), e = mold(g).put({ pos: [at[0], up + 0.38 * 3.6, at[2]], scale: 3.6, name: 'great bell', shadow: false }); rings(g, e, at, 1.1, () => { g.sfx(GREAT, { at, range: 400, priority: 9 }); g.sfx('bell_ding', { at, pitch: 0.5, range: 400 }); g.shake(0.25); g.emit('great', e) })

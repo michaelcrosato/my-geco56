@@ -32,8 +32,11 @@ export const house: Station[] = [
       wall(y, [-1.7, 0], [9.6, 0], [[0, 1.2], [3.4, 1.2], [6.8, 1.2]]); wall(y, [-1.7, 0], [-1.7, -14.4]); wall(y, [-1.7, -14.4], [9.6, -14.4]); wall(y, [9.6, 0], [9.6, -14.4]); y.block('oak', [3.95, 0.015, -7.2], [11.1, 0.03, 14.2], { round: 0 })
       shuts(y, y.g.door({ at: y.to(0, 0, 0), look: 'wood', swing: 1, auto: false }), 4); y.g.camera.hint({ at: y.to(4, 1, -7), size: [11, 4, 14], pitch: 0.5, distance: 5.6 })
       // Its timber, and its roof.
+      // A hearth under the chimney, a rug before the table, a shelf.
+      for (const s of [-1, 1]) y.block('stone', [8.15 + s * 0.72, 0.62, -13.9], [0.34, 1.24, 0.66]); y.block('dark', [8.15, 0.62, -14.18], [1.2, 1.2, 0.06], { air: true }).block('oak', [8.15, 1.34, -13.84], [2, 0.2, 0.8]).block('stone', [8.15, 2.02, -13.98], [1.5, 1.2, 0.5]).block('cloth', [1.1, 0.04, -5.3], [3.4, 0.02, 2.4], { air: true, round: 0 }).block('oak', [1.6, 1.62, -14.1], [2.2, 0.06, 0.34]); y.g.fx('fire', y.to(8.15, 0.1, -13.95), { loop: true, scale: 0.4 })
+      for (const [x, mat] of [[0.8, 'chalk'], [1.15, 'trim'], [1.7, 'cloth'], [2.3, 'chalk']] as const) y.drum(mat, [x, 1.65, -14.1], 0.09, 0.2, { top: 0.12, sides: 10, air: true })
       timber(y.turned([3.95, 0, 0.13], 0), 11.3, 'xdw.d.wdwx'); timber(y.turned([-1.83, 0, -7.2], -LEFT), 14.4, '\\w.wx.w/')
-      lid(y.turned([3.95, 0, -7.2], 0), 11.3, 14.4, () => roof(y.turned([3.95, 0, -7.2], 0), [11.3, 14.4], 3.5, { hold: [-1], chimney: [4.2, 5, -6.4] }))
+      lid(y.turned([3.95, 0, -7.2], 0), 11.3, 14.4, () => roof(y.turned([3.95, 0, -7.2], 0), [11.3, 14.4], 3.5, { porch: -1, chimney: [4.2, 5, -6.4] }))
     } }),
   station({ id: 'locked', at: [32.4, -20], face: BACK, from: [0, 3.4], with: 'pull', say: 'The second is locked: the key hangs beside it.', moves: ['door', 'take'], show: 'run 0.36, stop 0.05, use, wait 0.8, left+walk 0.5, stop 0.05, use, wait 0.7, right+walk 0.5, stop 0.05, use, wait 0.6, ahead+run 1.2, stop 0.4',
     build(y) {
