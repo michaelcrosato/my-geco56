@@ -33,7 +33,7 @@ export class Senses {
   level: Alert = 'calm'
   /** @internal it is not its turn: it notices nobody */ shut = false
   /** Where it last saw, heard or felt the target. */ readonly last = new Vector3()
-  /** Which way the target was going then. */ readonly heading = new Vector3()
+  /** It has seen the target through a portal, there behind that: it looks there, and goes to where he is. */ beyond?: Vector3; /** Which way the target was going then. */ readonly heading = new Vector3()
   /** Game time at which it last saw the target. */ seenAt = -1e9
   /** The last sound it noticed. */ heard?: { at: Vector3; time: number; loud: number; by?: Entity }
   /** Game time when the level last changed. */ since = 0
@@ -97,15 +97,15 @@ export class Senses {
     // For a moment after losing sight it still knows which way you went.
     else if (this.target && this.level === 'alert' && this.unseen < 0.9) this.last.copy(this.target.pos)
     if ((g.clock.tick + this.turn) % 6) return
-    const step = dt * 6, e = this.e, S = this.s, hush = S.shadows ? 1 - 0.45 * Math.max(g.sky.now.rain, g.sky.now.wind > 2 ? 0.7 : 0) /* rain and storm cover steps */ : 1; let best: Entity | undefined, bs = Infinity, plain = 0, beyond = false; const gates = g.physics.gates?.all
+    const step = dt * 6, e = this.e, S = this.s, hush = S.shadows ? 1 - 0.45 * Math.max(g.sky.now.rain, g.sky.now.wind > 2 ? 0.7 : 0) /* rain and storm cover steps */ : 1; let best: Entity | undefined, bs = Infinity, plain = 0, beyond: Gate | undefined; const gates = g.physics.gates?.all
     for (const t of this.foes()) {
       if (t === e || !t.alive || t.parent) continue; const d = Math.hypot(t.pos.x - e.pos.x, t.pos.z - e.pos.z) + Math.abs(t.pos.y - e.pos.y) * 0.5 - (t === this.target ? 3.5 : 0)
-      const view = S.shadows || d < bs ? this.view(t) : 0; if (view) { g.ai.seen(t, view, e); if (d < bs) { bs = d; best = t; plain = view; beyond = false } }
+      const view = S.shadows || d < bs ? this.view(t) : 0; if (view) { g.ai.seen(t, view, e); if (d < bs) { bs = d; best = t; plain = view; beyond = undefined } }
       // Whoever is seen through a portal is known to be there, but no blow and no shot is aimed at him: it goes to where he is.
-      if (!view && !best && gates) for (const x of gates) if (x.open && x.before(e.pos) > 0) { const v = this.view(t, x); if (v > plain) { best = t; plain = v; beyond = true; g.ai.seen(t, v, e) } }
+      if (!view && !best && gates) for (const x of gates) if (x.open && x.before(e.pos) > 0) { const v = this.view(t, x); if (v > plain) { best = t; plain = v; beyond = x; g.ai.seen(t, v, e) } }
       const loud = S.hearing > 0 && t !== best ? stepNoise(t) * (S.shadows ? under(g, t) * hush : 1) : 0; if (loud && d < loud * S.hearing && (!this.sees || t !== this.target) && !(this.heard && g.time - this.heard.time < 0.45)) this.hear(t.pos, loud, t, 'step')
     }
-    this.sees = !!best && !beyond
+    this.sees = !!best && !beyond; if (beyond) (this.beyond ??= new Vector3()).copy(this.at(best, beyond)); else if (best || this.unseen > 3) this.beyond = undefined
     if (best) {
       const d = beyond ? S.sight * (1.5 - 1.5 * plain) : e.dist(best), vis = (best as any).crouching ? 0.5 : 1; if (best !== this.target && (this.level !== 'alert' || !this.target || this.unseen > 0.5)) this.target = best; else if (best !== this.target) this.target = best
       this.sure = clamp(this.sure + step / Math.max(0.05, S.notice) * (S.shadows ? (0.3 + 1.2 * plain) * this.wary ** 2 : clamp(1.5 - d / S.sight, 0.25, 1.5) * vis) * (this.level === 'suspicious' || this.level === 'lost' ? 1.6 : 1)); this.last.copy(best.pos); this.seenAt = g.time

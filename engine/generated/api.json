@@ -39183,6 +39183,11 @@
      "type": "Entity",
      "optional": true,
      "doc": ""
+    },
+    "past": {
+     "type": "boolean",
+     "optional": true,
+     "doc": ""
     }
    }
   },

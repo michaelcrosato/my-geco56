@@ -12,7 +12,7 @@ import { wallNear } from './devices'
 export interface Spot { at: Vector3; right: Vector3; up: Vector3; front: Vector3 }
 /** Why there is no room: the ray met nothing, the wall is too small or not flat, something stands before it, something else is there already. */
 export type Lack = 'nothing' | 'small' | 'blocked' | 'taken'
-export interface RoomOptions { /** Which way is up where it lies. */ up?: Vector3; /** Its foot comes to stand on the floor, unless that is more than a metre below. */ stands?: boolean; /** Is something else there? */ taken?: (s: Spot) => boolean; /** It is asked for the wall behind what was hit. */ behind?: boolean; /** What is to hang there, if it hangs somewhere already. */ ignore?: Entity }
+export interface RoomOptions { /** Which way is up where it lies. */ up?: Vector3; /** Its foot comes to stand on the floor, unless that is more than a metre below. */ stands?: boolean; /** Is something else there? */ taken?: (s: Spot) => boolean; /** It is asked for the wall behind what was hit. */ behind?: boolean; /** What is to hang there, if it hangs somewhere already. */ ignore?: Entity; /** Furniture of levels is no obstacle: it will make way. */ past?: boolean }
 const UP = new Vector3(0, 1, 0), _p = new Vector3(), _d = new Vector3(), /** No thing has this tag: rays pass by all that can walk or roll away. */ NOBODY = '\u0000none'
 /** Metres that it may slide along the wall, and that have to be free before it. */
 const SLIDES = 1, FREE = 0.7
@@ -20,23 +20,24 @@ const SLIDES = 1, FREE = 0.7
 /** The piece of wall nearest to where a ray has met it that has room for something so wide and high. */
 export function roomOn(g: Game, hit: RayHit | undefined, w: number, h: number, o: RoomOptions = {}): Spot | Lack {
   if (!hit || hit.normal.lengthSq() < 0.5 /* it began in the middle of something */) return 'nothing'
-  const P = g.physics, front = hit.normal.clone().normalize(), flat = Math.abs(front.y) > 0.7, up = (flat && o.up ? o.up : UP).clone(); up.addScaledVector(front, -up.dot(front)); if (up.lengthSq() < 1e-4) up.set(0, 0, 1).addScaledVector(front, -front.z)
-  up.normalize(); const right = new Vector3().crossVectors(up, front), at = hit.point.clone(), back = front.clone().negate(), over = P.ray(_p.copy(at).addScaledVector(front, 0.05), front, { max: FREE, tag: NOBODY, ignore: o.ignore }), deep = Math.max(0.15, Math.min(FREE, (over?.dist ?? FREE) - 0.05)), off = flat ? 0.12 : 0.05
+  const P = g.physics, ignore = [...o.ignore ? [o.ignore] : [], ...o.past ? levels(g).flatMap((l) => l.block ?? []) : []], front = hit.normal.clone().normalize(), flat = Math.abs(front.y) > 0.7, up = (flat && o.up ? o.up : UP).clone(); up.addScaledVector(front, -up.dot(front)); if (up.lengthSq() < 1e-4) up.set(0, 0, 1).addScaledVector(front, -front.z)
+  up.normalize(); const right = new Vector3().crossVectors(up, front), at = hit.point.clone(), back = front.clone().negate(), over = P.ray(_p.copy(at).addScaledVector(front, 0.05), front, { max: FREE, tag: NOBODY, ignore }), deep = Math.max(0.15, Math.min(FREE, (over?.dist ?? FREE) - 0.05)), off = flat ? 0.12 : 0.05
   let stands = false; if (o.stands && !flat) {
-    _p.copy(at).addScaledVector(front, 0.1); const top = P.ray(_p, UP, { max: h, tag: NOBODY, ignore: o.ignore }); if (top) at.y = Math.min(at.y, _p.y + top.dist - h / 2)
-    const f = P.ground(at.x + front.x * 0.4, at.z + front.z * 0.4, at.y + 0.1)?.y; if (f !== undefined && at.y - h / 2 - f < 1) { at.y = f + h / 2; stands = true }
+    _p.copy(at).addScaledVector(front, 0.1); const top = P.ray(_p, UP, { max: h, tag: NOBODY, ignore }); if (top) at.y = Math.min(at.y, _p.y + top.dist - h / 2)
+    const f = P.ground(at.x + front.x * 0.4, at.z + front.z * 0.4, at.y + 0.1, levels(g).find((l) => l.inside(at))?.block /* on the floor, not on a table */)?.y; if (f !== undefined && at.y - h / 2 - f < 1) { at.y = f + h / 2; stands = true }
   }
   // The wall is felt at points as far apart as that, so its rims lie on some of them.
   const nx = Math.ceil(w / 0.12), ny = Math.ceil(h / 0.24), sx = w / nx, sy = h / ny, known = new Map<number, Lack | ''>()
   const feel = (i: number, j: number): Lack | '' => {
     const key = i * 4096 + j; let v = known.get(key); if (v !== undefined) return v; const y = j * sy - h / 2, foot = stands && j === 0 ? 0.12 : j === ny && stands ? -0.03 : 0 /* what lies on the floor is in nobody's way */
-    const q = P.ray(_p.copy(at).addScaledVector(right, i * sx - w / 2).addScaledVector(up, y + foot).addScaledVector(front, deep), back, { max: deep + off + 0.05, tag: NOBODY, ignore: o.ignore }), d = q ? q.dist - deep : 9; v = d > off ? 'small' : d < -off ? 'blocked' : q!.normal.dot(front) < (flat ? 0.94 : 0.99) ? 'small' : ''; known.set(key, v); return v
+    const q = P.ray(_p.copy(at).addScaledVector(right, i * sx - w / 2).addScaledVector(up, y + foot).addScaledVector(front, deep), back, { max: deep + off + 0.05, tag: NOBODY, ignore }), d = q ? q.dist - deep : 9; v = d > off ? 'small' : d < -off ? 'blocked' : q!.normal.dot(front) < (flat ? 0.94 : 0.99) ? 'small' : ''; known.set(key, v); return v
   }
   const fits = (a: number, b: number): Lack | '' => { for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) { const v = feel(a + i, b + j); if (v) return v } return '' }, X = Math.floor(SLIDES / sx), Y = Math.floor(SLIDES / sy), ways: [number, number][] = []
   for (let a = -X; a <= X; a++) for (let b = stands ? 0 : -Y; b <= (stands ? 0 : Y); b++) if (Math.hypot(a * sx, b * sy) <= SLIDES + 1e-6) ways.push([a, b]); ways.sort((p, q) => Math.hypot(p[0] * sx, p[1] * sy) - Math.hypot(q[0] * sx, q[1] * sy) || p[0] - q[0] || p[1] - q[1])
   const e = hit.entity, stays = !e?.body || e.body.kind === 'static' && !e.is('door') /* nothing hangs on a door, a lift or somebody's back */; let why: Lack | undefined = stays ? undefined : 'blocked'; if (stays) for (const [a, b] of ways) { const v = fits(a, b); if (!v) { const s = { at: at.clone().addScaledVector(right, a * sx).addScaledVector(up, b * sy), right, up, front }; if (!o.taken?.(s)) return s } why ??= v || 'taken' }
   // It has met a cupboard, or somebody: the wall behind that is meant.
-  const wall = !flat && !o.behind && e ? P.ray(_p.copy(hit.point).addScaledVector(front, 0.05), back, { max: 1.5, ignore: e, tag: NOBODY }) : undefined, s = wall && roomOn(g, wall, w, h, { ...o, behind: true }); return s && typeof s !== 'string' ? s : why!
+  const wall = !flat && !o.behind && e ? P.ray(_p.copy(hit.point).addScaledVector(front, 0.05), back, { max: 1.5, ignore: e, tag: NOBODY }) : undefined, s = wall && roomOn(g, wall, w, h, { ...o, behind: true }); if (s && typeof s !== 'string') return s
+  if (o.past || !levels(g).some((l) => l.block)) return why!; const bare = roomOn(g, hit, w, h, { ...o, past: true }); return typeof bare === 'string' ? why! : bare
 }
 /** The nearest free piece of wall in the room of a place. What stands or hangs there goes, as it does for g.device. Without a level: the wall that is nearest all around. foot: metres from the floor to its lower rim. */
 export function wallBy(g: Game, at: Vector3, w: number, h: number, foot: number, o: RoomOptions = {}): Spot | Lack {
