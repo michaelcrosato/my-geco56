@@ -23,7 +23,8 @@ export interface CropOptions {
 }
 export interface Crop { id: string; look: CropName; label: string; text: string; days: number; again: number; seasons: readonly FieldSeason[]; thirst: number; gives: [number, number]; price: number; seeds: number; tender: boolean; moon: boolean; tint?: Tint; size: number }
 
-const ALL: readonly FieldSeason[] = ['spring', 'summer', 'autumn', 'winter']
+export const ALL_SEASONS: readonly FieldSeason[] = ['spring', 'summer', 'autumn', 'winter']
+const ALL = ALL_SEASONS
 const S = (s: string) => ALL.filter((x) => s.includes(x[0] === 's' ? x.slice(0, 2) : x[0]))
 /** Days, days until it bears again, seasons, thirst, pieces, price of one, price of seeds. */
 const TABLE: Record<CropName, [number, number, readonly FieldSeason[], number, [number, number], number, number]> = {
@@ -37,7 +38,6 @@ const NAMES = texts({ /* something that grows in a garden, on cards and in count
   carrot: 'Carrot', radish: 'Radish', beet: 'Beetroot', turnip: 'Turnip', potato: 'Potato', onion: 'Onion', leek: 'Leek', lettuce: 'Lettuce', cabbage: 'Cabbage', kale: 'Kale', tomato: 'Tomato', bean: 'Beans', pea: 'Peas', cucumber: 'Cucumber', grape: 'Grapes', pepper: 'Pepper', eggplant: 'Aubergine', blueberry: 'Blueberries', strawberry: 'Strawberry', pumpkin: 'Pumpkin', melon: 'Melon', zucchini: 'Courgette', wheat: 'Wheat', maize: 'Maize', sunflower: 'Sunflower', tulip: 'Tulip', lavender: 'Lavender', poppy: 'Poppy', rose: 'Rose', mint: 'Mint', mushroom: 'Mushroom', moonbell: 'Moonbell', apple: 'Apple', orange: 'Orange', cherry: 'Cherries',
 })
 export const CROP_NAMES = Object.keys(TABLE) as CropName[]
-export const seasonsOf = () => ALL
 
 /** The crops of a field, with what the game changes about them. */
 export function readCrops(said: CropName[] | Record<string, CropOptions | true> | undefined, where: string): Map<string, Crop> {

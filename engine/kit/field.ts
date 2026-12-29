@@ -12,7 +12,7 @@ import { say, t, texts } from '../ui/lines'
 import { tentsOf } from '../world/sky/weather'
 import { bagOf, learn, noShelf } from './bag/of'
 import { hoursOf, noHours } from './days/hours'
-import { CROP_NAMES, readCrops, type Crop, type CropName, type CropOptions, type FieldSeason } from './field/crops'
+import { ALL_SEASONS, CROP_NAMES, readCrops, type Crop, type CropName, type CropOptions, type FieldSeason } from './field/crops'
 import { Crows } from './field/crows'
 import { Earth } from './field/earth'
 import { Flights, pours } from './field/flights'
@@ -54,7 +54,7 @@ export interface FieldOptions {
 declare module '../game' {
   interface Game {
     /** @internal Whoever plays a game by itself keeps its gardens, and goes to bed: rest. False: nothing asks for it. */ _gardens?(p: Player, rest?: boolean): boolean
-    /** @internal What stands for the square of a field under a tap, if that asks for something. */ _plots?(at: Vector3, who: Entity): Entity | undefined
+    /** @internal Squares of fields under taps: does one ask for something there; the tap itself (what stands for the square, to go there; true: heard, and it comes after what he has in hand); a finger that is drawn over them; and what comes next. */ _plots?: { asks(who: Entity, at: Vector3): boolean; taps(who: Entity, at: Vector3): Entity | true | undefined; draws(who: Entity, at: Vector3): void; next(who: Entity): Entity | undefined }
     /** Ground in squares to dig, sow, water and reap, with 35 plants that grow by the hour: g.field({ at: [0, 8], crops: ['carrot', 'tomato'] }). interact does what the square before one asks for; held, it goes on along the row. */
     field(o?: FieldOptions): Field
   }
@@ -67,7 +67,7 @@ export class Field {
   /** What grows here, by name. */ readonly crops: Map<string, Crop>; /** @internal */ readonly plot: Plot
   /** @internal Metres that its earth lies above the ground: a bed. */ readonly top: number
   /** What was reaped, where there is no bag to put it in. */ readonly store: Record<string, number> = {}
-  /** @internal */ readonly workers = new Map<Entity, Worker>(); private readonly picks = new Map<Entity | undefined, string>(); private readonly earth?: Earth; private readonly plants?: Plants; private readonly frames = new Map<Entity, Frame>(); private leave: (() => void)[] = []; private shown = -1; private body?: Entity; private readonly crows?: Crows; private readonly bare?: { bare(places: Iterable<{ x: number; z: number }>, half: number): void }; /** Is it there? */ alive = true
+  /** @internal */ readonly workers = new Map<Entity, Worker>(); private readonly picks = new Map<Entity | undefined, string>(); private readonly earth?: Earth; private readonly plants?: Plants; private readonly framed = new Map<Entity, Frame>(); private readonly marks: Frame[] = []; private leave: (() => void)[] = []; private shown = -1; private body?: Entity; private readonly crows?: Crows; private readonly bare?: { bare(places: Iterable<{ x: number; z: number }>, half: number): void }; /** Is it there? */ alive = true
   constructor(readonly g: Game, readonly o: FieldOptions, beds?: Beds, private readonly flights?: Flights) {
     const [cols, rows] = o.size ?? [8, 6]; if (!(cols >= 1 && rows >= 1 && Number.isInteger(cols) && Number.isInteger(rows)) || cols * rows > 1600) fail(`g.field(): ${cols} × ${rows} squares is not a usable size.`, 'Give whole numbers, up to 1600 squares together: size: [8, 6]. For more ground make several fields.')
     this.cols = cols; this.rows = rows; const cell = this.cell = o.cell ?? 1; if (!(cell >= 0.4 && cell <= 4)) fail(`g.field(): a cell of ${cell} m is out of range.`, 'Use 0.4 to 4 metres; 1 suits people.')
@@ -108,6 +108,8 @@ export class Field {
     if (what === 'ripe') return this.squares.filter((s) => s.ripe).length; if (what === 'growing') return this.squares.filter((s) => s.crop && !s.ripe && !s.dead).length; if (what in WORKS) { const { season } = this; return this.squares.filter((s) => this.plot.wants(s, what === 'sow' ? this.seed() : undefined, season) === what).length }
     if (!this.crops.has(what)) fail(`field.count('${what}'): nothing of that name grows here.`, `${suggest(what, [...this.crops.keys(), ...Object.keys(WORKS), 'ripe', 'growing'])}`); return this.squares.filter((s) => s.crop === what).length
   }
+  /** The work that he has something for in his hand: that is what he means then. Undefined: his hands are free for whatever a square needs; and the computer goes by that anyway. */
+  private inHand(who?: Entity): FieldWork | undefined { const w = who && !who.data.$gardens && !this.workers.get(who)?.helps && this.g.players.some((p) => p.entity === who) ? bagOf(this.g, who)?.held(who)?.item.tool : undefined; return w !== undefined && w in WORKS ? w as FieldWork : undefined }
   /** What somebody would sow now: the seeds in his hand, else the last kind he has seeds of. */
   seed(who?: Entity): string | undefined {
     const bag = bagOf(this.g, who), { season } = this, last = this.picks.get(who) ?? this.picks.get(undefined), fits = (id?: string) => !!id && this.crops.has(id) && this.plot.inSeason(id, season); if (!bag?.knows('sow')) return fits(last) ? last : [...this.crops.keys()].find(fits)
@@ -115,11 +117,27 @@ export class Field {
   }
   /** What is sown from now on, by everybody or by one of them. */
   choose(crop: string, who?: Entity) { if (!this.crops.has(crop)) fail(`field.choose('${crop}'): nothing of that name grows here.`, suggest(crop, this.crops.keys()) || `There are: ${[...this.crops.keys()].join(', ')}.`); this.picks.set(who, crop) }
-  /** @internal What a square asks of somebody: with a tool in his hand first of all what that is for. */
-  asks(s: FieldSquare, who?: Entity, only?: FieldWork): FieldWork | undefined {
-    const { plot, season } = this, bag = bagOf(this.g, who), seed = this.seed(who), held = who?.data.$gardens ? undefined /* the computer goes by what a square needs, not by what is in its hand */ : bag?.held(who)?.item.tool as FieldWork | undefined; let work = held && held in WORKS && plot.can(held, s, seed, season) && !(held === 'water' && s.ripe /* that is over for it */) ? held : plot.wants(s, seed, season); if (only && work !== only && plot.can(only, s, seed, season) && only !== 'clear' && !(only === 'water' && (s.wet > 0.7 || s.ripe || !s.crop && !held))) work = only
-    return work && (!TOOLED.has(work) || !bag?.knows(work) || bag.tool(work, who)) ? work : undefined
+  /** @internal What somebody can do with a square. What he holds for it decides: a spade digs, a can waters, seeds are sown, and bare hands pick what is ripe and pull weeds whatever they hold. With nothing of that kind in his hand it is what the square needs. only: he is at this work already, and goes on with it. */
+  asks(s: FieldSquare, who?: Entity, only?: FieldWork, hand: FieldWork | null | undefined = this.inHand(who)): FieldWork | undefined {
+    const { plot, season } = this, bag = bagOf(this.g, who), seed = this.seed(who), can = (w: FieldWork) => plot.can(w, s, seed, season) && (w === 'clear' ? s.dead : w !== 'water' || s.wet < SOAKED && !s.ripe); let work: FieldWork | undefined
+    if (s.ripe) work = 'reap'; else if (!hand) work = plot.wants(s, seed, season); else if (can(hand)) work = hand; else if (hand === 'dig' && s.dead) work = 'clear'; else if (s.weeds > 0.5 && !s.dead) work = 'weed'
+    if (only && work !== only && can(only) && !(only === 'water' && !s.crop && !hand)) work = only; if (work === 'reap' && bag && !bag.room(s.crop!)) return undefined; return work && (!TOOLED.has(work) || !bag?.knows(work) || bag.tool(work, who)) ? work : undefined
   }
+  /** @internal What a tap on a square means: what is in his hand, and if that is of no use there, what the square needs. Whoever points at one place spoils no others. */
+  tapped(s: FieldSquare, who: Entity): FieldWork | undefined { return this.asks(s, who) ?? this.asks(s, who, undefined, null) }
+  /** @internal Why there is nothing to do with a square for somebody who stands before it. now: he has to see it before he tries. */
+  hinders(s: FieldSquare, who: Entity): { why: string; now?: boolean } | undefined {
+    const { plot, season } = this, bag = bagOf(this.g, who), hand = this.inHand(who), k = s.crop ? this.crops.get(s.crop) : undefined, seed = hand === 'sow' ? bag!.held(who)!.item.of : undefined, S = seed ? this.crops.get(seed) : undefined, missing = (w: FieldWork) => !!bag?.knows(w) && !bag.tool(w, who)
+    if (s.ripe) return bag && !bag.room(s.crop!) ? { why: t`The bag is full.`, now: true } : undefined; if (s.dead) return hand ? { why: t`It has withered.` } : undefined
+    if (k && plot.rests(s, season)) return { why: t`${k.label}: rests until ${this.wakes(k, season)}.` /* a plant that does not grow in this season: Carrot: rests until autumn. */, now: true }
+    if (!s.dug) return hand === 'sow' || hand === 'water' ? { why: t`Dig it first.` } : missing('dig') ? { why: t`That takes a spade.` /* what somebody needs to dig */ } : undefined
+    if (hand === 'sow') return k ? { why: t`Something grows there.` } : !S ? { why: t`That does not grow here.`, now: true } : plot.inSeason(seed!, season) ? undefined : { why: t`${S.label}: sow in ${seasonsOf(S)}.` /* seeds that cannot be sown now: Sunflower: sow in summer and autumn. */, now: true }
+    if (hand === 'dig') return { why: k ? t`Something grows there.` : t`It wants seeds.` /* earth that has been dug */ }; if (hand === 'water') return { why: t`It is wet enough.` /* earth that has been watered */ }
+    if (!k) return bag?.all('sow').some((x) => this.crops.has(x.item.of ?? '')) ? { why: t`You have no seeds for ${say(SEASONS[season ?? 'spring'])}.` /* the season: You have no seeds for winter. */, now: true } : bag ? { why: t`You have no seeds.`, now: true } : { why: t`Nothing grows here in ${say(SEASONS[season ?? 'spring'])}.` /* the season */, now: true }
+    return s.wet < 0.4 && k.thirst > 0 && missing('water') ? { why: t`It is thirsty, and you have no can.` } : undefined
+  }
+  /** The season in which a plant grows on. */
+  private wakes(k: Crop, season?: FieldSeason) { const all = ALL_SEASONS, i = all.indexOf(season ?? 'spring'); return say(SEASONS[[1, 2, 3].map((n) => all[(i + n) % 4]).find((s) => k.seasons.includes(s)) ?? k.seasons[0]]) }
   /** @internal The squares that a stroke takes along: three across the way he goes with a tool for three. */
   covers(s: FieldSquare, work: FieldWork, who: Entity | undefined, c: number, r: number): FieldSquare[] {
     const w = this.o.wide, wide = Math.max(1, bagOf(this.g, who)?.tool(work, who)?.item.power ?? (typeof w === 'number' ? w : w?.[work] ?? 1)), out = [s]; for (let i = 1; i <= (wide - 1) / 2; i++) for (const k of [-i, i]) { const q = this.plot.at(s.c + (r ? k : 0), s.r + (r ? 0 : c ? k : 0)); if (q && this.plot.can(work, q, this.seed(who), this.season)) out.push(q) } return out
@@ -135,12 +153,13 @@ export class Field {
   water(at: Place, r = 1.5): number { const p = toVec(at, new Vector3()); let n = 0; for (const s of this.round(p, r)) { this.place(s, _w); if (Math.hypot(_w.x - p.x, _w.z - p.z) <= r && this.plot.do('water', s) >= 0) n++ } if (n) this.draw(); return n }
   /** @internal */ act(work: FieldWork, s: FieldSquare, who: Entity | undefined, row: number, sown?: string): number {
     const { g, plot } = this, bag = bagOf(g, who), seed = work === 'sow' ? sown ?? this.seed(who) : undefined, crop = s.crop ?? seed, giant = s.giant; if (work === 'sow' && who && bag?.knows('sow')) { const x = bag.all('sow').find((q) => q.item.of === seed); if (!x || !plot.can(work, s, seed, this.season) || !bag.take(x.id)) return -1 }
+    if (work === 'reap' && who && bag && s.ripe && !bag.room(s.crop!)) return -1 // it waits there until there is room for it
     const n = plot.do(work, s, seed, this.season); if (n < 0) return n; if (seed) this.picks.set(who, seed); const at = this.place(s, _w), k = crop ? this.crops.get(crop) : undefined
-    if (work === 'reap' && n > 0) { const left = bag ? bag.add(crop!, n) : n; if (!bag) this.store[crop!] = (this.store[crop!] ?? 0) + n; else if (left) g.loot([at.x, at.y + 0.3, at.z], { [crop!]: left }, (what, by) => { bagOf(g, by)?.add(what, 1) }) }
+    if (work === 'reap' && n > 0) { if (bag) bag.give(who, { [crop!]: n }, { x: at.x, y: at.y + this.top, z: at.z }); else this.store[crop!] = (this.store[crop!] ?? 0) + n }
     this.flights?.shows(this, work, s, who, row, k, n, giant); this.draw(); g.emit(EVENTS[work], ...(work === 'reap' ? [crop, n, who, s, this] : work === 'sow' ? [crop, who, s, this] : [s, who, this])); return n
   }
   /** @internal What he holds for a work out of his bag. */
-  tool(who: Entity, work: FieldWork): { what: Object3D; o?: HeldOptions } | undefined { const x = bagOf(this.g, who)?.tool(work, who), what = x?.model(); return what && { what, o: x!.item.hold || undefined } }
+  tool(who: Entity, work: FieldWork): { id: string; what: Object3D; o?: HeldOptions } | undefined { const bag = bagOf(this.g, who), seed = work === 'sow' ? this.seed(who) : undefined, x = seed ? bag?.all('sow').find((q) => q.item.of === seed) : bag?.tool(work, who), what = x?.model(); return what && { id: x!.id, what, o: x!.item.hold || undefined } }
   /** @internal */ made(name: GardenTool): { what: Sculpture; o?: HeldOptions } { return { what: gardenTool(this.g, name), o: HANGS[name] } }
   /** @internal */ word(work: FieldWork) { return say(WORDS[work]) }
   /** Sends somebody to work here by himself: field.help(mira, ['water', 'reap']). He goes from square to square as long as there is something to do. Give back stops it. */
@@ -158,7 +177,7 @@ export class Field {
   // ---- in the engine ----
   /** @internal */ tick() {
     if (!this.alive) return; this.crows?.tick(); for (const p of this.g.players) if (p.entity && !this.workers.has(p.entity) && this.near(p.entity.pos, 3)) this.worker(p.entity)
-    for (const [e, w] of this.workers) if (!e.alive || w.player && w.player.entity !== e) { w.end(); this.frames.get(e)?.dispose(); this.frames.delete(e); this.workers.delete(e) } else w.tick()
+    for (const [e, w] of this.workers) if (!e.alive || w.player && w.player.entity !== e) { w.end(); this.framed.get(e)?.dispose(); this.framed.delete(e); this.workers.delete(e) } else w.tick()
   }
   /** @internal */ _draw() { this.draw() }
   /** Brings the picture up to what the rules say. once: at once, as when it is made. */
@@ -170,14 +189,22 @@ export class Field {
   /** @internal */ nudge(s: FieldSquare, much: number) { this.plants?.nudge(s.i, much) }
   /** @internal */ frame(dt: number) {
     if (!this.alive || !this.earth) return; this.earth.frame(dt); this.plants!.frame(this.squares, dt); this.crows?.frame(dt); if (this.shown !== this.plot.turn) this.shown = this.plot.turn
-    if (this.o.frame !== false) for (const [e, w] of this.workers) { const p = w.player; if (!p?.local || p.bot) continue; let f = this.frames.get(e); if (!f) this.frames.set(e, f = new Frame(this.g)); const s = w.at, k = this.cell / 2; if (s && w.work) { const all = this.covers(s, w.work, e, 0, 1), at = this.place(s, _v); at.y += this.top + 0.1; f.show(at, this.yaw, k * all.length, k, w.work === 'reap' ? '#ffd45a' : w.work === 'water' ? '#8fd8ff' : this.g.players.filter((q) => q.local && !q.bot).length > 1 ? p.color : '#fff3c4') } else f.show(); f.frame(dt) }
+    if (this.o.frame !== false) this.frames(dt)
     for (const w of this.workers.values()) pours(w, dt)
+  }
+  /** Frames the square that somebody means, with those that his tool takes along, in red where nothing can be done; and those that wait after taps. */
+  private frames(dt: number) {
+    const { g, cell } = this, several = g.players.filter((q) => q.local && !q.bot).length > 1, k = cell / 2; let n = 0; for (const [e, w] of this.workers) {
+      const p = w.player; if (!p?.local || p.bot) continue; let f = this.framed.get(e); if (!f) this.framed.set(e, f = new Frame(g)); const s = w.at, color = w.work === 'reap' ? '#ffd45a' : w.work === 'water' ? '#8fd8ff' : several ? p.color : '#fff3c4'
+      if (s && (w.work || w.barred)) { const [c, r] = w.ways, all = w.work ? this.covers(s, w.work, e, c, r) : [s], at = _v.set(0, 0, 0); for (const q of all) at.add(this.place(q, _w)); at.multiplyScalar(1 / all.length).y += this.top + 0.1; f.show(at, this.yaw, r ? k * all.length : k, r ? k : k * all.length, w.work ? color : '#ff6a50') } else f.show(); f.frame(dt)
+      for (const q of w.todo) { if (n >= MARKS) break; const m = this.marks[n++] ??= new Frame(g); this.place(q, _v).y += this.top + 0.1; m.show(_v, this.yaw, k * 0.8, k * 0.8, color) }
+    } for (let i = n; i < this.marks.length; i++) this.marks[i].show(); for (const m of this.marks) m.frame(dt)
   }
   /** Is this place dug earth? For feet: 'mud' where it is wet. */ /** @internal */ ground(x: number, z: number) { const s = this.at([x, z]); return s?.dug ? s.wet > 0.6 ? 'mud' : 'dirt' : undefined }
   /** Takes it away, with all that grows there. */
-  remove() { if (!this.alive) return; this.alive = false; for (const f of this.leave) f(); for (const w of this.workers.values()) w.end(); for (const f of this.frames.values()) f.dispose(); this.plants?.clear(); this.crows?.clear(); this.warm = false; this.tent?.removeFromParent(); this.tent?.geometry.dispose(); this.tent?.material.dispose(); this.earth?.dispose(); this.body?.remove() }
+  remove() { if (!this.alive) return; this.alive = false; for (const f of this.leave) f(); for (const w of this.workers.values()) w.end(); for (const f of [...this.framed.values(), ...this.marks]) f.dispose(); this.plants?.clear(); this.crows?.clear(); this.warm = false; this.tent?.removeFromParent(); this.tent?.geometry.dispose(); this.tent?.material.dispose(); this.earth?.dispose(); this.body?.remove() }
 }
-/** Metres that a raised bed is high. */ const RIM = 0.17
+/** Metres that a raised bed is high. */ const RIM = 0.17; /** Squares after taps that are framed at most. */ const MARKS = 16
 /** Does it stand alone on a hill of its own? */ const single = (look: string) => LOOKS[look].to === 1
 /** The frame of a raised bed: boards with posts at the corners, or stones side by side; and the earth in it, on which one stands. */
 function frameModel(g: Game, w: number, d: number, stones: boolean): Sculpture {
@@ -205,7 +232,7 @@ function cordModel(g: Game, w: number, d: number): Sculpture {
 /** What a field brings into bags: what grows, the seeds for it, and the tools, a plain one of each and one that takes three squares. */
 function teach(g: Game, F: Field) {
   const all: Parameters<typeof learn>[1] = {}; for (const k of F.crops.values()) {
-    const seasons = k.seasons.length === 4 || F.o.roofed ? '' : t.list(k.seasons.map((s) => say(SEASONS[s]))), days = t.n(k.days, { one: '{count} day', other: '{count} days' } /* how long a plant takes to ripen */)
+    const seasons = k.seasons.length === 4 || F.o.roofed ? '' : seasonsOf(k), days = t.n(k.days, { one: '{count} day', other: '{count} days' } /* how long a plant takes to ripen */)
     all[k.id] = { label: k.label, text: k.text, model: () => yieldMesh(g, k.look), price: k.price, pays: 1 }
     all[`${k.id}_seeds`] = { label: t`${k.label} seeds` /* a bag of seeds: Carrot seeds */, text: seasons ? t`Sow in ${seasons}. ${days}.` /* on a bag of seeds: Sow in spring and autumn. 3 days. */ : `${days}.`, model: () => packet(g, k.look), price: k.seeds, tool: 'sow', of: k.id, hold: HANGS.seeds, now: () => F.plot.inSeason(k.id, hoursOf(g).weather.season) }
   }
@@ -214,6 +241,8 @@ function teach(g: Game, F: Field) {
     broad_spade: { label: t`Broad spade`, text: t`Turns three squares at a stroke.`, model: () => gardenTool(g, 'spade').copy(), stack: 1, price: 600, tool: 'dig', power: 3, hold: { scale: 1.2 } }, long_can: { label: t`Long can`, text: t`Waters three squares at once.`, model: () => gardenTool(g, 'can').copy(), stack: 1, price: 600, tool: 'water', power: 3, hold: { ...HANGS.can, scale: 1.2 } },
   })
 }
+/** The seasons in which it can be sown, in words. */ const seasonsOf = (k: Crop) => t.list(k.seasons.map((s) => say(SEASONS[s])))
+/** Water above which earth asks for no more. */ const SOAKED = 0.7
 const SEASONS = texts({ /* a season, by itself or in a list: Spring and autumn */ spring: 'spring', summer: 'summer', autumn: 'autumn', winter: 'winter' })
 const TOOLED = new Set<FieldWork>(['dig', 'water', 'clear'])
 const EVENTS: Record<FieldWork, string> = { dig: 'dug', sow: 'sown', water: 'watered', reap: 'reaped', weed: 'weeded', clear: 'cleared' }
@@ -224,7 +253,9 @@ export const fieldPlugin: Plugin = {
   install(g) {
     g.field = (o = {}) => { check(o, 'FieldOptions', 'g.field'); const S = beds.get(g)!; if (g.render && !S.beds) { S.beds = new Beds(g); S.flights = new Flights(g, S.beds) } const f = new Field(g, o, S.beds, S.flights); S.all.push(f); return f }
     const minds = new WeakMap<Player, Gardener>(), of = (p: Player) => { let m = minds.get(p); if (!m) minds.set(p, m = new Gardener(g.autopilot(p))); return m }
-    teaches('gardener', (a, _o, dt) => { if (!of(a.player).tick(dt)) { a.legs.wander(5, { walk: true, rest: [1, 4] }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt) } }); g._plots = (at, who) => { for (const f of fieldsOf(g)) { const s = f.at(at), work = s && f.asks(s, who); if (work) return f.worker(who).wants(s, work) } }; g._gardens = (p, rest) => fieldsOf(g).length > 0 && (rest ? of(p).rests(0.2) : of(p).tick(0.2))
+    teaches('gardener', (a, _o, dt) => { if (!of(a.player).tick(dt)) { a.legs.wander(5, { walk: true, rest: [1, 4] }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt) } }); const under = (at: Vector3) => { for (const f of fieldsOf(g)) { const s = f.at(at); if (s && Math.abs(at.y - f.pos.y) < 1) return [f, s] as const } return undefined }
+    g._plots = { asks: (who, at) => { const u = under(at); return !!u && !!u[0].tapped(u[1], who) }, taps: (who, at) => { const u = under(at); return u?.[0].worker(who).taps(u[1]) }, draws: (who, at) => { const u = under(at); u?.[0].worker(who).waits(u[1]) }, next: (who) => { for (const f of fieldsOf(g)) { const x = f.workers.get(who)?.next(); if (x) return x } return undefined } }
+    g._gardens = (p, rest) => fieldsOf(g).length > 0 && (rest ? of(p).rests(0.2) : of(p).tick(0.2))
     const was = g.surfaceAt; g.surfaceAt = (x, z) => { for (const f of beds.get(g)?.all ?? []) { const s = f.alive && f.ground(x, z); if (s) return s } return was?.(x, z) ?? 'stone' }
   },
   sceneStart(g) { beds.set(g, { all: [] }) },
