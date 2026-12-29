@@ -80,7 +80,7 @@ export class Body implements Moving {
   /** @internal A low shoulder and short reach relative to the full height, as on the toy rigs. */
   get shortArms() { return this.e._reach <= 0.9 }
   /** From there to the middle of a palm that is stretched out: short for toys. */ get arm() { return (this.shortArms ? 0.225 : 0.365) * this.h }
-  /** Metres from his feet to his hips as he holds himself now, as far as rules know. */ get hips() { return (this.shortArms ? 0.18 : 0.52) * this.m.s.height }
+  /** Metres from his feet to his hips when he stands, as far as rules know. */ get hips() { return (this.shortArms ? 0.18 : 0.52) * this.full }
   get on(): Stance { const s = stanceOf(this.body.x.m); return s === 'ground' || s === 'air' ? this.m.grounded ? 'ground' : 'air' : s }
   /** What mud, haste and cold leave of his speed. */ private get share() { return this.e.pace * this.e._slow }
   get walk() { return this.e.walkSpeed * this.share } get run() { return this.e.speed * this.share } get sprint() { return this.e.sprintSpeed * this.share }

@@ -15,7 +15,9 @@ const _v = new Vector3(), _a = new Vector3()
 /** Metres a second at which the air in him brings him up, when he does nothing for it. */ const RISES = 2.7
 /** Is a wall in his way that he would have his head in, or something that hangs over the water, a jetty, a raft, a deck? Which way it faces goes to b.out, how far off it is to b.mark; 9 if there is none. */
 function blocked(b: Body) {
-  const { pos: p, vel: v, pad, m } = b, w = pad.push > 0.2 ? yawOf(pad.way.x, pad.way.z) : b.yaw, long = NOSE * b.h / 1.78, h = b.around.cast(p.x, Math.min(p.y, b.sea.top) - 0.08, p.z, Math.sin(w), 0, Math.cos(w), long + 0.4); b.mark = 9
+  const { pos: p, vel: v, pad, m, sea } = b, w = pad.push > 0.2 ? yawOf(pad.way.x, pad.way.z) : b.yaw, k = b.h / 1.78, long = NOSE * k, ahead = (y: number) => b.around.cast(p.x, y, p.z, Math.sin(w), 0, Math.cos(w), long + 0.4); b.mark = 9
+  // A deck over the water is met with the head and the hands, not with the hips.
+  let h = ahead(Math.min(p.y, sea.top) - 0.08); if (!h && p.y > sea.top - 0.5) h = ahead(sea.top + 0.2 * k) ?? ahead(sea.top + 0.5 * k)
   if (!h || h.timeOfImpact < 1e-3 /* it begins in the bed */ || Math.abs(h.normal.y) > 0.5) { if (!m.wall || pad.push < 0.2 || pad.way.x * m.wallNormal.x + pad.way.z * m.wallNormal.z > -0.4) return false; b.out.copy(m.wallNormal); b.mark = b.r; return true }
   b.out.set(h.normal.x, 0, h.normal.z).normalize(); b.mark = h.timeOfImpact; const into = -(v.x * b.out.x + v.z * b.out.z), most = Math.max(0, (b.mark - long) * 6); if (into > most) { v.x += b.out.x * (into - most); v.z += b.out.z * (into - most) } return b.mark < long + 0.12
 }

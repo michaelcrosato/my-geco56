@@ -114,6 +114,8 @@ export class Senses implements Around {
     const e = this.b.e, P = e.g.physics, R = P.R; P.flush(); post ??= new R.Capsule(1, 1); post.radius = r; post.halfHeight = high / 2
     return !P.world.intersectionWithShape(_p.set(x, y + high / 2, z), UPRIGHT, post, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, e.body?.rb, this.solid)
   }
+  /** Would he touch nothing if he were so many metres higher, as tall and as wide as he is now? */
+  fits(up: number) { const p = this.b.e.pos, { height, radius } = this.b.m.s, r = radius * 0.94; return this.clear(p.x, p.y + up + r, p.z, Math.max(0.02, height - 2 * r), r) }
   /** Is there nothing solid within r of a place? */
   private free(at: Vector3, r: number) { const e = this.b.e, P = e.g.physics, R = P.R; P.flush(); const q = P.world.projectPoint(at, false, R.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.solidQuery, undefined, e.body?.rb, this.solid); return !q || !q.isInside && at.distanceToSquared(q.point as Vector3) > r * r * 0.94 }
   /** Is there room for him to stand here as wide as that? */

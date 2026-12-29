@@ -80,3 +80,11 @@ test('where one can swim one can dive: under in water that only reaches his shou
 test('a place that turns the view turns the way the stick goes with it, unless a hand has just turned that', async () => {
   const s = await lawn(`g.camera.hint({ at: [0, 1, 0], r: 6, yaw: 1.4 })`), rig = s.g.player.camera; await film(s, 'stop 3', { take: () => false }); assert.ok(Math.abs(rig.yaw - 1.4) < 0.1, `${rig.yaw}`); rig.yaw = 0; rig.idle = 0; await film(s, 'stop 0.6', { take: () => false }); assert.ok(rig.yaw < 0.05, `at once: ${rig.yaw}`); await done(s)
 })
+
+test('a low jetty: whoever wades or swims in under it never comes up through it, but climbs onto it with his hands or is out again on the other side', async () => {
+  const s = await lawn(`g.ramp({ pos: [0, 1.9, 6.9], size: [24, 3, 10], rot: Math.PI }); g.box({ pos: [0, -0.1, 22], size: [24, 1, 20.2] }); g.box({ pos: [0, 2.9, -8], size: [24, 1, 20] }); g.water({ level: 3.1, kind: 'lake', area: { at: [0, 16], size: [24, 32] }, dig: false, plants: false }); g.box({ pos: [2, 3.62, 11], size: [14, 0.16, 1.9] }); g.box({ pos: [-8, 3.62, 9.7], size: [5, 0.16, 5] })`, { hero: 'pos: [2, 3.4, 0]' }), h = s.g.state.hero
+  for (const x of [2, -8, -5.6 /* along its side, half under it */, -10.4]) {
+    h.vel.set(0, 0, 0); h.pos.set(x, 3.4, 0); h.yaw = 0; h._snap(); let on = '', climbs = false; const moves = []; await film(s, 'run 7', { take: () => { const m = h.motion.name; if (moves.at(-1) !== m) moves.push(m); climbs = m === 'climb_out' || climbs && m !== 'swim'; if (h.pos.z > 5 && h.pos.y > 3.5 && !climbs) on ||= m; return false } })
+    assert.ok(!on && h.pos.z > 13.5, `at x ${x}: ${on && `up through it, ${on}, `}as far as ${h.pos.z.toFixed(1)}; ${moves}`)
+  } await done(s)
+})
