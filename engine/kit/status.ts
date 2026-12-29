@@ -51,6 +51,8 @@ export interface PowerOptions extends ModOptions {
   label?: string | false
   /** #rrggbb of its dial, and of a glow on the body. */
   color?: string
+  /** false: only the dial has that colour, the body keeps its own. */
+  glow?: boolean
   /** An effect that stays on the body meanwhile: 'burn', 'aura'. */
   fx?: string
   /** What is left is shown by a dial that runs down: in a row on the player's display, over the head where several people share one picture. Default true for players and computer players. */
@@ -94,7 +96,7 @@ declare module '../core/entity' {
 /** Its colour while nothing flashes: what it suffers from, or what the game gave it. */
 export function dye(e: Entity) {
   if (e._ill) for (const k of TOP) if (e._ill.has(k) && KINDS[k].hue) { const [c, a] = KINDS[k].hue!; e._dye(c, a); return }
-  const p = e._powers?.findLast((x) => x.o.color); if (p) { e._dye(p.o.color!, 0.18); return }
+  const p = e._powers?.findLast((x) => x.o.color && x.o.glow !== false); if (p) { e._dye(p.o.color!, 0.18); return }
   if (e._hue) e._dye(e._hue[0], e._hue[1]); else e._dye(null, 0)
 }
 /** What cold, frost and all factors make of its speed. */
@@ -125,7 +127,7 @@ export function installStatus(g: Game) {
     check(o, 'PowerOptions', `${this.label}.power('${name}')`); if (o.seconds !== undefined && !(o.seconds > 0)) fail(`${this.label}.power('${name}'): seconds is ${o.seconds}.`, 'Give a time above 0, leave it out for a power that is only counted, or end one with who.power(name)?.end().'); if (o.uses !== undefined && !(o.uses >= 1)) fail(`${this.label}.power('${name}'): uses is ${o.uses}.`, 'It is how often it can be used: 1 or more.')
     const { speed, taken, dealt } = o, mod = () => { if ([speed, taken, dealt].some((k) => k !== undefined) /* 0 counts: nothing hurts them */) this.mod(`$${name}`, { speed, taken, dealt }) }; if (had) { had.left = o.seconds ?? Infinity; had.uses = o.uses; mod(); return had }
     if (o.slot) for (const x of [...this._powers ?? []]) if (x.o.slot === o.slot) x.end(); const p = new Power(this, name, o); if (!this.alive) { p.on = false; return p } (this._powers ??= []).push(p); bearers.add(this); own(this); mod()
-    const tall = (this as any).height ?? 1.4; if (o.color) dye(this); if (o.fx) p.fx = g.fx?.(o.fx, this, { on: this, scale: Math.max(0.6, tall / 1.8), color: o.color, sfx: false }); g.sfx?.('powerup', { at: this, volume: 0.5 }); g.fx?.('pickup', this, { color: o.color, sfx: false, scale: Math.max(0.7, tall / 1.6) })
+    const tall = (this as any).height ?? 1.4; if (o.color && o.glow !== false) dye(this); if (o.fx) p.fx = g.fx?.(o.fx, this, { on: this, scale: Math.max(0.6, tall / 1.8), color: o.color, sfx: false }); g.sfx?.('powerup', { at: this, volume: 0.5 }); g.fx?.('pickup', this, { color: o.color, sfx: false, scale: Math.max(0.7, tall / 1.6) })
     const said = o.label ?? name.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase()), q = playerOf(this); if (said && (o.dial ?? !!q)) (q?.local && !q.bot ? q.hud : g.hud)?.popup(this, said, { color: o.color, size: 1.1 })
     if (o.start) guard(`${this.label}.power('${name}') start`, () => o.start!(this, p)); g.emit('power', this, p); return p
   }

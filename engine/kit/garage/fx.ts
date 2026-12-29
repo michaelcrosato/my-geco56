@@ -82,7 +82,7 @@ const STRIPS: Hook = {
   surface: 's.alpha = (1.0 - smoothstep(0.72, 1.0, abs(v.strip.x))) * (0.78 + 0.22 * (1.0 - smoothstep(0.1, 0.25, abs(fract(v.strip.x * 1.5) - 0.5)))) * v.strip.y;',
 }
 /** Marks left on the ground: strips that fade with age, the oldest making way for the newest. They are lit as the ground is, so they stay dark under lamps and do not shine in the shade. */
-class Marks {
+export class Marks {
   mesh: Mesh; private at = 0; private pos: BufferAttribute; private dat: BufferAttribute; private col: BufferAttribute; private lo = Infinity; private hi = -1
   constructor(readonly max: number) {
     const g = new BufferGeometry(), make = (n: string, s: number) => { const a = new BufferAttribute(new Float32Array(max * 4 * s), s); a.setUsage(DynamicDrawUsage); g.setAttribute(n, a); return a }, idx = new Uint32Array(max * 6)

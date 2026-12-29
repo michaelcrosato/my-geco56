@@ -269,7 +269,7 @@ export class Entity {
   /** @internal the ground it rests on lies higher by so much */
   _raise(by: number) { this.pos.y += by; this._snap() }
   /** @internal jump to the current place without smoothing */
-  _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true }
+  _snap() { this._p0.copy(this.pos); this._q0.copy(this.quat); this._jump = true; if (this.body) this.body._put = true }
   /** @internal What a blow against something does to its own body, whoever listens to 'impact': speed in metres per second. */ _met?(i: { other?: Entity; speed: number }): void
   /** @internal A step begins: from here to where it is at the end of it it is drawn. */ _keep() { this._p0.copy(this.pos); this._q0.copy(this.quat) }
   /** @internal Was it put somewhere else for this picture than for the last one? What rests costs nothing. */ _moved = true

@@ -96,7 +96,7 @@ export class Door extends Entity {
     }
     const R = g.physics.R; this.body = new Body(g.physics, this, { body: 'static' }, [R.ColliderDesc.cuboid(w / 2, h / 2, thick / 2 + 0.02).setTranslation(0, h / 2, 0)]); this.data.surface = /wood|planks|panel|office|manor|barn/.test(look) ? 'wood' : look === 'stone' ? 'stone' : 'metal'
     this.deep = thick; this.data.$size = [w, h, thick]; if (look === 'wall') { this.stay = true; this.seconds = o.seconds ?? 1.6 } if (o.lock) { this.locked = true; this.key = o.lock }
-    if (!this.auto && g.use && g.inputs?.index?.has('interact')) g.use(this, { label: t`Open` /* button: a door, max 14 */, how: 'door', run: (who: Entity) => { this.want ? this.close() : this.open(who) } }); else this.on('interact', (who) => { this.open(who) })
+    if (!this.auto && g.use && g.inputs?.index?.has('interact')) g.use(this, { label: () => this.want ? t`Close` /* button: a door, max 14 */ : t`Open` /* button: a door, max 14 */, how: 'door', run: (who: Entity) => { this.want ? this.close() : this.open(who) } }); else this.on('interact', (who) => { this.open(who) })
     this._place(1)
   }
   get isOpen() { return this.t > 0.5 }
@@ -157,6 +157,12 @@ export class Door extends Entity {
     const p = this.own(_p.copy(e.pos).sub(this.pos)), l = this.leaves[0], r = e.radius ?? 0.35, z = r + 0.12
     if (this.leaves.length > 1) to.set(clamp(p.x, -0.2, 0.2), 0, Math.sign(p.z) * (this.width / 2 + 0.25)); else to.set(l.x - Math.sign(l.x) * Math.sqrt((this.width + 0.8 * r + 0.11) ** 2 - z * z), 0, Math.sign(p.z) * z)
     return to.applyQuaternion(this.quat).add(this.pos)
+  }
+  /** @internal Where one stands who shuts it: on the other side of the wall before the doorway; on the side of the leaf past its end, so many radians before it as it stands open. False: he is behind it, and pushes from there. */
+  outside(e: Walker, before: number, to: Vector3): boolean {
+    const z = this.depth(e), { x } = _p, r = e.radius ?? 0.35, two = this.leaves.length > 1, l = two && x * this.leaves[0].side < 0 ? this.leaves[1] : this.leaves[0], s = two ? l.side : 1, R = this.width / (two ? 2 : 1) + 0.8 * (r + this.deep / 2) + 0.06, a = this.t * WIDE
+    if (z < 0.1) to.set(x, 0, this.side * Math.max(-z, r + 0.12)); else { if (Math.atan2(z, (l.x - x) * s) > a) return false; to.set(l.x - s * R * Math.cos(a - before), 0, -this.side * R * Math.sin(a - before)) }
+    to.applyQuaternion(this.quat).add(this.pos); return true
   }
   /** Does it come towards him, so that he cannot push it? */ private against(e: Walker) { return this.t < 0.5 && (!!this.swing || this.t > 0.05) && this.depth(e) > 0 }
   /** How far a leaf has to be open to keep clear of him, of his head, which is the further ahead of his feet the faster he goes, and of what he carries before him, 0 to 1. */

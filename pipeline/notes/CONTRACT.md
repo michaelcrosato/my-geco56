@@ -161,7 +161,12 @@ Geco is a 3D game engine whose users are AI agents, almost always Claude Opus. A
 - **What the way has to know** (straight under a rail, a corner) is said before it is grown there: `lay.ts` grows it to the end of a piece and no further.
 - **In a step** come entities (they are counted alike everywhere), in pictures models, copies and ground, one drawing at a time. `foresees()` draws what the kit will need, so no shader comes late.
 - **A stroke of a finger is a flick of the stick** (`touch.ts`: two steps on, one off): recordings, challenges and online play know nothing of fingers.
-- **A new style** is an entry in `styles.ts`, then `node tools/runner-needs.mjs`.
+- **Whoever runs** is set down by the way whatever moves him otherwise (`feet.ts`): people through moves (`LOOKS` in `bodies.ts`), creatures by curves (`CURVES`) while their own clockwork goes on and does not carry them. A new move needs both.
+- **One's own models** are measured (`fit.ts`): what one sees is what one meets. They keep their size, stand once, and only what lies along the way is laid in a row. Heights that the smallest can jump and the largest get under (`hop`, `under`, `rolls`) are worked out from who runs and how fast.
+- **Several**: what lies there has a bit for each of them (`Prize.got`), and coins are drawn for each view. In one lane they go side by side in the picture only (`parts()`), the rules know nothing of it.
+- **Whatever is taken out while somebody comes** goes as whole pieces (`clears()`): half of one is no longer proven. Wings end over firm ground without a corner (`firm()`).
+- **Far land on a descent** is moved by the card for where somebody is now (`FALLS` in `strip.ts`), or mountains would hop with every piece.
+- **A new style** is an entry in `styles.ts`, what one runs on top of there and what lines the way are in `places.ts`; then `node tools/runner-needs.mjs`.
 
 ## Lands of kilometres and maps (engine/world/wide.ts, wide/, chart.ts, above.ts, engine/kit/atlas.ts)
 - **Over 1200 m a world stands on `Wide`, below on `Terrain`**: `world.soil` is the one or the other, `world.terrain` is typed as the small one. Whoever only asks (`height`, `gradient`, `read`, `seaAt`, `mean`) need not care. Whoever changes the land goes through `soil.stamp(box, (t) => …)`: the closure is run on every piece there and on every one that is made later, maybe on another machine and minutes afterwards. So it may only use what is settled when it is made: no lists that change, no dice, no `alive`.
