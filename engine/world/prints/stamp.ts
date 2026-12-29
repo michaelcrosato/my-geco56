@@ -66,7 +66,7 @@ export class Stamps {
   /** Presses the i-th of the list. */
   private press(i: number) {
     const { of } = this, kind = of.kind[i], x = of.x[i], z = of.z[i], y = of.y[i], yaw = of.yaw[i], L = of.size[i]; this.done[i] = 1
-    if (kind >= K.wheel) { const j = this.before(i); if (j >= 0) this.roll(of.who[i], kind, L, of.x[j], of.z[j], of.yaw[j], x, z, yaw, (y + of.y[j]) / 2, of.soil[i], of.was[i]); return }
+    if (kind >= K.wheel) { const j = of.foot[i] && kind !== K.trail ? -1 : this.before(i); if (j >= 0) this.roll(of.who[i], kind, L, of.x[j], of.z[j], of.yaw[j], x, z, yaw, (y + of.y[j]) / 2, of.soil[i], of.was[i]); return }
     const soil = of.soil[i], a = this.shape(kind, L * (GROWS[SOILS[soil]] ?? 1), of.foot[i], yaw), wide = Math.sqrt(a.length), h = (wide - 1) / 2, X = Math.floor(x / CELL) - h, Z = Math.floor(z / CELL) - h
     for (let tz = Math.floor((Z - 1) / SIDE); tz * SIDE - 1 <= Z + wide - 1; tz++) for (let tx = Math.floor((X - 1) / SIDE); tx * SIDE - 1 <= X + wide - 1; tx++) {
       const ox = tx * SIDE - 1 - X, oz = tz * SIDE - 1 - Z, i0 = Math.max(0, -ox), i1 = Math.min(WIDE, wide - ox), j0 = Math.max(0, -oz), j1 = Math.min(WIDE, wide - oz); if (i0 >= i1 || j0 >= j1) continue
@@ -85,7 +85,7 @@ export class Stamps {
   private rolls() {
     const { of, live } = this, [from, room] = RINGS[2]; for (const l of live.values()) l.i = -1
     for (let i = from; i < from + room; i++) { const e = of.who[i]; if (!of.n[i] || !e?.alive || !this.done[i]) continue; const l = live.get(e); if (!l) live.set(e, { i, x: of.x[i], z: of.z[i] }); else if (l.i < 0 || of.n[i] > of.n[l.i]) l.i = i }
-    for (const [e, l] of live) { const { i } = l; if (i < 0) { live.delete(e); continue } const p = e.pos, d = (p.x - of.x[i]) ** 2 + (p.z - of.z[i]) ** 2; if (d < 0.0016 || d > 4 || (p.x - l.x) ** 2 + (p.z - l.z) ** 2 < 0.0016 || (e as { grounded?: boolean }).grounded === false) continue; l.x = p.x; l.z = p.z; this.roll(e, of.kind[i], of.size[i], of.x[i], of.z[i], of.yaw[i], p.x, p.z, e.yaw, p.y, of.soil[i], of.was[i]) }
+    for (const [e, l] of live) { const { i } = l; if (i < 0) { live.delete(e); continue } const p = e.pos, d = (p.x - of.x[i]) ** 2 + (p.z - of.z[i]) ** 2; if (d < 0.0016 || d > 4 || (p.x - l.x) ** 2 + (p.z - l.z) ** 2 < 0.0016 || !of._rolling(e)) continue; l.x = p.x; l.z = p.z; this.roll(e, of.kind[i], of.size[i], of.x[i], of.z[i], of.yaw[i], p.x, p.z, e.yaw, p.y, of.soil[i], of.was[i]) }
   }
   /** All wheels of something from one place to the next. */
   private roll(e: Entity | undefined, kind: number, wide: number, x0: number, z0: number, yaw0: number, x1: number, z1: number, yaw1: number, y: number, soil: number, was: number) {
@@ -129,5 +129,5 @@ export class Stamps {
 const known = new WeakMap<object, Wheel[]>()
 function wheelsOf(e: Entity | undefined, kind: number, wide: number): Wheel[] {
   let l = e && known.get(e); if (l) return l; const v = e as { rig?: { wheels: { x: number; z: number; r: number }[] }; scale?: { x: number }; kind?: string } | undefined, k = v?.scale?.x ?? 1
-  l = kind === K.wheel && v?.rig?.wheels.length ? v.rig.wheels.map((w) => ({ x: w.x * k, z: w.z * k, half: Math.max(0.03, w.r * (v.kind === 'bike' ? 0.22 : 0.4)) * k })) : kind === K.trail ? [{ x: 0, z: 0, half: 0.09 * wide }] : [1, -1].map((s) => ({ x: s * wide / 2, z: 0, half: kind === K.belt ? 0.24 * k : kind === K.runner ? 0.045 : 0.1 })); if (e) known.set(e, l); return l
+  l = kind === K.wheel && v?.rig?.wheels.length ? v.rig.wheels.map((w) => ({ x: w.x * k, z: w.z * k, half: Math.max(0.03, w.r * (v.kind === 'bike' ? 0.22 : 0.4)) * k })) : kind === K.trail ? [{ x: 0, z: 0, half: 0.09 * wide }] : [1, -1].map((s) => ({ x: s * wide / 2, z: 0, half: kind === K.belt ? 0.24 * k : Math.min(kind === K.runner ? 0.045 : 0.1, 0.11 * wide) })); if (e) known.set(e, l); return l
 }

@@ -11,7 +11,7 @@ import { Stamps } from './prints/stamp'
 
 export type { PrintKind, Soil }
 export interface GroundPrint {
-  /** Who has left it, if that was somebody of this scene. */ who?: Entity; kind: PrintKind; /** 0 a left foot, 1 a right one. */ foot: 0 | 1
+  /** Who has left it, if that was somebody of this scene. */ who?: Entity; kind: PrintKind; /** 0 a left foot, 1 a right one; of wheels 1 where their track begins. */ foot: 0 | 1
   place: Vector3; /** Which way whoever left it was looking. */ yaw: number
   /** Seconds since then. */ age: number
   /** What it was left in: 'snow', 'ash', 'sand', 'mud', 'dust', or 'wet' for a wet sole on a hard floor. */ surface: Soil
@@ -34,7 +34,7 @@ export interface LayPrintsOptions {
 /** Seconds that wet soles are seen. */ export const DRIES = 20
 /** Share of its water that a sole leaves with each step. */ const LEAVES = 0.07, /** Metres between two entries of a wheel. */ ROLLS = 0.8, /** Every sixth step they fill up a little. */ BEAT = 6
 const FEET: Record<string, PrintKind> = { round: 'round', paw: 'paw', claw: 'claw', hoof: 'hoof', web: 'web', bird: 'bird', boot: 'foot', none: 'trail' }, HARD = /stone|rock|wood|metal|tile|glass|concrete|road|path|marble|brick/
-const WHEELS: Record<string, PrintKind> = { tank: 'belt', board: 'runner', sled: 'runner' }, _v = new Vector3()
+const WHEELS: Record<string, PrintKind> = { tank: 'belt', board: 'runner', sledge: 'runner' }, _v = new Vector3()
 
 export class Prints {
   /** Set it to false and nobody leaves any more, seen or not. */ on = true
@@ -42,7 +42,7 @@ export class Prints {
   /** @internal */ readonly x = new Float64Array(ALL); /** @internal */ readonly y = new Float64Array(ALL); /** @internal */ readonly z = new Float64Array(ALL); /** @internal */ readonly yaw = new Float64Array(ALL); /** @internal */ readonly size = new Float32Array(ALL)
   /** @internal The number it has among all, 0 for none. */ readonly n = new Int32Array(ALL); /** @internal */ readonly tick = new Int32Array(ALL); /** @internal */ readonly kind = new Uint8Array(ALL); /** @internal */ readonly foot = new Uint8Array(ALL); /** @internal */ readonly soil = new Uint8Array(ALL)
   /** @internal How far its ground had filled up when it was left. */ readonly was = new Float64Array(ALL); /** @internal That now, for each soil: 1 more, and a print is gone. */ readonly fill = new Float64Array(SOILS.length)
-  /** @internal */ last = 0; private readonly head = [0, 0, 0]; private look = 0; private soles = new WeakMap<Entity, number>(); private rolled = new WeakMap<Entity, { x: number; z: number }>(); /** @internal */ readonly stamps = new Stamps(this)
+  /** @internal */ last = 0; private readonly head = [0, 0, 0]; private look = 0; private soles = new WeakMap<Entity, number>(); /** Where whatever rolls has left its last one, when it touched the ground last, and whether that was soft. */ private rolled = new WeakMap<Entity, { x: number; z: number; tick: number; soft: boolean }>(); /** @internal */ readonly stamps = new Stamps(this)
   /** @internal */ constructor(readonly g: Game) {}
 
   // ---- questions ----
@@ -57,8 +57,8 @@ export class Prints {
   /** Lays a trail that somebody has left before the scene began: g.prints.lay([[0, 0], [10, 4], [18, 0]], { kind: 'paw', who: wolf }). The last point is the newest end. */
   lay(points: Place[], o: LayPrintsOptions = {}) {
     check(o, 'LayPrintsOptions', 'g.prints.lay'); const { g } = this; if (!Array.isArray(points) || points.length < 2 || typeof points[0] === 'number') fail('g.prints.lay() takes a list of points.', "Example: g.prints.lay([[0, 0], [10, 4], [18, 0]], { kind: 'paw' })."); const kind = pickNamed(Object.fromEntries(PRINT_KINDS.map((k, i) => [k, i + 1])), o.kind ?? 'foot', 'kind', 'g.prints.lay') - 1, rolls = kind >= PRINT_KINDS.indexOf('wheel') && kind < PRINT_KINDS.indexOf('trail'), size = o.size ?? (rolls ? 1.4 : 1.78), stride = o.stride ?? (rolls ? ROLLS : 0.42 * size)
-    const l = points.map((p) => toVec(p, new Vector3(), undefined, 'g.prints.lay')); let left = 0, foot = 0, soft = 0, all = 0; const age = Math.round((o.age ?? 0) * 60)
-    for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], dx = b.x - a.x, dz = b.z - a.z, d = Math.sqrt(dx * dx + dz * dz); if (d < 1e-6) continue; const yaw = yawOf(dx, dz); for (; left <= d; left += stride) { const t = left / d, k = rolls ? 0 : (foot ? -0.055 : 0.055) * size, x = a.x + dx * t + dz / d * k, z = a.z + dz * t - dx / d * k, y = g.groundAt(x, z), s = this.soilAt(x, y, z, g.surfaceAt?.(x, z) ?? 'stone'); all++; if (s >= 0) { soft++; this.add(1, o.who, kind, foot, x, y, z, yaw, size, s, g.clock.tick - age) } foot = 1 - foot } left -= d }
+    const l = points.map((p) => toVec(p, new Vector3(), undefined, 'g.prints.lay')); let left = 0, foot = 0, soft = 0, all = 0, on = false; const age = Math.round((o.age ?? 0) * 60)
+    for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], dx = b.x - a.x, dz = b.z - a.z, d = Math.sqrt(dx * dx + dz * dz); if (d < 1e-6) continue; const yaw = yawOf(dx, dz); for (; left <= d; left += stride) { const t = left / d, k = rolls ? 0 : (foot ? -0.055 : 0.055) * size, x = a.x + dx * t + dz / d * k, z = a.z + dz * t - dx / d * k, y = g.groundAt(x, z), s = this.soilAt(x, y, z, g.surfaceAt?.(x, z) ?? 'stone'); all++; if (s >= 0) { soft++; this.add(1, o.who, kind, rolls ? on ? 0 : 1 : foot, x, y, z, yaw, size, s, g.clock.tick - age) } on = s >= 0; foot = 1 - foot } left -= d }
     if (all && !soft) fail('g.prints.lay(): nothing there keeps a print.', "Prints show in snow, ash, sand and mud: { biome: 'snow' }, weather 'snow', g.veil('ash').fill(), or the sand of a shore.")
   }
 
@@ -81,11 +81,13 @@ export class Prints {
     const look = c.made?.look, kind = PRINT_KINDS.indexOf(look ? look.feet === 'hoof' && look.ears === 'horse' ? 'horseshoe' : look.feet === 'claw' && look.material === 'fuzzy' ? 'paw' : FEET[look.feet ?? 'round'] ?? 'round' : 'foot'), tall = (c.height ?? 1.78) * (look ? 1.25 : 1), ring = c.player ? 0 : 1, s = this.soilAt(p.x, p.y, p.z, surface), wet = this.soles.get(e) ?? 0
     if (s >= 0) { this.add(ring, e, kind, p.foot, p.x, p.y, p.z, p.yaw, tall, s); if (wet) this.soles.set(e, wet * 0.6) } else if (wet > 0.1) { if (HARD.test(surface)) this.add(ring, e, kind, p.foot, p.x, p.y, p.z, p.yaw, tall, 5); this.soles.set(e, wet - LEAVES) }
   }
-  /** @internal He is in the water, and his soles will be wet. */ _wets(e: Entity) { this.soles.set(e, 1) }
+  /** @internal He is in the water, and his soles will be wet. */ _wets(e: Entity) { if (!this.g._alone) this.soles.set(e, 1) }
   /** @internal Something rolls or slides over the ground; asked in every step. wide: metres between its two tracks. */
   _rolls(e: Entity, kind: string, surface: string, wide: number) {
-    if (!this.on) return; const r = this.rolled.get(e); const { pos: p } = e, d = r ? (p.x - r.x) ** 2 + (p.z - r.z) ** 2 : Infinity; if (d < ROLLS * ROLLS) return; const s = this.soilAt(p.x, p.y, p.z, surface); if (r) { r.x = p.x; r.z = p.z } else this.rolled.set(e, { x: p.x, z: p.z }); if (s >= 0) this.add(2, e, PRINT_KINDS.indexOf(WHEELS[kind] ?? 'wheel'), 0, p.x, p.y, p.z, e.yaw, wide, s)
+    const { g, rolled } = this, { tick } = g.clock, { pos: p } = e; if (!this.on || g._alone /* a step that is only foreseen */) return; let r = rolled.get(e); if (!r) rolled.set(e, r = { x: Infinity, z: 0, tick: -9, soft: false }); const flew = tick - r.tick > 3; r.tick = tick; if ((p.x - r.x) ** 2 + (p.z - r.z) ** 2 < ROLLS * ROLLS) return
+    const s = this.soilAt(p.x, p.y, p.z, surface), begins = flew || !r.soft; r.x = p.x; r.z = p.z; r.soft = s >= 0; if (s >= 0) this.add(2, e, PRINT_KINDS.indexOf(WHEELS[kind] ?? 'wheel'), begins ? 1 : 0, p.x, p.y, p.z, e.yaw, wide, s)
   }
+  /** @internal Is it on the ground just now? */ _rolling(e: Entity) { const r = this.rolled.get(e); return !!r && this.g.clock.tick - r.tick < 4 }
   /** @internal Is a track in that ground pressed into it? Then nobody paints one on it. */ _keeps(surface: string) { return this.on && /snow|sand|mud|ash/.test(surface) }
   /** @internal */ _tick() {
     const { g, fill } = this, { tick } = g.clock; if (!this.last) return
