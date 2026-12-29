@@ -111,7 +111,7 @@ const truck: Record<string, Maker> = {
   },
 }
 /** The same design, larger. */
-const bigger = (m: Maker, k: number): Maker => (s, o) => { const b = m(s, o); for (let i = 0; i < s.p.length; i++) s.p[i] *= k; for (const x of s.bones) x.at = [x.at[0] * k, x.at[1] * k, x.at[2] * k]; const v = (p: P3): P3 => [p[0] * k, p[1] * k, p[2] * k]; return { ...b, size: v(b.size), seat: v(b.seat), exhausts: b.exhausts?.map(v), flame: (b.flame ?? 1) * k, wheels: b.wheels.map((w) => ({ ...w, r: w.r * k, x: w.x * k, y: w.y * k, z: w.z * k })) } }
+const bigger = (m: Maker, k: number): Maker => (s, o) => { const b = m(s, o); for (let i = 0; i < s.count * 3; i++) s.p[i] *= k; for (const x of s.bones) x.at = [x.at[0] * k, x.at[1] * k, x.at[2] * k]; const v = (p: P3): P3 => [p[0] * k, p[1] * k, p[2] * k]; return { ...b, size: v(b.size), seat: v(b.seat), exhausts: b.exhausts?.map(v), flame: (b.flame ?? 1) * k, wheels: b.wheels.map((w) => ({ ...w, r: w.r * k, x: w.x * k, y: w.y * k, z: w.z * k })) } }
 const buggy: Record<string, Maker> = {
   dune: bigger(karts.dune, 1.32),
   beach(s, o) {
