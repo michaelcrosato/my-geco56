@@ -60,7 +60,7 @@ export class Scout {
   }
   /** Where one could be a beat later, if this were pressed now. */
   private tries(from: Way, act: number, steer: number, lift: number) {
-    const { o, trial: w, on, by, many, beat } = this, m = o.into; if (act && !this.may(from, act, m)) return; w.copy(from); w.steer = steer; w.lift = lift; if (act) { w.cool = o.rest; w.gain -= o.pains ?? 0.45 } else { w.cool -= beat * DT; if (steer !== from.steer) w.gain -= 0.04; if (lift !== from.lift) w.gain -= 0.04 }
+    const { o, trial: w, on, by, many, beat } = this, m = o.into; if (act && !this.may(from, act, m)) return; w.copy(from); w.steer = steer; w.lift = lift; if (act) { w.cool = o.rest; w.gain -= (o.pains ?? 0.45) + (act === LEFT || act === RIGHT ? (on[0] - o.from) * 0.004 /* aside sooner rather than later */ : 0) } else { w.cool -= beat * DT; if (steer !== from.steer) w.gain -= 0.04; if (lift !== from.lift) w.gain -= 0.04 }
     for (let i = 0; i < beat; i++) { step(w, i ? NONE : act, on[i], on[i + 1], by[i], many[i], m, DT); if (w.met) { this.hit.set(w.met, (this.hit.get(w.met) ?? 0) + 1); return } if (w.mode === OUT) return }
     if (o.prizes) this.gather(w, on[0], on[beat])
     // Two ways that have come to the same place are one from here on: the better one is remembered.
@@ -73,7 +73,7 @@ export class Scout {
   private gather(w: Way, from: number, to: number) { const l = this.o.prizes!, who = this.o.who ?? 0; for (let i = this.taken; i < l.length && l[i].s <= to; i++) { const p = l[i]; if (p.s > from && !(p.got! & who) && Math.abs(p.x - w.x) < 0.8 && p.y > w.y - 0.3 && p.y < w.y + 1.9) w.gain += p.worth } }
   /** All that makes a difference for what comes, as one number. */
   private key(w: Way) {
-    const c = w.cool > 0 ? Math.min(15, Math.ceil(w.cool / (this.beat * DT))) : 0, { lanes, rows } = this.o.into; let k = w.mode * 8 + w.lane; k = k * 16 + (lanes && w.k < 1 ? 1 + Math.floor(w.k * 13) : 0); k = k * 128 + Math.max(0, Math.min(127, Math.round(w.x * this.fine) + 64)); k = k * 64 + Math.max(0, Math.min(63, Math.round(w.y * (rows && !lanes ? this.fine : 6)) + 4)); k = k * 16 + c
+    const c = w.cool > 0 ? Math.min(15, Math.ceil(w.cool / (this.beat * DT))) : 0, { lanes, rows } = this.o.into; let k = (w.mode * 8 + w.lane) * 2 + +(w.turned > this.s - 60) /* the corner here is behind him */; k = k * 16 + (lanes && w.k < 1 ? 1 + Math.floor(w.k * 13) : 0); k = k * 128 + Math.max(0, Math.min(127, Math.round(w.x * this.fine) + 64)); k = k * 64 + Math.max(0, Math.min(63, Math.round(w.y * (rows && !lanes ? this.fine : 6)) + 4)); k = k * 16 + c
     return rows ? k * 8 + w.row : k * 64 + (w.mode === AIR ? Math.max(0, Math.min(63, Math.round(w.vy * 1.5) + 40)) : w.mode === DUCK ? Math.min(63, Math.ceil(Math.max(0, w.low) * 14)) : 0)
   }
   private ends() {

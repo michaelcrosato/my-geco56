@@ -87,7 +87,7 @@ export class RunnerThing {
   /** How large it is, in metres. */ long = 0.4; wide = 2; h = 1
   /** Somebody has run into it. */ hit = false
   /** @internal The numbers of the lanes, counted from the left, and of the rows. */ lanes: number[] = []; rows: number[] = []
-  /** @internal */ speed = 0; /** @internal */ side = 0; /** @internal */ dice = 0; /** @internal What is seen of it, and if that is a model of the game's own how it stands there. */ look?: RunnerModel; /** @internal */ fit?: Fit; /** @internal */ box?: Box
+  /** @internal */ speed = 0; /** @internal */ side = 0; /** @internal */ dice = 0; /** @internal What is seen of it, and if that is a model of the game's own how it stands there. */ look?: RunnerModel; /** @internal */ fit?: Fit; /** @internal */ box?: Box; /** @internal The piece it belongs to. */ piece?: RunnerPiece
   constructor(/** 'low' 'high' 'wall' 'deck' 'ramp' 'rail' 'gap' 'side' 'comes' 'rolls' */ readonly kind: ThingKind, readonly o: RunnerThingOptions = {}) {}
 }
 /** @internal What lies or stands there and stops nobody. */
@@ -110,8 +110,10 @@ export class RunnerPiece {
   readonly things: RunnerThing[] = []; /** @internal */ readonly rows: CoinRow[] = []; /** @internal */ readonly scenes: Scene[] = []; /** @internal */ readonly gifts: GiftSpot[] = []; /** @internal */ readonly targets: TargetSpot[] = []; /** @internal */ readonly whens: When[] = []
   /** @internal Metres along the way at which it begins, and where the last of it ends. */ readonly s: number; end: number; /** @internal */ turn = 0
   /** Dice of its own: the same piece at the same place comes out alike on every machine. */ readonly rng: Rng
-  constructor(readonly name: string, s: number, /** Metres of the way for each metre said here: 1 at the first speed. */ readonly stretch: number, /** Metres from the beginning of the run. */ readonly at: number, /** How hard it may be: 0 at the beginning, 1 at the last speed. */ readonly hard: number, /** Its length, if the piece says one. */ readonly long: number, private readonly g: Ground, seed: string) { this.s = this.end = s; this.rng = new Rng(seed) }
+  /** Where whoever goes the best way comes from: the lane, 0 is the middle, or metres to its right, and for whoever flies the row. Something there gives him something to do. */ readonly came: { lane: number; row: number }
+  constructor(readonly name: string, s: number, /** Metres of the way for each metre said here: 1 at the first speed. */ readonly stretch: number, /** Metres from the beginning of the run. */ readonly at: number, /** How hard it may be: 0 at the beginning, 1 at the last speed. */ readonly hard: number, /** Its length, if the piece says one. */ readonly long: number, private readonly g: Ground, seed: string, x = 0, y = 0) { this.s = this.end = s; this.rng = new Rng(seed); const { m } = g; this.came = { lane: m.lanes ? clamp(Math.round(x / m.wide + (m.lanes - 1) / 2), 0, m.lanes - 1) - (m.lanes >> 1) : x, row: m.rows ? clamp(Math.round((y - m.floor) / m.high), 0, m.rows - 1) : 0 } }
   /** How many lanes there are; 0 where one steers freely. */ get lanes() { return this.g.free ? 0 : this.g.m.lanes }
+  /** How many rows one flies in, one over the other; 0: one runs. */ get rowsHigh() { return this.g.m.rows }
   /** Metres from the middle of the way to its edge. */ get edge() { const { m, free } = this.g; return free ? m.edge : m.lanes * m.wide / 2 }
 
   private place(at: number, who: string) { if (!(at >= 0 && at < 5000)) fail(`p.${who}(${at}) is not on it.`, `Say how many metres from its beginning: p.${who}(20).`); return this.s + at * this.stretch }
@@ -126,6 +128,7 @@ export class RunnerPiece {
   private across(l: RunnerLanes, wide: number): [number, number][] {
     const e = this.g.m.edge, at = (x: RunnerLane): [number, number] => { const c = x === 'left' ? -e * 0.62 : x === 'right' ? e * 0.62 : x === 'middle' ? 0 : +x; return [c - wide / 2, c + wide / 2] }; return l === 'all' ? [[-e - 0.6, e + 0.6]] : Array.isArray(l) ? l.map(at) : [at(l)]
   }
+  private adds(t: RunnerThing) { t.piece = this; this.things.push(t) }
   /** Says something once in a run. */ private says(what: string, fix: string) { const { told } = this.g; if (told.has(what)) return; told.add(what); warn(what, fix) }
   /** Is there no sense in such a thing for those who run here? Then it is said, with what there is. */
   private lacks(kind: ThingKind) { const { can, why } = this.g; if (can.has(kind)) return false; this.says(`g.runner: p.${CALLS[kind]} lays nothing here: ${why}.`, `Take ${[...can].map((k) => `p.${CALLS[k]}`).join(', ')}; each of them takes a model of yours: { model }.`); return true }
@@ -143,14 +146,14 @@ export class RunnerPiece {
       if (m.rows) {
         // Rows that lie one over the other are one box. There may be a window between two of them.
         const rows = [...o.rows !== undefined ? [o.rows].flat() : solid === 'low' ? [0] : solid === 'high' ? [m.rows - 1] : Array.from({ length: m.rows }, (_, i) => i)].sort((p, q) => p - q); t.rows = rows; const box = (from: number, to: number) => { y0 = from ? rowY(m, from) - m.high * 0.46 + 0.4 : -1; const y1 = rowY(m, to) + m.high * 0.46 + 0.4; return { kind: solid, s0: s, s1: s + t.long, x0: a.x0, x1: a.x1, y0, y1, of: t } }
-        for (let i = 0, from = rows[0]; i < rows.length; i++) if (rows[i + 1] !== rows[i] + 1) { t.solids.push(box(from, rows[i])); from = rows[i + 1] } t.y = t.solids[0].y0; t.h = t.solids[t.solids.length - 1].y1 - t.y; this.things.push(t); out.push(t); continue
+        for (let i = 0, from = rows[0]; i < rows.length; i++) if (rows[i + 1] !== rows[i] + 1) { t.solids.push(box(from, rows[i])); from = rows[i + 1] } t.y = t.solids[0].y0; t.h = t.solids[t.solids.length - 1].y1 - t.y; this.adds(t); out.push(t); continue
       }
       // What one sees is what one meets: a model of the game's own says how high and how long the thing is.
       const b = t.box = g.box(t.look); if (b) {
         const f = t.fit = fitOf(kind, b, { span: t.wide, lanes: a.lanes.length, lane: m.wide - 0.14, h: o.h ?? (kind === 'deck' && !o.model ? g.deck : undefined), long: said, usual, under: g.under, hop: g.hop, side: 0 }); t.h = f.h; t.long = f.long; if (free && o.wide === undefined && lanes !== 'all') { t.wide = f.wide; a.x0 = t.x - f.wide / 2; a.x1 = t.x + f.wide / 2 }
         if (f.told) this.says(`g.runner: a model for p.${call}${o.model ? '' : ` (style things.${call})`} ${f.told[0]}.`, f.told[1])
       }
-      if (solid === 'high') t.y = y0 = g.under; t.solids.push({ kind: solid, s0: s, s1: s + t.long, x0: a.x0, x1: a.x1, y0, y1: y0 + t.h, of: t }); this.things.push(t); out.push(t); this.end = Math.max(this.end, s + t.long)
+      if (solid === 'high') t.y = y0 = g.under; t.solids.push({ kind: solid, s0: s, s1: s + t.long, x0: a.x0, x1: a.x1, y0, y1: y0 + t.h, of: t }); this.adds(t); out.push(t); this.end = Math.max(this.end, s + t.long)
     } return out
   }
 
@@ -169,12 +172,12 @@ export class RunnerPiece {
   /** A hole in the ground, so many metres long: one jumps it, or falls. Longer than a jump it needs a rail, a deck or a wall to run along. */
   gap(at: number, long = 4, lanes: RunnerLanes = 'all'): RunnerThing {
     if (this.lacks('gap')) return new RunnerThing('gap'); const { m, free } = this.g, s = this.place(at, 'gap'), all = lanes === 'all', t = new RunnerThing('gap'), l = long * this.stretch, spans = free ? this.across(lanes, 3) : this.lanesOf(lanes, 'gap').map((i): [number, number] => [laneX(m, i) - m.wide / 2, laneX(m, i) + m.wide / 2])
-    t.s = s; t.long = l; t.h = 0; t.dice = this.rng.next(); for (const [x0, x1] of all ? [[-99, 99] as [number, number]] : spans) t.solids.push({ kind: 'gap', s0: s, s1: s + l, x0, x1, y0: -99, y1: 0, of: t }); t.x = all ? 0 : (t.solids[0].x0 + t.solids[t.solids.length - 1].x1) / 2; t.wide = all ? this.edge * 2 : t.solids[t.solids.length - 1].x1 - t.solids[0].x0; if (!all && !free) t.lanes = this.lanesOf(lanes, 'gap'); this.things.push(t); this.end = Math.max(this.end, s + l); return t
+    t.s = s; t.long = l; t.h = 0; t.dice = this.rng.next(); for (const [x0, x1] of all ? [[-99, 99] as [number, number]] : spans) t.solids.push({ kind: 'gap', s0: s, s1: s + l, x0, x1, y0: -99, y1: 0, of: t }); t.x = all ? 0 : (t.solids[0].x0 + t.solids[t.solids.length - 1].x1) / 2; t.wide = all ? this.edge * 2 : t.solids[t.solids.length - 1].x1 - t.solids[0].x0; if (!all && !free) t.lanes = this.lanesOf(lanes, 'gap'); this.adds(t); this.end = Math.max(this.end, s + l); return t
   }
   /** A wall beside the way to run along: whoever presses towards it from the outer lane is on it until its end or a jump. */
   side(at: number, side: 'left' | 'right', o: RunnerThingOptions = {}): RunnerThing {
     const t = new RunnerThing('side', o), { g } = this; if (this.lacks('side')) return t; g.knows(o.model, 'p.side'); const s = this.place(at, 'side'), d = side === 'left' ? -1 : 1, long = (o.long ?? 12) * this.stretch, x = d * (this.edge + 0.04) /* where he runs; it stands half of him further out */; t.s = s; t.long = long; t.x = x + d * 0.3; t.h = o.h ?? 3.4; t.wide = 0.5; t.side = d; t.dice = this.rng.next(); t.look = o.model ?? g.looks('side', t.dice); if (this.bare(t, at)) return t
-    const b = t.box = g.box(t.look); if (b) t.h = (t.fit = fitOf('side', b, { span: t.wide, lanes: 0, lane: 2, h: o.h, long, usual: long, under: 0, hop: 1, side: d })).h; t.solids.push({ kind: 'side', s0: s - 2.5, s1: s + long, x0: x, x1: x, y0: 1, y1: t.h, to: d, of: t }); this.things.push(t); this.end = Math.max(this.end, s + long); return t
+    const b = t.box = g.box(t.look); if (b) t.h = (t.fit = fitOf('side', b, { span: t.wide, lanes: 0, lane: 2, h: o.h, long, usual: long, under: 0, hop: 1, side: d })).h; t.solids.push({ kind: 'side', s0: s - 2.5, s1: s + long, x0: x, x1: x, y0: 1, y1: t.h, to: d, of: t }); this.adds(t); this.end = Math.max(this.end, s + long); return t
   }
   /** Something that comes along a lane towards whoever runs, to be gone round. */
   mover(at: number, lane: RunnerLanes = 'middle', o: RunnerMoverOptions = {}): RunnerThing {

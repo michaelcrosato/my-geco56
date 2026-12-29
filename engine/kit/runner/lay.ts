@@ -40,6 +40,7 @@ export class Layer {
     this.plans = [...o.plans, ...own.map(([name, f]): Plan => ({ name, build: (p) => f.build(p, b), long: 0, from: 0, to: Infinity, weight: (f.weight ?? 1) * Math.min(k, 1e6), hard: f.hard, own: true }))]
     if (!this.plans.length) fail('g.runner: there is nothing to lay on the way.', 'Leave pieces out, or give some: pieces: { market(p) { p.low(20, "left") } }.')
   }
+  /** Where the way through the last piece ended. */ private readonly came = { x: 0, y: 0 }
   /** What a proof goes by at a place. */
   private readonly rule = (s: number, m: Manner) => strict(manner(m, this.o.share(s), this.o.height), this.o.speed(s))
 
@@ -57,7 +58,7 @@ export class Layer {
   }
   /** Lays down what is on it. later: so often it begins a little further on, for whoever has to come over from the other side. */
   private build(plan: Plan, seed: string, turn: number, later: number) {
-    const { o } = this, from = this.ready, v = o.speed(from), s = from + later * LEAD * v, stretch = Math.pow(v / o.ground.v0, 0.72), piece = new RunnerPiece(plan.name, s, stretch, s, o.share(s), plan.long, o.ground, seed)
+    const { o } = this, from = this.ready, v = o.speed(from), s = from + later * LEAD * v, stretch = Math.pow(v / o.ground.v0, 0.72), piece = new RunnerPiece(plan.name, s, stretch, s, o.share(s), plan.long, o.ground, seed, this.came.x, this.came.y)
     guard(`runner piece "${plan.name}"`, () => plan.build(piece)); let to = Math.max(piece.end, s + plan.long * stretch, s + 0.6 * v)
     if (piece.turn) { const at = Math.round((to + 1.05 * v) * 2) / 2; o.way.corner(at, piece.turn); const q: Solid = { kind: 'corner', s0: at - 2.75 - 0.8 * v, s1: at - 2.75 + 0.06 * v + 0.5, x0: -99, x1: 99, y0: 0, y1: 9, to: piece.turn, of: piece }; o.field.add(q); to = at + 0.9 * v }
     to += REST * v; for (const t of piece.things) { if (t.kind === 'gap') o.way.straight(t.s - 1, t.s + t.long + 1); if (t.kind === 'deck' || t.kind === 'rail' || t.kind === 'side') o.way.straight(t.s, t.s + t.long); for (const q of t.solids) { o.field.add(q); this.told.solids++ } }
@@ -89,7 +90,7 @@ export class Layer {
     }
   }
   private close(w: NonNullable<Layer['work']>) {
-    const { scout } = this, path = scout.path(), coins: Prize[] = [], { piece } = w; this.told.pieces++; this.told.presses += path.filter((p) => p.act).length; w.path = path; this.coins(w, coins); this.gift(w); this.ready = w.to; this.fresh.push({ piece, coins, gifts: piece.gifts.map((x) => ({ s: x.s, x: x.x, y: x.y, worth: 8, gift: x })), from: w.from, to: w.to, path }); this.work = undefined
+    const { scout } = this, path = scout.path(), coins: Prize[] = [], { piece } = w; this.told.pieces++; this.told.presses += path.filter((p) => p.act).length; w.path = path; const end = this.along(w).at(-1); if (end) { this.came.x = end.x; this.came.y = end.y } this.coins(w, coins); this.gift(w); this.ready = w.to; this.fresh.push({ piece, coins, gifts: piece.gifts.map((x) => ({ s: x.s, x: x.x, y: x.y, worth: 8, gift: x })), from: w.from, to: w.to, path }); this.work = undefined
   }
   /** Where one is who goes through as was found. */
   private along(w: NonNullable<Layer['work']>) {
