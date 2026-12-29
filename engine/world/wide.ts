@@ -111,7 +111,7 @@ export class Wide {
   /** @internal All that has grown there and is solid. */ trunks(x0: number, z0: number, x1: number, z1: number, fn: (x: number, y: number, z: number, r: number, h: number) => void) { this.woods?.trunks(x0, z0, x1, z1, fn) }
   /** From now on physics asks this land. */
   collide() { this.g.physics.land = this; this.g.physics.dirty = true }
-  finish() { this.collide() }
+  finish() { if (this.g.physics.land !== this) this.collide() }
   /** Water that lay at one height lies at another now. Land that is lower, but where it does not reach, stays dry to the eye. */
   soak(x0: number, z0: number, x1: number, z1: number, was: number | ((x: number, z: number, sea: number) => boolean), now: number, reaches: (x: number, z: number) => boolean) {
     const old = typeof was === 'number' ? Math.fround(was) : 0; this.stamp([Math.max(-1e6, x0), Math.max(-1e6, z0), Math.min(1e6, x1), Math.min(1e6, z1)], (t) => t.each(x0, z0, x1, z1, (k, x, z) => { if (typeof was === 'number' ? t.sea[k] === old : was(x, z, t.sea[k])) t.sea[k] = t.h[k] < now && !reaches(x, z) ? -1000 : now }))

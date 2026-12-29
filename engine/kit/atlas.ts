@@ -57,8 +57,8 @@ const SIGHTS: Record<string, string> = texts({ /* a sight, its name on a map, ma
 
 interface Kit { places: MapPlace[]; sights: number; open: Map<Player, Atlas> }
 const kits = new WeakMap<Game, Kit>(), kitOf = (g: Game): Kit => { let k = kits.get(g); if (!k) kits.set(g, k = { places: [], sights: 0, open: new Map() }); return k }
-/** The names of places that have been found: part of the round, so that a checkpoint keeps them. */
-const foundOf = (g: Game): string[] => (g.state as any).$found ??= []
+/** The names of places that have been found: part of the round, so that a checkpoint keeps them. There is no list before the first one: a picture that asked would make it, and pictures come at other moments on every machine. */
+const foundOf = (g: Game): readonly string[] => (g.state as any).$found ?? NONE, NONE: readonly string[] = []
 /** The landscape's own sights belong to it wherever somebody can look at a map. */
 function sights(g: Game, k: Kit) {
   const l = g.land?.landmarks; if (!l || k.sights === l.length || !g.inputs.index.has('map') && !g.land!.soil.wide) return
@@ -217,6 +217,6 @@ export const atlasPlugin: Plugin = {
   },
 }
 function find(g: Game, K: Kit, q: MapPlace, p: Player) {
-  foundOf(g).push(q.name); if (q.quiet) return; const all = K.places.filter((x) => !x.quiet), n = all.filter((x) => x.found).length
+  ((g.state as any).$found ??= []).push(q.name); if (q.quiet) return; const all = K.places.filter((x) => !x.quiet), n = all.filter((x) => x.found).length
   void g.hud.banner(title(q), q.o.text ? shown(q.o.text) : all.length > 1 ? t`Discovered: ${n} of ${all.length}` /* a place on the map; below its name */ : t`Discovered` /* a place on the map; below its name */); g.music?.stinger?.('discovery'); g.emit('found', q, p)
 }

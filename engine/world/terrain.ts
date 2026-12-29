@@ -128,9 +128,9 @@ export class Terrain implements Grid {
     }
     return hit
   }
-  /** Call after changing heights or masks: collider, normals (with hollows and the height of the water beside them), and the pictures the shaders read. */
+  /** Call after changing heights or masks: normals (with hollows and the height of the water beside them), and the pictures the shaders read. Whoever changes heights later on calls collide() on the same step: this here waits for the next picture, and pictures come at other moments on every machine. */
   finish() {
-    this.collide(); const { normals, spans } = known.get(nameOf(this.h, this.sea, this.xs), () => ({ normals: this.slopes(), spans: this.measure() })); this.normals.set(normals); this.spans = spans
+    if (!this.body) this.collide(); const { normals, spans } = known.get(nameOf(this.h, this.sea, this.xs), () => ({ normals: this.slopes(), spans: this.measure() })); this.normals.set(normals); this.spans = spans
     this.tNormal.clearUpdateRanges(); this.tHeight.needsUpdate = this.tNormal.needsUpdate = this.tMask.needsUpdate = true; this.stale = true
   }
   private slopes() {

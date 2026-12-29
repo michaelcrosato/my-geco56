@@ -92,3 +92,11 @@ test('rivers run downhill in beds without grass, and out into open water', async
     const e = r.at(-1); let open = 0; for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, d = e.w / 2 + 1.2; if (w.height(e.x + Math.cos(a) * d, e.z + Math.sin(a) * d) < w.level) open++ } return { up, dry, grass, open } }) })
   assert.ok(l.length > 1, `${l.length} rivers`); for (const r of l) assert.ok(r.up <= 0 && r.dry < 0 && r.grass < 0.1 && r.open >= 6, JSON.stringify(r)); assert.deepEqual(await s.errors(), []); await s.close()
 })
+// Pictures come at other moments on every machine, and somebody who joins late runs through all steps with hardly any. Once the next picture after flatten() made the ground solid a second time, and crates lay a tenth of a millimetre apart.
+for (const size of [400, 4000]) test(`crates on a land of ${size} m that is reshaped in play lie the same on a machine that draws and on one that does not`, async () => {
+  const seen = []; for (const draws of [true, false]) {
+    const s = await play(`${LAND().replace('4000', size)}; const w = g.state.w; for (let i = 0; i < 6; i++) g.box({ size: 0.7, pos: [33 + i * 0.4, w.height(33, 3) + 1 + i, 3], body: 'dynamic' }); const e = g.character('knight_m', { pos: [30, 0] }); g.update(() => { const a = Math.floor(g.clock.tick / 40) * 1.7; e.move({ x: Math.sin(a), z: Math.cos(a) }) }); g.every(1, () => { w.flatten([44, g.clock.tick % 120 ? 0 : 6], 3) })`, { blind: true })
+    seen.push(await s.page.evaluate(async (draws) => { const { g } = window.__geco, P = g.physics, flush = P.flush; P.flush = function () { if (g._inTick) flush.call(this) } /* tools may do that at any time, games only within a step */; let inner = 0; const step = P.world.step; P.world.step = function (...a) { inner++; return step.apply(this, a) }; for (let i = 0; i < 300; i++) { await g._tick(); if (draws) g._frame(1 / 60, 1, false) } return { inner, all: g.entities.map((e) => [...e.pos.toArray(), ...e.quat.toArray()]) } }, draws)); assert.deepEqual(await s.errors(), []); await s.close()
+  }
+  assert.ok(seen[0].all.length === 7 && seen[0].all.every(([, y]) => y > -5)); assert.deepEqual(seen[0], seen[1])
+})
