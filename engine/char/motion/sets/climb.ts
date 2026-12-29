@@ -264,10 +264,10 @@ function meets(b: Body, hang: boolean): Track | undefined {
 }
 /** A line for hands is a little over them: there runs the wheel of the handle that he holds. */
 const under = (b: Body, r: Track) => r.hang ? b.h * (b.e._strap ?? b.e._reach) : 0
-/** Each foot stays on the line as it curves. Lead with the knee that was up during the jump. */
+/** Each foot stays on the line as it curves, or on the board that slides on it. Lead with the knee that was up during the jump. */
 function stands(b: Body, r: Track) {
-  const { pos: p, yaw } = b, s = Math.sin(yaw), c = Math.cos(yaw), way = b.e.skills.rate < 0 ? -1 : 1, front = b.body.side ? 'footL' : 'footR'; for (const l of FEET) {
-    const h = b.holds[l]; if (!h) continue; const at = h.grip.at, k = b.mark + way * armsOf(b, l === front ? 0.19 : -0.17); r.at(r.closed ? (k % r.length + r.length) % r.length : clamp(k, 0, r.length), _b).sub(p); at.x = _b.x * c - _b.z * s; at.y = _b.y; at.z = _b.x * s + _b.z * c
+  const { pos: p, yaw } = b, deck = b.toy ? b.toy.deck : 0, s = Math.sin(yaw), c = Math.cos(yaw), way = b.e.skills.rate < 0 ? -1 : 1, front = b.body.side ? 'footL' : 'footR'; for (const l of FEET) {
+    const h = b.holds[l]; if (!h) continue; const at = h.grip.at, k = b.mark + way * armsOf(b, l === front ? 0.19 : -0.17); r.at(r.closed ? (k % r.length + r.length) % r.length : clamp(k, 0, r.length), _b).sub(p); at.x = _b.x * c - _b.z * s; at.y = _b.y + deck; at.z = _b.x * s + _b.z * c
   }
 }
 const ride = (hang: boolean): Pick<HeroMove, 'starts' | 'when' | 'begin' | 'step' | 'end' | 'cut' | 'on'> => ({

@@ -36,6 +36,7 @@ export class Toy {
   /** From here on it is drawn by itself. As long as nobody has touched it, it is one of many. */
   private own() { if (this.pairs.size) return; void (this.e as Prop).object; for (const name of PARTS[this.kind] ?? []) { const at = (this.e as Prop).part(name)?.position; if (at) this.pairs.set(name, at.clone()) } }
   /** By which numbers it rolls. An instrument has none. */ get n(): Numbers | undefined { return RIDES[this.kind as Ride] }
+  /** Metres that his soles are over a rail when he slides along it. */ get deck() { return this.n && this.rider ? 0.85 * this.n.high * this.rider.hips / 0.932 : 0 }
   /** He steps on it. */
   takes(b: Body) { this.own(); b.toy?.leaves(); this.rider = b; b.toy = this; this.lean = this.tuck = 0; this.shown = this.out = this.hooked = false; this.e.data.$rider = b.e; this.e.emit('enter', b.e) }
   /** He is off it, and it stands beside him, or where he was before somebody put him elsewhere. */

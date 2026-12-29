@@ -20414,6 +20414,11 @@
    "doc": "",
    "members": [
     {
+     "name": "deck",
+     "sig": "deck: number",
+     "doc": "Metres that his soles are over a rail when he slides along it."
+    },
+    {
      "name": "drift",
      "sig": "drift: Vector3",
      "doc": ""

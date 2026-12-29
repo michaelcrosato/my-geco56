@@ -170,7 +170,7 @@ export class Poser implements Look {
     const { c, rope } = this, on = c.skills.state === 'swing', k = this.hung = damp(this.hung, on ? 1 : 0, 12, dt); this.high = 0; if (!on && k < 0.01) { rope.copy(UP); return } if (on) rope.lerp(c.skills._up(_v), 1 - Math.exp(-20 * dt)).normalize()
     const h = c.height, P = c.pivot; P.quaternion.setFromUnitVectors(UP, _w.copy(rope).applyQuaternion(_q.copy(c._ob.quaternion).invert())).slerp(_q.identity(), 1 - k); _v.set(0, -h, 0).applyQuaternion(P.quaternion); P.position.x = _v.x; P.position.z = _v.z; this.high = _v.y + h
   }
-  private hung = 0; private high = 0; private readonly rope = new Vector3(0, 1, 0)
+  private hung = 0; private high = 0; /** Metres that he is higher because of what is under his feet on a rail. */ private deck = 0; private readonly rope = new Vector3(0, 1, 0)
   snap() { if (this.old) return; this.spun = 0; this.rising = false; this.dismount = undefined; this.lastEdge = undefined; this.seatLift = this.downhill = this.afterSlide = 0; this.openGround = this.slopeTime = -1; this.toeBend.fill(0); this.kneeAngle.fill(0); this.streaks(); this.aloft?.clear(); this.join.clear(); this.springs.clear(); this.limbs.clear(); this.habits?.clear(); this.hair?.clear(); this.cape?.clear(); this.mantle?.clear() }
 
   frame(before: Cue, now: Cue, alpha: number, dt: number, care: Care) {
@@ -180,7 +180,7 @@ export class Poser implements Look {
     this.posture.swift = this.swift[0] + (this.swift[1] - this.swift[0]) * alpha; this.posture.knee = this.limbs.knee
     this.falling(before, now)
     // Whoever goes gives at the knees where the ground bends up; whoever slides on his seat cannot sink into it.
-    const lift = this.climb.at(before, now, alpha), free = now.body.move.look.feet === 'free' && now.on !== 'air'; this.c.pivot.position.y = (free ? Math.max(-this.sags, lift) : lift) + this.fall.over(before, now, alpha) + this.high
+    const lift = this.climb.at(before, now, alpha), free = now.body.move.look.feet === 'free' && now.on !== 'air'; this.c.pivot.position.y = (free ? Math.max(-this.sags, lift) : lift) + this.fall.over(before, now, alpha) + this.high + this.deck
     // Seconds of the game, not of the screen: in slow motion his joins and springs are slow too. Who has not been drawn for a while begins anew.
     const t = (now.tick + alpha) * STEP; dt = t - this.drawn; if (dt > 0.2) this.snap()
     this.sags = free ? 0.02 + (this.sags - 0.02) * Math.exp(-12 * dt) : Math.max(0.02, -lift)
@@ -189,6 +189,8 @@ export class Poser implements Look {
     if (this.spins(before, now) && !now.rider) { const o = c._ob.quaternion; c.pivot.rotation.y = angleTo(Math.atan2(2 * (o.x * o.z + o.w * o.y), 1 - 2 * (o.x * o.x + o.y * o.y)), now.yaw) }
     // Where no time has passed nothing has changed, unless a hand has set the moment of a move: that is shown at once.
     if (dt < 1e-6 && !join.fresh) { if (!this.leaps(0)) { now.load?.again(); now.toy?.again(); return } this.snap() } this.drawn = t; if (join.fresh) dt = STEP
+    // On a rail his board is between that and his feet.
+    const deck = now.toy && now.body.name === 'rail' ? now.toy.deck : 0; if (deck || this.deck) this.deck = Math.abs(deck - this.deck) < 1e-3 ? deck : damp(this.deck, deck, 24, dt)
     // A heading that leaps is there at once, and his body comes round to it the shorter way.
     const { spun } = this; if (spun) { this.spun = 0; if (!now.rider /* whoever is carried goes round with his bearer */) join.round.turned(spun, now.job?.name === 'toss' ? 0.2 : roundIn(wrapAngle(spun - join.round.off), clamp(now.asked / c.speed))); springs.turned(spun) }
     // The grips change at once. His chest and gaze follow over a few frames.
