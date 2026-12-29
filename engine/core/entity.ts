@@ -40,6 +40,8 @@ export interface EntityOptions {
   death?: (info: Hurt, self: any) => void
   /** Seconds until it removes itself. */
   life?: number
+  /** false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes. */
+  sleeps?: boolean
 }
 
 export interface Hurt { amount: number; from?: Entity; dir?: Vector3; point?: Vector3; kind?: string; /** The move of a blow, such as 'heavy'. */ move?: string; /** What it leaves behind, such as 'burn'. */ leaves?: string; /** How hard it pushes, in metres per second. */ push?: number; crit?: boolean; blocked?: boolean; soft?: boolean; weight?: number }
@@ -111,6 +113,7 @@ export class Entity {
   /** Nobody hurts their own team, and minds hunt the others. */ team?: string
   /** Your own values. */ data: Record<string, any>
   /** False once it has died or was removed. */ alive = true; /** How often it has died: more than once if it was brought back. */ deaths = 0
+  /** False keeps it going more than 400 m from every player, where people and creatures of a large land rest. */ sleeps = true; /** Does it rest there now? */ asleep = false; /** @internal Was it to be seen before? */ _hid = false
   /** @internal walks, looks and fights by itself: a character or a creature */ actor = false
   /** @internal No actor, and yet cameras look past it, and through it where it stands before the hero: one of a crowd, a car that goes by. */ get _soft() { return false }
   /** Seconds during which it cannot be hurt. */
@@ -143,7 +146,7 @@ export class Entity {
     for (const t of typeof o.tag === 'string' ? [o.tag] : o.tag ?? []) this.tags.add(t)
     if (o.hp !== undefined) this.hp = this.maxHp = o.hp; this.lasts = !!o.lasts
     this.team = o.team; this.update = o.update
-    if (o.life !== undefined) this.life = o.life
+    if (o.life !== undefined) this.life = o.life; if (o.sleeps === false) this.sleeps = false
     if (o.touch) this.on('touch', o.touch)
     if (o.hurt) this.on('hurt', o.hurt)
     if (o.death) this.on('death', o.death)

@@ -18,11 +18,13 @@ export interface Surf {
   /** Paint that flakes off in patches, 0..1, and the colour of what is under it. */ peel?: number; under?: Tint
   /** The green paint of a scanned surface takes the tint; its rust stays rust. */ repaint?: boolean
   /** Sheets or tiles of this width and height in metres, each another piece of the picture, with a joint this wide between them. */ plate?: [w: number, h: number, joint?: number]
+  /** Each row of them half a tile further than the one below, with broad broken edges; in old places some have come off. */ bond?: boolean
   /** Runs of rust below bolts and joints, 0..1. */ runs?: number; /** Frost that grows from edges and corners, 0..1. */ frost?: number; /** Dark marks where hands and shoulders pass, 0..1. */ hands?: number
   /** The night sky over a place outside, down to the horizon. */ view?: View
   opacity?: number; both?: boolean; /** Holes where the map is empty. */ cut?: boolean
   /** Only the relief of the map, not its colours: smooth paint on plaster. */ plain?: boolean
   /** Laid on from three sides, for rock without a flat side. */ solid?: boolean
+  /** Goes round a vault: dirt and damp follow the curve, and nothing of it is a floor. */ arc?: boolean
   /** Windows of a facade that light up at night: columns and rows in one repeat, the middle of the first one, and half their size as part of a cell. */ windows?: [number, number, number, number, number, number]
 }
 /** The three kinds of surface that need more than their pictures: SOLID is laid on from three sides, RELIEF bears to be looked at from very near, FACADE has windows. Colours: c is what the pictures say, before the tint of the piece. */
@@ -30,7 +32,12 @@ const SURFACE: Omit<Hook, 'uniforms'> = {
   name: 'level surface', defs: `#include patches
 fn lvSome(at: f32, seed: f32, few: f32) -> f32 { return smoothstep(few, few + 0.12, lvNoise(vec2f(at, seed))); }
 ${RELIEF_DEFS}`, surface: /* wgsl */`
-  let UP = $UP; let facing = normalize(spot.slope); let wall = select(-facing, facing, front); let up = abs(wall.y); var c = m.color; var mask = 1.0;
+  let UP = $UP; let facing = normalize(spot.slope); let wall = select(-facing, facing, front); var c = m.color; var mask = 1.0;
+#if ARC
+  let up = 0.0;
+#else
+  let up = abs(wall.y);
+#endif
 #if RELIEF
 ${RELIEF_LAY}
 #elif SOLID
@@ -42,7 +49,11 @@ ${RELIEF_LAY}
 #if REPAINT
   { let k = max(smoothstep(-0.01, 0.05, c.g - c.r), 0.9 - 0.55 * smoothstep(0.64, 0.86, lvNoise(vec2f(v.at.x + v.at.z, v.at.y) * 1.3 + 3.0))); c = mix(c, (0.62 + 1.5 * dot(c, vec3f(0.2, 0.6, 0.2))) * 0.8 * m.color, k); } // most of its paint holds
 #endif
+#if ARC
+  let q = uv * m.arc;
+#else
   let flank = max(abs(wall.x), abs(wall.z)) > 0.98; let q = select(select(vec2f(v.at.x + v.at.z, v.at.y), vec2f(dot(v.at.xz, vec2f(wall.z, -wall.x)) + floor(dot(v.at.xz, wall.xz) * 0.83 + 0.37) * 7.9 + floor(wall.x * 2.0 + wall.z + 0.5) * 23.7, v.at.y), flank), v.at.xz, up > 0.5); // no two walls alike
+#endif
   var low = 0.0; var edge = 1.0; var worn = select(0.75, 0.4, up > 0.5); var peel = 0.0; var wet = 0.0;
 #if AGED
   let big = lvNoise(q * 0.23 + 7.3) * 0.6 + lvNoise(q * 0.71) * 0.4; let fine = lvNoise(q * 3.1);
@@ -70,17 +81,30 @@ ${RELIEF_LAY}
   }
 #endif
 #if WET
-  if (up > 0.5) { wet = m.grime.z * smoothstep(0.5, 0.56, big * 0.86 + (1.0 - fine) * 0.1 + edge * 0.05); } c *= 1.0 - 0.45 * wet;
+#if ARC // water that seeps through a vault runs down in broad streaks
+  wet = m.grime.z * smoothstep(0.44, 0.66, lvNoise(vec2f(q.x * 1.9, q.y * 0.42 + 3.0)) * 0.55 + big * 0.35 + fine * 0.1);
+#else
+  if (up > 0.5) { wet = m.grime.z * smoothstep(0.5, 0.56, big * 0.86 + (1.0 - fine) * 0.1 + edge * 0.05); }
+#endif
+  c *= 1.0 - 0.45 * wet;
 #endif
 #if RELIEF
 ${RELIEF_AGE}
   s.albedo = c * mix(vec3f(1), v.color.rgb, mask) * (0.93 + 0.14 * lie.tone) * (1.0 - 0.85 * lie.seam);
+#if BOND // bare mortar where a tile has come off
+  s.albedo = mix(s.albedo, vec3f(0.19, 0.17, 0.145) * (0.55 + 0.8 * lvNoise(q * 21.0)), off);
+#endif
 ${RELIEF_SHINE}
 ${RELIEF_NORMAL}
 #else
   s.albedo = c * v.color.rgb;
 #endif
-  s.rough = mix(mix(s.rough, 0.95, peel), 0.06, wet); s.normal = normalize(mix(s.normal, flat, wet * 0.94));
+  s.rough = mix(s.rough, 0.95, peel);
+#if ARC
+  s.rough = mix(s.rough, 0.16, wet * 0.85);
+#else
+  s.rough = mix(s.rough, 0.06, wet); s.normal = normalize(mix(s.normal, flat, wet * 0.94));
+#endif
 #if PEEL
   s.normal = raised(s.normal, flat, ax, ay, vec2f(dpdx(peel), dpdy(peel) * UP) * -0.0035);
 #endif
@@ -102,7 +126,7 @@ export class Surfaces {
   private splits = new Map<string, [MeshStandardMaterial, Color | undefined]>()
   /** The same surface as a material that others share, and its tint apart, so that all colours of one kind are drawn together. */
   split(s: Surf): [MeshStandardMaterial, Color | undefined] {
-    const key = JSON.stringify(s); let x = this.splits.get(key); if (x) return x; const { tint, light, tile, ...bare } = s, rest = s.plate || s.solid || s.windows ? { ...bare, tile } : bare; /* how large the picture lies is up to the shape, unless it is cut into sheets */ this.splits.set(key, x = [this.get(rest), tint === undefined && light === undefined ? undefined : toColor(tint ?? '#ffffff', new Color()).multiplyScalar(light ?? 1)]); return x
+    const key = JSON.stringify(s); let x = this.splits.get(key); if (x) return x; const { tint, light, tile, ...bare } = s, rest = s.plate || s.solid || s.windows || s.arc ? { ...bare, tile } : bare; /* how large the picture lies is up to the shape, unless it is cut into sheets */ this.splits.set(key, x = [this.get(rest), tint === undefined && light === undefined ? undefined : toColor(tint ?? '#ffffff', new Color()).multiplyScalar(light ?? 1)]); return x
   }
   /** Metres one repeat covers. */
   tile(s: Surf) { return s.tile ?? (s.map ? this.g.assets.meta('material', s.map)?.tile : undefined) ?? 2 }
@@ -124,7 +148,7 @@ export class Surfaces {
     if (s.cut) m.alphaTest = 0.5
     const win = s.windows, near = !s.solid && !win && !s.cut && s.map && (RELIEF[s.map] || s.plate || s.runs || s.frost || s.hands) && m.normalMap ? RELIEF[s.map] ?? {} : undefined; if (!(s.grime || s.tone || s.wet || s.moss || s.peel || s.repaint || s.solid || win || near)) return m
     // Only what this surface has gets into its shader.
-    const has = { GRIME: s.grime || s.tone, MOSS: s.moss, WET: s.wet, PEEL: s.peel, REPAINT: s.repaint, RUNS: near && s.runs, FROST: near && s.frost, HANDS: near && s.hands, PAINTED: near?.paint, PLATES: near && (near.tiles || s.plate), MIXED: near && !near.tiles && !s.plate && LOOSE.test(s.map!), AGED: s.grime || s.tone || s.moss || s.wet || s.peel || near && (s.runs || s.frost || s.hands) }; for (const [k, v] of Object.entries(has)) if (v) flags[k] = 1
+    if (s.arc) u.arc = { value: this.tile(s) }; const has = { ARC: s.arc, GRIME: s.grime || s.tone, MOSS: s.moss, WET: s.wet, PEEL: s.peel, REPAINT: s.repaint, RUNS: near && s.runs, FROST: near && s.frost, HANDS: near && s.hands, PAINTED: near?.paint, PLATES: near && (near.tiles || s.plate), BOND: near && s.bond, MIXED: near && !near.tiles && !s.plate && LOOSE.test(s.map!), AGED: s.grime || s.tone || s.moss || s.wet || s.peel || near && (s.runs || s.frost || s.hands) }; for (const [k, v] of Object.entries(has)) if (v) flags[k] = 1
     if (near) {
       const k = this.tile(s), n = near.tiles, deep = m.roughnessMap && !m.metalness && near.deep; Object.assign(flags, { RELIEF: 1, OWN_ORM: 1, OWN_NMAP: 1 }); if (deep) flags.DEEP = 1
       u.plate = { value: n ? new Vector4(1 / n, 1 / n, 0, near.again ?? n) : s.plate ? new Vector4(s.plate[0] / k, s.plate[1] / k, s.plate[2] ?? 0, 0) : new Vector4(0, LOOSE.test(s.map!) ? 1 : 0, 0, 0) }; u.scan = { value: new Vector4(near.from?.[0] ?? 0, near.from?.[1] ?? 0, deep ? near.deep ?? 0 : 0, k) }; u.paint = { value: new Vector4(...(near.paint ?? [0, 0, 0, 0])) }; u.keep = { value: new Vector3(s.runs ?? 0, s.frost ?? 0, s.hands ?? 0) }; u.fine = this.fine
@@ -135,14 +159,23 @@ export class Surfaces {
   }
 }
 export type Liquid = 'water' | 'slime' | 'acid' | 'lava' | 'pit'
+/** What lies in a basin: something that flows, or the bed of a track. */
+export type Bed = Liquid | 'track'
 const LIQUIDS: Record<Liquid, { color: string; rough: number; opacity: number; wave: number; glow: string }> = {
   water: { color: '#16393c', rough: 0.04, opacity: 0.8, wave: 0.5, glow: '#000000' }, slime: { color: '#3c5a14', rough: 0.12, opacity: 0.94, wave: 0.35, glow: '#1a2c04' }, acid: { color: '#5c8a10', rough: 0.08, opacity: 0.92, wave: 0.5, glow: '#5fae10' }, lava: { color: '#1a0f0c', rough: 0.85, opacity: 1, wave: 0.3, glow: '#ff5a14' }, pit: { color: '#000000', rough: 1, opacity: 1, wave: 0, glow: '#000000' },
 }
-const liquids = new Map<Liquid, MeshStandardMaterial>()
+const liquids = new Map<string, MeshStandardMaterial>()
 const WAVES: Omit<Hook, 'uniforms'> = {
   name: 'liquid', defs: `#include patches
 fn wave(p: vec2f, t: f32) -> f32 { return lvNoise(p * 1.35 + vec2f(t, t * 0.7)) + 0.55 * lvNoise(p * 2.9 - vec2f(t * 1.3, t * 0.4)) + 0.25 * lvNoise(p * 6.7 + vec2f(-t, t * 1.9)); }`, surface: /* wgsl */`
+#if FLOW // u runs with the water: long streaks that pass, and foam where it rubs along the sides
+  let q = vec2f(uv.x - g.time * $FLOW, uv.y); let h = lvNoise(q * vec2f(1.1, 3.4)) + 0.5 * lvNoise(q * vec2f(3.1, 7.0) + vec2f(-g.time * 0.35, 3.0)) + 0.22 * lvNoise(q * vec2f(9.0, 13.0) + vec2f(g.time * 0.5, 9.0));
+  let hu = lvNoise((q + vec2f(0.06, 0)) * vec2f(1.1, 3.4)) + 0.5 * lvNoise((q + vec2f(0.06, 0)) * vec2f(3.1, 7.0) + vec2f(-g.time * 0.35, 3.0)); let hv = lvNoise((q + vec2f(0, 0.04)) * vec2f(1.1, 3.4)) + 0.5 * lvNoise((q + vec2f(0, 0.04)) * vec2f(3.1, 7.0) + vec2f(-g.time * 0.35, 3.0)); let h0 = lvNoise(q * vec2f(1.1, 3.4)) + 0.5 * lvNoise(q * vec2f(3.1, 7.0) + vec2f(-g.time * 0.35, 3.0));
+  let X = dpdx(v.at); let Y = dpdy(v.at); let U = dpdx(uv); let W = dpdy(uv); let along = normalize(X * W.y - Y * U.y + vec3f(1e-7, 0, 0)); let over = normalize(Y * U.x - X * W.x + vec3f(0, 0, 1e-7)); let turn = sign(U.x * W.y - U.y * W.x);
+  s.normal = normalize(vec3f(0, m.calm * 0.5, 0) - turn * (along * (hu - h0) / 0.06 + over * (hv - h0) / 0.04) * 0.22); let foam = smoothstep(1.22, 1.5, h) * 0.5; s.albedo = mix(s.albedo, vec3f(0.36, 0.37, 0.32), foam); s.rough = mix(s.rough, 0.6, foam); s.alpha = min(1.0, s.alpha + foam * 0.3); s.glow *= 0.3;
+#else
   let p = v.at.xz; let t = g.time * $PACE; let h = wave(p, t); s.normal = normalize(vec3f((h - wave(p + vec2f(0.07, 0), t)) / 0.07, m.calm, (h - wave(p + vec2f(0, 0.07), t)) / 0.07));
+#endif
 #if HOT
   let c = smoothstep(0.62, 1.15, h + 0.18 * sin(g.time * 0.8 + p.x * 0.7)); s.glow += mix(m.hue * 0.12, mix(m.hue * 2.2, vec3f(4.5, 2.6, 0.7), smoothstep(0.55, 1.0, c)), c); s.rough = mix(0.95, 0.35, c);
 #else
@@ -150,9 +183,9 @@ fn wave(p: vec2f, t: f32) -> f32 { return lvNoise(p * 1.35 + vec2f(t, t * 0.7)) 
 #endif`,
 }
 /** The moving surface of water and worse. Lit like everything else, so lamps glitter on it. */
-export function liquid(kind: Liquid): MeshStandardMaterial {
-  let m = liquids.get(kind); if (m) return m; const L = LIQUIDS[kind], hot = kind === 'lava'; m = new MeshStandardMaterial({ color: L.color, roughness: L.rough, metalness: 0, transparent: L.opacity < 1, opacity: L.opacity }); m.name = kind
-  hook(m, { ...WAVES, flags: { PACE: hot ? '0.16' : '0.55', HOT: hot }, uniforms: { hue: { value: new Color(L.glow) }, calm: { value: 3.2 / Math.max(0.1, L.wave) } } }); liquids.set(kind, m); return m
+export function liquid(kind: Liquid, /** It runs: along u of its surface. */ flows = false): MeshStandardMaterial {
+  let m = liquids.get(kind + flows); if (m) return m; const L = LIQUIDS[kind], hot = kind === 'lava'; m = new MeshStandardMaterial({ color: L.color, roughness: L.rough, metalness: 0, transparent: L.opacity < 1, opacity: L.opacity }); m.name = kind
+  hook(m, { ...WAVES, flags: { PACE: hot ? '0.16' : '0.55', HOT: hot && !flows, ...(flows ? { FLOW: '0.8' } : {}) }, uniforms: { hue: { value: new Color(L.glow) }, calm: { value: 3.2 / Math.max(0.1, L.wave) } } }); liquids.set(kind + flows, m); return m
 }
 const views = new Map<string, MeshStandardMaterial>()
 /** What one sees through a window at night, endlessly far away: a moonlit sky over a wood, icy mountains in driving snow, or a works yard with chimneys. */

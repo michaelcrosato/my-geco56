@@ -205,7 +205,7 @@ class HullSolid extends Solid {
 }
 
 /** Balls, and upright cylinders, capsules and cones. */
-class RoundSolid extends Solid {
+export class RoundSolid extends Solid {
   constructor(private kind: 'ball' | 'cylinder' | 'cone', private x: number, private y: number, private z: number, private R: number, /** Half the height of the straight part. */ private h: number) {
     super(); const e = kind === 'ball' ? R : 0; this.reach(x - R, y - h - e, z - R); this.reach(x + R, y + h + e, z + R)
   }

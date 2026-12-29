@@ -20,6 +20,7 @@ import { smoothLine } from './land'
 import { ripplesOf } from './ripples'
 import { leave, Swell } from './swell'
 import type { Terrain } from './terrain'
+import type { Wide } from './wide'
 
 export interface WaterArea {
   /** The middle. */ at: Place
@@ -121,7 +122,7 @@ export class Water {
   }
   /** @internal Its waves gather the light of the sun on whatever lies under them, so nobody else has to paint that there. */ get lights() { return !!this.material.flags.SWELL && !!this.material.flags.COPY }
   /** @internal Everything below it is under water, and what stands in it gets wet. */ get wets() { return !this.box && this.kind !== 'lava' && this.kind !== 'ice' }
-  constructor(readonly g: Game, o: WaterOptions, readonly terrain?: Terrain, bed: { shore?: Shore; line?: Course } = {}) {
+  constructor(readonly g: Game, o: WaterOptions, readonly terrain?: Terrain | Wide, bed: { shore?: Shore; line?: Course } = {}) {
     const kind = this.kind = o.kind ?? (o.path ? 'river' : 'lake'), L = this.look = { ...pickNamed(LOOKS, kind, 'water kind', 'g.water') }, q = g.render.quality
     this.level = this.born = this.wet = o.level ?? 0; if (o.waves !== undefined && !(o.waves >= 0)) fail(`g.water() was given waves: ${o.waves}.`, 'Give their height in metres: 0 is a mirror, 0.5 a sea, 1.5 a storm.'); if (o.waves !== undefined) L.waves = o.waves; else if (o.area) L.waves *= clamp((o.area.r ?? Math.min(...o.area.size ?? [16])) / 24, 0.3, 1); if (o.clear) L.clear = o.clear; else if (bed.shore) L.clear = Math.min(L.clear, 0.5 + (o.depth ?? bed.shore.r * 0.28) * 0.55) /* a small pool still gets dark in the middle */; this.most = L.waves; this.shore = bed.shore; this.flow = o.flow ?? (o.path || kind === 'river' ? 1.1 : 0)
     if (o.area) { const p = toVec(o.area.at), far = bed.shore?.far, w = far ? far * 2 : o.area.size?.[0] ?? (o.area.r ?? 8) * 2, d = far ? w : o.area.size?.[1] ?? w; this.round = !o.area.size && !far; this.box = [p.x - w / 2, p.z - d / 2, p.x + w / 2, p.z + d / 2] }
@@ -132,7 +133,7 @@ export class Water {
       uScroll: { value: new Vector4() }, uTurn: { value: 0 }, uBox: { value: new Vector4(...(this.box ?? [0, 0, 0, 0])) }, uMeets: { value: this.meets }, uFlow: { value: new Vector2() }, tFlow: { value: null }, tWake: ripplesOf(g).map, /** For each eye the squares of water in which things make waves: see ripples.ts. */ uWake: ripplesOf(g).boxes, uHeads: ripplesOf(g).heads,
       tSwell: swellOf(g).map, uSquares: swellOf(g).squares, tFroth: { value: null }, /** From which share of its greatest height on a crest breaks, and how grey the sea is of all the air that is stirred into it. */ uBreak: { value: new Vector2(0.8, 0) }, /** Every eye, and 0 above the surface; below it 1 and the metres to whom it looks at. */ uEyes: { value: Array.from({ length: 4 }, () => new Vector4(0, 1e9, 0, 0)) },
     }, sea = !o.path && !this.box, high = this.most > SURF && !g.render.software, fine = q.name === 'low' ? high ? 40 : 28 : q.name === 'medium' ? high ? 64 : 40 : high ? 96 : 48
-    this.open = sea; this.finer = !o.path && kind !== 'lava' && kind !== 'ice' && L.ripple > 0; const m = this.material = new Shader({ name: `water ${kind}`, code: WATER, uniforms: u, transparent: !hot, premultipliedAlpha: true, depthWrite: hot, side: DoubleSide, flags: { BED: !!terrain, SURF: this.most > SURF, SHORE: !!bed.shore, STREAM: !!o.path, ROUND: this.round, SEA: sea, NET: `${fine}.0`, CELL: (RING * 2 / fine).toFixed(3), SWELL: 0, LAVA: hot, GLOWS: !!L.glow, ICE: kind === 'ice' } }); m.userData.skin = true
+    this.open = sea; this.finer = !o.path && kind !== 'lava' && kind !== 'ice' && L.ripple > 0; const m = this.material = new Shader({ name: `water ${kind}`, code: WATER, uniforms: u, transparent: !hot, premultipliedAlpha: true, depthWrite: hot, side: DoubleSide, flags: { ...terrain?.flags, BED: !!terrain, SURF: this.most > SURF, SHORE: !!bed.shore, STREAM: !!o.path, ROUND: this.round, SEA: sea, NET: `${fine}.0`, CELL: (RING * 2 / fine).toFixed(3), SWELL: 0, LAVA: hot, GLOWS: !!L.glow, ICE: kind === 'ice' } }); m.userData.skin = true
     this.mesh = new Mesh(o.path ? this.stream(o, bed.line) : bed.shore ? this.disc(bed.shore) : this.box ? this.pool() : net(fine), m); this.mesh.name = m.name; this.mesh.frustumCulled = !!(this.box || o.path); this.mesh.userData.noCollide = this.mesh.userData.noRoof = true
     if (hot) g.scene.add(this.mesh); else pipeline.late.add(this.mesh)
     if (this.line) this.sounds(this.line, this.wide, o.sfx); else if (o.sfx) fail(`g.water() was given sfx: '${o.sfx}' for water that does not run.`, "Only a stream is heard along its banks: path: [[-30, 10], [30, 8]]. For a pool say where: g.sfx('bubbles', { at: [4, 0, 9], loop: true }).")
@@ -175,18 +176,18 @@ export class Water {
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(p, 3)); g.setAttribute('aIn', new BufferAttribute(e0, 1)); g.setIndex(idx); return g
   }
   private stream(o: WaterOptions, given?: Course) {
-    const line = this.line = given ?? courseOf(o.path!.map((p) => toVec(p, new Vector3(), (x, z) => this.g.groundAt(x, z) + 0.25))), wide = this.wide = o.width ?? 5, w = given ? wide * 1.26 + 2 * overlap(this.terrain!.step) - 0.8 : wide /* the banks hide its edges */, u = this.u, pace = Math.max(0.1, Math.abs(this.flow)); let run = 0, under = 0
+    const line = this.line = given ?? courseOf(o.path!.map((p) => toVec(p, new Vector3(), (x, z) => this.g.groundAt(x, z) + 0.25))), wide = this.wide = Math.max(o.width ?? 0, ...line.map((q) => q.w ?? 0)) || 5, past = given ? 2 * overlap(this.terrain!.step) - 0.8 : 0, w = given ? wide * 1.26 + past : wide /* the banks hide its edges */, u = this.u, pace = Math.max(0.1, Math.abs(this.flow)); let run = 0, under = 0
     const X = line.map((v) => v.x), Z = line.map((v) => v.z); this.box = [Math.min(...X) - w / 2, Math.min(...Z) - w / 2, Math.max(...X) + w / 2, Math.max(...Z) + w / 2]; u.uBox.value.set(w, wide / 2, 0, 0); u.uFlow.value.set(this.flow, pace)
-    const n = line.length, K = 6, p = new Float32Array(n * (K + 1) * 3), uv = new Float32Array(n * (K + 1) * 2), fl = new Float32Array(n * (K + 1) * 4), foot = new Float32Array(n * (K + 1)), idx: number[] = []; let fell = 0
+    const n = line.length, K = 6, p = new Float32Array(n * (K + 1) * 3), uv = new Float32Array(n * (K + 1) * 2), fl = new Float32Array(n * (K + 1) * 4), foot = new Float32Array(n * (K + 1)), idx: number[] = [], steeper = !!this.terrain?.wide; let fell = 0
     for (let i = 0; i < n; i++) {
-      const a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, drop = Math.min(1, Math.max(0, a.y - b.y) / l * 1.4); if (i) { const d = Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y, line[i].z - line[i - 1].z); run += d; under += d / (pace + 3 * drop) /* it falls faster than it runs */; fell = drop > 0.25 ? Math.min(2.5, fell + line[i - 1].y - line[i].y) : fell * Math.exp(-d / (1 + wide * 0.2)) }
-      for (let j = 0; j <= K; j++) { const v = i * (K + 1) + j, s = (j / K - 0.5) * w, u = (v - K - 1) * 3; let x = line[i].x - dz / l * s, z = line[i].z + dx / l * s; if (i && (x - p[u]) * dx + (z - p[u + 2]) * dz < 0) { x = p[u]; z = p[u + 2] } /* the inner bank of a tight bend waits, or the sheet would fold over */ p[v * 3] = x; p[v * 3 + 1] = line[i].y; p[v * 3 + 2] = z; uv[v * 2] = j / K; uv[v * 2 + 1] = run; foot[v] = Math.min(1, fell * 0.6); fl.set([dx / l, dz / l, drop, under], v * 4); if (i < n - 1 && j < K) idx.push(v, v + K + 1, v + 1, v + 1, v + K + 1, v + K + 2) }
+      const a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, down = Math.max(0, a.y - b.y) / l, drop = steeper ? down / (down + 0.7) /* on a mountain side there is everything from a ripple to a fall */ : Math.min(1, down * 1.4); if (i) { const d = Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y, line[i].z - line[i - 1].z); run += d; under += d / (pace + 3 * drop) /* it falls faster than it runs */; const calms = fell * Math.exp(-d / (1 + wide * 0.2)); fell = drop > 0.25 ? Math.min(steeper ? Math.max(calms, 2.5 * smooth(0.6, 0.8, drop)) /* what runs down for hundreds of metres is not white from bank to bank for that */ : 2.5, fell + line[i - 1].y - line[i].y) : calms }
+      for (let j = 0; j <= K; j++) { const v = i * (K + 1) + j, s = (j / K - 0.5) * (line[i].w ? line[i].w! * 1.26 + past : w), u = (v - K - 1) * 3; let x = line[i].x - dz / l * s, z = line[i].z + dx / l * s; if (i && (x - p[u]) * dx + (z - p[u + 2]) * dz < 0) { x = p[u]; z = p[u + 2] } /* the inner bank of a tight bend waits, or the sheet would fold over */ p[v * 3] = x; p[v * 3 + 1] = line[i].y; p[v * 3 + 2] = z; uv[v * 2] = j / K; uv[v * 2 + 1] = run; foot[v] = Math.min(1, fell * 0.6); fl.set([dx / l, dz / l, Math.min(0.999, drop) + Math.round((line[i].w ?? wide) / wide * 64) /* how much of its full width it has here */, under], v * 4); if (i < n - 1 && j < K) idx.push(v, v + K + 1, v + 1, v + 1, v + K + 1, v + K + 2) }
     }
     const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(p, 3)); geo.setAttribute('uv', new BufferAttribute(uv, 2)); geo.setAttribute('aFlow', new BufferAttribute(fl, 4)); geo.setAttribute('aFoot', new BufferAttribute(foot, 1)); geo.setIndex(idx); return geo
   }
   /** Makes the water run along a line of points, as in a river bed. */
   course(line: { x: number; z: number }[], width: number) {
-    const t = this.terrain; if (!t) return; const N = t.N, d = new Uint8Array(N * N * 4).fill(128), at = [0]; for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z)); let q = 0
+    const t = this.terrain; if (!t || t.wide) return; const N = t.N, d = new Uint8Array(N * N * 4).fill(128), at = [0]; for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z)); let q = 0
     t.along(line, width * 1.4, (k, dist, s) => { while (q > 0 && at[q] > s) q--; while (q < line.length - 2 && at[q + 1] < s) q++; const a = line[q], b = line[q + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, v = 1 - smooth(width * 0.2, width * 0.8, dist); d[k * 4] = 128 + (b.x - a.x) / l * v * 127; d[k * 4 + 1] = 128 + (b.z - a.z) / l * v * 127 })
     this.run = { d, N }; const m = new DataTexture(d, N, N, RGBAFormat); m.magFilter = m.minFilter = LinearFilter; m.needsUpdate = true; const { u } = this; u.tFlow.value = m; u.uFlow.value.set(this.flow, 0); this.material.flags.RUNS = 1; this.wear()
   }
@@ -196,12 +197,18 @@ export class Water {
   /** Its colour where it is shallow. */
   get tint(): string { const c = this.u.uShallow.value; return `rgb(${[c.x, c.y, c.z].map((v: number) => Math.round(Math.sqrt(v) * 255)).join()})` }
   /** Is there water of this body over a place? */
-  covers(x: number, z: number) { const b = this.box; if (!b) return true; if (this.shore) return this.shore.edge(x, z) < 0.3 + this.wider; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) return false; if (this.line) return this.nearest(x, z).d <= this.wide / 2; if (!this.round) return true; const r = (b[2] - b[0]) / 2, dx = x - b[0] - r, dz = z - b[1] - r; return dx * dx + dz * dz <= r * r }
+  covers(x: number, z: number) { const b = this.box; if (!b) return true; if (this.shore) return this.shore.edge(x, z) < 0.3 + this.wider; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) return false; if (this.line) { const n = this.nearest(x, z); return n.d <= n.w / 2 } if (!this.round) return true; const r = (b[2] - b[0]) / 2, dx = x - b[0] - r, dz = z - b[1] - r; return dx * dx + dz * dz <= r * r }
   /** How far it stands above the level it was made for, and how many metres that carries it up its banks. */
   private get up() { return this.level - this.born }
   private get wider() { return Math.max(0, this.up) / RISE }
-  /** @internal */ nearest(x: number, z: number) { let d = 1e9, y = 0, dx = 0, dz = 0; const l = this.line!; for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], ex = b.x - a.x, ez = b.z - a.z, q = ex * ex + ez * ez, t = clamp(((x - a.x) * ex + (z - a.z) * ez) / (q || 1)), px = a.x + ex * t - x, pz = a.z + ez * t - z, e = Math.sqrt(px * px + pz * pz); if (e < d) { d = e; y = a.y + (b.y - a.y) * t; const s = Math.sqrt(q) || 1; dx = ex / s; dz = ez / s } } return { d, y: y + this.up, dx, dz } }
-  /** @internal Height of its surface at a place without any waves, -Infinity where it does not reach. */ still(x: number, z: number) { if (this.line) { const n = this.nearest(x, z); return n.d <= this.wide / 2 ? n.y : -Infinity } return this.covers(x, z) ? this.level : -Infinity }
+  /** Pieces of a long river by squares of the land, so that nobody has to walk along all of it to find the nearest one; beside it there is none. */ private beds?: Map<number, number[]>; private readonly every: number[] = []
+  private bed(x: number, z: number): number[] {
+    const l = this.line!, key = (i: number, j: number) => (i + 4096) * 8192 + j; if (l.length < 240) { while (this.every.length < l.length - 1) this.every.push(this.every.length); return this.every }
+    if (!this.beds) { this.beds = new Map(); const far = this.wide / 2 + 9; for (let k = 0; k + 1 < l.length; k++) { const a = l[k], b = l[k + 1]; for (let i = Math.floor((Math.min(a.x, b.x) - far) / BED); i <= Math.floor((Math.max(a.x, b.x) + far) / BED); i++) for (let j = Math.floor((Math.min(a.z, b.z) - far) / BED); j <= Math.floor((Math.max(a.z, b.z) + far) / BED); j++) { const q = this.beds.get(key(i, j)); if (q) q.push(k); else this.beds.set(key(i, j), [k]) } } }
+    return this.beds.get(key(Math.floor(x / BED), Math.floor(z / BED))) ?? NOWHERE
+  }
+  /** @internal */ nearest(x: number, z: number) { let d = 1e9, y = 0, dx = 0, dz = 0, w = this.wide; const l = this.line!; for (const i of this.bed(x, z)) { const a = l[i], b = l[i + 1], ex = b.x - a.x, ez = b.z - a.z, q = ex * ex + ez * ez, t = clamp(((x - a.x) * ex + (z - a.z) * ez) / (q || 1)), px = a.x + ex * t - x, pz = a.z + ez * t - z, e = Math.sqrt(px * px + pz * pz); if (e < d) { d = e; y = a.y + (b.y - a.y) * t; if (a.w) w = a.w + (b.w! - a.w) * t; const s = Math.sqrt(q) || 1; dx = ex / s; dz = ez / s } } return { d, y: y + this.up, dx, dz, w } }
+  /** @internal Height of its surface at a place without any waves, -Infinity where it does not reach. */ still(x: number, z: number) { if (this.line) { const n = this.nearest(x, z); return n.d <= n.w / 2 ? n.y : -Infinity } return this.covers(x, z) ? this.level : -Infinity }
   /** Height of the surface at x, z, waves included; -Infinity where this body does not reach. t is in seconds of game time. */
   height(x: number, z: number, t = this.g.time): number {
     if (!this.covers(x, z)) return -Infinity
@@ -218,7 +225,7 @@ export class Water {
   private calm(x: number, z: number) { const b = this.box, m = this.meets; let k = 1; if (b && !this.line) { if (m.x) k *= smooth(0, HUSH, x - b[0]); if (m.y) k *= smooth(0, HUSH, z - b[1]); if (m.z) k *= smooth(0, HUSH, b[2] - x); if (m.w) k *= smooth(0, HUSH, b[3] - z) } if (!this.terrain) return k; const d = this.level - this.terrain.height(x, z); return k * smooth(0, 0.6 + this.look.waves * 3.4, d) }
   /** @internal On which of its sides another water goes on, 1 for each: -X, -Z, +X, +Z. There its waves die down, so that both stand equally high where they meet. */ readonly meets = new Vector4(0, 0, 0, 0)
   /** @internal which way the water moves at a place */
-  flowAt(x: number, z: number, out: Vector3) { if (this.line) { const n = this.nearest(x, z), v = this.flow * (1 - Math.min(0.6, 2.4 * (n.d / this.wide) ** 2)) /* it runs fastest in the middle */; return out.set(n.dx * v, 0, n.dz * v) } if (this.run && this.terrain) { const t = this.terrain, k = (Math.round(clamp(t.at(z), 0, t.T)) * t.N + Math.round(clamp(t.at(x), 0, t.T))) * 4; return out.set((this.run.d[k] - 128) / 127 * this.flow, 0, (this.run.d[k + 1] - 128) / 127 * this.flow) } return out.copy(this.current) }
+  flowAt(x: number, z: number, out: Vector3) { if (this.line) { const n = this.nearest(x, z), v = this.flow * (1 - Math.min(0.6, 2.4 * (n.d / n.w) ** 2)) /* it runs fastest in the middle */; return out.set(n.dx * v, 0, n.dz * v) } if (this.run && this.terrain) { const t = this.terrain as Terrain, k = (Math.round(clamp(t.at(z), 0, t.T)) * t.N + Math.round(clamp(t.at(x), 0, t.T))) * 4; return out.set((this.run.d[k] - 128) / 127 * this.flow, 0, (this.run.d[k + 1] - 128) / 127 * this.flow) } return out.copy(this.current) }
   /** @internal Balls around all places where it can be seen, for what floods a whole land but shows only in its hollows. */ places?: { x: number; z: number; r: number }[]
   /** @internal sees: does any eye see a ball there? */ frame(alpha: number, sees?: (x: number, y: number, z: number, r: number) => boolean) {
     const { g, u } = this, t = g.time - (1 - alpha) / 60, f = (v: number) => v - Math.floor(v), { canvas } = g.render; this.suit(); this.mirror?.fit(canvas.width, canvas.height); if (this.finer) this.stir()
@@ -228,7 +235,7 @@ export class Water {
     if (this.finer && u.tSwell.value && (!sees || !there || there.some((p) => sees(p.x, this.level, p.z, p.r + 3)))) { const [a] = this.sums, { waves } = this.look; swellOf(g).want(t, !!this.material.flags.COPY && this.look.clear > 0.3, this.open && this.most > SURF ? 1 / Math.hypot(a.x, a.z) : 0, waves) } const wild = Swell.rage(this.look.waves, GLOBALS.gWind.value.z); u.uBreak.value.set(0.94 - 0.27 * wild, 0.6 * wild)
     if (this.box) { const { shore: s, mesh: { position: p, scale } } = this, k = s ? 1 + this.wider / s.r : 1; scale.set(k, 1, k); p.set(s ? s.x * (1 - k) : 0, this.up, s ? s.z * (1 - k) : 0) } // a pool that rises covers more of its banks
     const { air } = g.render.pipeline, c = u.uShallow.value; let below = false
-    u.uEyes.value.forEach((q: Vector4, i: number) => { const rig = g.render.rigs[i], p = rig?.three.position; if (!p) { q.set(0, 1e9, 0, 0); return } const under = p.y < this.level + this.look.waves + 0.3 && p.y < this.height(p.x, p.z) + 0.02, him = rig.mode === 'third' ? rig.target as { drawnAt?: Vector3 } | undefined : undefined; q.set(p.x, p.y, p.z, under ? 1 + (him?.drawnAt?.distanceTo(p) ?? 0) : 0); below ||= under })
+    u.uEyes.value.forEach((q: Vector4, i: number) => { const rig = g.render.rigs[i], p = rig?.three.position; if (!p) { q.set(0, 1e9, 0, 0); return } const under = p.y < this.level + this.look.waves + 0.3 && p.y < this.height(p.x, p.z) + 0.02 && !((g.terrainHeight?.(p.x, p.z) ?? -Infinity) > p.y + 1) /* in a crypt below the land it is dry */, him = rig.mode === 'third' ? rig.target as { drawnAt?: Vector3 } | undefined : undefined; q.set(p.x, p.y, p.z, under ? 1 + (him?.drawnAt?.distanceTo(p) ?? 0) : 0); below ||= under })
     this.shine(); this.murmur?.frame(); this.veil.geometry.setDrawRange(0, below ? 3 : 0); if (below && this.kind !== 'lava') air.sea = this.sea.set(c.x, c.y, c.z, this.level); else if (air.sea === this.sea) air.sea = undefined
   }
   private lamp?: NearLamp
@@ -249,6 +256,7 @@ export class Water {
   remove() { if (!this.alive) return; this.alive = false; this.murmur?.stop(); if (this.g.render.pipeline.air.sea === this.sea) this.g.render.pipeline.air.sea = undefined; this.lamp?.remove(); this.u.tFlow.value?.dispose(); this.veil.removeFromParent(); this.veil.geometry.dispose(); this.veil.material.dispose(); this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.material.dispose(); this.mirror?.dispose(); const { pipeline } = this.g.render; pipeline.needsCopy = Math.max(0, pipeline.needsCopy - this.copies) }
 }
 const round = (v: number) => Math.round(v * 4096) / 4096, SIGHT = new Sight()
+/** Metres of the squares of a long river. */ const BED = 24, NOWHERE: number[] = []
 /** Waves above this height break on the shore; lower water lies calm. */
 const SURF = 0.12
 /** @internal Tells the author when a pool is no pool: hardly any water over the ground, or a surface that hangs in the air beside it. */
@@ -354,10 +362,6 @@ struct Vary {
 #if ROUND
 fn outside(at: vec2f) -> bool { return distance(at, (m.uBox.xy + m.uBox.zw) * 0.5) > (m.uBox.z - m.uBox.x) * 0.5; }
 #endif
-#if BED
-/// How many meshes of the land's net lie between a place and its rim, below 0 inside. Beyond it nobody knows how deep the water is.
-fn landRim(at: vec2f) -> f32 { let p = at - m.uGridAt; let q = abs(vec2f(gridAt(p.x), gridAt(p.y)) - m.uGrow.w * 0.5); return max(q.x, q.y) - m.uGrow.w * 0.5; }
-#endif
 /// Metres of water over the land.
 fn bedDepth(at: vec2f) -> f32 {
 #if BED
@@ -410,8 +414,11 @@ fn awayAt(p: vec3f) -> f32 {
 #endif
   v.born = p.xz; let who = whose(); v.who = f32(who);
 #if STREAM
-  p.y += madeAt(p.xz, who).x * (1.0 - smoothstep(0.04, 0.2, in.aFlow.z));
-  v.uv = in.uv; v.run = in.aFlow; v.foot = in.aFoot; v.wave = vec4f(1, 0, 0, 0);
+  p.y += madeAt(p.xz, who).x * (1.0 - smoothstep(0.04, 0.2, fract(in.aFlow.z)));
+#if WIDE
+  p.y += clamp((distance(p, g.eye) - 80.0) * 0.012, 0.0, 10.0); // far off the land is drawn with fewer corners than its bed has: there it lies above that
+#endif
+  v.uv = in.uv; v.foot = in.aFoot; v.run = vec4f(in.aFlow.xy, fract(in.aFlow.z), in.aFlow.w); v.wave = vec4f(1, 0, 0, floor(in.aFlow.z) / 64.0);
 #else
   let bed = bedDepth(p.xz); let calm = smoothstep(0.0, 0.6 + m.uSea.y * 3.4, bed) * hush(p.xz); let away = awayAt(p); var d = vec3f(0); var top = 0.0; var turns: array<f32, ${WAVES}>;
   for (var i = 0; i < ${WAVES}; i++) { let w = m.uWave[i]; let l = length(w.xy); let a = dot(w.xy, p.xz) - w.w; turns[i] = a - 0.25; let s = swing(a) * w.z; let y = swing(a - 0.25) * w.z; top += y; d += vec3f(w.xy / l * s, y).xzy * smoothstep(0.42, 0.2, cell * l); }
@@ -549,7 +556,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 #if !STREAM
   bed += v.at.y - m.uSea.x;
 #if BED
-  let slant = textureSampleLevel(tNormal, tNormalS, gridUv(q), 0).xy; let gs = length(slant); rise = clamp(gs / sqrt(max(0.05, 1.0 - gs * gs)), 0.14, 1.2); let toRim = landRim(q); let strange = smoothstep(-9.0, -0.5, toRim); let sinks = smoothstep(-26.0, -4.0, toRim); sd = mix(bed / rise, 1e3, strange); known = smoothstep(-9.0, -24.0, toRim) * smoothstep(0.02, 0.07, gs); bed += sinks * max(bed - 1.2, 0.0) * 8.0; // the sea floor drops towards the rim of the land
+  let slant = landSlope(q).xy; let gs = length(slant); rise = clamp(gs / sqrt(max(0.05, 1.0 - gs * gs)), 0.14, 1.2); let toRim = landRim(q); let strange = smoothstep(-9.0, -0.5, toRim); let sinks = smoothstep(-26.0, -4.0, toRim); sd = mix(bed / rise, 1e3, strange); known = smoothstep(-9.0, -24.0, toRim) * smoothstep(0.02, 0.07, gs); bed += sinks * max(bed - 1.2, 0.0) * 8.0; // the sea floor drops towards the rim of the land
 #if !SURF
   fine += slant / max(gs, 0.02) * sin(sd * 6.5 + time * 1.702743 + r.x * 2.5) * 0.055 * exp(-sd * 0.5) * smoothstep(0.0, 0.4, sd) * m.uSea.z * calmFar; // small rings run along the shore of still water
 #endif
@@ -573,7 +580,12 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 
   // which way it faces: the waves that carry things are worked out for every pixel, less those it is too large for
 #if STREAM
-  let up = 1.0; let plain = vec3f(v.run.x * v.run.z * 1.6, 1.0 - 0.92 * v.run.z, v.run.y * v.run.z * 1.6); let seen = select(-1.0, 1.0, dot(plain, V) > 0.0); let face = normalize(plain) * seen; let N = normalize(plain + vec3f(-fine.x, fine.y * v.run.z, -fine.y)) * seen; // a fall is seen from behind as well
+#if WIDE
+  let steep = smoothstep(0.62, 0.8, v.run.z); let down = 0.7 * v.run.z / max(1.0 - v.run.z, 0.05); let plain = vec3f(v.run.x * down, 1, v.run.y * down); // how much of a fall it is: down most of a mountain side it only tumbles
+#else
+  let steep = v.run.z; let plain = vec3f(v.run.x * steep * 1.6, 1.0 - 0.92 * steep, v.run.y * steep * 1.6);
+#endif
+  let up = 1.0; let seen = select(-1.0, 1.0, dot(plain, V) > 0.0); let face = normalize(plain) * seen; let N = normalize(plain + vec3f(-fine.x, fine.y * steep, -fine.y)) * seen; // a fall is seen from behind as well
 #else
   let face = vec3f(0, 1, 0); let up = select(-1.0, 1.0, front || g.eye.y > v.at.y + 0.2); var wave = vec2f(0); var width = 1.0; // of what lies there: narrow on crests, for the water is drawn together under them
   for (var i = 0; i < ${WAVES}; i++) {
@@ -646,7 +658,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   var alpha = smoothstep(0.0, 0.22, thick + dist * 0.002);
   // how deep that lies, and how deep the water is altogether: a bed makes it bright, a post or the side of a ship does not. Both in lengths of sight
 #if STREAM
-  if (seen < 0.0 || v.run.z > 0.3) { thick = min(thick, 0.5); } let deep = thick * abs(V.y) / m.uClear.x; let column = deep; // a fall is a thin sheet, and so is what hangs over its edge
+  if (seen < 0.0 || steep > 0.3) { thick = min(thick, 0.5); } let deep = thick * abs(V.y) / m.uClear.x; let column = deep; // a fall is a thin sheet, and so is what hangs over its edge
 #elif BED
   let deep = max(min(bed, thick * max(V.y, 0.25) + 0.02), 0.0) / m.uClear.x; let column = mix(deep, max(bed, 0.0) / m.uClear.x, own * (1.0 - strange));
 #else
@@ -681,7 +693,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 #if SHORE
   let rim = v.rim; let small = min(1.0, (m.uBox.z - m.uBox.x) * 0.1);
 #else
-  let rim = m.uBox.y - abs(v.uv.x - 0.5) * m.uBox.x; let small = min(1.0, m.uBox.y * 0.2);
+  let rim = (m.uBox.y - abs(v.uv.x - 0.5) * m.uBox.x) * v.wave.w; let small = min(1.0, m.uBox.y * 0.2);
 #endif
   drift = max(drift, smoothstep(1.7, 0.1, rim / small + (ib.a - 0.5) * 3.0));
 #endif
@@ -721,10 +733,13 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   if (m.uSea.w > 0.0) {
     var spread = 0.92; var whole = 0.0; var strand = 1.0;
 #if STREAM
-    let side = abs(v.uv.x * 2.0 - 1.0); let fall = v.run.z; foam = smoothstep(0.62, 0.95, textureSample(tRip, tRipS, vec2f(v.uv.x * 1.3 + 0.3, v.uv.y * 0.05 - time * 0.06)).a + pow4(side) * 0.22 + fall * 0.4) * (0.1 + 0.6 * smoothstep(0.03, 0.3, fall));
+    let side = abs(v.uv.x * 2.0 - 1.0); let fall = steep; foam = smoothstep(0.62, 0.95, textureSample(tRip, tRipS, vec2f(v.uv.x * 1.3 + 0.3, v.uv.y * 0.05 - time * 0.06)).a + pow4(side) * 0.22 + fall * 0.4) * (0.1 + 0.6 * smoothstep(0.03, 0.3, fall));
     let across = (v.uv.x - 0.5) * m.uBox.x; let s1 = textureSample(tRip, tRipS, vec2f(across * 0.17 + 0.1, v.uv.y * 0.021 - time * 0.24)).a; let s2 = textureSample(tRip, tRipS, vec2f(across * 0.43 + 0.4, v.uv.y * 0.043 - time * 0.5)).a; let s3 = textureSample(tRip, tRipS, vec2f(across * 1.1, v.uv.y * 0.09 - time * 1.0)).a; // it comes down in strands, which outrun each other
     strand = smoothstep(0.36, 0.72, s1 * 0.4 + s2 * 0.36 + s3 * 0.26); foam = max(foam, smoothstep(0.2, 0.0, thick * V.y) * smoothstep(0.3, 0.7, lace) * (0.3 + 0.7 * smoothstep(0.05, 0.4, fall))); foam = mix(foam, 0.12 + 1.05 * strand + 0.4 * smoothstep(0.6, 1.0, side), smoothstep(0.25, 0.7, fall));
     if (v.foot > 0.01) { let a = textureSampleGrad(tRip, tRipS, v.at.xz * 0.24 - v.run.xy * time * 0.21, ex * 0.24, ey * 0.24); let b = textureSampleGrad(tRip, tRipS, v.at.zx * 0.41 + v.run.xy * time * 0.13, ex.yx * 0.41, ey.yx * 0.41); foam = max(foam, smoothstep(0.62, 0.4, a.a * 0.5 + b.a * 0.4 + 0.8 * (1.0 - v.foot) - 0.3 * max(a.b, b.b)) * smoothstep(0.0, 0.3, v.foot)); } // and boils up at its foot
+#if WIDE // white where it is torn over stones, which stay where they are
+    let rush = smoothstep(0.08, 0.42, v.run.z) * (1.0 - steep); let torn = textureSample(tRip, tRipS, vec2f(across * 0.3 + 0.7, v.uv.y * 0.13 - time * 0.55)).a * 0.45 + textureSample(tRip, tRipS, vec2f(across * 0.12 + 0.2, v.uv.y * 0.045 - time * 0.19)).a * 0.35 + textureSample(tRip, tRipS, v.at.xz * 0.09).a * 0.3; foam = max(foam, smoothstep(0.5, 0.74, torn + pow4(side) * 0.1 + smoothstep(0.4, 0.62, v.run.z) * 0.12 - (1.0 - rush) * 0.22) * smoothstep(0.0, 0.25, rush) * 0.9);
+#endif
 #else
     let depth = v.at.y - on.y;
 #if BED // a floor or a road that comes up out of the water has a shore of its own, what stands in it a rim of foam
@@ -756,13 +771,13 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
     puff = normalize(N + vec3f(bubbles.b - 0.5, 0, bubbles.a - 0.5) * (2.4 * (1.0 - further))); foam *= 1.0 - (1.0 - further) * ((0.25 + 0.25 * close) * (1.0 - bubbles.g) + 0.4 * smoothstep(0.3, 0.95, order)) /* marbled, also where it is closed */ - 0.2 * close * (1.0 - whole); col = mix(col, (mix(m.uDeep, m.uShallow, 0.35) + 0.08) * light, whole * 0.45 * (1.0 - further) * m.uSea.w * (1.0 - foam));
 #endif
 #if STREAM
-    strand = mix(1.0, 0.8 + 0.65 * strand, v.run.z);
+    strand = mix(1.0, 0.8 + 0.65 * strand, steep);
 #endif
     let white = strand * (sky + g.sunColor * (lit * saturate(dot(puff, g.sunDir)) * 0.318) + (light - sky - sun * 0.3)) * mix(vec3f(0.9, 0.93, 0.93), m.uShallow * 1.4 + 0.3, step(0.001, m.uClear.z) * 0.8);
     col = mix(col, white, foam * spread); show *= 1.0 - foam * spread; alpha = max(alpha, foam * smoothstep(0.0, 0.05, thick));
   }
 #if STREAM
-  alpha *= mix(1.0, smoothstep(1.0, 0.72, abs(v.uv.x * 2.0 - 1.0) + (lace - 0.4) * 0.5), smoothstep(0.3, 0.8, v.run.z)); // a fall frays at its sides
+  alpha *= mix(1.0, smoothstep(1.0, 0.72, abs(v.uv.x * 2.0 - 1.0) + (lace - 0.4) * 0.5), smoothstep(0.3, 0.8, steep)); // a fall frays at its sides
 #endif
 #if GLOWS
   let bubble = smoothstep(0.55, 0.9, textureSample(tRip, tRipS, q * 0.07 + m.uScroll.xy * 0.4).a); col += m.uGlowCol * m.uClear.z * (0.35 + bubble * 0.9) * (0.85 + 0.15 * sin(time * 1.3 + q.x * 0.4));

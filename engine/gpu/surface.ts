@@ -102,6 +102,7 @@ struct In {
 }
 struct Vary {
   at: vec3f,
+  rel: vec3f, // the same counted from the eye: far from the middle of the world only this says how a place changes from one pixel to the next
   face: vec3f,
   uv: vec2f,
   color: vec4f,
@@ -161,7 +162,7 @@ struct Vary {
 #if UVMAT
   uv = (m.uvMat * vec3f(uv, 1)).xy;
 #endif
-  v.at = w; v.face = wn; v.uv = uv; v.color = c; v.id = id; v.clip = g.viewProj * vec4f(w, 1);
+  v.at = w; v.rel = w - g.origin; v.face = wn; v.uv = uv; v.color = c; v.id = id; v.clip = g.viewProj * vec4f(w, 1);
 #if FADE // the crown goes, the trunk stays: see veil.ts
   let leaf = $LEAF; v.fade = mix(1.0, in.aFade.x, select(smoothstep(-0.8, 0.5, w.y - in.aFade.y), 1.0, leaf)); if (leaf && v.fade < 0.004 && g.casting < 0.5 && g.hole.w <= 0.0) { v.clip = vec4f(2, 2, 2, 1); } // not where a trunk ends: what is left of it would be drawn out to the edge of the picture
 #endif
@@ -205,7 +206,7 @@ struct Out { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 }
 -> @location(0) vec4f {
 #endif
   var uv = v.uv; let px = floor(v.clip.xy); let apart = g.eye - v.at; var spot: Spot; spot.at = v.at; spot.clip = v.clip; spot.depth = dot(-apart, g.look); spot.view = select(-g.look, normalize(apart), g.persp > 0.5);
-  let ax = dpdx(v.at); let ay = dpdy(v.at) * $UP; spot.slope = cross(ax, ay); spot.perPixel = length(abs(ax) + abs(ay));
+  let ax = dpdx(v.rel); let ay = dpdy(v.rel) * $UP; spot.slope = cross(ax, ay); spot.perPixel = length(abs(ax) + abs(ay));
 #if FACETS || !NORMAL
   var flat = normalize(spot.slope); let side = 1.0;
 #else

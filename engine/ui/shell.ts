@@ -736,7 +736,7 @@ export class Shell {
   hints() {
     const ui = this.ui, l = ui.nav?.top, h = ui.nav?.hand; if (!l || l.loose || l.player || h === 'touch' || h === 'mouse' || !l.el.classList.contains('ui-screen')) { this.hint.remove(); return }
     const at = l.at as any, says: [string, Word][] = at?._adjust ? [['$turn', 'change']] : at || l.el.querySelector('[data-f]') ? [['$ok', 'select']] : []; if (at?.classList.contains('ui-changed')) says.push(['$undo', 'undo']); if (l.back) says.push(['$back', 'back'])
-    this.hint.innerHTML = says.map(([k, x]) => `<span>${ui.glyph(k)} ${esc(this.word(x))}</span>`).join(''); const head = l.el.matches('.ui-at-left,.ui-at-right') ? null : l.el.querySelector(':scope>.ui-panel>header'), into = head ?? l.el; if (this.hint.parentElement !== into) if (head) head.insertBefore(this.hint, head.querySelector('.ui-x')); else into.appendChild(this.hint)
+    this.hint.innerHTML = l.hints ? l.hints().map(([k, x]) => `<span>${ui.glyph(k)} ${esc(x)}</span>`).join('') : says.map(([k, x]) => `<span>${ui.glyph(k)} ${esc(this.word(x))}</span>`).join(''); const head = l.el.matches('.ui-at-left,.ui-at-right') ? null : l.el.querySelector(':scope>.ui-panel>header'), into = head ?? l.el; if (this.hint.parentElement !== into) if (head) head.insertBefore(this.hint, head.querySelector('.ui-x')); else into.appendChild(this.hint)
     const r = this.redo; if (r && r.hand !== h) { this.redo = undefined; if (r.el === l.el) r.fn() }
   }
   /** @internal */ checkTurn() {

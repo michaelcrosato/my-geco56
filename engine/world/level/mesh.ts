@@ -59,6 +59,10 @@ export class Stills {
   object(key: string, make: () => Object3D, m: Matrix4, o: PutOptions = {}) { let sh = this.shapes.get(key); if (!sh) this.shapes.set(key, sh = this.split(partsOf(make()))); return this.put(sh, m, o) }
   private split(parts: Part[]): Shape3[] { return parts.map((p) => ({ lods: p.lods.map((g) => plain(g, p.local)), mat: (Array.isArray(p.material) ? p.material[0] : p.material) as Material })) }
   private put(shapes: Shape3[], m: Matrix4, o: PutOptions): Still[] { const l = shapes.map((shape): Still => ({ shape, m: m.clone(), room: o.room ?? -1, top: !!o.top, far: o.far ?? 200, fine: o.fine ?? 1, cast: o.cast ?? (o.far ?? 200) >= 60, tint: o.tint })); this.list.push(...l); return l }
+  /** @internal How many there are so far, those put in between two such numbers, and the same once more in another place. */
+  get count() { return this.list.length }
+  between(a: number, b: number) { return this.list.slice(a, b) }
+  copy(l: Still[], by: Matrix4, room: number): Still[] { const out = l.map((s) => ({ ...s, m: s.m.clone().premultiply(by), room })); this.list.push(...out); return out }
   /** Draws them no more: somebody took them. */
   hide(l: Still[]) { const gone = new Set(l); for (const s of l) s.gone = true; this.list = this.list.filter((s) => !gone.has(s)); for (const d of this.drawn) for (const it of d.items) if (gone.has(it.still) && it.shown) { it.shown = false; d.mesh.setVisibleAt(it.id, false) } }
 

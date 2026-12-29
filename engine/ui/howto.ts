@@ -60,4 +60,4 @@ function fit(S: Shell, body: HTMLElement, parts: HTMLElement) {
   // Still too much for a small phone: wide cards for long words, then without the pictures.
   if (!best) for (const c of ['ui-how-spread', 'ui-how-plain']) if (over()) body.classList.add(c)
 }
-const big = (S: Shell, r: HelpRow) => { const a = S.g.inputs.actions.find((x) => x.name === r.action); return S.ui.icon(a ? S.ui.has(a.icon) ? a.icon : undefined : { move: 'move', look: 'sensitivity', tap: 'touch', zoom: 'zoom', pan: 'hand' }[r.action]) }
+const big = (S: Shell, r: HelpRow) => { const a = S.g.inputs.actions.find((x) => x.name === r.action); return S.ui.icon(a ? S.ui.has(a.icon) ? a.icon : undefined : { move: 'move', look: 'sensitivity', ahead: 'arrow_up', tap: 'touch', zoom: 'zoom', pan: 'hand' }[r.action]) }

@@ -21,14 +21,14 @@ class Group {
   constructor(readonly crowd: Crowd, readonly name: string, readonly kind: CrowdKind) {
     // From where on a level will do: so far away its mistakes are smaller than a pixel. A smaller picture needs less, a long lens more, and weak devices are content with two pixels: Sight.loose says so.
     const K = kind, r = K.radius, k = K.detail ?? 1, near = Math.max(9, r * 8.5) * k, mid = K.mid ?? K.flat ? K.mid ?? K.flat! * 0.52 : Math.max(24, r * 25) * k, at = [0, near, mid, K.flat ?? 0], last = K.lods.length - 1, q = crowd.g.render.quality, small = r < 1.7 && q.view < 1 // on phones only trees and the like cast shadows
-    this.stand = new Stand(crowd.g, crowd.root, 'crowd:' + name, K.lods.map((pieces, l) => ({ off: offAt(K.flat && l === last ? K.flat : at[l]), pieces, flat: !!K.flat && l === last })), { yields: K.yields !== false, shadow: K.shadow !== false && !small }); Object.assign(this.stand.copies, { below: 12, dim: q.name === 'low' ? 2 : 1 }); this.far = K.far ?? Math.max(70, r * 130)
+    this.stand = new Stand(crowd.g, crowd.root, 'crowd:' + name, K.lods.map((pieces, l) => ({ off: offAt(K.flat && l === last ? K.flat : at[l]), pieces, flat: !!K.flat && l === last })), { yields: K.yields !== false, shadow: K.shadow !== false && !small }); Object.assign(this.stand.copies, { below: 12, dim: q.name === 'low' ? 2 : 1 }); this.far = K.flat && crowd.horizon ? crowd.horizon.value.y / q.view : K.far ?? Math.max(70, r * 130)
   }
   /** How far it is seen with this quality. */ reach(q: { name: string; view: number }) { this.stand.copies.far = this.far * q.view * (q.name === 'low' && !this.kind.far ? 0.8 : 1) }
   get n() { return this.stand.count } /** Matrices of all copies. */ get mat() { return this.stand.mat } get crown() { return this.stand.crown }
 }
 
 export class Crowd {
-  readonly root = new Object3D()
+  readonly root = new Object3D(); /** @internal Of a land of kilometres: how far off trees begin to shrink into the colour of the woods, and where they are gone. */ horizon?: { value: { x: number; y: number } }
   readonly groups = new Map<string, Group>()
   private veil: Veil
   constructor(readonly g: Game) { this.root.name = 'crowd'; this.root.matrixAutoUpdate = false; this.veil = new Veil(g) }

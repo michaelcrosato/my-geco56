@@ -295,6 +295,8 @@ export class Bot {
       if (room) { to(room.r, `the room at ${place(room.pos)}`, room.pos, 30, { near: 1.2, arrive: async () => { seen.add(room.r) } }); continue }
       const other = pick(enemies, 4); if (other) { to(other, kind(other), other, 40, { near: 5 }); tries.set(other, tried(other) + 0.5); continue }
       if (zone) { seen.add(zone); to(zone, zone.label, zone, 30, { near: 0.3 }); continue }
+      // Whoever has a map to fill goes and looks.
+      const blank = [...g.map?.places ?? []].filter((q) => !q.found && tried(q) < 2).sort((x, y) => x.at.distanceTo(h.pos) - y.at.distanceTo(h.pos))[0]; if (blank) { tries.set(blank, tried(blank) + 1); to(blank, blank.name, blank.at, 40 + blank.at.distanceTo(h.pos) / 2, { near: Math.max(1, (blank.o.r ?? 40) * 0.6) }); continue }
       const door = pick(g.entities.filter((e) => DOORS.some((x) => e.is(x)) && !e.is('level')), 2); if (door) { tries.set(door, tried(door) + 1); to(door, door.label, door, 40, { near: 0.4 }); continue }
       // Everything has been seen: use things again if something has changed since, or stroll about in open country.
       if (news && round < 4) { round++; news = 0; for (const u of use) u.$used = 0; for (const [k, v] of tries) tries.set(k, v > 2 ? 1 : 0); for (const z of zones) seen.delete(z); continue }

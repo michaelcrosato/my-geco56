@@ -14,7 +14,7 @@ g.win({ stars: 3, stats: { Coins: 40 }, best: { Time: g.time } })   // or g.lose
 game({ title: 'Hollowmere: The Last Lamplighter', tagline: 'One night.', look: 'storybook',
   menu: { levels: 12, inOrder: true, options: { difficulty: ['Easy', 'Hard'] }, howto: 'Press [dash] to slip past a blow.' }, play(g, { level }) { } })
 ```
-Levels, modes, a lobby, buttons, sliders, screens of rows: docs menus.
+Levels, modes, lobby, sliders, rows: docs menus.
 
 ## Themes
 The look picks one; `theme: 'candy'` another (`clean storybook cinematic comic candy craft neon horror noir western scifi soft pixel tech`); `theme: { base: 'scifi', accent: '#2f8f6b', paper: '#10231f', title: 'bangers' }` makes one your own (`./geco find font`).
@@ -28,7 +28,7 @@ The look picks one; `theme: 'candy'` another (`clean storybook cinematic comic c
 
 `standings('Round 2', g.players)`: faces, places, scores; `g.win({ scores })`, `g.report({ scores })` too; rows `{ name, score, text, portrait }`.
 
-In the world: `marker(entity | place, { icon, label, distance })` → `{ remove() }` · `health(entity)` · `popup(at, '-20', { color, crit })` · `minimap({ range, icons: { enemy: '#f44', chest: { icon: 'chest' } } })`
+In the world: `marker(entity | place, { icon, label, distance })` → `{ remove() }` · `health(entity)` · `popup(at, '-20', { color, crit })` · `minimap({ range, icons: { enemy: '#f44', chest: { icon: 'chest' } } })`: docs open-world
 
 `player.hud`: their part of a split screen, or a corner.
 

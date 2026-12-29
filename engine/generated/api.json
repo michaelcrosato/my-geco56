@@ -2928,6 +2928,11 @@
    "doc": "A camera that knows how to follow, frame, shake and cut.",
    "members": [
     {
+     "name": "arrive",
+     "sig": "arrive(path: readonly Place[], o?: CameraArriveOptions): Promise<void>",
+     "doc": "Opens a level: flies in along these places, the first is where it begins, and comes down to its own view of whom it follows without a cut. One plays meanwhile: any button and any push of the stick takes the view there at once."
+    },
+    {
      "name": "cut",
      "sig": "cut()",
      "doc": "Jumps to the right place at once, without gliding."
@@ -5065,8 +5070,8 @@
     },
     {
      "name": "floor",
-     "sig": "floor: { host?: Entity; out: V3; push: V3; grade: number }",
-     "doc": "What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far)."
+     "sig": "floor: { host?: Entity; out: V3; push: V3; grade: number; treads: number }",
+     "doc": "What he stands on: out of the ground, how it is pushed itself (m/s²), and how steep it is the way he goes (1: as high as far); on stairs how many treads he takes with one step."
     },
     {
      "name": "going",
@@ -5569,7 +5574,7 @@
     },
     {
      "name": "lock",
-     "sig": "lock(key?: string): this",
+     "sig": "lock(key?: string | { key?: string; says?: string }): this",
      "doc": "Locks it, with a key's name if you like."
     },
     {
@@ -5586,6 +5591,11 @@
      "name": "open",
      "sig": "open(by?: Entity): boolean",
      "doc": "Opens it, away from whoever opens it, or else from whoever is near. A locked door only rattles."
+    },
+    {
+     "name": "says",
+     "sig": "says: string",
+     "doc": "What whoever tries it meanwhile is told."
     },
     {
      "name": "swing",
@@ -5917,6 +5927,11 @@
      "doc": "Metres travelled along its route."
     },
     {
+     "name": "asleep",
+     "sig": "asleep: boolean",
+     "doc": "Does it rest there now?"
+    },
+    {
      "name": "attach",
      "sig": "attach(child: T, offset?: [number, number, number]): T",
      "doc": "Carries another entity along with this one."
@@ -6195,6 +6210,11 @@
      "name": "setRot",
      "sig": "setRot(r: number | [number, number, number]): this",
      "doc": ""
+    },
+    {
+     "name": "sleeps",
+     "sig": "sleeps: boolean",
+     "doc": "False keeps it going more than 400 m from every player, where people and creatures of a large land rest."
     },
     {
      "name": "stop",
@@ -7630,9 +7650,10 @@
     },
     {
      "name": "map",
-     "sig": "map()",
-     "doc": "Opens the map of the level, drawn by itself: rooms seen so far, doors, locks with their keys, papers, hiding places, the goal. The action 'map' does it too.",
-     "file": "engine/kit/papers.ts"
+     "sig": "map(p?: Player)",
+     "doc": "Opens the map, and knows its places: g.map(), or controls: { map: true }. It shows the land, the streets or whatever else stands there from above, the way, a goal, and the places that have been found; a click, a tap or a button sets a mark that g.guide leads to. g.map.place('Old lighthouse', [900, -340]) is there once somebody has been near. A picture of your own: g.worldMap = { image, area }.",
+     "more": "MapCall",
+     "file": "engine/kit/atlas.ts"
     },
     {
      "name": "mat",
@@ -8198,6 +8219,12 @@
      "file": "engine/game.ts"
     },
     {
+     "name": "supply",
+     "sig": "supply(name: SupplyKind | (string & {}), o?: SupplyOptions): Supply",
+     "doc": "Something that is carried, counted and used up, with a button and a number: const flares = g.supply('flare', { count: 3 }). Known: 'flare', 'stone', 'bottle', 'can', 'battery', 'medkit'; any other name with run.",
+     "file": "engine/kit/supply.ts"
+    },
+    {
      "name": "surfaceAt",
      "sig": "surfaceAt(x: number, z: number): string  or  surfaceAt(x: number, z: number): string",
      "doc": "What the ground is made of at a place, for footsteps and rules. What the ground is made of at a place, for footsteps.",
@@ -8289,7 +8316,7 @@
     },
     {
      "name": "use",
-     "sig": "use(e: Entity | LevelThing, o: UseOptions): { remove(): void }",
+     "sig": "use(e: Entity | LevelThing | Place, o: UseOptions): { remove(): void }",
      "doc": "Lets people use a thing with a button; the prompt appears by itself: g.use(chest, { label: 'Open', run: (who) => … }). remove() of what it gives back takes the offer away again.",
      "file": "engine/kit/combat.ts"
     },
@@ -8369,7 +8396,7 @@
     {
      "name": "worldMap",
      "sig": "worldMap: WorldMap",
-     "doc": "The landscape seen from above, for maps: { image, x, z, w, h } in metres.",
+     "doc": "What stands here seen from above, for maps: { image, x, z, w, h } in metres. The land or the streets, else a picture that the engine takes from above. Only for looks: every machine has its own. Set a picture of your own instead: g.worldMap = { image: 'island', area: [-200, -200, 200, 200] }, that is [minX, minZ, maxX, maxZ]; null brings the engine's back.",
      "file": "engine/world/world.ts"
     },
     {
@@ -8697,8 +8724,8 @@
     },
     {
      "name": "turns",
-     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; SHINE: boolean; }",
-     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. NEAR: things that stand close to each other darken and light each other (render/bounce.ts). SHINE: what is wet or polished mirrors what stands around it (mirrored() in parts.ts)."
+     "sig": "turns: { SOFT: boolean; SUN: boolean; COVER: boolean; TIDE: boolean; CONES: boolean; ROOF: boolean; LV_CUT: boolean; LV_SUN: boolean; LV_AGE: boolean; NEAR: boolean; AIR: boolean; SHINE: boolean; LV_YEARS: boolean; }",
+     "doc": "Switches for #if that hold for all shaders at once, so that none carries what nobody needs right now: half the text means half the time to translate it, and fewer things to work out for every pixel. Pipeline.turn changes them. SOFT: soft edges of sun shadows (the finer qualities). SUN: there is one. COVER: snow or water lies about. TIDE: a sea or lakes that wet what stands in them. CONES: lamps that shine one way, and their shadows. ROOF: something keeps the sky off some places. AIR: light can be seen on its way through the air, and banks of fog (render/air.ts). LV_CUT: a level is cut open from above; a shader that may leave pixels out keeps many cards from skipping what is hidden behind other things. LV_SUN: the sun shines in at its windows. LV_AGE: it is worn or mouldy. LV_YEARS: not all of its rooms are of the same age. NEAR: things that stand close to each other darken and light each other (render/bounce.ts). SHINE: what is wet or polished mirrors what stands around it (mirrored() in parts.ts)."
     },
     {
      "name": "unslot",
@@ -9671,7 +9698,7 @@
     {
      "name": "corners",
      "sig": "corners: string",
-     "doc": "For a surface of many pictures: the names of those that only corners read; all others are for pixels alone. Some cards allow each of the two no more than 16, and the engine needs 8 of them, in a level 10."
+     "doc": "For a surface of many pictures: the names of those that only corners read, and with a star behind them those that both read; all others are for pixels alone. Some cards allow each of the two no more than 16, and the engine needs 8 of them, in a level 10."
     },
     {
      "name": "defs",
@@ -10348,14 +10375,19 @@
    "doc": "",
    "members": [
     {
+     "name": "bridges",
+     "sig": "bridges: Crossing[]",
+     "doc": "Where ways go over them."
+    },
+    {
      "name": "cover",
      "sig": "cover()",
      "doc": "Fills the masks that follow from the shape: which ground, how wet, how much grass."
     },
     {
      "name": "full",
-     "sig": "full: (x: number, z: number) => number",
-     "doc": "Height anywhere, out to the horizon."
+     "sig": "full: Nature['full']",
+     "doc": ""
     },
     {
      "name": "key",
@@ -10368,6 +10400,11 @@
      "doc": ""
     },
     {
+     "name": "lead",
+     "sig": "lead(p: { x: number; z: number }[], width: number): { x: number; z: number }[]",
+     "doc": "Points that lie far apart are joined by a way that goes round what is steep and wet. Where nothing is in the way it is as straight as it was drawn."
+    },
+    {
      "name": "level",
      "sig": "level(x: number, z: number, r: number, reach: number, y: number, keep?: number)",
      "doc": "Makes a round place level, easing into the land around it. keep spares what is much higher or lower."
@@ -10378,9 +10415,14 @@
      "doc": "Average height near a place."
     },
     {
+     "name": "nature",
+     "sig": "nature: Nature",
+     "doc": "What there was before anybody built or dug."
+    },
+    {
      "name": "out",
-     "sig": "out: (x: number, z: number) => number",
-     "doc": "Metres beyond the natural border of the play area; below 0 inside. The border wanders so the world does not look square."
+     "sig": "out: Nature['out']",
+     "doc": ""
     },
     {
      "name": "river",
@@ -10399,13 +10441,8 @@
     },
     {
      "name": "sights",
-     "sig": "sights: { x: number; z: number }[]",
+     "sig": "sights: ({ x: number; z: number } & { /** The last place of the way there, before it. */ from?: { x: number; z: number } })[]",
      "doc": "Good places for something worth finding, far apart, at the ends of the trails."
-    },
-    {
-     "name": "t",
-     "sig": "t: Terrain",
-     "doc": ""
     },
     {
      "name": "trail",
@@ -10686,7 +10723,7 @@
     {
      "name": "at",
      "sig": "at(col: number, row: number, floor?: number): Vector3",
-     "doc": "Middle of a cell, on the floor."
+     "doc": "Middle of a cell, on the floor. Halves lie between two cells: level.at(12.5, 3)."
     },
     {
      "name": "canPlace",
@@ -10702,6 +10739,11 @@
      "name": "cells",
      "sig": "cells: LevelCell[]",
      "doc": ""
+    },
+    {
+     "name": "cross",
+     "sig": "cross(who: Entity | Entity[], o?: LevelCrossOptions): LevelRoom",
+     "doc": "Takes somebody, or several, to the same place in the same room at its other time: if (g.input.pressed('cross')) level.cross(hero). Rooms are there twice through rooms: { A: 'library', a: { twin: 'A', wear: 1 } }. Gives back the room they come to, or nothing where there is no other time."
     },
     {
      "name": "distanceTo",
@@ -10832,6 +10874,11 @@
      "name": "things",
      "sig": "things: LevelThing[]",
      "doc": "Everything that stands, lies or hangs here: name, room, pos, yaw, top (height of its upper side), size, object; take() removes it."
+    },
+    {
+     "name": "twin",
+     "sig": "twin(p: Place, to?: string): Vector3",
+     "doc": "The same place at the other time of its room, so that what somebody leaves in one is found in the other: chest.pos.copy(level.twin(crate.pos)). Nothing where a room is there only once."
     },
     {
      "name": "under",
@@ -11076,6 +11123,11 @@
      "name": "theme",
      "sig": "theme: string",
      "doc": "What it is furnished as, such as 'library'."
+    },
+    {
+     "name": "twins",
+     "sig": "twins: LevelRoom[]",
+     "doc": "This room at its other times: see level.cross."
     }
    ]
   },
@@ -11152,6 +11204,11 @@
      "name": "top",
      "sig": "top: number",
      "doc": "Height of its upper side in the world: what you put there stands on it."
+    },
+    {
+     "name": "twin",
+     "sig": "twin: LevelThing",
+     "doc": "The same thing at the other time of its room, unless the years have taken it."
     },
     {
      "name": "yaw",
@@ -11631,6 +11688,79 @@
      "name": "wide",
      "sig": "wide: number",
      "doc": "Metres from lane to lane, and from row to row; and half the way where he steers freely."
+    }
+   ]
+  },
+  "MapCall": {
+   "file": "engine/kit/atlas.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "mark",
+     "sig": "mark(at: Place | null, p?: Player)",
+     "doc": "Leads a player to a mark of their own, as a click on the map does; null takes it away. Only for looks: online every device knows its own."
+    },
+    {
+     "name": "marked",
+     "sig": "marked(p?: Player): Vector3",
+     "doc": "Where the player's own mark is."
+    },
+    {
+     "name": "place",
+     "sig": "place(name: string, at: Place | Entity, o?: MapPlaceOptions): MapPlace",
+     "doc": "Puts a place with a name on it, once somebody has been there: g.map.place('Old lighthouse', [900, -340], { r: 60, icon: 'lighthouse' }). g.on('found', (place) => …) hears of it."
+    },
+    {
+     "name": "places",
+     "sig": "places: readonly MapPlace[]",
+     "doc": "The places that the game has put on it: { name, at, found }."
+    }
+   ]
+  },
+  "MapImage": {
+   "file": "engine/world/map.ts",
+   "doc": "A map of the game's own, for g.worldMap and g.hud.minimap: { image: 'island', area: [-200, -200, 200, 200] }.",
+   "members": [
+    {
+     "name": "area",
+     "sig": "area: [number, number, number, number]",
+     "doc": "What part of the world it shows, in metres: [minX, minZ, maxX, maxZ]."
+    },
+    {
+     "name": "image",
+     "sig": "image: string | HTMLCanvasElement | HTMLImageElement | ImageBitmap",
+     "doc": "The picture: the name of one in assets/, a canvas, an image or a data: address. North is up: smaller z at its top, larger x on the right. A canvas may be drawn on at any time."
+    }
+   ]
+  },
+  "MapPlace": {
+   "file": "engine/kit/atlas.ts",
+   "doc": "Something with a name on the map.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3",
+     "doc": ""
+    },
+    {
+     "name": "found",
+     "sig": "found: boolean",
+     "doc": "Has somebody been there?"
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": "Its name, as the game wrote it."
+    },
+    {
+     "name": "o",
+     "sig": "o: MapPlaceOptions",
+     "doc": ""
+    },
+    {
+     "name": "remove",
+     "sig": "remove()",
+     "doc": "Takes it off the map."
     }
    ]
   },
@@ -12477,6 +12607,37 @@
      "name": "stinger",
      "sig": "stinger(kind: 'win' | 'lose' | 'discovery' | 'danger')",
      "doc": "A short flourish over the music, in its key: 'win', 'lose', 'discovery', 'danger'."
+    }
+   ]
+  },
+  "Nature": {
+   "file": "engine/world/wide/nature.ts",
+   "doc": "",
+   "members": [
+    {
+     "name": "full",
+     "sig": "full: (x: number, z: number, cell?: number) => number",
+     "doc": "Height anywhere, out to the horizon."
+    },
+    {
+     "name": "half",
+     "sig": "half: number",
+     "doc": ""
+    },
+    {
+     "name": "out",
+     "sig": "out: (x: number, z: number) => number",
+     "doc": "Metres beyond the natural border of the play area; below 0 inside. The border wanders so the world does not look square."
+    },
+    {
+     "name": "piece",
+     "sig": "piece(X: number, Z: number, step: number, h: Float32Array, own?: (x: number, z: number, natural: number) => number, given?: Float64Array)",
+     "doc": "The heights of a piece. own: the game's own height(), and given: nature at its points, if somebody has worked that out already."
+    },
+    {
+     "name": "points",
+     "sig": "points(x: number, z: number, step: number, out: Float64Array): Float64Array",
+     "doc": "Nature at those points. x, z: the corner of the piece."
     }
    ]
   },
@@ -13467,7 +13628,7 @@
     {
      "name": "addWorld",
      "sig": "addWorld(desc: RAPIER.ColliderDesc, slim?: boolean): RAPIER.Collider",
-     "doc": "slim: a trunk or a post, which cameras look past."
+     "doc": "Adds level geometry that belongs to no entity. slim: a trunk or a post, which cameras look past."
     },
     {
      "name": "bodies",
@@ -14546,6 +14707,11 @@
      "name": "postTick",
      "sig": "postTick(g: Game, dt: number)",
      "doc": "Every step, after entities and physics."
+    },
+    {
+     "name": "sceneBuilt",
+     "sig": "sceneBuilt(g: Game): Promise<void> | void",
+     "doc": "After that, before anybody sees the scene: for what takes long and can be done in slices, while the loading screen goes on."
     },
     {
      "name": "sceneEnd",
@@ -18709,6 +18875,67 @@
     }
    ]
   },
+  "Supply": {
+   "file": "engine/kit/supply.ts",
+   "doc": "Something the players carry, as g.supply gives it.",
+   "members": [
+    {
+     "name": "action",
+     "sig": "action: string",
+     "doc": "The action of its button."
+    },
+    {
+     "name": "count",
+     "sig": "count: number",
+     "doc": "How many the player at this device has, or the first one. Set it to give or take."
+    },
+    {
+     "name": "drop",
+     "sig": "drop(at: Place, n?: number): Entity",
+     "doc": "So many lie at a place, for whoever comes: flares.drop(level.at(4, 2), 2)."
+    },
+    {
+     "name": "give",
+     "sig": "give(n?: number, who?: Entity): number",
+     "doc": "Gives somebody some, the first player if nobody is named. Gives back how many there was room for."
+    },
+    {
+     "name": "icon",
+     "sig": "icon: string",
+     "doc": ""
+    },
+    {
+     "name": "label",
+     "sig": "label: string",
+     "doc": ""
+    },
+    {
+     "name": "max",
+     "sig": "max: number",
+     "doc": "How many one can carry."
+    },
+    {
+     "name": "name",
+     "sig": "name: string",
+     "doc": ""
+    },
+    {
+     "name": "o",
+     "sig": "o: SupplyOptions",
+     "doc": ""
+    },
+    {
+     "name": "of",
+     "sig": "of(who: Entity): number",
+     "doc": "How many somebody has: flares.of(hero)."
+    },
+    {
+     "name": "use",
+     "sig": "use(who?: Entity): boolean",
+     "doc": "Uses one now, by code. False if there is none, or it cannot be used now."
+    }
+   ]
+  },
   "SurfaceDef": {
    "file": "engine/kit/vehicle.ts",
    "doc": "What the ground does to a vehicle, and what flies up from it.",
@@ -18863,7 +19090,12 @@
     {
      "name": "finish",
      "sig": "finish()",
-     "doc": "Call after changing heights or masks: collider, normals (with hollows and the height of the water beside them), and the pictures the shaders read."
+     "doc": "Call after changing heights or masks: normals (with hollows and the height of the water beside them), and the pictures the shaders read. Whoever changes heights later on calls collide() on the same step: this here waits for the next picture, and pictures come at other moments on every machine."
+    },
+    {
+     "name": "flags",
+     "sig": "flags: {}",
+     "doc": ""
     },
     {
      "name": "gradient",
@@ -18927,13 +19159,18 @@
     },
     {
      "name": "soak",
-     "sig": "soak(x0: number, z0: number, x1: number, z1: number, was: number | ((k: number, x: number, z: number) => boolean), now: number, reaches: (x: number, z: number) => boolean)",
+     "sig": "soak(x0: number, z0: number, x1: number, z1: number, was: number | ((x: number, z: number, sea: number) => boolean), now: number, reaches: (x: number, z: number) => boolean)",
      "doc": "Water that lay at one height within a square lies at another now. Land that is lower, but where it does not reach, stays dry to the eye."
+    },
+    {
+     "name": "stamp",
+     "sig": "stamp(_box: readonly number[], fn: (t: Grid) => void)",
+     "doc": "Changes the land within a box: see Wide.stamp()."
     },
     {
      "name": "step",
      "sig": "step: number",
-     "doc": ""
+     "doc": "Metres between its points."
     },
     {
      "name": "tHeight",
@@ -18959,6 +19196,11 @@
      "name": "uniforms",
      "sig": "uniforms: { tHeight: { value: Texture }; tNormal: { value: Texture }; tMask: { value: Texture }; uGrid: { value: Vector4 }; uGrow: { value: Vector4 }; uEyes: { value: Vector4[] }; uLod: { value: Vector4 }; uGridAt: { value: Vector2 }; /** 1 once something glows. */ uShine: { value: number } }",
      "doc": "Shared by every shader that stands on the ground. uGrid: half size, 1 / step, margin, points. uFar: step, growth, log(growth), top."
+    },
+    {
+     "name": "wide",
+     "sig": "wide: false",
+     "doc": ""
     },
     {
      "name": "xs",
@@ -21449,11 +21691,6 @@
      "doc": "Where it meets the land, when it dug its own bed."
     },
     {
-     "name": "terrain",
-     "sig": "terrain: Terrain",
-     "doc": ""
-    },
-    {
      "name": "tint",
      "sig": "tint: string",
      "doc": "Its colour where it is shallow."
@@ -21976,7 +22213,7 @@
     {
      "name": "terrain",
      "sig": "terrain: Terrain",
-     "doc": "Height grid, drawn ground and collider."
+     "doc": "Height grid, drawn ground and collider. A land of kilometres has no grid of all of it: change it with stamp(), which every piece gets."
     },
     {
      "name": "timing",
@@ -22495,6 +22732,12 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
      "from": "EntityOptions"
     },
     "brain": {
@@ -24443,6 +24686,21 @@
     }
    }
   },
+  "CameraArriveOptions": {
+   "doc": "",
+   "props": {
+    "seconds": {
+     "type": "number",
+     "optional": true,
+     "doc": "Seconds until it is there. Default 3."
+    },
+    "look": {
+     "type": "Entity | Place",
+     "optional": true,
+     "doc": "What it looks at on its way: a tower, a boss, a place. Default whom it follows."
+    }
+   }
+  },
   "CameraHintOptions": {
    "doc": "A change of view for a part of the level.",
    "props": {
@@ -25149,6 +25407,12 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
      "from": "EntityOptions"
     },
     "brain": {
@@ -25997,6 +26261,12 @@
      "doc": "Seconds until it removes itself.",
      "from": "EntityOptions"
     },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
+     "from": "EntityOptions"
+    },
     "brain": {
      "type": "BrainKind | BrainOptions",
      "optional": true,
@@ -26826,6 +27096,11 @@
      "optional": true,
      "doc": "Name of the key it needs, such as 'gold' or 'red'. It stays shut until door.unlock(). The name also colours the lock when it is a colour."
     },
+    "says": {
+     "type": "string",
+     "optional": true,
+     "doc": "What whoever tries it is told while it is locked: 'It is bolted from the other side'."
+    },
     "auto": {
      "type": "boolean",
      "optional": true,
@@ -27300,6 +27575,11 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself."
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes."
     },
     "brain": {
      "type": "BrainKind | BrainOptions",
@@ -30709,6 +30989,16 @@
      "type": "number",
      "optional": true,
      "doc": "Width in interface units. Default 132."
+    },
+    "image": {
+     "type": "MapImage['image'] | false",
+     "optional": true,
+     "doc": "A picture of your own: a name in assets/, a canvas, an image or a data: address. Without one it shows the land, the streets, or a picture that the engine takes from above. false: only a grid."
+    },
+    "area": {
+     "type": "[number, number, number, number]",
+     "optional": true,
+     "doc": "What part of the world the picture shows, in metres: [minX, minZ, maxX, maxZ]. Without image the engine takes the picture of just that part."
     }
    }
   },
@@ -31467,6 +31757,26 @@
     }
    }
   },
+  "LevelCrossOptions": {
+   "doc": "",
+   "props": {
+    "to": {
+     "type": "string",
+     "optional": true,
+     "doc": "Which time to go to, by the letter of its room, where there are more than two. Default the next one."
+    },
+    "look": {
+     "type": "'flash' | 'none' | 'dark'",
+     "optional": true,
+     "doc": "What the eye notices of it: 'flash' (default), 'dark' for a blink, or 'none'."
+    },
+    "sfx": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "What is heard: a sound of the library, or false for nothing. Default 'reverse_whoosh_medium_strong'."
+    }
+   }
+  },
   "LevelHoldOptions": {
    "doc": "",
    "props": {
@@ -31569,6 +31879,11 @@
      "type": "boolean",
      "optional": true,
      "doc": "Set false for no roof: courtyards and ruins under the sky. From above, ceilings are never drawn."
+    },
+    "vault": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Round ceilings between ribs. metro, winecellar, crypt and sewer have them unless you say false; true gives them to any style of plain walls."
     },
     "outside": {
      "type": "boolean | OutsideOptions",
@@ -31702,8 +32017,33 @@
    "props": {
     "theme": {
      "type": "string",
-     "optional": false,
-     "doc": "What the room is for: 'morgue'."
+     "optional": true,
+     "doc": "What the room is for: 'morgue'. Without it one is chosen that suits the style; a twin is what the first is."
+    },
+    "twin": {
+     "type": "string",
+     "optional": true,
+     "doc": "This is the room with that letter at another time: { twin: 'A', wear: 1 }. Draw it alike, somewhere else on the map: it gets the same things in the same places, as so many years have left them. What lies behind its doors and is drawn alike as well comes along. level.cross(hero) takes somebody from one to the other."
+    },
+    "wear": {
+     "type": "number",
+     "optional": true,
+     "doc": "How worn this room is, 0 to 1. Default as the level."
+    },
+    "blood": {
+     "type": "number",
+     "optional": true,
+     "doc": "Blood on this floor, 0 to 1."
+    },
+    "mould": {
+     "type": "number",
+     "optional": true,
+     "doc": "Mould in this room, 0 to 1."
+    },
+    "light": {
+     "type": "number",
+     "optional": true,
+     "doc": "Strength of its lamps, 1 as the others, 0 for none."
     },
     "sign": {
      "type": "string | false",
@@ -32014,6 +32354,36 @@
      "type": "string",
      "optional": true,
      "doc": "Who may take it: a tag. Default 'player'."
+    }
+   }
+  },
+  "MapPlaceOptions": {
+   "doc": "",
+   "props": {
+    "r": {
+     "type": "number",
+     "optional": true,
+     "doc": "So near, in metres, somebody has to come to find it. Default 40."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": "Its sign on the map, an icon: './geco find icon lighthouse'. Default: a small diamond."
+    },
+    "text": {
+     "type": "string",
+     "optional": true,
+     "doc": "A line about it, shown when it is found and on the map."
+    },
+    "known": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "It is on the map from the start. Default: only once somebody has been there."
+    },
+    "color": {
+     "type": "string",
+     "optional": true,
+     "doc": "#rrggbb. Default the accent colour."
     }
    }
   },
@@ -33616,6 +33986,11 @@
      "optional": true,
      "doc": "Runs when it is taken."
     },
+    "when": {
+     "type": "(who: any) => boolean",
+     "optional": true,
+     "doc": "Can they take it now? Otherwise it stays where it lies."
+    },
     "tag": {
      "type": "string | string[]",
      "optional": true,
@@ -34825,6 +35200,12 @@
      "type": "number",
      "optional": true,
      "doc": "Seconds until it removes itself.",
+     "from": "EntityOptions"
+    },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
      "from": "EntityOptions"
     },
     "brain": {
@@ -37974,6 +38355,12 @@
      "doc": "Seconds until it removes itself.",
      "from": "EntityOptions"
     },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
+     "from": "EntityOptions"
+    },
     "brain": {
      "type": "BrainKind | BrainOptions",
      "optional": true,
@@ -39893,6 +40280,66 @@
     }
    }
   },
+  "SupplyOptions": {
+   "doc": "",
+   "props": {
+    "count": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many each player has at first. Default 3; 0 for a thing that has to be found: its button comes with the first one."
+    },
+    "max": {
+     "type": "number",
+     "optional": true,
+     "doc": "How many one can carry; more stay where they lie. Default 5."
+    },
+    "action": {
+     "type": "string",
+     "optional": true,
+     "doc": "The action whose button uses it. Default: 'flare', 'battery', 'heal' for a medkit, 'throw' for stones, bottles and cans; for your own the name you gave it."
+    },
+    "label": {
+     "type": "string",
+     "optional": true,
+     "doc": "What it is called, on its button and when one is found."
+    },
+    "icon": {
+     "type": "string",
+     "optional": true,
+     "doc": ""
+    },
+    "model": {
+     "type": "Held",
+     "optional": true,
+     "doc": "What it looks like where it lies: a library model, or one of your own. The six that the engine knows have a look."
+    },
+    "run": {
+     "type": "(who: any, at: Vector3) => unknown",
+     "optional": true,
+     "doc": "What it does. at is the place where whoever uses it stands. Give back false and it is not used up. The six that the engine knows do something by themselves."
+    },
+    "toss": {
+     "type": "TossOptions",
+     "optional": true,
+     "doc": "How it flies, for what is thrown: { seconds: 40 } for a flare that burns longer, { noise: 25 }, { land: (at) => … }."
+    },
+    "when": {
+     "type": "(who: any) => boolean | string",
+     "optional": true,
+     "doc": "Can it be used now? False, or the reason why not, which is shown."
+    },
+    "hint": {
+     "type": "string | false",
+     "optional": true,
+     "doc": "Explains it when somebody has one for the first time, and never again: 'Salt keeps them out. Lay it down with [salt].' false for no word."
+    },
+    "bot": {
+     "type": "false | ((me: any, foes: Entity[]) => boolean)",
+     "optional": true,
+     "doc": "When a computer player uses one: false for never, or (me, foes) => true."
+    }
+   }
+  },
   "SweepOptions": {
    "doc": "",
    "props": {
@@ -40312,7 +40759,7 @@
    "doc": "",
    "props": {
     "look": {
-     "type": "'stone' | 'flare' | 'can' | 'bottle'",
+     "type": "'stone' | 'flare' | 'bottle' | 'can'",
      "optional": true,
      "doc": "Default 'bottle': breaks. 'stone' and 'can' bounce and roll, 'flare' burns where it comes to rest."
     },
@@ -41931,6 +42378,12 @@
      "doc": "Seconds until it removes itself.",
      "from": "EntityOptions"
     },
+    "sleeps": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "false: it goes on although every player is more than 400 m away. In a world of over 1200 m people, creatures and parked cars rest then until somebody comes.",
+     "from": "EntityOptions"
+    },
     "brain": {
      "type": "BrainKind | BrainOptions",
      "optional": true,
@@ -42559,7 +43012,7 @@
     "size": {
      "type": "number",
      "optional": true,
-     "doc": "Side of the square people play in, in metres. Default 200. The view goes on far beyond."
+     "doc": "Side of the square people play in, in metres, up to 8000. Default 200. The view goes on far beyond. Over 1200 m it gets mountains, rivers, lakes and deep woods of its own, and whoever is far from every player rests (docs open-world)."
     },
     "seed": {
      "type": "string | number",
@@ -42595,6 +43048,16 @@
      "type": "boolean",
      "optional": true,
      "doc": "Set false to leave the sky alone, when you call g.sky yourself."
+    },
+    "rivers": {
+     "type": "number | false",
+     "optional": true,
+     "doc": "How many rivers run down from the heights of a land of over 1200 m. Default: about one for each kilometre, where it is not dry. false: none."
+    },
+    "rain": {
+     "type": "number",
+     "optional": true,
+     "doc": "How deep rain has cut gullies into steep slopes: 0 not at all, 1 what suits the biome, 2 wild. In a land of over 1200 m those of your own height() get them too; with 0 it stays as you say."
     },
     "trees": {
      "type": "number",
@@ -42649,7 +43112,7 @@
     "height": {
      "type": "(x: number, z: number, natural: number) => number",
      "optional": true,
-     "doc": "Your own heights: (x, z, natural) => metres. Add to natural, or ignore it."
+     "doc": "Your own heights: (x, z, natural) => metres. Add to natural, or ignore it. The same place must always get the same height: a large land is worked out while people walk through it."
     },
     "motes": {
      "type": "boolean",
@@ -42845,8 +43308,8 @@
    "doc": ""
   },
   "CellKind": {
-   "is": "'pillar' | 'pool' | 'hole' | 'wall' | 'door' | 'arch' | 'void' | 'mass' | 'floor' | 'window' | 'stairs'",
-   "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter."
+   "is": "'pillar' | 'pool' | 'hole' | 'wall' | 'door' | 'arch' | 'void' | 'mass' | 'floor' | 'window' | 'track' | 'stairs'",
+   "doc": "'hole' is the open space above stairs, 'mass' a wall that fills its whole cell: part of a building nobody can enter, 'track' the bed of rails, deeper than the floor."
   },
   "ChallengeKind": {
    "is": "'reach' | 'hold' | 'most'",
@@ -43077,7 +43540,7 @@
    "doc": "What a letter in the map stands for: a function, a model's name, 'mark' to only remember the place, or a model with options."
   },
   "LevelStyle": {
-   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'spaceship' | 'barn' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
+   "is": "'scifi' | 'village' | 'city' | 'castle' | 'dungeon' | 'cave' | 'mine' | 'plant' | 'toy' | 'temple' | 'crypt' | 'blocks' | 'spaceship' | 'barn' | 'metro' | 'winecellar' | 'asylum' | 'bunker' | 'outpost' | 'manor' | 'sewer' | 'house' | 'tavern' | 'station' | 'lab' | 'office' | 'warehouse' | 'school' | 'hospital' | 'platformer'",
    "doc": ""
   },
   "LimbName": {
@@ -43173,7 +43636,7 @@
    "doc": ""
   },
   "PickupShape": {
-   "is": "'key' | 'heart' | 'star' | 'coin' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo'",
+   "is": "'key' | 'heart' | 'star' | 'stone' | 'coin' | 'flare' | 'orb' | 'gem' | 'crystal' | 'battery' | 'medkit' | 'ammo' | 'bottle' | 'can'",
    "doc": ""
   },
   "Place": {
@@ -43319,6 +43782,10 @@
   "Steered": {
    "is": "{ control: boolean | Player }",
    "doc": "Something with legs: control says who steers it."
+  },
+  "SupplyKind": {
+   "is": "'stone' | 'flare' | 'battery' | 'medkit' | 'bottle' | 'can'",
+   "doc": ""
   },
   "Surface": {
    "is": "'snow' | 'ice' | 'rock' | 'leaves' | 'sand' | 'water' | 'grass' | 'path' | 'mud' | 'dirt' | 'gravel'",

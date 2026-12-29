@@ -236,6 +236,11 @@ test('every tree is something to climb: at once from a leap, with hands on its b
     for (const m of ['hang', 'pull_up', 'two_steps', 'wall_slide']) assert.ok(!f.moves.includes(m), `${tree}: nobody hangs from the end of what stops people: ${said(f)}`)
     const top = f.at('pole_top').at(-1).pos[1]; assert.ok(Math.abs(top - (tall - 1)) < 0.05, `${tree}: he stands at ${top.toFixed(2)} m`); for (const limb of ['handL', 'handR']) assert.ok(held(f, 'pole', limb, 0.3) > 0.8, `${tree}: ${limb} is on it for ${held(f, 'pole', limb, 0.3)} of the time`); assert.ok(l.length > 20 && f.end.pos[1] < 0.1, `${tree}: ${l.length} pictures of ${said(f)}, at ${f.end.pos}`)
   }
+  // The same holds for a wood of kilometres, which nobody has planted: there a trunk is only solid while somebody is near.
+  const s = await bare(`g.state.w = g.world({ biome: 'pinewood', size: 4000, seed: 'far', sky: false, ambience: false }); g.state.h = g.character('adventurer_f', { pos: [0, 0], control: true, skills: true })`, { config: "controls: ['jump', 'crouch', 'interact']" }), r = await (async ({ g }) => {
+    const { w, h } = g.state, trees = []; w.soil.trunks(-150, -150, 150, 150, (x, y, z, r, tall) => { if (tall > 5 && r < 0.5 && Math.hypot(x, z) > 15) trees.push([x, y, z]) }); const [x, , z] = trees.sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2]))[0]
+    h.pos.set(x, w.height(x, z - 2.6), z - 2.6); h.yaw = 0; h.vel.set(0, 0, 0); h._snap(); await s.run(0.4); const from = h.pos.y, i = g.player.input; i.set({ dir: { x: 0, z: 1 } }); await s.run(0.3); i.set({ dir: { x: 0, z: 1 }, hold: ['jump'], press: ['jump'] }); await s.run(0.3); i.set({ dir: { x: 0, z: 1 }, hold: [] }); await s.run(3); return { up: h.pos.y - from, move: h.motion.name }
+  })(s); assert.ok(r.up > 3, `in a wood of kilometres: ${JSON.stringify(r)}`); await s.close()
 })
 test('ivy grows on flat walls and round towers, is climbed there, and is gone when it is taken away', async () => {
   const f = await film(wall(5) + "; g.ivy({ at: [0, 0, 4], size: [3, 5], rot: Math.PI, bloom: true })", 'run 0.5, jump 0.3, until climb, run 1, left+run 0.5, ahead+run 0.1, until pull_up, until go, stop 0.3'); did(f, 'climb', 'pull_up'); assert.ok(Math.abs(f.end.pos[1] - 5) < 0.05, `on the wall it grows on: ${f.end.pos}, ${said(f)}`)
