@@ -189,7 +189,7 @@ export class CameraRig {
   /** Widens the view for a moment. */
   punch(degrees = 6) { this.punchFov = Math.max(this.punchFov, degrees) }
   /** Jumps to the right place at once, without gliding. */
-  cut() { this.fresh = true; this.from = undefined; this.g.render.pipeline.cut() }
+  cut() { this.fresh = true; this.from = this.swung = undefined; this.g.render.pipeline.cut() }
   /**
    * Changes the view while its target is in a part of the level: g.camera.hint({ at: [40, 3, 0], r: 8, look: boss, distance: 20 }). It glides there and back.
    * Gives back a function that takes the hint away.

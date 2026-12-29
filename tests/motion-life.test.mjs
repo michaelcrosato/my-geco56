@@ -138,7 +138,9 @@ test('whoever holds the stick runs straight through a place that turns the view,
   for (const yaw of [Math.PI / 2, Math.PI, [Math.PI * 0.9, 0.2]]) {
     const s = await lawn(`g.camera.hint({ at: [0, 1, 9], r: 4, yaw: ${JSON.stringify(yaw)} })`), h = s.g.state.hero, rig = s.g.player.camera, pad = await thumbs(s, 'pad'), go = async (y, n) => { for (let i = 0; i < n; i++) { pad.press({ move: [0, y] }); await s.tick(1); s.frame(1 / 60, 1) } }, to = Array.isArray(yaw) ? 0.2 : yaw
     await go(0, 60); await go(1, 60); while (h.pos.z < 12.5) await go(1, 1); const there = Math.abs(rig.yaw); assert.ok(there > 0.6 * to, `it hardly turned: ${there}`); await go(1, 90); assert.ok(Math.abs(h.pos.x) < 0.05 && Math.abs(rig.yaw) < 0.05, `at ${h.pos.x}, the view at ${rig.yaw}`)
-    h.pos.set(0, 0, 6); h.vel.set(0, 0, 0); h.yaw = 0; h._snap(); await go(1, 30); await go(0, 90); const x = h.pos.x, z = h.pos.z; await go(1, 60); const way = Math.abs(Math.atan2(h.pos.x - x, h.pos.z - z)); assert.ok(Math.abs(way - to) < 0.25, `by the new view: ${way} and not ${to}`); await go(1, 60); assert.ok(Math.abs(Math.abs(rig.yaw) - to) < 0.3, `it stays: ${rig.yaw}`); await done(s)
+    h.pos.set(0, 0, 6); h.vel.set(0, 0, 0); h.yaw = 0; h._snap(); await go(1, 30); await go(0, 90); const x = h.pos.x, z = h.pos.z; await go(1, 60); const way = Math.abs(Math.atan2(h.pos.x - x, h.pos.z - z)); assert.ok(Math.abs(way - to) < 0.25, `by the new view: ${way} and not ${to}`); await go(1, 60); assert.ok(Math.abs(Math.abs(rig.yaw) - to) < 0.3, `it stays: ${rig.yaw}`)
+    // Whoever is put elsewhere with the stick held goes by what he sees there.
+    h.pos.set(0, 0, 6); h._snap(); rig.yaw = 0; rig.cut(); await go(1, 30); h.pos.set(40, 0, 0); h.vel.set(0, 0, 0); h.yaw = 1; h._snap(); rig.yaw = 1; rig.cut(); await go(1, 60); const off = Math.atan2(h.pos.x - 40, h.pos.z) - 1; assert.ok(Math.abs(off) < 0.1, `after a cut: ${off}`); await done(s)
   }
 })
 
