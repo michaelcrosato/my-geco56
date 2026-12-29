@@ -10,7 +10,7 @@ import type { Character } from '../character'
 import { Perch } from '../perch'
 import { FINGERS, Repertoire, type Table } from './clips'
 import { AT_ONCE, copy, Note, show, type Cue, type Hold, type Showing } from './cue'
-import { limpOf, paceOf } from './drive'
+import { leggy, limpOf, paceOf } from './drive'
 import { Legs, rowsFor, WAYS } from './gaits'
 import { Habits } from './habits'
 import { Hair } from './hair'
@@ -933,7 +933,7 @@ export class Poser implements Look {
     // recovery step come round under the chest while it pitches forward.
     if (q.body.name === 'stumble') this.way *= smooth(0, 0.14, q.body.t)
     // How fast his feet go round is told by the rules. Where they set the round anew it is worked out.
-    const own = paceOf(n.body.move.stride, v, c.height), d = b.going && n.going ? (n.phase - b.phase + 1) % 1 * 120 : 0; this.pace = d > 0.1 && d < Math.max(6, 2 * own) ? d : own
+    const own = paceOf(n.body.move.stride, v, c.height, leggy(c)), d = b.going && n.going ? (n.phase - b.phase + 1) % 1 * 120 : 0; this.pace = d > 0.1 && d < Math.max(7, 2 * own) ? d : own
     // In flight the footfall clock may have stopped at a change of foot. Rewinding it
     // on every picture between ticks would alternate the leading knee on the way down.
     q.phase = this.phase = falls ? fall.phase : !n.going && n.phase === b.phase ? n.phase : (n.phase - late * this.pace / 2 + 1) % 1
@@ -947,7 +947,7 @@ export class Poser implements Look {
     const { c, all } = this, m = q.body, look = m.move.look, lowering = q.job?.name === 'set_down' && m.name === 'crouch' && !m.clip
     const own = !lowering && !!(m.clip || look.clip || look.stance) && !(q.going && WAYS[m.name]); this.n = 0; if (!this.falls) this.up = this.rise(before, now); this.mid = this.middle(before, now); const S = this.next(ALL)
     if (lifted) { this.stands(S); const T = lifted === 'hang' && this.clips.get('ledge_hang'); if (T) { S.table = T; S.owner = lifted; S.x = this.round((this.age - this.late) / T.dur, T.loop); S.rate = 1 / T.dur; S.palm = 'hook' } } else
-    if (q.going && (!own || look.part && look.part !== 'all')) { S.kind = GOES; S.legs = this.legs = this.legsFor(WAYS[m.name] ? m.name : 'go'); S.owner = S.legs; S.since = 0; S.x = this.phase; S.rate = this.pace / 2 } else this.stands(S)
+    if (q.going && (!own || look.part && look.part !== 'all')) { S.kind = GOES; S.legs = this.legs = this.legsFor(WAYS[m.name] ? m.name : 'go'); S.owner = S.legs; S.since = 0; S.x = this.phase; S.rate = this.pace / 2; S.comes = S.goes = this.sneaks(m) } else this.stands(S)
     if (own && !lifted) this.moves(this.next(PART[look.part ?? 'all'] || (m.side ? ARM_R : ARM_L)), m, this.falls ? this.fall.flew : before.body, this.falls ? this.fall.flew : now.body, q)
     if (q.job && (q.job.move.look.clip || q.job.move.look.stance || q.job.clip)) this.moves(this.next((PART[q.job.move.look.part ?? 'arms'] || (q.job.side ? ARM_R : ARM_L)) & (q.going ? ~LEGS : ALL)), q.job, before.job, now.job!, q)
     for (const a of q.plays) if (!a.ending && this.n < all.length) this.plays(a, q)
@@ -956,6 +956,8 @@ export class Poser implements Look {
   }
   /** Whom a game moves by hand stands on what is close below, or hangs from an edge beside him (perch.ts), though by the rules he falls. */
   private lifted(): 'stand' | 'hang' | undefined { const { c, perch_: p } = this; return c.lifted > 9 && p && p.kind !== 'air' && !c.skills.state ? p.kind : undefined }
+  /** Up out of a sneak he comes by and by, as he went down, though he changes from a walk to a run meanwhile: seconds that are left of it. */
+  private sneaks(m: Showing) { const own = m.move.look.join; if (own) return this.sneaked = own; const left = this.sneaked - m.t; if (left > 0.04) return left; return this.sneaked = 0 } private sneaked = 0
   private next(parts: number) { const s = this.all[this.n++]; s.parts = parts; s.stance = s.beat = ''; s.cut = false; s.look = null; s.table = null; s.mirrored = false; s.over = s.spin = s.pace = 0; s.done = s.much = 1; s.comes = s.goes = 0; s.palm = undefined; return s }
   private legsFor(name: string): Legs {
     // A game may give him other moves while he goes.

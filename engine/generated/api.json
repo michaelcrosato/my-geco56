@@ -2977,6 +2977,11 @@
      "doc": "Widens the view for a moment."
     },
     {
+     "name": "recenter",
+     "sig": "recenter()",
+     "doc": "Puts the view behind whom it follows, looking the way they go or look. In third person players do it with a click of the right stick, X, the middle mouse button or two quick taps where they look, as far as the game has nothing else for those."
+    },
+    {
      "name": "rival",
      "sig": "rival: Entity",
      "doc": ""
@@ -9322,8 +9327,8 @@
     },
     {
      "name": "stride",
-     "sig": "stride: number | true | ((v: number) => number)",
-     "doc": "He goes on his feet, or on his knees, with steps of so many metres for somebody 1.78 m tall; true: as he does at that speed anyway; a function gives them for m/s. A stance finds in c.phase where he is between two of them."
+     "sig": "stride: number | true | ((v: number, legs: number) => number)",
+     "doc": "He goes on his feet, or on his knees, with steps of so many metres for somebody 1.78 m tall; true: as he does at that speed anyway; a function gives them for m/s, and for how much of the usual share of him is legs, 0..1. A stance finds in c.phase where he is between two of them."
     },
     {
      "name": "tall",
