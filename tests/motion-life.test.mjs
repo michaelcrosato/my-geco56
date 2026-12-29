@@ -108,6 +108,11 @@ test('somebody lets the water out while he swims in it: he drops from where one 
   }
 })
 
+test('crouched under a low deck beside a drop he goes on, and no number breaks', async () => {
+  const s = await lawn(`g.box({ pos: [0, 0.5, 0], size: [14, 1, 4] }); g.box({ pos: [0, 1.93, 1.2], size: [6, 0.2, 2.4] })`), h = s.g.state.hero; h.pos.set(-5, 1, 1.7); h.yaw = Math.PI / 2; h._snap(); const moves = new Set()
+  await film(s, 'hold crouch, left+run 9', { take: () => { moves.add(h.motion.name); assert.ok(Number.isFinite(h.pos.x + h.vel.x + h.yaw), `${[...moves]}`); return h.pos.x > 5 } }); assert.ok(h.pos.x > 2 && !moves.has('sidle'), `${[...moves]} at ${h.pos.x.toFixed(1)}`); await done(s)
+})
+
 test('planks: he gets out onto a raft wherever it meets him, also where a slit between two planks lies under his hands', async () => {
   const s = await lawn(`for (let i = 0; i < 12; i++) g.box({ pos: [i * 0.5, 2.3, 0], size: [0.47, 0.12, 4] }); g.box({ pos: [2.75, 2.15, 0], size: [5.6, 0.14, 0.2] }); g.water({ level: 2, kind: 'lake', area: { at: [0, 0], size: [40, 40] }, dig: false, plants: false })`), h = s.g.state.hero
   for (const off of [0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42]) { h.vel.set(0, 0, 0); h.pos.set(-3 - off, 2, 0.7); h.yaw = Math.PI / 2; h._snap(); await film(s, 'left+walk 5', { take: () => h.grounded && !h.swimming && h.pos.y > 2.2 }); assert.ok(h.pos.y > 2.2, `from ${-3 - off}: ${h.motion.name} at ${h.pos.toArray().map((v) => v.toFixed(2))}`) } await done(s)

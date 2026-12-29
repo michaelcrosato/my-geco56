@@ -139,7 +139,7 @@ export class Senses implements Around {
   shelf(most: number): Wall | null {
     const a = this.narrow, now = this.b.e.g.clock.tick; if (now - a.tick < 3) return a.yes ? a.is : null; a.tick = now; a.yes = false; const { b } = this, p = b.e.pos, w = b.body.name === 'sidle' ? Math.atan2(b.along.x, b.along.z) : b.course, deep = HELP.teeter[0]
     for (let k = -1; k < 2; k += 2) {
-      const x = Math.cos(w) * k, z = -Math.sin(w) * k; if (this.below(x * most, z * most) < deep) continue; const h = this.cast(p.x, p.y + b.h * 0.5, p.z, -x, 0, -z, b.broad + 0.3); if (!h || Math.abs(h.normal.y) > 0.3) continue
+      const x = Math.cos(w) * k, z = -Math.sin(w) * k; if (this.below(x * most, z * most) < deep) continue; const h = this.cast(p.x, p.y + b.h * 0.5, p.z, -x, 0, -z, b.broad + 0.3); if (!h || h.timeOfImpact < 1e-3 /* it begins in something, a deck that he crouches under */ || Math.abs(h.normal.y) > 0.3) continue
       const gap = h.timeOfImpact, { is } = a; is.out.x = h.normal.x; is.out.y = 0; is.out.z = h.normal.z; const l = 1 / Math.hypot(h.normal.x, h.normal.z); is.out.x *= l; is.out.z *= l; is.host = this.owner(h); is.gap = gap
       let lo = 0, hi = most; for (let i = 0; i < 4; i++) { const mid = (lo + hi) / 2; if (this.below(x * mid, z * mid) < deep) lo = mid; else hi = mid } is.room = gap + hi; if (is.room > most || is.room < HELP.slot / 2) continue; a.yes = true; return is
     } return null
