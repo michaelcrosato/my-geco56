@@ -51,12 +51,12 @@ test('every station does what it shows', async () => {
   const s = await open(), see = (id) => s.eval((g, id) => window.watch(g.state.yard.show(id)), id), did = (r, ...names) => { for (const n of names) assert.ok(r.moves.includes(n), `no ${n} in ${r.moves}`); assert.ok(r.over) }
   const all = await s.eval((g) => g.state.T.ALL.map((x) => x.id)), r = {}; for (const id of all) { r[id] = await see(id); assert.ok(r[id].over && r[id].way > 5, `${id}: ${told(r[id])}`) }
   did(r.ring, 'jump', 'roll'); assert.ok(r.ring.fast > 8.1); assert.ok(r.trail.way > 14 && r.trail.moves.join() === 'go' && r.trail.still < 0.6 && r.trail.end[2] < -14.4, told(r.trail))
-  assert.ok(r.drops.top > 2.69 && r.drops.top < 3.1); did(r.beams, 'slide'); assert.ok(r.beams.end[2] > -6 && r.beams.end[2] < -4.4, 'under all three beams, the last at -6.7, and not into the fence'); assert.ok(r.stairs.top > 1.3 && r.stairs.moves.join() === 'go' && r.slopes.top > 1.3 && r.slopes.moves.join() === 'go')
+  assert.ok(r.drops.top > 3.8 && r.drops.top < 4.4); did(r.drops, 'land_roll', 'land_hard') /* with the stick and without */; did(r.beams, 'slide'); assert.ok(r.beams.end[2] > -6 && r.beams.end[2] < -4.4, 'under all three beams, the last at -6.7, and not into the fence'); assert.ok(r.stairs.top > 1.3 && r.stairs.moves.join() === 'go' && r.slopes.top > 1.3 && r.slopes.moves.join() === 'go')
   did(r.hill, 'hill_slide'); did(r.lip, 'hill_slide')
   assert.ok(r.hill.top > 4 && r.hill.end[1] < 0.3 && r.hill.end[2] < 8, told(r.hill)); assert.equal(r.lip.bells, 1, 'the bell'); assert.ok(r.raft.on.includes('raft') && r.raft.end[2] < -31.2, told(r.raft))
   // Up, along and over with hands and feet: each ends where it is meant to end.
   const high = { shaft: 5, twosteps: 3.9, pole: 5, cliff: 5, rope: 3, zip: 4 }; for (const [id, y] of Object.entries(high)) assert.ok(Math.abs(r[id].end[1] - y) < 0.1, `${id}: ${told(r[id])}`); for (const id of ['ledges', 'terrace', 'lower', 'ladders', 'bars', 'highbar', 'rail', 'glide', 'vault', 'wallrun']) assert.ok(r[id].end[1] < 3.45, `${id}: ${told(r[id])}`)
-  did(r.shaft, 'wall_kick'); did(r.ledges, 'hang', 'pull_up'); did(r.terrace, 'scramble', 'hop_down'); did(r.twosteps, 'two_steps', 'hang', 'pull_up'); did(r.lower, 'lower', 'hang', 'let_go'); did(r.ladders, 'ladder', 'pull_up', 'lower'); did(r.pole, 'pole', 'pole_top', 'leap_off'); did(r.cliff, 'climb', 'climb_leap', 'pull_up')
+  did(r.shaft, 'wall_kick'); did(r.ledges, 'hang', 'pull_up'); did(r.terrace, 'scramble', 'hop_down'); did(r.twosteps, 'two_steps', 'scramble'); did(r.lower, 'lower', 'hang', 'let_go'); did(r.ladders, 'ladder', 'pull_up', 'lower'); did(r.pole, 'pole', 'pole_top', 'leap_off'); did(r.cliff, 'climb', 'climb_leap', 'pull_up')
   did(r.rope, 'rope', 'leap_off'); did(r.bars, 'bars', 'leap_off'); did(r.highbar, 'high_bar', 'leap_off'); assert.equal(r.highbar.bells, 1, 'the bell behind the high bar'); did(r.rail, 'rail', 'leap_off'); did(r.zip, 'zip'); assert.ok(r.zip.end[0] < -26, told(r.zip)); did(r.glide, 'glide'); assert.ok(r.glide.way > 14, told(r.glide)); did(r.vault, 'vault'); did(r.wallrun, 'wall_run')
   did(r.deep, 'ladder', 'dive_in', 'sink', 'kick_up', 'breach', 'leap_out')
   assert.equal(r.deep.bells, 1, 'the underwater ring')
@@ -77,7 +77,7 @@ test('the heights of sizes.ts are true for the body the yard is built for', asyn
     /** Runs at a block of this height and tells how high he ends, and what he did. */
     const at = async (tall, text) => { const b = g.box({ pos: [0, tall / 2, 4], size: [8, tall, 4], mat: 'stone_wall' }); h.pos.set(0, 0, -2); h.vel.set(0, 0, 0); h.yaw = 0; h._snap(); await window.__geco.tick(2); const r = await window.watch(drive(g, keys(text)), 20); b.remove(); return [r.end[1], r.moves] }
     const jump = 'run 0.35, jump 0.35, until land, run 0.2, stop 0.4', hang = 'run 0.45, jump 0.4, until hang, stop 0.2, jump, wait 1.2, stop 0.4'
-    out.stair = await at(SIZE.stair, 'run 1, stop 0.4'); out.step = await at(SIZE.step, 'run 1, stop 0.4'); out.vault = await at(SIZE.vault[0], 'run 1, stop 0.4'); out.onto = await at(SIZE.onto, jump); out.scramble = await at(SIZE.scramble, jump); out.hang = await at(SIZE.hang, hang); out.two = await at(SIZE.two, 'run 0.35, jump 0.4, until hang, stop 0.2, jump, wait 1.2, stop 0.4')
+    out.stair = await at(SIZE.stair, 'run 1, stop 0.4'); out.step = await at(SIZE.step, 'run 1, stop 0.4'); out.vault = await at(SIZE.vault[0], 'run 1, stop 0.4'); out.onto = await at(SIZE.onto, jump); out.scramble = await at(SIZE.scramble, jump); out.hang = await at(SIZE.hang, hang); out.two = await at(SIZE.two, 'run 0.35, jump 0.4, until scramble, until go, run 0.2, stop 0.4')
     out.never = []; for (const t of [hang, 'sprint 0.35, jump 0.4, until fall, jump 0.4, ahead+run 1, jump 0.3, run 1, stop 0.4', 'run 0.5, jump 0.3, wait 0.15, jump 0.3, run 0.3, jump 0.3, run 0.3, jump 0.3, run 1']) out.never.push(await at(SIZE.never, t + ', stop 1')); return { SIZE, out }
   }); const { SIZE, out } = r, up = (what, h, ...no) => { assert.ok(Math.abs(out[what][0] - h) < 0.05, `${what}: he ends at ${out[what][0]} instead of ${h}: ${out[what][1]}`); for (const n of no) assert.ok(!out[what][1].includes(n), `${what}: ${out[what][1]}`) }
   up('stair', SIZE.stair, 'jump', 'fall'); up('step', SIZE.step, 'jump'); up('vault', 0); up('onto', SIZE.onto, 'hang', 'pull_up')
@@ -122,7 +122,7 @@ test('the same lap with a controller and with two thumbs', async () => {
 })
 
 test('every trick by controller and by two thumbs, as its station shows it', async () => {
-  const want = { three: 'jump double triple', long: 'slide long', hoop: 'dive belly roll_on', flips: 'crouch backflip fall skid sideflip', spin: 'whirl spin_jump', pound: 'jump pound land_hard pound_jump', heads: 'jump stomp' }
+  const want = { three: 'jump double triple', long: 'slide long', hoop: 'dive belly roll_on', flips: 'crouch backflip fall skid sideflip', spin: 'whirl spin_jump', pound: 'jump pound land_hard pound_jump', heads: 'jump tread stomp tread stomp' }
   for (const by of ['pad', 'touch']) {
     const s = await open(by === 'touch' ? { device: 'phone' } : {}), bad = []; for (const [id, moves] of Object.entries(want)) { const r = await s.eval(HANDS, { by, id, every: 1 }); if (!r.over || !r.moves.join(' ').includes(moves)) bad.push(`${by}, ${id}: ${told(r)}`) } assert.deepEqual(bad, []); await fine(s)
   }

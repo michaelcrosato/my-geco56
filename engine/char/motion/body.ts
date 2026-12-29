@@ -14,11 +14,11 @@ import type { Load } from '../carry'
 import type { Work } from './work'
 
 /** A move as somebody has it: with his numbers, and with its moments counted from its beginning. */
-export interface Entry { readonly name: string; readonly m: HeroMove; readonly n: Record<string, number>; readonly beats: readonly string[]; readonly ends: readonly number[] }
+export interface Entry { readonly name: string; readonly m: HeroMove; readonly n: Record<string, number>; readonly beats: readonly string[]; readonly ends: readonly number[]; /** The move with each of its looks. */ readonly looks: readonly HeroMove[] }
 export function entry(name: string, m: HeroMove, given?: unknown): Entry {
   const n = { ...m.nums }, first = Object.keys(n)[0], beats = Object.keys(m.beats ?? {}); let at = 0
   if (typeof given === 'number' && first) n[first] = given; else if (given && typeof given === 'object') Object.assign(n, given)
-  return Object.freeze({ name, m, n, beats, ends: beats.map((b) => at += m.beats![b]) })
+  return Object.freeze({ name, m, n, beats, ends: beats.map((b) => at += m.beats![b]), looks: [m, ...(m.look.also ?? []).map((l) => ({ ...m, look: { ...m.look, ...l } }))] })
 }
 const NOTHING = entry('', { of: 'go', say: '', like: 'stand', look: {} })
 export const handsOf = (m: HeroMove) => m.hands ?? 0
@@ -27,9 +27,11 @@ export const handsOf = (m: HeroMove) => m.hands ?? 0
 export class Lane {
   x = NOTHING; t = 0; u = 0; /** Its moment, by number, and whether that has begun on this step. */ i = 0; struck = false
   /** The foot, the hand, the side of the wall or of the turn it goes by. */ side: Side = 0; /** The way he went as it began, in radians in the world. */ way = 0
+  /** Which of its looks he shows. The move may choose another one as it begins. */ take = 0
   /** How much longer than written it takes: a pull over a low edge is quicker than over a high one. */ stretch = 1; private fresh = true
   /** Of the hands' own moves: what each limb is on. The body keeps its hands off that when it goes over to another move. */ readonly has: Record<LimbName, Grip | null> = { handL: null, handR: null, footL: null, footR: null }
   get name() { return this.x.name }
+  /** It, as he shows it now. */ get shown(): HeroMove { return this.x.looks[this.take] ?? this.x.m }
   get beat() { return this.x.beats[this.i] ?? '' }
   /** Seconds in all, Infinity when something else ends it. */ get seconds() { const { ends } = this.x; return ends.length ? ends[ends.length - 1] * this.stretch : Infinity }
   set(x: Entry) { this.x = x; this.t = this.u = this.i = 0; this.struck = false; this.fresh = true; this.stretch = 1 }
@@ -93,6 +95,8 @@ export class Body implements Moving {
   /** The step on which a move began and ended the last time, and on which he last stood or held on to something. */ private readonly begun = new Map<string, number>(); private readonly ended = new Map<string, number>(); touched = 0
   since(move: string) { return this.body.name === move || this.job.name === move ? 0 : (this.e.g.clock.tick - (this.ended.get(move) ?? NEVER)) * STEP }
   once(name = (this.asking ?? this.now.x).name) { return (this.begun.get(name) ?? NEVER) < this.touched }
+  /** How often he has made a move that has several looks: they come by turns. */ private readonly made = new Map<string, number>()
+  turnOf({ name, looks }: Entry) { if (looks.length < 2) return 0; const n = this.made.get(name) ?? 0; this.made.set(name, n + 1); return n % looks.length }
   noted(name: string, end: boolean) { (end ? this.ended : this.begun).set(name, this.e.g.clock.tick) }
 
   // ---- how he is steered on this step ----
@@ -112,7 +116,7 @@ export class Body implements Moving {
   // ---- what he has until he lands ----
   /** Jumps, dashes and seconds under a cloth; and how many heads he has trodden on. */ jumps = 0; dashes = 1; sailed = 0; trod = 0; /** Seconds that he has climbed. */ toil = 0
   /** The jump button still holds him up. */ rising = false; /** He is on a leap that is as high as it is, whatever the button does. */ whole = false; /** It was pressed in the air. */ armed = false; /** The press of it that a Walker has been told of: that keeps it for the ground, and as long as nobody has used it up it counts at a wall too. */ told = -1
-  /** Seconds since he stood, fastest fall so far (below 0), and how hard he landed on the step before: 1 puts a hand to the ground. */ off = 0; fell = 0; hard = 0
+  /** Seconds since he stood, fastest fall so far (below 0), and how hard he landed on the step before: 1 puts a hand to the ground. */ off = 0; fell = 0; hard = 0; /** The step on which he came down last, and how many leaps in one go have come just then. */ down = NEVER; prompt = 0
   /** The top of his leap is a round one. */ get held() { return this.rising || this.whole }
   /** Out of the wall he kicked off last, out of the one he slid along last, and when that was. */ readonly same = new Vector3(); readonly beside = new Vector3(); besideAt = -9; /** Out of the wall that he has run along on this flight: no wall twice. */ readonly ran = new Vector3()
 
