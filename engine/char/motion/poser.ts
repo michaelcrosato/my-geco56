@@ -87,7 +87,7 @@ export class Poser implements Look {
   /** How hurt and how out of breath he is, 0..1, seconds since he went, and whether he stands bent to get his breath back: counted in steps too, for rules may ask where his hands are. */ private hurt = 0; private tired = 0; private rests = 0; private winded = false; /** Seconds since he came down from a trick. */ private proud = 9
   /** Seconds he has been there and metres he has gone, counted in steps: what turns round by itself goes by them. */ private age = 0; private gone = 0; private went = 0; private readonly from = new Vector3()
   /** Speed upwards at which his move began, counted in steps too. */ private rose = 1; /** That of what is drawn. */ private up = 1; /** Radians of the round that he was in the middle of when his move began, forward or back, counted in steps like the rest; and for what is drawn. */ private midst = 0; private mid = 0; /** The share of his flight that is behind him, counted in steps, and at the moment that is drawn; and how much of it goes by in a second. */ private flown = 0; private share = 0; private passes = 0; private still = -1; /** When he was drawn last, in seconds of the game. */ private drawn = 0; private perch_?: Perch
-  /** Metres of water or mud over his feet, and how strongly a wind blows in his face, 0..1: both come and go by and by. */ private wet = 0; private gale = 0; /** How near a swimmer is to finding ground under his feet, 0..1. */ private shoals = 0
+  /** Metres of water or mud over his feet, and how strongly a wind blows in his face, 0..1: both come and go by and by. */ private wet = 0; private gale = 0; /** How near a swimmer is to finding ground under his feet, 0..1; and how much he holds his feet against a wall ahead: as he turns it is there all of a sudden. */ private shoals = 0; private braces = 0
   /** Metres that he may still be lower than the ground says, from going down it, when he lies or slides on it. */ private sags = 0.02
   /** Out of the ground as somebody lies or slides on it: where that bends he comes round by and by. */ private readonly lies = new Vector3(0, 1, 0)
   /** He is still falling in the picture, though the rules have him on the ground. */ private falls = false; /** Radians that he aims down. */ private pitch = 0; /** Metres from the joint of his head to the top of it. */ private readonly crown: number
@@ -202,7 +202,7 @@ export class Poser implements Look {
     } else this.bank = 0
     this.wet = damp(this.wet, now.wet, 9, dt); this.gale = damp(this.gale, now.wet > 0.1 /* that is a stream */ ? 0 : Math.max(fights(now), clamp((headwind(now) - HELP.brace[1] + 0.8) / 1.6)), 5, dt); if (this.wet < 1e-3) this.wet = 0
     // Half a second before it is shallow enough to stand he lets his legs down for it.
-    { const w = now.water, was = before.water, up = w && was && now.body.name === 'swim' ? (was.depth - w.depth) / STEP : 0, to = up > 0.2 ? smooth(0.42, 0.06, (w!.depth - 0.55 * c.height) / up) : 0; this.shoals = join.fresh ? to : damp(this.shoals, to, 16, dt) }
+    { const w = now.water, was = before.water, { name } = now.body, up = w && was && name === 'swim' ? (w.bed - was.bed) / STEP : 0, to = up > 0.2 ? smooth(0.42, 0.06, (w!.depth - 0.55 * c.height) / up) : 0, wall = w && (name === 'swim' || name === 'sink') ? smooth(0.88, 0.42, w.room / c.height) : 0; this.shoals = join.fresh ? to : damp(this.shoals, to, 16, dt); this.braces = join.fresh ? wall : wall < 0.01 && this.braces < 0.01 ? 0 : damp(this.braces, wall, 8, dt) }
     { const n = q.floor.out, { lies } = this, f = q.floor; if (join.fresh || q.on === 'air') lies.set(n.x, n.y, n.z); else lies.lerp(n as Vector3, 1 - Math.exp(-13 * dt)).normalize(); if (now.body.move.look.feet === 'free') f.grade = -(lies.x * Math.sin(q.yaw) + lies.z * Math.cos(q.yaw)) / Math.max(0.2, lies.y) }
     c.pivot.updateWorldMatrix(true, false); c.pivot.matrixWorld.toArray(p.at)
     const wake = this.habits?.leaveRest(q) ?? 0
@@ -1044,14 +1044,14 @@ export class Poser implements Look {
       if (M === ALL && q.seat?.turn && s.owner === 'lying' && q.body.beat === 'rest') this.restArms(p, q.seat)
     }
     if (q.water) {
-      const { depth, bed, room } = q.water, { height } = this.c, swims = q.body.name === 'sink' || q.body.name === 'swim'
+      const { depth, bed } = q.water, { height } = this.c, swims = q.body.name === 'sink' || q.body.name === 'swim'
       // Bring the legs underneath while there is still time to find a foothold.
       if (swims || q.body.name === 'dive_in') {
         const k = Math.max(q.body.name === 'swim' ? this.shoals : 0, smooth(0.96, 0.55, depth / height) * smooth(0.52, 0.09, (q.pos.y - bed) / height))
         if (k) { const r = this.posture.begin(false); STANCES.ashore(r, p.size, q, 0, height); strike(p, r.share(k), false) }
       }
       if (swims) {
-        const k = smooth(0.88, 0.42, room / height)
+        const k = this.braces
         if (k) { const r = this.posture.begin(false); STANCES.brace_water(r, p.size, q, 0, height); strike(p, r.share(k), false) }
       }
     }
