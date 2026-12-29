@@ -39,7 +39,7 @@ export class Woods {
   private deep(x: number, z: number) { return smooth(-0.2, 0.26, noise2(x / 930 + 7.1, z / 930 - 3.7, 71) * 0.72 + noise2(x / 330, z / 330, 72) * 0.28) }
   /** What part of the ground crowns hide there, 0..1: what a wood looks like from kilometres away. */
   cover = (x: number, z: number, y: number, slope: number): number => {
-    const { land: { o } } = this, low = o.level ?? -1e9, dry = low < -1e8; let bald = 1; for (const [r] of this.big) { if (r.only === 'edge' && this.land.out(x, z) < -7) continue; const sl = r.slope ?? [0, 0.55], up = r.up ?? [0.5, 1000]; if (slope > sl[1] * 1.15 || !dry && y - low < up[0]) continue; const what = this.plants.look([r.what].flat()[0])!, room = (what.room ?? 1) * 1.45; bald *= Math.exp(-this.likes(r, x, z) * this.much(r, x, z) * r.per * 3.1416 * room * room / 1e4) } return (1 - bald) * this.line_(y)
+    const { land: { o } } = this, low = o.level ?? -1e9, dry = low < -1e8, high = this.line_(y); if (!high) return 0; const deep = this.deep(x, z); let sum = 0; for (const [r] of this.big) { if (r.only === 'edge' && this.land.out(x, z) < -7) continue; const sl = r.slope ?? [0, 0.55], up = r.up ?? [0.5, 1000]; if (slope > sl[1] * 1.15 || !dry && y - low < up[0]) continue; const what = this.plants.look(Array.isArray(r.what) ? r.what[0] : r.what)!, room = (what.room ?? 1) * 1.45; sum += this.likes(r, x, z) * (0.22 + (this.peak(r) - 0.22) * deep) * r.per * 3.1416 * room * room / 1e4 } return (1 - Math.exp(-sum)) * high
   }
   /** Up to the tree line. */ private line_(y: number) { return HARDY.has(this.biome) || this.biome === 'pinewood' ? 1 - smooth(170, 250, y) : 1 }
   private peak(r: PlantRule) { return r.per > 100 ? 1.5 : 2.6 }

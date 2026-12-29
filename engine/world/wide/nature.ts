@@ -45,6 +45,10 @@ export class Nature {
   static net(step: number) { const base = Math.max(LATTICE, step), k = base / step, off = k > 1 ? Math.ceil(PAD / k) + 1 : PAD, w = (k > 1 ? CELLS / k + 2 * off + 1 : SIDE) + 1; return { base, k, off, w } }
   /** Nature at those points. x, z: the corner of the piece. */
   points(x: number, z: number, step: number, out: Float64Array): Float64Array { const { base, off, w } = Nature.net(step); for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) out[q] = this.full(x + (i - off) * base, z + (j - off) * base, base); return out }
+  /** What makes the ground of a piece patchy where people walk: two numbers for each of its points, one for the ground and one for the grass, behind the first `from` of a list. Coarser pieces do without. */
+  static grain(x: number, z: number, step: number, out: Float64Array, from = 0): Float64Array {
+    if (step < 8) for (let j = 0, q = from; j < SIDE; j++) for (let i = 0; i < SIDE; i++, q += 2) { const a = x + (i - PAD) * step, b = z + (j - PAD) * step; out[q] = noise2(a / 26, b / 26, 21) * 0.6 + noise2(a / 9, b / 9, 22) * 0.4; out[q + 1] = noise2(a / 17, b / 17, 23) * 0.6 + noise2(a / 6, b / 6, 24) * 0.4 } return out
+  }
   /** The heights of a piece. own: the game's own height(), and given: nature at its points, if somebody has worked that out already. */
   piece(X: number, Z: number, step: number, h: Float32Array, own?: (x: number, z: number, natural: number) => number, given?: Float64Array) {
     const { base, k, off, w } = Nature.net(step), m = w - 1, S = given ?? this.points(X, Z, step, NET), V = own ? OWN : S, cut = RAIN, deep = (this.o.erode ?? 0) * 3.2; if (own) for (let j = 0, q = 0; j < w; j++) for (let i = 0; i < w; i++, q++) V[q] = own(X + (i - off) * base, Z + (j - off) * base, S[q])

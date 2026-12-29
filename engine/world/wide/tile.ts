@@ -19,7 +19,7 @@ export const BEAT = 32, ROUND = 250
 
 export class Tile implements Grid {
   readonly h = new Float32Array(SIDE * SIDE); readonly mask = new Uint8Array(SIDE * SIDE * 4); readonly sea = new Float32Array(SIDE * SIDE); readonly step: number
-  /** Counts its changes, so that the card hears of them. */ turn = 1; /** When somebody asked for it last. */ used = 0
+  /** Counts its changes, so that the card hears of them. */ turn = 1; /** While it is made: how patchy its ground is. */ grain?: Float64Array; /** When somebody asked for it last. */ used = 0
   constructor(readonly level: number, readonly i: number, readonly j: number, /** Its corner. */ readonly x: number, readonly z: number) { this.step = 1 << level }
   each(x0: number, z0: number, x1: number, z1: number, fn: (k: number, x: number, z: number) => void) {
     const { x, z, step: s } = this, i0 = Math.max(0, Math.floor((x0 - x) / s) + PAD), i1 = Math.min(SIDE - 1, Math.ceil((x1 - x) / s) + PAD), j0 = Math.max(0, Math.floor((z0 - z) / s) + PAD), j1 = Math.min(SIDE - 1, Math.ceil((z1 - z) / s) + PAD)

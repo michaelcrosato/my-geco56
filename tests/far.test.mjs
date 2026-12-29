@@ -60,3 +60,9 @@ test('nowhere does the sky shine through the land: not at rest, near or from hig
     return { out, busy }
   }); assert.ok(gaps.busy > 60, `pieces were fading in on ${gaps.busy} pictures`); assert.deepEqual(gaps.out.filter((n) => n), [], 'points without land, picture by picture'); assert.equal(gaps.out.length, 25); assert.deepEqual(await s.errors(), []); await s.close()
 })
+test('behind the loading screen all that one sees is made before the game begins, and in play a thread works pieces out ahead: to the last bit as the game would have', async () => {
+  const s = await play(`${LAND()}; const { soil } = g.state.w, S = g.state, nature = soil.nature; S.helped = 0; soil.nature = (t: any, given: any) => { if (given) S.helped++; nature(t, given) }; S.first = 0; let x = 0; g.camera.look([0, 260, 0], [60, 200, -20], 60); g.frame((dt) => { if (!g.time) return; S.first ||= soil.sheets.done.join(); x += dt * 160; g.camera.look([x, 260, -x * 0.5], [x + 60, 200, -x * 0.5 - 20], 60) })`, { live: true, page: { width: 480, height: 270 } })
+  await s.page.waitForFunction(() => window.__geco.g.time > 3, undefined, { timeout: 60000 })
+  const r = await s.eval((g) => { const { soil } = g.state.w; let off = 0, n = 0; soil.given.clear(); for (const t of soil.tiles.values()) { const a = soil.make(t.level, t.i, t.j); for (let k = 0; k < a.h.length; k++) if (a.h[k] !== t.h[k] || a.sea[k] !== t.sea[k]) off++; for (let k = 0; k < a.mask.length; k++) if (a.mask[k] !== t.mask[k]) off++; n++ } return { off, n, helped: g.state.helped, first: g.state.first } })
+  const [all, there] = r.first.split(',').map(Number); assert.ok(all > 30 && there === all, `${there} of ${all} pieces were there at the first picture`); assert.ok(r.helped > 8, `a thread has made ${r.helped}`); assert.ok(r.n > 60); assert.equal(r.off, 0, 'numbers that differ'); assert.deepEqual(await s.errors(), []); await s.close()
+})

@@ -57,8 +57,8 @@ export class Wide {
   private at(x: number, z: number): Tile { const i = clamp(Math.floor((x + this.reach) / CELLS), 0, (1 << this.top) - 1), j = clamp(Math.floor((z + this.reach) / CELLS), 0, (1 << this.top) - 1), l = this.last; return l && l.i === i && l.j === j ? l : this.last = this.piece(0, i, j) }
   /** Height of the ground: the same triangles that are drawn near by and that wheels and stones lie on. */
   height = (x: number, z: number): number => { const t = this.at(x, z); return inside(t, clamp(x - t.x, 0, CELLS), clamp(z - t.z, 0, CELLS)) }
-  /** The same from pieces whose points lie four metres apart: for long lines over land where nobody is yet. */
-  rough(x: number, z: number): number { const side = CELLS * 4, n = (1 << (this.top - 2)) - 1, t = this.piece(2, clamp(Math.floor((x + this.reach) / side), 0, n), clamp(Math.floor((z + this.reach) / side), 0, n)); return inside(t, clamp((x - t.x) / 4, 0, CELLS), clamp((z - t.z) / 4, 0, CELLS)) }
+  /** The same from a coarser piece, if not said otherwise from one whose points lie four metres apart: for long lines over land where nobody is yet. */
+  rough(x: number, z: number, level = 2): number { const s = 1 << level, side = CELLS * s, n = (1 << (this.top - level)) - 1, t = this.piece(level, clamp(Math.floor((x + this.reach) / side), 0, n), clamp(Math.floor((z + this.reach) / side), 0, n)); return inside(t, clamp((x - t.x) / s, 0, CELLS), clamp((z - t.z) / s, 0, CELLS)) }
   /** Rise per metre towards +X and +Z. */
   gradient(x: number, z: number, out = { x: 0, z: 0 }) { const t = this.at(x, z), u = clamp(x - t.x, 0, CELLS), v = clamp(z - t.z, 0, CELLS); out.x = (inside(t, u + 1, v) - inside(t, u - 1, v)) / 2; out.z = (inside(t, u, v + 1) - inside(t, u, v - 1)) / 2; return out }
   /** One of the masks at a place, 0..1. */
@@ -78,18 +78,18 @@ export class Wide {
       let q = closest(x, y, z, i, a, j, i, c, j + 1, i + 1, b, j); if (q < best) { best = q; hit = true; P.copy(NEAR) } q = closest(x, y, z, i + 1, d, j + 1, i + 1, b, j, i, c, j + 1); if (q < best) { best = q; hit = true; P.copy(NEAR) }
     } return hit
   }
-  /** @internal Where a line first meets the ground from above: metres along it, or -1. normal: which way the ground faces there. Far off nothing solid need be there for that. */
+  /** @internal Where a line first meets the ground from above: metres along it, or -1. normal: which way the ground faces there. Nothing solid need be there for that. The first 240 metres are exact; farther on it meets the land about as coarse as it is drawn there, or every look at the horizon would have the far land worked out to the metre. */
   cast(from: { x: number; y: number; z: number }, d: { x: number; y: number; z: number }, most: number, normal?: Vector3): number {
-    const { plan } = this, flat = Math.hypot(d.x, d.z), face = (x: number, z: number) => { if (normal) { const t = this.at(x, z), u = clamp(x - t.x, 0, CELLS - 1e-6), v = clamp(z - t.z, 0, CELLS - 1e-6), i = u | 0, j = v | 0, k = (j + PAD) * SIDE + i + PAD, h = t.h, one = u - i + v - j < 1; normal.set(one ? h[k] - h[k + 1] : h[k + SIDE] - h[k + SIDE + 1], 1, one ? h[k] - h[k + SIDE] : h[k + 1] - h[k + SIDE + 1]).normalize() } }
+    const { plan } = this, flat = Math.hypot(d.x, d.z), rank = (t: number) => t < 240 ? 0 : t < 480 ? 2 : t < 960 ? 3 : 4, face = (x: number, z: number, level = 0) => { if (normal && level) { const w = 1 << level, y = (a: number, b: number) => this.rough(a, b, level); normal.set(y(x - w / 2, z) - y(x + w / 2, z), w, y(x, z - w / 2) - y(x, z + w / 2)).normalize() } else if (normal) { const t = this.at(x, z), u = clamp(x - t.x, 0, CELLS - 1e-6), v = clamp(z - t.z, 0, CELLS - 1e-6), i = u | 0, j = v | 0, k = (j + PAD) * SIDE + i + PAD, h = t.h, one = u - i + v - j < 1; normal.set(one ? h[k] - h[k + 1] : h[k + SIDE] - h[k + SIDE + 1], 1, one ? h[k] - h[k + SIDE] : h[k + 1] - h[k + SIDE + 1]).normalize() } }
     if (flat < 1e-9) { const y = from.y - this.height(from.x, from.z); if (d.y >= 0 || y < 0 || y > most) return -1; face(from.x, from.z); return y }
     // From square to square. Where the plan says that all of the land lies far below, whole squares of the plan are passed at once.
     const next = (p: number, v: number, w: number) => v > 0 ? ((Math.floor(p / w) + 1) * w - p) / v : v < 0 ? ((Math.ceil(p / w) - 1) * w - p) / v : Infinity; let t = 0, was = from.y - this.height(from.x, from.z); if (was < 0) return -1
     while (t < most) {
       const x = from.x + d.x * (t + 1e-6), z = from.z + d.z * (t + 1e-6); if (d.y >= 0 && from.y + d.y * t > 2000 || Math.max(Math.abs(x), Math.abs(z)) > this.reach) return -1
       if (plan) { const far = Math.min(most, t + 1e-6 + Math.min(next(x, d.x, plan.step), next(z, d.z, plan.step))); if (Math.min(from.y + d.y * t, from.y + d.y * far) > plan.top(x, z)) { t = far; was = Infinity; continue } }
-      const X = Math.floor(x), Z = Math.floor(z), end = Math.min(most, t + 1e-6 + Math.min(next(x, d.x, 1), next(z, d.z, 1))), over = (s: number) => from.y + d.y * s - this.height(clamp(from.x + d.x * s, X, X + 1), clamp(from.z + d.z * s, Z, Z + 1)); if (was === Infinity) was = over(t)
+      const level = rank(t), w = 1 << level, X = Math.floor(x / w) * w, Z = Math.floor(z / w) * w, end = Math.min(most, t + 1e-6 + Math.min(next(x, d.x, w), next(z, d.z, w))), over = (s: number) => { const a = clamp(from.x + d.x * s, X, X + w), b = clamp(from.z + d.z * s, Z, Z + w); return from.y + d.y * s - (level ? this.rough(a, b, level) : this.height(a, b)) }; if (was === Infinity) was = over(t)
       // Within a square there are two triangles: the line goes over each of them evenly.
-      const sum = d.x + d.z, cut = Math.abs(sum) > 1e-9 ? (X + Z + 1 - from.x - from.z) / sum : -1; for (const s of cut > t && cut < end ? [cut, end] : [end]) { const now = over(s); if (now <= 0) { const at = t + (s - t) * (was / Math.max(1e-9, was - now)); face(from.x + d.x * at, from.z + d.z * at); return at } was = now; t = s }
+      const sum = d.x + d.z, cut = Math.abs(sum) > 1e-9 ? (X + Z + w - from.x - from.z) / sum : -1; for (const s of cut > t && cut < end ? [cut, end] : [end]) { const now = over(s); if (now <= 0) { const at = t + (s - t) * (was / Math.max(1e-9, was - now)); face(from.x + d.x * at, from.z + d.z * at, level); return at } was = now; t = s }
     } return -1
   }
 

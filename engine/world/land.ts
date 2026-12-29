@@ -58,7 +58,7 @@ export class Land {
   }
   /** A land of kilometres: nothing of it is worked out yet, but it is settled what will be there. */
   private vast(t: Wide) {
-    const { o } = this, low = o.level, own = o.height; t.nature = (p, given) => this.nature.piece(p.x, p.z, p.step, p.h, own && ((x, z, n) => this.shaped(x, z, n)), given); if (own) this.steady(own)
+    const { o } = this, low = o.level, own = o.height; t.nature = (p, given) => { const n = own ? Nature.net(p.step).w ** 2 : SIDE * SIDE; if (given && !own) p.h.set(given.subarray(0, n)); else this.nature.piece(p.x, p.z, p.step, p.h, own && ((x, z, n) => this.shaped(x, z, n)), given); if (p.step < 8) p.grain = given ? given.subarray(n) : Nature.grain(p.x, p.z, p.step, new Float64Array(2 * SIDE * SIDE)) }; if (own) this.steady(own)
     const at = own ? (x: number, z: number, cell: number) => this.shaped(x, z, this.full(x, z, cell)) : this.full
     t.plan = this.plan = new Plan(t.half, at, low); t.stamp(ALL, (p) => { p.sea.fill(low === null || o.ice ? -1000 : low) }, [])
     const shy = (x: number, z: number) => x * x + z * z < 4900 || (o.flat ?? []).some((f) => (f.x - x) ** 2 + (f.z - z) ** 2 < (f.r + 40) ** 2)
@@ -184,20 +184,27 @@ export class Land {
     const t = this.t as Terrain, { N, xs, h, mask } = t
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) {
       const x = xs[i], z = xs[j], y = h[k], a = i < N - 1 ? i : i - 1, b = j < N - 1 ? j : j - 1, sx = (h[b * N + a + 1] - h[b * N + a]) / (xs[a + 1] - xs[a]), sz = (h[(b + 1) * N + a] - h[b * N + a]) / (xs[b + 1] - xs[b]), slope = Math.sqrt(sx * sx + sz * sz)
-      this.grain(mask, k, x, z, y, slope)
+      this.grain(mask, k, y, slope, noise2(x / 26, z / 26, 21) * 0.6 + noise2(x / 9, z / 9, 22) * 0.4, noise2(x / 17, z / 17, 23) * 0.6 + noise2(x / 6, z / 6, 24) * 0.4)
     }
   }
   /** The same for a piece of a large land. */
-  private coverPiece(t: Tile) { const { h, mask, step } = t; for (let j = 0, k = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, k++) { const q = (j < SIDE - 1 ? k : k - SIDE) - (i < SIDE - 1 ? 0 : 1), sx = (h[q + 1] - h[q]) / step, sz = (h[q + SIDE] - h[q]) / step; this.grain(mask, k, t.x + (i - PAD) * step, t.z + (j - PAD) * step, h[k], Math.sqrt(sx * sx + sz * sz), step); if (this.woods && t.level >= this.woods.from) mask[k * 4] = Math.round(this.woods.cover(t.x + (i - PAD) * step, t.z + (j - PAD) * step, h[k], Math.sqrt(sx * sx + sz * sz)) * 255) } }
-  private grain(mask: Uint8Array, k: number, x: number, z: number, y: number, slope: number, step = 1) {
-    const { o } = this, low = o.level ?? -1e9, patch = o.patchy ?? 0.35, fine = step < 8
-    const v = fine ? noise2(x / 26, z / 26, 21) * 0.6 + noise2(x / 9, z / 9, 22) * 0.4 : 0, g = fine ? noise2(x / 17, z / 17, 23) * 0.6 + noise2(x / 6, z / 6, 24) * 0.4 : 0
+  private coverPiece(t: Tile) {
+    const { h, mask, step, grain: G } = t; for (let j = 0, k = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, k++) { const q = (j < SIDE - 1 ? k : k - SIDE) - (i < SIDE - 1 ? 0 : 1), sx = (h[q + 1] - h[q]) / step, sz = (h[q + SIDE] - h[q]) / step; this.grain(mask, k, h[k], Math.sqrt(sx * sx + sz * sz), G ? G[k * 2] : 0, G ? G[k * 2 + 1] : 0) }
+    t.grain = undefined; const { woods } = this; if (!woods || t.level < woods.from) return
+    // Woods seen from afar: worked out for every second point, and drawn evenly between those.
+    const M = (SIDE + 1) / 2, c = CROWNS; for (let j = 0, q = 0; j < M; j++) for (let i = 0; i < M; i++, q++) { const k = j * 2 * SIDE + i * 2, a = i * 2 < SIDE - 1 ? k : k - 1, b = j * 2 < SIDE - 1 ? k : k - SIDE, sx = (h[a + 1] - h[a]) / step, sz = (h[b + SIDE] - h[b]) / step; c[q] = woods.cover(t.x + (i * 2 - PAD) * step, t.z + (j * 2 - PAD) * step, h[k], Math.sqrt(sx * sx + sz * sz)) }
+    for (let j = 0, k = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++, k++) { const q = (j >> 1) * M + (i >> 1), a = i & 1, b = (j & 1) * M; mask[k * 4] = Math.round((c[q] + c[q + a] + c[q + b] + c[q + a + b]) / 4 * 255) }
+  }
+  /** v and g: how patchy the ground and the grass are there. */
+  private grain(mask: Uint8Array, k: number, y: number, slope: number, v: number, g: number) {
+    const { o } = this, low = o.level ?? -1e9, patch = o.patchy ?? 0.35
     mask[k * 4] = Math.round(clamp(0.5 + v * 0.9 - 0.08) * 255)
     const wet = o.ice ? 0 : 1 - smooth(0.25, 1.5, y - low); mask[k * 4 + 2] = Math.max(this.t.wide ? mask[k * 4 + 2] : 0, Math.round(clamp(wet * 0.9) * 255 * (low > -1e8 ? 1 : 0)))
     const path = mask[k * 4 + 1] / 255
     mask[k * 4 + 3] = Math.round(255 * o.cover * clamp(1 + (g - 0.15) * 2.4 * patch * 2, clamp(0.44 - patch * 0.36), 1) * (1 - smooth(0.55, 0.85, slope)) * (1 - smooth(0.45, 0.75, path)) * smooth((o.dry ?? 0.6) * 0.3, o.dry ?? 0.6, y - low + g * 0.3))
   }
 }
+const CROWNS = new Float64Array(((SIDE + 1) / 2) ** 2)
 /** All of it. */ const ALL: Box = [-1e7, -1e7, 1e7, 1e7]
 /** A box round a line, so many metres outside; and boxes round pieces of it. */
 const boxOf = (p: XZ[], wide: number): Box => { const b: Box = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of p) { b[0] = Math.min(b[0], q.x - wide); b[1] = Math.min(b[1], q.z - wide); b[2] = Math.max(b[2], q.x + wide); b[3] = Math.max(b[3], q.z + wide) } return b }
