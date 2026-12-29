@@ -10,7 +10,7 @@ import { coatFor, Fleet, frameOf, KINDS, type Coat, type Kind, type Shown } from
 import { Car, Flow, type Frame } from './traffic/flow'
 import { Folk, Person, type Word } from './traffic/folk'
 import { Auto, Near, type Loose, type Parked } from './traffic/near'
-import { Net, type Lane, type Street, type Walk } from './traffic/net'
+import { Net, type Arm, type Lane, type Street, type Walk } from './traffic/net'
 import { Signs } from './traffic/signs'
 import { Talk } from './traffic/talk'
 import type { Player } from '../input/input'
@@ -42,6 +42,11 @@ export interface TrafficOptions {
   calls?: string[] | false
   /** Same seed, same traffic. Default the scene's seed. */
   seed?: number | string
+}
+/** Where streets meet. */
+export interface Crossing {
+  /** Its middle, on the road. */ readonly at: Vector3; /** Metres from there to the line where cars stop. */ readonly r: number
+  /** What whoever comes from this place sees there: 'green', 'yellow' or 'red'; 'none' where no lights stand. crossing.light(car) */ light(from: Place): 'green' | 'yellow' | 'red' | 'none'
 }
 /** So far from every player cars and people are forgotten, and nearer than that new ones come only where a house hides them; from FAIR on nobody can tell. */
 const GONE = { cars: 190, people: 125 }, FAIR = { cars: 140, people: 85 }, SOON = { cars: 55, people: 32 }
@@ -78,13 +83,29 @@ export class Traffic {
   /** @internal The same dirt in the same places as when it was one of many. */ dressUp(v: Vehicle, coat: Coat) { const u = v.rig.motor?.skin.u; if (!u) return; const p = u.uPaint.value, f = (x: number) => (x - Math.floor(x)) * 5; u.uSeed.value.set(f(p.r * 37.3 + p.b * 11.9), f(p.g * 37.3 + coat.wear * 11.9)) }
   /** @internal */ offers(e: Auto | Vehicle) { if (!this.o.take || !this.g.inputs.index.has('interact')) return; this.g.use(e, { label: t`Take the car`, r: 2.4, how: false, when: (who: Entity) => !who.parent && !(who instanceof Vehicle) && !(e as Vehicle).rider && !(e as Vehicle)._boards && Math.abs(e.speed) < 3, run: (who: Entity) => { void this.near.take(e, who) } }) }
   /** @internal */ alarm(v: Vehicle) { v.data.$alarm = this.g.time + 9; v.lights({ hazard: true }) }
-  /** @internal Two have run into each other. */ crashed(l: Loose, speed: number) { this.scare(l.v.pos, Math.min(9, 2 + speed * 0.6), l.by); this.g.emit('crashed', { car: l.v, by: l.by, speed }) }
+  /** @internal It has run into something, or something into it: a crash is told once, however long they grind along each other. */ crashed(l: Loose, speed: number) { const { time } = this.g; if (time - l.told < 1 && speed < l.worst * 1.4) return; l.told = time; l.worst = speed; const by = l.state === 'ours' ? undefined : l.by; this.scare(l.v.pos, Math.min(9, 2 + speed * 0.6), by); this.g.emit('crashed', { car: l.v, by, speed }) }
 
   // ---- what a game asks ----
   /** Frightens people within r metres of a place: they run, and whoever is a little farther away looks. Shots and explosions do it by themselves. */
   scare(place: Place, r = 14, by?: Entity) { const p = toVec(place, _w); this.folk.scare(p.x, p.z, r, by); for (const c of this.flow.cars) if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < r * r * 0.6) c.fear = 4; return this }
   /** The nearest car, also one at the kerb: any, or one of a kind: 'taxi', 'bus', 'police', 'real_pickup', 'real_van'. For g.guide(() => city.traffic.nearest(hero, 'real_van')). */
   nearest(place: Place, what?: string): Car | Parked | undefined { const p = toVec(place, _w); let best: Car | Parked | undefined, d = Infinity; for (const l of [this.flow.cars, this.parked]) for (const c of l) { const coat = c instanceof Car ? this.coats.get(c) : c.coat; if (!coat || what && KINDS[coat.kind].role !== what && KINDS[coat.kind].model !== what) continue; const x = (c.x - p.x) ** 2 + (c.z - p.z) ** 2; if (x < d) { d = x; best = c } } return best }
+
+  private meets?: Crossing[]
+  /** Where streets meet, with their lights. */
+  get crossings(): readonly Crossing[] {
+    return this.meets ??= this.net.nodes.filter((n) => n.arms.length > 2).map((n): Crossing => ({ at: new Vector3(n.x, n.y, n.z), r: Math.max(...n.arms.map((a) => a.stop)), light: (from) => { if (!n.lights) return 'none'; const q = toVec(from, _w), x = q.x - n.x, z = q.z - n.z, to = (a: Arm) => x * Math.sin(a.a) + z * Math.cos(a.a); return Net.sign(n.arms.reduce((a, b) => to(b) > to(a) ? b : a), this.flow.time).is } }))
+  }
+  /** Before which line the nose of a player's car is, to know when it drives over it. */ private lines = new Map<Vehicle, Arm>()
+  /** Tells who drives over the line while the light is red. */
+  private reds() {
+    const { g, net, flow } = this; for (const v of g.vehicles) {
+      if (!v.player || !v.alive || v.flies) continue; const s = Math.sin(v.yaw), k = Math.cos(v.yaw), x = v.pos.x + s * v.half.z, z = v.pos.z + k * v.half.z; let on: Arm | undefined
+      const over = (a: Arm) => (x - a.node.x) * Math.sin(a.a) + (z - a.node.z) * Math.cos(a.a) - a.stop + 1, beside = (a: Arm) => Math.abs((x - a.node.x) * Math.cos(a.a) - (z - a.node.z) * Math.sin(a.a)) - a.half
+      for (const n of net.nodes) if (n.lights && (n.x - x) ** 2 + (n.z - z) ** 2 < (n.r + 20) ** 2) for (const a of n.arms) { const u = over(a); if (u > 0 && u < 12 && beside(a) < 0 && s * Math.sin(a.a) + k * Math.cos(a.a) < -0.3) on = a }
+      const was = this.lines.get(v); if (was && was !== on && over(was) <= 0 && over(was) > -5 && beside(was) < 2 && v.speed > 2 && Net.sign(was, flow.time).is === 'red') g.emit('redlight', { who: v.rider, car: v, crossing: this.crossings.find((c) => c.at.x === was.node.x && c.at.z === was.node.z) }); if (on) this.lines.set(v, on); else this.lines.delete(v)
+    }
+  }
 
   // ---- how many there are ----
   private roll(l: { often: number }[], most = Infinity) { let sum = 0; for (const [i, k] of l.entries()) if (i <= most) sum += k.often; let r = this.rng.next() * sum; for (const [i, k] of l.entries()) if (i <= most && (r -= k.often) <= 0) return i; return 0 }
@@ -112,8 +133,8 @@ export class Traffic {
 
   /** @internal */
   tick(dt: number) {
-    const { near, flow, folk, g } = this; near.before(); if (g.clock.tick % 12 === 0) this.fill(); for (const v of g.vehicles) if (v.data.$siren) flow.siren(v.pos.x, v.pos.z, 34)
-    flow.step(dt); folk.step(dt, near.threats, (w) => near.dist(w.x, w.z) < 60); near.after(dt)
+    const { near, flow, folk, g } = this; near.before(); if (g.clock.tick % 12 === 0) this.fill(); for (const v of g.vehicles) if (v.data.$siren) flow.siren(v.pos.x + v.vel.x * 1.2, v.pos.z + v.vel.z * 1.2, 34)
+    flow.step(dt); folk.step(dt, near.threats, (w) => near.dist(w.x, w.z) < 60); near.after(dt); this.reds()
     for (const n of folk.news) { if (n.what === 'struck') g.emit('struck', { who: near.walkers.get(n.who), person: n.who, by: n.by, speed: n.speed }); if (this.words.length < 40) this.words.push(n) } for (const n of flow.news) if (this.horns.length < 40) this.horns.push(n); flow.news.length = folk.news.length = 0
   }
   /** @internal */

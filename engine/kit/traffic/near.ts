@@ -51,7 +51,7 @@ export function touch(ax: number, az: number, ay: number, al: number, aw: number
   return Math.abs(dx * s + dz * c) < al + bl * f + bw * n + more && Math.abs(dx * c - dz * s) < aw + bl * n + bw * f + more && Math.abs(dx * t + dz * k) < bl + al * f + aw * n + more && Math.abs(dx * k - dz * t) < bw + al * n + aw * f + more
 }
 /** A car that has left its lane: struck, taken or abandoned. */
-export interface Loose { v: Vehicle; coat: Coat; frame: Frame; /** Who sits at the wheel and is none of the players. */ dress?: Dress; /** He has got out and stands beside it, and what he looks like. */ out?: { who: Person; dress: Dress; /** How far he is in again, 0 to 1. */ in: number }; t: number; /** Seconds it has not got on. */ still: number; state: 'hit' | 'back' | 'left' | 'ours'; by?: Entity; hard: number; pilot?: Chauffeur }
+export interface Loose { v: Vehicle; coat: Coat; frame: Frame; /** Who sits at the wheel and is none of the players. */ dress?: Dress; /** He has got out and stands beside it, and what he looks like. */ out?: { who: Person; dress: Dress; /** How far he is in again, 0 to 1. */ in: number }; t: number; /** Seconds it has not got on. */ still: number; state: 'hit' | 'back' | 'left' | 'ours'; by?: Entity; hard: number; /** When its last crash was told, and how hard that was. */ told: number; worst: number; pilot?: Chauffeur }
 
 const _p = new Vector3(), _q = new Quaternion()
 export class Near {
@@ -112,7 +112,7 @@ export class Near {
   wake(a: Auto): Loose {
     const { T } = this, { g } = T, c = a.of, coat = c instanceof Car ? T.coat(c)! : c.coat, dress = c instanceof Car ? T.driver(c) : undefined, kind = T.kinds[coat.kind], v = c instanceof Car ? c.v : 0
     this.drop(c); T.forget(c); const e = g.vehicle('car', { body: kind.model, color: coat.color || undefined, wear: coat.wear, pos: [c.x, c.y, c.z], rot: c.yaw, breaks: true, tag: ['car', 'loose'], auto: false, name: t`Car` /* a car in the street, max 14 */ }); e.vel.set(Math.sin(c.yaw) * v, 0, Math.cos(c.yaw) * v); if (c instanceof Car && c.pitch) { e.quat.multiply(_q.setFromAxisAngle(_p.set(1, 0, 0), c.pitch)); e._snap() } T.dressUp(e, coat)
-    e.on('remove', () => l.pilot?.leave()); const l: Loose = { v: e, coat, frame: c.frame, dress, t: 0, still: 0, state: dress ? 'hit' : 'left', hard: 0 }; e.on('dent', (i: { speed: number }) => { l.hard = Math.max(l.hard, i.speed); T.crashed(l, i.speed) }); e.on('enter', (who: Entity) => { l.state = 'ours'; l.dress = l.out = undefined; this.keep(e, who); e.lights(T.dark ? true : {}) }); e.on('exit', () => { if (l.state === 'ours') { l.t = 0; l.state = 'left' } })
+    e.on('remove', () => l.pilot?.leave()); const l: Loose = { v: e, coat, frame: c.frame, dress, t: 0, still: 0, state: dress ? 'hit' : 'left', hard: 0, told: -9, worst: 0 }; e.on('dent', (i: { speed: number }) => { l.hard = Math.max(l.hard, i.speed); T.crashed(l, i.speed) }); e.on('enter', (who: Entity) => { l.state = 'ours'; l.dress = l.out = undefined; this.keep(e, who); e.lights(T.dark ? true : {}) }); e.on('exit', () => { if (l.state === 'ours') { l.t = 0; l.state = 'left' } })
     e.on('remove', () => { const i = this.loose.indexOf(l); if (i >= 0) this.loose.splice(i, 1) }); this.loose.push(l); T.offers(e); if (dress) T.wheel.set(e, dress); if (!dress && c instanceof Car === false) T.alarm(e); return l
   }
   /** What becomes of a car that has left its lane. */

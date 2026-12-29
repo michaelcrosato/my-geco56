@@ -136,6 +136,11 @@ export class Folk {
   throws(who: Person, vx: number, vz: number) { who.lead = undefined; who.vx = vx; who.vz = vz; who.vy = 1.6; who.oy = Math.max(who.oy, 0.25); who.v = 0; who.safe = 1; this.turn(who, 'down', 2.1 + (who.id % 3) * 0.3) }
   /** It does not get up again. */
   fell(who: Person, vx: number, vz: number) { who.lead = undefined; who.vx = vx; who.vz = vz; who.v = 0; this.turn(who, 'dead') }
+  /** The nearest place on a pavement along a road, and the way along it. */
+  kerb(x: number, z: number, r = 60): { x: number; y: number; z: number; yaw: number } | undefined {
+    let best = Infinity, w: Walk | undefined, s = 0; for (const o of this.net.paths(x, z, r)) { if (o.over || !o.wall || o.len < 4) continue; const n = clamp(o.path.near(x, z).s, 1.5, o.len - 1.5), q = o.path.at(n, p), d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < best) { best = d; w = o; s = n } }
+    if (!w) return; const q = w.path.at(s, p, w.wall * 0.2); return { x: q.x, y: q.y, z: q.z, yaw: Math.atan2(q.dx, q.dz) }
+  }
   /** Leads somebody by the hand, step by step, off the ways and wherever he is wanted. */
   place(who: Person, x: number, y: number, z: number, yaw: number, v: number) { who.walk.path.at(who.s, p, who.side); who.ox = x - p.x; who.oy = y - p.y; who.oz = z - p.z; who.x = x; who.y = y; who.z = z; who.yaw = yaw; who.v = v }
   /** Puts somebody at a place beside the ways: from there it goes to the nearest one. Nothing where nobody walks. */

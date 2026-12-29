@@ -3300,9 +3300,19 @@
      "doc": "What its foot does: metres per second squared."
     },
     {
+     "name": "alone",
+     "sig": "alone: boolean",
+     "doc": "That node is its own meanwhile, for it drives round something there."
+    },
+    {
      "name": "aside",
      "sig": "aside: number",
      "doc": ""
+    },
+    {
+     "name": "back",
+     "sig": "back: boolean",
+     "doc": "It backs away from what stands before it."
     },
     {
      "name": "blink",
@@ -3402,7 +3412,7 @@
     {
      "name": "till",
      "sig": "till: number",
-     "doc": "So far along its lane it stays there."
+     "doc": "It drives round something that lies behind it when it has gone so far (gone). 0: it does not."
     },
     {
      "name": "v",
@@ -4131,6 +4141,11 @@
    "doc": "",
    "members": [
     {
+     "name": "crossings",
+     "sig": "crossings: readonly Crossing[]",
+     "doc": "Where streets meet, with their lights: { at, r, light(from) }."
+    },
+    {
      "name": "lines",
      "sig": "lines: [Vector3, Vector3][]",
      "doc": "Every street as a line in its middle, from end to end. g.roads knows the way along them."
@@ -4138,7 +4153,12 @@
     {
      "name": "parks",
      "sig": "parks: Vector3[]",
-     "doc": "Middle of every park."
+     "doc": "Middle of every park; there is one at least, unless parks is 0."
+    },
+    {
+     "name": "start",
+     "sig": "start: Start",
+     "doc": "A good place for a hero to begin: on the pavement at a crossing, nothing in the way, and something to see: g.character('casual_f_3', { control: true, pos: city.start, rot: city.start.yaw })."
     },
     {
      "name": "streets",
@@ -4915,6 +4935,27 @@
     }
    ],
    "up": "Entity"
+  },
+  "Crossing": {
+   "file": "engine/kit/traffic.ts",
+   "doc": "Where streets meet.",
+   "members": [
+    {
+     "name": "at",
+     "sig": "at: Vector3",
+     "doc": "Its middle, on the road."
+    },
+    {
+     "name": "light",
+     "sig": "light(from: Place): 'green' | 'yellow' | 'red' | 'none'",
+     "doc": "What whoever comes from this place sees there: 'green', 'yellow' or 'red'; 'none' where no lights stand. crossing.light(car)"
+    },
+    {
+     "name": "r",
+     "sig": "r: number",
+     "doc": "Metres from there to the line where cars stop."
+    }
+   ]
   },
   "Cue": {
    "file": "engine/char/motion/cue.ts",
@@ -8130,7 +8171,7 @@
     {
      "name": "wanted",
      "sig": "wanted(o?: WantedOptions): Wanted",
-     "doc": "The police: whoever takes a car, runs somebody over or shoots gets stars once they see it or somebody tells them. They come, chase, seize, search and give up. Tells 'wanted' (player, stars), 'escaped' and 'busted'. Needs the traffic of a city.",
+     "doc": "The police: whoever takes a car, runs somebody over, rams or shoots gets stars once they see it or somebody tells them. They come, chase, seize, search and give up. Tells 'wanted' (player, stars), 'escaped' and 'busted'. Needs the traffic of a city.",
      "file": "engine/kit/wanted.ts"
     },
     {
@@ -17198,6 +17239,17 @@
     }
    ]
   },
+  "Start": {
+   "file": "engine/world/level/places.ts",
+   "doc": "A place and the way one looks from there.",
+   "members": [
+    {
+     "name": "yaw",
+     "sig": "yaw: number",
+     "doc": "For rot."
+    }
+   ]
+  },
   "Street": {
    "file": "engine/kit/traffic/net.ts",
    "doc": "A road as whoever built it knows it.",
@@ -18816,6 +18868,11 @@
      "name": "cars",
      "sig": "cars: readonly Car[]",
      "doc": "All cars that drive just now."
+    },
+    {
+     "name": "crossings",
+     "sig": "crossings: readonly Crossing[]",
+     "doc": "Where streets meet, with their lights."
     },
     {
      "name": "dark",
@@ -39593,7 +39650,7 @@
     "patience": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds unseen after which they give up at one star; every further star adds half as many. Default 14."
+     "doc": "Seconds they search at one star, from when one of them has come to where he was seen last; every further star adds half as many. While none has got there the clock runs at half speed. Default 14."
     },
     "cars": {
      "type": "number",
@@ -39603,22 +39660,32 @@
     "shoots": {
      "type": "number",
      "optional": true,
-     "doc": "From so many stars on the officers shoot. Default never: they only want to seize you."
+     "doc": "From so many stars on the officers who get out shoot, and seize nobody. Default never."
     },
     "crimes": {
      "type": "Partial<Record<Crime, number>>",
      "optional": true,
-     "doc": "What each deed counts in stars: { theft: 1, struck: 0.5, shot: 0.6, police: 0.8, death: 1.5 }. 0: they do not mind."
+     "doc": "What each deed counts in stars: { theft: 1, struck: 0.5, crash: 0.5, police: 0.8, shot: 0.6, death: 1.5, red: 0, speed: 0 }. Whatever counts half or more brings the first star at once, after that they add up. 0: they do not mind; so red lights and speeding are free until you say { red: 0.5, speed: 0.5 }."
     },
     "stars": {
      "type": "boolean",
      "optional": true,
-     "doc": "Stars at the top of the screen. Default true."
+     "doc": "Stars at the top of the screen, for each player at it. Default true."
+    },
+    "fine": {
+     "type": "number",
+     "optional": true,
+     "doc": "What it costs to be seized: taken from g.save.money or g.state.money, wherever there is one, as far as it goes. Default nothing."
+    },
+    "station": {
+     "type": "Place",
+     "optional": true,
+     "doc": "Where whoever was seized is let go again: a place before your police station, say. Default: the pavement where his round began."
     },
     "busted": {
      "type": "(who: Player) => void",
      "optional": true,
-     "doc": "What happens to whoever is seized, in place of the engine's way: he is brought back to where he began, without a car, and is free."
+     "doc": "What happens to whoever is seized, in place of all that: nobody moves him, takes his money or his car."
     }
    }
   },
@@ -40284,8 +40351,8 @@
    "doc": ""
   },
   "Crime": {
-   "is": "'shot' | 'theft' | 'struck' | 'police' | 'death'",
-   "doc": "What the police mind: a car taken, somebody run over, a shot, a car of theirs struck, somebody killed."
+   "is": "'shot' | 'red' | 'theft' | 'struck' | 'crash' | 'police' | 'death' | 'speed'",
+   "doc": "What the police mind: a car taken, somebody run over, another car rammed, one of theirs rammed, a shot, somebody killed, a red light, driving much too fast."
   },
   "Crosshair": {
    "is": "'none' | 'circle' | 'dot' | 'cross' | 'brackets'",
