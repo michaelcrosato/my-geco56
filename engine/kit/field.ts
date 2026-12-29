@@ -157,7 +157,8 @@ export class Field {
 
   // ---- in the engine ----
   /** @internal */ tick() {
-    if (!this.alive) return; this.crows?.tick(); for (const p of this.g.players) if (p.entity && !this.workers.has(p.entity) && this.near(p.entity.pos, 3)) this.worker(p.entity)
+    if (!this.alive) return; this.crows?.tick(); const { g } = this; if (g._veils?.length && g.clock.tick % 30 === 0 && this.plot.o.withers < Infinity) { let some = false; for (const s of this.squares) if (s.crop && !s.dead) { const { x, y, z } = this.place(s, _v), by = g._harms!(x, z, y); if (by && this.plot.struck(s, by)) some = true } if (some) this.draw() }
+    for (const p of g.players) if (p.entity && !this.workers.has(p.entity) && this.near(p.entity.pos, 3)) this.worker(p.entity)
     for (const [e, w] of this.workers) if (!e.alive || w.player && w.player.entity !== e) { w.end(); this.frames.get(e)?.dispose(); this.frames.delete(e); this.workers.delete(e) } else w.tick()
   }
   /** @internal */ _draw() { this.draw() }
@@ -225,7 +226,7 @@ export const fieldPlugin: Plugin = {
     g.field = (o = {}) => { check(o, 'FieldOptions', 'g.field'); const S = beds.get(g)!; if (g.render && !S.beds) { S.beds = new Beds(g); S.flights = new Flights(g, S.beds) } const f = new Field(g, o, S.beds, S.flights); S.all.push(f); return f }
     const minds = new WeakMap<Player, Gardener>(), of = (p: Player) => { let m = minds.get(p); if (!m) minds.set(p, m = new Gardener(g.autopilot(p))); return m }
     teaches('gardener', (a, _o, dt) => { if (!of(a.player).tick(dt)) { a.legs.wander(5, { walk: true, rest: [1, 4] }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt) } }); g._plots = (at, who) => { for (const f of fieldsOf(g)) { const s = f.at(at), work = s && f.asks(s, who); if (work) return f.worker(who).wants(s, work) } }; g._gardens = (p, rest) => fieldsOf(g).length > 0 && (rest ? of(p).rests(0.2) : of(p).tick(0.2))
-    const was = g.surfaceAt; g.surfaceAt = (x, z) => { for (const f of beds.get(g)?.all ?? []) { const s = f.alive && f.ground(x, z); if (s) return s } return was?.(x, z) ?? 'stone' }
+    const was = g.surfaceAt; g.surfaceAt = (x, z) => { for (const f of beds.get(g)?.all ?? []) { const s = f.alive && f.ground(x, z); if (s) return s } return was?.(x, z) ?? 'stone' }; g._warm = (x, z) => { for (const f of beds.get(g)?.all ?? []) if (f.alive && f.warm && f.at([x, z])) return true; return false }
   },
   sceneStart(g) { beds.set(g, { all: [] }) },
   tick(g) { hoursOf(g).tick(); for (const f of beds.get(g)!.all) f.tick() },

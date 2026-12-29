@@ -33,7 +33,7 @@ It takes in ground, grass, trees, rocks, props, houses, water, paving, boards, l
 - **Where**: a place with `r`; `size: [w, d], rot`; a list of places with `width`; somebody, with whom it goes along; a room of a level: `rot.spread(level.roomAt(hero)!)`. With `seconds`, `amount`, `edge` (a colour, or false). `await` one to go on when it is there; `.stop()` leaves it as it is. All of the land: `fill({ seconds: 20 })`, `clear({ seconds: 8 })`.
 - **Growing**: `grows` in metres a second, changed at any time; below 0 it draws back. `stops: ['path']` keeps it off a ground. It goes through doors, not walls, and from the lawn into a house. `lasts: 20` heals by itself; both together, `g.veil('burnt', { grows: 2, lasts: 14 })`, are a fire that passes: a ring of flames, and the meadow stands up again behind it.
 - **Asking**: `rot.at(place)`, `rot.share()` of the land, `rot.share(village, 30)`. `g.surfaceAt` and footsteps know what lies there. Maps show it.
-- `between: [3, 6]` keeps to one storey. What lies on the land keeps out of cellars; a veil that is first spread in one stays in there. Snow and ash do not lie under a roof. `rot.remove(3)` is the end of it. Seven at once, each in as many places as you like.
+- `between: [3, 6]` keeps to one storey. What lies on the land keeps out of cellars; a veil that is first spread in one stays in there. No snow or ash lies under a roof. `rot.remove(3)` is the end of it. Seven at once, each in as many places as you like.
 
 ## Prints
 Feet, paws, hooves, claws, wheels, belts and sledges press their own into snow, ash, sand and mud, and into earth when it rains; wet soles leave some on hard floors for 20 seconds. Falling snow fills them within a minute, wind and rain more slowly, and they go with the ground they are in.
@@ -51,6 +51,7 @@ g.prints.of(wolf); g.prints.next(last)      // all of somebody's; the one after 
 | flames, needles of ice, dust, sounds where an edge runs | `edge: false` for its light |
 | prints where the ground is soft | `g.world({ prints: false })`, `g.prints.on = false` |
 | guards follow prints | `tracks: false` |
+| crops burn, tender ones freeze | `withers: false` for their field |
 
 ## Pitfalls
 - One veil for each look, made once; then `spread` and `clear` as often as you like, on the moment something happens and not on every step.
