@@ -10647,7 +10647,7 @@
     {
      "name": "minimap",
      "sig": "minimap(o?: HudMinimapOptions): HTMLElement",
-     "doc": "A map around the player, with everything that has one of the given tags. In split screen everybody gets one of their own in their part."
+     "doc": "A map around each player, with everything that has one of the given tags."
     },
     {
      "name": "player",

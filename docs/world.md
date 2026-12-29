@@ -29,7 +29,6 @@ world.random({ near: hero, r: 12 })
 world.landmarks                                      // [{ name: 'waterfall', x, z, r }]
 world.flatten([30, 20], 9)                           // level and bare, returns the height
 world.path([[0, 0], [15, 12], [30, 20]], { width: 3 })
-world.runway([0, 40], [0, 340])                      // an airstrip
 world.clear([10, 5], 4)                              // no plants here
 ```
 Sites and roads you know belong in `g.world({ flat: [{ at: [30, 20], r: 9 }], paths: [[[0, 0], [30, 20]]] })`; trees then grow around them.

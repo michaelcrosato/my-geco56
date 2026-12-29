@@ -48,12 +48,12 @@ function fallIn(land: Land, rng: Rng): Sight | undefined {
 export function runs(land: Land, x: number, z: number, wx: number, wz: number, steps: number, up: boolean): XZ[] {
   const p = land.plan!, low = land.o.level ?? -1e9, out: XZ[] = [{ x, z }]; for (let i = 0; i < steps; i++) { const e = 12, s = up ? 1 : -1, gx = (p.height(x + e, z) - p.height(x - e, z)) * s, gz = (p.height(x, z + e) - p.height(x, z - e)) * s, g = Math.sqrt(gx * gx + gz * gz); if (g < 0.5) break; wx = wx * 0.55 + gx / g * 0.45; wz = wz * 0.55 + gz / g * 0.45; const l = Math.sqrt(wx * wx + wz * wz) || 1; x += wx / l * 8; z += wz / l * 8; out.push({ x, z }); if (p.height(x, z) < low + 0.3) break } return out
 }
-/** Gives every place that the land has found worth seeing something to be seen. */
-export function sightsOf(land: Land, biome: BiomeName, rng: Rng): Sight[] {
-  const kinds = KINDS[biome].filter((n) => n !== 'waterfall'), fall = KINDS[biome].includes('waterfall') ? fallIn(land, rng) : undefined, left = land.sights.map((s) => ({ s, lie: lieOf(land, s) })), out: Sight[] = []
-  for (let round = 0; left.length && round < 6; round++) for (const name of round ? [...kinds].sort((a, b) => +SMALL.includes(a) - +SMALL.includes(b)) : kinds) {
-    if (!left.length) break; let best = -1, most = 0; left.forEach(({ lie }, i) => { const v = (FITS[name]?.(lie) ?? 1.5) + rng.range(0, 2.5); if ((FITS[name]?.(lie) ?? 1) > 0 && v > most) { most = v; best = i } }); if (best < 0) continue
-    const [{ s, lie }] = left.splice(best, 1), at = name === 'shipwreck' ? ashore(land, s) : s; if (!at) { left.push({ s, lie }); continue }
-    const other = rng.next() < (round ? 0.85 : 0.3) ? rng.pick(SMALL.filter((n) => n !== name && kinds.includes(n))) : undefined; out.push({ x: at.x, z: at.z, from: s.from, name, k: round ? rng.range(0.72, 1.4) : 1, beside: other, yaw: name === 'shipwreck' ? rng.range(0, 6.28) : undefined })
+/** Gives every place that the land has found worth seeing something to be seen. asked: what a game wants, each once, wherever it stands best. */
+export function sightsOf(land: Land, biome: BiomeName, rng: Rng, spots: (XZ & { from?: XZ })[], asked?: string[]): Sight[] {
+  const all = asked ?? KINDS[biome], fall = all.includes('waterfall') ? fallIn(land, rng) : undefined, kinds = all.filter((n) => n !== 'waterfall' || asked && !fall), left = spots.map((s) => ({ s, lie: lieOf(land, s) })), out: Sight[] = []
+  for (let round = 0; left.length && round < (asked ? 1 : 6); round++) for (const name of round ? [...kinds].sort((a, b) => +SMALL.includes(a) - +SMALL.includes(b)) : kinds) {
+    if (!left.length) break; let best = -1, most = asked ? -Infinity : 0; left.forEach(({ lie }, i) => { const fit = FITS[name]?.(lie) ?? 1.5, v = fit + rng.range(0, 2.5); if ((asked || fit > 0) && v > most) { most = v; best = i } }); if (best < 0) continue
+    const [{ s, lie }] = left.splice(best, 1), at = name === 'shipwreck' ? ashore(land, s) ?? (asked && s) : s; if (!at) { left.push({ s, lie }); continue }
+    const again = out.some((o) => o.name === name), other = !asked && rng.next() < (again ? 0.85 : 0.3) ? rng.pick(SMALL.filter((n) => n !== name && kinds.includes(n))) : undefined; out.push({ x: at.x, z: at.z, from: s.from, name, k: again ? rng.range(0.72, 1.4) : 1, beside: other, yaw: name === 'shipwreck' ? rng.range(0, 6.28) : undefined })
   } if (fall) out.push(fall); return out
 }

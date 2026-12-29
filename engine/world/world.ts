@@ -239,18 +239,16 @@ class World extends Scenery {
   }
   /** Puts landmarks at the ends of the trails, and levels the ground under them. */
   private raise(names: string[], asked: boolean) {
-    const { g, land, soil: terrain } = this, rng = new Rng(`landmarks/${this.seed}`), toy = this.plants.toy, y = this.height; let list: Sight[]; if (terrain.wide && !asked && !this.real) list = sightsOf(land, this.biome, rng); else {
-      const l = asked ? names : terrain.wide ? names.length ? land.sights.map((_, i) => names[i % names.length]) : [] : names.slice(0, Math.max(land.sights.length, 0)), spots = [...land.sights]
-      for (let tries = 0; spots.length < l.length && tries < 200; tries++) { const a = rng.range(0, 6.283), d = terrain.half * rng.range(0.32, 0.76), x = Math.round(Math.sin(a) * d), z = Math.round(Math.cos(a) * d); if (land.out(x, z) < -10 && (this.levels === null || y(x, z) > this.levels + 0.7) && spots.every((s) => Math.hypot(s.x - x, s.z - z) > 24) && terrain.read(1, x, z) < 0.1) spots.push({ x, z }) }
-      list = l.flatMap((name, i) => spots[i] ? [{ ...spots[i], name, k: 1 }] : [])
-    }
+    const { g, land, soil: terrain } = this, rng = new Rng(`landmarks/${this.seed}`), toy = this.plants.toy, y = this.height, spots: (XZ & { from?: XZ })[] = [...land.sights], l = asked ? names : terrain.wide ? names.length ? land.sights.map((_, i) => names[i % names.length]) : [] : names.slice(0, Math.max(land.sights.length, 0))
+    for (let tries = 0; spots.length < l.length && tries < 200; tries++) { const a = rng.range(0, 6.283), d = terrain.half * rng.range(0.32, 0.76), x = Math.round(Math.sin(a) * d), z = Math.round(Math.cos(a) * d); if (land.out(x, z) < -10 && (this.levels === null || y(x, z) > this.levels + 0.7) && spots.every((s) => Math.hypot(s.x - x, s.z - z) > 24) && terrain.read(1, x, z) < 0.1) spots.push({ x, z }) }
+    const list: Sight[] = terrain.wide && !this.real ? sightsOf(land, this.biome, rng, spots, asked ? names : undefined) : l.flatMap((name, i) => spots[i] ? [{ ...spots[i], name, k: 1 }] : [])
     const build = (n: string, x: number, z: number, yaw: number, k: number) => {
       if (this.real) { this.set(n, x, z, yaw); return } const L = pickNamed(LANDMARKS, n, 'landmark', 'g.world'), r = (L.level ?? 0) * k
       if (r) { land.level(x, z, r, r + 7, Math.max(land.mean(x, z, r), (this.levels ?? -1e9) + 0.8)); const box: Box = [x - r, z - r, x + r, z + r]; terrain.stamp(box, (t) => t.each(...box, (q, a, b) => { const d = Math.hypot(a - x, b - z); t.mask[q * 4 + 3] = Math.min(t.mask[q * 4 + 3], 255 * smooth(r * 0.35, r, d + noise2(a / 3, b / 3, 5))) })) }
       Shape.toy = toy; plainStone(g.render.quality.name === 'low' && !g.net?.enabled); try { L.make({ g, plants: this.plants, land, water: (w) => { const q = new Water(g, w, terrain); waters.push(q); return q }, stone: this.plants.stone, flora: this.plants.flora, root: this.root, rng, y, low: this.levels, toy, k }, x, z, yaw) } finally { Shape.toy = false } this.plants.take({ x, z, r: L.r * 0.8 * k }); this.landmarks.push({ name: n, x, z, r: L.r * k })
     }
     for (const s of list) {
-      const to = s.from ?? { x: 0, z: 0 }, yaw = this.real ? Math.atan2(-s.x, -s.z) : s.yaw ?? Math.round(Math.atan2(to.x - s.x, to.z - s.z) * 100) / 100 + rng.range(-0.25, 0.25); build(s.name, s.x, s.z, yaw, s.k); if (s.name === 'waterfall' && terrain.wide && !asked) this.feed(s.x, s.z, yaw); if (!s.beside) continue
+      const to = s.from ?? { x: 0, z: 0 }, yaw = this.real ? Math.atan2(-s.x, -s.z) : s.yaw ?? Math.round(Math.atan2(to.x - s.x, to.z - s.z) * 100) / 100 + rng.range(-0.25, 0.25); build(s.name, s.x, s.z, yaw, s.k); if (s.name === 'waterfall' && terrain.wide && s.yaw !== undefined) this.feed(s.x, s.z, yaw); if (!s.beside) continue
       // Something small beside it, not on the way there and not on a slope.
       const d = LANDMARKS[s.name].r * s.k + LANDMARKS[s.beside].r + 7; for (let i = 0; i < 6; i++) { const a = yaw + (i % 2 ? -1 : 1) * (1.2 + i * 0.3), x = Math.round(s.x + Math.sin(a) * d), z = Math.round(s.z + Math.cos(a) * d); if (this.slope(x, z) < 0.3 && (this.levels === null || y(x, z) > this.levels + 0.8) && terrain.read(1, x, z) < 0.1) { build(s.beside, x, z, a + Math.PI, 1); this.landmarks.pop(); break } }
     }
