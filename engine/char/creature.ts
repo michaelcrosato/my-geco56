@@ -201,7 +201,7 @@ export class Creature extends Entity {
     const root = Math.sqrt(this.height), fast = 4.6 * root * this.made.speed * (this.made.look.plan === 'crawl' ? 0.8 : 1); this.speed = speed ?? fast; this.walkSpeed = walk ?? this.speed * 0.42; this.sprintSpeed = sprint ?? this.speed * 1.5; this.jumpHeight = jump ?? 1.1 * root; this.jumps = jumps ?? 1; this.strafe = !!strafe; this.fights = fight ?? true; this.stay = corpse ?? 1.7
     const kg = mass ?? clamp(55 * this.height ** 2 * (this.made.look.sizes.width ?? 1), 4, 900), ball = physics === 'ball'; this.weight = kg / 70; if (physics !== 'none') this.walker = new Walker(this, { radius: this.radius, height: Math.max(this.radius * 2.02, this.height), hover: hover ?? this.made.hover * this.height, dives: this.made.look.plan === 'swim', ball, mass: kg, bounce, step }); this.skills = new Skills(this, { control, camera, skills, plane, dashes, handling }, `g.creature('${typeof spec === 'string' ? spec : 'own'}')`)
     if (this.walker && ruled(g)) { const w = this.walker; this.runner = new Runner(this, waysOf(this, this.manner()), w.o.ball || w.o.hover > 0 || this.made.look.plan === 'hop' ? 'crisp' : handling); w.left = (how) => this.runner!.flies(how) }
-    if (this.walker && this.walker.o.hover > 0 && this._rests) { this.pos.y += this.walker.o.hover; this._snap() }
+    if (this.walker && this._rests) { if (this.walker.o.hover > 0) this.pos.y += this.walker.o.hover; else this.pos = [this.pos.x, this.pos.z]; this._snap() }
     this.on('hurt', (i: Hurt) => this.flinch(i)); this.lastYaw = this.yaw
     if (hold) for (const [k, v] of Object.entries(isHeld(hold) ? { right: hold } : check(hold, 'CreatureHoldOptions', 'g.creature hold'))) if (v) this.hold(k, v)
     if (control) this.possess(control === true ? g.player : control, camera)
@@ -253,12 +253,14 @@ export class Creature extends Entity {
     const x = dir?.x ?? 0, z = dir?.z ?? 0; if (Number.isNaN(x + z)) fail(`${this.label}.move() was given NaN.`, 'Pass a direction such as input.dir, or creature.dirTo(target).')
     this.wish.set(x, 0, z); if (this.wish.lengthSq() > 1) this.wish.normalize(); this.gait = run ? 1 : 0; if (this.runner) this.runner.b.runs = run; return this
   }
-  /** What it is doing: 'stand', 'run', 'jump', 'fall', 'wall', 'hang', 'climb', 'glide' …. */
+  /** Does deep water carry it? */ get swimming() { return !!this.walker?.swimming }
+  /** What it is doing: 'stand', 'run', 'jump', 'fall', 'swim', 'wall', 'hang', 'climb', 'glide' …. */
   get doing() { return this.skills.doing }
   /** @internal */ _fresh() { this.walker?.fresh(); this.runner?.fresh() }
   /** Jumps if it stands, or as soon as it lands within a moment. Returns true if it left the ground. */
   jump() { if (!this.alive || this.tumble > 0) return false; const ok = this.walker?.jump() ?? false; if (ok) this._pose.bump(3.4); return ok }
   /** Leaps up at once, this many metres high. */
+  /** @internal */ _level(x: number, z: number) { return this.walker && !(this.walker.o.hover > 0) ? this._swims(x, z, this.height, 0.66) : super._level(x, z) }
   jumpUp(height = this.jumpHeight, how = 'ground') { const ok = this.alive && !!this.walker?.leap(height, how); if (ok) this._pose.bump(3.4); return ok }
   /** Bursts forward, or along dir. Returns false while it still recovers. safe: 0.3 protects it for that long, move: 'roll' makes it a roll. */
   dash(o: { dir?: { x: number; z: number } | null; speed?: number; seconds?: number; move?: string; safe?: number; rest?: number; drag?: number } | { x: number; z: number } = {}) {

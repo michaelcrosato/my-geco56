@@ -10,7 +10,7 @@ A minute of play takes a second or two, the same way every time. All pictures of
 | `./geco play game a.js b.js --device desktop,phone,portrait` | every script on every device at the same time |
 | `./geco play game '<script>' --each '[{"level":1},{"level":2}]' --seeds 1-3` | once for each entry and seed. The scene gets the entry as params, the script as `t.arg`. `--each levels`: the whole menu; `--each challenges`; `--each tune.run=4,5,6`: a number (page `dev`) |
 | `./geco play game --auto --each levels --seeds 1-3` | the computer plays: who won, when, killed by what, stuck where, what each enemy costs; builders, drivers. `--seconds 180` for each run |
-| `./geco play game.html a.js --size 1024x600 --query '?noui' --real` | a finished file too, any window, any address; `--real`: the page runs by itself and tells how evenly |
+| `./geco play game.html a.js --size 1024x600 --query '?noui' --real` | a finished file too, any window, any address (`?webgl`: the older renderer); `--real`: the page runs by itself and tells how evenly |
 | `./geco shot game --at 1,8,20 --view 0,20,18:0,0,0` | an untouched run, the camera put somewhere, `--eval "g.state"` |
 | `./geco build game --out game.html` | writes the file and proves it offline, in real time, with mouse, keys, finger and controller, and presses every button of its menus. `./geco build game.html` proves a changed one |
 
