@@ -404,9 +404,9 @@ export const characterPlugin: Plugin = {
       if (typeof model !== 'string') fail('g.character() needs a model name first.', model && typeof model === 'object' ? 'What g.model made plays by its own call: robot.put({ pos: [0, 0], control: true }). A creature by its description: g.creature({ … }).' : "Example: g.character('ranger_f', { pos: [0, 0], control: true }). Search names with: ./geco find --kind character")
       check(o, 'CharacterOptions', `g.character('${model}')`); return g._make(() => new Character(g, model, o))
     }
-    ;(this as Plugin).postTick = (gg) => { apart(gg); const list = gg.entities; for (let i = 0; i < list.length; i++) { const e = list[i]; if (e instanceof Character) e._tell() } }
+    ;(this as Plugin).postTick = (gg) => { apart(gg); const list = gg.entities; for (let i = 0; i < list.length; i++) { const e = list[i]; if (!e.asleep && e instanceof Character) e._tell() } }
     const apart = (gg: Game) => {
-      const list = gg.entities.filter((e) => e instanceof Character && e.alive && !e.parent) as Character[]
+      const list = gg.entities.filter((e) => !e.asleep && e instanceof Character && e.alive && !e.parent) as Character[]
       if (list.length < 2) return
       const cells = new Map<number, Character[]>()
       for (const c of list) { const k = Math.floor(c.pos.x / 2.5) * 73856093 ^ Math.floor(c.pos.z / 2.5) * 19349663; const l = cells.get(k); l ? l.push(c) : cells.set(k, [c]) }
