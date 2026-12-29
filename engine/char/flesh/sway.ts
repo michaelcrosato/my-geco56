@@ -4,7 +4,7 @@
 import { Matrix4, Object3D, Quaternion, Vector3 } from 'three'
 import { clamp } from '../../core/math'
 
-/** What stands on the model for each: which bone it hangs on and how that is turned at rest, its pins row by row, where its columns hang from (in the space of that bone), how stiff it is, whether legs push it, and how deep its folds are. big: metres of thigh, shin and trunk under the cloth, from their middle; k: how large he is beside somebody grown. */
+/** What stands on the model for each: which bone it hangs on and how that is turned at rest, its pins row by row, where its columns hang from (in the space of that bone), how stiff it is, whether legs push it, and how deep its folds are, 0 for whatever is no cloth. big: metres of thigh, shin and trunk under the cloth, from their middle; k: how large he is beside somebody grown. */
 export interface Hangs { list: { on: string; lies: number[]; cols: number; rows: number; closed: boolean; pins: string[]; top: number[]; stiff: number; legs?: boolean; deep: number }[]; wings: string[]; big: [thigh: number, shin: number, trunk: number]; /** How wide a skirt is at his hips and at its hem, and how far below them that is. */ skirt?: [number, number, number]; k: number; /** How much larger than his family's his bones are. */ s: number }
 
 /** How hard the first row and those below it come back to their shape, 1/s2; how soon they are still, 1/s; how much of still air they feel, 1/s; and radians that each row may stand off from where it would be. */
@@ -33,17 +33,17 @@ class Rod {
   }
 }
 class Drape {
-  /** Where each pin is in the world and how fast it goes, and where it would be at rest. */ private readonly p: Vector3[]; private readonly v: Vector3[]; private readonly aim: Vector3[]; private readonly rest: Vector3[]; private readonly turn: Quaternion[]; private readonly long: number[]; private readonly top: Vector3[]; /** How each pin is turned beside the cloth that lies there. */ private readonly flat: Quaternion[]; private floor = 0
+  /** Where each pin is in the world and how fast it goes, and where it would be at rest. */ private readonly p: Vector3[]; private readonly v: Vector3[]; private readonly aim: Vector3[]; private readonly rest: Vector3[]; private readonly turn: Quaternion[]; private readonly long: number[]; private readonly top: Vector3[]; /** From where it comes at each pin at rest, and how that pin is turned beside cloth that lies there. */ private readonly dir: Vector3[]; private readonly flat: Quaternion[]; private floor = 0
   private readonly root: Vector3[]; /** Which way is outwards for each column, in the bone and in the world. */ private readonly away: Vector3[]; private readonly out: Vector3[]; /** And which way to the side of him, in front where it is open. */ private readonly off: Vector3[]; private readonly aside: Vector3[]; /** How far the pins of each row are from one another; below 0 for a coat that is open. */ private readonly gap: number[]; private readonly upright = new Quaternion()
   constructor(readonly on: Object3D, readonly pins: Object3D[], readonly o: Hangs['list'][number]) {
     const vs = () => pins.map(() => new Vector3()); this.p = vs(); this.v = vs(); this.aim = vs(); this.rest = pins.map((x) => x.position.clone()); this.turn = pins.map((x) => x.quaternion.clone()); this.top = Array.from({ length: o.cols }, (_, i) => new Vector3().fromArray(o.top, i * 3)); this.root = this.top.map(() => new Vector3())
     this.upright.fromArray(o.lies).invert(); const lies = new Quaternion().fromArray(o.lies); this.away = this.top.map((_, i) => { const v = this.rest[i].clone().applyQuaternion(lies); return v.setY(0).normalize().applyQuaternion(this.upright) }); this.out = this.away.map(() => new Vector3())
     this.off = this.away.map((x) => { const v = x.clone().applyQuaternion(lies); if (!o.closed && v.z > 0) v.lerp(_t.set(Math.sign(v.x), 0, 0), clamp(v.z * 2.5)).normalize(); return v.applyQuaternion(this.upright) }); this.aside = this.off.map(() => new Vector3())
     this.gap = Array.from({ length: o.rows }, (_, r) => o.cols > 1 ? this.rest[r * o.cols].distanceTo(this.rest[r * o.cols + 1]) * (o.closed ? 1 : -1) : 0)
-    this.long = this.rest.map((x, i) => x.distanceTo(i < o.cols ? this.top[i] : this.rest[i - o.cols])); this.flat = pins.map((x, i) => this.lying(i, new Quaternion()).invert().multiply(x.quaternion))
+    this.long = this.rest.map((x, i) => x.distanceTo(i < o.cols ? this.top[i] : this.rest[i - o.cols])); this.dir = pins.map((_, i) => this.comes(i, new Vector3())); this.flat = pins.map((x, i) => { const q = new Quaternion(); if (o.deep) this.lies(i, this.dir[i], q); return q.invert().multiply(x.quaternion) })
   }
   step(s: Sway, fresh: boolean, dt: number, ground: number) {
-    const { on, o, p, v, aim, rest, root, top, long } = this, { cols, rows } = o, M = on.matrixWorld, big = M.getMaxScaleOnAxis(), floor = this.floor = ground + o.deep * big; fresh ||= _t.copy(rest[0]).applyMatrix4(M).distanceTo(aim[0]) > 2 * s.k /* he was put somewhere else */; for (let c = 0; c < cols; c++) root[c].copy(top[c]).applyMatrix4(M)
+    const { on, o, p, v, aim, rest, root, top, long } = this, { cols, rows } = o, M = on.matrixWorld, big = M.getMaxScaleOnAxis(), floor = this.floor = ground + (o.deep || 0.01) * big; fresh ||= _t.copy(rest[0]).applyMatrix4(M).distanceTo(aim[0]) > 2 * s.k /* he was put somewhere else */; for (let c = 0; c < cols; c++) root[c].copy(top[c]).applyMatrix4(M)
     // His weight pulls at it as far as what it hangs on leans from where it was modelled.
     _q.setFromRotationMatrix(_m.extractRotation(M)); for (let c = 0; c < cols; c++) { this.out[c].copy(this.away[c]).applyQuaternion(_q); this.aside[c].copy(this.off[c]).applyQuaternion(_q) } _pull.set(0, FALL, 0).applyQuaternion(_q.multiply(this.upright)); _pull.y -= FALL; const lean = _pull.length() / FALL /* whoever lies has his skirt fall aside */
     const calm = Math.exp(-CALM * dt); for (let i = 0; i < p.length; i++) {
@@ -51,27 +51,29 @@ class Drape {
       // How fast it goes beside what holds it dies away soon; the air around it stands still, but for a gust now and then.
       const w = v[i], K = (STIFF[r] ?? 26) * o.stiff / s.k / (1 + lean * 0.8), held = _w.copy(a).sub(aim[i]).divideScalar(dt).clampLength(0, 30); aim[i].copy(a); w.sub(held).multiplyScalar(calm).add(held); const gust = Math.sin(s.time * 7.3 + i * 1.7) * 0.16 * Math.min(9, held.length())
       _d.copy(a).sub(p[i]).multiplyScalar(K).addScaledVector(_pull, 1).addScaledVector(w, -AIR[o.legs ? 1 : 0]); _d.x += gust; _d.z -= gust * 0.7; w.addScaledVector(_d, dt)
-      const was = _d.copy(p[i]), x = p[i].addScaledVector(w, dt), from = r ? p[i - cols] : root[i]; this.near(x, from, _w.copy(a).sub(r ? aim[i - cols] : root[i]), (MOST[r] ?? 1.2) * (o.legs ? 0.75 : 1) * (1 + lean)); this.held(x, from, long[i] * big); if (o.legs) s.apart(x, from, this.out[i % cols], this.aside[i % cols], this.gap[r] * big); else if (cols > 1) s.off(x); if (x.y < floor) this.lies(x, from, this.out[i % cols], long[i] * big, floor); w.copy(x).sub(was).divideScalar(dt).clampLength(0, 40)
+      const was = _d.copy(p[i]), x = p[i].addScaledVector(w, dt), from = r ? p[i - cols] : root[i]; this.near(x, from, _w.copy(a).sub(r ? aim[i - cols] : root[i]), (MOST[r] ?? 1.2) * (o.legs ? 0.75 : 1) * (1 + lean)); this.held(x, from, long[i] * big); if (o.legs) s.apart(x, from, this.out[i % cols], this.aside[i % cols], this.gap[r] * big); else if (cols > 1) s.off(x); if (x.y < floor) this.lays(x, from, this.out[i % cols], long[i] * big, floor); w.copy(x).sub(was).divideScalar(dt).clampLength(0, 40)
     }
     // Cloth is woven: what pushes one of them takes its neighbours along.
-    if (o.legs && !fresh) { for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const i = r * cols + c, l = c ? i - 1 : o.closed ? i + cols - 1 : i, n = c < cols - 1 ? i + 1 : o.closed ? i - cols + 1 : i; _d.copy(p[l]).sub(aim[l]).add(p[n]).sub(aim[n]).multiplyScalar(0.5).sub(_w.copy(p[i]).sub(aim[i])); const out = _d.dot(_w); p[i].addScaledVector(_d, out > 0 ? 0.35 : 0.12); const from = r ? p[i - cols] : root[c]; this.held(p[i], from, long[i] * big); const wide = this.gap[r] * big; s.apart(p[i], from, this.out[c], this.aside[c], wide < 0 ? wide : Math.min(wide * 1.8, Math.max(wide, p[i].distanceTo(p[l]), p[i].distanceTo(p[n])))); this.held(p[i], from, long[i] * big); if (p[i].y < floor) this.lies(p[i], from, this.out[c], long[i] * big, floor) } }
+    if (o.legs && !fresh) { for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const i = r * cols + c, l = c ? i - 1 : o.closed ? i + cols - 1 : i, n = c < cols - 1 ? i + 1 : o.closed ? i - cols + 1 : i; _d.copy(p[l]).sub(aim[l]).add(p[n]).sub(aim[n]).multiplyScalar(0.5).sub(_w.copy(p[i]).sub(aim[i])); const out = _d.dot(_w); p[i].addScaledVector(_d, out > 0 ? 0.35 : 0.12); const from = r ? p[i - cols] : root[c]; this.held(p[i], from, long[i] * big); const wide = this.gap[r] * big; s.apart(p[i], from, this.out[c], this.aside[c], wide < 0 ? wide : Math.min(wide * 1.8, Math.max(wide, p[i].distanceTo(p[l]), p[i].distanceTo(p[n])))); this.held(p[i], from, long[i] * big); if (p[i].y < floor) this.lays(p[i], from, this.out[c], long[i] * big, floor) } }
   }
   /** Turns it back towards where it would be, if it stands off too far. */ private near(x: Vector3, from: Vector3, way: Vector3, most: number) { const d = _u.copy(x).sub(from), n = d.length() || 1, l = way.length() || 1, far = d.angleTo(way); if (far > most) x.copy(d.divideScalar(n).lerp(way.divideScalar(l), 1 - most / far)).normalize().multiplyScalar(n).add(from) }
   /** Keeps it as far from what it hangs on as it is long. */ private held(x: Vector3, from: Vector3, l: number) { const d = _u.copy(x).sub(from), n = d.length() || 1; x.copy(from).addScaledVector(d, Math.min(1.04, Math.max(0.86, n / l)) * l / n) }
   /** What is too long for where he is lies on the ground, away from him: pushed together it would turn its lining out. */
-  private lies(x: Vector3, from: Vector3, out: Vector3, l: number, floor: number) {
+  private lays(x: Vector3, from: Vector3, out: Vector3, l: number, floor: number) {
     x.y = floor; const h = from.y - floor, far = Math.sqrt(Math.max(0, 0.94 * l * l - h * h)), dx = x.x - from.x, dz = x.z - from.z; if (dx * dx + dz * dz >= far * far) return
     const a = dx + out.x * 0.3 * l, b = dz + out.z * 0.3 * l, n = Math.sqrt(a * a + b * b) || 1; x.x = from.x + a / n * far; x.z = from.z + b / n * far
   }
   /** Moves the pins there. */
   write() {
-    const { on, pins, p } = this; _m.copy(on.matrixWorld).invert(); for (let i = 0; i < pins.length; i++) pins[i].position.copy(p[i]).applyMatrix4(_m); for (let i = 0; i < pins.length; i++) pins[i].quaternion.copy(this.lying(i, _q, p[i].y <= this.floor ? _o.set(0, 1, 0).transformDirection(_m) : undefined)).multiply(this.flat[i])
+    const { on, pins, p, turn, dir, flat, o } = this; _m.copy(on.matrixWorld).invert(); for (let i = 0; i < pins.length; i++) pins[i].position.copy(p[i]).applyMatrix4(_m)
+    for (let i = 0; i < pins.length; i++) { const q = pins[i].quaternion, up = o.deep && p[i].y <= this.floor ? _o.set(0, 1, 0).transformDirection(_m) : undefined, d = this.comes(i, _d, up); if (o.deep && this.lies(i, d, q, up)) q.multiply(flat[i]); else q.setFromUnitVectors(dir[i], d).multiply(turn[i]) }
   }
-  /** How the cloth lies at a pin: from the pin above it to the one below, so that it bends evenly, and across to its neighbours, for a flap that falls over shows its lining. up: it lies on the ground, flat. */
-  private lying(i: number, q: Quaternion, up?: Vector3) {
-    const { pins, top, o: { cols, closed } } = this, d = _d.copy(i < cols ? top[i] : pins[i - cols].position).sub(pins[i + cols < pins.length ? i + cols : i].position); if (up && d.lengthSq() > 2 * d.dot(up) ** 2) d.addScaledVector(up, -d.dot(up)); d.normalize(); if (cols < 2) return q.setFromUnitVectors(_up, d)
-    const c = i % cols, l = c ? i - 1 : closed ? i + cols - 1 : i, n = c < cols - 1 ? i + 1 : closed ? i - cols + 1 : i, x = _w.copy(pins[n].position).sub(pins[l].position); if (up) x.addScaledVector(up, -x.dot(up)); x.addScaledVector(d, -x.dot(d)); if (x.lengthSq() < 1e-8) return q.setFromUnitVectors(_up, d)
-    return q.setFromRotationMatrix(_n.makeBasis(x.normalize(), d, _u.crossVectors(x, d)))
+  /** From where it comes at a pin: from the pin below it to the one above, so that it bends evenly. up: it lies on the ground, flat. */
+  private comes(i: number, d: Vector3, up?: Vector3) { const { pins, top, o: { cols } } = this; d.copy(i < cols ? top[i] : pins[i - cols].position).sub(pins[i + cols < pins.length ? i + cols : i].position); if (up && d.lengthSq() > 2 * d.dot(up) ** 2) d.addScaledVector(up, -d.dot(up)); return d.normalize() }
+  /** How cloth lies there, that way and across to its neighbours: a flap that falls over shows its lining. False: they have come together. */
+  private lies(i: number, d: Vector3, q: Quaternion, up?: Vector3) {
+    const { pins, o: { cols, closed } } = this, c = i % cols, l = c ? i - 1 : closed ? i + cols - 1 : i, n = c < cols - 1 ? i + 1 : closed ? i - cols + 1 : i, x = _w.copy(pins[n].position).sub(pins[l].position); if (up) x.addScaledVector(up, -x.dot(up)); x.addScaledVector(d, -x.dot(d))
+    if (x.lengthSq() < 1e-8) return false; q.setFromRotationMatrix(_n.makeBasis(x.normalize(), d, _u.crossVectors(x, d))); return true
   }
   clear() { this.pins.forEach((x, i) => { x.position.copy(this.rest[i]); x.quaternion.copy(this.turn[i]) }) }
 }
@@ -99,7 +101,7 @@ export class Sway {
   }
   /** @internal */ off(x: Vector3) { const { B, big, skirt } = this; clear(x, B[0], B[1], big[2], big[2]); clear(x, B[1], B[2], big[2] * 0.95, big[2] * 0.4); if (skirt) clear(x, B[0], this.hem, skirt[0], skirt[1]) }
   /** As it was modelled: for whoever was put somewhere, or is too far away for more. */ clear() { if (!this.fresh) for (const d of this.drapes) d.clear(); this.fresh = true }
-  /** Lets all of it come to rest on him as he stands now, on the ground: for a picture. */ settle() { this.clear(); for (let i = 0; i < 24; i++) this.frame(this.root.getWorldPosition(_t).y, false, 1 / 30) }
+  /** Lets all of it come to rest on him as he stands now, on the ground: for a picture. */ settle() { this.clear(); for (let i = 0; i < 60; i++) this.frame(this.root.getWorldPosition(_t).y, false, 1 / 30) }
   /** After his bones have been written. floor: how high the ground is below him, far down while he flies; flies: he is in the air. */
   frame(floor: number, flies: boolean, dt: number) {
     if (dt <= 0) return; const { drapes, legs, back, L, B, wings } = this, n = Math.min(3, Math.max(1, Math.ceil(dt * 60 - 0.1))); this.time += dt

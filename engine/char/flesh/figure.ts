@@ -11,7 +11,7 @@ export const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * 
 export const TRUNK = 0, HEAD = 1, ARM = [2, 3], LEG = [4, 5], FINGER = 6
 export const SIDES = ['l', 'r'] as const, sign = (s: 0 | 1) => s ? -1 : 1
 /** A sheet or a strand that swings: its pins row by row (numbers of bones), and the bone that holds it. */
-export interface Drape { on: string; cols: number; rows: number; closed: boolean; pins: number[]; /** Where each column hangs from. */ top: V3[]; /** How soon it comes back to its shape, 1 as heavy cloth. */ stiff: number; /** Legs push it. */ legs?: boolean; /** Metres that its folds are deep: where it lies on the ground none of them goes in. */ deep: number }
+export interface Drape { on: string; cols: number; rows: number; closed: boolean; pins: number[]; /** Where each column hangs from. */ top: V3[]; /** How soon it comes back to its shape, 1 as heavy cloth. */ stiff: number; /** Legs push it. */ legs?: boolean; /** Metres that its folds are deep, for cloth: where it lies on the ground none of them goes in. */ deep: number }
 const _c = new Color()
 /** A colour as light. */ export const light = (c: Tint): V3 => { toColor(c, _c); return [_c.r, _c.g, _c.b] }
 export const shade = (c: V3, k: number): V3 => [c[0] * k, c[1] * k, c[2] * k], blend = (a: V3, b: V3, k: number): V3 => mix(a, b, k)

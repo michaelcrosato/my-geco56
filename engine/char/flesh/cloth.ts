@@ -39,7 +39,7 @@ export function band(H: Heap, line: Spot[], wide: number | ((t: number) => numbe
 /** The pins of a sheet: rows of bones that it hangs on, the first row held fast by what it hangs from. */
 export interface Pins { cols: number; rows: number; closed: boolean; bones: number[]; /** The bone that holds the first row. */ on: number }
 /** Makes them. at: where the sheet is at a share of the way across and down. stiff: how soon it comes back to its shape; legs: they push it. */
-export function pinned(f: Figure, name: string, on: string, cols: number, rows: number, closed: boolean, at: (u: number, t: number) => V3, stiff = 1, legs = false, deep = 0.01 * f.k): Pins {
+export function pinned(f: Figure, name: string, on: string, cols: number, rows: number, closed: boolean, at: (u: number, t: number) => V3, stiff = 1, legs = false, deep = 0): Pins {
   const place = (i: number, j: number) => at(cols > 1 ? i / (closed ? cols : cols - 1) : 0, j / rows), bones: number[] = [], n = f.drapes.length; for (let j = 1; j <= rows; j++) for (let i = 0; i < cols; i++) bones.push(f.frame.add({ name: `${name}_${n}_${j}_${i}`, up: on, at: place(i, j) }))
   f.drapes.push({ on, cols, rows, closed, pins: bones, top: Array.from({ length: cols }, (_, i) => place(i, 0)), stiff, legs, deep }); return { cols, rows, closed, bones, on: f.bone(on) }
 }
