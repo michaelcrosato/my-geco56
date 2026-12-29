@@ -55,6 +55,13 @@ fn earthAt(at: vec3f) -> Earth {
     s.rough = mix(0.97, 0.74, wet); s.rough = mix(s.rough, 0.06, pool); s.ao = b.w * mix(1.0, mix(0.62, 1.0, smoothstep(0.0, 0.5, e.back)), turned);`,
 }
 const _m = new Matrix4(), _q = new Quaternion(), _s = new Vector3(1, 1, 1), _p = new Vector3(), UP = new Vector3(0, 1, 0)
+type Soil = ReturnType<typeof paintLayers>
+const soils = new WeakMap<Game, { full?: Soil; low?: Soil }>()
+/** Painted once for all beds and days of a game, dug and cracked; weak devices have it with its shade in its colours. */
+function soil(g: Game, low: boolean): Soil {
+  let s = soils.get(g); if (!s) soils.set(g, s = {})
+  return s[low ? 'low' : 'full'] ??= paintLayers(g, [{ paint: 'soil', colors: ['#5f4632', '#8f6d4d', '#b8936a'], accent: '#a89880', bump: 1.3, surface: 'dirt' }, { paint: 'cracked', colors: ['#6e573f', '#9c7f5e', '#bfa37c'], bump: 0.7, surface: 'dirt' }])
+}
 /** One square of ground, fine enough for its furrows. */
 function sheet(cell: number, n: number): BufferGeometry {
   const p: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = []
@@ -70,7 +77,7 @@ export class Earth {
   constructor(readonly g: Game, readonly o: EarthSpec) {
     const { cols, rows, cell, at, yaw } = o, W = this.W = cols + 2, H = rows + 2, low = g.render.quality.name === 'low'; this.now = new Float32Array(W * H * 4); this.to = new Float32Array(W * H * 4)
     const t = this.tex = new DataTexture(new Uint8Array(W * H * 4), W, H, RGBAFormat); t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true
-    const { a, b } = paintLayers(g, [{ paint: 'soil', colors: ['#5f4632', '#8f6d4d', '#b8936a'], accent: '#a89880', bump: 1.3, surface: 'dirt' }, { paint: 'cracked', colors: ['#6e573f', '#9c7f5e', '#bfa37c'], bump: 0.7, surface: 'dirt' }])
+    const { a, b } = soil(g, low)
     const c = Math.cos(yaw), s = Math.sin(yaw), x0 = -cols * cell / 2, z0 = -rows * cell / 2, m = new MeshStandardMaterial({ roughness: 1, metalness: 0 }); m.name = 'earth'
     hook(m, { ...EARTH, flags: { ...EARTH.flags, ...(o.bed ? { BED: 1 } : {}) }, uniforms: {
       tPlot: { value: t }, tSoilA: { value: a }, tSoilB: { value: b }, tNoise: { value: worldNoise(g) }, uEarth: { value: o.color === undefined ? new Color(1, 1, 1) : toColor(o.color, new Color()).clone().multiplyScalar(3.2) },
