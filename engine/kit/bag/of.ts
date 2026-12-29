@@ -27,7 +27,7 @@ export interface Stack { id: string; n: number }
 export interface Holding extends Stack { item: BagItem; /** What is seen in the hand. */ model(): Object3D | undefined }
 export interface BagLike {
   held(who?: Entity): Holding | undefined; tool(word: string, who?: Entity): Holding | undefined; knows(word: string): boolean; all(word: string): Holding[]
-  add(id: string, n?: number): number; take(what: string | Record<string, number>, n?: number): boolean; count(id: string): number
+  add(id: string | Record<string, number>, n?: number): number; take(what: string | Record<string, number>, n?: number): boolean; count(id: string): number
 }
 
 /** What is kept of a bag: its slots, money, the slot that is lit, the works it has ever had a tool for. */

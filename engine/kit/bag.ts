@@ -68,7 +68,7 @@ export class Bag implements BagLike {
   constructor(readonly g: Game, readonly o: BagOptions) {
     const n = o.slots ?? (o.at ? 16 : 24), bar = this.bar = Math.min(n, o.bar ?? (o.at ? 0 : 8)); if (!(Number.isInteger(n) && n > 0 && n <= 120)) fail(`g.bag(): ${n} slots is not a usable number.`, 'Give a whole number from 1 to 120: slots: 24.'); if (!(bar >= 0 && bar <= 9)) fail(`g.bag(): a bar of ${bar} is too long.`, 'Give 0 to 9: bar: 8. The keys 1 to 9 choose from it.')
     this.slots = Array.from({ length: n }, () => null); this.coins = o.money ?? 0; this.rich = o.money !== undefined; const all = bagsOf(g).all; this.index = all.length; all.push(this)
-    for (const [id, x] of Object.entries(o.items ?? {})) { check(x, 'BagItemOptions', `g.bag items.${id}`); shelfOf(g).guessed.delete(id); shelfOf(g).items.set(id, { stack: x.tool ? 1 : 99, ...shelfOf(g).items.get(id), ...x, label: x.label ?? wordy(id), id }) }
+    for (const [id, x] of Object.entries(o.items ?? {})) { check(x, 'BagItemOptions', `g.bag items.${id}`); if (typeof x.model === 'string') g.assets.need('model', x.model, `g.bag items.${id}.model`); shelfOf(g).guessed.delete(id); shelfOf(g).items.set(id, { stack: x.tool ? 1 : 99, ...shelfOf(g).items.get(id), ...x, label: x.label ?? wordy(id), id }) }
     for (const [id, k] of Object.entries(o.start ?? {})) this.add(id, k, true)
     if (o.at) { const e = o.at; if (!(e instanceof Entity)) fail('g.bag({ at }) needs a thing in the world.', "Example: g.bag({ at: g.prop('chest', { pos: [2, 4] }) })."); this.lid = e.object.getObjectByName('lid'); this.shut = this.lid?.rotation.clone(); g.use(e, { label: o.label ?? t`Chest`, ...(this.lid ? { how: 'chest' } : {}), run: (who) => { if (this.lid) g.after(0.4, () => this.open(who)) /* once the hands have it up */; else this.open(who) } }) }
     else if (bar && !g.demo) for (const a of ['inventory', 'next', 'prev']) if (!g.inputs.index.has(a)) { fail(`g.bag() needs the "${a}" action, which this game does not have.`, "Add them all with one word: game({ controls: ['hero', 'bag'], … }). For a store that nobody opens: g.bag({ bar: 0 }).") }
@@ -88,9 +88,9 @@ export class Bag implements BagLike {
   has(what: string | Record<string, number>, n = 1): boolean { return typeof what === 'string' ? this.count(what) >= n : Object.entries(what).every(([id, k]) => this.count(id) >= k) }
   /** How many more of it would find room. */
   room(id: string): number { const { stack } = this.item(id); let n = 0; for (const s of this.slots) n += !s ? stack : s.id === id ? Math.max(0, stack - s.n) : 0; return n }
-  /** Puts things in. Gives how many found no room. quiet: without a word to the player. */
-  add(id: string, n = 1, quiet = false): number {
-    if (typeof id !== 'string' || !id) fail('bag.add() needs the name of a thing.', "Example: bag.add('wood', 3)."); if (!(n >= 0)) fail(`bag.add('${id}', ${n}): how many?`, "Give a number from 0 on: bag.add('wood', 3). To take some out: bag.take('wood', 3).")
+  /** Puts things in: bag.add('wood', 3), bag.add({ wood: 3, rope: 1 }). Gives how many found no room. quiet: without a word to the player. */
+  add(id: string | Record<string, number>, n = 1, quiet = false): number {
+    if (id && typeof id === 'object') return Object.entries(id).reduce((left, [k, m]) => left + this.add(k, m, quiet), 0); if (typeof id !== 'string' || !id) fail('bag.add() needs the name of a thing.', "Example: bag.add('wood', 3)."); if (!(n >= 0)) fail(`bag.add('${id}', ${n}): how many?`, "Give a number from 0 on: bag.add('wood', 3). To take some out: bag.take('wood', 3).")
     const { stack, tool } = this.item(id); let left = Math.round(n); const all = left; for (const s of this.slots) if (left && s?.id === id && s.n < stack) { const k = Math.min(left, stack - s.n); s.n += k; left -= k } for (let i = 0; i < this.slots.length && left; i++) if (!this.slots[i]) { const k = Math.min(left, stack); this.slots[i] = { id, n: k }; left -= k }
     if (tool) this.had.add(tool); if (left < all) this.changed(id, all - left, quiet); return left
   }
@@ -174,8 +174,7 @@ export class Bag implements BagLike {
     }
   }
   private crossed(id: string, to: Bag) { this.turn++; if (to !== this) { to.turn++; const { tool } = this.item(id); if (tool) to.had.add(tool); this.g.emit('bag', id, 0, to) } }
-  /** Takes it away, with what is in it. */
-  remove() { this.gone = true; this.leave?.(); this.slots.fill(null); this.turn++ }
+  /** @internal Takes it away, with what is in it. */ _ends() { this.gone = true; this.leave?.(); this.slots.fill(null); this.turn++ }
   /** @internal Somebody else keeps what is in it. */ _lent() { this.leave?.(); return this }
   /** @internal */ tick() {
     const { g, o } = this; if (o.at || this.gone) return; for (const p of this.people) {

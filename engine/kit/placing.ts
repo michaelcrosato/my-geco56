@@ -16,14 +16,14 @@ import { keepsOf } from './keep'
 import { Ghost } from './placing/ghost'
 import { READY_NAMES, readyModel, readyOf, type ReadyThing } from './placing/ready'
 import { noSpared } from './placing/spare'
-import { covers, turned, whereTo, type Kind, type Site, type Spot } from './placing/where'
+import { covers, turned, whereTo, type Kind, type On, type Site, type Spot } from './placing/where'
 
 export type { ReadyThing } from './placing/ready'
 export interface PlaceKindOptions {
   /** One of the ready things, with its looks and ways: fence gate lamp lantern path bench table stool bed chest shelf picture rug pot scarecrow. Default: the key, if it is one of these. */ like?: ReadyThing
   label?: string; /** One line about it. */ text?: string; icon?: string
   /** What it looks like, its front along +Z: a library name, a g.model, or a function that gives one of these. */ model?: string | Sculpture | (() => string | Sculpture | Object3D)
-  /** Where it may stand: 'floor' (default), 'table' (on what has top: true), 'wall', or several. */ on?: 'floor' | 'table' | 'wall' | ('floor' | 'table' | 'wall')[]
+  /** Where it may stand: 'floor' (default), 'table' (on what has top: true), 'wall', 'water' (a raft, a jetty), or several. */ on?: On | On[]
   /** Other things may stand on it. */ top?: boolean
   /** One walks on it, and other things stand on it as on the ground: a path, a rug. */ flat?: boolean
   /** Metres from end to end of something that joins up with others of its kind: a fence. */ joins?: number
@@ -86,7 +86,7 @@ export class Placing {
   private read(id: string, o: PlaceKindOptions): Kind {
     const where = `g.placing kinds.${id}`; check(o, 'PlaceKindOptions', where); const like = o.like ?? (READY_NAMES.includes(id as ReadyThing) && !o.model ? id as ReadyThing : undefined)
     if (!like && !o.model) fail(`g.placing(): there is no ready thing called "${id}".`, `${suggest(id, READY_NAMES)} Or say what it looks like: ${id}: { model: 'barrel' }.`.trim()); if (like) pickNamed(Object.fromEntries(READY_NAMES.map((n) => [n, 1])), like, 'thing', where)
-    const r = like ? readyOf(like) : undefined, k: Kind = { ...r, ...o, id, like, label: o.label ?? (r ? say(r.label) : id[0].toUpperCase() + id.slice(1).replace(/_/g, ' ')), where: [o.on ?? r?.on ?? 'floor'].flat(), size: new Vector3(1, 1, 1), mid: new Vector3() }
+    if (typeof o.model === 'string') this.g.assets.need('model', o.model, `${where}.model`); const r = like ? readyOf(like) : undefined, k: Kind = { ...r, ...o, id, like, label: o.label ?? (r ? say(r.label) : id[0].toUpperCase() + id.slice(1).replace(/_/g, ' ')), where: [o.on ?? r?.on ?? 'floor'].flat(), size: new Vector3(1, 1, 1), mid: new Vector3() }
     k.solid ??= !k.flat && !k.where.includes('wall'); if (this.g.render) { const m = this.look(k); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.updateMatrixWorld(true); _b.setFromObject(m); _b.getSize(k.size); _b.getCenter(k.mid); const lamp = m.getObjectByName('lamp'); k.flame = lamp ? lamp.getWorldPosition(new Vector3()) : k.mid.clone().setY(k.size.y * 0.85) } return k
   }
   private modelOf(k: Kind): string | Sculpture | Object3D { const m = k.model; return m === undefined ? readyModel(this.g, k.like!) : typeof m === 'function' ? m() : m }
@@ -143,7 +143,7 @@ export class Placing {
     const nx = Math.ceil(k.size.x / 0.5), nz = Math.ceil(k.size.z / 0.5), at: { x: number; z: number }[] = []; for (let i = 0; i < nx * nz; i++) { const [x, z] = turned(k.mid.x + ((i % nx + 0.5) / nx - 0.5) * k.size.x, k.mid.z + ((Math.floor(i / nx) + 0.5) / nz - 0.5) * k.size.z, yaw); at.push({ x: pos.x + x, z: pos.z + z }) }
     return (this.g as { land?: { bare?(places: Iterable<{ x: number; z: number }>, half: number): () => void } }).land?.bare?.(at, 0.25)
   }
-  private away(T: PlacedThing) { const i = this.things.indexOf(T); if (i < 0) return; this.things.splice(i, 1); T.lamp?.remove(); T.bag?.remove(); T.grass?.(); if (T.e.alive) T.e.remove(); for (const x of this.things) if (x.on === T) x.on = undefined }
+  private away(T: PlacedThing) { const i = this.things.indexOf(T); if (i < 0) return; this.things.splice(i, 1); T.lamp?.remove(); T.bag?._ends(); T.grass?.(); if (T.e.alive) T.e.remove(); for (const x of this.things) if (x.on === T) x.on = undefined }
   /** What was set down before and has its top right under a place. */
   private under(p: Vector3): PlacedThing | undefined { return this.things.find((x) => { const k = this.kinds.get(x.kind)!; return k.top && Math.abs(x.pos.y + k.mid.y + k.size.y / 2 - p.y) < 0.1 && covers(k, x, p.x, p.z, 0.02) }) }
 

@@ -12,20 +12,22 @@ import type { FieldSquare, FieldWork } from './rules'
 const _v = new Vector3()
 
 export class Gardener {
-  private field?: Field; /** Does it stand still? Whoever works must not be told so again on each step: his feet have to reach the square. */ private still = false; private pause = 0; private s?: FieldSquare; private work?: FieldWork; /** When it last had something in hand, and what it could not get done. */ private since = 0; private readonly skip = new Map<FieldSquare, number>()
+  private field?: Field; /** Does it stand still? Whoever works must not be told so again on each step: his feet have to reach the square. */ private still = false; private pause = 0; /** Since when it holds the button without anything coming of it. */ private grip = 0; private s?: FieldSquare; private work?: FieldWork; /** When it last had something in hand, and what it could not get done. */ private since = 0; private readonly skip = new Map<FieldSquare, number>()
   constructor(readonly a: Autopilot) {}
   /** A step of it, or a few of them. False: nothing asks for anything. */
   tick(dt: number): boolean {
-    const { a } = this, { g } = a, e = a.e as Entity, D = daysOf(g); e.data.$gardens = true; if (D?.asleep) { a.hold([]); return true } if (D && D.hour > Math.min(23, D.to - 2)) return this.rests(dt) // enough for today
-    const w = this.field?.alive ? this.field.worker(e) : undefined; if (w?.busy) { this.since = g.time; this.pause = g.time + 0.08; this.stands(); a.hold(['interact']); return true } // the button is held: he goes on along the row by himself
-    a.hold([]); if (g.time < this.pause) return true // the button is let go of, or it would not be pressed again
-    if (!this.field?.alive || !this.s || this.field.asks(this.s, e) !== this.work || g.time - this.since > 9) { if (this.s && g.time - this.since > 9) this.skip.set(this.s, g.time + 30); if (!this.finds(e)) return false }
+    const { a } = this, { g } = a, e = a.e as Entity, D = daysOf(g); e.data.$gardens = true; if (D?.asleep) { this.holds(false); return true } if (D && D.hour > Math.min(23, D.to - 2)) return this.rests(dt) // enough for today
+    const w = this.field?.alive ? this.field.worker(e) : undefined; if (w?.busy) { this.since = this.grip = g.time; this.pause = g.time + 0.08; this.stands(); a.hold(['interact']); return true } // the button is held: he goes on along the row by himself
+    // A button must be let go of before it can be pressed again: after a row, and when a press went to something else.
+    if (this.grip && g.time - this.grip > 0.5) this.pause = g.time + 0.1; if (g.time < this.pause) { this.holds(false); return true }
+    if (!this.field?.alive || !this.s || this.field.asks(this.s, e) !== this.work || g.time - this.since > 9) { this.holds(false); if (this.s && g.time - this.since > 9) this.skip.set(this.s, g.time + 30); if (!this.finds(e)) return false }
     const F = this.field!, at = F.place(this.s!, _v), W = F.worker(e), d = Math.hypot(at.x - e.pos.x, at.z - e.pos.z)
-    if (d > 0.9 * F.cell + 0.3) { this.still = false; a.legs.goTo(at.clone(), { near: 0.8 * F.cell }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt); return true }
+    if (d > 0.9 * F.cell + 0.3) { this.holds(false); this.still = false; a.legs.goTo(at.clone(), { near: 0.8 * F.cell }); if (g.inputs.usesLook) a.turnTo(undefined, 0.06, dt); return true }
     // He stands on it: a step back, or his hands would come down behind it.
-    this.stands(); const { input } = a.player; if (d < 0.5 * F.cell) { input.set({ dir: d > 0.05 ? { x: (e.pos.x - at.x) / d, z: (e.pos.z - at.z) / d } : { x: 0, z: 1 } }); return true }
-    input.set({ dir: { x: 0, z: 0 } }); (e as { face?(at: Vector3): void }).face?.(at); if (W.at && W.work === this.work) { this.s = W.at; a.hold(['interact']) } return true
+    this.stands(); const { input } = a.player; if (d < 0.5 * F.cell) { this.holds(false); input.set({ dir: d > 0.05 ? { x: (e.pos.x - at.x) / d, z: (e.pos.z - at.z) / d } : { x: 0, z: 1 } }); return true }
+    input.set({ dir: { x: 0, z: 0 } }); (e as { face?(at: Vector3): void }).face?.(at); if (W.at && W.work === this.work) { this.s = W.at; this.holds(true) } return true
   }
+  private holds(on: boolean) { if (on) this.grip ||= this.a.g.time; else this.grip = 0; this.a.hold(on ? ['interact'] : []) }
   private stands() { if (!this.still) { this.still = true; this.a.legs.stop() } }
   /** The next square, in the order in which somebody sensible would go about it: no more is dug than there is to sow. */
   private finds(e: Entity): boolean {

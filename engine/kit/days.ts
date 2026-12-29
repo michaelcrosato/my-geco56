@@ -69,7 +69,7 @@ const TOLD = texts({ /* the weather of tomorrow, one or two words */ clear: 'cle
 const SIGNS: Record<WeatherName, string> = { clear: 'sun', fair: 'sun', cloudy: 'cloud', overcast: 'cloud', fog: 'fog', rain: 'rain', storm: 'storm', snow: 'snowflake', blizzard: 'snowflake', dust: 'wind', ash: 'wind' }
 const FALLS = new Set<WeatherName>(['rain', 'storm', 'snow', 'blizzard', 'dust', 'ash'])
 const TUNES: Record<FieldSeason, { style: 'folk' | 'calm' | 'winter'; seed: number; intensity: number }> = { spring: { style: 'folk', seed: 3, intensity: 0.35 }, summer: { style: 'folk', seed: 8, intensity: 0.5 }, autumn: { style: 'calm', seed: 5, intensity: 0.4 }, winter: { style: 'winter', seed: 2, intensity: 0.35 } }
-const CSS = '.ui-days{display:flex;align-items:center;gap:calc(8*var(--u));font:700 calc(17*var(--u))/1.1 var(--g-font);white-space:nowrap}.ui-days b{font-weight:800}.ui-days span{opacity:.9;font-variant-numeric:tabular-nums}.ui-days .ui-ic{font-size:calc(21*var(--u))}'
+const CSS = '.ui-days{display:flex;align-items:center;gap:calc(8*var(--u));font:700 calc(17*var(--u))/1.1 var(--g-font);white-space:nowrap}.ui-days b{font-weight:800}.ui-days span{font-variant-numeric:tabular-nums}.ui-days .ui-ic{font-size:calc(21*var(--u))}'
 interface Counted { n: number; label: string; icon?: string; kind?: ReportRowOptions['kind'] }
 
 export class Days {

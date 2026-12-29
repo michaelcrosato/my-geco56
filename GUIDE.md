@@ -76,16 +76,16 @@ Before you write: `./geco docs models ui` plus the pages of your kind. The rest 
 | party, versus | match arenas creatures |
 | racing | vehicles racing tracks |
 | races, no road | gates actors |
-| endless runner, skiing, rafts | runner |
+| endless runner, skis, raft | runner |
 | music, dance | rhythm audio |
 | flying, space | flying sky models |
-| tower defence | defense strategy boards |
-| strategy, building | strategy boards |
+| tower defence, strategy, building | defense strategy boards |
 | town, colony, factory, shop | towns strategy |
-| open city, cabs, police | cities missions |
+| city, cabs, police | cities missions |
 | tactics, party battles | battles characters |
 | puzzle, board, cards | boards shapes controls |
-| farm, life, story | world houses characters story |
+| farm, crafting | gardens bags world |
+| life, story | world houses characters story |
 | your own rules | actors engine controls |
 
 More pages: **`finish`** all that goes round a game, instead of `challenges` `attract` `dev` `page` `words` `52in1` · `abilities` cooldowns · `rest` fires, shells, hooks · `missions` jobs · `menus` settings, screens · `html` title, menus, input · `heroes` own model · `looks` style, fog · `sky` · `water` `wakes` · `shapes` lamps, mirrors · `assets` own files · `nav` ways, crowds · `physics` · `audio` · `camera` · `pads` controllers · `online` · `testing` · `shaders` `compute` · `engine` CSS, plugins.

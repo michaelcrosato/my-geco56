@@ -10,7 +10,7 @@ import { shown, t } from '../../ui/lines'
 import type { PlaceKindOptions, PlacedThing } from '../placing'
 import { sparedAt } from './spare'
 
-export type On = 'floor' | 'table' | 'wall'
+export type On = 'floor' | 'table' | 'wall' | 'water'
 export interface Kind extends PlaceKindOptions { id: string; label: string; where: On[]; /** Width, height and depth, and its middle seen from its origin. */ size: Vector3; mid: Vector3; /** Where a lamp shines from. */ flame?: Vector3 }
 /** Where a thing would stand, and what is against it: '' if nothing is. */
 export interface Spot { pos: Vector3; yaw: number; on?: PlacedThing; why: string; /** It goes on where another of its kind ends. */ joined?: boolean }
@@ -43,6 +43,8 @@ export function whereTo(S: Site, k: Kind, p: Player, turn: number, after?: Place
   const pos = before(k, p, looks, eye, S.reach); if (k.snap) { pos.x = Math.round(pos.x / k.snap) * k.snap; pos.z = Math.round(pos.z / k.snap) * k.snap }
   if (k.joins) { const a = joins(S, k, pos, yaw, after); if (a !== undefined) { joined = true; yaw = a } } else if (!k.flat && !k.snap) yaw = leans(S, k, pos, yaw, e) ?? yaw
   const top = S.things.find((x) => S.kind(x).top && covers(S.kind(x), x, pos.x, pos.z, 0.05)); if (top && k.where.includes('table')) { onTop(S.kind(top), top, k, pos); return { pos, yaw, on: top, why: against(S, k, pos, yaw, e, top) } }
+  if (k.where.includes('water') && g.water.depth(pos.x, pos.z) > 0.1 && !S.things.some((x) => S.kind(x).flat && covers(S.kind(x), x, pos.x, pos.z))) { pos.y = g.water.height(pos.x, pos.z); return { pos, yaw, why: against(S, k, pos, yaw, e, undefined, true) } }
+  if (k.where.length === 1 && k.where[0] === 'water') return { pos: pos.setY(g.groundAt(pos.x, pos.z)), yaw, why: t`It floats on water.` /* why something cannot be set down here */ }
   if (!k.where.includes('floor')) return { pos: pos.setY(g.groundAt(pos.x, pos.z)), yaw, why: t`It stands on a table.` /* why something cannot be set down here */ }
   pos.y = floorAt(S, pos.x, pos.z, e.pos.y + 1.6) ?? g.groundAt(pos.x, pos.z); return { pos, yaw, joined, why: against(S, k, pos, yaw, e) }
 }
@@ -90,9 +92,9 @@ function forbids(S: Site, k: Kind, pos: Vector3): string {
   if (typeof area === 'function') { const ok = area(pos, k.id); return ok === true ? '' : ok === false ? t`Not here.` : ok } if (area) { toVec(area.at, _v); if (Math.hypot(_v.x - pos.x, _v.z - pos.z) > area.r) return t`That is too far out.` /* why something cannot be set down here */ } return ''
 }
 /** What is against it, in words; '' if nothing is. */
-function against(S: Site, k: Kind, pos: Vector3, yaw: number, e: Entity, on?: PlacedThing): string {
+function against(S: Site, k: Kind, pos: Vector3, yaw: number, e: Entity, on?: PlacedThing, floats = false): string {
   const { g } = S, W = k.size.x / 2, D = k.size.z / 2, [mx, mz] = middle(k, pos, yaw), no = forbids(S, k, pos); if (no) return no
-  if (!on) for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+  if (!on && !floats) for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]]) {
     const [dx, dz] = turned(a * W * 0.9, b * D * 0.9, yaw), x = mx + dx, z = mz + dz, why = sparedAt(g, x, z); if (why) return why
     if (g.water.depth(x, z) > 0.08) return t`Not in the water.` /* why something cannot be set down here */
     const y = floorAt(S, x, z, pos.y + 0.7) ?? g.groundAt(x, z); if (y < pos.y - HANGS) return t`It would hang over the edge.`; if (y > pos.y + (k.flat ? RISES - 0.1 : RISES)) return t`The ground is too uneven.`

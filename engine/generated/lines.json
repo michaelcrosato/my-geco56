@@ -907,6 +907,7 @@
 "it_belongs_on_a.y8gz": {"line":"It belongs on a wall.","note":"why something cannot be set down here","of":[".placing"]},
 "it_drives_by_itself.laok": {"line":"It drives by itself: slide on the right side to steer, pull back to brake","of":["vehicleControls()","cityControls()","gas"]},
 "it_drives_by_itself.th87": {"line":"It drives by itself: slide on the left side to steer, pull back to brake","of":["vehicleControls()","cityControls()","gas"]},
+"it_floats_on_water.n473": {"line":"It floats on water.","note":"why something cannot be set down here","of":[".placing"]},
 "it_has_brakes_you.p4jr": {"line":"It has brakes, you know!","max":26,"note":"what people in the street call after a reckless driver, short and funny","of":[".traffic",".city","brakecity"]},
 "it_has_to_be.zcta": {"line":"It has to be made and brought here.","of":[".town",":town"]},
 "it_holds_but_it.xirm": {"line":"It holds, but it cracks","note":"a shell that any blow breaks after a while","of":[".ward"]},

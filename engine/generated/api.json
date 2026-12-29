@@ -1033,8 +1033,8 @@
    "members": [
     {
      "name": "add",
-     "sig": "add(id: string, n?: number, quiet?: boolean): number",
-     "doc": "Puts things in. Gives how many found no room. quiet: without a word to the player."
+     "sig": "add(id: string | Record<string, number>, n?: number, quiet?: boolean): number",
+     "doc": "Puts things in: bag.add('wood', 3), bag.add({ wood: 3, rope: 1 }). Gives how many found no room. quiet: without a word to the player."
     },
     {
      "name": "at",
@@ -1090,11 +1090,6 @@
      "name": "open",
      "sig": "open(who?: Entity)",
      "doc": "Shows it: with a chest both, side by side."
-    },
-    {
-     "name": "remove",
-     "sig": "remove()",
-     "doc": "Takes it away, with what is in it."
     },
     {
      "name": "room",
@@ -34988,9 +34983,9 @@
      "doc": "What it looks like, its front along +Z: a library name, a g.model, or a function that gives one of these."
     },
     "on": {
-     "type": "'wall' | 'table' | 'floor' | ('wall' | 'table' | 'floor')[]",
+     "type": "On | On[]",
      "optional": true,
-     "doc": "Where it may stand: 'floor' (default), 'table' (on what has top: true), 'wall', or several."
+     "doc": "Where it may stand: 'floor' (default), 'table' (on what has top: true), 'wall', 'water' (a raft, a jetty), or several."
     },
     "top": {
      "type": "boolean",
@@ -44531,6 +44526,10 @@
   "Notice": {
    "is": "'body' | 'noise' | 'door' | 'touch' | 'light' | 'step' | 'blow' | 'lamp' | 'sight' | 'call'",
    "doc": "What made somebody look up."
+  },
+  "On": {
+   "is": "'wall' | 'table' | 'water' | 'floor'",
+   "doc": ""
   },
   "OutKind": {
    "is": "'ghost' | 'cloud' | 'bet'",

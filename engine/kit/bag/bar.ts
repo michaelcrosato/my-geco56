@@ -15,7 +15,7 @@ export class Bars {
   show(bag: Bag) {
     const { g } = this, all = bag.o.for ? [bag.o.for] : g.players; for (const p of all) {
       if (!p.local || p.bot && g.players.some((q) => !q.bot)) continue; this.shown.push({ p, bag, rich: false }); if (!bag.bar) continue; const keys = !g.ui.touch
-      p.hud.slots('bag', { keep: true, at: 'bottom', items: () => bag.slots.slice(0, bag.bar).map((s, i) => s ? { icon: iconOf(g, bag.item(s.id)), count: s.n > 1 ? s.n : undefined, key: keys ? String(i + 1) : undefined } : keys ? { key: String(i + 1), off: true } : null), selected: () => bag.at(p.entity), title: () => { const h = bag.held(p.entity); return h && shown(h.item.label) }, pick: (i) => { if (i === bag.at(p.entity)) bag.open(p.entity); else g.net.send('$bag', { do: 'light', b: bag.index, i }, p) } })
+      p.hud.slots('bag', { keep: true, at: 'bottom', items: () => bag.slots.slice(0, bag.bar).map((s, i) => s ? { icon: iconOf(g, bag.item(s.id)), count: s.n > 1 ? s.n : undefined, key: keys ? String(i + 1) : undefined } : null), selected: () => bag.at(p.entity), title: () => { const h = bag.held(p.entity); return h && shown(h.item.label) }, pick: (i) => { if (i === bag.at(p.entity)) bag.open(p.entity); else g.net.send('$bag', { do: 'light', b: bag.index, i }, p) } })
     }
   }
   /** Something came in: said over his head, all of one moment together. */
