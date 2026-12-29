@@ -13,20 +13,20 @@ import { B, type BodyPose, type Build } from './pose'
 import { moves } from './trail'
 
 /** Seconds until he is dry again, and until the last mud has fallen off; and seconds that his soles smoke. */
-const DRIES = 26, CRUMBLES = 70, SMOKES = 2.6
+const DRIES = 26, CRUMBLES = 55, SMOKES = 2.6
 /** What sticks to his soles, how it looks on the ground (paint is multiplied with what it lies on), how much of it is left there with each step, and for how many seconds one sees it. */
 const SOLES = { wet: ['#565b60', 0.045, 7], mud: ['', 0.055, 26], oil: ['#2b2730', 0.05, 24], soot: ['#4a4340', 0.12, 14] } as const
 type Sole = keyof typeof SOLES
 /** Where a print of water is not to be seen. */
 const DRINKS = /grass|leaves|snow|carpet|sand|mud|gravel|dirt/
-/** uSoil: heights over his soles up to which he is wet and muddy, and how much. uTall turns a corner of the skin into its height when he stands at rest. */
+/** uSoil: heights over his soles up to which he is wet and muddy, and how much; over his boots mud is only splashes. uTall turns a corner of the skin into its height when he stands at rest. */
 const SOILED: Omit<Hook, 'uniforms'> = {
   name: 'soiled', vary: 'tall: f32', vertex: 'v.tall = dot(m.uTall, vec4f(in.position, 1.0));', defs: '#include noise', worn: `
   if (m.uSoil.y + m.uSoil.w > 0.0) {
     let rag = noise2(vec2f(v.tall * 7.0 + v.uv.x * 19.0, v.uv.y * 27.0)); let fine = noise2(vec2f(v.tall * 31.0 - v.uv.y * 53.0, v.uv.x * 71.0));
     let wet = m.uSoil.y * smoothstep(m.uSoil.x + 0.03, m.uSoil.x - 0.1, v.tall + 0.12 * (rag - 0.5)); let cloth = mix(1.0, 0.4, smoothstep(m.uNeck - 0.03, m.uNeck + 0.03, v.tall));
     s.albedo *= mix(vec3f(1.0), mix(vec3f(0.36), sqrt(max(s.albedo, vec3f(0.0))), 0.35), wet * cloth); s.rough = mix(s.rough, min(s.rough, 0.27), 0.85 * wet); s.sheen *= 1.0 - wet;
-    let much = m.uSoil.w * smoothstep(m.uSoil.z + 0.04, m.uSoil.z - 0.16, v.tall + 0.22 * (rag - 0.5)); let mud = smoothstep(1.04 - much, 1.22 - much, 0.62 * rag + 0.38 * fine + 0.24 * much);
+    let much = m.uSoil.w * smoothstep(m.uSoil.z + 0.04, m.uSoil.z - 0.16, v.tall + 0.22 * (rag - 0.5)) * mix(1.0, 0.52, smoothstep(0.35, 0.75, v.tall)) * mix(0.8, 1.0, cloth); let mud = smoothstep(1.04 - much, 1.22 - much, 0.62 * rag + 0.38 * fine + 0.24 * much);
     s.albedo = mix(s.albedo, m.uMud * (0.75 + 0.5 * fine), mud); s.rough = mix(s.rough, mix(0.78, 0.4, wet), mud); s.metal *= 1.0 - mud;
   }`,
 }
@@ -51,7 +51,7 @@ export class Traces {
       this.line = Math.max(this.line, up); this.wet = 1; this.out = 0; this.put('wet', 1); if (this.mud) { this.mud = Math.max(0, this.mud - dt * (swims ? 1.6 : 0.5)); if (!this.mud) this.high = 0 }
     } else {
       this.out += dt; const quick = 1 + 0.12 * Math.hypot(q.vel.x + q.wind.x, q.vel.z + q.wind.z); this.wet = Math.max(0, this.wet - dt * quick / DRIES); if (!this.wet) this.line = 0; else this.line = Math.max(0.1, this.line - 0.012 * dt * quick)
-      this.mud = Math.max(0, this.mud - dt / CRUMBLES); if (!this.mud) this.high = 0
+      this.mud = Math.max(0, this.mud - dt / CRUMBLES); this.high = this.mud ? Math.max(Math.min(this.high, 0.3), this.high - 0.03 * dt) : 0
     }
     if (q.on === 'ground' || q.on === 'down') {
       if (lies && lies.kind === 'mud') { const up = low ? 1.3 * this.body.size.shoulder : clamp(0.24 + 0.05 * Math.hypot(q.vel.x, q.vel.z), 0.24, 0.55); this.high = Math.max(this.high, up * this.body.size.hip / 0.932); this.mud = Math.min(1, this.mud + dt * (low ? 2.5 : 1.2)); this.dirt.value.copy(lies.hue); this.put('mud', 1) }
