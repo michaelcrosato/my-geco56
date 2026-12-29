@@ -13,7 +13,7 @@ import { angleTo, clamp, toColor, toVec, yawOf, type Place, type Tint } from '..
 import { Streaks, type Streak } from './shots'
 import { Character } from '../char/character'
 import { heldObject, type Held } from '../char/held'
-import { ajar, guess, seenOf, type How } from '../char/motion/knobs'
+import { ajar, guess, seenOf, type How, WHOLE } from '../char/motion/knobs'
 import type { Use } from '../char/motion/work'
 import type { Maker } from '../char/skills'
 import { installStatus, leave, type Leaves } from './status'
@@ -488,13 +488,13 @@ export const combatPlugin: Plugin = {
       // What he has in his hands comes first: then the button is for that, but for something right before him, if he has a hand left for it.
       const load = w.skills?.by?.carries as { readonly limbs: readonly unknown[] } | undefined
       for (const u of usable) {
-        if (u.done || !u.e.alive || seated && !u.o.riding || load && !(p.data.$want === u.e || w.forward.dot(w.dirTo(u.e)) > 0.7 && (load.limbs.length < 2 || u.o.how === false || EITHER.has(howOf(u, w))) && gapTo(w, u.e) < 1.7) || u.o.when && !u.o.when(w)) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(standing(u.e).y - standing(w).y) > 2.4 || walled(g, w, u.e)) continue
+        if (u.done || !u.e.alive || seated && !u.o.riding || load && !(p.data.$want === u.e || w.forward.dot(w.dirTo(u.e)) > 0.7 && (load.limbs.length < 2 || u.o.how === false || EITHER.has(howOf(u, w))) && gapTo(w, u.e) < 1.7) || u.o.when && !u.o.when(w)) continue; const d = gapTo(w, u.e), low = standing(w).y - standing(u.e).y /* a hand down to a friend goes over the edge */; if (d > (u.o.r ?? 2.2) || !(u.e.actor && low > 1 && low < 6 && howOf(u, w) === 'hand_up') && (Math.abs(low) > 2.4 || walled(g, w, u.e))) continue
         const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u }
       }
       // A crate that his hands are at is nearer to him than whatever stands beside it.
       const crate = best && bs > -8 && !load && !seated ? handsOf(w)?.crate : undefined; if (crate && crate !== best!.e && gapTo(w, crate) - 1 < bs) best = undefined
       const was = p.data.$use as Usable | undefined, says = best && saysOf(best, w); if (best !== was || says !== p.data.$says) { p.data.$use = best; p.data.$says = says; g.emit('usable', p, best ? { entity: best.e, label: says, action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
-      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false; const by = best.o.how !== false && !seated && p.input.view !== 'first' ? handsOf(w) : undefined
+      if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false; const by = best.o.how !== false && !seated && (p.input.view !== 'first' || WHOLE.has(howOf(best, w))) ? handsOf(w) : undefined
       if (best.o.hold && by && !go) tends(p, by, w, best, a)
       if (go && by && (best.o.hold ? by.work?.e === best.e : by.offers(howOf(best, w), best.e, uses(g, w, best)))) { if (best.o.hold) { if (best.o.once) best.done = true; g.sfx?.('use', { at: best.e }); by.work!.over = true; best.o.run(w, best.e); best.e.emit('interact', w) } continue }
       if (go) { if (best.o.once) best.done = true; w.face?.(best.e); if (!w.busy && w.can?.('interact')) w.play('interact', { upper: 0.9, speed: 1.5 }); g.sfx?.('use', { at: best.e }); if (w instanceof Character) { const how = seenOf(howOf(best, w)); if (how) (w as any).reach(best.e, how) } best.o.run(w, best.e); best.e.emit('interact', w) }

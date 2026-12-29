@@ -26,6 +26,8 @@ Both do their half by one clock, hands on each other, however tall the two are. 
 
 To carry another player or a friend by the button: `g.carry(friend, { hold: 'back' | 'arms' | 'shoulder', throw: 6 })`. `car.board(hero)` drags out a character who sits at the wheel.
 
+`g.buddies(hero, friend)` does all of this for two: the button says what the other one needs, and helps. Whom nobody plays comes along, stands ready at a wall that is too high for one, helps you up, throws back, dances with you. For two players on one screen as well.
+
 ## Feelings
 They go over whatever the legs do: `dance` (another dance each time) `sing` `cheer` `clap` `laugh` `rage` `weep` `tremble` `bow` `salute` `pray` `wave` `nod` `shake` `shrug` `point` `beckon`. Dances and songs keep to the beat of `g.music`, so all who dance are in step (a whole crowd: `g.dance(list)`). How somebody carries himself for longer: `hero.feel('sad', 0)`.
 

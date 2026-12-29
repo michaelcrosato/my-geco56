@@ -7318,6 +7318,12 @@
      "file": "engine/world/level.ts"
     },
     {
+     "name": "buddies",
+     "sig": "buddies(a: Entity, b: Entity, o?: BuddiesOptions)",
+     "doc": "Two friends: g.buddies(hero, friend). Beside each other the button helps up, carries, gives a leg up or a hand, and hugs; whom nobody plays comes along and helps by himself. Works for two players as well.",
+     "file": "engine/kit/buddy.ts"
+    },
+    {
      "name": "builder",
      "sig": "builder(o?: BuilderOptions): Builder",
      "doc": "Building, upgrading and selling at plots or on a grid, with prices and a ring of choices on every device: g.builder({ kinds: { archer: {}, cannon: { cost: 90 } } }). Ten towers come ready, each with four stages, the last two on one of two paths; g.builder() alone offers six of them.",
@@ -16102,7 +16108,7 @@
     {
      "name": "was",
      "sig": "was: string",
-     "doc": "What he did when he was picked up, and whether he is of no help."
+     "doc": "What he did when he was picked up, and whether he is of no help; and whether something makes him sleep that passes."
     },
     {
      "name": "winds",
@@ -24407,6 +24413,31 @@
      "type": "boolean",
      "optional": true,
      "doc": "True for a game that is played with the words themselves: a quiz, a crossword. It stays in its language."
+    }
+   }
+  },
+  "BuddiesOptions": {
+   "doc": "",
+   "props": {
+    "follows": {
+     "type": "boolean",
+     "optional": true,
+     "doc": "Whom nobody plays comes along with the other one. Default true."
+    },
+    "near": {
+     "type": "number",
+     "optional": true,
+     "doc": "Metres that he keeps then. Default 1.8."
+    },
+    "greets": {
+     "type": "string[]",
+     "optional": true,
+     "doc": "What the button says when nobody needs help: moves that take two, by turns. [] for nothing. Default ['High five', 'Hug']."
+    },
+    "run": {
+     "type": "(what: string, who: any, friend: any) => void",
+     "optional": true,
+     "doc": "Runs when one has done something with the other: what it was, by its word on the button."
     }
    }
   },

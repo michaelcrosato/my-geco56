@@ -59,6 +59,7 @@
   "char/motion/sets/ails": ["moveNamed()"],
   "char/motion/sets/toys": ["moveNamed()"],
   "kit/toys": [".toy"],
+  "kit/buddy": [".buddies"],
   "char/motion/habits": ["moveNamed()"],
   "kit/combat": [".use", ".pickup", ".loot", ".hide", ".device", ".paper", ".vehicle", ".door", ".level", ".dungeon"],
   "kit/devices": [".device"],

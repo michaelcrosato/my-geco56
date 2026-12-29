@@ -12,7 +12,7 @@ import type { Body } from '../body'
 import { carry } from '../drive'
 import { boxOf, gripOn } from '../knobs'
 import type { HeroJob, HeroMove, LimbName, MoveSet } from '../move'
-import { bodyOf, clasps, faces, Flesh, joins, leaves, Meet, on, parts, stands, UPWARDS, type Bone } from '../pairs'
+import { bodyOf, clasps, faces, Flesh, joins, leaves, Meet, on, parts, stands, UPWARDS, type Bone, type Pair } from '../pairs'
 import { runOf, Work } from '../work'
 import { lowTop } from './ledge'
 
@@ -36,16 +36,21 @@ const facing = (apart: (b: Body, m: Body) => number, before = false) => (b: Body
   const d = apart(b, m) / far; to.set(m.pos.x + x * d, m.pos.y, m.pos.z + z * d); return yawOf(-x, -z)
 }
 const _at = new Vector3(), _a = new Vector3(), _b = new Vector3()
+/** Somebody sits between him and where he wants to stand: then he goes round him, and to is a place on that way. */
+function round(b: Body, m: Body, to: Vector3): boolean {
+  const x = to.x - b.pos.x, z = to.z - b.pos.z, l = Math.hypot(x, z) || 1, X = m.pos.x - b.pos.x, Z = m.pos.z - b.pos.z, k = (X * x + Z * z) / (l * l), side = (X * z - Z * x) / l, wide = 0.25 * (b.full + m.full); if (k < 0.05 || k > 1 || Math.abs(side) > 0.8 * wide) return false
+  const s = (side > 0 ? -wide : wide) / l; to.set(m.pos.x + z * s, to.y, m.pos.z - x * s); return true
+}
 /** He goes up to him; then both begin. */
 const meets = (say: string, o: Meeting): HeroJob => ({ of: 'go', like: 'stand', say, legs: 1, beats: { come: COMES }, cut: LIGHT,
   when: (b: Body) => { const m = mateOf(b); if (typeof m === 'string') return m; const no = o.when?.(b, m); if (no) return no; if (!(b.found instanceof Work)) b.found = new Work(m.e, { how: 'touch', run: runOf(b, m.e) }) },
   begin: (b: Body) => { b.work = b.found as Work; b.now.own = 0 },
   step: (b: Body) => {
-    const w = b.work!, m = bodyOf(w.e); if (!m || w.called || m.pair || m.rider || o.when?.(b, m)) return ''; const yaw = o.where(b, m, _at), { x, z } = _at, off = Math.hypot(x - b.pos.x, z - b.pos.z)
+    const w = b.work!, m = bodyOf(w.e); if (!m || w.called || m.pair || m.rider || o.when?.(b, m)) return ''; let yaw = o.where(b, m, _at); const off = Math.hypot(_at.x - b.pos.x, _at.z - b.pos.z), past = m.on === 'down' && off > THERE && round(b, m, _at), { x, z } = _at; if (past) yaw = yawOf(x - b.pos.x, z - b.pos.z)
     // He waits for him, and looks who comes. Whoever is played goes on as he likes.
     if (m.on === 'ground' && off < 2.5) { if (!m.steered) m.e.rooted = Math.max(m.e.rooted, 0.1); if (m.speed < 0.3 && m.pad.push < 0.2) m.yaw += clamp(wrapAngle(yawOf(b.pos.x - m.pos.x, b.pos.z - m.pos.z) - m.yaw), -9 * STEP, 9 * STEP) }
     if (off < THERE && m.speed < 1) { const { x: own } = b.job; b.lead = undefined; b.work = undefined; o.then(b, m, () => w.does()); return b.job.x === own ? '' : undefined /* his hands are at it already */ }
-    if (b.lead) { b.lead.x = x; b.lead.z = z; b.lead.yaw = yaw; b.lead.sure = true } else if (b.now.own) return ''; else b.lead = { x, z, yaw, t: COMES, sure: true, stops: true }; b.now.own = 1
+    if (b.lead) { b.lead.x = x; b.lead.z = z; b.lead.yaw = yaw; b.lead.sure = true; b.lead.stops = !past } else if (b.now.own) return ''; else b.lead = { x, z, yaw, t: COMES, sure: true, stops: !past }; b.now.own = 1
   },
   end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: {} })
 /** Both make their half of it by one clock from there on. */
@@ -54,6 +59,11 @@ const both = (lead: string, mate: string) => (b: Body, m: Body, does: () => void
 /** Neither of them walks off by himself, and his stick lets go only when it is pushed anew. */
 const BOTH = { stick: false, world: false, hit: 0, dash: 0, jump: 0, roll: 0, crouch: 0, use: 0, attack: 0 } as const
 /** Where his two hands wait for what flies to him. */ const catching = new WeakMap<Body, [Meet, Meet]>()
+/** Whoever throws somebody up has his back to the wall, if there is one within two steps, and throws him at that. mid: where he stands. */
+function walls(P: Pair) {
+  const { mate: m, way } = P, { pos: p, around: a, full: h } = m; P.mid.copy(p as Vector3); let least = 1.7
+  for (let i = 0; i < 8; i++) { const s = Math.sin(i * Math.PI / 4), c = Math.cos(i * Math.PI / 4), f = a.cast(p.x, p.y + 0.6 * h, p.z, s, 0, c, least); if (!f || Math.abs(f.normal.y) > 0.3) continue; least = f.timeOfImpact; way.set(-f.normal.x, 0, -f.normal.z).normalize(); P.mid.set(p.x + s * least - way.x * 0.4 * h, p.y, p.z + c * least - way.z * 0.4 * h) }
+}
 /** For whom he holds his hand down over the edge, and where that hand is. */ const reaching = new WeakMap<Body, { w: Work; hand: Meet }>()
 /** The edge of what he stands on, on the way to somebody below: that place goes to _a, out of its wall to _b. */
 function rim(b: Body, m: Body): boolean {
@@ -165,14 +175,14 @@ export const two: MoveSet = {
       for (let i = 0; i < 2; i++) { const k = i ? -1 : 1, o = (one ? 0.05 : half + 0.03) * k, K = knobs[i]; K.out.set(-c * k, 0, s * k).addScaledVector(UPWARDS, 0.2).normalize(); K.rod.set(0, 1, 0); K.goes(_b.x + c * o, _b.y, _b.z - s * o); if (b.t > 0.06 && !b.holds[i ? 'handR' : 'handL']) b.hold(i ? 'handR' : 'handL', on(K, 'loose'), 0.2) }
     }, end: (b: Body) => { b.work = undefined; catching.delete(b) }, look: { face: 'smile' } } as HeroJob,
   // ---- up a wall ----
-  leg_up: meets(text`[use] beside a friend at a wall: he makes a step of his hands and throws you up.`, { when: upright, where: facing((b, m) => 0.21 * (b.full + m.full), true), then: both('climbs', 'boosts') }),
-  boost: meets(text`[use] beside a friend at a wall: he goes up over your hands.`, { when: upright, where: facing((b, m) => 0.21 * (b.full + m.full)), then: (b, m, does) => { joins(m, b, 'climbs', 'boosts', does) } }),
+  leg_up: meets(text`[use] beside a friend at a wall: he makes a step of his hands and throws you up.`, { when: upright, where: facing((b, m) => 0.21 * (b.full + m.full), true), then: (b, m, does) => { walls(joins(b, m, 'climbs', 'boosts', does)) } }),
+  boost: meets(text`[use] beside a friend at a wall: he goes up over your hands.`, { when: upright, where: facing((b, m) => 0.21 * (b.full + m.full)), then: (b, m, does) => { walls(joins(m, b, 'climbs', 'boosts', does)) } }),
   cups: { of: 'go', like: 'crouch', say: text`Hands made into a step: whoever runs into them is thrown up. hero.do('cups').`, hands: 2, beats: { down: 0.3, wait: Infinity }, open: 'wait', cut: { world: false, hit: 0 }, then: { left: 'fall' },
     step: (b: Body) => {
-      b.glide(24); if (b.beat !== 'wait' || b.e.g.clock.tick % 3) return
+      b.glide(24); if (b.beat !== 'wait' || b.e.g.clock.tick % 3) return; if (!b.steered && b.t > 8) return '' // nobody wants it
       const s = Math.sin(b.yaw), c = Math.cos(b.yaw); for (const e of b.e.g.entities) {
         const m = e !== b.e && e.actor ? bodyOf(e) : undefined; if (!m || m.pair || upright(b, m) || Math.abs(m.pos.y - b.pos.y) > 0.4) continue
-        const x = m.pos.x - b.pos.x, z = m.pos.z - b.pos.z, d = Math.hypot(x, z); if (d < 0.36 * (b.full + m.full) && (x * s + z * c) > 0.7 * d && (m.pad.push > 0.3 || m.speed > 1) && -(m.vel.x * x + m.vel.z * z) > 0.4 * d * m.speed) { joins(m, b, 'climbs', 'boosts'); return }
+        const x = m.pos.x - b.pos.x, z = m.pos.z - b.pos.z, d = Math.hypot(x, z); if (d < 0.36 * (b.full + m.full) && (x * s + z * c) > 0.7 * d && (m.pad.push > 0.3 || m.speed > 1) && -(m.vel.x * x + m.vel.z * z) > 0.4 * d * m.speed) { walls(joins(m, b, 'climbs', 'boosts')); return }
       }
     }, look: { stance: 'boosts', palm: 'loose', feet: 'hold' } },
   climbs: half(text`A foot in the hands of a friend, and up.`, { on: 'hold', hands: 2, beats: { step: 0.36, up: 0.3 }, look: { stance: 'climbs_by', palm: 'flat', face: 'effort', effort: 'hup', feet: 'free', about: 0 } }, (b) => {
@@ -189,13 +199,13 @@ export const two: MoveSet = {
       if (b.pad.push > 0.2) { b.fly(1); return } b.e.wish.copy(b.along); if (b.vel.y < 2 && b.e.skills.ledge) { if (b.around.lip()) return 'hang'; if (lowTop(b) !== undefined) return 'pull_up' } carry(b)
     }, look: { clip: 'jump', effort: 'yah', feet: 'free' } },
   boosts: half(text`Makes a step of his hands for a friend, and throws him up.`, { hands: 2, beats: { step: 0.36, up: 0.27, after: 0.45 }, open: 'after', look: { stance: 'boosts', palm: 'loose', face: 'effort', effort: 'hup', feet: 'hold' } }, (b) => {
-    const { way: w } = b.pair!; stands(b, b.pos.x, b.pos.z, yawOf(-w.x, -w.z)); if (b.at('step')) for (const l of ['handL', 'handR'] as const) b.hold(l, { ...on(b.pair!.meet, 'clasp', true), at: { x: l === 'handL' ? -0.045 : 0.045, y: 0, z: 0 } }, 0.18)
+    const { way: w, mid: at } = b.pair!; stands(b, at.x, at.z, yawOf(-w.x, -w.z)); if (b.at('step')) for (const l of ['handL', 'handR'] as const) b.hold(l, { ...on(b.pair!.meet, 'clasp', true), at: { x: l === 'handL' ? -0.045 : 0.045, y: 0, z: 0 } }, 0.18)
   }),
   // Flat on his belly at the edge, one arm down: whoever hangs there, or leaps at that hand, is pulled up.
   hand_up: { of: 'go', like: 'stand', say: text`[use] at an edge over a friend: you pull him up.`, legs: 1, beats: { come: COMES }, cut: LIGHT,
     when: (b: Body) => { const m = mateOf(b); return typeof m === 'string' ? m : m.pos.y > b.pos.y - 0.6 * b.full ? 'the other one is not below him' : rim(b, m) ? undefined : 'there is no edge over the other one' },
     begin: (b: Body) => { const m = bodyOf(b.found instanceof Work ? b.found.e : b.target)!; b.work = b.found instanceof Work ? b.found : new Work(m.e, { how: 'touch', run: runOf(b, m.e) }); rim(b, m); b.from.copy(_a); b.out.copy(_b); b.lead = { x: _a.x - _b.x * 0.18 * b.full, z: _a.z - _b.z * 0.18 * b.full, yaw: yawOf(_b.x, _b.z), t: COMES, sure: true, stops: true } },
-    step: (b: Body) => { if (b.lead) return; const w = b.work!; b.work = undefined; if (w.called || Math.hypot(b.from.x - b.out.x * 0.18 * b.full - b.pos.x, b.from.z - b.out.z * 0.18 * b.full - b.pos.z) > 0.4) return ''; b.target = w.e; b.found = w; b.becomes('reaches_down'); b.found = undefined; return '' }, end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: {} } as HeroJob,
+    step: (b: Body) => { if (b.lead) return; const w = b.work!; b.work = undefined; if (w.called || Math.hypot(b.from.x - b.out.x * 0.18 * b.full - b.pos.x, b.from.z - b.out.z * 0.18 * b.full - b.pos.z) > 0.4) return ''; b.found = w; b.becomes('reaches_down'); b.found = undefined; return '' }, end: (b: Body) => { b.work = undefined; b.lead = undefined }, look: {} } as HeroJob,
   reaches_down: { of: 'go', like: 'crouch', on: 'down', tall: 0.4, say: text`Reaches down over an edge: a friend who hangs there or leaps at that hand is pulled up.`, hands: 1, beats: { down: 0.45, wait: Infinity }, cut: { ...BOTH, jump: 'wait', roll: 'wait', use: 'wait', hit: 0 }, then: { left: 'fall' },
     begin: (b: Body) => { b.mark = b.e.g.clock.tick; const hand = new Meet(b.e); reaching.set(b, { w: b.found as Work, hand }); b.e.g.sfx?.(PAT, { at: b.e, volume: 0.6 }) },
     step: (b: Body) => {

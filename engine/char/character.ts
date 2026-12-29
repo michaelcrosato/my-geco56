@@ -197,6 +197,8 @@ export class Character extends Entity {
     if (all.includes(move) || lib.includes(move)) return [`${this.label}.${how}: that move is in the library but not in this build, because your code puts its name together while running.`, `Add it to your game: game({ assets: ['${move}'], … }).`]
     const near = closest(move, [...all, ...lib, ...have], 5); return [`${this.label}.${how}: "${this.modelName}" has no such move.`, `${near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(', ')}? ` : ''}It can: ${have.slice(0, 40).join(', ')}.`]
   }
+  /** @internal A move that hero.do() asks for, and its recording is not in the build. */
+  _misses(clip: string, move: string) { if (!this.clip(clip)) warn(...this.lacks(clip, `do('${move}')`)) }
   /** Can it do this move? */
   can(move: string) { return !!this.clip(move) }
   /** Seconds a move takes, and the moment it strikes. */

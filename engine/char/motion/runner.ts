@@ -24,6 +24,7 @@ import { barAhead } from './sets/climb'
 import { before, crate } from './sets/crates'
 import { CARRIED, CRISP } from './sets/go'
 import { LEAP } from './sets/low'
+import { toyOf } from './sets/toys'
 import { CROUCH_FIRST, PRESSES } from './wishes'
 import { gains, PATIENT, round, Work, type Use } from './work'
 
@@ -159,7 +160,7 @@ export class Runner implements Rules, Maker {
   }
   /** hero.do: a move that is asked for by name begins with the next step, as if every button were pressed just now. */
   private orders() {
-    const o = this.order; if (!o || o.on) return; const { b } = this; b.target = o.at; b.found = undefined; b.pad.willing = true; const no = this.against(o.x); if (!no) { o.on = true; this.begins(o.x); if (this.order === o && 'legs' in o.x.m && endless(o.x)) this.finish(true) /* nobody waits for the end of a dance */ } b.pad.willing = false; if (no) this.finish(false)
+    const o = this.order; if (!o || o.on) return; const { b } = this; b.target = o.at; b.found = undefined; b.pad.willing = true; const no = this.against(o.x); if (!no) { o.on = true; this.begins(o.x); if (this.order === o && 'legs' in o.x.m && endless(o.x)) this.finish(true) /* nobody waits for the end of a dance */ } b.pad.willing = false; b.found = undefined /* the next press of [use] is about something else */; if (no) this.finish(false)
   }
   private finish(ok: boolean) { const o = this.order; this.order = this.b.target = undefined; if (o) { this.c.g.clock.woke = true; o.done(ok) } }
   /** Whoever looks through his own eyes sees a hand do it. */
@@ -397,6 +398,7 @@ export class Runner implements Rules, Maker {
   makes(at: Entity, lead: string, mate: string, does?: () => void) { const { b } = this, m = bodyOf(at); if (!m || b.pair || m.pair) return false; this.arrives(); ((at as Nimble).skills.by as Runner).arrives(); joins(b, m, lead, mate, does); return true }
   /** Somebody else has moved him until now: from here on he goes by himself. */ private arrives() { copy(this.at, this.c.pos); this.b.m.grounded = true; this.b.m.air = 0; this.sort() }
   get made() { return !!this.b.pair }
+  get bound() { const { pair, rider, load, work, body } = this.b; return !!pair || !!rider || !!bodyOf(load?.e) || !!work && (!!bodyOf(work.e) || !!toyOf(this.b, work.e)) || body.name === 'cups' || body.name === 'reaches_down' }
   with(e: Entity) { const { pair, load, rider, work, lead } = this.b; return pair?.other(this.b).e === e || load?.e === e || rider?.b.e === e || !!lead && work?.e === e }
   get work() { return this.b.work }
   get carries() { return this.b.load }
@@ -421,7 +423,7 @@ export class Runner implements Rules, Maker {
   get job() { return this.b.busy ? this.b.job.name : '' }
   did(move: string, seconds: number) { return this.b.since(move) <= seconds + 1e-9 }
   do(move: string, at?: Entity): Promise<boolean> {
-    this.sort(); const x = this.find(move); if (!x) fail(`${this.c.label}.do('${move}'): ${this.unknown(move)}`, 'hero.why(name) tells what a move waits for.')
+    this.sort(); const x = this.find(move); if (!x) fail(`${this.c.label}.do('${move}'): ${this.unknown(move)}`, 'hero.why(name) tells what a move waits for.'); const { clip, stance } = x!.m.look; if (typeof clip === 'string' && !stance) (this.c as unknown as { _misses?(clip: string, move: string): void })._misses?.(clip, move)
     this.finish(false); return new Promise((done) => { this.order = { x: x!, at, done, on: false } })
   }
   private unknown(move: string) { return movesToCome().has(move) ? 'that move is planned, and not written yet.' : `there is no such move. ${suggest(move, [...this.lists.by.keys()])}` }

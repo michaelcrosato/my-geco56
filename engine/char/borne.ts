@@ -49,14 +49,14 @@ export function bears(b: Body, m: Body, o: Riding = {}): Rider {
 
 export class Rider implements Burden {
   readonly holds: Burden['holds'] = {}; readonly limbs: LimbName[] = []; readonly under: Burden['under'] = {}; readonly half: number; readonly size: Vector3; readonly hold: Seat; readonly aheadOfTurn = 0; readonly placed = true
-  /** What he did when he was picked up, and whether he is of no help. */ readonly was: string; readonly limp: boolean
+  /** What he did when he was picked up, and whether he is of no help; and whether something makes him sleep that passes. */ readonly was: string; readonly limp: boolean; private readonly drugged: boolean
   /** Where his bearer goes to pick him up: which side of him, 1 is his right one. */ readonly side: 1 | -1
   /** The place of his feet, seen from his bearer, on this step and the one before; and how far he is turned from him. */
   private readonly is = new Vector3(); private readonly old = new Vector3(); private readonly from = new Vector3(); private readonly to = new Vector3(); private turn = 0; private turned = 0; private turns = 0; private wound = 0
   private t = 0; private lasts = 0; private arc = 0; /** How much he goes along with the chest. */ private with = 0; private before = 0; private had = 0; private wants = 0
   /** He is off the ground. */ up = false
   constructor(readonly b: Body, readonly m: Body, readonly o: Riding = {}) {
-    this.was = m.body.name; this.limp = isLimp(m); this.hold = seatFor(b, m, o.hold); this.half = m.r; this.size = new Vector3(2 * m.r, m.full, 2 * m.r); this.side = sideOf(b, m, this.hold)
+    this.was = m.body.name; this.limp = isLimp(m); this.drugged = !!m.e.afflicted?.('sleep'); this.hold = seatFor(b, m, o.hold); this.half = m.r; this.size = new Vector3(2 * m.r, m.full, 2 * m.r); this.side = sideOf(b, m, this.hold)
   }
   get e() { return this.m.e } get ahead() { return this.is.z }
   /** Where he is carried. */
@@ -107,7 +107,7 @@ export class Rider implements Burden {
     const { b, m, e } = this, g = b.e.g, list = loadsOf(g), i = list.findIndex((l) => l.load === this); if (b.load === this) b.load = undefined; if (i >= 0) { b.e.pace /= list[i].was; list.splice(i, 1); if (b.e.player) g.emit('usable', b.e.player, null) }
     if (m.rider !== this) return; m.rider = undefined; if (!e.alive || !this.up) return
     e.vel.copy(v ?? b.vel as Vector3); m.off = 0; if (v) { m.from.copy(v); m.becomes('flung'); g.sfx?.('whoosh', { at: e, volume: 0.6 }); e.emit('$thrown', b.e); b.e.emit('throw', e); return }
-    if (this.limp && this.with < 0.5) { m.becomes(this.was === 'lying' || this.was === 'asleep' ? 'asleep' : 'downed'); m.body.t = 9 } else m.becomes('')
+    if (this.limp && this.with < 0.5) { m.becomes(this.drugged && !e.afflicted?.('sleep') ? 'comes_to' : this.was === 'lying' || this.was === 'asleep' ? 'asleep' : 'downed'); if (m.body.name !== 'comes_to') m.body.t = 9 } else m.becomes('')
   }
   throws() { const { b } = this, v = this.o.throw || 7, k = b.e.skills.plane, s = Math.sin(b.yaw), c = Math.cos(b.yaw); this.lets(_b.set(k === 'z' ? 0 : s * v + b.vel.x * 0.6, 4.4, k === 'x' ? 0 : c * v + b.vel.z * 0.6)) }
   get throwable() { return !!this.o.throw }

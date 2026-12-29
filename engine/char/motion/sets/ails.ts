@@ -11,7 +11,7 @@ const ANY = ['jump', 'roll', 'dash', 'crouch', 'use', 'attack'] as const
 const stirs = (b: Body) => { if (!b.steered) return false; for (const a of ANY) if (b.pad.waits(a)) { b.pad.eat(a); return true } return b.pad.push > 0.3 && b.pad.fresh }
 /** Lies there until something gets him up: his own player, a blow, a friend. */
 const lies = (say: string, down: number, more: Partial<HeroMove> & Pick<HeroMove, 'look'>): HeroMove => ({ of: 'go', like: 'stand', on: 'down', tall: 0.4, middle: [0.4, 0.12, down], say, beats: { down, rest: Infinity }, cut: { ...HELD, hit: 0 }, then: { time: 'comes_to', left: 'fall' },
-  end: (b: Body) => b.e.cure?.('sleep'), step: (b: Body) => { b.glide(16); if (b.beat === 'rest' && stirs(b)) return 'comes_to' }, ...more })
+  end: (b: Body) => { if (!b.rider) b.e.cure?.('sleep') /* in somebody's arms he sleeps on */ }, step: (b: Body) => { b.glide(16); if (b.beat === 'rest' && stirs(b)) return 'comes_to' }, ...more })
 
 /** Lies over his legs and his hands, and is over after so many seconds. */
 const ails = (say: string, seconds: number): HeroJob => ({ of: 'go', like: 'stand', say, legs: 1, beats: { on: seconds }, cut: { world: 0 }, look: {} })

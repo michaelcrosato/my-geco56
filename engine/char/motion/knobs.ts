@@ -39,6 +39,8 @@ const BOTH: readonly (readonly [RegExp, Both])[] = [
   [/\b(hug|embrace|cuddle|comfort)\b/, 'hug'], [/\bhigh.?five\b/, 'high_five'], [/\bshake hands\b/, 'handshake'], [/\b(help|get|lift)\b.*\bup\b|\b(revive|wake)\b/, 'help_up'], [/\bpull\b.*\bup\b|\bhand up\b|\breach down\b/, 'hand_up'], [/\bleg up\b/, 'leg_up'], [/\bboost\b/, 'boost'], [/\bshoulder\b/, 'shoulder'],
   [/\b(carry|piggyback|pick up)\b/, 'carry'], [/\b(take|hold) hands?\b|\b(lead|guide)\b/, 'lead'], [/\b(pet|stroke|pat|groom)\b/, 'pet'], [/\btackle\b/, 'tackle'], [/\b(throw|flip)\b/, 'throw'],
 ]
+/** What he does with all of him, or with somebody: that he also does when one looks through his eyes, where of all else only a hand is seen. */
+export const WHOLE = new Set<string>([...BOTH.map(([, how]) => how), 'ride', 'guitar', 'drums', 'fish'])
 /** What the words on a prompt say, the first that fits. 'open' depends on the thing. */
 const SAYS: readonly (readonly [RegExp, How | 'open'])[] = [
   [/\b(talk|speak|ask|greet|chat|trade|buy|sell|shop|hire|pay|bribe)\b/, 'talk'], [/\bknock\b/, 'knock'], [/\b(unlock|key)\b/, 'key'], [/\b(valve|tap|wheel)\b/, 'valve'], [/\b(crank|winch|wind)\b/, 'crank'], [/\bpump\b/, 'pump'], [/\b(bell|cord|rope|chain|curtain)\b/, 'cord'], [/\b(lever|pull)\b/, 'lever'],
