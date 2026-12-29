@@ -1,6 +1,6 @@
 // Where a thing may stand that somebody is about to set down, and what is against it, in words. The same on every machine: it goes by where he
 // looks and points, never by what a camera shows.
-import { Vector3 } from 'three'
+import { Vector3, type Box3 } from 'three'
 import type { Game } from '../../game'
 import type { Entity } from '../../core/entity'
 import { clamp, toVec, wrapAngle, type Place } from '../../core/math'
@@ -11,12 +11,12 @@ import type { PlaceKindOptions, PlacedThing } from '../placing'
 import { sparedAt } from './spare'
 
 export type On = 'floor' | 'table' | 'wall' | 'water'
-export interface Kind extends PlaceKindOptions { id: string; label: string; where: On[]; /** Width, height and depth, and its middle seen from its origin. */ size: Vector3; mid: Vector3; /** Where a lamp shines from. */ flame?: Vector3 }
+export interface Kind extends PlaceKindOptions { id: string; label: string; where: On[]; /** Width, height and depth, and its middle seen from its origin. */ size: Vector3; mid: Vector3; /** The rectangle in which its feet stand: a mast has a wide yard and one foot. */ feet: Box3; /** Where a lamp shines from. */ flame?: Vector3 }
 /** Where a thing would stand, and what is against it: '' if nothing is. */
 export interface Spot { pos: Vector3; yaw: number; on?: PlacedThing; why: string; /** It goes on where another of its kind ends. */ joined?: boolean }
 export interface Site { readonly g: Game; readonly things: PlacedThing[]; readonly reach: number; readonly area?: { at: Place; r: number } | ((at: Vector3, kind: string) => boolean | string); kind(x: PlacedThing): Kind; count(kind: string): number }
 
-/** How far a thing may stick out over an edge, and ground may rise under it. */ const HANGS = 0.35, RISES = 0.3
+/** How far a thing may stick out over an edge, and ground may rise under it; half the width of a gap that it bridges. */ const HANGS = 0.35, RISES = 0.3, GAP = 0.12
 const NOBODY = '\0none', _v = new Vector3()
 /** From the space of a thing to the world, above the ground. */
 export const turned = (x: number, z: number, yaw: number): [number, number] => { const c = Math.cos(yaw), s = Math.sin(yaw); return [x * c + z * s, z * c - x * s] }
@@ -46,7 +46,7 @@ export function whereTo(S: Site, k: Kind, p: Player, turn: number, after?: Place
   if (k.where.includes('water') && g.water.depth(pos.x, pos.z) > 0.1 && !S.things.some((x) => S.kind(x).flat && covers(S.kind(x), x, pos.x, pos.z))) { pos.y = g.water.height(pos.x, pos.z); return { pos, yaw, why: against(S, k, pos, yaw, e, undefined, true) } }
   if (k.where.length === 1 && k.where[0] === 'water') return { pos: pos.setY(g.groundAt(pos.x, pos.z)), yaw, why: t`It floats on water.` /* why something cannot be set down here */ }
   if (!k.where.includes('floor')) return { pos: pos.setY(g.groundAt(pos.x, pos.z)), yaw, why: t`It stands on a table.` /* why something cannot be set down here */ }
-  pos.y = floorAt(S, pos.x, pos.z, e.pos.y + 1.6) ?? g.groundAt(pos.x, pos.z); return { pos, yaw, joined, why: against(S, k, pos, yaw, e) }
+  pos.y = carries(S, pos.x, pos.z, e.pos.y + 1.6); return { pos, yaw, joined, why: against(S, k, pos, yaw, e) }
 }
 /** The place he means, still on the height of his feet. */
 function before(k: Kind, p: Player, looks: number, eye: number, reach: number): Vector3 {
@@ -57,6 +57,11 @@ function before(k: Kind, p: Player, looks: number, eye: number, reach: number): 
 }
 /** What a thing could stand on there: the land, a floor, a path, but not the table that stands on it. */
 function floorAt(S: Site, x: number, z: number, from: number): number | undefined { return S.g.physics.ray([x, from, z], [0, -1, 0], { max: 3.2, tag: NOBODY, ignore: S.things.filter((q) => !S.kind(q).flat).map((q) => q.e) })?.point.y }
+/** The height of what carries it there. A gap between two boards does as they do, if they lie on both sides of it. enough: so high it need not look for one. */
+function carries(S: Site, x: number, z: number, from: number, enough = Infinity): number {
+  const at = (x: number, z: number) => floorAt(S, x, z, from) ?? S.g.groundAt(x, z); let y = at(x, z); if (y >= enough) return y
+  for (const [a, b] of [[GAP, 0], [0, GAP], [GAP, GAP], [GAP, -GAP]]) { const h = at(x + a, z + b); if (h > y) y = Math.max(y, Math.min(h, at(x - a, z - b))) } return y
+}
 /** On top of a table, so that it does not hang over its edge. */
 function onTop(T: Kind, top: PlacedThing, k: Kind, pos: Vector3) {
   const [x, z] = turned(pos.x - top.pos.x, pos.z - top.pos.z, -top.yaw), w = Math.max(0, T.size.x / 2 - k.size.x / 2), d = Math.max(0, T.size.z / 2 - k.size.z / 2), [X, Z] = turned(T.mid.x + clamp(x - T.mid.x, -w, w), T.mid.z + clamp(z - T.mid.z, -d, d), top.yaw)
@@ -94,11 +99,11 @@ function forbids(S: Site, k: Kind, pos: Vector3): string {
 /** What is against it, in words; '' if nothing is. */
 function against(S: Site, k: Kind, pos: Vector3, yaw: number, e: Entity, on?: PlacedThing, floats = false): string {
   const { g } = S, W = k.size.x / 2, D = k.size.z / 2, [mx, mz] = middle(k, pos, yaw), no = forbids(S, k, pos); if (no) return no
-  if (!on && !floats) for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    const [dx, dz] = turned(a * W * 0.9, b * D * 0.9, yaw), x = mx + dx, z = mz + dz, why = sparedAt(g, x, z); if (why) return why
-    if (g.water.depth(x, z) > 0.08) return t`Not in the water.` /* why something cannot be set down here */
-    const y = floorAt(S, x, z, pos.y + 0.7) ?? g.groundAt(x, z); if (y < pos.y - HANGS) return t`It would hang over the edge.`; if (y > pos.y + (k.flat ? RISES - 0.1 : RISES)) return t`The ground is too uneven.`
-  }
+  if (!on && !floats) { const { min: A, max: B } = k.feet; for (const [a, b] of [[0.5, 0.5], [0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]]) {
+    const [dx, dz] = turned(A.x + (B.x - A.x) * a, A.z + (B.z - A.z) * b, yaw), x = pos.x + dx, z = pos.z + dz, why = sparedAt(g, x, z); if (why) return why; const y = carries(S, x, z, pos.y + 0.7, pos.y - 0.05)
+    if (g.water.depth(x, z) > 0.08 && y < g.water.height(x, z)) return t`Not in the water.` /* why something cannot be set down here */
+    if (y < pos.y - HANGS) return t`It would hang over the edge.`; if (y > pos.y + (k.flat ? RISES - 0.1 : RISES)) return t`The ground is too uneven.`
+  } }
   for (const x of S.things) {
     const K = S.kind(x), wall = (o: Kind) => o.where.length === 1 && o.where[0] === 'wall'; if (x === on || wall(K) !== wall(k) || !!K.flat !== !!k.flat || Math.abs(x.pos.y - pos.y) > (x.pos.y > pos.y ? k.size.y : K.size.y) - 0.02) continue
     const [X, Z] = middle(K, x.pos, x.yaw); if (meets(mx, mz, yaw, W, D, X, Z, x.yaw, K.size.x / 2, K.size.z / 2, k.joins && K.joins ? 0.1 : 0.03)) return K.id === k.id && k.flat ? t`There is one already.` : inTheWay(K)

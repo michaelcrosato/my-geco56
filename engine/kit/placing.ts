@@ -1,6 +1,6 @@
 // Setting things down: fences, lamps, furniture, paths. One sees beforehand where a thing will stand and whether it may, and if not, why. It
 // turns, joins up with others of its kind, leans on walls and stands on tables, can be taken up again, and the last step can be taken back.
-import { Box3, Vector3, type Object3D } from 'three'
+import { Box3, Vector3, type BufferAttribute, type Mesh, type Object3D } from 'three'
 import type { Game, Plugin } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, guard, pickNamed, suggest } from '../core/errors'
@@ -70,7 +70,7 @@ interface Hand {
   /** He looks for things to take up, and this is the one. */ arranges: boolean; over?: PlacedThing; mark?: Entity
   /** Where the last one was set down, that one, and whether he still holds the button. */ last?: string; set?: PlacedThing; goes: boolean; ghost?: Ghost; told?: string
 }
-const _b = new Box3(), at4 = (p: Vector3) => `${Math.round(p.x * 4)},${Math.round(p.z * 4)}`, round = (n: number) => Math.round(n * 1000) / 1000
+const _b = new Box3(), _v = new Vector3(), at4 = (p: Vector3) => `${Math.round(p.x * 4)},${Math.round(p.z * 4)}`, round = (n: number) => Math.round(n * 1000) / 1000
 /** Seconds after which a held button sets down one after the other. */ const HELD = 0.2
 
 export class Placing {
@@ -88,8 +88,8 @@ export class Placing {
   private read(id: string, o: PlaceKindOptions): Kind {
     const where = `g.placing kinds.${id}`; check(o, 'PlaceKindOptions', where); const like = o.like ?? (READY_NAMES.includes(id as ReadyThing) && !o.model ? id as ReadyThing : undefined)
     if (!like && !o.model) fail(`g.placing(): there is no ready thing called "${id}".`, `${suggest(id, READY_NAMES)} Or say what it looks like: ${id}: { model: 'barrel' }.`.trim()); if (like) pickNamed(Object.fromEntries(READY_NAMES.map((n) => [n, 1])), like, 'thing', where)
-    if (typeof o.model === 'string') this.g.assets.need('model', o.model, `${where}.model`); const r = like ? readyOf(like) : undefined, k: Kind = { ...r, ...o, id, like, label: o.label ?? (r ? say(r.label) : id[0].toUpperCase() + id.slice(1).replace(/_/g, ' ')), where: [o.on ?? r?.on ?? 'floor'].flat(), size: new Vector3(1, 1, 1), mid: new Vector3() }
-    k.solid ??= !k.flat && !k.where.includes('wall'); if (this.g.render) { const m = this.look(k); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.updateMatrixWorld(true); _b.setFromObject(m); _b.getSize(k.size); _b.getCenter(k.mid); const lamp = m.getObjectByName('lamp'); k.flame = lamp ? lamp.getWorldPosition(new Vector3()) : k.mid.clone().setY(k.size.y * 0.85) } return k
+    if (typeof o.model === 'string') this.g.assets.need('model', o.model, `${where}.model`); const r = like ? readyOf(like) : undefined, k: Kind = { ...r, ...o, id, like, label: o.label ?? (r ? say(r.label) : id[0].toUpperCase() + id.slice(1).replace(/_/g, ' ')), where: [o.on ?? r?.on ?? 'floor'].flat(), size: new Vector3(1, 1, 1), mid: new Vector3(), feet: new Box3(new Vector3(-0.5, 0, -0.5), new Vector3(0.5, 0, 0.5)) }
+    k.solid ??= !k.flat && !k.where.includes('wall'); if (this.g.render) { const m = this.look(k); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.updateMatrixWorld(true); _b.setFromObject(m); _b.getSize(k.size); _b.getCenter(k.mid); feetOf(m, _b.min.y + Math.max(0.06, k.size.y * 0.04), k.feet); const lamp = m.getObjectByName('lamp'); k.flame = lamp ? lamp.getWorldPosition(new Vector3()) : k.mid.clone().setY(k.size.y * 0.85) } return k
   }
   private modelOf(k: Kind): string | Sculpture | Object3D { const m = k.model; return m === undefined ? readyModel(this.g, k.like!) : typeof m === 'function' ? m() : m }
   /** What a kind looks like, anew each time. burns: a lamp shows its flame. */
@@ -212,6 +212,10 @@ export class Placing {
     for (const [p, h] of this.hands) { if (!p.local || p.bot) continue; const rests = !!h.spot?.why && at4(h.spot.pos) === h.last /* until he moves on from where he has just set one down */; (h.ghost ??= new Ghost(this.g, (k) => this.look(k, false))).shows(dt, h.kind ?? (h.over && this.kinds.get(h.over.kind)), rests ? undefined : h.kind && h.spot, h.over) }
   }
   /** @internal */ end() { for (const [p, h] of this.hands) { h.ghost?.end(); rests.delete(p); lent.delete(p) } }
+}
+/** The rectangle of what touches the ground, seen from its origin. */
+function feetOf(o: Object3D, low: number, out: Box3) {
+  out.makeEmpty(); o.traverse((n) => { const p = (n as Mesh).isMesh && (n as Mesh).geometry.getAttribute('position'); if (p) for (let i = 0; i < p.count; i++) if (_v.fromBufferAttribute(p as BufferAttribute, i).applyMatrix4(n.matrixWorld).y < low) out.expandByPoint(_v) }); if (out.isEmpty()) out.expandByPoint(_v.set(0, 0, 0))
 }
 /** A lamp that is ready shows its flame, or its cold glass. */
 function lit(o: Object3D, on: boolean) { const cold = o.getObjectByName('unlit'), lamp = o.getObjectByName('lamp'); if (!cold || !lamp) return; lamp.visible = on; cold.visible = !on }
