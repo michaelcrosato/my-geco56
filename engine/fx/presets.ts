@@ -424,7 +424,7 @@ export const PRESETS = {
   },
   // ---- water ----
   splash: { about: 'Something falls into water', sfx: 'splash', color: '#cfeaff', where: 'feet', layers: [...CROWN, { sprite: 'ring', turn: 'flat', life: 0.9, size: [0.6, 3.4], power: 0.8, lit: 1, color: '#ffffff', alpha: [0.6, 0], add: 0.2 }, { sprite: 'ring', turn: 'flat', delay: 0.18, life: 1.1, size: [0.3, 2.6], power: 0.7, lit: 1, color: '#ffffff', alpha: [0.45, 0], add: 0.2 }] },
-  plunge: { about: 'The same without its rings, for water that makes real ones: g.water.splash plays it', sfx: 'splash', color: '#cfeaff', where: 'feet', layers: CROWN },
+  plunge: { about: 'The same without its flat rings, for water with waves', sfx: 'splash', color: '#cfeaff', where: 'feet', layers: CROWN },
   spray: {
     about: 'Water that something fast throws aside. dir: where to', sfx: 'splash', color: '#cfeaff', where: 'feet', layers: [
       { swarm: 'drop', count: 420, shape: 'disc', r: 0.3, go: 'dir', spread: 0.9, speed: [1.8, 7.8], life: [0.9, 1.4], size: 0.026, color: '#d8f0ff', away: 3 },

@@ -106,7 +106,7 @@ export function struck(g: Game, from: Vector3, to: Vector3, power: number) {
 export function spray(g: Game, at: Vector3, power: number, vel?: Vector3, r = 0.4) {
   const w = g.water.at(at.x, at.z), fast = vel ? Math.hypot(vel.x, vel.z) : 0, o = { scale: Math.min(1, 0.4 + power * 0.7), ...(w && !['lake', 'river', 'ocean'].includes(w.kind) ? { color: w.tint } : {}) }; wakesOf(g).hold(at.x, at.z, 0.4 + power * 0.5, 0.15 + power * 0.45, 0.2, Math.min(1, power * 0.8))
   try {
-    if (!vel || fast < 5) return void g.fx?.('plunge', at, o); const x = vel.x / fast, z = vel.z / fast
+    if (!vel || fast < 5) return void g.fx?.((poolAt(g, at.x, at.z)?.waves ?? 0) < 0.12 ? 'splash' : 'plunge' /* flat rings only on flat water */, at, o); const x = vel.x / fast, z = vel.z / fast
     for (const s of [-1, 1]) g.fx?.('spray', [at.x + z * r * s, at.y, at.z - x * r * s], { ...o, dir: [z * s - x * 0.4, 0.9, -x * s - z * 0.4], ...(s > 0 ? { sfx: false } : {}) })
   } catch { /* this build has no such effect */ }
 }

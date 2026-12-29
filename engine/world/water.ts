@@ -530,6 +530,8 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
 #endif
 #endif
   let made = madeAt(q, i32(v.who + 0.5)); if (made.w < -0.5) { discard; } fine += made.yz; let churned = max(made.w, 0.0); // there is none in a boat
+  // How sharply the waves that something has made bend here, below 0 on their crests. A crest catches the light, and gathers it on the floor of a pool.
+  let bx = dpdx(made.yz); let by = dpdy(made.yz); let cell = ex.x * ey.y - ex.y * ey.x; let bend = clamp(select(0.0, (bx.x * ey.y - by.x * ex.y - bx.y * ey.x + by.y * ex.x) / cell, abs(cell) > 1e-10), -3.0, 3.0) * smoothstep(70.0, 30.0, dist);
   if (g.rain > 0.01) { // rings where drops fall
     lost += 0.006 * g.rain; if (dist < 42.0) { for (var i = 0; i < 3; i++) {
       let p = q * (1.2 + f32(i) * 0.6) + f32(i) * 17.3; let h = fract(sin(dot(floor(p), vec2f(12.9898, 78.233))) * 43758.5453); let t = time * 1.2 + h; let k = fract(t); let h2 = fract(h * 97.31 + floor(t) * 0.618);
@@ -597,7 +599,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   var slab = vec3f(0, 1, 0); if (own > 0.0) { slab = faceBehind(suv, beyond); } let flat = smoothstep(0.35, 0.7, slab.y); // is it a floor, or a wall or the belly of a ship?
 #endif
 #if COPY
-  let bent = (g.view * vec4f(N.x, 0, N.z, 0)).xy * vec2f(1, -1) * 0.07 * min(thick, 1.6) / (1.0 + ahead * 0.08); var ruv = clamp(suv + bent, vec2f(0.002), vec2f(0.998)); let there = solidAt(ruv); if (there < ahead) { ruv = suv; } else { beyond = there; }
+  let bent = (g.view * vec4f(N.x - made.y, 0, N.z - made.z, 0)).xy * vec2f(1, -1) * 0.07 * min(thick, 1.6) / (1.0 + ahead * 0.08); var ruv = clamp(suv + bent, vec2f(0.002), vec2f(0.998)); let there = solidAt(ruv); if (there < ahead) { ruv = suv; } else { beyond = there; }
   thick = mix(thick, max(0.0, (beyond - ahead) * ray), 0.7);
 #endif
 #if BED && SEA
@@ -622,6 +624,7 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
   let shine = shallows * g.sunColor * lit * pow4(max(0.0, dot(V, -normalize(vec3f(g.sunDir.x, 0.12, g.sunDir.z))))) * clamp(v.wave.y * 0.5 + 0.35, 0.0, 1.0) * m.uSea.y * 0.35 * (1.0 - away); // light shines through the backs of the waves
   let body = mix(depths, shallows, exp(-column * 1.1) * 0.7) * (light + g.sunColor * (lit * 0.3 * (saturate(dot(N, g.sunDir)) - max(g.sunDir.y, 0.0)))) * 0.82 + shine; // more light gets in on the sides that face the sun
   var show = 0.0; // how much of what is really behind it still has to come through: nothing where its picture, bent, is part of the colour already
+  let gathers = mix(1.0, 1.0 / clamp(1.0 + bend * (0.3 + min(thick * max(V.y, 0.2), 2.5)) * 1.6, 0.45, 2.2), lit);
 #if COPY
   var under = behindColor(ruv);
 #if SWELL && SUN
@@ -629,10 +632,11 @@ fn reflected(at: vec3f, way: vec3f, dist: f32, px: vec2f) -> vec4f {
     let bottom = v.at - V * thick; let down = max(v.at.y - bottom.y, 0.0); let share = lum(g.sunColor) * g.sunDir.y * 0.3; under *= max(1.0 + (gathered(bottom.xz, down, k1, grain) - 1.0) * sunPlain(bottom, dot(bottom - g.eye, g.look)) * share / (share + lum(sky)) * smoothstep(0.02, 0.2, down) * exp(-down * 0.14), 0.0);
   }
 #endif
-  var col = body * (1.0 - see) + under * tint;
+  var col = body * (1.0 - see) + under * tint * gathers;
 #else
-  var col = body * (1.0 - see); show = lum(tint);
+  var col = body * (1.0 - see); show = min(lum(tint) * gathers, 1.0);
 #endif
+  col += light * 0.14 * smoothstep(0.2, 1.6, -bend);
 #if ICE // clouded depths, white cracks, and snow blown over it that the ground below lends its light and shade
   let some = smoothstep(0.4, 0.62, ic.a); let crack = smoothstep(0.72, 1.0, ia.b) * mix(0.12, 0.62, some) + smoothstep(0.8, 1.0, ib.b) * 0.14 * some + smoothstep(0.62, 0.9, ia.a * 0.6 + ib.a * 0.5) * 0.22; var drift = smoothstep(0.52, 0.74, ic.a * 0.75 + ib.a * 0.3);
 #if SHORE || STREAM // it lies thickest along the banks: metres to them, and how small the water is

@@ -475,7 +475,7 @@ export const worldPlugin: Plugin = {
   sceneReady(g) { overhead(g); live?.settle(); for (const w of waters) w.head() },
   tick(g, dt) { if (g.clock.tick < 30) overhead(g); if (g.tool.catalog) { if (g.clock.tick === 30) { mixed(g); buried(g) } if (g.clock.tick % 30 === 20) sunk(g) } if (waters.length) { live?.rise(); for (const w of [...waters]) tell(g, w); wakesOf(g).tick(); float(g, dt); plunge(g) } },
   frame(g, dt, alpha) {
-    const sea = highest((w) => w.wets), high = sea ? 0.1 + sea.look.waves * 0.3 : 0; ebbed = !sea ? -1e9 : Math.max(sea.level + high, ebbed < -1e6 ? -1e9 : ebbed - (0.012 + 0.025 * (ebbed - sea.level - high)) * Math.min(dt, 1)); GLOBALS.gTide.value.set(sea?.level ?? 0, sea ? ebbed - sea.level : 0, 0, 0)
+    const sea = highest((w) => w.wets), high = sea ? 0.1 + sea.look.waves * 0.3 : 0; ebbed = !sea ? -1e9 : Math.max(sea.level + high, ebbed < -1e6 ? -1e9 : ebbed - (0.012 + 0.025 * (ebbed - sea.level - high)) * Math.min(dt, 10)); GLOBALS.gTide.value.set(sea?.level ?? 0, sea ? ebbed - sea.level : 0, 0, 0)
     if (!live && !loose && !waters.length && !fields.length) return
     const open = highest((w) => w.open && w.kind === 'ocean'); if (open) skyline(g, open.level); const cams = watch(g); press(g); live?.frame(eyes, alpha); (live ?? loose)?.plants.crowd.frame(cams, dt); wet(g, cams, alpha, dt)
   },
@@ -496,7 +496,7 @@ function skyline(g: Game, level: number) {
   GLOBALS.gFogMix.value.y = rigs[0].three.far * 0.96 * (1 + Math.max(0, rigs[0].three.position.y - level) / 40)
 }
 /** The water that they see. */
-function wet(g: Game, cams: PerspectiveCamera[], alpha: number, dt = 0) { if (!waters.length) return; ripplesOf(g).frame(cams, highest((w) => w.wets)?.level ?? waters[0].level, alpha, dt); wakesOf(g).fresh.length = 0; const sees = (x: number, y: number, z: number, r: number) => { _s.center.set(x, y, z); _s.radius = r; return cams.some((_, i) => F[i].intersectsSphere(_s)) }; for (const w of waters) if (w.alive) w.frame(alpha, sees) }
+function wet(g: Game, cams: PerspectiveCamera[], alpha: number, dt = 0) { if (!waters.length) return; ripplesOf(g).frame(cams, highest((w) => w.wets)?.level ?? waters[0].level, alpha, dt); const sees = (x: number, y: number, z: number, r: number) => { _s.center.set(x, y, z); _s.radius = r; return cams.some((_, i) => F[i].intersectsSphere(_s)) }; for (const w of waters) if (w.alive) w.frame(alpha, sees) }
 /** The cameras of this picture, with where they stand (eyes) and what they see (F). */
 function watch(g: Game) {
   const r = g.render, cams = r.rigs.map((x) => x.three); eyes.length = 0
