@@ -62,13 +62,13 @@ export class Gates {
   round(e: Walker, r: number, h: number, step: Vector3): Gate | undefined {
     for (const x of this.all) if (x.open && x.walk) {
       const c = middle(e, e.pos, _b), flat = x.flat, deep = flat ? h / 2 : r, d = x.before(c), into = Math.max(0, -step.dot(x.front)); if (d > deep + 0.15 + into || d < -deep - 0.15) continue
-      const a = Math.abs(x.across(c)), b = x.above(c); if (a < Math.max(0.05, x.half[0] - r * 0.6) && (flat ? Math.abs(b) < Math.max(0.05, x.half[1] - r * 0.6) : b - h / 2 > -x.half[1] - 0.5 && b + h / 2 < x.half[1] + 0.25)) return x
+      const a = Math.abs(x.across(c)), b = x.above(c), k = flat ? 0.1 /* whose middle is over a hole slips in */ : r * 0.6; if (a < Math.max(0.05, x.half[0] - k) && (flat ? Math.abs(b) < Math.max(0.05, x.half[1] - k) : b - h / 2 > -x.half[1] - 0.5 && b + h / 2 < x.half[1] + 0.25)) return x
     }
   }
   /** Its rim keeps whoever stands in it where the hole is. */
   hold(x: Gate, e: Walker, r: number, h: number) {
     const c = middle(e, e.pos, _b), flat = x.flat, d = x.before(c); if (Math.abs(d) > (flat ? h / 2 : r)) return; const a = x.across(c), b = x.above(c), wide = Math.max(0, x.half[0] - r), tall = Math.max(0, x.half[1] - r)
-    e.pos.addScaledVector(x.right, clamp(a, -wide, wide) - a); if (flat) e.pos.addScaledVector(x.up, clamp(b, -tall, tall) - b); else if (b - h / 2 < -x.half[1]) { e.pos.y += -x.half[1] - b + h / 2; if (e.vel.y < 0) e.vel.y = 0 }
+    const most = flat ? 0.1 : 9 /* metres a step: over the edge of a hole one slips, a doorpost stands */, by = (v: number, to: number) => clamp(clamp(v, -to, to) - v, -most, most); e.pos.addScaledVector(x.right, by(a, wide)); if (flat) e.pos.addScaledVector(x.up, by(b, tall)); else if (b - h / 2 < -x.half[1]) { e.pos.y += -x.half[1] - b + h / 2; if (e.vel.y < 0) e.vel.y = 0 }
   }
   /** Before bodies meet: loose things in an opening do not touch what lies behind it. */
   loosen() {

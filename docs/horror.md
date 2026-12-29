@@ -1,7 +1,7 @@
 # Horror: realistic people, frightening creatures
 > `g.character('real_gaunt', { pos: [0, 14], brain: 'melee', hp: 80, team: 'foe', tag: 'enemy' })` breathes, comes, strikes and falls in its own way.
 
-Hands, torch, hiding: docs guns. Outside: `g.world({ biome: 'pinewood', style: 'real' })`.
+Hands, torch, hiding: docs guns. Ghosts in mirrors: docs views. Outside: `g.world({ biome: 'pinewood', style: 'real' })`.
 
 ## Creatures
 | | tall | |

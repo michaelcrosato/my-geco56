@@ -32,7 +32,7 @@ game({ title: 'Closing time', play(g) {
   g.camera.follow(g.character('ranger_f', { pos: [0, 4], control: true }), { mode: 'third' })
 } })
 ```
-- Dark ground and bright things show it best. A pale floor in full light hardly mirrors, as in life.
+- Dark ground and bright things show it best: a wet road at night. A pale floor in full light hardly mirrors, as in life.
 - Only what is in the picture is mirrored; the sky, or the room in a level, fills the rest.
 - Phones and weak devices mirror the sky and the room alone: nothing a player must know may be seen only there. `post: { mirrors: 0 }` leaves it out everywhere.
 

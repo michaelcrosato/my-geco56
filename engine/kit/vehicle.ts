@@ -17,6 +17,7 @@ import { Boarding } from './garage/board'
 import { Damage } from './garage/dents'
 import { WheelFx } from './garage/fx'
 import { Juice } from './garage/juice'
+import { SideMirrors } from './garage/mirrors'
 import { trackOf, type Track, type TrackNear } from '../world/track'
 
 export * from './garage/model'
@@ -244,7 +245,7 @@ export class Vehicle extends Entity {
   /** @internal */ readonly half = new Vector3(0.7, 0.4, 1); _chassis!: Object3D; _fx = true
   /** @internal per corner: height of the ground above its wheel line; front left, front right, back left, back right */ readonly _h = [0, 0, 0, 0]
   /** How a built model looks: style, colours, driver, number. */ look: { style?: string; color?: string; accent?: string; driver?: string | false; number?: string } = {}
-  /** @internal revs its engine while it is held at the start, 0..1 */ _rev = 0; _juice?: Juice
+  /** @internal revs its engine while it is held at the start, 0..1 */ _rev = 0; _juice?: Juice; /** @internal */ _mirrors?: SideMirrors
   /** @internal */ _accF = 0; _accR = 0; _landed = 0; _spun = 0; _trick = 0; _trickDir = 1; _flash = 0; _hint = -1; _contact = 0
   private corners: [number, number][] = []; private corr = 0; private normal = new Vector3(0, 1, 0); private sent = new Vector3(); private yawRate = 0
   private rest = 0; private calm = 9; private slide = 0; private grab = 0; /** @internal seconds since it was shot down */ _fall = 0; private boostT = 0; private boostP = 0; private burning = false; private spinT = 0; private spinLen = 1; private shrinkT = 0; private driftT = 0; private want = false; private wasDrift = false; private settle = 0; private bumped = 0; private loose = 0
@@ -842,5 +843,5 @@ export const vehiclePlugin: Plugin = {
     }
   },
   postTick(g, dt) { for (const v of vehiclesOf(g)) if (v.alive) v._after(dt) },
-  frame(g, dt) { motorsFrame(g, dt); const fx = (g as any)._wheelFx as WheelFx; for (const v of vehiclesOf(g)) { v._frame(dt); if (v._fx) { fx.emit(v, dt, soilAt(g, v.surface)); v._juice!.frame(dt) } } fx.frame(dt) },
+  frame(g, dt) { motorsFrame(g, dt); const fx = (g as any)._wheelFx as WheelFx; for (const v of vehiclesOf(g)) { v._frame(dt); if (v.rig.motor && v.player) (v._mirrors ??= new SideMirrors(v)).frame(); if (v._fx) { fx.emit(v, dt, soilAt(g, v.surface)); v._juice!.frame(dt) } } fx.frame(dt) },
 }

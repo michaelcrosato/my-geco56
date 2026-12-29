@@ -54,7 +54,7 @@ const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quate
 /** One end of a portal. Made by g.portal(). */
 export class Portal extends Shows {
   /** Where one comes out. */ other!: Portal; /** @internal */ readonly gate: Gate; private set = false; private way?: { remove(): void }
-  constructor(g: Game, pane: Pane, readonly body: Entity, /** Metres wide and high. */ readonly size: [number, number], round: boolean, /** @internal */ readonly o: PortalOptions) { super(g, pane, body, true); this.gate = new Gate(size[0], size[1], round) }
+  constructor(g: Game, pane: Pane, /** @internal */ readonly body: Entity, /** Metres wide and high. */ readonly size: [number, number], round: boolean, /** @internal */ readonly o: PortalOptions) { super(g, pane, body, true); this.gate = new Gate(size[0], size[1], round) }
   /** Is it somewhere, and does it lead somewhere? Set false to shut it: then it is a wall of its colour. */
   get open() { return this.gate.open } set open(v: boolean) { this.want = v; this.other.want = v; this.settle(); this.other.settle() } private want = true
   /** @internal */ get placed() { return this.set && this.alive }
@@ -75,19 +75,27 @@ export class Portal extends Shows {
     const { physics: P } = this.g, [w, h] = this.size, but = [this.body, this.other.body], wall = (a: number, b: number) => { const p = at.clone().addScaledVector(x, a * w / 2).addScaledVector(y, b * h / 2).addScaledVector(n, 0.12), q = P.ray(p, n.clone().negate(), { max: 0.22, ignore: but }); return !!q && Math.abs(q.dist - 0.12) < 0.05 && q.normal.dot(n) > 0.99 && P.clear(at.clone().addScaledVector(n, 0.12), p, but) }
     for (let i = 0; i < 40; i++) { const l = wall(-1, 0) && wall(-1, -0.9) && wall(-1, 0.9), r = wall(1, 0) && wall(1, -0.9) && wall(1, 0.9), u = wall(0, 1) && wall(0.9, 1) && wall(-0.9, 1), d = wall(0, -1) && wall(0.9, -1) && wall(-0.9, -1); if (l && r && u && d) return at; if (!l && !r || !u && !d) return; if (l !== r) at.addScaledVector(x, l ? -0.06 : 0.06); if (u !== d) at.addScaledVector(y, d ? 0.06 : -0.06) }
   }
-  /** Tells everybody where it is, and whether it leads anywhere. */
+  /** @internal Tells everybody where it is, and whether it leads anywhere. */
   settle() {
     const { gate, other, pane, body, g } = this; gate.put(body.pos, body.quat); const on = this.set && !!other?.set && this.want && this.alive && other.alive; gate.open = on; pane.exit = on ? other.pane : undefined; body._ob.visible = this.set; pierce(g); gatesOf(g)?.moved(gate); this.way?.remove(); this.way = undefined
-    if (on && gate.walk && other && !other.way && !gate.flat && !other.gate.flat) { // walkers know the way: up to the one, and on from before the other
-      const foot = (x: Gate) => { const p = x.at.clone().addScaledVector(x.front, 0.75); p.y -= x.half[1] - 0.05; const y = g.groundAt(p.x, p.z); return p.y - y < 0.6 && p.y > y - 0.4 ? p.setY(y) : undefined }, a = foot(gate), b = foot(other.gate); if (a && b) this.way = g.nav?.link(a, b, { cost: 0.6, use: (e, to) => pulled.get(g)!.set(e, { gate: to.distanceToSquared(b) < 0.1 ? gate : other.gate, t: 0 }) })
-    }
+    if (on && gate.walk) this.way = this.path()
+  }
+  /** Walkers know the way: up to the one end, and on from before the other. One in the floor is a way down that nobody takes by chance: they go round it, unless they want to where it leads. */
+  private path() {
+    const { g, gate: x, other: { gate: o, way } } = this, { nav, physics: P } = g, foot = (x: Gate) => { const p = x.at.clone().addScaledVector(x.front, 0.75); p.y -= x.half[1] - 0.05; const y = g.groundAt(p.x, p.z); return p.y - y < 0.6 && p.y > y - 0.4 ? p.setY(y) : undefined }
+    const both = !x.flat && !o.flat; if (!nav || both && way) return; const a = x.flat ? x.front.y > 0 ? x.at : undefined : foot(x), below = o.flat && o.front.y < 0 ? P.ground(o.at.x, o.at.z, o.at.y - 0.3) : undefined, b = o.flat ? below && o.at.clone().setY(below.y) : foot(o); if (!a || !b) return
+    const link = nav.link(a, b, { both, cost: 0.6, use: (e, to) => pulled.get(g)!.set(e, { gate: to.distanceToSquared(b) < 0.1 ? x : o, t: 0 }) }), dear = x.flat ? nav.zone(x.at, Math.max(...x.half), { cost: 12 }) : undefined; return { remove() { link.remove(); dear?.remove() } }
   }
   /** @internal */ follow() { const { gate, body } = this; if (!gate.at.equals(body.pos) || !gate.quat.equals(body.quat)) { gate.put(body.pos, body.quat); gatesOf(this.g)?.moved(gate); pierce(this.g) } }
+  /** Takes both ends away. */
   override remove() { if (!this.alive) return; const { other, g } = this; super.remove(); this.way?.remove(); const l = gatesOf(g)?.all, i = l?.indexOf(this.gate) ?? -1; if (i >= 0) l!.splice(i, 1); const all = portals.get(g), k = all?.indexOf(this) ?? -1; if (k >= 0) all!.splice(k, 1); pierce(g); if (other.alive) other.remove() }
 }
 /** The walls of levels have panels and mouldings that nobody walks into: where there is an opening they make way. */
 function pierce(g: Game) {
-  const H = LV.holes.value, l = (portals.get(g) ?? []).filter((p) => p.placed).slice(0, 4); l.forEach(({ gate: x, o }, i) => { const rim = { ring: 0.045, frame: 0.12, none: 0 }[o.look ?? 'ring']; H[i * 3].set(x.at.x, x.at.y, x.at.z, x.half[0] + rim); H[i * 3 + 1].set(x.right.x, x.right.y, x.right.z, x.half[1] + rim); H[i * 3 + 2].set(x.front.x, x.front.y, x.front.z, x.round ? 2 : 1) }); for (let i = l.length; i < 4; i++) H[i * 3 + 2].w = 0
+  const H = LV.holes.value, l = (portals.get(g) ?? []).filter((p) => p.placed).slice(0, 4); l.forEach(({ gate: x, o }, i) => {
+    const rim = { ring: 0.045, frame: 0.12, none: 0 }[o.look ?? 'ring'], foot = _a.copy(x.at).addScaledVector(x.front, 0.3), low = x.flat || foot.y - x.half[1] - (g.physics.ground(foot.x, foot.z, foot.y)?.y ?? -99) > rim + 0.05 ? rim : 0 /* the floor stays */, mid = _b.copy(x.at).addScaledVector(x.up, (rim - low) / 2)
+    H[i * 3].set(mid.x, mid.y, mid.z, x.half[0] + rim); H[i * 3 + 1].set(x.right.x, x.right.y, x.right.z, x.half[1] + (rim + low) / 2); H[i * 3 + 2].set(x.front.x, x.front.y, x.front.z, x.round ? 2 : 1)
+  }); for (let i = l.length; i < 4; i++) H[i * 3 + 2].w = 0
 }
 const portals = new WeakMap<Game, Portal[]>(), pulled = new WeakMap<Game, Map<Entity, { gate: Gate; t: number }>>(), shows = new WeakMap<Game, Straddle>(), gatesOf = (g: Game) => g.physics.gates
 
@@ -184,7 +192,7 @@ export const portalPlugin: Plugin = {
   tick(g) {
     const l = portals.get(g); if (!l?.length) return; for (const p of l) p.follow()
     // Whoever has come to one on his way is led in: his path goes on behind it.
-    for (const [e, k] of pulled.get(g)!) { if (!e.alive || ++k.t > 90 || !k.gate.open) { pulled.get(g)!.delete(e); continue } const v = Math.max(2.4, Math.min(5, (e as { speed?: number }).speed ?? 3)), x = k.gate, side = Math.max(-1, Math.min(1, x.across(e.pos) * 3)); e.vel.x = -x.front.x * v - x.right.x * side; e.vel.z = -x.front.z * v - x.right.z * side }
+    for (const [e, k] of pulled.get(g)!) { if (!e.alive || ++k.t > 90 || !k.gate.open) { pulled.get(g)!.delete(e); continue } const v = Math.max(2.4, Math.min(5, (e as { speed?: number }).speed ?? 3)), x = k.gate; if (x.flat) { e.vel.x = clamp((x.at.x - e.pos.x) * 8, -v, v); e.vel.z = clamp((x.at.z - e.pos.z) * 8, -v, v); continue } const side = Math.max(-1, Math.min(1, x.across(e.pos) * 3)); e.vel.x = -x.front.x * v - x.right.x * side; e.vel.z = -x.front.z * v - x.right.z * side }
   },
   postTick(g) {
     const l = portals.get(g), G = g.physics.gates; if (!l?.length || !G) return

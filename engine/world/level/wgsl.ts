@@ -24,7 +24,7 @@ export const LV = {
   /** Faint light that is always there, so that a dark room still has walls, doors and people in it; it grows as the power goes. */ night: { value: new Color() },
   /** Colour that light leans to where no lamp reaches, and how far. */ lean: { value: new Vector4(1, 1, 1, 0) },
   /** How worn the place is, how mouldy, how much power is on, and which of the plans seen from above is that of this eye. */ wear: { value: new Vector4(0, 0, 1, 0) },
-  /** Openings in its walls that lead elsewhere (kit/portal.ts), three rows each: the middle and half the width; the way to the right and half the height; the way it looks, and 1 for a square one, 2 for a round one, 0 for none. What is on the wall there makes way: panels, mouldings. */ holes: { value: Array.from({ length: 12 }, () => new Vector4()) },
+  /** Openings in its walls that lead elsewhere (kit/portal.ts), three rows each: the middle and half the width; the way to the right and half the height; the way it looks, and 1 for a square one, 2 for a round one, 0 for none. What is on the wall there makes way: panels, mouldings. */ holes: { value: Array.from({ length: 12 }, () => new Vector4(0, 0, 0, 0)) },
   /** The people nearest to the camera: feet x, y, z and radius. */ body: { value: Array.from({ length: 8 }, () => new Vector4()) },
   /** One texture for everything flat. For each storey a plan: distance to walls, distance to low things, their height, 1 indoors and a half under the sky. Below that the lamps of each cell, then the lamps; last the plans seen from above, one for each eye that looks from there (cut.ts). */ planMap: { value: one() as Texture },
   /** The light that has bounced: for red, green and blue how much there is and where it comes from, one block above the other. */ softMap: { value: null as Data3DTexture | null, as: 'block' as const },
@@ -148,7 +148,7 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
 #if LV_CUT
 #if BATCH && !PEOPLE // walls and what is on them, not who stands in the opening
   for (var i = 0; i < 12 && lv.holes[i + 2].w > 0.5; i += 3) {
-    let q = at - lv.holes[i].xyz; if (abs(dot(q, lv.holes[i + 2].xyz) - 0.02) > 0.32) { continue; } let r = lv.holes[i + 1].xyz; let e = abs(vec2f(dot(q, r), dot(q, cross(lv.holes[i + 2].xyz, r)))) / (vec2f(lv.holes[i].w, lv.holes[i + 1].w) - 0.004);
+    let q = at - lv.holes[i].xyz; if (abs(dot(q, lv.holes[i + 2].xyz) - 0.08) > 0.38) { continue; } /* the wall behind it, and before it as much as a cabinet is deep */ let r = lv.holes[i + 1].xyz; let e = abs(vec2f(dot(q, r), dot(q, cross(lv.holes[i + 2].xyz, r)))) / (vec2f(lv.holes[i].w, lv.holes[i + 1].w) - 0.004);
     if (select(max(e.x, e.y), length(e), lv.holes[i + 2].w > 1.5) < 1.0) { discard; }
   }
 #endif

@@ -14716,11 +14716,6 @@
    "doc": "One end of a portal. Made by g.portal().",
    "members": [
     {
-     "name": "body",
-     "sig": "body: Entity",
-     "doc": ""
-    },
-    {
      "name": "open",
      "sig": "open: boolean",
      "doc": "Is it somewhere, and does it lead somewhere? Set false to shut it: then it is a wall of its colour."
@@ -14743,12 +14738,7 @@
     {
      "name": "remove",
      "sig": "remove()",
-     "doc": "Takes it away. A thing that was made a mirror stays, as it was."
-    },
-    {
-     "name": "settle",
-     "sig": "settle()",
-     "doc": "Tells everybody where it is, and whether it leads anywhere."
+     "doc": "Takes both ends away."
     },
     {
      "name": "size",
@@ -17265,7 +17255,7 @@
     {
      "name": "every",
      "sig": "every: number",
-     "doc": "Seconds between two pictures."
+     "doc": "Seconds between two pictures; Infinity keeps the one it has."
     },
     {
      "name": "from",
@@ -17276,6 +17266,16 @@
      "name": "map",
      "sig": "map: Texture",
      "doc": "What it sees, for a material of yours: g.mat({ map: view.map }). It is painted while somebody can see that."
+    },
+    {
+     "name": "sees",
+     "sig": "sees(what: Entity | Place): boolean",
+     "doc": "Is somebody in its picture, with nothing before them? So a camera raises the alarm: if (cam.on && cam.sees(hero)) … A question about places, the same on every machine: for one with a place or an entity as its from, not for one that view.camera moves."
+    },
+    {
+     "name": "take",
+     "sig": "take(): this",
+     "doc": "Takes a picture in this moment, whether anybody sees where it is shown or not. With every: Infinity it stays, as a photograph does: photo.camera.look(eye, face, 40); photo.take()."
     }
    ],
    "up": "Shows"
@@ -42482,6 +42482,16 @@
      "optional": true,
      "doc": "Metres off the middle of the entity it is mounted on: right, up, ahead. Default [0, 0, 0]."
     },
+    "yaw": {
+     "type": "number",
+     "optional": true,
+     "doc": "Turned off the way that entity looks, in radians to its left: Math.PI looks back, as the mirror of a car does. Default 0."
+    },
+    "pitch": {
+     "type": "number",
+     "optional": true,
+     "doc": "Tilted up from the way that entity looks, in radians. Default 0."
+    },
     "fov": {
      "type": "number",
      "optional": true,
@@ -42505,7 +42515,7 @@
     "every": {
      "type": "number",
      "optional": true,
-     "doc": "Seconds between two pictures. Default 0.1; 0 is every picture of the game."
+     "doc": "Seconds between two pictures. Default 0.1; 0 is as often as its size on the display asks for, up to every picture; Infinity is one that stays: a photograph, see take()."
     },
     "look": {
      "type": "'clean' | 'night' | 'camera'",
