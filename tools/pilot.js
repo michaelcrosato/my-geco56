@@ -30,13 +30,15 @@
     }
     /** Enters a scene at once, as if chosen from the menu, or a challenge by its id, whose clock then runs: start('challenge', 'three-coins'). params.level and params.mode name entries of menu.levels and menu.modes, a name from menu.options sets that option, players: 2 seats a second person. */
     async start(scene = 'play', params = {}, more) { if (scene === 'challenge' && typeof params === 'string') await window.__gecoStart(G().challenges.get(params).scene, { ...more, challenge: params }); else await window.__gecoStart(scene, { ...params, ...more /* players: 2 is meant the same wherever it stands */ }); this.bots.clear(); this.who = 0; await run(1 / 60) }
+    /** After an errand (t.goTo, t.use) the script's own buttons still count and those of real devices do not: it lets go of them, or says that it holds some. */
+    hands(who) { for (const { input: i } of G().players ?? []) { const f = i.forced; if (!f) continue; if (f.hold.size || f.dir?.lengthSq?.() > 0) { if (!this.toldHands) this.log(`${who}: this script holds ${[...f.hold].map((k) => `'${k}'`).join(', ') || 'the stick'} (t.hold, t.move), and while it does nobody hears a real key or finger. Let go first: await t.release().`); this.toldHands = true } else i.free() } }
     // ---- what a person has in the hands: real events, for menus and controls of the game's own ----
     /** Presses a key of the real keyboard by its place: 'KeyJ', 'Space', 'Escape', 'ShiftLeft+KeyW'. For so many seconds of the game; true leaves it down, false lets it go. */
-    async key(code, seconds) { await H().key(code, seconds) }
+    async key(code, seconds) { this.hands('t.key()'); await H().key(code, seconds) }
     /** A controller, 0 to 3, there from the first time it is named: await t.pad(0).press('cross'); t.pad(1).move(0, 1). make: 'xbox', 'playstation' or 'nintendo'. */
-    pad(n = 0, make) { return new (H().Pad)(this, n, make) }
+    pad(n = 0, make) { this.hands('t.pad()'); return new (H().Pad)(this, n, make) }
     /** A finger on the screen at x, y in 0..1, for some seconds. true leaves it there: const f = await t.touch(0.2, 0.8, true); await f.to(0.3, 0.7, 0.5); await f.up(). */
-    async touch(x, y, seconds) { return H().touch(this, x, y, seconds) }
+    async touch(x, y, seconds) { this.hands('t.touch()'); return H().touch(this, x, y, seconds) }
     /** The mouse goes to x, y in 0..1, and with seconds it presses there; true leaves the button down, false lets it go. button: 'left', 'right', 'middle'. */
     async mouse(x, y, seconds, button) { await H().mouse(x, y, seconds, button) }
     /** Rolls the mouse wheel by some notches. */

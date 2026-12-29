@@ -77,7 +77,7 @@ export function closest(word: string, names: Iterable<string>, max = 3): string[
 export function suggest(word: string, names: Iterable<string>): string {
   const all = [...names], near = closest(word, all)
   if (near.length) return `Did you mean ${near.map((n) => `"${n}"`).join(' or ')}?`
-  return all.length <= 40 ? `Choose one of: ${all.join(', ')}.` : ''
+  return all.length && all.length <= 40 ? `Choose one of: ${all.join(', ')}.` : ''
 }
 /** Looks a name up in a table and fails with a suggestion when it is not there. */
 export function pickNamed<T>(table: Record<string, T>, name: string, kind: string, where: string, more = ''): T {

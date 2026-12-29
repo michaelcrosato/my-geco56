@@ -46,7 +46,7 @@ export class Land {
   sculpt() {
     const { t, o } = this, low = o.level; if (t.wide) return this.vast(t); const { N, xs, h, mask } = t
     h.set(wild.get(`${this.key}|${o.erode}`, () => { for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) h[k] = this.full(xs[i], xs[j]); if (o.erode) this.erode(o.erode); return h.slice() }))
-    if (o.height) for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const x = clamp(xs[i], -t.half, t.half), z = clamp(xs[j], -t.half, t.half), v = o.height(x, z, h[k]); if (typeof v === 'number' && v === v) h[k] = v }
+    if (o.height) for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const x = clamp(xs[i], -t.half, t.half), z = clamp(xs[j], -t.half, t.half), v = o.height(x, z, h[k]); if (typeof v === 'number' && v === v) h[k] = v; else if (v !== undefined) this.nowhere(x, z, v) }
     if (low !== null) { if (o.river) this.carveRiver(o.river, low); if (o.lakes) this.carveLakes(o.lakes, low) }
     if (!o.height) this.level(0, 0, 9, 24, Math.max(this.mean(0, 0, 10), (low ?? -1e9) + 1.1))
     for (const f of o.flat ?? []) this.site(f, low)
@@ -72,8 +72,10 @@ export class Land {
   }
   /** A height() that says something else when it is asked again would make another land each time a piece of it comes back. */
   private steady(own: NonNullable<LandSpec['height']>) {
-    for (let i = 0; i < 24; i++) { const x = ((i * 7919) % 97 / 97 - 0.5) * this.t.half * 1.9, z = ((i * 104729) % 89 / 89 - 0.5) * this.t.half * 1.9, a = own(x, z, 5), b = own(x, z, 5); if (a !== b && (a === a || b === b)) fail(`g.world({ height }): height(${x.toFixed(0)}, ${z.toFixed(0)}) gives ${a} and then ${b}.`, 'A large land is worked out piece by piece while somebody walks through it, so the same place must always get the same height: no g.range(), Math.random() or numbers that change in it. Roll the dice before g.world() and use what came out.') }
+    for (let i = 0; i < 24; i++) { const x = ((i * 7919) % 97 / 97 - 0.5) * this.t.half * 1.9, z = ((i * 104729) % 89 / 89 - 0.5) * this.t.half * 1.9, a = own(x, z, 5), b = own(x, z, 5); if (a !== a && b !== b) this.nowhere(x, z, a); if (a !== b && (a === a || b === b)) fail(`g.world({ height }): height(${x.toFixed(0)}, ${z.toFixed(0)}) gives ${a} and then ${b}.`, 'A large land is worked out piece by piece while somebody walks through it, so the same place must always get the same height: no g.range(), Math.random() or numbers that change in it. Roll the dice before g.world() and use what came out.') }
   }
+  /** A place without a height stays as nature made it, and somebody has to hear of it, once. */
+  private nowhere(x: number, z: number, v: unknown) { if (this.told) return; this.told = true; warn(`g.world({ height }): height(${x.toFixed(0)}, ${z.toFixed(0)}) gives ${v}.`, 'It has to be a number of metres everywhere. A power of something below 0 and 0 / 0 have none: Math.max(0, 1 - d / r) ** 2.') } private told = false
   /** @internal How high the land was before rain, rivers and people shaped it: whatever grows goes by that, so that it is the same whenever it is asked. */
   wild(x: number, z: number): number { const y = this.full(x, z, LATTICE); return this.o.height ? this.shaped(x, z, y) : y }
   /** What the game's own height() says, and beyond the border, where nobody has asked it to, a land that goes on from there: water stays water. */
