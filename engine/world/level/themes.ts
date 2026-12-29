@@ -202,7 +202,7 @@ function stalls(d: Dresser) {
     d.level.place('straw_bed', ...((p) => [p[0], d.y, p[1]] as [number, number, number])(at(0, g + 0.12)), b.yaw, { room: d.room.id, floor: d.room.floor, far: 40 }); d.space.box(x, z, C / 2, T / 2, b.yaw, 4); d.used.add(b)
   }
 }
-for (const [name, k] of Object.entries(KINDS)) THEMES[name] = Object.assign((d: Dresser) => { if (name === 'stable') stalls(d); furnishKind(d, k); fit(d, d.level.o.style ?? '') }, { kind: k })
+for (const [name, k] of Object.entries(KINDS)) THEMES[name] = Object.assign((d: Dresser) => { if (name === 'stable') stalls(d); furnishKind(d, k); if (!/^(stable|hay|feed)/.test(name)) fit(d, d.level.o.style ?? '') /* no switches and signs among the hay */ }, { kind: k })
 // Rooms of the modern styles get their big thing before the rest, and after it what belongs together there and hangs on their walls.
 for (const name of new Set([...Object.keys(FINISH), ...Object.keys(MORE_SETS), 'dining', 'bedroom', 'bathroom', 'canteen', 'reception', 'hallway', 'office_hall', 'lockerhall', 'ward_hall'])) if (!KINDS[name] && THEMES[name]) {
   const base = THEMES[name], f = (FINISH[name] ?? {}) as Kind, big = f.face || f.back || f.mid || f.glow, own = { kind: undefined as Kind | undefined, toString: () => base.toString() }

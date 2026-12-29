@@ -7,41 +7,41 @@ import type { Surf } from './surface'
 type P = [number, number, number]
 const X = Math.PI / 2, WOOD = '#7d6044', OLD = '#8f7452', IRON = '#3f403f', LEATHER = '#5b3a24', STRAWS = '#c8a453', shades: P[] = [[1, 1, 1], [0.8, 0.77, 0.7], [1.16, 1.14, 1.02], [0.92, 0.98, 0.8], [0.68, 0.62, 0.5]]
 const bump = (x: number, y: number, z: number) => Math.sin(x * 31 + 2 * Math.sin(y * 17 + z * 5)) * 0.5 + Math.sin(z * 37 + x * 9) * 0.3 + Math.sin(y * 43 + z * 13 + x * 4) * 0.2
-/** Loose straws: each a thin blade, bent a little. at() says where one lies and which way it points. */
+/** Loose straws: each a thin blade, seen from both sides. at() says where one lies and which way it points. */
 function straws(m: Maker, n: number, at: (i: number) => { p: P; d: P }, long = 0.16) {
   const pos: number[] = [], hue: number[] = [], idx: number[] = [], r = m.rng; for (let i = 0; i < n; i++) {
     const { p, d } = at(i), l = long * r.range(0.6, 1.3) / (Math.hypot(...d) || 1), w = r.range(0.0022, 0.004), a = r.range(0, 6.28), s: P = [Math.cos(a) * w, Math.sin(a) * w * 0.6, Math.sin(a) * w], c = r.pick(shades), k = pos.length / 3
-    for (const [t, b] of [[0, 0], [0.5, 0.012], [1, 0]]) for (const e of [-1, 1]) { pos.push(p[0] + d[0] * l * t + s[0] * e, p[1] + d[1] * l * t + s[1] * e + b, p[2] + d[2] * l * t + s[2] * e); hue.push(...c) }
-    for (const q of [0, 2]) idx.push(k + q, k + q + 1, k + q + 2, k + q + 1, k + q + 3, k + q + 2, k + q, k + q + 2, k + q + 1, k + q + 1, k + q + 2, k + q + 3)
+    for (const t of [0, 1]) for (const e of [-1, 1]) { pos.push(p[0] + d[0] * l * t + s[0] * e, p[1] + d[1] * l * t + s[1] * e, p[2] + d[2] * l * t + s[2] * e); hue.push(...c) }
+    idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2, k, k + 2, k + 1, k + 1, k + 2, k + 3)
   }
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const q = m.geometry(g); q.geos[0].shade = new Float32Array(hue); return q
 }
 const W = 0.94, H = 0.42, D = 0.46
 /** The body of a bale along X, tied twice: laid over with scanned straw. */
 function bale() {
-  const g = new BoxGeometry(W, H, D, 14, 6, 6), p = g.attributes.position
+  const g = new BoxGeometry(W, H, D, 9, 4, 4), p = g.attributes.position
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), tie = Math.exp(-(((Math.abs(x) - 0.22) / 0.035) ** 2)) * 0.05, k = 1 - tie - 0.07 * (Math.abs(x) / W * 2) ** 9, round = 1 - 0.05 * (Math.abs(y) / H * 2) ** 6 * (Math.abs(z) / D * 2) ** 6, b = bump(x, y, z); p.setXYZ(i, x * round + b * 0.012, y * k * round + b * 0.012, z * k * round + b * 0.012) }
   g.computeVertexNormals(); return g
 }
 /** What a bale has besides: its twine, and straws that stand out. */
 function tied(m: Maker, fine: number) {
   m.paint(STRAWS, 'wood'); straws(m, fine, () => { const a = m.rng.int(0, 3), u = m.rng.range(-0.46, 0.46), v = m.rng.range(-0.95, 0.95), o: P = a === 0 ? [u, H / 2 - 0.004, v * D / 2] : a === 1 ? [u, v * H / 2, D / 2 - 0.004] : a === 2 ? [u, v * H / 2, -D / 2 + 0.004] : [Math.sign(u) * W / 2 * 0.985, v * H / 2, m.rng.range(-0.2, 0.2)]; return { p: o, d: [m.rng.range(-1, 1), a ? m.rng.range(-0.3, 0.3) : 0.12, a === 2 ? -0.25 : a === 1 ? 0.25 : m.rng.range(-0.6, 0.6)] } }, 0.12)
-  m.paint('#6d5230', 'cloth'); for (const s of [-0.22, 0.22]) for (const e of [-1, 1]) { m.box(0.008, 0.008, D * 0.95, 0.002).at(s, e * H * 0.473, 0); m.box(0.008, H * 0.94, 0.008, 0.002).at(s, 0, e * D * 0.473) }
+  m.paint('#6d5230', 'cloth'); for (const s of [-0.22, 0.22]) for (const e of [-1, 1]) { m.box(0.008, 0.008, D * 0.95, 0).at(s, e * H * 0.473, 0); m.box(0.008, H * 0.94, 0.008, 0).at(s, 0, e * D * 0.473) }
 }
 /** Where bales lie: x, layer, z, yaw. */
 const PILES: Record<string, [x: number, layer: number, z: number, yaw: number][]> = {
   hay: [[0, 0, 0, 0]], hay_stack: [[-0.48, 0, -0.24, 0], [0.48, 0, -0.24, 0], [-0.48, 0, 0.24, 0], [0.48, 0, 0.24, 0], [-0.71, 1, 0, X], [-0.24, 1, 0, X], [0.24, 1, 0, X], [-0.45, 2, -0.22, 0], [-0.4, 2, 0.25, 0.06]],
   hay_wall: [[-0.72, 0, 0, 0], [0.24, 0, 0, 0], [0.96, 0, 0, X], [-0.96, 1, 0, X], [-0.24, 1, 0, 0], [0.72, 1, 0, 0], [-0.72, 2, 0, 0], [0.24, 2, 0, 0], [0.96, 2, 0, X], [-0.24, 3, 0.01, 0], [0.7, 3, 0, 0.05]],
 }
-const lies = ([x, y, z, a]: number[], i: number): { at: P; rot: P } => ({ at: [x, 0.21 + y * 0.412, z], rot: [0, a + 0.035 * Math.sin(i * 7.3 + x), 0] }), pile = (name: string) => (m: Maker) => PILES[name].forEach((b, i) => { const { at, rot } = lies(b, i); m.group(() => tied(m, name === 'hay' ? 80 : 26)).turn(...rot).at(...at) })
+const lies = ([x, y, z, a]: number[], i: number): { at: P; rot: P } => ({ at: [x, 0.21 + y * 0.412, z], rot: [0, a + 0.035 * Math.sin(i * 7.3 + x), 0] }), pile = (name: string) => (m: Maker) => PILES[name].forEach((b, i) => { const { at, rot } = lies(b, i); m.group(() => tied(m, name === 'hay' ? 80 : 16)).turn(...rot).at(...at) })
 /** Loose hay: a round heap w wide, h high and d deep. */
-const mound = (w: number, h: number, d: number, at: P = [0, 0, 0]) => (a: number, r: number): P => { const q = 1 + 0.1 * Math.sin(a * 2 + 0.6) + 0.07 * Math.sin(a * 5), f = Math.min(1, r * 3); return [at[0] + Math.sin(a) * r * q * w / 2, at[1] + h * (1 - r * r) ** 0.8 * (1 + f * (0.13 * Math.sin(a * 3 + 1) + 0.07 * Math.sin(a * 7 + r * 9))), at[2] + Math.cos(a) * r * q * d / 2] }
-const HEAPS = { hay_heap: mound(2.1, 0.85, 1.7), manger: mound(1.32, 0.24, 0.44, [0, 0.72, 0]), straw_bed: mound(2.1, 0.09, 1.9) }
+const mound = (w: number, h: number, d: number, at: P = [0, 0, 0], ragged = 0) => (a: number, r: number): P => { const q = 1 + 0.1 * Math.sin(a * 2 + 0.6) + 0.07 * Math.sin(a * 5) + ragged * (Math.sin(a * 9 + 2) + 0.7 * Math.sin(a * 14)), f = Math.min(1, r * 3); return [at[0] + Math.sin(a) * r * q * w / 2, at[1] + h * (1 - r * r) ** 0.8 * (1 + f * (0.13 * Math.sin(a * 3 + 1) + 0.07 * Math.sin(a * 7 + r * 9))), at[2] + Math.cos(a) * r * q * d / 2] }
+const HEAPS = { hay_heap: mound(2.1, 0.85, 1.7), manger: mound(1.32, 0.24, 0.44, [0, 0.72, 0]), straw_bed: mound(1.95, 0.09, 1.8, [0, 0, 0], 0.05) }
 function heap(on: ReturnType<typeof mound>, lump: number) {
-  const g = new PlaneGeometry(1, 1, 28, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = (p.getX(i) + 0.5) * 6.28318, r = 0.5 - p.getY(i), [x, y, z] = on(a, r), b = bump(x, y, z) * lump * Math.min(1, (1 - r) * 4); p.setXYZ(i, x + b, y + b, z + b) }
+  const g = new PlaneGeometry(1, 1, 24, 7), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = (p.getX(i) + 0.5) * 6.28318, r = 0.5 - p.getY(i), [x, y, z] = on(a, r), b = bump(x, y, z) * lump * Math.min(1, (1 - r) * 4); p.setXYZ(i, x + b, y + b, z + b) }
   g.computeVertexNormals(); return g
 }
-const strewn = (m: Maker, on: ReturnType<typeof mound>, n: number, long = 0.2) => { m.paint(STRAWS, 'wood'); return straws(m, n, () => { const a = m.rng.range(0, 6.283), r = Math.sqrt(m.rng.next()) * 1.06, [x, y, z] = on(a, Math.min(0.995, r)), b = m.rng.range(0, 6.28); return { p: [x, y + 0.004, z], d: [Math.cos(b), m.rng.range(-0.05, 0.42) * (1 - r * 0.8), Math.sin(b)] } }, long) }
+const strewn = (m: Maker, on: ReturnType<typeof mound>, n: number, long = 0.2, /** How far round it: 1 is its rim. */ out = 1.06) => { m.paint(STRAWS, 'wood'); return straws(m, n, () => { const a = m.rng.range(0, 6.283), r = Math.sqrt(m.rng.next()) * out, [x, y, z] = on(a, Math.min(0.995, r)), f = Math.max(1, r), b = m.rng.range(0, 6.28); return { p: [x * f, y + 0.004, z * f], d: [Math.cos(b), m.rng.range(-0.05, 0.42) * Math.max(0.03, 1 - r * 0.8), Math.sin(b)] } }, long) }
 /** Scanned straw. */
 export const STRAW: Surf = { map: 'thatch', tile: 0.9, tint: '#ffe2a0', tone: 0.35, solid: true }
 const HAY: Record<string, () => BufferGeometry> = {
@@ -82,7 +82,7 @@ export const FARM: Record<string, (m: Maker) => void> = {
     }).scale(k).turn(0, a, 0).at(x, 0, z)
   },
   /** A bed of straw on the floor. */
-  straw_bed(m) { strewn(m, HEAPS.straw_bed, 340, 0.24) },
+  straw_bed(m) { strewn(m, HEAPS.straw_bed, 380, 0.24, 1.22) },
   /** A few wisps of it. */
   straw(m) { m.paint(STRAWS, 'wood'); straws(m, 70, () => { const a = m.rng.range(0, 6.283), r = m.rng.next() ** 0.8 * 0.55, b = m.rng.range(0, 6.28); return { p: [Math.sin(a) * r, 0.006, Math.cos(a) * r * 0.8], d: [Math.cos(b), m.rng.range(0, 0.06), Math.sin(b)] } }, 0.17) },
   /** Tools on a board. */
