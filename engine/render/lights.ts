@@ -6,7 +6,7 @@ import { cone, CONES, placeBox, placeCone, type ConeShadow } from './sun'
 
 const X = 16, Y = 9, Z = 24, CELLS = X * Y * Z, EACH = 24, FEW = 6, NEAR = 0.6, FAR = 260
 /** A light as the shaders know it. */
-export interface Shine { at: Vector3; color: Color; power: number; range: number; decay: number; /** Which way a cone points. */ dir?: Vector3; /** Half the width of the cone, and of the part that is fully lit, in radians. */ outer?: number; inner?: number; torch?: boolean; /** Its shadow map, or -1. */ shade?: number; /** The box its light stays in. */ box?: { min: Vector3; max: Vector3 } }
+export interface Shine { at: Vector3; color: Color; power: number; range: number; decay: number; /** Which way a cone points. */ dir?: Vector3; /** Half the width of the cone, and of the part that is fully lit, in radians. */ outer?: number; inner?: number; torch?: boolean; /** Its shadow map, or -1. */ shade?: number; /** The box its light stays in. */ box?: { min: Vector3; max: Vector3 }; /** The window that its light comes out of, and how far that is before it. */ pane?: { min: Vector3; max: Vector3; deep: number } }
 
 const _v = new Vector3()
 export class Lights {
@@ -37,9 +37,9 @@ export class Lights {
     for (const s of all) { _v.copy(s.at).applyMatrix4(view); const z = -_v.z, r = s.range > 0 ? s.range : 1e6; if (!(z + r >= 0)) continue /* behind the eye, or nowhere: NaN */; if (persp && s.range > 0) { const kx = (1 + Math.abs(P[8])) / P[0], ky = (1 + Math.abs(P[9])) / P[5], d = Math.max(0.01, z + r); if (Math.abs(_v.x) - r > d * kx * 1.001 || Math.abs(_v.y) - r > d * ky * 1.001) continue } seen.push([_v.length() - r * 1.5, s, _v.x, _v.y, z]) }
     seen.sort((a, b) => a[0] - b[0]); seen.length = Math.min(seen.length, most); this.n = seen.length; if (this.list.length < this.n * EACH) this.list = new Float32Array(this.n * EACH * 2); const L = this.list
     seen.forEach(([, s], i) => {
-      const a = i * EACH, b = s.box, power = s.dir && !cones ? s.power * (1 - Math.cos(s.outer ?? 0.5)) / 2 : s.power; L[a] = s.at.x; L[a + 1] = s.at.y; L[a + 2] = s.at.z; L[a + 3] = s.range; L[a + 4] = s.color.r * power; L[a + 5] = s.color.g * power; L[a + 6] = s.color.b * power; L[a + 7] = s.decay
+      const a = i * EACH, b = s.pane ?? s.box, power = s.dir && !cones ? s.power * (1 - Math.cos(s.outer ?? 0.5)) / 2 : s.power; L[a] = s.at.x; L[a + 1] = s.at.y; L[a + 2] = s.at.z; L[a + 3] = s.range; L[a + 4] = s.color.r * power; L[a + 5] = s.color.g * power; L[a + 6] = s.color.b * power; L[a + 7] = s.decay
       if (s.dir) { L[a + 8] = -s.dir.x; L[a + 9] = -s.dir.y; L[a + 10] = -s.dir.z; L[a + 11] = Math.cos(s.outer ?? 0.5); L[a + 15] = s.torch ? 1 / (s.outer ?? 0.5) : Math.cos(Math.min(s.inner ?? 0, (s.outer ?? 0.5) - 1e-3)) }
-      L[a + 12] = b ? b.min.x : -1e9; L[a + 13] = b ? b.min.y : -1e9; L[a + 14] = b ? b.min.z : -1e9; L[a + 16] = b ? b.max.x : 1e9; L[a + 17] = b ? b.max.y : 1e9; L[a + 18] = b ? b.max.z : 1e9; L[a + 19] = s.dir ? s.torch ? 2 : 1 : 0; L[a + 20] = s.shade ?? -1
+      L[a + 12] = b ? b.min.x : -1e9; L[a + 13] = b ? b.min.y : -1e9; L[a + 14] = b ? b.min.z : -1e9; L[a + 16] = b ? b.max.x : 1e9; L[a + 17] = b ? b.max.y : 1e9; L[a + 18] = b ? b.max.z : 1e9; L[a + 19] = s.pane ? 3 : s.dir ? s.torch ? 2 : 1 : 0; L[a + 20] = s.shade ?? -1; L[a + 21] = s.pane?.deep ?? 0
     })
     const many = this.n > FEW, A = Z / Math.log2(FAR / NEAR); E.lamps.value.set(this.n, many ? 1 : 0, 0, 0); E.lampCells.value.set(X / w, Y / h, A, -A * Math.log2(NEAR)); if (!many) return
     const { count, at, rects } = this; count.fill(0); rects.length = 0; const slice = (z: number) => z <= NEAR ? 0 : Math.min(Z - 1, Math.max(0, Math.floor(A * Math.log2(z) - A * Math.log2(NEAR))))

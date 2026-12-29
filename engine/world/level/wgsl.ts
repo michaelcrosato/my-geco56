@@ -59,7 +59,7 @@ fn lvFloor(f: f32) -> f32 { return lv.box.w + f * lv.grid.w; }
 /// The plan at a place: metres to the next wall, metres to the next low thing, how high that is, 1 + height of the ceiling (a half under the sky).
 fn lvAt(p: vec2f, f: f32) -> vec4f { let t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + f * lv.grid.y) / vec2f(textureDimensions(planMap)), 0); }
 /// Seen from above: how high things may stand there and how bright they are, before a change and after it.
-fn lvCut(p: vec2f) -> vec4f { let size = vec2f(textureDimensions(planMap)); let t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + size.y - lv.grid.y) / size, 0); }
+fn lvCut(p: vec2f) -> vec4f { let size = vec2f(textureDimensions(planMap)); var t = clamp((p - lv.box.xy) * lv.box.z, vec2f(0.5), lv.grid.xy - 0.5); if (lv.cut.x > 1.5) { t = floor(t) + 0.5; } /* a wall with a face of its own is hollow: it ends upright, not along a slope through which one sees */ return textureSampleLevel(planMap, planMapS, vec2f(t.x, t.y + size.y - lv.grid.y) / size, 0); }
 fn lvTall(p: vec2f, f: f32) -> f32 { let a = lvAt(p, f).a; return select(lv.much.w, a - 1.0, a > 1.0); }
 fn lvList(i: i32, row: i32) -> vec4f { let w = i32(textureDimensions(planMap).x); return textureLoad(planMap, vec2i(i % w, row + i / w), 0); }
 /// Lamps in a ceiling shine down, and what is round them makes the pool of light smaller.
@@ -158,7 +158,8 @@ fn lvEnter(s: ptr<function, Surface>, p: Spot, px: vec2f) -> LvRoom {
   }
 #endif
   let e = at + n * 0.1; if (any(e < lv.softLo - 0.05) || any(e > lv.softHi + 0.05)) { return r; }
-  let a = select(plan, min(plan, 0.5), lv.more.w >= 0.0 && at.y > lvFloor(f) + r.tall + 0.04); r.inside = a >= 0.25; r.roof = a >= 0.75; if (!r.inside) { return r; }
+  let over = at.y > lvFloor(f) + r.tall + 0.04; if (over && lv.more.w < -1.5) { return r; } // the roofs of a house on a land
+  let a = select(plan, min(plan, 0.5), lv.more.w >= 0.0 && over); r.inside = a >= 0.25; r.roof = a >= 0.75; if (!r.inside) { return r; }
   r.crease = lvCreases(at, n, f, r.tall);
 #if BATCH && !PEOPLE // what stands still shows the age of the place, what moves does not
 #if !LV_SKY
@@ -204,7 +205,7 @@ fn lvLamps(r: LvRoom, s: Surface, p: Spot, f0: vec3f, dull: ptr<function, vec3f>
 }
 /// Light that a place in the level is thought to get from one direction, as bright as something would look that sends it. a: 0 where the sky lights it instead.
 fn lvFrom(at: vec3f, n: vec3f, dir: vec3f) -> vec4f {
-  if (lv.here < 0.5 || any(at < lv.softLo - 0.05) || any(at > lv.softHi + 0.05)) { return vec4f(0); } let a = lvAt(at.xz + n.xz * 0.3, lvStorey(at.y)).a; if (a < 0.25) { return vec4f(0); }
+  if (lv.here < 0.5 || any(at < lv.softLo - 0.05) || any(at > lv.softHi + 0.05)) { return vec4f(0); } let f = lvStorey(at.y); let a = lvAt(at.xz + n.xz * 0.3, f).a; if (a < 0.25 || (lv.more.w < -1.5 && at.y > lvFloor(f) + select(lv.much.w, a - 1.0, a > 1.0) + 0.04)) { return vec4f(0); }
   let soft = lvSoft(at, n, dir) * lv.much.y; let l = dot(soft, LV_GREY); return vec4f((mix(soft, lv.lean.rgb * l, lv.lean.a * (1.0 - 0.9 * l / (l + lv.more.z * 0.45))) + lv.night) / PI, select(0.0, 1.0, a >= 0.75));
 }
 /// lvClear for a place in the air: a few long steps, which always arrive. The light there is soft anyway, and gathered over several pictures.

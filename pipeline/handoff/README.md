@@ -2,7 +2,14 @@
 
 The last session stopped because its allowance ran out, not because the work was done. This folder holds what it had in its hands. Delete it when nothing in it is needed any more.
 
-## Where things stand
+## Where things stand on 28 December
+Work goes on from this page on, on the branch `claude/stoic-galileo-xt6nmq`; `main` holds the last commit that passed everything. Five critics have played the Playground anew (nothing of the old list is left as it was), and what they found is being mended area by area: ground, air, holds and hands, world, then the yard itself. Houses with an outside, cities that live and water that carries are being built. Mended on the way:
+- **The land had cracks at whole metres**, where games put their heroes: whoever stood there fell for good.
+- Leaves open only on the line of sight, the tree still stands. Rain can be seen by day. A floor buried under the land is named. `e.pos = [x, z]` works. `t.film()` shows how somebody moves.
+- The tower defence test that failed now and then: the first tap in a fresh browser took half a second on the clock and counted as a long press. In held time the game's clock counts now (0 of 42 fresh browsers, 5 before).
+- The levels of `towers` get harder one after the other. `net piggy` and the test of the looping track pass here again and again; the square flecks in puddles cannot be seen on a real card.
+
+## Where things stood on 26 December
 - **Finished, on this branch and in `main`**: the engine's own renderer on WebGPU with WebGL2 as the way out; TV support removed; challenges, sessions for 52in1, words in many languages, sliders, clips, controllers; missions, abilities, arenas, races without a road, stealth, actors and recordings, rest places, shells and grappling hooks, sieges; the new motion system with all its moves: running, stairs, jumps in chains, flips, dives, walls, ledges, ladders, ropes, bars, rails, doors, levers, carrying, sitting, work, blows, falls, ice, wind, water, and what he does by himself; the camera from behind and `controls: ['hero']`; the Playground with 66 stations and its lap. How it is all put together: [../notes/CONTRACT.md](../notes/CONTRACT.md).
 - **Unfinished**: two lanes that had only begun, each a branch of its own, packed into `lanes.bundle`; and what the plans below say.
 - **Tests**: GitHub runs all of them for every push: 12 jobs without a graphics card, 4 on a Mac with one, 1 in Firefox. The newest state that passed everything is named in the last section, and is what `main` holds.

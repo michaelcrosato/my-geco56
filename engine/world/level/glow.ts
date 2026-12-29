@@ -28,6 +28,8 @@ const SNOW = new Color('#ffffff')
 export class Glow {
   flames: Flame[] = []; halos: Halo[] = []; private rays: { pos: number[]; q: number[]; col: number[]; idx: number[] } = { pos: [], q: [], col: [], idx: [] }; private meshes: Mesh[] = []
   constructor(readonly g: Game) {}
+  /** Nobody sees the place it belongs to, or somebody does again. */
+  show(on: boolean) { if (this.shown !== on) for (const m of this.meshes) m.visible = on; this.shown = on } private shown = true
   flame(x: number, y: number, z: number, size: number, color: Color, lamp?: LevelLamp) { this.flames.push({ x, y, z, size, color, lamp }) }
   halo(x: number, y: number, z: number, size: number, color: Color, power = 1, lamp?: LevelLamp) { this.halos.push({ x, y, z, size, color, power, lamp }) }
   /** Dusty air that a window's sun lights up: a few thin sheets along the beam. */
