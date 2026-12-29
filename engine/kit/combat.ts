@@ -278,7 +278,7 @@ export interface UseOptions {
   grip?: [number, number, number]
   /** What is still missing, said to whoever tries: needs: () => !s.key && 'It is *locked*.' Nothing then: it works. */
   needs?: (who: any) => string | false | undefined
-  /** What happens. */
+  /** What happens. People reach for the thing first, and it happens when a hand is on it: hardly later than a quarter of a second where it is within reach, and at a run as they slap it in passing. */
   run: (who: any, self: any) => void
 }
 export interface ZoneOptions {
@@ -485,7 +485,14 @@ export const combatPlugin: Plugin = {
     for (const p of g.players) {
       const w: any = p.entity; if (!w?.alive) { if (p.data.$use) { p.data.$use = undefined; g.emit('usable', p, null) } continue } let best: Usable | undefined, bs = Infinity; const seated = !!w.rider /* the wheel is theirs, so the car is what they steer */ || w.parent?.rider === w
       if (w.hiding) { if (p.data.$use !== OUT_OF) { p.data.$use = OUT_OF; g.emit('usable', p, { entity: w.hiding, label: t`Get out` /* button: of a locker, from under a bed, max 14 */, action: 'interact', hiding: true }) } continue }
-      for (const u of usable) { if (u.done || !u.e.alive || seated && !u.o.riding || (u.o.when && !u.o.when(w))) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(standing(u.e).y - standing(w).y) > 2.4 || walled(g, w, u.e)) continue; const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u } }
+      // What he has in his hands comes first: then the button is for that, but for something right before him, if he has a hand left for it.
+      const load = w.skills?.by?.carries as { readonly limbs: readonly unknown[] } | undefined
+      for (const u of usable) {
+        if (u.done || !u.e.alive || seated && !u.o.riding || load && !(p.data.$want === u.e || w.forward.dot(w.dirTo(u.e)) > 0.7 && (load.limbs.length < 2 || u.o.how === false || EITHER.has(howOf(u))) && gapTo(w, u.e) < 1.7) || u.o.when && !u.o.when(w)) continue; const d = gapTo(w, u.e); if (d > (u.o.r ?? 2.2) || Math.abs(standing(u.e).y - standing(w).y) > 2.4 || walled(g, w, u.e)) continue
+        const s = (p.input.view === 'first' ? aside(w, u, d) - (p.data.$use === u ? 0.08 : 0) : d - (w.forward.dot(w.dirTo(u.e)) > 0.2 ? 1 : 0) - (u.o.prefer ?? (u.e.actor ? 1 : 0))) - (p.data.$want === u.e ? 9 : 0); if (s < bs) { bs = s; best = u }
+      }
+      // A crate that his hands are at is nearer to him than whatever stands beside it.
+      const crate = best && bs > -8 && !load && !seated ? handsOf(w)?.crate : undefined; if (crate && crate !== best!.e && gapTo(w, crate) - 1 < bs) best = undefined
       const was = p.data.$use as Usable | undefined; if (best !== was) { p.data.$use = best; g.emit('usable', p, best ? { entity: best.e, label: best.o.label ?? t`Use` /* button: something in the world, max 14 */, action: best.o.action ?? 'interact', hold: best.o.hold, got: best.o.hold ? () => ringOf(best, p) : undefined } : null) }
       if (!best) continue; const a = best.o.action ?? 'interact'; p.input._own = true; if (p.data.$let) { if (p.input.down(a)) p.data.$let = g.time; if (g.time - p.data.$let < 0.3) { p.input._own = false; continue } p.data.$let = 0 } const lacks = best.o.needs?.(w); if (lacks) { if (p.input.pressed(a, 0.15)) refuse(g, p, best, lacks); p.input._own = false; continue } const go = best.o.hold ? ring(g, p, best, a, best.o.hold, dt) : p.input.pressed(a, 0.15); p.input._own = false; const by = best.o.how !== false && !seated && p.input.view !== 'first' ? handsOf(w) : undefined
       if (best.o.hold && by && !go) tends(p, by, w, best, a)
@@ -510,6 +517,7 @@ function fights(g: Game, e: Character, dt: number) {
 }
 /** Whoever makes the moves of somebody who has hands: people whose limbs hold on to things. */
 const handsOf = (w: any): Maker | undefined => w instanceof Character && !w.nerves && w.alive && !w.swimming ? w.skills.by : undefined
+/** What one can do with both hands full: and whoever puts or gives something away has it in his hands. */ const EITHER = new Set<How>(['put', 'give', 'talk', 'look', 'sit', 'lie', 'lean', 'kneel'])
 const howOf = (u: Usable): How => u.how ??= u.o.how || guess(u.e, sourceOf(u.o.label ?? ''))
 /** What his hands need to know of it. What it does follows when they are on it: once, even if somebody else was quicker. */
 const uses = (g: Game, w: any, u: Usable, long = false): Use => ({ own: !!u.o.how, grip: u.o.grip, long, run: long ? undefined : () => { if (u.done || !u.e.alive && !u.o.once) return; if (u.o.once) u.done = true; g.sfx?.('use', { at: u.e }); u.o.run(w, u.e); u.e.emit('interact', w) } })

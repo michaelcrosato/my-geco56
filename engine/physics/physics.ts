@@ -12,6 +12,11 @@ import { LEAST } from '../world/mist'
 const SOLID = !(RAPIER as any).none
 export type BodyKind = 'static' | 'dynamic' | 'kinematic' | 'sensor' | 'none'
 export type BodyShape = 'auto' | 'box' | 'ball' | 'capsule' | 'cylinder' | 'cone' | 'hull' | 'mesh' | 'none'
+/** A side to climb up that has knobs to hold on to. */
+export interface ClimbOptions {
+  /** The upper edge of each knob, seen from the middle of the thing: [x, y, z]. Hands and feet take the one next to them, and the bare wall where there is none. */
+  holds: readonly (readonly [number, number, number])[]
+}
 /** How something takes part in physics. */
 export interface BodyOptions {
   /** 'static' never moves, 'dynamic' falls and gets pushed, 'kinematic' is moved by your code and pushes others, 'sensor' only reports touches, 'none' is not there at all. */
@@ -24,8 +29,8 @@ export interface BodyOptions {
   friction?: number
   /** How firmly feet hold on it: 1 is firm ground (default), 0.15 ice, 0.05 oil. Above 1 it holds them back: 1.5 is mud, 2 glue. */
   grip?: number
-  /** Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. false: something to jump onto, nobody vaults over it. */
-  climb?: boolean
+  /** Heroes with the skill 'climb' climb up its sides: ivy, nets, rough rock. Show it: nobody can tell from the outside. { holds } says where hands and feet go. false: something to jump onto, nobody vaults over it. */
+  climb?: boolean | ClimbOptions
   /** 0 does not bounce, 1 keeps all its speed. Default 0.1. */
   bounce?: number
   /** Slows movement, like thick air. Default 0.05. */
@@ -62,6 +67,7 @@ export const GROUPS = {
   world: groups(L.world, 0xffff), body: groups(L.body, 0xffff), character: groups(L.character, 0xffff & ~L.ghost),
   sensor: groups(L.sensor, L.character | L.body | L.ghost), ghost: groups(L.ghost, L.world | L.body | L.sensor | L.land), land: groups(L.land, 0xffff), /** Unseen walls that stop whoever walks or drives, and nothing else. */ fence: groups(L.fence, L.body | L.character | L.ghost),
   /** Stops whoever walks, whatever is thrown, and cameras; looks and shots go through. */ glass: groups(L.glass | L.fence, L.body | L.character | L.ghost),
+  /** Loose, but nobody's body pushes it: he is about to pick it up. */ spared: groups(L.body, 0xffff & ~L.character),
   /** Only cameras meet it. */ eye: groups(L.eye, L.eye), eyeQuery: groups(0xffff, L.world | L.body | L.land | L.eye | L.glass),
   /** For queries: everything solid that holds a character up. */
   solidQuery: groups(0xffff, L.world | L.body | L.land | L.glass), /** What has an inside: everything solid but landscapes. */ thickQuery: groups(0xffff, L.world | L.body | L.glass),

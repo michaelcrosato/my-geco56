@@ -227,9 +227,9 @@ export class Build {
     return reach
   }
   /** Rotation of the head bone, including the model's own bind orientation. */
-  headBone(p: BodyPose, out: Quaternion) {
-    return out.fromArray(p.G, 4 * B.head).multiply(_q.fromArray(this.rest, 4 * B.head))
-  }
+  headBone(p: BodyPose, out: Quaternion) { return this.turned(p, B.head, out) }
+  /** The same of any bone. */
+  turned(p: BodyPose, i: number, out: Quaternion) { return out.fromArray(p.G, 4 * i).multiply(_q.fromArray(this.rest, 4 * i)) }
   headCenter(out: Vector3) { return out.fromArray(this.shape.egg, B.head * 6) }
   /** How each bone is turned at rest, and the turn of what carries it, undone. */ private readonly rest = new Float32Array(N * 4); private readonly undo = new Float32Array(N * 4)
   /** From metres to the numbers of what carries the hips. */ private readonly into = new Matrix4()

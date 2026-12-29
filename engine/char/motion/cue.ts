@@ -45,6 +45,7 @@ export interface Cue {
   /** What he looks at. */ look?: V3
   /** @internal Where the handle he is working goes between steps. */ part?: { until: number; show(alpha: number): void }
   /** @internal Small pickup or key to leave out of the head clearance probe. */ pickup?: Entity
+  /** Where the head of his tool meets what he works on. */ hit?: V3
   /** What he carries: it is drawn where his chest takes it (char/carry.ts). */ load?: Load
   /** Of moves with hips: 'seat': where his hips are on it, seen from his feet: metres over them, behind them and to his left; how far behind while he lies, and how far he is turned then. */ seat?: { up: number; back: number; aside: number; lies: number; turn: number
     /** To the near edge and up to the seat, measured from his feet. */
@@ -60,7 +61,7 @@ const _v = new Vector3(), NONE: HeroMove = { of: 'go', say: '', like: 'stand', l
 export class Note implements Cue {
   tick = -1; still = true; on: Stance = 'ground'; pos = xyz(); yaw = 0; vel = xyz(); push = xyz(); turn = 0; asked = 0; tall = 1; roof = Infinity; going = false; phase = 0; steps = 0
   floor: Cue['floor'] = { host: undefined, out: xyz(1), push: xyz(), grade: 0 }; readonly wind = xyz(); wet = 0; body = showing(); job?: Showing; plays: readonly Action[] = []; holds: Cue['holds'] = { handL: null, handR: null, footL: null, footR: null }; landing: Cue['landing'] = null; look?: V3; load?: Load; seat?: Cue['seat']
-  pickup?: Entity
+  pickup?: Entity; hit?: V3
   part?: Cue['part']
   overhead = 0
   ledge?: Cue['ledge']; readonly lip = { rise: 0, gap: 0 }
@@ -69,7 +70,7 @@ export class Note implements Cue {
   constructor(readonly jolts: readonly Jolt[]) {}
   /** Begins as the record before it was, so that rules write down only what changes. */
   follow(b: Note) {
-    this.part = b.part
+    this.part = b.part; this.hit = b.hit
     this.overhead = b.overhead
     this.ledge = b.ledge && Object.assign(this.lip, b.ledge)
     this.water = b.water && Object.assign(this.pool, b.water)
