@@ -1,9 +1,10 @@
 // The view from behind somebody on foot, as a careful operator with a crane would lead it. He knows what comes next, and goes by that. A hop
 // that ends where it began he lets pass; a landing higher up or further down he meets in time. Whoever runs fast is given room, and down a
-// slope he looks down it. Before a wall comes between the two he has closed up; out of a corner he goes over the top, and turns only where
-// that does not help, for as the view turns, the stick in the player's hand means another way. So he never turns by himself while somebody
-// flies, holds on to something or skids, nor just after. All of it runs in frames and is seen on this machine only: rules hear of a camera
-// by nothing but its yaw and its pitch.
+// slope he looks down it. What is small he lets pass before the lens. Before a wall comes between the two he has closed up; out of a corner
+// he goes over the top, and turns only where that does not help, for as the view turns, the stick in the player's hand means another way. So
+// he never turns by himself while somebody flies, holds on to something or skids, nor just after. Only whoever runs towards him sees nothing
+// of what comes: for him he stands back, looks down at the ground ahead, and goes round by and by to the side with more room. All of it runs
+// in frames and is seen on this machine only: rules hear of a camera by nothing but its yaw and its pitch.
 import { Vector3 } from 'three'
 import type { Entity } from '../core/entity'
 import { angleTo, clamp, damp, lerp, smooth, wrapAngle } from '../core/math'

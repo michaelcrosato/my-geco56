@@ -72,7 +72,7 @@ export const go: MoveSet = {
     },
     end: (b: Body) => { if (b.flows && b.t < 0.17) slows(b, b.speed) },
     // Ahead it is one long stride, chest first and arms behind him; who looks elsewhere leaps aside.
-    look: { clip: (c) => { const a = aslant(c); return Math.abs(a) < 0.9 ? 'jump_run' : Math.abs(a) > 2.3 ? 'dodge' : a > 0 === c.body.side > 0 /* else it is shown in the mirror */ ? 'dodge_left' : 'dodge_right' }, cut: [0.14, 0.34], hips: 'level', tilt: (c, o) => { if (Math.abs(aslant(c)) < 0.9) o.x = 0.42 }, side: 'foot', feet: 'free', join: 0.1, wind: ['handL', 'handR'] } },
+    look: { clip: (c) => { const a = aslant(c); return Math.abs(a) < 0.9 ? 'jump_run' : Math.abs(a) > 2.3 ? 'dodge' : a > 0 === c.body.side > 0 /* else it is shown in the mirror */ ? 'dodge_left' : 'dodge_right' }, cut: [0.14, 0.34], hips: 'level', tilt: (c, o) => { if (Math.abs(aslant(c)) < 0.9) o.x = 0.42 }, side: 'foot', feet: 'free', wind: ['handL', 'handR'] } },
 }
 /** What a dash leaves behind: pale copies, in the colours of the players only where there are several, and dust under the foot that pushed off. */
 function dusts(b: Body) { const { e } = b, g = e.g as any; g.ghost?.(e, { count: 4, every: 0.04, seconds: 0.24, power: 0.8, color: g.players.length > 1 && e.player?.color || '#d5e6ee' }); if (b.m.grounded) g.fx?.('step', b.pos, { amount: 2.4, sfx: false }) }

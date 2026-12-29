@@ -26,6 +26,7 @@ The same for characters, creatures and own models. Always there: a jump pressed 
 | `climb` | up poles, and up whatever has `climb: true`: ivy, nets, rock |
 | `swing` | hand over hand under bars, round a high bar |
 
+At a sprint one thing leads to another: a slide just as a dash ends, a leap out of the slide, a roll as he lands. In time and never the same twice it keeps his speed; `on('perfect', (n) => …)` hears how many in a row.
 People (`g.character`) in third person do more: round corners, over the edge backwards with crouch, off a ladder by sliding. Hands and feet hold on, also to what moves.
 
 `skills: true` is all. Learn one later: `hero.skills.glide = true`; numbers limit or arm it: `glide: 1.4` seconds, `pound: 30` damage. `dashes: 2` in the air. Events carry the names: `on('wall')`, `on('glide')`, `on('dash')`, `on('stomp', (foe) => …)`, `on('jump', (how) => …)` with ground air wall ladder rope rail slide stomp hook.
