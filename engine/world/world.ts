@@ -14,7 +14,7 @@ import { Shape } from './flora'
 import { Shore, digBed, digPool, dress, dressBed, spring } from './basin'
 import { Chart } from './chart'
 import { Ground, type GroundSpec, type Surface } from './ground'
-import { lit, NearLamp, shineMap, type Ember } from './glow'
+import { HotLamps, lit, NearLamp, shineMap, type Ember, type Hot } from './glow'
 import { horizon } from './horizon'
 import { LANDMARKS, plainStone, type Landmark } from './landmarks'
 import { Land, STRIP, type Edge, type Horizon, type XZ } from './land'
@@ -452,9 +452,16 @@ class World extends Scenery {
   }) }
   /** Lets crystals, glowing plants and hot liquids light the land. */
   private shine() {
-    if (this.soil.wide) return /* its pieces have no room for it */; const pools = waters.filter((w) => w.alive && w.look.hot && w.terrain === this.terrain), E = this.plants.embers; this.glowing = `${pools.length}/${E.length}`; if (!pools.length && !E.length && !this.terrain.uniforms.uShine.value) return
+    const pools = waters.filter((w) => w.alive && w.look.hot && w.terrain === this.terrain), E = this.plants.embers; this.glowing = `${pools.length}/${E.length}`; if (this.soil.wide) { this.fires?.remove(); const fire = pools.filter((w) => w.kind === 'lava'); this.fires = fire.length ? new HotLamps(this.g, fire[0].light, fire.flatMap((w) => this.hot(w))) : undefined; return } if (!pools.length && !E.length && !this.terrain.uniforms.uShine.value) return
     shineMap(this.terrain as Terrain, E, pools.map((w) => ({ has: (x, z, y) => (!!w.line || Math.abs(w.level - y) < 0.02) && w.covers(x, z), color: w.light, power: w.kind === 'lava' ? 4.2 : 0.8 })))
     lit(this.ground.material); lit(this.plants.stone); for (const f of this.fields) lit(f.material)
+  }
+  private fires?: HotLamps
+  /** Where lava lies in a large land: a pool is one place, a stream one every forty metres, and the lakes are taken from the rough heights, square by square. */
+  private hot(w: Water): Hot[] {
+    if (w.line) return w.line.filter((_, i, l) => i % Math.max(1, Math.round(40 / Math.max(1, Math.hypot(l[1].x - l[0].x, l[1].z - l[0].z)))) === 0).map((p) => ({ x: p.x, y: p.y, z: p.z, r: 5 }))
+    if (w !== this.sea) { const [a, b, c, d] = w.bounds; return [{ x: (a + c) / 2, y: w.level, z: (b + d) / 2, r: (c - a + d - b) / 4 }] }
+    const { h, n, step, from } = this.land.plan!, side = Math.round(96 / step), out: Hot[] = []; for (let j = 0; j < n; j += side) for (let i = 0; i < n; i += side) { let m = 0, x = 0, z = 0; for (let q = j; q < Math.min(n, j + side); q++) for (let p = i; p < Math.min(n, i + side); p++) if (h[q * n + p] < w.level) { m++; x += p; z += q } if (m) out.push({ x: from + x / m * step, y: w.level, z: from + z / m * step, r: Math.sqrt(m / 3.14) * step }) } return out
   }
   private chart?: Chart; /** Milliseconds a picture may work on the land while it unfolds behind the curtain. */ private slice?: number
   /** @internal A land of kilometres is worked out before anybody sees it, in slices, so that the loading screen goes on. */
@@ -467,11 +474,11 @@ class World extends Scenery {
   /** A picture of the world from above, for a minimap. */
   get map(): WorldMap { if (this.soil.wide) return (this.chart ??= new Chart(this)).map; this.settle(); this.g.render.settle(true); if (!this.mapped) { this.mapped = true; this.image = mapImage(this, this.image) } return this.image! }
   /** @internal */ frame(eyes: Vector3[], alpha: number) {
-    if (this.g.clock.tick % 16 === 0 && this.glowing !== `${waters.filter((w) => w.alive && w.look.hot && w.terrain === this.terrain).length}/${this.plants.embers.length}`) this.shine(); if (this.plants.embers.length) this.kindle().frame()
+    if (this.g.clock.tick % 16 === 0 && this.glowing !== `${waters.filter((w) => w.alive && w.look.hot && w.terrain === this.terrain).length}/${this.plants.embers.length}`) this.shine(); if (this.plants.embers.length) this.kindle().frame(); this.fires?.frame(eyes)
     this.settle(); const { rigs, quality: { name: q } } = this.g.render, { soil } = this; if (soil.wide) { for (const { three: c } of rigs) if (c.far === 1200) { c.far = FAR; c.updateProjectionMatrix() } const ms = this.slice ?? (this.g.tool.hold || !this.grown ? Infinity : undefined); let up = Infinity; for (const e of eyes) up = Math.min(up, e.y - Math.max(soil.rough(e.x, e.z), this.level ?? -Infinity)); this.g.render.loft = 1 + clamp((up - 45) / 55, 0, q === 'low' ? 2 : 5); soil.frame(eyes, q === 'low' ? 36 : q === 'medium' ? 56 : 80, ms); soil.woods?.frame(eyes, ms ?? 1.5); this.grown ||= ms === Infinity } else soil.frame(eyes, q === 'low' ? 28 : q === 'medium' ? 36 : 46); this.ground.uniforms.uSeaTime.value = this.g.time - (1 - alpha) / 60; if (this.levels !== null) this.ground.uniforms.uTide.value.set(this.levels, this.level ?? -1e4); { let high = -1, own = false; for (const w of waters) if (w.alive && w.terrain === this.terrain && w.kind !== 'lava' && w.kind !== 'ice') { high = Math.max(high, w.waves); own ||= w.lights } if (high >= 0) this.ground.wet(high, own, ebbed - (this.level ?? ebbed)) }
     if (q !== this.quality) { this.quality = q; for (const f of this.fields.splice(0)) f.dispose(); this.sow(); this.shine() }
   }
-  dispose() { this.g.render.loft = 1; const audio = (this.g as any).audio; if (audio?.surface === this.underfoot) audio.surface = undefined; this.lamp?.remove(); for (const f of this.fields) f.dispose(); this.plants.dispose(); this.ground.dispose(); this.terrain.dispose(); this.root.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose() }) }
+  dispose() { this.g.render.loft = 1; const audio = (this.g as any).audio; if (audio?.surface === this.underfoot) audio.surface = undefined; this.lamp?.remove(); this.fires?.remove(); for (const f of this.fields) f.dispose(); this.plants.dispose(); this.ground.dispose(); this.terrain.dispose(); this.root.traverse((o: any) => { if (o.isMesh) o.geometry?.dispose() }) }
 }
 /** The landscape in scanned things, if there is one and the file has them. */
 function scanned(g: Game, name: BiomeName, b: BiomeDef): BiomeDef {

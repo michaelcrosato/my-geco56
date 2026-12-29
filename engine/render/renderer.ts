@@ -54,6 +54,7 @@ export interface LightOptions {
 /** A light you can change while it shines. */
 export class Lamp {
   pos = new Vector3(); dir = new Vector3(0, -1, 0); color = new Color('#ffd9a8'); power = 1; range = 9; flicker = 0; cone = 0; shadow = false; glow = false; /** The light of a hand torch: hot middle, clear edge, soft spill as far as the cone goes. */ beam = false; /** The box its light stays in. */ room?: Box3; /** @internal The window that its light comes out of, so many metres before it. */ pane?: { min: Vector3; max: Vector3; deep: number }; /** @internal The hole that it shines through, and which way: it is the image of a lamp before the other end of a portal. */ hole?: Shine['hole']; on?: Entity; alive = true; enabled = true
+  /** @internal It stands for something large that glows: its light falls off slowly, and is no glare close by. */ _wide = false
   /** @internal */ _w = new Vector3(); /** @internal */ _d = new Vector3(); /** @internal */ _f = 1; /** @internal how far it has come in, so that none pops up */ _level = 0; /** @internal */ _shine: Shine = { at: this._w, color: this.color, power: 0, range: 9, decay: 2 }; /** @internal */ _cone?: ConeShadow
   remove() { this.alive = false }
 }
@@ -271,7 +272,7 @@ export class Render {
       l._d.copy(l.dir).normalize(); if (Number.isNaN(l._w.x + l._w.y + l._w.z + l._d.x + l._d.y + l._d.z + l.range + l.color.r + l.color.g + l.color.b)) { warn('A lamp is nowhere: one of its numbers (pos, dir, range, color) is NaN, so it does not shine.', 'Look for 0 / 0 or a missing number in what moves it.'); continue }
       if (l.flicker || l._f < 1) l._f += ((l.flicker ? 1 - l.flicker * 0.5 * fxRng.next() : 1) - l._f) * Math.min(1, dt * 14); const lit = l.enabled && l.power > 0; l._level = clamp(l._level + (lit ? dt * 12 : -1)); if (!lit) continue
       if (l.glow) glow.push(l)
-      const s = l._shine; s.power = l.power * (l.cone ? 60 : 14) * l._f * l._level; s.range = l.range; s.box = l.room; s.pane = l.pane; s.shade = -1; s.dir = undefined; s.decay = 2
+      const s = l._shine; s.power = l.power * (l.cone ? 60 : 14) * l._f * l._level; s.range = l.range; s.box = l.room; s.pane = l.pane; s.shade = -1; s.dir = undefined; s.decay = l._wide ? 1 : 2
       if (l.cone) { if (l.on) l._d.applyQuaternion(_turn); s.dir = l._d; s.outer = Math.min(1.5, l.cone / 2); s.inner = s.outer * 0.4; s.torch = l.beam; s.decay = 1.6; if (l.shadow) dark.push(l) } if ((s.hole = l.hole)) s.dir = l._d
       S.push(s)
     }
