@@ -3,6 +3,7 @@ import type { Game } from '../game'
 import { Entity } from '../core/entity'
 import { check, fail, suggest, warn } from '../core/errors'
 import { angleTo, clamp, damp, fxRng, noise2, toVec, wrapAngle, type Place } from '../core/math'
+import { STEP } from '../core/time'
 import { Behind } from './behind'
 
 export type CameraMode = 'third' | 'first' | 'top' | 'iso' | 'side' | 'chase' | 'orbit' | 'group' | 'rail' | 'fixed' | 'free'
@@ -98,6 +99,8 @@ const DEFAULTS: Record<CameraMode, Required<Pick<CameraOptions, 'distance' | 'he
 const VIEW: Partial<Record<CameraMode, (h: number) => number>> = { side: (h) => 4.9 + 3.3 * h, iso: (h) => 5 + 3.6 * h, top: (h) => 4.7 + 3.5 * h }
 const _box = new Box3(), _at = new Vector3(), _first = new Vector3(), _d = new Vector3(), _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _q = new Quaternion(), _e = new Euler(), _g = new Vector3(), _h = new Vector3(), _k = new Vector3(), UP = new Vector3(0, 1, 0)
 
+/** So far from where it was held a stick means what one sees, and nothing else. */
+const RIM = Math.PI / 2
 /** Bones of heads. */
 const heads = new WeakMap<object, any>()
 /** What the chase view reads from the thing it follows, if it is there. */
@@ -210,17 +213,29 @@ export class CameraRig {
   turn(dx: number, dy: number) {
     if (this.t < this.wake) return // the mouse is still on its way from the button that began the game
     if (this.o.turn ?? DEFAULTS[this.mode].turn) {
-      this.yaw = wrapAngle(this.yaw - dx); if (this.swung) this.swung.yaw -= dx; const lim = this.o.pitchLimits ?? (this.mode === 'first' ? [-1.45, 1.45] : [-0.55, 1.3])
+      this.yaw = wrapAngle(this.yaw - dx); if (this.kept) this.kept.yaw -= dx; const lim = this.o.pitchLimits ?? (this.mode === 'first' ? [-1.45, 1.45] : [-0.55, 1.3])
       this.pitch = clamp(this.pitch + dy, lim[0], lim[1]); if (dx || dy) this.idle = 0
     }
   }
   /** Puts the view behind whom it follows, looking the way they go or look. In third person players do it with a click of the right stick, X, the middle mouse button or two quick taps where they look, as far as the game has nothing else for those. */
-  recenter() { const T = this.target; if (this.mode === 'third' && T instanceof Entity && !this.locked) { this.behind.recenter(T); this.swung = { yaw: this.yaw } } }
-  /** @internal The view as it stood when that was asked for, and where the stick was held then. */ private swung?: { yaw: number; way?: number }
-  /** @internal The stick of whoever plays, to the right and ahead. One that was held when the view was put behind him goes on meaning the same way in the world, until it is let go or clearly turned: else he would turn about at that moment. */
+  recenter() { const T = this.target; if (this.mode === 'third' && T instanceof Entity && !this.locked) { this.behind.recenter(T); this.keeps() } }
+  /** @internal From here on the view comes round faster than a thumb could follow: a stick that is held goes on meaning the same way in the world, or he would run in a curve, or turn about, that nobody asked for. */
+  keeps() { this.kept ??= { yaw: this.yaw, way: NaN, was: NaN, to: NaN, flies: 0 } }
+  /** How the view stood then, and where the stick was held; where it was a step ago, the way in the world that it meant, and for how many seconds it has been on its way to somewhere else. */ private kept?: { yaw: number; way: number; was: number; to: number; flies: number }
+  /**
+   * @internal The stick of whoever plays, to the right and ahead. As long as it is held where it was when the view began to come round, it means what it meant then. The further he moves it from there, the more it means what
+   * he sees, and at a right angle all of it: so nothing leaps, left is left all the time, and down has come to be ahead. A thumb that is thrown round the rim is on its way: until it is there he goes on as he did.
+   */
   meant(m: { x: number; y: number }) {
-    const h = this.swung; if (!h) return; const l = Math.hypot(m.x, m.y), a = Math.atan2(m.x, m.y); h.way ??= a
-    if (l < 0.3 || Math.abs(angleTo(h.way, a)) > 0.7) { this.swung = undefined; return } const b = a + angleTo(h.yaw, this.yaw); m.x = Math.sin(b) * l; m.y = Math.cos(b) * l
+    const k = this.kept; if (!k) return; const l = Math.hypot(m.x, m.y), a = Math.atan2(m.x, m.y); if (l < 0.3) { this.kept = undefined; return } if (k.way !== k.way) k.way = k.was = a
+    const flies = Math.abs(angleTo(k.was, a)) > 5 * STEP && k.flies < 0.3 && k.to === k.to; k.was = a; k.flies = flies ? k.flies + STEP : 0; if (!flies && Math.abs(angleTo(k.way, a)) >= RIM) { this.kept = undefined; return }
+    if (!flies) k.to = this.yaw - this.reads(a); const b = this.yaw - k.to; m.x = Math.sin(b) * l; m.y = Math.cos(b) * l
+  }
+  /** @internal What a stick at such an angle, in radians to the right of straight ahead, means in the view as it is now. */
+  reads(a: number) {
+    const k = this.kept, off = k ? angleTo(k.way, a) : RIM; if (!k || !(Math.abs(off) < RIM)) return a
+    // Of the two ways round the shorter one.
+    const side = off < 0 ? -1 : 1, by = angleTo(k.yaw, this.yaw), about = by - Math.sign(by) * 2 * Math.PI; return a + (Math.abs(RIM - side * about) < Math.abs(RIM - side * by) ? about : by) * (1 - Math.abs(off) / RIM)
   }
   /** Slides a view that looks at a place (not at an entity) across the ground, in metres. The input system does this when pan is on. */
   pan(dx: number, dz: number) {
